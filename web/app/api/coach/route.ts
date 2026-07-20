@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
+import { getProfile } from "@/lib/profile";
 import { getWeather, weatherToText } from "@/lib/weather";
 
 export const runtime = "nodejs";
@@ -9,6 +10,7 @@ type ChatMessage = { role: "user" | "assistant"; content: string };
 
 export async function POST(req: Request) {
   const { messages } = (await req.json()) as { messages: ChatMessage[] };
+  const { sport, level } = await getProfile();
 
   if (!process.env.ANTHROPIC_API_KEY) {
     return new Response(mockCoachReply, {
@@ -28,7 +30,7 @@ export async function POST(req: Request) {
     ],
     messages: [
       // Athletenkontext als erste User-Nachricht, danach der Chatverlauf.
-      { role: "user", content: `<athlete_context>\n${buildAthleteContext(weather)}\n</athlete_context>` },
+      { role: "user", content: `<athlete_context>\n${buildAthleteContext(weather, sport, level)}\n</athlete_context>` },
       { role: "assistant", content: "Verstanden, ich kenne den Athleten und seine Daten." },
       ...messages,
     ],

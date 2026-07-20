@@ -1,15 +1,23 @@
 import Link from "next/link";
-import { activities, athleteProfile, healthDays, nextWeekPlan } from "@/lib/mockdata";
+import { mesocyclePhase, nextRace, raceStatus, sportLabel } from "@/lib/framework";
+import { activities, athleteProfile, healthDays, nextWeekPlan, races } from "@/lib/mockdata";
 import { computeReadiness } from "@/lib/readiness";
+import { getProfile } from "@/lib/profile";
 import { getWeather } from "@/lib/weather";
 
 export default async function Dashboard() {
   const weather = await getWeather();
+  const { sport, level } = await getProfile();
   const today = healthDays[0];
   const todayWorkout = nextWeekPlan.find((w) => w.status === "heute");
   const weekKm = activities.reduce((s, a) => s + a.distanceKm, 0);
 
   const readiness = computeReadiness();
+  const phase = mesocyclePhase(athleteProfile.mesocycleWeek, level);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const upcoming = nextRace(races, todayIso);
+  const upcomingTaper = upcoming ? raceStatus(upcoming, level, todayIso) : undefined;
+
   // Für die Mini-Charts: älteste zuerst, heutiger Tag rechts.
   const week = [...healthDays].reverse();
   const hrvBars = week.map((d) => ({
@@ -52,6 +60,32 @@ export default async function Dashboard() {
           Mit dem Coach sprechen →
         </Link>
       </section>
+
+      {/* Sportart & Zyklus-Phase */}
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+        <div>
+          <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            {sportLabel(sport)} · Zyklus-Woche {athleteProfile.mesocycleWeek}/4
+          </span>
+          <div className="text-lg font-semibold">{phase.label}</div>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">{phase.focus}</p>
+        </div>
+        <Link
+          href="/profil"
+          className="shrink-0 rounded-full border border-zinc-300 px-3 py-1.5 text-xs text-zinc-600 hover:border-emerald-500 hover:text-emerald-600 dark:border-zinc-700 dark:text-zinc-400"
+        >
+          Profil ändern
+        </Link>
+      </section>
+
+      {upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner" && (
+        <section className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm dark:border-rose-900 dark:bg-rose-950/40">
+          <span className="font-semibold text-rose-800 dark:text-rose-400">
+            Taper — {upcoming.name}:
+          </span>{" "}
+          {upcomingTaper.taper.note}
+        </section>
+      )}
 
       {/* Kennzahlen */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -165,27 +199,23 @@ function MiniBars({
     <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex items-baseline justify-between">
         <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">{title}</span>
-        <span className="text-sm font-semibold">{current}</span>
+        <span className="text-xs text-zinc-400">{sub}</span>
       </div>
-      <div className="mt-3 flex h-14 items-end gap-0.5">
-        {bars.map((b, i) => (
-          <div key={i} title={b.tooltip} className="flex h-full flex-1 items-end">
-            <div
-              className={`w-full rounded-t ${i === bars.length - 1 ? "bg-emerald-600 dark:bg-emerald-500" : "bg-emerald-500/50"}`}
-              // Nullwerte (z.B. Ruhetage) als 2px-Sockel, sonst min. 15 % Höhe.
-              style={{ height: b.value === 0 ? "2px" : `${15 + 85 * ((b.value - min) / span)}%` }}
-            />
-          </div>
-        ))}
+      <div className="mt-1 text-lg font-semibold">{current}</div>
+      <div className="mt-3 flex h-12 items-end gap-1.5">
+        {bars.map((b, i) => {
+          const heightPct = 15 + ((b.value - min) / span) * 85;
+          return (
+            <div key={i} className="flex flex-1 flex-col items-center gap-1" title={b.tooltip}>
+              <div
+                className="w-full rounded-t bg-emerald-500/70 dark:bg-emerald-500/60"
+                style={{ height: `${heightPct}%` }}
+              />
+              <span className="text-[10px] text-zinc-400">{b.label}</span>
+            </div>
+          );
+        })}
       </div>
-      <div className="mt-1 flex gap-0.5">
-        {bars.map((b, i) => (
-          <span key={i} className="flex-1 text-center text-[10px] text-zinc-400">
-            {b.label}
-          </span>
-        ))}
-      </div>
-      <div className="mt-1 text-xs text-zinc-500">{sub}</div>
     </div>
   );
 }

@@ -1,0 +1,168 @@
+import {
+  getCocktail,
+  hasStrengthSlot,
+  LEVELS,
+  raceStatus,
+  SPORTS,
+  mesocyclePhase,
+  type RacePriority,
+} from "@/lib/framework";
+import { athleteProfile, races } from "@/lib/mockdata";
+import { getProfile } from "@/lib/profile";
+import { updateProfile } from "@/lib/actions";
+
+export const metadata = { title: "Profil — AI-Coach" };
+
+const priorityStyle: Record<RacePriority, string> = {
+  A: "bg-rose-500/15 text-rose-700 dark:text-rose-400",
+  B: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  C: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
+};
+
+export default async function ProfilPage() {
+  const { sport, level } = await getProfile();
+  const cocktail = getCocktail(sport, level);
+  const phase = mesocyclePhase(athleteProfile.mesocycleWeek, level);
+  const today = new Date().toISOString().slice(0, 10);
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <header>
+        <h1 className="text-xl font-semibold">Dein Profil</h1>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          Sportart und Level bestimmen, wie dein Coach Zonen, Trainingsinhalte, Tapering und Ernährung
+          herleitet — basierend auf dem{" "}
+          <a
+            href="https://github.com/GarminBot/Project-X/blob/main/docs/TRAININGSWISSENSCHAFT.md"
+            target="_blank"
+            rel="noreferrer"
+            className="underline hover:text-emerald-600 dark:hover:text-emerald-400"
+          >
+            Trainings-Wissenschafts-Framework
+          </a>
+          .
+        </p>
+      </header>
+
+      <form action={updateProfile} className="space-y-6">
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+            Sportart
+          </legend>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {SPORTS.map((s) => (
+              <label
+                key={s.id}
+                className="flex cursor-pointer items-start gap-2 rounded-xl border border-zinc-200 p-3 text-sm has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50 dark:border-zinc-800 dark:has-[:checked]:bg-emerald-950/40"
+              >
+                <input
+                  type="radio"
+                  name="sport"
+                  value={s.id}
+                  defaultChecked={s.id === sport}
+                  className="mt-0.5 accent-emerald-600"
+                />
+                <span>
+                  {s.label}
+                  {s.evidenceNote && <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">•</span>}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Level</legend>
+          <div className="space-y-2">
+            {LEVELS.map((l) => (
+              <label
+                key={l.id}
+                className="flex cursor-pointer items-start gap-3 rounded-xl border border-zinc-200 p-3 text-sm has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50 dark:border-zinc-800 dark:has-[:checked]:bg-emerald-950/40"
+              >
+                <input
+                  type="radio"
+                  name="level"
+                  value={l.id}
+                  defaultChecked={l.id === level}
+                  className="mt-0.5 accent-emerald-600"
+                />
+                <span>
+                  <span className="font-medium">{l.label}</span>
+                  <span className="block text-xs text-zinc-500">{l.description}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <button
+          type="submit"
+          className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+        >
+          Übernehmen
+        </button>
+      </form>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+          Was das für dich bedeutet
+        </h2>
+        <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-zinc-500">Aktuelle Zyklus-Phase</dt>
+            <dd className="font-medium">{phase.label}</dd>
+            <dd className="text-xs text-zinc-500">{phase.focus}</dd>
+          </div>
+          <div>
+            <dt className="text-zinc-500">Primärer Test (KPI)</dt>
+            <dd className="font-medium">{cocktail.kpi}</dd>
+          </div>
+          <div>
+            <dt className="text-zinc-500">LIT-Fokus</dt>
+            <dd className="font-medium">{cocktail.lit}</dd>
+          </div>
+          <div>
+            <dt className="text-zinc-500">HIT-Fokus</dt>
+            <dd className="font-medium">{cocktail.hit}</dd>
+          </div>
+          {hasStrengthSlot(sport) && (
+            <div className="sm:col-span-2">
+              <dt className="text-zinc-500">Kraft-Slot</dt>
+              <dd className="font-medium">
+                {level === "einsteiger"
+                  ? "1–2×/Woche Eigengewicht/GPP, Bewegungsqualität vor Last"
+                  : "2×/Woche Maximalkraft (3–6 Wdh.), nicht direkt vor der HIT-Einheit"}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+          Saisonkalender — A-B-C-Wettkämpfe
+        </h2>
+        <ul className="space-y-2">
+          {races.map((r) => {
+            const { days, taper } = raceStatus(r, level, today);
+            return (
+              <li key={r.id} className="flex items-start justify-between gap-3 text-sm">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium">{r.name}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${priorityStyle[r.priority]}`}>
+                      {r.priority}
+                    </span>
+                  </div>
+                  <div className="text-xs text-zinc-500">
+                    {r.date} · in {days} Tagen{taper.phase !== "keiner" ? ` · ${taper.note}` : ""}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
+}

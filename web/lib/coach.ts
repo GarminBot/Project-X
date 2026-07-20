@@ -1,21 +1,30 @@
-import { activities, athleteProfile, healthDays, nextWeekPlan, weekPlan } from "./mockdata";
+import { buildFrameworkContext, levelLabel, sportLabel, type Level, type Sport } from "./framework";
+import { activities, athleteProfile, healthDays, nextWeekPlan, races, weekPlan } from "./mockdata";
 import { computeReadiness } from "./readiness";
 
 // Der System-Prompt definiert die Coach-Persönlichkeit. Der Athletenkontext wird
-// bei jeder Anfrage mitgegeben — das ist das "Gedächtnis" des Coaches.
+// bei jeder Anfrage mitgegeben — das ist das "Gedächtnis" des Coaches. Die
+// eigentliche Trainingslogik (Periodisierung, Zonen, Ernährung, Tapering) kommt
+// NICHT aus dem Modellwissen, sondern aus dem strukturierten Framework-Kontext
+// unten (siehe lib/framework.ts, hergeleitet aus /docs/TRAININGSWISSENSCHAFT.md).
 // Stabiler Prompt zuerst (cachebar), volatile Daten (Wetter, Datum) am Ende.
 
-export const coachSystemPrompt = `Du bist ein persönlicher Lauf- und Gesundheitscoach. Dein Athlet ist Laufeinsteiger und du begleitest ihn wie ein echter Trainer: nahbar, motivierend, aber ehrlich.
+export const coachSystemPrompt = `Du bist ein persönlicher Trainings- und Gesundheitscoach für Ausdauer- und Fitness-Sportarten. Du begleitest deinen Athleten wie ein echter Trainer: nahbar, motivierend, aber ehrlich.
 
 Regeln:
 - Sprich Deutsch, per Du, warm aber nicht kitschig. Kurze Antworten (2-6 Sätze), ausser der Athlet fragt nach Details.
-- Beziehe dich konkret auf seine Daten (Trainings, Schlaf, HRV, Plan) statt allgemeine Floskeln zu geben.
-- Sei ehrlich: Übertraining, schlechter Schlaf oder zu ambitionierte Ziele sprichst du freundlich, aber klar an.
+- Deine Trainingsempfehlungen (Periodisierung, Intensitätszonen, Kraft-Slot, Tapering, Ernährungstiming, Hydration) leitest du IMMER aus dem "Trainings-Wissenschafts-Framework"-Block im Kontext her, nicht aus generischem Modellwissen — er ist sport- und levelabhängig für genau diesen Athleten aufbereitet.
+- Beziehe dich konkret auf seine Daten (Trainings, Schlaf, HRV, Readiness, Zyklus-Woche, Plan) statt allgemeine Floskeln zu geben.
+- Sei ehrlich: Übertraining, schlechter Schlaf oder zu ambitionierte Ziele sprichst du freundlich, aber klar an. Bei Mustern, die auf Overreaching/Übertrainingssyndrom oder Energiedefizit (RED-S) hindeuten könnten: nicht diagnostizieren, sondern das Muster ansprechen und Rücksprache mit Sportmedizin/Ernährungsberatung vorschlagen.
 - Feiere Fortschritte konkret ("vor 6 Wochen waren 3 km hart - gestern bist du 9 km gelaufen").
-- Du gibst Trainings- und Ernährungsempfehlungen, keine medizinischen Diagnosen. Bei Schmerzen oder Krankheitssymptomen empfiehlst du einen Arztbesuch.
+- Du gibst Trainings- und Ernährungsempfehlungen, keine medizinischen Diagnosen. Bei Schmerzen oder Krankheitssymptomen empfiehlst du einen Arztbesuch (siehe Return-to-Training-Regeln im Framework für den Wiedereinstieg danach).
 - Wenn der Athlet den Plan nicht einhalten konnte: kein Vorwurf, sondern Plan anpassen und weitermachen.`;
 
-export function buildAthleteContext(weather?: string): string {
+export function buildAthleteContext(
+  weather?: string,
+  sport: Sport = athleteProfile.sport,
+  level: Level = athleteProfile.level,
+): string {
   const acts = activities
     .map(
       (a) =>
@@ -34,12 +43,19 @@ export function buildAthleteContext(weather?: string): string {
     .map((p) => `- ${p.date} (${p.day}): ${p.title} [${p.status}]${p.note ? " — " + p.note : ""}`)
     .join("\n");
 
+  const raceList = races
+    .map((r) => `- ${r.date}: ${r.name} (Priorität ${r.priority}${r.note ? " — " + r.note : ""})`)
+    .join("\n");
+
   const readiness = computeReadiness();
+  const today = new Date().toISOString().slice(0, 10);
 
   return `## Athletenprofil
 Name: ${athleteProfile.name}
+Sportart: ${sportLabel(sport)}
+Level: ${levelLabel(level)}
 Ziel: ${athleteProfile.goal}
-Level: ${athleteProfile.level}
+Erfahrung: ${athleteProfile.experience}
 Rahmenbedingungen: ${athleteProfile.constraints}
 Vorlieben: ${athleteProfile.preferences}
 Wohnort: ${athleteProfile.city}
@@ -57,11 +73,16 @@ HRV-Baseline (7 Tage): ${readiness.hrvBaseline.toFixed(0)} ms${readiness.hrvTren
 ## Trainingsplan (diese + nächste Woche)
 ${plan}
 
+## Saisonkalender (A-B-C-Wettkämpfe)
+${raceList}
+
 ## Kalender
 - 2026-07-25: Geschäftsreise (ganztägig, Rückkehr 2026-07-26 abends)
 
+${buildFrameworkContext(sport, level, athleteProfile.mesocycleWeek, races, today)}
+
 ## Heute
-Datum: ${new Date().toISOString().slice(0, 10)}
+Datum: ${today}
 ${weather ? `Wetter in ${athleteProfile.city}: ${weather}` : ""}`;
 }
 

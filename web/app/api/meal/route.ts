@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext } from "@/lib/coach";
+import { getProfile } from "@/lib/profile";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -58,6 +59,7 @@ export async function POST(req: Request) {
     return Response.json(mockAnalysis);
   }
 
+  const { sport, level } = await getProfile();
   const client = new Anthropic();
 
   try {
@@ -65,7 +67,7 @@ export async function POST(req: Request) {
       model: "claude-opus-4-8",
       max_tokens: 2048,
       system:
-        "Du bist Ernährungsberater eines Laufeinsteigers. Analysiere Essensfotos: schätze Nährwerte realistisch und beurteile das Essen im Kontext des Trainings. Deutsch, per Du, konkret statt belehrend.",
+        "Du bist Sporternährungsberater. Analysiere Essensfotos: schätze Nährwerte realistisch und beurteile das Essen im Kontext von Trainingszyklus, Wettkampfnähe und Peri-Workout-Timing des Athleten (siehe Framework-Kontext: Abschnitte 12-14 zu Fueling, Peri-Workout-Nutrition und Hydration/Elektrolyte). Deutsch, per Du, konkret statt belehrend.",
       output_config: { format: { type: "json_schema", schema: MEAL_SCHEMA } },
       messages: [
         {
@@ -77,7 +79,7 @@ export async function POST(req: Request) {
             },
             {
               type: "text",
-              text: `Analysiere dieses Essen für den Athleten.\n\n<athlete_context>\n${buildAthleteContext()}\n</athlete_context>`,
+              text: `Analysiere dieses Essen für den Athleten.\n\n<athlete_context>\n${buildAthleteContext(undefined, sport, level)}\n</athlete_context>`,
             },
           ],
         },

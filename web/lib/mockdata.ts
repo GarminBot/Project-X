@@ -1,6 +1,8 @@
 // Mock-Daten für den Prototyp. In Phase 1 kommen diese Daten aus der DB,
 // gefüllt durch die Strava-/Garmin-Integrationen.
 
+import type { Level, MesocycleWeek, Race, Sport } from "./framework";
+
 export type Activity = {
   id: string;
   date: string; // ISO
@@ -31,15 +33,60 @@ export type PlannedWorkout = {
   note?: string;
 };
 
-export const athleteProfile = {
+// sport & level sind die Defaults, bevor der Nutzer auf /profil etwas wählt
+// (dort überschreiben Cookies diese Werte — siehe lib/profile.ts).
+export const athleteProfile: {
+  name: string;
+  goal: string;
+  experience: string;
+  constraints: string;
+  preferences: string;
+  city: string;
+  weeklyGoalKm: number;
+  sport: Sport;
+  level: Level;
+  mesocycleWeek: MesocycleWeek;
+} = {
   name: "Fynn",
   goal: "10 km unter 55 Minuten bis Ende September",
-  level: "Einsteiger, läuft seit 6 Wochen regelmässig",
+  experience: "Läuft seit 6 Wochen regelmässig",
   constraints: "Bürojob, Mo–Fr wenig Zeit über Mittag, Knie war früher mal empfindlich",
   preferences: "Lieber am Abend laufen, mag keine Intervalle auf der Bahn",
   city: "Zürich",
   weeklyGoalKm: 20,
+  sport: "laufsport",
+  level: "einsteiger",
+  mesocycleWeek: 4,
 };
+
+// A-B-C-Wettkämpfe (Trainings-Wissenschafts-Framework Abschnitt 15). Das
+// Saisonziel aus athleteProfile.goal ist bewusst identisch mit dem A-Rennen.
+export const races: Race[] = [
+  {
+    id: "r1",
+    name: "Zürisee-Dorflauf 10 km",
+    date: "2026-08-02",
+    priority: "C",
+    sport: "laufsport",
+    note: "Testlauf für Renntaktik, ersetzt eine geplante Schwelleneinheit.",
+  },
+  {
+    id: "r2",
+    name: "Herbstlauf Halbmarathon (Staffel)",
+    date: "2026-09-06",
+    priority: "B",
+    sport: "laufsport",
+    note: "Hartes Trainingsrennen, kein Saisonziel.",
+  },
+  {
+    id: "r3",
+    name: "Stadtlauf Zürich 10 km",
+    date: "2026-09-27",
+    priority: "A",
+    sport: "laufsport",
+    note: "Saisonziel — 10 km unter 55 Minuten.",
+  },
+];
 
 export const activities: Activity[] = [
   {
