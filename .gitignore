@@ -1,0 +1,14 @@
+# Abhängigkeiten & Build-Artefakte (werden auf jedem Rechner mit `npm install` / `npm run dev` neu erzeugt)
+node_modules/
+.next/
+out/
+
+# Secrets — API-Keys niemals ins Repo!
+.env
+.env.local
+.env*.local
+
+# Betriebssystem
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
