@@ -1,4 +1,5 @@
 import { activities, athleteProfile, healthDays, nextWeekPlan, weekPlan } from "./mockdata";
+import { computeReadiness } from "./readiness";
 
 // Der System-Prompt definiert die Coach-Persönlichkeit. Der Athletenkontext wird
 // bei jeder Anfrage mitgegeben — das ist das "Gedächtnis" des Coaches.
@@ -33,6 +34,8 @@ export function buildAthleteContext(weather?: string): string {
     .map((p) => `- ${p.date} (${p.day}): ${p.title} [${p.status}]${p.note ? " — " + p.note : ""}`)
     .join("\n");
 
+  const readiness = computeReadiness();
+
   return `## Athletenprofil
 Name: ${athleteProfile.name}
 Ziel: ${athleteProfile.goal}
@@ -46,6 +49,10 @@ ${acts}
 
 ## Gesundheitsdaten (letzte 7 Tage)
 ${health}
+
+## Readiness heute
+${readiness.score}/100 (${readiness.label}) — ${readiness.note}
+HRV-Baseline (7 Tage): ${readiness.hrvBaseline.toFixed(0)} ms${readiness.hrvTrendFalling ? "\nAchtung: HRV sinkt den dritten Tag in Folge." : ""}
 
 ## Trainingsplan (diese + nächste Woche)
 ${plan}

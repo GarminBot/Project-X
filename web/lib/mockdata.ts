@@ -214,6 +214,13 @@ export const connections = [
     lastSync: "Heute, 07:00 Uhr",
   },
   {
+    id: "telegram",
+    name: "Telegram",
+    description: "Coach-Chat auf dem Handy — Bot einrichten & starten: siehe README (npm run bot)",
+    connected: false,
+    lastSync: null,
+  },
+  {
     id: "apple-health",
     name: "Apple Health",
     description: "Schritte, Gewicht, weitere Gesundheitsdaten",

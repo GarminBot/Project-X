@@ -8,6 +8,7 @@ const links = [
   { href: "/coach", label: "Coach" },
   { href: "/plan", label: "Trainingsplan" },
   { href: "/ernaehrung", label: "Ernährung" },
+  { href: "/tools", label: "Tools" },
   { href: "/verbindungen", label: "Verbindungen" },
 ];
 
