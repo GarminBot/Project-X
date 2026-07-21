@@ -39,16 +39,34 @@ export type TgUpdate = {
   message?: { chat: { id: number; first_name?: string }; text?: string };
 };
 
+async function linkAndReply(chatId: number, code: string) {
+  const ok = await tryLinkCode("telegram", code, String(chatId), { chatId });
+  await sendMessage(
+    chatId,
+    ok
+      ? "Verbunden! Schreib mir einfach — ich kenne jetzt dein Training, deinen Plan und deine Daten."
+      : "Dieser Code ist ungültig oder abgelaufen. Generiere einen neuen im Dashboard unter Verbindungen.",
+  );
+}
+
 export async function handleTelegramUpdate(update: TgUpdate) {
   const msg = update.message;
   if (!msg?.text) return;
   const chatId = msg.chat.id;
   const text = msg.text.trim();
 
-  if (text === "/start") {
+  if (text.startsWith("/start")) {
+    // Deep-Link (t.me/<bot>?start=CODE) schickt den Code als Parameter direkt
+    // mit — Telegram sendet ihn als "/start CODE". Ohne Parameter: normale
+    // Begrüssung (z.B. wenn jemand den Bot manuell sucht und öffnet).
+    const payload = text.slice("/start".length).trim();
+    if (payload) {
+      await linkAndReply(chatId, payload);
+      return;
+    }
     await sendMessage(
       chatId,
-      `Hey ${msg.chat.first_name ?? "du"}! Ich bin dein AI-Coach.\n\nUm mich mit deinem Account zu verknüpfen: öffne im Dashboard "Verbindungen" → Telegram → "Verbinden", du bekommst dort einen Code. Schick ihn mir dann als:\n/link DEINCODE`,
+      `Hey ${msg.chat.first_name ?? "du"}! Ich bin dein AI-Coach.\n\nUm mich mit deinem Account zu verknüpfen: öffne im Dashboard "Verbindungen" → Telegram → "Verbinden" und tippe auf den Link, der dort erscheint.`,
     );
     return;
   }
@@ -59,13 +77,7 @@ export async function handleTelegramUpdate(update: TgUpdate) {
       await sendMessage(chatId, "Bitte so verwenden: /link DEINCODE");
       return;
     }
-    const ok = await tryLinkCode("telegram", code, String(chatId), { chatId });
-    await sendMessage(
-      chatId,
-      ok
-        ? "Verbunden! Schreib mir einfach — ich kenne jetzt dein Training, deinen Plan und deine Daten."
-        : "Dieser Code ist ungültig oder abgelaufen. Generiere einen neuen im Dashboard unter Verbindungen.",
-    );
+    await linkAndReply(chatId, code);
     return;
   }
 

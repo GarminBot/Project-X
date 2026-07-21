@@ -75,12 +75,33 @@ export default async function VerbindungenPage({
           {linked === "telegram" ? (
             <>
               <p className="font-medium text-emerald-800 dark:text-emerald-400">Telegram verknüpfen:</p>
-              <p className="mt-1">
-                Öffne den Bot{botUsername ? ` @${botUsername}` : ""} in Telegram und schick ihm:
-              </p>
-              <code className="mt-1 block rounded-lg bg-white px-3 py-2 font-mono text-sm dark:bg-zinc-900">
-                /link {code}
-              </code>
+              {botUsername ? (
+                <>
+                  <p className="mt-1">Ein Klick öffnet den Bot und verbindet dich automatisch:</p>
+                  <a
+                    href={`https://t.me/${botUsername}?start=${code}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#26A5E4] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+                  >
+                    In Telegram öffnen →
+                  </a>
+                  <p className="mt-2 text-xs text-zinc-500">
+                    Tippe im Chat unten auf &quot;Start&quot; — fertig, ohne etwas einzutippen.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="mt-1">Öffne den Bot in Telegram und schick ihm:</p>
+                  <code className="mt-1 block rounded-lg bg-white px-3 py-2 font-mono text-sm dark:bg-zinc-900">
+                    /link {code}
+                  </code>
+                  <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                    Tipp fürs nächste Mal: Trage TELEGRAM_BOT_USERNAME in .env.local ein, dann
+                    erscheint hier ein Ein-Klick-Link statt des manuellen Codes.
+                  </p>
+                </>
+              )}
             </>
           ) : (
             <>

@@ -82,7 +82,9 @@ gehosteten App registrieren.
    ```bash
    curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=<APP_URL>/api/telegram/webhook"
    ```
-4. Jeder Nutzer verknüpft seinen eigenen Chat über `/verbindungen` → Telegram → "Verbinden" (Code, dann `/link CODE` an den Bot).
+4. Jeder Nutzer verknüpft seinen eigenen Chat über `/verbindungen` → Telegram → "Verbinden" —
+   dank `TELEGRAM_BOT_USERNAME` erscheint dort ein Ein-Klick-Link, der den Bot direkt öffnet
+   (auf dem Handy: antippen, "Start" antippen, fertig — kein `/link CODE` mehr nötig).
 
 ## 7. WhatsApp verbinden (optional)
 

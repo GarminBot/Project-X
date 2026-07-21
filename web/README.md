@@ -52,7 +52,10 @@ Auf `/verbindungen`:
 - **Strava** — OAuth, "Jetzt synchronisieren" holt Aktivitäten der letzten 90 Tage.
 - **Garmin** — OAuth2/PKCE, Code ist fertig, aber ungetestet — erfordert eine
   genehmigte Bewerbung im [Garmin Connect Developer Program](https://developer.garmin.com/gc-developer-program/).
-- **Telegram** — "Verbinden" erzeugt einen Code, den man dem Bot per `/link CODE` schickt.
+- **Telegram** — "Verbinden" zeigt einen Ein-Klick-Link (`t.me/<bot>?start=CODE`), der den
+  Bot direkt öffnet — auf dem Handy reicht Antippen von "Start", kein Eintippen von `/link`
+  nötig. Setzt `TELEGRAM_BOT_USERNAME` voraus; ohne das fällt die Seite auf den manuellen
+  `/link CODE`-Weg zurück.
 - **WhatsApp** — gleiches Prinzip, Nachricht `LINK CODE` an die verbundene Nummer.
   Erfordert eine Meta-App mit WhatsApp Cloud API.
 
