@@ -144,7 +144,11 @@ Technische Umsetzung, pragmatisch und ehrlich:
 
 ## 6. Risiken & rechtliche Punkte (früh klären!)
 
-1. **Strava API & AI:** Strava hat Ende 2024 die API-Bedingungen verschärft — u.a. Einschränkungen, Strava-Daten in AI-Modelle zu geben. Coaching für den *eigenen* Nutzer ist nach gängiger Lesart okay (andere AI-Coaches existieren weiter), aber: **vor Phase 1 die aktuellen API-Terms genau prüfen** und ggf. Garmin als Primärquelle positionieren.
+1. **Strava API & AI (geprüft am 21.07.2026, gegen `strava.com/legal/api` + `developers.strava.com/guidelines`):**
+   - **Datenisolation (§2.3, hart vorgeschrieben):** Strava-Daten eines Nutzers dürfen nur diesem Nutzer angezeigt werden — erfüllen wir automatisch durch die userId-isolierte Architektur.
+   - **KI/LLM-Nutzung:** In beiden Dokumenten nicht explizit geregelt — weder erlaubt noch verboten. Unser Fall (Daten fliessen pro Anfrage an Claude, nur zur Coaching-Antwort für denselben Nutzer, keine Weitergabe, kein Modelltraining) ist etwas anderes als das öffentlich kritisierte Scraping für KI-Modelltraining, aber **rechtlich nicht abschliessend geklärt** — vor Skalierung auf fremde Nutzer bei developers@strava.com nachfragen.
+   - **Branding:** Offizieller "Connect with Strava"-Button (Markenfarbe #FC4C02) + "Powered by Strava"-Hinweis sind Pflicht bei Verwendung von Strava-Marken — umgesetzt in `web/app/verbindungen/page.tsx`.
+   - **Löschen:** Keine explizite Pflicht zur Löschung einzelner Nutzerdaten beim Trennen gefunden, aber konsistent mit unserem eigenen Lösch-Prinzip (§3.2) umgesetzt: Trennen löscht auch die importierten Strava-Aktivitäten.
 2. **Garmin Developer Program:** Zugriff auf Health/Activity API erfordert Bewerbung (kostenlos, aber Prüfung, Firmenangaben nötig). Früh beantragen — Vorlauf einplanen.
 3. **Gesundheitsdaten = besondere Kategorie (DSGVO Art. 9 / CH nDSG):** Ausdrückliche Einwilligung, Datenschutzerklärung, Auftragsverarbeitungsvertrag mit Anthropic & Hosting, EU/CH-Hosting. Kein Blocker, aber Pflicht vor echten Nutzern.
 4. **Kein Medizinprodukt werden:** Formulierungen vermeiden, die Diagnose/Therapie versprechen. Der Coach gibt Trainings- und Ernährungs-*Empfehlungen*, keine medizinischen Ratschläge. Disclaimer + im System-Prompt verankern ("bei Schmerzen/Symptomen → Arzt").

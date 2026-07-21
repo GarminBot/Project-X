@@ -127,6 +127,11 @@ export default async function VerbindungenPage({
                     Noch nicht konfiguriert — Tokens fehlen in web/.env.local.
                   </p>
                 )}
+                {p.id === "strava" && (
+                  // Pflicht-Attribution laut Strava Brand Guidelines — bewusst
+                  // getrennt von unserem eigenen Logo/Branding gehalten.
+                  <p className="mt-1 text-[11px] text-zinc-400">Powered by Strava</p>
+                )}
               </div>
 
               {connection ? (
@@ -150,6 +155,20 @@ export default async function VerbindungenPage({
                     </button>
                   </form>
                 </div>
+              ) : p.id === "strava" ? (
+                // Offizieller "Connect with Strava"-Button laut Brand
+                // Guidelines (developers.strava.com/guidelines): Markenfarbe
+                // #FC4C02, ca. 48px Höhe, verlinkt auf den Autorize-Flow.
+                <a
+                  href={p.envReady ? p.authorizeHref : undefined}
+                  aria-disabled={!p.envReady}
+                  style={{ backgroundColor: p.envReady ? "#FC4C02" : undefined }}
+                  className={`shrink-0 rounded px-5 py-3 text-sm font-semibold tracking-wide text-white ${
+                    p.envReady ? "hover:opacity-90" : "cursor-not-allowed bg-zinc-300 dark:bg-zinc-700"
+                  }`}
+                >
+                  Connect with Strava
+                </a>
               ) : p.kind === "oauth" ? (
                 <a
                   href={p.envReady ? p.authorizeHref : undefined}

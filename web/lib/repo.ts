@@ -200,6 +200,14 @@ export async function deleteConnection(userId: string, provider: ConnectionProvi
     .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)));
 }
 
+// Löscht importierte Aktivitäten einer bestimmten Quelle (z.B. "Strava") beim
+// Trennen der Verbindung — Datenhoheit/Lösch-Prinzip aus KONZEPT.md §3.2.
+export async function deleteActivitiesBySource(userId: string, source: string) {
+  await db
+    .delete(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, source)));
+}
+
 export async function getUserIdByExternalId(provider: ConnectionProvider, externalId: string) {
   const [row] = await db
     .select({ userId: connectionsTable.userId })

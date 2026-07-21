@@ -7,7 +7,7 @@ import { requireUser } from "./auth";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
-import { deleteConnection, getConnection, type ConnectionProvider, updateAthleteProfile, upsertActivities, upsertConnection } from "./repo";
+import { deleteActivitiesBySource, deleteConnection, getConnection, type ConnectionProvider, updateAthleteProfile, upsertActivities, upsertConnection } from "./repo";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { decrypt, encrypt } from "./vault";
 
@@ -49,9 +49,23 @@ export async function generateLinkCode(channel: "telegram" | "whatsapp") {
   redirect(`/verbindungen?linked=${channel}&code=${code}`);
 }
 
+// provider -> source-Label in der activities-Tabelle (siehe lib/strava.ts /
+// künftig lib/garmin.ts), damit beim Trennen auch die importierten
+// Aktivitäten dieser Quelle gelöscht werden (Datenhoheit, KONZEPT.md §3.2 —
+// bei Strava zusätzlich sauberer, weil deren API Agreement keine unbegrenzte
+// Aufbewahrung nach Verbindungstrennung vorsieht).
+const SOURCE_BY_PROVIDER: Partial<Record<ConnectionProvider, string>> = {
+  strava: "Strava",
+  garmin: "Garmin",
+};
+
 export async function disconnectProviderAction(provider: ConnectionProvider) {
   const user = await requireUser();
   await deleteConnection(user.sub, provider);
+  const source = SOURCE_BY_PROVIDER[provider];
+  if (source) await deleteActivitiesBySource(user.sub, source);
+  revalidatePath("/");
+  revalidatePath("/plan");
   revalidatePath("/verbindungen");
 }
 
