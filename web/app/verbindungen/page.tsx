@@ -1,17 +1,27 @@
-import { disconnectProviderAction, generateLinkCode, syncStravaAction } from "@/lib/actions";
+import AppleHealthConnect from "@/components/AppleHealthConnect";
+import {
+  disconnectProviderAction,
+  generateLinkCode,
+  syncOuraAction,
+  syncStravaAction,
+  syncWhoopAction,
+} from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { getConnections, type ConnectionProvider } from "@/lib/repo";
 
 export const metadata = { title: "Verbindungen — AI-Coach" };
 
-const PROVIDERS: {
+type Provider = {
   id: ConnectionProvider;
   name: string;
   description: string;
-  kind: "oauth" | "link-code";
+  kind: "oauth" | "link-code" | "apple-health";
   envReady: boolean;
   authorizeHref?: string;
-}[] = [
+  setupNote: string;
+};
+
+const PROVIDERS: Provider[] = [
   {
     id: "strava",
     name: "Strava",
@@ -19,6 +29,7 @@ const PROVIDERS: {
     kind: "oauth",
     envReady: Boolean(process.env.STRAVA_CLIENT_ID && process.env.STRAVA_CLIENT_SECRET),
     authorizeHref: "/api/connections/strava/authorize",
+    setupNote: "App anlegen auf strava.com/settings/api → STRAVA_CLIENT_ID/SECRET in .env.local",
   },
   {
     id: "garmin",
@@ -27,6 +38,35 @@ const PROVIDERS: {
     kind: "oauth",
     envReady: Boolean(process.env.GARMIN_CLIENT_ID && process.env.GARMIN_CLIENT_SECRET),
     authorizeHref: "/api/connections/garmin/authorize",
+    setupNote:
+      "Erfordert genehmigte Bewerbung im Garmin Connect Developer Program → GARMIN_CLIENT_ID/SECRET. Gesundheitsdaten-Sync ist noch nicht verdrahtet (Garmins Health API ist Push-/Webhook-basiert, nicht simples Abrufen — folgt separat).",
+  },
+  {
+    id: "whoop",
+    name: "Whoop",
+    description: "Recovery, HRV, Ruhepuls, Schlafdauer",
+    kind: "oauth",
+    envReady: Boolean(process.env.WHOOP_CLIENT_ID && process.env.WHOOP_CLIENT_SECRET),
+    authorizeHref: "/api/connections/whoop/authorize",
+    setupNote: "App anlegen auf developer-dashboard.whoop.com → WHOOP_CLIENT_ID/SECRET in .env.local",
+  },
+  {
+    id: "oura",
+    name: "Oura Ring",
+    description: "Schlaf, HRV, Readiness-Score",
+    kind: "oauth",
+    envReady: Boolean(process.env.OURA_CLIENT_ID && process.env.OURA_CLIENT_SECRET),
+    authorizeHref: "/api/connections/oura/authorize",
+    setupNote: "App anlegen auf cloud.ouraring.com/oauth/applications → OURA_CLIENT_ID/SECRET in .env.local",
+  },
+  {
+    id: "apple_health",
+    name: "Apple Health",
+    description: "Schlaf, Ruhepuls & Co. per iOS-Kurzbefehl",
+    kind: "apple-health",
+    envReady: true, // braucht keine eigenen API-Keys — nur APP_URL für den Ingest-Link
+    setupNote:
+      "Keine Web-API vorhanden (HealthKit ist rein auf dem Gerät) — läuft über einen persönlichen Zugriffstoken + eine iOS-Kurzbefehle-Automatisierung, die Daten schickt. Anleitung erscheint nach Klick auf Verbinden.",
   },
   {
     id: "telegram",
@@ -34,6 +74,7 @@ const PROVIDERS: {
     description: "Mit deinem Coach per Telegram schreiben",
     kind: "link-code",
     envReady: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+    setupNote: "Bot via @BotFather anlegen → TELEGRAM_BOT_TOKEN (+ TELEGRAM_BOT_USERNAME für den Ein-Klick-Link) in .env.local",
   },
   {
     id: "whatsapp",
@@ -41,7 +82,22 @@ const PROVIDERS: {
     description: "Mit deinem Coach per WhatsApp schreiben",
     kind: "link-code",
     envReady: Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+    setupNote:
+      "Meta-App mit WhatsApp Cloud API → WHATSAPP_TOKEN/PHONE_NUMBER_ID/VERIFY_TOKEN. Für den Ein-Klick-Link zusätzlich WHATSAPP_DISPLAY_NUMBER (die öffentliche Nummer im Format 41791234567) in .env.local",
   },
+];
+
+// Weitere Anbieter aus athletedata.health's Stack, ehrlich als "geplant"
+// markiert — kein vorgetäuschter Verbinden-Button ohne Funktion dahinter.
+const PLANNED_PROVIDERS: { name: string; description: string; requires: string }[] = [
+  { name: "Polar Flow", description: "Trainings & Erholungsdaten", requires: "Polar AccessLink API (OAuth2), kostenlose Entwickler-Registrierung" },
+  { name: "Suunto", description: "Trainings & Erholungsdaten", requires: "Suunto App API — Partner-Zugang nötig" },
+  { name: "COROS", description: "Trainings & Schlafdaten", requires: "COROS Open API — Partner-Zugang nötig" },
+  { name: "TrainingPeaks", description: "Strukturierte Workouts, TSS/CTL", requires: "TrainingPeaks API — Partner-Zugang nötig" },
+  { name: "Intervals.icu", description: "Trainingslast, Leistungsdaten", requires: "Intervals.icu API-Key (unkompliziert, kein Partner-Zugang)" },
+  { name: "MyFitnessPal / Cronometer", description: "Ernährungs-Tracking als Ergänzung zur Foto-Analyse", requires: "Beide ohne offene Partner-API — nur Export/Import möglich" },
+  { name: "Withings", description: "Gewicht, Körperzusammensetzung", requires: "Withings Health API (OAuth2), kostenlose Entwickler-Registrierung" },
+  { name: "Google Kalender", description: "Termine & Reisen für die Trainingsplanung", requires: "Google Cloud Projekt + OAuth-Consent-Screen" },
 ];
 
 export default async function VerbindungenPage({
@@ -54,15 +110,13 @@ export default async function VerbindungenPage({
   const connections = await getConnections(user.sub);
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
 
-  let botUsername = "";
-  if (linked === "telegram" && process.env.TELEGRAM_BOT_USERNAME) {
-    botUsername = process.env.TELEGRAM_BOT_USERNAME;
-  }
+  const botUsername = linked === "telegram" ? process.env.TELEGRAM_BOT_USERNAME : undefined;
+  const whatsappNumber = linked === "whatsapp" ? process.env.WHATSAPP_DISPLAY_NUMBER : undefined;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <header>
-        <h1 className="text-xl font-semibold">Deine Verbindungen</h1>
+        <h1 className="font-[family-name:var(--font-display)] text-xl font-medium">Deine Verbindungen</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
           Je mehr Datenquellen verbunden sind, desto besser kennt dich dein Coach. Tokens liegen
           verschlüsselt in deinem persönlichen Vault und werden ausschliesslich für dein Coaching
@@ -71,10 +125,10 @@ export default async function VerbindungenPage({
       </header>
 
       {linked && code && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm dark:border-emerald-900 dark:bg-emerald-950/40">
+        <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 text-sm">
           {linked === "telegram" ? (
             <>
-              <p className="font-medium text-emerald-800 dark:text-emerald-400">Telegram verknüpfen:</p>
+              <p className="font-medium text-brand">Telegram verknüpfen:</p>
               {botUsername ? (
                 <>
                   <p className="mt-1">Ein Klick öffnet den Bot und verbindet dich automatisch:</p>
@@ -93,9 +147,7 @@ export default async function VerbindungenPage({
               ) : (
                 <>
                   <p className="mt-1">Öffne den Bot in Telegram und schick ihm:</p>
-                  <code className="mt-1 block rounded-lg bg-white px-3 py-2 font-mono text-sm dark:bg-zinc-900">
-                    /link {code}
-                  </code>
+                  <code className="mt-1 block rounded-lg bg-surface px-3 py-2 font-mono text-sm">/link {code}</code>
                   <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
                     Tipp fürs nächste Mal: Trage TELEGRAM_BOT_USERNAME in .env.local ein, dann
                     erscheint hier ein Ein-Klick-Link statt des manuellen Codes.
@@ -105,11 +157,30 @@ export default async function VerbindungenPage({
             </>
           ) : (
             <>
-              <p className="font-medium text-emerald-800 dark:text-emerald-400">WhatsApp verknüpfen:</p>
-              <p className="mt-1">Schick deiner AI-Coach-WhatsApp-Nummer folgende Nachricht:</p>
-              <code className="mt-1 block rounded-lg bg-white px-3 py-2 font-mono text-sm dark:bg-zinc-900">
-                LINK {code}
-              </code>
+              <p className="font-medium text-brand">WhatsApp verknüpfen:</p>
+              {whatsappNumber ? (
+                <>
+                  <p className="mt-1">Ein Klick öffnet WhatsApp mit der vorausgefüllten Nachricht:</p>
+                  <a
+                    href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`LINK ${code}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+                  >
+                    In WhatsApp öffnen →
+                  </a>
+                  <p className="mt-2 text-xs text-zinc-500">Nur noch Senden tippen — fertig.</p>
+                </>
+              ) : (
+                <>
+                  <p className="mt-1">Schick deiner AI-Coach-WhatsApp-Nummer folgende Nachricht:</p>
+                  <code className="mt-1 block rounded-lg bg-surface px-3 py-2 font-mono text-sm">LINK {code}</code>
+                  <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                    Tipp fürs nächste Mal: Trage WHATSAPP_DISPLAY_NUMBER (öffentliche Nummer, z.B.
+                    41791234567) in .env.local ein, dann erscheint hier ein Ein-Klick-Link.
+                  </p>
+                </>
+              )}
             </>
           )}
           <p className="mt-2 text-xs text-zinc-500">Der Code ist 15 Minuten gültig.</p>
@@ -120,18 +191,18 @@ export default async function VerbindungenPage({
         {PROVIDERS.map((p) => {
           const connection = byProvider.get(p.id);
           const meta = (connection?.meta as Record<string, unknown> | null) ?? null;
-          const metaLabel = meta && typeof meta.name === "string" ? meta.name : connection?.externalId;
+          const metaLabel = meta && typeof meta.name === "string" ? meta.name : undefined;
 
           return (
             <li
               key={p.id}
-              className="flex items-center justify-between gap-4 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
+              className="flex items-center justify-between gap-4 rounded-2xl border border-surface-border bg-surface p-4"
             >
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{p.name}</span>
                   {connection && (
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                    <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand">
                       verbunden
                     </span>
                   )}
@@ -144,9 +215,7 @@ export default async function VerbindungenPage({
                   </p>
                 )}
                 {!p.envReady && !connection && (
-                  <p className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
-                    Noch nicht konfiguriert — Tokens fehlen in web/.env.local.
-                  </p>
+                  <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{p.setupNote}</p>
                 )}
                 {p.id === "strava" && (
                   // Pflicht-Attribution laut Strava Brand Guidelines — bewusst
@@ -155,14 +224,27 @@ export default async function VerbindungenPage({
                 )}
               </div>
 
-              {connection ? (
+              {p.kind === "apple-health" ? (
+                <AppleHealthConnect connected={Boolean(connection)} />
+              ) : connection ? (
                 <div className="flex shrink-0 items-center gap-2">
                   {p.id === "strava" && (
                     <form action={syncStravaAction}>
-                      <button
-                        type="submit"
-                        className="rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
-                      >
+                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
+                        Jetzt synchronisieren
+                      </button>
+                    </form>
+                  )}
+                  {p.id === "whoop" && (
+                    <form action={syncWhoopAction}>
+                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
+                        Jetzt synchronisieren
+                      </button>
+                    </form>
+                  )}
+                  {p.id === "oura" && (
+                    <form action={syncOuraAction}>
+                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
                         Jetzt synchronisieren
                       </button>
                     </form>
@@ -170,7 +252,7 @@ export default async function VerbindungenPage({
                   <form action={disconnectProviderAction.bind(null, p.id)}>
                     <button
                       type="submit"
-                      className="rounded-full border border-zinc-300 px-4 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                      className="rounded-full border border-surface-border px-4 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-900/5 dark:text-zinc-400 dark:hover:bg-white/5"
                     >
                       Trennen
                     </button>
@@ -195,7 +277,7 @@ export default async function VerbindungenPage({
                   href={p.envReady ? p.authorizeHref : undefined}
                   aria-disabled={!p.envReady}
                   className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium text-white ${
-                    p.envReady ? "bg-emerald-600 hover:bg-emerald-700" : "cursor-not-allowed bg-zinc-300 dark:bg-zinc-700"
+                    p.envReady ? "bg-brand hover:opacity-90" : "cursor-not-allowed bg-zinc-300 dark:bg-zinc-700"
                   }`}
                 >
                   Verbinden
@@ -205,7 +287,7 @@ export default async function VerbindungenPage({
                   <button
                     type="submit"
                     disabled={!p.envReady}
-                    className="shrink-0 rounded-full bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-zinc-300 dark:disabled:bg-zinc-700"
+                    className="shrink-0 rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:bg-zinc-300 dark:disabled:bg-zinc-700"
                   >
                     Verbinden
                   </button>
@@ -216,10 +298,28 @@ export default async function VerbindungenPage({
         })}
       </ul>
 
-      <div className="space-y-1 text-xs text-zinc-400">
-        <p>Garmin erfordert eine genehmigte Bewerbung im Garmin Connect Developer Program.</p>
-        <p>WhatsApp erfordert eine Meta-App mit WhatsApp Cloud API.</p>
-      </div>
+      <section>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+          Weitere Anbindungen (geplant)
+        </h2>
+        <ul className="space-y-2">
+          {PLANNED_PROVIDERS.map((p) => (
+            <li
+              key={p.name}
+              className="flex items-center justify-between gap-4 rounded-2xl border border-dashed border-surface-border p-3 text-sm"
+            >
+              <div>
+                <div className="font-medium text-zinc-700 dark:text-zinc-300">{p.name}</div>
+                <p className="text-xs text-zinc-500">{p.description}</p>
+                <p className="mt-0.5 text-[11px] text-zinc-400">Braucht: {p.requires}</p>
+              </div>
+              <span className="shrink-0 rounded-full bg-zinc-500/10 px-2.5 py-1 text-[11px] font-medium text-zinc-500">
+                geplant
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

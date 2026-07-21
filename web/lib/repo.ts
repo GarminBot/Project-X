@@ -28,6 +28,8 @@ export type AthleteProfile = {
   level: Level;
   mesocycleWeek: 1 | 2 | 3 | 4;
   onboardingCompleted: boolean;
+  morningBriefingEnabled: boolean;
+  morningBriefingTime: string;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -54,6 +56,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     level: profile.level as Level,
     mesocycleWeek: (profile.mesocycleWeek as 1 | 2 | 3 | 4) || 1,
     onboardingCompleted: profile.onboardingCompleted,
+    morningBriefingEnabled: profile.morningBriefingEnabled,
+    morningBriefingTime: profile.morningBriefingTime,
   };
 }
 
@@ -69,18 +73,51 @@ export async function updateAthleteProfile(
     sport: Sport;
     level: Level;
     onboardingCompleted: boolean;
+    morningBriefingEnabled: boolean;
+    morningBriefingTime: string;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));
 }
 
-export async function getActivities(userId: string, limit = 20) {
+// Für den Morgen-Briefing-Cron (app/api/cron/morning-briefing): alle Profile
+// mit aktiviertem Briefing, die heute noch nicht beschickt wurden.
+export async function getProfilesDueForMorningBriefing(todayIso: string) {
+  const rows = await db
+    .select({
+      userId: athleteProfiles.userId,
+      morningBriefingTime: athleteProfiles.morningBriefingTime,
+      morningBriefingLastSentDate: athleteProfiles.morningBriefingLastSentDate,
+    })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.morningBriefingEnabled, true));
+  return rows.filter((r) => r.morningBriefingLastSentDate !== todayIso);
+}
+
+export async function markMorningBriefingSent(userId: string, todayIso: string) {
+  await db
+    .update(athleteProfiles)
+    .set({ morningBriefingLastSentDate: todayIso })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
+export async function getActivities(userId: string, limit = 20, source?: string) {
   return db
     .select()
     .from(activitiesTable)
-    .where(eq(activitiesTable.userId, userId))
+    .where(source ? and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, source)) : eq(activitiesTable.userId, userId))
     .orderBy(desc(activitiesTable.date))
     .limit(limit);
+}
+
+// Distinkte Aktivitäts-Quellen des Nutzers, fürs Dashboard-Umschalten
+// (z.B. "Alle" / "Strava" / "Garmin" / "Whoop").
+export async function getActivitySources(userId: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ source: activitiesTable.source })
+    .from(activitiesTable)
+    .where(eq(activitiesTable.userId, userId));
+  return rows.map((r) => r.source).sort();
 }
 
 // Für Sync von Strava/Garmin: externalId dedupliziert, wiederholter Sync
@@ -119,13 +156,69 @@ export async function upsertActivities(
   }
 }
 
-export async function getHealthMetrics(userId: string, days = 7) {
-  return db
-    .select()
+// Ohne explizite Quelle: die Quelle nehmen, die am letzten Tag mit Daten
+// geschrieben hat (z.B. Garmin, falls zuletzt synchronisiert) — verhindert,
+// dass bei mehreren verbundenen Geräten Zeilen unterschiedlicher Quellen
+// für denselben Tag vermischt werden (Readiness rechnet mit einer Serie).
+export async function getPrimaryHealthSource(userId: string): Promise<string | undefined> {
+  const [row] = await db
+    .select({ source: healthMetrics.source })
     .from(healthMetrics)
     .where(eq(healthMetrics.userId, userId))
     .orderBy(desc(healthMetrics.date))
+    .limit(1);
+  return row?.source;
+}
+
+// Alle Quellen, für die der Nutzer Gesundheitsdaten hat (fürs Dashboard-
+// Umschalten zwischen z.B. Garmin und Whoop), neueste zuerst.
+export async function getHealthMetricSources(userId: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinctOn([healthMetrics.source], { source: healthMetrics.source, date: healthMetrics.date })
+    .from(healthMetrics)
+    .where(eq(healthMetrics.userId, userId))
+    .orderBy(healthMetrics.source, desc(healthMetrics.date));
+  return rows.map((r) => r.source).sort();
+}
+
+export async function getHealthMetrics(userId: string, days = 7, source?: string) {
+  const resolvedSource = source ?? (await getPrimaryHealthSource(userId));
+  if (!resolvedSource) return [];
+  return db
+    .select()
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, resolvedSource)))
+    .orderBy(desc(healthMetrics.date))
     .limit(days);
+}
+
+// Für Sync von Garmin/Whoop/Oura: (userId, date, source) dedupliziert, ein
+// erneuter Sync überschreibt nur die bestehende Zeile dieser Quelle/dieses
+// Tages statt Duplikate anzulegen.
+export async function upsertHealthMetrics(
+  userId: string,
+  source: string,
+  items: { date: string; sleepHours?: number | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }[],
+) {
+  if (items.length === 0) return;
+  for (const item of items) {
+    await db
+      .insert(healthMetrics)
+      .values({ userId, source, ...item })
+      .onConflictDoUpdate({
+        target: [healthMetrics.userId, healthMetrics.date, healthMetrics.source],
+        set: {
+          sleepHours: item.sleepHours,
+          restingHr: item.restingHr,
+          hrv: item.hrv,
+          bodyBattery: item.bodyBattery,
+        },
+      });
+  }
+}
+
+export async function deleteHealthMetricsBySource(userId: string, source: string) {
+  await db.delete(healthMetrics).where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, source)));
 }
 
 export async function getRaces(userId: string): Promise<Race[]> {
@@ -160,7 +253,7 @@ export async function replacePlannedWorkouts(
   }
 }
 
-export type ConnectionProvider = "strava" | "garmin" | "telegram" | "whatsapp";
+export type ConnectionProvider = "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp";
 
 export async function getConnections(userId: string) {
   return db.select().from(connectionsTable).where(eq(connectionsTable.userId, userId));

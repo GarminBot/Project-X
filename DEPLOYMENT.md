@@ -17,7 +17,9 @@ funktionieren genauso.
 | Strava-App | Trainingsdaten-Import | Kostenlos, sofort |
 | Telegram-Bot | Coach-Chat per Messenger | Kostenlos, sofort |
 | Garmin-Entwickler-Zugang | Gesundheitsdaten | Kostenlos, aber Bewerbung + Prüfung durch Garmin (Vorlauf einplanen) |
+| Whoop-/Oura-Entwickler-App | Recovery/HRV/Schlaf | Kostenlos, sofortige Selbstregistrierung (kein Bewerbungsprozess wie Garmin) |
 | WhatsApp (Meta Cloud API) | Coach-Chat per WhatsApp | Kostenlos im Test-Tier, Business-Verifizierung für den produktiven Einsatz |
+| GitHub Actions (im Repo enthalten) | Proaktives Morgen-Briefing stündlich auslösen | Kostenlos |
 
 ## 1. Datenbank hosten (Neon, Beispiel)
 
@@ -46,10 +48,10 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `ENCRYPTION_KEY` | Gleich generieren wie `SESSION_SECRET`, aber **anderer** Wert |
 | `ANTHROPIC_API_KEY` | Dein Claude API-Key |
 
-Die Provider-Variablen (Strava/Garmin/Telegram/WhatsApp) folgen in Schritt 5 —
-ohne sie läuft die App bereits (Login, Sportart-/Level-Auswahl, Coach-Chat,
-Essens-Analyse funktionieren sofort; die "Verbinden"-Buttons zeigen bis dahin
-"nicht konfiguriert").
+Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Telegram/WhatsApp) folgen in
+den Schritten weiter unten — ohne sie läuft die App bereits (Login,
+Sportart-/Level-Auswahl, Coach-Chat, Essens-Analyse funktionieren sofort; die
+"Verbinden"-Buttons zeigen bis dahin "nicht konfiguriert").
 
 Danach **Deploy** klicken.
 
@@ -99,7 +101,41 @@ gehosteten App registrieren.
 
 1. Bewerbung stellen: [developer.garmin.com/gc-developer-program](https://developer.garmin.com/gc-developer-program/) — kostenlos, aber Prüfung durch Garmin (Vorlauf einplanen, siehe KONZEPT.md §6).
 2. Nach Freigabe: `Client ID`/`Client Secret` als `GARMIN_CLIENT_ID`/`GARMIN_CLIENT_SECRET` eintragen.
-3. **Wichtig:** Die Endpunkt-URLs in `web/lib/garmin.ts` sind nach bestem Wissen vorbereitet, aber ungetestet (kein eigener Zugang vorhanden) — bei der Freigabe unbedingt gegen die dann im Garmin-Entwicklerportal angezeigte aktuelle Dokumentation prüfen.
+3. **Wichtig:** Die Endpunkt-URLs in `web/lib/garmin.ts` sind nach bestem Wissen vorbereitet, aber ungetestet (kein eigener Zugang vorhanden) — bei der Freigabe unbedingt gegen die dann im Garmin-Entwicklerportal angezeigte aktuelle Dokumentation prüfen. Der eigentliche Gesundheitsdaten-Sync (Schlaf/HRV) ist zusätzlich noch nicht gebaut, da Garmins Health API push-/webhook-basiert ist (keine simple Abruf-API wie bei Strava/Whoop/Oura).
+
+## 9. Whoop verbinden
+
+1. App anlegen auf [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com) — kostenlose Selbstregistrierung, keine Bewerbung/Prüfung nötig.
+2. Redirect-URI eintragen: `<APP_URL>/api/connections/whoop/callback`.
+3. `Client ID`/`Client Secret` als `WHOOP_CLIENT_ID`/`WHOOP_CLIENT_SECRET` eintragen, neu deployen.
+4. **Wichtig:** `web/lib/whoop.ts` ist nach bestem Wissen implementiert, aber **ungetestet** (kein eigener Whoop-Account mit Entwicklerzugang vorhanden) — nach dem ersten echten Verbinden prüfen, ob "Jetzt synchronisieren" plausible Werte liefert, und bei Abweichungen die Endpunkte/Feldnamen gegen die aktuelle API-Doku korrigieren.
+
+## 10. Oura verbinden
+
+1. App anlegen auf [cloud.ouraring.com/oauth/applications](https://cloud.ouraring.com/oauth/applications) — ebenfalls sofortige Selbstregistrierung.
+2. Redirect-URI eintragen: `<APP_URL>/api/connections/oura/callback`.
+3. `Client ID`/`Client Secret` als `OURA_CLIENT_ID`/`OURA_CLIENT_SECRET` eintragen, neu deployen.
+4. Gleicher Hinweis wie bei Whoop: `web/lib/oura.ts` ist ungetestet — nach dem ersten Sync die Werte plausibilisieren.
+
+## 11. Apple Health verbinden
+
+Keine Vercel-Konfiguration nötig — auf `/verbindungen` bei Apple Health auf
+"Verbinden" klicken, das angezeigte Token in eine iOS-Kurzbefehle-Automatisierung
+eintragen (Anleitung erscheint direkt auf der Seite). Läuft rein über `APP_URL`,
+das schon gesetzt ist.
+
+## 12. Proaktives Morgen-Briefing einrichten
+
+1. Zufallswert erzeugen (z.B. `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`) und als `CRON_SECRET` in Vercel eintragen, neu deployen.
+2. **Empfohlen — GitHub Actions** (stündlich, tarifunabhängig, Workflow liegt schon im Repo unter `.github/workflows/morning-briefing.yml`):
+   - Im GitHub-Repo unter **Settings → Secrets and variables → Actions** zwei Secrets anlegen:
+     `APP_URL` (deine Vercel-Domain) und `CRON_SECRET` (derselbe Wert wie oben).
+   - Fertig — der Workflow ruft ab sofort stündlich `app/api/cron/morning-briefing` auf.
+3. **Alternative — Vercel Cron** (`web/vercel.json`, ebenfalls schon enthalten): läuft automatisch mit,
+   aber auf dem Hobby-Tier nur einmal täglich (grob 06:00 UTC voreingestellt) — trifft individuelle
+   Wunschzeiten pro Nutzer (`/profil`) damit nur ungefähr. Für minutengenaue Zustellung GitHub Actions nutzen.
+4. Jede Person aktiviert das Briefing selbst auf `/profil` (Checkbox + Wunschuhrzeit) — vorausgesetzt,
+   sie hat Telegram oder WhatsApp verbunden.
 
 ## Mehrbenutzer-Test
 

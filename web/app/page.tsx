@@ -3,16 +3,36 @@ import { mesocyclePhase, nextRace, raceStatus, sportLabel } from "@/lib/framewor
 import { requireUser } from "@/lib/auth";
 import { generateWeekPlan } from "@/lib/planner";
 import { computeReadiness } from "@/lib/readiness";
-import { getActivities, getAthleteProfile, getHealthMetrics, getRaces } from "@/lib/repo";
+import {
+  getActivities,
+  getActivitySources,
+  getAthleteProfile,
+  getConnections,
+  getHealthMetricSources,
+  getHealthMetrics,
+  getRaces,
+} from "@/lib/repo";
 import { getWeather } from "@/lib/weather";
 
-export default async function Dashboard() {
+export default async function Dashboard({
+  searchParams,
+}: {
+  searchParams: Promise<{ activitySource?: string; healthSource?: string }>;
+}) {
   const user = await requireUser();
-  const [profile, activities, healthDays, races] = await Promise.all([
+  const { activitySource, healthSource } = await searchParams;
+
+  const [profile, activitySources, healthSources, races, connections] = await Promise.all([
     getAthleteProfile(user.sub),
-    getActivities(user.sub, 30),
-    getHealthMetrics(user.sub, 7),
+    getActivitySources(user.sub),
+    getHealthMetricSources(user.sub),
     getRaces(user.sub),
+    getConnections(user.sub),
+  ]);
+
+  const [activities, healthDays] = await Promise.all([
+    getActivities(user.sub, 30, activitySource),
+    getHealthMetrics(user.sub, 7, healthSource),
   ]);
 
   const weather = await getWeather(profile.city);
@@ -28,59 +48,84 @@ export default async function Dashboard() {
   const sevenDaysAgo = new Date();
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
   const sevenDaysAgoIso = sevenDaysAgo.toISOString().slice(0, 10);
-  const weekKm = activities
-    .filter((a) => a.date >= sevenDaysAgoIso)
-    .reduce((s, a) => s + a.distanceKm, 0);
+  const weekActivities = activities.filter((a) => a.date >= sevenDaysAgoIso);
+  const weekKm = weekActivities.reduce((s, a) => s + a.distanceKm, 0);
 
   const upcoming = nextRace(races, todayIso);
   const upcomingTaper = upcoming ? raceStatus(upcoming, profile.level, todayIso) : undefined;
   const today = healthDays[0];
   const latestActivity = activities[0];
+  const connectedDeviceNames = connections
+    .filter((c) => c.provider !== "telegram" && c.provider !== "whatsapp")
+    .map((c) => DEVICE_LABEL[c.provider] ?? c.provider);
 
   const hot = weather.maxTempC >= 27;
+
+  // Mini-Trends: letzte 7 Tage, ältester zuerst — dieselbe Quellenauswahl wie
+  // oben (activitySource/healthSource), damit "Umschalten" auch die Grafiken
+  // aktualisiert.
+  const last7Dates = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (6 - i));
+    return d.toISOString().slice(0, 10);
+  });
+  const kmByDate = new Map<string, number>();
+  for (const a of activities) kmByDate.set(a.date, (kmByDate.get(a.date) ?? 0) + a.distanceKm);
+  const hrvByDate = new Map(healthDays.map((h) => [h.date, h.hrv]));
 
   return (
     <div className="space-y-6">
       {/* Tägliches Briefing */}
-      <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/40">
-        <div className="mb-1 flex items-center justify-between text-xs font-medium uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+      <section className="brand-glow rounded-2xl border border-brand/20 p-5">
+        <div className="mb-1 flex items-center justify-between text-xs font-medium uppercase tracking-wide text-brand">
           <span>Dein Briefing für heute</span>
           <span>
             {weather.tempC}°C · {weather.description}
             {weather.isMock ? " (Demo)" : ""}
           </span>
         </div>
-        <h1 className="mb-2 text-xl font-semibold">Guten Morgen, {profile.name}! 👋</h1>
+        <h1 className="mb-2 font-[family-name:var(--font-display)] text-2xl font-medium">
+          Guten Morgen, {profile.name}! 👋
+        </h1>
         <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
           {latestActivity
             ? `Letztes Training: ${latestActivity.title} (${latestActivity.distanceKm} km) am ${latestActivity.date}. `
-            : "Noch keine Trainings erfasst — verbinde Strava oder Garmin, damit ich deine Trainings sehen kann. "}
+            : "Noch keine Trainings erfasst — verbinde Strava oder Garmin, damit ich deine Trainings sehe. "}
           Heute: {todayWorkout.title}
           {todayWorkout.detail ? ` — ${todayWorkout.detail}` : ""}.{" "}
           {hot
             ? `Es wird heiss (bis ${weather.maxTempC}°C): Training eher auf den Abend legen und über den Tag verteilt viel trinken.`
             : `Bei ${weather.maxTempC}°C Höchsttemperatur ist das Wetter kein Thema.`}
         </p>
-        <Link
-          href="/coach"
-          className="mt-3 inline-block rounded-full bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
-        >
-          Mit dem Coach sprechen →
-        </Link>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Link
+            href="/coach"
+            className="inline-block rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground hover:opacity-90"
+          >
+            Mit dem Coach sprechen →
+          </Link>
+          {connectedDeviceNames.length > 0 ? (
+            <span className="text-xs text-zinc-500">Verbunden: {connectedDeviceNames.join(", ")}</span>
+          ) : (
+            <Link href="/verbindungen" className="text-xs text-brand hover:underline">
+              Noch kein Gerät verbunden — jetzt verbinden →
+            </Link>
+          )}
+        </div>
       </section>
 
       {/* Sportart & Zyklus-Phase */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-surface-border bg-surface p-4">
         <div>
           <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
             {sportLabel(profile.sport)} · Zyklus-Woche {profile.mesocycleWeek}/4
           </span>
-          <div className="text-lg font-semibold">{phase.label}</div>
+          <div className="font-[family-name:var(--font-display)] text-lg font-medium">{phase.label}</div>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">{phase.focus}</p>
         </div>
         <Link
           href="/profil"
-          className="shrink-0 rounded-full border border-zinc-300 px-3 py-1.5 text-xs text-zinc-600 hover:border-emerald-500 hover:text-emerald-600 dark:border-zinc-700 dark:text-zinc-400"
+          className="shrink-0 rounded-full border border-surface-border px-3 py-1.5 text-xs text-zinc-600 hover:border-brand hover:text-brand dark:text-zinc-400"
         >
           Profil ändern
         </Link>
@@ -102,45 +147,62 @@ export default async function Dashboard() {
       )}
 
       {/* Kennzahlen */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Stat label="Woche" value={`${weekKm.toFixed(1)} km`} sub={profile.weeklyGoalKm ? `Ziel: ${profile.weeklyGoalKm} km` : "letzte 7 Tage"} />
         <Stat label="Schlaf" value={today?.sleepHours != null ? `${today.sleepHours} h` : "—"} sub="letzte Nacht" />
         <Stat label="Ruhepuls" value={today?.restingHr != null ? `${today.restingHr}` : "—"} sub="bpm" />
+        <Stat label="HRV" value={today?.hrv != null ? `${Math.round(today.hrv)}` : "—"} sub="ms" />
         <Stat label="Body Battery" value={today?.bodyBattery != null ? `${today.bodyBattery}` : "—"} sub="von 100" />
       </section>
 
-      {/* Erholung */}
-      <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-        <ReadinessCard readiness={readiness} />
+      {/* Quellen-Umschalter — nur zeigen, wenn es überhaupt eine Wahl gibt */}
+      {(activitySources.length > 1 || healthSources.length > 1) && (
+        <section className="flex flex-wrap gap-4 text-xs">
+          {activitySources.length > 1 && (
+            <SourceToggle label="Aktivitäten" param="activitySource" current={activitySource} options={activitySources} />
+          )}
+          {healthSources.length > 1 && (
+            <SourceToggle label="Erholungsdaten" param="healthSource" current={healthSource ?? healthSources[0]} options={healthSources} />
+          )}
+        </section>
+      )}
+
+      {/* Erholung + Trends */}
+      <section className="grid gap-3 md:grid-cols-3">
+        <div className="rounded-2xl border border-surface-border bg-surface p-4">
+          <ReadinessCard readiness={readiness} />
+        </div>
+        <MiniBars title="HRV-Trend" unit="ms" dates={last7Dates} valueByDate={hrvByDate} />
+        <MiniBars title="Belastung" unit="km" dates={last7Dates} valueByDate={kmByDate} />
       </section>
 
       <div className="grid gap-6 md:grid-cols-2">
         {/* Heutiges Training */}
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <section className="rounded-2xl border border-surface-border bg-surface p-5">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
             Heutiges Training
           </h2>
-          <div className="text-lg font-semibold">{todayWorkout.title}</div>
+          <div className="font-[family-name:var(--font-display)] text-lg font-medium">{todayWorkout.title}</div>
           {todayWorkout.detail && (
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{todayWorkout.detail}</p>
           )}
           <Link
             href="/plan"
-            className="mt-3 inline-block text-sm font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+            className="mt-3 inline-block text-sm font-medium text-brand hover:underline"
           >
             Ganzen Plan ansehen →
           </Link>
         </section>
 
         {/* Letzte Aktivitäten */}
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <section className="rounded-2xl border border-surface-border bg-surface p-5">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
             Letzte Aktivitäten
           </h2>
           {activities.length > 0 ? (
             <ul className="space-y-3">
               {activities.slice(0, 3).map((a) => (
-                <li key={a.id} className="border-b border-zinc-100 pb-3 last:border-0 last:pb-0 dark:border-zinc-800">
+                <li key={a.id} className="border-b border-surface-border pb-3 last:border-0 last:pb-0">
                   <div className="flex items-baseline justify-between">
                     <span className="font-medium">{a.title}</span>
                     <span className="text-xs text-zinc-500">{a.source}</span>
@@ -154,7 +216,7 @@ export default async function Dashboard() {
           ) : (
             <div className="text-sm text-zinc-500">
               Noch keine Trainings.{" "}
-              <Link href="/verbindungen" className="text-emerald-600 hover:underline dark:text-emerald-400">
+              <Link href="/verbindungen" className="text-brand hover:underline">
                 Strava oder Garmin verbinden
               </Link>
               , um deine Aktivitäten automatisch zu sehen.
@@ -162,6 +224,49 @@ export default async function Dashboard() {
           )}
         </section>
       </div>
+    </div>
+  );
+}
+
+const DEVICE_LABEL: Record<string, string> = {
+  strava: "Strava",
+  garmin: "Garmin",
+  whoop: "Whoop",
+  oura: "Oura",
+  apple_health: "Apple Health",
+};
+
+function SourceToggle({
+  label,
+  param,
+  current,
+  options,
+}: {
+  label: string;
+  param: "activitySource" | "healthSource";
+  current?: string;
+  options: string[];
+}) {
+  const allOptions = param === "activitySource" ? ["Alle", ...options] : options;
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="text-zinc-500">{label}:</span>
+      {allOptions.map((opt) => {
+        const isAll = opt === "Alle";
+        const active = isAll ? !current : current === opt;
+        const href = isAll ? "?" : `?${param}=${encodeURIComponent(opt)}`;
+        return (
+          <Link
+            key={opt}
+            href={href}
+            className={`rounded-full px-2.5 py-1 font-medium ${
+              active ? "bg-brand text-brand-foreground" : "bg-zinc-900/5 text-zinc-600 dark:bg-white/5 dark:text-zinc-400"
+            }`}
+          >
+            {opt}
+          </Link>
+        );
+      })}
     </div>
   );
 }
@@ -184,7 +289,7 @@ function ReadinessCard({ readiness }: { readiness: ReturnType<typeof computeRead
       </div>
       {readiness.hasData ? (
         <>
-          <div className="mt-1 text-2xl font-semibold">
+          <div className="mt-1 font-[family-name:var(--font-display)] text-2xl font-medium">
             {readiness.score}
             <span className="text-sm font-normal text-zinc-400"> / 100</span>
           </div>
@@ -200,11 +305,64 @@ function ReadinessCard({ readiness }: { readiness: ReturnType<typeof computeRead
   );
 }
 
+function weekdayShort(iso: string): string {
+  return new Date(iso + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short" }).slice(0, 2);
+}
+
+function MiniBars({
+  title,
+  unit,
+  dates,
+  valueByDate,
+}: {
+  title: string;
+  unit: string;
+  dates: string[];
+  valueByDate: Map<string, number | null | undefined>;
+}) {
+  const values = dates.map((d) => valueByDate.get(d) ?? 0);
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values.filter((v) => v > 0), 0);
+  const span = max - min || 1;
+  const latest = values[values.length - 1];
+
+  return (
+    <div className="rounded-2xl border border-surface-border bg-surface p-4">
+      <div className="flex items-baseline justify-between">
+        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">{title}</span>
+        <span className="text-sm font-semibold">
+          {latest ? `${unit === "km" ? latest.toFixed(1) : Math.round(latest)} ${unit}` : "—"}
+        </span>
+      </div>
+      <div className="mt-3 flex h-14 items-end gap-0.5">
+        {dates.map((d, i) => {
+          const v = values[i];
+          return (
+            <div key={d} title={`${d}: ${v} ${unit}`} className="flex h-full flex-1 items-end">
+              <div
+                className={`w-full rounded-t ${i === dates.length - 1 ? "bg-brand" : "bg-brand/40"}`}
+                style={{ height: v === 0 ? "2px" : `${15 + 85 * ((v - min) / span)}%` }}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-1 flex gap-0.5">
+        {dates.map((d) => (
+          <span key={d} className="flex-1 text-center text-[10px] text-zinc-400">
+            {weekdayShort(d)}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+    <div className="rounded-2xl border border-surface-border bg-surface p-4">
       <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold">{value}</div>
+      <div className="mt-1 font-[family-name:var(--font-display)] text-2xl font-medium">{value}</div>
       <div className="text-xs text-zinc-500">{sub}</div>
     </div>
   );

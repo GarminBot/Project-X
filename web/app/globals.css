@@ -1,26 +1,51 @@
 @import "tailwindcss";
 
+/* Bewusst kein reines Grau/Weiss (liest sich als "Standard-AI-App") — ein
+   kühler, leicht blaustichiger Neutralton als Basis, ein einzelner
+   gesättigter Akzent (Moos/Tanne statt Standard-Tailwind-Emerald) fürs
+   Branding, plus eine eigene Display-Schrift für Überschriften/Kennzahlen,
+   damit Struktur sofort erkennbar ist statt alles im selben Fliesstext. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f6f7f5;
+  --background-alt: #eceee9;
+  --foreground: #141713;
+  --surface: #ffffff;
+  --surface-border: #e2e4de;
+  --brand: #1f6b4d;
+  --brand-foreground: #ffffff;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-border: var(--surface-border);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-display);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #0d100e;
+    --background-alt: #171a16;
+    --foreground: #edefe9;
+    --surface: #171a16;
+    --surface-border: #262a24;
+    --brand: #3fa878;
   }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Weicher Radial-Glow für Hero-/Briefing-Flächen — ein wiederkehrendes
+   visuelles Motiv statt flacher Einheitskarten. */
+.brand-glow {
+  background-image: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 60%);
 }

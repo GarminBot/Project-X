@@ -1,0 +1,26 @@
+name: Morgen-Briefing
+
+# Ruft stündlich app/api/cron/morning-briefing auf. Empfohlener Weg, da
+# Vercels eigener Cron (siehe web/vercel.json) auf dem Hobby-Tier nur einmal
+# pro Tag feuert — zu ungenau, um die individuelle Wunschzeit pro Nutzer
+# (morningBriefingTime) zu treffen. GitHub Actions läuft unabhängig vom
+# Hosting-Anbieter und -Tarif.
+#
+# Einrichtung (einmalig):
+#   1. Repo-Settings → Secrets and variables → Actions → New repository secret
+#   2. APP_URL = https://deine-domain.vercel.app
+#   3. CRON_SECRET = derselbe Wert wie die Vercel-Umgebungsvariable CRON_SECRET
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Morgen-Briefing-Endpunkt aufrufen
+        run: |
+          curl -fsS -X GET "${{ secrets.APP_URL }}/api/cron/morning-briefing" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

@@ -1,0 +1,41 @@
+import { cookies } from "next/headers";
+import { requireUser } from "@/lib/auth";
+import { upsertConnection } from "@/lib/repo";
+import { exchangeWhoopCode } from "@/lib/whoop";
+import { encrypt } from "@/lib/vault";
+
+export const runtime = "nodejs";
+
+function appUrl(): string {
+  return process.env.APP_URL ?? "http://localhost:3000";
+}
+
+export async function GET(req: Request) {
+  const user = await requireUser();
+  const url = new URL(req.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const error = url.searchParams.get("error");
+
+  if (error) {
+    return Response.redirect(`${appUrl()}/verbindungen?error=whoop_denied`);
+  }
+
+  const store = await cookies();
+  const expectedState = store.get("whoop_oauth_state")?.value;
+  store.delete("whoop_oauth_state");
+
+  if (!code || !state || state !== expectedState) {
+    return new Response("Ungültiger OAuth-State — bitte erneut versuchen.", { status: 400 });
+  }
+
+  const token = await exchangeWhoopCode(code);
+
+  await upsertConnection(user.sub, "whoop", {
+    accessTokenEnc: encrypt(token.access_token),
+    refreshTokenEnc: encrypt(token.refresh_token),
+    expiresAt: new Date(Date.now() + token.expires_in * 1000),
+  });
+
+  return Response.redirect(`${appUrl()}/verbindungen?connected=whoop`);
+}

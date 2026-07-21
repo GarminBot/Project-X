@@ -8,8 +8,8 @@ import {
   type RacePriority,
 } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
-import { getAthleteProfile, getRaces } from "@/lib/repo";
-import { updateProfile } from "@/lib/actions";
+import { getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
+import { updateMorningBriefingAction, updateProfile } from "@/lib/actions";
 
 export const metadata = { title: "Profil — AI-Coach" };
 
@@ -23,6 +23,8 @@ export default async function ProfilPage() {
   const user = await requireUser();
   const profile = await getAthleteProfile(user.sub);
   const races = await getRaces(user.sub);
+  const connections = await getConnections(user.sub);
+  const hasMessenger = connections.some((c) => c.provider === "telegram" || c.provider === "whatsapp");
   const cocktail = getCocktail(profile.sport, profile.level);
   const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
   const today = new Date().toISOString().slice(0, 10);
@@ -160,6 +162,55 @@ export default async function ProfilPage() {
           Übernehmen
         </button>
       </form>
+
+      <section className="rounded-2xl border border-surface-border bg-surface p-5">
+        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+          Proaktives Morgen-Briefing
+        </h2>
+        <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
+          Statt selbst auf dem Dashboard nachzuschauen: der Coach schickt dir jeden Morgen von sich aus
+          eine kurze Nachricht — gestriges Training eingeordnet, heutige Empfehlung, Wetter.
+          {!hasMessenger && (
+            <>
+              {" "}
+              Dafür brauchst du{" "}
+              <a href="/verbindungen" className="text-brand underline">
+                Telegram oder WhatsApp
+              </a>{" "}
+              verbunden.
+            </>
+          )}
+        </p>
+        <form action={updateMorningBriefingAction} className="flex flex-wrap items-center gap-3 text-sm">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              name="morningBriefingEnabled"
+              defaultChecked={profile.morningBriefingEnabled}
+              disabled={!hasMessenger}
+              className="accent-brand"
+            />
+            Aktivieren
+          </label>
+          <label className="flex items-center gap-2 text-zinc-500">
+            Uhrzeit
+            <input
+              type="time"
+              name="morningBriefingTime"
+              defaultValue={profile.morningBriefingTime}
+              disabled={!hasMessenger}
+              className="rounded-lg border border-surface-border bg-background px-2 py-1"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={!hasMessenger}
+            className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Speichern
+          </button>
+        </form>
+      </section>
 
       <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">

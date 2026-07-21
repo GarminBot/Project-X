@@ -24,7 +24,7 @@ async function tg(method: string, params?: Record<string, unknown>) {
   return data.result;
 }
 
-async function sendMessage(chatId: number, text: string) {
+export async function sendMessage(chatId: number, text: string) {
   for (let i = 0; i < text.length; i += 4000) {
     await tg("sendMessage", { chat_id: chatId, text: text.slice(i, i + 4000) });
   }

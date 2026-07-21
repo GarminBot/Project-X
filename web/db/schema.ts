@@ -28,9 +28,16 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   level: text("level").notNull().default("einsteiger"),
   mesocycleWeek: integer("mesocycle_week").notNull().default(1),
   onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
+  // Proaktives Morgen-Briefing (KONZEPT.md §2.2 "Proaktivität") — geschickt
+  // per Telegram/WhatsApp durch app/api/cron/morning-briefing, ohne dass der
+  // Nutzer die Website öffnen muss. morningBriefingLastSentDate verhindert
+  // Doppelversand, falls der Cron öfter läuft als einmal pro Tag.
+  morningBriefingEnabled: boolean("morning_briefing_enabled").notNull().default(false),
+  morningBriefingTime: text("morning_briefing_time").notNull().default("07:00"),
+  morningBriefingLastSentDate: text("morning_briefing_last_sent_date"),
 });
 
-// provider: "strava" | "garmin" | "telegram" | "whatsapp"
+// provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"
 export const connections = pgTable(
   "connections",
   {
@@ -73,6 +80,10 @@ export const activities = pgTable(
   (t) => [unique("activities_user_external_unique").on(t.userId, t.externalId)],
 );
 
+// source: "Garmin" | "Whoop" | "Oura" | "Apple Health" | "Manuell" — mehrere
+// Quellen können nebeneinander bestehen (z.B. Garmin + Whoop gleichzeitig
+// verbunden); Dashboard/Coach wählen die primäre Quelle aus, siehe
+// lib/repo.ts getHealthMetrics().
 export const healthMetrics = pgTable(
   "health_metrics",
   {
@@ -81,12 +92,13 @@ export const healthMetrics = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     date: text("date").notNull(),
+    source: text("source").notNull().default("Manuell"),
     sleepHours: real("sleep_hours"),
     restingHr: integer("resting_hr"),
     hrv: real("hrv"),
     bodyBattery: integer("body_battery"),
   },
-  (t) => [unique("health_metrics_user_date_unique").on(t.userId, t.date)],
+  (t) => [unique("health_metrics_user_date_source_unique").on(t.userId, t.date, t.source)],
 );
 
 // priority: "A" | "B" | "C"
