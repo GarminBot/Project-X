@@ -1,0 +1,50 @@
+// Next.js 16: "Middleware" heisst jetzt "Proxy" (proxy.ts im Projekt-Root).
+// Schützt alle Seiten/Routen ausser den öffentlichen (Login, Auth-APIs,
+// Webhooks für Telegram/WhatsApp — die rufen externe Dienste auf, keine
+// eingeloggten Nutzer). WICHTIG: Server Functions laufen NICHT zwingend durch
+// den Proxy-Matcher (siehe Next-Doku) — sicherheitskritische Server Functions
+// prüfen zusätzlich selbst mit requireUser() aus lib/auth.ts.
+
+import { jwtVerify } from "jose";
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { SESSION_COOKIE } from "@/lib/auth";
+
+const PUBLIC_PREFIXES = [
+  "/login",
+  "/api/auth/",
+  "/api/telegram/webhook",
+  "/api/whatsapp/webhook",
+];
+
+function isPublic(pathname: string): boolean {
+  return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
+}
+
+async function hasValidSession(request: NextRequest): Promise<boolean> {
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  if (!token) return false;
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) return false;
+  try {
+    await jwtVerify(token, new TextEncoder().encode(secret));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export default async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (isPublic(pathname)) return NextResponse.next();
+
+  if (await hasValidSession(request)) return NextResponse.next();
+
+  const loginUrl = new URL("/login", request.url);
+  return NextResponse.redirect(loginUrl);
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+};

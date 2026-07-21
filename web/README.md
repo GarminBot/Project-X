@@ -1,73 +1,128 @@
-# AI-Coach — Web-Prototyp
+# AI-Coach — Web-App
 
-Prototyp des AI-Laufcoaches (siehe [KONZEPT.md](../KONZEPT.md) im Hauptordner).
+AI-Trainingsbegleiter für Ausdauer- und Fitness-Sportarten (siehe [KONZEPT.md](../KONZEPT.md)
+im Hauptordner). Mehrbenutzerfähig: jede Person registriert ein eigenes Konto,
+wählt Sportart & Level und verbindet ihre eigenen Geräte/Konten.
 
-## Starten
+## Lokal starten
+
+Voraussetzung: eine Postgres-Datenbank (lokal installiert oder gehostet, z.B. [Neon](https://neon.tech)).
 
 ```bash
 npm install
+cp .env.example .env.local   # dann ausfüllen, siehe unten
+npm run db:migrate           # legt alle Tabellen an
 npm run dev
 ```
 
-Dann http://localhost:3000 öffnen.
+Dann http://localhost:3000 öffnen, Konto registrieren.
 
-## Claude aktivieren (echter Coach statt Demo-Antworten)
+## `.env.local` ausfüllen
 
-1. `.env.example` nach `.env.local` kopieren
-2. `ANTHROPIC_API_KEY` eintragen (Key erstellen auf https://platform.claude.com/)
-3. Dev-Server neu starten
+Alle Variablen sind in [`.env.example`](.env.example) dokumentiert. Minimum für den Start:
 
-Ohne Key läuft alles im **Demo-Modus**: Coach-Chat und Essens-Analyse geben
-vordefinierte Beispielantworten zurück.
+| Variable | Wofür | Pflicht? |
+|---|---|---|
+| `DATABASE_URL` | Postgres-Verbindung | Ja |
+| `APP_URL` | Basis-URL (lokal: `http://localhost:3000`) | Ja |
+| `SESSION_SECRET` / `ENCRYPTION_KEY` | Login-Sessions & verschlüsselte Tokens | Ja (zufällig generieren) |
+| `ANTHROPIC_API_KEY` | Echter Coach statt Demo-Antworten | Nein — ohne Key läuft Demo-Modus |
+| `STRAVA_CLIENT_ID`/`SECRET` | Strava-Anbindung | Nein — Button zeigt sonst "nicht konfiguriert" |
+| `GARMIN_CLIENT_ID`/`SECRET` | Garmin-Anbindung | Nein — erfordert zusätzlich eine genehmigte Garmin-Bewerbung |
+| `TELEGRAM_BOT_TOKEN` | Coach per Telegram | Nein |
+| `WHATSAPP_TOKEN`/`PHONE_NUMBER_ID`/`VERIFY_TOKEN` | Coach per WhatsApp | Nein |
 
-## Coach auf dem Handy (Telegram-Bot)
-
-Der Coach ist auch per Telegram erreichbar — gleiche Persönlichkeit, gleiche Daten
-wie im Web-Chat. (Telegram statt WhatsApp/iMessage, weil die Bot-API kostenlos ist
-und per Long-Polling ohne öffentlichen Server funktioniert.)
-
-1. In Telegram [@BotFather](https://t.me/BotFather) öffnen, `/newbot` senden, Namen wählen
-2. Token in `.env.local` eintragen: `TELEGRAM_BOT_TOKEN=...`
-3. `npm run bot` starten und dem Bot in Telegram schreiben
-
-Empfohlen: Nach dem ersten `/start` die angezeigte Chat-ID in
-`TELEGRAM_ALLOWED_CHAT_IDS` eintragen, damit nur du mit dem Coach sprechen kannst.
-Mit `TELEGRAM_DAILY_BRIEFING=07:00` schickt der Bot proaktiv ein Morgen-Briefing
-(solange der Prozess läuft). Ohne `ANTHROPIC_API_KEY` antwortet der Bot im Demo-Modus.
+Für produktives Hosting (Vercel o.ä.): siehe [`../DEPLOYMENT.md`](../DEPLOYMENT.md).
 
 ## Sportart & Level wählen
 
-Auf `/profil` lässt sich die Sportart (Laufsport, Rad, MTB, Triathlon, Hyrox, Fitness,
-Fussball, MX, Ski) und das Level (Einsteiger/Amateur/Elite) wählen. Das steuert direkt,
-welche Trainingsinhalte, Zonen, Tapering-Regeln und Ernährungshinweise der Coach
-verwendet — siehe [`../docs/TRAININGSWISSENSCHAFT.md`](../docs/TRAININGSWISSENSCHAFT.md)
-für die wissenschaftliche Herleitung und `lib/framework.ts` für die Umsetzung. Die
-Auswahl wird als Cookie gespeichert (keine DB nötig im Prototyp).
+Auf `/profil` wählt jede Person ihre Sportart (Laufsport, Rad, MTB, Triathlon,
+Hyrox, Fitness, Fussball, MX, Ski) und ihr Level (Einsteiger/Amateur/Elite).
+Das steuert direkt, welche Trainingsinhalte, Zonen, Tapering-Regeln und
+Ernährungshinweise der Coach verwendet — siehe
+[`../docs/TRAININGSWISSENSCHAFT.md`](../docs/TRAININGSWISSENSCHAFT.md) für die
+wissenschaftliche Herleitung und `lib/framework.ts` für die Umsetzung. Der
+Trainingsplan (`/plan`) wird daraus live generiert (`lib/planner.ts`), nicht
+aus einer festen Liste.
 
-## Was ist echt, was ist Mock?
+## Geräte & Messenger verbinden
+
+Auf `/verbindungen`:
+
+- **Strava** — OAuth, "Jetzt synchronisieren" holt Aktivitäten der letzten 90 Tage.
+- **Garmin** — OAuth2/PKCE, Code ist fertig, aber ungetestet — erfordert eine
+  genehmigte Bewerbung im [Garmin Connect Developer Program](https://developer.garmin.com/gc-developer-program/).
+- **Telegram** — "Verbinden" erzeugt einen Code, den man dem Bot per `/link CODE` schickt.
+- **WhatsApp** — gleiches Prinzip, Nachricht `LINK CODE` an die verbundene Nummer.
+  Erfordert eine Meta-App mit WhatsApp Cloud API.
+
+**iMessage wird bewusst nicht unterstützt** — es gibt keine offizielle API dafür;
+inoffizielle Bridges verletzen Apples Nutzungsbedingungen.
+
+### Telegram lokal testen ohne öffentliche URL
+
+```bash
+npm run bot
+```
+
+Nutzt Long-Polling (`scripts/telegram-bot.ts`) mit derselben Logik wie der
+Produktions-Webhook (`lib/telegram.ts` / `lib/chatbot.ts`). Für produktives
+Hosting läuft Telegram stattdessen über den Webhook (`app/api/telegram/webhook`),
+da serverlose Hosts wie Vercel keine Dauerprozesse erlauben.
+
+## Was ist echt, was ist noch offen?
 
 | Bereich | Status |
 |---|---|
-| Coach-Chat (`/coach`) | **Echt** mit API-Key (Claude Opus 4.8, Streaming, kennt Athletenprofil + Trainings-Framework) — sonst Demo |
-| Telegram-Bot (`npm run bot`) | **Echt** mit Bot-Token (gleicher Coach wie im Web) — Antworten ohne API-Key im Demo-Modus |
-| Essens-Foto-Analyse (`/ernaehrung`) | **Echt** mit API-Key (Claude Vision + Structured Output) — sonst Demo |
-| Sport-/Level-Auswahl (`/profil`) | **Echt** — wirkt sich sofort auf Coach-Kontext, Dashboard & Trainingsplan aus |
-| Wetter im Briefing | **Echt** (Open-Meteo, Zürich, ohne Key) |
-| Readiness-Score & Charts (Dashboard) | Berechnet aus den Mock-Gesundheitsdaten (`lib/readiness.ts`) |
-| Lauf-Tools (`/tools`) | **Echt** — reine Rechner (Pace, Zonen, Riegel-Prognose), kein API-Call |
-| Trainings, Schlaf, HRV, Plan, A-B-C-Wettkämpfe | Mock-Daten in `lib/mockdata.ts` — nur Laufsport hat Beispielaktivitäten |
-| Sport-Cocktails, Zonen, Tapering, Mesozyklus-Phasen | **Echte Logik** für alle 9 Sportarten (`lib/framework.ts`), nur die Trainingshistorie ist Mock |
-| Verbindungen (Strava/Garmin/Kalender) | Simuliert — echte OAuth-Anbindung ist Phase 1 |
+| Login/Registrierung, Mehrbenutzer | **Echt** — Postgres, bcrypt, JWT-Session-Cookie |
+| Sport-/Level-Auswahl, Trainingsplan-Generator | **Echt** — für alle 9 Sportarten, aus dem Framework hergeleitet |
+| Coach-Chat, Essens-Analyse | **Echt** mit `ANTHROPIC_API_KEY` (Claude Opus 4.8) — sonst Demo-Antworten |
+| Strava | **Echt** — OAuth + Sync, sobald `STRAVA_CLIENT_ID`/`SECRET` gesetzt sind |
+| Telegram, WhatsApp | **Echt** — sobald Bot-Token bzw. Meta-App-Token gesetzt sind |
+| Garmin | Code fertig, aber **ungetestet** — wartet auf Freigabe der Entwickler-Bewerbung |
+| Wetter im Briefing | **Echt** (Open-Meteo, geocodiert den eingetragenen Wohnort) |
+| Readiness-Score | **Echt berechnet**, aber ohne Garmin/manuelle Einträge bleiben die Werte leer (kein erfundener Ersatz) |
+| Gesundheitsdaten (Schlaf/HRV/Ruhepuls) | Kommen aus Garmin — bis dahin leer |
+
+Es gibt **keine Mock-/Demo-Daten mehr** im Programmfluss — neue Konten starten
+leer und füllen sich ausschliesslich über echte Verbindungen oder manuelle Eingaben.
 
 ## Struktur
 
-- `app/` — Seiten: Dashboard, Profil, Coach-Chat, Trainingsplan, Ernährung, Tools, Verbindungen
-- `app/api/coach/route.ts` — Chat-Endpoint (streamt Claude-Antworten)
-- `app/api/meal/route.ts` — Foto-Analyse (Claude Vision, JSON-Schema-Output)
-- `lib/coach.ts` — Coach-Persönlichkeit (System-Prompt) + Athletenkontext
-- `lib/framework.ts` — Trainings-Wissenschafts-Framework als Code: Sport-/Level-Modell, Sport-Cocktails, Mesozyklus-/Makrozyklus-Phasen, Taper-Logik
-- `lib/profile.ts` / `lib/actions.ts` — Sport-/Level-Auswahl lesen (Cookie) bzw. schreiben (Server Function)
-- `lib/readiness.ts` — Readiness-Score aus HRV/Schlaf/Ruhepuls/Belastung
-- `lib/mockdata.ts` — simulierte Garmin-/Strava-/Kalender-Daten + A-B-C-Wettkämpfe
-- `lib/weather.ts` — Open-Meteo-Anbindung
-- `scripts/telegram-bot.ts` — Telegram-Bot (Long-Polling, gleiche Coach-Logik)
+```
+app/
+  login/               Login & Registrierung
+  profil/               Sport-/Level-Auswahl, Onboarding
+  coach/                 Coach-Chat (persistiert in coach_messages)
+  plan/                  Generierter Trainingsplan + Saisonkalender
+  ernaehrung/            Essens-Foto-Analyse
+  tools/                 Pace/Zonen/Riegel-Rechner
+  verbindungen/          Strava/Garmin/Telegram/WhatsApp verbinden
+  api/
+    auth/                Signup/Login/Logout
+    coach/, meal/        Claude-Endpunkte
+    connections/         Strava-/Garmin-OAuth (authorize/callback)
+    telegram/, whatsapp/ Webhooks
+
+db/
+  schema.ts              Drizzle-Schema (10 Tabellen)
+  migrations/             SQL-Migrationen
+  migrate.ts               Migrations-Runner (npm run db:migrate)
+
+lib/
+  auth.ts                 Passwort-Hashing, JWT-Sessions
+  vault.ts                 AES-256-GCM-Verschlüsselung für OAuth-Tokens
+  repo.ts                   Daten-Zugriffsschicht (alles nach userId gescoped)
+  framework.ts              Trainings-Wissenschafts-Framework als Code
+  planner.ts                Trainingsplan-Generator
+  coach.ts                   Coach-Persönlichkeit + Athletenkontext
+  chatbot.ts                  Geteilte Coach-Logik (Telegram + WhatsApp)
+  strava.ts, garmin.ts          Provider-spezifische OAuth-/API-Clients
+  telegram.ts, whatsapp.ts        Messenger-Anbindung
+  readiness.ts                     Readiness-Score aus Gesundheitsdaten
+  weather.ts                        Open-Meteo inkl. Geocoding
+  actions.ts                         Server Functions (Formulare, Sync, Verknüpfung)
+
+proxy.ts                Schützt alle Seiten ausser Login/Auth-APIs/Webhooks
+scripts/telegram-bot.ts  Lokales Polling für Telegram (Alternative zum Webhook)
+```

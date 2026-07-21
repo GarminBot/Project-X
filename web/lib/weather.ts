@@ -1,5 +1,7 @@
-// Echtes Wetter über Open-Meteo (kostenlos, kein API-Key). Fällt bei Fehlern
-// auf einen Mock-Wert zurück, damit der Prototyp offline funktioniert.
+// Echtes Wetter über Open-Meteo (kostenlos, kein API-Key). Geocodiert den vom
+// Nutzer angegebenen Wohnort automatisch (ebenfalls Open-Meteo, kostenlos).
+// Fällt bei Fehlern auf einen Mock-Wert zurück, damit die App auch ohne
+// Internetzugriff nicht abstürzt.
 
 export type Weather = {
   tempC: number;
@@ -22,14 +24,28 @@ const WEATHER_CODES: Record<number, string> = {
   95: "Gewitter",
 };
 
-// Zürich
-const LAT = 47.37;
-const LON = 8.54;
+const ZURICH = { lat: 47.37, lon: 8.54 };
 
-export async function getWeather(): Promise<Weather> {
+async function geocode(city: string): Promise<{ lat: number; lon: number } | null> {
   try {
     const res = await fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,weather_code&daily=temperature_2m_max&timezone=Europe%2FZurich&forecast_days=1`,
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=de`,
+      { next: { revalidate: 86_400 } },
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const hit = data.results?.[0];
+    return hit ? { lat: hit.latitude, lon: hit.longitude } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getWeather(city: string = "Zürich"): Promise<Weather> {
+  try {
+    const coords = (await geocode(city)) ?? ZURICH;
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max&timezone=auto&forecast_days=1`,
       { next: { revalidate: 1800 } },
     );
     if (!res.ok) throw new Error(`open-meteo ${res.status}`);
@@ -41,7 +57,7 @@ export async function getWeather(): Promise<Weather> {
       isMock: false,
     };
   } catch {
-    return { tempC: 24, maxTempC: 29, description: "sonnig", isMock: true };
+    return { tempC: 20, maxTempC: 24, description: "wechselhaft", isMock: true };
   }
 }
 

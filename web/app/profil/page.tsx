@@ -7,8 +7,8 @@ import {
   mesocyclePhase,
   type RacePriority,
 } from "@/lib/framework";
-import { athleteProfile, races } from "@/lib/mockdata";
-import { getProfile } from "@/lib/profile";
+import { requireUser } from "@/lib/auth";
+import { getAthleteProfile, getRaces } from "@/lib/repo";
 import { updateProfile } from "@/lib/actions";
 
 export const metadata = { title: "Profil — AI-Coach" };
@@ -20,9 +20,11 @@ const priorityStyle: Record<RacePriority, string> = {
 };
 
 export default async function ProfilPage() {
-  const { sport, level } = await getProfile();
-  const cocktail = getCocktail(sport, level);
-  const phase = mesocyclePhase(athleteProfile.mesocycleWeek, level);
+  const user = await requireUser();
+  const profile = await getAthleteProfile(user.sub);
+  const races = await getRaces(user.sub);
+  const cocktail = getCocktail(profile.sport, profile.level);
+  const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
   const today = new Date().toISOString().slice(0, 10);
 
   return (
@@ -59,7 +61,7 @@ export default async function ProfilPage() {
                   type="radio"
                   name="sport"
                   value={s.id}
-                  defaultChecked={s.id === sport}
+                  defaultChecked={s.id === profile.sport}
                   className="mt-0.5 accent-emerald-600"
                 />
                 <span>
@@ -83,7 +85,7 @@ export default async function ProfilPage() {
                   type="radio"
                   name="level"
                   value={l.id}
-                  defaultChecked={l.id === level}
+                  defaultChecked={l.id === profile.level}
                   className="mt-0.5 accent-emerald-600"
                 />
                 <span>
@@ -92,6 +94,62 @@ export default async function ProfilPage() {
                 </span>
               </label>
             ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="space-y-3">
+          <legend className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+            Über dich
+          </legend>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-500">Saisonziel</label>
+            <input
+              name="goal"
+              defaultValue={profile.goal}
+              placeholder="z.B. 10 km unter 55 Minuten bis Ende September"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs text-zinc-500">Wohnort (für Wetter)</label>
+              <input
+                name="city"
+                defaultValue={profile.city}
+                placeholder="Zürich"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-zinc-500">Wochenziel (km)</label>
+              <input
+                name="weeklyGoalKm"
+                type="number"
+                min={0}
+                defaultValue={profile.weeklyGoalKm}
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-500">Rahmenbedingungen (optional)</label>
+            <textarea
+              name="constraints"
+              defaultValue={profile.constraints}
+              rows={2}
+              placeholder="z.B. Bürojob, wenig Zeit unter der Woche, Knie war früher empfindlich"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-500">Vorlieben (optional)</label>
+            <textarea
+              name="preferences"
+              defaultValue={profile.preferences}
+              rows={2}
+              placeholder="z.B. lieber abends, keine Intervalle auf der Bahn"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+            />
           </div>
         </fieldset>
 
@@ -125,11 +183,11 @@ export default async function ProfilPage() {
             <dt className="text-zinc-500">HIT-Fokus</dt>
             <dd className="font-medium">{cocktail.hit}</dd>
           </div>
-          {hasStrengthSlot(sport) && (
+          {hasStrengthSlot(profile.sport) && (
             <div className="sm:col-span-2">
               <dt className="text-zinc-500">Kraft-Slot</dt>
               <dd className="font-medium">
-                {level === "einsteiger"
+                {profile.level === "einsteiger"
                   ? "1–2×/Woche Eigengewicht/GPP, Bewegungsqualität vor Last"
                   : "2×/Woche Maximalkraft (3–6 Wdh.), nicht direkt vor der HIT-Einheit"}
               </dd>
@@ -138,31 +196,33 @@ export default async function ProfilPage() {
         </dl>
       </section>
 
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-          Saisonkalender — A-B-C-Wettkämpfe
-        </h2>
-        <ul className="space-y-2">
-          {races.map((r) => {
-            const { days, taper } = raceStatus(r, level, today);
-            return (
-              <li key={r.id} className="flex items-start justify-between gap-3 text-sm">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{r.name}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${priorityStyle[r.priority]}`}>
-                      {r.priority}
-                    </span>
+      {races.length > 0 && (
+        <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+            Saisonkalender — A-B-C-Wettkämpfe
+          </h2>
+          <ul className="space-y-2">
+            {races.map((r) => {
+              const { days, taper } = raceStatus(r, profile.level, today);
+              return (
+                <li key={r.id} className="flex items-start justify-between gap-3 text-sm">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{r.name}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${priorityStyle[r.priority]}`}>
+                        {r.priority}
+                      </span>
+                    </div>
+                    <div className="text-xs text-zinc-500">
+                      {r.date} · in {days} Tagen{taper.phase !== "keiner" ? ` · ${taper.note}` : ""}
+                    </div>
                   </div>
-                  <div className="text-xs text-zinc-500">
-                    {r.date} · in {days} Tagen{taper.phase !== "keiner" ? ` · ${taper.note}` : ""}
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

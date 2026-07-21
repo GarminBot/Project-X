@@ -1,34 +1,41 @@
 import Link from "next/link";
 import { mesocyclePhase, nextRace, raceStatus, sportLabel } from "@/lib/framework";
-import { activities, athleteProfile, healthDays, nextWeekPlan, races } from "@/lib/mockdata";
+import { requireUser } from "@/lib/auth";
+import { generateWeekPlan } from "@/lib/planner";
 import { computeReadiness } from "@/lib/readiness";
-import { getProfile } from "@/lib/profile";
+import { getActivities, getAthleteProfile, getHealthMetrics, getRaces } from "@/lib/repo";
 import { getWeather } from "@/lib/weather";
 
 export default async function Dashboard() {
-  const weather = await getWeather();
-  const { sport, level } = await getProfile();
-  const today = healthDays[0];
-  const todayWorkout = nextWeekPlan.find((w) => w.status === "heute");
-  const weekKm = activities.reduce((s, a) => s + a.distanceKm, 0);
+  const user = await requireUser();
+  const [profile, activities, healthDays, races] = await Promise.all([
+    getAthleteProfile(user.sub),
+    getActivities(user.sub, 30),
+    getHealthMetrics(user.sub, 7),
+    getRaces(user.sub),
+  ]);
 
-  const readiness = computeReadiness();
-  const phase = mesocyclePhase(athleteProfile.mesocycleWeek, level);
+  const weather = await getWeather(profile.city);
+  const readiness = computeReadiness(
+    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, hrv: h.hrv, bodyBattery: h.bodyBattery })),
+    activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
+  );
+  const plan = generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek);
+  const todayWorkout = plan[0];
+  const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
+
   const todayIso = new Date().toISOString().slice(0, 10);
-  const upcoming = nextRace(races, todayIso);
-  const upcomingTaper = upcoming ? raceStatus(upcoming, level, todayIso) : undefined;
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  const sevenDaysAgoIso = sevenDaysAgo.toISOString().slice(0, 10);
+  const weekKm = activities
+    .filter((a) => a.date >= sevenDaysAgoIso)
+    .reduce((s, a) => s + a.distanceKm, 0);
 
-  // Für die Mini-Charts: älteste zuerst, heutiger Tag rechts.
-  const week = [...healthDays].reverse();
-  const hrvBars = week.map((d) => ({
-    label: weekdayShort(d.date),
-    value: d.hrv,
-    tooltip: `${d.date}: HRV ${d.hrv} ms`,
-  }));
-  const kmBars = week.map((d) => {
-    const km = activities.filter((a) => a.date === d.date).reduce((s, a) => s + a.distanceKm, 0);
-    return { label: weekdayShort(d.date), value: km, tooltip: `${d.date}: ${km.toFixed(1)} km` };
-  });
+  const upcoming = nextRace(races, todayIso);
+  const upcomingTaper = upcoming ? raceStatus(upcoming, profile.level, todayIso) : undefined;
+  const today = healthDays[0];
+  const latestActivity = activities[0];
 
   const hot = weather.maxTempC >= 27;
 
@@ -43,15 +50,16 @@ export default async function Dashboard() {
             {weather.isMock ? " (Demo)" : ""}
           </span>
         </div>
-        <h1 className="mb-2 text-xl font-semibold">Guten Morgen, {athleteProfile.name}! 👋</h1>
+        <h1 className="mb-2 text-xl font-semibold">Guten Morgen, {profile.name}! 👋</h1>
         <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-          Starker Longrun gestern — 9,2 km, dein längster Lauf bisher. Heute steht nur ein lockerer
-          4-km-Regenerationslauf an.{" "}
+          {latestActivity
+            ? `Letztes Training: ${latestActivity.title} (${latestActivity.distanceKm} km) am ${latestActivity.date}. `
+            : "Noch keine Trainings erfasst — verbinde Strava oder Garmin, damit ich deine Trainings sehen kann. "}
+          Heute: {todayWorkout.title}
+          {todayWorkout.detail ? ` — ${todayWorkout.detail}` : ""}.{" "}
           {hot
-            ? `Es wird heiss (bis ${weather.maxTempC}°C): verschieb den Lauf auf den Abend und trink über den Tag verteilt mindestens 2 Liter.`
-            : `Bei ${weather.maxTempC}°C Höchsttemperatur passt dein üblicher Abendlauf perfekt.`}{" "}
-          Und: Am Samstag steht deine Geschäftsreise im Kalender — denk daran, die Laufschuhe
-          einzupacken, damit der Sonntags-Longrun klappt.
+            ? `Es wird heiss (bis ${weather.maxTempC}°C): Training eher auf den Abend legen und über den Tag verteilt viel trinken.`
+            : `Bei ${weather.maxTempC}°C Höchsttemperatur ist das Wetter kein Thema.`}
         </p>
         <Link
           href="/coach"
@@ -65,7 +73,7 @@ export default async function Dashboard() {
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
         <div>
           <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-            {sportLabel(sport)} · Zyklus-Woche {athleteProfile.mesocycleWeek}/4
+            {sportLabel(profile.sport)} · Zyklus-Woche {profile.mesocycleWeek}/4
           </span>
           <div className="text-lg font-semibold">{phase.label}</div>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">{phase.focus}</p>
@@ -80,26 +88,30 @@ export default async function Dashboard() {
 
       {upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner" && (
         <section className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm dark:border-rose-900 dark:bg-rose-950/40">
-          <span className="font-semibold text-rose-800 dark:text-rose-400">
-            Taper — {upcoming.name}:
-          </span>{" "}
+          <span className="font-semibold text-rose-800 dark:text-rose-400">Taper — {upcoming.name}:</span>{" "}
           {upcomingTaper.taper.note}
+        </section>
+      )}
+
+      {!profile.onboardingCompleted && (
+        <section className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm dark:border-sky-900 dark:bg-sky-950/40">
+          <span className="font-semibold text-sky-800 dark:text-sky-400">Fast fertig:</span>{" "}
+          Schau kurz auf deinem <Link href="/profil" className="underline">Profil</Link> vorbei — trag dein Ziel
+          ein und bestätige Sportart & Level, damit der Coach optimal für dich planen kann.
         </section>
       )}
 
       {/* Kennzahlen */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Woche" value={`${weekKm.toFixed(1)} km`} sub={`Ziel: ${athleteProfile.weeklyGoalKm} km`} />
-        <Stat label="Schlaf" value={`${today.sleepHours} h`} sub="letzte Nacht" />
-        <Stat label="Ruhepuls" value={`${today.restingHr}`} sub="bpm · Garmin" />
-        <Stat label="Body Battery" value={`${today.bodyBattery}`} sub="von 100" />
+        <Stat label="Woche" value={`${weekKm.toFixed(1)} km`} sub={profile.weeklyGoalKm ? `Ziel: ${profile.weeklyGoalKm} km` : "letzte 7 Tage"} />
+        <Stat label="Schlaf" value={today?.sleepHours != null ? `${today.sleepHours} h` : "—"} sub="letzte Nacht" />
+        <Stat label="Ruhepuls" value={today?.restingHr != null ? `${today.restingHr}` : "—"} sub="bpm" />
+        <Stat label="Body Battery" value={today?.bodyBattery != null ? `${today.bodyBattery}` : "—"} sub="von 100" />
       </section>
 
-      {/* Erholung & Belastung */}
-      <section className="grid gap-3 md:grid-cols-3">
+      {/* Erholung */}
+      <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
         <ReadinessCard readiness={readiness} />
-        <MiniBars title="HRV-Trend" current={`${today.hrv} ms`} sub={`Baseline ${readiness.hrvBaseline.toFixed(0)} ms`} bars={hrvBars} />
-        <MiniBars title="Belastung" current={`${weekKm.toFixed(1)} km`} sub="letzte 7 Tage" bars={kmBars} />
       </section>
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -108,20 +120,16 @@ export default async function Dashboard() {
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
             Heutiges Training
           </h2>
-          {todayWorkout ? (
-            <div>
-              <div className="text-lg font-semibold">{todayWorkout.title}</div>
-              <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{todayWorkout.detail}</p>
-              <Link
-                href="/plan"
-                className="mt-3 inline-block text-sm font-medium text-emerald-600 hover:underline dark:text-emerald-400"
-              >
-                Ganzen Plan ansehen →
-              </Link>
-            </div>
-          ) : (
-            <p className="text-sm text-zinc-500">Heute ist Ruhetag.</p>
+          <div className="text-lg font-semibold">{todayWorkout.title}</div>
+          {todayWorkout.detail && (
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{todayWorkout.detail}</p>
           )}
+          <Link
+            href="/plan"
+            className="mt-3 inline-block text-sm font-medium text-emerald-600 hover:underline dark:text-emerald-400"
+          >
+            Ganzen Plan ansehen →
+          </Link>
         </section>
 
         {/* Letzte Aktivitäten */}
@@ -129,30 +137,33 @@ export default async function Dashboard() {
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
             Letzte Aktivitäten
           </h2>
-          <ul className="space-y-3">
-            {activities.slice(0, 3).map((a) => (
-              <li key={a.id} className="border-b border-zinc-100 pb-3 last:border-0 last:pb-0 dark:border-zinc-800">
-                <div className="flex items-baseline justify-between">
-                  <span className="font-medium">{a.title}</span>
-                  <span className="text-xs text-zinc-500">{a.source}</span>
-                </div>
-                <div className="text-sm text-zinc-600 dark:text-zinc-400">
-                  {a.distanceKm} km · {a.durationMin} Min · Ø {a.avgHr} bpm
-                </div>
-                <p className="mt-1 text-xs italic text-emerald-700 dark:text-emerald-400">
-                  Coach: {a.coachNote}
-                </p>
-              </li>
-            ))}
-          </ul>
+          {activities.length > 0 ? (
+            <ul className="space-y-3">
+              {activities.slice(0, 3).map((a) => (
+                <li key={a.id} className="border-b border-zinc-100 pb-3 last:border-0 last:pb-0 dark:border-zinc-800">
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-medium">{a.title}</span>
+                    <span className="text-xs text-zinc-500">{a.source}</span>
+                  </div>
+                  <div className="text-sm text-zinc-600 dark:text-zinc-400">
+                    {a.distanceKm} km · {a.durationMin} Min{a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="text-sm text-zinc-500">
+              Noch keine Trainings.{" "}
+              <Link href="/verbindungen" className="text-emerald-600 hover:underline dark:text-emerald-400">
+                Strava oder Garmin verbinden
+              </Link>
+              , um deine Aktivitäten automatisch zu sehen.
+            </div>
+          )}
         </section>
       </div>
     </div>
   );
-}
-
-function weekdayShort(iso: string): string {
-  return new Date(iso + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short" }).slice(0, 2);
 }
 
 const readinessStyles = {
@@ -164,58 +175,27 @@ const readinessStyles = {
 function ReadinessCard({ readiness }: { readiness: ReturnType<typeof computeReadiness> }) {
   const style = readinessStyles[readiness.status];
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+    <div>
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Readiness</span>
-        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${style.chip}`}>{readiness.label}</span>
+        {readiness.hasData && (
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${style.chip}`}>{readiness.label}</span>
+        )}
       </div>
-      <div className="mt-1 text-2xl font-semibold">
-        {readiness.score}
-        <span className="text-sm font-normal text-zinc-400"> / 100</span>
-      </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-        <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${readiness.score}%` }} />
-      </div>
-      <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">Coach: {readiness.note}</p>
-    </div>
-  );
-}
-
-function MiniBars({
-  title,
-  current,
-  sub,
-  bars,
-}: {
-  title: string;
-  current: string;
-  sub: string;
-  bars: { label: string; value: number; tooltip: string }[];
-}) {
-  const max = Math.max(...bars.map((b) => b.value), 1);
-  const min = Math.min(...bars.map((b) => b.value));
-  const span = max - min || 1;
-  return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex items-baseline justify-between">
-        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">{title}</span>
-        <span className="text-xs text-zinc-400">{sub}</span>
-      </div>
-      <div className="mt-1 text-lg font-semibold">{current}</div>
-      <div className="mt-3 flex h-12 items-end gap-1.5">
-        {bars.map((b, i) => {
-          const heightPct = 15 + ((b.value - min) / span) * 85;
-          return (
-            <div key={i} className="flex flex-1 flex-col items-center gap-1" title={b.tooltip}>
-              <div
-                className="w-full rounded-t bg-emerald-500/70 dark:bg-emerald-500/60"
-                style={{ height: `${heightPct}%` }}
-              />
-              <span className="text-[10px] text-zinc-400">{b.label}</span>
-            </div>
-          );
-        })}
-      </div>
+      {readiness.hasData ? (
+        <>
+          <div className="mt-1 text-2xl font-semibold">
+            {readiness.score}
+            <span className="text-sm font-normal text-zinc-400"> / 100</span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+            <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${readiness.score}%` }} />
+          </div>
+        </>
+      ) : (
+        <div className="mt-1 text-lg font-semibold text-zinc-400">Keine Daten</div>
+      )}
+      <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{readiness.note}</p>
     </div>
   );
 }

@@ -1,0 +1,85 @@
+import bcrypt from "bcryptjs";
+import { eq } from "drizzle-orm";
+import { jwtVerify, SignJWT } from "jose";
+import { cookies } from "next/headers";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+
+export const SESSION_COOKIE = "aicoach_session";
+const SESSION_DURATION_SECONDS = 60 * 60 * 24 * 30; // 30 Tage
+
+function secretKey(): Uint8Array {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) {
+    throw new Error("SESSION_SECRET ist nicht gesetzt (siehe web/.env.local).");
+  }
+  return new TextEncoder().encode(secret);
+}
+
+export type SessionPayload = { sub: string; email: string; name: string };
+
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 12);
+}
+
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash);
+}
+
+export async function createSessionToken(payload: SessionPayload): Promise<string> {
+  return new SignJWT({ email: payload.email, name: payload.name })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(payload.sub)
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_DURATION_SECONDS}s`)
+    .sign(secretKey());
+}
+
+export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, secretKey());
+    if (typeof payload.sub !== "string" || typeof payload.email !== "string") return null;
+    return { sub: payload.sub, email: payload.email, name: typeof payload.name === "string" ? payload.name : "" };
+  } catch {
+    return null;
+  }
+}
+
+// Nur in Route Handlers / Server Functions aufrufbar (setzt Cookies).
+export async function setSessionCookie(token: string) {
+  const store = await cookies();
+  store.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: SESSION_DURATION_SECONDS,
+  });
+}
+
+export async function clearSessionCookie() {
+  const store = await cookies();
+  store.delete(SESSION_COOKIE);
+}
+
+// In Server Components, Route Handlers und Server Functions nutzbar (nur lesend).
+export async function getCurrentUser(): Promise<SessionPayload | null> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  return verifySessionToken(token);
+}
+
+// Wirft, wenn niemand eingeloggt ist — für Routen/Server Functions, die
+// zwingend einen Nutzer brauchen (Verteidigung zusätzlich zu proxy.ts, siehe
+// dortiger Hinweis zu Server Functions).
+export async function requireUser(): Promise<SessionPayload> {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Nicht angemeldet.");
+  return user;
+}
+
+export async function findUserByEmail(email: string) {
+  const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  return rows[0];
+}

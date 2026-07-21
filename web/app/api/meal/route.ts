@@ -1,6 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { requireUser } from "@/lib/auth";
 import { buildAthleteContext } from "@/lib/coach";
-import { getProfile } from "@/lib/profile";
+import { generateWeekPlan } from "@/lib/planner";
+import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getRaces } from "@/lib/repo";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -44,12 +46,13 @@ const mockAnalysis: MealAnalysis = {
   carbs: 95,
   fat: 16,
   verdict:
-    "Gute Kohlenhydratbasis nach dem gestrigen Longrun — aber es fehlt Protein für die Regeneration.",
+    "Gute Kohlenhydratbasis — aber es fehlt Protein für die Regeneration.",
   tip: "Ergänze ~150 g Hüttenkäse oder ein paar Eier, dann bist du bei den ~30 g Protein, die deine Muskeln jetzt brauchen. (Demo-Modus: setze ANTHROPIC_API_KEY für echte Analysen.)",
   isMock: true,
 };
 
 export async function POST(req: Request) {
+  const user = await requireUser();
   const { image, mediaType } = (await req.json()) as {
     image: string; // base64 ohne data:-Prefix
     mediaType: "image/jpeg" | "image/png" | "image/webp";
@@ -59,7 +62,14 @@ export async function POST(req: Request) {
     return Response.json(mockAnalysis);
   }
 
-  const { sport, level } = await getProfile();
+  const [profile, activities, healthDays, races] = await Promise.all([
+    getAthleteProfile(user.sub),
+    getActivities(user.sub),
+    getHealthMetrics(user.sub),
+    getRaces(user.sub),
+  ]);
+  const plan = generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek);
+
   const client = new Anthropic();
 
   try {
@@ -79,7 +89,7 @@ export async function POST(req: Request) {
             },
             {
               type: "text",
-              text: `Analysiere dieses Essen für den Athleten.\n\n<athlete_context>\n${buildAthleteContext(undefined, sport, level)}\n</athlete_context>`,
+              text: `Analysiere dieses Essen für den Athleten.\n\n<athlete_context>\n${buildAthleteContext({ profile, activities, healthDays, races, plan })}\n</athlete_context>`,
             },
           ],
         },
@@ -91,7 +101,9 @@ export async function POST(req: Request) {
     }
 
     const text = response.content.find((b) => b.type === "text")?.text ?? "{}";
-    return Response.json(JSON.parse(text) as MealAnalysis);
+    const analysis = JSON.parse(text) as MealAnalysis;
+    await addMeal(user.sub, analysis);
+    return Response.json(analysis);
   } catch (err) {
     return Response.json(
       { error: err instanceof Error ? err.message : "Analyse fehlgeschlagen" },

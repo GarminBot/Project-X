@@ -1,0 +1,231 @@
+// Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
+// ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
+
+import { and, desc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  activities as activitiesTable,
+  athleteProfiles,
+  coachMessages,
+  connections as connectionsTable,
+  healthMetrics,
+  meals as mealsTable,
+  plannedWorkouts,
+  races as racesTable,
+  users,
+} from "@/db/schema";
+import type { Level, Race, RacePriority, Sport } from "./framework";
+
+export type AthleteProfile = {
+  name: string;
+  goal: string;
+  experience: string;
+  constraints: string;
+  preferences: string;
+  city: string;
+  weeklyGoalKm: number;
+  sport: Sport;
+  level: Level;
+  mesocycleWeek: 1 | 2 | 3 | 4;
+  onboardingCompleted: boolean;
+};
+
+export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
+  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const [profile] = await db
+    .select()
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+
+  if (!user || !profile) {
+    throw new Error("Athletenprofil nicht gefunden.");
+  }
+
+  return {
+    name: user.name,
+    goal: profile.goal,
+    experience: profile.experience,
+    constraints: profile.constraints,
+    preferences: profile.preferences,
+    city: profile.city,
+    weeklyGoalKm: profile.weeklyGoalKm,
+    sport: profile.sport as Sport,
+    level: profile.level as Level,
+    mesocycleWeek: (profile.mesocycleWeek as 1 | 2 | 3 | 4) || 1,
+    onboardingCompleted: profile.onboardingCompleted,
+  };
+}
+
+export async function updateAthleteProfile(
+  userId: string,
+  patch: Partial<{
+    goal: string;
+    experience: string;
+    constraints: string;
+    preferences: string;
+    city: string;
+    weeklyGoalKm: number;
+    sport: Sport;
+    level: Level;
+    onboardingCompleted: boolean;
+  }>,
+) {
+  await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));
+}
+
+export async function getActivities(userId: string, limit = 20) {
+  return db
+    .select()
+    .from(activitiesTable)
+    .where(eq(activitiesTable.userId, userId))
+    .orderBy(desc(activitiesTable.date))
+    .limit(limit);
+}
+
+// Für Sync von Strava/Garmin: externalId dedupliziert, wiederholter Sync
+// überschreibt nur bestehende Zeilen statt Duplikate anzulegen.
+export async function upsertActivities(
+  userId: string,
+  items: {
+    externalId: string;
+    date: string;
+    title: string;
+    type: string;
+    distanceKm: number;
+    durationMin: number;
+    avgHr: number | null;
+    avgPaceMinPerKm: number | null;
+    source: string;
+  }[],
+) {
+  if (items.length === 0) return;
+  for (const item of items) {
+    await db
+      .insert(activitiesTable)
+      .values({ userId, ...item })
+      .onConflictDoUpdate({
+        target: [activitiesTable.userId, activitiesTable.externalId],
+        set: {
+          date: item.date,
+          title: item.title,
+          type: item.type,
+          distanceKm: item.distanceKm,
+          durationMin: item.durationMin,
+          avgHr: item.avgHr,
+          avgPaceMinPerKm: item.avgPaceMinPerKm,
+        },
+      });
+  }
+}
+
+export async function getHealthMetrics(userId: string, days = 7) {
+  return db
+    .select()
+    .from(healthMetrics)
+    .where(eq(healthMetrics.userId, userId))
+    .orderBy(desc(healthMetrics.date))
+    .limit(days);
+}
+
+export async function getRaces(userId: string): Promise<Race[]> {
+  const rows = await db.select().from(racesTable).where(eq(racesTable.userId, userId));
+  return rows
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      date: r.date,
+      priority: r.priority as RacePriority,
+      sport: r.sport as Sport,
+      note: r.note ?? undefined,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export async function addRace(userId: string, race: Omit<Race, "id">) {
+  await db.insert(racesTable).values({ userId, ...race });
+}
+
+export async function getPlannedWorkouts(userId: string) {
+  return db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, userId)).orderBy(plannedWorkouts.date);
+}
+
+export async function replacePlannedWorkouts(
+  userId: string,
+  workouts: { date: string; day: string; title: string; detail: string; status: string; note?: string }[],
+) {
+  await db.delete(plannedWorkouts).where(eq(plannedWorkouts.userId, userId));
+  if (workouts.length > 0) {
+    await db.insert(plannedWorkouts).values(workouts.map((w) => ({ userId, ...w })));
+  }
+}
+
+export type ConnectionProvider = "strava" | "garmin" | "telegram" | "whatsapp";
+
+export async function getConnections(userId: string) {
+  return db.select().from(connectionsTable).where(eq(connectionsTable.userId, userId));
+}
+
+export async function getConnection(userId: string, provider: ConnectionProvider) {
+  const [row] = await db
+    .select()
+    .from(connectionsTable)
+    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)))
+    .limit(1);
+  return row;
+}
+
+export async function upsertConnection(
+  userId: string,
+  provider: ConnectionProvider,
+  data: {
+    accessTokenEnc?: string | null;
+    refreshTokenEnc?: string | null;
+    expiresAt?: Date | null;
+    externalId?: string | null;
+    meta?: Record<string, unknown> | null;
+  },
+) {
+  const existing = await getConnection(userId, provider);
+  if (existing) {
+    await db.update(connectionsTable).set(data).where(eq(connectionsTable.id, existing.id));
+  } else {
+    await db.insert(connectionsTable).values({ userId, provider, ...data });
+  }
+}
+
+export async function deleteConnection(userId: string, provider: ConnectionProvider) {
+  await db
+    .delete(connectionsTable)
+    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)));
+}
+
+export async function getUserIdByExternalId(provider: ConnectionProvider, externalId: string) {
+  const [row] = await db
+    .select({ userId: connectionsTable.userId })
+    .from(connectionsTable)
+    .where(and(eq(connectionsTable.provider, provider), eq(connectionsTable.externalId, externalId)))
+    .limit(1);
+  return row?.userId;
+}
+
+export async function getCoachMessages(userId: string, limit = 30) {
+  const rows = await db
+    .select()
+    .from(coachMessages)
+    .where(eq(coachMessages.userId, userId))
+    .orderBy(desc(coachMessages.createdAt))
+    .limit(limit);
+  return rows.reverse();
+}
+
+export async function addCoachMessage(userId: string, role: "user" | "assistant", content: string) {
+  await db.insert(coachMessages).values({ userId, role, content });
+}
+
+export async function addMeal(
+  userId: string,
+  meal: { dish: string; calories: number; protein: number; carbs: number; fat: number; verdict: string; tip: string },
+) {
+  await db.insert(mealsTable).values({ userId, ...meal });
+}

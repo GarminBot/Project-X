@@ -1,0 +1,157 @@
+// Datenbank-Schema (Drizzle ORM / Postgres). Ersetzt die frühere Mock-Datei
+// lib/mockdata.ts — jede Zeile gehört einem userId, das ist die "Vault"-
+// Trennung auf DB-Ebene (siehe KONZEPT.md §3.2). Datum-Felder sind bewusst
+// als ISO-Text ("YYYY-MM-DD") gespeichert, weil lib/framework.ts und
+// lib/readiness.ts genau mit diesem Format rechnen.
+
+import { boolean, integer, jsonb, pgTable, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const athleteProfiles = pgTable("athlete_profiles", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  goal: text("goal").notNull().default(""),
+  experience: text("experience").notNull().default(""),
+  constraints: text("constraints").notNull().default(""),
+  preferences: text("preferences").notNull().default(""),
+  city: text("city").notNull().default("Zürich"),
+  weeklyGoalKm: integer("weekly_goal_km").notNull().default(20),
+  sport: text("sport").notNull().default("laufsport"),
+  level: text("level").notNull().default("einsteiger"),
+  mesocycleWeek: integer("mesocycle_week").notNull().default(1),
+  onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
+});
+
+// provider: "strava" | "garmin" | "telegram" | "whatsapp"
+export const connections = pgTable(
+  "connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    accessTokenEnc: text("access_token_enc"),
+    refreshTokenEnc: text("refresh_token_enc"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    externalId: text("external_id"),
+    meta: jsonb("meta").$type<Record<string, unknown>>(),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("connections_user_provider_unique").on(t.userId, t.provider)],
+);
+
+export const activities = pgTable(
+  "activities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    date: text("date").notNull(), // ISO YYYY-MM-DD
+    title: text("title").notNull(),
+    type: text("type").notNull(), // "Lauf" | "Rad" | "Kraft" | ...
+    distanceKm: real("distance_km").notNull().default(0),
+    durationMin: integer("duration_min").notNull().default(0),
+    avgHr: integer("avg_hr"),
+    avgPaceMinPerKm: real("avg_pace_min_per_km"),
+    source: text("source").notNull(), // "Strava" | "Garmin" | "Manuell"
+    externalId: text("external_id"), // für idempotenten Sync (z.B. Strava activity id)
+    coachNote: text("coach_note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  // NULL externalId (manuell erfasste Aktivitäten) kollidiert nie — Postgres
+  // behandelt jedes NULL in einer Unique-Constraint als eigenständig.
+  (t) => [unique("activities_user_external_unique").on(t.userId, t.externalId)],
+);
+
+export const healthMetrics = pgTable(
+  "health_metrics",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    sleepHours: real("sleep_hours"),
+    restingHr: integer("resting_hr"),
+    hrv: real("hrv"),
+    bodyBattery: integer("body_battery"),
+  },
+  (t) => [unique("health_metrics_user_date_unique").on(t.userId, t.date)],
+);
+
+// priority: "A" | "B" | "C"
+export const races = pgTable("races", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  date: text("date").notNull(),
+  priority: text("priority").notNull(),
+  sport: text("sport").notNull(),
+  note: text("note"),
+});
+
+// status: "erledigt" | "heute" | "geplant" | "angepasst"
+export const plannedWorkouts = pgTable("planned_workouts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  date: text("date").notNull(),
+  day: text("day").notNull(),
+  title: text("title").notNull(),
+  detail: text("detail").notNull().default(""),
+  status: text("status").notNull(),
+  note: text("note"),
+});
+
+// role: "user" | "assistant"
+export const coachMessages = pgTable("coach_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const meals = pgTable("meals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  dish: text("dish").notNull(),
+  calories: integer("calories").notNull(),
+  protein: integer("protein").notNull(),
+  carbs: integer("carbs").notNull(),
+  fat: integer("fat").notNull(),
+  verdict: text("verdict").notNull(),
+  tip: text("tip").notNull(),
+});
+
+// Verknüpft Telegram/WhatsApp-Chats mit einem Account: Nutzer generiert im
+// Dashboard einen kurzlebigen Code, bestätigt ihn im jeweiligen Chat.
+export const linkCodes = pgTable("link_codes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  channel: text("channel").notNull(), // "telegram" | "whatsapp"
+  code: text("code").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -1,0 +1,1 @@
+ALTER TABLE "activities" ADD CONSTRAINT "activities_user_external_unique" UNIQUE("user_id","external_id");
