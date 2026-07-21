@@ -12,23 +12,30 @@ const SignupSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const body = await req.json().catch(() => null);
-  const parsed = SignupSchema.safeParse(body);
-  if (!parsed.success) {
-    return Response.json({ error: parsed.error.issues[0]?.message ?? "Ungültige Eingabe" }, { status: 400 });
+  try {
+    const body = await req.json().catch(() => null);
+    const parsed = SignupSchema.safeParse(body);
+    if (!parsed.success) {
+      return Response.json({ error: parsed.error.issues[0]?.message ?? "Ungültige Eingabe" }, { status: 400 });
+    }
+    const { name, email, password } = parsed.data;
+
+    if (await findUserByEmail(email)) {
+      return Response.json({ error: "Diese E-Mail-Adresse ist bereits registriert." }, { status: 409 });
+    }
+
+    const passwordHash = await hashPassword(password);
+    const [user] = await db.insert(users).values({ name, email, passwordHash }).returning();
+    await db.insert(athleteProfiles).values({ userId: user.id });
+
+    const token = await createSessionToken({ sub: user.id, email: user.email, name: user.name });
+    await setSessionCookie(token);
+
+    return Response.json({ ok: true, redirect: "/profil" });
+  } catch (err) {
+    // Volle Details landen in den Server-Logs (z.B. Vercel -> Deployment ->
+    // Runtime Logs), dem Client geben wir nur eine sichere, generische Meldung.
+    console.error("Signup fehlgeschlagen:", err);
+    return Response.json({ error: "Registrierung fehlgeschlagen. Bitte später erneut versuchen." }, { status: 500 });
   }
-  const { name, email, password } = parsed.data;
-
-  if (await findUserByEmail(email)) {
-    return Response.json({ error: "Diese E-Mail-Adresse ist bereits registriert." }, { status: 409 });
-  }
-
-  const passwordHash = await hashPassword(password);
-  const [user] = await db.insert(users).values({ name, email, passwordHash }).returning();
-  await db.insert(athleteProfiles).values({ userId: user.id });
-
-  const token = await createSessionToken({ sub: user.id, email: user.email, name: user.name });
-  await setSessionCookie(token);
-
-  return Response.json({ ok: true, redirect: "/profil" });
 }
