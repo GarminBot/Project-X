@@ -127,9 +127,13 @@ export async function askCoach(userId: string, userText: string): Promise<string
     const input = toolUse.input as { instruction?: string };
     const toolResultText = await executePlanTool(userId, input.instruction ?? "");
 
+    // Leere Text-Blöcke rausfiltern (siehe app/api/coach/route.ts für die
+    // ausführliche Begründung: "text content blocks must be non-empty").
+    const assistantContent = msg.content.filter((b) => !(b.type === "text" && b.text.trim() === ""));
+
     currentMessages = [
       ...currentMessages,
-      { role: "assistant", content: msg.content },
+      { role: "assistant", content: assistantContent },
       { role: "user", content: [{ type: "tool_result", tool_use_id: toolUse.id, content: toolResultText }] },
     ];
   }

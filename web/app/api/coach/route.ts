@@ -192,9 +192,16 @@ export async function POST(req: Request) {
           revalidatePath("/");
           revalidatePath("/plan");
 
+          // Leere Text-Blöcke rausfiltern: ruft das Modell ein Tool ohne
+          // begleitenden Text auf, kann die Antwort einen leeren Text-Block
+          // enthalten — die API akzeptiert das als Output, lehnt ihn aber ab,
+          // wenn er unverändert als Input im nächsten Request zurückkommt
+          // ("text content blocks must be non-empty").
+          const assistantContent = final.content.filter((b) => !(b.type === "text" && b.text.trim() === ""));
+
           currentMessages = [
             ...currentMessages,
-            { role: "assistant", content: final.content },
+            { role: "assistant", content: assistantContent },
             {
               role: "user",
               content: [{ type: "tool_result", tool_use_id: toolUse.id, content: toolResultText }],
