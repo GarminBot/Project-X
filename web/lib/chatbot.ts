@@ -61,9 +61,8 @@ export async function askCoach(userId: string, userText: string): Promise<string
   const weather = weatherToText(await getWeather(profile.city));
 
   const msg = await anthropic.messages.create({
-    model: "claude-opus-4-8",
+    model: "claude-sonnet-5",
     max_tokens: 2048,
-    thinking: { type: "adaptive" },
     system: [
       {
         type: "text",
@@ -76,7 +75,16 @@ export async function askCoach(userId: string, userText: string): Promise<string
         role: "user",
         content: `<athlete_context>\n${buildAthleteContext({ profile, activities, healthDays, races, plan, weather })}\n</athlete_context>`,
       },
-      { role: "assistant", content: "Verstanden, ich kenne den Athleten und seine Daten." },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "text",
+            text: "Verstanden, ich kenne den Athleten und seine Daten.",
+            cache_control: { type: "ephemeral" },
+          },
+        ],
+      },
       ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
       { role: "user" as const, content: userText },
     ],

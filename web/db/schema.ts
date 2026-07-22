@@ -28,6 +28,15 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   level: text("level").notNull().default("einsteiger"),
   mesocycleWeek: integer("mesocycle_week").notNull().default(1),
   onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
+  // Kennenlernphase: bisherige Trainingshistorie (Freitext und/oder aus
+  // hochgeladenem PDF extrahiert, siehe lib/trainingHistory.ts) und bevorzugte
+  // Trainingsmethodik. Erst danach generiert der Coach echte Trainingsinhalte
+  // (siehe app/page.tsx, app/plan/page.tsx) — vorher würde er raten statt
+  // wissen. Wird über /kennenlernen einmalig gesetzt, danach jederzeit über
+  // /profil ergänzbar (neue Einträge werden angehängt, nichts geht verloren).
+  trainingHistoryNotes: text("training_history_notes").notNull().default(""),
+  methodologyPreference: text("methodology_preference").notNull().default(""),
+  coachIntroCompleted: boolean("coach_intro_completed").notNull().default(false),
   // Proaktives Morgen-Briefing (KONZEPT.md §2.2 "Proaktivität") — geschickt
   // per Telegram/WhatsApp durch app/api/cron/morning-briefing, ohne dass der
   // Nutzer die Website öffnen muss. morningBriefingLastSentDate verhindert

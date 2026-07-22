@@ -9,7 +9,7 @@ import {
 } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
 import { getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
-import { updateMorningBriefingAction, updateProfile } from "@/lib/actions";
+import { updateMorningBriefingAction, updateProfile, updateTrainingHistoryAction } from "@/lib/actions";
 
 export const metadata = { title: "Profil — AI-Coach" };
 
@@ -162,6 +162,57 @@ export default async function ProfilPage() {
           Übernehmen
         </button>
       </form>
+
+      <section className="rounded-2xl border border-surface-border bg-surface p-5">
+        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+          Trainingshistorie & Methodik
+        </h2>
+        <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
+          Das, was der Coach über dein bisheriges Training und deine Methodik-Präferenz weiss. Du kannst
+          das jederzeit ergänzen — neue Angaben kommen dazu, nichts geht verloren.
+        </p>
+        {profile.trainingHistoryNotes && (
+          <div className="mb-3 max-h-40 overflow-y-auto rounded-xl border border-surface-border bg-background p-3 text-xs whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">
+            {profile.trainingHistoryNotes}
+          </div>
+        )}
+        <form action={updateTrainingHistoryAction} className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs text-zinc-500">Etwas ergänzen (optional)</label>
+            <textarea
+              name="trainingHistoryText"
+              rows={3}
+              placeholder="z.B. Ich habe jetzt eine 10-km-Anmeldung, will ab jetzt strukturierter trainieren…"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-500">Oder neuen Plan/PDF hochladen (optional)</label>
+            <input
+              type="file"
+              name="historyFile"
+              accept="application/pdf"
+              className="block w-full text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:opacity-90 dark:text-zinc-400"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-500">Bevorzugte Trainingsmethodik (optional)</label>
+            <textarea
+              name="methodologyPreference"
+              defaultValue={profile.methodologyPreference}
+              rows={2}
+              placeholder="z.B. Am liebsten polarisiert, dazu 1-2x/Woche Velo statt zusätzlichem Laufen"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+            />
+          </div>
+          <button
+            type="submit"
+            className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90"
+          >
+            Speichern
+          </button>
+        </form>
+      </section>
 
       <section className="rounded-2xl border border-surface-border bg-surface p-5">
         <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">

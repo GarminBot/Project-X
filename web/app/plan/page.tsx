@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { mesocyclePhase, raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
 import { generateWeekPlan, type PlanDay } from "@/lib/planner";
@@ -19,6 +20,11 @@ const priorityStyle: Record<RacePriority, string> = {
 export default async function PlanPage() {
   const user = await requireUser();
   const [profile, races] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub)]);
+
+  if (profile.onboardingCompleted && !profile.coachIntroCompleted) {
+    redirect("/kennenlernen");
+  }
+
   const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
   const today = new Date().toISOString().slice(0, 10);
   const plan = generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek);

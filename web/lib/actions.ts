@@ -11,6 +11,7 @@ import {
   deleteActivitiesBySource,
   deleteConnection,
   deleteHealthMetricsBySource,
+  getAthleteProfile,
   getConnection,
   type ConnectionProvider,
   updateAthleteProfile,
@@ -21,6 +22,7 @@ import {
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
+import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { decrypt, encrypt } from "./vault";
 
 export async function updateProfile(formData: FormData) {
@@ -189,6 +191,48 @@ export async function connectAppleHealthAction(
   await upsertConnection(user.sub, "apple_health", { externalId: tokenHash });
   revalidatePath("/verbindungen");
   return { token, ingestUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/api/connections/apple-health/ingest` };
+}
+
+// Kennenlernphase (KONZEPT.md/CLAUDE.md: Coach generiert erst Inhalte, wenn
+// er den Athleten kennt). Wird einmalig über /kennenlernen aufgerufen und
+// danach jederzeit über /profil, um Wissen nachzutragen — neue Angaben werden
+// datiert angehängt statt Vorheriges zu überschreiben, damit nichts verloren
+// geht. PDF-Upload ist optional (siehe lib/trainingHistory.ts), Freitext auch.
+export async function updateTrainingHistoryAction(formData: FormData) {
+  const user = await requireUser();
+  const profile = await getAthleteProfile(user.sub);
+
+  const methodologyPreference =
+    formData.get("methodologyPreference")?.toString().trim() ?? profile.methodologyPreference;
+  const pastedText = formData.get("trainingHistoryText")?.toString().trim() ?? "";
+
+  let extracted = "";
+  const file = formData.get("historyFile");
+  if (file instanceof File && file.size > 0) {
+    if (file.type !== "application/pdf") {
+      throw new Error("Nur PDF-Dateien werden unterstützt.");
+    }
+    const buffer = Buffer.from(await file.arrayBuffer());
+    extracted = await extractTrainingHistoryFromPdf(buffer.toString("base64"));
+  }
+
+  const addition = [pastedText, extracted].filter(Boolean).join("\n\n");
+  const today = new Date().toISOString().slice(0, 10);
+  const trainingHistoryNotes = addition
+    ? [profile.trainingHistoryNotes, `[${today}]\n${addition}`].filter(Boolean).join("\n\n---\n\n")
+    : profile.trainingHistoryNotes;
+
+  await updateAthleteProfile(user.sub, {
+    trainingHistoryNotes,
+    methodologyPreference,
+    coachIntroCompleted: true,
+  });
+
+  revalidatePath("/");
+  revalidatePath("/plan");
+  revalidatePath("/profil");
+  revalidatePath("/kennenlernen");
+  revalidatePath("/coach");
 }
 
 export async function updateMorningBriefingAction(formData: FormData) {

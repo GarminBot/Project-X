@@ -1,7 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  experimental: {
+    // Erlaubt PDF-Uploads (bisheriger Trainingsplan/Coach-Anweisungen) über
+    // Server Actions, siehe lib/trainingHistory.ts.
+    serverActions: {
+      bodySizeLimit: "8mb",
+    },
+  },
 };
 
 export default nextConfig;

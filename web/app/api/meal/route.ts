@@ -74,7 +74,7 @@ export async function POST(req: Request) {
 
   try {
     const response = await client.messages.create({
-      model: "claude-opus-4-8",
+      model: "claude-sonnet-5",
       max_tokens: 2048,
       system:
         "Du bist Sporternährungsberater. Analysiere Essensfotos: schätze Nährwerte realistisch und beurteile das Essen im Kontext von Trainingszyklus, Wettkampfnähe und Peri-Workout-Timing des Athleten (siehe Framework-Kontext: Abschnitte 12-14 zu Fueling, Peri-Workout-Nutrition und Hydration/Elektrolyte). Deutsch, per Du, konkret statt belehrend.",

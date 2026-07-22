@@ -28,6 +28,9 @@ export type AthleteProfile = {
   level: Level;
   mesocycleWeek: 1 | 2 | 3 | 4;
   onboardingCompleted: boolean;
+  trainingHistoryNotes: string;
+  methodologyPreference: string;
+  coachIntroCompleted: boolean;
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
 };
@@ -56,6 +59,9 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     level: profile.level as Level,
     mesocycleWeek: (profile.mesocycleWeek as 1 | 2 | 3 | 4) || 1,
     onboardingCompleted: profile.onboardingCompleted,
+    trainingHistoryNotes: profile.trainingHistoryNotes,
+    methodologyPreference: profile.methodologyPreference,
+    coachIntroCompleted: profile.coachIntroCompleted,
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
   };
@@ -73,6 +79,9 @@ export async function updateAthleteProfile(
     sport: Sport;
     level: Level;
     onboardingCompleted: boolean;
+    trainingHistoryNotes: string;
+    methodologyPreference: string;
+    coachIntroCompleted: boolean;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
   }>,

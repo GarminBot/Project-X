@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { mesocyclePhase, nextRace, raceStatus, sportLabel } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
 import { generateWeekPlan } from "@/lib/planner";
@@ -29,6 +30,10 @@ export default async function Dashboard({
     getRaces(user.sub),
     getConnections(user.sub),
   ]);
+
+  if (profile.onboardingCompleted && !profile.coachIntroCompleted) {
+    redirect("/kennenlernen");
+  }
 
   const [activities, healthDays] = await Promise.all([
     getActivities(user.sub, 30, activitySource),

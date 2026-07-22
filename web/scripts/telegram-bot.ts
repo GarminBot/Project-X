@@ -35,7 +35,7 @@ async function main() {
 
   const me = await getMe();
   console.log(`Coach-Bot läuft als @${me.username} (lokales Polling).`);
-  console.log(process.env.ANTHROPIC_API_KEY ? "Claude verbunden (claude-opus-4-8)." : "Demo-Modus — kein ANTHROPIC_API_KEY.");
+  console.log(process.env.ANTHROPIC_API_KEY ? "Claude verbunden (claude-sonnet-5)." : "Demo-Modus — kein ANTHROPIC_API_KEY.");
 
   const token = process.env.TELEGRAM_BOT_TOKEN;
   let offset = 0;
