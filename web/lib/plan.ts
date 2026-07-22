@@ -5,9 +5,19 @@
 // oder dem Coach mitgeben (Dashboard, /plan, /api/coach, /api/meal,
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
+import { buildAthleteContext } from "./coach";
 import type { Level, Sport } from "./framework";
+import { generatePlanFromKnowledge } from "./phasePlan";
 import { generateWeekPlan, type PlanDay } from "./planner";
-import { getPlannedWorkouts } from "./repo";
+import {
+  getActivities,
+  getAthleteProfile,
+  getHealthMetrics,
+  getMemoryEntries,
+  getPlannedWorkouts,
+  getRaces,
+  replacePlannedWorkouts,
+} from "./repo";
 
 export type ActivePlan = { plan: PlanDay[]; isCustom: boolean; source: string | null };
 
@@ -38,4 +48,59 @@ export async function getActivePlan(
   }
 
   return { plan: generateWeekPlan(sport, level, mesocycleWeek), isCustom: false, source: null };
+}
+
+export type PlanRegenerationResult = { ok: true } | { ok: false; error: string };
+
+// Lässt den Coach den Plan aus ALLEM neu erstellen, was er über den
+// Athleten weiss — Profil, Gedächtnis-Einträge, letzte Trainings,
+// Gesundheitsdaten, Wettkämpfe (siehe lib/coach.ts buildAthleteContext).
+// Wird aufgerufen, sobald sich das Wissen über den Athleten ändert
+// (lib/actions.ts submitAthleteKnowledgeAction) oder wenn der Coach selbst
+// im Chat entscheidet, den Plan anzupassen (app/api/coach/route.ts,
+// lib/chatbot.ts, über das update_training_plan-Tool). So bestimmt die KI
+// die Planung, nicht nur eine feste Sport/Level-Formel.
+export async function regeneratePlanFromFullContext(userId: string, source: string): Promise<PlanRegenerationResult> {
+  const [profile, activities, healthDays, races, memory] = await Promise.all([
+    getAthleteProfile(userId),
+    getActivities(userId),
+    getHealthMetrics(userId),
+    getRaces(userId),
+    getMemoryEntries(userId),
+  ]);
+  const today = new Date().toISOString().slice(0, 10);
+  const { plan: currentPlan, isCustom, source: currentSource } = await getActivePlan(
+    userId,
+    profile.sport,
+    profile.level,
+    profile.mesocycleWeek,
+  );
+
+  const context = buildAthleteContext({
+    profile,
+    memory,
+    activities,
+    healthDays,
+    races,
+    plan: currentPlan,
+    planIsCustom: isCustom,
+    planSource: currentSource,
+  });
+
+  const result = await generatePlanFromKnowledge(context, today);
+  if (!result.ok) return result;
+
+  await replacePlannedWorkouts(
+    userId,
+    result.workouts.map((w) => ({
+      date: w.date,
+      day: w.day,
+      title: w.title,
+      detail: w.detail,
+      status: w.date === today ? "heute" : "geplant",
+      note: source,
+    })),
+  );
+
+  return { ok: true };
 }

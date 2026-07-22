@@ -6,16 +6,15 @@ import { redirect } from "next/navigation";
 import { requireUser } from "./auth";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
-import { buildFrameworkContext, LEVELS, SPORTS, type Level, type Sport } from "./framework";
+import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
+import { regeneratePlanFromFullContext } from "./plan";
 import {
   addMemoryEntry,
   deleteActivitiesBySource,
   deleteConnection,
   deleteHealthMetricsBySource,
   deleteMemoryEntry,
-  getAthleteProfile,
   getConnection,
-  getRaces,
   type ConnectionProvider,
   replacePlannedWorkouts,
   resetCoachKnowledge,
@@ -27,7 +26,6 @@ import {
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
-import { generatePlanFromKnowledge } from "./phasePlan";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { decrypt, encrypt } from "./vault";
 
@@ -221,6 +219,7 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
   }
 
   const historyFiles = formData.getAll("historyFile").filter((f): f is File => f instanceof File && f.size > 0);
+  let historySuccessCount = 0;
   for (const file of historyFiles) {
     if (file.type !== "application/pdf") {
       errors.push(`${file.name}: nur PDF wird unterstützt.`);
@@ -230,49 +229,30 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
     const result = await extractTrainingHistoryFromPdf(buffer.toString("base64"));
     if (result.ok) {
       await addMemoryEntry(user.sub, `${file.name}:\n${result.summary}`, `pdf:${file.name}`);
+      historySuccessCount++;
     } else {
       errors.push(`${file.name}: ${result.error}`);
     }
   }
 
-  // Zweistufig: erst das Dokument möglichst vollständig lesen (wie bei
-  // historyFile oben), dann daraus — zusammen mit dem sportwissenschaftlichen
-  // Framework des Athleten — einen konkreten Plan ABLEITEN (nicht stur
-  // Kalenderdaten aus dem PDF extrahieren, das scheitert an Dokumenten ohne
-  // exakte Termine, siehe lib/phasePlan.ts).
+  // Phasenplan-PDF wird wie jedes andere Dokument gelesen und als
+  // Gedächtnis-Eintrag abgelegt (source "phaseplan:<datei>" markiert die
+  // Herkunft) — die eigentliche Planerstellung passiert danach EINMALIG
+  // unten, aus ALLEM was der Coach weiss (nicht isoliert nur aus diesem
+  // einen PDF), siehe lib/plan.ts regeneratePlanFromFullContext.
   const phasePlanFile = formData.get("phasePlanFile");
+  let hasPhasePlan = false;
   if (phasePlanFile instanceof File && phasePlanFile.size > 0) {
     if (phasePlanFile.type !== "application/pdf") {
       errors.push(`${phasePlanFile.name}: nur PDF wird unterstützt.`);
     } else {
       const buffer = Buffer.from(await phasePlanFile.arrayBuffer());
       const extraction = await extractTrainingHistoryFromPdf(buffer.toString("base64"));
-      if (!extraction.ok) {
-        errors.push(`${phasePlanFile.name}: ${extraction.error}`);
-      } else {
+      if (extraction.ok) {
         await addMemoryEntry(user.sub, `${phasePlanFile.name}:\n${extraction.summary}`, `phaseplan:${phasePlanFile.name}`);
-
-        const profile = await getAthleteProfile(user.sub);
-        const races = await getRaces(user.sub);
-        const today = new Date().toISOString().slice(0, 10);
-        const frameworkContext = buildFrameworkContext(profile.sport, profile.level, profile.mesocycleWeek, races, today);
-        const result = await generatePlanFromKnowledge(extraction.summary, frameworkContext, today);
-
-        if (result.ok) {
-          await replacePlannedWorkouts(
-            user.sub,
-            result.workouts.map((w) => ({
-              date: w.date,
-              day: w.day,
-              title: w.title,
-              detail: w.detail,
-              status: w.date === today ? "heute" : "geplant",
-              note: phasePlanFile.name,
-            })),
-          );
-        } else {
-          errors.push(`${phasePlanFile.name}: ${result.error}`);
-        }
+        hasPhasePlan = true;
+      } else {
+        errors.push(`${phasePlanFile.name}: ${extraction.error}`);
       }
     }
   }
@@ -283,6 +263,17 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
     ...(methodologyPreference !== undefined ? { methodologyPreference } : {}),
     coachIntroCompleted: true,
   });
+
+  // Neu planen, sobald sich irgendetwas am Wissen über den Athleten
+  // geändert hat — nicht nur bei einem expliziten Phasenplan-Upload. Ein
+  // leeres "Los geht's" ohne Angaben löst keine (unnötige) Anfrage aus.
+  const hasNewKnowledge = Boolean(pastedText) || historySuccessCount > 0 || hasPhasePlan || Boolean(methodologyPreference);
+  if (hasNewKnowledge) {
+    const planResult = await regeneratePlanFromFullContext(user.sub, "vom Coach aktualisiert");
+    if (!planResult.ok) {
+      errors.push(`Plan-Aktualisierung: ${planResult.error}`);
+    }
+  }
 
   revalidatePath("/");
   revalidatePath("/plan");

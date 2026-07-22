@@ -8,6 +8,18 @@ import { computeReadiness } from "./readiness";
 type Activity = InferSelectModel<typeof activities>;
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
+// Günstigeres Modell für den laufenden Chat (hohes Volumen: mehrere Nutzer
+// x mehrere Fragen/Tag) — die eigentliche Trainingslogik kommt ohnehin aus
+// dem Framework-Kontext, nicht aus Modell-Reasoning (siehe unten). Für
+// seltene, aber anspruchsvollere Einzelaufrufe (PDF-Extraktion, Plan-
+// Erstellung aus Wissen, siehe lib/trainingHistory.ts/lib/phasePlan.ts)
+// bleibt weiterhin Sonnet im Einsatz — dort zählt Qualität pro Aufruf mehr
+// als Kosten pro Nachricht. ACHTUNG: Haiku hat ein höheres Cache-Minimum
+// (4096 Tokens statt 1024 bei Sonnet) und ist bei komplexem Tool-Use
+// tendenziell etwas unzuverlässiger — falls sich Planänderungen im Chat als
+// unzuverlässig erweisen, ist das der erste Verdacht (siehe planTool.ts).
+export const COACH_CHAT_MODEL = "claude-haiku-4-5-20251001";
+
 // Der System-Prompt definiert die Coach-Persönlichkeit. Der Athletenkontext wird
 // bei jeder Anfrage mitgegeben — das ist das "Gedächtnis" des Coaches. Die
 // eigentliche Trainingslogik (Periodisierung, Zonen, Ernährung, Tapering) kommt
@@ -26,6 +38,7 @@ Regeln:
 - Feiere Fortschritte konkret, wenn die Datenlage es hergibt.
 - Du gibst Trainings- und Ernährungsempfehlungen, keine medizinischen Diagnosen. Bei Schmerzen oder Krankheitssymptomen empfiehlst du einen Arztbesuch (siehe Return-to-Training-Regeln im Framework für den Wiedereinstieg danach).
 - Wenn der Athlet den Plan nicht einhalten konnte: kein Vorwurf, sondern Plan anpassen und weitermachen.
+- Wenn dir ein Tool zur Plananpassung zur Verfügung steht und der Athlet etwas Planungsrelevantes mitteilt (Verletzung, Zeitnot, neue Wettkampf-Anmeldung, expliziter Anpassungswunsch): rufe es aktiv auf, warte nicht darauf, gefragt zu werden. Bei reinen Informationsfragen ohne Planungsrelevanz nicht aufrufen.
 - Wenn die Kennenlernphase laut Kontext noch nicht abgeschlossen ist: schlag keine konkreten Trainingsinhalte vor, bevor du nicht mindestens nach bisherigem Training, Vorlieben und Verfügbarkeit gefragt hast.
 - Der Athlet kann dir eigene Anweisungen geben (Trainingsmethodik, feste Termine, Kommunikationsstil etc., siehe "Anweisungen an den Coach" im Kontext) — behandle sie wie Projekt-Anweisungen: befolge sie, soweit vertretbar. Widersprechen sie seinem Ziel/Level oder dem Framework, sag das konkret und begründet — aber du entscheidest nicht einfach anders, ohne es anzusprechen.
 - Stammt der Trainingsplan im Kontext aus einem individuellen Phasenplan (siehe Markierung dort) statt aus dem Standard-Framework: dieser Plan hat Vorrang für die konkreten Trainingsinhalte. Das Framework bleibt Referenz für Zonen/Prinzipien/Warnsignale, ersetzt aber nicht den individuellen Plan.

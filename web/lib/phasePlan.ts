@@ -35,9 +35,14 @@ const PLAN_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+// athleteContext ist der volle Kontext-Text aus lib/coach.ts buildAthleteContext
+// (Profil, Gedächtnis, letzte Trainings, Gesundheitsdaten/Readiness,
+// Wettkämpfe, sportwissenschaftliches Framework) — dieselbe Grundlage, die
+// auch der Chat sieht, damit die Planung nicht isoliert von allem anderen
+// passiert, was der Coach über den Athleten weiss (Garmin/Strava-Daten,
+// Gedächtnis-Einträge, Anweisungen etc. fliessen automatisch mit ein).
 export async function generatePlanFromKnowledge(
-  knowledgeText: string,
-  frameworkContext: string,
+  athleteContext: string,
   todayIso: string,
 ): Promise<PhasePlanResult> {
   if (!process.env.ANTHROPIC_API_KEY) {
@@ -50,19 +55,17 @@ export async function generatePlanFromKnowledge(
       model: "claude-sonnet-5",
       max_tokens: 8192,
       system:
-        `Du bist ein erfahrener Trainingscoach. Erstelle aus dem Hintergrundwissen über den Athleten einen konkreten, datierten Trainingsplan für die nächsten 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht einen Eintrag.\n\n` +
+        `Du bist ein erfahrener Trainingscoach. Erstelle aus dem gesamten Kontext über den Athleten unten (Profil, Gedächtnis-Einträge, letzte Trainings, Gesundheitsdaten/Readiness, Wettkämpfe, sportwissenschaftliches Framework) einen konkreten, datierten Trainingsplan für die nächsten 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht einen Eintrag.\n\n` +
         "Regeln:\n" +
-        "- Nennt das Hintergrundwissen feste, wiederkehrende Termine (z.B. \"Dienstag und Donnerstag Vereinstraining\"), übernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.\n" +
-        "- Beschreibt es nur Prinzipien, Phasen oder allgemeine Vorgaben (z.B. \"Aufbauphase mit steigendem Umfang\"), leite daraus konkrete Tageseinheiten ab, die zum sportwissenschaftlichen Framework passen.\n" +
-        "- Bleib nah am Hintergrundwissen — erfinde nichts, was ihm klar widerspricht.",
+        "- Nennt der Kontext feste, wiederkehrende Termine (z.B. \"Dienstag und Donnerstag Vereinstraining\") oder explizite Anweisungen, übernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.\n" +
+        "- Berücksichtige die aktuelle Readiness/Erholung, letzte Trainings und anstehende Wettkämpfe (Taper!) — nicht nur generische Prinzipien.\n" +
+        "- Beschreibt der Kontext nur Prinzipien oder Phasen, leite daraus konkrete Tageseinheiten ab, die zum sportwissenschaftlichen Framework passen.\n" +
+        "- Bleib nah am Kontext — erfinde nichts, was ihm klar widerspricht.",
       output_config: { format: { type: "json_schema", schema: PLAN_SCHEMA } },
       messages: [
         {
           role: "user",
-          content:
-            `<hintergrundwissen_ueber_athleten>\n${knowledgeText}\n</hintergrundwissen_ueber_athleten>\n\n` +
-            `<trainingswissenschafts_framework>\n${frameworkContext}\n</trainingswissenschafts_framework>\n\n` +
-            "Erstelle den 14-Tage-Plan.",
+          content: `<athleten_kontext>\n${athleteContext}\n</athleten_kontext>\n\nErstelle den 14-Tage-Plan.`,
         },
       ],
     });

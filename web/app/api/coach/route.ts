@@ -1,8 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
-import { buildAthleteContext, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
+import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
 import { getActivePlan } from "@/lib/plan";
+import { executePlanTool, PLAN_TOOL } from "@/lib/planTool";
 import {
   addCoachMessage,
   addMemoryEntry,
@@ -157,23 +158,49 @@ export async function POST(req: Request) {
     ...newestTurn,
   ];
 
-  const stream = client.messages.stream({
-    model: "claude-sonnet-5",
-    max_tokens: 2048,
-    system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
-    messages: chatMessages,
-  });
-
+  // Tool-Use-Schleife: der Coach kann den Trainingsplan direkt aus dem
+  // Gespräch heraus anpassen (siehe lib/planTool.ts), statt nur ein
+  // Kommentator des generierten Plans zu sein. Ruft er das Tool auf, wird
+  // das Ergebnis als tool_result zurückgegeben und das Gespräch fortgesetzt
+  // — begrenzt auf wenige Runden, damit kein Endlos-Loop entsteht.
+  const MAX_TOOL_ITERATIONS = 3;
   const encoder = new TextEncoder();
   let fullReply = "";
+
   const readable = new ReadableStream({
     async start(controller) {
       try {
-        stream.on("text", (delta) => {
-          fullReply += delta;
-          controller.enqueue(encoder.encode(delta));
-        });
-        await stream.finalMessage();
+        let currentMessages = chatMessages;
+        for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
+          const stream = client.messages.stream({
+            model: COACH_CHAT_MODEL,
+            max_tokens: 2048,
+            system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
+            tools: [PLAN_TOOL],
+            messages: currentMessages,
+          });
+          stream.on("text", (delta) => {
+            fullReply += delta;
+            controller.enqueue(encoder.encode(delta));
+          });
+          const final = await stream.finalMessage();
+          const toolUse = final.content.find((b) => b.type === "tool_use");
+          if (!toolUse || toolUse.type !== "tool_use") break;
+
+          const input = toolUse.input as { instruction?: string };
+          const toolResultText = await executePlanTool(user.sub, input.instruction ?? "");
+          revalidatePath("/");
+          revalidatePath("/plan");
+
+          currentMessages = [
+            ...currentMessages,
+            { role: "assistant", content: final.content },
+            {
+              role: "user",
+              content: [{ type: "tool_result", tool_use_id: toolUse.id, content: toolResultText }],
+            },
+          ];
+        }
         if (fullReply) await addCoachMessage(user.sub, "assistant", fullReply);
         controller.close();
       } catch (err) {

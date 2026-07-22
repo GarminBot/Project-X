@@ -7,8 +7,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
-import { buildAthleteContext, coachSystemPrompt, mockCoachReply } from "./coach";
+import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "./coach";
 import { getActivePlan } from "./plan";
+import { executePlanTool, PLAN_TOOL } from "./planTool";
 import {
   addCoachMessage,
   getActivities,
@@ -93,23 +94,46 @@ export async function askCoach(userId: string, userText: string): Promise<string
     { role: "user", content: userText },
   ];
 
-  const msg = await anthropic.messages.create({
-    model: "claude-sonnet-5",
-    max_tokens: 2048,
-    system: [
-      {
-        type: "text",
-        text: coachSystemPrompt + "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen.",
-        cache_control: { type: "ephemeral" },
-      },
-    ],
-    messages: chatMessages,
-  });
+  // Tool-Use-Schleife wie im Web-Chat (app/api/coach/route.ts) — der Coach
+  // kann den Plan auch per Telegram/WhatsApp direkt anpassen, siehe
+  // lib/planTool.ts. Begrenzt auf wenige Runden gegen Endlos-Loops.
+  const MAX_TOOL_ITERATIONS = 3;
+  let currentMessages = chatMessages;
+  let reply = "";
 
-  const reply = msg.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text)
-    .join("");
+  for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
+    const msg = await anthropic.messages.create({
+      model: COACH_CHAT_MODEL,
+      max_tokens: 2048,
+      system: [
+        {
+          type: "text",
+          text: coachSystemPrompt + "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen.",
+          cache_control: { type: "ephemeral" },
+        },
+      ],
+      tools: [PLAN_TOOL],
+      messages: currentMessages,
+    });
+
+    reply += msg.content
+      .filter((b) => b.type === "text")
+      .map((b) => b.text)
+      .join("");
+
+    const toolUse = msg.content.find((b) => b.type === "tool_use");
+    if (!toolUse || toolUse.type !== "tool_use") break;
+
+    const input = toolUse.input as { instruction?: string };
+    const toolResultText = await executePlanTool(userId, input.instruction ?? "");
+
+    currentMessages = [
+      ...currentMessages,
+      { role: "assistant", content: msg.content },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: toolUse.id, content: toolResultText }] },
+    ];
+  }
+
   await addCoachMessage(userId, "assistant", reply);
   return reply;
 }
