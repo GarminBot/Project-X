@@ -333,6 +333,27 @@ export async function addCoachMessage(userId: string, role: "user" | "assistant"
   await db.insert(coachMessages).values({ userId, role, content });
 }
 
+// "Von vorne beginnen": löscht alles, was der Coach über den Athleten gelernt
+// hat (Chat-Verlauf + Freitext-Angaben), NICHT aber Sportart/Level (Basis-
+// Einstellung, kein "Wissen") oder synchronisierte Geräte-/Wettkampfdaten
+// (objektive Fakten, keine Annahmen). Setzt coachIntroCompleted zurück, damit
+// die Kennenlernphase (siehe app/kennenlernen/page.tsx) erneut greift.
+export async function resetCoachKnowledge(userId: string) {
+  await db.delete(coachMessages).where(eq(coachMessages.userId, userId));
+  await db
+    .update(athleteProfiles)
+    .set({
+      goal: "",
+      experience: "",
+      constraints: "",
+      preferences: "",
+      trainingHistoryNotes: "",
+      methodologyPreference: "",
+      coachIntroCompleted: false,
+    })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
 export async function addMeal(
   userId: string,
   meal: { dish: string; calories: number; protein: number; carbs: number; fat: number; verdict: string; tip: string },

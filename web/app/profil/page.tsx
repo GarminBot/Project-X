@@ -9,7 +9,8 @@ import {
 } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
 import { getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
-import { updateMorningBriefingAction, updateProfile, updateTrainingHistoryAction } from "@/lib/actions";
+import { resetCoachKnowledgeAction, updateMorningBriefingAction, updateProfile, updateTrainingHistoryAction } from "@/lib/actions";
+import ResetCoachButton from "@/components/ResetCoachButton";
 
 export const metadata = { title: "Profil — AI-Coach" };
 
@@ -212,6 +213,12 @@ export default async function ProfilPage() {
             Speichern
           </button>
         </form>
+        <div className="mt-4 border-t border-surface-border pt-4">
+          <p className="mb-2 text-xs text-zinc-500">
+            Willst du, dass der Coach dich komplett neu kennenlernt?
+          </p>
+          <ResetCoachButton action={resetCoachKnowledgeAction} />
+        </div>
       </section>
 
       <section className="rounded-2xl border border-surface-border bg-surface p-5">

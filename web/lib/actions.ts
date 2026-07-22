@@ -14,6 +14,7 @@ import {
   getAthleteProfile,
   getConnection,
   type ConnectionProvider,
+  resetCoachKnowledge,
   updateAthleteProfile,
   upsertActivities,
   upsertConnection,
@@ -233,6 +234,18 @@ export async function updateTrainingHistoryAction(formData: FormData) {
   revalidatePath("/profil");
   revalidatePath("/kennenlernen");
   revalidatePath("/coach");
+}
+
+// Bestätigung liegt beim Client (components/ResetCoachButton.tsx, window.confirm)
+// — die Aktion selbst löscht sofort, ohne Rückfrage.
+export async function resetCoachKnowledgeAction() {
+  const user = await requireUser();
+  await resetCoachKnowledge(user.sub);
+  revalidatePath("/");
+  revalidatePath("/plan");
+  revalidatePath("/profil");
+  revalidatePath("/coach");
+  redirect("/kennenlernen");
 }
 
 export async function updateMorningBriefingAction(formData: FormData) {

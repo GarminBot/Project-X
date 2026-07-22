@@ -2,7 +2,9 @@
 
 import { useRef, useState } from "react";
 
-type Msg = { role: "user" | "assistant"; content: string };
+type AttachmentMeta = { name: string; mediaType: string };
+type Attachment = AttachmentMeta & { dataBase64: string };
+type Msg = { role: "user" | "assistant"; content: string; attachments?: AttachmentMeta[] };
 
 const suggestions = [
   "Wie war meine Woche?",
@@ -10,6 +12,44 @@ const suggestions = [
   "Was soll ich vor dem Longrun essen?",
   "Mein Knie zwickt ein bisschen.",
 ];
+
+const MAX_ATTACHMENTS = 3;
+const MAX_PDF_BYTES = 4 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MAX_IMAGE_DIMENSION = 1568; // Anthropic skaliert intern ohnehin nicht höher auf — grösser schicken kostet nur mehr Tokens.
+
+function arrayBufferToBase64(buf: ArrayBuffer): string {
+  let binary = "";
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+async function resizeImageToBase64(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas nicht verfügbar");
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Bild konnte nicht verarbeitet werden"))), "image/jpeg", 0.85),
+  );
+  return arrayBufferToBase64(await blob.arrayBuffer());
+}
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve((reader.result as string).split(",")[1] ?? "");
+    reader.onerror = () => reject(new Error("Datei konnte nicht gelesen werden"));
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function CoachChat({
   initialMessages,
@@ -24,23 +64,71 @@ export default function CoachChat({
   );
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
+  const [attachError, setAttachError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  async function handleFiles(fileList: FileList) {
+    setAttachError(null);
+    const files = Array.from(fileList);
+    if (pendingAttachments.length + files.length > MAX_ATTACHMENTS) {
+      setAttachError(`Maximal ${MAX_ATTACHMENTS} Anhänge pro Nachricht.`);
+      return;
+    }
+    const next: Attachment[] = [];
+    for (const file of files) {
+      try {
+        if (ALLOWED_IMAGE_TYPES.includes(file.type)) {
+          next.push({ name: file.name, mediaType: "image/jpeg", dataBase64: await resizeImageToBase64(file) });
+        } else if (file.type === "application/pdf") {
+          if (file.size > MAX_PDF_BYTES) {
+            setAttachError(`${file.name} ist zu gross (max. 4 MB) — grössere PDFs bitte unter Profil hochladen.`);
+            continue;
+          }
+          next.push({ name: file.name, mediaType: "application/pdf", dataBase64: await readFileAsBase64(file) });
+        } else {
+          setAttachError(`${file.name}: nur Fotos oder PDF werden unterstützt.`);
+        }
+      } catch {
+        setAttachError(`${file.name} konnte nicht gelesen werden.`);
+      }
+    }
+    setPendingAttachments((prev) => [...prev, ...next]);
+  }
 
   async function send(text: string) {
     const content = text.trim();
-    if (!content || busy) return;
+    if ((!content && pendingAttachments.length === 0) || busy) return;
+    const outgoing = pendingAttachments;
     setInput("");
+    setPendingAttachments([]);
+    setAttachError(null);
     setBusy(true);
 
-    const history = [...messages, { role: "user" as const, content }];
+    const userMsg: Msg = {
+      role: "user",
+      content,
+      attachments: outgoing.length > 0 ? outgoing.map(({ name, mediaType }) => ({ name, mediaType })) : undefined,
+    };
+    const history = [...messages, userMsg];
     setMessages([...history, { role: "assistant", content: "" }]);
+
+    // Nur die neueste Nachricht bekommt die echten Anhang-Bytes — ältere
+    // Nachrichten im lokalen Verlauf haben nie welche gespeichert, damit
+    // Bilder/PDFs nicht bei jeder Folgenachricht erneut mitgeschickt werden.
+    const base = syntheticGreeting ? history.slice(1) : history;
+    const payloadMessages = base.map((m, i) =>
+      i === base.length - 1 ? { role: m.role, content: m.content, attachments: outgoing } : { role: m.role, content: m.content },
+    );
 
     try {
       const res = await fetch("/api/coach", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: syntheticGreeting ? history.slice(1) : history }),
+        body: JSON.stringify({ messages: payloadMessages }),
       });
+      if (!res.ok) throw new Error(await res.text());
       if (!res.body) throw new Error("Keine Antwort erhalten");
 
       const reader = res.body.getReader();
@@ -81,7 +169,23 @@ export default function CoachChat({
                   : "border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
               }`}
             >
-              {m.content || <span className="animate-pulse text-zinc-400">Coach denkt nach…</span>}
+              {m.attachments && m.attachments.length > 0 && (
+                <div className="mb-1.5 flex flex-wrap gap-1.5">
+                  {m.attachments.map((a, j) => (
+                    <span
+                      key={j}
+                      className={`rounded-full px-2 py-0.5 text-[11px] ${
+                        m.role === "user" ? "bg-white/20" : "bg-zinc-100 dark:bg-zinc-800"
+                      }`}
+                    >
+                      📎 {a.name}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {m.content || (
+                m.role === "assistant" && <span className="animate-pulse text-zinc-400">Coach denkt nach…</span>
+              )}
             </div>
           </div>
         ))}
@@ -102,6 +206,32 @@ export default function CoachChat({
         </div>
       )}
 
+      {(pendingAttachments.length > 0 || attachError) && (
+        <div className="mb-2 space-y-1.5">
+          {pendingAttachments.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {pendingAttachments.map((a, i) => (
+                <span
+                  key={i}
+                  className="flex items-center gap-1 rounded-full border border-zinc-300 bg-white px-2.5 py-1 text-xs text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
+                >
+                  📎 {a.name}
+                  <button
+                    type="button"
+                    onClick={() => setPendingAttachments((prev) => prev.filter((_, j) => j !== i))}
+                    className="ml-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                    aria-label={`${a.name} entfernen`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {attachError && <p className="text-xs text-rose-600 dark:text-rose-400">{attachError}</p>}
+        </div>
+      )}
+
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -110,6 +240,27 @@ export default function CoachChat({
         className="flex gap-2"
       >
         <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files && e.target.files.length > 0) void handleFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={busy || pendingAttachments.length >= MAX_ATTACHMENTS}
+          title="Foto oder PDF anhängen"
+          aria-label="Foto oder PDF anhängen"
+          className="shrink-0 rounded-full border border-zinc-300 px-3 py-2.5 text-sm text-zinc-500 hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-400"
+        >
+          📎
+        </button>
+        <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Schreib deinem Coach…"
@@ -117,7 +268,7 @@ export default function CoachChat({
         />
         <button
           type="submit"
-          disabled={busy || !input.trim()}
+          disabled={busy || (!input.trim() && pendingAttachments.length === 0)}
           className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-40"
         >
           Senden
