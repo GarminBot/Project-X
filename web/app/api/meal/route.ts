@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { requireUser } from "@/lib/auth";
 import { buildAthleteContext } from "@/lib/coach";
-import { generateWeekPlan } from "@/lib/planner";
-import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getRaces } from "@/lib/repo";
+import { getActivePlan } from "@/lib/plan";
+import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMemoryEntries, getRaces } from "@/lib/repo";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -62,13 +62,14 @@ export async function POST(req: Request) {
     return Response.json(mockAnalysis);
   }
 
-  const [profile, activities, healthDays, races] = await Promise.all([
+  const [profile, activities, healthDays, races, memory] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivities(user.sub),
     getHealthMetrics(user.sub),
     getRaces(user.sub),
+    getMemoryEntries(user.sub),
   ]);
-  const plan = generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, isCustom, source } = await getActivePlan(user.sub, profile.sport, profile.level, profile.mesocycleWeek);
 
   const client = new Anthropic();
 
@@ -89,7 +90,7 @@ export async function POST(req: Request) {
             },
             {
               type: "text",
-              text: `Analysiere dieses Essen für den Athleten.\n\n<athlete_context>\n${buildAthleteContext({ profile, activities, healthDays, races, plan })}\n</athlete_context>`,
+              text: `Analysiere dieses Essen für den Athleten.\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source })}\n</athlete_context>`,
             },
           ],
         },

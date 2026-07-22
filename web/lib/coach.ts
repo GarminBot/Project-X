@@ -2,7 +2,7 @@ import type { InferSelectModel } from "drizzle-orm";
 import type { activities, healthMetrics } from "@/db/schema";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
 import type { PlanDay } from "./planner";
-import type { AthleteProfile } from "./repo";
+import type { AthleteProfile, MemoryEntry } from "./repo";
 import { computeReadiness } from "./readiness";
 
 type Activity = InferSelectModel<typeof activities>;
@@ -27,17 +27,22 @@ Regeln:
 - Du gibst Trainings- und Ernährungsempfehlungen, keine medizinischen Diagnosen. Bei Schmerzen oder Krankheitssymptomen empfiehlst du einen Arztbesuch (siehe Return-to-Training-Regeln im Framework für den Wiedereinstieg danach).
 - Wenn der Athlet den Plan nicht einhalten konnte: kein Vorwurf, sondern Plan anpassen und weitermachen.
 - Wenn die Kennenlernphase laut Kontext noch nicht abgeschlossen ist: schlag keine konkreten Trainingsinhalte vor, bevor du nicht mindestens nach bisherigem Training, Vorlieben und Verfügbarkeit gefragt hast.
-- Der Athlet darf eine bevorzugte Trainingsmethodik angeben. Respektiere sie, soweit vertretbar. Passt sie nicht zu seinem Ziel oder Level, sag das konkret und begründet — aber du entscheidest nicht einfach anders, ohne es anzusprechen.`;
+- Der Athlet darf eine bevorzugte Trainingsmethodik angeben. Respektiere sie, soweit vertretbar. Passt sie nicht zu seinem Ziel oder Level, sag das konkret und begründet — aber du entscheidest nicht einfach anders, ohne es anzusprechen.
+- Stammt der Trainingsplan im Kontext aus einem individuellen Phasenplan (siehe Markierung dort) statt aus dem Standard-Framework: dieser Plan hat Vorrang für die konkreten Trainingsinhalte. Das Framework bleibt Referenz für Zonen/Prinzipien/Warnsignale, ersetzt aber nicht den individuellen Plan.
+- Die Einträge unter "Was der Coach über den Athleten weiss" sind sein Gedächtnis über dich hinaus dieses eine Gespräch — nutze sie wie eigene Erinnerung, aber erfinde nichts darüber hinaus.`;
 
 export function buildAthleteContext(params: {
   profile: AthleteProfile;
+  memory: MemoryEntry[];
   activities: Activity[];
   healthDays: HealthMetric[];
   races: { name: string; date: string; priority: string; note?: string }[];
   plan: PlanDay[];
+  planIsCustom?: boolean;
+  planSource?: string | null;
   weather?: string;
 }): string {
-  const { profile, activities, healthDays, races, plan, weather } = params;
+  const { profile, memory, activities, healthDays, races, plan, planIsCustom, planSource, weather } = params;
 
   const acts =
     activities.length > 0
@@ -63,6 +68,9 @@ export function buildAthleteContext(params: {
     plan.length > 0
       ? plan.map((p) => `- ${p.date} (${p.day}): ${p.title} [${p.status}] — ${p.detail}`).join("\n")
       : "Noch kein Trainingsplan generiert.";
+  const planOrigin = planIsCustom
+    ? `INDIVIDUELLER PHASENPLAN${planSource ? ` (aus ${planSource})` : ""} — hat Vorrang vor dem Standard-Framework.`
+    : "Generiert aus dem Standard-Framework (kein individueller Plan hochgeladen).";
 
   const raceList =
     races.length > 0
@@ -88,8 +96,8 @@ Wohnort: ${profile.city}
 ## Kennenlernphase
 ${profile.coachIntroCompleted ? "Abgeschlossen." : "NOCH NICHT abgeschlossen — erst gezielt nachfragen (bisheriges Training, Vorlieben, Verfügbarkeit), bevor konkrete Trainingsinhalte vorgeschlagen werden."}
 
-## Bisheriges Training (vom Athleten selbst angegeben, ggf. aus hochgeladenem Dokument)
-${profile.trainingHistoryNotes || "Noch nichts angegeben."}
+## Was der Coach über den Athleten weiss (Gedächtnis — vom Athleten selbst angegeben, ggf. aus hochgeladenen Dokumenten)
+${memory.length > 0 ? memory.map((m) => `- [${m.source}] ${m.content}`).join("\n") : "Noch nichts hinterlegt."}
 
 ## Bevorzugte Trainingsmethodik (vom Athleten selbst angegeben)
 ${profile.methodologyPreference || "Keine Angabe — Standard-Framework unten gilt ohne Einschränkung."}
@@ -105,6 +113,7 @@ ${readiness.hasData ? `${readiness.score}/100 (${readiness.label}) — ${readine
 ${readiness.hrvTrendFalling ? "Achtung: HRV sinkt den dritten Tag in Folge." : ""}
 
 ## Trainingsplan
+Herkunft: ${planOrigin}
 ${planText}
 
 ## Saisonkalender (A-B-C-Wettkämpfe)

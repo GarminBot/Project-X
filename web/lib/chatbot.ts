@@ -8,13 +8,14 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { buildAthleteContext, coachSystemPrompt, mockCoachReply } from "./coach";
-import { generateWeekPlan } from "./planner";
+import { getActivePlan } from "./plan";
 import {
   addCoachMessage,
   getActivities,
   getAthleteProfile,
   getCoachMessages,
   getHealthMetrics,
+  getMemoryEntries,
   getRaces,
   type ConnectionProvider,
   upsertConnection,
@@ -41,14 +42,15 @@ export async function tryLinkCode(
 }
 
 export async function askCoach(userId: string, userText: string): Promise<string> {
-  const [profile, activities, healthDays, races, history] = await Promise.all([
+  const [profile, activities, healthDays, races, history, memory] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId),
     getHealthMetrics(userId),
     getRaces(userId),
     getCoachMessages(userId, 20),
+    getMemoryEntries(userId),
   ]);
-  const plan = generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, isCustom, source } = await getActivePlan(userId, profile.sport, profile.level, profile.mesocycleWeek);
 
   await addCoachMessage(userId, "user", userText);
 
@@ -73,7 +75,7 @@ export async function askCoach(userId: string, userText: string): Promise<string
     messages: [
       {
         role: "user",
-        content: `<athlete_context>\n${buildAthleteContext({ profile, activities, healthDays, races, plan, weather })}\n</athlete_context>`,
+        content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
       },
       {
         role: "assistant",

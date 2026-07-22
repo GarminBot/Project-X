@@ -8,8 +8,16 @@ import {
   type RacePriority,
 } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
-import { getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
-import { resetCoachKnowledgeAction, updateMorningBriefingAction, updateProfile, updateTrainingHistoryAction } from "@/lib/actions";
+import { getActivePlan } from "@/lib/plan";
+import { getAthleteProfile, getConnections, getMemoryEntries, getRaces } from "@/lib/repo";
+import {
+  clearCustomPlanAction,
+  deleteMemoryEntryAction,
+  resetCoachKnowledgeAction,
+  submitAthleteKnowledgeAction,
+  updateMorningBriefingAction,
+  updateProfile,
+} from "@/lib/actions";
 import ResetCoachButton from "@/components/ResetCoachButton";
 
 export const metadata = { title: "Profil — AI-Coach" };
@@ -20,11 +28,31 @@ const priorityStyle: Record<RacePriority, string> = {
   C: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
 };
 
-export default async function ProfilPage() {
+const sourceLabel = (source: string) => {
+  if (source === "manual") return "manuell";
+  if (source.startsWith("pdf:")) return source.slice(4);
+  return source;
+};
+
+export default async function ProfilPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   const user = await requireUser();
-  const profile = await getAthleteProfile(user.sub);
-  const races = await getRaces(user.sub);
-  const connections = await getConnections(user.sub);
+  const [profile, races, connections, memory] = await Promise.all([
+    getAthleteProfile(user.sub),
+    getRaces(user.sub),
+    getConnections(user.sub),
+    getMemoryEntries(user.sub),
+  ]);
+  const { error } = await searchParams;
+  const { isCustom: hasCustomPlan, source: customPlanSource } = await getActivePlan(
+    user.sub,
+    profile.sport,
+    profile.level,
+    profile.mesocycleWeek,
+  );
   const hasMessenger = connections.some((c) => c.provider === "telegram" || c.provider === "whatsapp");
   const cocktail = getCocktail(profile.sport, profile.level);
   const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
@@ -48,6 +76,16 @@ export default async function ProfilPage() {
           .
         </p>
       </header>
+
+      {error && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400">
+          {decodeURIComponent(error)
+            .split(" | ")
+            .map((line, i) => (
+              <p key={i}>⚠️ {line}</p>
+            ))}
+        </div>
+      )}
 
       <form action={updateProfile} className="space-y-6">
         <fieldset>
@@ -166,18 +204,44 @@ export default async function ProfilPage() {
 
       <section className="rounded-2xl border border-surface-border bg-surface p-5">
         <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-          Trainingshistorie & Methodik
+          Was der Coach über dich weiss
         </h2>
         <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
-          Das, was der Coach über dein bisheriges Training und deine Methodik-Präferenz weiss. Du kannst
-          das jederzeit ergänzen — neue Angaben kommen dazu, nichts geht verloren.
+          Sein Gedächtnis — einzelne Einträge, die du jederzeit ergänzen oder einzeln wieder löschen
+          kannst.
         </p>
-        {profile.trainingHistoryNotes && (
-          <div className="mb-3 max-h-40 overflow-y-auto rounded-xl border border-surface-border bg-background p-3 text-xs whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">
-            {profile.trainingHistoryNotes}
-          </div>
+
+        {memory.length > 0 ? (
+          <ul className="mb-4 space-y-2">
+            {memory.map((m) => (
+              <li
+                key={m.id}
+                className="flex items-start justify-between gap-3 rounded-xl border border-surface-border bg-background p-3 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                    {sourceLabel(m.source)} · {new Date(m.createdAt).toLocaleDateString("de-CH")}
+                  </p>
+                  <p className="whitespace-pre-wrap text-xs text-zinc-600 dark:text-zinc-400">{m.content}</p>
+                </div>
+                <form action={deleteMemoryEntryAction.bind(null, m.id)}>
+                  <button
+                    type="submit"
+                    className="shrink-0 text-xs text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400"
+                    aria-label="Eintrag löschen"
+                  >
+                    Löschen
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mb-4 text-sm text-zinc-400">Noch nichts hinterlegt.</p>
         )}
-        <form action={updateTrainingHistoryAction} className="space-y-3">
+
+        <form action={submitAthleteKnowledgeAction} className="space-y-3">
+          <input type="hidden" name="returnTo" value="/profil" />
           <div>
             <label className="mb-1 block text-xs text-zinc-500">Etwas ergänzen (optional)</label>
             <textarea
@@ -188,11 +252,14 @@ export default async function ProfilPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-500">Oder neuen Plan/PDF hochladen (optional)</label>
+            <label className="mb-1 block text-xs text-zinc-500">
+              Oder Unterlagen als PDF hochladen (optional, mehrere möglich)
+            </label>
             <input
               type="file"
               name="historyFile"
               accept="application/pdf"
+              multiple
               className="block w-full text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:opacity-90 dark:text-zinc-400"
             />
           </div>
@@ -213,12 +280,55 @@ export default async function ProfilPage() {
             Speichern
           </button>
         </form>
+
         <div className="mt-4 border-t border-surface-border pt-4">
           <p className="mb-2 text-xs text-zinc-500">
             Willst du, dass der Coach dich komplett neu kennenlernt?
           </p>
           <ResetCoachButton action={resetCoachKnowledgeAction} />
         </div>
+      </section>
+
+      <section className="rounded-2xl border border-surface-border bg-surface p-5">
+        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">Phasenplan</h2>
+        {hasCustomPlan ? (
+          <>
+            <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
+              Dein Coach folgt aktuell einem individuellen Plan
+              {customPlanSource ? ` aus ${customPlanSource}` : ""} statt dem generierten Standardplan.
+            </p>
+            <form action={clearCustomPlanAction}>
+              <button
+                type="submit"
+                className="rounded-full border border-zinc-300 px-4 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+              >
+                Zurück zum generierten Standard-Plan
+              </button>
+            </form>
+          </>
+        ) : (
+          <>
+            <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
+              Hast du einen fertigen Trainingsplan (z.B. von einem bisherigen Coach) als PDF? Dann
+              richtet sich dein Coach danach statt einen eigenen Standardplan zu generieren.
+            </p>
+            <form action={submitAthleteKnowledgeAction} className="flex flex-wrap items-center gap-3">
+              <input type="hidden" name="returnTo" value="/profil" />
+              <input
+                type="file"
+                name="phasePlanFile"
+                accept="application/pdf"
+                className="text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:opacity-90 dark:text-zinc-400"
+              />
+              <button
+                type="submit"
+                className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90"
+              >
+                Hochladen
+              </button>
+            </form>
+          </>
+        )}
       </section>
 
       <section className="rounded-2xl border border-surface-border bg-surface p-5">

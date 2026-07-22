@@ -2,8 +2,17 @@ import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { buildAthleteContext, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
-import { generateWeekPlan } from "@/lib/planner";
-import { addCoachMessage, getActivities, getAthleteProfile, getHealthMetrics, getRaces, updateAthleteProfile } from "@/lib/repo";
+import { getActivePlan } from "@/lib/plan";
+import {
+  addCoachMessage,
+  addMemoryEntry,
+  getActivities,
+  getAthleteProfile,
+  getHealthMetrics,
+  getMemoryEntries,
+  getRaces,
+  updateAthleteProfile,
+} from "@/lib/repo";
 import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
 import { getWeather, weatherToText } from "@/lib/weather";
 
@@ -47,37 +56,37 @@ export async function POST(req: Request) {
     getRaces(user.sub),
   ]);
 
-  // PDFs sofort zusammenfassen und in die dauerhafte Trainingshistorie
-  // aufnehmen, BEVOR der Athletenkontext für diese Antwort gebaut wird —
-  // damit der Coach in derselben Antwort schon darauf eingehen kann.
+  // PDFs sofort als Gedächtnis-Eintrag ablegen, BEVOR der Athletenkontext
+  // für diese Antwort gebaut wird — damit der Coach in derselben Antwort
+  // schon darauf eingehen kann. Ein fehlgeschlagenes PDF (ungültiger Key,
+  // Netzwerkfehler) bricht die Anfrage nicht ab, sondern wird dem Athleten
+  // ehrlich als Fehler mitgeteilt statt stillschweigend zu verschwinden.
   const pdfAttachments = attachments.filter((a) => a.mediaType === "application/pdf");
-  if (pdfAttachments.length > 0 && process.env.ANTHROPIC_API_KEY) {
-    const today = new Date().toISOString().slice(0, 10);
-    const summaries: string[] = [];
-    for (const pdf of pdfAttachments) {
-      const summary = await extractTrainingHistoryFromPdf(pdf.dataBase64);
-      if (summary) summaries.push(`${pdf.name}:\n${summary}`);
-    }
-    if (summaries.length > 0) {
-      profile.trainingHistoryNotes = [profile.trainingHistoryNotes, `[${today}, aus Coach-Chat hochgeladen]\n${summaries.join("\n\n")}`]
-        .filter(Boolean)
-        .join("\n\n---\n\n");
-      profile.coachIntroCompleted = true;
-      await updateAthleteProfile(user.sub, {
-        trainingHistoryNotes: profile.trainingHistoryNotes,
-        coachIntroCompleted: true,
-      });
-      revalidatePath("/");
-      revalidatePath("/plan");
-      revalidatePath("/profil");
+  const pdfErrors: string[] = [];
+  for (const pdf of pdfAttachments) {
+    const result = await extractTrainingHistoryFromPdf(pdf.dataBase64);
+    if (result.ok) {
+      await addMemoryEntry(user.sub, `${pdf.name}:\n${result.summary}`, `pdf:${pdf.name}`);
+    } else {
+      pdfErrors.push(`${pdf.name}: ${result.error}`);
     }
   }
+  if (pdfAttachments.length > pdfErrors.length) {
+    await updateAthleteProfile(user.sub, { coachIntroCompleted: true });
+    revalidatePath("/");
+    revalidatePath("/plan");
+    revalidatePath("/profil");
+  }
 
-  const plan = generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek);
+  const [memory, { plan, isCustom, source }] = await Promise.all([
+    getMemoryEntries(user.sub),
+    getActivePlan(user.sub, profile.sport, profile.level, profile.mesocycleWeek),
+  ]);
 
   if (lastUserMessage) {
-    const note = attachments.length > 0 ? `\n\n📎 ${attachments.map((a) => a.name).join(", ")}` : "";
-    await addCoachMessage(user.sub, "user", lastUserMessage.content + note);
+    const attachNote = attachments.length > 0 ? `\n\n📎 ${attachments.map((a) => a.name).join(", ")}` : "";
+    const errorNote = pdfErrors.length > 0 ? `\n\n⚠️ ${pdfErrors.join(" | ")}` : "";
+    await addCoachMessage(user.sub, "user", lastUserMessage.content + attachNote + errorNote);
   }
 
   if (!process.env.ANTHROPIC_API_KEY) {
@@ -122,7 +131,7 @@ export async function POST(req: Request) {
     messages: [
       {
         role: "user",
-        content: `<athlete_context>\n${buildAthleteContext({ profile, activities, healthDays, races, plan, weather })}\n</athlete_context>`,
+        content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
       },
       {
         role: "assistant",

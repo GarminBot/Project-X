@@ -29,6 +29,13 @@
       "when": 1784714872546,
       "tag": "0003_aspiring_santa_claus",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1784719723848,
+      "tag": "0004_whole_glorian",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { mesocyclePhase, raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
-import { generateWeekPlan, type PlanDay } from "@/lib/planner";
+import { clearCustomPlanAction } from "@/lib/actions";
+import { getActivePlan } from "@/lib/plan";
+import type { PlanDay } from "@/lib/planner";
 import { getAthleteProfile, getRaces } from "@/lib/repo";
 
 export const metadata = { title: "Trainingsplan — AI-Coach" };
@@ -27,16 +29,25 @@ export default async function PlanPage() {
 
   const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
   const today = new Date().toISOString().slice(0, 10);
-  const plan = generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, isCustom, source } = await getActivePlan(user.sub, profile.sport, profile.level, profile.mesocycleWeek);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
         <h1 className="text-xl font-semibold">Dein Trainingsplan</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          {profile.goal ? `Ziel: ${profile.goal}. ` : ""}Generiert aus dem Trainings-Wissenschafts-Framework für{" "}
-          {sportLabel(profile.sport)} auf Level {profile.level}.
+          {profile.goal ? `Ziel: ${profile.goal}. ` : ""}
+          {isCustom
+            ? `Eigener Phasenplan${source ? ` aus ${source}` : ""} — nicht der generierte Standardplan.`
+            : `Generiert aus dem Trainings-Wissenschafts-Framework für ${sportLabel(profile.sport)} auf Level ${profile.level}.`}
         </p>
+        {isCustom && (
+          <form action={clearCustomPlanAction} className="mt-2">
+            <button type="submit" className="text-xs text-zinc-500 underline hover:text-brand">
+              Zurück zum generierten Standard-Plan
+            </button>
+          </form>
+        )}
       </header>
 
       <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">

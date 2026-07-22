@@ -8,12 +8,14 @@ import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import {
+  addMemoryEntry,
   deleteActivitiesBySource,
   deleteConnection,
   deleteHealthMetricsBySource,
-  getAthleteProfile,
+  deleteMemoryEntry,
   getConnection,
   type ConnectionProvider,
+  replacePlannedWorkouts,
   resetCoachKnowledge,
   updateAthleteProfile,
   upsertActivities,
@@ -23,6 +25,7 @@ import {
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
+import { extractPhasePlanFromPdf } from "./phasePlan";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { decrypt, encrypt } from "./vault";
 
@@ -196,36 +199,70 @@ export async function connectAppleHealthAction(
 
 // Kennenlernphase (KONZEPT.md/CLAUDE.md: Coach generiert erst Inhalte, wenn
 // er den Athleten kennt). Wird einmalig über /kennenlernen aufgerufen und
-// danach jederzeit über /profil, um Wissen nachzutragen — neue Angaben werden
-// datiert angehängt statt Vorheriges zu überschreiben, damit nichts verloren
-// geht. PDF-Upload ist optional (siehe lib/trainingHistory.ts), Freitext auch.
-export async function updateTrainingHistoryAction(formData: FormData) {
+// danach jederzeit über /profil, um Wissen nachzutragen — mehrere PDFs und
+// Freitext sind möglich, jeder Eintrag landet als eigener, einzeln löschbarer
+// Gedächtnis-Eintrag (siehe repo.ts addMemoryEntry) statt in einem
+// wachsenden Textblob. Ein zusätzliches, optionales Phasenplan-PDF wird in
+// einen konkreten, datierten Trainingsplan übersetzt (lib/phasePlan.ts) und
+// hat danach Vorrang vor dem generierten Standardplan (siehe lib/plan.ts).
+// Ein einzelnes fehlgeschlagenes Dokument bricht die anderen nicht ab —
+// Fehler werden gesammelt und per Redirect sichtbar gemacht (?error=…),
+// statt Angaben stillschweigend zu verwerfen.
+export async function submitAthleteKnowledgeAction(formData: FormData) {
   const user = await requireUser();
-  const profile = await getAthleteProfile(user.sub);
+  const returnTo = formData.get("returnTo")?.toString() || "/profil";
+  const errors: string[] = [];
 
-  const methodologyPreference =
-    formData.get("methodologyPreference")?.toString().trim() ?? profile.methodologyPreference;
   const pastedText = formData.get("trainingHistoryText")?.toString().trim() ?? "";
-
-  let extracted = "";
-  const file = formData.get("historyFile");
-  if (file instanceof File && file.size > 0) {
-    if (file.type !== "application/pdf") {
-      throw new Error("Nur PDF-Dateien werden unterstützt.");
-    }
-    const buffer = Buffer.from(await file.arrayBuffer());
-    extracted = await extractTrainingHistoryFromPdf(buffer.toString("base64"));
+  if (pastedText) {
+    await addMemoryEntry(user.sub, pastedText, "manual");
   }
 
-  const addition = [pastedText, extracted].filter(Boolean).join("\n\n");
-  const today = new Date().toISOString().slice(0, 10);
-  const trainingHistoryNotes = addition
-    ? [profile.trainingHistoryNotes, `[${today}]\n${addition}`].filter(Boolean).join("\n\n---\n\n")
-    : profile.trainingHistoryNotes;
+  const historyFiles = formData.getAll("historyFile").filter((f): f is File => f instanceof File && f.size > 0);
+  for (const file of historyFiles) {
+    if (file.type !== "application/pdf") {
+      errors.push(`${file.name}: nur PDF wird unterstützt.`);
+      continue;
+    }
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const result = await extractTrainingHistoryFromPdf(buffer.toString("base64"));
+    if (result.ok) {
+      await addMemoryEntry(user.sub, `${file.name}:\n${result.summary}`, `pdf:${file.name}`);
+    } else {
+      errors.push(`${file.name}: ${result.error}`);
+    }
+  }
+
+  const phasePlanFile = formData.get("phasePlanFile");
+  if (phasePlanFile instanceof File && phasePlanFile.size > 0) {
+    if (phasePlanFile.type !== "application/pdf") {
+      errors.push(`${phasePlanFile.name}: nur PDF wird unterstützt.`);
+    } else {
+      const buffer = Buffer.from(await phasePlanFile.arrayBuffer());
+      const today = new Date().toISOString().slice(0, 10);
+      const result = await extractPhasePlanFromPdf(buffer.toString("base64"), today);
+      if (result.ok) {
+        await replacePlannedWorkouts(
+          user.sub,
+          result.workouts.map((w) => ({
+            date: w.date,
+            day: w.day,
+            title: w.title,
+            detail: w.detail,
+            status: w.date === today ? "heute" : "geplant",
+            note: phasePlanFile.name,
+          })),
+        );
+      } else {
+        errors.push(`${phasePlanFile.name}: ${result.error}`);
+      }
+    }
+  }
+
+  const methodologyPreference = formData.get("methodologyPreference")?.toString().trim();
 
   await updateAthleteProfile(user.sub, {
-    trainingHistoryNotes,
-    methodologyPreference,
+    ...(methodologyPreference !== undefined ? { methodologyPreference } : {}),
     coachIntroCompleted: true,
   });
 
@@ -234,6 +271,28 @@ export async function updateTrainingHistoryAction(formData: FormData) {
   revalidatePath("/profil");
   revalidatePath("/kennenlernen");
   revalidatePath("/coach");
+
+  if (errors.length > 0) {
+    redirect(`${returnTo}?error=${encodeURIComponent(errors.join(" | "))}`);
+  }
+}
+
+export async function deleteMemoryEntryAction(id: string) {
+  const user = await requireUser();
+  await deleteMemoryEntry(user.sub, id);
+  revalidatePath("/profil");
+  revalidatePath("/");
+  revalidatePath("/plan");
+  revalidatePath("/coach");
+}
+
+// Setzt den Athleten auf den generierten Standardplan zurück, indem der
+// individuelle Phasenplan (planned_workouts) geleert wird.
+export async function clearCustomPlanAction() {
+  const user = await requireUser();
+  await replacePlannedWorkouts(user.sub, []);
+  revalidatePath("/");
+  revalidatePath("/plan");
 }
 
 // Bestätigung liegt beim Client (components/ResetCoachButton.tsx, window.confirm)

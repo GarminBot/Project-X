@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { mesocyclePhase, nextRace, raceStatus, sportLabel } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
-import { generateWeekPlan } from "@/lib/planner";
+import { getActivePlan } from "@/lib/plan";
 import { computeReadiness } from "@/lib/readiness";
 import {
   getActivities,
@@ -45,7 +45,12 @@ export default async function Dashboard({
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
-  const plan = generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, isCustom: hasCustomPlan, source: customPlanSource } = await getActivePlan(
+    user.sub,
+    profile.sport,
+    profile.level,
+    profile.mesocycleWeek,
+  );
   const todayWorkout = plan[0];
   const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
 
@@ -184,9 +189,17 @@ export default async function Dashboard({
       <div className="grid gap-6 md:grid-cols-2">
         {/* Heutiges Training */}
         <section className="rounded-2xl border border-surface-border bg-surface p-5">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-            Heutiges Training
-          </h2>
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Heutiges Training</h2>
+            {hasCustomPlan && (
+              <span
+                className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand"
+                title={customPlanSource ? `Aus ${customPlanSource}` : undefined}
+              >
+                Eigener Plan
+              </span>
+            )}
+          </div>
           <div className="font-[family-name:var(--font-display)] text-lg font-medium">{todayWorkout.title}</div>
           {todayWorkout.detail && (
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{todayWorkout.detail}</p>

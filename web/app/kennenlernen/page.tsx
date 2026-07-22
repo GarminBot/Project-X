@@ -1,15 +1,23 @@
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getAthleteProfile } from "@/lib/repo";
-import { updateTrainingHistoryAction } from "@/lib/actions";
+import { submitAthleteKnowledgeAction } from "@/lib/actions";
 
 export const metadata = { title: "Kennenlernen — AI-Coach" };
 
-export default async function KennenlernenPage() {
+export default async function KennenlernenPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   const user = await requireUser();
   const profile = await getAthleteProfile(user.sub);
+  const { error } = await searchParams;
 
-  if (profile.coachIntroCompleted) {
+  // Ohne "&& !error" würde ein fehlgeschlagener Upload sofort weggeleitet,
+  // bevor die Fehlermeldung überhaupt sichtbar wird — coachIntroCompleted
+  // wird nämlich unabhängig von Fehlern gesetzt (submitAthleteKnowledgeAction).
+  if (profile.coachIntroCompleted && !error) {
     redirect("/");
   }
 
@@ -24,7 +32,19 @@ export default async function KennenlernenPage() {
         </p>
       </header>
 
-      <form action={updateTrainingHistoryAction} className="space-y-5">
+      {error && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400">
+          {decodeURIComponent(error)
+            .split(" | ")
+            .map((line, i) => (
+              <p key={i}>⚠️ {line}</p>
+            ))}
+        </div>
+      )}
+
+      <form action={submitAthleteKnowledgeAction} className="space-y-5">
+        <input type="hidden" name="returnTo" value="/kennenlernen" />
+
         <div>
           <label className="mb-1 block text-sm font-medium">Bisheriges Training (optional)</label>
           <p className="mb-2 text-xs text-zinc-500">
@@ -40,16 +60,36 @@ export default async function KennenlernenPage() {
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium">Oder: bisherigen Plan als PDF hochladen (optional)</label>
+          <label className="mb-1 block text-sm font-medium">
+            Oder: bisherige Unterlagen als PDF hochladen (optional, mehrere möglich)
+          </label>
           <p className="mb-2 text-xs text-zinc-500">
-            Ein alter Trainingsplan oder Anweisungen eines früheren Coaches — der Coach liest das PDF
-            einmalig und knüpft daran an, statt bei null zu starten.
+            Alte Trainingspläne, Trainingstagebuch, Anweisungen eines früheren Coaches — der Coach liest
+            jedes PDF einmalig und knüpft daran an, statt bei null zu starten.
           </p>
           <input
             type="file"
             name="historyFile"
             accept="application/pdf"
+            multiple
             className="block w-full text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-emerald-600 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-emerald-700 dark:text-zinc-400"
+          />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-sm font-medium">
+            Hast du bereits einen fertigen Phasenplan für dein Ziel? (optional)
+          </label>
+          <p className="mb-2 text-xs text-zinc-500">
+            Ein PDF mit einem konkreten, datierten oder wochenweisen Plan (z.B. von deinem bisherigen
+            Coach) — dein Coach richtet sich danach, statt einen eigenen Standardplan zu generieren. Du
+            kannst das jederzeit unter Profil wieder rückgängig machen.
+          </p>
+          <input
+            type="file"
+            name="phasePlanFile"
+            accept="application/pdf"
+            className="block w-full text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:opacity-90 dark:text-zinc-400"
           />
         </div>
 

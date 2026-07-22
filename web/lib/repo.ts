@@ -10,6 +10,7 @@ import {
   connections as connectionsTable,
   healthMetrics,
   meals as mealsTable,
+  memoryEntries,
   plannedWorkouts,
   races as racesTable,
   users,
@@ -262,6 +263,36 @@ export async function replacePlannedWorkouts(
   }
 }
 
+export type MemoryEntry = {
+  id: string;
+  content: string;
+  source: string;
+  createdAt: Date;
+};
+
+export async function getMemoryEntries(userId: string): Promise<MemoryEntry[]> {
+  return db
+    .select({
+      id: memoryEntries.id,
+      content: memoryEntries.content,
+      source: memoryEntries.source,
+      createdAt: memoryEntries.createdAt,
+    })
+    .from(memoryEntries)
+    .where(eq(memoryEntries.userId, userId))
+    .orderBy(desc(memoryEntries.createdAt));
+}
+
+export async function addMemoryEntry(userId: string, content: string, source = "manual") {
+  const trimmed = content.trim();
+  if (!trimmed) return;
+  await db.insert(memoryEntries).values({ userId, content: trimmed, source });
+}
+
+export async function deleteMemoryEntry(userId: string, id: string) {
+  await db.delete(memoryEntries).where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.id, id)));
+}
+
 export type ConnectionProvider = "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp";
 
 export async function getConnections(userId: string) {
@@ -340,6 +371,8 @@ export async function addCoachMessage(userId: string, role: "user" | "assistant"
 // die Kennenlernphase (siehe app/kennenlernen/page.tsx) erneut greift.
 export async function resetCoachKnowledge(userId: string) {
   await db.delete(coachMessages).where(eq(coachMessages.userId, userId));
+  await db.delete(memoryEntries).where(eq(memoryEntries.userId, userId));
+  await db.delete(plannedWorkouts).where(eq(plannedWorkouts.userId, userId));
   await db
     .update(athleteProfiles)
     .set({

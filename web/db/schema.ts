@@ -124,6 +124,12 @@ export const races = pgTable("races", {
 });
 
 // status: "erledigt" | "heute" | "geplant" | "angepasst"
+// Wenn hier für die nächsten 7 Tage Zeilen existieren, zeigen Dashboard/Plan
+// diese statt des generierten Standardplans (siehe lib/plan.ts getActivePlan)
+// — der Weg, wie ein hochgeladener Phasenplan (lib/phasePlan.ts) den Coach
+// tatsächlich steuert, nicht nur begleitend im Chat erwähnt wird. note trägt
+// die Quelle (z.B. Dateiname), damit die UI anzeigen kann, woher der Plan
+// stammt.
 export const plannedWorkouts = pgTable("planned_workouts", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id")
@@ -135,6 +141,20 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   detail: text("detail").notNull().default(""),
   status: text("status").notNull(),
   note: text("note"),
+});
+
+// Strukturiertes Gedächtnis (nach Vorbild von Claude.ai-Memory) statt eines
+// einzelnen wachsenden Freitext-Felds — einzelne, für sich stehende
+// Einträge, die auf /profil einsehbar und einzeln löschbar sind. source
+// dokumentiert die Herkunft ("manual", "pdf:<dateiname>", "chat").
+export const memoryEntries = pgTable("memory_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  content: text("content").notNull(),
+  source: text("source").notNull().default("manual"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // role: "user" | "assistant"
