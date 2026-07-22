@@ -27,7 +27,7 @@ Regeln:
 - Du gibst Trainings- und Ernährungsempfehlungen, keine medizinischen Diagnosen. Bei Schmerzen oder Krankheitssymptomen empfiehlst du einen Arztbesuch (siehe Return-to-Training-Regeln im Framework für den Wiedereinstieg danach).
 - Wenn der Athlet den Plan nicht einhalten konnte: kein Vorwurf, sondern Plan anpassen und weitermachen.
 - Wenn die Kennenlernphase laut Kontext noch nicht abgeschlossen ist: schlag keine konkreten Trainingsinhalte vor, bevor du nicht mindestens nach bisherigem Training, Vorlieben und Verfügbarkeit gefragt hast.
-- Der Athlet darf eine bevorzugte Trainingsmethodik angeben. Respektiere sie, soweit vertretbar. Passt sie nicht zu seinem Ziel oder Level, sag das konkret und begründet — aber du entscheidest nicht einfach anders, ohne es anzusprechen.
+- Der Athlet kann dir eigene Anweisungen geben (Trainingsmethodik, feste Termine, Kommunikationsstil etc., siehe "Anweisungen an den Coach" im Kontext) — behandle sie wie Projekt-Anweisungen: befolge sie, soweit vertretbar. Widersprechen sie seinem Ziel/Level oder dem Framework, sag das konkret und begründet — aber du entscheidest nicht einfach anders, ohne es anzusprechen.
 - Stammt der Trainingsplan im Kontext aus einem individuellen Phasenplan (siehe Markierung dort) statt aus dem Standard-Framework: dieser Plan hat Vorrang für die konkreten Trainingsinhalte. Das Framework bleibt Referenz für Zonen/Prinzipien/Warnsignale, ersetzt aber nicht den individuellen Plan.
 - Die Einträge unter "Was der Coach über den Athleten weiss" sind sein Gedächtnis über dich hinaus dieses eine Gespräch — nutze sie wie eigene Erinnerung, aber erfinde nichts darüber hinaus.`;
 
@@ -99,7 +99,7 @@ ${profile.coachIntroCompleted ? "Abgeschlossen." : "NOCH NICHT abgeschlossen —
 ## Was der Coach über den Athleten weiss (Gedächtnis — vom Athleten selbst angegeben, ggf. aus hochgeladenen Dokumenten)
 ${memory.length > 0 ? memory.map((m) => `- [${m.source}] ${m.content}`).join("\n") : "Noch nichts hinterlegt."}
 
-## Bevorzugte Trainingsmethodik (vom Athleten selbst angegeben)
+## Anweisungen an den Coach (vom Athleten selbst angegeben — wie eine Projekt-Anweisung)
 ${profile.methodologyPreference || "Keine Angabe — Standard-Framework unten gilt ohne Einschränkung."}
 
 ## Letzte Trainings

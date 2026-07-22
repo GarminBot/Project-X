@@ -6,14 +6,16 @@ import { redirect } from "next/navigation";
 import { requireUser } from "./auth";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
-import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
+import { buildFrameworkContext, LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import {
   addMemoryEntry,
   deleteActivitiesBySource,
   deleteConnection,
   deleteHealthMetricsBySource,
   deleteMemoryEntry,
+  getAthleteProfile,
   getConnection,
+  getRaces,
   type ConnectionProvider,
   replacePlannedWorkouts,
   resetCoachKnowledge,
@@ -25,7 +27,7 @@ import {
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
-import { extractPhasePlanFromPdf } from "./phasePlan";
+import { generatePlanFromKnowledge } from "./phasePlan";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { decrypt, encrypt } from "./vault";
 
@@ -233,28 +235,44 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
     }
   }
 
+  // Zweistufig: erst das Dokument möglichst vollständig lesen (wie bei
+  // historyFile oben), dann daraus — zusammen mit dem sportwissenschaftlichen
+  // Framework des Athleten — einen konkreten Plan ABLEITEN (nicht stur
+  // Kalenderdaten aus dem PDF extrahieren, das scheitert an Dokumenten ohne
+  // exakte Termine, siehe lib/phasePlan.ts).
   const phasePlanFile = formData.get("phasePlanFile");
   if (phasePlanFile instanceof File && phasePlanFile.size > 0) {
     if (phasePlanFile.type !== "application/pdf") {
       errors.push(`${phasePlanFile.name}: nur PDF wird unterstützt.`);
     } else {
       const buffer = Buffer.from(await phasePlanFile.arrayBuffer());
-      const today = new Date().toISOString().slice(0, 10);
-      const result = await extractPhasePlanFromPdf(buffer.toString("base64"), today);
-      if (result.ok) {
-        await replacePlannedWorkouts(
-          user.sub,
-          result.workouts.map((w) => ({
-            date: w.date,
-            day: w.day,
-            title: w.title,
-            detail: w.detail,
-            status: w.date === today ? "heute" : "geplant",
-            note: phasePlanFile.name,
-          })),
-        );
+      const extraction = await extractTrainingHistoryFromPdf(buffer.toString("base64"));
+      if (!extraction.ok) {
+        errors.push(`${phasePlanFile.name}: ${extraction.error}`);
       } else {
-        errors.push(`${phasePlanFile.name}: ${result.error}`);
+        await addMemoryEntry(user.sub, `${phasePlanFile.name}:\n${extraction.summary}`, `phaseplan:${phasePlanFile.name}`);
+
+        const profile = await getAthleteProfile(user.sub);
+        const races = await getRaces(user.sub);
+        const today = new Date().toISOString().slice(0, 10);
+        const frameworkContext = buildFrameworkContext(profile.sport, profile.level, profile.mesocycleWeek, races, today);
+        const result = await generatePlanFromKnowledge(extraction.summary, frameworkContext, today);
+
+        if (result.ok) {
+          await replacePlannedWorkouts(
+            user.sub,
+            result.workouts.map((w) => ({
+              date: w.date,
+              day: w.day,
+              title: w.title,
+              detail: w.detail,
+              status: w.date === today ? "heute" : "geplant",
+              note: phasePlanFile.name,
+            })),
+          );
+        } else {
+          errors.push(`${phasePlanFile.name}: ${result.error}`);
+        }
       }
     }
   }
@@ -274,6 +292,8 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
 
   if (errors.length > 0) {
     redirect(`${returnTo}?error=${encodeURIComponent(errors.join(" | "))}`);
+  } else if (returnTo === "/profil") {
+    redirect(`${returnTo}?saved=1`);
   }
 }
 

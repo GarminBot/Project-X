@@ -104,7 +104,21 @@ export async function POST(req: Request) {
   // bleiben reiner Text (der Client schickt Bild-Bytes nur für die neueste
   // Nachricht, siehe components/CoachChat.tsx).
   const imageAttachments = attachments.filter((a) => a.mediaType === "image/jpeg");
-  const priorMessages = messages.slice(0, -1).map((m) => ({ role: m.role, content: m.content }));
+  // Zweiter Cache-Breakpoint auf der letzten Nachricht VOR der neuesten:
+  // Ohne ihn wächst der ungecachte Anteil mit jeder Antwort weiter (der erste
+  // Breakpoint deckt nur System-Prompt + Athletenkontext ab, nicht den
+  // wachsenden Chatverlauf) — bei langen Gesprächen zahlt man sonst jedes Mal
+  // den vollen Preis für den gesamten bisherigen Verlauf erneut. Siehe
+  // https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+  // ("Multi-Turn-Konversationen").
+  const priorMessages = messages.slice(0, -1).map((m, i, arr) => ({
+    role: m.role,
+    content: [
+      i === arr.length - 1
+        ? { type: "text" as const, text: m.content, cache_control: { type: "ephemeral" as const } }
+        : { type: "text" as const, text: m.content },
+    ],
+  }));
   const newestMessage = messages[messages.length - 1];
   const newestTurn = newestMessage
     ? [
@@ -124,28 +138,30 @@ export async function POST(req: Request) {
       ]
     : [];
 
+  const chatMessages: Anthropic.MessageParam[] = [
+    {
+      role: "user",
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
+    },
+    {
+      role: "assistant",
+      content: [
+        {
+          type: "text",
+          text: "Verstanden, ich kenne den Athleten und seine Daten.",
+          cache_control: { type: "ephemeral" },
+        },
+      ],
+    },
+    ...priorMessages,
+    ...newestTurn,
+  ];
+
   const stream = client.messages.stream({
     model: "claude-sonnet-5",
     max_tokens: 2048,
     system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
-    messages: [
-      {
-        role: "user",
-        content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
-      },
-      {
-        role: "assistant",
-        content: [
-          {
-            type: "text",
-            text: "Verstanden, ich kenne den Athleten und seine Daten.",
-            cache_control: { type: "ephemeral" },
-          },
-        ],
-      },
-      ...priorMessages,
-      ...newestTurn,
-    ],
+    messages: chatMessages,
   });
 
   const encoder = new TextEncoder();

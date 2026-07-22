@@ -62,6 +62,37 @@ export async function askCoach(userId: string, userText: string): Promise<string
   const anthropic = new Anthropic();
   const weather = weatherToText(await getWeather(profile.city));
 
+  // Zweiter Cache-Breakpoint auf der letzten Verlaufsnachricht: ohne ihn
+  // wächst der ungecachte Anteil mit jeder Nachricht weiter, siehe
+  // app/api/coach/route.ts für die ausführliche Begründung. Explizite
+  // Typannotation nötig, sonst verwechselt sich TS bei der Vereinheitlichung
+  // des gespreadeten Arrays mit den umgebenden Objektliteralen.
+  const chatMessages: Anthropic.MessageParam[] = [
+    {
+      role: "user",
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
+    },
+    {
+      role: "assistant",
+      content: [
+        {
+          type: "text",
+          text: "Verstanden, ich kenne den Athleten und seine Daten.",
+          cache_control: { type: "ephemeral" },
+        },
+      ],
+    },
+    ...history.map((m, i, arr) => ({
+      role: m.role as "user" | "assistant",
+      content: [
+        i === arr.length - 1
+          ? { type: "text" as const, text: m.content, cache_control: { type: "ephemeral" as const } }
+          : { type: "text" as const, text: m.content },
+      ],
+    })),
+    { role: "user", content: userText },
+  ];
+
   const msg = await anthropic.messages.create({
     model: "claude-sonnet-5",
     max_tokens: 2048,
@@ -72,24 +103,7 @@ export async function askCoach(userId: string, userText: string): Promise<string
         cache_control: { type: "ephemeral" },
       },
     ],
-    messages: [
-      {
-        role: "user",
-        content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
-      },
-      {
-        role: "assistant",
-        content: [
-          {
-            type: "text",
-            text: "Verstanden, ich kenne den Athleten und seine Daten.",
-            cache_control: { type: "ephemeral" },
-          },
-        ],
-      },
-      ...history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-      { role: "user" as const, content: userText },
-    ],
+    messages: chatMessages,
   });
 
   const reply = msg.content

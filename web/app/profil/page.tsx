@@ -19,6 +19,7 @@ import {
   updateProfile,
 } from "@/lib/actions";
 import ResetCoachButton from "@/components/ResetCoachButton";
+import SubmitButton from "@/components/SubmitButton";
 
 export const metadata = { title: "Profil — AI-Coach" };
 
@@ -37,7 +38,7 @@ const sourceLabel = (source: string) => {
 export default async function ProfilPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string }>;
 }) {
   const user = await requireUser();
   const [profile, races, connections, memory] = await Promise.all([
@@ -46,7 +47,7 @@ export default async function ProfilPage({
     getConnections(user.sub),
     getMemoryEntries(user.sub),
   ]);
-  const { error } = await searchParams;
+  const { error, saved } = await searchParams;
   const { isCustom: hasCustomPlan, source: customPlanSource } = await getActivePlan(
     user.sub,
     profile.sport,
@@ -84,6 +85,11 @@ export default async function ProfilPage({
             .map((line, i) => (
               <p key={i}>⚠️ {line}</p>
             ))}
+        </div>
+      )}
+      {saved && !error && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-400">
+          ✓ Gespeichert.
         </div>
       )}
 
@@ -253,7 +259,8 @@ export default async function ProfilPage({
           </div>
           <div>
             <label className="mb-1 block text-xs text-zinc-500">
-              Oder Unterlagen als PDF hochladen (optional, mehrere möglich)
+              Oder Unterlagen als PDF hochladen (optional, mehrere möglich, kein Zeichenlimit — wird
+              vollständig gelesen)
             </label>
             <input
               type="file"
@@ -264,21 +271,21 @@ export default async function ProfilPage({
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs text-zinc-500">Bevorzugte Trainingsmethodik (optional)</label>
+            <label className="mb-1 block text-xs text-zinc-500">Anweisungen an den Coach (optional)</label>
             <textarea
               name="methodologyPreference"
               defaultValue={profile.methodologyPreference}
               rows={2}
-              placeholder="z.B. Am liebsten polarisiert, dazu 1-2x/Woche Velo statt zusätzlichem Laufen"
+              placeholder="z.B. Am liebsten polarisiert, dazu 1-2x/Woche Velo statt zusätzlichem Laufen. Dienstags/donnerstags Fussballtraining."
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
             />
           </div>
-          <button
-            type="submit"
-            className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90"
+          <SubmitButton
+            pendingText="Wird gespeichert…"
+            className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
           >
             Speichern
-          </button>
+          </SubmitButton>
         </form>
 
         <div className="mt-4 border-t border-surface-border pt-4">
@@ -309,8 +316,10 @@ export default async function ProfilPage({
         ) : (
           <>
             <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
-              Hast du einen fertigen Trainingsplan (z.B. von einem bisherigen Coach) als PDF? Dann
-              richtet sich dein Coach danach statt einen eigenen Standardplan zu generieren.
+              Hast du einen fertigen Trainingsplan (z.B. von einem bisherigen Coach) als PDF? Egal ob mit
+              exakten Terminen oder nur Phasen/Prinzipien beschrieben — dein Coach leitet daraus einen
+              konkreten Plan ab und richtet sich danach statt einen eigenen Standardplan zu generieren.
+              Kann ein paar Sekunden dauern.
             </p>
             <form action={submitAthleteKnowledgeAction} className="flex flex-wrap items-center gap-3">
               <input type="hidden" name="returnTo" value="/profil" />
@@ -320,12 +329,12 @@ export default async function ProfilPage({
                 accept="application/pdf"
                 className="text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:opacity-90 dark:text-zinc-400"
               />
-              <button
-                type="submit"
-                className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90"
+              <SubmitButton
+                pendingText="Wird verarbeitet…"
+                className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
               >
                 Hochladen
-              </button>
+              </SubmitButton>
             </form>
           </>
         )}

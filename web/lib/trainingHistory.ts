@@ -1,8 +1,12 @@
 // Liest ein hochgeladenes PDF (bisheriger Trainingsplan, Coach-Anweisungen,
-// Trainingshistorie) und fasst es sachlich zusammen, damit der Coach direkt
-// daran anknüpfen kann statt bei null anzufangen (siehe lib/coach.ts).
-// Bewusst ein einzelner, seltener Aufruf (bei Upload) statt bei jeder
-// Chat-Nachricht — Kosten fallen nur einmal pro Dokument an.
+// Trainingshistorie) und überführt es möglichst vollständig in Text, damit
+// der Coach direkt daran anknüpfen kann statt bei null anzufangen (siehe
+// lib/coach.ts) — bewusst KEINE künstliche Kürzung: der Athlet soll nichts
+// aus dem Dokument verlieren, nur weil ein Zusammenfassungs-Prompt Details
+// weggelassen hat. Bewusst ein einzelner, seltener Aufruf (bei Upload) statt
+// bei jeder Chat-Nachricht — Kosten fallen nur einmal pro Dokument an, nicht
+// pro Gespräch (siehe app/api/coach/route.ts fürs eigentliche Kosten-Thema:
+// Prompt-Caching für den laufenden Chat).
 //
 // Gibt IMMER ein Ergebnisobjekt zurück statt zu werfen: ein einzelnes
 // fehlerhaftes PDF (ungültiger/fehlender API-Key, Netzwerkfehler, Rate
@@ -22,15 +26,15 @@ export async function extractTrainingHistoryFromPdf(base64Pdf: string): Promise<
     const client = new Anthropic();
     const response = await client.messages.create({
       model: "claude-sonnet-5",
-      max_tokens: 1024,
+      max_tokens: 8192,
       system:
-        "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch). Fasse die für einen neuen Trainingscoach relevanten Fakten sachlich auf Deutsch zusammen: bisherige Trainingsstruktur/-methodik, Umfänge/Intensitäten, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen. Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus.",
+        "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch, eine Übergabe von einem früheren Coach). Gib die für einen Trainingscoach relevanten Inhalte so VOLLSTÄNDIG und KONKRET wie möglich auf Deutsch wieder — Trainingsstruktur/-methodik, wiederkehrende feste Termine (z.B. Vereinstraining an bestimmten Wochentagen), Umfänge/Intensitäten je Phase, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen, Ziele, Zeitrahmen. Kürze NICHT künstlich zusammen, um Platz zu sparen — Vollständigkeit hat Vorrang vor Kürze, dieser Text ist das dauerhafte Gedächtnis des Coaches über den Athleten. Gliedere strukturiert (Abschnitte/Stichpunkte). Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus.",
       messages: [
         {
           role: "user",
           content: [
             { type: "document", source: { type: "base64", media_type: "application/pdf", data: base64Pdf } },
-            { type: "text", text: "Fasse dieses Dokument für den Trainingscoach zusammen." },
+            { type: "text", text: "Gib den Inhalt dieses Dokuments vollständig und strukturiert für den Trainingscoach wieder." },
           ],
         },
       ],

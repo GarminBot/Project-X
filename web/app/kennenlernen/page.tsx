@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getAthleteProfile } from "@/lib/repo";
 import { submitAthleteKnowledgeAction } from "@/lib/actions";
+import SubmitButton from "@/components/SubmitButton";
 
 export const metadata = { title: "Kennenlernen — AI-Coach" };
 
@@ -81,9 +82,10 @@ export default async function KennenlernenPage({
             Hast du bereits einen fertigen Phasenplan für dein Ziel? (optional)
           </label>
           <p className="mb-2 text-xs text-zinc-500">
-            Ein PDF mit einem konkreten, datierten oder wochenweisen Plan (z.B. von deinem bisherigen
-            Coach) — dein Coach richtet sich danach, statt einen eigenen Standardplan zu generieren. Du
-            kannst das jederzeit unter Profil wieder rückgängig machen.
+            Ein PDF von deinem bisherigen Coach — egal ob mit exakten Terminen oder nur Phasen/Prinzipien
+            beschrieben, dein Coach leitet daraus einen konkreten Plan ab und richtet sich danach, statt
+            einen eigenen Standardplan zu generieren. Feste Termine (z.B. Vereinstraining) übernimmt er
+            exakt. Jederzeit unter Profil rückgängig machbar.
           </p>
           <input
             type="file"
@@ -94,29 +96,32 @@ export default async function KennenlernenPage({
         </div>
 
         <div>
-          <label className="mb-1 block text-sm font-medium">Bevorzugte Trainingsmethodik (optional)</label>
+          <label className="mb-1 block text-sm font-medium">Anweisungen an den Coach (optional)</label>
           <p className="mb-2 text-xs text-zinc-500">
-            Falls du eine Vorliebe hast — z.B. polarisiert, viel Grundlage, hybrid mit einer zweiten
-            Sportart. Der Coach sagt dir ehrlich, wenn etwas keinen Sinn ergibt, aber die Entscheidung
-            liegt bei dir.
+            Alles, was der Coach grundsätzlich beachten soll — bevorzugte Trainingsmethodik (z.B.
+            polarisiert), aber auch feste Termine (&bdquo;immer Di/Do Fussballtraining&ldquo;), Zeitfenster,
+            oder Anweisungen, wie er mit dir sprechen soll. Der Coach sagt dir ehrlich, wenn etwas keinen
+            Sinn ergibt, aber die Entscheidung liegt bei dir.
           </p>
           <textarea
             name="methodologyPreference"
-            rows={2}
-            placeholder="z.B. Am liebsten polarisiert trainieren, dazu 1-2x/Woche Velo statt zusätzlichem Laufen"
+            rows={3}
+            placeholder="z.B. Am liebsten polarisiert trainieren, dazu 1-2x/Woche Velo statt zusätzlichem Laufen. Dienstags und donnerstags habe ich Fussballtraining, das zählt als Einheit."
             className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
           />
         </div>
 
-        <button
-          type="submit"
-          className="rounded-full bg-emerald-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-emerald-700"
+        <SubmitButton
+          pendingText="Wird verarbeitet…"
+          className="rounded-full bg-emerald-600 px-6 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
         >
           Los geht&apos;s
-        </button>
+        </SubmitButton>
         <p className="text-xs text-zinc-400">
           Du kannst auch ohne Angaben starten — dann fragt dich der Coach im Chat direkt. Alles hier
-          lässt sich später jederzeit unter Profil ergänzen.
+          lässt sich später jederzeit unter Profil ergänzen. PDFs werden vollständig gelesen (kein
+          Zeichenlimit) — bei grösseren Dokumenten oder einem Phasenplan kann die Verarbeitung ein paar
+          Sekunden dauern.
         </p>
       </form>
     </div>
