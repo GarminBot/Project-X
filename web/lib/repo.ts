@@ -15,6 +15,7 @@ import {
   races as racesTable,
   users,
 } from "@/db/schema";
+import type { PerformanceSettings } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
 
 export type AthleteProfile = {
@@ -34,6 +35,7 @@ export type AthleteProfile = {
   coachIntroCompleted: boolean;
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
+  performanceSettings: PerformanceSettings | null;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -65,6 +67,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     coachIntroCompleted: profile.coachIntroCompleted,
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
+    performanceSettings: profile.performanceSettings ?? null,
   };
 }
 
@@ -85,6 +88,7 @@ export async function updateAthleteProfile(
     coachIntroCompleted: boolean;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
+    performanceSettings: PerformanceSettings;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));

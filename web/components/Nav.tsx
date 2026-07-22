@@ -13,12 +13,14 @@ const PRIMARY_LINKS = [
 
 const MORE_LINKS = [
   { href: "/profil", label: "Profil" },
+  { href: "/analytics", label: "Analytics" },
   { href: "/ernaehrung", label: "Ernährung" },
   { href: "/tools", label: "Tools" },
 ];
 
 const DESKTOP_LINKS = [
   { href: "/", label: "Dashboard" },
+  { href: "/analytics", label: "Analytics" },
   { href: "/profil", label: "Profil" },
   { href: "/coach", label: "Coach" },
   { href: "/plan", label: "Trainingsplan" },

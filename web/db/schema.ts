@@ -44,7 +44,23 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   morningBriefingEnabled: boolean("morning_briefing_enabled").notNull().default(false),
   morningBriefingTime: text("morning_briefing_time").notNull().default("07:00"),
   morningBriefingLastSentDate: text("morning_briefing_last_sent_date"),
+  // Für /analytics (Trainingslast-Engine, lib/trainingLoad.ts): FTP, LTHR pro
+  // Sportart, Schwellenpace, optionale eigene Zonen-Obergrenzen (überstimmen
+  // die %LTHR-abgeleiteten Zonen, wenn gesetzt). Als JSONB statt einzelner
+  // Spalten, da die Feldliste sich mit weiteren Sportarten noch ändern wird
+  // (analog zu connections.meta).
+  performanceSettings: jsonb("performance_settings").$type<PerformanceSettings>(),
 });
+
+export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };
+export type PerformanceSettings = {
+  ftpWatts?: number;
+  lthrRide?: number;
+  lthrRun?: number;
+  strydCpWatts?: number;
+  thresholdPaceMinPerKm?: number;
+  customZones?: { ride?: ZoneCeilings; run?: ZoneCeilings };
+};
 
 // provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"
 export const connections = pgTable(

@@ -43,6 +43,13 @@
       "when": 1784743065307,
       "tag": "0005_opposite_fallen_one",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1784751880166,
+      "tag": "0006_shocking_vermin",
+      "breakpoints": true
     }
   ]
 }

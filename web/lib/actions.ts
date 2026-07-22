@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "./auth";
 import { db } from "@/db";
-import { linkCodes } from "@/db/schema";
+import { linkCodes, type PerformanceSettings } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { regeneratePlanFromFullContext } from "./plan";
 import {
@@ -341,4 +341,43 @@ export async function updateMorningBriefingAction(formData: FormData) {
   await updateAthleteProfile(user.sub, { morningBriefingEnabled: enabled, morningBriefingTime: time });
   revalidatePath("/profil");
   revalidatePath("/verbindungen");
+}
+
+// Speist lib/trainingLoad.ts (CTL/ATL/TSB, Zonen) — leere Felder werden zu
+// undefined statt 0, damit die Engine sauber auf "nicht gesetzt" statt auf
+// einen (falschen) Nullwert zurückfällt.
+function numOrUndefined(formData: FormData, key: string): number | undefined {
+  const raw = formData.get(key)?.toString().trim();
+  if (!raw) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+export async function savePerformanceSettingsAction(formData: FormData) {
+  const user = await requireUser();
+
+  const settings: PerformanceSettings = {
+    ftpWatts: numOrUndefined(formData, "ftpWatts"),
+    lthrRide: numOrUndefined(formData, "lthrRide"),
+    lthrRun: numOrUndefined(formData, "lthrRun"),
+    strydCpWatts: numOrUndefined(formData, "strydCpWatts"),
+    thresholdPaceMinPerKm: numOrUndefined(formData, "thresholdPaceMinPerKm"),
+    customZones: {
+      ride: {
+        z1Max: numOrUndefined(formData, "rideZ1Max"),
+        z2Max: numOrUndefined(formData, "rideZ2Max"),
+        z3Max: numOrUndefined(formData, "rideZ3Max"),
+        z4Max: numOrUndefined(formData, "rideZ4Max"),
+      },
+      run: {
+        z1Max: numOrUndefined(formData, "runZ1Max"),
+        z2Max: numOrUndefined(formData, "runZ2Max"),
+        z3Max: numOrUndefined(formData, "runZ3Max"),
+        z4Max: numOrUndefined(formData, "runZ4Max"),
+      },
+    },
+  };
+
+  await updateAthleteProfile(user.sub, { performanceSettings: settings });
+  revalidatePath("/analytics");
 }
