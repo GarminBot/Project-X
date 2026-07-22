@@ -12,3 +12,8 @@ out/
 .DS_Store
 Thumbs.db
 .claude/settings.local.json
+
+# Persönliches Referenzprojekt des Nutzers (eigener Garmin-MCP-Server,
+# separates Repo) — enthält ein echtes Login-Passwort im Klartext in
+# MCP/README.md, gehört nicht in dieses Repo.
+MCP/

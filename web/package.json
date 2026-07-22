@@ -2,6 +2,9 @@
   "name": "web",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -16,6 +19,7 @@
     "@anthropic-ai/sdk": "^0.112.3",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.2",
+    "garmin-connect-sdk": "^1.0.0",
     "jose": "^6.2.3",
     "next": "16.2.10",
     "pg": "^8.22.0",

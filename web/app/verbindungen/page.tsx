@@ -1,7 +1,9 @@
 import AppleHealthConnect from "@/components/AppleHealthConnect";
 import {
+  connectGarminAction,
   disconnectProviderAction,
   generateLinkCode,
+  syncGarminAction,
   syncOuraAction,
   syncStravaAction,
   syncWhoopAction,
@@ -15,7 +17,7 @@ type Provider = {
   id: ConnectionProvider;
   name: string;
   description: string;
-  kind: "oauth" | "link-code" | "apple-health";
+  kind: "oauth" | "garmin-credentials" | "link-code" | "apple-health";
   envReady: boolean;
   authorizeHref?: string;
   setupNote: string;
@@ -35,11 +37,10 @@ const PROVIDERS: Provider[] = [
     id: "garmin",
     name: "Garmin Connect",
     description: "Trainings, Puls, Schlaf, HRV, Body Battery",
-    kind: "oauth",
-    envReady: Boolean(process.env.GARMIN_CLIENT_ID && process.env.GARMIN_CLIENT_SECRET),
-    authorizeHref: "/api/connections/garmin/authorize",
+    kind: "garmin-credentials",
+    envReady: true, // braucht keine eigenen API-Keys — Login läuft über Benutzername/Passwort, kein offizielles Developer-Program-OAuth
     setupNote:
-      "Erfordert genehmigte Bewerbung im Garmin Connect Developer Program → GARMIN_CLIENT_ID/SECRET. Gesundheitsdaten-Sync ist noch nicht verdrahtet (Garmins Health API ist Push-/Webhook-basiert, nicht simples Abrufen — folgt separat).",
+      "Login mit deinem normalen Garmin-Connect-Benutzernamen/Passwort (kein offizieller API-Zugang nötig). Einschränkung: Konten mit aktivierter Zwei-Faktor-Authentisierung werden nicht unterstützt — 2FA muss auf dem Garmin-Konto aus sein.",
   },
   {
     id: "whoop",
@@ -103,10 +104,10 @@ const PLANNED_PROVIDERS: { name: string; description: string; requires: string }
 export default async function VerbindungenPage({
   searchParams,
 }: {
-  searchParams: Promise<{ linked?: string; code?: string }>;
+  searchParams: Promise<{ linked?: string; code?: string; error?: string; connected?: string }>;
 }) {
   const user = await requireUser();
-  const { linked, code } = await searchParams;
+  const { linked, code, error, connected } = await searchParams;
   const connections = await getConnections(user.sub);
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
 
@@ -123,6 +124,17 @@ export default async function VerbindungenPage({
           verwendet.
         </p>
       </header>
+
+      {error && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400">
+          {decodeURIComponent(error)}
+        </div>
+      )}
+      {connected === "garmin" && (
+        <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 text-sm text-brand">
+          Garmin verbunden — erster Sync ist gelaufen.
+        </div>
+      )}
 
       {linked && code && (
         <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 text-sm">
@@ -194,10 +206,8 @@ export default async function VerbindungenPage({
           const metaLabel = meta && typeof meta.name === "string" ? meta.name : undefined;
 
           return (
-            <li
-              key={p.id}
-              className="flex items-center justify-between gap-4 rounded-2xl border border-surface-border bg-surface p-4"
-            >
+            <li key={p.id} className="flex flex-col gap-3 rounded-2xl border border-surface-border bg-surface p-4">
+            <div className="flex items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{p.name}</span>
@@ -214,7 +224,7 @@ export default async function VerbindungenPage({
                     seit {new Date(connection.connectedAt).toLocaleDateString("de-CH")}
                   </p>
                 )}
-                {!p.envReady && !connection && (
+                {(!p.envReady || p.kind === "garmin-credentials") && !connection && (
                   <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{p.setupNote}</p>
                 )}
                 {p.id === "strava" && (
@@ -249,6 +259,13 @@ export default async function VerbindungenPage({
                       </button>
                     </form>
                   )}
+                  {p.id === "garmin" && (
+                    <form action={syncGarminAction}>
+                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
+                        Jetzt synchronisieren
+                      </button>
+                    </form>
+                  )}
                   <form action={disconnectProviderAction.bind(null, p.id)}>
                     <button
                       type="submit"
@@ -272,7 +289,7 @@ export default async function VerbindungenPage({
                 >
                   Connect with Strava
                 </a>
-              ) : p.kind === "oauth" ? (
+              ) : p.kind === "garmin-credentials" ? null : p.kind === "oauth" ? (
                 <a
                   href={p.envReady ? p.authorizeHref : undefined}
                   aria-disabled={!p.envReady}
@@ -293,6 +310,44 @@ export default async function VerbindungenPage({
                   </button>
                 </form>
               )}
+            </div>
+
+            {p.kind === "garmin-credentials" && !connection && (
+              <form action={connectGarminAction} className="flex flex-wrap items-end gap-2">
+                <div className="flex-1 min-w-[180px]">
+                  <label className="mb-1 block text-xs text-zinc-500" htmlFor="garminEmail">
+                    Garmin-Benutzername/E-Mail
+                  </label>
+                  <input
+                    id="garminEmail"
+                    name="garminEmail"
+                    type="text"
+                    required
+                    autoComplete="username"
+                    className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+                <div className="flex-1 min-w-[180px]">
+                  <label className="mb-1 block text-xs text-zinc-500" htmlFor="garminPassword">
+                    Passwort
+                  </label>
+                  <input
+                    id="garminPassword"
+                    name="garminPassword"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90"
+                >
+                  Verbinden
+                </button>
+              </form>
+            )}
             </li>
           );
         })}

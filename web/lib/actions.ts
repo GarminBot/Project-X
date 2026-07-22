@@ -20,6 +20,7 @@ import {
   updateAthleteProfile,
   upsertConnection,
 } from "./repo";
+import { connectGarminForUser, syncGarminForUser } from "./garminConnect";
 import { syncAllProviders, syncOuraForUser, syncStravaForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 
@@ -110,6 +111,44 @@ export async function syncOuraAction() {
   await syncOuraForUser(user.sub);
   revalidatePath("/");
   revalidatePath("/verbindungen");
+}
+
+export async function syncGarminAction() {
+  const user = await requireUser();
+  await syncGarminForUser(user.sub);
+  revalidatePath("/");
+  revalidatePath("/plan");
+  revalidatePath("/verbindungen");
+}
+
+// Garmin läuft (anders als Strava/Whoop/Oura) nicht über einen OAuth-
+// Redirect, sondern über eine unoffizielle Login-Anbindung mit
+// Benutzername/Passwort (lib/garminConnect.ts) — das Formular postet direkt
+// hierher statt auf eine /authorize-Route. Das Passwort landet nie in
+// einer URL/Query, nur im POST-Body, und wird nach dem Login nicht
+// gespeichert (nur die von Garmin ausgestellten Session-Tokens, siehe
+// DbTokenStorage in lib/garminConnect.ts).
+// Speichert nur die Verbindung (analog zu den OAuth-Callback-Routen von
+// Strava/Whoop/Oura, die ebenfalls nicht sofort synchronisieren) — der
+// eigentliche Datenabruf läuft über den nächsten automatischen Dashboard-
+// Sync oder einen manuellen "Jetzt synchronisieren"-Klick. Ein sofortiger
+// Sync direkt im Login-Request würde die Server-Action unnötig lange
+// laufen lassen (Login + bis zu ~15 Garmin-API-Aufrufe hintereinander).
+export async function connectGarminAction(formData: FormData) {
+  const user = await requireUser();
+  const email = formData.get("garminEmail")?.toString().trim() ?? "";
+  const password = formData.get("garminPassword")?.toString() ?? "";
+  if (!email || !password) {
+    redirect("/verbindungen?error=Bitte Benutzername und Passwort angeben.");
+  }
+
+  const result = await connectGarminForUser(user.sub, email, password);
+  if (!result.ok) {
+    redirect(`/verbindungen?error=${encodeURIComponent(result.error)}`);
+  }
+
+  revalidatePath("/verbindungen");
+  redirect("/verbindungen?connected=garmin");
 }
 
 // "Alle Aktivitäten aktualisieren"-Button im Dashboard: synchronisiert ALLE

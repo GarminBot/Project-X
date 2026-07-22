@@ -1,0 +1,232 @@
+// Unoffizielle Garmin-Connect-Anbindung über Benutzername/Passwort (reverse
+// engineered, kein offizielles Developer-Program-Login) — ersetzt in der
+// Praxis das in lib/garmin.ts vorbereitete offizielle OAuth2/PKCE-Verfahren,
+// dessen Freigabe durch Garmin seit Monaten aussteht. lib/garmin.ts bleibt
+// unverändert liegen (falls die Bewerbung doch noch durchkommt), wird aber
+// nirgends mehr aufgerufen.
+//
+// Nutzt das npm-Paket garmin-connect-sdk, das genau für diesen Zweck eine
+// austauschbare TokenStorage vorsieht (siehe DbTokenStorage unten) — es wird
+// NIE das Garmin-Passwort gespeichert, nur die nach dem Login von Garmin
+// ausgestellten Session-Tokens, verschlüsselt im bestehenden Vault
+// (lib/vault.ts), genau wie bei Strava/Whoop/Oura.
+//
+// Bekannte Einschränkung (wie auch bei der privaten MCP-Referenz des
+// Nutzers, aus der diese Anbindung abgeleitet ist): Konten mit aktivierter
+// Zwei-Faktor-Authentisierung werden NICHT unterstützt — ein automatischer
+// Login kann keinen interaktiven Code abfragen. 2FA muss auf dem
+// verbundenen Garmin-Konto aus sein.
+//
+// UNGETESTET mit einem echten Garmin-Konto (kann von mir aus Sicherheits-
+// gründen nicht selbst mit einem echten Passwort verifiziert werden) — Feld-
+// Mapping (insb. HRV-Summary, Body-Battery-Tageswert) basiert auf den
+// Zod-Schemas des SDK plus bekannten Garmin-API-Konventionen, nicht auf
+// einem Live-Test. Sollte etwas nicht passen, zuerst hier ansetzen.
+
+import {
+  GarminConnectSDK,
+  GarminAuthError,
+  GarminMfaRequiredError,
+  GarminBotChallengeError,
+  GarminRateLimitError,
+  type GarminTokens,
+  type TokenStorage,
+} from "garmin-connect-sdk";
+import { decrypt, encrypt } from "./vault";
+import { getConnection, upsertConnection, upsertActivities, upsertHealthMetrics, markConnectionSynced } from "./repo";
+
+const ACTIVITY_SYNC_LOOKBACK_DAYS = 90;
+// getHeartRate()/getHrvStatus() erlauben nur Einzeltage (kein Zeitraum wie
+// bei sleep/bodyBattery) — pro Tag je ein API-Aufruf. Bewusst kurz gehalten,
+// um Garmins Rate-Limit nicht zu strapazieren; der 5-Min-Auto-Sync füllt
+// fehlende Tage über die Zeit ohnehin auf.
+const HEALTH_DAILY_LOOKBACK_DAYS = 7;
+
+class DbTokenStorage implements TokenStorage {
+  constructor(
+    private userId: string,
+    private email?: string,
+  ) {}
+
+  async load(): Promise<GarminTokens | null> {
+    const conn = await getConnection(this.userId, "garmin");
+    if (!conn?.accessTokenEnc) return null;
+    try {
+      return JSON.parse(decrypt(conn.accessTokenEnc)) as GarminTokens;
+    } catch {
+      return null;
+    }
+  }
+
+  async save(tokens: GarminTokens): Promise<void> {
+    await upsertConnection(this.userId, "garmin", {
+      accessTokenEnc: encrypt(JSON.stringify(tokens)),
+      expiresAt: tokens.accessTokenExpiresAt ? new Date(tokens.accessTokenExpiresAt) : null,
+      ...(this.email ? { externalId: this.email } : {}),
+    });
+  }
+
+  async clear(): Promise<void> {
+    await upsertConnection(this.userId, "garmin", { accessTokenEnc: null, expiresAt: null });
+  }
+}
+
+export type GarminLoginResult = { ok: true } | { ok: false; error: string };
+
+export async function connectGarminForUser(userId: string, email: string, password: string): Promise<GarminLoginResult> {
+  const sdk = new GarminConnectSDK({ storage: new DbTokenStorage(userId, email) });
+  try {
+    await sdk.login({ email, password });
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof GarminMfaRequiredError) {
+      return {
+        ok: false,
+        error:
+          "Dieses Garmin-Konto hat Zwei-Faktor-Authentisierung aktiviert — das wird aktuell nicht unterstützt. Bitte 2FA auf garmin.com vorübergehend deaktivieren und erneut versuchen.",
+      };
+    }
+    if (err instanceof GarminBotChallengeError) {
+      return {
+        ok: false,
+        error:
+          "Garmin verlangt eine manuelle Sicherheitsprüfung. Bitte kurz direkt auf connect.garmin.com einloggen (dort eine evtl. Prüfung bestätigen) und es hier danach erneut versuchen.",
+      };
+    }
+    if (err instanceof GarminAuthError) {
+      return { ok: false, error: "Login fehlgeschlagen — bitte Benutzername/Passwort prüfen." };
+    }
+    if (err instanceof GarminRateLimitError) {
+      return {
+        ok: false,
+        error: "Garmin hat zu viele Login-Versuche kurz hintereinander blockiert — bitte einige Minuten warten und erneut versuchen.",
+      };
+    }
+    return { ok: false, error: err instanceof Error ? err.message : "Login fehlgeschlagen." };
+  }
+}
+
+// Garmins Datumsfelder (startTimeLocal, calendarDate) sind bereits
+// lokale "YYYY-MM-DD..."-Strings — direkt slicen statt über new Date()/
+// toISOString() zu gehen, das würde durch die UTC-Konvertierung den Tag
+// verschieben können.
+function toIsoDate(value: string | undefined | null): string | null {
+  if (!value) return null;
+  const m = value.match(/^\d{4}-\d{2}-\d{2}/);
+  return m ? m[0] : null;
+}
+
+export async function syncGarminForUser(userId: string): Promise<void> {
+  const sdk = new GarminConnectSDK({ storage: new DbTokenStorage(userId) });
+  const restored = await sdk.restoreSession();
+  if (!restored) {
+    throw new Error("Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden.");
+  }
+
+  const since = new Date();
+  since.setDate(since.getDate() - ACTIVITY_SYNC_LOOKBACK_DAYS);
+  const activities = await sdk.activities.listAll({ startDate: since, endDate: new Date() });
+
+  await upsertActivities(
+    userId,
+    activities
+      .map((a) => {
+        const date = toIsoDate(a.startTimeLocal);
+        if (!date) return null;
+        return {
+          externalId: `garmin-${a.activityId}`,
+          date,
+          title: a.activityName ?? "Garmin-Aktivität",
+          type: a.activityType?.typeKey ?? "other",
+          distanceKm: a.distance ? Math.round((a.distance / 1000) * 100) / 100 : 0,
+          durationMin: a.duration ? Math.round(a.duration / 60) : 0,
+          // Garmins Listen-Endpunkt liefert keinen Ø-Puls/Ø-Pace — nur
+          // activities.get(id) pro Einzelaktivität hätte das, bewusst nicht
+          // für jede Aktivität einzeln nachgeladen (Rate-Limit-Risiko bei
+          // 90 Tagen Rückblick).
+          avgHr: null,
+          avgPaceMinPerKm: null,
+          source: "Garmin",
+        };
+      })
+      .filter((a): a is NonNullable<typeof a> => a !== null),
+  );
+
+  const healthSince = new Date();
+  healthSince.setDate(healthSince.getDate() - HEALTH_DAILY_LOOKBACK_DAYS);
+
+  const byDate = new Map<
+    string,
+    { sleepHours?: number | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }
+  >();
+  function entry(date: string) {
+    let e = byDate.get(date);
+    if (!e) {
+      e = {};
+      byDate.set(date, e);
+    }
+    return e;
+  }
+
+  try {
+    const sleepRange = await sdk.sleep.getSleepRange(healthSince, new Date());
+    for (const day of sleepRange) {
+      const date = toIsoDate(day.dailySleepDTO?.calendarDate);
+      const seconds = day.dailySleepDTO?.sleepTimeSeconds;
+      if (date && seconds != null) entry(date).sleepHours = Math.round((seconds / 3600) * 10) / 10;
+    }
+  } catch (err) {
+    console.error(`syncGarminForUser: Schlafdaten fehlgeschlagen für User ${userId}:`, err);
+  }
+
+  try {
+    const bodyBattery = await sdk.health.getBodyBattery({ start: healthSince, end: new Date() });
+    const points = Array.isArray(bodyBattery) ? bodyBattery : [bodyBattery];
+    for (const point of points) {
+      const date = toIsoDate(point.calendarDate);
+      const values = point.bodyBatteryValuesArray ?? [];
+      const last = [...values].reverse().find(([, v]) => v != null);
+      if (date && last) entry(date).bodyBattery = last[1] as number;
+    }
+  } catch (err) {
+    console.error(`syncGarminForUser: Body-Battery fehlgeschlagen für User ${userId}:`, err);
+  }
+
+  // Herzfrequenz (→ Ruhepuls-Näherung: Tagesminimum) und HRV-Status nur pro
+  // Einzeltag abrufbar — bricht bei einem Rate-Limit sofort komplett ab,
+  // statt stur alle restlichen Tage ebenfalls anzufragen.
+  let rateLimited = false;
+  for (let i = 0; i < HEALTH_DAILY_LOOKBACK_DAYS && !rateLimited; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const iso = d.toISOString().slice(0, 10);
+
+    try {
+      const hr = await sdk.health.getHeartRate(d);
+      const values = (hr.heartRateValues ?? []).map(([, v]) => v).filter((v): v is number => v != null);
+      if (values.length > 0) entry(iso).restingHr = Math.min(...values);
+    } catch (err) {
+      if (err instanceof GarminRateLimitError) rateLimited = true;
+      console.error(`syncGarminForUser: Herzfrequenz fehlgeschlagen für User ${userId} (${iso}):`, err);
+    }
+    if (rateLimited) break;
+
+    try {
+      const hrv = await sdk.health.getHrvStatus(d);
+      const summary = hrv.hrvSummary as Record<string, unknown> | undefined;
+      const value = summary?.lastNightAvg ?? summary?.weeklyAvg;
+      if (typeof value === "number") entry(iso).hrv = value;
+    } catch (err) {
+      if (err instanceof GarminRateLimitError) rateLimited = true;
+      console.error(`syncGarminForUser: HRV fehlgeschlagen für User ${userId} (${iso}):`, err);
+    }
+  }
+
+  await upsertHealthMetrics(
+    userId,
+    "Garmin",
+    Array.from(byDate.entries()).map(([date, v]) => ({ date, ...v })),
+  );
+
+  await markConnectionSynced(userId, "garmin");
+}

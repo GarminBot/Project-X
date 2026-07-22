@@ -4,11 +4,14 @@
 // app/page.tsx (automatischer Sync beim Öffnen des Dashboards) gemeinsam
 // genutzt, damit die Logik nicht doppelt gepflegt werden muss.
 //
-// Garmin hat aktuell keine Aktivitäts-Sync-Implementierung (siehe
-// lib/garmin.ts — nur Gesundheitsdaten sind vorbereitet, Freigabe steht
-// noch aus) und wird hier bewusst übersprungen, nicht als Fehler behandelt.
+// Garmin läuft über die unoffizielle Login-Anbindung in
+// lib/garminConnect.ts (Benutzername/Passwort statt offiziellem OAuth,
+// siehe dort für Details/Einschränkungen) — das ursprünglich vorbereitete
+// offizielle OAuth2/PKCE-Verfahren (lib/garmin.ts) bleibt ungenutzt liegen,
+// da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
 import { getActivePlan } from "./plan";
+import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
 import {
   getAthleteProfile,
@@ -119,6 +122,7 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<vo
   strava: syncStravaForUser,
   whoop: syncWhoopForUser,
   oura: syncOuraForUser,
+  garmin: syncGarminForUser,
 };
 
 export type SyncAllResult = { synced: string[]; errors: string[] };
@@ -130,7 +134,7 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
 
   for (const conn of connections) {
     const syncer = SYNCERS[conn.provider as ConnectionProvider];
-    if (!syncer) continue; // garmin (noch keine Aktivitäts-Sync), apple_health, telegram, whatsapp
+    if (!syncer) continue; // apple_health, telegram, whatsapp — kein periodischer Pull-Sync
     if (!opts.force && !isStale(conn.lastSyncedAt)) continue;
     try {
       await syncer(userId);
