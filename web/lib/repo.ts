@@ -149,6 +149,22 @@ export async function getActivityById(userId: string, activityId: string) {
   return row;
 }
 
+// Priorität für die automatische Quellenwahl auf dem Dashboard: Geräte, die
+// direkt vom Handgelenk/der Uhr messen, zuerst — Strava ist bei den meisten
+// Nutzern nur eine Weiterleitung von genau so einem Gerät, keine eigene
+// Messung, deshalb bewusst als Fallback ans Ende gestellt. Explizit vom
+// Nutzer gewünscht: "priorisierung ist hier immer eine app welche direkt die
+// daten von einer uhr oder einem armband bekommt, nur wenn das nicht geht,
+// soll auf strava oder sonst eine drittanbieterapp zurückgegriffen werden."
+const SOURCE_PRIORITY = ["Garmin", "Whoop", "Oura", "Apple Health", "Strava"];
+
+function pickBySourcePriority(available: string[]): string | undefined {
+  for (const preferred of SOURCE_PRIORITY) {
+    if (available.includes(preferred)) return preferred;
+  }
+  return available[0];
+}
+
 // Distinkte Aktivitäts-Quellen des Nutzers, fürs Dashboard-Umschalten
 // (z.B. "Alle" / "Strava" / "Garmin" / "Whoop").
 export async function getActivitySources(userId: string): Promise<string[]> {
@@ -157,6 +173,15 @@ export async function getActivitySources(userId: string): Promise<string[]> {
     .from(activitiesTable)
     .where(eq(activitiesTable.userId, userId));
   return rows.map((r) => r.source).sort();
+}
+
+// Ohne explizite Wahl: die Quelle mit der höchsten Priorität (s.o.), nicht
+// mehr "alle Quellen kombiniert" — verhindert doppelte Aktivitäten, wenn
+// z.B. Garmin UND Strava dieselbe Einheit liefern (Garmin lädt oft
+// automatisch zu Strava hoch).
+export async function getPrimaryActivitySource(userId: string): Promise<string | undefined> {
+  const sources = await getActivitySources(userId);
+  return pickBySourcePriority(sources);
 }
 
 // Für Sync von Strava/Garmin: externalId dedupliziert, wiederholter Sync
@@ -195,18 +220,16 @@ export async function upsertActivities(
   }
 }
 
-// Ohne explizite Quelle: die Quelle nehmen, die am letzten Tag mit Daten
-// geschrieben hat (z.B. Garmin, falls zuletzt synchronisiert) — verhindert,
-// dass bei mehreren verbundenen Geräten Zeilen unterschiedlicher Quellen
-// für denselben Tag vermischt werden (Readiness rechnet mit einer Serie).
+// Ohne explizite Quelle: die Quelle mit der höchsten Priorität (s.o.
+// SOURCE_PRIORITY) unter den tatsächlich vorhandenen — nicht mehr "wer
+// zuletzt synchronisiert hat", das war zu zufällig (ein Whoop-Sync nach
+// Garmin hätte sonst Garmin als Quelle verdrängt, obwohl Garmin direkter
+// misst). Verhindert ausserdem, dass bei mehreren verbundenen Geräten
+// Zeilen unterschiedlicher Quellen für denselben Tag vermischt werden
+// (Readiness rechnet mit einer durchgehenden Serie).
 export async function getPrimaryHealthSource(userId: string): Promise<string | undefined> {
-  const [row] = await db
-    .select({ source: healthMetrics.source })
-    .from(healthMetrics)
-    .where(eq(healthMetrics.userId, userId))
-    .orderBy(desc(healthMetrics.date))
-    .limit(1);
-  return row?.source;
+  const sources = await getHealthMetricSources(userId);
+  return pickBySourcePriority(sources);
 }
 
 // Alle Quellen, für die der Nutzer Gesundheitsdaten hat (fürs Dashboard-

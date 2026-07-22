@@ -93,32 +93,61 @@ export async function disconnectProviderAction(provider: ConnectionProvider) {
 // kann, ohne dreimal dieselbe Token-Refresh-/Upsert-Logik zu pflegen.
 export async function syncStravaAction() {
   const user = await requireUser();
-  await syncStravaForUser(user.sub);
+  let syncError: string | null = null;
+  try {
+    await syncStravaForUser(user.sub);
+  } catch (err) {
+    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
+  }
   revalidatePath("/");
   revalidatePath("/plan");
   revalidatePath("/verbindungen");
+  if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
 }
 
 export async function syncWhoopAction() {
   const user = await requireUser();
-  await syncWhoopForUser(user.sub);
+  let syncError: string | null = null;
+  try {
+    await syncWhoopForUser(user.sub);
+  } catch (err) {
+    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
+  }
   revalidatePath("/");
   revalidatePath("/verbindungen");
+  if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
 }
 
 export async function syncOuraAction() {
   const user = await requireUser();
-  await syncOuraForUser(user.sub);
+  let syncError: string | null = null;
+  try {
+    await syncOuraForUser(user.sub);
+  } catch (err) {
+    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
+  }
   revalidatePath("/");
   revalidatePath("/verbindungen");
+  if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
 }
 
 export async function syncGarminAction() {
   const user = await requireUser();
-  await syncGarminForUser(user.sub);
+  let syncError: string | null = null;
+  try {
+    await syncGarminForUser(user.sub);
+  } catch (err) {
+    // Aktivitäten können trotzdem gespeichert worden sein, auch wenn z.B.
+    // die Gesundheitsdaten-Abfrage fehlschlug — revalidatePath läuft daher
+    // in jedem Fall, der Fehler wird zusätzlich sichtbar gemacht.
+    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
+  }
   revalidatePath("/");
   revalidatePath("/plan");
   revalidatePath("/verbindungen");
+  if (syncError) {
+    redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
+  }
 }
 
 // Garmin läuft (anders als Strava/Whoop/Oura) nicht über einen OAuth-

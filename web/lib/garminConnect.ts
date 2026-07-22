@@ -168,6 +168,12 @@ export async function syncGarminForUser(userId: string): Promise<void> {
     return e;
   }
 
+  // Echte Fehler (nicht "keine Daten für diesen Tag", das ist normal) werden
+  // gesammelt und am Ende als eine Fehlermeldung geworfen — sichtbar über
+  // syncGarminAction (/verbindungen-Fehlerbanner), nicht nur in Server-Logs,
+  // die der Nutzer nicht einsehen kann.
+  const healthErrors: string[] = [];
+
   try {
     const sleepRange = await sdk.sleep.getSleepRange(healthSince, new Date());
     for (const day of sleepRange) {
@@ -175,20 +181,34 @@ export async function syncGarminForUser(userId: string): Promise<void> {
       const seconds = day.dailySleepDTO?.sleepTimeSeconds;
       if (date && seconds != null) entry(date).sleepHours = Math.round((seconds / 3600) * 10) / 10;
     }
+    if (sleepRange.length === 0) console.error(`syncGarminForUser: Schlaf-Zeitraum leer für User ${userId}.`);
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    healthErrors.push(`Schlaf: ${msg}`);
     console.error(`syncGarminForUser: Schlafdaten fehlgeschlagen für User ${userId}:`, err);
   }
 
   try {
     const bodyBattery = await sdk.health.getBodyBattery({ start: healthSince, end: new Date() });
     const points = Array.isArray(bodyBattery) ? bodyBattery : [bodyBattery];
+    let matched = 0;
     for (const point of points) {
       const date = toIsoDate(point.calendarDate);
       const values = point.bodyBatteryValuesArray ?? [];
       const last = [...values].reverse().find(([, v]) => v != null);
-      if (date && last) entry(date).bodyBattery = last[1] as number;
+      if (date && last) {
+        entry(date).bodyBattery = last[1] as number;
+        matched++;
+      }
+    }
+    if (matched === 0) {
+      console.error(
+        `syncGarminForUser: Body-Battery lieferte keine verwertbaren Punkte für User ${userId}. Rohantwort (erste 500 Zeichen): ${JSON.stringify(bodyBattery).slice(0, 500)}`,
+      );
     }
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    healthErrors.push(`Body Battery: ${msg}`);
     console.error(`syncGarminForUser: Body-Battery fehlgeschlagen für User ${userId}:`, err);
   }
 
@@ -196,6 +216,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   // Einzeltag abrufbar — bricht bei einem Rate-Limit sofort komplett ab,
   // statt stur alle restlichen Tage ebenfalls anzufragen.
   let rateLimited = false;
+  let hrvMatched = 0;
   for (let i = 0; i < HEALTH_DAILY_LOOKBACK_DAYS && !rateLimited; i++) {
     const d = new Date();
     d.setDate(d.getDate() - i);
@@ -207,6 +228,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
       if (values.length > 0) entry(iso).restingHr = Math.min(...values);
     } catch (err) {
       if (err instanceof GarminRateLimitError) rateLimited = true;
+      else healthErrors.push(`Herzfrequenz ${iso}: ${err instanceof Error ? err.message : String(err)}`);
       console.error(`syncGarminForUser: Herzfrequenz fehlgeschlagen für User ${userId} (${iso}):`, err);
     }
     if (rateLimited) break;
@@ -215,11 +237,26 @@ export async function syncGarminForUser(userId: string): Promise<void> {
       const hrv = await sdk.health.getHrvStatus(d);
       const summary = hrv.hrvSummary as Record<string, unknown> | undefined;
       const value = summary?.lastNightAvg ?? summary?.weeklyAvg;
-      if (typeof value === "number") entry(iso).hrv = value;
+      if (typeof value === "number") {
+        entry(iso).hrv = value;
+        hrvMatched++;
+      } else if (summary) {
+        // Feldname stimmt nicht mit den angenommenen ("lastNightAvg"/
+        // "weeklyAvg") überein — Garmins HRV-Summary ist beim SDK bewusst
+        // untypisiert (Record<string, unknown>). Rohe Keys loggen, damit
+        // sich das Mapping ohne Rätselraten korrigieren lässt.
+        console.error(
+          `syncGarminForUser: HRV-Summary ohne bekanntes Feld für User ${userId} (${iso}). Vorhandene Keys: ${Object.keys(summary).join(", ")}`,
+        );
+      }
     } catch (err) {
       if (err instanceof GarminRateLimitError) rateLimited = true;
+      else healthErrors.push(`HRV ${iso}: ${err instanceof Error ? err.message : String(err)}`);
       console.error(`syncGarminForUser: HRV fehlgeschlagen für User ${userId} (${iso}):`, err);
     }
+  }
+  if (hrvMatched === 0 && !rateLimited) {
+    console.error(`syncGarminForUser: keine einzige HRV-Messung mit bekanntem Feldnamen gefunden für User ${userId}.`);
   }
 
   await upsertHealthMetrics(
@@ -229,4 +266,11 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   );
 
   await markConnectionSynced(userId, "garmin");
+
+  // Aktivitäten sind trotzdem gespeichert (oben) — nur die Gesundheitsdaten-
+  // Fehler werden hier sichtbar gemacht, damit sie nicht nur in Server-Logs
+  // verschwinden, die der Nutzer nicht einsehen kann.
+  if (healthErrors.length > 0) {
+    throw new Error(`Aktivitäten synchronisiert, aber Gesundheitsdaten teilweise fehlgeschlagen: ${healthErrors.join(" | ")}`);
+  }
 }

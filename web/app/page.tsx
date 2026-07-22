@@ -11,6 +11,8 @@ import {
   getConnections,
   getHealthMetricSources,
   getHealthMetrics,
+  getPrimaryActivitySource,
+  getPrimaryHealthSource,
   getRaces,
 } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
@@ -50,9 +52,19 @@ export default async function Dashboard({
     console.error("Auto-Sync beim Dashboard-Laden fehlgeschlagen:", err);
   }
 
+  // Ohne explizite Wahl über den Umschalter: die Quelle mit der höchsten
+  // Priorität (direkt vom Gerät > Drittanbieter, siehe lib/repo.ts
+  // SOURCE_PRIORITY) — das Dashboard zeigt IMMER genau eine Quelle, nie mehr
+  // "alle kombiniert", das hätte sonst z.B. dieselbe Einheit doppelt gezeigt,
+  // wenn Garmin sie automatisch zu Strava hochlädt.
+  const [resolvedActivitySource, resolvedHealthSource] = await Promise.all([
+    activitySource ?? getPrimaryActivitySource(user.sub),
+    healthSource ?? getPrimaryHealthSource(user.sub),
+  ]);
+
   const [activities, healthDays] = await Promise.all([
-    getActivities(user.sub, 30, activitySource),
-    getHealthMetrics(user.sub, 7, healthSource),
+    getActivities(user.sub, 30, resolvedActivitySource),
+    getHealthMetrics(user.sub, 7, resolvedHealthSource),
   ]);
 
   const weather = await getWeather(profile.city);
@@ -100,6 +112,35 @@ export default async function Dashboard({
 
   return (
     <div className="space-y-6">
+      {/* Quellen-Umschalter — nur zeigen, wenn es überhaupt eine Wahl gibt.
+          Ganz oben, damit man vor allen anderen Zahlen sieht/ändert, welches
+          Gerät gerade angezeigt wird (Dashboard zeigt immer genau EINE
+          Quelle, siehe getPrimaryActivitySource/getPrimaryHealthSource). */}
+      {(activitySources.length > 1 || healthSources.length > 1) && (
+        <section className="flex flex-wrap items-center justify-end gap-4 text-xs">
+          {activitySources.length > 1 && (
+            <SourceToggle
+              label="Aktivitäten"
+              param="activitySource"
+              current={resolvedActivitySource}
+              options={activitySources}
+              otherParam="healthSource"
+              otherValue={healthSource}
+            />
+          )}
+          {healthSources.length > 1 && (
+            <SourceToggle
+              label="Erholungsdaten"
+              param="healthSource"
+              current={resolvedHealthSource}
+              options={healthSources}
+              otherParam="activitySource"
+              otherValue={activitySource}
+            />
+          )}
+        </section>
+      )}
+
       {/* Tägliches Briefing */}
       <section className="brand-glow rounded-2xl border border-brand/20 p-5">
         <div className="mb-1 flex items-center justify-between text-xs font-medium uppercase tracking-wide text-brand">
@@ -195,18 +236,6 @@ export default async function Dashboard({
         <Stat label="Body Battery" value={today?.bodyBattery != null ? `${today.bodyBattery}` : "—"} sub="von 100" />
       </section>
 
-      {/* Quellen-Umschalter — nur zeigen, wenn es überhaupt eine Wahl gibt */}
-      {(activitySources.length > 1 || healthSources.length > 1) && (
-        <section className="flex flex-wrap gap-4 text-xs">
-          {activitySources.length > 1 && (
-            <SourceToggle label="Aktivitäten" param="activitySource" current={activitySource} options={activitySources} />
-          )}
-          {healthSources.length > 1 && (
-            <SourceToggle label="Erholungsdaten" param="healthSource" current={healthSource ?? healthSources[0]} options={healthSources} />
-          )}
-        </section>
-      )}
-
       {/* Erholung + Trends */}
       <section className="grid gap-3 md:grid-cols-2">
         <div className="rounded-2xl border border-surface-border bg-surface p-4">
@@ -267,24 +296,31 @@ function SourceToggle({
   param,
   current,
   options,
+  otherParam,
+  otherValue,
 }: {
   label: string;
   param: "activitySource" | "healthSource";
   current?: string;
   options: string[];
+  otherParam?: "activitySource" | "healthSource";
+  otherValue?: string;
 }) {
-  const allOptions = param === "activitySource" ? ["Alle", ...options] : options;
+  // Zeigt IMMER genau eine Quelle (kein "Alle" mehr) — welche Quelle das
+  // ohne explizite Wahl ist, entscheidet die Priorität in lib/repo.ts
+  // (getPrimaryActivitySource/getPrimaryHealthSource).
   return (
     <div className="flex items-center gap-1.5">
       <span className="text-zinc-500">{label}:</span>
-      {allOptions.map((opt) => {
-        const isAll = opt === "Alle";
-        const active = isAll ? !current : current === opt;
-        const href = isAll ? "?" : `?${param}=${encodeURIComponent(opt)}`;
+      {options.map((opt) => {
+        const active = current === opt;
+        const params = new URLSearchParams();
+        params.set(param, opt);
+        if (otherParam && otherValue) params.set(otherParam, otherValue);
         return (
           <Link
             key={opt}
-            href={href}
+            href={`?${params.toString()}`}
             className={`rounded-full px-2.5 py-1 font-medium ${
               active ? "bg-brand text-brand-foreground" : "bg-zinc-900/5 text-zinc-600 dark:bg-white/5 dark:text-zinc-400"
             }`}
