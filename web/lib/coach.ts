@@ -8,17 +8,13 @@ import { computeReadiness } from "./readiness";
 type Activity = InferSelectModel<typeof activities>;
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
-// Günstigeres Modell für den laufenden Chat (hohes Volumen: mehrere Nutzer
-// x mehrere Fragen/Tag) — die eigentliche Trainingslogik kommt ohnehin aus
-// dem Framework-Kontext, nicht aus Modell-Reasoning (siehe unten). Für
-// seltene, aber anspruchsvollere Einzelaufrufe (PDF-Extraktion, Plan-
-// Erstellung aus Wissen, siehe lib/trainingHistory.ts/lib/phasePlan.ts)
-// bleibt weiterhin Sonnet im Einsatz — dort zählt Qualität pro Aufruf mehr
-// als Kosten pro Nachricht. ACHTUNG: Haiku hat ein höheres Cache-Minimum
-// (4096 Tokens statt 1024 bei Sonnet) und ist bei komplexem Tool-Use
-// tendenziell etwas unzuverlässiger — falls sich Planänderungen im Chat als
-// unzuverlässig erweisen, ist das der erste Verdacht (siehe planTool.ts).
-export const COACH_CHAT_MODEL = "claude-haiku-4-5-20251001";
+// Chat-Modell für den laufenden Coach-Chat. War kurzzeitig auf Haiku 4.5
+// gestellt (Kostengrund), aber zusammen mit Tool-Use (siehe planTool.ts)
+// unzuverlässig — auf ausdrücklichen Nutzerwunsch zurück auf Sonnet 5.
+// Trainingslogik kommt ohnehin aus dem Framework-Kontext, nicht aus
+// Modell-Reasoning — Sonnet ist hier der Zuverlässigkeit wegen die richtige
+// Wahl, auch wenn er mehr kostet als Haiku.
+export const COACH_CHAT_MODEL = "claude-sonnet-5";
 
 // Der System-Prompt definiert die Coach-Persönlichkeit. Der Athletenkontext wird
 // bei jeder Anfrage mitgegeben — das ist das "Gedächtnis" des Coaches. Die

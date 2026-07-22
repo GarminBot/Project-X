@@ -171,19 +171,34 @@ export async function POST(req: Request) {
     async start(controller) {
       try {
         let currentMessages = chatMessages;
+        let toolLoopFailed = false;
+
         for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
-          const stream = client.messages.stream({
-            model: COACH_CHAT_MODEL,
-            max_tokens: 2048,
-            system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
-            tools: [PLAN_TOOL],
-            messages: currentMessages,
-          });
-          stream.on("text", (delta) => {
-            fullReply += delta;
-            controller.enqueue(encoder.encode(delta));
-          });
-          const final = await stream.finalMessage();
+          let final;
+          try {
+            const stream = client.messages.stream({
+              model: COACH_CHAT_MODEL,
+              max_tokens: 2048,
+              system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
+              tools: [PLAN_TOOL],
+              messages: currentMessages,
+            });
+            stream.on("text", (delta) => {
+              fullReply += delta;
+              controller.enqueue(encoder.encode(delta));
+            });
+            final = await stream.finalMessage();
+          } catch (toolErr) {
+            // Tool-Use ist "best effort": schlägt eine Anfrage mit aktiven
+            // Tools fehl (z.B. ein Zwischenschritt, den die API ablehnt),
+            // fällt der Coach unten auf eine normale Antwort ohne Tools
+            // zurück, statt dem Nutzer einen rohen API-Fehler zu zeigen —
+            // wichtig, damit der Chat nie komplett ausfällt.
+            console.error("Coach-Tool-Use fehlgeschlagen, falle auf Antwort ohne Tools zurück:", toolErr);
+            toolLoopFailed = true;
+            break;
+          }
+
           const toolUse = final.content.find((b) => b.type === "tool_use");
           if (!toolUse || toolUse.type !== "tool_use") break;
 
@@ -208,6 +223,25 @@ export async function POST(req: Request) {
             },
           ];
         }
+
+        // Fallback: wenn die Tool-Runde scheiterte und bis dahin noch keine
+        // brauchbare Antwort gestreamt wurde, eine normale Antwort ohne
+        // Tools generieren — auf Basis des URSPRÜNGLICHEN Kontexts, nicht
+        // des ggf. inkonsistenten Zwischenstands aus der gescheiterten Runde.
+        if (toolLoopFailed && !fullReply) {
+          const fallbackStream = client.messages.stream({
+            model: COACH_CHAT_MODEL,
+            max_tokens: 2048,
+            system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
+            messages: chatMessages,
+          });
+          fallbackStream.on("text", (delta) => {
+            fullReply += delta;
+            controller.enqueue(encoder.encode(delta));
+          });
+          await fallbackStream.finalMessage();
+        }
+
         if (fullReply) await addCoachMessage(user.sub, "assistant", fullReply);
         controller.close();
       } catch (err) {

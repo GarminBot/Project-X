@@ -98,23 +98,32 @@ export async function askCoach(userId: string, userText: string): Promise<string
   // kann den Plan auch per Telegram/WhatsApp direkt anpassen, siehe
   // lib/planTool.ts. Begrenzt auf wenige Runden gegen Endlos-Loops.
   const MAX_TOOL_ITERATIONS = 3;
+  const systemBlock: Anthropic.TextBlockParam = {
+    type: "text",
+    text: coachSystemPrompt + "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen.",
+    cache_control: { type: "ephemeral" },
+  };
   let currentMessages = chatMessages;
   let reply = "";
+  let toolLoopFailed = false;
 
   for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
-    const msg = await anthropic.messages.create({
-      model: COACH_CHAT_MODEL,
-      max_tokens: 2048,
-      system: [
-        {
-          type: "text",
-          text: coachSystemPrompt + "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen.",
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      tools: [PLAN_TOOL],
-      messages: currentMessages,
-    });
+    let msg;
+    try {
+      msg = await anthropic.messages.create({
+        model: COACH_CHAT_MODEL,
+        max_tokens: 2048,
+        system: [systemBlock],
+        tools: [PLAN_TOOL],
+        messages: currentMessages,
+      });
+    } catch (toolErr) {
+      // Tool-Use ist "best effort" — siehe app/api/coach/route.ts für die
+      // ausführliche Begründung des Fallbacks unten.
+      console.error("Coach-Tool-Use fehlgeschlagen, falle auf Antwort ohne Tools zurück:", toolErr);
+      toolLoopFailed = true;
+      break;
+    }
 
     reply += msg.content
       .filter((b) => b.type === "text")
@@ -136,6 +145,19 @@ export async function askCoach(userId: string, userText: string): Promise<string
       { role: "assistant", content: assistantContent },
       { role: "user", content: [{ type: "tool_result", tool_use_id: toolUse.id, content: toolResultText }] },
     ];
+  }
+
+  if (toolLoopFailed && !reply) {
+    const fallback = await anthropic.messages.create({
+      model: COACH_CHAT_MODEL,
+      max_tokens: 2048,
+      system: [systemBlock],
+      messages: chatMessages,
+    });
+    reply = fallback.content
+      .filter((b) => b.type === "text")
+      .map((b) => b.text)
+      .join("");
   }
 
   await addCoachMessage(userId, "assistant", reply);
