@@ -43,7 +43,7 @@ export async function tryLinkCode(
 }
 
 export async function askCoach(userId: string, userText: string): Promise<string> {
-  const [profile, activities, healthDays, races, history, memory] = await Promise.all([
+  const [profile, activities, healthDays, races, rawHistory, memory] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId),
     getHealthMetrics(userId),
@@ -51,6 +51,10 @@ export async function askCoach(userId: string, userText: string): Promise<string
     getCoachMessages(userId, 20),
     getMemoryEntries(userId),
   ]);
+  // Leere Nachrichten rausfiltern (siehe app/coach/page.tsx für die
+  // ausführliche Begründung: sonst bricht ein einzelner leerer Verlaufs-
+  // Eintrag jeden künftigen Coach-Aufruf).
+  const history = rawHistory.filter((m) => m.content.trim().length > 0);
   const { plan, isCustom, source } = await getActivePlan(userId, profile.sport, profile.level, profile.mesocycleWeek);
 
   await addCoachMessage(userId, "user", userText);
@@ -158,6 +162,16 @@ export async function askCoach(userId: string, userText: string): Promise<string
       .filter((b) => b.type === "text")
       .map((b) => b.text)
       .join("");
+  }
+
+  // NIE eine leere Antwort persistieren oder zurückgeben: eine leere
+  // Assistant-Nachricht im Verlauf würde JEDEN künftigen Coach-Aufruf für
+  // diesen Nutzer brechen ("text content blocks must be non-empty"), weil
+  // sie als leerer Text-Block Teil des Kontexts jeder weiteren Anfrage
+  // wird — genau das ist einmal live passiert und mit einer DB-Bereinigung
+  // behoben worden.
+  if (!reply.trim()) {
+    reply = "Alles klar.";
   }
 
   await addCoachMessage(userId, "assistant", reply);

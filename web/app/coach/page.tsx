@@ -14,9 +14,15 @@ export default async function CoachPage() {
       ? `Hey ${profile.name}! Bevor ich dir Trainings vorschlage, will ich dich erst kennenlernen — erzähl mir von deinem bisherigen Training, wie du am liebsten trainierst und wann du Zeit hast. Oder trag es unter „Kennenlernen" ein, wenn dir das lieber ist.`
       : `Hey ${profile.name}! Was liegt dir auf dem Herzen?`;
 
+  // Leere Nachrichten rausfiltern: eine leere Assistant-Antwort im Verlauf
+  // (Altlast eines früheren Bugs) würde als leerer Text-Block Teil des
+  // Kontexts jeder künftigen Coach-Anfrage werden und diese pauschal
+  // ablehnen lassen ("text content blocks must be non-empty").
+  const filteredHistory = history.filter((m) => m.content.trim().length > 0);
+
   return (
     <CoachChat
-      initialMessages={history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))}
+      initialMessages={filteredHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))}
       greeting={greeting}
     />
   );
