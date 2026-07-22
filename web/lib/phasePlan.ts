@@ -53,7 +53,7 @@ export async function generatePlanFromKnowledge(
     const client = new Anthropic();
     const response = await client.messages.create({
       model: "claude-sonnet-5",
-      max_tokens: 8192,
+      max_tokens: 16000,
       system:
         `Du bist ein erfahrener Trainingscoach. Erstelle aus dem gesamten Kontext über den Athleten unten (Profil, Gedächtnis-Einträge, letzte Trainings, Gesundheitsdaten/Readiness, Wettkämpfe, sportwissenschaftliches Framework) einen konkreten, datierten Trainingsplan für die nächsten 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht einen Eintrag.\n\n` +
         "Regeln:\n" +
@@ -76,13 +76,31 @@ export async function generatePlanFromKnowledge(
 
     const block = response.content.find((b) => b.type === "text");
     const raw = block && block.type === "text" ? block.text : "";
-    const parsed = raw ? (JSON.parse(raw) as { workouts?: ExtractedWorkout[] }) : null;
+    let parsed: { workouts?: ExtractedWorkout[] } | null = null;
+    try {
+      parsed = raw ? (JSON.parse(raw) as { workouts?: ExtractedWorkout[] }) : null;
+    } catch (parseErr) {
+      // Bewusst ausführlich loggen (nicht nur die Parse-Fehlermeldung): stop_reason
+      // "max_tokens" + abgeschnittenes JSON würde sonst wie ein generischer Fehler
+      // aussehen, obwohl die Ursache (Output-Limit zu knapp) sofort erkennbar wäre.
+      console.error(
+        `generatePlanFromKnowledge: JSON-Parse fehlgeschlagen (stop_reason=${response.stop_reason}, raw_length=${raw.length}):`,
+        parseErr,
+        "\nRaw (letzte 500 Zeichen):",
+        raw.slice(-500),
+      );
+      return {
+        ok: false,
+        error: `Antwort konnte nicht als JSON gelesen werden (stop_reason=${response.stop_reason}): ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
+      };
+    }
     const workouts = parsed?.workouts ?? [];
 
     return workouts.length > 0
       ? { ok: true, workouts }
       : { ok: false, error: "Es konnte kein Trainingsplan erstellt werden." };
   } catch (err) {
+    console.error("generatePlanFromKnowledge fehlgeschlagen:", err);
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler bei der Planerstellung." };
   }
 }

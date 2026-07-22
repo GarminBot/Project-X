@@ -90,17 +90,26 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
   const result = await generatePlanFromKnowledge(context, today);
   if (!result.ok) return result;
 
-  await replacePlannedWorkouts(
-    userId,
-    result.workouts.map((w) => ({
-      date: w.date,
-      day: w.day,
-      title: w.title,
-      detail: w.detail,
-      status: w.date === today ? "heute" : "geplant",
-      note: source,
-    })),
-  );
+  try {
+    await replacePlannedWorkouts(
+      userId,
+      result.workouts.map((w) => ({
+        date: w.date,
+        day: w.day,
+        title: w.title,
+        detail: w.detail,
+        status: w.date === today ? "heute" : "geplant",
+        note: source,
+      })),
+    );
+  } catch (err) {
+    // Ohne dieses try/catch würde ein DB-Fehler hier unkontrolliert nach oben
+    // durchschlagen (bis in die Tool-Use-Schleife von app/api/coach/route.ts /
+    // lib/chatbot.ts, die diesen Aufruf NICHT absichert) statt als sauberes
+    // {ok:false} zurückzukommen.
+    console.error(`regeneratePlanFromFullContext: replacePlannedWorkouts fehlgeschlagen für User ${userId}:`, err);
+    return { ok: false, error: err instanceof Error ? err.message : "Plan konnte nicht gespeichert werden." };
+  }
 
   return { ok: true };
 }

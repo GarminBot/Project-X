@@ -36,6 +36,15 @@ export async function executePlanTool(userId: string, instruction: string): Prom
   if (instruction.trim()) {
     await addMemoryEntry(userId, instruction.trim(), "chat");
   }
-  const result = await regeneratePlanFromFullContext(userId, "vom Coach im Gespräch angepasst");
-  return result.ok ? "Plan wurde aktualisiert." : `Plan konnte nicht aktualisiert werden: ${result.error}`;
+  try {
+    const result = await regeneratePlanFromFullContext(userId, "vom Coach im Gespräch angepasst");
+    return result.ok ? "Plan wurde aktualisiert." : `Plan konnte nicht aktualisiert werden: ${result.error}`;
+  } catch (err) {
+    // Ohne dieses try/catch würde ein unerwarteter Fehler hier die ganze
+    // Tool-Use-Schleife (app/api/coach/route.ts, lib/chatbot.ts) crashen,
+    // statt dass der Coach dem Athleten sauber mitteilen kann, dass die
+    // Planänderung diesmal nicht geklappt hat.
+    console.error(`executePlanTool: unerwarteter Fehler für User ${userId}:`, err);
+    return `Plan konnte nicht aktualisiert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;
+  }
 }
