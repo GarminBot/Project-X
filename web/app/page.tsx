@@ -13,15 +13,19 @@ import {
   getHealthMetrics,
   getRaces,
 } from "@/lib/repo";
+import { syncAllProviders } from "@/lib/sync";
+import { syncAllProvidersAction } from "@/lib/actions";
 import { getWeather } from "@/lib/weather";
+import SubmitButton from "@/components/SubmitButton";
+import ActivitiesPanel from "@/components/ActivitiesPanel";
 
 export default async function Dashboard({
   searchParams,
 }: {
-  searchParams: Promise<{ activitySource?: string; healthSource?: string }>;
+  searchParams: Promise<{ activitySource?: string; healthSource?: string; syncError?: string }>;
 }) {
   const user = await requireUser();
-  const { activitySource, healthSource } = await searchParams;
+  const { activitySource, healthSource, syncError } = await searchParams;
 
   const [profile, activitySources, healthSources, races, connections] = await Promise.all([
     getAthleteProfile(user.sub),
@@ -33,6 +37,17 @@ export default async function Dashboard({
 
   if (profile.onboardingCompleted && !profile.coachIntroCompleted) {
     redirect("/kennenlernen");
+  }
+
+  // Automatischer Sync beim Öffnen des Dashboards (max. alle 5 Minuten,
+  // siehe lib/sync.ts) — damit Aktivitäten/Gesundheitsdaten nicht erst nach
+  // einem manuellen Klick auf /verbindungen aktuell sind. Fehler (z.B.
+  // abgelaufenes Token, API-Ausfall) werden verschluckt: die Seite zeigt
+  // dann einfach die zuletzt bekannten Daten, statt abzustürzen.
+  try {
+    await syncAllProviders(user.sub);
+  } catch (err) {
+    console.error("Auto-Sync beim Dashboard-Laden fehlgeschlagen:", err);
   }
 
   const [activities, healthDays] = await Promise.all([
@@ -115,13 +130,28 @@ export default async function Dashboard({
             Mit dem Coach sprechen →
           </Link>
           {connectedDeviceNames.length > 0 ? (
-            <span className="text-xs text-zinc-500">Verbunden: {connectedDeviceNames.join(", ")}</span>
+            <>
+              <span className="text-xs text-zinc-500">Verbunden: {connectedDeviceNames.join(", ")}</span>
+              <form action={syncAllProvidersAction}>
+                <SubmitButton
+                  pendingText="Aktualisiert…"
+                  className="rounded-full border border-surface-border px-3 py-1.5 text-xs text-zinc-600 hover:border-brand hover:text-brand disabled:opacity-60 dark:text-zinc-400"
+                >
+                  Alle Aktivitäten aktualisieren
+                </SubmitButton>
+              </form>
+            </>
           ) : (
             <Link href="/verbindungen" className="text-xs text-brand hover:underline">
               Noch kein Gerät verbunden — jetzt verbinden →
             </Link>
           )}
         </div>
+        {syncError && (
+          <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
+            ⚠️ Aktualisierung teilweise fehlgeschlagen: {decodeURIComponent(syncError)}
+          </p>
+        )}
       </section>
 
       {/* Sportart & Zyklus-Phase */}
@@ -178,70 +208,48 @@ export default async function Dashboard({
       )}
 
       {/* Erholung + Trends */}
-      <section className="grid gap-3 md:grid-cols-3">
+      <section className="grid gap-3 md:grid-cols-2">
         <div className="rounded-2xl border border-surface-border bg-surface p-4">
           <ReadinessCard readiness={readiness} />
         </div>
         <MiniBars title="HRV-Trend" unit="ms" dates={last7Dates} valueByDate={hrvByDate} />
-        <MiniBars title="Belastung" unit="km" dates={last7Dates} valueByDate={kmByDate} />
       </section>
 
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* Heutiges Training */}
-        <section className="rounded-2xl border border-surface-border bg-surface p-5">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Heutiges Training</h2>
-            {hasCustomPlan && (
-              <span
-                className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand"
-                title={customPlanSource ? `Aus ${customPlanSource}` : undefined}
-              >
-                Eigener Plan
-              </span>
-            )}
-          </div>
-          <div className="font-[family-name:var(--font-display)] text-lg font-medium">{todayWorkout.title}</div>
-          {todayWorkout.detail && (
-            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{todayWorkout.detail}</p>
+      {/* Heutiges Training */}
+      <section className="rounded-2xl border border-surface-border bg-surface p-5">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Heutiges Training</h2>
+          {hasCustomPlan && (
+            <span
+              className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand"
+              title={customPlanSource ? `Aus ${customPlanSource}` : undefined}
+            >
+              Eigener Plan
+            </span>
           )}
-          <Link
-            href="/plan"
-            className="mt-3 inline-block text-sm font-medium text-brand hover:underline"
-          >
-            Ganzen Plan ansehen →
-          </Link>
-        </section>
+        </div>
+        <div className="font-[family-name:var(--font-display)] text-lg font-medium">{todayWorkout.title}</div>
+        {todayWorkout.detail && (
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{todayWorkout.detail}</p>
+        )}
+        <Link href="/plan" className="mt-3 inline-block text-sm font-medium text-brand hover:underline">
+          Ganzen Plan ansehen →
+        </Link>
+      </section>
 
-        {/* Letzte Aktivitäten */}
-        <section className="rounded-2xl border border-surface-border bg-surface p-5">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-            Letzte Aktivitäten
-          </h2>
-          {activities.length > 0 ? (
-            <ul className="space-y-3">
-              {activities.slice(0, 3).map((a) => (
-                <li key={a.id} className="border-b border-surface-border pb-3 last:border-0 last:pb-0">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-medium">{a.title}</span>
-                    <span className="text-xs text-zinc-500">{a.source}</span>
-                  </div>
-                  <div className="text-sm text-zinc-600 dark:text-zinc-400">
-                    {a.distanceKm} km · {a.durationMin} Min{a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="text-sm text-zinc-500">
-              Noch keine Trainings.{" "}
-              <Link href="/verbindungen" className="text-brand hover:underline">
-                Strava oder Garmin verbinden
-              </Link>
-              , um deine Aktivitäten automatisch zu sehen.
-            </div>
-          )}
-        </section>
+      {/* Belastung + Letzte Aktivitäten — anklickbar für Details & Rückfragen */}
+      <div className="grid gap-3 md:grid-cols-3">
+        <ActivitiesPanel activities={activities} last7Dates={last7Dates} />
       </div>
+      {activities.length === 0 && (
+        <p className="text-sm text-zinc-500">
+          Noch keine Trainings.{" "}
+          <Link href="/verbindungen" className="text-brand hover:underline">
+            Strava oder Garmin verbinden
+          </Link>
+          , um deine Aktivitäten automatisch zu sehen.
+        </p>
+      )}
     </div>
   );
 }

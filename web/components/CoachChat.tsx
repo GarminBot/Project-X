@@ -54,15 +54,20 @@ function readFileAsBase64(file: File): Promise<string> {
 export default function CoachChat({
   initialMessages,
   greeting,
+  prefill,
 }: {
   initialMessages: Msg[];
   greeting: string;
+  prefill?: string;
 }) {
   const syntheticGreeting = initialMessages.length === 0;
   const [messages, setMessages] = useState<Msg[]>(
     syntheticGreeting ? [{ role: "assistant", content: greeting }] : initialMessages,
   );
-  const [input, setInput] = useState("");
+  // Aus einer Aktivitäts-Detailansicht vorausgefüllt (siehe
+  // components/ActivitiesPanel.tsx) — der Athlet sieht die Frage vor dem
+  // Senden und kann sie noch anpassen, statt dass sie automatisch abgeht.
+  const [input, setInput] = useState(prefill ?? "");
   const [busy, setBusy] = useState(false);
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);

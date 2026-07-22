@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -118,6 +118,35 @@ export async function getActivities(userId: string, limit = 20, source?: string)
     .where(source ? and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, source)) : eq(activitiesTable.userId, userId))
     .orderBy(desc(activitiesTable.date))
     .limit(limit);
+}
+
+// Für das proaktive Post-Workout-Feedback (lib/postWorkoutFeedback.ts):
+// Aktivitäten der letzten `days` Tage, für die der Coach noch keine
+// Rückmeldung gegeben hat (coachNote ist NULL). Auf wenige Tage begrenzt,
+// damit ein Erst-Sync mit Monaten an Altdaten nicht Dutzende Nachrichten
+// auf einmal auslöst.
+export async function getUncoachedRecentActivities(userId: string, days: number) {
+  const since = new Date();
+  since.setDate(since.getDate() - days);
+  const sinceIso = since.toISOString().slice(0, 10);
+  return db
+    .select()
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), isNull(activitiesTable.coachNote), gte(activitiesTable.date, sinceIso)))
+    .orderBy(activitiesTable.date);
+}
+
+export async function markActivityCoached(activityId: string, note: string) {
+  await db.update(activitiesTable).set({ coachNote: note }).where(eq(activitiesTable.id, activityId));
+}
+
+export async function getActivityById(userId: string, activityId: string) {
+  const [row] = await db
+    .select()
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, activityId)))
+    .limit(1);
+  return row;
 }
 
 // Distinkte Aktivitäts-Quellen des Nutzers, fürs Dashboard-Umschalten
@@ -325,6 +354,15 @@ export async function upsertConnection(
   } else {
     await db.insert(connectionsTable).values({ userId, provider, ...data });
   }
+}
+
+// Für Auto-Sync beim Dashboard-Laden (lib/sync.ts): verhindert, dass jeder
+// Seitenaufruf einen neuen API-Call auslöst.
+export async function markConnectionSynced(userId: string, provider: ConnectionProvider) {
+  await db
+    .update(connectionsTable)
+    .set({ lastSyncedAt: new Date() })
+    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)));
 }
 
 export async function deleteConnection(userId: string, provider: ConnectionProvider) {

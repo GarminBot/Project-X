@@ -1,0 +1,221 @@
+// Zentrale Sync-Logik für alle verbundenen Aktivitäts-/Gesundheitsquellen —
+// von lib/actions.ts (manuelle "Jetzt synchronisieren"-Buttons auf
+// /verbindungen, "Alle aktualisieren"-Button im Dashboard) UND von
+// app/page.tsx (automatischer Sync beim Öffnen des Dashboards) gemeinsam
+// genutzt, damit die Logik nicht doppelt gepflegt werden muss.
+//
+// Garmin hat aktuell keine Aktivitäts-Sync-Implementierung (siehe
+// lib/garmin.ts — nur Gesundheitsdaten sind vorbereitet, Freigabe steht
+// noch aus) und wird hier bewusst übersprungen, nicht als Fehler behandelt.
+
+import { getActivePlan } from "./plan";
+import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
+import {
+  getAthleteProfile,
+  getConnection,
+  getConnections,
+  getMemoryEntries,
+  getUncoachedRecentActivities,
+  markActivityCoached,
+  markConnectionSynced,
+  upsertActivities,
+  upsertConnection,
+  upsertHealthMetrics,
+  type ConnectionProvider,
+} from "./repo";
+import { fetchStravaActivities, refreshStravaToken } from "./strava";
+import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
+
+const HEALTH_SYNC_LOOKBACK_DAYS = 25;
+const STRAVA_SYNC_LOOKBACK_DAYS = 90;
+// Erst nach dieser Zeit wird beim Dashboard-Laden ERNEUT automatisch
+// synchronisiert — sonst würde jeder Seitenaufruf einen neuen API-Call an
+// Strava/Whoop/Oura auslösen (unnötig teuer, riskiert Rate-Limits).
+const MIN_AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+
+function isStale(lastSyncedAt: Date | null | undefined): boolean {
+  if (!lastSyncedAt) return true;
+  return Date.now() - new Date(lastSyncedAt).getTime() > MIN_AUTO_SYNC_INTERVAL_MS;
+}
+
+export async function syncStravaForUser(userId: string): Promise<void> {
+  const { decrypt, encrypt } = await import("./vault");
+  const connection = await getConnection(userId, "strava");
+  if (!connection?.accessTokenEnc || !connection.refreshTokenEnc) {
+    throw new Error("Strava ist nicht verbunden.");
+  }
+
+  let accessToken = decrypt(connection.accessTokenEnc);
+  const expiresAt = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
+  if (expiresAt < Date.now() + 60_000) {
+    const refreshed = await refreshStravaToken(decrypt(connection.refreshTokenEnc));
+    accessToken = refreshed.access_token;
+    await upsertConnection(userId, "strava", {
+      accessTokenEnc: encrypt(refreshed.access_token),
+      refreshTokenEnc: encrypt(refreshed.refresh_token),
+      expiresAt: new Date(refreshed.expires_at * 1000),
+    });
+  }
+
+  const afterUnix = Math.floor(Date.now() / 1000) - STRAVA_SYNC_LOOKBACK_DAYS * 86_400;
+  const items = await fetchStravaActivities(accessToken, afterUnix);
+  await upsertActivities(userId, items);
+  await markConnectionSynced(userId, "strava");
+}
+
+export async function syncWhoopForUser(userId: string): Promise<void> {
+  const { decrypt, encrypt } = await import("./vault");
+  const connection = await getConnection(userId, "whoop");
+  if (!connection?.accessTokenEnc || !connection.refreshTokenEnc) {
+    throw new Error("WHOOP ist nicht verbunden.");
+  }
+
+  let accessToken = decrypt(connection.accessTokenEnc);
+  const expiresAt = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
+  if (expiresAt < Date.now() + 60_000) {
+    const refreshed = await refreshWhoopToken(decrypt(connection.refreshTokenEnc));
+    accessToken = refreshed.access_token;
+    await upsertConnection(userId, "whoop", {
+      accessTokenEnc: encrypt(refreshed.access_token),
+      refreshTokenEnc: encrypt(refreshed.refresh_token),
+      expiresAt: new Date(Date.now() + refreshed.expires_in * 1000),
+    });
+  }
+
+  const since = new Date();
+  since.setDate(since.getDate() - HEALTH_SYNC_LOOKBACK_DAYS);
+  const items = await fetchWhoopDailyMetrics(accessToken, since.toISOString().slice(0, 10));
+  await upsertHealthMetrics(userId, "Whoop", items);
+  await markConnectionSynced(userId, "whoop");
+}
+
+export async function syncOuraForUser(userId: string): Promise<void> {
+  const { decrypt, encrypt } = await import("./vault");
+  const connection = await getConnection(userId, "oura");
+  if (!connection?.accessTokenEnc || !connection.refreshTokenEnc) {
+    throw new Error("Oura ist nicht verbunden.");
+  }
+
+  let accessToken = decrypt(connection.accessTokenEnc);
+  const expiresAt = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
+  if (expiresAt < Date.now() + 60_000) {
+    const refreshed = await refreshOuraToken(decrypt(connection.refreshTokenEnc));
+    accessToken = refreshed.access_token;
+    await upsertConnection(userId, "oura", {
+      accessTokenEnc: encrypt(refreshed.access_token),
+      refreshTokenEnc: encrypt(refreshed.refresh_token),
+      expiresAt: new Date(Date.now() + refreshed.expires_in * 1000),
+    });
+  }
+
+  const since = new Date();
+  since.setDate(since.getDate() - HEALTH_SYNC_LOOKBACK_DAYS);
+  const items = await fetchOuraDailyMetrics(accessToken, since.toISOString().slice(0, 10));
+  await upsertHealthMetrics(userId, "Oura", items);
+  await markConnectionSynced(userId, "oura");
+}
+
+const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<void>>> = {
+  strava: syncStravaForUser,
+  whoop: syncWhoopForUser,
+  oura: syncOuraForUser,
+};
+
+export type SyncAllResult = { synced: string[]; errors: string[] };
+
+export async function syncAllProviders(userId: string, opts: { force?: boolean } = {}): Promise<SyncAllResult> {
+  const connections = await getConnections(userId);
+  const synced: string[] = [];
+  const errors: string[] = [];
+
+  for (const conn of connections) {
+    const syncer = SYNCERS[conn.provider as ConnectionProvider];
+    if (!syncer) continue; // garmin (noch keine Aktivitäts-Sync), apple_health, telegram, whatsapp
+    if (!opts.force && !isStale(conn.lastSyncedAt)) continue;
+    try {
+      await syncer(userId);
+      synced.push(conn.provider);
+    } catch (err) {
+      errors.push(`${conn.provider}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  if (synced.length > 0) {
+    // Fehler hier dürfen den Sync selbst nicht als fehlgeschlagen markieren
+    // — frische Aktivitäten sind wichtiger als die proaktive Rückmeldung.
+    try {
+      await sendPostWorkoutFeedback(userId);
+    } catch (err) {
+      console.error("Post-Workout-Feedback fehlgeschlagen:", err);
+    }
+  }
+
+  return { synced, errors };
+}
+
+// Nach jedem Sync: für neue, noch nicht kommentierte Aktivitäten der letzten
+// 2 Tage generiert der Coach von sich aus eine kurze Einordnung (Bezug zu
+// Ziel/Plan, worauf jetzt zu achten ist — Ernährung, Flüssigkeit, Dehnen).
+// Wird per Telegram/WhatsApp verschickt, falls verbunden, UND immer als
+// Coach-Nachricht gespeichert, damit sie auch im Web-Chat sichtbar ist.
+export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
+  if (!process.env.ANTHROPIC_API_KEY) return;
+
+  const uncoached = await getUncoachedRecentActivities(userId, 2);
+  if (uncoached.length === 0) return;
+
+  const [{ buildAthleteContext, coachSystemPrompt }, { default: Anthropic }, repo, { getWeather, weatherToText }, telegram, whatsapp] =
+    await Promise.all([
+      import("./coach"),
+      import("@anthropic-ai/sdk"),
+      import("./repo"),
+      import("./weather"),
+      import("./telegram"),
+      import("./whatsapp"),
+    ]);
+
+  const [profile, activities, healthDays, races, memory] = await Promise.all([
+    getAthleteProfile(userId),
+    repo.getActivities(userId),
+    repo.getHealthMetrics(userId),
+    repo.getRaces(userId),
+    getMemoryEntries(userId),
+  ]);
+  const { plan, isCustom, source } = await getActivePlan(userId, profile.sport, profile.level, profile.mesocycleWeek);
+  const weather = weatherToText(await getWeather(profile.city));
+  const client = new Anthropic();
+
+  for (const activity of uncoached) {
+    try {
+      const response = await client.messages.create({
+        model: "claude-sonnet-5",
+        max_tokens: 512,
+        system: coachSystemPrompt + "\n- Antworte kurz (2-4 Sätze), Messenger-Stil, kein Markdown.",
+        messages: [
+          {
+            role: "user",
+            content:
+              `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>\n\n` +
+              `Der Athlet hat gerade folgendes Training absolviert: "${activity.title}" am ${activity.date}, ${activity.distanceKm} km, ${activity.durationMin} Min${activity.avgHr ? `, Ø Puls ${activity.avgHr}` : ""} (Quelle: ${activity.source}). ` +
+              "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan/Readiness), und worauf soll der Athlet jetzt achten (z.B. Ernährung, Flüssigkeit, Dehnen/Regeneration)? Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
+          },
+        ],
+      });
+      const block = response.content.find((b) => b.type === "text");
+      const feedback = block && block.type === "text" ? block.text.trim() : "";
+      if (!feedback) continue;
+
+      const [telegramConn, whatsappConn] = await Promise.all([
+        getConnection(userId, "telegram"),
+        getConnection(userId, "whatsapp"),
+      ]);
+      if (telegramConn?.externalId) await telegram.sendMessage(Number(telegramConn.externalId), feedback);
+      if (whatsappConn?.externalId) await whatsapp.sendWhatsAppMessage(whatsappConn.externalId, feedback);
+
+      await repo.addCoachMessage(userId, "assistant", feedback);
+      await markActivityCoached(activity.id, feedback);
+    } catch (err) {
+      console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${activity.id}:`, err);
+    }
+  }
+}

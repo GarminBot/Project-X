@@ -13,7 +13,7 @@ import { regeneratePlanFromFullContext } from "./plan";
 export const PLAN_TOOL: Anthropic.Tool = {
   name: "update_training_plan",
   description:
-    "Aktualisiert den Trainingsplan des Athleten in der Datenbank, ausgehend von allem, was du über ihn weisst (Profil, Gedächtnis, Trainings, Gesundheitsdaten, Wettkämpfe) plus dem, was er dir gerade im Gespräch mitgeteilt hat. Rufe dieses Tool aktiv auf, wenn der Athlet etwas mitteilt, das den Plan ändern sollte — z.B. eine Verletzung, Zeitmangel an bestimmten Tagen, eine neue Wettkampf-Anmeldung, oder einen expliziten Wunsch, den Plan anzupassen. Nicht bei rein informativen Fragen aufrufen.",
+    "Aktualisiert den Trainingsplan des Athleten in der Datenbank, ausgehend von allem, was du über ihn weisst (Profil, Gedächtnis, Trainings, Gesundheitsdaten, Wettkämpfe) plus dem, was er dir gerade im Gespräch mitgeteilt hat. WICHTIG: Der auf dem Dashboard/unter Trainingsplan angezeigte Plan aktualisiert sich NUR, wenn du dieses Tool aufrufst — es reicht NICHT, im Chat nur zu bestätigen oder zu wiederholen, was der Athlet gesagt hat. Rufe es in JEDEM dieser Fälle auf: der Athlet nennt eine Verletzung/Beschwerde, Zeitmangel oder feste Termine (z.B. Vereinstraining an bestimmten Tagen), eine neue Wettkampf-Anmeldung, seine aktuelle Wochenplanung/Verfügbarkeit, oder einen expliziten Anpassungswunsch — auch wenn er nur informativ klingt (\"ich habe heute Fussballtraining\" IST ein Grund, das Tool aufzurufen, damit der Plan das ab sofort berücksichtigt). Rufe es NICHT auf bei reinen Rückfragen zu bereits Bekanntem (z.B. \"was steht heute an\").",
   input_schema: {
     type: "object",
     properties: {

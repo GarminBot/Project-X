@@ -61,6 +61,10 @@ export const connections = pgTable(
     externalId: text("external_id"),
     meta: jsonb("meta").$type<Record<string, unknown>>(),
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    // Für Auto-Sync beim Öffnen des Dashboards (app/page.tsx): verhindert,
+    // dass jeder Seitenaufruf einen neuen API-Call an Strava/Whoop/Oura
+    // auslöst — nur wenn älter als ein paar Minuten, siehe lib/sync.ts.
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
   },
   (t) => [unique("connections_user_provider_unique").on(t.userId, t.provider)],
 );

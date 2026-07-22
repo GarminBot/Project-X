@@ -4,9 +4,17 @@ import { getAthleteProfile, getCoachMessages } from "@/lib/repo";
 
 export const metadata = { title: "Coach — AI-Coach" };
 
-export default async function CoachPage() {
+export default async function CoachPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ prefill?: string }>;
+}) {
   const user = await requireUser();
-  const [profile, history] = await Promise.all([getAthleteProfile(user.sub), getCoachMessages(user.sub)]);
+  const [profile, history, { prefill }] = await Promise.all([
+    getAthleteProfile(user.sub),
+    getCoachMessages(user.sub),
+    searchParams,
+  ]);
 
   const greeting = !profile.onboardingCompleted
     ? `Hey ${profile.name}! Ich bin dein AI-Coach. Bevor wir loslegen, schau kurz auf deinem Profil vorbei und wähle Sportart & Level — dann kann ich dir gezielt helfen.`
@@ -24,6 +32,7 @@ export default async function CoachPage() {
     <CoachChat
       initialMessages={filteredHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))}
       greeting={greeting}
+      prefill={prefill}
     />
   );
 }

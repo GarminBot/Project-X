@@ -14,20 +14,14 @@ import {
   deleteConnection,
   deleteHealthMetricsBySource,
   deleteMemoryEntry,
-  getConnection,
   type ConnectionProvider,
   replacePlannedWorkouts,
   resetCoachKnowledge,
   updateAthleteProfile,
-  upsertActivities,
   upsertConnection,
-  upsertHealthMetrics,
 } from "./repo";
-import { fetchStravaActivities, refreshStravaToken } from "./strava";
-import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
-import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
+import { syncAllProviders, syncOuraForUser, syncStravaForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
-import { decrypt, encrypt } from "./vault";
 
 export async function updateProfile(formData: FormData) {
   const user = await requireUser();
@@ -92,91 +86,45 @@ export async function disconnectProviderAction(provider: ConnectionProvider) {
   revalidatePath("/verbindungen");
 }
 
+// Dünne Wrapper um lib/sync.ts — die eigentliche Sync-Logik liegt dort
+// zentral, damit sie auch vom automatischen Dashboard-Sync und vom
+// "Alle aktualisieren"-Button (syncAllProvidersAction unten) genutzt werden
+// kann, ohne dreimal dieselbe Token-Refresh-/Upsert-Logik zu pflegen.
 export async function syncStravaAction() {
   const user = await requireUser();
-  const connection = await getConnection(user.sub, "strava");
-  if (!connection?.accessTokenEnc || !connection.refreshTokenEnc) {
-    throw new Error("Strava ist nicht verbunden.");
-  }
-
-  let accessToken = decrypt(connection.accessTokenEnc);
-  const expiresAt = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
-
-  if (expiresAt < Date.now() + 60_000) {
-    const refreshed = await refreshStravaToken(decrypt(connection.refreshTokenEnc));
-    accessToken = refreshed.access_token;
-    await upsertConnection(user.sub, "strava", {
-      accessTokenEnc: encrypt(refreshed.access_token),
-      refreshTokenEnc: encrypt(refreshed.refresh_token),
-      expiresAt: new Date(refreshed.expires_at * 1000),
-    });
-  }
-
-  const afterUnix = Math.floor(Date.now() / 1000) - 90 * 86_400; // letzte 90 Tage
-  const items = await fetchStravaActivities(accessToken, afterUnix);
-  await upsertActivities(user.sub, items);
-
+  await syncStravaForUser(user.sub);
   revalidatePath("/");
   revalidatePath("/plan");
   revalidatePath("/verbindungen");
 }
 
-const HEALTH_SYNC_LOOKBACK_DAYS = 25;
-
 export async function syncWhoopAction() {
   const user = await requireUser();
-  const connection = await getConnection(user.sub, "whoop");
-  if (!connection?.accessTokenEnc || !connection.refreshTokenEnc) {
-    throw new Error("WHOOP ist nicht verbunden.");
-  }
-
-  let accessToken = decrypt(connection.accessTokenEnc);
-  const expiresAt = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
-  if (expiresAt < Date.now() + 60_000) {
-    const refreshed = await refreshWhoopToken(decrypt(connection.refreshTokenEnc));
-    accessToken = refreshed.access_token;
-    await upsertConnection(user.sub, "whoop", {
-      accessTokenEnc: encrypt(refreshed.access_token),
-      refreshTokenEnc: encrypt(refreshed.refresh_token),
-      expiresAt: new Date(Date.now() + refreshed.expires_in * 1000),
-    });
-  }
-
-  const since = new Date();
-  since.setDate(since.getDate() - HEALTH_SYNC_LOOKBACK_DAYS);
-  const items = await fetchWhoopDailyMetrics(accessToken, since.toISOString().slice(0, 10));
-  await upsertHealthMetrics(user.sub, "Whoop", items);
-
+  await syncWhoopForUser(user.sub);
   revalidatePath("/");
   revalidatePath("/verbindungen");
 }
 
 export async function syncOuraAction() {
   const user = await requireUser();
-  const connection = await getConnection(user.sub, "oura");
-  if (!connection?.accessTokenEnc || !connection.refreshTokenEnc) {
-    throw new Error("Oura ist nicht verbunden.");
-  }
-
-  let accessToken = decrypt(connection.accessTokenEnc);
-  const expiresAt = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
-  if (expiresAt < Date.now() + 60_000) {
-    const refreshed = await refreshOuraToken(decrypt(connection.refreshTokenEnc));
-    accessToken = refreshed.access_token;
-    await upsertConnection(user.sub, "oura", {
-      accessTokenEnc: encrypt(refreshed.access_token),
-      refreshTokenEnc: encrypt(refreshed.refresh_token),
-      expiresAt: new Date(Date.now() + refreshed.expires_in * 1000),
-    });
-  }
-
-  const since = new Date();
-  since.setDate(since.getDate() - HEALTH_SYNC_LOOKBACK_DAYS);
-  const items = await fetchOuraDailyMetrics(accessToken, since.toISOString().slice(0, 10));
-  await upsertHealthMetrics(user.sub, "Oura", items);
-
+  await syncOuraForUser(user.sub);
   revalidatePath("/");
   revalidatePath("/verbindungen");
+}
+
+// "Alle Aktivitäten aktualisieren"-Button im Dashboard: synchronisiert ALLE
+// verbundenen Quellen auf einmal (force: true umgeht die 5-Minuten-
+// Ruhephase, die den automatischen Sync beim Seitenaufruf drosselt — ein
+// expliziter Klick soll immer wirklich neu abrufen).
+export async function syncAllProvidersAction() {
+  const user = await requireUser();
+  const result = await syncAllProviders(user.sub, { force: true });
+  revalidatePath("/");
+  revalidatePath("/plan");
+  revalidatePath("/coach");
+  if (result.errors.length > 0) {
+    redirect(`/?syncError=${encodeURIComponent(result.errors.join(" | "))}`);
+  }
 }
 
 // Apple Health hat keine Web-OAuth-API (HealthKit ist rein auf dem Gerät) —
