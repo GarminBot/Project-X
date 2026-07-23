@@ -46,9 +46,10 @@ export async function askCoach(userId: string, userText: string): Promise<string
   const [profile, activities, healthDays, races, rawHistory, memory] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
-    getHealthMetrics(userId),
+    // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
+    getHealthMetrics(userId, 14),
     getRaces(userId),
-    getCoachMessages(userId, 20),
+    getCoachMessages(userId),
     getMemoryEntries(userId),
   ]);
   // Leere Nachrichten rausfiltern (siehe app/coach/page.tsx für die

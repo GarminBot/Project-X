@@ -130,11 +130,16 @@ export type PlanRegenerationResult = { ok: true } | { ok: false; error: string }
 // im Chat entscheidet, den Plan anzupassen (app/api/coach/route.ts,
 // lib/chatbot.ts, über das update_training_plan-Tool). So bestimmt die KI
 // die Planung, nicht nur eine feste Sport/Level-Formel.
-export async function regeneratePlanFromFullContext(userId: string, source: string): Promise<PlanRegenerationResult> {
+export async function regeneratePlanFromFullContext(
+  userId: string,
+  source: string,
+  forcePush = false,
+): Promise<PlanRegenerationResult> {
   const [profile, activities, healthDays, races, memory, oldWorkouts] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
-    getHealthMetrics(userId),
+    // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
+    getHealthMetrics(userId, 14),
     getRaces(userId),
     getMemoryEntries(userId),
     getPlannedWorkouts(userId),
@@ -210,11 +215,18 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
 
   await recordRegenerationOutcome(userId, null, result.currentPhase, result.macroOutlook);
 
-  // Auto-Push, falls der Nutzer das auf /verbindungen aktiviert hat — best
-  // effort, ein Fehlschlag hier darf die Regenerierung selbst nicht
-  // rückgängig machen (der Plan-Inhalt ist bereits gespeichert).
+  // Push auf die Uhr, wenn entweder der Nutzer Auto-Push auf /verbindungen
+  // aktiviert hat, ODER dieser Aufruf explizit "forcePush" ist — genutzt vom
+  // Chat-Tool (lib/planTool.ts) und dem manuellen "Jetzt abgleichen"-Button
+  // (/plan): beides sind Momente, in denen der Athlet gerade selbst und
+  // bewusst eine Anpassung ausgelöst hat — das zählt als Freigabe, analog
+  // zum expliziten push_workout_to_watch-Tool. Eine /profil-Änderung
+  // (submitAthleteKnowledgeAction) ist das NICHT und respektiert daher
+  // weiterhin nur die Einstellung. Best effort: ein Fehlschlag hier darf die
+  // Regenerierung selbst nicht rückgängig machen (der Plan-Inhalt ist
+  // bereits gespeichert).
   try {
-    if (await getGarminAutoPush(userId)) {
+    if (forcePush || (await getGarminAutoPush(userId))) {
       await pushEligibleWorkoutsToWatch(userId);
     }
   } catch (err) {
@@ -233,10 +245,10 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
 // ausgelöst. Läuft jetzt über Next.js' after() nach der sichtbaren Antwort;
 // das Ergebnis bleibt trotzdem nachvollziehbar über
 // athlete_profiles.plan_last_regeneration(_at|_error), sichtbar auf /plan.
-export function deferPlanRegeneration(userId: string, source: string): void {
+export function deferPlanRegeneration(userId: string, source: string, forcePush = false): void {
   after(async () => {
     try {
-      await regeneratePlanFromFullContext(userId, source);
+      await regeneratePlanFromFullContext(userId, source, forcePush);
     } catch (err) {
       console.error(`deferPlanRegeneration: unerwarteter Fehler für User ${userId}:`, err);
     }

@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, desc, eq, gte, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -273,6 +273,36 @@ export async function getHealthMetrics(userId: string, days = 7, source?: string
     .limit(days);
 }
 
+// Für das Morgen-Briefing (app/api/cron/morning-briefing): ist der Athlet
+// "aufgewacht", d.h. hat sein Gerät die Schlafdaten für dieses Datum bereits
+// an die primäre Quelle gemeldet? Prüft NUR die primäre Quelle (dieselbe,
+// die auch überall sonst als "der" Wert gilt), damit nicht ein Zweitgerät
+// ohne echten Schlafsensor fälschlich "wach" meldet.
+export async function hasSleepDataForDate(userId: string, dateIso: string): Promise<boolean> {
+  const source = await getPrimaryHealthSource(userId);
+  if (!source) return false;
+  const [row] = await db
+    .select({ sleepHours: healthMetrics.sleepHours })
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.date, dateIso), eq(healthMetrics.source, source)))
+    .limit(1);
+  return row?.sleepHours != null;
+}
+
+// Fallback-Erkennung: hat IRGENDEINE verbundene Quelle diesem Athleten
+// jemals (irgendein Datum) einen Schlafwert geliefert? Wenn nein (z.B. nur
+// Strava verbunden, das nie Schlafdaten liefert), gibt es kein Aufwach-
+// Signal, auf das man warten könnte — dann muss die feste Uhrzeit als
+// Fallback greifen, sonst käme NIE ein Morgen-Briefing.
+export async function hasEverReportedSleep(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ sleepHours: healthMetrics.sleepHours })
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), isNotNull(healthMetrics.sleepHours)))
+    .limit(1);
+  return Boolean(row);
+}
+
 // Für Sync von Garmin/Whoop/Oura: (userId, date, source) dedupliziert, ein
 // erneuter Sync überschreibt nur die bestehende Zeile dieser Quelle/dieses
 // Tages statt Duplikate anzulegen.
@@ -491,13 +521,21 @@ export async function getUserIdByExternalId(provider: ConnectionProvider, extern
   return row?.userId;
 }
 
-export async function getCoachMessages(userId: string, limit = 30) {
+// Zeit- statt zählbasiert: der Coach soll nicht den gesamten Chatverlauf
+// zurücklesen, nur die letzten paar Tage — alles Wichtige darüber hinaus
+// liegt ohnehin dauerhaft im strukturierten Gedächtnis (memory_entries),
+// nicht im rohen Chatverlauf. sinceDays=4 ist der Nutzer-Wunsch; die 500er-
+// Grenze ist nur ein technischer Schutz gegen einen pathologischen Ausreisser
+// (z.B. hunderte Nachrichten an einem einzigen Tag), kein beabsichtigtes Limit.
+export async function getCoachMessages(userId: string, sinceDays = 4) {
+  const since = new Date();
+  since.setDate(since.getDate() - sinceDays);
   const rows = await db
     .select()
     .from(coachMessages)
-    .where(eq(coachMessages.userId, userId))
+    .where(and(eq(coachMessages.userId, userId), gte(coachMessages.createdAt, since)))
     .orderBy(desc(coachMessages.createdAt))
-    .limit(limit);
+    .limit(500);
   return rows.reverse();
 }
 

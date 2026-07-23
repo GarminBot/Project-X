@@ -49,7 +49,12 @@ export async function executePlanTool(userId: string, instruction: string): Prom
     await addMemoryEntry(userId, instruction.trim(), "chat");
   }
 
-  deferPlanRegeneration(userId, "vom Coach im Gespräch angepasst");
+  // forcePush=true: der Athlet passt gerade selbst und live im Gespräch an
+  // — das zählt als Freigabe für die Uhr, unabhängig von der Auto-Push-
+  // Einstellung auf /verbindungen (sagt er z.B. "morgen kein Training",
+  // muss die abgesagte Einheit auch wirklich von der Uhr verschwinden,
+  // nicht nur aus dem angezeigten Plan).
+  deferPlanRegeneration(userId, "vom Coach im Gespräch angepasst", true);
 
-  return "Auftrag angenommen — der Plan wird jetzt im Hintergrund neu erstellt (dauert ca. 30–60 Sekunden). Der Athlet sieht das Ergebnis (oder eine Fehlermeldung) gleich auf /plan, noch nicht in dieser Antwort.";
+  return "Auftrag angenommen — der Plan wird jetzt im Hintergrund neu erstellt (dauert ca. 30–60 Sekunden) und danach automatisch mit der Uhr abgeglichen (alte Einträge entfernt, neue je nach Eignung gepusht). Der Athlet sieht das Ergebnis (oder eine Fehlermeldung) gleich auf /plan, noch nicht in dieser Antwort.";
 }

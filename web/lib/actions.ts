@@ -25,7 +25,7 @@ import {
 } from "./repo";
 import { connectGarminForUser, syncGarminForUser } from "./garminConnect";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
-import { syncAllProviders, syncOuraForUser, syncStravaForUser, syncWhoopForUser } from "./sync";
+import { sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncStravaForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 
 export async function updateProfile(formData: FormData) {
@@ -95,6 +95,19 @@ export async function disconnectProviderAction(provider: ConnectionProvider) {
 // zentral, damit sie auch vom automatischen Dashboard-Sync und vom
 // "Alle aktualisieren"-Button (syncAllProvidersAction unten) genutzt werden
 // kann, ohne dreimal dieselbe Token-Refresh-/Upsert-Logik zu pflegen.
+// Proaktive Rückmeldung (sendPostWorkoutFeedback) läuft nach JEDEM Sync-Pfad,
+// nicht nur über syncAllProviders — sonst bekäme ein Athlet, der gezielt nur
+// über den einzelnen Button auf /verbindungen synchronisiert, keine
+// Rückmeldung zu neuen Aktivitäten. Ein Fehler hier darf den Sync selbst
+// nicht als fehlgeschlagen markieren (frische Daten sind wichtiger).
+async function afterSync(userId: string): Promise<void> {
+  try {
+    await sendPostWorkoutFeedback(userId);
+  } catch (err) {
+    console.error(`afterSync: Post-Workout-Feedback fehlgeschlagen für User ${userId}:`, err);
+  }
+}
+
 export async function syncStravaAction() {
   const user = await requireUser();
   let syncError: string | null = null;
@@ -103,6 +116,10 @@ export async function syncStravaAction() {
   } catch (err) {
     syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
   }
+  // Ausserhalb des try: auch bei einem geworfenen Teilfehler können bereits
+  // Aktivitäten gespeichert worden sein (siehe syncGarminAction unten für
+  // das bekannteste Beispiel) — die Rückmeldung soll das nicht verpassen.
+  await afterSync(user.sub);
   revalidatePath("/");
   revalidatePath("/plan");
   revalidatePath("/verbindungen");
@@ -117,6 +134,7 @@ export async function syncWhoopAction() {
   } catch (err) {
     syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
   }
+  await afterSync(user.sub);
   revalidatePath("/");
   revalidatePath("/verbindungen");
   if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
@@ -130,6 +148,7 @@ export async function syncOuraAction() {
   } catch (err) {
     syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
   }
+  await afterSync(user.sub);
   revalidatePath("/");
   revalidatePath("/verbindungen");
   if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
@@ -142,10 +161,11 @@ export async function syncGarminAction() {
     await syncGarminForUser(user.sub);
   } catch (err) {
     // Aktivitäten können trotzdem gespeichert worden sein, auch wenn z.B.
-    // die Gesundheitsdaten-Abfrage fehlschlug — revalidatePath läuft daher
-    // in jedem Fall, der Fehler wird zusätzlich sichtbar gemacht.
+    // die Gesundheitsdaten-Abfrage fehlschlug — revalidatePath UND afterSync
+    // laufen daher in jedem Fall, der Fehler wird zusätzlich sichtbar gemacht.
     syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
   }
+  await afterSync(user.sub);
   revalidatePath("/");
   revalidatePath("/plan");
   revalidatePath("/verbindungen");
@@ -348,9 +368,11 @@ export async function clearCustomPlanAction() {
 // Änderung, aber direkt von der Seite aus, ohne Umweg über den Chat. Läuft
 // ebenfalls über deferPlanRegeneration (Hintergrund), Ergebnis erscheint
 // nach kurzer Zeit oben auf /plan (Erfolg mit Zeitstempel oder Fehler).
+// forcePush=true: ein bewusster Klick auf diesen Button ist genauso eine
+// explizite Freigabe wie ein Chat-Tool-Aufruf (siehe lib/planTool.ts).
 export async function regeneratePlanNowAction() {
   const user = await requireUser();
-  deferPlanRegeneration(user.sub, "manuell auf /plan angestossen");
+  deferPlanRegeneration(user.sub, "manuell auf /plan angestossen", true);
   revalidatePath("/plan");
 }
 

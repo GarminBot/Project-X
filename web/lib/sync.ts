@@ -131,11 +131,18 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
   const connections = await getConnections(userId);
   const synced: string[] = [];
   const errors: string[] = [];
+  // Getrennt von "synced" verfolgt: syncGarminForUser() etc. können werfen,
+  // OBWOHL Aktivitäten bereits gespeichert wurden (z.B. bei einem reinen
+  // Gesundheitsdaten-Teilfehler, siehe garminConnect.ts) — "synced" allein
+  // würde die proaktive Rückmeldung dann fälschlich überspringen, auch wenn
+  // neue Trainings tatsächlich da sind.
+  let attemptedAny = false;
 
   for (const conn of connections) {
     const syncer = SYNCERS[conn.provider as ConnectionProvider];
     if (!syncer) continue; // apple_health, telegram, whatsapp — kein periodischer Pull-Sync
     if (!opts.force && !isStale(conn.lastSyncedAt)) continue;
+    attemptedAny = true;
     try {
       await syncer(userId);
       synced.push(conn.provider);
@@ -144,9 +151,12 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
     }
   }
 
-  if (synced.length > 0) {
+  if (attemptedAny) {
     // Fehler hier dürfen den Sync selbst nicht als fehlgeschlagen markieren
     // — frische Aktivitäten sind wichtiger als die proaktive Rückmeldung.
+    // sendPostWorkoutFeedback prüft selbst, ob es überhaupt neue,
+    // unkommentierte Aktivitäten gibt — ein Aufruf ohne solche ist billig
+    // (ein leerer Query) und schadet nicht.
     try {
       await sendPostWorkoutFeedback(userId);
     } catch (err) {
@@ -181,7 +191,8 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   const [profile, activities, healthDays, races, memory] = await Promise.all([
     getAthleteProfile(userId),
     repo.getActivities(userId, 200),
-    repo.getHealthMetrics(userId),
+    // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
+    repo.getHealthMetrics(userId, 14),
     repo.getRaces(userId),
     getMemoryEntries(userId),
   ]);

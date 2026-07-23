@@ -15,6 +15,12 @@ const PUBLIC_PREFIXES = [
   "/api/auth/",
   "/api/telegram/webhook",
   "/api/whatsapp/webhook",
+  // Beide haben eine EIGENE, vom Session-Cookie unabhängige Auth (Bearer-
+  // Token) für externe, nicht-eingeloggte Aufrufer (iOS-Kurzbefehl bzw.
+  // Cron-Dienst) — ohne diese Ausnahme leitet der Proxy sie fälschlich auf
+  // /login um, bevor die Route ihre eigene Prüfung überhaupt sieht.
+  "/api/connections/apple-health/ingest",
+  "/api/cron/",
 ];
 
 function isPublic(pathname: string): boolean {

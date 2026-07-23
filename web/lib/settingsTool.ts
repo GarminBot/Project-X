@@ -1,0 +1,150 @@
+// Gibt dem Coach Zugriff auf die restlichen Athleten-Einstellungen, die
+// bisher NUR über Formulare (/profil, /verbindungen) änderbar waren —
+// "Vault-Prinzip" konsequent zu Ende gedacht: die App ist nur die
+// Schnittstelle auf die zentralen Daten, der Coach soll überall lesen UND
+// schreiben können, nicht nur beim Trainingsplan (lib/planTool.ts) und den
+// Leistungsschwellen (lib/performanceTool.ts). Analog zu diesen beiden — von
+// app/api/coach/route.ts und lib/chatbot.ts gemeinsam über lib/coachTools.ts
+// genutzt.
+
+import type Anthropic from "@anthropic-ai/sdk";
+import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
+import { addMemoryEntry, setGarminAutoPush, updateAthleteProfile } from "./repo";
+import { deferPlanRegeneration } from "./plan";
+
+const SPORT_IDS = SPORTS.map((s) => s.id);
+const LEVEL_IDS = LEVELS.map((l) => l.id);
+
+export const SETTINGS_TOOL: Anthropic.Tool = {
+  name: "update_athlete_settings",
+  description:
+    "Aktualisiert Athleten-Einstellungen, die sonst nur über /profil bzw. /verbindungen änderbar sind: Sportart, Level, Saisonziel, Wohnort (Wetter), Wochenziel (km), Rahmenbedingungen, Vorlieben, Morgen-Briefing (an/aus + Uhrzeit), automatisches Watch-Push (an/aus). Nur die Felder angeben, die sich ändern sollen; alle anderen bleiben unverändert. Sportart und Level bestimmen das GESAMTE Trainings-Wissenschafts-Framework (Zonen, Cocktails, Periodisierung) — sprich einen Wechsel zuerst kurz im Chat an und bestätige ihn, BEVOR du das Tool dafür aufrufst. Für alle anderen Felder reicht ein direkt geäusserter Wunsch des Athleten, kein zusätzlicher Beleg nötig. Ändert sich Sportart, Level, Saisonziel, Wochenziel, Rahmenbedingungen oder Vorlieben, wird der Trainingsplan danach automatisch im Hintergrund neu erstellt (wie beim update_training_plan-Tool).",
+  input_schema: {
+    type: "object",
+    properties: {
+      sport: { type: "string", enum: SPORT_IDS, description: "Neue Sportart, nur falls sich das ändert — vorher im Chat bestätigen." },
+      level: { type: "string", enum: LEVEL_IDS, description: "Neues Level, nur falls sich das ändert — vorher im Chat bestätigen." },
+      goal: { type: "string", description: "Neues Saisonziel (Freitext), nur falls sich das ändert." },
+      city: { type: "string", description: "Neuer Wohnort für die Wetter-Einschätzung, nur falls sich das ändert." },
+      weeklyGoalKm: { type: "number", description: "Neues Wochenziel in km, nur falls sich das ändert." },
+      constraints: { type: "string", description: "Neue Rahmenbedingungen (Freitext, z.B. verfügbare Tage/Zeiten), nur falls sich das ändert." },
+      preferences: { type: "string", description: "Neue Vorlieben (Freitext), nur falls sich das ändert." },
+      morningBriefingEnabled: { type: "boolean", description: "Proaktives Morgen-Briefing per Telegram/WhatsApp an/aus." },
+      morningBriefingTime: { type: "string", description: "Frühester Versandzeitpunkt fürs Morgen-Briefing, Format HH:MM." },
+      garminAutoPush: {
+        type: "boolean",
+        description: "Watch-eligible Einheiten nach jeder Plan-Regenerierung automatisch auf die Garmin-Uhr pushen (statt auf manuelle Freigabe auf /plan zu warten).",
+      },
+      reasoning: {
+        type: "string",
+        description: "Was der Athlet gesagt hat und was sich ändern soll, in eigenen Worten — wird als Gedächtnis-Eintrag gespeichert.",
+      },
+    },
+    required: ["reasoning"],
+  },
+};
+
+export type SettingsToolInput = {
+  sport?: string;
+  level?: string;
+  goal?: string;
+  city?: string;
+  weeklyGoalKm?: number;
+  constraints?: string;
+  preferences?: string;
+  morningBriefingEnabled?: boolean;
+  morningBriefingTime?: string;
+  garminAutoPush?: boolean;
+  reasoning?: string;
+};
+
+export async function executeSettingsTool(userId: string, input: SettingsToolInput): Promise<string> {
+  const reasoning = input.reasoning?.trim();
+  if (reasoning) {
+    await addMemoryEntry(userId, `Einstellungsänderung: ${reasoning}`, "chat");
+  }
+
+  const changed: string[] = [];
+  // Sport/Level/Saisonziel/Wochenziel/Rahmenbedingungen/Vorlieben wirken
+  // direkt auf den Trainingsinhalt — eine Änderung braucht danach eine
+  // Neuplanung, damit der angezeigte Plan nicht von der neuen Einstellung
+  // abweicht (dasselbe Prinzip wie update_training_plan).
+  let needsReplan = false;
+  const patch: Partial<{
+    sport: Sport;
+    level: Level;
+    goal: string;
+    city: string;
+    weeklyGoalKm: number;
+    constraints: string;
+    preferences: string;
+    morningBriefingEnabled: boolean;
+    morningBriefingTime: string;
+  }> = {};
+
+  if (input.sport && SPORT_IDS.includes(input.sport as Sport)) {
+    patch.sport = input.sport as Sport;
+    changed.push(`Sportart → ${input.sport}`);
+    needsReplan = true;
+  }
+  if (input.level && LEVEL_IDS.includes(input.level as Level)) {
+    patch.level = input.level as Level;
+    changed.push(`Level → ${input.level}`);
+    needsReplan = true;
+  }
+  if (input.goal != null) {
+    patch.goal = input.goal;
+    changed.push("Saisonziel aktualisiert");
+    needsReplan = true;
+  }
+  if (input.city != null) {
+    patch.city = input.city;
+    changed.push(`Wohnort → ${input.city}`);
+  }
+  if (input.weeklyGoalKm != null) {
+    patch.weeklyGoalKm = input.weeklyGoalKm;
+    changed.push(`Wochenziel → ${input.weeklyGoalKm}km`);
+    needsReplan = true;
+  }
+  if (input.constraints != null) {
+    patch.constraints = input.constraints;
+    changed.push("Rahmenbedingungen aktualisiert");
+    needsReplan = true;
+  }
+  if (input.preferences != null) {
+    patch.preferences = input.preferences;
+    changed.push("Vorlieben aktualisiert");
+    needsReplan = true;
+  }
+  if (input.morningBriefingEnabled != null) {
+    patch.morningBriefingEnabled = input.morningBriefingEnabled;
+    changed.push(`Morgen-Briefing → ${input.morningBriefingEnabled ? "an" : "aus"}`);
+  }
+  if (input.morningBriefingTime != null) {
+    patch.morningBriefingTime = input.morningBriefingTime;
+    changed.push(`Morgen-Briefing-Zeit → ${input.morningBriefingTime}`);
+  }
+
+  try {
+    if (Object.keys(patch).length > 0) {
+      await updateAthleteProfile(userId, patch);
+    }
+    if (input.garminAutoPush != null) {
+      await setGarminAutoPush(userId, input.garminAutoPush);
+      changed.push(`Watch-Auto-Push → ${input.garminAutoPush ? "an" : "aus"}`);
+    }
+  } catch (err) {
+    console.error(`executeSettingsTool: fehlgeschlagen für User ${userId}:`, err);
+    return `Einstellungen konnten nicht gespeichert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;
+  }
+
+  if (changed.length === 0) {
+    return "Keine konkreten Einstellungen angegeben — nichts geändert.";
+  }
+
+  if (needsReplan) {
+    deferPlanRegeneration(userId, "vom Coach im Gespräch angepasst (Einstellungen)", true);
+  }
+
+  return `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ca. einer Minute unter Trainingsplan vorbei." : ""}`;
+}

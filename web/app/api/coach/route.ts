@@ -53,7 +53,9 @@ export async function POST(req: Request) {
   const [profile, activities, healthDays, races] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivities(user.sub, 200),
-    getHealthMetrics(user.sub),
+    // 14 statt Default 7 — der Coach soll für die Planung mind. 14 Tage
+    // Gesundheitsdaten (Schlaf/RHR/HRV/Body Battery) sehen, nicht nur eine Woche.
+    getHealthMetrics(user.sub, 14),
     getRaces(user.sub),
   ]);
 
