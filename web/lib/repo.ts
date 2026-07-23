@@ -36,6 +36,8 @@ export type AthleteProfile = {
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
   performanceSettings: PerformanceSettings | null;
+  planLastRegeneratedAt: Date | null;
+  planLastRegenerationError: string | null;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -68,6 +70,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
     performanceSettings: profile.performanceSettings ?? null,
+    planLastRegeneratedAt: profile.planLastRegeneratedAt,
+    planLastRegenerationError: profile.planLastRegenerationError,
   };
 }
 
@@ -89,6 +93,8 @@ export async function updateAthleteProfile(
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     performanceSettings: PerformanceSettings;
+    planLastRegeneratedAt: Date;
+    planLastRegenerationError: string | null;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));

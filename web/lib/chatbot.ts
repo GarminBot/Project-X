@@ -45,7 +45,7 @@ export async function tryLinkCode(
 export async function askCoach(userId: string, userText: string): Promise<string> {
   const [profile, activities, healthDays, races, rawHistory, memory] = await Promise.all([
     getAthleteProfile(userId),
-    getActivities(userId),
+    getActivities(userId, 200),
     getHealthMetrics(userId),
     getRaces(userId),
     getCoachMessages(userId, 20),

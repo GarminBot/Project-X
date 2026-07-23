@@ -180,7 +180,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
 
   const [profile, activities, healthDays, races, memory] = await Promise.all([
     getAthleteProfile(userId),
-    repo.getActivities(userId),
+    repo.getActivities(userId, 200),
     repo.getHealthMetrics(userId),
     repo.getRaces(userId),
     getMemoryEntries(userId),

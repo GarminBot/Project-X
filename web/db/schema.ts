@@ -50,6 +50,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Spalten, da die Feldliste sich mit weiteren Sportarten noch ändern wird
   // (analog zu connections.meta).
   performanceSettings: jsonb("performance_settings").$type<PerformanceSettings>(),
+  // Macht jeden Plan-Regenerierungsversuch (aus /profil ODER aus dem Chat-
+  // Tool, siehe lib/plan.ts regeneratePlanFromFullContext) sichtbar auf
+  // /plan, statt dass ein Fehlschlag nur sichtbar ist, wenn das Modell ihn
+  // im Chat zufällig konkret weitergibt. Wird bei JEDEM Versuch gesetzt
+  // (Erfolg löscht den Fehler, Misserfolg trägt ihn ein).
+  planLastRegeneratedAt: timestamp("plan_last_regenerated_at", { withTimezone: true }),
+  planLastRegenerationError: text("plan_last_regeneration_error"),
 });
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };

@@ -53,6 +53,24 @@ export default async function PlanPage() {
             </button>
           </form>
         )}
+
+        {/* Macht JEDEN Regenerierungs-Versuch sichtbar (aus /profil oder dem
+            Chat-Tool) — vorher war ein Fehlschlag nur sichtbar, wenn das
+            Modell ihn zufällig im Chat konkret weitergab. */}
+        {profile.planLastRegenerationError ? (
+          <p className="mt-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400">
+            ⚠️ Letzter Aktualisierungsversuch ({formatRelativeTime(profile.planLastRegeneratedAt)}) ist fehlgeschlagen:{" "}
+            {profile.planLastRegenerationError}
+          </p>
+        ) : profile.planLastRegeneratedAt ? (
+          <p className="mt-2 text-xs text-zinc-400">
+            ✓ Zuletzt vom Coach aktualisiert: {formatRelativeTime(profile.planLastRegeneratedAt)}
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-zinc-400">
+            Dieser Plan wurde noch nie vom Coach automatisch neu erstellt — es gilt der generierte Standardplan.
+          </p>
+        )}
       </header>
 
       <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -181,4 +199,15 @@ export default async function PlanPage() {
       )}
     </div>
   );
+}
+
+function formatRelativeTime(date: Date | null): string {
+  if (!date) return "nie";
+  const minutes = Math.floor((Date.now() - new Date(date).getTime()) / 60_000);
+  if (minutes < 1) return "gerade eben";
+  if (minutes < 60) return `vor ${minutes} Min.`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `vor ${hours} Std.`;
+  const days = Math.floor(hours / 24);
+  return `vor ${days} Tag${days > 1 ? "en" : ""}`;
 }

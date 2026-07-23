@@ -52,7 +52,7 @@ export async function POST(req: Request) {
 
   const [profile, activities, healthDays, races] = await Promise.all([
     getAthleteProfile(user.sub),
-    getActivities(user.sub),
+    getActivities(user.sub, 200),
     getHealthMetrics(user.sub),
     getRaces(user.sub),
   ]);

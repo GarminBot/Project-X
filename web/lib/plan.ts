@@ -17,6 +17,7 @@ import {
   getPlannedWorkouts,
   getRaces,
   replacePlannedWorkouts,
+  updateAthleteProfile,
 } from "./repo";
 
 export type ActivePlan = { plan: PlanDay[]; isCustom: boolean; source: string | null };
@@ -109,7 +110,7 @@ export type PlanRegenerationResult = { ok: true } | { ok: false; error: string }
 export async function regeneratePlanFromFullContext(userId: string, source: string): Promise<PlanRegenerationResult> {
   const [profile, activities, healthDays, races, memory] = await Promise.all([
     getAthleteProfile(userId),
-    getActivities(userId),
+    getActivities(userId, 200),
     getHealthMetrics(userId),
     getRaces(userId),
     getMemoryEntries(userId),
@@ -136,7 +137,15 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
   });
 
   const result = await generatePlanFromKnowledge(context, today);
-  if (!result.ok) return result;
+  if (!result.ok) {
+    // JEDER Versuch (Erfolg oder Misserfolg) wird hier festgehalten, sichtbar
+    // auf /plan — vorher hing die Sichtbarkeit eines Fehlschlags komplett
+    // davon ab, ob das Modell im Chat zufällig konkret genug darüber
+    // berichtete (das Tool-Result landet nur als Kontext beim Modell, nicht
+    // garantiert wortgetreu beim Athleten).
+    await recordRegenerationOutcome(userId, result.error);
+    return result;
+  }
 
   try {
     await replacePlannedWorkouts(
@@ -156,8 +165,21 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
     // lib/chatbot.ts, die diesen Aufruf NICHT absichert) statt als sauberes
     // {ok:false} zurückzukommen.
     console.error(`regeneratePlanFromFullContext: replacePlannedWorkouts fehlgeschlagen für User ${userId}:`, err);
-    return { ok: false, error: err instanceof Error ? err.message : "Plan konnte nicht gespeichert werden." };
+    const error = err instanceof Error ? err.message : "Plan konnte nicht gespeichert werden.";
+    await recordRegenerationOutcome(userId, error);
+    return { ok: false, error };
   }
 
+  await recordRegenerationOutcome(userId, null);
   return { ok: true };
+}
+
+async function recordRegenerationOutcome(userId: string, error: string | null): Promise<void> {
+  try {
+    await updateAthleteProfile(userId, { planLastRegeneratedAt: new Date(), planLastRegenerationError: error });
+  } catch (err) {
+    // Diese Buchführung darf selbst bei einem Fehler nicht die eigentliche
+    // Rückmeldung an den Aufrufer verhindern — nur loggen.
+    console.error(`recordRegenerationOutcome fehlgeschlagen für User ${userId}:`, err);
+  }
 }
