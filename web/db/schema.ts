@@ -71,12 +71,26 @@ export const athleteProfiles = pgTable("athlete_profiles", {
 
 // Watch-Push (lib/garminWorkouts.ts): die strukturierte Grundlage für ein auf
 // die Garmin-Uhr gepushtes Workout — getrennt vom freien Prosa-Text in
-// planned_workouts.detail. sport ist auf die drei von garmin-connect-sdk
-// unterstützten Werte begrenzt.
+// planned_workouts.detail. Bildet echte Garmin-Workouts nach (Warmup, ggf.
+// wiederholter Hauptsatz, Cooldown/Recovery — siehe garmin-connect-sdks
+// WorkoutStepInput), NICHT ein einzelner Block über die Gesamtdauer. Einheit
+// je nach Zieltyp: bpm (heart_rate), Watt (power), Min/km (pace).
+export type WatchStepTarget = { type: "heart_rate" | "power" | "pace"; min: number; max: number };
+export type WatchSingleStep = {
+  kind: "single";
+  stepType: "warmup" | "interval" | "recovery" | "cooldown" | "rest";
+  durationMinutes?: number;
+  distanceMeters?: number;
+  target?: WatchStepTarget;
+};
+// Nur EINE Verschachtelungsebene — deckungsgleich mit garmin-connect-sdks
+// WorkoutRepeatStepInput, das selbst auch nur WorkoutExecutableStepInput
+// verschachtelt, keine weiteren Repeat-Blöcke.
+export type WatchRepeatStep = { kind: "repeat"; iterations: number; steps: WatchSingleStep[] };
+export type WatchStep = WatchSingleStep | WatchRepeatStep;
 export type WatchPlan = {
   sport: "running" | "cycling" | "swimming";
-  durationMinutes: number;
-  target?: { type: "heart_rate" | "power" | "pace"; min: number; max: number };
+  steps: WatchStep[];
 };
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };
@@ -87,6 +101,11 @@ export type PerformanceSettings = {
   strydCpWatts?: number;
   thresholdPaceMinPerKm?: number;
   customZones?: { ride?: ZoneCeilings; run?: ZoneCeilings };
+  // Uhr-Workouts (lib/garminWorkouts.ts) bevorzugen Watt-Ziele (FTP fürs Rad,
+  // Stryd CP fürs Laufen) vor Puls/Pace, wenn die passende Schwelle bekannt
+  // ist und die Uhr/der Sensor das unterstützt. Vom Nutzer UND vom Coach
+  // (update_performance_settings-Tool) änderbar.
+  preferPowerTargets?: boolean;
 };
 
 // provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"

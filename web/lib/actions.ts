@@ -451,6 +451,7 @@ export async function savePerformanceSettingsAction(formData: FormData) {
         z4Max: numOrUndefined(formData, "runZ4Max"),
       },
     },
+    preferPowerTargets: formData.get("preferPowerTargets") === "on",
   };
 
   await updateAthleteProfile(user.sub, { performanceSettings: settings });

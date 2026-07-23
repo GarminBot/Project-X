@@ -188,14 +188,8 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
         note: source,
         watchEligible: w.watchEligible,
         watchPlan:
-          w.watchEligible && w.watchSport && w.watchDurationMinutes
-            ? {
-                sport: w.watchSport,
-                durationMinutes: w.watchDurationMinutes,
-                ...(w.watchTargetType && w.watchTargetMin != null && w.watchTargetMax != null
-                  ? { target: { type: w.watchTargetType, min: w.watchTargetMin, max: w.watchTargetMax } }
-                  : {}),
-              }
+          w.watchEligible && w.watchSport && w.watchSteps && w.watchSteps.length > 0
+            ? { sport: w.watchSport, steps: w.watchSteps }
             : null,
         // "pending_approval" statt "pushed", auch wenn Auto-Push aktiv ist —
         // der eigentliche Push passiert danach separat (pushEligibleWorkoutsToWatch)

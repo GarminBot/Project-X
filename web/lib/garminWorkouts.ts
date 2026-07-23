@@ -11,21 +11,27 @@
 // kann abweichen), deshalb wird jeder Push/Delete-Fehler dem Nutzer als
 // klarer Text angezeigt statt stillschweigend zu verschwinden.
 
-import { GarminRateLimitError, type CreateWorkoutInput, type WorkoutStepTarget } from "garmin-connect-sdk";
+import {
+  GarminRateLimitError,
+  type CreateWorkoutInput,
+  type WorkoutExecutableStepInput,
+  type WorkoutStepInput,
+  type WorkoutStepTarget,
+} from "garmin-connect-sdk";
 import type { GarminConnectSDK } from "garmin-connect-sdk";
-import type { WatchPlan } from "@/db/schema";
+import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
 import { restoreGarminSession } from "./garminConnect";
 import { getPlannedWorkouts, updateWatchPushResult } from "./repo";
 
-// Garmins Pace-Ziele sind Geschwindigkeit (m/s), unsere WatchPlan-Werte sind
-// Min/km (verständlicher für den Coach beim Formulieren) — schnelleres Tempo
-// (kleinerer Min/km-Wert) entspricht höherer Geschwindigkeit, daher die
+// Garmins Pace-Ziele sind Geschwindigkeit (m/s), unsere WatchStepTarget-Werte
+// sind Min/km (verständlicher für den Coach beim Formulieren) — schnelleres
+// Tempo (kleinerer Min/km-Wert) entspricht höherer Geschwindigkeit, daher die
 // vertauschte min/max-Zuordnung unten.
 function paceMinPerKmToMps(minPerKm: number): number {
   return 1000 / (minPerKm * 60);
 }
 
-function buildWorkoutTarget(target: WatchPlan["target"]): WorkoutStepTarget {
+function buildWorkoutTarget(target: WatchStepTarget | undefined): WorkoutStepTarget {
   if (!target) return { type: "no_target" };
   if (target.type === "power") return { type: "power", min: target.min, max: target.max };
   if (target.type === "heart_rate") return { type: "heart_rate", min: target.min, max: target.max };
@@ -36,20 +42,45 @@ function buildWorkoutTarget(target: WatchPlan["target"]): WorkoutStepTarget {
   };
 }
 
+function buildExecutableStep(step: WatchSingleStep): WorkoutExecutableStepInput {
+  return {
+    type: step.stepType,
+    ...(step.durationMinutes != null ? { durationSeconds: Math.round(step.durationMinutes * 60) } : {}),
+    ...(step.distanceMeters != null ? { distanceMeters: step.distanceMeters } : {}),
+    target: buildWorkoutTarget(step.target),
+  };
+}
+
+function buildWorkoutStep(step: WatchStep): WorkoutStepInput {
+  if (step.kind === "repeat") {
+    return { type: "repeat", iterations: step.iterations, steps: step.steps.map(buildExecutableStep) };
+  }
+  return buildExecutableStep(step);
+}
+
+// Best-effort Gesamtdauer für estimatedDurationSeconds — nur zeitbasierte
+// Schritte fliessen ein (distanzbasierte Schritte wie "100m Steigerungen"
+// haben keine feste Dauer), Garmin zeigt trotzdem die exakte Struktur an.
+function estimateDurationSeconds(steps: WatchStep[]): number {
+  let total = 0;
+  for (const step of steps) {
+    if (step.kind === "repeat") {
+      const perIteration = step.steps.reduce((sum, s) => sum + (s.durationMinutes ?? 0), 0);
+      total += perIteration * step.iterations;
+    } else {
+      total += step.durationMinutes ?? 0;
+    }
+  }
+  return Math.round(total * 60);
+}
+
 function buildCreateWorkoutInput(title: string, plan: WatchPlan): CreateWorkoutInput {
-  const durationSeconds = Math.round(plan.durationMinutes * 60);
+  const estimatedDurationSeconds = estimateDurationSeconds(plan.steps);
   return {
     name: title.slice(0, 80),
     sport: plan.sport,
-    steps: [
-      {
-        type: "interval",
-        description: title.slice(0, 200),
-        durationSeconds,
-        target: buildWorkoutTarget(plan.target),
-      },
-    ],
-    estimatedDurationSeconds: durationSeconds,
+    steps: plan.steps.map(buildWorkoutStep),
+    ...(estimatedDurationSeconds > 0 ? { estimatedDurationSeconds } : {}),
   };
 }
 

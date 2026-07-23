@@ -40,6 +40,11 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
           <NumberField name="thresholdPaceMinPerKm" label="Threshold pace (min/km) · Running" defaultValue={settings?.thresholdPaceMinPerKm} />
         </div>
 
+        <label className="flex items-center gap-2 text-xs text-zinc-500">
+          <input type="checkbox" name="preferPowerTargets" defaultChecked={settings?.preferPowerTargets ?? false} className="accent-brand" />
+          Auf der Uhr wenn möglich nach Watt trainieren (Rad: FTP, Lauf: Stryd CP) statt Puls/Pace
+        </label>
+
         <button
           type="button"
           onClick={() => setShowCustomZones((v) => !v)}

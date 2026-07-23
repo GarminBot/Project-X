@@ -13,7 +13,7 @@ import { addMemoryEntry, getAthleteProfile, updateAthleteProfile } from "./repo"
 export const PERFORMANCE_TOOL: Anthropic.Tool = {
   name: "update_performance_settings",
   description:
-    "Aktualisiert die Leistungsschwellen des Athleten (FTP, LTHR pro Sportart, Schwellenpace) in der Datenbank — dieselben Werte, die auch auf /analytics unter \"Performance thresholds\" stehen und die Trainingszonen sowie die Trainingslast-Berechnung (CTL/ATL/TSB) beeinflussen. Rufe es NUR bei klarer Begründung auf: der Athlet berichtet ein echtes Testergebnis (z.B. \"mein FTP-Test ergab 250 Watt\", \"neuer Schwellenpuls beim Laktattest: 175\"), ODER die Daten zeigen über mehrere Wochen einen eindeutigen Trend (z.B. deutlich steigende Fitness/CTL bei gleichem oder sinkendem Puls für dieselbe Pace/Leistung — sprich mit dem Athleten darüber, BEVOR du das Tool aufrufst, und nenne das im instruction-Feld). Rufe es NICHT beiläufig oder ohne Beleg auf — falsche Schwellenwerte verzerren Zonen und Trainingslast für Wochen. Nur die Felder angeben, die sich ändern sollen; alle anderen bleiben unverändert.",
+    "Aktualisiert die Leistungsschwellen UND Uhr-Workout-Einstellungen des Athleten in der Datenbank — dieselben Werte, die auch auf /analytics unter \"Performance thresholds\" stehen. FTP/LTHR/Stryd-CP/Schwellenpace beeinflussen Trainingszonen und Trainingslast (CTL/ATL/TSB): rufe das Tool für DIESE Felder NUR bei klarer Begründung auf — der Athlet berichtet ein echtes Testergebnis (z.B. \"mein FTP-Test ergab 250 Watt\", \"neuer Schwellenpuls beim Laktattest: 175\"), ODER die Daten zeigen über mehrere Wochen einen eindeutigen Trend (sprich das zuerst im Chat an, BEVOR du das Tool aufrufst, und nenne die Begründung im reasoning-Feld) — falsche Schwellenwerte verzerren Zonen und Trainingslast für Wochen. preferPowerTargets ist dagegen nur eine Einstellung (Watt- statt Puls/Pace-Ziele auf der Uhr, wo eine Watt-Schwelle bekannt ist) — dafür reicht ein direkt geäusserter Wunsch des Athleten, kein Testbeleg nötig. Nur die Felder angeben, die sich ändern sollen; alle anderen bleiben unverändert.",
   input_schema: {
     type: "object",
     properties: {
@@ -22,6 +22,10 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
       lthrRun: { type: "number", description: "Neuer Schwellenpuls Lauf (bpm), nur falls sich das ändert." },
       strydCpWatts: { type: "number", description: "Neue Laufleistung/Critical Power in Watt (Stryd), nur falls sich das ändert." },
       thresholdPaceMinPerKm: { type: "number", description: "Neue Schwellenpace in Minuten/km (Lauf), nur falls sich das ändert." },
+      preferPowerTargets: {
+        type: "boolean",
+        description: "Uhr-Workouts nach Watt statt Puls/Pace planen, wo eine Watt-Schwelle bekannt ist. Auf direkten Wunsch des Athleten änderbar, kein Testbeleg nötig.",
+      },
       reasoning: {
         type: "string",
         description: "Konkrete Begründung: welcher Test, welcher Trend, welche Aussage des Athleten — wird als Gedächtnis-Eintrag gespeichert.",
@@ -37,6 +41,7 @@ export type PerformanceToolInput = {
   lthrRun?: number;
   strydCpWatts?: number;
   thresholdPaceMinPerKm?: number;
+  preferPowerTargets?: boolean;
   reasoning?: string;
 };
 
@@ -58,6 +63,10 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   if (input.thresholdPaceMinPerKm != null) {
     patch.thresholdPaceMinPerKm = input.thresholdPaceMinPerKm;
     changed.push(`Schwellenpace → ${input.thresholdPaceMinPerKm}min/km`);
+  }
+  if (input.preferPowerTargets != null) {
+    patch.preferPowerTargets = input.preferPowerTargets;
+    changed.push(`Watt-Ziele auf der Uhr bevorzugen → ${input.preferPowerTargets ? "ja" : "nein"}`);
   }
 
   if (changed.length === 0) {
