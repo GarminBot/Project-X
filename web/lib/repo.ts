@@ -38,6 +38,9 @@ export type AthleteProfile = {
   performanceSettings: PerformanceSettings | null;
   planLastRegeneratedAt: Date | null;
   planLastRegenerationError: string | null;
+  planPhaseLabel: string | null;
+  planPhaseFocus: string | null;
+  planMacroOutlook: { weekOffset: number; label: string; focus: string }[] | null;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -72,6 +75,9 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     performanceSettings: profile.performanceSettings ?? null,
     planLastRegeneratedAt: profile.planLastRegeneratedAt,
     planLastRegenerationError: profile.planLastRegenerationError,
+    planPhaseLabel: profile.planPhaseLabel,
+    planPhaseFocus: profile.planPhaseFocus,
+    planMacroOutlook: profile.planMacroOutlook ?? null,
   };
 }
 
@@ -95,6 +101,9 @@ export async function updateAthleteProfile(
     performanceSettings: PerformanceSettings;
     planLastRegeneratedAt: Date;
     planLastRegenerationError: string | null;
+    planPhaseLabel: string | null;
+    planPhaseFocus: string | null;
+    planMacroOutlook: { weekOffset: number; label: string; focus: string }[] | null;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));
@@ -454,6 +463,9 @@ export async function resetCoachKnowledge(userId: string) {
       trainingHistoryNotes: "",
       methodologyPreference: "",
       coachIntroCompleted: false,
+      planPhaseLabel: null,
+      planPhaseFocus: null,
+      planMacroOutlook: null,
     })
     .where(eq(athleteProfiles.userId, userId));
 }

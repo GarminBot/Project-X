@@ -321,6 +321,11 @@ export async function deleteMemoryEntryAction(id: string) {
 export async function clearCustomPlanAction() {
   const user = await requireUser();
   await replacePlannedWorkouts(user.sub, []);
+  // Auch die vom Coach zuletzt bestimmte Phase zurücksetzen — sonst bliebe
+  // nach der Rückkehr zum Standardplan ein veralteter AI-Phasen-Titel stehen,
+  // der nicht mehr zum jetzt wieder generischen Plan passt (siehe
+  // lib/plan.ts resolveCurrentPhase: null lässt die Rotation greifen).
+  await updateAthleteProfile(user.sub, { planPhaseLabel: null, planPhaseFocus: null, planMacroOutlook: null });
   revalidatePath("/");
   revalidatePath("/plan");
 }

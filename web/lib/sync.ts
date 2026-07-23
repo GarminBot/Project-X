@@ -185,7 +185,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     repo.getRaces(userId),
     getMemoryEntries(userId),
   ]);
-  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile);
   const weather = weatherToText(await getWeather(profile.city));
   const client = new Anthropic();
 

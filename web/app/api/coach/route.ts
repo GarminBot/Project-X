@@ -81,7 +81,7 @@ export async function POST(req: Request) {
 
   const [memory, { plan, roughPlan, macroOutlook, isCustom, source }] = await Promise.all([
     getMemoryEntries(user.sub),
-    getExtendedPlan(user.sub, profile.sport, profile.level, profile.mesocycleWeek),
+    getExtendedPlan(user.sub, profile),
   ]);
 
   if (lastUserMessage) {

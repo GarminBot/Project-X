@@ -57,6 +57,16 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // (Erfolg löscht den Fehler, Misserfolg trägt ihn ein).
   planLastRegeneratedAt: timestamp("plan_last_regenerated_at", { withTimezone: true }),
   planLastRegenerationError: text("plan_last_regeneration_error"),
+  // Die aktuelle Trainingsphase/der Block wird vom Coach selbst als Teil der
+  // Plan-Erstellung bestimmt (lib/phasePlan.ts generatePlanFromKnowledge),
+  // NICHT mehr aus der starren 4-Wochen-Rotation (mesocyclePhase) gelesen —
+  // die passte nie zum tatsächlich generierten Plan, weil mesocycleWeek
+  // nirgends automatisch fortgeschrieben wird. null, solange noch nie ein
+  // individueller Plan erstellt wurde (siehe lib/plan.ts getActivePlan) —
+  // dann gilt weiterhin die statische Rotation als ehrlicher Fallback.
+  planPhaseLabel: text("plan_phase_label"),
+  planPhaseFocus: text("plan_phase_focus"),
+  planMacroOutlook: jsonb("plan_macro_outlook").$type<{ weekOffset: number; label: string; focus: string }[]>(),
 });
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };

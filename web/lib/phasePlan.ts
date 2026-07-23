@@ -10,8 +10,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 
 export type ExtractedWorkout = { date: string; day: string; title: string; detail: string };
+export type PlanPhase = { label: string; focus: string };
+export type MacroOutlookWeek = { weekOffset: number; label: string; focus: string };
 
-export type PhasePlanResult = { ok: true; workouts: ExtractedWorkout[] } | { ok: false; error: string };
+export type PhasePlanResult =
+  | { ok: true; workouts: ExtractedWorkout[]; currentPhase: PlanPhase; macroOutlook: MacroOutlookWeek[] }
+  | { ok: false; error: string };
 
 const PLAN_SCHEMA = {
   type: "object",
@@ -30,8 +34,33 @@ const PLAN_SCHEMA = {
         additionalProperties: false,
       },
     },
+    currentPhase: {
+      type: "object",
+      description:
+        "Die aktuelle Trainingsphase/der Block, den dieser Plan gerade umsetzt — ersetzt eine starre Wochen-Rotation, muss zum echten Kontext (Trainingslast/Form, letzte Blöcke, Wettkämpfe, Ziele) passen.",
+      properties: {
+        label: { type: "string", description: "Kurzer Name, z.B. 'Regenerationswoche', 'Grundlagenblock', 'Formaufbau', 'Taper'" },
+        focus: { type: "string", description: "1-2 Sätze: worauf diese Phase abzielt und warum, mit Bezug zum Kontext" },
+      },
+      required: ["label", "focus"],
+      additionalProperties: false,
+    },
+    macroOutlook: {
+      type: "array",
+      description: "Grober Ausblick für die 3 Wochen NACH der aktuellen Phase (weekOffset 1, 2, 3) — nur Label + Fokus, keine Tagesgenauigkeit.",
+      items: {
+        type: "object",
+        properties: {
+          weekOffset: { type: "integer", description: "1, 2 oder 3" },
+          label: { type: "string" },
+          focus: { type: "string" },
+        },
+        required: ["weekOffset", "label", "focus"],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ["workouts"],
+  required: ["workouts", "currentPhase", "macroOutlook"],
   additionalProperties: false,
 } as const;
 
@@ -60,7 +89,9 @@ export async function generatePlanFromKnowledge(
         "- Nennt der Kontext feste, wiederkehrende Termine (z.B. \"Dienstag und Donnerstag Vereinstraining\") oder explizite Anweisungen, übernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.\n" +
         "- Berücksichtige die aktuelle Readiness/Erholung, letzte Trainings und anstehende Wettkämpfe (Taper!) — nicht nur generische Prinzipien.\n" +
         "- Beschreibt der Kontext nur Prinzipien oder Phasen, leite daraus konkrete Tageseinheiten ab, die zum sportwissenschaftlichen Framework passen.\n" +
-        "- Bleib nah am Kontext — erfinde nichts, was ihm klar widerspricht.",
+        "- Bleib nah am Kontext — erfinde nichts, was ihm klar widerspricht.\n" +
+        "- Bestimme zusätzlich selbst, in welcher Trainingsphase/welchem Block sich der Athlet gerade befindet (currentPhase) — anhand von Trainingslast/Form (TSB), den letzten Blöcken, Zielen und Wettkampf-Nähe, NICHT anhand einer starren 4-Wochen-Rotation. label kurz (z.B. 'Regenerationswoche', 'Grundlagenblock'), focus 1-2 Sätze warum.\n" +
+        "- Skizziere in macroOutlook grob (nur Label + Fokus, keine Tagesdetails) die 3 Wochen danach, konsistent mit dieser Phase und dem, was du über Ziele/Wettkämpfe des Athleten weisst.",
       output_config: { format: { type: "json_schema", schema: PLAN_SCHEMA } },
       messages: [
         {
@@ -76,9 +107,11 @@ export async function generatePlanFromKnowledge(
 
     const block = response.content.find((b) => b.type === "text");
     const raw = block && block.type === "text" ? block.text : "";
-    let parsed: { workouts?: ExtractedWorkout[] } | null = null;
+    let parsed: { workouts?: ExtractedWorkout[]; currentPhase?: PlanPhase; macroOutlook?: MacroOutlookWeek[] } | null = null;
     try {
-      parsed = raw ? (JSON.parse(raw) as { workouts?: ExtractedWorkout[] }) : null;
+      parsed = raw
+        ? (JSON.parse(raw) as { workouts?: ExtractedWorkout[]; currentPhase?: PlanPhase; macroOutlook?: MacroOutlookWeek[] })
+        : null;
     } catch (parseErr) {
       // Bewusst ausführlich loggen (nicht nur die Parse-Fehlermeldung): stop_reason
       // "max_tokens" + abgeschnittenes JSON würde sonst wie ein generischer Fehler
@@ -95,10 +128,13 @@ export async function generatePlanFromKnowledge(
       };
     }
     const workouts = parsed?.workouts ?? [];
+    const currentPhase = parsed?.currentPhase;
+    const macroOutlook = parsed?.macroOutlook ?? [];
 
-    return workouts.length > 0
-      ? { ok: true, workouts }
-      : { ok: false, error: "Es konnte kein Trainingsplan erstellt werden." };
+    if (workouts.length === 0 || !currentPhase) {
+      return { ok: false, error: "Es konnte kein Trainingsplan erstellt werden." };
+    }
+    return { ok: true, workouts, currentPhase, macroOutlook };
   } catch (err) {
     console.error("generatePlanFromKnowledge fehlgeschlagen:", err);
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler bei der Planerstellung." };

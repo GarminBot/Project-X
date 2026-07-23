@@ -55,7 +55,7 @@ export async function askCoach(userId: string, userText: string): Promise<string
   // ausführliche Begründung: sonst bricht ein einzelner leerer Verlaufs-
   // Eintrag jeden künftigen Coach-Aufruf).
   const history = rawHistory.filter((m) => m.content.trim().length > 0);
-  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile);
 
   await addCoachMessage(userId, "user", userText);
 

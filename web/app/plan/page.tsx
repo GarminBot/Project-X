@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { mesocyclePhase, raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
+import { raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
 import { clearCustomPlanAction, regeneratePlanNowAction } from "@/lib/actions";
 import { getExtendedPlan } from "@/lib/plan";
@@ -28,14 +28,8 @@ export default async function PlanPage() {
     redirect("/kennenlernen");
   }
 
-  const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
   const today = new Date().toISOString().slice(0, 10);
-  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(
-    user.sub,
-    profile.sport,
-    profile.level,
-    profile.mesocycleWeek,
-  );
+  const { plan, roughPlan, macroOutlook, isCustom, source, currentPhase: phase } = await getExtendedPlan(user.sub, profile);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -93,7 +87,8 @@ export default async function PlanPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-              {sportLabel(profile.sport)} · Zyklus-Woche {profile.mesocycleWeek}/4
+              {sportLabel(profile.sport)}
+              {profile.planPhaseLabel ? "" : ` · Zyklus-Woche ${profile.mesocycleWeek}/4`}
             </span>
             <div className="text-lg font-semibold">{phase.label}</div>
           </div>

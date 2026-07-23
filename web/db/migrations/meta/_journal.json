@@ -57,6 +57,13 @@
       "when": 1784799109063,
       "tag": "0007_magical_gravity",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1784802419361,
+      "tag": "0008_wild_nitro",
+      "breakpoints": true
     }
   ]
 }

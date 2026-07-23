@@ -4,7 +4,6 @@ import {
   LEVELS,
   raceStatus,
   SPORTS,
-  mesocyclePhase,
   type RacePriority,
 } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
@@ -48,15 +47,9 @@ export default async function ProfilPage({
     getMemoryEntries(user.sub),
   ]);
   const { error, saved } = await searchParams;
-  const { isCustom: hasCustomPlan, source: customPlanSource } = await getActivePlan(
-    user.sub,
-    profile.sport,
-    profile.level,
-    profile.mesocycleWeek,
-  );
+  const { isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await getActivePlan(user.sub, profile);
   const hasMessenger = connections.some((c) => c.provider === "telegram" || c.provider === "whatsapp");
   const cocktail = getCocktail(profile.sport, profile.level);
-  const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
   const today = new Date().toISOString().slice(0, 10);
 
   return (

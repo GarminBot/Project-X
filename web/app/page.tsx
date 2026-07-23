@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { mesocyclePhase, nextRace, raceStatus, sportLabel } from "@/lib/framework";
+import { nextRace, raceStatus, sportLabel } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
 import { getActivePlan } from "@/lib/plan";
 import { computeReadiness } from "@/lib/readiness";
@@ -72,14 +72,8 @@ export default async function Dashboard({
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
-  const { plan, isCustom: hasCustomPlan, source: customPlanSource } = await getActivePlan(
-    user.sub,
-    profile.sport,
-    profile.level,
-    profile.mesocycleWeek,
-  );
+  const { plan, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await getActivePlan(user.sub, profile);
   const todayWorkout = plan[0];
-  const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const sevenDaysAgo = new Date();
@@ -199,7 +193,8 @@ export default async function Dashboard({
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-surface-border bg-surface p-4">
         <div>
           <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-            {sportLabel(profile.sport)} · Zyklus-Woche {profile.mesocycleWeek}/4
+            {sportLabel(profile.sport)}
+            {profile.planPhaseLabel ? "" : ` · Zyklus-Woche ${profile.mesocycleWeek}/4`}
           </span>
           <div className="font-[family-name:var(--font-display)] text-lg font-medium">{phase.label}</div>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">{phase.focus}</p>

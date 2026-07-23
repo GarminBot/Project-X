@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     getRaces(user.sub),
     getMemoryEntries(user.sub),
   ]);
-  const { plan, isCustom, source } = await getActivePlan(user.sub, profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, isCustom, source } = await getActivePlan(user.sub, profile);
 
   const client = new Anthropic();
 
