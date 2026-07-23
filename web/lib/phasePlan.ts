@@ -9,7 +9,27 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 
-export type ExtractedWorkout = { date: string; day: string; title: string; detail: string };
+export type WatchTargetType = "heart_rate" | "power" | "pace";
+
+export type ExtractedWorkout = {
+  date: string;
+  day: string;
+  title: string;
+  detail: string;
+  // Watch-Push (lib/garminWorkouts.ts): der Coach entscheidet PRO EINHEIT,
+  // ob sie aufs Handgelenk gehört — nie pauschal. Ein fest verankertes
+  // Vereinstraining ("Fussballtraining (fix)") oder ein Ruhetag ist nie
+  // eligible; eine selbst designte strukturierte Lauf-/Rad-/Schwimmeinheit
+  // i.d.R. schon. watchTargetType/Min/Max nur gesetzt, wenn aus den
+  // Leistungsschwellen im Kontext ein sinnvolles Ziel ableitbar ist.
+  watchEligible: boolean;
+  watchSport?: "running" | "cycling" | "swimming";
+  watchDurationMinutes?: number;
+  watchTargetType?: WatchTargetType;
+  // Einheit je nach Typ: heart_rate = bpm, power = Watt, pace = Min/km.
+  watchTargetMin?: number;
+  watchTargetMax?: number;
+};
 export type PlanPhase = { label: string; focus: string };
 export type MacroOutlookWeek = { weekOffset: number; label: string; focus: string };
 
@@ -29,8 +49,22 @@ const PLAN_SCHEMA = {
           day: { type: "string", description: "Wochentag als Kürzel: Mo, Di, Mi, Do, Fr, Sa oder So" },
           title: { type: "string", description: "Kurztitel der Einheit, z.B. 'Schwelleneinheit' oder 'Ruhetag'" },
           detail: { type: "string", description: "Konkrete Ausführung (Umfang, Intensität, Struktur)" },
+          watchEligible: {
+            type: "boolean",
+            description:
+              "Soll diese Einheit als strukturiertes Workout auf die Garmin-Uhr gepusht werden? NUR true für selbst designte Lauf-/Rad-/Schwimm-Einheiten. IMMER false für Ruhetage, Krafttraining, und fest verankerte externe Termine (z.B. Vereinstraining, 'Fussballtraining (fix)') — die gehören nicht als Workout auf die Uhr.",
+          },
+          watchSport: { type: "string", enum: ["running", "cycling", "swimming"], description: "Nur wenn watchEligible true ist." },
+          watchDurationMinutes: { type: "number", description: "Gesamtdauer der Einheit in Minuten. Nur wenn watchEligible true ist." },
+          watchTargetType: {
+            type: "string",
+            enum: ["heart_rate", "power", "pace"],
+            description: "Nur setzen, wenn aus den Leistungsschwellen im Kontext (FTP/LTHR/Schwellenpace) ein sinnvolles Ziel ableitbar ist — sonst weglassen.",
+          },
+          watchTargetMin: { type: "number", description: "Untere Zielgrenze: bpm bei heart_rate, Watt bei power, Min/km bei pace." },
+          watchTargetMax: { type: "number", description: "Obere Zielgrenze, gleiche Einheit wie watchTargetMin." },
         },
-        required: ["date", "day", "title", "detail"],
+        required: ["date", "day", "title", "detail", "watchEligible"],
         additionalProperties: false,
       },
     },

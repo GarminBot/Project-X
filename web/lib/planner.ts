@@ -6,12 +6,22 @@
 
 import { getCocktail, hasStrengthSlot, mesocyclePhase, type Level, type MesocycleWeek, type Sport } from "./framework";
 
+// Watch-Felder nur gesetzt, wenn der Tag aus einer individuellen, vom Coach
+// erstellten Zeile stammt (siehe lib/plan.ts getActivePlan) — der generierte
+// Standardplan hat keine DB-Zeile und kann daher nie auf die Uhr gepusht
+// werden.
+export type WatchDayStatus = "none" | "pending_approval" | "pushed" | "push_failed";
+
 export type PlanDay = {
   date: string; // ISO
   day: string; // Mo, Di, ...
   title: string;
   detail: string;
   status: "heute" | "geplant";
+  id?: string;
+  watchEligible?: boolean;
+  watchStatus?: WatchDayStatus;
+  watchPushError?: string | null;
 };
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];

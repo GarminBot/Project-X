@@ -15,7 +15,7 @@ import {
   races as racesTable,
   users,
 } from "@/db/schema";
-import type { PerformanceSettings } from "@/db/schema";
+import type { PerformanceSettings, WatchPlan } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
 
 export type AthleteProfile = {
@@ -324,14 +324,58 @@ export async function getPlannedWorkouts(userId: string) {
   return db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, userId)).orderBy(plannedWorkouts.date);
 }
 
+export async function getPlannedWorkoutById(userId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, id)))
+    .limit(1);
+  return row;
+}
+
+// Für den Coach-Tool-Aufruf (lib/watchPushTool.ts): der Chat kennt nur das
+// Datum, keine interne Zeilen-ID.
+export async function getPlannedWorkoutByDate(userId: string, date: string) {
+  const [row] = await db
+    .select()
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)))
+    .limit(1);
+  return row;
+}
+
 export async function replacePlannedWorkouts(
   userId: string,
-  workouts: { date: string; day: string; title: string; detail: string; status: string; note?: string }[],
+  workouts: {
+    date: string;
+    day: string;
+    title: string;
+    detail: string;
+    status: string;
+    note?: string;
+    watchEligible?: boolean;
+    watchPlan?: WatchPlan | null;
+    watchStatus?: string;
+  }[],
 ) {
   await db.delete(plannedWorkouts).where(eq(plannedWorkouts.userId, userId));
   if (workouts.length > 0) {
     await db.insert(plannedWorkouts).values(workouts.map((w) => ({ userId, ...w })));
   }
+}
+
+// Setzt das Ergebnis eines Watch-Push-Versuchs (manuell auf /plan, automatisch
+// nach einer Regenerierung, oder über das Coach-Tool) — siehe lib/garminWorkouts.ts.
+export async function updateWatchPushResult(
+  id: string,
+  patch: {
+    watchStatus: string;
+    garminWorkoutId?: string | null;
+    garminScheduleId?: string | null;
+    watchPushError?: string | null;
+  },
+) {
+  await db.update(plannedWorkouts).set(patch).where(eq(plannedWorkouts.id, id));
 }
 
 export type MemoryEntry = {
@@ -405,6 +449,23 @@ export async function markConnectionSynced(userId: string, provider: ConnectionP
     .update(connectionsTable)
     .set({ lastSyncedAt: new Date() })
     .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)));
+}
+
+// Steuert, ob watch-eligible Einheiten nach einer Plan-Regenerierung
+// automatisch auf die Garmin-Uhr gepusht werden, oder erst nach manueller
+// Freigabe auf /plan warten (siehe lib/garminWorkouts.ts, /verbindungen).
+// Liegt in connections.meta statt einer eigenen Spalte — analog zu anderen
+// provider-spezifischen Zusatzfeldern (z.B. Telegram/WhatsApp-Linkdaten).
+export async function getGarminAutoPush(userId: string): Promise<boolean> {
+  const conn = await getConnection(userId, "garmin");
+  const meta = (conn?.meta as Record<string, unknown> | null) ?? null;
+  return meta?.autoPushWorkouts === true;
+}
+
+export async function setGarminAutoPush(userId: string, enabled: boolean): Promise<void> {
+  const conn = await getConnection(userId, "garmin");
+  const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}), autoPushWorkouts: enabled };
+  await upsertConnection(userId, "garmin", { meta });
 }
 
 export async function deleteConnection(userId: string, provider: ConnectionProvider) {

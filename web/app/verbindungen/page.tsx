@@ -7,9 +7,10 @@ import {
   syncOuraAction,
   syncStravaAction,
   syncWhoopAction,
+  updateGarminAutoPushAction,
 } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
-import { getConnections, type ConnectionProvider } from "@/lib/repo";
+import { getConnections, getGarminAutoPush, type ConnectionProvider } from "@/lib/repo";
 
 export const metadata = { title: "Verbindungen — AI-Coach" };
 
@@ -108,7 +109,7 @@ export default async function VerbindungenPage({
 }) {
   const user = await requireUser();
   const { linked, code, error, connected } = await searchParams;
-  const connections = await getConnections(user.sub);
+  const [connections, garminAutoPush] = await Promise.all([getConnections(user.sub), getGarminAutoPush(user.sub)]);
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
 
   const botUsername = linked === "telegram" ? process.env.TELEGRAM_BOT_USERNAME : undefined;
@@ -345,6 +346,26 @@ export default async function VerbindungenPage({
                   className="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90"
                 >
                   Verbinden
+                </button>
+              </form>
+            )}
+
+            {p.id === "garmin" && connection && (
+              <form action={updateGarminAutoPushAction} className="flex flex-wrap items-center gap-2 border-t border-surface-border pt-3 text-xs text-zinc-500">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" name="garminAutoPush" defaultChecked={garminAutoPush} className="accent-brand" />
+                  Trainings automatisch auf die Uhr pushen
+                </label>
+                <span className="text-zinc-400">
+                  {garminAutoPush
+                    ? "Aktiv: neue Einheiten landen direkt auf der Uhr."
+                    : "Aus: neue Einheiten warten auf /plan auf deine Freigabe."}
+                </span>
+                <button
+                  type="submit"
+                  className="ml-auto rounded-full border border-surface-border px-3 py-1 font-medium text-zinc-600 hover:border-brand hover:text-brand dark:text-zinc-400"
+                >
+                  Speichern
                 </button>
               </form>
             )}

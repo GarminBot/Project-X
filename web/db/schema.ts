@@ -69,6 +69,16 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   planMacroOutlook: jsonb("plan_macro_outlook").$type<{ weekOffset: number; label: string; focus: string }[]>(),
 });
 
+// Watch-Push (lib/garminWorkouts.ts): die strukturierte Grundlage für ein auf
+// die Garmin-Uhr gepushtes Workout — getrennt vom freien Prosa-Text in
+// planned_workouts.detail. sport ist auf die drei von garmin-connect-sdk
+// unterstützten Werte begrenzt.
+export type WatchPlan = {
+  sport: "running" | "cycling" | "swimming";
+  durationMinutes: number;
+  target?: { type: "heart_rate" | "power" | "pace"; min: number; max: number };
+};
+
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };
 export type PerformanceSettings = {
   ftpWatts?: number;
@@ -178,6 +188,21 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   detail: text("detail").notNull().default(""),
   status: text("status").notNull(),
   note: text("note"),
+  // Watch-Push (lib/garminWorkouts.ts): watchEligible entscheidet der Coach
+  // selbst pro Tageseinheit bei der Plan-Erstellung (lib/phasePlan.ts) — NIE
+  // pauschal alles, z.B. ein fest verankertes Vereinstraining ("Fussball-
+  // training (fix)") ist nie watch-eligible, eine vom Coach selbst designte
+  // strukturierte Einheit i.d.R. schon. watchPlan enthält die für den
+  // Watch-Push nötige Struktur (Sportart + Dauer + optionales Ziel), getrennt
+  // vom freien Prosa-Text in detail. watchStatus verfolgt den tatsächlichen
+  // Sync-Zustand — "auf der Uhr" darf in der UI NUR bei "pushed" stehen,
+  // nicht schon, weil ein Plan überhaupt individuell ist.
+  watchEligible: boolean("watch_eligible").notNull().default(false),
+  watchPlan: jsonb("watch_plan").$type<WatchPlan>(),
+  watchStatus: text("watch_status").notNull().default("none"), // "none" | "pending_approval" | "pushed" | "push_failed"
+  garminWorkoutId: text("garmin_workout_id"),
+  garminScheduleId: text("garmin_schedule_id"),
+  watchPushError: text("watch_push_error"),
 });
 
 // Strukturiertes Gedächtnis (nach Vorbild von Claude.ai-Memory) statt eines

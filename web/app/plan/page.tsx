@@ -1,7 +1,12 @@
 import { redirect } from "next/navigation";
 import { raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
-import { clearCustomPlanAction, regeneratePlanNowAction } from "@/lib/actions";
+import {
+  clearCustomPlanAction,
+  pushWorkoutToWatchAction,
+  regeneratePlanNowAction,
+  removeWorkoutFromWatchAction,
+} from "@/lib/actions";
 import { getExtendedPlan } from "@/lib/plan";
 import type { PlanDay } from "@/lib/planner";
 import { getAthleteProfile, getRaces } from "@/lib/repo";
@@ -99,9 +104,7 @@ export default async function PlanPage() {
       <section>
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Nächste 7 Tage</h2>
-          <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand">
-            genau{isCustom ? " · auf der Uhr" : ""}
-          </span>
+          <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand">genau</span>
         </div>
         <ul className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
           {plan.map((w) => (
@@ -121,6 +124,71 @@ export default async function PlanPage() {
                   </span>
                 </div>
                 {w.detail && <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{w.detail}</p>}
+
+                {/* Watch-Status NUR wenn der Coach diese Einheit als
+                    strukturiertes Uhr-Workout vorgesehen hat — nie pauschal,
+                    z.B. ein fest verankertes Vereinstraining bekommt hier
+                    keinen Badge/Button. "Auf der Uhr" steht nur, wenn der
+                    Push tatsächlich erfolgreich war (watchStatus "pushed"). */}
+                {w.watchEligible && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {w.watchStatus === "pushed" ? (
+                      <>
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                          ⌚ Auf der Uhr
+                        </span>
+                        {w.watchPushError && (
+                          <span className="text-[11px] text-rose-600 dark:text-rose-400">
+                            Entfernen fehlgeschlagen: {w.watchPushError}
+                          </span>
+                        )}
+                        {w.id && (
+                          <>
+                            <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
+                              <button type="submit" className="text-[11px] text-zinc-500 underline hover:text-brand">
+                                Erneut pushen
+                              </button>
+                            </form>
+                            <form action={removeWorkoutFromWatchAction.bind(null, w.id)}>
+                              <button type="submit" className="text-[11px] text-zinc-500 underline hover:text-brand">
+                                Von der Uhr entfernen
+                              </button>
+                            </form>
+                          </>
+                        )}
+                      </>
+                    ) : w.watchStatus === "push_failed" ? (
+                      <>
+                        <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+                          ⚠️ Push fehlgeschlagen
+                        </span>
+                        {w.watchPushError && (
+                          <span className="text-[11px] text-rose-600 dark:text-rose-400">{w.watchPushError}</span>
+                        )}
+                        {w.id && (
+                          <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
+                            <button type="submit" className="text-[11px] text-brand underline hover:opacity-80">
+                              Erneut versuchen
+                            </button>
+                          </form>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+                          Bereit für die Uhr
+                        </span>
+                        {w.id && (
+                          <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
+                            <button type="submit" className="text-[11px] text-brand underline hover:opacity-80">
+                              Jetzt auf die Uhr pushen
+                            </button>
+                          </form>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             </li>
           ))}

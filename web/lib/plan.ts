@@ -9,11 +9,13 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { buildAthleteContext } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
+import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
 import { generatePlanFromKnowledge } from "./phasePlan";
 import { generateWeekPlan, type PlanDay } from "./planner";
 import {
   getActivities,
   getAthleteProfile,
+  getGarminAutoPush,
   getHealthMetrics,
   getMemoryEntries,
   getPlannedWorkouts,
@@ -65,6 +67,10 @@ export async function getActivePlan(userId: string, profile: PhaseProfileFields)
       title: w.title,
       detail: w.detail,
       status: w.date === today ? "heute" : "geplant",
+      id: w.id,
+      watchEligible: w.watchEligible,
+      watchStatus: w.watchStatus as PlanDay["watchStatus"],
+      watchPushError: w.watchPushError,
     }));
     return { plan, isCustom: true, source: sorted[0]?.note ?? null, currentPhase };
   }
@@ -125,12 +131,13 @@ export type PlanRegenerationResult = { ok: true } | { ok: false; error: string }
 // lib/chatbot.ts, über das update_training_plan-Tool). So bestimmt die KI
 // die Planung, nicht nur eine feste Sport/Level-Formel.
 export async function regeneratePlanFromFullContext(userId: string, source: string): Promise<PlanRegenerationResult> {
-  const [profile, activities, healthDays, races, memory] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, oldWorkouts] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
     getHealthMetrics(userId),
     getRaces(userId),
     getMemoryEntries(userId),
+    getPlannedWorkouts(userId),
   ]);
   const today = new Date().toISOString().slice(0, 10);
   const { plan: currentPlan, roughPlan, macroOutlook, isCustom, source: currentSource } = await getExtendedPlan(userId, profile);
@@ -159,6 +166,16 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
     return result;
   }
 
+  // Alte Uhr-Einträge MÜSSEN entfernt werden, BEVOR replacePlannedWorkouts die
+  // Zeilen (und damit garminWorkoutId/garminScheduleId) löscht — sonst wären
+  // sie unwiederbringlich verwaist. Best effort: ein liegen gebliebener
+  // Uhr-Eintrag ist kein Grund, die Regenerierung scheitern zu lassen.
+  try {
+    await removeStaleWatchEntries(userId, oldWorkouts);
+  } catch (err) {
+    console.error(`regeneratePlanFromFullContext: removeStaleWatchEntries fehlgeschlagen für User ${userId}:`, err);
+  }
+
   try {
     await replacePlannedWorkouts(
       userId,
@@ -169,6 +186,21 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
         detail: w.detail,
         status: w.date === today ? "heute" : "geplant",
         note: source,
+        watchEligible: w.watchEligible,
+        watchPlan:
+          w.watchEligible && w.watchSport && w.watchDurationMinutes
+            ? {
+                sport: w.watchSport,
+                durationMinutes: w.watchDurationMinutes,
+                ...(w.watchTargetType && w.watchTargetMin != null && w.watchTargetMax != null
+                  ? { target: { type: w.watchTargetType, min: w.watchTargetMin, max: w.watchTargetMax } }
+                  : {}),
+              }
+            : null,
+        // "pending_approval" statt "pushed", auch wenn Auto-Push aktiv ist —
+        // der eigentliche Push passiert danach separat (pushEligibleWorkoutsToWatch)
+        // und setzt den Status erst nach echtem Erfolg um.
+        watchStatus: w.watchEligible ? "pending_approval" : "none",
       })),
     );
   } catch (err) {
@@ -183,6 +215,18 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
   }
 
   await recordRegenerationOutcome(userId, null, result.currentPhase, result.macroOutlook);
+
+  // Auto-Push, falls der Nutzer das auf /verbindungen aktiviert hat — best
+  // effort, ein Fehlschlag hier darf die Regenerierung selbst nicht
+  // rückgängig machen (der Plan-Inhalt ist bereits gespeichert).
+  try {
+    if (await getGarminAutoPush(userId)) {
+      await pushEligibleWorkoutsToWatch(userId);
+    }
+  } catch (err) {
+    console.error(`regeneratePlanFromFullContext: Auto-Push fehlgeschlagen für User ${userId}:`, err);
+  }
+
   return { ok: true };
 }
 

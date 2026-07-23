@@ -43,7 +43,7 @@ const ACTIVITY_SYNC_LOOKBACK_DAYS = 90;
 // fehlende Tage über die Zeit ohnehin auf.
 const HEALTH_DAILY_LOOKBACK_DAYS = 7;
 
-class DbTokenStorage implements TokenStorage {
+export class DbTokenStorage implements TokenStorage {
   constructor(
     private userId: string,
     private email?: string,
@@ -117,12 +117,24 @@ function toIsoDate(value: string | undefined | null): string | null {
   return m ? m[0] : null;
 }
 
-export async function syncGarminForUser(userId: string): Promise<void> {
+// Gemeinsamer Session-Restore für alle Garmin-Aufrufer (Sync UND Watch-Push,
+// siehe lib/garminWorkouts.ts) — ein abgelaufenes Token liefert überall
+// dieselbe verständliche Fehlermeldung statt einer rohen SDK-Exception.
+export async function restoreGarminSession(userId: string): Promise<{ sdk: GarminConnectSDK } | { error: string }> {
   const sdk = new GarminConnectSDK({ storage: new DbTokenStorage(userId) });
   const restored = await sdk.restoreSession();
   if (!restored) {
-    throw new Error("Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden.");
+    return { error: "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden." };
   }
+  return { sdk };
+}
+
+export async function syncGarminForUser(userId: string): Promise<void> {
+  const restoredSession = await restoreGarminSession(userId);
+  if ("error" in restoredSession) {
+    throw new Error(restoredSession.error);
+  }
+  const { sdk } = restoredSession;
 
   const since = new Date();
   since.setDate(since.getDate() - ACTIVITY_SYNC_LOOKBACK_DAYS);

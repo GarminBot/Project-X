@@ -64,6 +64,13 @@
       "when": 1784802419361,
       "tag": "0008_wild_nitro",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1784823954301,
+      "tag": "0009_massive_starjammers",
+      "breakpoints": true
     }
   ]
 }

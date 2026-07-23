@@ -15,12 +15,16 @@ import {
   deleteHealthMetricsBySource,
   deleteMemoryEntry,
   type ConnectionProvider,
+  getPlannedWorkoutById,
+  getPlannedWorkouts,
   replacePlannedWorkouts,
   resetCoachKnowledge,
+  setGarminAutoPush,
   updateAthleteProfile,
   upsertConnection,
 } from "./repo";
 import { connectGarminForUser, syncGarminForUser } from "./garminConnect";
+import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
 import { syncAllProviders, syncOuraForUser, syncStravaForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 
@@ -320,6 +324,15 @@ export async function deleteMemoryEntryAction(id: string) {
 // individuelle Phasenplan (planned_workouts) geleert wird.
 export async function clearCustomPlanAction() {
   const user = await requireUser();
+  // Uhr-Einträge der bisherigen Zeilen entfernen, BEVOR sie gelöscht werden
+  // (danach wären garminWorkoutId/garminScheduleId weg) — best effort, siehe
+  // lib/plan.ts regeneratePlanFromFullContext für dasselbe Muster.
+  const oldWorkouts = await getPlannedWorkouts(user.sub);
+  try {
+    await removeStaleWatchEntries(user.sub, oldWorkouts);
+  } catch (err) {
+    console.error(`clearCustomPlanAction: removeStaleWatchEntries fehlgeschlagen für User ${user.sub}:`, err);
+  }
   await replacePlannedWorkouts(user.sub, []);
   // Auch die vom Coach zuletzt bestimmte Phase zurücksetzen — sonst bliebe
   // nach der Rückkehr zum Standardplan ein veralteter AI-Phasen-Titel stehen,
@@ -339,6 +352,49 @@ export async function regeneratePlanNowAction() {
   const user = await requireUser();
   deferPlanRegeneration(user.sub, "manuell auf /plan angestossen");
   revalidatePath("/plan");
+}
+
+// Manueller Einzel-Push/-Entfernen einer Tageseinheit auf /plan (siehe
+// lib/garminWorkouts.ts) — das Ergebnis (Erfolg oder Fehler) wird direkt auf
+// der Zeile selbst sichtbar (watchStatus/watchPushError), kein Redirect mit
+// Query-Fehler nötig, dasselbe Muster wie plan_last_regeneration_error.
+export async function pushWorkoutToWatchAction(workoutId: string) {
+  const user = await requireUser();
+  const workout = await getPlannedWorkoutById(user.sub, workoutId);
+  if (workout?.watchEligible && workout.watchPlan) {
+    await pushWorkoutToWatch(user.sub, {
+      id: workout.id,
+      title: workout.title,
+      date: workout.date,
+      watchPlan: workout.watchPlan,
+    });
+  }
+  revalidatePath("/plan");
+}
+
+export async function removeWorkoutFromWatchAction(workoutId: string) {
+  const user = await requireUser();
+  const workout = await getPlannedWorkoutById(user.sub, workoutId);
+  if (workout) {
+    await removeWorkoutFromWatch(user.sub, {
+      id: workout.id,
+      garminWorkoutId: workout.garminWorkoutId,
+      garminScheduleId: workout.garminScheduleId,
+    });
+  }
+  revalidatePath("/plan");
+}
+
+// Garmin-Verbindungseinstellung (/verbindungen): watch-eligible Einheiten
+// nach jeder Plan-Regenerierung automatisch pushen, oder erst nach manueller
+// Freigabe auf /plan (siehe repo.ts getGarminAutoPush, lib/plan.ts
+// regeneratePlanFromFullContext). Default aus, da dies das echte Garmin-
+// Konto über die unoffizielle Anbindung mutiert (siehe lib/garminConnect.ts).
+export async function updateGarminAutoPushAction(formData: FormData) {
+  const user = await requireUser();
+  const enabled = formData.get("garminAutoPush") === "on";
+  await setGarminAutoPush(user.sub, enabled);
+  revalidatePath("/verbindungen");
 }
 
 // Bestätigung liegt beim Client (components/ResetCoachButton.tsx, window.confirm)

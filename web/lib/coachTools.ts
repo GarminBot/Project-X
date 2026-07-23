@@ -14,8 +14,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { PLAN_TOOL, executePlanTool } from "./planTool";
 import { PERFORMANCE_TOOL, executePerformanceTool, type PerformanceToolInput } from "./performanceTool";
+import { WATCH_PUSH_TOOL, executeWatchPushTool, type WatchPushToolInput } from "./watchPushTool";
 
-export const COACH_TOOLS: Anthropic.Tool[] = [PLAN_TOOL, PERFORMANCE_TOOL];
+export const COACH_TOOLS: Anthropic.Tool[] = [PLAN_TOOL, PERFORMANCE_TOOL, WATCH_PUSH_TOOL];
 
 export async function dispatchCoachTool(
   userId: string,
@@ -28,6 +29,9 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === PERFORMANCE_TOOL.name) {
       return await executePerformanceTool(userId, toolUse.input as PerformanceToolInput);
+    }
+    if (toolUse.name === WATCH_PUSH_TOOL.name) {
+      return await executeWatchPushTool(userId, toolUse.input as WatchPushToolInput);
     }
     return `Unbekanntes Tool "${toolUse.name}" — nichts unternommen.`;
   } catch (err) {
