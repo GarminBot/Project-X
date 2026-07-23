@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { mesocyclePhase, raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
 import { clearCustomPlanAction } from "@/lib/actions";
-import { getActivePlan } from "@/lib/plan";
+import { getExtendedPlan } from "@/lib/plan";
 import type { PlanDay } from "@/lib/planner";
 import { getAthleteProfile, getRaces } from "@/lib/repo";
 
@@ -29,7 +29,12 @@ export default async function PlanPage() {
 
   const phase = mesocyclePhase(profile.mesocycleWeek, profile.level);
   const today = new Date().toISOString().slice(0, 10);
-  const { plan, isCustom, source } = await getActivePlan(user.sub, profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(
+    user.sub,
+    profile.sport,
+    profile.level,
+    profile.mesocycleWeek,
+  );
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -63,7 +68,12 @@ export default async function PlanPage() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Nächste 7 Tage</h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Nächste 7 Tage</h2>
+          <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand">
+            genau{isCustom ? " · auf der Uhr" : ""}
+          </span>
+        </div>
         <ul className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
           {plan.map((w) => (
             <li
@@ -87,6 +97,54 @@ export default async function PlanPage() {
           ))}
         </ul>
       </section>
+
+      {roughPlan.length > 0 && (
+        <section>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Tage 8–14</h2>
+            <span className="rounded-full bg-zinc-500/10 px-2 py-0.5 text-[11px] font-medium text-zinc-500">
+              grob · noch nicht auf der Uhr
+            </span>
+          </div>
+          <ul className="overflow-hidden rounded-2xl border border-dashed border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+            {roughPlan.map((w) => (
+              <li
+                key={w.date}
+                className="flex items-start gap-4 border-b border-dashed border-zinc-100 px-4 py-3 text-zinc-600 last:border-0 dark:border-zinc-800 dark:text-zinc-400"
+              >
+                <div className="w-10 shrink-0 pt-0.5 text-center">
+                  <div className="text-xs font-semibold uppercase text-zinc-400">{w.day}</div>
+                  <div className="text-xs text-zinc-400">{w.date.slice(8)}.</div>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="font-medium">{w.title}</span>
+                  {w.detail && <p className="mt-0.5 text-sm">{w.detail}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {macroOutlook.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Ausblick bis 4 Wochen</h2>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {macroOutlook.map((w) => (
+              <li
+                key={w.weekOffset}
+                className="rounded-xl border border-dashed border-zinc-200 bg-white p-3 text-sm dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+                  {w.weekOffset === 0 ? "Diese Woche" : `In ${w.weekOffset} Woche${w.weekOffset > 1 ? "n" : ""}`}
+                </div>
+                <div className="font-medium">{w.label}</div>
+                <p className="mt-0.5 text-xs text-zinc-500">{w.focus}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {races.length > 0 && (
         <section>

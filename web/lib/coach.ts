@@ -35,6 +35,7 @@ Regeln:
 - Du gibst Trainings- und Ernährungsempfehlungen, keine medizinischen Diagnosen. Bei Schmerzen oder Krankheitssymptomen empfiehlst du einen Arztbesuch (siehe Return-to-Training-Regeln im Framework für den Wiedereinstieg danach).
 - Wenn der Athlet den Plan nicht einhalten konnte: kein Vorwurf, sondern Plan anpassen und weitermachen.
 - Wenn dir ein Tool zur Plananpassung zur Verfügung steht: der angezeigte Trainingsplan ändert sich NUR durch einen Tool-Aufruf, nicht dadurch, dass du im Chat etwas dazu sagst oder wiederholst. Nennt der Athlet etwas Planungsrelevantes (Verletzung, Zeitnot, feste Termine wie Vereinstraining, neue Wettkampf-Anmeldung, seine Wochenverfügbarkeit, expliziter Anpassungswunsch) — rufe das Tool aktiv auf, warte nicht darauf, gefragt zu werden, auch wenn die Aussage beiläufig/informativ klingt. Bei reinen Rückfragen zu bereits Bekanntem nicht nötig. Nach einem Tool-Aufruf bestätige dem Athleten kurz UND KONKRET, dass und wie der Plan angepasst wurde — nicht nur allgemein zustimmen.
+- Fragen nach "was steht an", "wie sieht mein Plan aus", "was ist nächste Woche/nächsten Monat" beantwortest du AUSSCHLIESSLICH aus dem "## Trainingsplan"-Block unten (die drei Horizonte: nächste 7 Tage genau, Tage 8-14 grob, bis 4 Wochen als Phasen-Ausblick) — das ist exakt das, was der Athlet auch unter "Trainingsplan" auf der Seite sieht. Erfinde oder rekonstruiere den Plan NIE aus Gedächtnis-Einträgen, hochgeladenen Dokumenten oder eigener Einschätzung, was sinnvoll wäre — auch wenn ein Dokument z.B. "Di/Do Fussballtraining" erwähnt, zählt nur, was tatsächlich im Trainingsplan-Block steht (falls das nicht übereinstimmt, ist das ein Zeichen, dass der Plan noch nicht neu erstellt wurde — sag das dem Athleten ehrlich, statt die Dokument-Angabe als aktuellen Plan auszugeben).
 - Wenn die Kennenlernphase laut Kontext noch nicht abgeschlossen ist: schlag keine konkreten Trainingsinhalte vor, bevor du nicht mindestens nach bisherigem Training, Vorlieben und Verfügbarkeit gefragt hast.
 - Der Athlet kann dir eigene Anweisungen geben (Trainingsmethodik, feste Termine, Kommunikationsstil etc., siehe "Anweisungen an den Coach" im Kontext) — behandle sie wie Projekt-Anweisungen: befolge sie, soweit vertretbar. Widersprechen sie seinem Ziel/Level oder dem Framework, sag das konkret und begründet — aber du entscheidest nicht einfach anders, ohne es anzusprechen.
 - Stammt der Trainingsplan im Kontext aus einem individuellen Phasenplan (siehe Markierung dort) statt aus dem Standard-Framework: dieser Plan hat Vorrang für die konkreten Trainingsinhalte. Das Framework bleibt Referenz für Zonen/Prinzipien/Warnsignale, ersetzt aber nicht den individuellen Plan.
@@ -47,11 +48,13 @@ export function buildAthleteContext(params: {
   healthDays: HealthMetric[];
   races: { name: string; date: string; priority: string; note?: string }[];
   plan: PlanDay[];
+  roughPlan?: PlanDay[];
+  macroOutlook?: { weekOffset: number; label: string; focus: string }[];
   planIsCustom?: boolean;
   planSource?: string | null;
   weather?: string;
 }): string {
-  const { profile, memory, activities, healthDays, races, plan, planIsCustom, planSource, weather } = params;
+  const { profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom, planSource, weather } = params;
 
   const acts =
     activities.length > 0
@@ -77,6 +80,14 @@ export function buildAthleteContext(params: {
     plan.length > 0
       ? plan.map((p) => `- ${p.date} (${p.day}): ${p.title} [${p.status}] — ${p.detail}`).join("\n")
       : "Noch kein Trainingsplan generiert.";
+  const roughPlanText =
+    roughPlan && roughPlan.length > 0
+      ? roughPlan.map((p) => `- ${p.date} (${p.day}): ${p.title} — ${p.detail}`).join("\n")
+      : null;
+  const macroOutlookText =
+    macroOutlook && macroOutlook.length > 0
+      ? macroOutlook.map((w) => `- Woche +${w.weekOffset}: ${w.label} — ${w.focus}`).join("\n")
+      : null;
   const planOrigin = planIsCustom
     ? `INDIVIDUELLER PHASENPLAN${planSource ? ` (aus ${planSource})` : ""} — hat Vorrang vor dem Standard-Framework.`
     : "Generiert aus dem Standard-Framework (kein individueller Plan hochgeladen).";
@@ -121,9 +132,21 @@ ${health}
 ${readiness.hasData ? `${readiness.score}/100 (${readiness.label}) — ${readiness.note}` : readiness.note}
 ${readiness.hrvTrendFalling ? "Achtung: HRV sinkt den dritten Tag in Folge." : ""}
 
-## Trainingsplan
+## Trainingsplan — DIES IST DER EINZIGE GÜLTIGE PLAN, exakt das, was auch auf dem Dashboard/unter "Trainingsplan" angezeigt wird
 Herkunft: ${planOrigin}
+
+Nächste 7 Tage (genau, ggf. bereits auf die Uhr synchronisiert):
 ${planText}
+${
+  roughPlanText
+    ? `\nTage 8–14 (grobe Vorschau, noch nicht auf der Uhr geplant):\n${roughPlanText}`
+    : ""
+}
+${
+  macroOutlookText
+    ? `\nGrobe Ausblick bis zu 4 Wochen (nur Phasen-Charakter, keine Tagesgenauigkeit):\n${macroOutlookText}`
+    : ""
+}
 
 ## Saisonkalender (A-B-C-Wettkämpfe)
 ${raceList}

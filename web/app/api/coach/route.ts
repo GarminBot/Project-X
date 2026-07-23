@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
-import { getActivePlan } from "@/lib/plan";
+import { getExtendedPlan } from "@/lib/plan";
 import { executePlanTool, PLAN_TOOL } from "@/lib/planTool";
 import {
   addCoachMessage,
@@ -79,9 +79,9 @@ export async function POST(req: Request) {
     revalidatePath("/profil");
   }
 
-  const [memory, { plan, isCustom, source }] = await Promise.all([
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source }] = await Promise.all([
     getMemoryEntries(user.sub),
-    getActivePlan(user.sub, profile.sport, profile.level, profile.mesocycleWeek),
+    getExtendedPlan(user.sub, profile.sport, profile.level, profile.mesocycleWeek),
   ]);
 
   if (lastUserMessage) {
@@ -142,7 +142,7 @@ export async function POST(req: Request) {
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
     },
     {
       role: "assistant",

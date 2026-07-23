@@ -6,7 +6,7 @@
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
 import { buildAthleteContext } from "./coach";
-import type { Level, Sport } from "./framework";
+import { mesocyclePhase, type Level, type MesocycleWeek, type Sport } from "./framework";
 import { generatePlanFromKnowledge } from "./phasePlan";
 import { generateWeekPlan, type PlanDay } from "./planner";
 import {
@@ -20,6 +20,12 @@ import {
 } from "./repo";
 
 export type ActivePlan = { plan: PlanDay[]; isCustom: boolean; source: string | null };
+
+function shiftDateStr(iso: string, days: number): string {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 export async function getActivePlan(
   userId: string,
@@ -50,6 +56,46 @@ export async function getActivePlan(
   return { plan: generateWeekPlan(sport, level, mesocycleWeek), isCustom: false, source: null };
 }
 
+export type MacroWeekOutlook = { weekOffset: number; weekNumber: MesocycleWeek; label: string; focus: string };
+export type ExtendedPlan = ActivePlan & { roughPlan: PlanDay[]; macroOutlook: MacroWeekOutlook[] };
+
+// Erweitert getActivePlan() um zwei weitere Horizonte — genutzt von /plan
+// und buildAthleteContext (lib/coach.ts), damit Dashboard, Trainingsplan-
+// Seite UND Coach-Chat exakt dieselben drei Zeiträume sehen:
+// - plan (0-6 Tage): GENAU, wird ggf. auf die Uhr gepusht (lib/garminWorkouts.ts)
+// - roughPlan (7-13 Tage): GROB, nur in der App sichtbar, nicht auf der Uhr
+// - macroOutlook (bis zu 4 Wochen): SEHR grob, aus der Mesozyklus-Phase
+//   abgeleitet (lib/framework.ts), keine Tagesgenauigkeit
+export async function getExtendedPlan(
+  userId: string,
+  sport: Sport,
+  level: Level,
+  mesocycleWeek: MesocycleWeek,
+): Promise<ExtendedPlan> {
+  const today = new Date().toISOString().slice(0, 10);
+  const precise = await getActivePlan(userId, sport, level, mesocycleWeek);
+
+  const roughStart = shiftDateStr(today, 7);
+  const roughEnd = shiftDateStr(today, 13);
+  const custom = await getPlannedWorkouts(userId);
+  const roughCustom = custom.filter((w) => w.date >= roughStart && w.date <= roughEnd);
+
+  const roughPlan: PlanDay[] =
+    roughCustom.length > 0
+      ? [...roughCustom]
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map((w) => ({ date: w.date, day: w.day, title: w.title, detail: w.detail, status: "geplant" as const }))
+      : generateWeekPlan(sport, level, mesocycleWeek, roughStart);
+
+  const macroOutlook: MacroWeekOutlook[] = [0, 1, 2, 3].map((offset) => {
+    const weekNumber = (((mesocycleWeek - 1 + offset) % 4) + 1) as MesocycleWeek;
+    const phase = mesocyclePhase(weekNumber, level);
+    return { weekOffset: offset, weekNumber, label: phase.label, focus: phase.focus };
+  });
+
+  return { ...precise, roughPlan, macroOutlook };
+}
+
 export type PlanRegenerationResult = { ok: true } | { ok: false; error: string };
 
 // Lässt den Coach den Plan aus ALLEM neu erstellen, was er über den
@@ -69,7 +115,7 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
     getMemoryEntries(userId),
   ]);
   const today = new Date().toISOString().slice(0, 10);
-  const { plan: currentPlan, isCustom, source: currentSource } = await getActivePlan(
+  const { plan: currentPlan, roughPlan, macroOutlook, isCustom, source: currentSource } = await getExtendedPlan(
     userId,
     profile.sport,
     profile.level,
@@ -83,6 +129,8 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
     healthDays,
     races,
     plan: currentPlan,
+    roughPlan,
+    macroOutlook,
     planIsCustom: isCustom,
     planSource: currentSource,
   });

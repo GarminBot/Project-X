@@ -10,7 +10,7 @@
 // offizielle OAuth2/PKCE-Verfahren (lib/garmin.ts) bleibt ungenutzt liegen,
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
-import { getActivePlan } from "./plan";
+import { getExtendedPlan } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
 import {
@@ -185,7 +185,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     repo.getRaces(userId),
     getMemoryEntries(userId),
   ]);
-  const { plan, isCustom, source } = await getActivePlan(userId, profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile.sport, profile.level, profile.mesocycleWeek);
   const weather = weatherToText(await getWeather(profile.city));
   const client = new Anthropic();
 
@@ -199,7 +199,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
           {
             role: "user",
             content:
-              `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>\n\n` +
+              `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>\n\n` +
               `Der Athlet hat gerade folgendes Training absolviert: "${activity.title}" am ${activity.date}, ${activity.distanceKm} km, ${activity.durationMin} Min${activity.avgHr ? `, Ø Puls ${activity.avgHr}` : ""} (Quelle: ${activity.source}). ` +
               "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan/Readiness), und worauf soll der Athlet jetzt achten (z.B. Ernährung, Flüssigkeit, Dehnen/Regeneration)? Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
           },

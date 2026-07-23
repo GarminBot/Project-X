@@ -29,6 +29,7 @@ import {
   GarminMfaRequiredError,
   GarminBotChallengeError,
   GarminRateLimitError,
+  GarminValidationError,
   type GarminTokens,
   type TokenStorage,
 } from "garmin-connect-sdk";
@@ -174,18 +175,31 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   // die der Nutzer nicht einsehen kann.
   const healthErrors: string[] = [];
 
-  try {
-    const sleepRange = await sdk.sleep.getSleepRange(healthSince, new Date());
-    for (const day of sleepRange) {
-      const date = toIsoDate(day.dailySleepDTO?.calendarDate);
+  // getSleepRange() ruft intern EINEN Promise.all über alle Tage auf — ein
+  // einzelner Tag ohne valide Daten hätte sonst die komplette Serie
+  // verworfen (auch die Tage, für die echte Daten da wären). Deshalb hier
+  // Tag für Tag einzeln, mit eigenem try/catch pro Tag.
+  for (let i = 0; i < HEALTH_DAILY_LOOKBACK_DAYS; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const iso = d.toISOString().slice(0, 10);
+    try {
+      const day = await sdk.sleep.getDailySleep(d);
+      const date = toIsoDate(day.dailySleepDTO?.calendarDate) ?? iso;
       const seconds = day.dailySleepDTO?.sleepTimeSeconds;
-      if (date && seconds != null) entry(date).sleepHours = Math.round((seconds / 3600) * 10) / 10;
+      if (seconds != null) entry(date).sleepHours = Math.round((seconds / 3600) * 10) / 10;
+    } catch (err) {
+      if (err instanceof GarminValidationError) {
+        // Sehr wahrscheinlich ein zu strenges/abweichendes Antwortformat für
+        // Tage ohne Schlafdaten (z.B. Uhr nicht getragen) — kein Nutzer-
+        // sichtbarer Fehler, aber die genauen Pfade werden geloggt, falls es
+        // doch ein Mapping-Bug ist.
+        console.error(`syncGarminForUser: Schlaf-Validierung fehlgeschlagen für User ${userId} (${iso}): ${err.issues.join(", ")}`);
+      } else {
+        healthErrors.push(`Schlaf ${iso}: ${err instanceof Error ? err.message : String(err)}`);
+        console.error(`syncGarminForUser: Schlafdaten fehlgeschlagen für User ${userId} (${iso}):`, err);
+      }
     }
-    if (sleepRange.length === 0) console.error(`syncGarminForUser: Schlaf-Zeitraum leer für User ${userId}.`);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    healthErrors.push(`Schlaf: ${msg}`);
-    console.error(`syncGarminForUser: Schlafdaten fehlgeschlagen für User ${userId}:`, err);
   }
 
   try {
@@ -207,9 +221,12 @@ export async function syncGarminForUser(userId: string): Promise<void> {
       );
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    healthErrors.push(`Body Battery: ${msg}`);
-    console.error(`syncGarminForUser: Body-Battery fehlgeschlagen für User ${userId}:`, err);
+    if (err instanceof GarminValidationError) {
+      console.error(`syncGarminForUser: Body-Battery-Validierung fehlgeschlagen für User ${userId}: ${err.issues.join(", ")}`);
+    } else {
+      healthErrors.push(`Body Battery: ${err instanceof Error ? err.message : String(err)}`);
+      console.error(`syncGarminForUser: Body-Battery fehlgeschlagen für User ${userId}:`, err);
+    }
   }
 
   // Herzfrequenz (→ Ruhepuls-Näherung: Tagesminimum) und HRV-Status nur pro
@@ -228,8 +245,12 @@ export async function syncGarminForUser(userId: string): Promise<void> {
       if (values.length > 0) entry(iso).restingHr = Math.min(...values);
     } catch (err) {
       if (err instanceof GarminRateLimitError) rateLimited = true;
-      else healthErrors.push(`Herzfrequenz ${iso}: ${err instanceof Error ? err.message : String(err)}`);
-      console.error(`syncGarminForUser: Herzfrequenz fehlgeschlagen für User ${userId} (${iso}):`, err);
+      else if (err instanceof GarminValidationError) {
+        console.error(`syncGarminForUser: Herzfrequenz-Validierung fehlgeschlagen für User ${userId} (${iso}): ${err.issues.join(", ")}`);
+      } else {
+        healthErrors.push(`Herzfrequenz ${iso}: ${err instanceof Error ? err.message : String(err)}`);
+        console.error(`syncGarminForUser: Herzfrequenz fehlgeschlagen für User ${userId} (${iso}):`, err);
+      }
     }
     if (rateLimited) break;
 
@@ -251,8 +272,16 @@ export async function syncGarminForUser(userId: string): Promise<void> {
       }
     } catch (err) {
       if (err instanceof GarminRateLimitError) rateLimited = true;
-      else healthErrors.push(`HRV ${iso}: ${err instanceof Error ? err.message : String(err)}`);
-      console.error(`syncGarminForUser: HRV fehlgeschlagen für User ${userId} (${iso}):`, err);
+      else if (err instanceof GarminValidationError) {
+        // Wahrscheinlichste Ursache: Garmins reales Antwortformat weicht für
+        // dieses Konto/Gerät vom SDK-Schema ab (z.B. kein HRV-Status-
+        // fähiges Gerät) — kein Nutzer-sichtbarer Fehler, aber die genauen
+        // Pfade werden geloggt, falls es doch ein Mapping-Bug ist.
+        console.error(`syncGarminForUser: HRV-Validierung fehlgeschlagen für User ${userId} (${iso}): ${err.issues.join(", ")}`);
+      } else {
+        healthErrors.push(`HRV ${iso}: ${err instanceof Error ? err.message : String(err)}`);
+        console.error(`syncGarminForUser: HRV fehlgeschlagen für User ${userId} (${iso}):`, err);
+      }
     }
   }
   if (hrvMatched === 0 && !rateLimited) {

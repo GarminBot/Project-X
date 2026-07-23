@@ -8,7 +8,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "./coach";
-import { getActivePlan } from "./plan";
+import { getExtendedPlan } from "./plan";
 import { executePlanTool, PLAN_TOOL } from "./planTool";
 import {
   addCoachMessage,
@@ -55,7 +55,7 @@ export async function askCoach(userId: string, userText: string): Promise<string
   // ausführliche Begründung: sonst bricht ein einzelner leerer Verlaufs-
   // Eintrag jeden künftigen Coach-Aufruf).
   const history = rawHistory.filter((m) => m.content.trim().length > 0);
-  const { plan, isCustom, source } = await getActivePlan(userId, profile.sport, profile.level, profile.mesocycleWeek);
+  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile.sport, profile.level, profile.mesocycleWeek);
 
   await addCoachMessage(userId, "user", userText);
 
@@ -75,7 +75,7 @@ export async function askCoach(userId: string, userText: string): Promise<string
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
     },
     {
       role: "assistant",
