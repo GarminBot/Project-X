@@ -1,0 +1,39 @@
+// Zentrale Tool-Liste + Dispatch für den Coach-Chat — von app/api/coach/route.ts
+// (Web, streaming) und lib/chatbot.ts (Telegram/WhatsApp, non-streaming)
+// gemeinsam genutzt, damit beide dieselben Tools gleich behandeln und
+// niemand vergisst, ein neues Tool nur an einer Stelle einzutragen.
+//
+// WICHTIG: Claude kann in einer Antwort MEHRERE tool_use-Blöcke auf einmal
+// zurückgeben (z.B. Plan UND Leistungsschwellen in derselben Nachricht
+// anpassen) — jeder MUSS ein eigenes tool_result bekommen, sonst lehnt die
+// API den nächsten Request ab ("each tool_use must have a tool_result").
+// Deshalb hier bewusst über ALLE tool_use-Blöcke iterieren, nicht nur den
+// ersten (das war vor dieser Änderung ein Bug-in-Wartestellung, der erst mit
+// einem zweiten Tool sichtbar geworden wäre).
+
+import type Anthropic from "@anthropic-ai/sdk";
+import { PLAN_TOOL, executePlanTool } from "./planTool";
+import { PERFORMANCE_TOOL, executePerformanceTool, type PerformanceToolInput } from "./performanceTool";
+
+export const COACH_TOOLS: Anthropic.Tool[] = [PLAN_TOOL, PERFORMANCE_TOOL];
+
+export async function dispatchCoachTool(
+  userId: string,
+  toolUse: Anthropic.ToolUseBlock,
+): Promise<string> {
+  try {
+    if (toolUse.name === PLAN_TOOL.name) {
+      const input = toolUse.input as { instruction?: string };
+      return await executePlanTool(userId, input.instruction ?? "");
+    }
+    if (toolUse.name === PERFORMANCE_TOOL.name) {
+      return await executePerformanceTool(userId, toolUse.input as PerformanceToolInput);
+    }
+    return `Unbekanntes Tool "${toolUse.name}" — nichts unternommen.`;
+  } catch (err) {
+    // Ein einzelnes fehlschlagendes Tool darf die anderen (falls mehrere in
+    // derselben Antwort aufgerufen wurden) nicht mitreissen.
+    console.error(`dispatchCoachTool: unerwarteter Fehler bei "${toolUse.name}" für User ${userId}:`, err);
+    return `Fehler bei "${toolUse.name}": ${err instanceof Error ? err.message : "unbekannter Fehler"}`;
+  }
+}

@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 import { mesocyclePhase, raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
-import { clearCustomPlanAction } from "@/lib/actions";
+import { clearCustomPlanAction, regeneratePlanNowAction } from "@/lib/actions";
 import { getExtendedPlan } from "@/lib/plan";
 import type { PlanDay } from "@/lib/planner";
 import { getAthleteProfile, getRaces } from "@/lib/repo";
+import SubmitButton from "@/components/SubmitButton";
 
 export const metadata = { title: "Trainingsplan — AI-Coach" };
 
@@ -46,13 +47,28 @@ export default async function PlanPage() {
             ? `Eigener Phasenplan${source ? ` aus ${source}` : ""} — nicht der generierte Standardplan.`
             : `Generiert aus dem Trainings-Wissenschafts-Framework für ${sportLabel(profile.sport)} auf Level ${profile.level}.`}
         </p>
-        {isCustom && (
-          <form action={clearCustomPlanAction} className="mt-2">
-            <button type="submit" className="text-xs text-zinc-500 underline hover:text-brand">
-              Zurück zum generierten Standard-Plan
-            </button>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <form action={regeneratePlanNowAction}>
+            <SubmitButton
+              pendingText="Wird angestossen…"
+              className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
+            >
+              Plan jetzt mit dem Coach abgleichen
+            </SubmitButton>
           </form>
-        )}
+          {isCustom && (
+            <form action={clearCustomPlanAction}>
+              <button type="submit" className="text-xs text-zinc-500 underline hover:text-brand">
+                Zurück zum generierten Standard-Plan
+              </button>
+            </form>
+          )}
+        </div>
+        <p className="mt-1 text-[11px] text-zinc-400">
+          Erstellt den Plan komplett neu aus allem, was der Coach über dich weiss (Profil, Gedächtnis, Trainings,
+          Gesundheitsdaten, Wettkämpfe) — läuft im Hintergrund, dauert ca. 30–60 Sekunden. Ergebnis erscheint hier
+          oben, sobald fertig (Seite neu laden).
+        </p>
 
         {/* Macht JEDEN Regenerierungs-Versuch sichtbar (aus /profil oder dem
             Chat-Tool) — vorher war ein Fehlschlag nur sichtbar, wenn das

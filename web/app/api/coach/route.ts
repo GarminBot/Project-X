@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
 import { getExtendedPlan } from "@/lib/plan";
-import { executePlanTool, PLAN_TOOL } from "@/lib/planTool";
+import { COACH_TOOLS, dispatchCoachTool } from "@/lib/coachTools";
 import {
   addCoachMessage,
   addMemoryEntry,
@@ -180,7 +180,7 @@ export async function POST(req: Request) {
               model: COACH_CHAT_MODEL,
               max_tokens: 2048,
               system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
-              tools: [PLAN_TOOL],
+              tools: COACH_TOOLS,
               messages: currentMessages,
             });
             stream.on("text", (delta) => {
@@ -199,13 +199,23 @@ export async function POST(req: Request) {
             break;
           }
 
-          const toolUse = final.content.find((b) => b.type === "tool_use");
-          if (!toolUse || toolUse.type !== "tool_use") break;
+          // ALLE tool_use-Blöcke behandeln (nicht nur den ersten) — Claude
+          // kann z.B. Plan UND Leistungsschwellen in derselben Antwort
+          // anpassen, und jeder Aufruf braucht sein eigenes tool_result,
+          // sonst lehnt die API den nächsten Request ab.
+          const toolUses = final.content.filter((b) => b.type === "tool_use");
+          if (toolUses.length === 0) break;
 
-          const input = toolUse.input as { instruction?: string };
-          const toolResultText = await executePlanTool(user.sub, input.instruction ?? "");
+          const toolResults = await Promise.all(
+            toolUses.map(async (toolUse) => ({
+              type: "tool_result" as const,
+              tool_use_id: toolUse.id,
+              content: await dispatchCoachTool(user.sub, toolUse),
+            })),
+          );
           revalidatePath("/");
           revalidatePath("/plan");
+          revalidatePath("/analytics");
 
           // Leere Text-Blöcke rausfiltern: ruft das Modell ein Tool ohne
           // begleitenden Text auf, kann die Antwort einen leeren Text-Block
@@ -217,10 +227,7 @@ export async function POST(req: Request) {
           currentMessages = [
             ...currentMessages,
             { role: "assistant", content: assistantContent },
-            {
-              role: "user",
-              content: [{ type: "tool_result", tool_use_id: toolUse.id, content: toolResultText }],
-            },
+            { role: "user", content: toolResults },
           ];
         }
 

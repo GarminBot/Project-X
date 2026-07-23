@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "./coach";
 import { getExtendedPlan } from "./plan";
-import { executePlanTool, PLAN_TOOL } from "./planTool";
+import { COACH_TOOLS, dispatchCoachTool } from "./coachTools";
 import {
   addCoachMessage,
   getActivities,
@@ -118,7 +118,7 @@ export async function askCoach(userId: string, userText: string): Promise<string
         model: COACH_CHAT_MODEL,
         max_tokens: 2048,
         system: [systemBlock],
-        tools: [PLAN_TOOL],
+        tools: COACH_TOOLS,
         messages: currentMessages,
       });
     } catch (toolErr) {
@@ -134,11 +134,19 @@ export async function askCoach(userId: string, userText: string): Promise<string
       .map((b) => b.text)
       .join("");
 
-    const toolUse = msg.content.find((b) => b.type === "tool_use");
-    if (!toolUse || toolUse.type !== "tool_use") break;
+    // ALLE tool_use-Blöcke behandeln, nicht nur den ersten — siehe
+    // lib/coachTools.ts für die Begründung (mehrere Tools in einer Antwort
+    // brauchen je ein eigenes tool_result).
+    const toolUses = msg.content.filter((b) => b.type === "tool_use");
+    if (toolUses.length === 0) break;
 
-    const input = toolUse.input as { instruction?: string };
-    const toolResultText = await executePlanTool(userId, input.instruction ?? "");
+    const toolResults = await Promise.all(
+      toolUses.map(async (toolUse) => ({
+        type: "tool_result" as const,
+        tool_use_id: toolUse.id,
+        content: await dispatchCoachTool(userId, toolUse),
+      })),
+    );
 
     // Leere Text-Blöcke rausfiltern (siehe app/api/coach/route.ts für die
     // ausführliche Begründung: "text content blocks must be non-empty").
@@ -147,7 +155,7 @@ export async function askCoach(userId: string, userText: string): Promise<string
     currentMessages = [
       ...currentMessages,
       { role: "assistant", content: assistantContent },
-      { role: "user", content: [{ type: "tool_result", tool_use_id: toolUse.id, content: toolResultText }] },
+      { role: "user", content: toolResults },
     ];
   }
 

@@ -7,7 +7,7 @@ import { requireUser } from "./auth";
 import { db } from "@/db";
 import { linkCodes, type PerformanceSettings } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
-import { regeneratePlanFromFullContext } from "./plan";
+import { deferPlanRegeneration } from "./plan";
 import {
   addMemoryEntry,
   deleteActivitiesBySource,
@@ -283,12 +283,15 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
   // Neu planen, sobald sich irgendetwas am Wissen über den Athleten
   // geändert hat — nicht nur bei einem expliziten Phasenplan-Upload. Ein
   // leeres "Los geht's" ohne Angaben löst keine (unnötige) Anfrage aus.
+  //
+  // Läuft über after() im HINTERGRUND (siehe lib/plan.ts
+  // deferPlanRegeneration) — zusammen mit ggf. mehreren PDF-Extraktionen
+  // oben hätte ein synchron abgewarteter Regenerierungs-Aufruf reales
+  // Risiko für ein FUNCTION_INVOCATION_TIMEOUT. Ergebnis ist danach auf
+  // /plan sichtbar, nicht mehr in dieser Fehlermeldung.
   const hasNewKnowledge = Boolean(pastedText) || historySuccessCount > 0 || hasPhasePlan || Boolean(methodologyPreference);
   if (hasNewKnowledge) {
-    const planResult = await regeneratePlanFromFullContext(user.sub, "vom Coach aktualisiert");
-    if (!planResult.ok) {
-      errors.push(`Plan-Aktualisierung: ${planResult.error}`);
-    }
+    deferPlanRegeneration(user.sub, "vom Coach aktualisiert");
   }
 
   revalidatePath("/");
@@ -319,6 +322,17 @@ export async function clearCustomPlanAction() {
   const user = await requireUser();
   await replacePlannedWorkouts(user.sub, []);
   revalidatePath("/");
+  revalidatePath("/plan");
+}
+
+// Manueller "Plan jetzt mit dem Coach abgleichen"-Button auf /plan — löst
+// dieselbe Neuplanung aus wie ein Chat-Tool-Aufruf oder eine /profil-
+// Änderung, aber direkt von der Seite aus, ohne Umweg über den Chat. Läuft
+// ebenfalls über deferPlanRegeneration (Hintergrund), Ergebnis erscheint
+// nach kurzer Zeit oben auf /plan (Erfolg mit Zeitstempel oder Fehler).
+export async function regeneratePlanNowAction() {
+  const user = await requireUser();
+  deferPlanRegeneration(user.sub, "manuell auf /plan angestossen");
   revalidatePath("/plan");
 }
 

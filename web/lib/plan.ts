@@ -5,6 +5,8 @@
 // oder dem Coach mitgeben (Dashboard, /plan, /api/coach, /api/meal,
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
+import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { buildAthleteContext } from "./coach";
 import { mesocyclePhase, type Level, type MesocycleWeek, type Sport } from "./framework";
 import { generatePlanFromKnowledge } from "./phasePlan";
@@ -172,6 +174,27 @@ export async function regeneratePlanFromFullContext(userId: string, source: stri
 
   await recordRegenerationOutcome(userId, null);
   return { ok: true };
+}
+
+// Gemeinsamer "fire in the background"-Wrapper für alle drei Auslöser
+// (Chat-Tool in lib/planTool.ts, /profil in lib/actions.ts, der manuelle
+// "Jetzt anpassen"-Button auf /plan) — regeneratePlanFromFullContext ist ein
+// weiterer Sonnet-Aufruf mit bis zu 16000 Tokens; synchron abgewartet und
+// zusammen mit anderen Aufrufen in derselben Anfrage (Tool-Use-Schleife,
+// mehrere PDF-Extraktionen) hat das ein reales FUNCTION_INVOCATION_TIMEOUT
+// ausgelöst. Läuft jetzt über Next.js' after() nach der sichtbaren Antwort;
+// das Ergebnis bleibt trotzdem nachvollziehbar über
+// athlete_profiles.plan_last_regeneration(_at|_error), sichtbar auf /plan.
+export function deferPlanRegeneration(userId: string, source: string): void {
+  after(async () => {
+    try {
+      await regeneratePlanFromFullContext(userId, source);
+    } catch (err) {
+      console.error(`deferPlanRegeneration: unerwarteter Fehler für User ${userId}:`, err);
+    }
+    revalidatePath("/");
+    revalidatePath("/plan");
+  });
 }
 
 async function recordRegenerationOutcome(userId: string, error: string | null): Promise<void> {

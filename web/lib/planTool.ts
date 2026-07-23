@@ -8,7 +8,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { addMemoryEntry } from "./repo";
-import { regeneratePlanFromFullContext } from "./plan";
+import { deferPlanRegeneration } from "./plan";
 
 export const PLAN_TOOL: Anthropic.Tool = {
   name: "update_training_plan",
@@ -32,19 +32,24 @@ export const PLAN_TOOL: Anthropic.Tool = {
 // dauerhaft bekannt bleiben wie Angaben über /profil. Die eigentliche
 // Neuplanung nutzt danach wieder den VOLLEN Kontext (nicht nur diese eine
 // Instruktion), siehe lib/plan.ts regeneratePlanFromFullContext.
+//
+// WICHTIG: regeneratePlanFromFullContext (ein weiterer Sonnet-Aufruf mit bis
+// zu 16000 Tokens) wird NICHT mehr synchron abgewartet — zusammen mit dem
+// ersten (tool-erkennenden) und dem abschliessenden (bestätigenden) Claude-
+// Aufruf der Tool-Use-Schleife hat das reale FUNCTION_INVOCATION_TIMEOUT
+// ausgelöst (Vercel killt die Function nach maxDuration=60s, siehe
+// app/api/coach/route.ts). Die Neuplanung läuft jetzt über Next.js' after()
+// im Hintergrund, NACH dem die Chat-Antwort schon beim Athleten ist — die
+// sichtbare Antwort besteht nur noch aus einem schnellen, festen Status
+// (kein weiterer teurer Claude-Aufruf dafür nötig). Der tatsächliche
+// Erfolg/Misserfolg bleibt trotzdem nachvollziehbar über
+// athlete_profiles.plan_last_regeneration(_at|_error), sichtbar auf /plan.
 export async function executePlanTool(userId: string, instruction: string): Promise<string> {
   if (instruction.trim()) {
     await addMemoryEntry(userId, instruction.trim(), "chat");
   }
-  try {
-    const result = await regeneratePlanFromFullContext(userId, "vom Coach im Gespräch angepasst");
-    return result.ok ? "Plan wurde aktualisiert." : `Plan konnte nicht aktualisiert werden: ${result.error}`;
-  } catch (err) {
-    // Ohne dieses try/catch würde ein unerwarteter Fehler hier die ganze
-    // Tool-Use-Schleife (app/api/coach/route.ts, lib/chatbot.ts) crashen,
-    // statt dass der Coach dem Athleten sauber mitteilen kann, dass die
-    // Planänderung diesmal nicht geklappt hat.
-    console.error(`executePlanTool: unerwarteter Fehler für User ${userId}:`, err);
-    return `Plan konnte nicht aktualisiert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;
-  }
+
+  deferPlanRegeneration(userId, "vom Coach im Gespräch angepasst");
+
+  return "Auftrag angenommen — der Plan wird jetzt im Hintergrund neu erstellt (dauert ca. 30–60 Sekunden). Der Athlet sieht das Ergebnis (oder eine Fehlermeldung) gleich auf /plan, noch nicht in dieser Antwort.";
 }
