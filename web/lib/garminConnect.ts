@@ -11,11 +11,10 @@
 // ausgestellten Session-Tokens, verschlüsselt im bestehenden Vault
 // (lib/vault.ts), genau wie bei Strava/Whoop/Oura.
 //
-// Bekannte Einschränkung (wie auch bei der privaten MCP-Referenz des
-// Nutzers, aus der diese Anbindung abgeleitet ist): Konten mit aktivierter
-// Zwei-Faktor-Authentisierung werden NICHT unterstützt — ein automatischer
-// Login kann keinen interaktiven Code abfragen. 2FA muss auf dem
-// verbundenen Garmin-Konto aus sein.
+// Konten mit aktivierter Zwei-Faktor-Authentisierung werden über einen
+// zweiten Schritt unterstützt (Code-Eingabe auf /verbindungen, siehe
+// garminAuth.ts für die technische Begründung/den genauen Handshake) — die
+// frühere Einschränkung "2FA muss aus sein" gilt nicht mehr.
 //
 // UNGETESTET mit einem echten Garmin-Konto (kann von mir aus Sicherheits-
 // gründen nicht selbst mit einem echten Passwort verifiziert werden) — Feld-
@@ -23,16 +22,17 @@
 // Zod-Schemas des SDK plus bekannten Garmin-API-Konventionen, nicht auf
 // einem Live-Test. Sollte etwas nicht passen, zuerst hier ansetzen.
 
+import { cookies } from "next/headers";
 import {
   GarminConnectSDK,
   GarminAuthError,
-  GarminMfaRequiredError,
   GarminBotChallengeError,
   GarminRateLimitError,
   GarminValidationError,
   type GarminTokens,
   type TokenStorage,
 } from "garmin-connect-sdk";
+import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
 import { decrypt, encrypt } from "./vault";
 import { getConnection, upsertConnection, upsertActivities, upsertHealthMetrics, markConnectionSynced } from "./repo";
 
@@ -72,39 +72,100 @@ export class DbTokenStorage implements TokenStorage {
   }
 }
 
-export type GarminLoginResult = { ok: true } | { ok: false; error: string };
+export type GarminLoginResult =
+  | { ok: true }
+  | { ok: false; error: string }
+  | { ok: false; mfaRequired: true; pending: GarminMfaPending };
+export type GarminMfaConfirmResult = { ok: true } | { ok: false; error: string };
+
+function mapGarminLoginError(err: unknown, context: "login" | "mfa"): string {
+  if (err instanceof GarminBotChallengeError) {
+    return "Garmin verlangt eine manuelle Sicherheitsprüfung. Bitte kurz direkt auf connect.garmin.com einloggen (dort eine evtl. Prüfung bestätigen) und es hier danach erneut versuchen.";
+  }
+  if (err instanceof GarminAuthError) {
+    return context === "mfa"
+      ? "Der eingegebene Code war ungültig oder abgelaufen — bitte erneut versuchen."
+      : "Login fehlgeschlagen — bitte Benutzername/Passwort prüfen.";
+  }
+  if (err instanceof GarminRateLimitError) {
+    return "Garmin hat zu viele Versuche kurz hintereinander blockiert — bitte einige Minuten warten und erneut versuchen.";
+  }
+  return err instanceof Error ? err.message : "Login fehlgeschlagen.";
+}
 
 export async function connectGarminForUser(userId: string, email: string, password: string): Promise<GarminLoginResult> {
-  const sdk = new GarminConnectSDK({ storage: new DbTokenStorage(userId, email) });
   try {
-    await sdk.login({ email, password });
+    const result = await startGarminLogin(email, password);
+    if (result.status === "mfa_required") {
+      return { ok: false, mfaRequired: true, pending: result.pending };
+    }
+    await new DbTokenStorage(userId, email).save(result.tokens);
     return { ok: true };
   } catch (err) {
-    if (err instanceof GarminMfaRequiredError) {
-      return {
-        ok: false,
-        error:
-          "Dieses Garmin-Konto hat Zwei-Faktor-Authentisierung aktiviert — das wird aktuell nicht unterstützt. Bitte 2FA auf garmin.com vorübergehend deaktivieren und erneut versuchen.",
-      };
-    }
-    if (err instanceof GarminBotChallengeError) {
-      return {
-        ok: false,
-        error:
-          "Garmin verlangt eine manuelle Sicherheitsprüfung. Bitte kurz direkt auf connect.garmin.com einloggen (dort eine evtl. Prüfung bestätigen) und es hier danach erneut versuchen.",
-      };
-    }
-    if (err instanceof GarminAuthError) {
-      return { ok: false, error: "Login fehlgeschlagen — bitte Benutzername/Passwort prüfen." };
-    }
-    if (err instanceof GarminRateLimitError) {
-      return {
-        ok: false,
-        error: "Garmin hat zu viele Login-Versuche kurz hintereinander blockiert — bitte einige Minuten warten und erneut versuchen.",
-      };
-    }
-    return { ok: false, error: err instanceof Error ? err.message : "Login fehlgeschlagen." };
+    return { ok: false, error: mapGarminLoginError(err, "login") };
   }
+}
+
+// Zweiter Schritt bei aktivierter 2FA — der auf /verbindungen eingegebene
+// Code, zusammen mit dem in Schritt 1 aufbewahrten Zwischenzustand (siehe
+// getPendingGarminMfa unten).
+export async function confirmGarminMfaForUser(
+  userId: string,
+  email: string,
+  pending: GarminMfaPending,
+  code: string,
+): Promise<GarminMfaConfirmResult> {
+  try {
+    const tokens = await completeGarminMfa(pending, code);
+    await new DbTokenStorage(userId, email).save(tokens);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: mapGarminLoginError(err, "mfa") };
+  }
+}
+
+const GARMIN_MFA_COOKIE = "garmin_mfa_pending";
+// 10 Minuten, wie die bestehenden garmin_oauth_state/garmin_pkce_verifier-
+// Cookies der (aktuell ungenutzten) offiziellen OAuth-Variante — genug Zeit,
+// um den Code von einem zweiten Gerät/einer E-Mail abzulesen.
+const GARMIN_MFA_COOKIE_MAX_AGE_SECONDS = 600;
+
+type StoredGarminMfaPending = GarminMfaPending & { userId: string; email: string };
+
+// Zwischenzustand zwischen "Passwort abschicken" und "Code eingeben" — zwei
+// unabhängige Server-Action-Aufrufe ohne gemeinsamen Prozessspeicher (siehe
+// garminAuth.ts). Das darin enthaltene Garmin-Session-Cookie ist für die
+// kurze Lebensdauer dieses Cookies faktisch ein Zugangsmittel zum laufenden
+// Login-Versuch — deshalb verschlüsselt wie alle anderen Tokens im Vault,
+// nicht im Klartext, und an die userId gebunden (siehe getPendingGarminMfa).
+export async function setPendingGarminMfa(userId: string, email: string, pending: GarminMfaPending): Promise<void> {
+  const store = await cookies();
+  const payload: StoredGarminMfaPending = { userId, email, ...pending };
+  store.set(GARMIN_MFA_COOKIE, encrypt(JSON.stringify(payload)), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: GARMIN_MFA_COOKIE_MAX_AGE_SECONDS,
+  });
+}
+
+export async function getPendingGarminMfa(userId: string): Promise<StoredGarminMfaPending | null> {
+  const store = await cookies();
+  const raw = store.get(GARMIN_MFA_COOKIE)?.value;
+  if (!raw) return null;
+  try {
+    const payload = JSON.parse(decrypt(raw)) as StoredGarminMfaPending;
+    if (payload.userId !== userId || !payload.cookies || !payload.email) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPendingGarminMfa(): Promise<void> {
+  const store = await cookies();
+  store.delete(GARMIN_MFA_COOKIE);
 }
 
 // Garmins Datumsfelder (startTimeLocal, calendarDate) sind bereits

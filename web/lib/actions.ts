@@ -23,7 +23,14 @@ import {
   updateAthleteProfile,
   upsertConnection,
 } from "./repo";
-import { connectGarminForUser, syncGarminForUser } from "./garminConnect";
+import {
+  clearPendingGarminMfa,
+  confirmGarminMfaForUser,
+  connectGarminForUser,
+  getPendingGarminMfa,
+  setPendingGarminMfa,
+  syncGarminForUser,
+} from "./garminConnect";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
 import { sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncStravaForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
@@ -197,11 +204,51 @@ export async function connectGarminAction(formData: FormData) {
 
   const result = await connectGarminForUser(user.sub, email, password);
   if (!result.ok) {
+    if ("mfaRequired" in result) {
+      await setPendingGarminMfa(user.sub, email, result.pending);
+      redirect("/verbindungen?garminMfa=1");
+    }
     redirect(`/verbindungen?error=${encodeURIComponent(result.error)}`);
   }
 
+  await clearPendingGarminMfa();
   revalidatePath("/verbindungen");
   redirect("/verbindungen?connected=garmin");
+}
+
+// Zweiter Schritt bei aktivierter 2FA: der auf /verbindungen?garminMfa=1
+// eingegebene Code. Der Zwischenzustand aus Schritt 1 (verschlüsselte
+// Garmin-Session-Cookies) liegt nicht hier, sondern im garmin_mfa_pending-
+// Cookie (siehe garminConnect.ts) — jede Server Action ist ein eigener,
+// kurzlebiger Aufruf ohne gemeinsamen Speicher mit dem vorherigen (siehe
+// lib/garminAuth.ts für die Begründung).
+export async function confirmGarminMfaAction(formData: FormData) {
+  const user = await requireUser();
+  const code = formData.get("garminMfaCode")?.toString().trim() ?? "";
+  const pending = await getPendingGarminMfa(user.sub);
+  if (!pending) {
+    redirect("/verbindungen?error=Sitzung abgelaufen — bitte Login erneut starten.");
+  }
+  if (!code) {
+    redirect("/verbindungen?garminMfa=1&error=Bitte den Code eingeben.");
+  }
+
+  const result = await confirmGarminMfaForUser(user.sub, pending.email, pending, code);
+  if (!result.ok) {
+    // Cookie bleibt bestehen (falscher Code, neuer Versuch möglich) — Garmin
+    // limitiert selbst nach zu vielen Fehlversuchen (GarminRateLimitError).
+    redirect(`/verbindungen?garminMfa=1&error=${encodeURIComponent(result.error)}`);
+  }
+
+  await clearPendingGarminMfa();
+  revalidatePath("/verbindungen");
+  redirect("/verbindungen?connected=garmin");
+}
+
+export async function cancelGarminMfaAction() {
+  await requireUser();
+  await clearPendingGarminMfa();
+  redirect("/verbindungen");
 }
 
 // "Alle Aktivitäten aktualisieren"-Button im Dashboard: synchronisiert ALLE

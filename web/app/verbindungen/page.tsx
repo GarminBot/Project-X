@@ -1,5 +1,7 @@
 import AppleHealthConnect from "@/components/AppleHealthConnect";
 import {
+  cancelGarminMfaAction,
+  confirmGarminMfaAction,
   connectGarminAction,
   disconnectProviderAction,
   generateLinkCode,
@@ -10,7 +12,14 @@ import {
   updateGarminAutoPushAction,
 } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
+import { getPendingGarminMfa } from "@/lib/garminConnect";
 import { getConnections, getGarminAutoPush, type ConnectionProvider } from "@/lib/repo";
+
+function garminMfaMethodLabel(method: string): string {
+  if (method === "email") return "per E-Mail";
+  if (method === "sms" || method === "phone") return "per SMS";
+  return "an dein Garmin-Konto";
+}
 
 export const metadata = { title: "Verbindungen — AI-Coach" };
 
@@ -41,7 +50,7 @@ const PROVIDERS: Provider[] = [
     kind: "garmin-credentials",
     envReady: true, // braucht keine eigenen API-Keys — Login läuft über Benutzername/Passwort, kein offizielles Developer-Program-OAuth
     setupNote:
-      "Login mit deinem normalen Garmin-Connect-Benutzernamen/Passwort (kein offizieller API-Zugang nötig). Einschränkung: Konten mit aktivierter Zwei-Faktor-Authentisierung werden nicht unterstützt — 2FA muss auf dem Garmin-Konto aus sein.",
+      "Login mit deinem normalen Garmin-Connect-Benutzernamen/Passwort (kein offizieller API-Zugang nötig). Falls dein Konto Zwei-Faktor-Authentisierung nutzt, fragen wir den Code direkt danach ab — genau wie beim normalen Garmin-Login.",
   },
   {
     id: "whoop",
@@ -105,11 +114,15 @@ const PLANNED_PROVIDERS: { name: string; description: string; requires: string }
 export default async function VerbindungenPage({
   searchParams,
 }: {
-  searchParams: Promise<{ linked?: string; code?: string; error?: string; connected?: string }>;
+  searchParams: Promise<{ linked?: string; code?: string; error?: string; connected?: string; garminMfa?: string }>;
 }) {
   const user = await requireUser();
   const { linked, code, error, connected } = await searchParams;
-  const [connections, garminAutoPush] = await Promise.all([getConnections(user.sub), getGarminAutoPush(user.sub)]);
+  const [connections, garminAutoPush, garminMfaPending] = await Promise.all([
+    getConnections(user.sub),
+    getGarminAutoPush(user.sub),
+    getPendingGarminMfa(user.sub),
+  ]);
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
 
   const botUsername = linked === "telegram" ? process.env.TELEGRAM_BOT_USERNAME : undefined;
@@ -225,7 +238,7 @@ export default async function VerbindungenPage({
                     seit {new Date(connection.connectedAt).toLocaleDateString("de-CH")}
                   </p>
                 )}
-                {(!p.envReady || p.kind === "garmin-credentials") && !connection && (
+                {(!p.envReady || p.kind === "garmin-credentials") && !connection && !(p.id === "garmin" && garminMfaPending) && (
                   <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{p.setupNote}</p>
                 )}
                 {p.id === "strava" && (
@@ -313,7 +326,44 @@ export default async function VerbindungenPage({
               )}
             </div>
 
-            {p.kind === "garmin-credentials" && !connection && (
+            {p.id === "garmin" && !connection && garminMfaPending && (
+              <div className="flex flex-col gap-2">
+                <p className="text-xs text-zinc-500">
+                  Garmin verlangt einen Bestätigungscode ({garminMfaMethodLabel(garminMfaPending.mfaMethod)} für {garminMfaPending.email}) —
+                  auf garmin.com nachsehen und hier eingeben. Gültig für ca. 10 Minuten.
+                </p>
+                <form action={confirmGarminMfaAction} className="flex flex-wrap items-end gap-2">
+                  <div className="flex-1 min-w-[140px]">
+                    <label className="mb-1 block text-xs text-zinc-500" htmlFor="garminMfaCode">
+                      Code
+                    </label>
+                    <input
+                      id="garminMfaCode"
+                      name="garminMfaCode"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      autoFocus
+                      className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90"
+                  >
+                    Bestätigen
+                  </button>
+                </form>
+                <form action={cancelGarminMfaAction}>
+                  <button type="submit" className="text-left text-xs text-zinc-400 underline hover:text-zinc-600 dark:hover:text-zinc-300">
+                    Abbrechen und von vorne beginnen
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {p.kind === "garmin-credentials" && !connection && !garminMfaPending && (
               <form action={connectGarminAction} className="flex flex-wrap items-end gap-2">
                 <div className="flex-1 min-w-[180px]">
                   <label className="mb-1 block text-xs text-zinc-500" htmlFor="garminEmail">
