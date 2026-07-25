@@ -86,8 +86,18 @@ export async function analyzeMealPhoto(
   const response = await client.messages.create({
     model: "claude-sonnet-5",
     max_tokens: 2048,
-    system:
-      "Du bist Sporternährungsberater. Analysiere Essensfotos: schätze Nährwerte realistisch und beurteile das Essen im Kontext von Trainingszyklus, Wettkampfnähe und Peri-Workout-Timing des Athleten (siehe Framework-Kontext: Abschnitte 12-14 zu Fueling, Peri-Workout-Nutrition und Hydration/Elektrolyte). Deutsch, per Du, konkret statt belehrend.",
+    // Als Array statt Plain-String, damit dieser (über alle Nutzer und
+    // Foto-Uploads hinweg identische) System-Prompt cachebar ist — die
+    // Bild-Bytes im User-Content selbst können nicht sinnvoll gecacht
+    // werden (jedes Foto ist anders und steht vor dem Kontext-Text, ein
+    // Cache-Treffer bräuchte einen identischen Präfix).
+    system: [
+      {
+        type: "text",
+        text: "Du bist Sporternährungsberater. Analysiere Essensfotos: schätze Nährwerte realistisch und beurteile das Essen im Kontext von Trainingszyklus, Wettkampfnähe und Peri-Workout-Timing des Athleten (siehe Framework-Kontext: Abschnitte 12-14 zu Fueling, Peri-Workout-Nutrition und Hydration/Elektrolyte). Deutsch, per Du, konkret statt belehrend.",
+        cache_control: { type: "ephemeral" },
+      },
+    ],
     output_config: { format: { type: "json_schema", schema: MEAL_SCHEMA } },
     messages: [
       {

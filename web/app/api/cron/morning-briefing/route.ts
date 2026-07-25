@@ -101,11 +101,23 @@ export async function GET(req: Request) {
       }
 
       const briefing = await askCoach(profile.userId, BRIEFING_PROMPT);
-      if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), briefing);
-      if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, briefing);
 
+      // Sofort als versendet markieren, SOBALD der (teure) Claude-Aufruf
+      // erfolgt ist — askCoach persistiert die Nachricht bereits im
+      // Chatverlauf. Ein Zustellungsfehler danach darf NICHT dazu führen,
+      // dass exakt derselbe Aufruf beim nächsten stündlichen Tick erneut
+      // abgerechnet wird (dieselbe Fehlerklasse wie in lib/sync.ts
+      // sendPostWorkoutFeedback, dort mit deutlich grösserem Schaden, siehe
+      // dort für die ausführliche Begründung).
       await markMorningBriefingSent(profile.userId, todayIso);
       sent++;
+
+      try {
+        if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), briefing);
+        if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, briefing);
+      } catch (err) {
+        console.error(`morning-briefing: Zustellung fehlgeschlagen für User ${profile.userId}:`, err);
+      }
     } catch (err) {
       errors.push(`${profile.userId}: ${err instanceof Error ? err.message : String(err)}`);
     }

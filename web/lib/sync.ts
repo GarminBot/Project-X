@@ -209,46 +209,86 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   // Distanz ±15%, unterschiedliche Quelle).
   const groups = groupLikelyDuplicateActivities(uncoached);
 
+  // Einmal ausserhalb der Schleife gebaut (identisch für alle Gruppen dieses
+  // Aufrufs) UND mit eigenem Cache-Breakpoint versehen: ohne das würde bei
+  // mehreren gleichzeitig neuen Aktivitäten (z.B. nach dem ersten Verbinden
+  // eines Geräts) derselbe mehrere-tausend-Token-grosse Kontext pro Gruppe
+  // erneut voll abgerechnet, statt ab der zweiten Gruppe nur noch zum
+  // Cache-Lesepreis (~10%).
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather });
+
   for (const group of groups) {
     // Repräsentant der Gruppe: bevorzugt die Zeile mit Ø-Puls (Garmin liefert
     // den beim Aktivitäts-Sync bewusst nicht, siehe garminConnect.ts) — gibt
     // dem Modell mehr zu arbeiten.
     const primary = group.activities.find((a) => a.avgHr != null) ?? group.activities[0];
+    let feedback = "";
     try {
       const response = await client.messages.create({
         model: "claude-sonnet-5",
         max_tokens: 512,
-        system: coachSystemPrompt + "\n- Antworte kurz (2-4 Sätze), Messenger-Stil, kein Markdown.",
+        system: [
+          {
+            type: "text",
+            text: coachSystemPrompt + "\n- Antworte kurz (2-4 Sätze), Messenger-Stil, kein Markdown.",
+            cache_control: { type: "ephemeral" },
+          },
+        ],
         messages: [
           {
             role: "user",
-            content:
-              `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>\n\n` +
-              `Der Athlet hat gerade folgendes Training absolviert: "${primary.title}" am ${primary.date}, ${primary.distanceKm} km, ${primary.durationMin} Min${primary.avgHr ? `, Ø Puls ${primary.avgHr}` : ""} (Quelle: ${group.sources.join("/")}). ` +
-              "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan/Readiness), und worauf soll der Athlet jetzt achten (z.B. Ernährung, Flüssigkeit, Dehnen/Regeneration)? Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
+            content: [
+              {
+                type: "text",
+                text: `<athlete_context>\n${contextBlock}\n</athlete_context>`,
+                cache_control: { type: "ephemeral" },
+              },
+              {
+                type: "text",
+                text:
+                  `Der Athlet hat gerade folgendes Training absolviert: "${primary.title}" am ${primary.date}, ${primary.distanceKm} km, ${primary.durationMin} Min${primary.avgHr ? `, Ø Puls ${primary.avgHr}` : ""} (Quelle: ${group.sources.join("/")}). ` +
+                  "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan/Readiness), und worauf soll der Athlet jetzt achten (z.B. Ernährung, Flüssigkeit, Dehnen/Regeneration)? Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
+              },
+            ],
           },
         ],
       });
       const block = response.content.find((b) => b.type === "text");
-      const feedback = block && block.type === "text" ? block.text.trim() : "";
-      if (!feedback) continue;
+      feedback = block && block.type === "text" ? block.text.trim() : "";
+    } catch (err) {
+      console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);
+      continue;
+    }
+    if (!feedback) continue;
 
+    // Kritischer Schritt SOFORT nach dem (bereits bezahlten) Claude-Aufruf,
+    // NOCH VOR Zustellung/Chatverlauf: schlägt Telegram/WhatsApp oder das
+    // Speichern danach fehl, darf das NICHT dazu führen, dass exakt dieselbe
+    // Anfrage beim nächsten Cron-Tick (alle 15 Min., bis zu 2 Tage Rückblick
+    // — siehe getUncoachedRecentActivities) erneut voll abgerechnet wird.
+    // Genau diese Kopplung war die Hauptursache der unerwartet hohen Kosten.
+    // ALLE Aktivitäten der Gruppe markieren, nicht nur die primäre — sonst
+    // würde die andere Quelle (z.B. die Strava-Kopie derselben Garmin-
+    // Aktivität) beim nächsten Sync eine zweite Nachricht auslösen.
+    for (const a of group.activities) {
+      await markActivityCoached(a.id, feedback);
+    }
+
+    try {
+      await repo.addCoachMessage(userId, "assistant", feedback);
+    } catch (err) {
+      console.error(`Post-Workout-Feedback: Speichern im Chatverlauf fehlgeschlagen für ${primary.id}:`, err);
+    }
+
+    try {
       const [telegramConn, whatsappConn] = await Promise.all([
         getConnection(userId, "telegram"),
         getConnection(userId, "whatsapp"),
       ]);
       if (telegramConn?.externalId) await telegram.sendMessage(Number(telegramConn.externalId), feedback);
       if (whatsappConn?.externalId) await whatsapp.sendWhatsAppMessage(whatsappConn.externalId, feedback);
-
-      await repo.addCoachMessage(userId, "assistant", feedback);
-      // ALLE Aktivitäten der Gruppe markieren, nicht nur die primäre — sonst
-      // würde die andere Quelle (z.B. die Strava-Kopie derselben Garmin-
-      // Aktivität) beim nächsten Sync eine zweite Nachricht auslösen.
-      for (const a of group.activities) {
-        await markActivityCoached(a.id, feedback);
-      }
     } catch (err) {
-      console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);
+      console.error(`Post-Workout-Feedback: Zustellung fehlgeschlagen für ${primary.id}:`, err);
     }
   }
 }

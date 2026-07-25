@@ -82,19 +82,34 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   );
 
   const client = new Anthropic();
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source });
   const response = await client.messages.create({
     model: "claude-sonnet-5",
     max_tokens: 512,
-    system:
-      "Du bist Sporternährungsberater. Beurteile, ob die bisher HEUTE geloggten Mahlzeiten für das heutige Training des Athleten ausreichen (Kohlenhydrate/Protein/Fett/Kalorien gesamt) — nutze dein Wissen zu Sporternährung sowie die Fueling/Peri-Workout-Nutrition-Abschnitte im Framework-Kontext. Sei grosszügig: setze sufficient=false NUR bei einer klaren, relevanten Lücke (z.B. hartes/langes Training heute, aber kaum Kohlenhydrate geloggt) — nicht bei jeder kleinen Abweichung. Der Athlet hat womöglich noch nicht jede Mahlzeit fotografiert, das ist kein Grund zur Sorge.",
+    system: [
+      {
+        type: "text",
+        text: "Du bist Sporternährungsberater. Beurteile, ob die bisher HEUTE geloggten Mahlzeiten für das heutige Training des Athleten ausreichen (Kohlenhydrate/Protein/Fett/Kalorien gesamt) — nutze dein Wissen zu Sporternährung sowie die Fueling/Peri-Workout-Nutrition-Abschnitte im Framework-Kontext. Sei grosszügig: setze sufficient=false NUR bei einer klaren, relevanten Lücke (z.B. hartes/langes Training heute, aber kaum Kohlenhydrate geloggt) — nicht bei jeder kleinen Abweichung. Der Athlet hat womöglich noch nicht jede Mahlzeit fotografiert, das ist kein Grund zur Sorge.",
+        cache_control: { type: "ephemeral" },
+      },
+    ],
     output_config: { format: { type: "json_schema", schema: SUFFICIENCY_SCHEMA } },
     messages: [
       {
         role: "user",
-        content:
-          `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source })}\n</athlete_context>\n\n` +
-          `Heute bisher per Foto geloggte Mahlzeiten (${meals.length}): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n` +
-          "Reicht das für das heutige Training? Falls nicht, formuliere eine kurze Nachricht direkt an den Athleten.",
+        content: [
+          {
+            type: "text",
+            text: `<athlete_context>\n${contextBlock}\n</athlete_context>`,
+            cache_control: { type: "ephemeral" },
+          },
+          {
+            type: "text",
+            text:
+              `Heute bisher per Foto geloggte Mahlzeiten (${meals.length}): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n` +
+              "Reicht das für das heutige Training? Falls nicht, formuliere eine kurze Nachricht direkt an den Athleten.",
+          },
+        ],
       },
     ],
   });
@@ -109,7 +124,17 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   const message = result.message?.trim();
   if (result.sufficient || !message) return;
 
-  if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), message);
-  if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, message);
-  await addCoachMessage(userId, "assistant", message);
+  // Der teure Claude-Aufruf ist bereits erfolgt und bezahlt — Zustellung ist
+  // best-effort und darf bei einem Fehler die Funktion NICHT werfen lassen,
+  // sonst überspringt der Aufrufer (app/api/cron/nutrition-check)
+  // markNutritionCheckSent und derselbe Check wird noch stündlich bis
+  // Tagesende erneut abgerechnet (dieselbe Fehlerklasse wie in
+  // lib/sync.ts sendPostWorkoutFeedback, dort mit deutlich grösserem Schaden).
+  try {
+    if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), message);
+    if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, message);
+    await addCoachMessage(userId, "assistant", message);
+  } catch (err) {
+    console.error(`Nährstoff-Check: Zustellung fehlgeschlagen für ${userId}:`, err);
+  }
 }
