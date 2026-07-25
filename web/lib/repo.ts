@@ -396,6 +396,54 @@ export async function getPlannedWorkoutByDate(userId: string, date: string) {
   return row;
 }
 
+export async function deletePlannedWorkoutByDate(userId: string, date: string) {
+  await db.delete(plannedWorkouts).where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)));
+}
+
+// Setzt (erstellt oder überschreibt) die Einheit für EIN Datum — für
+// lib/planEditTool.ts: eine direkte, sofortige Einzel-Tag-Schreiboperation,
+// im Unterschied zu replacePlannedWorkouts (kompletter Delete-all-then-
+// insert für die volle Neuplanung). Watch-Felder werden bewusst
+// zurückgesetzt statt übernommen — eine neu gesetzte/verschobene Einheit
+// ist nie automatisch uhr-tauglich, dafür gibt es das eigenständige
+// push_workout_to_watch-Tool (Watch-Bereinigung eines evtl. vorher
+// gepushten Eintrags übernimmt der Aufrufer VOR diesem Call, siehe
+// lib/planEditTool.ts).
+export async function setPlannedWorkout(userId: string, date: string, values: { day: string; title: string; detail: string }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const status = date === today ? "heute" : "geplant";
+  const existing = await getPlannedWorkoutByDate(userId, date);
+  if (existing) {
+    await db
+      .update(plannedWorkouts)
+      .set({
+        day: values.day,
+        title: values.title,
+        detail: values.detail,
+        status,
+        watchEligible: false,
+        watchPlan: null,
+        watchStatus: "none",
+        garminWorkoutId: null,
+        garminScheduleId: null,
+        watchPushError: null,
+      })
+      .where(eq(plannedWorkouts.id, existing.id));
+  } else {
+    await db.insert(plannedWorkouts).values({
+      userId,
+      date,
+      day: values.day,
+      title: values.title,
+      detail: values.detail,
+      status,
+      note: "vom Coach direkt angepasst",
+      watchEligible: false,
+      watchStatus: "none",
+    });
+  }
+}
+
 export async function replacePlannedWorkouts(
   userId: string,
   workouts: {

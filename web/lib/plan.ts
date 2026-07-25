@@ -264,7 +264,17 @@ export async function regeneratePlanFromFullContext(
 export function deferPlanRegeneration(userId: string, source: string, forcePush = false): void {
   after(async () => {
     try {
-      const appUrl = process.env.APP_URL ?? "http://localhost:3000";
+      // Reihenfolge bewusst: APP_URL (falls vom Nutzer korrekt in Vercels
+      // Env-Vars gesetzt) zuerst, sonst Vercels EIGENE, immer automatisch
+      // gesetzte VERCEL_URL (garantiert die echte Domain DIESES Deployments,
+      // unabhängig davon, ob APP_URL dort überhaupt konfiguriert wurde) —
+      // ein per Chat ausgelöster Regenerierungs-Versuch blieb live in
+      // Produktion nachweislich wirkungslos (kein Fehler, kein Erfolg
+      // protokolliert), ein falsch/fehlend konfiguriertes APP_URL in
+      // Vercels Umgebungsvariablen (getrennt von den GitHub-Actions-Secrets
+      // fürs Cron!) ist der wahrscheinlichste Grund. localhost nur als
+      // letzter Fallback für die lokale Entwicklung.
+      const appUrl = process.env.APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
       await fetch(`${appUrl}/api/internal/plan-regenerate`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CRON_SECRET}` },
