@@ -1,0 +1,58 @@
+// Führt die eigentliche Plan-Neuerstellung in einer EIGENEN, frisch getakteten
+// Function-Invocation aus — dafür angelegt, weil lib/plan.ts deferPlanRegeneration
+// (über Next.js' after()) bisher regeneratePlanFromFullContext DIREKT im
+// Hintergrund derselben Anfrage aufrief. after() gewährt aber KEIN
+// zusätzliches Zeitbudget: die Gesamtlaufzeit (sichtbare Antwort + after()-
+// Callback) bleibt weiterhin durch das maxDuration der AUSLÖSENDEN Route
+// begrenzt (60s, Vercel-Hobby-Tier-Deckel). Bei einem Chat-Tool-Aufruf war
+// davor bereits Zeit für die gestreamte Antwort verbraucht, beim manuellen
+// "Jetzt abgleichen"-Button (lib/actions.ts regeneratePlanNowAction) bestand
+// dasselbe Risiko latent — der Sonnet-Aufruf in lib/phasePlan.ts
+// generatePlanFromKnowledge (bis zu 16000 Output-Tokens) kann je nach
+// tatsächlicher Länge durchaus über die verbleibende Zeit hinausgehen. Ein
+// harter Vercel-Timeout killt die Function OHNE dass ein try/catch greift —
+// weder Erfolg noch Fehler wird dabei je in
+// athlete_profiles.plan_last_regeneration(_at|_error) festgehalten, der Athlet
+// sieht auf /plan schlicht nichts Neues, ohne jede Fehlermeldung. Live an
+// echten Produktionsdaten bestätigt: zwei Chat-Anstösse blieben so
+// tagelang spurlos wirkungslos.
+//
+// Diese Route wird per einfachem, kurz laufenden HTTP-POST aus dem after()
+// heraus angestossen (siehe lib/plan.ts deferPlanRegeneration) — sobald der
+// Request hier ankommt, läuft er als GANZ EIGENE Vercel-Invocation mit
+// eigenem, vollem 60s-Budget, unabhängig davon, wie viel Zeit die auslösende
+// Anfrage bereits verbraucht hatte.
+//
+// Auth wie bei den Cron-Routen: kein Nutzer-Session-Cookie (das ist ein
+// Server-zu-Server-Aufruf ohne Browser dahinter), sondern derselbe
+// CRON_SECRET als Bearer-Token — hier zweckentfremdet als allgemeines
+// "vertrauenswürdiger interner Aufrufer"-Geheimnis, um keine weitere
+// Umgebungsvariable einführen zu müssen.
+
+import { revalidatePath } from "next/cache";
+import { regeneratePlanFromFullContext } from "@/lib/plan";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+export async function POST(req: Request) {
+  const authHeader = req.headers.get("authorization");
+  const expected = process.env.CRON_SECRET;
+  if (!expected || authHeader !== `Bearer ${expected}`) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  const body = (await req.json()) as { userId?: string; source?: string; forcePush?: boolean };
+  if (!body.userId || !body.source) {
+    return new Response("userId und source erforderlich", { status: 400 });
+  }
+
+  const result = await regeneratePlanFromFullContext(body.userId, body.source, body.forcePush ?? false);
+  // Hier statt im dispatchenden after() (lib/plan.ts deferPlanRegeneration) —
+  // erst HIER steht das tatsächliche Ergebnis fest, der Dispatch-Aufruf
+  // kehrt ja typischerweise schon nach dem 10s-Verbindungs-Timeout zurück,
+  // lange bevor die Neuplanung fertig ist.
+  revalidatePath("/");
+  revalidatePath("/plan");
+  return Response.json(result);
+}

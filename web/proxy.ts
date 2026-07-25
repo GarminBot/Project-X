@@ -21,6 +21,10 @@ const PUBLIC_PREFIXES = [
   // /login um, bevor die Route ihre eigene Prüfung überhaupt sieht.
   "/api/connections/apple-health/ingest",
   "/api/cron/",
+  // Server-zu-Server-Aufruf (siehe lib/plan.ts deferPlanRegeneration) ohne
+  // Browser/Session dahinter — eigene Bearer-Token-Prüfung, kein offener
+  // Endpoint.
+  "/api/internal/plan-regenerate",
 ];
 
 function isPublic(pathname: string): boolean {

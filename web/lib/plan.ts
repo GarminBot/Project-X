@@ -5,7 +5,6 @@
 // oder dem Coach mitgeben (Dashboard, /plan, /api/coach, /api/meal,
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
-import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { buildAthleteContext } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
@@ -242,18 +241,40 @@ export async function regeneratePlanFromFullContext(
 // weiterer Sonnet-Aufruf mit bis zu 16000 Tokens; synchron abgewartet und
 // zusammen mit anderen Aufrufen in derselben Anfrage (Tool-Use-Schleife,
 // mehrere PDF-Extraktionen) hat das ein reales FUNCTION_INVOCATION_TIMEOUT
-// ausgelöst. Läuft jetzt über Next.js' after() nach der sichtbaren Antwort;
-// das Ergebnis bleibt trotzdem nachvollziehbar über
-// athlete_profiles.plan_last_regeneration(_at|_error), sichtbar auf /plan.
+// ausgelöst (Session 11).
+//
+// WICHTIG (Nachtrag): der ursprüngliche Fix — regeneratePlanFromFullContext
+// direkt in Next.js' after() laufen zu lassen — hat dasselbe Problem nur
+// verschoben, nicht gelöst. after() gewährt KEIN zusätzliches Zeitbudget:
+// die Gesamtlaufzeit (sichtbare Antwort + after()-Callback) bleibt weiterhin
+// durch das maxDuration DER AUSLÖSENDEN ROUTE begrenzt (60s). Live an
+// echten Produktionsdaten bestätigt: zwei per Chat ausgelöste Regenerierungen
+// blieben tagelang spurlos wirkungslos (plan_last_regenerated_at blieb
+// unverändert, kein Fehler protokolliert) — ein harter Vercel-Timeout killt
+// die Function, BEVOR irgendein try/catch greifen kann.
+//
+// Fix: after() ruft regeneratePlanFromFullContext NICHT mehr direkt auf,
+// sondern stösst per HTTP nur den DISPATCH zu app/api/internal/plan-
+// regenerate an — diese Route läuft als GANZ EIGENE, frisch getaktete
+// Vercel-Invocation mit vollem 60s-Budget, unabhängig davon, wie viel Zeit
+// die auslösende Anfrage bereits verbraucht hat. Der Dispatch-Fetch selbst
+// wartet nur kurz (10s) auf den Verbindungsaufbau, nicht auf das Ergebnis
+// der eigentlichen (womöglich lang laufenden) Neuplanung — ein Timeout hier
+// ist der ERWARTETE Normalfall, kein Fehler.
 export function deferPlanRegeneration(userId: string, source: string, forcePush = false): void {
   after(async () => {
     try {
-      await regeneratePlanFromFullContext(userId, source, forcePush);
+      const appUrl = process.env.APP_URL ?? "http://localhost:3000";
+      await fetch(`${appUrl}/api/internal/plan-regenerate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CRON_SECRET}` },
+        body: JSON.stringify({ userId, source, forcePush }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
+      });
     } catch (err) {
-      console.error(`deferPlanRegeneration: unerwarteter Fehler für User ${userId}:`, err);
+      console.error(`deferPlanRegeneration: Dispatch an /api/internal/plan-regenerate für User ${userId} fehlgeschlagen (oder erwarteter 10s-Timeout):`, err);
     }
-    revalidatePath("/");
-    revalidatePath("/plan");
   });
 }
 

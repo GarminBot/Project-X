@@ -153,7 +153,13 @@ export async function generatePlanFromKnowledge(
 
   try {
     const client = new Anthropic();
-    const response = await client.messages.create({
+    // .stream().finalMessage() statt .create(): bei max_tokens: 16000 rät der
+    // Anthropic-eigene Best-Practice-Hinweis explizit zu Streaming (vermeidet
+    // SDK-seitige Anfrage-Timeouts) — behebt zwar nicht das eigentliche
+    // Vercel-maxDuration-Problem (siehe lib/plan.ts deferPlanRegeneration für
+    // den Hauptfix), ist aber eine sinnvolle zusätzliche Absicherung für
+    // genau diesen Aufruf.
+    const stream = client.messages.stream({
       model: "claude-sonnet-5",
       max_tokens: 16000,
       system:
@@ -175,6 +181,7 @@ export async function generatePlanFromKnowledge(
         },
       ],
     });
+    const response = await stream.finalMessage();
 
     if (response.stop_reason === "refusal") {
       return { ok: false, error: "Die Verarbeitung wurde abgelehnt." };
