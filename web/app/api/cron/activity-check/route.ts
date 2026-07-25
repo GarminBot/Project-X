@@ -11,13 +11,19 @@
 // (PUBLIC_PREFIXES "/api/cron/"), da externe Cron-Aufrufer kein Session-
 // Cookie haben.
 //
-// Empfohlenes Intervall: alle 15 Minuten über GitHub Actions (siehe
-// .github/workflows/activity-check.yml) — Vercels eigener Cron (vercel.json)
-// läuft auf dem Hobby-Tier nur 1×/Tag, das wäre für "kurz nach dem Training"
-// zu selten. syncAllProviders respektiert selbst die 5-Minuten-Drosselung
-// pro Verbindung (lib/sync.ts MIN_AUTO_SYNC_INTERVAL_MS), ein häufigerer
-// Cron-Tick verursacht also keine zusätzlichen externen API-Calls, sondern
-// verkürzt nur die Wartezeit bis zum nächsten fälligen Sync.
+// Ausgelöst NUR über GitHub Actions, alle 15 Minuten (siehe
+// .github/workflows/activity-check.yml) — bewusst NICHT (mehr) in
+// web/vercel.json eingetragen: Vercels Hobby-Tier lehnt beim Deploy JEDEN
+// Cron-Eintrag ab, der öfter als 1×/Tag laufen soll ("Hobby accounts are
+// limited to daily cron jobs"), das brach dadurch das GESAMTE Deployment
+// (nicht nur diesen einen Cron), seit der Eintrag mit "0 * * * *" einmal
+// versehentlich dort landete. GitHub Actions unterliegt dieser Beschränkung
+// nicht, da es Vercels Cron-System gar nicht nutzt, nur denselben
+// öffentlichen HTTP-Endpunkt aufruft. syncAllProviders respektiert selbst
+// die 5-Minuten-Drosselung pro Verbindung (lib/sync.ts
+// MIN_AUTO_SYNC_INTERVAL_MS), ein häufigerer Tick verursacht also keine
+// zusätzlichen externen API-Calls, sondern verkürzt nur die Wartezeit bis
+// zum nächsten fälligen Sync.
 
 import { getUserIdsWithSyncableConnections } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
