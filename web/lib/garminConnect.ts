@@ -28,6 +28,7 @@ import {
   GarminAuthError,
   GarminBotChallengeError,
   GarminRateLimitError,
+  GarminRequestError,
   GarminValidationError,
   type GarminTokens,
   type TokenStorage,
@@ -178,6 +179,48 @@ function toIsoDate(value: string | undefined | null): string | null {
   return m ? m[0] : null;
 }
 
+// Bewusst NICHT über sdk.sleep.getDailySleep()/sdk.health.getHrvStatus():
+// deren Zod-Schemas markieren dailySleepDTO/hrvSummary als .optional(), aber
+// NICHT als .nullable() (node_modules/garmin-connect-sdk/dist/index.js,
+// dailySleepSchema/hrvStatusSchema) — Garmin liefert für Tage ohne Schlaf-/
+// HRV-Messung aber oft ein explizites `null` statt des fehlenden Felds, was
+// die Validierung wirft (GarminValidationError). Genau das deckt sich mit
+// dem in einer früheren Session dokumentierten Befund: Schlaf UND HRV
+// schlagen an ALLEN 7 Tagen fehl, Ruhepuls (identisches SDK-Muster, aber
+// praktisch immer vorhanden) funktioniert. Diese Helper macht denselben
+// authentifizierten Request wie das SDK (Pfade/Header aus dist/index.js
+// gelesen), liest die 1-2 benötigten Felder aber selbst und tolerant statt
+// über Zod zu validieren — ein fehlendes/null-Feld wird zu "keine Daten",
+// nicht zu einem Fehler. Muss NACH restoreGarminSession() aufgerufen werden
+// (das aktualisiert bei Bedarf den Token und speichert ihn zurück).
+export async function garminRawGet(
+  userId: string,
+  path: string,
+  query?: Record<string, string>,
+): Promise<Record<string, unknown> | null> {
+  const tokens = await new DbTokenStorage(userId).load();
+  if (!tokens?.accessToken) return null;
+  const url = new URL(`https://connectapi.garmin.com${path}`);
+  if (query) for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+  const res = await fetch(url, {
+    headers: { authorization: `Bearer ${tokens.accessToken}`, accept: "application/json" },
+  });
+  if (res.status === 429) {
+    throw new GarminRateLimitError({ message: "Garmin rate limit exceeded.", statusCode: 429, endpoint: path });
+  }
+  if (!res.ok) {
+    throw new GarminRequestError({ message: `Garmin request failed (${res.status}).`, statusCode: res.status, endpoint: path });
+  }
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    const payload = JSON.parse(text);
+    return payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 // Gemeinsamer Session-Restore für alle Garmin-Aufrufer (Sync UND Watch-Push,
 // siehe lib/garminWorkouts.ts) — ein abgelaufenes Token liefert überall
 // dieselbe verständliche Fehlermeldung statt einer rohen SDK-Exception.
@@ -248,30 +291,31 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   // die der Nutzer nicht einsehen kann.
   const healthErrors: string[] = [];
 
-  // getSleepRange() ruft intern EINEN Promise.all über alle Tage auf — ein
-  // einzelner Tag ohne valide Daten hätte sonst die komplette Serie
-  // verworfen (auch die Tage, für die echte Daten da wären). Deshalb hier
-  // Tag für Tag einzeln, mit eigenem try/catch pro Tag.
+  // Tag für Tag einzeln (statt sdk.sleep.getSleepRange(), das intern EINEN
+  // Promise.all über alle Tage aufruft — ein einzelner Tag ohne valide Daten
+  // hätte sonst die komplette Serie verworfen), UND über garminRawGet()
+  // statt sdk.sleep.getDailySleep() (siehe Kommentar dort — vermeidet die
+  // ansonsten an praktisch allen Tagen auftretende GarminValidationError).
+  const displayName = await sdk.user.getDisplayName();
   for (let i = 0; i < HEALTH_DAILY_LOOKBACK_DAYS; i++) {
     const d = new Date();
     d.setDate(d.getDate() - i);
     const iso = d.toISOString().slice(0, 10);
     try {
-      const day = await sdk.sleep.getDailySleep(d);
-      const date = toIsoDate(day.dailySleepDTO?.calendarDate) ?? iso;
-      const seconds = day.dailySleepDTO?.sleepTimeSeconds;
-      if (seconds != null) entry(date).sleepHours = Math.round((seconds / 3600) * 10) / 10;
-    } catch (err) {
-      if (err instanceof GarminValidationError) {
-        // Sehr wahrscheinlich ein zu strenges/abweichendes Antwortformat für
-        // Tage ohne Schlafdaten (z.B. Uhr nicht getragen) — kein Nutzer-
-        // sichtbarer Fehler, aber die genauen Pfade werden geloggt, falls es
-        // doch ein Mapping-Bug ist.
-        console.error(`syncGarminForUser: Schlaf-Validierung fehlgeschlagen für User ${userId} (${iso}): ${err.issues.join(", ")}`);
-      } else {
-        healthErrors.push(`Schlaf ${iso}: ${err instanceof Error ? err.message : String(err)}`);
-        console.error(`syncGarminForUser: Schlafdaten fehlgeschlagen für User ${userId} (${iso}):`, err);
+      const payload = await garminRawGet(userId, `/wellness-service/wellness/dailySleepData/${displayName}`, {
+        date: iso,
+        nonSleepBufferMinutes: "60",
+      });
+      const dto = payload?.dailySleepDTO;
+      if (dto && typeof dto === "object" && !Array.isArray(dto)) {
+        const dtoObj = dto as Record<string, unknown>;
+        const date = toIsoDate(typeof dtoObj.calendarDate === "string" ? dtoObj.calendarDate : undefined) ?? iso;
+        const seconds = dtoObj.sleepTimeSeconds;
+        if (typeof seconds === "number") entry(date).sleepHours = Math.round((seconds / 3600) * 10) / 10;
       }
+    } catch (err) {
+      healthErrors.push(`Schlaf ${iso}: ${err instanceof Error ? err.message : String(err)}`);
+      console.error(`syncGarminForUser: Schlafdaten fehlgeschlagen für User ${userId} (${iso}):`, err);
     }
   }
 
@@ -328,30 +372,29 @@ export async function syncGarminForUser(userId: string): Promise<void> {
     if (rateLimited) break;
 
     try {
-      const hrv = await sdk.health.getHrvStatus(d);
-      const summary = hrv.hrvSummary as Record<string, unknown> | undefined;
-      const value = summary?.lastNightAvg ?? summary?.weeklyAvg;
-      if (typeof value === "number") {
-        entry(iso).hrv = value;
-        hrvMatched++;
-      } else if (summary) {
-        // Feldname stimmt nicht mit den angenommenen ("lastNightAvg"/
-        // "weeklyAvg") überein — Garmins HRV-Summary ist beim SDK bewusst
-        // untypisiert (Record<string, unknown>). Rohe Keys loggen, damit
-        // sich das Mapping ohne Rätselraten korrigieren lässt.
-        console.error(
-          `syncGarminForUser: HRV-Summary ohne bekanntes Feld für User ${userId} (${iso}). Vorhandene Keys: ${Object.keys(summary).join(", ")}`,
-        );
+      // Über garminRawGet() statt sdk.health.getHrvStatus() — siehe
+      // Kommentar bei garminRawGet (identisches Validierungsproblem wie bei
+      // Schlaf: hrvSummary ist im SDK-Schema .optional(), nicht .nullable()).
+      const payload = await garminRawGet(userId, `/hrv-service/hrv/${iso}`);
+      const summary = payload?.hrvSummary;
+      if (summary && typeof summary === "object" && !Array.isArray(summary)) {
+        const summaryObj = summary as Record<string, unknown>;
+        const value = summaryObj.lastNightAvg ?? summaryObj.weeklyAvg;
+        if (typeof value === "number") {
+          entry(iso).hrv = value;
+          hrvMatched++;
+        } else {
+          // Feldname stimmt nicht mit den angenommenen ("lastNightAvg"/
+          // "weeklyAvg") überein. Rohe Keys loggen, damit sich das Mapping
+          // ohne Rätselraten korrigieren lässt.
+          console.error(
+            `syncGarminForUser: HRV-Summary ohne bekanntes Feld für User ${userId} (${iso}). Vorhandene Keys: ${Object.keys(summaryObj).join(", ")}`,
+          );
+        }
       }
     } catch (err) {
       if (err instanceof GarminRateLimitError) rateLimited = true;
-      else if (err instanceof GarminValidationError) {
-        // Wahrscheinlichste Ursache: Garmins reales Antwortformat weicht für
-        // dieses Konto/Gerät vom SDK-Schema ab (z.B. kein HRV-Status-
-        // fähiges Gerät) — kein Nutzer-sichtbarer Fehler, aber die genauen
-        // Pfade werden geloggt, falls es doch ein Mapping-Bug ist.
-        console.error(`syncGarminForUser: HRV-Validierung fehlgeschlagen für User ${userId} (${iso}): ${err.issues.join(", ")}`);
-      } else {
+      else {
         healthErrors.push(`HRV ${iso}: ${err instanceof Error ? err.message : String(err)}`);
         console.error(`syncGarminForUser: HRV fehlgeschlagen für User ${userId} (${iso}):`, err);
       }

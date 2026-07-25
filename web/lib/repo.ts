@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, desc, eq, gte, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -442,6 +442,19 @@ export type ConnectionProvider = "strava" | "garmin" | "whoop" | "oura" | "apple
 
 export async function getConnections(userId: string) {
   return db.select().from(connectionsTable).where(eq(connectionsTable.userId, userId));
+}
+
+// Für den Hintergrund-Cron (app/api/cron/activity-check) — alle Nutzer mit
+// mindestens einer Quelle, die überhaupt periodisch pull-gesynct wird
+// (siehe SYNCERS in lib/sync.ts; telegram/whatsapp/apple_health fallen raus,
+// die haben keinen Pull-Sync bzw. liefern selbst aktiv).
+const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin"] as const;
+export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ userId: connectionsTable.userId })
+    .from(connectionsTable)
+    .where(inArray(connectionsTable.provider, SYNCABLE_PROVIDERS));
+  return rows.map((r) => r.userId);
 }
 
 export async function getConnection(userId: string, provider: ConnectionProvider) {

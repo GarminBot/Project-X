@@ -10,6 +10,7 @@
 // offizielle OAuth2/PKCE-Verfahren (lib/garmin.ts) bleibt ungenutzt liegen,
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
+import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { getExtendedPlan } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
@@ -200,7 +201,19 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   const weather = weatherToText(await getWeather(profile.city));
   const client = new Anthropic();
 
-  for (const activity of uncoached) {
+  // Garmin lädt oft automatisch zu Strava hoch — dieselbe reale Einheit
+  // landet dann als ZWEI Zeilen in activities (unterschiedliche Quelle,
+  // beide zunächst coachNote=NULL). Ohne Gruppierung bekäme der Athlet zwei
+  // fast identische Nachrichten für ein einziges Training. Dieselbe
+  // Heuristik wie im Activity-Log auf /analytics (gleicher Tag, Dauer ±10%,
+  // Distanz ±15%, unterschiedliche Quelle).
+  const groups = groupLikelyDuplicateActivities(uncoached);
+
+  for (const group of groups) {
+    // Repräsentant der Gruppe: bevorzugt die Zeile mit Ø-Puls (Garmin liefert
+    // den beim Aktivitäts-Sync bewusst nicht, siehe garminConnect.ts) — gibt
+    // dem Modell mehr zu arbeiten.
+    const primary = group.activities.find((a) => a.avgHr != null) ?? group.activities[0];
     try {
       const response = await client.messages.create({
         model: "claude-sonnet-5",
@@ -211,7 +224,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
             role: "user",
             content:
               `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>\n\n` +
-              `Der Athlet hat gerade folgendes Training absolviert: "${activity.title}" am ${activity.date}, ${activity.distanceKm} km, ${activity.durationMin} Min${activity.avgHr ? `, Ø Puls ${activity.avgHr}` : ""} (Quelle: ${activity.source}). ` +
+              `Der Athlet hat gerade folgendes Training absolviert: "${primary.title}" am ${primary.date}, ${primary.distanceKm} km, ${primary.durationMin} Min${primary.avgHr ? `, Ø Puls ${primary.avgHr}` : ""} (Quelle: ${group.sources.join("/")}). ` +
               "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan/Readiness), und worauf soll der Athlet jetzt achten (z.B. Ernährung, Flüssigkeit, Dehnen/Regeneration)? Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
           },
         ],
@@ -228,9 +241,14 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       if (whatsappConn?.externalId) await whatsapp.sendWhatsAppMessage(whatsappConn.externalId, feedback);
 
       await repo.addCoachMessage(userId, "assistant", feedback);
-      await markActivityCoached(activity.id, feedback);
+      // ALLE Aktivitäten der Gruppe markieren, nicht nur die primäre — sonst
+      // würde die andere Quelle (z.B. die Strava-Kopie derselben Garmin-
+      // Aktivität) beim nächsten Sync eine zweite Nachricht auslösen.
+      for (const a of group.activities) {
+        await markActivityCoached(a.id, feedback);
+      }
     } catch (err) {
-      console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${activity.id}:`, err);
+      console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);
     }
   }
 }
