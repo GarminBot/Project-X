@@ -9,6 +9,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { WatchStep } from "@/db/schema";
+import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 export type ExtractedWorkout = {
   date: string;
@@ -35,32 +36,6 @@ export type PhasePlanResult =
 
 const PLAN_SCHEMA = {
   type: "object",
-  $defs: {
-    watchStepTarget: {
-      type: "object",
-      description: "Ziel für einen Schritt. Weglassen (kein target-Feld), wenn der Schritt kein Ziel hat (z.B. freie Erholung).",
-      properties: {
-        type: { type: "string", enum: ["heart_rate", "power", "pace"] },
-        min: { type: "number", description: "Untere Grenze: bpm bei heart_rate, Watt bei power, Min/km bei pace." },
-        max: { type: "number", description: "Obere Grenze, gleiche Einheit wie min." },
-      },
-      required: ["type", "min", "max"],
-      additionalProperties: false,
-    },
-    watchSingleStep: {
-      type: "object",
-      description: "Ein einzelner Workout-Schritt (kein Wiederholungsblock).",
-      properties: {
-        kind: { type: "string", enum: ["single"] },
-        stepType: { type: "string", enum: ["warmup", "interval", "recovery", "cooldown", "rest"] },
-        durationMinutes: { type: "number", description: "Dauer in Minuten, falls zeitbasiert (z.B. Warmup, Cooldown, Zeit-Erholung)." },
-        distanceMeters: { type: "number", description: "Distanz in Metern, falls distanzbasiert (z.B. 100m-Steigerungen)." },
-        target: { "$ref": "#/$defs/watchStepTarget" },
-      },
-      required: ["kind", "stepType"],
-      additionalProperties: false,
-    },
-  },
   properties: {
     workouts: {
       type: "array",
@@ -71,37 +46,13 @@ const PLAN_SCHEMA = {
           day: { type: "string", description: "Wochentag als Kürzel: Mo, Di, Mi, Do, Fr, Sa oder So" },
           title: { type: "string", description: "Kurztitel der Einheit, z.B. 'Schwelleneinheit' oder 'Ruhetag'" },
           detail: { type: "string", description: "Konkrete Ausführung (Umfang, Intensität, Struktur)" },
-          watchEligible: {
-            type: "boolean",
-            description:
-              "Soll diese Einheit als strukturiertes Workout auf die Garmin-Uhr gepusht werden? NUR true für selbst designte Lauf-/Rad-/Schwimm-Einheiten. IMMER false für Ruhetage, Krafttraining, und fest verankerte externe Termine (z.B. Vereinstraining, 'Fussballtraining (fix)') — die gehören nicht als Workout auf die Uhr.",
-          },
-          watchSport: { type: "string", enum: ["running", "cycling", "swimming"], description: "Nur wenn watchEligible true ist." },
-          watchSteps: {
-            type: "array",
-            description:
-              "Nur wenn watchEligible true ist: die VOLLSTÄNDIGE Workout-Struktur für die Uhr, wie ein echtes Garmin-Workout — Warmup, ggf. ein wiederholter Hauptsatz, Cooldown/Erholung. NIEMALS ein einzelner Block über die Gesamtdauer. Leite die Struktur aus 'detail' ab: z.B. '45-50 Min locker, danach 6x100m Steigerungen mit vollständiger Erholung' wird zu [warmup ~45-50min, repeat(6x: [interval 100m, recovery bis vollständig erholt])] — keine cooldown nötig, wenn detail keine nennt.",
-            items: {
-              anyOf: [
-                { "$ref": "#/$defs/watchSingleStep" },
-                {
-                  type: "object",
-                  description: "Ein Wiederholungsblock (z.B. '6x100m Steigerungen', '4x5min Schwelle').",
-                  properties: {
-                    kind: { type: "string", enum: ["repeat"] },
-                    iterations: { type: "integer", description: "Anzahl Wiederholungen." },
-                    steps: {
-                      type: "array",
-                      description: "Die Schritte, die pro Wiederholung durchlaufen werden (z.B. [Belastung, Erholung]) — KEINE weiteren Wiederholungsblöcke darin.",
-                      items: { "$ref": "#/$defs/watchSingleStep" },
-                    },
-                  },
-                  required: ["kind", "iterations", "steps"],
-                  additionalProperties: false,
-                },
-              ],
-            },
-          },
+          // Geteilt mit lib/planEditTool.ts (lib/watchStepSchema.ts), damit
+          // beide Wege exakt dieselbe Uhr-Struktur erzeugen. Vorher als
+          // $defs/$ref formuliert — die geteilten Konstanten erzeugen als
+          // wiederverwendete Objektreferenzen dieselbe Struktur inline.
+          watchEligible: WATCH_ELIGIBLE_SCHEMA,
+          watchSport: WATCH_SPORT_SCHEMA,
+          watchSteps: WATCH_STEPS_ARRAY_SCHEMA,
         },
         required: ["date", "day", "title", "detail", "watchEligible"],
         additionalProperties: false,

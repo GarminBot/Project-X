@@ -27,13 +27,15 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
+import type { WatchStep } from "@/db/schema";
 import { removeWorkoutFromWatch } from "./garminWorkouts";
 import { deletePlannedWorkoutByDate, getPlannedWorkoutByDate, setPlannedWorkout } from "./repo";
+import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 export const PLAN_EDIT_TOOL: Anthropic.Tool = {
   name: "edit_planned_workouts",
   description:
-    "Ändert den Trainingsplan DIREKT UND SOFORT (keine Wartezeit, sofort sichtbar unter Trainingsplan) für einzelne, konkrete Tage — verschieben, löschen, hinzufügen oder inhaltlich anpassen. Nutze dieses Tool für gezielte, auf einen oder wenige Tage begrenzte Änderungen (z.B. \"verschieb den Longrun von Sonntag auf Montag\", \"streich das Training am Mittwoch\", \"füge morgen einen lockeren Lauf ein\"). NICHT für grosse, ganzheitliche Umplanungen (z.B. eine mehrwöchige Verletzung, ein komplett neues Trainingskonzept) — dafür ist update_training_plan richtig. Eine Verschiebung besteht i.d.R. aus ZWEI Operationen: 'clear' für das alte Datum, 'set' für das neue Datum — denk daran, auch den ursprünglich für das Zieldatum geplanten Tag sinnvoll neu einzuordnen, falls dort schon etwas anderes stand (z.B. tauscht ein verschobener Longrun oft mit dem direkt folgenden Tag).",
+    "Ändert den Trainingsplan DIREKT UND SOFORT (keine Wartezeit, sofort sichtbar unter Trainingsplan) für einzelne, konkrete Tage — verschieben, löschen, hinzufügen oder inhaltlich anpassen. Nutze dieses Tool für gezielte, auf einen oder wenige Tage begrenzte Änderungen (z.B. \"verschieb den Longrun von Sonntag auf Montag\", \"streich das Training am Mittwoch\", \"füge morgen einen lockeren Lauf ein\"). NICHT für grosse, ganzheitliche Umplanungen (z.B. eine mehrwöchige Verletzung, ein komplett neues Trainingskonzept) — dafür ist update_training_plan richtig. Eine Verschiebung besteht i.d.R. aus ZWEI Operationen: 'clear' für das alte Datum, 'set' für das neue Datum — denk daran, auch den ursprünglich für das Zieldatum geplanten Tag sinnvoll neu einzuordnen, falls dort schon etwas anderes stand (z.B. tauscht ein verschobener Longrun oft mit dem direkt folgenden Tag). WICHTIG für die Uhr: gib bei 'set' für jede echte Trainingseinheit (alles ausser Ruhetage, Krafttraining und fest verankerte externe Termine wie Vereinstraining) watchEligible, watchSport und watchSteps mit — sonst kann die Einheit danach NICHT auf die Garmin-Uhr gepusht werden, weder von dir noch vom Athleten über die Trainingsplan-Seite.",
   input_schema: {
     type: "object",
     properties: {
@@ -48,6 +50,9 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             day: { type: "string", description: "Wochentag als Kürzel (Mo/Di/Mi/Do/Fr/Sa/So) — nur bei 'set' nötig." },
             title: { type: "string", description: "Kurztitel der Einheit — nur bei 'set' nötig." },
             detail: { type: "string", description: "Konkrete Ausführung (Umfang, Intensität) — nur bei 'set' nötig." },
+            watchEligible: WATCH_ELIGIBLE_SCHEMA,
+            watchSport: WATCH_SPORT_SCHEMA,
+            watchSteps: WATCH_STEPS_ARRAY_SCHEMA,
           },
           required: ["action", "date"],
           additionalProperties: false,
@@ -58,7 +63,16 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
   },
 };
 
-type Operation = { action?: "set" | "clear"; date?: string; day?: string; title?: string; detail?: string };
+type Operation = {
+  action?: "set" | "clear";
+  date?: string;
+  day?: string;
+  title?: string;
+  detail?: string;
+  watchEligible?: boolean;
+  watchSport?: "running" | "cycling" | "swimming";
+  watchSteps?: WatchStep[];
+};
 export type PlanEditToolInput = { operations?: Operation[] };
 
 export async function executePlanEditTool(userId: string, input: PlanEditToolInput): Promise<string> {
@@ -98,8 +112,21 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       const existing = await getPlannedWorkoutByDate(userId, date);
       if (existing) await bestEffortRemoveFromWatch(userId, existing);
 
-      await setPlannedWorkout(userId, date, { day: op.day?.trim() || date, title: op.title.trim(), detail: op.detail.trim() });
-      results.push(`${date}: "${op.title.trim()}" gesetzt.`);
+      // Uhr-tauglich nur, wenn die Struktur auch wirklich vollständig ist —
+      // watchEligible ohne Sportart/Schritte könnte nachher gar nicht
+      // gepusht werden (pushWorkoutToWatch braucht den watchPlan).
+      const watchComplete = op.watchEligible === true && !!op.watchSport && !!op.watchSteps && op.watchSteps.length > 0;
+      await setPlannedWorkout(userId, date, {
+        day: op.day?.trim() || date,
+        title: op.title.trim(),
+        detail: op.detail.trim(),
+        watchPlan: watchComplete ? { sport: op.watchSport!, steps: op.watchSteps! } : null,
+      });
+      if (op.watchEligible === true && !watchComplete) {
+        results.push(`${date}: "${op.title.trim()}" gesetzt — aber OHNE Uhr-Struktur (watchSport/watchSteps fehlten), daher nicht auf die Uhr pushbar.`);
+      } else {
+        results.push(`${date}: "${op.title.trim()}" gesetzt${watchComplete ? " (bereit für die Uhr)" : ""}.`);
+      }
       continue;
     }
 

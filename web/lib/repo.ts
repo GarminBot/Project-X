@@ -403,31 +403,36 @@ export async function deletePlannedWorkoutByDate(userId: string, date: string) {
 // Setzt (erstellt oder überschreibt) die Einheit für EIN Datum — für
 // lib/planEditTool.ts: eine direkte, sofortige Einzel-Tag-Schreiboperation,
 // im Unterschied zu replacePlannedWorkouts (kompletter Delete-all-then-
-// insert für die volle Neuplanung). Watch-Felder werden bewusst
-// zurückgesetzt statt übernommen — eine neu gesetzte/verschobene Einheit
-// ist nie automatisch uhr-tauglich, dafür gibt es das eigenständige
-// push_workout_to_watch-Tool (Watch-Bereinigung eines evtl. vorher
-// gepushten Eintrags übernimmt der Aufrufer VOR diesem Call, siehe
-// lib/planEditTool.ts).
-export async function setPlannedWorkout(userId: string, date: string, values: { day: string; title: string; detail: string }) {
+// insert für die volle Neuplanung). watchPlan kommt vom Aufrufer mit
+// (das Tool-Schema lässt den Coach die Uhr-Struktur direkt mitliefern,
+// siehe lib/watchStepSchema.ts) — ohne watchPlan ist die Einheit nicht
+// uhr-tauglich (z.B. Ruhetag, Vereinstraining). Die Garmin-IDs eines evtl.
+// vorher gepushten Eintrags werden immer zurückgesetzt (der alte Uhr-
+// Eintrag passt inhaltlich nicht mehr; die Entfernung von der Uhr selbst
+// übernimmt der Aufrufer VOR diesem Call, siehe lib/planEditTool.ts) —
+// Status "pending_approval" heisst: bereit für die Uhr, Push erfolgt über
+// push_workout_to_watch oder den Button auf /plan.
+export async function setPlannedWorkout(
+  userId: string,
+  date: string,
+  values: { day: string; title: string; detail: string; watchPlan?: WatchPlan | null },
+) {
   const today = new Date().toISOString().slice(0, 10);
   const status = date === today ? "heute" : "geplant";
+  const watchPlan = values.watchPlan ?? null;
+  const watchFields = {
+    watchEligible: watchPlan != null,
+    watchPlan,
+    watchStatus: watchPlan != null ? "pending_approval" : "none",
+    garminWorkoutId: null,
+    garminScheduleId: null,
+    watchPushError: null,
+  };
   const existing = await getPlannedWorkoutByDate(userId, date);
   if (existing) {
     await db
       .update(plannedWorkouts)
-      .set({
-        day: values.day,
-        title: values.title,
-        detail: values.detail,
-        status,
-        watchEligible: false,
-        watchPlan: null,
-        watchStatus: "none",
-        garminWorkoutId: null,
-        garminScheduleId: null,
-        watchPushError: null,
-      })
+      .set({ day: values.day, title: values.title, detail: values.detail, status, ...watchFields })
       .where(eq(plannedWorkouts.id, existing.id));
   } else {
     await db.insert(plannedWorkouts).values({
@@ -438,8 +443,7 @@ export async function setPlannedWorkout(userId: string, date: string, values: { 
       detail: values.detail,
       status,
       note: "vom Coach direkt angepasst",
-      watchEligible: false,
-      watchStatus: "none",
+      ...watchFields,
     });
   }
 }
