@@ -1,0 +1,41 @@
+// Kleine Zeitzonen-Helfer, gemeinsam genutzt von allen Cron-Routen
+// (app/api/cron/*) — die App ist bisher nur für den CH-Raum ausgelegt
+// (siehe CLAUDE.md), alle "heute"/"welche Stunde ist es"-Entscheidungen
+// laufen deshalb einheitlich über Europe/Zurich statt Server-UTC.
+
+export function todayIsoZurich(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+// formatToParts() statt format()+Number(): auf aktuellen Node/ICU-Versionen
+// hängt de-CH ein Literal " Uhr" an ("19 Uhr"), das Number("19 Uhr") zu NaN
+// macht (gefunden beim Schreiben dieser Datei — betraf bisher auch das
+// Morgen-Briefing, dessen Uhrzeit-Fallback dadurch de facto IMMER sofort
+// sendete statt die Wunschzeit zu respektieren, da NaN < irgendwas stets
+// false ist). formatToParts() greift gezielt das "hour"-Segment heraus,
+// unabhängig von Locale-Dekoration drumherum.
+export function currentHourZurich(): number {
+  const parts = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", hour12: false }).formatToParts(new Date());
+  return Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+}
+
+// Start/Ende des heutigen Kalendertags in Europe/Zurich, als UTC-Instants —
+// für Abfragen gegen timestamp-Spalten (z.B. meals.createdAt), die selbst
+// keine Zeitzone im Datum tragen wie activities.date (ISO-Text).
+export function todayRangeZurich(): { start: Date; end: Date } {
+  const iso = todayIsoZurich();
+  // Europe/Zurich ist UTC+1 (Winter) oder UTC+2 (Sommer) — anstatt den Offset
+  // selbst zu berechnen, nutzen wir denselben Intl-Formatter rückwärts: ein
+  // um Mitternacht UTC konstruiertes Datum in Zurich-Feldern ausgelesen und
+  // die Differenz als Offset verwendet.
+  const utcMidnight = new Date(`${iso}T00:00:00.000Z`);
+  const zurichAtUtcMidnight = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Zurich",
+    hour: "2-digit",
+    hour12: false,
+  }).format(utcMidnight);
+  const offsetHours = Number(zurichAtUtcMidnight) <= 12 ? Number(zurichAtUtcMidnight) : Number(zurichAtUtcMidnight) - 24;
+  const start = new Date(utcMidnight.getTime() - offsetHours * 3600_000);
+  const end = new Date(start.getTime() + 24 * 3600_000);
+  return { start, end };
+}

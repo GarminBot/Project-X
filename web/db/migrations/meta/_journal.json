@@ -71,6 +71,13 @@
       "when": 1784823954301,
       "tag": "0009_massive_starjammers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1784999815441,
+      "tag": "0010_slippery_nightshade",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,115 @@
+// Proaktiver Nährstoff-Check — vergleicht die per Foto geloggten Mahlzeiten
+// des heutigen Tages mit dem Trainingskontext des Athleten und meldet sich
+// von sich aus, wenn die Werte für das heutige Training zu knapp wirken
+// (z.B. zu wenig Kohlenhydrate vor/nach einem langen Lauf). Ausgelöst von
+// app/api/cron/nutrition-check, einmal täglich am Abend (Europe/Zurich).
+//
+// Bewusst KEINE eigene, hart codierte Formel (g Kohlenhydrate/kg Körper-
+// gewicht o.ä.) — die App speichert kein Körpergewicht (siehe /analytics-
+// Notizen in CLAUDE.md), eine erfundene Formel ohne diese Grundlage wäre
+// unseriös. Stattdessen beurteilt Claude die Tageswerte im vollen Kontext
+// (Plan, Framework-Fueling-Abschnitte, bisherige Trainingslast) — dieselbe
+// Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { buildAthleteContext } from "./coach";
+import { getExtendedPlan } from "./plan";
+import {
+  addCoachMessage,
+  getActivities,
+  getAthleteProfile,
+  getConnection,
+  getHealthMetrics,
+  getMealsForDay,
+  getMemoryEntries,
+  getRaces,
+} from "./repo";
+import { sendMessage as sendTelegramMessage } from "./telegram";
+import { todayRangeZurich } from "./time";
+import { sendWhatsAppMessage } from "./whatsapp";
+
+const SUFFICIENCY_SCHEMA = {
+  type: "object",
+  properties: {
+    sufficient: {
+      type: "boolean",
+      description: "true, wenn die bisherige Nahrungsaufnahme für das heutige Training ausreicht/ausgereicht hat",
+    },
+    message: {
+      type: "string",
+      description:
+        "Nur falls sufficient=false: eine kurze, konkrete Nachricht (2-3 Sätze, Messenger-Stil, Du-Form) direkt an den Athleten, WAS fehlt (z.B. Kohlenhydrate, Fett) und WANN er es nachholen soll (vor/nach dem Training). Leerer String falls sufficient=true.",
+    },
+  },
+  required: ["sufficient", "message"],
+  additionalProperties: false,
+} as const;
+
+export async function checkNutritionSufficiency(userId: string): Promise<void> {
+  if (!process.env.ANTHROPIC_API_KEY) return;
+
+  const { start, end } = todayRangeZurich();
+  const meals = await getMealsForDay(userId, start, end);
+  // Ohne geloggte Mahlzeiten gibt es nichts zu vergleichen — das heisst NICHT
+  // "nichts gegessen", sondern nur "nichts fotografiert". Ein Athlet, der das
+  // Foto-Feature (noch) nicht nutzt, soll deshalb NIE eine "zu wenig
+  // gegessen"-Nachricht bekommen — das wäre eine unbelegte Unterstellung.
+  if (meals.length === 0) return;
+
+  const [telegramConn, whatsappConn] = await Promise.all([
+    getConnection(userId, "telegram"),
+    getConnection(userId, "whatsapp"),
+  ]);
+  if (!telegramConn?.externalId && !whatsappConn?.externalId) return;
+
+  const [profile, activities, healthDays, races, memory] = await Promise.all([
+    getAthleteProfile(userId),
+    getActivities(userId, 200),
+    getHealthMetrics(userId, 14),
+    getRaces(userId),
+    getMemoryEntries(userId),
+  ]);
+  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile);
+
+  const totals = meals.reduce(
+    (acc, m) => ({
+      calories: acc.calories + m.calories,
+      protein: acc.protein + m.protein,
+      carbs: acc.carbs + m.carbs,
+      fat: acc.fat + m.fat,
+    }),
+    { calories: 0, protein: 0, carbs: 0, fat: 0 },
+  );
+
+  const client = new Anthropic();
+  const response = await client.messages.create({
+    model: "claude-sonnet-5",
+    max_tokens: 512,
+    system:
+      "Du bist Sporternährungsberater. Beurteile, ob die bisher HEUTE geloggten Mahlzeiten für das heutige Training des Athleten ausreichen (Kohlenhydrate/Protein/Fett/Kalorien gesamt) — nutze dein Wissen zu Sporternährung sowie die Fueling/Peri-Workout-Nutrition-Abschnitte im Framework-Kontext. Sei grosszügig: setze sufficient=false NUR bei einer klaren, relevanten Lücke (z.B. hartes/langes Training heute, aber kaum Kohlenhydrate geloggt) — nicht bei jeder kleinen Abweichung. Der Athlet hat womöglich noch nicht jede Mahlzeit fotografiert, das ist kein Grund zur Sorge.",
+    output_config: { format: { type: "json_schema", schema: SUFFICIENCY_SCHEMA } },
+    messages: [
+      {
+        role: "user",
+        content:
+          `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source })}\n</athlete_context>\n\n` +
+          `Heute bisher per Foto geloggte Mahlzeiten (${meals.length}): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n` +
+          "Reicht das für das heutige Training? Falls nicht, formuliere eine kurze Nachricht direkt an den Athleten.",
+      },
+    ],
+  });
+
+  const text = response.content.find((b) => b.type === "text")?.text ?? "{}";
+  let result: { sufficient: boolean; message: string };
+  try {
+    result = JSON.parse(text);
+  } catch {
+    return;
+  }
+  const message = result.message?.trim();
+  if (result.sufficient || !message) return;
+
+  if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), message);
+  if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, message);
+  await addCoachMessage(userId, "assistant", message);
+}

@@ -67,6 +67,14 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   planPhaseLabel: text("plan_phase_label"),
   planPhaseFocus: text("plan_phase_focus"),
   planMacroOutlook: jsonb("plan_macro_outlook").$type<{ weekOffset: number; label: string; focus: string }[]>(),
+  // Essens-Foto-Analyse (lib/meal.ts): Referenzmass für die Portionsgrössen-
+  // Schätzung auf Fotos. Beim ALLERERSTEN Essensfoto (null) fragt der Coach
+  // per Telegram danach und bittet um die ganze Hand im Bild — ab dann reicht
+  // nur noch der Zeigefinger im Bild, die Länge ist ja bekannt.
+  indexFingerCm: real("index_finger_cm"),
+  // Dedup für die proaktive Nährstoff-Check-Nachricht (app/api/cron/nutrition-check),
+  // gleiches Muster wie morningBriefingLastSentDate.
+  nutritionCheckLastSentDate: text("nutrition_check_last_sent_date"),
 });
 
 // Watch-Push (lib/garminWorkouts.ts): die strukturierte Grundlage für ein auf

@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -36,6 +36,7 @@ export type AthleteProfile = {
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
   performanceSettings: PerformanceSettings | null;
+  indexFingerCm: number | null;
   planLastRegeneratedAt: Date | null;
   planLastRegenerationError: string | null;
   planPhaseLabel: string | null;
@@ -73,6 +74,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
     performanceSettings: profile.performanceSettings ?? null,
+    indexFingerCm: profile.indexFingerCm ?? null,
     planLastRegeneratedAt: profile.planLastRegeneratedAt,
     planLastRegenerationError: profile.planLastRegenerationError,
     planPhaseLabel: profile.planPhaseLabel,
@@ -99,6 +101,7 @@ export async function updateAthleteProfile(
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     performanceSettings: PerformanceSettings;
+    indexFingerCm: number | null;
     planLastRegeneratedAt: Date;
     planLastRegenerationError: string | null;
     planPhaseLabel: string | null;
@@ -127,6 +130,25 @@ export async function markMorningBriefingSent(userId: string, todayIso: string) 
   await db
     .update(athleteProfiles)
     .set({ morningBriefingLastSentDate: todayIso })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
+// Für den Nährstoff-Check-Cron (app/api/cron/nutrition-check) — alle Profile,
+// die heute noch nicht geprüft wurden. Gleiches Dedup-Muster wie beim
+// Morgen-Briefing; anders als dort keine "enabled"-Einstellung nötig, der
+// Cron selbst entscheidet pro Nutzer, ob es heute überhaupt etwas zu prüfen
+// gibt (geloggte Mahlzeiten + geplantes Training).
+export async function getProfilesDueForNutritionCheck(todayIso: string) {
+  const rows = await db
+    .select({ userId: athleteProfiles.userId, nutritionCheckLastSentDate: athleteProfiles.nutritionCheckLastSentDate })
+    .from(athleteProfiles);
+  return rows.filter((r) => r.nutritionCheckLastSentDate !== todayIso);
+}
+
+export async function markNutritionCheckSent(userId: string, todayIso: string) {
+  await db
+    .update(athleteProfiles)
+    .set({ nutritionCheckLastSentDate: todayIso })
     .where(eq(athleteProfiles.userId, userId));
 }
 
@@ -511,6 +533,34 @@ export async function setGarminAutoPush(userId: string, enabled: boolean): Promi
   await upsertConnection(userId, "garmin", { meta });
 }
 
+// Wartezustand zwischen "erstes Essensfoto geschickt" und "Zeigefinger-Länge
+// als Antwort erhalten" (siehe lib/telegram.ts) — analog zu getGarminAutoPush
+// in connections.meta abgelegt (Telegram-Verbindung), NICHT das Bild selbst
+// (nur Telegrams file_id, klein, jederzeit über die Bot-API erneut abrufbar).
+export type PendingMealCalibration = { fileId: string };
+
+export async function getPendingMealCalibration(userId: string): Promise<PendingMealCalibration | null> {
+  const conn = await getConnection(userId, "telegram");
+  const meta = (conn?.meta as Record<string, unknown> | null) ?? null;
+  const pending = meta?.pendingMealCalibration;
+  return pending && typeof pending === "object" && typeof (pending as PendingMealCalibration).fileId === "string"
+    ? (pending as PendingMealCalibration)
+    : null;
+}
+
+export async function setPendingMealCalibration(userId: string, fileId: string): Promise<void> {
+  const conn = await getConnection(userId, "telegram");
+  const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}), pendingMealCalibration: { fileId } };
+  await upsertConnection(userId, "telegram", { meta });
+}
+
+export async function clearPendingMealCalibration(userId: string): Promise<void> {
+  const conn = await getConnection(userId, "telegram");
+  const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}) };
+  delete meta.pendingMealCalibration;
+  await upsertConnection(userId, "telegram", { meta });
+}
+
 export async function deleteConnection(userId: string, provider: ConnectionProvider) {
   await db
     .delete(connectionsTable)
@@ -587,4 +637,17 @@ export async function addMeal(
   meal: { dish: string; calories: number; protein: number; carbs: number; fat: number; verdict: string; tip: string },
 ) {
   await db.insert(mealsTable).values({ userId, ...meal });
+}
+
+// Für den Nährstoff-Check (app/api/cron/nutrition-check) — alle über Fotos
+// geloggten Mahlzeiten eines Kalendertags. dayStart/dayEnd als Date statt
+// ISO-String, damit der Aufrufer die Tagesgrenze in der richtigen Zeitzone
+// (Europe/Zurich) bestimmen kann — meals.createdAt ist ein Timestamp, kein
+// Datums-Text wie bei activities.
+export async function getMealsForDay(userId: string, dayStart: Date, dayEnd: Date) {
+  return db
+    .select()
+    .from(mealsTable)
+    .where(and(eq(mealsTable.userId, userId), gte(mealsTable.createdAt, dayStart), lt(mealsTable.createdAt, dayEnd)))
+    .orderBy(mealsTable.createdAt);
 }

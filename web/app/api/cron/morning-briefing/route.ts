@@ -39,6 +39,7 @@ import {
   markMorningBriefingSent,
 } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
+import { currentHourZurich, todayIsoZurich } from "@/lib/time";
 import { sendMessage as sendTelegramMessage } from "@/lib/telegram";
 import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
@@ -47,14 +48,6 @@ export const maxDuration = 60;
 
 const BRIEFING_PROMPT =
   "Erstelle mein kurzes Morgen-Briefing für heute: gestriges Training kurz einordnen, heutige Trainingsempfehlung, Wetter berücksichtigen, anstehende Termine/Wettkämpfe falls relevant. Maximal 5 Sätze, per Messenger-Stil (kein Markdown).";
-
-function todayIsoZurich(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-}
-
-function currentHourZurich(): number {
-  return Number(new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", hour12: false }).format(new Date()));
-}
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");

@@ -1,0 +1,25 @@
+name: Nährstoff-Check
+
+# Ruft app/api/cron/nutrition-check stündlich auf — der Endpunkt selbst
+# entscheidet anhand der Uhrzeit (ab 18 Uhr Europe/Zurich), ob heute
+# tatsächlich geprüft wird, und ob es für den jeweiligen Nutzer überhaupt
+# etwas zu prüfen gibt (geloggte Mahlzeiten vorhanden). Gleiches Muster wie
+# morning-briefing.yml/activity-check.yml.
+#
+# Einrichtung: dieselben Repo-Secrets wie die anderen beiden Cron-Workflows
+# (APP_URL, CRON_SECRET) — falls dort schon gesetzt, ist hier nichts weiter
+# nötig.
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Nährstoff-Check-Endpunkt aufrufen
+        run: |
+          curl -fsS -X GET "${{ secrets.APP_URL }}/api/cron/nutrition-check" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
