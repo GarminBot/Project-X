@@ -7,6 +7,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
+import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "./coach";
 import { getExtendedPlan } from "./plan";
 import { COACH_TOOLS, dispatchCoachTool } from "./coachTools";
@@ -49,7 +50,9 @@ export async function askCoach(userId: string, userText: string): Promise<string
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
     getHealthMetrics(userId, 14),
     getRaces(userId),
-    getCoachMessages(userId),
+    // Nur der aktuelle Gesprächsfaden — der volle 4-Tage-Verlauf war der
+    // zweitgrösste Kostenfaktor (siehe repo.ts getCoachMessages).
+    getCoachMessages(userId, 4, 12),
     getMemoryEntries(userId),
   ]);
   // Leere Nachrichten rausfiltern (siehe app/coach/page.tsx für die
@@ -67,6 +70,8 @@ export async function askCoach(userId: string, userText: string): Promise<string
 
   const anthropic = new Anthropic();
   const weather = weatherToText(await getWeather(profile.city));
+  // Verdichtetes Bot-Gehirn statt vollem Gedächtnis, siehe lib/brain.ts.
+  const brain = await ensureCoachBrain(userId, profile, memory);
 
   // Zweiter Cache-Breakpoint auf der letzten Verlaufsnachricht: ohne ihn
   // wächst der ungecachte Anteil mit jeder Nachricht weiter, siehe
@@ -76,7 +81,7 @@ export async function askCoach(userId: string, userText: string): Promise<string
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain })}\n</athlete_context>`,
     },
     {
       role: "assistant",

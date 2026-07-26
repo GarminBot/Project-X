@@ -1,53 +1,51 @@
 // Proaktives Morgen-Briefing (KONZEPT.md §2.2 "Proaktivität") — der Coach
-// schreibt zuerst, ohne dass der Nutzer die Website öffnen muss. Gedacht für
-// Vercel Cron (vercel.json), das diese Route periodisch aufruft; funktioniert
-// aber mit jedem Cron-Dienst, solange der Bearer-Token mitgeschickt wird.
+// schreibt zuerst, ohne dass der Nutzer die Website öffnen muss.
 //
-// Sicherheit: Vercel setzt bei über vercel.json konfigurierten Cron-Jobs
-// automatisch den Header "Authorization: Bearer <CRON_SECRET>", wenn die
-// Umgebungsvariable CRON_SECRET gesetzt ist — das prüfen wir hier. Ohne
-// CRON_SECRET lehnt die Route jeden Aufruf ab (kein offener Endpoint). Die
-// Route muss ausserdem in proxy.ts als öffentlich markiert sein (kein
-// Session-Cookie vorhanden) — sonst würde der Proxy den Cron-Aufruf VOR
-// dieser Prüfung schon auf /login umleiten.
+// ZEITSTEUERUNG (vom Nutzer so vorgegeben):
+//   Die auf /profil eingestellte Uhrzeit ist eine UNTERGRENZE, keine
+//   Sendezeit. Wer schon um 06:00 wach ist, bekommt bei eingestellter 10:00
+//   trotzdem erst ab 10:00 eine Nachricht. Ist keine Zeit gesetzt (leeres
+//   Feld), geht das Briefing raus, sobald sicher ist, dass die Person wach
+//   ist — also sobald der Schlaf der letzten Nacht vollständig vom Gerät
+//   gemeldet wurde.
+//   Zusätzlich gilt weiterhin das Aufwach-Signal: liegt für heute noch kein
+//   Schlafwert vor, wird gewartet (die Person schläft vermutlich noch).
+//   Athleten ohne schlaffähiges Gerät haben kein Aufwach-Signal — für sie
+//   entscheidet allein die Uhrzeit, sonst käme nie ein Briefing.
 //
-// Zeitsteuerung: NICHT mehr rein uhrzeitbasiert — der Athlet soll das
-// Briefing bekommen, sobald er wach ist (die Uhr die Schlafdaten der letzten
-// Nacht ans primäre Gerät gemeldet hat), nicht stur um eine feste Zeit,
-// unabhängig davon ob er schon wach ist. Der Cron synct dafür bei jedem
-// Lauf zuerst frisch (sonst gäbe es nichts Neues zu prüfen), dann wird
-// geprüft, ob für heute bereits ein Schlafwert vorliegt. Athleten ohne
-// jedes schlaffähige Gerät (z.B. nur Strava verbunden) haben kein
-// Aufwach-Signal — für sie bleibt die konfigurierte Uhrzeit als Fallback,
-// sonst käme nie ein Briefing. morningBriefingLastSentDate verhindert in
-// beiden Fällen Doppelversand. Alle Uhrzeiten in Europe/Zurich, da die App
-// bisher nur für den CH-Raum ausgelegt ist (siehe CLAUDE.md).
+// WARUM HIER KEIN GERÄTE-SYNC MEHR: Früher synchronisierte diese Route pro
+// fälligem Nutzer erst alle Provider (Garmin-Requests, mehrere Sekunden) und
+// rief dann askCoach() mit voller Tool-Use-Schleife auf — alles sequenziell
+// für ALLE Nutzer in EINER 60-Sekunden-Function. Live beobachtet: der erste
+// Nutzer bekam sein Briefing, der zweite wurde vom Timeout abgeschnitten,
+// ohne dass ein Fehler protokolliert wurde. Den Sync erledigt jetzt der
+// häufig laufende activity-check-Cron (alle 10 Min.), die Textgenerierung
+// läuft tool-frei über lib/briefing.ts. Dadurch bleibt pro Nutzer nur ein
+// einziger, kurzer Modellaufruf übrig.
 //
-// Auflösung: begrenzt durch das Cron-Intervall (stündlich empfohlen, siehe
-// DEPLOYMENT.md) — "wach" wird erst beim nächsten Tick erkannt, nicht in
-// Echtzeit. Für mehrere Nutzer gleichzeitig läuft dieser Loop sequenziell
-// mit echten Provider-Syncs pro Nutzer — bei vielen aktiven Nutzern kann das
-// an die 60s-maxDuration stossen (bekannte Grenze, aktuell für eine
-// Handvoll Nutzer ausgelegt).
+// Sicherheit: Bearer-Token gegen CRON_SECRET; Route ist in proxy.ts über den
+// "/api/cron/"-Präfix öffentlich, da externe Cron-Aufrufer kein Session-
+// Cookie haben.
 
-import { askCoach } from "@/lib/chatbot";
-import {
-  getConnection,
-  getProfilesDueForMorningBriefing,
-  hasEverReportedSleep,
-  hasSleepDataForDate,
-  markMorningBriefingSent,
-} from "@/lib/repo";
-import { syncAllProviders } from "@/lib/sync";
+import { sendMorningBriefing } from "@/lib/briefing";
+import { getProfilesDueForMorningBriefing, hasEverReportedSleep, hasSleepDataForDate } from "@/lib/repo";
 import { currentHourZurich, todayIsoZurich } from "@/lib/time";
-import { sendMessage as sendTelegramMessage } from "@/lib/telegram";
-import { sendWhatsAppMessage } from "@/lib/whatsapp";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const BRIEFING_PROMPT =
-  "Erstelle mein kurzes Morgen-Briefing für heute: gestriges Training kurz einordnen, heutige Trainingsempfehlung, Wetter berücksichtigen, anstehende Termine/Wettkämpfe falls relevant. Maximal 5 Sätze, per Messenger-Stil (kein Markdown).";
+// Sicherheitsabstand zum Vercel-Limit: lieber ein Nutzer beim nächsten Tick
+// (in spätestens einer Stunde) als eine hart abgeschnittene Function, die
+// nichts protokolliert.
+const TIME_BUDGET_MS = 45_000;
+
+// Leeres/ungültiges Feld = keine Untergrenze (sofort nach dem Aufwachen).
+function earliestHour(value: string | null | undefined): number {
+  const raw = (value ?? "").trim();
+  if (!raw) return 0;
+  const hour = Number(raw.split(":")[0]);
+  return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : 0;
+}
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
@@ -56,72 +54,60 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  const startedAt = Date.now();
   const todayIso = todayIsoZurich();
   const currentHour = currentHourZurich();
   const due = await getProfilesDueForMorningBriefing(todayIso);
 
   let sent = 0;
-  let skippedNoChannel = 0;
+  let skippedTooEarly = 0;
   let skippedWaitingForSleep = 0;
+  let skippedNoChannel = 0;
+  let deferred = 0;
   const errors: string[] = [];
 
   for (const profile of due) {
+    if (Date.now() - startedAt > TIME_BUDGET_MS) {
+      deferred++;
+      continue;
+    }
+
     try {
-      const [telegramConn, whatsappConn] = await Promise.all([
-        getConnection(profile.userId, "telegram"),
-        getConnection(profile.userId, "whatsapp"),
-      ]);
-      if (!telegramConn && !whatsappConn) {
-        skippedNoChannel++;
+      // 1. Untergrenze aus der Profileinstellung.
+      if (currentHour < earliestHour(profile.morningBriefingTime)) {
+        skippedTooEarly++;
         continue;
       }
 
-      // Frisch synchronisieren, BEVOR geprüft wird, ob der Athlet schon wach
-      // ist — sonst würden wir nur die evtl. von gestern stammenden Werte
-      // sehen. Ein Sync-Fehler darf das Briefing nicht komplett blockieren
-      // (fällt dann auf die zuletzt bekannten Daten zurück).
-      try {
-        await syncAllProviders(profile.userId, { force: false });
-      } catch (err) {
-        console.error(`morning-briefing: Sync fehlgeschlagen für User ${profile.userId}:`, err);
-      }
-
-      const canDetectWake = await hasEverReportedSleep(profile.userId);
-      if (canDetectWake) {
-        const awake = await hasSleepDataForDate(profile.userId, todayIso);
-        if (!awake) {
+      // 2. Aufwach-Signal, sofern das Gerät überhaupt Schlaf meldet.
+      if (await hasEverReportedSleep(profile.userId)) {
+        if (!(await hasSleepDataForDate(profile.userId, todayIso))) {
           skippedWaitingForSleep++;
           continue;
         }
-      } else {
-        // Kein verbundenes Gerät hat je Schlafdaten geliefert — ohne
-        // Aufwach-Signal bleibt nur die konfigurierte Uhrzeit als Fallback.
-        const preferredHour = Number(profile.morningBriefingTime.split(":")[0] ?? "7");
-        if (currentHour < preferredHour) continue;
       }
 
-      const briefing = await askCoach(profile.userId, BRIEFING_PROMPT);
-
-      // Sofort als versendet markieren, SOBALD der (teure) Claude-Aufruf
-      // erfolgt ist — askCoach persistiert die Nachricht bereits im
-      // Chatverlauf. Ein Zustellungsfehler danach darf NICHT dazu führen,
-      // dass exakt derselbe Aufruf beim nächsten stündlichen Tick erneut
-      // abgerechnet wird (dieselbe Fehlerklasse wie in lib/sync.ts
-      // sendPostWorkoutFeedback, dort mit deutlich grösserem Schaden, siehe
-      // dort für die ausführliche Begründung).
-      await markMorningBriefingSent(profile.userId, todayIso);
-      sent++;
-
-      try {
-        if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), briefing);
-        if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, briefing);
-      } catch (err) {
-        console.error(`morning-briefing: Zustellung fehlgeschlagen für User ${profile.userId}:`, err);
+      const result = await sendMorningBriefing(profile.userId, todayIso);
+      if (result.ok) {
+        sent++;
+      } else if (result.error === "Kein Messenger verbunden.") {
+        skippedNoChannel++;
+      } else {
+        errors.push(`${profile.userId}: ${result.error}`);
       }
     } catch (err) {
       errors.push(`${profile.userId}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
-  return Response.json({ ok: true, sent, skippedNoChannel, skippedWaitingForSleep, checked: due.length, errors });
+  return Response.json({
+    ok: true,
+    checked: due.length,
+    sent,
+    skippedTooEarly,
+    skippedWaitingForSleep,
+    skippedNoChannel,
+    deferred,
+    errors,
+  });
 }

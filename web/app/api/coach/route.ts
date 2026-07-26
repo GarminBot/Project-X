@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
+import { ensureCoachBrain } from "@/lib/brain";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
 import { getExtendedPlan } from "@/lib/plan";
 import { COACH_TOOLS, dispatchCoachTool } from "@/lib/coachTools";
@@ -86,6 +87,11 @@ export async function POST(req: Request) {
     getExtendedPlan(user.sub, profile),
   ]);
 
+  // Kompaktes Bot-Gehirn statt vollem Gedächtnis: siehe lib/brain.ts für die
+  // gemessene Begründung (Gedächtnis war ~70% des Kontexts jeder Nachricht).
+  // Wird nur neu erzeugt, wenn sich Profil/Gedächtnis geändert haben.
+  const brain = await ensureCoachBrain(user.sub, profile, memory);
+
   if (lastUserMessage) {
     const attachNote = attachments.length > 0 ? `\n\n📎 ${attachments.map((a) => a.name).join(", ")}` : "";
     const errorNote = pdfErrors.length > 0 ? `\n\n⚠️ ${pdfErrors.join(" | ")}` : "";
@@ -114,7 +120,15 @@ export async function POST(req: Request) {
   // den vollen Preis für den gesamten bisherigen Verlauf erneut. Siehe
   // https://platform.claude.com/docs/en/build-with-claude/prompt-caching
   // ("Multi-Turn-Konversationen").
-  const priorMessages = messages.slice(0, -1).map((m, i, arr) => ({
+  // Der Client schickt den gesamten sichtbaren Verlauf mit — fürs Modell
+  // reicht der aktuelle Gesprächsfaden. Bei einem echten Konto lagen 78
+  // Nachrichten aus 4 Tagen bei ~8'300 Input-Tokens, die bei JEDER neuen
+  // Nachricht erneut abgerechnet wurden. Serverseitig gekappt (nicht im
+  // Client), damit der Athlet seinen vollständigen Verlauf weiterhin sieht.
+  const MAX_CONTEXT_MESSAGES = 12;
+  const contextMessages = messages.slice(-MAX_CONTEXT_MESSAGES);
+
+  const priorMessages = contextMessages.slice(0, -1).map((m, i, arr) => ({
     role: m.role,
     content: [
       i === arr.length - 1
@@ -122,7 +136,7 @@ export async function POST(req: Request) {
         : { type: "text" as const, text: m.content },
     ],
   }));
-  const newestMessage = messages[messages.length - 1];
+  const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
     ? [
         {
@@ -144,7 +158,7 @@ export async function POST(req: Request) {
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain })}\n</athlete_context>`,
     },
     {
       role: "assistant",

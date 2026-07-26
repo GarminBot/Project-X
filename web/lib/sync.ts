@@ -10,7 +10,10 @@
 // offizielle OAuth2/PKCE-Verfahren (lib/garmin.ts) bleibt ungenutzt liegen,
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
+import type { InferSelectModel } from "drizzle-orm";
+import type { healthMetrics } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
+import type { PlanDay } from "./planner";
 import { getExtendedPlan } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
@@ -30,12 +33,22 @@ import {
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
 
+type HealthMetric = InferSelectModel<typeof healthMetrics>;
+
 const HEALTH_SYNC_LOOKBACK_DAYS = 25;
 const STRAVA_SYNC_LOOKBACK_DAYS = 90;
-// Erst nach dieser Zeit wird beim Dashboard-Laden ERNEUT automatisch
-// synchronisiert — sonst würde jeder Seitenaufruf einen neuen API-Call an
-// Strava/Whoop/Oura auslösen (unnötig teuer, riskiert Rate-Limits).
-const MIN_AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+// Erst nach dieser Zeit wird ERNEUT automatisch synchronisiert — sonst würde
+// jeder Seitenaufruf einen neuen API-Call an Strava/Whoop/Oura/Garmin
+// auslösen (unnötig teuer, riskiert Rate-Limits).
+//
+// Auf 4 Minuten gesenkt (vorher 5), damit der alle 10 Minuten laufende
+// Hintergrund-Cron (.github/workflows/activity-check.yml) NIE an dieser
+// Drossel hängenbleibt: bei exakt 5 Minuten Drossel und 10-Minuten-Takt
+// hätte schon eine kleine Verzögerung des Cron-Laufs dazu geführt, dass ein
+// Tick wirkungslos verpufft. Wichtig für zwei Dinge, die der Nutzer explizit
+// wollte: schnelles Erkennen des Aufwachens (Schlafdaten -> Morgen-Briefing)
+// und zeitnahe Rückmeldung nach einem Training.
+const MIN_AUTO_SYNC_INTERVAL_MS = 4 * 60 * 1000;
 
 function isStale(lastSyncedAt: Date | null | undefined): boolean {
   if (!lastSyncedAt) return true;
@@ -168,6 +181,51 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
   return { synced, errors };
 }
 
+// Stellt für die Post-Workout-Rückmeldung ALLE relevanten Daten der Einheit
+// zusammen — vorher gingen nur Titel/Distanz/Dauer/Puls mit, sodass der Coach
+// weder Pace noch Tagesform noch den Soll-Ist-Vergleich zum Plan kannte und
+// entsprechend allgemein bleiben musste.
+function describeCompletedWorkout(
+  activity: { title: string; date: string; type: string; distanceKm: number; durationMin: number; avgHr: number | null; avgPaceMinPerKm: number | null },
+  sources: string[],
+  healthDays: HealthMetric[],
+  plan: PlanDay[],
+): string {
+  const lines: string[] = [
+    `Der Athlet hat gerade folgendes Training absolviert (Quelle: ${sources.join("/")}):`,
+    `- Titel: ${activity.title} (${activity.type})`,
+    `- Datum: ${activity.date}`,
+  ];
+  if (activity.distanceKm > 0) lines.push(`- Distanz: ${activity.distanceKm} km`);
+  if (activity.durationMin > 0) lines.push(`- Dauer: ${activity.durationMin} Min`);
+  if (activity.avgHr) lines.push(`- Ø Puls: ${activity.avgHr} bpm`);
+
+  // Pace notfalls selbst ausrechnen: Garmin-Aktivitäten liefern sie beim
+  // Sync bewusst nicht mit (siehe garminConnect.ts), sie ist aber genau die
+  // Zahl, an der der Coach die Intensität festmacht.
+  const pace = activity.avgPaceMinPerKm ?? (activity.distanceKm > 0 && activity.durationMin > 0 ? activity.durationMin / activity.distanceKm : null);
+  if (pace) {
+    const min = Math.floor(pace);
+    const sec = Math.round((pace - min) * 60);
+    lines.push(`- Ø Pace: ${min}:${String(sec).padStart(2, "0")} min/km${activity.avgPaceMinPerKm == null ? " (aus Distanz/Dauer berechnet)" : ""}`);
+  }
+
+  const dayHealth = healthDays.find((h) => h.date === activity.date);
+  if (dayHealth) {
+    lines.push(
+      `- Tagesform (${activity.date}): Schlaf ${dayHealth.sleepHours ?? "?"}h, Ruhepuls ${dayHealth.restingHr ?? "?"}, HRV ${dayHealth.hrv ?? "?"}, Body Battery ${dayHealth.bodyBattery ?? "?"}`,
+    );
+  }
+
+  const planned = plan.find((p) => p.date === activity.date);
+  lines.push(
+    planned
+      ? `- Geplant war an diesem Tag: "${planned.title}" — ${planned.detail}`
+      : "- Für diesen Tag lag kein Eintrag im Trainingsplan vor.",
+  );
+  return lines.join("\n");
+}
+
 // Nach jedem Sync: für neue, noch nicht kommentierte Aktivitäten der letzten
 // 2 Tage generiert der Coach von sich aus eine kurze Einordnung (Bezug zu
 // Ziel/Plan, worauf jetzt zu achten ist — Ernährung, Flüssigkeit, Dehnen).
@@ -179,15 +237,23 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   const uncoached = await getUncoachedRecentActivities(userId, 2);
   if (uncoached.length === 0) return;
 
-  const [{ buildAthleteContext, coachSystemPrompt }, { default: Anthropic }, repo, { getWeather, weatherToText }, telegram, whatsapp] =
-    await Promise.all([
-      import("./coach"),
-      import("@anthropic-ai/sdk"),
-      import("./repo"),
-      import("./weather"),
-      import("./telegram"),
-      import("./whatsapp"),
-    ]);
+  const [
+    { buildAthleteContext, coachSystemPrompt, COACH_BACKGROUND_MODEL },
+    { default: Anthropic },
+    repo,
+    { getWeather, weatherToText },
+    telegram,
+    whatsapp,
+    { ensureCoachBrain },
+  ] = await Promise.all([
+    import("./coach"),
+    import("@anthropic-ai/sdk"),
+    import("./repo"),
+    import("./weather"),
+    import("./telegram"),
+    import("./whatsapp"),
+    import("./brain"),
+  ]);
 
   const [profile, activities, healthDays, races, memory] = await Promise.all([
     getAthleteProfile(userId),
@@ -215,7 +281,8 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   // eines Geräts) derselbe mehrere-tausend-Token-grosse Kontext pro Gruppe
   // erneut voll abgerechnet, statt ab der zweiten Gruppe nur noch zum
   // Cache-Lesepreis (~10%).
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather });
+  const brain = await ensureCoachBrain(userId, profile, memory);
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain });
 
   for (const group of groups) {
     // Repräsentant der Gruppe: bevorzugt die Zeile mit Ø-Puls (Garmin liefert
@@ -225,7 +292,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     let feedback = "";
     try {
       const response = await client.messages.create({
-        model: "claude-sonnet-5",
+        model: COACH_BACKGROUND_MODEL,
         max_tokens: 512,
         system: [
           {
@@ -246,8 +313,8 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
               {
                 type: "text",
                 text:
-                  `Der Athlet hat gerade folgendes Training absolviert: "${primary.title}" am ${primary.date}, ${primary.distanceKm} km, ${primary.durationMin} Min${primary.avgHr ? `, Ø Puls ${primary.avgHr}` : ""} (Quelle: ${group.sources.join("/")}). ` +
-                  "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan/Readiness), und worauf soll der Athlet jetzt achten (z.B. Ernährung, Flüssigkeit, Dehnen/Regeneration)? Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
+                  `${describeCompletedWorkout(primary, group.sources, healthDays, plan)}\n\n` +
+                  "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan/Readiness/Trainingslast, und ob es zum geplanten Tag passt), und worauf soll der Athlet jetzt achten (Ernährung, Flüssigkeit, Regeneration)? Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
               },
             ],
           },

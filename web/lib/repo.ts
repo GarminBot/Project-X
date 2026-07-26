@@ -15,7 +15,7 @@ import {
   races as racesTable,
   users,
 } from "@/db/schema";
-import type { PerformanceSettings, WatchPlan } from "@/db/schema";
+import type { NutritionTargets, PerformanceSettings, WatchPlan } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
 
 export type AthleteProfile = {
@@ -42,6 +42,10 @@ export type AthleteProfile = {
   planPhaseLabel: string | null;
   planPhaseFocus: string | null;
   planMacroOutlook: { weekOffset: number; label: string; focus: string }[] | null;
+  coachBrain: string | null;
+  coachBrainUpdatedAt: Date | null;
+  coachBrainSourceHash: string | null;
+  nutritionTargets: NutritionTargets | null;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -80,6 +84,10 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     planPhaseLabel: profile.planPhaseLabel,
     planPhaseFocus: profile.planPhaseFocus,
     planMacroOutlook: profile.planMacroOutlook ?? null,
+    coachBrain: profile.coachBrain ?? null,
+    coachBrainUpdatedAt: profile.coachBrainUpdatedAt ?? null,
+    coachBrainSourceHash: profile.coachBrainSourceHash ?? null,
+    nutritionTargets: profile.nutritionTargets ?? null,
   };
 }
 
@@ -107,6 +115,10 @@ export async function updateAthleteProfile(
     planPhaseLabel: string | null;
     planPhaseFocus: string | null;
     planMacroOutlook: { weekOffset: number; label: string; focus: string }[] | null;
+    coachBrain: string | null;
+    coachBrainUpdatedAt: Date | null;
+    coachBrainSourceHash: string | null;
+    nutritionTargets: NutritionTargets | null;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));
@@ -502,10 +514,66 @@ export async function getMemoryEntries(userId: string): Promise<MemoryEntry[]> {
     .orderBy(desc(memoryEntries.createdAt));
 }
 
+// Chat-Einträge (aus Coach-Tool-Aufrufen) werden hart begrenzt: der Coach
+// formulierte dort regelmässig mehrere tausend Zeichen Fliesstext PRO
+// Tool-Aufruf, teils mehrfach am selben Tag mit fast identischem Inhalt
+// (live beobachtet: zwei Einträge im Abstand von 14 Minuten, je ~1'500
+// Zeichen, inhaltlich dasselbe). Hochgeladene Dokumente dürfen dagegen lang
+// bleiben — dort ist Vollständigkeit der Zweck.
+const MAX_CHAT_ENTRY_CHARS = 700;
+// Mehr als so viele Chat-Einträge sind nie nützlich: das verdichtete
+// Bot-Gehirn (lib/brain.ts) trägt das Dauerwissen, die Rohliste dient nur
+// noch der Nachvollziehbarkeit auf /profil.
+const MAX_CHAT_ENTRIES = 25;
+
+function normalizeForCompare(s: string): string {
+  return s.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 250);
+}
+
 export async function addMemoryEntry(userId: string, content: string, source = "manual") {
-  const trimmed = content.trim();
+  let trimmed = content.trim();
   if (!trimmed) return;
+
+  if (source === "chat") {
+    if (trimmed.length > MAX_CHAT_ENTRY_CHARS) {
+      trimmed = trimmed.slice(0, MAX_CHAT_ENTRY_CHARS).replace(/\s+\S*$/, "") + " […]";
+    }
+
+    // Beinahe-Dubletten ersetzen statt anhängen: sagt der Athlet dieselbe
+    // Sache im Gespräch zweimal (oder ruft der Coach dasselbe Tool erneut
+    // auf), soll daraus EIN aktueller Eintrag werden, keine wachsende Kette.
+    const recent = await db
+      .select({ id: memoryEntries.id, content: memoryEntries.content })
+      .from(memoryEntries)
+      .where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.source, "chat")))
+      .orderBy(desc(memoryEntries.createdAt))
+      .limit(10);
+    const key = normalizeForCompare(trimmed);
+    const duplicate = recent.find((r) => normalizeForCompare(r.content) === key);
+    if (duplicate) {
+      await db
+        .update(memoryEntries)
+        .set({ content: trimmed, createdAt: new Date() })
+        .where(eq(memoryEntries.id, duplicate.id));
+      return;
+    }
+  }
+
   await db.insert(memoryEntries).values({ userId, content: trimmed, source });
+
+  if (source === "chat") {
+    // Älteste Chat-Einträge über der Obergrenze entfernen. Dokumente und
+    // manuelle Angaben sind davon bewusst NICHT betroffen.
+    const chatRows = await db
+      .select({ id: memoryEntries.id })
+      .from(memoryEntries)
+      .where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.source, "chat")))
+      .orderBy(desc(memoryEntries.createdAt));
+    const excess = chatRows.slice(MAX_CHAT_ENTRIES).map((r) => r.id);
+    if (excess.length > 0) {
+      await db.delete(memoryEntries).where(inArray(memoryEntries.id, excess));
+    }
+  }
 }
 
 export async function deleteMemoryEntry(userId: string, id: string) {
@@ -642,7 +710,14 @@ export async function getUserIdByExternalId(provider: ConnectionProvider, extern
 // nicht im rohen Chatverlauf. sinceDays=4 ist der Nutzer-Wunsch; die 500er-
 // Grenze ist nur ein technischer Schutz gegen einen pathologischen Ausreisser
 // (z.B. hunderte Nachrichten an einem einzigen Tag), kein beabsichtigtes Limit.
-export async function getCoachMessages(userId: string, sinceDays = 4) {
+// maxMessages begrenzt zusätzlich zur Zeitspanne, weil der Verlauf sonst der
+// zweitgrösste Kostenfaktor im Chat ist: bei einem echten Konto lagen 78
+// Nachrichten aus 4 Tagen bei ~8'300 Input-Tokens, die bei JEDER neuen
+// Nachricht erneut mitgehen. Die Anzeige auf /coach nutzt bewusst ein
+// höheres Limit als der Modell-Kontext (siehe app/coach/page.tsx) — der
+// Athlet soll seinen Verlauf vollständig sehen, das Modell braucht nur den
+// aktuellen Gesprächsfaden.
+export async function getCoachMessages(userId: string, sinceDays = 4, maxMessages = 500) {
   const since = new Date();
   since.setDate(since.getDate() - sinceDays);
   const rows = await db
@@ -650,7 +725,7 @@ export async function getCoachMessages(userId: string, sinceDays = 4) {
     .from(coachMessages)
     .where(and(eq(coachMessages.userId, userId), gte(coachMessages.createdAt, since)))
     .orderBy(desc(coachMessages.createdAt))
-    .limit(500);
+    .limit(maxMessages);
   return rows.reverse();
 }
 
@@ -680,6 +755,12 @@ export async function resetCoachKnowledge(userId: string) {
       planPhaseLabel: null,
       planPhaseFocus: null,
       planMacroOutlook: null,
+      // Das verdichtete Bot-Gehirn (lib/brain.ts) ist abgeleitetes Wissen —
+      // beim "von vorne beginnen" muss es mit weg, sonst kennt der Coach den
+      // Athleten weiter, obwohl die Quelle gelöscht wurde.
+      coachBrain: null,
+      coachBrainUpdatedAt: null,
+      coachBrainSourceHash: null,
     })
     .where(eq(athleteProfiles.userId, userId));
 }
@@ -696,6 +777,16 @@ export async function addMeal(
 // ISO-String, damit der Aufrufer die Tagesgrenze in der richtigen Zeitzone
 // (Europe/Zurich) bestimmen kann — meals.createdAt ist ein Timestamp, kein
 // Datums-Text wie bei activities.
+// Für den Ernährungsspeicher (lib/nutritionStore.ts): alle Mahlzeiten eines
+// Zeitraums, aufsteigend — daraus werden Tages- und Wochensummen gebildet.
+export async function getMealsForRange(userId: string, from: Date, to: Date) {
+  return db
+    .select()
+    .from(mealsTable)
+    .where(and(eq(mealsTable.userId, userId), gte(mealsTable.createdAt, from), lt(mealsTable.createdAt, to)))
+    .orderBy(mealsTable.createdAt);
+}
+
 export async function getMealsForDay(userId: string, dayStart: Date, dayEnd: Date) {
   return db
     .select()

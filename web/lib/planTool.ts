@@ -20,7 +20,7 @@ export const PLAN_TOOL: Anthropic.Tool = {
       instruction: {
         type: "string",
         description:
-          "Was der Athlet mitgeteilt hat und wie sich das auf die Planung auswirken soll, in eigenen, vollständigen Worten (wird dauerhaft als Gedächtnis-Eintrag gespeichert).",
+          "Was der Athlet mitgeteilt hat und wie es die Planung beeinflusst — KURZ, 1-3 Sätze, nur das dauerhaft Merkenswerte. Wird als Gedächtnis-Eintrag gespeichert und bei Überlänge gekürzt; wiederhole nicht den bisherigen Plan oder deine Begründung.",
       },
     },
     required: ["instruction"],

@@ -197,8 +197,20 @@ const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
 // Sportarten mit Standard-Kraft-Slot laut Abschnitt 8.2 (Ausdauersportarten).
 const STRENGTH_SLOT_SPORTS = new Set<Sport>(["radsport", "laufsport", "triathlon", "mtb", "ski"]);
 
+// sport/level kommen aus der DB als freie Textspalten. Alle Schreibpfade
+// (Profil-Formular, update_athlete_settings-Tool) validieren zwar gegen
+// SPORTS/LEVELS, aber ein einziger unerwarteter Wert (Altbestand, manuelle
+// DB-Korrektur) liess bisher JEDE Seite mit einem 500 abstürzen, weil hier
+// undefined[level] zugegriffen wurde. Lieber ein generischer Cocktail plus
+// Log-Eintrag als eine tote App.
 export function getCocktail(sport: Sport, level: Level): Cocktail {
-  return COCKTAILS[sport][level];
+  const bySport = COCKTAILS[sport] ?? COCKTAILS.laufsport;
+  const cocktail = bySport[level];
+  if (!cocktail) {
+    console.warn(`getCocktail: unbekannte Kombination sport="${sport}" level="${level}" — Fallback auf einsteiger.`);
+    return bySport.einsteiger;
+  }
+  return cocktail;
 }
 
 export function hasStrengthSlot(sport: Sport): boolean {
@@ -305,7 +317,7 @@ export function raceStatus(race: Race, level: Level, today: string) {
 // --- Zusammensetzung für den Coach-Kontext ----------------------------------
 
 export function buildFrameworkContext(sport: Sport, level: Level, week: MesocycleWeek, races: Race[], today: string): string {
-  const cocktail = COCKTAILS[sport][level];
+  const cocktail = getCocktail(sport, level);
   const phase = mesocyclePhase(week, level);
   const strengthNote = STRENGTH_SLOT_SPORTS.has(sport)
     ? level === "einsteiger"

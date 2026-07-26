@@ -13,7 +13,7 @@ import { addMemoryEntry, getAthleteProfile, updateAthleteProfile } from "./repo"
 export const PERFORMANCE_TOOL: Anthropic.Tool = {
   name: "update_performance_settings",
   description:
-    "Aktualisiert die Leistungsschwellen UND Uhr-Workout-Einstellungen des Athleten in der Datenbank — dieselben Werte, die auch auf /analytics unter \"Performance thresholds\" stehen. FTP/LTHR/Stryd-CP/Schwellenpace beeinflussen Trainingszonen und Trainingslast (CTL/ATL/TSB): rufe das Tool für DIESE Felder NUR bei klarer Begründung auf — der Athlet berichtet ein echtes Testergebnis (z.B. \"mein FTP-Test ergab 250 Watt\", \"neuer Schwellenpuls beim Laktattest: 175\"), ODER die Daten zeigen über mehrere Wochen einen eindeutigen Trend (sprich das zuerst im Chat an, BEVOR du das Tool aufrufst, und nenne die Begründung im reasoning-Feld) — falsche Schwellenwerte verzerren Zonen und Trainingslast für Wochen. preferPowerTargets ist dagegen nur eine Einstellung (Watt- statt Puls/Pace-Ziele auf der Uhr, wo eine Watt-Schwelle bekannt ist) — dafür reicht ein direkt geäusserter Wunsch des Athleten, kein Testbeleg nötig. Nur die Felder angeben, die sich ändern sollen; alle anderen bleiben unverändert.",
+    "Aktualisiert Leistungsschwellen und Uhr-Einstellungen (wie auf /analytics). FTP/LTHR/Stryd-CP/Schwellenpace steuern Zonen und Trainingslast — dafür NUR bei klarem Beleg aufrufen: echtes Testergebnis des Athleten oder ein über Wochen eindeutiger Datentrend, und das vorher im Chat ansprechen; falsche Werte verzerren Zonen wochenlang. preferPowerTargets ist reine Präferenz und braucht keinen Beleg. Nur geänderte Felder angeben.",
   input_schema: {
     type: "object",
     properties: {
@@ -28,7 +28,7 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
       },
       reasoning: {
         type: "string",
-        description: "Konkrete Begründung: welcher Test, welcher Trend, welche Aussage des Athleten — wird als Gedächtnis-Eintrag gespeichert.",
+        description: "Konkrete Begründung (welcher Test, welcher Trend, welche Aussage) — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert und bei Überlänge gekürzt.",
       },
     },
     required: ["reasoning"],

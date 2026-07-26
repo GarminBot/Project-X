@@ -78,6 +78,13 @@
       "when": 1784999815441,
       "tag": "0010_slippery_nightshade",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1785055328802,
+      "tag": "0011_loose_black_bird",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type AttachmentMeta = { name: string; mediaType: string };
 type Attachment = AttachmentMeta & { dataBase64: string };
@@ -72,7 +72,32 @@ export default function CoachChat({
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Beim Öffnen des Chats direkt ans Ende springen: bisher wurde nur beim
+  // Senden/Streamen gescrollt, sodass man einen langen Verlauf oben beim
+  // ÄLTESTEN Eintrag begann und erst manuell nach unten scrollen musste.
+  // Bewusst ohne "smooth" (Sprung statt Animation — man will sofort die
+  // neuste Nachricht sehen) und über scrollTop statt scrollIntoView, damit
+  // nur der Chat-Container scrollt und nicht die ganze Seite mitspringt.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    // Nach dem ersten Paint, damit die Höhen der Nachrichtenblasen stehen.
+    // Sofort, nicht erst im nächsten Frame: der Verlauf ist bereits
+    // serverseitig gerendert, die Höhen stehen also schon. requestAnimationFrame
+    // allein reichte NICHT — in einem Tab, der gerade keine Frames zeichnet
+    // (Hintergrund-Tab, minimiertes Fenster), feuert der Callback nicht, und der
+    // Chat blieb beim ältesten Eintrag stehen.
+    el.scrollTop = el.scrollHeight;
+    // Zweiter Versuch nach dem Paint, falls sich Höhen noch ändern (Bilder,
+    // Schriften) — dann ist der Sprung oben schon passiert und wird nur korrigiert.
+    const id = requestAnimationFrame(() => {
+      el.scrollTop = el.scrollHeight;
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   async function handleFiles(fileList: FileList) {
     setAttachError(null);
@@ -164,7 +189,7 @@ export default function CoachChat({
 
   return (
     <div className="mx-auto flex h-[calc(100vh-10rem)] max-w-2xl flex-col">
-      <div className="flex-1 space-y-3 overflow-y-auto pb-4">
+      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto pb-4">
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             <div

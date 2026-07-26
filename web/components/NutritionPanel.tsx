@@ -1,0 +1,370 @@
+"use client";
+
+import { useState } from "react";
+import type { MealAnalysis } from "@/app/api/meal/route";
+import type { NutritionSummary } from "@/lib/nutritionStore";
+import SubmitButton from "./SubmitButton";
+import { deriveNutritionTargetsAction } from "@/lib/actions";
+
+// Zwei Ansichten auf dasselbe Thema: links das bestehende Foto-Feature
+// (analysiert eine einzelne Mahlzeit), rechts der daraus gefüllte Speicher
+// (Summen pro Tag/Woche gegen die Tagesziele). Der Speicher ist bewusst nur
+// eine Anzeige der bereits geloggten Mahlzeiten — es gibt keine zweite
+// Datenquelle, die auseinanderlaufen könnte.
+export default function NutritionPanel({ summary }: { summary: NutritionSummary }) {
+  const [tab, setTab] = useState<"foto" | "speicher">("foto");
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <header>
+        <h1 className="text-xl font-semibold">Ernährung</h1>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          Fotografiere dein Essen — dein Coach schätzt die Nährwerte, und alles Fotografierte landet
+          im Speicher unten.
+        </p>
+      </header>
+
+      <div className="flex gap-1 rounded-full bg-zinc-100 p-1 dark:bg-zinc-800">
+        <TabButton active={tab === "foto"} onClick={() => setTab("foto")}>
+          📸 Foto
+        </TabButton>
+        <TabButton active={tab === "speicher"} onClick={() => setTab("speicher")}>
+          🍽️ Speicher
+        </TabButton>
+      </div>
+
+      {tab === "foto" ? <PhotoTab /> : <StoreTab summary={summary} />}
+    </div>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex-1 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+        active
+          ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-950 dark:text-zinc-100"
+          : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function PhotoTab() {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [result, setResult] = useState<MealAnalysis | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onFile(file: File) {
+    setError(null);
+    setResult(null);
+    setBusy(true);
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result as string);
+      r.onerror = () => reject(new Error("Datei konnte nicht gelesen werden"));
+      r.readAsDataURL(file);
+    });
+    setPreview(dataUrl);
+
+    const [meta, base64] = dataUrl.split(",");
+    const mediaType = meta.match(/data:(.*?);/)?.[1] ?? "image/jpeg";
+
+    try {
+      const res = await fetch("/api/meal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: base64, mediaType }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Analyse fehlgeschlagen");
+      setResult(data as MealAnalysis);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unbekannter Fehler");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <label
+        className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-10 text-center transition-colors ${
+          busy ? "border-zinc-300 opacity-60" : "border-zinc-300 hover:border-emerald-500 dark:border-zinc-700"
+        }`}
+      >
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          disabled={busy}
+          onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
+        />
+        <span className="text-3xl">📸</span>
+        <span className="text-sm font-medium">
+          {busy ? "Analysiere dein Essen…" : "Foto aufnehmen oder hochladen"}
+        </span>
+        <span className="text-xs text-zinc-500">JPG, PNG oder WebP</span>
+      </label>
+
+      {preview && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={preview} alt="Dein Essen" className="mx-auto max-h-64 rounded-2xl object-cover" />
+      )}
+
+      {error && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-400">
+          {error}
+        </div>
+      )}
+
+      {result && (
+        <div className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-semibold">{result.dish}</h2>
+            <span className="text-sm text-zinc-500">~{result.calories} kcal</span>
+          </div>
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <Macro label="Protein" value={result.protein} />
+            <Macro label="Kohlenhydrate" value={result.carbs} />
+            <Macro label="Fett" value={result.fat} />
+          </div>
+          <p className="text-sm leading-relaxed">{result.verdict}</p>
+          <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+            💡 {result.tip}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Macro({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800">
+      <div className="text-xl font-semibold">{value} g</div>
+      <div className="text-xs text-zinc-500">{label}</div>
+    </div>
+  );
+}
+
+function StoreTab({ summary }: { summary: NutritionSummary }) {
+  const [range, setRange] = useState<"tag" | "woche">("tag");
+  const { targets } = summary;
+  const totals = range === "tag" ? summary.today : summary.week;
+  // Wochenziel = 7× Tagesziel. Bewusst simpel: die App kennt keine geplanten
+  // Ruhetage-Ziele, eine feinere Verteilung wäre erfunden.
+  const factor = range === "tag" ? 1 : 7;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex gap-1 text-sm">
+        <RangeButton active={range === "tag"} onClick={() => setRange("tag")}>
+          Heute
+        </RangeButton>
+        <RangeButton active={range === "woche"} onClick={() => setRange("woche")}>
+          Letzte 7 Tage
+        </RangeButton>
+      </div>
+
+      {totals.entries === 0 ? (
+        <div className="rounded-2xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700">
+          {range === "tag"
+            ? "Heute noch nichts fotografiert. Jede analysierte Mahlzeit landet automatisch hier."
+            : "In den letzten 7 Tagen wurde nichts fotografiert."}
+        </div>
+      ) : (
+        <div className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-semibold">
+              {range === "tag" ? "Heute gegessen" : "Diese 7 Tage gegessen"}
+            </h2>
+            <span className="text-xs text-zinc-500">
+              {totals.entries} {totals.entries === 1 ? "Mahlzeit" : "Mahlzeiten"}
+            </span>
+          </div>
+          <Bar label="Kalorien" unit="kcal" value={totals.calories} target={targets?.calories ? targets.calories * factor : undefined} />
+          <Bar label="Kohlenhydrate" unit="g" value={totals.carbs} target={targets?.carbs ? targets.carbs * factor : undefined} />
+          <Bar label="Protein" unit="g" value={totals.protein} target={targets?.protein ? targets.protein * factor : undefined} />
+          <Bar label="Fett" unit="g" value={totals.fat} target={targets?.fat ? targets.fat * factor : undefined} />
+        </div>
+      )}
+
+      {targets ? (
+        <Remaining summary={summary} />
+      ) : (
+        <form
+          action={deriveNutritionTargetsAction}
+          className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5 text-sm dark:border-zinc-800 dark:bg-zinc-900"
+        >
+          <p className="font-medium">Noch keine Tagesziele hinterlegt</p>
+          <p className="text-zinc-600 dark:text-zinc-400">
+            Dein Coach kann Richtwerte für Kalorien und Makronährstoffe aus deiner Sportart, deinem
+            Umfang und deinem Saisonziel ableiten. Ohne Ziele zeigt der Speicher nur die Summen.
+          </p>
+          <SubmitButton
+            pendingText="Coach rechnet…"
+            className="rounded-full bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            Tagesziele vom Coach ableiten lassen
+          </SubmitButton>
+        </form>
+      )}
+
+      {range === "woche" && summary.week.entries > 0 && <WeekDays days={summary.days} />}
+    </div>
+  );
+}
+
+function Remaining({ summary }: { summary: NutritionSummary }) {
+  const rest = summary.remainingToday;
+  if (!rest) return null;
+  const missing = [
+    { label: "Kohlenhydrate", value: rest.carbs, unit: "g" },
+    { label: "Protein", value: rest.protein, unit: "g" },
+    { label: "Fett", value: rest.fat, unit: "g" },
+    { label: "Kalorien", value: rest.calories, unit: "kcal" },
+  ].filter((m) => m.value > 0);
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-sm dark:border-emerald-900 dark:bg-emerald-950/40">
+      <p className="font-medium text-emerald-900 dark:text-emerald-300">Was heute noch fehlt</p>
+      {missing.length === 0 ? (
+        <p className="text-emerald-800 dark:text-emerald-400">
+          Deine Tagesziele sind erreicht — alles Weitere ist Bonus.
+        </p>
+      ) : (
+        <ul className="space-y-1 text-emerald-800 dark:text-emerald-400">
+          {missing.map((m) => (
+            <li key={m.label}>
+              <span className="font-semibold">
+                {m.value} {m.unit}
+              </span>{" "}
+              {m.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      {summary.targets?.rationale && (
+        <p className="text-xs text-emerald-700/80 dark:text-emerald-400/70">
+          Ziel: {summary.targets.calories} kcal · {summary.targets.carbs} g KH ·{" "}
+          {summary.targets.protein} g Protein · {summary.targets.fat} g Fett —{" "}
+          {summary.targets.rationale}
+        </p>
+      )}
+      <form action={deriveNutritionTargetsAction}>
+        <SubmitButton
+          pendingText="Coach rechnet…"
+          className="text-xs font-medium text-emerald-700 underline underline-offset-2 hover:no-underline disabled:opacity-60 dark:text-emerald-400"
+        >
+          Ziele neu berechnen
+        </SubmitButton>
+      </form>
+    </div>
+  );
+}
+
+function WeekDays({ days }: { days: NutritionSummary["days"] }) {
+  const max = Math.max(1, ...days.map((d) => d.totals.calories));
+  return (
+    <div className="space-y-2 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+      <p className="text-sm font-medium">Pro Tag</p>
+      {days.map((d) => (
+        <div key={d.date} className="flex items-center gap-3 text-xs">
+          <span className="w-16 shrink-0 text-zinc-500">{formatDay(d.date)}</span>
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+            <div
+              className="h-full rounded-full bg-emerald-500"
+              style={{ width: `${(d.totals.calories / max) * 100}%` }}
+            />
+          </div>
+          <span className="w-20 shrink-0 text-right text-zinc-500">
+            {d.totals.entries === 0 ? "—" : `${d.totals.calories} kcal`}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RangeButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-full px-3 py-1 font-medium transition-colors ${
+        active
+          ? "bg-emerald-600 text-white"
+          : "border border-zinc-300 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Bar({
+  label,
+  unit,
+  value,
+  target,
+}: {
+  label: string;
+  unit: string;
+  value: number;
+  target?: number;
+}) {
+  const pct = target ? Math.min(100, (value / target) * 100) : 0;
+  const over = target ? value > target * 1.15 : false;
+  return (
+    <div className="space-y-1">
+      <div className="flex items-baseline justify-between text-sm">
+        <span>{label}</span>
+        <span className="text-zinc-500">
+          {value} {target ? `/ ${target} ` : ""}
+          {unit}
+        </span>
+      </div>
+      {target ? (
+        <div className="h-2 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+          <div
+            className={`h-full rounded-full ${over ? "bg-amber-500" : "bg-emerald-500"}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function formatDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("de-CH", {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+    timeZone: "UTC",
+  });
+}

@@ -210,33 +210,62 @@ export default async function ProfilPage({
           kannst.
         </p>
 
+        {/* Die Roh-Einträge sind lang (v.a. eingelesene PDFs) und schoben alles
+            Bearbeitbare weit nach unten. Deshalb eingeklappt: natives
+            <details>, damit es ohne Client-JavaScript funktioniert (diese
+            Seite ist eine Server-Komponente). Der Coach nutzt im Chat ohnehin
+            nur noch die verdichtete Fassung (lib/brain.ts) — diese Liste
+            dient der Nachvollziehbarkeit und dem gezielten Löschen. */}
         {memory.length > 0 ? (
-          <ul className="mb-4 space-y-2">
-            {memory.map((m) => (
-              <li
-                key={m.id}
-                className="flex items-start justify-between gap-3 rounded-xl border border-surface-border bg-background p-3 text-sm"
-              >
-                <div className="min-w-0">
-                  <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-                    {sourceLabel(m.source)} · {new Date(m.createdAt).toLocaleDateString("de-CH")}
-                  </p>
-                  <p className="whitespace-pre-wrap text-xs text-zinc-600 dark:text-zinc-400">{m.content}</p>
-                </div>
-                <form action={deleteMemoryEntryAction.bind(null, m.id)}>
-                  <button
-                    type="submit"
-                    className="shrink-0 text-xs text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400"
-                    aria-label="Eintrag löschen"
-                  >
-                    Löschen
-                  </button>
-                </form>
-              </li>
-            ))}
-          </ul>
+          <details className="mb-4 rounded-xl border border-surface-border bg-background">
+            <summary className="cursor-pointer select-none px-3 py-2 text-sm text-zinc-600 marker:text-zinc-400 dark:text-zinc-400">
+              {memory.length} gespeicherte {memory.length === 1 ? "Notiz" : "Notizen"} anzeigen
+            </summary>
+            <ul className="space-y-2 border-t border-surface-border p-3">
+              {memory.map((m) => (
+                <li
+                  key={m.id}
+                  className="flex items-start justify-between gap-3 rounded-xl border border-surface-border bg-surface p-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
+                      {sourceLabel(m.source)} · {new Date(m.createdAt).toLocaleDateString("de-CH")}
+                    </p>
+                    <p className="whitespace-pre-wrap text-xs text-zinc-600 dark:text-zinc-400">{m.content}</p>
+                  </div>
+                  <form action={deleteMemoryEntryAction.bind(null, m.id)}>
+                    <button
+                      type="submit"
+                      className="shrink-0 text-xs text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400"
+                      aria-label="Eintrag löschen"
+                    >
+                      Löschen
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </details>
         ) : (
           <p className="mb-4 text-sm text-zinc-400">Noch nichts hinterlegt.</p>
+        )}
+
+        {profile.coachBrain && (
+          <details className="mb-4 rounded-xl border border-surface-border bg-background">
+            <summary className="cursor-pointer select-none px-3 py-2 text-sm text-zinc-600 marker:text-zinc-400 dark:text-zinc-400">
+              Kurzprofil ansehen, das der Coach im Chat nutzt
+            </summary>
+            <div className="border-t border-surface-border p-3">
+              <p className="mb-2 text-[11px] text-zinc-400">
+                Aus deinen Angaben und Notizen verdichtet
+                {profile.coachBrainUpdatedAt
+                  ? ` · Stand ${new Date(profile.coachBrainUpdatedAt).toLocaleDateString("de-CH")}`
+                  : ""}
+                . Wird automatisch neu erstellt, sobald sich oben etwas ändert.
+              </p>
+              <p className="whitespace-pre-wrap text-xs text-zinc-600 dark:text-zinc-400">{profile.coachBrain}</p>
+            </div>
+          </details>
         )}
 
         <form action={submitAthleteKnowledgeAction} className="space-y-3">
@@ -289,8 +318,10 @@ export default async function ProfilPage({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-surface-border bg-surface p-5">
-        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">Phasenplan</h2>
+      <details className="rounded-2xl border border-surface-border bg-surface p-5">
+        <summary className="mb-1 cursor-pointer select-none text-sm font-semibold uppercase tracking-wide text-zinc-500">
+          Phasenplan
+        </summary>
         {hasCustomPlan ? (
           <>
             <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
@@ -331,15 +362,18 @@ export default async function ProfilPage({
             </form>
           </>
         )}
-      </section>
+      </details>
 
-      <section className="rounded-2xl border border-surface-border bg-surface p-5">
-        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+      <details className="rounded-2xl border border-surface-border bg-surface p-5">
+        <summary className="mb-1 cursor-pointer select-none text-sm font-semibold uppercase tracking-wide text-zinc-500">
           Proaktives Morgen-Briefing
-        </h2>
+        </summary>
         <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
           Statt selbst auf dem Dashboard nachzuschauen: der Coach schickt dir jeden Morgen von sich aus
-          eine kurze Nachricht — gestriges Training eingeordnet, heutige Empfehlung, Wetter.
+          eine kurze Nachricht — gestriges Training eingeordnet, heutige Empfehlung, Wetter. Verschickt
+          wird sie, sobald deine Uhr den Schlaf der Nacht fertig gemeldet hat, du also sicher wach bist.
+          Die Uhrzeit unten ist eine <strong>Untergrenze</strong>: bist du früher wach, wartet der Coach
+          trotzdem bis dahin. Lässt du das Feld leer, kommt die Nachricht direkt nach dem Aufwachen.
           {!hasMessenger && (
             <>
               {" "}
@@ -363,7 +397,7 @@ export default async function ProfilPage({
             Aktivieren
           </label>
           <label className="flex items-center gap-2 text-zinc-500">
-            Uhrzeit
+            Frühestens ab
             <input
               type="time"
               name="morningBriefingTime"
@@ -371,6 +405,7 @@ export default async function ProfilPage({
               disabled={!hasMessenger}
               className="rounded-lg border border-surface-border bg-background px-2 py-1"
             />
+            <span className="text-xs text-zinc-400">(leer = direkt nach dem Aufwachen)</span>
           </label>
           <button
             type="submit"
@@ -380,12 +415,12 @@ export default async function ProfilPage({
             Speichern
           </button>
         </form>
-      </section>
+      </details>
 
-      <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+      <details className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <summary className="mb-3 cursor-pointer select-none text-sm font-semibold uppercase tracking-wide text-zinc-500">
           Was das für dich bedeutet
-        </h2>
+        </summary>
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-zinc-500">Aktuelle Zyklus-Phase</dt>
@@ -415,13 +450,13 @@ export default async function ProfilPage({
             </div>
           )}
         </dl>
-      </section>
+      </details>
 
       {races.length > 0 && (
-        <section className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-            Saisonkalender — A-B-C-Wettkämpfe
-          </h2>
+        <details className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <summary className="mb-3 cursor-pointer select-none text-sm font-semibold uppercase tracking-wide text-zinc-500">
+            Saisonkalender — A-B-C-Wettkämpfe ({races.length})
+          </summary>
           <ul className="space-y-2">
             {races.map((r) => {
               const { days, taper } = raceStatus(r, profile.level, today);
@@ -442,7 +477,7 @@ export default async function ProfilPage({
               );
             })}
           </ul>
-        </section>
+        </details>
       )}
     </div>
   );

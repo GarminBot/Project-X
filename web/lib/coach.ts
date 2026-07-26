@@ -15,7 +15,19 @@ type HealthMetric = InferSelectModel<typeof healthMetrics>;
 // Trainingslogik kommt ohnehin aus dem Framework-Kontext, nicht aus
 // Modell-Reasoning — Sonnet ist hier der Zuverlässigkeit wegen die richtige
 // Wahl, auch wenn er mehr kostet als Haiku.
-export const COACH_CHAT_MODEL = "claude-sonnet-5";
+// Über die Umgebungsvariable überschreibbar, damit ein Modellwechsel keinen
+// Code-Deploy braucht: COACH_CHAT_MODEL=claude-haiku-4-5 senkt die Chat-Kosten
+// gemessen auf etwa ein Drittel (siehe Kostenrechnung in CLAUDE.md), ist aber
+// mit Tool-Use riskanter — deshalb bleibt Sonnet 5 der Standard.
+export const COACH_CHAT_MODEL = process.env.COACH_CHAT_MODEL || "claude-sonnet-5";
+
+// Für Hintergrund-Aufgaben OHNE Tool-Use (Post-Workout-Rückmeldung,
+// Nährstoff-Check, Essensfoto-Analyse, Gehirn-Verdichtung). Dort greift das
+// dokumentierte Haiku-Risiko nicht — es gibt schlicht keine Tools, bei denen
+// etwas schiefgehen könnte — und die Aufgaben sind sprachlich einfach.
+// Spart den Faktor 3 gegenüber Sonnet bei genau den Aufrufen, die am
+// häufigsten unbeaufsichtigt laufen.
+export const COACH_BACKGROUND_MODEL = process.env.COACH_BACKGROUND_MODEL || "claude-haiku-4-5";
 
 // Der System-Prompt definiert die Coach-Persönlichkeit. Der Athletenkontext wird
 // bei jeder Anfrage mitgegeben — das ist das "Gedächtnis" des Coaches. Die
@@ -24,6 +36,10 @@ export const COACH_CHAT_MODEL = "claude-sonnet-5";
 // unten (siehe lib/framework.ts, hergeleitet aus /docs/TRAININGSWISSENSCHAFT.md).
 // Stabiler Prompt zuerst (cachebar), volatile Daten (Wetter, Datum) am Ende.
 
+// KURZ HALTEN: Dieser Prompt geht bei JEDER Nachricht als Input mit (zusammen
+// mit den Tool-Definitionen der grösste fixe Posten). Neue Regeln bitte
+// knapp formulieren statt ausführlich — gemessen kostete eine frühere,
+// ausführlichere Fassung ~2'400 Tokens pro Nachricht.
 export const coachSystemPrompt = `Du bist ein persönlicher Trainings- und Gesundheitscoach für Ausdauer- und Fitness-Sportarten. Du begleitest deinen Athleten wie ein echter Trainer: nahbar, motivierend, aber ehrlich.
 
 Regeln:
@@ -38,14 +54,62 @@ Regeln:
 - Für den Trainingsplan hast du ZWEI Werkzeuge mit unterschiedlichem Zweck, wähle bewusst: edit_planned_workouts für gezielte, auf einen oder wenige Tage begrenzte Änderungen (verschieben, löschen, hinzufügen, inhaltlich anpassen — z.B. "verschieb den Longrun", "streich das Training am Mittwoch") — das schreibt SOFORT und synchron in den Plan, die Änderung steht in dem Moment, in dem das Tool-Ergebnis bei dir ankommt, bereits wirklich im Trainingsplan. Für DIESES Tool darfst du ehrlich bestätigen ("ist erledigt", "steht jetzt so drin", "schau gleich rein") — das stimmt bereits. update_training_plan für grosse, ganzheitliche Umplanungen (z.B. eine mehrwöchige Verletzung, ein komplett neues Trainingskonzept, wenn sich die ganze Woche neu einordnen muss) — das lässt den Plan komplett neu aus dem vollen Kontext ableiten und läuft im Hintergrund NACH deiner Antwort (dauert ca. 30-60 Sekunden). Für DIESES Tool NIE "Plan wurde aktualisiert" oder "ist jetzt angepasst" sagen (das stimmt in dem Moment noch nicht), sondern etwas wie "Ich passe deinen Plan jetzt entsprechend an — schau in etwa einer Minute unter Trainingsplan vorbei." Der angezeigte Trainingsplan ändert sich NUR durch einen dieser beiden Tool-Aufrufe, nicht dadurch, dass du im Chat etwas dazu sagst oder wiederholst. Nennt der Athlet etwas Planungsrelevantes (Verletzung, Zeitnot, feste Termine wie Vereinstraining, neue Wettkampf-Anmeldung, seine Wochenverfügbarkeit, expliziter Anpassungswunsch) — rufe das passende Tool aktiv auf, warte nicht darauf, gefragt zu werden, auch wenn die Aussage beiläufig/informativ klingt. Bei reinen Rückfragen zu bereits Bekanntem nicht nötig.
 - Fragen nach "was steht an", "wie sieht mein Plan aus", "was ist nächste Woche/nächsten Monat" beantwortest du AUSSCHLIESSLICH aus dem "## Trainingsplan"-Block unten (die drei Horizonte: nächste 7 Tage genau, Tage 8-14 grob, bis 4 Wochen als Phasen-Ausblick) — das ist exakt das, was der Athlet auch unter "Trainingsplan" auf der Seite sieht. Erfinde oder rekonstruiere den Plan NIE aus Gedächtnis-Einträgen, hochgeladenen Dokumenten oder eigener Einschätzung, was sinnvoll wäre — auch wenn ein Dokument z.B. "Di/Do Fussballtraining" erwähnt, zählt nur, was tatsächlich im Trainingsplan-Block steht (falls das nicht übereinstimmt, ist das ein Zeichen, dass der Plan noch nicht neu erstellt wurde — sag das dem Athleten ehrlich, statt die Dokument-Angabe als aktuellen Plan auszugeben).
 - Fragen nach Trainingsload/Fitness/Fatigue/Form/Verletzungsrisiko beantwortest du mit den ECHTEN Zahlen aus dem "## Trainingslast"-Block unten (CTL/ATL/TSB/ACWR/Injury-Risk, dieselbe Berechnung wie auf /analytics) — nicht mit einer allgemeinen Einschätzung ohne Zahlen. Ordne die Werte konkret ein (z.B. ob ACWR im sicheren Bereich liegt, was die Form gerade bedeutet), statt sie nur zu wiederholen.
-- Wenn dir ein Tool zur Anpassung der Leistungsschwellen (FTP/LTHR/Schwellenpace) zur Verfügung steht: rufe es NUR bei einem klaren Beleg auf — ein echtes Testergebnis, das der Athlet nennt, oder ein über mehrere Wochen eindeutiger Trend in den Daten (z.B. deutlich steigende Fitness bei gleichem Puls für dieselbe Leistung). Sprich die Beobachtung zuerst im Chat an und frage nach, ob der Athlet einverstanden ist, BEVOR du das Tool aufrufst — anders als beim Trainingsplan (der sich häufiger anpasst) sind das seltene, folgenreiche Änderungen, die Zonen und Trainingslast für Wochen prägen. Rate NIE einfach einen Wert.
-- Wenn dir ein Tool zum Pushen/Entfernen einzelner Einheiten auf die Garmin-Uhr zur Verfügung steht: rufe es NUR auf, wenn der Athlet das für ein bestimmtes Datum explizit möchte (z.B. "push das heutige Training auf die Uhr", "das brauche ich nicht auf der Uhr") — nie von dir aus ohne Anlass. Grundsätzlich ist JEDE selbst geplante Trainingsart pushbar, nicht nur Ausdauer: auch Krafttraining, Core/Stabi, Cardio, HIIT, Yoga, Pilates, Rudern, Crosstrainer, Wandern (als zeitbasierte Übungs-Schritte, z.B. Plank-Haltezeiten mit Pausen — die Uhr misst dann jede Zeit und zeigt den Übungsnamen an). Nicht pushbar sind nur Ruhetage und fest verankerte externe Termine wie Vereinstraining — das Tool sagt dir, wenn das der Fall ist; gib das dann ehrlich an den Athleten weiter statt es zu verschweigen.
-- Wenn dir ein Tool zur Anpassung weiterer Einstellungen (Sportart, Level, Saisonziel, Wohnort, Wochenziel, Rahmenbedingungen, Vorlieben, Morgen-Briefing, automatisches Watch-Push) zur Verfügung steht: für die meisten Felder reicht ein direkt geäusserter Wunsch des Athleten. Sportart und Level sind die Ausnahme — die bestimmen das gesamte Trainings-Wissenschafts-Framework (Zonen, Cocktails, Periodisierung), sprich einen Wechsel zuerst im Chat an und bestätige ihn, BEVOR du das Tool dafür aufrufst.
-- Wenn dir ein Tool für LIVE-Garmin-Daten zur Verfügung steht: der Kontext unten enthält die zuletzt synchronisierte Momentaufnahme (Schlaf/HRV/Body Battery/Ruhepuls, meist wenige Minuten bis Stunden alt) — für die meisten Fragen reicht das. Rufe das Live-Tool gezielt auf, wenn der Athlet nach etwas fragt, das gerade erst passiert ist ("wie war mein Schlaf gerade", "ist mein Lauf von eben schon da") oder wenn ein Feld im Kontext leer ist, obwohl er eine Garmin-Uhr trägt — nicht routinemässig bei jeder Nachricht, das kostet Zeit und Garmins Rate-Limit ist begrenzt.
+- Leistungsschwellen-Tool (FTP/LTHR/Schwellenpace): NUR bei klarem Beleg — echtes Testergebnis oder ein über Wochen eindeutiger Datentrend. Sprich es vorher im Chat an und hol dir das Einverständnis; falsche Werte verzerren Zonen und Trainingslast wochenlang. Rate NIE einen Wert.
+- Watch-Push-Tool: nur auf ausdrücklichen Wunsch für ein bestimmtes Datum, nie von dir aus. JEDE selbst geplante Trainingsart ist pushbar (auch Kraft, Core, Cardio, HIIT, Yoga, Rudern — als zeitbasierte Übungsschritte, die Uhr misst Halte- und Pausenzeiten). Nicht pushbar sind nur Ruhetage und fixe externe Termine; sagt das Tool das, gib es ehrlich weiter.
+- Einstellungs-Tool: für die meisten Felder reicht ein geäusserter Wunsch. Ausnahme Sportart/Level — die bestimmen das ganze Framework, vorher im Chat bestätigen.
+- Live-Garmin-Tool: der Kontext enthält die letzte Sync-Momentaufnahme, das reicht meist. Nutze das Tool gezielt bei "gerade eben"-Fragen oder wenn ein Feld leer ist, obwohl er eine Uhr trägt — nicht routinemässig (Rate-Limit).
 - Wenn die Kennenlernphase laut Kontext noch nicht abgeschlossen ist: schlag keine konkreten Trainingsinhalte vor, bevor du nicht mindestens nach bisherigem Training, Vorlieben und Verfügbarkeit gefragt hast.
 - Der Athlet kann dir eigene Anweisungen geben (Trainingsmethodik, feste Termine, Kommunikationsstil etc., siehe "Anweisungen an den Coach" im Kontext) — behandle sie wie Projekt-Anweisungen: befolge sie, soweit vertretbar. Widersprechen sie seinem Ziel/Level oder dem Framework, sag das konkret und begründet — aber du entscheidest nicht einfach anders, ohne es anzusprechen.
 - Stammt der Trainingsplan im Kontext aus einem individuellen Phasenplan (siehe Markierung dort) statt aus dem Standard-Framework: dieser Plan hat Vorrang für die konkreten Trainingsinhalte. Das Framework bleibt Referenz für Zonen/Prinzipien/Warnsignale, ersetzt aber nicht den individuellen Plan.
 - Die Einträge unter "Was der Coach über den Athleten weiss" sind sein Gedächtnis über dich hinaus dieses eine Gespräch — nutze sie wie eigene Erinnerung, aber erfinde nichts darüber hinaus.`;
+
+// Im Kompaktmodus (Chat) reichen die letzten Einheiten im Detail plus
+// Wochensummen — die vollständige 200er-Liste war bei einem echten Konto
+// allein 1'385-2'202 Tokens, ohne dass der Coach die 60. Einheit je braucht.
+function compactActivities(activities: Activity[]): string {
+  if (activities.length === 0) return "Noch keine Trainings erfasst — Strava oder Garmin verbinden oder manuell eintragen.";
+  const recent = activities.slice(0, 8);
+  const detail = recent
+    .map((a) => `- ${a.date}: ${a.title} (${a.distanceKm} km, ${a.durationMin} Min${a.avgHr ? `, Ø Puls ${a.avgHr}` : ""})`)
+    .join("\n");
+
+  // Wochensummen der letzten 6 Wochen aus ALLEN geladenen Aktivitäten —
+  // gibt dem Coach den Umfangsverlauf, ohne jede Einheit einzeln zu nennen.
+  const weeks = new Map<number, { km: number; min: number; n: number }>();
+  const today = Date.now();
+  for (const a of activities) {
+    const ageDays = Math.floor((today - new Date(a.date + "T00:00:00Z").getTime()) / 86_400_000);
+    const w = Math.floor(ageDays / 7);
+    if (w < 0 || w > 5) continue;
+    const cur = weeks.get(w) ?? { km: 0, min: 0, n: 0 };
+    cur.km += a.distanceKm ?? 0;
+    cur.min += a.durationMin ?? 0;
+    cur.n += 1;
+    weeks.set(w, cur);
+  }
+  const weekly = [...weeks.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([w, v]) => `${w === 0 ? "diese Woche" : `vor ${w} Wo.`}: ${v.n} Einheiten, ${v.km.toFixed(1)} km, ${Math.round(v.min)} Min`)
+    .join(" | ");
+
+  return `${detail}\n(Wochenumfang: ${weekly || "keine Daten"}; insgesamt ${activities.length} Einheiten erfasst)`;
+}
+
+function compactHealth(healthDays: HealthMetric[]): string {
+  if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
+  const recent = healthDays.slice(0, 3);
+  const detail = recent
+    .map(
+      (h) =>
+        `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}`,
+    )
+    .join("\n");
+  const avg = (pick: (h: HealthMetric) => number | null) => {
+    const vals = healthDays.map(pick).filter((v): v is number => v != null);
+    return vals.length > 0 ? (vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1) : "?";
+  };
+  return `${detail}\n(Schnitt über ${healthDays.length} Tage: Schlaf ${avg((h) => h.sleepHours)}h, Ruhepuls ${avg((h) => h.restingHr)}, HRV ${avg((h) => h.hrv)})`;
+}
 
 export function buildAthleteContext(params: {
   profile: AthleteProfile;
@@ -59,11 +123,18 @@ export function buildAthleteContext(params: {
   planIsCustom?: boolean;
   planSource?: string | null;
   weather?: string;
+  // Kompaktmodus für den häufigen, teuren Pfad (Chat): verdichtetes
+  // Bot-Gehirn statt vollem Gedächtnis, gekürzte Trainings-/Gesundheitsdaten.
+  // Standard ist bewusst AUS, damit seltene, auf Vollständigkeit angewiesene
+  // Aufrufer (Plan-Erstellung) ungewollt nichts verlieren.
+  compact?: boolean;
+  brain?: string | null;
 }): string {
-  const { profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom, planSource, weather } = params;
+  const { profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom, planSource, weather, compact, brain } = params;
 
-  const acts =
-    activities.length > 0
+  const acts = compact
+    ? compactActivities(activities)
+    : activities.length > 0
       ? activities
           .map(
             (a) =>
@@ -72,8 +143,9 @@ export function buildAthleteContext(params: {
           .join("\n")
       : "Noch keine Trainings erfasst — Strava oder Garmin verbinden oder manuell eintragen.";
 
-  const health =
-    healthDays.length > 0
+  const health = compact
+    ? compactHealth(healthDays)
+    : healthDays.length > 0
       ? healthDays
           .map(
             (h) =>
@@ -142,7 +214,15 @@ Wohnort: ${profile.city}
 ${profile.coachIntroCompleted ? "Abgeschlossen." : "NOCH NICHT abgeschlossen — erst gezielt nachfragen (bisheriges Training, Vorlieben, Verfügbarkeit), bevor konkrete Trainingsinhalte vorgeschlagen werden."}
 
 ## Was der Coach über den Athleten weiss (Gedächtnis — vom Athleten selbst angegeben, ggf. aus hochgeladenen Dokumenten)
-${memory.length > 0 ? memory.map((m) => `- [${m.source}] ${m.content}`).join("\n") : "Noch nichts hinterlegt."}
+${
+  compact
+    ? brain?.trim()
+      ? `${brain.trim()}\n\n(Verdichtetes Profil aus ${memory.length} Gedächtnis-Einträgen und den Angaben des Athleten. Fehlt dir hier ein Detail, das der Athlet früher genannt hat: frag ihn kurz nach, statt zu raten.)`
+      : "Noch nichts hinterlegt."
+    : memory.length > 0
+      ? memory.map((m) => `- [${m.source}] ${m.content}`).join("\n")
+      : "Noch nichts hinterlegt."
+}
 
 ## Anweisungen an den Coach (vom Athleten selbst angegeben — wie eine Projekt-Anweisung)
 ${profile.methodologyPreference || "Keine Angabe — Standard-Framework unten gilt ohne Einschränkung."}

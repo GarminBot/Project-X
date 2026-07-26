@@ -75,7 +75,41 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Dedup für die proaktive Nährstoff-Check-Nachricht (app/api/cron/nutrition-check),
   // gleiches Muster wie morningBriefingLastSentDate.
   nutritionCheckLastSentDate: text("nutrition_check_last_sent_date"),
+  // ── Kompaktes "Bot-Gehirn" (lib/brain.ts) ──────────────────────────────
+  // Verdichtetes Athletenwissen NUR für den Chat-Kontext. Hintergrund: der
+  // volle Gedächtnis-Block (memory_entries, v.a. vollständig eingelesene
+  // PDFs) machte gemessen ~70% des Kontexts jeder einzelnen Chat-Nachricht
+  // aus — bei einem echten Konto 25'000 Input-Tokens pro Nachricht, was bei
+  // 15 Nachrichten/Tag rund $34/Monat allein für den Chat bedeutet hätte.
+  // Das Gehirn destilliert dasselbe Wissen einmalig auf ~1'000 Tokens und
+  // wird nur neu erzeugt, wenn sich das zugrundeliegende Wissen ändert
+  // (Hash-Vergleich) — die vollständigen Einträge bleiben unangetastet auf
+  // /profil sichtbar und fliessen weiterhin ungekürzt in die (seltene)
+  // Plan-Erstellung ein.
+  coachBrain: text("coach_brain"),
+  coachBrainUpdatedAt: timestamp("coach_brain_updated_at", { withTimezone: true }),
+  // Hash der Quelldaten (Profil + Gedächtnis), aus denen das Gehirn gebaut
+  // wurde — verhindert unnötige (kostenpflichtige) Neuerzeugung.
+  coachBrainSourceHash: text("coach_brain_source_hash"),
+  // ── Ernährungsziele (lib/nutritionStore.ts) ────────────────────────────
+  // Tagesziele für den Ernährungsspeicher auf /ernaehrung. Vom Coach aus
+  // Sportart/Ziel/Trainingslast abgeleitet (kein erfundener Formel-Standard,
+  // siehe lib/nutrition.ts) und dort jederzeit überschreibbar.
+  nutritionTargets: jsonb("nutrition_targets").$type<NutritionTargets>(),
 });
+
+// Tagesziele für den Ernährungsspeicher. Bewusst als JSONB (wie
+// performanceSettings), da hier absehbar weitere Felder dazukommen
+// (Ballaststoffe, Mikronährstoffe) ohne je eine Migration zu brauchen.
+export type NutritionTargets = {
+  calories?: number;
+  carbs?: number;
+  protein?: number;
+  fat?: number;
+  // Kurze Begründung des Coaches, warum diese Zielwerte — wird auf
+  // /ernaehrung angezeigt, damit die Zahlen nicht wie vom Himmel fallen.
+  rationale?: string;
+};
 
 // Watch-Push (lib/garminWorkouts.ts): die strukturierte Grundlage für ein auf
 // die Garmin-Uhr gepushtes Workout — getrennt vom freien Prosa-Text in

@@ -18,7 +18,7 @@ const LEVEL_IDS = LEVELS.map((l) => l.id);
 export const SETTINGS_TOOL: Anthropic.Tool = {
   name: "update_athlete_settings",
   description:
-    "Aktualisiert Athleten-Einstellungen, die sonst nur über /profil bzw. /verbindungen änderbar sind: Sportart, Level, Saisonziel, Wohnort (Wetter), Wochenziel (km), Rahmenbedingungen, Vorlieben, Morgen-Briefing (an/aus + Uhrzeit), automatisches Watch-Push (an/aus). Nur die Felder angeben, die sich ändern sollen; alle anderen bleiben unverändert. Sportart und Level bestimmen das GESAMTE Trainings-Wissenschafts-Framework (Zonen, Cocktails, Periodisierung) — sprich einen Wechsel zuerst kurz im Chat an und bestätige ihn, BEVOR du das Tool dafür aufrufst. Für alle anderen Felder reicht ein direkt geäusserter Wunsch des Athleten, kein zusätzlicher Beleg nötig. Ändert sich Sportart, Level, Saisonziel, Wochenziel, Rahmenbedingungen oder Vorlieben, wird der Trainingsplan danach automatisch im Hintergrund neu erstellt (wie beim update_training_plan-Tool).",
+    "Aktualisiert Athleten-Einstellungen (sonst nur über /profil bzw. /verbindungen änderbar). Nur die Felder angeben, die sich ändern. Sportart und Level bestimmen das gesamte Trainings-Framework — Wechsel zuerst im Chat bestätigen, dann erst aufrufen; für alle anderen Felder reicht ein geäusserter Wunsch. Ändern sich Sportart, Level, Ziel, Wochenziel, Rahmenbedingungen oder Vorlieben, wird der Plan danach automatisch im Hintergrund neu erstellt.",
   input_schema: {
     type: "object",
     properties: {
@@ -37,7 +37,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       },
       reasoning: {
         type: "string",
-        description: "Was der Athlet gesagt hat und was sich ändern soll, in eigenen Worten — wird als Gedächtnis-Eintrag gespeichert.",
+        description: "Was der Athlet gesagt hat und was sich ändert — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert und bei Überlänge gekürzt.",
       },
     },
     required: ["reasoning"],

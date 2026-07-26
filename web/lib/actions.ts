@@ -7,6 +7,7 @@ import { requireUser } from "./auth";
 import { db } from "@/db";
 import { linkCodes, type PerformanceSettings } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
+import { deriveNutritionTargets } from "./nutritionStore";
 import { deferPlanRegeneration } from "./plan";
 import {
   addMemoryEntry,
@@ -274,14 +275,29 @@ export async function syncAllProvidersAction() {
 // Providern) — das Klartext-Token wird nur einmal bei der Erzeugung gezeigt,
 // wie ein API-Key.
 export async function connectAppleHealthAction(
-  _prevState: { token: string; ingestUrl: string } | null,
-): Promise<{ token: string; ingestUrl: string }> {
+  _prevState: { token: string; ingestUrl: string; readyUrl: string; shortcutUrl: string | null } | null,
+): Promise<{ token: string; ingestUrl: string; readyUrl: string; shortcutUrl: string | null }> {
   const user = await requireUser();
   const token = randomBytes(24).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
   await upsertConnection(user.sub, "apple_health", { externalId: tokenHash });
   revalidatePath("/verbindungen");
-  return { token, ingestUrl: `${process.env.APP_URL ?? "http://localhost:3000"}/api/connections/apple-health/ingest` };
+
+  const base = process.env.APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+  const ingestUrl = `${base}/api/connections/apple-health/ingest`;
+  return {
+    token,
+    ingestUrl,
+    // Fix und fertig — der Nutzer muss in der Kurzbefehle-App nur noch die
+    // Health-Variablen an die Platzhalter setzen. Kein Header, kein
+    // JSON-Body, eine einzige Aktion (siehe GET-Handler der Ingest-Route).
+    readyUrl: `${ingestUrl}?token=${token}&sleepHours=SCHLAF&restingHr=RUHEPULS&hrv=HRV`,
+    // Optional: ein einmalig von Hand erstellter und als iCloud-Link
+    // veröffentlichter Kurzbefehl. Ist er hinterlegt, wird daraus ein echter
+    // Ein-Tipp-Button. Apple bietet keine API, um Kurzbefehle programmatisch
+    // zu erzeugen — mehr als dieser vorbereitete Link ist nicht möglich.
+    shortcutUrl: process.env.APPLE_HEALTH_SHORTCUT_URL ?? null,
+  };
 }
 
 // Kennenlernphase (KONZEPT.md/CLAUDE.md: Coach generiert erst Inhalte, wenn
@@ -481,7 +497,11 @@ export async function resetCoachKnowledgeAction() {
 export async function updateMorningBriefingAction(formData: FormData) {
   const user = await requireUser();
   const enabled = formData.get("morningBriefingEnabled") === "on";
-  const time = formData.get("morningBriefingTime")?.toString().trim() || "07:00";
+  // Leeres Feld bleibt leer und bedeutet "keine Untergrenze" — das Briefing
+  // geht dann direkt nach dem erkannten Aufwachen raus (siehe
+  // app/api/cron/morning-briefing). Früher wurde hier stillschweigend auf
+  // "07:00" zurückgefallen, wodurch sich diese Option gar nicht einstellen liess.
+  const time = formData.get("morningBriefingTime")?.toString().trim() ?? "";
   await updateAthleteProfile(user.sub, { morningBriefingEnabled: enabled, morningBriefingTime: time });
   revalidatePath("/profil");
   revalidatePath("/verbindungen");
@@ -525,4 +545,14 @@ export async function savePerformanceSettingsAction(formData: FormData) {
 
   await updateAthleteProfile(user.sub, { performanceSettings: settings });
   revalidatePath("/analytics");
+}
+
+// Lässt den Coach die Ernährungs-Tagesziele aus dem echten Athletenkontext
+// ableiten (siehe lib/nutritionStore.ts) — bewusst per Klick und nicht
+// automatisch beim Seitenaufruf, damit /ernaehrung nicht bei jedem Öffnen
+// einen Modellaufruf auslöst.
+export async function deriveNutritionTargetsAction() {
+  const user = await requireUser();
+  await deriveNutritionTargets(user.sub);
+  revalidatePath("/ernaehrung");
 }

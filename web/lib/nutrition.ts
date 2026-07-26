@@ -12,7 +12,8 @@
 // Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { buildAthleteContext } from "./coach";
+import { ensureCoachBrain } from "./brain";
+import { buildAthleteContext, COACH_BACKGROUND_MODEL } from "./coach";
 import { getExtendedPlan } from "./plan";
 import {
   addCoachMessage,
@@ -82,9 +83,10 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   );
 
   const client = new Anthropic();
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source });
+  const brain = await ensureCoachBrain(userId, profile, memory);
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, compact: true, brain });
   const response = await client.messages.create({
-    model: "claude-sonnet-5",
+    model: COACH_BACKGROUND_MODEL,
     max_tokens: 512,
     system: [
       {
@@ -107,6 +109,9 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
             type: "text",
             text:
               `Heute bisher per Foto geloggte Mahlzeiten (${meals.length}): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n` +
+              (profile.nutritionTargets
+                ? `Hinterlegte Tagesziele: ${profile.nutritionTargets.calories ?? "?"} kcal, ${profile.nutritionTargets.carbs ?? "?"} g Kohlenhydrate, ${profile.nutritionTargets.protein ?? "?"} g Protein, ${profile.nutritionTargets.fat ?? "?"} g Fett.\n`
+                : "") +
               "Reicht das für das heutige Training? Falls nicht, formuliere eine kurze Nachricht direkt an den Athleten.",
           },
         ],

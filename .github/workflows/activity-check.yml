@@ -1,6 +1,6 @@
 name: Aktivitäts-Check
 
-# Ruft app/api/cron/activity-check alle 15 Minuten auf — synct Strava/Whoop/
+# Ruft app/api/cron/activity-check alle 10 Minuten auf — synct Strava/Whoop/
 # Oura/Garmin für alle Nutzer im Hintergrund und löst die proaktive
 # Coach-Rückmeldung nach neuen Aktivitäten aus (siehe sendPostWorkoutFeedback
 # in lib/sync.ts), OHNE dass jemand das Dashboard öffnen muss. Vercels
@@ -14,7 +14,7 @@ name: Aktivitäts-Check
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/10 * * * *"
   workflow_dispatch: {}
 
 jobs:
