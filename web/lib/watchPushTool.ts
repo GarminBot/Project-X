@@ -16,7 +16,7 @@ import { getPlannedWorkoutByDate } from "./repo";
 export const WATCH_PUSH_TOOL: Anthropic.Tool = {
   name: "push_workout_to_watch",
   description:
-    "Pusht die Tageseinheit eines bestimmten Datums auf die Garmin-Uhr des Athleten, oder entfernt sie wieder von der Uhr. Rufe es NUR auf explizite Bitte des Athleten auf (z.B. \"push mein heutiges Training auf die Uhr\", \"das brauche ich nicht auf der Uhr\") — niemals von dir aus ohne Nachfrage. Funktioniert nur für Einheiten, die der Coach bei der Planerstellung als uhr-tauglich markiert hat (strukturierte Lauf-/Rad-/Schwimmeinheiten) — für Ruhetage, Krafttraining oder fest verankerte externe Termine (z.B. Vereinstraining) gibt es kein Uhr-Workout zum Pushen, das Tool meldet das dann zurück.",
+    "Pusht die Tageseinheit eines bestimmten Datums auf die Garmin-Uhr des Athleten, oder entfernt sie wieder von der Uhr. Rufe es NUR auf explizite Bitte des Athleten auf (z.B. \"push mein heutiges Training auf die Uhr\", \"das brauche ich nicht auf der Uhr\") — niemals von dir aus ohne Nachfrage. Funktioniert für jede Einheit, die bei der Planerstellung als uhr-tauglich markiert wurde — jede Trainingsart (Laufen, Rad, Schwimmen, Kraft, Core, Cardio, HIIT, Yoga, Pilates, Rudern, Crosstrainer, Wandern). Für Ruhetage oder fest verankerte externe Termine (z.B. Vereinstraining) gibt es kein Uhr-Workout zum Pushen, das Tool meldet das dann zurück. Fehlt einer pushbaren Einheit die Uhr-Struktur (z.B. weil sie älter ist), setze sie zuerst per edit_planned_workouts mit watchEligible/watchSport/watchSteps neu und pushe dann.",
   input_schema: {
     type: "object",
     properties: {
@@ -51,7 +51,7 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
   }
 
   if (!workout.watchEligible || !workout.watchPlan) {
-    return `"${workout.title}" (${date}) ist keine für die Uhr strukturierte Einheit (z.B. Ruhetag, Krafttraining oder fest verankerter externer Termin) — dafür gibt es kein Uhr-Workout zum Pushen.`;
+    return `"${workout.title}" (${date}) hat keine Uhr-Struktur — entweder ist es ein Ruhetag/fest verankerter externer Termin (dann gehört es nicht auf die Uhr), oder die Einheit wurde ohne Uhr-Struktur angelegt: dann setze sie per edit_planned_workouts mit watchEligible/watchSport/watchSteps neu (jede Trainingsart ist möglich, z.B. sport 'strength' für Kraft/Core, 'cardio', 'hiit', 'yoga', 'rowing') und pushe danach erneut.`;
   }
 
   const result = await pushWorkoutToWatch(userId, {

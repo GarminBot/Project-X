@@ -87,6 +87,17 @@ export type WatchStepTarget = { type: "heart_rate" | "power" | "pace"; min: numb
 export type WatchSingleStep = {
   kind: "single";
   stepType: "warmup" | "interval" | "recovery" | "cooldown" | "rest";
+  // Kurzname/Anweisung des Schritts, auf der Uhr sichtbar — bei Kraft-
+  // Einheiten praktisch Pflicht ("Plank", "Liegestütze"), bei Laufschritten
+  // optional nützlich ("Steigerung locker beginnen"). Nativ vom SDK
+  // unterstützt (WorkoutExecutableStepInput.description).
+  description?: string;
+  // GENAU EINES von beiden muss gesetzt sein — garmin-connect-sdks
+  // validateStep() wirft sonst ("must include durationSeconds or
+  // distanceMeters" bzw. "must not include both"). Das JSON-Schema
+  // (lib/watchStepSchema.ts) erzwingt das strukturell über getrennte
+  // Zeit-/Distanz-Varianten; hier bleiben beide optional, weil der Typ auch
+  // ältere DB-Zeilen abdeckt.
   durationMinutes?: number;
   distanceMeters?: number;
   target?: WatchStepTarget;
@@ -94,10 +105,42 @@ export type WatchSingleStep = {
 // Nur EINE Verschachtelungsebene — deckungsgleich mit garmin-connect-sdks
 // WorkoutRepeatStepInput, das selbst auch nur WorkoutExecutableStepInput
 // verschachtelt, keine weiteren Repeat-Blöcke.
-export type WatchRepeatStep = { kind: "repeat"; iterations: number; steps: WatchSingleStep[] };
+export type WatchRepeatStep = {
+  kind: "repeat";
+  iterations: number;
+  // Optionaler Blockname auf der Uhr (z.B. "Zirkel A", "Hauptsatz") —
+  // nativ vom SDK unterstützt (WorkoutRepeatStepInput.description).
+  description?: string;
+  steps: WatchSingleStep[];
+};
 export type WatchStep = WatchSingleStep | WatchRepeatStep;
+
+// Alle Trainingsarten, die als strukturiertes Workout auf die Uhr können —
+// bewusst HIER (im persistierten Datenmodell) als einzige Quelle definiert,
+// statt die Union in Tool-/Schema-Dateien mehrfach zu kopieren. Nur
+// running/cycling/swimming kennt garmin-connect-sdk typisiert; alle anderen
+// gehen über ein rohes Garmin-Payload, dessen sportTypeId zur Laufzeit aus
+// Garmins EIGENER Sportarten-Liste aufgelöst wird (lib/garminSportTypes.ts)
+// statt geraten zu werden.
+export const WATCH_SPORTS = [
+  "running",
+  "cycling",
+  "swimming",
+  "walking",
+  "hiking",
+  "strength",
+  "cardio",
+  "hiit",
+  "yoga",
+  "pilates",
+  "rowing",
+  "elliptical",
+  "other",
+] as const;
+export type WatchSport = (typeof WATCH_SPORTS)[number];
+
 export type WatchPlan = {
-  sport: "running" | "cycling" | "swimming";
+  sport: WatchSport;
   steps: WatchStep[];
 };
 

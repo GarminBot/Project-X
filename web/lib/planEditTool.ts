@@ -27,7 +27,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
-import type { WatchStep } from "@/db/schema";
+import type { WatchSport, WatchStep } from "@/db/schema";
 import { removeWorkoutFromWatch } from "./garminWorkouts";
 import { deletePlannedWorkoutByDate, getPlannedWorkoutByDate, setPlannedWorkout } from "./repo";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
@@ -35,7 +35,7 @@ import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } f
 export const PLAN_EDIT_TOOL: Anthropic.Tool = {
   name: "edit_planned_workouts",
   description:
-    "Ändert den Trainingsplan DIREKT UND SOFORT (keine Wartezeit, sofort sichtbar unter Trainingsplan) für einzelne, konkrete Tage — verschieben, löschen, hinzufügen oder inhaltlich anpassen. Nutze dieses Tool für gezielte, auf einen oder wenige Tage begrenzte Änderungen (z.B. \"verschieb den Longrun von Sonntag auf Montag\", \"streich das Training am Mittwoch\", \"füge morgen einen lockeren Lauf ein\"). NICHT für grosse, ganzheitliche Umplanungen (z.B. eine mehrwöchige Verletzung, ein komplett neues Trainingskonzept) — dafür ist update_training_plan richtig. Eine Verschiebung besteht i.d.R. aus ZWEI Operationen: 'clear' für das alte Datum, 'set' für das neue Datum — denk daran, auch den ursprünglich für das Zieldatum geplanten Tag sinnvoll neu einzuordnen, falls dort schon etwas anderes stand (z.B. tauscht ein verschobener Longrun oft mit dem direkt folgenden Tag). WICHTIG für die Uhr: gib bei 'set' für jede echte Trainingseinheit (alles ausser Ruhetage, Krafttraining und fest verankerte externe Termine wie Vereinstraining) watchEligible, watchSport und watchSteps mit — sonst kann die Einheit danach NICHT auf die Garmin-Uhr gepusht werden, weder von dir noch vom Athleten über die Trainingsplan-Seite.",
+    "Ändert den Trainingsplan DIREKT UND SOFORT (keine Wartezeit, sofort sichtbar unter Trainingsplan) für einzelne, konkrete Tage — verschieben, löschen, hinzufügen oder inhaltlich anpassen. Nutze dieses Tool für gezielte, auf einen oder wenige Tage begrenzte Änderungen (z.B. \"verschieb den Longrun von Sonntag auf Montag\", \"streich das Training am Mittwoch\", \"füge morgen einen lockeren Lauf ein\"). NICHT für grosse, ganzheitliche Umplanungen (z.B. eine mehrwöchige Verletzung, ein komplett neues Trainingskonzept) — dafür ist update_training_plan richtig. Eine Verschiebung besteht i.d.R. aus ZWEI Operationen: 'clear' für das alte Datum, 'set' für das neue Datum — denk daran, auch den ursprünglich für das Zieldatum geplanten Tag sinnvoll neu einzuordnen, falls dort schon etwas anderes stand (z.B. tauscht ein verschobener Longrun oft mit dem direkt folgenden Tag). WICHTIG für die Uhr: gib bei 'set' für JEDE echte Trainingseinheit watchEligible, watchSport und watchSteps mit — unabhängig von der Trainingsart (Laufen, Rad, Schwimmen, Kraft, Core, Cardio, HIIT, Yoga, Pilates, Rudern, Crosstrainer, Wandern ...). Ausgenommen sind nur Ruhetage und fest verankerte externe Termine wie Vereinstraining. Ohne diese drei Felder kann die Einheit danach NICHT auf die Garmin-Uhr gepusht werden, weder von dir noch vom Athleten über die Trainingsplan-Seite.",
   input_schema: {
     type: "object",
     properties: {
@@ -70,7 +70,7 @@ type Operation = {
   title?: string;
   detail?: string;
   watchEligible?: boolean;
-  watchSport?: "running" | "cycling" | "swimming";
+  watchSport?: WatchSport;
   watchSteps?: WatchStep[];
 };
 export type PlanEditToolInput = { operations?: Operation[] };

@@ -13,13 +13,16 @@
 
 import {
   GarminRateLimitError,
+  buildWorkoutPayload,
   type CreateWorkoutInput,
+  type WorkoutCreateRequest,
   type WorkoutExecutableStepInput,
   type WorkoutStepInput,
   type WorkoutStepTarget,
 } from "garmin-connect-sdk";
 import type { GarminConnectSDK } from "garmin-connect-sdk";
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
+import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { restoreGarminSession } from "./garminConnect";
 import { getPlannedWorkouts, updateWatchPushResult } from "./repo";
 
@@ -42,20 +45,71 @@ function buildWorkoutTarget(target: WatchStepTarget | undefined): WorkoutStepTar
   };
 }
 
-function buildExecutableStep(step: WatchSingleStep): WorkoutExecutableStepInput {
+// Eigene Fehlerklasse, damit eine unbrauchbare Schritt-Struktur als
+// verständliche deutsche Meldung beim Athleten landet statt als englischer
+// TypeError aus dem SDK ("Workout step 2 must include durationSeconds or
+// distanceMeters."). garmin-connect-sdks validateStep() verlangt pro Schritt
+// GENAU EINE Angabe (Dauer ODER Distanz, nie beides, nie keines) und
+// zusätzlich positive Werte — das JSON-Schema (lib/watchStepSchema.ts)
+// erzwingt das inzwischen strukturell, diese Prüfung fängt Altbestand und
+// alles ab, was sich trotzdem daran vorbeimogelt.
+class WatchPlanValidationError extends Error {}
+
+function stepLabel(step: WatchSingleStep, position: string): string {
+  const name = step.description?.trim();
+  return name ? `"${name}" (${position})` : `${position} (${step.stepType})`;
+}
+
+function buildExecutableStep(step: WatchSingleStep, position: string): WorkoutExecutableStepInput {
+  const hasDuration = step.durationMinutes != null;
+  const hasDistance = step.distanceMeters != null;
+
+  if (!hasDuration && !hasDistance) {
+    throw new WatchPlanValidationError(
+      `Schritt ${stepLabel(step, position)} hat weder eine Dauer noch eine Distanz — die Uhr kann ihn so nicht ausführen. Lass den Coach die Einheit mit Zeit- oder Distanzangabe je Schritt neu setzen.`,
+    );
+  }
+  if (hasDuration && (!Number.isFinite(step.durationMinutes) || step.durationMinutes! <= 0)) {
+    throw new WatchPlanValidationError(`Schritt ${stepLabel(step, position)} hat eine ungültige Dauer (${step.durationMinutes}).`);
+  }
+  if (hasDistance && (!Number.isFinite(step.distanceMeters) || step.distanceMeters! <= 0)) {
+    throw new WatchPlanValidationError(`Schritt ${stepLabel(step, position)} hat eine ungültige Distanz (${step.distanceMeters}).`);
+  }
+
   return {
     type: step.stepType,
-    ...(step.durationMinutes != null ? { durationSeconds: Math.round(step.durationMinutes * 60) } : {}),
-    ...(step.distanceMeters != null ? { distanceMeters: step.distanceMeters } : {}),
+    // Auf der Uhr sichtbarer Schritt-Name — bei Kraft-Schritten die Übung
+    // ("Plank"), bei Laufschritten optionale Anweisung. Nativ vom SDK
+    // unterstützt (WorkoutExecutableStepInput.description).
+    ...(step.description?.trim() ? { description: step.description.trim() } : {}),
+    // Dauer gewinnt, wenn wider Erwarten beides gesetzt ist (das SDK lehnt
+    // beides-gleichzeitig ab) — ein leicht anders begrenzter Schritt ist
+    // besser als ein komplett gescheiterter Push.
+    ...(hasDuration
+      ? // Mindestens 1 Sekunde: das SDK verlangt einen positiven Wert, sehr
+        // kurze Angaben (0.004 Min) würden sonst auf 0 gerundet und werfen.
+        { durationSeconds: Math.max(1, Math.round(step.durationMinutes! * 60)) }
+      : { distanceMeters: step.distanceMeters! }),
     target: buildWorkoutTarget(step.target),
   };
 }
 
-function buildWorkoutStep(step: WatchStep): WorkoutStepInput {
+function buildWorkoutStep(step: WatchStep, position: string): WorkoutStepInput {
   if (step.kind === "repeat") {
-    return { type: "repeat", iterations: step.iterations, steps: step.steps.map(buildExecutableStep) };
+    if (!Number.isInteger(step.iterations) || step.iterations <= 0) {
+      throw new WatchPlanValidationError(`Wiederholungsblock ${position} hat eine ungültige Anzahl Wiederholungen (${step.iterations}).`);
+    }
+    if (!Array.isArray(step.steps) || step.steps.length === 0) {
+      throw new WatchPlanValidationError(`Wiederholungsblock ${position} enthält keine Schritte.`);
+    }
+    return {
+      type: "repeat",
+      ...(step.description?.trim() ? { description: step.description.trim() } : {}),
+      iterations: step.iterations,
+      steps: step.steps.map((child, i) => buildExecutableStep(child, `${position}.${i + 1}`)),
+    };
   }
-  return buildExecutableStep(step);
+  return buildExecutableStep(step, position);
 }
 
 // Best-effort Gesamtdauer für estimatedDurationSeconds — nur zeitbasierte
@@ -74,13 +128,42 @@ function estimateDurationSeconds(steps: WatchStep[]): number {
   return Math.round(total * 60);
 }
 
-function buildCreateWorkoutInput(title: string, plan: WatchPlan): CreateWorkoutInput {
+// Alles ausser running/cycling/swimming läuft NICHT über die typisierte
+// SDK-Sportarten-Liste (SPORT_TYPES in dist/index.js kennt nur diese drei).
+// Garmins Workout-API kennt aber deutlich mehr Sportarten, und
+// workouts.create() akzeptiert laut SDK-Typen explizit auch ein rohes
+// Garmin-Payload (WorkoutCreateRequest = CreateWorkoutInput |
+// GarminWorkoutPayload). Also: die exportierte buildWorkoutPayload()-Hilfe
+// baut die komplette Schritt-Struktur (mit einem Platzhalter-Sport), danach
+// tauschen wir nur den sportType gegen den echten aus — aufgelöst über
+// Garmins EIGENE Sportartenliste, siehe lib/garminSportTypes.ts.
+//
+// Exportiert (statt modulprivat), damit das erzeugte Payload — v.a. der
+// Roh-Payload-Pfad — ohne echtes Garmin-Konto unit-prüfbar ist.
+export async function buildCreateWorkoutInput(
+  sdk: GarminConnectSDK,
+  title: string,
+  plan: WatchPlan,
+): Promise<WorkoutCreateRequest> {
   const estimatedDurationSeconds = estimateDurationSeconds(plan.steps);
-  return {
+  const typedInput: CreateWorkoutInput = {
     name: title.slice(0, 80),
-    sport: plan.sport,
-    steps: plan.steps.map(buildWorkoutStep),
+    // Für Nicht-SDK-Sportarten ist "running" nur ein Platzhalter, damit
+    // buildWorkoutPayload die Schritt-Struktur baut — der sportType wird
+    // direkt danach ersetzt, bevor irgendetwas an Garmin geht.
+    sport: isSdkNativeSport(plan.sport) ? plan.sport : "running",
+    steps: plan.steps.map((step, i) => buildWorkoutStep(step, `Schritt ${i + 1}`)),
     ...(estimatedDurationSeconds > 0 ? { estimatedDurationSeconds } : {}),
+  };
+  if (isSdkNativeSport(plan.sport)) return typedInput;
+
+  const sportType = await resolveGarminSportType(sdk, plan.sport);
+  const payload = buildWorkoutPayload(typedInput);
+  const segments = payload.workoutSegments as { sportType: unknown }[] | undefined;
+  return {
+    ...payload,
+    sportType,
+    ...(Array.isArray(segments) ? { workoutSegments: segments.map((seg) => ({ ...seg, sportType })) } : {}),
   };
 }
 
@@ -98,7 +181,7 @@ async function pushWorkoutWithSdk(
   workout: { id: string; title: string; date: string; watchPlan: WatchPlan },
 ): Promise<WatchPushResult> {
   try {
-    const created = await sdk.workouts.create(buildCreateWorkoutInput(workout.title, workout.watchPlan));
+    const created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, workout.watchPlan));
     const schedule = await sdk.workouts.schedule({ workoutId: created.workoutId, date: workout.date });
     await updateWatchPushResult(workout.id, {
       watchStatus: "pushed",

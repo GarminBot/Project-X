@@ -8,7 +8,7 @@
 // orientiert am sportwissenschaftlichen Framework.
 
 import Anthropic from "@anthropic-ai/sdk";
-import type { WatchStep } from "@/db/schema";
+import type { WatchSport, WatchStep } from "@/db/schema";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 export type ExtractedWorkout = {
@@ -19,12 +19,14 @@ export type ExtractedWorkout = {
   // Watch-Push (lib/garminWorkouts.ts): der Coach entscheidet PRO EINHEIT,
   // ob sie aufs Handgelenk gehört — nie pauschal. Ein fest verankertes
   // Vereinstraining ("Fussballtraining (fix)") oder ein Ruhetag ist nie
-  // eligible; eine selbst designte strukturierte Lauf-/Rad-/Schwimmeinheit
-  // i.d.R. schon. watchSteps bildet ein ECHTES strukturiertes Garmin-Workout
-  // nach (Warmup, ggf. wiederholter Hauptsatz, Cooldown) — kein einzelner
-  // Block über die Gesamtdauer.
+  // eligible; JEDE selbst designte Einheit dagegen schon, unabhängig von der
+  // Trainingsart (Lauf/Rad/Schwimmen genauso wie Kraft, Cardio, HIIT, Yoga,
+  // Rudern — siehe WATCH_SPORTS in db/schema.ts). watchSteps bildet ein
+  // ECHTES strukturiertes Garmin-Workout nach (Warmup, ggf. wiederholter
+  // Hauptsatz, Cooldown; durchgehende Einheiten wie ein Longrun dürfen ein
+  // einzelner Schritt sein).
   watchEligible: boolean;
-  watchSport?: "running" | "cycling" | "swimming";
+  watchSport?: WatchSport;
   watchSteps?: WatchStep[];
 };
 export type PlanPhase = { label: string; focus: string };
@@ -122,7 +124,9 @@ export async function generatePlanFromKnowledge(
         "- Bleib nah am Kontext — erfinde nichts, was ihm klar widerspricht.\n" +
         "- Bestimme zusätzlich selbst, in welcher Trainingsphase/welchem Block sich der Athlet gerade befindet (currentPhase) — anhand von Trainingslast/Form (TSB), den letzten Blöcken, Zielen und Wettkampf-Nähe, NICHT anhand einer starren 4-Wochen-Rotation. label kurz (z.B. 'Regenerationswoche', 'Grundlagenblock'), focus 1-2 Sätze warum.\n" +
         "- Skizziere in macroOutlook grob (nur Label + Fokus, keine Tagesdetails) die 3 Wochen danach, konsistent mit dieser Phase und dem, was du über Ziele/Wettkämpfe des Athleten weisst.\n" +
-        "- Für watchEligible-Einheiten: watchSteps muss ein ECHTES strukturiertes Workout sein, so wie es auf einer Sportuhr angezeigt würde — mehrere benannte Schritte (Warmup, Hauptsatz ggf. als Wiederholungsblock, Cooldown/Erholung), NIEMALS ein einzelner Schritt über die Gesamtdauer. Nennt 'detail' eine Struktur wie \"45-50 Min locker, danach 6x100m Steigerungen mit vollständiger Erholung\", wird daraus exakt: ein warmup-Schritt (~45-50 Min, lockeres Ziel), ein repeat-Block (6x: interval-Schritt über 100m ohne enges Zeitziel + recovery-Schritt), optional cooldown falls genannt. Intervalle/Steigerungen/Sprints IMMER als eigene Schritte modellieren, nicht in die Gesamtdauer verrechnen.\n" +
+        "- Für watchEligible-Einheiten: watchSteps muss ein ECHTES strukturiertes Workout sein, so wie es auf einer Sportuhr angezeigt würde. Nennt 'detail' eine Struktur wie \"45-50 Min locker, danach 6x100m Steigerungen mit vollständiger Erholung\", wird daraus exakt: ein warmup-Schritt (~45-50 Min, lockeres Ziel), ein repeat-Block (6x: interval-Schritt über 100m ohne enges Zeitziel + recovery-Schritt), optional cooldown falls genannt. Intervalle/Steigerungen/Sprints IMMER als eigene Schritte modellieren, nicht in die Gesamtdauer verrechnen; nur eine wirklich durchgehende Einheit ohne jede Struktur (Longrun, lockerer Dauerlauf) darf ein einzelner interval-Schritt über die Gesamtdauer sein.\n" +
+        "- JEDE selbst geplante Einheit ist uhr-tauglich, nicht nur Ausdauer: wähle watchSport passend zur Trainingsart (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Kraft/Core/Cardio/HIIT/Yoga modellierst du als zeitbasierte Schritte MIT description je Übung, z.B. \"3x60s Plank, 60s Pause\" als repeat(3x: [interval 1 Min 'Plank', rest 1 Min 'Pause']) — die Uhr misst dann jede Halte- und Pausenzeit; reps-basierte Übungen als realistische Zeitschätzung mit der Wiederholungszahl in der description. NICHT uhr-tauglich sind nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining).\n" +
+        "- Pro Schritt GENAU EINE Mass-Angabe: entweder durationMinutes (Zeit) ODER distanceMeters (Distanz), nie beides und nie keines von beidem.\n" +
         "- Zielwerte (target) pro Schritt nur setzen, wenn aus den Leistungsschwellen im Kontext (FTP/LTHR/Stryd-CP/Schwellenpace) sinnvoll ableitbar — sonst weglassen (kein target-Feld). Steht dort \"Watt-Ziele bevorzugen\": bevorzuge type 'power' vor 'heart_rate'/'pace' für die jeweilige Sportart, wenn die passende Watt-Schwelle (FTP fürs Rad, Stryd-CP fürs Laufen) bekannt ist — sonst wie gehabt Puls/Pace.",
       output_config: { format: { type: "json_schema", schema: PLAN_SCHEMA } },
       messages: [
