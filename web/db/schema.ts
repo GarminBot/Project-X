@@ -109,6 +109,8 @@ export const athleteProfiles = pgTable("athlete_profiles", {
 // performanceSettings), da hier absehbar weitere Felder dazukommen
 // (Ballaststoffe, Mikronährstoffe) ohne je eine Migration zu brauchen.
 export type NutritionTargets = {
+  // BASISWERTE für einen ruhigen Tag ohne nennenswertes Training. Der
+  // tatsächliche Tagesbedarf steht in `day` und wird daraus abgeleitet.
   calories?: number;
   carbs?: number;
   protein?: number;
@@ -116,6 +118,26 @@ export type NutritionTargets = {
   // Kurze Begründung des Coaches, warum diese Zielwerte — wird auf
   // /ernaehrung angezeigt, damit die Zahlen nicht wie vom Himmel fallen.
   rationale?: string;
+  // Bedarf für EINEN konkreten Tag. Nutzer-Feedback dazu war deutlich: "wenn
+  // ich jetzt mehr gelaufen bin sollte ich mehr essen etc. also das ist von
+  // tag zu tag unterschiedlich und sollte auch so berechnet werden."
+  day?: NutritionDayTarget;
+};
+
+export type NutritionDayTarget = {
+  date: string; // ISO YYYY-MM-DD (Europe/Zurich)
+  calories: number;
+  carbs: number;
+  protein: number;
+  fat: number;
+  // Was an diesem Tag schon absolviert wurde und was noch aussteht — die
+  // Grundlage der Berechnung, im Klartext, damit die Zahl nachvollziehbar ist.
+  trainingSummary: string;
+  rationale: string;
+  // Fingerabdruck des Tagestrainings: ändert er sich (Einheit absolviert,
+  // Plan angepasst), wird der Tagesbedarf neu berechnet statt stehen zu
+  // bleiben.
+  trainingKey: string;
 };
 
 // Watch-Push (lib/garminWorkouts.ts): die strukturierte Grundlage für ein auf

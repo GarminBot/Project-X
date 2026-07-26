@@ -35,7 +35,14 @@ import {
 } from "garmin-connect-sdk";
 import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
 import { decrypt, encrypt } from "./vault";
-import { getConnection, upsertConnection, upsertActivities, upsertHealthMetrics, markConnectionSynced } from "./repo";
+import {
+  getActivityHrByExternalId,
+  getConnection,
+  upsertConnection,
+  upsertActivities,
+  upsertHealthMetrics,
+  markConnectionSynced,
+} from "./repo";
 
 const ACTIVITY_SYNC_LOOKBACK_DAYS = 90;
 // getHeartRate()/getHrvStatus() erlauben nur Einzeltage (kein Zeitraum wie
@@ -233,6 +240,81 @@ export async function restoreGarminSession(userId: string): Promise<{ sdk: Garmi
   return { sdk };
 }
 
+// Wie viele der NEUESTEN Aktivitäten zusätzlich einzeln nachgeladen werden,
+// um Ø-Puls und Ø-Pace zu bekommen. Garmins Listen-Endpunkt liefert die
+// nicht, nur activities.get(id) pro Einheit. Bewusst eng begrenzt: es geht um
+// die Einheiten, zu denen der Coach sich noch äussert — nicht um 90 Tage
+// Historie, das wäre ein Rate-Limit-Risiko.
+const ACTIVITY_DETAIL_LIMIT = 5;
+
+// Aktivitäten synchronisieren — OHNE Gesundheitsdaten. Getrennt nutzbar, weil
+// der Strava-Webhook nur die Trainings braucht: dort ist Tempo wichtig und
+// jeder zusätzliche Garmin-Zugriff (Schlaf/HRV/Stress, Tag für Tag) wäre
+// unnötige Last auf einer inoffiziellen Schnittstelle.
+export async function syncGarminActivitiesForUser(userId: string): Promise<void> {
+  const restoredSession = await restoreGarminSession(userId);
+  if ("error" in restoredSession) {
+    throw new Error(restoredSession.error);
+  }
+  await syncGarminActivities(userId, restoredSession.sdk);
+}
+
+async function syncGarminActivities(userId: string, sdk: GarminConnectSDK): Promise<void> {
+  const since = new Date();
+  since.setDate(since.getDate() - ACTIVITY_SYNC_LOOKBACK_DAYS);
+  const activities = await sdk.activities.listAll({ startDate: since, endDate: new Date() });
+
+  const mapped = activities
+    .map((a) => {
+      const date = toIsoDate(a.startTimeLocal);
+      if (!date) return null;
+      return {
+        activityId: a.activityId,
+        externalId: `garmin-${a.activityId}`,
+        date,
+        title: a.activityName ?? "Garmin-Aktivität",
+        type: a.activityType?.typeKey ?? "other",
+        distanceKm: a.distance ? Math.round((a.distance / 1000) * 100) / 100 : 0,
+        durationMin: a.duration ? Math.round(a.duration / 60) : 0,
+        avgHr: null as number | null,
+        avgPaceMinPerKm: null as number | null,
+        source: "Garmin",
+      };
+    })
+    .filter((a): a is NonNullable<typeof a> => a !== null)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  // Nur die neuesten Einheiten im Detail nachladen — und auch die nur, wenn
+  // wir den Ø-Puls nicht ohnehin schon gespeichert haben. Ohne diesen Schritt
+  // hatten Garmin-Zeilen NIE einen Puls, weshalb die Post-Workout-Analyse
+  // zwangsläufig auf die Strava-Kopie auswich, obwohl Garmin das Gerät ist,
+  // das tatsächlich gemessen hat.
+  const known = await getActivityHrByExternalId(
+    userId,
+    mapped.slice(0, ACTIVITY_DETAIL_LIMIT).map((a) => a.externalId),
+  );
+  for (const a of mapped.slice(0, ACTIVITY_DETAIL_LIMIT)) {
+    if (known.get(a.externalId) != null) continue;
+    try {
+      const detail = await sdk.activities.get(a.activityId);
+      const summary = (detail as { summaryDTO?: { averageHR?: number | null; averageSpeed?: number | null } }).summaryDTO;
+      if (summary?.averageHR != null) a.avgHr = Math.round(summary.averageHR);
+      if (a.distanceKm > 0 && a.durationMin > 0) {
+        a.avgPaceMinPerKm = Math.round((a.durationMin / a.distanceKm) * 100) / 100;
+      }
+    } catch (err) {
+      // Ein einzelnes Detail ist nice-to-have — es darf den Sync der ganzen
+      // Liste nie scheitern lassen.
+      console.warn(`Garmin: Details zu Aktivität ${a.activityId} nicht abrufbar:`, err);
+    }
+  }
+
+  await upsertActivities(
+    userId,
+    mapped.map(({ activityId: _activityId, ...rest }) => rest),
+  );
+}
+
 export async function syncGarminForUser(userId: string): Promise<void> {
   const restoredSession = await restoreGarminSession(userId);
   if ("error" in restoredSession) {
@@ -240,34 +322,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   }
   const { sdk } = restoredSession;
 
-  const since = new Date();
-  since.setDate(since.getDate() - ACTIVITY_SYNC_LOOKBACK_DAYS);
-  const activities = await sdk.activities.listAll({ startDate: since, endDate: new Date() });
-
-  await upsertActivities(
-    userId,
-    activities
-      .map((a) => {
-        const date = toIsoDate(a.startTimeLocal);
-        if (!date) return null;
-        return {
-          externalId: `garmin-${a.activityId}`,
-          date,
-          title: a.activityName ?? "Garmin-Aktivität",
-          type: a.activityType?.typeKey ?? "other",
-          distanceKm: a.distance ? Math.round((a.distance / 1000) * 100) / 100 : 0,
-          durationMin: a.duration ? Math.round(a.duration / 60) : 0,
-          // Garmins Listen-Endpunkt liefert keinen Ø-Puls/Ø-Pace — nur
-          // activities.get(id) pro Einzelaktivität hätte das, bewusst nicht
-          // für jede Aktivität einzeln nachgeladen (Rate-Limit-Risiko bei
-          // 90 Tagen Rückblick).
-          avgHr: null,
-          avgPaceMinPerKm: null,
-          source: "Garmin",
-        };
-      })
-      .filter((a): a is NonNullable<typeof a> => a !== null),
-  );
+  await syncGarminActivities(userId, sdk);
 
   const healthSince = new Date();
   healthSince.setDate(healthSince.getDate() - HEALTH_DAILY_LOOKBACK_DAYS);

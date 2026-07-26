@@ -181,6 +181,45 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
   return { synced, errors };
 }
 
+// Dieselbe Reihenfolge wie die Quellen-Priorität auf dem Dashboard
+// (lib/repo.ts SOURCE_PRIORITY): Geräte, die selbst messen, zuerst — Strava
+// ist bei diesem Athleten nur die Weiterleitung der Garmin-Aufzeichnung.
+const COACHING_SOURCE_PRIORITY = ["Garmin", "Whoop", "Oura", "Apple Health", "Strava"];
+
+type CoachableActivity = {
+  id: string;
+  title: string;
+  date: string;
+  type: string;
+  distanceKm: number;
+  durationMin: number;
+  avgHr: number | null;
+  avgPaceMinPerKm: number | null;
+  source: string;
+};
+
+// Für die Einordnung zählt die GERÄTE-Aufzeichnung: Titel, Sportart und Dauer
+// kommen von der Uhr, nicht von der Weiterleitung. Einzelne Kennzahlen, die
+// dort fehlen (Garmin liefert Ø-Puls nur beim Detail-Abruf, siehe
+// garminConnect.ts), werden aus der Zweitquelle ergänzt, statt die ganze
+// Zeile zu verwerfen — vorher gewann pauschal die Zeile MIT Puls, also fast
+// immer Strava, was der Geräte-zuerst-Regel widersprach.
+export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T[]): T {
+  const sorted = [...activities].sort((a, b) => {
+    const ia = COACHING_SOURCE_PRIORITY.indexOf(a.source);
+    const ib = COACHING_SOURCE_PRIORITY.indexOf(b.source);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
+  const base = { ...sorted[0] };
+  for (const other of sorted.slice(1)) {
+    if (base.avgHr == null && other.avgHr != null) base.avgHr = other.avgHr;
+    if (base.avgPaceMinPerKm == null && other.avgPaceMinPerKm != null) base.avgPaceMinPerKm = other.avgPaceMinPerKm;
+    if (base.distanceKm <= 0 && other.distanceKm > 0) base.distanceKm = other.distanceKm;
+    if (base.durationMin <= 0 && other.durationMin > 0) base.durationMin = other.durationMin;
+  }
+  return base;
+}
+
 // Stellt für die Post-Workout-Rückmeldung ALLE relevanten Daten der Einheit
 // zusammen — vorher gingen nur Titel/Distanz/Dauer/Puls mit, sodass der Coach
 // weder Pace noch Tagesform noch den Soll-Ist-Vergleich zum Plan kannte und
@@ -318,10 +357,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     const claimed = await repo.claimActivitiesForFeedback(pending.map((a) => a.id));
     if (claimed.length === 0) continue;
 
-    // Repräsentant der Gruppe: bevorzugt die Zeile mit Ø-Puls (Garmin liefert
-    // den beim Aktivitäts-Sync bewusst nicht, siehe garminConnect.ts) — gibt
-    // dem Modell mehr zu arbeiten.
-    const primary = group.activities.find((a) => a.avgHr != null) ?? group.activities[0];
+    const primary = mergeGroupForCoaching(group.activities);
     let feedback = "";
     try {
       const response = await client.messages.create({
@@ -347,7 +383,9 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
                 type: "text",
                 text:
                   `${describeCompletedWorkout(primary, group.sources, healthDays, plan)}\n\n` +
-                  "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan/Readiness/Trainingslast, und ob es zum geplanten Tag passt), und worauf soll der Athlet jetzt achten (Ernährung, Flüssigkeit, Regeneration)? Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
+                  "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan, und ob es zum geplanten Tag passt), und worauf soll der Athlet jetzt achten (Ernährung, Flüssigkeit, Regeneration)? " +
+                  "Sieh dabei zwingend auf die Form im Trainingslast-Block: ist er stark ermüdet (TSB unter -30) oder war das eine lange/harte Einheit, empfiehl KEINE weitere Belastung am selben Tag, sondern sag klar, dass Erholung jetzt Vorrang hat. " +
+                  "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
               },
             ],
           },

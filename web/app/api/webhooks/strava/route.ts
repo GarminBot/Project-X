@@ -24,6 +24,7 @@
 // steht der Folgearbeit hier fast das volle Budget zur Verfügung.
 
 import { after } from "next/server";
+import { syncGarminActivitiesForUser } from "@/lib/garminConnect";
 import { deleteConnection, getUserIdByExternalId } from "@/lib/repo";
 import { stravaVerifyToken } from "@/lib/stravaWebhook";
 import { sendPostWorkoutFeedback, syncStravaForUser } from "@/lib/sync";
@@ -88,16 +89,23 @@ export async function POST(req: Request) {
           console.warn(`Strava-Webhook: Zugriff entzogen, Verbindung für ${userId} entfernt.`);
           return;
         }
-        // BEWUSST nur Strava, nicht syncAllProviders: das Event kommt von
-        // Strava, dort liegt die neue Aktivität. Ein erzwungener Garmin-Sync
-        // bei jedem Event würde die inoffizielle Garmin-Anbindung unnötig
-        // belasten — deren Anti-Bot-Systeme reagieren empfindlich (in einer
-        // früheren Session nach zwei Versuchen mit einer Sperre).
-        //
-        // Trifft die Garmin-Kopie derselben Einheit später über den normalen
-        // Sync ein, erkennt sendPostWorkoutFeedback sie als Duplikat und
-        // übernimmt die bestehende Notiz, ohne eine zweite Nachricht.
         await syncStravaForUser(userId);
+
+        // Danach die Garmin-Aufzeichnung derselben Einheit holen, BEVOR der
+        // Coach sie einordnet: Garmin ist das Gerät, das tatsächlich gemessen
+        // hat — Strava ist bei diesem Nutzer nur die automatische
+        // Weiterleitung. Bewusst nur die Aktivitäten, nicht die
+        // Gesundheitsdaten (die gehen Tag für Tag über eigene Abrufe und
+        // wären hier unnötige Last auf einer inoffiziellen Schnittstelle).
+        // Schlägt es fehl (keine Garmin-Verbindung, Sitzung abgelaufen), ist
+        // das kein Grund, die Rückmeldung ausfallen zu lassen — dann steht
+        // eben nur die Strava-Zeile zur Verfügung.
+        try {
+          await syncGarminActivitiesForUser(userId);
+        } catch (err) {
+          console.warn("Strava-Webhook: Garmin-Aktivitäten konnten nicht ergänzt werden:", err);
+        }
+
         await sendPostWorkoutFeedback(userId);
       } catch (err) {
         console.error("Strava-Webhook: Verarbeitung fehlgeschlagen:", err);

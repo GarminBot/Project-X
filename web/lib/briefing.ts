@@ -31,7 +31,9 @@ import { getWeather, weatherToText } from "./weather";
 import { sendWhatsAppMessage } from "./whatsapp";
 
 const BRIEFING_INSTRUCTION =
-  "Schreibe das Morgen-Briefing für heute: gestriges Training kurz einordnen, heutige Trainingsempfehlung aus dem Plan, Wetter berücksichtigen, anstehende Termine/Wettkämpfe nur falls relevant. Beziehe Schlaf und Erholung von heute Nacht mit ein, wenn Daten vorliegen. Maximal 5 Sätze, Messenger-Stil, kein Markdown, keine Rückfrage.";
+  "Schreibe das Morgen-Briefing für heute: gestriges Training kurz einordnen, heutige Trainingsempfehlung aus dem Plan, Wetter berücksichtigen, anstehende Termine/Wettkämpfe nur falls relevant. Beziehe Schlaf und Erholung von heute Nacht mit ein, wenn Daten vorliegen. " +
+  "Prüfe vor der Empfehlung die Form im Trainingslast-Block: ist er stark ermüdet (TSB unter -30) oder hat er gestern eine lange/harte Einheit absolviert, empfiehl heute nicht stur die geplante harte Einheit, sondern sprich die Ermüdung an und schlag vor, sie zu verschieben oder zu verkürzen. " +
+  "Maximal 5 Sätze, Messenger-Stil, wie ein Mensch geschrieben, kein Markdown, keine Rückfrage.";
 
 export type BriefingResult = { ok: true } | { ok: false; error: string };
 

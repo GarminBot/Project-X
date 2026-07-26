@@ -7,7 +7,7 @@ import { requireUser } from "./auth";
 import { db } from "@/db";
 import { linkCodes, type PerformanceSettings } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
-import { deriveNutritionTargets } from "./nutritionStore";
+import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration } from "./plan";
 import {
   addMemoryEntry,
@@ -595,5 +595,14 @@ export async function checkStravaPushAction(_prev: StravaPushState, _formData: F
 export async function deriveNutritionTargetsAction() {
   const user = await requireUser();
   await deriveNutritionTargets(user.sub);
+  revalidatePath("/ernaehrung");
+}
+
+// Nur den Tagesbedarf nachziehen — wird von /ernaehrung automatisch
+// ausgelöst, sobald sich das Training des Tages geändert hat. Bewusst eine
+// eigene, billigere Aktion als die Erstberechnung.
+export async function refreshDailyNutritionTargetAction() {
+  const user = await requireUser();
+  await refreshDailyNutritionTarget(user.sub);
   revalidatePath("/ernaehrung");
 }

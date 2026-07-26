@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import type { MealAnalysis } from "@/app/api/meal/route";
 import type { NutritionSummary } from "@/lib/nutritionStore";
 import SubmitButton from "./SubmitButton";
-import { deriveNutritionTargetsAction } from "@/lib/actions";
+import { deriveNutritionTargetsAction, refreshDailyNutritionTargetAction } from "@/lib/actions";
 
 // Zwei Ansichten auf dasselbe Thema: links das bestehende Foto-Feature
 // (analysiert eine einzelne Mahlzeit), rechts der daraus gefüllte Speicher
@@ -164,11 +164,37 @@ function Macro({ label, value }: { label: string; value: number }) {
 
 function StoreTab({ summary }: { summary: NutritionSummary }) {
   const [range, setRange] = useState<"tag" | "woche">("tag");
-  const { targets } = summary;
   const totals = range === "tag" ? summary.today : summary.week;
-  // Wochenziel = 7× Tagesziel. Bewusst simpel: die App kennt keine geplanten
-  // Ruhetage-Ziele, eine feinere Verteilung wäre erfunden.
-  const factor = range === "tag" ? 1 : 7;
+  // Für heute gilt der tagesgenaue Bedarf, für die Wochenansicht der
+  // Basiswert × 7 — ein exaktes Wochenziel gäbe es nur, wenn man für jeden
+  // einzelnen Tag rechnen würde, und das wäre für eine Rückschau erfunden.
+  const dayTarget = summary.todayTarget;
+  const target =
+    range === "tag"
+      ? dayTarget
+      : summary.baseTargets?.calories
+        ? {
+            calories: summary.baseTargets.calories * 7,
+            carbs: (summary.baseTargets.carbs ?? 0) * 7,
+            protein: (summary.baseTargets.protein ?? 0) * 7,
+            fat: (summary.baseTargets.fat ?? 0) * 7,
+          }
+        : null;
+
+  // Hat sich das Training des Tages geändert (Einheit absolviert, Plan
+  // angepasst), wird der Tagesbedarf einmal automatisch nachgezogen — der
+  // Athlet soll dafür nicht selbst einen Knopf suchen müssen.
+  const [refreshing, setRefreshing] = useState(false);
+  const requested = useRef(false);
+  useEffect(() => {
+    if (!summary.todayTargetStale || requested.current) return;
+    requested.current = true;
+    setRefreshing(true);
+    startTransition(async () => {
+      await refreshDailyNutritionTargetAction();
+      setRefreshing(false);
+    });
+  }, [summary.todayTargetStale]);
 
   return (
     <div className="space-y-5">
@@ -197,14 +223,23 @@ function StoreTab({ summary }: { summary: NutritionSummary }) {
               {totals.entries} {totals.entries === 1 ? "Mahlzeit" : "Mahlzeiten"}
             </span>
           </div>
-          <Bar label="Kalorien" unit="kcal" value={totals.calories} target={targets?.calories ? targets.calories * factor : undefined} />
-          <Bar label="Kohlenhydrate" unit="g" value={totals.carbs} target={targets?.carbs ? targets.carbs * factor : undefined} />
-          <Bar label="Protein" unit="g" value={totals.protein} target={targets?.protein ? targets.protein * factor : undefined} />
-          <Bar label="Fett" unit="g" value={totals.fat} target={targets?.fat ? targets.fat * factor : undefined} />
+          <Bar label="Kalorien" unit="kcal" value={totals.calories} target={target?.calories} />
+          <Bar label="Kohlenhydrate" unit="g" value={totals.carbs} target={target?.carbs} />
+          <Bar label="Protein" unit="g" value={totals.protein} target={target?.protein} />
+          <Bar label="Fett" unit="g" value={totals.fat} target={target?.fat} />
+          {range === "tag" && dayTarget && (
+            <p className="border-t border-zinc-100 pt-3 text-xs text-zinc-500 dark:border-zinc-800">
+              Bedarf für heute, abgeleitet aus: {dayTarget.trainingSummary.replace(/\n/g, " ")}
+            </p>
+          )}
         </div>
       )}
 
-      {targets ? (
+      {refreshing && (
+        <p className="text-xs text-zinc-500">Bedarf für heute wird an dein Training angepasst…</p>
+      )}
+
+      {summary.baseTargets ? (
         <Remaining summary={summary} />
       ) : (
         <form
@@ -232,7 +267,18 @@ function StoreTab({ summary }: { summary: NutritionSummary }) {
 
 function Remaining({ summary }: { summary: NutritionSummary }) {
   const rest = summary.remainingToday;
-  if (!rest) return null;
+  const day = summary.todayTarget;
+  if (!rest || !day) {
+    return (
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5 text-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <p className="font-medium">Bedarf für heute wird berechnet</p>
+        <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+          Sobald feststeht, was du heute trainierst oder schon trainiert hast, steht hier, wie viel du
+          davon noch essen solltest.
+        </p>
+      </div>
+    );
+  }
   const missing = [
     { label: "Kohlenhydrate", value: rest.carbs, unit: "g" },
     { label: "Protein", value: rest.protein, unit: "g" },
@@ -259,13 +305,10 @@ function Remaining({ summary }: { summary: NutritionSummary }) {
           ))}
         </ul>
       )}
-      {summary.targets?.rationale && (
-        <p className="text-xs text-emerald-700/80 dark:text-emerald-400/70">
-          Ziel: {summary.targets.calories} kcal · {summary.targets.carbs} g KH ·{" "}
-          {summary.targets.protein} g Protein · {summary.targets.fat} g Fett —{" "}
-          {summary.targets.rationale}
-        </p>
-      )}
+      <p className="text-xs text-emerald-700/80 dark:text-emerald-400/70">
+        Heutiges Ziel: {day.calories} kcal · {day.carbs} g KH · {day.protein} g Protein · {day.fat} g
+        Fett — {day.rationale}
+      </p>
       <form action={deriveNutritionTargetsAction}>
         <SubmitButton
           pendingText="Coach rechnet…"

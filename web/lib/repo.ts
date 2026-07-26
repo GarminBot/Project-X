@@ -192,6 +192,21 @@ export async function getUncoachedRecentActivities(userId: string, days: number)
     .orderBy(activitiesTable.date);
 }
 
+// Welche dieser externen Aktivitäts-IDs haben bereits einen Ø-Puls? Damit
+// lädt der Garmin-Sync Details nur für Einheiten nach, bei denen sie noch
+// fehlen (siehe garminConnect.ts ACTIVITY_DETAIL_LIMIT).
+export async function getActivityHrByExternalId(
+  userId: string,
+  externalIds: string[],
+): Promise<Map<string, number | null>> {
+  if (externalIds.length === 0) return new Map();
+  const rows = await db
+    .select({ externalId: activitiesTable.externalId, avgHr: activitiesTable.avgHr })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.externalId, externalIds)));
+  return new Map(rows.filter((r) => r.externalId != null).map((r) => [r.externalId as string, r.avgHr]));
+}
+
 export async function markActivityCoached(activityId: string, note: string) {
   await db.update(activitiesTable).set({ coachNote: note }).where(eq(activitiesTable.id, activityId));
 }

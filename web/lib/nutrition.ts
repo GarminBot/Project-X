@@ -14,6 +14,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_BACKGROUND_MODEL } from "./coach";
+import { refreshDailyNutritionTarget } from "./nutritionStore";
 import { getExtendedPlan } from "./plan";
 import {
   addCoachMessage,
@@ -82,6 +83,11 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
     { calories: 0, protein: 0, carbs: 0, fat: 0 },
   );
 
+  // Den Tagesbedarf vor der Beurteilung an das tatsächliche Training des
+  // Tages anpassen — sonst würde abends gegen einen Wert geprüft, der von
+  // heute Morgen stammt und die inzwischen absolvierte Einheit nicht kennt.
+  const dayTarget = await refreshDailyNutritionTarget(userId).catch(() => null);
+
   const client = new Anthropic();
   const brain = await ensureCoachBrain(userId, profile, memory);
   const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, compact: true, brain });
@@ -109,8 +115,9 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
             type: "text",
             text:
               `Heute bisher per Foto geloggte Mahlzeiten (${meals.length}): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n` +
-              (profile.nutritionTargets
-                ? `Hinterlegte Tagesziele: ${profile.nutritionTargets.calories ?? "?"} kcal, ${profile.nutritionTargets.carbs ?? "?"} g Kohlenhydrate, ${profile.nutritionTargets.protein ?? "?"} g Protein, ${profile.nutritionTargets.fat ?? "?"} g Fett.\n`
+              (dayTarget
+                ? `Bedarf für HEUTE (aus dem Training dieses Tages abgeleitet): ${dayTarget.calories} kcal, ${dayTarget.carbs} g Kohlenhydrate, ${dayTarget.protein} g Protein, ${dayTarget.fat} g Fett.\n` +
+                  `Grundlage: ${dayTarget.trainingSummary.replace(/\n/g, " ")}\n`
                 : "") +
               "Reicht das für das heutige Training? Falls nicht, formuliere eine kurze Nachricht direkt an den Athleten.",
           },
