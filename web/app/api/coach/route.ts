@@ -11,10 +11,12 @@ import {
   getActivities,
   getAthleteProfile,
   getHealthMetrics,
+  getMealsForDay,
   getMemoryEntries,
   getRaces,
   updateAthleteProfile,
 } from "@/lib/repo";
+import { todayRangeZurich } from "@/lib/time";
 import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
 import { getWeather, weatherToText } from "@/lib/weather";
 
@@ -82,9 +84,11 @@ export async function POST(req: Request) {
     revalidatePath("/profil");
   }
 
-  const [memory, { plan, roughPlan, macroOutlook, isCustom, source }] = await Promise.all([
+  const todayRange = todayRangeZurich();
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source }, mealsToday] = await Promise.all([
     getMemoryEntries(user.sub),
     getExtendedPlan(user.sub, profile),
+    getMealsForDay(user.sub, todayRange.start, todayRange.end),
   ]);
 
   // Kompaktes Bot-Gehirn statt vollem Gedächtnis: siehe lib/brain.ts für die
@@ -158,7 +162,7 @@ export async function POST(req: Request) {
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain, mealsToday })}\n</athlete_context>`,
     },
     {
       role: "assistant",

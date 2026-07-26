@@ -17,11 +17,13 @@ import {
   getAthleteProfile,
   getCoachMessages,
   getHealthMetrics,
+  getMealsForDay,
   getMemoryEntries,
   getRaces,
   type ConnectionProvider,
   upsertConnection,
 } from "./repo";
+import { todayRangeZurich } from "./time";
 import { getWeather, weatherToText } from "./weather";
 
 export async function tryLinkCode(
@@ -72,6 +74,10 @@ export async function askCoach(userId: string, userText: string): Promise<string
   const weather = weatherToText(await getWeather(profile.city));
   // Verdichtetes Bot-Gehirn statt vollem Gedächtnis, siehe lib/brain.ts.
   const brain = await ensureCoachBrain(userId, profile, memory);
+  // Heute erfasste Mahlzeiten: sonst könnte der Coach per Telegram weder
+  // sagen, was schon im Speicher steht, noch eine Angabe gezielt korrigieren.
+  const todayRange = todayRangeZurich();
+  const mealsToday = await getMealsForDay(userId, todayRange.start, todayRange.end);
 
   // Zweiter Cache-Breakpoint auf der letzten Verlaufsnachricht: ohne ihn
   // wächst der ungecachte Anteil mit jeder Nachricht weiter, siehe
@@ -81,7 +87,7 @@ export async function askCoach(userId: string, userText: string): Promise<string
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain, mealsToday })}\n</athlete_context>`,
     },
     {
       role: "assistant",

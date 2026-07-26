@@ -838,8 +838,38 @@ export async function resetCoachKnowledge(userId: string) {
 export async function addMeal(
   userId: string,
   meal: { dish: string; calories: number; protein: number; carbs: number; fat: number; verdict: string; tip: string },
+  // Optionaler Zeitpunkt: erzählt der Athlet im Chat von einer Mahlzeit, die
+  // er heute Mittag hatte, gehört sie auf diesen Zeitpunkt und nicht auf
+  // "jetzt" — sonst stimmt die Tagesreihenfolge nicht.
+  createdAt?: Date,
 ) {
-  await db.insert(mealsTable).values({ userId, ...meal });
+  const [row] = await db
+    .insert(mealsTable)
+    .values({ userId, ...meal, ...(createdAt ? { createdAt } : {}) })
+    .returning({ id: mealsTable.id });
+  return row.id;
+}
+
+// Korrigiert eine bereits erfasste Mahlzeit (falsche Schätzung, Nachtrag).
+export async function updateMeal(
+  userId: string,
+  mealId: string,
+  patch: Partial<{ dish: string; calories: number; protein: number; carbs: number; fat: number; verdict: string; tip: string }>,
+) {
+  const result = await db
+    .update(mealsTable)
+    .set(patch)
+    .where(and(eq(mealsTable.userId, userId), eq(mealsTable.id, mealId)))
+    .returning({ id: mealsTable.id });
+  return result.length > 0;
+}
+
+export async function deleteMeal(userId: string, mealId: string) {
+  const result = await db
+    .delete(mealsTable)
+    .where(and(eq(mealsTable.userId, userId), eq(mealsTable.id, mealId)))
+    .returning({ id: mealsTable.id });
+  return result.length > 0;
 }
 
 // Für den Nährstoff-Check (app/api/cron/nutrition-check) — alle über Fotos

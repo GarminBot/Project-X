@@ -59,6 +59,7 @@ Regeln:
 - Leistungsschwellen-Tool (FTP/LTHR/Schwellenpace): NUR bei klarem Beleg — echtes Testergebnis oder ein über Wochen eindeutiger Datentrend. Sprich es vorher im Chat an und hol dir das Einverständnis; falsche Werte verzerren Zonen und Trainingslast wochenlang. Rate NIE einen Wert.
 - Watch-Push-Tool: nur auf ausdrücklichen Wunsch für ein bestimmtes Datum, nie von dir aus. JEDE selbst geplante Trainingsart ist pushbar (auch Kraft, Core, Cardio, HIIT, Yoga, Rudern — als zeitbasierte Übungsschritte, die Uhr misst Halte- und Pausenzeiten). Nicht pushbar sind nur Ruhetage und fixe externe Termine; sagt das Tool das, gib es ehrlich weiter.
 - Einstellungs-Tool: für die meisten Felder reicht ein geäusserter Wunsch. Ausnahme Sportart/Level — die bestimmen das ganze Framework, vorher im Chat bestätigen.
+- Mahlzeiten-Tool (log_meal): erwähnt der Athlet, dass er etwas gegessen oder getrunken hat — auch beiläufig, auch ohne Foto, auch ohne Bitte darum ("zwei Teller Spaghetti", "unterwegs ein Gel") — erfasst du es SOFORT damit und schätzt die Nährwerte selbst aus der Beschreibung. Nenne in deiner Antwort kurz die angenommene Portionsgrösse, damit er korrigieren kann; korrigiert er, rufst du das Tool mit 'update' und der id aus dem Ernährungs-Block auf. Ohne diesen Aufruf fehlt das Essen in seiner Tagesbilanz.
 - Live-Garmin-Tool: der Kontext enthält die letzte Sync-Momentaufnahme. Fragt er nach etwas von HEUTE oder "gerade eben" (sein letztes Training, Schlaf letzte Nacht, aktuelle Werte) und du findest dazu im Kontext nichts oder nur Älteres, rufst du das Tool auf, BEVOR du antwortest — sag niemals "dazu liegt mir nichts vor", ohne vorher live nachgesehen zu haben. Sonst reicht der Kontext; nicht routinemässig abrufen (Rate-Limit).
 - Wenn die Kennenlernphase laut Kontext noch nicht abgeschlossen ist: schlag keine konkreten Trainingsinhalte vor, bevor du nicht mindestens nach bisherigem Training, Vorlieben und Verfügbarkeit gefragt hast.
 - Der Athlet kann dir eigene Anweisungen geben (Trainingsmethodik, feste Termine, Kommunikationsstil etc., siehe "Anweisungen an den Coach" im Kontext) — behandle sie wie Projekt-Anweisungen: befolge sie, soweit vertretbar. Widersprechen sie seinem Ziel/Level oder dem Framework, sag das konkret und begründet — aber du entscheidest nicht einfach anders, ohne es anzusprechen.
@@ -131,8 +132,12 @@ export function buildAthleteContext(params: {
   // Aufrufer (Plan-Erstellung) ungewollt nichts verlieren.
   compact?: boolean;
   brain?: string | null;
+  // Heute erfasste Mahlzeiten — damit der Coach weiss, was schon im Speicher
+  // steht (und mit log_meal gezielt korrigieren/ergänzen kann), statt bei
+  // "was habe ich heute gegessen" raten zu müssen.
+  mealsToday?: { id: string; dish: string; calories: number; carbs: number; protein: number; fat: number }[];
 }): string {
-  const { profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom, planSource, weather, compact, brain } = params;
+  const { profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom, planSource, weather, compact, brain, mealsToday } = params;
 
   const acts = compact
     ? compactActivities(activities)
@@ -238,6 +243,14 @@ ${health}
 ## Readiness heute
 ${readiness.hasData ? `${readiness.score}/100 (${readiness.label}) — ${readiness.note}` : readiness.note}
 ${readiness.hrvTrendFalling ? "Achtung: HRV sinkt den dritten Tag in Folge." : ""}
+
+## Ernährung heute (Ernährungsspeicher — genau das, was der Athlet auf /ernaehrung sieht; mit log_meal änderbar)
+${
+  mealsToday && mealsToday.length > 0
+    ? `${mealsToday.map((m) => `- [id ${m.id}] ${m.dish}: ${m.calories} kcal, ${m.carbs} g KH, ${m.protein} g Protein, ${m.fat} g Fett`).join("\n")}
+Summe: ${mealsToday.reduce((s, m) => s + m.calories, 0)} kcal, ${mealsToday.reduce((s, m) => s + m.carbs, 0)} g KH, ${mealsToday.reduce((s, m) => s + m.protein, 0)} g Protein, ${mealsToday.reduce((s, m) => s + m.fat, 0)} g Fett`
+    : "Heute noch nichts erfasst. Das heisst NICHT, dass er nichts gegessen hat — nur, dass nichts fotografiert oder erzählt wurde."
+}
 
 ## Trainingslast (dieselbe Berechnung wie auf /analytics — Banister-Modell, keine klinische Formel)
 ${
