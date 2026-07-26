@@ -15,8 +15,10 @@ import {
   getMealsForDay,
   getMemoryEntries,
   getRaces,
+  recordCoachTurn,
   updateAthleteProfile,
 } from "@/lib/repo";
+import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "@/lib/time";
 import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
 import { getWeather, weatherToText } from "@/lib/weather";
@@ -131,10 +133,14 @@ export async function POST(req: Request) {
   // Nachricht erneut abgerechnet wurden. Serverseitig gekappt (nicht im
   // Client), damit der Athlet seinen vollständigen Verlauf weiterhin sieht.
   const MAX_CONTEXT_MESSAGES = 12;
-  // Streng abwechselnde Abfolge erzwingen — siehe lib/conversation.ts. Ohne
-  // das brechen proaktive Coach-Nachrichten (mehrere assistant hintereinander)
-  // und unbeantwortete Athleten-Nachrichten die Anfrage.
-  const contextMessages = toAlternatingMessages(messages).slice(-MAX_CONTEXT_MESSAGES);
+  // ERST kürzen, DANN normalisieren — nicht umgekehrt. Wird nach dem
+  // Normalisieren geschnitten, kann das Fenster mitten in der Abfolge mit
+  // einer assistant-Nachricht beginnen; die stünde dann direkt hinter dem
+  // fest eingebauten "Verstanden, ich kenne den Athleten" und ergäbe erneut
+  // zwei gleiche Rollen hintereinander — genau der Fehler, den die
+  // Normalisierung verhindern soll. toAlternatingMessages wirft führende
+  // assistant-Einträge weg und garantiert danach den Start mit user.
+  const contextMessages = toAlternatingMessages(messages.slice(-MAX_CONTEXT_MESSAGES));
 
   const priorMessages = contextMessages.slice(0, -1).map((m, i, arr) => ({
     role: m.role,
@@ -191,6 +197,18 @@ export async function POST(req: Request) {
   const encoder = new TextEncoder();
   let fullReply = "";
 
+  // Diagnose-Spur: ohne sie war von aussen nur sichtbar, DASS keine Antwort
+  // kam — nie warum. Wird am Ende in jedem Fall geschrieben.
+  const turnLog: CoachTurnLog = {
+    at: new Date().toISOString(),
+    channel: "web",
+    rounds: 0,
+    tools: [],
+    closingUsed: false,
+    replyChars: 0,
+    error: null,
+  };
+
   const readable = new ReadableStream({
     async start(controller) {
       try {
@@ -201,6 +219,7 @@ export async function POST(req: Request) {
         let toolsPending = false;
 
         for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
+          turnLog.rounds = i + 1;
           let final;
           try {
             const stream = client.messages.stream({
@@ -222,6 +241,7 @@ export async function POST(req: Request) {
             // zurück, statt dem Nutzer einen rohen API-Fehler zu zeigen —
             // wichtig, damit der Chat nie komplett ausfällt.
             console.error("Coach-Tool-Use fehlgeschlagen, falle auf Antwort ohne Tools zurück:", toolErr);
+            turnLog.error = `Runde ${i + 1}: ${toolErr instanceof Error ? toolErr.message : String(toolErr)}`;
             toolLoopFailed = true;
             break;
           }
@@ -236,6 +256,7 @@ export async function POST(req: Request) {
             break;
           }
           toolsPending = true;
+          turnLog.tools.push(...toolUses.map((t) => t.name));
 
           const toolResults = await Promise.all(
             toolUses.map(async (toolUse) => ({
@@ -279,6 +300,7 @@ export async function POST(req: Request) {
           });
           await fallbackStream.finalMessage();
         } else if (toolsPending || !fullReply.trim()) {
+          turnLog.closingUsed = true;
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
           // ein Werkzeug, endete die Schleife, ohne je nach der Antwort an den
           // Athleten zu fragen — übrig blieb nur der (meist leere) Text neben
@@ -300,17 +322,38 @@ export async function POST(req: Request) {
             await closingStream.finalMessage();
           } catch (err) {
             console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
+            turnLog.error = `Abschluss: ${err instanceof Error ? err.message : String(err)}`;
           }
         }
 
-        if (fullReply) await addCoachMessage(user.sub, "assistant", fullReply);
+        // IMMER eine Antwort speichern — auch wenn nichts Brauchbares kam.
+        // Bleibt die Nutzernachricht unbeantwortet im Verlauf stehen, ist die
+        // Abfolge beim nächsten Mal noch schiefer, und der Chat bleibt
+        // dauerhaft kaputt (siehe lib/conversation.ts). Der Ersatztext sagt
+        // ehrlich, dass es schiefging, statt Erfolg vorzutäuschen.
+        if (!fullReply.trim()) {
+          fullReply =
+            "Da ist bei mir gerade etwas schiefgelaufen — ich konnte deine Nachricht nicht zu Ende verarbeiten. Sie ist angekommen: schick sie mir bitte nochmal.";
+          controller.enqueue(encoder.encode(fullReply));
+        }
+        await addCoachMessage(user.sub, "assistant", fullReply);
+        turnLog.replyChars = fullReply.length;
+        await recordCoachTurn(user.sub, turnLog);
         controller.close();
       } catch (err) {
-        controller.enqueue(
-          encoder.encode(
-            "\n\n(Fehler beim Coach-Aufruf: " + (err instanceof Error ? err.message : "unbekannt") + ")",
-          ),
-        );
+        const text = "\n\n(Fehler beim Coach-Aufruf: " + (err instanceof Error ? err.message : "unbekannt") + ")";
+        controller.enqueue(encoder.encode(text));
+        // Auch im harten Fehlerfall protokollieren UND eine Antwort ablegen —
+        // sonst bleibt die Nutzernachricht unbeantwortet und vergiftet alle
+        // weiteren Anfragen.
+        turnLog.error = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+        turnLog.replyChars = fullReply.length;
+        try {
+          await addCoachMessage(user.sub, "assistant", fullReply.trim() || text.trim());
+        } catch (saveErr) {
+          console.error("Coach-Antwort konnte nach Fehler nicht gespeichert werden:", saveErr);
+        }
+        await recordCoachTurn(user.sub, turnLog);
         controller.close();
       }
     },

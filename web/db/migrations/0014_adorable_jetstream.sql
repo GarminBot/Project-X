@@ -1,0 +1,1 @@
+ALTER TABLE "athlete_profiles" ADD COLUMN "coach_last_turn" jsonb;

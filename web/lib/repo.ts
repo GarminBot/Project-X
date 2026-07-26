@@ -15,7 +15,7 @@ import {
   races as racesTable,
   users,
 } from "@/db/schema";
-import type { NutritionTargets, PerformanceSettings, WatchPlan } from "@/db/schema";
+import type { CoachTurnLog, NutritionTargets, PerformanceSettings, WatchPlan } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
 
 export type AthleteProfile = {
@@ -205,6 +205,16 @@ export async function getActivityHrByExternalId(
     .from(activitiesTable)
     .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.externalId, externalIds)));
   return new Map(rows.filter((r) => r.externalId != null).map((r) => [r.externalId as string, r.avgHr]));
+}
+
+// Schreibt das Kurzprotokoll des letzten Chat-Durchlaufs. Darf NIE werfen —
+// eine Diagnose-Notiz darf den Chat nicht gefährden.
+export async function recordCoachTurn(userId: string, log: CoachTurnLog): Promise<void> {
+  try {
+    await db.update(athleteProfiles).set({ coachLastTurn: log }).where(eq(athleteProfiles.userId, userId));
+  } catch (err) {
+    console.error(`recordCoachTurn fehlgeschlagen für User ${userId}:`, err);
+  }
 }
 
 export async function markActivityCoached(activityId: string, note: string) {

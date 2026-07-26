@@ -51,6 +51,12 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Prüfung wirklich läuft — der Nutzer hatte gemeldet, Nachrichten kämen nur,
   // wenn er die Seite selbst öffnet, und genau das war nicht überprüfbar.
   lastBackgroundCheckAt: timestamp("last_background_check_at", { withTimezone: true }),
+  // Kurzprotokoll des letzten Chat-Durchlaufs. Rein diagnostisch, wird nie
+  // angezeigt — aber ohne das war jede Fehlersuche Raten: von aussen war nur
+  // sichtbar, DASS keine Antwort kam, nie warum (keine Vercel-Logs
+  // einsehbar). Hier steht jetzt, welche Werkzeuge liefen, wie viele Runden
+  // es gab und vor allem der EXAKTE Fehlertext, falls einer auftrat.
+  coachLastTurn: jsonb("coach_last_turn").$type<CoachTurnLog>(),
   // Für /analytics (Trainingslast-Engine, lib/trainingLoad.ts): FTP, LTHR pro
   // Sportart, Schwellenpace, optionale eigene Zonen-Obergrenzen (überstimmen
   // die %LTHR-abgeleiteten Zonen, wenn gesetzt). Als JSONB statt einzelner
@@ -108,6 +114,17 @@ export const athleteProfiles = pgTable("athlete_profiles", {
 // Tagesziele für den Ernährungsspeicher. Bewusst als JSONB (wie
 // performanceSettings), da hier absehbar weitere Felder dazukommen
 // (Ballaststoffe, Mikronährstoffe) ohne je eine Migration zu brauchen.
+// Diagnose-Protokoll eines Chat-Durchlaufs (athleteProfiles.coachLastTurn).
+export type CoachTurnLog = {
+  at: string;
+  channel: "web" | "messenger";
+  rounds: number;
+  tools: string[];
+  closingUsed: boolean;
+  replyChars: number;
+  error: string | null;
+};
+
 export type NutritionTargets = {
   // BASISWERTE für einen ruhigen Tag ohne nennenswertes Training. Der
   // tatsächliche Tagesbedarf steht in `day` und wird daraus abgeleitet.

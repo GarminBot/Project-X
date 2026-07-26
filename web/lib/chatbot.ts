@@ -21,9 +21,11 @@ import {
   getMealsForDay,
   getMemoryEntries,
   getRaces,
+  recordCoachTurn,
   type ConnectionProvider,
   upsertConnection,
 } from "./repo";
+import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "./time";
 import { getWeather, weatherToText } from "./weather";
 
@@ -152,8 +154,19 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt —
   // dann fehlt die eigentliche Antwort an den Athleten noch.
   let toolsPending = false;
+  // Diagnose-Spur, siehe app/api/coach/route.ts für die Begründung.
+  const turnLog: CoachTurnLog = {
+    at: new Date().toISOString(),
+    channel: "messenger",
+    rounds: 0,
+    tools: [],
+    closingUsed: false,
+    replyChars: 0,
+    error: null,
+  };
 
   for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
+    turnLog.rounds = i + 1;
     let msg;
     try {
       msg = await anthropic.messages.create({
@@ -167,6 +180,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       // Tool-Use ist "best effort" — siehe app/api/coach/route.ts für die
       // ausführliche Begründung des Fallbacks unten.
       console.error("Coach-Tool-Use fehlgeschlagen, falle auf Antwort ohne Tools zurück:", toolErr);
+      turnLog.error = `Runde ${i + 1}: ${toolErr instanceof Error ? toolErr.message : String(toolErr)}`;
       toolLoopFailed = true;
       break;
     }
@@ -185,6 +199,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       break;
     }
     toolsPending = true;
+    turnLog.tools.push(...toolUses.map((t) => t.name));
 
     const toolResults = await Promise.all(
       toolUses.map(async (toolUse) => ({
@@ -223,8 +238,10 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       // die unbeantwortete Nachricht bricht ab dann jeden weiteren Aufruf
       // (siehe lib/conversation.ts) — genau diese Kette war live zu sehen.
       console.error("Coach-Rückfall ohne Tools ebenfalls fehlgeschlagen:", err);
+      turnLog.error = `${turnLog.error ?? ""} | Rückfall: ${err instanceof Error ? err.message : String(err)}`;
     }
   } else if (toolsPending || !reply.trim()) {
+    turnLog.closingUsed = true;
     // ABSCHLUSS-AUFRUFE OHNE TOOLS — der eigentliche Fehler hinter dem live
     // beobachteten "Alles klar.": ruft das Modell in JEDER erlaubten Runde
     // ein Werkzeug auf, endete die Schleife nach der letzten Runde, ohne je
@@ -247,6 +264,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         .join("");
     } catch (err) {
       console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
+      turnLog.error = `Abschluss: ${err instanceof Error ? err.message : String(err)}`;
     }
   }
 
@@ -265,5 +283,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   }
 
   await addCoachMessage(userId, "assistant", reply);
+  turnLog.replyChars = reply.length;
+  await recordCoachTurn(userId, turnLog);
   return reply;
 }
