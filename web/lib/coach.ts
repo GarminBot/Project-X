@@ -29,6 +29,21 @@ export const COACH_CHAT_MODEL = process.env.COACH_CHAT_MODEL || "claude-sonnet-5
 // häufigsten unbeaufsichtigt laufen.
 export const COACH_BACKGROUND_MODEL = process.env.COACH_BACKGROUND_MODEL || "claude-haiku-4-5";
 
+// Obergrenze für die Antwort in der Werkzeug-Schleife.
+//
+// WARUM SO GROSS: Ein Werkzeug-Aufruf ist Teil der Antwort und zählt gegen
+// dieses Limit. Ein einzelnes "lösch den Montag" braucht wenige hundert
+// Tokens — eine ganze Woche umzubauen (mehrere Tage, je mit Uhr-Schritten)
+// dagegen leicht mehrere tausend. Mit dem früheren Limit von 2048 wurde die
+// Antwort mitten im Werkzeug-Aufruf abgeschnitten: der halbfertige Aufruf ist
+// unbrauchbar, es blieb weder Text noch eine ausgeführte Änderung übrig, und
+// der Athlet bekam gar nichts. Genau dieses Muster war live zu sehen —
+// einfache Änderungen gingen, komplexe nie.
+//
+// Kostet nichts: abgerechnet wird, was tatsächlich erzeugt wird, nicht die
+// Obergrenze.
+export const COACH_MAX_TOKENS = 8192;
+
 // Der System-Prompt definiert die Coach-Persönlichkeit. Der Athletenkontext wird
 // bei jeder Anfrage mitgegeben — das ist das "Gedächtnis" des Coaches. Die
 // eigentliche Trainingslogik (Periodisierung, Zonen, Ernährung, Tapering) kommt

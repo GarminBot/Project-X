@@ -36,22 +36,29 @@ export const COACH_TOOLS: Anthropic.Tool[] = [
 // den tool_results. Einfach eine weitere user-Nachricht anzuhängen, würde die
 // API ablehnen (Rollen müssen sich abwechseln) — die Bitte muss deshalb als
 // zusätzlicher Textblock IN diese Nachricht.
+export function appendUserNote(messages: Anthropic.MessageParam[], note: string): Anthropic.MessageParam[] {
+  const last = messages[messages.length - 1];
+  if (last?.role === "user" && Array.isArray(last.content)) {
+    return [...messages.slice(0, -1), { role: "user", content: [...last.content, { type: "text" as const, text: note }] }];
+  }
+  if (last?.role === "user") {
+    return [...messages.slice(0, -1), { role: "user", content: `${String(last.content)}\n\n${note}` }];
+  }
+  return [...messages, { role: "user", content: note }];
+}
+
 const CLOSING_REQUEST =
   "Fasse jetzt für den Athleten zusammen, was du gerade geändert hast — kurz, in deiner normalen Sprache.";
 
 export function withClosingRequest(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
-  const last = messages[messages.length - 1];
-  if (last?.role === "user" && Array.isArray(last.content)) {
-    return [
-      ...messages.slice(0, -1),
-      { role: "user", content: [...last.content, { type: "text" as const, text: CLOSING_REQUEST }] },
-    ];
-  }
-  if (last?.role === "user") {
-    return [...messages.slice(0, -1), { role: "user", content: `${String(last.content)}\n\n${CLOSING_REQUEST}` }];
-  }
-  return [...messages, { role: "user", content: CLOSING_REQUEST }];
+  return appendUserNote(messages, CLOSING_REQUEST);
 }
+
+// Hinweis nach einer abgeschnittenen Antwort: der Werkzeug-Aufruf war zu
+// lang und damit unbrauchbar. Statt kommentarlos aufzugeben, bekommt das
+// Modell die Chance, dieselbe Änderung in kleineren Häppchen zu machen.
+export const TRUNCATION_HINT =
+  "Deine letzte Antwort war zu lang und wurde abgeschnitten, der Werkzeug-Aufruf kam deshalb nicht an. Versuch es nochmal kompakter: ändere pro Aufruf höchstens drei Tage, halte die Beschreibungen kurz, und lass watchSteps weg, wo sie nicht nötig sind.";
 
 export async function dispatchCoachTool(
   userId: string,

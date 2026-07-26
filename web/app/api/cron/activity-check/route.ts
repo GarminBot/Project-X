@@ -25,6 +25,7 @@
 // zusätzlichen externen API-Calls, sondern verkürzt nur die Wartezeit bis
 // zum nächsten fälligen Sync.
 
+import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { getUserIdsWithSyncableConnections, updateAthleteProfile } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
 
@@ -36,9 +37,7 @@ export const maxDuration = 60;
 const TIME_BUDGET_MS = 50_000;
 
 export async function GET(req: Request) {
-  const authHeader = req.headers.get("authorization");
-  const expected = process.env.CRON_SECRET;
-  if (!expected || authHeader !== `Bearer ${expected}`) {
+  if (!isAuthorizedCronCall(req)) {
     return new Response("Unauthorized", { status: 401 });
   }
 

@@ -28,6 +28,7 @@
 // Cookie haben.
 
 import { sendMorningBriefing } from "@/lib/briefing";
+import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { getProfilesDueForMorningBriefing, hasEverReportedSleep, hasSleepDataForDate } from "@/lib/repo";
 import { currentHourZurich, todayIsoZurich } from "@/lib/time";
 
@@ -53,9 +54,7 @@ function earliestHour(value: string | null | undefined): number | null {
 }
 
 export async function GET(req: Request) {
-  const authHeader = req.headers.get("authorization");
-  const expected = process.env.CRON_SECRET;
-  if (!expected || authHeader !== `Bearer ${expected}`) {
+  if (!isAuthorizedCronCall(req)) {
     return new Response("Unauthorized", { status: 401 });
   }
 

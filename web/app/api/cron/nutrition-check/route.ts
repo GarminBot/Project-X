@@ -10,6 +10,7 @@
 // Bearer-Token gegen CRON_SECRET, öffentlich über proxy.ts PUBLIC_PREFIXES
 // "/api/cron/".
 
+import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { checkNutritionSufficiency } from "@/lib/nutrition";
 import { getProfilesDueForNutritionCheck, markNutritionCheckSent } from "@/lib/repo";
 import { currentHourZurich, todayIsoZurich } from "@/lib/time";
@@ -20,9 +21,7 @@ export const maxDuration = 60;
 const CHECK_HOUR = 18;
 
 export async function GET(req: Request) {
-  const authHeader = req.headers.get("authorization");
-  const expected = process.env.CRON_SECRET;
-  if (!expected || authHeader !== `Bearer ${expected}`) {
+  if (!isAuthorizedCronCall(req)) {
     return new Response("Unauthorized", { status: 401 });
   }
 

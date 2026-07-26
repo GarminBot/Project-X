@@ -36,10 +36,17 @@ export default function BackgroundCheckStatus({ lastCheckAtIso }: { lastCheckAtI
       {!lastCheckAtIso ? (
         <p className="mt-1 text-zinc-700 dark:text-zinc-300">
           Bisher noch nie gelaufen. Dadurch kommt eine Trainings-Rückmeldung nur, wenn du das
-          Dashboard selbst öffnest. Nötig dafür sind die GitHub-Secrets{" "}
-          <code className="rounded bg-surface px-1">APP_URL</code> und{" "}
-          <code className="rounded bg-surface px-1">CRON_SECRET</code> sowie dieselbe{" "}
-          <code className="rounded bg-surface px-1">CRON_SECRET</code> in den Vercel-Umgebungsvariablen.
+          Dashboard selbst öffnest.
+          <br />
+          <br />
+          <strong>So findest du die Ursache:</strong> öffne{" "}
+          <code className="rounded bg-surface px-1">/api/cron/activity-check?secret=DEIN_CRON_SECRET</code> im
+          Browser. Kommt eine JSON-Antwort mit <code className="rounded bg-surface px-1">ok: true</code>, sind
+          Endpunkt und Geheimnis in Ordnung — dann liegt es am Auslöser (GitHub → Actions →
+          &quot;Aktivitäts-Check&quot;: läuft der Zeitplan, sind die Läufe grün?). Kommt{" "}
+          <code className="rounded bg-surface px-1">Unauthorized</code>, stimmt{" "}
+          <code className="rounded bg-surface px-1">CRON_SECRET</code> auf Vercel nicht mit dem überein, das du
+          eingibst.
         </p>
       ) : minutesAgo == null ? (
         <p className="mt-1 text-zinc-500">Wird geprüft…</p>

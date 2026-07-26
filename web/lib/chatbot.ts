@@ -8,9 +8,9 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "./coach";
+import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply } from "./coach";
 import { getExtendedPlan } from "./plan";
-import { COACH_TOOLS, dispatchCoachTool, withClosingRequest } from "./coachTools";
+import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
 import { toAlternatingMessages } from "./conversation";
 import {
   addCoachMessage,
@@ -171,11 +171,12 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     try {
       msg = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
-        max_tokens: 2048,
+        max_tokens: COACH_MAX_TOKENS,
         system: [systemBlock],
         tools: COACH_TOOLS,
         messages: currentMessages,
       });
+      turnLog.stopReason = msg.stop_reason;
     } catch (toolErr) {
       // Tool-Use ist "best effort" — siehe app/api/coach/route.ts für die
       // ausführliche Begründung des Fallbacks unten.
@@ -195,6 +196,12 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     // brauchen je ein eigenes tool_result).
     const toolUses = msg.content.filter((b) => b.type === "tool_use");
     if (toolUses.length === 0) {
+      // Abgeschnittene Antwort ohne verwertbares Ergebnis: einmal kompakter
+      // versuchen lassen, statt kommentarlos nichts zu tun.
+      if (msg.stop_reason === "max_tokens" && !reply.trim() && i < MAX_TOOL_ITERATIONS - 1) {
+        currentMessages = appendUserNote(currentMessages, TRUNCATION_HINT);
+        continue;
+      }
       toolsPending = false;
       break;
     }
@@ -224,7 +231,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     try {
       const fallback = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
-        max_tokens: 2048,
+        max_tokens: COACH_MAX_TOKENS,
         system: [systemBlock],
         messages: chatMessages,
       });

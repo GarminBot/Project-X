@@ -123,6 +123,11 @@ export type CoachTurnLog = {
   closingUsed: boolean;
   replyChars: number;
   error: string | null;
+  // "max_tokens" heisst: die Antwort wurde mitten im Schreiben abgeschnitten
+  // — bei einem Werkzeug-Aufruf ist der halbfertige Aufruf dann unbrauchbar
+  // und es passiert gar nichts. Genau das war der Grund, warum eine ganze
+  // Trainingswoche umzubauen scheiterte, während ein einzelnes Löschen ging.
+  stopReason?: string | null;
 };
 
 export type NutritionTargets = {

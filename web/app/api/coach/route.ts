@@ -2,9 +2,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ensureCoachBrain } from "@/lib/brain";
-import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
+import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
 import { getExtendedPlan } from "@/lib/plan";
-import { COACH_TOOLS, dispatchCoachTool, withClosingRequest } from "@/lib/coachTools";
+import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "@/lib/coachTools";
 import { toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
@@ -224,7 +224,7 @@ export async function POST(req: Request) {
           try {
             const stream = client.messages.stream({
               model: COACH_CHAT_MODEL,
-              max_tokens: 2048,
+              max_tokens: COACH_MAX_TOKENS,
               system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
               tools: COACH_TOOLS,
               messages: currentMessages,
@@ -234,6 +234,7 @@ export async function POST(req: Request) {
               controller.enqueue(encoder.encode(delta));
             });
             final = await stream.finalMessage();
+            turnLog.stopReason = final.stop_reason;
           } catch (toolErr) {
             // Tool-Use ist "best effort": schlägt eine Anfrage mit aktiven
             // Tools fehl (z.B. ein Zwischenschritt, den die API ablehnt),
@@ -252,6 +253,12 @@ export async function POST(req: Request) {
           // sonst lehnt die API den nächsten Request ab.
           const toolUses = final.content.filter((b) => b.type === "tool_use");
           if (toolUses.length === 0) {
+            // Abgeschnittene Antwort ohne verwertbares Ergebnis: einmal
+            // kompakter versuchen lassen, statt kommentarlos nichts zu tun.
+            if (final.stop_reason === "max_tokens" && !fullReply.trim() && i < MAX_TOOL_ITERATIONS - 1) {
+              currentMessages = appendUserNote(currentMessages, TRUNCATION_HINT);
+              continue;
+            }
             toolsPending = false;
             break;
           }
@@ -290,7 +297,7 @@ export async function POST(req: Request) {
         if (toolLoopFailed && !fullReply) {
           const fallbackStream = client.messages.stream({
             model: COACH_CHAT_MODEL,
-            max_tokens: 2048,
+            max_tokens: COACH_MAX_TOKENS,
             system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
             messages: chatMessages,
           });
