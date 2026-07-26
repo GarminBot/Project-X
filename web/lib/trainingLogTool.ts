@@ -1,0 +1,120 @@
+// Coach-Werkzeug: Trainings erfassen, ergänzen und löschen.
+//
+// Deckt zwei Lücken, die beide dasselbe Problem hatten — der Coach konnte
+// etwas erfahren, aber nicht festhalten:
+//
+// 1. MANUELL ERFASSTE EINHEITEN. Bisher kamen Aktivitäten ausschliesslich aus
+//    Strava/Garmin/Whoop/Oura. Ein Fussballmatch, eine Kraftsession ohne Uhr
+//    oder ein Lauf mit vergessener Aufzeichnung existierten für Trainingslast,
+//    Soll-Ist-Vergleich und Ernährungsbedarf schlicht nicht — obwohl der
+//    Athlet sie im Chat erwähnt hatte.
+//
+// 2. RPE UND SUBJEKTIVES EMPFINDEN. Abschnitt 5.3 des Referenzdokuments nennt
+//    Session-RPE die einzige validierte Belastungsmetrik ohne Wearable und für
+//    Einsteiger die primäre Steuergrösse; 5.4 nutzt den RPE-Trend als drittes
+//    Injury-Risk-Kriterium. Erfasst wurde er nie. Sagt der Athlet "war brutal
+//    hart heute", gehört das an die Aktivität, nicht nur in den Gesprächsverlauf.
+
+import type Anthropic from "@anthropic-ai/sdk";
+import { revalidatePath } from "next/cache";
+import { addManualActivity, deleteActivity, getActivityByDateAndTitle, updateActivityFeedback } from "./repo";
+import { todayIsoZurich } from "./time";
+
+export type TrainingLogToolInput = {
+  action: "add" | "rate" | "delete";
+  date?: string;
+  title?: string;
+  type?: string;
+  durationMin?: number;
+  distanceKm?: number;
+  avgHr?: number;
+  rpe?: number;
+  feeling?: string;
+  activityId?: string;
+};
+
+export const TRAINING_LOG_TOOL: Anthropic.Tool = {
+  name: "log_training",
+  description:
+    "Erfasst ein Training, das von keiner Uhr aufgezeichnet wurde ('add'), ergänzt ein bestehendes um Belastungsempfinden ('rate'), oder löscht einen falschen Eintrag ('delete'). " +
+    "Rufe 'add' auf, sobald der Athlet ein Training erwähnt, das nicht in der Aktivitätsliste steht (Fussballmatch, Krafttraining, Lauf ohne Uhr) — sonst fehlt es in Trainingslast, Soll-Ist-Vergleich und Ernährungsbedarf. " +
+    "Rufe 'rate' auf, sobald er sagt, wie sich eine Einheit angefühlt hat: RPE ist die Skala 1-10 (1 = sehr leicht, 10 = maximal). Übersetze seine Worte in eine Zahl ('war brutal' ≈ 9, 'ging locker' ≈ 3) und halte seine Formulierung zusätzlich in 'feeling' fest. " +
+    "Das ist wichtig, weil ohne RPE ein Drittel der Überlastungs-Erkennung fehlt.",
+  input_schema: {
+    type: "object",
+    properties: {
+      action: { type: "string", enum: ["add", "rate", "delete"] },
+      date: { type: "string", description: "Datum YYYY-MM-DD. Ohne Angabe heute." },
+      title: { type: "string", description: "Kurzer Titel, z.B. 'Fussballmatch' oder 'Krafttraining Oberkörper'." },
+      type: { type: "string", description: "Art: Lauf, Rad, Schwimmen, Kraft, Fussball, Yoga, Sonstiges." },
+      durationMin: { type: "integer", description: "Dauer in Minuten." },
+      distanceKm: { type: "number", description: "Distanz in km, falls sinnvoll. Bei Kraft/Yoga weglassen." },
+      avgHr: { type: "integer", description: "Durchschnittspuls, falls bekannt." },
+      rpe: { type: "integer", description: "Belastungsempfinden 1-10." },
+      feeling: { type: "string", description: "Wie es sich angefühlt hat, in den Worten des Athleten." },
+      activityId: { type: "string", description: "Bei 'rate'/'delete': die id aus der Aktivitätsliste im Kontext." },
+    },
+    required: ["action"],
+    additionalProperties: false,
+  },
+};
+
+export async function executeTrainingLogTool(userId: string, input: TrainingLogToolInput): Promise<string> {
+  const date = input.date ?? todayIsoZurich();
+  if (input.date && !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
+    return `"${input.date}" ist kein gültiges Datum. Erwartet wird YYYY-MM-DD.`;
+  }
+
+  if (input.action === "delete") {
+    if (!input.activityId) return "Zum Löschen brauche ich die id der Aktivität aus dem Kontext.";
+    const ok = await deleteActivity(userId, input.activityId);
+    revalidatePath("/");
+    revalidatePath("/analytics");
+    return ok ? "Aktivität gelöscht." : "Keine Aktivität mit dieser id gefunden — nichts gelöscht.";
+  }
+
+  if (input.action === "rate") {
+    if (input.rpe != null && (input.rpe < 1 || input.rpe > 10)) {
+      return `RPE ${input.rpe} liegt ausserhalb der Skala 1-10.`;
+    }
+    // Ohne id über Datum + Titel suchen: im Gespräch nennt der Athlet "der
+    // Longrun gestern", nicht eine UUID.
+    const id = input.activityId ?? (await getActivityByDateAndTitle(userId, date, input.title))?.id;
+    if (!id) return `Für ${date} finde ich keine passende Aktivität. Nenne mir die id aus der Liste oder den Titel.`;
+    const ok = await updateActivityFeedback(userId, id, { rpe: input.rpe ?? null, feeling: input.feeling ?? null });
+    if (!ok) return "Keine Aktivität mit dieser id gefunden — nichts geändert.";
+    revalidatePath("/");
+    revalidatePath("/analytics");
+    return `Belastungsempfinden festgehalten${input.rpe != null ? ` (RPE ${input.rpe}/10)` : ""}.`;
+  }
+
+  // add
+  if (!input.title) return "Zum Erfassen brauche ich mindestens einen Titel.";
+  if (!input.durationMin || input.durationMin <= 0) {
+    return "Zum Erfassen brauche ich die Dauer in Minuten — ohne sie kann ich die Belastung nicht berechnen.";
+  }
+  if (input.rpe != null && (input.rpe < 1 || input.rpe > 10)) {
+    return `RPE ${input.rpe} liegt ausserhalb der Skala 1-10.`;
+  }
+
+  const existing = await getActivityByDateAndTitle(userId, date, input.title);
+  if (existing) return `"${input.title}" ist für ${date} bereits erfasst (id ${existing.id}).`;
+
+  await addManualActivity(userId, {
+    date,
+    title: input.title,
+    type: input.type ?? "Sonstiges",
+    durationMin: input.durationMin,
+    distanceKm: input.distanceKm ?? 0,
+    avgHr: input.avgHr ?? null,
+    rpe: input.rpe ?? null,
+    feeling: input.feeling ?? null,
+  });
+  revalidatePath("/");
+  revalidatePath("/analytics");
+  return (
+    `"${input.title}" am ${date} erfasst (${input.durationMin} Min` +
+    `${input.distanceKm ? `, ${input.distanceKm} km` : ""}${input.rpe != null ? `, RPE ${input.rpe}/10` : ""}). ` +
+    "Zählt ab jetzt in Trainingslast und Ernährungsbedarf mit."
+  );
+}

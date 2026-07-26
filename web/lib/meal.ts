@@ -12,7 +12,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_BACKGROUND_MODEL } from "./coach";
+import { buildAthleteContext, COACH_BACKGROUND_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { nutritionSections } from "./frameworkDoc";
 import { getActivePlan } from "./plan";
 import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMemoryEntries, getRaces } from "./repo";
 
@@ -73,11 +74,11 @@ export async function analyzeMealPhoto(
     // planungsnahen Coach-Aufrufern (siehe lib/sync.ts sendPostWorkoutFeedback),
     // damit die Trainings-Einordnung nicht nur die letzte Woche kennt.
     getActivities(userId, 200),
-    getHealthMetrics(userId, 14),
+    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
   ]);
-  const { plan, isCustom, source } = await getActivePlan(userId, profile);
+  const { plan, isCustom, source, currentPhase, customCoverageUntil } = await getActivePlan(userId, profile);
   const brain = await ensureCoachBrain(userId, profile, memory);
 
   const client = new Anthropic();
@@ -96,7 +97,14 @@ export async function analyzeMealPhoto(
     system: [
       {
         type: "text",
-        text: "Du bist Sporternährungsberater. Analysiere Essensfotos: schätze Nährwerte realistisch und beurteile das Essen im Kontext von Trainingszyklus, Wettkampfnähe und Peri-Workout-Timing des Athleten (siehe Framework-Kontext: Abschnitte 12-14 zu Fueling, Peri-Workout-Nutrition und Hydration/Elektrolyte). Deutsch, per Du, konkret statt belehrend.",
+        text:
+          "Du bist Sporternährungsberater. Analysiere Essensfotos: schätze Nährwerte realistisch und beurteile das Essen im Kontext von Trainingszyklus, Wettkampfnähe und Peri-Workout-Timing des Athleten. Deutsch, per Du, konkret statt belehrend.\n\n" +
+          // Die Referenz-Abschnitte im VOLLTEXT statt eines Verweises auf sie:
+          // vorher stand hier "siehe Framework-Kontext: Abschnitte 12-14" —
+          // die dort aber gar nicht enthalten waren (buildAthleteContext
+          // bettet nur Abschnitt 5 ein). Die Fueling-Zahlen kamen damit aus
+          // allgemeinem Modellwissen, genau das soll dieses Projekt vermeiden.
+          `Verbindliche Grundlage (aus dem Referenzdokument des Projekts):\n${nutritionSections()}`,
         cache_control: { type: "ephemeral" },
       },
     ],
@@ -109,7 +117,7 @@ export async function analyzeMealPhoto(
           {
             type: "text",
             text:
-              `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, compact: true, brain })}\n</athlete_context>`,
+              `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, brain })}\n</athlete_context>`,
           },
         ],
       },

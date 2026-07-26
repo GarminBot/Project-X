@@ -6,7 +6,7 @@
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
 import { after } from "next/server";
-import { buildAthleteContext } from "./coach";
+import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
 import { generatePlanFromKnowledge } from "./phasePlan";
@@ -17,22 +17,65 @@ import {
   getGarminAutoPush,
   getHealthMetrics,
   getMemoryEntries,
+  getPastPlannedWorkouts,
   getPlannedWorkouts,
   getRaces,
+  prunePlannedWorkoutsBefore,
   replacePlannedWorkouts,
   updateAthleteProfile,
   type AthleteProfile,
 } from "./repo";
+import { todayIsoZurich } from "./time";
 
 export type PlanPhase = { label: string; focus: string };
-export type ActivePlan = { plan: PlanDay[]; isCustom: boolean; source: string | null; currentPhase: PlanPhase };
+export type ActivePlan = {
+  plan: PlanDay[];
+  isCustom: boolean;
+  source: string | null;
+  currentPhase: PlanPhase;
+  // Bis wann reicht die Planung des Coachs? Ein individueller Plan deckt 14
+  // Tage ab und lief bisher STILL aus: ab Tag 15 blieben einfach immer
+  // weniger Tage uebrig, waehrend Seite und Kontext unveraendert "Eigener
+  // Phasenplan" behaupteten. Mit diesem Datum ist der Rand sichtbar - und der
+  // plan-review-Cron erneuert rechtzeitig, bevor er erreicht wird.
+  customCoverageUntil: string | null;
+};
 
-type PhaseProfileFields = Pick<AthleteProfile, "sport" | "level" | "mesocycleWeek" | "planPhaseLabel" | "planPhaseFocus" | "planMacroOutlook">;
+type PhaseProfileFields = Pick<
+  AthleteProfile,
+  | "sport"
+  | "level"
+  | "mesocycleWeek"
+  | "memberSince"
+  | "planPhaseLabel"
+  | "planPhaseFocus"
+  | "planMacroOutlook"
+  | "planLastRegeneratedAt"
+>;
 
 function shiftDateStr(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+// Zyklus-Woche des FALLBACK-Plans (nur relevant, solange noch nie ein
+// individueller Plan erstellt wurde). Aus dem Anmeldedatum abgeleitet statt
+// aus athlete_profiles.mesocycle_week: diese Spalte wird nirgends
+// fortgeschrieben und stand deshalb für jeden Nutzer dauerhaft auf 1 — der
+// 3:1-Rhythmus aus dem Referenzdokument fand faktisch nie statt, jeder
+// Nicht-Einsteiger bekam endlos die härteste Blockwoche. Aus einem Datum
+// gerechnet läuft der Zyklus von selbst weiter und kann nicht steckenbleiben.
+export function currentCycleWeek(profile: Pick<AthleteProfile, "memberSince">, today = todayIsoZurich()): MesocycleWeek {
+  return derivedMesocycleWeek(profile.memberSince, today);
+}
+
+function derivedMesocycleWeek(memberSince: Date, today: string): MesocycleWeek {
+  const start = new Date(memberSince);
+  const now = new Date(`${today}T12:00:00Z`);
+  const weeks = Math.floor((now.getTime() - start.getTime()) / (7 * 24 * 3600_000));
+  const safe = Number.isFinite(weeks) && weeks >= 0 ? weeks : 0;
+  return ((safe % 4) + 1) as MesocycleWeek;
 }
 
 // Die aktuelle Phase kommt vom Coach selbst (aus der letzten erfolgreichen
@@ -41,19 +84,21 @@ function shiftDateStr(iso: string, days: number): string {
 // generierten Plan weg, weil mesocycleWeek nirgends fortgeschrieben wird.
 // Fallback auf die deterministische Rotation nur, solange noch nie ein
 // individueller Plan erstellt wurde (planPhaseLabel ist dann null).
-function resolveCurrentPhase(profile: PhaseProfileFields): PlanPhase {
+export function resolveCurrentPhase(profile: PhaseProfileFields, today = todayIsoZurich()): PlanPhase {
   if (profile.planPhaseLabel) {
     return { label: profile.planPhaseLabel, focus: profile.planPhaseFocus ?? "" };
   }
-  return mesocyclePhase(profile.mesocycleWeek, profile.level);
+  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), profile.level);
 }
 
 export async function getActivePlan(userId: string, profile: PhaseProfileFields): Promise<ActivePlan> {
-  const today = new Date().toISOString().slice(0, 10);
-  const end = new Date();
-  end.setDate(end.getDate() + 6);
-  const endIso = end.toISOString().slice(0, 10);
-  const currentPhase = resolveCurrentPhase(profile);
+  // Tagesgrenzen in Europe/Zurich, nicht UTC: zwischen Mitternacht und 1 bzw.
+  // 2 Uhr Ortszeit war "heute" sonst noch der Vortag — die gestrige Einheit
+  // stand als heutige da, und das Modell bekam Datum UND Wochentag von
+  // gestern, ausgerechnet die Werte, an denen "nächsten Samstag" hängt.
+  const today = todayIsoZurich();
+  const endIso = shiftDateStr(today, 6);
+  const currentPhase = resolveCurrentPhase(profile, today);
 
   const custom = await getPlannedWorkouts(userId);
   const relevant = custom.filter((w) => w.date >= today && w.date <= endIso);
@@ -71,14 +116,163 @@ export async function getActivePlan(userId: string, profile: PhaseProfileFields)
       watchStatus: w.watchStatus as PlanDay["watchStatus"],
       watchPushError: w.watchPushError,
     }));
-    return { plan, isCustom: true, source: sorted[0]?.note ?? null, currentPhase };
+    return {
+      plan,
+      isCustom: true,
+      source: sorted[0]?.note ?? null,
+      currentPhase,
+      customCoverageUntil: custom[custom.length - 1]?.date ?? null,
+    };
   }
 
-  return { plan: generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek), isCustom: false, source: null, currentPhase };
+  return {
+    plan: generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, today)),
+    isCustom: false,
+    source: null,
+    currentPhase,
+    customCoverageUntil: null,
+  };
+}
+
+// --- Braucht der Plan eine Auffrischung? ------------------------------------
+// Bis jetzt wurde ein Plan AUSSCHLIESSLICH neu erstellt, wenn der Athlet etwas
+// tat: Profil speichern, Button druecken, oder der Coach rief im Gespraech ein
+// Werkzeug. Passierte nichts davon, blieb derselbe 14-Tage-Plan stehen, lief
+// still aus und fiel unbemerkt auf den Formelplan zurueck. Genau das war
+// gemeint mit "der Plan soll nicht in Stein gemeisselt sein" - er muss sich
+// von selbst weiterentwickeln. Diese Funktion entscheidet, wann.
+export type PlanRefreshNeed = { needed: boolean; reason: string };
+
+export const PLAN_MAX_AGE_DAYS = 7;
+export const PLAN_MIN_COVERAGE_DAYS = 4;
+
+export function planRefreshNeed(
+  profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt">,
+  customCoverageUntil: string | null,
+  today = todayIsoZurich(),
+  overloadLevel?: "ok" | "beobachten" | "reduzieren",
+): PlanRefreshNeed {
+  if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
+
+  if (!customCoverageUntil) {
+    return { needed: true, reason: "Es existiert noch kein vom Coach erstellter Plan" };
+  }
+
+  // Überlastung sticht das Turnus-Intervall: sie soll sich JETZT auf den Plan
+  // auswirken, nicht erst beim nächsten regulären Termin. Die 20-Stunden-
+  // Sperre verhindert nur, dass derselbe Zustand mehrmals täglich eine
+  // (kostenpflichtige) Neuplanung auslöst.
+  const hoursSinceLast = profile.planLastRegeneratedAt
+    ? (new Date(`${today}T12:00:00Z`).getTime() - profile.planLastRegeneratedAt.getTime()) / 3_600_000
+    : Infinity;
+  if (overloadLevel === "reduzieren" && hoursSinceLast >= 20) {
+    return { needed: true, reason: "Überlastungssignale — Volumen muss zurückgeschraubt werden" };
+  }
+
+  const daysLeft = daysBetweenIso(today, customCoverageUntil);
+  if (daysLeft < PLAN_MIN_COVERAGE_DAYS) {
+    return { needed: true, reason: `Plan reicht nur noch ${Math.max(0, daysLeft)} Tage (bis ${customCoverageUntil})` };
+  }
+
+  const last = profile.planLastRegeneratedAt;
+  if (!last) return { needed: true, reason: "Plan wurde noch nie erfolgreich neu erstellt" };
+  const ageDays = Math.floor((new Date(`${today}T12:00:00Z`).getTime() - last.getTime()) / 86_400_000);
+  if (ageDays >= PLAN_MAX_AGE_DAYS) {
+    return { needed: true, reason: `Letzte Aktualisierung ist ${ageDays} Tage her` };
+  }
+
+  return { needed: false, reason: `Aktuell (vor ${ageDays} Tagen aktualisiert, reicht noch ${daysLeft} Tage)` };
+}
+
+function daysBetweenIso(fromIso: string, toIso: string): number {
+  return Math.round(
+    (new Date(`${toIso}T00:00:00Z`).getTime() - new Date(`${fromIso}T00:00:00Z`).getTime()) / 86_400_000,
+  );
+}
+
+// --- Soll-Ist-Abgleich ------------------------------------------------------
+// Wurde das, was geplant war, tatsaechlich gemacht? Bewusst zur LESEZEIT aus
+// den Aktivitaeten abgeleitet und NICHT als zweiter Status in die Tabelle
+// geschrieben: ein gespeicherter Haken muesste laufend nachgefuehrt werden und
+// wuerde bei jedem verspaeteten Sync falsch stehen. Die Aktivitaeten sind die
+// einzige Wahrheit darueber, was passiert ist.
+export type PlanAdherenceDay = {
+  date: string;
+  day: string;
+  planned: string;
+  // "trotzdem trainiert" ist der Fall, der beim Testen aufgefallen ist: fuer
+  // einen Ruhetag lag eine Aktivitaet vor. Als "gemacht" zu zeigen waere
+  // irrefuehrend gewesen (geplant war ja Ruhe) - und genau dieses Muster ist
+  // fuer die Ueberlastungs-Frage das interessanteste von allen.
+  outcome: "gemacht" | "ausgefallen" | "ruhetag" | "trotzdem trainiert";
+  actual: string | null;
+};
+
+const REST_TITLE = /ruhetag|ruhe|pause|regeneration ohne|frei\b/i;
+
+export function comparePlanToActual(
+  pastPlanned: { date: string; day: string; title: string }[],
+  activities: { date: string; title: string; distanceKm: number; durationMin: number }[],
+): PlanAdherenceDay[] {
+  const byDate = new Map<string, typeof activities>();
+  for (const a of activities) {
+    if (a.durationMin <= 0) continue;
+    const list = byDate.get(a.date) ?? [];
+    list.push(a);
+    byDate.set(a.date, list);
+  }
+
+  return pastPlanned.map((p) => {
+    const done = byDate.get(p.date) ?? [];
+    const wasRestDay = REST_TITLE.test(p.title);
+    if (done.length > 0) {
+      return {
+        date: p.date,
+        day: p.day,
+        planned: p.title,
+        outcome: wasRestDay ? ("trotzdem trainiert" as const) : ("gemacht" as const),
+        actual: done
+          .map((a) => `${a.title}${a.distanceKm > 0 ? ` ${a.distanceKm} km` : ""}, ${a.durationMin} Min`)
+          .join(" + "),
+      };
+    }
+    return {
+      date: p.date,
+      day: p.day,
+      planned: p.title,
+      outcome: wasRestDay ? ("ruhetag" as const) : ("ausgefallen" as const),
+      actual: null,
+    };
+  });
+}
+
+// Rueckblickfenster fuer den Soll-Ist-Vergleich. 14 Tage, damit ein Muster
+// sichtbar wird ("dritte Woche in Folge faellt der Longrun aus") und nicht nur
+// ein Einzelfall.
+export const ADHERENCE_DAYS = 14;
+
+export async function getPlanAdherence(
+  userId: string,
+  activities: { date: string; title: string; distanceKm: number; durationMin: number }[],
+  today = todayIsoZurich(),
+): Promise<PlanAdherenceDay[]> {
+  const from = shiftDateStr(today, -ADHERENCE_DAYS);
+  const to = shiftDateStr(today, -1);
+  const past = await getPastPlannedWorkouts(userId, from, to);
+  return comparePlanToActual(past, activities);
 }
 
 export type MacroWeekOutlook = { weekOffset: number; label: string; focus: string };
-export type ExtendedPlan = ActivePlan & { roughPlan: PlanDay[]; macroOutlook: MacroWeekOutlook[] };
+export type ExtendedPlan = ActivePlan & {
+  roughPlan: PlanDay[];
+  // Kommt der grobe Horizont (Tage 7-13) tatsächlich vom Coach, oder ist er
+  // schon der Formel-Fallback? Ab Tag 8 nach einer Regenerierung war das
+  // regelmässig der Fall, während die Seite unverändert "Eigener Phasenplan"
+  // darüberschrieb — die zweite Woche war also Standardware, sah aber aus wie
+  // vom Coach geplant.
+  roughIsCustom: boolean;
+  macroOutlook: MacroWeekOutlook[];
+};
 
 // Erweitert getActivePlan() um zwei weitere Horizonte — genutzt von /plan
 // und buildAthleteContext (lib/coach.ts), damit Dashboard, Trainingsplan-
@@ -89,34 +283,52 @@ export type ExtendedPlan = ActivePlan & { roughPlan: PlanDay[]; macroOutlook: Ma
 //   (planMacroOutlook), Fallback auf die Mesozyklus-Rotation (lib/framework.ts)
 //   nur ohne jeden individuellen Plan, keine Tagesgenauigkeit
 export async function getExtendedPlan(userId: string, profile: PhaseProfileFields): Promise<ExtendedPlan> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIsoZurich();
   const precise = await getActivePlan(userId, profile);
 
   const roughStart = shiftDateStr(today, 7);
   const roughEnd = shiftDateStr(today, 13);
   const custom = await getPlannedWorkouts(userId);
   const roughCustom = custom.filter((w) => w.date >= roughStart && w.date <= roughEnd);
+  const roughIsCustom = roughCustom.length > 0;
 
-  const roughPlan: PlanDay[] =
-    roughCustom.length > 0
-      ? [...roughCustom]
-          .sort((a, b) => a.date.localeCompare(b.date))
-          .map((w) => ({ date: w.date, day: w.day, title: w.title, detail: w.detail, status: "geplant" as const }))
-      : generateWeekPlan(profile.sport, profile.level, profile.mesocycleWeek, roughStart);
+  const roughPlan: PlanDay[] = roughIsCustom
+    ? [...roughCustom]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((w) => ({ date: w.date, day: w.day, title: w.title, detail: w.detail, status: "geplant" as const }))
+    : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart);
 
-  const macroOutlook: MacroWeekOutlook[] =
-    profile.planMacroOutlook && profile.planMacroOutlook.length > 0
-      ? [
-          { weekOffset: 0, label: precise.currentPhase.label, focus: precise.currentPhase.focus },
-          ...profile.planMacroOutlook,
-        ]
-      : [0, 1, 2, 3].map((offset) => {
-          const weekNumber = (((profile.mesocycleWeek - 1 + offset) % 4) + 1) as MesocycleWeek;
-          const phase = mesocyclePhase(weekNumber, profile.level);
-          return { weekOffset: offset, label: phase.label, focus: phase.focus };
-        });
+  const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);
 
-  return { ...precise, roughPlan, macroOutlook };
+  return { ...precise, roughPlan, roughIsCustom, macroOutlook };
+}
+
+// Der Ausblick des Coachs ist auf den Tag SEINER Erstellung bezogen
+// (weekOffset 0 = die Woche, in der er geplant hat). Ohne Umrechnung zeigte
+// die Seite den Ausblick noch Wochen später unverändert an: die abgelaufene
+// Woche stand weiter als "diese Woche" da, und die letzte Woche war längst
+// vorbei. Jetzt werden die Offsets um die seither vergangenen Wochen
+// verschoben und abgelaufene Einträge fallen raus.
+function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase, today: string): MacroWeekOutlook[] {
+  const stored = profile.planMacroOutlook;
+  if (stored && stored.length > 0) {
+    const anchor = profile.planLastRegeneratedAt;
+    const elapsed = anchor
+      ? Math.max(0, Math.floor((new Date(`${today}T12:00:00Z`).getTime() - anchor.getTime()) / (7 * 24 * 3600_000)))
+      : 0;
+    const upcoming = stored
+      .map((w) => ({ ...w, weekOffset: w.weekOffset - elapsed }))
+      .filter((w) => w.weekOffset > 0)
+      .sort((a, b) => a.weekOffset - b.weekOffset);
+    return [{ weekOffset: 0, label: currentPhase.label, focus: currentPhase.focus }, ...upcoming];
+  }
+
+  const base = derivedMesocycleWeek(profile.memberSince, today);
+  return [0, 1, 2, 3].map((offset) => {
+    const weekNumber = (((base - 1 + offset) % 4) + 1) as MesocycleWeek;
+    const phase = mesocyclePhase(weekNumber, profile.level);
+    return { weekOffset: offset, label: phase.label, focus: phase.focus };
+  });
 }
 
 export type PlanRegenerationResult = { ok: true } | { ok: false; error: string };
@@ -138,13 +350,22 @@ export async function regeneratePlanFromFullContext(
     getAthleteProfile(userId),
     getActivities(userId, 200),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
-    getHealthMetrics(userId, 14),
+    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
     getPlannedWorkouts(userId),
   ]);
-  const today = new Date().toISOString().slice(0, 10);
-  const { plan: currentPlan, roughPlan, macroOutlook, isCustom, source: currentSource } = await getExtendedPlan(userId, profile);
+  const today = todayIsoZurich();
+  const {
+    plan: currentPlan,
+    roughPlan,
+    macroOutlook,
+    isCustom,
+    source: currentSource,
+    roughIsCustom,
+    currentPhase,
+    customCoverageUntil,
+  } = await getExtendedPlan(userId, profile);
 
   const context = buildAthleteContext({
     profile,
@@ -157,6 +378,13 @@ export async function regeneratePlanFromFullContext(
     macroOutlook,
     planIsCustom: isCustom,
     planSource: currentSource,
+    planRoughIsCustom: roughIsCustom,
+    planCoverageUntil: customCoverageUntil,
+    currentPhase,
+    // Die Neuplanung MUSS sehen, was von der letzten Planung tatsaechlich
+    // umgesetzt wurde - sonst schreibt sie dieselbe Einheit zum vierten Mal
+    // hin, die schon dreimal ausgefallen ist.
+    adherence: await getPlanAdherence(userId, activities, today),
   });
 
   const result = await generatePlanFromKnowledge(context, today);
@@ -200,7 +428,12 @@ export async function regeneratePlanFromFullContext(
         // und setzt den Status erst nach echtem Erfolg um.
         watchStatus: w.watchEligible ? "pending_approval" : "none",
       })),
+      // Nur ab heute ersetzen: die vergangenen Tage sind die Aufzeichnung des
+      // Solls und Grundlage des Soll-Ist-Vergleichs (getPlanAdherence).
+      today,
     );
+    // Aelter als das Rueckblickfenster braucht niemand mehr.
+    await prunePlannedWorkoutsBefore(userId, shiftDateStr(today, -(ADHERENCE_DAYS + 7)));
   } catch (err) {
     // Ohne dieses try/catch würde ein DB-Fehler hier unkontrolliert nach oben
     // durchschlagen (bis in die Tool-Use-Schleife von app/api/coach/route.ts /

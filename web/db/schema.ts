@@ -292,6 +292,16 @@ export const activities = pgTable(
     // Wer hier zuerst atomar schreibt, gewinnt; ein abgestürzter Lauf gibt die
     // Reservierung nach CLAIM_TIMEOUT_MS wieder frei (siehe lib/repo.ts).
     coachNoteClaimedAt: timestamp("coach_note_claimed_at", { withTimezone: true }),
+    // Subjektives Belastungsempfinden 1-10 (Session-RPE). Laut Abschnitt 5.3
+    // des Referenzdokuments die einzige validierte Belastungsmetrik, die ohne
+    // Wearable funktioniert — und für Einsteiger DIE primäre Steuergrösse.
+    // Bisher gab es dafür schlicht kein Feld, obwohl das Framework durchgehend
+    // damit argumentiert (RPE-Trend als drittes Injury-Risk-Kriterium, 5.4).
+    // Kommt vom Athleten selbst, über den Coach (log_training).
+    rpe: integer("rpe"),
+    // Wie es sich angefühlt hat, in seinen eigenen Worten — oft aussagekräftiger
+    // als jede Zahl ("Beine schwer ab km 15").
+    feeling: text("feeling"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // NULL externalId (manuell erfasste Aktivitäten) kollidiert nie — Postgres

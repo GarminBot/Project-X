@@ -2,15 +2,18 @@ import { redirect } from "next/navigation";
 import { raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
 import {
+  addRaceAction,
   clearCustomPlanAction,
+  deleteRaceAction,
   pushWorkoutToWatchAction,
   regeneratePlanNowAction,
   removeWorkoutFromWatchAction,
 } from "@/lib/actions";
-import { getExtendedPlan } from "@/lib/plan";
+import { currentCycleWeek, getExtendedPlan, getPlanAdherence, planRefreshNeed } from "@/lib/plan";
 import type { PlanDay } from "@/lib/planner";
-import { getAthleteProfile, getRaces } from "@/lib/repo";
+import { getActivities, getAthleteProfile, getRaces } from "@/lib/repo";
 import SubmitButton from "@/components/SubmitButton";
+import { todayIsoZurich } from "@/lib/time";
 
 export const metadata = { title: "Trainingsplan — AI-Coach" };
 
@@ -33,8 +36,19 @@ export default async function PlanPage() {
     redirect("/kennenlernen");
   }
 
-  const today = new Date().toISOString().slice(0, 10);
-  const { plan, roughPlan, macroOutlook, isCustom, source, currentPhase: phase } = await getExtendedPlan(user.sub, profile);
+  const today = todayIsoZurich();
+  const {
+    plan,
+    roughPlan,
+    macroOutlook,
+    isCustom,
+    source,
+    roughIsCustom,
+    currentPhase: phase,
+    customCoverageUntil,
+  } = await getExtendedPlan(user.sub, profile);
+  const adherence = await getPlanAdherence(user.sub, await getActivities(user.sub, 100), today);
+  const refresh = planRefreshNeed(profile, customCoverageUntil, today);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -43,9 +57,20 @@ export default async function PlanPage() {
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
           {profile.goal ? `Ziel: ${profile.goal}. ` : ""}
           {isCustom
-            ? `Eigener Phasenplan${source ? ` aus ${source}` : ""} — nicht der generierte Standardplan.`
+            ? `Eigener Phasenplan${source ? ` aus ${source}` : ""} — nicht der generierte Standardplan.${
+                customCoverageUntil ? ` Geplant bis ${customCoverageUntil}.` : ""
+              }`
             : `Generiert aus dem Trainings-Wissenschafts-Framework für ${sportLabel(profile.sport)} auf Level ${profile.level}.`}
         </p>
+        {/* Ein Plan deckt 14 Tage ab und lief bisher STILL aus. Der
+            plan-review-Cron erneuert ihn zwar automatisch, aber falls der
+            gerade nicht läuft, soll der Athlet das sehen statt sich zu
+            wundern, warum immer weniger Tage dastehen. */}
+        {refresh.needed && isCustom && (
+          <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-400">
+            Der Plan wird demnächst automatisch erneuert. Du kannst das mit dem Button oben auch sofort anstossen.
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <form action={regeneratePlanNowAction}>
             <SubmitButton
@@ -93,7 +118,7 @@ export default async function PlanPage() {
           <div>
             <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
               {sportLabel(profile.sport)}
-              {profile.planPhaseLabel ? "" : ` · Zyklus-Woche ${profile.mesocycleWeek}/4`}
+              {profile.planPhaseLabel ? "" : ` · Zyklus-Woche ${currentCycleWeek(profile)}/4`}
             </span>
             <div className="text-lg font-semibold">{phase.label}</div>
           </div>
@@ -200,9 +225,18 @@ export default async function PlanPage() {
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Tage 8–14</h2>
             <span className="rounded-full bg-zinc-500/10 px-2 py-0.5 text-[11px] font-medium text-zinc-500">
-              grob · noch nicht auf der Uhr
+              {roughIsCustom ? "grob · noch nicht auf der Uhr" : "Standard-Rhythmus"}
             </span>
           </div>
+          {/* Ohne diesen Hinweis stand ueber einer reinen Formel-Woche
+              dieselbe Ueberschrift wie ueber dem echten Plan des Coachs - ab
+              Tag 8 nach einer Regenerierung war das der Regelfall. */}
+          {isCustom && !roughIsCustom && (
+            <p className="mb-2 text-xs text-zinc-500">
+              Für diese Woche hat der Coach noch nichts geplant — das ist der Standard-Rhythmus als Platzhalter.{" "}
+              <span className="text-zinc-400">Über „Plan jetzt mit dem Coach abgleichen“ oben verlängerst du ihn.</span>
+            </p>
+          )}
           <ul className="overflow-hidden rounded-2xl border border-dashed border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             {roughPlan.map((w) => (
               <li
@@ -217,6 +251,45 @@ export default async function PlanPage() {
                   <span className="font-medium">{w.title}</span>
                   {w.detail && <p className="mt-0.5 text-sm">{w.detail}</p>}
                 </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Rueckblick: genau das, was auch der Coach im Kontext sieht (lib/plan.ts
+          getPlanAdherence) — damit Athlet und Coach ueber dieselbe Woche reden. */}
+      {adherence.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+            Rückblick — geplant gegen gemacht
+          </h2>
+          <ul className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+            {[...adherence].reverse().map((a) => (
+              <li
+                key={a.date}
+                className="flex items-start gap-3 border-b border-zinc-100 px-4 py-2.5 text-sm last:border-0 dark:border-zinc-800"
+              >
+                <span className="w-10 shrink-0 pt-0.5 text-center text-xs text-zinc-400">
+                  {a.day}
+                  <br />
+                  {a.date.slice(8)}.
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={a.outcome === "ausgefallen" ? "text-zinc-500 line-through" : ""}>{a.planned}</span>
+                  {a.actual && <span className="block text-xs text-zinc-500">→ {a.actual}</span>}
+                </span>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    a.outcome === "gemacht"
+                      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                      : a.outcome === "ausgefallen" || a.outcome === "trotzdem trainiert"
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                        : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                  }`}
+                >
+                  {a.outcome}
+                </span>
               </li>
             ))}
           </ul>
@@ -243,11 +316,49 @@ export default async function PlanPage() {
         </section>
       )}
 
-      {races.length > 0 && (
-        <section>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-            Saisonkalender — A-B-C-Wettkämpfe
-          </h2>
+      {/* Wettkämpfe waren bis vor Kurzem nirgends eintragbar — dadurch lief
+          die gesamte Tapering-/A-B-C-Logik des Frameworks ins Leere. */}
+      <section>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">
+          Saisonkalender — A-B-C-Wettkämpfe
+        </h2>
+        {races.length === 0 && (
+          <p className="mb-2 text-sm text-zinc-500">
+            Noch kein Wettkampf eingetragen. Ohne Termin gibt es kein Tapering und keinen Formaufbau — trag ihn hier
+            ein oder sag es einfach dem Coach im Chat.
+          </p>
+        )}
+        <form action={addRaceAction} className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
+          <input
+            name="name"
+            required
+            placeholder="Name des Wettkampfs"
+            className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm"
+          />
+          <input
+            name="date"
+            type="date"
+            required
+            className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm"
+          />
+          <select
+            name="priority"
+            defaultValue="B"
+            className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm"
+            aria-label="Priorität"
+          >
+            <option value="A">A — Saisonhöhepunkt</option>
+            <option value="B">B — wichtig</option>
+            <option value="C">C — Trainingswettkampf</option>
+          </select>
+          <SubmitButton
+            pendingText="Wird eingetragen…"
+            className="rounded-xl bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
+          >
+            Eintragen
+          </SubmitButton>
+        </form>
+        {races.length > 0 && (
           <ul className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             {races.map((r) => {
               const { days, taper } = raceStatus(r, profile.level, today);
@@ -270,12 +381,17 @@ export default async function PlanPage() {
                       <p className="mt-1 text-xs italic text-amber-700 dark:text-amber-400">💡 {taper.note}</p>
                     )}
                   </div>
+                  <form action={deleteRaceAction.bind(null, r.id)}>
+                    <button type="submit" className="text-xs text-zinc-400 underline hover:text-rose-500">
+                      Entfernen
+                    </button>
+                  </form>
                 </li>
               );
             })}
           </ul>
-        </section>
-      )}
+        )}
+      </section>
     </div>
   );
 }

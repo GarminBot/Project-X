@@ -9,13 +9,17 @@ import { linkCodes, type PerformanceSettings } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration } from "./plan";
+import { todayIsoZurich } from "./time";
 import {
   addMemoryEntry,
+  addRace,
   deleteActivitiesBySource,
   deleteConnection,
   deleteHealthMetricsBySource,
   deleteMemoryEntry,
+  deleteRace,
   type ConnectionProvider,
+  getAthleteProfile,
   getPlannedWorkoutById,
   getPlannedWorkouts,
   replacePlannedWorkouts,
@@ -416,7 +420,9 @@ export async function clearCustomPlanAction() {
   } catch (err) {
     console.error(`clearCustomPlanAction: removeStaleWatchEntries fehlgeschlagen für User ${user.sub}:`, err);
   }
-  await replacePlannedWorkouts(user.sub, []);
+  // Ab heute leeren; die vergangenen Tage bleiben als Aufzeichnung stehen
+  // (Soll-Ist-Vergleich, siehe lib/plan.ts getPlanAdherence).
+  await replacePlannedWorkouts(user.sub, [], todayIsoZurich());
   // Auch die vom Coach zuletzt bestimmte Phase zurücksetzen — sonst bliebe
   // nach der Rückkehr zum Standardplan ein veralteter AI-Phasen-Titel stehen,
   // der nicht mehr zum jetzt wieder generischen Plan passt (siehe
@@ -436,6 +442,36 @@ export async function clearCustomPlanAction() {
 export async function regeneratePlanNowAction() {
   const user = await requireUser();
   deferPlanRegeneration(user.sub, "manuell auf /plan angestossen", true);
+  revalidatePath("/plan");
+}
+
+// Wettkämpfe von der /plan-Seite aus pflegen. Bis hierher gab es dafür
+// ÜBERHAUPT KEINEN Weg: addRace war toter Code, kein Formular, kein Werkzeug —
+// und damit lief die gesamte Tapering-/A-B-C-Logik aus dem Framework
+// dauerhaft ins Leere. Der Coach kann dasselbe jetzt auch im Gespräch
+// (lib/raceTool.ts), aber ein Termin ist ein Fakt, den man auch einfach
+// eintragen können muss.
+export async function addRaceAction(formData: FormData) {
+  const user = await requireUser();
+  const name = String(formData.get("name") ?? "").trim();
+  const date = String(formData.get("date") ?? "").trim();
+  const priority = String(formData.get("priority") ?? "B") as "A" | "B" | "C";
+  const note = String(formData.get("note") ?? "").trim();
+  if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    redirect("/plan?raceError=" + encodeURIComponent("Name und Datum werden gebraucht."));
+  }
+  const profile = await getAthleteProfile(user.sub);
+  await addRace(user.sub, { name, date, priority, sport: profile.sport, note: note || undefined });
+  // Ein neuer Wettkampf verschiebt Blockstruktur und Tapering — der Plan muss
+  // sich daran ausrichten, sonst steht der Termin nur dekorativ im Kalender.
+  deferPlanRegeneration(user.sub, `Wettkampf "${name}" eingetragen`, true);
+  revalidatePath("/plan");
+}
+
+export async function deleteRaceAction(raceId: string) {
+  const user = await requireUser();
+  await deleteRace(user.sub, raceId);
+  deferPlanRegeneration(user.sub, "Wettkampf entfernt", true);
   revalidatePath("/plan");
 }
 
@@ -486,6 +522,16 @@ export async function updateGarminAutoPushAction(formData: FormData) {
 // — die Aktion selbst löscht sofort, ohne Rückfrage.
 export async function resetCoachKnowledgeAction() {
   const user = await requireUser();
+  // Uhr-Einträge zuerst entfernen: resetCoachKnowledge löscht die
+  // planned_workouts-Zeilen und damit die Garmin-IDs, mit denen sich die
+  // Termine überhaupt noch löschen liessen. Ohne diesen Schritt blieben die
+  // Trainings auf der Uhr des Athleten stehen, obwohl der Plan in der App
+  // weg ist — best effort, ein Garmin-Fehler darf den Reset nicht blockieren.
+  try {
+    await removeStaleWatchEntries(user.sub, await getPlannedWorkouts(user.sub));
+  } catch (err) {
+    console.error(`resetCoachKnowledgeAction: Uhr-Aufräumen fehlgeschlagen für ${user.sub}:`, err);
+  }
   await resetCoachKnowledge(user.sub);
   revalidatePath("/");
   revalidatePath("/plan");

@@ -89,6 +89,23 @@ export function adaptiveControlSection(): string {
   return frameworkSection(5)?.inhalt ?? "";
 }
 
+// Ernährungs-Abschnitte im Volltext (12 Wettkampf-Fueling, 13 Peri-Workout
+// Nutrition, 14 Hydration/Elektrolyte, 6 RED-S).
+//
+// WARUM: Die Ernährungs-Prompts (lib/meal.ts, lib/nutrition.ts) verwiesen
+// wörtlich auf "die Fueling-Abschnitte im Framework-Kontext" — die dort aber
+// gar nicht standen: buildAthleteContext bettet nur Abschnitt 5 ein. Das
+// Modell hat die Anweisung also befolgt, so gut es ging, und die Zahlen aus
+// allgemeinem Wissen genommen. Genau das soll dieses Projekt vermeiden.
+// Beide Aufrufer sind selten (pro Essensfoto bzw. einmal täglich), die
+// zusätzlichen Tokens fallen dort nicht ins Gewicht.
+export function nutritionSections(): string {
+  return [6, 12, 13, 14]
+    .map((n) => frameworkSection(n)?.inhalt)
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 export function fullFrameworkDoc(): string {
   return DOC;
 }

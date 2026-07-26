@@ -20,6 +20,9 @@ import { SETTINGS_TOOL, executeSettingsTool, type SettingsToolInput } from "./se
 import { LIVE_GARMIN_TOOL, executeLiveGarminTool, type LiveGarminToolInput } from "./liveGarminTool";
 import { MEAL_LOG_TOOL, executeMealTool, type MealToolInput } from "./mealTool";
 import { FRAMEWORK_TOOL, executeFrameworkTool, type FrameworkToolInput } from "./frameworkTool";
+import { RACE_TOOL, executeRaceTool, type RaceToolInput } from "./raceTool";
+import { TRAINING_LOG_TOOL, executeTrainingLogTool, type TrainingLogToolInput } from "./trainingLogTool";
+import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTool";
 
 export const COACH_TOOLS: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
@@ -30,6 +33,9 @@ export const COACH_TOOLS: Anthropic.Tool[] = [
   LIVE_GARMIN_TOOL,
   MEAL_LOG_TOOL,
   FRAMEWORK_TOOL,
+  RACE_TOOL,
+  TRAINING_LOG_TOOL,
+  MEMORY_TOOL,
 ];
 
 // Bittet um die Schlussantwort, NACHDEM Werkzeuge gelaufen sind.
@@ -91,6 +97,15 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === FRAMEWORK_TOOL.name) {
       return await executeFrameworkTool(userId, toolUse.input as FrameworkToolInput);
+    }
+    if (toolUse.name === RACE_TOOL.name) {
+      return await executeRaceTool(userId, toolUse.input as RaceToolInput);
+    }
+    if (toolUse.name === TRAINING_LOG_TOOL.name) {
+      return await executeTrainingLogTool(userId, toolUse.input as TrainingLogToolInput);
+    }
+    if (toolUse.name === MEMORY_TOOL.name) {
+      return await executeMemoryTool(userId, toolUse.input as MemoryToolInput);
     }
     return `Unbekanntes Tool "${toolUse.name}" — nichts unternommen.`;
   } catch (err) {

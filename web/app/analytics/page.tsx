@@ -33,6 +33,7 @@ import PowerProfile from "@/components/analytics/PowerProfile";
 import RecoveryPanel from "@/components/analytics/RecoveryPanel";
 import WeightNutritionPanel from "@/components/analytics/WeightNutritionPanel";
 import ActivityLogPanel from "@/components/analytics/ActivityLogPanel";
+import { todayIsoZurich } from "@/lib/time";
 
 export const metadata = { title: "Analytics — AI-Coach" };
 
@@ -59,7 +60,7 @@ export default async function AnalyticsPage() {
     getActivities(user.sub, 300),
   ]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayIsoZurich();
   const windowStartIso = shiftDate(todayIso, -DISPLAY_WINDOW_DAYS);
   const loadStartIso = shiftDate(todayIso, -LOAD_LOOKBACK_DAYS);
 

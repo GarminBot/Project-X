@@ -323,9 +323,21 @@ export function raceStatus(race: Race, level: Level, today: string) {
 
 // --- Zusammensetzung für den Coach-Kontext ----------------------------------
 
-export function buildFrameworkContext(sport: Sport, level: Level, week: MesocycleWeek, races: Race[], today: string): string {
+// currentPhase kommt vom AUFRUFER (lib/plan.ts resolveCurrentPhase) statt aus
+// einer eigenen Rechnung: dieser Block behauptete sonst dauerhaft "Aktuelle
+// Mesozyklus-Woche 1/4: HIT-Block" (die Spalte mesocycle_week wird nirgends
+// fortgeschrieben) und widersprach damit im selben Kontext der Phase, die der
+// Coach selbst geplant und die die App anzeigt. Zwei Wahrheiten im selben
+// Prompt - genau die Sorte Widerspruch, an der Trainingsempfehlungen kippen.
+export function buildFrameworkContext(
+  sport: Sport,
+  level: Level,
+  currentPhase: { label: string; focus: string } | null,
+  races: Race[],
+  today: string,
+): string {
   const cocktail = getCocktail(sport, level);
-  const phase = mesocyclePhase(week, level);
+  const phase = currentPhase ?? mesocyclePhase(1, level);
   const strengthNote = STRENGTH_SLOT_SPORTS.has(sport)
     ? level === "einsteiger"
       ? "Kraft-Slot: 1–2×/Woche Eigengewicht/GPP, Bewegungsqualität vor Last, ganzjährig unabhängig vom Zyklus."
@@ -348,9 +360,13 @@ Level: ${levelLabel(level)}
 Zonensteuerung: ${ZONE_GUIDANCE[level]}
 KPI-Test-Rhythmus: ${KPI_FREQUENCY[level]}
 
-Aktuelle Mesozyklus-Woche ${week}/4: ${phase.label} — ${phase.focus}
+Aktuelle Trainingsphase: ${phase.label} — ${phase.focus}
 Sport-Cocktail für ${sportLabel(sport)}/${levelLabel(level)}: LIT = ${cocktail.lit}; HIT = ${cocktail.hit}; primärer KPI = ${cocktail.kpi}
 ${strengthNote}
+
+Intensitaetsverteilung: rund 80 % der Trainingszeit klar LOCKER (Zone 1-2, unterhalb der ersten Schwelle), rund 20 % klar HART (Zone 4-5). Die Grauzone dazwischen (Zone 3, "zu schnell fuer locker, zu langsam fuer hart") ist der haeufigste Fehler im Ausdauertraining: sie ermuedet wie eine harte Einheit, ohne deren Reiz zu setzen. Gilt fuer alle Ausdauer-Sportarten, nicht nur Laufen.
+
+Progression und Deload: Umfang hoechstens um rund 10 % pro Woche steigern, und nie Umfang und Intensitaet in derselben Woche gleichzeitig. Nach 3 aufbauenden Wochen folgt eine Entlastungswoche mit rund 60-70 % des Umfangs bei erhaltener Intensitaet (kurze, scharfe Reize bleiben, das Volumen faellt). Diese Entlastung ist Teil des Trainings, kein Rueckschritt - sie ist der Zeitpunkt, an dem die Anpassung tatsaechlich stattfindet.
 
 ${raceBlock}
 

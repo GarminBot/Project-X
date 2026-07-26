@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -17,6 +17,7 @@ import {
 } from "@/db/schema";
 import type { CoachTurnLog, NutritionTargets, PerformanceSettings, WatchPlan } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
+import { todayIsoZurich } from "./time";
 
 export type AthleteProfile = {
   name: string;
@@ -29,6 +30,12 @@ export type AthleteProfile = {
   sport: Sport;
   level: Level;
   mesocycleWeek: 1 | 2 | 3 | 4;
+  // Anmeldedatum — Anker für die Zyklus-Woche des Fallback-Plans. Die Spalte
+  // mesocycle_week wird NIRGENDS fortgeschrieben und steht deshalb für immer
+  // auf 1; daraus abgeleitet bekam jeder Nicht-Einsteiger dauerhaft die
+  // härteste Blockwoche vorgeschlagen. Aus einem Datum berechnet kann die
+  // Woche dagegen nicht steckenbleiben (siehe lib/plan.ts).
+  memberSince: Date;
   onboardingCompleted: boolean;
   trainingHistoryNotes: string;
   methodologyPreference: string;
@@ -72,6 +79,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     sport: profile.sport as Sport,
     level: profile.level as Level,
     mesocycleWeek: (profile.mesocycleWeek as 1 | 2 | 3 | 4) || 1,
+    memberSince: user.createdAt,
     onboardingCompleted: profile.onboardingCompleted,
     trainingHistoryNotes: profile.trainingHistoryNotes,
     methodologyPreference: profile.methodologyPreference,
@@ -446,6 +454,81 @@ export async function deleteHealthMetricsBySource(userId: string, source: string
   await db.delete(healthMetrics).where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, source)));
 }
 
+// Manuell erfasste Einheit (lib/trainingLogTool.ts): externalId bleibt NULL,
+// die Unique-Constraint auf (userId, externalId) greift dadurch nicht — jede
+// manuelle Zeile steht fuer sich.
+export async function addManualActivity(
+  userId: string,
+  a: {
+    date: string;
+    title: string;
+    type: string;
+    durationMin: number;
+    distanceKm: number;
+    avgHr: number | null;
+    rpe: number | null;
+    feeling: string | null;
+  },
+) {
+  await db.insert(activitiesTable).values({
+    userId,
+    date: a.date,
+    title: a.title,
+    type: a.type,
+    distanceKm: a.distanceKm,
+    durationMin: a.durationMin,
+    avgHr: a.avgHr,
+    avgPaceMinPerKm: a.distanceKm > 0 ? a.durationMin / a.distanceKm : null,
+    source: "Manuell",
+    rpe: a.rpe,
+    feeling: a.feeling,
+  });
+}
+
+// Im Gespraech nennt der Athlet "der Longrun gestern", keine UUID — deshalb
+// ueber Datum (und optional Titel) aufloesbar.
+export async function getActivityByDateAndTitle(userId: string, date: string, title?: string) {
+  const rows = await db
+    .select()
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.date, date)));
+  if (rows.length === 0) return undefined;
+  if (!title) return rows[0];
+  const needle = title.toLowerCase();
+  return (
+    rows.find((r) => r.title.toLowerCase() === needle) ??
+    rows.find((r) => r.title.toLowerCase().includes(needle) || needle.includes(r.title.toLowerCase())) ??
+    rows[0]
+  );
+}
+
+export async function updateActivityFeedback(
+  userId: string,
+  id: string,
+  patch: { rpe: number | null; feeling: string | null },
+): Promise<boolean> {
+  // Nur ueberschreiben, was tatsaechlich mitgeliefert wurde: eine spaetere
+  // Ergaenzung des Gefuehls soll ein vorhandenes RPE nicht loeschen.
+  const set: Partial<{ rpe: number | null; feeling: string | null }> = {};
+  if (patch.rpe != null) set.rpe = patch.rpe;
+  if (patch.feeling != null) set.feeling = patch.feeling;
+  if (Object.keys(set).length === 0) return false;
+  const result = await db
+    .update(activitiesTable)
+    .set(set)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)))
+    .returning({ id: activitiesTable.id });
+  return result.length > 0;
+}
+
+export async function deleteActivity(userId: string, id: string): Promise<boolean> {
+  const result = await db
+    .delete(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)))
+    .returning({ id: activitiesTable.id });
+  return result.length > 0;
+}
+
 export async function getRaces(userId: string): Promise<Race[]> {
   const rows = await db.select().from(racesTable).where(eq(racesTable.userId, userId));
   return rows
@@ -460,8 +543,26 @@ export async function getRaces(userId: string): Promise<Race[]> {
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export async function addRace(userId: string, race: Omit<Race, "id">) {
-  await db.insert(racesTable).values({ userId, ...race });
+export async function addRace(userId: string, race: Omit<Race, "id">): Promise<string> {
+  const [row] = await db.insert(racesTable).values({ userId, ...race }).returning({ id: racesTable.id });
+  return row.id;
+}
+
+export async function updateRace(userId: string, id: string, patch: Partial<Omit<Race, "id">>): Promise<boolean> {
+  const result = await db
+    .update(racesTable)
+    .set(patch)
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
+    .returning({ id: racesTable.id });
+  return result.length > 0;
+}
+
+export async function deleteRace(userId: string, id: string): Promise<boolean> {
+  const result = await db
+    .delete(racesTable)
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
+    .returning({ id: racesTable.id });
+  return result.length > 0;
 }
 
 export async function getPlannedWorkouts(userId: string) {
@@ -509,7 +610,7 @@ export async function setPlannedWorkout(
   date: string,
   values: { day: string; title: string; detail: string; watchPlan?: WatchPlan | null },
 ) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIsoZurich();
   const status = date === today ? "heute" : "geplant";
   const watchPlan = values.watchPlan ?? null;
   const watchFields = {
@@ -540,6 +641,12 @@ export async function setPlannedWorkout(
   }
 }
 
+// Ersetzt den Plan AB einem Stichtag (normalerweise heute). Vergangene Tage
+// bleiben bewusst stehen: sie sind die einzige Aufzeichnung dessen, was der
+// Coach eigentlich vorgesehen hatte. Vorher loeschte jede Neuplanung den
+// gesamten Verlauf, wodurch ein Soll-Ist-Vergleich unmoeglich war - der Coach
+// konnte gar nicht bemerken, dass eine Einheit ausgefallen ist, weil sie nach
+// der naechsten Regenerierung nicht mehr existierte.
 export async function replacePlannedWorkouts(
   userId: string,
   workouts: {
@@ -553,11 +660,39 @@ export async function replacePlannedWorkouts(
     watchPlan?: WatchPlan | null;
     watchStatus?: string;
   }[],
+  fromDate: string,
 ) {
-  await db.delete(plannedWorkouts).where(eq(plannedWorkouts.userId, userId));
+  await db
+    .delete(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, fromDate)));
   if (workouts.length > 0) {
     await db.insert(plannedWorkouts).values(workouts.map((w) => ({ userId, ...w })));
   }
+}
+
+// Vergangene geplante Einheiten fuer den Soll-Ist-Vergleich (siehe
+// lib/plan.ts getPlanAdherence).
+export async function getPastPlannedWorkouts(userId: string, fromIso: string, toIso: string) {
+  return db
+    .select()
+    .from(plannedWorkouts)
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        gte(plannedWorkouts.date, fromIso),
+        lte(plannedWorkouts.date, toIso),
+      ),
+    )
+    .orderBy(plannedWorkouts.date);
+}
+
+// Raeumt Planzeilen auf, die aelter sind als das Rueckblickfenster - sonst
+// waechst die Tabelle unbegrenzt, seit die Neuplanung die Vergangenheit nicht
+// mehr mitloescht.
+export async function prunePlannedWorkoutsBefore(userId: string, beforeIso: string) {
+  await db
+    .delete(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), lt(plannedWorkouts.date, beforeIso)));
 }
 
 // Setzt das Ergebnis eines Watch-Push-Versuchs (manuell auf /plan, automatisch
@@ -676,6 +811,20 @@ export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
     .selectDistinct({ userId: connectionsTable.userId })
     .from(connectionsTable)
     .where(inArray(connectionsTable.provider, SYNCABLE_PROVIDERS));
+  return rows.map((r) => r.userId);
+}
+
+// Kandidaten für die automatische Planpflege (app/api/cron/plan-review):
+// jeder Athlet, der die Kennenlernphase hinter sich hat — ob sein Plan
+// tatsächlich fällig ist, entscheidet danach planRefreshNeed (lib/plan.ts).
+// Älteste Aktualisierung zuerst, damit bei knappem Zeitbudget die dringendsten
+// zuerst drankommen und niemand dauerhaft hinten ansteht.
+export async function getUserIdsForPlanReview(): Promise<string[]> {
+  const rows = await db
+    .select({ userId: athleteProfiles.userId })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.coachIntroCompleted, true))
+    .orderBy(athleteProfiles.planLastRegeneratedAt);
   return rows.map((r) => r.userId);
 }
 

@@ -25,6 +25,7 @@ import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/d
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { restoreGarminSession } from "./garminConnect";
 import { getPlannedWorkouts, updateWatchPushResult } from "./repo";
+import { todayIsoZurich } from "./time";
 
 // Garmins Pace-Ziele sind Geschwindigkeit (m/s), unsere WatchStepTarget-Werte
 // sind Min/km (verständlicher für den Coach beim Formulieren) — schnelleres
@@ -286,7 +287,7 @@ export async function removeStaleWatchEntries(
 // Pusht alle watch-eligible Einheiten im genauen 7-Tage-Fenster — die groben
 // Tage 8-14 kommen NIE auf die Uhr (siehe CLAUDE.md/Nutzeranweisung).
 export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIsoZurich();
   const end = new Date();
   end.setDate(end.getDate() + 6);
   const endIso = end.toISOString().slice(0, 10);

@@ -30,6 +30,7 @@ import { revalidatePath } from "next/cache";
 import type { WatchSport, WatchStep } from "@/db/schema";
 import { removeWorkoutFromWatch } from "./garminWorkouts";
 import { deletePlannedWorkoutByDate, getPlannedWorkoutByDate, setPlannedWorkout } from "./repo";
+import { todayIsoZurich } from "./time";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 export const PLAN_EDIT_TOOL: Anthropic.Tool = {
@@ -75,6 +76,14 @@ type Operation = {
 };
 export type PlanEditToolInput = { operations?: Operation[] };
 
+// Nicht nur das Format prüfen, sondern ob der Tag wirklich existiert:
+// "2026-02-31" passt auf das Muster, ist aber kein Datum.
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+
 export async function executePlanEditTool(userId: string, input: PlanEditToolInput): Promise<string> {
   const operations = input.operations ?? [];
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
@@ -85,6 +94,21 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
     const date = op.date?.trim();
     if (!date) {
       results.push("Operation ohne Datum übersprungen.");
+      continue;
+    }
+    // Datum prüfen statt blind schreiben: ein Tippfehler oder eine
+    // Halluzination wie "2026-13-45" landete sonst als Textwert in der
+    // Tabelle und der Tag tauchte in keinem Plan-Fenster je wieder auf —
+    // die Änderung wäre stillschweigend verpufft, obwohl das Werkzeug
+    // Erfolg gemeldet hat.
+    if (!isValidIsoDate(date)) {
+      results.push(`"${date}" ist kein gültiges Datum (erwartet YYYY-MM-DD) — übersprungen.`);
+      continue;
+    }
+    // Vergangene Tage sind die Aufzeichnung des Solls (Soll-Ist-Vergleich,
+    // siehe lib/plan.ts) und dürfen nicht nachträglich umgeschrieben werden.
+    if (date < todayIsoZurich()) {
+      results.push(`${date} liegt in der Vergangenheit — Vergangenes wird nicht mehr geändert.`);
       continue;
     }
 

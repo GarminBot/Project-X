@@ -29,6 +29,11 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       weeklyGoalKm: { type: "number", description: "Neues Wochenziel in km, nur falls sich das ändert." },
       constraints: { type: "string", description: "Neue Rahmenbedingungen (Freitext, z.B. verfügbare Tage/Zeiten), nur falls sich das ändert." },
       preferences: { type: "string", description: "Neue Vorlieben (Freitext), nur falls sich das ändert." },
+      methodologyPreference: {
+        type: "string",
+        description:
+          "Die dauerhaften 'Anweisungen an den Coach' (wie eine Projekt-Anweisung): Methodik, feste Termine, gewünschter Kommunikationsstil. Setzen, wenn der Athlet sagt, wie er künftig betreut werden will ('schreib mir kürzer', 'ich will immer sonntags den langen Lauf'). Ersetzt den bisherigen Text vollständig — vorhandene Anweisungen also mit übernehmen, statt sie zu überschreiben.",
+      },
       morningBriefingEnabled: { type: "boolean", description: "Proaktives Morgen-Briefing per Telegram/WhatsApp an/aus." },
       morningBriefingTime: { type: "string", description: "Frühester Versandzeitpunkt fürs Morgen-Briefing, Format HH:MM." },
       garminAutoPush: {
@@ -57,6 +62,7 @@ export type SettingsToolInput = {
   weeklyGoalKm?: number;
   constraints?: string;
   preferences?: string;
+  methodologyPreference?: string;
   morningBriefingEnabled?: boolean;
   morningBriefingTime?: string;
   garminAutoPush?: boolean;
@@ -84,6 +90,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     weeklyGoalKm: number;
     constraints: string;
     preferences: string;
+    methodologyPreference: string;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     indexFingerCm: number | null;
@@ -121,6 +128,11 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   if (input.preferences != null) {
     patch.preferences = input.preferences;
     changed.push("Vorlieben aktualisiert");
+    needsReplan = true;
+  }
+  if (input.methodologyPreference != null) {
+    patch.methodologyPreference = input.methodologyPreference;
+    changed.push("Anweisungen an den Coach aktualisiert");
     needsReplan = true;
   }
   if (input.morningBriefingEnabled != null) {

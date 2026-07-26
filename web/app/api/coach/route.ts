@@ -2,10 +2,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ensureCoachBrain } from "@/lib/brain";
-import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
-import { getExtendedPlan } from "@/lib/plan";
+import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "@/lib/coachTools";
-import { toAlternatingMessages } from "@/lib/conversation";
+import { sliceByUserTurns, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
   addMemoryEntry,
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
     getActivities(user.sub, 200),
     // 14 statt Default 7 — der Coach soll für die Planung mind. 14 Tage
     // Gesundheitsdaten (Schlaf/RHR/HRV/Body Battery) sehen, nicht nur eine Woche.
-    getHealthMetrics(user.sub, 14),
+    getHealthMetrics(user.sub, HEALTH_CONTEXT_DAYS),
     getRaces(user.sub),
   ]);
 
@@ -88,7 +88,7 @@ export async function POST(req: Request) {
   }
 
   const todayRange = todayRangeZurich();
-  const [memory, { plan, roughPlan, macroOutlook, isCustom, source }, mealsToday] = await Promise.all([
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mealsToday] = await Promise.all([
     getMemoryEntries(user.sub),
     getExtendedPlan(user.sub, profile),
     getMealsForDay(user.sub, todayRange.start, todayRange.end),
@@ -98,6 +98,7 @@ export async function POST(req: Request) {
   // gemessene Begründung (Gedächtnis war ~70% des Kontexts jeder Nachricht).
   // Wird nur neu erzeugt, wenn sich Profil/Gedächtnis geändert haben.
   const brain = await ensureCoachBrain(user.sub, profile, memory);
+  const adherence = await getPlanAdherence(user.sub, activities);
 
   if (lastUserMessage) {
     const attachNote = attachments.length > 0 ? `\n\n📎 ${attachments.map((a) => a.name).join(", ")}` : "";
@@ -132,7 +133,14 @@ export async function POST(req: Request) {
   // Nachrichten aus 4 Tagen bei ~8'300 Input-Tokens, die bei JEDER neuen
   // Nachricht erneut abgerechnet wurden. Serverseitig gekappt (nicht im
   // Client), damit der Athlet seinen vollständigen Verlauf weiterhin sieht.
-  const MAX_CONTEXT_MESSAGES = 12;
+  // Gezählt wird der GESPRÄCHSFADEN, nicht die Zeilen im Verlauf: proaktive
+  // Coach-Nachrichten (Post-Workout, Morgen-Briefing, Nährstoff-Check) landen
+  // ebenfalls in coach_messages, ohne dass der Athlet etwas geschrieben hat.
+  // An einem trainingsreichen Tag konnten sie das Fenster fast allein füllen,
+  // sodass vom eigentlichen Gespräch kaum etwas übrig blieb. Deshalb wird auf
+  // die letzten Athleten-Nachrichten geschnitten und alles ab dort behalten.
+  const MAX_USER_TURNS = 6;
+  const contextWindow = sliceByUserTurns(messages, MAX_USER_TURNS);
   // ERST kürzen, DANN normalisieren — nicht umgekehrt. Wird nach dem
   // Normalisieren geschnitten, kann das Fenster mitten in der Abfolge mit
   // einer assistant-Nachricht beginnen; die stünde dann direkt hinter dem
@@ -140,7 +148,7 @@ export async function POST(req: Request) {
   // zwei gleiche Rollen hintereinander — genau der Fehler, den die
   // Normalisierung verhindern soll. toAlternatingMessages wirft führende
   // assistant-Einträge weg und garantiert danach den Start mit user.
-  const contextMessages = toAlternatingMessages(messages.slice(-MAX_CONTEXT_MESSAGES));
+  const contextMessages = toAlternatingMessages(contextWindow);
 
   const priorMessages = contextMessages.slice(0, -1).map((m, i, arr) => ({
     role: m.role,
@@ -172,7 +180,7 @@ export async function POST(req: Request) {
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain, mealsToday })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday })}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -193,7 +201,14 @@ export async function POST(req: Request) {
   // Kommentator des generierten Plans zu sein. Ruft er das Tool auf, wird
   // das Ergebnis als tool_result zurückgegeben und das Gespräch fortgesetzt
   // — begrenzt auf wenige Runden, damit kein Endlos-Loop entsteht.
-  const MAX_TOOL_ITERATIONS = 3;
+  // 5 statt 3: mit inzwischen elf Werkzeugen ist eine Nachricht wie "ich hab
+  // gestern Fussball gespielt, war brutal, und nächsten Samstag ist ein Match"
+  // realistisch drei Aufrufe wert (log_training, manage_races,
+  // edit_planned_workouts) — bei drei Runden blieb danach keine für die
+  // eigentliche Antwort, und der Athlet bekam nur den Ersatztext. Der
+  // Abschluss-Aufruf ohne Werkzeuge fängt das zwar ab, kostet aber einen
+  // zusätzlichen Durchgang.
+  const MAX_TOOL_ITERATIONS = 5;
   const encoder = new TextEncoder();
   let fullReply = "";
 

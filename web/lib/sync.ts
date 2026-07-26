@@ -1,4 +1,4 @@
-// Zentrale Sync-Logik für alle verbundenen Aktivitäts-/Gesundheitsquellen —
+﻿// Zentrale Sync-Logik für alle verbundenen Aktivitäts-/Gesundheitsquellen —
 // von lib/actions.ts (manuelle "Jetzt synchronisieren"-Buttons auf
 // /verbindungen, "Alle aktualisieren"-Button im Dashboard) UND von
 // app/page.tsx (automatischer Sync beim Öffnen des Dashboards) gemeinsam
@@ -10,11 +10,12 @@
 // offizielle OAuth2/PKCE-Verfahren (lib/garmin.ts) bleibt ungenutzt liegen,
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
+import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
 import type { healthMetrics } from "@/db/schema";
 import { formatPace, groupLikelyDuplicateActivities } from "./analyticsShaping";
 import type { PlanDay } from "./planner";
-import { getExtendedPlan } from "./plan";
+import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
 import {
@@ -32,6 +33,9 @@ import {
 } from "./repo";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
+import { HEALTH_CONTEXT_DAYS } from "./coach";
+import { dispatchCoachTool, withClosingRequest } from "./coachTools";
+import { PLAN_EDIT_TOOL } from "./planEditTool";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
@@ -299,11 +303,12 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     getAthleteProfile(userId),
     repo.getActivities(userId, 200),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
-    repo.getHealthMetrics(userId, 14),
+    repo.getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     repo.getRaces(userId),
     getMemoryEntries(userId),
   ]);
-  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile);
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
+  const adherence = await getPlanAdherence(userId, activities);
   const weather = weatherToText(await getWeather(profile.city));
   const client = new Anthropic();
 
@@ -335,7 +340,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   // erneut voll abgerechnet, statt ab der zweiten Gruppe nur noch zum
   // Cache-Lesepreis (~10%).
   const brain = await ensureCoachBrain(userId, profile, memory);
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain });
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain });
 
   for (const group of groups) {
     const pending = group.activities.filter((a) => a.coachNote == null);
@@ -360,37 +365,70 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     const primary = mergeGroupForCoaching(group.activities);
     let feedback = "";
     try {
-      const response = await client.messages.create({
+      // Der Kanal darf HANDELN, nicht nur kommentieren. Bisher hatte die
+      // Nachricht nach dem Training keinerlei Werkzeuge: der Coach konnte
+      // feststellen, dass eine Überlastung vorliegt, und musste trotzdem
+      // zusehen, wie der Plan unverändert weiterlief — genau das Verhalten,
+      // das dem Athleten aufgefallen ist ("er sagte, ich soll den Longrun
+      // noch machen"). Bewusst NUR das synchrone Plan-Werkzeug: es schreibt
+      // sofort und beweisbar, im Gegensatz zur asynchronen Neuplanung.
+      const messages: AnthropicTypes.MessageParam[] = [
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `<athlete_context>\n${contextBlock}\n</athlete_context>`,
+              cache_control: { type: "ephemeral" },
+            },
+            {
+              type: "text",
+              text:
+                `${describeCompletedWorkout(primary, group.sources, healthDays, plan)}\n\n` +
+                "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan, und ob es zum geplanten Tag passt), und worauf soll der Athlet jetzt achten (Ernährung, Flüssigkeit, Regeneration)? " +
+                "Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. Steht dort REDUZIEREN, führe die dort genannte Massnahme mit edit_planned_workouts wirklich aus, statt sie nur zu erwähnen — und schreib dem Athleten in einem Satz, was du geändert hast und warum. " +
+                "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
+            },
+          ],
+        },
+      ];
+
+      const system: AnthropicTypes.MessageCreateParams["system"] = [
+        {
+          type: "text",
+          text: coachSystemPrompt + "\n- Antworte kurz (2-4 Sätze), Messenger-Stil, kein Markdown.",
+          cache_control: { type: "ephemeral" },
+        },
+      ];
+
+      // Höchstens eine Werkzeug-Runde: reicht für "Plan anpassen und darüber
+      // schreiben" und hält einen Hintergrund-Job zuverlässig kurz.
+      let response = await client.messages.create({
         model: COACH_BACKGROUND_MODEL,
-        max_tokens: 512,
-        system: [
-          {
-            type: "text",
-            text: coachSystemPrompt + "\n- Antworte kurz (2-4 Sätze), Messenger-Stil, kein Markdown.",
-            cache_control: { type: "ephemeral" },
-          },
-        ],
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: `<athlete_context>\n${contextBlock}\n</athlete_context>`,
-                cache_control: { type: "ephemeral" },
-              },
-              {
-                type: "text",
-                text:
-                  `${describeCompletedWorkout(primary, group.sources, healthDays, plan)}\n\n` +
-                  "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan, und ob es zum geplanten Tag passt), und worauf soll der Athlet jetzt achten (Ernährung, Flüssigkeit, Regeneration)? " +
-                  "Sieh dabei zwingend auf die Form im Trainingslast-Block: ist er stark ermüdet (TSB unter -30) oder war das eine lange/harte Einheit, empfiehl KEINE weitere Belastung am selben Tag, sondern sag klar, dass Erholung jetzt Vorrang hat. " +
-                  "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
-              },
-            ],
-          },
-        ],
+        max_tokens: 1500,
+        system,
+        tools: [PLAN_EDIT_TOOL],
+        messages,
       });
+
+      const toolUses = response.content.filter((b): b is AnthropicTypes.ToolUseBlock => b.type === "tool_use");
+      if (toolUses.length > 0) {
+        const results: AnthropicTypes.ToolResultBlockParam[] = [];
+        for (const t of toolUses) {
+          results.push({ type: "tool_result", tool_use_id: t.id, content: await dispatchCoachTool(userId, t) });
+        }
+        messages.push(
+          { role: "assistant", content: response.content.filter((b) => b.type !== "text" || b.text.trim().length > 0) },
+          { role: "user", content: results },
+        );
+        response = await client.messages.create({
+          model: COACH_BACKGROUND_MODEL,
+          max_tokens: 512,
+          system,
+          messages: withClosingRequest(messages),
+        });
+      }
+
       const block = response.content.find((b) => b.type === "text");
       feedback = block && block.type === "text" ? block.text.trim() : "";
     } catch (err) {

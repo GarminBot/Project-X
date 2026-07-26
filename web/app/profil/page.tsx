@@ -19,6 +19,7 @@ import {
 } from "@/lib/actions";
 import ResetCoachButton from "@/components/ResetCoachButton";
 import SubmitButton from "@/components/SubmitButton";
+import { todayIsoZurich } from "@/lib/time";
 
 export const metadata = { title: "Profil â€” AI-Coach" };
 
@@ -50,7 +51,7 @@ export default async function ProfilPage({
   const { isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await getActivePlan(user.sub, profile);
   const hasMessenger = connections.some((c) => c.provider === "telegram" || c.provider === "whatsapp");
   const cocktail = getCocktail(profile.sport, profile.level);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIsoZurich();
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

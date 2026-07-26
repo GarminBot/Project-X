@@ -23,6 +23,24 @@
 
 export type StoredMessage = { role: "user" | "assistant"; content: string };
 
+// Schneidet den Verlauf auf die letzten N Athleten-Nachrichten (plus alles,
+// was danach kam) zu.
+//
+// Eine feste Zeilenzahl war hier das falsche Mass: proaktive Coach-Nachrichten
+// zählen mit, obwohl der Athlet gar nichts geschrieben hat. Nach einem Tag mit
+// Training, Morgen-Briefing und Nährstoff-Check bestand ein 12-Zeilen-Fenster
+// fast nur noch aus diesen Nachrichten — vom eigentlichen Gespräch war nichts
+// mehr übrig, und der Coach wirkte vergesslich.
+export function sliceByUserTurns<T extends StoredMessage>(history: T[], userTurns: number): T[] {
+  let seen = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i].role !== "user") continue;
+    seen++;
+    if (seen >= userTurns) return history.slice(i);
+  }
+  return history;
+}
+
 export function toAlternatingMessages(history: StoredMessage[]): StoredMessage[] {
   const cleaned = history.filter((m) => m.content.trim().length > 0);
   const merged: StoredMessage[] = [];

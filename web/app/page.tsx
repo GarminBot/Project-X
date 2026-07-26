@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { nextRace, raceStatus, sportLabel } from "@/lib/framework";
 import { requireUser } from "@/lib/auth";
-import { getActivePlan } from "@/lib/plan";
+import { currentCycleWeek, getActivePlan } from "@/lib/plan";
 import { computeReadiness } from "@/lib/readiness";
 import {
   getActivities,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
 import { syncAllProvidersAction } from "@/lib/actions";
+import { todayIsoZurich } from "@/lib/time";
 import { getWeather } from "@/lib/weather";
 import SubmitButton from "@/components/SubmitButton";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
@@ -73,9 +74,14 @@ export default async function Dashboard({
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
   const { plan, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await getActivePlan(user.sub, profile);
-  const todayWorkout = plan[0];
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = todayIsoZurich();
+  // Nach dem Datum suchen, nicht die erste Zeile nehmen: fehlt die heutige
+  // Einheit im individuellen Plan (Ruhetag, den der Coach gar nicht erst
+  // eingetragen hat), rutschte hier die Einheit von MORGEN unter die
+  // Ueberschrift "Heute" - der Athlet sah also ein Training, das erst am
+  // naechsten Tag ansteht.
+  const todayWorkout = plan.find((p) => p.date === todayIso);
   const sevenDaysAgo = new Date();
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
   const sevenDaysAgoIso = sevenDaysAgo.toISOString().slice(0, 10);
@@ -151,8 +157,7 @@ export default async function Dashboard({
           {latestActivity
             ? `Letztes Training: ${latestActivity.title} (${latestActivity.distanceKm} km) am ${latestActivity.date}. `
             : "Noch keine Trainings erfasst — verbinde Strava oder Garmin, damit ich deine Trainings sehe. "}
-          Heute: {todayWorkout.title}
-          {todayWorkout.detail ? ` — ${todayWorkout.detail}` : ""}.{" "}
+          {todayWorkout ? `Heute: ${todayWorkout.title}${todayWorkout.detail ? ` — ${todayWorkout.detail}` : ""}. ` : "Heute steht nichts im Plan. "}
           {hot
             ? `Es wird heiss (bis ${weather.maxTempC}°C): Training eher auf den Abend legen und über den Tag verteilt viel trinken.`
             : `Bei ${weather.maxTempC}°C Höchsttemperatur ist das Wetter kein Thema.`}
@@ -194,7 +199,7 @@ export default async function Dashboard({
         <div>
           <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
             {sportLabel(profile.sport)}
-            {profile.planPhaseLabel ? "" : ` · Zyklus-Woche ${profile.mesocycleWeek}/4`}
+            {profile.planPhaseLabel ? "" : ` · Zyklus-Woche ${currentCycleWeek(profile)}/4`}
           </span>
           <div className="font-[family-name:var(--font-display)] text-lg font-medium">{phase.label}</div>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">{phase.focus}</p>
@@ -252,10 +257,16 @@ export default async function Dashboard({
             </span>
           )}
         </div>
-        <div className="font-[family-name:var(--font-display)] text-lg font-medium">{todayWorkout.title}</div>
-        {todayWorkout.detail && (
+        <div className="font-[family-name:var(--font-display)] text-lg font-medium">
+          {todayWorkout ? todayWorkout.title : "Ruhetag"}
+        </div>
+        {todayWorkout?.detail ? (
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{todayWorkout.detail}</p>
-        )}
+        ) : !todayWorkout ? (
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Für heute ist nichts eingeplant. Frag den Coach, wenn du trotzdem etwas machen willst.
+          </p>
+        ) : null}
         <Link href="/plan" className="mt-3 inline-block text-sm font-medium text-brand hover:underline">
           Ganzen Plan ansehen →
         </Link>

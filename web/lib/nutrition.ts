@@ -13,7 +13,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_BACKGROUND_MODEL } from "./coach";
+import { buildAthleteContext, COACH_BACKGROUND_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
 import { getExtendedPlan } from "./plan";
 import {
@@ -67,11 +68,11 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   const [profile, activities, healthDays, races, memory] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
-    getHealthMetrics(userId, 14),
+    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
   ]);
-  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile);
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
 
   const totals = meals.reduce(
     (acc, m) => ({
@@ -90,14 +91,18 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
 
   const client = new Anthropic();
   const brain = await ensureCoachBrain(userId, profile, memory);
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, compact: true, brain });
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, brain });
   const response = await client.messages.create({
     model: COACH_BACKGROUND_MODEL,
     max_tokens: 512,
     system: [
       {
         type: "text",
-        text: "Du bist Sporternährungsberater. Beurteile, ob die bisher HEUTE geloggten Mahlzeiten für das heutige Training des Athleten ausreichen (Kohlenhydrate/Protein/Fett/Kalorien gesamt) — nutze dein Wissen zu Sporternährung sowie die Fueling/Peri-Workout-Nutrition-Abschnitte im Framework-Kontext. Sei grosszügig: setze sufficient=false NUR bei einer klaren, relevanten Lücke (z.B. hartes/langes Training heute, aber kaum Kohlenhydrate geloggt) — nicht bei jeder kleinen Abweichung. Der Athlet hat womöglich noch nicht jede Mahlzeit fotografiert, das ist kein Grund zur Sorge.",
+        text:
+          "Du bist Sporternährungsberater. Beurteile, ob die bisher HEUTE geloggten Mahlzeiten für das heutige Training des Athleten ausreichen (Kohlenhydrate/Protein/Fett/Kalorien gesamt). Sei grosszügig: setze sufficient=false NUR bei einer klaren, relevanten Lücke (z.B. hartes/langes Training heute, aber kaum Kohlenhydrate geloggt) — nicht bei jeder kleinen Abweichung. Der Athlet hat womöglich noch nicht jede Mahlzeit fotografiert, das ist kein Grund zur Sorge.\n\n" +
+          // Siehe lib/meal.ts: der frühere Verweis auf Framework-Abschnitte
+          // ging ins Leere, weil diese nie im Kontext standen.
+          `Verbindliche Grundlage (aus dem Referenzdokument des Projekts):\n${nutritionSections()}`,
         cache_control: { type: "ephemeral" },
       },
     ],

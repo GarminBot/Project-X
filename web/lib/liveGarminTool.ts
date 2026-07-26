@@ -17,6 +17,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { garminRawGet, restoreGarminSession } from "./garminConnect";
+import { todayIsoZurich } from "./time";
 
 export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   name: "get_live_garmin_data",
@@ -45,7 +46,7 @@ export type LiveGarminToolInput = {
 };
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return todayIsoZurich();
 }
 
 export async function executeLiveGarminTool(userId: string, input: LiveGarminToolInput): Promise<string> {

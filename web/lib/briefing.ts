@@ -14,8 +14,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_BACKGROUND_MODEL, coachSystemPrompt } from "./coach";
-import { getExtendedPlan } from "./plan";
+import { buildAthleteContext, COACH_BACKGROUND_MODEL, coachSystemPrompt, HEALTH_CONTEXT_DAYS } from "./coach";
+import { getExtendedPlan, getPlanAdherence } from "./plan";
 import {
   addCoachMessage,
   getActivities,
@@ -52,11 +52,12 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
   const profile = await getAthleteProfile(userId);
   const [activities, healthDays, races, memory] = await Promise.all([
     getActivities(userId, 200),
-    getHealthMetrics(userId, 14),
+    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
   ]);
-  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile);
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
+  const adherence = await getPlanAdherence(userId, activities);
   const brain = await ensureCoachBrain(userId, profile, memory);
   const weather = weatherToText(await getWeather(profile.city));
 
@@ -79,7 +80,7 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
           content: [
             {
               type: "text",
-              text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain })}\n</athlete_context>`,
+              text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain })}\n</athlete_context>`,
               cache_control: { type: "ephemeral" },
             },
             { type: "text", text: BRIEFING_INSTRUCTION },

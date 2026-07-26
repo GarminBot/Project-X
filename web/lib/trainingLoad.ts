@@ -19,14 +19,26 @@ export type LoadActivity = {
   type: string;
   durationMin: number;
   avgHr: number | null;
+  // Optional, damit alle bestehenden Aufrufer unveraendert weiterlaufen.
+  rpe?: number | null;
 };
 
 export type SportBucket = "ride" | "run" | "other";
 
+// Aktivitätstypen kommen aus verschiedenen Quellen und Sprachen: Strava
+// liefert sie auf Deutsch ("Lauf", "Radfahrt"), Garmin auf Englisch
+// ("running", "cycling"), manuell erfasste in den Worten des Athleten
+// ("Fussballmatch", "Krafttraining"). Vorher wurden nur englische Begriffe
+// erkannt — bei einem Athleten mit deutscher Strava-Oberfläche landete
+// deshalb JEDE Einheit in "other" und rechnete mit dem pauschalen
+// Ersatzfaktor statt mit seinem echten Schwellenpuls.
+const RIDE_WORDS = ["bik", "cycl", "ride", "rad", "velo", "mtb", "mountain"];
+const RUN_WORDS = ["run", "lauf", "jog", "trail"];
+
 export function classifySport(type: string): SportBucket {
   const t = type.toLowerCase();
-  if (t.includes("bik") || t.includes("cycl") || t.includes("ride")) return "ride";
-  if (t.includes("run")) return "run";
+  if (RIDE_WORDS.some((w) => t.includes(w))) return "ride";
+  if (RUN_WORDS.some((w) => t.includes(w))) return "run";
   return "other";
 }
 
@@ -37,7 +49,21 @@ const FALLBACK_INTENSITY_FACTOR = 0.7;
 function lthrFor(sport: SportBucket, settings: PerformanceSettings | null | undefined): number | undefined {
   if (!settings) return undefined;
   if (sport === "ride") return settings.lthrRide;
-  return settings.lthrRun; // "run" und "other" nutzen denselben Schätzwert mangels eigener Kennzahl
+  // "other" (Fussball, Hyrox, Ski, Kraft …) nutzt den Lauf-Schwellenpuls als
+  // beste verfügbare Näherung: er ist deutlich näher an der Wahrheit als der
+  // pauschale Ersatzfaktor, sobald überhaupt ein Ø-Puls vorliegt. Der Athlet
+  // kann pro Sportart eigene Zonen auf /analytics hinterlegen.
+  return settings.lthrRun ?? settings.lthrRide;
+}
+
+// Subjektive Belastung als Ersatz, wenn kein Puls vorliegt (Abschnitt 5.3:
+// Session-RPE-Load = RPE x Dauer, die einzige validierte Metrik ohne
+// Wearable). Ohne diesen Weg zählte ein Fussballmatch oder eine Kraftsession
+// ohne Uhr immer mit demselben pauschalen Faktor, egal wie hart sie war.
+// Umrechnung: RPE 7 entspricht etwa dem Schwellentempo (IF 1.0) — dieselbe
+// Ankerung, die auch in gängigen Trainingslast-Modellen verwendet wird.
+function intensityFromRpe(rpe: number): number {
+  return Math.max(0.4, Math.min(1.15, rpe / 7));
 }
 
 export function activityLoad(activity: LoadActivity, settings: PerformanceSettings | null | undefined): number {
@@ -46,6 +72,10 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
   const lthr = lthrFor(sport, settings);
   if (activity.avgHr && lthr) {
     const intensity = activity.avgHr / lthr;
+    return hours * intensity * intensity * 100;
+  }
+  if (activity.rpe != null) {
+    const intensity = intensityFromRpe(activity.rpe);
     return hours * intensity * intensity * 100;
   }
   return hours * FALLBACK_INTENSITY_FACTOR * FALLBACK_INTENSITY_FACTOR * 100;

@@ -8,10 +8,10 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply } from "./coach";
-import { getExtendedPlan } from "./plan";
+import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
+import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
-import { toAlternatingMessages } from "./conversation";
+import { sliceByUserTurns, toAlternatingMessages } from "./conversation";
 import {
   addCoachMessage,
   getActivities,
@@ -59,11 +59,13 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     getAthleteProfile(userId),
     getActivities(userId, 200),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
-    getHealthMetrics(userId, 14),
+    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     // Nur der aktuelle Gesprächsfaden — der volle 4-Tage-Verlauf war der
-    // zweitgrösste Kostenfaktor (siehe repo.ts getCoachMessages).
-    getCoachMessages(userId, 4, 12),
+    // zweitgrösste Kostenfaktor (siehe repo.ts getCoachMessages). Grosszügig
+    // geladen und danach auf die letzten Athleten-Nachrichten geschnitten:
+    // proaktive Coach-Nachrichten sollen den Faden nicht verdrängen.
+    getCoachMessages(userId, 4, 40),
     getMemoryEntries(userId),
   ]);
   // Verlauf in eine Form bringen, die die API sicher akzeptiert (streng
@@ -71,14 +73,20 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // ausführliche Begründung. Kern: proaktive Coach-Nachrichten und
   // unbeantwortete Athleten-Nachrichten erzeugen sonst mehrere Einträge
   // derselben Rolle hintereinander.
-  const normalized = toAlternatingMessages(rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })));
+  const normalized = toAlternatingMessages(
+    sliceByUserTurns(
+      rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+      6,
+    ),
+  );
   // Endet der Verlauf mit einer unbeantworteten Nachricht des Athleten, wird
   // sie der neuen vorangestellt statt verworfen — sonst stünden zwei
   // user-Nachrichten hintereinander UND seine damalige Frage ginge verloren.
   const unanswered = normalized[normalized.length - 1]?.role === "user" ? normalized.pop()!.content : "";
   const history = normalized;
   const newestUserText = unanswered ? `${unanswered}\n\n${userText}` : userText;
-  const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile);
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
+  const adherence = await getPlanAdherence(userId, activities);
 
   await addCoachMessage(userId, "user", userText);
 
@@ -104,7 +112,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain, mealsToday })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday })}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -142,7 +150,9 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // Tool-Use-Schleife wie im Web-Chat (app/api/coach/route.ts) — der Coach
   // kann den Plan auch per Telegram/WhatsApp direkt anpassen, siehe
   // lib/planTool.ts. Begrenzt auf wenige Runden gegen Endlos-Loops.
-  const MAX_TOOL_ITERATIONS = 3;
+  // 5 statt 3 — siehe Begründung in app/api/coach/route.ts (mehrere Werkzeuge
+  // pro Nachricht sind mit elf verfügbaren Werkzeugen der Normalfall).
+  const MAX_TOOL_ITERATIONS = 5;
   const systemBlock: Anthropic.TextBlockParam = {
     type: "text",
     text: coachSystemPrompt + "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen.",

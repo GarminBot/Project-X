@@ -6,11 +6,16 @@ type AttachmentMeta = { name: string; mediaType: string };
 type Attachment = AttachmentMeta & { dataBase64: string };
 type Msg = { role: "user" | "assistant"; content: string; attachments?: AttachmentMeta[] };
 
+// Vorschläge werden beim Klick als ECHTE Nachricht des Athleten gesendet —
+// sie dürfen deshalb nichts über ihn behaupten. Ein früherer Chip lautete
+// "Mein Knie zwickt ein bisschen."; ein Klick darauf schrieb dem Coach eine
+// Verletzung zu, die es nicht gab, und der Athlet hielt es später für eine
+// Halluzination des Modells. Jetzt nur noch Fragen, keine Aussagen.
 const suggestions = [
   "Wie war meine Woche?",
-  "Ich habe heute keine Lust zu trainieren…",
+  "Wie erholt bin ich gerade?",
   "Was soll ich vor dem Longrun essen?",
-  "Mein Knie zwickt ein bisschen.",
+  "Passt der Plan diese Woche noch?",
 ];
 
 const MAX_ATTACHMENTS = 3;
