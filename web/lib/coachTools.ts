@@ -30,6 +30,29 @@ export const COACH_TOOLS: Anthropic.Tool[] = [
   MEAL_LOG_TOOL,
 ];
 
+// Bittet um die Schlussantwort, NACHDEM Werkzeuge gelaufen sind.
+//
+// Wichtig: die letzte Nachricht im Verlauf ist dann eine user-Nachricht mit
+// den tool_results. Einfach eine weitere user-Nachricht anzuhängen, würde die
+// API ablehnen (Rollen müssen sich abwechseln) — die Bitte muss deshalb als
+// zusätzlicher Textblock IN diese Nachricht.
+const CLOSING_REQUEST =
+  "Fasse jetzt für den Athleten zusammen, was du gerade geändert hast — kurz, in deiner normalen Sprache.";
+
+export function withClosingRequest(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const last = messages[messages.length - 1];
+  if (last?.role === "user" && Array.isArray(last.content)) {
+    return [
+      ...messages.slice(0, -1),
+      { role: "user", content: [...last.content, { type: "text" as const, text: CLOSING_REQUEST }] },
+    ];
+  }
+  if (last?.role === "user") {
+    return [...messages.slice(0, -1), { role: "user", content: `${String(last.content)}\n\n${CLOSING_REQUEST}` }];
+  }
+  return [...messages, { role: "user", content: CLOSING_REQUEST }];
+}
+
 export async function dispatchCoachTool(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,

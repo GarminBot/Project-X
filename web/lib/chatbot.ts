@@ -10,7 +10,7 @@ import { linkCodes } from "@/db/schema";
 import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "./coach";
 import { getExtendedPlan } from "./plan";
-import { COACH_TOOLS, dispatchCoachTool } from "./coachTools";
+import { COACH_TOOLS, dispatchCoachTool, withClosingRequest } from "./coachTools";
 import {
   addCoachMessage,
   getActivities,
@@ -140,6 +140,9 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   let currentMessages = chatMessages;
   let reply = "";
   let toolLoopFailed = false;
+  // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt —
+  // dann fehlt die eigentliche Antwort an den Athleten noch.
+  let toolsPending = false;
 
   for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
     let msg;
@@ -168,7 +171,11 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     // lib/coachTools.ts für die Begründung (mehrere Tools in einer Antwort
     // brauchen je ein eigenes tool_result).
     const toolUses = msg.content.filter((b) => b.type === "tool_use");
-    if (toolUses.length === 0) break;
+    if (toolUses.length === 0) {
+      toolsPending = false;
+      break;
+    }
+    toolsPending = true;
 
     const toolResults = await Promise.all(
       toolUses.map(async (toolUse) => ({
@@ -200,6 +207,30 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       .filter((b) => b.type === "text")
       .map((b) => b.text)
       .join("");
+  } else if (toolsPending || !reply.trim()) {
+    // ABSCHLUSS-AUFRUFE OHNE TOOLS — der eigentliche Fehler hinter dem live
+    // beobachteten "Alles klar.": ruft das Modell in JEDER erlaubten Runde
+    // ein Werkzeug auf, endete die Schleife nach der letzten Runde, ohne je
+    // nach der Antwort an den Athleten zu fragen. Übrig blieb nur der Text,
+    // der die Tool-Aufrufe begleitete — und der ist meistens leer, weshalb
+    // der Ersatztext griff und der Athlet dachte, es sei nichts passiert.
+    // Ohne Tools erzwingt dieser Aufruf eine Textantwort, und weil alle
+    // tool_results im Verlauf stehen, kann das Modell konkret sagen, was es
+    // geändert hat.
+    try {
+      const closing = await anthropic.messages.create({
+        model: COACH_CHAT_MODEL,
+        max_tokens: 1024,
+        system: [systemBlock],
+        messages: withClosingRequest(currentMessages),
+      });
+      reply += closing.content
+        .filter((b) => b.type === "text")
+        .map((b) => b.text)
+        .join("");
+    } catch (err) {
+      console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
+    }
   }
 
   // NIE eine leere Antwort persistieren oder zurückgeben: eine leere

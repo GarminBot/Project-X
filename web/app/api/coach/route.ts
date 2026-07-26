@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { ensureCoachBrain } from "@/lib/brain";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
 import { getExtendedPlan } from "@/lib/plan";
-import { COACH_TOOLS, dispatchCoachTool } from "@/lib/coachTools";
+import { COACH_TOOLS, dispatchCoachTool, withClosingRequest } from "@/lib/coachTools";
 import {
   addCoachMessage,
   addMemoryEntry,
@@ -192,6 +192,9 @@ export async function POST(req: Request) {
       try {
         let currentMessages = chatMessages;
         let toolLoopFailed = false;
+        // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt
+        // — dann fehlt die eigentliche Antwort an den Athleten noch.
+        let toolsPending = false;
 
         for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
           let final;
@@ -224,7 +227,11 @@ export async function POST(req: Request) {
           // anpassen, und jeder Aufruf braucht sein eigenes tool_result,
           // sonst lehnt die API den nächsten Request ab.
           const toolUses = final.content.filter((b) => b.type === "tool_use");
-          if (toolUses.length === 0) break;
+          if (toolUses.length === 0) {
+            toolsPending = false;
+            break;
+          }
+          toolsPending = true;
 
           const toolResults = await Promise.all(
             toolUses.map(async (toolUse) => ({
@@ -267,6 +274,29 @@ export async function POST(req: Request) {
             controller.enqueue(encoder.encode(delta));
           });
           await fallbackStream.finalMessage();
+        } else if (toolsPending || !fullReply.trim()) {
+          // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
+          // ein Werkzeug, endete die Schleife, ohne je nach der Antwort an den
+          // Athleten zu fragen — übrig blieb nur der (meist leere) Text neben
+          // den Tool-Aufrufen. Live sichtbar geworden als Antwort ohne Inhalt,
+          // obwohl die Änderung tatsächlich lief. Ohne Tools erzwingt dieser
+          // Aufruf eine Textantwort; alle tool_results stehen im Verlauf, das
+          // Modell kann also konkret sagen, was es geändert hat.
+          try {
+            const closingStream = client.messages.stream({
+              model: COACH_CHAT_MODEL,
+              max_tokens: 1024,
+              system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
+              messages: withClosingRequest(currentMessages),
+            });
+            closingStream.on("text", (delta) => {
+              fullReply += delta;
+              controller.enqueue(encoder.encode(delta));
+            });
+            await closingStream.finalMessage();
+          } catch (err) {
+            console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
+          }
         }
 
         if (fullReply) await addCoachMessage(user.sub, "assistant", fullReply);
