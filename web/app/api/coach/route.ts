@@ -5,6 +5,7 @@ import { ensureCoachBrain } from "@/lib/brain";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "@/lib/coach";
 import { getExtendedPlan } from "@/lib/plan";
 import { COACH_TOOLS, dispatchCoachTool, withClosingRequest } from "@/lib/coachTools";
+import { toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
   addMemoryEntry,
@@ -130,7 +131,10 @@ export async function POST(req: Request) {
   // Nachricht erneut abgerechnet wurden. Serverseitig gekappt (nicht im
   // Client), damit der Athlet seinen vollständigen Verlauf weiterhin sieht.
   const MAX_CONTEXT_MESSAGES = 12;
-  const contextMessages = messages.slice(-MAX_CONTEXT_MESSAGES);
+  // Streng abwechselnde Abfolge erzwingen — siehe lib/conversation.ts. Ohne
+  // das brechen proaktive Coach-Nachrichten (mehrere assistant hintereinander)
+  // und unbeantwortete Athleten-Nachrichten die Anfrage.
+  const contextMessages = toAlternatingMessages(messages).slice(-MAX_CONTEXT_MESSAGES);
 
   const priorMessages = contextMessages.slice(0, -1).map((m, i, arr) => ({
     role: m.role,

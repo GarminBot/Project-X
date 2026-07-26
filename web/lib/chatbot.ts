@@ -11,6 +11,7 @@ import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_CHAT_MODEL, coachSystemPrompt, mockCoachReply } from "./coach";
 import { getExtendedPlan } from "./plan";
 import { COACH_TOOLS, dispatchCoachTool, withClosingRequest } from "./coachTools";
+import { toAlternatingMessages } from "./conversation";
 import {
   addCoachMessage,
   getActivities,
@@ -63,10 +64,18 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     getCoachMessages(userId, 4, 12),
     getMemoryEntries(userId),
   ]);
-  // Leere Nachrichten rausfiltern (siehe app/coach/page.tsx für die
-  // ausführliche Begründung: sonst bricht ein einzelner leerer Verlaufs-
-  // Eintrag jeden künftigen Coach-Aufruf).
-  const history = rawHistory.filter((m) => m.content.trim().length > 0);
+  // Verlauf in eine Form bringen, die die API sicher akzeptiert (streng
+  // abwechselnd, beginnend mit user) — siehe lib/conversation.ts für die
+  // ausführliche Begründung. Kern: proaktive Coach-Nachrichten und
+  // unbeantwortete Athleten-Nachrichten erzeugen sonst mehrere Einträge
+  // derselben Rolle hintereinander.
+  const normalized = toAlternatingMessages(rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })));
+  // Endet der Verlauf mit einer unbeantworteten Nachricht des Athleten, wird
+  // sie der neuen vorangestellt statt verworfen — sonst stünden zwei
+  // user-Nachrichten hintereinander UND seine damalige Frage ginge verloren.
+  const unanswered = normalized[normalized.length - 1]?.role === "user" ? normalized.pop()!.content : "";
+  const history = normalized;
+  const newestUserText = unanswered ? `${unanswered}\n\n${userText}` : userText;
   const { plan, roughPlan, macroOutlook, isCustom, source } = await getExtendedPlan(userId, profile);
 
   await addCoachMessage(userId, "user", userText);
@@ -122,9 +131,9 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
                 type: "image" as const,
                 source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
               })),
-              { type: "text" as const, text: userText },
+              { type: "text" as const, text: newestUserText },
             ]
-          : userText,
+          : newestUserText,
     },
   ];
 
@@ -197,16 +206,24 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   }
 
   if (toolLoopFailed && !reply) {
-    const fallback = await anthropic.messages.create({
-      model: COACH_CHAT_MODEL,
-      max_tokens: 2048,
-      system: [systemBlock],
-      messages: chatMessages,
-    });
-    reply = fallback.content
-      .filter((b) => b.type === "text")
-      .map((b) => b.text)
-      .join("");
+    try {
+      const fallback = await anthropic.messages.create({
+        model: COACH_CHAT_MODEL,
+        max_tokens: 2048,
+        system: [systemBlock],
+        messages: chatMessages,
+      });
+      reply = fallback.content
+        .filter((b) => b.type === "text")
+        .map((b) => b.text)
+        .join("");
+    } catch (err) {
+      // Auch der Rückfall darf nicht durchschlagen: sonst verlässt askCoach
+      // die Funktion per Exception, es wird KEINE Antwort gespeichert, und
+      // die unbeantwortete Nachricht bricht ab dann jeden weiteren Aufruf
+      // (siehe lib/conversation.ts) — genau diese Kette war live zu sehen.
+      console.error("Coach-Rückfall ohne Tools ebenfalls fehlgeschlagen:", err);
+    }
   } else if (toolsPending || !reply.trim()) {
     // ABSCHLUSS-AUFRUFE OHNE TOOLS — der eigentliche Fehler hinter dem live
     // beobachteten "Alles klar.": ruft das Modell in JEDER erlaubten Runde
@@ -239,8 +256,12 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // sie als leerer Text-Block Teil des Kontexts jeder weiteren Anfrage
   // wird — genau das ist einmal live passiert und mit einer DB-Bereinigung
   // behoben worden.
+  // Auch hier NIE leer bleiben — aber ehrlich statt beschwichtigend: das
+  // frühere "Alles klar." liess den Athleten glauben, seine Anweisung sei
+  // ausgeführt worden, obwohl gar nichts passiert war.
   if (!reply.trim()) {
-    reply = "Alles klar.";
+    reply =
+      "Da ist bei mir gerade etwas schiefgelaufen — ich konnte deine Nachricht nicht zu Ende verarbeiten. Sie ist aber angekommen: schick sie mir bitte nochmal, am besten in einem Satz pro Änderung.";
   }
 
   await addCoachMessage(userId, "assistant", reply);
