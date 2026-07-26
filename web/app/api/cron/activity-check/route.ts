@@ -25,11 +25,15 @@
 // zusätzlichen externen API-Calls, sondern verkürzt nur die Wartezeit bis
 // zum nächsten fälligen Sync.
 
-import { getUserIdsWithSyncableConnections } from "@/lib/repo";
+import { getUserIdsWithSyncableConnections, updateAthleteProfile } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+// Sicherheitsabstand zum Vercel-Limit (analog morning-briefing): lieber ein
+// Nutzer beim nächsten Tick als eine hart abgeschnittene Function.
+const TIME_BUDGET_MS = 50_000;
 
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
@@ -38,11 +42,17 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  const startedAt = Date.now();
   const userIds = await getUserIdsWithSyncableConnections();
   let checked = 0;
+  let deferred = 0;
   const errors: string[] = [];
 
   for (const userId of userIds) {
+    if (Date.now() - startedAt > TIME_BUDGET_MS) {
+      deferred++;
+      continue;
+    }
     checked++;
     try {
       const result = await syncAllProviders(userId, { force: false });
@@ -50,7 +60,16 @@ export async function GET(req: Request) {
     } catch (err) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
     }
+    // Zeitstempel auch bei Teilfehlern setzen: die Frage, die er beantwortet,
+    // ist "läuft die automatische Prüfung überhaupt?" — nicht "war sie
+    // fehlerfrei". Ohne diese Trennung sah der Nutzer auf /verbindungen nicht,
+    // ob der Hintergrund-Lauf stattfindet.
+    try {
+      await updateAthleteProfile(userId, { lastBackgroundCheckAt: new Date() });
+    } catch {
+      // Reine Anzeige-Information — darf den Sync nie scheitern lassen.
+    }
   }
 
-  return Response.json({ ok: true, checked, errors });
+  return Response.json({ ok: true, checked, deferred, errors });
 }

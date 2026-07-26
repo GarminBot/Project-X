@@ -269,12 +269,25 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   const client = new Anthropic();
 
   // Garmin lädt oft automatisch zu Strava hoch — dieselbe reale Einheit
-  // landet dann als ZWEI Zeilen in activities (unterschiedliche Quelle,
-  // beide zunächst coachNote=NULL). Ohne Gruppierung bekäme der Athlet zwei
-  // fast identische Nachrichten für ein einziges Training. Dieselbe
-  // Heuristik wie im Activity-Log auf /analytics (gleicher Tag, Dauer ±10%,
-  // Distanz ±15%, unterschiedliche Quelle).
-  const groups = groupLikelyDuplicateActivities(uncoached);
+  // landet dann als ZWEI Zeilen in activities (unterschiedliche Quelle).
+  // Ohne Gruppierung bekäme der Athlet zwei fast identische Nachrichten für
+  // ein einziges Training. Dieselbe Heuristik wie im Activity-Log auf
+  // /analytics.
+  //
+  // Gruppiert wird über ALLE Aktivitäten der letzten Tage, nicht nur über die
+  // unkommentierten: die zweite Quelle trifft regelmässig erst in einem
+  // SPÄTEREN Sync ein (live belegt: Strava-Nachricht 16:50, Garmin-Kopie
+  // derselben Ausfahrt 18:01). Zu dem Zeitpunkt ist die Erstquelle längst
+  // kommentiert und wäre ohne diesen Abgleich gar nicht mehr sichtbar — die
+  // Kopie hätte also erneut eine eigene Nachricht ausgelöst.
+  //
+  // Das breitere Fenster (3 Tage) dient NUR dem Abgleich. Ausgelöst wird eine
+  // Nachricht weiterhin ausschliesslich durch eine Aktivität aus dem
+  // ursprünglichen 2-Tage-Fenster — sonst würden ältere, absichtlich nie
+  // kommentierte Einheiten nachträglich Nachrichten auslösen.
+  const recentAll = await repo.getRecentActivitiesForDedup(userId, 3);
+  const triggerIds = new Set(uncoached.map((a) => a.id));
+  const groups = groupLikelyDuplicateActivities(recentAll).filter((g) => g.activities.some((a) => triggerIds.has(a.id)));
 
   // Einmal ausserhalb der Schleife gebaut (identisch für alle Gruppen dieses
   // Aufrufs) UND mit eigenem Cache-Breakpoint versehen: ohne das würde bei
@@ -286,6 +299,25 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, weather, compact: true, brain });
 
   for (const group of groups) {
+    const pending = group.activities.filter((a) => a.coachNote == null);
+    const alreadyCommented = group.activities.find((a) => a.coachNote != null);
+
+    // Für diese reale Einheit ging schon eine Nachricht raus, es ist nur eine
+    // weitere Quelle nachgetröpfelt: die neue Zeile bekommt dieselbe Notiz
+    // (damit sie im Aktivitäts-Log nicht ohne Einordnung dasteht) — aber
+    // KEINE zweite Nachricht.
+    if (alreadyCommented) {
+      for (const a of pending) await markActivityCoached(a.id, alreadyCommented.coachNote!);
+      continue;
+    }
+
+    // Atomar reservieren: laufen Dashboard-Aufruf, Cron und manueller Sync
+    // gleichzeitig, gewinnt genau einer. Wer nichts bekommt, macht nichts —
+    // sonst entstehen mehrere Nachrichten für dieselbe Einheit (live belegt:
+    // sechs Nachrichten in neun Sekunden).
+    const claimed = await repo.claimActivitiesForFeedback(pending.map((a) => a.id));
+    if (claimed.length === 0) continue;
+
     // Repräsentant der Gruppe: bevorzugt die Zeile mit Ø-Puls (Garmin liefert
     // den beim Aktivitäts-Sync bewusst nicht, siehe garminConnect.ts) — gibt
     // dem Modell mehr zu arbeiten.
@@ -325,9 +357,15 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       feedback = block && block.type === "text" ? block.text.trim() : "";
     } catch (err) {
       console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);
+      // Reservierung sofort zurückgeben, sonst wartet der nächste Durchlauf
+      // unnötig bis zum Ablauf der Frist.
+      await repo.releaseActivityClaims(claimed);
       continue;
     }
-    if (!feedback) continue;
+    if (!feedback) {
+      await repo.releaseActivityClaims(claimed);
+      continue;
+    }
 
     // Kritischer Schritt SOFORT nach dem (bereits bezahlten) Claude-Aufruf,
     // NOCH VOR Zustellung/Chatverlauf: schlägt Telegram/WhatsApp oder das

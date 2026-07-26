@@ -85,6 +85,20 @@
       "when": 1785055328802,
       "tag": "0011_loose_black_bird",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1785064191410,
+      "tag": "0012_gorgeous_hellion",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1785064317276,
+      "tag": "0013_volatile_black_tarantula",
+      "breakpoints": true
     }
   ]
 }

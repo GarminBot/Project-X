@@ -1,0 +1,109 @@
+// Empfänger für Strava-Push-Events (siehe lib/stravaWebhook.ts).
+//
+// ZWEI-SEKUNDEN-REGEL: Strava erwartet sowohl beim Validierungs-Handshake
+// (GET) als auch bei jedem Event (POST) innerhalb von zwei Sekunden eine
+// 200-Antwort, sonst wird bis zu dreimal erneut zugestellt und die
+// Subscription irgendwann als kaputt betrachtet. Deshalb antwortet der
+// POST-Handler SOFORT und erledigt Sync + Coach-Nachricht danach über
+// after() — das läuft, nachdem die Antwort raus ist, aber noch innerhalb
+// derselben Function-Laufzeit.
+//
+// Sicherheit: die Route ist zwangsläufig öffentlich (Strava kann kein
+// Session-Cookie schicken, siehe proxy.ts). Beim Handshake prüfen wir das
+// verify_token; die Event-POSTs selbst sind bei Strava nicht signiert, sie
+// lösen aber nur einen Sync für den Athleten aus, dessen ID wir bereits
+// gespeichert haben — ein gefälschter Aufruf könnte also höchstens einen
+// zusätzlichen Sync anstossen, keine fremden Daten sehen oder verändern.
+// Die eigentlichen Trainingsdaten kommen NIE aus dem Event-Payload, sondern
+// immer aus dem anschliessenden Abruf mit unserem eigenen Athleten-Token.
+//
+// Warum hier after() genügt, obwohl es sich das Zeitbudget mit der Anfrage
+// teilt (die Lektion aus der Plan-Regenerierung): dieser Handler antwortet
+// nach wenigen Millisekunden, verbraucht vom 60-Sekunden-Budget also praktisch
+// nichts. Anders als beim Chat, der zuvor eine ganze Antwort gestreamt hatte,
+// steht der Folgearbeit hier fast das volle Budget zur Verfügung.
+
+import { after } from "next/server";
+import { deleteConnection, getUserIdByExternalId } from "@/lib/repo";
+import { stravaVerifyToken } from "@/lib/stravaWebhook";
+import { sendPostWorkoutFeedback, syncStravaForUser } from "@/lib/sync";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+// Validierungs-Handshake beim Anlegen der Subscription.
+export async function GET(req: Request) {
+  const url = new URL(req.url);
+  const mode = url.searchParams.get("hub.mode");
+  const token = url.searchParams.get("hub.verify_token");
+  const challenge = url.searchParams.get("hub.challenge");
+
+  if (mode !== "subscribe" || token !== stravaVerifyToken() || !challenge) {
+    return new Response("Ungültige Verifizierung.", { status: 403 });
+  }
+  // Genau dieses Feld erwartet Strava zurück — Punkt im Schlüsselnamen.
+  return Response.json({ "hub.challenge": challenge });
+}
+
+type StravaEvent = {
+  object_type?: string;
+  aspect_type?: string;
+  object_id?: number;
+  owner_id?: number;
+  event_time?: number;
+  updates?: Record<string, string>;
+};
+
+export async function POST(req: Request) {
+  let event: StravaEvent | null = null;
+  try {
+    event = (await req.json()) as StravaEvent;
+  } catch {
+    // Trotzdem 200: ein Fehler hier würde Strava nur zu Wiederholungen
+    // veranlassen, an denen sich nichts ändert.
+    return Response.json({ ok: true });
+  }
+
+  const ownerId = event?.owner_id;
+  // Neue Aktivität → synchronisieren und einordnen. "update" (nur Titel/Typ
+  // geändert) bewusst nicht, das erzeugte nur unnötige Läufe.
+  const newActivity = event?.object_type === "activity" && event?.aspect_type === "create" && ownerId != null;
+  // Athlet hat der App den Zugriff entzogen: die gespeicherten Tokens sind ab
+  // sofort tot. Ohne diese Behandlung bliebe eine Verbindung stehen, die bei
+  // jedem Sync scheitert.
+  const deauthorized =
+    event?.object_type === "athlete" && event?.updates?.authorized === "false" && ownerId != null;
+
+  if (newActivity || deauthorized) {
+    after(async () => {
+      try {
+        const userId = await getUserIdByExternalId("strava", String(ownerId));
+        if (!userId) {
+          console.warn(`Strava-Webhook: kein Nutzer zu owner_id ${ownerId} gefunden.`);
+          return;
+        }
+
+        if (deauthorized) {
+          await deleteConnection(userId, "strava");
+          console.warn(`Strava-Webhook: Zugriff entzogen, Verbindung für ${userId} entfernt.`);
+          return;
+        }
+        // BEWUSST nur Strava, nicht syncAllProviders: das Event kommt von
+        // Strava, dort liegt die neue Aktivität. Ein erzwungener Garmin-Sync
+        // bei jedem Event würde die inoffizielle Garmin-Anbindung unnötig
+        // belasten — deren Anti-Bot-Systeme reagieren empfindlich (in einer
+        // früheren Session nach zwei Versuchen mit einer Sperre).
+        //
+        // Trifft die Garmin-Kopie derselben Einheit später über den normalen
+        // Sync ein, erkennt sendPostWorkoutFeedback sie als Duplikat und
+        // übernimmt die bestehende Notiz, ohne eine zweite Nachricht.
+        await syncStravaForUser(userId);
+        await sendPostWorkoutFeedback(userId);
+      } catch (err) {
+        console.error("Strava-Webhook: Verarbeitung fehlgeschlagen:", err);
+      }
+    });
+  }
+
+  return Response.json({ ok: true });
+}

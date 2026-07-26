@@ -54,21 +54,38 @@ export default function AppleHealthConnect({ connected }: { connected: boolean }
           {copied ? "Kopiert ✓" : "Adresse kopieren"}
         </button>
 
-        <p className="mt-3 font-medium">So einrichten (dauert ca. 2 Minuten, einmalig):</p>
-        <ol className="ml-4 list-decimal space-y-0.5">
-          <li>Kurzbefehle-App öffnen → Automation → &quot;Tageszeit&quot; → morgens, z.B. 08:00</li>
-          <li>Aktion &quot;Inhalt der URL abrufen&quot; hinzufügen und die kopierte Adresse einfügen</li>
+        <p className="mt-3 font-medium">Der einfachste Weg — erst testen, dann erweitern:</p>
+        <ol className="ml-4 list-decimal space-y-1">
           <li>
-            Die Platzhalter <code className="rounded bg-surface px-1">SCHLAF</code>,{" "}
-            <code className="rounded bg-surface px-1">RUHEPULS</code> und{" "}
-            <code className="rounded bg-surface px-1">HRV</code> markieren und je durch eine
-            Health-Variable ersetzen (&quot;Health-Beispiel abrufen&quot;)
+            Kurzbefehle-App → neuer Kurzbefehl → Aktion <strong>&quot;Inhalte von URL abrufen&quot;</strong>{" "}
+            hinzufügen, die kopierte Adresse einsetzen und <strong>ohne Änderung ausführen</strong>. Es
+            muss <code className="rounded bg-surface px-1">&quot;ok&quot;: true</code> zurückkommen. Damit
+            weisst du: die Verbindung steht. (Die Platzhalter zählen dabei als &quot;kein Wert&quot;.)
           </li>
-          <li>Fertig — ab dann meldet dein iPhone die Werte jeden Morgen automatisch.</li>
+          <li>
+            Erst jetzt die Werte anhängen: Aktion <strong>&quot;Gesundheitsdaten suchen&quot;</strong>{" "}
+            davorsetzen, dort Typ wählen (z.B. Schlafanalyse), Zeitraum &quot;heute&quot;, und darunter{" "}
+            <strong>&quot;Statistik berechnen&quot;</strong> (Summe für Schlaf, Durchschnitt für Ruhepuls/HRV).
+            Das Ergebnis ist EINE Zahl.
+          </li>
+          <li>
+            In der URL den Platzhalter <code className="rounded bg-surface px-1">SCHLAF</code> markieren
+            und über die Variablenleiste durch das Ergebnis ersetzen. Gleiches für{" "}
+            <code className="rounded bg-surface px-1">RUHEPULS</code> und{" "}
+            <code className="rounded bg-surface px-1">HRV</code>.
+          </li>
+          <li>Zum Schluss unter Automation → &quot;Tageszeit&quot; morgens einplanen, ohne Nachfrage ausführen.</li>
         </ol>
+        <p className="mt-2 text-amber-700 dark:text-amber-500">
+          Meldet der Kurzbefehl <em>&quot;keine Variable ausgewählt&quot;</em>, liegt es nicht an dieser
+          Adresse: eine Gesundheits-Aktion im Kurzbefehl hat dann noch keinen Datentyp gesetzt. In der
+          Aktion antippen und den Typ auswählen — oder die Aktion löschen und Schritt 1 pur testen.
+        </p>
         <p className="mt-2 text-zinc-500">
-          Nicht benötigte Werte einfach aus der Adresse löschen. Die Adresse ist wie ein Passwort —
-          nicht weitergeben. Verloren? Einfach neu erzeugen, die alte wird dabei ungültig.
+          Nicht benötigte Werte einfach aus der Adresse löschen — es genügt einer. Wer eine Garmin- oder
+          Whoop-Verbindung hat, braucht das hier gar nicht: die liefern Schlaf, Ruhepuls und HRV bereits.
+          Die Adresse ist wie ein Passwort — nicht weitergeben. Verloren? Neu erzeugen, die alte wird
+          dabei ungültig.
         </p>
       </div>
     );

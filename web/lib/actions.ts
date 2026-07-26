@@ -547,6 +547,47 @@ export async function savePerformanceSettingsAction(formData: FormData) {
   revalidatePath("/analytics");
 }
 
+// Meldet die App bei Strava für Push-Benachrichtigungen an (siehe
+// lib/stravaWebhook.ts) — danach meldet Strava jede neue Aktivität von sich
+// aus, statt dass die App nachfragen muss.
+export type StravaPushState = { ok: boolean; message: string } | null;
+
+export async function enableStravaPushAction(_prev: StravaPushState, _formData: FormData): Promise<StravaPushState> {
+  await requireUser();
+  try {
+    const { ensureStravaSubscription } = await import("./stravaWebhook");
+    const { id, callbackUrl, recreated } = await ensureStravaSubscription();
+    return {
+      ok: true,
+      message: recreated
+        ? `Aktiv (Nr. ${id}). Eine ältere Anmeldung auf eine andere Adresse wurde ersetzt. Rückruf-Adresse: ${callbackUrl}`
+        : `Aktiv (Nr. ${id}). Strava meldet neue Aktivitäten jetzt sofort an ${callbackUrl}`,
+    };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : "Unbekannter Fehler." };
+  }
+}
+
+export async function checkStravaPushAction(_prev: StravaPushState, _formData: FormData): Promise<StravaPushState> {
+  await requireUser();
+  try {
+    const { listStravaSubscriptions, stravaCallbackUrl } = await import("./stravaWebhook");
+    const subs = await listStravaSubscriptions();
+    const expected = stravaCallbackUrl();
+    const match = subs.find((s) => s.callback_url === expected);
+    if (match) return { ok: true, message: `Aktiv (Nr. ${match.id}) für ${expected}` };
+    if (subs.length > 0) {
+      return {
+        ok: false,
+        message: `Es besteht eine Anmeldung, aber auf eine andere Adresse (${subs.map((s) => s.callback_url).join(", ")}). Erwartet: ${expected}. Klick auf "Aktivieren" ersetzt sie.`,
+      };
+    }
+    return { ok: false, message: "Noch keine Anmeldung vorhanden — auf 'Aktivieren' klicken." };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : "Unbekannter Fehler." };
+  }
+}
+
 // Lässt den Coach die Ernährungs-Tagesziele aus dem echten Athletenkontext
 // ableiten (siehe lib/nutritionStore.ts) — bewusst per Klick und nicht
 // automatisch beim Seitenaufruf, damit /ernaehrung nicht bei jedem Öffnen

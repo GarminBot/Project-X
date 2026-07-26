@@ -44,6 +44,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   morningBriefingEnabled: boolean("morning_briefing_enabled").notNull().default(false),
   morningBriefingTime: text("morning_briefing_time").notNull().default("07:00"),
   morningBriefingLastSentDate: text("morning_briefing_last_sent_date"),
+  // Zeitstempel des letzten AUTOMATISCHEN Hintergrund-Durchlaufs
+  // (app/api/cron/activity-check). Bewusst getrennt von
+  // connections.lastSyncedAt, das auch ein Dashboard-Aufruf setzt: nur so
+  // lässt sich auf /verbindungen ehrlich anzeigen, ob die automatische
+  // Prüfung wirklich läuft — der Nutzer hatte gemeldet, Nachrichten kämen nur,
+  // wenn er die Seite selbst öffnet, und genau das war nicht überprüfbar.
+  lastBackgroundCheckAt: timestamp("last_background_check_at", { withTimezone: true }),
   // Für /analytics (Trainingslast-Engine, lib/trainingLoad.ts): FTP, LTHR pro
   // Sportart, Schwellenpace, optionale eigene Zonen-Obergrenzen (überstimmen
   // die %LTHR-abgeleiteten Zonen, wenn gesetzt). Als JSONB statt einzelner
@@ -233,6 +240,14 @@ export const activities = pgTable(
     source: text("source").notNull(), // "Strava" | "Garmin" | "Manuell"
     externalId: text("external_id"), // für idempotenten Sync (z.B. Strava activity id)
     coachNote: text("coach_note"),
+    // Reservierung gegen doppelte Post-Workout-Nachrichten: mehrere Auslöser
+    // (Dashboard-Aufruf, Aktivitäts-Cron, manueller Sync-Button) können
+    // gleichzeitig laufen und lasen bisher alle dieselben unkommentierten
+    // Zeilen, bevor eine davon coach_note geschrieben hatte — live belegt
+    // durch SECHS Nachrichten innerhalb von 9 Sekunden für dieselbe Einheit.
+    // Wer hier zuerst atomar schreibt, gewinnt; ein abgestürzter Lauf gibt die
+    // Reservierung nach CLAIM_TIMEOUT_MS wieder frei (siehe lib/repo.ts).
+    coachNoteClaimedAt: timestamp("coach_note_claimed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // NULL externalId (manuell erfasste Aktivitäten) kollidiert nie — Postgres

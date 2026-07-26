@@ -25,6 +25,9 @@ const PUBLIC_PREFIXES = [
   // Browser/Session dahinter — eigene Bearer-Token-Prüfung, kein offener
   // Endpoint.
   "/api/internal/plan-regenerate",
+  // Strava schickt Push-Events ohne Session-Cookie; der Handshake prüft
+  // stattdessen das verify_token (siehe lib/stravaWebhook.ts).
+  "/api/webhooks/strava",
 ];
 
 function isPublic(pathname: string): boolean {

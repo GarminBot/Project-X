@@ -173,20 +173,75 @@ export type ActivityLogGroup = { activities: LoggedActivity[]; sources: string[]
 // unterschiedliche Quelle — typischer Fall, wenn Garmin automatisch zu
 // Strava hochlädt. Reine Heuristik, kein Beweis — deshalb "möglich",
 // nicht automatisch gelöscht.
-export function groupLikelyDuplicateActivities(activities: LoggedActivity[]): ActivityLogGroup[] {
+// Quellen benennen dieselbe Sportart unterschiedlich (Strava deutsch, Garmin
+// englisch). Für den Duplikat-Vergleich zählt nur die grobe Familie — und nur
+// dann, wenn BEIDE Seiten eindeutig sind: "Sonstiges" ist bei Strava ein
+// Sammelbecken (eine E-Bike-Ausfahrt landet dort, während Garmin sie als
+// "cycling" führt) und darf deshalb nie ein Ausschlussgrund sein.
+const TYPE_FAMILY: Record<string, string> = {
+  lauf: "run", laufen: "run", running: "run", run: "run",
+  rad: "ride", radfahren: "ride", cycling: "ride", ride: "ride",
+  kraft: "strength", krafttraining: "strength", strength: "strength", strength_training: "strength",
+  schwimmen: "swim", swimming: "swim", swim: "swim",
+};
+
+function typeFamily(type: string): string | null {
+  return TYPE_FAMILY[type.trim().toLowerCase()] ?? null;
+}
+
+function relativeDiff(a: number, b: number): number {
+  const max = Math.max(a, b);
+  return max === 0 ? 0 : Math.abs(a - b) / max;
+}
+
+// Ist das sehr wahrscheinlich dieselbe reale Einheit, nur aus zwei Quellen?
+//
+// Die frühere Regel verlangte Dauer UND Distanz jeweils eng beieinander
+// (±10% / ±15%). An echten Daten dieses Athleten ist das zu streng: Strava
+// zählt bei Radfahrten die BEWEGUNGSZEIT, Garmin die Gesamtzeit — bei
+// identischer Distanz (0.0% Abweichung!) lagen die Dauern 10.7% bzw. 14.3%
+// auseinander, und beide Einheiten lösten je eine eigene Coach-Nachricht aus.
+//
+// Deshalb ist jetzt die DISTANZ das starke Indiz: stimmt sie auf 2% überein,
+// ist es dieselbe Strecke. Die Dauer dient nur noch als grobe Plausibilität
+// (bis 40%), damit z.B. ein 10-km-Lauf nicht mit einer 10-km-Radfahrt
+// verschmilzt. Die alte Regel bleibt als zweiter Weg bestehen — sie deckt die
+// Fälle ohne Distanz ab (Kraft, Yoga), wo es nur die Dauer gibt.
+function isLikelySameActivity(a: LoggedActivity, b: LoggedActivity): boolean {
+  if (a.source === b.source || a.date !== b.date) return false;
+
+  // Zwei eindeutig verschiedene Sportarten sind nie dieselbe Einheit, egal wie
+  // ähnlich die Zahlen zufällig aussehen.
+  const famA = typeFamily(a.type);
+  const famB = typeFamily(b.type);
+  if (famA && famB && famA !== famB) return false;
+
+  const durDiff = relativeDiff(a.durationMin, b.durationMin);
+  const hasDistance = a.distanceKm > 0.05 && b.distanceKm > 0.05;
+
+  if (hasDistance && relativeDiff(a.distanceKm, b.distanceKm) <= 0.02 && durDiff <= 0.4) return true;
+
+  return durDiff <= 0.1 && Math.abs(b.distanceKm - a.distanceKm) <= Math.max(a.distanceKm, b.distanceKm, 1) * 0.15;
+}
+
+export function groupLikelyDuplicateActivities<T extends LoggedActivity>(activities: T[]): { activities: T[]; sources: string[] }[] {
   const sorted = [...activities].sort((a, b) => b.date.localeCompare(a.date));
   const used = new Set<string>();
-  const groups: ActivityLogGroup[] = [];
+  const groups: { activities: T[]; sources: string[] }[] = [];
 
   for (const a of sorted) {
     if (used.has(a.id)) continue;
     const group = [a];
     used.add(a.id);
     for (const b of sorted) {
-      if (used.has(b.id) || b.source === a.source || b.date !== a.date) continue;
-      const durationClose = Math.abs(b.durationMin - a.durationMin) <= Math.max(a.durationMin, b.durationMin) * 0.1;
-      const distanceClose = Math.abs(b.distanceKm - a.distanceKm) <= Math.max(a.distanceKm, b.distanceKm, 1) * 0.15;
-      if (durationClose && distanceClose) {
+      if (used.has(b.id)) continue;
+      // Eine reale Einheit liefert pro Quelle höchstens EINE Zeile. Ohne diese
+      // Schranke könnten über einen gemeinsamen Partner zwei verschiedene
+      // Einheiten derselben Quelle in einer Gruppe landen.
+      if (group.some((g) => g.source === b.source)) continue;
+      // Gegen die bereits im Bund befindlichen Einträge prüfen, nicht nur
+      // gegen den ersten: sonst hinge das Ergebnis an der Reihenfolge.
+      if (group.some((g) => isLikelySameActivity(g, b))) {
         group.push(b);
         used.add(b.id);
       }

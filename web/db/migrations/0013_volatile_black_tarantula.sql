@@ -1,0 +1,1 @@
+ALTER TABLE "athlete_profiles" ADD COLUMN "last_background_check_at" timestamp with time zone;

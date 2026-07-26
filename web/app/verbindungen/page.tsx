@@ -1,4 +1,6 @@
 import AppleHealthConnect from "@/components/AppleHealthConnect";
+import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
+import StravaPushSetup from "@/components/StravaPushSetup";
 import {
   cancelGarminMfaAction,
   confirmGarminMfaAction,
@@ -13,13 +15,14 @@ import {
 } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
-import { getConnections, getGarminAutoPush, type ConnectionProvider } from "@/lib/repo";
+import { getAthleteProfile, getConnections, getGarminAutoPush, type ConnectionProvider } from "@/lib/repo";
 
 function garminMfaMethodLabel(method: string): string {
   if (method === "email") return "per E-Mail";
   if (method === "sms" || method === "phone") return "per SMS";
   return "an dein Garmin-Konto";
 }
+
 
 export const metadata = { title: "Verbindungen — AI-Coach" };
 
@@ -118,12 +121,14 @@ export default async function VerbindungenPage({
 }) {
   const user = await requireUser();
   const { linked, code, error, connected } = await searchParams;
-  const [connections, garminAutoPush, garminMfaPending] = await Promise.all([
+  const [connections, garminAutoPush, garminMfaPending, profile] = await Promise.all([
     getConnections(user.sub),
     getGarminAutoPush(user.sub),
     getPendingGarminMfa(user.sub),
+    getAthleteProfile(user.sub),
   ]);
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
+  const hasSyncableConnection = connections.some((c) => ["strava", "garmin", "whoop", "oura"].includes(c.provider));
 
   const botUsername = linked === "telegram" ? process.env.TELEGRAM_BOT_USERNAME : undefined;
   const whatsappNumber = linked === "whatsapp" ? process.env.WHATSAPP_DISPLAY_NUMBER : undefined;
@@ -148,6 +153,12 @@ export default async function VerbindungenPage({
         <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 text-sm text-brand">
           Garmin verbunden — erster Sync ist gelaufen.
         </div>
+      )}
+
+      {hasSyncableConnection && (
+        <BackgroundCheckStatus
+          lastCheckAtIso={profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).toISOString() : null}
+        />
       )}
 
       {linked && code && (
@@ -325,6 +336,8 @@ export default async function VerbindungenPage({
                 </form>
               )}
             </div>
+
+            {p.id === "strava" && connection && <StravaPushSetup />}
 
             {p.id === "garmin" && !connection && garminMfaPending && (
               <div className="flex flex-col gap-2">

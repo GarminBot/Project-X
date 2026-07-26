@@ -1,0 +1,1 @@
+ALTER TABLE "activities" ADD COLUMN "coach_note_claimed_at" timestamp with time zone;

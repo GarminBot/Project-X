@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -46,6 +46,7 @@ export type AthleteProfile = {
   coachBrainUpdatedAt: Date | null;
   coachBrainSourceHash: string | null;
   nutritionTargets: NutritionTargets | null;
+  lastBackgroundCheckAt: Date | null;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -88,6 +89,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     coachBrainUpdatedAt: profile.coachBrainUpdatedAt ?? null,
     coachBrainSourceHash: profile.coachBrainSourceHash ?? null,
     nutritionTargets: profile.nutritionTargets ?? null,
+    lastBackgroundCheckAt: profile.lastBackgroundCheckAt ?? null,
   };
 }
 
@@ -119,6 +121,7 @@ export async function updateAthleteProfile(
     coachBrainUpdatedAt: Date | null;
     coachBrainSourceHash: string | null;
     nutritionTargets: NutritionTargets | null;
+    lastBackgroundCheckAt: Date | null;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));
@@ -191,6 +194,58 @@ export async function getUncoachedRecentActivities(userId: string, days: number)
 
 export async function markActivityCoached(activityId: string, note: string) {
   await db.update(activitiesTable).set({ coachNote: note }).where(eq(activitiesTable.id, activityId));
+}
+
+// Aktivitäten der letzten `days` Tage inklusive der bereits kommentierten —
+// nötig, um zu erkennen, dass für dieselbe reale Einheit schon eine Nachricht
+// rausging (die Zweitquelle trifft oft erst in einem späteren Sync ein, dann
+// ist die Erstquelle nicht mehr Teil der "unkommentiert"-Liste).
+export async function getRecentActivitiesForDedup(userId: string, days: number) {
+  const since = new Date();
+  since.setDate(since.getDate() - days);
+  const sinceIso = since.toISOString().slice(0, 10);
+  return db
+    .select()
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, sinceIso)))
+    .orderBy(activitiesTable.date);
+}
+
+// Eine abgebrochene Function (Vercel-Timeout, Deploy mittendrin) darf eine
+// Aktivität nicht dauerhaft blockieren — nach dieser Frist ist eine
+// Reservierung wieder frei.
+const CLAIM_TIMEOUT_MS = 10 * 60 * 1000;
+
+// Reserviert Aktivitäten für die Feedback-Erzeugung — atomar, in EINEM
+// UPDATE mit Bedingung. Zurück kommen nur die Zeilen, die dieser Aufruf
+// tatsächlich gewonnen hat; ein parallel laufender Aufruf bekommt sie nicht
+// und erzeugt deshalb keine zweite Nachricht.
+export async function claimActivitiesForFeedback(activityIds: string[]): Promise<string[]> {
+  if (activityIds.length === 0) return [];
+  const staleBefore = new Date(Date.now() - CLAIM_TIMEOUT_MS);
+  const rows = await db
+    .update(activitiesTable)
+    .set({ coachNoteClaimedAt: new Date() })
+    .where(
+      and(
+        inArray(activitiesTable.id, activityIds),
+        isNull(activitiesTable.coachNote),
+        or(isNull(activitiesTable.coachNoteClaimedAt), lt(activitiesTable.coachNoteClaimedAt, staleBefore)),
+      ),
+    )
+    .returning({ id: activitiesTable.id });
+  return rows.map((r) => r.id);
+}
+
+// Gibt eine Reservierung wieder frei (Modellaufruf fehlgeschlagen) — damit der
+// nächste Durchlauf es sofort erneut versuchen kann, statt CLAIM_TIMEOUT_MS
+// zu warten.
+export async function releaseActivityClaims(activityIds: string[]) {
+  if (activityIds.length === 0) return;
+  await db
+    .update(activitiesTable)
+    .set({ coachNoteClaimedAt: null })
+    .where(and(inArray(activitiesTable.id, activityIds), isNull(activitiesTable.coachNote)));
 }
 
 export async function getActivityById(userId: string, activityId: string) {
