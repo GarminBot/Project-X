@@ -45,7 +45,13 @@ export async function tryLinkCode(
   return true;
 }
 
-export async function askCoach(userId: string, userText: string): Promise<string> {
+export type CoachImage = { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
+
+// images: optionale Bilder zur aktuellen Nachricht (Messenger-Fotos). Der
+// Coach SIEHT sie und entscheidet selbst, worum es geht — vorher galt in
+// Telegram jedes Foto pauschal als Essensfoto, weshalb ein fotografierter
+// Trainingsplan mit "das ist dein erstes Essensfoto" beantwortet wurde.
+export async function askCoach(userId: string, userText: string, images: CoachImage[] = []): Promise<string> {
   const [profile, activities, healthDays, races, rawHistory, memory] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
@@ -107,7 +113,19 @@ export async function askCoach(userId: string, userText: string): Promise<string
           : { type: "text" as const, text: m.content },
       ],
     })),
-    { role: "user", content: userText },
+    {
+      role: "user",
+      content:
+        images.length > 0
+          ? [
+              ...images.map((img) => ({
+                type: "image" as const,
+                source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
+              })),
+              { type: "text" as const, text: userText },
+            ]
+          : userText,
+    },
   ];
 
   // Tool-Use-Schleife wie im Web-Chat (app/api/coach/route.ts) — der Coach

@@ -35,6 +35,11 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         type: "boolean",
         description: "Watch-eligible Einheiten nach jeder Plan-Regenerierung automatisch auf die Garmin-Uhr pushen (statt auf manuelle Freigabe auf /plan zu warten).",
       },
+      indexFingerCm: {
+        type: "number",
+        description:
+          "Länge des Zeigefingers in cm — dient als Referenzmass, um Portionsgrössen auf Essensfotos einzuschätzen. Setzen, sobald der Athlet die Zahl nennt.",
+      },
       reasoning: {
         type: "string",
         description: "Was der Athlet gesagt hat und was sich ändert — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert und bei Überlänge gekürzt.",
@@ -55,6 +60,7 @@ export type SettingsToolInput = {
   morningBriefingEnabled?: boolean;
   morningBriefingTime?: string;
   garminAutoPush?: boolean;
+  indexFingerCm?: number;
   reasoning?: string;
 };
 
@@ -80,6 +86,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     preferences: string;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
+    indexFingerCm: number | null;
   }> = {};
 
   if (input.sport && SPORT_IDS.includes(input.sport as Sport)) {
@@ -123,6 +130,12 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   if (input.morningBriefingTime != null) {
     patch.morningBriefingTime = input.morningBriefingTime;
     changed.push(`Morgen-Briefing-Zeit → ${input.morningBriefingTime}`);
+  }
+  // Plausibilitätsgrenze wie beim früheren Telegram-Dialog: ein Zeigefinger
+  // ausserhalb dieser Spanne ist ein Tipp- oder Einheitenfehler.
+  if (input.indexFingerCm != null && input.indexFingerCm > 0 && input.indexFingerCm <= 30) {
+    patch.indexFingerCm = input.indexFingerCm;
+    changed.push(`Zeigefinger-Referenzmass → ${input.indexFingerCm} cm`);
   }
 
   try {

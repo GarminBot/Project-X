@@ -4,26 +4,26 @@
 // öffentliche URL). Die eigentliche Coach-Logik ist in lib/chatbot.ts
 // geteilt (auch von WhatsApp genutzt).
 //
-// Essensfoto-Handling (neu): Telegram liefert Fotos nie als URL/Base64 im
-// Webhook-Payload, nur eine file_id — der eigentliche Download läuft über
-// einen zweiten API-Call (getFile -> file_path -> eigener HTTP-Download,
-// siehe downloadTelegramFile). Beim ALLERERSTEN Essensfoto eines Athleten
-// (athleteProfiles.indexFingerCm noch null) hält handleMealPhoto die
-// file_id in connections.meta (siehe getPendingMealCalibration in repo.ts)
-// und fragt per Text nach der Zeigefinger-Länge, statt sofort zu
-// analysieren — die Antwort (eine Zahl) wird beim nächsten eingehenden
-// Text abgefangen, BEVOR er als normale Coach-Chat-Nachricht behandelt wird.
+// Foto-Handling: Telegram liefert Fotos nie als URL/Base64 im Webhook-
+// Payload, nur eine file_id — der eigentliche Download läuft über einen
+// zweiten API-Call (getFile -> file_path -> eigener HTTP-Download, siehe
+// downloadTelegramFile).
+//
+// Ein Foto geht danach als BILD an den Coach, der selbst entscheidet, worum
+// es geht. Früher galt hier jedes Foto pauschal als Essensfoto, mit einem
+// eigenen Zustandsautomaten für die Zeigefinger-Kalibrierung — ein
+// fotografierter Trainingsplan wurde deshalb mit "das ist dein erstes
+// Essensfoto" beantwortet. Das Referenzmass bleibt erhalten
+// (athleteProfiles.indexFingerCm), wird jetzt aber als Hinweis mitgegeben
+// und vom Coach über update_athlete_settings gesetzt, wenn der Athlet die
+// Zahl nennt.
 
 import { askCoach, tryLinkCode } from "./chatbot";
-import { analyzeMealPhoto } from "./meal";
 import {
   clearPendingMealCalibration,
   getAthleteProfile,
-  getPendingMealCalibration,
   getUserIdByExternalId,
-  setPendingMealCalibration,
   updateAthleteProfile,
-  type PendingMealCalibration,
 } from "./repo";
 
 function token(): string {
@@ -81,6 +81,10 @@ export type TgUpdate = {
   message?: {
     chat: { id: number; first_name?: string };
     text?: string;
+    // Bildunterschrift: sagt der Athlet beim Foto dazu, worum es geht
+    // ("mein alter Plan", "Mittagessen"), ist das die beste Information, die
+    // wir haben — vorher wurde sie gar nicht gelesen.
+    caption?: string;
     photo?: { file_id: string; width: number; height: number; file_size?: number }[];
   };
 };
@@ -95,56 +99,34 @@ async function linkAndReply(chatId: number, code: string) {
   );
 }
 
-// Akzeptiert "7.5", "7,5", "ca. 8 cm", "8cm" etc. — lehnt unrealistische
-// Werte ab (Zeigefinger sind nicht 0 oder >30cm lang), damit ein Tippfehler
-// nicht eine dauerhaft falsche Referenzgrösse für alle künftigen Fotos setzt.
-function parseFingerLengthCm(text: string): number | null {
-  const match = text.replace(",", ".").match(/(-?\d+(?:\.\d+)?)/);
-  if (!match) return null;
-  const value = Number(match[1]);
-  if (!Number.isFinite(value) || value <= 0 || value > 30) return null;
-  return Math.round(value * 10) / 10;
-}
-
-async function analyzeAndReply(userId: string, chatId: number, fileId: string, calibrationCm: number) {
+// Ein Foto kann ALLES sein: Essen, ein abfotografierter Trainingsplan, ein
+// Uhren-Display, ein Screenshot. Früher lief hier jedes Foto stur in die
+// Essens-Analyse — ein fotografierter Trainingsplan wurde deshalb mit "das
+// ist dein erstes Essensfoto" beantwortet. Jetzt sieht der Coach das Bild
+// selbst und entscheidet: Essen erfasst er mit log_meal, einen Plan liest er
+// und ändert damit den Trainingsplan, alles andere beantwortet er normal.
+//
+// Die Essens-Analyse ist damit nicht weg — sie ist nur nicht mehr die
+// erzwungene Annahme, sondern eine von mehreren Möglichkeiten.
+async function handlePhoto(userId: string, chatId: number, fileId: string, caption: string) {
   await tg("sendChatAction", { chat_id: chatId, action: "typing" });
   try {
     const { data, mediaType } = await downloadTelegramFile(fileId);
-    const analysis = await analyzeMealPhoto(userId, data, mediaType, { calibrationCm });
-    await sendMessage(
-      chatId,
-      `🍽 ${analysis.dish} — ~${analysis.calories} kcal\nKohlenhydrate ${analysis.carbs} g · Protein ${analysis.protein} g · Fett ${analysis.fat} g\n\n${analysis.verdict}\n💡 ${analysis.tip}`,
-    );
+    const profile = await getAthleteProfile(userId);
+    // Das Referenzmass wandert als Hinweis in die Nachricht statt in einen
+    // eigenen Zustandsautomaten: fehlt es und geht es um Essen, fragt der
+    // Coach von sich aus nach der Portionsgrösse — das ist natürlicher als
+    // eine feste Rückfrage vor jeder ersten Analyse.
+    const hint =
+      profile.indexFingerCm != null
+        ? `\n\n(Hinweis für dich: Referenzmass für Portionsgrössen — der Zeigefinger des Athleten ist ${profile.indexFingerCm} cm lang.)`
+        : "\n\n(Hinweis für dich: Es ist kein Referenzmass für Portionsgrössen hinterlegt. Falls das ein Essensfoto ist und die Menge unklar bleibt, frag kurz nach der Portionsgrösse.)";
+    const reply = await askCoach(userId, `${caption || "(Foto ohne Text geschickt)"}${hint}`, [{ data, mediaType }]);
+    await sendMessage(chatId, reply);
   } catch (err) {
-    console.error(`Telegram-Essensfoto: Analyse fehlgeschlagen für User ${userId}:`, err);
-    await sendMessage(chatId, "Die Analyse ist leider fehlgeschlagen — versuch's gleich nochmal.");
+    console.error(`Telegram-Foto: Verarbeitung fehlgeschlagen für User ${userId}:`, err);
+    await sendMessage(chatId, "Das Foto konnte ich gerade nicht verarbeiten — versuch's nochmal.");
   }
-}
-
-async function handleMealPhoto(userId: string, chatId: number, fileId: string) {
-  const profile = await getAthleteProfile(userId);
-  if (profile.indexFingerCm == null) {
-    // Erstes Foto: zwischenspeichern statt sofort zu analysieren, erst die
-    // Referenzlänge erfragen (siehe Modul-Kommentar oben).
-    await setPendingMealCalibration(userId, fileId);
-    await sendMessage(
-      chatId,
-      "Das ist dein erstes Essensfoto — bevor ich Portionsgrössen richtig einschätzen kann: wie lang ist dein Zeigefinger in cm (Fingerspitze bis zum untersten Knick)? Am besten war auf diesem Foto schon die ganze Hand mit drauf — antworte einfach mit der Zahl. Ab dem nächsten Mal reicht dann nur noch der Zeigefinger im Bild.",
-    );
-    return;
-  }
-  await analyzeAndReply(userId, chatId, fileId, profile.indexFingerCm);
-}
-
-async function handleCalibrationReply(userId: string, chatId: number, pending: PendingMealCalibration, text: string) {
-  const cm = parseFingerLengthCm(text);
-  if (cm == null) {
-    await sendMessage(chatId, 'Das habe ich nicht als Länge erkannt — schick mir einfach die Zahl in cm, z.B. "7.5".');
-    return;
-  }
-  await updateAthleteProfile(userId, { indexFingerCm: cm });
-  await clearPendingMealCalibration(userId);
-  await analyzeAndReply(userId, chatId, pending.fileId, cm);
 }
 
 export async function handleTelegramUpdate(update: TgUpdate) {
@@ -193,23 +175,15 @@ export async function handleTelegramUpdate(update: TgUpdate) {
   if (text?.startsWith("/kalibrieren")) {
     await updateAthleteProfile(userId, { indexFingerCm: null });
     await clearPendingMealCalibration(userId);
-    await sendMessage(chatId, "Kalibrierung zurückgesetzt — dein nächstes Essensfoto fragt wieder nach der Zeigefinger-Länge.");
+    await sendMessage(chatId, "Referenzmass zurückgesetzt — beim nächsten Essensfoto frage ich wieder nach der Portionsgrösse.");
     return;
   }
 
   if (msg.photo && msg.photo.length > 0) {
     // Telegram liefert dasselbe Foto in mehreren Auflösungen, kleinste
-    // zuerst — die letzte (grösste) für die Analyse verwenden.
-    await handleMealPhoto(userId, chatId, msg.photo[msg.photo.length - 1].file_id);
+    // zuerst — die letzte (grösste) verwenden.
+    await handlePhoto(userId, chatId, msg.photo[msg.photo.length - 1].file_id, msg.caption ?? "");
     return;
-  }
-
-  if (text) {
-    const pending = await getPendingMealCalibration(userId);
-    if (pending) {
-      await handleCalibrationReply(userId, chatId, pending, text);
-      return;
-    }
   }
 
   if (!text) return;
