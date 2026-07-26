@@ -19,6 +19,7 @@ import { WATCH_PUSH_TOOL, executeWatchPushTool, type WatchPushToolInput } from "
 import { SETTINGS_TOOL, executeSettingsTool, type SettingsToolInput } from "./settingsTool";
 import { LIVE_GARMIN_TOOL, executeLiveGarminTool, type LiveGarminToolInput } from "./liveGarminTool";
 import { MEAL_LOG_TOOL, executeMealTool, type MealToolInput } from "./mealTool";
+import { FRAMEWORK_TOOL, executeFrameworkTool, type FrameworkToolInput } from "./frameworkTool";
 
 export const COACH_TOOLS: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
@@ -28,6 +29,7 @@ export const COACH_TOOLS: Anthropic.Tool[] = [
   SETTINGS_TOOL,
   LIVE_GARMIN_TOOL,
   MEAL_LOG_TOOL,
+  FRAMEWORK_TOOL,
 ];
 
 // Bittet um die Schlussantwort, NACHDEM Werkzeuge gelaufen sind.
@@ -86,6 +88,9 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === MEAL_LOG_TOOL.name) {
       return await executeMealTool(userId, toolUse.input as MealToolInput);
+    }
+    if (toolUse.name === FRAMEWORK_TOOL.name) {
+      return await executeFrameworkTool(userId, toolUse.input as FrameworkToolInput);
     }
     return `Unbekanntes Tool "${toolUse.name}" — nichts unternommen.`;
   } catch (err) {

@@ -1,4 +1,4 @@
-import {
+﻿import {
   getCocktail,
   hasStrengthSlot,
   LEVELS,
@@ -20,7 +20,7 @@ import {
 import ResetCoachButton from "@/components/ResetCoachButton";
 import SubmitButton from "@/components/SubmitButton";
 
-export const metadata = { title: "Profil — AI-Coach" };
+export const metadata = { title: "Profil â€” AI-Coach" };
 
 const priorityStyle: Record<RacePriority, string> = {
   A: "bg-rose-500/15 text-rose-700 dark:text-rose-400",
@@ -57,10 +57,10 @@ export default async function ProfilPage({
       <header>
         <h1 className="text-xl font-semibold">Dein Profil</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          Sportart und Level bestimmen, wie dein Coach Zonen, Trainingsinhalte, Tapering und Ernährung
-          herleitet — basierend auf dem{" "}
+          Sportart und Level bestimmen, wie dein Coach Zonen, Trainingsinhalte, Tapering und ErnÃ¤hrung
+          herleitet â€” basierend auf dem{" "}
           <a
-            href="https://github.com/GarminBot/Project-X/blob/main/docs/TRAININGSWISSENSCHAFT.md"
+            href="https://github.com/GarminBot/Project-X/blob/main/web/docs/TRAININGSWISSENSCHAFT.md"
             target="_blank"
             rel="noreferrer"
             className="underline hover:text-emerald-600 dark:hover:text-emerald-400"
@@ -76,13 +76,13 @@ export default async function ProfilPage({
           {decodeURIComponent(error)
             .split(" | ")
             .map((line, i) => (
-              <p key={i}>⚠️ {line}</p>
+              <p key={i}>âš ï¸ {line}</p>
             ))}
         </div>
       )}
       {saved && !error && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-400">
-          ✓ Gespeichert.
+          âœ“ Gespeichert.
         </div>
       )}
 
@@ -106,7 +106,7 @@ export default async function ProfilPage({
                 />
                 <span>
                   {s.label}
-                  {s.evidenceNote && <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">•</span>}
+                  {s.evidenceNote && <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">â€¢</span>}
                 </span>
               </label>
             ))}
@@ -139,7 +139,7 @@ export default async function ProfilPage({
 
         <fieldset className="space-y-3">
           <legend className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-            Über dich
+            Ãœber dich
           </legend>
           <div>
             <label className="mb-1 block text-xs text-zinc-500">Saisonziel</label>
@@ -152,11 +152,11 @@ export default async function ProfilPage({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs text-zinc-500">Wohnort (für Wetter)</label>
+              <label className="mb-1 block text-xs text-zinc-500">Wohnort (fÃ¼r Wetter)</label>
               <input
                 name="city"
                 defaultValue={profile.city}
-                placeholder="Zürich"
+                placeholder="ZÃ¼rich"
                 className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
               />
             </div>
@@ -177,7 +177,7 @@ export default async function ProfilPage({
               name="constraints"
               defaultValue={profile.constraints}
               rows={2}
-              placeholder="z.B. Bürojob, wenig Zeit unter der Woche, Knie war früher empfindlich"
+              placeholder="z.B. BÃ¼rojob, wenig Zeit unter der Woche, Knie war frÃ¼her empfindlich"
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
             />
           </div>
@@ -197,25 +197,25 @@ export default async function ProfilPage({
           type="submit"
           className="rounded-full bg-emerald-600 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
         >
-          Übernehmen
+          Ãœbernehmen
         </button>
       </form>
 
       <section className="rounded-2xl border border-surface-border bg-surface p-5">
         <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-          Was der Coach über dich weiss
+          Was der Coach Ã¼ber dich weiss
         </h2>
         <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
-          Sein Gedächtnis — einzelne Einträge, die du jederzeit ergänzen oder einzeln wieder löschen
+          Sein GedÃ¤chtnis â€” einzelne EintrÃ¤ge, die du jederzeit ergÃ¤nzen oder einzeln wieder lÃ¶schen
           kannst.
         </p>
 
-        {/* Die Roh-Einträge sind lang (v.a. eingelesene PDFs) und schoben alles
+        {/* Die Roh-EintrÃ¤ge sind lang (v.a. eingelesene PDFs) und schoben alles
             Bearbeitbare weit nach unten. Deshalb eingeklappt: natives
             <details>, damit es ohne Client-JavaScript funktioniert (diese
             Seite ist eine Server-Komponente). Der Coach nutzt im Chat ohnehin
-            nur noch die verdichtete Fassung (lib/brain.ts) — diese Liste
-            dient der Nachvollziehbarkeit und dem gezielten Löschen. */}
+            nur noch die verdichtete Fassung (lib/brain.ts) â€” diese Liste
+            dient der Nachvollziehbarkeit und dem gezielten LÃ¶schen. */}
         {memory.length > 0 ? (
           <details className="mb-4 rounded-xl border border-surface-border bg-background">
             <summary className="cursor-pointer select-none px-3 py-2 text-sm text-zinc-600 marker:text-zinc-400 dark:text-zinc-400">
@@ -229,7 +229,7 @@ export default async function ProfilPage({
                 >
                   <div className="min-w-0">
                     <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400">
-                      {sourceLabel(m.source)} · {new Date(m.createdAt).toLocaleDateString("de-CH")}
+                      {sourceLabel(m.source)} Â· {new Date(m.createdAt).toLocaleDateString("de-CH")}
                     </p>
                     <p className="whitespace-pre-wrap text-xs text-zinc-600 dark:text-zinc-400">{m.content}</p>
                   </div>
@@ -237,9 +237,9 @@ export default async function ProfilPage({
                     <button
                       type="submit"
                       className="shrink-0 text-xs text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400"
-                      aria-label="Eintrag löschen"
+                      aria-label="Eintrag lÃ¶schen"
                     >
-                      Löschen
+                      LÃ¶schen
                     </button>
                   </form>
                 </li>
@@ -259,9 +259,9 @@ export default async function ProfilPage({
               <p className="mb-2 text-[11px] text-zinc-400">
                 Aus deinen Angaben und Notizen verdichtet
                 {profile.coachBrainUpdatedAt
-                  ? ` · Stand ${new Date(profile.coachBrainUpdatedAt).toLocaleDateString("de-CH")}`
+                  ? ` Â· Stand ${new Date(profile.coachBrainUpdatedAt).toLocaleDateString("de-CH")}`
                   : ""}
-                . Wird automatisch neu erstellt, sobald sich oben etwas ändert.
+                . Wird automatisch neu erstellt, sobald sich oben etwas Ã¤ndert.
               </p>
               <p className="whitespace-pre-wrap text-xs text-zinc-600 dark:text-zinc-400">{profile.coachBrain}</p>
             </div>
@@ -271,18 +271,18 @@ export default async function ProfilPage({
         <form action={submitAthleteKnowledgeAction} className="space-y-3">
           <input type="hidden" name="returnTo" value="/profil" />
           <div>
-            <label className="mb-1 block text-xs text-zinc-500">Etwas ergänzen (optional)</label>
+            <label className="mb-1 block text-xs text-zinc-500">Etwas ergÃ¤nzen (optional)</label>
             <textarea
               name="trainingHistoryText"
               rows={3}
-              placeholder="z.B. Ich habe jetzt eine 10-km-Anmeldung, will ab jetzt strukturierter trainieren…"
+              placeholder="z.B. Ich habe jetzt eine 10-km-Anmeldung, will ab jetzt strukturierter trainierenâ€¦"
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
             />
           </div>
           <div>
             <label className="mb-1 block text-xs text-zinc-500">
-              Oder Unterlagen als PDF hochladen (optional, mehrere möglich, kein Zeichenlimit — wird
-              vollständig gelesen)
+              Oder Unterlagen als PDF hochladen (optional, mehrere mÃ¶glich, kein Zeichenlimit â€” wird
+              vollstÃ¤ndig gelesen)
             </label>
             <input
               type="file"
@@ -298,12 +298,12 @@ export default async function ProfilPage({
               name="methodologyPreference"
               defaultValue={profile.methodologyPreference}
               rows={2}
-              placeholder="z.B. Am liebsten polarisiert, dazu 1-2x/Woche Velo statt zusätzlichem Laufen. Dienstags/donnerstags Fussballtraining."
+              placeholder="z.B. Am liebsten polarisiert, dazu 1-2x/Woche Velo statt zusÃ¤tzlichem Laufen. Dienstags/donnerstags Fussballtraining."
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
             />
           </div>
           <SubmitButton
-            pendingText="Wird gespeichert…"
+            pendingText="Wird gespeichertâ€¦"
             className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
           >
             Speichern
@@ -333,7 +333,7 @@ export default async function ProfilPage({
                 type="submit"
                 className="rounded-full border border-zinc-300 px-4 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
               >
-                Zurück zum generierten Standard-Plan
+                ZurÃ¼ck zum generierten Standard-Plan
               </button>
             </form>
           </>
@@ -341,7 +341,7 @@ export default async function ProfilPage({
           <>
             <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
               Hast du einen fertigen Trainingsplan (z.B. von einem bisherigen Coach) als PDF? Egal ob mit
-              exakten Terminen oder nur Phasen/Prinzipien beschrieben — dein Coach leitet daraus einen
+              exakten Terminen oder nur Phasen/Prinzipien beschrieben â€” dein Coach leitet daraus einen
               konkreten Plan ab und richtet sich danach statt einen eigenen Standardplan zu generieren.
               Kann ein paar Sekunden dauern.
             </p>
@@ -354,7 +354,7 @@ export default async function ProfilPage({
                 className="text-sm text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-brand file:px-4 file:py-2 file:text-sm file:font-medium file:text-brand-foreground hover:file:opacity-90 dark:text-zinc-400"
               />
               <SubmitButton
-                pendingText="Wird verarbeitet…"
+                pendingText="Wird verarbeitetâ€¦"
                 className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
               >
                 Hochladen
@@ -370,14 +370,14 @@ export default async function ProfilPage({
         </summary>
         <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
           Statt selbst auf dem Dashboard nachzuschauen: der Coach schickt dir jeden Morgen von sich aus
-          eine kurze Nachricht — gestriges Training eingeordnet, heutige Empfehlung, Wetter. Verschickt
+          eine kurze Nachricht â€” gestriges Training eingeordnet, heutige Empfehlung, Wetter. Verschickt
           wird sie, sobald deine Uhr den Schlaf der Nacht fertig gemeldet hat, du also sicher wach bist.
-          Die Uhrzeit unten ist eine <strong>Untergrenze</strong>: bist du früher wach, wartet der Coach
-          trotzdem bis dahin. Lässt du das Feld leer, kommt die Nachricht direkt nach dem Aufwachen.
+          Die Uhrzeit unten ist eine <strong>Untergrenze</strong>: bist du frÃ¼her wach, wartet der Coach
+          trotzdem bis dahin. LÃ¤sst du das Feld leer, kommt die Nachricht direkt nach dem Aufwachen.
           {!hasMessenger && (
             <>
               {" "}
-              Dafür brauchst du{" "}
+              DafÃ¼r brauchst du{" "}
               <a href="/verbindungen" className="text-brand underline">
                 Telegram oder WhatsApp
               </a>{" "}
@@ -397,7 +397,7 @@ export default async function ProfilPage({
             Aktivieren
           </label>
           <label className="flex items-center gap-2 text-zinc-500">
-            Frühestens ab
+            FrÃ¼hestens ab
             <input
               type="time"
               name="morningBriefingTime"
@@ -419,7 +419,7 @@ export default async function ProfilPage({
 
       <details className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
         <summary className="mb-3 cursor-pointer select-none text-sm font-semibold uppercase tracking-wide text-zinc-500">
-          Was das für dich bedeutet
+          Was das fÃ¼r dich bedeutet
         </summary>
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -428,7 +428,7 @@ export default async function ProfilPage({
             <dd className="text-xs text-zinc-500">{phase.focus}</dd>
           </div>
           <div>
-            <dt className="text-zinc-500">Primärer Test (KPI)</dt>
+            <dt className="text-zinc-500">PrimÃ¤rer Test (KPI)</dt>
             <dd className="font-medium">{cocktail.kpi}</dd>
           </div>
           <div>
@@ -444,8 +444,8 @@ export default async function ProfilPage({
               <dt className="text-zinc-500">Kraft-Slot</dt>
               <dd className="font-medium">
                 {profile.level === "einsteiger"
-                  ? "1–2×/Woche Eigengewicht/GPP, Bewegungsqualität vor Last"
-                  : "2×/Woche Maximalkraft (3–6 Wdh.), nicht direkt vor der HIT-Einheit"}
+                  ? "1â€“2Ã—/Woche Eigengewicht/GPP, BewegungsqualitÃ¤t vor Last"
+                  : "2Ã—/Woche Maximalkraft (3â€“6 Wdh.), nicht direkt vor der HIT-Einheit"}
               </dd>
             </div>
           )}
@@ -455,7 +455,7 @@ export default async function ProfilPage({
       {races.length > 0 && (
         <details className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           <summary className="mb-3 cursor-pointer select-none text-sm font-semibold uppercase tracking-wide text-zinc-500">
-            Saisonkalender — A-B-C-Wettkämpfe ({races.length})
+            Saisonkalender â€” A-B-C-WettkÃ¤mpfe ({races.length})
           </summary>
           <ul className="space-y-2">
             {races.map((r) => {
@@ -470,7 +470,7 @@ export default async function ProfilPage({
                       </span>
                     </div>
                     <div className="text-xs text-zinc-500">
-                      {r.date} · in {days} Tagen{taper.phase !== "keiner" ? ` · ${taper.note}` : ""}
+                      {r.date} Â· in {days} Tagen{taper.phase !== "keiner" ? ` Â· ${taper.note}` : ""}
                     </div>
                   </div>
                 </li>
@@ -482,3 +482,4 @@ export default async function ProfilPage({
     </div>
   );
 }
+

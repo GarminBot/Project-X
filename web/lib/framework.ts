@@ -1,8 +1,15 @@
 // Strukturierte, prompt-taugliche Fassung des Trainings-Wissenschafts-Frameworks
-// (siehe /docs/TRAININGSWISSENSCHAFT.md — dort steht die volle Herleitung inkl.
-// Quellenangaben). Diese Datei ist bewusst die einzige Stelle, an der Sport- und
-// Level-abhängige Trainingslogik lebt — Coach-Chat, Telegram-Bot und Dashboard
-// greifen alle hier ab, damit sich niemand widerspricht.
+// (siehe web/docs/TRAININGSWISSENSCHAFT.md — dort steht die volle Herleitung
+// inkl. Quellenangaben). Diese Datei ist bewusst die einzige Stelle, an der
+// Sport- und Level-abhängige Trainingslogik lebt — Coach-Chat, Telegram-Bot und
+// Dashboard greifen alle hier ab, damit sich niemand widerspricht.
+//
+// Abschnitt 5 des Dokuments (Adaptive Steuerung) wird seit Neuestem im
+// VOLLTEXT eingebettet statt paraphrasiert: die konkreten Schwellenwerte
+// dort sind es, die den Unterschied zwischen "erwähnt Erholung" und
+// "erkennt Überlastung und handelt" ausmachen (siehe lib/frameworkDoc.ts).
+
+import { adaptiveControlSection } from "./frameworkDoc";
 
 export type Sport =
   | "laufsport"
@@ -347,6 +354,7 @@ ${strengthNote}
 
 ${raceBlock}
 
-Adaptive Steuerung: Bei negativen Recovery-Signalen (HRV-Trend, Schlaf, Ruhepuls, RPE) wird die heutige Einheit um eine Intensitätsstufe heruntergestuft (HIT→Schwelle, Schwelle→LIT, LIT→Ruhetag) statt komplett gestrichen — das Zyklus-Ziel bleibt erhalten und wird nachgeholt.
-Sicherheits-Screening: RED-S/Energieverfügbarkeit, Hydration/Elektrolyte und Overreaching/Übertrainingssyndrom sind eigenständige Themen (siehe docs/TRAININGSWISSENSCHAFT.md Abschnitte 6, 14) — bei entsprechenden Signalen nicht diagnostizieren, sondern Muster ansprechen und bei wiederholtem/kombiniertem Auftreten Rücksprache mit Sportmedizin/Ernährungsberatung empfehlen.`;
+${adaptiveControlSection()}
+
+Sicherheits-Screening: RED-S/Energieverfügbarkeit, Hydration/Elektrolyte und Overreaching/Übertrainingssyndrom sind eigenständige Themen — schlag sie bei Bedarf mit consult_framework nach (Abschnitte 6 und 14). Bei entsprechenden Signalen nicht diagnostizieren, sondern das Muster ansprechen und bei wiederholtem/kombiniertem Auftreten Rücksprache mit Sportmedizin/Ernährungsberatung empfehlen.`;
 }

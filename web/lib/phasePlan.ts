@@ -9,6 +9,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { WatchSport, WatchStep } from "@/db/schema";
+import { fullFrameworkDoc } from "./frameworkDoc";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 export type ExtractedWorkout = {
@@ -116,8 +117,15 @@ export async function generatePlanFromKnowledge(
       model: "claude-sonnet-5",
       max_tokens: 16000,
       system:
-        `Du bist ein erfahrener Trainingscoach. Erstelle aus dem gesamten Kontext über den Athleten unten (Profil, Gedächtnis-Einträge, letzte Trainings, Gesundheitsdaten/Readiness, Wettkämpfe, sportwissenschaftliches Framework) einen konkreten, datierten Trainingsplan für die nächsten 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht einen Eintrag.\n\n` +
+        `Du bist ein erfahrener Trainingscoach. Erstelle aus dem gesamten Kontext über den Athleten unten (Profil, Gedächtnis-Einträge, letzte Trainings, Gesundheitsdaten/Readiness, Wettkämpfe) einen konkreten, datierten Trainingsplan für die nächsten 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht einen Eintrag.\n\n` +
+        // Das VOLLE Referenzdokument, nicht nur die Kurzfassung: die
+        // Planerstellung läuft selten, hier zählt Vollständigkeit mehr als
+        // der Preis. Vorher plante das Modell aus einer ~15-zeiligen
+        // Zusammenfassung plus eigenem Weltwissen — genau deshalb passte der
+        // Plan nicht zum Dokument des Athleten.
+        `Verbindliche fachliche Grundlage — halte dich daran, das ist das Trainingskonzept dieses Athleten:\n<trainingswissenschaft>\n${fullFrameworkDoc()}\n</trainingswissenschaft>\n\n` +
         "Regeln:\n" +
+        "- Setze die Periodisierung, die Sport-Cocktails deiner Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemäss, sondern mit den dortigen Umfängen, Intensitäten und Verhältnissen.\n" +
         "- Nennt der Kontext feste, wiederkehrende Termine (z.B. \"Dienstag und Donnerstag Vereinstraining\") oder explizite Anweisungen, übernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.\n" +
         "- Berücksichtige die aktuelle Readiness/Erholung, letzte Trainings und anstehende Wettkämpfe (Taper!) — nicht nur generische Prinzipien.\n" +
         "- Beschreibt der Kontext nur Prinzipien oder Phasen, leite daraus konkrete Tageseinheiten ab, die zum sportwissenschaftlichen Framework passen.\n" +
