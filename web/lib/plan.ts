@@ -263,6 +263,22 @@ export async function regeneratePlanFromFullContext(
 // ist der ERWARTETE Normalfall, kein Fehler.
 export function deferPlanRegeneration(userId: string, source: string, forcePush = false): void {
   after(async () => {
+    // Den VERSUCH sofort protokollieren, bevor irgendetwas schiefgehen kann.
+    // Ohne das sah /plan nach einem verpufften Hintergrund-Lauf weiterhin den
+    // letzten ERFOLG von vor Tagen — der Athlet konnte also nicht erkennen,
+    // dass seine Anweisung nie angekommen ist (live genau so passiert: der
+    // Coach kündigte eine Umplanung an, plan_last_regenerated_at blieb drei
+    // Tage alt, kein Fehler). Die eigentliche Neuplanung überschreibt diesen
+    // Eintrag gleich darauf mit Erfolg oder konkretem Fehler.
+    try {
+      await recordRegenerationOutcome(
+        userId,
+        "Neuplanung wurde angestossen, ist aber (noch) nicht zurückgekommen. Bleibt diese Meldung stehen, hat der Hintergrund-Lauf nicht funktioniert — gezielte Änderungen macht der Coach im Chat zuverlässiger direkt.",
+      );
+    } catch {
+      // Reine Buchführung — darf den Dispatch nie verhindern.
+    }
+
     try {
       // Reihenfolge bewusst: APP_URL (falls vom Nutzer korrekt in Vercels
       // Env-Vars gesetzt) zuerst, sonst Vercels EIGENE, immer automatisch
