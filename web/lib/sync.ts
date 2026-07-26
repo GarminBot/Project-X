@@ -12,7 +12,7 @@
 
 import type { InferSelectModel } from "drizzle-orm";
 import type { healthMetrics } from "@/db/schema";
-import { groupLikelyDuplicateActivities } from "./analyticsShaping";
+import { formatPace, groupLikelyDuplicateActivities } from "./analyticsShaping";
 import type { PlanDay } from "./planner";
 import { getExtendedPlan } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
@@ -205,9 +205,10 @@ function describeCompletedWorkout(
   // Zahl, an der der Coach die Intensität festmacht.
   const pace = activity.avgPaceMinPerKm ?? (activity.distanceKm > 0 && activity.durationMin > 0 ? activity.durationMin / activity.distanceKm : null);
   if (pace) {
-    const min = Math.floor(pace);
-    const sec = Math.round((pace - min) * 60);
-    lines.push(`- Ø Pace: ${min}:${String(sec).padStart(2, "0")} min/km${activity.avgPaceMinPerKm == null ? " (aus Distanz/Dauer berechnet)" : ""}`);
+    // formatPace statt eigener Rechnung: die naive Variante
+    // (Math.round((pace-min)*60)) liefert bei z.B. 5.995 min/km "5:60" — genau
+    // der Fehler, der in Session 10 schon einmal auf /analytics steckte.
+    lines.push(`- Ø Pace: ${formatPace(pace)}${activity.avgPaceMinPerKm == null ? " (aus Distanz/Dauer berechnet)" : ""}`);
   }
 
   const dayHealth = healthDays.find((h) => h.date === activity.date);
@@ -331,7 +332,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     // Kritischer Schritt SOFORT nach dem (bereits bezahlten) Claude-Aufruf,
     // NOCH VOR Zustellung/Chatverlauf: schlägt Telegram/WhatsApp oder das
     // Speichern danach fehl, darf das NICHT dazu führen, dass exakt dieselbe
-    // Anfrage beim nächsten Cron-Tick (alle 15 Min., bis zu 2 Tage Rückblick
+    // Anfrage beim nächsten Cron-Tick (alle 10 Min., bis zu 2 Tage Rückblick
     // — siehe getUncoachedRecentActivities) erneut voll abgerechnet wird.
     // Genau diese Kopplung war die Hauptursache der unerwartet hohen Kosten.
     // ALLE Aktivitäten der Gruppe markieren, nicht nur die primäre — sonst

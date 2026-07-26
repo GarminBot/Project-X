@@ -26,7 +26,7 @@ import {
   getRaces,
   updateAthleteProfile,
 } from "./repo";
-import { todayRangeZurich } from "./time";
+import { lastDaysZurich, zurichDayKey } from "./time";
 
 export type NutritionTotals = { calories: number; carbs: number; protein: number; fat: number; entries: number };
 export type DayTotals = { date: string; totals: NutritionTotals };
@@ -52,32 +52,21 @@ function add(a: NutritionTotals, m: { calories: number; carbs: number; protein: 
   };
 }
 
-// Kalendertag in Europe/Zurich für einen Zeitstempel — damit eine Mahlzeit um
-// 23:30 auch wirklich auf den heutigen Tag zählt und nicht per UTC auf morgen.
-function zurichDay(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-}
-
 export async function getNutritionSummary(userId: string): Promise<NutritionSummary> {
-  const { start: todayStart, end: todayEnd } = todayRangeZurich();
   // Woche = die letzten 7 Kalendertage einschliesslich heute.
-  const weekStart = new Date(todayStart.getTime() - 6 * 24 * 3600_000);
+  const { days: dayKeys, start, end } = lastDaysZurich(7);
 
-  const [profile, meals] = await Promise.all([getAthleteProfile(userId), getMealsForRange(userId, weekStart, todayEnd)]);
+  const [profile, meals] = await Promise.all([getAthleteProfile(userId), getMealsForRange(userId, start, end)]);
 
-  const byDay = new Map<string, NutritionTotals>();
-  for (let i = 0; i < 7; i++) {
-    byDay.set(zurichDay(new Date(weekStart.getTime() + i * 24 * 3600_000)), { ...EMPTY });
-  }
+  const byDay = new Map<string, NutritionTotals>(dayKeys.map((d) => [d, { ...EMPTY }]));
   let week = { ...EMPTY };
   for (const m of meals) {
-    const day = zurichDay(new Date(m.createdAt));
+    const day = zurichDayKey(new Date(m.createdAt));
     byDay.set(day, add(byDay.get(day) ?? { ...EMPTY }, m));
     week = add(week, m);
   }
 
-  const todayKey = zurichDay(todayStart);
-  const today = byDay.get(todayKey) ?? { ...EMPTY };
+  const today = byDay.get(dayKeys[dayKeys.length - 1]) ?? { ...EMPTY };
   const targets = profile.nutritionTargets ?? null;
 
   return {

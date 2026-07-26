@@ -23,7 +23,32 @@ export function currentHourZurich(): number {
 // für Abfragen gegen timestamp-Spalten (z.B. meals.createdAt), die selbst
 // keine Zeitzone im Datum tragen wie activities.date (ISO-Text).
 export function todayRangeZurich(): { start: Date; end: Date } {
-  const iso = todayIsoZurich();
+  return dayRangeZurich(todayIsoZurich());
+}
+
+// Kalendertag eines beliebigen Zeitpunkts in Europe/Zurich — damit eine
+// Mahlzeit um 23:30 auf dem richtigen Tag landet und nicht per UTC auf dem
+// nächsten.
+export function zurichDayKey(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+// Die letzten n Kalendertage in Europe/Zurich (ältester zuerst, heute zuletzt)
+// plus die passenden UTC-Instants für eine DB-Abfrage. Die Tagesliste entsteht
+// über reine Datums-Arithmetik (Date.UTC auf Jahr/Monat/Tag), NICHT über
+// "minus n × 24 Stunden": an den beiden Zeitumstellungen im Jahr ist ein
+// Kalendertag 23 bzw. 25 Stunden lang, und die 24-Stunden-Variante hätte dort
+// einen Tag übersprungen und einen doppelt gezählt.
+export function lastDaysZurich(n: number): { days: string[]; start: Date; end: Date } {
+  const [y, m, d] = todayIsoZurich().split("-").map(Number);
+  const days: string[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    days.push(new Date(Date.UTC(y, m - 1, d - i)).toISOString().slice(0, 10));
+  }
+  return { days, start: dayRangeZurich(days[0]).start, end: dayRangeZurich(days[days.length - 1]).end };
+}
+
+export function dayRangeZurich(iso: string): { start: Date; end: Date } {
   // Europe/Zurich ist UTC+1 (Winter) oder UTC+2 (Sommer) — anstatt den Offset
   // selbst zu berechnen, nutzen wir denselben Intl-Formatter rückwärts: ein
   // um Mitternacht UTC konstruiertes Datum in Zurich-Feldern ausgelesen und

@@ -39,12 +39,17 @@ export const maxDuration = 60;
 // nichts protokolliert.
 const TIME_BUDGET_MS = 45_000;
 
+// Ersatz-Uhrzeit für Athleten OHNE schlaffähiges Gerät, die auch keine
+// Uhrzeit gesetzt haben: für sie gibt es kein Aufwach-Signal, ohne Untergrenze
+// käme das Briefing beim ersten Cron-Tick nach Mitternacht.
+const FALLBACK_HOUR_WITHOUT_WAKE_SIGNAL = 7;
+
 // Leeres/ungültiges Feld = keine Untergrenze (sofort nach dem Aufwachen).
-function earliestHour(value: string | null | undefined): number {
+function earliestHour(value: string | null | undefined): number | null {
   const raw = (value ?? "").trim();
-  if (!raw) return 0;
+  if (!raw) return null;
   const hour = Number(raw.split(":")[0]);
-  return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : 0;
+  return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : null;
 }
 
 export async function GET(req: Request) {
@@ -73,18 +78,22 @@ export async function GET(req: Request) {
     }
 
     try {
-      // 1. Untergrenze aus der Profileinstellung.
-      if (currentHour < earliestHour(profile.morningBriefingTime)) {
+      const configuredHour = earliestHour(profile.morningBriefingTime);
+      const wakeSignalPossible = await hasEverReportedSleep(profile.userId);
+
+      // 1. Untergrenze: die eingestellte Uhrzeit. Ohne Uhrzeit UND ohne
+      // Aufwach-Signal gäbe es gar kein Kriterium — dann greift eine
+      // vernünftige Morgenstunde, statt um 00:05 zu schreiben.
+      const floor = configuredHour ?? (wakeSignalPossible ? 0 : FALLBACK_HOUR_WITHOUT_WAKE_SIGNAL);
+      if (currentHour < floor) {
         skippedTooEarly++;
         continue;
       }
 
       // 2. Aufwach-Signal, sofern das Gerät überhaupt Schlaf meldet.
-      if (await hasEverReportedSleep(profile.userId)) {
-        if (!(await hasSleepDataForDate(profile.userId, todayIso))) {
-          skippedWaitingForSleep++;
-          continue;
-        }
+      if (wakeSignalPossible && !(await hasSleepDataForDate(profile.userId, todayIso))) {
+        skippedWaitingForSleep++;
+        continue;
       }
 
       const result = await sendMorningBriefing(profile.userId, todayIso);
