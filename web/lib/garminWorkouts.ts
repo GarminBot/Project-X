@@ -24,8 +24,9 @@ import type { GarminConnectSDK } from "garmin-connect-sdk";
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { restoreGarminSession } from "./garminConnect";
-import { getPlannedWorkouts, updateWatchPushResult } from "./repo";
+import { getAthleteProfile, getPlannedWorkouts, saveWatchPlan, updateWatchPushResult } from "./repo";
 import { todayIsoZurich } from "./time";
+import { ensureWatchPlan } from "./watchStepGen";
 
 // Garmins Pace-Ziele sind Geschwindigkeit (m/s), unsere WatchStepTarget-Werte
 // sind Min/km (verständlicher für den Coach beim Formulieren) — schnelleres
@@ -199,18 +200,76 @@ async function pushWorkoutWithSdk(
   }
 }
 
-// Manueller Einzel-Push — von /plan (regeneratePlanFromFullContext-Button je
-// Zeile) und vom Coach-Tool (lib/watchPushTool.ts) genutzt.
+// Beschafft die Schrittfolge einer Zeile: entweder die gespeicherte, oder eine
+// frisch erzeugte (lib/watchStepGen.ts). Erzeugte wird sofort zurueck in die
+// Zeile geschrieben, damit ein zweiter Push nichts mehr kostet.
+//
+// Seit die Plan-Erstellung die Schritte nicht mehr im Voraus fuer alle 14 Tage
+// mitliefert (sie waren gemessen rund die Haelfte des erzeugten JSON und
+// haben den Aufruf ueber Vercels 60-Sekunden-Deckel getrieben), ist das der
+// Ort, an dem sie entstehen. Vorteil nebenbei: auch eine Einheit aus der
+// zweiten Woche laesst sich pushen, sobald der Athlet will.
+async function resolveWatchPlan(
+  userId: string,
+  row: { id: string; title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null },
+): Promise<{ ok: true; watchPlan: WatchPlan } | { ok: false; error: string }> {
+  const resolved = await ensureWatchPlan(row, await describeThresholds(userId));
+  if (!resolved.ok) {
+    await updateWatchPushResult(row.id, { watchStatus: "push_failed", watchPushError: resolved.error });
+    return resolved;
+  }
+  if (resolved.erzeugt) {
+    try {
+      await saveWatchPlan(row.id, resolved.watchPlan);
+    } catch (err) {
+      // Nicht speichern zu koennen ist kein Grund, den Push zu verweigern —
+      // beim naechsten Mal wird die Struktur eben erneut erzeugt.
+      console.error(`resolveWatchPlan: Speichern der Uhr-Struktur fehlgeschlagen für ${row.id}:`, err);
+    }
+  }
+  return { ok: true, watchPlan: resolved.watchPlan };
+}
+
+// Kurzfassung der Leistungsschwellen fuer den Struktur-Generator, damit
+// Zielbereiche auf echten Werten beruhen statt geraten zu werden.
+async function describeThresholds(userId: string): Promise<string> {
+  const s = (await getAthleteProfile(userId)).performanceSettings;
+  if (!s) return "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";
+  const zeilen = [
+    s.ftpWatts ? `FTP Rad: ${s.ftpWatts} W` : null,
+    s.lthrRide ? `LTHR Rad: ${s.lthrRide} bpm` : null,
+    s.lthrRun ? `LTHR Lauf: ${s.lthrRun} bpm` : null,
+    s.strydCpWatts ? `Stryd Critical Power Lauf: ${s.strydCpWatts} W` : null,
+    s.thresholdPaceMinPerKm ? `Schwellenpace Lauf: ${s.thresholdPaceMinPerKm} min/km` : null,
+    s.preferPowerTargets ? "Watt-Ziele bevorzugen, wo die passende Schwelle bekannt ist." : null,
+  ].filter(Boolean);
+  return zeilen.length > 0 ? zeilen.join("\n") : "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";
+}
+
+// Manueller Einzel-Push — von /plan (Button je Zeile) und vom Coach-Tool
+// (lib/watchPushTool.ts) genutzt.
 export async function pushWorkoutToWatch(
   userId: string,
-  workout: { id: string; title: string; date: string; watchPlan: WatchPlan },
+  workout: {
+    id: string;
+    title: string;
+    detail: string;
+    date: string;
+    watchEligible: boolean;
+    watchPlan: WatchPlan | null;
+  },
 ): Promise<WatchPushResult> {
+  // Struktur ZUERST beschaffen: schlaegt das fehl, brauchen wir gar keine
+  // Garmin-Sitzung aufzubauen.
+  const resolved = await resolveWatchPlan(userId, workout);
+  if (!resolved.ok) return { ok: false, error: resolved.error };
+
   const restored = await restoreGarminSession(userId);
   if ("error" in restored) {
     await updateWatchPushResult(workout.id, { watchStatus: "push_failed", watchPushError: restored.error });
     return { ok: false, error: restored.error };
   }
-  return pushWorkoutWithSdk(restored.sdk, workout);
+  return pushWorkoutWithSdk(restored.sdk, { ...workout, watchPlan: resolved.watchPlan });
 }
 
 // Entfernt ein Workout wieder von der Uhr (unschedule + delete) und setzt den
@@ -294,7 +353,7 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
 
   const workouts = await getPlannedWorkouts(userId);
   const eligible = workouts.filter(
-    (w) => w.watchEligible && w.watchPlan && w.date >= today && w.date <= endIso && w.watchStatus !== "pushed",
+    (w) => w.watchEligible && w.date >= today && w.date <= endIso && w.watchStatus !== "pushed",
   );
   if (eligible.length === 0) return;
 
@@ -306,9 +365,38 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     return;
   }
 
+  // Schwellen einmal fuer alle Einheiten holen, nicht pro Zeile.
+  const thresholds = await describeThresholds(userId);
+  // Eigenes Zeitbudget: pro Einheit kommen jetzt ggf. ein Struktur-Aufruf
+  // (3-5 s) und zwei Garmin-Requests dazu. Wer nicht mehr drankommt, bleibt
+  // "bereit für die Uhr" — der Athlet kann ihn einzeln pushen, und der
+  // nächste Durchlauf holt ihn ohnehin nach (die erzeugte Struktur ist dann
+  // schon gespeichert und kostet nichts mehr).
+  const startedAt = Date.now();
+  const BUDGET_MS = 40_000;
   for (const w of eligible) {
-    if (!w.watchPlan) continue;
-    const result = await pushWorkoutWithSdk(restored.sdk, { id: w.id, title: w.title, date: w.date, watchPlan: w.watchPlan });
+    if (Date.now() - startedAt > BUDGET_MS) {
+      console.warn(`pushEligibleWorkoutsToWatch: Zeitbudget erreicht, ${eligible.length} Einheiten nicht alle gepusht.`);
+      break;
+    }
+    const resolved = await ensureWatchPlan(w, thresholds);
+    if (!resolved.ok) {
+      await updateWatchPushResult(w.id, { watchStatus: "push_failed", watchPushError: resolved.error });
+      continue;
+    }
+    if (resolved.erzeugt) {
+      try {
+        await saveWatchPlan(w.id, resolved.watchPlan);
+      } catch (err) {
+        console.error(`pushEligibleWorkoutsToWatch: Speichern der Uhr-Struktur fehlgeschlagen für ${w.id}:`, err);
+      }
+    }
+    const result = await pushWorkoutWithSdk(restored.sdk, {
+      id: w.id,
+      title: w.title,
+      date: w.date,
+      watchPlan: resolved.watchPlan,
+    });
     if (!result.ok && result.rateLimited) break;
   }
 }

@@ -30,11 +30,20 @@ import { todayIsoZurich } from "@/lib/time";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-// Eine Neuplanung dauert ~30 s. Mehr als zwei pro Tick passen nicht sicher in
-// die 60 s — der Rest kommt beim nächsten Durchlauf dran (älteste zuerst,
-// siehe getUserIdsForPlanReview), niemand bleibt dauerhaft liegen.
-const MAX_REGENERATIONS_PER_RUN = 2;
-const TIME_BUDGET_MS = 50_000;
+// GENAU EINE Neuplanung pro Aufruf.
+//
+// Vorher standen hier zwei — eine Fehlrechnung: eine einzelne Neuplanung
+// belegt fast das gesamte 60-Sekunden-Budget (der Modellaufruf allein hat live
+// 58,3 Sekunden gebraucht, bevor Vercel die Function abgeschossen hat). Zwei
+// nacheinander konnten nie passen; die zweite wäre garantiert mitten im
+// Modellaufruf abgeschnitten worden — ohne Fehlermeldung, weil ein harter
+// Vercel-Timeout kein try/catch auslöst. Der Rest kommt beim nächsten Tick
+// dran (älteste zuerst, siehe getUserIdsForPlanReview), niemand bleibt
+// dauerhaft liegen: der Workflow läuft alle 4 Stunden.
+const MAX_REGENERATIONS_PER_RUN = 1;
+// Nur für die Prüf-Schleife VOR der Neuplanung. Die Neuplanung selbst bringt
+// ihre eigene Frist mit (lib/phasePlan.ts PLAN_CALL_DEADLINE_MS).
+const CHECK_BUDGET_MS = 12_000;
 
 export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) {
@@ -49,7 +58,7 @@ export async function GET(req: Request) {
   let checked = 0;
 
   for (const userId of userIds) {
-    if (regenerated.length >= MAX_REGENERATIONS_PER_RUN || Date.now() - startedAt > TIME_BUDGET_MS) break;
+    if (regenerated.length >= MAX_REGENERATIONS_PER_RUN || Date.now() - startedAt > CHECK_BUDGET_MS) break;
 
     try {
       const profile = await getAthleteProfile(userId);

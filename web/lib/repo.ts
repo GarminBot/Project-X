@@ -614,6 +614,9 @@ export async function setPlannedWorkout(
   const status = date === today ? "heute" : "geplant";
   const watchPlan = values.watchPlan ?? null;
   const watchFields = {
+    // Uhr-tauglich schon dann, wenn die Sportart feststeht — die Schrittfolge
+    // (watchPlan.steps) darf leer sein und entsteht beim Push
+    // (lib/watchStepGen.ts).
     watchEligible: watchPlan != null,
     watchPlan,
     watchStatus: watchPlan != null ? "pending_approval" : "none",
@@ -693,6 +696,13 @@ export async function prunePlannedWorkoutsBefore(userId: string, beforeIso: stri
   await db
     .delete(plannedWorkouts)
     .where(and(eq(plannedWorkouts.userId, userId), lt(plannedWorkouts.date, beforeIso)));
+}
+
+// Schreibt eine erst beim Push erzeugte Uhr-Struktur zurueck in die Zeile
+// (lib/watchStepGen.ts) — ein zweiter Push derselben Einheit kostet dann
+// nichts mehr.
+export async function saveWatchPlan(id: string, watchPlan: WatchPlan) {
+  await db.update(plannedWorkouts).set({ watchPlan }).where(eq(plannedWorkouts.id, id));
 }
 
 // Setzt das Ergebnis eines Watch-Push-Versuchs (manuell auf /plan, automatisch

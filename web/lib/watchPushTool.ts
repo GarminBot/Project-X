@@ -50,14 +50,19 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
       : `Entfernen von der Uhr fehlgeschlagen: ${result.error}`;
   }
 
-  if (!workout.watchEligible || !workout.watchPlan) {
-    return `"${workout.title}" (${date}) hat keine Uhr-Struktur — entweder ist es ein Ruhetag/fest verankerter externer Termin (dann gehört es nicht auf die Uhr), oder die Einheit wurde ohne Uhr-Struktur angelegt: dann setze sie per edit_planned_workouts mit watchEligible/watchSport/watchSteps neu (jede Trainingsart ist möglich, z.B. sport 'strength' für Kraft/Core, 'cardio', 'hiit', 'yoga', 'rowing') und pushe danach erneut.`;
+  // Die Schrittfolge muss NICHT vorliegen — sie wird beim Push aus dem
+  // detail-Text erzeugt, falls sie fehlt (lib/watchStepGen.ts). Geprüft wird
+  // nur noch, ob die Einheit überhaupt aufs Handgelenk gehört.
+  if (!workout.watchEligible) {
+    return `"${workout.title}" (${date}) gehört nicht auf die Uhr — es ist ein Ruhetag oder ein fest verankerter externer Termin. Soll es doch dorthin, setz den Tag per edit_planned_workouts mit watchEligible und passendem watchSport neu (jede Trainingsart ist möglich, z.B. 'strength' für Kraft/Core, 'cardio', 'hiit', 'yoga', 'rowing').`;
   }
 
   const result = await pushWorkoutToWatch(userId, {
     id: workout.id,
     title: workout.title,
+    detail: workout.detail,
     date: workout.date,
+    watchEligible: workout.watchEligible,
     watchPlan: workout.watchPlan,
   });
   return result.ok

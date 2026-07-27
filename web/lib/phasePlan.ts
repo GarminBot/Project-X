@@ -8,9 +8,9 @@
 // orientiert am sportwissenschaftlichen Framework.
 
 import Anthropic from "@anthropic-ai/sdk";
-import type { WatchSport, WatchStep } from "@/db/schema";
+import type { WatchSport } from "@/db/schema";
 import { fullFrameworkDoc } from "./frameworkDoc";
-import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
+import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 
 export type ExtractedWorkout = {
   date: string;
@@ -22,13 +22,12 @@ export type ExtractedWorkout = {
   // Vereinstraining ("Fussballtraining (fix)") oder ein Ruhetag ist nie
   // eligible; JEDE selbst designte Einheit dagegen schon, unabhängig von der
   // Trainingsart (Lauf/Rad/Schwimmen genauso wie Kraft, Cardio, HIIT, Yoga,
-  // Rudern — siehe WATCH_SPORTS in db/schema.ts). watchSteps bildet ein
-  // ECHTES strukturiertes Garmin-Workout nach (Warmup, ggf. wiederholter
-  // Hauptsatz, Cooldown; durchgehende Einheiten wie ein Longrun dürfen ein
-  // einzelner Schritt sein).
+  // Rudern — siehe WATCH_SPORTS in db/schema.ts).
+  //
+  // Die eigentliche Schrittfolge entsteht NICHT mehr hier, sondern erst beim
+  // Push (lib/watchStepGen.ts) — siehe dort für die Begründung.
   watchEligible: boolean;
   watchSport?: WatchSport;
-  watchSteps?: WatchStep[];
 };
 export type PlanPhase = { label: string; focus: string };
 export type MacroOutlookWeek = { weekOffset: number; label: string; focus: string };
@@ -49,13 +48,14 @@ const PLAN_SCHEMA = {
           day: { type: "string", description: "Wochentag als Kürzel: Mo, Di, Mi, Do, Fr, Sa oder So" },
           title: { type: "string", description: "Kurztitel der Einheit, z.B. 'Schwelleneinheit' oder 'Ruhetag'" },
           detail: { type: "string", description: "Konkrete Ausführung (Umfang, Intensität, Struktur)" },
-          // Geteilt mit lib/planEditTool.ts (lib/watchStepSchema.ts), damit
-          // beide Wege exakt dieselbe Uhr-Struktur erzeugen. Vorher als
-          // $defs/$ref formuliert — die geteilten Konstanten erzeugen als
-          // wiederverwendete Objektreferenzen dieselbe Struktur inline.
+          // NUR die Entscheidung "gehört aufs Handgelenk?" plus die
+          // Trainingsart — die eigentliche Schrittfolge entsteht erst beim
+          // Push (lib/watchStepGen.ts). Sie machte gemessen 48-68 % des
+          // erzeugten JSON aus und war für dreizehn von vierzehn Tagen
+          // umsonst; zusammen mit rund 36'000 Input-Tokens sprengte dieser
+          // eine Aufruf dadurch Vercels 60-Sekunden-Deckel.
           watchEligible: WATCH_ELIGIBLE_SCHEMA,
           watchSport: WATCH_SPORT_SCHEMA,
-          watchSteps: WATCH_STEPS_ARRAY_SCHEMA,
         },
         required: ["date", "day", "title", "detail", "watchEligible"],
         additionalProperties: false,
@@ -97,6 +97,17 @@ const PLAN_SCHEMA = {
 // auch der Chat sieht, damit die Planung nicht isoliert von allem anderen
 // passiert, was der Coach über den Athleten weiss (Garmin/Strava-Daten,
 // Gedächtnis-Einträge, Anweisungen etc. fliessen automatisch mit ein).
+// Eigene Frist, DEUTLICH unter Vercels 60-Sekunden-Deckel.
+//
+// Der Unterschied ist entscheidend: laeuft die Invocation in Vercels Limit,
+// wird der Prozess hart abgeschossen — kein try/catch greift, nichts wird
+// protokolliert, der Athlet sieht auf /plan gar nichts. Brechen wir dagegen
+// SELBST ab, bekommen wir einen normalen Fehler, koennen ihn festhalten und
+// anzeigen. Live beobachtet: ein Anthropic-Request lief 58,296 Sekunden und
+// endete mit 499 "Client disconnected" — das war Vercel, das uns abgeschossen
+// hat, mitten im Aufruf.
+const PLAN_CALL_DEADLINE_MS = 38_000;
+
 export async function generatePlanFromKnowledge(
   athleteContext: string,
   todayIso: string,
@@ -113,29 +124,53 @@ export async function generatePlanFromKnowledge(
     // Vercel-maxDuration-Problem (siehe lib/plan.ts deferPlanRegeneration für
     // den Hauptfix), ist aber eine sinnvolle zusätzliche Absicherung für
     // genau diesen Aufruf.
-    const stream = client.messages.stream({
+    const stream = client.messages.stream(
+      {
       model: "claude-sonnet-5",
       max_tokens: 16000,
-      system:
-        `Du bist ein erfahrener Trainingscoach. Erstelle aus dem gesamten Kontext über den Athleten unten (Profil, Gedächtnis-Einträge, letzte Trainings, Gesundheitsdaten/Readiness, Wettkämpfe) einen konkreten, datierten Trainingsplan für die nächsten 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht einen Eintrag.\n\n` +
-        // Das VOLLE Referenzdokument, nicht nur die Kurzfassung: die
-        // Planerstellung läuft selten, hier zählt Vollständigkeit mehr als
-        // der Preis. Vorher plante das Modell aus einer ~15-zeiligen
-        // Zusammenfassung plus eigenem Weltwissen — genau deshalb passte der
-        // Plan nicht zum Dokument des Athleten.
-        `Verbindliche fachliche Grundlage — halte dich daran, das ist das Trainingskonzept dieses Athleten:\n<trainingswissenschaft>\n${fullFrameworkDoc()}\n</trainingswissenschaft>\n\n` +
-        "Regeln:\n" +
-        "- Setze die Periodisierung, die Sport-Cocktails deiner Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemäss, sondern mit den dortigen Umfängen, Intensitäten und Verhältnissen.\n" +
-        "- Nennt der Kontext feste, wiederkehrende Termine (z.B. \"Dienstag und Donnerstag Vereinstraining\") oder explizite Anweisungen, übernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.\n" +
-        "- Berücksichtige die aktuelle Readiness/Erholung, letzte Trainings und anstehende Wettkämpfe (Taper!) — nicht nur generische Prinzipien.\n" +
-        "- Beschreibt der Kontext nur Prinzipien oder Phasen, leite daraus konkrete Tageseinheiten ab, die zum sportwissenschaftlichen Framework passen.\n" +
-        "- Bleib nah am Kontext — erfinde nichts, was ihm klar widerspricht.\n" +
-        "- Bestimme zusätzlich selbst, in welcher Trainingsphase/welchem Block sich der Athlet gerade befindet (currentPhase) — anhand von Trainingslast/Form (TSB), den letzten Blöcken, Zielen und Wettkampf-Nähe, NICHT anhand einer starren 4-Wochen-Rotation. label kurz (z.B. 'Regenerationswoche', 'Grundlagenblock'), focus 1-2 Sätze warum.\n" +
-        "- Skizziere in macroOutlook grob (nur Label + Fokus, keine Tagesdetails) die 3 Wochen danach, konsistent mit dieser Phase und dem, was du über Ziele/Wettkämpfe des Athleten weisst.\n" +
-        "- Für watchEligible-Einheiten: watchSteps muss ein ECHTES strukturiertes Workout sein, so wie es auf einer Sportuhr angezeigt würde. Nennt 'detail' eine Struktur wie \"45-50 Min locker, danach 6x100m Steigerungen mit vollständiger Erholung\", wird daraus exakt: ein warmup-Schritt (~45-50 Min, lockeres Ziel), ein repeat-Block (6x: interval-Schritt über 100m ohne enges Zeitziel + recovery-Schritt), optional cooldown falls genannt. Intervalle/Steigerungen/Sprints IMMER als eigene Schritte modellieren, nicht in die Gesamtdauer verrechnen; nur eine wirklich durchgehende Einheit ohne jede Struktur (Longrun, lockerer Dauerlauf) darf ein einzelner interval-Schritt über die Gesamtdauer sein.\n" +
-        "- JEDE selbst geplante Einheit ist uhr-tauglich, nicht nur Ausdauer: wähle watchSport passend zur Trainingsart (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Kraft/Core/Cardio/HIIT/Yoga modellierst du als zeitbasierte Schritte MIT description je Übung, z.B. \"3x60s Plank, 60s Pause\" als repeat(3x: [interval 1 Min 'Plank', rest 1 Min 'Pause']) — die Uhr misst dann jede Halte- und Pausenzeit; reps-basierte Übungen als realistische Zeitschätzung mit der Wiederholungszahl in der description. NICHT uhr-tauglich sind nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining).\n" +
-        "- Pro Schritt GENAU EINE Mass-Angabe: entweder durationMinutes (Zeit) ODER distanceMeters (Distanz), nie beides und nie keines von beidem.\n" +
-        "- Zielwerte (target) pro Schritt nur setzen, wenn aus den Leistungsschwellen im Kontext (FTP/LTHR/Stryd-CP/Schwellenpace) sinnvoll ableitbar — sonst weglassen (kein target-Feld). Steht dort \"Watt-Ziele bevorzugen\": bevorzuge type 'power' vor 'heart_rate'/'pace' für die jeweilige Sportart, wenn die passende Watt-Schwelle (FTP fürs Rad, Stryd-CP fürs Laufen) bekannt ist — sonst wie gehabt Puls/Pace.",
+      // ZWEI Bloecke statt eines Strings, damit der grosse, fuer ALLE
+      // Athleten und alle Aufrufe identische Teil gecacht werden kann. Vorher
+      // gab es hier gar kein Caching: rund 36'000 Input-Tokens wurden bei
+      // JEDEM Versuch komplett neu verarbeitet und voll abgerechnet, davon
+      // allein ~13'300 fuer das Referenzdokument.
+      system: [
+        {
+          type: "text",
+          // Das VOLLE Referenzdokument, nicht nur die Kurzfassung: die
+          // Planerstellung laeuft selten, hier zaehlt Vollstaendigkeit mehr
+          // als der Preis. Vorher plante das Modell aus einer ~15-zeiligen
+          // Zusammenfassung plus eigenem Weltwissen — genau deshalb passte
+          // der Plan nicht zum Dokument des Athleten.
+          text:
+            `Du bist ein erfahrener Trainingscoach und erstellst datierte Trainingsplaene.
+
+Verbindliche fachliche Grundlage — halte dich daran, das ist das Trainingskonzept dieses Athleten:
+<trainingswissenschaft>
+${fullFrameworkDoc()}
+</trainingswissenschaft>
+
+Regeln:
+- Setze die Periodisierung, die Sport-Cocktails der Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemaess, sondern mit den dortigen Umfaengen, Intensitaeten und Verhaeltnissen.
+- Nennt der Kontext feste, wiederkehrende Termine (z.B. "Dienstag und Donnerstag Vereinstraining") oder explizite Anweisungen, uebernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.
+- Beruecksichtige die aktuelle Readiness/Erholung, letzte Trainings und anstehende Wettkaempfe (Taper!) — nicht nur generische Prinzipien.
+- Steht im Kontext eine Ueberlastungs-Pruefung mit dem Ergebnis REDUZIEREN, setzt du die dort genannte Massnahme im Plan tatsaechlich um.
+- Beschreibt der Kontext nur Prinzipien oder Phasen, leite daraus konkrete Tageseinheiten ab.
+- Bleib nah am Kontext — erfinde nichts, was ihm klar widerspricht.
+- Bestimme selbst, in welcher Trainingsphase/welchem Block der Athlet gerade steht (currentPhase) — anhand von Trainingslast/Form (TSB), den letzten Bloecken, Zielen und Wettkampf-Naehe, NICHT anhand einer starren 4-Wochen-Rotation. label kurz (z.B. 'Regenerationswoche', 'Grundlagenblock'), focus 1-2 Saetze warum.
+- Skizziere in macroOutlook grob (nur Label + Fokus, keine Tagesdetails) die 3 Wochen danach.
+- watchEligible: Regelfall true fuer JEDE selbst geplante Einheit, unabhaengig von der Trainingsart — waehle watchSport passend (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining) sind false. Die Schrittfolge fuer die Uhr erzeugst du hier NICHT — sie entsteht spaeter aus deinem 'detail'-Text. Schreib 'detail' deshalb so, dass die Struktur daraus eindeutig hervorgeht (Aufwaermen, Hauptteil mit Wiederholungen und Pausen, Auslaufen — mit Dauern oder Distanzen).`,
+          cache_control: { type: "ephemeral" },
+        },
+        {
+          type: "text",
+          text:
+            `Erstelle aus dem Athletenkontext einen datierten Plan fuer 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht einen Eintrag.
+
+WICHTIG, ZWEI DETAILGRADE:
+- Tage 1-7 (ab ${todayIso}): GENAU. Vollstaendiges 'detail' mit Umfang, Intensitaet und Struktur.
+- Tage 8-14: NUR GROB. 'detail' hoechstens ein kurzer Satz (Art und ungefaehrer Umfang, z.B. "Longrun, ca. 100 Min locker"). Diese Tage werden dem Athleten ausdruecklich als grobe Vorschau angezeigt und ohnehin neu geplant, bevor sie dran sind — ausfuehrliche Beschreibungen dafuer sind verschwendet.`,
+        },
+      ],
       output_config: { format: { type: "json_schema", schema: PLAN_SCHEMA } },
       messages: [
         {
@@ -143,7 +178,11 @@ export async function generatePlanFromKnowledge(
           content: `<athleten_kontext>\n${athleteContext}\n</athleten_kontext>\n\nErstelle den 14-Tage-Plan.`,
         },
       ],
-    });
+      },
+      // Eigene Frist statt Vercels hartem Beil: laeuft sie ab, bekommen wir
+      // einen fangbaren Fehler und koennen ihn auf /plan anzeigen.
+      { signal: AbortSignal.timeout(PLAN_CALL_DEADLINE_MS) },
+    );
     const response = await stream.finalMessage();
 
     if (response.stop_reason === "refusal") {
@@ -182,6 +221,15 @@ export async function generatePlanFromKnowledge(
     return { ok: true, workouts, currentPhase, macroOutlook };
   } catch (err) {
     console.error("generatePlanFromKnowledge fehlgeschlagen:", err);
+    // Den Abbruch durch die eigene Frist beim Namen nennen — "The operation
+    // was aborted" auf /plan waere fuer den Athleten nichtssagend.
+    const aborted = err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError");
+    if (aborted) {
+      return {
+        ok: false,
+        error: `Die Planerstellung hat länger als ${Math.round(PLAN_CALL_DEADLINE_MS / 1000)} Sekunden gebraucht und wurde abgebrochen. Versuch es nochmal — bleibt es dabei, ist der Plan zu umfangreich für einen Durchgang.`,
+      };
+    }
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler bei der Planerstellung." };
   }
 }

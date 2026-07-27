@@ -91,7 +91,16 @@ export function resolveCurrentPhase(profile: PhaseProfileFields, today = todayIs
   return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), profile.level);
 }
 
-export async function getActivePlan(userId: string, profile: PhaseProfileFields): Promise<ActivePlan> {
+// preloaded: bereits geladene planned_workouts weiterreichen statt erneut zu
+// fragen. In der Planungs-Invocation wurde dieselbe Abfrage sonst dreimal
+// hintereinander gestellt (hier, in getExtendedPlan und beim Aufrufer) —
+// jedes Mal Netzwerk-Latenz zur Datenbank, in einem Zeitbudget, das ohnehin
+// zu knapp war.
+export async function getActivePlan(
+  userId: string,
+  profile: PhaseProfileFields,
+  preloaded?: Awaited<ReturnType<typeof getPlannedWorkouts>>,
+): Promise<ActivePlan> {
   // Tagesgrenzen in Europe/Zurich, nicht UTC: zwischen Mitternacht und 1 bzw.
   // 2 Uhr Ortszeit war "heute" sonst noch der Vortag — die gestrige Einheit
   // stand als heutige da, und das Modell bekam Datum UND Wochentag von
@@ -100,7 +109,7 @@ export async function getActivePlan(userId: string, profile: PhaseProfileFields)
   const endIso = shiftDateStr(today, 6);
   const currentPhase = resolveCurrentPhase(profile, today);
 
-  const custom = await getPlannedWorkouts(userId);
+  const custom = preloaded ?? (await getPlannedWorkouts(userId));
   const relevant = custom.filter((w) => w.date >= today && w.date <= endIso);
 
   if (relevant.length > 0) {
@@ -282,13 +291,18 @@ export type ExtendedPlan = ActivePlan & {
 // - macroOutlook (bis zu 4 Wochen): SEHR grob — vom Coach selbst mitgeplant
 //   (planMacroOutlook), Fallback auf die Mesozyklus-Rotation (lib/framework.ts)
 //   nur ohne jeden individuellen Plan, keine Tagesgenauigkeit
-export async function getExtendedPlan(userId: string, profile: PhaseProfileFields): Promise<ExtendedPlan> {
+export async function getExtendedPlan(
+  userId: string,
+  profile: PhaseProfileFields,
+  preloaded?: Awaited<ReturnType<typeof getPlannedWorkouts>>,
+): Promise<ExtendedPlan> {
   const today = todayIsoZurich();
-  const precise = await getActivePlan(userId, profile);
+  // Einmal laden, zweimal benutzt (hier und in getActivePlan).
+  const custom = preloaded ?? (await getPlannedWorkouts(userId));
+  const precise = await getActivePlan(userId, profile, custom);
 
   const roughStart = shiftDateStr(today, 7);
   const roughEnd = shiftDateStr(today, 13);
-  const custom = await getPlannedWorkouts(userId);
   const roughCustom = custom.filter((w) => w.date >= roughStart && w.date <= roughEnd);
   const roughIsCustom = roughCustom.length > 0;
 
@@ -365,7 +379,8 @@ export async function regeneratePlanFromFullContext(
     roughIsCustom,
     currentPhase,
     customCoverageUntil,
-  } = await getExtendedPlan(userId, profile);
+    // oldWorkouts ist dieselbe Abfrage — weiterreichen statt dreimal stellen.
+  } = await getExtendedPlan(userId, profile, oldWorkouts);
 
   const context = buildAthleteContext({
     profile,
@@ -402,6 +417,10 @@ export async function regeneratePlanFromFullContext(
   // Zeilen (und damit garminWorkoutId/garminScheduleId) löscht — sonst wären
   // sie unwiederbringlich verwaist. Best effort: ein liegen gebliebener
   // Uhr-Eintrag ist kein Grund, die Regenerierung scheitern zu lassen.
+  //
+  // Diese eine Aufräum-Runde bleibt hier, weil sie zwingend VOR dem Ersetzen
+  // laufen muss. Der viel längere Teil (das Pushen der neuen Einheiten) läuft
+  // dagegen in einer eigenen Invocation, siehe unten.
   try {
     await removeStaleWatchEntries(userId, oldWorkouts);
   } catch (err) {
@@ -419,10 +438,12 @@ export async function regeneratePlanFromFullContext(
         status: w.date === today ? "heute" : "geplant",
         note: source,
         watchEligible: w.watchEligible,
-        watchPlan:
-          w.watchEligible && w.watchSport && w.watchSteps && w.watchSteps.length > 0
-            ? { sport: w.watchSport, steps: w.watchSteps }
-            : null,
+        // Nur die Trainingsart, noch KEINE Schritte: die entstehen erst beim
+        // tatsaechlichen Push (lib/watchStepGen.ts ensureWatchPlan) und
+        // werden dort in dieselbe Zeile zurueckgeschrieben. Ein leeres
+        // steps-Array ist genau das Signal "eligible, aber noch nicht
+        // strukturiert".
+        watchPlan: w.watchEligible && w.watchSport ? { sport: w.watchSport, steps: [] } : null,
         // "pending_approval" statt "pushed", auch wenn Auto-Push aktiv ist —
         // der eigentliche Push passiert danach separat (pushEligibleWorkoutsToWatch)
         // und setzt den Status erst nach echtem Erfolg um.
@@ -457,15 +478,34 @@ export async function regeneratePlanFromFullContext(
   // weiterhin nur die Einstellung. Best effort: ein Fehlschlag hier darf die
   // Regenerierung selbst nicht rückgängig machen (der Plan-Inhalt ist
   // bereits gespeichert).
+  //
+  // NEU: nur noch ANSTOSSEN, nicht mehr hier ausführen. Der Push macht 10 bis
+  // 20 sequenzielle Garmin-Requests und erzeugt seit Neuestem pro Einheit
+  // auch noch die Schrittfolge — das sind leicht 15 bis 30 Sekunden, die
+  // bisher zusätzlich zum Modellaufruf in dieselben 60 Sekunden mussten.
+  // Der Plan ist an dieser Stelle bereits gespeichert und der Erfolg
+  // protokolliert; die Uhr-Zustände hängen ohnehin an der jeweiligen Zeile
+  // (watchStatus/watchPushError) und sind dort einzeln sichtbar.
   try {
     if (forcePush || (await getGarminAutoPush(userId))) {
-      await pushEligibleWorkoutsToWatch(userId);
+      dispatchInternal(userId, { mode: "watch" });
     }
   } catch (err) {
-    console.error(`regeneratePlanFromFullContext: Auto-Push fehlgeschlagen für User ${userId}:`, err);
+    console.error(`regeneratePlanFromFullContext: Anstoss des Uhr-Abgleichs fehlgeschlagen für User ${userId}:`, err);
   }
 
   return { ok: true };
+}
+
+// Die Garmin-Phase als eigener Schritt — aufgerufen aus der internen Route im
+// Modus "watch" (app/api/internal/plan-regenerate), also in einer eigenen
+// Invocation mit eigenem Zeitbudget.
+export async function syncPlanToWatch(userId: string): Promise<void> {
+  try {
+    await pushEligibleWorkoutsToWatch(userId);
+  } catch (err) {
+    console.error(`syncPlanToWatch fehlgeschlagen für User ${userId}:`, err);
+  }
 }
 
 // Gemeinsamer "fire in the background"-Wrapper für alle drei Auslöser
@@ -512,29 +552,41 @@ export function deferPlanRegeneration(userId: string, source: string, forcePush 
       // Reine Buchführung — darf den Dispatch nie verhindern.
     }
 
-    try {
-      // Reihenfolge bewusst: APP_URL (falls vom Nutzer korrekt in Vercels
-      // Env-Vars gesetzt) zuerst, sonst Vercels EIGENE, immer automatisch
-      // gesetzte VERCEL_URL (garantiert die echte Domain DIESES Deployments,
-      // unabhängig davon, ob APP_URL dort überhaupt konfiguriert wurde) —
-      // ein per Chat ausgelöster Regenerierungs-Versuch blieb live in
-      // Produktion nachweislich wirkungslos (kein Fehler, kein Erfolg
-      // protokolliert), ein falsch/fehlend konfiguriertes APP_URL in
-      // Vercels Umgebungsvariablen (getrennt von den GitHub-Actions-Secrets
-      // fürs Cron!) ist der wahrscheinlichste Grund. localhost nur als
-      // letzter Fallback für die lokale Entwicklung.
-      const appUrl = process.env.APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
-      await fetch(`${appUrl}/api/internal/plan-regenerate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CRON_SECRET}` },
-        body: JSON.stringify({ userId, source, forcePush }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch (err) {
-      console.error(`deferPlanRegeneration: Dispatch an /api/internal/plan-regenerate für User ${userId} fehlgeschlagen (oder erwarteter 10s-Timeout):`, err);
-    }
+    await dispatchInternal(userId, { source, forcePush });
   });
+}
+
+// Stösst die interne Route an, ohne auf ihr Ergebnis zu warten.
+//
+// Reihenfolge bewusst: APP_URL (falls vom Nutzer korrekt in Vercels Env-Vars
+// gesetzt) zuerst, sonst Vercels EIGENE, immer automatisch gesetzte
+// VERCEL_URL (garantiert die echte Domain DIESES Deployments, unabhängig
+// davon, ob APP_URL dort überhaupt konfiguriert wurde). localhost nur als
+// letzter Fallback für die lokale Entwicklung.
+//
+// Der Fetch wartet nur kurz auf den Verbindungsaufbau, nicht auf das
+// Ergebnis — ein Timeout hier ist der ERWARTETE Normalfall. Dass das
+// Grundmuster trägt, ist inzwischen belegt: bei der letzten Messung lief die
+// angestossene Invocation nachweislich 58 Sekunden weiter, lange nachdem der
+// auslösende Fetch abgebrochen war.
+function dispatchInternal(
+  userId: string,
+  payload: { source?: string; forcePush?: boolean; mode?: "plan" | "watch" },
+): Promise<void> {
+  const appUrl =
+    process.env.APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+  return fetch(`${appUrl}/api/internal/plan-regenerate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CRON_SECRET}` },
+    body: JSON.stringify({ userId, ...payload }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  }).then(
+    () => undefined,
+    (err) => {
+      console.error(`dispatchInternal (${payload.mode ?? "plan"}) für User ${userId} fehlgeschlagen (oder erwarteter Timeout):`, err);
+    },
+  );
 }
 
 async function recordRegenerationOutcome(

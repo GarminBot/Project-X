@@ -482,11 +482,15 @@ export async function deleteRaceAction(raceId: string) {
 export async function pushWorkoutToWatchAction(workoutId: string) {
   const user = await requireUser();
   const workout = await getPlannedWorkoutById(user.sub, workoutId);
-  if (workout?.watchEligible && workout.watchPlan) {
+  // Nur noch watchEligible prüfen: die Schrittfolge muss NICHT mehr vorliegen,
+  // sie wird beim Push erzeugt, falls sie fehlt (lib/watchStepGen.ts).
+  if (workout?.watchEligible) {
     await pushWorkoutToWatch(user.sub, {
       id: workout.id,
       title: workout.title,
+      detail: workout.detail,
       date: workout.date,
+      watchEligible: workout.watchEligible,
       watchPlan: workout.watchPlan,
     });
   }

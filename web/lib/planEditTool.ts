@@ -136,20 +136,23 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       const existing = await getPlannedWorkoutByDate(userId, date);
       if (existing) await bestEffortRemoveFromWatch(userId, existing);
 
-      // Uhr-tauglich nur, wenn die Struktur auch wirklich vollständig ist —
-      // watchEligible ohne Sportart/Schritte könnte nachher gar nicht
-      // gepusht werden (pushWorkoutToWatch braucht den watchPlan).
-      const watchComplete = op.watchEligible === true && !!op.watchSport && !!op.watchSteps && op.watchSteps.length > 0;
+      // Uhr-tauglich braucht nur noch die Sportart. Die Schrittfolge darf
+      // mitgeliefert werden, MUSS aber nicht — fehlt sie, entsteht sie beim
+      // Push aus dem detail-Text (lib/watchStepGen.ts). Das nimmt genau den
+      // Brocken aus dem Werkzeug-Aufruf, der ihn früher über die Token-Grenze
+      // getrieben und dadurch die ganze Änderung wirkungslos gemacht hat.
+      const eligible = op.watchEligible === true && !!op.watchSport;
+      const steps = op.watchSteps && op.watchSteps.length > 0 ? op.watchSteps : [];
       await setPlannedWorkout(userId, date, {
         day: op.day?.trim() || date,
         title: op.title.trim(),
         detail: op.detail.trim(),
-        watchPlan: watchComplete ? { sport: op.watchSport!, steps: op.watchSteps! } : null,
+        watchPlan: eligible ? { sport: op.watchSport!, steps } : null,
       });
-      if (op.watchEligible === true && !watchComplete) {
-        results.push(`${date}: "${op.title.trim()}" gesetzt — aber OHNE Uhr-Struktur (watchSport/watchSteps fehlten), daher nicht auf die Uhr pushbar.`);
+      if (op.watchEligible === true && !eligible) {
+        results.push(`${date}: "${op.title.trim()}" gesetzt — aber ohne watchSport, daher nicht auf die Uhr pushbar.`);
       } else {
-        results.push(`${date}: "${op.title.trim()}" gesetzt${watchComplete ? " (bereit für die Uhr)" : ""}.`);
+        results.push(`${date}: "${op.title.trim()}" gesetzt${eligible ? " (bereit für die Uhr)" : ""}.`);
       }
       continue;
     }

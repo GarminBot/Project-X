@@ -30,7 +30,7 @@
 // Umgebungsvariable einführen zu müssen.
 
 import { revalidatePath } from "next/cache";
-import { regeneratePlanFromFullContext } from "@/lib/plan";
+import { regeneratePlanFromFullContext, syncPlanToWatch } from "@/lib/plan";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -42,9 +42,29 @@ export async function POST(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const body = (await req.json()) as { userId?: string; source?: string; forcePush?: boolean };
-  if (!body.userId || !body.source) {
-    return new Response("userId und source erforderlich", { status: 400 });
+  const body = (await req.json()) as { userId?: string; source?: string; forcePush?: boolean; mode?: "plan" | "watch" };
+  if (!body.userId) {
+    return new Response("userId erforderlich", { status: 400 });
+  }
+
+  // ZWEI MODI IN DERSELBEN ROUTE, bewusst ohne eigenen Zustandsautomaten.
+  //
+  // "watch" ist die Garmin-Phase: alte Uhr-Termine entfernen, neue pushen.
+  // Sie lief bisher im Anschluss an die Planung in DERSELBEN Invocation und
+  // war damit ein zweiter, unabhängiger Weg ins Timeout — gemessen 10 bis 20
+  // sequenzielle Garmin-Requests plus zwei getrennte Sitzungsaufbauten, also
+  // 5 bis 19 Sekunden, die zusätzlich zum Modellaufruf ins 60-Sekunden-Budget
+  // mussten. Schlimmer noch: der Erfolg der Planung war zu diesem Zeitpunkt
+  // bereits protokolliert, ein Abbruch hier hätte also einen protokollierten
+  // Erfolg neben einer halb aktualisierten Uhr hinterlassen.
+  if (body.mode === "watch") {
+    await syncPlanToWatch(body.userId);
+    revalidatePath("/plan");
+    return Response.json({ ok: true, mode: "watch" });
+  }
+
+  if (!body.source) {
+    return new Response("source erforderlich", { status: 400 });
   }
 
   const result = await regeneratePlanFromFullContext(body.userId, body.source, body.forcePush ?? false);

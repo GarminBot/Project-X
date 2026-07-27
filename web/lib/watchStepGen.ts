@@ -1,0 +1,140 @@
+// Erzeugt die strukturierte Uhr-Form EINER Einheit — erst dann, wenn sie
+// wirklich gebraucht wird (beim Push auf die Garmin-Uhr).
+//
+// WARUM AUSGELAGERT: Die Plan-Neuerstellung erzeugte diese Strukturen bisher
+// für alle 14 Tage im Voraus, in demselben Modellaufruf. Gemessen machten sie
+// 48-68 % des gesamten erzeugten JSON aus — der mit Abstand grösste Posten.
+// Zusammen mit rund 36'000 Input-Tokens brauchte der Aufruf dadurch mehr als
+// die 60 Sekunden, die Vercel einer Function zugesteht, und wurde mitten drin
+// abgeschossen (live gemessen: 58,296 Sekunden, danach 499 "Client
+// disconnected"). Der Athlet sah davon nichts ausser einer roten Meldung.
+//
+// Und der Aufwand war grösstenteils umsonst: gepusht wird immer nur eine
+// einzelne Einheit, auf ausdrücklichen Wunsch. Für dreizehn andere Tage
+// entstand eine vollständige Schrittstruktur, die nie jemand angesehen hat.
+//
+// NEBENEFFEKT, DER ETWAS BESSER MACHT: weil die Struktur jetzt bei Bedarf
+// entsteht, ist JEDE Einheit pushbar — auch eine aus der zweiten Woche, die
+// erst später ins Sieben-Tage-Fenster rutscht. Vorher hätte genau die keine
+// Struktur mehr gehabt.
+//
+// MODELL UND REGELN BEWUSST UNVERÄNDERT: derselbe Modell-Tier wie bei der
+// Planung und die Strukturregeln wortgleich aus lib/phasePlan.ts übernommen.
+// Eine schwächere Variante hätte hier gespart, aber genau die Regression
+// riskiert, die schon einmal gemeldet wurde ("es sollte genauer sein" — aus
+// einer mehrschrittigen Einheit wurde ein einziger Block über die Gesamtdauer).
+
+import Anthropic from "@anthropic-ai/sdk";
+import type { WatchPlan, WatchSport, WatchStep } from "@/db/schema";
+import { COACH_CHAT_MODEL } from "./coach";
+import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
+
+// Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
+// gedeckelt, damit auch ein langer Kraft-Zirkel vollständig durchkommt.
+const MAX_TOKENS = 2000;
+// Deutlich unter dem 60-Sekunden-Deckel: hier laufen ggf. mehrere Workouts
+// nacheinander, und danach kommen noch die Garmin-Requests.
+const DEADLINE_MS = 20_000;
+
+// Wortgleich aus lib/phasePlan.ts übernommen. Diese Regeln sind der eigentliche
+// Wirkmechanismus, nicht das JSON-Schema: das Schema erzwingt nur die FORM
+// (Zeit oder Distanz, gültige Schritttypen), nicht die inhaltliche Struktur.
+export const WATCH_STRUCTURE_RULES =
+  "- watchSteps muss ein ECHTES strukturiertes Workout sein, so wie es auf einer Sportuhr angezeigt würde. Nennt der Text eine Struktur wie \"45-50 Min locker, danach 6x100m Steigerungen mit vollständiger Erholung\", wird daraus exakt: ein warmup-Schritt (~45-50 Min, lockeres Ziel), ein repeat-Block (6x: interval-Schritt über 100m ohne enges Zeitziel + recovery-Schritt), optional cooldown falls genannt. Intervalle/Steigerungen/Sprints IMMER als eigene Schritte modellieren, nicht in die Gesamtdauer verrechnen; nur eine wirklich durchgehende Einheit ohne jede Struktur (Longrun, lockerer Dauerlauf) darf ein einzelner interval-Schritt über die Gesamtdauer sein.\n" +
+  "- Kraft/Core/Cardio/HIIT/Yoga modellierst du als zeitbasierte Schritte MIT description je Übung, z.B. \"3x60s Plank, 60s Pause\" als repeat(3x: [interval 1 Min 'Plank', rest 1 Min 'Pause']) — die Uhr misst dann jede Halte- und Pausenzeit; reps-basierte Übungen als realistische Zeitschätzung mit der Wiederholungszahl in der description.\n" +
+  "- Pro Schritt GENAU EINE Mass-Angabe: entweder durationMinutes (Zeit) ODER distanceMeters (Distanz), nie beides und nie keines von beidem.\n" +
+  "- Zielwerte (target) pro Schritt nur setzen, wenn aus den Leistungsschwellen unten sinnvoll ableitbar — sonst weglassen (kein target-Feld). Wird dort \"Watt-Ziele bevorzugen\" genannt: bevorzuge type 'power' vor 'heart_rate'/'pace', wenn die passende Watt-Schwelle (FTP fürs Rad, Stryd-CP fürs Laufen) bekannt ist.";
+
+const STEPS_SCHEMA = {
+  type: "object",
+  properties: { steps: WATCH_STEPS_ARRAY_SCHEMA },
+  required: ["steps"],
+  additionalProperties: false,
+} as const;
+
+export type WatchStepGenResult = { ok: true; steps: WatchStep[] } | { ok: false; error: string };
+
+export async function generateWatchSteps(params: {
+  title: string;
+  detail: string;
+  sport: WatchSport;
+  /** Kurzfassung der Leistungsschwellen, damit Zielbereiche real sind statt geraten. */
+  thresholds: string;
+}): Promise<WatchStepGenResult> {
+  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
+
+  try {
+    const client = new Anthropic();
+    const stream = client.messages.stream(
+      {
+        model: COACH_CHAT_MODEL,
+        max_tokens: MAX_TOKENS,
+        system: [
+          {
+            type: "text",
+            text:
+              "Du übersetzt eine geplante Trainingseinheit in die Schrittfolge eines Garmin-Workouts. Antworte ausschliesslich über das vorgegebene Schema.\n\n" +
+              WATCH_STRUCTURE_RULES,
+            // Für alle Athleten und alle Einheiten identisch — jeder weitere
+            // Aufruf liest den Block nur noch, statt ihn neu zu bezahlen.
+            cache_control: { type: "ephemeral" },
+          },
+        ],
+        output_config: { format: { type: "json_schema", schema: STEPS_SCHEMA } },
+        messages: [
+          {
+            role: "user",
+            content:
+              `Trainingsart auf der Uhr: ${params.sport}\n` +
+              `Titel: ${params.title}\n` +
+              `Beschreibung: ${params.detail}\n\n` +
+              `Leistungsschwellen des Athleten:\n${params.thresholds}\n\n` +
+              "Erzeuge die Schrittfolge.",
+          },
+        ],
+      },
+      { signal: AbortSignal.timeout(DEADLINE_MS) },
+    );
+    const response = await stream.finalMessage();
+
+    const block = response.content.find((b) => b.type === "text");
+    const raw = block && block.type === "text" ? block.text : "";
+    if (!raw) return { ok: false, error: `Leere Antwort (stop_reason=${response.stop_reason}).` };
+
+    const parsed = JSON.parse(raw) as { steps?: WatchStep[] };
+    const steps = parsed.steps ?? [];
+    if (steps.length === 0) return { ok: false, error: "Es konnte keine Uhr-Struktur abgeleitet werden." };
+    return { ok: true, steps };
+  } catch (err) {
+    console.error(`generateWatchSteps fehlgeschlagen für "${params.title}":`, err);
+    const aborted = err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError");
+    return {
+      ok: false,
+      error: aborted
+        ? "Die Uhr-Struktur konnte nicht rechtzeitig erstellt werden — bitte nochmal versuchen."
+        : err instanceof Error
+          ? err.message
+          : "Unbekannter Fehler beim Erstellen der Uhr-Struktur.",
+    };
+  }
+}
+
+// Liefert den fertigen WatchPlan einer Zeile: entweder den bereits
+// gespeicherten, oder einen frisch erzeugten. Der Aufrufer speichert ihn
+// danach, damit ein zweiter Push nichts mehr kostet.
+export async function ensureWatchPlan(
+  row: { title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null; watchSport?: WatchSport | null },
+  thresholds: string,
+): Promise<{ ok: true; watchPlan: WatchPlan; erzeugt: boolean } | { ok: false; error: string }> {
+  if (row.watchPlan && row.watchPlan.steps?.length > 0) {
+    return { ok: true, watchPlan: row.watchPlan, erzeugt: false };
+  }
+  if (!row.watchEligible) {
+    return { ok: false, error: "Diese Einheit ist nicht für die Uhr vorgesehen (Ruhetag oder fester externer Termin)." };
+  }
+
+  const sport = row.watchSport ?? row.watchPlan?.sport ?? "other";
+  const generated = await generateWatchSteps({ title: row.title, detail: row.detail, sport, thresholds });
+  if (!generated.ok) return { ok: false, error: generated.error };
+  return { ok: true, watchPlan: { sport, steps: generated.steps }, erzeugt: true };
+}
