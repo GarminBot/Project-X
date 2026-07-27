@@ -15,7 +15,67 @@ export type ShapingActivity = {
   avgPaceMinPerKm: number | null;
 };
 
+// Reihenfolge, in der bei einer doppelt gelieferten Einheit entschieden wird,
+// welche Zeile die Grundlage bildet: das Gerät, das gemessen hat, vor dem
+// Portal, das die Datei nur weitergereicht bekommen hat.
+const MERGE_SOURCE_PRIORITY = ["Garmin", "Whoop", "Oura", "Apple Health", "Manuell", "Strava"];
+
+/**
+ * Führt dieselbe reale Einheit aus mehreren Quellen zu EINER angereicherten
+ * Zeile zusammen und ergänzt fehlende Werte, die sich rechnen lassen.
+ *
+ * WARUM: /analytics las bisher nur die Zeilen der höchstpriorisierten Quelle.
+ * Bei einem echten Konto hiess das: nur Garmin — und Garmins Listen-Endpunkt
+ * liefert weder Ø-Puls noch Pace. In der Produktions-Datenbank hatten so 35
+ * von 36 Garmin-Zeilen keine Pace, während die Strava-Kopie derselben Einheit
+ * sie in 39 von 39 Fällen hatte. Ergebnis auf der Seite: "Keine Pace-Daten für
+ * Läufe" und "Keine Aktivitäten mit Puls UND Pace gleichzeitig", obwohl beides
+ * vorlag — nur eben in der jeweils anderen Zeile.
+ *
+ * Die Pace wird zusätzlich aus Distanz und Dauer gerechnet, wenn keine Quelle
+ * sie liefert: sie steckt vollständig in diesen beiden Werten.
+ */
+export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T[]): T[] {
+  return groupLikelyDuplicateActivities(activities).map((group) => {
+    const sorted = [...group.activities].sort((a, b) => {
+      const ia = MERGE_SOURCE_PRIORITY.indexOf(a.source);
+      const ib = MERGE_SOURCE_PRIORITY.indexOf(b.source);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    const base = { ...sorted[0] };
+    for (const other of sorted.slice(1)) {
+      if (base.avgHr == null && other.avgHr != null) base.avgHr = other.avgHr;
+      if (base.avgPaceMinPerKm == null && other.avgPaceMinPerKm != null) base.avgPaceMinPerKm = other.avgPaceMinPerKm;
+      if (base.distanceKm <= 0 && other.distanceKm > 0) base.distanceKm = other.distanceKm;
+      if (base.durationMin <= 0 && other.durationMin > 0) base.durationMin = other.durationMin;
+    }
+    if (base.avgPaceMinPerKm == null && base.distanceKm > 0 && base.durationMin > 0) {
+      base.avgPaceMinPerKm = Math.round((base.durationMin / base.distanceKm) * 100) / 100;
+    }
+    return base;
+  });
+}
+
 export type WeeklyRollingStats = {
+  sessions: number;
+  prevSessions: number;
+  volumeHours: number;
+  prevVolumeHours: number;
+  distanceKm: number;
+  prevDistanceKm: number;
+  avgPaceMinPerKm: number | null;
+  prevAvgPaceMinPerKm: number | null;
+  avgHr: number | null;
+  prevAvgHr: number | null;
+  // Aufteilung pro Sportart — die Gesamtzeilen oben bleiben für Sessions und
+  // Volumen sinnvoll, Distanz und Pace sind quer über Sportarten dagegen
+  // wertlos (91 km "Distanz" aus 33 km Laufen und 59 km Rad sagen nichts).
+  perSport: SportRollingRow[];
+};
+
+export type SportRollingRow = {
+  bucket: "run" | "ride" | "other";
+  label: string;
   sessions: number;
   prevSessions: number;
   volumeHours: number;
@@ -71,8 +131,36 @@ export function computeWeeklyRolling(activities: ShapingActivity[], todayIso: st
     prevAvgPaceMinPerKm: avg(prev7.map((a) => a.avgPaceMinPerKm).filter((v): v is number => v != null)),
     avgHr: avg(last7.map((a) => a.avgHr).filter((v): v is number => v != null)),
     prevAvgHr: avg(prev7.map((a) => a.avgHr).filter((v): v is number => v != null)),
+    perSport: SPORT_ROWS.map(({ bucket, label }) => {
+      const a7 = last7.filter((a) => classifySport(a.type) === bucket);
+      const a14 = prev7.filter((a) => classifySport(a.type) === bucket);
+      return {
+        bucket,
+        label,
+        sessions: a7.length,
+        prevSessions: a14.length,
+        volumeHours: Math.round((sum(a7, (a) => a.durationMin) / 60) * 10) / 10,
+        prevVolumeHours: Math.round((sum(a14, (a) => a.durationMin) / 60) * 10) / 10,
+        distanceKm: Math.round(sum(a7, (a) => a.distanceKm) * 10) / 10,
+        prevDistanceKm: Math.round(sum(a14, (a) => a.distanceKm) * 10) / 10,
+        // Pace/Speed NUR innerhalb einer Sportart mitteln. Über alle Sportarten
+        // gemittelt kam bei einem echten Konto "2:53/km" heraus — das war die
+        // Radausfahrt, die als einzige Zeile eine Pace hatte. Als Laufwert
+        // gelesen ist das Unsinn, und beim Rad gehört ohnehin km/h hin.
+        avgPaceMinPerKm: avg(a7.map((a) => a.avgPaceMinPerKm).filter((v): v is number => v != null)),
+        prevAvgPaceMinPerKm: avg(a14.map((a) => a.avgPaceMinPerKm).filter((v): v is number => v != null)),
+        avgHr: avg(a7.map((a) => a.avgHr).filter((v): v is number => v != null)),
+        prevAvgHr: avg(a14.map((a) => a.avgHr).filter((v): v is number => v != null)),
+      };
+    }).filter((row) => row.sessions > 0 || row.prevSessions > 0),
   };
 }
+
+const SPORT_ROWS: { bucket: "run" | "ride" | "other"; label: string }[] = [
+  { bucket: "run", label: "Laufen" },
+  { bucket: "ride", label: "Rad" },
+  { bucket: "other", label: "Sonstiges" },
+];
 
 export type HeatmapCell = { date: string; level: 0 | 1 | 2 | 3 | 4; minutes: number };
 

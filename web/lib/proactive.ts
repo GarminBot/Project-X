@@ -28,6 +28,7 @@ import {
   hasEverReportedSleep,
   hasSleepDataForDate,
   markNutritionCheckSent,
+  updateAthleteProfile,
 } from "./repo";
 import { currentHourZurich, todayIsoZurich } from "./time";
 
@@ -36,6 +37,10 @@ import { currentHourZurich, todayIsoZurich } from "./time";
 const FALLBACK_HOUR_WITHOUT_WAKE_SIGNAL = 7;
 const SLEEP_GRACE_HOURS = 3;
 const NUTRITION_CHECK_HOUR = 18;
+// Spaetestens nach dieser Zeit ohne Hintergrund-Lauf holt ein Seitenaufruf
+// den Sync selbst nach. Vom Nutzer gefordert: "es sollte mind. alle 60 Min
+// ein Update gemacht werden".
+const MAX_SYNC_GAP_MS = 60 * 60 * 1000;
 
 function earliestHour(value: string | null | undefined): number | null {
   const raw = (value ?? "").trim();
@@ -52,6 +57,31 @@ function earliestHour(value: string | null | undefined): number | null {
 export async function runDueProactiveWork(userId: string): Promise<void> {
   const todayIso = todayIsoZurich();
   const currentHour = currentHourZurich();
+
+  // Stunden-Garantie: Läuft der externe Cron gerade nicht (GitHub Actions hält
+  // seinen 10-Minuten-Takt nachweislich nicht ein — in der Produktions-DB
+  // standen knapp vier Stunden zwischen zwei Läufen), erzwingt der nächste
+  // Seitenaufruf einen vollen Sync. Der Athlet hatte gemeldet, die
+  // Garmin-Daten würden gar nicht aktualisiert; gefordert war "mindestens
+  // alle 60 Minuten".
+  // force: true umgeht bewusst die 4-Minuten-Drossel — sie schützt vor
+  // Sync-Stürmen bei häufigen Seitenaufrufen, nicht vor einem Nachholer nach
+  // einer Stunde Stillstand.
+  try {
+    const profile = await getAthleteProfile(userId);
+    const letzte = profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).getTime() : 0;
+    if (Date.now() - letzte > MAX_SYNC_GAP_MS) {
+      const { syncAllProviders } = await import("./sync");
+      await syncAllProviders(userId, { force: true });
+      await updateAthleteProfile(userId, { lastBackgroundCheckAt: new Date() });
+      // Direkt danach prüfen — die Werte sind gerade frisch. Kostet nur dann
+      // einen Modellaufruf, wenn wirklich etwas aus dem Rahmen fällt.
+      const { checkHealthAlerts } = await import("./healthAlert");
+      await checkHealthAlerts(userId);
+    }
+  } catch (err) {
+    console.error(`Nachhol-Sync für ${userId} fehlgeschlagen:`, err);
+  }
 
   try {
     const profile = await getAthleteProfile(userId);

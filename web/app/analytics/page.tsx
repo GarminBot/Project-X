@@ -18,6 +18,7 @@ import {
   computeWeeklyRolling,
   computeWeeklyVolume,
   groupLikelyDuplicateActivities,
+  mergeDuplicateActivities,
 } from "@/lib/analyticsShaping";
 import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
 import TodayAnalyticsPanel from "@/components/analytics/TodayAnalyticsPanel";
@@ -33,6 +34,7 @@ import PowerProfile from "@/components/analytics/PowerProfile";
 import RecoveryPanel from "@/components/analytics/RecoveryPanel";
 import WeightNutritionPanel from "@/components/analytics/WeightNutritionPanel";
 import ActivityLogPanel from "@/components/analytics/ActivityLogPanel";
+import { getNutritionSummary } from "@/lib/nutritionStore";
 import { todayIsoZurich } from "@/lib/time";
 
 export const metadata = { title: "Analytics — AI-Coach" };
@@ -54,11 +56,27 @@ export default async function AnalyticsPage() {
     getPrimaryHealthSource(user.sub),
   ]);
 
-  const [activities, healthDays, allActivities] = await Promise.all([
-    getActivities(user.sub, 500, primaryActivitySource),
+  const [healthDays, allActivities, nutrition] = await Promise.all([
     getHealthMetrics(user.sub, 120, primaryHealthSource),
-    getActivities(user.sub, 300),
+    getActivities(user.sub, 500),
+    // Ernährung kommt aus derselben Aggregation wie /ernaehrung — eine
+    // Wahrheit, zwei Anzeigen. Vorher hatte das Panel gar keine Anbindung.
+    getNutritionSummary(user.sub),
   ]);
+
+  // ALLE Quellen laden und die Doppel-Einträge zusammenführen, statt nur die
+  // höchstpriorisierte Quelle zu nehmen.
+  //
+  // Vorher: getActivities(..., primaryActivitySource) — bei einem echten Konto
+  // also nur Garmin. Garmins Listen-Endpunkt liefert aber weder Ø-Puls noch
+  // Pace, während die Strava-Kopie derselben Einheit beides hat. In der
+  // Produktions-Datenbank hatten dadurch 35 von 36 Garmin-Zeilen keine Pace,
+  // und die Seite zeigte "Keine Pace-Daten für Läufe" sowie "Keine Aktivitäten
+  // mit Puls UND Pace gleichzeitig" — obwohl alles vorlag, nur eben in der
+  // jeweils anderen Zeile. Das Zusammenführen dedupliziert weiterhin (jede
+  // reale Einheit zählt genau einmal) und rechnet fehlende Pace aus Distanz
+  // und Dauer.
+  const activities = mergeDuplicateActivities(allActivities);
 
   const todayIso = todayIsoZurich();
   const windowStartIso = shiftDate(todayIso, -DISPLAY_WINDOW_DAYS);
@@ -98,6 +116,14 @@ export default async function AnalyticsPage() {
   const runEfficiency = computeAerobicEfficiency(inDisplayWindow, "run");
   const rideEfficiency = computeAerobicEfficiency(inDisplayWindow, "ride");
   const duplicateGroups = groupLikelyDuplicateActivities(allActivities.slice(0, 60));
+  // Gewichtsverlauf: älteste zuerst, nur Tage mit echtem Wert. Quelle ist
+  // dieselbe health_metrics-Tabelle wie Schlaf/HRV — eingetragen vom Coach
+  // (log_health_metric) oder über den Apple-Health-Kurzbefehl.
+  const weightPoints = healthDays
+    .filter((h) => h.weightKg != null)
+    .slice(0, 60)
+    .map((h) => ({ date: h.date, weightKg: h.weightKg as number }))
+    .reverse();
   const lastSyncedLabel = activities[0] ? relativeTime(activities[0].date) : null;
 
   const wellnessTrend = healthDays
@@ -178,7 +204,21 @@ export default async function AnalyticsPage() {
 
           <section>
             <h2 className="mb-3 text-lg font-semibold font-[family-name:var(--font-display)]">Nutrition &amp; Body</h2>
-            <WeightNutritionPanel />
+            <WeightNutritionPanel
+              weights={weightPoints}
+              nutritionDays={nutrition.days.map((d) => ({ date: d.date, ...d.totals }))}
+              todayTarget={
+                nutrition.todayTarget ??
+                (nutrition.baseTargets?.calories != null
+                  ? {
+                      calories: nutrition.baseTargets.calories,
+                      carbs: nutrition.baseTargets.carbs ?? 0,
+                      protein: nutrition.baseTargets.protein ?? 0,
+                      fat: nutrition.baseTargets.fat ?? 0,
+                    }
+                  : null)
+              }
+            />
           </section>
 
           <section>

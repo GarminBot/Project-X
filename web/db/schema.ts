@@ -332,6 +332,14 @@ export const healthMetrics = pgTable(
     restingHr: integer("resting_hr"),
     hrv: real("hrv"),
     bodyBattery: integer("body_battery"),
+    // Körpergewicht in kg. Bis 2026-07-27 gab es dafür KEIN Feld — die
+    // Gewichts-Karte auf /analytics forderte den Athleten trotzdem auf, dem
+    // Coach sein Gewicht zu sagen, und der hätte es nirgends ablegen können.
+    // Ein Versprechen, das der Code nicht einlöst. Ausserdem hängt daran die
+    // Ernährungsberechnung: ohne Gewicht ist jede g/kg-Empfehlung geraten
+    // (siehe die bewusste Entscheidung in lib/nutrition.ts, keine Formel zu
+    // erfinden).
+    weightKg: real("weight_kg"),
   },
   (t) => [unique("health_metrics_user_date_source_unique").on(t.userId, t.date, t.source)],
 );

@@ -13,12 +13,14 @@
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
 import type { healthMetrics } from "@/db/schema";
-import { formatPace, groupLikelyDuplicateActivities } from "./analyticsShaping";
+import { formatPace, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "./analyticsShaping";
 import type { PlanDay } from "./planner";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
+import { bestimmeSchwellen, ergaenzeSchwellen } from "./thresholds";
 import {
+  getActivities,
   getAthleteProfile,
   getConnection,
   getConnections,
@@ -29,6 +31,7 @@ import {
   markConnectionSynced,
   upsertActivities,
   upsertConnection,
+  updateAthleteProfile,
   upsertHealthMetrics,
   type ConnectionProvider,
 } from "./repo";
@@ -172,6 +175,16 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
   }
 
   if (attemptedAny) {
+    // Leere Leistungsschwellen auffüllen, solange der Athlet keine eigenen
+    // gesetzt hat. Ohne sie rechnet die Trainingslast mit einem pauschalen
+    // Ersatzfaktor und Uhr-Workouts bekommen keine Pulsziele — und niemand
+    // kennt seine LTHR auswendig. Überschreibt NIE einen eigenen Wert.
+    try {
+      await fuelleSchwellenAuf(userId);
+    } catch (err) {
+      console.error("Schwellenwerte konnten nicht bestimmt werden:", err);
+    }
+
     // Fehler hier dürfen den Sync selbst nicht als fehlgeschlagen markieren
     // — frische Aktivitäten sind wichtiger als die proaktive Rückmeldung.
     // sendPostWorkoutFeedback prüft selbst, ob es überhaupt neue,
@@ -185,6 +198,35 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
   }
 
   return { synced, errors };
+}
+
+/**
+ * Bestimmt fehlende Leistungsschwellen und speichert sie. Nur Lücken werden
+ * gefüllt — was der Athlet selbst eingetragen hat, bleibt unangetastet.
+ */
+async function fuelleSchwellenAuf(userId: string): Promise<void> {
+  const profile = await getAthleteProfile(userId);
+  const s = profile.performanceSettings;
+  // Nichts zu tun, wenn schon alles Wesentliche gesetzt ist.
+  if (s?.lthrRun != null && s?.thresholdPaceMinPerKm != null) return;
+
+  const roh = await getActivities(userId, 300);
+  const activities = mergeDuplicateActivities(roh);
+  const hatGarmin = (await getConnection(userId, "garmin"))?.accessTokenEnc != null;
+
+  const schaetzung = await bestimmeSchwellen(
+    activities,
+    hatGarmin
+      ? async () => {
+          const { garminRawGet } = await import("./garminConnect");
+          return garminRawGet(userId, "/userprofile-service/userprofile/user-settings");
+        }
+      : undefined,
+  );
+  const { settings, veraendert } = ergaenzeSchwellen(s, schaetzung);
+  if (veraendert) {
+    await updateAthleteProfile(userId, { performanceSettings: settings });
+  }
 }
 
 // Dieselbe Reihenfolge wie die Quellen-Priorität auf dem Dashboard

@@ -247,6 +247,12 @@ export async function restoreGarminSession(userId: string): Promise<{ sdk: Garmi
 // Historie, das wäre ein Rate-Limit-Risiko.
 const ACTIVITY_DETAIL_LIMIT = 5;
 
+// Ø-Pace in min/km aus Rohdistanz (Meter) und Rohdauer (Sekunden).
+function paceFrom(distanceMeters: number | null | undefined, durationSeconds: number | null | undefined): number | null {
+  if (!distanceMeters || !durationSeconds || distanceMeters <= 0 || durationSeconds <= 0) return null;
+  return Math.round((durationSeconds / 60 / (distanceMeters / 1000)) * 100) / 100;
+}
+
 // Aktivitäten synchronisieren — OHNE Gesundheitsdaten. Getrennt nutzbar, weil
 // der Strava-Webhook nur die Trainings braucht: dort ist Tempo wichtig und
 // jeder zusätzliche Garmin-Zugriff (Schlaf/HRV/Stress, Tag für Tag) wäre
@@ -277,7 +283,13 @@ async function syncGarminActivities(userId: string, sdk: GarminConnectSDK): Prom
         distanceKm: a.distance ? Math.round((a.distance / 1000) * 100) / 100 : 0,
         durationMin: a.duration ? Math.round(a.duration / 60) : 0,
         avgHr: null as number | null,
-        avgPaceMinPerKm: null as number | null,
+        // Pace IMMER selbst rechnen statt nur beim Detail-Abruf: sie steckt
+        // vollständig in Distanz und Dauer, es braucht dafür keinen einzigen
+        // zusätzlichen Netzwerk-Aufruf. Vorher wurde sie nur in dem Zweig
+        // gesetzt, der die Details nachlädt — bei 35 von 36 Garmin-Einheiten
+        // blieb sie deshalb leer, und /analytics zeigte "Keine Pace-Daten für
+        // Läufe", obwohl jede Zeile Distanz und Dauer hatte.
+        avgPaceMinPerKm: paceFrom(a.distance, a.duration),
         source: "Garmin",
       };
     })
@@ -294,14 +306,20 @@ async function syncGarminActivities(userId: string, sdk: GarminConnectSDK): Prom
     mapped.slice(0, ACTIVITY_DETAIL_LIMIT).map((a) => a.externalId),
   );
   for (const a of mapped.slice(0, ACTIVITY_DETAIL_LIMIT)) {
-    if (known.get(a.externalId) != null) continue;
+    const bekannt = known.get(a.externalId);
+    if (bekannt != null) {
+      // Bereits gespeicherten Puls MITNEHMEN statt nur den Abruf zu sparen.
+      // Vorher blieb das Feld hier null und überschrieb beim Upsert den
+      // gespeicherten Wert — der Sync löschte also genau die Werte, die er
+      // gerade als "schon vorhanden" erkannt hatte. (Zusätzlich abgesichert
+      // durch das COALESCE in repo.upsertActivities.)
+      a.avgHr = bekannt;
+      continue;
+    }
     try {
       const detail = await sdk.activities.get(a.activityId);
       const summary = (detail as { summaryDTO?: { averageHR?: number | null; averageSpeed?: number | null } }).summaryDTO;
       if (summary?.averageHR != null) a.avgHr = Math.round(summary.averageHR);
-      if (a.distanceKm > 0 && a.durationMin > 0) {
-        a.avgPaceMinPerKm = Math.round((a.durationMin / a.distanceKm) * 100) / 100;
-      }
     } catch (err) {
       // Ein einzelnes Detail ist nice-to-have — es darf den Sync der ganzen
       // Liste nie scheitern lassen.

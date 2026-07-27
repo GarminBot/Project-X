@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -434,8 +434,20 @@ export async function upsertActivities(
           type: item.type,
           distanceKm: item.distanceKm,
           durationMin: item.durationMin,
-          avgHr: item.avgHr,
-          avgPaceMinPerKm: item.avgPaceMinPerKm,
+          // COALESCE statt blindem Überschreiben: ein Anbieter, der ein Feld
+          // gerade nicht liefert, darf einen bereits gespeicherten Wert NICHT
+          // löschen.
+          //
+          // Genau das ist passiert: Garmins Listen-Endpunkt liefert keinen
+          // Ø-Puls, deshalb lädt der Sync ihn für die neuesten Einheiten
+          // einzeln nach — überspringt das aber, wenn der Puls schon in der
+          // Datenbank steht. Das Objekt trug dann null, und dieses null
+          // überschrieb den gespeicherten Wert. Der Sync löschte also genau
+          // das, was er schützen sollte: in der Produktions-Datenbank hatte
+          // danach KEINE einzige von 75 Aktivitäten einen Puls, obwohl
+          // Stunden vorher noch welche drinstanden.
+          avgHr: sql`coalesce(${item.avgHr ?? null}, ${activitiesTable.avgHr})`,
+          avgPaceMinPerKm: sql`coalesce(${item.avgPaceMinPerKm ?? null}, ${activitiesTable.avgPaceMinPerKm})`,
         },
       });
   }
@@ -568,7 +580,14 @@ export async function hasEverReportedSleep(userId: string): Promise<boolean> {
 export async function upsertHealthMetrics(
   userId: string,
   source: string,
-  items: { date: string; sleepHours?: number | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }[],
+  items: {
+    date: string;
+    sleepHours?: number | null;
+    restingHr?: number | null;
+    hrv?: number | null;
+    bodyBattery?: number | null;
+    weightKg?: number | null;
+  }[],
 ) {
   if (items.length === 0) return;
   for (const item of items) {
@@ -578,10 +597,16 @@ export async function upsertHealthMetrics(
       .onConflictDoUpdate({
         target: [healthMetrics.userId, healthMetrics.date, healthMetrics.source],
         set: {
-          sleepHours: item.sleepHours,
-          restingHr: item.restingHr,
-          hrv: item.hrv,
-          bodyBattery: item.bodyBattery,
+          // Wie bei den Aktivitäten: ein fehlender Wert darf einen gespeicherten
+          // NICHT löschen. Garmin holt Schlaf, HRV, Ruhepuls und Body Battery
+          // in GETRENNTEN Abrufen — schlägt einer davon fehl (bei Schlaf und
+          // HRV ist das der dokumentierte Normalfall, siehe garminConnect.ts),
+          // schrieb der Rest bisher null über die vorhandenen Werte.
+          sleepHours: sql`coalesce(${item.sleepHours ?? null}, ${healthMetrics.sleepHours})`,
+          restingHr: sql`coalesce(${item.restingHr ?? null}, ${healthMetrics.restingHr})`,
+          hrv: sql`coalesce(${item.hrv ?? null}, ${healthMetrics.hrv})`,
+          bodyBattery: sql`coalesce(${item.bodyBattery ?? null}, ${healthMetrics.bodyBattery})`,
+          weightKg: sql`coalesce(${item.weightKg ?? null}, ${healthMetrics.weightKg})`,
         },
       });
   }

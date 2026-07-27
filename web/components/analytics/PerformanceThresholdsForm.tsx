@@ -30,7 +30,16 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
 
   return (
     <section className="rounded-2xl border border-surface-border bg-surface p-5">
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500">Performance thresholds</h2>
+      <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">Leistungsschwellen</h2>
+      {/* Der Athlet muss hier nichts mehr wissen: leere Felder werden beim
+          nächsten Sync selbst gefüllt (lib/thresholds.ts — erst aus dem
+          Garmin-Profil, sonst geschätzt aus den eigenen Trainings). Was hier
+          steht, hat also entweder er selbst oder seine Uhr bestimmt. */}
+      <p className="mb-3 text-xs text-zinc-500">
+        Kommen automatisch aus deinem Garmin-Profil — und wo Garmin nichts hergibt, aus deinen eigenen Trainings
+        geschätzt. Du musst nichts eintragen, nur korrigieren, wenn du echte Testwerte hast. Watt-Felder bleiben
+        leer, solange kein Leistungsmesser Daten liefert.
+      </p>
       <form action={savePerformanceSettingsAction} className="space-y-4">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <NumberField name="ftpWatts" label="FTP (W) · Cycling" defaultValue={settings?.ftpWatts} />

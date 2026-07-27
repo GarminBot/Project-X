@@ -25,6 +25,7 @@ export type HealthLogToolInput = {
   sleepHours?: number;
   restingHr?: number;
   hrv?: number;
+  weightKg?: number;
 };
 
 export const HEALTH_LOG_TOOL: Anthropic.Tool = {
@@ -43,6 +44,7 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       sleepHours: { type: "number", description: "Schlafdauer in Stunden, z.B. 6.5." },
       restingHr: { type: "integer", description: "Ruhepuls in Schlägen pro Minute." },
       hrv: { type: "integer", description: "Herzratenvariabilität in Millisekunden." },
+      weightKg: { type: "number", description: "Körpergewicht in kg, z.B. 72.4. Auch beiläufig erwähnt eintragen — daran haengen Ernaehrungsbedarf und RED-S-Screening." },
     },
     required: ["action"],
     additionalProperties: false,
@@ -55,6 +57,7 @@ const LIMITS = {
   sleepHours: { min: 0, max: 24, unit: "Stunden" },
   restingHr: { min: 25, max: 120, unit: "bpm" },
   hrv: { min: 5, max: 250, unit: "ms" },
+  weightKg: { min: 25, max: 300, unit: "kg" },
 } as const;
 
 export async function executeHealthLogTool(userId: string, input: HealthLogToolInput): Promise<string> {
@@ -72,7 +75,7 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
       : `Für ${date} gibt es keinen selbst eingetragenen Wert — nichts entfernt. (Gemessene Gerätewerte kann ich nicht löschen.)`;
   }
 
-  const fields = { sleepHours: input.sleepHours, restingHr: input.restingHr, hrv: input.hrv };
+  const fields = { sleepHours: input.sleepHours, restingHr: input.restingHr, hrv: input.hrv, weightKg: input.weightKg };
   const gesetzt = Object.entries(fields).filter(([, v]) => v != null) as [keyof typeof LIMITS, number][];
   if (gesetzt.length === 0) {
     return "Ohne mindestens einen Wert (Schlaf, Ruhepuls oder HRV) gibt es nichts einzutragen.";
@@ -90,7 +93,7 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
 
   const beschreibung = gesetzt
     .map(([key, value]) =>
-      key === "sleepHours" ? `${value} h Schlaf` : key === "restingHr" ? `Ruhepuls ${value}` : `HRV ${value} ms`,
+      key === "sleepHours" ? `${value} h Schlaf` : key === "restingHr" ? `Ruhepuls ${value}` : key === "weightKg" ? `${value} kg` : `HRV ${value} ms`,
     )
     .join(", ");
   return `Für ${date} eingetragen: ${beschreibung}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.`;
