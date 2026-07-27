@@ -63,12 +63,24 @@ export async function generateWatchSteps(params: {
 }): Promise<WatchStepGenResult> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
 
+  // Eigener Controller statt AbortSignal.timeout(), damit der Abbruch im catch
+  // zweifelsfrei erkennbar ist — siehe dieselbe Stelle in lib/phasePlan.ts.
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), DEADLINE_MS);
+
   try {
     const client = new Anthropic();
     const stream = client.messages.stream(
       {
         model: COACH_CHAT_MODEL,
         max_tokens: MAX_TOKENS,
+        // Ohne dieses Feld denkt Sonnet 5 adaptiv — und Denk-Tokens zaehlen
+        // gegen max_tokens. Bei den hier knappen 2000 Tokens haette das die
+        // Schrittfolge abschneiden koennen (stop_reason "max_tokens", danach
+        // scheitert JSON.parse), noch bevor die Frist ueberhaupt greift.
+        // Denken ist hier auch sachlich entbehrlich: aus einem fertigen
+        // detail-Text eine Schrittfolge machen ist Umformen, kein Abwaegen.
+        thinking: { type: "disabled" },
         system: [
           {
             type: "text",
@@ -93,7 +105,7 @@ export async function generateWatchSteps(params: {
           },
         ],
       },
-      { signal: AbortSignal.timeout(DEADLINE_MS) },
+      { signal: controller.signal },
     );
     const response = await stream.finalMessage();
 
@@ -107,15 +119,16 @@ export async function generateWatchSteps(params: {
     return { ok: true, steps };
   } catch (err) {
     console.error(`generateWatchSteps fehlgeschlagen für "${params.title}":`, err);
-    const aborted = err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError");
     return {
       ok: false,
-      error: aborted
+      error: controller.signal.aborted
         ? "Die Uhr-Struktur konnte nicht rechtzeitig erstellt werden — bitte nochmal versuchen."
         : err instanceof Error
           ? err.message
           : "Unbekannter Fehler beim Erstellen der Uhr-Struktur.",
     };
+  } finally {
+    clearTimeout(deadline);
   }
 }
 

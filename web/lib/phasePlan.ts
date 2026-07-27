@@ -116,6 +116,16 @@ export async function generatePlanFromKnowledge(
     return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
   }
 
+  // Eigener Controller statt AbortSignal.timeout(): nur so laesst sich im catch
+  // ZWEIFELSFREI feststellen, ob unsere Frist abgelaufen ist (signal.aborted)
+  // statt auf den Namen der SDK-Fehlerklasse zu tippen. Genau daran ist die
+  // erste Fassung gescheitert — das SDK wirft APIUserAbortError, nicht
+  // AbortError/TimeoutError, also griff der freundliche Text nicht und der
+  // Athlet las das rohe englische "Request was aborted." auf /plan.
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), PLAN_CALL_DEADLINE_MS);
+  const startedAt = Date.now();
+
   try {
     const client = new Anthropic();
     // .stream().finalMessage() statt .create(): bei max_tokens: 16000 rät der
@@ -128,6 +138,24 @@ export async function generatePlanFromKnowledge(
       {
       model: "claude-sonnet-5",
       max_tokens: 16000,
+      // DIE eigentliche Zeitbremse, erst durch die Doku gefunden: bei Sonnet 5
+      // laeuft ein Request OHNE thinking-Feld adaptiv DENKEND (bei Sonnet 4.6
+      // lief er ohne). Wir haben hier nie ein thinking-Feld gesetzt — der
+      // Aufruf hat also die ganze Zeit gedacht, und Denk-Tokens zaehlen sowohl
+      // gegen max_tokens als auch gegen die Wanduhr. Deshalb brachte das
+      // Halbieren des JSON (Uhr-Schritte raus) nur einen Bruchteil der
+      // erhofften Zeitersparnis: der Denk-Anteil blieb unangetastet.
+      //
+      // Fuer DIESE Aufgabe ist Denken verzichtbar: die fachlichen Regeln stehen
+      // vollstaendig und explizit im System-Prompt (Referenzdokument plus
+      // Regelliste), das Ausgabeformat erzwingt das Schema. Es ist Anwenden und
+      // Umformen, kein offenes Problemloesen.
+      //
+      // Falls die Planqualitaet darunter sichtbar leidet: NICHT einfach wieder
+      // entfernen, sondern thinking anlassen und stattdessen
+      // output_config.effort auf "low" oder "medium" setzen (Standard ist
+      // "high") — das begrenzt die Denktiefe, statt sie ganz zu streichen.
+      thinking: { type: "disabled" },
       // ZWEI Bloecke statt eines Strings, damit der grosse, fuer ALLE
       // Athleten und alle Aufrufe identische Teil gecacht werden kann. Vorher
       // gab es hier gar kein Caching: rund 36'000 Input-Tokens wurden bei
@@ -181,9 +209,18 @@ WICHTIG, ZWEI DETAILGRADE:
       },
       // Eigene Frist statt Vercels hartem Beil: laeuft sie ab, bekommen wir
       // einen fangbaren Fehler und koennen ihn auf /plan anzeigen.
-      { signal: AbortSignal.timeout(PLAN_CALL_DEADLINE_MS) },
+      { signal: controller.signal },
     );
     const response = await stream.finalMessage();
+
+    // Damit der naechste Fehlschlag NICHT wieder Rateraten wird: die Zahlen,
+    // an denen sich sofort ablesen laesst, wo die Zeit geblieben ist.
+    // cache_read > 0 heisst, das Referenzdokument kam aus dem Cache.
+    console.log(
+      `generatePlanFromKnowledge: ${Date.now() - startedAt}ms, stop=${response.stop_reason}, ` +
+        `in=${response.usage.input_tokens} cache_read=${response.usage.cache_read_input_tokens ?? 0} ` +
+        `cache_write=${response.usage.cache_creation_input_tokens ?? 0} out=${response.usage.output_tokens}`,
+    );
 
     if (response.stop_reason === "refusal") {
       return { ok: false, error: "Die Verarbeitung wurde abgelehnt." };
@@ -220,16 +257,21 @@ WICHTIG, ZWEI DETAILGRADE:
     }
     return { ok: true, workouts, currentPhase, macroOutlook };
   } catch (err) {
-    console.error("generatePlanFromKnowledge fehlgeschlagen:", err);
-    // Den Abbruch durch die eigene Frist beim Namen nennen — "The operation
-    // was aborted" auf /plan waere fuer den Athleten nichtssagend.
-    const aborted = err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError");
-    if (aborted) {
+    const elapsed = Date.now() - startedAt;
+    console.error(`generatePlanFromKnowledge fehlgeschlagen nach ${elapsed}ms:`, err);
+    // Den Abbruch durch die eigene Frist beim Namen nennen — das rohe
+    // "Request was aborted." des SDK waere fuer den Athleten nichtssagend.
+    // Am Signal statt am Fehlernamen erkannt (siehe oben beim Controller).
+    if (controller.signal.aborted) {
       return {
         ok: false,
         error: `Die Planerstellung hat länger als ${Math.round(PLAN_CALL_DEADLINE_MS / 1000)} Sekunden gebraucht und wurde abgebrochen. Versuch es nochmal — bleibt es dabei, ist der Plan zu umfangreich für einen Durchgang.`,
       };
     }
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler bei der Planerstellung." };
+  } finally {
+    // Sonst haelt der Timer die Function offen, nachdem die Arbeit laengst
+    // fertig ist.
+    clearTimeout(deadline);
   }
 }
