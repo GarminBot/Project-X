@@ -13,38 +13,51 @@ import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, comput
 type Activity = InferSelectModel<typeof activities>;
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
-// Chat-Modell fÃ¼r den laufenden Coach-Chat. War kurzzeitig auf Haiku 4.5
+// Chat-Modell für den laufenden Coach-Chat. War kurzzeitig auf Haiku 4.5
 // gestellt (Kostengrund), aber zusammen mit Tool-Use (siehe planTool.ts)
-// unzuverlÃ¤ssig â€” auf ausdrÃ¼cklichen Nutzerwunsch zurÃ¼ck auf Sonnet 5.
+// unzuverlässig — auf ausdrücklichen Nutzerwunsch zurück auf Sonnet 5.
 // Trainingslogik kommt ohnehin aus dem Framework-Kontext, nicht aus
-// Modell-Reasoning â€” Sonnet ist hier der ZuverlÃ¤ssigkeit wegen die richtige
+// Modell-Reasoning — Sonnet ist hier der Zuverlässigkeit wegen die richtige
 // Wahl, auch wenn er mehr kostet als Haiku.
-// Ãœber die Umgebungsvariable Ã¼berschreibbar, damit ein Modellwechsel keinen
+// Über die Umgebungsvariable überschreibbar, damit ein Modellwechsel keinen
 // Code-Deploy braucht: COACH_CHAT_MODEL=claude-haiku-4-5 senkt die Chat-Kosten
 // gemessen auf etwa ein Drittel (siehe Kostenrechnung in CLAUDE.md), ist aber
-// mit Tool-Use riskanter â€” deshalb bleibt Sonnet 5 der Standard.
+// mit Tool-Use riskanter — deshalb bleibt Sonnet 5 der Standard.
 export const COACH_CHAT_MODEL = process.env.COACH_CHAT_MODEL || "claude-sonnet-5";
 
-// FÃ¼r Hintergrund-Aufgaben OHNE Tool-Use (Post-Workout-RÃ¼ckmeldung,
-// NÃ¤hrstoff-Check, Essensfoto-Analyse, Gehirn-Verdichtung). Dort greift das
-// dokumentierte Haiku-Risiko nicht â€” es gibt schlicht keine Tools, bei denen
-// etwas schiefgehen kÃ¶nnte â€” und die Aufgaben sind sprachlich einfach.
-// Spart den Faktor 3 gegenÃ¼ber Sonnet bei genau den Aufrufen, die am
-// hÃ¤ufigsten unbeaufsichtigt laufen.
+// Fuer Nachrichten, die der Athlet UNGEFRAGT bekommt: Morgen-Briefing,
+// Rueckmeldung nach dem Training, Naehrstoff-Hinweis.
+//
+// WARUM NICHT DAS GUENSTIGE MODELL: Diese drei Nachrichten sind das Gesicht
+// des Produkts — sie kommen, ohne dass jemand fragt, und entscheiden, ob sich
+// das Ganze nach einem echten Coach anfuehlt oder nach einem Automaten. Sie
+// liefen bis 2026-07-27 auf Haiku 4.5, das in der heute abgerufenen
+// Fremdmessung (Artificial Analysis) einen Intelligenz-Index von 24 hat,
+// gegenueber 42-53 fuer Sonnet 5. Genau diese Nachrichten hat der Nutzer als
+// "noch nie eine gute" gemeldet.
+// Kosten: hoechstens drei Aufrufe pro Athlet und Tag, gemessen rund $0.50 pro
+// Nachrichtenart und Monat Aufpreis — der mit Abstand guenstigste Punkt im
+// System, um Qualitaet zu kaufen.
+export const COACH_PROACTIVE_MODEL = process.env.COACH_PROACTIVE_MODEL || "claude-sonnet-5";
+
+// Fuer INTERNE Aufgaben, die der Athlet nie als Text zu sehen bekommt:
+// Gehirn-Verdichtung, Uhr-Schrittstruktur, Essensfoto-Schaetzung. Dort ist die
+// Form durch ein Schema erzwungen und die Aufgabe sprachlich einfach — hier
+// ist das guenstige Modell die richtige Wahl.
 export const COACH_BACKGROUND_MODEL = process.env.COACH_BACKGROUND_MODEL || "claude-haiku-4-5";
 
-// Obergrenze fÃ¼r die Antwort in der Werkzeug-Schleife.
+// Obergrenze für die Antwort in der Werkzeug-Schleife.
 //
-// WARUM SO GROSS: Ein Werkzeug-Aufruf ist Teil der Antwort und zÃ¤hlt gegen
-// dieses Limit. Ein einzelnes "lÃ¶sch den Montag" braucht wenige hundert
-// Tokens â€” eine ganze Woche umzubauen (mehrere Tage, je mit Uhr-Schritten)
-// dagegen leicht mehrere tausend. Mit dem frÃ¼heren Limit von 2048 wurde die
+// WARUM SO GROSS: Ein Werkzeug-Aufruf ist Teil der Antwort und zählt gegen
+// dieses Limit. Ein einzelnes "lösch den Montag" braucht wenige hundert
+// Tokens — eine ganze Woche umzubauen (mehrere Tage, je mit Uhr-Schritten)
+// dagegen leicht mehrere tausend. Mit dem früheren Limit von 2048 wurde die
 // Antwort mitten im Werkzeug-Aufruf abgeschnitten: der halbfertige Aufruf ist
-// unbrauchbar, es blieb weder Text noch eine ausgefÃ¼hrte Ã„nderung Ã¼brig, und
-// der Athlet bekam gar nichts. Genau dieses Muster war live zu sehen â€”
-// einfache Ã„nderungen gingen, komplexe nie.
+// unbrauchbar, es blieb weder Text noch eine ausgeführte Änderung übrig, und
+// der Athlet bekam gar nichts. Genau dieses Muster war live zu sehen —
+// einfache Änderungen gingen, komplexe nie.
 //
-// Kostet nichts: abgerechnet wird, was tatsÃ¤chlich erzeugt wird, nicht die
+// Kostet nichts: abgerechnet wird, was tatsächlich erzeugt wird, nicht die
 // Obergrenze.
 export const COACH_MAX_TOKENS = 8192;
 
@@ -56,17 +69,17 @@ export const COACH_MAX_TOKENS = 8192;
 // mitgezogen und waere dadurch unsichtbar geblieben.
 export const HEALTH_CONTEXT_DAYS = 60;
 
-// Der System-Prompt definiert die Coach-PersÃ¶nlichkeit. Der Athletenkontext wird
-// bei jeder Anfrage mitgegeben â€” das ist das "GedÃ¤chtnis" des Coaches. Die
-// eigentliche Trainingslogik (Periodisierung, Zonen, ErnÃ¤hrung, Tapering) kommt
+// Der System-Prompt definiert die Coach-Persönlichkeit. Der Athletenkontext wird
+// bei jeder Anfrage mitgegeben — das ist das "Gedächtnis" des Coaches. Die
+// eigentliche Trainingslogik (Periodisierung, Zonen, Ernährung, Tapering) kommt
 // NICHT aus dem Modellwissen, sondern aus dem strukturierten Framework-Kontext
 // unten (siehe lib/framework.ts, hergeleitet aus web/docs/TRAININGSWISSENSCHAFT.md).
 // Stabiler Prompt zuerst (cachebar), volatile Daten (Wetter, Datum) am Ende.
 
 // KURZ HALTEN: Dieser Prompt geht bei JEDER Nachricht als Input mit (zusammen
-// mit den Tool-Definitionen der grÃ¶sste fixe Posten). Neue Regeln bitte
-// knapp formulieren statt ausfÃ¼hrlich â€” gemessen kostete eine frÃ¼here,
-// ausfÃ¼hrlichere Fassung ~2'400 Tokens pro Nachricht.
+// mit den Tool-Definitionen der grösste fixe Posten). Neue Regeln bitte
+// knapp formulieren statt ausführlich — gemessen kostete eine frühere,
+// ausführlichere Fassung ~2'400 Tokens pro Nachricht.
 // Der System-Block, den ALLE Kanäle nutzen sollen — statt \`coachSystemPrompt\`
 // direkt einzusetzen.
 //
@@ -150,16 +163,16 @@ Schickt er ein FOTO, schau zuerst, WAS darauf zu sehen ist - nimm nicht an, dass
 - Ein individueller Phasenplan hat Vorrang vor dem Standard-Framework fuer die konkreten Inhalte; das Framework bleibt Referenz fuer Zonen, Prinzipien und Warnsignale.`;
 
 // Im Kompaktmodus (Chat) reichen die letzten Einheiten im Detail plus
-// Wochensummen â€” die vollstÃ¤ndige 200er-Liste war bei einem echten Konto
+// Wochensummen — die vollständige 200er-Liste war bei einem echten Konto
 // allein 1'385-2'202 Tokens, ohne dass der Coach die 60. Einheit je braucht.
 function compactActivities(activities: Activity[]): string {
-  if (activities.length === 0) return "Noch keine Trainings erfasst â€” Strava oder Garmin verbinden oder manuell eintragen.";
+  if (activities.length === 0) return "Noch keine Trainings erfasst — Strava oder Garmin verbinden oder manuell eintragen.";
   const recent = activities.slice(0, 8);
   const detail = recent
     .map((a) => `- ${a.date}: ${a.title} (${a.distanceKm} km, ${a.durationMin} Min${a.avgHr ? `, Puls ${a.avgHr}` : ""}${describeEffort(a)}) [id ${a.id}]`)
     .join("\n");
 
-  // Wochensummen der letzten 6 Wochen aus ALLEN geladenen AktivitÃ¤ten â€”
+  // Wochensummen der letzten 6 Wochen aus ALLEN geladenen Aktivitäten —
   // gibt dem Coach den Umfangsverlauf, ohne jede Einheit einzeln zu nennen.
   const weeks = new Map<number, { km: number; min: number; n: number }>();
   const today = Date.now();
@@ -181,10 +194,10 @@ function compactActivities(activities: Activity[]): string {
   return `${detail}\n(Wochenumfang: ${weekly || "keine Daten"}; insgesamt ${activities.length} Einheiten erfasst)`;
 }
 
-// Der Wochentag gehÃ¶rt ausdrÃ¼cklich in den Kontext: aus einem blossen
-// ISO-Datum den Wochentag abzuleiten, ist fÃ¼r ein Sprachmodell fehleranfÃ¤llig
-// â€” und genau daran hÃ¤ngen Anweisungen wie "verschieb das auf nÃ¤chsten
-// Samstag". Live beobachtet: eine solche Ã„nderung landete nicht im Plan.
+// Der Wochentag gehört ausdrücklich in den Kontext: aus einem blossen
+// ISO-Datum den Wochentag abzuleiten, ist für ein Sprachmodell fehleranfällig
+// — und genau daran hängen Anweisungen wie "verschieb das auf nächsten
+// Samstag". Live beobachtet: eine solche Änderung landete nicht im Plan.
 function weekdayName(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("de-CH", { weekday: "long", timeZone: "UTC" });
@@ -203,7 +216,7 @@ function describeEffort(a: { rpe: number | null; feeling: string | null }): stri
 }
 
 function compactHealth(healthDays: HealthMetric[]): string {
-  if (healthDays.length === 0) return "Noch keine Gesundheitsdaten â€” z.B. via Garmin verbinden.";
+  if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
   const recent = healthDays.slice(0, 3);
   const detail = recent
     .map(
@@ -215,7 +228,7 @@ function compactHealth(healthDays: HealthMetric[]): string {
     const vals = healthDays.map(pick).filter((v): v is number => v != null);
     return vals.length > 0 ? (vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1) : "?";
   };
-  return `${detail}\n(Schnitt Ã¼ber ${healthDays.length} Tage: Schlaf ${avg((h) => h.sleepHours)}h, Ruhepuls ${avg((h) => h.restingHr)}, HRV ${avg((h) => h.hrv)})`;
+  return `${detail}\n(Schnitt über ${healthDays.length} Tage: Schlaf ${avg((h) => h.sleepHours)}h, Ruhepuls ${avg((h) => h.restingHr)}, HRV ${avg((h) => h.hrv)})`;
 }
 
 // Der Chat sah bisher NUR den Tagesbedarf (`day`) — und den ohne jede
@@ -296,15 +309,15 @@ export function buildAthleteContext(params: {
   // waere alles absolviert worden.
   adherence?: { date: string; day: string; planned: string; outcome: string; actual: string | null }[];
   weather?: string;
-  // Kompaktmodus fÃ¼r den hÃ¤ufigen, teuren Pfad (Chat): verdichtetes
-  // Bot-Gehirn statt vollem GedÃ¤chtnis, gekÃ¼rzte Trainings-/Gesundheitsdaten.
-  // Standard ist bewusst AUS, damit seltene, auf VollstÃ¤ndigkeit angewiesene
+  // Kompaktmodus für den häufigen, teuren Pfad (Chat): verdichtetes
+  // Bot-Gehirn statt vollem Gedächtnis, gekürzte Trainings-/Gesundheitsdaten.
+  // Standard ist bewusst AUS, damit seltene, auf Vollständigkeit angewiesene
   // Aufrufer (Plan-Erstellung) ungewollt nichts verlieren.
   compact?: boolean;
   brain?: string | null;
-  // Heute erfasste Mahlzeiten â€” damit der Coach weiss, was schon im Speicher
-  // steht (und mit log_meal gezielt korrigieren/ergÃ¤nzen kann), statt bei
-  // "was habe ich heute gegessen" raten zu mÃ¼ssen.
+  // Heute erfasste Mahlzeiten — damit der Coach weiss, was schon im Speicher
+  // steht (und mit log_meal gezielt korrigieren/ergänzen kann), statt bei
+  // "was habe ich heute gegessen" raten zu müssen.
   mealsToday?: { id: string; dish: string; calories: number; carbs: number; protein: number; fat: number }[];
 }): string {
   const {
@@ -337,7 +350,7 @@ export function buildAthleteContext(params: {
               `- ${a.date}: ${a.title} (${a.distanceKm} km, ${a.durationMin} Min, ${a.avgHr ? `Puls ${a.avgHr}, ` : ""}Quelle: ${a.source}${describeEffort(a)}) [id ${a.id}]`,
           )
           .join("\n")
-      : "Noch keine Trainings erfasst â€” Strava oder Garmin verbinden oder manuell eintragen.";
+      : "Noch keine Trainings erfasst — Strava oder Garmin verbinden oder manuell eintragen.";
 
   // Gerendert werden hoechstens 21 Tage. Die Liste selbst reicht bewusst
   // weiter zurueck (60 Tage), weil die Ueberlastungs-Erkennung eine stabile
@@ -353,22 +366,22 @@ export function buildAthleteContext(params: {
               `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}`,
           )
           .join("\n")
-      : "Noch keine Gesundheitsdaten â€” z.B. via Garmin verbinden.";
+      : "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
 
   const planText =
     plan.length > 0
-      ? plan.map((p) => `- ${p.date} (${p.day}): ${p.title} [${p.status}] â€” ${p.detail}`).join("\n")
+      ? plan.map((p) => `- ${p.date} (${p.day}): ${p.title} [${p.status}] — ${p.detail}`).join("\n")
       : "Noch kein Trainingsplan generiert.";
   const roughPlanText =
     roughPlan && roughPlan.length > 0
-      ? roughPlan.map((p) => `- ${p.date} (${p.day}): ${p.title} â€” ${p.detail}`).join("\n")
+      ? roughPlan.map((p) => `- ${p.date} (${p.day}): ${p.title} — ${p.detail}`).join("\n")
       : null;
   const macroOutlookText =
     macroOutlook && macroOutlook.length > 0
-      ? macroOutlook.map((w) => `- Woche +${w.weekOffset}: ${w.label} â€” ${w.focus}`).join("\n")
+      ? macroOutlook.map((w) => `- Woche +${w.weekOffset}: ${w.label} — ${w.focus}`).join("\n")
       : null;
   const planOrigin = planIsCustom
-    ? `INDIVIDUELLER PHASENPLAN${planSource ? ` (aus ${planSource})` : ""} â€” hat Vorrang vor dem Standard-Framework.${
+    ? `INDIVIDUELLER PHASENPLAN${planSource ? ` (aus ${planSource})` : ""} — hat Vorrang vor dem Standard-Framework.${
         planCoverageUntil ? ` Geplant bis einschliesslich ${planCoverageUntil}.` : ""
       }`
     : "Generiert aus dem Standard-Framework (kein individueller Plan hochgeladen).";
@@ -392,12 +405,12 @@ export function buildAthleteContext(params: {
   // Werte, an denen eine Anweisung wie "naechsten Samstag" haengt.
   const today = todayIsoZurich();
 
-  // Dieselbe Trainingslast-Engine wie /analytics (lib/trainingLoad.ts) â€”
-  // der Coach muss CTL/ATL/TSB/ACWR kennen, nicht nur die rohe AktivitÃ¤ts-
+  // Dieselbe Trainingslast-Engine wie /analytics (lib/trainingLoad.ts) —
+  // der Coach muss CTL/ATL/TSB/ACWR kennen, nicht nur die rohe Aktivitäts-
   // liste, sonst kann er Fragen wie "wie sieht mein Trainingsload aus"
-  // nicht sinnvoll beantworten. Nutzt dieselben AktivitÃ¤ten wie oben (jetzt
-  // grosszÃ¼gig genug geladen, siehe getActivities(..., 200) bei allen
-  // Aufrufern), damit CTL/ATL nicht durch ein zu kurzes Fenster verfÃ¤lscht wird.
+  // nicht sinnvoll beantworten. Nutzt dieselben Aktivitäten wie oben (jetzt
+  // grosszügig genug geladen, siehe getActivities(..., 200) bei allen
+  // Aufrufern), damit CTL/ATL nicht durch ein zu kurzes Fenster verfälscht wird.
   const eightDaysAgo = shiftIsoDate(today, -7);
   const dailyLoadByDate = new Map<string, number>();
   // Vorher wurde ueber ALLE Zeilen summiert. Laedt Garmin dieselbe Einheit
@@ -445,21 +458,33 @@ Vorlieben: ${profile.preferences || "(noch nicht angegeben)"}
 Wohnort: ${profile.city}
 
 ## Kennenlernphase
-${profile.coachIntroCompleted ? "Abgeschlossen." : "NOCH NICHT abgeschlossen â€” erst gezielt nachfragen (bisheriges Training, Vorlieben, VerfÃ¼gbarkeit), bevor konkrete Trainingsinhalte vorgeschlagen werden."}
+${profile.coachIntroCompleted ? "Abgeschlossen." : "NOCH NICHT abgeschlossen — erst gezielt nachfragen (bisheriges Training, Vorlieben, Verfügbarkeit), bevor konkrete Trainingsinhalte vorgeschlagen werden."}
 
-## Was der Coach Ã¼ber den Athleten weiss (GedÃ¤chtnis â€” vom Athleten selbst angegeben, ggf. aus hochgeladenen Dokumenten)
+## Was der Coach über den Athleten weiss (Gedächtnis — vom Athleten selbst angegeben, ggf. aus hochgeladenen Dokumenten)
 ${
   compact
     ? brain?.trim()
-      ? `${brain.trim()}\n\n(Verdichtetes Profil aus ${memory.length} GedÃ¤chtnis-EintrÃ¤gen und den Angaben des Athleten. Fehlt dir hier ein Detail, das der Athlet frÃ¼her genannt hat: frag ihn kurz nach, statt zu raten.)`
-      : "Noch nichts hinterlegt."
+      ? `${brain.trim()}\n\n(Verdichtetes Profil aus ${memory.length} Gedächtnis-Einträgen und den Angaben des Athleten. Fehlt dir hier ein Detail, das der Athlet früher genannt hat: frag ihn kurz nach, statt zu raten.)`
+      : // Kein verdichtetes Gehirn (noch nie erzeugt, oder die Verdichtung ist
+        // gescheitert): lieber gekürzte Roh-Einträge als GAR KEIN Gedächtnis.
+        // Ohne diesen Zweig behauptete der Kontext "Noch nichts hinterlegt",
+        // obwohl der Athlet gerade eben seine Trainingsvergangenheit erzählt
+        // hatte — der Coach hätte sie wortlos ignoriert. Die Aufrufer rufen
+        // zwar alle ensureCoachBrain (das selbst schon zurückfällt), aber
+        // dieser Block darf nicht davon abhängen, dass niemand das vergisst.
+        memory.length > 0
+        ? `${memory
+            .slice(0, 6)
+            .map((m) => `- [${m.source}] ${m.content.slice(0, 600)}`)
+            .join("\n")}\n\n(Gekürzte Roh-Einträge — das verdichtete Profil liegt gerade nicht vor.)`
+        : "Noch nichts hinterlegt."
     : memory.length > 0
       ? memory.map((m) => `- [${m.source}] ${m.content}`).join("\n")
       : "Noch nichts hinterlegt."
 }
 
-## Anweisungen an den Coach (vom Athleten selbst angegeben â€” wie eine Projekt-Anweisung)
-${profile.methodologyPreference || "Keine Angabe â€” Standard-Framework unten gilt ohne EinschrÃ¤nkung."}
+## Anweisungen an den Coach (vom Athleten selbst angegeben — wie eine Projekt-Anweisung)
+${profile.methodologyPreference || "Keine Angabe — Standard-Framework unten gilt ohne Einschränkung."}
 
 ## Letzte Trainings
 ${acts}
@@ -468,19 +493,19 @@ ${acts}
 ${health}
 
 ## Readiness heute
-${readiness.hasData ? `${readiness.score}/100 (${readiness.label}) â€” ${readiness.note}` : readiness.note}
+${readiness.hasData ? `${readiness.score}/100 (${readiness.label}) — ${readiness.note}` : readiness.note}
 ${readiness.hrvTrendFalling ? "Achtung: HRV sinkt den dritten Tag in Folge." : ""}
 
-## ErnÃ¤hrung heute (ErnÃ¤hrungsspeicher â€” genau das, was der Athlet auf /ernaehrung sieht; mit log_meal Ã¤nderbar)
+## Ernährung heute (Ernährungsspeicher — genau das, was der Athlet auf /ernaehrung sieht; mit log_meal änderbar)
 ${
   mealsToday && mealsToday.length > 0
     ? `${mealsToday.map((m) => `- [id ${m.id}] ${m.dish}: ${m.calories} kcal, ${m.carbs} g KH, ${m.protein} g Protein, ${m.fat} g Fett`).join("\n")}
 Summe: ${mealsToday.reduce((s, m) => s + m.calories, 0)} kcal, ${mealsToday.reduce((s, m) => s + m.carbs, 0)} g KH, ${mealsToday.reduce((s, m) => s + m.protein, 0)} g Protein, ${mealsToday.reduce((s, m) => s + m.fat, 0)} g Fett`
-    : "Heute noch nichts erfasst. Das heisst NICHT, dass er nichts gegessen hat â€” nur, dass nichts fotografiert oder erzÃ¤hlt wurde."
+    : "Heute noch nichts erfasst. Das heisst NICHT, dass er nichts gegessen hat — nur, dass nichts fotografiert oder erzählt wurde."
 }
 ${renderNutritionTargets(profile.nutritionTargets)}
 
-## Trainingslast (dieselbe Berechnung wie auf /analytics â€” Banister-Modell, keine klinische Formel)
+## Trainingslast (dieselbe Berechnung wie auf /analytics — Banister-Modell, keine klinische Formel)
 ${
   hasLoadData
     ? `Fitness (CTL, 42-Tage-Schnitt): ${latestLoad!.ctl}
@@ -488,12 +513,12 @@ Fatigue (ATL, 7-Tage-Schnitt): ${latestLoad!.atl}
 Form (TSB = CTL - ATL): ${latestLoad!.tsb}
 Load Ratio (ACWR, 7 vs. 28 Tage, 0.8-1.3 gilt als sicherer Bereich): ${acwr}
 Ramp Rate (CTL-Zuwachs/Woche, >6-7 gilt als aggressiv): ${rampRate}
-Injury-Risk-Score (eigene Heuristik aus ACWR+Ramp-Rate, kein medizinisches Urteil): ${injuryRisk.score}/100 (${injuryRisk.label})${injuryRisk.drivers.length > 0 ? ` â€” Haupttreiber: ${injuryRisk.drivers.map((d) => d.name).join(", ")}` : ""}
-Hinweis: CTL/ATL basieren auf einer Herzfrequenz-SchÃ¤tzung (hrTSS), da keine Leistungsdaten (Watt) vorliegen â€” bei fehlendem Schwellenpuls (siehe Performance-Einstellungen auf /analytics) ist die SchÃ¤tzung grob.`
-    : "Noch keine Trainingslast berechenbar â€” zu wenige AktivitÃ¤ten erfasst."
+Injury-Risk-Score (eigene Heuristik aus ACWR+Ramp-Rate, kein medizinisches Urteil): ${injuryRisk.score}/100 (${injuryRisk.label})${injuryRisk.drivers.length > 0 ? ` — Haupttreiber: ${injuryRisk.drivers.map((d) => d.name).join(", ")}` : ""}
+Hinweis: CTL/ATL basieren auf einer Herzfrequenz-Schätzung (hrTSS), da keine Leistungsdaten (Watt) vorliegen — bei fehlendem Schwellenpuls (siehe Performance-Einstellungen auf /analytics) ist die Schätzung grob.`
+    : "Noch keine Trainingslast berechenbar — zu wenige Aktivitäten erfasst."
 }
 
-## Aktuelle Leistungsschwellen (Performance-Einstellungen, steuern Zonen + Trainingslast + Uhr-Workout-Ziele â€” per Tool anpassbar, siehe unten)
+## Aktuelle Leistungsschwellen (Performance-Einstellungen, steuern Zonen + Trainingslast + Uhr-Workout-Ziele — per Tool anpassbar, siehe unten)
 FTP (Rad): ${profile.performanceSettings?.ftpWatts ?? "nicht gesetzt"}${profile.performanceSettings?.ftpWatts ? "W" : ""}
 LTHR Rad: ${profile.performanceSettings?.lthrRide ?? "nicht gesetzt"}${profile.performanceSettings?.lthrRide ? "bpm" : ""}
 LTHR Lauf: ${profile.performanceSettings?.lthrRun ?? "nicht gesetzt"}${profile.performanceSettings?.lthrRun ? "bpm" : ""}
@@ -501,10 +526,10 @@ Stryd Critical Power (Lauf): ${profile.performanceSettings?.strydCpWatts ?? "nic
 Schwellenpace Lauf: ${profile.performanceSettings?.thresholdPaceMinPerKm ?? "nicht gesetzt"}${profile.performanceSettings?.thresholdPaceMinPerKm ? "min/km" : ""}
 Watt-Ziele auf der Uhr bevorzugen (statt Puls/Pace), wenn die passende Schwelle bekannt ist: ${profile.performanceSettings?.preferPowerTargets ? "ja" : "nein"}
 
-## Trainingsplan â€” DIES IST DER EINZIGE GÃœLTIGE PLAN, exakt das, was auch auf dem Dashboard/unter "Trainingsplan" angezeigt wird
+## Trainingsplan — DIES IST DER EINZIGE GÜLTIGE PLAN, exakt das, was auch auf dem Dashboard/unter "Trainingsplan" angezeigt wird
 Herkunft: ${planOrigin}
 
-NÃ¤chste 7 Tage (genau, ggf. bereits auf die Uhr synchronisiert):
+Nächste 7 Tage (genau, ggf. bereits auf die Uhr synchronisiert):
 ${planText}
 ${
   roughPlanText
@@ -543,7 +568,7 @@ Faellt dasselbe wiederholt aus, ist das ein Signal: entweder passt der Plan nich
     : "Noch keine vergangenen Planeintraege zum Vergleichen."
 }
 
-## Saisonkalender (A-B-C-WettkÃ¤mpfe)
+## Saisonkalender (A-B-C-Wettkämpfe)
 ${raceList}
 
 ${buildFrameworkContext(
@@ -560,7 +585,7 @@ ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}`;
 }
 
 // Fallback-Antwort, wenn kein ANTHROPIC_API_KEY gesetzt ist.
-export const mockCoachReply = `(Demo-Modus â€” kein API-Key gesetzt.) Hey! Trag deinen ANTHROPIC_API_KEY in web/.env.local ein, um mit dem echten Coach zu sprechen â€” dann analysiere ich deine echten Trainings- und Gesundheitsdaten.`;
+export const mockCoachReply = `(Demo-Modus — kein API-Key gesetzt.) Hey! Trag deinen ANTHROPIC_API_KEY in web/.env.local ein, um mit dem echten Coach zu sprechen — dann analysiere ich deine echten Trainings- und Gesundheitsdaten.`;
 
 function shiftIsoDate(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");

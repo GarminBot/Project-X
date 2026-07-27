@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { jwtVerify, SignJWT } from "jose";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 
@@ -76,6 +77,26 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
 export async function requireUser(): Promise<SessionPayload> {
   const user = await getCurrentUser();
   if (!user) throw new Error("Nicht angemeldet.");
+  return user;
+}
+
+/**
+ * Wie requireUser, prüft aber zusätzlich, ob das Konto noch existiert, und
+ * meldet sonst sauber ab.
+ *
+ * WARUM: Das Session-Cookie ist ein signiertes JWT mit sieben Tagen Laufzeit.
+ * Wird ein Konto gelöscht, bleibt das Cookie gültig — und jede Seite lief
+ * danach in "Athletenprofil nicht gefunden" und einen 500er, ohne jeden Weg
+ * zurück ausser dem Cookie von Hand zu löschen. Beim Testen mit Wegwerf-Konten
+ * ist genau das passiert; bei zehn Testern ist es keine Randerscheinung mehr.
+ */
+export async function requireExistingUser(): Promise<SessionPayload> {
+  const user = await requireUser();
+  const [row] = await db.select({ id: users.id }).from(users).where(eq(users.id, user.sub)).limit(1);
+  if (!row) {
+    await clearSessionCookie();
+    redirect("/login");
+  }
   return user;
 }
 

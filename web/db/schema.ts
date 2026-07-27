@@ -41,7 +41,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // per Telegram/WhatsApp durch app/api/cron/morning-briefing, ohne dass der
   // Nutzer die Website öffnen muss. morningBriefingLastSentDate verhindert
   // Doppelversand, falls der Cron öfter läuft als einmal pro Tag.
-  morningBriefingEnabled: boolean("morning_briefing_enabled").notNull().default(false),
+  //
+  // DEFAULT AN (war bis 2026-07-27 aus): Proaktivität ist laut KONZEPT das
+  // Kernversprechen — ein Coach, der erst schreibt, wenn man ihn fragt, ist
+  // keiner. Mit dem alten Default hätte von zehn Testern KEINER je eine
+  // Morgennachricht bekommen, ohne die Einstellung auf /profil selbst zu
+  // finden. Abschalten geht dort weiterhin mit einem Klick.
+  morningBriefingEnabled: boolean("morning_briefing_enabled").notNull().default(true),
   morningBriefingTime: text("morning_briefing_time").notNull().default("07:00"),
   morningBriefingLastSentDate: text("morning_briefing_last_sent_date"),
   // Zeitstempel des letzten AUTOMATISCHEN Hintergrund-Durchlaufs

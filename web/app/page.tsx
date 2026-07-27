@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { dispatchProactiveCheck } from "@/lib/proactive";
 import { nextRace, raceStatus, sportLabel } from "@/lib/framework";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { currentCycleWeek, getActivePlan } from "@/lib/plan";
 import { computeReadiness } from "@/lib/readiness";
 import {
@@ -17,7 +19,7 @@ import {
 } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
 import { syncAllProvidersAction } from "@/lib/actions";
-import { todayIsoZurich } from "@/lib/time";
+import { currentHourZurich, lastDaysZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { getWeather } from "@/lib/weather";
 import SubmitButton from "@/components/SubmitButton";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
@@ -27,7 +29,7 @@ export default async function Dashboard({
 }: {
   searchParams: Promise<{ activitySource?: string; healthSource?: string; syncError?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireExistingUser();
   const { activitySource, healthSource, syncError } = await searchParams;
 
   const [profile, activitySources, healthSources, races, connections] = await Promise.all([
@@ -42,16 +44,28 @@ export default async function Dashboard({
     redirect("/kennenlernen");
   }
 
-  // Automatischer Sync beim Öffnen des Dashboards (max. alle 5 Minuten,
+  // Automatischer Sync beim Öffnen des Dashboards (max. alle 4 Minuten,
   // siehe lib/sync.ts) — damit Aktivitäten/Gesundheitsdaten nicht erst nach
-  // einem manuellen Klick auf /verbindungen aktuell sind. Fehler (z.B.
-  // abgelaufenes Token, API-Ausfall) werden verschluckt: die Seite zeigt
-  // dann einfach die zuletzt bekannten Daten, statt abzustürzen.
-  try {
-    await syncAllProviders(user.sub);
-  } catch (err) {
-    console.error("Auto-Sync beim Dashboard-Laden fehlgeschlagen:", err);
-  }
+  // einem manuellen Klick auf /verbindungen aktuell sind.
+  //
+  // NICHT MEHR BLOCKIEREND: Der Sync stand vorher vor dem Rendern. Bei
+  // verbundenem Garmin sind das mehrere Sekunden Netzwerk (unter Umständen
+  // ein kompletter Sitzungsaufbau), die der Athlet als weisse Seite erlebt —
+  // und bei einem hängenden Anbieter als Timeout. Die Seite zeigt jetzt
+  // sofort den letzten bekannten Stand; der frische kommt beim nächsten
+  // Aufruf oder über den Hintergrund-Cron.
+  after(async () => {
+    try {
+      await syncAllProviders(user.sub);
+    } catch (err) {
+      console.error("Auto-Sync beim Dashboard-Laden fehlgeschlagen:", err);
+    }
+  });
+
+  // Sicherheitsnetz für die proaktiven Nachrichten: hängt nicht mehr allein
+  // an GitHub Actions, dessen Zeitplanung nachweislich aussetzt (siehe
+  // lib/proactive.ts). Kostet nichts, wenn heute schon gesendet wurde.
+  dispatchProactiveCheck(user.sub);
 
   // Ohne explizite Wahl über den Umschalter: die Quelle mit der höchsten
   // Priorität (direkt vom Gerät > Drittanbieter, siehe lib/repo.ts
@@ -82,9 +96,11 @@ export default async function Dashboard({
   // Ueberschrift "Heute" - der Athlet sah also ein Training, das erst am
   // naechsten Tag ansteht.
   const todayWorkout = plan.find((p) => p.date === todayIso);
-  const sevenDaysAgo = new Date();
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-  const sevenDaysAgoIso = sevenDaysAgo.toISOString().slice(0, 10);
+  // Zurich statt UTC: der Server läuft auf UTC, "vor 7 Tagen" per
+  // new Date()+toISOString() sprang deshalb zwischen Mitternacht und 02 Uhr
+  // Sommerzeit auf den falschen Tag — die Wochen-Kilometer stimmten dann nicht
+  // mit dem überein, was der Athlet auf /analytics sieht.
+  const sevenDaysAgoIso = shiftIsoDate(todayIso, -6);
   const weekActivities = activities.filter((a) => a.date >= sevenDaysAgoIso);
   const weekKm = weekActivities.reduce((s, a) => s + a.distanceKm, 0);
 
@@ -98,14 +114,15 @@ export default async function Dashboard({
 
   const hot = weather.maxTempC >= 27;
 
+  // "Guten Morgen" stand hier fest im Code — auch um 17 Uhr. Ein Coach, der
+  // die Tageszeit nicht kennt, wirkt wie ein Automat.
+  const stunde = currentHourZurich();
+  const tagesgruss = stunde < 11 ? "Guten Morgen" : stunde < 18 ? "Hallo" : "Guten Abend";
+
   // Mini-Trends: letzte 7 Tage, ältester zuerst — dieselbe Quellenauswahl wie
   // oben (activitySource/healthSource), damit "Umschalten" auch die Grafiken
   // aktualisiert.
-  const last7Dates = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - (6 - i));
-    return d.toISOString().slice(0, 10);
-  });
+  const last7Dates = lastDaysZurich(7).days;
   const kmByDate = new Map<string, number>();
   for (const a of activities) kmByDate.set(a.date, (kmByDate.get(a.date) ?? 0) + a.distanceKm);
   const hrvByDate = new Map(healthDays.map((h) => [h.date, h.hrv]));
@@ -151,11 +168,11 @@ export default async function Dashboard({
           </span>
         </div>
         <h1 className="mb-2 font-[family-name:var(--font-display)] text-2xl font-medium">
-          Guten Morgen, {profile.name}! 👋
+          {tagesgruss}, {profile.name}! 👋
         </h1>
         <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
           {latestActivity
-            ? `Letztes Training: ${latestActivity.title} (${latestActivity.distanceKm} km) am ${latestActivity.date}. `
+            ? `Letztes Training: ${latestActivity.title} (${latestActivity.distanceKm} km) ${relativerTag(latestActivity.date, todayIso)}. `
             : "Noch keine Trainings erfasst — verbinde Strava oder Garmin, damit ich deine Trainings sehe. "}
           {todayWorkout ? `Heute: ${todayWorkout.title}${todayWorkout.detail ? ` — ${todayWorkout.detail}` : ""}. ` : "Heute steht nichts im Plan. "}
           {hot
@@ -434,4 +451,14 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: string
       <div className="text-xs text-zinc-500">{sub}</div>
     </div>
   );
+}
+
+// "am 2026-07-26" liest sich wie ein Datenbankauszug. Ein Coach sagt
+// "gestern".
+function relativerTag(datum: string, heute: string): string {
+  if (datum === heute) return "heute";
+  if (datum === shiftIsoDate(heute, -1)) return "gestern";
+  if (datum === shiftIsoDate(heute, -2)) return "vorgestern";
+  const [j, m, t] = datum.split("-");
+  return `am ${t}.${m}.${j}`;
 }

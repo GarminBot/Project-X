@@ -45,6 +45,19 @@ const TIME_BUDGET_MS = 45_000;
 // käme das Briefing beim ersten Cron-Tick nach Mitternacht.
 const FALLBACK_HOUR_WITHOUT_WAKE_SIGNAL = 7;
 
+// Wie lange nach der eingestellten Uhrzeit noch auf den Schlafwert gewartet
+// wird, bevor ohne ihn geschrieben wird.
+//
+// WARUM NOETIG: Das Aufwach-Signal soll verhindern, dass um 05:00 geschrieben
+// wird, waehrend die Person noch schlaeft. Es taugt aber nicht als
+// Dauerbedingung: liefert die Uhr den Schlaf gar nicht (Geraet nicht
+// getragen, Sync haengt, Garmin gibt fuer die Nacht nichts her — bei einem
+// der beiden echten Konten kommt z.B. NIE ein HRV-Wert), wartete der Cron bis
+// Mitternacht und der Athlet bekam an dem Tag ueberhaupt nichts. Drei Stunden
+// nach seiner eigenen Wunschzeit ist er sicher wach; dann geht die Nachricht
+// eben ohne Schlafzahlen raus, statt gar nicht.
+const SLEEP_GRACE_HOURS = 3;
+
 // Leeres/ungültiges Feld = keine Untergrenze (sofort nach dem Aufwachen).
 function earliestHour(value: string | null | undefined): number | null {
   const raw = (value ?? "").trim();
@@ -89,8 +102,13 @@ export async function GET(req: Request) {
         continue;
       }
 
-      // 2. Aufwach-Signal, sofern das Gerät überhaupt Schlaf meldet.
-      if (wakeSignalPossible && !(await hasSleepDataForDate(profile.userId, todayIso))) {
+      // 2. Aufwach-Signal, sofern das Gerät überhaupt Schlaf meldet — aber nur
+      // bis SLEEP_GRACE_HOURS nach der Wunschzeit, danach wird ohne gesendet.
+      if (
+        wakeSignalPossible &&
+        currentHour < floor + SLEEP_GRACE_HOURS &&
+        !(await hasSleepDataForDate(profile.userId, todayIso))
+      ) {
         skippedWaitingForSleep++;
         continue;
       }

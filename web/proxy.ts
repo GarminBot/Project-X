@@ -21,10 +21,14 @@ const PUBLIC_PREFIXES = [
   // /login um, bevor die Route ihre eigene Prüfung überhaupt sieht.
   "/api/connections/apple-health/ingest",
   "/api/cron/",
-  // Server-zu-Server-Aufruf (siehe lib/plan.ts deferPlanRegeneration) ohne
-  // Browser/Session dahinter — eigene Bearer-Token-Prüfung, kein offener
-  // Endpoint.
-  "/api/internal/plan-regenerate",
+  // Server-zu-Server-Aufrufe (Plan-Neuerstellung, Nachhol-Lauf für die
+  // proaktiven Nachrichten) ohne Browser/Session dahinter. JEDE Route unter
+  // diesem Präfix prüft selbst den CRON_SECRET-Bearer — das ist kein offener
+  // Endpoint. Bewusst als Präfix statt einzeln: eine neu angelegte interne
+  // Route wäre sonst still unerreichbar, weil der Proxy sie auf /login
+  // umleitet, bevor ihre eigene Prüfung überhaupt läuft (genau so waren die
+  // Cron-Routen und der Apple-Health-Ingest monatelang tot).
+  "/api/internal/",
   // Strava schickt Push-Events ohne Session-Cookie; der Handshake prüft
   // stattdessen das verify_token (siehe lib/stravaWebhook.ts).
   "/api/webhooks/strava",

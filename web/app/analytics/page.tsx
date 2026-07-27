@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import {
   getActivities,
   getActivitySources,
@@ -41,7 +41,7 @@ const DISPLAY_WINDOW_DAYS = 90; // Fenster für Charts (Heatmap holt sich selbst
 const LOAD_LOOKBACK_DAYS = 120; // etwas mehr als DISPLAY_WINDOW, damit CTL/ATL am ersten sichtbaren Tag schon "warmgelaufen" sind
 
 export default async function AnalyticsPage() {
-  const user = await requireUser();
+  const user = await requireExistingUser();
 
   const [profile, activitySources, healthSources] = await Promise.all([
     getAthleteProfile(user.sub),

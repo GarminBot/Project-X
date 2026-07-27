@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import {
   addRaceAction,
   clearCustomPlanAction,
@@ -11,7 +12,7 @@ import {
 } from "@/lib/actions";
 import { currentCycleWeek, getExtendedPlan, getPlanAdherence, planRefreshNeed } from "@/lib/plan";
 import type { PlanDay } from "@/lib/planner";
-import { getActivities, getAthleteProfile, getRaces } from "@/lib/repo";
+import { getActivities, getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
 import SubmitButton from "@/components/SubmitButton";
 import { todayIsoZurich } from "@/lib/time";
 
@@ -37,7 +38,7 @@ export default async function PlanPage({
   searchParams: Promise<{ raceError?: string }>;
 }) {
   const { raceError } = await searchParams;
-  const user = await requireUser();
+  const user = await requireExistingUser();
   const [profile, races] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub)]);
 
   if (profile.onboardingCompleted && !profile.coachIntroCompleted) {
@@ -58,6 +59,19 @@ export default async function PlanPage({
   const adherence = await getPlanAdherence(user.sub, await getActivities(user.sub, 100), today);
   const refresh = planRefreshNeed(profile, customCoverageUntil, today);
 
+  // Uhr-Freigaben, die nie jemand erteilt: Ist Garmin verbunden, der
+  // Auto-Push aber aus (das ist der Standard, bewusst — ein automatischer
+  // Schreibzugriff auf ein echtes Garmin-Konto über eine inoffizielle
+  // Schnittstelle soll niemand ungefragt bekommen), stehen die Einheiten
+  // dauerhaft auf "Bereit für die Uhr" und es passiert nichts. In der
+  // Produktions-Datenbank lagen so 15 Einheiten fest. Ohne diesen Hinweis
+  // sieht der Athlet nur eine Schaltfläche und erfährt nie, dass es dafür
+  // eine Einstellung gibt.
+  const garmin = (await getConnections(user.sub)).find((c) => c.provider === "garmin");
+  const autoPushOn = Boolean((garmin?.meta as { autoPushWorkouts?: boolean } | null)?.autoPushWorkouts);
+  const pendingWatchCount = plan.filter((p) => p.watchStatus === "pending_approval").length;
+  const showAutoPushHint = Boolean(garmin) && !autoPushOn && pendingWatchCount > 0;
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
@@ -77,6 +91,16 @@ export default async function PlanPage({
         {refresh.needed && isCustom && (
           <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-400">
             Der Plan wird demnächst automatisch erneuert. Du kannst das mit dem Button oben auch sofort anstossen.
+          </p>
+        )}
+        {showAutoPushHint && (
+          <p className="mt-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-400">
+            {pendingWatchCount === 1 ? "Eine Einheit wartet" : `${pendingWatchCount} Einheiten warten`} auf deine
+            Freigabe für die Uhr. Du kannst sie unten einzeln pushen — oder unter{" "}
+            <Link href="/verbindungen" className="underline">
+              Verbindungen
+            </Link>{" "}
+            einschalten, dass neue Einheiten automatisch auf die Garmin gehen.
           </p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">

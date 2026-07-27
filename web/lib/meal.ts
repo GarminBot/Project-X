@@ -12,7 +12,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_BACKGROUND_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { nutritionSections } from "./frameworkDoc";
 import { getActivePlan } from "./plan";
 import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces } from "./repo";
@@ -93,7 +93,7 @@ export async function analyzeMealPhoto(
     : "";
 
   const response = await client.messages.create({
-    model: COACH_BACKGROUND_MODEL,
+    model: COACH_PROACTIVE_MODEL,
     max_tokens: 2048,
     // Als Array statt Plain-String, damit dieser (über alle Nutzer und
     // Foto-Uploads hinweg identische) System-Prompt cachebar ist — die

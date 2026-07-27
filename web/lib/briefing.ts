@@ -14,35 +14,55 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_BACKGROUND_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import {
   addCoachMessage,
+  claimMorningBriefing,
   getActivities,
   getAthleteProfile,
+  getCoachMessages,
   getConnection,
   getHealthMetrics,
   getMealsForDay,
   getMemoryEntries,
   getRaces,
-  markMorningBriefingSent,
+  releaseMorningBriefing,
 } from "./repo";
 import { todayRangeZurich } from "./time";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { getWeather, weatherToText } from "./weather";
 import { sendWhatsAppMessage } from "./whatsapp";
 
-const BRIEFING_INSTRUCTION =
-  "Schreibe das Morgen-Briefing für heute: gestriges Training kurz einordnen, heutige Trainingsempfehlung aus dem Plan, Wetter berücksichtigen, anstehende Termine/Wettkämpfe nur falls relevant. Beziehe Schlaf und Erholung von heute Nacht mit ein, wenn Daten vorliegen. " +
-  "Prüfe vor der Empfehlung die Form im Trainingslast-Block: ist er stark ermüdet (TSB unter -30) oder hat er gestern eine lange/harte Einheit absolviert, empfiehl heute nicht stur die geplante harte Einheit, sondern sprich die Ermüdung an und schlag vor, sie zu verschieben oder zu verkürzen. " +
-  "Maximal 5 Sätze, Messenger-Stil, wie ein Mensch geschrieben, kein Markdown, keine Rückfrage.";
+// Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
+// ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
+// anfuehlt. Die frueheren Vorgaben ("maximal 5 Saetze, keine Rueckfrage",
+// "gestriges Training einordnen") erzeugten genau das Gegenteil: eine
+// Wiederholung dessen, was die Rueckmeldung nach dem Training am Vorabend
+// schon gesagt hatte, ohne Anrede und ohne einen Grund zu antworten.
+const BRIEFING_INSTRUCTION = `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
+
+So baust du sie:
+1. Kurzer Gruss mit seinem Vornamen aus dem Athletenprofil.
+2. Die Nacht, FALLS Daten vorliegen: Schlaf, Ruhepuls oder HRV in einem Satz eingeordnet ("neun Stunden, das sieht gut aus"). Liegen keine vor, lass es ersatzlos weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
+3. Was heute ansteht, konkret aus dem Trainingsplan-Block: Name der Einheit, Dauer oder Distanz, Intensitaet/Zone. Nicht "eine lockere Einheit", sondern was wirklich dort steht. Ist heute Ruhetag, sag das klar und ohne Fuellsel.
+4. Genau EIN praktischer Hinweis, der heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Verpflegung vor/nach der Einheit, Uhrzeit-Empfehlung, oder ein Erholungshinweis.
+5. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt.
+
+Regeln:
+- Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Steht dort REDUZIEREN oder ist die Form (TSB) unter -30, empfiehlst du die geplante harte Einheit NICHT stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
+- Wiederhol nicht, was du ihm gestern nach dem Training schon geschrieben hast (steht unten unter "Zuletzt von dir"). Gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
+- Nenn hoechstens zwei Zahlen. Kein Markdown, keine Aufzaehlungszeichen, keine Ueberschriften — das laeuft im Messenger.
+- Schreib wie ein Mensch, der ihn kennt. Drei bis sechs Saetze.`;
 
 export type BriefingResult = { ok: true } | { ok: false; error: string };
 
-// Erzeugt das Briefing, markiert es SOFORT nach dem bezahlten Modellaufruf
-// als gesendet und stellt es danach best-effort zu — ein Zustellungsfehler
-// darf nie einen erneuten (kostenpflichtigen) Versuch beim nächsten Cron-Tick
-// auslösen (siehe dieselbe Reihenfolge in lib/sync.ts und lib/nutrition.ts).
+// Erzeugt das Briefing und stellt es best-effort zu.
+//
+// REIHENFOLGE: Der Tag wird VOR dem Modellaufruf reserviert (claim) und bei
+// einem Fehlschlag wieder freigegeben. Ein Zustellungsfehler DANACH darf
+// dagegen nie einen erneuten, kostenpflichtigen Versuch ausloesen — genau das
+// war die Ursache der Kostenexplosion in der neunzehnten Session.
 export async function sendMorningBriefing(userId: string, todayIso: string): Promise<BriefingResult> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
 
@@ -52,6 +72,11 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
   }
 
   const profile = await getAthleteProfile(userId);
+  const previousSentDate = profile.morningBriefingLastSentDate ?? null;
+  if (!(await claimMorningBriefing(userId, todayIso))) {
+    // Ein anderer Ausloeser war schneller — nicht doppelt schreiben.
+    return { ok: true };
+  }
   const [activities, healthDays, races, memory] = await Promise.all([
     getActivities(userId, 200),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
@@ -68,13 +93,24 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
   const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
   const weather = weatherToText(await getWeather(profile.city));
 
+  // Was der Coach dem Athleten zuletzt von sich aus geschrieben hat. Ohne das
+  // wiederholte die Morgennachricht regelmaessig die Rueckmeldung vom Vorabend
+  // ("starker Longrun gestern!") — der sicherste Weg, sich wie ein Automat
+  // anzuhoeren statt wie jemand, der sich erinnert.
+  const recent = await getCoachMessages(userId, 2, 12);
+  const lastCoachLines = recent
+    .filter((m) => m.role === "assistant" && m.content.trim())
+    .slice(-3)
+    .map((m) => `- ${m.content.trim().slice(0, 300)}`)
+    .join("\n");
+
   let text = "";
   try {
     const client = new Anthropic();
     const response = await client.messages.create({
-      model: COACH_BACKGROUND_MODEL,
-      max_tokens: 400,
-      system: coachSystemBlocks("\n- Dies ist eine proaktive Morgennachricht: kurz, konkret, kein Markdown."),
+      model: COACH_PROACTIVE_MODEL,
+      max_tokens: 700,
+      system: coachSystemBlocks("\n- Dies ist eine proaktive Morgennachricht im Messenger: kein Markdown, keine Ueberschriften."),
       messages: [
         {
           role: "user",
@@ -84,7 +120,12 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
               text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday })}\n</athlete_context>`,
               cache_control: { type: "ephemeral" },
             },
-            { type: "text", text: BRIEFING_INSTRUCTION },
+            {
+              type: "text",
+              text: lastCoachLines
+                ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n${BRIEFING_INSTRUCTION}`
+                : BRIEFING_INSTRUCTION,
+            },
           ],
         },
       ],
@@ -92,11 +133,13 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
     const block = response.content.find((b) => b.type === "text");
     text = block && block.type === "text" ? block.text.trim() : "";
   } catch (err) {
+    await releaseMorningBriefing(userId, previousSentDate);
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler beim Briefing-Aufruf." };
   }
-  if (!text) return { ok: false, error: "Leere Antwort vom Modell." };
-
-  await markMorningBriefingSent(userId, todayIso);
+  if (!text) {
+    await releaseMorningBriefing(userId, previousSentDate);
+    return { ok: false, error: "Leere Antwort vom Modell." };
+  }
 
   try {
     await addCoachMessage(userId, "assistant", text);

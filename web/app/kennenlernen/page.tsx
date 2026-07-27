@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { getAthleteProfile } from "@/lib/repo";
 import { submitAthleteKnowledgeAction } from "@/lib/actions";
 import SubmitButton from "@/components/SubmitButton";
@@ -11,7 +11,7 @@ export default async function KennenlernenPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireExistingUser();
   const profile = await getAthleteProfile(user.sub);
   const { error } = await searchParams;
 

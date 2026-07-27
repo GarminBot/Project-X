@@ -120,6 +120,13 @@
       "when": 1785146569081,
       "tag": "0016_black_sister_grimm",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1785164628260,
+      "tag": "0017_glamorous_killmonger",
+      "breakpoints": true
     }
   ]
 }

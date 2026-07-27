@@ -284,7 +284,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   if (uncoached.length === 0) return;
 
   const [
-    { buildAthleteContext, coachSystemBlocks, COACH_BACKGROUND_MODEL },
+    { buildAthleteContext, coachSystemBlocks, COACH_PROACTIVE_MODEL },
     { default: Anthropic },
     repo,
     { getWeather, weatherToText },
@@ -392,22 +392,26 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
               type: "text",
               text:
                 `${describeCompletedWorkout(primary, group.sources, healthDays, plan)}\n\n` +
-                "Melde dich proaktiv von dir aus dazu: wie ordnest du dieses Training ein (Bezug zu Ziel/Plan, und ob es zum geplanten Tag passt), und worauf soll der Athlet jetzt achten (Ernährung, Flüssigkeit, Regeneration)? " +
-                "Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. Steht dort REDUZIEREN, führe die dort genannte Massnahme mit edit_planned_workouts wirklich aus, statt sie nur zu erwähnen — und schreib dem Athleten in einem Satz, was du geändert hast und warum. " +
-                "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Stelle KEINE Rückfrage, gib direkt deine Einschätzung.",
+                "Er hat gerade trainiert und du meldest dich von dir aus. So baust du die Nachricht: " +
+                "(1) zuerst die Reaktion auf das, was er geleistet hat — konkret, mit Bezug auf das, was wirklich passiert ist, nicht allgemein; " +
+                "(2) ob es zum geplanten Tag passt (Plan-Block im Kontext) und was das für das Ziel bedeutet; " +
+                "(3) genau ein praktischer Hinweis für JETZT (Essen, Trinken, Dehnen, Schlaf) — der zur Uhrzeit und zur Härte der Einheit passt; " +
+                "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. " +
+                "Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. Steht dort REDUZIEREN, führe die dort genannte Massnahme mit edit_planned_workouts wirklich aus, statt sie nur zu erwähnen — und schreib in einem Satz, was du geändert hast und warum. " +
+                "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Kein Markdown, höchstens zwei Zahlen.",
             },
           ],
         },
       ];
 
       const system: AnthropicTypes.MessageCreateParams["system"] = coachSystemBlocks(
-        "\n- Antworte kurz (2-4 Sätze), Messenger-Stil, kein Markdown.",
+        "\n- Dies ist eine proaktive Nachricht nach dem Training, im Messenger: drei bis sechs Sätze, kein Markdown, keine Überschriften.",
       );
 
       // Höchstens eine Werkzeug-Runde: reicht für "Plan anpassen und darüber
       // schreiben" und hält einen Hintergrund-Job zuverlässig kurz.
       let response = await client.messages.create({
-        model: COACH_BACKGROUND_MODEL,
+        model: COACH_PROACTIVE_MODEL,
         max_tokens: 1500,
         system,
         tools: [PLAN_EDIT_TOOL],
@@ -425,8 +429,8 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
           { role: "user", content: results },
         );
         response = await client.messages.create({
-          model: COACH_BACKGROUND_MODEL,
-          max_tokens: 512,
+          model: COACH_PROACTIVE_MODEL,
+          max_tokens: 700,
           system,
           messages: withClosingRequest(messages),
         });

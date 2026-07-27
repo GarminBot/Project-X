@@ -13,7 +13,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_BACKGROUND_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
 import { getExtendedPlan } from "./plan";
@@ -97,7 +97,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   // Ernährung urteilt, bekam zwei widersprüchliche Angaben.
   const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, brain, mealsToday: meals });
   const response = await client.messages.create({
-    model: COACH_BACKGROUND_MODEL,
+    model: COACH_PROACTIVE_MODEL,
     max_tokens: 512,
     system: [
       {

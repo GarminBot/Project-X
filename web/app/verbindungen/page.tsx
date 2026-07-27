@@ -13,7 +13,7 @@ import {
   syncWhoopAction,
   updateGarminAutoPushAction,
 } from "@/lib/actions";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
 import { getAthleteProfile, getConnections, getGarminAutoPush, type ConnectionProvider } from "@/lib/repo";
 
@@ -119,7 +119,7 @@ export default async function VerbindungenPage({
 }: {
   searchParams: Promise<{ linked?: string; code?: string; error?: string; connected?: string; garminMfa?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireExistingUser();
   const { linked, code, error, connected } = await searchParams;
   const [connections, garminAutoPush, garminMfaPending, profile] = await Promise.all([
     getConnections(user.sub),

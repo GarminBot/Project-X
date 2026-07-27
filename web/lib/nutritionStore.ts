@@ -18,7 +18,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_BACKGROUND_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan } from "./plan";
 import {
   getActivities,
@@ -217,7 +217,7 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
     const [context, training] = await Promise.all([buildContext(userId), describeTrainingToday(userId)]);
     const client = new Anthropic();
     const response = await client.messages.create({
-      model: COACH_BACKGROUND_MODEL,
+      model: COACH_PROACTIVE_MODEL,
       max_tokens: 900,
       system: SYSTEM,
       output_config: { format: { type: "json_schema", schema: TARGETS_SCHEMA } },
@@ -264,7 +264,7 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
 
     const client = new Anthropic();
     const response = await client.messages.create({
-      model: COACH_BACKGROUND_MODEL,
+      model: COACH_PROACTIVE_MODEL,
       max_tokens: 500,
       system: SYSTEM,
       output_config: { format: { type: "json_schema", schema: DAY_ONLY_SCHEMA } },

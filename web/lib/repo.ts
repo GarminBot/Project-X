@@ -42,6 +42,7 @@ export type AthleteProfile = {
   coachIntroCompleted: boolean;
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
+  morningBriefingLastSentDate: string | null;
   performanceSettings: PerformanceSettings | null;
   indexFingerCm: number | null;
   planLastRegeneratedAt: Date | null;
@@ -58,11 +59,26 @@ export type AthleteProfile = {
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  const [profile] = await db
+  let [profile] = await db
     .select()
     .from(athleteProfiles)
     .where(eq(athleteProfiles.userId, userId))
     .limit(1);
+
+  // Selbstheilung statt Totalausfall: Registrierung legt Nutzer und Profil in
+  // ZWEI getrennten Inserts an (app/api/auth/signup). Scheitert der zweite
+  // (Netzwerkabbruch, DB-Aussetzer), existiert ein Konto ohne Profil — und da
+  // getAthleteProfile praktisch auf JEDER angemeldeten Seite läuft, wäre das
+  // Konto damit dauerhaft unbenutzbar, mit einem 500er auf jeder Seite und
+  // ohne jeden Weg zurück. Bei zehn Testern ist ein einzelner solcher Fall
+  // wahrscheinlich genug, um ihn einzuplanen. Alle Spalten haben Defaults, ein
+  // nachträglich angelegtes Profil ist also exakt das, was die Registrierung
+  // erzeugt hätte.
+  if (user && !profile) {
+    console.warn(`Athletenprofil für ${userId} fehlte — wird nachträglich angelegt.`);
+    await db.insert(athleteProfiles).values({ userId }).onConflictDoNothing();
+    [profile] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1);
+  }
 
   if (!user || !profile) {
     throw new Error("Athletenprofil nicht gefunden.");
@@ -86,6 +102,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     coachIntroCompleted: profile.coachIntroCompleted,
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
+    morningBriefingLastSentDate: profile.morningBriefingLastSentDate,
     performanceSettings: profile.performanceSettings ?? null,
     indexFingerCm: profile.indexFingerCm ?? null,
     planLastRegeneratedAt: profile.planLastRegeneratedAt,
@@ -153,6 +170,42 @@ export async function markMorningBriefingSent(userId: string, todayIso: string) 
   await db
     .update(athleteProfiles)
     .set({ morningBriefingLastSentDate: todayIso })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
+// Reserviert das heutige Briefing in EINEM bedingten UPDATE. Nur wer true
+// zurueckbekommt, darf den (kostenpflichtigen) Modellaufruf machen.
+//
+// WARUM NOETIG: Das Briefing wird jetzt aus mehreren Richtungen angestossen
+// (stuendlicher Cron, taeglicher Vercel-Cron, Nachhol-Lauf beim Oeffnen der
+// App, Telegram-Webhook — siehe lib/proactive.ts). Ohne Reservierung koennen
+// zwei davon gleichzeitig "heute noch nicht gesendet" lesen und zwei
+// Nachrichten erzeugen. Genau dieses Muster gab es schon einmal bei der
+// Rueckmeldung nach dem Training (sechs Nachrichten in neun Sekunden).
+export async function claimMorningBriefing(userId: string, todayIso: string): Promise<boolean> {
+  const claimed = await db
+    .update(athleteProfiles)
+    .set({ morningBriefingLastSentDate: todayIso })
+    .where(and(eq(athleteProfiles.userId, userId), ne(athleteProfiles.morningBriefingLastSentDate, todayIso)))
+    .returning({ userId: athleteProfiles.userId });
+  if (claimed.length > 0) return true;
+  // ne(...) ist in SQL bei NULL nicht wahr — der allererste Versuch eines
+  // Kontos muss deshalb separat behandelt werden, sonst bekaeme ein neuer
+  // Tester nie ein Briefing.
+  const first = await db
+    .update(athleteProfiles)
+    .set({ morningBriefingLastSentDate: todayIso })
+    .where(and(eq(athleteProfiles.userId, userId), isNull(athleteProfiles.morningBriefingLastSentDate)))
+    .returning({ userId: athleteProfiles.userId });
+  return first.length > 0;
+}
+
+// Gibt die Reservierung zurueck, wenn die Erzeugung fehlschlug — sonst waere
+// der Tag verbraucht und der naechste Versuch kaeme erst morgen.
+export async function releaseMorningBriefing(userId: string, previous: string | null) {
+  await db
+    .update(athleteProfiles)
+    .set({ morningBriefingLastSentDate: previous })
     .where(eq(athleteProfiles.userId, userId));
 }
 

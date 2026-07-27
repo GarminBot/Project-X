@@ -24,14 +24,18 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
+import { COACH_BACKGROUND_MODEL } from "./coach";
 import { levelLabel, sportLabel } from "./framework";
 import { getAthleteProfile, getMemoryEntries, updateAthleteProfile, type AthleteProfile, type MemoryEntry } from "./repo";
 
-// Haiku statt Sonnet: reine Verdichtungsaufgabe ohne Tool-Use, bei der
+// Das günstige Modell: reine Verdichtungsaufgabe ohne Tool-Use, bei der
 // Zuverlässigkeitsprobleme mit kleineren Modellen (siehe CLAUDE.md Session
-// 6/7) nicht greifen — und der Aufruf ist so selten, dass selbst grosse
-// Eingaben kaum ins Gewicht fallen (~$0.015 pro Neuerzeugung).
-const BRAIN_MODEL = "claude-haiku-4-5";
+// 6/7) nicht greifen, und deren Ergebnis der Athlet nie als Text zu sehen
+// bekommt — der Aufruf ist ausserdem so selten, dass selbst grosse Eingaben
+// kaum ins Gewicht fallen (~$0.015 pro Neuerzeugung).
+// Über die zentrale Konstante statt hart verdrahtet, damit ein Modellwechsel
+// an einer Stelle passiert.
+const BRAIN_MODEL = COACH_BACKGROUND_MODEL;
 
 // Zielgrösse. Bewusst grosszügig genug, dass fixe Termine, Verletzungen und
 // Methodik-Kern vollständig hineinpassen — der Gewinn liegt beim Faktor 10,
