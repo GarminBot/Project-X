@@ -4,6 +4,7 @@ import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
 import { adaptiveControlSection } from "./frameworkDoc";
 import { detectOverload } from "./overload";
+import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import type { AthleteProfile, MemoryEntry } from "./repo";
 import { computeReadiness } from "./readiness";
@@ -319,6 +320,10 @@ export function buildAthleteContext(params: {
   // steht (und mit log_meal gezielt korrigieren/ergänzen kann), statt bei
   // "was habe ich heute gegessen" raten zu müssen.
   mealsToday?: { id: string; dish: string; calories: number; carbs: number; protein: number; fat: number }[];
+  // Die zuletzt gestellte Frage. Steuert die Memory Engine: welche
+  // Gedächtnis-Einträge für GENAU diese Anfrage relevant sind
+  // (lib/engines/memory.ts). Leer lassen bei proaktiven Nachrichten.
+  frage?: string;
 }): string {
   const {
     profile,
@@ -339,7 +344,16 @@ export function buildAthleteContext(params: {
     compact,
     brain,
     mealsToday,
+    frage,
   } = params;
+
+  // ── MEMORY ENGINE ────────────────────────────────────────────────────────
+  // Statt "immer alles" oder "immer dieselbe Verdichtung": die für DIESE
+  // Anfrage relevanten Einträge. Ziel, Verletzungen und feste Termine sind
+  // immer dabei, der Rest nach Stichwort und Aktualität. Gemessen bringt das
+  // bei einem echten Konto den Gedächtnis-Block von ~12'000 Tokens (alles)
+  // bzw. ~1'400 (verdichtet, aber themenblind) auf wenige hundert.
+  const memorySelection = compact ? selectRelevantMemory(memory, frage ?? "") : null;
 
   const acts = compact
     ? compactActivities(activities)
@@ -463,7 +477,12 @@ ${profile.coachIntroCompleted ? "Abgeschlossen." : "NOCH NICHT abgeschlossen —
 ## Was der Coach über den Athleten weiss (Gedächtnis — vom Athleten selbst angegeben, ggf. aus hochgeladenen Dokumenten)
 ${
   compact
-    ? brain?.trim()
+    ? memorySelection && memorySelection.ausgewaehlt > 0
+      ? // Relevanz-Auswahl (Memory Engine). Das verdichtete Gehirn kommt nur
+        // noch als kurzer Kopf dazu, wenn es existiert — es enthält Ziel und
+        // Rahmenbedingungen in einem Satz.
+        `${brain?.trim() ? `${brain.trim()}\n\n` : ""}${memorySelection.text}`
+      : brain?.trim()
       ? `${brain.trim()}\n\n(Verdichtetes Profil aus ${memory.length} Gedächtnis-Einträgen und den Angaben des Athleten. Fehlt dir hier ein Detail, das der Athlet früher genannt hat: frag ihn kurz nach, statt zu raten.)`
       : // Kein verdichtetes Gehirn (noch nie erzeugt, oder die Verdichtung ist
         // gescheitert): lieber gekürzte Roh-Einträge als GAR KEIN Gedächtnis.

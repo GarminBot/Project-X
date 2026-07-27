@@ -23,7 +23,7 @@ function tempoLabel(bucket: SportRollingRow["bucket"]): string {
 function tempoWert(bucket: SportRollingRow["bucket"], minPerKm: number | null): string {
   if (minPerKm == null || minPerKm <= 0) return "—";
   if (bucket === "ride") return `${Math.round((60 / minPerKm) * 10) / 10} km/h`;
-  return `${formatPace(minPerKm)}/km`;
+  return formatPace(minPerKm);
 }
 
 export default function WeeklyRollingView({ stats }: { stats: WeeklyRollingStats }) {

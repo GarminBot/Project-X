@@ -18,6 +18,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
+import { loadAthleteState } from "./engines/state";
+import { entscheideTageslage } from "./engines/decision";
 import {
   addCoachMessage,
   claimMorningBriefing,
@@ -106,6 +108,24 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
     .map((m) => `- ${m.content.trim().slice(0, 300)}`)
     .join("\n");
 
+  // ── DECISION ENGINE ──────────────────────────────────────────────────────
+  // Die Befunde werden VOR dem Modellaufruf gerechnet (kostenlos) und als
+  // fertige Zeilen mitgegeben. Das Modell muss weder Trainingslast noch
+  // Überlastung noch Soll-Ist selbst herleiten — es schreibt nur noch die
+  // Nachricht. Kürzerer Prompt, weniger Interpretationsspielraum, und die
+  // fachliche Bewertung ist reproduzierbar statt von der Tagesform des
+  // Modells abhängig.
+  let befunde = "";
+  try {
+    const engineState = await loadAthleteState(userId);
+    const decisions = entscheideTageslage(engineState).filter((d) => d.fakten.length > 0);
+    befunde = decisions.map((d) => `[${d.kind}]\n${d.fakten.map((f) => `- ${f}`).join("\n")}`).join("\n\n");
+  } catch (err) {
+    // Ohne Befunde schreibt das Modell die Nachricht wie bisher aus dem
+    // Kontext — schlechter, aber kein Ausfall.
+    console.error(`Decision Engine für Briefing ${userId} fehlgeschlagen:`, err);
+  }
+
   let text = "";
   try {
     const client = new Anthropic();
@@ -130,6 +150,10 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
               // das Modell weiter "Guten Morgen" geschrieben.
               text:
                 `<jetzt>Es ist ${String(currentHourZurich()).padStart(2, "0")} Uhr (Europe/Zurich).</jetzt>\n\n` +
+                // Vorgekaute Befunde der Decision Engine. Das Modell muss
+                // nichts mehr herleiten — es formuliert nur noch. Genau das ist
+                // die neue Rollenverteilung: Regeln entscheiden, KI erklärt.
+                (befunde ? `<bereits_geprueft>\n${befunde}\n</bereits_geprueft>\n\n` : "") +
                 (lastCoachLines ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n` : "") +
                 BRIEFING_INSTRUCTION,
             },

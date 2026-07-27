@@ -19,6 +19,8 @@ import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
 import { bestimmeSchwellen, ergaenzeSchwellen } from "./thresholds";
+import { loadAthleteState } from "./engines/state";
+import { entscheideNachTraining } from "./engines/decision";
 import {
   getActivities,
   getAthleteProfile,
@@ -330,17 +332,16 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     { default: Anthropic },
     repo,
     { getWeather, weatherToText },
-    telegram,
-    whatsapp,
     { ensureCoachBrain },
   ] = await Promise.all([
     import("./coach"),
     import("@anthropic-ai/sdk"),
     import("./repo"),
     import("./weather"),
-    import("./telegram"),
-    import("./whatsapp"),
     import("./brain"),
+    // Telegram/WhatsApp werden hier NICHT mehr geladen — die Zustellung läuft
+    // zentral über zustellen() weiter unten, für beide Zweige (mit und ohne
+    // Modell) derselbe Weg.
   ]);
 
   const [profile, activities, healthDays, races, memory] = await Promise.all([
@@ -391,6 +392,12 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
   const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday });
 
+  // Zustand für die Decision Engine. Rein gerechnet, kein Modellaufruf —
+  // einmal für alle Gruppen dieses Durchlaufs.
+  const engineState = await loadAthleteState(userId);
+  let mitModell = 0;
+  let ohneModell = 0;
+
   for (const group of groups) {
     const pending = group.activities.filter((a) => a.coachNote == null);
     const alreadyCommented = group.activities.find((a) => a.coachNote != null);
@@ -412,6 +419,46 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     if (claimed.length === 0) continue;
 
     const primary = mergeGroupForCoaching(group.activities);
+
+    // ── DECISION ENGINE ENTSCHEIDET, OB DAS MODELL ÜBERHAUPT RANMUSS ───────
+    //
+    // Das ist der grösste Kostenhebel im ganzen System: Vorher bekam JEDE
+    // synchronisierte Einheit einen Modellaufruf (bei Werkzeug-Nutzung sogar
+    // zwei), also ein bis zwei bezahlte Aufrufe pro Athlet und Trainingstag —
+    // auch für den vierten unauffälligen Dauerlauf der Woche.
+    //
+    // Jetzt prüfen Regeln (lib/engines/decision.ts) erst, ob es etwas zu
+    // sagen gibt: Überlastung, stark negative Form, deutliche Abweichung vom
+    // eigenen Normalmass, Training an einem Ruhetag, erste Einheit nach einer
+    // Pause. Nur dann lohnt die Einordnung durch das Modell. Routine bekommt
+    // eine deterministische Rückmeldung mit den echten Zahlen — inklusive der
+    // Frage nach dem Empfinden, die ohnehin das Wichtigste an dieser
+    // Nachricht ist (RPE, siehe Abschnitt 5.3).
+    const entscheidung = entscheideNachTraining(engineState, {
+      title: primary.title,
+      date: primary.date,
+      type: primary.type,
+      distanceKm: primary.distanceKm,
+      durationMin: primary.durationMin,
+      avgHr: primary.avgHr,
+      avgPaceMinPerKm: primary.avgPaceMinPerKm,
+    });
+
+    if (!entscheidung.needsLlm) {
+      const text = entscheidung.message;
+      // Wie im Modell-Zweig: ALLE Zeilen der Gruppe markieren, sonst löst die
+      // zweite Quelle beim nächsten Sync erneut aus.
+      for (const a of group.activities) await markActivityCoached(a.id, text);
+      try {
+        await repo.addCoachMessage(userId, "assistant", text);
+      } catch (err) {
+        console.error(`Routine-Rückmeldung: Speichern fehlgeschlagen für ${primary.id}:`, err);
+      }
+      await zustellen(userId, text);
+      ohneModell++;
+      continue;
+    }
+
     let feedback = "";
     try {
       // Der Kanal darf HANDELN, nicht nur kommentieren. Bisher hatte die
@@ -511,15 +558,29 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       console.error(`Post-Workout-Feedback: Speichern im Chatverlauf fehlgeschlagen für ${primary.id}:`, err);
     }
 
-    try {
-      const [telegramConn, whatsappConn] = await Promise.all([
-        getConnection(userId, "telegram"),
-        getConnection(userId, "whatsapp"),
-      ]);
-      if (telegramConn?.externalId) await telegram.sendMessage(Number(telegramConn.externalId), feedback);
-      if (whatsappConn?.externalId) await whatsapp.sendWhatsAppMessage(whatsappConn.externalId, feedback);
-    } catch (err) {
-      console.error(`Post-Workout-Feedback: Zustellung fehlgeschlagen für ${primary.id}:`, err);
-    }
+    await zustellen(userId, feedback);
+    mitModell++;
+  }
+
+  if (ohneModell + mitModell > 0) {
+    // Für die Kostenkontrolle sichtbar machen, wie oft die Regeln den
+    // Modellaufruf tatsächlich erspart haben.
+    console.log(`Post-Workout für ${userId}: ${mitModell} mit Modell, ${ohneModell} ohne (Decision Engine).`);
+  }
+}
+
+/** Zustellung an alle verbundenen Messenger. Wirft nie. */
+async function zustellen(userId: string, text: string): Promise<void> {
+  try {
+    const [telegramConn, whatsappConn] = await Promise.all([
+      getConnection(userId, "telegram"),
+      getConnection(userId, "whatsapp"),
+    ]);
+    const telegram = await import("./telegram");
+    const whatsapp = await import("./whatsapp");
+    if (telegramConn?.externalId) await telegram.sendMessage(Number(telegramConn.externalId), text);
+    if (whatsappConn?.externalId) await whatsapp.sendWhatsAppMessage(whatsappConn.externalId, text);
+  } catch (err) {
+    console.error(`Zustellung fehlgeschlagen für ${userId}:`, err);
   }
 }
