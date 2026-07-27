@@ -10,7 +10,9 @@
 // ohne Fehlermeldung (dieselbe Fehlerklasse wie bei der Plan-Regenerierung,
 // siehe lib/plan.ts). Ein Briefing braucht keine Tools: es ist eine einzige
 // Textgenerierung aus vorhandenen Daten. Genau das macht diese Datei — ohne
-// Tools, mit kompaktem Kontext und auf dem günstigen Hintergrund-Modell.
+// Tools, mit kompaktem Kontext — aber bewusst auf dem starken Modell
+// (COACH_PROACTIVE_MODEL): das ist die eine Nachricht, die der Athlet jeden
+// Tag ungefragt bekommt.
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
@@ -29,7 +31,7 @@ import {
   getRaces,
   releaseMorningBriefing,
 } from "./repo";
-import { todayRangeZurich } from "./time";
+import { currentHourZurich, todayRangeZurich } from "./time";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { getWeather, weatherToText } from "./weather";
 import { sendWhatsAppMessage } from "./whatsapp";
@@ -43,7 +45,7 @@ import { sendWhatsAppMessage } from "./whatsapp";
 const BRIEFING_INSTRUCTION = `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
 
 So baust du sie:
-1. Kurzer Gruss mit seinem Vornamen aus dem Athletenprofil.
+1. Kurzer Gruss mit seinem Vornamen aus dem Athletenprofil, passend zur UHRZEIT unten. Ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
 2. Die Nacht, FALLS Daten vorliegen: Schlaf, Ruhepuls oder HRV in einem Satz eingeordnet ("neun Stunden, das sieht gut aus"). Liegen keine vor, lass es ersatzlos weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
 3. Was heute ansteht, konkret aus dem Trainingsplan-Block: Name der Einheit, Dauer oder Distanz, Intensitaet/Zone. Nicht "eine lockere Einheit", sondern was wirklich dort steht. Ist heute Ruhetag, sag das klar und ohne Fuellsel.
 4. Genau EIN praktischer Hinweis, der heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Verpflegung vor/nach der Einheit, Uhrzeit-Empfehlung, oder ein Erholungshinweis.
@@ -122,9 +124,14 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
             },
             {
               type: "text",
-              text: lastCoachLines
-                ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n${BRIEFING_INSTRUCTION}`
-                : BRIEFING_INSTRUCTION,
+              // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
+              // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
+              // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte
+              // das Modell weiter "Guten Morgen" geschrieben.
+              text:
+                `<jetzt>Es ist ${String(currentHourZurich()).padStart(2, "0")} Uhr (Europe/Zurich).</jetzt>\n\n` +
+                (lastCoachLines ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n` : "") +
+                BRIEFING_INSTRUCTION,
             },
           ],
         },
