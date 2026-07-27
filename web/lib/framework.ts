@@ -4,12 +4,15 @@
 // Sport- und Level-abhängige Trainingslogik lebt — Coach-Chat, Telegram-Bot und
 // Dashboard greifen alle hier ab, damit sich niemand widerspricht.
 //
-// Abschnitt 5 des Dokuments (Adaptive Steuerung) wird seit Neuestem im
-// VOLLTEXT eingebettet statt paraphrasiert: die konkreten Schwellenwerte
-// dort sind es, die den Unterschied zwischen "erwähnt Erholung" und
-// "erkennt Überlastung und handelt" ausmachen (siehe lib/frameworkDoc.ts).
+// Abschnitt 5 des Dokuments (Adaptive Steuerung) geht weiterhin im VOLLTEXT
+// mit — die konkreten Schwellenwerte dort machen den Unterschied zwischen
+// "erwähnt Erholung" und "erkennt Überlastung und handelt". Er steht aber
+// nicht mehr HIER im nutzerspezifischen Block, sondern im stabilen System-
+// Teil (lib/coach.ts coachSystemBlocks): er ist für jeden Nutzer wortgleich,
+// und im Athletenkontext wurde er bei jeder Nachricht neu abgerechnet, weil
+// Prompt-Caching ein Präfix-Vergleich ist und davor bei jeder Nachricht das
+// Datum wechselt. Gemessen: ~1'490 Tokens pro Nachricht.
 
-import { adaptiveControlSection } from "./frameworkDoc";
 
 export type Sport =
   | "laufsport"
@@ -370,7 +373,7 @@ Progression und Deload: Umfang hoechstens um rund 10 % pro Woche steigern, und n
 
 ${raceBlock}
 
-${adaptiveControlSection()}
+Adaptive Steuerung (HRV-/Ruhepuls-Schwellen, Overreaching, automatische Volumenreduktion): steht als eigener, verbindlicher Block im System-Teil — siehe lib/coach.ts coachSystemBlocks(). Bewusst dorthin verschoben, weil er für jeden Nutzer wortgleich ist und im Athletenkontext bei jeder Nachricht neu bezahlt wurde.
 
 Sicherheits-Screening: RED-S/Energieverfügbarkeit, Hydration/Elektrolyte und Overreaching/Übertrainingssyndrom sind eigenständige Themen — schlag sie bei Bedarf mit consult_framework nach (Abschnitte 6 und 14). Bei entsprechenden Signalen nicht diagnostizieren, sondern das Muster ansprechen und bei wiederholtem/kombiniertem Auftreten Rücksprache mit Sportmedizin/Ernährungsberatung empfehlen.`;
 }

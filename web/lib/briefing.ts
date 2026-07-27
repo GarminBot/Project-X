@@ -14,7 +14,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_BACKGROUND_MODEL, coachSystemPrompt, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, COACH_BACKGROUND_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import {
   addCoachMessage,
@@ -74,13 +74,7 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
     const response = await client.messages.create({
       model: COACH_BACKGROUND_MODEL,
       max_tokens: 400,
-      system: [
-        {
-          type: "text",
-          text: coachSystemPrompt + "\n- Dies ist eine proaktive Morgennachricht: kurz, konkret, kein Markdown.",
-          cache_control: { type: "ephemeral" },
-        },
-      ],
+      system: coachSystemBlocks("\n- Dies ist eine proaktive Morgennachricht: kurz, konkret, kein Markdown."),
       messages: [
         {
           role: "user",

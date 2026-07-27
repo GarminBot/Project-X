@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ensureCoachBrain } from "@/lib/brain";
-import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "@/lib/coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "@/lib/conversation";
@@ -243,7 +243,7 @@ export async function POST(req: Request) {
             const stream = client.messages.stream({
               model: COACH_CHAT_MODEL,
               max_tokens: COACH_MAX_TOKENS,
-              system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
+              system: coachSystemBlocks(),
               tools: COACH_TOOLS,
               messages: currentMessages,
             });
@@ -316,7 +316,7 @@ export async function POST(req: Request) {
           const fallbackStream = client.messages.stream({
             model: COACH_CHAT_MODEL,
             max_tokens: COACH_MAX_TOKENS,
-            system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
+            system: coachSystemBlocks(),
             messages: chatMessages,
           });
           fallbackStream.on("text", (delta) => {
@@ -337,7 +337,7 @@ export async function POST(req: Request) {
             const closingStream = client.messages.stream({
               model: COACH_CHAT_MODEL,
               max_tokens: 1024,
-              system: [{ type: "text", text: coachSystemPrompt, cache_control: { type: "ephemeral" } }],
+              system: coachSystemBlocks(),
               messages: withClosingRequest(currentMessages),
             });
             closingStream.on("text", (delta) => {

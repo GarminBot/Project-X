@@ -284,7 +284,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   if (uncoached.length === 0) return;
 
   const [
-    { buildAthleteContext, coachSystemPrompt, COACH_BACKGROUND_MODEL },
+    { buildAthleteContext, coachSystemBlocks, COACH_BACKGROUND_MODEL },
     { default: Anthropic },
     repo,
     { getWeather, weatherToText },
@@ -400,13 +400,9 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
         },
       ];
 
-      const system: AnthropicTypes.MessageCreateParams["system"] = [
-        {
-          type: "text",
-          text: coachSystemPrompt + "\n- Antworte kurz (2-4 Sätze), Messenger-Stil, kein Markdown.",
-          cache_control: { type: "ephemeral" },
-        },
-      ];
+      const system: AnthropicTypes.MessageCreateParams["system"] = coachSystemBlocks(
+        "\n- Antworte kurz (2-4 Sätze), Messenger-Stil, kein Markdown.",
+      );
 
       // Höchstens eine Werkzeug-Runde: reicht für "Plan anpassen und darüber
       // schreiben" und hält einen Hintergrund-Job zuverlässig kurz.

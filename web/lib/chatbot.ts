@@ -8,7 +8,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { ensureCoachBrain } from "./brain";
-import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "./conversation";
@@ -158,11 +158,9 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // 5 statt 3 — siehe Begründung in app/api/coach/route.ts (mehrere Werkzeuge
   // pro Nachricht sind mit elf verfügbaren Werkzeugen der Normalfall).
   const MAX_TOOL_ITERATIONS = 5;
-  const systemBlock: Anthropic.TextBlockParam = {
-    type: "text",
-    text: coachSystemPrompt + "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen.",
-    cache_control: { type: "ephemeral" },
-  };
+  const systemBlocks = coachSystemBlocks(
+    "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen.",
+  );
   let currentMessages = chatMessages;
   let reply = "";
   let toolLoopFailed = false;
@@ -187,7 +185,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       msg = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
         max_tokens: COACH_MAX_TOKENS,
-        system: [systemBlock],
+        system: systemBlocks,
         tools: COACH_TOOLS,
         messages: currentMessages,
       });
@@ -247,7 +245,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       const fallback = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
         max_tokens: COACH_MAX_TOKENS,
-        system: [systemBlock],
+        system: systemBlocks,
         messages: chatMessages,
       });
       reply = fallback.content
@@ -277,7 +275,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       const closing = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
         max_tokens: 1024,
-        system: [systemBlock],
+        system: systemBlocks,
         messages: withClosingRequest(currentMessages),
       });
       reply += closing.content

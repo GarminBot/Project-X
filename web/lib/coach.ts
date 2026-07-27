@@ -2,6 +2,7 @@
 import type { activities, healthMetrics } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
+import { adaptiveControlSection } from "./frameworkDoc";
 import { detectOverload } from "./overload";
 import type { PlanDay } from "./planner";
 import type { AthleteProfile, MemoryEntry } from "./repo";
@@ -66,6 +67,41 @@ export const HEALTH_CONTEXT_DAYS = 60;
 // mit den Tool-Definitionen der grÃ¶sste fixe Posten). Neue Regeln bitte
 // knapp formulieren statt ausfÃ¼hrlich â€” gemessen kostete eine frÃ¼here,
 // ausfÃ¼hrlichere Fassung ~2'400 Tokens pro Nachricht.
+// Der System-Block, den ALLE Kanäle nutzen sollen — statt \`coachSystemPrompt\`
+// direkt einzusetzen.
+//
+// Warum: Abschnitt 5 des Referenzdokuments (Adaptive Steuerung, ~1'700 Tokens)
+// lag bisher MITTEN im Athletenkontext. Prompt-Caching ist ein Präfix-
+// Vergleich — ändert sich davor ein Zeichen (das heutige Datum, die letzte
+// Einheit, eine Mahlzeit), ist alles danach ungültig. Der Abschnitt wurde
+// dadurch bei JEDER Nachricht voll abgerechnet, obwohl er für jeden Nutzer
+// und jeden Aufruf wortgleich ist.
+//
+// Hier steht er im stabilen Teil: Werkzeuge und System-Blöcke werden VOR den
+// Nachrichten gerendert, der Breakpoint am Ende deckt also Werkzeuge +
+// System-Prompt + Dokument ab. Ein Cache-Treffer kostet 10 % statt 100 %.
+//
+// ttl "1h" statt der voreingestellten 5 Minuten: der Schreibpreis ist 2x statt
+// 1.25x, aber Caches sind laut Doku innerhalb eines Workspace über ALLE Nutzer
+// und Gespräche hinweg geteilt ("Cache sharing is not per-conversation but
+// rather per organization/workspace"). Eine Schreibung bedient also viele
+// Lesungen, und die Stunde überbrückt die Lücken zwischen zwei Athleten.
+export function coachSystemBlocks(
+  suffix = "",
+): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {
+  return [
+    { type: "text", text: coachSystemPrompt + suffix },
+    {
+      type: "text",
+      text:
+        "Verbindliche fachliche Grundlage für Erholung, Überlastung und adaptive Steuerung " +
+        "(Abschnitt 5 des Referenzdokuments dieses Projekts):\n\n" +
+        adaptiveControlSection(),
+      cache_control: { type: "ephemeral", ttl: "1h" },
+    },
+  ];
+}
+
 export const coachSystemPrompt = `Du bist der persoenliche Trainings- und Gesundheitscoach dieses Athleten. Du begleitest ihn wie ein echter Trainer: nahbar, ehrlich, mit Gedaechtnis und Zugriff auf seine Daten.
 
 ## Ton
