@@ -56,8 +56,19 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
               AI-Coach
             </span>
           </Link>
+          {/* Kopf-Navigation ab sm (640px), darunter übernimmt die Tab-Leiste
+              unten — die beiden greifen jetzt exakt ineinander.
+              Vorher: "hidden md:flex" hier und "md:hidden" unten wären zwar
+              auch lückenlos gewesen, ABER die 640-767er-Zone zeigte weder den
+              Namen noch die Pillen, und die einzige Navigation lag am unteren
+              Bildschirmrand. Auf einem Laptop schaut da niemand hin — live
+              gemeldet als "ich sehe kein Register mehr, um die Seiten zu
+              wechseln". Ein schmales Fenster, ein geteilter Bildschirm oder
+              zweimal Strg-Plus reichen dafür.
+              min-w-0 ist nötig, damit der Flex-Container schrumpfen darf und
+              horizontal scrollt, statt die Kopfzeile zu sprengen. */}
           {user && (
-            <nav className="hidden gap-1 overflow-x-auto text-sm md:flex">
+            <nav className="hidden min-w-0 flex-1 gap-1 overflow-x-auto text-sm [scrollbar-width:thin] sm:flex">
               {DESKTOP_LINKS.map((l) => (
                 <Link
                   key={l.href}
@@ -75,7 +86,7 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
           )}
           {user && (
             <div className="ml-auto flex shrink-0 items-center gap-2 pl-2 text-sm">
-              <span className="hidden text-zinc-500 sm:inline">{user.name}</span>
+              <span className="hidden text-zinc-500 lg:inline">{user.name}</span>
               <button
                 onClick={logout}
                 className="rounded-full border border-surface-border px-3 py-1.5 text-xs text-zinc-600 hover:border-red-400 hover:text-red-600 dark:text-zinc-400"
@@ -88,7 +99,7 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
       </header>
 
       {user && (
-        <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-surface-border bg-surface/95 backdrop-blur md:hidden">
+        <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-surface-border bg-surface/95 backdrop-blur sm:hidden">
           <div className="mx-auto grid max-w-5xl grid-cols-5">
             {PRIMARY_LINKS.map((l) => {
               const active = isActive(pathname, l.href);

@@ -40,7 +40,7 @@ export default async function RootLayout({
       lang="de"
       className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col pb-16 md:pb-0">
+      <body className="flex min-h-full flex-col pb-16 sm:pb-0">
         <Nav user={user ? { name: user.name, email: user.email } : null} />
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">{children}</main>
         <footer className="border-t border-surface-border py-4 text-center text-xs text-zinc-500 dark:text-zinc-500">
