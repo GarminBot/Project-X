@@ -35,7 +35,7 @@ import {
   markPlannedWorkoutOutcome,
   setPlannedWorkout,
 } from "./repo";
-import { todayIsoZurich } from "./time";
+import { todayIsoZurich, weekdayShortZurich } from "./time";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 export const PLAN_EDIT_TOOL: Anthropic.Tool = {
@@ -193,7 +193,10 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       const eligible = op.watchEligible === true && !!op.watchSport;
       const steps = op.watchSteps && op.watchSteps.length > 0 ? op.watchSteps : [];
       await setPlannedWorkout(userId, date, {
-        day: op.day?.trim() || date,
+        // Vorher stand hier bei fehlender Angabe das ganze ISO-Datum als
+        // "Wochentag" — auf /plan las sich das als "2026-08-01" in der
+        // Spalte, in der Mo/Di/Mi stehen sollte.
+        day: op.day?.trim() || weekdayShortZurich(date),
         title: op.title.trim(),
         detail: op.detail.trim(),
         watchPlan: eligible ? { sport: op.watchSport!, steps } : null,

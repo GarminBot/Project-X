@@ -31,6 +31,12 @@ export type StoredMessage = { role: "user" | "assistant"; content: string };
 // Training, Morgen-Briefing und Nährstoff-Check bestand ein 12-Zeilen-Fenster
 // fast nur noch aus diesen Nachrichten — vom eigentlichen Gespräch war nichts
 // mehr übrig, und der Coach wirkte vergesslich.
+// Wie viele FRÜHERE Wortwechsel des Athleten im Kontext bleiben. Bewusst
+// zentral: der Wert stand vorher zweimal getrennt im Code (Konstante im
+// Web-Pfad, nacktes Literal im Messenger-Pfad), und die beiden Kanäle wären
+// beim nächsten Ändern auseinandergelaufen.
+export const COACH_USER_TURNS = 6;
+
 export function sliceByUserTurns<T extends StoredMessage>(history: T[], userTurns: number): T[] {
   let seen = 0;
   for (let i = history.length - 1; i >= 0; i--) {

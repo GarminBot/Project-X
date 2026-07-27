@@ -5,7 +5,7 @@ import { ensureCoachBrain } from "@/lib/brain";
 import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "@/lib/coachTools";
-import { sliceByUserTurns, toAlternatingMessages } from "@/lib/conversation";
+import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
   addMemoryEntry,
@@ -139,8 +139,11 @@ export async function POST(req: Request) {
   // An einem trainingsreichen Tag konnten sie das Fenster fast allein füllen,
   // sodass vom eigentlichen Gespräch kaum etwas übrig blieb. Deshalb wird auf
   // die letzten Athleten-Nachrichten geschnitten und alles ab dort behalten.
-  const MAX_USER_TURNS = 6;
-  const contextWindow = sliceByUserTurns(messages, MAX_USER_TURNS);
+  // +1, weil `messages` die GERADE getippte Nachricht bereits enthält — ohne
+  // das blieben im Web nur fünf frühere Wortwechsel übrig, im Messenger aber
+  // sechs. Genau fünf war die Zahl, ab der sich der Athlet beschwert hat, der
+  // Coach verliere den Faden.
+  const contextWindow = sliceByUserTurns(messages, COACH_USER_TURNS + 1);
   // ERST kürzen, DANN normalisieren — nicht umgekehrt. Wird nach dem
   // Normalisieren geschnitten, kann das Fenster mitten in der Abfolge mit
   // einer assistant-Nachricht beginnen; die stünde dann direkt hinter dem

@@ -11,7 +11,7 @@ import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemPrompt, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
-import { sliceByUserTurns, toAlternatingMessages } from "./conversation";
+import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "./conversation";
 import {
   addCoachMessage,
   getActivities,
@@ -65,7 +65,12 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     // zweitgrösste Kostenfaktor (siehe repo.ts getCoachMessages). Grosszügig
     // geladen und danach auf die letzten Athleten-Nachrichten geschnitten:
     // proaktive Coach-Nachrichten sollen den Faden nicht verdrängen.
-    getCoachMessages(userId, 4, 40),
+    // 80 statt 40: an einem Tag mit vielen proaktiven Nachrichten (Briefing,
+    // zwei Post-Workout-Rückmeldungen, Nährstoff-Check) enthielten die
+    // neuesten 40 Zeilen womöglich weniger als sechs Athleten-Nachrichten —
+    // dann war das Fenster doch wieder zu klein. Geschnitten wird gleich
+    // danach, die Kosten begrenzt also weiterhin sliceByUserTurns.
+    getCoachMessages(userId, 4, 80),
     getMemoryEntries(userId),
   ]);
   // Verlauf in eine Form bringen, die die API sicher akzeptiert (streng
@@ -76,7 +81,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const normalized = toAlternatingMessages(
     sliceByUserTurns(
       rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-      6,
+      COACH_USER_TURNS,
     ),
   );
   // Endet der Verlauf mit einer unbeantworteten Nachricht des Athleten, wird

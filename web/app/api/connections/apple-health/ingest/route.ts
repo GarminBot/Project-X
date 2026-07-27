@@ -9,6 +9,11 @@
 
 import { createHash } from "node:crypto";
 import { getUserIdByExternalId, upsertHealthMetrics } from "@/lib/repo";
+// Zurich statt UTC: der iOS-Kurzbefehl laeuft oft frueh morgens. Zwischen
+// Mitternacht und 02 Uhr Sommerzeit lieferte das UTC-Datum den VORTAG — der
+// Schlafwert landete dann auf dem falschen Tag, und genau davon haengt die
+// Aufwach-Erkennung des Morgen-Briefings ab.
+import { todayIsoZurich } from "@/lib/time";
 
 export const runtime = "nodejs";
 
@@ -48,7 +53,7 @@ export async function GET(req: Request) {
   // Ohne Datum: heutiges Datum annehmen — die Automatisierung läuft morgens
   // für die vergangene Nacht, und ein fehlendes Datum soll den Nutzer nicht
   // mit einem Fehler zurücklassen.
-  const date = url.searchParams.get("date")?.trim() || new Date().toISOString().slice(0, 10);
+  const date = url.searchParams.get("date")?.trim() || todayIsoZurich();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return Response.json({ error: "date muss YYYY-MM-DD sein." }, { status: 400 });
   }
@@ -111,7 +116,7 @@ export async function POST(req: Request) {
   let body: unknown;
   if (contentType.includes("application/x-www-form-urlencoded") || contentType.includes("multipart/form-data")) {
     const form = await req.formData();
-    const date = String(form.get("date") ?? "").trim() || new Date().toISOString().slice(0, 10);
+    const date = String(form.get("date") ?? "").trim() || todayIsoZurich();
     body = {
       date,
       token: form.get("token"),
@@ -144,7 +149,7 @@ export async function POST(req: Request) {
     .map((x) => {
       const date = typeof x.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date.trim())
         ? x.date.trim()
-        : new Date().toISOString().slice(0, 10);
+        : todayIsoZurich();
       return {
         date,
         // Werte tolerant lesen: Kurzbefehle schickt Zahlen je nach Aktion als

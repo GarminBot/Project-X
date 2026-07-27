@@ -14,6 +14,8 @@ const AUTHORIZE_URL = "https://cloud.ouraring.com/oauth/authorize";
 const TOKEN_URL = "https://api.ouraring.com/oauth/token";
 const API_BASE = "https://api.ouraring.com/v2";
 
+import { todayIsoZurich } from "./time";
+
 export function ouraAuthorizeUrl(state: string): string {
   const params = new URLSearchParams({
     client_id: process.env.OURA_CLIENT_ID ?? "",
@@ -72,7 +74,9 @@ async function ouraGet<T>(path: string, accessToken: string): Promise<T> {
 }
 
 export async function fetchOuraDailyMetrics(accessToken: string, sinceIso: string) {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  // Zurich statt UTC: sonst fragt der Sync zwischen Mitternacht und 02 Uhr
+  // Sommerzeit den Vortag als Endedatum ab und laesst den heutigen Tag aus.
+  const todayIso = todayIsoZurich();
   const [readiness, sleep] = await Promise.all([
     ouraGet<{ data: OuraReadinessDay[] }>(`/usercollection/daily_readiness?start_date=${sinceIso}&end_date=${todayIso}`, accessToken),
     ouraGet<{ data: OuraSleepDoc[] }>(`/usercollection/sleep?start_date=${sinceIso}&end_date=${todayIso}`, accessToken),

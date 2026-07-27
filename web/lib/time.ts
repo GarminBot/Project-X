@@ -48,6 +48,25 @@ export function lastDaysZurich(n: number): { days: string[]; start: Date; end: D
   return { days, start: dayRangeZurich(days[0]).start, end: dayRangeZurich(days[days.length - 1]).end };
 }
 
+// Ein Datum um n Tage verschieben — über reine Datums-Arithmetik, aus
+// demselben Grund wie bei lastDaysZurich. Die verbreitete Kurzfassung
+// `new Date(); d.setDate(d.getDate() + n); d.toISOString().slice(0, 10)` ist
+// gleich doppelt falsch: sie rechnet in der Server-Zeitzone und schneidet
+// dann UTC ab — in der Schweizer Sommerzeit liefert sie zwischen Mitternacht
+// und 02 Uhr den Vortag.
+export function shiftIsoDate(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+// Wochentag-Kürzel (Mo/Di/…) zu einem ISO-Datum. Ohne das landete in
+// planned_workouts.day bei fehlender Angabe das ganze ISO-Datum.
+const WOCHENTAGE = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"] as const;
+export function weekdayShortZurich(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return WOCHENTAGE[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
 export function dayRangeZurich(iso: string): { start: Date; end: Date } {
   // Europe/Zurich ist UTC+1 (Winter) oder UTC+2 (Sommer) — anstatt den Offset
   // selbst zu berechnen, nutzen wir denselben Intl-Formatter rückwärts: ein
