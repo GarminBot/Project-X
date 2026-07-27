@@ -23,6 +23,8 @@ import { FRAMEWORK_TOOL, executeFrameworkTool, type FrameworkToolInput } from ".
 import { RACE_TOOL, executeRaceTool, type RaceToolInput } from "./raceTool";
 import { TRAINING_LOG_TOOL, executeTrainingLogTool, type TrainingLogToolInput } from "./trainingLogTool";
 import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTool";
+import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "./healthLogTool";
+import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
 
 export const COACH_TOOLS: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
@@ -36,6 +38,8 @@ export const COACH_TOOLS: Anthropic.Tool[] = [
   RACE_TOOL,
   TRAINING_LOG_TOOL,
   MEMORY_TOOL,
+  HEALTH_LOG_TOOL,
+  NUTRITION_TOOL,
 ];
 
 // Bittet um die Schlussantwort, NACHDEM Werkzeuge gelaufen sind.
@@ -106,6 +110,12 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === MEMORY_TOOL.name) {
       return await executeMemoryTool(userId, toolUse.input as MemoryToolInput);
+    }
+    if (toolUse.name === HEALTH_LOG_TOOL.name) {
+      return await executeHealthLogTool(userId, toolUse.input as HealthLogToolInput);
+    }
+    if (toolUse.name === NUTRITION_TOOL.name) {
+      return await executeNutritionTool(userId, toolUse.input as NutritionToolInput);
     }
     return `Unbekanntes Tool "${toolUse.name}" — nichts unternommen.`;
   } catch (err) {

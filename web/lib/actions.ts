@@ -455,7 +455,12 @@ export async function addRaceAction(formData: FormData) {
   const user = await requireUser();
   const name = String(formData.get("name") ?? "").trim();
   const date = String(formData.get("date") ?? "").trim();
-  const priority = String(formData.get("priority") ?? "B") as "A" | "B" | "C";
+  // Nicht blind casten: ein manipulierter POST oder eine DB-Korrektur mit
+  // einem anderen Wert liefert sonst undefined als CSS-Klasse auf /plan, und
+  // computeTaper faellt stillschweigend in den A-Zweig (voller Taper fuer
+  // einen Trainingswettkampf). Das Chat-Werkzeug validiert laengst per enum.
+  const rawPriority = String(formData.get("priority") ?? "B");
+  const priority = (["A", "B", "C"] as const).find((p) => p === rawPriority) ?? "B";
   const note = String(formData.get("note") ?? "").trim();
   if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     redirect("/plan?raceError=" + encodeURIComponent("Name und Datum werden gebraucht."));

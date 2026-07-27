@@ -1,5 +1,6 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
 import type { activities, healthMetrics } from "@/db/schema";
+import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
 import { detectOverload } from "./overload";
 import type { PlanDay } from "./planner";
@@ -97,6 +98,10 @@ Du hast Schreibrechte auf alles, was diesen Athleten betrifft - nutze sie aktiv,
 - edit_planned_workouts ist der STANDARDWEG fuer jede Planaenderung, auch fuer eine ganze Woche (es nimmt beliebig viele Tage in einem Aufruf). Es schreibt sofort - danach darfst du ehrlich sagen "ist erledigt". Aendere JEDEN betroffenen Tag, nicht nur den erstgenannten. Ist ein Datum unklar ("naechsten Samstag"), nimm es aus dem Trainingsplan-Block und nenne es in der Antwort.
 - update_training_plan ist die Ausnahme fuer einen kompletten Neuaufbau. Es laeuft im Hintergrund und kann unbemerkt scheitern - sag deshalb NIE "ist angepasst", sondern "ich stosse eine Neuplanung an, schau gleich nach".
 - Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie dadurch, dass du im Chat etwas dazu sagst.
+- Vergangene Tage schreibst du nicht um. Was wirklich war ("den Longrun hab ich nicht gemacht, war krank", "nach 20 Minuten abgebrochen"), haeltst du mit edit_planned_workouts 'mark' fest - sonst zaehlt jede Bewegung an dem Tag automatisch als geplante Einheit erledigt.
+- Erzaehlt er von einem Training, frag beilaeufig, wie es sich angefuehlt hat, und halte es mit log_training 'rate' fest (RPE 1-10). Ohne diese Angabe fehlt ein Ueberlastungssignal, das gerade dann traegt, wenn keine Uhr Daten liefert.
+- Schlaf, Ruhepuls oder HRV, die er nur erwaehnt ("hab keine vier Stunden geschlafen"), gehoeren mit log_health_metric in die Daten - sonst bleiben Readiness und Ueberlastungs-Pruefung leer.
+- Ernaehrungsziele darfst du setzen und nachziehen (manage_nutrition_targets). Steht im Kontext kein Bedarf fuer heute oder ist er von gestern, hol ihn dir mit 'refresh', statt zu schaetzen.
 
 Schickt er ein FOTO, schau zuerst, WAS darauf zu sehen ist - nimm nicht an, dass es Essen ist. Essen -> log_meal. Abfotografierter Trainingsplan oder Termin -> lesen und mit edit_planned_workouts uebernehmen. Uhren-Display oder Auswertung -> Werte einordnen. Unsicher -> kurz nachfragen.
 
@@ -175,6 +180,55 @@ function compactHealth(healthDays: HealthMetric[]): string {
     return vals.length > 0 ? (vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1) : "?";
   };
   return `${detail}\n(Schnitt Ã¼ber ${healthDays.length} Tage: Schlaf ${avg((h) => h.sleepHours)}h, Ruhepuls ${avg((h) => h.restingHr)}, HRV ${avg((h) => h.hrv)})`;
+}
+
+// Der Chat sah bisher NUR den Tagesbedarf (`day`) — und den ohne jede
+// Frischeprüfung. Zwei Fehler in entgegengesetzte Richtungen:
+//
+// 1. Existierten Basiswerte, aber kein Tageswert, stand hier "noch kein
+//    Bedarf berechnet", während /ernaehrung in der Wochenansicht konkrete
+//    Zahlen zeigte. Genau die gemeldete Divergenz.
+// 2. Ein Tageswert von gestern (oder von heute früh, vor dem Longrun) wurde
+//    unverändert als "Bedarf für heute" präsentiert, während /ernaehrung ihn
+//    als veraltet unterdrückt und neu rechnen lässt (lib/nutritionStore.ts
+//    prüft date UND trainingKey).
+//
+// Deshalb hier beides: Basiswerte immer, Tageswert nur wenn er von heute ist,
+// sonst ausdrücklich als überholt gekennzeichnet — mit dem Hinweis, dass der
+// Coach ihn selbst nachziehen kann statt auf einen Seitenaufruf zu warten.
+function renderNutritionTargets(targets: AthleteProfile["nutritionTargets"]): string {
+  const zeilen: string[] = [];
+
+  if (targets?.calories != null) {
+    zeilen.push(
+      `Basisbedarf an einem ruhigen Tag: ${targets.calories} kcal, ${targets.carbs ?? "?"} g KH, ` +
+        `${targets.protein ?? "?"} g Protein, ${targets.fat ?? "?"} g Fett.` +
+        (targets.rationale ? ` (${targets.rationale})` : ""),
+    );
+  } else {
+    zeilen.push(
+      "Noch keine Ernährungsziele hinterlegt. Mit manage_nutrition_targets ('refresh') kannst du sie selbst berechnen lassen — ohne sie rechnest du beim Essen ins Blaue.",
+    );
+  }
+
+  const day = targets?.day;
+  if (day && day.date === todayIsoZurich()) {
+    zeilen.push(
+      `Bedarf für HEUTE (aus dem Training dieses Tages abgeleitet): ${day.calories} kcal, ${day.carbs} g KH, ` +
+        `${day.protein} g Protein, ${day.fat} g Fett. Grundlage: ${day.trainingSummary}` +
+        (day.rationale ? ` — ${day.rationale}` : ""),
+    );
+  } else if (day) {
+    zeilen.push(
+      `Der letzte Tagesbedarf ist vom ${day.date} und gilt NICHT mehr für heute. Nenne diese Zahlen nicht als heutigen Bedarf — zieh ihn mit manage_nutrition_targets ('refresh') nach.`,
+    );
+  } else if (targets?.calories != null) {
+    zeilen.push(
+      "Für heute ist noch kein Tagesbedarf berechnet. Mit manage_nutrition_targets ('refresh') holst du ihn dir.",
+    );
+  }
+
+  return zeilen.join("\n");
 }
 
 export function buildAthleteContext(params: {
@@ -310,9 +364,15 @@ export function buildAthleteContext(params: {
   // Aufrufern), damit CTL/ATL nicht durch ein zu kurzes Fenster verfÃ¤lscht wird.
   const eightDaysAgo = shiftIsoDate(today, -7);
   const dailyLoadByDate = new Map<string, number>();
-  for (const a of activities) {
-    const load = activityLoad(a, profile.performanceSettings);
-    dailyLoadByDate.set(a.date, (dailyLoadByDate.get(a.date) ?? 0) + load);
+  // Vorher wurde ueber ALLE Zeilen summiert. Laedt Garmin dieselbe Einheit
+  // automatisch zu Strava hoch — oder traegt der Athlet sie von Hand nach und
+  // die Uhr liefert sie am Abend doch noch — zaehlte sie doppelt, und CTL/ATL
+  // im Chat wichen von /analytics ab. Dieselbe Gruppierung wie dort (gleicher
+  // Tag, aehnliche Distanz/Dauer, andere Quelle), pro Gruppe nur eine Zeile.
+  for (const gruppe of groupLikelyDuplicateActivities(activities)) {
+    const repraesentant = gruppe.activities.find((a) => a.avgHr != null) ?? gruppe.activities[0];
+    const load = activityLoad(repraesentant, profile.performanceSettings);
+    dailyLoadByDate.set(repraesentant.date, (dailyLoadByDate.get(repraesentant.date) ?? 0) + load);
   }
   const loadSeries = computeLoadSeries(dailyLoadByDate, eightDaysAgo, today);
   const latestLoad = loadSeries[loadSeries.length - 1];
@@ -327,6 +387,13 @@ export function buildAthleteContext(params: {
   const overload = detectOverload({
     days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, sleepHours: h.sleepHours })),
     acwr,
+    // Chronologisch (neueste zuletzt) und nur bewertete Einheiten — siehe
+    // detectOverload. Ohne RPE-Angaben bleibt das Signal schlicht inaktiv.
+    recentRpe: activities
+      .filter((a) => a.rpe != null)
+      .slice(0, 3)
+      .reverse()
+      .map((a) => a.rpe as number),
     tsbSeries: loadSeries.map((d) => d.tsb),
     weeklyVolumeJumpPct: weeklyVolumeJumpPct(activities, today),
   });
@@ -375,11 +442,7 @@ ${
 Summe: ${mealsToday.reduce((s, m) => s + m.calories, 0)} kcal, ${mealsToday.reduce((s, m) => s + m.carbs, 0)} g KH, ${mealsToday.reduce((s, m) => s + m.protein, 0)} g Protein, ${mealsToday.reduce((s, m) => s + m.fat, 0)} g Fett`
     : "Heute noch nichts erfasst. Das heisst NICHT, dass er nichts gegessen hat â€” nur, dass nichts fotografiert oder erzÃ¤hlt wurde."
 }
-${
-  profile.nutritionTargets?.day
-    ? `Bedarf fuer heute (aus dem Training dieses Tages abgeleitet): ${profile.nutritionTargets.day.calories} kcal, ${profile.nutritionTargets.day.carbs} g KH, ${profile.nutritionTargets.day.protein} g Protein, ${profile.nutritionTargets.day.fat} g Fett.`
-    : "Noch kein Tagesbedarf berechnet (passiert beim Oeffnen von /ernaehrung)."
-}
+${renderNutritionTargets(profile.nutritionTargets)}
 
 ## Trainingslast (dieselbe Berechnung wie auf /analytics â€” Banister-Modell, keine klinische Formel)
 ${

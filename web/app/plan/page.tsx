@@ -28,7 +28,15 @@ const priorityStyle: Record<RacePriority, string> = {
   C: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
 };
 
-export default async function PlanPage() {
+// Ohne searchParams war der raceError, auf den lib/actions.ts bei ungültiger
+// Eingabe umleitet, unsichtbar — der Athlet sah eine scheinbar wirkungslose
+// Seite. Dieselbe Klasse Fehler wie schon einmal auf /kennenlernen.
+export default async function PlanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ raceError?: string }>;
+}) {
+  const { raceError } = await searchParams;
   const user = await requireUser();
   const [profile, races] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub)]);
 
@@ -278,12 +286,15 @@ export default async function PlanPage() {
                 <span className="min-w-0 flex-1">
                   <span className={a.outcome === "ausgefallen" ? "text-zinc-500 line-through" : ""}>{a.planned}</span>
                   {a.actual && <span className="block text-xs text-zinc-500">→ {a.actual}</span>}
+                  {/* Der Grund, den der Athlet selbst genannt hat — kursiv, damit
+                      er sich von den gemessenen Werten darüber unterscheidet. */}
+                  {a.note && <span className="block text-xs italic text-zinc-500">&bdquo;{a.note}&ldquo;</span>}
                 </span>
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                     a.outcome === "gemacht"
                       ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                      : a.outcome === "ausgefallen" || a.outcome === "trotzdem trainiert"
+                      : a.outcome === "ausgefallen" || a.outcome === "trotzdem trainiert" || a.outcome === "teilweise"
                         ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
                         : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
                   }`}
@@ -328,6 +339,11 @@ export default async function PlanPage() {
             ein oder sag es einfach dem Coach im Chat.
           </p>
         )}
+        {raceError && (
+          <p className="mb-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+            {raceError}
+          </p>
+        )}
         <form action={addRaceAction} className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
           <input
             name="name"
@@ -357,6 +373,14 @@ export default async function PlanPage() {
           >
             Eintragen
           </SubmitButton>
+          {/* Distanz und Zielzeit liessen sich vorher nur über den Chat
+              hinterlegen, obwohl Server Action und Datenmodell das Feld
+              längst kannten. */}
+          <input
+            name="note"
+            placeholder="Distanz, Zielzeit oder Notiz (optional)"
+            className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm sm:col-span-4"
+          />
         </form>
         {races.length > 0 && (
           <ul className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -376,6 +400,10 @@ export default async function PlanPage() {
                     </div>
                     <div className="text-sm text-zinc-600 dark:text-zinc-400">
                       {r.date} · in {days} Tagen
+                      {/* Distanz/Zielzeit — bisher gab es dafür weder ein
+                          Eingabefeld noch eine Anzeige, obwohl das Feld
+                          existierte und in den Coach-Kontext floss. */}
+                      {r.note && <span className="text-zinc-500"> · {r.note}</span>}
                     </div>
                     {taper.phase !== "keiner" && (
                       <p className="mt-1 text-xs italic text-amber-700 dark:text-amber-400">💡 {taper.note}</p>

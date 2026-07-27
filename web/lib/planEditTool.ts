@@ -29,14 +29,20 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import type { WatchSport, WatchStep } from "@/db/schema";
 import { removeWorkoutFromWatch } from "./garminWorkouts";
-import { deletePlannedWorkoutByDate, getPlannedWorkoutByDate, setPlannedWorkout } from "./repo";
+import {
+  deletePlannedWorkoutByDate,
+  getPlannedWorkoutByDate,
+  markPlannedWorkoutOutcome,
+  setPlannedWorkout,
+} from "./repo";
 import { todayIsoZurich } from "./time";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA, WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 export const PLAN_EDIT_TOOL: Anthropic.Tool = {
   name: "edit_planned_workouts",
   description:
-    "DAS Standard-Werkzeug für Plan-Änderungen. Ändert Tage im Trainingsplan SOFORT und synchron (sichtbar, sobald du antwortest): verschieben, löschen, hinzufügen, inhaltlich anpassen. Du kannst in EINEM Aufruf beliebig viele Tage ändern — also auch eine ganze Woche umbauen, wenn z.B. Spiele, Matches oder Termine dazukommen. Nimm dieses Tool auch dann, wenn die Änderung gross wirkt; update_training_plan ist nur für einen ausdrücklich verlangten kompletten Neuaufbau da und läuft unzuverlässig im Hintergrund. Verschieben = zwei Operationen: 'clear' am alten Datum, 'set' am neuen — und den Tag, der am Zieldatum stand, sinnvoll neu einordnen (oft ein Tausch). Gib bei 'set' für jede echte Trainingseinheit watchEligible, watchSport und watchSteps mit (jede Trainingsart, auch Kraft/Core/Yoga) — ohne diese Felder ist die Einheit nicht auf die Uhr pushbar. Ausnahme: Ruhetage und fixe externe Termine (Vereinstraining).",
+    "DAS Standard-Werkzeug für Plan-Änderungen. Ändert Tage im Trainingsplan SOFORT und synchron (sichtbar, sobald du antwortest): verschieben, löschen, hinzufügen, inhaltlich anpassen. Du kannst in EINEM Aufruf beliebig viele Tage ändern — also auch eine ganze Woche umbauen, wenn z.B. Spiele, Matches oder Termine dazukommen. Nimm dieses Tool auch dann, wenn die Änderung gross wirkt; update_training_plan ist nur für einen ausdrücklich verlangten kompletten Neuaufbau da und läuft unzuverlässig im Hintergrund. Verschieben = zwei Operationen: 'clear' am alten Datum, 'set' am neuen — und den Tag, der am Zieldatum stand, sinnvoll neu einordnen (oft ein Tausch). Gib bei 'set' für jede echte Trainingseinheit watchEligible, watchSport und watchSteps mit (jede Trainingsart, auch Kraft/Core/Yoga) — ohne diese Felder ist die Einheit nicht auf die Uhr pushbar. Ausnahme: Ruhetage und fixe externe Termine (Vereinstraining). " +
+    "'mark' hält für einen VERGANGENEN Tag (oder heute) fest, was wirklich war: erledigt, ausgefallen oder teilweise, mit Grund in 'outcomeNote'. Nutze es, sobald der Athlet so etwas erwähnt ('den Longrun hab ich nicht gemacht, war krank', 'hab abgebrochen nach 20 Minuten'). Das ist wichtig, weil der Abgleich sonst nur übers Datum geht: irgendeine Bewegung an dem Tag zählt automatisch als 'geplante Einheit gemacht' — auch 20 Minuten Ausrollen statt 25 km. Vergangene Tage lassen sich NUR so korrigieren, 'set' und 'clear' sind dort gesperrt.",
   input_schema: {
     type: "object",
     properties: {
@@ -46,11 +52,24 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
         items: {
           type: "object",
           properties: {
-            action: { type: "string", enum: ["set", "clear"], description: "'set' = Tag (neu) belegen, 'clear' = Tag leeren/löschen." },
+            action: {
+              type: "string",
+              enum: ["set", "clear", "mark"],
+              description: "'set' = Tag (neu) belegen, 'clear' = Tag leeren/löschen, 'mark' = für einen vergangenen Tag festhalten, was wirklich war.",
+            },
             date: { type: "string", description: "ISO-Datum YYYY-MM-DD des betroffenen Tages." },
             day: { type: "string", description: "Wochentag als Kürzel (Mo/Di/Mi/Do/Fr/Sa/So) — nur bei 'set' nötig." },
             title: { type: "string", description: "Kurztitel der Einheit — nur bei 'set' nötig." },
             detail: { type: "string", description: "Konkrete Ausführung (Umfang, Intensität) — nur bei 'set' nötig." },
+            outcome: {
+              type: "string",
+              enum: ["erledigt", "ausgefallen", "teilweise", "offen"],
+              description: "Nur bei 'mark'. 'offen' nimmt eine frühere Rückmeldung zurück und lässt wieder automatisch ableiten.",
+            },
+            outcomeNote: {
+              type: "string",
+              description: "Nur bei 'mark': warum ausgefallen oder was anders war, kurz und in den Worten des Athleten.",
+            },
             watchEligible: WATCH_ELIGIBLE_SCHEMA,
             watchSport: WATCH_SPORT_SCHEMA,
             watchSteps: WATCH_STEPS_ARRAY_SCHEMA,
@@ -65,11 +84,13 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
 };
 
 type Operation = {
-  action?: "set" | "clear";
+  action?: "set" | "clear" | "mark";
   date?: string;
   day?: string;
   title?: string;
   detail?: string;
+  outcome?: "erledigt" | "ausgefallen" | "teilweise" | "offen";
+  outcomeNote?: string;
   watchEligible?: boolean;
   watchSport?: WatchSport;
   watchSteps?: WatchStep[];
@@ -105,10 +126,38 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       results.push(`"${date}" ist kein gültiges Datum (erwartet YYYY-MM-DD) — übersprungen.`);
       continue;
     }
+    // 'mark' ist die EINZIGE Operation für Vergangenes: sie schreibt das Soll
+    // nicht um, sondern hält daneben fest, was tatsächlich passiert ist.
+    if (op.action === "mark") {
+      if (date > todayIsoZurich()) {
+        results.push(`${date} liegt in der Zukunft — was dort passiert, steht noch nicht fest.`);
+        continue;
+      }
+      const outcome = op.outcome === "offen" ? null : (op.outcome ?? null);
+      if (op.outcome && !outcome && op.outcome !== "offen") {
+        results.push(`${date}: unbekanntes outcome "${op.outcome}" — übersprungen.`);
+        continue;
+      }
+      const ok = await markPlannedWorkoutOutcome(userId, date, outcome, op.outcomeNote?.trim() || null);
+      if (!ok) {
+        results.push(`${date}: für diesen Tag steht keine geplante Einheit im Plan — nichts festgehalten.`);
+        continue;
+      }
+      results.push(
+        outcome === null
+          ? `${date}: Rückmeldung zurückgenommen, wird wieder aus den Aktivitäten abgeleitet.`
+          : `${date}: als "${outcome}" festgehalten${op.outcomeNote ? ` (${op.outcomeNote.trim()})` : ""}.`,
+      );
+      continue;
+    }
+
     // Vergangene Tage sind die Aufzeichnung des Solls (Soll-Ist-Vergleich,
-    // siehe lib/plan.ts) und dürfen nicht nachträglich umgeschrieben werden.
+    // siehe lib/plan.ts) und dürfen nicht nachträglich umgeschrieben werden —
+    // korrigieren lässt sich dort nur über 'mark' (s.o.).
     if (date < todayIsoZurich()) {
-      results.push(`${date} liegt in der Vergangenheit — Vergangenes wird nicht mehr geändert.`);
+      results.push(
+        `${date} liegt in der Vergangenheit — das Soll wird nicht mehr umgeschrieben. Nutze 'mark', um festzuhalten, was wirklich war.`,
+      );
       continue;
     }
 

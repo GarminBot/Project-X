@@ -22,6 +22,7 @@ import {
   getAthleteProfile,
   getConnection,
   getConnections,
+  getMealsForDay,
   getMemoryEntries,
   getUncoachedRecentActivities,
   markActivityCoached,
@@ -31,6 +32,7 @@ import {
   upsertHealthMetrics,
   type ConnectionProvider,
 } from "./repo";
+import { todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
 import { HEALTH_CONTEXT_DAYS } from "./coach";
@@ -340,7 +342,12 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   // erneut voll abgerechnet, statt ab der zweiten Gruppe nur noch zum
   // Cache-Lesepreis (~10%).
   const brain = await ensureCoachBrain(userId, profile, memory);
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain });
+  // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
+  // obwohl Mahlzeiten vorliegen — in genau den proaktiven Kanaelen, die ueber
+  // Essen und Erholung reden.
+  const mealRange = todayRangeZurich();
+  const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday });
 
   for (const group of groups) {
     const pending = group.activities.filter((a) => a.coachNote == null);

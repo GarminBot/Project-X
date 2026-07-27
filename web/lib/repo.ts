@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -175,11 +175,28 @@ export async function markNutritionCheckSent(userId: string, todayIso: string) {
     .where(eq(athleteProfiles.userId, userId));
 }
 
+// Quelle für alles, was der Athlet selbst nachträgt statt ein Gerät zu
+// synchronisieren ("bin gelaufen, hatte die Uhr nicht dabei").
+export const MANUAL_SOURCE = "Manuell";
+
+// Eine Quellenwahl filtert die GERÄTE — manuell Nachgetragenes zählt immer
+// mit. Vorher fiel es durch: SOURCE_PRIORITY (s.u.) kennt "Manuell" nicht,
+// also gewann bei jedem Athleten mit Garmin/Strava das Gerät, und die von
+// Hand erfasste Einheit war auf Dashboard und /analytics unsichtbar —
+// inklusive Wochen-km, Belastungsgrafik, CTL/ATL/TSB und Injury Risk.
+// log_training verspricht dem Athleten aber wörtlich "zählt ab jetzt in der
+// Trainingslast mit"; das hat der Code bis hier nicht eingelöst.
 export async function getActivities(userId: string, limit = 20, source?: string) {
   return db
     .select()
     .from(activitiesTable)
-    .where(source ? and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, source)) : eq(activitiesTable.userId, userId))
+    .where(
+      source && source !== MANUAL_SOURCE
+        ? and(eq(activitiesTable.userId, userId), inArray(activitiesTable.source, [source, MANUAL_SOURCE]))
+        : source
+          ? and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, MANUAL_SOURCE))
+          : eq(activitiesTable.userId, userId),
+    )
     .orderBy(desc(activitiesTable.date))
     .limit(limit);
 }
@@ -189,6 +206,9 @@ export async function getActivities(userId: string, limit = 20, source?: string)
 // Rückmeldung gegeben hat (coachNote ist NULL). Auf wenige Tage begrenzt,
 // damit ein Erst-Sync mit Monaten an Altdaten nicht Dutzende Nachrichten
 // auf einmal auslöst.
+// Manuell Nachgetragenes ist bewusst ausgenommen: diese Einheit hat der
+// Coach Sekunden zuvor selbst eingetragen (oder der Athlet ihm davon
+// erzählt) — eine proaktive "wie war's?"-Nachricht dazu wäre absurd.
 export async function getUncoachedRecentActivities(userId: string, days: number) {
   const since = new Date();
   since.setDate(since.getDate() - days);
@@ -196,7 +216,14 @@ export async function getUncoachedRecentActivities(userId: string, days: number)
   return db
     .select()
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), isNull(activitiesTable.coachNote), gte(activitiesTable.date, sinceIso)))
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        isNull(activitiesTable.coachNote),
+        gte(activitiesTable.date, sinceIso),
+        ne(activitiesTable.source, MANUAL_SOURCE),
+      ),
+    )
     .orderBy(activitiesTable.date);
 }
 
@@ -384,15 +411,65 @@ export async function getHealthMetricSources(userId: string): Promise<string[]> 
   return rows.map((r) => r.source).sort();
 }
 
+// Wie bei den Aktivitäten: die Quellenwahl betrifft die GERÄTE, von Hand
+// eingetragene Werte ergänzen sie immer. Zusammengeführt wird pro Tag und
+// pro Feld — sagt der Athlet "hab nur 5 Stunden geschlafen", überschreibt
+// das den Schlafwert der Uhr für diesen Tag, HRV und Ruhepuls bleiben aber
+// die gemessenen. Ohne diese Zusammenführung fiele ein handgetippter Wert
+// genauso durch wie früher der manuell erfasste Lauf, und computeReadiness
+// wie die Überlastungs-Prüfung sähen ihn nie.
 export async function getHealthMetrics(userId: string, days = 7, source?: string) {
   const resolvedSource = source ?? (await getPrimaryHealthSource(userId));
-  if (!resolvedSource) return [];
-  return db
-    .select()
-    .from(healthMetrics)
-    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, resolvedSource)))
-    .orderBy(desc(healthMetrics.date))
-    .limit(days);
+
+  const rowsFor = (src: string) =>
+    db
+      .select()
+      .from(healthMetrics)
+      .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, src)))
+      .orderBy(desc(healthMetrics.date))
+      .limit(days);
+
+  const device = resolvedSource && resolvedSource !== MANUAL_SOURCE ? await rowsFor(resolvedSource) : [];
+  const manual = await rowsFor(MANUAL_SOURCE);
+  if (manual.length === 0) return device;
+
+  const byDate = new Map(device.map((r) => [r.date, r]));
+  for (const m of manual) {
+    const base = byDate.get(m.date);
+    if (!base) {
+      byDate.set(m.date, m);
+      continue;
+    }
+    byDate.set(m.date, {
+      ...base,
+      sleepHours: m.sleepHours ?? base.sleepHours,
+      restingHr: m.restingHr ?? base.restingHr,
+      hrv: m.hrv ?? base.hrv,
+      bodyBattery: m.bodyBattery ?? base.bodyBattery,
+    });
+  }
+  return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, days);
+}
+
+// Von Hand nachgetragener Gesundheitswert (lib/healthLogTool.ts). Nutzt
+// denselben Upsert wie die Geräte-Syncs, nur unter der Quelle "Manuell" —
+// die Spalte hatte diesen Default (db/schema.ts) schon, gesetzt hat ihn nur
+// nie jemand.
+export async function addManualHealthMetric(
+  userId: string,
+  item: { date: string; sleepHours?: number | null; restingHr?: number | null; hrv?: number | null },
+) {
+  await upsertHealthMetrics(userId, MANUAL_SOURCE, [item]);
+}
+
+export async function deleteManualHealthMetric(userId: string, dateIso: string): Promise<boolean> {
+  const rows = await db
+    .delete(healthMetrics)
+    .where(
+      and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, MANUAL_SOURCE), eq(healthMetrics.date, dateIso)),
+    )
+    .returning({ id: healthMetrics.id });
+  return rows.length > 0;
 }
 
 // Für das Morgen-Briefing (app/api/cron/morning-briefing): ist der Athlet
@@ -400,15 +477,22 @@ export async function getHealthMetrics(userId: string, days = 7, source?: string
 // an die primäre Quelle gemeldet? Prüft NUR die primäre Quelle (dieselbe,
 // die auch überall sonst als "der" Wert gilt), damit nicht ein Zweitgerät
 // ohne echten Schlafsensor fälschlich "wach" meldet.
+// Ein von Hand eingetragener Schlafwert zählt genauso als Aufwach-Signal —
+// wer "hab 5 Stunden geschlafen" tippt, ist offensichtlich wach.
 export async function hasSleepDataForDate(userId: string, dateIso: string): Promise<boolean> {
   const source = await getPrimaryHealthSource(userId);
-  if (!source) return false;
-  const [row] = await db
+  const sources = source && source !== MANUAL_SOURCE ? [source, MANUAL_SOURCE] : [MANUAL_SOURCE];
+  const rows = await db
     .select({ sleepHours: healthMetrics.sleepHours })
     .from(healthMetrics)
-    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.date, dateIso), eq(healthMetrics.source, source)))
-    .limit(1);
-  return row?.sleepHours != null;
+    .where(
+      and(
+        eq(healthMetrics.userId, userId),
+        eq(healthMetrics.date, dateIso),
+        inArray(healthMetrics.source, sources),
+      ),
+    );
+  return rows.some((r) => r.sleepHours != null);
 }
 
 // Fallback-Erkennung: hat IRGENDEINE verbundene Quelle diesem Athleten
@@ -493,25 +577,35 @@ export async function getActivityByDateAndTitle(userId: string, date: string, ti
     .from(activitiesTable)
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.date, date)));
   if (rows.length === 0) return undefined;
-  if (!title) return rows[0];
+  // Ohne Titel die datenreichste Zeile (meist die Gerätequelle mit Puls) statt
+  // blind der ersten — sonst landete ein RPE bei einem Garmin/Strava-Duplikat
+  // womöglich auf der Zweitquelle, die /analytics gar nicht anzeigt.
+  if (!title) return rows.find((r) => r.avgHr != null) ?? rows[0];
+
   const needle = title.toLowerCase();
+  // Passt der genannte Titel auf KEINE Zeile des Tages, ist die gesuchte
+  // Einheit eben nicht da — dann undefined statt rows[0]. Der alte Fallback
+  // war doppelt schädlich: 'rate' schrieb das Empfinden an eine willkürliche
+  // fremde Einheit, und 'add' hielt eine völlig andere Aktivität desselben
+  // Tages für "bereits erfasst" und legte die neue nie an.
   return (
     rows.find((r) => r.title.toLowerCase() === needle) ??
-    rows.find((r) => r.title.toLowerCase().includes(needle) || needle.includes(r.title.toLowerCase())) ??
-    rows[0]
+    rows.find((r) => r.title.toLowerCase().includes(needle) || needle.includes(r.title.toLowerCase()))
   );
 }
 
 export async function updateActivityFeedback(
   userId: string,
   id: string,
-  patch: { rpe: number | null; feeling: string | null },
+  patch: { rpe?: number | null; feeling?: string | null },
 ): Promise<boolean> {
-  // Nur ueberschreiben, was tatsaechlich mitgeliefert wurde: eine spaetere
-  // Ergaenzung des Gefuehls soll ein vorhandenes RPE nicht loeschen.
+  // undefined = nicht anfassen, null = ausdrücklich löschen. Vorher galt
+  // beides als "nicht anfassen" — ein versehentlich zu hoch gesetztes RPE
+  // liess sich dadurch nie mehr entfernen, nur überschreiben, und blieb
+  // dauerhaft in Trainingslast und Kontext stehen.
   const set: Partial<{ rpe: number | null; feeling: string | null }> = {};
-  if (patch.rpe != null) set.rpe = patch.rpe;
-  if (patch.feeling != null) set.feeling = patch.feeling;
+  if (patch.rpe !== undefined) set.rpe = patch.rpe;
+  if (patch.feeling !== undefined) set.feeling = patch.feeling;
   if (Object.keys(set).length === 0) return false;
   const result = await db
     .update(activitiesTable)
@@ -591,6 +685,25 @@ export async function getPlannedWorkoutByDate(userId: string, date: string) {
 
 export async function deletePlannedWorkoutByDate(userId: string, date: string) {
   await db.delete(plannedWorkouts).where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)));
+}
+
+// Ausdrückliche Rückmeldung zu einem geplanten Tag ("den Longrun hab ich
+// nicht gemacht, war krank"). Überstimmt die Ableitung aus den Aktivitäten
+// (lib/plan.ts comparePlanToActual), die nur über das Datum matcht und
+// deshalb jede Bewegung an dem Tag als "geplante Einheit gemacht" zählt.
+// outcome = null setzt die Rückmeldung wieder zurück auf Ableitung.
+export async function markPlannedWorkoutOutcome(
+  userId: string,
+  date: string,
+  outcome: "erledigt" | "ausgefallen" | "teilweise" | null,
+  note: string | null,
+): Promise<boolean> {
+  const rows = await db
+    .update(plannedWorkouts)
+    .set({ outcome, outcomeNote: note })
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)))
+    .returning({ id: plannedWorkouts.id });
+  return rows.length > 0;
 }
 
 // Setzt (erstellt oder überschreibt) die Einheit für EIN Datum — für
@@ -755,22 +868,33 @@ function normalizeForCompare(s: string): string {
   return s.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 250);
 }
 
+// Ein ausdrücklich gemerkter Fakt ("merk dir, ich vertrage keine Gels")
+// gehört NICHT in dieselbe 25er-Quote wie jede Routine-Planinstruktion:
+// dort konnte er still verdrängt werden, und weil das Bot-Gehirn beim
+// nächsten Hash-Wechsel ohne ihn neu verdichtet wird, war er danach
+// nirgends mehr — das Gegenteil von "gezieltem Merken". Deshalb eine eigene
+// Quelle, die wie ein /profil-Eintrag dauerhaft ist. Löschbar bleibt sie
+// über manage_memory und auf /profil.
+export const MEMO_SOURCE = "coach-memo";
+
 export async function addMemoryEntry(userId: string, content: string, source = "manual") {
   let trimmed = content.trim();
   if (!trimmed) return;
 
-  if (source === "chat") {
-    if (trimmed.length > MAX_CHAT_ENTRY_CHARS) {
-      trimmed = trimmed.slice(0, MAX_CHAT_ENTRY_CHARS).replace(/\s+\S*$/, "") + " […]";
-    }
+  const isChat = source === "chat";
 
+  if (isChat && trimmed.length > MAX_CHAT_ENTRY_CHARS) {
+    trimmed = trimmed.slice(0, MAX_CHAT_ENTRY_CHARS).replace(/\s+\S*$/, "") + " […]";
+  }
+
+  if (isChat || source === MEMO_SOURCE) {
     // Beinahe-Dubletten ersetzen statt anhängen: sagt der Athlet dieselbe
     // Sache im Gespräch zweimal (oder ruft der Coach dasselbe Tool erneut
     // auf), soll daraus EIN aktueller Eintrag werden, keine wachsende Kette.
     const recent = await db
       .select({ id: memoryEntries.id, content: memoryEntries.content })
       .from(memoryEntries)
-      .where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.source, "chat")))
+      .where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.source, source)))
       .orderBy(desc(memoryEntries.createdAt))
       .limit(10);
     const key = normalizeForCompare(trimmed);
@@ -786,7 +910,7 @@ export async function addMemoryEntry(userId: string, content: string, source = "
 
   await db.insert(memoryEntries).values({ userId, content: trimmed, source });
 
-  if (source === "chat") {
+  if (isChat) {
     // Älteste Chat-Einträge über der Obergrenze entfernen. Dokumente und
     // manuelle Angaben sind davon bewusst NICHT betroffen.
     const chatRows = await db

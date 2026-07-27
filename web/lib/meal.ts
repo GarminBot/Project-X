@@ -15,7 +15,8 @@ import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_BACKGROUND_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { nutritionSections } from "./frameworkDoc";
 import { getActivePlan } from "./plan";
-import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMemoryEntries, getRaces } from "./repo";
+import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces } from "./repo";
+import { todayRangeZurich } from "./time";
 
 export type MealAnalysis = {
   dish: string;
@@ -80,6 +81,11 @@ export async function analyzeMealPhoto(
   ]);
   const { plan, isCustom, source, currentPhase, customCoverageUntil } = await getActivePlan(userId, profile);
   const brain = await ensureCoachBrain(userId, profile, memory);
+  // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
+  // obwohl schon Mahlzeiten vorliegen — ausgerechnet bei der Foto-Analyse,
+  // die das nächste Essen des Tages beurteilen soll.
+  const mealRange = todayRangeZurich();
+  const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
 
   const client = new Anthropic();
   const scaleHint = opts.calibrationCm
@@ -117,7 +123,7 @@ export async function analyzeMealPhoto(
           {
             type: "text",
             text:
-              `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, brain })}\n</athlete_context>`,
+              `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, brain, mealsToday })}\n</athlete_context>`,
           },
         ],
       },

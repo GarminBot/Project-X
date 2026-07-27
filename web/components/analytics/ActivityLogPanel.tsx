@@ -9,6 +9,9 @@ const SOURCE_ICON: Record<string, string> = {
   Whoop: "⚫",
   Oura: "⚪",
   "Apple Health": "🍎",
+  // Von Hand nachgetragen (log_training) — ohne Eintrag hier stand die Zeile
+  // ohne jedes Symbol da.
+  Manuell: "✍️",
 };
 
 function weekdayOrDate(iso: string): string {

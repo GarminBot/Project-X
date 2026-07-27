@@ -213,14 +213,19 @@ export type PlanAdherenceDay = {
   // einen Ruhetag lag eine Aktivitaet vor. Als "gemacht" zu zeigen waere
   // irrefuehrend gewesen (geplant war ja Ruhe) - und genau dieses Muster ist
   // fuer die Ueberlastungs-Frage das interessanteste von allen.
-  outcome: "gemacht" | "ausgefallen" | "ruhetag" | "trotzdem trainiert";
+  // "teilweise" gibt es nur als ausdrueckliche Rueckmeldung des Athleten
+  // ("nach 20 Minuten abgebrochen") - ableiten laesst sich das nicht.
+  outcome: "gemacht" | "ausgefallen" | "ruhetag" | "trotzdem trainiert" | "teilweise";
   actual: string | null;
+  // Der Grund, den der Athlet genannt hat (krank, keine Zeit, abgebrochen).
+  // Nur gesetzt, wenn er sich ausdruecklich zurueckgemeldet hat.
+  note?: string | null;
 };
 
 const REST_TITLE = /ruhetag|ruhe|pause|regeneration ohne|frei\b/i;
 
 export function comparePlanToActual(
-  pastPlanned: { date: string; day: string; title: string }[],
+  pastPlanned: { date: string; day: string; title: string; outcome?: string | null; outcomeNote?: string | null }[],
   activities: { date: string; title: string; distanceKm: number; durationMin: number }[],
 ): PlanAdherenceDay[] {
   const byDate = new Map<string, typeof activities>();
@@ -234,6 +239,30 @@ export function comparePlanToActual(
   return pastPlanned.map((p) => {
     const done = byDate.get(p.date) ?? [];
     const wasRestDay = REST_TITLE.test(p.title);
+
+    // Eine ausdrückliche Rückmeldung des Athleten (über 'mark' in
+    // lib/planEditTool.ts) schlägt die Ableitung. Die matcht nämlich nur über
+    // das Datum: irgendeine Bewegung an dem Tag zählte bisher automatisch als
+    // "geplante Einheit gemacht" — auch 20 Minuten Ausrollen statt des
+    // geplanten 25-km-Longruns, und niemand konnte das korrigieren.
+    if (p.outcome) {
+      const gemessen = done
+        .map((a) => `${a.title}${a.distanceKm > 0 ? ` ${a.distanceKm} km` : ""}, ${a.durationMin} Min`)
+        .join(" + ");
+      // "erledigt" ist dasselbe wie das abgeleitete "gemacht" — nicht zwei
+      // Namen fuer denselben Zustand durch die UI schleppen.
+      const outcome: PlanAdherenceDay["outcome"] =
+        p.outcome === "erledigt" ? "gemacht" : p.outcome === "teilweise" ? "teilweise" : "ausgefallen";
+      return {
+        date: p.date,
+        day: p.day,
+        planned: p.title,
+        outcome,
+        actual: gemessen || null,
+        note: p.outcomeNote ?? null,
+      };
+    }
+
     if (done.length > 0) {
       return {
         date: p.date,

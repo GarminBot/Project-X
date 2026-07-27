@@ -11,9 +11,11 @@
 //
 // 2. RPE UND SUBJEKTIVES EMPFINDEN. Abschnitt 5.3 des Referenzdokuments nennt
 //    Session-RPE die einzige validierte Belastungsmetrik ohne Wearable und für
-//    Einsteiger die primäre Steuergrösse; 5.4 nutzt den RPE-Trend als drittes
-//    Injury-Risk-Kriterium. Erfasst wurde er nie. Sagt der Athlet "war brutal
-//    hart heute", gehört das an die Aktivität, nicht nur in den Gesprächsverlauf.
+//    Einsteiger die primäre Steuergrösse; 5.2 wertet einen über drei Einheiten
+//    steigenden RPE-Trend als Überlastungssignal. Erfasst wurde er nie — und
+//    gerechnet auch nicht, obwohl der Code das an zwei Stellen behauptete
+//    (jetzt umgesetzt in lib/overload.ts, Signal "rpe"). Sagt der Athlet "war
+//    brutal hart heute", gehört das an die Aktivität, nicht nur in den Verlauf.
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
@@ -31,7 +33,19 @@ export type TrainingLogToolInput = {
   rpe?: number;
   feeling?: string;
   activityId?: string;
+  clearFeedback?: boolean;
 };
+
+// Eine manuell erfasste Einheit wirkt auf allen vier Flächen: Dashboard,
+// Analyse, Soll-Ist-Rückblick auf /plan und der tagesabhängige
+// Ernährungsbedarf. Der Tool-Text verspricht genau das — vorher wurden nur
+// die ersten beiden neu gebaut.
+function revalidateAll() {
+  revalidatePath("/");
+  revalidatePath("/analytics");
+  revalidatePath("/plan");
+  revalidatePath("/ernaehrung");
+}
 
 export const TRAINING_LOG_TOOL: Anthropic.Tool = {
   name: "log_training",
@@ -53,6 +67,11 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
       rpe: { type: "integer", description: "Belastungsempfinden 1-10." },
       feeling: { type: "string", description: "Wie es sich angefühlt hat, in den Worten des Athleten." },
       activityId: { type: "string", description: "Bei 'rate'/'delete': die id aus der Aktivitätsliste im Kontext." },
+      clearFeedback: {
+        type: "boolean",
+        description:
+          "Bei 'rate': setzt RPE und Empfinden wieder auf leer — wenn du vorher etwas Falsches eingetragen hast oder der Athlet widerspricht.",
+      },
     },
     required: ["action"],
     additionalProperties: false,
@@ -68,8 +87,7 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
   if (input.action === "delete") {
     if (!input.activityId) return "Zum Löschen brauche ich die id der Aktivität aus dem Kontext.";
     const ok = await deleteActivity(userId, input.activityId);
-    revalidatePath("/");
-    revalidatePath("/analytics");
+    revalidateAll();
     return ok ? "Aktivität gelöscht." : "Keine Aktivität mit dieser id gefunden — nichts gelöscht.";
   }
 
@@ -81,10 +99,18 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     // Longrun gestern", nicht eine UUID.
     const id = input.activityId ?? (await getActivityByDateAndTitle(userId, date, input.title))?.id;
     if (!id) return `Für ${date} finde ich keine passende Aktivität. Nenne mir die id aus der Liste oder den Titel.`;
-    const ok = await updateActivityFeedback(userId, id, { rpe: input.rpe ?? null, feeling: input.feeling ?? null });
+
+    // undefined heisst "nicht anfassen", null heisst "löschen" — deshalb hier
+    // NICHT `?? null` schreiben: sonst würde ein nachgereichtes Empfinden ein
+    // vorhandenes RPE mitlöschen.
+    const patch = input.clearFeedback ? { rpe: null, feeling: null } : { rpe: input.rpe, feeling: input.feeling };
+    if (!input.clearFeedback && input.rpe == null && input.feeling == null) {
+      return "Ohne RPE oder Empfinden gibt es nichts festzuhalten.";
+    }
+    const ok = await updateActivityFeedback(userId, id, patch);
     if (!ok) return "Keine Aktivität mit dieser id gefunden — nichts geändert.";
-    revalidatePath("/");
-    revalidatePath("/analytics");
+    revalidateAll();
+    if (input.clearFeedback) return "Belastungsempfinden wieder entfernt.";
     return `Belastungsempfinden festgehalten${input.rpe != null ? ` (RPE ${input.rpe}/10)` : ""}.`;
   }
 
@@ -110,8 +136,7 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     rpe: input.rpe ?? null,
     feeling: input.feeling ?? null,
   });
-  revalidatePath("/");
-  revalidatePath("/analytics");
+  revalidateAll();
   return (
     `"${input.title}" am ${date} erfasst (${input.durationMin} Min` +
     `${input.distanceKm ? `, ${input.distanceKm} km` : ""}${input.rpe != null ? `, RPE ${input.rpe}/10` : ""}). ` +

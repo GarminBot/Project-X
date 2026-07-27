@@ -22,10 +22,12 @@ import {
   getAthleteProfile,
   getConnection,
   getHealthMetrics,
+  getMealsForDay,
   getMemoryEntries,
   getRaces,
   markMorningBriefingSent,
 } from "./repo";
+import { todayRangeZurich } from "./time";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { getWeather, weatherToText } from "./weather";
 import { sendWhatsAppMessage } from "./whatsapp";
@@ -59,6 +61,11 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
   const brain = await ensureCoachBrain(userId, profile, memory);
+  // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
+  // obwohl Mahlzeiten vorliegen — im Morgen-Briefing meist harmlos, aber es
+  // soll nicht falsch dastehen.
+  const mealRange = todayRangeZurich();
+  const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
   const weather = weatherToText(await getWeather(profile.city));
 
   let text = "";
@@ -80,7 +87,7 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
           content: [
             {
               type: "text",
-              text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain })}\n</athlete_context>`,
+              text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday })}\n</athlete_context>`,
               cache_control: { type: "ephemeral" },
             },
             { type: "text", text: BRIEFING_INSTRUCTION },

@@ -91,7 +91,11 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
 
   const client = new Anthropic();
   const brain = await ensureCoachBrain(userId, profile, memory);
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, brain });
+  // mealsToday MUSS mit: ohne das schrieb der Kontext-Block "Heute noch
+  // nichts erfasst", während dieselbe Anfrage weiter unten die Mahlzeiten-
+  // Summe im Nutzertext mitschickte — ausgerechnet der Aufruf, der über
+  // Ernährung urteilt, bekam zwei widersprüchliche Angaben.
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, brain, mealsToday: meals });
   const response = await client.messages.create({
     model: COACH_BACKGROUND_MODEL,
     max_tokens: 512,

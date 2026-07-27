@@ -50,6 +50,13 @@ const SLEEP_TARGET_HOURS = 8;
 const ACWR_THRESHOLD = 1.5; // 5.6: Load Ratio > 1,5
 const VOLUME_JUMP_PCT = 10; // 5.4: Wochenvolumen-Sprung > 10 %
 const TSB_NEGATIVE_DAYS = 5; // 5.4: TSB seit > 5 Tagen negativ
+// 5.2: "RPE-Trend steigt bei gleicher Zone/Pace | über 3 Einheiten".
+// Gleiche Zone/Pace lässt sich nicht zuverlässig prüfen, deshalb bewusst
+// streng: drei aufeinanderfolgende bewertete Einheiten, keine davon leichter
+// als die vorige, und insgesamt mindestens 2 Punkte höher. Ein Ausreisser
+// allein löst damit nichts aus.
+const RPE_TREND_SESSIONS = 3;
+const RPE_TREND_RISE = 2;
 
 function meanAndStd(values: number[]): { mean: number; std: number } {
   if (values.length === 0) return { mean: 0, std: 0 };
@@ -67,8 +74,10 @@ export function detectOverload(params: {
   acwr: number | null;
   tsbSeries: number[];
   weeklyVolumeJumpPct: number | null;
+  /** RPE der zuletzt bewerteten Einheiten, chronologisch (neueste zuletzt). */
+  recentRpe?: number[];
 }): OverloadVerdict {
-  const { days, acwr, tsbSeries, weeklyVolumeJumpPct } = params;
+  const { days, acwr, tsbSeries, weeklyVolumeJumpPct, recentRpe = [] } = params;
 
   // Baseline bewusst OHNE die zu prüfenden Tage selbst: sonst zieht ein
   // mehrtägiger Einbruch die eigene Vergleichsgrundlage mit nach unten und
@@ -100,6 +109,16 @@ export function detectOverload(params: {
 
   const acwrHigh = acwr != null && acwr > ACWR_THRESHOLD;
   const volumeJump = weeklyVolumeJumpPct != null && weeklyVolumeJumpPct > VOLUME_JUMP_PCT;
+
+  // 5.2/5.4: steigender Session-RPE bei gleichbleibendem Pensum. Laut
+  // Dokument die einzige validierte Belastungsmetrik ohne Wearable und für
+  // Einsteiger die primäre Steuergrösse — im Code stand das an zwei Stellen
+  // als Behauptung, gerechnet hat es nie jemand.
+  const rpeTail = recentRpe.slice(-RPE_TREND_SESSIONS);
+  const rpeRising =
+    rpeTail.length === RPE_TREND_SESSIONS &&
+    rpeTail.every((v, i) => i === 0 || v >= rpeTail[i - 1]) &&
+    rpeTail[rpeTail.length - 1] - rpeTail[0] >= RPE_TREND_RISE;
 
   const signals: OverloadSignal[] = [
     {
@@ -157,9 +176,19 @@ export function detectOverload(params: {
           : "nicht berechenbar",
       active: tsbLongNegative,
     },
+    {
+      key: "rpe",
+      label: `Belastungsempfinden steigt über ${RPE_TREND_SESSIONS} Einheiten`,
+      detail: rpeRising
+        ? `RPE zuletzt ${rpeTail.join(" → ")} — steigend bei gleichbleibendem Pensum.`
+        : rpeTail.length > 0
+          ? `RPE zuletzt ${rpeTail.join(" → ")}`
+          : "keine RPE-Angaben (frag den Athleten nach dem Empfinden, dann zählt es hier mit)",
+      active: rpeRising,
+    },
   ];
 
-  const hasData = days.length > 0 || tsbSeries.length > 0;
+  const hasData = days.length > 0 || tsbSeries.length > 0 || recentRpe.length > 0;
   const activeCount = signals.filter((s) => s.active).length;
 
   // 5.4: Bei 2 von 3 Injury-Risk-Kriterien (Volumensprung, dauerhaft negative
@@ -167,13 +196,19 @@ export function detectOverload(params: {
   // davon, ob laut Zyklus gerade eine LIT- oder HIT-Woche ansteht.
   const injuryCriteria = [volumeJump, tsbLongNegative, acwrHigh].filter(Boolean).length;
   // 5.2: HRV + Ruhepuls zusammen sind das starke Signal; einzeln ist es ein
-  // Hinweis (Ruhepuls reagiert laut Dokument spät und unsensibel).
-  const recoveryCriteria = [hrvLow, rhrHigh, sleepShort].filter(Boolean).length;
+  // Hinweis (Ruhepuls reagiert laut Dokument spät und unsensibel). Der
+  // steigende RPE-Trend gehört in dieselbe subjektive Gruppe — laut Dokument
+  // für Athleten ohne Wearable sogar die primäre Steuergrösse, also gerade
+  // dann wichtig, wenn HRV und Ruhepuls gar nicht vorliegen.
+  const recoveryCriteria = [hrvLow, rhrHigh, sleepShort, rpeRising].filter(Boolean).length;
 
   let level: OverloadVerdict["level"] = "ok";
   let action: string | null = null;
 
-  if (injuryCriteria >= 2 || (hrvLow && rhrHigh)) {
+  // 5.2 nennt für den steigenden RPE-Trend ausdrücklich eine Massnahme
+  // ("Woche als LIT+ statt HIT umklassifizieren") — zusammen mit einem
+  // objektiven Signal ist das dieselbe Konsequenz wie HRV+Ruhepuls.
+  if (injuryCriteria >= 2 || (hrvLow && rhrHigh) || (rpeRising && injuryCriteria >= 1)) {
     level = "reduzieren";
     action =
       "Volumen der laufenden Woche um 10-20 % reduzieren und die naechste harte Einheit eine Stufe herunterstufen " +
@@ -221,10 +256,19 @@ export async function loadOverloadVerdict(
     else if (diff >= 7 && diff <= 13) prevWeek += a.durationMin;
   }
 
+  // getActivities liefert neueste zuerst — für den Trend brauchen wir sie
+  // chronologisch, und nur die bewerteten Einheiten.
+  const recentRpe = activities
+    .filter((a) => a.rpe != null)
+    .slice(0, RPE_TREND_SESSIONS)
+    .reverse()
+    .map((a) => a.rpe as number);
+
   return detectOverload({
     days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, sleepHours: h.sleepHours })),
     acwr: computeAcwr(dailyLoadByDate, today),
     tsbSeries: loadSeries.map((d) => d.tsb),
     weeklyVolumeJumpPct: prevWeek > 0 ? Math.round(((thisWeek - prevWeek) / prevWeek) * 100) : null,
+    recentRpe,
   });
 }

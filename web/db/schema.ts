@@ -343,7 +343,13 @@ export const races = pgTable("races", {
   note: text("note"),
 });
 
-// status: "erledigt" | "heute" | "geplant" | "angepasst"
+// status: "heute" | "geplant" — reiner PLANUNGS-Zustand, gesetzt beim
+// Schreiben (lib/repo.ts setPlannedWorkout, lib/plan.ts replacePlannedWorkouts).
+// Der Kommentar nannte hier früher auch "erledigt" und "angepasst"; beide
+// wurden nirgends je geschrieben. Was tatsächlich passiert ist, steht in
+// outcome (s.u.) bzw. wird sonst zur Lesezeit aus den Aktivitäten abgeleitet
+// (lib/plan.ts comparePlanToActual).
+//
 // Wenn hier für die nächsten 7 Tage Zeilen existieren, zeigen Dashboard/Plan
 // diese statt des generierten Standardplans (siehe lib/plan.ts getActivePlan)
 // — der Weg, wie ein hochgeladener Phasenplan (lib/phasePlan.ts) den Coach
@@ -361,6 +367,17 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   detail: text("detail").notNull().default(""),
   status: text("status").notNull(),
   note: text("note"),
+  // Ausdrückliche Rückmeldung des Athleten zu einem VERGANGENEN Tag, gesetzt
+  // über mark_workout_outcome (lib/planEditTool.ts). Überstimmt die
+  // Ableitung aus den Aktivitäten: die matcht nur über das Datum, also gilt
+  // 20 Minuten Ausrollen dort als "geplanter 25-km-Longrun gemacht". Genau
+  // das konnte bisher niemand korrigieren.
+  // null = keine Rückmeldung, dann wird wie bisher abgeleitet.
+  outcome: text("outcome"), // "erledigt" | "ausgefallen" | "teilweise"
+  // Warum ausgefallen (krank, keine Zeit, bewusst gestrichen) bzw. was
+  // anders war. Bewusst NICHT das bestehende note-Feld, das trägt die
+  // Herkunft des Plans (z.B. Dateiname).
+  outcomeNote: text("outcome_note"),
   // Watch-Push (lib/garminWorkouts.ts): watchEligible entscheidet der Coach
   // selbst pro Tageseinheit bei der Plan-Erstellung (lib/phasePlan.ts) — NIE
   // pauschal alles, z.B. ein fest verankertes Vereinstraining ("Fussball-
