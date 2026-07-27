@@ -37,6 +37,7 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -56,19 +57,19 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
               AI-Coach
             </span>
           </Link>
-          {/* Kopf-Navigation ab sm (640px), darunter übernimmt die Tab-Leiste
-              unten — die beiden greifen jetzt exakt ineinander.
-              Vorher: "hidden md:flex" hier und "md:hidden" unten wären zwar
-              auch lückenlos gewesen, ABER die 640-767er-Zone zeigte weder den
-              Namen noch die Pillen, und die einzige Navigation lag am unteren
-              Bildschirmrand. Auf einem Laptop schaut da niemand hin — live
-              gemeldet als "ich sehe kein Register mehr, um die Seiten zu
-              wechseln". Ein schmales Fenster, ein geteilter Bildschirm oder
-              zweimal Strg-Plus reichen dafür.
-              min-w-0 ist nötig, damit der Flex-Container schrumpfen darf und
-              horizontal scrollt, statt die Kopfzeile zu sprengen. */}
+          {/* Die Pillen sind der bequeme Weg, wenn wirklich Platz da ist —
+              NICHT mehr der einzige. Sie waren an "hidden md:flex" gebunden
+              und damit unterhalb von 768 Pixeln komplett weg; der einzige
+              Ersatz lag als Tab-Leiste am unteren Bildschirmrand, wo auf einem
+              Laptop niemand hinschaut. Zweimal live gemeldet als "ich sehe
+              kein Register mehr, um die Seiten zu wechseln".
+              Deshalb steht rechts jetzt zusätzlich ein Menü-Knopf OHNE jede
+              Breiten-Bedingung (siehe unten). Selbst wenn diese Zeile hier
+              wegfällt, gibt es immer einen sichtbaren Weg zwischen den Seiten.
+              min-w-0 lässt den Flex-Container schrumpfen und scrollen, statt
+              die Kopfzeile zu sprengen. */}
           {user && (
-            <nav className="hidden min-w-0 flex-1 gap-1 overflow-x-auto text-sm [scrollbar-width:thin] sm:flex">
+            <nav className="hidden min-w-0 flex-1 gap-1 overflow-x-auto text-sm [scrollbar-width:thin] xl:flex">
               {DESKTOP_LINKS.map((l) => (
                 <Link
                   key={l.href}
@@ -85,14 +86,58 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
             </nav>
           )}
           {user && (
-            <div className="ml-auto flex shrink-0 items-center gap-2 pl-2 text-sm">
-              <span className="hidden text-zinc-500 lg:inline">{user.name}</span>
+            <div className="relative ml-auto flex shrink-0 items-center gap-2 pl-2 text-sm">
+              <span className="hidden text-zinc-500 2xl:inline">{user.name}</span>
+              {/* BEWUSST OHNE responsive Klasse: dieser Knopf darf bei keiner
+                  Fensterbreite, keinem Zoomfaktor und auch bei kaputtem CSS
+                  verschwinden. Er ist die Garantie, dass man immer von jeder
+                  Seite auf jede andere kommt. Die Pillen links sind nur die
+                  Abkürzung, wenn ohnehin Platz ist. */}
+              <button
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                className="flex items-center gap-1.5 rounded-full border border-surface-border px-3 py-1.5 text-xs font-medium text-zinc-700 hover:border-brand hover:text-brand dark:text-zinc-300"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
+                  <path d="M4 7h16M4 12h16M4 17h16" />
+                </svg>
+                Menü
+              </button>
               <button
                 onClick={logout}
                 className="rounded-full border border-surface-border px-3 py-1.5 text-xs text-zinc-600 hover:border-red-400 hover:text-red-600 dark:text-zinc-400"
               >
                 Abmelden
               </button>
+
+              {menuOpen && (
+                <>
+                  {/* Klick daneben schliesst — ohne das bleibt das Menü offen
+                      hängen, sobald man woanders hinklickt. */}
+                  <button
+                    aria-label="Menü schliessen"
+                    onClick={() => setMenuOpen(false)}
+                    className="fixed inset-0 z-30 cursor-default"
+                  />
+                  <div className="absolute right-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-2xl border border-surface-border bg-surface shadow-lg">
+                    {DESKTOP_LINKS.map((l) => (
+                      <Link
+                        key={l.href}
+                        href={l.href}
+                        onClick={() => setMenuOpen(false)}
+                        className={`block px-4 py-2.5 text-sm ${
+                          isActive(pathname, l.href)
+                            ? "bg-brand/10 font-medium text-brand dark:text-emerald-400"
+                            : "text-zinc-700 hover:bg-zinc-900/5 dark:text-zinc-300 dark:hover:bg-white/5"
+                        }`}
+                      >
+                        {l.label}
+                      </Link>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
