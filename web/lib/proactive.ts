@@ -1,129 +1,203 @@
-// Nachhol-Lauf für die proaktiven Nachrichten.
+// Der EINE Ort, an dem entschieden wird, ob eine ungefragte Nachricht rausgeht.
 //
-// WARUM DAS EXISTIERT: Morgen-Briefing und Nährstoff-Check hingen bis hier
-// ausschliesslich an externen Cron-Aufrufen. Vercels Hobby-Tarif erlaubt
-// höchstens einen Aufruf pro Tag und Job (ein häufigerer Eintrag in
-// vercel.json lässt sogar das gesamte Deployment scheitern, siehe CLAUDE.md,
-// achtzehnte Session), also übernimmt GitHub Actions den eigentlichen Takt —
-// und dessen Zeitplanung ist nachweislich unzuverlässig: in der Produktions-DB
-// lagen zwischen zwei Läufen des 10-Minuten-Jobs knapp vier Stunden.
+// WARUM ZENTRAL: Vorher gab es dieselbe Fälligkeitslogik zweimal — einmal im
+// Cron, einmal hier für den Nachhol-Lauf. Zwei Kopien derselben Regeln, die
+// unabhängig voneinander laufen konnten. Ergebnis live: zwei Alarm-Nachrichten
+// über denselben Schlafwert, abgeschickt in DERSELBEN Sekunde (05:04:15). Der
+// Cron ruft jetzt genau diese Funktion auf, für jeden Athleten einzeln.
 //
-// Damit hing das Kernversprechen "der Coach schreibt von sich aus" an einem
-// Dienst, den weder wir kontrollieren noch einsehen können. Diese Datei macht
-// es unabhängig davon: dieselbe Fälligkeitsprüfung läuft zusätzlich auf
-// Wegen, die garantiert stattfinden, sobald die Person die App überhaupt
-// benutzt — Dashboard-Aufruf und eingehende Telegram-Nachricht.
-//
-// Doppelversand ist ausgeschlossen: beide Nachrichten reservieren ihren Tag
-// atomar in der DB (claimMorningBriefing bzw. nutritionCheckLastSentDate),
-// bevor ein einziges Token bezahlt wird.
+// DREI SCHUTZSCHICHTEN gegen doppelte oder verfrühte Nachrichten:
+//  1. Aufwach-Prüfung (lib/engines/wake.ts) — nie vor der Wunschzeit, und der
+//     Schlafwert muss fertig geschrieben sein.
+//  2. Atomare Reservierung in der Datenbank (repo.claimNotification) — wirkt
+//     über Serverless-Invocations hinweg, im Gegensatz zu einem Set im
+//     Prozessspeicher.
+//  3. Decision Engine — entscheidet, ob es überhaupt etwas zu sagen gibt.
 
 import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { sendMorningBriefing } from "./briefing";
+import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
+import { pruefeAufwachen } from "./engines/wake";
+import { ladeEngineSettings } from "./engines/settings";
+import { loadAthleteState, type AthleteState } from "./engines/state";
 import {
+  claimNotification,
   getAthleteProfile,
-  getProfilesDueForNutritionCheck,
+  getHealthMetricForDate,
   hasEverReportedSleep,
-  hasSleepDataForDate,
   markNutritionCheckSent,
+  releaseNotification,
   updateAthleteProfile,
 } from "./repo";
 import { currentHourZurich, todayIsoZurich } from "./time";
 
-// Muss zu app/api/cron/morning-briefing/route.ts passen — dieselben Regeln,
-// nur für einen einzelnen Athleten statt für alle.
-const FALLBACK_HOUR_WITHOUT_WAKE_SIGNAL = 7;
-const SLEEP_GRACE_HOURS = 3;
 const NUTRITION_CHECK_HOUR = 18;
-// Spaetestens nach dieser Zeit ohne Hintergrund-Lauf holt ein Seitenaufruf
-// den Sync selbst nach. Vom Nutzer gefordert: "es sollte mind. alle 60 Min
-// ein Update gemacht werden".
+// Spätestens nach dieser Zeit ohne Hintergrund-Lauf holt ein Seitenaufruf den
+// Sync selbst nach. Vom Nutzer gefordert: "mindestens alle 60 Minuten".
 const MAX_SYNC_GAP_MS = 60 * 60 * 1000;
 
-function earliestHour(value: string | null | undefined): number | null {
+function stundeAus(value: string | null | undefined): number | null {
   const raw = (value ?? "").trim();
   if (!raw) return null;
   const hour = Number(raw.split(":")[0]);
   return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : null;
 }
 
-/**
- * Prüft für EINEN Athleten, ob eine proaktive Nachricht fällig ist, und
- * schickt sie. Best effort: wirft nie, damit ein Fehler hier nie einen
- * Seitenaufruf oder eine Chat-Antwort kaputt macht.
- */
-export async function runDueProactiveWork(userId: string): Promise<void> {
-  const todayIso = todayIsoZurich();
-  const currentHour = currentHourZurich();
+export type ProactiveOutcome = {
+  synced: boolean;
+  briefing: "gesendet" | "wartet" | "schon-gesendet" | "aus" | "fehler";
+  briefingGrund: string;
+  alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
+  ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet";
+};
 
-  // Stunden-Garantie: Läuft der externe Cron gerade nicht (GitHub Actions hält
-  // seinen 10-Minuten-Takt nachweislich nicht ein — in der Produktions-DB
-  // standen knapp vier Stunden zwischen zwei Läufen), erzwingt der nächste
-  // Seitenaufruf einen vollen Sync. Der Athlet hatte gemeldet, die
-  // Garmin-Daten würden gar nicht aktualisiert; gefordert war "mindestens
-  // alle 60 Minuten".
-  // force: true umgeht bewusst die 4-Minuten-Drossel — sie schützt vor
-  // Sync-Stürmen bei häufigen Seitenaufrufen, nicht vor einem Nachholer nach
-  // einer Stunde Stillstand.
+/**
+ * Prüft für EINEN Athleten, ob etwas fällig ist, und schickt es.
+ * Wirft nie — ein Fehler hier darf keinen Seitenaufruf kaputt machen.
+ */
+export async function runDueProactiveWork(userId: string): Promise<ProactiveOutcome> {
+  const todayIso = todayIsoZurich();
+  const aktuelleStunde = currentHourZurich();
+  const out: ProactiveOutcome = {
+    synced: false,
+    briefing: "aus",
+    briefingGrund: "",
+    alarm: "kein-alarm",
+    ernaehrung: "nicht-faellig",
+  };
+
+  let profile;
   try {
-    const profile = await getAthleteProfile(userId);
+    profile = await getAthleteProfile(userId);
+  } catch (err) {
+    console.error(`Proaktiv-Lauf: Profil für ${userId} nicht ladbar:`, err);
+    return out;
+  }
+
+  // ── Stunden-Garantie ─────────────────────────────────────────────────────
+  // Läuft der externe Cron gerade nicht (GitHub Actions hält seinen Takt
+  // nachweislich nicht ein), holt der nächste Seitenaufruf den Sync nach.
+  try {
     const letzte = profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).getTime() : 0;
     if (Date.now() - letzte > MAX_SYNC_GAP_MS) {
       const { syncAllProviders } = await import("./sync");
       await syncAllProviders(userId, { force: true });
       await updateAthleteProfile(userId, { lastBackgroundCheckAt: new Date() });
-      // Direkt danach prüfen — die Werte sind gerade frisch. Kostet nur dann
-      // einen Modellaufruf, wenn wirklich etwas aus dem Rahmen fällt.
-      const { checkHealthAlerts } = await import("./healthAlert");
-      await checkHealthAlerts(userId);
+      out.synced = true;
+      profile = await getAthleteProfile(userId); // frischer Stand für die Prüfungen unten
     }
   } catch (err) {
     console.error(`Nachhol-Sync für ${userId} fehlgeschlagen:`, err);
   }
 
+  // ── Tresor-Zustand: EINMAL laden, an alle weiterreichen ──────────────────
+  // Vorher lud jeder der drei Prüfschritte seine eigenen Daten — dieselben
+  // Abfragen dreimal, und schlimmer: die Alarmliste wurde zweimal unabhängig
+  // gerechnet, sodass Anzeige und Versand auseinanderlaufen konnten. Scheitert
+  // das Laden, laufen die Schritte wie bisher mit eigenen Abfragen weiter.
+  let state: AthleteState | undefined;
   try {
-    const profile = await getAthleteProfile(userId);
-    if (profile.morningBriefingEnabled && profile.morningBriefingLastSentDate !== todayIso) {
-      const wakeSignalPossible = await hasEverReportedSleep(userId);
-      const floor = earliestHour(profile.morningBriefingTime) ?? (wakeSignalPossible ? 0 : FALLBACK_HOUR_WITHOUT_WAKE_SIGNAL);
-      const stillWaitingForSleep =
-        wakeSignalPossible && currentHour < floor + SLEEP_GRACE_HOURS && !(await hasSleepDataForDate(userId, todayIso));
-      if (currentHour >= floor && !stillWaitingForSleep) {
-        const result = await sendMorningBriefing(userId, todayIso);
-        if (!result.ok && result.error !== "Kein Messenger verbunden.") {
-          console.error(`Nachhol-Briefing für ${userId} fehlgeschlagen:`, result.error);
-        }
-      }
-    }
+    state = await loadAthleteState(userId);
   } catch (err) {
-    console.error(`Nachhol-Lauf (Morgen-Briefing) für ${userId} fehlgeschlagen:`, err);
+    console.error(`Tresor-Zustand für ${userId} nicht ladbar:`, err);
   }
 
-  try {
-    if (currentHour >= NUTRITION_CHECK_HOUR) {
-      const due = await getProfilesDueForNutritionCheck(todayIso);
-      if (due.some((p) => p.userId === userId)) {
+  // ── Aufwach-Prüfung ──────────────────────────────────────────────────────
+  // Gilt für BEIDE schlafbezogenen Nachrichten (Morgengruss und Alarm). Genau
+  // hier fehlte die Schranke: der Alarm hatte gar keine Zeitprüfung und ging
+  // um 05:04 raus, während der Athlet noch schlief.
+  const [heutigerWert, schlafSignalMoeglich] = await Promise.all([
+    getHealthMetricForDate(userId, todayIso),
+    hasEverReportedSleep(userId),
+  ]);
+  const cfg = state?.settings ?? (await ladeEngineSettings());
+  const wake = pruefeAufwachen({
+    sleepHours: heutigerWert?.sleepHours ?? null,
+    vorher: profile.wakeState,
+    todayIso,
+    aktuelleStunde,
+    wunschStunde: stundeAus(profile.morningBriefingTime),
+    schlafSignalMoeglich,
+    geduldStunden: cfg.wakeGeduldStunden,
+    stabilMinuten: cfg.wakeStabilMinuten,
+    fruehestensStunde: cfg.wakeFruehestensStunde,
+  });
+  if (wake.neuerZustand) {
+    try {
+      await updateAthleteProfile(userId, { wakeState: wake.neuerZustand });
+    } catch (err) {
+      console.error(`Aufwach-Zustand für ${userId} nicht speicherbar:`, err);
+    }
+  }
+  out.briefingGrund = wake.grund;
+
+  // ── Morgengruss ──────────────────────────────────────────────────────────
+  if (!profile.morningBriefingEnabled) {
+    out.briefing = "aus";
+  } else if (profile.morningBriefingLastSentDate === todayIso) {
+    out.briefing = "schon-gesendet";
+  } else if (!wake.bereit) {
+    out.briefing = "wartet";
+  } else {
+    try {
+      const result = await sendMorningBriefing(userId, todayIso, state);
+      out.briefing = result.ok ? (result.sent ? "gesendet" : "schon-gesendet") : "fehler";
+      if (!result.ok && result.error !== "Kein Messenger verbunden.") {
+        out.briefingGrund = result.error;
+        console.error(`Morgengruss für ${userId} fehlgeschlagen:`, result.error);
+      }
+    } catch (err) {
+      out.briefing = "fehler";
+      console.error(`Morgengruss für ${userId} fehlgeschlagen:`, err);
+    }
+  }
+
+  // ── Gesundheits-Alarm ────────────────────────────────────────────────────
+  // Dieselbe Aufwach-Schranke: ein Alarm über den Schlaf, der den Athleten
+  // aufweckt, ist kein Alarm, sondern eine Störung.
+  if (!wake.bereit) {
+    out.alarm = "wartet";
+  } else {
+    try {
+      const r = await checkHealthAlerts(userId, state);
+      out.alarm = r.sent ? "gesendet" : r.grund === "kein-alarm" ? "kein-alarm" : "uebersprungen";
+    } catch (err) {
+      console.error(`Alarmprüfung für ${userId} fehlgeschlagen:`, err);
+      out.alarm = "uebersprungen";
+    }
+  }
+
+  // ── Nährstoff-Hinweis am Abend ───────────────────────────────────────────
+  if (aktuelleStunde >= NUTRITION_CHECK_HOUR) {
+    const key = `nutrition-${todayIso}`;
+    if (await claimNotification(userId, "nutrition", key)) {
+      try {
         await checkNutritionSufficiency(userId);
         await markNutritionCheckSent(userId, todayIso);
+        out.ernaehrung = "gesendet";
+      } catch (err) {
+        await releaseNotification(userId, "nutrition", key);
+        console.error(`Nährstoff-Check für ${userId} fehlgeschlagen:`, err);
       }
+    } else {
+      out.ernaehrung = "schon-gesendet";
     }
-  } catch (err) {
-    console.error(`Nachhol-Lauf (Nährstoff-Check) für ${userId} fehlgeschlagen:`, err);
   }
+
+  return out;
 }
 
 /**
  * Stösst den Nachhol-Lauf an, ohne die laufende Anfrage aufzuhalten.
  *
  * Der fetch geht bewusst an eine eigene Route: after() teilt sich das
- * Zeitbudget der auslösenden Anfrage, ein Sonnet-Aufruf hat darin nichts zu
- * suchen. Auf die Antwort wird nicht gewartet — der Abbruch nach 5 Sekunden
- * ist der Normalfall, nicht der Fehlerfall.
+ * Zeitbudget der auslösenden Anfrage, ein Modellaufruf hat darin nichts zu
+ * suchen. Auf die Antwort wird nicht gewartet.
  */
 export function dispatchProactiveCheck(userId: string): void {
-  if (!process.env.CRON_SECRET) return; // ohne Geheimnis kein interner Aufruf
+  if (!process.env.CRON_SECRET) return;
   after(async () => {
     try {
       await fetch(`${publicAppUrl()}/api/internal/proactive`, {
@@ -134,7 +208,7 @@ export function dispatchProactiveCheck(userId: string): void {
       });
     } catch {
       // Erwartet: der Abbruch nach 5s. Die Arbeit läuft in der eigenen
-      // Invocation weiter, unabhängig von dieser Verbindung.
+      // Invocation weiter.
     }
   });
 }

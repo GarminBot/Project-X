@@ -21,6 +21,7 @@ import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
 import { bestimmeSchwellen, ergaenzeSchwellen } from "./thresholds";
 import { loadAthleteState } from "./engines/state";
 import { entscheideNachTraining } from "./engines/decision";
+import { ladeEngineSettings } from "./engines/settings";
 import {
   getActivities,
   getAthleteProfile,
@@ -395,6 +396,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   // Zustand für die Decision Engine. Rein gerechnet, kein Modellaufruf —
   // einmal für alle Gruppen dieses Durchlaufs.
   const engineState = await loadAthleteState(userId);
+  const engineCfg = await ladeEngineSettings();
   let mitModell = 0;
   let ohneModell = 0;
 
@@ -442,6 +444,11 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       durationMin: primary.durationMin,
       avgHr: primary.avgHr,
       avgPaceMinPerKm: primary.avgPaceMinPerKm,
+    }, {
+      dauerFaktor: engineCfg.bemerkenswertDauerFaktor,
+      distanzFaktor: engineCfg.bemerkenswertDistanzFaktor,
+      tsbStarkErmuedet: engineCfg.tsbStarkErmuedet,
+      langePauseTage: engineCfg.langePauseTage,
     });
 
     if (!entscheidung.needsLlm) {

@@ -13,6 +13,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
+import { entscheideErnaehrung } from "./engines/decision";
+import { ladeEngineSettings } from "./engines/settings";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
@@ -88,6 +90,18 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   // Tages anpassen — sonst würde abends gegen einen Wert geprüft, der von
   // heute Morgen stammt und die inzwischen absolvierte Einheit nicht kennt.
   const dayTarget = await refreshDailyNutritionTarget(userId).catch(() => null);
+
+  // ── DECISION ENGINE ──────────────────────────────────────────────────────
+  // Deckt das Gegessene den berechneten Bedarf, gibt es nichts zu sagen — und
+  // erst recht nichts zu bezahlen. Vorher lief hier jeden Abend ein
+  // Modellaufruf pro Athlet, auch für die Antwort "passt".
+  const cfg = await ladeEngineSettings();
+  const urteil = entscheideErnaehrung(
+    { calories: totals.calories, carbs: totals.carbs },
+    dayTarget ? { calories: dayTarget.calories, carbs: dayTarget.carbs } : null,
+    { kalorienAnteil: cfg.ernaehrungKalorienAnteil, kohlenhydratAnteil: cfg.ernaehrungKohlenhydratAnteil },
+  );
+  if (!urteil.needsLlm) return;
 
   const client = new Anthropic();
   const brain = await ensureCoachBrain(userId, profile, memory);

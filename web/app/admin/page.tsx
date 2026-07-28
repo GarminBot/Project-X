@@ -1,0 +1,392 @@
+// Engine-Ansicht für Admins.
+//
+// Zeigt für einen ausgewählten Athleten, was die Engines GERADE entscheiden —
+// und macht die Schwellen bearbeitbar, ohne Deployment.
+//
+// Warum das existiert: Die Engines treffen inzwischen die meisten
+// Entscheidungen (ob eine Nachricht rausgeht, ob das Modell gerufen wird,
+// welche Erinnerungen mitgehen). Ohne Einblick war das eine Blackbox — bei
+// jedem Fehlverhalten blieb nur, in der Datenbank zu graben.
+
+import Link from "next/link";
+import { requireAdmin } from "@/lib/auth";
+import { loadAthleteState } from "@/lib/engines/state";
+import { entscheideTageslage, entscheideNachTraining } from "@/lib/engines/decision";
+import { selectRelevantMemory } from "@/lib/engines/memory";
+import { schnellAntwort } from "@/lib/engines/quickReply";
+import { pruefeAufwachen } from "@/lib/engines/wake";
+import {
+  EINSTELLUNGS_TEXTE,
+  engineSettingsMeta,
+  STANDARD_ENGINE_SETTINGS,
+} from "@/lib/engines/settings";
+import { resetEngineSettingsAction, saveEngineSettingsAction } from "@/lib/adminActions";
+import { getRecentNotifications, listAthletes } from "@/lib/repo";
+import { currentHourZurich, todayIsoZurich } from "@/lib/time";
+import SubmitButton from "@/components/SubmitButton";
+import type { EngineSettings } from "@/db/schema";
+
+export const metadata = { title: "Engines — AI-Coach" };
+
+function Karte({ titel, unter, children }: { titel: string; unter?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-surface-border bg-surface p-5">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">{titel}</h2>
+      {unter && <p className="mt-1 mb-3 text-xs text-zinc-500">{unter}</p>}
+      <div className={unter ? "" : "mt-3"}>{children}</div>
+    </section>
+  );
+}
+
+function Zeile({ k, v, ton }: { k: string; v: string; ton?: "gut" | "warn" | "schlecht" }) {
+  const farbe =
+    ton === "gut"
+      ? "text-emerald-600 dark:text-emerald-400"
+      : ton === "warn"
+        ? "text-amber-600 dark:text-amber-400"
+        : ton === "schlecht"
+          ? "text-rose-600 dark:text-rose-400"
+          : "";
+  return (
+    <div className="flex justify-between gap-4 border-b border-surface-border py-1.5 text-sm last:border-0">
+      <span className="text-zinc-500">{k}</span>
+      <span className={`text-right ${farbe}`}>{v}</span>
+    </div>
+  );
+}
+
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string }>;
+}) {
+  await requireAdmin();
+  const { u, frage, nachricht, fehler, gespeichert } = await searchParams;
+
+  const athleten = await listAthletes();
+  const gewaehlt = athleten.find((a) => a.userId === u) ?? athleten[0];
+  const meta = await engineSettingsMeta();
+
+  if (!gewaehlt) {
+    return <p className="text-sm text-zinc-500">Noch keine Athleten registriert.</p>;
+  }
+
+  const state = await loadAthleteState(gewaehlt.userId);
+  // Genau die Werte, mit denen dieser Zustand gerechnet wurde — nicht ein
+  // zweiter Ladevorgang, der zwischendurch etwas anderes liefern könnte.
+  const cfg = state.settings;
+  const tageslage = entscheideTageslage(state);
+  const benachrichtigungen = await getRecentNotifications(gewaehlt.userId, 15);
+
+  const wake = pruefeAufwachen({
+    sleepHours: state.healthDays.find((h) => h.date === state.today)?.sleepHours ?? null,
+    vorher: state.profile.wakeState,
+    todayIso: todayIsoZurich(),
+    aktuelleStunde: currentHourZurich(),
+    wunschStunde: Number(state.profile.morningBriefingTime?.split(":")[0]) || null,
+    schlafSignalMoeglich: state.healthDays.some((h) => h.sleepHours != null),
+    geduldStunden: cfg.wakeGeduldStunden,
+    stabilMinuten: cfg.wakeStabilMinuten,
+    fruehestensStunde: cfg.wakeFruehestensStunde,
+  });
+
+  const memory = selectRelevantMemory(state.memory, frage ?? "", {
+    basisAnzahl: cfg.memoryBasisAnzahl,
+    trefferAnzahl: cfg.memoryTrefferAnzahl,
+    maxZeichen: cfg.memoryMaxZeichen,
+    budgetZeichen: cfg.memoryBudgetZeichen,
+  });
+
+  // Was würde die letzte Einheit auslösen? Zeigt die Regel in Aktion.
+  const letzte = state.activities[0];
+  const trainingsUrteil = letzte
+    ? entscheideNachTraining(
+        state,
+        {
+          title: letzte.title,
+          date: letzte.date,
+          type: letzte.type,
+          distanceKm: letzte.distanceKm,
+          durationMin: letzte.durationMin,
+          avgHr: letzte.avgHr,
+          avgPaceMinPerKm: letzte.avgPaceMinPerKm,
+        },
+        {
+          dauerFaktor: cfg.bemerkenswertDauerFaktor,
+          distanzFaktor: cfg.bemerkenswertDistanzFaktor,
+          tsbStarkErmuedet: cfg.tsbStarkErmuedet,
+          langePauseTage: cfg.langePauseTage,
+        },
+      )
+    : null;
+
+  const modellNoetig = tageslage.some((d) => d.needsLlm);
+
+  // Was würde mit dieser eingehenden Nachricht passieren — Regel oder Modell?
+  // Für den Test wird angenommen, der Coach hätte zuletzt nach dem Empfinden
+  // gefragt; nur dann ist eine blanke Zahl überhaupt als RPE zu deuten.
+  const schnell = nachricht
+    ? schnellAntwort(nachricht, state, "Wie hat es sich angefühlt? Antworte mit einer Zahl von 1 bis 10.")
+    : null;
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <header>
+        <h1 className="font-[family-name:var(--font-display)] text-xl font-medium">Engines</h1>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          Was im Hintergrund entschieden wird — und wann überhaupt die KI gerufen wird. Alles auf dieser Seite
+          ausser den Nachrichten selbst läuft ohne Modellaufruf.
+        </p>
+        {athleten.length > 1 && (
+          <nav className="mt-3 flex flex-wrap gap-2">
+            {athleten.map((a) => (
+              <Link
+                key={a.userId}
+                href={`/admin?u=${a.userId}`}
+                className={`rounded-full px-3 py-1 text-xs ${
+                  a.userId === gewaehlt.userId
+                    ? "bg-brand/15 font-medium text-brand"
+                    : "border border-surface-border text-zinc-600 dark:text-zinc-400"
+                }`}
+              >
+                {a.name}
+                {a.role === "admin" ? " ·  Admin" : ""}
+              </Link>
+            ))}
+          </nav>
+        )}
+      </header>
+
+      <Karte titel="Data Engine" unter="Der Tresor-Zustand, aus dem alle Entscheidungen entstehen. Reine Datenbank und Rechnung, 0 Tokens.">
+        <Zeile k="Aktivitäten (zusammengeführt)" v={`${state.activities.length}`} />
+        <Zeile k="davon mit Puls / mit Pace" v={`${state.activities.filter((a) => a.avgHr != null).length} / ${state.activities.filter((a) => a.avgPaceMinPerKm != null).length}`} />
+        <Zeile k="Gesundheitstage" v={`${state.healthDays.length}`} />
+        <Zeile k="Fitness / Ermüdung / Form" v={state.load ? `${state.load.ctl} / ${state.load.atl} / ${state.load.tsb}` : "—"} />
+        <Zeile k="Load Ratio (ACWR)" v={state.acwr != null ? String(state.acwr) : "—"} />
+        <Zeile k="Readiness" v={state.readiness.hasData ? `${state.readiness.score}/100 (${state.readiness.label})` : "keine Daten"} />
+        <Zeile k="Plan-Einträge (7 / 8-14 Tage)" v={`${state.plan.length} / ${state.roughPlan.length}`} />
+        <Zeile k="Gedächtnis-Einträge" v={`${state.memory.length}`} />
+        <Zeile k="Mahlzeiten heute" v={`${state.mealsToday.length}`} />
+      </Karte>
+
+      <Karte titel="Decision Engine" unter="Regeln entscheiden. Nur wo Modell steht, wird die KI gerufen — sonst kostet es nichts.">
+        <div
+          className={`mb-3 rounded-xl px-3 py-2 text-sm ${
+            modellNoetig
+              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+              : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          }`}
+        >
+          {modellNoetig ? "Heute wäre ein Modellaufruf gerechtfertigt." : "Heute kein Modellaufruf nötig — alles im Rahmen."}
+        </div>
+        {tageslage.map((d) => (
+          <div key={d.kind} className="border-b border-surface-border py-2 last:border-0">
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-medium">{d.kind}</span>
+              <span className={d.needsLlm ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}>
+                {d.needsLlm ? "Modell" : "Regel"}
+              </span>
+            </div>
+            {d.fakten.map((f, i) => (
+              <p key={i} className="mt-1 text-xs text-zinc-500">
+                {f}
+              </p>
+            ))}
+            {d.message && (
+              <p className="mt-1 text-xs italic text-zinc-500">
+                Fertige Nachricht: &bdquo;{d.message}&ldquo;
+              </p>
+            )}
+          </div>
+        ))}
+        {trainingsUrteil && (
+          <div className="mt-3 rounded-xl border border-surface-border p-3">
+            <p className="text-xs text-zinc-500">Letzte Einheit ({letzte?.title}) würde auslösen:</p>
+            <p className="mt-1 text-sm">
+              <span className="font-medium">{trainingsUrteil.kind}</span> —{" "}
+              {trainingsUrteil.needsLlm ? "Modellaufruf" : "Regel-Nachricht ohne Tokens"}
+            </p>
+            {trainingsUrteil.message && (
+              <p className="mt-1 text-xs italic text-zinc-500">&bdquo;{trainingsUrteil.message}&ldquo;</p>
+            )}
+          </div>
+        )}
+      </Karte>
+
+      <Karte
+        titel="Auffälligkeiten heute"
+        unter="Gerechnet gegen die eigene Norm der letzten 60 Tage. Nur ein Alarm rechtfertigt eine ungefragte Nachricht — ein Hinweis wird nur mitgeführt."
+      >
+        {state.alerts.length === 0 ? (
+          <p className="text-sm text-zinc-500">
+            Nichts ausserhalb der Norm{state.healthDays.length < 8 ? " (noch zu wenig Vergleichstage)" : ""}.
+          </p>
+        ) : (
+          state.alerts.map((a) => (
+            <div key={a.key} className="border-b border-surface-border py-2 text-sm last:border-0">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-medium">{a.titel}</span>
+                <span className={a.level === "alarm" ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"}>
+                  {a.level === "alarm" ? "Alarm" : "Hinweis"}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-zinc-500">{a.detail}</p>
+            </div>
+          ))
+        )}
+        <p className="mt-3 text-xs text-zinc-500">
+          Überlastung: <span className="font-medium">{state.overload.level}</span>
+          {state.overload.activeCount > 0 ? ` · ${state.overload.activeCount} Signal(e)` : ""} · Verletzungsrisiko{" "}
+          {state.injuryRisk.score}/100 ({state.injuryRisk.label})
+        </p>
+      </Karte>
+
+      <Karte titel="Aufwach-Erkennung" unter="Verhindert Nachrichten mitten in der Nacht und über halb geschriebene Schlafwerte.">
+        <Zeile k="Darf jetzt senden?" v={wake.bereit ? "ja" : "nein"} ton={wake.bereit ? "gut" : "warn"} />
+        <Zeile k="Begründung" v={wake.grund} />
+        <Zeile k="Wunschzeit" v={state.profile.morningBriefingTime || "keine"} />
+        <Zeile k="Beobachteter Schlafwert" v={state.profile.wakeState ? `${state.profile.wakeState.sleepHours ?? "—"} h (${state.profile.wakeState.date})` : "noch keiner"} />
+      </Karte>
+
+      <Karte titel="Memory Engine" unter="Welche Erinnerungen bei einer Anfrage tatsächlich mitgehen.">
+        <form method="get" className="mb-3 flex gap-2">
+          <input type="hidden" name="u" value={gewaehlt.userId} />
+          <input
+            name="frage"
+            defaultValue={frage ?? ""}
+            placeholder="Testfrage, z.B. mein Knie zwickt beim Laufen"
+            className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+          />
+          <button type="submit" className="rounded-full border border-surface-border px-4 text-xs">
+            Auswahl prüfen
+          </button>
+        </form>
+        <Zeile k="Ausgewählt" v={`${memory.ausgewaehlt} von ${memory.gesamt}`} />
+        <Zeile k="Als Wiederholung weggelassen" v={`${memory.entdoppelt}`} />
+        <Zeile k="Grösse" v={`${memory.text.length} Zeichen (~${Math.round(memory.text.length / 3.6)} Tokens)`} />
+        <Zeile
+          k="Ohne Auswahl wären es"
+          v={`${state.memory.reduce((s, m) => s + m.content.length, 0)} Zeichen (~${Math.round(state.memory.reduce((s, m) => s + m.content.length, 0) / 3.6)} Tokens)`}
+        />
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs text-brand">Ausgewählte Einträge ansehen</summary>
+          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-xl bg-zinc-100 p-3 text-xs dark:bg-zinc-900">
+            {memory.text}
+          </pre>
+        </details>
+      </Karte>
+
+      <Karte
+        titel="Schnellantwort ohne KI"
+        unter="Eingehende Nachrichten, die eindeutig aus Daten folgen, beantwortet der Coach ohne Modellaufruf. Für diesen Test wird angenommen, dass er zuletzt nach dem Empfinden gefragt hat."
+      >
+        <form method="get" className="mb-3 flex gap-2">
+          <input type="hidden" name="u" value={gewaehlt.userId} />
+          {frage && <input type="hidden" name="frage" value={frage} />}
+          <input
+            name="nachricht"
+            defaultValue={nachricht ?? ""}
+            placeholder="z.B. ok, danke, /status oder 7"
+            className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+          />
+          <button type="submit" className="rounded-full border border-surface-border px-4 text-xs">
+            Prüfen
+          </button>
+        </form>
+        {nachricht ? (
+          schnell ? (
+            <>
+              <Zeile k="Ohne Modell beantwortbar" v={`ja (${schnell.art})`} ton="gut" />
+              <pre className="mt-2 whitespace-pre-wrap rounded-xl bg-emerald-500/10 p-3 text-xs">{schnell.text}</pre>
+              {schnell.rpe && (
+                <p className="mt-1 text-xs text-zinc-500">
+                  Würde ausserdem RPE {schnell.rpe.wert} auf der Einheit {schnell.rpe.activityId.slice(0, 8)}… speichern.
+                </p>
+              )}
+            </>
+          ) : (
+            <Zeile k="Ohne Modell beantwortbar" v="nein — geht an das Modell" ton="warn" />
+          )
+        ) : (
+          <p className="text-sm text-zinc-500">
+            Greift bei: Quittungen (ok, danke, 👍), /plan, /status, /hilfe und einer blanken Zahl als Antwort auf die
+            Frage nach dem Empfinden.
+          </p>
+        )}
+      </Karte>
+
+      <Karte titel="Ungefragt verschickt" unter="Jede Zeile ist eine reservierte Nachricht. Doppelte sind dadurch ausgeschlossen.">
+        {benachrichtigungen.length === 0 ? (
+          <p className="text-sm text-zinc-500">Noch nichts verschickt.</p>
+        ) : (
+          benachrichtigungen.map((n) => (
+            <Zeile
+              key={n.id}
+              k={`${n.kind} · ${n.dedupKey}`}
+              v={new Date(n.createdAt).toLocaleString("de-CH", { timeZone: "Europe/Zurich" })}
+            />
+          ))
+        )}
+      </Karte>
+
+      <Karte titel="Stellschrauben" unter="Gelten für alle Athleten. Leer lassen heisst: Vorgabe aus dem Code.">
+        {fehler && (
+          <p className="mb-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-400">
+            Nicht gespeichert — {fehler}
+          </p>
+        )}
+        {gespeichert && !fehler && (
+          <p className="mb-3 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400">
+            Gespeichert. Gilt ab dem nächsten Hintergrund-Lauf.
+          </p>
+        )}
+        <form action={saveEngineSettingsAction} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(Object.keys(STANDARD_ENGINE_SETTINGS) as (keyof EngineSettings)[]).map((key) => {
+              const t = EINSTELLUNGS_TEXTE[key];
+              const aktuell = cfg[key];
+              const standard = STANDARD_ENGINE_SETTINGS[key];
+              return (
+                <div key={key}>
+                  <label className="mb-1 block text-xs font-medium" htmlFor={key}>
+                    {t.label} <span className="text-zinc-400">({t.einheit})</span>
+                  </label>
+                  <input
+                    id={key}
+                    name={key}
+                    type="number"
+                    step="any"
+                    defaultValue={aktuell}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                    {t.hilfe}
+                    {aktuell !== standard ? ` · Vorgabe: ${standard}` : ""}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-3">
+            <SubmitButton
+              pendingText="Wird gespeichert…"
+              className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
+            >
+              Speichern
+            </SubmitButton>
+            <span className="text-[11px] text-zinc-500">
+              {meta.updatedAt
+                ? `Zuletzt geändert: ${new Date(meta.updatedAt).toLocaleString("de-CH", { timeZone: "Europe/Zurich" })}`
+                : "Noch nie geändert — es gelten die Vorgaben aus dem Code."}
+            </span>
+          </div>
+        </form>
+        <form action={resetEngineSettingsAction} className="mt-2">
+          <button type="submit" className="text-xs text-zinc-500 underline hover:text-brand">
+            Auf Vorgaben zurücksetzen
+          </button>
+        </form>
+      </Karte>
+    </div>
+  );
+}

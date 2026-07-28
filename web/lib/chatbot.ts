@@ -8,6 +8,9 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { ensureCoachBrain } from "./brain";
+import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
+import { ladeEngineSettings } from "./engines/settings";
+import { loadAthleteState } from "./engines/state";
 import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
@@ -22,6 +25,7 @@ import {
   getMemoryEntries,
   getRaces,
   recordCoachTurn,
+  updateActivityFeedback,
   type ConnectionProvider,
   upsertConnection,
 } from "./repo";
@@ -50,11 +54,58 @@ export async function tryLinkCode(
 
 export type CoachImage = { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
 
+/**
+ * Führt eine Schnellantwort aus, falls die Regeln greifen — sonst null.
+ *
+ * Persistiert beide Seiten wie ein normaler Wortwechsel, damit der Web-Chat
+ * denselben Verlauf zeigt und der nächste Modellaufruf weiss, was passiert ist.
+ */
+async function beantworteOhneModell(userId: string, userText: string): Promise<string | null> {
+  try {
+    const state = await loadAthleteState(userId);
+    // Die letzte Coach-Nachricht entscheidet, ob eine blanke Zahl ein RPE ist.
+    const letzte = (await getCoachMessages(userId, 2, 10)).filter((m) => m.role === "assistant").at(-1)?.content ?? "";
+    const antwort = schnellAntwort(userText, state, letzte);
+    if (!antwort) return null;
+
+    if (antwort.rpe) {
+      await updateActivityFeedback(userId, antwort.rpe.activityId, { rpe: antwort.rpe.wert });
+    }
+    await addCoachMessage(userId, "user", userText);
+    await addCoachMessage(userId, "assistant", antwort.text);
+    await recordCoachTurn(userId, {
+      at: new Date().toISOString(),
+      channel: "messenger",
+      rounds: 0,
+      tools: [`schnellantwort:${antwort.art}`],
+      closingUsed: false,
+      replyChars: antwort.text.length,
+      error: null,
+    });
+    return antwort.text;
+  } catch (err) {
+    // Im Zweifel lieber der normale Weg als gar keine Antwort.
+    console.error(`Schnellantwort fehlgeschlagen für ${userId}:`, err);
+    return null;
+  }
+}
+
 // images: optionale Bilder zur aktuellen Nachricht (Messenger-Fotos). Der
 // Coach SIEHT sie und entscheidet selbst, worum es geht — vorher galt in
 // Telegram jedes Foto pauschal als Essensfoto, weshalb ein fotografierter
 // Trainingsplan mit "das ist dein erstes Essensfoto" beantwortet wurde.
 export async function askCoach(userId: string, userText: string, images: CoachImage[] = []): Promise<string> {
+  // ── DECISION ENGINE für eingehende Nachrichten ───────────────────────────
+  // „ok", ein Daumen-hoch, /plan, /status — und vor allem die Zahl, mit der
+  // der Athlet die Rückfrage nach dem Empfinden beantwortet: dafür braucht es
+  // kein Sprachmodell. Die reine Textprüfung läuft zuerst, damit für eine
+  // normale Frage nichts zusätzlich geladen wird. Bilder gehen immer ans
+  // Modell — ein Foto ist nie trivial.
+  if (images.length === 0 && istSchnellKandidat(userText)) {
+    const schnell = await beantworteOhneModell(userId, userText);
+    if (schnell) return schnell;
+  }
+
   const [profile, activities, healthDays, races, rawHistory, memory] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
@@ -104,6 +155,8 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const weather = weatherToText(await getWeather(profile.city));
   // Verdichtetes Bot-Gehirn statt vollem Gedächtnis, siehe lib/brain.ts.
   const brain = await ensureCoachBrain(userId, profile, memory);
+  // Schwellen aus /admin — steuern u.a., wie viel Gedächtnis mitgeht.
+  const cfgEngines = await ladeEngineSettings();
   // Heute erfasste Mahlzeiten: sonst könnte der Coach per Telegram weder
   // sagen, was schon im Speicher steht, noch eine Angabe gezielt korrigieren.
   const todayRange = todayRangeZurich();
@@ -117,7 +170,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday, frage: userText })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday, frage: userText, engineSettings: cfgEngines })}\n</athlete_context>`,
     },
     {
       role: "assistant",

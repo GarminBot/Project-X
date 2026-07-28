@@ -44,10 +44,10 @@ export type Decision = {
 // Ein Training gilt als bemerkenswert (und damit als Modellaufruf wert), wenn
 // es deutlich von dem abweicht, was der Athlet sonst tut. Reine Routine
 // bekommt eine kurze, deterministische Rückmeldung.
-const BEMERKENSWERT_DAUER_FAKTOR = 1.4; // 40 % länger als der eigene Schnitt
-const BEMERKENSWERT_DISTANZ_FAKTOR = 1.4;
+
+
 // Form (TSB) unter diesem Wert gilt als stark ermüdet (Abschnitt 5.4).
-const TSB_STARK_ERMUEDET = -30;
+
 
 export type CompletedActivity = {
   title: string;
@@ -63,7 +63,15 @@ export type CompletedActivity = {
  * Bewertet ein gerade abgeschlossenes Training.
  * Gibt zurück, ob es eine echte Einordnung durch das Modell verdient.
  */
-export function entscheideNachTraining(state: AthleteState, activity: CompletedActivity): Decision {
+export function entscheideNachTraining(
+  state: AthleteState,
+  activity: CompletedActivity,
+  opts: { dauerFaktor?: number; distanzFaktor?: number; tsbStarkErmuedet?: number; langePauseTage?: number } = {},
+): Decision {
+  const BEMERKENSWERT_DAUER_FAKTOR = opts.dauerFaktor ?? 1.4;
+  const BEMERKENSWERT_DISTANZ_FAKTOR = opts.distanzFaktor ?? 1.4;
+  const TSB_STARK_ERMUEDET = opts.tsbStarkErmuedet ?? -30;
+  const LANGE_PAUSE_TAGE = opts.langePauseTage ?? 7;
   const fakten: string[] = [
     `${activity.title} am ${activity.date}: ${activity.distanceKm} km in ${activity.durationMin} Min`,
   ];
@@ -106,7 +114,7 @@ export function entscheideNachTraining(state: AthleteState, activity: CompletedA
   // 5. Erste Einheit nach längerer Pause.
   const vorherige = state.activities.filter((a) => a.date < activity.date).slice(0, 1)[0];
   const tagePause = vorherige ? tageZwischen(vorherige.date, activity.date) : null;
-  const langePause = tagePause != null && tagePause >= 7;
+  const langePause = tagePause != null && tagePause >= LANGE_PAUSE_TAGE;
 
   if (langUngewoehnlich || weitUngewoehnlich || wichAbVomPlan || langePause) {
     const grund: string[] = [];
@@ -210,6 +218,53 @@ export function entscheideTageslage(state: AthleteState): Decision[] {
     out.push({ kind: "alles-normal", gewicht: 0, needsLlm: false, message: "", fakten: [] });
   }
   return out.sort((a, b) => b.gewicht - a.gewicht);
+}
+
+/**
+ * Reicht das heute Gegessene für das heutige Training?
+ *
+ * WARUM ALS REGEL: Der Abend-Check rief bisher jeden Tag das Modell auf, auch
+ * wenn die geloggten Werte den berechneten Tagesbedarf offensichtlich decken —
+ * ein bezahlter Aufruf pro Athlet und Tag für die Antwort „passt". Der
+ * Bedarf steht dank lib/nutritionStore.ts ohnehin als Zahl fest; ihn mit der
+ * Summe zu vergleichen braucht kein Sprachmodell.
+ *
+ * Das Modell wird nur noch für die LÜCKE gerufen — dort, wo es tatsächlich
+ * etwas beizutragen hat (was konkret fehlt, wann es nachzuholen ist).
+ *
+ * Ohne berechneten Tagesbedarf gibt es nichts zu vergleichen; dann urteilt
+ * weiterhin das Modell, weil sonst gar niemand urteilen könnte.
+ */
+export function entscheideErnaehrung(
+  ist: { calories: number; carbs: number },
+  ziel: { calories: number; carbs: number } | null,
+  opts: { kalorienAnteil?: number; kohlenhydratAnteil?: number } = {},
+): Decision {
+  const KALORIEN_ANTEIL = opts.kalorienAnteil ?? 0.75;
+  const KOHLENHYDRAT_ANTEIL = opts.kohlenhydratAnteil ?? 0.7;
+
+  if (!ziel || ziel.calories <= 0) {
+    return {
+      kind: "ernaehrungs-luecke",
+      gewicht: 40,
+      needsLlm: true,
+      message: "",
+      fakten: [`Heute erfasst: ${ist.calories} kcal, ${ist.carbs} g Kohlenhydrate. Kein berechneter Tagesbedarf vorhanden.`],
+    };
+  }
+
+  const kalorienAnteil = ist.calories / ziel.calories;
+  const kohlenhydratAnteil = ziel.carbs > 0 ? ist.carbs / ziel.carbs : 1;
+  const luecke = kalorienAnteil < KALORIEN_ANTEIL || kohlenhydratAnteil < KOHLENHYDRAT_ANTEIL;
+
+  const fakten = [
+    `Heute erfasst: ${ist.calories} kcal (${Math.round(kalorienAnteil * 100)} % des Bedarfs), ${ist.carbs} g Kohlenhydrate (${Math.round(kohlenhydratAnteil * 100)} %).`,
+    `Bedarf heute: ${ziel.calories} kcal, ${ziel.carbs} g Kohlenhydrate.`,
+  ];
+
+  return luecke
+    ? { kind: "ernaehrungs-luecke", gewicht: 40, needsLlm: true, message: "", fakten }
+    : { kind: "alles-normal", gewicht: 0, needsLlm: false, message: "", fakten };
 }
 
 /** true, sobald irgendeine Entscheidung einen Modellaufruf rechtfertigt. */

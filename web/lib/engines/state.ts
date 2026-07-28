@@ -41,6 +41,8 @@ import {
 import { detectOverload, type OverloadVerdict } from "../overload";
 import { computeReadiness, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
+import { ladeEngineSettings } from "./settings";
+import type { EngineSettings } from "@/db/schema";
 
 // Wie weit die Lastberechnung zurückschaut. 120 Tage, damit CTL (42-Tage-EWMA)
 // am ersten betrachteten Tag bereits eingeschwungen ist.
@@ -78,6 +80,14 @@ export type AthleteState = {
   alerts: HealthAlert[];
   /** Trainingsminuten der letzten 7 Tage je Sportart. */
   weekMinutesBySport: Record<SportBucket, number>;
+
+  /**
+   * Die Schwellen, mit denen dieser Zustand gerechnet wurde. Reichen die
+   * Aufrufer an die Decision Engine weiter, statt sie erneut zu laden — sonst
+   * könnten Zustand und Entscheidung mit unterschiedlichen Werten arbeiten
+   * (der Cache läuft pro Prozess und kann zwischendurch ablaufen).
+   */
+  settings: Required<EngineSettings>;
 };
 
 export async function loadAthleteState(userId: string): Promise<AthleteState> {
@@ -85,12 +95,13 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   const profile = await getAthleteProfile(userId);
 
   const mealRange = todayRangeZurich();
-  const [rawActivities, healthDays, races, memory, mealsToday] = await Promise.all([
+  const [rawActivities, healthDays, races, memory, mealsToday, cfg] = await Promise.all([
     getActivities(userId, 300),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
     getMealsForDay(userId, mealRange.start, mealRange.end),
+    ladeEngineSettings(),
   ]);
   const activities = mergeDuplicateActivities(rawActivities);
 
@@ -125,8 +136,14 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
     weeklyVolumeJumpPct: weeklyVolumeJump(activities, today),
   });
 
+  // Die auf /admin gesetzten Schwellen MÜSSEN hier durchschlagen: sonst
+  // urteilt der Zustand (und damit die Decision Engine und die Admin-Ansicht)
+  // nach den Code-Vorgaben, während die tatsächlich verschickte Alarm-Nachricht
+  // nach den eingestellten Werten entscheidet. Zwei Urteile aus denselben
+  // Daten — beim Testen der Admin-Seite genau so aufgefallen.
   const alerts = detectHealthAlerts(
     healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, hrv: h.hrv, sleepHours: h.sleepHours })),
+    cfg,
   );
 
   const sevenAgo = shiftIso(today, -7);
@@ -162,6 +179,7 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
     overload,
     alerts,
     weekMinutesBySport,
+    settings: cfg,
   };
 }
 

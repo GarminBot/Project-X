@@ -1,0 +1,147 @@
+// Die Stellschrauben aller Engines an EINER Stelle — mit den Vorgaben aus dem
+// Code als Rückfallebene.
+//
+// Der Betreiber kann sie unter /admin nachschärfen, ohne ein Deployment. Ist
+// nichts gesetzt, gelten exakt die Werte, die vorher als Konstanten in den
+// einzelnen Dateien standen — die Umstellung ändert also von sich aus nichts
+// am Verhalten.
+
+import { db } from "@/db";
+import { engineSettings, type EngineSettings } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+export const ENGINE_SETTINGS_ID = "global";
+
+/** Die im Code hinterlegten Vorgaben. Herleitung siehe jeweilige Datei. */
+export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
+  bemerkenswertDauerFaktor: 1.4,
+  bemerkenswertDistanzFaktor: 1.4,
+  tsbStarkErmuedet: -30,
+  langePauseTage: 7,
+  rhrHinweisDelta: 5,
+  rhrAlarmDelta: 10,
+  rhrAbsolutAlarm: 90,
+  hrvHinweisSd: 1.5,
+  hrvAlarmSd: 2.5,
+  schlafHinweisH: 5,
+  schlafAlarmH: 4,
+  wakeGeduldStunden: 3,
+  wakeStabilMinuten: 12,
+  memoryBasisAnzahl: 12,
+  memoryTrefferAnzahl: 6,
+  memoryMaxZeichen: 500,
+  memoryBudgetZeichen: 2500,
+  ernaehrungKalorienAnteil: 0.75,
+  ernaehrungKohlenhydratAnteil: 0.7,
+  wakeFruehestensStunde: 6,
+};
+
+/** Kurzbeschreibung je Stellschraube — wird auf /admin angezeigt. */
+export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; hilfe: string; einheit: string }> = {
+  bemerkenswertDauerFaktor: {
+    label: "Training gilt als lang ab",
+    hilfe: "Vielfaches der eigenen Durchschnittsdauer, ab dem eine Einheit eine Einordnung durch die KI bekommt.",
+    einheit: "×",
+  },
+  bemerkenswertDistanzFaktor: {
+    label: "Training gilt als weit ab",
+    hilfe: "Vielfaches der eigenen Durchschnittsdistanz.",
+    einheit: "×",
+  },
+  tsbStarkErmuedet: {
+    label: "Form gilt als stark ermüdet ab",
+    hilfe: "TSB-Wert (Fitness minus Ermüdung). Darunter empfiehlt der Coach keine zusätzliche harte Einheit.",
+    einheit: "TSB",
+  },
+  langePauseTage: {
+    label: "Trainingspause gilt als lang ab",
+    hilfe: "Die erste Einheit nach so vielen Tagen bekommt eine Einordnung.",
+    einheit: "Tage",
+  },
+  rhrHinweisDelta: { label: "Ruhepuls — Hinweis ab", hilfe: "bpm über der eigenen Norm.", einheit: "bpm" },
+  rhrAlarmDelta: { label: "Ruhepuls — Alarm ab", hilfe: "bpm über der eigenen Norm. Löst eine Nachricht aus.", einheit: "bpm" },
+  rhrAbsolutAlarm: { label: "Ruhepuls — Alarm absolut", hilfe: "Unabhängig von der Norm, falls Vergleichswerte fehlen.", einheit: "bpm" },
+  hrvHinweisSd: { label: "HRV — Hinweis ab", hilfe: "Standardabweichungen unter der eigenen Norm.", einheit: "SD" },
+  hrvAlarmSd: { label: "HRV — Alarm ab", hilfe: "Standardabweichungen unter der Norm. Löst eine Nachricht aus.", einheit: "SD" },
+  schlafHinweisH: { label: "Schlaf — Hinweis unter", hilfe: "Stunden.", einheit: "h" },
+  schlafAlarmH: { label: "Schlaf — Alarm unter", hilfe: "Stunden. Löst eine Nachricht aus.", einheit: "h" },
+  wakeGeduldStunden: {
+    label: "Warten auf Schlafdaten",
+    hilfe: "Wie lange nach der Wunschzeit auf einen fertigen Schlafwert gewartet wird, bevor ohne ihn gesendet wird.",
+    einheit: "h",
+  },
+  wakeStabilMinuten: {
+    label: "Schlafwert gilt als fertig nach",
+    hilfe: "So lange muss der Wert unverändert bleiben. Verhindert Nachrichten über einen Zwischenstand.",
+    einheit: "Min",
+  },
+  memoryBasisAnzahl: { label: "Erinnerungen je Nachricht", hilfe: "Grundmenge ohne konkrete Frage.", einheit: "Einträge" },
+  memoryTrefferAnzahl: { label: "Zusätzlich bei Stichworttreffer", hilfe: "Wenn die Frage konkrete Begriffe enthält.", einheit: "Einträge" },
+  memoryMaxZeichen: { label: "Länge je Erinnerung", hilfe: "Längere Einträge werden gekürzt.", einheit: "Zeichen" },
+  memoryBudgetZeichen: {
+    label: "Gedächtnis-Block insgesamt",
+    hilfe: "Harte Obergrenze für alle Erinnerungen zusammen — deckelt die Kontextgrösse unabhängig von der Anzahl Einträge.",
+    einheit: "Zeichen",
+  },
+  ernaehrungKalorienAnteil: {
+    label: "Ernährung — Hinweis unter",
+    hilfe: "Anteil des Tagesbedarfs an Kalorien. Darunter meldet sich der Coach am Abend, darüber gar nicht (und kostet nichts). 0.75 = 75 %.",
+    einheit: "Anteil",
+  },
+  ernaehrungKohlenhydratAnteil: {
+    label: "Kohlenhydrate — Hinweis unter",
+    hilfe: "Anteil des Tagesbedarfs an Kohlenhydraten. Gleiche Wirkung wie die Zeile darüber.",
+    einheit: "Anteil",
+  },
+  wakeFruehestensStunde: {
+    label: "Nie vor dieser Uhrzeit",
+    hilfe: "Gilt für Athleten ohne eigene Wunschzeit. Untergrenze für jede ungefragte Nachricht — davor passiert nie etwas.",
+    einheit: "Uhr",
+  },
+};
+
+let cache: { at: number; werte: Required<EngineSettings> } | null = null;
+const CACHE_MS = 60_000;
+
+/** Aktuelle Werte, mit den Code-Vorgaben aufgefüllt. Kurz zwischengespeichert. */
+export async function ladeEngineSettings(): Promise<Required<EngineSettings>> {
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.werte;
+  let gespeichert: EngineSettings = {};
+  try {
+    const [row] = await db.select().from(engineSettings).where(eq(engineSettings.id, ENGINE_SETTINGS_ID)).limit(1);
+    gespeichert = row?.settings ?? {};
+  } catch {
+    // Tabelle noch nicht migriert oder DB kurz weg: Vorgaben verwenden. Die
+    // Engines dürfen daran nie scheitern.
+  }
+  const werte = { ...STANDARD_ENGINE_SETTINGS };
+  for (const [key, value] of Object.entries(gespeichert)) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      (werte as Record<string, number>)[key] = value;
+    }
+  }
+  cache = { at: Date.now(), werte };
+  return werte;
+}
+
+export async function speichereEngineSettings(patch: EngineSettings, updatedBy: string): Promise<void> {
+  const aktuell = await ladeEngineSettings();
+  const neu: EngineSettings = { ...aktuell, ...patch };
+  await db
+    .insert(engineSettings)
+    .values({ id: ENGINE_SETTINGS_ID, settings: neu, updatedBy, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: engineSettings.id,
+      set: { settings: neu, updatedBy, updatedAt: new Date() },
+    });
+  cache = null;
+}
+
+export async function engineSettingsMeta(): Promise<{ updatedAt: Date | null; updatedBy: string | null }> {
+  try {
+    const [row] = await db.select().from(engineSettings).where(eq(engineSettings.id, ENGINE_SETTINGS_ID)).limit(1);
+    return { updatedAt: row?.updatedAt ?? null, updatedBy: row?.updatedBy ?? null };
+  } catch {
+    return { updatedAt: null, updatedBy: null };
+  }
+}

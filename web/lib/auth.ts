@@ -90,6 +90,27 @@ export async function requireUser(): Promise<SessionPayload> {
  * zurück ausser dem Cookie von Hand zu löschen. Beim Testen mit Wegwerf-Konten
  * ist genau das passiert; bei zehn Testern ist es keine Randerscheinung mehr.
  */
+/**
+ * Wie requireExistingUser, verlangt aber die Admin-Rolle.
+ *
+ * Ein Admin-Konto unterscheidet sich inhaltlich von einem normalen: es sieht
+ * unter /admin, was die Engines entscheiden, und kann deren Schwellen
+ * anpassen. Alle anderen Konten sehen die Seite gar nicht — weder im Menü
+ * noch über die direkte Adresse.
+ */
+export async function requireAdmin(): Promise<SessionPayload> {
+  const user = await requireExistingUser();
+  const { getAthleteProfile } = await import("./repo");
+  const profile = await getAthleteProfile(user.sub);
+  if (profile.role !== "admin") {
+    // Bewusst 404 statt 403: wer keine Admin-Rechte hat, muss nicht einmal
+    // erfahren, dass es diese Seite gibt.
+    const { notFound } = await import("next/navigation");
+    notFound();
+  }
+  return user;
+}
+
 export async function requireExistingUser(): Promise<SessionPayload> {
   const user = await requireUser();
   const [row] = await db.select({ id: users.id }).from(users).where(eq(users.id, user.sub)).limit(1);

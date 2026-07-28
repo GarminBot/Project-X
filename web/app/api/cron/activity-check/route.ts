@@ -25,7 +25,7 @@
 // zusätzlichen externen API-Calls, sondern verkürzt nur die Wartezeit bis
 // zum nächsten fälligen Sync.
 
-import { checkHealthAlerts } from "@/lib/healthAlert";
+import { runDueProactiveWork } from "@/lib/proactive";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { getUserIdsWithSyncableConnections, updateAthleteProfile } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
@@ -62,15 +62,17 @@ export async function GET(req: Request) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
     }
 
-    // Schwellenprüfung der frisch synchronisierten Messwerte. Reine Rechnung
-    // (lib/alerts.ts) — ein Modellaufruf entsteht NUR, wenn wirklich ein Wert
-    // aus dem Rahmen fällt. Ohne Auffälligkeit kostet das hier nichts.
+    // Alarmprüfung NICHT mehr direkt hier — sie läuft über
+    // runDueProactiveWork (lib/proactive.ts), damit sie derselben
+    // Aufwach-Schranke unterliegt wie der Morgengruss. Genau das fehlte:
+    // der Alarm hatte gar keine Zeitprüfung und ging um 05:04 Uhr raus,
+    // während der Athlet noch schlief und Garmin erst einen Teil der Nacht
+    // geschrieben hatte ("nur 3 Stunden Schlaf" — endgültig waren es 4.6).
     try {
-      const alarm = await checkHealthAlerts(userId);
-      if (alarm.sent) alerted++;
-      else if (alarm.grund === "fehler") errors.push(`${userId}: Alarmprüfung: ${alarm.error}`);
+      const r = await runDueProactiveWork(userId);
+      if (r.alarm === "gesendet") alerted++;
     } catch (err) {
-      errors.push(`${userId}: Alarmprüfung: ${err instanceof Error ? err.message : String(err)}`);
+      errors.push(`${userId}: Proaktiv-Lauf: ${err instanceof Error ? err.message : String(err)}`);
     }
     // Zeitstempel auch bei Teilfehlern setzen: die Frage, die er beantwortet,
     // ist "läuft die automatische Prüfung überhaupt?" — nicht "war sie

@@ -1,5 +1,5 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
-import type { activities, healthMetrics } from "@/db/schema";
+import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
 import { adaptiveControlSection } from "./frameworkDoc";
@@ -324,6 +324,11 @@ export function buildAthleteContext(params: {
   // Gedächtnis-Einträge für GENAU diese Anfrage relevant sind
   // (lib/engines/memory.ts). Leer lassen bei proaktiven Nachrichten.
   frage?: string;
+  // Die auf /admin gesetzten Schwellen. Ohne sie wählt die Memory Engine nach
+  // den Code-Vorgaben aus, während die übrigen Engines nach den eingestellten
+  // Werten urteilen — dieselbe Auseinanderentwicklung, die bei den
+  // Alarmschwellen schon einmal aufgetreten ist.
+  engineSettings?: Required<EngineSettings>;
 }): string {
   const {
     profile,
@@ -345,6 +350,7 @@ export function buildAthleteContext(params: {
     brain,
     mealsToday,
     frage,
+    engineSettings,
   } = params;
 
   // ── MEMORY ENGINE ────────────────────────────────────────────────────────
@@ -353,7 +359,14 @@ export function buildAthleteContext(params: {
   // immer dabei, der Rest nach Stichwort und Aktualität. Gemessen bringt das
   // bei einem echten Konto den Gedächtnis-Block von ~12'000 Tokens (alles)
   // bzw. ~1'400 (verdichtet, aber themenblind) auf wenige hundert.
-  const memorySelection = compact ? selectRelevantMemory(memory, frage ?? "") : null;
+  const memorySelection = compact
+    ? selectRelevantMemory(memory, frage ?? "", {
+        basisAnzahl: engineSettings?.memoryBasisAnzahl,
+        trefferAnzahl: engineSettings?.memoryTrefferAnzahl,
+        maxZeichen: engineSettings?.memoryMaxZeichen,
+        budgetZeichen: engineSettings?.memoryBudgetZeichen,
+      })
+    : null;
 
   const acts = compact
     ? compactActivities(activities)

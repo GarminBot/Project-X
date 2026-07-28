@@ -38,22 +38,37 @@ const MIN_BASELINE_DAYS = 7;
 const BASELINE_SKIP_DAYS = 1;
 const BASELINE_WINDOW_DAYS = 60;
 
-// Abschnitt 5.2: Ruhepuls +5 bpm über der eigenen Norm ist ein Warnsignal.
-// Als ALARM (also einer sofortigen Nachricht wert) gilt erst das Doppelte —
-// darunter greift bereits die ruhigere Einordnung im Morgen-Briefing.
-const RHR_HINWEIS_DELTA = 5;
-const RHR_ALARM_DELTA = 10;
-// Absolute Notbremse, unabhängig von der Baseline: ein Ruhepuls in dieser
-// Höhe gehört angesprochen, auch wenn die Vergleichswerte fehlen.
-const RHR_ABSOLUT_ALARM = 90;
+/**
+ * Die Schwellen. Vorgaben aus Abschnitt 5.2 des Referenzdokuments:
+ * Ruhepuls +5 bpm über der eigenen Norm ist ein Warnsignal, HRV unterhalb
+ * Baseline minus 1.5 Standardabweichungen ebenso. Als ALARM (einer sofortigen
+ * Nachricht wert) gilt jeweils erst der deutlich stärkere Ausschlag.
+ *
+ * Überschreibbar über /admin (lib/engines/settings.ts) — die Zahlen hier sind
+ * die Rückfallebene, nicht die einzige Wahrheit.
+ */
+export type Schwellen = {
+  rhrHinweisDelta: number;
+  rhrAlarmDelta: number;
+  rhrAbsolutAlarm: number;
+  hrvHinweisSd: number;
+  hrvAlarmSd: number;
+  schlafHinweisH: number;
+  schlafAlarmH: number;
+};
 
-// Abschnitt 5.2: HRV unterhalb Baseline minus 1.5 Standardabweichungen.
-const HRV_HINWEIS_SD = 1.5;
-const HRV_ALARM_SD = 2.5;
-
-// Deutlich zu wenig Schlaf. Unter 4 Stunden ist keine Trainingsfrage mehr.
-const SCHLAF_HINWEIS_H = 5;
-const SCHLAF_ALARM_H = 4;
+const STANDARD: Schwellen = {
+  rhrHinweisDelta: 5,
+  rhrAlarmDelta: 10,
+  // Absolute Notbremse, unabhängig von der Baseline: ein Ruhepuls in dieser
+  // Höhe gehört angesprochen, auch wenn die Vergleichswerte fehlen.
+  rhrAbsolutAlarm: 90,
+  hrvHinweisSd: 1.5,
+  hrvAlarmSd: 2.5,
+  // Deutlich zu wenig Schlaf. Unter 4 Stunden ist keine Trainingsfrage mehr.
+  schlafHinweisH: 5,
+  schlafAlarmH: 4,
+};
 
 function mittel(werte: number[]): number {
   return werte.reduce((s, v) => s + v, 0) / werte.length;
@@ -68,7 +83,8 @@ function standardabweichung(werte: number[], m: number): number {
  * Prüft den neuesten Tag gegen die eigene Norm der Vortage.
  * `days` erwartet den neuesten Tag zuerst.
  */
-export function detectHealthAlerts(days: AlertDay[]): HealthAlert[] {
+export function detectHealthAlerts(days: AlertDay[], opts: Partial<Schwellen> = {}): HealthAlert[] {
+  const S = { ...STANDARD, ...opts };
   const heute = days[0];
   if (!heute) return [];
 
@@ -77,7 +93,7 @@ export function detectHealthAlerts(days: AlertDay[]): HealthAlert[] {
 
   // ── Ruhepuls ────────────────────────────────────────────────────────────
   if (heute.restingHr != null) {
-    if (heute.restingHr >= RHR_ABSOLUT_ALARM) {
+    if (heute.restingHr >= S.rhrAbsolutAlarm) {
       alerts.push({
         level: "alarm",
         key: `rhr-absolut-${heute.date}`,
@@ -89,14 +105,14 @@ export function detectHealthAlerts(days: AlertDay[]): HealthAlert[] {
       if (werte.length >= MIN_BASELINE_DAYS) {
         const norm = mittel(werte);
         const delta = heute.restingHr - norm;
-        if (delta >= RHR_ALARM_DELTA) {
+        if (delta >= S.rhrAlarmDelta) {
           alerts.push({
             level: "alarm",
             key: `rhr-${heute.date}`,
             titel: "Ruhepuls deutlich erhöht",
             detail: `Ruhepuls heute ${heute.restingHr} bpm gegenüber deiner Norm von ${Math.round(norm)} bpm (+${Math.round(delta)}).`,
           });
-        } else if (delta >= RHR_HINWEIS_DELTA) {
+        } else if (delta >= S.rhrHinweisDelta) {
           alerts.push({
             level: "hinweis",
             key: `rhr-${heute.date}`,
@@ -122,14 +138,14 @@ export function detectHealthAlerts(days: AlertDay[]): HealthAlert[] {
       const MIN_SD = 2;
       if (sd >= MIN_SD) {
         const abweichung = (norm - heute.hrv) / sd;
-        if (abweichung >= HRV_ALARM_SD) {
+        if (abweichung >= S.hrvAlarmSd) {
           alerts.push({
             level: "alarm",
             key: `hrv-${heute.date}`,
             titel: "HRV stark unter der Norm",
             detail: `HRV heute ${Math.round(heute.hrv)} ms gegenüber deiner Norm von ${Math.round(norm)} ms — das sind ${abweichung.toFixed(1)} Standardabweichungen darunter.`,
           });
-        } else if (abweichung >= HRV_HINWEIS_SD) {
+        } else if (abweichung >= S.hrvHinweisSd) {
           alerts.push({
             level: "hinweis",
             key: `hrv-${heute.date}`,
@@ -143,14 +159,14 @@ export function detectHealthAlerts(days: AlertDay[]): HealthAlert[] {
 
   // ── Schlaf ──────────────────────────────────────────────────────────────
   if (heute.sleepHours != null) {
-    if (heute.sleepHours < SCHLAF_ALARM_H) {
+    if (heute.sleepHours < S.schlafAlarmH) {
       alerts.push({
         level: "alarm",
         key: `schlaf-${heute.date}`,
         titel: "Sehr wenig Schlaf",
         detail: `Nur ${heute.sleepHours} Stunden Schlaf letzte Nacht.`,
       });
-    } else if (heute.sleepHours < SCHLAF_HINWEIS_H) {
+    } else if (heute.sleepHours < S.schlafHinweisH) {
       alerts.push({
         level: "hinweis",
         key: `schlaf-${heute.date}`,

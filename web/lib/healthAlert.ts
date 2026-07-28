@@ -8,18 +8,11 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
+import { ladeEngineSettings } from "./engines/settings";
+import { loadAthleteState, type AthleteState } from "./engines/state";
 import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
-import { getExtendedPlan, getPlanAdherence } from "./plan";
-import {
-  addCoachMessage,
-  getActivities,
-  getAthleteProfile,
-  getConnection,
-  getHealthMetrics,
-  getMemoryEntries,
-  getRaces,
-} from "./repo";
+import { addCoachMessage, claimNotification, getConnection, getHealthMetrics, releaseNotification } from "./repo";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { sendWhatsAppMessage } from "./whatsapp";
 
@@ -28,39 +21,59 @@ export type AlertResult =
   | { sent: true; alerts: HealthAlert[] }
   | { sent: false; grund: "fehler"; error: string };
 
-// Merkt sich pro Prozess, welcher Alarm schon raus ist. Bewusst KEINE eigene
-// Datenbankspalte: die Schlüssel enthalten das Datum, ein Neustart schickt
-// höchstens eine Nachricht doppelt, und dafür lohnt keine Migration.
-const gesendet = new Set<string>();
-
-export async function checkHealthAlerts(userId: string): Promise<AlertResult> {
-  const healthDays = await getHealthMetrics(userId, HEALTH_CONTEXT_DAYS);
-  const alerts = detectHealthAlerts(
-    healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, hrv: h.hrv, sleepHours: h.sleepHours })),
-  );
+/**
+ * `state` durchreichen, wenn der Aufrufer den Tresor-Zustand ohnehin schon
+ * geladen hat (lib/proactive.ts tut das). Spart nicht nur Abfragen: die
+ * Alarmliste kommt dann garantiert aus DERSELBEN Rechnung wie die, die auf
+ * /admin und in der Decision Engine steht. Vorher wurde sie hier ein zweites
+ * Mal erzeugt — mit dem Risiko, dass beide Seiten unterschiedlich urteilen.
+ */
+export async function checkHealthAlerts(userId: string, state?: AthleteState): Promise<AlertResult> {
+  const alerts =
+    state?.alerts ??
+    (await (async () => {
+      const [healthDays, cfg] = await Promise.all([getHealthMetrics(userId, HEALTH_CONTEXT_DAYS), ladeEngineSettings()]);
+      return detectHealthAlerts(
+        healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, hrv: h.hrv, sleepHours: h.sleepHours })),
+        cfg,
+      );
+    })());
 
   // DER Punkt der ganzen Datei: ohne Alarm endet es hier — kein Modellaufruf.
   if (!hatAlarm(alerts)) return { sent: false, grund: "kein-alarm" };
 
   const alarme = alerts.filter((a) => a.level === "alarm");
-  const schluessel = `${userId}:${alarme.map((a) => a.key).join("|")}`;
-  if (gesendet.has(schluessel)) return { sent: false, grund: "schon-gesendet" };
+  const schluessel = alarme.map((a) => a.key).join("|");
 
   const [telegramConn, whatsappConn] = await Promise.all([getConnection(userId, "telegram"), getConnection(userId, "whatsapp")]);
   if (!telegramConn?.externalId && !whatsappConn?.externalId) return { sent: false, grund: "kein-messenger" };
   if (!process.env.ANTHROPIC_API_KEY) return { sent: false, grund: "kein-key" };
 
-  gesendet.add(schluessel);
+  // Reservierung in der DATENBANK, nicht im Prozessspeicher.
+  //
+  // Vorher stand hier ein Set — das sieht nur die eigene Invocation. Live
+  // belegt: zwei gleichzeitig laufende Hintergrund-Läufe schickten dieselbe
+  // Alarm-Nachricht in DERSELBEN Sekunde (05:04:15), weil keiner der beiden
+  // Prozesse vom anderen wusste.
+  if (!(await claimNotification(userId, "alert", schluessel))) {
+    return { sent: false, grund: "schon-gesendet" };
+  }
 
   try {
-    const profile = await getAthleteProfile(userId);
-    const [activities, races, memory] = await Promise.all([
-      getActivities(userId, 200),
-      getRaces(userId),
-      getMemoryEntries(userId),
-    ]);
-    const ext = await getExtendedPlan(userId, profile);
-    const adherence = await getPlanAdherence(userId, activities);
+    // Ist der Zustand schon geladen, wird er benutzt — sonst nachgeladen.
+    const s = state ?? (await loadAthleteState(userId));
+    const { profile, activities, races, memory, healthDays } = s;
+    const ext = {
+      plan: s.plan,
+      roughPlan: s.roughPlan,
+      macroOutlook: s.macroOutlook,
+      isCustom: s.planIsCustom,
+      source: s.planSource,
+      roughIsCustom: s.planRoughIsCustom,
+      customCoverageUntil: s.planCoverageUntil,
+      currentPhase: s.currentPhase,
+    };
+    const adherence = s.adherence;
     const brain = await ensureCoachBrain(userId, profile, memory);
 
     const client = new Anthropic();
@@ -112,7 +125,7 @@ export async function checkHealthAlerts(userId: string): Promise<AlertResult> {
     const block = response.content.find((b) => b.type === "text");
     const text = block && block.type === "text" ? block.text.trim() : "";
     if (!text) {
-      gesendet.delete(schluessel);
+      await releaseNotification(userId, "alert", schluessel);
       return { sent: false, grund: "fehler", error: "Leere Antwort vom Modell." };
     }
 
@@ -129,7 +142,7 @@ export async function checkHealthAlerts(userId: string): Promise<AlertResult> {
     }
     return { sent: true, alerts: alarme };
   } catch (err) {
-    gesendet.delete(schluessel);
+    await releaseNotification(userId, "alert", schluessel);
     return { sent: false, grund: "fehler", error: err instanceof Error ? err.message : String(err) };
   }
 }

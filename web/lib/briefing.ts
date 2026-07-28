@@ -18,7 +18,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
-import { loadAthleteState } from "./engines/state";
+import { loadAthleteState, type AthleteState } from "./engines/state";
 import { entscheideTageslage } from "./engines/decision";
 import {
   addCoachMessage,
@@ -59,7 +59,7 @@ Regeln:
 - Nenn hoechstens zwei Zahlen. Kein Markdown, keine Aufzaehlungszeichen, keine Ueberschriften — das laeuft im Messenger.
 - Schreib wie ein Mensch, der ihn kennt. Drei bis sechs Saetze.`;
 
-export type BriefingResult = { ok: true } | { ok: false; error: string };
+export type BriefingResult = { ok: true; sent: boolean } | { ok: false; error: string };
 
 // Erzeugt das Briefing und stellt es best-effort zu.
 //
@@ -67,7 +67,14 @@ export type BriefingResult = { ok: true } | { ok: false; error: string };
 // einem Fehlschlag wieder freigegeben. Ein Zustellungsfehler DANACH darf
 // dagegen nie einen erneuten, kostenpflichtigen Versuch ausloesen — genau das
 // war die Ursache der Kostenexplosion in der neunzehnten Session.
-export async function sendMorningBriefing(userId: string, todayIso: string): Promise<BriefingResult> {
+// `state` durchreichen, wenn der Aufrufer den Tresor-Zustand schon geladen
+// hat (lib/proactive.ts tut das) — sonst wird derselbe Zustand im selben Lauf
+// ein zweites Mal berechnet.
+export async function sendMorningBriefing(
+  userId: string,
+  todayIso: string,
+  vorhandenerState?: AthleteState,
+): Promise<BriefingResult> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
 
   const [telegramConn, whatsappConn] = await Promise.all([getConnection(userId, "telegram"), getConnection(userId, "whatsapp")]);
@@ -79,7 +86,10 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
   const previousSentDate = profile.morningBriefingLastSentDate ?? null;
   if (!(await claimMorningBriefing(userId, todayIso))) {
     // Ein anderer Ausloeser war schneller — nicht doppelt schreiben.
-    return { ok: true };
+    // sent:false ist wichtig: sonst meldet der Aufrufer "gesendet", obwohl
+    // dieser Lauf gar nichts getan hat — genau die irrefuehrende Meldung,
+    // die das Doppelnachrichten-Problem so lange verdeckt hat.
+    return { ok: true, sent: false };
   }
   const [activities, healthDays, races, memory] = await Promise.all([
     getActivities(userId, 200),
@@ -117,7 +127,7 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
   // Modells abhängig.
   let befunde = "";
   try {
-    const engineState = await loadAthleteState(userId);
+    const engineState = vorhandenerState ?? (await loadAthleteState(userId));
     const decisions = entscheideTageslage(engineState).filter((d) => d.fakten.length > 0);
     befunde = decisions.map((d) => `[${d.kind}]\n${d.fakten.map((f) => `- ${f}`).join("\n")}`).join("\n\n");
   } catch (err) {
@@ -183,5 +193,5 @@ export async function sendMorningBriefing(userId: string, todayIso: string): Pro
   } catch (err) {
     console.error(`Morgen-Briefing: Zustellung fehlgeschlagen für ${userId}:`, err);
   }
-  return { ok: true };
+  return { ok: true, sent: true };
 }

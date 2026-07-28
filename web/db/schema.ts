@@ -115,7 +115,22 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Sportart/Ziel/Trainingslast abgeleitet (kein erfundener Formel-Standard,
   // siehe lib/nutrition.ts) und dort jederzeit überschreibbar.
   nutritionTargets: jsonb("nutrition_targets").$type<NutritionTargets>(),
+  // Beobachtung des Schlafwerts, um "fertig aufgezeichnet" von "schreibt noch"
+  // zu unterscheiden (siehe lib/engines/wake.ts). Ohne das ging um 05:04 Uhr
+  // eine Alarm-Nachricht über "nur 3 Stunden Schlaf" raus, während der Athlet
+  // noch schlief — die endgültige Zahl war 4.6 Stunden.
+  wakeState: jsonb("wake_state").$type<WakeState>(),
+  // Rollen: "user" | "admin". Admins sehen unter /admin, was die Engines
+  // entscheiden, und können deren Regeln anpassen.
+  role: text("role").notNull().default("user"),
 });
+
+export type WakeState = {
+  date: string;
+  sleepHours: number | null;
+  /** Wann dieser Wert zuletzt beobachtet wurde (ISO). */
+  seenAt: string;
+};
 
 // Tagesziele für den Ernährungsspeicher. Bewusst als JSONB (wie
 // performanceSettings), da hier absehbar weitere Felder dazukommen
@@ -342,6 +357,75 @@ export const healthMetrics = pgTable(
     weightKg: real("weight_kg"),
   },
   (t) => [unique("health_metrics_user_date_source_unique").on(t.userId, t.date, t.source)],
+);
+
+// Die Stellschrauben der Engines — genau die Zahlen, die entscheiden, WANN
+// das Modell überhaupt gerufen wird. Eine einzige Zeile für die ganze
+// Installation (id = "global"), von Admins unter /admin bearbeitbar.
+//
+// Bewusst in der Datenbank statt im Code: der Betreiber soll die Engines
+// nachschärfen können, ohne ein Deployment. Fehlt die Zeile, gelten die
+// Vorgaben aus dem Code — die App funktioniert also auch ohne sie.
+export const engineSettings = pgTable("engine_settings", {
+  id: text("id").primaryKey(),
+  settings: jsonb("settings").$type<EngineSettings>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+});
+
+export type EngineSettings = {
+  // ── Decision Engine: wann ist ein Training eine Erklärung wert? ──────────
+  bemerkenswertDauerFaktor?: number;
+  bemerkenswertDistanzFaktor?: number;
+  tsbStarkErmuedet?: number;
+  langePauseTage?: number;
+  // ── Alarmschwellen (lib/alerts.ts) ───────────────────────────────────────
+  rhrHinweisDelta?: number;
+  rhrAlarmDelta?: number;
+  rhrAbsolutAlarm?: number;
+  hrvHinweisSd?: number;
+  hrvAlarmSd?: number;
+  schlafHinweisH?: number;
+  schlafAlarmH?: number;
+  // ── Aufwach-Erkennung (lib/engines/wake.ts) ──────────────────────────────
+  wakeGeduldStunden?: number;
+  wakeStabilMinuten?: number;
+  // ── Memory Engine ────────────────────────────────────────────────────────
+  memoryBasisAnzahl?: number;
+  memoryTrefferAnzahl?: number;
+  memoryMaxZeichen?: number;
+  memoryBudgetZeichen?: number;
+  ernaehrungKalorienAnteil?: number;
+  ernaehrungKohlenhydratAnteil?: number;
+  wakeFruehestensStunde?: number;
+};
+
+// Jede ungefragt verschickte Nachricht wird hier EINMAL beansprucht.
+//
+// WARUM EINE TABELLE UND KEIN SET IM SPEICHER: Die proaktiven Kanäle werden
+// inzwischen aus mehreren Richtungen angestossen (stündlicher Cron, täglicher
+// Vercel-Cron, Nachhol-Lauf beim Öffnen der App, Strava-Webhook). Das sind
+// getrennte Serverless-Invocations mit eigenem Speicher — ein Set im Prozess
+// sieht die jeweils andere NICHT. Live belegt: zwei Alarm-Nachrichten über
+// denselben Schlafwert, abgeschickt in DERSELBEN Sekunde (05:04:15).
+//
+// Der Unique-Key macht die Reservierung atomar: INSERT ... ON CONFLICT DO
+// NOTHING RETURNING liefert nur dem ersten Aufrufer eine Zeile zurück.
+export const sentNotifications = pgTable(
+  "sent_notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // "morning" | "alert" | "nutrition" | "post-workout"
+    kind: text("kind").notNull(),
+    // Wodurch die Nachricht eindeutig wird: meist das Datum, bei Alarmen
+    // zusätzlich die betroffenen Messwerte.
+    dedupKey: text("dedup_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("sent_notifications_user_kind_key_unique").on(t.userId, t.kind, t.dedupKey)],
 );
 
 // priority: "A" | "B" | "C"

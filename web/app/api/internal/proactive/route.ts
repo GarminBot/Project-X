@@ -24,6 +24,10 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { userId?: string } | null;
   if (!body?.userId) return new Response("userId erforderlich", { status: 400 });
 
-  await runDueProactiveWork(body.userId);
-  return Response.json({ ok: true });
+  // Das Ergebnis mitgeben statt nur ok: sonst ist von aussen nicht
+  // nachvollziehbar, ob eine Nachricht rausging, warum nicht, oder ob die
+  // Reservierung gegriffen hat — genau die Frage, die bei den doppelten
+  // Nachrichten wochenlang unbeantwortbar war.
+  const outcome = await runDueProactiveWork(body.userId);
+  return Response.json({ ok: true, ...outcome });
 }

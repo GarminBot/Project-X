@@ -134,6 +134,20 @@
       "when": 1785181914247,
       "tag": "0018_outstanding_vivisector",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1785228667464,
+      "tag": "0019_harsh_excalibur",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1785229220052,
+      "tag": "0020_blushing_mongoose",
+      "breakpoints": true
     }
   ]
 }

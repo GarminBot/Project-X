@@ -13,9 +13,10 @@ import {
   memoryEntries,
   plannedWorkouts,
   races as racesTable,
+  sentNotifications,
   users,
 } from "@/db/schema";
-import type { CoachTurnLog, NutritionTargets, PerformanceSettings, WatchPlan } from "@/db/schema";
+import type { CoachTurnLog, NutritionTargets, PerformanceSettings, WakeState, WatchPlan } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
 import { todayIsoZurich } from "./time";
 
@@ -55,6 +56,9 @@ export type AthleteProfile = {
   coachBrainSourceHash: string | null;
   nutritionTargets: NutritionTargets | null;
   lastBackgroundCheckAt: Date | null;
+  wakeState: WakeState | null;
+  /** "user" | "admin" — Admins sehen die Engine-Ansicht unter /admin. */
+  role: string;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -115,6 +119,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     coachBrainSourceHash: profile.coachBrainSourceHash ?? null,
     nutritionTargets: profile.nutritionTargets ?? null,
     lastBackgroundCheckAt: profile.lastBackgroundCheckAt ?? null,
+    wakeState: profile.wakeState ?? null,
+    role: profile.role ?? "user",
   };
 }
 
@@ -147,6 +153,8 @@ export async function updateAthleteProfile(
     coachBrainSourceHash: string | null;
     nutritionTargets: NutritionTargets | null;
     lastBackgroundCheckAt: Date | null;
+    wakeState: WakeState | null;
+    role: string;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));
@@ -173,15 +181,48 @@ export async function markMorningBriefingSent(userId: string, todayIso: string) 
     .where(eq(athleteProfiles.userId, userId));
 }
 
-// Reserviert das heutige Briefing in EINEM bedingten UPDATE. Nur wer true
-// zurueckbekommt, darf den (kostenpflichtigen) Modellaufruf machen.
-//
-// WARUM NOETIG: Das Briefing wird jetzt aus mehreren Richtungen angestossen
-// (stuendlicher Cron, taeglicher Vercel-Cron, Nachhol-Lauf beim Oeffnen der
-// App, Telegram-Webhook — siehe lib/proactive.ts). Ohne Reservierung koennen
-// zwei davon gleichzeitig "heute noch nicht gesendet" lesen und zwei
-// Nachrichten erzeugen. Genau dieses Muster gab es schon einmal bei der
-// Rueckmeldung nach dem Training (sechs Nachrichten in neun Sekunden).
+/**
+ * Reserviert EINE ungefragte Nachricht. Nur der erste Aufrufer bekommt true.
+ *
+ * Funktioniert über Serverless-Invocations hinweg — im Gegensatz zu einem Set
+ * im Prozessspeicher, das genau daran gescheitert ist: zwei gleichzeitig
+ * laufende Hintergrund-Läufe schickten dieselbe Alarm-Nachricht in derselben
+ * Sekunde, weil keiner den anderen sehen konnte.
+ */
+export async function claimNotification(userId: string, kind: string, dedupKey: string): Promise<boolean> {
+  const rows = await db
+    .insert(sentNotifications)
+    .values({ userId, kind, dedupKey })
+    .onConflictDoNothing({ target: [sentNotifications.userId, sentNotifications.kind, sentNotifications.dedupKey] })
+    .returning({ id: sentNotifications.id });
+  return rows.length > 0;
+}
+
+/** Gibt die Reservierung zurueck, wenn die Erzeugung fehlgeschlagen ist. */
+export async function releaseNotification(userId: string, kind: string, dedupKey: string): Promise<void> {
+  await db
+    .delete(sentNotifications)
+    .where(
+      and(
+        eq(sentNotifications.userId, userId),
+        eq(sentNotifications.kind, kind),
+        eq(sentNotifications.dedupKey, dedupKey),
+      ),
+    );
+}
+
+/** Fuer die Admin-Ansicht: was wurde zuletzt ungefragt verschickt? */
+export async function getRecentNotifications(userId: string, limit = 20) {
+  return db
+    .select()
+    .from(sentNotifications)
+    .where(eq(sentNotifications.userId, userId))
+    .orderBy(desc(sentNotifications.createdAt))
+    .limit(limit);
+}
+
+// Reserviert das heutige Briefing in EINEM bedingten UPDATE — dieselbe
+// Absicht wie claimNotification oben, nur ueber das bestehende Datumsfeld.
 export async function claimMorningBriefing(userId: string, todayIso: string): Promise<boolean> {
   const claimed = await db
     .update(athleteProfiles)
@@ -544,6 +585,32 @@ export async function deleteManualHealthMetric(userId: string, dateIso: string):
 // ohne echten Schlafsensor fälschlich "wach" meldet.
 // Ein von Hand eingetragener Schlafwert zählt genauso als Aufwach-Signal —
 // wer "hab 5 Stunden geschlafen" tippt, ist offensichtlich wach.
+/**
+ * Der Gesundheitsdatensatz eines bestimmten Tages aus der fuehrenden Quelle.
+ * Fuer die Aufwach-Pruefung: dort zaehlt der WERT, nicht nur ob es einen gibt
+ * — ein waehrend der Nacht wachsender Schlafwert ist noch nicht endgueltig.
+ */
+export async function getHealthMetricForDate(userId: string, dateIso: string) {
+  const source = await getPrimaryHealthSource(userId);
+  const sources = source && source !== MANUAL_SOURCE ? [source, MANUAL_SOURCE] : [MANUAL_SOURCE];
+  const rows = await db
+    .select()
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.date, dateIso), inArray(healthMetrics.source, sources)));
+  if (rows.length === 0) return null;
+  // Manuell nachgetragene Werte gewinnen feldweise (gleiches Prinzip wie
+  // getHealthMetrics).
+  const manuell = rows.find((r) => r.source === MANUAL_SOURCE);
+  const geraet = rows.find((r) => r.source !== MANUAL_SOURCE);
+  return {
+    date: dateIso,
+    sleepHours: manuell?.sleepHours ?? geraet?.sleepHours ?? null,
+    restingHr: manuell?.restingHr ?? geraet?.restingHr ?? null,
+    hrv: manuell?.hrv ?? geraet?.hrv ?? null,
+    bodyBattery: geraet?.bodyBattery ?? null,
+  };
+}
+
 export async function hasSleepDataForDate(userId: string, dateIso: string): Promise<boolean> {
   const source = await getPrimaryHealthSource(userId);
   const sources = source && source !== MANUAL_SOURCE ? [source, MANUAL_SOURCE] : [MANUAL_SOURCE];
@@ -1038,6 +1105,41 @@ export async function getUserIdsForPlanReview(): Promise<string[]> {
     .where(eq(athleteProfiles.coachIntroCompleted, true))
     .orderBy(athleteProfiles.planLastRegeneratedAt);
   return rows.map((r) => r.userId);
+}
+
+// Nur die Rolle — für das Layout, das bei jedem Seitenaufruf entscheiden muss,
+// ob der Admin-Eintrag im Menü auftaucht. Bewusst eine eigene, minimale
+// Abfrage statt getAthleteProfile (das lädt alle ~40 Spalten und legt bei
+// Bedarf ein Profil an; beides gehört nicht in den Menü-Pfad).
+export async function isAdmin(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ role: athleteProfiles.role })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  return row?.role === "admin";
+}
+
+// Für die Engine-Ansicht (/admin): alle registrierten Athleten mit Rolle.
+// Bewusst nur Name/E-Mail/Rolle — die Seite zeigt Engine-Entscheidungen, keine
+// Kontodaten.
+export async function listAthletes(): Promise<{ userId: string; name: string; email: string; role: string }[]> {
+  const rows = await db
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      role: athleteProfiles.role,
+    })
+    .from(users)
+    .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
+    .orderBy(users.createdAt);
+  return rows.map((r) => ({
+    userId: r.userId,
+    name: r.name?.trim() || r.email,
+    email: r.email,
+    role: r.role ?? "user",
+  }));
 }
 
 export async function getConnection(userId: string, provider: ConnectionProvider) {

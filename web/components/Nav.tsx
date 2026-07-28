@@ -33,11 +33,23 @@ function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
 
-export default function Nav({ user }: { user: { name: string; email: string } | null }) {
+export default function Nav({
+  user,
+  isAdmin = false,
+}: {
+  user: { name: string; email: string } | null;
+  isAdmin?: boolean;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Der Engine-Eintrag erscheint nur für Admins. Die Seite selbst prüft die
+  // Rolle noch einmal serverseitig (requireAdmin) — das hier ist reine
+  // Anzeige, keine Absicherung.
+  const desktopLinks = isAdmin ? [...DESKTOP_LINKS, { href: "/admin", label: "Engines" }] : DESKTOP_LINKS;
+  const moreLinks = isAdmin ? [...MORE_LINKS, { href: "/admin", label: "Engines" }] : MORE_LINKS;
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -70,7 +82,7 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
               die Kopfzeile zu sprengen. */}
           {user && (
             <nav className="hidden min-w-0 flex-1 gap-1 overflow-x-auto text-sm [scrollbar-width:thin] xl:flex">
-              {DESKTOP_LINKS.map((l) => (
+              {desktopLinks.map((l) => (
                 <Link
                   key={l.href}
                   href={l.href}
@@ -121,7 +133,7 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
                     className="fixed inset-0 z-30 cursor-default"
                   />
                   <div className="absolute right-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-2xl border border-surface-border bg-surface shadow-lg">
-                    {DESKTOP_LINKS.map((l) => (
+                    {desktopLinks.map((l) => (
                       <Link
                         key={l.href}
                         href={l.href}
@@ -165,7 +177,7 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
             <button
               onClick={() => setMoreOpen((v) => !v)}
               className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${
-                moreOpen || MORE_LINKS.some((l) => isActive(pathname, l.href))
+                moreOpen || moreLinks.some((l) => isActive(pathname, l.href))
                   ? "text-brand dark:text-emerald-400"
                   : "text-zinc-500"
               }`}
@@ -177,7 +189,7 @@ export default function Nav({ user }: { user: { name: string; email: string } | 
 
           {moreOpen && (
             <div className="absolute inset-x-0 bottom-full border-t border-surface-border bg-surface p-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
-              {MORE_LINKS.map((l) => (
+              {moreLinks.map((l) => (
                 <Link
                   key={l.href}
                   href={l.href}
