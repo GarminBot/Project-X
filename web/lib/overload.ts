@@ -125,7 +125,7 @@ export function detectOverload(params: {
       key: "hrv",
       label: "HRV unter Baseline",
       detail: hrvLow
-        ? `HRV liegt seit ${CONSECUTIVE_DAYS} Tagen mehr als ${HRV_SD_THRESHOLD} Standardabweichungen unter der 60-Tage-Baseline (${Math.round(hrvBase.mean)} ms).`
+        ? `seit ${CONSECUTIVE_DAYS} Tagen >${HRV_SD_THRESHOLD} SD unter Baseline ${Math.round(hrvBase.mean)} ms`
         : hrvBase.std > 0 && hrvValues.length > 0
           ? `unauffällig (Baseline ${Math.round(hrvBase.mean)} ms)`
           : "keine ausreichenden HRV-Daten",
@@ -135,7 +135,7 @@ export function detectOverload(params: {
       key: "rhr",
       label: "Ruhepuls erhöht",
       detail: rhrHigh
-        ? `Ruhepuls liegt seit ${CONSECUTIVE_DAYS} Tagen mehr als ${RHR_BPM_THRESHOLD} bpm über der Baseline (${Math.round(rhrBase.mean)} bpm).`
+        ? `seit ${CONSECUTIVE_DAYS} Tagen >${RHR_BPM_THRESHOLD} bpm über Baseline ${Math.round(rhrBase.mean)}`
         : rhrBase.mean > 0 && rhrValues.length > 0
           ? `unauffällig (Baseline ${Math.round(rhrBase.mean)} bpm)`
           : "keine ausreichenden Ruhepuls-Daten",
@@ -143,9 +143,9 @@ export function detectOverload(params: {
     },
     {
       key: "sleep",
-      label: "Schlaf deutlich unter Norm",
+      label: "Schlaf unter Norm",
       detail: sleepShort
-        ? `Letzte Nacht nur ${lastNightSleep} h (Norm ${SLEEP_TARGET_HOURS} h).`
+        ? `${lastNightSleep} h statt ${SLEEP_TARGET_HOURS}`
         : lastNightSleep != null
           ? `letzte Nacht ${lastNightSleep} h`
           : "keine Schlafdaten",
@@ -153,24 +153,24 @@ export function detectOverload(params: {
     },
     {
       key: "acwr",
-      label: `Load Ratio über ${ACWR_THRESHOLD}`,
+      label: `Load Ratio >${ACWR_THRESHOLD}`,
       detail: acwr != null ? `ACWR ${acwr}` : "nicht berechenbar",
       active: acwrHigh,
     },
     {
       key: "volume",
-      label: `Wochenvolumen-Sprung über ${VOLUME_JUMP_PCT} %`,
+      label: `Volumensprung >${VOLUME_JUMP_PCT} %`,
       detail:
         weeklyVolumeJumpPct != null
-          ? `${weeklyVolumeJumpPct > 0 ? "+" : ""}${weeklyVolumeJumpPct} % gegenüber der Vorwoche`
+          ? `${weeklyVolumeJumpPct > 0 ? "+" : ""}${weeklyVolumeJumpPct} % vs Vorwoche`
           : "nicht berechenbar",
       active: volumeJump,
     },
     {
       key: "tsb",
-      label: `Form seit über ${TSB_NEGATIVE_DAYS} Tagen negativ`,
+      label: `Form >${TSB_NEGATIVE_DAYS} Tage negativ`,
       detail: tsbLongNegative
-        ? `TSB durchgehend unter 0 (aktuell ${tsbSeries[tsbSeries.length - 1]})`
+        ? `durchgehend <0, aktuell ${tsbSeries[tsbSeries.length - 1]}`
         : tsbSeries.length > 0
           ? `TSB aktuell ${tsbSeries[tsbSeries.length - 1]}`
           : "nicht berechenbar",
@@ -178,9 +178,9 @@ export function detectOverload(params: {
     },
     {
       key: "rpe",
-      label: `Belastungsempfinden steigt über ${RPE_TREND_SESSIONS} Einheiten`,
+      label: `RPE steigt über ${RPE_TREND_SESSIONS} Einheiten`,
       detail: rpeRising
-        ? `RPE zuletzt ${rpeTail.join(" → ")} — steigend bei gleichbleibendem Pensum.`
+        ? `RPE ${rpeTail.join("→")} bei gleichem Pensum`
         : rpeTail.length > 0
           ? `RPE zuletzt ${rpeTail.join(" → ")}`
           : "keine RPE-Angaben (frag den Athleten nach dem Empfinden, dann zählt es hier mit)",

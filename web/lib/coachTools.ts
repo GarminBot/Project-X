@@ -37,16 +37,17 @@ import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from ".
 // `defer_loading`: dem Modell bekannt, aber erst im Kontext, wenn es sie über
 // das Such-Werkzeug tatsächlich anfordert (Anthropic Tool Search).
 //
-// WARUM DIESE DREI: Plan ändern, Mahlzeit erfassen und Training nachtragen
-// sind das, was ein Athlet im Alltag auslöst. Die übrigen zehn betreffen
-// Einstellungen, Wettkämpfe, Schwellen, Gedächtnis — Dinge, die selten
-// vorkommen und bei denen ein zusätzlicher Suchschritt nicht stört.
+// WARUM NUR DIESES EINE: Plan-Änderungen sind das, was der Athlet am
+// häufigsten auslöst UND was am zuverlässigsten funktionieren muss (die
+// Sessions 25-29 drehten sich genau darum). Alles andere — Mahlzeit
+// erfassen, Training nachtragen, Einstellungen, Wettkämpfe, Schwellen,
+// Gedächtnis, Uhr — verträgt einen zusätzlichen Suchschritt.
 //
 // RISIKO, offen benannt: greift das Modell nicht zur Suche, bleiben die zehn
 // ungenutzt. Genau diese Klasse Problem hat dieses Projekt mehrfach
 // beschäftigt. Deshalb ist es über /admin abschaltbar
 // (`werkzeugeNachladen`) — dann gehen wieder alle Definitionen mit.
-const IMMER_GELADEN = new Set(["edit_planned_workouts", "log_meal", "log_training"]);
+const IMMER_GELADEN = new Set(["edit_planned_workouts"]);
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,

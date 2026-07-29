@@ -269,11 +269,10 @@ export function selectRelevantMemory(
 
   const text = ausgewaehlt.map((e) => `- [${kategorisiere(e.content)}] ${kuerze(e.content)}`).join("\n");
 
+  // Der Hinweis geht bei JEDER Nachricht mit — deshalb bewusst knapp.
   const hinweis =
     memory.length > ausgewaehlt.length
-      ? `\n\n(${ausgewaehlt.length} von ${memory.length} Gedächtnis-Einträgen ausgewählt — die für diese Frage relevantesten` +
-        `${entdoppelt > 0 ? `, ${entdoppelt} Wiederholungen weggelassen` : ""}. ` +
-        "Fehlt dir etwas, das der Athlet früher gesagt hat, frag ihn kurz oder hol es mit manage_memory 'list'.)"
+      ? `\n(${ausgewaehlt.length}/${memory.length} — Rest per manage_memory 'list'.)`
       : "";
 
   return {

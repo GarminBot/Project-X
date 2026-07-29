@@ -96,11 +96,11 @@ export const WATCH_STEPS_ARRAY_SCHEMA = {
 export const WATCH_ELIGIBLE_SCHEMA = {
   type: "boolean",
   description:
-    "Auf die Uhr pushbar. Regelfall true; false nur bei Ruhetag und fixem externem Termin.",
+    "Auf die Uhr pushbar. Regelfall true, false nur bei Ruhetag und fixem externem Termin.",
 } as const;
 
 export const WATCH_SPORT_SCHEMA = {
   type: "string",
   enum: [...WATCH_SPORTS],
-  description: "Nur bei watchEligible: Trainingsart (strength = Kraft/Core, other = Rest).",
+  description: "Trainingsart auf der Uhr.",
 } as const;

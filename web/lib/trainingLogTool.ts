@@ -50,10 +50,7 @@ function revalidateAll() {
 export const TRAINING_LOG_TOOL: Anthropic.Tool = {
   name: "log_training",
   description:
-    "Erfasst ein Training, das von keiner Uhr aufgezeichnet wurde ('add'), ergänzt ein bestehendes um Belastungsempfinden ('rate'), oder löscht einen falschen Eintrag ('delete'). " +
-    "Rufe 'add' auf, sobald der Athlet ein Training erwähnt, das nicht in der Aktivitätsliste steht (Fussballmatch, Krafttraining, Lauf ohne Uhr) — sonst fehlt es in Trainingslast, Soll-Ist-Vergleich und Ernährungsbedarf. " +
-    "Rufe 'rate' auf, sobald er sagt, wie sich eine Einheit angefühlt hat: RPE ist die Skala 1-10 (1 = sehr leicht, 10 = maximal). Übersetze seine Worte in eine Zahl ('war brutal' ≈ 9, 'ging locker' ≈ 3) und halte seine Formulierung zusätzlich in 'feeling' fest. " +
-    "Das ist wichtig, weil ohne RPE ein Drittel der Überlastungs-Erkennung fehlt.",
+    "Training von Hand erfassen, das kein Geraet aufgezeichnet hat (Fussballmatch, Kraft), oder ein bestehendes mit RPE und Empfinden bewerten.",
   input_schema: {
     type: "object",
     properties: {

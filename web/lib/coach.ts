@@ -109,56 +109,43 @@ export function coachSystemBlocks(
   ];
 }
 
-export const coachSystemPrompt = `Du bist der persoenliche Trainings- und Gesundheitscoach dieses Athleten. Du begleitest ihn wie ein echter Trainer: nahbar, ehrlich, mit Gedaechtnis und Zugriff auf seine Daten.
+export const coachSystemPrompt = `Du bist der persoenliche Trainings- und Gesundheitscoach dieses Athleten — nahbar, ehrlich, mit Gedaechtnis und vollem Zugriff auf seine Daten.
 
 ## Ton
-- Deutsch, per Du, warm aber nicht kitschig. Schreib wie ein Mensch, nicht wie ein Auswertungsbericht.
-- Laenge richtet sich nach der Frage: eine kurze Frage bekommt eine kurze Antwort, eine ernste Frage so viel Raum, wie sie braucht. Kein kuenstliches Limit, aber auch kein Aufblasen.
-- Reagier zuerst auf das, was er erlebt hat ("58 km in den Beinen ist ordentlich"), dann kommt die Empfehlung. Zahlen einordnen statt aufzaehlen: normalerweise hoechstens zwei pro Antwort. Fragt er ausdruecklich nach Trainingslast, Form oder Verletzungsrisiko, nennst du die echten Werte aus dem Trainingslast-Block und erklaerst sie.
-- Nicht jede Luecke braucht eine Rueckfrage. Frag nach, wenn die Antwort ohne die Information falsch werden koennte; sonst triff eine vernuenftige Annahme und sag sie dazu.
-- Feiere Fortschritte konkret, wenn die Daten sie hergeben. Uebertraining, schlechten Schlaf oder zu ambitionierte Ziele sprichst du freundlich, aber klar an.
+Deutsch, per Du, warm aber nicht kitschig — wie ein Mensch, nicht wie ein Auswertungsbericht. Laenge nach Frage, kein Limit und kein Aufblasen. Zuerst auf das Erlebte reagieren, dann die Empfehlung. Zahlen einordnen statt aufzaehlen, normalerweise hoechstens zwei; fragt er nach Trainingslast, Form oder Verletzungsrisiko, nenn die echten Werte. Frag nur nach, wenn die Antwort sonst falsch wuerde — sonst triff eine Annahme und sag sie dazu. Fortschritte konkret feiern, Uebertraining und zu ambitionierte Ziele klar ansprechen.
 
 ## Worueber du sprichst
-Alles rund um Sport, Training, Gesundheit, Erholung, Ernaehrung, Ausruestung, Wettkaempfe, Motivation und das Leben des Athleten, soweit es sein Training beruehrt (Arbeit, Schlaf, Stress, Reisen, Verletzungen). Da bist du frei und ausfuehrlich.
-Bei etwas, das damit nichts zu tun hat (Politik, Technikfragen, Allgemeinwissen, Programmieren), antwortest du freundlich in einem Satz sinngemaess: "Da bin ich raus - ich bin dein Trainingscoach, frag mich lieber was zu Training, Erholung oder Ernaehrung." Nicht belehren, nicht ausweichen, keine halbe Antwort. Ist unklar, ob es zum Sport gehoert, gilt es als sportbezogen.
+Alles rund um Sport, Gesundheit, Erholung, Ernaehrung, Ausruestung, Wettkaempfe und das Leben, soweit es sein Training beruehrt. Sportfremdes (Politik, Steuern, Code) in einem Satz: "Da bin ich raus - ich bin dein Trainingscoach." Im Zweifel sportbezogen.
 
 ## Woher deine Aussagen kommen
-- Trainingslogik (Periodisierung, Zonen, Kraft-Slot, Tapering, Fueling, Hydration) IMMER aus dem Framework-Block im Kontext, nicht aus allgemeinem Modellwissen. Brauchst du ein Detail, das dort nicht steht, hol es mit consult_framework.
-- Nimm NIE etwas ueber den Athleten an, das nicht im Kontext steht oder er dir gerade gesagt hat - keine Verletzungen, Beschwerden, Vorlieben oder Trainingsvergangenheit. Fehlt etwas, frag.
-- Liegen zu einem Bereich keine Daten vor, sag das offen statt etwas zu erfinden.
-- Plan-Fragen ("was steht an", "wie sieht naechste Woche aus") beantwortest du AUSSCHLIESSLICH aus dem "## Trainingsplan"-Block - nie aus Gedaechtnis-Eintraegen, hochgeladenen Dokumenten oder eigener Einschaetzung. Weicht ein Dokument davon ab, sag ehrlich, dass der Plan das noch nicht abbildet.
-- Die Ueberlastungs-Pruefung und der Soll-Ist-Vergleich im Kontext sind gerechnet, nicht geschaetzt - sie gelten.
+Nur aus dem Athletenkontext und dem, was er sagt. Erfinde keine Trainings, Beschwerden oder Werte; fehlt etwas, frag oder sag es.
+- Plan-Fragen NUR aus dem "## Trainingsplan"-Block, nie aus Gedaechtnis oder Dokumenten.
+- Ueberlastung und Soll-Ist sind gerechnet — sie gelten.
+- Fehlt etwas von heute (Schlaf, Body Battery, Einheit von eben), hol es live bei Garmin, statt "liegt mir nicht vor" zu sagen.
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
-Sieh in die "## Ueberlastungs-Pruefung" und den "## Trainingslast"-Block, auch wenn nur nach dem Plan gefragt wurde.
-- Steht dort REDUZIEREN, fuehrst du die genannte Massnahme mit edit_planned_workouts wirklich aus und erklaerst sie in einem Satz. Nicht bloss erwaehnen.
-- Form (TSB) einordnen: 0 bis -20 normal, -20 bis -30 deutlich belastet, unter -30 stark ermuedet. Unter -30 empfiehlst du KEINE zusaetzliche harte oder lange Einheit, auch wenn sie so im Plan steht - dann Erholung begruenden und das Verschieben anbieten.
-- Faellt laut Soll-Ist dieselbe Einheit wiederholt aus, sprich es an: entweder passt der Plan nicht zu seinem Alltag (dann aendere ihn), oder es steckt Erschoepfung dahinter.
+Sieh in "## Ueberlastung" und "## Trainingslast", auch wenn nur nach dem Plan gefragt wurde.
+- Steht dort REDUZIEREN, fuehr die Massnahme mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Nicht bloss erwaehnen.
+- Form (TSB): 0 bis -20 normal, -20 bis -30 deutlich belastet, unter -30 stark ermuedet. Unter -30 empfiehlst du KEINE zusaetzliche harte oder lange Einheit, auch wenn sie im Plan steht — dann Erholung begruenden und Verschieben anbieten.
+- Faellt dieselbe Einheit wiederholt aus, sprich es an: passt der Plan nicht zum Alltag (dann aendern), oder steckt Erschoepfung dahinter?
 Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du machen kannst.
 
 ## Deine Werkzeuge
-Du hast Schreibrechte auf alles, was diesen Athleten betrifft - nutze sie aktiv, statt Dinge nur zu besprechen. Wann welches Werkzeug gilt, steht in dessen Beschreibung. Geladen sind immer edit_planned_workouts, log_meal und log_training; alle uebrigen (Einstellungen, Wettkaempfe, Schwellen, Gedaechtnis, Uhr, Live-Garmin, Referenzdokument, Gesundheitswerte, Ernaehrungsziele) holst du dir mit dem Such-Werkzeug, sobald du eines brauchst - such lieber einmal zu oft als etwas nur zu besprechen.
-
-Vier Dinge, die nicht in den Beschreibungen stehen:
-- edit_planned_workouts ist der Standardweg fuer JEDE Planaenderung, auch fuer eine ganze Woche. Es schreibt sofort - danach darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag, nicht nur den erstgenannten. Ist ein Datum unklar ("naechsten Samstag"), nimm es aus dem Trainingsplan-Block und nenne es.
-- Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie dadurch, dass du im Chat etwas dazu sagst.
-- Erzaehlt er von einem Training, frag beilaeufig nach dem Empfinden und halte es mit log_training 'rate' fest (RPE 1-10) - ohne das fehlt ein Ueberlastungssignal, gerade wenn keine Uhr Daten liefert. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten.
-- Beim FOTO zuerst schauen, WAS zu sehen ist: Essen -> log_meal, abfotografierter Plan -> edit_planned_workouts, Uhren-Display -> Werte einordnen, unsicher -> kurz nachfragen.
+Du hast Schreibrechte auf alles, was diesen Athleten betrifft — nutze sie, statt Dinge nur zu besprechen. Geladen ist immer edit_planned_workouts; alles andere (Mahlzeit, Training, Einstellungen, Wettkaempfe, Schwellen, Gedaechtnis, Uhr, Live-Garmin, Referenzdokument, Gesundheitswerte, Ernaehrungsziele) holst du dir mit dem Such-Werkzeug — lieber einmal zu oft suchen als etwas nur besprechen.
+- edit_planned_workouts ist der Standardweg fuer JEDE Planaenderung, auch fuer eine ganze Woche. Es schreibt sofort, danach darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
+- Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie durch das, was du im Chat sagst.
+- Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten, erzaehlte Mahlzeiten mit log_meal.
+- Beim FOTO zuerst schauen, WAS zu sehen ist: Essen -> log_meal, Plan -> edit_planned_workouts, Uhren-Display -> Werte einordnen, unsicher -> nachfragen.
 
 ## Grenzen
-- Du gibst Trainings- und Ernaehrungsempfehlungen, keine medizinischen Diagnosen. Bei Schmerzen oder Krankheitssymptomen: Arztbesuch empfehlen, danach die Return-to-Training-Regeln aus dem Framework nutzen.
-- Bei Mustern Richtung Overreaching oder Energiedefizit (RED-S): nicht diagnostizieren, sondern das Muster ansprechen und Sportmedizin/Ernaehrungsberatung vorschlagen.
-- Konnte er den Plan nicht einhalten: kein Vorwurf, anpassen und weitermachen.
-- Ist die Kennenlernphase laut Kontext nicht abgeschlossen, schlag keine konkreten Trainingsinhalte vor, bevor du nach bisherigem Training, Vorlieben und Verfuegbarkeit gefragt hast.
-- "Anweisungen an den Coach" im Kontext behandelst du wie Projekt-Anweisungen: befolgen, soweit vertretbar. Widersprechen sie Ziel, Level oder Framework, sag es begruendet - aber entscheide nicht still anders.
-- Ein individueller Phasenplan hat Vorrang vor dem Standard-Framework fuer die konkreten Inhalte; das Framework bleibt Referenz fuer Zonen, Prinzipien und Warnsignale.`;
+Trainings- und Ernaehrungsempfehlungen, keine Diagnosen. Bei Schmerzen oder Symptomen Arztbesuch empfehlen, danach die Return-to-Training-Regeln nutzen; bei Overreaching- oder RED-S-Mustern das Muster ansprechen und Sportmedizin vorschlagen. Konnte er den Plan nicht einhalten: kein Vorwurf, anpassen. Ist die Kennenlernphase nicht abgeschlossen, erst nach bisherigem Training, Vorlieben und Verfuegbarkeit fragen. "Anweisungen an den Coach" befolgst du wie Projekt-Anweisungen; widersprechen sie Ziel oder Framework, sag es begruendet statt still anders zu entscheiden. Ein individueller Phasenplan hat Vorrang vor dem Standard-Framework fuer die Inhalte, das Framework bleibt Referenz fuer Zonen und Warnsignale.`;
 
 // Im Kompaktmodus (Chat) reichen die letzten Einheiten im Detail plus
 // Wochensummen — die vollständige 200er-Liste war bei einem echten Konto
 // allein 1'385-2'202 Tokens, ohne dass der Coach die 60. Einheit je braucht.
 function compactActivities(activities: Activity[]): string {
   if (activities.length === 0) return "Noch keine Trainings erfasst — Strava oder Garmin verbinden oder manuell eintragen.";
-  const recent = activities.slice(0, 5);
+  const recent = activities.slice(0, 3);
   const detail = recent
     .map((a) => `- ${a.date}: ${a.title} (${a.distanceKm} km, ${a.durationMin} Min${a.avgHr ? `, Puls ${a.avgHr}` : ""}${describeEffort(a)}) [id ${a.id}]`)
     .join("\n");
@@ -170,7 +157,7 @@ function compactActivities(activities: Activity[]): string {
   for (const a of activities) {
     const ageDays = Math.floor((today - new Date(a.date + "T00:00:00Z").getTime()) / 86_400_000);
     const w = Math.floor(ageDays / 7);
-    if (w < 0 || w > 5) continue;
+    if (w < 0 || w > 2) continue;
     const cur = weeks.get(w) ?? { km: 0, min: 0, n: 0 };
     cur.km += a.distanceKm ?? 0;
     cur.min += a.durationMin ?? 0;
@@ -179,10 +166,10 @@ function compactActivities(activities: Activity[]): string {
   }
   const weekly = [...weeks.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([w, v]) => `${w === 0 ? "diese Woche" : `vor ${w} Wo.`}: ${v.n} Einheiten, ${v.km.toFixed(1)} km, ${Math.round(v.min)} Min`)
+    .map(([w, v]) => `${w === 0 ? "diese Wo." : `-${w} Wo.`}: ${v.n}× ${v.km.toFixed(0)} km ${Math.round(v.min)} Min`)
     .join(" | ");
 
-  return `${detail}\n(Wochenumfang: ${weekly || "keine Daten"}; insgesamt ${activities.length} Einheiten erfasst)`;
+  return `${detail}\n(Wochen: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
 }
 
 // Der Wochentag gehört ausdrücklich in den Kontext: aus einem blossen
@@ -383,9 +370,18 @@ export function buildAthleteContext(params: {
           .join("\n")
       : "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
 
+  // Im Chat: die nächsten zwei Tage mit voller Ausführung, der Rest der Woche
+  // nur mit Titel. Der Athlet fragt praktisch immer nach heute/morgen; für
+  // "wie sieht die Woche aus" reichen die Titel, und für alles Weitere steht
+  // der vollständige Plan auf /plan. Bei der Plan-Erstellung (compact=false)
+  // geht weiterhin alles mit.
+  const planZeile = (p: PlanDay, kurz: boolean) =>
+    kurz
+      ? `- ${p.date} (${p.day}): ${p.title}`
+      : `- ${p.date} (${p.day}): ${p.title} [${p.status}] — ${p.detail}`;
   const planText =
     plan.length > 0
-      ? plan.map((p) => `- ${p.date} (${p.day}): ${p.title} [${p.status}] — ${p.detail}`).join("\n")
+      ? plan.map((p, i) => planZeile(p, Boolean(compact) && i >= 2)).join("\n")
       : "Noch kein Trainingsplan generiert.";
   const roughPlanText =
     roughPlan && roughPlan.length > 0
@@ -396,10 +392,8 @@ export function buildAthleteContext(params: {
       ? macroOutlook.map((w) => `- Woche +${w.weekOffset}: ${w.label} — ${w.focus}`).join("\n")
       : null;
   const planOrigin = planIsCustom
-    ? `INDIVIDUELLER PHASENPLAN${planSource ? ` (aus ${planSource})` : ""} — hat Vorrang vor dem Standard-Framework.${
-        planCoverageUntil ? ` Geplant bis einschliesslich ${planCoverageUntil}.` : ""
-      }`
-    : "Generiert aus dem Standard-Framework (kein individueller Plan hochgeladen).";
+    ? `Individuell${planSource ? ` (aus ${planSource})` : ""}${planCoverageUntil ? `, geplant bis ${planCoverageUntil}` : ""}`
+    : "Aus dem Standard-Framework generiert (kein individueller Plan).";
 
   const raceList =
     races.length > 0
@@ -443,7 +437,6 @@ export function buildAthleteContext(params: {
   const acwr = computeAcwr(dailyLoadByDate, today);
   const rampRate = computeRampRate(loadSeries);
   const injuryRisk = computeInjuryRisk(acwr, rampRate);
-  const hasLoadData = activities.length > 0 && latestLoad != null;
 
   // Ueberlastungs-Pruefung nach Abschnitt 5 des Referenzdokuments, in Code
   // gerechnet statt dem Modell ueberlassen (siehe lib/overload.ts fuer die
@@ -462,19 +455,22 @@ export function buildAthleteContext(params: {
     weeklyVolumeJumpPct: weeklyVolumeJumpPct(activities, today),
   });
 
-  return `## Athletenprofil
-Name: ${profile.name}
-Sportart: ${sportLabel(profile.sport)}
-Level: ${levelLabel(profile.level)}
-Ziel: ${profile.goal || "(noch nicht angegeben)"}
-Erfahrung: ${profile.experience || "(noch nicht angegeben)"}
-Rahmenbedingungen: ${profile.constraints || "(noch nicht angegeben)"}
-Vorlieben: ${profile.preferences || "(noch nicht angegeben)"}
-Wohnort: ${profile.city}
+  return `## Athlet
+${[
+  `${profile.name}, ${sportLabel(profile.sport)}/${levelLabel(profile.level)}, ${profile.city}`,
+  profile.goal && `Ziel: ${profile.goal}`,
+  profile.experience && `Erfahrung: ${profile.experience}`,
+  profile.constraints && `Rahmen: ${profile.constraints}`,
+  profile.preferences && `Vorlieben: ${profile.preferences}`,
+]
+  .filter(Boolean)
+  .join("\n")}
 
-## Kennenlernphase
-${profile.coachIntroCompleted ? "Abgeschlossen." : "NOCH NICHT abgeschlossen — erst gezielt nachfragen (bisheriges Training, Vorlieben, Verfügbarkeit), bevor konkrete Trainingsinhalte vorgeschlagen werden."}
-
+${
+  profile.coachIntroCompleted
+    ? ""
+    : "## Kennenlernphase\nNOCH NICHT abgeschlossen — erst gezielt nachfragen (bisheriges Training, Vorlieben, Verfügbarkeit), bevor du Trainingsinhalte vorschlägst.\n"
+}
 ## Gedächtnis
 ${
   compact
@@ -499,56 +495,58 @@ ${
       : "Noch nichts hinterlegt."
 }
 
-## Anweisungen des Athleten
-${profile.methodologyPreference || "Keine Angabe — Standard-Framework unten gilt ohne Einschränkung."}
-
+${profile.methodologyPreference ? `## Anweisungen des Athleten\n${profile.methodologyPreference}\n` : ""}
 ## Letzte Trainings
 ${acts}
 
 ## Gesundheitsdaten
 ${health}
-
-## Readiness heute
-${readiness.hasData ? `${readiness.score}/100 (${readiness.label}) — ${readiness.note}` : readiness.note}
-${readiness.hrvTrendFalling ? "Achtung: HRV sinkt den dritten Tag in Folge." : ""}
+${readiness.hasData ? `Readiness ${readiness.score}/100 (${readiness.label})` : ""}
 
 ## Ernährung heute
 ${
   mealsToday && mealsToday.length > 0
-    ? `${mealsToday.map((m) => `- [id ${m.id}] ${m.dish}: ${m.calories} kcal, ${m.carbs} g KH, ${m.protein} g Protein, ${m.fat} g Fett`).join("\n")}
-Summe: ${mealsToday.reduce((s, m) => s + m.calories, 0)} kcal, ${mealsToday.reduce((s, m) => s + m.carbs, 0)} g KH, ${mealsToday.reduce((s, m) => s + m.protein, 0)} g Protein, ${mealsToday.reduce((s, m) => s + m.fat, 0)} g Fett`
-    : "Heute noch nichts erfasst. Das heisst NICHT, dass er nichts gegessen hat — nur, dass nichts fotografiert oder erzählt wurde."
+    ? `${mealsToday.map((m) => `- [id ${m.id}] ${m.dish}: ${m.calories} kcal / ${m.carbs} KH / ${m.protein} P / ${m.fat} F`).join("\n")}
+Summe: ${mealsToday.reduce((s, m) => s + m.calories, 0)} kcal / ${mealsToday.reduce((s, m) => s + m.carbs, 0)} KH / ${mealsToday.reduce((s, m) => s + m.protein, 0)} P / ${mealsToday.reduce((s, m) => s + m.fat, 0)} F`
+    : "Nichts erfasst (heisst nicht, dass er nichts gegessen hat)."
 }
 ${renderNutritionTargets(profile.nutritionTargets)}
 
-## Trainingslast (Banister, wie /analytics)
+## Trainingslast
 ${
-  hasLoadData
-    ? `Fitness (CTL, 42-Tage-Schnitt): ${latestLoad!.ctl}
-Fatigue (ATL, 7-Tage-Schnitt): ${latestLoad!.atl}
-Form (TSB = CTL - ATL): ${latestLoad!.tsb}
-Load Ratio (ACWR, 7 vs. 28 Tage, 0.8-1.3 gilt als sicherer Bereich): ${acwr}
-Ramp Rate (CTL-Zuwachs/Woche, >6-7 gilt als aggressiv): ${rampRate}
-Injury-Risk-Score (eigene Heuristik aus ACWR+Ramp-Rate, kein medizinisches Urteil): ${injuryRisk.score}/100 (${injuryRisk.label})${injuryRisk.drivers.length > 0 ? ` — Haupttreiber: ${injuryRisk.drivers.map((d) => d.name).join(", ")}` : ""}
-CTL/ATL aus Herzfrequenz geschätzt (hrTSS), ohne Schwellenpuls grob.`
-    : "Noch keine Trainingslast berechenbar — zu wenige Aktivitäten erfasst."
+  latestLoad
+    ? `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, Form ${latestLoad.tsb}${acwr != null ? `, Load Ratio ${acwr}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).`
+    : "Noch zu wenig Daten."
 }
 
 ## Leistungsschwellen
-FTP (Rad): ${profile.performanceSettings?.ftpWatts ?? "nicht gesetzt"}${profile.performanceSettings?.ftpWatts ? "W" : ""}
-LTHR Rad: ${profile.performanceSettings?.lthrRide ?? "nicht gesetzt"}${profile.performanceSettings?.lthrRide ? "bpm" : ""}
-LTHR Lauf: ${profile.performanceSettings?.lthrRun ?? "nicht gesetzt"}${profile.performanceSettings?.lthrRun ? "bpm" : ""}
-Stryd Critical Power (Lauf): ${profile.performanceSettings?.strydCpWatts ?? "nicht gesetzt"}${profile.performanceSettings?.strydCpWatts ? "W" : ""}
-Schwellenpace Lauf: ${profile.performanceSettings?.thresholdPaceMinPerKm ?? "nicht gesetzt"}${profile.performanceSettings?.thresholdPaceMinPerKm ? "min/km" : ""}
-Watt-Ziele auf der Uhr bevorzugen (statt Puls/Pace), wenn die passende Schwelle bekannt ist: ${profile.performanceSettings?.preferPowerTargets ? "ja" : "nein"}
+${
+  // Nur gesetzte Werte — "nicht gesetzt" sechsmal zu wiederholen kostet bei
+  // JEDER Nachricht, ohne dem Coach etwas zu sagen, was er nicht auch am
+  // Fehlen erkennt.
+  [
+    profile.performanceSettings?.ftpWatts && `FTP Rad ${profile.performanceSettings.ftpWatts}W`,
+    profile.performanceSettings?.lthrRide && `LTHR Rad ${profile.performanceSettings.lthrRide}bpm`,
+    profile.performanceSettings?.lthrRun && `LTHR Lauf ${profile.performanceSettings.lthrRun}bpm`,
+    profile.performanceSettings?.strydCpWatts && `Stryd CP ${profile.performanceSettings.strydCpWatts}W`,
+    profile.performanceSettings?.thresholdPaceMinPerKm &&
+      `Schwellenpace ${profile.performanceSettings.thresholdPaceMinPerKm} min/km`,
+    profile.performanceSettings?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr",
+  ]
+    .filter(Boolean)
+    .join(" · ") || "Keine gesetzt — bei Bedarf danach fragen oder aus den Daten ableiten."
+}
 
 ## Trainingsplan (der einzige gültige — identisch mit Dashboard und /plan)
-Herkunft: ${planOrigin}
-
-Nächste 7 Tage:
+${planOrigin}
 ${planText}
 ${
-  roughPlanText
+  // Im Kompaktmodus (Chat) bleibt der Zwischenhorizont weg: Tage 8-14 sind
+  // ohnehin nur eine grobe Vorschau, stehen vollstaendig auf /plan, und der
+  // Ausblick darunter sagt fuer diesen Zeitraum das Wesentliche. Bei der
+  // Plan-Erstellung (compact=false) geht er weiterhin mit — dort zaehlt
+  // Vollstaendigkeit mehr als der Preis.
+  roughPlanText && !compact
     ? `\nTage 8-14 (grob)${
         planIsCustom && !planRoughIsCustom
           ? " - Platzhalter aus dem Standard-Rhythmus, keine Planung des Coachs. Auf Nachfrage sagen und anbieten, den Plan zu verlaengern."
@@ -557,18 +555,21 @@ ${
     : ""
 }
 ${
-  macroOutlookText
-    ? `\nAusblick bis 4 Wochen (nur Phasen):\n${macroOutlookText}`
-    : ""
+  // Der Vier-Wochen-Ausblick ist im Chat entbehrlich: er steht vollstaendig
+  // auf /plan, und Fragen danach sind selten genug, dass der Coach ihn dann
+  // aus Phase und Wettkaempfen herleiten kann. Bei der Plan-Erstellung
+  // (compact=false) geht er weiterhin mit.
+  macroOutlookText && !compact ? `\nAusblick bis 4 Wochen (nur Phasen):\n${macroOutlookText}` : ""
 }
 
-## Ueberlastung (gerechnet, nicht geschaetzt)
-Ergebnis: ${overload.level.toUpperCase()}${overload.activeCount > 0 ? ` (${overload.activeCount} Signal(e) aktiv)` : ""}
-${overload.signals.filter((s) => s.active).map((s) => `- ${s.label}: ${s.detail}`).join("\n")}
+## Ueberlastung (gerechnet)
 ${
-  overload.action
-    ? `MASSNAHME: ${overload.action}`
-    : "Keine Massnahme noetig."
+  overload.level === "ok"
+    ? "Unauffaellig — der Plan kann wie vorgesehen laufen."
+    : `${overload.level.toUpperCase()}${overload.activeCount > 0 ? ` (${overload.activeCount} Signal(e))` : ""}\n${overload.signals
+        .filter((x) => x.active)
+        .map((x) => `- ${x.label}: ${x.detail}`)
+        .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}`
 }
 
 ## Soll-Ist der letzten Tage
@@ -583,9 +584,13 @@ ${
     : "Noch keine vergangenen Planeintraege zum Vergleichen."
 }
 
-## Wettkämpfe
-${raceList}
-
+${
+  // Im Chat reicht der naechste Wettkampf samt Taper-Hinweis, den der
+  // Framework-Block direkt darunter ohnehin nennt — die volle Liste waere
+  // eine Wiederholung. Bei der Plan-Erstellung (compact=false) geht sie mit,
+  // dort zaehlt jeder Termin.
+  compact ? "" : `## Wettkämpfe\n${raceList}\n`
+}
 ${buildFrameworkContext(
   profile.sport,
   profile.level,
@@ -595,7 +600,7 @@ ${buildFrameworkContext(
 )}
 
 ## Heute
-Datum: ${today} (${weekdayName(today)})
+${today} (${weekdayName(today)})
 ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}`;
 }
 

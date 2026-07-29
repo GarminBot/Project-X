@@ -19,7 +19,7 @@ import { todayRangeZurich } from "./time";
 export const MEAL_LOG_TOOL: Anthropic.Tool = {
   name: "log_meal",
   description:
-    "Erfasst, korrigiert oder löscht eine Mahlzeit im Ernährungsspeicher — SOFORT und synchron, die Zahlen auf /ernaehrung stimmen also, sobald du antwortest. Rufe das Tool IMMER auf, wenn der Athlet erwähnt, dass er etwas gegessen oder getrunken hat ('zwei Teller Spaghetti', 'ein Gel unterwegs', 'nur einen Kaffee zum Frühstück') — auch beiläufig, auch ohne Foto und ohne dass er darum bittet. Schätze Kalorien und Makronährstoffe selbst aus der Beschreibung, so wie du es bei einem Foto tätest, und rechne genannte Mengen ein ('zwei Teller' = doppelte Portion). Sag in deiner Antwort kurz, mit welcher Portionsgrösse du gerechnet hast, damit er dich korrigieren kann. Zum Korrigieren einer bereits erfassten Mahlzeit 'update' mit deren id nutzen (die ids stehen im Ernährungs-Block deines Kontexts), zum Entfernen 'delete'.",
+    "Mahlzeit erfassen, korrigieren oder loeschen, die der Athlet im Gespraech erwaehnt (Essen, Trinken, Kalorien, Naehrwerte). Naehrwerte selbst schaetzen.",
   input_schema: {
     type: "object",
     properties: {

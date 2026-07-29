@@ -341,38 +341,29 @@ export function buildFrameworkContext(
 ): string {
   const cocktail = getCocktail(sport, level);
   const phase = currentPhase ?? mesocyclePhase(1, level);
+  // Nicht-Informationen bewusst weglassen: dieser Block geht bei JEDER
+  // Nachricht mit, und "kein Kraft-Slot noetig" / "kein Wettkampf hinterlegt"
+  // sagen dem Coach nichts, was er nicht auch am Fehlen erkennt.
   const strengthNote = STRENGTH_SLOT_SPORTS.has(sport)
     ? level === "einsteiger"
-      ? "Kraft-Slot: 1–2×/Woche Eigengewicht/GPP, Bewegungsqualität vor Last, ganzjährig unabhängig vom Zyklus."
-      : "Kraft-Slot: 2×/Woche Maximalkraft (3–6 Wdh., Grundübungen), nicht unmittelbar vor der HIT-Einheit."
-    : "Kein spezieller Ausdauer-Kraft-Slot nötig — Kraft ist hier ohnehin Kernbestandteil oder nicht primär relevant.";
+      ? "Kraft: 1-2×/Woche Eigengewicht/GPP, Qualitaet vor Last, ganzjaehrig.\n"
+      : "Kraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\n"
+    : "";
 
   const race = nextRace(races, today);
-  let raceBlock = "Kein Wettkampf im Kalender hinterlegt.";
+  let raceBlock = "";
   if (race) {
     const days = daysBetween(today, race.date);
     const taper = computeTaper(days, race.priority, level);
-    raceBlock = `Nächster Wettkampf: ${race.name} (${race.date}, Priorität ${race.priority}, in ${days} Tagen). ${taper.note}`;
+    raceBlock = `\nWettkampf: ${race.name} (${race.date}, Prio ${race.priority}, in ${days} Tagen). ${taper.note}`;
   }
 
   const evidenceNote = SPORTS.find((s) => s.id === sport)?.evidenceNote;
 
   return `## Framework
-Sportart: ${sportLabel(sport)}${evidenceNote ? ` — Hinweis: ${evidenceNote}` : ""}
-Level: ${levelLabel(level)}
-Zonensteuerung: ${ZONE_GUIDANCE[level]}
-KPI-Test-Rhythmus: ${KPI_FREQUENCY[level]}
-
-Aktuelle Trainingsphase: ${phase.label} — ${phase.focus}
-Sport-Cocktail für ${sportLabel(sport)}/${levelLabel(level)}: LIT = ${cocktail.lit}; HIT = ${cocktail.hit}; primärer KPI = ${cocktail.kpi}
-${strengthNote}
-
-Intensitaetsverteilung 80/20: rund 80 % der Zeit klar locker (Zone 1-2), rund 20 % klar hart (Zone 4-5). Die Grauzone (Zone 3) ist der haeufigste Fehler — sie ermuedet wie eine harte Einheit, ohne deren Reiz zu setzen.
-
-Progression: Umfang hoechstens +10 % pro Woche, nie Umfang und Intensitaet zugleich. Nach 3 Aufbauwochen eine Entlastungswoche mit 60-70 % Umfang bei erhaltener Intensitaet — dort findet die Anpassung statt.
-
-${raceBlock}
-
-
-RED-S, Hydration und Overreaching nicht diagnostizieren — Muster ansprechen, bei wiederholtem Auftreten Sportmedizin empfehlen. Details bei Bedarf mit consult_framework.`;
+${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` : ""} — Phase: ${phase.label}, ${phase.focus}
+Zonen: ${ZONE_GUIDANCE[level]}
+Cocktail: LIT ${cocktail.lit} | HIT ${cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
+${strengthNote}80/20: ~80 % Zone 1-2, 20 % Zone 4-5. Zone 3 ermuedet wie hart, ohne den Reiz.
+Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; nach 3 Aufbauwochen Entlastung auf 60-70 %.${raceBlock}`;
 }

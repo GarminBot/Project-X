@@ -41,10 +41,9 @@ import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 export const PLAN_EDIT_TOOL: Anthropic.Tool = {
   name: "edit_planned_workouts",
   description:
-    "Standard-Werkzeug für JEDE Plan-Änderung, sofort wirksam. Beliebig viele Tage in einem Aufruf (auch eine ganze Woche). " +
-    "Verschieben = 'clear' am alten Datum + 'set' am neuen; den Tag am Zieldatum neu einordnen. " +
-    "Bei 'set' watchEligible+watchSport mitgeben (Regelfall true, ausser Ruhetag und fixem Vereinstermin). " +
-    "'mark' nur für vergangene Tage: erledigt/ausgefallen/teilweise mit Grund — sonst zählt irgendeine Bewegung an dem Tag automatisch als erledigt. 'set'/'clear' sind für die Vergangenheit gesperrt.",
+    "Standard-Werkzeug fuer JEDE Plan-Aenderung, sofort wirksam. Beliebig viele Tage in einem Aufruf. " +
+    "Verschieben = 'clear' am alten Datum + 'set' am neuen. Bei 'set' watchEligible+watchSport mitgeben. " +
+    "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. 'set'/'clear' sind fuer die Vergangenheit gesperrt.",
   input_schema: {
     type: "object",
     properties: {
