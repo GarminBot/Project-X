@@ -128,6 +128,7 @@ export const athleteProfiles = pgTable("athlete_profiles", {
 export type WakeState = {
   date: string;
   sleepHours: number | null;
+  sleepStatus?: string | null;
   /** Wann dieser Wert zuletzt beobachtet wurde (ISO). */
   seenAt: string;
 };
@@ -344,6 +345,11 @@ export const healthMetrics = pgTable(
     date: text("date").notNull(),
     source: text("source").notNull().default("Manuell"),
     sleepHours: real("sleep_hours"),
+    // Garmins eigene Einschaetzung, ob die Nacht fertig ausgewertet ist:
+    // "AUTO_TENTATIVE" heisst, der Wert wird noch korrigiert. Live belegt:
+    // 4.1 h tentativ wurden spaeter zu 10.3 h. Ohne dieses Feld urteilte der
+    // Coach dauerhaft ueber den vorlaeufigen Wert.
+    sleepStatus: text("sleep_status"),
     restingHr: integer("resting_hr"),
     hrv: real("hrv"),
     bodyBattery: integer("body_battery"),
@@ -398,6 +404,7 @@ export type EngineSettings = {
   ernaehrungKalorienAnteil?: number;
   ernaehrungKohlenhydratAnteil?: number;
   wakeFruehestensStunde?: number;
+  werkzeugeNachladen?: number;
 };
 
 // Jede ungefragt verschickte Nachricht wird hier EINMAL beansprucht.

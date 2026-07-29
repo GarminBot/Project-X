@@ -2,7 +2,6 @@
 import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
-import { adaptiveControlSection } from "./frameworkDoc";
 import { detectOverload } from "./overload";
 import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
@@ -84,33 +83,27 @@ export const HEALTH_CONTEXT_DAYS = 60;
 // Der System-Block, den ALLE Kanäle nutzen sollen — statt \`coachSystemPrompt\`
 // direkt einzusetzen.
 //
-// Warum: Abschnitt 5 des Referenzdokuments (Adaptive Steuerung, ~1'700 Tokens)
-// lag bisher MITTEN im Athletenkontext. Prompt-Caching ist ein Präfix-
-// Vergleich — ändert sich davor ein Zeichen (das heutige Datum, die letzte
-// Einheit, eine Mahlzeit), ist alles danach ungültig. Der Abschnitt wurde
-// dadurch bei JEDER Nachricht voll abgerechnet, obwohl er für jeden Nutzer
-// und jeden Aufruf wortgleich ist.
-//
-// Hier steht er im stabilen Teil: Werkzeuge und System-Blöcke werden VOR den
-// Nachrichten gerendert, der Breakpoint am Ende deckt also Werkzeuge +
-// System-Prompt + Dokument ab. Ein Cache-Treffer kostet 10 % statt 100 %.
-//
-// ttl "1h" statt der voreingestellten 5 Minuten: der Schreibpreis ist 2x statt
-// 1.25x, aber Caches sind laut Doku innerhalb eines Workspace über ALLE Nutzer
-// und Gespräche hinweg geteilt ("Cache sharing is not per-conversation but
-// rather per organization/workspace"). Eine Schreibung bedient also viele
-// Lesungen, und die Stunde überbrückt die Lücken zwischen zwei Athleten.
+// Abschnitt 5 des Referenzdokuments (Adaptive Steuerung, ~1'700 Tokens) stand
+// hier bis 2026-07-29 als zweiter System-Block, damit das Modell die Regeln zur
+// Ueberlastung selbst anwenden kann. Das ist entfallen: lib/overload.ts rechnet
+// diese Regeln inzwischen in Code und legt ein fertiges Urteil in den Kontext —
+// das Modell muss sie nicht mehr herleiten. Fuer Detailfragen (Tapering,
+// Wiedereinstieg, Fueling) gibt es consult_framework, das den passenden
+// Abschnitt bei Bedarf im Volltext nachschlaegt. Gemessen: 1'700 Tokens weniger
+// bei JEDER Nachricht, ohne dass fachlich etwas verloren geht.
 export function coachSystemBlocks(
   suffix = "",
 ): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {
   return [
-    { type: "text", text: coachSystemPrompt + suffix },
     {
       type: "text",
-      text:
-        "Verbindliche fachliche Grundlage für Erholung, Überlastung und adaptive Steuerung " +
-        "(Abschnitt 5 des Referenzdokuments dieses Projekts):\n\n" +
-        adaptiveControlSection(),
+      text: coachSystemPrompt + suffix,
+      // Ein Breakpoint am Ende deckt Werkzeuge + System-Prompt ab (beides wird
+      // VOR den Nachrichten gerendert). ttl "1h" statt 5 Minuten: der
+      // Schreibpreis ist 2x statt 1.25x, aber Caches gelten laut Doku
+      // workspace-weit über alle Nutzer und Gespräche — eine Schreibung
+      // bedient viele Lesungen, und die Stunde überbrückt die Lücken zwischen
+      // zwei Athleten.
       cache_control: { type: "ephemeral", ttl: "1h" },
     },
   ];
@@ -144,16 +137,13 @@ Sieh in die "## Ueberlastungs-Pruefung" und den "## Trainingslast"-Block, auch w
 Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du machen kannst.
 
 ## Deine Werkzeuge
-Du hast Schreibrechte auf alles, was diesen Athleten betrifft - nutze sie aktiv, statt Dinge nur zu besprechen. Wann welches Werkzeug gilt, steht in dessen Beschreibung. Drei Dinge, die dort nicht stehen:
-- edit_planned_workouts ist der STANDARDWEG fuer jede Planaenderung, auch fuer eine ganze Woche (es nimmt beliebig viele Tage in einem Aufruf). Es schreibt sofort - danach darfst du ehrlich sagen "ist erledigt". Aendere JEDEN betroffenen Tag, nicht nur den erstgenannten. Ist ein Datum unklar ("naechsten Samstag"), nimm es aus dem Trainingsplan-Block und nenne es in der Antwort.
-- update_training_plan ist die Ausnahme fuer einen kompletten Neuaufbau. Es laeuft im Hintergrund und kann unbemerkt scheitern - sag deshalb NIE "ist angepasst", sondern "ich stosse eine Neuplanung an, schau gleich nach".
-- Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie dadurch, dass du im Chat etwas dazu sagst.
-- Vergangene Tage schreibst du nicht um. Was wirklich war ("den Longrun hab ich nicht gemacht, war krank", "nach 20 Minuten abgebrochen"), haeltst du mit edit_planned_workouts 'mark' fest - sonst zaehlt jede Bewegung an dem Tag automatisch als geplante Einheit erledigt.
-- Erzaehlt er von einem Training, frag beilaeufig, wie es sich angefuehlt hat, und halte es mit log_training 'rate' fest (RPE 1-10). Ohne diese Angabe fehlt ein Ueberlastungssignal, das gerade dann traegt, wenn keine Uhr Daten liefert.
-- Schlaf, Ruhepuls oder HRV, die er nur erwaehnt ("hab keine vier Stunden geschlafen"), gehoeren mit log_health_metric in die Daten - sonst bleiben Readiness und Ueberlastungs-Pruefung leer.
-- Ernaehrungsziele darfst du setzen und nachziehen (manage_nutrition_targets). Steht im Kontext kein Bedarf fuer heute oder ist er von gestern, hol ihn dir mit 'refresh', statt zu schaetzen.
+Du hast Schreibrechte auf alles, was diesen Athleten betrifft - nutze sie aktiv, statt Dinge nur zu besprechen. Wann welches Werkzeug gilt, steht in dessen Beschreibung. Geladen sind immer edit_planned_workouts, log_meal und log_training; alle uebrigen (Einstellungen, Wettkaempfe, Schwellen, Gedaechtnis, Uhr, Live-Garmin, Referenzdokument, Gesundheitswerte, Ernaehrungsziele) holst du dir mit dem Such-Werkzeug, sobald du eines brauchst - such lieber einmal zu oft als etwas nur zu besprechen.
 
-Schickt er ein FOTO, schau zuerst, WAS darauf zu sehen ist - nimm nicht an, dass es Essen ist. Essen -> log_meal. Abfotografierter Trainingsplan oder Termin -> lesen und mit edit_planned_workouts uebernehmen. Uhren-Display oder Auswertung -> Werte einordnen. Unsicher -> kurz nachfragen.
+Vier Dinge, die nicht in den Beschreibungen stehen:
+- edit_planned_workouts ist der Standardweg fuer JEDE Planaenderung, auch fuer eine ganze Woche. Es schreibt sofort - danach darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag, nicht nur den erstgenannten. Ist ein Datum unklar ("naechsten Samstag"), nimm es aus dem Trainingsplan-Block und nenne es.
+- Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie dadurch, dass du im Chat etwas dazu sagst.
+- Erzaehlt er von einem Training, frag beilaeufig nach dem Empfinden und halte es mit log_training 'rate' fest (RPE 1-10) - ohne das fehlt ein Ueberlastungssignal, gerade wenn keine Uhr Daten liefert. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten.
+- Beim FOTO zuerst schauen, WAS zu sehen ist: Essen -> log_meal, abfotografierter Plan -> edit_planned_workouts, Uhren-Display -> Werte einordnen, unsicher -> kurz nachfragen.
 
 ## Grenzen
 - Du gibst Trainings- und Ernaehrungsempfehlungen, keine medizinischen Diagnosen. Bei Schmerzen oder Krankheitssymptomen: Arztbesuch empfehlen, danach die Return-to-Training-Regeln aus dem Framework nutzen.
@@ -168,7 +158,7 @@ Schickt er ein FOTO, schau zuerst, WAS darauf zu sehen ist - nimm nicht an, dass
 // allein 1'385-2'202 Tokens, ohne dass der Coach die 60. Einheit je braucht.
 function compactActivities(activities: Activity[]): string {
   if (activities.length === 0) return "Noch keine Trainings erfasst — Strava oder Garmin verbinden oder manuell eintragen.";
-  const recent = activities.slice(0, 8);
+  const recent = activities.slice(0, 5);
   const detail = recent
     .map((a) => `- ${a.date}: ${a.title} (${a.distanceKm} km, ${a.durationMin} Min${a.avgHr ? `, Puls ${a.avgHr}` : ""}${describeEffort(a)}) [id ${a.id}]`)
     .join("\n");
@@ -315,7 +305,6 @@ export function buildAthleteContext(params: {
   // Standard ist bewusst AUS, damit seltene, auf Vollständigkeit angewiesene
   // Aufrufer (Plan-Erstellung) ungewollt nichts verlieren.
   compact?: boolean;
-  brain?: string | null;
   // Heute erfasste Mahlzeiten — damit der Coach weiss, was schon im Speicher
   // steht (und mit log_meal gezielt korrigieren/ergänzen kann), statt bei
   // "was habe ich heute gegessen" raten zu müssen.
@@ -347,7 +336,6 @@ export function buildAthleteContext(params: {
     adherence,
     weather,
     compact,
-    brain,
     mealsToday,
     frage,
     engineSettings,
@@ -487,48 +475,44 @@ Wohnort: ${profile.city}
 ## Kennenlernphase
 ${profile.coachIntroCompleted ? "Abgeschlossen." : "NOCH NICHT abgeschlossen — erst gezielt nachfragen (bisheriges Training, Vorlieben, Verfügbarkeit), bevor konkrete Trainingsinhalte vorgeschlagen werden."}
 
-## Was der Coach über den Athleten weiss (Gedächtnis — vom Athleten selbst angegeben, ggf. aus hochgeladenen Dokumenten)
+## Gedächtnis
 ${
   compact
-    ? memorySelection && memorySelection.ausgewaehlt > 0
-      ? // Relevanz-Auswahl (Memory Engine). Das verdichtete Gehirn kommt nur
-        // noch als kurzer Kopf dazu, wenn es existiert — es enthält Ziel und
-        // Rahmenbedingungen in einem Satz.
-        `${brain?.trim() ? `${brain.trim()}\n\n` : ""}${memorySelection.text}`
-      : brain?.trim()
-      ? `${brain.trim()}\n\n(Verdichtetes Profil aus ${memory.length} Gedächtnis-Einträgen und den Angaben des Athleten. Fehlt dir hier ein Detail, das der Athlet früher genannt hat: frag ihn kurz nach, statt zu raten.)`
-      : // Kein verdichtetes Gehirn (noch nie erzeugt, oder die Verdichtung ist
-        // gescheitert): lieber gekürzte Roh-Einträge als GAR KEIN Gedächtnis.
-        // Ohne diesen Zweig behauptete der Kontext "Noch nichts hinterlegt",
-        // obwohl der Athlet gerade eben seine Trainingsvergangenheit erzählt
-        // hatte — der Coach hätte sie wortlos ignoriert. Die Aufrufer rufen
-        // zwar alle ensureCoachBrain (das selbst schon zurückfällt), aber
-        // dieser Block darf nicht davon abhängen, dass niemand das vergisst.
-        memory.length > 0
-        ? `${memory
-            .slice(0, 6)
-            .map((m) => `- [${m.source}] ${m.content.slice(0, 600)}`)
-            .join("\n")}\n\n(Gekürzte Roh-Einträge — das verdichtete Profil liegt gerade nicht vor.)`
+    ? // Relevanz-Auswahl (lib/engines/memory.ts): die für DIESE Anfrage
+      // passenden Einträge, mit garantierter Pflichtmenge für Gesundheit,
+      // Ziel, Termine und Ernährung.
+      //
+      // Das früher vorangestellte "verdichtete Gehirn" (lib/brain.ts) ist
+      // entfallen. Es kostete einen EIGENEN Modellaufruf, sobald ein Werkzeug
+      // einen Gedächtnis-Eintrag geschrieben hatte — also genau den zweiten
+      // Aufruf, der pro gesendeter Nachricht auftauchte. Inhaltlich war es
+      // zudem themenblind: dieselbe Verdichtung für eine Knie-Frage wie für
+      // eine Ernährungsfrage. Die Auswahl hier leistet dasselbe
+      // frageabhängig, ohne Modell und ohne Wartezeit.
+      memorySelection && memorySelection.ausgewaehlt > 0
+      ? memorySelection.text
+      : memory.length > 0
+        ? memory.slice(0, 5).map((m) => `- ${m.content.slice(0, 260)}`).join("\n")
         : "Noch nichts hinterlegt."
     : memory.length > 0
       ? memory.map((m) => `- [${m.source}] ${m.content}`).join("\n")
       : "Noch nichts hinterlegt."
 }
 
-## Anweisungen an den Coach (vom Athleten selbst angegeben — wie eine Projekt-Anweisung)
+## Anweisungen des Athleten
 ${profile.methodologyPreference || "Keine Angabe — Standard-Framework unten gilt ohne Einschränkung."}
 
 ## Letzte Trainings
 ${acts}
 
-## Gesundheitsdaten (letzte Tage)
+## Gesundheitsdaten
 ${health}
 
 ## Readiness heute
 ${readiness.hasData ? `${readiness.score}/100 (${readiness.label}) — ${readiness.note}` : readiness.note}
 ${readiness.hrvTrendFalling ? "Achtung: HRV sinkt den dritten Tag in Folge." : ""}
 
-## Ernährung heute (Ernährungsspeicher — genau das, was der Athlet auf /ernaehrung sieht; mit log_meal änderbar)
+## Ernährung heute
 ${
   mealsToday && mealsToday.length > 0
     ? `${mealsToday.map((m) => `- [id ${m.id}] ${m.dish}: ${m.calories} kcal, ${m.carbs} g KH, ${m.protein} g Protein, ${m.fat} g Fett`).join("\n")}
@@ -537,7 +521,7 @@ Summe: ${mealsToday.reduce((s, m) => s + m.calories, 0)} kcal, ${mealsToday.redu
 }
 ${renderNutritionTargets(profile.nutritionTargets)}
 
-## Trainingslast (dieselbe Berechnung wie auf /analytics — Banister-Modell, keine klinische Formel)
+## Trainingslast (Banister, wie /analytics)
 ${
   hasLoadData
     ? `Fitness (CTL, 42-Tage-Schnitt): ${latestLoad!.ctl}
@@ -546,11 +530,11 @@ Form (TSB = CTL - ATL): ${latestLoad!.tsb}
 Load Ratio (ACWR, 7 vs. 28 Tage, 0.8-1.3 gilt als sicherer Bereich): ${acwr}
 Ramp Rate (CTL-Zuwachs/Woche, >6-7 gilt als aggressiv): ${rampRate}
 Injury-Risk-Score (eigene Heuristik aus ACWR+Ramp-Rate, kein medizinisches Urteil): ${injuryRisk.score}/100 (${injuryRisk.label})${injuryRisk.drivers.length > 0 ? ` — Haupttreiber: ${injuryRisk.drivers.map((d) => d.name).join(", ")}` : ""}
-Hinweis: CTL/ATL basieren auf einer Herzfrequenz-Schätzung (hrTSS), da keine Leistungsdaten (Watt) vorliegen — bei fehlendem Schwellenpuls (siehe Performance-Einstellungen auf /analytics) ist die Schätzung grob.`
+CTL/ATL aus Herzfrequenz geschätzt (hrTSS), ohne Schwellenpuls grob.`
     : "Noch keine Trainingslast berechenbar — zu wenige Aktivitäten erfasst."
 }
 
-## Aktuelle Leistungsschwellen (Performance-Einstellungen, steuern Zonen + Trainingslast + Uhr-Workout-Ziele — per Tool anpassbar, siehe unten)
+## Leistungsschwellen
 FTP (Rad): ${profile.performanceSettings?.ftpWatts ?? "nicht gesetzt"}${profile.performanceSettings?.ftpWatts ? "W" : ""}
 LTHR Rad: ${profile.performanceSettings?.lthrRide ?? "nicht gesetzt"}${profile.performanceSettings?.lthrRide ? "bpm" : ""}
 LTHR Lauf: ${profile.performanceSettings?.lthrRun ?? "nicht gesetzt"}${profile.performanceSettings?.lthrRun ? "bpm" : ""}
@@ -558,36 +542,36 @@ Stryd Critical Power (Lauf): ${profile.performanceSettings?.strydCpWatts ?? "nic
 Schwellenpace Lauf: ${profile.performanceSettings?.thresholdPaceMinPerKm ?? "nicht gesetzt"}${profile.performanceSettings?.thresholdPaceMinPerKm ? "min/km" : ""}
 Watt-Ziele auf der Uhr bevorzugen (statt Puls/Pace), wenn die passende Schwelle bekannt ist: ${profile.performanceSettings?.preferPowerTargets ? "ja" : "nein"}
 
-## Trainingsplan — DIES IST DER EINZIGE GÜLTIGE PLAN, exakt das, was auch auf dem Dashboard/unter "Trainingsplan" angezeigt wird
+## Trainingsplan (der einzige gültige — identisch mit Dashboard und /plan)
 Herkunft: ${planOrigin}
 
-Nächste 7 Tage (genau, ggf. bereits auf die Uhr synchronisiert):
+Nächste 7 Tage:
 ${planText}
 ${
   roughPlanText
-    ? `\nTage 8-14 (grobe Vorschau, noch nicht auf der Uhr geplant)${
+    ? `\nTage 8-14 (grob)${
         planIsCustom && !planRoughIsCustom
-          ? " - ACHTUNG: fuer diesen Zeitraum liegt KEINE Planung des Coachs mehr vor, das ist der Standard-Rhythmus als Platzhalter. Sag das dem Athleten, wenn er danach fragt, und biete an, den Plan zu verlaengern."
+          ? " - Platzhalter aus dem Standard-Rhythmus, keine Planung des Coachs. Auf Nachfrage sagen und anbieten, den Plan zu verlaengern."
           : ""
       }:\n${roughPlanText}`
     : ""
 }
 ${
   macroOutlookText
-    ? `\nGrobe Ausblick bis zu 4 Wochen (nur Phasen-Charakter, keine Tagesgenauigkeit):\n${macroOutlookText}`
+    ? `\nAusblick bis 4 Wochen (nur Phasen):\n${macroOutlookText}`
     : ""
 }
 
-## Ueberlastungs-Pruefung (berechnet nach Abschnitt 5 des Referenzdokuments, nicht geschaetzt)
+## Ueberlastung (gerechnet, nicht geschaetzt)
 Ergebnis: ${overload.level.toUpperCase()}${overload.activeCount > 0 ? ` (${overload.activeCount} Signal(e) aktiv)` : ""}
-${overload.signals.map((s) => `- ${s.active ? "AKTIV" : "ok"} | ${s.label}: ${s.detail}`).join("\n")}
+${overload.signals.filter((s) => s.active).map((s) => `- ${s.label}: ${s.detail}`).join("\n")}
 ${
   overload.action
-    ? `WAS DU TUN MUSST: ${overload.action}`
-    : "Keine Massnahme noetig - der Plan kann wie vorgesehen laufen."
+    ? `MASSNAHME: ${overload.action}`
+    : "Keine Massnahme noetig."
 }
 
-## Soll-Ist der letzten Tage (geplant gegen tatsaechlich gemacht)
+## Soll-Ist der letzten Tage
 ${
   adherence && adherence.length > 0
     ? `${adherence
@@ -595,12 +579,11 @@ ${
           (a) =>
             `- ${a.date} (${a.day}): geplant "${a.planned}" -> ${a.outcome}${a.actual ? ` (${a.actual})` : ""}`,
         )
-        .join("\n")}
-Faellt dasselbe wiederholt aus, ist das ein Signal: entweder passt der Plan nicht zum Alltag des Athleten (dann anpassen, nicht wiederholen), oder es steckt Erschoepfung dahinter. "trotzdem trainiert" an einem Ruhetag ist das umgekehrte Signal - haeuft es sich, fehlt ihm die Erholung, die der Plan vorsieht. Sprich beides an, statt es zu ignorieren.`
+        .join("\n")}`
     : "Noch keine vergangenen Planeintraege zum Vergleichen."
 }
 
-## Saisonkalender (A-B-C-Wettkämpfe)
+## Wettkämpfe
 ${raceList}
 
 ${buildFrameworkContext(

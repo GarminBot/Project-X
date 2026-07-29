@@ -18,7 +18,7 @@ const LEVEL_IDS = LEVELS.map((l) => l.id);
 export const SETTINGS_TOOL: Anthropic.Tool = {
   name: "update_athlete_settings",
   description:
-    "Aktualisiert Athleten-Einstellungen (sonst nur über /profil bzw. /verbindungen änderbar). Nur die Felder angeben, die sich ändern. Sportart und Level bestimmen das gesamte Trainings-Framework — Wechsel zuerst im Chat bestätigen, dann erst aufrufen; für alle anderen Felder reicht ein geäusserter Wunsch. Ändern sich Sportart, Level, Ziel, Wochenziel, Rahmenbedingungen oder Vorlieben, wird der Plan danach automatisch im Hintergrund neu erstellt.",
+    "Einstellungen aendern: Sportart, Level, Saisonziel, Wohnort, Wochenziel, Rahmenbedingungen, Vorlieben, Anweisungen, Morgen-Briefing, Uhr-Auto-Push.",
   input_schema: {
     type: "object",
     properties: {

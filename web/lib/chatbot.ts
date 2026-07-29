@@ -7,13 +7,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
-import { ensureCoachBrain } from "./brain";
 import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
-import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
+import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "./conversation";
 import {
   addCoachMessage,
@@ -153,8 +152,6 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
 
   const anthropic = new Anthropic();
   const weather = weatherToText(await getWeather(profile.city));
-  // Verdichtetes Bot-Gehirn statt vollem Gedächtnis, siehe lib/brain.ts.
-  const brain = await ensureCoachBrain(userId, profile, memory);
   // Schwellen aus /admin — steuern u.a., wie viel Gedächtnis mitgeht.
   const cfgEngines = await ladeEngineSettings();
   // Heute erfasste Mahlzeiten: sonst könnte der Coach per Telegram weder
@@ -170,7 +167,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday, frage: userText, engineSettings: cfgEngines })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, engineSettings: cfgEngines })}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -239,7 +236,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         model: COACH_CHAT_MODEL,
         max_tokens: COACH_MAX_TOKENS,
         system: systemBlocks,
-        tools: COACH_TOOLS,
+        tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
         messages: currentMessages,
       });
       turnLog.stopReason = msg.stop_reason;

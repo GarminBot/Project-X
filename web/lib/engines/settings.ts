@@ -27,13 +27,16 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   schlafAlarmH: 4,
   wakeGeduldStunden: 3,
   wakeStabilMinuten: 12,
-  memoryBasisAnzahl: 12,
+  memoryBasisAnzahl: 8,
   memoryTrefferAnzahl: 6,
-  memoryMaxZeichen: 500,
-  memoryBudgetZeichen: 2500,
+  memoryMaxZeichen: 260,
+  memoryBudgetZeichen: 1200,
   ernaehrungKalorienAnteil: 0.75,
   ernaehrungKohlenhydratAnteil: 0.7,
   wakeFruehestensStunde: 6,
+  // 1 = Werkzeuge erst bei Bedarf laden (spart ~4'000 Tokens pro Nachricht),
+  // 0 = alle Definitionen immer mitschicken.
+  werkzeugeNachladen: 1,
 };
 
 /** Kurzbeschreibung je Stellschraube — wird auf /admin angezeigt. */
@@ -97,6 +100,11 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     label: "Nie vor dieser Uhrzeit",
     hilfe: "Gilt für Athleten ohne eigene Wunschzeit. Untergrenze für jede ungefragte Nachricht — davor passiert nie etwas.",
     einheit: "Uhr",
+  },
+  werkzeugeNachladen: {
+    label: "Werkzeuge erst bei Bedarf laden",
+    hilfe: "1 = nur die drei täglich gebrauchten Werkzeuge gehen immer mit, den Rest holt sich der Coach über die Suche (spart rund 4'000 Tokens pro Nachricht). 0 = alle Definitionen immer mitschicken, falls der Coach ein Werkzeug nicht findet.",
+    einheit: "1/0",
   },
 };
 

@@ -13,7 +13,7 @@ import { deferPlanRegeneration } from "./plan";
 export const PLAN_TOOL: Anthropic.Tool = {
   name: "update_training_plan",
   description:
-    "LETZTE WAHL — im Normalfall NICHT dieses Tool, sondern edit_planned_workouts. Lässt den kompletten 14-Tage-Plan neu aus dem vollen Kontext ableiten, läuft dafür aber im HINTERGRUND (30-60 Sekunden nach deiner Antwort) und kann dabei fehlschlagen, ohne dass du es merkst — der Athlet sieht dann keine Änderung. Nutze es NUR, wenn der Athlet ausdrücklich einen komplett neuen Plan verlangt ('erstell mir den Plan neu', 'plane die nächsten zwei Wochen von Grund auf') oder wenn sich die Grundlage selbst ändert (neues Saisonziel, mehrwöchige Verletzungspause). Für ALLES andere — auch für mehrere Tage, eine ganze Woche oder das Umbauen wegen Terminen wie Spielen, Matches, Reisen — nimm edit_planned_workouts: das schreibt sofort und beweisbar, und du kannst in EINEM Aufruf beliebig viele Tage ändern.",
+    "Baut den kompletten Trainingsplan neu (letzte Wahl, laeuft im Hintergrund). Fuer normale Aenderungen edit_planned_workouts nehmen.",
   input_schema: {
     type: "object",
     properties: {

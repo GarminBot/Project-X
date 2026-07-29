@@ -80,6 +80,7 @@ export default async function AdminPage({
 
   const wake = pruefeAufwachen({
     sleepHours: state.healthDays.find((h) => h.date === state.today)?.sleepHours ?? null,
+    sleepStatus: state.healthDays.find((h) => h.date === state.today)?.sleepStatus ?? null,
     vorher: state.profile.wakeState,
     todayIso: todayIsoZurich(),
     aktuelleStunde: currentHourZurich(),

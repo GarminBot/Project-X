@@ -347,7 +347,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
 
   const byDate = new Map<
     string,
-    { sleepHours?: number | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }
+    { sleepHours?: number | null; sleepStatus?: string | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }
   >();
   function entry(date: string) {
     let e = byDate.get(date);
@@ -385,6 +385,15 @@ export async function syncGarminForUser(userId: string): Promise<void> {
         const date = toIsoDate(typeof dtoObj.calendarDate === "string" ? dtoObj.calendarDate : undefined) ?? iso;
         const seconds = dtoObj.sleepTimeSeconds;
         if (typeof seconds === "number") entry(date).sleepHours = Math.round((seconds / 3600) * 10) / 10;
+        // Garmin markiert eine noch nicht abgeschlossene Nacht selbst als
+        // vorlaeufig. Belegt am eigenen Konto: 4.1 h "AUTO_TENTATIVE" wurden
+        // spaeter zu 10.3 h korrigiert — ohne dieses Feld urteilte der Coach
+        // dauerhaft ueber den Zwischenstand. Tolerant gelesen: das Feld heisst
+        // je nach Garmin-Version anders, fehlt es, gilt der Wert als endgueltig.
+        const status =
+          dtoObj.sleepWindowConfirmationType ?? dtoObj.sleepWindowConfirmed ?? dtoObj.confirmationType ?? null;
+        if (typeof status === "string") entry(date).sleepStatus = status;
+        else if (status === false) entry(date).sleepStatus = "AUTO_TENTATIVE";
       }
     } catch (err) {
       healthErrors.push(`Schlaf ${iso}: ${err instanceof Error ? err.message : String(err)}`);

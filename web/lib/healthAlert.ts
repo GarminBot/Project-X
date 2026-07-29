@@ -10,7 +10,6 @@ import Anthropic from "@anthropic-ai/sdk";
 import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
-import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
 import { addCoachMessage, claimNotification, getConnection, getHealthMetrics, releaseNotification } from "./repo";
 import { sendMessage as sendTelegramMessage } from "./telegram";
@@ -74,7 +73,6 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       currentPhase: s.currentPhase,
     };
     const adherence = s.adherence;
-    const brain = await ensureCoachBrain(userId, profile, memory);
 
     const client = new Anthropic();
     const response = await client.messages.create({
@@ -103,7 +101,6 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
                 currentPhase: ext.currentPhase,
                 adherence,
                 compact: true,
-                brain,
               })}\n</athlete_context>`,
               cache_control: { type: "ephemeral" },
             },

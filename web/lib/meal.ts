@@ -11,7 +11,6 @@
 // führt lib/telegram.ts, das athleteProfiles.indexFingerCm einmalig setzt.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { nutritionSections } from "./frameworkDoc";
 import { getActivePlan } from "./plan";
@@ -80,7 +79,6 @@ export async function analyzeMealPhoto(
     getMemoryEntries(userId),
   ]);
   const { plan, isCustom, source, currentPhase, customCoverageUntil } = await getActivePlan(userId, profile);
-  const brain = await ensureCoachBrain(userId, profile, memory);
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl schon Mahlzeiten vorliegen — ausgerechnet bei der Foto-Analyse,
   // die das nächste Essen des Tages beurteilen soll.
@@ -123,7 +121,7 @@ export async function analyzeMealPhoto(
           {
             type: "text",
             text:
-              `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, brain, mealsToday })}\n</athlete_context>`,
+              `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday })}\n</athlete_context>`,
           },
         ],
       },

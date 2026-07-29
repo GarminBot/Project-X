@@ -73,10 +73,49 @@ export function entscheideNachTraining(
   const TSB_STARK_ERMUEDET = opts.tsbStarkErmuedet ?? -30;
   const LANGE_PAUSE_TAGE = opts.langePauseTage ?? 7;
   const fakten: string[] = [
-    `${activity.title} am ${activity.date}: ${activity.distanceKm} km in ${activity.durationMin} Min`,
+    `${activity.title} am ${activity.date}: ${activity.distanceKm} km in ${activity.durationMin} Min` +
+      (activity.avgHr ? `, Ø Puls ${activity.avgHr}` : "") +
+      (activity.avgPaceMinPerKm ? `, Ø Pace ${formatPace(activity.avgPaceMinPerKm)}` : ""),
   ];
-  if (activity.avgHr) fakten.push(`Ø Puls ${activity.avgHr}`);
-  if (activity.avgPaceMinPerKm) fakten.push(`Ø Pace ${formatPace(activity.avgPaceMinPerKm)}`);
+
+  // ── Gerechnete Vergleichswerte ───────────────────────────────────────────
+  // Ohne die schreibt das Modell allgemein ("schöne Einheit"). Mit ihnen kann
+  // es konkret werden, ohne selbst rechnen zu müssen — Vorbild ist die vom
+  // Athleten gezeigte Referenznachricht ("75 statt 28 TSS", "Z2 120-155 bpm").
+  const gleicheArt = state.activities.filter((a) => a.type === activity.type && a.durationMin > 0 && a.date !== activity.date);
+  if (gleicheArt.length >= 3) {
+    const dSchnitt = Math.round(mittel(gleicheArt.slice(0, 10).map((a) => a.durationMin)));
+    const kmSchnitt = mittel(gleicheArt.slice(0, 10).map((a) => a.distanceKm));
+    fakten.push(`Sein Schnitt bei dieser Trainingsart: ${dSchnitt} Min / ${kmSchnitt.toFixed(1)} km`);
+  }
+
+  const geplant = state.plan.find((p) => p.date === activity.date);
+  fakten.push(geplant ? `Laut Plan war heute: ${geplant.title} — ${geplant.detail}` : "Für heute stand nichts im Plan.");
+
+  const wochenStart = new Date(Date.parse(`${activity.date}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
+  const woche = state.activities.filter((a) => a.date >= wochenStart && a.date <= activity.date);
+  if (woche.length > 0) {
+    const km = woche.reduce((sum, a) => sum + a.distanceKm, 0);
+    const min = woche.reduce((sum, a) => sum + a.durationMin, 0);
+    fakten.push(`Diese Woche bisher: ${woche.length} Einheiten, ${km.toFixed(1)} km, ${Math.round(min / 6) / 10} Std`);
+  }
+
+  if (state.load) {
+    fakten.push(`Fitness ${state.load.ctl}, Ermüdung ${state.load.atl}, Form ${state.load.tsb}` +
+      (state.acwr != null ? `, Load Ratio ${state.acwr}` : ""));
+  }
+  const heute = state.healthDays.find((h) => h.date === activity.date);
+  if (heute?.sleepHours != null || heute?.restingHr != null || heute?.hrv != null) {
+    fakten.push(
+      "Heute: " +
+        [heute.sleepHours != null ? `${heute.sleepHours} h Schlaf` : null,
+         heute.restingHr != null ? `Ruhepuls ${heute.restingHr}` : null,
+         heute.hrv != null ? `HRV ${heute.hrv}` : null].filter(Boolean).join(", "),
+    );
+  }
+  if (state.overload.level !== "ok") {
+    fakten.push(`Überlastungs-Prüfung: ${state.overload.level.toUpperCase()}${state.overload.action ? ` — ${state.overload.action}` : ""}`);
+  }
 
   // 1. Überlastung schlägt alles — hier MUSS jemand eingreifen.
   if (state.overload.level === "reduzieren") {
@@ -131,31 +170,19 @@ export function entscheideNachTraining(
     };
   }
 
-  // 6. Routine. KEIN Modellaufruf — das ist der Normalfall und der eigentliche
-  //    Kostenhebel. Der Athlet bekommt trotzdem eine kurze Bestätigung.
+  // 6. Routine. Auch hier schreibt das Modell — der Athlet hat ausdrücklich
+  //    verlangt, dass die Nachricht nach dem Training von der AI kommt und
+  //    mehr Fakten enthält. Gespart wird stattdessen am KONTEXT: die Fakten
+  //    oben sind gerechnet, der Prompt bleibt kurz.
   return {
     kind: "training-routine",
     gewicht: 10,
-    needsLlm: false,
-    message: routineText(activity, state),
+    needsLlm: true,
+    message: "",
     fakten,
   };
 }
 
-function routineText(activity: CompletedActivity, state: AthleteState): string {
-  const teile: string[] = [];
-  const pace = activity.avgPaceMinPerKm ? ` (${formatPace(activity.avgPaceMinPerKm)})` : "";
-  teile.push(`${activity.title} eingetragen: ${activity.distanceKm} km in ${activity.durationMin} Min${pace}.`);
-
-  const geplant = state.plan.find((p) => p.date === activity.date);
-  if (geplant && !geplant.title.toLowerCase().includes("ruhetag")) {
-    teile.push(`Passt zum Plan (${geplant.title}).`);
-  }
-  const woche = Object.values(state.weekMinutesBySport).reduce((s, v) => s + v, 0);
-  if (woche > 0) teile.push(`Diese Woche bist du damit bei ${Math.round(woche / 6) / 10} Stunden.`);
-  teile.push("Wie hat es sich angefühlt? Antworte einfach mit einer Zahl von 1 bis 10.");
-  return teile.join(" ");
-}
 
 /**
  * Bewertet den Tageszustand — Grundlage für die Morgennachricht und den

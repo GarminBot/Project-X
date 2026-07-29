@@ -34,6 +34,7 @@ const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   ernaehrungKalorienAnteil: [0.1, 1],
   ernaehrungKohlenhydratAnteil: [0.1, 1],
   wakeFruehestensStunde: [0, 12],
+  werkzeugeNachladen: [0, 1],
 };
 
 export async function saveEngineSettingsAction(formData: FormData) {

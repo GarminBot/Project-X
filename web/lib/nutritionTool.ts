@@ -32,11 +32,7 @@ export type NutritionToolInput = {
 export const NUTRITION_TOOL: Anthropic.Tool = {
   name: "manage_nutrition_targets",
   description:
-    "Setzt die Ernährungs-Basiswerte des Athleten ('set') oder lässt Basiswerte und Tagesbedarf neu ableiten ('refresh'). " +
-    "Nutze 'set', wenn der Athlet selbst eine Zahl vorgibt oder korrigiert ('ich will auf 3000 kcal', 'mehr Protein, sag 160 g') — schreib dann auch kurz in 'rationale', warum. " +
-    "Nutze 'refresh', wenn im Kontext noch kein Bedarf steht, oder nachdem sich das Training des Tages geändert hat (Einheit nachgetragen, Plan verschoben) — der Tagesbedarf hängt am Training dieses Tages und zieht sonst nicht nach. " +
-    "Die Basiswerte gelten für einen ruhigen Tag; der Tagesbedarf wird daraus plus dem Training des Tages abgeleitet. " +
-    "Erfinde keine Werte auf Verdacht — 'refresh' rechnet sie sauber aus.",
+    "Ernaehrungsziele setzen oder neu ableiten (Kalorien, Kohlenhydrate, Protein, Fett).",
   input_schema: {
     type: "object",
     properties: {

@@ -1,11 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
-import { ensureCoachBrain } from "@/lib/brain";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
-import { appendUserNote, COACH_TOOLS, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "@/lib/coachTools";
+import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "@/lib/coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
@@ -94,11 +93,6 @@ export async function POST(req: Request) {
     getExtendedPlan(user.sub, profile),
     getMealsForDay(user.sub, todayRange.start, todayRange.end),
   ]);
-
-  // Kompaktes Bot-Gehirn statt vollem Gedächtnis: siehe lib/brain.ts für die
-  // gemessene Begründung (Gedächtnis war ~70% des Kontexts jeder Nachricht).
-  // Wird nur neu erzeugt, wenn sich Profil/Gedächtnis geändert haben.
-  const brain = await ensureCoachBrain(user.sub, profile, memory);
   const adherence = await getPlanAdherence(user.sub, activities);
   // Schwellen aus /admin — steuern u.a., wie viel Gedächtnis mitgeht.
   const cfgEngines = await ladeEngineSettings();
@@ -186,7 +180,7 @@ export async function POST(req: Request) {
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines })}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -247,7 +241,7 @@ export async function POST(req: Request) {
               model: COACH_CHAT_MODEL,
               max_tokens: COACH_MAX_TOKENS,
               system: coachSystemBlocks(),
-              tools: COACH_TOOLS,
+              tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
               messages: currentMessages,
             });
             stream.on("text", (delta) => {

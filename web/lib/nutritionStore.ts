@@ -17,7 +17,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
-import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan } from "./plan";
 import {
@@ -189,7 +188,6 @@ async function buildContext(userId: string): Promise<string> {
     getMemoryEntries(userId),
   ]);
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase } = await getExtendedPlan(userId, profile);
-  const brain = await ensureCoachBrain(userId, profile, memory);
   return buildAthleteContext({
     profile,
     memory,
@@ -204,7 +202,6 @@ async function buildContext(userId: string): Promise<string> {
     planRoughIsCustom: roughIsCustom,
     currentPhase,
     compact: true,
-    brain,
   });
 }
 

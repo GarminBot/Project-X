@@ -38,6 +38,13 @@ export type WakeCheck = {
 export function pruefeAufwachen(params: {
   /** Aktueller Schlafwert für heute, oder null wenn noch keiner da ist. */
   sleepHours: number | null;
+  /**
+   * Garmins eigene Angabe, ob die Nacht fertig ausgewertet ist
+   * ("AUTO_TENTATIVE" = wird noch korrigiert). Deutlich verlässlicher als die
+   * Stabilitätsheuristik unten: die erkennt nur, dass sich ein Wert gerade
+   * nicht ändert — Garmin weiss, ob er noch wird.
+   */
+  sleepStatus?: string | null;
   /** Bisher beobachteter Zustand aus dem Profil. */
   vorher: WakeState | null | undefined;
   todayIso: string;
@@ -51,7 +58,7 @@ export function pruefeAufwachen(params: {
   stabilMinuten?: number;
   fruehestensStunde?: number;
 }): WakeCheck {
-  const { sleepHours, vorher, todayIso, aktuelleStunde, wunschStunde, schlafSignalMoeglich } = params;
+  const { sleepHours, sleepStatus, vorher, todayIso, aktuelleStunde, wunschStunde, schlafSignalMoeglich } = params;
   const GEDULD_STUNDEN = params.geduldStunden ?? 3;
   const STABIL_AB_MINUTEN = params.stabilMinuten ?? 12;
   const FRUEHESTENS_STUNDE = params.fruehestensStunde ?? 6;
@@ -97,6 +104,19 @@ export function pruefeAufwachen(params: {
     return geduldAbgelaufen
       ? { bereit: true, grund: "Kein Schlafwert, aber Wartezeit abgelaufen — Nachricht ohne Schlafzahlen.", neuerZustand }
       : { bereit: false, grund: "Noch kein Schlafwert für heute — der Athlet schläft vermutlich noch.", neuerZustand };
+  }
+
+  // Garmins eigenes Urteil geht vor. Ein als vorläufig markierter Wert wird
+  // noch korrigiert — genau der Fall, der live zu "nur 4.1 h Schlaf" führte,
+  // während es am Ende 10.3 h waren.
+  if (sleepStatus && /TENTATIVE/i.test(sleepStatus)) {
+    return geduldAbgelaufen
+      ? { bereit: true, grund: `Garmin meldet den Schlafwert noch als vorläufig (${sleepStatus}), Wartezeit aber abgelaufen.`, neuerZustand }
+      : {
+          bereit: false,
+          grund: `Garmin markiert die Nacht noch als vorläufig (${sleepStatus}) — der Wert wird sich noch ändern.`,
+          neuerZustand,
+        };
   }
 
   if (wertGeaendert) {

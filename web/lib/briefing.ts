@@ -15,7 +15,6 @@
 // Tag ungefragt bekommt.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { ensureCoachBrain } from "./brain";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
@@ -99,7 +98,6 @@ export async function sendMorningBriefing(
   ]);
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
-  const brain = await ensureCoachBrain(userId, profile, memory);
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl Mahlzeiten vorliegen — im Morgen-Briefing meist harmlos, aber es
   // soll nicht falsch dastehen.
@@ -130,6 +128,58 @@ export async function sendMorningBriefing(
     const engineState = vorhandenerState ?? (await loadAthleteState(userId));
     const decisions = entscheideTageslage(engineState).filter((d) => d.fakten.length > 0);
     befunde = decisions.map((d) => `[${d.kind}]\n${d.fakten.map((f) => `- ${f}`).join("\n")}`).join("\n\n");
+
+    // Harte Morgenzahlen, gerechnet statt hergeleitet. Vorbild ist die vom
+    // Athleten geschickte Referenznachricht: "4.1h Schlaf nach Garmin — kurz,
+    // aber AUTO_TENTATIVE. RHR heute bei 49, unveraendert zur Baseline."
+    // Ohne diesen Block blieb die Morgennachricht allgemein ("gut geschlafen").
+    const heute = engineState.healthDays.find((h) => h.date === engineState.today);
+    const basis = engineState.healthDays.filter((h) => h.date !== engineState.today).slice(0, 30);
+    const schnitt = (werte: (number | null)[]) => {
+      const v = werte.filter((x): x is number => x != null);
+      return v.length >= 5 ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    };
+    const zeilen: string[] = [];
+    if (heute?.sleepHours != null) {
+      const norm = schnitt(basis.map((h) => h.sleepHours));
+      zeilen.push(
+        `Schlaf ${heute.sleepHours} h` +
+          (norm ? ` (seine Norm ${norm.toFixed(1)} h)` : "") +
+          (heute.sleepStatus && /TENTATIVE/i.test(heute.sleepStatus)
+            ? ` — Garmin meldet den Wert noch als vorlaeufig (${heute.sleepStatus}), er kann sich noch nach oben korrigieren. Sag das dazu, statt ihn als endgueltig zu behandeln.`
+            : ""),
+      );
+    }
+    if (heute?.restingHr != null) {
+      const norm = schnitt(basis.map((h) => h.restingHr));
+      zeilen.push(`Ruhepuls ${heute.restingHr}` + (norm ? ` (Norm ${Math.round(norm)})` : ""));
+    }
+    if (heute?.hrv != null) {
+      const norm = schnitt(basis.map((h) => h.hrv));
+      zeilen.push(`HRV ${Math.round(heute.hrv)}` + (norm ? ` (Norm ${Math.round(norm)})` : ""));
+    }
+    if (engineState.load) {
+      zeilen.push(
+        `Fitness ${engineState.load.ctl}, Ermuedung ${engineState.load.atl}, Form ${engineState.load.tsb}` +
+          (engineState.acwr != null ? `, Load Ratio ${engineState.acwr}` : ""),
+      );
+    }
+    // Die letzte Einheit als Vergleichspunkt — der Screenshot nennt genau das
+    // ("nach dem groesseren Freitagslauf, 75 statt 28 TSS").
+    const zuletzt = engineState.activities[0];
+    if (zuletzt) {
+      zeilen.push(
+        `Zuletzt: ${zuletzt.title} am ${zuletzt.date} (${zuletzt.distanceKm} km, ${zuletzt.durationMin} Min` +
+          (zuletzt.avgHr ? `, Ø Puls ${zuletzt.avgHr}` : "") +
+          (zuletzt.rpe ? `, RPE ${zuletzt.rpe}` : "") +
+          ")",
+      );
+    }
+    const heutePlan = engineState.plan.find((p) => p.date === engineState.today);
+    if (heutePlan) zeilen.push(`Heute laut Plan: ${heutePlan.title} — ${heutePlan.detail}`);
+    if (zeilen.length > 0) {
+      befunde = `${befunde ? `${befunde}\n\n` : ""}[zahlen]\n${zeilen.map((z) => `- ${z}`).join("\n")}`;
+    }
   } catch (err) {
     // Ohne Befunde schreibt das Modell die Nachricht wie bisher aus dem
     // Kontext — schlechter, aber kein Ausfall.
@@ -149,7 +199,7 @@ export async function sendMorningBriefing(
           content: [
             {
               type: "text",
-              text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday })}\n</athlete_context>`,
+              text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday })}\n</athlete_context>`,
               cache_control: { type: "ephemeral" },
             },
             {

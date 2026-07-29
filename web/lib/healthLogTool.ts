@@ -31,11 +31,7 @@ export type HealthLogToolInput = {
 export const HEALTH_LOG_TOOL: Anthropic.Tool = {
   name: "log_health_metric",
   description:
-    "Trägt Schlaf, Ruhepuls oder HRV von Hand nach ('add') oder entfernt einen selbst eingetragenen Wert wieder ('delete'). " +
-    "Rufe 'add' auf, sobald der Athlet so etwas erwähnt und kein Gerät es geliefert hat: 'hab nur 5 Stunden geschlafen', 'Ruhepuls war heute 52', 'die Uhr war über Nacht leer'. " +
-    "Ohne Schlaf- und HRV-Werte bleiben Readiness und Überlastungs-Prüfung leer — ein nachgetragener Wert ist dort deutlich besser als gar keiner. " +
-    "Er ersetzt die Uhr nicht, sondern ergänzt sie für die genannten Felder an diesem Tag. " +
-    "Trage nur ein, was der Athlet selbst gesagt hat — schätze nichts.",
+    "Schlaf, Ruhepuls oder HRV von Hand nachtragen, wenn kein Geraet sie liefert.",
   input_schema: {
     type: "object",
     properties: {

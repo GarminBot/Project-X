@@ -605,6 +605,9 @@ export async function getHealthMetricForDate(userId: string, dateIso: string) {
   return {
     date: dateIso,
     sleepHours: manuell?.sleepHours ?? geraet?.sleepHours ?? null,
+    // Nur der Gerätewert trägt einen Status — ein von Hand nachgetragener
+    // Schlafwert ist per Definition endgültig.
+    sleepStatus: manuell?.sleepHours != null ? null : (geraet?.sleepStatus ?? null),
     restingHr: manuell?.restingHr ?? geraet?.restingHr ?? null,
     hrv: manuell?.hrv ?? geraet?.hrv ?? null,
     bodyBattery: geraet?.bodyBattery ?? null,
@@ -650,6 +653,7 @@ export async function upsertHealthMetrics(
   items: {
     date: string;
     sleepHours?: number | null;
+    sleepStatus?: string | null;
     restingHr?: number | null;
     hrv?: number | null;
     bodyBattery?: number | null;
@@ -670,6 +674,7 @@ export async function upsertHealthMetrics(
           // HRV ist das der dokumentierte Normalfall, siehe garminConnect.ts),
           // schrieb der Rest bisher null über die vorhandenen Werte.
           sleepHours: sql`coalesce(${item.sleepHours ?? null}, ${healthMetrics.sleepHours})`,
+          sleepStatus: sql`coalesce(${item.sleepStatus ?? null}, ${healthMetrics.sleepStatus})`,
           restingHr: sql`coalesce(${item.restingHr ?? null}, ${healthMetrics.restingHr})`,
           hrv: sql`coalesce(${item.hrv ?? null}, ${healthMetrics.hrv})`,
           bodyBattery: sql`coalesce(${item.bodyBattery ?? null}, ${healthMetrics.bodyBattery})`,

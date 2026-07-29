@@ -18,12 +18,7 @@ export type MemoryToolInput = { action: "add" | "delete" | "list"; content?: str
 export const MEMORY_TOOL: Anthropic.Tool = {
   name: "manage_memory",
   description:
-    "Merkt sich dauerhaft etwas über den Athleten ('add'), entfernt einen überholten Eintrag ('delete') oder zeigt dir, was gespeichert ist ('list'). " +
-    "Nutze 'add' für Dinge, die über dieses Gespräch hinaus gelten: Verletzungen und ihr Verlauf, feste Termine, Vorlieben und Abneigungen, Lebensumstände (Schichtarbeit, Ferien, Umzug), Ausrüstung, Ernährungsbesonderheiten. " +
-    "NICHT für Tagesereignisse — ein einzelnes Training gehört in log_training, eine Mahlzeit in log_meal, eine Planänderung in edit_planned_workouts. " +
-    "Nutze 'delete', sobald ein Eintrag nachweislich überholt ist (die Verletzung ist ausgeheilt, der Termin vorbei) — veraltete Einträge fliessen sonst weiter in jede Planung ein. " +
-    "Nutze 'list', wenn ein 'delete' nichts gefunden hat oder du unsicher bist, wie ein Eintrag genau formuliert ist: du siehst im Gespräch nur eine verdichtete Zusammenfassung, nicht den Wortlaut. Erst auflisten, dann gezielt per id löschen — nicht raten und nicht den Athleten fragen, was du selbst nachsehen kannst. " +
-    "Formuliere Einträge kurz, in einem Satz, und mit Datum, wenn es zeitlich relevant ist.",
+    "Gedaechtnis: etwas dauerhaft merken, Ueberholtes vergessen, Eintraege auflisten.",
   input_schema: {
     type: "object",
     properties: {

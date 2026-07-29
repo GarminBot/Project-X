@@ -22,7 +22,7 @@ import { todayIsoZurich } from "./time";
 export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   name: "get_live_garmin_data",
   description:
-    'Ruft AKTUELLE Daten direkt von Garmin ab (nicht die zuletzt synchronisierte Momentaufnahme aus dem Athletenkontext) — nutze das, wenn der Athlet nach etwas fragt, das gerade erst passiert ist ("wie war mein Schlaf letzte Nacht", "was zeigt meine Uhr gerade an Body Battery", "ist meine Aktivität von eben schon da") oder wenn der Kontext für dieses Feld leer ist, obwohl der Athlet eine Garmin-Uhr trägt. Für alles, was bereits im Athletenkontext steht (Trainingsplan, ältere Aktivitäten, Trainingslast), NICHT aufrufen — das verzögert die Antwort unnötig und riskiert Garmins Rate-Limit. Funktioniert nur, wenn Garmin verbunden ist.',
+    "Aktuelle Garmin-Werte live abrufen: Schlaf, HRV, Ruhepuls, Stress, Body Battery, neueste Aktivitaeten.",
   input_schema: {
     type: "object",
     properties: {

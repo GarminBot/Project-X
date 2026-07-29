@@ -12,7 +12,6 @@
 // Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { ensureCoachBrain } from "./brain";
 import { entscheideErnaehrung } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
@@ -104,12 +103,11 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   if (!urteil.needsLlm) return;
 
   const client = new Anthropic();
-  const brain = await ensureCoachBrain(userId, profile, memory);
   // mealsToday MUSS mit: ohne das schrieb der Kontext-Block "Heute noch
   // nichts erfasst", während dieselbe Anfrage weiter unten die Mahlzeiten-
   // Summe im Nutzertext mitschickte — ausgerechnet der Aufruf, der über
   // Ernährung urteilt, bekam zwei widersprüchliche Angaben.
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, brain, mealsToday: meals });
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday: meals });
   const response = await client.messages.create({
     model: COACH_PROACTIVE_MODEL,
     max_tokens: 512,

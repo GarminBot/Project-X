@@ -16,7 +16,7 @@ import { getPlannedWorkoutByDate } from "./repo";
 export const WATCH_PUSH_TOOL: Anthropic.Tool = {
   name: "push_workout_to_watch",
   description:
-    "Pusht die Tageseinheit eines bestimmten Datums auf die Garmin-Uhr des Athleten, oder entfernt sie wieder von der Uhr. Rufe es NUR auf explizite Bitte des Athleten auf (z.B. \"push mein heutiges Training auf die Uhr\", \"das brauche ich nicht auf der Uhr\") — niemals von dir aus ohne Nachfrage. Funktioniert für jede Einheit, die bei der Planerstellung als uhr-tauglich markiert wurde — jede Trainingsart (Laufen, Rad, Schwimmen, Kraft, Core, Cardio, HIIT, Yoga, Pilates, Rudern, Crosstrainer, Wandern). Für Ruhetage oder fest verankerte externe Termine (z.B. Vereinstraining) gibt es kein Uhr-Workout zum Pushen, das Tool meldet das dann zurück. Fehlt einer pushbaren Einheit die Uhr-Struktur (z.B. weil sie älter ist), setze sie zuerst per edit_planned_workouts mit watchEligible/watchSport/watchSteps neu und pushe dann.",
+    "Training auf die Garmin-Uhr pushen oder wieder entfernen.",
   input_schema: {
     type: "object",
     properties: {

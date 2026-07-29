@@ -13,7 +13,7 @@ import { addMemoryEntry, getAthleteProfile, updateAthleteProfile } from "./repo"
 export const PERFORMANCE_TOOL: Anthropic.Tool = {
   name: "update_performance_settings",
   description:
-    "Aktualisiert Leistungsschwellen und Uhr-Einstellungen (wie auf /analytics). FTP/LTHR/Stryd-CP/Schwellenpace steuern Zonen und Trainingslast — dafür NUR bei klarem Beleg aufrufen: echtes Testergebnis des Athleten oder ein über Wochen eindeutiger Datentrend, und das vorher im Chat ansprechen; falsche Werte verzerren Zonen wochenlang. preferPowerTargets ist reine Präferenz und braucht keinen Beleg. Nur geänderte Felder angeben.",
+    "Leistungsschwellen aendern: FTP, LTHR, Schwellenpuls, Schwellenpace, Stryd-CP, Watt-Praeferenz fuer die Uhr.",
   input_schema: {
     type: "object",
     properties: {

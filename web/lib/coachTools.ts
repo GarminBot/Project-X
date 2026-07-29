@@ -26,7 +26,29 @@ import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTo
 import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "./healthLogTool";
 import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
 
-export const COACH_TOOLS: Anthropic.Tool[] = [
+// ── Werkzeug-Kosten: die grösste Einzelposition pro Nachricht ───────────────
+//
+// Gemessen an einem echten Konto: die 13 Werkzeug-Definitionen zusammen sind
+// ~7'800 Tokens und damit 55 % von allem, was bei JEDER Chat-Nachricht
+// mitgeht — mehr als System-Prompt und Athletenkontext zusammen. Sie kommen
+// mit, ob der Coach ein Werkzeug braucht oder nicht.
+//
+// Deshalb sind nur die drei täglich gebrauchten immer geladen. Der Rest ist
+// `defer_loading`: dem Modell bekannt, aber erst im Kontext, wenn es sie über
+// das Such-Werkzeug tatsächlich anfordert (Anthropic Tool Search).
+//
+// WARUM DIESE DREI: Plan ändern, Mahlzeit erfassen und Training nachtragen
+// sind das, was ein Athlet im Alltag auslöst. Die übrigen zehn betreffen
+// Einstellungen, Wettkämpfe, Schwellen, Gedächtnis — Dinge, die selten
+// vorkommen und bei denen ein zusätzlicher Suchschritt nicht stört.
+//
+// RISIKO, offen benannt: greift das Modell nicht zur Suche, bleiben die zehn
+// ungenutzt. Genau diese Klasse Problem hat dieses Projekt mehrfach
+// beschäftigt. Deshalb ist es über /admin abschaltbar
+// (`werkzeugeNachladen`) — dann gehen wieder alle Definitionen mit.
+const IMMER_GELADEN = new Set(["edit_planned_workouts", "log_meal", "log_training"]);
+
+const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
   PLAN_TOOL,
   PERFORMANCE_TOOL,
@@ -41,6 +63,31 @@ export const COACH_TOOLS: Anthropic.Tool[] = [
   HEALTH_LOG_TOOL,
   NUTRITION_TOOL,
 ];
+
+/** Alle Definitionen, ungekürzt — für die Kostenmessung und als Rückfallebene. */
+export const COACH_TOOLS: Anthropic.Tool[] = ALLE_WERKZEUGE;
+
+// Das Such-Werkzeug selbst darf NIE deferred sein, und mindestens ein
+// normales Werkzeug muss geladen bleiben — sonst lehnt die API die Anfrage
+// mit 400 ab ("All tools have defer_loading set").
+const TOOL_SEARCH: Anthropic.ToolUnion = {
+  type: "tool_search_tool_regex_20251119",
+  name: "tool_search_tool_regex",
+} as Anthropic.ToolUnion;
+
+/**
+ * Die Werkzeugliste für einen Chat-Aufruf.
+ * `nachladen: false` schickt alles mit (Verhalten wie vorher).
+ */
+export function coachTools(nachladen = true): Anthropic.ToolUnion[] {
+  if (!nachladen) return ALLE_WERKZEUGE;
+  return [
+    TOOL_SEARCH,
+    ...ALLE_WERKZEUGE.map((t) =>
+      IMMER_GELADEN.has(t.name) ? t : ({ ...t, defer_loading: true } as Anthropic.ToolUnion),
+    ),
+  ];
+}
 
 // Bittet um die Schlussantwort, NACHDEM Werkzeuge gelaufen sind.
 //

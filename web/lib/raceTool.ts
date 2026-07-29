@@ -31,11 +31,7 @@ export type RaceToolInput = {
 export const RACE_TOOL: Anthropic.Tool = {
   name: "manage_races",
   description:
-    "Trägt Wettkämpfe/Termine des Athleten in den Saisonkalender ein, ändert oder löscht sie. " +
-    "Rufe das auf, sobald der Athlet einen Wettkampf, ein Rennen oder einen sportlichen Termin erwähnt — auch beiläufig und ohne ausdrückliche Bitte. " +
-    "Das ist wichtig, weil daran Tapering, Formaufbau und die Priorisierung ganzer Trainingsblöcke hängen: ein nicht eingetragener Wettkampf existiert für die Planung nicht. " +
-    "Priorität A = Saisonhöhepunkt (volles Tapering), B = wichtig (kurzes Tapering), C = Trainingswettkampf (kein Tapering, wird aus dem Training heraus mitgenommen). " +
-    "Frage im Zweifel kurz nach der Priorität, wenn der Athlet sie nicht selbst nennt — Datum und Name reichen sonst.",
+    "Wettkampf oder Rennen in den Saisonkalender eintragen, aendern, loeschen (steuert Tapering).",
   input_schema: {
     type: "object",
     properties: {

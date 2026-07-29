@@ -333,13 +333,11 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     { default: Anthropic },
     repo,
     { getWeather, weatherToText },
-    { ensureCoachBrain },
   ] = await Promise.all([
     import("./coach"),
     import("@anthropic-ai/sdk"),
     import("./repo"),
     import("./weather"),
-    import("./brain"),
     // Telegram/WhatsApp werden hier NICHT mehr geladen — die Zustellung läuft
     // zentral über zustellen() weiter unten, für beide Zweige (mit und ohne
     // Modell) derselbe Weg.
@@ -378,27 +376,18 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   const recentAll = await repo.getRecentActivitiesForDedup(userId, 3);
   const triggerIds = new Set(uncoached.map((a) => a.id));
   const groups = groupLikelyDuplicateActivities(recentAll).filter((g) => g.activities.some((a) => triggerIds.has(a.id)));
-
-  // Einmal ausserhalb der Schleife gebaut (identisch für alle Gruppen dieses
-  // Aufrufs) UND mit eigenem Cache-Breakpoint versehen: ohne das würde bei
-  // mehreren gleichzeitig neuen Aktivitäten (z.B. nach dem ersten Verbinden
-  // eines Geräts) derselbe mehrere-tausend-Token-grosse Kontext pro Gruppe
-  // erneut voll abgerechnet, statt ab der zweiten Gruppe nur noch zum
-  // Cache-Lesepreis (~10%).
-  const brain = await ensureCoachBrain(userId, profile, memory);
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl Mahlzeiten vorliegen — in genau den proaktiven Kanaelen, die ueber
   // Essen und Erholung reden.
   const mealRange = todayRangeZurich();
   const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, brain, mealsToday });
+  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday });
 
   // Zustand für die Decision Engine. Rein gerechnet, kein Modellaufruf —
   // einmal für alle Gruppen dieses Durchlaufs.
   const engineState = await loadAthleteState(userId);
   const engineCfg = await ladeEngineSettings();
   let mitModell = 0;
-  let ohneModell = 0;
 
   for (const group of groups) {
     const pending = group.activities.filter((a) => a.coachNote == null);
@@ -451,20 +440,18 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       langePauseTage: engineCfg.langePauseTage,
     });
 
-    if (!entscheidung.needsLlm) {
-      const text = entscheidung.message;
-      // Wie im Modell-Zweig: ALLE Zeilen der Gruppe markieren, sonst löst die
-      // zweite Quelle beim nächsten Sync erneut aus.
-      for (const a of group.activities) await markActivityCoached(a.id, text);
-      try {
-        await repo.addCoachMessage(userId, "assistant", text);
-      } catch (err) {
-        console.error(`Routine-Rückmeldung: Speichern fehlgeschlagen für ${primary.id}:`, err);
-      }
-      await zustellen(userId, text);
-      ohneModell++;
-      continue;
-    }
+    // Die Rueckmeldung nach dem Training kommt IMMER vom Modell.
+    //
+    // Bis 2026-07-29 schrieb hier bei "Routine" ein fertiger Textbaustein die
+    // Nachricht ("X eingetragen: 5.5 km in 35 Min. Passt zum Plan."). Das war
+    // billig, aber der Athlet hat genau das bemaengelt: die Nachricht soll von
+    // der AI stammen, mehr Fakten enthalten und aus dem Training lernen.
+    //
+    // Die Decision Engine bleibt trotzdem die Grundlage — sie liefert jetzt
+    // den gerechneten FAKTENBLOCK (Vergleich zum Plan, zum eigenen Schnitt,
+    // Wochenstand, Form, Ueberlastung), statt die Nachricht zu ersetzen. Das
+    // Modell muss nichts mehr herleiten, sondern nur noch formulieren: kurzer
+    // Prompt, reproduzierbare Fakten, persoenlicher Ton.
 
     let feedback = "";
     try {
@@ -488,6 +475,12 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
               type: "text",
               text:
                 `${describeCompletedWorkout(primary, group.sources, healthDays, plan)}\n\n` +
+                // Von der Decision Engine gerechnet: Vergleich zum eigenen
+                // Schnitt, Plan-Soll, Wochenstand, Form, Überlastung. Ohne das
+                // schreibt das Modell allgemein ("schöne Einheit") — mit dem
+                // Block kann es so konkret werden wie die Referenznachricht,
+                // die der Athlet als Vorbild geschickt hat.
+                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${entscheidung.fakten.map((f) => `- ${f}`).join("\n")}\n\n` +
                 "Er hat gerade trainiert und du meldest dich von dir aus. So baust du die Nachricht: " +
                 "(1) zuerst die Reaktion auf das, was er geleistet hat — konkret, mit Bezug auf das, was wirklich passiert ist, nicht allgemein; " +
                 "(2) ob es zum geplanten Tag passt (Plan-Block im Kontext) und was das für das Ziel bedeutet; " +
@@ -569,10 +562,10 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     mitModell++;
   }
 
-  if (ohneModell + mitModell > 0) {
+  if (mitModell > 0) {
     // Für die Kostenkontrolle sichtbar machen, wie oft die Regeln den
     // Modellaufruf tatsächlich erspart haben.
-    console.log(`Post-Workout für ${userId}: ${mitModell} mit Modell, ${ohneModell} ohne (Decision Engine).`);
+    console.log(`Post-Workout für ${userId}: ${mitModell} Nachricht(en).`);
   }
 }
 

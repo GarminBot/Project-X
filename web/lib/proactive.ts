@@ -115,6 +115,7 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
   const cfg = state?.settings ?? (await ladeEngineSettings());
   const wake = pruefeAufwachen({
     sleepHours: heutigerWert?.sleepHours ?? null,
+    sleepStatus: heutigerWert?.sleepStatus ?? null,
     vorher: profile.wakeState,
     todayIso,
     aktuelleStunde,

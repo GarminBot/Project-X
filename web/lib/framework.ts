@@ -357,7 +357,7 @@ export function buildFrameworkContext(
 
   const evidenceNote = SPORTS.find((s) => s.id === sport)?.evidenceNote;
 
-  return `## Trainings-Wissenschafts-Framework (Basis für alle Trainingsempfehlungen)
+  return `## Framework
 Sportart: ${sportLabel(sport)}${evidenceNote ? ` — Hinweis: ${evidenceNote}` : ""}
 Level: ${levelLabel(level)}
 Zonensteuerung: ${ZONE_GUIDANCE[level]}
@@ -367,13 +367,12 @@ Aktuelle Trainingsphase: ${phase.label} — ${phase.focus}
 Sport-Cocktail für ${sportLabel(sport)}/${levelLabel(level)}: LIT = ${cocktail.lit}; HIT = ${cocktail.hit}; primärer KPI = ${cocktail.kpi}
 ${strengthNote}
 
-Intensitaetsverteilung: rund 80 % der Trainingszeit klar LOCKER (Zone 1-2, unterhalb der ersten Schwelle), rund 20 % klar HART (Zone 4-5). Die Grauzone dazwischen (Zone 3, "zu schnell fuer locker, zu langsam fuer hart") ist der haeufigste Fehler im Ausdauertraining: sie ermuedet wie eine harte Einheit, ohne deren Reiz zu setzen. Gilt fuer alle Ausdauer-Sportarten, nicht nur Laufen.
+Intensitaetsverteilung 80/20: rund 80 % der Zeit klar locker (Zone 1-2), rund 20 % klar hart (Zone 4-5). Die Grauzone (Zone 3) ist der haeufigste Fehler — sie ermuedet wie eine harte Einheit, ohne deren Reiz zu setzen.
 
-Progression und Deload: Umfang hoechstens um rund 10 % pro Woche steigern, und nie Umfang und Intensitaet in derselben Woche gleichzeitig. Nach 3 aufbauenden Wochen folgt eine Entlastungswoche mit rund 60-70 % des Umfangs bei erhaltener Intensitaet (kurze, scharfe Reize bleiben, das Volumen faellt). Diese Entlastung ist Teil des Trainings, kein Rueckschritt - sie ist der Zeitpunkt, an dem die Anpassung tatsaechlich stattfindet.
+Progression: Umfang hoechstens +10 % pro Woche, nie Umfang und Intensitaet zugleich. Nach 3 Aufbauwochen eine Entlastungswoche mit 60-70 % Umfang bei erhaltener Intensitaet — dort findet die Anpassung statt.
 
 ${raceBlock}
 
-Adaptive Steuerung (HRV-/Ruhepuls-Schwellen, Overreaching, automatische Volumenreduktion): steht als eigener, verbindlicher Block im System-Teil — siehe lib/coach.ts coachSystemBlocks(). Bewusst dorthin verschoben, weil er für jeden Nutzer wortgleich ist und im Athletenkontext bei jeder Nachricht neu bezahlt wurde.
 
-Sicherheits-Screening: RED-S/Energieverfügbarkeit, Hydration/Elektrolyte und Overreaching/Übertrainingssyndrom sind eigenständige Themen — schlag sie bei Bedarf mit consult_framework nach (Abschnitte 6 und 14). Bei entsprechenden Signalen nicht diagnostizieren, sondern das Muster ansprechen und bei wiederholtem/kombiniertem Auftreten Rücksprache mit Sportmedizin/Ernährungsberatung empfehlen.`;
+RED-S, Hydration und Overreaching nicht diagnostizieren — Muster ansprechen, bei wiederholtem Auftreten Sportmedizin empfehlen. Details bei Bedarf mit consult_framework.`;
 }

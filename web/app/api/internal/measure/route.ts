@@ -1,0 +1,111 @@
+// Misst blockweise, was bei EINER Chat-Nachricht als Input mitgeht.
+//
+// Warum das bleibt: Die Kontextgrösse ist der bestimmende Kostenfaktor, und
+// sie wächst schleichend — jede neue Regel im System-Prompt, jedes neue
+// Werkzeug, jeder neue Kontext-Block. Ohne Messung merkt man das erst an der
+// Abrechnung. Aufruf (als Admin): /api/internal/measure?u=<userId>
+//
+// Die Zahlen sind Zeichen/3.6, nicht count_tokens — für Vorher-Nachher-
+// Vergleiche genau genug, für absolute Aussagen nicht. Bei defer_loading wird
+// bewusst nur Name+Beschreibung gezählt: das Schema geht erst in den Kontext,
+// wenn der Coach das Werkzeug tatsächlich anfordert.
+import { requireAdmin } from "@/lib/auth";
+import { buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { COACH_TOOLS, coachTools } from "@/lib/coachTools";
+import { ladeEngineSettings } from "@/lib/engines/settings";
+import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
+import {
+  getActivities,
+  getAthleteProfile,
+  getHealthMetrics,
+  getMealsForDay,
+  getMemoryEntries,
+  getRaces,
+} from "@/lib/repo";
+import { todayRangeZurich } from "@/lib/time";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+export async function GET(req: Request) {
+  const user = await requireAdmin();
+  const frage = new URL(req.url).searchParams.get("frage") ?? "Wie soll ich morgen laufen?";
+  const userId = new URL(req.url).searchParams.get("u") ?? user.sub;
+
+  const [profile, activities, healthDays, races, memory] = await Promise.all([
+    getAthleteProfile(userId),
+    getActivities(userId, 200),
+    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
+    getRaces(userId),
+    getMemoryEntries(userId),
+  ]);
+  const r = todayRangeZurich();
+  const mealsToday = await getMealsForDay(userId, r.start, r.end);
+  const ext = await getExtendedPlan(userId, profile);
+  const adherence = await getPlanAdherence(userId, activities);
+  const cfg = await ladeEngineSettings();
+
+  const kontext = buildAthleteContext({
+    profile, memory, activities, healthDays, races,
+    plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
+    planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
+    planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
+    compact: true, mealsToday, frage, engineSettings: cfg,
+  });
+
+  const system = coachSystemBlocks().map((b) => b.text).join("\n");
+  const cfgNachladen = cfg.werkzeugeNachladen !== 0;
+  // Bei defer_loading geht das Schema NICHT in den Kontext — nur Name und
+  // Beschreibung, damit das Modell das Werkzeug über die Suche findet. Die
+  // reine JSON-Länge würde hier also das Gegenteil messen.
+  const toolsGezaehlt = coachTools(cfgNachladen)
+    .map((t) => {
+      const r = t as unknown as Record<string, unknown>;
+      if (r.defer_loading === true) return JSON.stringify({ name: r.name, description: r.description });
+      return JSON.stringify(t);
+    })
+    .join("");
+  const tools = toolsGezaehlt;
+  const toolsVoll = JSON.stringify(COACH_TOOLS);
+
+  // Kontext nach "## "-Überschriften aufteilen, um die Kostentreiber zu sehen.
+  const bloecke: Record<string, number> = {};
+  for (const teil of kontext.split(/^## /m)) {
+    if (!teil.trim()) continue;
+    const titel = teil.split("\n")[0].trim();
+    bloecke[titel] = (bloecke[titel] ?? 0) + teil.length;
+  }
+
+  const zeichenProToken = 3.6; // deutsche Prosa, konservativ
+  const tok = (z: number) => Math.round(z / zeichenProToken);
+
+  return Response.json({
+    gemessenFuer: userId,
+    gedaechtnisEintraege: memory.length,
+    aktivitaeten: activities.length,
+    zeichen: {
+      systemPrompt: system.length,
+      werkzeugDefinitionen: tools.length,
+      werkzeugDefinitionenVoll: toolsVoll.length,
+      athletenkontext: kontext.length,
+      gesamt: system.length + tools.length + kontext.length,
+    },
+    tokens: {
+      systemPrompt: tok(system.length),
+      werkzeugDefinitionen: tok(tools.length),
+      werkzeugDefinitionenVoll: tok(toolsVoll.length),
+      athletenkontext: tok(kontext.length),
+      gesamt: tok(system.length + tools.length + kontext.length),
+    },
+    kontextBloecke: Object.fromEntries(
+      Object.entries(bloecke).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, `${v} Zeichen (~${tok(v)} Tokens)`]),
+    ),
+    werkzeuge: Object.fromEntries(
+      COACH_TOOLS.map((t) => {
+        const beschreibung = ("description" in t ? String(t.description ?? "") : "").length;
+        const schema = JSON.stringify("input_schema" in t ? t.input_schema : {}).length;
+        return [t.name, { beschreibung, schema, tokens: tok(beschreibung + schema) }] as const;
+      }).sort((a, b) => b[1].tokens - a[1].tokens),
+    ),
+  });
+}
