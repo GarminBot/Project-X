@@ -250,7 +250,14 @@ export default async function Dashboard({
         <Stat label="Schlaf" value={today?.sleepHours != null ? `${today.sleepHours} h` : "—"} sub="letzte Nacht" />
         <Stat label="Ruhepuls" value={today?.restingHr != null ? `${today.restingHr}` : "—"} sub="bpm" />
         <Stat label="HRV" value={today?.hrv != null ? `${Math.round(today.hrv)}` : "—"} sub="ms" />
-        <Stat label="Body Battery" value={today?.bodyBattery != null ? `${today.bodyBattery}` : "—"} sub="von 100" />
+        {/* In der Spalte body_battery liegt bei WHOOP der Recovery-Score
+            (0-100) — das Label muss zur tatsächlichen Quelle passen, sonst
+            zeigt die App eine Garmin-Kennzahl, die keine ist. */}
+        <Stat
+          label={resolvedHealthSource === "Whoop" ? "Recovery" : "Body Battery"}
+          value={today?.bodyBattery != null ? `${today.bodyBattery}` : "—"}
+          sub="von 100"
+        />
       </section>
 
       {/* Erholung + Trends */}

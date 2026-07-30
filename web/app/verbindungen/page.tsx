@@ -58,11 +58,12 @@ const PROVIDERS: Provider[] = [
   {
     id: "whoop",
     name: "Whoop",
-    description: "Recovery, HRV, Ruhepuls, Schlafdauer",
+    description: "Workouts, Recovery, HRV, Ruhepuls, Schlaf, Gewicht",
     kind: "oauth",
     envReady: Boolean(process.env.WHOOP_CLIENT_ID && process.env.WHOOP_CLIENT_SECRET),
     authorizeHref: "/api/connections/whoop/authorize",
-    setupNote: "App anlegen auf developer-dashboard.whoop.com → WHOOP_CLIENT_ID/SECRET in .env.local",
+    setupNote:
+      "App anlegen auf developer-dashboard.whoop.com → WHOOP_CLIENT_ID/SECRET in .env.local. Optional: Webhook-URL <APP_URL>/api/webhooks/whoop (Modellversion v2) eintragen, dann kommen neue Trainings und die Morgen-Nachricht sofort statt im 10-Minuten-Takt.",
   },
   {
     id: "oura",

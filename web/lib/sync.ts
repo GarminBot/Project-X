@@ -37,10 +37,11 @@ import {
   updateAthleteProfile,
   upsertHealthMetrics,
   type ConnectionProvider,
+  hasActivitiesFromSource,
 } from "./repo";
-import { todayRangeZurich } from "./time";
+import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
-import { fetchWhoopDailyMetrics, refreshWhoopToken } from "./whoop";
+import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
 import { HEALTH_CONTEXT_DAYS } from "./coach";
 import { dispatchCoachTool, withClosingRequest } from "./coachTools";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
@@ -102,6 +103,9 @@ export async function syncWhoopForUser(userId: string): Promise<void> {
   let accessToken = decrypt(connection.accessTokenEnc);
   const expiresAt = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
   if (expiresAt < Date.now() + 60_000) {
+    // WHOOP-Refresh-Tokens sind Einweg: die Antwort enthält ein NEUES —
+    // sofort persistieren, sonst ist die Verbindung nach dem nächsten Ablauf
+    // tot (Access-Tokens leben nur ~1 Stunde, das passiert also täglich).
     const refreshed = await refreshWhoopToken(decrypt(connection.refreshTokenEnc));
     accessToken = refreshed.access_token;
     await upsertConnection(userId, "whoop", {
@@ -111,9 +115,48 @@ export async function syncWhoopForUser(userId: string): Promise<void> {
     });
   }
 
+  // WHOOP-User-ID nachtragen, falls die Verbindung vor diesem Feature
+  // entstand — ohne sie kann der Webhook (app/api/webhooks/whoop) das Event
+  // keinem Athleten zuordnen.
+  if (!connection.externalId) {
+    try {
+      const profile = await fetchWhoopProfile(accessToken);
+      await upsertConnection(userId, "whoop", { externalId: profile.userId });
+    } catch (err) {
+      console.warn("WHOOP: Profil-Abruf für die Webhook-Zuordnung fehlgeschlagen:", err);
+    }
+  }
+
   const since = new Date();
   since.setDate(since.getDate() - HEALTH_SYNC_LOOKBACK_DAYS);
-  const items = await fetchWhoopDailyMetrics(accessToken, since.toISOString().slice(0, 10));
+  const sinceIso = since.toISOString().slice(0, 10);
+
+  // Workouts ZUERST: sie sind der Grund für die zeitnahe Rückmeldung nach dem
+  // Training. Erst-Sync schaut wie bei Strava 90 Tage zurück (Trainingslast
+  // braucht Historie), danach reicht ein schmales Fenster — Webhook und
+  // 10-Minuten-Cron halten es aktuell, und WHOOP deckelt die Seitengrösse
+  // auf 25, ein tiefes Fenster wäre also bei jedem Tick mehrere Abrufe.
+  const erstSync = !(await hasActivitiesFromSource(userId, "Whoop"));
+  const workoutSince = new Date();
+  workoutSince.setDate(workoutSince.getDate() - (erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14));
+  const workouts = await fetchWhoopWorkouts(accessToken, workoutSince.toISOString().slice(0, 10));
+  await upsertActivities(userId, workouts);
+
+  const items = await fetchWhoopDailyMetrics(accessToken, sinceIso);
+  // Aktuelles Körpergewicht auf den heutigen Tag legen (WHOOP führt es als
+  // Momentaufnahme). Best-effort — ein Fehler hier darf Schlaf/Recovery nicht
+  // mitreissen.
+  try {
+    const weightKg = await fetchWhoopWeightKg(accessToken);
+    if (weightKg != null) {
+      const heute = todayIsoZurich();
+      const zeile = items.find((i) => i.date === heute);
+      if (zeile) Object.assign(zeile, { weightKg });
+      else items.push({ date: heute, sleepHours: null, sleepStatus: null, restingHr: null, hrv: null, bodyBattery: null, ...{ weightKg } });
+    }
+  } catch (err) {
+    console.warn("WHOOP: Gewichts-Abruf fehlgeschlagen:", err);
+  }
   await upsertHealthMetrics(userId, "Whoop", items);
   await markConnectionSynced(userId, "whoop");
 }

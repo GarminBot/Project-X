@@ -106,15 +106,16 @@ export function pruefeAufwachen(params: {
       : { bereit: false, grund: "Noch kein Schlafwert für heute — der Athlet schläft vermutlich noch.", neuerZustand };
   }
 
-  // Garmins eigenes Urteil geht vor. Ein als vorläufig markierter Wert wird
-  // noch korrigiert — genau der Fall, der live zu "nur 4.1 h Schlaf" führte,
-  // während es am Ende 10.3 h waren.
-  if (sleepStatus && /TENTATIVE/i.test(sleepStatus)) {
+  // Das Urteil des Geräts geht vor: Garmin markiert eine unfertige Nacht als
+  // AUTO_TENTATIVE (live belegt: 4.1 h vorläufig wurden 10.3 h), WHOOP als
+  // PENDING_SCORE (score_state, solange die Nacht noch ausgewertet wird).
+  // Beide heissen dasselbe — der Wert wird sich noch ändern.
+  if (sleepStatus && /TENTATIVE|PENDING/i.test(sleepStatus)) {
     return geduldAbgelaufen
-      ? { bereit: true, grund: `Garmin meldet den Schlafwert noch als vorläufig (${sleepStatus}), Wartezeit aber abgelaufen.`, neuerZustand }
+      ? { bereit: true, grund: `Das Gerät meldet den Schlafwert noch als vorläufig (${sleepStatus}), Wartezeit aber abgelaufen.`, neuerZustand }
       : {
           bereit: false,
-          grund: `Garmin markiert die Nacht noch als vorläufig (${sleepStatus}) — der Wert wird sich noch ändern.`,
+          grund: `Das Gerät markiert die Nacht noch als vorläufig (${sleepStatus}) — der Wert wird sich noch ändern.`,
           neuerZustand,
         };
   }

@@ -494,6 +494,33 @@ export async function upsertActivities(
   }
 }
 
+// Für Provider-Webhooks, die Löschungen melden (z.B. WHOOP workout.deleted):
+// ein Sync sieht nur, was existiert — Verschwundenes muss der Webhook selbst
+// entfernen, sonst bleibt die Einheit für immer in der Trainingslast.
+export async function deleteActivityByExternalId(userId: string, source: string, externalId: string) {
+  await db
+    .delete(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        eq(activitiesTable.source, source),
+        eq(activitiesTable.externalId, externalId),
+      ),
+    );
+}
+
+// Erst-Sync-Erkennung: gibt es von dieser Quelle schon irgendeine Aktivität?
+// Steuert, wie weit der Workout-Abruf zurückschaut (einmalig tief, danach
+// schmal — schont die Rate-Limits des Anbieters).
+export async function hasActivitiesFromSource(userId: string, source: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: activitiesTable.id })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, source)))
+    .limit(1);
+  return !!row;
+}
+
 // Ohne explizite Quelle: die Quelle mit der höchsten Priorität (s.o.
 // SOURCE_PRIORITY) unter den tatsächlich vorhandenen — nicht mehr "wer
 // zuletzt synchronisiert hat", das war zu zufällig (ein Whoop-Sync nach

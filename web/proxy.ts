@@ -32,6 +32,9 @@ const PUBLIC_PREFIXES = [
   // Strava schickt Push-Events ohne Session-Cookie; der Handshake prüft
   // stattdessen das verify_token (siehe lib/stravaWebhook.ts).
   "/api/webhooks/strava",
+  // WHOOP-Events sind mit HMAC über den Client-Secret signiert — die Route
+  // prüft jede Signatur selbst (lib/whoopWebhook.ts), kein offener Endpoint.
+  "/api/webhooks/whoop",
 ];
 
 function isPublic(pathname: string): boolean {

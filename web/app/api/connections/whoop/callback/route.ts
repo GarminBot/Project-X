@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
-import { exchangeWhoopCode } from "@/lib/whoop";
+import { exchangeWhoopCode, fetchWhoopProfile } from "@/lib/whoop";
 import { encrypt } from "@/lib/vault";
 
 export const runtime = "nodejs";
@@ -31,10 +31,21 @@ export async function GET(req: Request) {
 
   const token = await exchangeWhoopCode(code);
 
+  // WHOOP-User-ID gleich mitspeichern: der Webhook (app/api/webhooks/whoop)
+  // ordnet Events darüber dem Athleten zu. Best-effort — scheitert der
+  // Profil-Abruf, trägt der nächste Sync sie nach (lib/sync.ts).
+  let externalId: string | undefined;
+  try {
+    externalId = (await fetchWhoopProfile(token.access_token)).userId;
+  } catch (err) {
+    console.warn("WHOOP-Callback: Profil-Abruf fehlgeschlagen:", err);
+  }
+
   await upsertConnection(user.sub, "whoop", {
     accessTokenEnc: encrypt(token.access_token),
     refreshTokenEnc: encrypt(token.refresh_token),
     expiresAt: new Date(Date.now() + token.expires_in * 1000),
+    ...(externalId ? { externalId } : {}),
   });
 
   return Response.redirect(`${appUrl()}/verbindungen?connected=whoop`);

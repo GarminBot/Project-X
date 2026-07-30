@@ -106,9 +106,11 @@ gehosteten App registrieren.
 ## 9. Whoop verbinden
 
 1. App anlegen auf [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com) — kostenlose Selbstregistrierung, keine Bewerbung/Prüfung nötig.
-2. Redirect-URI eintragen: `<APP_URL>/api/connections/whoop/callback`.
+2. Redirect-URI eintragen: `<APP_URL>/api/connections/whoop/callback`. Benötigte Scopes (werden beim Verbinden angefragt): `offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement`.
 3. `Client ID`/`Client Secret` als `WHOOP_CLIENT_ID`/`WHOOP_CLIENT_SECRET` eintragen, neu deployen.
-4. **Wichtig:** `web/lib/whoop.ts` ist nach bestem Wissen implementiert, aber **ungetestet** (kein eigener Whoop-Account mit Entwicklerzugang vorhanden) — nach dem ersten echten Verbinden prüfen, ob "Jetzt synchronisieren" plausible Werte liefert, und bei Abweichungen die Endpunkte/Feldnamen gegen die aktuelle API-Doku korrigieren.
+4. **Empfohlen — Webhook für Sofort-Updates:** in der App-Konfiguration unter "Webhooks" die URL `<APP_URL>/api/webhooks/whoop` eintragen und **Modellversion v2** wählen (kein API-Aufruf nötig, nur das Dashboard-Feld). Damit kommen neue Trainings (Coach-Rückmeldung) und die fertig gewertete Nacht (Morgen-Nachricht) sofort statt erst mit dem 10-Minuten-Cron. Die Events sind mit dem Client-Secret HMAC-signiert; die Route weist alles Unsignierte ab.
+5. Synchronisiert werden Workouts (als Aktivitäten, beim ersten Sync 90 Tage rückwirkend), Recovery (HRV, Ruhepuls, Recovery-Score — auf dem Dashboard als "Recovery" beschriftet), Schlaf (echte Schlafzeit = Bett minus Wachzeit, Nächte zählen zum Aufwach-Tag; solange WHOOP die Nacht noch auswertet, gilt sie wie bei Garmin als vorläufig und die Morgen-Nachricht wartet) und das aktuelle Körpergewicht.
+6. **Hinweis:** `web/lib/whoop.ts` ist gegen die offizielle OpenAPI-Spezifikation (v2) gebaut, aber ohne eigenen WHOOP-Account nicht live getestet — nach dem ersten echten Verbinden prüfen, ob "Jetzt synchronisieren" plausible Werte liefert.
 
 ## 10. Oura verbinden
 
