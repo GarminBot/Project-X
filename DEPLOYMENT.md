@@ -105,7 +105,7 @@ gehosteten App registrieren.
 
 ## 9. Whoop verbinden
 
-1. App anlegen auf [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com) — kostenlose Selbstregistrierung, keine Bewerbung/Prüfung nötig.
+1. App anlegen auf [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com). **Wichtig:** der Login ist das normale WHOOP-Konto, und WHOOP verlangt vom App-Ersteller eine aktive Mitgliedschaft — sie muss aber NICHT dem Betreiber gehören: ein Tester, der bereits WHOOP nutzt, kann die App in ~5 Minuten anlegen und Client ID/Secret weitergeben. Die API selbst ist kostenlos. Ohne Freigabeprozess dürfen bis zu 10 WHOOP-Mitglieder verbinden; darüber hinaus braucht es die (ebenfalls kostenlose) App-Freigabe (developer.whoop.com → App Approval).
 2. Redirect-URI eintragen: `<APP_URL>/api/connections/whoop/callback`. Benötigte Scopes (werden beim Verbinden angefragt): `offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement`.
 3. `Client ID`/`Client Secret` als `WHOOP_CLIENT_ID`/`WHOOP_CLIENT_SECRET` eintragen, neu deployen.
 4. **Empfohlen — Webhook für Sofort-Updates:** in der App-Konfiguration unter "Webhooks" die URL `<APP_URL>/api/webhooks/whoop` eintragen und **Modellversion v2** wählen (kein API-Aufruf nötig, nur das Dashboard-Feld). Damit kommen neue Trainings (Coach-Rückmeldung) und die fertig gewertete Nacht (Morgen-Nachricht) sofort statt erst mit dem 10-Minuten-Cron. Die Events sind mit dem Client-Secret HMAC-signiert; die Route weist alles Unsignierte ab.
