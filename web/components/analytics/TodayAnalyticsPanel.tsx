@@ -60,6 +60,7 @@ export default function TodayAnalyticsPanel({
                 <div>
                   <div className="text-zinc-500">HRV</div>
                   <div className="font-medium">{readiness.hrv ?? "—"}</div>
+                  {readiness.ohneHrv && <div className="text-[10px] text-zinc-400">nicht gemessen</div>}
                 </div>
                 <div>
                   <div className="text-zinc-500">RHR</div>
@@ -80,6 +81,11 @@ export default function TodayAnalyticsPanel({
                   <div className="text-[10px] text-zinc-400">{readiness.sleepDebtDays}d</div>
                 </div>
               </div>
+              {readiness.ohneHrv && (
+                <p className="mt-3 text-[11px] text-zinc-400">
+                  Dein Gerät liefert keine HRV — gerechnet wird nur aus Ruhepuls und Schlaf.
+                </p>
+              )}
             </>
           ) : (
             <div className="text-sm text-zinc-500">Keine Daten</div>

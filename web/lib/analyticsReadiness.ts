@@ -17,6 +17,8 @@ export type TrainingReadiness = {
   sleepDebtMinutes: number;
   sleepDebtDays: number;
   asOfDate: string | null;
+  /** true, wenn das Gerät gar keine HRV liefert und ohne sie gerechnet wurde. */
+  ohneHrv: boolean;
 };
 
 const BASELINE_WINDOW_DAYS = 60;
@@ -42,42 +44,77 @@ export function computeTrainingReadiness(days: ReadinessDay[]): TrainingReadines
     sleepDebtMinutes: 0,
     sleepDebtDays: 0,
     asOfDate: null,
+    ohneHrv: false,
   };
   if (days.length === 0) return EMPTY;
 
   const today = days[0];
   const baseline = days.slice(1, BASELINE_WINDOW_DAYS + 1);
 
-  const hrvBaseline = meanAndStd(baseline.map((d) => d.hrv).filter((v): v is number => v != null));
+  // Ein HRV-Wert von 0 ms ist physiologisch unmöglich — manche Quellen
+  // schreiben ihn als Platzhalter statt null. Beides gilt als "nicht geliefert".
+  const hatHrv = (v: number | null | undefined): v is number => v != null && v > 0;
+
+  const hrvBaseline = meanAndStd(baseline.map((d) => d.hrv).filter(hatHrv));
   const rhrBaseline = meanAndStd(baseline.map((d) => d.restingHr).filter((v): v is number => v != null));
 
-  const hrvZ = today.hrv != null && hrvBaseline.std > 0 ? (today.hrv - hrvBaseline.mean) / hrvBaseline.std : null;
+  const hrvZ = hatHrv(today.hrv) && hrvBaseline.std > 0 ? (today.hrv - hrvBaseline.mean) / hrvBaseline.std : null;
   const rhrZ = today.restingHr != null && rhrBaseline.std > 0 ? (today.restingHr - rhrBaseline.mean) / rhrBaseline.std : null;
 
   const sleepWindow = days.slice(0, SLEEP_DEBT_WINDOW_DAYS).filter((d) => d.sleepHours != null);
   const sleepDebtHours = sleepWindow.reduce((s, d) => s + Math.max(0, SLEEP_TARGET_HOURS - (d.sleepHours ?? 0)), 0);
+  const sleepDebtProTag = sleepWindow.length > 0 ? sleepDebtHours / SLEEP_DEBT_WINDOW_DAYS : 0;
 
   if (hrvZ == null && rhrZ == null && sleepWindow.length === 0) return EMPTY;
 
-  const score = Math.round(
-    clamp(
-      50 + (hrvZ ?? 0) * 20 - Math.max(0, rhrZ ?? 0) * 15 - (sleepDebtHours / SLEEP_DEBT_WINDOW_DAYS) * 12,
-      0,
-      100,
-    ),
-  );
+  // Liefert das Gerät ÜBERHAUPT keine HRV (weder heute noch in der Baseline),
+  // wird sie vernachlässigt statt als "kein Beitrag" gewertet.
+  //
+  // WARUM DAS NÖTIG IST: In der Formel unten ist `hrvZ * 20` der EINZIGE Term,
+  // der nach oben zieht — Ruhepuls und Schlafschuld sind reine Abzüge. Ohne
+  // HRV war der Score damit strukturell bei 50 gedeckelt: der Athlet konnte
+  // nie READY (>= 70) werden, egal wie erholt er war. Gemessen an echten
+  // Produktionsdaten: derselbe Athlet stand auf dem Dashboard bei 68
+  // ("Moderat") und hier bei 42 ("LOW"), während ein zweiter Athlet MIT HRV
+  // 41 gegen 40 hatte — die Lücke kam allein von der fehlenden HRV.
+  //
+  // Ersatz-Zweig: dieselben Kennzahlen, aber die verbleibenden zwei Signale
+  // dürfen auch nach OBEN wirken (ein Ruhepuls unter der eigenen Baseline ist
+  // ein Erholungssignal, ausgeschlafene Nächte gleichen die Schuld aus) und
+  // tragen die volle Skala, die sich sonst HRV und sie teilen.
+  const hrvVerfuegbar = hatHrv(today.hrv) || hrvBaseline.mean > 0;
+
+  let roh: number;
+  if (hrvVerfuegbar) {
+    // Unverändert — mit HRV bleibt die Bewertung exakt wie bisher.
+    roh = 50 + (hrvZ ?? 0) * 20 - Math.max(0, rhrZ ?? 0) * 15 - sleepDebtProTag * 12;
+  } else {
+    // Ruhepuls zweiseitig (unter Baseline = Bonus) und mit dem Gewicht, das
+    // sich sonst HRV und Ruhepuls teilen. Schlaf als Bilanz statt reiner
+    // Schuld: wer im Schnitt über dem Ziel liegt, holt auf.
+    const schlafBilanzProTag =
+      sleepWindow.length > 0
+        ? sleepWindow.reduce((s, d) => s + ((d.sleepHours ?? 0) - SLEEP_TARGET_HOURS), 0) / sleepWindow.length
+        : 0;
+    // Beide Ausschläge begrenzt: ohne HRV hängt alles an zwei Signalen, ein
+    // einzelner Ausreisser darf den Score nicht allein tragen.
+    roh = 50 - clamp(rhrZ ?? 0, -1.5, 2) * 25 + clamp(schlafBilanzProTag, -3, 2) * 12;
+  }
+
+  const score = Math.round(clamp(roh, 0, 100));
   const status: TrainingReadiness["status"] = score < 20 ? "REST" : score < 45 ? "LOW" : score < 70 ? "MODERATE" : "READY";
 
   return {
     score,
     status,
-    hrv: today.hrv,
+    hrv: hatHrv(today.hrv) ? today.hrv : null,
     hrvZScore: hrvZ != null ? Math.round(hrvZ * 10) / 10 : null,
     restingHr: today.restingHr,
     rhrZScore: rhrZ != null ? Math.round(rhrZ * 10) / 10 : null,
     sleepDebtMinutes: Math.round(sleepDebtHours * 60),
     sleepDebtDays: sleepWindow.length,
     asOfDate: today.date,
+    ohneHrv: !hrvVerfuegbar,
   };
 }
 
