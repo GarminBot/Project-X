@@ -5,9 +5,11 @@ import { useEffect, useState } from "react";
 // Macht sichtbar, ob die automatische Hintergrund-Prüfung tatsächlich läuft.
 // Hintergrund: der Nutzer meldete, eine Trainings-Rückmeldung käme nur, wenn
 // er das Dashboard selbst öffnet — ob der externe Cron-Aufruf überhaupt
-// ankommt, war von aussen gar nicht erkennbar. Der Zeitstempel wird
-// ausschliesslich von app/api/cron/activity-check gesetzt, nie von einem
-// Seitenaufruf.
+// ankommt, war von aussen gar nicht erkennbar. Der Zeitstempel kommt vom
+// Cron-Endpunkt ODER vom Nachhol-Sync in lib/proactive.ts (der bei jedem
+// Öffnen der App und jeder Telegram-Nachricht greift, sobald die Daten älter
+// als 25 Minuten sind) — er misst also die Frische der Hintergrund-Pipeline
+// als Ganzes, nicht nur den externen Auslöser.
 //
 // Bewusst als Client-Komponente: "vor wie vielen Minuten" hängt von der
 // aktuellen Uhrzeit ab und gehört damit nicht ins Server-Rendering (dort wäre
@@ -57,9 +59,12 @@ export default function BackgroundCheckStatus({ lastCheckAtIso }: { lastCheckAtI
         </p>
       ) : (
         <p className="mt-1 text-zinc-700 dark:text-zinc-300">
-          Zuletzt vor {minutesAgo} Minuten — erwartet wären höchstens 10. Der automatische Aufruf kommt
-          also gerade nicht durch (GitHub-Actions-Secrets oder{" "}
-          <code className="rounded bg-surface px-1">CRON_SECRET</code> auf Vercel prüfen).
+          Zuletzt vor {minutesAgo} Minuten — erwartet wären höchstens 10. GitHub Actions lässt seinen
+          Zeitplan gerade aus (das passiert dort leider immer wieder). Dein Besuch eben hat den Sync
+          bereits nachgeholt; für einen garantierten Takt auch ganz ohne Besuche: einen kostenlosen
+          externen Cron-Dienst (z.B. cron-job.org) auf{" "}
+          <code className="rounded bg-surface px-1">/api/cron/activity-check?secret=…</code> zeigen
+          lassen — Anleitung in DEPLOYMENT.md, Abschnitt &quot;Garantierter Hintergrund-Takt&quot;.
         </p>
       )}
     </div>

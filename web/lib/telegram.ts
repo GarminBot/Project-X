@@ -19,6 +19,7 @@
 // Zahl nennt.
 
 import { askCoach, tryLinkCode } from "./chatbot";
+import { dispatchProactiveCheck } from "./proactive";
 import {
   clearPendingMealCalibration,
   getAthleteProfile,
@@ -162,6 +163,19 @@ export async function handleTelegramUpdate(update: TgUpdate) {
   }
 
   const userId = await getUserIdByExternalId("telegram", String(chatId));
+  if (userId) {
+    // Jede eingehende Nachricht ist ein Lebenszeichen des Athleten — und damit
+    // die Gelegenheit, einen liegengebliebenen Hintergrund-Sync nachzuholen
+    // (die Faelligkeits-/Frischepruefung liegt in runDueProactiveWork, hier
+    // wird nur angestossen). try/catch, weil dieselbe Funktion auch vom
+    // lokalen Polling-Bot (npm run bot) ohne Request-Kontext laeuft — dort
+    // gibt es kein after() und der Anstoss entfaellt einfach.
+    try {
+      dispatchProactiveCheck(userId);
+    } catch {
+      // ausserhalb eines Request-Kontexts: bewusst still
+    }
+  }
   if (!userId) {
     if (text || (msg.photo && msg.photo.length > 0)) {
       await sendMessage(

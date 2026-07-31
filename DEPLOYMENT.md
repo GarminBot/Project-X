@@ -139,6 +139,26 @@ das schon gesetzt ist.
 4. Jede Person aktiviert das Briefing selbst auf `/profil` (Checkbox + Wunschuhrzeit) — vorausgesetzt,
    sie hat Telegram oder WhatsApp verbunden.
 
+## 13. Garantierter Hintergrund-Takt (empfohlen, 2 Minuten)
+
+GitHub Actions führt Zeitpläne nur **best effort** aus — bei Last werden Läufe verschoben oder ganz
+ausgelassen (live belegt: 46 Minuten Lücke bei 10-Minuten-Takt). Die Workflows sind inzwischen
+redundant aufgesetzt (zwei unabhängige Zeitpläne, abseits der überlaufenen Minute 0, mit
+Wiederholversuchen), und die App holt bei jedem Öffnen und jeder Telegram-Nachricht einen
+liegengebliebenen Sync selbst nach — aber für Zeiten ganz ohne Besuche ist ein externer
+Cron-Dienst die einzige harte Garantie:
+
+1. Kostenloses Konto bei [cron-job.org](https://cron-job.org) anlegen (Alternative: UptimeRobot,
+   dort als "HTTP-Monitor" alle 5 Minuten).
+2. Neuen Cronjob anlegen mit der URL
+   `https://<deine-Domain>/api/cron/activity-check?secret=<CRON_SECRET>`
+   (das `?secret=` akzeptiert der Endpunkt genau für solche Dienste, die keine Header setzen können)
+   — Intervall **alle 10 Minuten**.
+3. Fertig. Der Server drosselt selbst (höchstens ein echter Sync pro Verbindung alle 4 Minuten),
+   Doppel-Auslöser durch GitHub Actions + externen Dienst sind also unbedenklich.
+4. Kontrolle: `/verbindungen` → "Automatische Prüfung im Hintergrund" sollte dauerhaft grün sein
+   ("zuletzt vor ≤10 Minuten").
+
 ## Mehrbenutzer-Test
 
 Sobald Schritte 1–4 erledigt sind, ist die App bereit für mehrere Personen:

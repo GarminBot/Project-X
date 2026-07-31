@@ -13,14 +13,26 @@ name: Morgen-Briefing
 
 on:
   schedule:
-    - cron: "0 * * * *"
+    # Minute 12 statt 0: zur vollen Stunde ist GitHubs Scheduler am
+    # überlaufensten und lässt dort am ehesten Läufe aus (siehe
+    # activity-check.yml).
+    - cron: "12 * * * *"
   workflow_dispatch: {}
 
 jobs:
   trigger:
     runs-on: ubuntu-latest
     steps:
+      # Erst syncen, dann entscheiden: das Briefing hängt an frischen
+      # Schlafdaten — und dieser Ping ist zugleich eine weitere unabhängige
+      # Chance pro Stunde, falls activity-check.yml gerade ausgelassen wird.
+      - name: Vorher Aktivitäts-Check anstossen (best effort)
+        run: |
+          curl -fsS --retry 2 --retry-delay 5 --retry-all-errors --max-time 55 \
+            -X GET "${{ secrets.APP_URL }}/api/cron/activity-check" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" || true
       - name: Morgen-Briefing-Endpunkt aufrufen
         run: |
-          curl -fsS -X GET "${{ secrets.APP_URL }}/api/cron/morning-briefing" \
+          curl -fsS --retry 4 --retry-delay 10 --retry-all-errors --max-time 55 \
+            -X GET "${{ secrets.APP_URL }}/api/cron/morning-briefing" \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

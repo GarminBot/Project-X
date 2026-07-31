@@ -36,7 +36,14 @@ import { currentHourZurich, todayIsoZurich } from "./time";
 const NUTRITION_CHECK_HOUR = 18;
 // Spätestens nach dieser Zeit ohne Hintergrund-Lauf holt ein Seitenaufruf den
 // Sync selbst nach. Vom Nutzer gefordert: "mindestens alle 60 Minuten".
-const MAX_SYNC_GAP_MS = 60 * 60 * 1000;
+// Anspruch des Nutzers: die Daten sollen NIE aelter als 30 Minuten sein,
+// solange Garmin nur per Abruf geht (kein Webhook auf der inoffiziellen
+// Anbindung). 25 Minuten Schwelle heisst: JEDER Beruehrungspunkt (Dashboard,
+// /coach, Telegram-Nachricht, WHOOP-Event) heilt eine Luecke, BEVOR sie die
+// 30 Minuten reisst. Vorher lag die Schwelle bei 60 Minuten — der live
+// gemeldete Fall (46 Minuten alt, App geoeffnet, trotzdem kein Sync) fiel
+// genau in dieses Loch.
+const MAX_SYNC_GAP_MS = 25 * 60 * 1000;
 
 function stundeAus(value: string | null | undefined): number | null {
   const raw = (value ?? "").trim();

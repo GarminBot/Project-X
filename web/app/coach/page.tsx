@@ -1,5 +1,6 @@
 import CoachChat from "@/components/CoachChat";
 import { requireExistingUser } from "@/lib/auth";
+import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getAthleteProfile, getCoachMessages } from "@/lib/repo";
 
 export const metadata = { title: "Coach — AI-Coach" };
@@ -10,6 +11,9 @@ export default async function CoachPage({
   searchParams: Promise<{ prefill?: string }>;
 }) {
   const user = await requireExistingUser();
+  // Wie auf dem Dashboard: jeder Besuch holt einen liegengebliebenen
+  // Hintergrund-Sync nach (eigene Invocation, blockiert das Rendern nicht).
+  dispatchProactiveCheck(user.sub);
   const [profile, history, { prefill }] = await Promise.all([
     getAthleteProfile(user.sub),
     getCoachMessages(user.sub),

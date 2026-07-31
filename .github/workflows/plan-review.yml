@@ -18,7 +18,8 @@ name: Planpflege
 
 on:
   schedule:
-    - cron: "0 */4 * * *"
+    # Minute 21 statt 0 — siehe activity-check.yml zur Scheduler-Last.
+    - cron: "21 */4 * * *"
   workflow_dispatch: {}
 
 jobs:
@@ -27,5 +28,6 @@ jobs:
     steps:
       - name: Planpflege-Endpunkt aufrufen
         run: |
-          curl -fsS -X GET "${{ secrets.APP_URL }}/api/cron/plan-review" \
+          curl -fsS --retry 4 --retry-delay 10 --retry-all-errors --max-time 55 \
+            -X GET "${{ secrets.APP_URL }}/api/cron/plan-review" \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
