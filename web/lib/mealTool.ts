@@ -13,13 +13,14 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
+import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { addMeal, deleteMeal, getMealsForDay, updateMeal } from "./repo";
 import { todayRangeZurich } from "./time";
 
 export const MEAL_LOG_TOOL: Anthropic.Tool = {
   name: "log_meal",
   description:
-    "Mahlzeit erfassen, korrigieren oder loeschen, die der Athlet im Gespraech erwaehnt (Essen, Trinken, Kalorien, Naehrwerte). Naehrwerte selbst schaetzen.",
+    "Mahlzeit erfassen, korrigieren oder loeschen, die der Athlet im Gespraech erwaehnt. Bei 'add': die Mahlzeit in Zutaten zerlegen (Menge in Gramm + englischer Suchbegriff) — die Naehrwerte rechnet dann die USDA-Datenbank.",
   input_schema: {
     type: "object",
     properties: {
@@ -32,7 +33,8 @@ export const MEAL_LOG_TOOL: Anthropic.Tool = {
             action: { type: "string", enum: ["add", "update", "delete"] },
             id: { type: "string", description: "Nur bei 'update'/'delete': die id der Mahlzeit aus dem Ernährungs-Block." },
             dish: { type: "string", description: "Was gegessen wurde, inkl. Menge — z.B. 'Spaghetti Bolognese, 2 Teller'." },
-            calories: { type: "integer", description: "Geschätzte Kalorien gesamt (kcal)." },
+            zutaten: ZUTATEN_SCHEMA,
+            calories: { type: "integer", description: "Geschätzte Kalorien gesamt (kcal) — Rückfallebene, falls die Nährwertdatenbank nichts findet." },
             carbs: { type: "integer", description: "Geschätzte Kohlenhydrate gesamt (g)." },
             protein: { type: "integer", description: "Geschätztes Protein gesamt (g)." },
             fat: { type: "integer", description: "Geschätztes Fett gesamt (g)." },
@@ -64,6 +66,7 @@ type Operation = {
   action?: "add" | "update" | "delete";
   id?: string;
   dish?: string;
+  zutaten?: Zutat[];
   calories?: number;
   carbs?: number;
   protein?: number;
@@ -123,10 +126,27 @@ export async function executeMealTool(userId: string, input: MealToolInput): Pro
       results.push("'add' ohne Beschreibung übersprungen.");
       continue;
     }
+    // Nährwerte aus der Datenbank rechnen, wenn eine Zutatenliste vorliegt —
+    // dieselbe Logik wie bei der Foto-Analyse (lib/foodDb.ts). Ohne Liste oder
+    // ohne Treffer bleibt es bei der Schätzung des Modells.
+    let werte = { calories: num(op.calories), carbs: num(op.carbs), protein: num(op.protein), fat: num(op.fat) };
+    let quelle = "";
+    if (op.zutaten && op.zutaten.length > 0) {
+      try {
+        const b = await berechneNaehrwerte(op.zutaten);
+        if (b.ausDatenbank > 0) {
+          werte = { calories: b.calories, carbs: b.carbs, protein: b.protein, fat: b.fat };
+          quelle = ` (${b.ausDatenbank}/${b.gesamt} Zutaten aus der Nährwertdatenbank)`;
+        }
+      } catch (err) {
+        console.error("log_meal: Nährwertberechnung fehlgeschlagen, nutze Schätzung:", err);
+      }
+    }
+
     // Ohne jeden Nährwert wäre der Eintrag für die Bilanz wertlos — dann
     // lieber ehrlich melden, statt eine Null-Mahlzeit zu speichern, die die
     // Tagessumme scheinbar bestätigt.
-    if (num(op.calories) === 0 && num(op.carbs) === 0 && num(op.protein) === 0 && num(op.fat) === 0) {
+    if (werte.calories === 0 && werte.carbs === 0 && werte.protein === 0 && werte.fat === 0) {
       results.push(`"${dish}": keine Nährwerte geschätzt — nicht gespeichert. Schätze Kalorien und Makros und ruf das Tool erneut auf.`);
       continue;
     }
@@ -138,17 +158,17 @@ export async function executeMealTool(userId: string, input: MealToolInput): Pro
       userId,
       {
         dish,
-        calories: num(op.calories),
-        carbs: num(op.carbs),
-        protein: num(op.protein),
-        fat: num(op.fat),
+        calories: werte.calories,
+        carbs: werte.carbs,
+        protein: werte.protein,
+        fat: werte.fat,
         verdict: op.note?.trim() || "Aus dem Gespräch erfasst.",
         tip: op.assumption?.trim() || "Schätzung aus deiner Beschreibung — sag Bescheid, wenn die Portion anders war.",
       },
       createdAt,
     );
     results.push(
-      `"${dish}" erfasst (${num(op.calories)} kcal, ${num(op.carbs)} g KH, ${num(op.protein)} g Protein, ${num(op.fat)} g Fett), id ${id.slice(0, 8)}.`,
+      `"${dish}" erfasst (${werte.calories} kcal, ${werte.carbs} g KH, ${werte.protein} g Protein, ${werte.fat} g Fett)${quelle}, id ${id.slice(0, 8)}.`,
     );
   }
 

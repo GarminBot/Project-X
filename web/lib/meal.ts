@@ -12,6 +12,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { nutritionSections } from "./frameworkDoc";
 import { getActivePlan } from "./plan";
 import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces } from "./repo";
@@ -19,6 +20,8 @@ import { todayRangeZurich } from "./time";
 
 export type MealAnalysis = {
   dish: string;
+  /** Woher die Werte kommen — eine Zeile pro Zutat, fuer die ehrliche Anzeige. */
+  herkunft?: string[];
   calories: number;
   protein: number;
   carbs: number;
@@ -32,10 +35,14 @@ const MEAL_SCHEMA = {
   type: "object",
   properties: {
     dish: { type: "string", description: "Kurzer Name des Gerichts auf Deutsch" },
-    calories: { type: "integer", description: "Geschätzte Kalorien (kcal)" },
-    protein: { type: "integer", description: "Protein in Gramm" },
-    carbs: { type: "integer", description: "Kohlenhydrate in Gramm" },
-    fat: { type: "integer", description: "Fett in Gramm" },
+    // Die Nährwerte werden aus DIESER Liste gerechnet (lib/foodDb.ts), nicht
+    // aus den calories/protein/... unten — die bleiben als Rückfallebene, wenn
+    // kein USDA-Key gesetzt ist oder die Datenbank nicht antwortet.
+    zutaten: ZUTATEN_SCHEMA,
+    calories: { type: "integer", description: "Geschätzte Gesamtkalorien (kcal) — Rückfallebene, falls die Nährwertdatenbank nicht erreichbar ist." },
+    protein: { type: "integer", description: "Protein in Gramm (Rückfallebene)" },
+    carbs: { type: "integer", description: "Kohlenhydrate in Gramm (Rückfallebene)" },
+    fat: { type: "integer", description: "Fett in Gramm (Rückfallebene)" },
     verdict: {
       type: "string",
       description: "1-2 Sätze: Wie gut passt das Essen zum heutigen Training des Athleten?",
@@ -45,7 +52,7 @@ const MEAL_SCHEMA = {
       description: "Ein konkreter Tipp: was ergänzen oder weglassen, bezogen auf den Trainingsbedarf",
     },
   },
-  required: ["dish", "calories", "protein", "carbs", "fat", "verdict", "tip"],
+  required: ["dish", "zutaten", "calories", "protein", "carbs", "fat", "verdict", "tip"],
   additionalProperties: false,
 } as const;
 
@@ -102,7 +109,11 @@ export async function analyzeMealPhoto(
       {
         type: "text",
         text:
-          "Du bist Sporternährungsberater. Analysiere Essensfotos: schätze Nährwerte realistisch und beurteile das Essen im Kontext von Trainingszyklus, Wettkampfnähe und Peri-Workout-Timing des Athleten. Deutsch, per Du, konkret statt belehrend.\n\n" +
+          "Du bist Sporternährungsberater. Analysiere Essensfotos und beurteile das Essen im Kontext von Trainingszyklus, Wettkampfnähe und Peri-Workout-Timing des Athleten. Deutsch, per Du, konkret statt belehrend.\n\n" +
+          // Die eigentliche Rechenarbeit macht die USDA-Naehrwertdatenbank
+          // (lib/foodDb.ts) — das Modell liefert dafuer nur, was es am besten
+          // kann: erkennen, WAS auf dem Teller liegt und WIE VIEL davon.
+          "WICHTIG — deine Hauptaufgabe ist das ERKENNEN, nicht das Rechnen: Zerlege die Mahlzeit in ihre Bestandteile und schaetze pro Bestandteil die Menge in Gramm. Gib zu jedem einen praezisen ENGLISCHEN Suchbegriff fuer die USDA-Naehrwertdatenbank an (generisch, kein Markenname) sowie deine eigene Naehrwertschaetzung pro 100 g. Aus dieser Liste werden die tatsaechlichen Werte berechnet; deine Schaetzung dient als Plausibilitaetspruefung und als Rueckfallebene.\n\n" +
           // Die Referenz-Abschnitte im VOLLTEXT statt eines Verweises auf sie:
           // vorher stand hier "siehe Framework-Kontext: Abschnitte 12-14" —
           // die dort aber gar nicht enthalten waren (buildAthleteContext
@@ -133,7 +144,31 @@ export async function analyzeMealPhoto(
   }
 
   const text = response.content.find((b) => b.type === "text")?.text ?? "{}";
-  const analysis = JSON.parse(text) as MealAnalysis;
+  const roh = JSON.parse(text) as MealAnalysis & { zutaten?: Zutat[] };
+
+  // Nährwerte aus der Datenbank rechnen statt schätzen lassen. Scheitert das
+  // (kein Key, Datenbank nicht erreichbar, Lebensmittel unauffindbar), bleiben
+  // die vom Modell geschätzten Werte stehen — pro Zutat einzeln, siehe
+  // lib/foodDb.ts.
+  const analysis: MealAnalysis = { ...roh };
+  if (roh.zutaten && roh.zutaten.length > 0) {
+    try {
+      const berechnet = await berechneNaehrwerte(roh.zutaten);
+      // Nur übernehmen, wenn wenigstens eine Zutat aus der Datenbank kam —
+      // sonst wäre es dieselbe Schätzung, nur umgerechnet und dadurch
+      // fälschlich als "berechnet" ausgewiesen.
+      if (berechnet.ausDatenbank > 0) {
+        analysis.calories = berechnet.calories;
+        analysis.protein = berechnet.protein;
+        analysis.carbs = berechnet.carbs;
+        analysis.fat = berechnet.fat;
+      }
+      analysis.herkunft = berechnet.herkunft;
+    } catch (err) {
+      console.error("Nährwertberechnung fehlgeschlagen, nutze Schätzung:", err);
+    }
+  }
+
   await addMeal(userId, analysis);
   return analysis;
 }

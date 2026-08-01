@@ -47,6 +47,7 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `SESSION_SECRET` | Neu generieren: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `ENCRYPTION_KEY` | Gleich generieren wie `SESSION_SECRET`, aber **anderer** Wert |
 | `ANTHROPIC_API_KEY` | Dein Claude API-Key |
+| `USDA_API_KEY` | Nährwert-Datenbank für die Essensfoto-Analyse (optional, kostenlos — siehe Schritt 12b) |
 
 Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Telegram/WhatsApp) folgen in
 den Schritten weiter unten — ohne sie läuft die App bereits (Login,
@@ -138,6 +139,33 @@ das schon gesetzt ist.
    Wunschzeiten pro Nutzer (`/profil`) damit nur ungefähr. Für minutengenaue Zustellung GitHub Actions nutzen.
 4. Jede Person aktiviert das Briefing selbst auf `/profil` (Checkbox + Wunschuhrzeit) — vorausgesetzt,
    sie hat Telegram oder WhatsApp verbunden.
+
+## 12b. Genaue Nährwerte (USDA-Datenbank, 1 Minute, kostenlos)
+
+Beim Essensfoto erkennt Claude, WAS auf dem Teller liegt und WIE VIEL — die
+Nährwerte rechnet dann eine echte Lebensmittel-Datenbank statt sie zu schätzen.
+
+**Warum nicht Cronometer:** Cronometer hat für Endnutzer keine öffentliche API
+(live geprüft: 404). Die Genauigkeit, um die es geht, kommt ohnehin von der
+Datenbank dahinter — **USDA FoodData Central**, dieselbe Quelle, aus der auch
+Cronometer den Grossteil seiner Werte bezieht. Die ist offiziell, öffentlich
+und kostenlos.
+
+1. API-Key holen: [fdc.nal.usda.gov/api-key-signup](https://fdc.nal.usda.gov/api-key-signup.html) —
+   Name + E-Mail, der Key kommt sofort per Mail. Kein Konto, keine Kosten,
+   1000 Anfragen pro Stunde.
+2. Als `USDA_API_KEY` in Vercel eintragen (und lokal in `web/.env.local`), neu deployen.
+3. Fertig. **Ohne Key funktioniert alles weiter** — dann bleibt es bei Claudes
+   Schätzung, wie bisher. Der Key macht die Werte nur genauer.
+
+**Wie die Genauigkeit abgesichert ist:** Die USDA-Suche versteht nur Englisch und
+liefert manchmal plausibel aussehenden Unsinn ("spaghetti cooked" → *Spaghetti­kürbis*,
+49 statt 158 kcal). Deshalb liefert Claude zu jeder Zutat auch seine eigene
+Schätzung, und es wird unter mehreren Datenbank-Kandidaten der genommen, der
+dazu passt — passt keiner, gewinnt die Schätzung. Die Datenbank kann das
+Ergebnis also nur verbessern, nie verschlechtern. Auf /ernaehrung steht unter
+jeder Analyse aufklappbar, welche Zutat aus der Datenbank kam und welche
+geschätzt ist.
 
 ## 13. Garantierter Hintergrund-Takt (empfohlen, 2 Minuten)
 

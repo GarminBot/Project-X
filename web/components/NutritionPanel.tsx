@@ -147,6 +147,19 @@ function PhotoTab() {
           <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
             💡 {result.tip}
           </div>
+          {/* Ehrlich zeigen, welche Werte aus der Nährwertdatenbank kommen und
+              welche geschätzt sind — sonst wirkt eine Schätzung so sicher wie
+              ein Datenbankwert. */}
+          {result.herkunft && result.herkunft.length > 0 && (
+            <details className="text-xs text-zinc-500">
+              <summary className="cursor-pointer hover:text-brand">Woher kommen diese Werte?</summary>
+              <ul className="mt-2 space-y-1">
+                {result.herkunft.map((h, i) => (
+                  <li key={i}>· {h}</li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       )}
     </div>
