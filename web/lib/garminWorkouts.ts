@@ -365,7 +365,18 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   );
   if (eligible.length === 0) return;
 
-  const restored = await restoreGarminSession(userId);
+  // restoreGarminSession kann bei kaputten/unvollständigen Tokens auch
+  // WERFEN statt {error} zu liefern (z.B. GarminSessionExpiredError, wenn gar
+  // kein Refresh-Token vorliegt) — ohne das catch blieben die Einheiten dann
+  // stumm auf "pending_approval" statt sichtbar auf "push_failed".
+  let restored: Awaited<ReturnType<typeof restoreGarminSession>>;
+  try {
+    restored = await restoreGarminSession(userId);
+  } catch (err) {
+    restored = {
+      error: `Garmin-Sitzung nicht wiederherstellbar: ${err instanceof Error ? err.message : "unbekannter Fehler"} — bitte auf /verbindungen neu verbinden.`,
+    };
+  }
   if ("error" in restored) {
     for (const w of eligible) {
       await updateWatchPushResult(w.id, { watchStatus: "push_failed", watchPushError: restored.error });

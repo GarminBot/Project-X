@@ -615,9 +615,18 @@ export function deferPlanRegeneration(userId: string, source: string, forcePush 
 // Grundmuster trägt, ist inzwischen belegt: bei der letzten Messung lief die
 // angestossene Invocation nachweislich 58 Sekunden weiter, lange nachdem der
 // auslösende Fetch abgebrochen war.
+// Stoesst den Uhr-Abgleich in einer EIGENEN Invocation an (Session-31-Muster:
+// 10-20 Garmin-Requests plus Struktur-Erzeugung gehoeren nie ins Zeitbudget
+// des Ausloesers). Kurzes Warte-Timeout: der Request ist nach dem
+// Verbindungsaufbau draussen, die Ziel-Invocation arbeitet weiter.
+export function dispatchWatchSync(userId: string): Promise<void> {
+  return dispatchInternal(userId, { mode: "watch" }, 4_000);
+}
+
 function dispatchInternal(
   userId: string,
   payload: { source?: string; forcePush?: boolean; mode?: "plan" | "watch" },
+  timeoutMs = 10_000,
 ): Promise<void> {
   const appUrl =
     process.env.APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
@@ -626,7 +635,7 @@ function dispatchInternal(
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CRON_SECRET}` },
     body: JSON.stringify({ userId, ...payload }),
     cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(timeoutMs),
   }).then(
     () => undefined,
     (err) => {

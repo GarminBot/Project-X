@@ -1234,6 +1234,30 @@ export async function markConnectionSynced(userId: string, provider: ConnectionP
 // Freigabe auf /plan warten (siehe lib/garminWorkouts.ts, /verbindungen).
 // Liegt in connections.meta statt einer eigenen Spalte — analog zu anderen
 // provider-spezifischen Zusatzfeldern (z.B. Telegram/WhatsApp-Linkdaten).
+// Gibt es uhr-taugliche Einheiten im genauen 7-Tage-Fenster, die auf ihren
+// Push warten? Speist das Aufhol-Netz in lib/proactive.ts — bewusst NUR
+// "pending_approval" (nicht "push_failed"): ein dauerhaft scheiternder Push
+// darf nicht alle 10 Minuten einen neuen Garmin-Login-Versuch ausloesen
+// (inoffizielle Schnittstelle, Anti-Bot-Systeme).
+export async function hasPendingWatchWorkouts(userId: string): Promise<boolean> {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const end = new Date(Date.parse(today + "T12:00:00Z") + 6 * 86_400_000).toISOString().slice(0, 10);
+  const [row] = await db
+    .select({ id: plannedWorkouts.id })
+    .from(plannedWorkouts)
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        eq(plannedWorkouts.watchEligible, true),
+        eq(plannedWorkouts.watchStatus, "pending_approval"),
+        gte(plannedWorkouts.date, today),
+        lte(plannedWorkouts.date, end),
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
 export async function getGarminAutoPush(userId: string): Promise<boolean> {
   const conn = await getConnection(userId, "garmin");
   const meta = (conn?.meta as Record<string, unknown> | null) ?? null;

@@ -29,13 +29,15 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import type { WatchSport, WatchStep } from "@/db/schema";
 import { removeWorkoutFromWatch } from "./garminWorkouts";
+import { dispatchWatchSync } from "./plan";
 import {
   deletePlannedWorkoutByDate,
+  getGarminAutoPush,
   getPlannedWorkoutByDate,
   markPlannedWorkoutOutcome,
   setPlannedWorkout,
 } from "./repo";
-import { todayIsoZurich, weekdayShortZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 
 export const PLAN_EDIT_TOOL: Anthropic.Tool = {
@@ -110,6 +112,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
 
   const results: string[] = [];
+  // Wird nach der Schleife ausgewertet: mindestens eine uhr-taugliche
+  // Einheit im 7-Tage-Fenster gesetzt -> Auto-Push anstossen (falls aktiv).
+  let uhrPushFaellig = false;
 
   for (const op of operations) {
     const date = op.date?.trim();
@@ -206,10 +211,28 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       } else {
         results.push(`${date}: "${op.title.trim()}" gesetzt${eligible ? " (bereit für die Uhr)" : ""}.`);
       }
+      if (eligible && date <= shiftIsoDate(todayIsoZurich(), 6)) uhrPushFaellig = true;
       continue;
     }
 
     results.push(`${date}: unbekannte Aktion "${op.action}" — übersprungen.`);
+  }
+
+  // DER GEMELDETE FEHLER: "Aktivitäten automatisch auf die Uhr laden ist
+  // aktiv, aber ich muss immer noch manuell hochladen." Auto-Push feuerte
+  // bisher NUR nach einer vollen Plan-Regenerierung — dieses Werkzeug ist
+  // aber seit Session 25 der Standardweg für Planänderungen und liess jede
+  // Einheit auf "Bereit für die Uhr" stehen. Jetzt: eigener Anstoss in einer
+  // eigenen Invocation (Session-31-Muster), nur fürs genaue 7-Tage-Fenster.
+  if (uhrPushFaellig) {
+    try {
+      if (await getGarminAutoPush(userId)) {
+        await dispatchWatchSync(userId);
+        results.push("Auto-Push aktiv: die Einheiten gehen jetzt im Hintergrund auf die Uhr.");
+      }
+    } catch (err) {
+      console.error(`edit_planned_workouts: Auto-Push-Anstoss fehlgeschlagen für ${userId}:`, err);
+    }
   }
 
   revalidatePath("/");

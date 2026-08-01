@@ -17,6 +17,7 @@
 import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { sendMorningBriefing } from "./briefing";
+import { dispatchWatchSync } from "./plan";
 import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
 import { pruefeAufwachen } from "./engines/wake";
@@ -25,8 +26,10 @@ import { loadAthleteState, type AthleteState } from "./engines/state";
 import {
   claimNotification,
   getAthleteProfile,
+  getGarminAutoPush,
   getHealthMetricForDate,
   hasEverReportedSleep,
+  hasPendingWatchWorkouts,
   markNutritionCheckSent,
   releaseNotification,
   updateAthleteProfile,
@@ -110,6 +113,20 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     }
   } catch (err) {
     console.error(`Nachhol-Sync für ${userId} fehlgeschlagen:`, err);
+  }
+
+  // ── Aufhol-Netz fuer die Uhr ─────────────────────────────────────────────
+  // Bereitstehende Einheiten ("pending_approval") koennen liegenbleiben, wenn
+  // ihr Ausloeser den Push nie angestossen hat (live belegt: 7 Einheiten bei
+  // aktivem Auto-Push). Solange welche im 7-Tage-Fenster stehen und Auto-Push
+  // an ist, wird hier nachgeschoben — konvergiert von selbst: nach dem Lauf
+  // sind sie "pushed" oder "push_failed", beides triggert nicht erneut.
+  try {
+    if ((await hasPendingWatchWorkouts(userId)) && (await getGarminAutoPush(userId))) {
+      await dispatchWatchSync(userId);
+    }
+  } catch (err) {
+    console.error(`Uhr-Aufhol-Netz fuer ${userId} fehlgeschlagen:`, err);
   }
 
   // ── Tresor-Zustand: EINMAL laden, an alle weiterreichen ──────────────────
