@@ -1,0 +1,1 @@
+ALTER TABLE "meals" ADD COLUMN "source" text DEFAULT 'Foto' NOT NULL;

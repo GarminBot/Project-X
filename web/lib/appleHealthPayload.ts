@@ -1,0 +1,342 @@
+// Apple-Health-Payload einer Export-App lesen (Health Auto Export & Co.)
+//
+// WARUM DAS SO AUSSIEHT: HealthKit hat KEINE Web-API. Apple bietet weder
+// OAuth noch einen REST-Zugang — Gesundheitsdaten verlassen das iPhone nur,
+// wenn eine App AUF DEM GERAET sie verschickt (developer.apple.com/documentation/healthkit).
+// Ein serverseitiger "Apple-Health-Login" ist deshalb prinzipiell unmoeglich,
+// egal mit welchem Schluessel. Der einzige Weg ohne eigene iOS-App ist eine
+// fertige Export-App aus dem App Store, die im Hintergrund an eine frei
+// waehlbare URL postet. Diese Datei versteht deren Format, damit der Athlet
+// nur noch die Adresse einfuegen muss — kein Kurzbefehl, keine Feldzuordnung.
+//
+// FORMAT (Health Auto Export, "REST API"-Automation):
+//   { "data": { "metrics": [ { "name": "...", "units": "...", "data": [ ... ] } ],
+//               "workouts": [ ... ] } }
+// Jeder Datensatz traegt ein "date" ("yyyy-MM-dd" oder "yyyy-MM-dd HH:mm:ss Z")
+// und meist ein "qty"; Herzfrequenz nutzt Min/Avg/Max, Schlaf totalSleep/asleep.
+//
+// BEWUSST TOLERANT statt streng validiert: die exakten Bezeichner sind nicht
+// verbindlich dokumentiert, unterscheiden sich zwischen App-Versionen und
+// zwischen den konkurrierenden Export-Apps (Health Auto Export, Health Export
+// Pro, Health Data Export), und manche haengen die Einheit an den Namen
+// ("sleep_analysis_hr", "active_energy_kJ"). Erkannt wird deshalb ueber
+// Namens-Praefixe plus Einheiten-Umrechnung; alles Unbekannte wird nur
+// GEZAEHLT und zurueckgemeldet, nie als Fehler behandelt. Dieselbe Lektion wie
+// beim Garmin-SDK: ein zu strenges Schema laesst gute Tage mitscheitern.
+
+export type AppleHealthTag = {
+  date: string;
+  sleepHours: number | null;
+  sleepEndAt: Date | null;
+  restingHr: number | null;
+  hrv: number | null;
+  calories: number | null;
+  carbs: number | null;
+  protein: number | null;
+  fat: number | null;
+  weightKg: number | null;
+};
+
+export type AppleHealthWorkout = {
+  externalId: string;
+  name: string;
+  startedAt: Date;
+  durationMin: number;
+  distanceKm: number | null;
+  avgHr: number | null;
+};
+
+export type AppleHealthPayload = {
+  tage: AppleHealthTag[];
+  workouts: AppleHealthWorkout[];
+  /** Welche Metrik-Namen verwertet wurden — fuer die Rueckmeldung an den Athleten. */
+  erkannt: string[];
+  /** Mitgeschickt, aber fuer uns ohne Bedeutung. Kein Fehler, nur Information. */
+  ignoriert: string[];
+};
+
+/** Erkennt das Format, bevor der teure Teil laeuft. */
+export function istAppleHealthPayload(body: unknown): boolean {
+  const data = (body as { data?: unknown })?.data;
+  if (!data || typeof data !== "object") return false;
+  const d = data as Record<string, unknown>;
+  return Array.isArray(d.metrics) || Array.isArray(d.workouts);
+}
+
+// Namen vergleichbar machen: "Resting Heart Rate", "resting_heart_rate" und
+// "restingHeartRate" sind derselbe Wert.
+function normalisiere(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+type Ziel = "sleep" | "restingHr" | "hrv" | "calories" | "carbs" | "protein" | "fat" | "weight";
+
+// Praefixe statt exakter Gleichheit, weil manche Apps die Einheit anhaengen
+// ("sleep_analysis_hr" -> "sleepanalysishr"). Zusaetzlich gewinnt immer der
+// LAENGSTE Treffer, damit "heart_rate" nicht den Platz von
+// "resting_heart_rate" oder "heart_rate_variability" einnimmt.
+const ALIASE: Array<{ ziel: Ziel; praefix: string }> = [
+  { ziel: "sleep", praefix: "sleepanalysis" },
+  { ziel: "sleep", praefix: "timeasleep" },
+  { ziel: "sleep", praefix: "asleep" },
+  { ziel: "restingHr", praefix: "restingheartrate" },
+  { ziel: "hrv", praefix: "heartratevariability" },
+  { ziel: "hrv", praefix: "hrv" },
+  { ziel: "calories", praefix: "dietaryenergy" },
+  { ziel: "calories", praefix: "energyconsumed" },
+  { ziel: "calories", praefix: "caloriesconsumed" },
+  { ziel: "carbs", praefix: "carbohydrates" },
+  { ziel: "carbs", praefix: "dietarycarbohydrates" },
+  { ziel: "protein", praefix: "protein" },
+  { ziel: "protein", praefix: "dietaryprotein" },
+  { ziel: "fat", praefix: "totalfat" },
+  { ziel: "fat", praefix: "dietaryfattotal" },
+  { ziel: "fat", praefix: "dietaryfat" },
+  { ziel: "weight", praefix: "weightbodymass" },
+  { ziel: "weight", praefix: "bodymass" },
+];
+
+function ordneZu(name: string): Ziel | null {
+  const n = normalisiere(name);
+  let treffer: Ziel | null = null;
+  let laenge = 0;
+  for (const a of ALIASE) {
+    if (n.startsWith(a.praefix) && a.praefix.length > laenge) {
+      treffer = a.ziel;
+      laenge = a.praefix.length;
+    }
+  }
+  return treffer;
+}
+
+function zahl(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string") {
+    const n = Number(value.replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  // Manche Felder kommen als { qty, units } statt als blanke Zahl.
+  if (value && typeof value === "object") {
+    const q = (value as Record<string, unknown>).qty;
+    if (typeof q === "number" && Number.isFinite(q)) return q;
+  }
+  return null;
+}
+
+/** Erster Wert, der als Zahl lesbar ist — Feldnamen unterscheiden sich je App. */
+function ersteZahl(rec: Record<string, unknown>, keys: string[]): number | null {
+  for (const k of keys) {
+    const v = zahl(rec[k]);
+    if (v != null) return v;
+  }
+  return null;
+}
+
+function datumTeil(rec: Record<string, unknown>): string | null {
+  for (const k of ["date", "startDate", "start", "day"]) {
+    const raw = rec[k];
+    if (typeof raw !== "string") continue;
+    const m = raw.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+function datum(raw: unknown): Date | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  // "2026-08-01 07:12:33 +0200" ist kein ISO-String — Date.parse verdaut es je
+  // nach Laufzeit unterschiedlich. Deshalb vorher in ISO-Form bringen.
+  const iso = raw.trim().replace(" ", "T").replace(/\s*([+-]\d{2}):?(\d{2})$/, "$1:$2");
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+// Einheiten-Umrechnung auf unsere Zielgroessen. Die Apps liefern je nach
+// Geraeteeinstellung Minuten statt Stunden, kJ statt kcal oder Pfund statt kg.
+function inStunden(wert: number, units: string): number {
+  const u = normalisiere(units);
+  if (u.startsWith("min")) return wert / 60;
+  if (u === "s" || u.startsWith("sec")) return wert / 3600;
+  if (u.startsWith("ms")) return wert / 3_600_000;
+  return wert; // hr / h / hour / leer
+}
+
+function inKcal(wert: number, units: string): number {
+  const u = normalisiere(units);
+  return u.startsWith("kj") ? wert / 4.184 : wert;
+}
+
+function inKg(wert: number, units: string): number {
+  const u = normalisiere(units);
+  if (u.startsWith("lb")) return wert * 0.45359237;
+  if (u === "g") return wert / 1000;
+  return wert;
+}
+
+type Sammler = {
+  sleep: number[];
+  sleepEnd: Date[];
+  restingHr: number[];
+  hrv: number[];
+  calories: number[];
+  carbs: number[];
+  protein: number[];
+  fat: number[];
+  weight: number[];
+};
+
+function leererSammler(): Sammler {
+  return { sleep: [], sleepEnd: [], restingHr: [], hrv: [], calories: [], carbs: [], protein: [], fat: [], weight: [] };
+}
+
+const summe = (v: number[]): number | null => (v.length ? v.reduce((a, b) => a + b, 0) : null);
+const mittel = (v: number[]): number | null => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
+const runde = (v: number | null, stellen: number): number | null =>
+  v == null ? null : Math.round(v * 10 ** stellen) / 10 ** stellen;
+
+export function parseAppleHealthPayload(body: unknown): AppleHealthPayload {
+  const data = ((body as { data?: unknown })?.data ?? {}) as Record<string, unknown>;
+  const metrics = Array.isArray(data.metrics) ? data.metrics : [];
+  const proTag = new Map<string, Sammler>();
+  const erkannt = new Set<string>();
+  const ignoriert = new Set<string>();
+
+  for (const roh of metrics) {
+    if (!roh || typeof roh !== "object") continue;
+    const m = roh as Record<string, unknown>;
+    const name = typeof m.name === "string" ? m.name : "";
+    const units = typeof m.units === "string" ? m.units : "";
+    const ziel = name ? ordneZu(name) : null;
+    if (!ziel) {
+      if (name) ignoriert.add(name);
+      continue;
+    }
+    const records = Array.isArray(m.data) ? m.data : [];
+    let benutzt = false;
+
+    for (const r of records) {
+      if (!r || typeof r !== "object") continue;
+      const rec = r as Record<string, unknown>;
+      const tag = datumTeil(rec);
+      if (!tag) continue;
+      if (!proTag.has(tag)) proTag.set(tag, leererSammler());
+      const s = proTag.get(tag)!;
+
+      if (ziel === "sleep") {
+        // totalSleep/asleep sind die echte Schlafzeit; inBed waere die Bettzeit
+        // und wuerde den Wert systematisch zu hoch ansetzen — bewusst nicht.
+        const v = ersteZahl(rec, ["totalSleep", "asleep", "totalSleepTime", "qty", "value"]);
+        if (v != null && v > 0) {
+          s.sleep.push(inStunden(v, units));
+          benutzt = true;
+        }
+        // Nachtende: braucht die Aufwach-Erkennung des Morgengrusses
+        // (lib/engines/wake.ts) — ohne das faellt sie auf die aeltere
+        // Stabilitaets-Heuristik zurueck.
+        for (const k of ["sleepEnd", "sleepEndDate", "inBedEnd", "endDate", "end"]) {
+          const d = datum(rec[k]);
+          if (d) {
+            s.sleepEnd.push(d);
+            break;
+          }
+        }
+        continue;
+      }
+
+      const v = ersteZahl(rec, ["qty", "Avg", "avg", "value", "average"]);
+      if (v == null) continue;
+      benutzt = true;
+      if (ziel === "restingHr") s.restingHr.push(v);
+      else if (ziel === "hrv") s.hrv.push(v);
+      else if (ziel === "calories") s.calories.push(inKcal(v, units));
+      else if (ziel === "carbs") s.carbs.push(v);
+      else if (ziel === "protein") s.protein.push(v);
+      else if (ziel === "fat") s.fat.push(v);
+      else if (ziel === "weight") s.weight.push(inKg(v, units));
+    }
+
+    if (benutzt) erkannt.add(name);
+    else if (name) ignoriert.add(name);
+  }
+
+  const tage: AppleHealthTag[] = [...proTag.entries()]
+    .map(([date, s]) => ({
+      date,
+      // Schlaf und Naehrwerte summieren (mehrere Abschnitte bzw. Mahlzeiten
+      // pro Tag), Messwerte mitteln (mehrere Messungen desselben Werts).
+      sleepHours: runde(summe(s.sleep), 2),
+      sleepEndAt: s.sleepEnd.length ? new Date(Math.max(...s.sleepEnd.map((d) => d.getTime()))) : null,
+      restingHr: runde(mittel(s.restingHr), 0),
+      hrv: runde(mittel(s.hrv), 1),
+      calories: runde(summe(s.calories), 0),
+      carbs: runde(summe(s.carbs), 0),
+      protein: runde(summe(s.protein), 0),
+      fat: runde(summe(s.fat), 0),
+      weightKg: runde(mittel(s.weight), 1),
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  return { tage, workouts: parseWorkouts(data.workouts), erkannt: [...erkannt], ignoriert: [...ignoriert] };
+}
+
+// Trainings aus Apple Health (Apple Watch). Streng gefiltert: ohne
+// verwertbaren Start und positive Dauer wird uebersprungen statt geraten —
+// eine erfundene Aktivitaet verzerrt Trainingslast und Wochenbilanz.
+function parseWorkouts(roh: unknown): AppleHealthWorkout[] {
+  if (!Array.isArray(roh)) return [];
+  const out: AppleHealthWorkout[] = [];
+  for (const w of roh) {
+    if (!w || typeof w !== "object") continue;
+    const rec = w as Record<string, unknown>;
+    const start = datum(rec.start) ?? datum(rec.startDate);
+    if (!start) continue;
+    const ende = datum(rec.end) ?? datum(rec.endDate);
+
+    // Dauer bevorzugt aus Start/Ende: das ist eindeutig. Das duration-Feld
+    // allein ist es nicht (Sekunden bei der einen App, Minuten bei der
+    // naechsten) — deshalb nur als Rueckfallebene, mit Plausibilitaetsregel.
+    let durationMin: number | null = null;
+    if (ende && ende.getTime() > start.getTime()) {
+      durationMin = (ende.getTime() - start.getTime()) / 60000;
+    } else {
+      const d = ersteZahl(rec, ["duration"]);
+      if (d != null && d > 0) durationMin = d > 300 ? d / 60 : d;
+    }
+    if (durationMin == null || durationMin <= 0 || durationMin > 24 * 60) continue;
+
+    const name =
+      (typeof rec.name === "string" && rec.name.trim()) ||
+      (typeof rec.workoutActivityType === "string" && rec.workoutActivityType.trim()) ||
+      "Training";
+
+    const distRaw = rec.distance ?? rec.totalDistance;
+    let distanceKm = zahl(distRaw);
+    if (distanceKm != null) {
+      const einheit =
+        distRaw && typeof distRaw === "object" ? String((distRaw as Record<string, unknown>).units ?? "") : "";
+      const u = normalisiere(einheit);
+      if (u.startsWith("mi")) distanceKm *= 1.609344;
+      else if (u === "m") distanceKm /= 1000;
+      if (distanceKm <= 0) distanceKm = null;
+    }
+
+    const hrRaw = rec.avgHeartRate ?? rec.averageHeartRate ?? rec.heartRateAvg ?? rec.heartRate;
+    let avgHr = zahl(hrRaw);
+    if (avgHr == null && hrRaw && typeof hrRaw === "object") {
+      avgHr = ersteZahl(hrRaw as Record<string, unknown>, ["Avg", "avg", "average", "qty"]);
+    }
+    if (avgHr != null && (avgHr < 30 || avgHr > 230)) avgHr = null;
+
+    out.push({
+      // Startzeit + Name identifizieren die Einheit stabil ueber mehrere
+      // Uebertragungen hinweg — die Apps vergeben keine eigene ID.
+      externalId: `ah-${start.toISOString()}-${normalisiere(name).slice(0, 24)}`,
+      name,
+      startedAt: start,
+      durationMin: Math.round(durationMin),
+      distanceKm: runde(distanceKm, 2),
+      avgHr: runde(avgHr, 0),
+    });
+  }
+  return out;
+}

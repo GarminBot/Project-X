@@ -5,15 +5,26 @@
 //
 // Erwarteter Body: ein Objekt ODER {"items": [Objekt, ...]}, jedes Objekt:
 // { "date": "YYYY-MM-DD", "sleepHours"?: number, "restingHr"?: number,
-//   "hrv"?: number, "bodyBattery"?: number }
+//   "hrv"?: number, "bodyBattery"?: number,
+//   "calories"?: number, "carbs"?: number, "protein"?: number, "fat"?: number }
+//
+// Die vier Nährwerte sind der Weg, um eine Ernährungs-App wie CRONOMETER
+// anzubinden: Cronometer exportiert seine Tageswerte nach Apple Health
+// (Einstellung dort: More → Connect Apps & Devices → Apple Health), der
+// Kurzbefehl liest sie von dort und schickt sie hierher. Es sind TAGESSUMMEN,
+// keine Einzelmahlzeiten — deshalb landen sie über upsertDailyNutrition als
+// EIN Eintrag pro Tag, der die geschätzten Foto-/Chat-Einträge desselben
+// Tages in der Bilanz ersetzt statt sich zu ihnen zu addieren
+// (siehe lib/nutritionStore.ts).
 
 import { createHash } from "node:crypto";
-import { getUserIdByExternalId, upsertHealthMetrics } from "@/lib/repo";
+import { istAppleHealthPayload, parseAppleHealthPayload } from "@/lib/appleHealthPayload";
+import { getUserIdByExternalId, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
 // Zurich statt UTC: der iOS-Kurzbefehl laeuft oft frueh morgens. Zwischen
 // Mitternacht und 02 Uhr Sommerzeit lieferte das UTC-Datum den VORTAG — der
 // Schlafwert landete dann auf dem falschen Tag, und genau davon haengt die
 // Aufwach-Erkennung des Morgen-Briefings ab.
-import { todayIsoZurich } from "@/lib/time";
+import { dayRangeZurich, todayIsoZurich } from "@/lib/time";
 
 export const runtime = "nodejs";
 
@@ -42,6 +53,25 @@ function numberParam(url: URL, name: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+// Tagessumme aus einer Ernährungs-App (Cronometer). Nur speichern, wenn
+// wenigstens ein Wert dabei ist — ein Kurzbefehl, der nur Schlafdaten
+// schickt, soll keine Null-Bilanz anlegen, die die echte Bilanz überdeckt.
+async function speichereTagesbilanz(
+  userId: string,
+  date: string,
+  n: { calories: number | null; carbs: number | null; protein: number | null; fat: number | null },
+): Promise<boolean> {
+  if (n.calories == null && n.carbs == null && n.protein == null && n.fat == null) return false;
+  const { start, end } = dayRangeZurich(date);
+  await upsertDailyNutrition(userId, "Cronometer", start, end, {
+    calories: n.calories ?? 0,
+    carbs: n.carbs ?? 0,
+    protein: n.protein ?? 0,
+    fat: n.fat ?? 0,
+  });
+  return true;
+}
+
 // GET-Variante für die Kurzbefehle-Automatisierung: alle Werte als
 // Query-Parameter, kein Header, kein Body. Beispiel:
 //   .../ingest?token=XXX&date=2026-07-26&sleepHours=7.5&restingHr=48
@@ -65,7 +95,21 @@ export async function GET(req: Request) {
     hrv: numberParam(url, "hrv"),
     bodyBattery: numberParam(url, "bodyBattery"),
   };
-  if (item.sleepHours == null && item.restingHr == null && item.hrv == null && item.bodyBattery == null) {
+  const nutrition = {
+    calories: numberParam(url, "calories"),
+    carbs: numberParam(url, "carbs"),
+    protein: numberParam(url, "protein"),
+    fat: numberParam(url, "fat"),
+  };
+  const nutritionSaved = await speichereTagesbilanz(userId, date, nutrition);
+
+  if (
+    item.sleepHours == null &&
+    item.restingHr == null &&
+    item.hrv == null &&
+    item.bodyBattery == null &&
+    !nutritionSaved
+  ) {
     // BEWUSST kein Fehler: genau so sieht der erste Testlauf aus, wenn die
     // Platzhalter (SCHLAF/RUHEPULS/HRV) noch nicht durch Variablen ersetzt
     // sind. Der Nutzer soll dabei bestätigt bekommen, dass Adresse und Token
@@ -81,8 +125,16 @@ export async function GET(req: Request) {
     });
   }
 
-  await upsertHealthMetrics(userId, "Apple Health", [item]);
-  return Response.json({ ok: true, saved: 1, date, gespeichert: item });
+  const hatMesswert =
+    item.sleepHours != null || item.restingHr != null || item.hrv != null || item.bodyBattery != null;
+  if (hatMesswert) await upsertHealthMetrics(userId, "Apple Health", [item]);
+  return Response.json({
+    ok: true,
+    saved: (hatMesswert ? 1 : 0) + (nutritionSaved ? 1 : 0),
+    date,
+    gespeichert: item,
+    ...(nutritionSaved ? { ernaehrung: nutrition } : {}),
+  });
 }
 
 // Zahl aus einem beliebigen Wert lesen — Kurzbefehle liefert je nach
@@ -96,6 +148,72 @@ function toNumber(value: unknown): number | null {
   if (!match) return null;
   const n = Number(match[0]);
   return Number.isFinite(n) ? n : null;
+}
+
+// Payload einer Export-App speichern. Gibt bewusst zurueck, WAS erkannt und
+// was ignoriert wurde: die App zeigt die Antwort an, damit sieht der Athlet
+// selbst, ob er in der App die richtigen Metriken ausgewaehlt hat — ohne dass
+// jemand in Server-Logs schauen muss.
+async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Response> {
+  const { tage, workouts, erkannt, ignoriert } = parseAppleHealthPayload(body);
+
+  const messwerte = tage.filter(
+    (t) => t.sleepHours != null || t.restingHr != null || t.hrv != null || t.weightKg != null,
+  );
+  if (messwerte.length > 0) {
+    await upsertHealthMetrics(
+      userId,
+      "Apple Health",
+      messwerte.map((t) => ({
+        date: t.date,
+        sleepHours: t.sleepHours,
+        sleepEndAt: t.sleepEndAt,
+        restingHr: t.restingHr,
+        hrv: t.hrv,
+        weightKg: t.weightKg,
+      })),
+    );
+  }
+
+  let bilanzen = 0;
+  for (const t of tage) {
+    if (await speichereTagesbilanz(userId, t.date, t)) bilanzen++;
+  }
+
+  if (workouts.length > 0) {
+    await upsertActivities(
+      userId,
+      workouts.map((w) => ({
+        externalId: w.externalId,
+        date: w.startedAt.toISOString().slice(0, 10),
+        title: w.name,
+        type: w.name,
+        distanceKm: w.distanceKm ?? 0,
+        durationMin: w.durationMin,
+        avgHr: w.avgHr,
+        avgPaceMinPerKm: w.distanceKm && w.distanceKm > 0 ? w.durationMin / w.distanceKm : null,
+        source: "Apple Health",
+      })),
+    );
+  }
+
+  return Response.json({
+    ok: true,
+    saved: messwerte.length + bilanzen + workouts.length,
+    tage: messwerte.length,
+    ernaehrungstage: bilanzen,
+    trainings: workouts.length,
+    erkannt,
+    // Kein Fehler — nur der Hinweis, dass diese Metriken für uns keine
+    // Bedeutung haben. In der App abwählen spart Übertragungsvolumen.
+    ignoriert: ignoriert.slice(0, 40),
+    ...(messwerte.length === 0 && bilanzen === 0 && workouts.length === 0
+      ? {
+          hinweis:
+            "Verbindung steht, es kam aber kein für uns verwertbarer Wert an. Wähle in der App mindestens Sleep Analysis, Resting Heart Rate, Heart Rate Variability (und für Ernährung: Dietary Energy, Carbohydrates, Protein, Total Fat).",
+        }
+      : {}),
+  });
 }
 
 export async function POST(req: Request) {
@@ -124,6 +242,10 @@ export async function POST(req: Request) {
       restingHr: toNumber(form.get("restingHr")),
       hrv: toNumber(form.get("hrv")),
       bodyBattery: toNumber(form.get("bodyBattery")),
+      calories: toNumber(form.get("calories")),
+      carbs: toNumber(form.get("carbs")),
+      protein: toNumber(form.get("protein")),
+      fat: toNumber(form.get("fat")),
     };
   } else {
     try {
@@ -138,6 +260,11 @@ export async function POST(req: Request) {
   if (!userId) {
     return Response.json({ error: "Ungültiges oder fehlendes Token." }, { status: 401 });
   }
+
+  // Bevorzugter Weg: eine Export-App aus dem App Store schickt ihr eigenes
+  // Format ({data:{metrics,workouts}}). Dann muss der Athlet nichts zuordnen —
+  // kein Kurzbefehl, keine Feldnamen. Siehe lib/appleHealthPayload.ts.
+  if (istAppleHealthPayload(body)) return verarbeiteAppPayload(userId, body);
 
   const raw = Array.isArray((body as { items?: unknown })?.items) ? (body as { items: unknown[] }).items : [body];
   // Fehlendes Datum heisst "heute" statt Fehler: die Automatisierung läuft
@@ -158,18 +285,42 @@ export async function POST(req: Request) {
         restingHr: toNumber(x.restingHr),
         hrv: toNumber(x.hrv),
         bodyBattery: toNumber(x.bodyBattery),
+        calories: toNumber(x.calories),
+        carbs: toNumber(x.carbs),
+        protein: toNumber(x.protein),
+        fat: toNumber(x.fat),
       };
     })
-    .filter((i) => i.sleepHours != null || i.restingHr != null || i.hrv != null || i.bodyBattery != null);
+    .filter(
+      (i) =>
+        i.sleepHours != null ||
+        i.restingHr != null ||
+        i.hrv != null ||
+        i.bodyBattery != null ||
+        i.calories != null ||
+        i.carbs != null ||
+        i.protein != null ||
+        i.fat != null,
+    );
 
   if (items.length === 0) {
     return Response.json(
-      { error: "Kein verwertbarer Messwert erhalten (sleepHours, restingHr, hrv oder bodyBattery)." },
+      { error: "Kein verwertbarer Wert erhalten (sleepHours, restingHr, hrv, bodyBattery oder calories/carbs/protein/fat)." },
       { status: 400 },
     );
   }
 
-  await upsertHealthMetrics(userId, "Apple Health", items);
+  // Messwerte und Tagesbilanz getrennt speichern: die Naehrwerte gehoeren in
+  // die meals-Tabelle (als EIN Tageseintrag), nicht zu den Gesundheitsdaten.
+  const messwerte = items.filter(
+    (i) => i.sleepHours != null || i.restingHr != null || i.hrv != null || i.bodyBattery != null,
+  );
+  if (messwerte.length > 0) await upsertHealthMetrics(userId, "Apple Health", messwerte);
 
-  return Response.json({ ok: true, saved: items.length, empfangen: items });
+  let bilanzen = 0;
+  for (const i of items) {
+    if (await speichereTagesbilanz(userId, i.date, i)) bilanzen++;
+  }
+
+  return Response.json({ ok: true, saved: messwerte.length + bilanzen, empfangen: items });
 }

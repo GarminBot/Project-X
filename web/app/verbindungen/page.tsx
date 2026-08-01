@@ -77,11 +77,11 @@ const PROVIDERS: Provider[] = [
   {
     id: "apple_health",
     name: "Apple Health",
-    description: "Schlaf, Ruhepuls & Co. per iOS-Kurzbefehl",
+    description: "Schlaf, Ruhepuls, Trainings & Cronometer-Ernährung",
     kind: "apple-health",
     envReady: true, // braucht keine eigenen API-Keys — nur APP_URL für den Ingest-Link
     setupNote:
-      "Keine Web-API vorhanden (HealthKit ist rein auf dem Gerät) — läuft über einen persönlichen Zugriffstoken + eine iOS-Kurzbefehle-Automatisierung, die Daten schickt. Anleitung erscheint nach Klick auf Verbinden.",
+      "Apple bietet für Health keine Web-Schnittstelle — Daten verlassen das iPhone nur über eine App auf dem Gerät. Empfohlen: Health Auto Export aus dem App Store, dort einmal diese Adresse einfügen, danach läuft es automatisch. Adresse erscheint nach Klick auf Verbinden.",
   },
   {
     id: "telegram",

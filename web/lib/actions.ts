@@ -310,7 +310,10 @@ export async function connectAppleHealthAction(
     // Fix und fertig — der Nutzer muss in der Kurzbefehle-App nur noch die
     // Health-Variablen an die Platzhalter setzen. Kein Header, kein
     // JSON-Body, eine einzige Aktion (siehe GET-Handler der Ingest-Route).
-    readyUrl: `${ingestUrl}?token=${token}&sleepHours=SCHLAF&restingHr=RUHEPULS&hrv=HRV`,
+    // KALORIEN/KH/PROTEIN/FETT sind der Cronometer-Weg: Cronometer schreibt
+    // seine Tageswerte nach Apple Health, der Kurzbefehl liest sie dort und
+    // schickt sie mit. Wer keine Ernaehrungs-App nutzt, loescht sie einfach.
+    readyUrl: `${ingestUrl}?token=${token}&sleepHours=SCHLAF&restingHr=RUHEPULS&hrv=HRV&calories=KALORIEN&carbs=KOHLENHYDRATE&protein=PROTEIN&fat=FETT`,
     // Optional: ein einmalig von Hand erstellter und als iCloud-Link
     // veröffentlichter Kurzbefehl. Ist er hinterlegt, wird daraus ein echter
     // Ein-Tipp-Button. Apple bietet keine API, um Kurzbefehle programmatisch

@@ -120,12 +120,44 @@ gehosteten App registrieren.
 3. `Client ID`/`Client Secret` als `OURA_CLIENT_ID`/`OURA_CLIENT_SECRET` eintragen, neu deployen.
 4. Gleicher Hinweis wie bei Whoop: `web/lib/oura.ts` ist ungetestet — nach dem ersten Sync die Werte plausibilisieren.
 
-## 11. Apple Health verbinden
+## 11. Apple Health verbinden (inkl. Cronometer-Ernährung)
 
-Keine Vercel-Konfiguration nötig — auf `/verbindungen` bei Apple Health auf
-"Verbinden" klicken, das angezeigte Token in eine iOS-Kurzbefehle-Automatisierung
-eintragen (Anleitung erscheint direkt auf der Seite). Läuft rein über `APP_URL`,
+**Keine Vercel-Konfiguration nötig**, kein API-Schlüssel — läuft rein über `APP_URL`,
 das schon gesetzt ist.
+
+**Warum es keinen "Verbinden"-Knopf wie bei Strava gibt:** Apple bietet für HealthKit
+keine Web-, REST- oder OAuth-Schnittstelle
+([developer.apple.com/documentation/healthkit](https://developer.apple.com/documentation/healthkit)).
+Gesundheitsdaten verlassen das iPhone ausschliesslich, wenn eine App **auf dem Gerät**
+sie verschickt. Ein serverseitiger Login ist damit prinzipiell unmöglich — unabhängig
+von jedem Schlüssel.
+
+**Der Weg ohne Kurzbefehl (empfohlen):**
+
+1. Auf `/verbindungen` bei Apple Health auf "Verbinden" klicken → die persönliche
+   Adresse erscheint (enthält das Token, wird nur einmal angezeigt).
+2. Auf dem iPhone **Health Auto Export** aus dem App Store laden — die REST-API-Funktion
+   ist kostenpflichtig (ca. 6 $/Jahr oder 25 $ einmalig, Stand August 2026).
+3. In der App: **Automations → Add Automation → REST API**, die Adresse einsetzen,
+   Format **JSON**, Intervall z.B. stündlich.
+4. Daten auswählen: **Sleep Analysis, Resting Heart Rate, Heart Rate Variability**,
+   dazu **Workouts** (Apple Watch) und für die Ernährung **Dietary Energy,
+   Carbohydrates, Protein, Total Fat**.
+5. **Run Now** antippen — kommt `"ok": true` zurück, steht die Verbindung. Die Antwort
+   listet unter `erkannt` auf, welche Werte tatsächlich ankamen, und unter `ignoriert`,
+   was mitgeschickt, aber nicht verwertet wurde.
+
+**Cronometer:** dort einmalig **Mehr → Apps & Geräte verbinden → Apple Health**
+aktivieren. Cronometer schreibt seine Tagessummen dann nach Apple Health und sie kommen
+über denselben Weg hier an — als *eine* Tagesbilanz (Quelle `Cronometer`), die die
+geschätzten Foto-/Chat-Einträge desselben Tages in der Bilanz **ersetzt** statt sich zu
+ihnen zu addieren.
+
+Der Parser (`web/lib/appleHealthPayload.ts`) liest bewusst tolerant (Namens-Präfixe,
+Einheiten-Umrechnung kJ→kcal / lb→kg / min→h) und funktioniert deshalb auch mit den
+konkurrierenden Export-Apps (Health Export Pro, Health Data Export). Der alte
+Kurzbefehl-Weg bleibt als kostenlose Rückfallebene bestehen und ist auf
+`/verbindungen` aufklappbar beschrieben.
 
 ## 12. Proaktives Morgen-Briefing einrichten
 

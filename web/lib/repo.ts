@@ -1393,7 +1393,7 @@ export async function resetCoachKnowledge(userId: string) {
 
 export async function addMeal(
   userId: string,
-  meal: { dish: string; calories: number; protein: number; carbs: number; fat: number; verdict: string; tip: string },
+  meal: { dish: string; calories: number; protein: number; carbs: number; fat: number; verdict: string; tip: string; source?: string },
   // Optionaler Zeitpunkt: erzählt der Athlet im Chat von einer Mahlzeit, die
   // er heute Mittag hatte, gehört sie auf diesen Zeitpunkt und nicht auf
   // "jetzt" — sonst stimmt die Tagesreihenfolge nicht.
@@ -1435,6 +1435,54 @@ export async function deleteMeal(userId: string, mealId: string) {
 // Datums-Text wie bei activities.
 // Für den Ernährungsspeicher (lib/nutritionStore.ts): alle Mahlzeiten eines
 // Zeitraums, aufsteigend — daraus werden Tages- und Wochensummen gebildet.
+// Tagessumme aus einer externen Ernaehrungs-App (Cronometer -> Apple Health).
+//
+// UPSERT statt insert: der iOS-Kurzbefehl laeuft ggf. mehrmals taeglich und
+// schickt dann jedes Mal die aktualisierte Tagessumme. Ohne diese Ersetzung
+// haette der Tag am Abend fuenf Eintraege — jeder davon eine VOLLE Tagessumme.
+export async function upsertDailyNutrition(
+  userId: string,
+  source: string,
+  dayStart: Date,
+  dayEnd: Date,
+  werte: { calories: number; protein: number; carbs: number; fat: number },
+): Promise<"neu" | "aktualisiert"> {
+  const [vorhanden] = await db
+    .select({ id: mealsTable.id })
+    .from(mealsTable)
+    .where(
+      and(
+        eq(mealsTable.userId, userId),
+        eq(mealsTable.source, source),
+        gte(mealsTable.createdAt, dayStart),
+        lt(mealsTable.createdAt, dayEnd),
+      ),
+    )
+    .limit(1);
+
+  const inhalt = {
+    dish: `Tagesbilanz aus ${source}`,
+    calories: Math.round(werte.calories),
+    protein: Math.round(werte.protein),
+    carbs: Math.round(werte.carbs),
+    fat: Math.round(werte.fat),
+    verdict: `Vollstaendige Tagessumme aus ${source} — ersetzt die geschaetzten Einzeleintraege dieses Tages.`,
+    tip: "Aus deiner Ernaehrungs-App uebernommen, nicht geschaetzt.",
+  };
+
+  if (vorhanden) {
+    await db.update(mealsTable).set(inhalt).where(eq(mealsTable.id, vorhanden.id));
+    return "aktualisiert";
+  }
+  // Eine Millisekunde VOR dem Tagesende: die Tagesbilanz soll innerhalb des
+  // Tages als letzter Eintrag stehen. Genau auf dayEnd waere sie ausserhalb —
+  // alle Abfragen (auch die hier drueber) grenzen mit "< dayEnd" ab, die Zeile
+  // waere also weder wiederfindbar (Duplikat bei jedem Versand) noch auf
+  // /ernaehrung sichtbar.
+  await db.insert(mealsTable).values({ userId, source, ...inhalt, createdAt: new Date(dayEnd.getTime() - 1) });
+  return "neu";
+}
+
 export async function getMealsForRange(userId: string, from: Date, to: Date) {
   return db
     .select()

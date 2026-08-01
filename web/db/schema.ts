@@ -558,6 +558,16 @@ export const meals = pgTable("meals", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // Woher der Eintrag stammt: "Foto" (Bild-Analyse), "Chat" (im Gespraech
+  // erwaehnt) oder "Cronometer" (Tagessumme aus Apple Health, siehe
+  // app/api/connections/apple-health/ingest).
+  //
+  // WICHTIG fuer die Tagesbilanz: ein Cronometer-Eintrag ist die SUMME des
+  // ganzen Tages, kein einzelnes Essen. Er ERSETZT deshalb die Einzeleintraege
+  // dieses Tages, statt zu ihnen addiert zu werden — sonst zaehlte alles
+  // doppelt, wenn jemand fotografiert UND in Cronometer loggt
+  // (siehe lib/nutritionStore.ts).
+  source: text("source").notNull().default("Foto"),
   dish: text("dish").notNull(),
   calories: integer("calories").notNull(),
   protein: integer("protein").notNull(),
