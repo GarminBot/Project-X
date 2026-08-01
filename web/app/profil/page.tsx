@@ -158,6 +158,25 @@ export default async function ProfilPage({
               />
             </div>
             <div>
+              <label className="mb-1 block text-xs text-zinc-500">Zeitzone (für Uhrzeit &amp; Morgennachricht)</label>
+              <input
+                name="timezone"
+                defaultValue={profile.timezone}
+                placeholder="Europe/Zurich"
+                list="zeitzonen"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+              <datalist id="zeitzonen">
+                <option value="Europe/Zurich" />
+                <option value="Europe/Berlin" />
+                <option value="Europe/London" />
+                <option value="America/New_York" />
+                <option value="America/Los_Angeles" />
+                <option value="Asia/Tokyo" />
+                <option value="Australia/Sydney" />
+              </datalist>
+            </div>
+            <div>
               <label className="mb-1 block text-xs text-zinc-500">Wochenziel (km)</label>
               <input
                 name="weeklyGoalKm"

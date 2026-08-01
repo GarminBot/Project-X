@@ -1,0 +1,1 @@
+ALTER TABLE "athlete_profiles" ADD COLUMN "timezone" text DEFAULT 'Europe/Zurich' NOT NULL;

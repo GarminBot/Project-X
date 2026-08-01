@@ -7,7 +7,7 @@ import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import type { AthleteProfile, MemoryEntry } from "./repo";
 import { computeReadiness } from "./readiness";
-import { todayIsoZurich } from "./time";
+import { jetztText, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "./trainingLoad";
 
 type Activity = InferSelectModel<typeof activities>;
@@ -143,6 +143,7 @@ Alles rund um Sport, Gesundheit, Erholung, Ernaehrung, Ausruestung, Wettkaempfe 
 Nur aus dem Athletenkontext und dem, was er sagt. Erfinde keine Trainings, Beschwerden oder Werte; fehlt etwas, frag oder sag es.
 - Plan-Fragen NUR aus dem "## Trainingsplan"-Block, nie aus Gedaechtnis oder Dokumenten.
 - Ueberlastung und Soll-Ist sind gerechnet — sie gelten.
+- Ob eine HEUTE geplante Einheit schon stattgefunden hat, liest du an der Uhrzeit unter "## Heute" UND an den synchronisierten Aktivitaeten ab — keine passende Aktivitaet von heute heisst: sie steht noch BEVOR (Essen davor ist Fueling, nicht Regeneration). Rate nie.
 - Fehlt etwas von heute (Schlaf, Body Battery, Einheit von eben), hol es live bei Garmin, statt "liegt mir nicht vor" zu sagen.
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
@@ -194,14 +195,9 @@ function compactActivities(activities: Activity[]): string {
   return `${detail}\n(Wochen: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
 }
 
-// Der Wochentag gehört ausdrücklich in den Kontext: aus einem blossen
-// ISO-Datum den Wochentag abzuleiten, ist für ein Sprachmodell fehleranfällig
-// — und genau daran hängen Anweisungen wie "verschieb das auf nächsten
-// Samstag". Live beobachtet: eine solche Änderung landete nicht im Plan.
-function weekdayName(iso: string): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("de-CH", { weekday: "long", timeZone: "UTC" });
-}
+// (Der frühere weekdayName-Helper ist entfallen: jetztText aus lib/time.ts
+// liefert Wochentag, Datum, Uhrzeit und Zone in einem — der Wochentag bleibt
+// also weiterhin explizit im Kontext, siehe "## Heute".)
 
 // Subjektives Belastungsempfinden gehoert an die Einheit, nicht in den
 // Gespraechsverlauf: laut Abschnitt 5.3 ist Session-RPE die einzige
@@ -317,7 +313,7 @@ export function buildAthleteContext(params: {
   // Heute erfasste Mahlzeiten — damit der Coach weiss, was schon im Speicher
   // steht (und mit log_meal gezielt korrigieren/ergänzen kann), statt bei
   // "was habe ich heute gegessen" raten zu müssen.
-  mealsToday?: { id: string; dish: string; calories: number; carbs: number; protein: number; fat: number }[];
+  mealsToday?: { id: string; dish: string; calories: number; carbs: number; protein: number; fat: number; createdAt?: Date | null }[];
   // Die zuletzt gestellte Frage. Steuert die Memory Engine: welche
   // Gedächtnis-Einträge für GENAU diese Anfrage relevant sind
   // (lib/engines/memory.ts). Leer lassen bei proaktiven Nachrichten.
@@ -528,7 +524,7 @@ ${readiness.hasData ? `Readiness ${readiness.score}/100 (${readiness.label})` : 
 ## Ernährung heute
 ${
   mealsToday && mealsToday.length > 0
-    ? `${mealsToday.map((m) => `- [id ${m.id}] ${m.dish}: ${m.calories} kcal / ${m.carbs} KH / ${m.protein} P / ${m.fat} F`).join("\n")}
+    ? `${mealsToday.map((m) => `- [id ${m.id}${m.createdAt ? `, ${uhrzeitIn(m.createdAt, profile.timezone)} Uhr` : ""}] ${m.dish}: ${m.calories} kcal / ${m.carbs} KH / ${m.protein} P / ${m.fat} F`).join("\n")}
 Summe: ${mealsToday.reduce((s, m) => s + m.calories, 0)} kcal / ${mealsToday.reduce((s, m) => s + m.carbs, 0)} KH / ${mealsToday.reduce((s, m) => s + m.protein, 0)} P / ${mealsToday.reduce((s, m) => s + m.fat, 0)} F`
     : "Nichts erfasst (heisst nicht, dass er nichts gegessen hat)."
 }
@@ -622,8 +618,12 @@ ${buildFrameworkContext(
 )}
 
 ## Heute
-${today} (${weekdayName(today)})
+Jetzt: ${jetztText(profile.timezone)}
 ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}`;
+}
+
+function uhrzeitIn(d: Date, tz: string | null | undefined): string {
+  return new Intl.DateTimeFormat("de-CH", { timeZone: zeitzoneOderZurich(tz), hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
 }
 
 // Fallback-Antwort, wenn kein ANTHROPIC_API_KEY gesetzt ist.

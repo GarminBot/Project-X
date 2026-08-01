@@ -23,6 +23,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   constraints: text("constraints").notNull().default(""),
   preferences: text("preferences").notNull().default(""),
   city: text("city").notNull().default("Zürich"),
+  // IANA-Zeitzone des Athleten (z.B. "Europe/Zurich"). Bestimmt, welche
+  // Uhrzeit der Coach "jetzt" sieht und wann die Morgennachricht faellig ist.
+  // Aenderbar auf /profil oder per update_athlete_settings im Chat ("bin
+  // diese Woche in New York"). Automatisch aus dem letzten Training ableiten
+  // geht nicht sauber: Garmin liefert keine Zone, WHOOP nur einen Offset
+  // ("+02:00"), und ein Offset ist keine Zone (Sommerzeit).
+  timezone: text("timezone").notNull().default("Europe/Zurich"),
   weeklyGoalKm: integer("weekly_goal_km").notNull().default(20),
   sport: text("sport").notNull().default("laufsport"),
   level: text("level").notNull().default("einsteiger"),

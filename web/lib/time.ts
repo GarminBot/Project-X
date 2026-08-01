@@ -3,8 +3,50 @@
 // (siehe CLAUDE.md), alle "heute"/"welche Stunde ist es"-Entscheidungen
 // laufen deshalb einheitlich über Europe/Zurich statt Server-UTC.
 
+// Prueft eine IANA-Zeitzone und faellt bei Unsinn auf Europe/Zurich zurueck —
+// ein Tippfehler auf /profil darf nie dazu fuehren, dass jede Zeitrechnung
+// der App wirft.
+export function zeitzoneOderZurich(tz: string | null | undefined): string {
+  const raw = (tz ?? "").trim();
+  if (!raw) return "Europe/Zurich";
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: raw });
+    return raw;
+  } catch {
+    return "Europe/Zurich";
+  }
+}
+
+export function todayIsoIn(tz: string | null | undefined): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: zeitzoneOderZurich(tz),
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 export function todayIsoZurich(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return todayIsoIn("Europe/Zurich");
+}
+
+// "Jetzt" als Satzbaustein fuer den Coach-Kontext: Wochentag, Datum, Uhrzeit
+// und Zone in einem — damit der Coach einschaetzen kann, ob eine heutige
+// Einheit schon stattgefunden hat oder noch bevorsteht.
+export function jetztText(tz: string | null | undefined): string {
+  const zone = zeitzoneOderZurich(tz);
+  const teile = new Intl.DateTimeFormat("de-CH", {
+    timeZone: zone,
+    weekday: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const t = (typ: string) => teile.find((x) => x.type === typ)?.value ?? "";
+  return `${t("weekday")}, ${t("day")}.${t("month")}.${t("year")}, ${t("hour")}:${t("minute")} Uhr (${zone})`;
 }
 
 // formatToParts() statt format()+Number(): auf aktuellen Node/ICU-Versionen
@@ -21,8 +63,12 @@ export function currentHourZurich(): number {
 // Stunde UND Minute — Wunschzeiten wie "07:30" brauchen Minutengenauigkeit
 // (frueher zaehlte nur die Stunde, "07:30" wirkte wie "07:00").
 export function currentTimeZurich(): { hour: number; minute: number } {
+  return currentTimeIn("Europe/Zurich");
+}
+
+export function currentTimeIn(tz: string | null | undefined): { hour: number; minute: number } {
   const parts = new Intl.DateTimeFormat("de-CH", {
-    timeZone: "Europe/Zurich",
+    timeZone: zeitzoneOderZurich(tz),
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,

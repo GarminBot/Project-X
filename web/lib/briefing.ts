@@ -33,7 +33,7 @@ import {
   getRaces,
   releaseMorningBriefing,
 } from "./repo";
-import { currentTimeZurich, todayRangeZurich } from "./time";
+import { currentTimeIn, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { getWeather, weatherToText } from "./weather";
 import { sendWhatsAppMessage } from "./whatsapp";
@@ -192,7 +192,8 @@ export async function sendMorningBriefing(
   let text = "";
   try {
     const client = new Anthropic();
-    const zeit = currentTimeZurich();
+    const zone = zeitzoneOderZurich(profile.timezone);
+    const zeit = currentTimeIn(zone);
     const nutzerInhalt = (zusatz: string): Anthropic.MessageParam[] => [
       {
         role: "user",
@@ -209,7 +210,7 @@ export async function sendMorningBriefing(
             // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte
             // das Modell weiter "Guten Morgen" geschrieben.
             text:
-              `<jetzt>Es ist ${String(zeit.hour).padStart(2, "0")}:${String(zeit.minute).padStart(2, "0")} Uhr (Europe/Zurich).</jetzt>\n\n` +
+              `<jetzt>Es ist ${String(zeit.hour).padStart(2, "0")}:${String(zeit.minute).padStart(2, "0")} Uhr (${zone}).</jetzt>\n\n` +
               // Vorgekaute Befunde der Decision Engine. Das Modell muss
               // nichts mehr herleiten — es formuliert nur noch. Genau das ist
               // die neue Rollenverteilung: Regeln entscheiden, KI erklärt.

@@ -31,7 +31,7 @@ import {
   releaseNotification,
   updateAthleteProfile,
 } from "./repo";
-import { currentTimeZurich, todayIsoZurich } from "./time";
+import { currentTimeIn, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 
 const NUTRITION_CHECK_HOUR = 18;
 // Spätestens nach dieser Zeit ohne Hintergrund-Lauf holt ein Seitenaufruf den
@@ -70,8 +70,12 @@ export type ProactiveOutcome = {
  * Wirft nie — ein Fehler hier darf keinen Seitenaufruf kaputt machen.
  */
 export async function runDueProactiveWork(userId: string): Promise<ProactiveOutcome> {
-  const todayIso = todayIsoZurich();
-  const { hour: aktuelleStunde, minute: aktuelleMinute } = currentTimeZurich();
+  // Zeitzone kommt aus dem Profil (Standard Europe/Zurich) — "heute" und die
+  // Uhrzeit muessen fuer einen reisenden Athleten seine Ortszeit sein, sonst
+  // stimmen Morgen-Faelligkeit und Nachtschutz nicht.
+  let todayIso = todayIsoZurich();
+  let aktuelleStunde = 12;
+  let aktuelleMinute = 0;
   const out: ProactiveOutcome = {
     synced: false,
     briefing: "aus",
@@ -87,6 +91,10 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     console.error(`Proaktiv-Lauf: Profil für ${userId} nicht ladbar:`, err);
     return out;
   }
+
+  const zone = zeitzoneOderZurich(profile.timezone);
+  todayIso = todayIsoIn(zone);
+  ({ hour: aktuelleStunde, minute: aktuelleMinute } = currentTimeIn(zone));
 
   // ── Stunden-Garantie ─────────────────────────────────────────────────────
   // Läuft der externe Cron gerade nicht (GitHub Actions hält seinen Takt

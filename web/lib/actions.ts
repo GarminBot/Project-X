@@ -4,6 +4,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "./auth";
+import { zeitzoneOderZurich } from "./time";
 import { db } from "@/db";
 import { linkCodes, type PerformanceSettings } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
@@ -56,6 +57,10 @@ export async function updateProfile(formData: FormData) {
     level: level as Level,
     goal: formData.get("goal")?.toString().trim() ?? "",
     city: formData.get("city")?.toString().trim() || "Zürich",
+    // Ungültige Eingaben werden still auf Europe/Zurich normalisiert
+    // (zeitzoneOderZurich) — ein Tippfehler darf nie jede Zeitrechnung der
+    // App brechen.
+    timezone: zeitzoneOderZurich(formData.get("timezone")?.toString()),
     weeklyGoalKm: Number(formData.get("weeklyGoalKm")) || 20,
     constraints: formData.get("constraints")?.toString().trim() ?? "",
     preferences: formData.get("preferences")?.toString().trim() ?? "",

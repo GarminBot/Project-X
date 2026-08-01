@@ -27,6 +27,9 @@ export type AthleteProfile = {
   constraints: string;
   preferences: string;
   city: string;
+  // IANA-Zeitzone (Standard Europe/Zurich) — bestimmt die "Jetzt"-Uhrzeit des
+  // Coachs und die Faelligkeit der Morgennachricht.
+  timezone: string;
   weeklyGoalKm: number;
   sport: Sport;
   level: Level;
@@ -95,6 +98,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     constraints: profile.constraints,
     preferences: profile.preferences,
     city: profile.city,
+    timezone: profile.timezone,
     weeklyGoalKm: profile.weeklyGoalKm,
     sport: profile.sport as Sport,
     level: profile.level as Level,
@@ -132,6 +136,7 @@ export async function updateAthleteProfile(
     constraints: string;
     preferences: string;
     city: string;
+    timezone: string;
     weeklyGoalKm: number;
     sport: Sport;
     level: Level;

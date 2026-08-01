@@ -8,6 +8,7 @@
 // genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { zeitzoneOderZurich } from "./time";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, setGarminAutoPush, updateAthleteProfile } from "./repo";
 import { deferPlanRegeneration } from "./plan";
@@ -26,6 +27,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       level: { type: "string", enum: LEVEL_IDS, description: "Neues Level, nur falls sich das ändert — vorher im Chat bestätigen." },
       goal: { type: "string", description: "Neues Saisonziel (Freitext), nur falls sich das ändert." },
       city: { type: "string", description: "Neuer Wohnort für die Wetter-Einschätzung, nur falls sich das ändert." },
+      timezone: { type: "string", description: "IANA-Zeitzone des Athleten (z.B. Europe/Zurich, America/New_York) — setzen, wenn er sagt, dass er verreist ist oder die Uhrzeiten nicht stimmen." },
       weeklyGoalKm: { type: "number", description: "Neues Wochenziel in km, nur falls sich das ändert." },
       constraints: { type: "string", description: "Neue Rahmenbedingungen (Freitext, z.B. verfügbare Tage/Zeiten), nur falls sich das ändert." },
       preferences: { type: "string", description: "Neue Vorlieben (Freitext), nur falls sich das ändert." },
@@ -59,6 +61,7 @@ export type SettingsToolInput = {
   level?: string;
   goal?: string;
   city?: string;
+  timezone?: string;
   weeklyGoalKm?: number;
   constraints?: string;
   preferences?: string;
@@ -87,6 +90,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     level: Level;
     goal: string;
     city: string;
+    timezone: string;
     weeklyGoalKm: number;
     constraints: string;
     preferences: string;
@@ -114,6 +118,14 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   if (input.city != null) {
     patch.city = input.city;
     changed.push(`Wohnort → ${input.city}`);
+  }
+  if (input.timezone != null) {
+    const zone = zeitzoneOderZurich(input.timezone);
+    if (zone !== input.timezone.trim()) {
+      return `"${input.timezone}" ist keine gültige IANA-Zeitzone (z.B. Europe/Zurich, America/New_York) — nichts geändert.`;
+    }
+    patch.timezone = zone;
+    changed.push(`Zeitzone → ${zone}`);
   }
   if (input.weeklyGoalKm != null) {
     patch.weeklyGoalKm = input.weeklyGoalKm;
