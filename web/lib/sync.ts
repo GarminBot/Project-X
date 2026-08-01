@@ -42,7 +42,7 @@ import {
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
-import { HEALTH_CONTEXT_DAYS } from "./coach";
+import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende } from "./coach";
 import { dispatchCoachTool, withClosingRequest } from "./coachTools";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 
@@ -152,7 +152,7 @@ export async function syncWhoopForUser(userId: string): Promise<void> {
       const heute = todayIsoZurich();
       const zeile = items.find((i) => i.date === heute);
       if (zeile) Object.assign(zeile, { weightKg });
-      else items.push({ date: heute, sleepHours: null, sleepStatus: null, restingHr: null, hrv: null, bodyBattery: null, ...{ weightKg } });
+      else items.push({ date: heute, sleepHours: null, sleepStatus: null, sleepEndAt: null, restingHr: null, hrv: null, bodyBattery: null, ...{ weightKg } });
     }
   } catch (err) {
     console.warn("WHOOP: Gewichts-Abruf fehlgeschlagen:", err);
@@ -530,7 +530,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
                 "(3) genau ein praktischer Hinweis für JETZT (Essen, Trinken, Dehnen, Schlaf) — der zur Uhrzeit und zur Härte der Einheit passt; " +
                 "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. " +
                 "Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. Steht dort REDUZIEREN, führe die dort genannte Massnahme mit edit_planned_workouts wirklich aus, statt sie nur zu erwähnen — und schreib in einem Satz, was du geändert hast und warum. " +
-                "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Kein Markdown, höchstens zwei Zahlen.",
+                "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Kein Markdown, höchstens zwei Zahlen, und Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Schweizer Rechtschreibung (ss).",
             },
           ],
         },
@@ -544,7 +544,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       // schreiben" und hält einen Hintergrund-Job zuverlässig kurz.
       let response = await client.messages.create({
         model: COACH_PROACTIVE_MODEL,
-        max_tokens: 1500,
+        max_tokens: COACH_PROACTIVE_MAX_TOKENS + 1500,
         system,
         tools: [PLAN_EDIT_TOOL],
         messages,
@@ -562,7 +562,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
         );
         response = await client.messages.create({
           model: COACH_PROACTIVE_MODEL,
-          max_tokens: 700,
+          max_tokens: COACH_PROACTIVE_MAX_TOKENS,
           system,
           messages: withClosingRequest(messages),
         });
@@ -570,6 +570,11 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
 
       const block = response.content.find((b) => b.type === "text");
       feedback = block && block.type === "text" ? block.text.trim() : "";
+      // Nie einen halben Satz verschicken (stop_reason max_tokens).
+      if (response.stop_reason === "max_tokens" && feedback) {
+        console.warn(`Post-Workout ${primary.id}: abgeschnitten — am Satzende gekappt.`);
+        feedback = kappeAmSatzende(feedback);
+      }
     } catch (err) {
       console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);
       // Reservierung sofort zurückgeben, sonst wartet der nächste Durchlauf

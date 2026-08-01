@@ -61,6 +61,28 @@ export const COACH_BACKGROUND_MODEL = process.env.COACH_BACKGROUND_MODEL || "cla
 // Obergrenze.
 export const COACH_MAX_TOKENS = 8192;
 
+// Budget fuer die proaktiven Nachrichten (Briefing, Alarm, Post-Workout,
+// Naehrstoff-Hinweis). WARUM SO GROSS fuer 3-6 Saetze: COACH_PROACTIVE_MODEL
+// ist Sonnet 5, und ein Request OHNE thinking-Feld laeuft dort mit ADAPTIVEM
+// DENKEN — die Denk-Tokens zaehlen gegen dasselbe max_tokens wie der sichtbare
+// Text. Die alten Budgets (500-700, aus der Haiku-Zeit, Haiku denkt nicht)
+// liessen dem Text nach dem Denken mal zu wenig, mal GAR NICHTS uebrig: das
+// erzeugte die live gemeldeten mitten im Satz abgeschnittenen Nachrichten UND
+// die Tage, an denen "Leere Antwort vom Modell" das Briefing komplett
+// verschluckte — beides derselbe Fehler. Abgerechnet wird nur, was tatsaechlich
+// erzeugt wird, nicht die Obergrenze.
+export const COACH_PROACTIVE_MAX_TOKENS = 2500;
+
+// Letzte Verteidigung gegen mitten im Satz abgeschnittene Nachrichten
+// (stop_reason "max_tokens"): am letzten vollstaendigen Satz kappen, statt
+// den halben Satz zu verschicken. Nur fuer den Notfall — die grossen Budgets
+// oben machen ihn selten.
+export function kappeAmSatzende(text: string): string {
+  const t = text.trimEnd();
+  const letzte = Math.max(t.lastIndexOf("."), t.lastIndexOf("!"), t.lastIndexOf("?"));
+  return letzte > 40 ? t.slice(0, letzte + 1) : t;
+}
+
 // Wie viele Tage Gesundheitsdaten die Aufrufer laden sollen. Deutlich mehr,
 // als im Prompt landet (dort hoechstens 21 Zeilen, im Kompaktmodus 3): die
 // Ueberlastungs-Erkennung (lib/overload.ts) braucht eine 60-Tage-Baseline, um

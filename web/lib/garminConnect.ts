@@ -347,7 +347,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
 
   const byDate = new Map<
     string,
-    { sleepHours?: number | null; sleepStatus?: string | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }
+    { sleepHours?: number | null; sleepStatus?: string | null; sleepEndAt?: Date | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }
   >();
   function entry(date: string) {
     let e = byDate.get(date);
@@ -394,6 +394,13 @@ export async function syncGarminForUser(userId: string): Promise<void> {
           dtoObj.sleepWindowConfirmationType ?? dtoObj.sleepWindowConfirmed ?? dtoObj.confirmationType ?? null;
         if (typeof status === "string") entry(date).sleepStatus = status;
         else if (status === false) entry(date).sleepStatus = "AUTO_TENTATIVE";
+        // Wann die Nacht ENDETE — das "seit wann wach"-Signal für die
+        // Morgennachricht (lib/engines/wake.ts): jetzt minus dieser Zeitpunkt
+        // = Minuten wach. GMT-Zeitstempel in Millisekunden; tolerant gelesen,
+        // weil das DTO nicht typisiert ist (gleiches Muster wie beim Status).
+        const ende = dtoObj.sleepEndTimestampGMT;
+        const endeMs = typeof ende === "number" ? ende : typeof ende === "string" ? Date.parse(ende) : NaN;
+        if (Number.isFinite(endeMs) && endeMs > 0) entry(date).sleepEndAt = new Date(endeMs);
       }
     } catch (err) {
       healthErrors.push(`Schlaf ${iso}: ${err instanceof Error ? err.message : String(err)}`);

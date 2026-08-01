@@ -635,6 +635,9 @@ export async function getHealthMetricForDate(userId: string, dateIso: string) {
     // Nur der Gerätewert trägt einen Status — ein von Hand nachgetragener
     // Schlafwert ist per Definition endgültig.
     sleepStatus: manuell?.sleepHours != null ? null : (geraet?.sleepStatus ?? null),
+    // Das "seit wann wach"-Signal kommt immer vom Gerät — von Hand trägt
+    // niemand einen Aufwach-Zeitstempel nach.
+    sleepEndAt: geraet?.sleepEndAt ?? null,
     restingHr: manuell?.restingHr ?? geraet?.restingHr ?? null,
     hrv: manuell?.hrv ?? geraet?.hrv ?? null,
     bodyBattery: geraet?.bodyBattery ?? null,
@@ -681,6 +684,7 @@ export async function upsertHealthMetrics(
     date: string;
     sleepHours?: number | null;
     sleepStatus?: string | null;
+    sleepEndAt?: Date | null;
     restingHr?: number | null;
     hrv?: number | null;
     bodyBattery?: number | null;
@@ -702,6 +706,7 @@ export async function upsertHealthMetrics(
           // schrieb der Rest bisher null über die vorhandenen Werte.
           sleepHours: sql`coalesce(${item.sleepHours ?? null}, ${healthMetrics.sleepHours})`,
           sleepStatus: sql`coalesce(${item.sleepStatus ?? null}, ${healthMetrics.sleepStatus})`,
+          sleepEndAt: sql`coalesce(${item.sleepEndAt ?? null}, ${healthMetrics.sleepEndAt})`,
           restingHr: sql`coalesce(${item.restingHr ?? null}, ${healthMetrics.restingHr})`,
           hrv: sql`coalesce(${item.hrv ?? null}, ${healthMetrics.hrv})`,
           bodyBattery: sql`coalesce(${item.bodyBattery ?? null}, ${healthMetrics.bodyBattery})`,

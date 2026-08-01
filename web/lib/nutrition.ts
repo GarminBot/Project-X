@@ -110,7 +110,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday: meals });
   const response = await client.messages.create({
     model: COACH_PROACTIVE_MODEL,
-    max_tokens: 512,
+    max_tokens: 1500,
     system: [
       {
         type: "text",

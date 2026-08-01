@@ -553,10 +553,13 @@ export async function updateMorningBriefingAction(formData: FormData) {
   const user = await requireUser();
   const enabled = formData.get("morningBriefingEnabled") === "on";
   // Leeres Feld bleibt leer und bedeutet "keine Untergrenze" — das Briefing
-  // geht dann direkt nach dem erkannten Aufwachen raus (siehe
-  // app/api/cron/morning-briefing). Früher wurde hier stillschweigend auf
-  // "07:00" zurückgefallen, wodurch sich diese Option gar nicht einstellen liess.
-  const time = formData.get("morningBriefingTime")?.toString().trim() ?? "";
+  // geht dann, sobald die Uhr das Aufstehen erkennt (Nacht abgeschlossen +
+  // ~20 Min wach, siehe lib/engines/wake.ts). Früher wurde hier stillschweigend
+  // auf "07:00" zurückgefallen, wodurch sich diese Option gar nicht einstellen
+  // liess. Der eigene "Uhrzeit löschen"-Button existiert, weil sich ein
+  // natives <input type="time"> je nach Browser/Handy kaum leeren lässt.
+  const time =
+    formData.get("clearMorningTime") != null ? "" : (formData.get("morningBriefingTime")?.toString().trim() ?? "");
   await updateAthleteProfile(user.sub, { morningBriefingEnabled: enabled, morningBriefingTime: time });
   revalidatePath("/profil");
   revalidatePath("/verbindungen");

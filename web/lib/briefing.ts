@@ -15,13 +15,14 @@
 // Tag ungefragt bekommt.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { entscheideTageslage } from "./engines/decision";
 import {
   addCoachMessage,
   claimMorningBriefing,
+  claimNotification,
   getActivities,
   getAthleteProfile,
   getCoachMessages,
@@ -32,7 +33,7 @@ import {
   getRaces,
   releaseMorningBriefing,
 } from "./repo";
-import { currentHourZurich, todayRangeZurich } from "./time";
+import { currentTimeZurich, todayRangeZurich } from "./time";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { getWeather, weatherToText } from "./weather";
 import { sendWhatsAppMessage } from "./whatsapp";
@@ -47,7 +48,7 @@ const BRIEFING_INSTRUCTION = `Schreib ihm jetzt die Morgennachricht. Du schreibs
 
 So baust du sie:
 1. Kurzer Gruss mit seinem Vornamen aus dem Athletenprofil, passend zur UHRZEIT unten. Ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
-2. Die Nacht, FALLS Daten vorliegen: Schlaf, Ruhepuls oder HRV in einem Satz eingeordnet ("neun Stunden, das sieht gut aus"). Liegen keine vor, lass es ersatzlos weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
+2. Die Nacht, FALLS Daten vorliegen: Schlaf, Ruhepuls oder HRV in einem Satz eingeordnet ("9.1 h — das sieht gut aus"). Liegen keine vor, lass es ersatzlos weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
 3. Was heute ansteht, konkret aus dem Trainingsplan-Block: Name der Einheit, Dauer oder Distanz, Intensitaet/Zone. Nicht "eine lockere Einheit", sondern was wirklich dort steht. Ist heute Ruhetag, sag das klar und ohne Fuellsel.
 4. Genau EIN praktischer Hinweis, der heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Verpflegung vor/nach der Einheit, Uhrzeit-Empfehlung, oder ein Erholungshinweis.
 5. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt.
@@ -55,8 +56,10 @@ So baust du sie:
 Regeln:
 - Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Steht dort REDUZIEREN oder ist die Form (TSB) unter -30, empfiehlst du die geplante harte Einheit NICHT stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
 - Wiederhol nicht, was du ihm gestern nach dem Training schon geschrieben hast (steht unten unter "Zuletzt von dir"). Gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
-- Nenn hoechstens zwei Zahlen. Kein Markdown, keine Aufzaehlungszeichen, keine Ueberschriften — das laeuft im Messenger.
-- Schreib wie ein Mensch, der ihn kennt. Drei bis sechs Saetze.`;
+- Nenn hoechstens zwei Zahlen, und Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
+- Kein Markdown, keine Aufzaehlungszeichen, keine Ueberschriften — das laeuft im Messenger.
+- Schreib wie ein Mensch, der ihn kennt — aber in korrektem Deutsch: richtige Gross- und Kleinschreibung ("Guten Morgen", nicht "guten morgen"), Schweizer Rechtschreibung (ss statt ß). Locker im Ton heisst nicht schlampig in der Form.
+- Drei bis sechs Saetze.`;
 
 export type BriefingResult = { ok: true; sent: boolean } | { ok: false; error: string };
 
@@ -189,40 +192,63 @@ export async function sendMorningBriefing(
   let text = "";
   try {
     const client = new Anthropic();
-    const response = await client.messages.create({
-      model: COACH_PROACTIVE_MODEL,
-      max_tokens: 700,
-      system: coachSystemBlocks("\n- Dies ist eine proaktive Morgennachricht im Messenger: kein Markdown, keine Ueberschriften."),
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday })}\n</athlete_context>`,
-              cache_control: { type: "ephemeral" },
-            },
-            {
-              type: "text",
-              // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
-              // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
-              // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte
-              // das Modell weiter "Guten Morgen" geschrieben.
-              text:
-                `<jetzt>Es ist ${String(currentHourZurich()).padStart(2, "0")} Uhr (Europe/Zurich).</jetzt>\n\n` +
-                // Vorgekaute Befunde der Decision Engine. Das Modell muss
-                // nichts mehr herleiten — es formuliert nur noch. Genau das ist
-                // die neue Rollenverteilung: Regeln entscheiden, KI erklärt.
-                (befunde ? `<bereits_geprueft>\n${befunde}\n</bereits_geprueft>\n\n` : "") +
-                (lastCoachLines ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n` : "") +
-                BRIEFING_INSTRUCTION,
-            },
-          ],
-        },
-      ],
-    });
-    const block = response.content.find((b) => b.type === "text");
+    const zeit = currentTimeZurich();
+    const nutzerInhalt = (zusatz: string): Anthropic.MessageParam[] => [
+      {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday })}\n</athlete_context>`,
+            cache_control: { type: "ephemeral" },
+          },
+          {
+            type: "text",
+            // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
+            // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
+            // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte
+            // das Modell weiter "Guten Morgen" geschrieben.
+            text:
+              `<jetzt>Es ist ${String(zeit.hour).padStart(2, "0")}:${String(zeit.minute).padStart(2, "0")} Uhr (Europe/Zurich).</jetzt>\n\n` +
+              // Vorgekaute Befunde der Decision Engine. Das Modell muss
+              // nichts mehr herleiten — es formuliert nur noch. Genau das ist
+              // die neue Rollenverteilung: Regeln entscheiden, KI erklärt.
+              (befunde ? `<bereits_geprueft>\n${befunde}\n</bereits_geprueft>\n\n` : "") +
+              (lastCoachLines ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n` : "") +
+              BRIEFING_INSTRUCTION +
+              zusatz,
+          },
+        ],
+      },
+    ];
+    const aufruf = (maxTokens: number, zusatz = "") =>
+      client.messages.create({
+        model: COACH_PROACTIVE_MODEL,
+        // Sonnet 5 denkt ohne thinking-Feld adaptiv, und die Denk-Tokens
+        // zählen gegen max_tokens — das alte Budget von 700 erzeugte deshalb
+        // abgeschnittene ODER komplett leere Nachrichten (siehe
+        // COACH_PROACTIVE_MAX_TOKENS in lib/coach.ts).
+        max_tokens: maxTokens,
+        system: coachSystemBlocks("\n- Dies ist eine proaktive Morgennachricht im Messenger: kein Markdown, keine Ueberschriften."),
+        messages: nutzerInhalt(zusatz),
+      });
+
+    let response = await aufruf(COACH_PROACTIVE_MAX_TOKENS);
+    let block = response.content.find((b) => b.type === "text");
     text = block && block.type === "text" ? block.text.trim() : "";
+
+    // Abgeschnitten oder leer trotz grossem Budget? EIN Versuch mit noch mehr
+    // Raum und der expliziten Ansage, sich kurz zu fassen — nie stillschweigend
+    // einen halben Satz verschicken.
+    if (response.stop_reason === "max_tokens" || !text) {
+      console.warn(
+        `Morgen-Briefing ${userId}: stop_reason=${response.stop_reason}, ${text.length} Zeichen — zweiter Versuch.`,
+      );
+      response = await aufruf(COACH_PROACTIVE_MAX_TOKENS + 1500, "\n\nWICHTIG: Hoechstens 5 kurze Saetze.");
+      block = response.content.find((b) => b.type === "text");
+      text = block && block.type === "text" ? block.text.trim() : "";
+      if (response.stop_reason === "max_tokens" && text) text = kappeAmSatzende(text);
+    }
   } catch (err) {
     await releaseMorningBriefing(userId, previousSentDate);
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler beim Briefing-Aufruf." };
@@ -242,6 +268,16 @@ export async function sendMorningBriefing(
     if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, text);
   } catch (err) {
     console.error(`Morgen-Briefing: Zustellung fehlgeschlagen für ${userId}:`, err);
+  }
+  // Protokoll-Zeile zusätzlich zum Claim über morningBriefingLastSentDate:
+  // die Spalte hält nur das LETZTE Datum — ohne diese Zeile war im Nachhinein
+  // nicht messbar, an welchen Tagen ein Briefing tatsächlich rausging (die
+  // Zuverlässigkeits-Analyse musste die Sendungen aus coach_messages
+  // rekonstruieren). Best-effort, rein fürs Protokoll.
+  try {
+    await claimNotification(userId, "morning", todayIso);
+  } catch {
+    // nur Protokoll — nie ein Grund, den Erfolg zurückzunehmen
   }
   return { ok: true, sent: true };
 }

@@ -15,8 +15,22 @@ export function todayIsoZurich(): string {
 // false ist). formatToParts() greift gezielt das "hour"-Segment heraus,
 // unabhängig von Locale-Dekoration drumherum.
 export function currentHourZurich(): number {
-  const parts = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", hour12: false }).formatToParts(new Date());
-  return Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+  return currentTimeZurich().hour;
+}
+
+// Stunde UND Minute — Wunschzeiten wie "07:30" brauchen Minutengenauigkeit
+// (frueher zaehlte nur die Stunde, "07:30" wirkte wie "07:00").
+export function currentTimeZurich(): { hour: number; minute: number } {
+  const parts = new Intl.DateTimeFormat("de-CH", {
+    timeZone: "Europe/Zurich",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  return {
+    hour: Number(parts.find((p) => p.type === "hour")?.value ?? "0"),
+    minute: Number(parts.find((p) => p.type === "minute")?.value ?? "0"),
+  };
 }
 
 // Start/Ende des heutigen Kalendertags in Europe/Zurich, als UTC-Instants —

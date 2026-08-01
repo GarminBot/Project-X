@@ -92,7 +92,7 @@ export async function analyzeMealPhoto(
 
   const response = await client.messages.create({
     model: COACH_PROACTIVE_MODEL,
-    max_tokens: 2048,
+    max_tokens: 3000,
     // Als Array statt Plain-String, damit dieser (über alle Nutzer und
     // Foto-Uploads hinweg identische) System-Prompt cachebar ist — die
     // Bild-Bytes im User-Content selbst können nicht sinnvoll gecacht

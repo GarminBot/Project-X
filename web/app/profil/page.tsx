@@ -402,15 +402,31 @@ export default async function ProfilPage({
               disabled={!hasMessenger}
               className="rounded-lg border border-surface-border bg-background px-2 py-1"
             />
-            <span className="text-xs text-zinc-400">(leer = direkt nach dem Aufwachen)</span>
           </label>
-          <button
-            type="submit"
-            disabled={!hasMessenger}
-            className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Speichern
-          </button>
+          <p className="text-xs text-zinc-400">
+            Ohne Uhrzeit melde ich mich, sobald deine Uhr zeigt, dass du seit etwa 20 Minuten auf den
+            Beinen bist — nachts nie (kurzes Aufwachen zählt nicht als Aufstehen).
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={!hasMessenger}
+              className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Speichern
+            </button>
+            {profile.morningBriefingTime && (
+              <button
+                type="submit"
+                name="clearMorningTime"
+                value="1"
+                disabled={!hasMessenger}
+                className="rounded-full border border-surface-border px-4 py-1.5 text-xs font-medium text-zinc-600 hover:bg-surface dark:text-zinc-300 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Uhrzeit löschen — direkt nach dem Aufstehen
+              </button>
+            )}
+          </div>
         </form>
       </details>
 

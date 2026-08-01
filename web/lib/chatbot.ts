@@ -324,7 +324,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     try {
       const closing = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
-        max_tokens: 1024,
+        max_tokens: COACH_MAX_TOKENS,
         system: systemBlocks,
         messages: withClosingRequest(currentMessages),
       });

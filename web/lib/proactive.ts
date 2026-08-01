@@ -31,7 +31,7 @@ import {
   releaseNotification,
   updateAthleteProfile,
 } from "./repo";
-import { currentHourZurich, todayIsoZurich } from "./time";
+import { currentTimeZurich, todayIsoZurich } from "./time";
 
 const NUTRITION_CHECK_HOUR = 18;
 // Spätestens nach dieser Zeit ohne Hintergrund-Lauf holt ein Seitenaufruf den
@@ -45,11 +45,16 @@ const NUTRITION_CHECK_HOUR = 18;
 // genau in dieses Loch.
 const MAX_SYNC_GAP_MS = 25 * 60 * 1000;
 
-function stundeAus(value: string | null | undefined): number | null {
+// Minutengenau: "07:30" heisst 07:30, nicht 07:00 (frueher zaehlte nur die
+// Stunde — eine halbe Wunschzeit ging stillschweigend verloren).
+function zeitAus(value: string | null | undefined): { stunde: number; minute: number } | null {
   const raw = (value ?? "").trim();
   if (!raw) return null;
-  const hour = Number(raw.split(":")[0]);
-  return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : null;
+  const [h, m] = raw.split(":");
+  const stunde = Number(h);
+  const minute = Number(m ?? "0");
+  if (!Number.isFinite(stunde) || stunde < 0 || stunde > 23) return null;
+  return { stunde, minute: Number.isFinite(minute) && minute >= 0 && minute <= 59 ? minute : 0 };
 }
 
 export type ProactiveOutcome = {
@@ -66,7 +71,7 @@ export type ProactiveOutcome = {
  */
 export async function runDueProactiveWork(userId: string): Promise<ProactiveOutcome> {
   const todayIso = todayIsoZurich();
-  const aktuelleStunde = currentHourZurich();
+  const { hour: aktuelleStunde, minute: aktuelleMinute } = currentTimeZurich();
   const out: ProactiveOutcome = {
     synced: false,
     briefing: "aus",
@@ -120,17 +125,24 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     hasEverReportedSleep(userId),
   ]);
   const cfg = state?.settings ?? (await ladeEngineSettings());
+  const wunschZeit = zeitAus(profile.morningBriefingTime);
   const wake = pruefeAufwachen({
     sleepHours: heutigerWert?.sleepHours ?? null,
     sleepStatus: heutigerWert?.sleepStatus ?? null,
+    sleepEndAt: heutigerWert?.sleepEndAt ?? null,
     vorher: profile.wakeState,
     todayIso,
     aktuelleStunde,
-    wunschStunde: stundeAus(profile.morningBriefingTime),
+    aktuelleMinute,
+    wunschStunde: wunschZeit?.stunde ?? null,
+    wunschMinute: wunschZeit?.minute ?? 0,
     schlafSignalMoeglich,
     geduldStunden: cfg.wakeGeduldStunden,
     stabilMinuten: cfg.wakeStabilMinuten,
     fruehestensStunde: cfg.wakeFruehestensStunde,
+    wachMinuten: cfg.wakeWachMinuten,
+    nachtSchutzStunde: cfg.wakeNachtSchutzStunde,
+    minSchlafFruehstart: cfg.wakeMinSchlafFruehstart,
   });
   if (wake.neuerZustand) {
     try {

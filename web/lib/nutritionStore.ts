@@ -215,7 +215,7 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
     const client = new Anthropic();
     const response = await client.messages.create({
       model: COACH_PROACTIVE_MODEL,
-      max_tokens: 900,
+      max_tokens: 2000,
       system: SYSTEM,
       output_config: { format: { type: "json_schema", schema: TARGETS_SCHEMA } },
       messages: [
@@ -262,7 +262,7 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
     const client = new Anthropic();
     const response = await client.messages.create({
       model: COACH_PROACTIVE_MODEL,
-      max_tokens: 500,
+      max_tokens: 1500,
       system: SYSTEM,
       output_config: { format: { type: "json_schema", schema: DAY_ONLY_SCHEMA } },
       messages: [

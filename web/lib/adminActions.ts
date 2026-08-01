@@ -34,6 +34,9 @@ const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   ernaehrungKalorienAnteil: [0.1, 1],
   ernaehrungKohlenhydratAnteil: [0.1, 1],
   wakeFruehestensStunde: [0, 12],
+  wakeWachMinuten: [0, 180],
+  wakeNachtSchutzStunde: [0, 8],
+  wakeMinSchlafFruehstart: [0, 10],
   werkzeugeNachladen: [0, 1],
 };
 

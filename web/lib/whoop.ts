@@ -175,6 +175,8 @@ export type WhoopDailyMetric = {
   // Pendant zu Garmins AUTO_TENTATIVE. lib/engines/wake.ts hält die
   // Morgennachricht zurück, solange der Wert nicht final ist.
   sleepStatus: string | null;
+  /** Ende der Nacht (sleep.end) — das "seit wann wach"-Signal fuer die Morgennachricht. */
+  sleepEndAt: Date | null;
   restingHr: number | null;
   hrv: number | null;
   bodyBattery: number | null; // WHOOP Recovery-Score (0-100), siehe Dashboard-Label
@@ -190,7 +192,7 @@ export async function fetchWhoopDailyMetrics(accessToken: string, sinceIso: stri
   const entry = (date: string): WhoopDailyMetric => {
     let e = byDate.get(date);
     if (!e) {
-      e = { date, sleepHours: null, sleepStatus: null, restingHr: null, hrv: null, bodyBattery: null };
+      e = { date, sleepHours: null, sleepStatus: null, sleepEndAt: null, restingHr: null, hrv: null, bodyBattery: null };
       byDate.set(date, e);
     }
     return e;
@@ -224,6 +226,7 @@ export async function fetchWhoopDailyMetrics(accessToken: string, sinceIso: stri
     const e = entry(date);
     e.sleepHours = hours;
     e.sleepStatus = s.score_state;
+    e.sleepEndAt = Number.isNaN(Date.parse(s.end)) ? null : new Date(s.end);
   }
 
   // Recovery: über sleep_id derselben Nacht zugeordnet (gleiche Zeile wie der

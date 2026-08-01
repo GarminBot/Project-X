@@ -350,6 +350,11 @@ export const healthMetrics = pgTable(
     // 4.1 h tentativ wurden spaeter zu 10.3 h. Ohne dieses Feld urteilte der
     // Coach dauerhaft ueber den vorlaeufigen Wert.
     sleepStatus: text("sleep_status"),
+    // Wann die Nacht ENDETE (Garmin sleepEndTimestampGMT, WHOOP sleep.end).
+    // Das ist das ehrliche "seit wann ist er wach"-Signal: jetzt minus dieses
+    // Feld = Minuten wach. Ohne diesen Zeitstempel konnte die Morgennachricht
+    // nur raten (Wert-Stabilität zwischen zwei Sync-Läufen), nie messen.
+    sleepEndAt: timestamp("sleep_end_at", { withTimezone: true }),
     restingHr: integer("resting_hr"),
     hrv: real("hrv"),
     bodyBattery: integer("body_battery"),
@@ -404,6 +409,11 @@ export type EngineSettings = {
   ernaehrungKalorienAnteil?: number;
   ernaehrungKohlenhydratAnteil?: number;
   wakeFruehestensStunde?: number;
+  // "Seit wann wach": Minuten seit dem Nachtende laut Gerät, absolute
+  // Nachtgrenze und Mindest-Schlafdauer für die Frühstarter-Ausnahme.
+  wakeWachMinuten?: number;
+  wakeNachtSchutzStunde?: number;
+  wakeMinSchlafFruehstart?: number;
   werkzeugeNachladen?: number;
 };
 

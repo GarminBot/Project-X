@@ -34,6 +34,14 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   ernaehrungKalorienAnteil: 0.75,
   ernaehrungKohlenhydratAnteil: 0.7,
   wakeFruehestensStunde: 6,
+  // "Seit wann wach"-Schwelle: Minuten seit dem Nachtende laut Geraet.
+  wakeWachMinuten: 20,
+  // Absolute Untergrenze — davor geht NIE eine Nachricht raus, auch nicht
+  // ueber die Fruehstarter-Ausnahme.
+  wakeNachtSchutzStunde: 4,
+  // Fruehstarter-Ausnahme (vor wakeFruehestensStunde) nur, wenn mindestens
+  // so viele Stunden geschlafen wurde — schliesst naechtliches Kurz-Aufwachen aus.
+  wakeMinSchlafFruehstart: 5,
   // 1 = Werkzeuge erst bei Bedarf laden (spart ~4'000 Tokens pro Nachricht),
   // 0 = alle Definitionen immer mitschicken.
   werkzeugeNachladen: 1,
@@ -98,8 +106,23 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
   },
   wakeFruehestensStunde: {
     label: "Nie vor dieser Uhrzeit",
-    hilfe: "Gilt für Athleten ohne eigene Wunschzeit. Untergrenze für jede ungefragte Nachricht — davor passiert nie etwas.",
+    hilfe: "Gilt für Athleten ohne eigene Wunschzeit. Darunter greift nur noch die Frühstarter-Ausnahme (Nacht abgeschlossen, genug Schlaf, lange genug wach).",
     einheit: "Uhr",
+  },
+  wakeWachMinuten: {
+    label: "Gilt als aufgestanden nach",
+    hilfe: "Minuten seit dem Nachtende laut Gerät. Erst danach geht die Morgennachricht raus — wer sich nochmal hinlegt, bekommt vom Gerät ein neues Nachtende.",
+    einheit: "Min",
+  },
+  wakeNachtSchutzStunde: {
+    label: "Absolute Nachtgrenze",
+    hilfe: "Vor dieser Stunde geht NIE eine Nachricht raus, auch nicht über die Frühstarter-Ausnahme — Schutz gegen nächtliches Kurz-Aufwachen.",
+    einheit: "Uhr",
+  },
+  wakeMinSchlafFruehstart: {
+    label: "Frühstart erst ab Schlafdauer",
+    hilfe: "Die Frühstarter-Ausnahme (Nachricht vor der normalen Untergrenze) greift nur, wenn mindestens so viele Stunden geschlafen wurde.",
+    einheit: "h",
   },
   werkzeugeNachladen: {
     label: "Werkzeuge erst bei Bedarf laden",

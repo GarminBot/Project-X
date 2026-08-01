@@ -10,7 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
-import { buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
+import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
 import { addCoachMessage, claimNotification, getConnection, getHealthMetrics, releaseNotification } from "./repo";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { sendWhatsAppMessage } from "./whatsapp";
@@ -77,7 +77,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     const client = new Anthropic();
     const response = await client.messages.create({
       model: COACH_PROACTIVE_MODEL,
-      max_tokens: 500,
+      max_tokens: COACH_PROACTIVE_MAX_TOKENS,
       system: coachSystemBlocks("\n- Dies ist eine kurze Warnmeldung im Messenger: kein Markdown, keine Ueberschriften."),
       messages: [
         {
@@ -112,6 +112,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
                   .join("\n")}\n\n` +
                 "Melde dich kurz von dir aus. Zwei bis vier Sätze: was auffällt, was das für das heute geplante Training bedeutet (Plan-Block im Kontext), und was er jetzt konkret tun soll. " +
                 "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt. " +
+                "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Schweizer Rechtschreibung (ss). " +
                 "Kommen mehrere Anzeichen zusammen oder hält es an, empfiehl ärztliche Abklärung.",
             },
           ],
@@ -120,7 +121,12 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     });
 
     const block = response.content.find((b) => b.type === "text");
-    const text = block && block.type === "text" ? block.text.trim() : "";
+    let text = block && block.type === "text" ? block.text.trim() : "";
+    // Nie einen halben Satz verschicken (stop_reason max_tokens).
+    if (response.stop_reason === "max_tokens" && text) {
+      console.warn(`Alarm-Nachricht ${userId}: abgeschnitten trotz ${COACH_PROACTIVE_MAX_TOKENS} Tokens — am Satzende gekappt.`);
+      text = kappeAmSatzende(text);
+    }
     if (!text) {
       await releaseNotification(userId, "alert", schluessel);
       return { sent: false, grund: "fehler", error: "Leere Antwort vom Modell." };

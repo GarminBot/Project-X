@@ -333,7 +333,11 @@ export async function POST(req: Request) {
           try {
             const closingStream = client.messages.stream({
               model: COACH_CHAT_MODEL,
-              max_tokens: 1024,
+              // Volles Budget wie im Messenger-Zwilling (lib/chatbot.ts):
+              // Sonnet 5 denkt ohne thinking-Feld adaptiv, und die Denk-Tokens
+              // zählen gegen max_tokens — 1024 konnte die Schlussantwort
+              // abschneiden oder ganz verschlucken.
+              max_tokens: COACH_MAX_TOKENS,
               system: coachSystemBlocks(),
               messages: withClosingRequest(currentMessages),
             });
