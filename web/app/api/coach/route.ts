@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
-import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { ONBOARDING_SUFFIX, buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "@/lib/coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "@/lib/conversation";
@@ -16,7 +16,6 @@ import {
   getMemoryEntries,
   getRaces,
   recordCoachTurn,
-  updateAthleteProfile,
 } from "@/lib/repo";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "@/lib/time";
@@ -80,10 +79,14 @@ export async function POST(req: Request) {
       pdfErrors.push(`${pdf.name}: ${result.error}`);
     }
   }
+  // FRÜHER wurde hier nach jedem erfolgreichen PDF-Upload automatisch
+  // coachIntroCompleted=true gesetzt (Logik aus der Formular-Ära, als der
+  // PDF-Upload das Kennenlernen WAR). Mit dem Chat-Onboarding wäre das
+  // falsch: schickt der Athlet in Frage 3 seinen bisherigen Plan als PDF,
+  // würde das Kennenlernen abbrechen, bevor Stunden/Rahmen erfragt sind.
+  // Abschliessen tut jetzt ausschliesslich der Coach selbst — per
+  // update_athlete_settings mit introCompleted=true.
   if (pdfAttachments.length > pdfErrors.length) {
-    await updateAthleteProfile(user.sub, { coachIntroCompleted: true });
-    revalidatePath("/");
-    revalidatePath("/plan");
     revalidatePath("/profil");
   }
 
@@ -208,6 +211,9 @@ export async function POST(req: Request) {
   // eigentliche Antwort, und der Athlet bekam nur den Ersatztext. Der
   // Abschluss-Aufruf ohne Werkzeuge fängt das zwar ab, kostet aber einen
   // zusätzlichen Durchgang.
+  // Kennenlernphase: solange der Coach den Athleten nicht kennt, fuehrt er
+  // das Onboarding im Chat (Fragenkatalog, traegt Antworten per Werkzeug ein).
+  const systemSuffix = profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX;
   const MAX_TOOL_ITERATIONS = 5;
   const encoder = new TextEncoder();
   let fullReply = "";
@@ -240,7 +246,7 @@ export async function POST(req: Request) {
             const stream = client.messages.stream({
               model: COACH_CHAT_MODEL,
               max_tokens: COACH_MAX_TOKENS,
-              system: coachSystemBlocks(),
+              system: coachSystemBlocks(systemSuffix),
               tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
               messages: currentMessages,
             });
@@ -313,7 +319,7 @@ export async function POST(req: Request) {
           const fallbackStream = client.messages.stream({
             model: COACH_CHAT_MODEL,
             max_tokens: COACH_MAX_TOKENS,
-            system: coachSystemBlocks(),
+            system: coachSystemBlocks(systemSuffix),
             messages: chatMessages,
           });
           fallbackStream.on("text", (delta) => {
@@ -338,7 +344,7 @@ export async function POST(req: Request) {
               // zählen gegen max_tokens — 1024 konnte die Schlussantwort
               // abschneiden oder ganz verschlucken.
               max_tokens: COACH_MAX_TOKENS,
-              system: coachSystemBlocks(),
+              system: coachSystemBlocks(systemSuffix),
               messages: withClosingRequest(currentMessages),
             });
             closingStream.on("text", (delta) => {

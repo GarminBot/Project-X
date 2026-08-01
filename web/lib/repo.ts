@@ -31,7 +31,11 @@ export type AthleteProfile = {
   // Coachs und die Faelligkeit der Morgennachricht.
   timezone: string;
   weeklyGoalKm: number;
+  /** Wochenbudget in Stunden — null heisst: der Coach bestimmt es selbst. */
+  weeklyGoalHours: number | null;
   sport: Sport;
+  /** Hybrid-Training: weitere Sportarten neben der Hauptsportart. */
+  secondarySports: Sport[];
   level: Level;
   mesocycleWeek: 1 | 2 | 3 | 4;
   // Anmeldedatum — Anker für die Zyklus-Woche des Fallback-Plans. Die Spalte
@@ -100,7 +104,9 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     city: profile.city,
     timezone: profile.timezone,
     weeklyGoalKm: profile.weeklyGoalKm,
+    weeklyGoalHours: profile.weeklyGoalHours ?? null,
     sport: profile.sport as Sport,
+    secondarySports: (profile.secondarySports ?? []) as Sport[],
     level: profile.level as Level,
     mesocycleWeek: (profile.mesocycleWeek as 1 | 2 | 3 | 4) || 1,
     memberSince: user.createdAt,
@@ -138,6 +144,8 @@ export async function updateAthleteProfile(
     city: string;
     timezone: string;
     weeklyGoalKm: number;
+    weeklyGoalHours: number | null;
+    secondarySports: string[];
     sport: Sport;
     level: Level;
     onboardingCompleted: boolean;
@@ -1278,6 +1286,15 @@ export async function deleteActivitiesBySource(userId: string, source: string) {
   await db
     .delete(activitiesTable)
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, source)));
+}
+
+// Löscht ein Konto KOMPLETT — users-Zeile plus per ON DELETE CASCADE alles,
+// was daran hängt (Profil, Verbindungen inkl. Tokens, Aktivitäten,
+// Gesundheitsdaten, Pläne, Chat-Verlauf, Mahlzeiten, Gedächtnis, Wettkämpfe,
+// Link-Codes, Versand-Protokoll). Alle 11 users-Referenzen im Schema sind
+// cascade — geprüft, nicht angenommen. Nur für die Admin-Ansicht gedacht.
+export async function deleteUserCompletely(userId: string): Promise<void> {
+  await db.delete(users).where(eq(users.id, userId));
 }
 
 export async function getUserIdByExternalId(provider: ConnectionProvider, externalId: string) {

@@ -28,7 +28,9 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       goal: { type: "string", description: "Neues Saisonziel (Freitext), nur falls sich das ändert." },
       city: { type: "string", description: "Neuer Wohnort für die Wetter-Einschätzung, nur falls sich das ändert." },
       timezone: { type: "string", description: "IANA-Zeitzone des Athleten (z.B. Europe/Zurich, America/New_York) — setzen, wenn er sagt, dass er verreist ist oder die Uhrzeiten nicht stimmen." },
-      weeklyGoalKm: { type: "number", description: "Neues Wochenziel in km, nur falls sich das ändert." },
+      weeklyGoalHours: { type: "number", description: "Wochenbudget in STUNDEN. 0 = bewusst offen lassen, dann bestimmt der Coach das Volumen selbst." },
+      secondarySports: { type: "array", items: { type: "string", enum: SPORT_IDS }, description: "Hybrid-Training: weitere Sportarten NEBEN der Hauptsportart (z.B. Laufen + Rad). Leeres Array = kein Hybrid." },
+      introCompleted: { type: "boolean", description: "NUR am Ende der Kennenlernphase auf true setzen, wenn Sportart/Level, Ziel und Wochenstunden geklärt sind — schaltet Dashboard und Trainingsplan frei." },
       constraints: { type: "string", description: "Neue Rahmenbedingungen (Freitext, z.B. verfügbare Tage/Zeiten), nur falls sich das ändert." },
       preferences: { type: "string", description: "Neue Vorlieben (Freitext), nur falls sich das ändert." },
       methodologyPreference: {
@@ -62,7 +64,9 @@ export type SettingsToolInput = {
   goal?: string;
   city?: string;
   timezone?: string;
-  weeklyGoalKm?: number;
+  weeklyGoalHours?: number;
+  secondarySports?: string[];
+  introCompleted?: boolean;
   constraints?: string;
   preferences?: string;
   methodologyPreference?: string;
@@ -91,7 +95,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     goal: string;
     city: string;
     timezone: string;
-    weeklyGoalKm: number;
+    weeklyGoalHours: number | null;
+    secondarySports: string[];
+    coachIntroCompleted: boolean;
     constraints: string;
     preferences: string;
     methodologyPreference: string;
@@ -127,9 +133,23 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     patch.timezone = zone;
     changed.push(`Zeitzone → ${zone}`);
   }
-  if (input.weeklyGoalKm != null) {
-    patch.weeklyGoalKm = input.weeklyGoalKm;
-    changed.push(`Wochenziel → ${input.weeklyGoalKm}km`);
+  if (input.weeklyGoalHours != null) {
+    // 0 = "offen lassen, Coach bestimmt" — als null gespeichert.
+    patch.weeklyGoalHours = input.weeklyGoalHours > 0 ? input.weeklyGoalHours : null;
+    changed.push(
+      input.weeklyGoalHours > 0 ? `Wochenbudget → ${input.weeklyGoalHours} h` : "Wochenbudget → bestimmt der Coach",
+    );
+    needsReplan = true;
+  }
+  if (input.secondarySports != null) {
+    const gueltig = input.secondarySports.filter((sp): sp is Sport => (SPORT_IDS as readonly string[]).includes(sp));
+    patch.secondarySports = gueltig;
+    changed.push(gueltig.length > 0 ? `Hybrid-Sportarten → ${gueltig.join(", ")}` : "Hybrid-Sportarten → keine");
+    needsReplan = true;
+  }
+  if (input.introCompleted === true) {
+    patch.coachIntroCompleted = true;
+    changed.push("Kennenlernphase abgeschlossen");
     needsReplan = true;
   }
   if (input.constraints != null) {

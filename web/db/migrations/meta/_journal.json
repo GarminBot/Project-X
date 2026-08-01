@@ -169,6 +169,13 @@
       "when": 1785572594637,
       "tag": "0023_clammy_drax",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1785574257875,
+      "tag": "0024_wakeful_komodo",
+      "breakpoints": true
     }
   ]
 }

@@ -41,8 +41,11 @@ export default async function PlanPage({
   const user = await requireExistingUser();
   const [profile, races] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub)]);
 
-  if (profile.onboardingCompleted && !profile.coachIntroCompleted) {
-    redirect("/kennenlernen");
+  // Fuer JEDES Konto ohne abgeschlossenes Kennenlernen — nicht mehr nur nach
+  // dem Profil-Formular: das Onboarding laeuft komplett im Chat, der Coach
+  // fragt Sportart/Level/Ziel selbst und traegt sie per Werkzeug ein.
+  if (!profile.coachIntroCompleted) {
+    redirect("/coach");
   }
 
   const today = todayIsoZurich();

@@ -30,8 +30,18 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // geht nicht sauber: Garmin liefert keine Zone, WHOOP nur einen Offset
   // ("+02:00"), und ein Offset ist keine Zone (Sommerzeit).
   timezone: text("timezone").notNull().default("Europe/Zurich"),
+  // ALTLAST: Wochenziel war in km — auf Nutzerwunsch durch Stunden ersetzt
+  // (weeklyGoalHours unten). Spalte bleibt stehen (Migrations-Lektion:
+  // nie im selben Schritt droppen), wird aber nirgends mehr angezeigt.
   weeklyGoalKm: integer("weekly_goal_km").notNull().default(20),
+  // Wochenbudget in STUNDEN. null = bewusst offen gelassen — dann bestimmt
+  // der Coach das Volumen selbst aus Ziel, Level und Verlauf.
+  weeklyGoalHours: real("weekly_goal_hours"),
   sport: text("sport").notNull().default("laufsport"),
+  // Hybrid-Training: weitere Sportarten NEBEN der Hauptsportart (z.B. Laufen
+  // + Rad). Die Hauptsportart bestimmt weiterhin Framework-Cocktail und
+  // Fallback-Plan; die KI-Planung mischt die Einheiten über alle Sportarten.
+  secondarySports: jsonb("secondary_sports").$type<string[]>(),
   level: text("level").notNull().default("einsteiger"),
   mesocycleWeek: integer("mesocycle_week").notNull().default(1),
   onboardingCompleted: boolean("onboarding_completed").notNull().default(false),

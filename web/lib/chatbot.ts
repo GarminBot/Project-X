@@ -10,7 +10,7 @@ import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
-import { buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
+import { ONBOARDING_SUFFIX, buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "./conversation";
@@ -209,7 +209,11 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // pro Nachricht sind mit elf verfügbaren Werkzeugen der Normalfall).
   const MAX_TOOL_ITERATIONS = 5;
   const systemBlocks = coachSystemBlocks(
-    "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen.",
+    "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen." +
+      // Kennenlernphase: solange der Coach den Athleten nicht kennt, führt er
+      // das Onboarding im Gespräch (Fragenkatalog, trägt Antworten per
+      // Werkzeug ein) — auch über Telegram/WhatsApp.
+      (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX),
   );
   let currentMessages = chatMessages;
   let reply = "";

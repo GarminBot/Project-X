@@ -24,11 +24,12 @@ export default async function CoachPage({
   // deshalb darf sie ruhig konkret sein. Ein blosses "Was liegt dir auf dem
   // Herzen?" ist das Erste, was zehn neue Tester vom Coach sehen, und sagt
   // ihnen weder, dass er sie kennt, noch was sie hier fragen können.
-  const greeting = !profile.onboardingCompleted
-    ? `Hey ${profile.name}! Ich bin dein AI-Coach. Bevor wir loslegen, schau kurz auf deinem Profil vorbei und wähle Sportart & Level — dann kann ich dir gezielt helfen.`
-    : !profile.coachIntroCompleted
-      ? `Hey ${profile.name}! Bevor ich dir Trainings vorschlage, will ich dich erst kennenlernen — erzähl mir von deinem bisherigen Training, wie du am liebsten trainierst und wann du Zeit hast. Oder trag es unter „Kennenlernen" ein, wenn dir das lieber ist.`
-      : history.length === 0
+  const greeting = !profile.coachIntroCompleted
+    ? `Hey ${profile.name}! Ich bin dein Coach — schön, dass du da bist.\n\n` +
+      `Bevor ich dir Trainings vorschlage, will ich dich kurz kennenlernen: ein paar Fragen, keine Formulare, dauert keine 10 Minuten. Ich trage alles selbst ein.\n\n` +
+      `Legen wir los: Welche Sportart trainierst du hauptsächlich — und trainierst du noch etwas daneben (z.B. Laufen und Rad)? Wie würdest du dein Level einschätzen: Einsteiger, Amateur oder fortgeschritten?\n\n` +
+      `Falls du schon nach einem Plan trainierst (anderer Coach, andere App): den kannst du mir gleich hier schicken — Text, PDF oder Foto — und wir machen genau dort weiter, wo du stehst.`
+    : history.length === 0
         ? `Hey ${profile.name}! Schön, dass du da bist.\n\n` +
           (profile.goal
             ? `Dein Ziel habe ich: ${profile.goal}. Deinen Plan dafür findest du unter Trainingsplan — sag mir einfach, wenn etwas nicht passt, dann ändere ich ihn direkt.\n\n`

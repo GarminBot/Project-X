@@ -72,6 +72,36 @@ export async function saveEngineSettingsAction(formData: FormData) {
 }
 
 /** Setzt alle Schwellen auf die Vorgaben aus dem Code zurück. */
+/**
+ * Löscht ein Konto KOMPLETT und unwiderruflich — users-Zeile plus per
+ * ON DELETE CASCADE alles, was daran hängt (Profil, Verbindungen inkl.
+ * verschlüsselter Tokens, Aktivitäten, Gesundheitsdaten, Pläne, Chat-Verlauf,
+ * Mahlzeiten, Gedächtnis, Wettkämpfe, Versand-Protokoll). Nur Admins.
+ *
+ * Zwei Schutzriegel: die E-Mail des Kontos muss zur Bestätigung wortgleich
+ * eingetippt werden (verhindert einen Fehlklick in der Athleten-Liste), und
+ * das EIGENE Konto ist gesperrt — sonst löscht sich der Admin selbst aus und
+ * niemand kommt mehr an /admin.
+ */
+export async function deleteAthleteAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const userId = formData.get("userId")?.toString() ?? "";
+  const confirmEmail = formData.get("confirmEmail")?.toString().trim().toLowerCase() ?? "";
+  if (!userId) redirect("/admin?fehler=Kein+Konto+gewaehlt");
+  if (userId === admin.sub) redirect(`/admin?u=${userId}&fehler=${encodeURIComponent("Das eigene Admin-Konto kann nicht gelöscht werden.")}`);
+
+  const { listAthletes, deleteUserCompletely } = await import("./repo");
+  const konto = (await listAthletes()).find((a) => a.userId === userId);
+  if (!konto) redirect("/admin?fehler=Konto+nicht+gefunden");
+  if (konto.email.trim().toLowerCase() !== confirmEmail) {
+    redirect(`/admin?u=${userId}&fehler=${encodeURIComponent("Bestätigung stimmt nicht — bitte die E-Mail-Adresse des Kontos exakt eintippen.")}`);
+  }
+
+  await deleteUserCompletely(userId);
+  revalidatePath("/admin");
+  redirect(`/admin?geloescht=${encodeURIComponent(konto.email)}`);
+}
+
 export async function resetEngineSettingsAction() {
   const user = await requireAdmin();
   await speichereEngineSettings(STANDARD_ENGINE_SETTINGS, user.sub);

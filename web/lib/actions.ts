@@ -61,7 +61,17 @@ export async function updateProfile(formData: FormData) {
     // (zeitzoneOderZurich) — ein Tippfehler darf nie jede Zeitrechnung der
     // App brechen.
     timezone: zeitzoneOderZurich(formData.get("timezone")?.toString()),
-    weeklyGoalKm: Number(formData.get("weeklyGoalKm")) || 20,
+    // Stunden statt km (Nutzerwunsch) — leeres Feld heisst bewusst "offen,
+    // der Coach bestimmt das Volumen" und wird als null gespeichert.
+    weeklyGoalHours: (() => {
+      const raw = formData.get("weeklyGoalHours")?.toString().trim().replace(",", ".") ?? "";
+      const h = Number(raw);
+      return raw && Number.isFinite(h) && h > 0 ? Math.min(h, 60) : null;
+    })(),
+    secondarySports: formData
+      .getAll("secondarySports")
+      .map(String)
+      .filter((id) => SPORTS.some((s) => s.id === id) && id !== sport),
     constraints: formData.get("constraints")?.toString().trim() ?? "",
     preferences: formData.get("preferences")?.toString().trim() ?? "",
     onboardingCompleted: true,

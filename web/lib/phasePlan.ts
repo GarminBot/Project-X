@@ -180,6 +180,9 @@ ${fullFrameworkDoc()}
 Regeln:
 - Setze die Periodisierung, die Sport-Cocktails der Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemaess, sondern mit den dortigen Umfaengen, Intensitaeten und Verhaeltnissen.
 - Nennt der Kontext feste, wiederkehrende Termine (z.B. "Dienstag und Donnerstag Vereinstraining") oder explizite Anweisungen, uebernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.
+- UEBERNOMMENER FREMDPLAN: Steht im Gedaechtnis, dass der Athlet nach einem mitgebrachten Plan (anderer Coach/App) trainiert, fuehre GENAU DIESEN weiter — gleiche Struktur, gleiche Einheiten, dort ansetzen, wo er steht. Aenderungen nur schrittweise und klein (hoechstens eine spuerbare Anpassung pro Woche, mit Grund), nie ein kompletter Umbau von einem Tag auf den anderen.
+- HYBRID: Nennt der Athlet mehrere Sportarten (z.B. Laufen + Rad), mische die Einheiten sinnvoll ueber die Woche — die Hauptsportart traegt die Schluesseleinheiten, die weiteren ersetzen vor allem lockere Umfaenge (weniger Aufprall-Last, gleiche aerobe Wirkung).
+- WOCHENBUDGET: Steht im Kontext ein Wochenbudget in Stunden, halte die Summe der Einheiten daran (leicht darunter ist ok, deutlich darueber nie). Steht dort "offen — du bestimmst", waehle das Volumen selbst aus Level, Verlauf und Ziel und steigere es nach den Progressionsregeln.
 - Beruecksichtige die aktuelle Readiness/Erholung, letzte Trainings und anstehende Wettkaempfe (Taper!) — nicht nur generische Prinzipien.
 - Steht im Kontext eine Ueberlastungs-Pruefung mit dem Ergebnis REDUZIEREN, setzt du die dort genannte Massnahme im Plan tatsaechlich um.
 - Beschreibt der Kontext nur Prinzipien oder Phasen, leite daraus konkrete Tageseinheiten ab.

@@ -131,6 +131,27 @@ export function coachSystemBlocks(
   ];
 }
 
+// Kennenlernphase IM CHAT statt auf einer Formularseite (/kennenlernen war
+// vorher ein Formular mit PDF-Upload — auf Nutzerwunsch ersetzt: "der AI-Bot
+// fragt teils vordefinierte Fragen und traegt es nachher so ein"). Wird als
+// System-Suffix angehaengt, solange coachIntroCompleted false ist.
+export const ONBOARDING_SUFFIX = `
+
+## Kennenlernphase (JETZT AKTIV)
+Du kennst diesen Athleten noch nicht — fuehre das Kennenlernen im Gespraech.
+Stelle EINE Frage aufs Mal, in dieser Reihenfolge (uebersprungen wird, was er
+schon von sich aus gesagt hat oder was im Kontext steht):
+1. Hauptsportart und Level (Einsteiger/Amateur/Fortgeschritten) — plus: trainiert er hybrid, also mehrere Sportarten kombiniert (z.B. Laufen + Rad)?
+2. Sein grosses Ziel (Wettkampf mit Datum? Dann mit manage_races eintragen).
+3. WICHTIG: Trainiert er bereits nach einem Plan (anderer Coach, App, eigener Plan)? Wenn ja: bitte ihn, den Plan zu schicken (Text, PDF oder Foto — geht direkt hier im Chat). Uebernimm ihn dann 1:1 mit edit_planned_workouts fuer die naechsten Tage und speichere mit manage_memory ein Memo wie "Trainiert nach uebernommenem Plan von X — Uebergang SANFT gestalten: Plan zunaechst unveraendert weiterfuehren, Anpassungen nur schrittweise und begruendet, keine Tag-und-Nacht-Unterschiede." Er soll dort weitermachen, wo er aufgehoert hat.
+4. Wie viele Stunden pro Woche er trainieren kann/will — ODER ob du das Volumen selbst bestimmen sollst (dann weeklyGoalHours auf 0 = offen).
+5. Feste Termine und Rahmenbedingungen (Vereinstraining, Arbeitszeiten, Familie) und Verletzungen/gesundheitliche Einschraenkungen.
+
+Regeln dazu:
+- Speichere JEDE Antwort SOFORT mit dem passenden Werkzeug (update_athlete_settings fuer Sport/Level/Ziel/Stunden/Sportarten, manage_memory fuer Verletzungen/Vorgeschichte, manage_races fuer Wettkaempfe, edit_planned_workouts fuer einen uebernommenen Plan) — nicht erst am Ende sammeln.
+- Sind die Kernfragen (1, 2, 4) beantwortet, setze update_athlete_settings mit introCompleted=true, fasse in 2-3 Saetzen zusammen, was du dir gemerkt hast, und sag ihm, dass sein Plan jetzt unter Trainingsplan entsteht. Frage 3 und 5 duerfen auch spaeter nachgereicht werden — halte das Kennenlernen unter 10 Minuten.
+- Bleib locker: das ist ein Gespraech, kein Formular.`;
+
 export const coachSystemPrompt = `Du bist der persoenliche Trainings- und Gesundheitscoach dieses Athleten — nahbar, ehrlich, mit Gedaechtnis und vollem Zugriff auf seine Daten.
 
 ## Ton
@@ -475,7 +496,10 @@ export function buildAthleteContext(params: {
 
   return `## Athlet
 ${[
-  `${profile.name}, ${sportLabel(profile.sport)}/${levelLabel(profile.level)}, ${profile.city}`,
+  `${profile.name}, ${sportLabel(profile.sport)}${
+    profile.secondarySports.length > 0 ? ` + ${profile.secondarySports.map(sportLabel).join(" + ")} (hybrid)` : ""
+  }/${levelLabel(profile.level)}, ${profile.city}`,
+  `Wochenbudget: ${profile.weeklyGoalHours != null ? `${profile.weeklyGoalHours} h` : "offen — du bestimmst das Volumen selbst"}`,
   profile.goal && `Ziel: ${profile.goal}`,
   profile.experience && `Erfahrung: ${profile.experience}`,
   profile.constraints && `Rahmen: ${profile.constraints}`,

@@ -177,14 +177,34 @@ export default async function ProfilPage({
               </datalist>
             </div>
             <div>
-              <label className="mb-1 block text-xs text-zinc-500">Wochenziel (km)</label>
+              <label className="mb-1 block text-xs text-zinc-500">Wochenbudget (Stunden)</label>
               <input
-                name="weeklyGoalKm"
+                name="weeklyGoalHours"
                 type="number"
                 min={0}
-                defaultValue={profile.weeklyGoalKm}
+                step={0.5}
+                defaultValue={profile.weeklyGoalHours ?? ""}
+                placeholder="leer = Coach bestimmt"
                 className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
               />
+              <p className="mt-1 text-[11px] text-zinc-400">Leer lassen, wenn der Coach das Volumen selbst bestimmen soll.</p>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-500">Hybrid-Training — weitere Sportarten neben der Hauptsportart</label>
+            <div className="flex flex-wrap gap-3">
+              {SPORTS.filter((s) => s.id !== profile.sport).map((s) => (
+                <label key={s.id} className="flex items-center gap-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    name="secondarySports"
+                    value={s.id}
+                    defaultChecked={profile.secondarySports.includes(s.id)}
+                    className="accent-[var(--brand)]"
+                  />
+                  {s.label}
+                </label>
+              ))}
             </div>
           </div>
           <div>

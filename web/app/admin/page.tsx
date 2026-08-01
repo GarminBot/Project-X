@@ -20,7 +20,7 @@ import {
   engineSettingsMeta,
   STANDARD_ENGINE_SETTINGS,
 } from "@/lib/engines/settings";
-import { resetEngineSettingsAction, saveEngineSettingsAction } from "@/lib/adminActions";
+import { deleteAthleteAction, resetEngineSettingsAction, saveEngineSettingsAction } from "@/lib/adminActions";
 import { getRecentNotifications, listAthletes } from "@/lib/repo";
 import { currentHourZurich, todayIsoZurich } from "@/lib/time";
 import SubmitButton from "@/components/SubmitButton";
@@ -58,10 +58,10 @@ function Zeile({ k, v, ton }: { k: string; v: string; ton?: "gut" | "warn" | "sc
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string }>;
+  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; geloescht?: string }>;
 }) {
-  await requireAdmin();
-  const { u, frage, nachricht, fehler, gespeichert } = await searchParams;
+  const admin = await requireAdmin();
+  const { u, frage, nachricht, fehler, gespeichert, geloescht } = await searchParams;
 
   const athleten = await listAthletes();
   const gewaehlt = athleten.find((a) => a.userId === u) ?? athleten[0];
@@ -387,6 +387,34 @@ export default async function AdminPage({
             Auf Vorgaben zurücksetzen
           </button>
         </form>
+      </Karte>
+
+      <Karte
+        titel="Gefahrenzone: Konto löschen"
+        unter="Löscht das gewählte Konto KOMPLETT und unwiderruflich — Profil, Verbindungen samt Tokens, Aktivitäten, Gesundheitsdaten, Pläne, Chat-Verlauf, Mahlzeiten, Gedächtnis, Wettkämpfe. Zur Bestätigung die E-Mail-Adresse des Kontos exakt eintippen."
+      >
+        {geloescht && (
+          <p className="mb-3 rounded-lg bg-brand/10 px-3 py-2 text-xs text-brand">Konto {geloescht} wurde komplett gelöscht.</p>
+        )}
+        {gewaehlt.userId === admin.sub ? (
+          <p className="text-xs text-zinc-500">Das eigene Admin-Konto kann hier nicht gelöscht werden — oben einen anderen Athleten wählen.</p>
+        ) : (
+          <form action={deleteAthleteAction} className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="userId" value={gewaehlt.userId} />
+            <input
+              name="confirmEmail"
+              placeholder={gewaehlt.email}
+              autoComplete="off"
+              className="rounded-xl border border-rose-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500 dark:border-rose-900 dark:bg-zinc-900"
+            />
+            <button
+              type="submit"
+              className="rounded-full bg-rose-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+            >
+              Konto {gewaehlt.name} endgültig löschen
+            </button>
+          </form>
+        )}
       </Karte>
     </div>
   );

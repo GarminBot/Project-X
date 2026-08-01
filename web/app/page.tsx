@@ -40,8 +40,11 @@ export default async function Dashboard({
     getConnections(user.sub),
   ]);
 
-  if (profile.onboardingCompleted && !profile.coachIntroCompleted) {
-    redirect("/kennenlernen");
+  // Fuer JEDES Konto ohne abgeschlossenes Kennenlernen — nicht mehr nur nach
+  // dem Profil-Formular: das Onboarding laeuft komplett im Chat, der Coach
+  // fragt Sportart/Level/Ziel selbst und traegt sie per Werkzeug ein.
+  if (!profile.coachIntroCompleted) {
+    redirect("/coach");
   }
 
   // Automatischer Sync beim Öffnen des Dashboards (max. alle 4 Minuten,
@@ -103,6 +106,10 @@ export default async function Dashboard({
   const sevenDaysAgoIso = shiftIsoDate(todayIso, -6);
   const weekActivities = activities.filter((a) => a.date >= sevenDaysAgoIso);
   const weekKm = weekActivities.reduce((s, a) => s + a.distanceKm, 0);
+  // Wochenumfang in STUNDEN — auf Nutzerwunsch die Leitgrösse statt km
+  // (km passt nicht über Sportarten hinweg: 2 h Rad sind mehr km als 2 h
+  // Lauf, sagen aber übers Pensum dasselbe).
+  const weekHours = weekActivities.reduce((s, a) => s + a.durationMin, 0) / 60;
 
   const upcoming = nextRace(races, todayIso);
   const upcomingTaper = upcoming ? raceStatus(upcoming, profile.level, todayIso) : undefined;
@@ -246,7 +253,15 @@ export default async function Dashboard({
 
       {/* Kennzahlen */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <Stat label="Woche" value={`${weekKm.toFixed(1)} km`} sub={profile.weeklyGoalKm ? `Ziel: ${profile.weeklyGoalKm} km` : "letzte 7 Tage"} />
+        <Stat
+          label="Woche"
+          value={`${weekHours.toFixed(1)} h`}
+          sub={
+            profile.weeklyGoalHours != null
+              ? `Ziel: ${profile.weeklyGoalHours} h · ${weekKm.toFixed(1)} km`
+              : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`
+          }
+        />
         <Stat label="Schlaf" value={today?.sleepHours != null ? `${today.sleepHours} h` : "—"} sub="letzte Nacht" />
         <Stat label="Ruhepuls" value={today?.restingHr != null ? `${today.restingHr}` : "—"} sub="bpm" />
         <Stat label="HRV" value={today?.hrv != null ? `${Math.round(today.hrv)}` : "—"} sub="ms" />
