@@ -1,0 +1,436 @@
+// Garmins eigene Trainings-Kennzahlen abrufen — die Tiefe, die dem Sync bisher fehlte.
+//
+// HINTERGRUND: `garmin-connect-sdk` (npm) deckt nur Aktivitaeten, Schlaf,
+// Herzfrequenz, Stress, Body Battery, HRV und Workouts ab. Alles, was Garmin
+// SELBST an Trainingsanalyse rechnet — VO2max, Trainingsstatus, Training
+// Readiness, Wettkampfprognosen, Laktatschwelle, FTP, Endurance/Hill Score —
+// liegt hinter undokumentierten Endpunkten, die wir bisher haetten raten
+// muessen. Deshalb war das bewusst nicht gebaut (siehe CLAUDE.md, Session 16).
+//
+// Die Pfade hier stammen aus der oeffentlichen Python-Bibliothek
+// `garminconnect` (cyberjunky/python-garminconnect, MIT) — derselben, auf der
+// der private MCP-Server des Nutzers mit seinen 124 Funktionen aufsetzt. Sie
+// sind damit nicht geraten, sondern aus laufendem Code uebernommen.
+//
+// GRUNDREGEL, wie bei jeder inoffiziellen Anbindung in diesem Projekt: jede
+// einzelne Abfrage ist gekapselt. Faellt eine aus (Metrik vom Geraet nicht
+// unterstuetzt, Garmin aendert ein Feld, kein Wert an diesem Tag), fehlt genau
+// dieser Wert — nie der ganze Sync. Gelesen wird tolerant ueber
+// Feldnamen-Kandidaten statt ueber ein starres Schema; genau daran sind Schlaf
+// und HRV monatelang gescheitert (Session 16).
+
+import { GarminRateLimitError } from "garmin-connect-sdk";
+import { garminRawGetAny } from "./garminConnect";
+
+/** Was Garmin an fertiger Trainingsanalyse liefert. Alles optional. */
+export type GarminSnapshot = {
+  date: string;
+  /** VO2max Laufen / Radfahren, Fitnessalter. */
+  vo2maxRunning: number | null;
+  vo2maxCycling: number | null;
+  fitnessAge: number | null;
+  /** Garmins eigenes Urteil: PRODUCTIVE, MAINTAINING, OVERREACHING, UNPRODUCTIVE, DETRAINING, RECOVERY, PEAKING. */
+  trainingStatus: string | null;
+  trainingStatusText: string | null;
+  /** Akute Last (7 Tage) und Verhaeltnis zur chronischen — Garmins Pendant zu unserem ACWR. */
+  acuteLoad: number | null;
+  loadRatio: number | null;
+  /** Training Readiness (0-100) inkl. Garmins Begruendung und Erholungszeit. */
+  readinessScore: number | null;
+  readinessLevel: string | null;
+  readinessFeedback: string | null;
+  recoveryTimeHours: number | null;
+  /** Wettkampfprognosen in Sekunden. */
+  race5kSec: number | null;
+  race10kSec: number | null;
+  raceHalfSec: number | null;
+  raceMarathonSec: number | null;
+  /** Schwellenwerte — bisher musste der Athlet die auf /analytics selbst eintippen. */
+  lactateThresholdHr: number | null;
+  /** Laktatschwellen-Pace in min/km (aus Garmins m/s umgerechnet). */
+  lactateThresholdPace: number | null;
+  ftpWatts: number | null;
+  /** Weitere Garmin-Scores. */
+  enduranceScore: number | null;
+  hillScore: number | null;
+  /** Tageswerte aus der Tagesuebersicht. */
+  steps: number | null;
+  intensityMinutes: number | null;
+  floors: number | null;
+  averageStress: number | null;
+  respirationAvg: number | null;
+  spo2Avg: number | null;
+  /** Bestleistungen: Distanz-Label -> Zeit in Sekunden. */
+  personalRecords: Record<string, number>;
+  /** Welche Abfragen geklappt haben und welche nicht — fuer /admin und die Fehlersuche. */
+  erfolgreich: string[];
+  fehlgeschlagen: string[];
+};
+
+function leererSnapshot(date: string): GarminSnapshot {
+  return {
+    date,
+    vo2maxRunning: null,
+    vo2maxCycling: null,
+    fitnessAge: null,
+    trainingStatus: null,
+    trainingStatusText: null,
+    acuteLoad: null,
+    loadRatio: null,
+    readinessScore: null,
+    readinessLevel: null,
+    readinessFeedback: null,
+    recoveryTimeHours: null,
+    race5kSec: null,
+    race10kSec: null,
+    raceHalfSec: null,
+    raceMarathonSec: null,
+    lactateThresholdHr: null,
+    lactateThresholdPace: null,
+    ftpWatts: null,
+    enduranceScore: null,
+    hillScore: null,
+    steps: null,
+    intensityMinutes: null,
+    floors: null,
+    averageStress: null,
+    respirationAvg: null,
+    spo2Avg: null,
+    personalRecords: {},
+    erfolgreich: [],
+    fehlgeschlagen: [],
+  };
+}
+
+type Obj = Record<string, unknown>;
+const istObj = (v: unknown): v is Obj => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Ersten lesbaren Zahlenwert unter mehreren moeglichen Feldnamen finden —
+ * auch verschachtelt. Garmin benennt dasselbe je nach Endpunkt anders
+ * (vo2MaxValue / vo2MaxPreciseValue / value), und die Antworten sind
+ * nirgends verbindlich dokumentiert.
+ */
+function findeZahl(quelle: unknown, keys: string[], tiefe = 3): number | null {
+  if (!istObj(quelle) || tiefe < 0) return null;
+  for (const k of keys) {
+    const v = quelle[k];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string") {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  for (const v of Object.values(quelle)) {
+    if (istObj(v)) {
+      const treffer = findeZahl(v, keys, tiefe - 1);
+      if (treffer != null) return treffer;
+    }
+  }
+  return null;
+}
+
+function findeText(quelle: unknown, keys: string[], tiefe = 3): string | null {
+  if (!istObj(quelle) || tiefe < 0) return null;
+  for (const k of keys) {
+    const v = quelle[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  for (const v of Object.values(quelle)) {
+    if (istObj(v)) {
+      const treffer = findeText(v, keys, tiefe - 1);
+      if (treffer != null) return treffer;
+    }
+  }
+  return null;
+}
+
+/**
+ * Vollstaendiger Abruf aller Trainings-Kennzahlen fuer einen Tag.
+ *
+ * Laeuft SEQUENZIELL, nicht parallel: Garmins Anti-Bot-Systeme haben in diesem
+ * Projekt schon nach zwei schnellen Versuchen zugeschlagen (Session 9). Ein
+ * Rate-Limit bricht sofort ab — dann steht der Rest im naechsten Durchlauf zur
+ * Verfuegung, statt das Konto weiter zu belasten.
+ */
+export async function fetchGarminSnapshot(userId: string, date: string): Promise<GarminSnapshot> {
+  const snap = leererSnapshot(date);
+
+  // displayName wird von mehreren Endpunkten im Pfad verlangt.
+  let displayName: string | null = null;
+  try {
+    const prof = await garminRawGetAny(userId, "/userprofile-service/socialProfile");
+    displayName = findeText(prof, ["displayName", "profileId"]);
+  } catch {
+    // Ohne displayName entfallen nur die davon abhaengigen Abfragen.
+  }
+
+  async function hole(name: string, pfad: string, query?: Record<string, string>): Promise<unknown> {
+    try {
+      const daten = await garminRawGetAny(userId, pfad, query);
+      if (daten == null) return null;
+      snap.erfolgreich.push(name);
+      return daten;
+    } catch (err) {
+      if (err instanceof GarminRateLimitError) throw err;
+      snap.fehlgeschlagen.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  }
+
+  try {
+    // --- Trainingsstatus: VO2max, Garmins eigenes Urteil, akute Last ---
+    const status = await hole("Trainingsstatus", `/metrics-service/metrics/trainingstatus/aggregated/${date}`);
+    if (status) {
+      snap.vo2maxRunning = findeZahl(status, ["vo2MaxPreciseValue", "vo2MaxValue"]);
+      snap.trainingStatus = findeText(status, ["trainingStatusFeedbackPhrase", "trainingStatusKey"]);
+      snap.trainingStatusText = findeText(status, ["trainingStatusFeedbackPhrase"]);
+      snap.acuteLoad = findeZahl(status, ["acuteTrainingLoad", "dailyTrainingLoadAcute", "acwrAcute"]);
+      snap.loadRatio = findeZahl(status, ["acwrPercent", "acuteChronicWorkloadRatio", "loadRatio"]);
+      // Garmin liefert die Laktatschwelle im selben Block mit.
+      snap.lactateThresholdHr ??= findeZahl(status, ["lactateThresholdHeartRate", "lactateThresholdHeartRateInBpm"]);
+    }
+
+    // --- Training Readiness (Antwort ist eine LISTE) ---
+    const readiness = await hole("Training Readiness", `/metrics-service/metrics/trainingreadiness/${date}`);
+    const rEintrag = Array.isArray(readiness) ? readiness[0] : readiness;
+    if (rEintrag) {
+      snap.readinessScore = findeZahl(rEintrag, ["score"]);
+      snap.readinessLevel = findeText(rEintrag, ["level"]);
+      snap.readinessFeedback = findeText(rEintrag, ["feedbackLong", "feedbackShort"]);
+      snap.recoveryTimeHours = findeZahl(rEintrag, ["recoveryTime"]);
+      // recoveryTime kommt in Minuten — auf Stunden bringen, wenn es sonst absurd waere.
+      if (snap.recoveryTimeHours != null && snap.recoveryTimeHours > 48) {
+        snap.recoveryTimeHours = Math.round((snap.recoveryTimeHours / 60) * 10) / 10;
+      }
+    }
+
+    // --- VO2max und Fitnessalter ---
+    const maxMet = await hole("VO2max", `/metrics-service/metrics/maxmet/daily/${date}/${date}`);
+    const maxListe = Array.isArray(maxMet) ? maxMet : maxMet ? [maxMet] : [];
+    for (const eintrag of maxListe) {
+      const sport = findeText(eintrag, ["sport"])?.toUpperCase() ?? "";
+      const wert = findeZahl(eintrag, ["vo2MaxPreciseValue", "vo2MaxValue"]);
+      if (wert == null) continue;
+      if (sport.includes("CYCL")) snap.vo2maxCycling ??= wert;
+      else snap.vo2maxRunning ??= wert;
+    }
+    const fitness = await hole("Fitnessalter", `/fitnessage-service/fitnessage/${date}`);
+    if (fitness) snap.fitnessAge = findeZahl(fitness, ["chronologicalAge", "fitnessAge", "achievableFitnessAge"]);
+
+    // --- Wettkampfprognosen ---
+    if (displayName) {
+      const race = await hole("Wettkampfprognosen", `/metrics-service/metrics/racepredictions/latest/${displayName}`);
+      if (race) {
+        snap.race5kSec = findeZahl(race, ["time5K"]);
+        snap.race10kSec = findeZahl(race, ["time10K"]);
+        snap.raceHalfSec = findeZahl(race, ["timeHalfMarathon"]);
+        snap.raceMarathonSec = findeZahl(race, ["timeMarathon"]);
+      }
+    }
+
+    // --- Schwellenwerte: bisher musste der Athlet die selbst eintippen ---
+    const lt = await hole("Laktatschwelle", "/biometric-service/biometric/latestLactateThreshold");
+    if (lt) {
+      snap.lactateThresholdHr ??= findeZahl(lt, ["heartRate", "lactateThresholdHeartRate"]);
+      // Garmin gibt die Schwellen-Geschwindigkeit in m/s; wir rechnen in min/km.
+      const speed = findeZahl(lt, ["speed", "lactateThresholdSpeed"]);
+      if (speed != null && speed > 0.5) snap.lactateThresholdPace = Math.round((1000 / speed / 60) * 100) / 100;
+    }
+    const ftp = await hole("FTP", "/biometric-service/biometric/latestFunctionalThresholdPower/CYCLING");
+    if (ftp) snap.ftpWatts = findeZahl(ftp, ["functionalThresholdPower", "ftpValue", "value"]);
+
+    // --- Weitere Garmin-Scores ---
+    const endurance = await hole("Endurance Score", "/metrics-service/metrics/endurancescore", { calendarDate: date });
+    if (endurance) snap.enduranceScore = findeZahl(endurance, ["overallScore", "enduranceScore", "score"]);
+    const hill = await hole("Hill Score", "/metrics-service/metrics/hillscore", { calendarDate: date });
+    if (hill) snap.hillScore = findeZahl(hill, ["overallScore", "hillScore", "strengthScore", "score"]);
+
+    // --- Tagesuebersicht: Schritte, Intensitaetsminuten, Stress ---
+    if (displayName) {
+      const summary = await hole("Tagesuebersicht", `/usersummary-service/usersummary/daily/${displayName}`, {
+        calendarDate: date,
+      });
+      if (summary) {
+        snap.steps = findeZahl(summary, ["totalSteps"]);
+        snap.floors = findeZahl(summary, ["floorsAscended"]);
+        snap.averageStress = findeZahl(summary, ["averageStressLevel"]);
+        const moderat = findeZahl(summary, ["moderateIntensityMinutes"]) ?? 0;
+        const kraeftig = findeZahl(summary, ["vigorousIntensityMinutes"]) ?? 0;
+        // Garmins eigene Zaehlweise: kraeftige Minuten zaehlen doppelt.
+        if (moderat || kraeftig) snap.intensityMinutes = moderat + kraeftig * 2;
+      }
+    }
+
+    // --- Atmung und Sauerstoffsaettigung ---
+    const resp = await hole("Atemfrequenz", `/wellness-service/wellness/daily/respiration/${date}`);
+    if (resp) snap.respirationAvg = findeZahl(resp, ["avgSleepRespirationValue", "avgWakingRespirationValue"]);
+    const spo2 = await hole("Sauerstoffsaettigung", `/wellness-service/wellness/daily/spo2/${date}`);
+    if (spo2) snap.spo2Avg = findeZahl(spo2, ["averageSpO2", "avgSleepSpO2"]);
+
+    // --- Persoenliche Bestleistungen ---
+    if (displayName) {
+      const prs = await hole("Bestleistungen", `/personalrecord-service/personalrecord/prs/${displayName}`);
+      if (Array.isArray(prs)) {
+        for (const pr of prs) {
+          const label = findeText(pr, ["typeLabel", "activityName"]);
+          const wert = findeZahl(pr, ["value"]);
+          if (label && wert != null && wert > 0 && wert < 100_000) snap.personalRecords[label] = wert;
+        }
+      }
+    }
+  } catch (err) {
+    if (err instanceof GarminRateLimitError) {
+      snap.fehlgeschlagen.push("Garmin-Rate-Limit erreicht — Rest folgt beim naechsten Durchlauf.");
+    } else {
+      throw err;
+    }
+  }
+
+  return snap;
+}
+
+/** Sekunden als "1:23:45" bzw. "23:45" — fuer Prognosen und Bestzeiten. */
+export function formatDauer(sekunden: number | null): string | null {
+  if (sekunden == null || !Number.isFinite(sekunden) || sekunden <= 0) return null;
+  const s = Math.round(sekunden);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rest = s % 60;
+  const zwei = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${zwei(m)}:${zwei(rest)}` : `${m}:${zwei(rest)}`;
+}
+
+/**
+ * Kompakte Textdarstellung fuer den Coach-Kontext. Bewusst knapp gehalten:
+ * der Chat-Kontext wurde in Session 35 um 75 % gekuerzt, dieser Block darf das
+ * nicht wieder aufblaehen. Es gehen nur Werte mit, die tatsaechlich vorliegen —
+ * Zeilen wie "VO2max: nicht gesetzt" sagen dem Coach nichts.
+ */
+export function renderGarminSnapshot(snap: GarminSnapshot | null): string {
+  if (!snap) return "";
+  const zeilen: string[] = [];
+
+  const leistung: string[] = [];
+  if (snap.vo2maxRunning != null) leistung.push(`VO2max Lauf ${snap.vo2maxRunning}`);
+  if (snap.vo2maxCycling != null) leistung.push(`VO2max Rad ${snap.vo2maxCycling}`);
+  if (snap.fitnessAge != null) leistung.push(`Fitnessalter ${snap.fitnessAge}`);
+  if (snap.enduranceScore != null) leistung.push(`Endurance ${snap.enduranceScore}`);
+  if (snap.hillScore != null) leistung.push(`Hill ${snap.hillScore}`);
+  if (leistung.length) zeilen.push(`- ${leistung.join(", ")}`);
+
+  const status: string[] = [];
+  if (snap.trainingStatus) status.push(`Trainingsstatus laut Garmin: ${snap.trainingStatus}`);
+  if (snap.acuteLoad != null) status.push(`akute Last ${Math.round(snap.acuteLoad)}`);
+  if (snap.loadRatio != null) status.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
+  if (status.length) zeilen.push(`- ${status.join(", ")}`);
+
+  const readiness: string[] = [];
+  if (snap.readinessScore != null) {
+    readiness.push(`Training Readiness ${snap.readinessScore}/100${snap.readinessLevel ? ` (${snap.readinessLevel})` : ""}`);
+  }
+  if (snap.recoveryTimeHours != null) readiness.push(`Erholung noch ${snap.recoveryTimeHours} h`);
+  if (readiness.length) zeilen.push(`- ${readiness.join(", ")}`);
+
+  const prognose = [
+    ["5 km", snap.race5kSec],
+    ["10 km", snap.race10kSec],
+    ["HM", snap.raceHalfSec],
+    ["M", snap.raceMarathonSec],
+  ]
+    .map(([label, sek]) => {
+      const t = formatDauer(sek as number | null);
+      return t ? `${label} ${t}` : null;
+    })
+    .filter(Boolean);
+  if (prognose.length) zeilen.push(`- Garmin-Prognose: ${prognose.join(", ")}`);
+
+  const schwellen: string[] = [];
+  if (snap.lactateThresholdHr != null) schwellen.push(`Schwellenpuls ${snap.lactateThresholdHr} bpm`);
+  if (snap.lactateThresholdPace != null) schwellen.push(`Schwellenpace ${snap.lactateThresholdPace.toFixed(2)} min/km`);
+  if (snap.ftpWatts != null) schwellen.push(`FTP ${snap.ftpWatts} W`);
+  if (schwellen.length) zeilen.push(`- ${schwellen.join(", ")}`);
+
+  const tag: string[] = [];
+  if (snap.steps != null) tag.push(`${snap.steps} Schritte`);
+  if (snap.intensityMinutes != null) tag.push(`${snap.intensityMinutes} Intensitaetsminuten`);
+  if (snap.averageStress != null) tag.push(`Stress ${snap.averageStress}`);
+  if (snap.respirationAvg != null) tag.push(`Atmung ${snap.respirationAvg}/min`);
+  if (snap.spo2Avg != null) tag.push(`SpO2 ${snap.spo2Avg}%`);
+  if (tag.length) zeilen.push(`- ${tag.join(", ")}`);
+
+  if (!zeilen.length) return "";
+  return `## Garmin-Kennzahlen (${snap.date})\n${zeilen.join("\n")}`;
+}
+
+// --- Sync-Anbindung -------------------------------------------------------
+
+// Wie oft der volle Schnappschuss neu geholt wird. Bewusst NICHT bei jedem
+// Sync-Tick: ein Durchlauf sind rund 14 Anfragen an Garmins inoffizielle API,
+// deren Anti-Bot-Systeme in diesem Projekt schon zugeschlagen haben (Session
+// 9). Die Werte dahinter (VO2max, Trainingsstatus, Readiness) rechnet Garmin
+// ohnehin nur wenige Male pro Tag neu — 20 Minuten sind fuer den Coach so gut
+// wie live, kosten aber einen Bruchteil der Anfragen.
+const SNAPSHOT_MAX_ALTER_MS = 20 * 60 * 1000;
+
+/**
+ * Holt Garmins Trainingsanalyse fuer heute und legt sie ab. Laeuft bei jedem
+ * Garmin-Sync mit (lib/garminConnect.ts), gedrosselt ueber das Alter des
+ * letzten Eintrags. `force` umgeht die Drosselung — genutzt vom Live-Werkzeug
+ * des Coachs, wenn der Athlet ausdruecklich nach dem aktuellen Stand fragt.
+ */
+export async function syncGarminSnapshot(userId: string, opts: { force?: boolean } = {}): Promise<GarminSnapshot | null> {
+  const { getLatestGarminSnapshot, upsertGarminSnapshot, getAthleteProfile, updateAthleteProfile } = await import("./repo");
+  const { todayIsoIn, zeitzoneOderZurich } = await import("./time");
+
+  const profile = await getAthleteProfile(userId);
+  const heute = todayIsoIn(zeitzoneOderZurich(profile.timezone));
+
+  if (!opts.force) {
+    const letzter = await getLatestGarminSnapshot(userId);
+    if (letzter && letzter.date === heute && Date.now() - letzter.fetchedAt.getTime() < SNAPSHOT_MAX_ALTER_MS) {
+      return letzter.payload as unknown as GarminSnapshot;
+    }
+  }
+
+  const snap = await fetchGarminSnapshot(userId, heute);
+  // Nur ablegen, wenn ueberhaupt etwas ankam — sonst ueberschriebe ein
+  // gescheiterter Durchlauf einen guten Stand von vorhin mit lauter null.
+  if (snap.erfolgreich.length === 0) return null;
+  await upsertGarminSnapshot(userId, heute, snap as unknown as Record<string, unknown>);
+
+  await uebernehmeSchwellenwerte(userId, snap, profile.performanceSettings ?? {}, updateAthleteProfile);
+  return snap;
+}
+
+/**
+ * Schwellenwerte aus Garmin in die Leistungseinstellungen uebernehmen.
+ *
+ * Bisher musste der Athlet FTP, Schwellenpuls und Schwellenpace auf
+ * /analytics von Hand eintippen — obwohl Garmin sie laufend selbst misst.
+ * Ueberschrieben wird NICHTS: gesetzt wird nur, was noch leer ist. Wer seine
+ * Werte bewusst selbst gepflegt oder vom Coach hat anpassen lassen, behaelt
+ * sie (dieselbe Regel wie beim update_performance_settings-Werkzeug).
+ */
+async function uebernehmeSchwellenwerte(
+  userId: string,
+  snap: GarminSnapshot,
+  aktuell: Record<string, unknown>,
+  updateAthleteProfile: (userId: string, patch: Record<string, unknown>) => Promise<unknown>,
+): Promise<void> {
+  const neu: Record<string, unknown> = { ...aktuell };
+  let geaendert = false;
+  const setze = (feld: string, wert: number | null) => {
+    if (wert == null || !Number.isFinite(wert) || wert <= 0) return;
+    if (neu[feld] != null) return;
+    neu[feld] = wert;
+    geaendert = true;
+  };
+  setze("ftpWatts", snap.ftpWatts);
+  setze("lthrRun", snap.lactateThresholdHr);
+  setze("thresholdPaceMinPerKm", snap.lactateThresholdPace);
+  if (geaendert) {
+    await updateAthleteProfile(userId, { performanceSettings: neu });
+    console.log(`syncGarminSnapshot: Schwellenwerte aus Garmin uebernommen für User ${userId}.`);
+  }
+}

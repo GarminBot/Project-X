@@ -11,6 +11,7 @@
 // (Plan, Framework-Fueling-Abschnitte, bisherige Trainingslast) — dieselbe
 // Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
 
+import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
 import { entscheideErnaehrung } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
@@ -27,6 +28,7 @@ import {
   getMealsForDay,
   getMemoryEntries,
   getRaces,
+  getLatestGarminSnapshot,
 } from "./repo";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { todayRangeZurich } from "./time";
@@ -66,13 +68,17 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   ]);
   if (!telegramConn?.externalId && !whatsappConn?.externalId) return;
 
-  const [profile, activities, healthDays, races, memory] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
+    getLatestGarminSnapshot(userId),
   ]);
+  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
+  // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
 
   const totals = meals.reduce(
@@ -107,7 +113,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   // nichts erfasst", während dieselbe Anfrage weiter unten die Mahlzeiten-
   // Summe im Nutzertext mitschickte — ausgerechnet der Aufruf, der über
   // Ernährung urteilt, bekam zwei widersprüchliche Angaben.
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday: meals });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday: meals });
   const response = await client.messages.create({
     model: COACH_PROACTIVE_MODEL,
     max_tokens: 1500,

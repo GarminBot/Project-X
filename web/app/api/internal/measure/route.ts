@@ -9,6 +9,7 @@
 // Vergleiche genau genug, für absolute Aussagen nicht. Bei defer_loading wird
 // bewusst nur Name+Beschreibung gezählt: das Schema geht erst in den Kontext,
 // wenn der Coach das Werkzeug tatsächlich anfordert.
+import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { requireAdmin } from "@/lib/auth";
 import { buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { COACH_TOOLS, coachTools } from "@/lib/coachTools";
@@ -21,6 +22,7 @@ import {
   getMealsForDay,
   getMemoryEntries,
   getRaces,
+  getLatestGarminSnapshot,
 } from "@/lib/repo";
 import { todayRangeZurich } from "@/lib/time";
 
@@ -32,13 +34,17 @@ export async function GET(req: Request) {
   const frage = new URL(req.url).searchParams.get("frage") ?? "Wie soll ich morgen laufen?";
   const userId = new URL(req.url).searchParams.get("u") ?? user.sub;
 
-  const [profile, activities, healthDays, races, memory] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
+    getLatestGarminSnapshot(userId),
   ]);
+  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
+  // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const r = todayRangeZurich();
   const mealsToday = await getMealsForDay(userId, r.start, r.end);
   const ext = await getExtendedPlan(userId, profile);
@@ -46,7 +52,8 @@ export async function GET(req: Request) {
   const cfg = await ladeEngineSettings();
 
   const kontext = buildAthleteContext({
-    profile, memory, activities, healthDays, races,
+    profile,
+    garmin, memory, activities, healthDays, races,
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
     planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,

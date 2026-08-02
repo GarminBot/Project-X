@@ -5,6 +5,7 @@
 // oder dem Coach mitgeben (Dashboard, /plan, /api/coach, /api/meal,
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
+import type { GarminSnapshot } from "./garminMetrics";
 import { after } from "next/server";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
@@ -24,6 +25,7 @@ import {
   replacePlannedWorkouts,
   updateAthleteProfile,
   type AthleteProfile,
+  getLatestGarminSnapshot,
 } from "./repo";
 import { todayIsoZurich } from "./time";
 
@@ -406,7 +408,7 @@ export async function regeneratePlanFromFullContext(
   source: string,
   forcePush = false,
 ): Promise<PlanRegenerationResult> {
-  const [profile, activities, healthDays, races, memory, oldWorkouts] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -414,7 +416,11 @@ export async function regeneratePlanFromFullContext(
     getRaces(userId),
     getMemoryEntries(userId),
     getPlannedWorkouts(userId),
+    getLatestGarminSnapshot(userId),
   ]);
+  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
+  // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const today = todayIsoZurich();
   const {
     plan: currentPlan,
@@ -430,6 +436,7 @@ export async function regeneratePlanFromFullContext(
 
   const context = buildAthleteContext({
     profile,
+    garmin,
     memory,
     activities,
     healthDays,

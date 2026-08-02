@@ -10,12 +10,15 @@
 // Kalibrierungsgespräch (erstes Foto: ganze Hand + Nachfrage nach der Länge)
 // führt lib/telegram.ts, das athleteProfiles.indexFingerCm einmalig setzt.
 
+import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { nutritionSections } from "./frameworkDoc";
 import { getActivePlan } from "./plan";
-import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces } from "./repo";
+import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces,
+  getLatestGarminSnapshot,
+} from "./repo";
 import { todayRangeZurich } from "./time";
 
 export type MealAnalysis = {
@@ -75,7 +78,7 @@ export async function analyzeMealPhoto(
 ): Promise<MealAnalysis> {
   if (!process.env.ANTHROPIC_API_KEY) return MOCK_MEAL_ANALYSIS;
 
-  const [profile, activities, healthDays, races, memory] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
     // 200/14 statt Default 20/7 — dieselbe Grösse wie bei den anderen
     // planungsnahen Coach-Aufrufern (siehe lib/sync.ts sendPostWorkoutFeedback),
@@ -84,7 +87,11 @@ export async function analyzeMealPhoto(
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
+    getLatestGarminSnapshot(userId),
   ]);
+  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
+  // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const { plan, isCustom, source, currentPhase, customCoverageUntil } = await getActivePlan(userId, profile);
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl schon Mahlzeiten vorliegen — ausgerechnet bei der Foto-Analyse,
@@ -132,7 +139,7 @@ export async function analyzeMealPhoto(
           {
             type: "text",
             text:
-              `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday })}\n</athlete_context>`,
+              `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday })}\n</athlete_context>`,
           },
         ],
       },

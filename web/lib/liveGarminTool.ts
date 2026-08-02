@@ -17,20 +17,21 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { garminRawGet, restoreGarminSession } from "./garminConnect";
+import { fetchGarminSnapshot, formatDauer, syncGarminSnapshot } from "./garminMetrics";
 import { todayIsoZurich } from "./time";
 
 export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   name: "get_live_garmin_data",
   description:
-    "Aktuelle Garmin-Werte live abrufen: Schlaf, HRV, Ruhepuls, Stress, Body Battery, neueste Aktivitaeten.",
+    "Aktuelle Garmin-Werte live abrufen: Trainingsstatus, VO2max, Training Readiness, Wettkampfprognosen, Schwellenwerte (FTP/Laktatschwelle), Endurance-/Hill-Score, Bestleistungen, Schlaf, HRV, Ruhepuls, Stress, Body Battery, Schritte, neueste Aktivitaeten.",
   input_schema: {
     type: "object",
     properties: {
       category: {
         type: "string",
-        enum: ["sleep", "hrv", "resting_heart_rate", "stress", "body_battery", "recent_activities"],
+        enum: ["training_status", "readiness", "race_predictions", "thresholds", "records", "sleep", "hrv", "resting_heart_rate", "stress", "body_battery", "recent_activities", "all"],
         description:
-          "sleep/hrv/resting_heart_rate/stress/body_battery: Tageswert für ein Datum (Default heute). recent_activities: Liste der letzten Aktivitäten direkt von Garmin, auch wenn der reguläre Sync sie noch nicht erfasst hat.",
+          "training_status: Garmins eigenes Urteil (produktiv/overreaching/...), VO2max, akute Last. readiness: Training Readiness inkl. Garmins Begruendung und Erholungszeit. race_predictions: Garmins Prognosen fuer 5k/10k/HM/Marathon. thresholds: Laktatschwelle (Puls und Pace) und FTP. records: persoenliche Bestleistungen. all: alles auf einmal, neu geholt. sleep/hrv/resting_heart_rate/stress/body_battery: Tageswert fuer ein Datum (Default heute). recent_activities: Liste der letzten Aktivitaeten direkt von Garmin.",
       },
       date: { type: "string", description: "YYYY-MM-DD, nur für die Tageswert-Kategorien. Default: heute." },
       days: { type: "number", description: "Nur für recent_activities: wie viele Tage zurück (Default 3, max 14)." },
@@ -40,7 +41,19 @@ export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
 };
 
 export type LiveGarminToolInput = {
-  category: "sleep" | "hrv" | "resting_heart_rate" | "stress" | "body_battery" | "recent_activities";
+  category:
+    | "training_status"
+    | "readiness"
+    | "race_predictions"
+    | "thresholds"
+    | "records"
+    | "all"
+    | "sleep"
+    | "hrv"
+    | "resting_heart_rate"
+    | "stress"
+    | "body_battery"
+    | "recent_activities";
   date?: string;
   days?: number;
 };
@@ -50,6 +63,14 @@ function todayIso(): string {
 }
 
 export async function executeLiveGarminTool(userId: string, input: LiveGarminToolInput): Promise<string> {
+  // Die Garmin-eigenen Trainingskennzahlen laufen ueber lib/garminMetrics.ts
+  // (eigene Endpunkte, nicht im SDK enthalten) — deshalb VOR dem
+  // Session-Restore des SDK behandelt.
+  const kennzahlKategorien = ["training_status", "readiness", "race_predictions", "thresholds", "records", "all"];
+  if (kennzahlKategorien.includes(input.category)) {
+    return kennzahlen(userId, input);
+  }
+
   const restored = await restoreGarminSession(userId);
   if ("error" in restored) return restored.error;
   const { sdk } = restored;
@@ -125,4 +146,107 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
     console.error(`executeLiveGarminTool: fehlgeschlagen für User ${userId} (${input.category}):`, err);
     return `Live-Abfrage bei Garmin fehlgeschlagen: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;
   }
+}
+
+
+/**
+ * Garmins eigene Trainingsanalyse. Holt bei "all" bewusst frisch (force),
+ * sonst reicht der zuletzt abgelegte Schnappschuss — der ist hoechstens 20
+ * Minuten alt und schont Garmins Rate-Limit.
+ */
+async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<string> {
+  const datum = input.date ?? todayIso();
+  const snap = input.date
+    ? await fetchGarminSnapshot(userId, datum)
+    : await syncGarminSnapshot(userId, { force: input.category === "all" });
+  if (!snap) return "Garmin hat aktuell keine Kennzahlen geliefert (Geraet moeglicherweise nicht synchronisiert).";
+
+  const teile: string[] = [];
+  const nimm = (bedingung: boolean, text: string | null) => {
+    if (bedingung && text) teile.push(text);
+  };
+  const c = input.category;
+  const alles = c === "all";
+
+  nimm(
+    alles || c === "training_status",
+    [
+      snap.trainingStatus && `Trainingsstatus: ${snap.trainingStatus}`,
+      snap.vo2maxRunning != null && `VO2max Lauf ${snap.vo2maxRunning}`,
+      snap.vo2maxCycling != null && `VO2max Rad ${snap.vo2maxCycling}`,
+      snap.fitnessAge != null && `Fitnessalter ${snap.fitnessAge}`,
+      snap.acuteLoad != null && `akute Last ${Math.round(snap.acuteLoad)}`,
+      snap.loadRatio != null && `Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`,
+      snap.enduranceScore != null && `Endurance Score ${snap.enduranceScore}`,
+      snap.hillScore != null && `Hill Score ${snap.hillScore}`,
+    ]
+      .filter(Boolean)
+      .join(", ") || null,
+  );
+
+  nimm(
+    alles || c === "readiness",
+    [
+      snap.readinessScore != null && `Training Readiness ${snap.readinessScore}/100`,
+      snap.readinessLevel && `Stufe ${snap.readinessLevel}`,
+      snap.recoveryTimeHours != null && `Erholung noch ${snap.recoveryTimeHours} h`,
+      snap.readinessFeedback && `Garmin sagt: ${snap.readinessFeedback}`,
+    ]
+      .filter(Boolean)
+      .join(", ") || null,
+  );
+
+  const prognosen = ([
+    ["5 km", snap.race5kSec],
+    ["10 km", snap.race10kSec],
+    ["Halbmarathon", snap.raceHalfSec],
+    ["Marathon", snap.raceMarathonSec],
+  ] as [string, number | null][])
+    .map(([label, sek]) => {
+      const t = formatDauer(sek);
+      return t ? `${label} ${t}` : null;
+    })
+    .filter(Boolean);
+  nimm(alles || c === "race_predictions", prognosen.length ? `Garmin-Prognose: ${prognosen.join(", ")}` : null);
+
+  nimm(
+    alles || c === "thresholds",
+    [
+      snap.lactateThresholdHr != null && `Schwellenpuls ${snap.lactateThresholdHr} bpm`,
+      snap.lactateThresholdPace != null && `Schwellenpace ${snap.lactateThresholdPace.toFixed(2)} min/km`,
+      snap.ftpWatts != null && `FTP ${snap.ftpWatts} W`,
+    ]
+      .filter(Boolean)
+      .join(", ") || null,
+  );
+
+  const prs = Object.entries(snap.personalRecords);
+  nimm(
+    (alles || c === "records") && prs.length > 0,
+    `Bestleistungen: ${prs.map(([k, v]) => `${k} ${formatDauer(v) ?? v}`).join(", ")}`,
+  );
+
+  if (alles) {
+    nimm(
+      true,
+      [
+        snap.steps != null && `${snap.steps} Schritte`,
+        snap.intensityMinutes != null && `${snap.intensityMinutes} Intensitaetsminuten`,
+        snap.averageStress != null && `Stress ${snap.averageStress}`,
+        snap.respirationAvg != null && `Atmung ${snap.respirationAvg}/min`,
+        snap.spo2Avg != null && `SpO2 ${snap.spo2Avg}%`,
+      ]
+        .filter(Boolean)
+        .join(", ") || null,
+    );
+  }
+
+  if (teile.length === 0) {
+    // Ehrlich benennen, WARUM nichts kam — nicht jedes Garmin-Geraet rechnet
+    // jede Kennzahl (Hill Score und Endurance Score z.B. nur auf neueren
+    // Uhren), und ohne getragene Uhr gibt es an dem Tag schlicht nichts.
+    const grund = snap.fehlgeschlagen.length > 0 ? ` (${snap.fehlgeschlagen.slice(0, 2).join("; ")})` : "";
+    return `Fuer ${datum} liefert Garmin dazu keinen Wert${grund}. Abgefragt wurden: ${snap.erfolgreich.join(", ") || "nichts"}.`;
+  }
+  return `Garmin (${snap.date}): ${teile.join(" | ")}`;
 }

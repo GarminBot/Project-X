@@ -34,6 +34,7 @@ import {
   type TokenStorage,
 } from "garmin-connect-sdk";
 import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
+import { syncGarminSnapshot } from "./garminMetrics";
 import { decrypt, encrypt } from "./vault";
 import {
   getActivityHrByExternalId,
@@ -200,6 +201,41 @@ function toIsoDate(value: string | undefined | null): string | null {
 // über Zod zu validieren — ein fehlendes/null-Feld wird zu "keine Daten",
 // nicht zu einem Fehler. Muss NACH restoreGarminSession() aufgerufen werden
 // (das aktualisiert bei Bedarf den Token und speichert ihn zurück).
+// Wie garminRawGet, gibt aber AUCH Arrays zurueck. Mehrere Garmin-Endpunkte
+// antworten mit einer Liste (z.B. trainingreadiness) — die verwarf die
+// Objekt-Variante still als null. Getrennte Funktion statt Signaturaenderung,
+// damit die bestehenden Aufrufer (Schlaf/HRV) unveraendert typsicher bleiben.
+export async function garminRawGetAny(
+  userId: string,
+  path: string,
+  query?: Record<string, string>,
+): Promise<unknown> {
+  const tokens = await new DbTokenStorage(userId).load();
+  if (!tokens?.accessToken) return null;
+  const url = new URL(`https://connectapi.garmin.com${path}`);
+  if (query) for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+  const res = await fetch(url, {
+    headers: { authorization: `Bearer ${tokens.accessToken}`, accept: "application/json" },
+  });
+  if (res.status === 429) {
+    throw new GarminRateLimitError({ message: "Garmin rate limit exceeded.", statusCode: 429, endpoint: path });
+  }
+  // 404 heisst bei Garmin regelmaessig "fuer diesen Tag/diese Metrik liegt
+  // nichts vor" (z.B. kein Trainingsstatus ohne getragenes Geraet) — das ist
+  // kein Fehler, sondern eine leere Antwort.
+  if (res.status === 404 || res.status === 204) return null;
+  if (!res.ok) {
+    throw new GarminRequestError({ message: `Garmin request failed (${res.status}).`, statusCode: res.status, endpoint: path });
+  }
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 export async function garminRawGet(
   userId: string,
   path: string,
@@ -498,6 +534,18 @@ export async function syncGarminForUser(userId: string): Promise<void> {
     "Garmin",
     Array.from(byDate.entries()).map(([date, v]) => ({ date, ...v })),
   );
+
+  // Garmins EIGENE Trainingsanalyse — laeuft bei JEDEM Sync mit, damit der
+  // Coach VO2max, Trainingsstatus, Readiness, Prognosen und Schwellenwerte
+  // immer im Kontext hat, ohne dass jemand ein Werkzeug aufrufen muss.
+  // Fehler hier zaehlen NICHT zu healthErrors: es sind Zusatzkennzahlen, und
+  // ein nicht unterstuetztes Geraet (kein Hill Score, keine Readiness) darf
+  // keinen roten Banner erzeugen.
+  try {
+    await syncGarminSnapshot(userId);
+  } catch (err) {
+    console.error(`syncGarminForUser: Kennzahlen-Schnappschuss fehlgeschlagen für User ${userId}:`, err);
+  }
 
   await markConnectionSynced(userId, "garmin");
 

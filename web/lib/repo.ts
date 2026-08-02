@@ -8,6 +8,7 @@ import {
   athleteProfiles,
   coachMessages,
   connections as connectionsTable,
+  garminMetrics,
   healthMetrics,
   meals as mealsTable,
   memoryEntries,
@@ -1497,4 +1498,43 @@ export async function getMealsForDay(userId: string, dayStart: Date, dayEnd: Dat
     .from(mealsTable)
     .where(and(eq(mealsTable.userId, userId), gte(mealsTable.createdAt, dayStart), lt(mealsTable.createdAt, dayEnd)))
     .orderBy(mealsTable.createdAt);
+}
+
+
+// --- Garmins eigene Trainingsanalyse (lib/garminMetrics.ts) ---
+// Ein Eintrag pro Tag und Nutzer; ein erneuter Sync desselben Tages
+// aktualisiert die Zeile, statt eine zweite anzulegen.
+export async function upsertGarminSnapshot(
+  userId: string,
+  date: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  await db
+    .insert(garminMetrics)
+    .values({ userId, date, payload })
+    .onConflictDoUpdate({
+      target: [garminMetrics.userId, garminMetrics.date],
+      set: { payload, fetchedAt: new Date() },
+    });
+}
+
+/** Neuester Schnappschuss — das ist der Stand, den der Coach zu sehen bekommt. */
+export async function getLatestGarminSnapshot(userId: string) {
+  const [row] = await db
+    .select()
+    .from(garminMetrics)
+    .where(eq(garminMetrics.userId, userId))
+    .orderBy(desc(garminMetrics.date))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Verlauf fuer Trendanzeigen (VO2max, Readiness) auf /analytics. */
+export async function getGarminSnapshots(userId: string, limit = 60) {
+  return db
+    .select()
+    .from(garminMetrics)
+    .where(eq(garminMetrics.userId, userId))
+    .orderBy(desc(garminMetrics.date))
+    .limit(limit);
 }

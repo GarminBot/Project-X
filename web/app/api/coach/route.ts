@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
@@ -16,6 +17,7 @@ import {
   getMemoryEntries,
   getRaces,
   recordCoachTurn,
+  getLatestGarminSnapshot,
 } from "@/lib/repo";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "@/lib/time";
@@ -91,11 +93,15 @@ export async function POST(req: Request) {
   }
 
   const todayRange = todayRangeZurich();
-  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mealsToday] = await Promise.all([
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mealsToday, garminRow] = await Promise.all([
     getMemoryEntries(user.sub),
     getExtendedPlan(user.sub, profile),
     getMealsForDay(user.sub, todayRange.start, todayRange.end),
+    getLatestGarminSnapshot(user.sub),
   ]);
+  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
+  // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const adherence = await getPlanAdherence(user.sub, activities);
   // Schwellen aus /admin — steuern u.a., wie viel Gedächtnis mitgeht.
   const cfgEngines = await ladeEngineSettings();
@@ -183,7 +189,7 @@ export async function POST(req: Request) {
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines })}\n</athlete_context>`,
     },
     {
       role: "assistant",

@@ -14,6 +14,7 @@
 // (COACH_PROACTIVE_MODEL): das ist die eine Nachricht, die der Athlet jeden
 // Tag ungefragt bekommt.
 
+import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
@@ -32,6 +33,7 @@ import {
   getMemoryEntries,
   getRaces,
   releaseMorningBriefing,
+  getLatestGarminSnapshot,
 } from "./repo";
 import { currentTimeIn, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { sendMessage as sendTelegramMessage } from "./telegram";
@@ -93,12 +95,16 @@ export async function sendMorningBriefing(
     // die das Doppelnachrichten-Problem so lange verdeckt hat.
     return { ok: true, sent: false };
   }
-  const [activities, healthDays, races, memory] = await Promise.all([
+  const [activities, healthDays, races, memory, garminRow] = await Promise.all([
     getActivities(userId, 200),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
+    getLatestGarminSnapshot(userId),
   ]);
+  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
+  // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
@@ -200,7 +206,7 @@ export async function sendMorningBriefing(
         content: [
           {
             type: "text",
-            text: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday })}\n</athlete_context>`,
+            text: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday })}\n</athlete_context>`,
             cache_control: { type: "ephemeral" },
           },
           {

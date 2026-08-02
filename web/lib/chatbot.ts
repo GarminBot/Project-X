@@ -3,6 +3,7 @@
 // gehört, steht in der connections-Tabelle (Verknüpfung über Code-Flow,
 // siehe tryLinkCode unten und /verbindungen).
 
+import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
@@ -27,6 +28,7 @@ import {
   updateActivityFeedback,
   type ConnectionProvider,
   upsertConnection,
+  getLatestGarminSnapshot,
 } from "./repo";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "./time";
@@ -105,7 +107,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     if (schnell) return schnell;
   }
 
-  const [profile, activities, healthDays, races, rawHistory, memory] = await Promise.all([
+  const [profile, activities, healthDays, races, rawHistory, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -122,7 +124,11 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     // danach, die Kosten begrenzt also weiterhin sliceByUserTurns.
     getCoachMessages(userId, 4, 80),
     getMemoryEntries(userId),
+    getLatestGarminSnapshot(userId),
   ]);
+  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
+  // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   // Verlauf in eine Form bringen, die die API sicher akzeptiert (streng
   // abwechselnd, beginnend mit user) — siehe lib/conversation.ts für die
   // ausführliche Begründung. Kern: proaktive Coach-Nachrichten und
@@ -167,7 +173,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, engineSettings: cfgEngines })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, engineSettings: cfgEngines })}\n</athlete_context>`,
     },
     {
       role: "assistant",

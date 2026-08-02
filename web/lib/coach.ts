@@ -2,6 +2,7 @@
 import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
+import { renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { detectOverload } from "./overload";
 import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
@@ -169,6 +170,7 @@ Nur aus dem Athletenkontext und dem, was er sagt. Erfinde keine Trainings, Besch
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
 Sieh in "## Ueberlastung" und "## Trainingslast", auch wenn nur nach dem Plan gefragt wurde.
+Steht unter "## Garmin-Kennzahlen" ein Trainingsstatus (OVERREACHING, UNPRODUCTIVE, DETRAINING) oder eine niedrige Training Readiness, sprich das an — das ist Garmins eigenes Urteil aus den Rohdaten der Uhr und wiegt schwerer als deine Schaetzung. VO2max, Wettkampfprognosen und Schwellenwerte kommen ebenfalls direkt von Garmin: nutze sie, statt zu raten. Fehlt eine Kennzahl im Kontext und der Athlet fragt danach, hol sie mit get_live_garmin_data.
 - Steht dort REDUZIEREN, fuehr die Massnahme mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Nicht bloss erwaehnen.
 - Form (TSB): 0 bis -20 normal, -20 bis -30 deutlich belastet, unter -30 stark ermuedet. Unter -30 empfiehlst du KEINE zusaetzliche harte oder lange Einheit, auch wenn sie im Plan steht — dann Erholung begruenden und Verschieben anbieten.
 - Faellt dieselbe Einheit wiederholt aus, sprich es an: passt der Plan nicht zum Alltag (dann aendern), oder steckt Erschoepfung dahinter?
@@ -343,6 +345,10 @@ export function buildAthleteContext(params: {
   // den Code-Vorgaben aus, während die übrigen Engines nach den eingestellten
   // Werten urteilen — dieselbe Auseinanderentwicklung, die bei den
   // Alarmschwellen schon einmal aufgetreten ist.
+  // Garmins EIGENE Trainingsanalyse (lib/garminMetrics.ts): VO2max,
+  // Trainingsstatus, Training Readiness, Wettkampfprognosen, Schwellenwerte.
+  // Kommt aus garmin_metrics und wird bei jedem Garmin-Sync aktualisiert.
+  garmin?: GarminSnapshot | null;
   engineSettings?: Required<EngineSettings>;
 }): string {
   const {
@@ -364,6 +370,7 @@ export function buildAthleteContext(params: {
     compact,
     mealsToday,
     frage,
+    garmin,
     engineSettings,
   } = params;
 
@@ -560,7 +567,9 @@ ${
     ? `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, Form ${latestLoad.tsb}${acwr != null ? `, Load Ratio ${acwr}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).`
     : "Noch zu wenig Daten."
 }
-
+${garmin ? `
+${renderGarminSnapshot(garmin)}
+` : ""}
 ## Leistungsschwellen
 ${
   // Nur gesetzte Werte — "nicht gesetzt" sechsmal zu wiederholen kostet bei

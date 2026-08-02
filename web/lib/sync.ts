@@ -10,6 +10,7 @@
 // offizielle OAuth2/PKCE-Verfahren (lib/garmin.ts) bleibt ungenutzt liegen,
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
+import type { GarminSnapshot } from "./garminMetrics";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
 import type { healthMetrics } from "@/db/schema";
@@ -38,6 +39,7 @@ import {
   upsertHealthMetrics,
   type ConnectionProvider,
   hasActivitiesFromSource,
+  getLatestGarminSnapshot,
 } from "./repo";
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
@@ -386,14 +388,18 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     // Modell) derselbe Weg.
   ]);
 
-  const [profile, activities, healthDays, races, memory] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
     repo.getActivities(userId, 200),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
     repo.getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     repo.getRaces(userId),
     getMemoryEntries(userId),
+    getLatestGarminSnapshot(userId),
   ]);
+  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness) —
+  // als jsonb abgelegt, deshalb hier einmal typisiert.
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
   const weather = weatherToText(await getWeather(profile.city));
@@ -424,7 +430,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   // Essen und Erholung reden.
   const mealRange = todayRangeZurich();
   const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
-  const contextBlock = buildAthleteContext({ profile, memory, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday });
 
   // Zustand für die Decision Engine. Rein gerechnet, kein Modellaufruf —
   // einmal für alle Gruppen dieses Durchlaufs.

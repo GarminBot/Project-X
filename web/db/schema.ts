@@ -590,3 +590,27 @@ export const linkCodes = pgTable("link_codes", {
   usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Garmins EIGENE Trainingsanalyse pro Tag — VO2max, Trainingsstatus, Training
+// Readiness, Wettkampfprognosen, Laktatschwelle, FTP, Endurance/Hill Score,
+// Schritte, Intensitaetsminuten, Atmung, SpO2, Bestleistungen.
+//
+// Warum eine eigene Tabelle und nicht health_metrics: das sind keine
+// Rohmesswerte einer beliebigen Quelle, sondern von Garmin BERECHNETE
+// Kennzahlen, die es bei Whoop/Oura/Apple so nicht gibt. Als jsonb abgelegt
+// (Typ GarminSnapshot in lib/garminMetrics.ts), weil Garmin die Felder
+// jederzeit erweitern kann und eine Spalte pro Kennzahl bei jeder Aenderung
+// eine Migration braeuchte.
+export const garminMetrics = pgTable(
+  "garmin_metrics",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    date: text("date").notNull(), // "YYYY-MM-DD"
+    payload: jsonb("payload").notNull().$type<Record<string, unknown>>(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("garmin_metrics_user_date_unique").on(t.userId, t.date)],
+);
