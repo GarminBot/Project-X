@@ -107,6 +107,45 @@ export function appendUserNote(messages: Anthropic.MessageParam[], note: string)
   return [...messages, { role: "user", content: note }];
 }
 
+/**
+ * Jeden tatsaechlichen Anthropic-Aufruf einer Athletennachricht mitzaehlen.
+ *
+ * WARUM: Das Protokoll meldete bisher nur die Zahl der Schleifen-RUNDEN. Der
+ * Athlet sah in der Anthropic-Console drei Aufrufe fuer eine Frage, waehrend
+ * das Protokoll zwei Runden auswies — und die Differenz liess sich nicht
+ * zuordnen (Abschluss-Aufruf? Rueckfall? ein Hintergrund-Job, der zufaellig
+ * gleichzeitig lief?). Ein Zaehler an JEDER Aufrufstelle beantwortet das beim
+ * naechsten Vorkommen, statt es erneut zu erschliessen.
+ *
+ * cacheRead/cacheWrite kommen gratis mit und belegen, ob das Prompt-Caching
+ * in Produktion greift — ein gelesener Cache kostet 10% des Normalpreises,
+ * ein geschriebener 125%. Ohne diese Zahlen wirken drei Aufrufe mit je 14'000
+ * Tokens dreimal so teuer, wie sie tatsaechlich sind.
+ */
+export function zaehleAufruf(log: { calls?: number }): void {
+  // Zaehlt den VERSUCH, nicht den Erfolg: eine fehlgeschlagene Anfrage taucht
+  // in der Anthropic-Console genauso auf und ist Teil dessen, was der Athlet
+  // dort sieht.
+  log.calls = (log.calls ?? 0) + 1;
+}
+
+/** Token-Bilanz eines erfolgreichen Aufrufs dazurechnen. */
+export function merkeVerbrauch(
+  log: { inputTokens?: number; cacheRead?: number; cacheWrite?: number; outputTokens?: number },
+  usage?: {
+    input_tokens?: number | null;
+    output_tokens?: number | null;
+    cache_read_input_tokens?: number | null;
+    cache_creation_input_tokens?: number | null;
+  } | null,
+): void {
+  if (!usage) return;
+  log.inputTokens = (log.inputTokens ?? 0) + (usage.input_tokens ?? 0);
+  log.outputTokens = (log.outputTokens ?? 0) + (usage.output_tokens ?? 0);
+  log.cacheRead = (log.cacheRead ?? 0) + (usage.cache_read_input_tokens ?? 0);
+  log.cacheWrite = (log.cacheWrite ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+}
+
 const CLOSING_REQUEST =
   "Fasse jetzt für den Athleten zusammen, was du gerade geändert hast — kurz, in deiner normalen Sprache.";
 

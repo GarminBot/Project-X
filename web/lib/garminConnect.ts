@@ -35,6 +35,7 @@ import {
 } from "garmin-connect-sdk";
 import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
 import { syncGarminSnapshot } from "./garminMetrics";
+import { parseSchlafDetail } from "./garminSleep";
 import { decrypt, encrypt } from "./vault";
 import {
   getActivityHrByExternalId,
@@ -383,7 +384,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
 
   const byDate = new Map<
     string,
-    { sleepHours?: number | null; sleepStatus?: string | null; sleepEndAt?: Date | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }
+    { sleepHours?: number | null; sleepStatus?: string | null; sleepDetail?: Record<string, unknown> | null; sleepEndAt?: Date | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }
   >();
   function entry(date: string) {
     let e = byDate.get(date);
@@ -421,6 +422,12 @@ export async function syncGarminForUser(userId: string): Promise<void> {
         const date = toIsoDate(typeof dtoObj.calendarDate === "string" ? dtoObj.calendarDate : undefined) ?? iso;
         const seconds = dtoObj.sleepTimeSeconds;
         if (typeof seconds === "number") entry(date).sleepHours = Math.round((seconds / 3600) * 10) / 10;
+        // Phasen aus DERSELBEN Antwort — sie lagen bisher jedes Mal vor und
+        // wurden weggeworfen. Ohne sie konnte der Coach "wie lang in welcher
+        // Phase?" nur mit einem zusaetzlichen Live-Abruf beantworten, was eine
+        // ganze Modell-Runde mit vollem Kontext kostete.
+        const detail = parseSchlafDetail(payload);
+        if (detail) entry(date).sleepDetail = detail as unknown as Record<string, unknown>;
         // Garmin markiert eine noch nicht abgeschlossene Nacht selbst als
         // vorlaeufig. Belegt am eigenen Konto: 4.1 h "AUTO_TENTATIVE" wurden
         // spaeter zu 10.3 h korrigiert — ohne dieses Feld urteilte der Coach

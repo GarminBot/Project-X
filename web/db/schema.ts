@@ -167,6 +167,17 @@ export type CoachTurnLog = {
   // und es passiert gar nichts. Genau das war der Grund, warum eine ganze
   // Trainingswoche umzubauen scheiterte, während ein einzelnes Löschen ging.
   stopReason?: string | null;
+  // Wie viele Anthropic-Anfragen diese EINE Athletennachricht tatsaechlich
+  // ausgeloest hat, samt Token-Bilanz. Ohne das war von aussen nur die Zahl
+  // der Schleifen-Runden sichtbar — der Athlet sah in der Anthropic-Console
+  // aber drei Aufrufe, wo das Protokoll zwei Runden meldete, und die Differenz
+  // liess sich nicht zuordnen. cacheRead/cacheWrite belegen ausserdem, ob das
+  // Prompt-Caching in Produktion wirklich greift (Cache-Lesen kostet 10%).
+  calls?: number;
+  inputTokens?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+  outputTokens?: number;
 };
 
 export type NutritionTargets = {
@@ -367,6 +378,11 @@ export const healthMetrics = pgTable(
     // 4.1 h tentativ wurden spaeter zu 10.3 h. Ohne dieses Feld urteilte der
     // Coach dauerhaft ueber den vorlaeufigen Wert.
     sleepStatus: text("sleep_status"),
+  // Schlafphasen und Score aus Garmins dailySleepDTO (siehe lib/garminSleep.ts).
+  // Als jsonb statt fuenf Spalten: Garmin liefert im selben Datensatz noch
+  // mehr (Atmung, SpO2, Stress, unruhige Momente), und das soll sich ohne
+  // Migration erweitern lassen. Typ: SchlafDetail.
+  sleepDetail: jsonb("sleep_detail").$type<Record<string, unknown>>(),
     // Wann die Nacht ENDETE (Garmin sleepEndTimestampGMT, WHOOP sleep.end).
     // Das ist das ehrliche "seit wann ist er wach"-Signal: jetzt minus dieses
     // Feld = Minuten wach. Ohne diesen Zeitstempel konnte die Morgennachricht

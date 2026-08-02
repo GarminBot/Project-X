@@ -60,6 +60,14 @@ export async function GET(req: Request) {
     compact: true, mealsToday, frage, ohneJetzt: true, engineSettings: cfg,
   });
 
+  // ?roh=1 gibt den Kontext im Klartext zurueck, so wie er ans Modell geht.
+  // Die Blockgroessen sagen, WAS teuer ist — nur der Rohtext zeigt, ob ein
+  // Wert ueberhaupt drinsteht. Genau daran haengt die Frage, ob der Coach ein
+  // Werkzeug bemuehen muss (jeder Werkzeug-Aufruf kostet eine zweite Runde).
+  if (new URL(req.url).searchParams.get("roh") === "1") {
+    return new Response(kontext, { headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+
   const system = coachSystemBlocks().map((b) => b.text).join("\n");
   const cfgNachladen = cfg.werkzeugeNachladen !== 0;
   // Bei defer_loading geht das Schema NICHT in den Kontext — nur Name und

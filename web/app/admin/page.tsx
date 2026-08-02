@@ -21,7 +21,7 @@ import {
   STANDARD_ENGINE_SETTINGS,
 } from "@/lib/engines/settings";
 import { deleteAthleteAction, resetEngineSettingsAction, saveEngineSettingsAction } from "@/lib/adminActions";
-import { getRecentNotifications, listAthletes } from "@/lib/repo";
+import { getCoachTurn, getRecentNotifications, listAthletes } from "@/lib/repo";
 import { currentHourZurich, todayIsoZurich } from "@/lib/time";
 import SubmitButton from "@/components/SubmitButton";
 import type { EngineSettings } from "@/db/schema";
@@ -77,6 +77,7 @@ export default async function AdminPage({
   const cfg = state.settings;
   const tageslage = entscheideTageslage(state);
   const benachrichtigungen = await getRecentNotifications(gewaehlt.userId, 15);
+  const letzterTurn = await getCoachTurn(gewaehlt.userId);
 
   const wake = pruefeAufwachen({
     sleepHours: state.healthDays.find((h) => h.date === state.today)?.sleepHours ?? null,
@@ -327,6 +328,50 @@ export default async function AdminPage({
               v={new Date(n.createdAt).toLocaleString("de-CH", { timeZone: "Europe/Zurich" })}
             />
           ))
+        )}
+      </Karte>
+
+      {/* Was EINE Athletennachricht tatsächlich ausgelöst hat. Ohne diese
+          Karte war nur in der Anthropic-Console sichtbar, dass eine Frage
+          mehrere Aufrufe erzeugt — und nicht, welcher davon woher kam. */}
+      <Karte titel="Letzter Wortwechsel" unter="Was die letzte Nachricht dieses Athleten an Aufrufen und Tokens gekostet hat.">
+        {!letzterTurn ? (
+          <p className="text-sm text-zinc-500">Noch kein Wortwechsel protokolliert.</p>
+        ) : (
+          (() => {
+            const t = letzterTurn;
+            const cacheAnteil =
+              t.cacheRead != null && t.inputTokens != null && t.cacheRead + t.inputTokens + (t.cacheWrite ?? 0) > 0
+                ? Math.round((t.cacheRead / (t.cacheRead + t.inputTokens + (t.cacheWrite ?? 0))) * 100)
+                : null;
+            return (
+              <>
+                <Zeile k="Zeitpunkt" v={new Date(t.at).toLocaleString("de-CH", { timeZone: "Europe/Zurich" })} />
+                <Zeile k="Kanal" v={t.channel === "web" ? "Web-Chat" : "Messenger"} />
+                <Zeile
+                  k="Anthropic-Aufrufe"
+                  v={`${t.calls ?? "?"}${t.closingUsed ? " (inkl. Abschluss ohne Werkzeuge)" : ""}`}
+                  ton={t.calls == null ? undefined : t.calls > 2 ? "warn" : "gut"}
+                />
+                <Zeile k="Werkzeug-Runden" v={String(t.rounds)} />
+                <Zeile k="Werkzeuge" v={t.tools.length ? t.tools.join(", ") : "keine"} />
+                <Zeile
+                  k="Tokens (neu / Cache gelesen / Cache geschrieben)"
+                  v={`${t.inputTokens ?? "?"} / ${t.cacheRead ?? "?"} / ${t.cacheWrite ?? "?"}`}
+                />
+                {cacheAnteil != null && (
+                  <Zeile
+                    k="Aus dem Cache"
+                    v={`${cacheAnteil}% (kostet 10% des Normalpreises)`}
+                    ton={cacheAnteil >= 60 ? "gut" : cacheAnteil >= 25 ? "warn" : "schlecht"}
+                  />
+                )}
+                <Zeile k="Antwort" v={`${t.replyChars} Zeichen, ${t.outputTokens ?? "?"} Tokens`} />
+                {t.stopReason && <Zeile k="Ende" v={t.stopReason} ton={t.stopReason === "max_tokens" ? "schlecht" : undefined} />}
+                {t.error && <Zeile k="Fehler" v={t.error} ton="schlecht" />}
+              </>
+            );
+          })()
         )}
       </Karte>
 

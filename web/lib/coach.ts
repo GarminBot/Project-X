@@ -3,6 +3,7 @@ import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
 import { renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
+import { renderSchlafDetail } from "./garminSleep";
 import { detectOverload } from "./overload";
 import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
@@ -215,7 +216,8 @@ Nur aus dem Athletenkontext und dem, was er sagt. Erfinde keine Trainings, Besch
 - Plan-Fragen NUR aus dem "## Trainingsplan"-Block, nie aus Gedaechtnis oder Dokumenten.
 - Ueberlastung und Soll-Ist sind gerechnet — sie gelten.
 - Ob eine HEUTE geplante Einheit schon stattgefunden hat, liest du an der Uhrzeit unter "## Heute" UND an den synchronisierten Aktivitaeten ab — keine passende Aktivitaet von heute heisst: sie steht noch BEVOR (Essen davor ist Fueling, nicht Regeneration). Rate nie.
-- Fehlt etwas von heute (Schlaf, Body Battery, Einheit von eben), hol es live bei Garmin, statt "liegt mir nicht vor" zu sagen.
+- Steht der Wert im Kontext, antworte direkt daraus — kein Werkzeug. Der Schlaf steht dort mit Phasen (Tief/REM/Leicht/Wach), Score, Atmung und SpO2; nach Phasen zu fragen ist also KEIN Grund fuer eine Live-Abfrage.
+- Fehlt etwas von heute wirklich (Body Battery, Einheit von eben, Zonen einer Einheit), hol es live bei Garmin, statt "liegt mir nicht vor" zu sagen.
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
 Sieh in "## Ueberlastung" und "## Trainingslast", auch wenn nur nach dem Plan gefragt wurde.
@@ -286,13 +288,25 @@ function describeEffort(a: { rpe: number | null; feeling: string | null }): stri
   return parts.length > 0 ? `, ${parts.join(", ")}` : "";
 }
 
+// Schlafphasen der letzten Nacht ausgeschrieben — die stehen seit dem
+// Phasen-Fix in der DB (lib/garminSleep.ts). Vorher stand hier nur die
+// Gesamtdauer, und die Frage "wie lang in welcher Phase?" zwang den Coach zu
+// einem Live-Abruf per Werkzeug: eine zusaetzliche Modell-Runde mit vollem
+// Kontext, also die teuerste Art, eine Zahl nachzuschlagen, die schon vorlag.
+// Nur fuer den NEUESTEN Tag — dorthin zielt die Frage praktisch immer.
+function schlafZeile(h: HealthMetric): string {
+  const d = renderSchlafDetail((h.sleepDetail ?? null) as never);
+  return d ? `\n  Phasen: ${d}` : "";
+}
+
 function compactHealth(healthDays: HealthMetric[]): string {
   if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
   const recent = healthDays.slice(0, 3);
   const detail = recent
     .map(
-      (h) =>
-        `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}`,
+      (h, i) =>
+        `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}` +
+        (i === 0 ? schlafZeile(h) : ""),
     )
     .join("\n");
   const avg = (pick: (h: HealthMetric) => number | null) => {
@@ -510,8 +524,9 @@ export function buildAthleteContext(params: {
       ? healthDays
           .slice(0, HEALTH_RENDER_DAYS)
           .map(
-            (h) =>
-              `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}`,
+            (h, i) =>
+              `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}` +
+              (i === 0 ? schlafZeile(h) : ""),
           )
           .join("\n")
       : "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";

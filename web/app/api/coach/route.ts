@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
-import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "@/lib/coachTools";
+import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
@@ -259,6 +259,7 @@ ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", 
           turnLog.rounds = i + 1;
           let final;
           try {
+            zaehleAufruf(turnLog);
             const stream = client.messages.stream({
               model: COACH_CHAT_MODEL,
               max_tokens: COACH_MAX_TOKENS,
@@ -272,6 +273,7 @@ ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", 
             });
             final = await stream.finalMessage();
             turnLog.stopReason = final.stop_reason;
+            merkeVerbrauch(turnLog, final.usage);
           } catch (toolErr) {
             // Tool-Use ist "best effort": schlägt eine Anfrage mit aktiven
             // Tools fehl (z.B. ein Zwischenschritt, den die API ablehnt),
@@ -332,6 +334,7 @@ ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", 
         // Tools generieren — auf Basis des URSPRÜNGLICHEN Kontexts, nicht
         // des ggf. inkonsistenten Zwischenstands aus der gescheiterten Runde.
         if (toolLoopFailed && !fullReply) {
+          zaehleAufruf(turnLog);
           const fallbackStream = client.messages.stream({
             model: COACH_CHAT_MODEL,
             max_tokens: COACH_MAX_TOKENS,
@@ -351,7 +354,7 @@ ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", 
             fullReply += delta;
             controller.enqueue(encoder.encode(delta));
           });
-          await fallbackStream.finalMessage();
+          merkeVerbrauch(turnLog, (await fallbackStream.finalMessage()).usage);
         } else if (toolsPending || !fullReply.trim()) {
           turnLog.closingUsed = true;
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
@@ -362,6 +365,7 @@ ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", 
           // Aufruf eine Textantwort; alle tool_results stehen im Verlauf, das
           // Modell kann also konkret sagen, was es geändert hat.
           try {
+            zaehleAufruf(turnLog);
             const closingStream = client.messages.stream({
               model: COACH_CHAT_MODEL,
               // Volles Budget wie im Messenger-Zwilling (lib/chatbot.ts):
@@ -385,7 +389,7 @@ ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", 
               fullReply += delta;
               controller.enqueue(encoder.encode(delta));
             });
-            await closingStream.finalMessage();
+            merkeVerbrauch(turnLog, (await closingStream.finalMessage()).usage);
           } catch (err) {
             console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
             turnLog.error = `Abschluss: ${err instanceof Error ? err.message : String(err)}`;

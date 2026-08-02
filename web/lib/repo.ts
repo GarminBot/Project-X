@@ -365,6 +365,16 @@ export async function recordCoachTurn(userId: string, log: CoachTurnLog): Promis
   }
 }
 
+/** Kurzprotokoll des letzten Chat-Durchlaufs — für die Engine-Ansicht. */
+export async function getCoachTurn(userId: string): Promise<CoachTurnLog | null> {
+  const [row] = await db
+    .select({ log: athleteProfiles.coachLastTurn })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  return row?.log ?? null;
+}
+
 export async function markActivityCoached(activityId: string, note: string) {
   await db.update(activitiesTable).set({ coachNote: note }).where(eq(activitiesTable.id, activityId));
 }
@@ -703,6 +713,7 @@ export async function upsertHealthMetrics(
     date: string;
     sleepHours?: number | null;
     sleepStatus?: string | null;
+    sleepDetail?: Record<string, unknown> | null;
     sleepEndAt?: Date | null;
     restingHr?: number | null;
     hrv?: number | null;
@@ -726,6 +737,7 @@ export async function upsertHealthMetrics(
           sleepHours: sql`coalesce(${item.sleepHours ?? null}, ${healthMetrics.sleepHours})`,
           sleepStatus: sql`coalesce(${item.sleepStatus ?? null}, ${healthMetrics.sleepStatus})`,
           sleepEndAt: sql`coalesce(${item.sleepEndAt ?? null}, ${healthMetrics.sleepEndAt})`,
+          sleepDetail: sql`coalesce(${item.sleepDetail ?? null}::jsonb, ${healthMetrics.sleepDetail})`,
           restingHr: sql`coalesce(${item.restingHr ?? null}, ${healthMetrics.restingHr})`,
           hrv: sql`coalesce(${item.hrv ?? null}, ${healthMetrics.hrv})`,
           bodyBattery: sql`coalesce(${item.bodyBattery ?? null}, ${healthMetrics.bodyBattery})`,

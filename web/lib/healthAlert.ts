@@ -128,7 +128,16 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       text = kappeAmSatzende(text);
     }
     if (!text) {
-      await releaseNotification(userId, "alert", schluessel);
+      // Reservierung BEWUSST NICHT freigeben: der Aufruf ist bereits bezahlt,
+      // und eine leere Antwort ist so gut wie nie ein Zufall (in Session 37
+      // war es systematisch ein zu knappes max_tokens). Freigeben hiesse, dass
+      // jeder Hintergrund-Tick denselben teuren Aufruf mit demselben Ergebnis
+      // wiederholt — genau der Kostenlauf, der in Session 19 bei drei anderen
+      // Jobs behoben wurde. Hier wurde er beim Aufraeumen uebersehen und ist
+      // ausserdem der einzige Aufruf, der bei Misserfolg GAR KEINE Spur in der
+      // Datenbank hinterlaesst: kein Alarm-Eintrag, keine Coach-Nachricht,
+      // nichts — nur eine Zeile in der Anthropic-Abrechnung.
+      console.error(`Alarm-Nachricht ${userId}: leere Antwort (stop_reason ${response.stop_reason}) — Reservierung bleibt, kein zweiter Versuch heute.`);
       return { sent: false, grund: "fehler", error: "Leere Antwort vom Modell." };
     }
 

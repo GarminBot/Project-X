@@ -13,7 +13,7 @@ import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
-import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
+import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "./conversation";
 import {
   addCoachMessage,
@@ -247,6 +247,7 @@ ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEng
     turnLog.rounds = i + 1;
     let msg;
     try {
+      zaehleAufruf(turnLog);
       msg = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
         max_tokens: COACH_MAX_TOKENS,
@@ -255,6 +256,7 @@ ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEng
         messages: currentMessages,
       });
       turnLog.stopReason = msg.stop_reason;
+      merkeVerbrauch(turnLog, msg.usage);
     } catch (toolErr) {
       // Tool-Use ist "best effort" — siehe app/api/coach/route.ts für die
       // ausführliche Begründung des Fallbacks unten.
@@ -307,6 +309,7 @@ ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEng
 
   if (toolLoopFailed && !reply) {
     try {
+      zaehleAufruf(turnLog);
       const fallback = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
         max_tokens: COACH_MAX_TOKENS,
@@ -321,6 +324,7 @@ ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEng
         system: systemBlocks,
         messages: chatMessages,
       });
+      merkeVerbrauch(turnLog, fallback.usage);
       reply = fallback.content
         .filter((b) => b.type === "text")
         .map((b) => b.text)
@@ -345,6 +349,7 @@ ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEng
     // tool_results im Verlauf stehen, kann das Modell konkret sagen, was es
     // geändert hat.
     try {
+      zaehleAufruf(turnLog);
       const closing = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
         max_tokens: COACH_MAX_TOKENS,
@@ -359,6 +364,7 @@ ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEng
         system: systemBlocks,
         messages: withClosingRequest(currentMessages),
       });
+      merkeVerbrauch(turnLog, closing.usage);
       reply += closing.content
         .filter((b) => b.type === "text")
         .map((b) => b.text)
