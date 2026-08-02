@@ -299,6 +299,26 @@ function schlafZeile(h: HealthMetric): string {
   return d ? `\n  Phasen: ${d}` : "";
 }
 
+/**
+ * Zuletzt bekanntes Koerpergewicht — aus der neuesten Zeile, die eines hat.
+ *
+ * WARUM ES DIESE ZEILE BRAUCHT: Die Spalte `health_metrics.weight_kg` wird seit
+ * Langem GESCHRIEBEN (WHOOP, Apple Health, und `log_health_metric` fordert das
+ * Modell ausdruecklich auf, ein beilaeufig genanntes Gewicht einzutragen —
+ * "daran haengen Ernaehrungsbedarf und RED-S-Screening"), aber sie wurde NIE
+ * gerendert. Der Coach konnte ein Gewicht also entgegennehmen und es danach
+ * nicht mehr sehen. Genau daran haengen die g/kg-Richtwerte des
+ * Referenzdokuments, die deshalb bis jetzt nie angewendet werden konnten.
+ * Gewicht aendert sich langsam — deshalb der letzte bekannte Wert mit Datum,
+ * nicht nur der von heute (heute liegt meist keiner vor).
+ */
+function gewichtsZeile(healthDays: HealthMetric[]): string {
+  const treffer = healthDays.find((h) => h.weightKg != null);
+  if (!treffer) return "";
+  const alter = healthDays.indexOf(treffer);
+  return `\nGewicht ${treffer.weightKg} kg${alter > 0 ? ` (Stand ${treffer.date})` : ""}`;
+}
+
 function compactHealth(healthDays: HealthMetric[]): string {
   if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
   const recent = healthDays.slice(0, 3);
@@ -313,7 +333,7 @@ function compactHealth(healthDays: HealthMetric[]): string {
     const vals = healthDays.map(pick).filter((v): v is number => v != null);
     return vals.length > 0 ? (vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1) : "?";
   };
-  return `${detail}\n(Schnitt über ${healthDays.length} Tage: Schlaf ${avg((h) => h.sleepHours)}h, Ruhepuls ${avg((h) => h.restingHr)}, HRV ${avg((h) => h.hrv)})`;
+  return `${detail}\n(Schnitt über ${healthDays.length} Tage: Schlaf ${avg((h) => h.sleepHours)}h, Ruhepuls ${avg((h) => h.restingHr)}, HRV ${avg((h) => h.hrv)})${gewichtsZeile(healthDays)}`;
 }
 
 // Der Chat sah bisher NUR den Tagesbedarf (`day`) — und den ohne jede
@@ -528,7 +548,7 @@ export function buildAthleteContext(params: {
               `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}` +
               (i === 0 ? schlafZeile(h) : ""),
           )
-          .join("\n")
+          .join("\n") + gewichtsZeile(healthDays)
       : "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
 
   // Im Chat: die nächsten zwei Tage mit voller Ausführung, der Rest der Woche

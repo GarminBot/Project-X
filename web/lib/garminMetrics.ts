@@ -111,7 +111,12 @@ const istObj = (v: unknown): v is Obj => Boolean(v) && typeof v === "object" && 
  * (vo2MaxValue / vo2MaxPreciseValue / value), und die Antworten sind
  * nirgends verbindlich dokumentiert.
  */
-function findeZahl(quelle: unknown, keys: string[], tiefe = 3): number | null {
+// Tiefe 5, nicht 3: Garmins trainingstatus-Antwort verschachtelt die akute
+// Last unter mostRecentTrainingStatus -> latestTrainingStatusData -> <GeraeteId>
+// -> acuteTrainingLoadDTO -> acuteTrainingLoad. Das sind vier Ebenen, die
+// Suche gab nach drei auf und lieferte still null — waehrend die Zeile
+// trotzdem gerendert wurde, als laege ein Wert vor.
+function findeZahl(quelle: unknown, keys: string[], tiefe = 5): number | null {
   if (!istObj(quelle) || tiefe < 0) return null;
   for (const k of keys) {
     const v = quelle[k];
@@ -130,7 +135,7 @@ function findeZahl(quelle: unknown, keys: string[], tiefe = 3): number | null {
   return null;
 }
 
-function findeText(quelle: unknown, keys: string[], tiefe = 3): string | null {
+function findeText(quelle: unknown, keys: string[], tiefe = 5): string | null {
   if (!istObj(quelle) || tiefe < 0) return null;
   for (const k of keys) {
     const v = quelle[k];
@@ -209,6 +214,19 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     const maxMet = await hole("VO2max", `/metrics-service/metrics/maxmet/daily/${date}/${date}`);
     const maxListe = Array.isArray(maxMet) ? maxMet : maxMet ? [maxMet] : [];
     for (const eintrag of maxListe) {
+      // Garmin trennt Lauf und Rad NICHT ueber ein Textfeld "sport", sondern
+      // ueber zwei Unterobjekte ("generic" fuer Laufen, "cycling" fuers Rad).
+      // Die alte Suche nach einem sport-Feld fand nie etwas, schob damit jeden
+      // Wert auf Laufen — und weil ??= nur den ersten Treffer nimmt, blieb
+      // vo2maxCycling strukturell fuer immer leer. Fallback auf die alte
+      // Variante fuer den Fall, dass Garmin die flache Form doch liefert.
+      if (!istObj(eintrag)) continue;
+      const rad = findeZahl(eintrag.cycling, ["vo2MaxPreciseValue", "vo2MaxValue"]);
+      const lauf = findeZahl(eintrag.generic, ["vo2MaxPreciseValue", "vo2MaxValue"]);
+      if (rad != null) snap.vo2maxCycling ??= rad;
+      if (lauf != null) snap.vo2maxRunning ??= lauf;
+      if (rad != null || lauf != null) continue;
+
       const sport = findeText(eintrag, ["sport"])?.toUpperCase() ?? "";
       const wert = findeZahl(eintrag, ["vo2MaxPreciseValue", "vo2MaxValue"]);
       if (wert == null) continue;
@@ -216,7 +234,11 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       else snap.vo2maxRunning ??= wert;
     }
     const fitness = await hole("Fitnessalter", `/fitnessage-service/fitnessage/${date}`);
-    if (fitness) snap.fitnessAge = findeZahl(fitness, ["chronologicalAge", "fitnessAge", "achievableFitnessAge"]);
+    // chronologicalAge ist das KALENDERALTER und stand hier an erster Stelle —
+    // findeZahl nimmt den ersten Treffer, also erschien im Kontext bei jedem
+    // Athleten sein Geburtsjahr-Alter unter dem Etikett "Fitnessalter". Keine
+    // Luecke, sondern eine falsche Tatsachenbehauptung an das Modell.
+    if (fitness) snap.fitnessAge = findeZahl(fitness, ["fitnessAge", "achievableFitnessAge"]);
 
     // --- Wettkampfprognosen ---
     if (displayName) {

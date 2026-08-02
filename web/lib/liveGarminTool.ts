@@ -16,6 +16,7 @@
 // (siehe Kommentar dort).
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { formatPace } from "./analyticsShaping";
 import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { fetchGarminSnapshot, formatDauer, syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
@@ -24,19 +25,19 @@ import { todayIsoZurich } from "./time";
 export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   name: "get_live_garmin_data",
   description:
-    "Aktuelle Garmin-Werte live abrufen: Trainingsstatus, VO2max, Training Readiness, Wettkampfprognosen, Schwellenwerte (FTP/Laktatschwelle), Endurance-/Hill-Score, Bestleistungen, Schlaf inkl. Phasen (Tief/REM/Leicht/Wach) und Schlafscore, HRV, Ruhepuls, Stress, Body Battery, Schritte, Zeit je Herzfrequenz-Zone einer Aktivitaet, neueste Aktivitaeten.",
+    "Aktuelle Garmin-Werte live abrufen: Trainingsstatus, VO2max, Training Readiness, Wettkampfprognosen, Schwellenwerte (FTP/Laktatschwelle), Endurance-/Hill-Score, Bestleistungen, Schlaf inkl. Phasen (Tief/REM/Leicht/Wach) und Schlafscore, Runden/Intervalle einer Einheit, HRV, Ruhepuls, Stress, Body Battery, Schritte, Zeit je Herzfrequenz-Zone einer Aktivitaet, neueste Aktivitaeten.",
   input_schema: {
     type: "object",
     properties: {
       category: {
         type: "string",
-        enum: ["training_status", "readiness", "race_predictions", "thresholds", "records", "sleep", "hrv", "resting_heart_rate", "stress", "body_battery", "activity_zones", "recent_activities", "all"],
+        enum: ["training_status", "readiness", "race_predictions", "thresholds", "records", "sleep", "hrv", "resting_heart_rate", "stress", "body_battery", "activity_zones", "activity_splits", "recent_activities", "all"],
         description:
-          "training_status: Garmins eigenes Urteil (produktiv/overreaching/...), VO2max, akute Last. readiness: Training Readiness inkl. Garmins Begruendung und Erholungszeit. race_predictions: Garmins Prognosen fuer 5k/10k/HM/Marathon. thresholds: Laktatschwelle (Puls und Pace) und FTP. records: persoenliche Bestleistungen. all: alles auf einmal, neu geholt. sleep: Gesamtdauer UND Phasen (Tief/REM/Leicht/Wach in Minuten), Schlafscore, Atmung, SpO2. hrv/resting_heart_rate/stress/body_battery: Tageswert fuer ein Datum (Default heute). activity_zones: Minuten je Herzfrequenz-Zone einer einzelnen Einheit (ohne Angabe die zuletzt aufgezeichnete). recent_activities: Liste der letzten Aktivitaeten direkt von Garmin.",
+          "training_status: Garmins eigenes Urteil (produktiv/overreaching/...), VO2max, akute Last. readiness: Training Readiness inkl. Garmins Begruendung und Erholungszeit. race_predictions: Garmins Prognosen fuer 5k/10k/HM/Marathon. thresholds: Laktatschwelle (Puls und Pace) und FTP. records: persoenliche Bestleistungen. all: alles auf einmal, neu geholt. sleep: Gesamtdauer UND Phasen (Tief/REM/Leicht/Wach in Minuten), Schlafscore, Atmung, SpO2. hrv/resting_heart_rate/stress/body_battery: Tageswert fuer ein Datum (Default heute). activity_zones: Minuten je Herzfrequenz-Zone einer einzelnen Einheit (ohne Angabe die zuletzt aufgezeichnete). activity_splits: die einzelnen Runden/Intervalle einer Einheit mit Distanz, Zeit, Pace und Puls — damit laesst sich pruefen, ob eine geplante Intervall-Einheit wirklich getroffen wurde. recent_activities: Liste der letzten Aktivitaeten direkt von Garmin.",
       },
       date: { type: "string", description: "YYYY-MM-DD, nur für die Tageswert-Kategorien. Default: heute." },
       days: { type: "number", description: "Nur für recent_activities: wie viele Tage zurück (Default 3, max 14)." },
-      activityId: { type: "number", description: "Nur für activity_zones: Garmins Aktivitäts-ID. Ohne Angabe wird die letzte (bzw. die des Datums) genommen." },
+      activityId: { type: "number", description: "Nur für activity_zones/activity_splits: Garmins Aktivitäts-ID. Ohne Angabe wird die letzte (bzw. die des Datums) genommen." },
     },
     required: ["category"],
   },
@@ -56,6 +57,7 @@ export type LiveGarminToolInput = {
     | "stress"
     | "body_battery"
     | "activity_zones"
+    | "activity_splits"
     | "recent_activities";
   date?: string;
   days?: number;
@@ -64,6 +66,29 @@ export type LiveGarminToolInput = {
 
 function todayIso(): string {
   return todayIsoZurich();
+}
+
+const istObj = (v: unknown): v is Record<string, unknown> =>
+  Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Sucht die gemeinte Einheit — ohne activityId die zuletzt aufgezeichnete
+ * (bzw. die des angegebenen Datums). Der Athlet fragt praktisch immer nach
+ * "meinem letzten Training", nie nach einer ID, die er gar nicht kennt.
+ * Gibt bei Misserfolg den fertigen Antworttext zurueck statt zu werfen.
+ */
+async function waehleAktivitaet(
+  sdk: { activities: { listAll: (o: { startDate: Date; endDate: Date }) => Promise<{ activityId: number | string; activityName?: string | null; startTimeLocal?: string | null }[]> } },
+  input: LiveGarminToolInput,
+  dateIso: string,
+): Promise<{ id: number | string; name: string } | string> {
+  if (input.activityId != null) return { id: input.activityId, name: "" };
+  const seit = new Date(`${dateIso}T00:00:00.000Z`);
+  if (!input.date) seit.setDate(seit.getDate() - 7);
+  const liste = await sdk.activities.listAll({ startDate: seit, endDate: new Date(`${dateIso}T23:59:59.000Z`) });
+  const treffer = input.date ? liste.find((a) => a.startTimeLocal?.slice(0, 10) === dateIso) : liste[0];
+  if (!treffer) return `Keine passende Aktivität bei Garmin gefunden (${dateIso}).`;
+  return { id: treffer.activityId, name: treffer.activityName ?? "" };
 }
 
 export async function executeLiveGarminTool(userId: string, input: LiveGarminToolInput): Promise<string> {
@@ -101,24 +126,39 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
         const summe = seconds != null ? `${Math.round((seconds / 3600) * 10) / 10} h` : "Dauer unbekannt";
         return `Schlaf ${dateIso}: ${summe}${detail ? `. ${detail}` : ""} (live von Garmin abgefragt).`;
       }
+      case "activity_splits": {
+        // Runden/Intervalle einer Einheit. Das schliesst den Soll-Ist-Abgleich
+        // auf Einheits-EBENE: der Coach pusht strukturierte Intervalle auf die
+        // Uhr (lib/garminWorkouts.ts), konnte danach aber nur Gesamtdistanz und
+        // Ø-Puls lesen — ob die 6x800m getroffen wurden, war nicht erkennbar.
+        const gewaehlt = await waehleAktivitaet(sdk, input, dateIso);
+        if (typeof gewaehlt === "string") return gewaehlt;
+        const payload = await garminRawGetAny(userId, `/activity-service/activity/${gewaehlt.id}/splits`);
+        const runden = (istObj(payload) && Array.isArray(payload.lapDTOs) ? payload.lapDTOs : Array.isArray(payload) ? payload : []) as Record<string, unknown>[];
+        if (runden.length === 0) return `Garmin liefert für diese Einheit keine Runden (evtl. ohne Rundentaste aufgezeichnet).`;
+        const zahl = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+        const zeilen = runden.slice(0, 40).map((r, i) => {
+          const m = zahl(r.distance);
+          const sek = zahl(r.duration) ?? zahl(r.movingDuration);
+          const hr = zahl(r.averageHR);
+          const speed = zahl(r.averageSpeed);
+          const teile = [
+            m != null ? (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`) : null,
+            sek != null ? `${Math.floor(sek / 60)}:${String(Math.round(sek % 60)).padStart(2, "0")}` : null,
+            // Pace nur, wo sie Sinn ergibt — bei sehr kleinen Werten (Rad in m/s
+            // ist gross, Gehen klein) waere min/km irrefuehrend.
+            speed != null && speed > 0.5 && speed < 8 ? formatPace(1000 / speed / 60) : null,
+            hr != null ? `${Math.round(hr)} bpm` : null,
+          ].filter(Boolean);
+          return `${i + 1}. ${teile.join(", ") || "keine Werte"}`;
+        });
+        const rest = runden.length > 40 ? ` (${runden.length - 40} weitere Runden ausgelassen)` : "";
+        return `Runden${gewaehlt.name ? ` für "${gewaehlt.name}"` : ""} (live von Garmin):\n${zeilen.join("\n")}${rest}`;
+      }
       case "activity_zones": {
-        // Zeit je Herzfrequenz-Zone fuer eine einzelne Aktivitaet. Ohne
-        // activityId die zuletzt aufgezeichnete Einheit nehmen (bzw. die des
-        // angegebenen Datums) — der Athlet fragt praktisch immer nach "meinem
-        // letzten Training", nicht nach einer ID, die er gar nicht kennt.
-        let id: number | string | null = input.activityId ?? null;
-        let name = "";
-        if (id == null) {
-          const seit = new Date(`${dateIso}T00:00:00.000Z`);
-          if (!input.date) seit.setDate(seit.getDate() - 7);
-          const liste = await sdk.activities.listAll({ startDate: seit, endDate: new Date(`${dateIso}T23:59:59.000Z`) });
-          const treffer = input.date
-            ? liste.find((a) => a.startTimeLocal?.slice(0, 10) === dateIso)
-            : liste[0];
-          if (!treffer) return `Keine Aktivität gefunden, für die Garmin Zonen liefern könnte (${dateIso}).`;
-          id = treffer.activityId;
-          name = treffer.activityName ?? "";
-        }
+        const gewaehlt = await waehleAktivitaet(sdk, input, dateIso);
+        if (typeof gewaehlt === "string") return gewaehlt;
+        const { id, name } = gewaehlt;
         const zonen = await garminRawGetAny(userId, `/activity-service/activity/${id}/hrTimeInZones`);
         if (!Array.isArray(zonen) || zonen.length === 0) {
           return `Garmin liefert für diese Aktivität keine Zonen-Aufteilung (evtl. ohne Pulsgurt/Uhr aufgezeichnet).`;

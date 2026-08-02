@@ -608,6 +608,14 @@ export async function getHealthMetrics(userId: string, days = 7, source?: string
       restingHr: m.restingHr ?? base.restingHr,
       hrv: m.hrv ?? base.hrv,
       bodyBattery: m.bodyBattery ?? base.bodyBattery,
+      // weightKg fehlte hier — und zwar genau so, dass es unauffaellig war:
+      // ohne Geraetezeile fuer den Tag wird die Manuell-Zeile komplett
+      // uebernommen (oben) und das Gewicht ueberlebt. Sobald aber eine Uhr
+      // Daten fuer denselben Tag liefert (bei einem Garmin-Nutzer also
+      // praktisch immer), gewann die Geraetezeile, die kein Gewicht kennt.
+      // Ergebnis: der Coach nimmt ein Gewicht per log_health_metric entgegen,
+      // bestaetigt es, und sieht es nie wieder.
+      weightKg: m.weightKg ?? base.weightKg,
     });
   }
   return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, days);
@@ -619,7 +627,7 @@ export async function getHealthMetrics(userId: string, days = 7, source?: string
 // nie jemand.
 export async function addManualHealthMetric(
   userId: string,
-  item: { date: string; sleepHours?: number | null; restingHr?: number | null; hrv?: number | null },
+  item: { date: string; sleepHours?: number | null; restingHr?: number | null; hrv?: number | null; weightKg?: number | null },
 ) {
   await upsertHealthMetrics(userId, MANUAL_SOURCE, [item]);
 }

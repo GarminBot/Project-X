@@ -187,8 +187,13 @@ const DAY_ONLY_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+// Das Gewicht wird NICHT mehr pauschal als unbekannt erklärt: es steht im
+// Athletenkontext, sobald eines vorliegt (Waage über Apple Health/WHOOP oder
+// vom Coach per log_health_metric eingetragen). Vorher stand hier eine harte
+// Behauptung, die eine vorhandene Zahl überstimmt hätte — und damit genau die
+// g/kg-Richtwerte blockiert, für die das Feld angelegt wurde.
 const SYSTEM =
-  "Du bist Sporternährungsberater. Der Tagesbedarf eines Ausdauersportlers schwankt stark: ein Ruhetag und ein Tag mit 60 km Rad oder einem Longrun brauchen deutlich unterschiedliche Mengen, vor allem an Kohlenhydraten. Leite deshalb IMMER aus dem konkreten Training des Tages ab — was schon absolviert wurde UND was noch aussteht. Das Körpergewicht ist NICHT bekannt: gib bewusst gerundete Richtwerte für einen typischen Athleten dieses Profils und mach das in der Begründung transparent. Lieber ein ehrlicher Richtwert als eine Scheingenauigkeit.";
+  "Du bist Sporternährungsberater. Der Tagesbedarf eines Ausdauersportlers schwankt stark: ein Ruhetag und ein Tag mit 60 km Rad oder einem Longrun brauchen deutlich unterschiedliche Mengen, vor allem an Kohlenhydraten. Leite deshalb IMMER aus dem konkreten Training des Tages ab — was schon absolviert wurde UND was noch aussteht. Steht im Kontext ein Körpergewicht, rechne damit (g/kg wie im Referenzdokument) und sag das in der Begründung. Steht keines da, gib bewusst gerundete Richtwerte für einen typischen Athleten dieses Profils und mach auch DAS transparent. Lieber ein ehrlicher Richtwert als eine Scheingenauigkeit.";
 
 async function buildContext(userId: string): Promise<string> {
   const profile = await getAthleteProfile(userId);
