@@ -181,7 +181,7 @@ export async function POST(req: Request) {
             // vor dem letzten Breakpoint muss byte-stabil bleiben, sonst wird
             // der ganze Kontext bei jeder neuen Minute neu geschrieben.
             { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines })}
+${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines }, garmin)}
 </jetzt>` },
             ...imageAttachments.map((a) => ({
               type: "image" as const,

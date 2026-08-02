@@ -202,7 +202,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         // Fluechtiger Teil des Kontexts hinter allen Breakpoints — sonst
         // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
         { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines })}
+${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines }, garmin)}
 </jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,

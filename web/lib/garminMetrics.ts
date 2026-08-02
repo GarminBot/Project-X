@@ -339,7 +339,10 @@ export function formatDauer(sekunden: number | null): string | null {
  * nicht wieder aufblaehen. Es gehen nur Werte mit, die tatsaechlich vorliegen —
  * Zeilen wie "VO2max: nicht gesetzt" sagen dem Coach nichts.
  */
-export function renderGarminSnapshot(snap: GarminSnapshot | null, opts: { ohneTageszaehler?: boolean } = {}): string {
+export function renderGarminSnapshot(
+  snap: GarminSnapshot | null,
+  opts: { ohneTageszaehler?: boolean; nurStabil?: boolean } = {},
+): string {
   if (!snap) return "";
   const zeilen: string[] = [];
 
@@ -353,16 +356,27 @@ export function renderGarminSnapshot(snap: GarminSnapshot | null, opts: { ohneTa
 
   const status: string[] = [];
   if (snap.trainingStatus) status.push(`Trainingsstatus laut Garmin: ${snap.trainingStatus}`);
-  if (snap.acuteLoad != null) status.push(`akute Last ${Math.round(snap.acuteLoad)}`);
-  if (snap.loadRatio != null) status.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
+  if (!opts.nurStabil) {
+    if (snap.acuteLoad != null) status.push(`akute Last ${Math.round(snap.acuteLoad)}`);
+    if (snap.loadRatio != null) status.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
+  }
   if (status.length) zeilen.push(`- ${status.join(", ")}`);
 
-  const readiness: string[] = [];
-  if (snap.readinessScore != null) {
-    readiness.push(`Training Readiness ${snap.readinessScore}/100${snap.readinessLevel ? ` (${snap.readinessLevel})` : ""}`);
+  // Readiness und Erholungszeit sind die einzigen Garmin-Werte, die sich im
+  // LAUF DES TAGES aendern — die Erholungszeit zaehlt sogar minuetlich herunter.
+  // Im gecachten Prefix waeren sie deshalb ein stiller Cache-Killer: der
+  // Schnappschuss wird alle 20 Minuten neu geholt, und schon "14.6 h" -> "14.3 h"
+  // entwertet den gesamten Prefix davor. Deshalb rendert der Chat sie nicht
+  // hier, sondern im fluechtigen <jetzt>-Block hinter allen Breakpoints
+  // (lib/coach.ts jetztBlock) — derselbe Grund, aus dem dort die Uhrzeit steht.
+  if (!opts.nurStabil) {
+    const readiness: string[] = [];
+    if (snap.readinessScore != null) {
+      readiness.push(`Training Readiness ${snap.readinessScore}/100${snap.readinessLevel ? ` (${snap.readinessLevel})` : ""}`);
+    }
+    if (snap.recoveryTimeHours != null) readiness.push(`Erholung noch ${snap.recoveryTimeHours} h`);
+    if (readiness.length) zeilen.push(`- ${readiness.join(", ")}`);
   }
-  if (snap.recoveryTimeHours != null) readiness.push(`Erholung noch ${snap.recoveryTimeHours} h`);
-  if (readiness.length) zeilen.push(`- ${readiness.join(", ")}`);
 
   const prognose = [
     ["5 km", snap.race5kSec],
@@ -486,4 +500,21 @@ async function uebernehmeSchwellenwerte(
     await updateAthleteProfile(userId, { performanceSettings: neu });
     if (geaendert) console.log(`syncGarminSnapshot: Schwellenwerte aus Garmin aktualisiert für User ${userId}.`);
   }
+}
+
+/**
+ * Die Garmin-Werte, die sich im Lauf des Tages aendern — fuer den fluechtigen
+ * <jetzt>-Block hinter allen Cache-Breakpoints. Bewusst einzeilig: er wird bei
+ * JEDER Nachricht ungecacht abgerechnet.
+ */
+export function renderGarminAktuell(snap: GarminSnapshot | null): string {
+  if (!snap) return "";
+  const teile: string[] = [];
+  if (snap.readinessScore != null) {
+    teile.push(`Training Readiness ${snap.readinessScore}/100${snap.readinessLevel ? ` (${snap.readinessLevel})` : ""}`);
+  }
+  if (snap.recoveryTimeHours != null) teile.push(`Erholung noch ${snap.recoveryTimeHours} h`);
+  if (snap.acuteLoad != null) teile.push(`akute Last ${Math.round(snap.acuteLoad)}`);
+  if (snap.loadRatio != null) teile.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
+  return teile.length ? `Laut Garmin gerade: ${teile.join(", ")}` : "";
 }

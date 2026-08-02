@@ -2,7 +2,7 @@
 import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
-import { renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
+import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { renderSchlafDetail } from "./garminSleep";
 import { detectOverload } from "./overload";
 import { selectRelevantMemory } from "./engines/memory";
@@ -386,10 +386,11 @@ function renderNutritionTargets(targets: AthleteProfile["nutritionTargets"]): st
 }
 
 /**
- * Der EINZIGE Teil des Athletenkontexts, der sich zwischen zwei Nachrichten
- * verlaesslich aendert: die minutengenaue Uhrzeit (und das Wetter). Gehoert
- * deshalb hinter den letzten Cache-Breakpoint — steht er davor, wird bei jeder
- * neuen Minute der gesamte Kontext neu geschrieben statt gelesen.
+ * Alles, was sich zwischen zwei Nachrichten verlaesslich aendert: die
+ * minutengenaue Uhrzeit, das Wetter, Garmins herunterzaehlende Tageswerte und
+ * die frageabhaengigen Gedaechtnis-Treffer. Gehoert hinter den letzten
+ * Cache-Breakpoint — steht davon etwas davor, wird der gesamte Kontext bei
+ * jeder neuen Minute neu geschrieben statt gelesen.
  */
 export function jetztBlock(
   profile: { timezone?: string | null; city?: string | null },
@@ -399,10 +400,15 @@ export function jetztBlock(
     frage: string;
     engineSettings?: Required<EngineSettings>;
   },
+  garmin?: GarminSnapshot | null,
 ): string {
+  // Readiness/Erholungszeit/akute Last holt der Sync alle 20 Minuten neu, und
+  // die Erholungszeit zaehlt herunter — im gecachten Block waeren sie ein
+  // stiller Cache-Killer (siehe renderGarminAktuell).
+  const garminJetzt = renderGarminAktuell(garmin ?? null);
   const zeit = `## Heute
 Jetzt: ${jetztText(profile.timezone)}
-${weather ? `Wetter in ${profile.city}: ${weather}` : ""}`;
+${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${garminJetzt}` : ""}`;
 
   // Stichwortbezogene Gedaechtnis-Treffer gehoeren hierher, NICHT in den
   // gecachten Block: eine frageabhaengige Auswahl aendert sich pro Nachricht
@@ -703,7 +709,7 @@ ${
     : "Noch zu wenig Daten."
 }
 ${garmin ? `
-${renderGarminSnapshot(garmin, { ohneTageszaehler: compact })}
+${renderGarminSnapshot(garmin, { ohneTageszaehler: compact, nurStabil: ohneJetzt })}
 ` : ""}
 ## Leistungsschwellen
 ${
