@@ -41,11 +41,55 @@ export const COACH_CHAT_MODEL = process.env.COACH_CHAT_MODEL || "claude-sonnet-5
 // System, um Qualitaet zu kaufen.
 export const COACH_PROACTIVE_MODEL = process.env.COACH_PROACTIVE_MODEL || "claude-sonnet-5";
 
-// Fuer INTERNE Aufgaben, die der Athlet nie als Text zu sehen bekommt:
-// Gehirn-Verdichtung, Uhr-Schrittstruktur, Essensfoto-Schaetzung. Dort ist die
-// Form durch ein Schema erzwungen und die Aufgabe sprachlich einfach — hier
-// ist das guenstige Modell die richtige Wahl.
+// Das guenstige Modell — rund ein Drittel des Sonnet-Preises.
+//
+// WO ES EINGESETZT WIRD: ausschliesslich ueber mitSparModell() unten, also nur
+// dort, wo ein Fehlgriff MASCHINELL ERKENNBAR ist und automatisch mit dem
+// starken Modell wiederholt wird (Uhr-Schrittfolge, Naehrwertziele). Beides
+// sind schema-gebundene Umform-Aufgaben, kein freier Text.
+//
+// WO NICHT: alles, was der Athlet als Prosa liest — Chat, Morgengruss,
+// Rueckmeldung nach dem Training, Gesundheitsalarm, Naehrstoff-Hinweis,
+// Essensfoto. Dort gibt es keine maschinelle Pruefung, ein schlechter Satz
+// faellt nur dem Athleten auf. Genau diese Nachrichten liefen bis 2026-07-27
+// auf Haiku und wurden als "noch nie eine gute" gemeldet — siehe
+// COACH_PROACTIVE_MODEL. Diese Grenze bitte nicht ohne neue Messung verschieben.
 export const COACH_BACKGROUND_MODEL = process.env.COACH_BACKGROUND_MODEL || "claude-haiku-4-5";
+
+/**
+ * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das teure.
+ *
+ * WARUM ES DIESEN UMWEG BRAUCHT: Haiku 4.5 ist rund ein Drittel so teuer wie
+ * Sonnet 5, hat aber laut Fremdmessung einen deutlich niedrigeren
+ * Intelligenz-Index. Ihn einfach ueberall einzusetzen hiesse, Qualitaet gegen
+ * Geld zu tauschen — und genau das hat der Nutzer bei den proaktiven
+ * Nachrichten schon einmal gemerkt und zurueckgedreht (Session 33).
+ *
+ * Deshalb die Regel: Haiku nur dort, wo ein Fehlgriff MASCHINELL ERKENNBAR ist.
+ * Fuer schema-gebundene Aufgaben (Uhr-Schrittfolge, Naehrwertziele) laesst sich
+ * pruefen, ob das Ergebnis brauchbar ist; faellt die Pruefung durch, wiederholt
+ * dieser Helfer denselben Aufruf mit dem starken Modell. Der Athlet bekommt
+ * damit im schlechtesten Fall dieselbe Qualitaet wie vorher, nur mit etwas
+ * Verzoegerung — und im Normalfall ein Drittel der Kosten.
+ *
+ * Fuer freien Text (Morgengruss, Rueckmeldung nach dem Training) gibt es keine
+ * solche Pruefung. Dort bleibt Sonnet, siehe COACH_PROACTIVE_MODEL.
+ */
+export async function mitSparModell<T>(
+  aufruf: (model: string) => Promise<T>,
+  istBrauchbar: (ergebnis: T) => boolean,
+  kontext: string,
+): Promise<T> {
+  if (COACH_BACKGROUND_MODEL === COACH_CHAT_MODEL) return aufruf(COACH_CHAT_MODEL);
+  try {
+    const guenstig = await aufruf(COACH_BACKGROUND_MODEL);
+    if (istBrauchbar(guenstig)) return guenstig;
+    console.warn(`${kontext}: Ergebnis von ${COACH_BACKGROUND_MODEL} unplausibel — wiederhole mit ${COACH_CHAT_MODEL}.`);
+  } catch (err) {
+    console.warn(`${kontext}: ${COACH_BACKGROUND_MODEL} fehlgeschlagen (${err instanceof Error ? err.message : String(err)}) — wiederhole mit ${COACH_CHAT_MODEL}.`);
+  }
+  return aufruf(COACH_CHAT_MODEL);
+}
 
 // Obergrenze für die Antwort in der Werkzeug-Schleife.
 //
@@ -117,19 +161,24 @@ export const HEALTH_CONTEXT_DAYS = 60;
 export function coachSystemBlocks(
   suffix = "",
 ): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {
-  return [
-    {
-      type: "text",
-      text: coachSystemPrompt + suffix,
-      // Ein Breakpoint am Ende deckt Werkzeuge + System-Prompt ab (beides wird
-      // VOR den Nachrichten gerendert). ttl "1h" statt 5 Minuten: der
-      // Schreibpreis ist 2x statt 1.25x, aber Caches gelten laut Doku
-      // workspace-weit über alle Nutzer und Gespräche — eine Schreibung
-      // bedient viele Lesungen, und die Stunde überbrückt die Lücken zwischen
-      // zwei Athleten.
-      cache_control: { type: "ephemeral", ttl: "1h" },
-    },
-  ];
+  // Suffix als EIGENER Block, nicht angehaengt: Prompt-Caching ist ein
+  // Byte-Prefix-Vergleich, ein angehaengter Suffix aendert also den ganzen
+  // System-Prompt. Vorher schrieben Chat, Morgengruss, Gesundheitsalarm und
+  // Post-Workout je einen eigenen 1300-Token-Eintrag, obwohl sich nur zwei
+  // Zeilen unterscheiden. Der Breakpoint sitzt auf dem gemeinsamen Teil —
+  // damit teilen sich ALLE Aufrufer und alle Athleten einen Eintrag, und nur
+  // der kurze Suffix laeuft ungecacht mit.
+  const basis = {
+    type: "text" as const,
+    text: coachSystemPrompt,
+    // Ein Breakpoint hier deckt Werkzeuge + System-Prompt ab (beides wird VOR
+    // den Nachrichten gerendert). ttl "1h" statt 5 Minuten: der Schreibpreis
+    // ist 2x statt 1.25x, aber der Eintrag gilt workspace-weit ueber alle
+    // Nutzer und Gespraeche — eine Schreibung bedient viele Lesungen, und die
+    // Stunde ueberbrueckt die Luecken zwischen zwei Athleten.
+    cache_control: { type: "ephemeral" as const, ttl: "1h" as const },
+  };
+  return suffix ? [basis, { type: "text" as const, text: suffix }] : [basis];
 }
 
 // Kennenlernphase IM CHAT statt auf einer Formularseite (/kennenlernen war

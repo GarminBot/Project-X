@@ -17,7 +17,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
-import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan } from "./plan";
 import {
   getActivities,
@@ -216,6 +216,31 @@ async function buildContext(userId: string): Promise<string> {
   });
 }
 
+type NutritionWerte = { calories: number; carbs: number; protein: number; fat: number };
+
+/**
+ * Sind die Werte ueberhaupt plausibel? Das JSON-Schema erzwingt nur die FORM
+ * (vier Zahlen), nicht die Vernunft — ein Modell koennte 200 oder 12000 kcal
+ * liefern und das Schema waere erfuellt. Ohne diese Pruefung waere der Einsatz
+ * des guenstigen Modells reines Hoffen; mit ihr faellt ein Fehlgriff auf und
+ * wird mit dem starken Modell wiederholt.
+ *
+ * Grenzen bewusst weit: hier soll Unsinn abgefangen werden, nicht fachlich
+ * feinjustiert werden. Dazu die Gegenprobe ueber die Brennwerte (KH und
+ * Protein je 4 kcal/g, Fett 9) — die Makros muessen ungefaehr die Kalorien
+ * ergeben, sonst passen Zahl und Aufteilung nicht zusammen.
+ */
+function sindNaehrwerteplausibel(w: { calories: number; carbs: number; protein: number; fat: number }): boolean {
+  const { calories, carbs, protein, fat } = w;
+  if (![calories, carbs, protein, fat].every((z) => typeof z === "number" && Number.isFinite(z) && z >= 0)) return false;
+  if (calories < 1200 || calories > 8000) return false;
+  if (carbs < 50 || carbs > 1500) return false;
+  if (protein < 30 || protein > 500) return false;
+  if (fat < 20 || fat > 400) return false;
+  const ausMakros = carbs * 4 + protein * 4 + fat * 9;
+  return Math.abs(ausMakros - calories) <= calories * 0.35;
+}
+
 // Erstberechnung: Basiswert für einen ruhigen Tag UND der Bedarf für heute,
 // in einem einzigen Aufruf.
 export async function deriveNutritionTargets(userId: string): Promise<NutritionTargets | null> {
@@ -224,18 +249,36 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
   try {
     const [context, training] = await Promise.all([buildContext(userId), describeTrainingToday(userId)]);
     const client = new Anthropic();
-    const response = await client.messages.create({
-      model: COACH_PROACTIVE_MODEL,
-      max_tokens: 2000,
-      system: SYSTEM,
-      output_config: { format: { type: "json_schema", schema: TARGETS_SCHEMA } },
-      messages: [
-        {
-          role: "user",
-          content: `<athlete_context>\n${context}\n</athlete_context>\n\n<heute>\n${training.text}\n</heute>\n\nLeite den Basisbedarf (ruhiger Tag) und den Bedarf für heute ab.`,
-        },
-      ],
-    });
+    // Guenstiges Modell mit Netz: Naehrwertziele sind schema-gebunden und die
+    // Zahlen sind maschinell auf Plausibilitaet pruefbar. Faellt die Pruefung
+    // durch, laeuft derselbe Aufruf mit dem starken Modell — der Athlet sieht
+    // also nie schlechtere Werte, nur seltener teurere.
+    const response = await mitSparModell(
+      (model) =>
+        client.messages.create({
+          model,
+          max_tokens: 2000,
+          system: SYSTEM,
+          output_config: { format: { type: "json_schema", schema: TARGETS_SCHEMA } },
+          messages: [
+            {
+              role: "user",
+              content: `<athlete_context>\n${context}\n</athlete_context>\n\n<heute>\n${training.text}\n</heute>\n\nLeite den Basisbedarf (ruhiger Tag) und den Bedarf für heute ab.`,
+            },
+          ],
+        }),
+      (r) => {
+        const t = r.content.find((b) => b.type === "text")?.text;
+        if (!t) return false;
+        try {
+          const p = JSON.parse(t) as { base?: NutritionWerte; today?: NutritionWerte };
+          return Boolean(p.base && p.today) && sindNaehrwerteplausibel(p.base!) && sindNaehrwerteplausibel(p.today!);
+        } catch {
+          return false;
+        }
+      },
+      `deriveNutritionTargets(${userId})`,
+    );
     const text = response.content.find((b) => b.type === "text")?.text ?? "";
     if (!text) return null;
     const parsed = JSON.parse(text) as {
@@ -271,21 +314,34 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
     if (base.day?.date === todayIsoZurich() && base.day.trainingKey === training.key) return base.day;
 
     const client = new Anthropic();
-    const response = await client.messages.create({
-      model: COACH_PROACTIVE_MODEL,
-      max_tokens: 1500,
-      system: SYSTEM,
-      output_config: { format: { type: "json_schema", schema: DAY_ONLY_SCHEMA } },
-      messages: [
-        {
-          role: "user",
-          content:
-            `<athlete_context>\n${context}\n</athlete_context>\n\n<heute>\n${training.text}\n</heute>\n\n` +
-            `Basisbedarf an einem ruhigen Tag: ${base.calories} kcal, ${base.carbs} g Kohlenhydrate, ${base.protein} g Protein, ${base.fat} g Fett.\n` +
-            "Wie sieht der Bedarf HEUTE aus?",
-        },
-      ],
-    });
+    const response = await mitSparModell(
+      (model) =>
+        client.messages.create({
+          model,
+          max_tokens: 1500,
+          system: SYSTEM,
+          output_config: { format: { type: "json_schema", schema: DAY_ONLY_SCHEMA } },
+          messages: [
+            {
+              role: "user",
+              content:
+                `<athlete_context>\n${context}\n</athlete_context>\n\n<heute>\n${training.text}\n</heute>\n\n` +
+                `Basisbedarf an einem ruhigen Tag: ${base.calories} kcal, ${base.carbs} g Kohlenhydrate, ${base.protein} g Protein, ${base.fat} g Fett.\n` +
+                "Wie sieht der Bedarf HEUTE aus?",
+            },
+          ],
+        }),
+      (r) => {
+        const t = r.content.find((b) => b.type === "text")?.text;
+        if (!t) return false;
+        try {
+          return sindNaehrwerteplausibel(JSON.parse(t) as NutritionWerte);
+        } catch {
+          return false;
+        }
+      },
+      `refreshDailyNutritionTarget(${userId})`,
+    );
     const text = response.content.find((b) => b.type === "text")?.text ?? "";
     if (!text) return null;
     const parsed = JSON.parse(text) as { calories: number; carbs: number; protein: number; fat: number; rationale: string };

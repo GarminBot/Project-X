@@ -26,7 +26,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { WatchPlan, WatchSport, WatchStep } from "@/db/schema";
-import { COACH_CHAT_MODEL } from "./coach";
+import { mitSparModell } from "./coach";
 import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
@@ -63,6 +63,49 @@ export async function generateWatchSteps(params: {
 }): Promise<WatchStepGenResult> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
 
+  // Guenstiges Modell mit Netz: aus einem fertigen detail-Text eine
+  // Schrittfolge machen ist Umformen nach festem Schema, kein Abwaegen — genau
+  // die Aufgabe, fuer die Haiku reicht. Ob es geklappt hat, ist maschinell
+  // pruefbar (istBrauchbareSchritte unten, dieselben Regeln, an denen auch das
+  // SDK die Schritte ablehnen wuerde). Faellt die Pruefung durch, laeuft
+  // derselbe Aufruf mit dem starken Modell — der Athlet sieht auf der Uhr also
+  // nie eine schlechtere Struktur, hoechstens eine minimal spaetere.
+  return mitSparModell(
+    (model) => generateWatchStepsMitModell(params, model),
+    (r) => r.ok && istBrauchbareSchritte(r.steps),
+    `generateWatchSteps("${params.title}")`,
+  );
+}
+
+/**
+ * Prueft, was das SDK spaeter ohnehin prueft (lib/garminWorkouts.ts): jeder
+ * Schritt braucht GENAU EINE Massangabe, Wiederholungsbloecke duerfen nicht
+ * leer sein. Ein Modell, das das verfehlt, hat die Aufgabe nicht verstanden —
+ * dann lieber gleich das starke Modell, als spaeter einen Push-Fehler auf
+ * /plan anzuzeigen.
+ */
+function istBrauchbareSchritte(steps: WatchStep[]): boolean {
+  if (steps.length === 0) return false;
+  const einzelnOk = (s: { durationMinutes?: number | null; distanceMeters?: number | null }) => {
+    const zeit = typeof s.durationMinutes === "number" && s.durationMinutes > 0;
+    const dist = typeof s.distanceMeters === "number" && s.distanceMeters > 0;
+    return zeit !== dist; // genau eine Angabe, nicht beide und nicht keine
+  };
+  for (const s of steps) {
+    if (s.kind === "repeat") {
+      if (!Array.isArray(s.steps) || s.steps.length === 0) return false;
+      if (!(typeof s.iterations === "number" && s.iterations > 0)) return false;
+      if (!s.steps.every(einzelnOk)) return false;
+    } else if (!einzelnOk(s)) return false;
+  }
+  return true;
+}
+
+async function generateWatchStepsMitModell(
+  params: { title: string; detail: string; sport: WatchSport; thresholds: string },
+  model: string,
+): Promise<WatchStepGenResult> {
+
   // Eigener Controller statt AbortSignal.timeout(), damit der Abbruch im catch
   // zweifelsfrei erkennbar ist — siehe dieselbe Stelle in lib/phasePlan.ts.
   const controller = new AbortController();
@@ -72,7 +115,7 @@ export async function generateWatchSteps(params: {
     const client = new Anthropic();
     const stream = client.messages.stream(
       {
-        model: COACH_CHAT_MODEL,
+        model,
         max_tokens: MAX_TOKENS,
         // Ohne dieses Feld denkt Sonnet 5 adaptiv — und Denk-Tokens zaehlen
         // gegen max_tokens. Bei den hier knappen 2000 Tokens haette das die
