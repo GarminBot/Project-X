@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -305,7 +305,12 @@ export async function getActivities(userId: string, limit = 20, source?: string)
           ? and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, MANUAL_SOURCE))
           : eq(activitiesTable.userId, userId),
     )
-    .orderBy(desc(activitiesTable.date))
+    // Zweitschluessel ist Pflicht, nicht Kosmetik: "date" hat nur Tages-
+    // aufloesung, und ohne stabilen Tiebreaker darf Postgres bei Gleichstand
+    // jede Reihenfolge liefern. Der Athletenkontext saehe dann zwischen zwei
+    // Nachrichten anders aus, obwohl sich nichts geaendert hat — und der
+    // Prompt-Cache (Byte-Prefix!) waere entwertet.
+    .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
     .limit(limit);
 }
 

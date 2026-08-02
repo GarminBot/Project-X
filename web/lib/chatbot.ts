@@ -11,7 +11,7 @@ import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
-import { ONBOARDING_SUFFIX, buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
+import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "./coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "./conversation";
@@ -173,7 +173,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, engineSettings: cfgEngines })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines })}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -181,7 +181,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         {
           type: "text",
           text: "Verstanden, ich kenne den Athleten und seine Daten.",
-          cache_control: { type: "ephemeral" },
+          cache_control: { type: "ephemeral", ttl: "1h" },
         },
       ],
     },
@@ -189,22 +189,27 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       role: m.role as "user" | "assistant",
       content: [
         i === arr.length - 1
+          // Standard-TTL statt 1h — siehe Begruendung in app/api/coach/route.ts:
+          // bei gesaettigtem Verlaufsfenster wird dieser Breakpoint geschrieben,
+          // aber nie gelesen.
           ? { type: "text" as const, text: m.content, cache_control: { type: "ephemeral" as const } }
           : { type: "text" as const, text: m.content },
       ],
     })),
     {
       role: "user",
-      content:
-        images.length > 0
-          ? [
-              ...images.map((img) => ({
-                type: "image" as const,
-                source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
-              })),
-              { type: "text" as const, text: newestUserText },
-            ]
-          : newestUserText,
+      content: [
+        // Fluechtiger Teil des Kontexts hinter allen Breakpoints — sonst
+        // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
+        { type: "text" as const, text: `<jetzt>
+${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines })}
+</jetzt>` },
+        ...images.map((img) => ({
+          type: "image" as const,
+          source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
+        })),
+        { type: "text" as const, text: newestUserText || "(ohne Text)" },
+      ],
     },
   ];
 
@@ -305,6 +310,14 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       const fallback = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
         max_tokens: COACH_MAX_TOKENS,
+        // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",
+        // gilt das als geaenderte Werkzeug-Definition — der schwerste Fall der
+        // Cache-Invalidierung (verwirft Werkzeug-, System- UND Nachrichten-
+        // Cache und schreibt eine zweite, nie gelesene Linie). tool_choice
+        // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
+        // eine Textantwort.
+        tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+        tool_choice: { type: "none" as const },
         system: systemBlocks,
         messages: chatMessages,
       });
@@ -335,6 +348,14 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
       const closing = await anthropic.messages.create({
         model: COACH_CHAT_MODEL,
         max_tokens: COACH_MAX_TOKENS,
+        // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",
+        // gilt das als geaenderte Werkzeug-Definition — der schwerste Fall der
+        // Cache-Invalidierung (verwirft Werkzeug-, System- UND Nachrichten-
+        // Cache und schreibt eine zweite, nie gelesene Linie). tool_choice
+        // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
+        // eine Textantwort.
+        tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+        tool_choice: { type: "none" as const },
         system: systemBlocks,
         messages: withClosingRequest(currentMessages),
       });

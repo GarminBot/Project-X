@@ -307,7 +307,7 @@ export function formatDauer(sekunden: number | null): string | null {
  * nicht wieder aufblaehen. Es gehen nur Werte mit, die tatsaechlich vorliegen —
  * Zeilen wie "VO2max: nicht gesetzt" sagen dem Coach nichts.
  */
-export function renderGarminSnapshot(snap: GarminSnapshot | null): string {
+export function renderGarminSnapshot(snap: GarminSnapshot | null, opts: { ohneTageszaehler?: boolean } = {}): string {
   if (!snap) return "";
   const zeilen: string[] = [];
 
@@ -351,13 +351,16 @@ export function renderGarminSnapshot(snap: GarminSnapshot | null): string {
   if (snap.ftpWatts != null) schwellen.push(`FTP ${snap.ftpWatts} W`);
   if (schwellen.length) zeilen.push(`- ${schwellen.join(", ")}`);
 
+  // Tageszaehler bewusst optional: Schritte und Body-Battery-nahe Werte
+  // aendern sich im Minutentakt und wuerden im Chat-Kontext bei JEDER
+  // Nachricht den kompletten Prompt-Cache entwerten (Byte-Prefix-Vergleich).
   const tag: string[] = [];
   if (snap.steps != null) tag.push(`${snap.steps} Schritte`);
   if (snap.intensityMinutes != null) tag.push(`${snap.intensityMinutes} Intensitaetsminuten`);
   if (snap.averageStress != null) tag.push(`Stress ${snap.averageStress}`);
   if (snap.respirationAvg != null) tag.push(`Atmung ${snap.respirationAvg}/min`);
   if (snap.spo2Avg != null) tag.push(`SpO2 ${snap.spo2Avg}%`);
-  if (tag.length) zeilen.push(`- ${tag.join(", ")}`);
+  if (tag.length && !opts.ohneTageszaehler) zeilen.push(`- ${tag.join(", ")}`);
 
   if (!zeilen.length) return "";
   return `## Garmin-Kennzahlen (${snap.date})\n${zeilen.join("\n")}`;

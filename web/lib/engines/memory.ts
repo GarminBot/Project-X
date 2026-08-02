@@ -184,7 +184,10 @@ export function selectRelevantMemory(
   const TREFFER_ANZAHL = opts.trefferAnzahl ?? 6;
   const MAX_ZEICHEN = opts.maxZeichen ?? 500;
   const BUDGET_ZEICHEN = opts.budgetZeichen ?? 2_500;
-  const jetzt = opts.jetzt ?? Date.now();
+  // Auf den Tagesbeginn gerundet: die Auswahl darf sich innerhalb eines Tages
+  // nicht aendern, sonst kippt bei zwei fast gleichauf liegenden Eintraegen die
+  // Reihenfolge zwischen zwei Nachrichten — und mit ihr der Prompt-Cache.
+  const jetzt = opts.jetzt ?? Math.floor(Date.now() / 86_400_000) * 86_400_000;
 
   if (memory.length === 0) {
     return { eintraege: [], text: "Noch nichts hinterlegt.", ausgewaehlt: 0, gesamt: 0, entdoppelt: 0, zeichen: 0 };

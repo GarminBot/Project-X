@@ -196,12 +196,15 @@ function compactActivities(activities: Activity[]): string {
     .map((a) => `- ${a.date}: ${a.title} (${a.distanceKm} km, ${a.durationMin} Min${a.avgHr ? `, Puls ${a.avgHr}` : ""}${describeEffort(a)}) [id ${a.id}]`)
     .join("\n");
 
-  // Wochensummen der letzten 6 Wochen aus ALLEN geladenen Aktivitäten —
+  // Wochensummen der letzten 3 Wochen aus ALLEN geladenen Aktivitäten —
   // gibt dem Coach den Umfangsverlauf, ohne jede Einheit einzeln zu nennen.
   const weeks = new Map<number, { km: number; min: number; n: number }>();
-  const today = Date.now();
+  // Tagesgrenze wie im ganzen restlichen Kontext (Zurich), nicht UTC: sonst
+  // drehen die Wochen-Labels zwischen 00:00 und 02:00 Sommerzeit schon, waehrend
+  // "heute" zwei Zeilen weiter noch der Vortag ist.
+  const heuteMs = new Date(todayIsoZurich() + "T00:00:00Z").getTime();
   for (const a of activities) {
-    const ageDays = Math.floor((today - new Date(a.date + "T00:00:00Z").getTime()) / 86_400_000);
+    const ageDays = Math.floor((heuteMs - new Date(a.date + "T00:00:00Z").getTime()) / 86_400_000);
     const w = Math.floor(ageDays / 7);
     if (w < 0 || w > 2) continue;
     const cur = weeks.get(w) ?? { km: 0, min: 0, n: 0 };
@@ -299,6 +302,47 @@ function renderNutritionTargets(targets: AthleteProfile["nutritionTargets"]): st
   return zeilen.join("\n");
 }
 
+/**
+ * Der EINZIGE Teil des Athletenkontexts, der sich zwischen zwei Nachrichten
+ * verlaesslich aendert: die minutengenaue Uhrzeit (und das Wetter). Gehoert
+ * deshalb hinter den letzten Cache-Breakpoint — steht er davor, wird bei jeder
+ * neuen Minute der gesamte Kontext neu geschrieben statt gelesen.
+ */
+export function jetztBlock(
+  profile: { timezone?: string | null; city?: string | null },
+  weather?: string | null,
+  relevanz?: {
+    memory: MemoryEntry[];
+    frage: string;
+    engineSettings?: Required<EngineSettings>;
+  },
+): string {
+  const zeit = `## Heute
+Jetzt: ${jetztText(profile.timezone)}
+${weather ? `Wetter in ${profile.city}: ${weather}` : ""}`;
+
+  // Stichwortbezogene Gedaechtnis-Treffer gehoeren hierher, NICHT in den
+  // gecachten Block: eine frageabhaengige Auswahl aendert sich pro Nachricht
+  // und wuerde den gesamten Kontext-Cache entwerten. Ausgegeben wird nur die
+  // DIFFERENZ zur frageunabhaengigen Auswahl, die oben schon mitging.
+  if (!relevanz?.frage.trim() || relevanz.memory.length === 0) return zeit;
+  const opts = {
+    basisAnzahl: relevanz.engineSettings?.memoryBasisAnzahl,
+    trefferAnzahl: relevanz.engineSettings?.memoryTrefferAnzahl,
+    maxZeichen: relevanz.engineSettings?.memoryMaxZeichen,
+    budgetZeichen: relevanz.engineSettings?.memoryBudgetZeichen,
+  };
+  const ohneFrage = selectRelevantMemory(relevanz.memory, "", opts);
+  const mitFrage = selectRelevantMemory(relevanz.memory, relevanz.frage, opts);
+  const bekannt = new Set(ohneFrage.eintraege.map((e) => e.id));
+  const extra = mitFrage.eintraege.filter((e) => !bekannt.has(e.id));
+  if (extra.length === 0) return zeit;
+  return `${zeit}
+
+## Dazu passend aus dem Gedaechtnis
+${extra.map((e) => `- ${e.content}`).join("\n")}`;
+}
+
 export function buildAthleteContext(params: {
   profile: AthleteProfile;
   memory: MemoryEntry[];
@@ -349,6 +393,12 @@ export function buildAthleteContext(params: {
   // Trainingsstatus, Training Readiness, Wettkampfprognosen, Schwellenwerte.
   // Kommt aus garmin_metrics und wird bei jedem Garmin-Sync aktualisiert.
   garmin?: GarminSnapshot | null;
+  // Laesst die minutengenaue Jetzt-Zeile (und das Wetter) weg. Beides aendert
+  // sich zwischen zwei Nachrichten und macht damit JEDEN Cache-Breakpoint
+  // davor wertlos — Prompt-Caching ist ein Byte-Prefix-Vergleich. Die Chat-
+  // Pfade setzen das auf true und haengen den Jetzt-Block ueber jetztBlock()
+  // hinter den letzten Breakpoint, wo er nichts mehr entwertet.
+  ohneJetzt?: boolean;
   engineSettings?: Required<EngineSettings>;
 }): string {
   const {
@@ -371,6 +421,7 @@ export function buildAthleteContext(params: {
     mealsToday,
     frage,
     garmin,
+    ohneJetzt,
     engineSettings,
   } = params;
 
@@ -381,7 +432,7 @@ export function buildAthleteContext(params: {
   // bei einem echten Konto den Gedächtnis-Block von ~12'000 Tokens (alles)
   // bzw. ~1'400 (verdichtet, aber themenblind) auf wenige hundert.
   const memorySelection = compact
-    ? selectRelevantMemory(memory, frage ?? "", {
+    ? selectRelevantMemory(memory, ohneJetzt ? "" : (frage ?? ""), {
         basisAnzahl: engineSettings?.memoryBasisAnzahl,
         trefferAnzahl: engineSettings?.memoryTrefferAnzahl,
         maxZeichen: engineSettings?.memoryMaxZeichen,
@@ -568,7 +619,7 @@ ${
     : "Noch zu wenig Daten."
 }
 ${garmin ? `
-${renderGarminSnapshot(garmin)}
+${renderGarminSnapshot(garmin, { ohneTageszaehler: compact })}
 ` : ""}
 ## Leistungsschwellen
 ${
@@ -650,9 +701,7 @@ ${buildFrameworkContext(
   today,
 )}
 
-## Heute
-Jetzt: ${jetztText(profile.timezone)}
-${weather ? `Wetter in ${profile.city}: ${weather}` : ""}`;
+${ohneJetzt ? "" : jetztBlock(profile, weather)}`;
 }
 
 function uhrzeitIn(d: Date, tz: string | null | undefined): string {

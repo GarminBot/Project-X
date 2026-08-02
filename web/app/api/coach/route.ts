@@ -3,7 +3,7 @@ import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
-import { ONBOARDING_SUFFIX, buildAthleteContext, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest } from "@/lib/coachTools";
 import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "@/lib/conversation";
@@ -163,6 +163,10 @@ export async function POST(req: Request) {
     role: m.role,
     content: [
       i === arr.length - 1
+        // Standard-TTL (5 Min) statt 1h: ab sieben Athleten-Nachrichten faellt
+        // pro Turn der aelteste Wortwechsel aus dem Fenster, damit aendert sich
+        // priorMessages[0] und dieser Breakpoint wird geschrieben, aber nie
+        // gelesen — 1h kostet dann 2x statt 1.25x fuer nichts.
         ? { type: "text" as const, text: m.content, cache_control: { type: "ephemeral" as const } }
         : { type: "text" as const, text: m.content },
     ],
@@ -172,16 +176,19 @@ export async function POST(req: Request) {
     ? [
         {
           role: newestMessage.role,
-          content:
-            imageAttachments.length > 0
-              ? [
-                  ...imageAttachments.map((a) => ({
-                    type: "image" as const,
-                    source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
-                  })),
-                  { type: "text" as const, text: newestMessage.content || "(siehe Foto)" },
-                ]
-              : newestMessage.content,
+          content: [
+            // Fluechtiger Teil des Kontexts, bewusst HIER und nicht oben: alles
+            // vor dem letzten Breakpoint muss byte-stabil bleiben, sonst wird
+            // der ganze Kontext bei jeder neuen Minute neu geschrieben.
+            { type: "text" as const, text: `<jetzt>
+${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines })}
+</jetzt>` },
+            ...imageAttachments.map((a) => ({
+              type: "image" as const,
+              source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
+            })),
+            { type: "text" as const, text: newestMessage.content || "(siehe Foto)" },
+          ],
         },
       ]
     : [];
@@ -189,7 +196,7 @@ export async function POST(req: Request) {
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines })}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -197,7 +204,10 @@ export async function POST(req: Request) {
         {
           type: "text",
           text: "Verstanden, ich kenne den Athleten und seine Daten.",
-          cache_control: { type: "ephemeral" },
+          // 1h statt 5 Min: zwischen zwei Nachrichten eines Gespraechs liegen
+          // regelmaessig mehr als fuenf Minuten — mit der Standard-TTL war der
+          // Kontext dann abgelaufen und wurde voll neu bezahlt.
+          cache_control: { type: "ephemeral", ttl: "1h" },
         },
       ],
     },
@@ -325,6 +335,15 @@ export async function POST(req: Request) {
           const fallbackStream = client.messages.stream({
             model: COACH_CHAT_MODEL,
             max_tokens: COACH_MAX_TOKENS,
+            // Werkzeuge MITGEBEN und stattdessen abschalten: laesst man
+            // "tools" weg, aendert sich die Werkzeug-Definition — der
+            // schwerste Fall der Cache-Invalidierung, der Werkzeug-, System-
+            // UND Nachrichten-Cache verwirft und eine zweite, nie gelesene
+            // Cache-Linie schreibt. tool_choice "none" entwertet dagegen nur
+            // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
+            // erzwingen.
+            tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+            tool_choice: { type: "none" as const },
             system: coachSystemBlocks(systemSuffix),
             messages: chatMessages,
           });
@@ -350,6 +369,15 @@ export async function POST(req: Request) {
               // zählen gegen max_tokens — 1024 konnte die Schlussantwort
               // abschneiden oder ganz verschlucken.
               max_tokens: COACH_MAX_TOKENS,
+              // Werkzeuge MITGEBEN und stattdessen abschalten: laesst man
+              // "tools" weg, aendert sich die Werkzeug-Definition — der
+              // schwerste Fall der Cache-Invalidierung, der Werkzeug-, System-
+              // UND Nachrichten-Cache verwirft und eine zweite, nie gelesene
+              // Cache-Linie schreibt. tool_choice "none" entwertet dagegen nur
+              // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
+              // erzwingen.
+              tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+              tool_choice: { type: "none" as const },
               system: coachSystemBlocks(systemSuffix),
               messages: withClosingRequest(currentMessages),
             });

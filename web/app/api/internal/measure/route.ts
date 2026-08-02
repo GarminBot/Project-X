@@ -57,7 +57,7 @@ export async function GET(req: Request) {
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
     planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
-    compact: true, mealsToday, frage, engineSettings: cfg,
+    compact: true, mealsToday, frage, ohneJetzt: true, engineSettings: cfg,
   });
 
   const system = coachSystemBlocks().map((b) => b.text).join("\n");
