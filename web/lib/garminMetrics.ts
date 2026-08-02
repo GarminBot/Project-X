@@ -57,6 +57,8 @@ export type GarminSnapshot = {
   steps: number | null;
   intensityMinutes: number | null;
   floors: number | null;
+  /** Garmins EIGENER Ruhepuls (nicht unsere Tagesminimum-Naeherung). */
+  restingHr: number | null;
   averageStress: number | null;
   respirationAvg: number | null;
   spo2Avg: number | null;
@@ -93,6 +95,7 @@ function leererSnapshot(date: string): GarminSnapshot {
     steps: null,
     intensityMinutes: null,
     floors: null,
+    restingHr: null,
     averageStress: null,
     respirationAvg: null,
     spo2Avg: null,
@@ -276,6 +279,13 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       if (summary) {
         snap.steps = findeZahl(summary, ["totalSteps"]);
         snap.floors = findeZahl(summary, ["floorsAscended"]);
+        // Garmins EIGENER Ruhepuls. Der Sync hat ihn bis jetzt selbst
+        // geschaetzt (Tagesminimum der Herzfrequenz-Zeitreihe, siehe
+        // lib/garminConnect.ts) — das ist etwas anderes: ein einzelner
+        // Messausreisser nach unten drueckt das Minimum, waehrend Garmin aus
+        // dem Schlaffenster rechnet und glaettet. Derselbe Endpunkt wurde
+        // ohnehin schon abgerufen, das Feld nur nie gelesen.
+        snap.restingHr = findeZahl(summary, ["restingHeartRate"]);
         snap.averageStress = findeZahl(summary, ["averageStressLevel"]);
         const moderat = findeZahl(summary, ["moderateIntensityMinutes"]) ?? 0;
         const kraeftig = findeZahl(summary, ["vigorousIntensityMinutes"]) ?? 0;
@@ -445,17 +455,35 @@ async function uebernehmeSchwellenwerte(
 ): Promise<void> {
   const neu: Record<string, unknown> = { ...aktuell };
   let geaendert = false;
+  // Was Garmin bei der letzten Uebernahme geschrieben hat. Ohne diese Notiz
+  // liesse sich "der Athlet hat den Wert selbst gesetzt" nicht von "wir haben
+  // ihn irgendwann aus Garmin uebernommen" unterscheiden — und der Code
+  // uebersprang deshalb JEDES belegte Feld. Folge: Garmin passt FTP und
+  // Laktatschwelle laufend an, wir haben den erstbesten Wert eingefroren.
+  const zuletztVonGarmin = (aktuell.__garmin as Record<string, number> | undefined) ?? {};
+  const garminNeu: Record<string, number> = { ...zuletztVonGarmin };
+
   const setze = (feld: string, wert: number | null) => {
     if (wert == null || !Number.isFinite(wert) || wert <= 0) return;
-    if (neu[feld] != null) return;
+    const jetzt = neu[feld];
+    // Belegt UND nicht von uns aus Garmin uebernommen = der Athlet (oder der
+    // Coach ueber update_performance_settings) hat ihn gesetzt. Der bleibt.
+    if (jetzt != null && jetzt !== zuletztVonGarmin[feld]) {
+      garminNeu[feld] = wert; // trotzdem mitschreiben, sonst waere der naechste Vergleich blind
+      return;
+    }
+    garminNeu[feld] = wert;
+    if (jetzt === wert) return;
     neu[feld] = wert;
     geaendert = true;
   };
   setze("ftpWatts", snap.ftpWatts);
   setze("lthrRun", snap.lactateThresholdHr);
   setze("thresholdPaceMinPerKm", snap.lactateThresholdPace);
-  if (geaendert) {
+  const merkeGeaendert = JSON.stringify(garminNeu) !== JSON.stringify(zuletztVonGarmin);
+  if (geaendert || merkeGeaendert) {
+    neu.__garmin = garminNeu;
     await updateAthleteProfile(userId, { performanceSettings: neu });
-    console.log(`syncGarminSnapshot: Schwellenwerte aus Garmin uebernommen für User ${userId}.`);
+    if (geaendert) console.log(`syncGarminSnapshot: Schwellenwerte aus Garmin aktualisiert für User ${userId}.`);
   }
 }

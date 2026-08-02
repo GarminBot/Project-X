@@ -536,23 +536,33 @@ export async function syncGarminForUser(userId: string): Promise<void> {
     console.error(`syncGarminForUser: keine einzige HRV-Messung mit bekanntem Feldnamen gefunden für User ${userId}.`);
   }
 
-  await upsertHealthMetrics(
-    userId,
-    "Garmin",
-    Array.from(byDate.entries()).map(([date, v]) => ({ date, ...v })),
-  );
-
   // Garmins EIGENE Trainingsanalyse — laeuft bei JEDEM Sync mit, damit der
   // Coach VO2max, Trainingsstatus, Readiness, Prognosen und Schwellenwerte
   // immer im Kontext hat, ohne dass jemand ein Werkzeug aufrufen muss.
   // Fehler hier zaehlen NICHT zu healthErrors: es sind Zusatzkennzahlen, und
   // ein nicht unterstuetztes Geraet (kein Hill Score, keine Readiness) darf
   // keinen roten Banner erzeugen.
+  //
+  // VOR dem Schreiben der Gesundheitsdaten, weil der Schnappschuss GARMINS
+  // EIGENEN Ruhepuls mitbringt — und der ist besser als unsere Naeherung
+  // (Tagesminimum der Herzfrequenz-Zeitreihe, oben). Liegt er vor, gewinnt er.
+  let snapshot: Awaited<ReturnType<typeof syncGarminSnapshot>> = null;
   try {
-    await syncGarminSnapshot(userId);
+    snapshot = await syncGarminSnapshot(userId);
   } catch (err) {
     console.error(`syncGarminForUser: Kennzahlen-Schnappschuss fehlgeschlagen für User ${userId}:`, err);
   }
+  if (snapshot?.restingHr != null && snapshot.restingHr > 0) {
+    const ziel = byDate.get(snapshot.date);
+    if (ziel) ziel.restingHr = snapshot.restingHr;
+    else byDate.set(snapshot.date, { restingHr: snapshot.restingHr });
+  }
+
+  await upsertHealthMetrics(
+    userId,
+    "Garmin",
+    Array.from(byDate.entries()).map(([date, v]) => ({ date, ...v })),
+  );
 
   await markConnectionSynced(userId, "garmin");
 

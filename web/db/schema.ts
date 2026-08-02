@@ -292,6 +292,14 @@ export type PerformanceSettings = {
   // ist und die Uhr/der Sensor das unterstützt. Vom Nutzer UND vom Coach
   // (update_performance_settings-Tool) änderbar.
   preferPowerTargets?: boolean;
+  // Welche Werte zuletzt AUS GARMIN uebernommen wurden (lib/garminMetrics.ts
+  // uebernehmeSchwellenwerte). Nur so laesst sich "der Athlet hat das selbst
+  // eingetragen" von "wir haben es aus Garmin geholt" unterscheiden — sonst
+  // muesste man entweder jeden belegten Wert fuer immer einfrieren (dann
+  // veraltet Garmins laufend angepasste FTP) oder jeden ueberschreiben (dann
+  // ist der selbst getippte Wert weg). Faellt das Feld weg, gilt jeder Wert
+  // als manuell: der sichere Fehler.
+  __garmin?: Record<string, number>;
 };
 
 // provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"

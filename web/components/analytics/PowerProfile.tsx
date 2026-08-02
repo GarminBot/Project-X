@@ -1,15 +1,32 @@
-// Keine unserer Quellen (Garmin, Strava) liefert aktuell Leistungsdaten
-// (Watt) — deshalb bewusst ein ehrlicher Leerzustand statt einer Attrappe.
-// Sobald ein Datenpfad für Power existiert, hier ansetzen (lib/trainingLoad.ts
-// hat mit ftpWatts/strydCpWatts schon die nötigen Schwellenwerte vorbereitet).
-export default function PowerProfile() {
+// Ein echtes Leistungsprofil (Bestwerte über 5 s / 1 min / 5 min / 20 min)
+// braucht Watt-ZEITREIHEN pro Einheit. Die synchronisiert diese App nicht:
+// Garmins Aktivitätsliste liefert sie nicht, und die Detail-Streams holen wir
+// bewusst nicht (Rate-Limit der inoffiziellen Anbindung).
+//
+// Was Garmin dagegen SEHR WOHL liefert, seit es den Kennzahlen-Schnappschuss
+// gibt: die FTP. Der frühere Text ("Garmin/Strava liefern hier aktuell keine
+// Watt-Werte") war dadurch falsch geworden — er behauptete einen Leerzustand,
+// während der Wert bereits in der Datenbank lag.
+export default function PowerProfile({ ftpWatts }: { ftpWatts?: number | null }) {
   return (
     <div className="rounded-2xl border border-surface-border bg-surface p-4">
       <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Power Profile</span>
-      <p className="py-10 text-center text-sm text-zinc-500">
-        Keine Leistungsdaten verbunden. Garmin/Strava liefern hier aktuell keine Watt-Werte — ein Gerät mit
-        Leistungsmesser wäre nötig.
-      </p>
+      {ftpWatts != null ? (
+        <>
+          <p className="mt-4 text-center">
+            <span className="font-[family-name:var(--font-display)] text-3xl font-medium">{ftpWatts}</span>
+            <span className="ml-1 text-sm text-zinc-500">W FTP</span>
+          </p>
+          <p className="mt-3 text-center text-xs text-zinc-500">
+            Von Garmin gemessen. Ein Bestwert-Profil über 5 s bis 20 min bräuchte die Watt-Kurve jeder einzelnen
+            Einheit — die holen wir nicht, um Garmins Schnittstelle nicht zu überlasten.
+          </p>
+        </>
+      ) : (
+        <p className="py-10 text-center text-sm text-zinc-500">
+          Noch keine Leistungswerte. Sobald Garmin eine FTP kennt (Radfahren mit Leistungsmesser), steht sie hier.
+        </p>
+      )}
     </div>
   );
 }

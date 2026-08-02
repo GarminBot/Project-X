@@ -21,7 +21,8 @@ import {
   STANDARD_ENGINE_SETTINGS,
 } from "@/lib/engines/settings";
 import { deleteAthleteAction, resetEngineSettingsAction, saveEngineSettingsAction } from "@/lib/adminActions";
-import { getCoachTurn, getRecentNotifications, listAthletes } from "@/lib/repo";
+import { getCoachTurn, getLatestGarminSnapshot, getRecentNotifications, listAthletes } from "@/lib/repo";
+import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { currentHourZurich, todayIsoZurich } from "@/lib/time";
 import SubmitButton from "@/components/SubmitButton";
 import type { EngineSettings } from "@/db/schema";
@@ -78,6 +79,7 @@ export default async function AdminPage({
   const tageslage = entscheideTageslage(state);
   const benachrichtigungen = await getRecentNotifications(gewaehlt.userId, 15);
   const letzterTurn = await getCoachTurn(gewaehlt.userId);
+  const garminSnap = ((await getLatestGarminSnapshot(gewaehlt.userId))?.payload ?? null) as GarminSnapshot | null;
 
   const wake = pruefeAufwachen({
     sleepHours: state.healthDays.find((h) => h.date === state.today)?.sleepHours ?? null,
@@ -328,6 +330,39 @@ export default async function AdminPage({
               v={new Date(n.createdAt).toLocaleString("de-CH", { timeZone: "Europe/Zurich" })}
             />
           ))
+        )}
+      </Karte>
+
+      {/* Garmins eigene Werte — und vor allem, welche Abfragen geklappt haben.
+          Die Diagnose-Felder des Schnappschusses waren bisher nirgends
+          sichtbar; ein Geraet ohne Hill Score sah damit genauso aus wie ein
+          kaputtes Feld-Mapping. */}
+      <Karte titel="Garmin-Kennzahlen" unter="Direkt von der Uhr gemessen — getrennt von unserer eigenen Rechnung.">
+        {!garminSnap ? (
+          <p className="text-sm text-zinc-500">Kein Garmin-Schnappschuss vorhanden (nicht verbunden oder noch nie synchronisiert).</p>
+        ) : (
+          <>
+            <Zeile k="Stand" v={garminSnap.date} ton={garminSnap.date === todayIsoZurich() ? "gut" : "warn"} />
+            <Zeile k="Trainingsstatus" v={garminSnap.trainingStatus ?? "—"} />
+            <Zeile k="VO2max Lauf / Rad" v={`${garminSnap.vo2maxRunning ?? "—"} / ${garminSnap.vo2maxCycling ?? "—"}`} />
+            <Zeile k="Fitnessalter" v={garminSnap.fitnessAge != null ? String(garminSnap.fitnessAge) : "—"} />
+            <Zeile
+              k="Training Readiness"
+              v={garminSnap.readinessScore != null ? `${garminSnap.readinessScore}/100 (${garminSnap.readinessLevel ?? "?"})` : "—"}
+            />
+            <Zeile k="Akute Last / Verhältnis" v={`${garminSnap.acuteLoad ?? "—"} / ${garminSnap.loadRatio ?? "—"}`} />
+            <Zeile k="Ruhepuls (Garmin selbst)" v={garminSnap.restingHr != null ? `${garminSnap.restingHr} bpm` : "—"} />
+            <Zeile
+              k="Schwellen (LTHR / Pace / FTP)"
+              v={`${garminSnap.lactateThresholdHr ?? "—"} / ${garminSnap.lactateThresholdPace ?? "—"} / ${garminSnap.ftpWatts ?? "—"}`}
+            />
+            <Zeile k="Abfragen erfolgreich" v={`${garminSnap.erfolgreich.length}: ${garminSnap.erfolgreich.join(", ") || "keine"}`} />
+            <Zeile
+              k="Abfragen fehlgeschlagen"
+              v={garminSnap.fehlgeschlagen.length ? garminSnap.fehlgeschlagen.join(" | ") : "keine"}
+              ton={garminSnap.fehlgeschlagen.length ? "schlecht" : "gut"}
+            />
+          </>
         )}
       </Karte>
 

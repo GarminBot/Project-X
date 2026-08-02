@@ -6,6 +6,7 @@ import {
   getAthleteProfile,
   getHealthMetricSources,
   getHealthMetrics,
+  getLatestGarminSnapshot,
   getPrimaryActivitySource,
   getPrimaryHealthSource,
 } from "@/lib/repo";
@@ -20,6 +21,8 @@ import {
   groupLikelyDuplicateActivities,
   mergeDuplicateActivities,
 } from "@/lib/analyticsShaping";
+import GarminPanel from "@/components/GarminPanel";
+import type { GarminSnapshot } from "@/lib/garminMetrics";
 import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
 import TodayAnalyticsPanel from "@/components/analytics/TodayAnalyticsPanel";
 import TodaysZones from "@/components/analytics/TodaysZones";
@@ -56,13 +59,17 @@ export default async function AnalyticsPage() {
     getPrimaryHealthSource(user.sub),
   ]);
 
-  const [healthDays, allActivities, nutrition] = await Promise.all([
+  const [healthDays, allActivities, nutrition, garminRow] = await Promise.all([
     getHealthMetrics(user.sub, 120, primaryHealthSource),
     getActivities(user.sub, 500),
     // Ernährung kommt aus derselben Aggregation wie /ernaehrung — eine
     // Wahrheit, zwei Anzeigen. Vorher hatte das Panel gar keine Anbindung.
     getNutritionSummary(user.sub),
+    // Garmins eigene Trainingsanalyse lag seit dem Sync in der Datenbank, war
+    // aber NUR im Coach-Kontext sichtbar — auf keiner einzigen Seite.
+    getLatestGarminSnapshot(user.sub),
   ]);
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
 
   // ALLE Quellen laden und die Doppel-Einträge zusammenführen, statt nur die
   // höchstpriorisierte Quelle zu nehmen.
@@ -173,6 +180,12 @@ export default async function AnalyticsPage() {
         </div>
       ) : (
         <>
+          {/* Garmins EIGENE Werte zuerst — was direkt gemessen ist, steht vor
+              dem, was wir aus den Einheiten rechnen. Bewusst als eigener Block
+              statt in die Kacheln gemischt: mehrere Kennzahlen heissen gleich
+              und sind anders skaliert (siehe components/GarminPanel.tsx). */}
+          <GarminPanel snapshot={garmin} heute={todayIso} />
+
           <TodayAnalyticsPanel readiness={readiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} sportSplit={sportSplit} />
 
           <TodaysZones performanceSettings={profile.performanceSettings} healthToday={healthDays[0] ?? null} />
@@ -193,7 +206,7 @@ export default async function AnalyticsPage() {
               <PaceSpeedTrend runPoints={runPace} ridePoints={ridePace} />
               <AerobicEfficiency runPoints={runEfficiency} ridePoints={rideEfficiency} />
               <SportDistribution weeks={weeklyVolume} />
-              <PowerProfile />
+              <PowerProfile ftpWatts={garmin?.ftpWatts ?? profile.performanceSettings?.ftpWatts ?? null} />
             </div>
           </section>
 

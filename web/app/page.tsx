@@ -13,6 +13,7 @@ import {
   getConnections,
   getHealthMetricSources,
   getHealthMetrics,
+  getLatestGarminSnapshot,
   getPrimaryActivitySource,
   getPrimaryHealthSource,
   getRaces,
@@ -23,6 +24,8 @@ import { currentHourZurich, lastDaysZurich, shiftIsoDate, todayIsoZurich } from 
 import { getWeather } from "@/lib/weather";
 import SubmitButton from "@/components/SubmitButton";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
+import GarminPanel from "@/components/GarminPanel";
+import type { GarminSnapshot } from "@/lib/garminMetrics";
 
 export default async function Dashboard({
   searchParams,
@@ -80,10 +83,14 @@ export default async function Dashboard({
     healthSource ?? getPrimaryHealthSource(user.sub),
   ]);
 
-  const [activities, healthDays] = await Promise.all([
+  const [activities, healthDays, garminRow] = await Promise.all([
     getActivities(user.sub, 30, resolvedActivitySource),
     getHealthMetrics(user.sub, 7, resolvedHealthSource),
+    // Garmins eigene Werte — lagen seit dem Sync in der Datenbank, waren aber
+    // auf keiner Seite sichtbar, nur im Coach-Kontext.
+    getLatestGarminSnapshot(user.sub),
   ]);
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
 
   const weather = await getWeather(profile.city);
   const readiness = computeReadiness(
@@ -282,6 +289,11 @@ export default async function Dashboard({
         </div>
         <MiniBars title="HRV-Trend" unit="ms" dates={last7Dates} valueByDate={hrvByDate} />
       </section>
+
+      {/* Garmins EIGENES Urteil neben unserer Rechnung, nicht statt ihr —
+          Begruendung in components/GarminPanel.tsx. Faellt weg, wenn kein
+          Garmin verbunden ist. */}
+      <GarminPanel snapshot={garmin} heute={todayIso} kompakt />
 
       {/* Heutiges Training */}
       <section className="rounded-2xl border border-surface-border bg-surface p-5">

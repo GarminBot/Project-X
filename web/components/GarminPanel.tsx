@@ -1,0 +1,188 @@
+// Garmins EIGENE Werte, klar getrennt von unserer Rechnung.
+//
+// WARUM GETRENNT UND NICHT ERSETZT: Mehrere Kennzahlen klingen gleich und sind
+// es nicht. Unser CTL/ATL/TSB ist ein Banister-Modell aus geschaetztem hrTSS,
+// Garmins akute Last ist seine eigene EPOC-basierte Groesse mit anderer Skala.
+// Unsere Readiness besteht zu 85 % aus Erholungssignalen der Nacht, Garmins
+// Training Readiness ist deutlich last-getrieben — nach einer harten Einheit
+// faellt Garmin auf 20-30, waehrend unsere Formel bei guter Nacht bei ~70
+// bleibt. Beide unter EIN Etikett zu legen wuerde bei jedem fehlenden
+// Garmin-Tag einen Sprung von dreissig Punkten erzeugen, den es physiologisch
+// nie gab. Deshalb: nebeneinander, jede Zahl ihrer Quelle zugeordnet.
+//
+// ERSETZT wird nur dort, wo es nachweislich dieselbe Groesse ist — der
+// Ruhepuls (Garmins eigener statt unserer Tagesminimum-Naeherung) und die
+// Schwellenwerte. Das passiert im Sync, nicht hier.
+
+import type { GarminSnapshot } from "@/lib/garminMetrics";
+import { formatDauer } from "@/lib/garminMetrics";
+
+function alterHinweis(datum: string, heute: string): string | null {
+  if (datum === heute) return null;
+  const tage = Math.round((Date.parse(`${heute}T12:00:00Z`) - Date.parse(`${datum}T12:00:00Z`)) / 86_400_000);
+  if (tage === 1) return "Stand gestern";
+  return `Stand ${new Date(`${datum}T12:00:00`).toLocaleDateString("de-CH", { day: "2-digit", month: "2-digit" })}`;
+}
+
+// Garmins Status-Schluessel sind englische Konstanten (PRODUCTIVE_1,
+// OVERREACHING_...). Ungemappte bleiben lesbar statt zu verschwinden.
+const STATUS_TEXT: Record<string, string> = {
+  PRODUCTIVE: "produktiv",
+  MAINTAINING: "erhaltend",
+  RECOVERY: "Erholung",
+  UNPRODUCTIVE: "unproduktiv",
+  DETRAINING: "Formverlust",
+  OVERREACHING: "Überlastung",
+  PEAKING: "Formhoch",
+  NO_STATUS: "kein Urteil",
+};
+
+function statusText(roh: string): { text: string; ton: "gut" | "warn" | "schlecht" | "neutral" } {
+  const schluessel = Object.keys(STATUS_TEXT).find((k) => roh.toUpperCase().includes(k));
+  const text = schluessel ? STATUS_TEXT[schluessel] : roh.replace(/_/g, " ").toLowerCase();
+  const ton =
+    schluessel === "PRODUCTIVE" || schluessel === "PEAKING"
+      ? "gut"
+      : schluessel === "OVERREACHING" || schluessel === "UNPRODUCTIVE" || schluessel === "DETRAINING"
+        ? "schlecht"
+        : schluessel === "RECOVERY"
+          ? "warn"
+          : "neutral";
+  return { text, ton };
+}
+
+function Wert({ k, v, ton }: { k: string; v: string; ton?: "gut" | "warn" | "schlecht" | "neutral" }) {
+  const farbe =
+    ton === "gut"
+      ? "text-emerald-600 dark:text-emerald-400"
+      : ton === "warn"
+        ? "text-amber-600 dark:text-amber-400"
+        : ton === "schlecht"
+          ? "text-rose-600 dark:text-rose-400"
+          : "";
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-surface-border py-1.5 text-sm last:border-0">
+      <span className="text-zinc-500">{k}</span>
+      <span className={`text-right font-medium ${farbe}`}>{v}</span>
+    </div>
+  );
+}
+
+export type GarminPanelProps = {
+  snapshot: GarminSnapshot | null;
+  /** Heutiges Datum in der Zeitzone des Athleten (YYYY-MM-DD). */
+  heute: string;
+  /** true = nur die drei wichtigsten Zeilen (Dashboard). */
+  kompakt?: boolean;
+};
+
+export default function GarminPanel({ snapshot, heute, kompakt = false }: GarminPanelProps) {
+  if (!snapshot) return null;
+  const s = snapshot;
+
+  const status = s.trainingStatus ? statusText(s.trainingStatus) : null;
+  const prognosen = (
+    [
+      ["5 km", s.race5kSec],
+      ["10 km", s.race10kSec],
+      ["Halbmarathon", s.raceHalfSec],
+      ["Marathon", s.raceMarathonSec],
+    ] as [string, number | null][]
+  )
+    .map(([label, sek]) => {
+      const t = formatDauer(sek);
+      return t ? `${label} ${t}` : null;
+    })
+    .filter(Boolean);
+
+  const zeilen: React.ReactNode[] = [];
+  if (status) {
+    zeilen.push(<Wert key="status" k="Trainingsstatus" v={status.text} ton={status.ton} />);
+  }
+  if (s.readinessScore != null) {
+    zeilen.push(
+      <Wert
+        key="readiness"
+        k="Training Readiness"
+        v={`${s.readinessScore}/100${s.recoveryTimeHours ? ` · noch ${s.recoveryTimeHours} h Erholung` : ""}`}
+        ton={s.readinessScore >= 70 ? "gut" : s.readinessScore >= 40 ? "warn" : "schlecht"}
+      />,
+    );
+  }
+  const vo2 = [
+    s.vo2maxRunning != null ? `Laufen ${s.vo2maxRunning}` : null,
+    s.vo2maxCycling != null ? `Rad ${s.vo2maxCycling}` : null,
+  ].filter(Boolean);
+  if (vo2.length) zeilen.push(<Wert key="vo2" k="VO2max" v={vo2.join(" · ")} />);
+
+  if (!kompakt) {
+    if (s.fitnessAge != null) zeilen.push(<Wert key="age" k="Fitnessalter" v={`${s.fitnessAge} Jahre`} />);
+    if (s.acuteLoad != null || s.loadRatio != null) {
+      zeilen.push(
+        <Wert
+          key="load"
+          k="Akute Last (Garmin)"
+          v={[s.acuteLoad != null ? Math.round(s.acuteLoad) : null, s.loadRatio != null ? `Verhältnis ${s.loadRatio.toFixed(2)}` : null]
+            .filter((x) => x != null)
+            .join(" · ")}
+        />,
+      );
+    }
+    if (prognosen.length) zeilen.push(<Wert key="race" k="Wettkampfprognose" v={prognosen.join(" · ")} />);
+    const schwellen = [
+      s.lactateThresholdHr != null ? `${s.lactateThresholdHr} bpm` : null,
+      s.lactateThresholdPace != null ? `${Math.floor(s.lactateThresholdPace)}:${String(Math.round((s.lactateThresholdPace % 1) * 60)).padStart(2, "0")}/km` : null,
+      s.ftpWatts != null ? `FTP ${s.ftpWatts} W` : null,
+    ].filter(Boolean);
+    if (schwellen.length) zeilen.push(<Wert key="thr" k="Schwellenwerte" v={schwellen.join(" · ")} />);
+    const scores = [
+      s.enduranceScore != null ? `Endurance ${s.enduranceScore}` : null,
+      s.hillScore != null ? `Hill ${s.hillScore}` : null,
+    ].filter(Boolean);
+    if (scores.length) zeilen.push(<Wert key="scores" k="Weitere Scores" v={scores.join(" · ")} />);
+    const tag = [
+      s.steps != null ? `${s.steps.toLocaleString("de-CH")} Schritte` : null,
+      s.intensityMinutes != null ? `${s.intensityMinutes} Intensitätsminuten` : null,
+      s.averageStress != null ? `Stress ${s.averageStress}` : null,
+    ].filter(Boolean);
+    if (tag.length) zeilen.push(<Wert key="tag" k="Tageszähler" v={tag.join(" · ")} />);
+    const pr = Object.entries(s.personalRecords);
+    if (pr.length) {
+      zeilen.push(<Wert key="pr" k="Bestleistungen" v={pr.map(([k, v]) => `${k} ${formatDauer(v) ?? v}`).join(" · ")} />);
+    }
+  }
+
+  const hinweis = alterHinweis(s.date, heute);
+
+  return (
+    <section className="rounded-2xl border border-surface-border bg-surface p-4">
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">Laut Garmin</h2>
+        {/* Das Datum ist wichtig genug fuer die Ueberschrift: der Schnappschuss
+            haelt pro Tag einen Stand, und ohne getragene Uhr ist der neueste
+            Stand aelter als heute. Ohne diesen Hinweis laese sich ein zwei Tage
+            alter Trainingsstatus wie das Urteil von heute. */}
+        <span className="text-[11px] text-zinc-400">{hinweis ?? "heute"}</span>
+      </div>
+      {zeilen.length === 0 ? (
+        <p className="text-sm text-zinc-500">
+          Garmin hat für diesen Tag keine eigenen Kennzahlen geliefert
+          {s.fehlgeschlagen.length > 0 ? ` (${s.fehlgeschlagen.length} Abfragen fehlgeschlagen)` : ""}.
+        </p>
+      ) : (
+        <>
+          {zeilen}
+          {!kompakt && s.readinessFeedback && (
+            <p className="mt-2 text-xs text-zinc-500">Garmin dazu: {s.readinessFeedback}</p>
+          )}
+          {!kompakt && (
+            <p className="mt-2 text-[11px] text-zinc-400">
+              Direkt von der Uhr gemessen. Fitness, Ermüdung und Form daneben rechnen wir selbst aus deinen Einheiten —
+              andere Skala, deshalb bewusst getrennt.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
