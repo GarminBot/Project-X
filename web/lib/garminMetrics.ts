@@ -67,6 +67,24 @@ export type GarminSnapshot = {
   /** Welche Abfragen geklappt haben und welche nicht — fuer /admin und die Fehlersuche. */
   erfolgreich: string[];
   fehlgeschlagen: string[];
+  /**
+   * Abfrage hat geantwortet, aber ohne Inhalt (leere Liste, leeres Objekt).
+   * Das ist NORMAL — Garmin rechnet nicht jede Kennzahl fuer jedes Geraet und
+   * jeden Tag. Frueher landete das in `erfolgreich`, weil `[]` und `{}` in JS
+   * beide truthy sind: die Diagnose meldete dann "13 erfolgreich, 0
+   * fehlgeschlagen", waehrend 20 von 26 Feldern null waren. Optional, weil
+   * Zeilen aus der Zeit davor das Feld nicht haben.
+   */
+  leer?: string[];
+  /**
+   * Der interessante Fall: Abfrage hat MIT Inhalt geantwortet, aber wir konnten
+   * kein einziges Feld daraus lesen. Das heisst, unsere Feldnamen-Kandidaten
+   * treffen die Antwort nicht — ein Mapping-Problem auf unserer Seite, kein
+   * fehlender Wert bei Garmin. Deshalb stehen hier die tatsaechlichen
+   * Schluessel der Antwort: daraus laesst sich der richtige Feldname in einer
+   * Zeile ergaenzen, statt ihn zu raten.
+   */
+  ohneWert?: string[];
 };
 
 function leererSnapshot(date: string): GarminSnapshot {
@@ -102,7 +120,27 @@ function leererSnapshot(date: string): GarminSnapshot {
     personalRecords: {},
     erfolgreich: [],
     fehlgeschlagen: [],
+    leer: [],
+    ohneWert: [],
   };
+}
+
+/** `[]` und `{}` sind in JS truthy — genau daran hat die Diagnose vorbeigemessen. */
+function istLeer(daten: unknown): boolean {
+  if (daten == null) return true;
+  if (Array.isArray(daten)) return daten.length === 0;
+  if (typeof daten === "object") return Object.keys(daten as object).length === 0;
+  return false;
+}
+
+/** Die Schluessel einer Antwort, damit ein fehlender Feldname sichtbar wird statt geraten zu werden. */
+function schluessel(daten: unknown): string {
+  if (Array.isArray(daten)) {
+    const erster = daten[0];
+    return `Liste[${daten.length}]${istObj(erster) ? ` von {${Object.keys(erster).slice(0, 12).join(", ")}}` : ""}`;
+  }
+  if (istObj(daten)) return `{${Object.keys(daten).slice(0, 12).join(", ")}}`;
+  return typeof daten;
 }
 
 type Obj = Record<string, unknown>;
@@ -176,7 +214,14 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
   async function hole(name: string, pfad: string, query?: Record<string, string>): Promise<unknown> {
     try {
       const daten = await garminRawGetAny(userId, pfad, query);
-      if (daten == null) return null;
+      // Leere Antwort ist NICHT dasselbe wie eine erfolgreiche: Garmin sagt
+      // damit "fuer diesen Tag/dieses Geraet habe ich nichts". Frueher landete
+      // das in `erfolgreich`, weil `[]` truthy ist — die Diagnose war dadurch
+      // wertlos, und das nachfolgende `if (daten)` lief auf einem leeren Objekt.
+      if (istLeer(daten)) {
+        if (daten != null) snap.leer!.push(name);
+        return null;
+      }
       snap.erfolgreich.push(name);
       return daten;
     } catch (err) {
@@ -184,6 +229,20 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       snap.fehlgeschlagen.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
+  }
+
+  /**
+   * Hat eine Antwort mit Inhalt tatsaechlich einen Wert geliefert?
+   *
+   * Wenn nicht, treffen unsere Feldnamen-Kandidaten die Antwort nicht — und
+   * genau das war bisher unsichtbar: die Abfrage galt als erfolgreich, das Feld
+   * blieb null, und niemand konnte unterscheiden, ob Garmin nichts hat oder ob
+   * wir am falschen Ort suchen. Die Schluessel der Antwort landen deshalb im
+   * Protokoll, sichtbar auf /admin.
+   */
+  function pruefe(name: string, daten: unknown, werte: (number | string | null)[]): void {
+    if (daten == null || werte.some((w) => w != null)) return;
+    snap.ohneWert!.push(`${name}: Antwort da, kein Feld lesbar — ${schluessel(daten)}`);
   }
 
   try {
@@ -197,6 +256,7 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       snap.loadRatio = findeZahl(status, ["acwrPercent", "acuteChronicWorkloadRatio", "loadRatio"]);
       // Garmin liefert die Laktatschwelle im selben Block mit.
       snap.lactateThresholdHr ??= findeZahl(status, ["lactateThresholdHeartRate", "lactateThresholdHeartRateInBpm"]);
+      pruefe("Trainingsstatus", status, [snap.trainingStatus, snap.acuteLoad, snap.loadRatio]);
     }
 
     // --- Training Readiness (Antwort ist eine LISTE) ---
@@ -211,6 +271,7 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       if (snap.recoveryTimeHours != null && snap.recoveryTimeHours > 48) {
         snap.recoveryTimeHours = Math.round((snap.recoveryTimeHours / 60) * 10) / 10;
       }
+      pruefe("Training Readiness", rEintrag, [snap.readinessScore, snap.readinessLevel, snap.recoveryTimeHours]);
     }
 
     // --- VO2max und Fitnessalter ---
@@ -241,7 +302,10 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     // findeZahl nimmt den ersten Treffer, also erschien im Kontext bei jedem
     // Athleten sein Geburtsjahr-Alter unter dem Etikett "Fitnessalter". Keine
     // Luecke, sondern eine falsche Tatsachenbehauptung an das Modell.
-    if (fitness) snap.fitnessAge = findeZahl(fitness, ["fitnessAge", "achievableFitnessAge"]);
+    if (fitness) {
+      snap.fitnessAge = findeZahl(fitness, ["fitnessAge", "achievableFitnessAge"]);
+      pruefe("Fitnessalter", fitness, [snap.fitnessAge]);
+    }
 
     // --- Wettkampfprognosen ---
     if (displayName) {
@@ -251,6 +315,7 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
         snap.race10kSec = findeZahl(race, ["time10K"]);
         snap.raceHalfSec = findeZahl(race, ["timeHalfMarathon"]);
         snap.raceMarathonSec = findeZahl(race, ["timeMarathon"]);
+        pruefe("Wettkampfprognosen", race, [snap.race5kSec, snap.race10kSec, snap.raceHalfSec, snap.raceMarathonSec]);
       }
     }
 
@@ -261,15 +326,25 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       // Garmin gibt die Schwellen-Geschwindigkeit in m/s; wir rechnen in min/km.
       const speed = findeZahl(lt, ["speed", "lactateThresholdSpeed"]);
       if (speed != null && speed > 0.5) snap.lactateThresholdPace = Math.round((1000 / speed / 60) * 100) / 100;
+      pruefe("Laktatschwelle", lt, [snap.lactateThresholdHr, snap.lactateThresholdPace]);
     }
     const ftp = await hole("FTP", "/biometric-service/biometric/latestFunctionalThresholdPower/CYCLING");
-    if (ftp) snap.ftpWatts = findeZahl(ftp, ["functionalThresholdPower", "ftpValue", "value"]);
+    if (ftp) {
+      snap.ftpWatts = findeZahl(ftp, ["functionalThresholdPower", "ftpValue", "value"]);
+      pruefe("FTP", ftp, [snap.ftpWatts]);
+    }
 
     // --- Weitere Garmin-Scores ---
     const endurance = await hole("Endurance Score", "/metrics-service/metrics/endurancescore", { calendarDate: date });
-    if (endurance) snap.enduranceScore = findeZahl(endurance, ["overallScore", "enduranceScore", "score"]);
+    if (endurance) {
+      snap.enduranceScore = findeZahl(endurance, ["overallScore", "enduranceScore", "score"]);
+      pruefe("Endurance Score", endurance, [snap.enduranceScore]);
+    }
     const hill = await hole("Hill Score", "/metrics-service/metrics/hillscore", { calendarDate: date });
-    if (hill) snap.hillScore = findeZahl(hill, ["overallScore", "hillScore", "strengthScore", "score"]);
+    if (hill) {
+      snap.hillScore = findeZahl(hill, ["overallScore", "hillScore", "strengthScore", "score"]);
+      pruefe("Hill Score", hill, [snap.hillScore]);
+    }
 
     // --- Tagesuebersicht: Schritte, Intensitaetsminuten, Stress ---
     if (displayName) {
@@ -442,14 +517,54 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
     }
   }
 
+  const vorher = await getLatestGarminSnapshot(userId);
   const snap = await fetchGarminSnapshot(userId, heute);
   // Nur ablegen, wenn ueberhaupt etwas ankam — sonst ueberschriebe ein
   // gescheiterter Durchlauf einen guten Stand von vorhin mit lauter null.
   if (snap.erfolgreich.length === 0) return null;
-  await upsertGarminSnapshot(userId, heute, snap as unknown as Record<string, unknown>);
+  // Und auch ein TEILWEISE geglueckter Durchlauf darf nichts loeschen: die
+  // Zeile wird pro Tag ersetzt, nicht ergaenzt. Liefert Garmin um 14 Uhr keine
+  // Readiness mehr, die um 9 Uhr noch da war, stand danach null im Kontext —
+  // und der Coach musste live nachfragen, obwohl der Wert am Morgen vorlag.
+  const zusammen = vorher?.date === heute
+    ? verschmelze(vorher.payload as unknown as GarminSnapshot, snap)
+    : snap;
+  await upsertGarminSnapshot(userId, heute, zusammen as unknown as Record<string, unknown>);
 
-  await uebernehmeSchwellenwerte(userId, snap, profile.performanceSettings ?? {}, updateAthleteProfile);
-  return snap;
+  await uebernehmeSchwellenwerte(userId, zusammen, profile.performanceSettings ?? {}, updateAthleteProfile);
+  return zusammen;
+}
+
+/**
+ * Zwei Schnappschuesse DESSELBEN Tages zusammenlegen: ein neuer Wert gewinnt
+ * immer, aber wo der neue Durchlauf nichts geliefert hat, bleibt der letzte
+ * bekannte Wert stehen.
+ *
+ * WARUM DAS RICHTIG IST: Alle Felder hier sind Tageskennzahlen, die Garmin im
+ * Lauf des Tages fortschreibt. "Der letzte bekannte Stand von heute" ist immer
+ * eine bessere Auskunft als "keine Daten" — und ueber den Tageswechsel hinaus
+ * kann nichts veralten, weil die Zeile am Datum haengt.
+ *
+ * Die Protokoll-Listen (erfolgreich/leer/ohneWert/fehlgeschlagen) werden NICHT
+ * verschmolzen: sie beschreiben genau diesen Durchlauf und waeren als Vereinigung
+ * mehrerer Laeufe irrefuehrend.
+ */
+function verschmelze(alt: GarminSnapshot, neu: GarminSnapshot): GarminSnapshot {
+  const ergebnis = { ...neu };
+  for (const [schluesselName, altWert] of Object.entries(alt) as [keyof GarminSnapshot, unknown][]) {
+    if (schluesselName === "date" || Array.isArray(altWert)) continue;
+    if (schluesselName === "personalRecords") {
+      const neuRec = neu.personalRecords ?? {};
+      if (Object.keys(neuRec).length === 0 && altWert && Object.keys(altWert).length > 0) {
+        ergebnis.personalRecords = altWert as Record<string, number>;
+      }
+      continue;
+    }
+    if (ergebnis[schluesselName] == null && altWert != null) {
+      (ergebnis as Record<string, unknown>)[schluesselName] = altWert;
+    }
+  }
+  return ergebnis;
 }
 
 /**
@@ -518,3 +633,4 @@ export function renderGarminAktuell(snap: GarminSnapshot | null): string {
   if (snap.loadRatio != null) teile.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
   return teile.length ? `Laut Garmin gerade: ${teile.join(", ")}` : "";
 }
+

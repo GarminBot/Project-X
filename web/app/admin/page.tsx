@@ -356,7 +356,22 @@ export default async function AdminPage({
               k="Schwellen (LTHR / Pace / FTP)"
               v={`${garminSnap.lactateThresholdHr ?? "—"} / ${garminSnap.lactateThresholdPace ?? "—"} / ${garminSnap.ftpWatts ?? "—"}`}
             />
-            <Zeile k="Abfragen erfolgreich" v={`${garminSnap.erfolgreich.length}: ${garminSnap.erfolgreich.join(", ") || "keine"}`} />
+            <Zeile k="Abfragen mit Wert" v={`${garminSnap.erfolgreich.length}: ${garminSnap.erfolgreich.join(", ") || "keine"}`} />
+            {/* Leer heisst: Garmin hat geantwortet, rechnet diese Kennzahl fuer
+                dieses Geraet aber nicht — normal, kein Fehler. Vorher zaehlte
+                das faelschlich als Erfolg (`[]` ist in JS truthy). */}
+            <Zeile
+              k="Abfragen ohne Daten"
+              v={(garminSnap.leer ?? []).length ? (garminSnap.leer ?? []).join(", ") : "keine"}
+            />
+            {/* Das hier ist der Fall, der uns interessiert: Antwort mit Inhalt,
+                aber kein Feld lesbar — also treffen unsere Feldnamen nicht.
+                Die Schluessel daneben sagen, wie das Feld richtig heisst. */}
+            <Zeile
+              k="Antwort da, Feld nicht lesbar"
+              v={(garminSnap.ohneWert ?? []).length ? (garminSnap.ohneWert ?? []).join(" | ") : "keine"}
+              ton={(garminSnap.ohneWert ?? []).length ? "schlecht" : "gut"}
+            />
             <Zeile
               k="Abfragen fehlgeschlagen"
               v={garminSnap.fehlgeschlagen.length ? garminSnap.fehlgeschlagen.join(" | ") : "keine"}

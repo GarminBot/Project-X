@@ -288,12 +288,18 @@ function describeEffort(a: { rpe: number | null; feeling: string | null }): stri
   return parts.length > 0 ? `, ${parts.join(", ")}` : "";
 }
 
-// Schlafphasen der letzten Nacht ausgeschrieben — die stehen seit dem
-// Phasen-Fix in der DB (lib/garminSleep.ts). Vorher stand hier nur die
-// Gesamtdauer, und die Frage "wie lang in welcher Phase?" zwang den Coach zu
-// einem Live-Abruf per Werkzeug: eine zusaetzliche Modell-Runde mit vollem
-// Kontext, also die teuerste Art, eine Zahl nachzuschlagen, die schon vorlag.
-// Nur fuer den NEUESTEN Tag — dorthin zielt die Frage praktisch immer.
+// Schlafphasen ausgeschrieben — die stehen seit dem Phasen-Fix in der DB
+// (lib/garminSleep.ts). Vorher stand hier nur die Gesamtdauer, und die Frage
+// "wie lang in welcher Phase?" zwang den Coach zu einem Live-Abruf per
+// Werkzeug: eine zusaetzliche Modell-Runde mit vollem Kontext, also die
+// teuerste Art, eine Zahl nachzuschlagen, die schon vorlag.
+//
+// Fuer ALLE gerenderten Tage, nicht nur den neuesten. Der Grund ist gemessen:
+// eine vermiedene Werkzeug-Runde kostet rund 0.021 $, die zwei zusaetzlichen
+// Zeilen kosten ~60 Tokens im gecachten Block, also 0.03-0.06 $ pro MONAT.
+// Es reicht, wenn das einmal im Monat eine Rueckfrage nach "wie war der
+// Schlaf die letzten Naechte" erspart. Und die Frage kam real: der Athlet
+// fragte am 02.08. dreimal nach dem Schlaf, zweimal loeste das ein Werkzeug aus.
 function schlafZeile(h: HealthMetric): string {
   const d = renderSchlafDetail((h.sleepDetail ?? null) as never);
   return d ? `\n  Phasen: ${d}` : "";
@@ -324,9 +330,9 @@ function compactHealth(healthDays: HealthMetric[]): string {
   const recent = healthDays.slice(0, 3);
   const detail = recent
     .map(
-      (h, i) =>
+      (h) =>
         `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}` +
-        (i === 0 ? schlafZeile(h) : ""),
+        schlafZeile(h),
     )
     .join("\n");
   const avg = (pick: (h: HealthMetric) => number | null) => {
@@ -550,9 +556,9 @@ export function buildAthleteContext(params: {
       ? healthDays
           .slice(0, HEALTH_RENDER_DAYS)
           .map(
-            (h, i) =>
+            (h) =>
               `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}` +
-              (i === 0 ? schlafZeile(h) : ""),
+              schlafZeile(h),
           )
           .join("\n") + gewichtsZeile(healthDays)
       : "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
