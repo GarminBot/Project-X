@@ -21,13 +21,18 @@ const STATUS_TEXT: Record<KatalogStatus, string> = {
   eingebunden: "nutzen wir",
   teilweise: "teilweise",
   offen: "offen",
+  // "verzichtet" ist bewusst NICHT dasselbe wie "offen": offen heisst
+  // unerledigt, verzichtet heisst entschieden. Ohne diese Unterscheidung sähe
+  // Golf neben einem echten Trainingswert aus wie dieselbe Art von Rückstand.
+  verzichtet: "bewusst nicht",
   mutierend: "verändert Daten",
 };
 
 const STATUS_FARBE: Record<KatalogStatus, string> = {
   eingebunden: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
   teilweise: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  offen: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400",
+  offen: "bg-sky-500/10 text-sky-700 dark:text-sky-400",
+  verzichtet: "bg-zinc-500/10 text-zinc-500 dark:text-zinc-500",
   mutierend: "bg-rose-500/10 text-rose-700 dark:text-rose-400",
 };
 
@@ -62,7 +67,7 @@ export default function GarminKatalog({ katalog, userId }: { katalog: KatalogEin
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        {(["alle", "offen", "teilweise", "eingebunden", "mutierend"] as const).map((f) => (
+        {(["alle", "offen", "teilweise", "eingebunden", "verzichtet", "mutierend"] as const).map((f) => (
           <button
             key={f}
             type="button"

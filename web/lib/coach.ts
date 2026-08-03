@@ -2,6 +2,7 @@
 import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
 import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
+import { renderZonenZeile } from "./garminActivityDetail";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { renderSchlafDetail } from "./garminSleep";
 import { detectOverload } from "./overload";
@@ -269,7 +270,29 @@ function compactActivities(activities: Activity[]): string {
     .map(([w, v]) => `${w === 0 ? "diese Wo." : `-${w} Wo.`}: ${v.n}× ${v.km.toFixed(0)} km ${Math.round(v.min)} Min`)
     .join(" | ");
 
-  return `${detail}\n(Wochen: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
+  return `${detail}${zonenZeile(activities)}\n(Wochen: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
+}
+
+/**
+ * Die Zonen-Aufteilung der zuletzt aufgezeichneten Einheit — EINE Zeile.
+ *
+ * WARUM AUSGERECHNET DIESE: Sie macht die 80/20-Regel aus dem
+ * Referenzdokument ueberhaupt erst pruefbar. Ohne sie sieht der Coach nur
+ * "12 km, 62 Min, Puls 142" und kann nicht beurteilen, ob der lockere Lauf
+ * wirklich locker war — die haeufigste Ursache fuer schleichende Ueberlastung
+ * bei ambitionierten Amateuren.
+ *
+ * Alles andere aus activities.garminDetail (Maximalpuls, Kalorien,
+ * Hoehenmeter, Runden, Wetter, Kraftsaetze) bleibt bewusst DRAUSSEN: es liegt
+ * in der Datenbank, steht auf /analytics und ist ueber das Live-Werkzeug
+ * abrufbar. In den Prompt gehoert nur, was der Coach REGELMAESSIG braucht —
+ * jede Zeile hier wird bei jeder Nachricht bezahlt.
+ */
+function zonenZeile(activities: Activity[]): string {
+  const treffer = activities.find((a) => a.garminDetail?.zonenMinuten?.length);
+  if (!treffer) return "";
+  const zeile = renderZonenZeile(treffer.garminDetail, treffer.title, treffer.date);
+  return zeile ? `\n${zeile}` : "";
 }
 
 // (Der frühere weekdayName-Helper ist entfallen: jetztText aus lib/time.ts

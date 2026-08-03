@@ -20,24 +20,55 @@ import { formatPace } from "./analyticsShaping";
 import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { fetchGarminSnapshot, formatDauer, syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
-import { todayIsoZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   name: "get_live_garmin_data",
+  // KURZ HALTEN. Diese Beschreibung geht bei jeder Nachricht mit, in der das
+  // Werkzeug geladen ist — und im Rueckfallmodus (werkzeugeNachladen = 0 auf
+  // /admin) gehen zusaetzlich die vollen 2'500 Zeichen Schema mit. Sie ist
+  // Suchtext fuer die Werkzeug-Auswahl, kein Handbuch: was die einzelnen
+  // Kategorien liefern, steht im enum-Feld darunter.
   description:
-    "Aktuelle Garmin-Werte live abrufen: Trainingsstatus, VO2max, Training Readiness, Wettkampfprognosen, Schwellenwerte (FTP/Laktatschwelle), Endurance-/Hill-Score, Bestleistungen, Schlaf inkl. Phasen (Tief/REM/Leicht/Wach) und Schlafscore, Runden/Intervalle einer Einheit, HRV, Ruhepuls, Stress, Body Battery, Schritte, Zeit je Herzfrequenz-Zone einer Aktivitaet, neueste Aktivitaeten.",
+    "Live von Garmin lesen (nichts schreiben): Trainingsstatus, VO2max, Readiness, Prognosen, Schwellen, Schlaf, HRV, Ruhepuls, Stress, Body Battery, Zonen und Runden einer Einheit, aeltere Historie, Ausruestung, Garmins eigene Plaene.",
   input_schema: {
     type: "object",
     properties: {
       category: {
         type: "string",
-        enum: ["training_status", "readiness", "race_predictions", "thresholds", "records", "sleep", "hrv", "resting_heart_rate", "stress", "body_battery", "activity_zones", "activity_splits", "recent_activities", "all"],
+        enum: [
+          "training_status",
+          "readiness",
+          "race_predictions",
+          "thresholds",
+          "records",
+          "sleep",
+          "hrv",
+          "resting_heart_rate",
+          "stress",
+          "body_battery",
+          "activity_zones",
+          "activity_splits",
+          "activity_stream",
+          "activity_extra",
+          "recent_activities",
+          "day_detail",
+          "progress",
+          "history",
+          "nutrition_log",
+          "blood_pressure",
+          "garmin_plan",
+          "profile_settings",
+          "all",
+        ],
         description:
-          "training_status: Garmins eigenes Urteil (produktiv/overreaching/...), VO2max, akute Last. readiness: Training Readiness inkl. Garmins Begruendung und Erholungszeit. race_predictions: Garmins Prognosen fuer 5k/10k/HM/Marathon. thresholds: Laktatschwelle (Puls und Pace) und FTP. records: persoenliche Bestleistungen. all: alles auf einmal, neu geholt. sleep: Gesamtdauer UND Phasen (Tief/REM/Leicht/Wach in Minuten), Schlafscore, Atmung, SpO2. hrv/resting_heart_rate/stress/body_battery: Tageswert fuer ein Datum (Default heute). activity_zones: Minuten je Herzfrequenz-Zone einer einzelnen Einheit (ohne Angabe die zuletzt aufgezeichnete). activity_splits: die einzelnen Runden/Intervalle einer Einheit mit Distanz, Zeit, Pace und Puls — damit laesst sich pruefen, ob eine geplante Intervall-Einheit wirklich getroffen wurde. recent_activities: Liste der letzten Aktivitaeten direkt von Garmin.",
+          "training_status: Garmins Urteil, VO2max, akute Last. readiness: Readiness mit Begruendung und Erholungszeit. race_predictions: 5k/10k/HM/Marathon. thresholds: Laktatschwelle und FTP. records: Bestleistungen. all: alles davon. sleep: Dauer, Phasen, Schlafscore, Atmung, SpO2. hrv/resting_heart_rate/stress/body_battery: Tageswert. activity_zones: Minuten je Pulszone einer Einheit. activity_splits: Runden mit Distanz, Zeit, Pace, Puls — Intervall-Soll-Ist. activity_stream: Verlauf innerhalb einer Einheit, verdichtet. activity_extra: Runden nach Typ und benutzte Ausruestung. recent_activities: letzte Einheiten. day_detail: Puls-Tagesverlauf, Body-Battery- und Tagesereignisse. progress: Garmins Fortschritt ueber einen Zeitraum. history: aeltere Einheiten, blaetternd (neueste zuerst; mit start zurueck bis vor das 90-Tage-Sync-Fenster). nutrition_log: in Garmin geloggtes Essen/Trinken. blood_pressure: Blutdruck. garmin_plan: Garmins eigene Workouts und Plaene. profile_settings: Alter, Groesse, Zonen, Einheiten.",
       },
-      date: { type: "string", description: "YYYY-MM-DD, nur für die Tageswert-Kategorien. Default: heute." },
-      days: { type: "number", description: "Nur für recent_activities: wie viele Tage zurück (Default 3, max 14)." },
-      activityId: { type: "number", description: "Nur für activity_zones/activity_splits: Garmins Aktivitäts-ID. Ohne Angabe wird die letzte (bzw. die des Datums) genommen." },
+      date: { type: "string", description: "YYYY-MM-DD, nur Tageswert-Kategorien. Default heute." },
+      days: { type: "number", description: "Zeitraum: recent_activities (3, max 14), progress/blood_pressure (28). Bei resting_heart_rate den Verlauf statt eines Tageswerts." },
+      activityId: { type: "number", description: "Aktivitäts-ID für activity_*. Ohne Angabe die letzte." },
+      start: { type: "number", description: "Nur history: Blätter-Position, Schritte von 20 (Default 0 = neueste)." },
+      objectId: { type: "string", description: "Nur garmin_plan: ID eines Workouts oder Plans." },
     },
     required: ["category"],
   },
@@ -58,10 +89,21 @@ export type LiveGarminToolInput = {
     | "body_battery"
     | "activity_zones"
     | "activity_splits"
-    | "recent_activities";
+    | "activity_stream"
+    | "activity_extra"
+    | "recent_activities"
+    | "day_detail"
+    | "progress"
+    | "history"
+    | "nutrition_log"
+    | "blood_pressure"
+    | "garmin_plan"
+    | "profile_settings";
   date?: string;
   days?: number;
   activityId?: number;
+  start?: number;
+  objectId?: string;
 };
 
 function todayIso(): string {
@@ -184,6 +226,37 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
           : `Keine HRV-Daten von Garmin für ${dateIso} verfügbar (live abgefragt).`;
       }
       case "resting_heart_rate": {
+        // Mit `days` ein ganzer ZEITRAUM in EINER Anfrage — Garmins eigener
+        // Ruhepuls Tag fuer Tag. Das ist der sauberste Weg zu einer echten
+        // Ruhepuls-Baseline: ein ueber Wochen steigender Ruhepuls ist neben
+        // der HRV das zweite verlaessliche Fruehwarnzeichen, und bisher
+        // mussten wir sie aus einzelnen gespeicherten Tageswerten
+        // zusammensetzen (was nur so weit zurueckreicht, wie synchronisiert
+        // wurde). Ohne `days` bleibt es beim bisherigen Tageswert.
+        if (input.days != null) {
+          const tage = Math.min(Math.max(input.days, 2), 180);
+          const displayName = await sdk.user.getDisplayName();
+          const von = shiftIsoDate(dateIso, -tage);
+          const reihe = await garminRawGetAny(userId, `/userstats-service/wellness/daily/${displayName}`, {
+            fromDate: von,
+            untilDate: dateIso,
+            metricId: "60",
+          }).catch(() => null);
+          // Garmin verschachtelt die Reihe unter allMetrics.metricsMap.<Kennzahl>
+          // — tolerant gesucht statt fest angenommen, wie ueberall in dieser
+          // inoffiziellen Schnittstelle.
+          const roh = feld(reihe, ["WELLNESS_RESTING_HEART_RATE", "metrics"]) ?? reihe;
+          const punkte = (Array.isArray(roh) ? roh : []) as Record<string, unknown>[];
+          const werte = punkte
+            .map((p) => ({ datum: String(p.calendarDate ?? ""), wert: typeof p.value === "number" ? p.value : null }))
+            .filter((p) => p.wert != null);
+          if (werte.length) {
+            const zahlen = werte.map((w) => w.wert as number);
+            const schnitt = Math.round(zahlen.reduce((s, v) => s + v, 0) / zahlen.length);
+            return `Ruhepuls ${von} bis ${dateIso} (live von Garmin): Ø ${schnitt} bpm, tiefster ${Math.min(...zahlen)}, höchster ${Math.max(...zahlen)}. Zuletzt: ${werte.slice(-7).map((w) => `${w.datum.slice(5)} ${w.wert}`).join(", ")}.`;
+          }
+          return `Garmin liefert für ${von} bis ${dateIso} keinen Ruhepuls-Verlauf.`;
+        }
         const hr = await sdk.health.getHeartRate(date);
         const values = (hr.heartRateValues ?? []).map(([, v]) => v).filter((v): v is number => v != null);
         return values.length > 0
@@ -223,6 +296,24 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
           );
         return `Aktivitäten der letzten ${days} Tage direkt von Garmin (live, evtl. noch nicht im regulären Sync):\n${lines.join("\n")}`;
       }
+      case "activity_stream":
+        return activityStream(userId, sdk, input, dateIso);
+      case "activity_extra":
+        return activityExtra(userId, sdk, input, dateIso);
+      case "day_detail":
+        return dayDetail(userId, sdk, dateIso);
+      case "progress":
+        return progress(userId, input, dateIso);
+      case "history":
+        return history(userId, input);
+      case "nutrition_log":
+        return nutritionLog(userId, dateIso);
+      case "blood_pressure":
+        return bloodPressure(userId, input, dateIso);
+      case "garmin_plan":
+        return garminPlan(userId, input);
+      case "profile_settings":
+        return profileSettings(userId);
       default:
         return `Unbekannte Kategorie "${input.category}".`;
     }
@@ -233,10 +324,346 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
 }
 
 
+// ---------------------------------------------------------------------------
+// Stufe 4: Werte, die zu selten gefragt sind oder zu grosse Antworten liefern,
+// um sie zu synchronisieren oder gar in den Kontext zu rendern. Sie kommen
+// ausschliesslich hier, auf ausdrueckliche Nachfrage — kein Sync, kein Prompt.
+// ---------------------------------------------------------------------------
+
+type SdkFuerAuswahl = Parameters<typeof waehleAktivitaet>[0];
+
+const zahl = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
 /**
- * Garmins eigene Trainingsanalyse. Holt bei "all" bewusst frisch (force),
+ * Ein Garmin-Gewicht in Kilogramm. Garmin speichert es in GRAMM (75 kg =
+ * 75000), liefert es aber nicht ueberall gleich — deshalb dieselbe
+ * Plausibilitaetsgrenze wie in garminMetrics.ts und garminWeekly.ts statt
+ * einer blinden Division, die aus 75 kg "0 kg" machen wuerde.
+ */
+function gewichtKg(wert: number | null): number | null {
+  if (wert == null || wert <= 0) return null;
+  const k = wert > 500 ? wert / 1000 : wert;
+  return k > 20 && k < 400 ? Math.round(k * 10) / 10 : null;
+}
+
+/** Sucht rekursiv das erste Feld mit einem der Namen — Garmin verschachtelt gern. */
+function feld(obj: unknown, namen: string[], tiefe = 0): unknown {
+  if (!istObj(obj) || tiefe > 4) return undefined;
+  for (const n of namen) if (obj[n] != null) return obj[n];
+  for (const wert of Object.values(obj)) {
+    const treffer = feld(wert, namen, tiefe + 1);
+    if (treffer !== undefined) return treffer;
+  }
+  return undefined;
+}
+
+/**
+ * Der Verlauf INNERHALB einer Einheit (Sekunden-Zeitreihe).
+ *
+ * Die Rohantwort hat je nach Laenge Tausende Messpunkte — sie darf NIE
+ * unverdichtet in eine Modell-Antwort. Deshalb wird hier auf ein Dutzend
+ * Abschnitte heruntergerechnet: das beantwortet die eigentliche Frage
+ * ("ist mir der Puls im Longrun weggelaufen?"), ohne den Kontext zu sprengen.
+ */
+async function activityStream(
+  userId: string,
+  sdk: SdkFuerAuswahl,
+  input: LiveGarminToolInput,
+  dateIso: string,
+): Promise<string> {
+  const gewaehlt = await waehleAktivitaet(sdk, input, dateIso);
+  if (typeof gewaehlt === "string") return gewaehlt;
+  const payload = await garminRawGetAny(userId, `/activity-service/activity/${gewaehlt.id}/details`, {
+    maxChartSize: "200",
+    maxPolylineSize: "0",
+  });
+  const metrics = feld(payload, ["metricDescriptors"]);
+  const punkte = feld(payload, ["activityDetailMetrics"]);
+  if (!Array.isArray(metrics) || !Array.isArray(punkte) || punkte.length === 0) {
+    return `Garmin liefert für diese Einheit keinen Verlauf.`;
+  }
+  // Welche Spalte ist was? Die Beschreibung nennt die Schluessel; ohne sie
+  // waeren die Zahlenreihen bedeutungslos.
+  const spalte = (schluessel: string): number | null => {
+    const treffer = (metrics as Record<string, unknown>[]).find((m) => String(m.key ?? "").includes(schluessel));
+    return treffer ? (zahl(treffer.metricsIndex) ?? null) : null;
+  };
+  const iHr = spalte("directHeartRate");
+  const iSpeed = spalte("directSpeed");
+  const iElev = spalte("directElevation");
+  const werte = (punkte as Record<string, unknown>[])
+    .map((p) => (Array.isArray(p.metrics) ? (p.metrics as unknown[]) : []))
+    .filter((m) => m.length > 0);
+  if (werte.length === 0) return `Garmin liefert für diese Einheit keinen Verlauf.`;
+
+  // In zehn gleich grosse Abschnitte verdichten — der Verlauf bleibt sichtbar,
+  // die Antwort bleibt lesbar.
+  const abschnitte = 10;
+  const proAbschnitt = Math.max(1, Math.ceil(werte.length / abschnitte));
+  const zeilen: string[] = [];
+  for (let i = 0; i < werte.length; i += proAbschnitt) {
+    const teil = werte.slice(i, i + proAbschnitt);
+    const mittel = (idx: number | null) => {
+      if (idx == null) return null;
+      const v = teil.map((m) => zahl(m[idx])).filter((x): x is number => x != null);
+      return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
+    };
+    const hr = mittel(iHr);
+    const speed = mittel(iSpeed);
+    const elev = mittel(iElev);
+    const teile = [
+      hr != null ? `${Math.round(hr)} bpm` : null,
+      speed != null && speed > 0.5 && speed < 8 ? formatPace(1000 / speed / 60) : null,
+      elev != null ? `${Math.round(elev)} m` : null,
+    ].filter(Boolean);
+    zeilen.push(`${Math.round((i / werte.length) * 100)}-${Math.round(((i + teil.length) / werte.length) * 100)}%: ${teile.join(", ") || "keine Werte"}`);
+  }
+  return `Verlauf${gewaehlt.name ? ` für "${gewaehlt.name}"` : ""} in 10 Abschnitten (live von Garmin):\n${zeilen.join("\n")}`;
+}
+
+/** Rundentypen, Runden-Zusammenfassung und die benutzte Ausruestung einer Einheit. */
+async function activityExtra(
+  userId: string,
+  sdk: SdkFuerAuswahl,
+  input: LiveGarminToolInput,
+  dateIso: string,
+): Promise<string> {
+  const gewaehlt = await waehleAktivitaet(sdk, input, dateIso);
+  if (typeof gewaehlt === "string") return gewaehlt;
+  const teile: string[] = [];
+
+  const zusammen = await garminRawGetAny(userId, `/activity-service/activity/${gewaehlt.id}/split_summaries`).catch(() => null);
+  const liste = Array.isArray(zusammen) ? zusammen : istObj(zusammen) && Array.isArray(zusammen.splitSummaries) ? zusammen.splitSummaries : [];
+  if (liste.length) {
+    const zeilen = (liste as Record<string, unknown>[]).slice(0, 12).map((s) => {
+      const art = String(s.splitType ?? s.type ?? "Abschnitt");
+      const n = zahl(s.noOfSplits);
+      const dist = zahl(s.distance);
+      const dauer = zahl(s.duration);
+      return `${art}${n != null ? ` ×${n}` : ""}${dist != null ? `, ${(dist / 1000).toFixed(2)} km` : ""}${dauer != null ? `, ${Math.round(dauer / 60)} Min` : ""}`;
+    });
+    teile.push(`Abschnitte nach Typ: ${zeilen.join(" | ")}`);
+  }
+
+  const gear = await garminRawGetAny(userId, `/gear-service/gear/filterGear`, { activityId: String(gewaehlt.id) }).catch(() => null);
+  if (Array.isArray(gear) && gear.length) {
+    const namen = (gear as Record<string, unknown>[])
+      .map((g) => String(g.displayName ?? g.customMakeModel ?? "").trim())
+      .filter(Boolean);
+    if (namen.length) teile.push(`Ausrüstung: ${namen.join(", ")}`);
+  }
+
+  if (teile.length === 0) return `Garmin liefert für diese Einheit weder Abschnitts-Zusammenfassung noch Ausrüstung.`;
+  return `Zusatzdaten${gewaehlt.name ? ` für "${gewaehlt.name}"` : ""} (live von Garmin): ${teile.join(" · ")}`;
+}
+
+/** Herzfrequenz-Tagesverlauf, Body-Battery-Ereignisse und Tagesereignisse. */
+async function dayDetail(userId: string, sdk: SdkFuerAuswahl & { user: { getDisplayName: () => Promise<string> } }, dateIso: string): Promise<string> {
+  const teile: string[] = [];
+
+  const displayName = await sdk.user.getDisplayName();
+  const hr = await garminRawGetAny(userId, `/wellness-service/wellness/dailyHeartRate/${displayName}`, { date: dateIso }).catch(() => null);
+  if (istObj(hr)) {
+    const min = zahl(hr.minHeartRate);
+    const max = zahl(hr.maxHeartRate);
+    const ruhe = zahl(hr.restingHeartRate);
+    const werte = [
+      ruhe != null ? `Ruhepuls ${ruhe}` : null,
+      min != null ? `Tagesminimum ${min}` : null,
+      max != null ? `Tagesmaximum ${max}` : null,
+    ].filter(Boolean);
+    if (werte.length) teile.push(`Puls: ${werte.join(", ")} bpm`);
+  }
+
+  const bb = await garminRawGetAny(userId, `/wellness-service/wellness/bodyBattery/events/${dateIso}`).catch(() => null);
+  if (Array.isArray(bb) && bb.length) {
+    const zeilen = (bb as Record<string, unknown>[]).slice(0, 8).map((e) => {
+      const art = String(feld(e, ["eventType", "event"]) ?? "Ereignis");
+      const delta = zahl(feld(e, ["bodyBatteryImpact", "impact", "durationInMilliseconds"]));
+      return `${art}${delta != null ? ` (${delta})` : ""}`;
+    });
+    teile.push(`Body-Battery-Ereignisse: ${zeilen.join(", ")}`);
+  }
+
+  const events = await garminRawGetAny(userId, `/wellness-service/wellness/dailyEvents`, { calendarDate: dateIso }).catch(() => null);
+  if (Array.isArray(events) && events.length) {
+    teile.push(`${events.length} Tagesereignisse aufgezeichnet`);
+  }
+
+  if (teile.length === 0) return `Garmin liefert für ${dateIso} keine Tagesdetails (Uhr vermutlich nicht getragen).`;
+  return `Tagesdetails ${dateIso} (live von Garmin): ${teile.join(" · ")}`;
+}
+
+/** Garmins eigene Fortschrittsauswertung ueber einen Zeitraum. */
+async function progress(userId: string, input: LiveGarminToolInput, dateIso: string): Promise<string> {
+  const tage = Math.min(Math.max(input.days ?? 28, 7), 365);
+  const von = shiftIsoDate(dateIso, -tage);
+  const payload = await garminRawGetAny(userId, `/fitnessstats-service/activity`, {
+    startDate: von,
+    endDate: dateIso,
+    aggregation: "lifetime",
+    groupByParentActivityType: "true",
+    metric: "duration",
+  }).catch(() => null);
+  const gruppen = Array.isArray(payload) ? payload : istObj(payload) && Array.isArray(payload.stats) ? payload.stats : [];
+  if (gruppen.length === 0) return `Garmin liefert für ${von} bis ${dateIso} keine Fortschrittsauswertung.`;
+  const zeilen = (gruppen as Record<string, unknown>[]).slice(0, 10).map((g) => {
+    const art = String(feld(g, ["activityType", "group", "key"]) ?? "gesamt");
+    const dauer = zahl(feld(g, ["duration", "sumDuration", "value"]));
+    const dist = zahl(feld(g, ["distance", "sumDistance"]));
+    return `${art}: ${dauer != null ? `${Math.round(dauer / 3600)} h` : "?"}${dist != null ? `, ${Math.round(dist / 1000)} km` : ""}`;
+  });
+  return `Fortschritt ${von} bis ${dateIso} (live von Garmin):\n${zeilen.join("\n")}`;
+}
+
+/**
+ * Garmins Aktivitaetsliste, BLAETTERND — der Weg zu Einheiten aelter als
+ * unser Sync-Fenster.
+ *
+ * Der Sync holt 90 Tage. Fragen wie "wie lief mein Marathon-Aufbau letztes
+ * Jahr?" waren damit unbeantwortbar — die Daten liegen bei Garmin, nur nicht
+ * bei uns. Bewusst blaetternd statt als Massenimport: eine Jahreshistorie in
+ * die Datenbank zu ziehen waeren Hunderte Anfragen an eine inoffizielle
+ * Schnittstelle, fuer eine Frage, die selten kommt.
+ *
+ * WICHTIG fuer die Werkzeug-Beschreibung: `start=0` liefert die NEUESTEN 20,
+ * nicht die aeltesten. Die Beschreibung sagte frueher "Einheiten AELTER als 90
+ * Tage" — das Modell haette also einen Sprung erwartet, den der Endpunkt nicht
+ * macht. Zurueck geht es nur ueber `start`, in Zwanzigerschritten.
+ */
+async function history(userId: string, input: LiveGarminToolInput): Promise<string> {
+  const start = Math.max(input.start ?? 0, 0);
+  const payload = await garminRawGetAny(userId, `/activitylist-service/activities/search/activities`, {
+    start: String(start),
+    limit: "20",
+  });
+  const liste = Array.isArray(payload) ? payload : [];
+  if (liste.length === 0) return `Garmin liefert ab Position ${start} keine weiteren Einheiten.`;
+  const zeilen = (liste as Record<string, unknown>[]).map((a) => {
+    const datum = String(a.startTimeLocal ?? "").slice(0, 10) || "?";
+    const dist = zahl(a.distance);
+    const dauer = zahl(a.duration);
+    return `- ${datum}: ${String(a.activityName ?? "Aktivität")}${dist ? `, ${(dist / 1000).toFixed(1)} km` : ""}${dauer ? `, ${Math.round(dauer / 60)} Min` : ""}`;
+  });
+  return `Einheiten ${start + 1}–${start + liste.length} der Garmin-Historie (live, neueste zuerst):\n${zeilen.join("\n")}\nWeiter mit start=${start + 20}.`;
+}
+
+/**
+ * Was der Athlet IN GARMIN an Essen/Trinken geloggt hat.
+ *
+ * Bewusst nur lesend und nur auf Nachfrage: unsere eigene Ernaehrungsbilanz
+ * (lib/nutritionStore.ts) speist sich aus Fotos, Chat und Cronometer. Ein
+ * automatischer Abgleich waere eine zweite Wahrheit — das hier ist ein Blick
+ * hinueber, keine Quelle.
+ */
+async function nutritionLog(userId: string, dateIso: string): Promise<string> {
+  const teile: string[] = [];
+  const log = await garminRawGetAny(userId, `/nutrition-service/food/logs/${dateIso}`).catch(() => null);
+  const eintraege = Array.isArray(log) ? log : istObj(log) && Array.isArray(log.foodLogs) ? log.foodLogs : [];
+  if (eintraege.length) {
+    const kcal = (eintraege as Record<string, unknown>[])
+      .map((e) => zahl(feld(e, ["calories", "energy"])) ?? 0)
+      .reduce((s, v) => s + v, 0);
+    teile.push(`${eintraege.length} Einträge, zusammen ${Math.round(kcal)} kcal`);
+  }
+  const mahlzeiten = await garminRawGetAny(userId, `/nutrition-service/meals/${dateIso}`).catch(() => null);
+  if (Array.isArray(mahlzeiten) && mahlzeiten.length) teile.push(`${mahlzeiten.length} Mahlzeiten`);
+
+  const lifestyle = await garminRawGetAny(userId, `/lifestylelogging-service/dailyLog/${dateIso}`).catch(() => null);
+  if (istObj(lifestyle) && Object.keys(lifestyle).length) teile.push("Lifestyle-Protokoll vorhanden");
+
+  if (teile.length === 0) return `In Garmin ist für ${dateIso} nichts an Essen/Trinken geloggt (der Athlet nutzt dort vermutlich kein Ernährungs-Tracking).`;
+  return `In Garmin geloggt für ${dateIso}: ${teile.join(" · ")}. Unsere eigene Bilanz auf /ernaehrung ist davon unabhängig.`;
+}
+
+/** Gemessene Blutdruckwerte eines Zeitraums. */
+async function bloodPressure(userId: string, input: LiveGarminToolInput, dateIso: string): Promise<string> {
+  const tage = Math.min(Math.max(input.days ?? 28, 1), 365);
+  const von = shiftIsoDate(dateIso, -tage);
+  const payload = await garminRawGetAny(userId, `/bloodpressure-service/bloodpressure/range/${von}/${dateIso}`, {
+    includeAll: "true",
+  }).catch(() => null);
+  const tage_ = istObj(payload) && Array.isArray(payload.measurementSummaries) ? payload.measurementSummaries : Array.isArray(payload) ? payload : [];
+  const messungen: string[] = [];
+  for (const eintrag of tage_ as Record<string, unknown>[]) {
+    const liste = Array.isArray(eintrag.measurements) ? eintrag.measurements : [eintrag];
+    for (const m of liste as Record<string, unknown>[]) {
+      const sys = zahl(feld(m, ["systolic"]));
+      const dia = zahl(feld(m, ["diastolic"]));
+      const puls = zahl(feld(m, ["pulse"]));
+      if (sys == null || dia == null) continue;
+      messungen.push(`${String(feld(m, ["measurementTimestampLocal", "calendarDate"]) ?? "").slice(0, 10)}: ${sys}/${dia}${puls != null ? ` (Puls ${puls})` : ""}`);
+    }
+  }
+  if (messungen.length === 0) return `Keine Blutdruckwerte bei Garmin zwischen ${von} und ${dateIso}.`;
+  return `Blutdruck ${von} bis ${dateIso} (live von Garmin):\n${messungen.slice(-10).join("\n")}`;
+}
+
+/**
+ * Garmins EIGENE Workouts und Trainingsplaene.
+ *
+ * Wichtig fuer die Abstimmung: laeuft in Garmin parallel ein fertiger
+ * Trainingsplan, sieht unser Coach ihn sonst nicht — und plant gegen ihn an.
+ * Die Uebersicht steht bereits im Wochenblock (lib/garminWeekly.ts); hier
+ * kommt die Einzelansicht auf Nachfrage dazu.
+ */
+async function garminPlan(userId: string, input: LiveGarminToolInput): Promise<string> {
+  if (input.objectId) {
+    const workout = await garminRawGetAny(userId, `/workout-service/workout/${input.objectId}`).catch(() => null);
+    if (istObj(workout) && workout.workoutName) {
+      const schritte = feld(workout, ["workoutSteps"]);
+      return `Garmin-Workout "${String(workout.workoutName)}"${Array.isArray(schritte) ? ` mit ${schritte.length} Schritten` : ""} (live von Garmin).`;
+    }
+    const plan = await garminRawGetAny(userId, `/trainingplan-service/trainingplan/phased/${input.objectId}`).catch(() => null);
+    if (istObj(plan)) {
+      const name = feld(plan, ["planName", "name", "title"]);
+      return `Garmin-Trainingsplan${name ? ` "${String(name)}"` : ""} (live von Garmin).`;
+    }
+    return `Zu der ID ${input.objectId} findet Garmin weder ein Workout noch einen Trainingsplan.`;
+  }
+  // start "0", nicht "1" — derselbe Wert wie im Wochenblock
+  // (lib/garminWeekly.ts). Zwei verschiedene Startwerte auf demselben
+  // Endpunkt hiessen: einer von beiden ueberspringt den ersten Eintrag oder
+  // zaehlt ihn doppelt, und niemand konnte sagen welcher.
+  const workouts = await garminRawGetAny(userId, `/workout-service/workouts`, { start: "0", limit: "20" }).catch(() => null);
+  const liste = Array.isArray(workouts) ? workouts : [];
+  if (liste.length === 0) return `In Garmin sind keine eigenen Workouts hinterlegt.`;
+  const zeilen = (liste as Record<string, unknown>[]).slice(0, 15).map((w) => {
+    const id = feld(w, ["workoutId"]);
+    return `- ${String(w.workoutName ?? "Workout")}${id != null ? ` [id ${String(id)}]` : ""}`;
+  });
+  return `Workouts in Garmin (live):\n${zeilen.join("\n")}`;
+}
+
+/** Garmins Profileinstellungen — Alter, Groesse, Zonen, Einheitensystem. */
+async function profileSettings(userId: string): Promise<string> {
+  const payload = await garminRawGet(userId, `/userprofile-service/userprofile/settings`);
+  if (!payload) return `Garmin liefert keine Profileinstellungen.`;
+  const daten = (istObj(payload.userData) ? payload.userData : payload) as Record<string, unknown>;
+  const teile = [
+    zahl(daten.birthDate) == null && daten.birthDate ? `Geburtsdatum ${String(daten.birthDate)}` : null,
+    zahl(daten.height) != null ? `Grösse ${Math.round(zahl(daten.height)!)} cm` : null,
+    // Garmin speichert Gewichte in GRAMM — aber ohne Plausibilitaetsgrenze
+    // waere ein bereits in Kilogramm geliefertes Feld hier "0 kg". Dieselbe
+    // Regel wie in garminMetrics.ts und garminWeekly.ts, hier fehlte sie.
+    gewichtKg(zahl(daten.weight)) != null ? `Gewicht ${gewichtKg(zahl(daten.weight))} kg` : null,
+    zahl(daten.vo2MaxRunning) != null ? `VO2max Lauf ${zahl(daten.vo2MaxRunning)}` : null,
+    zahl(daten.lactateThresholdHeartRate) != null ? `Laktatschwelle ${zahl(daten.lactateThresholdHeartRate)} bpm` : null,
+    daten.measurementSystem ? `Einheiten ${String(daten.measurementSystem)}` : null,
+  ].filter(Boolean);
+  if (teile.length === 0) return `Garmins Profileinstellungen enthalten keine verwertbaren Felder (vorhanden: ${Object.keys(daten).slice(0, 12).join(", ")}).`;
+  return `Garmin-Profil (live): ${teile.join(", ")}.`;
+}
+
+/**
+ * Garmins eigene Trainingsanalyse. Holt bei "all" bevorzugt frisch (force),
  * sonst reicht der zuletzt abgelegte Schnappschuss — der ist hoechstens 20
  * Minuten alt und schont Garmins Rate-Limit.
+ *
+ * `force` schaltet die Drosselung NICHT ab, es verkuerzt sie nur auf 5 Minuten
+ * (siehe SNAPSHOT_FORCE_MIN_ALTER_MS). Ohne diese Grenze kostete jeder
+ * Werkzeug-Aufruf mit "all" den vollen Block von 17 Anfragen, beliebig oft im
+ * selben Gespraech.
  */
 async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<string> {
   const datum = input.date ?? todayIso();

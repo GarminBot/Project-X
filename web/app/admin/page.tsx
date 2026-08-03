@@ -358,6 +358,29 @@ export default async function AdminPage({
               k="Schwellen (LTHR / Pace / FTP)"
               v={`${garminSnap.lactateThresholdHr ?? "—"} / ${garminSnap.lactateThresholdPace ?? "—"} / ${garminSnap.ftpWatts ?? "—"}`}
             />
+            <Zeile k="Gewicht" v={garminSnap.weightKg != null ? `${garminSnap.weightKg} kg` : "—"} />
+            {/* NUR hier, nicht im Coach-Kontext und nicht auf /analytics: der
+                Endpunkt ist undokumentiert, die Feldnamen sind geraten und die
+                Einheit damit unbelegt. Deshalb stehen die tatsächlichen
+                Schlüssel der Antwort daneben — daraus lässt sich der richtige
+                Feldname belegen, statt ihn zu raten. Danach darf die Zeile
+                zurück in die Anzeige. */}
+            <Zeile
+              k="Belastungsverträglichkeit (unbelegt)"
+              v={
+                garminSnap.runningToleranceKm != null || garminSnap.runningToleranceAktuellKm != null
+                  ? `${garminSnap.runningToleranceAktuellKm ?? "?"} von ${garminSnap.runningToleranceKm ?? "?"} (Einheit unbestätigt)`
+                  : "—"
+              }
+            />
+            <Zeile
+              k="↳ Rohschlüssel der Antwort"
+              v={garminSnap.runningToleranceRoh ?? "—"}
+            />
+            <Zeile
+              k="Trinkmenge"
+              v={garminSnap.hydrationMl != null ? `${Math.round(garminSnap.hydrationMl)} von ${garminSnap.hydrationZielMl != null ? Math.round(garminSnap.hydrationZielMl) : "?"} ml` : "—"}
+            />
             <Zeile k="Abfragen mit Wert" v={`${garminSnap.erfolgreich.length}: ${garminSnap.erfolgreich.join(", ") || "keine"}`} />
             {/* Leer heisst: Garmin hat geantwortet, rechnet diese Kennzahl fuer
                 dieses Geraet aber nicht — normal, kein Fehler. Vorher zaehlte
@@ -379,6 +402,39 @@ export default async function AdminPage({
               v={garminSnap.fehlgeschlagen.length ? garminSnap.fehlgeschlagen.join(" | ") : "keine"}
               ton={garminSnap.fehlgeschlagen.length ? "schlecht" : "gut"}
             />
+
+            {/* Der Wochenblock laeuft in einem eigenen Takt (hoechstens einmal
+                pro Tag) und hat deshalb eine EIGENE Diagnose. Ohne sie waere
+                nicht unterscheidbar, ob z.B. die Schuhliste leer ist, weil der
+                Athlet keine Ausruestung gepflegt hat, oder weil der Abruf
+                fehlschlaegt. */}
+            {garminSnap.wochenblock ? (
+              <>
+                <Zeile
+                  k="Wochenblock geholt"
+                  v={new Date(garminSnap.wochenblock.geholtAm).toLocaleString("de-CH")}
+                />
+                <Zeile
+                  k="Schuhe / Geräte / Kalender"
+                  v={`${garminSnap.wochenblock.schuhe.length} / ${garminSnap.wochenblock.geraete.length} / ${garminSnap.wochenblock.geplanteWorkouts.length}`}
+                />
+                <Zeile
+                  k="Gewichtstrend / Schritte / Stress-Wochen"
+                  v={`${garminSnap.wochenblock.gewichtsTrend.length} / ${garminSnap.wochenblock.schritte.length} / ${garminSnap.wochenblock.stressWochen.length} Datenpunkte`}
+                />
+                <Zeile
+                  k="Garmin-Pläne / Ziele / Workouts"
+                  v={`${garminSnap.wochenblock.plaene.length} / ${garminSnap.wochenblock.ziele.length} / ${garminSnap.wochenblock.workoutBestand.length}`}
+                />
+                <Zeile
+                  k="Wochenblock fehlgeschlagen"
+                  v={garminSnap.wochenblock.fehlgeschlagen.length ? garminSnap.wochenblock.fehlgeschlagen.join(" | ") : "keine"}
+                  ton={garminSnap.wochenblock.fehlgeschlagen.length ? "schlecht" : "gut"}
+                />
+              </>
+            ) : (
+              <Zeile k="Wochenblock" v="noch nie geholt" ton="warn" />
+            )}
           </>
         )}
       </Karte>

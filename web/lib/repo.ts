@@ -17,9 +17,16 @@ import {
   sentNotifications,
   users,
 } from "@/db/schema";
-import type { CoachTurnLog, NutritionTargets, PerformanceSettings, WakeState, WatchPlan } from "@/db/schema";
+import type {
+  CoachTurnLog,
+  GarminActivityDetail,
+  NutritionTargets,
+  PerformanceSettings,
+  WakeState,
+  WatchPlan,
+} from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
-import { todayIsoZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export type AthleteProfile = {
   name: string;
@@ -340,20 +347,9 @@ export async function getUncoachedRecentActivities(userId: string, days: number)
     .orderBy(activitiesTable.date);
 }
 
-// Welche dieser externen Aktivitäts-IDs haben bereits einen Ø-Puls? Damit
-// lädt der Garmin-Sync Details nur für Einheiten nach, bei denen sie noch
-// fehlen (siehe garminConnect.ts ACTIVITY_DETAIL_LIMIT).
-export async function getActivityHrByExternalId(
-  userId: string,
-  externalIds: string[],
-): Promise<Map<string, number | null>> {
-  if (externalIds.length === 0) return new Map();
-  const rows = await db
-    .select({ externalId: activitiesTable.externalId, avgHr: activitiesTable.avgHr })
-    .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.externalId, externalIds)));
-  return new Map(rows.filter((r) => r.externalId != null).map((r) => [r.externalId as string, r.avgHr]));
-}
+// (getActivityHrByExternalId ist entfallen: der Garmin-Sync lud damit gezielt
+// Einheiten ohne Ø-Puls nach — genau dieser zweite Abruf desselben Endpunkts
+// ist weggefallen, der Ø-Puls kommt jetzt aus dem Detailabruf.)
 
 // Schreibt das Kurzprotokoll des letzten Chat-Durchlaufs. Darf NIE werfen —
 // eine Diagnose-Notiz darf den Chat nicht gefährden.
@@ -548,6 +544,87 @@ export async function hasActivitiesFromSource(userId: string, source: string): P
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, source)))
     .limit(1);
   return !!row;
+}
+
+// Quelle der Einheiten, für die es überhaupt eine Garmin-Detailansicht gibt.
+export const GARMIN_SOURCE = "Garmin";
+
+// ── Garmin-Detailansicht pro Einheit (activities.garminDetail) ─────────────
+//
+// Einheiten, für die der Detailabruf noch NIE versucht wurde, neueste zuerst.
+// Bewusst mit kleinem limit aufzurufen (der Aufrufer holt pro Sync höchstens
+// eine Handvoll, sequenziell): jede dieser Einheiten kostet mehrere Anfragen
+// gegen Garmins inoffizielle Schnittstelle, und deren Anti-Bot-System hat in
+// diesem Projekt schon nach zwei schnellen Versuchen zugeschlagen.
+//
+// Geprüft wird garminDetailAt, NICHT garminDetail: eine Einheit, deren Abruf
+// fehlgeschlagen ist, hat einen Zeitstempel aber kein Detail und darf nicht in
+// jeden folgenden Durchlauf zurückkommen (sie würde das knappe Kontingent
+// dauerhaft für alle anderen aufbrauchen).
+// Wie weit zurück Details überhaupt nachgetragen werden. Deckungsgleich mit
+// ACTIVITY_SYNC_LOOKBACK_DAYS (lib/garminConnect.ts): weiter zurück reicht der
+// Sync selbst nicht, und eine Einheit von vor zwei Jahren rechtfertigt keine
+// vier bis sechs Anfragen an eine inoffizielle Schnittstelle.
+//
+// Ohne diesen Boden lief die Abfrage über JEDE Garmin-Zeile, die je in der
+// Datenbank gelandet ist — bei einem Konto mit mehrjähriger Historie wären das
+// tausende Anfragen, verteilt über Tage erhöhter Last.
+const DETAIL_LOOKBACK_DAYS = 90;
+
+export async function getActivitiesOhneDetail(userId: string, limit = 3) {
+  return db
+    .select()
+    .from(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        eq(activitiesTable.source, GARMIN_SOURCE),
+        // Ohne externalId gibt es keine Garmin-Aktivitäts-ID, also nichts
+        // abzurufen — kann bei manuell nachgetragenen Zeilen vorkommen.
+        isNotNull(activitiesTable.externalId),
+        isNull(activitiesTable.garminDetailAt),
+        gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -DETAIL_LOOKBACK_DAYS)),
+      ),
+    )
+    .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
+    .limit(limit);
+}
+
+// Speichert die Detailansicht einer Einheit.
+//
+// `erledigt` (Standard true) setzt den Zeitstempel und schliesst die Einheit
+// damit ab — sie kommt in keinen weiteren Durchlauf. detail = null ist dabei
+// ausdrücklich erlaubt: "versucht, Garmin hat nichts".
+//
+// `erledigt: false` ist der Gegenfall: es kam GAR KEINE Antwort durch (Netz,
+// Token). Dann bleibt der Zeitstempel leer, die Einheit kommt wieder, und im
+// jsonb steht nur der Versuchszähler (siehe MAX_DETAIL_VERSUCHE).
+//
+// `avgHr` landet in der SPALTE activities.avgHr, nicht im jsonb — dort lesen
+// ihn Trainingslast, Post-Workout-Auswahl und /analytics. Ein bereits
+// gespeicherter Wert wird nie mit null überschrieben (COALESCE-Prinzip wie in
+// upsertActivities).
+export async function setActivityGarminDetail(
+  userId: string,
+  externalId: string,
+  detail: GarminActivityDetail | null,
+  opts: { erledigt?: boolean; avgHr?: number | null } = {},
+): Promise<boolean> {
+  const patch: Record<string, unknown> = { garminDetail: detail };
+  if (opts.erledigt !== false) patch.garminDetailAt = new Date();
+  if (opts.avgHr != null) patch.avgHr = sql`coalesce(${activitiesTable.avgHr}, ${opts.avgHr})`;
+  const result = await db
+    .update(activitiesTable)
+    .set(patch)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        eq(activitiesTable.source, GARMIN_SOURCE),
+        eq(activitiesTable.externalId, externalId),
+      ),
+    )
+    .returning({ id: activitiesTable.id });
+  return result.length > 0;
 }
 
 // Ohne explizite Quelle: die Quelle mit der höchsten Priorität (s.o.

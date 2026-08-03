@@ -1,0 +1,521 @@
+// Garmins Detailansicht EINER Einheit — Stufe 2 der Katalog-Einbindung.
+//
+// WARUM ES DIESE DATEI GIBT: Der Sync speichert pro Einheit nur Titel, Typ,
+// Distanz, Dauer und (fuer die 5 neuesten) den Durchschnittspuls. Alles, was
+// eine Einheit sportlich beurteilbar macht — Maximalpuls, Kalorien,
+// Hoehenmeter, Trittfrequenz, Trainingseffekt, Zeit je Herzfrequenzzone,
+// die einzelnen Runden, das Wetter, die Kraftsaetze — liegt hinter sechs
+// weiteren Endpunkten und wurde bisher entweder gar nicht oder nur live im
+// Gespraech geholt (lib/liveGarminTool.ts). Live heisst: nach dem Gespraech
+// wieder weg, und jede Frage kostet erneut Anfragen.
+//
+// DER KERNGEDANKE, der das Rate-Limit-Problem loest: Diese Werte aendern sich
+// nach dem Training NIE WIEDER. Also genau EINMAL beim ersten Erfassen holen,
+// in activities.garminDetail ablegen, danach nie erneut abrufen. Damit kostet
+// eine Einheit einmalig 4-6 Anfragen statt bei jeder Frage neu — und
+// Auswertungen ueber Wochen (80/20-Kontrolle, Intervall-Soll-Ist,
+// Kraft-Progression) werden ueberhaupt erst moeglich.
+//
+// RATE-LIMIT, die harte Grenze dieses Projekts: Garmins Schnittstelle ist
+// inoffiziell, ihr Anti-Bot-System hat hier schon nach zwei schnellen
+// Versuchen zugeschlagen (Session 9). Deshalb: sequenziell, nie parallel,
+// hoechstens eine Handvoll Einheiten pro Durchlauf, und ein
+// GarminRateLimitError bricht SOFORT alles ab.
+//
+// TOLERANT GELESEN statt per Schema validiert — dieselbe Lehre wie bei
+// Schlaf und HRV (Session 16): ein strenges Zod-Schema liess damals auch die
+// Tage scheitern, an denen echte Daten vorlagen. Hier fuehrt ein fehlendes
+// oder unerwartet benanntes Feld zu "kein Wert", nie zu einem Fehler.
+
+import { GarminRateLimitError } from "garmin-connect-sdk";
+import type {
+  GarminActivityDetail,
+  GarminKraftSatz,
+  GarminRunde,
+  GarminWetter,
+  GarminZonenMinuten,
+} from "@/db/schema";
+import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
+import { getActivitiesOhneDetail, setActivityGarminDetail } from "./repo";
+
+// Wie viele noch unbearbeitete Einheiten ein Durchlauf hoechstens abarbeitet.
+// Bei 4-6 Anfragen pro Einheit sind das im schlimmsten Fall 18 Anfragen — das
+// ist die Obergrenze, die wir Garmins inoffizieller Schnittstelle pro Sync
+// zumuten. Im Normalbetrieb faellt hoechstens eine neue Einheit pro Tag an,
+// der Durchlauf ist also meistens leer.
+const MAX_EINHEITEN_PRO_LAUF = 3;
+
+/**
+ * Wie oft ein Detailabruf wiederholt wird, bevor die Einheit endgueltig als
+ * erledigt gilt.
+ *
+ * DER FEHLER, DEN DAS BEHEBT: Frueher wurde JEDER Durchlauf als erledigt
+ * vermerkt, auch wenn ausnahmslos alle 4-6 Abfragen fehlgeschlagen waren.
+ * Die Begruendung dafuer ("sonst blockiert eine kaputte Einheit dauerhaft das
+ * Kontingent") stimmt fuer "Garmin hat dazu nichts" — aber nicht fuer "die
+ * Verbindung war in dieser Sekunde weg". Ein einzelner Netzwerkaussetzer
+ * loeschte die Details einer Einheit damit endgueltig und lautlos: es gab
+ * keinen Weg zurueck, weil die Auswahl auf `garminDetailAt IS NULL` filtert.
+ *
+ * Jetzt: ein Durchlauf, bei dem NICHTS geantwortet hat, zaehlt nur einen
+ * Versuch hoch (Zeitstempel bleibt leer, die Einheit kommt wieder). Erst nach
+ * dem dritten vergeblichen Versuch wird sie abgeschlossen — damit bleibt der
+ * Schutz gegen die dauerhaft kaputte Einheit erhalten, kostet aber hoechstens
+ * zwei zusaetzliche Anlaeufe.
+ */
+const MAX_DETAIL_VERSUCHE = 3;
+
+// Mehr Runden als das speichert niemand sinnvoll aus (ein Marathon mit
+// Autolap hat 42). Deckelt die Groesse der jsonb-Spalte.
+const MAX_RUNDEN = 60;
+
+type Obj = Record<string, unknown>;
+const istObj = (v: unknown): v is Obj => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Ersten lesbaren Zahlenwert unter mehreren moeglichen Feldnamen finden, auch
+ * eine Ebene tiefer. Garmin benennt dasselbe je nach Endpunkt anders und
+ * verschachtelt es unterschiedlich tief (summaryDTO, activityTypeDTO, ...).
+ */
+function zahl(quelle: unknown, keys: string[], tiefe = 3): number | null {
+  if (!istObj(quelle) || tiefe < 0) return null;
+  for (const k of keys) {
+    const v = quelle[k];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim()) {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  for (const v of Object.values(quelle)) {
+    if (istObj(v)) {
+      const treffer = zahl(v, keys, tiefe - 1);
+      if (treffer != null) return treffer;
+    }
+  }
+  return null;
+}
+
+function text(quelle: unknown, keys: string[], tiefe = 3): string | null {
+  if (!istObj(quelle) || tiefe < 0) return null;
+  for (const k of keys) {
+    const v = quelle[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  for (const v of Object.values(quelle)) {
+    if (istObj(v)) {
+      const treffer = text(v, keys, tiefe - 1);
+      if (treffer != null) return treffer;
+    }
+  }
+  return null;
+}
+
+const runde1 = (v: number | null): number | null => (v == null ? null : Math.round(v * 10) / 10);
+
+/**
+ * Garmins Aktivitaets-ID aus unserer externalId. Der Sync legt sie als
+ * `garmin-<id>` ab (lib/garminConnect.ts) — ohne das Praefix waere sie nicht
+ * von einer Strava-ID unterscheidbar.
+ */
+export function garminAktivitaetsId(externalId: string | null | undefined): string | null {
+  if (!externalId) return null;
+  const roh = externalId.startsWith("garmin-") ? externalId.slice("garmin-".length) : externalId;
+  return /^\d+$/.test(roh) ? roh : null;
+}
+
+/** Krafteinheit? Nur dann lohnt der Abruf der Saetze (sonst leere Antwort). */
+export function istKraftEinheit(typ: string | null | undefined): boolean {
+  const t = (typ ?? "").toLowerCase();
+  return t.includes("strength") || t.includes("kraft") || t.includes("gym") || t.includes("weight");
+}
+
+/** Rad-Einheit? Nur dann kann es ueberhaupt Leistungszonen (Watt) geben. */
+export function istRadEinheit(typ: string | null | undefined): boolean {
+  const t = (typ ?? "").toLowerCase();
+  return t.includes("cycl") || t.includes("bik") || t.includes("rad") || t.includes("velo");
+}
+
+/**
+ * Temperatur plausibel in Celsius bringen.
+ *
+ * Garmins Wetter-Antwort liefert die Temperatur in der EINHEIT DES KONTOS —
+ * bei einem auf imperiale Einheiten gestellten Konto also Fahrenheit, ohne
+ * dass die Antwort das kenntlich macht. Ein Wert ueber 45 ist als Aussen-
+ * temperatur praktisch ausgeschlossen und damit sicher Fahrenheit; darunter
+ * wird nichts angefasst. Lieber diese eine Faustregel als eine Zahl, die dem
+ * Coach 86 Grad meldet und ihn Hitzestress vermuten laesst.
+ */
+function celsius(wert: number | null): number | null {
+  if (wert == null) return null;
+  if (wert > 45) return Math.round(((wert - 32) * 5) / 9);
+  if (wert < -60) return null;
+  return Math.round(wert);
+}
+
+/**
+ * Gewicht eines Kraftsatzes in Kilogramm.
+ * Garmin speichert es in GRAMM (20 kg = 20000). Werte ueber 500 koennen also
+ * keine Kilogramm sein und werden umgerechnet.
+ */
+function kraftGewichtKg(wert: number | null): number | null {
+  if (wert == null || wert <= 0) return null;
+  return wert > 500 ? Math.round((wert / 1000) * 10) / 10 : Math.round(wert * 10) / 10;
+}
+
+/** Ergebnis eines Detailabrufs samt Diagnose, wie beim Tages-Schnappschuss. */
+export type DetailErgebnis = {
+  detail: GarminActivityDetail | null;
+  /**
+   * Der Durchschnittspuls aus DERSELBEN Antwort wie die Uebersicht.
+   *
+   * Er gehoert nicht ins Detail-jsonb, sondern in die Spalte activities.avgHr
+   * — dort lesen ihn Trainingslast, Post-Workout-Auswahl und /analytics.
+   *
+   * WARUM ER HIER RAUSKOMMT: Der Sync hat ihn vorher ueber
+   * `sdk.activities.get(id)` nachgeladen. Das ist derselbe Endpunkt
+   * (/activity-service/activity/{id}), den diese Datei ohnehin abruft — bei
+   * jeder neuen Einheit wurde er also ZWEIMAL im selben Sync geholt. Gegen
+   * eine inoffizielle Schnittstelle mit hartem Rate-Limit ist das die
+   * teuerste Art, nichts zu gewinnen.
+   */
+  avgHr: number | null;
+  erfolgreich: string[];
+  fehlgeschlagen: string[];
+  leer: string[];
+};
+
+/**
+ * Alle Detailwerte EINER Einheit holen. Sequenziell und einzeln gekapselt:
+ * faellt eine Abfrage aus, fehlt genau dieser Teil, nie das ganze Detail.
+ *
+ * ANZAHL ANFRAGEN: 4 fest (Uebersicht, Zonen, Runden, Wetter) plus je eine
+ * fuer Kraftsaetze (nur Kraft) und Leistungszonen (nur Rad mit bekannter FTP)
+ * — also 4 bis 6.
+ *
+ * Ein GarminRateLimitError wird durchgereicht, damit der Aufrufer den
+ * gesamten Durchlauf abbrechen kann statt weiter gegen die Wand zu laufen.
+ */
+export async function fetchGarminActivityDetail(
+  userId: string,
+  aktivitaetsId: string,
+  opts: { typ?: string | null; ftpBekannt?: boolean } = {},
+): Promise<DetailErgebnis> {
+  const erfolgreich: string[] = [];
+  const fehlgeschlagen: string[] = [];
+  const leer: string[] = [];
+
+  async function hole(name: string, pfad: string): Promise<unknown> {
+    try {
+      const daten = await garminRawGetAny(userId, pfad);
+      // `[]` und `{}` sind in JS truthy — ohne diese Pruefung meldete die
+      // Diagnose "erfolgreich", waehrend nichts ankam (derselbe Fehler wie
+      // frueher beim Tages-Schnappschuss).
+      if (daten == null) return null;
+      if (Array.isArray(daten) ? daten.length === 0 : istObj(daten) && Object.keys(daten).length === 0) {
+        leer.push(name);
+        return null;
+      }
+      erfolgreich.push(name);
+      return daten;
+    } catch (err) {
+      if (err instanceof GarminRateLimitError) throw err;
+      fehlgeschlagen.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  }
+
+  const detail: GarminActivityDetail = {};
+  let avgHr: number | null = null;
+
+  // --- 1) Uebersicht: Maximalpuls, Kalorien, Hoehenmeter, Trittfrequenz, Trainingseffekt ---
+  const uebersicht = await hole("Einheit-Uebersicht", `/activity-service/activity/${aktivitaetsId}`);
+  if (uebersicht) {
+    // Der DURCHSCHNITTSpuls stammt aus genau dieser Antwort — deshalb holt der
+    // Sync ihn nicht mehr separat ueber das SDK (siehe Kommentar am Feld avgHr
+    // in DetailErgebnis).
+    const avg = zahl(uebersicht, ["averageHR", "averageHeartRate"]);
+    if (avg != null && avg > 60 && avg < 260) avgHr = Math.round(avg);
+
+    const max = zahl(uebersicht, ["maxHR", "maxHeartRate"]);
+    if (max != null && max > 60 && max < 260) detail.maxHr = Math.round(max);
+
+    const kcal = zahl(uebersicht, ["calories", "activeCalories"]);
+    if (kcal != null && kcal > 0) detail.kalorien = Math.round(kcal);
+
+    const hm = zahl(uebersicht, ["elevationGain", "totalElevationGain"]);
+    if (hm != null && hm >= 0) detail.hoehenmeter = Math.round(hm);
+
+    const kadenz = zahl(uebersicht, [
+      "averageRunningCadenceInStepsPerMinute",
+      "averageBikingCadenceInRevPerMinute",
+      "averageSwimCadenceInStrokesPerMinute",
+      "averageCadence",
+    ]);
+    if (kadenz != null && kadenz > 0) detail.trittfrequenz = Math.round(kadenz);
+
+    // Garmin nennt den aeroben Trainingseffekt je nach Version anders; beide
+    // Werte liegen auf einer Skala von 0 bis 5.
+    const aerob = zahl(uebersicht, ["aerobicTrainingEffect", "trainingEffect"]);
+    if (aerob != null && aerob >= 0 && aerob <= 5.5) detail.trainingseffektAerob = runde1(aerob) ?? undefined;
+    const anaerob = zahl(uebersicht, ["anaerobicTrainingEffect"]);
+    if (anaerob != null && anaerob >= 0 && anaerob <= 5.5) detail.trainingseffektAnaerob = runde1(anaerob) ?? undefined;
+
+    // Startzeit: LOKAL bevorzugt. activities.date hat nur Tagesaufloesung —
+    // erst mit der Uhrzeit weiss der Coach, ob eine Einheit heute schon war
+    // oder noch bevorsteht (Vorher/Nachher-Regel im System-Prompt).
+    const start = text(uebersicht, ["startTimeLocal", "startTimeGMT"]);
+    if (start) detail.startZeit = start;
+  }
+
+  // --- 2) Zeit je Herzfrequenzzone: macht die 80/20-Regel ueberhaupt pruefbar ---
+  const zonen = await hole("Herzfrequenzzonen", `/activity-service/activity/${aktivitaetsId}/hrTimeInZones`);
+  const zonenListe = leseZonen(zonen);
+  if (zonenListe.length) detail.zonenMinuten = zonenListe;
+
+  // --- 3) Runden: der Soll-Ist-Abgleich einer Intervall-Einheit ---
+  const splits = await hole("Runden", `/activity-service/activity/${aktivitaetsId}/splits`);
+  const runden = leseRunden(splits);
+  if (runden.length) detail.runden = runden;
+
+  // --- 4) Wetter: erklaert hohen Puls bei normalem Tempo ---
+  const wetter = await hole("Wetter", `/activity-service/activity/${aktivitaetsId}/weather`);
+  const gelesen = leseWetter(wetter);
+  if (gelesen) detail.wetter = gelesen;
+
+  // --- 5) Kraftsaetze: NUR bei Kraft — sonst antwortet Garmin ohnehin leer ---
+  if (istKraftEinheit(opts.typ)) {
+    const saetze = await hole("Kraftsaetze", `/activity-service/activity/${aktivitaetsId}/exerciseSets`);
+    const gelesenSaetze = leseKraftSaetze(saetze);
+    if (gelesenSaetze.length) detail.kraftSaetze = gelesenSaetze;
+  }
+
+  // --- 6) Leistungszonen: NUR Rad UND nur wenn eine FTP bekannt ist ---
+  // Ohne FTP hat Garmin keine Zonengrenzen, die Antwort waere leer — der
+  // Abruf waere dann eine Anfrage ins Nichts.
+  if (istRadEinheit(opts.typ) && opts.ftpBekannt) {
+    const leistung = await hole("Leistungszonen", `/activity-service/activity/${aktivitaetsId}/powerTimeInZones`);
+    const leistungsZonen = leseZonen(leistung);
+    if (leistungsZonen.length) detail.leistungsZonenMinuten = leistungsZonen;
+  }
+
+  const hatInhalt = Object.keys(detail).length > 0;
+  return { detail: hatInhalt ? detail : null, avgHr, erfolgreich, fehlgeschlagen, leer };
+}
+
+/** Zonen-Antwort lesen — gleiche Form fuer Puls- und Leistungszonen. */
+function leseZonen(daten: unknown): GarminZonenMinuten[] {
+  const liste = Array.isArray(daten) ? daten : istObj(daten) && Array.isArray(daten.zones) ? daten.zones : [];
+  const ergebnis: GarminZonenMinuten[] = [];
+  for (const eintrag of liste as unknown[]) {
+    if (!istObj(eintrag)) continue;
+    const nr = zahl(eintrag, ["zoneNumber", "zone", "zoneIndex"], 1);
+    const sek = zahl(eintrag, ["secsInZone", "secondsInZone", "timeInZone"], 1);
+    if (nr == null || sek == null || sek < 30) continue; // unter einer halben Minute ist Rauschen
+    ergebnis.push({ zone: Math.round(nr), minuten: Math.round(sek / 60) });
+  }
+  return ergebnis.sort((a, b) => a.zone - b.zone);
+}
+
+/** Runden-Antwort lesen (Garmin verpackt sie in lapDTOs). */
+function leseRunden(daten: unknown): GarminRunde[] {
+  const liste = istObj(daten) && Array.isArray(daten.lapDTOs)
+    ? daten.lapDTOs
+    : Array.isArray(daten)
+      ? daten
+      : [];
+  const ergebnis: GarminRunde[] = [];
+  for (const eintrag of (liste as unknown[]).slice(0, MAX_RUNDEN)) {
+    if (!istObj(eintrag)) continue;
+    const runde: GarminRunde = {};
+    const meter = zahl(eintrag, ["distance"], 1);
+    if (meter != null && meter > 0) runde.distanzM = Math.round(meter);
+    const sek = zahl(eintrag, ["duration", "movingDuration", "elapsedDuration"], 1);
+    if (sek != null && sek > 0) runde.sekunden = Math.round(sek);
+    const puls = zahl(eintrag, ["averageHR", "averageHeartRate"], 1);
+    if (puls != null && puls > 60 && puls < 260) runde.puls = Math.round(puls);
+    // Garmin liefert die Geschwindigkeit in m/s. Pace nur dort ableiten, wo
+    // min/km ueberhaupt aussagekraeftig ist — bei einer Radrunde mit 11 m/s
+    // waere sie zwar rechenbar, aber niemand liest Radtempo in min/km.
+    const speed = zahl(eintrag, ["averageSpeed", "averageMovingSpeed"], 1);
+    if (speed != null && speed > 0.5 && speed < 8) {
+      runde.paceMinProKm = Math.round((1000 / speed / 60) * 100) / 100;
+    }
+    if (Object.keys(runde).length) ergebnis.push(runde);
+  }
+  return ergebnis;
+}
+
+/** Wetter-Antwort lesen. Gibt null zurueck, wenn nichts Verwertbares dabei ist. */
+function leseWetter(daten: unknown): GarminWetter | null {
+  if (!istObj(daten)) return null;
+  const wetter: GarminWetter = {};
+  const temp = celsius(zahl(daten, ["temp", "temperature"], 2));
+  if (temp != null) wetter.tempC = temp;
+  const gefuehlt = celsius(zahl(daten, ["apparentTemp", "feelsLikeTemperature"], 2));
+  if (gefuehlt != null) wetter.gefuehltC = gefuehlt;
+  const feuchte = zahl(daten, ["relativeHumidity", "humidity"], 2);
+  if (feuchte != null && feuchte >= 0 && feuchte <= 100) wetter.feuchte = Math.round(feuchte);
+  // Wind als LESBARER TEXT statt zwei Zahlen: Garmin liefert Geschwindigkeit
+  // und Himmelsrichtung getrennt, der Coach braucht aber nur "18 km/h NW".
+  const wind = zahl(daten, ["windSpeed"], 2);
+  const richtung = text(daten, ["windDirectionCompassPoint"], 2);
+  if (wind != null && wind >= 0) wetter.wind = `${Math.round(wind)} km/h${richtung ? ` ${richtung}` : ""}`;
+  return Object.keys(wetter).length ? wetter : null;
+}
+
+/** Kraftsaetze lesen — nur echte Arbeitssaetze, keine Pausen. */
+function leseKraftSaetze(daten: unknown): GarminKraftSatz[] {
+  const liste = istObj(daten) && Array.isArray(daten.exerciseSets)
+    ? daten.exerciseSets
+    : Array.isArray(daten)
+      ? daten
+      : [];
+  const ergebnis: GarminKraftSatz[] = [];
+  for (const eintrag of liste as unknown[]) {
+    if (!istObj(eintrag)) continue;
+    // Garmin markiert Pausen als eigene "Saetze" vom Typ REST — die haben
+    // keine Wiederholungen und wuerden die Liste nur aufblaehen.
+    const setTyp = text(eintrag, ["setType"], 1)?.toUpperCase();
+    if (setTyp === "REST") continue;
+    const satz: GarminKraftSatz = {};
+    // Der Uebungsname sitzt in einer Unterliste (exercises[0].category/name).
+    const uebungen = Array.isArray(eintrag.exercises) ? eintrag.exercises : [];
+    const name = text(uebungen[0], ["name", "category"], 2) ?? text(eintrag, ["exerciseName"], 1);
+    if (name) satz.uebung = name.replace(/_/g, " ").toLowerCase();
+    const wdh = zahl(eintrag, ["repetitionCount", "reps"], 1);
+    if (wdh != null && wdh > 0) satz.wiederholungen = Math.round(wdh);
+    const kg = kraftGewichtKg(zahl(eintrag, ["weight"], 1));
+    if (kg != null) satz.gewichtKg = kg;
+    const dauer = zahl(eintrag, ["duration"], 1);
+    if (dauer != null && dauer > 0) satz.dauerSek = Math.round(dauer);
+    // Ein Satz ohne Uebung UND ohne Wiederholungen sagt nichts aus.
+    if (satz.uebung || satz.wiederholungen) ergebnis.push(satz);
+  }
+  return ergebnis;
+}
+
+/** Was ein Durchlauf ueber alle offenen Einheiten erledigt hat. */
+export type DetailLaufErgebnis = {
+  /** Wie viele Einheiten bearbeitet wurden (auch die ohne Ergebnis). */
+  bearbeitet: number;
+  /** Davon mit tatsaechlich gespeichertem Detail. */
+  gespeichert: number;
+  /** Abbruch wegen Garmins Rate-Limit — der Rest folgt beim naechsten Lauf. */
+  rateLimit: boolean;
+  fehler: string[];
+};
+
+/**
+ * Bis zu N noch unbearbeitete Garmin-Einheiten nachtragen.
+ *
+ * Gedacht als Anhaengsel an den bestehenden Garmin-Sync. Steady State: es gibt
+ * meistens nichts zu tun (der Rueckstand aus der Vergangenheit wird ueber
+ * mehrere Durchlaeufe abgetragen, ein paar Einheiten pro Sync).
+ *
+ * ABSCHLUSS-REGEL (siehe MAX_DETAIL_VERSUCHE): Hat Garmin ueberhaupt
+ * geantwortet — auch mit "dazu habe ich nichts" —, gilt die Einheit als
+ * erledigt. Ist dagegen JEDE Abfrage fehlgeschlagen, wird nur ein Versuch
+ * hochgezaehlt und die Einheit kommt wieder; endgueltig abgeschlossen wird sie
+ * erst nach dem dritten vergeblichen Anlauf.
+ */
+export async function verarbeiteOffeneAktivitaeten(
+  userId: string,
+  opts: { limit?: number; ftpBekannt?: boolean; sessionBereit?: boolean } = {},
+): Promise<DetailLaufErgebnis> {
+  const ergebnis: DetailLaufErgebnis = { bearbeitet: 0, gespeichert: 0, rateLimit: false, fehler: [] };
+
+  // Der Rohabruf braucht ein gueltiges Token. Wird die Funktion aus dem Sync
+  // heraus aufgerufen, ist die Sitzung schon wiederhergestellt — dann spart
+  // sessionBereit den doppelten Aufbau.
+  if (!opts.sessionBereit) {
+    const restored = await restoreGarminSession(userId);
+    if ("error" in restored) {
+      ergebnis.fehler.push(restored.error);
+      return ergebnis;
+    }
+  }
+
+  const offene = await getActivitiesOhneDetail(userId, opts.limit ?? MAX_EINHEITEN_PRO_LAUF);
+  for (const aktivitaet of offene) {
+    const externalId = aktivitaet.externalId;
+    if (!externalId) continue; // kann nach dem Filter der Abfrage nicht auftreten
+    const id = garminAktivitaetsId(externalId);
+    if (!id) {
+      // Ohne Garmin-ID gibt es nichts abzurufen — trotzdem als erledigt
+      // vermerken, sonst steht die Zeile in jedem Durchlauf wieder vorne.
+      await setActivityGarminDetail(userId, externalId, null);
+      continue;
+    }
+    try {
+      const { detail, avgHr, erfolgreich, leer, fehlgeschlagen } = await fetchGarminActivityDetail(userId, id, {
+        typ: aktivitaet.type,
+        ftpBekannt: opts.ftpBekannt,
+      });
+      // Hat Garmin ueberhaupt geantwortet? "Leer" zaehlt dazu — das heisst
+      // "zu dieser Einheit gibt es das nicht", also nichts, was ein zweiter
+      // Versuch aendern wuerde.
+      const geantwortet = erfolgreich.length > 0 || leer.length > 0;
+      if (geantwortet) {
+        await setActivityGarminDetail(userId, externalId, detail, { avgHr });
+        ergebnis.bearbeitet += 1;
+        if (detail) ergebnis.gespeichert += 1;
+      } else {
+        // Kein einziger Abruf ist durchgekommen: sehr wahrscheinlich Netz oder
+        // Token, nicht diese Einheit. Versuch hochzaehlen statt sie fuer immer
+        // abzuschreiben.
+        const versuche = (aktivitaet.garminDetail?.versuche ?? 0) + 1;
+        const aufgeben = versuche >= MAX_DETAIL_VERSUCHE;
+        await setActivityGarminDetail(userId, externalId, { versuche }, { erledigt: aufgeben });
+        ergebnis.bearbeitet += 1;
+        if (aufgeben) {
+          ergebnis.fehler.push(`${aktivitaet.title}: nach ${versuche} Versuchen aufgegeben.`);
+        }
+      }
+      if (fehlgeschlagen.length) ergebnis.fehler.push(`${aktivitaet.title}: ${fehlgeschlagen.join("; ")}`);
+    } catch (err) {
+      if (err instanceof GarminRateLimitError) {
+        // SOFORT abbrechen und NICHTS vermerken: die Einheit soll beim
+        // naechsten Durchlauf regulaer erneut drankommen. Ein Rate-Limit ist
+        // kein Fehler dieser Einheit.
+        ergebnis.rateLimit = true;
+        ergebnis.fehler.push("Garmin-Rate-Limit erreicht — Rest folgt beim naechsten Durchlauf.");
+        break;
+      }
+      ergebnis.fehler.push(`${aktivitaet.title}: ${err instanceof Error ? err.message : String(err)}`);
+      // Kein Vermerk: ein unerwarteter Fehler (Netz, Token) soll die Einheit
+      // nicht dauerhaft als "versucht" abstempeln.
+    }
+  }
+  return ergebnis;
+}
+
+/**
+ * Eine Zeile fuer den Coach-Kontext: die Zonen-Aufteilung der letzten Einheit.
+ *
+ * Bewusst NUR diese eine Zeile aus dem ganzen Detail — sie macht die 80/20-
+ * Regel aus dem Referenzdokument pruefbar ("war der lockere Lauf wirklich
+ * locker"). Alles Uebrige gehoert in die Datenbank, auf /analytics und ins
+ * Live-Werkzeug, nicht in einen Prompt, der bei JEDER Nachricht bezahlt wird.
+ */
+export function renderZonenZeile(
+  detail: GarminActivityDetail | null | undefined,
+  titel?: string | null,
+  datum?: string | null,
+): string {
+  const zonen = detail?.zonenMinuten;
+  if (!zonen?.length) return "";
+  const gesamt = zonen.reduce((s, z) => s + z.minuten, 0);
+  if (gesamt < 5) return "";
+  const teile = zonen.map((z) => `Z${z.zone} ${z.minuten}`);
+  // Anteil im lockeren Bereich (Zone 1 und 2) — die Zahl, um die es geht.
+  const locker = zonen.filter((z) => z.zone <= 2).reduce((s, z) => s + z.minuten, 0);
+  const anteil = Math.round((locker / gesamt) * 100);
+  // Das DATUM gehoert dazu, nicht nur der Titel: gerendert wird die neueste
+  // Einheit MIT Detail, und das muss nicht die neueste Einheit sein. Schlaegt
+  // der Detailabruf der tatsaechlich letzten Einheit fehl, beschriebe die
+  // Zeile sonst eine aeltere als "letzte" — acht Zeichen gegen eine falsche
+  // Zuordnung sind ein guter Tausch.
+  const kennung = [datum, titel].filter(Boolean).join(", ");
+  return `- Zonen letzte Einheit${kennung ? ` (${kennung})` : ""}: ${teile.join(", ")} Min, ${anteil}% locker`;
+}

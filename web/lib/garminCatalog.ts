@@ -38,7 +38,7 @@
 //
 // Diese Datei enthält ausschliesslich Daten: keine Logik, keine Netzwerkaufrufe.
 
-export type KatalogStatus = "eingebunden" | "teilweise" | "offen" | "mutierend";
+export type KatalogStatus = "eingebunden" | "teilweise" | "offen" | "verzichtet" | "mutierend";
 
 export type KatalogEintrag = {
   /** Name der Abfrage im MCP — stabiler Bezeichner. */
@@ -54,10 +54,20 @@ export type KatalogEintrag = {
   http: "GET" | "POST" | "PUT" | "DELETE";
   parameter: string[];
   /**
-   * eingebunden = zentraler Wert wird gespeichert UND erreicht den Coach.
-   * teilweise   = läuft, aber der Wert erreicht den Coach nicht (nur gespeichert / nur live /
-   *               nur bei der Plan-Erstellung) oder ein wesentlicher zweiter Wert fehlt.
-   * offen       = wir rufen die Abfrage gar nicht auf.
+   * eingebunden = der Wert erreicht den Coach. Entweder gespeichert und im Kontext,
+   *               oder gezielt über das Live-Werkzeug abrufbar (lib/liveGarminTool.ts)
+   *               — beides zählt, weil beides heisst: der Coach kommt an die Zahl
+   *               heran, wenn sie gebraucht wird.
+   * teilweise   = läuft, aber ein wesentlicher Teil der Antwort bleibt ungenutzt oder
+   *               erreicht nur einen Nebenpfad (z.B. nur die Plan-Erstellung).
+   * offen       = wir rufen die Abfrage gar nicht auf, obwohl sich das lohnen würde.
+   * verzichtet  = wir rufen sie bewusst NICHT auf. Der Unterschied zu "offen" ist
+   *               wichtig: offen ist unerledigt, verzichtet ist entschieden. Die
+   *               Begründung steht in `luecke`. Fast immer einer von drei Gründen:
+   *               kein Nutzen für einen Ausdauercoach (Golf, Abzeichen), redundant zu
+   *               einer Abfrage, die wir ohnehin machen, oder das Rate-Limit von
+   *               Garmins inoffizieller Schnittstelle ist zu knapp, um sie
+   *               regelmässig mitlaufen zu lassen.
    * mutierend   = verändert Daten in Garmins Konto; wird von der Admin-Seite nie aufgerufen.
    */
   status: KatalogStatus;
@@ -90,7 +100,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "lib/garminConnect.ts:308 (Sync, 90 Tage Rückblick, SDK-intern über sdk.activities.listAll) -> Tabelle activities; im Coach-Kontext lib/coach.ts:544; live über die Kategorie recent_activities (lib/liveGarminTool.ts:214). Identischer Aufruf wie get_activities_by_date — im MCP nur ein bequemerer Zweitname mit Tageszahl statt Datumsbereich.",
     luecke:
-      "Übernommen werden nur Titel, Typ, Distanz, Dauer und Datum (lib/garminConnect.ts:310-334). Startuhrzeit, Max-Puls, Kalorien, Höhenmeter, Trittfrequenz und Trainingseffekt aus derselben Antwort werden verworfen.",
+      "Weitgehend geschlossen: Startuhrzeit, Max-Puls, Kalorien, Hoehenmeter, Trittfrequenz und Trainingseffekt holt jetzt lib/garminActivityDetail.ts einmalig pro Einheit nach (get_activity). Die Listenantwort selbst liefert weiterhin nur Titel, Typ, Distanz, Dauer und Datum.",
   },
   {
     id: "get_activities_by_date",
@@ -116,10 +126,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activitylist-service/activities/search/activities?start={start}&limit={limit}&activityType={activitytype}",
     http: "GET",
     parameter: ["start", "limit", "activitytype"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts history() — Live-Kategorie `history`, blaettert mit `start` in 20er-Schritten",
     luecke:
-      "Wir blättern nie über das 90-Tage-Fenster hinaus. Alles, was der Athlet vor mehr als 90 Tagen trainiert hat, ist für den Coach nicht vorhanden. Bleibt bewusst auf 'offen', obwohl unser Sync dieselbe URL trifft: es geht hier um eine Fähigkeit (Historie ohne Datumsgrenze), die wir tatsächlich nicht haben — anders als bei get_last_activity, wo nur der sparsamere Aufrufweg fehlt.",
+      "Bewusst nur auf Nachfrage und bewusst blaetternd: eine komplette Jahreshistorie in die Datenbank zu ziehen waeren Hunderte Anfragen an eine inoffizielle Schnittstelle, fuer eine Frage, die selten kommt. Der regulaere Sync bleibt bei 90 Tagen.",
   },
   {
     id: "get_activities_fordate",
@@ -130,10 +141,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/mobile-gateway/heartRate/forDate/{fordate}",
     http: "GET",
     parameter: ["fordate"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Weder die Tages-Herzfrequenzkurve noch die Erholung nach einer Einheit werden bei uns ausgewertet.",
+      "Redundant: get_activities_by_date deckt denselben Fall mit einem frei waehlbaren Bereich ab und wird bereits synchronisiert. Ein zweiter Endpunkt fuer denselben Wert kostet nur Rate-Limit.",
   },
   {
     id: "get_last_activity",
@@ -144,11 +155,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activitylist-service/activities/search/activities?start=0&limit=1",
     http: "GET",
     parameter: [],
-    status: "teilweise",
+    status: "verzichtet",
     verwendetIn:
       "Inhaltlich abgedeckt: die letzte Einheit nehmen wir aus der bereits synchronisierten Liste (lib/liveGarminTool.ts:214, Kategorie recent_activities). Dieselbe URL wie der Sync (lib/garminConnect.ts:308), nur mit start=0&limit=1 statt Datumsbereich.",
     luecke:
-      "Der sparsame Einzelabruf selbst wird nicht genutzt. Relevant nur, wenn einmal wirklich nur die letzte Einheit gebraucht wird, ohne den ganzen Zeitraum zu laden.",
+      "Redundant: die neueste Einheit ist der erste Eintrag der ohnehin geholten Liste (get_activities). Das Live-Werkzeug waehlt sie ueber waehleAktivitaet() genau so aus.",
   },
   {
     id: "count_activities",
@@ -159,9 +170,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activitylist-service/activities/count",
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Wird nirgends abgefragt.",
+    luecke:
+      "Eine reine Zaehlung ohne Trainingsaussage — die Anzahl erfasster Einheiten steht bereits im Coach-Kontext.",
   },
   {
     id: "get_activity_types",
@@ -172,10 +184,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/activityTypes",
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Für Uhr-Workouts holen wir Garmins Sportart-IDs über einen anderen Endpunkt (lib/garminSportTypes.ts:84, SDK-intern). Die Aktivitäts-Typenliste selbst nutzen wir nicht — unsere Zuordnung deutscher/englischer Sportartnamen (lib/trainingLoad.ts) ist von Hand gepflegt.",
+      "Stammdaten-Liste ohne Athletenbezug. Die Sportart-Zuordnung laeuft ueber classifySport (lib/trainingLoad.ts) und die Sportarten-IDs fuer den Uhr-Push ueber lib/garminSportTypes.ts, das Garmins eigene Liste bereits zur Laufzeit abfragt.",
   },
   {
     id: "get_full_export",
@@ -186,11 +198,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: null,
     http: "GET",
     parameter: ["days"],
-    status: "teilweise",
+    status: "verzichtet",
     verwendetIn:
       "Dieselben Bausteine holen wir einzeln: lib/garminMetrics.ts (Trainingsstatus, Readiness, Prognosen) und lib/garminConnect.ts (Schlaf, HRV, Stress, Body Battery)",
     luecke:
-      "Kein eigener Pfad — das MCP ruft acht Methoden nacheinander auf. Ein gebündelter Abruf existiert bei uns nicht und wäre gegen die inoffizielle Schnittstelle auch riskanter als die verteilten Einzelabrufe.",
+      "Ein Voll-Export ist ein Datenumzug, kein Coaching-Wert. Die einzelnen Bausteine (Aktivitaeten, Schlaf, HRV, Kennzahlen) holen wir gezielt; alles auf einmal zu ziehen wuerde das Rate-Limit fuer nichts aufbrauchen.",
   },
 
   // ------------------------------------------------------------------
@@ -205,11 +217,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/{activity_id}",
     http: "GET",
     parameter: ["activity_id"],
-    status: "teilweise",
+    status: "eingebunden",
     verwendetIn:
-      "lib/garminConnect.ts:357-359 (SDK-intern) — aber nur für die 5 neuesten Einheiten (ACTIVITY_DETAIL_LIMIT, lib/garminConnect.ts:285) und daraus nur summaryDTO.averageHR",
+      "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Einheit-Uebersicht\": Maximalpuls, Kalorien, Hoehenmeter, Trittfrequenz, Trainingseffekt, genaue Startzeit); ausserdem lib/garminConnect.ts syncGarminActivities fuer den fehlenden OE-Puls der 5 neuesten Einheiten",
     luecke:
-      "Maximalpuls, Kalorien, Höhenmeter, Trittfrequenz, Trainingseffekt und die genaue Startuhrzeit bleiben ungelesen. Ältere Einheiten als die 5 neuesten werden nie im Detail geholt und haben deshalb dauerhaft keinen Puls.",
+      "Wird GENAU EINMAL pro Einheit geholt und danach nie wieder (activities.garminDetailAt merkt sich den Versuch) — die Werte aendern sich nach dem Training nicht mehr. Im Chat-Kontext steht davon bewusst nur die Zonen-Zeile; alles Uebrige liegt in der Datenbank und im Live-Werkzeug.",
   },
   {
     id: "get_activity_details",
@@ -220,10 +232,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/{activity_id}/details?maxChartSize={maxchart}&maxPolylineSize={maxpoly}",
     http: "GET",
     parameter: ["activity_id", "maxchart", "maxpoly"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts activityStream() — Live-Kategorie `activity_stream`",
     luecke:
-      "Die grösste inhaltliche Lücke im Einheits-Detail: Pulsdrift, Tempoverlauf und Höhenprofil sind für den Coach nicht sichtbar. Achtung, die Antwort ist gross — nur gezielt für eine einzelne Einheit sinnvoll.",
+      "Bewusst NICHT synchronisiert: die Sekunden-Zeitreihe hat je nach Laenge Tausende Messpunkte und darf nie unverdichtet in einen Prompt. Das Werkzeug rechnet sie auf zehn Abschnitte herunter (Puls, Tempo, Hoehe je Abschnitt) — das beantwortet die eigentliche Frage, ohne den Kontext zu sprengen.",
   },
   {
     id: "get_activity_splits",
@@ -234,10 +247,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/{activity_id}/splits",
     http: "GET",
     parameter: ["activity_id"],
-    status: "teilweise",
-    verwendetIn: "lib/liveGarminTool.ts:136 — Kategorie activity_splits des Coach-Werkzeugs",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Runden\") -> activities.garminDetail.runden; zusaetzlich live ueber die Kategorie activity_splits (lib/liveGarminTool.ts)",
     luecke:
-      "Nur live im Gespräch und nur, wenn das Modell von sich aus danach fragt. Nichts wird gespeichert — ein Soll-Ist-Vergleich der Intervalle über Wochen ist damit nicht möglich.",
+      "Gespeichert werden hoechstens 60 Runden pro Einheit (MAX_RUNDEN) — genug fuer jede Intervall-Einheit, deckelt aber die Groesse der jsonb-Spalte bei Autolap ueber einen Ultra.",
   },
   {
     id: "get_activity_typed_splits",
@@ -248,10 +262,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/{activity_id}/typedsplits",
     http: "GET",
     parameter: ["activity_id"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Wäre der präziseste Abgleich für die von uns auf die Uhr gepushten Workouts (lib/garminWorkouts.ts) — wird bisher nicht abgerufen.",
+      "Redundant zu den beiden Abfragen, die wir schon machen: die einzelnen Runden kommen aus get_activity_splits (gespeichert), die Gruppierung nach Typ aus get_activity_split_summaries (Live-Kategorie activity_extra). Ein dritter Abruf derselben Einheit waere nur zusaetzliche Last auf einer inoffiziellen Schnittstelle.",
   },
   {
     id: "get_activity_split_summaries",
@@ -262,9 +276,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/{activity_id}/split_summaries",
     http: "GET",
     parameter: ["activity_id"],
-    status: "offen",
-    verwendetIn: null,
-    luecke: "Wird nicht abgerufen.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts activityExtra() — Live-Kategorie `activity_extra`",
+    luecke:
+      "Nur auf Nachfrage, nicht gespeichert: die Einzelrunden liegen ohnehin in activities.garminDetail, die Zusammenfassung ist daraus meist ableitbar.",
   },
   {
     id: "get_activity_hr_in_timezones",
@@ -275,10 +291,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/{activity_id}/hrTimeInZones",
     http: "GET",
     parameter: ["activity_id"],
-    status: "teilweise",
-    verwendetIn: "lib/liveGarminTool.ts:162 — Kategorie activity_zones des Coach-Werkzeugs",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Herzfrequenzzonen\") -> activities.garminDetail.zonenMinuten; im Coach-Kontext als EINE Zeile fuer die letzte Einheit (lib/coach.ts zonenZeile -> lib/garminActivityDetail.ts renderZonenZeile); zusaetzlich live ueber activity_zones",
     luecke:
-      "Nur live abrufbar, nie gespeichert. Eine Auswertung über die Woche ('wie viel Prozent lagen im lockeren Bereich') ist damit nicht möglich.",
+      "Im Kontext steht nur die letzte Einheit mit dem Anteil im lockeren Bereich. Eine 80/20-Auswertung ueber Wochen ist mit den gespeicherten Daten moeglich, aber noch nirgends gerendert (waere ein Panel auf /analytics).",
   },
   {
     id: "get_activity_power_in_timezones",
@@ -289,10 +306,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/{activity_id}/powerTimeInZones",
     http: "GET",
     parameter: ["activity_id"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Leistungszonen\") — nur bei Rad-Einheiten UND bekannter FTP",
     luecke:
-      "Wir kennen die FTP (lib/garminMetrics.ts:376) und pushen Watt-Ziele auf die Uhr, können aber nicht prüfen, ob sie eingehalten wurden.",
+      "Bewusst an zwei Bedingungen geknuepft (istRadEinheit + ftpBekannt): ohne Leistungsmesser antwortet Garmin leer, und jede leere Antwort kostet trotzdem eine Anfrage. Fuer Laufleistung (Stryd) gibt es diesen Endpunkt nicht.",
   },
   {
     id: "get_activity_weather",
@@ -303,10 +321,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/{activity_id}/weather",
     http: "GET",
     parameter: ["activity_id"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Wetter\") -> activities.garminDetail.wetter",
     luecke:
-      "Ohne diesen Wert kann der Coach einen hitzebedingten Pulsanstieg nicht von echter Ermüdung unterscheiden.",
+      "Gespeichert, aber bewusst nicht im Chat-Kontext gerendert — Temperatur und Wind erklaeren einen hohen Puls nur im Einzelfall. Der Coach kommt ueber die Datenbank daran, wenn eine Einheit auffaellig war. Einheiten-Falle abgefangen: Garmin liefert die Temperatur in der Kontoeinheit, Werte ueber 45 werden als Fahrenheit umgerechnet.",
   },
   {
     id: "get_activity_gear",
@@ -317,9 +336,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/gear-service/gear/filterGear?activityId={activity_id}",
     http: "GET",
     parameter: ["activity_id"],
-    status: "offen",
-    verwendetIn: null,
-    luecke: "Ausrüstung ist bei uns durchgängig kein Thema — siehe auch get_gear und get_gear_stats.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts activityExtra() — Live-Kategorie `activity_extra`",
+    luecke:
+      "Nur auf Nachfrage. Der fuer die Verletzungspraevention entscheidende Wert ist nicht 'welcher Schuh war das', sondern der Kilometerstand pro Schuh — der kommt aus dem Wochenblock (get_gear_stats).",
   },
   {
     id: "get_activity_exercise_sets",
@@ -330,10 +351,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activity-service/activity/{activity_id}/exerciseSets",
     http: "GET",
     parameter: ["activity_id"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Kraftsaetze\") -> activities.garminDetail.kraftSaetze — nur bei Kraft-Einheiten (istKraftEinheit)",
     luecke:
-      "Wir pushen Krafteinheiten auf die Uhr (lib/garminWorkouts.ts), lesen aber nie, was tatsächlich gemacht wurde. Eine Progression im Kraftbereich kann der Coach dadurch nicht begleiten.",
+      "Gespeichert, im Chat-Kontext aber nicht gerendert (eine Satz-Liste waere bei jeder Nachricht zu teuer). Zwei Fallen sind abgefangen: Gewichte kommen in Gramm (ueber 500 wird durch 1000 geteilt), und REST-Saetze werden verworfen, sonst besteht die Liste zur Haelfte aus Pausen.",
   },
 
   // ------------------------------------------------------------------
@@ -484,11 +506,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/metrics-service/metrics/trainingreadiness/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "teilweise",
+    status: "eingebunden",
     verwendetIn:
-      "lib/garminMetrics.ts:308-318 -> garmin_metrics.payload; Coach-Kontext lib/garminMetrics.ts:678-681 (Jetzt-Block); Live-Kategorie readiness; Oberfläche components/GarminPanel.tsx:176",
+      "lib/garminMetrics.ts fetchGarminSnapshot -> garmin_metrics.payload; Coach-Kontext ueber renderGarminAktuell (fluechtiger <jetzt>-Block, inkl. Garmins eigener Begruendung); Live-Kategorie readiness; Oberflaeche components/GarminPanel.tsx",
     luecke:
-      "Garmins eigene Begründung (readinessFeedback, lib/garminMetrics.ts:313) steht NICHT im Coach-Kontext — nur im Dashboard-Panel und im Live-Werkzeug. Genau dieser Satz wäre aber der Grund, den der Coach weitergeben könnte.",
+      "Score, Stufe, Erholungszeit UND Garmins Begruendung (readinessFeedback) erreichen den Coach jetzt. Sie stehen bewusst im fluechtigen Teil hinter allen Cache-Breakpoints: die Erholungszeit zaehlt herunter, im gecachten Prefix wuerde sie den gesamten Kontext bei jeder neuen Minute entwerten.",
   },
   {
     id: "get_morning_training_readiness",
@@ -528,10 +550,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/metrics-service/metrics/racepredictions/daily/{displayName}?fromCalendarDate={startdate}&toCalendarDate={enddate}",
     http: "GET",
     parameter: ["displayName", "startdate", "enddate"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Im MCP-Server selbst nicht implementiert (server.py kennt keine Funktion dieses Namens); der Bereichs-Pfad ist aber in der Bibliothek belegt. Bei uns wächst seit Migration 0026 ohnehin ein eigener Tagesverlauf in garmin_metrics — der wird nur noch nirgends angezeigt (repo.getGarminSnapshots hat keinen Aufrufer).",
+      "KARTEILEICHE: existiert in server.py gar nicht (nur im JSON-Abzug). Der aktuelle Stand kommt aus get_race_predictions; einen Verlauf koennten wir ohnehin aus unseren eigenen taeglichen Schnappschuessen bauen (Tabelle garmin_metrics sammelt seit Migration 0026).",
   },
   {
     id: "get_lactate_threshold",
@@ -589,10 +611,13 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/metrics-service/metrics/runningtolerance/stats?startDate={startdate}&endDate={enddate}&aggregation={aggregation}",
     http: "GET",
     parameter: ["startdate", "enddate", "aggregation"],
-    status: "offen",
-    verwendetIn: null,
+    // "teilweise": abgerufen und gespeichert, aber bewusst NICHT angezeigt,
+    // solange die Einheit nicht belegt ist. Siehe luecke.
+    status: "teilweise",
+    verwendetIn:
+      "lib/garminMetrics.ts fetchGarminSnapshot (Tages-Schnappschuss, max. alle 20 Min) -> garmin_metrics.payload.runningToleranceKm / runningToleranceAktuellKm / runningToleranceRoh; sichtbar NUR auf /admin",
     luecke:
-      "Wäre die direkteste Ergänzung zu unserer eigenen Überlastungsprüfung (lib/overload.ts) — Garmin rechnet sie auf den Rohdaten der Uhr, wir nur auf dem, was synchronisiert wurde.",
+      "DIE EINHEIT IST NICHT BELEGT. Der Endpunkt ist undokumentiert und die Feldnamen sind geraten; frueher standen sogar last-benannte Kandidaten (optimalLoad, maxLoad, currentLoad) in der Liste, deren Treffer als 'km/Woche' gerendert worden waeren. Ein FALSCHER Treffer bleibt dabei unsichtbar, weil die ohneWert-Diagnose nur bei null Treffern anschlaegt. Deshalb: nur noch distanz-benannte Kandidaten, die tatsaechlichen Antwort-Schluessel werden IMMER in runningToleranceRoh festgehalten, und der Wert steht weder im Coach-Kontext noch auf /analytics. Sobald der richtige Feldname aus der /admin-Diagnose belegt ist, gehoert er in renderGarminAktuell (den fluechtigen Teil) — der gelaufene Wochenumfang aendert sich im Tagesverlauf und wuerde im gecachten Prefix den Cache entwerten.",
   },
   {
     id: "get_max_metrics",
@@ -650,7 +675,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "lib/garminMetrics.ts:425-433 -> garmin_metrics.payload.personalRecords; Live-Kategorie records (lib/liveGarminTool.ts:307-319); Oberfläche components/GarminPanel.tsx:149",
     luecke:
-      "Faktisch leer: der typeLabel-Filter (lib/garminMetrics.ts:431) lässt bei beiden echten Konten alles durchfallen. Im Coach-Kontext wird die Liste ohnehin nicht gerendert, und der Live-Zweig trägt einen offenen Einheiten-Fehler im Kommentar.",
+      "Unveraendert offen: bei beiden echten Konten fehlt das Typ-Label, und ohne das ist die EINHEIT des Werts nicht bestimmbar (Sekunden bei Zeitrekorden, Meter bei Distanzrekorden). Deshalb bleibt die Liste bewusst leer statt eine Distanz als Uhrzeit anzuzeigen. Die tatsaechlichen Schluessel der Antwort stehen in der /admin-Diagnose unter ohneWert — daraus ist der richtige Feldname eine Zeile Arbeit statt eine Rateaufgabe.",
   },
   {
     id: "get_progress_summary_between_dates",
@@ -661,10 +686,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/fitnessstats-service/activity?startDate={startdate}&endDate={enddate}&aggregation=lifetime&groupByParentActivityType={bool}&metric={metric}",
     http: "GET",
     parameter: ["startdate", "enddate", "metric", "groupbyactivities"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts progress() — Live-Kategorie `progress` (Default 28 Tage)",
     luecke:
-      "Wir rechnen Wochensummen selbst aus den synchronisierten Einheiten (lib/coach.ts). Garmins Summen umfassen aber auch alles, was älter ist als unser 90-Tage-Fenster.",
+      "Nur auf Nachfrage. Unsere eigene Auswertung (CTL/ATL/TSB, Wochensummen, /analytics) beantwortet dieselbe Frage aus den synchronisierten Einheiten — Garmins Version ist der Gegencheck, nicht die Grundlage.",
   },
 
   // ------------------------------------------------------------------
@@ -715,10 +741,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/userstats-service/wellness/daily/{displayName}?fromDate={cdate}&untilDate={cdate}&metricId=60",
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts, Kategorie resting_heart_rate MIT Parameter `days` — liefert dann Garmins Ruhepuls fuer einen ganzen Zeitraum in EINER Anfrage",
     luecke:
-      "Wird nicht abgerufen. Wir nehmen Garmins Ruhepuls aus der Tagesübersicht (lib/garminMetrics.ts, überschreibt unsere Näherung in lib/garminConnect.ts:555-559) — das ist derselbe Wert, aber immer nur für EINEN Tag. Dieser Endpunkt kann einen ganzen Zeitraum am Stück liefern und wäre damit der sauberste Weg zu einer echten Ruhepuls-Baseline, die wir heute selbst aus einzelnen Tageswerten zusammenrechnen.",
+      "Damit ist die im Katalog beschriebene Luecke geschlossen: eine echte Ruhepuls-Baseline musste bisher aus einzelnen gespeicherten Tageswerten zusammengerechnet werden und reichte nur so weit zurueck, wie synchronisiert wurde. Ohne `days` bleibt es beim Tageswert aus der Tagesuebersicht.",
   },
   {
     id: "get_heart_rates",
@@ -729,11 +756,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/wellness-service/wellness/dailyHeartRate/{displayName}?date={cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "teilweise",
+    status: "eingebunden",
     verwendetIn:
-      "Nur mittelbar: unser Sync leitet aus dieser Zeitreihe das Tagesminimum als Ruhepuls-Näherung ab (lib/garminConnect.ts:493-494, SDK-intern) — Garmins eigener Wert aus der Tagesübersicht überschreibt sie danach (lib/garminConnect.ts:555-559). Live-Kategorie resting_heart_rate.",
+      "lib/liveGarminTool.ts dayDetail() — Live-Kategorie `day_detail` (Ruhepuls, Tagesminimum, Tagesmaximum)",
     luecke:
-      "Die Kurve selbst wird nie gespeichert. Damit ist die Erholung nach einer Einheit (wie schnell fällt der Puls) für den Coach unsichtbar, obwohl die Daten bei jedem Sync durch die Hände laufen.",
+      "Die Minuten-Zeitreihe wird bewusst nicht gespeichert: sie ist gross, aendert sich nie mehr und beantwortet fuer sich genommen keine Trainingsfrage. Der Ruhepuls des Tages kommt ohnehin aus der Tagesuebersicht in health_metrics.",
   },
   {
     id: "get_hrv",
@@ -772,11 +799,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/wellness-service/wellness/dailyStress/{cdate}",
     http: "GET",
     parameter: ["date"],
-    status: "teilweise",
+    status: "eingebunden",
     verwendetIn:
-      "Tages-Durchschnitt aus der Tagesübersicht (lib/garminMetrics.ts:409), Live-Kategorie stress (lib/liveGarminTool.ts:194, SDK-intern) und Oberfläche components/GarminPanel.tsx:146 (/analytics, Dashboard)",
+      "lib/garminMetrics.ts fetchGarminSnapshot (Tages-Schnappschuss, max. alle 20 Min) -> garmin_metrics.payload.averageStress; Live-Kategorie stress; Oberflaeche components/GarminPanel.tsx",
     luecke:
-      "Der Tages-Durchschnitt erreicht den Chat-Coach NICHT (lib/garminMetrics.ts:530 läuft nur bei der Plan-Erstellung — im Chat bewusst weggelassen, weil Tageszähler sich im Minutentakt ändern und den Prompt-Cache entwerten würden). Die Stresskurve selbst wird nie gespeichert — Erholungsphasen über den Tag sind unsichtbar.",
+      "Nur der Tagesdurchschnitt wird gespeichert. Im Chat-Kontext faellt er weg (Tageszaehler-Gruppe) — er waechst ueber den Tag und wuerde den Prompt-Cache bei jeder Nachricht entwerten. Der Wochentrend kommt stattdessen aus get_weekly_stress.",
   },
   {
     id: "get_stress_data",
@@ -789,7 +816,8 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     parameter: ["cdate"],
     status: "teilweise",
     verwendetIn: "Identischer Endpunkt wie get_stress — siehe dort",
-    luecke: "Siehe get_stress: nur der Tages-Durchschnitt, und der nicht im Chat.",
+    luecke:
+      "Die Minuten-Serie erreicht den Coach nur ueber die Live-Kategorie stress, sie wird nicht gespeichert. Fuer die Ueberlastungspruefung reicht der Tagesdurchschnitt plus der Wochentrend aus dem Wochenblock.",
   },
   {
     id: "get_all_day_stress",
@@ -802,7 +830,8 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     parameter: ["cdate"],
     status: "teilweise",
     verwendetIn: "Identischer Endpunkt wie get_stress — siehe dort",
-    luecke: "Siehe get_stress.",
+    luecke:
+      "Wie get_stress_data: nur live abrufbar, nicht gespeichert. Der fuer die Steuerung relevante Teil (Tagesschnitt, Wochentrend) liegt in garmin_metrics.",
   },
   {
     id: "get_weekly_stress",
@@ -813,9 +842,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/usersummary-service/stats/stress/weekly/{end}/{weeks}",
     http: "GET",
     parameter: ["end", "weeks"],
-    status: "offen",
-    verwendetIn: null,
-    luecke: "Wird nicht abgerufen; ein Stress-Trend über Wochen existiert bei uns nicht.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.stressWochen (4 Wochen in EINER Anfrage)",
+    luecke:
+      "Im Chat-Kontext nicht gerendert — ein Stress-Wochentrend ist ein Hintergrundwert, keine Zahl, die in jeder Nachricht mitgehen muss. Sichtbar auf /admin, abrufbar ueber die Diagnose.",
   },
   {
     id: "get_body_battery",
@@ -841,10 +872,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/wellness-service/wellness/bodyBattery/events/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts dayDetail() — Live-Kategorie `day_detail`",
     luecke:
-      "Wird nicht abgerufen. Damit kann der Coach nicht unterscheiden, ob ein leerer Akku vom Training oder vom Alltag kommt.",
+      "Nur auf Nachfrage. Der Body-Battery-Stand selbst wird taeglich gespeichert (health_metrics.bodyBattery); die einzelnen Ereignisse erklaeren ihn, ohne den Wert zu aendern.",
   },
   {
     id: "get_respiration_data",
@@ -855,10 +887,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/wellness-service/wellness/daily/respiration/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "teilweise",
-    verwendetIn: "lib/garminMetrics.ts:418-419 -> garmin_metrics.payload.respirationAvg; Live-Kategorie all",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminMetrics.ts fetchGarminSnapshot (Tages-Schnappschuss, max. alle 20 Min) -> garmin_metrics.payload.respirationAvg; Coach-Kontext lib/garminMetrics.ts renderGarminSnapshot (stabiler Block, gerundet)",
     luecke:
-      "Erreicht den Chat-Coach nicht (lib/garminMetrics.ts:531 läuft nur bei der Plan-Erstellung) und ist in keiner Oberfläche sichtbar. Als Infekt-Frühwarnung wäre gerade der Nachtwert im Morgengruss sinnvoll.",
+      "Erreicht seit dem Ausbau auch den Chat-Coach — vorher stand der Wert in der Tageszaehler-Gruppe, die im Kompaktmodus komplett wegfaellt, und war damit nur bei der Plan-Erstellung sichtbar. Das war falsch einsortiert: eine erhoehte Atemfrequenz ist eine anerkannte Infekt-Fruehwarnung und damit ein GESPRAECHS-Wert. Gerendert wird nur der Tagesschnitt, nicht die Nacht-Kurve.",
   },
   {
     id: "get_spo2_data",
@@ -869,9 +902,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/wellness-service/wellness/daily/spo2/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "teilweise",
-    verwendetIn: "lib/garminMetrics.ts:420-421 -> garmin_metrics.payload.spo2Avg; Live-Kategorie all",
-    luecke: "Wie bei der Atemfrequenz: nur bei der Plan-Erstellung im Kontext, in keiner Oberfläche sichtbar.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminMetrics.ts fetchGarminSnapshot (Tages-Schnappschuss, max. alle 20 Min) -> garmin_metrics.payload.spo2Avg; Coach-Kontext lib/garminMetrics.ts renderGarminSnapshot (stabiler Block, gerundet)",
+    luecke:
+      "Wie bei der Atemfrequenz: der Nachtdurchschnitt erreicht jetzt den Chat-Coach. Der Minuten-Verlauf und die Tiefstwerte bleiben ungenutzt — fuer Hoehentraining waeren sie interessant, fuer den Normalfall nicht.",
   },
 
   // ------------------------------------------------------------------
@@ -893,7 +928,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "Tagessumme aus der Tagesübersicht (lib/garminMetrics.ts:400) -> garmin_metrics.payload.steps; Oberfläche components/GarminPanel.tsx:144 (/analytics, Dashboard)",
     luecke:
-      "Nur die Tagessumme, kein Verlauf über den Tag — dieser Endpunkt selbst wird nicht abgerufen. Im Chat-Kontext fehlt auch die Summe (lib/garminMetrics.ts:527-533 läuft nur bei der Plan-Erstellung, bewusst wegen des Prompt-Caches).",
+      "Nur die Tagessumme (aus der Tagesuebersicht); die Intraday-Serie wird nicht abgerufen. Der fuer die Alltagsbelastung entscheidende Teil kommt jetzt aus get_daily_steps: 14 Tage in EINER Anfrage im Wochenblock.",
   },
   {
     id: "get_daily_steps",
@@ -904,9 +939,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/usersummary-service/stats/steps/daily/{start}/{end}",
     http: "GET",
     parameter: ["start", "end"],
-    status: "offen",
-    verwendetIn: null,
-    luecke: "Wird nicht abgerufen — die Alltagsbelastung fliesst nirgends in die Überlastungsprüfung ein.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.schritte (14 Tage in EINER Anfrage)",
+    luecke:
+      "Im Chat-Kontext nicht gerendert. Die Alltagsbewegung ist ein Hintergrundwert fuer die Gesamtbelastung — sichtbar auf /admin, in den Prompt gehoert sie nicht.",
   },
   {
     id: "get_weekly_steps",
@@ -917,9 +954,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/usersummary-service/stats/steps/weekly/{end}/{weeks}",
     http: "GET",
     parameter: ["end", "weeks"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Wird nicht abgerufen.",
+    luecke:
+      "Redundant: get_daily_steps liefert 14 Tage in einer Anfrage, daraus sind Wochensummen ohne weiteren Abruf ableitbar.",
   },
   {
     id: "get_floors",
@@ -930,11 +968,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/wellness-service/wellness/floorsChartData/daily/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "teilweise",
+    status: "verzichtet",
     verwendetIn:
       "Der Tageswert wird bereits aus der Tagesübersicht mitgespeichert: lib/garminMetrics.ts:401 -> garmin_metrics.payload.floors",
     luecke:
-      "KARTEILEICHE: dieser Wert hat null Leser im ganzen Repo — er steht in keinem Kontext, keiner Oberfläche und keinem Werkzeug. Entweder einbinden oder beim Abruf weglassen.",
+      "Bewusst nicht angezeigt: Stockwerke im Alltag sagen zur Trainingssteuerung nichts, was Hoehenmeter und Belastung nicht besser sagen. Der Tageswert faellt beim ohnehin noetigen Tagesuebersichts-Abruf nebenbei mit an (garmin_metrics.payload.floors) — ein eigener Endpunkt-Aufruf waere reine Rate-Limit-Verschwendung.",
   },
   {
     id: "get_intensity_minutes_data",
@@ -945,11 +983,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/wellness-service/wellness/daily/im/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "teilweise",
+    status: "eingebunden",
     verwendetIn:
-      "lib/garminMetrics.ts:410-413 -> garmin_metrics.payload.intensityMinutes; Live-Kategorie all; Oberfläche components/GarminPanel.tsx:145 (/analytics, Dashboard)",
+      "lib/garminMetrics.ts fetchGarminSnapshot (Tages-Schnappschuss, max. alle 20 Min) -> garmin_metrics.payload.intensityMinutes; Oberflaeche components/GarminPanel.tsx",
     luecke:
-      "Erreicht den Chat-Coach nicht (lib/garminMetrics.ts:529 läuft nur bei der Plan-Erstellung — im Chat bewusst weggelassen wegen des Prompt-Caches). Der eigene Endpunkt wird nie aufgerufen; der Wert stammt aus der Tagesübersicht.",
+      "Nur die Tagessumme, kein Verlauf. Im Chat-Kontext faellt sie weg (Tageszaehler) — sie waechst ueber den Tag und wuerde den Prompt-Cache entwerten. Garmins Doppelzaehlung kraeftiger Minuten ist beruecksichtigt.",
   },
   {
     id: "get_weekly_intensity_minutes",
@@ -960,9 +998,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/usersummary-service/stats/im/weekly/{start}/{end}",
     http: "GET",
     parameter: ["start", "end"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Wird nicht abgerufen — Garmins eigenes Wochenziel kennt unser Coach nicht.",
+    luecke:
+      "Redundant: der Tageswert kommt bereits aus der Tagesuebersicht, und die Wochenleistung rechnen wir aus den synchronisierten Einheiten selbst (Wochensummen, CTL/ATL).",
   },
   {
     id: "get_all_day_events",
@@ -973,10 +1012,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/wellness-service/wellness/dailyEvents?calendarDate={cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts dayDetail() — Live-Kategorie `day_detail`",
     luecke:
-      "Wird nicht abgerufen. Ein Athlet, der viel unaufgezeichnet unterwegs ist, wirkt in unserer Trainingslast erholter als er ist.",
+      "Nur auf Nachfrage und nur als Anzahl. Die einzelnen Ereignisse einzeln auszuwerten waere ohne belegte Feldbedeutungen Raten.",
   },
   {
     id: "get_user_summary",
@@ -1016,10 +1056,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: null,
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Kein eigener Pfad — die Bibliothek kombiniert zwei Aufrufe. Den Tagesteil holen wir bereits (get_user_summary), den Körperteil gar nicht: siehe get_body_composition.",
+      "Kein eigener Pfad — die Bibliothek kombiniert zwei Aufrufe, die wir beide einzeln machen: den Tagesteil ueber get_user_summary, das Gewicht ueber get_daily_weigh_ins. Ein kombinierter Abruf braechte keinen zusaetzlichen Wert.",
   },
 
   // ------------------------------------------------------------------
@@ -1034,10 +1074,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/weight-service/weight/dateRange?startDate={startdate}&endDate={enddate}",
     http: "GET",
     parameter: ["startdate", "enddate"],
-    status: "offen",
-    verwendetIn: null,
+    status: "teilweise",
+    verwendetIn:
+      "Das GEWICHT holen wir ueber den Schwesterendpunkt get_daily_weigh_ins (lib/garminMetrics.ts fetchGarminSnapshot (Tages-Schnappschuss, max. alle 20 Min)) und den 30-Tage-Trend ueber get_weigh_ins (lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock) — dieser Endpunkt selbst wird nicht gerufen.",
     luecke:
-      "WICHTIGSTE OFFENE LUECKE im Körperbereich: die Spalte health_metrics.weight_kg existiert und würde im Coach-Kontext gerendert (lib/coach.ts:321-326), wird von Garmin aber nie befüllt. Deshalb steht in allen Ernährungs-Prompts, das Gewicht sei unbekannt — obwohl Garmin es hat.",
+      "Die eigentliche Luecke ist geschlossen: health_metrics.weight_kg wird jetzt aus Garmin befuellt (lib/garminConnect.ts syncGarminForUser uebernimmt snapshot.weightKg), damit stimmen Kalorienbedarf, g/kg-Richtwerte und RED-S-Screening. Koerperfett, Muskelmasse und Wasseranteil bleiben ungenutzt — dafuer braucht es eine Koerperanalyse-Waage, die die wenigsten haben.",
   },
   {
     id: "add_body_composition",
@@ -1061,9 +1102,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/weight-service/weight/range/{startdate}/{enddate}?includeAll=true",
     http: "GET",
     parameter: ["startdate", "enddate"],
-    status: "offen",
-    verwendetIn: null,
-    luecke: "Wird nicht abgerufen — siehe get_body_composition, das Gewicht fehlt dem Coach komplett.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.gewichtsTrend (30 Tage in EINER Anfrage)",
+    luecke:
+      "Der Trend liegt in der Datenbank, im Chat-Kontext steht nur das zuletzt bekannte Gewicht (lib/coach.ts gewichtsZeile). Ein schnell fallendes Gewicht ist ein RED-S-Warnzeichen — eine automatische Pruefung darauf gibt es noch nicht.",
   },
   {
     id: "get_daily_weigh_ins",
@@ -1074,10 +1117,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/weight-service/weight/dayview/{cdate}?includeAll=true",
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminMetrics.ts fetchGarminSnapshot (Tages-Schnappschuss, max. alle 20 Min) -> garmin_metrics.payload.weightKg, von dort nach health_metrics.weight_kg (lib/garminConnect.ts syncGarminForUser); Coach-Kontext lib/coach.ts gewichtsZeile",
     luecke:
-      "Wäre der kleinste mögliche Eingriff, um health_metrics.weight_kg endlich zu füllen — ein Abruf pro Sync statt gar keiner.",
+      "Schliesst die groesste Einzelluecke im Koerperbereich: die Spalte health_metrics.weight_kg existierte seit Langem und wurde gerendert, aber von Garmin nie befuellt — deshalb behaupteten alle Ernaehrungs-Prompts, das Gewicht sei unbekannt. Plausibilitaetsgrenze 20-400 kg gegen Einheiten-Verwechslungen (Garmin liefert Gramm).",
   },
   {
     id: "add_weigh_in",
@@ -1138,9 +1182,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/bloodpressure-service/bloodpressure/range/{startdate}/{enddate}?includeAll=true",
     http: "GET",
     parameter: ["startdate", "enddate"],
-    status: "offen",
-    verwendetIn: null,
-    luecke: "Wird nicht abgerufen; bewusst niedrige Priorität, weil kaum jemand regelmässig misst.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts bloodPressure() — Live-Kategorie `blood_pressure`",
+    luecke:
+      "Nur auf Nachfrage: Blutdruck misst man mit einem separaten Geraet, die allerwenigsten Athleten haben dort Werte. Ein taeglicher Abruf waere fast immer leer und trotzdem eine Anfrage.",
   },
   {
     id: "set_blood_pressure",
@@ -1176,10 +1222,16 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/usersummary-service/usersummary/hydration/daily/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
-    verwendetIn: null,
+    // "teilweise" und nicht "eingebunden": der Wert erreicht nur die
+    // Nebenpfade (Plan-Erstellung, Ernaehrungspruefung), nie den Chat-Coach —
+    // und genau so ist "teilweise" oben definiert. Er wird abgerufen und
+    // gespeichert, aber im Kompaktmodus faellt die ganze Tageszaehler-Gruppe
+    // weg, und eine eigene Live-Kategorie gibt es nicht.
+    status: "teilweise",
+    verwendetIn:
+      "lib/garminMetrics.ts fetchGarminSnapshot (Tages-Schnappschuss, max. alle 20 Min) -> garmin_metrics.payload.hydrationMl / hydrationZielMl; Coach-Kontext lib/garminMetrics.ts renderGarminSnapshot (Tageszaehler-Gruppe, faellt im Chat weg); /analytics und /admin",
     luecke:
-      "Unser Ernährungsteil (lib/nutritionStore.ts) kennt Kalorien und Makros, aber keine Flüssigkeit — obwohl der Framework-Abschnitt zu Hydration ausdrücklich im Coach-Kontext steht.",
+      "Erreicht den CHAT-Coach nicht. Die Trinkmenge waechst ueber den Tag und wuerde im gecachten Prefix bei jedem Schluck saemtliche Tokens davor entwerten — deshalb steht sie bewusst in der Tageszaehler-Gruppe, die im Kompaktmodus wegfaellt. Wer sie im Gespraech braucht, braucht dafuer eine eigene Live-Kategorie (bisher nicht gebaut, weil die Frage selten kommt).",
   },
   {
     id: "add_hydration_data",
@@ -1203,10 +1255,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/lifestylelogging-service/dailyLog/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts nutritionLog() — Live-Kategorie `nutrition_log`",
     luecke:
-      "Wird nicht abgerufen. Subjektive Angaben sammeln wir stattdessen im Gespräch (memory_entries, activities.rpe/feeling).",
+      "Nur als Hinweis, ob ueberhaupt etwas protokolliert ist. Die Feldbedeutungen sind nicht belegt — sie zu deuten waere Raten.",
   },
   {
     id: "get_nutrition_daily_food_log",
@@ -1217,10 +1270,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/nutrition-service/food/logs/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts nutritionLog() — Live-Kategorie `nutrition_log`",
     luecke:
-      "Wird nicht abgerufen. Wir holen Cronometer-Daten stattdessen über Apple Health (lib/appleHealthPayload.ts) — über Garmin wäre es womöglich der direktere Weg.",
+      "Bewusst nur lesend und nur auf Nachfrage. Unsere Ernaehrungsbilanz (lib/nutritionStore.ts) speist sich aus Fotos, Chat und Cronometer; ein automatischer Abgleich waere eine zweite Wahrheit, die auseinanderlaufen kann.",
   },
   {
     id: "get_nutrition_daily_meals",
@@ -1231,9 +1285,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/nutrition-service/meals/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
-    verwendetIn: null,
-    luecke: "Wird nicht abgerufen; unser Ernährungsspeicher (lib/nutritionStore.ts) speist sich allein aus Foto, Chat und Apple Health.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts nutritionLog() — Live-Kategorie `nutrition_log`",
+    luecke:
+      "Wie der Food-Log: nur ein Blick hinueber, keine Quelle fuer unsere eigene Bilanz.",
   },
   {
     id: "get_nutrition_daily_settings",
@@ -1244,10 +1300,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/nutrition-service/settings/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Wird nicht abgerufen. Unsere Tagesziele leitet der Coach selbst ab (lib/nutritionStore.ts) — ein Abgleich mit Garmins Zielen findet nicht statt.",
+      "Redundant: unsere Tagesziele leitet der Coach selbst aus Training, Plan und Framework ab (lib/nutritionStore.ts) — sie haengen am Trainingstag, nicht an einer in Garmin hinterlegten Konstante.",
   },
 
   // ------------------------------------------------------------------
@@ -1262,9 +1318,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/periodichealth-service/menstrualcycle/dayview/{fordate}",
     http: "GET",
     parameter: ["fordate"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst nicht eingebunden — kein Anwendungsfall im aktuellen Nutzerkreis.",
+    luecke:
+      "Bewusst nicht eingebunden: besonders sensible Gesundheitsdaten ohne Bezug zu den Sportarten, die diese App abdeckt. Erst bauen, wenn eine Athletin es ausdruecklich will.",
   },
   {
     id: "get_menstrual_calendar_data",
@@ -1275,9 +1332,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/periodichealth-service/menstrualcycle/calendar/{startdate}/{enddate}",
     http: "GET",
     parameter: ["startdate", "enddate"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst nicht eingebunden.",
+    luecke:
+      "Wie get_menstrual_data_for_date: bewusst nicht eingebunden.",
   },
   {
     id: "get_pregnancy_summary",
@@ -1288,9 +1346,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/periodichealth-service/menstrualcycle/pregnancysnapshot",
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst nicht eingebunden.",
+    luecke:
+      "Bewusst nicht eingebunden: besonders sensible Gesundheitsdaten, fuer die es hier keinen Anwendungsfall gibt.",
   },
 
   // ------------------------------------------------------------------
@@ -1305,10 +1364,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/device-service/deviceregistration/devices",
     http: "GET",
     parameter: [],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.geraete",
     luecke:
-      "Würde ein echtes Problem lösen: heute können wir 'Uhr misst diesen Wert nicht' nicht von 'Abruf fehlgeschlagen' unterscheiden — genau daran haben sich in diesem Projekt mehrere Fehlersuchen aufgehalten.",
+      "Loest ein echtes Diagnoseproblem: bisher liess sich 'die Uhr misst das gar nicht' nicht von 'der Abruf ist fehlgeschlagen' unterscheiden — genau die Frage, die bei Hill Score, Endurance Score und HRV immer wieder aufkam. Sichtbar auf /admin, nicht im Coach-Kontext.",
   },
   {
     id: "get_primary_training_device",
@@ -1319,9 +1379,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/web-gateway/device-info/primary-training-device",
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Wird nicht abgerufen.",
+    luecke:
+      "Redundant zu get_device_last_used, das dieselbe Frage praktischer beantwortet (welche Uhr liefert die Daten). Bei einem Athleten mit einer Uhr — dem Normalfall — sagt beides dasselbe.",
   },
   {
     id: "get_device_last_used",
@@ -1332,10 +1393,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/device-service/deviceservice/mylastused",
     http: "GET",
     parameter: [],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.geraete (Feld zuletztGenutzt)",
     luecke:
-      "Wäre ein günstiger Gesundheitscheck für die Verbindungsseite: 'Uhr seit 3 Tagen nicht synchronisiert' statt stillschweigend fehlender Daten.",
+      "Nur auf /admin sichtbar. Waere die Grundlage fuer einen Hinweis 'deine Uhr hat seit X Tagen nichts geliefert' — noch nicht gebaut.",
   },
   {
     id: "get_device_settings",
@@ -1346,9 +1408,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/device-service/deviceservice/device-info/settings/{device_id}",
     http: "GET",
     parameter: ["device_id"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Wird nicht abgerufen; unsere Zonen kommen aus lib/framework.ts und den Profil-Schwellen.",
+    luecke:
+      "Geraete-Konfiguration ohne Trainingsaussage. Was wir davon brauchen (Zonen, Schwellenwerte), kommt aus dem Nutzerprofil und den Kennzahlen.",
   },
   {
     id: "get_device_solar_data",
@@ -1359,9 +1422,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/web-gateway/solar/{device_id}/{startdate}/{enddate}?singleDayView={bool}",
     http: "GET",
     parameter: ["device_id", "startdate", "enddate"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst ohne Priorität — kein Trainingsbezug.",
+    luecke:
+      "Ladezustand der Solarzelle — kein Trainingswert.",
   },
   {
     id: "get_device_alarms",
@@ -1372,10 +1436,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: null,
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Kein eigener Pfad — die Bibliothek liest alle Geräte und dann je Gerät die Einstellungen. Unsere Aufwacherkennung stützt sich stattdessen auf das gemessene Nachtende (lib/engines/wake.ts:106).",
+      "Weckzeiten auf der Uhr. Fuer die Aufwach-Erkennung nutzen wir das tatsaechliche Schlafende (health_metrics.sleep_end_at), nicht einen gestellten Wecker — der sagt nichts darueber, ob jemand wirklich aufgestanden ist.",
   },
   {
     id: "get_gear",
@@ -1386,10 +1450,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/gear-service/gear/filterGear?userProfilePk={userProfileNumber}",
     http: "GET",
     parameter: ["userProfileNumber"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.schuhe",
     luecke:
-      "Nach dem Trainingsinhalt selbst die naheliegendste Erweiterung: der Coach könnte von sich aus auf abgelaufene Schuhe hinweisen. Bisher kennt er Ausrüstung überhaupt nicht.",
+      "Nur aktive Ausruestung und hoechstens drei Teile pro Durchlauf — ein Schrank voller ausgemusterter Schuhe darf das Anfragen-Kontingent nicht aufbrauchen.",
   },
   {
     id: "get_gear_defaults",
@@ -1400,9 +1465,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/gear-service/gear/user/{userProfileNumber}/activityTypes",
     http: "GET",
     parameter: ["userProfileNumber"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Wird nicht abgerufen.",
+    luecke:
+      "Welcher Schuh bei welcher Sportart voreingestellt ist — eine Bequemlichkeitseinstellung ohne Trainingsaussage.",
   },
   {
     id: "get_gear_stats",
@@ -1413,9 +1479,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/gear-service/gear/stats/{gearUUID}",
     http: "GET",
     parameter: ["gearUUID"],
-    status: "offen",
-    verwendetIn: null,
-    luecke: "Wird nicht abgerufen — siehe get_gear.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> wochenblock.schuhe (km/Stunden); Coach-Kontext lib/garminWeekly.ts renderSchuhWarnung, aber NUR ab 600 km (SCHUH_WARNSCHWELLE_KM)",
+    luecke:
+      "Bewusst nur als Warnung, nie als Dauerliste: ab rund 600 km verliert ein Laufschuh seine Daempfung und das Verletzungsrisiko steigt — DAS gehoert in den Prompt. Eine staendige Kilometerliste waere den Preis nicht wert.",
   },
   {
     id: "get_gear_activities",
@@ -1426,9 +1494,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/activitylist-service/activities/{gearUUID}/gear?start=0&limit={limit}",
     http: "GET",
     parameter: ["gearUUID", "limit"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Wird nicht abgerufen.",
+    luecke:
+      "Die Frage aus `bedeutung` — ob Beschwerden mit einem bestimmten Modell zusammenfallen — beantwortet keine unserer bestehenden Abfragen: get_gear_stats liefert nur den Kilometerstand, get_activity_gear nur den Schuh EINER Einheit. Trotzdem verzichtet, und zwar wegen des Rate-Limits: es waere eine eigene Anfrage PRO SCHUH fuer eine Auswertung, die in der Praxis selten gebraucht wird und die man aus den Einzel-Einheiten ohnehin zusammensetzen koennte. Bewusste Abwaegung, keine Redundanz.",
   },
   {
     id: "set_gear_default",
@@ -1456,10 +1525,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/workout-service/workouts?start={start}&limit={limit}",
     http: "GET",
     parameter: ["start", "limit"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.workoutBestand; zusaetzlich live ueber die Kategorie garmin_plan (lib/liveGarminTool.ts)",
     luecke:
-      "Wir SCHREIBEN Workouts (lib/garminWorkouts.ts:186, SDK-intern), lesen den Bestand aber nie. Ohne Leseabgleich können alte, von uns erzeugte Workouts in Garmin liegenbleiben, ohne dass wir es merken.",
+      "Damit ist unser eigener Push-Bestand nachpruefbar: bisher wussten wir zwar, was wir gepusht haben (planned_workouts.garminWorkoutId), aber nicht, was tatsaechlich noch auf dem Konto liegt — Altlasten aus fehlgeschlagenen Aufraeumlaeufen waren unsichtbar.",
   },
   {
     id: "get_workout_by_id",
@@ -1470,10 +1540,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/workout-service/workout/{workout_id}",
     http: "GET",
     parameter: ["workout_id"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts garminPlan() mit `objectId` — Live-Kategorie `garmin_plan`",
     luecke:
-      "Genau die fehlende Rückmeldung zum Uhr-Push: heute wissen wir nur, dass der Aufruf keinen Fehler warf, nicht ob die Struktur korrekt angekommen ist.",
+      "Nur auf Nachfrage. Die Uebersicht aus dem Wochenblock reicht fuer die Frage 'liegt da noch was rum'; die Schrittfolge einzeln braucht man selten.",
   },
   {
     id: "get_scheduled_workouts",
@@ -1484,10 +1555,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/calendar-service/year/{year}/month/{month-1}",
     http: "GET",
     parameter: ["year", "month"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.geplanteWorkouts (Garmins Kalender)",
     luecke:
-      "Blinder Fleck: unser Coach plant, ohne zu wissen, was auf der Uhr sonst noch steht. Achtung, der Monat wird nullbasiert übergeben (Januar = 0).",
+      "Wichtig fuer die Abstimmung: laeuft in Garmin parallel etwas anderes als unser Plan, sah der Coach das bisher nicht und plante dagegen an. Im Chat-Kontext steht es noch nicht — sichtbar auf /admin und ueber die Diagnose. Der Kalender-Endpunkt erwartet den Monat NULLBASIERT (Januar = 0).",
   },
   {
     id: "get_scheduled_workout_by_id",
@@ -1497,10 +1569,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/workout-service/schedule/{scheduled_workout_id}",
     http: "GET",
     parameter: ["scheduled_workout_id"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Wird nicht abgerufen. Die Termin-ID unserer eigenen Pushes merken wir uns zwar in planned_workouts.garmin_schedule_id (lib/garminWorkouts.ts), lesen sie aber nie zurück.",
+      "Redundant: der Kalender-Abruf im Wochenblock liefert Datum, Titel und Sportart bereits mit — mehr braucht die Abstimmung nicht.",
   },
   {
     id: "get_training_plans",
@@ -1511,9 +1583,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/trainingplan-service/trainingplan/plans",
     http: "GET",
     parameter: [],
-    status: "offen",
-    verwendetIn: null,
-    luecke: "Wird nicht abgerufen — ein parallel laufender Garmin-Plan ist für unseren Coach unsichtbar.",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.plaene",
+    luecke:
+      "Erkennt einen parallel laufenden Garmin-Trainingsplan. Automatisch reagiert der Coach darauf noch nicht — er koennte, sobald es im Kontext steht (heute nur /admin).",
   },
   {
     id: "get_training_plan_by_id",
@@ -1524,10 +1598,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/trainingplan-service/trainingplan/phased/{plan_id}",
     http: "GET",
     parameter: ["plan_id"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts garminPlan() mit `objectId` — Live-Kategorie `garmin_plan`",
     luecke:
-      "Passt direkt zur bestehenden Anforderung 'Fremdplan sanft übernehmen' (Onboarding-Frage 3) — der Import läuft heute nur über PDF oder Text im Chat.",
+      "Nur der Plan-Name wird gelesen. Die Phasenstruktur einzeln auszuwerten waere ohne belegte Feldnamen Raten — dafuer sind die Diagnose-Ausgaben da.",
   },
   {
     id: "get_adaptive_training_plan_by_id",
@@ -1538,9 +1613,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/trainingplan-service/trainingplan/fbt-adaptive/{plan_id}",
     http: "GET",
     parameter: ["plan_id"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Wird nicht abgerufen.",
+    luecke:
+      "Garmins adaptiver Plan ist ein konkurrierender Coach. Ihn auszulesen um dagegen zu planen loest nichts — die Erkennung ueber get_training_plans reicht, um den Athleten darauf anzusprechen.",
   },
   {
     id: "get_goals",
@@ -1551,10 +1627,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/goal-service/goal/goals?status={status}&start={start}&limit={limit}&sortOrder=asc",
     http: "GET",
     parameter: ["status", "start", "limit"],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminWeekly.ts fetchGarminWeekly (Wochenblock, max. 1x taeglich) -> garmin_metrics.payload.wochenblock -> wochenblock.ziele",
     luecke:
-      "Ein Wettkampf, den der Athlet nur in Garmin eingetragen hat, kommt bei unserem Coach nie an — und damit auch kein Tapering. Gegenstück bei uns ist die Tabelle races und athlete_profiles.weekly_goal_hours, gepflegt über /plan und das Werkzeug manage_races (lib/raceTool.ts) — beides ohne jeden Abgleich mit Garmin.",
+      "Findet Wettkaempfe und Ziele, die nur in Garmin stehen. Automatisch uebernommen werden sie NICHT — ein Ziel in unsere races-Tabelle zu schreiben, ohne dass der Athlet es bestaetigt hat, waere eine Annahme mit Folgen fuer Tapering und Periodisierung. Der Coach kann danach fragen und manage_races nutzen.",
   },
 
   // ------------------------------------------------------------------
@@ -1653,9 +1730,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/badge-service/badge/earned",
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst ohne Priorität — kein Steuerungswert fürs Training.",
+    luecke:
+      "Gamification ohne Trainingsaussage. Ein Abzeichen aendert keine Trainingsentscheidung.",
   },
   {
     id: "get_in_progress_badges",
@@ -1665,9 +1743,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: null,
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Kein eigener Pfad — die Bibliothek vergleicht verdiente und verfügbare Abzeichen im Speicher.",
+    luecke:
+      "Wie get_earned_badges: Gamification, kein Trainingswert.",
   },
   {
     id: "get_available_badges",
@@ -1678,9 +1757,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/badge-service/badge/available?showExclusiveBadge=true",
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst ohne Priorität.",
+    luecke:
+      "Wie get_earned_badges: Gamification, kein Trainingswert.",
   },
   {
     id: "get_badge_challenges",
@@ -1691,9 +1771,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/badgechallenge-service/badgeChallenge/completed?start={start}&limit={limit}",
     http: "GET",
     parameter: ["start", "limit"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst ohne Priorität.",
+    luecke:
+      "Wettbewerbe mit anderen Nutzern — beeinflusst die Trainingssteuerung nicht.",
   },
   {
     id: "get_available_badge_challenges",
@@ -1703,9 +1784,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/badgechallenge-service/badgeChallenge/available?start={start}&limit={limit}",
     http: "GET",
     parameter: ["start", "limit"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst ohne Priorität.",
+    luecke:
+      "Wie get_badge_challenges.",
   },
   {
     id: "get_non_completed_badge_challenges",
@@ -1716,9 +1798,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/badgechallenge-service/badgeChallenge/non-completed?start={start}&limit={limit}",
     http: "GET",
     parameter: ["start", "limit"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst ohne Priorität.",
+    luecke:
+      "Wie get_badge_challenges.",
   },
   {
     id: "get_adhoc_challenges",
@@ -1728,9 +1811,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/adhocchallenge-service/adHocChallenge/historical?start={start}&limit={limit}",
     http: "GET",
     parameter: ["start", "limit"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst ohne Priorität.",
+    luecke:
+      "Wie get_badge_challenges.",
   },
   {
     id: "get_inprogress_virtual_challenges",
@@ -1740,9 +1824,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/badgechallenge-service/virtualChallenge/inProgress?start={start}&limit={limit}",
     http: "GET",
     parameter: ["start", "limit"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst ohne Priorität.",
+    luecke:
+      "Wie get_badge_challenges.",
   },
 
   // ------------------------------------------------------------------
@@ -1757,9 +1842,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/gcs-golfcommunity/api/v2/scorecard/summary?per-page={limit}&start={start}",
     http: "GET",
     parameter: ["start", "limit"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst nicht eingebunden.",
+    luecke:
+      "Golf gehoert nicht zu den neun Sportarten dieser App (KONZEPT.md) — es gibt keinen Anwendungsfall.",
   },
   {
     id: "get_golf_scorecard",
@@ -1769,9 +1855,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/gcs-golfcommunity/api/v2/scorecard/detail?scorecard-ids={scorecard_id}&include-longest-shot-distance=true",
     http: "GET",
     parameter: ["scorecard_id"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst nicht eingebunden.",
+    luecke:
+      "Wie get_golf_summary.",
   },
   {
     id: "get_golf_shot_data",
@@ -1781,9 +1868,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/gcs-golfcommunity/api/v2/shot/scorecard/{scorecard_id}/hole?hole-numbers={hole_numbers}",
     http: "GET",
     parameter: ["scorecard_id", "hole_numbers"],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
-    luecke: "Bewusst nicht eingebunden.",
+    luecke:
+      "Wie get_golf_summary.",
   },
 
   // ------------------------------------------------------------------
@@ -1798,11 +1886,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/userprofile-service/userprofile/user-settings",
     http: "GET",
     parameter: [],
-    status: "teilweise",
+    status: "eingebunden",
     verwendetIn:
-      "lib/sync.ts:270 (Abruf über garminRawGet) -> lib/thresholds.ts:99-102 liest Laktatschwelle (Puls und Tempo) und FTP -> athlete_profiles.performance_settings; Coach-Kontext lib/coach.ts:726-729",
+      "lib/thresholds.ts bestimmeSchwellen (Garmin-Zweig) ueber lib/sync.ts fuelleSchwellenAuf -> athlete_profiles.performanceSettings",
     luecke:
-      "Zwei Lücken. (1) Der Abruf läuft für ein Konto mit funktionierendem Garmin-Schnappschuss in der Praxis NIE: fuelleSchwellenAuf bricht bei lib/sync.ts:259 sofort ab, sobald lthrRun und thresholdPaceMinPerKm gesetzt sind — und genau diese zwei Werte setzt uebernehmeSchwellenwerte (lib/garminMetrics.ts:660-661) bei jedem Sync aus den dedizierten Endpunkten. Der Pfad ist also nur die Rückfallebene für Konten ohne Schnappschuss und liefert dann auch nur dieselben drei Werte wie get_lactate_threshold und get_cycling_ftp. (2) Geburtsdatum, Geschlecht, Grösse, GEWICHT, Ruhe- und Maximalpuls sowie die auf der Uhr hinterlegten Herzfrequenz- und Leistungszonen werden verworfen (lib/thresholds.ts:99-102 liest nur drei Felder). Besonders schade beim Gewicht und beim Maximalpuls: beide würden direkt in Zonen und Ernährungsbedarf einfliessen.",
+      "REPARIERT: fuelleSchwellenAuf brach frueher ab, sobald lthrRun UND thresholdPaceMinPerKm gesetzt waren — genau die beiden setzt aber der Kennzahlen-Schnappschuss bei JEDEM Sync, der Pfad lief also praktisch nie und lthrRide blieb dauerhaft leer. Jetzt zaehlen alle vier Felder, und Garmins Profil wird nur noch befragt, wenn davon ueberhaupt noch etwas fehlen kann (sonst waere es eine Anfrage fuer nichts).",
   },
   {
     id: "get_userprofile_settings",
@@ -1813,10 +1901,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/userprofile-service/userprofile/settings",
     http: "GET",
     parameter: [],
-    status: "offen",
-    verwendetIn: null,
+    status: "eingebunden",
+    verwendetIn:
+      "lib/liveGarminTool.ts profileSettings() — Live-Kategorie `profile_settings`",
     luecke:
-      "Die Zeitzone pflegt der Athlet bei uns selbst (athlete_profiles.timezone, /profil) — Garmin kennt sie ohnehin und könnte sie liefern.",
+      "Nur auf Nachfrage. Die trainingsrelevanten Felder daraus (Laktatschwelle, VO2max, FTP) holen wir ohnehin ueber die eigenen Kennzahlen-Endpunkte; Alter, Groesse und Einheitensystem aendern sich praktisch nie.",
   },
   {
     id: "get_unit_system",
@@ -1827,10 +1916,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: null,
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Kein eigener Pfad — der Wert fällt bei der Anmeldung mit ab. Wir rechnen durchgängig metrisch; bei einem imperial eingestellten Konto könnten Distanzen falsch interpretiert werden.",
+      "Die App rechnet durchgehend metrisch und zeigt metrisch an. Garmins Einheiten-Einstellung ist dort abgefangen, wo sie wirklich stoert (Wetter-Temperatur in lib/garminActivityDetail.ts).",
   },
   {
     id: "get_full_name",
@@ -1841,10 +1930,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: null,
     http: "GET",
     parameter: [],
-    status: "offen",
+    status: "verzichtet",
     verwendetIn: null,
     luecke:
-      "Kein eigener Pfad — der Wert fällt bei der Anmeldung mit ab (gc.py:870 gibt nur self.full_name zurück). Wir lesen stattdessen den displayName aus dem Sozialprofil (lib/garminMetrics.ts:242-243), aber nur als Pfadbaustein für andere Abfragen, nie als Anrede; die Anrede im Coach kommt aus unserem eigenen Konto.",
+      "Der Name kommt aus der Registrierung. Ihn aus Garmin zu ueberschreiben waere eine Aenderung ohne Nutzen.",
   },
 
   // ------------------------------------------------------------------
@@ -1887,10 +1976,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: null,
     http: "GET",
     parameter: ["path"],
-    status: "teilweise",
+    status: "verzichtet",
     verwendetIn:
       "Gegenstück bei uns vorhanden: garminRawGet (lib/garminConnect.ts:240) und garminRawGetAny (lib/garminConnect.ts:209) rufen jeden belegten Pfad mit gültiger Sitzung ab — genutzt für Schlaf, HRV und sämtliche Kennzahlen in lib/garminMetrics.ts",
     luecke:
-      "Im MCP-Server selbst nicht implementiert (server.py kennt keine Funktion dieses Namens), deshalb kein belegter Pfad. Bei uns nur intern im Code aufrufbar, nicht als Coach-Werkzeug freigegeben — bewusst, damit das Modell keine geratenen Pfade abfeuert.",
+      "KARTEILEICHE: existiert in server.py gar nicht (nur im JSON-Abzug). Unser Aequivalent ist garminRawGet/garminRawGetAny (lib/garminConnect.ts) plus der Abruf-Knopf in diesem Katalog — beides gezielt, nicht als offene Hintertuer.",
   },
 ];

@@ -16,6 +16,7 @@
 
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { formatDauer } from "@/lib/garminMetrics";
+import { SCHUH_WARNSCHWELLE_KM, istSchuh } from "@/lib/garminWeekly";
 
 function alterHinweis(datum: string, heute: string): string | null {
   if (datum === heute) return null;
@@ -149,6 +150,76 @@ export default function GarminPanel({ snapshot, heute, kompakt = false }: Garmin
     const pr = Object.entries(s.personalRecords);
     if (pr.length) {
       zeilen.push(<Wert key="pr" k="Bestleistungen" v={pr.map(([k, v]) => `${k} ${formatDauer(v) ?? v}`).join(" · ")} />);
+    }
+
+    // Körper und Alltag — kommen seit dem Katalog-Ausbau mit. Das Gewicht ist
+    // der wichtigste davon: daran hängen Kalorienbedarf, g/kg-Richtwerte und
+    // das RED-S-Screening, und es war bis dahin schlicht nie befüllt.
+    if (s.weightKg != null) zeilen.push(<Wert key="kg" k="Gewicht (Garmin-Waage)" v={`${s.weightKg} kg`} />);
+    {
+      // Belastungsverträglichkeit steht hier BEWUSST NICHT.
+      //
+      // Der Endpunkt ist undokumentiert, die Feldnamen sind geraten, und die
+      // Einheit ist damit nicht bestimmbar (siehe Kommentar am Feld
+      // runningToleranceKm in lib/garminMetrics.ts). Eine Zahl mit der
+      // Beschriftung "km/Woche" zu zeigen, von der wir nicht wissen, ob sie
+      // Kilometer oder eine Trainingslast ist, wäre eine Falschaussage —
+      // dieselbe Klasse wie das frühere "Verhältnis 29.00".
+      //
+      // Sichtbar ist der Wert samt Rohschlüsseln auf /admin. Sobald der
+      // richtige Feldname daraus belegt ist, kommt die Zeile hierher zurück.
+    }
+    if (s.hydrationMl != null) {
+      zeilen.push(
+        <Wert
+          key="hydro"
+          k="Getrunken heute"
+          v={`${Math.round(s.hydrationMl)}${s.hydrationZielMl != null ? ` von ${Math.round(s.hydrationZielMl)}` : ""} ml`}
+        />,
+      );
+    }
+
+    const ausruestung = s.wochenblock?.schuhe ?? [];
+    if (ausruestung.length) {
+      zeilen.push(
+        <Wert
+          key="schuhe"
+          k="Ausrüstung"
+          // Ab rund 600 km verliert ein Laufschuh seine Dämpfung — deshalb rot,
+          // nicht nur als Zahl. Dieselbe Schwelle wie im Coach-Kontext
+          // (SCHUH_WARNSCHWELLE_KM in lib/garminWeekly.ts).
+          //
+          // Die Schwelle gilt NUR für Schuhe: Garmins Ausrüstungsliste enthält
+          // auch Räder, und ein Rad mit 8'000 km ist kein Warnzeichen, sondern
+          // ein gut gefahrenes Rad. Vorher färbte genau das die Zeile rot.
+          ton={ausruestung.some((g) => istSchuh(g) && g.km != null && g.km >= SCHUH_WARNSCHWELLE_KM) ? "schlecht" : "neutral"}
+          v={ausruestung.map((g) => `${g.name} ${g.km != null ? `${Math.round(g.km)} km` : "?"}`).join(" · ")}
+        />,
+      );
+    }
+    const geraete = s.wochenblock?.geraete ?? [];
+    if (geraete.length) {
+      zeilen.push(
+        <Wert
+          key="geraete"
+          k="Geräte"
+          v={geraete.map((g) => `${g.name}${g.zuletztGenutzt ? ` (zuletzt ${g.zuletztGenutzt.slice(0, 10)})` : ""}`).join(" · ")}
+        />,
+      );
+    }
+    const kalender = s.wochenblock?.geplanteWorkouts ?? [];
+    if (kalender.length) {
+      zeilen.push(
+        <Wert
+          key="kalender"
+          k="In Garmin geplant"
+          v={kalender.slice(0, 4).map((w) => `${w.datum.slice(5)} ${w.titel}`).join(" · ")}
+        />,
+      );
+    }
+    const plaene = s.wochenblock?.plaene ?? [];
+    if (plaene.length) {
+      zeilen.push(<Wert key="plaene" k="Garmin-Trainingsplan läuft" v={plaene.map((p) => p.name).join(" · ")} ton="warn" />);
     }
   }
 

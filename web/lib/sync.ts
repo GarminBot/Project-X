@@ -255,12 +255,34 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
 async function fuelleSchwellenAuf(userId: string): Promise<void> {
   const profile = await getAthleteProfile(userId);
   const s = profile.performanceSettings;
-  // Nichts zu tun, wenn schon alles Wesentliche gesetzt ist.
-  if (s?.lthrRun != null && s?.thresholdPaceMinPerKm != null) return;
+  // Nichts zu tun, wenn schon alles gesetzt ist, was ergaenzeSchwellen fuellen
+  // kann.
+  //
+  // REPARIERT: Die Abbruchbedingung prüfte früher nur lthrRun UND
+  // thresholdPaceMinPerKm. Genau diese beiden setzt aber uebernehmeSchwellenwerte
+  // (lib/garminMetrics.ts) bei JEDEM Garmin-Sync aus Garmins eigenen Werten —
+  // der Rest dieser Funktion lief damit praktisch nie, und lthrRide blieb bei
+  // jedem Garmin-Nutzer dauerhaft leer, obwohl er sich aus den Ausfahrten
+  // schätzen lässt. Ohne lthrRide rechnet die Trainingslast für Radeinheiten
+  // mit dem pauschalen Ersatzfaktor.
+  if (
+    s?.lthrRun != null &&
+    s?.lthrRide != null &&
+    s?.thresholdPaceMinPerKm != null &&
+    s?.ftpWatts != null
+  ) {
+    return;
+  }
 
   const roh = await getActivities(userId, 300);
   const activities = mergeDuplicateActivities(roh);
-  const hatGarmin = (await getConnection(userId, "garmin"))?.accessTokenEnc != null;
+  // Garmins Profil NUR befragen, wenn davon überhaupt noch etwas fehlen kann:
+  // es liefert lthrRun, Schwellenpace und FTP. Sind die drei bereits belegt
+  // (in der Regel, weil der Schnappschuss sie gerade übernommen hat), wäre das
+  // eine Anfrage an Garmins inoffizielle Schnittstelle für nichts — und die
+  // fehlende lthrRide kommt ohnehin nur aus der Schätzung darunter.
+  const garminKannHelfen = s?.lthrRun == null || s?.thresholdPaceMinPerKm == null || s?.ftpWatts == null;
+  const hatGarmin = garminKannHelfen && (await getConnection(userId, "garmin"))?.accessTokenEnc != null;
 
   const schaetzung = await bestimmeSchwellen(
     activities,

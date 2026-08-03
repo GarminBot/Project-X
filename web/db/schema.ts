@@ -360,12 +360,119 @@ export const activities = pgTable(
     // Wie es sich angefühlt hat, in seinen eigenen Worten — oft aussagekräftiger
     // als jede Zahl ("Beine schwer ab km 15").
     feeling: text("feeling"),
+    // ── Garmins Detailansicht dieser einen Einheit (Typ GarminActivityDetail) ──
+    // Maximalpuls, Kalorien, Höhenmeter, Trittfrequenz, Trainingseffekt,
+    // Zonen-Minuten, Runden, Wetter, Kraftsätze, Leistungszonen — heute alles
+    // ungelesen bzw. nur live im Gespräch abrufbar (siehe lib/garminCatalog.ts,
+    // Gruppe "Einheit im Detail").
+    //
+    // WARUM EINE jsonb-SPALTE UND NICHT ZWÖLF EINZELNE: die Werte stammen aus
+    // SECHS verschiedenen Garmin-Endpunkten, sind je nach Sportart teils gar
+    // nicht vorhanden (Kraftsätze nur bei Kraft, Leistungszonen nur mit
+    // Wattmesser), und drei davon sind selbst Listen (Runden, Zonen, Sätze) —
+    // als Spalten wären das Untertabellen. Garmin erweitert seine Antworten
+    // ausserdem laufend; jede neue Kennzahl bräuchte sonst eine Migration.
+    // Gleiche Begründung wie bei health_metrics.sleep_detail und
+    // garmin_metrics.payload.
+    //
+    // WARUM DAS HIER LANDET UND NICHT LIVE GEHOLT WIRD: diese Werte ändern
+    // sich nach dem Training nie wieder. Genau einmal beim ersten Erfassen
+    // holen und speichern schont Garmins INOFFIZIELLE Schnittstelle (deren
+    // Anti-Bot-System in diesem Projekt schon nach zwei schnellen Versuchen
+    // zugeschlagen hat) und macht Auswertungen über Wochen überhaupt erst
+    // möglich — live abgerufen wäre jeder Wert nach dem Gespräch wieder weg.
+    garminDetail: jsonb("garmin_detail").$type<GarminActivityDetail>(),
+    // Wann der Detailabruf zuletzt VERSUCHT wurde — bewusst getrennt von
+    // garminDetail, denn beide Nullzustände bedeuten Verschiedenes:
+    //   Zeitstempel null            → noch nie versucht, also holen.
+    //   Zeitstempel gesetzt, Detail null → versucht und fehlgeschlagen (oder
+    //     Garmin hat nichts geliefert), also NICHT bei jedem Sync erneut
+    //     versuchen. Ohne dieses Feld liefe eine dauerhaft fehlschlagende
+    //     Einheit in jeden Durchlauf und würde das Rate-Limit für alle
+    //     anderen mit aufbrauchen.
+    garminDetailAt: timestamp("garmin_detail_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // NULL externalId (manuell erfasste Aktivitäten) kollidiert nie — Postgres
   // behandelt jedes NULL in einer Unique-Constraint als eigenständig.
   (t) => [unique("activities_user_external_unique").on(t.userId, t.externalId)],
 );
+
+// ── Detailansicht einer einzelnen Garmin-Einheit (activities.garminDetail) ──
+//
+// ALLE Felder sind optional, und das ist kein Nachlässigkeit, sondern die
+// Lehre aus der Schlaf-/HRV-Saga: ein strenges Schema liess damals auch die
+// Tage scheitern, an denen echte Daten vorlagen. Was Garmin liefert, hängt am
+// Gerät (Trittfrequenz braucht einen Sensor), an der Sportart (Kraftsätze nur
+// bei Kraft) und am Alter der Einheit. Fehlt ein Wert, fehlt genau dieser
+// Wert — nie der ganze Datensatz.
+
+/** Minuten in einer Zone. zone ist Garmins eigene Nummerierung (1-5). */
+export type GarminZonenMinuten = { zone: number; minuten: number };
+
+/** Eine Runde/ein Split einer Einheit — die Grundlage des Intervall-Soll-Ist. */
+export type GarminRunde = {
+  distanzM?: number;
+  sekunden?: number;
+  paceMinProKm?: number;
+  puls?: number;
+};
+
+/**
+ * Wetter zum Zeitpunkt der Einheit. Erklärt einen hohen Puls bei normalem
+ * Tempo — bei Hitze ist ein Aufschlag normal und kein Überlastungszeichen.
+ * wind als Text, weil Garmin Geschwindigkeit und Himmelsrichtung getrennt
+ * liefert und der Coach ohnehin nur die lesbare Fassung braucht ("18 km/h NW").
+ */
+export type GarminWetter = {
+  tempC?: number;
+  gefuehltC?: number;
+  wind?: string;
+  feuchte?: number;
+};
+
+/** Ein Satz einer Krafteinheit. dauerSek für Halteübungen (Plank). */
+export type GarminKraftSatz = {
+  uebung?: string;
+  wiederholungen?: number;
+  gewichtKg?: number;
+  dauerSek?: number;
+};
+
+export type GarminActivityDetail = {
+  maxHr?: number;
+  kalorien?: number;
+  hoehenmeter?: number;
+  trittfrequenz?: number;
+  /** Garmins Trainingseffekt 0-5: aerob = Grundlagenwirkung. */
+  trainingseffektAerob?: number;
+  /** Trainingseffekt anaerob 0-5 — trennt einen Intervall- vom Dauerlauf. */
+  trainingseffektAnaerob?: number;
+  /**
+   * Genaue Startuhrzeit als ISO-Zeitstempel. activities.date hat nur
+   * Tagesauflösung; erst damit weiss der Coach, ob eine Einheit heute schon
+   * war oder noch bevorsteht (siehe die Vorher/Nachher-Regel im System-Prompt).
+   */
+  startZeit?: string;
+  /** Zeit je Herzfrequenzzone — macht die 80/20-Regel überhaupt prüfbar. */
+  zonenMinuten?: GarminZonenMinuten[];
+  runden?: GarminRunde[];
+  wetter?: GarminWetter;
+  kraftSaetze?: GarminKraftSatz[];
+  /** Zeit je Leistungszone (Watt) — nur bei bekannter FTP und Wattmesser. */
+  leistungsZonenMinuten?: GarminZonenMinuten[];
+  /**
+   * Zähler für Abrufversuche, bei denen KEINE einzige Garmin-Abfrage
+   * durchkam (Netz, Token, Ausfall) — also kein inhaltliches Feld.
+   *
+   * Er steht hier und nicht in einer eigenen Spalte, weil er genau einen
+   * Zweck hat: einen einzelnen Netzwerkaussetzer von einer dauerhaft
+   * unlesbaren Einheit unterscheiden. Solange er unter MAX_DETAIL_VERSUCHE
+   * liegt, bleibt garmin_detail_at leer und die Einheit kommt wieder dran;
+   * danach wird sie abgeschlossen (siehe lib/garminActivityDetail.ts).
+   */
+  versuche?: number;
+};
 
 // source: "Garmin" | "Whoop" | "Oura" | "Apple Health" | "Manuell" — mehrere
 // Quellen können nebeneinander bestehen (z.B. Garmin + Whoop gleichzeitig

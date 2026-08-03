@@ -21,6 +21,8 @@
 
 import { GarminRateLimitError } from "garmin-connect-sdk";
 import { garminRawGetAny } from "./garminConnect";
+import { fetchGarminWeekly, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
+import { shiftIsoDate } from "./time";
 
 /** Was Garmin an fertiger Trainingsanalyse liefert. Alles optional. */
 export type GarminSnapshot = {
@@ -82,6 +84,71 @@ export type GarminSnapshot = {
    */
   personalRecords: Record<string, number>;
   /**
+   * Aktuelles Koerpergewicht in kg.
+   *
+   * DIE GROESSTE EINZELNE LUECKE, die dieser Schnappschuss schliesst: die
+   * Spalte health_metrics.weight_kg existiert seit langem und wird im
+   * Coach-Kontext gerendert (lib/coach.ts), wurde von Garmin aber NIE
+   * befuellt. Deshalb behaupten alle Ernaehrungs-Prompts, das Gewicht sei
+   * unbekannt — obwohl Garmin es hat. An ihm haengen Kalorienbedarf,
+   * Kohlenhydratmenge pro Kilo und das RED-S-Screening.
+   *
+   * Der Sync (lib/sync.ts) liest das hier heraus und schreibt es nach
+   * health_metrics.weight_kg — dieser Schnappschuss ist nur der Transportweg.
+   */
+  weightKg: number | null;
+  /**
+   * Belastungsvertraeglichkeit beim Laufen (Garmins eigene Grenze) und der
+   * tatsaechlich gelaufene Umfang, beides als Wochenlast.
+   *
+   * ACHTUNG, NOCH NICHT BELEGT — deshalb steht das NICHT im Coach-Kontext,
+   * sondern nur in der Diagnose auf /admin:
+   *
+   * Der Endpunkt ist undokumentiert, und die Python-Bibliothek reicht die
+   * Antwort nur durch. Die Feldnamen sind damit geraten. Zwei Fehlerquellen
+   * fallen zusammen: (1) `findeZahl` sucht rekursiv und nimmt den ersten
+   * Treffer — ein falsch getroffenes Feld ist unsichtbar, weil `pruefe` nur
+   * anschlaegt, wenn GAR NICHTS gelesen wurde. (2) Zuvor standen hier auch
+   * last-benannte Kandidaten (`optimalLoad`, `maxLoad`, `currentLoad`) — eine
+   * Trainingslast ist keine Distanz, waere aber als "km/Woche" gerendert
+   * worden. Genau dieser Fehler ist in diesem Projekt schon einmal passiert
+   * (`acwrPercent` als "Verhaeltnis 29.00", siehe unten).
+   *
+   * Deshalb jetzt: nur distanz-benannte Kandidaten, und `runningToleranceRoh`
+   * haelt die tatsaechlichen Schluessel der Antwort fest. Sobald daraus der
+   * richtige Feldname belegt ist, kann die Zeile in den Kontext zurueck.
+   */
+  runningToleranceKm: number | null;
+  runningToleranceAktuellKm: number | null;
+  /** Die tatsaechlichen Schluessel der Vertraeglichkeits-Antwort (Diagnose /admin). */
+  runningToleranceRoh?: string | null;
+  /**
+   * Trinkmenge des Tages und das in Garmin hinterlegte Ziel, in ml.
+   * Der Framework-Abschnitt zu Hydration steht laengst im Coach-Kontext —
+   * es fehlte nur die Zahl dazu.
+   */
+  hydrationMl: number | null;
+  hydrationZielMl: number | null;
+  /**
+   * Der Wochenblock (lib/garminWeekly.ts): Schuh-Kilometer, Gewichtstrend,
+   * Schritte, Stress-Wochen, Garmins Kalender, Ziele, Plaene, Geraete.
+   *
+   * Liegt bewusst IM Schnappschuss statt in einer eigenen Tabelle — es ist
+   * derselbe Tagesdatensatz, nur langsamer veraenderlich. Deshalb keine
+   * Migration. Wird hoechstens einmal pro Tag geholt (siehe
+   * WOCHENBLOCK_MIN_ABSTAND_MS), waehrend der Rest des Schnappschusses alle
+   * 20 Minuten neu kommt.
+   */
+  wochenblock?: GarminWochenblock | null;
+  /**
+   * Garmins interne Profil-Nummer, hier nur als Durchreiche.
+   *
+   * Sie kommt aus derselben socialProfile-Antwort, die dieser Abruf ohnehin
+   * macht — der Wochenblock braucht sie fuer die Ausruestungsliste und holte
+   * sie sonst ein zweites Mal. Wird nirgends gerendert.
+   */
+  profileId?: string | null;
+  /**
    * Format-Stand dieses Schnappschusses. Steuert das Zusammenlegen zweier
    * Abrufe desselben Tages: bei unterschiedlichem Stand wird NICHT verschmolzen,
    * sonst wuerden nach einer Feld-Korrektur alte Fehlwerte ewig weitergereicht
@@ -118,7 +185,43 @@ export type GarminSnapshot = {
  * unterschiedlichem Stand werden nicht mehr verschmolzen — sonst ueberlebt
  * ein alter Fehlwert jede Korrektur.
  */
-const SNAPSHOT_VERSION = 2;
+// Stand 3: Gewicht, Belastungsvertraeglichkeit, Trinkmenge und der
+// Wochenblock sind dazugekommen. Ein Stand-2-Schnappschuss darf damit nicht
+// mehr verschmolzen werden — er kennt die neuen Felder nicht und wuerde sie
+// beim Zusammenlegen als "kein Wert" behandeln.
+const SNAPSHOT_VERSION = 3;
+
+/**
+ * Untergrenze zwischen zwei Wochenblock-Laeufen — die ZWEITE Sperre, nicht die
+ * erste.
+ *
+ * Der eigentliche Anker ist der Kalendertag: die Schnappschuss-Zeile haengt an
+ * (userId, Datum in der Zeitzone des Athleten), und `verschmelze` traegt einen
+ * Block nur innerhalb DESSELBEN Tages weiter. Ein neuer Tag hat also
+ * zwangslaeufig keinen Block — das allein garantiert "hoechstens einmal pro
+ * Tag" schon.
+ *
+ * Was es nicht abfaengt, ist der Tageswechsel selbst: laeuft der Block um
+ * 23:50 und der naechste Sync um 00:10, waeren das zwei volle Laeufe binnen 20
+ * Minuten. Dagegen diese Untergrenze, die auch ueber den Tageswechsel hinweg
+ * greift (sie liest den Zeitstempel des VORTAGS mit). 12 Stunden statt 24,
+ * damit ein spaeter Lauf den naechsten nicht um einen ganzen Tag verschiebt.
+ */
+const WOCHENBLOCK_MIN_ABSTAND_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Mindestabstand auch dann, wenn der Aufrufer `force` setzt.
+ *
+ * `force` kommt aus dem Live-Werkzeug des Coachs (category "all"). Ohne diese
+ * Grenze war die Drosselung dort vollstaendig aus: jeder Werkzeug-Aufruf
+ * kostete den vollen Block an Anfragen, ohne Obergrenze — ruft das Modell in
+ * einem Gespraech dreimal "all" auf, sind das dreimal 17 Anfragen an eine
+ * inoffizielle Schnittstelle, hintereinander in einer Chat-Antwort.
+ *
+ * 5 Minuten sind fuer eine Live-Frage immer noch "gerade eben" und deckeln den
+ * Schaden auf einen Durchlauf pro Gespraech.
+ */
+const SNAPSHOT_FORCE_MIN_ALTER_MS = 5 * 60 * 1000;
 
 function leererSnapshot(date: string): GarminSnapshot {
   return {
@@ -151,6 +254,14 @@ function leererSnapshot(date: string): GarminSnapshot {
     respirationAvg: null,
     spo2Avg: null,
     personalRecords: {},
+    weightKg: null,
+    runningToleranceKm: null,
+    runningToleranceAktuellKm: null,
+    runningToleranceRoh: null,
+    hydrationMl: null,
+    hydrationZielMl: null,
+    wochenblock: null,
+    profileId: null,
     version: SNAPSHOT_VERSION,
     erfolgreich: [],
     fehlgeschlagen: [],
@@ -226,6 +337,18 @@ function findeText(quelle: unknown, keys: string[], tiefe = 5): string | null {
 }
 
 /**
+ * Eine Distanz als Kilometer lesen, egal ob Garmin sie in Metern oder in
+ * Kilometern liefert. Der Endpunkt zur Belastungsvertraeglichkeit ist
+ * undokumentiert und die Einheit deshalb nicht belegt; ein Wochenumfang ueber
+ * 500 kann nur in Metern gemeint sein (500 km/Woche laeuft niemand).
+ */
+function meterOderKm(wert: number | null): number | null {
+  if (wert == null || wert <= 0) return null;
+  const k = wert > 500 ? wert / 1000 : wert;
+  return Math.round(k * 10) / 10;
+}
+
+/**
  * Vollstaendiger Abruf aller Trainings-Kennzahlen fuer einen Tag.
  *
  * Laeuft SEQUENZIELL, nicht parallel: Garmins Anti-Bot-Systeme haben in diesem
@@ -241,6 +364,10 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
   try {
     const prof = await garminRawGetAny(userId, "/userprofile-service/socialProfile");
     displayName = findeText(prof, ["displayName", "profileId"]);
+    // Die numerische Profil-Nummer aus DERSELBEN Antwort mitnehmen: der
+    // Wochenblock braucht sie und holte diesen Endpunkt sonst ein zweites Mal.
+    const nummer = findeZahl(prof, ["profileId", "userProfileId", "id"], 1);
+    if (nummer != null) snap.profileId = String(nummer);
   } catch {
     // Ohne displayName entfallen nur die davon abhaengigen Abfragen.
   }
@@ -414,11 +541,69 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       }
     }
 
-    // --- Atmung und Sauerstoffsaettigung ---
+    // --- Atmung und Sauerstoffsaettigung: AUSSCHLIESSLICH die Nachtwerte ---
+    //
+    // Beide Zeilen standen mit einem Tageswert als Rueckfall da
+    // (`avgWakingRespirationValue`, `averageSpO2`) — und bei SpO2 stand der
+    // Tageswert sogar VORNE, `findeZahl` nimmt aber den ersten Treffer. Beide
+    // wachsen ueber den Tag, waehrend sie im gecachten Prefix gerendert
+    // werden: eine ueberschrittene Ganzzahlgrenze entwertet dort saemtliche
+    // Tokens davor.
+    //
+    // Fachlich ist der Nachtwert ohnehin der gemeinte: eine erhoehte
+    // Atemfrequenz IM SCHLAF ist die anerkannte Infekt-Fruehwarnung
+    // (Abschnitt 5 des Referenzdokuments), ein Wach-Durchschnitt sagt vor
+    // allem etwas ueber den Tagesablauf. Fehlt der Nachtwert, fehlt die
+    // Zeile — das ist besser als eine Zahl mit anderer Bedeutung unter
+    // demselben Etikett.
     const resp = await hole("Atemfrequenz", `/wellness-service/wellness/daily/respiration/${date}`);
-    if (resp) snap.respirationAvg = findeZahl(resp, ["avgSleepRespirationValue", "avgWakingRespirationValue"]);
+    if (resp) snap.respirationAvg = findeZahl(resp, ["avgSleepRespirationValue"]);
     const spo2 = await hole("Sauerstoffsaettigung", `/wellness-service/wellness/daily/spo2/${date}`);
-    if (spo2) snap.spo2Avg = findeZahl(spo2, ["averageSpO2", "avgSleepSpO2"]);
+    if (spo2) snap.spo2Avg = findeZahl(spo2, ["avgSleepSpO2"]);
+
+    // --- Koerpergewicht: schliesst die groesste Luecke im Koerperbereich ---
+    // Garmin speichert Gewichte in GRAMM (75 kg = 75000). Die
+    // Plausibilitaetsgrenze faengt beides ab: die Einheiten-Falle und einen
+    // Ausreisser einer Waage, die einmal Unsinn gemeldet hat.
+    const weigh = await hole("Gewicht", `/weight-service/weight/dayview/${date}`, { includeAll: "true" });
+    if (weigh) {
+      const roh = findeZahl(weigh, ["weight", "latestWeight", "averageWeight"]);
+      if (roh != null && roh > 0) {
+        const kg = roh > 500 ? roh / 1000 : roh;
+        if (kg > 20 && kg < 400) snap.weightKg = Math.round(kg * 10) / 10;
+      }
+      pruefe("Gewicht", weigh, [snap.weightKg]);
+    }
+
+    // --- Belastungsvertraeglichkeit Laufen ---
+    // NUR distanz-benannte Kandidaten: `optimalLoad`/`maxLoad`/`currentLoad`
+    // waren frueher dabei, sind aber Lasten und keine Distanzen — getroffen
+    // haetten sie eine Last-Zahl mit der Einheit Kilometer erzeugt.
+    // Zusaetzlich werden die tatsaechlichen Schluessel IMMER festgehalten
+    // (nicht nur bei null Treffern wie in `pruefe`), weil ein FALSCH
+    // getroffenes Feld sonst unsichtbar bleibt. Bis der richtige Name daraus
+    // belegt ist, gehen diese Werte NICHT in den Coach-Kontext.
+    const tol = await hole("Belastungsvertraeglichkeit", "/metrics-service/metrics/runningtolerance/stats", {
+      startDate: shiftIsoDate(date, -28),
+      endDate: date,
+      aggregation: "weekly",
+    });
+    if (tol) {
+      const grenze = findeZahl(tol, ["runningTolerance", "toleranceDistance", "targetDistance"]);
+      const tatsaechlich = findeZahl(tol, ["actualDistance", "weeklyDistance", "totalDistance"]);
+      snap.runningToleranceKm = meterOderKm(grenze);
+      snap.runningToleranceAktuellKm = meterOderKm(tatsaechlich);
+      snap.runningToleranceRoh = schluessel(tol);
+      pruefe("Belastungsvertraeglichkeit", tol, [snap.runningToleranceKm, snap.runningToleranceAktuellKm]);
+    }
+
+    // --- Trinkmenge: erklaert erhoehten Puls bei normalem Tempo ---
+    const hydration = await hole("Trinkmenge", `/usersummary-service/usersummary/hydration/daily/${date}`);
+    if (hydration) {
+      snap.hydrationMl = findeZahl(hydration, ["valueInML", "value", "totalIntakeInML"]);
+      snap.hydrationZielMl = findeZahl(hydration, ["goalInML", "baseGoalInML", "goal"]);
+      pruefe("Trinkmenge", hydration, [snap.hydrationMl, snap.hydrationZielMl]);
+    }
 
     // --- Persoenliche Bestleistungen ---
     if (displayName) {
@@ -515,6 +700,47 @@ export function renderGarminSnapshot(
     .filter(Boolean);
   if (prognose.length) zeilen.push(`- Garmin-Prognose: ${prognose.join(", ")}`);
 
+  // Belastungsvertraeglichkeit steht hier BEWUSST NICHT.
+  //
+  // Zwei Gruende, beide belegt: (1) Die Feldnamen des Endpunkts sind geraten
+  // (siehe Kommentar am Feld runningToleranceKm) — eine Zahl, deren Bedeutung
+  // wir nicht kennen, gehoert nicht als Tatsachenbehauptung in den Prompt.
+  // (2) `runningToleranceAktuellKm` ist der laufende Wochenumfang und wird
+  // alle 20 Minuten neu geholt. Im gecachten Prefix waere er derselbe stille
+  // Cache-Killer wie die Erholungszeit: schon 42.3 -> 42.5 km entwertet
+  // saemtliche Tokens davor.
+  //
+  // Sichtbar ist der Wert auf /admin (mit den Rohschluesseln daneben) und auf
+  // /analytics. Sobald der richtige Feldname aus der Diagnose belegt ist, kann
+  // er zurueck — dann aber in renderGarminAktuell, nicht hierher.
+
+  // Schuhwechsel: nur als Warnung, nie als Dauerliste. Anders als die
+  // Vertraeglichkeit ist das ein Wert aus dem Wochenblock: er aendert sich
+  // hoechstens einmal taeglich und ist damit cache-vertraeglich.
+  const schuhe = renderSchuhWarnung(snap.wochenblock);
+  if (schuhe) zeilen.push(schuhe);
+
+  // Atemfrequenz und SpO2 der NACHT — bewusst hier im stabilen Block und
+  // nicht mehr unten bei den Tageszaehlern. Zwei Gruende:
+  //
+  //  1. Sie erreichten den Chat-Coach bisher NIE: die Tageszaehler-Gruppe
+  //     faellt im Kompaktmodus komplett weg, also sah sie nur die seltene
+  //     Plan-Erstellung. Eine erhoehte Atemfrequenz ist aber eine anerkannte
+  //     Infekt-Fruehwarnung (Abschnitt 5 des Referenzdokuments) — genau der
+  //     Wert, den der Coach im GESPRAECH braucht, nicht in einem Batch-Job.
+  //  2. Anders als Schritte oder Trinkmenge sind es Nachtwerte: sie stehen
+  //     morgens fest und aendern sich ueber den Tag nicht mehr, taugen also
+  //     fuer den gecachten Prefix. Das gilt aber NUR, weil oben ausschliesslich
+  //     die Schlaf-Felder gelesen werden — die frueher zusaetzlich erlaubten
+  //     Wach-Durchschnitte waeren hier ein Cache-Killer gewesen.
+  //
+  // Zusaetzlich gerundet: eine Nachkommastelle mehr oder weniger darf den
+  // Prefix nicht entwerten.
+  const nacht: string[] = [];
+  if (snap.respirationAvg != null) nacht.push(`Atmung ${Math.round(snap.respirationAvg)}/min`);
+  if (snap.spo2Avg != null) nacht.push(`SpO2 ${Math.round(snap.spo2Avg)}%`);
+  if (nacht.length) zeilen.push(`- ${nacht.join(", ")}`);
+
   const schwellen: string[] = [];
   if (snap.lactateThresholdHr != null) schwellen.push(`Schwellenpuls ${snap.lactateThresholdHr} bpm`);
   if (snap.lactateThresholdPace != null) schwellen.push(`Schwellenpace ${snap.lactateThresholdPace.toFixed(2)} min/km`);
@@ -528,8 +754,14 @@ export function renderGarminSnapshot(
   if (snap.steps != null) tag.push(`${snap.steps} Schritte`);
   if (snap.intensityMinutes != null) tag.push(`${snap.intensityMinutes} Intensitaetsminuten`);
   if (snap.averageStress != null) tag.push(`Stress ${snap.averageStress}`);
-  if (snap.respirationAvg != null) tag.push(`Atmung ${snap.respirationAvg}/min`);
-  if (snap.spo2Avg != null) tag.push(`SpO2 ${snap.spo2Avg}%`);
+  // Atmung und SpO2 stehen jetzt weiter oben im stabilen Block — sie sind
+  // Nachtwerte und gehoeren nicht zu den ueber den Tag wachsenden Zaehlern.
+  // Trinkmenge gehoert hierher und nicht nach oben: sie waechst ueber den Tag
+  // und wuerde im gecachten Chat-Prefix bei jedem Schluck den Cache entwerten.
+  if (snap.hydrationMl != null) {
+    const ziel = snap.hydrationZielMl != null ? ` von ${Math.round(snap.hydrationZielMl)}` : "";
+    tag.push(`getrunken ${Math.round(snap.hydrationMl)}${ziel} ml`);
+  }
   if (tag.length && !opts.ohneTageszaehler) zeilen.push(`- ${tag.join(", ")}`);
 
   if (!zeilen.length) return "";
@@ -549,8 +781,13 @@ const SNAPSHOT_MAX_ALTER_MS = 20 * 60 * 1000;
 /**
  * Holt Garmins Trainingsanalyse fuer heute und legt sie ab. Laeuft bei jedem
  * Garmin-Sync mit (lib/garminConnect.ts), gedrosselt ueber das Alter des
- * letzten Eintrags. `force` umgeht die Drosselung — genutzt vom Live-Werkzeug
- * des Coachs, wenn der Athlet ausdruecklich nach dem aktuellen Stand fragt.
+ * letzten Eintrags.
+ *
+ * `force` VERKUERZT die Drosselung auf 5 Minuten, es schaltet sie nicht ab —
+ * genutzt vom Live-Werkzeug des Coachs, wenn der Athlet ausdruecklich nach dem
+ * aktuellen Stand fragt. Der Rueckgabewert ist praktisch immer ein
+ * Schnappschuss; `null` bleibt in der Signatur nur fuer Aufrufer, die den
+ * Fall bereits behandeln.
  */
 export async function syncGarminSnapshot(userId: string, opts: { force?: boolean } = {}): Promise<GarminSnapshot | null> {
   const { getLatestGarminSnapshot, upsertGarminSnapshot, getAthleteProfile, updateAthleteProfile } = await import("./repo");
@@ -559,29 +796,91 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
   const profile = await getAthleteProfile(userId);
   const heute = todayIsoIn(zeitzoneOderZurich(profile.timezone));
 
-  if (!opts.force) {
-    const letzter = await getLatestGarminSnapshot(userId);
-    if (letzter && letzter.date === heute && Date.now() - letzter.fetchedAt.getTime() < SNAPSHOT_MAX_ALTER_MS) {
-      return letzter.payload as unknown as GarminSnapshot;
-    }
+  const vorher = await getLatestGarminSnapshot(userId);
+  // Die Drosselung gilt AUCH bei `force`, nur mit kuerzerem Fenster — siehe
+  // SNAPSHOT_FORCE_MIN_ALTER_MS. Ohne das konnte ein einziges Gespraech
+  // beliebig viele volle Durchlaeufe ausloesen.
+  const grenze = opts.force ? SNAPSHOT_FORCE_MIN_ALTER_MS : SNAPSHOT_MAX_ALTER_MS;
+  if (vorher && vorher.date === heute && Date.now() - vorher.fetchedAt.getTime() < grenze) {
+    return vorher.payload as unknown as GarminSnapshot;
   }
 
-  const vorher = await getLatestGarminSnapshot(userId);
   const snap = await fetchGarminSnapshot(userId, heute);
-  // Nur ablegen, wenn ueberhaupt etwas ankam — sonst ueberschriebe ein
-  // gescheiterter Durchlauf einen guten Stand von vorhin mit lauter null.
-  if (snap.erfolgreich.length === 0) return null;
-  // Und auch ein TEILWEISE geglueckter Durchlauf darf nichts loeschen: die
-  // Zeile wird pro Tag ersetzt, nicht ergaenzt. Liefert Garmin um 14 Uhr keine
-  // Readiness mehr, die um 9 Uhr noch da war, stand danach null im Kontext —
-  // und der Coach musste live nachfragen, obwohl der Wert am Morgen vorlag.
+  // Ein TEILWEISE geglueckter Durchlauf darf nichts loeschen: die Zeile wird
+  // pro Tag ersetzt, nicht ergaenzt. Liefert Garmin um 14 Uhr keine Readiness
+  // mehr, die um 9 Uhr noch da war, stand danach null im Kontext — und der
+  // Coach musste live nachfragen, obwohl der Wert am Morgen vorlag.
   const alt = vorher?.payload as unknown as GarminSnapshot | undefined;
   const zusammen = vorher?.date === heute && alt?.version === SNAPSHOT_VERSION
     ? verschmelze(alt, snap)
     : snap;
-  await upsertGarminSnapshot(userId, heute, zusammen as unknown as Record<string, unknown>);
 
+  // SOFORT ablegen, VOR dem Wochenblock.
+  //
+  // Zwei Fehler auf einmal, beide teuer:
+  //
+  //  1. Frueher stand hier `if (snap.erfolgreich.length === 0) return null;`.
+  //     Gut gemeint (ein gescheiterter Durchlauf soll keinen guten Stand
+  //     ueberschreiben), aber damit wurde bei einem Konto, fuer das Garmin
+  //     durchgehend nichts liefert (aelteres Geraet: kein Trainingsstatus,
+  //     keine Readiness, kein VO2max — alles 404), NIE ein Zeitstempel
+  //     geschrieben. Die Drosselung oben liest genau diesen Zeitstempel: sie
+  //     griff also nie, und der volle Block lief bei JEDEM Sync. Das
+  //     Ueberschreiben ist ohnehin ausgeschlossen, weil `verschmelze` alte
+  //     Werte desselben Tages traegt.
+  //  2. Danach lief bis zu eine Minute Wochenblock, BEVOR ueberhaupt etwas
+  //     gespeichert war. Wird die Vercel-Function in dieser Zeit abgeschnitten
+  //     (60 s, harter Kill, umgeht jedes try/catch), waren auch die bereits
+  //     bezahlten Schnappschuss-Anfragen weg — und der naechste Tick begann
+  //     wieder von vorn. Genau die Fehlerklasse, die dieses Projekt bei der
+  //     Plan-Neuerstellung dreimal beschaeftigt hat.
+  await upsertGarminSnapshot(userId, heute, zusammen as unknown as Record<string, unknown>);
   await uebernehmeSchwellenwerte(userId, zusammen, profile.performanceSettings ?? {}, updateAthleteProfile);
+
+  // --- Wochenblock: hoechstens einmal pro Tag, nicht bei jedem Schnappschuss ---
+  //
+  // Er kostet allein bis zu 13 weitere Anfragen (lib/garminWeekly.ts) — im
+  // 20-Minuten-Takt waere das ein Vielfaches dessen, was Garmins inoffizielle
+  // Schnittstelle vertraegt.
+  //
+  // Faellig ist er, wenn der heutige Schnappschuss noch keinen Block hat UND
+  // der letzte bekannte Lauf (auch der von gestern) lange genug her ist. Der
+  // Tagesanker allein wuerde am Tageswechsel zwei Laeufe binnen Minuten
+  // erlauben, siehe WOCHENBLOCK_MIN_ABSTAND_MS.
+  //
+  // NICHT bei `force`: das kommt aus einer Live-Frage im Chat, und der
+  // Wochenblock (Schuh-Kilometer, Gewichtstrend, Garmin-Kalender) ist darauf
+  // nie die Antwort — er wuerde die Chat-Antwort nur um bis zu 13 sequenzielle
+  // Anfragen verzoegern.
+  //
+  // Auch NICHT, wenn keine einzige Abfrage des Schnappschusses durchkam: dann
+  // ist die Sitzung oder das Netz das Problem, und 13 weitere Anfragen wuerden
+  // daran nichts aendern.
+  const letzterLauf = zusammen.wochenblock?.geholtAm ?? alt?.wochenblock?.geholtAm ?? null;
+  const abstandOk = !letzterLauf || Date.now() - Date.parse(letzterLauf) >= WOCHENBLOCK_MIN_ABSTAND_MS;
+  const blockFaellig = !opts.force && snap.erfolgreich.length > 0 && !zusammen.wochenblock && abstandOk;
+  if (blockFaellig) {
+    try {
+      // profileId aus dem Schnappschuss durchreichen: das spart die zweite
+      // socialProfile-Anfrage (dieselbe Antwort haben wir oben schon gelesen).
+      //
+      // `sessionBereit` wird bewusst NICHT gesetzt: diese Funktion wird auch
+      // aus dem Live-Werkzeug heraus aufgerufen, wo keine Sitzung
+      // wiederhergestellt wurde. Der Aufbau ist ohnehin billig (er liest das
+      // gespeicherte Token, ohne Garmin zu fragen) — die falsche Zusage waere
+      // teurer als der Aufruf.
+      zusammen.wochenblock = await fetchGarminWeekly(userId, {
+        profileId: zusammen.profileId ?? undefined,
+      });
+      await upsertGarminSnapshot(userId, heute, zusammen as unknown as Record<string, unknown>);
+    } catch (err) {
+      // Der Wochenblock ist eine Ergaenzung, kein Kernwert: er darf den
+      // Tages-Schnappschuss nie mitreissen. Der bestehende Block (falls
+      // vorhanden) bleibt stehen und wird beim naechsten Mal erneut versucht.
+      console.warn(`syncGarminSnapshot: Wochenblock für User ${userId} nicht abrufbar:`, err);
+    }
+  }
+
   return zusammen;
 }
 
@@ -681,6 +980,17 @@ export function renderGarminAktuell(snap: GarminSnapshot | null): string {
   if (snap.recoveryTimeHours != null) teile.push(`Erholung noch ${snap.recoveryTimeHours} h`);
   if (snap.acuteLoad != null) teile.push(`akute Last ${Math.round(snap.acuteLoad)}`);
   if (snap.loadRatio != null) teile.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
+  // Garmins EIGENE Begruendung zur Trainingsbereitschaft ("Dein Schlaf war
+  // kuerzer als ueblich..."). Sie stand bisher nur im Live-Werkzeug und auf
+  // /analytics — im Gespraech konnte der Coach den Readiness-Wert also nennen,
+  // aber nicht sagen, WORAN er liegt. Gehoert in den fluechtigen Teil: sie
+  // wechselt mit dem Score, also mehrmals taeglich. Gedeckelt, weil Garmin
+  // gelegentlich mehrere Saetze zurueckgibt und diese Zeile bei JEDER
+  // Nachricht ungecacht abgerechnet wird.
+  if (snap.readinessFeedback) {
+    const kurz = snap.readinessFeedback.trim().slice(0, 160);
+    teile.push(`Garmin dazu: ${kurz}`);
+  }
   return teile.length ? `Laut Garmin gerade: ${teile.join(", ")}` : "";
 }
 

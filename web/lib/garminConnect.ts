@@ -38,7 +38,6 @@ import { syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail } from "./garminSleep";
 import { decrypt, encrypt } from "./vault";
 import {
-  getActivityHrByExternalId,
   getConnection,
   upsertConnection,
   upsertActivities,
@@ -277,13 +276,6 @@ export async function restoreGarminSession(userId: string): Promise<{ sdk: Garmi
   return { sdk };
 }
 
-// Wie viele der NEUESTEN Aktivitäten zusätzlich einzeln nachgeladen werden,
-// um Ø-Puls und Ø-Pace zu bekommen. Garmins Listen-Endpunkt liefert die
-// nicht, nur activities.get(id) pro Einheit. Bewusst eng begrenzt: es geht um
-// die Einheiten, zu denen der Coach sich noch äussert — nicht um 90 Tage
-// Historie, das wäre ein Rate-Limit-Risiko.
-const ACTIVITY_DETAIL_LIMIT = 5;
-
 // Ø-Pace in min/km aus Rohdistanz (Meter) und Rohdauer (Sekunden).
 function paceFrom(distanceMeters: number | null | undefined, durationSeconds: number | null | undefined): number | null {
   if (!distanceMeters || !durationSeconds || distanceMeters <= 0 || durationSeconds <= 0) return null;
@@ -300,6 +292,26 @@ export async function syncGarminActivitiesForUser(userId: string): Promise<void>
     throw new Error(restoredSession.error);
   }
   await syncGarminActivities(userId, restoredSession.sdk);
+
+  // Direkt hier das Detail der NEUEN Einheit nachziehen, statt bis zum
+  // nächsten regulären Sync zu warten. Zwei Gründe:
+  //
+  //  1. Ohne diesen Schritt hätte die Einheit hier keinen Ø-Puls (der kommt
+  //     seit dieser Runde aus dem Detailabruf) — ausgerechnet auf dem Pfad,
+  //     der unmittelbar danach die Post-Workout-Nachricht auslöst.
+  //  2. Sonst entwertet dieselbe Einheit den Prompt-Cache ZWEIMAL: einmal
+  //     beim Erscheinen und ein zweites Mal bis zu zehn Minuten später, wenn
+  //     das Detail nachrückt.
+  //
+  // Limit 1: der Webhook feuert pro neuer Einheit, ein Rückstand gehört nicht
+  // hierher (den trägt der reguläre Sync ab). Fehler bleiben folgenlos — die
+  // Aktivität selbst ist bereits gespeichert.
+  try {
+    const { verarbeiteOffeneAktivitaeten } = await import("./garminActivityDetail");
+    await verarbeiteOffeneAktivitaeten(userId, { sessionBereit: true, limit: 1 });
+  } catch (err) {
+    console.warn(`syncGarminActivitiesForUser: Detail der neuen Einheit nicht abrufbar für User ${userId}:`, err);
+  }
 }
 
 async function syncGarminActivities(userId: string, sdk: GarminConnectSDK): Promise<void> {
@@ -333,37 +345,21 @@ async function syncGarminActivities(userId: string, sdk: GarminConnectSDK): Prom
     .filter((a): a is NonNullable<typeof a> => a !== null)
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  // Nur die neuesten Einheiten im Detail nachladen — und auch die nur, wenn
-  // wir den Ø-Puls nicht ohnehin schon gespeichert haben. Ohne diesen Schritt
-  // hatten Garmin-Zeilen NIE einen Puls, weshalb die Post-Workout-Analyse
-  // zwangsläufig auf die Strava-Kopie auswich, obwohl Garmin das Gerät ist,
-  // das tatsächlich gemessen hat.
-  const known = await getActivityHrByExternalId(
-    userId,
-    mapped.slice(0, ACTIVITY_DETAIL_LIMIT).map((a) => a.externalId),
-  );
-  for (const a of mapped.slice(0, ACTIVITY_DETAIL_LIMIT)) {
-    const bekannt = known.get(a.externalId);
-    if (bekannt != null) {
-      // Bereits gespeicherten Puls MITNEHMEN statt nur den Abruf zu sparen.
-      // Vorher blieb das Feld hier null und überschrieb beim Upsert den
-      // gespeicherten Wert — der Sync löschte also genau die Werte, die er
-      // gerade als "schon vorhanden" erkannt hatte. (Zusätzlich abgesichert
-      // durch das COALESCE in repo.upsertActivities.)
-      a.avgHr = bekannt;
-      continue;
-    }
-    try {
-      const detail = await sdk.activities.get(a.activityId);
-      const summary = (detail as { summaryDTO?: { averageHR?: number | null; averageSpeed?: number | null } }).summaryDTO;
-      if (summary?.averageHR != null) a.avgHr = Math.round(summary.averageHR);
-    } catch (err) {
-      // Ein einzelnes Detail ist nice-to-have — es darf den Sync der ganzen
-      // Liste nie scheitern lassen.
-      console.warn(`Garmin: Details zu Aktivität ${a.activityId} nicht abrufbar:`, err);
-    }
-  }
-
+  // Der Ø-Puls wird hier NICHT MEHR einzeln nachgeladen.
+  //
+  // Er kam über sdk.activities.get(id) — und das ist derselbe Endpunkt
+  // (/activity-service/activity/{id}), den lib/garminActivityDetail.ts für
+  // jede neue Einheit ohnehin abruft. Bei jeder frisch erfassten Einheit
+  // wurde er also ZWEIMAL im selben Sync geholt, wenige Sekunden auseinander.
+  // Gegen eine inoffizielle Schnittstelle, deren Anti-Bot-System hier schon
+  // nach zwei schnellen Versuchen zugeschlagen hat, ist das der teuerste
+  // denkbare Weg zu einem Wert, den wir gleich danach kostenlos bekommen.
+  //
+  // Stattdessen liefert fetchGarminActivityDetail den Ø-Puls mit und
+  // setActivityGarminDetail schreibt ihn in activities.avgHr — inhaltlich
+  // identisch, aber ohne zweite Anfrage. Ein bereits gespeicherter Wert kann
+  // dabei nicht verloren gehen: upsertActivities überschreibt avgHr nur per
+  // COALESCE, ein null aus dieser Liste löscht also nichts.
   await upsertActivities(
     userId,
     mapped.map(({ activityId: _activityId, ...rest }) => rest),
@@ -379,12 +375,36 @@ export async function syncGarminForUser(userId: string): Promise<void> {
 
   await syncGarminActivities(userId, sdk);
 
+  // Pro Einheit GENAU EINMAL: Maximalpuls, Kalorien, Hoehenmeter, Trittfrequenz,
+  // Zonen-Minuten, Runden, Wetter, Kraftsaetze. Diese Werte aendern sich nach
+  // dem Training nicht mehr — deshalb einmal holen, speichern, nie wieder.
+  // Hoechstens 3 offene Einheiten pro Sync, sequenziell (Rate-Limit).
+  //
+  // Darf den Sync NIE zum Scheitern bringen: es sind Zusatzwerte, die
+  // Aktivitaeten selbst liegen laengst in der DB. Deshalb try/catch und KEIN
+  // Eintrag in healthErrors (das wuerde einen roten Banner auf /verbindungen
+  // erzeugen, obwohl alles Wesentliche synchronisiert ist).
+  try {
+    const { verarbeiteOffeneAktivitaeten } = await import("./garminActivityDetail");
+    const { getAthleteProfile } = await import("./repo");
+    const profil = await getAthleteProfile(userId);
+    const lauf = await verarbeiteOffeneAktivitaeten(userId, {
+      sessionBereit: true,
+      ftpBekannt: profil.performanceSettings?.ftpWatts != null,
+    });
+    if (lauf.fehler.length > 0) {
+      console.warn(`syncGarminForUser: Aktivitaets-Details teilweise fehlgeschlagen für User ${userId}: ${lauf.fehler.join(" | ")}`);
+    }
+  } catch (err) {
+    console.error(`syncGarminForUser: Aktivitaets-Details fehlgeschlagen für User ${userId}:`, err);
+  }
+
   const healthSince = new Date();
   healthSince.setDate(healthSince.getDate() - HEALTH_DAILY_LOOKBACK_DAYS);
 
   const byDate = new Map<
     string,
-    { sleepHours?: number | null; sleepStatus?: string | null; sleepDetail?: Record<string, unknown> | null; sleepEndAt?: Date | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null }
+    { sleepHours?: number | null; sleepStatus?: string | null; sleepDetail?: Record<string, unknown> | null; sleepEndAt?: Date | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null; weightKg?: number | null }
   >();
   function entry(date: string) {
     let e = byDate.get(date);
@@ -556,6 +576,17 @@ export async function syncGarminForUser(userId: string): Promise<void> {
     const ziel = byDate.get(snapshot.date);
     if (ziel) ziel.restingHr = snapshot.restingHr;
     else byDate.set(snapshot.date, { restingHr: snapshot.restingHr });
+  }
+  // Das Koerpergewicht: die groesste einzelne Luecke, die dieser Ausbau
+  // schliesst. Die Spalte health_metrics.weight_kg existiert seit Langem und
+  // wird im Coach-Kontext gerendert (lib/coach.ts gewichtsZeile), wurde von
+  // Garmin aber NIE befuellt — deshalb behaupteten alle Ernaehrungs-Prompts,
+  // das Gewicht sei unbekannt, obwohl Garmin es hat. Daran haengen
+  // Kalorienbedarf, g/kg-Richtwerte und das RED-S-Screening.
+  if (snapshot?.weightKg != null && snapshot.weightKg > 0) {
+    const ziel = byDate.get(snapshot.date);
+    if (ziel) ziel.weightKg = snapshot.weightKg;
+    else byDate.set(snapshot.date, { weightKg: snapshot.weightKg });
   }
 
   await upsertHealthMetrics(
