@@ -304,6 +304,14 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
       .join(", ") || null,
   );
 
+  // OFFEN: formatDauer nimmt an, dass jeder Rekordwert eine ZEIT in Sekunden
+  // ist. Garmin mischt aber Einheiten je nach Rekordart (Sekunden bei
+  // "5 km", Meter bei "Laengster Lauf", Watt bei Leistungsrekorden) — ein
+  // Distanzrekord kaeme hier als Uhrzeit heraus. Der Pfad ist derzeit
+  // unerreichbar, weil personalRecords ohne echtes Typ-Label leer bleibt
+  // (siehe lib/garminMetrics.ts). Sobald der naechste Sync die tatsaechlichen
+  // Feldnamen in `ohneWert` zeigt, gehoert hier die Einheit mitgefuehrt statt
+  // angenommen.
   const prs = Object.entries(snap.personalRecords);
   nimm(
     (alles || c === "records") && prs.length > 0,

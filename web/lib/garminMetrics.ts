@@ -62,8 +62,33 @@ export type GarminSnapshot = {
   averageStress: number | null;
   respirationAvg: number | null;
   spo2Avg: number | null;
-  /** Bestleistungen: Distanz-Label -> Zeit in Sekunden. */
+  /**
+   * Bestleistungen: Rekord-Typ (z.B. "5 km") -> Zeit in Sekunden.
+   *
+   * NUR Eintraege mit einem echten Typ-Label. Frueher fiel die Extraktion auf
+   * `activityName` zurueck, wenn `typeLabel` fehlte — und weil es bei beiden
+   * Produktionskonten IMMER fehlt, standen dort ORTSNAMEN als Schluessel und
+   * je nach Rekordart METER statt Sekunden als Wert: `{"Kuenten Radfahren":
+   * 63873.69}` sind 63.9 km, wurden aber als "17:44:33" gerendert. Zusaetzlich
+   * ueberschrieben sich mehrere Rekorde derselben Aktivitaet gegenseitig, weil
+   * der Aktivitaetsname als Schluessel nicht eindeutig ist.
+   *
+   * Ohne Typ-Label ist die EINHEIT des Werts nicht bestimmbar (Sekunden bei
+   * Zeitrekorden, Meter bei Distanzrekorden, Watt bei Leistungsrekorden).
+   * Etwas zu zeigen, das wir nicht deuten koennen, ist schlechter als nichts
+   * zu zeigen — deshalb bleibt die Liste dann leer, und die tatsaechlichen
+   * Schluessel der Antwort landen in `ohneWert`. Damit ist der richtige
+   * Feldname eine Zeile Arbeit statt eine Rateaufgabe.
+   */
   personalRecords: Record<string, number>;
+  /**
+   * Format-Stand dieses Schnappschusses. Steuert das Zusammenlegen zweier
+   * Abrufe desselben Tages: bei unterschiedlichem Stand wird NICHT verschmolzen,
+   * sonst wuerden nach einer Feld-Korrektur alte Fehlwerte ewig weitergereicht
+   * (genau das waere hier passiert — `loadRatio: 29` haette jeden neuen,
+   * korrekt leeren Abruf ueberlebt).
+   */
+  version?: number;
   /** Welche Abfragen geklappt haben und welche nicht — fuer /admin und die Fehlersuche. */
   erfolgreich: string[];
   fehlgeschlagen: string[];
@@ -86,6 +111,14 @@ export type GarminSnapshot = {
    */
   ohneWert?: string[];
 };
+
+/**
+ * Hochzaehlen, sobald sich die BEDEUTUNG eines Felds aendert (anderer
+ * Feldname, andere Einheit, strengere Pruefung). Zwei Schnappschuesse mit
+ * unterschiedlichem Stand werden nicht mehr verschmolzen — sonst ueberlebt
+ * ein alter Fehlwert jede Korrektur.
+ */
+const SNAPSHOT_VERSION = 2;
 
 function leererSnapshot(date: string): GarminSnapshot {
   return {
@@ -118,6 +151,7 @@ function leererSnapshot(date: string): GarminSnapshot {
     respirationAvg: null,
     spo2Avg: null,
     personalRecords: {},
+    version: SNAPSHOT_VERSION,
     erfolgreich: [],
     fehlgeschlagen: [],
     leer: [],
@@ -253,7 +287,18 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       snap.trainingStatus = findeText(status, ["trainingStatusFeedbackPhrase", "trainingStatusKey"]);
       snap.trainingStatusText = findeText(status, ["trainingStatusFeedbackPhrase"]);
       snap.acuteLoad = findeZahl(status, ["acuteTrainingLoad", "dailyTrainingLoadAcute", "acwrAcute"]);
-      snap.loadRatio = findeZahl(status, ["acwrPercent", "acuteChronicWorkloadRatio", "loadRatio"]);
+      // acwrPercent ist NICHT das Last-Verhaeltnis: bei einem Konto stand dort
+      // 29, waehrend die akute Last 503 betrug — ein ACWR von 0.29 waere
+      // schweres Untertraining, das passt zu nichts. Sehr wahrscheinlich meint
+      // Garmin damit die Lage innerhalb des optimalen Lastbereichs in Prozent,
+      // also eine voellig andere Groesse. Gerendert wurde sie trotzdem als
+      // "Verhaeltnis 29.00" — im Coach-Kontext, auf /admin und im Dashboard.
+      // Deshalb nur noch Felder, die ihrem Namen nach wirklich ein Verhaeltnis
+      // sind, plus eine Plausibilitaetsgrenze: alles ausserhalb 0.2-3.0 ist
+      // kein ACWR, sondern eine andere Einheit. Lieber kein Wert als ein
+      // falscher (dieselbe Regel wie beim Fitnessalter).
+      const verhaeltnis = findeZahl(status, ["dailyAcuteChronicWorkloadRatio", "acuteChronicWorkloadRatio", "acwr", "loadRatio"]);
+      snap.loadRatio = verhaeltnis != null && verhaeltnis >= 0.2 && verhaeltnis <= 3 ? verhaeltnis : null;
       // Garmin liefert die Laktatschwelle im selben Block mit.
       snap.lactateThresholdHr ??= findeZahl(status, ["lactateThresholdHeartRate", "lactateThresholdHeartRateInBpm"]);
       pruefe("Trainingsstatus", status, [snap.trainingStatus, snap.acuteLoad, snap.loadRatio]);
@@ -380,10 +425,14 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       const prs = await hole("Bestleistungen", `/personalrecord-service/personalrecord/prs/${displayName}`);
       if (Array.isArray(prs)) {
         for (const pr of prs) {
-          const label = findeText(pr, ["typeLabel", "activityName"]);
+          // KEIN Rueckfall auf activityName: ohne echtes Typ-Label ist die
+          // Einheit des Werts unbekannt (Sekunden / Meter / Watt), siehe
+          // Kommentar am Feld personalRecords.
+          const label = findeText(pr, ["typeLabel", "prTypeLabel", "recordTypeLabel"]);
           const wert = findeZahl(pr, ["value"]);
           if (label && wert != null && wert > 0 && wert < 100_000) snap.personalRecords[label] = wert;
         }
+        pruefe("Bestleistungen", prs, [Object.keys(snap.personalRecords)[0] ?? null]);
       }
     }
   } catch (err) {
@@ -526,8 +575,9 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
   // Zeile wird pro Tag ersetzt, nicht ergaenzt. Liefert Garmin um 14 Uhr keine
   // Readiness mehr, die um 9 Uhr noch da war, stand danach null im Kontext —
   // und der Coach musste live nachfragen, obwohl der Wert am Morgen vorlag.
-  const zusammen = vorher?.date === heute
-    ? verschmelze(vorher.payload as unknown as GarminSnapshot, snap)
+  const alt = vorher?.payload as unknown as GarminSnapshot | undefined;
+  const zusammen = vorher?.date === heute && alt?.version === SNAPSHOT_VERSION
+    ? verschmelze(alt, snap)
     : snap;
   await upsertGarminSnapshot(userId, heute, zusammen as unknown as Record<string, unknown>);
 
@@ -552,7 +602,7 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
 function verschmelze(alt: GarminSnapshot, neu: GarminSnapshot): GarminSnapshot {
   const ergebnis = { ...neu };
   for (const [schluesselName, altWert] of Object.entries(alt) as [keyof GarminSnapshot, unknown][]) {
-    if (schluesselName === "date" || Array.isArray(altWert)) continue;
+    if (schluesselName === "date" || schluesselName === "version" || Array.isArray(altWert)) continue;
     if (schluesselName === "personalRecords") {
       const neuRec = neu.personalRecords ?? {};
       if (Object.keys(neuRec).length === 0 && altWert && Object.keys(altWert).length > 0) {
