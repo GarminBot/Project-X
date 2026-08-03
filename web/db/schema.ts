@@ -504,6 +504,27 @@ export const healthMetrics = pgTable(
     // nur raten (Wert-Stabilität zwischen zwei Sync-Läufen), nie messen.
     sleepEndAt: timestamp("sleep_end_at", { withTimezone: true }),
     restingHr: integer("resting_hr"),
+    // WIE dieser Ruhepuls zustande kam. Der Wert allein ist mehrdeutig, und
+    // genau daran ist die Trainingsbereitschaft auf /analytics zerbrochen:
+    //
+    //   "device"            = Garmins (oder eines anderen Geraets) EIGENER,
+    //                         gerechneter Ruhepuls.
+    //   "estimated_min_hr"  = unsere Naeherung, das Tagesminimum der
+    //                         Herzfrequenzkurve (lib/garminConnect.ts). Sie
+    //                         liegt systematisch 4-6 bpm zu tief.
+    //   null                = Altbestand oder eine Quelle, die keine Methode
+    //                         meldet (WHOOP, Apple Health, manuell).
+    //
+    // Belegt an Produktionsdaten (02.08.2026): fuer denselben Tag stand in
+    // garmin_metrics 47 und hier 41 — zwei Definitionen in EINER Zeitreihe.
+    // Die Z-Wert-Formel verglich damit Garmins Wert von heute gegen eine
+    // Baseline aus unseren Schaetzungen und ergab dauerhaft den maximalen
+    // Ausschlag (Score 8/100 "REST" bei vier Naechten mit 9-10 h Schlaf).
+    //
+    // Mit dieser Spalte gilt: eine Schaetzung ueberschreibt NIE einen
+    // Geraetewert (siehe upsertHealthMetrics), und jede Baseline-Rechnung
+    // vergleicht nur Tage DERSELBEN Methode miteinander.
+    restingHrMethod: text("resting_hr_method"),
     hrv: real("hrv"),
     bodyBattery: integer("body_battery"),
     // Körpergewicht in kg. Bis 2026-07-27 gab es dafür KEIN Feld — die

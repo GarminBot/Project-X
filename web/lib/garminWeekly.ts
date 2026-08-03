@@ -10,10 +10,10 @@
 // das Vielfache an Anfragen, deren Anti-Bot-System in diesem Projekt schon
 // nach zwei schnellen Versuchen zugeschlagen hat (Session 9).
 //
-// ANZAHL ANFRAGEN pro Lauf: 13, wenn der Aufrufer die Profil-Nummer mitgibt
-// (das tut lib/garminMetrics.ts — er hat sie aus derselben Antwort ohnehin
-// schon), sonst 14. Siehe Zaehlung am Ende der Datei. Und das eben nur einmal
-// taeglich, nicht pro Sync.
+// ANZAHL ANFRAGEN pro Lauf: 14, wenn der Aufrufer Profil-Nummer und
+// Anzeigename mitgibt (das tut lib/garminMetrics.ts — er hat beide aus
+// derselben Antwort ohnehin schon), sonst 15. Siehe Zaehlung am Ende der
+// Datei. Und das eben nur einmal taeglich, nicht pro Sync.
 //
 // DER AUFRUFER ENTSCHEIDET, OB FAELLIG: diese Datei liefert `geholtAm` mit,
 // geprueft wird der Zeitstempel in lib/garminMetrics.ts. So bleibt die
@@ -27,6 +27,7 @@
 
 import { GarminRateLimitError } from "garmin-connect-sdk";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
+import { beschreibeForm, istObj, sammleListe } from "./garminAntwort";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
 // --- Formen der einzelnen Bausteine ---------------------------------------
@@ -43,6 +44,8 @@ export type GarminSchuh = {
 };
 
 export type GarminGewichtsPunkt = { datum: string; kg: number };
+/** Garmins EIGENER Ruhepuls je Tag — nicht unsere Tagesminimum-Naeherung. */
+export type GarminRuhepulsTag = { datum: string; bpm: number };
 export type GarminSchrittTag = { datum: string; schritte: number };
 export type GarminStressWoche = { bis: string; schnitt: number };
 
@@ -63,6 +66,16 @@ export type GarminWochenblock = {
   /** Wann dieser Block geholt wurde (ISO-Zeitstempel). Steuert die Drosselung. */
   geholtAm: string;
   schuhe: GarminSchuh[];
+  /**
+   * Garmins eigener Ruhepuls ueber RUHEPULS_TAGE Tage — EINE Anfrage.
+   *
+   * Der Aufrufer (lib/garminMetrics.ts) schreibt die Reihe nach
+   * health_metrics und heilt damit die Baseline: bisher stand dort fuer
+   * genau EINEN Tag Garmins Wert und fuer alle anderen unsere 4-6 bpm zu
+   * tiefe Naeherung. Deshalb hier und nicht taeglich pro Tag einzeln —
+   * eine Reihe, eine Methode, eine Anfrage.
+   */
+  ruhepuls: GarminRuhepulsTag[];
   gewichtsTrend: GarminGewichtsPunkt[];
   schritte: GarminSchrittTag[];
   stressWochen: GarminStressWoche[];
@@ -84,13 +97,19 @@ export type GarminWochenblock = {
 const MAX_GEAR_STATS = 3;
 /** Rueckblick fuer Gewicht (RED-S-Warnzeichen braucht einen Trend, keinen Punkt). */
 const GEWICHT_TAGE = 30;
+/**
+ * Rueckblick fuer Garmins eigenen Ruhepuls.
+ *
+ * Genau 60 Tage — nicht mehr, nicht weniger: das ist das Baseline-Fenster
+ * von lib/analyticsReadiness.ts UND lib/overload.ts. Kuerzer heilt die
+ * Baseline nicht vollstaendig, laenger ist Datenverkehr ohne Nutzen.
+ */
+const RUHEPULS_TAGE = 60;
 /** Rueckblick fuer Schritte (Alltagsbelastung neben dem Training). */
 const SCHRITTE_TAGE = 14;
 /** Wie viele Wochen Stress-Mittelwerte. */
 const STRESS_WOCHEN = 4;
 
-type Obj = Record<string, unknown>;
-const istObj = (v: unknown): v is Obj => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
 function zahl(quelle: unknown, keys: string[], tiefe = 2): number | null {
   if (!istObj(quelle) || tiefe < 0) return null;
@@ -143,15 +162,27 @@ function isoDatum(wert: unknown): string | null {
 
 /**
  * Garmin speichert Gewichte in GRAMM (75 kg = 75000) und Distanzen in METERN.
- * Beides sind haeufige Einheiten-Fallen; die Faustregeln hier sind bewusst
+ * Beides sind haeufige Einheiten-Fallen; die Faustregel hier ist bewusst
  * grosszuegig, damit ein plausibler Kilogramm-Wert nie faelschlich geteilt
  * wird.
+ *
+ * EINE Stelle fuer das ganze Projekt: lib/garminMetrics.ts hatte dieselbe
+ * Umrechnung noch einmal inline stehen, mit einem anderen Plausibilitaetsband
+ * (20-400 statt 30-250). Zwei Baender fuer dieselbe Groesse sind genau die
+ * Sorte Inkonsistenz, an der hier schon mehrere Einheiten-Fehler entstanden
+ * sind — deshalb exportiert und dort importiert.
+ *
+ * Band 30-250 kg: darunter liegt kein Athlet, darueber kein Mensch. Enger als
+ * das frueher verwendete 20-400, weil ein Wert ausserhalb dieses Bands
+ * garantiert eine andere Einheit oder ein Waagen-Fehlwert ist.
  */
-function kg(wert: number | null): number | null {
+export function gewichtKgAusGarmin(wert: number | null): number | null {
   if (wert == null || wert <= 0) return null;
   const k = wert > 500 ? wert / 1000 : wert;
-  return k > 20 && k < 400 ? Math.round(k * 10) / 10 : null;
+  return k >= 30 && k <= 250 ? Math.round(k * 10) / 10 : null;
 }
+
+const kg = gewichtKgAusGarmin;
 
 /**
  * Laufleistung eines Ausruestungsteils aus METERN in Kilometer.
@@ -189,6 +220,7 @@ export async function fetchGarminWeekly(
   const block: GarminWochenblock = {
     geholtAm: new Date().toISOString(),
     schuhe: [],
+    ruhepuls: [],
     gewichtsTrend: [],
     schritte: [],
     stressWochen: [],
@@ -230,12 +262,18 @@ export async function fetchGarminWeekly(
   const heute = todayIsoZurich();
 
   try {
-    // Profil-Nummer nur holen, wenn der Aufrufer sie nicht schon hat.
+    // Profil-Nummer und Anzeigename nur holen, wenn der Aufrufer sie nicht
+    // schon hat. Beide stehen in DERSELBEN Antwort — lib/garminMetrics.ts
+    // liest sie ohnehin und gibt sie mit, dann entfaellt diese Anfrage.
     let profilNummer = opts.profileId != null ? String(opts.profileId) : null;
-    if (!profilNummer) {
+    let displayName = opts.displayName?.trim() || null;
+    if (!profilNummer || !displayName) {
       const prof = await hole("Profil", "/userprofile-service/socialProfile");
-      const gefunden = zahl(prof, ["profileId", "userProfileId", "id"], 1);
-      profilNummer = gefunden != null ? String(gefunden) : null;
+      if (!profilNummer) {
+        const gefunden = zahl(prof, ["profileId", "userProfileId", "id"], 1);
+        profilNummer = gefunden != null ? String(gefunden) : null;
+      }
+      displayName ??= text(prof, ["displayName"], 1);
     }
 
     // --- Ausruestung: Schuh-Kilometer, die haeufigste vermeidbare Verletzungsursache ---
@@ -265,6 +303,59 @@ export async function fetchGarminWeekly(
         if (gefahren != null) schuh.km = gefahren;
         const sek = zahl(stats, ["totalActivityTime", "totalDuration"], 2);
         if (sek != null && sek > 0) schuh.stunden = Math.round(sek / 3600);
+      }
+    }
+
+    // --- Garmins EIGENER Ruhepuls ueber 60 Tage, in EINER Anfrage ---
+    //
+    // Das ist die Heilung des belegten Messreihen-Bruchs (siehe
+    // db/schema.ts, health_metrics.resting_hr_method): bisher trug immer nur
+    // der HEUTIGE Tag Garmins Wert, jeder andere unsere Tagesminimum-
+    // Naeherung. Die Z-Wert-Formel verglich damit zwei Definitionen
+    // miteinander und schlug dauerhaft am Anschlag aus.
+    //
+    // metricId=60 ist WELLNESS_RESTING_HEART_RATE. Der Endpunkt ist
+    // derselbe, den das Live-Werkzeug (lib/liveGarminTool.ts, Kategorie
+    // resting_heart_rate mit `days`) schon nutzt — die Feldnamen sind aber
+    // NIE gegen ein echtes Konto geprueft worden. Deshalb: parst nichts,
+    // bleibt die Reihe leer, es wird NICHTS ueberschrieben, und die
+    // tatsaechlichen Antwort-Schluessel landen in `leer`/`fehlgeschlagen`.
+    // Lieber die alte Reihe als eine leere.
+    if (displayName) {
+      const roh = await hole("Ruhepuls-Reihe", `/userstats-service/wellness/daily/${displayName}`, {
+        fromDate: shiftIsoDate(heute, -RUHEPULS_TAGE),
+        untilDate: heute,
+        metricId: "60",
+      });
+      // Garmin verschachtelt die Reihe je nach Konto unterschiedlich —
+      // tolerant gesucht, nie fest angenommen. sammleListe steigt seit dem
+      // Fix auch durch Objekt-Zwischenebenen ab (allMetrics.metricsMap.…),
+      // deshalb geht die Rohantwort direkt hinein statt vorher von Hand
+      // ausgepackt zu werden.
+      for (const punkt of sammleListe(roh, [
+        "WELLNESS_RESTING_HEART_RATE",
+        "allMetrics",
+        "metricsMap",
+        "metrics",
+        "values",
+      ])) {
+        const datum = isoDatum(punkt.calendarDate ?? punkt.date ?? punkt.summaryDate);
+        const bpm = zahl(punkt, ["value", "restingHeartRate", "wellnessRestingHeartRate"], 2);
+        // Plausibilitaetsband: ein menschlicher Ruhepuls liegt zwischen 25
+        // (Ausdauer-Extremfall) und 120. Alles ausserhalb ist eine andere
+        // Groesse, die zufaellig unter demselben Schluessel steht.
+        if (datum && bpm != null && bpm >= 25 && bpm <= 120) {
+          block.ruhepuls.push({ datum, bpm: Math.round(bpm) });
+        }
+      }
+      block.ruhepuls.sort((a, b) => a.datum.localeCompare(b.datum));
+      if (roh != null && block.ruhepuls.length === 0) {
+        // Antwort da, aber nichts lesbar: genau der Fall, den `pruefe()` in
+        // lib/garminMetrics.ts abdeckt — hier von Hand, weil `hole` nur
+        // "leer" von "Fehler" unterscheidet.
+        block.fehlgeschlagen.push(
+          `Ruhepuls-Reihe: Antwort ohne lesbares Feld — Schluessel: ${beschreibeForm(roh)}`,
+        );
       }
     }
 
@@ -418,25 +509,6 @@ export async function fetchGarminWeekly(
   return block;
 }
 
-/**
- * Eine Liste aus einer Antwort holen, die entweder selbst eine Liste ist oder
- * sie unter einem von mehreren moeglichen Schluesseln versteckt. Garmin ist
- * hier von Endpunkt zu Endpunkt uneinheitlich.
- */
-function sammleListe(daten: unknown, schluessel: string[]): Obj[] {
-  if (Array.isArray(daten)) return daten.filter(istObj);
-  if (!istObj(daten)) return [];
-  for (const k of schluessel) {
-    const v = daten[k];
-    if (Array.isArray(v)) return v.filter(istObj);
-  }
-  // Manche Antworten verschachteln die Liste eine Ebene tiefer.
-  for (const v of Object.values(daten)) {
-    if (Array.isArray(v) && v.some(istObj)) return v.filter(istObj);
-  }
-  return [];
-}
-
 /** Ab wann ein Laufschuh als abgelaufen gilt. Bewusst konservativ. */
 export const SCHUH_WARNSCHWELLE_KM = 600;
 
@@ -473,9 +545,11 @@ export function renderSchuhWarnung(block: GarminWochenblock | null | undefined):
 }
 
 // --- ANFRAGEN-BUDGET dieses Moduls, einmal pro Tag ------------------------
-//  1  Profil — entfaellt in der Praxis: lib/garminMetrics.ts gibt profileId mit
+//  1  Profil — entfaellt in der Praxis: lib/garminMetrics.ts gibt profileId
+//     UND displayName mit
 //  1  Ausruestungsliste
 //  3  Kilometerstand je aktivem Teil (MAX_GEAR_STATS)
+//  1  Ruhepuls-Reihe (60 Tage in EINER Anfrage) — heilt die Baseline
 //  1  Gewichtstrend (30 Tage in EINER Anfrage)
 //  1  Schritte (14 Tage in EINER Anfrage)
 //  1  Stress-Wochen
@@ -486,4 +560,5 @@ export function renderSchuhWarnung(block: GarminWochenblock | null | undefined):
 //  1  Geraete
 //  1  Zuletzt genutztes Geraet
 // ------------------------------------------------------------------------
-//  13 im Regelfall (Profil-Nummer kommt vom Aufrufer), 14 ohne sie.
+//  14 im Regelfall (Profil-Nummer und Anzeigename kommen vom Aufrufer),
+//  15 ohne sie.

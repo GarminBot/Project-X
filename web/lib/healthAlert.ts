@@ -33,7 +33,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     (await (async () => {
       const [healthDays, cfg] = await Promise.all([getHealthMetrics(userId, HEALTH_CONTEXT_DAYS), ladeEngineSettings()]);
       return detectHealthAlerts(
-        healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, hrv: h.hrv, sleepHours: h.sleepHours })),
+        healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, sleepHours: h.sleepHours })),
         cfg,
       );
     })());

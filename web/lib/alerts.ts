@@ -14,6 +14,8 @@
 // diese Datei sucht nach einem einzelnen Wert, der HEUTE aus dem Rahmen fällt
 // und eine sofortige Rückmeldung rechtfertigt.
 
+import { gleicheRhrMethode } from "./restingHrMethod";
+
 export type AlertLevel = "alarm" | "hinweis";
 
 export type HealthAlert = {
@@ -28,6 +30,17 @@ export type HealthAlert = {
 export type AlertDay = {
   date: string;
   restingHr: number | null;
+  /**
+   * Wie dieser Ruhepuls zustande kam (lib/restingHrMethod.ts).
+   *
+   * Ohne diese Angabe verglich die Pruefung unten Garmins eigenen Ruhepuls
+   * von heute gegen eine Norm aus unserer 4-6 bpm zu tiefen Naeherung — an
+   * echten Produktionsdaten ergab das ein Delta von 4.67 bpm bei einer
+   * Hinweis-Schwelle von 5. Der Athlet stand damit 0.33 bpm vor einer
+   * Telegram-Nachricht "Ruhepuls erhoeht", die ausschliesslich ein
+   * Definitionsunterschied gewesen waere.
+   */
+  restingHrMethod?: string | null;
   hrv: number | null;
   sleepHours: number | null;
 };
@@ -101,7 +114,10 @@ export function detectHealthAlerts(days: AlertDay[], opts: Partial<Schwellen> = 
         detail: `Ruhepuls heute ${heute.restingHr} bpm — das ist unabhängig von jeder Vergleichsgrundlage auffällig hoch.`,
       });
     } else {
-      const werte = basis.map((d) => d.restingHr).filter((v): v is number => v != null);
+      // NUR Vergleichstage DERSELBEN Methode — siehe AlertDay.restingHrMethod.
+      const werte = basis
+        .filter((d) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, heute.restingHrMethod))
+        .map((d) => d.restingHr as number);
       if (werte.length >= MIN_BASELINE_DAYS) {
         const norm = mittel(werte);
         const delta = heute.restingHr - norm;

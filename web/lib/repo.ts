@@ -26,6 +26,7 @@ import type {
   WatchPlan,
 } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
+import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL } from "./restingHrMethod";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export type AthleteProfile = {
@@ -683,6 +684,11 @@ export async function getHealthMetrics(userId: string, days = 7, source?: string
       ...base,
       sleepHours: m.sleepHours ?? base.sleepHours,
       restingHr: m.restingHr ?? base.restingHr,
+      // Die Methode muss dem Wert folgen, nicht der Zeile: gewinnt der von
+      // Hand getippte Ruhepuls, gilt auch dessen Herkunft. Sonst stuende ein
+      // handgetippter Wert unter dem Etikett "device" und liefe in dieselbe
+      // Baseline wie Garmins gerechnete Werte.
+      restingHrMethod: m.restingHr != null ? m.restingHrMethod : base.restingHrMethod,
       hrv: m.hrv ?? base.hrv,
       bodyBattery: m.bodyBattery ?? base.bodyBattery,
       // weightKg fehlte hier — und zwar genau so, dass es unauffaellig war:
@@ -706,7 +712,13 @@ export async function addManualHealthMetric(
   userId: string,
   item: { date: string; sleepHours?: number | null; restingHr?: number | null; hrv?: number | null; weightKg?: number | null },
 ) {
-  await upsertHealthMetrics(userId, MANUAL_SOURCE, [item]);
+  // Der Ruhepuls bekommt eine eigene Methode (siehe lib/restingHrMethod.ts):
+  // wie der Athlet gemessen hat, ist unbekannt, mit Garmins gerechnetem Wert
+  // also nicht vergleichbar. Ohne diese Kennzeichnung landete er im Topf
+  // "keine Angabe" und war von Altbestand nicht unterscheidbar.
+  await upsertHealthMetrics(userId, MANUAL_SOURCE, [
+    { ...item, restingHrMethod: item.restingHr != null ? RHR_MANUAL : null },
+  ]);
 }
 
 export async function deleteManualHealthMetric(userId: string, dateIso: string): Promise<boolean> {
@@ -758,6 +770,33 @@ export async function getHealthMetricForDate(userId: string, dateIso: string) {
   };
 }
 
+/**
+ * Welche Tage einer Quelle bereits einen Ruhepuls tragen und WIE er zustande
+ * kam — als Karte Datum → Methode.
+ *
+ * Nur ein Zweck, aber ein teurer: die Naeherungs-Schleife in
+ * syncGarminForUser fragt Garmins Herzfrequenzkurve fuer sieben Tage
+ * einzeln ab (7 Anfragen an eine INOFFIZIELLE Schnittstelle, bei jedem
+ * Sync-Tick). Sobald Garmins eigene Reihe vorliegt, wird jeder dieser Werte
+ * durch die Pruefung im UPDATE-Statement ohnehin verworfen — die Anfragen
+ * waren also reine Verschwendung. Eine DB-Abfrage ersetzt sie.
+ */
+export async function getRestingHrMethods(
+  userId: string,
+  source: string,
+  sinceIso: string,
+): Promise<Map<string, string | null>> {
+  const rows = await db
+    .select({ date: healthMetrics.date, method: healthMetrics.restingHrMethod, hr: healthMetrics.restingHr })
+    .from(healthMetrics)
+    .where(
+      and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, source), gte(healthMetrics.date, sinceIso)),
+    );
+  const out = new Map<string, string | null>();
+  for (const r of rows) if (r.hr != null) out.set(r.date, r.method ?? null);
+  return out;
+}
+
 export async function hasSleepDataForDate(userId: string, dateIso: string): Promise<boolean> {
   const source = await getPrimaryHealthSource(userId);
   const sources = source && source !== MANUAL_SOURCE ? [source, MANUAL_SOURCE] : [MANUAL_SOURCE];
@@ -801,6 +840,8 @@ export async function upsertHealthMetrics(
     sleepDetail?: Record<string, unknown> | null;
     sleepEndAt?: Date | null;
     restingHr?: number | null;
+    /** RHR_DEVICE oder RHR_ESTIMATED — nur setzen, wenn auch restingHr gesetzt ist. */
+    restingHrMethod?: string | null;
     hrv?: number | null;
     bodyBattery?: number | null;
     weightKg?: number | null;
@@ -808,6 +849,26 @@ export async function upsertHealthMetrics(
 ) {
   if (items.length === 0) return;
   for (const item of items) {
+    // Eine SCHAETZUNG darf einen bereits gespeicherten GERAETEWERT nie
+    // ueberschreiben. Das ist keine Feinheit, sondern der Kern des Fehlers,
+    // wegen dem die Trainingsbereitschaft auf 8/100 fiel:
+    //
+    // Garmins eigener Ruhepuls kommt fuer EINEN Tag (Tagesuebersicht) bzw.
+    // fuer einen ganzen Zeitraum (Wochenblock). Die Naeherungs-Schleife in
+    // syncGarminForUser laeuft danach ueber die letzten 7 Tage und schrieb
+    // ihren 4-6 bpm zu tiefen Wert einfach darueber — bei JEDEM Sync neu.
+    // Der Bruch heilte sich damit nicht, er erzeugte sich taeglich neu.
+    //
+    // Die Pruefung steht bewusst IM UPDATE-Statement (atomar) und nicht im
+    // Aufrufer: sie kann so von keinem kuenftigen Schreibpfad vergessen
+    // werden, egal in welcher Reihenfolge die Syncs laufen.
+    const istSchaetzung = item.restingHrMethod === RHR_ESTIMATED;
+    const rhrWert = istSchaetzung
+      ? sql`case when ${healthMetrics.restingHrMethod} = ${RHR_DEVICE} then ${healthMetrics.restingHr} else coalesce(${item.restingHr ?? null}, ${healthMetrics.restingHr}) end`
+      : sql`coalesce(${item.restingHr ?? null}, ${healthMetrics.restingHr})`;
+    const rhrMethode = istSchaetzung
+      ? sql`case when ${healthMetrics.restingHrMethod} = ${RHR_DEVICE} then ${healthMetrics.restingHrMethod} else coalesce(${item.restingHrMethod ?? null}, ${healthMetrics.restingHrMethod}) end`
+      : sql`coalesce(${item.restingHrMethod ?? null}, ${healthMetrics.restingHrMethod})`;
     await db
       .insert(healthMetrics)
       .values({ userId, source, ...item })
@@ -823,7 +884,8 @@ export async function upsertHealthMetrics(
           sleepStatus: sql`coalesce(${item.sleepStatus ?? null}, ${healthMetrics.sleepStatus})`,
           sleepEndAt: sql`coalesce(${item.sleepEndAt ?? null}, ${healthMetrics.sleepEndAt})`,
           sleepDetail: sql`coalesce(${item.sleepDetail ?? null}::jsonb, ${healthMetrics.sleepDetail})`,
-          restingHr: sql`coalesce(${item.restingHr ?? null}, ${healthMetrics.restingHr})`,
+          restingHr: rhrWert,
+          restingHrMethod: rhrMethode,
           hrv: sql`coalesce(${item.hrv ?? null}, ${healthMetrics.hrv})`,
           bodyBattery: sql`coalesce(${item.bodyBattery ?? null}, ${healthMetrics.bodyBattery})`,
           weightKg: sql`coalesce(${item.weightKg ?? null}, ${healthMetrics.weightKg})`,

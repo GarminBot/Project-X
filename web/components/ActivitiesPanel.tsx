@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatPace } from "@/lib/analyticsShaping";
+import { classifySport } from "@/lib/trainingLoad";
 
 type Activity = {
   id: string;
@@ -18,6 +20,22 @@ type Activity = {
 
 function weekdayShort(iso: string): string {
   return new Date(iso + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short" }).slice(0, 2);
+}
+
+/**
+ * Tempo lesbar — und in der Einheit, die zur Sportart passt.
+ *
+ * Vorher stand hier `toFixed(2) + " min/km"`: 6.49 min/km sind 6:29, wurden
+ * aber als "6.49" gezeigt und von jedem Laeufer als 6:49 gelesen. Bei einer
+ * Radfahrt kam "2.89 min/km" heraus statt 20.8 km/h — dieselbe Zahl, die
+ * falsche Einheit. `formatPace` (lib/analyticsShaping.ts) existiert seit
+ * langem genau dafuer, diese Stelle wurde nur nie umgestellt.
+ */
+function tempoText(a: Activity): string | null {
+  const p = a.avgPaceMinPerKm;
+  if (p == null || p <= 0) return null;
+  if (classifySport(a.type) === "ride") return `${(60 / p).toFixed(1)} km/h`;
+  return formatPace(p);
 }
 
 // Kombiniert die "Belastung"-Grafik und die "Letzte Aktivitäten"-Liste in
@@ -37,9 +55,17 @@ export default function ActivitiesPanel({
   const [detailActivity, setDetailActivity] = useState<Activity | null>(null);
   const [showAll, setShowAll] = useState(false);
 
-  const kmByDate = new Map<string, number>();
-  for (const a of activities) kmByDate.set(a.date, (kmByDate.get(a.date) ?? 0) + a.distanceKm);
-  const values = last7Dates.map((d) => kmByDate.get(d) ?? 0);
+  // BELASTUNG IST DAUER, NICHT DISTANZ.
+  //
+  // Die Grafik summierte Kilometer und hiess trotzdem "Belastung". An echten
+  // Daten fielen dadurch zwei Fussballmatches (90 + 45 Min) als Null-Balken
+  // heraus, obwohl sie in der Wochenkachel darueber (Stunden) korrekt zaehlten
+  // — die Seite widersprach sich also selbst. Distanz ist ueber Sportarten
+  // hinweg ohnehin nicht vergleichbar; genau deshalb ist auch das Wochenziel
+  // laengst in Stunden.
+  const minByDate = new Map<string, number>();
+  for (const a of activities) minByDate.set(a.date, (minByDate.get(a.date) ?? 0) + a.durationMin);
+  const values = last7Dates.map((d) => minByDate.get(d) ?? 0);
   const max = Math.max(...values, 1);
   const min = Math.min(...values.filter((v) => v > 0), 0);
   const span = max - min || 1;
@@ -52,8 +78,8 @@ export default function ActivitiesPanel({
     <>
       <div className="rounded-2xl border border-surface-border bg-surface p-4">
         <div className="flex items-baseline justify-between">
-          <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Belastung</span>
-          <span className="text-sm font-semibold">{latest ? `${latest.toFixed(1)} km` : "—"}</span>
+          <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Belastung · Trainingsdauer</span>
+          <span className="text-sm font-semibold">{latest ? `${Math.round(latest)} Min` : "—"}</span>
         </div>
         <div className="mt-3 flex h-14 items-end gap-0.5">
           {last7Dates.map((d, i) => {
@@ -62,7 +88,7 @@ export default function ActivitiesPanel({
               <button
                 key={d}
                 type="button"
-                title={`${d}: ${v.toFixed(1)} km — anklicken für Details`}
+                title={`${d}: ${Math.round(v)} Min — anklicken für Details`}
                 onClick={() => v > 0 && setSelectedDate(d)}
                 disabled={v === 0}
                 className="flex h-full flex-1 items-end disabled:cursor-default"
@@ -222,10 +248,10 @@ function ActivityDetailModal({ activity, onClose }: { activity: Activity; onClos
             <dd>{activity.avgHr} bpm</dd>
           </>
         )}
-        {activity.avgPaceMinPerKm != null && (
+        {tempoText(activity) && (
           <>
-            <dt className="text-zinc-500">Ø Pace</dt>
-            <dd>{activity.avgPaceMinPerKm.toFixed(2)} min/km</dd>
+            <dt className="text-zinc-500">{classifySport(activity.type) === "ride" ? "Ø Tempo" : "Ø Pace"}</dt>
+            <dd>{tempoText(activity)}</dd>
           </>
         )}
         <dt className="text-zinc-500">Quelle</dt>

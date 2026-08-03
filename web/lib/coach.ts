@@ -622,7 +622,7 @@ export function buildAthleteContext(params: {
       : "Keine Wettkaempfe im Kalender. Erwaehnt der Athlet einen Termin, trag ihn mit manage_races ein - ohne Eintrag findet kein Tapering statt.";
 
   const readiness = computeReadiness(
-    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, hrv: h.hrv, bodyBattery: h.bodyBattery })),
+    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
   // Europe/Zurich, nicht UTC: nach Mitternacht Ortszeit bekam das Modell

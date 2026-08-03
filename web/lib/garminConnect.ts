@@ -36,6 +36,7 @@ import {
 import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
 import { syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail } from "./garminSleep";
+import { RHR_DEVICE, RHR_ESTIMATED } from "./restingHrMethod";
 import { decrypt, encrypt } from "./vault";
 import {
   getConnection,
@@ -43,7 +44,9 @@ import {
   upsertActivities,
   upsertHealthMetrics,
   markConnectionSynced,
+  getRestingHrMethods,
 } from "./repo";
+import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
 
 const ACTIVITY_SYNC_LOOKBACK_DAYS = 90;
 // getHeartRate()/getHrvStatus() erlauben nur Einzeltage (kein Zeitraum wie
@@ -402,9 +405,25 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   const healthSince = new Date();
   healthSince.setDate(healthSince.getDate() - HEALTH_DAILY_LOOKBACK_DAYS);
 
+  // Die Tagesliste in der Zeitzone des ATHLETEN, nicht in UTC.
+  //
+  // Vorher lief sie ueber `new Date().toISOString().slice(0,10)`: der Server
+  // laeuft auf UTC, zwischen Mitternacht und 02 Uhr Sommerzeit war "heute"
+  // deshalb der Vortag. Der heutige Tag wurde in diesem Fenster gar nicht
+  // abgefragt — und genau in dieses Fenster faellt das Aufwachen, an dem die
+  // Morgennachricht haengt.
+  const zeitzone = zeitzoneOderZurich(
+    (await (await import("./repo")).getAthleteProfile(userId)).timezone,
+  );
+  const heuteIso = todayIsoIn(zeitzone);
+  const healthTage = Array.from({ length: HEALTH_DAILY_LOOKBACK_DAYS }, (_, i) => shiftIsoDate(heuteIso, -i));
+  // Ein Datum als Date fuer das SDK — 12:00 UTC, damit keine Zeitzone der
+  // Welt es auf den Nachbartag schiebt.
+  const alsDate = (iso: string) => new Date(`${iso}T12:00:00Z`);
+
   const byDate = new Map<
     string,
-    { sleepHours?: number | null; sleepStatus?: string | null; sleepDetail?: Record<string, unknown> | null; sleepEndAt?: Date | null; restingHr?: number | null; hrv?: number | null; bodyBattery?: number | null; weightKg?: number | null }
+    { sleepHours?: number | null; sleepStatus?: string | null; sleepDetail?: Record<string, unknown> | null; sleepEndAt?: Date | null; restingHr?: number | null; restingHrMethod?: string | null; hrv?: number | null; bodyBattery?: number | null; weightKg?: number | null }
   >();
   function entry(date: string) {
     let e = byDate.get(date);
@@ -427,10 +446,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   // statt sdk.sleep.getDailySleep() (siehe Kommentar dort — vermeidet die
   // ansonsten an praktisch allen Tagen auftretende GarminValidationError).
   const displayName = await sdk.user.getDisplayName();
-  for (let i = 0; i < HEALTH_DAILY_LOOKBACK_DAYS; i++) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const iso = d.toISOString().slice(0, 10);
+  for (const iso of healthTage) {
     try {
       const payload = await garminRawGet(userId, `/wellness-service/wellness/dailySleepData/${displayName}`, {
         date: iso,
@@ -501,17 +517,48 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   // Herzfrequenz (→ Ruhepuls-Näherung: Tagesminimum) und HRV-Status nur pro
   // Einzeltag abrufbar — bricht bei einem Rate-Limit sofort komplett ab,
   // statt stur alle restlichen Tage ebenfalls anzufragen.
+  //
+  // BUDGET: Die Naeherung wird nur noch fuer Tage geholt, die NICHT schon
+  // Garmins eigenen Ruhepuls tragen. Sobald die 60-Tage-Reihe (Wochenblock)
+  // einmal durchgelaufen ist, verwirft das UPDATE-Statement in repo.ts jeden
+  // dieser Werte ohnehin — die Anfragen waren dann reine Verschwendung
+  // gegenueber einer inoffiziellen Schnittstelle, deren Anti-Bot-Systeme in
+  // diesem Projekt schon zugeschlagen haben. Eine DB-Abfrage ersetzt bis zu
+  // sieben Garmin-Anfragen pro Sync-Tick.
+  const bekannteMethoden = await getRestingHrMethods(
+    userId,
+    "Garmin",
+    healthTage[healthTage.length - 1] ?? heuteIso,
+  );
   let rateLimited = false;
   let hrvMatched = 0;
-  for (let i = 0; i < HEALTH_DAILY_LOOKBACK_DAYS && !rateLimited; i++) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const iso = d.toISOString().slice(0, 10);
+  let hrUebersprungen = 0;
+  for (const iso of healthTage) {
+    if (rateLimited) break;
+    const d = alsDate(iso);
 
     try {
-      const hr = await sdk.health.getHeartRate(d);
-      const values = (hr.heartRateValues ?? []).map(([, v]) => v).filter((v): v is number => v != null);
-      if (values.length > 0) entry(iso).restingHr = Math.min(...values);
+      // Liegt fuer den Tag bereits Garmins eigener Wert vor, waere die
+      // Naeherung ohnehin zum Verwerfen bestimmt — Anfrage gespart.
+      const hr =
+        bekannteMethoden.get(iso) === RHR_DEVICE ? (hrUebersprungen++, null) : await sdk.health.getHeartRate(d);
+      const values = (hr?.heartRateValues ?? []).map(([, v]) => v).filter((v): v is number => v != null);
+      if (values.length > 0) {
+        // AUSDRUECKLICH als Naeherung gekennzeichnet — und damit nur noch ein
+        // LUECKENFUELLER. Das Tagesminimum der Herzfrequenzkurve ist kein
+        // Ruhepuls: ein einzelner Ausreisser nach unten druckt es, und an
+        // echten Produktionsdaten liegt es 4-6 bpm unter Garmins eigenem Wert.
+        //
+        // upsertHealthMetrics laesst diesen Wert seit der Kennzeichnung NICHT
+        // mehr ueber einen bereits gespeicherten Geraetewert schreiben (die
+        // Pruefung steht im UPDATE-Statement, siehe lib/repo.ts). Vorher lief
+        // genau das bei JEDEM Sync: Garmins eigener Ruhepuls kam vom
+        // Schnappschuss, diese Schleife schrieb ihn Minuten spaeter zurueck,
+        // und die Baseline blieb dauerhaft gemischt.
+        const e = entry(iso);
+        e.restingHr = Math.min(...values);
+        e.restingHrMethod = RHR_ESTIMATED;
+      }
     } catch (err) {
       if (err instanceof GarminRateLimitError) rateLimited = true;
       else if (err instanceof GarminValidationError) {
@@ -555,6 +602,11 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   if (hrvMatched === 0 && !rateLimited) {
     console.error(`syncGarminForUser: keine einzige HRV-Messung mit bekanntem Feldnamen gefunden für User ${userId}.`);
   }
+  if (hrUebersprungen > 0) {
+    console.log(
+      `syncGarminForUser: ${hrUebersprungen} von ${healthTage.length} Herzfrequenz-Abfragen gespart (Garmins eigener Ruhepuls liegt bereits vor) für User ${userId}.`,
+    );
+  }
 
   // Garmins EIGENE Trainingsanalyse — laeuft bei JEDEM Sync mit, damit der
   // Coach VO2max, Trainingsstatus, Readiness, Prognosen und Schwellenwerte
@@ -572,10 +624,36 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   } catch (err) {
     console.error(`syncGarminForUser: Kennzahlen-Schnappschuss fehlgeschlagen für User ${userId}:`, err);
   }
-  if (snapshot?.restingHr != null && snapshot.restingHr > 0) {
+  // ZWEI Endpunkte liefern denselben Namen: der HEUTIGE Wert kommt aus der
+  // Tagesuebersicht (/usersummary-service/…), die Historie aus der Reihe
+  // (/userstats-service/…, Wochenblock). Dass beide dieselbe Zahl meinen, ist
+  // NICHT belegt — und beide traegen danach das Etikett "device". Waeren sie
+  // systematisch verschieden, waere der urspruengliche Messreihen-Bruch exakt
+  // reproduziert, nur besser getarnt.
+  //
+  // Deshalb: liefert die REIHE einen Wert fuer denselben Tag, gewinnt sie
+  // (eine Definition fuer alle Tage). Eine Abweichung wird protokolliert —
+  // damit die offene Frage beim ersten echten Sync mit Zahlen beantwortet
+  // wird statt weiter offen zu bleiben.
+  const reiheHeute =
+    snapshot?.wochenblock?.ruhepuls?.find((p) => p.datum === snapshot.date)?.bpm ?? null;
+  if (reiheHeute != null && snapshot?.restingHr != null && reiheHeute !== snapshot.restingHr) {
+    console.warn(
+      `syncGarminForUser: Ruhepuls-Endpunkte weichen ab für User ${userId} (${snapshot.date}): Tagesuebersicht ${snapshot.restingHr}, Reihe ${reiheHeute} — die Reihe gewinnt.`,
+    );
+  }
+  const rhrHeute = reiheHeute ?? (snapshot?.restingHr != null && snapshot.restingHr > 0 ? snapshot.restingHr : null);
+  if (rhrHeute != null && snapshot) {
+    // Garmins EIGENER, gerechneter Wert — als solcher gekennzeichnet, damit
+    // die Naeherung oben ihn nicht mehr ueberschreibt und die Baseline-
+    // Rechnungen ihn von ihr unterscheiden koennen.
     const ziel = byDate.get(snapshot.date);
-    if (ziel) ziel.restingHr = snapshot.restingHr;
-    else byDate.set(snapshot.date, { restingHr: snapshot.restingHr });
+    if (ziel) {
+      ziel.restingHr = rhrHeute;
+      ziel.restingHrMethod = RHR_DEVICE;
+    } else {
+      byDate.set(snapshot.date, { restingHr: rhrHeute, restingHrMethod: RHR_DEVICE });
+    }
   }
   // Das Koerpergewicht: die groesste einzelne Luecke, die dieser Ausbau
   // schliesst. Die Spalte health_metrics.weight_kg existiert seit Langem und

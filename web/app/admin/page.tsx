@@ -31,6 +31,31 @@ import type { EngineSettings } from "@/db/schema";
 
 export const metadata = { title: "Engines — AI-Coach" };
 
+/**
+ * Wie viele der geladenen Gesundheitstage welchen Ruhepuls-Ursprung haben.
+ *
+ * Nur eine Zaehlung, aber die entscheidende: eine gemischte Reihe ist die
+ * belegte Ursache des gemeldeten "Readiness 7", und ein Kanal, der wegen der
+ * Mischung ganz ausfaellt, hinterlaesst sonst keine Spur.
+ */
+function rhrMethodenText(tage: { restingHr: number | null; restingHrMethod?: string | null }[]): string {
+  const mitWert = tage.filter((t) => t.restingHr != null);
+  if (mitWert.length === 0) return "kein Ruhepuls gespeichert";
+  const zaehler = new Map<string, number>();
+  for (const t of mitWert) {
+    const k = t.restingHrMethod ?? "ohne Angabe";
+    zaehler.set(k, (zaehler.get(k) ?? 0) + 1);
+  }
+  const namen: Record<string, string> = {
+    device: "Garmin selbst",
+    estimated_min_hr: "unsere Näherung",
+    manual: "von Hand",
+    "ohne Angabe": "ohne Angabe",
+  };
+  const teile = [...zaehler.entries()].map(([k, n]) => `${namen[k] ?? k}: ${n}`);
+  return `${teile.join(", ")}${zaehler.size > 1 ? " — gemischt, der Vergleich nutzt nur die Gruppe von heute" : ""}`;
+}
+
 function Karte({ titel, unter, children }: { titel: string; unter?: string; children: React.ReactNode }) {
   return (
     <section className="rounded-2xl border border-surface-border bg-surface p-5">
@@ -169,7 +194,23 @@ export default async function AdminPage({
         <Zeile k="Gesundheitstage" v={`${state.healthDays.length}`} />
         <Zeile k="Fitness / Ermüdung / Form" v={state.load ? `${state.load.ctl} / ${state.load.atl} / ${state.load.tsb}` : "—"} />
         <Zeile k="Load Ratio (ACWR)" v={state.acwr != null ? String(state.acwr) : "—"} />
-        <Zeile k="Readiness" v={state.readiness.hasData ? `${state.readiness.score}/100 (${state.readiness.label})` : "keine Daten"} />
+        <Zeile
+          k="Readiness"
+          v={
+            state.readiness.hasData
+              ? `${state.readiness.score}/100 (${state.readiness.label}) aus ${state.readiness.signale} von 4 Signalen`
+              : "keine Daten"
+          }
+        />
+        {/*
+          Die Ruhepuls-METHODE ist die Diagnose, die bei "Readiness 7" gefehlt
+          hat: standen Garmins eigener Wert und unsere Naeherung nebeneinander,
+          verglich die Z-Wert-Rechnung zwei verschiedene Groessen. Und wenn der
+          Vergleich deshalb ganz ausfaellt, ist das von aussen unsichtbar — der
+          Score sieht dann nur harmloser aus. Diese Zeile macht beides sichtbar,
+          bevor jemand die Zahl fuer bare Muenze nimmt.
+        */}
+        <Zeile k="Ruhepuls-Methoden" v={rhrMethodenText(state.healthDays)} />
         <Zeile k="Plan-Einträge (7 / 8-14 Tage)" v={`${state.plan.length} / ${state.roughPlan.length}`} />
         <Zeile k="Gedächtnis-Einträge" v={`${state.memory.length}`} />
         <Zeile k="Mahlzeiten heute" v={`${state.mealsToday.length}`} />
@@ -376,6 +417,16 @@ export default async function AdminPage({
             <Zeile
               k="↳ Rohschlüssel der Antwort"
               v={garminSnap.runningToleranceRoh ?? "—"}
+            />
+            {/* Die Rohwerte der Bestenliste: typeId, Sportart und Wert
+                nebeneinander. Genau daraus lässt sich belegen, welche typeId
+                eine ZEIT, eine DISTANZ oder eine LEISTUNG bezeichnet — solange
+                das offen ist, führt der Snapshot jeden Rekord als "Einheit
+                unbestätigt". Steht bewusst hier und nicht in der ohneWert-Liste:
+                die schlägt nur an, wenn gar nichts gelesen wurde. */}
+            <Zeile
+              k="Bestleistungen roh (typeId=Wert)"
+              v={garminSnap.bestleistungenRoh ?? "—"}
             />
             <Zeile
               k="Trinkmenge"

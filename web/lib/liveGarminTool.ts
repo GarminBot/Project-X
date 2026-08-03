@@ -18,7 +18,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { formatPace } from "./analyticsShaping";
 import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminConnect";
-import { fetchGarminSnapshot, formatDauer, syncGarminSnapshot } from "./garminMetrics";
+import { fetchGarminSnapshot, formatBestleistung, formatDauer, syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
@@ -731,19 +731,13 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
       .join(", ") || null,
   );
 
-  // OFFEN: formatDauer nimmt an, dass jeder Rekordwert eine ZEIT in Sekunden
-  // ist. Garmin mischt aber Einheiten je nach Rekordart (Sekunden bei
-  // "5 km", Meter bei "Laengster Lauf", Watt bei Leistungsrekorden) — ein
-  // Distanzrekord kaeme hier als Uhrzeit heraus. Der Pfad ist derzeit
-  // unerreichbar, weil personalRecords ohne echtes Typ-Label leer bleibt
-  // (siehe lib/garminMetrics.ts). Sobald der naechste Sync die tatsaechlichen
-  // Feldnamen in `ohneWert` zeigt, gehoert hier die Einheit mitgefuehrt statt
-  // angenommen.
-  const prs = Object.entries(snap.personalRecords);
-  nimm(
-    (alles || c === "records") && prs.length > 0,
-    `Bestleistungen: ${prs.map(([k, v]) => `${k} ${formatDauer(v) ?? v}`).join(", ")}`,
-  );
+  // Die Einheit wird jetzt MITGEFUEHRT statt angenommen (siehe
+  // GarminBestleistung in lib/garminMetrics.ts): formatDauer hat frueher jeden
+  // Rekordwert als Sekunden gelesen, also aus einem Distanzrekord eine Uhrzeit
+  // gemacht. `?? []` faengt aeltere Schnappschuesse ab, die das Feld noch nicht
+  // haben.
+  const prs = snap.bestleistungen ?? [];
+  nimm((alles || c === "records") && prs.length > 0, `Bestleistungen: ${prs.map(formatBestleistung).join(", ")}`);
 
   if (alles) {
     nimm(

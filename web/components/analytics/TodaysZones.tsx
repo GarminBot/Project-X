@@ -1,7 +1,5 @@
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 
-type HealthDay = { hrv: number | null; restingHr: number | null } | null;
-
 // %LTHR-Standardbänder (Friel/Coggan-artig), falls keine eigenen
 // Zonen-Obergrenzen hinterlegt sind.
 const PCT_LTHR = { z1: 0.81, z2: 0.89, z3: 0.94, z4: 0.99 };
@@ -33,45 +31,60 @@ function ZoneRow({ zones, isCustom }: { zones: { z1: number; z2: number; z3: num
         </div>
       ))}
       <div className="col-span-5 -mt-1 text-right text-[10px] text-zinc-400">
-        {isCustom ? "Custom lab zones" : ""}
+        {isCustom ? "Eigene Zonen (überschreiben die Prozentbänder)" : ""}
       </div>
     </div>
   );
 }
 
-export default function TodaysZones({
-  performanceSettings,
-  healthToday,
-}: {
-  performanceSettings: PerformanceSettings | null;
-  healthToday: HealthDay;
-}) {
+/**
+ * Kommt dieser Schwellenwert von der Uhr oder ist er selbst eingetippt?
+ *
+ * `__garmin` haelt fest, was zuletzt aus Garmin uebernommen wurde
+ * (lib/garminMetrics.ts uebernehmeSchwellenwerte). Stimmt der aktuelle Wert
+ * damit ueberein, stammt er von der Uhr.
+ */
+function herkunft(settings: PerformanceSettings | null, feld: "lthrRide" | "lthrRun"): "garmin" | "manuell" {
+  const wert = settings?.[feld];
+  const ausGarmin = settings?.__garmin?.[feld];
+  return wert != null && ausGarmin === wert ? "garmin" : "manuell";
+}
+
+export default function TodaysZones({ performanceSettings }: { performanceSettings: PerformanceSettings | null }) {
   const rideZones = deriveZones(performanceSettings?.lthrRide, performanceSettings?.customZones?.ride);
   const runZones = deriveZones(performanceSettings?.lthrRun, performanceSettings?.customZones?.run);
-  const hasHealth = healthToday?.hrv != null || healthToday?.restingHr != null;
 
   return (
     <section className="rounded-2xl border border-surface-border bg-surface p-5">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Today&apos;s Zones</h2>
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Deine Herzfrequenz-Zonen</h2>
       </div>
 
-      <div className="mb-4 flex items-center gap-2 text-sm">
-        <span className="rounded-full bg-zinc-900/5 px-2.5 py-1 text-xs font-medium text-zinc-600 dark:bg-white/5 dark:text-zinc-400">
-          {hasHealth ? "Angepasst" : "Normal"}
-        </span>
-        <span className="text-xs text-zinc-500">
-          {hasHealth
-            ? "Zonen basierend auf aktueller Erholung."
-            : "Keine HRV- oder RHR-Messung für heute — Zonen unverändert."}
-        </span>
-      </div>
+      {/*
+        Hier stand ein Abzeichen "Angepasst" mit dem Satz "Zonen basierend auf
+        aktueller Erholung", sobald irgendein Gesundheitswert vorlag — und das
+        war schlicht falsch: `deriveZones` nutzt `healthToday` ueberhaupt
+        nicht. Die Zonen sind feste %-Baender um den Schwellenpuls und aendern
+        sich nicht mit der Tagesform. Die Ueberschrift hiess ausserdem
+        "Today's Zones", was dieselbe Erwartung geweckt hat.
+
+        Was stattdessen dasteht, ist die Angabe, die tatsaechlich zaehlt: woher
+        der Schwellenpuls kommt, auf dem alles beruht.
+      */}
+      <p className="mb-4 text-xs text-zinc-500">
+        Feste Prozentbänder um deinen Schwellenpuls — sie ändern sich nicht mit der Tagesform.
+      </p>
 
       {rideZones ? (
         <div className="mb-4">
           <div className="mb-1.5 flex items-center justify-between text-xs">
-            <span className="font-medium uppercase tracking-wide text-zinc-500">Heart Rate (Ride)</span>
-            {performanceSettings?.lthrRide && <span className="text-zinc-400">LTHR {performanceSettings.lthrRide} bpm</span>}
+            <span className="font-medium uppercase tracking-wide text-zinc-500">Radfahren</span>
+            {performanceSettings?.lthrRide && (
+              <span className="text-zinc-400">
+                Schwellenpuls {performanceSettings.lthrRide} bpm ·{" "}
+                {herkunft(performanceSettings, "lthrRide") === "garmin" ? "von Garmin" : "selbst eingetragen"}
+              </span>
+            )}
           </div>
           <ZoneRow zones={rideZones} isCustom={Boolean(performanceSettings?.customZones?.ride?.z1Max)} />
         </div>
@@ -80,8 +93,13 @@ export default function TodaysZones({
       {runZones ? (
         <div>
           <div className="mb-1.5 flex items-center justify-between text-xs">
-            <span className="font-medium uppercase tracking-wide text-zinc-500">Heart Rate (Run)</span>
-            {performanceSettings?.lthrRun && <span className="text-zinc-400">LTHR {performanceSettings.lthrRun} bpm</span>}
+            <span className="font-medium uppercase tracking-wide text-zinc-500">Laufen</span>
+            {performanceSettings?.lthrRun && (
+              <span className="text-zinc-400">
+                Schwellenpuls {performanceSettings.lthrRun} bpm ·{" "}
+                {herkunft(performanceSettings, "lthrRun") === "garmin" ? "von Garmin" : "selbst eingetragen"}
+              </span>
+            )}
           </div>
           <ZoneRow zones={runZones} isCustom={Boolean(performanceSettings?.customZones?.run?.z1Max)} />
         </div>

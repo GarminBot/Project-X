@@ -18,6 +18,7 @@ import {
   getPrimaryHealthSource,
   getRaces,
 } from "@/lib/repo";
+import { RHR_DEVICE, RHR_ESTIMATED } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
 import { syncAllProvidersAction } from "@/lib/actions";
 import { currentHourZurich, lastDaysZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
@@ -94,7 +95,7 @@ export default async function Dashboard({
 
   const weather = await getWeather(profile.city);
   const readiness = computeReadiness(
-    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, hrv: h.hrv, bodyBattery: h.bodyBattery })),
+    healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
   const { plan, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await getActivePlan(user.sub, profile);
@@ -121,12 +122,62 @@ export default async function Dashboard({
   const upcoming = nextRace(races, todayIso);
   const upcomingTaper = upcoming ? raceStatus(upcoming, profile.level, todayIso) : undefined;
   const today = healthDays[0];
+  // UHR ZUERST: Garmins EIGENE Training Readiness gilt, wenn sie fuer HEUTE
+  // vorliegt — sie ist gemessen, unsere ist gerechnet. Bewusst an das Datum
+  // gebunden: der Schnappschuss haelt pro Tag einen Stand, und ohne getragene
+  // Uhr ist der neueste Stand aelter als heute. Einen zwei Tage alten Score
+  // unter "Readiness" zu zeigen waere derselbe Fehler wie eine ungepruefte
+  // Schlaf-Kachel.
+  const garminReadiness =
+    garmin && garmin.date === todayIso && garmin.readinessScore != null
+      ? { score: garmin.readinessScore, level: garmin.readinessLevel, recoveryTimeHours: garmin.recoveryTimeHours }
+      : null;
+  // WARUM hier keine gemessene Readiness steht — und zwar unterschieden,
+  // statt in einen Satz gepresst:
+  //
+  //   "veraltet"  Es GIBT einen Garmin-Stand, er ist nur nicht von heute.
+  //               Das ist der Regelfall beim ersten Seitenaufruf des Tages,
+  //               weil der Sync ueber after() erst nach dem Rendern laeuft.
+  //               Frueher stand hier "dein Geraet liefert keinen" — eine
+  //               Aussage ueber die Hardware, die nur die Aktualitaet gemessen
+  //               hat und fuer eine Uhr MIT Readiness schlicht falsch war.
+  //   "nie"       Es gibt einen Stand von heute, aber nie einen Score.
+  //   "keine"     Gar kein Garmin.
+  //
+  // Die Geraetenamen sind bewusst NICHT mehr im Text: der Endpunkt
+  // (/device-service/deviceregistration/devices) liefert ALLE je registrierten
+  // Geraete, auch laengst verkaufte — "X liefert keinen" waere damit eine
+  // Behauptung ueber ein Geraet, das gar nicht mehr im Spiel ist.
+  const readinessQuelle: "veraltet" | "nie" | "keine" =
+    garmin == null ? "keine" : garmin.date !== todayIso ? "veraltet" : "nie";
+  const garminStand = garmin ? relativerTag(garmin.date, todayIso) : null;
+  // Gesundheitsdaten sind der NEUESTE vorhandene Tag, nicht zwingend heute.
+  // Faellt der Sync aus, stand ein zwei Tage alter Schlafwert kommentarlos
+  // unter "letzte Nacht".
+  const healthStale = today != null && today.date !== todayIso;
+  const healthStand = today ? relativerTag(today.date, todayIso) : null;
+  const rhrHerkunft =
+    today?.restingHr == null
+      ? null
+      : today.restingHrMethod === RHR_DEVICE
+        ? "vom Gerät"
+        : today.restingHrMethod === RHR_ESTIMATED
+          ? "geschätzt"
+          : null;
   const latestActivity = activities[0];
   const connectedDeviceNames = connections
     .filter((c) => c.provider !== "telegram" && c.provider !== "whatsapp")
     .map((c) => DEVICE_LABEL[c.provider] ?? c.provider);
 
   const hot = weather.maxTempC >= 27;
+
+  // "Manuell" gehoert NICHT in den Umschalter: von Hand nachgetragene
+  // Einheiten und Werte zaehlen ohnehin IMMER mit, unabhaengig von der
+  // gewaehlten Geraetequelle (lib/repo.ts getActivities/getHealthMetrics
+  // fuehren sie zusaetzlich bzw. feldweise zusammen). Als waehlbare Option
+  // suggeriert es eine Trennung, die es nicht gibt.
+  const waehlbareAktivitaetsQuellen = activitySources.filter((s) => s !== "Manuell");
+  const waehlbareGesundheitsQuellen = healthSources.filter((s) => s !== "Manuell");
 
   // "Guten Morgen" stand hier fest im Code — auch um 17 Uhr. Ein Coach, der
   // die Tageszeit nicht kennt, wirkt wie ein Automat.
@@ -147,24 +198,24 @@ export default async function Dashboard({
           Ganz oben, damit man vor allen anderen Zahlen sieht/ändert, welches
           Gerät gerade angezeigt wird (Dashboard zeigt immer genau EINE
           Quelle, siehe getPrimaryActivitySource/getPrimaryHealthSource). */}
-      {(activitySources.length > 1 || healthSources.length > 1) && (
+      {(waehlbareAktivitaetsQuellen.length > 1 || waehlbareGesundheitsQuellen.length > 1) && (
         <section className="flex flex-wrap items-center justify-end gap-4 text-xs">
-          {activitySources.length > 1 && (
+          {waehlbareAktivitaetsQuellen.length > 1 && (
             <SourceToggle
               label="Aktivitäten"
               param="activitySource"
               current={resolvedActivitySource}
-              options={activitySources}
+              options={waehlbareAktivitaetsQuellen}
               otherParam="healthSource"
               otherValue={healthSource}
             />
           )}
-          {healthSources.length > 1 && (
+          {waehlbareGesundheitsQuellen.length > 1 && (
             <SourceToggle
               label="Erholungsdaten"
               param="healthSource"
               current={resolvedHealthSource}
-              options={healthSources}
+              options={waehlbareGesundheitsQuellen}
               otherParam="activitySource"
               otherValue={activitySource}
             />
@@ -186,7 +237,11 @@ export default async function Dashboard({
         </h1>
         <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
           {latestActivity
-            ? `Letztes Training: ${latestActivity.title} (${latestActivity.distanceKm} km) ${relativerTag(latestActivity.date, todayIso)}. `
+            ? // Distanz nur nennen, wenn es eine gibt: "Fussballmatch (0 km)"
+              // las sich wie ein abgebrochenes Training.
+              `Letztes Training: ${latestActivity.title} (${
+                latestActivity.distanceKm > 0 ? `${latestActivity.distanceKm} km` : `${latestActivity.durationMin} Min`
+              }) ${relativerTag(latestActivity.date, todayIso)}. `
             : "Noch keine Trainings erfasst — verbinde Strava oder Garmin, damit ich deine Trainings sehe. "}
           {todayWorkout ? `Heute: ${todayWorkout.title}${todayWorkout.detail ? ` — ${todayWorkout.detail}` : ""}. ` : "Heute steht nichts im Plan. "}
           {hot
@@ -269,31 +324,67 @@ export default async function Dashboard({
               : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`
           }
         />
-        <Stat label="Schlaf" value={today?.sleepHours != null ? `${today.sleepHours} h` : "—"} sub="letzte Nacht" />
-        <Stat label="Ruhepuls" value={today?.restingHr != null ? `${today.restingHr}` : "—"} sub="bpm" />
-        <Stat label="HRV" value={today?.hrv != null ? `${Math.round(today.hrv)}` : "—"} sub="ms" />
+        {/* Alle vier Erholungs-Kacheln zeigen den NEUESTEN vorhandenen Tag.
+            Ist der nicht heute, steht das jetzt dabei — vorher las sich ein
+            zwei Tage alter Wert wie die letzte Nacht. */}
+        <Stat
+          label="Schlaf"
+          value={today?.sleepHours != null ? `${today.sleepHours} h` : "—"}
+          sub={healthStale ? `Stand ${healthStand}` : "letzte Nacht"}
+        />
+        <Stat
+          label="Ruhepuls"
+          value={today?.restingHr != null ? `${today.restingHr}` : "—"}
+          // Ob der Wert von der Uhr kommt oder unsere Naeherung ist (Tagesminimum
+          // der Herzfrequenzkurve), macht an echten Daten 4-6 bpm aus. Genau
+          // diese Vermischung war die Ursache des gemeldeten Readiness-Absturzes,
+          // also gehoert sie sichtbar an den Wert.
+          sub={`bpm${rhrHerkunft ? ` · ${rhrHerkunft}` : ""}${healthStale ? ` · ${healthStand}` : ""}`}
+        />
+        <Stat
+          label="HRV"
+          value={today?.hrv != null ? `${Math.round(today.hrv)}` : "—"}
+          sub={healthStale && today?.hrv != null ? `ms · ${healthStand}` : "ms"}
+        />
         {/* In der Spalte body_battery liegt bei WHOOP der Recovery-Score
             (0-100) — das Label muss zur tatsächlichen Quelle passen, sonst
             zeigt die App eine Garmin-Kennzahl, die keine ist. */}
         <Stat
           label={resolvedHealthSource === "Whoop" ? "Recovery" : "Body Battery"}
           value={today?.bodyBattery != null ? `${today.bodyBattery}` : "—"}
-          sub="von 100"
+          sub={healthStale && today?.bodyBattery != null ? `von 100 · ${healthStand}` : "von 100"}
         />
       </section>
 
       {/* Erholung + Trends */}
       <section className="grid gap-3 md:grid-cols-2">
         <div className="rounded-2xl border border-surface-border bg-surface p-4">
-          <ReadinessCard readiness={readiness} />
+          {/* UHR ZUERST: misst die Uhr selbst eine Readiness, steht SIE unter
+              diesem Namen und unsere Rechnung nur als Nebenwert. Kann sie es
+              nicht, heisst unsere Zahl nicht "Readiness", sondern "Tagesform
+              (berechnet)" — mit der Begruendung, warum es keinen Messwert gibt.
+              Genau diese Verwechslung war die gemeldete Beschwerde. */}
+          {garminReadiness ? (
+            <GarminReadinessCard readiness={garminReadiness} eigene={readiness} />
+          ) : (
+            <ReadinessCard readiness={readiness} quelle={readinessQuelle} garminStand={garminStand} />
+          )}
         </div>
         <MiniBars title="HRV-Trend" unit="ms" dates={last7Dates} valueByDate={hrvByDate} />
       </section>
 
       {/* Garmins EIGENES Urteil neben unserer Rechnung, nicht statt ihr —
           Begruendung in components/GarminPanel.tsx. Faellt weg, wenn kein
-          Garmin verbunden ist. */}
-      <GarminPanel snapshot={garmin} heute={todayIso} kompakt />
+          Garmin verbunden ist. Die Readiness laesst das Panel aus, wenn sie
+          oben schon als Hauptkarte steht — zweimal dieselbe Zahl auf einer
+          Seite ist genau die Doppelung, die hier behoben wird. */}
+      <GarminPanel
+        snapshot={garmin}
+        heute={todayIso}
+        stand={garminRow?.fetchedAt ?? null}
+        ohneReadiness={garminReadiness != null}
+        kompakt
+      />
 
       {/* Heutiges Training */}
       <section className="rounded-2xl border border-surface-border bg-surface p-5">
@@ -396,12 +487,78 @@ const readinessStyles = {
   erholung: { chip: "bg-rose-500/15 text-rose-700 dark:text-rose-400", bar: "bg-rose-500" },
 } as const;
 
-function ReadinessCard({ readiness }: { readiness: ReturnType<typeof computeReadiness> }) {
+/**
+ * Garmins EIGENE Training Readiness — gemessen, nicht gerechnet.
+ *
+ * Steht unter dem Namen "Readiness", weil sie es tatsaechlich ist. Unsere
+ * Rechnung laeuft weiter und steht als Nebenzeile darunter: beide sind
+ * unterschiedlich kalibriert (Garmins Wert ist last-getrieben und faellt nach
+ * einer harten Einheit auf 20-30, unserer bleibt bei guter Nacht bei ~70), und
+ * genau deshalb duerfen sie nicht wortlos gegeneinander ausgetauscht werden.
+ */
+function GarminReadinessCard({
+  readiness,
+  eigene,
+}: {
+  readiness: { score: number; level: string | null; recoveryTimeHours: number | null };
+  eigene: ReturnType<typeof computeReadiness>;
+}) {
+  const ton = readiness.score >= 70 ? "bereit" : readiness.score >= 40 ? "moderat" : "erholung";
+  const style = readinessStyles[ton];
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Readiness · von der Uhr</span>
+        {readiness.level && (
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${style.chip}`}>{readiness.level}</span>
+        )}
+      </div>
+      <div className="mt-1 font-[family-name:var(--font-display)] text-2xl font-medium">
+        {readiness.score}
+        <span className="text-sm font-normal text-zinc-400"> / 100</span>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+        <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${readiness.score}%` }} />
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+        Garmin misst das selbst auf der Uhr
+        {readiness.recoveryTimeHours ? ` — noch ${readiness.recoveryTimeHours} h Erholung angesetzt` : ""}.
+      </p>
+      {eigene.hasData && (
+        <p className="mt-1 text-[11px] text-zinc-400">
+          Unsere eigene Rechnung daneben: Tagesform {eigene.score}/100 ({eigene.label}) — andere Skala, deshalb nicht
+          identisch.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ReadinessCard({
+  readiness,
+  quelle,
+  garminStand,
+}: {
+  readiness: ReturnType<typeof computeReadiness>;
+  quelle: "veraltet" | "nie" | "keine";
+  garminStand: string | null;
+}) {
   const style = readinessStyles[readiness.status];
   return (
     <div>
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Readiness</span>
+        {/*
+          Hiess "Readiness" — genau wie die Karte auf /analytics, obwohl beide
+          etwas anderes messen und an echten Daten 60 Punkte auseinanderlagen.
+          Diese hier ist das ABSOLUTE Erholungsniveau von heute (Schlaf gegen
+          8 h, Body Battery, gestrige Belastung), die dortige die ABWEICHUNG
+          von der eigenen Norm. Siehe lib/readiness.ts, Abgrenzungs-Block.
+
+          Der Zusatz "berechnet" ist kein Schmuck: solange kein Geraet einen
+          eigenen Score liefert, ist das eine SCHAETZUNG aus Schlaf und
+          Ruhepuls und darf nicht aussehen wie eine Messung.
+        */}
+        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Tagesform · berechnet</span>
         {readiness.hasData && (
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${style.chip}`}>{readiness.label}</span>
         )}
@@ -420,6 +577,21 @@ function ReadinessCard({ readiness }: { readiness: ReturnType<typeof computeRead
         <div className="mt-1 text-lg font-semibold text-zinc-400">Keine Daten</div>
       )}
       <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{readiness.note}</p>
+      {/* Worauf der Wert NICHT beruht — und zwar nur das, was tatsaechlich
+          belegt ist. "Dein Geraet liefert keinen" steht ausschliesslich dann
+          da, wenn fuer HEUTE ein Garmin-Stand vorliegt und darin kein Score
+          war; ist der Stand aelter, sagen wir genau das. */}
+      {readiness.hasData && (
+        <p className="mt-1 text-[11px] text-zinc-400">
+          {quelle === "veraltet"
+            ? `Für heute liegt noch kein gemessener Readiness-Wert von Garmin vor${
+                garminStand ? ` (letzter Stand: ${garminStand})` : ""
+              }. Diese Zahl rechnen wir so lange selbst aus deinen Schlaf- und Pulsdaten.`
+            : quelle === "nie"
+              ? "Deine Uhr hat für heute keinen eigenen Readiness-Wert geliefert. Diese Zahl rechnen wir selbst aus deinen Schlaf- und Pulsdaten."
+              : "Aus deinen Schlaf- und Pulsdaten gerechnet — keine Messung eines Geräts."}
+        </p>
+      )}
     </div>
   );
 }
@@ -439,33 +611,46 @@ function MiniBars({
   dates: string[];
   valueByDate: Map<string, number | null | undefined>;
 }) {
-  const values = dates.map((d) => valueByDate.get(d) ?? 0);
-  const max = Math.max(...values, 1);
-  const min = Math.min(...values.filter((v) => v > 0), 0);
+  // Ein Tag OHNE Messung ist nicht dasselbe wie ein Tag mit dem Wert 0.
+  // Vorher wurde beides als Null-Balken gezeichnet — ein ausgefallener Sync
+  // sah damit optisch aus wie ein HRV-Einbruch. Jetzt: null = Luecke (grauer
+  // Strich), 0 = echte Null.
+  const values = dates.map((d) => valueByDate.get(d) ?? null);
+  const gemessen = values.filter((v): v is number => v != null);
+  const max = Math.max(...gemessen, 1);
+  const min = Math.min(...gemessen.filter((v) => v > 0), 0);
   const span = max - min || 1;
   const latest = values[values.length - 1];
+  const luecken = values.length - gemessen.length;
 
   return (
     <div className="rounded-2xl border border-surface-border bg-surface p-4">
       <div className="flex items-baseline justify-between">
         <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">{title}</span>
         <span className="text-sm font-semibold">
-          {latest ? `${unit === "km" ? latest.toFixed(1) : Math.round(latest)} ${unit}` : "—"}
+          {latest != null ? `${unit === "km" ? latest.toFixed(1) : Math.round(latest)} ${unit}` : "—"}
         </span>
       </div>
       <div className="mt-3 flex h-14 items-end gap-0.5">
         {dates.map((d, i) => {
           const v = values[i];
           return (
-            <div key={d} title={`${d}: ${v} ${unit}`} className="flex h-full flex-1 items-end">
+            <div key={d} title={v == null ? `${d}: keine Messung` : `${d}: ${v} ${unit}`} className="flex h-full flex-1 items-end">
               <div
-                className={`w-full rounded-t ${i === dates.length - 1 ? "bg-brand" : "bg-brand/40"}`}
-                style={{ height: v === 0 ? "2px" : `${15 + 85 * ((v - min) / span)}%` }}
+                className={`w-full rounded-t ${
+                  v == null ? "bg-zinc-200 dark:bg-zinc-700" : i === dates.length - 1 ? "bg-brand" : "bg-brand/40"
+                }`}
+                style={{ height: v == null || v === 0 ? "2px" : `${15 + 85 * ((v - min) / span)}%` }}
               />
             </div>
           );
         })}
       </div>
+      {luecken > 0 && (
+        <p className="mt-1 text-[10px] text-zinc-400">
+          {luecken === 1 ? "1 Tag ohne Messung" : `${luecken} Tage ohne Messung`} (grau) — nicht als Null gerechnet.
+        </p>
+      )}
       <div className="mt-1 flex gap-0.5">
         {dates.map((d) => (
           <span key={d} className="flex-1 text-center text-[10px] text-zinc-400">

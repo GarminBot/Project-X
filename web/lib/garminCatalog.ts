@@ -646,7 +646,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "lib/garminMetrics.ts:345-351 -> garmin_metrics.payload; Coach-Kontext lib/garminMetrics.ts:476; Live-Kategorie training_status; Oberfläche components/GarminPanel.tsx:119",
     luecke:
-      "Achtung, hier lag ein Fehler: bis vor kurzem wurde das KALENDERALTER ausgelesen, weil chronologicalAge in der Feldsuche vorne stand. Die übrigen Bausteine der Antwort (Ruhepuls-, Aktivitäts- und Körperfett-Beitrag) bleiben ungenutzt.",
+      "Achtung, hier lag ein Fehler: bis vor kurzem wurde das KALENDERALTER ausgelesen, weil chronologicalAge in der Feldsuche vorne stand. Der Feldname stimmt inzwischen — belegt dadurch, dass derselbe Code beim zweiten echten Konto ein Fitnessalter liefert und beim ersten nicht (dort rechnet Garmin schlicht keines). Die übrigen Bausteine der Antwort (components: Ruhepuls-, Aktivitäts- und Körperfett-Beitrag) bleiben bewusst ungenutzt: dort stehen die BEITRÄGE, und ein Griff hinein würde irgendeinen davon als 'Fitnessalter' in den Prompt schreiben.",
   },
   {
     id: "get_cycling_ftp",
@@ -673,9 +673,9 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     parameter: ["displayName"],
     status: "teilweise",
     verwendetIn:
-      "lib/garminMetrics.ts:425-433 -> garmin_metrics.payload.personalRecords; Live-Kategorie records (lib/liveGarminTool.ts:307-319); Oberfläche components/GarminPanel.tsx:149",
+      "lib/garminMetrics.ts fetchGarminSnapshot -> garmin_metrics.payload.bestleistungen (+ bestleistungenRoh fuer die Diagnose); Live-Kategorie records (lib/liveGarminTool.ts); Oberfläche components/GarminPanel.tsx",
     luecke:
-      "Unveraendert offen: bei beiden echten Konten fehlt das Typ-Label, und ohne das ist die EINHEIT des Werts nicht bestimmbar (Sekunden bei Zeitrekorden, Meter bei Distanzrekorden). Deshalb bleibt die Liste bewusst leer statt eine Distanz als Uhrzeit anzuzeigen. Die tatsaechlichen Schluessel der Antwort stehen in der /admin-Diagnose unter ohneWert — daraus ist der richtige Feldname eine Zeile Arbeit statt eine Rateaufgabe.",
+      "Gelesen wird jetzt ueber typeId statt typeLabel — das Label fehlt bei beiden echten Konten, weshalb die Liste vorher IMMER leer war (13 bzw. 11 echte Rekorde, davon 0 gespeichert). Offen bleibt die EINHEIT: welche typeId eine Zeit (Sekunden), eine Distanz (Meter) oder eine Leistung (Watt) bezeichnet, ist aus den bisher vorliegenden Diagnosedaten nicht belegbar. Deshalb fuehrt jeder Rekord seine Einheit als 'unbestaetigt' mit und wird als Rohwert gezeigt, statt wie frueher blind als Uhrzeit formatiert zu werden (63873.69 Meter erschienen als '17:44:33'). Die Zuordnung laesst sich mit dem naechsten Sync belegen: /admin zeigt unter 'Bestleistungen roh' typeId, Sportart und Wert nebeneinander.",
   },
   {
     id: "get_progress_summary_between_dates",

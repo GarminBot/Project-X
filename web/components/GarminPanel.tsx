@@ -15,8 +15,25 @@
 // Schwellenwerte. Das passiert im Sync, nicht hier.
 
 import type { GarminSnapshot } from "@/lib/garminMetrics";
-import { formatDauer } from "@/lib/garminMetrics";
+import { formatBestleistung, formatDauer } from "@/lib/garminMetrics";
 import { SCHUH_WARNSCHWELLE_KM, istSchuh } from "@/lib/garminWeekly";
+
+function uhrzeit(wert: Date | string | null | undefined, zeitzone: string | null | undefined): string | null {
+  if (!wert) return null;
+  const d = wert instanceof Date ? wert : new Date(wert);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("de-CH", {
+    timeZone: zeitzone || "Europe/Zurich",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
+}
+
+/** Echter Satz oder Garmins interner Schluessel? Schluessel sind SCHREI_MIT_UNTERSTRICHEN. */
+function istFliesstext(text: string): boolean {
+  return /\s/.test(text) && /[a-zäöü]/.test(text);
+}
 
 function alterHinweis(datum: string, heute: string): string | null {
   if (datum === heute) return null;
@@ -73,13 +90,38 @@ export type GarminPanelProps = {
   snapshot: GarminSnapshot | null;
   /** Heutiges Datum in der Zeitzone des Athleten (YYYY-MM-DD). */
   heute: string;
+  /**
+   * Wann dieser Schnappschuss geholt wurde (garmin_metrics.fetched_at).
+   *
+   * Braucht es fuer die Tageszaehler: Schritte, Intensitaetsminuten und Stress
+   * sind ZWISCHENSTAENDE eines laufenden Tages. An echten Daten stand hier
+   * "80 Schritte, Stress 6" — Stand 14:51, nicht der Tageswert. Ohne die
+   * Uhrzeit daneben liest sich das wie ein abgeschlossener Tag.
+   */
+  stand?: Date | string | null;
+  /** Zeitzone des Athleten fuer die Stand-Uhrzeit (IANA, Vorgabe Europe/Zurich). */
+  zeitzone?: string | null;
+  /**
+   * Readiness auslassen — sie steht dann bereits als Hauptkarte auf dem
+   * Dashboard. Dieselbe Zahl zweimal auf einer Seite ist genau die Doppelung,
+   * die hier vermieden werden soll.
+   */
+  ohneReadiness?: boolean;
   /** true = nur die drei wichtigsten Zeilen (Dashboard). */
   kompakt?: boolean;
 };
 
-export default function GarminPanel({ snapshot, heute, kompakt = false }: GarminPanelProps) {
+export default function GarminPanel({
+  snapshot,
+  heute,
+  stand,
+  zeitzone,
+  ohneReadiness = false,
+  kompakt = false,
+}: GarminPanelProps) {
   if (!snapshot) return null;
   const s = snapshot;
+  const standUhrzeit = uhrzeit(stand, zeitzone);
 
   const status = s.trainingStatus ? statusText(s.trainingStatus) : null;
   const prognosen = (
@@ -100,7 +142,7 @@ export default function GarminPanel({ snapshot, heute, kompakt = false }: Garmin
   if (status) {
     zeilen.push(<Wert key="status" k="Trainingsstatus" v={status.text} ton={status.ton} />);
   }
-  if (s.readinessScore != null) {
+  if (s.readinessScore != null && !ohneReadiness) {
     zeilen.push(
       <Wert
         key="readiness"
@@ -117,7 +159,14 @@ export default function GarminPanel({ snapshot, heute, kompakt = false }: Garmin
   if (vo2.length) zeilen.push(<Wert key="vo2" k="VO2max" v={vo2.join(" · ")} />);
 
   if (!kompakt) {
-    if (s.fitnessAge != null) zeilen.push(<Wert key="age" k="Fitnessalter" v={`${s.fitnessAge} Jahre`} />);
+    {
+      // Garmin liefert das Fitnessalter mit voller Gleitkomma-Genauigkeit —
+      // ungerundet stand auf der Seite "44.85482415530478 Jahre". Eine
+      // Nachkommastelle ist alles, was diese Kennzahl hergibt.
+      if (s.fitnessAge != null) {
+        zeilen.push(<Wert key="age" k="Fitnessalter" v={`${(Math.round(s.fitnessAge * 10) / 10).toFixed(1)} Jahre`} />);
+      }
+    }
     if (s.acuteLoad != null || s.loadRatio != null) {
       zeilen.push(
         <Wert
@@ -146,10 +195,24 @@ export default function GarminPanel({ snapshot, heute, kompakt = false }: Garmin
       s.intensityMinutes != null ? `${s.intensityMinutes} Intensitätsminuten` : null,
       s.averageStress != null ? `Stress ${s.averageStress}` : null,
     ].filter(Boolean);
-    if (tag.length) zeilen.push(<Wert key="tag" k="Tageszähler" v={tag.join(" · ")} />);
-    const pr = Object.entries(s.personalRecords);
+    // ZWISCHENSTAND, kein Tageswert: diese Zaehler wachsen ueber den Tag.
+    // "80 Schritte" um 14:51 neben abgeschlossenen Kennzahlen wie VO2max zu
+    // stellen, ohne die Uhrzeit zu nennen, laedt zum Fehlschluss ein.
+    if (tag.length) {
+      zeilen.push(
+        <Wert
+          key="tag"
+          k={`Heute bisher${standUhrzeit ? ` (Stand ${standUhrzeit})` : ""}`}
+          v={tag.join(" · ")}
+        />,
+      );
+    }
+    // Die Einheit steht jetzt im Wert selbst (siehe GarminBestleistung) —
+    // vorher wurde hier jeder Rekord als Zeit formatiert, auch ein
+    // Distanzrekord. `?? []` faengt Schnappschuesse von vor der Umstellung ab.
+    const pr = s.bestleistungen ?? [];
     if (pr.length) {
-      zeilen.push(<Wert key="pr" k="Bestleistungen" v={pr.map(([k, v]) => `${k} ${formatDauer(v) ?? v}`).join(" · ")} />);
+      zeilen.push(<Wert key="pr" k="Bestleistungen" v={pr.map(formatBestleistung).join(" · ")} />);
     }
 
     // Körper und Alltag — kommen seit dem Katalog-Ausbau mit. Das Gewicht ist
@@ -243,7 +306,12 @@ export default function GarminPanel({ snapshot, heute, kompakt = false }: Garmin
       ) : (
         <>
           {zeilen}
-          {!kompakt && s.readinessFeedback && (
+          {/* Garmins Begruendung ist meist ein interner Schluessel
+              ("HIGH_RT_HIGHEST_SS_AVAILABLE") und kein Satz — so gezeigt sagt
+              er dem Athleten nichts und sieht aus wie ein Fehler. Ihn zu
+              uebersetzen hiesse raten, also wird er nur angezeigt, wenn Garmin
+              wirklich Fliesstext liefert. */}
+          {!kompakt && s.readinessFeedback && istFliesstext(s.readinessFeedback) && (
             <p className="mt-2 text-xs text-zinc-500">Garmin dazu: {s.readinessFeedback}</p>
           )}
           {!kompakt && (

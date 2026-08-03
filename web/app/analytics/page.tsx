@@ -10,7 +10,10 @@ import {
   getPrimaryActivitySource,
   getPrimaryHealthSource,
 } from "@/lib/repo";
-import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "@/lib/trainingLoad";
+// classifySport statt einer zweiten, seitenlokalen Klassifizierung: die kannte
+// nur englische Begriffe, sodass bei deutscher Strava-Oberflaeche jede Einheit
+// in "other" fiel und im Sport Split gar nicht auftauchte.
+import { activityLoad, classifySport, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "@/lib/trainingLoad";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
 import {
   computeAerobicEfficiency,
@@ -104,13 +107,13 @@ export default async function AnalyticsPage() {
   const injuryRisk = computeInjuryRisk(acwr, rampRate);
 
   // Readiness (lib/analyticsReadiness.ts) — neuester Tag zuerst
-  const readinessDays: ReadinessDay[] = healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, sleepHours: h.sleepHours }));
+  const readinessDays: ReadinessDay[] = healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours }));
   const readiness = computeTrainingReadiness(readinessDays);
 
   // Sport-Split der letzten 7 Tage (für die "Load Balance"-Karte)
   const last7 = inDisplayWindow.filter((a) => a.date >= shiftDate(todayIso, -7));
-  const rideMin = last7.filter((a) => classify(a.type) === "ride").reduce((s, a) => s + a.durationMin, 0);
-  const runMin = last7.filter((a) => classify(a.type) === "run").reduce((s, a) => s + a.durationMin, 0);
+  const rideMin = last7.filter((a) => classifySport(a.type) === "ride").reduce((s, a) => s + a.durationMin, 0);
+  const runMin = last7.filter((a) => classifySport(a.type) === "run").reduce((s, a) => s + a.durationMin, 0);
   const totalMin = rideMin + runMin;
   const sportSplit = totalMin > 0 ? { ridePct: Math.round((rideMin / totalMin) * 100), runPct: Math.round((runMin / totalMin) * 100) } : null;
 
@@ -122,7 +125,18 @@ export default async function AnalyticsPage() {
   const ridePace = computePaceTrend(inDisplayWindow, "ride");
   const runEfficiency = computeAerobicEfficiency(inDisplayWindow, "run");
   const rideEfficiency = computeAerobicEfficiency(inDisplayWindow, "ride");
-  const duplicateGroups = groupLikelyDuplicateActivities(allActivities.slice(0, 60));
+  // Das Activity Log zeigte `group.activities[0]` — und das ist nur nach DATUM
+  // sortiert, nicht nach Quellen-Priorität. Bei einem Garmin/Strava-Duplikat
+  // konnte dort also die schwächere Zeile stehen (Garmins Listen-Endpunkt
+  // liefert weder Ø-Puls noch Pace), obwohl die andere Quelle beides hat.
+  // `mergeDuplicateActivities` macht pro Gruppe genau das Richtige: Basis nach
+  // Priorität, fehlende Felder aus der Zweitquelle ergänzt — dieselbe Regel,
+  // nach der auch die Diagramme oben rechnen.
+  const duplicateGroups = groupLikelyDuplicateActivities(allActivities.slice(0, 60)).map((g) => {
+    if (g.activities.length < 2) return g;
+    const zusammengefuehrt = mergeDuplicateActivities(g.activities)[0];
+    return { ...g, activities: [zusammengefuehrt, ...g.activities.filter((a) => a.id !== zusammengefuehrt.id)] };
+  });
   // Gewichtsverlauf: älteste zuerst, nur Tage mit echtem Wert. Quelle ist
   // dieselbe health_metrics-Tabelle wie Schlaf/HRV — eingetragen vom Coach
   // (log_health_metric) oder über den Apple-Health-Kurzbefehl.
@@ -131,7 +145,14 @@ export default async function AnalyticsPage() {
     .slice(0, 60)
     .map((h) => ({ date: h.date, weightKg: h.weightKg as number }))
     .reverse();
-  const lastSyncedLabel = activities[0] ? relativeTime(activities[0].date) : null;
+  // Zwei verschiedene Dinge, die vorher beide "Synced" hiessen: wann zuletzt
+  // Daten von der Uhr geholt wurden (garmin_metrics.fetched_at) und wann
+  // zuletzt trainiert wurde. Der Sync-Zeitpunkt gewinnt, wenn es ihn gibt.
+  const lastSyncedLabel = garminRow?.fetchedAt
+    ? `Uhr-Daten ${relativeSince(garminRow.fetchedAt)}`
+    : activities[0]
+      ? `Letztes Training ${relativeTime(activities[0].date)}`
+      : null;
 
   const wellnessTrend = healthDays
     .slice(0, DISPLAY_WINDOW_DAYS)
@@ -145,7 +166,7 @@ export default async function AnalyticsPage() {
     .slice(0, DISPLAY_WINDOW_DAYS)
     .map((_, i) => {
       const window = healthDays.slice(i);
-      const r = computeTrainingReadiness(window.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, sleepHours: h.sleepHours })));
+      const r = computeTrainingReadiness(window.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })));
       return { date: healthDays[i].date, score: r.asOfDate ? r.score : null };
     })
     .reverse();
@@ -156,7 +177,7 @@ export default async function AnalyticsPage() {
         <div>
           <h1 className="font-[family-name:var(--font-display)] text-xl font-medium">Analytics</h1>
           <p className="text-xs uppercase tracking-wide text-zinc-500">
-            {profile.sport} · 12W · {lastSyncedLabel ? `Synced ${lastSyncedLabel}` : "Noch nicht synchronisiert"}
+            {profile.sport} · 12W · {lastSyncedLabel ?? "Noch nicht synchronisiert"}
           </p>
         </div>
         {(activitySources.length > 1 || healthSources.length > 1) && (
@@ -184,11 +205,16 @@ export default async function AnalyticsPage() {
               dem, was wir aus den Einheiten rechnen. Bewusst als eigener Block
               statt in die Kacheln gemischt: mehrere Kennzahlen heissen gleich
               und sind anders skaliert (siehe components/GarminPanel.tsx). */}
-          <GarminPanel snapshot={garmin} heute={todayIso} />
+          <GarminPanel
+            snapshot={garmin}
+            heute={todayIso}
+            stand={garminRow?.fetchedAt ?? null}
+            zeitzone={profile.timezone}
+          />
 
           <TodayAnalyticsPanel readiness={readiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} sportSplit={sportSplit} />
 
-          <TodaysZones performanceSettings={profile.performanceSettings} healthToday={healthDays[0] ?? null} />
+          <TodaysZones performanceSettings={profile.performanceSettings} />
 
           <PerformanceManagementChart series={loadSeries} thresholdPaceMinPerKm={profile.performanceSettings?.thresholdPaceMinPerKm ?? null} />
 
@@ -206,7 +232,13 @@ export default async function AnalyticsPage() {
               <PaceSpeedTrend runPoints={runPace} ridePoints={ridePace} />
               <AerobicEfficiency runPoints={runEfficiency} ridePoints={rideEfficiency} />
               <SportDistribution weeks={weeklyVolume} />
-              <PowerProfile ftpWatts={garmin?.ftpWatts ?? profile.performanceSettings?.ftpWatts ?? null} />
+              {/* Uhr zuerst, aber ehrlich beschriftet: der Wert kann von
+                  Garmin gemessen oder auf /analytics selbst eingetragen sein —
+                  "von Garmin gemessen" stand bisher pauschal darunter. */}
+              <PowerProfile
+                ftpWatts={garmin?.ftpWatts ?? profile.performanceSettings?.ftpWatts ?? null}
+                vonGarmin={garmin?.ftpWatts != null}
+              />
             </div>
           </section>
 
@@ -244,22 +276,32 @@ export default async function AnalyticsPage() {
   );
 }
 
-function classify(type: string): "ride" | "run" | "other" {
-  const t = type.toLowerCase();
-  if (t.includes("bik") || t.includes("cycl") || t.includes("ride")) return "ride";
-  if (t.includes("run")) return "run";
-  return "other";
-}
-
 function shiftDate(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
 
+/** Kalendertage — fuer Datumsangaben ohne Uhrzeit (Aktivitaeten). */
 function relativeTime(dateIso: string): string {
   const days = Math.floor((Date.now() - new Date(dateIso + "T12:00:00Z").getTime()) / 86_400_000);
   if (days <= 0) return "heute";
   if (days === 1) return "vor 1 Tag";
   return `vor ${days} Tagen`;
+}
+
+/**
+ * Echte Zeitspanne — fuer den SYNC-Zeitpunkt.
+ *
+ * Die Kopfzeile sagte "Synced vor 1 Tag" und nahm dafuer das Datum der
+ * neuesten AKTIVITAET. Das ist nicht der Sync: an einem Ruhetag stuende dort
+ * "vor 3 Tagen", obwohl gerade eben synchronisiert wurde.
+ */
+function relativeSince(when: Date): string {
+  const min = Math.max(0, Math.floor((Date.now() - when.getTime()) / 60_000));
+  if (min < 60) return min <= 1 ? "gerade eben" : `vor ${min} Min`;
+  const std = Math.floor(min / 60);
+  if (std < 24) return std === 1 ? "vor 1 Std" : `vor ${std} Std`;
+  const tage = Math.floor(std / 24);
+  return tage === 1 ? "vor 1 Tag" : `vor ${tage} Tagen`;
 }

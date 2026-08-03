@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import type { ActivityLogGroup } from "@/lib/analyticsShaping";
+import { formatPace, type ActivityLogGroup } from "@/lib/analyticsShaping";
+import { classifySport } from "@/lib/trainingLoad";
 
 const SOURCE_ICON: Record<string, string> = {
   Strava: "🟠",
@@ -14,13 +15,22 @@ const SOURCE_ICON: Record<string, string> = {
   Manuell: "✍️",
 };
 
+// Deutsch, wie der Rest der Oberflaeche — hier standen "Today"/"Yesterday"
+// und englische Wochentage mitten in einer deutschen Seite.
 function weekdayOrDate(iso: string): string {
   const d = new Date(iso + "T12:00:00");
   const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
-  if (days < 7) return d.toLocaleDateString("en-US", { weekday: "long" });
+  if (days <= 0) return "heute";
+  if (days === 1) return "gestern";
+  if (days < 7) return d.toLocaleDateString("de-CH", { weekday: "long" });
   return d.toLocaleDateString("de-CH", { month: "short", day: "numeric" });
+}
+
+/** Tempo in der Einheit der Sportart — siehe components/ActivitiesPanel.tsx. */
+function tempoText(type: string, paceMinPerKm: number | null): string | null {
+  if (paceMinPerKm == null || paceMinPerKm <= 0) return null;
+  if (classifySport(type) === "ride") return `${(60 / paceMinPerKm).toFixed(1)} km/h`;
+  return formatPace(paceMinPerKm);
 }
 
 export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[] }) {
@@ -51,9 +61,11 @@ export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[
                     <span className="shrink-0 text-xs text-zinc-500">{weekdayOrDate(primary.date)}</span>
                   </div>
                   <div className="text-sm text-zinc-600 dark:text-zinc-400">
-                    {primary.durationMin}m · {primary.distanceKm}km
-                    {primary.avgHr ? ` · ${primary.avgHr}bpm` : ""}
-                    {primary.avgPaceMinPerKm ? ` · ${primary.avgPaceMinPerKm.toFixed(2)}/km` : ""}
+                    {primary.durationMin} Min · {primary.distanceKm} km
+                    {primary.avgHr ? ` · ${primary.avgHr} bpm` : ""}
+                    {/* toFixed(2) machte aus 6:29/km ein "6.49/km" — als "6:49"
+                        lesbar und damit schlicht falsch. */}
+                    {tempoText(primary.type, primary.avgPaceMinPerKm) ? ` · ${tempoText(primary.type, primary.avgPaceMinPerKm)}` : ""}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">

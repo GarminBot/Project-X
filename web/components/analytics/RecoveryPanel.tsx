@@ -13,7 +13,10 @@ function formatDateShort(iso: ReactNode): string {
 const TABS = [
   { key: "hrv", label: "HRV" },
   { key: "sleep", label: "Sleep" },
-  { key: "readiness", label: "Readiness" },
+  // Dieselbe Zahl wie die Karte "Abweichung von deiner Norm" oben — deshalb
+  // nicht mehr "Readiness", das war der Name der Dashboard-Kachel mit einer
+  // anderen Rechnung.
+  { key: "readiness", label: "Norm-Abweichung" },
 ] as const;
 
 export default function RecoveryPanel({
@@ -104,8 +107,17 @@ export default function RecoveryPanel({
 
       <div className="rounded-2xl border border-surface-border bg-surface p-4">
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Recovery</span>
-          {healthSourceLabel && <span className="text-[11px] text-zinc-400">{healthSourceLabel.toUpperCase()}</span>}
+          <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Abweichung von deiner Norm</span>
+          {/*
+            Hier stand nur die Quelle in Grossbuchstaben ("GARMIN") — direkt
+            neben einer Kurve, die NICHT von Garmin kommt, sondern von uns aus
+            deren Rohwerten gerechnet wird. Bei den Reitern darueber (HRV,
+            Schlaf) ist die Quellenangabe richtig, hier war sie eine falsche
+            Herkunftsbehauptung.
+          */}
+          {healthSourceLabel && (
+            <span className="text-[11px] text-zinc-400">berechnet aus {healthSourceLabel}</span>
+          )}
         </div>
         {hasReadiness ? (
           <div className="h-56 w-full">

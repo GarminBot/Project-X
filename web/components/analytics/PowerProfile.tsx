@@ -7,7 +7,7 @@
 // gibt: die FTP. Der frühere Text ("Garmin/Strava liefern hier aktuell keine
 // Watt-Werte") war dadurch falsch geworden — er behauptete einen Leerzustand,
 // während der Wert bereits in der Datenbank lag.
-export default function PowerProfile({ ftpWatts }: { ftpWatts?: number | null }) {
+export default function PowerProfile({ ftpWatts, vonGarmin = false }: { ftpWatts?: number | null; vonGarmin?: boolean }) {
   return (
     <div className="rounded-2xl border border-surface-border bg-surface p-4">
       <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Power Profile</span>
@@ -18,8 +18,9 @@ export default function PowerProfile({ ftpWatts }: { ftpWatts?: number | null })
             <span className="ml-1 text-sm text-zinc-500">W FTP</span>
           </p>
           <p className="mt-3 text-center text-xs text-zinc-500">
-            Von Garmin gemessen. Ein Bestwert-Profil über 5 s bis 20 min bräuchte die Watt-Kurve jeder einzelnen
-            Einheit — die holen wir nicht, um Garmins Schnittstelle nicht zu überlasten.
+            {vonGarmin ? "Von Garmin gemessen." : "Von dir selbst eingetragen — keine Messung."} Ein Bestwert-Profil
+            über 5 s bis 20 min bräuchte die Watt-Kurve jeder einzelnen Einheit — die holen wir nicht, um Garmins
+            Schnittstelle nicht zu überlasten.
           </p>
         </>
       ) : (

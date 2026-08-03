@@ -27,7 +27,10 @@ export default function TodayAnalyticsPanel({
   rampRate: number;
   sportSplit: { ridePct: number; runPct: number } | null;
 }) {
-  const overload = acwr > 1.3 || acwr < 0.8;
+  // Das Abzeichen hiess in BEIDEN Richtungen "OVERLOAD" — bei einem ACWR von
+  // 0.69 stand also rot "OVERLOAD" auf der Seite, obwohl der Athlet
+  // UNTERlastet ist. Genau umgekehrt.
+  const lastLage: "hoch" | "niedrig" | "ok" = acwr > 1.3 ? "hoch" : acwr < 0.8 ? "niedrig" : "ok";
 
   return (
     <section>
@@ -35,7 +38,15 @@ export default function TodayAnalyticsPanel({
       <div className="grid gap-3 md:grid-cols-3">
         <div className="rounded-2xl border border-surface-border bg-surface p-4">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Training Readiness</span>
+            {/*
+              Hiess ebenfalls "Training Readiness" — und damit exakt wie die
+              Karte direkt daneben, die Garmins EIGENEN Wert zeigt. Zwei
+              verschieden kalibrierte Zahlen unter demselben Namen auf einer
+              Seite: Garmins ist last-getrieben (faellt nach einer harten
+              Einheit), unsere misst die Abweichung von der eigenen Norm.
+              Garmins Karte behaelt ihren Namen, weil es Garmins Name ist.
+            */}
+            <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Abweichung von deiner Norm</span>
             {readiness.asOfDate && (
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${readinessTagStyle[readiness.status]}`}>
                 {readiness.status === "REST" ? "REST" : readiness.status}
@@ -75,15 +86,41 @@ export default function TodayAnalyticsPanel({
                     </div>
                   )}
                 </div>
+                {/*
+                  Hier stand die reine Schlafschuld ("Sleep debt 7h42m") als
+                  einzige Schlaf-Angabe — und genau das war irrefuehrend: in
+                  die Rechnung geht die BILANZ ein, und die war im gemeldeten
+                  Fall mit +0.8 h/Tag POSITIV. Der Athlet las also eine Schuld
+                  von fast acht Stunden als Erklaerung fuer einen Absturz,
+                  waehrend der Schlaf der einzige Term war, der Punkte
+                  gebracht hat. Jetzt fuehrt die Bilanz, die Schuld steht als
+                  Zusatz darunter.
+                */}
                 <div>
-                  <div className="text-zinc-500">Sleep debt</div>
-                  <div className="font-medium">{formatMinutes(readiness.sleepDebtMinutes)}</div>
-                  <div className="text-[10px] text-zinc-400">{readiness.sleepDebtDays}d</div>
+                  <div className="text-zinc-500">Schlaf</div>
+                  <div className="font-medium">
+                    {readiness.sleepBalancePerDayHours > 0 ? "+" : ""}
+                    {readiness.sleepBalancePerDayHours.toFixed(1)}
+                    <span className="text-[10px] text-zinc-400"> h/Tag</span>
+                  </div>
+                  <div className="text-[10px] text-zinc-400">
+                    {readiness.sleepDebtMinutes > 0
+                      ? `${formatMinutes(readiness.sleepDebtMinutes)} Rückstand in ${readiness.sleepDebtDays}d`
+                      : `${readiness.sleepDebtDays}d ohne Rückstand`}
+                  </div>
                 </div>
               </div>
-              {readiness.ohneHrv && (
-                <p className="mt-3 text-[11px] text-zinc-400">
-                  Dein Gerät liefert keine HRV — gerechnet wird nur aus Ruhepuls und Schlaf.
+              {/*
+                Ehrlich dazusagen, worauf der Wert NICHT beruht. `hinweis`
+                kommt aus der Formel selbst und unterscheidet zwei Faelle, die
+                sich fuer den Athleten voellig verschieden anfuehlen: "dein
+                Geraet kann das nicht" gegenueber "dafuer fehlen noch
+                Vergleichstage".
+              */}
+              {readiness.hinweis && <p className="mt-3 text-[11px] text-zinc-400">{readiness.hinweis}</p>}
+              {readiness.eingeschraenkt && (
+                <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-500">
+                  Eingeschränkte Aussagekraft: ohne Vergleich zu deiner Norm beruht der Wert fast nur auf dem Schlaf.
                 </p>
               )}
             </>
@@ -126,14 +163,23 @@ export default function TodayAnalyticsPanel({
         <div className="rounded-2xl border border-surface-border bg-surface p-4">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Load Balance</span>
-            {overload && (
+            {lastLage === "hoch" && (
               <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
-                OVERLOAD
+                ÜBERLASTUNG
+              </span>
+            )}
+            {lastLage === "niedrig" && (
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                UNTERLAST
               </span>
             )}
           </div>
           <div className="flex items-baseline gap-1">
-            <span className={`font-[family-name:var(--font-display)] text-3xl font-semibold ${overload ? "text-rose-600 dark:text-rose-400" : ""}`}>
+            <span
+              className={`font-[family-name:var(--font-display)] text-3xl font-semibold ${
+                lastLage === "hoch" ? "text-rose-600 dark:text-rose-400" : lastLage === "niedrig" ? "text-amber-600 dark:text-amber-400" : ""
+              }`}
+            >
               {acwr.toFixed(2)}
             </span>
             <span className="text-sm text-zinc-500">Load Ratio · ACWR</span>

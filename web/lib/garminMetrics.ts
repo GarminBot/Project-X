@@ -21,8 +21,53 @@
 
 import { GarminRateLimitError } from "garmin-connect-sdk";
 import { garminRawGetAny } from "./garminConnect";
-import { fetchGarminWeekly, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
+import { fetchGarminWeekly, gewichtKgAusGarmin, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
+import { RHR_DEVICE } from "./restingHrMethod";
 import { shiftIsoDate } from "./time";
+
+/**
+ * Ein einzelner Rekord aus Garmins Bestenliste.
+ *
+ * WARUM NICHT MEHR `Record<Label, Zahl>`: In genau dieser Form steckten drei
+ * Fehler gleichzeitig, alle an echten Produktionsdaten belegt.
+ *
+ *  1. Die Liste blieb LEER. Gelesen wurde nur `typeLabel`, und das liefert
+ *     Garmin bei beiden echten Konten nie (die /admin-Diagnose meldet fuer
+ *     fynn `Liste[13]`, fuer erich `Liste[11]` — jeweils mit den Schluesseln
+ *     `{id, typeId, status, activityId, activityName, activityType, ..., value,
+ *     prStartTimeGmt}`). 24 echte Rekorde, davon 0 gespeichert.
+ *  2. Der Aktivitaetsname als Ersatzschluessel war weder eindeutig (mehrere
+ *     Rekorde derselben Einheit ueberschrieben sich) noch aussagekraeftig
+ *     (Ortsnamen wie "Kuenten Radfahren" als Rekordart).
+ *  3. Die EINHEIT haengt an der Rekordart und war damit unbekannt — Sekunden
+ *     bei Zeitrekorden, Meter bei Distanzrekorden, Watt bei Leistungsrekorden.
+ *     `formatDauer` machte daraus stumpf eine Uhrzeit: 63873.69 (63.9 km)
+ *     erschien als "17:44:33".
+ *
+ * `typeId` ist der stabile, eindeutige Schluessel, den Garmin selbst mitgibt.
+ * Die Einheit wird MITGEFUEHRT statt vom Renderer angenommen — solange sie
+ * nicht belegt ist, steht dort "unbestaetigt" und der Rohwert wird als Rohwert
+ * gezeigt. Das ist der ausdrueckliche Verzicht auf eine Vermutung: in diesem
+ * Projekt sind aus genau solchen Vermutungen schon "Verhaeltnis 29.00" (ein
+ * Prozentwert) und "Fitnessalter = Kalenderalter" entstanden.
+ */
+export type GarminBestleistung = {
+  /** Garmins eigene Rekordart-Nummer — eindeutig und stabil, anders als der Name. */
+  typeId: number | null;
+  /** Garmins Klartext-Label, falls das Konto eines liefert (bei beiden echten Konten: nein). */
+  label: string | null;
+  /** "running", "cycling", ... — grenzt die moegliche Bedeutung ein. */
+  aktivitaetsTyp: string | null;
+  datum: string | null;
+  wert: number;
+  /**
+   * Wofuer `wert` steht. "unbestaetigt" ist der ehrliche Regelfall, solange
+   * die Zuordnung typeId -> Rekordart nicht aus echten Daten belegt ist;
+   * `bestleistungenRoh` im Schnappschuss liefert dafuer beim naechsten Sync
+   * die Vorlage (typeId, Sportart und Rohwert nebeneinander).
+   */
+  einheit: "sekunden" | "meter" | "watt" | "unbestaetigt";
+};
 
 /** Was Garmin an fertiger Trainingsanalyse liefert. Alles optional. */
 export type GarminSnapshot = {
@@ -65,24 +110,27 @@ export type GarminSnapshot = {
   respirationAvg: number | null;
   spo2Avg: number | null;
   /**
-   * Bestleistungen: Rekord-Typ (z.B. "5 km") -> Zeit in Sekunden.
+   * Garmins Bestenliste, ein Eintrag je Rekordart. Siehe GarminBestleistung
+   * fuer die drei Fehler, die das frueher `personalRecords`-Objekt hatte.
    *
-   * NUR Eintraege mit einem echten Typ-Label. Frueher fiel die Extraktion auf
-   * `activityName` zurueck, wenn `typeLabel` fehlte — und weil es bei beiden
-   * Produktionskonten IMMER fehlt, standen dort ORTSNAMEN als Schluessel und
-   * je nach Rekordart METER statt Sekunden als Wert: `{"Kuenten Radfahren":
-   * 63873.69}` sind 63.9 km, wurden aber als "17:44:33" gerendert. Zusaetzlich
-   * ueberschrieben sich mehrere Rekorde derselben Aktivitaet gegenseitig, weil
-   * der Aktivitaetsname als Schluessel nicht eindeutig ist.
-   *
-   * Ohne Typ-Label ist die EINHEIT des Werts nicht bestimmbar (Sekunden bei
-   * Zeitrekorden, Meter bei Distanzrekorden, Watt bei Leistungsrekorden).
-   * Etwas zu zeigen, das wir nicht deuten koennen, ist schlechter als nichts
-   * zu zeigen — deshalb bleibt die Liste dann leer, und die tatsaechlichen
-   * Schluessel der Antwort landen in `ohneWert`. Damit ist der richtige
-   * Feldname eine Zeile Arbeit statt eine Rateaufgabe.
+   * Das Feld heisst BEWUSST anders als frueher: alte Schnappschuesse tragen
+   * unter `personalRecords` ein Objekt, das mit dieser Liste nicht
+   * typkompatibel ist. Ein neuer Name laesst sie sauber als "kein Wert"
+   * durchfallen, statt einen Renderer auf einer fremden Form abstuerzen zu
+   * lassen.
    */
-  personalRecords: Record<string, number>;
+  bestleistungen: GarminBestleistung[];
+  /**
+   * Die Rohwerte der Bestenliste (typeId, Sportart, Wert) — die Vorlage, mit
+   * der sich die Zuordnung typeId -> Rekordart und damit die EINHEIT in einer
+   * Zeile belegen laesst, statt sie zu raten.
+   *
+   * Bewusst IMMER gefuellt und nicht ueber `pruefe`: dessen Diagnose schlaegt
+   * nur an, wenn GAR NICHTS gelesen wurde — sobald die Liste (mit
+   * unbestaetigter Einheit) gefuellt ist, schwiege sie. Genau derselbe Grund
+   * wie bei `runningToleranceRoh`. Sichtbar nur auf /admin.
+   */
+  bestleistungenRoh?: string | null;
   /**
    * Aktuelles Koerpergewicht in kg.
    *
@@ -149,6 +197,13 @@ export type GarminSnapshot = {
    */
   profileId?: string | null;
   /**
+   * Garmins Anzeigename, ebenfalls nur als Durchreiche — steht in derselben
+   * socialProfile-Antwort. Der Wochenblock braucht ihn fuer die
+   * Ruhepuls-Reihe (der Endpunkt hat ihn im Pfad) und muesste ihn sonst
+   * mit einer eigenen Anfrage nachholen.
+   */
+  displayName?: string | null;
+  /**
    * Format-Stand dieses Schnappschusses. Steuert das Zusammenlegen zweier
    * Abrufe desselben Tages: bei unterschiedlichem Stand wird NICHT verschmolzen,
    * sonst wuerden nach einer Feld-Korrektur alte Fehlwerte ewig weitergereicht
@@ -185,11 +240,15 @@ export type GarminSnapshot = {
  * unterschiedlichem Stand werden nicht mehr verschmolzen — sonst ueberlebt
  * ein alter Fehlwert jede Korrektur.
  */
+// Stand 4: Die Bestenliste hat eine andere FORM (`bestleistungen` als Liste
+// mit mitgefuehrter Einheit statt `personalRecords` als Label->Zahl-Objekt),
+// und das Gewicht wird aus `dateWeightList` gelesen statt aus einem Feld, das
+// dort nie stand. Beides aendert die Bedeutung gespeicherter Werte, ein
+// Stand-3-Schnappschuss darf also nicht mehr verschmolzen werden.
+//
 // Stand 3: Gewicht, Belastungsvertraeglichkeit, Trinkmenge und der
-// Wochenblock sind dazugekommen. Ein Stand-2-Schnappschuss darf damit nicht
-// mehr verschmolzen werden — er kennt die neuen Felder nicht und wuerde sie
-// beim Zusammenlegen als "kein Wert" behandeln.
-const SNAPSHOT_VERSION = 3;
+// Wochenblock sind dazugekommen.
+const SNAPSHOT_VERSION = 4;
 
 /**
  * Untergrenze zwischen zwei Wochenblock-Laeufen — die ZWEITE Sperre, nicht die
@@ -253,7 +312,8 @@ function leererSnapshot(date: string): GarminSnapshot {
     averageStress: null,
     respirationAvg: null,
     spo2Avg: null,
-    personalRecords: {},
+    bestleistungen: [],
+    bestleistungenRoh: null,
     weightKg: null,
     runningToleranceKm: null,
     runningToleranceAktuellKm: null,
@@ -262,6 +322,7 @@ function leererSnapshot(date: string): GarminSnapshot {
     hydrationZielMl: null,
     wochenblock: null,
     profileId: null,
+    displayName: null,
     version: SNAPSHOT_VERSION,
     erfolgreich: [],
     fehlgeschlagen: [],
@@ -278,14 +339,74 @@ function istLeer(daten: unknown): boolean {
   return false;
 }
 
-/** Die Schluessel einer Antwort, damit ein fehlender Feldname sichtbar wird statt geraten zu werden. */
-function schluessel(daten: unknown): string {
+/**
+ * Die Schluessel einer Antwort — ZWEI Ebenen tief, mit Groesse leerer
+ * Unterbaeume.
+ *
+ * WARUM ZWEI EBENEN, und warum das der wichtigste Teil dieser Datei ist:
+ * Garmin verpackt praktisch jede Antwort in einen Rahmen (startDate/endDate/
+ * userId), der auch dann dasteht, wenn INHALTLICH nichts drin ist. Eine
+ * Diagnose, die nur die oberste Ebene zeigt, kann deshalb nicht unterscheiden
+ * zwischen
+ *
+ *   (a) "Garmin hat fuer diesen Athleten nichts"   — richtiges Verhalten, und
+ *   (b) "wir suchen am falschen Ort"               — ein Fehler bei uns.
+ *
+ * Genau daran haben sich hier vier vermeintliche Mapping-Fehler aufgehalten.
+ * Beispiel Gewicht: `{startDate, endDate, dateWeightList, totalAverage}` sah
+ * nach einem Feldnamen-Problem aus. Mit der zweiten Ebene stuende dort
+ * `dateWeightList: Liste[0]` — also schlicht keine Waage-Eintraege. Beispiel
+ * Trainingsstatus: `mostRecentTrainingStatus: {latestTrainingStatusData: {}}`
+ * beweist einen leeren Unterbaum (Geraet unterstuetzt die Kennzahl nicht),
+ * waehrend ein voller Unterbaum mit unbekannten Schluesseln das Gegenteil
+ * bewiese.
+ *
+ * Kostet nichts im Coach-Kontext: der Text landet ausschliesslich im
+ * Diagnose-Teil des Schnappschusses und auf /admin.
+ */
+function schluessel(daten: unknown, tiefe = 2): string {
   if (Array.isArray(daten)) {
-    const erster = daten[0];
-    return `Liste[${daten.length}]${istObj(erster) ? ` von {${Object.keys(erster).slice(0, 12).join(", ")}}` : ""}`;
+    const erster = daten.find(istObj);
+    if (!erster || tiefe <= 0) return `Liste[${daten.length}]`;
+    return `Liste[${daten.length}] von ${schluessel(erster, tiefe - 1)}`;
   }
-  if (istObj(daten)) return `{${Object.keys(daten).slice(0, 12).join(", ")}}`;
+  if (istObj(daten)) {
+    const teile = Object.entries(daten)
+      .slice(0, 14)
+      .map(([k, v]) => {
+        // `null` ausdruecklich ausweisen: ein vorhandenes, aber leeres Feld ist
+        // die haeufigste Ursache und sah bisher aus wie ein fehlender Name.
+        if (v === null) return `${k}: null`;
+        if (Array.isArray(v) || istObj(v)) return tiefe > 0 ? `${k}: ${schluessel(v, tiefe - 1)}` : k;
+        return k;
+      });
+    return `{${teile.join(", ")}}`;
+  }
   return typeof daten;
+}
+
+/** Diagnose-Texte bleiben lesbar — sie stehen als eine Zeile auf /admin. */
+const DIAGNOSE_MAX_ZEICHEN = 600;
+
+/** Zeitstempel eines Eintrags in Millisekunden, egal ob als Zahl oder ISO-Text. */
+function zeitstempelMs(quelle: Obj, keys: string[]): number {
+  for (const k of keys) {
+    const v = quelle[k];
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return v;
+    if (typeof v === "string" && v.trim()) {
+      const ms = Date.parse(v.length === 10 ? `${v}T12:00:00Z` : v);
+      if (Number.isFinite(ms)) return ms;
+    }
+  }
+  return 0;
+}
+
+/** Ein ISO-Datum aus einem Zeitstempel oder Datumstext, sonst null. */
+function isoDatum(quelle: Obj, keys: string[]): string | null {
+  const ms = zeitstempelMs(quelle, keys);
+  if (!ms) return null;
+  const d = new Date(ms);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
 }
 
 type Obj = Record<string, unknown>;
@@ -302,6 +423,19 @@ const istObj = (v: unknown): v is Obj => Boolean(v) && typeof v === "object" && 
 // -> acuteTrainingLoadDTO -> acuteTrainingLoad. Das sind vier Ebenen, die
 // Suche gab nach drei auf und lieferte still null — waehrend die Zeile
 // trotzdem gerendert wurde, als laege ein Wert vor.
+//
+// WICHTIGE GRENZE, die man kennen muss, bevor man hier einen Feldnamen
+// ergaenzt: die Suche steigt AUSSCHLIESSLICH in Objekte ab, nie in Listen
+// (istObj schliesst Arrays aus). Steht der gesuchte Wert in einem
+// Listen-Eintrag, ist er strukturell unerreichbar — egal welchen Namen man
+// eintraegt. Genau daran ist das Koerpergewicht gescheitert (es liegt in
+// `dateWeightList`), und genau deshalb wird es unten mit einer eigenen,
+// listenfaehigen Funktion gelesen statt durch weitere Kandidaten hier.
+//
+// Bewusst NICHT verallgemeinert: eine Suche, die blind in jede Liste
+// absteigt, wuerde irgendeinen Eintrag treffen — bei Zeitreihen also einen
+// beliebigen Tag statt des gemeinten. Listen werden dort ausgewertet, wo ihre
+// Bedeutung bekannt ist.
 function findeZahl(quelle: unknown, keys: string[], tiefe = 5): number | null {
   if (!istObj(quelle) || tiefe < 0) return null;
   for (const k of keys) {
@@ -342,6 +476,67 @@ function findeText(quelle: unknown, keys: string[], tiefe = 5): string | null {
  * undokumentiert und die Einheit deshalb nicht belegt; ein Wochenumfang ueber
  * 500 kann nur in Metern gemeint sein (500 km/Woche laeuft niemand).
  */
+/**
+ * Feldnamen fuer einen Gewichtswert. Dieselben wie in lib/garminWeekly.ts
+ * beim Gewichtstrend — beide Endpunkte liefern dieselbe Art von Eintrag.
+ */
+const GEWICHT_FELDER = ["weight", "latestWeight", "averageWeight"];
+
+/**
+ * Koerpergewicht aus Garmins Tagesansicht lesen.
+ *
+ * WARUM EIGENE FUNKTION und nicht ein weiterer Feldname in `findeZahl`: die
+ * Waage-Eintraege liegen in `dateWeightList`, einer LISTE — und `findeZahl`
+ * steigt nur in Objekte ab. Der Inhalt war damit unerreichbar, unabhaengig
+ * von jedem Feldnamen. Belegt durch die /admin-Diagnose, die fuer BEIDE
+ * echten Konten dieselbe Antwortform meldete:
+ * `{startDate, endDate, dateWeightList, totalAverage}` mit null gelesenen
+ * Feldern.
+ *
+ * EHRLICHE EINORDNUNG: dass die Liste heute Werte enthaelt, ist damit NICHT
+ * belegt — dieselbe Diagnose zeigt fuer den Gewichtstrend im Wochenblock
+ * (anderer Endpunkt, gleiche Datenlage) ebenfalls eine leere Auswertung, was
+ * ebenso gut heissen kann, dass schlicht keine Waage angebunden ist. Der
+ * Lesepfad war aber objektiv nicht vorhanden; ob dahinter Daten stehen, zeigt
+ * der naechste Sync. Ohne Eintraege bleibt es bei `null`, und das ist kein
+ * Fehler.
+ *
+ * `totalAverage` (ein Objekt und damit fuer `findeZahl` immer erreichbar)
+ * bleibt als zweiter Weg — es war nie das Problem, ist aber der richtige
+ * Rueckfall, wenn Garmin die Einzelliste ausduennt.
+ */
+function lesGewichtKg(daten: unknown): number | null {
+  const liste = istObj(daten) && Array.isArray(daten.dateWeightList) ? daten.dateWeightList.filter(istObj) : [];
+  // Neuester Eintrag gewinnt. Garmin sichert keine Sortierung zu, und an einem
+  // Tag koennen mehrere Messungen stehen (Morgen- und Abendwiegung).
+  const sortiert = [...liste].sort(
+    (a, b) =>
+      zeitstempelMs(b, ["timestampGMT", "date", "calendarDate"]) -
+      zeitstempelMs(a, ["timestampGMT", "date", "calendarDate"]),
+  );
+  for (const eintrag of sortiert) {
+    const gefunden = gewichtKgAusGarmin(findeZahl(eintrag, GEWICHT_FELDER, 1));
+    if (gefunden != null) return gefunden;
+  }
+  return gewichtKgAusGarmin(findeZahl(istObj(daten) ? daten.totalAverage : null, GEWICHT_FELDER, 1));
+}
+
+/**
+ * Sportart eines Rekord-Eintrags. Garmin liefert `activityType` je nach
+ * Endpunkt als Text ("running") ODER als Objekt ({typeId, typeKey}) — beides
+ * ausdruecklich behandelt, statt `findeText` blind tiefer suchen zu lassen
+ * (das wuerde bei einem Objekt irgendeinen anderen Text greifen).
+ */
+function lesAktivitaetsTyp(pr: Obj): string | null {
+  const roh = pr.activityType;
+  if (typeof roh === "string" && roh.trim()) return roh.trim();
+  if (istObj(roh)) {
+    const key = roh.typeKey;
+    if (typeof key === "string" && key.trim()) return key.trim();
+  }
+  return null;
+}
+
 function meterOderKm(wert: number | null): number | null {
   if (wert == null || wert <= 0) return null;
   const k = wert > 500 ? wert / 1000 : wert;
@@ -368,6 +563,7 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     // Wochenblock braucht sie und holte diesen Endpunkt sonst ein zweites Mal.
     const nummer = findeZahl(prof, ["profileId", "userProfileId", "id"], 1);
     if (nummer != null) snap.profileId = String(nummer);
+    snap.displayName = displayName;
   } catch {
     // Ohne displayName entfallen nur die davon abhaengigen Abfragen.
   }
@@ -403,11 +599,29 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
    */
   function pruefe(name: string, daten: unknown, werte: (number | string | null)[]): void {
     if (daten == null || werte.some((w) => w != null)) return;
-    snap.ohneWert!.push(`${name}: Antwort da, kein Feld lesbar — ${schluessel(daten)}`);
+    // Formulierung bewusst "diese Felder" statt "kein Feld": aus derselben
+    // Antwort kann sehr wohl etwas gelesen worden sein (beim Trainingsstatus
+    // z.B. der VO2max-Wert), waehrend genau die hier geprueften Felder fehlen.
+    // "kein Feld lesbar" hat das als Totalausfall dargestellt.
+    snap.ohneWert!.push(
+      `${name}: Antwort da, diese Felder nicht lesbar — ${schluessel(daten).slice(0, DIAGNOSE_MAX_ZEICHEN)}`,
+    );
   }
 
   try {
     // --- Trainingsstatus: VO2max, Garmins eigenes Urteil, akute Last ---
+    //
+    // FELDNAMEN UND SUCHTIEFE SIND HIER BELEGT RICHTIG, auch wenn die Werte bei
+    // einem Konto fehlen: derselbe Code liefert beim zweiten echten Konto aus
+    // derselben Antwortform Trainingsstatus (RECOVERY_2), akute Last (409) und
+    // Last-Verhaeltnis (0.60). Beim ersten Konto bleibt alles null, waehrend
+    // der VO2max-Wert AUS DERSELBEN ANTWORT gelesen wird.
+    //
+    // Das schliesst einen Feldnamen- oder Tiefenfehler aus und passt zum
+    // Geraet: eine Forerunner 645 (2018) rechnet weder Trainingsstatus noch
+    // Training Readiness. Garmin liefert dann den Rahmen
+    // (`mostRecentTrainingStatus`) mit leerem Unterbaum — sichtbar erst, seit
+    // die Diagnose zwei Ebenen tief geht. Deshalb wird hier NICHTS geraten.
     const status = await hole("Trainingsstatus", `/metrics-service/metrics/trainingstatus/aggregated/${date}`);
     if (status) {
       snap.vo2maxRunning = findeZahl(status, ["vo2MaxPreciseValue", "vo2MaxValue"]);
@@ -470,10 +684,24 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       else snap.vo2maxRunning ??= wert;
     }
     const fitness = await hole("Fitnessalter", `/fitnessage-service/fitnessage/${date}`);
-    // chronologicalAge ist das KALENDERALTER und stand hier an erster Stelle —
-    // findeZahl nimmt den ersten Treffer, also erschien im Kontext bei jedem
-    // Athleten sein Geburtsjahr-Alter unter dem Etikett "Fitnessalter". Keine
-    // Luecke, sondern eine falsche Tatsachenbehauptung an das Modell.
+    // chronologicalAge ist das KALENDERALTER und stand hier frueher an erster
+    // Stelle — findeZahl nimmt den ersten Treffer, also erschien im Kontext bei
+    // jedem Athleten sein Geburtsjahr-Alter unter dem Etikett "Fitnessalter".
+    // Keine Luecke, sondern eine falsche Tatsachenbehauptung an das Modell.
+    //
+    // BEWUSST NICHT ERGAENZT: `components`. Bei einem der beiden echten Konten
+    // meldet die Diagnose `{chronologicalAge, components, lastUpdated}` ohne
+    // lesbaren Wert, beim anderen liefert GENAU DIESER CODE ein Fitnessalter
+    // (44.9). Der Feldname stimmt also — und `findeZahl` durchsucht
+    // `components` bereits mit (Tiefe 5). Das eine Konto hat schlicht keines:
+    // Garmin rechnet es nicht fuer jedes Geraet.
+    //
+    // Aus `components` blind eine Zahl zu nehmen, waere ein Griff ins Dunkle:
+    // dort stehen die BEITRAEGE (Ruhepuls, Aktivitaet, Koerperfett, BMI), und
+    // ein Treffer daraus stuende danach als "Fitnessalter" im Prompt. Genau
+    // die Fehlerklasse, die dieses Feld schon einmal hatte. Solange die
+    // Struktur nicht belegt ist, wird nichts gelesen — die zweistufige
+    // Diagnose oben zeigt sie beim naechsten Sync.
     if (fitness) {
       snap.fitnessAge = findeZahl(fitness, ["fitnessAge", "achievableFitnessAge"]);
       pruefe("Fitnessalter", fitness, [snap.fitnessAge]);
@@ -562,16 +790,13 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     if (spo2) snap.spo2Avg = findeZahl(spo2, ["avgSleepSpO2"]);
 
     // --- Koerpergewicht: schliesst die groesste Luecke im Koerperbereich ---
-    // Garmin speichert Gewichte in GRAMM (75 kg = 75000). Die
-    // Plausibilitaetsgrenze faengt beides ab: die Einheiten-Falle und einen
-    // Ausreisser einer Waage, die einmal Unsinn gemeldet hat.
+    // Gramm-zu-Kilogramm und Plausibilitaetsband stehen in EINER Funktion
+    // (gewichtKgAusGarmin in lib/garminWeekly.ts), damit hier nicht ein
+    // zweites, abweichendes Band entsteht — genau das war vorher der Fall
+    // (20-400 hier, 20-400 dort, jeweils eigenstaendig gepflegt).
     const weigh = await hole("Gewicht", `/weight-service/weight/dayview/${date}`, { includeAll: "true" });
     if (weigh) {
-      const roh = findeZahl(weigh, ["weight", "latestWeight", "averageWeight"]);
-      if (roh != null && roh > 0) {
-        const kg = roh > 500 ? roh / 1000 : roh;
-        if (kg > 20 && kg < 400) snap.weightKg = Math.round(kg * 10) / 10;
-      }
+      snap.weightKg = lesGewichtKg(weigh);
       pruefe("Gewicht", weigh, [snap.weightKg]);
     }
 
@@ -609,15 +834,39 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     if (displayName) {
       const prs = await hole("Bestleistungen", `/personalrecord-service/personalrecord/prs/${displayName}`);
       if (Array.isArray(prs)) {
+        const roh: string[] = [];
         for (const pr of prs) {
-          // KEIN Rueckfall auf activityName: ohne echtes Typ-Label ist die
-          // Einheit des Werts unbekannt (Sekunden / Meter / Watt), siehe
-          // Kommentar am Feld personalRecords.
-          const label = findeText(pr, ["typeLabel", "prTypeLabel", "recordTypeLabel"]);
-          const wert = findeZahl(pr, ["value"]);
-          if (label && wert != null && wert > 0 && wert < 100_000) snap.personalRecords[label] = wert;
+          if (!istObj(pr)) continue;
+          const wert = findeZahl(pr, ["value"], 0);
+          if (wert == null || wert <= 0) continue;
+          // typeId ist der stabile, eindeutige Schluessel — er ist bei beiden
+          // echten Konten vorhanden, das frueher allein gelesene typeLabel bei
+          // keinem. Deshalb war die Liste immer leer.
+          const typeId = findeZahl(pr, ["typeId"], 0);
+          const sportart = lesAktivitaetsTyp(pr);
+          snap.bestleistungen.push({
+            typeId,
+            label: findeText(pr, ["typeLabel", "prTypeLabel", "recordTypeLabel"], 1),
+            aktivitaetsTyp: sportart,
+            datum: isoDatum(pr, ["activityStartDateTimeLocal", "activityStartDateTimeInGMT", "prStartTimeGmt"]),
+            wert,
+            // BEWUSST immer "unbestaetigt": welche typeId eine ZEIT, eine
+            // DISTANZ oder eine LEISTUNG bezeichnet, laesst sich aus den
+            // vorliegenden Daten nicht belegen — die Diagnose kennt bisher nur
+            // die Feldnamen, nicht die Werte. Eine Zuordnung aus dem Bauch
+            // waere dieselbe Fehlerklasse wie "Verhaeltnis 29.00". Sobald
+            // `bestleistungenRoh` beim naechsten Sync typeId, Sportart und
+            // Rohwert nebeneinander zeigt, ist die Zuordnung belegbar und
+            // gehoert genau hier hinein.
+            einheit: "unbestaetigt",
+          });
+          roh.push(`${typeId ?? "?"}=${wert}${sportart ? ` (${sportart})` : ""}`);
         }
-        pruefe("Bestleistungen", prs, [Object.keys(snap.personalRecords)[0] ?? null]);
+        // Stabile Reihenfolge: Garmin sortiert nicht zugesichert, und eine
+        // wechselnde Reihenfolge im Coach-Kontext entwertet den Prompt-Cache.
+        snap.bestleistungen.sort((a, b) => (a.typeId ?? 0) - (b.typeId ?? 0));
+        snap.bestleistungenRoh = roh.length ? roh.join(", ").slice(0, DIAGNOSE_MAX_ZEICHEN) : null;
+        pruefe("Bestleistungen", prs, [snap.bestleistungen.length || null]);
       }
     }
   } catch (err) {
@@ -643,6 +892,27 @@ export function formatDauer(sekunden: number | null): string | null {
 }
 
 /**
+ * Einen Rekord lesbar machen — OHNE seine Einheit anzunehmen.
+ *
+ * Genau hier steckte der Fehler: `formatDauer(wert)` hat jeden Rekordwert als
+ * Sekunden behandelt, also aus 63873.69 (63.9 km) die "Zeit" 17:44:33 gemacht.
+ * Solange `einheit` "unbestaetigt" ist, steht der Rohwert da und sagt das auch
+ * — eine ehrliche Zahl schlaegt eine falsche Formatierung.
+ *
+ * Die Benennung faellt der Reihe nach zurueck: Garmins Label, sonst Sportart
+ * plus Rekordnummer, sonst nur die Nummer. Die Nummer ist der einzige stabile
+ * Schluessel; frueher stand dort der Aktivitaetsname, also ein ORTSNAME.
+ */
+export function formatBestleistung(pr: GarminBestleistung): string {
+  const nummer = pr.typeId != null ? `Rekord ${pr.typeId}` : "Rekord";
+  const name = pr.label ?? (pr.aktivitaetsTyp ? `${nummer} (${pr.aktivitaetsTyp})` : nummer);
+  if (pr.einheit === "sekunden") return `${name}: ${formatDauer(pr.wert) ?? pr.wert}`;
+  if (pr.einheit === "meter") return `${name}: ${(pr.wert / 1000).toFixed(2)} km`;
+  if (pr.einheit === "watt") return `${name}: ${Math.round(pr.wert)} W`;
+  return `${name}: ${pr.wert} (Einheit unbestaetigt)`;
+}
+
+/**
  * Kompakte Textdarstellung fuer den Coach-Kontext. Bewusst knapp gehalten:
  * der Chat-Kontext wurde in Session 35 um 75 % gekuerzt, dieser Block darf das
  * nicht wieder aufblaehen. Es gehen nur Werte mit, die tatsaechlich vorliegen —
@@ -658,7 +928,11 @@ export function renderGarminSnapshot(
   const leistung: string[] = [];
   if (snap.vo2maxRunning != null) leistung.push(`VO2max Lauf ${snap.vo2maxRunning}`);
   if (snap.vo2maxCycling != null) leistung.push(`VO2max Rad ${snap.vo2maxCycling}`);
-  if (snap.fitnessAge != null) leistung.push(`Fitnessalter ${snap.fitnessAge}`);
+  // Gerundet: Garmin liefert das Fitnessalter mit voller Gleitkomma-Genauigkeit,
+  // im Kontext stand deshalb "Fitnessalter 44.85482415530478". Das ist eine
+  // vorgetaeuschte Genauigkeit (und kostet bei jeder Nachricht Zeichen) —
+  // dieselbe Rundung wie in components/GarminPanel.tsx.
+  if (snap.fitnessAge != null) leistung.push(`Fitnessalter ${(Math.round(snap.fitnessAge * 10) / 10).toFixed(1)}`);
   if (snap.enduranceScore != null) leistung.push(`Endurance ${snap.enduranceScore}`);
   if (snap.hillScore != null) leistung.push(`Hill ${snap.hillScore}`);
   if (leistung.length) zeilen.push(`- ${leistung.join(", ")}`);
@@ -762,7 +1036,11 @@ export function renderGarminSnapshot(
     const ziel = snap.hydrationZielMl != null ? ` von ${Math.round(snap.hydrationZielMl)}` : "";
     tag.push(`getrunken ${Math.round(snap.hydrationMl)}${ziel} ml`);
   }
-  if (tag.length && !opts.ohneTageszaehler) zeilen.push(`- ${tag.join(", ")}`);
+  // ZWISCHENSTAND, nicht Tageswert: diese Zaehler wachsen ueber den Tag. Ohne
+  // die Kennzeichnung liest ein Modell "80 Schritte" als abgeschlossenen Tag
+  // und schliesst auf einen Ruhetag, obwohl es 09:00 Uhr ist. Kostet den Chat
+  // nichts — dort faellt die ganze Gruppe ohnehin weg (ohneTageszaehler).
+  if (tag.length && !opts.ohneTageszaehler) zeilen.push(`- Bisher heute (Zwischenstand): ${tag.join(", ")}`);
 
   if (!zeilen.length) return "";
   return `## Garmin-Kennzahlen (${snap.date})\n${zeilen.join("\n")}`;
@@ -771,7 +1049,7 @@ export function renderGarminSnapshot(
 // --- Sync-Anbindung -------------------------------------------------------
 
 // Wie oft der volle Schnappschuss neu geholt wird. Bewusst NICHT bei jedem
-// Sync-Tick: ein Durchlauf sind rund 14 Anfragen an Garmins inoffizielle API,
+// Sync-Tick: ein Durchlauf sind 17 Anfragen an Garmins inoffizielle API,
 // deren Anti-Bot-Systeme in diesem Projekt schon zugeschlagen haben (Session
 // 9). Die Werte dahinter (VO2max, Trainingsstatus, Readiness) rechnet Garmin
 // ohnehin nur wenige Male pro Tag neu — 20 Minuten sind fuer den Coach so gut
@@ -790,7 +1068,8 @@ const SNAPSHOT_MAX_ALTER_MS = 20 * 60 * 1000;
  * Fall bereits behandeln.
  */
 export async function syncGarminSnapshot(userId: string, opts: { force?: boolean } = {}): Promise<GarminSnapshot | null> {
-  const { getLatestGarminSnapshot, upsertGarminSnapshot, getAthleteProfile, updateAthleteProfile } = await import("./repo");
+  const { getLatestGarminSnapshot, upsertGarminSnapshot, getAthleteProfile, updateAthleteProfile, upsertHealthMetrics } =
+    await import("./repo");
   const { todayIsoIn, zeitzoneOderZurich } = await import("./time");
 
   const profile = await getAthleteProfile(userId);
@@ -871,8 +1150,10 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
       // teurer als der Aufruf.
       zusammen.wochenblock = await fetchGarminWeekly(userId, {
         profileId: zusammen.profileId ?? undefined,
+        displayName: zusammen.displayName ?? undefined,
       });
       await upsertGarminSnapshot(userId, heute, zusammen as unknown as Record<string, unknown>);
+      await schreibeRuhepulsReihe(userId, zusammen.wochenblock.ruhepuls, upsertHealthMetrics);
     } catch (err) {
       // Der Wochenblock ist eine Ergaenzung, kein Kernwert: er darf den
       // Tages-Schnappschuss nie mitreissen. Der bestehende Block (falls
@@ -882,6 +1163,50 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
   }
 
   return zusammen;
+}
+
+/**
+ * Garmins eigene Ruhepuls-Reihe nach health_metrics schreiben — die Heilung
+ * des Messreihen-Bruchs.
+ *
+ * DAS PROBLEM, das hier geloest wird (an Produktionsdaten belegt): in
+ * health_metrics.resting_hr stand fuer den HEUTIGEN Tag Garmins eigener Wert
+ * (47 bpm) und fuer jeden anderen unsere Tagesminimum-Naeherung (39-45). Der
+ * Z-Wert der Trainingsbereitschaft verglich also Garmins Wert gegen eine
+ * Baseline aus Schaetzungen und lag strukturell dauerhaft am Anschlag —
+ * Score 8/100 "REST" bei vier Naechten mit 9-10 h Schlaf. Und weil die
+ * Naeherungs-Schleife bei JEDEM Sync ueber die letzten 7 Tage laeuft,
+ * erzeugte sich der Bruch taeglich neu.
+ *
+ * Mit dieser Reihe traegt jeder Tag denselben Ursprung. Ein leeres Ergebnis
+ * schreibt NICHTS: lieber die alte Reihe als eine leere.
+ */
+async function schreibeRuhepulsReihe(
+  userId: string,
+  reihe: { datum: string; bpm: number }[],
+  upsertHealthMetrics: (
+    userId: string,
+    source: string,
+    items: { date: string; restingHr?: number | null; restingHrMethod?: string | null }[],
+  ) => Promise<void>,
+): Promise<void> {
+  if (reihe.length === 0) {
+    // NICHT lautlos: an dieser Reihe haengt die gesamte Heilung des
+    // Messreihen-Bruchs. Bleibt sie leer, vergleicht die Trainingsbereitschaft
+    // Garmins heutigen Wert weiter gegen eine Baseline aus Schaetzungen — und
+    // ohne diese Zeile waere das von aussen nicht zu erkennen. Die
+    // tatsaechlichen Antwort-Schluessel stehen in wochenblock.fehlgeschlagen.
+    console.warn(
+      `syncGarminSnapshot: Garmins Ruhepuls-Reihe war leer für User ${userId} — die Baseline bleibt gemischt.`,
+    );
+    return;
+  }
+  await upsertHealthMetrics(
+    userId,
+    "Garmin",
+    reihe.map((p) => ({ date: p.datum, restingHr: p.bpm, restingHrMethod: RHR_DEVICE })),
+  );
+  console.log(`syncGarminSnapshot: Ruhepuls-Reihe aus Garmin uebernommen (${reihe.length} Tage) für User ${userId}.`);
 }
 
 /**
@@ -901,14 +1226,18 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
 function verschmelze(alt: GarminSnapshot, neu: GarminSnapshot): GarminSnapshot {
   const ergebnis = { ...neu };
   for (const [schluesselName, altWert] of Object.entries(alt) as [keyof GarminSnapshot, unknown][]) {
-    if (schluesselName === "date" || schluesselName === "version" || Array.isArray(altWert)) continue;
-    if (schluesselName === "personalRecords") {
-      const neuRec = neu.personalRecords ?? {};
-      if (Object.keys(neuRec).length === 0 && altWert && Object.keys(altWert).length > 0) {
-        ergebnis.personalRecords = altWert as Record<string, number>;
+    if (schluesselName === "date" || schluesselName === "version") continue;
+    // Die Bestenliste ist eine LISTE und wuerde sonst von der Array-Regel
+    // unten uebersprungen — dann haette ein Durchlauf, in dem Garmin nichts
+    // liefert, den Stand von heute Morgen geloescht.
+    if (schluesselName === "bestleistungen") {
+      const alteListe = Array.isArray(altWert) ? (altWert as GarminBestleistung[]) : [];
+      if ((neu.bestleistungen ?? []).length === 0 && alteListe.length > 0) {
+        ergebnis.bestleistungen = alteListe;
       }
       continue;
     }
+    if (Array.isArray(altWert)) continue;
     if (ergebnis[schluesselName] == null && altWert != null) {
       (ergebnis as Record<string, unknown>)[schluesselName] = altWert;
     }

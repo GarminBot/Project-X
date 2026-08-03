@@ -20,9 +20,27 @@
 import type { PerformanceSettings } from "@/db/schema";
 import { HEALTH_CONTEXT_DAYS } from "./coach";
 import { getActivities, getHealthMetrics } from "./repo";
+import { gleicheRhrMethode } from "./restingHrMethod";
 import { activityLoad, computeAcwr, computeLoadSeries } from "./trainingLoad";
 
-export type OverloadDay = { date: string; hrv: number | null; restingHr: number | null; sleepHours: number | null };
+export type OverloadDay = {
+  date: string;
+  hrv: number | null;
+  restingHr: number | null;
+  /**
+   * Wie dieser Ruhepuls zustande kam (lib/restingHrMethod.ts).
+   *
+   * Das 5.2-Kriterium verlangt ZWEI Tage in Folge ueber Baseline + 5 bpm.
+   * Solange in der Reihe nur der jeweils neueste Tag Garmins eigenen Wert
+   * trug und alle uebrigen unsere 4-6 bpm zu tiefe Naeherung, war dieses
+   * Signal strukturell tot: zwei Tage in Folge konnten die hoeher messende
+   * Methode gar nicht gemeinsam tragen. Mit der Methoden-Angabe vergleicht
+   * die Baseline nur noch Gleiches mit Gleichem — ein echter Anstieg loest
+   * damit aus, ein blosser Methodenwechsel nicht.
+   */
+  restingHrMethod?: string | null;
+  sleepHours: number | null;
+};
 
 export type OverloadSignal = {
   key: string;
@@ -86,7 +104,17 @@ export function detectOverload(params: {
   const recent = days.slice(0, CONSECUTIVE_DAYS);
 
   const hrvBase = meanAndStd(baseline.map((d) => d.hrv).filter((v): v is number => v != null));
-  const rhrBase = meanAndStd(baseline.map((d) => d.restingHr).filter((v): v is number => v != null));
+  // Baseline NUR aus Tagen mit derselben Ruhepuls-Methode wie die geprueften
+  // Tage — siehe OverloadDay.restingHrMethod. Als Bezug gilt die Methode des
+  // neuesten geprueften Tages; ein Tag im Pruef-Fenster mit abweichender
+  // Methode faellt unten aus `rhrValues` und verhindert damit die
+  // "2 Tage in Folge"-Bedingung, statt sie faelschlich zu erfuellen.
+  const rhrBezug = recent.find((d) => d.restingHr != null)?.restingHrMethod;
+  const rhrBase = meanAndStd(
+    baseline
+      .filter((d) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug))
+      .map((d) => d.restingHr as number),
+  );
 
   const hrvValues = recent.map((d) => d.hrv).filter((v): v is number => v != null);
   const hrvLow =
@@ -94,7 +122,9 @@ export function detectOverload(params: {
     hrvValues.length === CONSECUTIVE_DAYS &&
     hrvValues.every((v) => v < hrvBase.mean - HRV_SD_THRESHOLD * hrvBase.std);
 
-  const rhrValues = recent.map((d) => d.restingHr).filter((v): v is number => v != null);
+  const rhrValues = recent
+    .filter((d) => d.restingHr != null && gleicheRhrMethode(d.restingHrMethod, rhrBezug))
+    .map((d) => d.restingHr as number);
   const rhrHigh =
     rhrBase.mean > 0 &&
     rhrValues.length === CONSECUTIVE_DAYS &&
@@ -265,7 +295,7 @@ export async function loadOverloadVerdict(
     .map((a) => a.rpe as number);
 
   return detectOverload({
-    days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, sleepHours: h.sleepHours })),
+    days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })),
     acwr: computeAcwr(dailyLoadByDate, today),
     tsbSeries: loadSeries.map((d) => d.tsb),
     weeklyVolumeJumpPct: prevWeek > 0 ? Math.round(((thisWeek - prevWeek) / prevWeek) * 100) : null,

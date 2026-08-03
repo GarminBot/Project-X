@@ -17,3 +17,9 @@ Thumbs.db
 # separates Repo) — enthält ein echtes Login-Passwort im Klartext in
 # MCP/README.md, gehört nicht in dieses Repo.
 MCP/
+
+# Wegwerf-Verzeichnisse fuer Pruefskripte. Sie lagen mehrfach untracked im
+# Repo, haben `npm run lint` mit 13 Fehlern rot gemacht und enthielten
+# Skripte, die sich mit der Produktions-Datenbank verbinden.
+web/tmp_pruef/
+web/.skeptik/
