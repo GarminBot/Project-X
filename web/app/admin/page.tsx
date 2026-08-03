@@ -25,6 +25,8 @@ import { getCoachTurn, getLatestGarminSnapshot, getRecentNotifications, listAthl
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { currentHourZurich, todayIsoZurich } from "@/lib/time";
 import SubmitButton from "@/components/SubmitButton";
+import GarminKatalog from "@/components/GarminKatalog";
+import { GARMIN_KATALOG } from "@/lib/garminCatalog";
 import type { EngineSettings } from "@/db/schema";
 
 export const metadata = { title: "Engines — AI-Coach" };
@@ -379,6 +381,18 @@ export default async function AdminPage({
             />
           </>
         )}
+      </Karte>
+
+      {/* Alles, was Garmins Schnittstelle hergibt — nicht nur das, was wir
+          bisher holen. Bis hierher liess sich nicht unterscheiden, ob ein Feld
+          leer ist, weil Garmin nichts hat, oder weil wir an der falschen Stelle
+          suchen. Hier steht beides nebeneinander: was der Wert bedeutet, ob wir
+          ihn schon nutzen, und auf Klick die rohe Antwort von Garmin. */}
+      <Karte
+        titel="Garmin-Katalog"
+        unter="Alle bekannten Abfragen mit Bedeutung und Status. Ein Abruf pro Klick — jeder geht live an Garmin."
+      >
+        <GarminKatalog katalog={GARMIN_KATALOG} userId={gewaehlt.userId} />
       </Karte>
 
       {/* Was EINE Athletennachricht tatsächlich ausgelöst hat. Ohne diese
