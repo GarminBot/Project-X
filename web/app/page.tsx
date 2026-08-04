@@ -18,7 +18,7 @@ import {
   getPrimaryHealthSource,
   getRaces,
 } from "@/lib/repo";
-import { RHR_DEVICE, RHR_ESTIMATED } from "@/lib/restingHrMethod";
+import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
 import { syncAllProvidersAction } from "@/lib/actions";
 import { currentHourZurich, lastDaysZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
@@ -80,13 +80,17 @@ export default async function Dashboard({
   // "alle kombiniert", das hätte sonst z.B. dieselbe Einheit doppelt gezeigt,
   // wenn Garmin sie automatisch zu Strava hochlädt.
   const [resolvedActivitySource, resolvedHealthSource] = await Promise.all([
-    activitySource ?? getPrimaryActivitySource(user.sub),
-    healthSource ?? getPrimaryHealthSource(user.sub),
+    activitySource ?? getPrimaryActivitySource(user.sub, profile.sourcePriority),
+    healthSource ?? getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
 
   const [activities, healthDays, garminRow] = await Promise.all([
     getActivities(user.sub, 30, resolvedActivitySource),
-    getHealthMetrics(user.sub, 7, resolvedHealthSource),
+    // Ohne Umschalter (healthSource undefined) fällt jedes einzelne FELD auf
+    // die nächste Quelle der Reihenfolge zurück; mit Umschalter gilt strikt
+    // die gewählte Quelle. Beides ist gewollt: die automatische Anzeige soll
+    // möglichst vollständig sein, die manuelle Wahl soll wirklich zwingen.
+    getHealthMetrics(user.sub, 7, healthSource, profile.sourcePriority),
     // Garmins eigene Werte — lagen seit dem Sync in der Datenbank, waren aber
     // auf keiner Seite sichtbar, nur im Coach-Kontext.
     getLatestGarminSnapshot(user.sub),
@@ -156,6 +160,12 @@ export default async function Dashboard({
   // unter "letzte Nacht".
   const healthStale = today != null && today.date !== todayIso;
   const healthStand = today ? relativerTag(today.date, todayIso) : null;
+  // Polars Wert ist ausdrücklich dabei: er ist laut Polars eigener
+  // Spezifikation der Durchschnittspuls über vier Stunden ab 30 Minuten nach
+  // dem Einschlafen — ein echter Messwert, aber KEIN Ruhepuls im selben Sinn
+  // (siehe lib/restingHrMethod.ts). Ohne Vermerk sähe er auf der Kachel exakt
+  // aus wie Garmins Wert. Die Baseline trennt beide schon lange; hier fehlte
+  // nur noch die Beschriftung.
   const rhrHerkunft =
     today?.restingHr == null
       ? null
@@ -163,7 +173,32 @@ export default async function Dashboard({
         ? "vom Gerät"
         : today.restingHrMethod === RHR_ESTIMATED
           ? "geschätzt"
-          : null;
+          : today.restingHrMethod === RHR_POLAR_NIGHTLY
+            ? "Nachtmittel"
+            : today.restingHrMethod === RHR_MANUAL
+              ? "selbst eingetragen"
+              : null;
+  // EHRLICHE BESCHRIFTUNG: seit die Gesundheitsdaten pro FELD auf die nächste
+  // Quelle zurückfallen (lib/repo.ts getHealthMetrics), kann ein einzelner
+  // Wert von einem anderen Gerät stammen als die Zeile darüber. Ein
+  // Polar-HRV-Wert darf dann nicht aussehen wie ein Garmin-Wert — genau
+  // deshalb trägt jede Zeile ihre Feld-Herkunft mit.
+  const fremdQuelle = (feld: "sleepHours" | "restingHr" | "hrv" | "bodyBattery"): string | null => {
+    const h = today?.herkunft?.[feld];
+    return h?.abweichend && !h.unterdrueckt ? h.quelle : null;
+  };
+  // Ein unterdrückter Wert ist NICHT dasselbe wie ein fehlender: die Messung
+  // liegt vor, sie stammt nur aus einem anderen Verfahren als die Reihe und
+  // wird deshalb nicht mitgerechnet (lib/healthMerge.ts). Ohne diesen Zusatz
+  // stünde auf der Kachel ein Strich, obwohl das zweite Gerät gemessen hat.
+  const unterdrueckt = (feld: "sleepHours" | "restingHr" | "hrv" | "bodyBattery"): string | null => {
+    const h = today?.herkunft?.[feld];
+    return h?.unterdrueckt && h.wert != null ? `${h.wert} von ${h.quelle} — andere Messung` : null;
+  };
+  const zusatz = (...teile: (string | null | false)[]) => teile.filter(Boolean).join(" · ");
+  // Body Battery (Garmin) und Recovery (WHOOP) liegen in derselben Spalte —
+  // das Label muss der Quelle des WERTES folgen, nicht der Zeile.
+  const bodyBatteryQuelle = today?.herkunft?.bodyBattery?.quelle ?? resolvedHealthSource;
   const latestActivity = activities[0];
   const connectedDeviceNames = connections
     .filter((c) => c.provider !== "telegram" && c.provider !== "whatsapp")
@@ -208,6 +243,7 @@ export default async function Dashboard({
               options={waehlbareAktivitaetsQuellen}
               otherParam="healthSource"
               otherValue={healthSource}
+              erzwungen={activitySource != null}
             />
           )}
           {waehlbareGesundheitsQuellen.length > 1 && (
@@ -218,8 +254,16 @@ export default async function Dashboard({
               options={waehlbareGesundheitsQuellen}
               otherParam="activitySource"
               otherValue={activitySource}
+              erzwungen={healthSource != null}
             />
           )}
+          {/* Ohne Klick gilt die Reihenfolge aus /verbindungen, und einzelne
+              fehlende Erholungswerte werden von der nächsten Quelle ergänzt.
+              Ein Klick erzwingt genau eine Quelle — ohne diesen Hinweis wäre
+              nicht erkennbar, dass die Ansicht überhaupt zwei Modi hat. */}
+          <Link href="/verbindungen" className="text-zinc-500 hover:text-brand">
+            Reihenfolge ändern →
+          </Link>
         </section>
       )}
 
@@ -330,7 +374,11 @@ export default async function Dashboard({
         <Stat
           label="Schlaf"
           value={today?.sleepHours != null ? `${today.sleepHours} h` : "—"}
-          sub={healthStale ? `Stand ${healthStand}` : "letzte Nacht"}
+          sub={zusatz(
+            healthStale ? `Stand ${healthStand}` : "letzte Nacht",
+            fremdQuelle("sleepHours") && `von ${fremdQuelle("sleepHours")}`,
+            unterdrueckt("sleepHours"),
+          )}
         />
         <Stat
           label="Ruhepuls"
@@ -339,20 +387,36 @@ export default async function Dashboard({
           // der Herzfrequenzkurve), macht an echten Daten 4-6 bpm aus. Genau
           // diese Vermischung war die Ursache des gemeldeten Readiness-Absturzes,
           // also gehoert sie sichtbar an den Wert.
-          sub={`bpm${rhrHerkunft ? ` · ${rhrHerkunft}` : ""}${healthStale ? ` · ${healthStand}` : ""}`}
+          sub={zusatz(
+            "bpm",
+            rhrHerkunft,
+            fremdQuelle("restingHr") && `von ${fremdQuelle("restingHr")}`,
+            unterdrueckt("restingHr"),
+            healthStale && healthStand,
+          )}
         />
         <Stat
           label="HRV"
           value={today?.hrv != null ? `${Math.round(today.hrv)}` : "—"}
-          sub={healthStale && today?.hrv != null ? `ms · ${healthStand}` : "ms"}
+          sub={zusatz(
+            "ms",
+            fremdQuelle("hrv") && `von ${fremdQuelle("hrv")}`,
+            unterdrueckt("hrv"),
+            healthStale && today?.hrv != null && healthStand,
+          )}
         />
         {/* In der Spalte body_battery liegt bei WHOOP der Recovery-Score
             (0-100) — das Label muss zur tatsächlichen Quelle passen, sonst
             zeigt die App eine Garmin-Kennzahl, die keine ist. */}
         <Stat
-          label={resolvedHealthSource === "Whoop" ? "Recovery" : "Body Battery"}
+          label={bodyBatteryQuelle === "Whoop" ? "Recovery" : "Body Battery"}
           value={today?.bodyBattery != null ? `${today.bodyBattery}` : "—"}
-          sub={healthStale && today?.bodyBattery != null ? `von 100 · ${healthStand}` : "von 100"}
+          sub={zusatz(
+            "von 100",
+            fremdQuelle("bodyBattery") && `von ${fremdQuelle("bodyBattery")}`,
+            unterdrueckt("bodyBattery"),
+            healthStale && today?.bodyBattery != null && healthStand,
+          )}
         />
       </section>
 
@@ -436,6 +500,7 @@ const DEVICE_LABEL: Record<string, string> = {
   garmin: "Garmin",
   whoop: "Whoop",
   oura: "Oura",
+  polar: "Polar",
   apple_health: "Apple Health",
 };
 
@@ -446,6 +511,7 @@ function SourceToggle({
   options,
   otherParam,
   otherValue,
+  erzwungen,
 }: {
   label: string;
   param: "activitySource" | "healthSource";
@@ -453,15 +519,29 @@ function SourceToggle({
   options: string[];
   otherParam?: "activitySource" | "healthSource";
   otherValue?: string;
+  /**
+   * true, sobald der Athlet selbst geklickt hat.
+   *
+   * Ohne Klick ist KEINE Quelle erzwungen — dann führt zwar eine (die
+   * höchstpriorisierte mit Daten), aber einzelne fehlende Werte kommen vom
+   * nächsten Gerät. Vorher hob der Schalter in beiden Fällen dieselbe Quelle
+   * hervor: Der Athlet sah "Erholungsdaten: Garmin" markiert, während die HRV
+   * daneben von Polar stammte — und ein Klick auf die ohnehin markierte
+   * Quelle liess Werte VERSCHWINDEN (aus Rückfall wird Zwang), was wie ein
+   * Fehler wirkt. Deshalb ist "Automatisch" ein eigener, sichtbarer Zustand.
+   */
+  erzwungen: boolean;
 }) {
-  // Zeigt IMMER genau eine Quelle (kein "Alle" mehr) — welche Quelle das
-  // ohne explizite Wahl ist, entscheidet die Priorität in lib/repo.ts
-  // (getPrimaryActivitySource/getPrimaryHealthSource).
   return (
     <div className="flex items-center gap-1.5">
       <span className="text-zinc-500">{label}:</span>
+      {!erzwungen && (
+        <span className="rounded-full bg-brand/15 px-2.5 py-1 font-medium text-brand" title={`Reihenfolge gilt, fehlende Werte kommen vom nächsten Gerät${current ? ` — führend: ${current}` : ""}`}>
+          Automatisch
+        </span>
+      )}
       {options.map((opt) => {
-        const active = current === opt;
+        const active = erzwungen && current === opt;
         const params = new URLSearchParams();
         params.set(param, opt);
         if (otherParam && otherValue) params.set(otherParam, otherValue);

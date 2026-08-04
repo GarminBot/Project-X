@@ -11,6 +11,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { zeitzoneOderZurich } from "./time";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, setGarminAutoPush, updateAthleteProfile } from "./repo";
+import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration } from "./plan";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
@@ -49,6 +50,12 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         description:
           "Länge des Zeigefingers in cm — dient als Referenzmass, um Portionsgrössen auf Essensfotos einzuschätzen. Setzen, sobald der Athlet die Zahl nennt.",
       },
+      sourcePriority: {
+        type: "array",
+        items: { type: "string", enum: DEFAULT_SOURCE_PRIORITY },
+        description:
+          "Reihenfolge der Datenquellen, wichtigste zuerst. Liefern zwei Geräte dasselbe, gewinnt das vordere; fehlt dort ein einzelner Wert, ergänzt ihn das nächste. Setzen, wenn der Athlet sagt, welchem Gerät er mehr traut ('nimm lieber die Polar-Werte'). Nicht genannte Quellen rutschen ans Ende — am besten die ganze Wunschliste angeben.",
+      },
       reasoning: {
         type: "string",
         description: "Was der Athlet gesagt hat und was sich ändert — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert und bei Überlänge gekürzt.",
@@ -74,6 +81,7 @@ export type SettingsToolInput = {
   morningBriefingTime?: string;
   garminAutoPush?: boolean;
   indexFingerCm?: number;
+  sourcePriority?: string[];
   reasoning?: string;
 };
 
@@ -104,6 +112,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     indexFingerCm: number | null;
+    sourcePriority: string[] | null;
   }> = {};
 
   if (input.sport && SPORT_IDS.includes(input.sport as Sport)) {
@@ -180,6 +189,15 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   if (input.indexFingerCm != null && input.indexFingerCm > 0 && input.indexFingerCm <= 30) {
     patch.indexFingerCm = input.indexFingerCm;
     changed.push(`Zeigefinger-Referenzmass → ${input.indexFingerCm} cm`);
+  }
+  if (input.sourcePriority != null) {
+    // Über resolveSourceOrder: unbekannte Namen fliegen raus, nicht genannte
+    // Quellen hängen hinten an. So kann ein unvollständiger Werkzeug-Aufruf
+    // keine Quelle aus der Liste kippen — sie würde sonst stillschweigend
+    // unsichtbar, und der Athlet fände seine Daten nicht wieder.
+    const neu = resolveSourceOrder(input.sourcePriority);
+    patch.sourcePriority = neu;
+    changed.push(`Quellen-Reihenfolge → ${neu.join(" vor ")}`);
   }
 
   try {

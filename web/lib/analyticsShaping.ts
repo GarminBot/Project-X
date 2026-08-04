@@ -5,6 +5,7 @@
 // Dateien überschaubar bleiben.
 
 import { classifySport } from "./trainingLoad";
+import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 
 export type ShapingActivity = {
   date: string;
@@ -15,10 +16,12 @@ export type ShapingActivity = {
   avgPaceMinPerKm: number | null;
 };
 
-// Reihenfolge, in der bei einer doppelt gelieferten Einheit entschieden wird,
-// welche Zeile die Grundlage bildet: das Gerät, das gemessen hat, vor dem
-// Portal, das die Datei nur weitergereicht bekommen hat.
-const MERGE_SOURCE_PRIORITY = ["Garmin", "Whoop", "Oura", "Apple Health", "Manuell", "Strava"];
+// Die Reihenfolge kommt jetzt vom Athleten (athlete_profiles.source_priority,
+// aufgelöst in lib/sourcePriority.ts) statt aus einer eigenen Liste. Vorher
+// stand hier eine dritte, leicht abweichende Kopie derselben Regel — "Manuell"
+// steckte mitten in den Geräten, während lib/sync.ts sie gar nicht kannte und
+// lib/repo.ts sie feldweise immer gewinnen liess. Dasselbe Training konnte
+// dadurch im Chat anders aussehen als auf /analytics.
 
 /**
  * Führt dieselbe reale Einheit aus mehreren Quellen zu EINER angereicherten
@@ -34,15 +37,32 @@ const MERGE_SOURCE_PRIORITY = ["Garmin", "Whoop", "Oura", "Apple Health", "Manue
  *
  * Die Pace wird zusätzlich aus Distanz und Dauer gerechnet, wenn keine Quelle
  * sie liefert: sie steckt vollständig in diesen beiden Werten.
+ *
+ * @param order Die Quellen-Reihenfolge des Athleten. Ohne Angabe gilt die
+ *              Werkseinstellung — das ist der richtige Wert für reine
+ *              Anzeige-Hilfsfunktionen ohne Athletenbezug, jeder Lesepfad mit
+ *              userId sollte sie dagegen durchreichen.
  */
-export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T[]): T[] {
+export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T[], order?: string[]): T[] {
+  const reihenfolge = mitManuell(order ?? DEFAULT_SOURCE_PRIORITY);
   return groupLikelyDuplicateActivities(activities).map((group) => {
-    const sorted = [...group.activities].sort((a, b) => {
-      const ia = MERGE_SOURCE_PRIORITY.indexOf(a.source);
-      const ib = MERGE_SOURCE_PRIORITY.indexOf(b.source);
-      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-    });
+    const sorted = sortiereNachQuelle(group.activities, (a) => a.source, reihenfolge);
     const base = { ...sorted[0] };
+    // MESSWERTE KOMMEN VOM GERÄT, auch wenn die manuelle Zeile führt.
+    //
+    // "Manuell" steht in der Reihenfolge ganz vorn, weil eine Angabe des
+    // Athleten eine bewusste Aussage ist ("das war ein Fussballmatch, kein
+    // Lauf") — für Titel, Art und sein Empfinden ist das genau richtig. Für
+    // Distanz und Dauer ist es das NICHT: ein nachgetragenes "ca. 45 Min" ist
+    // nicht leer, nur ungenau, und schlug damit die 52 gemessenen Minuten der
+    // Uhr. Das geht direkt in hrTSS und damit in CTL/ATL/TSB und die
+    // Überlastungsprüfung. Ergänzt wird also nicht nur, was fehlt: liegt eine
+    // Gerätemessung vor, gewinnt sie.
+    const geraet = sorted.find((a) => a.source !== MANUAL_SOURCE);
+    if (base.source === MANUAL_SOURCE && geraet) {
+      if (geraet.distanceKm > 0) base.distanceKm = geraet.distanceKm;
+      if (geraet.durationMin > 0) base.durationMin = geraet.durationMin;
+    }
     for (const other of sorted.slice(1)) {
       if (base.avgHr == null && other.avgHr != null) base.avgHr = other.avgHr;
       if (base.avgPaceMinPerKm == null && other.avgPaceMinPerKm != null) base.avgPaceMinPerKm = other.avgPaceMinPerKm;

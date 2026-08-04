@@ -34,6 +34,22 @@ export const RHR_ESTIMATED = "estimated_min_hr";
 export const RHR_MANUAL = "manual";
 
 /**
+ * Polars naechtlicher Durchschnittspuls (Nightly Recharge `heart_rate_avg`).
+ *
+ * Eine eigene Gruppe, weil es KEIN Ruhepuls im selben Sinn ist: Polar mittelt
+ * laut eigener Spezifikation ueber "a 4-hour period starting at 30 minutes
+ * after falling asleep" — ein echter Messwert, aber systematisch anders als
+ * Garmins gerechneter Tageswert. Ohne diese Kennung landeten Polar- und
+ * Garmin-Tage in derselben Baseline, und das ist exakt der Fehler, der am
+ * 03.08. eine Trainingsbereitschaft von 8/100 erzeugt hat (damals durch zwei
+ * Ruhepuls-Definitionen aus derselben Quelle).
+ *
+ * Polars `physical-info.resting_heart_rate` waere kein besserer Kandidat: das
+ * ist eine Profileinstellung neben Geburtstag und Maximalpuls, kein Tageswert.
+ */
+export const RHR_POLAR_NIGHTLY = "polar_nightly_avg";
+
+/**
  * Duerfen zwei Tage in derselben Baseline stehen?
  *
  * Streng: nur gleiche Methode. `null` (Altbestand, WHOOP, Apple Health,

@@ -26,7 +26,19 @@ import type {
   WatchPlan,
 } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
+import {
+  ersteMit,
+  fuehreGesundheitsTageZusammen,
+  type HealthTag as MergeHealthTag,
+} from "./healthMerge";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL } from "./restingHrMethod";
+import {
+  MANUAL_SOURCE,
+  mitManuell,
+  resolveSourceOrder,
+  sortiereNachQuelle,
+  waehlePrimaerquelle,
+} from "./sourcePriority";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export type AthleteProfile = {
@@ -75,6 +87,11 @@ export type AthleteProfile = {
   wakeState: WakeState | null;
   /** "user" | "admin" — Admins sehen die Engine-Ansicht unter /admin. */
   role: string;
+  /**
+   * Die Quellen-Reihenfolge, bereits aufgelöst (nie leer, nie mit Lücken) —
+   * Aufrufer, die das Profil ohnehin laden, sparen sich damit getSourceOrder.
+   */
+  sourcePriority: string[];
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -140,6 +157,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     lastBackgroundCheckAt: profile.lastBackgroundCheckAt ?? null,
     wakeState: profile.wakeState ?? null,
     role: profile.role ?? "user",
+    sourcePriority: resolveSourceOrder(profile.sourcePriority ?? null),
   };
 }
 
@@ -177,6 +195,8 @@ export async function updateAthleteProfile(
     lastBackgroundCheckAt: Date | null;
     wakeState: WakeState | null;
     role: string;
+    /** null = zurück auf die Werkseinstellung aus lib/sourcePriority.ts. */
+    sourcePriority: string[] | null;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));
@@ -293,7 +313,27 @@ export async function markNutritionCheckSent(userId: string, todayIso: string) {
 
 // Quelle für alles, was der Athlet selbst nachträgt statt ein Gerät zu
 // synchronisieren ("bin gelaufen, hatte die Uhr nicht dabei").
-export const MANUAL_SOURCE = "Manuell";
+// Definiert in lib/sourcePriority.ts (dort steht auch, warum sie überall
+// zuerst gilt), hier nur weitergereicht — die vielen bestehenden Importe aus
+// repo.ts bleiben damit gültig.
+export { MANUAL_SOURCE };
+
+/**
+ * Die Wunsch-Reihenfolge der Datenquellen dieses Athleten.
+ *
+ * Bewusst eine eigene, schmale Abfrage statt getAthleteProfile(): sie läuft in
+ * praktisch jedem Lesepfad (Dashboard, /analytics, Coach-Kontext, jeder Sync)
+ * und braucht genau eine Spalte. Wer das Profil ohnehin schon geladen hat,
+ * reicht die Reihenfolge stattdessen als Parameter durch.
+ */
+export async function getSourceOrder(userId: string): Promise<string[]> {
+  const [row] = await db
+    .select({ order: athleteProfiles.sourcePriority })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  return resolveSourceOrder(row?.order ?? null);
+}
 
 // Eine Quellenwahl filtert die GERÄTE — manuell Nachgetragenes zählt immer
 // mit. Vorher fiel es durch: SOURCE_PRIORITY (s.u.) kennt "Manuell" nicht,
@@ -437,22 +477,6 @@ export async function getActivityById(userId: string, activityId: string) {
   return row;
 }
 
-// Priorität für die automatische Quellenwahl auf dem Dashboard: Geräte, die
-// direkt vom Handgelenk/der Uhr messen, zuerst — Strava ist bei den meisten
-// Nutzern nur eine Weiterleitung von genau so einem Gerät, keine eigene
-// Messung, deshalb bewusst als Fallback ans Ende gestellt. Explizit vom
-// Nutzer gewünscht: "priorisierung ist hier immer eine app welche direkt die
-// daten von einer uhr oder einem armband bekommt, nur wenn das nicht geht,
-// soll auf strava oder sonst eine drittanbieterapp zurückgegriffen werden."
-const SOURCE_PRIORITY = ["Garmin", "Whoop", "Oura", "Apple Health", "Strava"];
-
-function pickBySourcePriority(available: string[]): string | undefined {
-  for (const preferred of SOURCE_PRIORITY) {
-    if (available.includes(preferred)) return preferred;
-  }
-  return available[0];
-}
-
 // Distinkte Aktivitäts-Quellen des Nutzers, fürs Dashboard-Umschalten
 // (z.B. "Alle" / "Strava" / "Garmin" / "Whoop").
 export async function getActivitySources(userId: string): Promise<string[]> {
@@ -463,13 +487,16 @@ export async function getActivitySources(userId: string): Promise<string[]> {
   return rows.map((r) => r.source).sort();
 }
 
-// Ohne explizite Wahl: die Quelle mit der höchsten Priorität (s.o.), nicht
-// mehr "alle Quellen kombiniert" — verhindert doppelte Aktivitäten, wenn
-// z.B. Garmin UND Strava dieselbe Einheit liefern (Garmin lädt oft
-// automatisch zu Strava hoch).
-export async function getPrimaryActivitySource(userId: string): Promise<string | undefined> {
-  const sources = await getActivitySources(userId);
-  return pickBySourcePriority(sources);
+// Ohne explizite Wahl: die Quelle mit der höchsten Priorität (die Wunsch-
+// Reihenfolge des Athleten, sonst die Werkseinstellung), nicht mehr "alle
+// Quellen kombiniert" — verhindert doppelte Aktivitäten, wenn z.B. Garmin UND
+// Strava dieselbe Einheit liefern (Garmin lädt oft automatisch zu Strava hoch).
+export async function getPrimaryActivitySource(userId: string, order?: string[]): Promise<string | undefined> {
+  const [sources, reihenfolge] = await Promise.all([
+    getActivitySources(userId),
+    order ? Promise.resolve(order) : getSourceOrder(userId),
+  ]);
+  return waehlePrimaerquelle(sources, reihenfolge);
 }
 
 // Für Sync von Strava/Garmin: externalId dedupliziert, wiederholter Sync
@@ -635,9 +662,12 @@ export async function setActivityGarminDetail(
 // misst). Verhindert ausserdem, dass bei mehreren verbundenen Geräten
 // Zeilen unterschiedlicher Quellen für denselben Tag vermischt werden
 // (Readiness rechnet mit einer durchgehenden Serie).
-export async function getPrimaryHealthSource(userId: string): Promise<string | undefined> {
-  const sources = await getHealthMetricSources(userId);
-  return pickBySourcePriority(sources);
+export async function getPrimaryHealthSource(userId: string, order?: string[]): Promise<string | undefined> {
+  const [sources, reihenfolge] = await Promise.all([
+    getHealthMetricSources(userId),
+    order ? Promise.resolve(order) : getSourceOrder(userId),
+  ]);
+  return waehlePrimaerquelle(sources, reihenfolge);
 }
 
 // Alle Quellen, für die der Nutzer Gesundheitsdaten hat (fürs Dashboard-
@@ -651,57 +681,85 @@ export async function getHealthMetricSources(userId: string): Promise<string[]> 
   return rows.map((r) => r.source).sort();
 }
 
-// Wie bei den Aktivitäten: die Quellenwahl betrifft die GERÄTE, von Hand
-// eingetragene Werte ergänzen sie immer. Zusammengeführt wird pro Tag und
-// pro Feld — sagt der Athlet "hab nur 5 Stunden geschlafen", überschreibt
-// das den Schlafwert der Uhr für diesen Tag, HRV und Ruhepuls bleiben aber
-// die gemessenen. Ohne diese Zusammenführung fiele ein handgetippter Wert
-// genauso durch wie früher der manuell erfasste Lauf, und computeReadiness
-// wie die Überlastungs-Prüfung sähen ihn nie.
-export async function getHealthMetrics(userId: string, days = 7, source?: string) {
-  const resolvedSource = source ?? (await getPrimaryHealthSource(userId));
+// Das eigentliche Zusammenführen mehrerer Quellen liegt in lib/healthMerge.ts
+// — ohne Datenbank-Abhängigkeit, damit sich genau der Teil direkt prüfen
+// lässt, an dem in diesem Projekt schon zweimal ein Messreihen-Bruch
+// entstanden ist. Die Typen werden hier weitergereicht, weil praktisch jeder
+// Aufrufer sie über repo.ts bezieht.
+export type { HealthFeld, FeldHerkunft } from "./healthMerge";
+export type HealthTag = MergeHealthTag<typeof healthMetrics.$inferSelect>;
 
-  const rowsFor = (src: string) =>
-    db
-      .select()
-      .from(healthMetrics)
-      .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, src)))
-      .orderBy(desc(healthMetrics.date))
-      .limit(days);
+/**
+ * Gesundheitsdaten pro Tag, feldweise aus der besten verfügbaren Quelle.
+ *
+ * WAS SICH GEÄNDERT HAT: bisher galt strikt EINE Gerätequelle — fehlte dort
+ * ein Feld, war es leer, auch wenn ein zweites Gerät es geliefert hätte. Am
+ * echten Konto ist das belegt folgenreich: der Garmin Forerunner 645 (2018)
+ * kann weder HRV noch Body Battery noch Training Readiness, liefert aber
+ * Schlaf und Ruhepuls — und weil Garmin die ganze Quelle gewann, fehlten
+ * HRV und Body Battery an allen 46 Tagen komplett.
+ *
+ * Jetzt wird pro Tag und pro FELD die erste Quelle der Reihenfolge genommen,
+ * die einen Wert hat. Ein von Hand eingetragener Wert schlägt dabei jede
+ * Messung (bewusste Aussage des Athleten) — das war für "Manuell" schon so
+ * und ist jetzt nur noch der Sonderfall einer allgemeinen Regel.
+ *
+ * Drei Eigenschaften, die dabei zwingend sind:
+ *
+ *  1. Zu jedem Wert steht in `herkunft`, aus welcher Quelle er stammt. Ohne
+ *     das sähe ein Polar-Wert auf dem Dashboard exakt aus wie ein Garmin-Wert
+ *     — genau die unehrliche Beschriftung, die hier nicht mehr vorkommen darf.
+ *  2. Status und Schlafphasen folgen dem Schlafwert, der gewonnen hat, statt
+ *     der Basiszeile. Sonst stünde Garmins Phasenaufteilung einer 7.5-h-Nacht
+ *     unter den vom Athleten getippten 5 Stunden.
+ *  3. Für Ruhepuls und HRV wird der Rückfall NICHT in die Vergleichsreihe
+ *     gelassen (siehe VERGLEICHSFELDER in lib/healthMerge.ts) — sonst wäre
+ *     genau der Messreihen-Bruch zurück, der schon einmal eine
+ *     Trainingsbereitschaft von 8/100 erzeugt hat.
+ *
+ * @param source  Erzwingt EINE Gerätequelle (der Umschalter auf dem
+ *                Dashboard) — dann findet kein Rückfall auf andere Geräte
+ *                statt, manuelle Werte ergänzen aber weiterhin.
+ * @param order   Die Reihenfolge des Athleten, falls der Aufrufer sie schon hat.
+ */
+export async function getHealthMetrics(
+  userId: string,
+  days = 7,
+  source?: string,
+  order?: string[],
+): Promise<HealthTag[]> {
+  const [vorhandene, reihenfolge] = await Promise.all([
+    getHealthMetricSources(userId),
+    order ? Promise.resolve(order) : getSourceOrder(userId),
+  ]);
 
-  const device = resolvedSource && resolvedSource !== MANUAL_SOURCE ? await rowsFor(resolvedSource) : [];
-  const manual = await rowsFor(MANUAL_SOURCE);
-  if (manual.length === 0) return device;
+  const geraete =
+    source != null
+      ? source === MANUAL_SOURCE
+        ? []
+        : [source]
+      : sortiereNachQuelle(
+          vorhandene.filter((q) => q !== MANUAL_SOURCE),
+          (q) => q,
+          reihenfolge,
+        );
+  const kette = mitManuell(geraete);
 
-  const byDate = new Map(device.map((r) => [r.date, r]));
-  for (const m of manual) {
-    const base = byDate.get(m.date);
-    if (!base) {
-      byDate.set(m.date, m);
-      continue;
-    }
-    byDate.set(m.date, {
-      ...base,
-      sleepHours: m.sleepHours ?? base.sleepHours,
-      restingHr: m.restingHr ?? base.restingHr,
-      // Die Methode muss dem Wert folgen, nicht der Zeile: gewinnt der von
-      // Hand getippte Ruhepuls, gilt auch dessen Herkunft. Sonst stuende ein
-      // handgetippter Wert unter dem Etikett "device" und liefe in dieselbe
-      // Baseline wie Garmins gerechnete Werte.
-      restingHrMethod: m.restingHr != null ? m.restingHrMethod : base.restingHrMethod,
-      hrv: m.hrv ?? base.hrv,
-      bodyBattery: m.bodyBattery ?? base.bodyBattery,
-      // weightKg fehlte hier — und zwar genau so, dass es unauffaellig war:
-      // ohne Geraetezeile fuer den Tag wird die Manuell-Zeile komplett
-      // uebernommen (oben) und das Gewicht ueberlebt. Sobald aber eine Uhr
-      // Daten fuer denselben Tag liefert (bei einem Garmin-Nutzer also
-      // praktisch immer), gewann die Geraetezeile, die kein Gewicht kennt.
-      // Ergebnis: der Coach nimmt ein Gewicht per log_health_metric entgegen,
-      // bestaetigt es, und sieht es nie wieder.
-      weightKg: m.weightKg ?? base.weightKg,
-    });
-  }
-  return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, days);
+  // EINE Abfrage statt einer pro Quelle. Die Obergrenze ist exakt: pro Datum
+  // kann es höchstens eine Zeile je Quelle geben (Unique-Key), also decken
+  // days × kette.length Zeilen in Datums-Reihenfolge mindestens die neuesten
+  // `days` Tage ab. Die zweite Sortierspalte ist Pflicht, nicht Kosmetik —
+  // ohne sie darf Postgres bei gleichem Datum jede Reihenfolge liefern, und
+  // der Coach-Kontext (Byte-Prefix im Prompt-Cache) sähe von Aufruf zu Aufruf
+  // anders aus.
+  const rows = await db
+    .select()
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), inArray(healthMetrics.source, kette)))
+    .orderBy(desc(healthMetrics.date), asc(healthMetrics.source))
+    .limit(days * kette.length);
+
+  return fuehreGesundheitsTageZusammen(rows, kette, days);
 }
 
 // Von Hand nachgetragener Gesundheitswert (lib/healthLogTool.ts). Nutzt
@@ -744,30 +802,77 @@ export async function deleteManualHealthMetric(userId: string, dateIso: string):
  * — ein waehrend der Nacht wachsender Schlafwert ist noch nicht endgueltig.
  */
 export async function getHealthMetricForDate(userId: string, dateIso: string) {
-  const source = await getPrimaryHealthSource(userId);
-  const sources = source && source !== MANUAL_SOURCE ? [source, MANUAL_SOURCE] : [MANUAL_SOURCE];
+  // Über die ganze Quellenkette, nicht nur die führende: liefert die Uhr an
+  // diesem Tag keinen Schlaf, ein zweites Gerät aber schon, ist der Athlet
+  // trotzdem wach — vorher wartete die Morgennachricht in genau diesem Fall
+  // vergeblich auf ein Signal, das gar nicht mehr kommen konnte.
+  const kette = await getHealthQuellenkette(userId);
   const rows = await db
     .select()
     .from(healthMetrics)
-    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.date, dateIso), inArray(healthMetrics.source, sources)));
+    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.date, dateIso), inArray(healthMetrics.source, kette)));
   if (rows.length === 0) return null;
-  // Manuell nachgetragene Werte gewinnen feldweise (gleiches Prinzip wie
-  // getHealthMetrics).
-  const manuell = rows.find((r) => r.source === MANUAL_SOURCE);
-  const geraet = rows.find((r) => r.source !== MANUAL_SOURCE);
+  // Feldweise die erste Quelle der Kette mit einem Wert, manuell zuerst —
+  // dasselbe Prinzip wie getHealthMetrics. Kein Vergleichsschutz nötig: das
+  // ist ein einzelner Tag, keine Reihe.
+  const zeilen = sortiereNachQuelle(rows, (r) => r.source, kette);
+  const sleepRow = ersteMit(zeilen, "sleepHours");
+  // Nur ein Gerätewert trägt Status und Phasen — ein von Hand nachgetragener
+  // Schlafwert ist per Definition endgültig.
+  const schlafVomGeraet = sleepRow && sleepRow.source !== MANUAL_SOURCE ? sleepRow : undefined;
+  const rhrRow = ersteMit(zeilen, "restingHr");
+  const hrvRow = ersteMit(zeilen, "hrv");
+  const bbRow = ersteMit(zeilen, "bodyBattery");
   return {
     date: dateIso,
-    sleepHours: manuell?.sleepHours ?? geraet?.sleepHours ?? null,
-    // Nur der Gerätewert trägt einen Status — ein von Hand nachgetragener
-    // Schlafwert ist per Definition endgültig.
-    sleepStatus: manuell?.sleepHours != null ? null : (geraet?.sleepStatus ?? null),
+    sleepHours: sleepRow?.sleepHours ?? null,
+    sleepStatus: schlafVomGeraet?.sleepStatus ?? null,
     // Das "seit wann wach"-Signal kommt immer vom Gerät — von Hand trägt
     // niemand einen Aufwach-Zeitstempel nach.
-    sleepEndAt: geraet?.sleepEndAt ?? null,
-    restingHr: manuell?.restingHr ?? geraet?.restingHr ?? null,
-    hrv: manuell?.hrv ?? geraet?.hrv ?? null,
-    bodyBattery: geraet?.bodyBattery ?? null,
+    sleepEndAt: ersteMit(zeilen, "sleepEndAt")?.sleepEndAt ?? null,
+    restingHr: rhrRow?.restingHr ?? null,
+    hrv: hrvRow?.hrv ?? null,
+    bodyBattery: bbRow?.bodyBattery ?? null,
+    // Beim Ruhepuls gehört das Verfahren zwingend dazu (lib/restingHrMethod.ts):
+    // Polars nächtlicher Durchschnitt ist kein Ruhepuls im selben Sinn, und
+    // unsere Näherung liegt 4-6 bpm daneben. Ein Wert ohne diese Angabe ist
+    // genau die Zutat des 8/100-Fehlers.
+    restingHrMethod: rhrRow?.restingHrMethod ?? null,
+    /**
+     * Aus welcher Quelle jeder einzelne Wert stammt — dieselbe Form wie bei
+     * getHealthMetrics, damit ein Aufrufer sie nicht zweimal lernen muss.
+     *
+     * Diese Funktion gibt vier Messwerte aus bis zu vier verschiedenen Geräten
+     * zurück; ohne Herkunft sieht man ihnen das nicht mehr an, und der nächste
+     * Aufrufer, der einen davon anzeigt, hätte die unehrliche Beschriftung
+     * zurück, gegen die getHealthMetrics abgesichert ist.
+     */
+    quellen: {
+      sleepHours: sleepRow?.source ?? null,
+      restingHr: rhrRow?.source ?? null,
+      hrv: hrvRow?.source ?? null,
+      bodyBattery: bbRow?.source ?? null,
+    },
   };
+}
+
+/**
+ * Die Quellen dieses Athleten in seiner Wunsch-Reihenfolge, "Manuell" vorn.
+ * Eine Stelle, damit die drei Lesepfade (Tagesreihe, Einzeltag, Aufwach-
+ * Prüfung) nicht wieder je eigene Ketten bauen.
+ */
+async function getHealthQuellenkette(userId: string, order?: string[]): Promise<string[]> {
+  const [reihenfolge, vorhandene] = await Promise.all([
+    order ? Promise.resolve(order) : getSourceOrder(userId),
+    getHealthMetricSources(userId),
+  ]);
+  return mitManuell(
+    sortiereNachQuelle(
+      vorhandene.filter((q) => q !== MANUAL_SOURCE),
+      (q) => q,
+      reihenfolge,
+    ),
+  );
 }
 
 /**
@@ -798,8 +903,9 @@ export async function getRestingHrMethods(
 }
 
 export async function hasSleepDataForDate(userId: string, dateIso: string): Promise<boolean> {
-  const source = await getPrimaryHealthSource(userId);
-  const sources = source && source !== MANUAL_SOURCE ? [source, MANUAL_SOURCE] : [MANUAL_SOURCE];
+  // Wie getHealthMetricForDate über ALLE Quellen: für die Frage "ist er wach?"
+  // ist egal, welches Gerät die Nacht aufgezeichnet hat.
+  const kette = await getHealthQuellenkette(userId);
   const rows = await db
     .select({ sleepHours: healthMetrics.sleepHours })
     .from(healthMetrics)
@@ -807,7 +913,7 @@ export async function hasSleepDataForDate(userId: string, dateIso: string): Prom
       and(
         eq(healthMetrics.userId, userId),
         eq(healthMetrics.date, dateIso),
-        inArray(healthMetrics.source, sources),
+        inArray(healthMetrics.source, kette),
       ),
     );
   return rows.some((r) => r.sleepHours != null);
@@ -1289,7 +1395,7 @@ export async function deleteMemoryEntry(userId: string, id: string) {
   await db.delete(memoryEntries).where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.id, id)));
 }
 
-export type ConnectionProvider = "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp";
+export type ConnectionProvider = "strava" | "garmin" | "whoop" | "oura" | "polar" | "apple_health" | "telegram" | "whatsapp";
 
 export async function getConnections(userId: string) {
   return db.select().from(connectionsTable).where(eq(connectionsTable.userId, userId));
@@ -1299,7 +1405,7 @@ export async function getConnections(userId: string) {
 // mindestens einer Quelle, die überhaupt periodisch pull-gesynct wird
 // (siehe SYNCERS in lib/sync.ts; telegram/whatsapp/apple_health fallen raus,
 // die haben keinen Pull-Sync bzw. liefern selbst aktiv).
-const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin"] as const;
+const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar"] as const;
 export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
   const rows = await db
     .selectDistinct({ userId: connectionsTable.userId })

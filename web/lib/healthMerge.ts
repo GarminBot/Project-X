@@ -1,0 +1,321 @@
+// Gesundheitsdaten mehrerer Quellen zu EINER Zeile pro Tag zusammenführen —
+// feldweise, mit Herkunft und mit Schutz gegen Messreihen-Brüche.
+//
+// WARUM EIN EIGENES MODUL: das ist der Teil, an dem in diesem Projekt schon
+// zweimal ein echter Fehler entstanden ist (zwei Ruhepuls-Definitionen in
+// einer Reihe → Trainingsbereitschaft 8/100; ein vergessenes Feld → das vom
+// Coach entgegengenommene Gewicht war nie wieder sichtbar). Ohne
+// Datenbankzugriff lässt er sich direkt prüfen, statt nur durchgelesen zu
+// werden. Einzige Abhängigkeit ist lib/sourcePriority.ts, das selbst keine hat.
+
+import { MANUAL_SOURCE, sortiereNachQuelle } from "./sourcePriority";
+
+/** Die Felder, die pro Tag einzeln aus einer anderen Quelle stammen können. */
+export type HealthFeld = "sleepHours" | "sleepEndAt" | "restingHr" | "hrv" | "bodyBattery" | "weightKg";
+
+export type FeldHerkunft = {
+  /** Aus welcher Quelle dieser eine Wert stammt. */
+  quelle: string;
+  /** Nur beim Ruhepuls: RHR_DEVICE / RHR_ESTIMATED / RHR_MANUAL / RHR_POLAR_NIGHTLY. */
+  methode?: string | null;
+  /**
+   * true, wenn der Wert NICHT von der Primärquelle des Athleten kommt, also
+   * ein Rückfall ist.
+   *
+   * Bezug ist bewusst die Primärquelle des ATHLETEN (die erste Gerätequelle
+   * seiner Reihenfolge, die überhaupt Daten hat) und nicht die führende Zeile
+   * DIESES Tages. Sonst wäre ein Tag, an dem die Primärquelle noch gar keine
+   * Zeile hat, komplett unmarkiert: die Kopfzeile sagt "Erholungsdaten:
+   * Garmin", darunter stünden reine Polar-Werte ohne jeden Hinweis. Genau der
+   * Morgen-Normalfall, solange der Garmin-Sync noch nicht durch ist.
+   */
+  abweichend: boolean;
+  /**
+   * true, wenn ein vorhandener Wert bewusst NICHT in die Reihe gelassen wurde,
+   * weil er aus einer anderen Messung stammt als die Vergleichsreihe (siehe
+   * VERGLEICHSFELDER).
+   */
+  unterdrueckt?: boolean;
+  /**
+   * Der unterdrückte Rohwert.
+   *
+   * Ohne ihn wäre "unterdrückt" für die Anzeige dasselbe wie "kein Wert" — der
+   * Athlet sähe einen Strich, obwohl sein zweites Gerät gemessen hat. Mit ihm
+   * kann die Oberfläche ehrlich sagen, was der Fall ist: "62 ms von Polar,
+   * nicht mit deiner Garmin-Reihe vergleichbar".
+   */
+  wert?: number | null;
+};
+
+/**
+ * Die Form, die das Zusammenführen braucht — strukturell statt als Import aus
+ * db/schema, damit dieses Modul ohne Datenbank auskommt. Die echte Zeile aus
+ * health_metrics erfüllt sie und bringt ihre übrigen Spalten (id, userId …)
+ * über den Generic mit.
+ */
+export type GesundheitsZeile = {
+  date: string;
+  source: string;
+  sleepHours: number | null;
+  sleepStatus: string | null;
+  sleepDetail: Record<string, unknown> | null;
+  sleepEndAt: Date | null;
+  restingHr: number | null;
+  restingHrMethod: string | null;
+  hrv: number | null;
+  bodyBattery: number | null;
+  weightKg: number | null;
+};
+
+export type HealthTag<T extends GesundheitsZeile = GesundheitsZeile> = T & {
+  herkunft: Partial<Record<HealthFeld, FeldHerkunft>>;
+};
+
+/**
+ * Felder, deren Wert gegen die EIGENE Norm der Vortage verglichen wird
+ * (Z-Wert). Genau hier — und nur hier — ist ein Quellenwechsel gefährlich:
+ *
+ *   Garmin (nächtlicher RMSSD-Status), WHOOP (RMSSD über den Tiefschlaf),
+ *   Oura (nächtlicher Mittelwert) und Polar (Nightly Recharge) heissen alle
+ *   "HRV in ms" und liegen systematisch zweistellig auseinander. Ein einzelner
+ *   Fremdwert in einer sonst einheitlichen Reihe erzeugt einen Z-Wert am
+ *   Anschlag — exakt der Fehler, der am 03.08. eine Trainingsbereitschaft von
+ *   8/100 erzeugt hat, damals durch zwei Ruhepuls-Definitionen in einer Reihe.
+ *
+ *   bodyBattery  Garmins Body Battery (Energiereserve, sinkt über den Tag) und
+ *                WHOOPs Recovery (%-Erholung der Nacht) liegen in DERSELBEN
+ *                Spalte — das weiss das Dashboard selbst und beschriftet die
+ *                Kachel danach. Zwei Grössen unter einem Etikett sind exakt die
+ *                Konstellation, gegen die dieser Schutz gebaut ist, und die
+ *                Reihe wird auf /analytics als Diagramm gezeichnet
+ *                (wellnessTrend). Ein Wechseltakt zwischen 82 (Garmin) und 34
+ *                (WHOOP) wäre dort eine Zickzacklinie und über Gewicht 0.25
+ *                zwölf Punkte Tagesform, die nur aus dem Quellenwechsel kommen.
+ *
+ * Bewusst NICHT in dieser Liste:
+ *   sleepHours   wird absolut gegen ein Ziel gerechnet (Schlafschuld, "unter
+ *                Norm") — Stunden sind Stunden, egal welches Gerät sie misst.
+ *   weightKg     absolut.
+ *   sleepEndAt   ein Zeitstempel, keine Messgrösse.
+ * Für diese Felder ist der Rückfall uneingeschränkt erlaubt und nützlich.
+ */
+const VERGLEICHSFELDER = ["restingHr", "hrv", "bodyBattery"] as const;
+
+/**
+ * Trägt diese Zeile für das Feld einen verwertbaren Wert?
+ *
+ * `!= null` allein reicht nicht: manche Quellen schreiben einen NULL-PLATZHALTER
+ * statt das Feld wegzulassen. Bei HRV ist das belegt möglich — Garmins Sync
+ * liest `hrvSummary.lastNightAvg ?? weeklyAvg` und prüft danach nur
+ * `typeof === "number"`; `??` greift bei 0 nicht, 0 kommt also durch. Eine HRV
+ * von 0 ms ist physiologisch unmöglich, und lib/analyticsReadiness.ts wertet
+ * sie schon lange ausdrücklich als "nicht geliefert".
+ *
+ * Ohne diese Prüfung gewinnt eine 0 der führenden Quelle das Feld und verdeckt
+ * den echten Wert der Rückfallquelle — ausgerechnet bei dem Athleten, für den
+ * der Rückfall gebaut wurde (Uhr ohne HRV-Sensor), und lautlos: die Anzeige
+ * behauptet dann "dein Gerät liefert keine HRV", obwohl eines es tut.
+ *
+ * Nur für HRV: 0 Stunden Schlaf, 0 kg oder ein Ruhepuls von 0 sind ebenso
+ * unmöglich, kommen aber in keinem Schreibpfad dieses Projekts vor — und ein
+ * Body-Battery-Wert von 0 ist eine gültige Aussage (Reserve leer).
+ */
+export function hatWert(zeile: GesundheitsZeile, feld: HealthFeld): boolean {
+  const v = zeile[feld];
+  if (v == null) return false;
+  if (feld === "hrv" && v === 0) return false;
+  return true;
+}
+
+/** Erste Zeile der Kette, die für dieses Feld überhaupt einen Wert trägt. */
+export function ersteMit<T extends GesundheitsZeile>(zeilen: T[], feld: HealthFeld): T | undefined {
+  return zeilen.find((r) => hatWert(r, feld));
+}
+
+function herkunftVon(
+  zeile: GesundheitsZeile | undefined,
+  primaerquelle: string,
+  methode?: string | null,
+): FeldHerkunft | undefined {
+  if (!zeile) return undefined;
+  return {
+    quelle: zeile.source,
+    abweichend: zeile.source !== primaerquelle,
+    ...(methode !== undefined ? { methode } : {}),
+  };
+}
+
+/**
+ * Zeilen mehrerer Quellen → eine Zeile pro Tag, feldweise aus der besten
+ * verfügbaren Quelle.
+ *
+ * Drei Eigenschaften, die dabei zwingend sind:
+ *
+ *  1. Zu jedem Wert steht in `herkunft`, aus welcher Quelle er stammt. Ohne
+ *     das sähe ein Polar-Wert auf dem Dashboard exakt aus wie ein Garmin-Wert
+ *     — genau die unehrliche Beschriftung, die hier nicht mehr vorkommen darf.
+ *  2. Status und Schlafphasen folgen dem Schlafwert, der gewonnen hat, statt
+ *     der Basiszeile. Sonst stünde Garmins Phasenaufteilung einer 7.5-h-Nacht
+ *     unter den vom Athleten getippten 5 Stunden.
+ *  3. Für Ruhepuls und HRV wird der Rückfall nicht in die Vergleichsreihe
+ *     gelassen (siehe schuetzeVergleichsreihen).
+ *
+ * @param rows   Zeilen ALLER Quellen der Kette, beliebige Reihenfolge.
+ * @param kette  Quellen nach Priorität, "Manuell" zuerst.
+ * @param days   Wie viele Tage (neueste zuerst) zurückkommen.
+ */
+export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
+  rows: T[],
+  kette: string[],
+  days: number,
+): HealthTag<T>[] {
+  const proDatum = new Map<string, T[]>();
+  for (const r of rows) {
+    const liste = proDatum.get(r.date);
+    if (liste) liste.push(r);
+    else proDatum.set(r.date, [r]);
+  }
+
+  // Absteigend nach Datum, unabhängig davon, wie die Zeilen hereinkamen — die
+  // Bezugswahl im Vergleichsschutz hängt daran, dass tage[0] wirklich der
+  // neueste Tag ist.
+  const datumsListe = [...proDatum.keys()].sort((a, b) => b.localeCompare(a)).slice(0, days);
+
+  // Die Primärquelle des ATHLETEN: die erste Gerätequelle seiner Reihenfolge.
+  // Sie ist der Bezug für "abweichend" (siehe FeldHerkunft) — anders als die
+  // führende Zeile eines einzelnen Tages ist sie über alle Tage dieselbe, und
+  // genau das braucht eine ehrliche Beschriftung.
+  const primaerquelle = kette.find((q) => q !== MANUAL_SOURCE) ?? kette[0] ?? "";
+
+  const tage: HealthTag<T>[] = [];
+  for (const datum of datumsListe) {
+    const zeilen = sortiereNachQuelle(proDatum.get(datum)!, (r) => r.source, kette);
+    // Die Leitzeile ist das führende GERÄT des Tages — sie liefert die
+    // übrigen Spalten (id, userId …) und beschriftet die Zeile. Nur wenn es
+    // gar kein Gerät gibt, führt die manuelle Zeile; sonst würde ein
+    // einzelner getippter Wert die ganze Quelle umbenennen.
+    const leit = zeilen.find((r) => r.source !== MANUAL_SOURCE) ?? zeilen[0];
+
+    const sleepRow = ersteMit(zeilen, "sleepHours");
+    const endRow = ersteMit(zeilen, "sleepEndAt");
+    const rhrRow = ersteMit(zeilen, "restingHr");
+    const hrvRow = ersteMit(zeilen, "hrv");
+    const bbRow = ersteMit(zeilen, "bodyBattery");
+    const weightRow = ersteMit(zeilen, "weightKg");
+    // Ein von Hand getippter Schlafwert ist per Definition endgültig und hat
+    // keine Phasenaufteilung — beides gehört dann nicht in die Zeile.
+    const schlafVomGeraet = sleepRow && sleepRow.source !== MANUAL_SOURCE ? sleepRow : undefined;
+
+    tage.push({
+      ...leit,
+      date: datum,
+      source: leit.source,
+      sleepHours: sleepRow?.sleepHours ?? null,
+      sleepStatus: schlafVomGeraet?.sleepStatus ?? null,
+      sleepDetail: schlafVomGeraet?.sleepDetail ?? null,
+      sleepEndAt: endRow?.sleepEndAt ?? null,
+      restingHr: rhrRow?.restingHr ?? null,
+      // Die Methode folgt dem Wert, nicht der Zeile: gewinnt der von Hand
+      // getippte Ruhepuls, gilt auch dessen Herkunft. Sonst stünde ein
+      // handgetippter Wert unter dem Etikett "device" und liefe in dieselbe
+      // Baseline wie Garmins gerechnete Werte.
+      restingHrMethod: rhrRow?.restingHrMethod ?? null,
+      hrv: hrvRow?.hrv ?? null,
+      bodyBattery: bbRow?.bodyBattery ?? null,
+      weightKg: weightRow?.weightKg ?? null,
+      herkunft: {
+        sleepHours: herkunftVon(sleepRow, primaerquelle),
+        sleepEndAt: herkunftVon(endRow, primaerquelle),
+        restingHr: herkunftVon(rhrRow, primaerquelle, rhrRow?.restingHrMethod ?? null),
+        hrv: herkunftVon(hrvRow, primaerquelle),
+        bodyBattery: herkunftVon(bbRow, primaerquelle),
+        weightKg: herkunftVon(weightRow, primaerquelle),
+      },
+    });
+  }
+
+  return schuetzeVergleichsreihen(tage);
+}
+
+/**
+ * Sorgt dafür, dass Ruhepuls, HRV und Body Battery je eine in sich
+ * vergleichbare Reihe bleiben.
+ *
+ * BEZUG IST DIE DOMINANTE REIHE DES FENSTERS — die Messung (Quelle, beim
+ * Ruhepuls zusätzlich das Verfahren), die im ganzen Fenster die meisten Tage
+ * trägt; bei Gleichstand die höherpriorisierte. Jeder Tag, dessen Wert aus
+ * einer anderen Messung stammt, wird auf null gesetzt und in der Herkunft als
+ * `unterdrueckt` markiert, samt Rohwert für eine ehrliche Anzeige.
+ *
+ * WARUM NICHT "DER NEUESTE TAG ENTSCHEIDET" (die erste Fassung): das ist der
+ * instabilste denkbare Anker. Fehlt der führenden Quelle an EINEM Tag ein Wert,
+ * springt der Bezug auf die Zweitquelle, und die gesamte Historie der
+ * Erstquelle fällt weg — am Folgetag wieder zurück. An echten Daten gemessen:
+ * ein einziger fehlender Tageswert kostete 39 von 40 Ruhepuls-Tagen. Genauso
+ * schwer wog die Rückwirkung: /analytics rechnet für JEDEN Tag eine eigene
+ * Tagesform mit `healthDays.slice(i)` als Fenster; ein einziger neuer Wert von
+ * heute veränderte damit die Punktzahl von vorgestern.
+ *
+ * Die dominante Reihe ist gegen beides stabil: sie kippt nur, wenn tatsächlich
+ * dauerhaft die Quelle gewechselt hat — und dann SOLL die Reihe wechseln.
+ *
+ * Folge unverändert: eine gemischte Reihe verliert Vergleichstage, statt einen
+ * falschen Z-Wert zu erzeugen. Dieselbe sichere Richtung wie in
+ * lib/restingHrMethod.ts, nur jetzt auch über Quellen hinweg.
+ *
+ * Warum HIER und nicht in den vier Rechenmodulen (readiness,
+ * analyticsReadiness, overload, alerts): so greift der Schutz für JEDEN
+ * Aufrufer, auch für die, die ihre Daten selbst laden — und keiner von ihnen
+ * muss die Herkunft kennen. Die Datenbank behält alle Werte; das ist eine
+ * reine Lese-Aufbereitung.
+ */
+function schuetzeVergleichsreihen<T extends GesundheitsZeile>(tage: HealthTag<T>[]): HealthTag<T>[] {
+  for (const feld of VERGLEICHSFELDER) {
+    // Beim Ruhepuls zählt zusätzlich die Methode: Garmins eigener Wert und
+    // unsere Näherung (Tagesminimum der Herzfrequenzkurve) liegen an echten
+    // Daten 4-6 bpm auseinander, obwohl sie aus derselben Quelle kommen.
+    const signatur = (t: HealthTag<T>): string | null => {
+      const h = t.herkunft[feld];
+      if (!h) return null;
+      return feld === "restingHr" ? `${h.quelle}|${h.methode ?? ""}` : h.quelle;
+    };
+
+    // Die dominante Messung bestimmen. Reihenfolge des ersten Auftretens ist
+    // die Quellen-Reihenfolge (die Tage sind feldweise nach ihr befüllt), also
+    // gewinnt bei Gleichstand automatisch die höherpriorisierte — Map behält
+    // die Einfügereihenfolge, und `>` statt `>=` lässt den ersten Eintrag
+    // vorn.
+    const zaehler = new Map<string, number>();
+    for (const tag of tage) {
+      if (tag[feld] == null) continue;
+      const sig = signatur(tag);
+      if (sig == null) continue;
+      zaehler.set(sig, (zaehler.get(sig) ?? 0) + 1);
+    }
+    let bezug: string | null = null;
+    let beste = 0;
+    for (const [sig, n] of zaehler) {
+      if (n > beste) {
+        beste = n;
+        bezug = sig;
+      }
+    }
+    if (bezug == null) continue;
+
+    for (const tag of tage) {
+      const roh = tag[feld];
+      if (roh == null || signatur(tag) === bezug) continue;
+      if (feld === "restingHr") {
+        tag.restingHr = null;
+        tag.restingHrMethod = null;
+      } else if (feld === "hrv") {
+        tag.hrv = null;
+      } else {
+        tag.bodyBattery = null;
+      }
+      const h = tag.herkunft[feld];
+      if (h) tag.herkunft[feld] = { ...h, unterdrueckt: true, wert: typeof roh === "number" ? roh : null };
+    }
+  }
+  return tage;
+}

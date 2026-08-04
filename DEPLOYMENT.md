@@ -49,7 +49,7 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `ANTHROPIC_API_KEY` | Dein Claude API-Key |
 | `USDA_API_KEY` | Nährwert-Datenbank für die Essensfoto-Analyse (optional, kostenlos — siehe Schritt 12b) |
 
-Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Telegram/WhatsApp) folgen in
+Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Polar/Telegram/WhatsApp) folgen in
 den Schritten weiter unten — ohne sie läuft die App bereits (Login,
 Sportart-/Level-Auswahl, Coach-Chat, Essens-Analyse funktionieren sofort; die
 "Verbinden"-Buttons zeigen bis dahin "nicht konfiguriert").
@@ -119,6 +119,21 @@ gehosteten App registrieren.
 2. Redirect-URI eintragen: `<APP_URL>/api/connections/oura/callback`.
 3. `Client ID`/`Client Secret` als `OURA_CLIENT_ID`/`OURA_CLIENT_SECRET` eintragen, neu deployen.
 4. Gleicher Hinweis wie bei Whoop: `web/lib/oura.ts` ist ungetestet — nach dem ersten Sync die Werte plausibilisieren.
+
+## 10b. Polar verbinden
+
+1. Client anlegen auf [admin.polaraccesslink.com](https://admin.polaraccesslink.com) — Login ist das normale Polar-Flow-Konto. Ob Polar dafür ein Freigabeverfahren verlangt oder Gebühren erhebt, ist in der offiziellen Dokumentation **nicht** dokumentiert; nach fünf Minuten im Portal weisst du es. Es gilt die [Polar AccessLink Limited License Agreement](https://www.polar.com/en/legal/polar-api-agreement); Support: `b2bhelpdesk@polar.com`.
+2. Redirect-URI eintragen: `<APP_URL>/api/connections/polar/callback`.
+3. `Client ID`/`Client Secret` als `POLAR_CLIENT_ID`/`POLAR_CLIENT_SECRET` eintragen, neu deployen.
+4. Der Athlet muss in seinem Polar-Konto ([account.polar.com](https://account.polar.com)) **alle Pflicht-Zustimmungen erteilt haben** — sonst antwortet Polar auf jeden Abruf mit einer Fehlermeldung, die auf `/verbindungen` im Klartext erscheint.
+5. Synchronisiert werden: Trainings (letzte 30 Tage), Schlaf inkl. Phasen und Schlafscore, Nightly Recharge (HRV als RMSSD, Nachtpuls, Atemfrequenz) sowie das Körpergewicht — Letzteres nur, wenn Polar es als gemessen oder selbst eingetragen ausweist, nicht bei einer Polar-Schätzung.
+6. **Drei Dinge, die bei Polar anders sind als bei Garmin/WHOOP — beide auch in der App sichtbar:**
+   - **Keine Historie.** Polar liefert ausschliesslich Daten, die **nach** dem Verbinden hochgeladen wurden. Die Trainingslast (CTL braucht 42 Tage) baut sich also erst ab dem Verbindungszeitpunkt auf. Eine anfangs leere Analyse ist kein Fehler.
+   - **Kein Ruhepuls im üblichen Sinn.** Polars Nightly Recharge liefert den Durchschnittspuls über vier Stunden ab 30 Minuten nach dem Einschlafen. Der Wert wird mit eigener Methodenkennung gespeichert und deshalb **nie** gegen Garmin-Tage verglichen (sonst entstünde derselbe Messreihen-Bruch, der schon einmal eine Trainingsbereitschaft von 8/100 erzeugt hat). Polars `resting_heart_rate` aus dem Profil wird bewusst nicht verwendet — das ist eine Einstellung, kein Tagesmesswert.
+   - **Keine Body Battery.** Polar hat keine Entsprechung auf der 0-100-Skala; das Feld bleibt für Polar leer, statt eine erfundene Umrechnung anzuzeigen.
+7. **Tokens laufen nicht ab** (Polar stellt kein Refresh-Token aus). Ein Fehler "Zugriff wurde widerrufen" heisst deshalb wirklich Widerruf und ist nur durch erneutes Verbinden zu heilen. Beim Trennen meldet die App den Athleten bei Polar ab — das ist wichtig, sonst liesse sich später kein anderes Polar-Konto mehr verbinden.
+8. **Hinweis:** `web/lib/polar.ts` ist gegen Polars offizielle OpenAPI-Spezifikation (AccessLink v3) gebaut, aber ohne eigenes Polar-Konto nicht live getestet — nach dem ersten echten Verbinden prüfen, ob "Jetzt synchronisieren" plausible Werte liefert.
+9. **Nicht gebaut, aber möglich:** Polar-Webhooks (sofortige Meldung neuer Trainings und fertig gewerteter Nächte, statt im 10-Minuten-Takt) und Polars eigene Trainingslast "Cardio Load".
 
 ## 11. Apple Health verbinden (inkl. Cronometer-Ernährung)
 

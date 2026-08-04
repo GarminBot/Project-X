@@ -26,6 +26,7 @@ import {
   getMealsForDay,
   getMemoryEntries,
   getRaces,
+  getSourceOrder,
   type AthleteProfile,
   type MemoryEntry,
 } from "../repo";
@@ -95,15 +96,21 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   const profile = await getAthleteProfile(userId);
 
   const mealRange = todayRangeZurich();
+  // Die Quellen-Reihenfolge des Athleten zuerst: sie bestimmt sowohl, welche
+  // Gesundheitsquelle pro Feld führt, als auch welche Zeile bei einer doppelt
+  // gelieferten Einheit die Basis bildet. Beides muss aus DERSELBEN Liste
+  // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
+  // Anzeige.
+  const quellenReihenfolge = await getSourceOrder(userId);
   const [rawActivities, healthDays, races, memory, mealsToday, cfg] = await Promise.all([
     getActivities(userId, 300),
-    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
+    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
     getMemoryEntries(userId),
     getMealsForDay(userId, mealRange.start, mealRange.end),
     ladeEngineSettings(),
   ]);
-  const activities = mergeDuplicateActivities(rawActivities);
+  const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
 
   const ext = await getExtendedPlan(userId, profile);
   const adherence = await getPlanAdherence(userId, activities, today);

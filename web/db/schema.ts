@@ -140,6 +140,21 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Rollen: "user" | "admin". Admins sehen unter /admin, was die Engines
   // entscheiden, und können deren Regeln anpassen.
   role: text("role").notNull().default("user"),
+  // Wunsch-Reihenfolge der Datenquellen ("Garmin" vor "Polar" vor "Strava"…).
+  // null = die Werkseinstellung aus lib/sourcePriority.ts, also für alle
+  // bestehenden Konten unverändertes Verhalten.
+  //
+  // Als jsonb-Array und NICHT als Spalte pro Quelle: eine Gesamtordnung lässt
+  // sich nur an EINER Stelle widerspruchsfrei ablegen. In connections.meta
+  // (also verteilt über N Zeilen) wäre jede Änderung ein Mehrfach-Update mit
+  // der Gefahr zweier Quellen auf demselben Rang; in engine_settings wäre sie
+  // global für alle Athleten statt persönlich.
+  //
+  // Die Liste bestimmt, welche Quelle Dashboard und /analytics zeigen, welche
+  // Zeile bei einer doppelt gelieferten Einheit die Basis bildet und in
+  // welcher Reihenfolge bei Gesundheitsdaten pro FELD zurückgefallen wird
+  // (siehe lib/repo.ts getHealthMetrics).
+  sourcePriority: jsonb("source_priority").$type<string[]>(),
 });
 
 export type WakeState = {

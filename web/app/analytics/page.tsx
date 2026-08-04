@@ -58,12 +58,17 @@ export default async function AnalyticsPage() {
   ]);
 
   const [primaryActivitySource, primaryHealthSource] = await Promise.all([
-    getPrimaryActivitySource(user.sub),
-    getPrimaryHealthSource(user.sub),
+    getPrimaryActivitySource(user.sub, profile.sourcePriority),
+    getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
 
   const [healthDays, allActivities, nutrition, garminRow] = await Promise.all([
-    getHealthMetrics(user.sub, 120, primaryHealthSource),
+    // Bewusst OHNE feste Quelle: /analytics hat keinen Umschalter, hier soll
+    // also dieselbe feldweise Ergänzung greifen wie auf dem Dashboard ohne
+    // Klick. Vorher galt strikt eine Quelle — bei einer Uhr ohne HRV-Sensor
+    // blieben die Erholungs-Diagramme dadurch leer, obwohl ein zweites Gerät
+    // die Werte geliefert hätte.
+    getHealthMetrics(user.sub, 120, undefined, profile.sourcePriority),
     getActivities(user.sub, 500),
     // Ernährung kommt aus derselben Aggregation wie /ernaehrung — eine
     // Wahrheit, zwei Anzeigen. Vorher hatte das Panel gar keine Anbindung.
@@ -86,7 +91,7 @@ export default async function AnalyticsPage() {
   // jeweils anderen Zeile. Das Zusammenführen dedupliziert weiterhin (jede
   // reale Einheit zählt genau einmal) und rechnet fehlende Pace aus Distanz
   // und Dauer.
-  const activities = mergeDuplicateActivities(allActivities);
+  const activities = mergeDuplicateActivities(allActivities, profile.sourcePriority);
 
   const todayIso = todayIsoZurich();
   const windowStartIso = shiftDate(todayIso, -DISPLAY_WINDOW_DAYS);
@@ -134,7 +139,7 @@ export default async function AnalyticsPage() {
   // nach der auch die Diagramme oben rechnen.
   const duplicateGroups = groupLikelyDuplicateActivities(allActivities.slice(0, 60)).map((g) => {
     if (g.activities.length < 2) return g;
-    const zusammengefuehrt = mergeDuplicateActivities(g.activities)[0];
+    const zusammengefuehrt = mergeDuplicateActivities(g.activities, profile.sourcePriority)[0];
     return { ...g, activities: [zusammengefuehrt, ...g.activities.filter((a) => a.id !== zusammengefuehrt.id)] };
   });
   // Gewichtsverlauf: älteste zuerst, nur Tage mit echtem Wert. Quelle ist
@@ -158,6 +163,34 @@ export default async function AnalyticsPage() {
     .slice(0, DISPLAY_WINDOW_DAYS)
     .map((h) => ({ date: h.date, hrv: h.hrv, sleepHours: h.sleepHours, bodyBattery: h.bodyBattery }))
     .reverse();
+
+  // EHRLICHE BESCHRIFTUNG PRO KURVE statt EINEM Quellennamen für die ganze
+  // Karte: seit die Gesundheitsdaten pro FELD auf die nächste Quelle
+  // zurückfallen (lib/repo.ts getHealthMetrics), können HRV, Schlaf und Body
+  // Battery aus drei verschiedenen Geräten stammen. Genau diese Seite nutzt
+  // den Rückfall am stärksten — sie hat keinen Umschalter — und schrieb
+  // trotzdem einen einzigen Namen über alles.
+  //
+  // Zusätzlich die unterdrückten Tage: das sind Werte, die es GIBT, die aber
+  // aus einer anderen Messung stammen als die Reihe (lib/healthMerge.ts).
+  // Ohne Hinweis wären sie eine unerklärte Lücke im Diagramm.
+  const sichtfenster = healthDays.slice(0, DISPLAY_WINDOW_DAYS);
+  const feldQuellen = (feld: "hrv" | "sleepHours" | "bodyBattery") => ({
+    quellen: [
+      ...new Set(
+        sichtfenster
+          .map((h) => h.herkunft?.[feld])
+          .filter((q) => q != null && !q.unterdrueckt)
+          .map((q) => q!.quelle),
+      ),
+    ],
+    unterdrueckt: sichtfenster.filter((h) => h.herkunft?.[feld]?.unterdrueckt).length,
+  });
+  const wellnessQuellen = {
+    hrv: feldQuellen("hrv"),
+    sleep: feldQuellen("sleepHours"),
+    bodyBattery: feldQuellen("bodyBattery"),
+  };
 
   // Tagesweise Readiness-Serie fürs "Garmin Recovery"-Bandchart — pro Tag
   // mit der jeweils bis dahin bekannten Historie als Baseline (kein
@@ -184,8 +217,11 @@ export default async function AnalyticsPage() {
           <p className="text-xs text-zinc-500">
             Quelle: {primaryActivitySource ?? "—"}
             {primaryHealthSource && primaryHealthSource !== primaryActivitySource ? ` / ${primaryHealthSource}` : ""} ·{" "}
-            <Link href="/" className="text-brand hover:underline">
-              Quelle ändern im Dashboard →
+            {/* Führt jetzt auf /verbindungen statt aufs Dashboard: dort wird
+                die Reihenfolge gesetzt, die diese Seite tatsächlich benutzt.
+                Der Dashboard-Umschalter wirkt nur dort. */}
+            <Link href="/verbindungen" className="text-brand hover:underline">
+              Reihenfolge ändern →
             </Link>
           </p>
         )}
@@ -244,7 +280,11 @@ export default async function AnalyticsPage() {
 
           <section>
             <h2 className="mb-3 text-lg font-semibold font-[family-name:var(--font-display)]">Recovery</h2>
-            <RecoveryPanel wellnessTrend={wellnessTrend} readinessSeries={readinessSeries} healthSourceLabel={primaryHealthSource ?? null} />
+            <RecoveryPanel
+              wellnessTrend={wellnessTrend}
+              readinessSeries={readinessSeries}
+              quellen={wellnessQuellen}
+            />
           </section>
 
           <section>

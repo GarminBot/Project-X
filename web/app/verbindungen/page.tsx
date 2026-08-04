@@ -1,5 +1,6 @@
 import AppleHealthConnect from "@/components/AppleHealthConnect";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
+import SourcePriorityPanel from "@/components/SourcePriorityPanel";
 import StravaPushSetup from "@/components/StravaPushSetup";
 import {
   cancelGarminMfaAction,
@@ -9,13 +10,35 @@ import {
   generateLinkCode,
   syncGarminAction,
   syncOuraAction,
+  syncPolarAction,
   syncStravaAction,
   syncWhoopAction,
   updateGarminAutoPushAction,
 } from "@/lib/actions";
 import { requireExistingUser } from "@/lib/auth";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
-import { getAthleteProfile, getConnections, getGarminAutoPush, type ConnectionProvider } from "@/lib/repo";
+import {
+  getActivitySources,
+  getAthleteProfile,
+  getConnections,
+  getGarminAutoPush,
+  getHealthMetricSources,
+  type ConnectionProvider,
+} from "@/lib/repo";
+import { DEFAULT_SOURCE_PRIORITY } from "@/lib/sourcePriority";
+
+// Welcher Quellenname zu welcher Verbindung gehört — dieselbe Zuordnung wie
+// SOURCE_BY_PROVIDER in lib/actions.ts, hier nur fürs Anzeigen. Telegram und
+// WhatsApp fehlen bewusst: sie liefern keine Messdaten, stehen also in keiner
+// Prioritätenliste.
+const QUELLE_ZU_PROVIDER: Record<string, ConnectionProvider> = {
+  Strava: "strava",
+  Garmin: "garmin",
+  Whoop: "whoop",
+  Oura: "oura",
+  Polar: "polar",
+  "Apple Health": "apple_health",
+};
 
 function garminMfaMethodLabel(method: string): string {
   if (method === "email") return "per E-Mail";
@@ -75,6 +98,16 @@ const PROVIDERS: Provider[] = [
     setupNote: "App anlegen auf cloud.ouraring.com/oauth/applications → OURA_CLIENT_ID/SECRET in .env.local",
   },
   {
+    id: "polar",
+    name: "Polar Flow",
+    description: "Trainings, Schlaf, Nightly Recharge (HRV, Nachtpuls), Gewicht",
+    kind: "oauth",
+    envReady: Boolean(process.env.POLAR_CLIENT_ID && process.env.POLAR_CLIENT_SECRET),
+    authorizeHref: "/api/connections/polar/authorize",
+    setupNote:
+      "Client anlegen auf admin.polaraccesslink.com → POLAR_CLIENT_ID/SECRET in .env.local. Als Redirect-URI dort <APP_URL>/api/connections/polar/callback eintragen.",
+  },
+  {
     id: "apple_health",
     name: "Apple Health",
     description: "Schlaf, Ruhepuls, Trainings & Cronometer-Ernährung",
@@ -105,7 +138,6 @@ const PROVIDERS: Provider[] = [
 // Weitere Anbieter aus athletedata.health's Stack, ehrlich als "geplant"
 // markiert — kein vorgetäuschter Verbinden-Button ohne Funktion dahinter.
 const PLANNED_PROVIDERS: { name: string; description: string; requires: string }[] = [
-  { name: "Polar Flow", description: "Trainings & Erholungsdaten", requires: "Polar AccessLink API (OAuth2), kostenlose Entwickler-Registrierung" },
   { name: "Suunto", description: "Trainings & Erholungsdaten", requires: "Suunto App API — Partner-Zugang nötig" },
   { name: "COROS", description: "Trainings & Schlafdaten", requires: "COROS Open API — Partner-Zugang nötig" },
   { name: "TrainingPeaks", description: "Strukturierte Workouts, TSS/CTL", requires: "TrainingPeaks API — Partner-Zugang nötig" },
@@ -122,14 +154,30 @@ export default async function VerbindungenPage({
 }) {
   const user = await requireExistingUser();
   const { linked, code, error, connected } = await searchParams;
-  const [connections, garminAutoPush, garminMfaPending, profile] = await Promise.all([
+  const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources] = await Promise.all([
     getConnections(user.sub),
     getGarminAutoPush(user.sub),
     getPendingGarminMfa(user.sub),
     getAthleteProfile(user.sub),
+    getActivitySources(user.sub),
+    getHealthMetricSources(user.sub),
   ]);
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
-  const hasSyncableConnection = connections.some((c) => ["strava", "garmin", "whoop", "oura"].includes(c.provider));
+
+  // Für die Reihenfolge-Karte: welche Quellen sind verbunden, welche haben
+  // schon einmal Daten geliefert. "Manuell" gehört in keine der beiden Mengen
+  // — von Hand Eingetragenes gewinnt ohnehin immer und ist nichts, was der
+  // Athlet gegen seine Geräte abwägen müsste.
+  const verbundeneQuellen = new Set(
+    DEFAULT_SOURCE_PRIORITY.filter((q) => {
+      const provider = QUELLE_ZU_PROVIDER[q];
+      return provider != null && byProvider.has(provider);
+    }),
+  );
+  const quellenMitDaten = new Set([...activitySources, ...healthSources].filter((q) => q !== "Manuell"));
+  const hasSyncableConnection = connections.some((c) =>
+    ["strava", "garmin", "whoop", "oura", "polar"].includes(c.provider),
+  );
 
   const botUsername = linked === "telegram" ? process.env.TELEGRAM_BOT_USERNAME : undefined;
   const whatsappNumber = linked === "whatsapp" ? process.env.WHATSAPP_DISPLAY_NUMBER : undefined;
@@ -161,6 +209,17 @@ export default async function VerbindungenPage({
           lastCheckAtIso={profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).toISOString() : null}
         />
       )}
+
+      {/* Erscheint erst, wenn es überhaupt etwas abzuwägen gibt (zwei Quellen
+          — verbunden oder mit Daten). Bei einem einzelnen Gerät wäre eine
+          Reihenfolge eine Einstellung ohne Wirkung. */}
+      <SourcePriorityPanel
+        reihenfolge={profile.sourcePriority}
+        verbunden={verbundeneQuellen}
+        mitDaten={quellenMitDaten}
+        angepasst={profile.sourcePriority.join(",") !== DEFAULT_SOURCE_PRIORITY.join(",")}
+      />
+
 
       {linked && code && (
         <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 text-sm">
@@ -285,6 +344,13 @@ export default async function VerbindungenPage({
                       </button>
                     </form>
                   )}
+                  {p.id === "polar" && (
+                    <form action={syncPolarAction}>
+                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
+                        Jetzt synchronisieren
+                      </button>
+                    </form>
+                  )}
                   {p.id === "garmin" && (
                     <form action={syncGarminAction}>
                       <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
@@ -339,6 +405,31 @@ export default async function VerbindungenPage({
             </div>
 
             {p.id === "strava" && connection && <StravaPushSetup />}
+
+            {/* Ehrlicher Hinweis statt einer Überraschung: Polar liefert
+                grundsätzlich NUR Daten, die nach dem Verbinden hochgeladen
+                wurden (steht so in Polars eigener Dokumentation) — die
+                Trainingslast startet also bei null und baut sich erst auf.
+                Ohne diesen Satz sieht eine leere Analyse wie ein Fehler aus.
+                Dazu die zwei Kennzahlen, die Polar anders misst als Garmin. */}
+            {p.id === "polar" && connection && (
+              <p className="border-t border-surface-border pt-3 text-xs text-zinc-500">
+                Polar liefert nur Trainings und Nächte, die <strong>nach</strong> dem Verbinden zu Polar Flow
+                hochgeladen wurden — die Historie davor bleibt leer, und die Trainingslast baut sich erst über die
+                nächsten Wochen auf. Ausserdem: Polar meldet keinen Ruhepuls im Sinn deiner Uhr, sondern den
+                Nachtpuls über vier Stunden nach dem Einschlafen — er wird deshalb getrennt von Garmin-Werten
+                verglichen. Eine Entsprechung zu Body Battery gibt es bei Polar nicht.
+              </p>
+            )}
+
+            {p.id === "polar" && !connection && p.envReady && (
+              <p className="border-t border-surface-border pt-3 text-xs text-amber-600 dark:text-amber-400">
+                Neu und noch nicht mit einem echten Polar-Konto getestet: gebaut gegen Polars offizielle
+                Schnittstellen-Beschreibung. Falls nach dem Verbinden Werte fehlen oder komisch aussehen, bitte
+                melden. Polar verlangt ausserdem, dass du im Polar-Konto alle Zustimmungen erteilt hast — sonst
+                erscheint hier eine entsprechende Fehlermeldung.
+              </p>
+            )}
 
             {p.id === "garmin" && !connection && garminMfaPending && (
               <div className="flex flex-col gap-2">

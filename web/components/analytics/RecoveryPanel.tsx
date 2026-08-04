@@ -19,14 +19,25 @@ const TABS = [
   { key: "readiness", label: "Norm-Abweichung" },
 ] as const;
 
+/** Woher die Werte EINER Kurve stammen — siehe Kommentar unten. */
+export type FeldQuelle = { quellen: string[]; unterdrueckt: number };
+
 export default function RecoveryPanel({
   wellnessTrend,
   readinessSeries,
-  healthSourceLabel,
+  quellen,
 }: {
   wellnessTrend: WellnessDay[];
   readinessSeries: ReadinessPoint[];
-  healthSourceLabel: string | null;
+  /**
+   * Die Herkunft PRO KURVE, nicht ein Name für die ganze Karte.
+   *
+   * Diese Seite hat keinen Quellen-Umschalter und nutzt den feldweisen
+   * Rückfall deshalb am stärksten: HRV kann von Polar kommen, während Schlaf
+   * und Body Battery von Garmin stammen. Ein einzelnes Etikett über allen drei
+   * Diagrammen wäre für mindestens eines davon schlicht falsch.
+   */
+  quellen: { hrv: FeldQuelle; sleep: FeldQuelle; bodyBattery: FeldQuelle };
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("sleep");
 
@@ -34,12 +45,20 @@ export default function RecoveryPanel({
   const hasSleep = wellnessTrend.some((d) => d.sleepHours != null);
   const hasReadiness = readinessSeries.some((d) => d.score != null);
 
+  // Die Norm-Abweichung rechnet aus HRV, Ruhepuls und Schlaf — sie hat keine
+  // eigene Quelle, deshalb hier die der beiden gezeigten Kurven.
+  const aktiv =
+    tab === "hrv" ? quellen.hrv : tab === "sleep" ? quellen.sleep : { quellen: [], unterdrueckt: 0 };
+  const rechenQuellen = [...new Set([...quellen.hrv.quellen, ...quellen.sleep.quellen])];
+
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <div className="rounded-2xl border border-surface-border bg-surface p-4">
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Wellness Trends</span>
-          {healthSourceLabel && <span className="text-[11px] text-zinc-400">{healthSourceLabel.toUpperCase()}</span>}
+          {aktiv.quellen.length > 0 && (
+            <span className="text-[11px] text-zinc-400">{aktiv.quellen.join(" + ").toUpperCase()}</span>
+          )}
         </div>
         <div className="mb-2 flex gap-1.5 text-xs">
           {TABS.map((t) => (
@@ -103,6 +122,17 @@ export default function RecoveryPanel({
             <EmptyState label="Readiness" />
           ))}
         </div>
+        {/* Unterdrückte Tage sind KEINE Messlücke: die Werte liegen vor, sie
+            stammen nur aus einer anderen Messung als die Reihe und werden
+            deshalb nicht mitgerechnet (lib/healthMerge.ts). Ohne diesen Satz
+            wäre das eine unerklärte Lücke im Diagramm. */}
+        {aktiv.unterdrueckt > 0 && (
+          <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+            {aktiv.unterdrueckt} {aktiv.unterdrueckt === 1 ? "Tag hat" : "Tage haben"} einen Wert von einem anderen
+            Gerät. Er wird angezeigt, aber nicht in die Kurve gerechnet — zwei Messverfahren in einer Reihe ergeben
+            keinen brauchbaren Vergleich.
+          </p>
+        )}
       </div>
 
       <div className="rounded-2xl border border-surface-border bg-surface p-4">
@@ -115,8 +145,11 @@ export default function RecoveryPanel({
             Schlaf) ist die Quellenangabe richtig, hier war sie eine falsche
             Herkunftsbehauptung.
           */}
-          {healthSourceLabel && (
-            <span className="text-[11px] text-zinc-400">berechnet aus {healthSourceLabel}</span>
+          {/* Die Norm-Abweichung rechnet aus HRV, Ruhepuls UND Schlaf — die
+              können inzwischen aus verschiedenen Geräten stammen, deshalb alle
+              beteiligten Quellen statt einer. */}
+          {rechenQuellen.length > 0 && (
+            <span className="text-[11px] text-zinc-400">berechnet aus {rechenQuellen.join(" + ")}</span>
           )}
         </div>
         {hasReadiness ? (

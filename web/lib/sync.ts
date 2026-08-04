@@ -40,7 +40,9 @@ import {
   type ConnectionProvider,
   hasActivitiesFromSource,
   getLatestGarminSnapshot,
+  getSourceOrder,
 } from "./repo";
+import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
@@ -189,11 +191,122 @@ export async function syncOuraForUser(userId: string): Promise<void> {
   await markConnectionSynced(userId, "oura");
 }
 
+/**
+ * Polar AccessLink v3 — Trainings, Schlaf, Nightly Recharge, Gewicht.
+ *
+ * Drei Unterschiede zu den anderen Anbietern, die den Aufbau erklären:
+ *
+ *  1. KEIN Token-Refresh. Polar stellt kein Refresh-Token aus, das
+ *     Access-Token gilt bis zum Widerruf (siehe lib/polar.ts). Ein 401 heisst
+ *     deshalb "widerrufen" und wird als solcher gemeldet, statt einen
+ *     Refresh-Versuch auszulösen, den es nicht gibt.
+ *  2. KEIN Transaktions-Commit. Die genutzten Endpunkte sind idempotent —
+ *     ein abgebrochener Sync ist folgenlos wiederholbar, es kann nichts
+ *     "quittiert und dabei verloren" gehen.
+ *  3. Trainings zuerst, Gesundheitsdaten danach mit gesammelten Fehlern:
+ *     scheitert der Schlafabruf, sind die Trainings trotzdem gespeichert.
+ *     Erst am Ende wird geworfen — dieselbe Aufteilung wie bei Garmin, und
+ *     genau deshalb laufen afterSync/revalidatePath in den Aufrufern
+ *     ausserhalb des try.
+ *
+ * Ein Fehler hier kann keinen anderen Anbieter mitreissen: syncAllProviders
+ * fängt pro Verbindung einzeln ab (siehe Schleife unten).
+ */
+export async function syncPolarForUser(userId: string): Promise<void> {
+  const { decrypt } = await import("./vault");
+  const { fetchPolarDailyMetrics, fetchPolarExercises, fetchPolarWeightKg, registerPolarUser, POLAR_SOURCE } =
+    await import("./polar");
+
+  const connection = await getConnection(userId, "polar");
+  if (!connection?.accessTokenEnc) {
+    throw new Error("Polar ist nicht verbunden.");
+  }
+  const accessToken = decrypt(connection.accessTokenEnc);
+
+  // Fehler sammeln statt sofort werfen: die drei Abrufe sind voneinander
+  // unabhängig, und ein Ausfall bei einem darf die anderen nicht mitreissen.
+  // Vorher galt das nur für die Gesundheitsdaten — der Trainings-Abruf stand
+  // ungeschützt davor, ein 429 oder 500 dort kostete also zusätzlich Schlaf,
+  // HRV und Gewicht UND verhinderte markConnectionSynced.
+  const fehler: string[] = [];
+
+  // Polar-Nutzer-ID nachtragen, falls sie beim Verbinden nicht mitkam. Ohne
+  // sie lässt sich der Athlet beim Trennen nicht abmelden — und genau das
+  // sperrt ihn später aus (409 bei erneuter Registrierung mit derselben
+  // member-id). Das gelingt nur, wenn Polar ihn noch gar nicht kennt; bei
+  // "bereits registriert" trägt die Antwort keine ID (siehe registerPolarUser).
+  if (!connection.externalId) {
+    try {
+      const registrierung = await registerPolarUser(accessToken, userId);
+      if (registrierung.status === "registriert" && registrierung.polarUserId) {
+        await upsertConnection(userId, "polar", { externalId: registrierung.polarUserId });
+      } else {
+        console.warn(
+          `Polar: Nutzer-ID für ${userId} nicht ermittelbar (schon registriert) — ` +
+            "zum Nachtragen muss die Verbindung einmal getrennt und neu aufgebaut werden.",
+        );
+      }
+    } catch (err) {
+      console.warn("Polar: Registrierung/ID-Nachtrag fehlgeschlagen:", err);
+    }
+  }
+
+  // Trainings zuerst: sie sind der Grund für die zeitnahe Rückmeldung nach dem
+  // Training. Kein Zeitraum-Parameter — Polar liefert von sich aus, was in den
+  // letzten 30 Tagen hochgeladen wurde (und nur, was NACH der Registrierung
+  // hochgeladen wurde; ein Erst-Sync bringt deshalb keine Historie mit).
+  try {
+    const exercises = await fetchPolarExercises(accessToken);
+    if (exercises.length > 0) await upsertActivities(userId, exercises);
+  } catch (err) {
+    fehler.push(`Trainings: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  let items: Awaited<ReturnType<typeof fetchPolarDailyMetrics>> = [];
+  try {
+    items = await fetchPolarDailyMetrics(accessToken);
+  } catch (err) {
+    fehler.push(`Gesundheitsdaten: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  try {
+    const weightKg = await fetchPolarWeightKg(accessToken);
+    if (weightKg != null) {
+      // Polar führt das Gewicht als Momentaufnahme ohne Datum — es gehört
+      // deshalb auf den heutigen Tag, wie beim WHOOP-Sync.
+      const heute = todayIsoZurich();
+      const zeile = items.find((i) => i.date === heute);
+      if (zeile) Object.assign(zeile, { weightKg });
+      else
+        items.push({
+          date: heute,
+          sleepHours: null,
+          sleepStatus: null,
+          sleepDetail: null,
+          sleepEndAt: null,
+          restingHr: null,
+          restingHrMethod: null,
+          hrv: null,
+          bodyBattery: null,
+          ...{ weightKg },
+        });
+    }
+  } catch (err) {
+    console.warn("Polar: Gewichts-Abruf fehlgeschlagen:", err);
+  }
+
+  if (items.length > 0) await upsertHealthMetrics(userId, POLAR_SOURCE, items);
+  await markConnectionSynced(userId, "polar");
+
+  if (fehler.length > 0) throw new Error(`Polar — ${fehler.join(" | ")}`);
+}
+
 const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<void>>> = {
   strava: syncStravaForUser,
   whoop: syncWhoopForUser,
   oura: syncOuraForUser,
   garmin: syncGarminForUser,
+  polar: syncPolarForUser,
 };
 
 export type SyncAllResult = { synced: string[]; errors: string[] };
@@ -274,8 +387,8 @@ async function fuelleSchwellenAuf(userId: string): Promise<void> {
     return;
   }
 
-  const roh = await getActivities(userId, 300);
-  const activities = mergeDuplicateActivities(roh);
+  const [roh, quellenReihenfolge] = await Promise.all([getActivities(userId, 300), getSourceOrder(userId)]);
+  const activities = mergeDuplicateActivities(roh, quellenReihenfolge);
   // Garmins Profil NUR befragen, wenn davon überhaupt noch etwas fehlen kann:
   // es liefert lthrRun, Schwellenpace und FTP. Sind die drei bereits belegt
   // (in der Regel, weil der Schnappschuss sie gerade übernommen hat), wäre das
@@ -299,11 +412,6 @@ async function fuelleSchwellenAuf(userId: string): Promise<void> {
   }
 }
 
-// Dieselbe Reihenfolge wie die Quellen-Priorität auf dem Dashboard
-// (lib/repo.ts SOURCE_PRIORITY): Geräte, die selbst messen, zuerst — Strava
-// ist bei diesem Athleten nur die Weiterleitung der Garmin-Aufzeichnung.
-const COACHING_SOURCE_PRIORITY = ["Garmin", "Whoop", "Oura", "Apple Health", "Strava"];
-
 type CoachableActivity = {
   id: string;
   title: string;
@@ -322,12 +430,12 @@ type CoachableActivity = {
 // garminConnect.ts), werden aus der Zweitquelle ergänzt, statt die ganze
 // Zeile zu verwerfen — vorher gewann pauschal die Zeile MIT Puls, also fast
 // immer Strava, was der Geräte-zuerst-Regel widersprach.
-export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T[]): T {
-  const sorted = [...activities].sort((a, b) => {
-    const ia = COACHING_SOURCE_PRIORITY.indexOf(a.source);
-    const ib = COACHING_SOURCE_PRIORITY.indexOf(b.source);
-    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-  });
+//
+// Die Reihenfolge ist dieselbe wie überall sonst (lib/sourcePriority.ts);
+// die frühere eigene Liste hier kannte "Manuell" gar nicht, eine von Hand
+// erfasste Einheit landete also auf dem letzten Rang.
+export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T[], order?: string[]): T {
+  const sorted = sortiereNachQuelle(activities, (a) => a.source, mitManuell(order ?? DEFAULT_SOURCE_PRIORITY));
   const base = { ...sorted[0] };
   for (const other of sorted.slice(1)) {
     if (base.avgHr == null && other.avgHr != null) base.avgHr = other.avgHr;
@@ -410,7 +518,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     // Modell) derselbe Weg.
   ]);
 
-  const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow, quellenReihenfolge] = await Promise.all([
     getAthleteProfile(userId),
     repo.getActivities(userId, 200),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -418,6 +526,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     repo.getRaces(userId),
     getMemoryEntries(userId),
     getLatestGarminSnapshot(userId),
+    getSourceOrder(userId),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness) —
   // als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -480,7 +589,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     const claimed = await repo.claimActivitiesForFeedback(pending.map((a) => a.id));
     if (claimed.length === 0) continue;
 
-    const primary = mergeGroupForCoaching(group.activities);
+    const primary = mergeGroupForCoaching(group.activities, quellenReihenfolge);
 
     // ── DECISION ENGINE ENTSCHEIDET, OB DAS MODELL ÜBERHAUPT RANMUSS ───────
     //

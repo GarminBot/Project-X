@@ -10,6 +10,7 @@ import { linkCodes, type PerformanceSettings } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration } from "./plan";
+import { verschiebeQuelle } from "./sourcePriority";
 import { todayIsoZurich } from "./time";
 import {
   addMemoryEntry,
@@ -23,6 +24,7 @@ import {
   getAthleteProfile,
   getPlannedWorkoutById,
   getPlannedWorkouts,
+  getSourceOrder,
   replacePlannedWorkouts,
   resetCoachKnowledge,
   setGarminAutoPush,
@@ -38,7 +40,7 @@ import {
   syncGarminForUser,
 } from "./garminConnect";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
-import { sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncStravaForUser, syncWhoopForUser } from "./sync";
+import { sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 
 export async function updateProfile(formData: FormData) {
@@ -97,16 +99,48 @@ export async function generateLinkCode(channel: "telegram" | "whatsapp") {
 // auch importierte Daten dieser Quelle gelöscht werden (Datenhoheit,
 // KONZEPT.md §3.2 — bei Strava zusätzlich sauberer, weil deren API Agreement
 // keine unbegrenzte Aufbewahrung nach Verbindungstrennung vorsieht).
+//
+// WICHTIG beim Ergänzen einer neuen Quelle: der Eintrag hier gehört zwingend
+// dazu, sonst überleben ihre Aktivitäten und Gesundheitswerte das Trennen der
+// Verbindung und tauchen später ohne zugehöriges Konto wieder auf. Der Name
+// muss exakt der sein, unter dem der Sync schreibt (siehe
+// lib/sourcePriority.ts DEFAULT_SOURCE_PRIORITY).
 const SOURCE_BY_PROVIDER: Partial<Record<ConnectionProvider, string>> = {
   strava: "Strava",
   garmin: "Garmin",
   whoop: "Whoop",
   oura: "Oura",
+  polar: "Polar",
   apple_health: "Apple Health",
 };
 
 export async function disconnectProviderAction(provider: ConnectionProvider) {
   const user = await requireUser();
+
+  // Polar verlangt ein ausdrückliches Abmelden, bevor die Verbindung
+  // verschwindet — und zwar nicht nur aus Höflichkeit: unsere "member-id" ist
+  // die userId, und Polar lehnt eine zweite Registrierung mit derselben
+  // member-id mit 409 ab. Ohne diesen Schritt könnte derselbe Athlet später
+  // KEIN anderes Polar-Konto mehr verbinden. Der Aufruf widerruft laut Polars
+  // Spezifikation zugleich das Token.
+  //
+  // Best-effort: schlägt er fehl (Netzwerk, bereits widerrufen), wird die
+  // Verbindung trotzdem getrennt — der Athlet hat "Trennen" gedrückt, und
+  // das muss in jedem Fall wirken.
+  if (provider === "polar") {
+    try {
+      const { getConnection } = await import("./repo");
+      const conn = await getConnection(user.sub, "polar");
+      if (conn?.accessTokenEnc && conn.externalId) {
+        const { decrypt } = await import("./vault");
+        const { deregisterPolarUser } = await import("./polar");
+        await deregisterPolarUser(decrypt(conn.accessTokenEnc), conn.externalId);
+      }
+    } catch (err) {
+      console.warn("Polar-Abmeldung beim Trennen fehlgeschlagen:", err);
+    }
+  }
+
   await deleteConnection(user.sub, provider);
   const source = SOURCE_BY_PROVIDER[provider];
   if (source) {
@@ -177,6 +211,24 @@ export async function syncOuraAction() {
   }
   await afterSync(user.sub);
   revalidatePath("/");
+  revalidatePath("/verbindungen");
+  if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
+}
+
+export async function syncPolarAction() {
+  const user = await requireUser();
+  let syncError: string | null = null;
+  try {
+    await syncPolarForUser(user.sub);
+  } catch (err) {
+    // Wie bei Garmin: Trainings können bereits gespeichert sein, auch wenn
+    // die Gesundheitsdaten scheiterten — afterSync und revalidatePath laufen
+    // deshalb in jedem Fall.
+    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
+  }
+  await afterSync(user.sub);
+  revalidatePath("/");
+  revalidatePath("/plan");
   revalidatePath("/verbindungen");
   if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
 }
@@ -543,6 +595,51 @@ export async function updateGarminAutoPushAction(formData: FormData) {
   const enabled = formData.get("garminAutoPush") === "on";
   await setGarminAutoPush(user.sub, enabled);
   revalidatePath("/verbindungen");
+}
+
+/**
+ * Verschiebt eine Datenquelle in der Wunsch-Reihenfolge an die Position ihres
+ * sichtbaren Nachbarn.
+ *
+ * Bewusst hoch/runter statt Ziehen-und-Ablegen: das funktioniert ohne
+ * JavaScript, auf dem Handy zuverlässig und ist als Server Action in wenigen
+ * Zeilen korrekt — die Reihenfolge ist eine Einstellung, die man einmal setzt,
+ * kein Werkzeug für den täglichen Gebrauch.
+ *
+ * Das Formular schickt den SICHTBAREN Nachbarn mit; die eigentliche
+ * Verschiebung macht `verschiebeQuelle` (lib/sourcePriority.ts) — dort steht
+ * auch, warum "einen Platz weiter" der falsche Schritt wäre und warum
+ * ausgeschnitten statt getauscht wird. Hier bleibt nur die Zuständigkeit
+ * dieser Datei: laden, speichern, Seiten neu bauen.
+ *
+ * Gespeichert wird IMMER die vollständige, aufgelöste Liste. Damit steht auch
+ * für Quellen, die der Athlet nie angefasst hat, ein expliziter Rang in der
+ * Datenbank, statt dass sie beim nächsten Lesen erneut hinten angehängt werden.
+ */
+export async function moveSourcePriorityAction(formData: FormData) {
+  const user = await requireUser();
+  const quelle = String(formData.get("quelle") ?? "");
+  const nachbar = String(formData.get("nachbar") ?? "");
+  const richtung = formData.get("richtung") === "runter" ? "runter" : "hoch";
+
+  const neu = verschiebeQuelle(await getSourceOrder(user.sub), quelle, nachbar, richtung);
+  if (!neu) return; // nichts zu tun oder Eingabe passt nicht zusammen
+  await updateAthleteProfile(user.sub, { sourcePriority: neu });
+
+  // Die Reihenfolge wirkt auf jede Seite, die Trainings- oder
+  // Gesundheitsdaten zeigt — nicht nur auf /verbindungen.
+  revalidatePath("/verbindungen");
+  revalidatePath("/");
+  revalidatePath("/analytics");
+}
+
+/** Zurück auf die Werkseinstellung (Geräte zuerst, Portale zuletzt). */
+export async function resetSourcePriorityAction() {
+  const user = await requireUser();
+  await updateAthleteProfile(user.sub, { sourcePriority: null });
+  revalidatePath("/verbindungen");
+  revalidatePath("/");
+  revalidatePath("/analytics");
 }
 
 // Bestätigung liegt beim Client (components/ResetCoachButton.tsx, window.confirm)

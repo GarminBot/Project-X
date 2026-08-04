@@ -1,11 +1,13 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
 import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
-import { groupLikelyDuplicateActivities } from "./analyticsShaping";
+import { mergeDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
 import { renderZonenZeile } from "./garminActivityDetail";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { renderSchlafDetail } from "./garminSleep";
+import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload } from "./overload";
+import { RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import type { AthleteProfile, MemoryEntry } from "./repo";
@@ -14,7 +16,12 @@ import { jetztText, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "./trainingLoad";
 
 type Activity = InferSelectModel<typeof activities>;
-type HealthMetric = InferSelectModel<typeof healthMetrics>;
+// Die Feld-Herkunft ist optional angehaengt, nicht Pflicht: alle Aufrufer
+// reichen inzwischen das Ergebnis von getHealthMetrics durch (das sie traegt),
+// aber ein roher Datenbanksatz bleibt damit weiterhin gueltig.
+type HealthMetric = InferSelectModel<typeof healthMetrics> & {
+  herkunft?: Partial<Record<HealthFeld, FeldHerkunft>>;
+};
 
 // Chat-Modell für den laufenden Coach-Chat. War kurzzeitig auf Haiku 4.5
 // gestellt (Kostengrund), aber zusammen mit Tool-Use (siehe planTool.ts)
@@ -345,24 +352,76 @@ function gewichtsZeile(healthDays: HealthMetric[]): string {
   const treffer = healthDays.find((h) => h.weightKg != null);
   if (!treffer) return "";
   const alter = healthDays.indexOf(treffer);
-  return `\nGewicht ${treffer.weightKg} kg${alter > 0 ? ` (Stand ${treffer.date})` : ""}`;
+  const q = treffer.herkunft?.weightKg;
+  const zusatz = [alter > 0 ? `Stand ${treffer.date}` : null, q?.abweichend ? q.quelle : null].filter(Boolean);
+  return `\nGewicht ${treffer.weightKg} kg${zusatz.length > 0 ? ` (${zusatz.join(", ")})` : ""}`;
+}
+
+/**
+ * Die vier Tageswerte einer Zeile — MIT Herkunft, wo sie etwas aendert.
+ *
+ * Seit die Gesundheitsdaten pro FELD auf die naechste Quelle zurueckfallen
+ * (lib/repo.ts getHealthMetrics), kann ein einzelner Wert von einem anderen
+ * Geraet stammen als der Rest der Zeile. Ohne Vermerk sieht ein Polar-HRV-Wert
+ * fuer das Modell aus wie ein Garmin-Wert, und es formuliert daraus
+ * Trainingsempfehlungen — genau die unehrliche Beschriftung, die hier nicht
+ * mehr vorkommen darf.
+ *
+ * Angemerkt wird NUR, was etwas aendert (jedes Zeichen kostet bei jeder
+ * Nachricht Tokens):
+ *   - Wert von einer anderen als der Primaerquelle  -> Quellenname
+ *   - Ruhepuls als Polars naechtlicher Durchschnitt -> ausdruecklich, denn das
+ *     ist kein Ruhepuls im selben Sinn (lib/restingHrMethod.ts)
+ *   - unterdrueckter Wert -> es gibt eine Messung, sie ist nur mit dieser
+ *     Reihe nicht vergleichbar. Ohne diesen Hinweis waere "nicht vergleichbar"
+ *     von "gar nicht gemessen" nicht zu unterscheiden.
+ */
+function messwerte(h: HealthMetric): string {
+  const feld = (label: string, wert: number | null, name: HealthFeld, einheit = "") => {
+    const q = h.herkunft?.[name];
+    if (wert == null) {
+      if (q?.unterdrueckt && q.wert != null) {
+        return `${label} n/v (${q.wert}${einheit} von ${q.quelle}, andere Messung — nicht mit der Reihe vergleichbar)`;
+      }
+      return `${label} ?`;
+    }
+    const zusaetze: string[] = [];
+    if (q?.abweichend) zusaetze.push(q.quelle);
+    if (name === "restingHr" && q?.methode === RHR_POLAR_NIGHTLY) zusaetze.push("Nachtmittel, kein Ruhepuls");
+    return `${label} ${wert}${einheit}${zusaetze.length > 0 ? ` (${zusaetze.join(", ")})` : ""}`;
+  };
+  return [
+    feld("Schlaf", h.sleepHours, "sleepHours", "h"),
+    feld("Ruhepuls", h.restingHr, "restingHr"),
+    feld("HRV", h.hrv, "hrv"),
+    feld("Body Battery", h.bodyBattery, "bodyBattery"),
+  ].join(", ");
 }
 
 function compactHealth(healthDays: HealthMetric[]): string {
   if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
   const recent = healthDays.slice(0, 3);
-  const detail = recent
-    .map(
-      (h) =>
-        `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}` +
-        schlafZeile(h),
-    )
-    .join("\n");
-  const avg = (pick: (h: HealthMetric) => number | null) => {
+  const detail = recent.map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h)).join("\n");
+  // Jede Kennzahl mit IHRER eigenen Tageszahl statt pauschal healthDays.length.
+  // Sonst stand hier "Schnitt über 60 Tage: HRV 110.0", wenn 59 dieser Tage
+  // gar keine HRV tragen — etwa weil das Gerät sie nicht misst oder weil die
+  // Reihe aus zwei Messungen bestand und die Fremdtage ausgelassen wurden
+  // (lib/healthMerge.ts). Eine Zahl aus einem einzigen Tag als 60-Tage-Schnitt
+  // auszugeben ist eine Falschaussage — und sie steht im Kontext, der bei
+  // jeder Nachricht mitgeht.
+  const avg = (label: string, einheit: string, pick: (h: HealthMetric) => number | null) => {
     const vals = healthDays.map(pick).filter((v): v is number => v != null);
-    return vals.length > 0 ? (vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1) : "?";
+    if (vals.length === 0) return null;
+    const mittel = (vals.reduce((s, v) => s + v, 0) / vals.length).toFixed(1);
+    return `${label} ${mittel}${einheit} (${vals.length} Tage)`;
   };
-  return `${detail}\n(Schnitt über ${healthDays.length} Tage: Schlaf ${avg((h) => h.sleepHours)}h, Ruhepuls ${avg((h) => h.restingHr)}, HRV ${avg((h) => h.hrv)})${gewichtsZeile(healthDays)}`;
+  const schnitte = [
+    avg("Schlaf", "h", (h) => h.sleepHours),
+    avg("Ruhepuls", "", (h) => h.restingHr),
+    avg("HRV", "", (h) => h.hrv),
+  ].filter(Boolean);
+  const schnittZeile = schnitte.length > 0 ? `\n(Schnitt: ${schnitte.join(", ")})` : "";
+  return `${detail}${schnittZeile}${gewichtsZeile(healthDays)}`;
 }
 
 // Der Chat sah bisher NUR den Tagesbedarf (`day`) — und den ohne jede
@@ -578,11 +637,7 @@ export function buildAthleteContext(params: {
     : healthDays.length > 0
       ? healthDays
           .slice(0, HEALTH_RENDER_DAYS)
-          .map(
-            (h) =>
-              `- ${h.date}: Schlaf ${h.sleepHours ?? "?"}h, Ruhepuls ${h.restingHr ?? "?"}, HRV ${h.hrv ?? "?"}, Body Battery ${h.bodyBattery ?? "?"}` +
-              schlafZeile(h),
-          )
+          .map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h))
           .join("\n") + gewichtsZeile(healthDays)
       : "Noch keine Gesundheitsdaten — z.B. via Garmin verbinden.";
 
@@ -641,12 +696,19 @@ export function buildAthleteContext(params: {
   // Vorher wurde ueber ALLE Zeilen summiert. Laedt Garmin dieselbe Einheit
   // automatisch zu Strava hoch — oder traegt der Athlet sie von Hand nach und
   // die Uhr liefert sie am Abend doch noch — zaehlte sie doppelt, und CTL/ATL
-  // im Chat wichen von /analytics ab. Dieselbe Gruppierung wie dort (gleicher
-  // Tag, aehnliche Distanz/Dauer, andere Quelle), pro Gruppe nur eine Zeile.
-  for (const gruppe of groupLikelyDuplicateActivities(activities)) {
-    const repraesentant = gruppe.activities.find((a) => a.avgHr != null) ?? gruppe.activities[0];
-    const load = activityLoad(repraesentant, profile.performanceSettings);
-    dailyLoadByDate.set(repraesentant.date, (dailyLoadByDate.get(repraesentant.date) ?? 0) + load);
+  // im Chat wichen von /analytics ab.
+  //
+  // Jetzt GENAU dieselbe Funktion wie /analytics statt einer eigenen Auswahl.
+  // Die alte Zeile nahm `find(a => a.avgHr != null) ?? activities[0]` — ohne
+  // jeden Quellenbezug. Seit die Reihenfolge eine Einstellung ist, die der
+  // Athlet auf /verbindungen sichtbar setzt, war das eine echte Divergenz: wer
+  // dort "Strava zuerst" waehlt, bekam auf /analytics Strava-Werte und im Chat
+  // weiter die Zeile mit Puls, also eine andere Trainingslast fuer dieselbe
+  // Frage. mergeDuplicateActivities nimmt die Basis nach Prioritaet und
+  // ergaenzt fehlende Messwerte aus der Zweitquelle — beides zusammen.
+  for (const einheit of mergeDuplicateActivities(activities, profile.sourcePriority)) {
+    const load = activityLoad(einheit, profile.performanceSettings);
+    dailyLoadByDate.set(einheit.date, (dailyLoadByDate.get(einheit.date) ?? 0) + load);
   }
   const loadSeries = computeLoadSeries(dailyLoadByDate, eightDaysAgo, today);
   const latestLoad = loadSeries[loadSeries.length - 1];

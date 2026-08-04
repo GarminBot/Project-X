@@ -293,6 +293,13 @@ export default async function AdminPage({
         <Zeile k="Begründung" v={wake.grund} />
         <Zeile k="Wunschzeit" v={state.profile.morningBriefingTime || "keine"} />
         <Zeile k="Beobachteter Schlafwert" v={state.profile.wakeState ? `${state.profile.wakeState.sleepHours ?? "—"} h (${state.profile.wakeState.date})` : "noch keiner"} />
+        {/* Welches Gerät den Schlaf von heute geliefert hat: bei mehreren
+            verbundenen Quellen kann das ein anderes sein als das führende,
+            und genau daran hängt, ob der Athlet als "wach" gilt. */}
+        <Zeile
+          k="Schlaf von heute aus"
+          v={state.healthDays.find((h) => h.date === state.today)?.herkunft?.sleepHours?.quelle ?? "keine Zeile"}
+        />
       </Karte>
 
       <Karte titel="Memory Engine" unter="Welche Erinnerungen bei einer Anfrage tatsächlich mitgehen.">
