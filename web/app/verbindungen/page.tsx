@@ -23,6 +23,7 @@ import {
   getConnections,
   getGarminAutoPush,
   getHealthMetricSources,
+  leseSyncSpur,
   type ConnectionProvider,
 } from "@/lib/repo";
 import { DEFAULT_SOURCE_PRIORITY } from "@/lib/sourcePriority";
@@ -166,6 +167,23 @@ function appleHealthEingang(meta: Record<string, unknown> | null) {
     ergebnis: e.ergebnis,
     gespeichert: e.gespeichert,
     erkannt: e.erkannt,
+  };
+}
+
+/**
+ * Ergebnis des letzten Syncs, fertig fuer die Anzeige.
+ *
+ * Zeitspanne wie oben serverseitig gerechnet (Date.now() beim Rendern ist
+ * unrein). Zeigt pro Teilabruf, was ankam — sonst ist "der Anbieter hat
+ * nichts" von "der Abruf ist gescheitert" nicht zu unterscheiden.
+ */
+function syncSpur(meta: Record<string, unknown> | null) {
+  const s = leseSyncSpur(meta);
+  if (!s) return null;
+  const min = Math.round((Date.now() - Date.parse(s.at)) / 60000);
+  return {
+    wann: min < 1 ? "gerade eben" : min < 60 ? `vor ${min} Min` : `vor ${Math.round(min / 60)} Std`,
+    teile: s.teile,
   };
 }
 
@@ -437,6 +455,33 @@ export default async function VerbindungenPage({
                 Trainingslast startet also bei null und baut sich erst auf.
                 Ohne diesen Satz sieht eine leere Analyse wie ein Fehler aus.
                 Dazu die zwei Kennzahlen, die Polar anders misst als Garmin. */}
+            {/* Ergebnis des letzten Syncs. Gilt fuer jede Verbindung, die eine
+                Spur hinterlegt hat — bisher schreibt sie nur der Polar-Sync,
+                die Anzeige ist aber bewusst anbieter-unabhaengig. */}
+            {connection &&
+              (() => {
+                const spur = syncSpur(connection.meta as Record<string, unknown> | null);
+                if (!spur) return null;
+                return (
+                  <div className="border-t border-surface-border pt-3 text-xs">
+                    <p className="font-medium text-zinc-600 dark:text-zinc-400">
+                      Letzter Abruf {spur.wann}:
+                    </p>
+                    <ul className="mt-1 space-y-0.5">
+                      {spur.teile.map((t) => (
+                        <li
+                          key={t.name}
+                          className={t.fehler ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}
+                        >
+                          {t.fehler ? "⚠️ " : "· "}
+                          {t.name}: {t.ergebnis}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
+
             {p.id === "polar" && connection && (
               <p className="border-t border-surface-border pt-3 text-xs text-zinc-500">
                 Polar liefert nur Trainings und Nächte, die <strong>nach</strong> dem Verbinden zu Polar Flow

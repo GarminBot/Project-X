@@ -1849,3 +1849,49 @@ export async function getAppleHealthEingang(userId: string): Promise<AppleHealth
   const e = m?.letzterEingang as AppleHealthEingang | undefined;
   return e?.at ? e : null;
 }
+
+/**
+ * Was beim letzten Sync eines Anbieters tatsaechlich herauskam.
+ *
+ * `last_synced_at` beantwortet nur "der Sync ist gelaufen", nicht "und was kam
+ * dabei an". Der Unterschied ist gross: syncPolarForUser() setzt die Spalte
+ * BEVOR es einen gesammelten Fehler wirft — ein Sync, bei dem alle drei
+ * Abrufe scheitern, sieht in der Datenbank identisch aus wie einer, bei dem
+ * Polar schlicht nichts hat. Und laeuft der Sync im Hintergrund (Cron,
+ * Webhook), landet der geworfene Fehler nur in Server-Logs, die der Athlet
+ * nicht sehen kann.
+ *
+ * Deshalb pro Teilabruf eine Zeile: entweder wieviel ankam oder woran es lag.
+ * Bewusst anbieter-unabhaengig — dieselbe Luecke besteht bei Strava, Oura und
+ * WHOOP, sie laesst sich damit ohne neuen Code nachziehen.
+ */
+export type SyncSpur = {
+  at: string;
+  teile: { name: string; ergebnis: string; fehler?: boolean }[];
+};
+
+export async function merkeSyncSpur(
+  userId: string,
+  provider: ConnectionProvider,
+  teile: SyncSpur["teile"],
+): Promise<void> {
+  try {
+    const conn = await getConnection(userId, provider);
+    // Read-Merge-Write: connections.meta traegt je nach Anbieter weitere
+    // Schluessel (chatId bei Telegram, autoPushWorkouts bei Garmin) — ein
+    // vollstaendiges Ersetzen wuerde sie stillschweigend loeschen.
+    const meta = {
+      ...((conn?.meta as Record<string, unknown> | null) ?? {}),
+      letzterSync: { at: new Date().toISOString(), teile } satisfies SyncSpur,
+    };
+    await upsertConnection(userId, provider, { meta });
+  } catch (err) {
+    // Eine Diagnose-Notiz darf niemals den Sync selbst zum Scheitern bringen.
+    console.warn(`Sync-Spur fuer ${provider} konnte nicht gespeichert werden:`, err);
+  }
+}
+
+export function leseSyncSpur(meta: Record<string, unknown> | null | undefined): SyncSpur | null {
+  const s = meta?.letzterSync as SyncSpur | undefined;
+  return s?.at && Array.isArray(s.teile) ? s : null;
+}

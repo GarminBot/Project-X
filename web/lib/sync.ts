@@ -33,6 +33,8 @@ import {
   getUncoachedRecentActivities,
   markActivityCoached,
   markConnectionSynced,
+  merkeSyncSpur,
+  type SyncSpur,
   upsertActivities,
   upsertConnection,
   updateAthleteProfile,
@@ -255,22 +257,44 @@ export async function syncPolarForUser(userId: string): Promise<void> {
   // Training. Kein Zeitraum-Parameter — Polar liefert von sich aus, was in den
   // letzten 30 Tagen hochgeladen wurde (und nur, was NACH der Registrierung
   // hochgeladen wurde; ein Erst-Sync bringt deshalb keine Historie mit).
+  // Was jeder Teilabruf ergeben hat — sichtbar auf /verbindungen. Ohne das
+  // ist "Polar hat nichts" von "der Abruf ist gescheitert" nicht zu
+  // unterscheiden: markConnectionSynced() unten läuft in BEIDEN Fällen, und
+  // ein im Hintergrund geworfener Fehler landet nur in Server-Logs.
+  const spur: SyncSpur["teile"] = [];
+
   try {
     const exercises = await fetchPolarExercises(accessToken);
     if (exercises.length > 0) await upsertActivities(userId, exercises);
+    spur.push({
+      name: "Trainings",
+      ergebnis:
+        exercises.length > 0
+          ? `${exercises.length} übernommen`
+          : "keine — Polar liefert nur Einheiten, die NACH dem Verbinden hochgeladen wurden",
+    });
   } catch (err) {
-    fehler.push(`Trainings: ${err instanceof Error ? err.message : String(err)}`);
+    const text = err instanceof Error ? err.message : String(err);
+    fehler.push(`Trainings: ${text}`);
+    spur.push({ name: "Trainings", ergebnis: text, fehler: true });
   }
 
   let items: Awaited<ReturnType<typeof fetchPolarDailyMetrics>> = [];
   try {
     items = await fetchPolarDailyMetrics(accessToken);
+    spur.push({
+      name: "Schlaf & Nightly Recharge",
+      ergebnis: items.length > 0 ? `${items.length} Tage` : "keine Nächte im 28-Tage-Fenster",
+    });
   } catch (err) {
-    fehler.push(`Gesundheitsdaten: ${err instanceof Error ? err.message : String(err)}`);
+    const text = err instanceof Error ? err.message : String(err);
+    fehler.push(`Gesundheitsdaten: ${text}`);
+    spur.push({ name: "Schlaf & Nightly Recharge", ergebnis: text, fehler: true });
   }
 
   try {
     const weightKg = await fetchPolarWeightKg(accessToken);
+    spur.push({ name: "Gewicht", ergebnis: weightKg != null ? `${weightKg} kg` : "nicht hinterlegt" });
     if (weightKg != null) {
       // Polar führt das Gewicht als Momentaufnahme ohne Datum — es gehört
       // deshalb auf den heutigen Tag, wie beim WHOOP-Sync.
@@ -292,11 +316,16 @@ export async function syncPolarForUser(userId: string): Promise<void> {
         });
     }
   } catch (err) {
+    const text = err instanceof Error ? err.message : String(err);
     console.warn("Polar: Gewichts-Abruf fehlgeschlagen:", err);
+    spur.push({ name: "Gewicht", ergebnis: text, fehler: true });
   }
 
   if (items.length > 0) await upsertHealthMetrics(userId, POLAR_SOURCE, items);
   await markConnectionSynced(userId, "polar");
+  // VOR dem Werfen: sonst fehlt die Spur ausgerechnet dann, wenn sie gebraucht
+  // wird. merkeSyncSpur schluckt eigene Fehler.
+  await merkeSyncSpur(userId, "polar", spur);
 
   if (fehler.length > 0) throw new Error(`Polar — ${fehler.join(" | ")}`);
 }
