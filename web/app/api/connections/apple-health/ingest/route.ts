@@ -19,7 +19,7 @@
 
 import { createHash } from "node:crypto";
 import { istAppleHealthPayload, parseAppleHealthPayload } from "@/lib/appleHealthPayload";
-import { getUserIdByExternalId, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
+import { getUserIdByExternalId, merkeAppleHealthEingang, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
 // Zurich statt UTC: der iOS-Kurzbefehl laeuft oft frueh morgens. Zwischen
 // Mitternacht und 02 Uhr Sommerzeit lieferte das UTC-Datum den VORTAG — der
 // Schlafwert landete dann auf dem falschen Tag, und genau davon haengt die
@@ -116,6 +116,8 @@ export async function GET(req: Request) {
     // stimmen — und getrennt davon sehen, dass nur noch die Werte fehlen. Eine
     // rote Fehlermeldung an dieser Stelle war der Grund, warum die Einrichtung
     // als "kompliziert" empfunden wurde.
+    await merkeAppleHealthEingang(userId, { at: new Date().toISOString(), ergebnis: "ohne werte" });
+    {
     return Response.json({
       ok: true,
       saved: 0,
@@ -123,11 +125,17 @@ export async function GET(req: Request) {
       hinweis:
         "Verbindung steht — es kam nur noch kein Messwert an. Ersetze im Kurzbefehl die Platzhalter SCHLAF/RUHEPULS/HRV durch die jeweilige Gesundheits-Variable.",
     });
+    }
   }
 
   const hatMesswert =
     item.sleepHours != null || item.restingHr != null || item.hrv != null || item.bodyBattery != null;
   if (hatMesswert) await upsertHealthMetrics(userId, "Apple Health", [item]);
+  await merkeAppleHealthEingang(userId, {
+    at: new Date().toISOString(),
+    ergebnis: hatMesswert || nutritionSaved ? "gespeichert" : "ohne werte",
+    gespeichert: (hatMesswert ? 1 : 0) + (nutritionSaved ? 1 : 0),
+  });
   return Response.json({
     ok: true,
     saved: (hatMesswert ? 1 : 0) + (nutritionSaved ? 1 : 0),
@@ -197,9 +205,17 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
     );
   }
 
+  const gesamt = messwerte.length + bilanzen + workouts.length;
+  await merkeAppleHealthEingang(userId, {
+    at: new Date().toISOString(),
+    ergebnis: gesamt > 0 ? "gespeichert" : "ohne werte",
+    gespeichert: gesamt,
+    erkannt: erkannt.slice(0, 20),
+    ignoriert: ignoriert.slice(0, 20),
+  });
   return Response.json({
     ok: true,
-    saved: messwerte.length + bilanzen + workouts.length,
+    saved: gesamt,
     tage: messwerte.length,
     ernaehrungstage: bilanzen,
     trainings: workouts.length,
@@ -304,6 +320,9 @@ export async function POST(req: Request) {
     );
 
   if (items.length === 0) {
+    // Auch der Fehlschlag wird protokolliert: von aussen sieht "Anfrage kam an,
+    // enthielt aber nichts" sonst genauso aus wie "nie etwas geschickt".
+    await merkeAppleHealthEingang(userId, { at: new Date().toISOString(), ergebnis: "unlesbar" });
     return Response.json(
       { error: "Kein verwertbarer Wert erhalten (sleepHours, restingHr, hrv, bodyBattery oder calories/carbs/protein/fat)." },
       { status: 400 },

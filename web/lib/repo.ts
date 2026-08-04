@@ -1808,3 +1808,44 @@ export async function getGarminSnapshots(userId: string, limit = 60) {
     .orderBy(desc(garminMetrics.date))
     .limit(limit);
 }
+
+/**
+ * Was zuletzt am Apple-Health-Endpunkt ankam — Erfolg wie Fehlschlag.
+ *
+ * WARUM DAS NOETIG IST: Der Ingest schreibt nur Datenzeilen. Kommt eine
+ * Anfrage an, die keinen verwertbaren Wert enthaelt (Automatisierung falsch
+ * konfiguriert, Kurzbefehl mit unersetzten Platzhaltern, Health Auto Export
+ * ohne ausgewaehlte Metriken), hinterlaesst sie NICHTS — von aussen sieht das
+ * genauso aus wie "nie etwas geschickt". Genau daran liess sich die Frage
+ * "hat es funktioniert?" nicht beantworten, ohne in der Datenbank zu graben.
+ *
+ * `last_synced_at` taugt dafuer nicht: die Spalte gehoert dem Sync, den es
+ * hier gar nicht gibt (Apple Health schickt, wir holen nicht ab). Deshalb im
+ * meta-Feld, per Read-Merge-Write, damit vorhandene Schluessel erhalten
+ * bleiben.
+ *
+ * Ein Aufruf mit UNBEKANNTEM Token laesst sich naturgemaess keinem Konto
+ * zuordnen und hinterlaesst weiterhin keine Spur — bleibt der Eintrag also
+ * leer, obwohl die Automatisierung laut App laeuft, ist das Token falsch oder
+ * veraltet. Das steht so auch auf /verbindungen.
+ */
+export type AppleHealthEingang = {
+  at: string;
+  ergebnis: "gespeichert" | "ohne werte" | "unlesbar";
+  gespeichert?: number;
+  erkannt?: string[];
+  ignoriert?: string[];
+};
+
+export async function merkeAppleHealthEingang(userId: string, eingang: AppleHealthEingang): Promise<void> {
+  const conn = await getConnection(userId, "apple_health");
+  const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}), letzterEingang: eingang };
+  await upsertConnection(userId, "apple_health", { meta });
+}
+
+export async function getAppleHealthEingang(userId: string): Promise<AppleHealthEingang | null> {
+  const conn = await getConnection(userId, "apple_health");
+  const m = conn?.meta as Record<string, unknown> | null;
+  const e = m?.letzterEingang as AppleHealthEingang | undefined;
+  return e?.at ? e : null;
+}

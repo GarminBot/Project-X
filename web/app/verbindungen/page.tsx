@@ -147,6 +147,28 @@ const PLANNED_PROVIDERS: { name: string; description: string; requires: string }
   { name: "Google Kalender", description: "Termine & Reisen für die Trainingsplanung", requires: "Google Cloud Projekt + OAuth-Consent-Screen" },
 ];
 
+/**
+ * Letzter Eingang am Apple-Health-Endpunkt, fertig fuer die Anzeige.
+ *
+ * Die Zeitspanne wird HIER gerechnet und nicht in der Client-Komponente:
+ * Date.now() waehrend des Renderns ist unrein (React beanstandet das zu
+ * Recht). Diese Seite ist eine Server-Komponente und wird pro Aufruf neu
+ * gerendert — der richtige Ort fuer "jetzt".
+ */
+function appleHealthEingang(meta: Record<string, unknown> | null) {
+  const e = meta?.letzterEingang as
+    | { at?: string; ergebnis?: string; gespeichert?: number; erkannt?: string[] }
+    | undefined;
+  if (!e?.at || !e.ergebnis) return null;
+  const min = Math.round((Date.now() - Date.parse(e.at)) / 60000);
+  return {
+    wann: min < 1 ? "gerade eben" : min < 60 ? `vor ${min} Min` : `vor ${Math.round(min / 60)} Std`,
+    ergebnis: e.ergebnis,
+    gespeichert: e.gespeichert,
+    erkannt: e.erkannt,
+  };
+}
+
 export default async function VerbindungenPage({
   searchParams,
 }: {
@@ -320,7 +342,10 @@ export default async function VerbindungenPage({
               </div>
 
               {p.kind === "apple-health" ? (
-                <AppleHealthConnect connected={Boolean(connection)} />
+                <AppleHealthConnect
+                  connected={Boolean(connection)}
+                  eingang={appleHealthEingang(connection?.meta as Record<string, unknown> | null)}
+                />
               ) : connection ? (
                 <div className="flex shrink-0 items-center gap-2">
                   {p.id === "strava" && (

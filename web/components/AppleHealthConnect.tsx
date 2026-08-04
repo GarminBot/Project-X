@@ -20,7 +20,54 @@ import { HAE_AUTOMATIONEN, haeDeepLink } from "@/lib/healthAutoExportLink";
 // nicht oeffnen, und ein Button, der wortlos nichts macht, ist schlimmer als
 // keiner. Deshalb wird das Geraet erkannt und am Desktop stattdessen der Weg
 // aufs iPhone gezeigt.
-export default function AppleHealthConnect({ connected }: { connected: boolean }) {
+/**
+ * Was zuletzt am Ingest-Endpunkt ankam (lib/repo.ts merkeAppleHealthEingang).
+ * Ohne diese Anzeige liess sich "hat es funktioniert?" nur durch eine
+ * Datenbank-Abfrage beantworten — eine Anfrage ohne verwertbaren Wert
+ * hinterliess vorher gar keine Spur.
+ */
+type Eingang = { wann: string; ergebnis: string; gespeichert?: number; erkannt?: string[] } | null;
+
+function EingangsStatus({ eingang }: { eingang: Eingang }) {
+  if (!eingang) {
+    return (
+      <p className="mt-2 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-500">
+        Bisher ist hier noch <strong>nichts angekommen</strong>. Läuft die Automatisierung laut App
+        bereits, stimmt vermutlich das Token nicht — dann oben neu einrichten. Ein Aufruf mit falschem
+        Token lässt sich keinem Konto zuordnen und taucht deshalb auch hier nicht auf.
+      </p>
+    );
+  }
+  // Die Zeitspanne kommt fertig vom Server: Date.now() waehrend des Renderns
+  // ist unrein und liefert bei jedem erneuten Rendern etwas anderes.
+  const { wann } = eingang;
+  const gut = eingang.ergebnis === "gespeichert";
+  return (
+    <p
+      className={`mt-2 rounded-lg p-2 text-xs ${
+        gut
+          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          : "bg-amber-500/10 text-amber-700 dark:text-amber-500"
+      }`}
+    >
+      Letzter Eingang <strong>{wann}</strong>:{" "}
+      {gut
+        ? `${eingang.gespeichert ?? 0} ${eingang.gespeichert === 1 ? "Eintrag" : "Einträge"} gespeichert`
+        : eingang.ergebnis === "ohne werte"
+          ? "Anfrage kam an, enthielt aber keinen verwertbaren Wert — in der App sind vermutlich keine Metriken ausgewählt."
+          : "Anfrage kam an, war aber nicht lesbar."}
+      {eingang.erkannt?.length ? ` (erkannt: ${eingang.erkannt.slice(0, 6).join(", ")})` : ""}
+    </p>
+  );
+}
+
+export default function AppleHealthConnect({
+  connected,
+  eingang = null,
+}: {
+  connected: boolean;
+  eingang?: Eingang;
+}) {
   const [result, formAction, pending] = useActionState(connectAppleHealthAction, null);
   const [copied, setCopied] = useState(false);
   const [copiedApp, setCopiedApp] = useState(false);
@@ -243,7 +290,9 @@ export default function AppleHealthConnect({ connected }: { connected: boolean }
   }
 
   return (
-    <form action={formAction}>
+    <div>
+      {connected && <EingangsStatus eingang={eingang} />}
+      <form action={formAction} className="mt-2">
       <button
         type="submit"
         disabled={pending}
@@ -251,6 +300,7 @@ export default function AppleHealthConnect({ connected }: { connected: boolean }
       >
         {pending ? "..." : connected ? "Neu einrichten" : "Verbinden"}
       </button>
-    </form>
+      </form>
+    </div>
   );
 }
