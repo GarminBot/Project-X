@@ -151,13 +151,18 @@ von jedem Schlüssel.
 
 1. Auf `/verbindungen` bei Apple Health auf "Verbinden" klicken → die persönliche
    Adresse erscheint (enthält das Token, wird nur einmal angezeigt).
-2. Auf dem iPhone **Health Auto Export** aus dem App Store laden — die REST-API-Funktion
-   ist kostenpflichtig (ca. 6 $/Jahr oder 25 $ einmalig, Stand August 2026).
-3. In der App: **Automations → Add Automation → REST API**, die Adresse einsetzen,
-   Format **JSON**, Intervall z.B. stündlich.
-4. Daten auswählen: **Sleep Analysis, Resting Heart Rate, Heart Rate Variability**,
-   dazu **Workouts** (Apple Watch) und für die Ernährung **Dietary Energy,
-   Carbohydrates, Protein, Total Fat**.
+2. Auf dem iPhone **Health Auto Export** aus dem App Store laden und den Zugriff auf
+   Apple Health erlauben.
+3. Dieselbe Seite **auf dem iPhone** öffnen und die zwei Knöpfe antippen. Sie öffnen einen
+   Deep-Link (`com.HealthExport://automation?...`, offiziell dokumentiert unter
+   help.healthyapps.dev/en/health-auto-export/automations/deep-link), der die
+   REST-API-Automatisierung fertig eingerichtet ANLEGT — Adresse und Token sind schon
+   drin. Zwei Knöpfe, weil eine Automatisierung genau einen Datentyp hat:
+   `healthMetrics` und `workouts`.
+4. Nur falls das nichts tut: in der App **Automations → + → REST API**, Adresse einsetzen,
+   Format **JSON**, Period **Today**. Daten auswählen: **Sleep Analysis, Resting Heart
+   Rate, Heart Rate Variability**, dazu **Workouts** (Apple Watch) und für die Ernährung
+   **Dietary Energy, Carbohydrates, Protein, Total Fat**.
 5. **Run Now** antippen — kommt `"ok": true` zurück, steht die Verbindung. Die Antwort
    listet unter `erkannt` auf, welche Werte tatsächlich ankamen, und unter `ignoriert`,
    was mitgeschickt, aber nicht verwertet wurde.

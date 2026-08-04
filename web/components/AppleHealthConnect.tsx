@@ -1,36 +1,59 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import { connectAppleHealthAction } from "@/lib/actions";
+import { HAE_AUTOMATIONEN, haeDeepLink } from "@/lib/healthAutoExportLink";
 
 // Apple/HealthKit bietet KEINE Web-OAuth-Schnittstelle und keinen
 // serverseitigen Zugriff (developer.apple.com/documentation/healthkit):
 // Gesundheitsdaten verlassen das iPhone ausschliesslich, wenn eine App AUF DEM
-// GERAET sie verschickt. Ein echter "Verbinden"-Button wie bei Telegram ist
-// deshalb prinzipiell unmoeglich — auch mit einem API-Schluessel.
+// GERAET sie verschickt. Ein "Verbinden"-Button, der wie bei Strava einen
+// Server-zu-Server-Zugang herstellt, ist deshalb prinzipiell unmoeglich.
 //
-// Empfohlener Weg ist daher eine fertige Export-App aus dem App Store (Health
-// Auto Export & Co.), die im Hintergrund an eine frei waehlbare URL postet:
-// der Athlet fuegt nur die Adresse ein, keine Feldzuordnung, kein Kurzbefehl.
-// Ihr Payload-Format versteht der Ingest-Endpunkt direkt, siehe
-// lib/appleHealthPayload.ts.
+// WAS ABER GEHT — und was diese Datei jetzt nutzt: "Health Auto Export" kennt
+// ein Deep-Link-Schema, das eine fertige REST-API-Automatisierung ANLEGT
+// (lib/healthAutoExportLink.ts, Quelle dort). Damit wird der Ein-Tipp-Weg doch
+// moeglich: App installieren, zweimal tippen, fertig. Das war die Beschwerde —
+// die Anleitung war zu vage, und ein Button waere "viel besser".
 //
-// Der Kurzbefehl-Weg bleibt als gratis Rueckfallebene aufklappbar bestehen
-// (Token + Platzhalter in der URL, GET genuegt) — er funktioniert weiterhin,
-// verlangt aber Handarbeit pro Wert.
+// AUF DEM RECHNER TUT DER LINK NICHTS. Ein iOS-Schema laesst sich am Desktop
+// nicht oeffnen, und ein Button, der wortlos nichts macht, ist schlimmer als
+// keiner. Deshalb wird das Geraet erkannt und am Desktop stattdessen der Weg
+// aufs iPhone gezeigt.
 export default function AppleHealthConnect({ connected }: { connected: boolean }) {
   const [result, formAction, pending] = useActionState(connectAppleHealthAction, null);
   const [copied, setCopied] = useState(false);
   const [copiedApp, setCopiedApp] = useState(false);
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
 
-  async function copy(text: string, app = false) {
-    const setze = app ? setCopiedApp : setCopied;
+  // Geraeteerkennung ohne Effekt: der Server kennt das Geraet nicht, und ein
+  // setState im Effekt loest einen zweiten Render aus (React beanstandet das
+  // zu Recht). useSyncExternalStore ist genau dafuer da — mit `false` als
+  // Server-Antwort, damit die erste Ausgabe auf beiden Seiten gleich ist.
+  const istApple = useSyncExternalStore(
+    () => () => {}, // Das Geraet wechselt waehrend der Sitzung nicht.
+    () => {
+      const ua = navigator.userAgent;
+      // iPadOS meldet sich seit Version 13 als "Macintosh" — ohne die
+      // Touch-Pruefung faellt jedes iPad durch.
+      return /iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    },
+    () => false,
+  );
+
+  async function copy(text: string, welche: "kurz" | "app" | string) {
     try {
       await navigator.clipboard.writeText(text);
-      setze(true);
-      setTimeout(() => setze(false), 2000);
+      if (welche === "kurz") setCopied(true);
+      else if (welche === "app") setCopiedApp(true);
+      else setCopiedLink(welche);
+      setTimeout(() => {
+        setCopied(false);
+        setCopiedApp(false);
+        setCopiedLink(null);
+      }, 2000);
     } catch {
-      setze(false);
+      /* Zwischenablage gesperrt — die Adresse steht ohnehin sichtbar da. */
     }
   }
 
@@ -38,71 +61,127 @@ export default function AppleHealthConnect({ connected }: { connected: boolean }
     // Für die Export-App genügt Adresse + Token — sie schickt die Werte selbst
     // im Body mit. Die Platzhalter der Kurzbefehl-Variante stören dort nur.
     const appUrl = `${result.ingestUrl}?token=${result.readyUrl.split("token=")[1]?.split("&")[0] ?? ""}`;
+
     return (
       <div className="mt-3 rounded-xl border border-brand/30 bg-brand/5 p-3 text-xs">
-        {result.shortcutUrl && (
-          <a
-            href={result.shortcutUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="mb-3 block rounded-full bg-brand px-4 py-2 text-center text-sm font-medium text-brand-foreground hover:opacity-90"
-          >
-            Kurzbefehl aufs iPhone laden
-          </a>
-        )}
-
-        <p className="font-medium text-brand">Deine persönliche Adresse (wird nur jetzt angezeigt):</p>
-        <code className="mt-1 block overflow-x-auto rounded-lg bg-surface px-2 py-1.5 font-mono break-all">
-          {appUrl}
-        </code>
-        <button
-          type="button"
-          onClick={() => copy(appUrl, true)}
-          className="mt-2 rounded-full border border-brand/40 px-3 py-1 text-xs font-medium text-brand hover:bg-brand/10"
-        >
-          {copiedApp ? "Kopiert ✓" : "Adresse kopieren"}
-        </button>
-
-        <p className="mt-3 font-medium text-brand">So einrichten — ohne Kurzbefehl:</p>
-        <p className="mt-1">
-          Apple bietet für Health <strong>keine Web-Schnittstelle</strong>: Daten verlassen das iPhone
-          nur, wenn eine App auf dem Gerät sie verschickt. Eine fertige App übernimmt das automatisch im
-          Hintergrund — danach musst du nie wieder etwas antippen.
-        </p>
-        <ol className="ml-4 mt-1 list-decimal space-y-1">
+        <p className="font-medium text-brand">In zwei Schritten fertig</p>
+        <ol className="ml-4 mt-2 list-decimal space-y-3">
           <li>
-            <strong>Health Auto Export</strong> aus dem App Store laden (die REST-API-Funktion ist
-            kostenpflichtig, ca. 6 $/Jahr oder 25 $ einmalig) und den Zugriff auf Apple Health erlauben.
+            <strong>Health Auto Export</strong> aus dem App Store laden und beim ersten Start den Zugriff
+            auf Apple Health erlauben (oben rechts <strong>&quot;Alle aktivieren&quot;</strong> — sonst
+            kommen später einzelne Werte nicht an).
+            <a
+              href="https://apps.apple.com/app/id1115567069"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 block w-fit rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10"
+            >
+              Im App Store öffnen
+            </a>
           </li>
           <li>
-            In der App: <strong>Automations → Add Automation → REST API</strong>.
-          </li>
-          <li>
-            Bei <strong>URL</strong> die Adresse von oben einsetzen — sie enthält dein Token, du brauchst
-            keinen Header. Format <strong>JSON</strong>, Intervall z.B. stündlich.
-          </li>
-          <li>
-            Bei den Daten mindestens <strong>Sleep Analysis</strong>, <strong>Resting Heart Rate</strong>{" "}
-            und <strong>Heart Rate Variability</strong> auswählen — dazu <strong>Workouts</strong>, wenn
-            du mit der Apple Watch trainierst.
-          </li>
-          <li>
-            Einmal <strong>Run Now</strong> antippen. Kommt{" "}
-            <code className="rounded bg-surface px-1">&quot;ok&quot;: true</code> zurück, steht die
-            Verbindung — die Antwort listet unter <em>erkannt</em> auf, welche Werte angekommen sind.
+            Diese beiden Knöpfe antippen — sie legen die Automatisierungen fertig eingerichtet an, mit
+            deiner Adresse und deinem Token. Du musst nichts abtippen.
+            {istApple ? (
+              <div className="mt-2 space-y-2">
+                {HAE_AUTOMATIONEN.map((a) => (
+                  <a
+                    key={a.datatype}
+                    href={haeDeepLink(appUrl, a)}
+                    className="block rounded-full bg-brand px-4 py-2 text-center text-sm font-medium text-brand-foreground hover:opacity-90"
+                  >
+                    {a.datatype === "healthMetrics"
+                      ? "1 · Gesundheitsdaten einrichten"
+                      : "2 · Trainings einrichten"}
+                  </a>
+                ))}
+                <p className="text-zinc-500">
+                  Öffnet sich nichts, ist die App noch nicht installiert — dann Schritt 1 zuerst.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-2 rounded-lg bg-surface p-2">
+                <p className="text-amber-700 dark:text-amber-500">
+                  Du bist gerade am Rechner. Die Knöpfe funktionieren nur auf dem iPhone — öffne diese
+                  Seite dort, oder kopiere die zwei Links und schick sie dir selbst.
+                </p>
+                {HAE_AUTOMATIONEN.map((a) => (
+                  <button
+                    key={a.datatype}
+                    type="button"
+                    onClick={() => copy(haeDeepLink(appUrl, a), a.datatype)}
+                    className="mt-1 mr-1 rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10"
+                  >
+                    {copiedLink === a.datatype
+                      ? "Kopiert ✓"
+                      : a.datatype === "healthMetrics"
+                        ? "Link Gesundheitsdaten kopieren"
+                        : "Link Trainings kopieren"}
+                  </button>
+                ))}
+              </div>
+            )}
           </li>
         </ol>
+
+        <p className="mt-3">
+          Danach in der App bei jeder Automatisierung einmal <strong>Run Now</strong> antippen. Kommt{" "}
+          <code className="rounded bg-surface px-1">&quot;ok&quot;: true</code> zurück, steht die
+          Verbindung — die Antwort listet unter <em>erkannt</em> auf, welche Werte angekommen sind, und
+          unter <em>ignoriert</em>, was die App zwar schickt, wir aber nicht verwenden.
+        </p>
         <p className="mt-1 text-zinc-500">
           iOS lässt solche Übertragungen nur laufen, wenn das iPhone entsperrt ist — der genaue Zeitpunkt
           schwankt daher etwas.
         </p>
 
+        <details className="mt-3">
+          <summary className="cursor-pointer font-medium">Von Hand einrichten, falls die Knöpfe nichts tun</summary>
+          <p className="mt-1 font-medium text-brand">Deine persönliche Adresse:</p>
+          <code className="mt-1 block overflow-x-auto rounded-lg bg-surface px-2 py-1.5 font-mono break-all">
+            {appUrl}
+          </code>
+          <button
+            type="button"
+            onClick={() => copy(appUrl, "app")}
+            className="mt-2 rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10"
+          >
+            {copiedApp ? "Kopiert ✓" : "Adresse kopieren"}
+          </button>
+          <ol className="ml-4 mt-2 list-decimal space-y-1">
+            <li>
+              In der App unten auf <strong>Automations</strong>, dann oben rechts auf das{" "}
+              <strong>+</strong>.
+            </li>
+            <li>
+              Als Typ <strong>REST API</strong> wählen, Name frei (z.B. &quot;AI-Coach&quot;).
+            </li>
+            <li>
+              Bei <strong>URL</strong> die Adresse von oben einsetzen. Sie enthält dein Token — ein
+              Header ist nicht nötig, das Feld bleibt leer.
+            </li>
+            <li>
+              <strong>Format: JSON</strong>. Bei <strong>Data Type</strong>{" "}
+              <strong>Health Metrics</strong>, bei <strong>Period</strong> <strong>Today</strong>, bei
+              der Häufigkeit z.B. jede Stunde.
+            </li>
+            <li>
+              Mindestens <strong>Sleep Analysis</strong>, <strong>Resting Heart Rate</strong> und{" "}
+              <strong>Heart Rate Variability</strong> auswählen.
+            </li>
+            <li>
+              Das Ganze ein zweites Mal anlegen, diesmal mit <strong>Data Type: Workouts</strong> — dann
+              kommen auch deine Apple-Watch-Einheiten an.
+            </li>
+          </ol>
+        </details>
+
         <p className="mt-3 font-medium">Ernährung aus Cronometer</p>
         <p className="mt-1">
           Cronometer schreibt seine Tageswerte nach Apple Health und kommt darüber automatisch hier an —
           du erfasst also nichts doppelt. In Cronometer:{" "}
-          <strong>Mehr → Apps &amp; Geräte verbinden → Apple Health</strong> aktivieren. Danach in der
-          Export-App zusätzlich <strong>Dietary Energy</strong>, <strong>Carbohydrates</strong>,{" "}
+          <strong>Mehr → Apps &amp; Geräte verbinden → Apple Health</strong> aktivieren. Danach in Health
+          Auto Export zusätzlich <strong>Dietary Energy</strong>, <strong>Carbohydrates</strong>,{" "}
           <strong>Protein</strong> und <strong>Total Fat</strong> auswählen.
         </p>
         <p className="mt-1 text-zinc-500">
@@ -111,15 +190,15 @@ export default function AppleHealthConnect({ connected }: { connected: boolean }
         </p>
 
         <details className="mt-3">
-          <summary className="cursor-pointer font-medium">Ohne Zusatz-App: per Kurzbefehl (gratis, aber Handarbeit)</summary>
+          <summary className="cursor-pointer font-medium">Ganz ohne Zusatz-App: per Kurzbefehl</summary>
           <p className="mt-1">Dieselbe Adresse, aber mit Platzhaltern zum Ersetzen:</p>
           <code className="mt-1 block overflow-x-auto rounded-lg bg-surface px-2 py-1.5 font-mono break-all">
             {result.readyUrl}
           </code>
           <button
             type="button"
-            onClick={() => copy(result.readyUrl)}
-            className="mt-1 rounded-full border border-brand/40 px-3 py-1 text-xs font-medium text-brand hover:bg-brand/10"
+            onClick={() => copy(result.readyUrl, "kurz")}
+            className="mt-1 rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10"
           >
             {copied ? "Kopiert ✓" : "Adresse kopieren"}
           </button>
@@ -155,9 +234,9 @@ export default function AppleHealthConnect({ connected }: { connected: boolean }
         </details>
 
         <p className="mt-3 text-zinc-500">
-          Wer Garmin oder Whoop verbunden hat, braucht das hier gar nicht: die liefern Schlaf, Ruhepuls
-          und HRV bereits. Die Adresse ist wie ein Passwort — nicht weitergeben. Verloren? Neu erzeugen,
-          die alte wird dabei ungültig.
+          Wer Garmin, Polar oder Whoop verbunden hat, braucht das hier meist gar nicht — die liefern
+          Schlaf, Ruhepuls und HRV bereits. Die Adresse ist wie ein Passwort: nicht weitergeben.
+          Verloren? Neu erzeugen, die alte wird dabei ungültig.
         </p>
       </div>
     );

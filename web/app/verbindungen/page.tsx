@@ -114,7 +114,7 @@ const PROVIDERS: Provider[] = [
     kind: "apple-health",
     envReady: true, // braucht keine eigenen API-Keys — nur APP_URL für den Ingest-Link
     setupNote:
-      "Apple bietet für Health keine Web-Schnittstelle — Daten verlassen das iPhone nur über eine App auf dem Gerät. Empfohlen: Health Auto Export aus dem App Store, dort einmal diese Adresse einfügen, danach läuft es automatisch. Adresse erscheint nach Klick auf Verbinden.",
+      "Apple bietet für Health keine Web-Schnittstelle — Daten verlassen das iPhone nur über eine App auf dem Gerät. Deshalb: Health Auto Export aus dem App Store laden, dann diese Seite AUF DEM IPHONE öffnen und die zwei Knöpfe antippen — die legen die Automatisierung fertig eingerichtet an. Erscheint nach Klick auf Verbinden.",
   },
   {
     id: "telegram",
