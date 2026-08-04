@@ -50,6 +50,26 @@ export const RHR_MANUAL = "manual";
 export const RHR_POLAR_NIGHTLY = "polar_nightly_avg";
 
 /**
+ * Suuntos Minimalpuls waehrend der Nacht (24/7-Schlafprobe `HRMin`).
+ *
+ * Wieder eine eigene Gruppe, und zwar aus zwei Gruenden. Erstens ist es ein
+ * MINIMUM ueber ein Schlaffenster, nicht Garmins gerechneter Tageswert und
+ * auch nicht Polars 4-Stunden-Mittel — drei verschiedene Groessen unter
+ * demselben Namen. Zweitens hat dieses Projekt schon zweimal teuer gelernt,
+ * was passiert, wenn zwei Definitionen in dieselbe Baseline geraten (zuletzt
+ * eine Trainingsbereitschaft von 8/100 aus einem reinen Methodenwechsel).
+ *
+ * Ein Minimum liegt systematisch unter einem Mittel — die Verwechslung waere
+ * hier also nicht zufaellig, sondern gerichtet, und genau solche Verschiebungen
+ * sieht die Z-Wert-Rechnung als echte Erholungsaenderung.
+ *
+ * Suuntos `HRAvg` waere die naehere Entsprechung zu Polar, ist aber ebenfalls
+ * nicht mit Garmin vergleichbar; genommen wird `HRMin`, weil es der klassischen
+ * Ruhepuls-Definition am naechsten kommt.
+ */
+export const RHR_SUUNTO_SLEEP_MIN = "suunto_sleep_min";
+
+/**
  * Duerfen zwei Tage in derselben Baseline stehen?
  *
  * Streng: nur gleiche Methode. `null` (Altbestand, WHOOP, Apple Health,

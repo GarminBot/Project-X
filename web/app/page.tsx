@@ -501,6 +501,7 @@ const DEVICE_LABEL: Record<string, string> = {
   whoop: "Whoop",
   oura: "Oura",
   polar: "Polar",
+  suunto: "Suunto",
   apple_health: "Apple Health",
 };
 

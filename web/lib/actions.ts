@@ -40,7 +40,7 @@ import {
   syncGarminForUser,
 } from "./garminConnect";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
-import { sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncWhoopForUser } from "./sync";
+import { sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 
 export async function updateProfile(formData: FormData) {
@@ -111,6 +111,7 @@ const SOURCE_BY_PROVIDER: Partial<Record<ConnectionProvider, string>> = {
   whoop: "Whoop",
   oura: "Oura",
   polar: "Polar",
+  suunto: "Suunto",
   apple_health: "Apple Health",
 };
 
@@ -226,6 +227,24 @@ export async function syncPolarAction() {
     // deshalb in jedem Fall.
     syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
   }
+  await afterSync(user.sub);
+  revalidatePath("/");
+  revalidatePath("/plan");
+  revalidatePath("/verbindungen");
+  if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
+}
+
+export async function syncSuuntoAction() {
+  const user = await requireUser();
+  let syncError: string | null = null;
+  try {
+    await syncSuuntoForUser(user.sub);
+  } catch (err) {
+    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
+  }
+  // Auch im Fehlerfall: der Trainings-Abruf kann durchgelaufen sein, bevor
+  // etwas anderes scheiterte — dann soll die Rückmeldung nach dem Training
+  // trotzdem greifen (dieselbe Lektion wie bei Garmin und Polar).
   await afterSync(user.sub);
   revalidatePath("/");
   revalidatePath("/plan");

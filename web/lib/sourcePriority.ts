@@ -33,6 +33,7 @@ export const MANUAL_SOURCE = "Manuell";
 export const DEFAULT_SOURCE_PRIORITY: string[] = [
   "Garmin",
   "Polar",
+  "Suunto",
   "Whoop",
   "Oura",
   "Apple Health",

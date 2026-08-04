@@ -1395,7 +1395,7 @@ export async function deleteMemoryEntry(userId: string, id: string) {
   await db.delete(memoryEntries).where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.id, id)));
 }
 
-export type ConnectionProvider = "strava" | "garmin" | "whoop" | "oura" | "polar" | "apple_health" | "telegram" | "whatsapp";
+export type ConnectionProvider = "strava" | "garmin" | "whoop" | "oura" | "polar" | "suunto" | "apple_health" | "telegram" | "whatsapp";
 
 export async function getConnections(userId: string) {
   return db.select().from(connectionsTable).where(eq(connectionsTable.userId, userId));
@@ -1405,7 +1405,7 @@ export async function getConnections(userId: string) {
 // mindestens einer Quelle, die überhaupt periodisch pull-gesynct wird
 // (siehe SYNCERS in lib/sync.ts; telegram/whatsapp/apple_health fallen raus,
 // die haben keinen Pull-Sync bzw. liefern selbst aktiv).
-const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar"] as const;
+const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto"] as const;
 export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
   const rows = await db
     .selectDistinct({ userId: connectionsTable.userId })

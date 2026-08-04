@@ -11,6 +11,7 @@ import {
   syncGarminAction,
   syncOuraAction,
   syncPolarAction,
+  syncSuuntoAction,
   syncStravaAction,
   syncWhoopAction,
   updateGarminAutoPushAction,
@@ -109,6 +110,18 @@ const PROVIDERS: Provider[] = [
       "Client anlegen auf admin.polaraccesslink.com → POLAR_CLIENT_ID/SECRET in .env.local. Als Redirect-URI dort <APP_URL>/api/connections/polar/callback eintragen.",
   },
   {
+    id: "suunto",
+    name: "Suunto",
+    description: "Trainings, Schlaf inkl. Phasen, HRV, Nacht-Ruhepuls",
+    kind: "oauth",
+    envReady: Boolean(
+      process.env.SUUNTO_CLIENT_ID && process.env.SUUNTO_CLIENT_SECRET && process.env.SUUNTO_SUBSCRIPTION_KEY,
+    ),
+    authorizeHref: "/api/connections/suunto/authorize",
+    setupNote:
+      "Suunto verlangt eine Bewerbung: Partnerprogramm-Formular auf suunto.com ausfüllen (Antwort laut Suunto innert zwei Wochen, PRIVATNUTZUNG ausgeschlossen). Nach der Freigabe auf apizone.suunto.com die Development API abonnieren → SUUNTO_CLIENT_ID/SECRET plus SUUNTO_SUBSCRIPTION_KEY (Profil → Subscriptions) in .env.local. Redirect-URI dort <APP_URL>/api/connections/suunto/callback eintragen.",
+  },
+  {
     id: "apple_health",
     name: "Apple Health",
     description: "Schlaf, Ruhepuls, Trainings & Cronometer-Ernährung",
@@ -139,7 +152,6 @@ const PROVIDERS: Provider[] = [
 // Weitere Anbieter aus athletedata.health's Stack, ehrlich als "geplant"
 // markiert — kein vorgetäuschter Verbinden-Button ohne Funktion dahinter.
 const PLANNED_PROVIDERS: { name: string; description: string; requires: string }[] = [
-  { name: "Suunto", description: "Trainings & Erholungsdaten", requires: "Suunto App API — Partner-Zugang nötig" },
   { name: "COROS", description: "Trainings & Schlafdaten", requires: "COROS Open API — Partner-Zugang nötig" },
   { name: "TrainingPeaks", description: "Strukturierte Workouts, TSS/CTL", requires: "TrainingPeaks API — Partner-Zugang nötig" },
   { name: "Intervals.icu", description: "Trainingslast, Leistungsdaten", requires: "Intervals.icu API-Key (unkompliziert, kein Partner-Zugang)" },
@@ -394,6 +406,13 @@ export default async function VerbindungenPage({
                       </button>
                     </form>
                   )}
+                  {p.id === "suunto" && (
+                    <form action={syncSuuntoAction}>
+                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
+                        Jetzt synchronisieren
+                      </button>
+                    </form>
+                  )}
                   {p.id === "garmin" && (
                     <form action={syncGarminAction}>
                       <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
@@ -481,6 +500,19 @@ export default async function VerbindungenPage({
                   </div>
                 );
               })()}
+
+            {/* Zwei Eigenheiten, die sonst wie Defekte aussehen: der Ruhepuls
+                ist anders definiert als bei Garmin, und Body Battery fehlt. */}
+            {p.id === "suunto" && connection && (
+              <p className="border-t border-surface-border pt-3 text-xs text-zinc-500">
+                Suunto misst den Ruhepuls als <strong>Minimum während der Nacht</strong> — das ist etwas
+                anderes als Garmins Tageswert oder Polars Nacht-Durchschnitt. Der Wert wird deshalb mit
+                eigener Methodenkennung gespeichert und <strong>nie</strong> gegen Garmin-Tage verglichen
+                (sonst entstünde derselbe Messreihen-Bruch, der schon einmal eine Tagesform von 8/100 erzeugt
+                hat). Eine Entsprechung zu Body Battery hat Suunto nicht — das Feld bleibt leer, statt eine
+                erfundene Umrechnung anzuzeigen.
+              </p>
+            )}
 
             {p.id === "polar" && connection && (
               <p className="border-t border-surface-border pt-3 text-xs text-zinc-500">

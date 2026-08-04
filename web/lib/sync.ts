@@ -330,12 +330,115 @@ export async function syncPolarForUser(userId: string): Promise<void> {
   if (fehler.length > 0) throw new Error(`Polar — ${fehler.join(" | ")}`);
 }
 
+/**
+ * Suunto — Trainingseinheiten und Schlaf.
+ *
+ * Beide Teile sind gegeneinander isoliert: ein Fehler beim Schlaf darf die
+ * bereits gespeicherten Trainings nicht mitreissen (dieselbe Lektion wie bei
+ * Garmin, wo ein Gesundheitsdaten-Teilfehler die Rueckmeldung nach dem
+ * Training verschluckt hat).
+ */
+export async function syncSuuntoForUser(userId: string): Promise<void> {
+  const { decrypt, encrypt } = await import("./vault");
+  const { fetchSuuntoWorkouts, fetchSuuntoSleep, refreshSuuntoToken, SUUNTO_SOURCE } = await import("./suunto");
+
+  const connection = await getConnection(userId, "suunto");
+  if (!connection?.accessTokenEnc) {
+    throw new Error("Suunto ist nicht verbunden.");
+  }
+
+  let accessToken = decrypt(connection.accessTokenEnc);
+
+  // Suunto-Tokens leben 24 Stunden — ohne Erneuerung waere die Verbindung
+  // taeglich tot. Anders als bei Polar (laeuft nie ab) ist das hier Pflicht.
+  const laeuftAb = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
+  if (laeuftAb < Date.now() + 60_000) {
+    if (!connection.refreshTokenEnc) {
+      throw new Error(
+        "Suunto-Zugriff ist abgelaufen und es liegt kein Erneuerungs-Token vor — bitte unter Verbindungen neu verbinden.",
+      );
+    }
+    const erneuert = await refreshSuuntoToken(decrypt(connection.refreshTokenEnc));
+    accessToken = erneuert.access_token;
+    await upsertConnection(userId, "suunto", {
+      accessTokenEnc: encrypt(erneuert.access_token),
+      // Das neue Refresh-Token SOFORT mitspeichern, falls Suunto eines
+      // mitschickt — bei Einweg-Tokens (wie bei WHOOP) waere die Verbindung
+      // sonst beim uebernaechsten Ablauf tot. Fehlt es, bleibt das alte gueltig.
+      ...(erneuert.refresh_token ? { refreshTokenEnc: encrypt(erneuert.refresh_token) } : {}),
+      expiresAt: new Date(Date.now() + (erneuert.expires_in ?? 86_400) * 1000),
+    });
+  }
+
+  const spur: SyncSpur["teile"] = [];
+
+  // Erst-Sync tief (die Trainingslast braucht Historie), danach schmal — der
+  // 10-Minuten-Cron haelt es aktuell, und Suuntos Entwickler-Kontingent ist
+  // ausdruecklich kleiner als das der Produktions-API.
+  const erstSync = !(await hasActivitiesFromSource(userId, SUUNTO_SOURCE));
+  const seit = new Date();
+  seit.setDate(seit.getDate() - (erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14));
+
+  const fehler: string[] = [];
+
+  try {
+    const workouts = await fetchSuuntoWorkouts(accessToken, seit.getTime());
+    if (workouts.length > 0) await upsertActivities(userId, workouts);
+    spur.push({
+      name: "Trainings",
+      ergebnis:
+        workouts.length > 0
+          ? `${workouts.length} übernommen`
+          : `keine im Zeitraum (${erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14} Tage)`,
+    });
+  } catch (err) {
+    const text = err instanceof Error ? err.message : String(err);
+    fehler.push(`Trainings: ${text}`);
+    spur.push({ name: "Trainings", ergebnis: text, fehler: true });
+  }
+
+  // Schlaf ueber die 24/7-Proben. Eigenes, kuerzeres Fenster: Schlaf braucht
+  // keine 90-Tage-Historie, und `from`/`to` sind hier Pflichtparameter.
+  try {
+    const von = new Date();
+    von.setDate(von.getDate() - HEALTH_SYNC_LOOKBACK_DAYS);
+    // Suunto deckelt das Abrufintervall der 24/7-Proben laut eigener
+    // Operationsbeschreibung auf 28 Tage — HEALTH_SYNC_LOOKBACK_DAYS liegt
+    // darunter, der Deckel ist hier also nur eine Absicherung gegen eine
+    // spaetere Erhoehung dieser Konstante.
+    const maxSpanneMs = 28 * 24 * 60 * 60 * 1000;
+    const vonMs = Math.max(von.getTime(), Date.now() - maxSpanneMs);
+    const naechte = await fetchSuuntoSleep(accessToken, vonMs, Date.now());
+    if (naechte.length > 0) await upsertHealthMetrics(userId, SUUNTO_SOURCE, naechte);
+    spur.push({
+      name: "Schlaf",
+      ergebnis: naechte.length > 0 ? `${naechte.length} Nächte` : "keine Nächte im Zeitraum",
+    });
+  } catch (err) {
+    const text = err instanceof Error ? err.message : String(err);
+    fehler.push(`Schlaf: ${text}`);
+    spur.push({ name: "Schlaf", ergebnis: text, fehler: true });
+  }
+
+  // Auch bei einem Teilfehler als synchronisiert markieren: die Trainings
+  // koennen bereits gespeichert sein, und daran haengt die Rueckmeldung nach
+  // dem Training.
+  await markConnectionSynced(userId, "suunto");
+  // EINMAL schreiben und VOR dem Werfen — sonst fehlt die Spur ausgerechnet
+  // dann, wenn sie gebraucht wird (ein Hintergrund-Sync wirft den Fehler nur
+  // ins Server-Log, das der Athlet nicht sieht).
+  await merkeSyncSpur(userId, "suunto", spur);
+
+  if (fehler.length > 0) throw new Error(`Suunto — ${fehler.join(" | ")}`);
+}
+
 const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<void>>> = {
   strava: syncStravaForUser,
   whoop: syncWhoopForUser,
   oura: syncOuraForUser,
   garmin: syncGarminForUser,
   polar: syncPolarForUser,
+  suunto: syncSuuntoForUser,
 };
 
 export type SyncAllResult = { synced: string[]; errors: string[] };

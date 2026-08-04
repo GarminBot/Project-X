@@ -135,6 +135,22 @@ gehosteten App registrieren.
 8. **Hinweis:** `web/lib/polar.ts` ist gegen Polars offizielle OpenAPI-Spezifikation (AccessLink v3) gebaut, aber ohne eigenes Polar-Konto nicht live getestet — nach dem ersten echten Verbinden prüfen, ob "Jetzt synchronisieren" plausible Werte liefert.
 9. **Nicht gebaut, aber möglich:** Polar-Webhooks (sofortige Meldung neuer Trainings und fertig gewerteter Nächte, statt im 10-Minuten-Takt) und Polars eigene Trainingslast "Cardio Load".
 
+## 10c. Suunto verbinden
+
+**Zuerst das Wichtigste: Suunto ist der einzige Anbieter hier ohne Selbstregistrierung.** Es gibt keinen Weg, sich einfach ein Client-ID-Paar zu holen wie bei Strava, Polar, WHOOP oder Oura.
+
+1. **Partnerprogramm beantragen.** Formular auf suunto.com ausfüllen. Suuntos FAQ: Antwort *"within two weeks"* nach Annahme — und ausdrücklich nur für Organisationen, die ein kommerzielles oder nicht-kommerzielles Werkzeug bauen; **Privatnutzung ist ausgeschlossen**. Das ist derselbe Weg, an dem die Garmin-Anbindung dieses Projekts gescheitert ist (dort wurde am Ende die inoffizielle Route gewählt).
+2. Nach der Freigabe auf [apizone.suunto.com](https://apizone.suunto.com) die **Development API** abonnieren (voller Funktionsumfang, kleinere Kontingente). Die Produktions-API kommt später über einen zweiten Antrag im Profil.
+3. Redirect-URI in den OAuth-Einstellungen eintragen: `<APP_URL>/api/connections/suunto/callback`.
+4. **Drei** Werte setzen, nicht zwei: `SUUNTO_CLIENT_ID`, `SUUNTO_CLIENT_SECRET` und `SUUNTO_SUBSCRIPTION_KEY` (Profil → *Subscriptions* → Primary Key). Suunto betreibt die API hinter Azure API Management; ohne den Abonnement-Schlüssel im Header `Ocp-Apim-Subscription-Key` antwortet das Gateway auf **jeden** Abruf mit 403, auch mit völlig gültigem Token. Fehlt einer der drei, blockiert die App das Verbinden bereits vorher, statt eine tote Verbindung anzulegen.
+5. **Synchronisiert werden Trainings UND Schlaf** (letzterer über `GET /247samples/sleep` mit Phasen, Schlafscore, HRV und Nacht-Ruhepuls). **Achtung, Suuntos FAQ ist an dieser Stelle veraltet:** dort steht noch *"The Suunto Cloud API doesn't yet support the sleep data fetch/push"* — der Endpunkt existiert aber nachweislich. Am Gateway gemessen: `/247samples/sleep?from=..&to=..` antwortet mit 401 *missing subscription key* (also registriert), ein frei erfundener Pfad mit 404 *Resource not found*. **Methoden-Falle dabei:** ohne die Pflicht-Parameter `from`/`to` antwortet auch der echte Pfad mit 404, weil Azure API Management Vorgänge inklusive Pflicht-Query-Parameter abgleicht — wer Endpunkte ohne sie prüft, misst systematisch falsch-negativ.
+6. **Zwei Suunto-Eigenheiten, beide auch in der App sichtbar:**
+   - **Ruhepuls ist ein Nacht-MINIMUM** (`HRMin`), nicht Garmins gerechneter Tageswert und nicht Polars 4-Stunden-Mittel. Er wird mit eigener Methodenkennung gespeichert und deshalb **nie** gegen Garmin-Tage verglichen.
+   - **Keine Body Battery.** Suuntos `Balance`/`StressState` haben keine dokumentierten Wertebereiche; das Feld bleibt leer, statt eine erfundene Umrechnung anzuzeigen.
+7. **Tokens laufen nach 24 Stunden ab**, dafür gibt es Refresh-Tokens (genau umgekehrt zu Polar). Der Sync erneuert selbstständig; ein neu ausgestelltes Refresh-Token wird sofort gespeichert.
+8. **Hinweis:** `web/lib/suunto.ts` ist gegen Suuntos eigene Dokumentation gebaut, aber ohne Partner-Zugang **nicht live getestet**. Die Feldnamen (`workoutKey`, `startTime` in Millisekunden, `totalTime` in Sekunden, `totalDistance` in Metern; beim Schlaf `DeepSleepDuration`/`LightSleepDuration`/`REMSleepDuration` in Sekunden, `HRMin`, `AvgHRV`) werden deshalb tolerant gelesen, und unbekannte Sportart-IDs landen sichtbar als "Training" im Log statt geraten zu werden.
+9. **Nicht gebaut, aber möglich:** Erholung (`/247samples/recovery` — erst sinnvoll, wenn die Wertebereiche von `Balance`/`StressState` bekannt sind), Tagesaktivität (`/247samples/activity`, Schritte/Kalorien — hat im Projekt keinen Leser), Suunto-Webhooks (HMAC-SHA256-signiert, sofortige Meldung statt 10-Minuten-Takt) und der FIT-Datei-Download für Rundenzeiten.
+
 ## 11. Apple Health verbinden (inkl. Cronometer-Ernährung)
 
 **Keine Vercel-Konfiguration nötig**, kein API-Schlüssel — läuft rein über `APP_URL`,
