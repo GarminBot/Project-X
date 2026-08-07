@@ -80,6 +80,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // einsehbar). Hier steht jetzt, welche Werkzeuge liefen, wie viele Runden
   // es gab und vor allem der EXAKTE Fehlertext, falls einer auftrat.
   coachLastTurn: jsonb("coach_last_turn").$type<CoachTurnLog>(),
+  // Dasselbe Prinzip für die UNGEFRAGTEN Nachrichten: was hat der letzte
+  // Hintergrund-Lauf für diesen Athleten getan, und wenn nichts — warum nicht.
+  //
+  // Ohne das war ein Ausfall nur an einem Widerspruch erkennbar (Datum auf
+  // heute gesetzt, aber keine Zeile in sent_notifications) und fiel erst auf,
+  // als der Athlet sich beschwerte, dass seit Tagen keine Morgennachricht kam.
+  proactiveLastRun: jsonb("proactive_last_run").$type<ProactiveRunLog>(),
   // Für /analytics (Trainingslast-Engine, lib/trainingLoad.ts): FTP, LTHR pro
   // Sportart, Schwellenpace, optionale eigene Zonen-Obergrenzen (überstimmen
   // die %LTHR-abgeleiteten Zonen, wenn gesetzt). Als JSONB statt einzelner
@@ -168,6 +175,27 @@ export type WakeState = {
 // Tagesziele für den Ernährungsspeicher. Bewusst als JSONB (wie
 // performanceSettings), da hier absehbar weitere Felder dazukommen
 // (Ballaststoffe, Mikronährstoffe) ohne je eine Migration zu brauchen.
+/**
+ * Diagnose-Protokoll eines HINTERGRUND-Laufs (athleteProfiles.proactiveLastRun).
+ *
+ * Spiegelt ProactiveOutcome aus lib/proactive.ts — bewusst mit denselben
+ * Zeichenketten, damit die Anzeige auf /admin nichts uebersetzen muss und ein
+ * neuer Zustand nicht an zwei Stellen gepflegt werden will.
+ *
+ * `briefingGrund` ist das wichtigste Feld: dort steht im Klartext, WARUM heute
+ * (noch) keine Morgennachricht kam — "Noch kein Schlafwert", "Morgenfenster
+ * ist zu", "Daten nicht ladbar: ...". Genau diese Antwort fehlte, als der
+ * Athlet meldete, er bekomme seit Tagen keine.
+ */
+export type ProactiveRunLog = {
+  at: string;
+  synced: boolean;
+  briefing: "gesendet" | "wartet" | "schon-gesendet" | "aus" | "fehler";
+  briefingGrund: string;
+  alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
+  ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet";
+};
+
 // Diagnose-Protokoll eines Chat-Durchlaufs (athleteProfiles.coachLastTurn).
 export type CoachTurnLog = {
   at: string;
@@ -598,6 +626,10 @@ export type EngineSettings = {
   wakeWachMinuten?: number;
   wakeNachtSchutzStunde?: number;
   wakeMinSchlafFruehstart?: number;
+  // Obergrenze des Morgenfensters (Stunden ab frühestmöglichem Sendezeitpunkt).
+  // Ohne sie war die Zeitprüfung nur eine Untergrenze — belegt durch eine
+  // "Morgennachricht" um 22:07 Uhr in Produktion.
+  wakeFensterStunden?: number;
   werkzeugeNachladen?: number;
 };
 

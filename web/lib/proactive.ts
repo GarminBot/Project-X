@@ -31,6 +31,7 @@ import {
   hasEverReportedSleep,
   hasPendingWatchWorkouts,
   markNutritionCheckSent,
+  recordProactiveRun,
   releaseNotification,
   updateAthleteProfile,
 } from "./repo";
@@ -168,6 +169,7 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     wachMinuten: cfg.wakeWachMinuten,
     nachtSchutzStunde: cfg.wakeNachtSchutzStunde,
     minSchlafFruehstart: cfg.wakeMinSchlafFruehstart,
+    fensterStunden: cfg.wakeFensterStunden,
   });
   if (wake.neuerZustand) {
     try {
@@ -230,6 +232,19 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
       out.ernaehrung = "schon-gesendet";
     }
   }
+
+  // ── SPUR: was dieser Lauf getan hat ──────────────────────────────────────
+  //
+  // Ohne sie war ein Ausfall nur an einem WIDERSPRUCH in der Datenbank
+  // erkennbar: morning_briefing_last_sent_date stand auf heute, aber in
+  // sent_notifications fehlte die Zeile — genau so ist der reale Ausfall
+  // (07.08., zwei von drei Konten) aufgefallen, und zwar erst, als der Athlet
+  // sich beschwerte. Alles andere landete in console.error und damit in
+  // Vercel-Logs, die niemand liest.
+  //
+  // Jetzt steht nach JEDEM Lauf im Klartext in der Datenbank, was passiert ist
+  // und warum nicht gesendet wurde. Sichtbar auf /admin.
+  await recordProactiveRun(userId, { at: new Date().toISOString(), ...out });
 
   return out;
 }

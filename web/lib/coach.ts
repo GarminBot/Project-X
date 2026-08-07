@@ -800,7 +800,13 @@ ${
     : "Noch zu wenig Daten."
 }
 ${garmin ? `
-${renderGarminSnapshot(garmin, { ohneTageszaehler: compact, nurStabil: ohneJetzt })}
+${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
+      fluechtigen Block gibt (Chat), duerfen sie hier fehlen — dort stehen sie
+      dann in renderGarminAktuell(). Vorher hingen sie an `compact` und fielen
+      damit auch in den proaktiven Nachrichten weg, die gar keinen fluechtigen
+      Block haben: Schritte, Intensitaetsminuten, Stress und Trinkmenge kamen
+      NIRGENDS beim Coach an. */
+""}${renderGarminSnapshot(garmin, { ohneTageszaehler: ohneJetzt, nurStabil: ohneJetzt })}
 ` : ""}
 ## Leistungsschwellen
 ${

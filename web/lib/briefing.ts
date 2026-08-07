@@ -95,35 +95,92 @@ export async function sendMorningBriefing(
     // die das Doppelnachrichten-Problem so lange verdeckt hat.
     return { ok: true, sent: false };
   }
-  const [activities, healthDays, races, memory, garminRow] = await Promise.all([
-    getActivities(userId, 200),
-    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
-    getRaces(userId),
-    getMemoryEntries(userId),
-    getLatestGarminSnapshot(userId),
-  ]);
-  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
-  // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
-  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
-  const adherence = await getPlanAdherence(userId, activities);
-  // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
-  // obwohl Mahlzeiten vorliegen — im Morgen-Briefing meist harmlos, aber es
-  // soll nicht falsch dastehen.
-  const mealRange = todayRangeZurich();
-  const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
-  const weather = weatherToText(await getWeather(profile.city));
+  // ── AB HIER IST DER TAG RESERVIERT ───────────────────────────────────────
+  //
+  // Alles Folgende MUSS die Reservierung bei einem Fehler wieder freigeben.
+  // Warum das eine eigene Absicherung braucht: dieser Block macht zehn
+  // Datenbank- und Netzwerkaufrufe (Plan, Soll-Ist, Wetter, Gedaechtnis,
+  // Garmin-Schnappschuss). Er lag ungeschuetzt zwischen dem Claim und dem
+  // try/catch um den Modellaufruf — ein Wurf hier setzte das Datum, schickte
+  // aber nichts, und weil das Datum stand, versuchte es bis zum naechsten Tag
+  // niemand mehr.
+  //
+  // In Produktion belegt (07.08.): morning_briefing_last_sent_date stand bei
+  // zwei von drei Konten auf HEUTE, waehrend es in sent_notifications keine
+  // einzige 'morning'-Zeile fuer diesen Tag gab. Genau dieses Muster.
+  let daten: {
+    activities: Awaited<ReturnType<typeof getActivities>>;
+    healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
+    races: Awaited<ReturnType<typeof getRaces>>;
+    memory: Awaited<ReturnType<typeof getMemoryEntries>>;
+    garmin: GarminSnapshot | null;
+    erweiterterPlan: Awaited<ReturnType<typeof getExtendedPlan>>;
+    adherence: Awaited<ReturnType<typeof getPlanAdherence>>;
+    mealsToday: Awaited<ReturnType<typeof getMealsForDay>>;
+    weather: string;
+    lastCoachLines: string;
+  };
+  try {
+    const [activities, healthDays, races, memory, garminRow] = await Promise.all([
+      getActivities(userId, 200),
+      getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
+      getRaces(userId),
+      getMemoryEntries(userId),
+      getLatestGarminSnapshot(userId),
+    ]);
+    const erweiterterPlan = await getExtendedPlan(userId, profile);
+    const adherence = await getPlanAdherence(userId, activities);
+    // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
+    // obwohl Mahlzeiten vorliegen — im Morgen-Briefing meist harmlos, aber es
+    // soll nicht falsch dastehen.
+    const mealRange = todayRangeZurich();
+    const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
+    // Wetter ist der wackligste Aufruf hier (fremder Dienst, kein Vertrag mit
+    // uns) und zugleich der entbehrlichste — er darf die Nachricht nie
+    // verhindern.
+    let weather = "";
+    try {
+      weather = weatherToText(await getWeather(profile.city));
+    } catch (err) {
+      console.warn(`Morgen-Briefing ${userId}: Wetter nicht abrufbar:`, err);
+    }
 
-  // Was der Coach dem Athleten zuletzt von sich aus geschrieben hat. Ohne das
-  // wiederholte die Morgennachricht regelmaessig die Rueckmeldung vom Vorabend
-  // ("starker Longrun gestern!") — der sicherste Weg, sich wie ein Automat
-  // anzuhoeren statt wie jemand, der sich erinnert.
-  const recent = await getCoachMessages(userId, 2, 12);
-  const lastCoachLines = recent
-    .filter((m) => m.role === "assistant" && m.content.trim())
-    .slice(-3)
-    .map((m) => `- ${m.content.trim().slice(0, 300)}`)
-    .join("\n");
+    // Was der Coach dem Athleten zuletzt von sich aus geschrieben hat. Ohne das
+    // wiederholte die Morgennachricht regelmaessig die Rueckmeldung vom Vorabend
+    // ("starker Longrun gestern!") — der sicherste Weg, sich wie ein Automat
+    // anzuhoeren statt wie jemand, der sich erinnert.
+    const recent = await getCoachMessages(userId, 2, 12);
+    const lastCoachLines = recent
+      .filter((m) => m.role === "assistant" && m.content.trim())
+      .slice(-3)
+      .map((m) => `- ${m.content.trim().slice(0, 300)}`)
+      .join("\n");
+
+    daten = {
+      activities,
+      healthDays,
+      races,
+      memory,
+      // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
+      // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
+      garmin: (garminRow?.payload ?? null) as GarminSnapshot | null,
+      erweiterterPlan,
+      adherence,
+      mealsToday,
+      weather,
+      lastCoachLines,
+    };
+  } catch (err) {
+    await releaseMorningBriefing(userId, previousSentDate);
+    return {
+      ok: false,
+      error: `Daten für das Briefing nicht ladbar: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+
+  const { activities, healthDays, races, memory, garmin, adherence, mealsToday, weather, lastCoachLines } = daten;
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } =
+    daten.erweiterterPlan;
 
   // ── DECISION ENGINE ──────────────────────────────────────────────────────
   // Die Befunde werden VOR dem Modellaufruf gerechnet (kostenlos) und als
@@ -270,10 +327,25 @@ export async function sendMorningBriefing(
   } catch (err) {
     console.error(`Morgen-Briefing: Speichern im Verlauf fehlgeschlagen für ${userId}:`, err);
   }
+  // ZUSTELLUNG — und ihr Ergebnis zaehlt.
+  //
+  // Vorher wurde ein Fehler hier nur geloggt, der Tag galt trotzdem als
+  // erledigt und es wurde sogar eine Erfolgszeile ins Protokoll geschrieben.
+  // Bei einem blockierten oder umgezogenen Telegram-Bot heisst das: der Athlet
+  // bekommt nie wieder eine Morgennachricht, und JEDE Anzeige behauptet, sie
+  // sei verschickt worden — die Fehlersuche startet dann garantiert an der
+  // falschen Stelle.
+  //
+  // Der Text bleibt in coach_messages und ist im Web-Chat sichtbar; der Tag
+  // wird deshalb NICHT freigegeben (sonst erzeugte der naechste Lauf eine
+  // zweite Nachricht). Der Fehlschlag wird stattdessen ehrlich zurueckgemeldet
+  // und landet damit in der Spur auf /admin.
+  let zustellFehler: string | null = null;
   try {
     if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), text);
     if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, text);
   } catch (err) {
+    zustellFehler = err instanceof Error ? err.message : String(err);
     console.error(`Morgen-Briefing: Zustellung fehlgeschlagen für ${userId}:`, err);
   }
   // Protokoll-Zeile zusätzlich zum Claim über morningBriefingLastSentDate:
@@ -281,10 +353,19 @@ export async function sendMorningBriefing(
   // nicht messbar, an welchen Tagen ein Briefing tatsächlich rausging (die
   // Zuverlässigkeits-Analyse musste die Sendungen aus coach_messages
   // rekonstruieren). Best-effort, rein fürs Protokoll.
-  try {
-    await claimNotification(userId, "morning", todayIso);
-  } catch {
-    // nur Protokoll — nie ein Grund, den Erfolg zurückzunehmen
+  // Protokoll-Zeile NUR bei tatsaechlicher Zustellung: sonst behauptet das
+  // Versandprotokoll einen Versand, den es nie gab — und genau solche Zeilen
+  // wurden bei der Ursachensuche als Beweis herangezogen.
+  if (!zustellFehler) {
+    try {
+      await claimNotification(userId, "morning", todayIso);
+    } catch {
+      // nur Protokoll — nie ein Grund, den Erfolg zurückzunehmen
+    }
+  }
+
+  if (zustellFehler) {
+    return { ok: false, error: `Text erstellt, aber Zustellung fehlgeschlagen: ${zustellFehler}` };
   }
   return { ok: true, sent: true };
 }

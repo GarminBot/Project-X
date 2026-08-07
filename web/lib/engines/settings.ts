@@ -42,6 +42,16 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   // Fruehstarter-Ausnahme (vor wakeFruehestensStunde) nur, wenn mindestens
   // so viele Stunden geschlafen wurde — schliesst naechtliches Kurz-Aufwachen aus.
   wakeMinSchlafFruehstart: 5,
+  // OBERGRENZE des Morgenfensters, in Stunden ab dem Zeitpunkt, ab dem gesendet
+  // werden duerfte (Wunschzeit bzw. Nachtende).
+  //
+  // Warum das noetig wurde: die Zeitpruefung war bis hierher NUR eine
+  // Untergrenze. War die Wunschzeit einmal ueberschritten, galt sie den ganzen
+  // Tag — in Produktion belegt durch eine "Morgennachricht" um 22:07 Uhr bei
+  // eingestellten 07:00 und eine um 12:54. Eine Morgennachricht am Abend ist
+  // schlechter als gar keine: sie ist inhaltlich falsch (sie plant den Tag, der
+  // vorbei ist) und untergraebt das Vertrauen in alle anderen Nachrichten.
+  wakeFensterStunden: 4,
   // 1 = Werkzeuge erst bei Bedarf laden (spart ~4'000 Tokens pro Nachricht),
   // 0 = alle Definitionen immer mitschicken.
   werkzeugeNachladen: 1,
@@ -122,6 +132,11 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
   wakeMinSchlafFruehstart: {
     label: "Frühstart erst ab Schlafdauer",
     hilfe: "Die Frühstarter-Ausnahme (Nachricht vor der normalen Untergrenze) greift nur, wenn mindestens so viele Stunden geschlafen wurde.",
+    einheit: "h",
+  },
+  wakeFensterStunden: {
+    label: "Morgenfenster schliesst nach",
+    hilfe: "Stunden ab dem frühestmöglichen Sendezeitpunkt (Wunschzeit bzw. Nachtende). Danach kommt heute keine Morgennachricht mehr — eine solche um 22 Uhr ist schlechter als gar keine, weil sie einen Tag plant, der vorbei ist.",
     einheit: "h",
   },
   werkzeugeNachladen: {

@@ -19,6 +19,7 @@ import {
 } from "@/db/schema";
 import type {
   CoachTurnLog,
+  ProactiveRunLog,
   GarminActivityDetail,
   NutritionTargets,
   PerformanceSettings,
@@ -400,6 +401,28 @@ export async function recordCoachTurn(userId: string, log: CoachTurnLog): Promis
   } catch (err) {
     console.error(`recordCoachTurn fehlgeschlagen für User ${userId}:`, err);
   }
+}
+
+/**
+ * Schreibt das Protokoll des letzten Hintergrund-Laufs. Darf NIE werfen — eine
+ * Diagnose-Notiz darf den Lauf nicht gefährden.
+ */
+export async function recordProactiveRun(userId: string, log: ProactiveRunLog): Promise<void> {
+  try {
+    await db.update(athleteProfiles).set({ proactiveLastRun: log }).where(eq(athleteProfiles.userId, userId));
+  } catch (err) {
+    console.error(`recordProactiveRun fehlgeschlagen für User ${userId}:`, err);
+  }
+}
+
+/** Protokoll des letzten Hintergrund-Laufs — für die Engine-Ansicht. */
+export async function getProactiveRun(userId: string): Promise<ProactiveRunLog | null> {
+  const [row] = await db
+    .select({ log: athleteProfiles.proactiveLastRun })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  return row?.log ?? null;
 }
 
 /** Kurzprotokoll des letzten Chat-Durchlaufs — für die Engine-Ansicht. */

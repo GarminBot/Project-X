@@ -75,6 +75,8 @@ export function pruefeAufwachen(params: {
   nachtSchutzStunde?: number;
   /** Frühstarter-Ausnahme nur, wenn mindestens so viele Stunden geschlafen. */
   minSchlafFruehstart?: number;
+  /** Wie lange das Morgenfenster ab dem frühestmöglichen Zeitpunkt offen bleibt. */
+  fensterStunden?: number;
 }): WakeCheck {
   const { sleepHours, sleepStatus, vorher, todayIso, aktuelleStunde, wunschStunde, schlafSignalMoeglich } = params;
   const GEDULD_STUNDEN = params.geduldStunden ?? 3;
@@ -83,6 +85,7 @@ export function pruefeAufwachen(params: {
   const WACH_MINUTEN = params.wachMinuten ?? 20;
   const NACHT_SCHUTZ_STUNDE = params.nachtSchutzStunde ?? 4;
   const MIN_SCHLAF_FRUEHSTART = params.minSchlafFruehstart ?? 5;
+  const FENSTER_STUNDEN = params.fensterStunden ?? 4;
   const jetzt = params.jetzt ?? new Date();
   const jetztMin = aktuelleStunde * 60 + (params.aktuelleMinute ?? 0);
 
@@ -112,11 +115,28 @@ export function pruefeAufwachen(params: {
     Number.isFinite(endeMs) && sleepHours != null ? Math.max(0, (jetzt.getTime() - endeMs) / 60_000) : null;
 
   const geraetSagtVorlaeufig = Boolean(sleepStatus && /TENTATIVE|PENDING/i.test(sleepStatus));
+  // Das Gerät sagt AUSDRÜCKLICH, dass die Nacht fertig gewertet ist
+  // (Garmin "enhanced_confirmed_final", WHOOP "SCORED"). Das ist eine echte
+  // Aussage — und sie ist verlässlicher als jede Stabilitäts-Schätzung von uns.
+  const geraetSagtFinal = Boolean(sleepStatus && /FINAL|CONFIRMED|SCORED|COMPLETE/i.test(sleepStatus));
   const stabilSeit = vorher?.seenAt && !wertGeaendert ? (jetzt.getTime() - Date.parse(vorher.seenAt)) / 60_000 : 0;
-  // "Nacht abgeschlossen": Gerät sagt final UND der Wert bewegt sich nicht
-  // mehr. Mit bekanntem Nachtende zählt zusätzlich die echte Wach-Dauer;
-  // ohne bleibt die Stabilitätsdauer die Näherung dafür.
-  const nachtFertig = sleepHours != null && !geraetSagtVorlaeufig && !wertGeaendert && stabilSeit >= STABIL_AB_MINUTEN;
+  // "Nacht abgeschlossen" — zwei Wege dorthin:
+  //
+  //  1. Das Gerät sagt es selbst (geraetSagtFinal). Dann ist keine
+  //     Beobachtungszeit nötig.
+  //  2. Sonst die Näherung: der Wert bewegt sich seit STABIL_AB_MINUTEN nicht.
+  //
+  // Warum Weg 1 dazukam: die Stabilitätsprüfung allein konnte beim ERSTEN Lauf
+  // eines Tages NIE erfüllt sein (`wertGeaendert` ist dann zwangsläufig wahr,
+  // `stabilSeit` also 0). Es brauchte drei Durchläufe — erster Lauf beobachtet,
+  // zweiter wartet auf die 12 Minuten, erst der dritte darf senden. Bei einem
+  // 10-Minuten-Takt sind das 20-30 Minuten Verzug, jeden Tag, obwohl Garmin die
+  // Nacht längst als final gemeldet hat. Genau das erklärt die beobachteten
+  // Sendezeiten um 09:01 statt kurz nach dem Aufwachen.
+  const nachtFertig =
+    sleepHours != null &&
+    !geraetSagtVorlaeufig &&
+    (geraetSagtFinal || (!wertGeaendert && stabilSeit >= STABIL_AB_MINUTEN));
   const langGenugWach = wachSeitMin != null ? wachSeitMin >= WACH_MINUTEN : stabilSeit >= WACH_MINUTEN;
 
   // ── Regel 1: nie vor der Wunschzeit / Untergrenze ────────────────────────
@@ -155,6 +175,33 @@ export function pruefeAufwachen(params: {
     };
   }
 
+  // ── Regel 1b: das Morgenfenster schliesst auch wieder ────────────────────
+  //
+  // Bis hierher war die Zeitpruefung NUR eine Untergrenze — war sie einmal
+  // ueberschritten, galt sie den ganzen Tag. In Produktion belegt: eine
+  // "Morgennachricht" um 22:07 Uhr bei eingestellten 07:00, eine weitere um
+  // 12:54. Das ist kein Randfall, sondern die zwangslaeufige Folge davon, dass
+  // ein frueher Versuch scheitert und ein spaeterer dann durchgeht.
+  //
+  // Der Fensterstart ist der spaetere von Untergrenze und Nachtende: wer bis
+  // 10:40 schlaeft, soll seine Nachricht danach noch bekommen, nicht "zu spaet"
+  // hoeren, weil die Untergrenze um 07:00 lag.
+  const endeMinHeute =
+    Number.isFinite(endeMs) && new Date(endeMs).toDateString() === jetzt.toDateString()
+      ? new Date(endeMs).getHours() * 60 + new Date(endeMs).getMinutes()
+      : null;
+  const fensterStart = Math.max(untergrenzeMin, endeMinHeute ?? 0);
+  const fensterEnde = fensterStart + FENSTER_STUNDEN * 60;
+  if (jetztMin > fensterEnde) {
+    const hh = String(Math.floor(fensterEnde / 60) % 24).padStart(2, "0");
+    const mm = String(fensterEnde % 60).padStart(2, "0");
+    return {
+      bereit: false,
+      grund: `Morgenfenster ist zu (seit ${hh}:${mm}) — heute keine Morgennachricht mehr. Eine solche am Nachmittag oder Abend plant einen Tag, der vorbei ist.`,
+      neuerZustand,
+    };
+  }
+
   // Geräte ohne Schlafaufzeichnung: die Uhrzeit ist das einzige Kriterium.
   if (!schlafSignalMoeglich) {
     return { bereit: true, grund: "Kein schlaffähiges Gerät — Uhrzeit entscheidet.", neuerZustand };
@@ -179,7 +226,10 @@ export function pruefeAufwachen(params: {
         };
   }
 
-  if (wertGeaendert) {
+  // `wertGeaendert` ist beim ERSTEN Lauf eines Tages zwangsläufig wahr — der
+  // Wert hat sich nicht bewegt, wir haben ihn nur zum ersten Mal gesehen. Sagt
+  // das Gerät die Nacht als final, ist das kein Grund zu warten.
+  if (wertGeaendert && !geraetSagtFinal) {
     return geduldAbgelaufen
       ? { bereit: true, grund: "Schlafwert noch in Bewegung, aber Wartezeit abgelaufen.", neuerZustand }
       : {
@@ -189,7 +239,10 @@ export function pruefeAufwachen(params: {
         };
   }
 
-  if (stabilSeit < STABIL_AB_MINUTEN && !geduldAbgelaufen) {
+  // Die Stabilitätsdauer ist nur eine NÄHERUNG für "die Nacht ist fertig
+  // gewertet". Sagt das Gerät das selbst, braucht es die Näherung nicht —
+  // sonst wartet der erste Lauf eines Tages zwangsläufig (stabilSeit = 0).
+  if (!geraetSagtFinal && stabilSeit < STABIL_AB_MINUTEN && !geduldAbgelaufen) {
     return {
       bereit: false,
       grund: `Schlafwert ${sleepHours} h ist erst seit ${Math.round(stabilSeit)} Min unverändert (nötig: ${STABIL_AB_MINUTEN}).`,

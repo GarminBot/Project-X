@@ -1320,6 +1320,32 @@ export function renderGarminAktuell(snap: GarminSnapshot | null): string {
     const kurz = snap.readinessFeedback.trim().slice(0, 160);
     teile.push(`Garmin dazu: ${kurz}`);
   }
+
+  // TAGESZAEHLER — gehoeren hierher und nicht in den gecachten Block.
+  //
+  // Sie wuchsen ueber den Tag und haetten im Prompt-Prefix bei jeder Nachricht
+  // den Cache entwertet. Die Loesung war bis hierher, sie im Chat GANZ
+  // wegzulassen (ohneTageszaehler) — damit konnte der Coach eine einfache
+  // Frage nicht beantworten, die auf dem Dashboard danebenstand:
+  // "wieviele Schritte habe ich heute gemacht?" (real gemeldet, 20'613
+  // Schritte standen im Schnappschuss). Ein Coach, der die Alltagsbelastung
+  // nicht kennt, kann eine Trainingsempfehlung auch nicht begruenden.
+  //
+  // Im fluechtigen Block kosten sie ein paar Tokens pro Nachricht und
+  // entwerten nichts.
+  const zaehler: string[] = [];
+  if (snap.steps != null) zaehler.push(`${snap.steps} Schritte`);
+  if (snap.intensityMinutes != null) zaehler.push(`${snap.intensityMinutes} Intensitaetsminuten`);
+  if (snap.averageStress != null) zaehler.push(`Stress ${snap.averageStress}`);
+  if (snap.hydrationMl != null) {
+    const ziel = snap.hydrationZielMl != null ? ` von ${Math.round(snap.hydrationZielMl)}` : "";
+    zaehler.push(`getrunken ${Math.round(snap.hydrationMl)}${ziel} ml`);
+  }
+  // ZWISCHENSTAND ausdruecklich benannt: ohne das liest ein Modell "80
+  // Schritte" als abgeschlossenen Tag und schliesst auf einen Ruhetag,
+  // obwohl es 09:00 Uhr ist.
+  if (zaehler.length) teile.push(`bisher heute (Zwischenstand) ${zaehler.join(", ")}`);
+
   return teile.length ? `Laut Garmin gerade: ${teile.join(", ")}` : "";
 }
 
