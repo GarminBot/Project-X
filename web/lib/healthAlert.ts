@@ -11,9 +11,8 @@ import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
-import { addCoachMessage, claimNotification, getConnection, getHealthMetrics, releaseNotification } from "./repo";
-import { sendMessage as sendTelegramMessage } from "./telegram";
-import { sendWhatsAppMessage } from "./whatsapp";
+import { addCoachMessage, claimNotification, getHealthMetrics, releaseNotification } from "./repo";
+import { zustellen, zustellwege } from "./deliver";
 
 export type AlertResult =
   | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" }
@@ -57,8 +56,12 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   const tag = alarme[0]?.key.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? new Date().toISOString().slice(0, 10);
   const schluessel = `tag-${tag}`;
 
-  const [telegramConn, whatsappConn] = await Promise.all([getConnection(userId, "telegram"), getConnection(userId, "whatsapp")]);
-  if (!telegramConn?.externalId && !whatsappConn?.externalId) return { sent: false, grund: "kein-messenger" };
+  // Vor dem Modellaufruf: kann die Nachricht ueberhaupt jemanden erreichen?
+  // Ein verknuepfter Messenger ohne serverseitigen Token kann es nicht — und
+  // ohne diese Pruefung wuerde bei jedem Tick ein Aufruf bezahlt, den niemand
+  // je zu sehen bekommt.
+  const wege = await zustellwege(userId);
+  if (!wege.moeglich) return { sent: false, grund: "kein-messenger" };
   if (!process.env.ANTHROPIC_API_KEY) return { sent: false, grund: "kein-key" };
 
   // Reservierung in der DATENBANK, nicht im Prozessspeicher.
@@ -159,12 +162,10 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     } catch (err) {
       console.error(`Alarm-Nachricht: Speichern fehlgeschlagen für ${userId}:`, err);
     }
-    try {
-      if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), text);
-      if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, text);
-    } catch (err) {
-      console.error(`Alarm-Nachricht: Zustellung fehlgeschlagen für ${userId}:`, err);
-    }
+    // Wirft nie und wiederholt bis zu dreimal — der Modellaufruf ist bezahlt
+    // und die Reservierung steht, ein einzelner Netz-Aussetzer duerfte die
+    // Nachricht sonst endgueltig verlieren.
+    await zustellen(wege, text, `Alarm-Nachricht ${userId}`);
     return { sent: true, alerts: alarme };
   } catch (err) {
     await releaseNotification(userId, "alert", schluessel);

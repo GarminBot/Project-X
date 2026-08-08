@@ -11,6 +11,7 @@
 // (Plan, Framework-Fueling-Abschnitte, bisherige Trainingslast) — dieselbe
 // Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
 
+import { zustellen, zustellwege } from "./deliver";
 import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
 import { entscheideErnaehrung } from "./engines/decision";
@@ -23,16 +24,13 @@ import {
   addCoachMessage,
   getActivities,
   getAthleteProfile,
-  getConnection,
   getHealthMetrics,
   getMealsForDay,
   getMemoryEntries,
   getRaces,
   getLatestGarminSnapshot,
 } from "./repo";
-import { sendMessage as sendTelegramMessage } from "./telegram";
 import { todayRangeZurich } from "./time";
-import { sendWhatsAppMessage } from "./whatsapp";
 
 const SUFFICIENCY_SCHEMA = {
   type: "object",
@@ -79,12 +77,9 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // gegessen"-Nachricht bekommen — das wäre eine unbelegte Unterstellung.
   if (meals.length === 0) return { gesendet: false, grund: "Heute noch keine Mahlzeit erfasst", bezahlt: false };
 
-  const [telegramConn, whatsappConn] = await Promise.all([
-    getConnection(userId, "telegram"),
-    getConnection(userId, "whatsapp"),
-  ]);
-  if (!telegramConn?.externalId && !whatsappConn?.externalId)
-    return { gesendet: false, grund: "Kein Messenger verbunden", bezahlt: false };
+  // Vor dem Modellaufruf: erreicht die Nachricht ueberhaupt jemanden?
+  const wege = await zustellwege(userId);
+  if (!wege.moeglich) return { gesendet: false, grund: wege.grund ?? "Zustellung nicht möglich", bezahlt: false };
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
@@ -191,12 +186,11 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // markNutritionCheckSent und derselbe Check wird noch stündlich bis
   // Tagesende erneut abgerechnet (dieselbe Fehlerklasse wie in
   // lib/sync.ts sendPostWorkoutFeedback, dort mit deutlich grösserem Schaden).
+  await zustellen(wege, message, `Nährstoff-Check ${userId}`);
   try {
-    if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), message);
-    if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, message);
     await addCoachMessage(userId, "assistant", message);
   } catch (err) {
-    console.error(`Nährstoff-Check: Zustellung fehlgeschlagen für ${userId}:`, err);
+    console.error(`Nährstoff-Check: Speichern im Chatverlauf fehlgeschlagen für ${userId}:`, err);
   }
   return { gesendet: true, grund: "Hinweis verschickt", bezahlt: true };
 }

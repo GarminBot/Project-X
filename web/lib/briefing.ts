@@ -17,6 +17,7 @@
 import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende } from "./coach";
+import { zustellen, zustellwege } from "./deliver";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { entscheideTageslage } from "./engines/decision";
@@ -28,7 +29,6 @@ import {
   getActivities,
   getAthleteProfile,
   getCoachMessages,
-  getConnection,
   getHealthMetrics,
   getMealsForDay,
   getMemoryEntries,
@@ -37,9 +37,7 @@ import {
   getLatestGarminSnapshot,
 } from "./repo";
 import { currentTimeIn, todayRangeZurich, zeitzoneOderZurich } from "./time";
-import { sendMessage as sendTelegramMessage } from "./telegram";
 import { getWeather, weatherToText } from "./weather";
-import { sendWhatsAppMessage } from "./whatsapp";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -82,25 +80,10 @@ export async function sendMorningBriefing(
 ): Promise<BriefingResult> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
 
-  const [telegramConn, whatsappConn] = await Promise.all([getConnection(userId, "telegram"), getConnection(userId, "whatsapp")]);
-  if (!telegramConn?.externalId && !whatsappConn?.externalId) {
-    return { ok: false, error: "Kein Messenger verbunden." };
-  }
-  // Der Kanal ist zwar VERBUNDEN, aber ohne Bot-Token auf Serverseite kann
-  // nichts zugestellt werden — und das steht vor dem Modellaufruf fest.
-  // Ohne diese Pruefung wuerde ein fehlender Token jeden Tick eine bezahlte
-  // Nachricht erzeugen, die niemand je bekommt.
-  const telegramMoeglich = Boolean(telegramConn?.externalId && process.env.TELEGRAM_BOT_TOKEN);
-  const whatsappMoeglich = Boolean(
-    whatsappConn?.externalId && process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID,
-  );
-  if (!telegramMoeglich && !whatsappMoeglich) {
-    return {
-      ok: false,
-      error:
-        "Messenger verbunden, aber serverseitig nicht konfiguriert (TELEGRAM_BOT_TOKEN bzw. WHATSAPP_TOKEN/PHONE_NUMBER_ID fehlen) — es wurde kein Modellaufruf gemacht.",
-    };
-  }
+  // Vor dem Modellaufruf klaeren, ob ueberhaupt jemand die Nachricht bekommen
+  // kann — ein verbundener Messenger ist nicht dasselbe wie ein konfigurierter.
+  const wege = await zustellwege(userId);
+  if (!wege.moeglich) return { ok: false, error: wege.grund ?? "Zustellung nicht möglich." };
 
   const profile = await getAthleteProfile(userId);
   if (!(await claimMorningBriefing(userId, todayIso))) {
@@ -360,30 +343,17 @@ export async function sendMorningBriefing(
   // den Tag TROTZDEM verbrauchen — aber ohne Erfolgszeile im Protokoll und mit
   // ehrlichem Fehler in der Rueckgabe. Der Text steht im Verlauf und ist im
   // Web-Chat sichtbar; der Fehlschlag steht im Klartext auf /admin.
-  const ZUSTELL_VERSUCHE = 3;
-  let zustellFehler: string | null = null;
-  for (let versuch = 1; versuch <= ZUSTELL_VERSUCHE; versuch++) {
-    try {
-      if (telegramMoeglich) await sendTelegramMessage(Number(telegramConn!.externalId), text);
-      if (whatsappMoeglich) await sendWhatsAppMessage(whatsappConn!.externalId!, text);
-      zustellFehler = null;
-      break;
-    } catch (err) {
-      zustellFehler = err instanceof Error ? err.message : String(err);
-      console.error(`Morgen-Briefing: Zustellung ${versuch}/${ZUSTELL_VERSUCHE} fehlgeschlagen für ${userId}:`, err);
-      if (versuch < ZUSTELL_VERSUCHE) await new Promise((r) => setTimeout(r, 400 * versuch));
-    }
-  }
+  const zustellung = await zustellen(wege, text, `Morgen-Briefing ${userId}`);
 
   // Der Tag ist in JEDEM Fall verbraucht — der Modellaufruf ist bezahlt, ein
   // zweiter Versuch wuerde ihn erneut kosten.
   await confirmMorningBriefingSent(userId, todayIso);
 
-  if (zustellFehler) {
+  if (!zustellung.ok) {
     // KEINE Protokollzeile: sonst behauptet das Versandprotokoll einen Versand,
     // den es nie gab — und genau solche Zeilen wurden bei der Ursachensuche
     // schon einmal als Beweis herangezogen.
-    return { ok: false, error: `Text erstellt, aber Zustellung fehlgeschlagen: ${zustellFehler}` };
+    return { ok: false, error: `Text erstellt, aber Zustellung fehlgeschlagen: ${zustellung.fehler}` };
   }
 
   try {

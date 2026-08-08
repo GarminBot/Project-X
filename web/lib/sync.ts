@@ -10,6 +10,7 @@
 // offizielle OAuth2/PKCE-Verfahren (lib/garmin.ts) bleibt ungenutzt liegen,
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
+import { zustellen, zustellwege } from "./deliver";
 import type { GarminSnapshot } from "./garminMetrics";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
@@ -655,6 +656,16 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   const uncoached = await getUncoachedRecentActivities(userId, 2);
   if (uncoached.length === 0) return;
 
+  // Vor dem Modellaufruf klaeren, ob die Rueckmeldung ueberhaupt jemanden
+  // erreichen kann. Hier waere das besonders teuer: der Cron kommt alle 10
+  // Minuten vorbei und schaut zwei Tage zurueck — ein fehlender Bot-Token
+  // wuerde also dieselbe Aktivitaet bis zu ~290 Mal bezahlen lassen.
+  const wege = await zustellwege(userId);
+  if (!wege.moeglich) {
+    console.warn(`Post-Workout für ${userId} übersprungen: ${wege.grund}`);
+    return;
+  }
+
   const [
     { buildAthleteContext, coachSystemBlocks, COACH_PROACTIVE_MODEL },
     { default: Anthropic },
@@ -895,7 +906,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       console.error(`Post-Workout-Feedback: Speichern im Chatverlauf fehlgeschlagen für ${primary.id}:`, err);
     }
 
-    await zustellen(userId, feedback);
+    await zustellen(wege, feedback, `Post-Workout ${userId}`);
     mitModell++;
   }
 
@@ -906,18 +917,3 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   }
 }
 
-/** Zustellung an alle verbundenen Messenger. Wirft nie. */
-async function zustellen(userId: string, text: string): Promise<void> {
-  try {
-    const [telegramConn, whatsappConn] = await Promise.all([
-      getConnection(userId, "telegram"),
-      getConnection(userId, "whatsapp"),
-    ]);
-    const telegram = await import("./telegram");
-    const whatsapp = await import("./whatsapp");
-    if (telegramConn?.externalId) await telegram.sendMessage(Number(telegramConn.externalId), text);
-    if (whatsappConn?.externalId) await whatsapp.sendWhatsAppMessage(whatsappConn.externalId, text);
-  } catch (err) {
-    console.error(`Zustellung fehlgeschlagen für ${userId}:`, err);
-  }
-}
