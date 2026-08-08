@@ -568,7 +568,23 @@ export function buildAthleteContext(params: {
   // Block sah der Coach ausschliesslich die Zukunft und konnte deshalb nicht
   // bemerken, dass eine Einheit ausgefallen ist - er plante munter weiter, als
   // waere alles absolviert worden.
-  adherence?: { date: string; day: string; planned: string; outcome: string; actual: string | null }[];
+  adherence?: {
+    date: string;
+    day: string;
+    planned: string;
+    outcome: string;
+    actual: string | null;
+    /**
+     * Der Grund, den der Athlet selbst genannt hat ("war krank").
+     *
+     * Fehlte hier im Typ — und weil TypeScript strukturell prueft, fiel er
+     * lautlos weg, obwohl getPlanAdherence ihn liefert. Der Athlet sagte "den
+     * Longrun habe ich ausfallen lassen, ich war krank", der Coach speicherte
+     * es brav, und am naechsten Tag stand im Kontext nur noch "ausgefallen" —
+     * woraufhin er nach dem Grund fragte, den er schon kannte.
+     */
+    note?: string | null;
+  }[];
   weather?: string;
   // Kompaktmodus für den häufigen, teuren Pfad (Chat): verdichtetes
   // Bot-Gehirn statt vollem Gedächtnis, gekürzte Trainings-/Gesundheitsdaten.
@@ -704,10 +720,23 @@ export function buildAthleteContext(params: {
   // "wie sieht die Woche aus" reichen die Titel, und für alles Weitere steht
   // der vollständige Plan auf /plan. Bei der Plan-Erstellung (compact=false)
   // geht weiterhin alles mit.
+  // Uhr-Status: liegt im Plan-Objekt, wurde aber nie gerendert. Der Coach hat
+  // ein Werkzeug zum Pushen, konnte aber "ist das Intervalltraining morgen
+  // schon auf meiner Uhr?" nicht beantworten — und beim Pushen nicht wissen,
+  // ob es noetig ist. Nur die Faelle nennen, die etwas aussagen: "keine
+  // Angabe" ist der Normalfall und kostet nur Tokens.
+  const uhr = (p: PlanDay) =>
+    p.watchStatus === "pushed"
+      ? " [auf der Uhr]"
+      : p.watchStatus === "pending_approval"
+        ? " [bereit fuer die Uhr, noch nicht gepusht]"
+        : p.watchStatus === "push_failed"
+          ? ` [Uhr-Push fehlgeschlagen${p.watchPushError ? `: ${p.watchPushError.slice(0, 80)}` : ""}]`
+          : "";
   const planZeile = (p: PlanDay, kurz: boolean) =>
     kurz
-      ? `- ${p.date} (${p.day}): ${p.title}`
-      : `- ${p.date} (${p.day}): ${p.title} [${p.status}] — ${p.detail}`;
+      ? `- ${p.date} (${p.day}): ${p.title}${uhr(p)}`
+      : `- ${p.date} (${p.day}): ${p.title} [${p.status}]${uhr(p)} — ${p.detail}`;
   const planText =
     plan.length > 0
       ? plan.map((p, i) => planZeile(p, Boolean(compact) && i >= 2)).join("\n")
@@ -929,7 +958,7 @@ ${
     ? `${adherence
         .map(
           (a) =>
-            `- ${a.date} (${a.day}): geplant "${a.planned}" -> ${a.outcome}${a.actual ? ` (${a.actual})` : ""}`,
+            `- ${a.date} (${a.day}): geplant "${a.planned}" -> ${a.outcome}${a.actual ? ` (${a.actual})` : ""}${a.note ? ` — Grund laut Athlet: ${a.note}` : ""}`,
         )
         .join("\n")}`
     : "Noch keine vergangenen Planeintraege zum Vergleichen."

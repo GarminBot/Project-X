@@ -403,7 +403,44 @@ export type PlanRegenerationResult = { ok: true } | { ok: false; error: string }
 // im Chat entscheidet, den Plan anzupassen (app/api/coach/route.ts,
 // lib/chatbot.ts, über das update_training_plan-Tool). So bestimmt die KI
 // die Planung, nicht nur eine feste Sport/Level-Formel.
+/**
+ * Laufende Neuplanungen pro Athlet — Schutz gegen zwei gleichzeitige Laeufe.
+ *
+ * Die Neuplanung ist der teuerste und folgenreichste Vorgang im ganzen System:
+ * sie ersetzt den GESAMTEN Zeitraum ab heute (Delete-all-then-insert). Zwei
+ * gleichzeitige Laeufe — etwa das Chat-Werkzeug und der plan-review-Cron im
+ * selben Moment — koennen sich gegenseitig ueberschreiben; im ungluecklichsten
+ * Fall loescht der zweite Lauf die Zeilen des ersten, waehrend der noch
+ * schreibt, und /plan faellt kommentarlos auf den generierten Standardplan
+ * zurueck.
+ *
+ * Bewusst ein Set im Prozessspeicher und KEINE Datenbank-Reservierung: die
+ * Neuplanung laeuft ueber eine eigene interne Route (dispatchInternal), also
+ * genau EINE Invocation pro Anstoss. Der realistische Kollisionsfall ist
+ * "zweimal dieselbe Invocation angestossen", und den faengt das hier ab. Eine
+ * DB-Reservierung mit Frist waere die vollstaendigere Loesung, brauchte aber
+ * eine weitere Spalte fuer einen Fall, der durch den eigenen Dispatch schon
+ * selten ist.
+ */
+const laufendeNeuplanungen = new Set<string>();
+
 export async function regeneratePlanFromFullContext(
+  userId: string,
+  source: string,
+  forcePush = false,
+): Promise<PlanRegenerationResult> {
+  if (laufendeNeuplanungen.has(userId)) {
+    return { ok: false, error: "Es läuft bereits eine Neuplanung für diesen Athleten." };
+  }
+  laufendeNeuplanungen.add(userId);
+  try {
+    return await neuplanungAusfuehren(userId, source, forcePush);
+  } finally {
+    laufendeNeuplanungen.delete(userId);
+  }
+}
+
+async function neuplanungAusfuehren(
   userId: string,
   source: string,
   forcePush = false,
