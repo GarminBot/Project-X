@@ -23,6 +23,7 @@ import { entscheideTageslage } from "./engines/decision";
 import {
   addCoachMessage,
   claimMorningBriefing,
+  confirmMorningBriefingSent,
   claimNotification,
   getActivities,
   getAthleteProfile,
@@ -87,7 +88,6 @@ export async function sendMorningBriefing(
   }
 
   const profile = await getAthleteProfile(userId);
-  const previousSentDate = profile.morningBriefingLastSentDate ?? null;
   if (!(await claimMorningBriefing(userId, todayIso))) {
     // Ein anderer Ausloeser war schneller — nicht doppelt schreiben.
     // sent:false ist wichtig: sonst meldet der Aufrufer "gesendet", obwohl
@@ -171,7 +171,7 @@ export async function sendMorningBriefing(
       lastCoachLines,
     };
   } catch (err) {
-    await releaseMorningBriefing(userId, previousSentDate);
+    await releaseMorningBriefing(userId);
     return {
       ok: false,
       error: `Daten für das Briefing nicht ladbar: ${err instanceof Error ? err.message : String(err)}`,
@@ -314,11 +314,11 @@ export async function sendMorningBriefing(
       if (response.stop_reason === "max_tokens" && text) text = kappeAmSatzende(text);
     }
   } catch (err) {
-    await releaseMorningBriefing(userId, previousSentDate);
+    await releaseMorningBriefing(userId);
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler beim Briefing-Aufruf." };
   }
   if (!text) {
-    await releaseMorningBriefing(userId, previousSentDate);
+    await releaseMorningBriefing(userId);
     return { ok: false, error: "Leere Antwort vom Modell." };
   }
 
@@ -356,16 +356,21 @@ export async function sendMorningBriefing(
   // Protokoll-Zeile NUR bei tatsaechlicher Zustellung: sonst behauptet das
   // Versandprotokoll einen Versand, den es nie gab — und genau solche Zeilen
   // wurden bei der Ursachensuche als Beweis herangezogen.
-  if (!zustellFehler) {
-    try {
-      await claimNotification(userId, "morning", todayIso);
-    } catch {
-      // nur Protokoll — nie ein Grund, den Erfolg zurückzunehmen
-    }
+  if (zustellFehler) {
+    // Reservierung freigeben: der naechste Tick im Morgenfenster soll es erneut
+    // versuchen. Der Text steht bereits im Verlauf und ist im Web-Chat sichtbar
+    // — bei einem erneuten Versuch entsteht ein neuer, aktuellerer.
+    await releaseMorningBriefing(userId);
+    return { ok: false, error: `Text erstellt, aber Zustellung fehlgeschlagen: ${zustellFehler}` };
   }
 
-  if (zustellFehler) {
-    return { ok: false, error: `Text erstellt, aber Zustellung fehlgeschlagen: ${zustellFehler}` };
+  // ERST JETZT gilt der Tag als erledigt — nach bestaetigter Zustellung, nicht
+  // schon beim Reservieren.
+  await confirmMorningBriefingSent(userId, todayIso);
+  try {
+    await claimNotification(userId, "morning", todayIso);
+  } catch {
+    // nur Protokoll — nie ein Grund, den Erfolg zurückzunehmen
   }
   return { ok: true, sent: true };
 }

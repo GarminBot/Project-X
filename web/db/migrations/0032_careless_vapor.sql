@@ -1,0 +1,1 @@
+ALTER TABLE "athlete_profiles" ADD COLUMN "morning_briefing_claimed_at" timestamp with time zone;

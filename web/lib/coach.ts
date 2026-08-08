@@ -617,10 +617,24 @@ export function buildAthleteContext(params: {
       })
     : null;
 
+  // ── EINE Einheit pro Training, nicht eine pro Quelle ─────────────────────
+  //
+  // Laedt Garmin automatisch zu Strava hoch, liegt DIESELBE Einheit zweimal in
+  // der Tabelle. Die Trainingslast weiter unten fuehrt sie seit jeher zusammen
+  // — die Aktivitaetsliste und die Wochensummen taten es NICHT. Ergebnis: auf
+  // die Frage "wie viele km bin ich diese Woche gelaufen?" nannte der Coach bis
+  // zum Doppelten dessen, was die Dashboard-Kachel zeigt, und dieselbe Einheit
+  // stand zweimal untereinander.
+  //
+  // Deshalb hier EINMAL zusammenfuehren und ueberall dieselbe Liste benutzen.
+  // mergeDuplicateActivities nimmt die Basis nach der Quellen-Reihenfolge des
+  // Athleten und ergaenzt fehlende Messwerte aus der Zweitquelle.
+  const einheiten = mergeDuplicateActivities(activities, profile.sourcePriority);
+
   const acts = compact
-    ? compactActivities(activities)
-    : activities.length > 0
-      ? activities
+    ? compactActivities(einheiten)
+    : einheiten.length > 0
+      ? einheiten
           .map(
             (a) =>
               `- ${a.date}: ${a.title} (${a.distanceKm} km, ${a.durationMin} Min, ${a.avgHr ? `Puls ${a.avgHr}, ` : ""}Quelle: ${a.source}${describeEffort(a)}) [id ${a.id}]`,
@@ -706,7 +720,11 @@ export function buildAthleteContext(params: {
   // weiter die Zeile mit Puls, also eine andere Trainingslast fuer dieselbe
   // Frage. mergeDuplicateActivities nimmt die Basis nach Prioritaet und
   // ergaenzt fehlende Messwerte aus der Zweitquelle — beides zusammen.
-  for (const einheit of mergeDuplicateActivities(activities, profile.sourcePriority)) {
+  // Dieselbe zusammengefuehrte Liste wie oben — nicht ein zweites Mal
+  // gruppieren: zwei Aufrufe koennten bei einer spaeteren Aenderung
+  // auseinanderlaufen, und dann wichen Wochensummen und Trainingslast
+  // voneinander ab, ohne dass es jemand bemerkt.
+  for (const einheit of einheiten) {
     const load = activityLoad(einheit, profile.performanceSettings);
     dailyLoadByDate.set(einheit.date, (dailyLoadByDate.get(einheit.date) ?? 0) + load);
   }

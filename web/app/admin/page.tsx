@@ -21,9 +21,9 @@ import {
   STANDARD_ENGINE_SETTINGS,
 } from "@/lib/engines/settings";
 import { deleteAthleteAction, resetEngineSettingsAction, saveEngineSettingsAction } from "@/lib/adminActions";
-import { getCoachTurn, getLatestGarminSnapshot, getRecentNotifications, listAthletes } from "@/lib/repo";
+import { getCoachTurn, getLatestGarminSnapshot, getProactiveRun, getRecentNotifications, listAthletes } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
-import { currentHourZurich, todayIsoZurich } from "@/lib/time";
+import { currentTimeZurich, todayIsoZurich } from "@/lib/time";
 import SubmitButton from "@/components/SubmitButton";
 import GarminKatalog from "@/components/GarminKatalog";
 import { GARMIN_KATALOG } from "@/lib/garminCatalog";
@@ -54,6 +54,19 @@ function rhrMethodenText(tage: { restingHr: number | null; restingHrMethod?: str
   };
   const teile = [...zaehler.entries()].map(([k, n]) => `${namen[k] ?? k}: ${n}`);
   return `${teile.join(", ")}${zaehler.size > 1 ? " — gemischt, der Vergleich nutzt nur die Gruppe von heute" : ""}`;
+}
+
+/**
+ * Alter eines Zeitstempels in Minuten.
+ *
+ * Bewusst eine eigene Funktion ausserhalb der Komponente: `Date.now()` direkt
+ * im Rumpf einer Server-Komponente ist laut React-Regeln unrein und wird vom
+ * Linter beanstandet — dieselbe Stelle gab es schon einmal auf /verbindungen.
+ */
+function alterInMinuten(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? Math.round((Date.now() - ms) / 60000) : null;
 }
 
 function Karte({ titel, unter, children }: { titel: string; unter?: string; children: React.ReactNode }) {
@@ -106,19 +119,43 @@ export default async function AdminPage({
   const tageslage = entscheideTageslage(state);
   const benachrichtigungen = await getRecentNotifications(gewaehlt.userId, 15);
   const letzterTurn = await getCoachTurn(gewaehlt.userId);
+  const letzterLauf = await getProactiveRun(gewaehlt.userId);
+  const laufAlterMin = alterInMinuten(letzterLauf?.at);
   const garminSnap = ((await getLatestGarminSnapshot(gewaehlt.userId))?.payload ?? null) as GarminSnapshot | null;
 
+  // ── EXAKT dieselben Parameter wie der echte Sender ───────────────────────
+  //
+  // Vorher fehlten hier sleepEndAt, aktuelleMinute, wunschMinute und vier
+  // Schwellen. Diese Seite ist die einzige, die erklaeren soll, warum keine
+  // Morgennachricht kam — und sie rechnete anders als lib/proactive.ts. Sie
+  // konnte also "Darf jetzt senden? ja" anzeigen, waehrend der Sender
+  // blockierte, und schickte die Fehlersuche in die falsche Richtung.
+  const heutigerTag = state.healthDays.find((h) => h.date === state.today);
+  const wunsch = state.profile.morningBriefingTime?.trim()
+    ? {
+        stunde: Number(state.profile.morningBriefingTime.split(":")[0]),
+        minute: Number(state.profile.morningBriefingTime.split(":")[1] ?? "0"),
+      }
+    : null;
+  const jetztZurich = currentTimeZurich();
   const wake = pruefeAufwachen({
-    sleepHours: state.healthDays.find((h) => h.date === state.today)?.sleepHours ?? null,
-    sleepStatus: state.healthDays.find((h) => h.date === state.today)?.sleepStatus ?? null,
+    sleepHours: heutigerTag?.sleepHours ?? null,
+    sleepStatus: heutigerTag?.sleepStatus ?? null,
+    sleepEndAt: heutigerTag?.sleepEndAt ?? null,
     vorher: state.profile.wakeState,
     todayIso: todayIsoZurich(),
-    aktuelleStunde: currentHourZurich(),
-    wunschStunde: Number(state.profile.morningBriefingTime?.split(":")[0]) || null,
+    aktuelleStunde: jetztZurich.hour,
+    aktuelleMinute: jetztZurich.minute,
+    wunschStunde: Number.isFinite(wunsch?.stunde) ? (wunsch?.stunde ?? null) : null,
+    wunschMinute: Number.isFinite(wunsch?.minute) ? (wunsch?.minute ?? 0) : 0,
     schlafSignalMoeglich: state.healthDays.some((h) => h.sleepHours != null),
     geduldStunden: cfg.wakeGeduldStunden,
     stabilMinuten: cfg.wakeStabilMinuten,
     fruehestensStunde: cfg.wakeFruehestensStunde,
+    wachMinuten: cfg.wakeWachMinuten,
+    nachtSchutzStunde: cfg.wakeNachtSchutzStunde,
+    minSchlafFruehstart: cfg.wakeMinSchlafFruehstart,
+    fensterStunden: cfg.wakeFensterStunden,
   });
 
   const memory = selectRelevantMemory(state.memory, frage ?? "", {
@@ -512,6 +549,55 @@ export default async function AdminPage({
       {/* Was EINE Athletennachricht tatsächlich ausgelöst hat. Ohne diese
           Karte war nur in der Anthropic-Console sichtbar, dass eine Frage
           mehrere Aufrufe erzeugt — und nicht, welcher davon woher kam. */}
+      {/* Der wichtigste Diagnose-Block: warum kam (k)eine ungefragte Nachricht.
+          Vorher stand die Antwort nur fluechtig im Speicher und war nach dem
+          Lauf weg — ein Ausfall der Morgennachricht liess sich nur durch einen
+          Widerspruch in zwei Tabellen erkennen, und das erst, wenn sich der
+          Athlet beschwerte. */}
+      <Karte
+        titel="Letzter Hintergrund-Lauf"
+        unter="Was die automatische Pruefung zuletzt getan hat — und wenn nichts, warum nicht."
+      >
+        {!letzterLauf ? (
+          <p className="text-sm text-zinc-500">
+            Noch kein Lauf protokolliert. Erscheint, sobald der Hintergrund-Cron oder ein Seitenaufruf die
+            Pruefung ausgeloest hat.
+          </p>
+        ) : (
+          (() => {
+            const l = letzterLauf;
+            const alterMin = laufAlterMin ?? 0;
+            return (
+              <>
+                <Zeile
+                  k="Zeitpunkt"
+                  v={`${new Date(l.at).toLocaleString("de-CH", { timeZone: "Europe/Zurich" })} (vor ${alterMin} Min)`}
+                  ton={alterMin <= 30 ? "gut" : alterMin <= 120 ? "warn" : "schlecht"}
+                />
+                <Zeile
+                  k="Morgennachricht"
+                  v={l.briefing}
+                  ton={l.briefing === "gesendet" || l.briefing === "schon-gesendet" ? "gut" : l.briefing === "fehler" ? "schlecht" : "warn"}
+                />
+                {l.briefingGrund && <Zeile k="→ Grund" v={l.briefingGrund} />}
+                <Zeile
+                  k="Gesundheits-Alarm"
+                  v={l.alarm}
+                  ton={l.alarm === "gesendet" || l.alarm === "kein-alarm" ? "gut" : "warn"}
+                />
+                <Zeile
+                  k="Ernaehrungs-Hinweis"
+                  v={l.ernaehrung}
+                  ton={l.ernaehrung === "gesendet" || l.ernaehrung === "schon-gesendet" ? "gut" : "warn"}
+                />
+                {l.ernaehrungGrund && <Zeile k="→ Grund" v={l.ernaehrungGrund} />}
+                <Zeile k="Nachhol-Sync gelaufen" v={l.synced ? "ja" : "nein (war aktuell genug)"} />
+              </>
+            );
+          })()
+        )}
+      </Karte>
+
       <Karte titel="Letzter Wortwechsel" unter="Was die letzte Nachricht dieses Athleten an Aufrufen und Tokens gekostet hat.">
         {!letzterTurn ? (
           <p className="text-sm text-zinc-500">Noch kein Wortwechsel protokolliert.</p>

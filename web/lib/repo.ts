@@ -264,32 +264,65 @@ export async function getRecentNotifications(userId: string, limit = 20) {
     .limit(limit);
 }
 
-// Reserviert das heutige Briefing in EINEM bedingten UPDATE — dieselbe
-// Absicht wie claimNotification oben, nur ueber das bestehende Datumsfeld.
+/**
+ * Reserviert das heutige Briefing in EINEM bedingten UPDATE — MIT FRIST.
+ *
+ * Warum nicht mehr ueber das Datumsfeld: dort war "reserviert" und "erledigt"
+ * derselbe Zustand. Ein harter Abbruch dazwischen (Vercel-Zeitdeckel) umgeht
+ * jedes catch und jedes finally, und der Tag blieb verbrannt — kein Retry, kein
+ * Fehlereintrag, von aussen ununterscheidbar von einem Erfolg. Genau dieser
+ * Zustand lag am 07.08. bei zwei von drei Konten vor.
+ *
+ * Jetzt zwei getrennte Felder: `claimedAt` haelt die LAUFENDE Reservierung
+ * (verfaellt nach CLAIM_TIMEOUT_MS), `lastSentDate` bestaetigt erst die
+ * tatsaechliche Zustellung. Ein Abbruch heilt sich damit nach 10 Minuten selbst,
+ * und der naechste Tick im Morgenfenster holt es nach.
+ */
 export async function claimMorningBriefing(userId: string, todayIso: string): Promise<boolean> {
-  const claimed = await db
+  const staleBefore = new Date(Date.now() - CLAIM_TIMEOUT_MS);
+  const rows = await db
     .update(athleteProfiles)
-    .set({ morningBriefingLastSentDate: todayIso })
-    .where(and(eq(athleteProfiles.userId, userId), ne(athleteProfiles.morningBriefingLastSentDate, todayIso)))
+    .set({ morningBriefingClaimedAt: new Date() })
+    .where(
+      and(
+        eq(athleteProfiles.userId, userId),
+        // Noch nicht erledigt. `ne(...)` ist in SQL bei NULL nicht wahr —
+        // deshalb der isNull-Zweig, sonst bekaeme ein neues Konto nie eines.
+        or(
+          isNull(athleteProfiles.morningBriefingLastSentDate),
+          ne(athleteProfiles.morningBriefingLastSentDate, todayIso),
+        ),
+        // Keine laufende (oder nur eine abgelaufene) Reservierung.
+        or(
+          isNull(athleteProfiles.morningBriefingClaimedAt),
+          lt(athleteProfiles.morningBriefingClaimedAt, staleBefore),
+        ),
+      ),
+    )
     .returning({ userId: athleteProfiles.userId });
-  if (claimed.length > 0) return true;
-  // ne(...) ist in SQL bei NULL nicht wahr — der allererste Versuch eines
-  // Kontos muss deshalb separat behandelt werden, sonst bekaeme ein neuer
-  // Tester nie ein Briefing.
-  const first = await db
-    .update(athleteProfiles)
-    .set({ morningBriefingLastSentDate: todayIso })
-    .where(and(eq(athleteProfiles.userId, userId), isNull(athleteProfiles.morningBriefingLastSentDate)))
-    .returning({ userId: athleteProfiles.userId });
-  return first.length > 0;
+  return rows.length > 0;
 }
 
-// Gibt die Reservierung zurueck, wenn die Erzeugung fehlschlug — sonst waere
-// der Tag verbraucht und der naechste Versuch kaeme erst morgen.
-export async function releaseMorningBriefing(userId: string, previous: string | null) {
+/**
+ * Bestaetigt die tatsaechliche Zustellung — erst hier gilt der Tag als erledigt.
+ * Die Reservierung wird dabei aufgehoben.
+ */
+export async function confirmMorningBriefingSent(userId: string, todayIso: string) {
   await db
     .update(athleteProfiles)
-    .set({ morningBriefingLastSentDate: previous })
+    .set({ morningBriefingLastSentDate: todayIso, morningBriefingClaimedAt: null })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
+/**
+ * Gibt die Reservierung sofort frei (Erzeugung oder Zustellung fehlgeschlagen),
+ * damit der naechste Tick es erneut versucht statt die Frist abzuwarten.
+ * `lastSentDate` wird NICHT angefasst — es wurde beim Claim gar nicht gesetzt.
+ */
+export async function releaseMorningBriefing(userId: string) {
+  await db
+    .update(athleteProfiles)
+    .set({ morningBriefingClaimedAt: null })
     .where(eq(athleteProfiles.userId, userId));
 }
 

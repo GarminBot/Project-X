@@ -87,6 +87,18 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // heute gesetzt, aber keine Zeile in sent_notifications) und fiel erst auf,
   // als der Athlet sich beschwerte, dass seit Tagen keine Morgennachricht kam.
   proactiveLastRun: jsonb("proactive_last_run").$type<ProactiveRunLog>(),
+  // Laufende Reservierung der heutigen Morgennachricht, MIT Frist.
+  //
+  // Vorher war die Reservierung das Datumsfeld selbst: gesetzt = verbraucht.
+  // Wird die Function danach hart abgeschossen (Vercel-Zeitdeckel), läuft
+  // KEIN catch und kein finally — der Tag blieb dauerhaft verbrannt, ohne
+  // Nachricht und ohne Fehlereintrag. Genau dieser Zustand war am 07.08. bei
+  // zwei von drei Konten in der Datenbank zu sehen.
+  //
+  // Mit einem Zeitstempel statt eines Flags gibt eine abgebrochene Reservierung
+  // sich nach CLAIM_TIMEOUT_MS von selbst wieder frei — dasselbe Muster, das
+  // activities.coach_note_claimed_at für die Post-Workout-Nachricht schon nutzt.
+  morningBriefingClaimedAt: timestamp("morning_briefing_claimed_at", { withTimezone: true }),
   // Für /analytics (Trainingslast-Engine, lib/trainingLoad.ts): FTP, LTHR pro
   // Sportart, Schwellenpace, optionale eigene Zonen-Obergrenzen (überstimmen
   // die %LTHR-abgeleiteten Zonen, wenn gesetzt). Als JSONB statt einzelner
@@ -194,6 +206,7 @@ export type ProactiveRunLog = {
   briefingGrund: string;
   alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
   ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet";
+  ernaehrungGrund?: string;
 };
 
 // Diagnose-Protokoll eines Chat-Durchlaufs (athleteProfiles.coachLastTurn).

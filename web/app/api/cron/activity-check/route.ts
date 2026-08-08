@@ -62,6 +62,22 @@ export async function GET(req: Request) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
     }
 
+    // SOFORT nach dem Sync, nicht erst am Schleifenende.
+    //
+    // Warum das ein echter Fehler war: runDueProactiveWork() unten prueft, ob
+    // der letzte Hintergrund-Lauf laenger als 25 Minuten her ist, und synct
+    // dann selbst nach. Wurde der Zeitstempel erst DANACH gesetzt, war die
+    // Bedingung beim ersten Tick nach jeder Cron-Luecke immer erfuellt — jeder
+    // Athlet wurde also ZWEIMAL synchronisiert, direkt vor dem Modellaufruf,
+    // in derselben 60-Sekunden-Invocation. Ausgerechnet nach einem Ausfall,
+    // wenn man aufholen will, war der Lauf damit am teuersten und brach am
+    // ehesten ab.
+    try {
+      await updateAthleteProfile(userId, { lastBackgroundCheckAt: new Date() });
+    } catch {
+      // Reine Anzeige-Information — darf den Sync nie scheitern lassen.
+    }
+
     // Alarmprüfung NICHT mehr direkt hier — sie läuft über
     // runDueProactiveWork (lib/proactive.ts), damit sie derselben
     // Aufwach-Schranke unterliegt wie der Morgengruss. Genau das fehlte:
@@ -73,15 +89,6 @@ export async function GET(req: Request) {
       if (r.alarm === "gesendet") alerted++;
     } catch (err) {
       errors.push(`${userId}: Proaktiv-Lauf: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    // Zeitstempel auch bei Teilfehlern setzen: die Frage, die er beantwortet,
-    // ist "läuft die automatische Prüfung überhaupt?" — nicht "war sie
-    // fehlerfrei". Ohne diese Trennung sah der Nutzer auf /verbindungen nicht,
-    // ob der Hintergrund-Lauf stattfindet.
-    try {
-      await updateAthleteProfile(userId, { lastBackgroundCheckAt: new Date() });
-    } catch {
-      // Reine Anzeige-Information — darf den Sync nie scheitern lassen.
     }
   }
 

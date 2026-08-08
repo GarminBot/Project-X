@@ -67,6 +67,8 @@ export type ProactiveOutcome = {
   briefingGrund: string;
   alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
   ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet";
+  /** Warum kein Ernaehrungs-Hinweis kam — im Klartext, sichtbar auf /admin. */
+  ernaehrungGrund?: string;
 };
 
 /**
@@ -107,9 +109,27 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     const letzte = profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).getTime() : 0;
     if (Date.now() - letzte > MAX_SYNC_GAP_MS) {
       const { syncAllProviders } = await import("./sync");
-      await syncAllProviders(userId, { force: true });
-      await updateAthleteProfile(userId, { lastBackgroundCheckAt: new Date() });
+      // OHNE force: die 4-Minuten-Drossel pro Verbindung soll greifen. Mit
+      // force wurde bei jedem Tick der volle Garmin-Abruf erzwungen — inklusive
+      // Schnappschuss, direkt vor dem Modellaufruf in derselben
+      // 60-Sekunden-Invocation. Genau die Kombination, die den Abbruch
+      // wahrscheinlich macht, den diese Datei gerade zu verhindern versucht.
+      // Und Garmins inoffizielle API hat in diesem Projekt schon einmal mit
+      // einer Sperre reagiert.
+      await syncAllProviders(userId, { force: false });
       out.synced = true;
+      // lastBackgroundCheckAt wird hier BEWUSST NICHT gesetzt.
+      //
+      // Die Spalte ist der einzige Gesundheits-Indikator auf /verbindungen
+      // ("Läuft — zuletzt vor X Minuten"). Setzte der eigene Seitenaufruf sie
+      // mit, konnte das Banner gar nicht rot werden: wer nachsieht, warum
+      // nichts automatisch passiert, faerbt es im selben Moment gruen. Belegt
+      // an allen drei Produktionskonten, waehrend der externe Cron ausfiel.
+      //
+      // Nur der externe Cron schreibt sie (app/api/cron/activity-check). Damit
+      // misst sie, was sie behauptet zu messen. Fuer die Nachhol-Entscheidung
+      // oben ist das unschaedlich: faellt der Cron aus, ist die Luecke dauerhaft
+      // offen und jeder Besuch synct — dank Drossel ohne zusaetzliche Last.
       profile = await getAthleteProfile(userId); // frischer Stand für die Prüfungen unten
     }
   } catch (err) {
@@ -221,11 +241,28 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     const key = `nutrition-${todayIso}`;
     if (await claimNotification(userId, "nutrition", key)) {
       try {
-        await checkNutritionSufficiency(userId);
-        await markNutritionCheckSent(userId, todayIso);
-        out.ernaehrung = "gesendet";
+        const r = await checkNutritionSufficiency(userId);
+        if (r.gesendet) {
+          await markNutritionCheckSent(userId, todayIso);
+          out.ernaehrung = "gesendet";
+        } else if (r.bezahlt) {
+          // Modellaufruf war draussen (z.B. "reicht heute") — Tag verbrauchen,
+          // sonst zahlt jeder weitere Tick bis Mitternacht dasselbe erneut.
+          await markNutritionCheckSent(userId, todayIso);
+          out.ernaehrung = "nicht-faellig";
+          out.ernaehrungGrund = r.grund;
+        } else {
+          // NICHTS gekostet und nichts gesendet (meist: um 18:00 war noch keine
+          // Mahlzeit erfasst). Reservierung freigeben, damit ein spaeterer Tick
+          // erneut schaut — vorher war der Tag hier verbraucht, und wer um
+          // 19:30 ass und fotografierte, bekam NIE einen Hinweis.
+          await releaseNotification(userId, "nutrition", key);
+          out.ernaehrung = "nicht-faellig";
+          out.ernaehrungGrund = r.grund;
+        }
       } catch (err) {
         await releaseNotification(userId, "nutrition", key);
+        out.ernaehrungGrund = err instanceof Error ? err.message : String(err);
         console.error(`Nährstoff-Check für ${userId} fehlgeschlagen:`, err);
       }
     } else {

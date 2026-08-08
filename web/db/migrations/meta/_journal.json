@@ -225,6 +225,13 @@
       "when": 1786135208315,
       "tag": "0031_known_lorna_dane",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1786178225084,
+      "tag": "0032_careless_vapor",
+      "breakpoints": true
     }
   ]
 }

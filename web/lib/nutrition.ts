@@ -51,8 +51,25 @@ const SUFFICIENCY_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-export async function checkNutritionSufficiency(userId: string): Promise<void> {
-  if (!process.env.ANTHROPIC_API_KEY) return;
+/**
+ * Ergebnis des Naehrstoff-Checks.
+ *
+ * WARUM DAS NOETIG WURDE: die Funktion gab vorher `void` zurueck und hat fuenf
+ * Abbruchpfade, die alle "nichts gesendet" bedeuten. Der Aufrufer reservierte
+ * den Tag trotzdem und markierte ihn als erledigt — wer erst um 19:30 isst und
+ * fotografiert, bekam deshalb NIE einen Hinweis, weil um 18:00 noch nichts
+ * geloggt war. Im Versandprotokoll stand dennoch taeglich eine Zeile
+ * "nutrition", die es so nie gab.
+ *
+ * `bezahlt` unterscheidet die beiden Sorten Fehlschlag: war der Modellaufruf
+ * schon draussen, darf der Tag NICHT freigegeben werden (sonst zahlt der
+ * naechste Tick dasselbe erneut — die Kostenschleife aus Session 19). War er
+ * es nicht, ist ein spaeterer Versuch gratis und soll stattfinden.
+ */
+export type NutritionCheckResult = { gesendet: boolean; grund: string; bezahlt: boolean };
+
+export async function checkNutritionSufficiency(userId: string): Promise<NutritionCheckResult> {
+  if (!process.env.ANTHROPIC_API_KEY) return { gesendet: false, grund: "Kein ANTHROPIC_API_KEY", bezahlt: false };
 
   const { start, end } = todayRangeZurich();
   const meals = await getMealsForDay(userId, start, end);
@@ -60,13 +77,14 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   // "nichts gegessen", sondern nur "nichts fotografiert". Ein Athlet, der das
   // Foto-Feature (noch) nicht nutzt, soll deshalb NIE eine "zu wenig
   // gegessen"-Nachricht bekommen — das wäre eine unbelegte Unterstellung.
-  if (meals.length === 0) return;
+  if (meals.length === 0) return { gesendet: false, grund: "Heute noch keine Mahlzeit erfasst", bezahlt: false };
 
   const [telegramConn, whatsappConn] = await Promise.all([
     getConnection(userId, "telegram"),
     getConnection(userId, "whatsapp"),
   ]);
-  if (!telegramConn?.externalId && !whatsappConn?.externalId) return;
+  if (!telegramConn?.externalId && !whatsappConn?.externalId)
+    return { gesendet: false, grund: "Kein Messenger verbunden", bezahlt: false };
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
@@ -106,7 +124,8 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
     dayTarget ? { calories: dayTarget.calories, carbs: dayTarget.carbs } : null,
     { kalorienAnteil: cfg.ernaehrungKalorienAnteil, kohlenhydratAnteil: cfg.ernaehrungKohlenhydratAnteil },
   );
-  if (!urteil.needsLlm) return;
+  if (!urteil.needsLlm)
+    return { gesendet: false, grund: `Regel: ${urteil.message || urteil.kind}`, bezahlt: false };
 
   const client = new Anthropic();
   // mealsToday MUSS mit: ohne das schrieb der Kontext-Block "Heute noch
@@ -158,10 +177,13 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   try {
     result = JSON.parse(text);
   } catch {
-    return;
+    // Bezahlt, aber unbrauchbar — nicht erneut versuchen, sonst zahlt jeder
+    // weitere Tick bis Mitternacht dasselbe noch einmal.
+    return { gesendet: false, grund: "Antwort des Modells nicht lesbar", bezahlt: true };
   }
   const message = result.message?.trim();
-  if (result.sufficient || !message) return;
+  if (result.sufficient || !message)
+    return { gesendet: false, grund: "Ernaehrung reicht heute — kein Hinweis noetig", bezahlt: true };
 
   // Der teure Claude-Aufruf ist bereits erfolgt und bezahlt — Zustellung ist
   // best-effort und darf bei einem Fehler die Funktion NICHT werfen lassen,
@@ -176,4 +198,5 @@ export async function checkNutritionSufficiency(userId: string): Promise<void> {
   } catch (err) {
     console.error(`Nährstoff-Check: Zustellung fehlgeschlagen für ${userId}:`, err);
   }
+  return { gesendet: true, grund: "Hinweis verschickt", bezahlt: true };
 }
