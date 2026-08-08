@@ -1,0 +1,158 @@
+// Abruf fuer ALLE Kalender-Anbieter. Ein Ablauf, mehrere Quellen.
+//
+// Haengt in lib/sync.ts SYNCERS ein — damit erben die Kalender ohne
+// Zusatzcode die 4-Minuten-Drossel, alle Ausloeser (Dashboard, /coach,
+// Telegram-Nachricht, GitHub-Actions-Tick, Vercel-Tagesjobs) und den
+// Trennen-Ablauf. Ein eigener Cron waere auf Vercel Hobby ohnehin auf 1x/Tag
+// beschraenkt; eine haeufigere Expression bricht belegt das gesamte Deployment.
+//
+// KEINE WEBHOOKS, bewusst: Googles Kanaele und Microsofts Subscriptions laufen
+// ab und muessen erneuert werden. Google schreibt selbst, es gebe "no automatic
+// way to renew a notification channel". Der einzige garantierte Takt hier waere
+// ein Tagesjob — eine ausgefallene Erneuerung waere unsichtbar, und der
+// Kalender veraltete still. Dieses Projekt hat sich an genau dieser
+// Fehlerklasse schon dreimal verbrannt.
+
+import { decrypt, encrypt } from "../vault";
+import {
+  getConnection,
+  getReadableCalendars,
+  markCalendarError,
+  merkeSyncSpur,
+  replaceCalendarEvents,
+  upsertConnection,
+  type CalendarProvider,
+  type KalenderZeile,
+} from "../repo";
+import { getAthleteProfile } from "../repo";
+import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "../time";
+import { fetchGoogleEvents, refreshGoogleToken } from "./google";
+import { fetchIcsFeed, parseIcsEvents } from "./icsFeed";
+import { normalisiereTermin, type RohTermin } from "./normalize";
+
+/**
+ * Wie weit nach vorn geschaut wird.
+ *
+ * 21 statt 7 Tage, weil lib/plan.ts 14 Tage Plan erzeugt und einer der
+ * Kontext-Aufrufer ist. Mit einer Woche Kalendersicht wuerde die Haelfte des
+ * Plans blind entstehen — und zwar die Haelfte, in der Reisen am ehesten schon
+ * eingetragen sind (Reisen stehen Wochen vorher im Kalender, Meetings Tage).
+ *
+ * NICHT rueckwaerts: die Vergangenheit deckt der Soll-Ist-Vergleich ueber die
+ * Aktivitaeten ab. Gespeicherter privater Kalenderverlauf waere Haftung ohne
+ * Gegenwert.
+ */
+export const KALENDER_FENSTER_TAGE = 21;
+
+/** Pro Kalender hoechstens alle 15 Minuten — der Sync-Takt selbst ist enger. */
+const KALENDER_DROSSEL_MIN = 15;
+/** Deckel je Lauf: das 50-Sekunden-Budget des Cron gehoert allen Nutzern. */
+const MAX_KALENDER_PRO_LAUF = 3;
+
+function faellig(k: KalenderZeile): boolean {
+  if (!k.lastSyncedAt) return true;
+  return Date.now() - k.lastSyncedAt.getTime() > KALENDER_DROSSEL_MIN * 60_000;
+}
+
+/** Gueltiges Zugriffstoken, bei Bedarf erneuert. Einmal pro Verbindung. */
+async function googleToken(userId: string): Promise<string> {
+  const conn = await getConnection(userId, "google_calendar");
+  if (!conn?.accessTokenEnc) throw new Error("Google-Kalender ist nicht verbunden.");
+  const nochGueltig = conn.expiresAt && conn.expiresAt.getTime() - Date.now() > 120_000;
+  if (nochGueltig) return decrypt(conn.accessTokenEnc);
+  if (!conn.refreshTokenEnc) {
+    throw new Error("Google-Zugang abgelaufen und kein Erneuerungs-Token vorhanden — bitte neu verbinden.");
+  }
+  const neu = await refreshGoogleToken(decrypt(conn.refreshTokenEnc));
+  await upsertConnection(userId, "google_calendar", {
+    accessTokenEnc: encrypt(neu.access_token),
+    // Google schickt bei der Erneuerung normalerweise KEIN neues
+    // Refresh-Token — das alte behalten statt es zu ueberschreiben.
+    ...(neu.refresh_token ? { refreshTokenEnc: encrypt(neu.refresh_token) } : {}),
+    expiresAt: new Date(Date.now() + neu.expires_in * 1000),
+  });
+  return neu.access_token;
+}
+
+async function holeRohTermine(
+  userId: string,
+  kalender: KalenderZeile,
+  vonIso: string,
+  bisIso: string,
+  tokenCache: { google?: string },
+): Promise<RohTermin[]> {
+  switch (kalender.provider as CalendarProvider) {
+    case "google_calendar": {
+      tokenCache.google ??= await googleToken(userId);
+      return fetchGoogleEvents(tokenCache.google, kalender.externalId, vonIso, bisIso);
+    }
+    case "ics_feed": {
+      const ics = await fetchIcsFeed(kalender.externalId);
+      return parseIcsEvents(ics, vonIso, bisIso);
+    }
+    default:
+      // microsoft_calendar, apple_calendar, caldav folgen. Bis dahin ehrlich
+      // melden statt still nichts zu tun.
+      throw new Error(`Für ${kalender.provider} ist der Abruf noch nicht gebaut.`);
+  }
+}
+
+export async function syncCalendarForUser(userId: string, provider: CalendarProvider): Promise<void> {
+  const profil = await getAthleteProfile(userId);
+  const zeitzone = zeitzoneOderZurich(profil.timezone);
+  const heute = todayIsoIn(zeitzone);
+  const bis = shiftIsoDate(heute, KALENDER_FENSTER_TAGE);
+
+  // NUR freigegebene Kalender werden ueberhaupt abgerufen. Ein gesperrter
+  // Kalender darf nicht einmal in unserer Datenbank landen — sonst laegen
+  // Daten dort, deren Speicherung der Athlet ausdruecklich verweigert hat.
+  const alle = await getReadableCalendars(userId);
+  const meine = alle.filter((k) => k.provider === provider);
+  if (meine.length === 0) {
+    await merkeSyncSpur(userId, provider, [
+      { name: "Kalender", ergebnis: "keiner freigegeben — nichts abgerufen" },
+    ]);
+    return;
+  }
+
+  const dran = meine.filter(faellig).slice(0, MAX_KALENDER_PRO_LAUF);
+  if (dran.length === 0) {
+    await merkeSyncSpur(userId, provider, [
+      { name: "Kalender", ergebnis: `aktuell (${meine.length} freigegeben, nächster Abruf in Kürze)` },
+    ]);
+    return;
+  }
+
+  const tokenCache: { google?: string } = {};
+  const spur: { name: string; ergebnis: string; fehler?: boolean }[] = [];
+
+  // Parallel: Google und Graph haben grosszuegige Kontingente. Die sequenzielle
+  // Abarbeitung im Rest des Projekts existiert wegen Garmins Anti-Bot-Systemen
+  // — diesen Grund gibt es hier nicht.
+  await Promise.all(
+    dran.map(async (k) => {
+      try {
+        const roh = await holeRohTermine(userId, k, heute, bis, tokenCache);
+        const termine = roh
+          .map((r) => normalisiereTermin(r, zeitzone, { titelErlaubt: k.includeTitles }))
+          .filter((t): t is NonNullable<typeof t> => t != null);
+        await replaceCalendarEvents(userId, k.id, heute, bis, termine.map((t) => ({ ...t, ownedByUs: false })));
+        spur.push({ name: k.name, ergebnis: `${termine.length} Termine` });
+      } catch (err) {
+        const text = err instanceof Error ? err.message : String(err);
+        // In die ZEILE des Kalenders, nicht nur ins Log: ein widerrufener
+        // Zugang sieht sonst aus wie "der Kalender ist eben leer".
+        await markCalendarError(k.id, text);
+        spur.push({ name: k.name, ergebnis: text, fehler: true });
+      }
+    }),
+  );
+
+  await merkeSyncSpur(userId, provider, spur);
+  // Ein einzelner kaputter Kalender darf die anderen nicht mitreissen — aber
+  // sichtbar bleiben muss er. Deshalb Spur schreiben UND werfen.
+  const kaputt = spur.filter((s) => s.fehler);
+  if (kaputt.length > 0 && kaputt.length === spur.length) {
+    throw new Error(kaputt.map((s) => `${s.name}: ${s.ergebnis}`).join(" · "));
+  }
+}

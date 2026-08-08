@@ -246,6 +246,13 @@
       "when": 1786201686787,
       "tag": "0034_furry_bug",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1786216884921,
+      "tag": "0035_crazy_scream",
+      "breakpoints": true
     }
   ]
 }

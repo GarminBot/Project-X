@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
 import {
@@ -108,6 +109,9 @@ export async function POST(req: Request) {
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const adherence = await getPlanAdherence(user.sub, activities);
+  // Kalender: nur freigegebene, nur Struktur. Landet im FLUECHTIGEN Teil des
+  // Kontexts, damit eine fremde Terminaenderung nicht den Cache entwertet.
+  const kalenderKontext = await ladeKalenderFuerKontext(user.sub, profile.timezone);
   // Schwellen aus /admin — steuern u.a., wie viel Gedächtnis mitgeht.
   const cfgEngines = await ladeEngineSettings();
 
@@ -190,7 +194,7 @@ export async function POST(req: Request) {
             // vor dem letzten Breakpoint muss byte-stabil bleiben, sonst wird
             // der ganze Kontext bei jeder neuen Minute neu geschrieben.
             { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines }, garmin)}
+${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines }, garmin, kalenderKontext)}
 </jetzt>` },
             ...imageAttachments.map((a) => ({
               type: "image" as const,

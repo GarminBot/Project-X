@@ -388,6 +388,166 @@ export const connections = pgTable(
   (t) => [unique("connections_user_provider_unique").on(t.userId, t.provider)],
 );
 
+// ── Kalender ────────────────────────────────────────────────────────────────
+//
+// WARUM EINE EIGENE TABELLE: "connections" ist UNIQUE(userId, provider) — es
+// gibt also genau EINE Google-Verbindung pro Athlet. Ein Google-Konto hat aber
+// mehrere Kalender (privat, Arbeit, Familie, Feiertage), und der Athlet soll
+// pro Kalender entscheiden koennen, ob der Coach ihn sehen darf. Das laesst
+// sich in der Verbindungszeile nicht abbilden.
+//
+// Eine Zeile = ein Kalender bei einem Anbieter. Die Zugangsdaten bleiben in
+// "connections", hier steht nur, WAS es gibt und was davon freigegeben ist.
+export const calendars = pgTable(
+  "calendars",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** "google_calendar" | "microsoft_calendar" | "apple_calendar" | "caldav" | "ics_feed" */
+    provider: text("provider").notNull(),
+    /**
+     * ZUSAETZLICH an die Verbindung gebunden, nicht nur an den Provider-Namen:
+     * wird Google getrennt, raeumt Postgres die Kalender und deren Termine per
+     * Cascade mit ab. Kein Aufrufer muss daran denken — und genau daran ist in
+     * diesem Projekt schon einmal etwas haengengeblieben (eine geloeschte
+     * Aktivitaet, die beim naechsten Sync zurueckkam).
+     */
+    connectionId: uuid("connection_id")
+      .notNull()
+      .references(() => connections.id, { onDelete: "cascade" }),
+    /** Die Kennung beim Anbieter (Google-Kalender-ID, Graph-ID, CalDAV-URL, Feed-URL). */
+    externalId: text("external_id").notNull(),
+    name: text("name").notNull(),
+    /** Zeitzone des Kalenders laut Anbieter — fuer die Ganztags-Umrechnung. */
+    timezone: text("timezone"),
+    /** Laesst der Anbieter hier ueberhaupt schreiben (Rolle owner/writer)? */
+    writable: boolean("writable").notNull().default(false),
+    /**
+     * DARF DER COACH DIESEN KALENDER LESEN — bewusst standardmaessig NEIN.
+     *
+     * Der Kalender ist die sensibelste Quelle in diesem Projekt: Arzttermine,
+     * Bewerbungsgespraeche, Firmeninterna. Bisher ging es um Schlaf und
+     * Laufkilometer. Ein Standard auf "ja" wuerde beim Verbinden sofort JEDEN
+     * Termin in den KI-Kontext spuelen, bevor der Athlet auch nur hinschauen
+     * konnte.
+     *
+     * WICHTIG UND IN DER OBERFLAECHE ZU NENNEN: Google und Microsoft erteilen
+     * das Zugriffsrecht im Zustimmungsbildschirm fuer ALLE Kalender auf
+     * einmal. Diese Einstellung ist also eine Filterung IN UNSEREM CODE, keine
+     * Beschraenkung beim Anbieter. Deshalb muss sie an genau EINER Stelle
+     * durchgesetzt werden (lib/repo.ts) — ein vergessener Lesepfad hebt sie auf.
+     */
+    readEnabled: boolean("read_enabled").notNull().default(false),
+    /**
+     * ZWEITE, GETRENNTE Freigabe: duerfen Titel und Ort mitgeschickt werden?
+     * Ebenfalls standardmaessig NEIN, und zwar aus zwei Gruenden, die beide
+     * schwerer wiegen als der Komfort:
+     *
+     * 1. Der Betreff einer Einladung wird von DRITTEN geschrieben. Das waere
+     *    die erste fremdverfasste Textquelle in diesem Projekt — bisher stammt
+     *    jeder Text vom Athleten selbst. Er landete in einem Kontext mit
+     *    dreizehn Werkzeugen, davon sieben schreibenden. Eine Laengengrenze
+     *    hilft nicht: eine Anweisung passt in achtzig Zeichen.
+     * 2. Vertraulichkeit gegenueber Dritten. "Kuendigungsgespraech Meier" oder
+     *    "Onkologie Kontrolle" ginge in jeden Modellaufruf, auch in die
+     *    Morgennachricht, die der Athlet gar nicht angestossen hat. Das kann
+     *    er fuer die genannten Personen nicht allein abnicken.
+     *
+     * Fuer den eigentlichen Zweck — freie Fenster finden, mehrtaegige
+     * Abwesenheit erkennen — reicht die reine Struktur ohnehin.
+     */
+    includeTitles: boolean("include_titles").notNull().default(false),
+    /**
+     * Schreibt der Coach die Trainings hierhin? Hoechstens EIN Kalender pro
+     * Athlet — sonst stuende dieselbe Einheit mehrfach im Kalender.
+     * Erzwungen in der Anwendung, nicht per Constraint: ein partieller Unique
+     * ueber (userId) WHERE write_target waere zwar moeglich, macht aber das
+     * Umschalten zu einer Zwei-Schritt-Operation mit Zwischenzustand.
+     */
+    writeTarget: boolean("write_target").notNull().default(false),
+    /**
+     * Fortschrittsmarke des Anbieters fuer den inkrementellen Abruf
+     * (Google syncToken, Microsoft deltaLink, CalDAV sync-token/CTag).
+     * Ohne sie muesste jeder Lauf das ganze Fenster neu holen.
+     */
+    syncToken: text("sync_token"),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    /** Letzter Fehler im Klartext — sonst ist ein stiller Ausfall unsichtbar. */
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("calendars_user_provider_external_unique").on(t.userId, t.provider, t.externalId)],
+);
+
+// Zwischengespeicherte Termine der FREIGEGEBENEN Kalender.
+//
+// WARUM ZWISCHENSPEICHERN statt bei Bedarf abzurufen: der Coach-Kontext wird
+// bei jeder Nachricht gebaut, die proaktiven Laeufe haben ein 60-Sekunden-
+// Budget, und ein Live-Abruf ueber mehrere Kalender passt dort nicht
+// zuverlaessig hinein. Dieselbe Begruendung wie bei activities.garminDetail.
+//
+// WAS BEWUSST NICHT GESPEICHERT WIRD: Beschreibung, Notizen, Teilnehmer,
+// Anhaenge, Konferenzlinks. Fuer den einzigen Zweck — erkennen, dass der
+// Athlet unterwegs oder ganztaegig belegt ist — reichen Titel, Zeitraum, Ort
+// und Verfuegbarkeitsstatus. Alles darueber hinaus waere Preisgabe ohne
+// Gegenwert, und es ginge an ein Sprachmodell.
+export const calendarEvents = pgTable(
+  "calendar_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+    /** Termin-Kennung beim Anbieter — macht den Abgleich idempotent. */
+    externalId: text("external_id").notNull(),
+    /**
+     * Datum und Uhrzeit BEWUSST als Text in Ortszeit, nicht als Zeitstempel.
+     *
+     * Grund ist der teuerste Off-by-one dieses Themas: bei ganztaegigen
+     * Terminen ist das Ende laut RFC 5545 EXKLUSIV — ein Termin am 10.08. hat
+     * DTEND 11.08. Wer das als Zeitstempel ablegt, rechnet jede Abwesenheit
+     * einen Tag zu lang, und beim Zurueckrechnen in eine Zeitzone kippt der
+     * Tag zusaetzlich. Hier wird EINMAL beim Einlesen begradigt und danach nie
+     * wieder gerechnet — dieselbe Entscheidung wie bei activities.date.
+     */
+    startDate: text("start_date").notNull(),
+    /** "HH:MM" — null bei ganztaegig. */
+    startTime: text("start_time"),
+    /** INKLUSIV: der letzte Tag, an dem der Termin tatsaechlich liegt. */
+    endDate: text("end_date").notNull(),
+    endTime: text("end_time"),
+    /** Ganztaegig ist das staerkste Reise-/Ferien-Signal. */
+    allDay: boolean("all_day").notNull().default(false),
+    /**
+     * Belegt der Termin die Zeit? Zusammengefasst aus Googles `transparency`
+     * bzw. Microsofts `showAs` — busy, oof und tentative gelten als belegt,
+     * free nicht. Ein als "frei" markierter Ganztagestermin ist meist ein
+     * Geburtstag oder Feiertag und keine Abwesenheit.
+     */
+    busy: boolean("busy").notNull().default(true),
+    /**
+     * Nur befuellt, wenn calendars.includeTitles gesetzt ist UND der Athlet
+     * selbst Organisator/Ersteller ist — sonst null. Begruendung dort.
+     * Gleiches gilt fuer den Ort: auch er wird vom Einladenden geschrieben.
+     */
+    title: text("title"),
+    location: text("location"),
+    /**
+     * Von UNS geschrieben (ein gespiegeltes Training)? Dann darf er NICHT als
+     * fremder Termin gelesen werden — sonst haelt der Coach seinen eigenen
+     * Eintrag fuer eine Verpflichtung und plant darum herum.
+     */
+    ownedByUs: boolean("owned_by_us").notNull().default(false),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("calendar_events_calendar_external_unique").on(t.calendarId, t.externalId)],
+);
+
 export const activities = pgTable(
   "activities",
   {

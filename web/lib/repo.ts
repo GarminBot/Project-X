@@ -1,11 +1,13 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
   athleteProfiles,
+  calendarEvents as calendarEventsTable,
+  calendars as calendarsTable,
   coachMessages,
   connections as connectionsTable,
   garminMetrics,
@@ -1535,7 +1537,38 @@ export async function deleteMemoryEntry(userId: string, id: string) {
   await db.delete(memoryEntries).where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.id, id)));
 }
 
-export type ConnectionProvider = "strava" | "garmin" | "whoop" | "oura" | "polar" | "suunto" | "apple_health" | "telegram" | "whatsapp";
+export type ConnectionProvider =
+  | "strava"
+  | "garmin"
+  | "whoop"
+  | "oura"
+  | "polar"
+  | "suunto"
+  | "apple_health"
+  | "telegram"
+  | "whatsapp"
+  // Kalender. Eine Verbindung haelt die Zugangsdaten, die einzelnen Kalender
+  // stehen in der Tabelle "calendars" — ein Konto hat mehrere davon, und jeder
+  // ist einzeln freigebbar (siehe db/schema.ts).
+  | "google_calendar"
+  | "microsoft_calendar"
+  // Getrennt von caldav, obwohl dasselbe Protokoll: connections ist
+  // UNIQUE(userId, provider). Nur so gehen iPhone-Kalender UND ein
+  // generischer Server (Nextcloud, Fastmail) nebeneinander — genau der Fall
+  // "Geschaeftskalender auf Outlook, privater auf dem iPhone".
+  | "apple_calendar"
+  | "caldav"
+  // Nur-Lesen ueber eine oeffentliche .ics-Adresse. Braucht KEINE
+  // Registrierung, KEIN Passwort, KEIN OAuth — der einzige Weg, der ohne
+  // Vorarbeit des Betreibers funktioniert. Die Verbindung ist ein leerer
+  // Behaelter, jeder Feed eine eigene calendars-Zeile.
+  | "ics_feed";
+
+/** Die drei Kalender-Anbieter — fuer Schleifen und Zugehoerigkeitspruefungen. */
+export const CALENDAR_PROVIDERS = ["google_calendar", "microsoft_calendar", "apple_calendar", "caldav", "ics_feed"] as const;
+export type CalendarProvider = (typeof CALENDAR_PROVIDERS)[number];
+export const istKalenderProvider = (p: string): p is CalendarProvider =>
+  (CALENDAR_PROVIDERS as readonly string[]).includes(p);
 
 export async function getConnections(userId: string) {
   return db.select().from(connectionsTable).where(eq(connectionsTable.userId, userId));
@@ -1754,6 +1787,232 @@ export async function upsertConnection(
   } else {
     await db.insert(connectionsTable).values({ userId, provider, ...data });
   }
+}
+
+// ── Kalender ────────────────────────────────────────────────────────────────
+//
+// DIE EINE STELLE, an der die Freigabe durchgesetzt wird.
+//
+// Der Athlet soll bestimmen koennen, dass der Coach den privaten Kalender NICHT
+// sieht. Bei Google und Microsoft erteilt der Zustimmungsbildschirm das Recht
+// technisch fuer ALLE Kalender — die Auswahl ist also eine Filterung in
+// unserem Code. Damit ist sie nur so gut wie ihre schwaechste Aufrufstelle.
+//
+// Deshalb steht der Filter in der ABFRAGE, nicht im Aufrufer: `readEnabled`
+// haengt als Bedingung am Join. Wer Termine liest, kann per Konstruktion keine
+// aus einem gesperrten Kalender bekommen — auch wenn er den Filter vergisst.
+// Das ist bewusst anders geloest als bei den Gesundheitsquellen, wo jeder
+// Aufrufer selbst nach Quelle filtert.
+
+export type KalenderZeile = typeof calendarsTable.$inferSelect;
+export type KalenderTermin = typeof calendarEventsTable.$inferSelect;
+
+/** ALLE Kalender eines Athleten — nur fuer die Einstellungsseite. */
+export async function getAllCalendars(userId: string): Promise<KalenderZeile[]> {
+  return db
+    .select()
+    .from(calendarsTable)
+    .where(eq(calendarsTable.userId, userId))
+    .orderBy(asc(calendarsTable.provider), asc(calendarsTable.name));
+}
+
+/** Nur die freigegebenen. Jeder Lese- und Sync-Pfad geht hierueber. */
+export async function getReadableCalendars(userId: string): Promise<KalenderZeile[]> {
+  return db
+    .select()
+    .from(calendarsTable)
+    .where(and(eq(calendarsTable.userId, userId), eq(calendarsTable.readEnabled, true)))
+    .orderBy(asc(calendarsTable.name));
+}
+
+/** Der eine Kalender, in den Trainings geschrieben werden — oder keiner. */
+export async function getWriteTargetCalendar(userId: string): Promise<KalenderZeile | null> {
+  const [row] = await db
+    .select()
+    .from(calendarsTable)
+    .where(and(eq(calendarsTable.userId, userId), eq(calendarsTable.writeTarget, true)))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * Kalenderliste eines Anbieters uebernehmen.
+ *
+ * Bestehende Zeilen behalten ihre Freigabe (COALESCE-Prinzip wie ueberall
+ * sonst): ein Namenswechsel beim Anbieter darf die Entscheidung des Athleten
+ * nicht zuruecksetzen. Neue Kalender kommen mit readEnabled=false herein —
+ * wer einen Kalender hinzufuegt, hat ihn nicht automatisch freigegeben.
+ */
+export async function upsertCalendars(
+  userId: string,
+  provider: CalendarProvider,
+  connectionId: string,
+  liste: { externalId: string; name: string; timezone?: string | null; writable?: boolean }[],
+): Promise<void> {
+  for (const k of liste) {
+    await db
+      .insert(calendarsTable)
+      .values({
+        userId,
+        provider,
+        connectionId,
+        externalId: k.externalId,
+        name: k.name,
+        timezone: k.timezone ?? null,
+        writable: k.writable ?? false,
+      })
+      .onConflictDoUpdate({
+        target: [calendarsTable.userId, calendarsTable.provider, calendarsTable.externalId],
+        // NUR die Angaben des Anbieters aktualisieren — readEnabled und
+        // writeTarget gehoeren dem Athleten und werden hier nie angefasst.
+        set: { name: k.name, timezone: k.timezone ?? null, writable: k.writable ?? false },
+      });
+  }
+  // Kalender, die es beim Anbieter nicht mehr gibt, verschwinden auch bei uns
+  // — sonst bleibt eine Freigabe fuer etwas bestehen, das niemand mehr sieht.
+  const ids = liste.map((k) => k.externalId);
+  await db
+    .delete(calendarsTable)
+    .where(
+      and(
+        eq(calendarsTable.userId, userId),
+        eq(calendarsTable.provider, provider),
+        // notInArray statt eines selbst gebauten <> ALL: Drizzle expandiert ein
+        // JS-Array in einem sql-Template zu einer Tupel-Liste (, ), und ALL
+        // erwartet ein Array — das ergibt einen Syntaxfehler in Postgres.
+        ids.length > 0 ? notInArray(calendarsTable.externalId, ids) : sql`true`,
+      ),
+    );
+}
+
+/**
+ * Freigabe umschalten.
+ *
+ * `writeTarget` ist exklusiv: es kann hoechstens EIN Schreibziel geben, sonst
+ * stuende dieselbe Einheit mehrfach im Kalender. Deshalb wird beim Setzen erst
+ * ueberall geloescht und dann eines gesetzt — in DERSELBEN Transaktion, damit
+ * ein Abbruch dazwischen nicht alle Ziele leert.
+ *
+ * Ein Kalender kann nur Schreibziel werden, wenn der Anbieter dort ueberhaupt
+ * Schreibrechte gibt (writable) — sonst scheitert erst der spaetere Push, und
+ * zwar unsichtbar im Hintergrund.
+ */
+export async function setCalendarAccess(
+  userId: string,
+  calendarId: string,
+  patch: { readEnabled?: boolean; writeTarget?: boolean },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const [kal] = await db
+    .select()
+    .from(calendarsTable)
+    .where(and(eq(calendarsTable.id, calendarId), eq(calendarsTable.userId, userId)))
+    .limit(1);
+  if (!kal) return { ok: false, error: "Kalender nicht gefunden." };
+  if (patch.writeTarget === true && !kal.writable) {
+    return { ok: false, error: `In „${kal.name}" darfst du laut Anbieter nicht schreiben.` };
+  }
+
+  await db.transaction(async (tx) => {
+    if (patch.writeTarget === true) {
+      await tx
+        .update(calendarsTable)
+        .set({ writeTarget: false })
+        .where(and(eq(calendarsTable.userId, userId), eq(calendarsTable.writeTarget, true)));
+    }
+    await tx.update(calendarsTable).set(patch).where(eq(calendarsTable.id, calendarId));
+    // Sperrt der Athlet einen Kalender, verschwinden dessen Termine SOFORT —
+    // nicht erst beim naechsten Abruf. Sonst bliebe der private Kalender bis
+    // dahin im Coach-Kontext, obwohl er abgewaehlt wurde.
+    if (patch.readEnabled === false) {
+      await tx.delete(calendarEventsTable).where(eq(calendarEventsTable.calendarId, calendarId));
+    }
+  });
+  return { ok: true };
+}
+
+/**
+ * Termine im Zeitraum — AUSSCHLIESSLICH aus freigegebenen Kalendern.
+ *
+ * Der Join auf `readEnabled` ist die eigentliche Schutzmassnahme. Selbst gesetzt
+ * wird hier nichts gefiltert, was der Aufrufer vergessen koennte.
+ *
+ * `ownedByUs` bleibt standardmaessig draussen: unsere eigenen gespiegelten
+ * Trainings sind keine fremde Verpflichtung, und der Coach wuerde sonst um
+ * seinen eigenen Eintrag herumplanen.
+ */
+export async function getCalendarEvents(
+  userId: string,
+  vonIso: string,
+  bisIso: string,
+  opts: { inklusiveEigene?: boolean } = {},
+): Promise<(KalenderTermin & { kalenderName: string })[]> {
+  const rows = await db
+    .select({ e: calendarEventsTable, name: calendarsTable.name })
+    .from(calendarEventsTable)
+    .innerJoin(calendarsTable, eq(calendarEventsTable.calendarId, calendarsTable.id))
+    .where(
+      and(
+        eq(calendarEventsTable.userId, userId),
+        eq(calendarsTable.readEnabled, true),
+        opts.inklusiveEigene ? sql`true` : eq(calendarEventsTable.ownedByUs, false),
+        lte(calendarEventsTable.startDate, bisIso),
+        gte(calendarEventsTable.endDate, vonIso),
+      ),
+    )
+    .orderBy(asc(calendarEventsTable.startDate), asc(calendarEventsTable.startTime))
+    .limit(300);
+  return rows.map((r) => ({ ...r.e, kalenderName: r.name }));
+}
+
+/** Termine eines Kalenders ersetzen — der Abruf ist die Wahrheit. */
+export async function replaceCalendarEvents(
+  userId: string,
+  calendarId: string,
+  vonIso: string,
+  bisIso: string,
+  termine: Omit<typeof calendarEventsTable.$inferInsert, "userId" | "calendarId">[],
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    // Nur das abgerufene Fenster leeren, nicht die ganze Historie — ausserhalb
+    // liegende Termine hat dieser Lauf gar nicht gesehen.
+    await tx
+      .delete(calendarEventsTable)
+      .where(
+        and(
+          eq(calendarEventsTable.calendarId, calendarId),
+          lte(calendarEventsTable.startDate, bisIso),
+          gte(calendarEventsTable.endDate, vonIso),
+        ),
+      );
+    if (termine.length > 0) {
+      await tx.insert(calendarEventsTable).values(termine.map((t) => ({ ...t, userId, calendarId })));
+    }
+    await tx.update(calendarsTable).set({ lastSyncedAt: new Date(), lastError: null }).where(eq(calendarsTable.id, calendarId));
+  });
+}
+
+/** Wie viele Termine im Zwischenspeicher liegen — nur fuer die Anzeige. */
+export async function countCalendarEvents(calendarId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(calendarEventsTable)
+    .where(eq(calendarEventsTable.calendarId, calendarId));
+  return row?.n ?? 0;
+}
+
+export async function markCalendarError(calendarId: string, fehler: string): Promise<void> {
+  await db
+    .update(calendarsTable)
+    .set({ lastSyncedAt: new Date(), lastError: fehler.slice(0, 300) })
+    .where(eq(calendarsTable.id, calendarId));
+}
+
+/** Beim Trennen einer Kalender-Verbindung: Kalender und Termine mit entfernen. */
+export async function deleteCalendarsForProvider(userId: string, provider: CalendarProvider): Promise<void> {
+  // calendar_events haengt per ON DELETE CASCADE an calendars.
+  await db
+    .delete(calendarsTable)
+    .where(and(eq(calendarsTable.userId, userId), eq(calendarsTable.provider, provider)));
 }
 
 // Für Auto-Sync beim Dashboard-Laden (lib/sync.ts): verhindert, dass jeder

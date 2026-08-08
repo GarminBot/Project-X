@@ -13,6 +13,7 @@ import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import type { AthleteProfile, MemoryEntry } from "./repo";
 import { computeReadiness } from "./readiness";
+import { renderKalender, type RenderTermin } from "./calendar/render";
 import { jetztText, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "./trainingLoad";
 
@@ -585,6 +586,7 @@ export function jetztBlock(
     engineSettings?: Required<EngineSettings>;
   },
   garmin?: GarminSnapshot | null,
+  kalender?: { termine: RenderTermin[]; heute: string; tage: number; freigegeben: number; gesamt: number } | null,
 ): string {
   // Readiness/Erholungszeit/akute Last holt der Sync alle 20 Minuten neu, und
   // die Erholungszeit zaehlt herunter — im gecachten Block waeren sie ein
@@ -594,11 +596,19 @@ export function jetztBlock(
 Jetzt: ${jetztText(profile.timezone)}
 ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${garminJetzt}` : ""}`;
 
+  // Kalender ebenfalls hier und nicht im gecachten Block: er spiegelt FREMDE
+  // Handlungen. Jeder Kollege, der ein Meeting verschiebt, wuerde sonst eine
+  // Neuschreibung des ~8'500-Token-Prefix ausloesen — bei 3-5 Aenderungen pro
+  // Arbeitstag waere das der teuerste denkbare Platz. Hier kostet er ein paar
+  // Dutzend Tokens und kann nichts entwerten.
+  const kalenderBlock = kalender ? renderKalender(kalender.termine, kalender) : "";
+  const zeitUndKalender = kalenderBlock ? `${zeit}\n\n${kalenderBlock}` : zeit;
+
   // Stichwortbezogene Gedaechtnis-Treffer gehoeren hierher, NICHT in den
   // gecachten Block: eine frageabhaengige Auswahl aendert sich pro Nachricht
   // und wuerde den gesamten Kontext-Cache entwerten. Ausgegeben wird nur die
   // DIFFERENZ zur frageunabhaengigen Auswahl, die oben schon mitging.
-  if (!relevanz?.frage.trim() || relevanz.memory.length === 0) return zeit;
+  if (!relevanz?.frage.trim() || relevanz.memory.length === 0) return zeitUndKalender;
   const opts = {
     basisAnzahl: relevanz.engineSettings?.memoryBasisAnzahl,
     trefferAnzahl: relevanz.engineSettings?.memoryTrefferAnzahl,
@@ -609,8 +619,8 @@ ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${ga
   const mitFrage = selectRelevantMemory(relevanz.memory, relevanz.frage, opts);
   const bekannt = new Set(ohneFrage.eintraege.map((e) => e.id));
   const extra = mitFrage.eintraege.filter((e) => !bekannt.has(e.id));
-  if (extra.length === 0) return zeit;
-  return `${zeit}
+  if (extra.length === 0) return zeitUndKalender;
+  return `${zeitUndKalender}
 
 ## Dazu passend aus dem Gedaechtnis
 ${extra.map((e) => `- ${e.content}`).join("\n")}`;

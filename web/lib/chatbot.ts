@@ -12,6 +12,7 @@ import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
+import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import {
@@ -154,6 +155,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const newestUserText = unanswered ? `${unanswered}\n\n${userText}` : userText;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
+  const kalenderKontext = await ladeKalenderFuerKontext(userId, profile.timezone);
 
   await addCoachMessage(userId, "user", userText);
 
@@ -208,7 +210,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         // Fluechtiger Teil des Kontexts hinter allen Breakpoints — sonst
         // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
         { type: "text" as const, text: `<jetzt>
-${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines }, garmin)}
+${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines }, garmin, kalenderKontext)}
 </jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,

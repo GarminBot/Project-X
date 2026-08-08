@@ -1,4 +1,5 @@
 import AppleHealthConnect from "@/components/AppleHealthConnect";
+import CalendarAccessPanel, { type KalenderAnzeige } from "@/components/CalendarAccessPanel";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
 import SourcePriorityPanel from "@/components/SourcePriorityPanel";
 import StravaPushSetup from "@/components/StravaPushSetup";
@@ -21,6 +22,8 @@ import { getPendingGarminMfa } from "@/lib/garminConnect";
 import {
   getActivitySources,
   getAthleteProfile,
+  getAllCalendars,
+  countCalendarEvents,
   getConnections,
   getGarminAutoPush,
   getHealthMetricSources,
@@ -48,6 +51,39 @@ function garminMfaMethodLabel(method: string): string {
   return "an dein Garmin-Konto";
 }
 
+
+/**
+ * Kalender samt Terminzahl, fertig fuer die Anzeige.
+ *
+ * Bewusst als Funktion ausserhalb der Komponente — wie appleHealthEingang und
+ * syncSpur: `Date.now()` im Render-Rumpf ist unrein, und React beanstandet das
+ * zu Recht. Diese Seite wird pro Aufruf neu gerendert, "jetzt" gehoert also
+ * hierher.
+ */
+async function ladeKalenderAnzeige(userId: string): Promise<KalenderAnzeige[]> {
+  const zeilen = await getAllCalendars(userId);
+  const jetzt = Date.now();
+  return Promise.all(
+    zeilen.map(async (k) => {
+      const min = k.lastSyncedAt ? Math.round((jetzt - k.lastSyncedAt.getTime()) / 60000) : null;
+      return {
+        id: k.id,
+        provider: k.provider,
+        name: k.name,
+        writable: k.writable,
+        readEnabled: k.readEnabled,
+        includeTitles: k.includeTitles,
+        writeTarget: k.writeTarget,
+        // Nur zaehlen, was auch gelesen werden darf — sonst stuende bei einem
+        // gesperrten Kalender eine Terminzahl, obwohl nichts gespeichert ist.
+        termine: k.readEnabled ? await countCalendarEvents(k.id) : 0,
+        zuletzt:
+          min == null ? null : min < 1 ? "gerade abgerufen" : min < 60 ? `vor ${min} Min` : `vor ${Math.round(min / 60)} Std`,
+        fehler: k.lastError,
+      };
+    }),
+  );
+}
 
 export const metadata = { title: "Verbindungen — AI-Coach" };
 
@@ -131,6 +167,16 @@ const PROVIDERS: Provider[] = [
       "Apple bietet für Health keine Web-Schnittstelle — Daten verlassen das iPhone nur über eine App auf dem Gerät. Deshalb: Health Auto Export aus dem App Store laden, dann diese Seite AUF DEM IPHONE öffnen und die zwei Knöpfe antippen — die legen die Automatisierung fertig eingerichtet an. Erscheint nach Klick auf Verbinden.",
   },
   {
+    id: "google_calendar",
+    name: "Google Kalender",
+    description: "Termine lesen, damit der Coach in freie Fenster plant",
+    kind: "oauth",
+    envReady: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    authorizeHref: "/api/connections/google-calendar/authorize",
+    setupNote:
+      "Projekt auf console.cloud.google.com anlegen, Calendar API aktivieren, OAuth-Client mit Redirect-URI <APP_URL>/api/connections/google-calendar/callback → GOOGLE_CLIENT_ID/SECRET in .env.local. WICHTIG: den Veröffentlichungsstatus auf „In production\" setzen — bleibt das Projekt im Testmodus, laufen die Zugänge nach 7 Tagen ab und jeder müsste wöchentlich neu verbinden. Ohne abgeschlossene Google-Prüfung erscheint zusätzlich ein Warnbildschirm („Erweitert“ → fortfahren) und es gilt ein Deckel von 100 Nutzern.",
+  },
+  {
     id: "telegram",
     name: "Telegram",
     description: "Mit deinem Coach per Telegram schreiben",
@@ -157,7 +203,6 @@ const PLANNED_PROVIDERS: { name: string; description: string; requires: string }
   { name: "Intervals.icu", description: "Trainingslast, Leistungsdaten", requires: "Intervals.icu API-Key (unkompliziert, kein Partner-Zugang)" },
   { name: "MyFitnessPal / Cronometer", description: "Ernährungs-Tracking als Ergänzung zur Foto-Analyse", requires: "Beide ohne offene Partner-API — nur Export/Import möglich" },
   { name: "Withings", description: "Gewicht, Körperzusammensetzung", requires: "Withings Health API (OAuth2), kostenlose Entwickler-Registrierung" },
-  { name: "Google Kalender", description: "Termine & Reisen für die Trainingsplanung", requires: "Google Cloud Projekt + OAuth-Consent-Screen" },
 ];
 
 /**
@@ -232,6 +277,10 @@ export default async function VerbindungenPage({
     getHealthMetricSources(user.sub),
   ]);
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
+
+  // Kalender samt Terminzahl. Die Zeitspanne wird HIER gerechnet, nicht in der
+  // Client-Komponente — Date.now() beim Rendern ist unrein.
+  const kalenderAnzeige = await ladeKalenderAnzeige(user.sub);
 
   // Für die Reihenfolge-Karte: welche Quellen sind verbunden, welche haben
   // schon einmal Daten geliefert. "Manuell" gehört in keine der beiden Mengen
@@ -647,6 +696,8 @@ export default async function VerbindungenPage({
           );
         })}
       </ul>
+
+      <CalendarAccessPanel kalender={kalenderAnzeige} />
 
       <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">

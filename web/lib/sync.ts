@@ -48,6 +48,7 @@ import {
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
+import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { dispatchCoachTool, withClosingRequest } from "./coachTools";
@@ -440,12 +441,31 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<vo
   garmin: syncGarminForUser,
   polar: syncPolarForUser,
   suunto: syncSuuntoForUser,
+  // Kalender: derselbe Ablauf fuer alle Anbieter, unterschieden nur durch den
+  // Provider-Namen. Hier eingehaengt statt als eigener Cron — damit erben sie
+  // die Drossel und ALLE Ausloeser (Dashboard, /coach, Telegram-Nachricht,
+  // GitHub-Actions-Tick, Vercel-Tagesjobs) ohne eine Zeile Zusatzcode.
+  google_calendar: (u) => syncCalendarForUser(u, "google_calendar"),
+  microsoft_calendar: (u) => syncCalendarForUser(u, "microsoft_calendar"),
+  apple_calendar: (u) => syncCalendarForUser(u, "apple_calendar"),
+  caldav: (u) => syncCalendarForUser(u, "caldav"),
+  ics_feed: (u) => syncCalendarForUser(u, "ics_feed"),
 };
 
 // Anbieter, die ihre Spur pro Teilabruf selbst schreiben (Trainings, Schlaf,
 // Gewicht je einzeln) — dort waere eine pauschale "erfolgreich"-Zeile ein
 // Rueckschritt.
-const EIGENE_SYNC_SPUR = new Set<ConnectionProvider>(["polar", "suunto"]);
+const EIGENE_SYNC_SPUR = new Set<ConnectionProvider>([
+  "polar",
+  "suunto",
+  // Kalender schreiben ihre Spur je Kalender selbst — eine pauschale Zeile
+  // "Abruf: erfolgreich" waere falsch, wenn wegen der Drossel gar nichts lief.
+  "google_calendar",
+  "microsoft_calendar",
+  "apple_calendar",
+  "caldav",
+  "ics_feed",
+]);
 
 export type SyncAllResult = { synced: string[]; errors: string[] };
 

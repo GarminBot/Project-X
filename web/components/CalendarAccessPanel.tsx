@@ -1,0 +1,193 @@
+"use client";
+
+import { useActionState } from "react";
+import { connectIcsFeedAction, disconnectCalendarAction, setCalendarAccessAction, syncCalendarAction } from "@/lib/calendarActions";
+
+export type KalenderAnzeige = {
+  id: string;
+  provider: string;
+  name: string;
+  writable: boolean;
+  readEnabled: boolean;
+  includeTitles: boolean;
+  writeTarget: boolean;
+  termine: number;
+  zuletzt: string | null;
+  fehler: string | null;
+};
+
+const ANBIETER_NAME: Record<string, string> = {
+  google_calendar: "Google Kalender",
+  microsoft_calendar: "Outlook / Microsoft 365",
+  apple_calendar: "Apple Kalender (iCloud)",
+  caldav: "CalDAV (Nextcloud, Fastmail, …)",
+  ics_feed: "Kalender-Abos (.ics)",
+};
+
+function Schalter({
+  calendarId,
+  feld,
+  an,
+  label,
+  hinweis,
+  gesperrt,
+}: {
+  calendarId: string;
+  feld: "read" | "titles" | "write";
+  an: boolean;
+  label: string;
+  hinweis?: string;
+  gesperrt?: string;
+}) {
+  const [, action, pending] = useActionState(setCalendarAccessAction, null);
+  return (
+    <form action={action} className="flex items-start gap-2">
+      <input type="hidden" name="calendarId" value={calendarId} />
+      <input type="hidden" name="feld" value={feld} />
+      <input type="hidden" name="wert" value={an ? "0" : "1"} />
+      <button
+        type="submit"
+        disabled={pending || Boolean(gesperrt)}
+        title={gesperrt}
+        className={`mt-0.5 h-5 w-9 shrink-0 rounded-full transition ${
+          an ? "bg-brand" : "bg-zinc-300 dark:bg-zinc-700"
+        } ${gesperrt ? "cursor-not-allowed opacity-40" : ""}`}
+      >
+        <span className={`block h-4 w-4 rounded-full bg-white transition ${an ? "ml-4" : "ml-0.5"}`} />
+      </button>
+      <span className="text-xs">
+        <span className={an ? "font-medium" : "text-zinc-500"}>{label}</span>
+        {hinweis ? <span className="block text-zinc-500">{hinweis}</span> : null}
+        {gesperrt ? <span className="block text-zinc-500">{gesperrt}</span> : null}
+      </span>
+    </form>
+  );
+}
+
+export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAnzeige[] }) {
+  const [feedState, feedAction, feedPending] = useActionState(connectIcsFeedAction, null);
+  const [syncState, syncActionFn, syncPending] = useActionState(syncCalendarAction, null);
+  const [, trennenAction] = useActionState(disconnectCalendarAction, null);
+  const gruppen = [...new Set(kalender.map((k) => k.provider))];
+  const freigegeben = kalender.filter((k) => k.readEnabled).length;
+
+  return (
+    <section className="rounded-2xl border border-surface-border bg-surface p-4">
+      <h2 className="font-medium">Kalender</h2>
+      <p className="mt-1 text-xs text-zinc-500">
+        Der Coach plant deine Einheiten in freie Fenster, statt sie auf einen Tag zu legen, an dem du
+        ganztägig belegt bist. {kalender.length > 0 ? `${freigegeben} von ${kalender.length} Kalendern freigegeben.` : ""}
+      </p>
+
+      {/* Der Wahrheits-Hinweis. Ohne ihn behauptet die Oberfläche eine
+          Beschränkung, die es beim Anbieter nicht gibt — und genau das wäre
+          bei so sensiblen Daten das Schlimmste. */}
+      {kalender.length > 0 ? (
+        <p className="mt-2 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-500">
+          Ehrlich dazu: Google und Microsoft erteilen den Zugriff technisch für <strong>alle</strong> Kalender
+          des Kontos auf einmal. Die Auswahl hier ist eine Sperre in dieser App — gesperrte Kalender werden
+          nie abgerufen und ihre Termine sofort gelöscht, aber der Anbieter selbst unterscheidet nicht.
+        </p>
+      ) : null}
+
+      {gruppen.map((provider) => {
+        const liste = kalender.filter((k) => k.provider === provider);
+        return (
+          <div key={provider} className="mt-4 border-t border-surface-border pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium">{ANBIETER_NAME[provider] ?? provider}</span>
+              <span className="flex gap-2">
+                <form action={syncActionFn}>
+                  <input type="hidden" name="provider" value={provider} />
+                  <button type="submit" disabled={syncPending} className="text-xs text-brand hover:underline">
+                    {syncPending ? "…" : "Jetzt abrufen"}
+                  </button>
+                </form>
+                <form action={trennenAction}>
+                  <input type="hidden" name="provider" value={provider} />
+                  <button type="submit" className="text-xs text-zinc-500 hover:underline">
+                    Trennen
+                  </button>
+                </form>
+              </span>
+            </div>
+
+            {liste.map((k) => (
+              <div key={k.id} className="mt-3 rounded-lg bg-surface p-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-medium">{k.name}</span>
+                  <span className="text-xs text-zinc-500">
+                    {k.readEnabled ? `${k.termine} Termine` : "gesperrt"}
+                    {k.zuletzt ? ` · ${k.zuletzt}` : ""}
+                  </span>
+                </div>
+                {k.fehler ? (
+                  <p className="mt-1 text-xs text-amber-700 dark:text-amber-500">⚠️ {k.fehler}</p>
+                ) : null}
+                <div className="mt-2 space-y-2">
+                  <Schalter
+                    calendarId={k.id}
+                    feld="read"
+                    an={k.readEnabled}
+                    label="Der Coach darf diesen Kalender sehen"
+                    hinweis={k.readEnabled ? undefined : "Wird nicht abgerufen, nichts gespeichert."}
+                  />
+                  {k.readEnabled ? (
+                    <Schalter
+                      calendarId={k.id}
+                      feld="titles"
+                      an={k.includeTitles}
+                      label="Auch Titel und Ort mitschicken"
+                      hinweis={
+                        k.includeTitles
+                          ? "Nur bei Terminen, die du selbst angelegt hast — fremde Einladungen bleiben ohne Titel."
+                          : "Aus: der Coach sieht nur, DASS die Zeit belegt ist."
+                      }
+                    />
+                  ) : null}
+                  <Schalter
+                    calendarId={k.id}
+                    feld="write"
+                    an={k.writeTarget}
+                    label="Trainings hierhin schreiben"
+                    gesperrt={k.writable ? undefined : "Der Anbieter lässt hier kein Schreiben zu."}
+                    hinweis={k.writeTarget ? "Geplante Einheiten erscheinen in diesem Kalender." : undefined}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+
+      {syncState?.error ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-500">{syncState.error}</p> : null}
+      {syncState?.ok ? <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{syncState.ok}</p> : null}
+
+      {/* Kalender-Abo: der einzige Weg ohne Registrierung und ohne Passwort. */}
+      <div className="mt-4 border-t border-surface-border pt-3">
+        <p className="text-sm font-medium">Kalender-Abo hinzufügen</p>
+        <p className="mt-1 text-xs text-zinc-500">
+          Funktioniert mit jedem Anbieter und braucht weder Konto noch Passwort — nur die iCal-Adresse.
+          Google: Kalendereinstellungen → &bdquo;Geheime Adresse im iCal-Format&ldquo;. iCloud: Kalender freigeben →
+          &bdquo;Öffentlicher Kalender&ldquo;. Outlook: &bdquo;Kalender veröffentlichen&ldquo; → ICS-Link. <strong>Nur lesen.</strong>
+        </p>
+        <form action={feedAction} className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <input
+            name="feedUrl"
+            placeholder="https://… oder webcal://…"
+            className="min-w-0 flex-1 rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={feedPending}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-foreground disabled:opacity-60"
+          >
+            {feedPending ? "Prüfe…" : "Hinzufügen"}
+          </button>
+        </form>
+        {feedState?.error ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-500">{feedState.error}</p> : null}
+        {feedState?.ok ? <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{feedState.ok}</p> : null}
+      </div>
+    </section>
+  );
+}

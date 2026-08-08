@@ -20,6 +20,7 @@
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.2",
     "garmin-connect-sdk": "^1.0.0",
+    "ical.js": "^2.2.1",
     "jose": "^6.2.3",
     "next": "16.2.10",
     "pg": "^8.22.0",
