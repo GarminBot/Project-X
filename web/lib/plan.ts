@@ -154,7 +154,12 @@ export async function getActivePlan(
   }
 
   return {
-    plan: generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, today)),
+    // `today` MUSS mit: ohne Startdatum nimmt generateWeekPlan die Uhr des
+    // Servers (auf Vercel UTC). Zwischen 00:00 und 02:00 Zuerich begann der
+    // Fallback-Plan dadurch GESTERN — und das Dashboard sucht die heutige
+    // Einheit ueber `plan.find(p => p.date === todayIso)`, haette also gar
+    // keine gefunden.
+    plan: generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, today), today),
     isCustom: false,
     source: null,
     currentPhase,
