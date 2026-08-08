@@ -40,6 +40,7 @@ const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   // Unter 1 h waere das Fenster praktisch immer zu (der Cron laeuft nicht
   // sekundengenau), ueber 12 h waere es keine Morgennachricht mehr.
   wakeFensterStunden: [1, 12],
+  wakeMorgenEndeStunde: [8, 18],
   werkzeugeNachladen: [0, 1],
 };
 

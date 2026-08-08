@@ -21,7 +21,15 @@ import {
   STANDARD_ENGINE_SETTINGS,
 } from "@/lib/engines/settings";
 import { deleteAthleteAction, resetEngineSettingsAction, saveEngineSettingsAction } from "@/lib/adminActions";
-import { getCoachTurn, getLatestGarminSnapshot, getProactiveRun, getRecentNotifications, listAthletes } from "@/lib/repo";
+import {
+  getBackendUeberblick,
+  getCoachTurn,
+  getLatestGarminSnapshot,
+  getProactiveRun,
+  getRecentNotifications,
+  listAthletes,
+} from "@/lib/repo";
+import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { currentTimeZurich, todayIsoZurich } from "@/lib/time";
 import SubmitButton from "@/components/SubmitButton";
@@ -69,6 +77,72 @@ function alterInMinuten(iso: string | null | undefined): number | null {
   return Number.isFinite(ms) ? Math.round((Date.now() - ms) / 60000) : null;
 }
 
+type Ton = "gut" | "warn" | "schlecht" | undefined;
+type Lage = { text: string; ton: Ton };
+
+function tonKlasse(ton: Ton): string {
+  return ton === "gut"
+    ? "text-emerald-600 dark:text-emerald-400"
+    : ton === "warn"
+      ? "text-amber-600 dark:text-amber-400"
+      : ton === "schlecht"
+        ? "text-rose-600 dark:text-rose-400"
+        : "text-zinc-500";
+}
+
+function alterText(min: number | null): string {
+  if (min == null) return "nie";
+  if (min < 1) return "gerade eben";
+  if (min < 90) return `vor ${min} Min`;
+  const std = Math.round(min / 60);
+  return std < 48 ? `vor ${std} Std` : `vor ${Math.round(std / 24)} Tagen`;
+}
+
+/**
+ * Kam die Morgennachricht heute — und wenn nein, warum nicht?
+ *
+ * Der Grund kommt aus dem Protokoll des letzten Hintergrund-Laufs, nicht aus
+ * einer erneuten Rechnung: nur so steht hier, was der Sender TATSAECHLICH
+ * entschieden hat, statt was er jetzt entscheiden wuerde.
+ */
+function briefingLage(a: BackendUeberblick, heute: string): Lage {
+  if (!a.briefingAktiv) return { text: "ausgeschaltet", ton: undefined };
+  if (a.briefingDatum === heute) return { text: "heute gesendet", ton: "gut" };
+
+  // Reservierung laeuft gerade — normal fuer wenige Sekunden, sonst haengt es.
+  const reserviertSeit = alterInMinuten(a.briefingReserviertSeit);
+  if (reserviertSeit != null && reserviertSeit < 10) {
+    return { text: "läuft gerade", ton: undefined };
+  }
+
+  const lauf = a.letzterLauf;
+  if (!lauf) return { text: "offen — noch kein Hintergrund-Lauf", ton: "schlecht" };
+  if (lauf.briefing === "fehler") return { text: `Fehler: ${lauf.briefingGrund}`.slice(0, 80), ton: "schlecht" };
+  if (lauf.briefing === "wartet") return { text: `offen — ${lauf.briefingGrund}`.slice(0, 80), ton: "warn" };
+  // "gesendet"/"schon-gesendet" im Protokoll, aber Datum nicht heute: der Lauf
+  // ist von gestern und heute war der Sender noch nicht dran.
+  return { text: `offen — letzter Lauf ${alterText(alterInMinuten(lauf.at))}`, ton: "warn" };
+}
+
+/** Laeuft der Hintergrund-Takt ueberhaupt? Ohne ihn passiert gar nichts. */
+function laufLage(a: BackendUeberblick): Lage {
+  const min = alterInMinuten(a.letzterLauf?.at);
+  if (min == null) return { text: "nie gelaufen", ton: "schlecht" };
+  if (min <= 30) return { text: alterText(min), ton: "gut" };
+  if (min <= 120) return { text: alterText(min), ton: "warn" };
+  return { text: alterText(min), ton: "schlecht" };
+}
+
+/** Die schwaechste Datenquelle — sie bestimmt, wie frisch der Coach urteilt. */
+function quellenLage(a: BackendUeberblick): Lage {
+  if (a.quellen === 0) return { text: "keine Uhr verbunden", ton: "warn" };
+  const min = alterInMinuten(a.aeltesterSync);
+  const wo = a.aelteste ? ` (${a.aelteste})` : "";
+  if (min == null) return { text: `nie gesynct${wo}`, ton: "schlecht" };
+  const ton: Ton = min <= 30 ? "gut" : min <= 180 ? "warn" : "schlecht";
+  return { text: `${a.quellen} · älteste ${alterText(min)}${wo}`, ton };
+}
+
 function Karte({ titel, unter, children }: { titel: string; unter?: string; children: React.ReactNode }) {
   return (
     <section className="rounded-2xl border border-surface-border bg-surface p-5">
@@ -107,6 +181,8 @@ export default async function AdminPage({
   const athleten = await listAthletes();
   const gewaehlt = athleten.find((a) => a.userId === u) ?? athleten[0];
   const meta = await engineSettingsMeta();
+  const ueberblick = await getBackendUeberblick();
+  const heuteIso = todayIsoZurich();
 
   if (!gewaehlt) {
     return <p className="text-sm text-zinc-500">Noch keine Athleten registriert.</p>;
@@ -156,6 +232,8 @@ export default async function AdminPage({
     nachtSchutzStunde: cfg.wakeNachtSchutzStunde,
     minSchlafFruehstart: cfg.wakeMinSchlafFruehstart,
     fensterStunden: cfg.wakeFensterStunden,
+    morgenEndeStunde: cfg.wakeMorgenEndeStunde,
+    zeitzone: state.profile.timezone,
   });
 
   const memory = selectRelevantMemory(state.memory, frage ?? "", {
@@ -224,6 +302,48 @@ export default async function AdminPage({
           </nav>
         )}
       </header>
+
+      <Karte
+        titel="Läuft es? — alle Athleten"
+        unter="Eine Zeile pro Konto. Die Frage, die täglich zählt: bei wem klemmt gerade etwas. Für Details unten den Athleten oben auswählen."
+      >
+        <div className="-mx-1 overflow-x-auto">
+          <table className="w-full min-w-[36rem] text-sm">
+            <thead>
+              <tr className="border-b border-surface-border text-left text-xs uppercase tracking-wide text-zinc-500">
+                <th className="py-2 pr-3 font-medium">Athlet</th>
+                <th className="py-2 pr-3 font-medium">Morgennachricht</th>
+                <th className="py-2 pr-3 font-medium">Hintergrund</th>
+                <th className="py-2 font-medium">Quellen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ueberblick.map((a) => {
+                const b = briefingLage(a, heuteIso);
+                const l = laufLage(a);
+                const q = quellenLage(a);
+                return (
+                  <tr key={a.userId} className="border-b border-surface-border align-top last:border-0">
+                    <td className="py-2 pr-3">
+                      <Link href={`/admin?u=${a.userId}`} className="hover:underline">
+                        {a.name}
+                      </Link>
+                      {a.planFehler && (
+                        <div className="mt-0.5 text-xs text-rose-600 dark:text-rose-400">
+                          Plan: {a.planFehler.slice(0, 60)}
+                        </div>
+                      )}
+                    </td>
+                    <td className={`py-2 pr-3 text-xs ${tonKlasse(b.ton)}`}>{b.text}</td>
+                    <td className={`py-2 pr-3 text-xs ${tonKlasse(l.ton)}`}>{l.text}</td>
+                    <td className={`py-2 text-xs ${tonKlasse(q.ton)}`}>{q.text}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Karte>
 
       <Karte titel="Data Engine" unter="Der Tresor-Zustand, aus dem alle Entscheidungen entstehen. Reine Datenbank und Rechnung, 0 Tokens.">
         <Zeile k="Aktivitäten (zusammengeführt)" v={`${state.activities.length}`} />

@@ -34,6 +34,7 @@
 // der Hintergrund-Lauf kommt ohnehin regelmässig vorbei.
 
 import type { WakeState } from "@/db/schema";
+import { zonenTeile } from "@/lib/time";
 
 export type WakeCheck = {
   /** Darf jetzt eine schlafbezogene Nachricht raus? */
@@ -77,6 +78,14 @@ export function pruefeAufwachen(params: {
   minSchlafFruehstart?: number;
   /** Wie lange das Morgenfenster ab dem frühestmöglichen Zeitpunkt offen bleibt. */
   fensterStunden?: number;
+  /**
+   * Bis zu dieser Ortszeit ist eine Morgennachricht IMMER noch erlaubt — auch
+   * wenn die Schlafdaten erst spät final wurden. Danach nur noch, wenn der
+   * Athlet entsprechend spät aufgestanden ist.
+   */
+  morgenEndeStunde?: number;
+  /** Zeitzone des Athleten — für die Umrechnung des Nachtendes. */
+  zeitzone?: string | null;
 }): WakeCheck {
   const { sleepHours, sleepStatus, vorher, todayIso, aktuelleStunde, wunschStunde, schlafSignalMoeglich } = params;
   const GEDULD_STUNDEN = params.geduldStunden ?? 3;
@@ -86,6 +95,7 @@ export function pruefeAufwachen(params: {
   const NACHT_SCHUTZ_STUNDE = params.nachtSchutzStunde ?? 4;
   const MIN_SCHLAF_FRUEHSTART = params.minSchlafFruehstart ?? 5;
   const FENSTER_STUNDEN = params.fensterStunden ?? 4;
+  const MORGEN_ENDE_STUNDE = params.morgenEndeStunde ?? 12;
   const jetzt = params.jetzt ?? new Date();
   const jetztMin = aktuelleStunde * 60 + (params.aktuelleMinute ?? 0);
 
@@ -186,12 +196,31 @@ export function pruefeAufwachen(params: {
   // Der Fensterstart ist der spaetere von Untergrenze und Nachtende: wer bis
   // 10:40 schlaeft, soll seine Nachricht danach noch bekommen, nicht "zu spaet"
   // hoeren, weil die Untergrenze um 07:00 lag.
-  const endeMinHeute =
-    Number.isFinite(endeMs) && new Date(endeMs).toDateString() === jetzt.toDateString()
-      ? new Date(endeMs).getHours() * 60 + new Date(endeMs).getMinutes()
-      : null;
+  //
+  // ZWEI in Produktion belegte Fehler in der urspruenglichen Fassung:
+  //
+  //  1. ZEITZONE. `new Date(ms).getHours()` liest die Stunde in der Zeitzone
+  //     des SERVERS (auf Vercel: UTC), verglichen wurde aber gegen `jetztMin`
+  //     in der Zeitzone des ATHLETEN. Am 08.08. endete eine Nacht um 04:56 UTC
+  //     = 06:56 Zuerich; gerechnet wurde mit 04:56, das Fenster schloss
+  //     dadurch um 10:00 statt 10:56.
+  //
+  //  2. EIN GLEITENDES ENDE BESTRAFT SPAETE DATEN MIT SCHWEIGEN. Garmin
+  //     schreibt die Nacht teils erst Stunden spaeter final; bis dahin DARF
+  //     nicht gesendet werden (sonst steht eine falsche Schlafzahl drin).
+  //     War das Fenster in dieser Wartezeit abgelaufen, kam ueberhaupt nichts
+  //     mehr — genau das gemeldete "teils keine Morgennachricht". Am 08.08.
+  //     traf das zwei von drei Athleten.
+  //
+  // Deshalb jetzt: das Fenster reicht MINDESTENS bis `morgenEndeStunde`
+  // (Standard 12 Uhr Ortszeit), unabhaengig davon, wann die Daten eintrafen.
+  // Ein echter Langschlaefer bekommt darueber hinaus weiterhin sein volles
+  // Fenster ab dem Aufstehen. Nach oben bleibt die Grenze wirksam: die 22:07-
+  // Nachricht faellt in beiden Varianten durch.
+  const endeZone = Number.isFinite(endeMs) ? zonenTeile(endeMs, params.zeitzone) : null;
+  const endeMinHeute = endeZone && endeZone.iso === todayIso ? endeZone.minuten : null;
   const fensterStart = Math.max(untergrenzeMin, endeMinHeute ?? 0);
-  const fensterEnde = fensterStart + FENSTER_STUNDEN * 60;
+  const fensterEnde = Math.max(MORGEN_ENDE_STUNDE * 60, fensterStart + FENSTER_STUNDEN * 60);
   if (jetztMin > fensterEnde) {
     const hh = String(Math.floor(fensterEnde / 60) % 24).padStart(2, "0");
     const mm = String(fensterEnde % 60).padStart(2, "0");

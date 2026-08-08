@@ -11,7 +11,7 @@
 // wenn der Coach das Werkzeug tatsächlich anfordert.
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { requireAdmin } from "@/lib/auth";
-import { buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, jetztBlock } from "@/lib/coach";
 import { COACH_TOOLS, coachTools } from "@/lib/coachTools";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
@@ -60,12 +60,22 @@ export async function GET(req: Request) {
     compact: true, mealsToday, frage, ohneJetzt: true, engineSettings: cfg,
   });
 
+  // Der fluechtige Teil, der an die NEUESTE Nachricht gehaengt wird — also
+  // hinter alle Cache-Breakpoints. Er gehoert zur Messung dazu: bis hierher
+  // mass diese Route nur den gecachten Prefix und behauptete damit, ein Wert
+  // sei "nicht im Kontext", obwohl er ueber diesen Block sehr wohl mitgeht
+  // (genau der Fall bei den Tagesschritten).
+  const jetzt = jetztBlock(profile, null, { memory, frage, engineSettings: cfg }, garmin);
+
   // ?roh=1 gibt den Kontext im Klartext zurueck, so wie er ans Modell geht.
   // Die Blockgroessen sagen, WAS teuer ist — nur der Rohtext zeigt, ob ein
   // Wert ueberhaupt drinsteht. Genau daran haengt die Frage, ob der Coach ein
   // Werkzeug bemuehen muss (jeder Werkzeug-Aufruf kostet eine zweite Runde).
   if (new URL(req.url).searchParams.get("roh") === "1") {
-    return new Response(kontext, { headers: { "content-type": "text/plain; charset=utf-8" } });
+    return new Response(
+      `${kontext}\n\n===== FLUECHTIG (an der neuesten Nachricht, hinter dem Cache) =====\n${jetzt}`,
+      { headers: { "content-type": "text/plain; charset=utf-8" } },
+    );
   }
 
   const system = coachSystemBlocks().map((b) => b.text).join("\n");
@@ -103,15 +113,21 @@ export async function GET(req: Request) {
       werkzeugDefinitionen: tools.length,
       werkzeugDefinitionenVoll: toolsVoll.length,
       athletenkontext: kontext.length,
-      gesamt: system.length + tools.length + kontext.length,
+      fluechtig: jetzt.length,
+      gesamt: system.length + tools.length + kontext.length + jetzt.length,
     },
     tokens: {
       systemPrompt: tok(system.length),
       werkzeugDefinitionen: tok(tools.length),
       werkzeugDefinitionenVoll: tok(toolsVoll.length),
       athletenkontext: tok(kontext.length),
-      gesamt: tok(system.length + tools.length + kontext.length),
+      fluechtig: tok(jetzt.length),
+      gesamt: tok(system.length + tools.length + kontext.length + jetzt.length),
     },
+    // Was NUR im fluechtigen Block steht, geht trotzdem ans Modell — es ist
+    // nur nicht Teil des gecachten Prefix. Ohne diese Zeile las man die
+    // Blockliste falsch.
+    fluechtigerBlock: jetzt,
     kontextBloecke: Object.fromEntries(
       Object.entries(bloecke).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, `${v} Zeichen (~${tok(v)} Tokens)`]),
     ),

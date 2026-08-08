@@ -26,6 +26,43 @@ export function todayIsoIn(tz: string | null | undefined): string {
   }).format(new Date());
 }
 
+/**
+ * Kalendertag und Uhrzeit eines BELIEBIGEN Zeitpunkts in einer Zeitzone.
+ *
+ * Warum das nötig wurde: `new Date(ms).getHours()` liefert die Stunde in der
+ * Zeitzone des SERVERS. Auf Vercel ist das UTC — im Sommer zwei Stunden neben
+ * der Schweiz. In Produktion belegt: ein Nachtende um 04:56 UTC (= 06:56
+ * Zürich) wurde als 04:56 gelesen und das Morgenfenster dadurch fast eine
+ * Stunde zu früh geschlossen, verglichen gegen eine Zürcher Uhrzeit. Wer
+ * Ortszeit gegen Ortszeit vergleicht, muss BEIDE Seiten umrechnen.
+ */
+export function zonenTeile(
+  d: Date | number,
+  tz: string | null | undefined,
+): { iso: string; hour: number; minute: number; minuten: number } {
+  const zone = zeitzoneOderZurich(tz);
+  const at = typeof d === "number" ? new Date(d) : d;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(at);
+  const hol = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  const hour = Number(hol("hour"));
+  const minute = Number(hol("minute"));
+  return {
+    iso: `${hol("year")}-${hol("month")}-${hol("day")}`,
+    // "24" statt "00" kommt bei manchen ICU-Versionen um Mitternacht vor.
+    hour: hour % 24,
+    minute,
+    minuten: (hour % 24) * 60 + minute,
+  };
+}
+
 export function todayIsoZurich(): string {
   return todayIsoIn("Europe/Zurich");
 }

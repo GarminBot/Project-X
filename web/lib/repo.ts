@@ -1519,6 +1519,98 @@ export async function listAthletes(): Promise<{ userId: string; name: string; em
   }));
 }
 
+/**
+ * Eine Zeile pro Athlet: läuft der Hintergrund, kam die Morgennachricht, sind
+ * die Quellen frisch.
+ *
+ * Warum das existiert: Die Engine-Ansicht zeigt EINEN Athleten sehr genau —
+ * um zu merken, dass bei jemandem seit Tagen nichts läuft, musste man jeden
+ * einzeln anklicken. Genau so ist der Ausfall dieser Woche wochenlang
+ * unbemerkt geblieben. Diese Übersicht beantwortet die eine Frage, die
+ * täglich zählt: bei WEM klemmt es gerade.
+ *
+ * Zwei Abfragen statt N+1 — sonst wächst die Ladezeit mit jedem Tester.
+ */
+export type BackendUeberblick = {
+  userId: string;
+  name: string;
+  briefingAktiv: boolean;
+  /** Datum der zuletzt verschickten Morgennachricht (ISO) oder null. */
+  briefingDatum: string | null;
+  /** Läuft gerade ein Versuch? (Zeitstempel der Reservierung.) */
+  briefingReserviertSeit: string | null;
+  letzterLauf: ProactiveRunLog | null;
+  letzterTurn: CoachTurnLog | null;
+  planFehler: string | null;
+  /** Nur pull-synchronisierte Quellen — Telegram/Apple Health haben keinen Sync. */
+  quellen: number;
+  /** Älteste Sync-Zeit über alle Pull-Quellen (die schwächste Stelle). */
+  aeltesterSync: string | null;
+  /** Quelle, die zu diesem ältesten Sync gehört — sagt, wo man nachschauen muss. */
+  aelteste: string | null;
+};
+
+export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
+  const profile = await db
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      briefingAktiv: athleteProfiles.morningBriefingEnabled,
+      briefingDatum: athleteProfiles.morningBriefingLastSentDate,
+      reserviert: athleteProfiles.morningBriefingClaimedAt,
+      lauf: athleteProfiles.proactiveLastRun,
+      turn: athleteProfiles.coachLastTurn,
+      planFehler: athleteProfiles.planLastRegenerationError,
+    })
+    .from(users)
+    .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
+    .orderBy(users.createdAt);
+
+  const verbindungen = await db
+    .select({
+      userId: connectionsTable.userId,
+      provider: connectionsTable.provider,
+      lastSyncedAt: connectionsTable.lastSyncedAt,
+    })
+    .from(connectionsTable)
+    .where(inArray(connectionsTable.provider, SYNCABLE_PROVIDERS));
+
+  const proNutzer = new Map<string, { provider: string; lastSyncedAt: Date | null }[]>();
+  for (const v of verbindungen) {
+    const liste = proNutzer.get(v.userId) ?? [];
+    liste.push({ provider: v.provider, lastSyncedAt: v.lastSyncedAt });
+    proNutzer.set(v.userId, liste);
+  }
+
+  return profile.map((p) => {
+    const liste = proNutzer.get(p.userId) ?? [];
+    // Nie synchronisiert (null) ist schlimmer als lange nicht — deshalb zuerst.
+    let schwaechste: { provider: string; lastSyncedAt: Date | null } | null = null;
+    for (const v of liste) {
+      if (!schwaechste) {
+        schwaechste = v;
+        continue;
+      }
+      if (schwaechste.lastSyncedAt == null) break; // schlimmster Fall schon gefunden
+      if (v.lastSyncedAt == null || v.lastSyncedAt < schwaechste.lastSyncedAt) schwaechste = v;
+    }
+    return {
+      userId: p.userId,
+      name: p.name?.trim() || p.email,
+      briefingAktiv: p.briefingAktiv ?? false,
+      briefingDatum: p.briefingDatum ?? null,
+      briefingReserviertSeit: p.reserviert ? p.reserviert.toISOString() : null,
+      letzterLauf: p.lauf ?? null,
+      letzterTurn: p.turn ?? null,
+      planFehler: p.planFehler ?? null,
+      quellen: liste.length,
+      aeltesterSync: schwaechste?.lastSyncedAt ? schwaechste.lastSyncedAt.toISOString() : null,
+      aelteste: schwaechste?.provider ?? null,
+    };
+  });
+}
+
 export async function getConnection(userId: string, provider: ConnectionProvider) {
   const [row] = await db
     .select()

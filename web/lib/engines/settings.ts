@@ -52,6 +52,7 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   // schlechter als gar keine: sie ist inhaltlich falsch (sie plant den Tag, der
   // vorbei ist) und untergraebt das Vertrauen in alle anderen Nachrichten.
   wakeFensterStunden: 4,
+  wakeMorgenEndeStunde: 12,
   // 1 = Werkzeuge erst bei Bedarf laden (spart ~4'000 Tokens pro Nachricht),
   // 0 = alle Definitionen immer mitschicken.
   werkzeugeNachladen: 1,
@@ -138,6 +139,11 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     label: "Morgenfenster schliesst nach",
     hilfe: "Stunden ab dem frühestmöglichen Sendezeitpunkt (Wunschzeit bzw. Nachtende). Danach kommt heute keine Morgennachricht mehr — eine solche um 22 Uhr ist schlechter als gar keine, weil sie einen Tag plant, der vorbei ist.",
     einheit: "h",
+  },
+  wakeMorgenEndeStunde: {
+    label: "Morgennachricht spätestens um",
+    hilfe: "Bis zu dieser Ortszeit ist eine Morgennachricht IMMER noch erlaubt, auch wenn Garmin die Nacht erst spät final geschrieben hat. Ohne diese Grenze kam bei spät finalisierten Nächten gar nichts mehr — am 08.08. bei zwei von drei Athleten. Wer länger schläft, bekommt sein volles Fenster ab dem Aufstehen trotzdem.",
+    einheit: "Uhr",
   },
   werkzeugeNachladen: {
     label: "Werkzeuge erst bei Bedarf laden",

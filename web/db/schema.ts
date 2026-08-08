@@ -643,6 +643,10 @@ export type EngineSettings = {
   // Ohne sie war die Zeitprüfung nur eine Untergrenze — belegt durch eine
   // "Morgennachricht" um 22:07 Uhr in Produktion.
   wakeFensterStunden?: number;
+  // Bis zu dieser Ortszeit bleibt eine Morgennachricht IMMER moeglich, auch
+  // wenn die Schlafdaten erst spaet final wurden. Ohne das kam bei spaet
+  // finalisierten Naechten gar nichts mehr (belegt am 08.08. bei 2 von 3).
+  wakeMorgenEndeStunde?: number;
   werkzeugeNachladen?: number;
 };
 

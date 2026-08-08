@@ -86,6 +86,21 @@ export async function sendMorningBriefing(
   if (!telegramConn?.externalId && !whatsappConn?.externalId) {
     return { ok: false, error: "Kein Messenger verbunden." };
   }
+  // Der Kanal ist zwar VERBUNDEN, aber ohne Bot-Token auf Serverseite kann
+  // nichts zugestellt werden — und das steht vor dem Modellaufruf fest.
+  // Ohne diese Pruefung wuerde ein fehlender Token jeden Tick eine bezahlte
+  // Nachricht erzeugen, die niemand je bekommt.
+  const telegramMoeglich = Boolean(telegramConn?.externalId && process.env.TELEGRAM_BOT_TOKEN);
+  const whatsappMoeglich = Boolean(
+    whatsappConn?.externalId && process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID,
+  );
+  if (!telegramMoeglich && !whatsappMoeglich) {
+    return {
+      ok: false,
+      error:
+        "Messenger verbunden, aber serverseitig nicht konfiguriert (TELEGRAM_BOT_TOKEN bzw. WHATSAPP_TOKEN/PHONE_NUMBER_ID fehlen) — es wurde kein Modellaufruf gemacht.",
+    };
+  }
 
   const profile = await getAthleteProfile(userId);
   if (!(await claimMorningBriefing(userId, todayIso))) {
@@ -327,46 +342,50 @@ export async function sendMorningBriefing(
   } catch (err) {
     console.error(`Morgen-Briefing: Speichern im Verlauf fehlgeschlagen für ${userId}:`, err);
   }
-  // ZUSTELLUNG — und ihr Ergebnis zaehlt.
+  // ── ZUSTELLUNG: den BILLIGEN Teil wiederholen, nie den teuren ────────────
   //
   // Vorher wurde ein Fehler hier nur geloggt, der Tag galt trotzdem als
-  // erledigt und es wurde sogar eine Erfolgszeile ins Protokoll geschrieben.
-  // Bei einem blockierten oder umgezogenen Telegram-Bot heisst das: der Athlet
-  // bekommt nie wieder eine Morgennachricht, und JEDE Anzeige behauptet, sie
-  // sei verschickt worden — die Fehlersuche startet dann garantiert an der
-  // falschen Stelle.
+  // erledigt, und es wurde sogar eine Erfolgszeile ins Protokoll geschrieben.
+  // Bei einem blockierten Bot heisst das: nie wieder eine Morgennachricht, und
+  // jede Anzeige behauptet das Gegenteil.
   //
-  // Der Text bleibt in coach_messages und ist im Web-Chat sichtbar; der Tag
-  // wird deshalb NICHT freigegeben (sonst erzeugte der naechste Lauf eine
-  // zweite Nachricht). Der Fehlschlag wird stattdessen ehrlich zurueckgemeldet
-  // und landet damit in der Spur auf /admin.
+  // Die naheliegende Gegenmassnahme — Reservierung freigeben, damit der
+  // naechste Tick es erneut versucht — waere aber eine Kostenfalle: bei einem
+  // DAUERHAFTEN Zustellproblem (Token fehlt, Bot blockiert) erzeugt jeder Tick
+  // im 4-Stunden-Fenster einen neuen, bezahlten Modellaufruf. Genau die
+  // Schleife, die dieses Projekt schon einmal teuer bezahlt hat.
+  //
+  // Deshalb: den billigen Teil hier sofort mehrfach versuchen (ein Netzwerk-
+  // Aussetzer heilt damit im selben Lauf), und wenn er endgueltig scheitert,
+  // den Tag TROTZDEM verbrauchen — aber ohne Erfolgszeile im Protokoll und mit
+  // ehrlichem Fehler in der Rueckgabe. Der Text steht im Verlauf und ist im
+  // Web-Chat sichtbar; der Fehlschlag steht im Klartext auf /admin.
+  const ZUSTELL_VERSUCHE = 3;
   let zustellFehler: string | null = null;
-  try {
-    if (telegramConn?.externalId) await sendTelegramMessage(Number(telegramConn.externalId), text);
-    if (whatsappConn?.externalId) await sendWhatsAppMessage(whatsappConn.externalId, text);
-  } catch (err) {
-    zustellFehler = err instanceof Error ? err.message : String(err);
-    console.error(`Morgen-Briefing: Zustellung fehlgeschlagen für ${userId}:`, err);
+  for (let versuch = 1; versuch <= ZUSTELL_VERSUCHE; versuch++) {
+    try {
+      if (telegramMoeglich) await sendTelegramMessage(Number(telegramConn!.externalId), text);
+      if (whatsappMoeglich) await sendWhatsAppMessage(whatsappConn!.externalId!, text);
+      zustellFehler = null;
+      break;
+    } catch (err) {
+      zustellFehler = err instanceof Error ? err.message : String(err);
+      console.error(`Morgen-Briefing: Zustellung ${versuch}/${ZUSTELL_VERSUCHE} fehlgeschlagen für ${userId}:`, err);
+      if (versuch < ZUSTELL_VERSUCHE) await new Promise((r) => setTimeout(r, 400 * versuch));
+    }
   }
-  // Protokoll-Zeile zusätzlich zum Claim über morningBriefingLastSentDate:
-  // die Spalte hält nur das LETZTE Datum — ohne diese Zeile war im Nachhinein
-  // nicht messbar, an welchen Tagen ein Briefing tatsächlich rausging (die
-  // Zuverlässigkeits-Analyse musste die Sendungen aus coach_messages
-  // rekonstruieren). Best-effort, rein fürs Protokoll.
-  // Protokoll-Zeile NUR bei tatsaechlicher Zustellung: sonst behauptet das
-  // Versandprotokoll einen Versand, den es nie gab — und genau solche Zeilen
-  // wurden bei der Ursachensuche als Beweis herangezogen.
+
+  // Der Tag ist in JEDEM Fall verbraucht — der Modellaufruf ist bezahlt, ein
+  // zweiter Versuch wuerde ihn erneut kosten.
+  await confirmMorningBriefingSent(userId, todayIso);
+
   if (zustellFehler) {
-    // Reservierung freigeben: der naechste Tick im Morgenfenster soll es erneut
-    // versuchen. Der Text steht bereits im Verlauf und ist im Web-Chat sichtbar
-    // — bei einem erneuten Versuch entsteht ein neuer, aktuellerer.
-    await releaseMorningBriefing(userId);
+    // KEINE Protokollzeile: sonst behauptet das Versandprotokoll einen Versand,
+    // den es nie gab — und genau solche Zeilen wurden bei der Ursachensuche
+    // schon einmal als Beweis herangezogen.
     return { ok: false, error: `Text erstellt, aber Zustellung fehlgeschlagen: ${zustellFehler}` };
   }
 
-  // ERST JETZT gilt der Tag als erledigt — nach bestaetigter Zustellung, nicht
-  // schon beim Reservieren.
-  await confirmMorningBriefingSent(userId, todayIso);
   try {
     await claimNotification(userId, "morning", todayIso);
   } catch {
