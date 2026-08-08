@@ -65,7 +65,23 @@ export async function refreshOuraToken(refreshToken: string): Promise<OuraTokenR
 }
 
 type OuraReadinessDay = { day: string; score?: number };
-type OuraSleepDoc = { day: string; total_sleep_duration?: number; average_hrv?: number; average_heart_rate?: number; lowest_heart_rate?: number };
+type OuraSleepDoc = {
+  day: string;
+  // "long_sleep" = die Nacht, daneben "late_nap"/"early_nap"/"rest"/"deleted".
+  // Ohne diese Unterscheidung ueberschrieb ein Mittagsschlaf die Nacht, weil
+  // Oura mehrere Dokumente pro Tag liefert und die Map den letzten gewinnen
+  // liess. WHOOP, Polar und Suunto filtern Nickerchen bereits aus.
+  type?: string;
+  total_sleep_duration?: number;
+  average_hrv?: number;
+  average_heart_rate?: number;
+  lowest_heart_rate?: number;
+  // Ende der Nacht — daran haengt die Aufwach-Erkennung ("seit X Minuten
+  // wach"). Ohne diesen Wert faellt ein Oura-Athlet auf die schwaechere
+  // Stabilitaets-Naeherung zurueck.
+  bedtime_end?: string;
+};
+type OuraPersonalInfo = { weight?: number };
 
 async function ouraGet<T>(path: string, accessToken: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
@@ -77,21 +93,57 @@ export async function fetchOuraDailyMetrics(accessToken: string, sinceIso: strin
   // Zurich statt UTC: sonst fragt der Sync zwischen Mitternacht und 02 Uhr
   // Sommerzeit den Vortag als Endedatum ab und laesst den heutigen Tag aus.
   const todayIso = todayIsoZurich();
-  const [readiness, sleep] = await Promise.all([
+  const [readiness, sleep, person] = await Promise.all([
     ouraGet<{ data: OuraReadinessDay[] }>(`/usercollection/daily_readiness?start_date=${sinceIso}&end_date=${todayIso}`, accessToken),
     ouraGet<{ data: OuraSleepDoc[] }>(`/usercollection/sleep?start_date=${sinceIso}&end_date=${todayIso}`, accessToken),
+    // Gewicht ist eine Momentaufnahme, kein Tageswert — best effort, ein
+    // Fehler hier darf Schlaf und Erholung nicht mitreissen.
+    ouraGet<OuraPersonalInfo>(`/usercollection/personal_info`, accessToken).catch(() => null),
   ]);
 
-  const sleepByDate = new Map(sleep.data.map((s) => [s.day, s]));
+  // NUR die Nacht, nicht jedes Schlafdokument. Oura liefert pro Tag mehrere
+  // (Nickerchen, kurze Ruhephasen); die alte Map liess schlicht den letzten
+  // gewinnen — ein Mittagsschlaf ueberschrieb damit die Nacht.
+  const istNacht = (s: OuraSleepDoc) => !s.type || s.type === "long_sleep" || s.type === "sleep";
+  const sleepByDate = new Map<string, OuraSleepDoc>();
+  for (const s of sleep.data ?? []) {
+    if (!istNacht(s)) continue;
+    const vorhanden = sleepByDate.get(s.day);
+    // Bei mehreren Nacht-Dokumenten die laengste nehmen statt der letzten.
+    if (!vorhanden || (s.total_sleep_duration ?? 0) > (vorhanden.total_sleep_duration ?? 0)) {
+      sleepByDate.set(s.day, s);
+    }
+  }
 
-  return (readiness.data ?? []).map((r) => {
-    const s = sleepByDate.get(r.day);
+  // ITERIEREN UEBER BEIDE QUELLEN, nicht nur ueber Readiness.
+  //
+  // Vorher lief die Schleife allein ueber die Readiness-Tage. Lag fuer einen
+  // Tag ein Schlafdokument vor, aber kein Readiness-Score, wurden Schlaf,
+  // Ruhepuls UND HRV dieses Tages ersatzlos verworfen — Daten, die Oura
+  // geliefert hat und die in der Datenbank nie ankamen.
+  const readinessByDate = new Map((readiness.data ?? []).map((r) => [r.day, r]));
+  const tage = [...new Set([...readinessByDate.keys(), ...sleepByDate.keys()])].sort();
+
+  const weightKg =
+    person?.weight != null && person.weight > 20 && person.weight < 300
+      ? Math.round(person.weight * 10) / 10
+      : null;
+
+  return tage.map((tag, i) => {
+    const s = sleepByDate.get(tag);
+    const r = readinessByDate.get(tag);
+    const ende = s?.bedtime_end ? Date.parse(s.bedtime_end) : NaN;
     return {
-      date: r.day,
+      date: tag,
       sleepHours: s?.total_sleep_duration != null ? Math.round((s.total_sleep_duration / 3600) * 10) / 10 : null,
       restingHr: s?.lowest_heart_rate != null ? Math.round(s.lowest_heart_rate) : s?.average_heart_rate != null ? Math.round(s.average_heart_rate) : null,
       hrv: s?.average_hrv ?? null,
-      bodyBattery: r.score ?? null,
+      bodyBattery: r?.score ?? null,
+      sleepEndAt: Number.isFinite(ende) ? new Date(ende) : null,
+      // Nur auf den neuesten Tag legen: Oura fuehrt das Gewicht als aktuellen
+      // Profilwert, nicht als Messreihe — es auf jeden Tag zu schreiben waere
+      // eine erfundene Historie.
+      weightKg: i === tage.length - 1 ? weightKg : null,
     };
   });
 }

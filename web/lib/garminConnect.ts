@@ -45,6 +45,7 @@ import {
   upsertHealthMetrics,
   markConnectionSynced,
   getRestingHrMethods,
+  countHealthDaysFromSource,
 } from "./repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
 
@@ -54,6 +55,16 @@ const ACTIVITY_SYNC_LOOKBACK_DAYS = 90;
 // um Garmins Rate-Limit nicht zu strapazieren; der 5-Min-Auto-Sync füllt
 // fehlende Tage über die Zeit ohnehin auf.
 const HEALTH_DAILY_LOOKBACK_DAYS = 7;
+// EINMALIG tiefer, damit die 60-Tage-Baseline nicht zwei Monate braucht.
+//
+// Ueberlastungs-Erkennung (lib/overload.ts) und die Z-Wert-Trainings-
+// bereitschaft (lib/analyticsReadiness.ts) vergleichen gegen 60 Tage. Mit dem
+// Dauer-Rueckblick von 7 Tagen war ein frisch verbundenes Konto zwei Monate
+// lang nicht auswertbar, obwohl Garmin die Historie hat. Der tiefe Lauf
+// passiert genau einmal (danach liegen Tage vor), belastet das Rate-Limit
+// also nicht dauerhaft — und die Schleife bricht bei einem Rate-Limit ohnehin
+// sofort ab.
+const HEALTH_ERSTSYNC_LOOKBACK_DAYS = 60;
 
 export class DbTokenStorage implements TokenStorage {
   constructor(
@@ -402,8 +413,16 @@ export async function syncGarminForUser(userId: string): Promise<void> {
     console.error(`syncGarminForUser: Aktivitaets-Details fehlgeschlagen für User ${userId}:`, err);
   }
 
+  // Erst-Sync erkennen: liegen noch (fast) keine Garmin-Gesundheitstage vor,
+  // wird EINMALIG tiefer zurueckgeschaut. Ueberlastungs-Erkennung und
+  // Z-Wert-Trainingsbereitschaft vergleichen gegen 60 Tage — mit dem
+  // Dauer-Rueckblick von 7 Tagen war ein frisch verbundenes Konto zwei Monate
+  // lang nicht auswertbar, obwohl Garmin die Historie hat.
+  const vorhandeneTage = await countHealthDaysFromSource(userId, "Garmin");
+  const lookbackTage =
+    vorhandeneTage < HEALTH_DAILY_LOOKBACK_DAYS ? HEALTH_ERSTSYNC_LOOKBACK_DAYS : HEALTH_DAILY_LOOKBACK_DAYS;
   const healthSince = new Date();
-  healthSince.setDate(healthSince.getDate() - HEALTH_DAILY_LOOKBACK_DAYS);
+  healthSince.setDate(healthSince.getDate() - lookbackTage);
 
   // Die Tagesliste in der Zeitzone des ATHLETEN, nicht in UTC.
   //
@@ -416,7 +435,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
     (await (await import("./repo")).getAthleteProfile(userId)).timezone,
   );
   const heuteIso = todayIsoIn(zeitzone);
-  const healthTage = Array.from({ length: HEALTH_DAILY_LOOKBACK_DAYS }, (_, i) => shiftIsoDate(heuteIso, -i));
+  const healthTage = Array.from({ length: lookbackTage }, (_, i) => shiftIsoDate(heuteIso, -i));
   // Ein Datum als Date fuer das SDK — 12:00 UTC, damit keine Zeitzone der
   // Welt es auf den Nachbartag schiebt.
   const alsDate = (iso: string) => new Date(`${iso}T12:00:00Z`);

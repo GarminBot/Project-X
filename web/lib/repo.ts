@@ -668,6 +668,23 @@ export async function hasActivitiesFromSource(userId: string, source: string): P
   return !!row;
 }
 
+/**
+ * Wie viele Gesundheitstage dieser Quelle liegen schon vor?
+ *
+ * Entscheidet, ob ein Sync noch "Erst-Sync" ist. Die Ueberlastungs-Erkennung
+ * und die Z-Wert-Trainingsbereitschaft rechnen gegen eine 60-Tage-Baseline —
+ * bei einem Rueckblick von nur 7 Tagen braucht ein neu verbundenes Konto zwei
+ * Monate, bis diese Auswertungen belastbar sind, obwohl das Geraet die
+ * Historie haette.
+ */
+export async function countHealthDaysFromSource(userId: string, source: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, source)));
+  return row?.n ?? 0;
+}
+
 // Quelle der Einheiten, für die es überhaupt eine Garmin-Detailansicht gibt.
 export const GARMIN_SOURCE = "Garmin";
 

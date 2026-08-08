@@ -139,7 +139,17 @@ type WhoopSleep = {
   nap: boolean;
   score_state: "SCORED" | "PENDING_SCORE" | "UNSCORABLE";
   score?: {
-    stage_summary?: { total_in_bed_time_milli?: number; total_awake_time_milli?: number };
+    stage_summary?: {
+      total_in_bed_time_milli?: number;
+      total_awake_time_milli?: number;
+      total_light_sleep_time_milli?: number;
+      total_slow_wave_sleep_time_milli?: number;
+      total_rem_sleep_time_milli?: number;
+      sleep_cycle_count?: number;
+      disturbance_count?: number;
+    };
+    sleep_performance_percentage?: number;
+    respiratory_rate?: number;
   };
 };
 
@@ -180,6 +190,15 @@ export type WhoopDailyMetric = {
   restingHr: number | null;
   hrv: number | null;
   bodyBattery: number | null; // WHOOP Recovery-Score (0-100), siehe Dashboard-Label
+  /**
+   * Schlafphasen fuer den Coach-Kontext — dieselbe Spalte, die Garmin und
+   * Polar bereits fuellen (health_metrics.sleep_detail). WHOOPs
+   * `stage_summary` enthaelt sie; sie wurden bisher nur fuer die
+   * Gesamtdauer gelesen und danach verworfen. Ein WHOOP-Nutzer konnte den
+   * Coach deshalb nicht nach seinen Schlafphasen fragen — genau die Luecke,
+   * die bei Garmin schon als Fehler behoben wurde.
+   */
+  sleepDetail: Record<string, unknown> | null;
 };
 
 export async function fetchWhoopDailyMetrics(accessToken: string, sinceIso: string): Promise<WhoopDailyMetric[]> {
@@ -192,7 +211,7 @@ export async function fetchWhoopDailyMetrics(accessToken: string, sinceIso: stri
   const entry = (date: string): WhoopDailyMetric => {
     let e = byDate.get(date);
     if (!e) {
-      e = { date, sleepHours: null, sleepStatus: null, sleepEndAt: null, restingHr: null, hrv: null, bodyBattery: null };
+      e = { date, sleepHours: null, sleepStatus: null, sleepEndAt: null, restingHr: null, hrv: null, bodyBattery: null, sleepDetail: null };
       byDate.set(date, e);
     }
     return e;
@@ -227,6 +246,23 @@ export async function fetchWhoopDailyMetrics(accessToken: string, sinceIso: stri
     e.sleepHours = hours;
     e.sleepStatus = s.score_state;
     e.sleepEndAt = Number.isNaN(Date.parse(s.end)) ? null : new Date(s.end);
+
+    // Phasen in Minuten, gleiche Feldnamen wie bei Garmin (lib/garminSleep.ts),
+    // damit lib/coach.ts sie ohne Sonderfall rendern kann.
+    const min = (ms?: number) => (ms != null && ms > 0 ? Math.round(ms / 60_000) : null);
+    const detail: Record<string, unknown> = {};
+    const tief = min(stages?.total_slow_wave_sleep_time_milli);
+    const leicht = min(stages?.total_light_sleep_time_milli);
+    const rem = min(stages?.total_rem_sleep_time_milli);
+    const wach = min(stages?.total_awake_time_milli);
+    if (tief != null) detail.tiefMin = tief;
+    if (leicht != null) detail.leichtMin = leicht;
+    if (rem != null) detail.remMin = rem;
+    if (wach != null) detail.wachMin = wach;
+    if (s.score?.sleep_performance_percentage != null) detail.score = Math.round(s.score.sleep_performance_percentage);
+    if (s.score?.respiratory_rate != null) detail.atmung = Math.round(s.score.respiratory_rate * 10) / 10;
+    if (stages?.disturbance_count != null) detail.unruhig = stages.disturbance_count;
+    e.sleepDetail = Object.keys(detail).length > 0 ? detail : null;
   }
 
   // Recovery: über sleep_id derselben Nacht zugeordnet (gleiche Zeile wie der

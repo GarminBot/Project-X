@@ -159,7 +159,7 @@ export async function syncWhoopForUser(userId: string): Promise<void> {
       const heute = todayIsoZurich();
       const zeile = items.find((i) => i.date === heute);
       if (zeile) Object.assign(zeile, { weightKg });
-      else items.push({ date: heute, sleepHours: null, sleepStatus: null, sleepEndAt: null, restingHr: null, hrv: null, bodyBattery: null, ...{ weightKg } });
+      else items.push({ date: heute, sleepHours: null, sleepStatus: null, sleepEndAt: null, restingHr: null, hrv: null, bodyBattery: null, sleepDetail: null, ...{ weightKg } });
     }
   } catch (err) {
     console.warn("WHOOP: Gewichts-Abruf fehlgeschlagen:", err);
