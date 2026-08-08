@@ -11,7 +11,7 @@
 
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { runDueProactiveWork } from "@/lib/proactive";
-import { getUserIdsWithSyncableConnections } from "@/lib/repo";
+import { getUserIdsForBackgroundWork } from "@/lib/repo";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
   }
 
   const startedAt = Date.now();
-  const userIds = await getUserIdsWithSyncableConnections();
+  const userIds = await getUserIdsForBackgroundWork();
   let checked = 0;
   let sent = 0;
   const errors: string[] = [];

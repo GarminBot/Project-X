@@ -236,9 +236,47 @@ export async function claimNotification(userId: string, kind: string, dedupKey: 
   const rows = await db
     .insert(sentNotifications)
     .values({ userId, kind, dedupKey })
-    .onConflictDoNothing({ target: [sentNotifications.userId, sentNotifications.kind, sentNotifications.dedupKey] })
+    // MIT FRIST. Eine Reservierung, die nie bestaetigt wurde und aelter ist als
+    // CLAIM_TIMEOUT_MS, stammt von einem Lauf, der es nicht bis zum Versand
+    // geschafft hat — meist ein harter Function-Abbruch, der weder catch noch
+    // finally durchlaeuft. Ohne diese Uebernahme blieb sie fuer immer stehen
+    // und der Tag war ohne Nachricht verbraucht. Eine BESTAETIGTE Zeile wird
+    // dagegen nie uebernommen: dann ist die Nachricht wirklich raus.
+    .onConflictDoUpdate({
+      target: [sentNotifications.userId, sentNotifications.kind, sentNotifications.dedupKey],
+      set: { createdAt: new Date() },
+      setWhere: and(
+        isNull(sentNotifications.confirmedAt),
+        lt(sentNotifications.createdAt, new Date(Date.now() - CLAIM_TIMEOUT_MS)),
+      ),
+    })
     .returning({ id: sentNotifications.id });
   return rows.length > 0;
+}
+
+/**
+ * Bestaetigt: die Nachricht ist wirklich raus.
+ *
+ * Erst danach ist die Zeile ein Versandbeleg statt einer Reservierung — und
+ * erst danach ist sie gegen Uebernahme durch einen spaeteren Lauf geschuetzt.
+ */
+export async function confirmNotification(userId: string, kind: string, dedupKey: string): Promise<void> {
+  try {
+    await db
+      .update(sentNotifications)
+      .set({ confirmedAt: new Date() })
+      .where(
+        and(
+          eq(sentNotifications.userId, userId),
+          eq(sentNotifications.kind, kind),
+          eq(sentNotifications.dedupKey, dedupKey),
+        ),
+      );
+  } catch (err) {
+    // Eine fehlende Bestaetigung darf nie einen erfolgreichen Versand kippen —
+    // schlimmstenfalls darf ein spaeterer Lauf die Zeile uebernehmen.
+    console.error(`Versandbestaetigung (${kind}) fuer ${userId} fehlgeschlagen:`, err);
+  }
 }
 
 /** Gibt die Reservierung zurueck, wenn die Erzeugung fehlgeschlagen ist. */
@@ -1467,6 +1505,39 @@ export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
     .selectDistinct({ userId: connectionsTable.userId })
     .from(connectionsTable)
     .where(inArray(connectionsTable.provider, SYNCABLE_PROVIDERS));
+  return rows.map((r) => r.userId);
+}
+
+/**
+ * Wen der Hintergrund-Lauf besuchen muss — inklusive Apple Health.
+ *
+ * ZWEI FEHLER, die diese Funktion behebt:
+ *
+ * 1. `getUserIdsWithSyncableConnections` listet nur Quellen mit PULL-Sync.
+ *    Apple Health schiebt seine Daten selbst herein und fehlt dort zu Recht —
+ *    aber die Cron-Routen benutzten dieselbe Liste, um zu entscheiden, WEN sie
+ *    ueberhaupt anschauen. Ein Konto mit nur Apple Health kam damit weder zur
+ *    Rueckmeldung nach dem Training noch zum Naehrstoff-Hinweis, obwohl beide
+ *    Daten vorlagen.
+ *
+ * 2. Die alte Abfrage hatte KEIN orderBy. Die Reihenfolge aus der Datenbank ist
+ *    ueber Laeufe hinweg faktisch stabil — und weil die Cron-Schleife ein
+ *    Zeitbudget hat und sequenziell arbeitet, erreichten die hinteren Eintraege
+ *    bei genuegend Nutzern NIE ihren Zug, immer dieselben. Jetzt kommt zuerst,
+ *    wer am laengsten nicht dran war (NULL zuerst = noch nie). Dasselbe Muster
+ *    nutzt `getUserIdsForPlanReview` bereits.
+ */
+const BACKGROUND_PROVIDERS = [...SYNCABLE_PROVIDERS, "apple_health"] as const;
+export async function getUserIdsForBackgroundWork(): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({
+      userId: connectionsTable.userId,
+      zuletzt: athleteProfiles.lastBackgroundCheckAt,
+    })
+    .from(connectionsTable)
+    .leftJoin(athleteProfiles, eq(athleteProfiles.userId, connectionsTable.userId))
+    .where(inArray(connectionsTable.provider, BACKGROUND_PROVIDERS))
+    .orderBy(asc(athleteProfiles.lastBackgroundCheckAt));
   return rows.map((r) => r.userId);
 }
 

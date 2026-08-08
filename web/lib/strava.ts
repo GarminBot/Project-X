@@ -75,13 +75,38 @@ const TYPE_MAP: Record<string, string> = {
   Workout: "Kraft",
 };
 
+// Strava deckelt eine Seite auf 200; 100 ist der uebliche, ressourcenschonende
+// Wert. Der Rueckblick betraegt 90 Tage — wer haeufig trainiert, hat darin
+// deutlich mehr als eine Seite.
+const SEITENGROESSE = 100;
+// Sicherheitsnetz gegen eine Endlosschleife, falls Strava wider Erwarten immer
+// volle Seiten liefert. 20 Seiten = 2000 Einheiten in 90 Tagen, unerreichbar.
+const MAX_SEITEN = 20;
+
 export async function fetchStravaActivities(accessToken: string, afterUnix: number) {
-  const res = await fetch(
-    `https://www.strava.com/api/v3/athlete/activities?after=${afterUnix}&per_page=50`,
-    { headers: { Authorization: `Bearer ${accessToken}` } },
-  );
-  if (!res.ok) throw new Error(`Strava-Aktivitäten-Abruf fehlgeschlagen: ${res.status}`);
-  const raw = (await res.json()) as StravaActivity[];
+  // MIT PAGINIERUNG.
+  //
+  // Vorher wurde genau eine Seite mit 50 Eintraegen geholt, ohne `page`. Bei
+  // sechs Einheiten pro Woche liegen im 90-Tage-Fenster rund 77 — der Rest kam
+  // NIE an, auch nicht spaeter, weil das Fenster mitwandert. Und weil Strava
+  // bei gesetztem `after` aufsteigend nach Datum liefert, fehlten ausgerechnet
+  // die NEUESTEN Einheiten; ohne den Webhook haette der Polling-Pfad ein neues
+  // Training bei so einem Athleten gar nicht mehr gesehen.
+  const raw: StravaActivity[] = [];
+  for (let seite = 1; seite <= MAX_SEITEN; seite++) {
+    const res = await fetch(
+      `https://www.strava.com/api/v3/athlete/activities?after=${afterUnix}&per_page=${SEITENGROESSE}&page=${seite}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (!res.ok) throw new Error(`Strava-Aktivitäten-Abruf fehlgeschlagen: ${res.status}`);
+    const teil = (await res.json()) as StravaActivity[];
+    raw.push(...teil);
+    // Eine nicht volle Seite ist die letzte.
+    if (teil.length < SEITENGROESSE) break;
+    if (seite === MAX_SEITEN) {
+      console.warn(`Strava: Abbruch nach ${MAX_SEITEN} Seiten (${raw.length} Einheiten) — Rest wird nicht geholt.`);
+    }
+  }
 
   return raw.map((a) => {
     const distanceKm = a.distance / 1000;

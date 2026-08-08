@@ -676,6 +676,17 @@ export const sentNotifications = pgTable(
     // zusätzlich die betroffenen Messwerte.
     dedupKey: text("dedup_key").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    // Gesetzt, sobald die Nachricht WIRKLICH raus ist.
+    //
+    // Ohne dieses Feld war die Zeile beides zugleich: Reservierung UND
+    // Versandbeleg. Zwei Folgen, beide belegt: (1) wird die Function nach der
+    // Reservierung hart abgeschossen (Vercel-Zeitdeckel — umgeht jedes catch
+    // und finally), bleibt die Zeile für immer stehen und der Tag ist ohne
+    // Nachricht verbraucht; (2) auf /admin ist "reserviert" von "zugestellt"
+    // nicht zu unterscheiden, ein blockierter Bot sieht also aus wie Erfolg.
+    // Dasselbe Muster wie athlete_profiles.morning_briefing_claimed_at und
+    // activities.coach_note_claimed_at, die beide schon eine Frist haben.
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   },
   (t) => [unique("sent_notifications_user_kind_key_unique").on(t.userId, t.kind, t.dedupKey)],
 );

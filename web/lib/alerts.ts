@@ -43,6 +43,20 @@ export type AlertDay = {
   restingHrMethod?: string | null;
   hrv: number | null;
   sleepHours: number | null;
+  /**
+   * Urteil des Geraets, ob die Nacht fertig gewertet ist (Garmin
+   * "AUTO_TENTATIVE", WHOOP "PENDING_SCORE" = wird noch korrigiert).
+   *
+   * Ohne diese Angabe konnte ein Schlaf-Alarm ueber einen halb geschriebenen
+   * Wert urteilen — genau der urspruenglich gemeldete Fehler ("nur 3 Stunden
+   * Schlaf" um 05:04, endgueltig waren es 4.6 h), nur in einem spaeteren
+   * Zeitfenster: die Aufwach-Schranke laesst einen vorlaeufigen Wert durch,
+   * sobald die Wartezeit abgelaufen ist. Der Morgengruss sagt dem Modell in
+   * dem Fall ausdruecklich, dass der Wert vorlaeufig ist — der Alarm hatte
+   * diese Absicherung nicht und verbraucht danach den Tages-Schluessel, eine
+   * Korrektur kommt also nie.
+   */
+  sleepStatus?: string | null;
 };
 
 // Mindestens so viele Vergleichstage, sonst ist eine "Abweichung" bedeutungslos.
@@ -174,7 +188,10 @@ export function detectHealthAlerts(days: AlertDay[], opts: Partial<Schwellen> = 
   }
 
   // ── Schlaf ──────────────────────────────────────────────────────────────
-  if (heute.sleepHours != null) {
+  // Ein noch vorlaeufiger Wert taugt nicht fuer einen Alarm: er waechst
+  // typischerweise noch deutlich (live belegt: 4.1 h vorlaeufig wurden 10.3 h).
+  const schlafVorlaeufig = Boolean(heute.sleepStatus && /TENTATIVE|PENDING/i.test(heute.sleepStatus));
+  if (heute.sleepHours != null && !schlafVorlaeufig) {
     if (heute.sleepHours < S.schlafAlarmH) {
       alerts.push({
         level: "alarm",

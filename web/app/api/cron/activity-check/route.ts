@@ -27,7 +27,7 @@
 
 import { runDueProactiveWork } from "@/lib/proactive";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
-import { getUserIdsWithSyncableConnections, updateAthleteProfile } from "@/lib/repo";
+import { getUserIdsForBackgroundWork, updateAthleteProfile } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
 
 export const runtime = "nodejs";
@@ -43,7 +43,7 @@ export async function GET(req: Request) {
   }
 
   const startedAt = Date.now();
-  const userIds = await getUserIdsWithSyncableConnections();
+  const userIds = await getUserIdsForBackgroundWork();
   let checked = 0;
   let deferred = 0;
   let alerted = 0;

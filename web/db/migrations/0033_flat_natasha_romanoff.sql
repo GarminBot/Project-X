@@ -1,0 +1,1 @@
+ALTER TABLE "sent_notifications" ADD COLUMN "confirmed_at" timestamp with time zone;

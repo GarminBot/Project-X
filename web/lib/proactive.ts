@@ -229,7 +229,7 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
   // aufweckt, ist kein Alarm, sondern eine Störung.
   if (!wake.bereit) {
     out.alarm = "wartet";
-  } else if (out.briefing === "gesendet") {
+  } else if (out.briefing === "gesendet" || out.briefing === "schon-gesendet") {
     // KEIN Alarm direkt nach dem Morgengruss.
     //
     // Beide beurteilen dieselbe Nacht aus denselben Zahlen, und der Morgengruss
@@ -238,8 +238,15 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     // sagten "dein Ruhepuls ist erhoeht, nimm es heute lockerer" — der
     // sicherste Weg, wie ein Automat zu wirken statt wie ein Coach.
     //
+    // "schon-gesendet" MUSS mit hinein. Vorher stand hier nur "gesendet", was
+    // ausschliesslich fuer DENSELBEN Lauf gilt — im naechsten Tick (Cron alle
+    // 10 Min, oder jeder Seitenaufruf) meldet der Morgengruss "schon-gesendet",
+    // der Zweig griff nicht mehr, und der Alarm ging doch raus. Ergebnis:
+    // Briefing 07:10, Alarm 07:20, beide ueber dieselbe Nacht aus denselben
+    // Zahlen — exakt das Muster, das dieser Block verhindern sollte.
+    //
     // Der Alarm bleibt fuer die Tage, an denen KEIN Morgengruss faellig war
-    // (Briefing aus, schon gesendet, oder ein Wert kippt erst im Lauf des Tages).
+    // (Briefing ausgeschaltet, oder ein Wert kippt erst im Lauf des Tages).
     out.alarm = "uebersprungen";
   } else {
     try {

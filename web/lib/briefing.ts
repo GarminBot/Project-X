@@ -26,6 +26,7 @@ import {
   claimMorningBriefing,
   confirmMorningBriefingSent,
   claimNotification,
+  confirmNotification,
   getActivities,
   getAthleteProfile,
   getCoachMessages,
@@ -358,6 +359,9 @@ export async function sendMorningBriefing(
 
   try {
     await claimNotification(userId, "morning", todayIso);
+    // Sofort bestaetigen: hier ist der Versand bereits erfolgt, die Zeile ist
+    // also ein Beleg und keine Reservierung — und darf nie uebernommen werden.
+    await confirmNotification(userId, "morning", todayIso);
   } catch {
     // nur Protokoll — nie ein Grund, den Erfolg zurückzunehmen
   }

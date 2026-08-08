@@ -11,7 +11,7 @@ import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
-import { addCoachMessage, claimNotification, getHealthMetrics, releaseNotification } from "./repo";
+import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
 
 export type AlertResult =
@@ -32,7 +32,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     (await (async () => {
       const [healthDays, cfg] = await Promise.all([getHealthMetrics(userId, HEALTH_CONTEXT_DAYS), ladeEngineSettings()]);
       return detectHealthAlerts(
-        healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, sleepHours: h.sleepHours })),
+        healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),
         cfg,
       );
     })());
@@ -165,9 +165,26 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     // Wirft nie und wiederholt bis zu dreimal — der Modellaufruf ist bezahlt
     // und die Reservierung steht, ein einzelner Netz-Aussetzer duerfte die
     // Nachricht sonst endgueltig verlieren.
-    await zustellen(wege, text, `Alarm-Nachricht ${userId}`);
+    // Das Ergebnis MUSS ausgewertet werden. Vorher wurde es verworfen und die
+    // Funktion meldete bedingungslos `sent: true` — bei blockiertem Bot stand
+    // im Versandprotokoll und auf /admin dauerhaft "gesendet", obwohl nie
+    // etwas ankam. Und weil Reservierung und Versandbeleg bis eben DIESELBE
+    // Zeile waren, war "reserviert" von "zugestellt" gar nicht zu trennen.
+    const zustellung = await zustellen(wege, text, `Alarm-Nachricht ${userId}`);
+    if (!zustellung.ok) {
+      // Reservierung BEWUSST behalten: der Modellaufruf ist bezahlt, ein
+      // zweiter Versuch würde ihn erneut kosten. Aber KEINE Bestätigung —
+      // damit bleibt die Zeile als das erkennbar, was sie ist.
+      console.error(`Alarm-Nachricht für ${userId}: Zustellung fehlgeschlagen — ${zustellung.fehler}`);
+      return { sent: false, grund: "fehler", error: `Text erstellt, aber Zustellung fehlgeschlagen: ${zustellung.fehler}` };
+    }
+    await confirmNotification(userId, "alert", schluessel);
     return { sent: true, alerts: alarme };
   } catch (err) {
+    // Als EINZIGER proaktiver Pfad hatte dieser kein console.error — ein
+    // wiederholt scheiternder Alarm war weder im Log noch in der Datenbank
+    // noch auf /admin erkennbar.
+    console.error(`Alarm-Nachricht für ${userId} fehlgeschlagen:`, err);
     await releaseNotification(userId, "alert", schluessel);
     return { sent: false, grund: "fehler", error: err instanceof Error ? err.message : String(err) };
   }

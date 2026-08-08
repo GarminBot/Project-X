@@ -905,7 +905,14 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       continue;
     }
     if (!feedback) {
-      await repo.releaseActivityClaims(claimed);
+      // Reservierung BEWUSST NICHT freigeben. Der Aufruf ist bereits bezahlt,
+      // und eine leere Antwort ist so gut wie nie ein Zufall (in Session 37
+      // war es systematisch ein zu knappes max_tokens). Freigeben hiesse: bei
+      // jedem Cron-Tick derselbe teure Aufruf mit demselben Ergebnis — alle 10
+      // Minuten über ein 2-Tage-Fenster, also bis zu ~290 Mal für EINE Einheit.
+      // Genau dieser Kostenlauf wurde in lib/healthAlert.ts schon geschlossen;
+      // hier war er beim Aufräumen übersehen worden.
+      console.error(`Post-Workout ${primary.id}: leere Antwort vom Modell — Reservierung bleibt, kein zweiter Versuch.`);
       continue;
     }
 
@@ -928,7 +935,14 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       console.error(`Post-Workout-Feedback: Speichern im Chatverlauf fehlgeschlagen für ${primary.id}:`, err);
     }
 
-    await zustellen(wege, feedback, `Post-Workout ${userId}`);
+    const zustellung = await zustellen(wege, feedback, `Post-Workout ${userId}`);
+    if (!zustellung.ok) {
+      // Die Einheit bleibt als erledigt markiert (der Aufruf ist bezahlt), aber
+      // der Fehlschlag muss sichtbar sein — vorher wurde das Ergebnis verworfen
+      // und ein blockierter Bot sah aus wie ein erfolgreicher Versand. Der Text
+      // steht immerhin im Chatverlauf und ist im Web sichtbar.
+      console.error(`Post-Workout ${primary.id}: Zustellung fehlgeschlagen — ${zustellung.fehler}`);
+    }
     mitModell++;
   }
 

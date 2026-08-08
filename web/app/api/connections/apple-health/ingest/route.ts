@@ -24,7 +24,7 @@ import { getUserIdByExternalId, merkeAppleHealthEingang, upsertActivities, upser
 // Mitternacht und 02 Uhr Sommerzeit lieferte das UTC-Datum den VORTAG — der
 // Schlafwert landete dann auf dem falschen Tag, und genau davon haengt die
 // Aufwach-Erkennung des Morgen-Briefings ab.
-import { dayRangeZurich, todayIsoZurich } from "@/lib/time";
+import { dayRangeZurich, todayIsoZurich, zurichDayKey } from "@/lib/time";
 
 export const runtime = "nodejs";
 
@@ -193,7 +193,13 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
       userId,
       workouts.map((w) => ({
         externalId: w.externalId,
-        date: w.startedAt.toISOString().slice(0, 10),
+        // Ortszeit, nicht UTC: dieselbe Route rechnet die Gesundheitsdaten
+        // bewusst zonenrichtig (siehe Kommentar oben), die Trainings liefen
+        // aber ueber toISOString(). Ein Training zwischen 00:00 und 02:00
+        // landete damit auf dem VORTAG — es gruppiert dann nicht mehr mit der
+        // Strava-Kopie (die Duplikat-Erkennung verlangt dasselbe Datum) und
+        // faellt frueher aus dem Rueckblickfenster der Rueckmeldung.
+        date: zurichDayKey(w.startedAt),
         title: w.name,
         type: w.name,
         distanceKm: w.distanceKm ?? 0,
@@ -213,6 +219,28 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
     erkannt: erkannt.slice(0, 20),
     ignoriert: ignoriert.slice(0, 20),
   });
+
+  // ── Apple Health hat keinen Pull-Sync — also muss der Push selbst anstossen ──
+  //
+  // Bis hierher schrieb diese Route Trainings und Gesundheitsdaten in die
+  // Datenbank und war danach fertig. Fuer ein Konto mit NUR Apple Health hiess
+  // das: nie eine Rueckmeldung nach dem Training, nie ein Naehrstoff-Hinweis.
+  // Grund: `syncAllProviders` arbeitet die proaktiven Schritte nur ab, wenn es
+  // mindestens eine pull-synchronisierbare Verbindung gab (`attemptedAny`), und
+  // die Cron-Routen holen ihre Nutzerliste ueber `getUserIdsWithSyncableConnections`,
+  // in der `apple_health` bewusst fehlt. Beides ist fuer sich richtig — die
+  // Luecke war, dass der EINGANG selbst nichts ausloeste. Genau wie beim
+  // Strava- und WHOOP-Webhook stoesst er das jetzt an.
+  if (gesamt > 0) {
+    try {
+      const { dispatchProactiveCheck } = await import("@/lib/proactive");
+      dispatchProactiveCheck(userId);
+    } catch (err) {
+      // Der Eingang selbst ist bereits gespeichert — ein fehlgeschlagener
+      // Anstoss darf ihn nie als Fehler erscheinen lassen.
+      console.error(`Apple Health: proaktiver Anstoss fuer ${userId} fehlgeschlagen:`, err);
+    }
+  }
   return Response.json({
     ok: true,
     saved: gesamt,

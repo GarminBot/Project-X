@@ -132,7 +132,7 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   );
 
   const overload = detectOverload({
-    days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })),
+    days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),
     acwr,
     recentRpe: activities
       .filter((a) => a.rpe != null)
@@ -149,7 +149,7 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   // nach den eingestellten Werten entscheidet. Zwei Urteile aus denselben
   // Daten — beim Testen der Admin-Seite genau so aufgefallen.
   const alerts = detectHealthAlerts(
-    healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, sleepHours: h.sleepHours })),
+    healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),
     cfg,
   );
 

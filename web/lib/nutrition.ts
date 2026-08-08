@@ -11,12 +11,13 @@
 // (Plan, Framework-Fueling-Abschnitte, bisherige Trainingslast) — dieselbe
 // Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
 
+import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { zustellen, zustellwege } from "./deliver";
 import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
 import { entscheideErnaehrung } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
-import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
 import { getExtendedPlan } from "./plan";
@@ -94,7 +95,18 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
 
-  const totals = meals.reduce(
+  // An einem Tag mit externer Tagesbilanz (Cronometer ueber Apple Health)
+  // duerfen die per Foto/Chat GESCHAETZTEN Einzelmahlzeiten nicht zusaetzlich
+  // gezaehlt werden — sonst urteilt die Regel auf einer ueberhoehten Summe und
+  // schweigt, obwohl eine echte Luecke besteht. lib/nutritionStore.ts und
+  // lib/coach.ts wenden diese Regel schon an; hier fehlte sie, wodurch
+  // dieselbe Anfrage zwei widersprechende Summen enthielt.
+  const hatTagesbilanz = meals.some((m) => EXTERNE_TAGESBILANZ_QUELLEN.has(m.source ?? ""));
+  const gezaehlt = hatTagesbilanz
+    ? meals.filter((m) => EXTERNE_TAGESBILANZ_QUELLEN.has(m.source ?? ""))
+    : meals;
+
+  const totals = gezaehlt.reduce(
     (acc, m) => ({
       calories: acc.calories + m.calories,
       protein: acc.protein + m.protein,
@@ -130,7 +142,13 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday: meals });
   const response = await client.messages.create({
     model: COACH_PROACTIVE_MODEL,
-    max_tokens: 1500,
+    // Dieselbe Grenze wie die anderen proaktiven Pfade. 1500 stammte aus der
+    // Haiku-Zeit; auf Sonnet 5 zaehlt adaptives Denken gegen dasselbe Budget,
+    // und anders als bei Prosa ist die Ausgabe hier schema-gebunden —
+    // abgeschnitten heisst unparsbar, der Tag ist verbraucht und es kommt
+    // nichts. lib/coach.ts nennt den Naehrstoff-Hinweis ausdruecklich als
+    // einen der Pfade, fuer die 2500 gelten.
+    max_tokens: COACH_PROACTIVE_MAX_TOKENS,
     system: [
       {
         type: "text",
@@ -186,11 +204,18 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // markNutritionCheckSent und derselbe Check wird noch stündlich bis
   // Tagesende erneut abgerechnet (dieselbe Fehlerklasse wie in
   // lib/sync.ts sendPostWorkoutFeedback, dort mit deutlich grösserem Schaden).
-  await zustellen(wege, message, `Nährstoff-Check ${userId}`);
+  const zustellung = await zustellen(wege, message, `Nährstoff-Check ${userId}`);
   try {
     await addCoachMessage(userId, "assistant", message);
   } catch (err) {
     console.error(`Nährstoff-Check: Speichern im Chatverlauf fehlgeschlagen für ${userId}:`, err);
+  }
+  // Das Ergebnis auswerten statt verwerfen: der Tag bleibt in beiden Fällen
+  // verbraucht (der Aufruf ist bezahlt), aber ein Zustellfehler darf nicht als
+  // Erfolg protokolliert werden — sonst behauptet /admin einen Versand, den es
+  // nie gab, und die nächste Fehlersuche startet an der falschen Stelle.
+  if (!zustellung.ok) {
+    return { gesendet: false, grund: `Text erstellt, aber Zustellung fehlgeschlagen: ${zustellung.fehler}`, bezahlt: true };
   }
   return { gesendet: true, grund: "Hinweis verschickt", bezahlt: true };
 }
