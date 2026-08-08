@@ -42,7 +42,20 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   if (!hatAlarm(alerts)) return { sent: false, grund: "kein-alarm" };
 
   const alarme = alerts.filter((a) => a.level === "alarm");
-  const schluessel = alarme.map((a) => a.key).join("|");
+  // ── EIN Alarm pro Tag, nicht einer pro Alarm-KOMBINATION ─────────────────
+  //
+  // Der Schluessel war vorher die Verkettung aller ausgeloesten Alarme
+  // (`alarme.map(a => a.key).join("|")`). Der aendert sich aber im Lauf des
+  // Tages: morgens greift nur die HRV-Regel, mittags kommt der Ruhepuls dazu.
+  // Jede neue Kombination ist ein neuer Schluessel, gewinnt eine neue
+  // Reservierung und erzeugt eine weitere Nachricht — bei zwei Alarmarten also
+  // bis zu vier am selben Tag, alle im Kern ueber dasselbe Thema
+  // ("dein Ruhepuls ist erhoeht"), jeweils mit einem Detail mehr.
+  //
+  // Der Tag ist die richtige Einheit: einmal gewarnt ist gewarnt. Alles
+  // Weitere steht ohnehin im Morgengruss und im Chat-Kontext.
+  const tag = alarme[0]?.key.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? new Date().toISOString().slice(0, 10);
+  const schluessel = `tag-${tag}`;
 
   const [telegramConn, whatsappConn] = await Promise.all([getConnection(userId, "telegram"), getConnection(userId, "whatsapp")]);
   if (!telegramConn?.externalId && !whatsappConn?.externalId) return { sent: false, grund: "kein-messenger" };

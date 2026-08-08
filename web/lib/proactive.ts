@@ -226,6 +226,18 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
   // aufweckt, ist kein Alarm, sondern eine Störung.
   if (!wake.bereit) {
     out.alarm = "wartet";
+  } else if (out.briefing === "gesendet") {
+    // KEIN Alarm direkt nach dem Morgengruss.
+    //
+    // Beide beurteilen dieselbe Nacht aus denselben Zahlen, und der Morgengruss
+    // hat die Ueberlastungs-Pruefung als Pflichtblick im Prompt. Liefen sie
+    // nacheinander, kamen zwei Nachrichten im Abstand von Sekunden, die beide
+    // sagten "dein Ruhepuls ist erhoeht, nimm es heute lockerer" — der
+    // sicherste Weg, wie ein Automat zu wirken statt wie ein Coach.
+    //
+    // Der Alarm bleibt fuer die Tage, an denen KEIN Morgengruss faellig war
+    // (Briefing aus, schon gesendet, oder ein Wert kippt erst im Lauf des Tages).
+    out.alarm = "uebersprungen";
   } else {
     try {
       const r = await checkHealthAlerts(userId, state);

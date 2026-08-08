@@ -7,7 +7,7 @@ import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload } from "./overload";
-import { RHR_POLAR_NIGHTLY } from "./restingHrMethod";
+import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
 import type { AthleteProfile, MemoryEntry } from "./repo";
@@ -387,7 +387,27 @@ function messwerte(h: HealthMetric): string {
     }
     const zusaetze: string[] = [];
     if (q?.abweichend) zusaetze.push(q.quelle);
-    if (name === "restingHr" && q?.methode === RHR_POLAR_NIGHTLY) zusaetze.push("Nachtmittel, kein Ruhepuls");
+    // Die Methode steht in der Herkunft NUR, wenn der Tag aus mehreren Quellen
+    // zusammengefuehrt wurde. Bei einer einzelnen Quelle — dem Normalfall —
+    // bleibt sie leer, deshalb der Rueckfall auf das Feld der Zeile selbst.
+    // Ohne ihn haetten die beiden Hinweise unten ausgerechnet bei den Athleten
+    // nie gegriffen, die nur ein Geraet nutzen.
+    const methode = q?.methode ?? h.restingHrMethod ?? null;
+    if (name === "restingHr" && methode === RHR_POLAR_NIGHTLY) zusaetze.push("Nachtmittel, kein Ruhepuls");
+    // Unsere Naeherung (Tagesminimum der Herzfrequenzkurve) ist KEIN gemessener
+    // Ruhepuls — sie liegt an echten Daten 4-6 bpm darunter. Das Dashboard sagt
+    // "geschaetzt" daneben; im Kontext fehlte der Hinweis, und der Coach nannte
+    // den Wert als Tatsache ("dein Ruhepuls ist mit 41 top"), waehrend Garmins
+    // eigener Wert bei 47 lag. Genau diese Vermischung hat schon einmal eine
+    // Tagesform von 8/100 erzeugt.
+    if (name === "restingHr" && methode === RHR_ESTIMATED) zusaetze.push("geschaetzt, nicht gemessen");
+    // Vorlaeufiger Schlafwert: das Geraet schreibt die Nacht noch weiter. Ohne
+    // den Hinweis nennt der Coach 4.1 h als Tatsache und baut eine Empfehlung
+    // darauf — der endgueltige Wert war in einem belegten Fall 10.3 h. Der
+    // Morgengruss kannte den Status laengst, der Chat nicht.
+    if (name === "sleepHours" && h.sleepStatus && /TENTATIVE|PENDING/i.test(h.sleepStatus)) {
+      zusaetze.push("vorlaeufig, Geraet wertet die Nacht noch aus");
+    }
     return `${label} ${wert}${einheit}${zusaetze.length > 0 ? ` (${zusaetze.join(", ")})` : ""}`;
   };
   return [

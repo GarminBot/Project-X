@@ -629,8 +629,28 @@ function describeCompletedWorkout(
 // Ziel/Plan, worauf jetzt zu achten ist — Ernährung, Flüssigkeit, Dehnen).
 // Wird per Telegram/WhatsApp verschickt, falls verbunden, UND immer als
 // Coach-Nachricht gespeichert, damit sie auch im Web-Chat sichtbar ist.
+/**
+ * Nachtruhe fuer die Rueckmeldung nach dem Training.
+ *
+ * Ab dieser Stunde geht keine mehr raus. Grund: ein Sync um 23:40 (Uhr wird
+ * spaet aufgeladen, Strava-Upload verzoegert) erzeugte ein "stark gelaufen
+ * gerade — trink jetzt was" fuer einen Lauf von morgens um sieben. Inhaltlich
+ * falsch, und es weckt.
+ *
+ * Die Aktivitaet bleibt unkommentiert und wird am naechsten Morgen
+ * aufgegriffen — `getUncoachedRecentActivities` schaut zwei Tage zurueck.
+ */
+const POSTWORKOUT_RUHE_AB_STUNDE = 22;
+const POSTWORKOUT_RUHE_BIS_STUNDE = 6;
+
 export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   if (!process.env.ANTHROPIC_API_KEY) return;
+
+  const { currentTimeIn } = await import("./time");
+  const { getAthleteProfile } = await import("./repo");
+  const zone = (await getAthleteProfile(userId)).timezone;
+  const stunde = currentTimeIn(zone).hour;
+  if (stunde >= POSTWORKOUT_RUHE_AB_STUNDE || stunde < POSTWORKOUT_RUHE_BIS_STUNDE) return;
 
   const uncoached = await getUncoachedRecentActivities(userId, 2);
   if (uncoached.length === 0) return;
