@@ -16,7 +16,7 @@
 
 import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
-import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
@@ -262,8 +262,13 @@ export async function sendMorningBriefing(
         content: [
           {
             type: "text",
+            // BEWUSST OHNE cache_control: dieser Pfad macht pro Lauf GENAU EINEN
+            // Aufruf, und der nächste kommt frühestens am nächsten Morgen — also
+            // lange nach Ablauf jeder Cache-Frist (max. 1 h). Der Block würde also
+            // jeden Tag mit 1.25× Aufschlag geschrieben und NIE gelesen. Ein
+            // Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist ein
+            // zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
             text: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday })}\n</athlete_context>`,
-            cache_control: { type: "ephemeral" },
           },
           {
             type: "text",
@@ -284,8 +289,8 @@ export async function sendMorningBriefing(
         ],
       },
     ];
-    const aufruf = (maxTokens: number, zusatz = "") =>
-      client.messages.create({
+    const aufruf = async (maxTokens: number, zusatz = "") => {
+      const r = await client.messages.create({
         model: COACH_PROACTIVE_MODEL,
         // Sonnet 5 denkt ohne thinking-Feld adaptiv, und die Denk-Tokens
         // zählen gegen max_tokens — das alte Budget von 700 erzeugte deshalb
@@ -295,6 +300,12 @@ export async function sendMorningBriefing(
         system: coachSystemBlocks("\n- Dies ist eine proaktive Morgennachricht im Messenger: kein Markdown, keine Ueberschriften."),
         messages: nutzerInhalt(zusatz),
       });
+      // Belegt, was dieser Pfad wirklich kostet — insbesondere, ob
+      // cache_read > 0 ist. Genau darauf beruht die Entscheidung, hier keinen
+      // Cache-Breakpoint zu setzen. Zwei Aufrufe (Retry) werden summiert.
+      merkeTokens(userId, "briefing", r.usage);
+      return r;
+    };
 
     let response = await aufruf(COACH_PROACTIVE_MAX_TOKENS);
     let block = response.content.find((b) => b.type === "text");

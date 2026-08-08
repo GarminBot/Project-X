@@ -10,7 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
-import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS } from "./coach";
+import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
 import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
 
@@ -101,6 +101,10 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
           content: [
             {
               type: "text",
+              // Kein cache_control — siehe lib/briefing.ts: ein Aufruf pro Lauf,
+              // der nächste frühestens am nächsten Tag, also lange nach Ablauf
+              // jeder Cache-Frist. Der Block würde mit 1.25× Aufschlag
+              // geschrieben und nie gelesen.
               text: `<athlete_context>\n${buildAthleteContext({
                 profile,
                 memory,
@@ -118,7 +122,6 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
                 adherence,
                 compact: true,
               })}\n</athlete_context>`,
-              cache_control: { type: "ephemeral" },
             },
             {
               type: "text",
@@ -135,6 +138,10 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
         },
       ],
     });
+
+    // Belegt, ob dieser Pfad je aus dem Cache liest — die Grundlage der
+    // Entscheidung, hier keinen Breakpoint zu setzen. Sichtbar auf /admin.
+    merkeTokens(userId, "alarm", response.usage);
 
     const block = response.content.find((b) => b.type === "text");
     let text = block && block.type === "text" ? block.text.trim() : "";

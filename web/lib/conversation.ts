@@ -37,6 +37,9 @@ export type StoredMessage = { role: "user" | "assistant"; content: string };
 // beim nächsten Ändern auseinandergelaufen.
 export const COACH_USER_TURNS = 6;
 
+// Obergrenze des GESTUFTEN Fensters (siehe sliceByUserTurns).
+export const COACH_USER_TURNS_MAX = 12;
+
 export function sliceByUserTurns<T extends StoredMessage>(history: T[], userTurns: number): T[] {
   let seen = 0;
   for (let i = history.length - 1; i >= 0; i--) {
@@ -45,6 +48,44 @@ export function sliceByUserTurns<T extends StoredMessage>(history: T[], userTurn
     if (seen >= userTurns) return history.slice(i);
   }
   return history;
+}
+
+/**
+ * Dasselbe Fenster, aber es RUTSCHT NICHT bei jedem Turn — es springt in Stufen.
+ *
+ * WARUM: Prompt-Caching ist ein Byte-Prefix-Vergleich. Ein gleitendes Fenster
+ * schneidet bei JEDEM Turn den aeltesten Wortwechsel weg, sobald es voll ist —
+ * damit aendert sich die erste Nachricht im Kontext jedes Mal, und der
+ * Breakpoint auf dem Verlauf kann zwischen zwei Anfragen NIE gelesen werden.
+ * Er wird nur geschrieben (mit Aufschlag) und nie abgeholt.
+ *
+ * Gestuft heisst: es wird erst geschnitten, wenn das Fenster `max` ueberschreitet,
+ * und dann gleich um `min` Wortwechsel. Zwischen zwei Schnitten ist der
+ * Schnittpunkt konstant, der Prefix also byte-identisch — der Cache trifft.
+ *
+ * Beispiel mit min 6 / max 12:
+ *   10 Wortwechsel -> alle 10 (kein Schnitt noetig)
+ *   13 Wortwechsel -> die letzten 7   (6 verworfen)
+ *   18 Wortwechsel -> die letzten 12  (6 verworfen, SELBER Schnittpunkt)
+ *   19 Wortwechsel -> die letzten 7   (12 verworfen, neuer Schnittpunkt)
+ * Der Schnittpunkt bewegt sich also nur jeden sechsten Turn statt jeden.
+ *
+ * Nebeneffekt, der in dieselbe Richtung zeigt: das Fenster ist nie KLEINER als
+ * bisher (min statt fix 6) und meistens groesser. Die dokumentierte Beschwerde
+ * lautete "der Coach verliert den Faden" — kuerzen waere der falsche Weg.
+ */
+export function sliceSteppedByUserTurns<T extends StoredMessage>(
+  history: T[],
+  min: number = COACH_USER_TURNS,
+  max: number = COACH_USER_TURNS_MAX,
+): T[] {
+  const gesamt = history.reduce((n, m) => n + (m.role === "user" ? 1 : 0), 0);
+  if (gesamt <= max) return history;
+
+  // Wie viele der aeltesten Wortwechsel fallen weg — immer ein Vielfaches von
+  // `min`, damit der Schnittpunkt zwischen den Stufen stehenbleibt.
+  const verworfen = Math.ceil((gesamt - max) / min) * min;
+  return sliceByUserTurns(history, gesamt - verworfen);
 }
 
 export function toAlternatingMessages(history: StoredMessage[]): StoredMessage[] {

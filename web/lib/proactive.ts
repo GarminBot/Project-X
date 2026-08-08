@@ -17,6 +17,7 @@
 import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { sendMorningBriefing } from "./briefing";
+import { nimmTokenSpur } from "./coach";
 import { dispatchWatchSync } from "./plan";
 import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
@@ -317,7 +318,11 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
   //
   // Jetzt steht nach JEDEM Lauf im Klartext in der Datenbank, was passiert ist
   // und warum nicht gesendet wurde. Sichtbar auf /admin.
-  await recordProactiveRun(userId, { at: new Date().toISOString(), ...out });
+  // Token-Verbrauch der Modellaufrufe DIESES Laufs mitschreiben (leert die
+  // Spur). Damit ist auf /admin ablesbar, ob die proaktiven Pfade je aus dem
+  // Cache lesen — die Grundlage der Entscheidung, dort keinen Breakpoint zu
+  // setzen. Beim Post-Workout, wo er BLEIBT, muss cacheGelesen > 0 stehen.
+  await recordProactiveRun(userId, { at: new Date().toISOString(), ...out, tokens: nimmTokenSpur(userId) });
 
   return out;
 }

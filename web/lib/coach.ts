@@ -135,6 +135,57 @@ export const COACH_MAX_TOKENS = 8192;
 // Verteidigung stehen — er soll nur nicht mehr der Normalfall sein.
 export const COACH_PROACTIVE_MAX_TOKENS = 4000;
 
+// ── Token-Spur der proaktiven Pfade ──────────────────────────────────────────
+//
+// WARUM: Für den Chat steht der Verbrauch längst in `coach_last_turn` (inkl.
+// Cache-Anteil). Für Morgengruss, Alarm, Nährstoff-Hinweis und Post-Workout
+// gab es NICHTS — die Aussage "diese Pfade lesen nie aus dem Cache, der
+// Breakpoint kostet dort nur Aufschlag" war gerechnet, nicht gemessen. Genau
+// auf dieser Rechnung beruht die Entscheidung, `cache_control` dort
+// wegzulassen; sie gehört also belegt.
+//
+// Bewusst NACH userId getrennt: der Cron läuft alle Athleten in DERSELBEN
+// Node-Invocation durch. Ein einzelner Sammelbehälter würde die Zahlen von
+// Athlet A dem Lauf von Athlet B zuschreiben — für eine Diagnose schlimmer
+// als gar keine Zahl.
+export type ProaktivTokens = { ein: number; cacheGelesen: number; cacheGeschrieben: number; aus: number };
+
+const tokenSpur = new Map<string, Record<string, ProaktivTokens>>();
+
+/** Nach jedem proaktiven Modellaufruf aufrufen. `etikett` z.B. "briefing". */
+export function merkeTokens(userId: string, etikett: string, usage: unknown): void {
+  const u = usage as Record<string, unknown> | null | undefined;
+  if (!u) return;
+  const z = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const eintrag: ProaktivTokens = {
+    ein: z(u.input_tokens),
+    cacheGelesen: z(u.cache_read_input_tokens),
+    cacheGeschrieben: z(u.cache_creation_input_tokens),
+    aus: z(u.output_tokens),
+  };
+  const fuerUser = tokenSpur.get(userId) ?? {};
+  // Mehrere Aufrufe desselben Etiketts (Briefing-Retry, Post-Workout je
+  // Aktivität) werden aufsummiert statt überschrieben — sonst sähe ein
+  // teurer Lauf mit drei Aufrufen aus wie ein billiger mit einem.
+  const alt = fuerUser[etikett];
+  fuerUser[etikett] = alt
+    ? {
+        ein: alt.ein + eintrag.ein,
+        cacheGelesen: alt.cacheGelesen + eintrag.cacheGelesen,
+        cacheGeschrieben: alt.cacheGeschrieben + eintrag.cacheGeschrieben,
+        aus: alt.aus + eintrag.aus,
+      }
+    : eintrag;
+  tokenSpur.set(userId, fuerUser);
+}
+
+/** Liest UND leert die Spur — damit der nächste Lauf bei null anfängt. */
+export function nimmTokenSpur(userId: string): Record<string, ProaktivTokens> | undefined {
+  const fuerUser = tokenSpur.get(userId);
+  tokenSpur.delete(userId);
+  return fuerUser && Object.keys(fuerUser).length > 0 ? fuerUser : undefined;
+}
+
 // Letzte Verteidigung gegen mitten im Satz abgeschnittene Nachrichten
 // (stop_reason "max_tokens"): am letzten vollstaendigen Satz kappen, statt
 // den halben Satz zu verschicken. Nur fuer den Notfall — die grossen Budgets

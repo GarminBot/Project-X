@@ -832,6 +832,31 @@ export default async function AdminPage({
                 />
                 {l.ernaehrungGrund && <Zeile k="→ Grund" v={l.ernaehrungGrund} />}
                 <Zeile k="Nachhol-Sync gelaufen" v={l.synced ? "ja" : "nein (war aktuell genug)"} />
+                {/* Token-Verbrauch je proaktivem Pfad. WOZU: bis hierher war
+                    "diese Pfade lesen nie aus dem Cache" eine RECHNUNG, keine
+                    Messung — und genau darauf beruht die Entscheidung, den
+                    Athletenkontext dort ohne cache_control zu schicken.
+                    Erwartung: bei Morgengruss/Alarm/Ernaehrung steht "kein
+                    Cache" (ein Aufruf pro Lauf, naechster erst am naechsten
+                    Tag). Beim Post-Workout MUSS ein Cache-Anteil erscheinen —
+                    dort laeuft eine Schleife, und nur deshalb behaelt er
+                    seinen Breakpoint. Steht dort dauerhaft 0 %, ist auch
+                    dieser Breakpoint verlorenes Geld. */}
+                {l.tokens &&
+                  Object.entries(l.tokens).map(([pfad, t]) => {
+                    const gesamt = t.ein + t.cacheGelesen + t.cacheGeschrieben;
+                    const anteil = gesamt > 0 ? Math.round((t.cacheGelesen / gesamt) * 100) : 0;
+                    return (
+                      <Zeile
+                        key={pfad}
+                        k={`Tokens ${pfad}`}
+                        v={`${gesamt} rein / ${t.aus} raus · ${
+                          t.cacheGelesen > 0 ? `${anteil} % aus dem Cache` : "kein Cache"
+                        }${t.cacheGeschrieben > 0 ? ` · ${t.cacheGeschrieben} geschrieben` : ""}`}
+                        ton={pfad === "post-workout" ? (t.cacheGelesen > 0 ? "gut" : "warn") : undefined}
+                      />
+                    );
+                  })}
               </>
             );
           })()

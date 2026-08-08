@@ -49,7 +49,7 @@ import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourc
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
-import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende } from "./coach";
+import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { dispatchCoachTool, withClosingRequest } from "./coachTools";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 
@@ -871,6 +871,11 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
         tools: [PLAN_EDIT_TOOL],
         messages,
       });
+      // Der EINZIGE proaktive Pfad, der seinen cache_control-Breakpoint BEHAELT:
+      // er laeuft in einer Schleife ueber alle unkommentierten Aktivitaeten,
+      // derselbe Athletenkontext kommt also mehrfach in derselben Minute vor.
+      // Genau hier muss cache_read > 0 stehen — sonst waere die Annahme falsch.
+      merkeTokens(userId, "post-workout", response.usage);
 
       const toolUses = response.content.filter((b): b is AnthropicTypes.ToolUseBlock => b.type === "tool_use");
       if (toolUses.length > 0) {
@@ -888,6 +893,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
           system,
           messages: withClosingRequest(messages),
         });
+        merkeTokens(userId, "post-workout", response.usage);
       }
 
       const block = response.content.find((b) => b.type === "text");

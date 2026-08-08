@@ -14,7 +14,12 @@ import { loadAthleteState } from "./engines/state";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
-import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "./conversation";
+import {
+  COACH_USER_TURNS,
+  COACH_USER_TURNS_MAX,
+  sliceSteppedByUserTurns,
+  toAlternatingMessages,
+} from "./conversation";
 import {
   addCoachMessage,
   getActivities,
@@ -135,9 +140,10 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // unbeantwortete Athleten-Nachrichten erzeugen sonst mehrere Einträge
   // derselben Rolle hintereinander.
   const normalized = toAlternatingMessages(
-    sliceByUserTurns(
+    sliceSteppedByUserTurns(
       rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
       COACH_USER_TURNS,
+      COACH_USER_TURNS_MAX,
     ),
   );
   // Endet der Verlauf mit einer unbeantworteten Nachricht des Athleten, wird

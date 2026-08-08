@@ -201,6 +201,13 @@ export type WakeState = {
  */
 export type ProactiveRunLog = {
   at: string;
+  /**
+   * Token-Verbrauch der proaktiven Modellaufrufe dieses Laufs, je Pfad.
+   * Fuer den Chat steht das laengst in coach_last_turn; fuer Morgengruss,
+   * Alarm, Naehrstoff-Hinweis und Post-Workout gab es NICHTS — die Aussage
+   * "diese Pfade lesen nie aus dem Cache" war gerechnet, nicht gemessen.
+   */
+  tokens?: Record<string, { ein: number; cacheGelesen: number; cacheGeschrieben: number; aus: number }>;
   synced: boolean;
   briefing: "gesendet" | "wartet" | "schon-gesendet" | "aus" | "fehler";
   briefingGrund: string;

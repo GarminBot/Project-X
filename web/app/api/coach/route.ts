@@ -6,7 +6,12 @@ import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
-import { COACH_USER_TURNS, sliceByUserTurns, toAlternatingMessages } from "@/lib/conversation";
+import {
+  COACH_USER_TURNS,
+  COACH_USER_TURNS_MAX,
+  sliceSteppedByUserTurns,
+  toAlternatingMessages,
+} from "@/lib/conversation";
 import {
   addCoachMessage,
   addMemoryEntry,
@@ -149,7 +154,11 @@ export async function POST(req: Request) {
   // das blieben im Web nur fünf frühere Wortwechsel übrig, im Messenger aber
   // sechs. Genau fünf war die Zahl, ab der sich der Athlet beschwert hat, der
   // Coach verliere den Faden.
-  const contextWindow = sliceByUserTurns(messages, COACH_USER_TURNS + 1);
+  // Gestuft statt gleitend: ein Fenster, das bei jedem Turn den ältesten
+  // Wortwechsel wegschneidet, ändert seinen Anfang bei jeder Anfrage — der
+  // Cache-Breakpoint auf dem Verlauf wird dann nur noch geschrieben und nie
+  // gelesen. Siehe sliceSteppedByUserTurns.
+  const contextWindow = sliceSteppedByUserTurns(messages, COACH_USER_TURNS, COACH_USER_TURNS_MAX + 1);
   // ERST kürzen, DANN normalisieren — nicht umgekehrt. Wird nach dem
   // Normalisieren geschnitten, kann das Fenster mitten in der Abfolge mit
   // einer assistant-Nachricht beginnen; die stünde dann direkt hinter dem

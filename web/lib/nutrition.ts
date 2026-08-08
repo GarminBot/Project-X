@@ -17,7 +17,7 @@ import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
 import { entscheideErnaehrung } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
-import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
 import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
 import { getExtendedPlan } from "./plan";
@@ -172,8 +172,12 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
         content: [
           {
             type: "text",
+            // Kein cache_control — siehe lib/briefing.ts: ein Aufruf pro Lauf,
+            // der nächste frühestens am nächsten Abend. Der System-Block oben
+            // BEHÄLT seinen Breakpoint: dessen Inhalt (nutritionSections) ist
+            // für ALLE Athleten byte-identisch und wird deshalb quer über die
+            // Athleten desselben Laufs gelesen.
             text: `<athlete_context>\n${contextBlock}\n</athlete_context>`,
-            cache_control: { type: "ephemeral" },
           },
           {
             type: "text",
@@ -189,6 +193,10 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
       },
     ],
   });
+
+  // Belegt, ob dieser Pfad je aus dem Cache liest — Grundlage der
+  // Entscheidung, den Athletenkontext hier ohne Breakpoint zu schicken.
+  merkeTokens(userId, "ernaehrung", response.usage);
 
   const text = response.content.find((b) => b.type === "text")?.text ?? "{}";
   let result: { sufficient: boolean; message: string };
