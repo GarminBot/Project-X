@@ -1043,7 +1043,12 @@ export function renderGarminSnapshot(
   if (tag.length && !opts.ohneTageszaehler) zeilen.push(`- Bisher heute (Zwischenstand): ${tag.join(", ")}`);
 
   if (!zeilen.length) return "";
-  return `## Garmin-Kennzahlen (${snap.date})\n${zeilen.join("\n")}`;
+  // Datum absichern: fehlt es (alte Zeile, unvollstaendig zusammengefuehrter
+  // Schnappschuss), stand hier woertlich "(undefined)" im Text, der ans Modell
+  // geht — und damit ein undatierter Block, den es beliebig einordnen kann.
+  // Lieber gar keine Klammer als eine mit Unsinn darin.
+  const wann = typeof snap.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(snap.date) ? ` (${snap.date})` : "";
+  return `## Garmin-Kennzahlen${wann}\n${zeilen.join("\n")}`;
 }
 
 // --- Sync-Anbindung -------------------------------------------------------
