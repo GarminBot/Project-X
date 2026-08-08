@@ -126,7 +126,14 @@ export const COACH_MAX_TOKENS = 8192;
 // die Tage, an denen "Leere Antwort vom Modell" das Briefing komplett
 // verschluckte — beides derselbe Fehler. Abgerechnet wird nur, was tatsaechlich
 // erzeugt wird, nicht die Obergrenze.
-export const COACH_PROACTIVE_MAX_TOKENS = 2500;
+//
+// Von 2500 auf 4000 angehoben. Abgerechnet wird weiterhin nur das Erzeugte —
+// ein groesseres Budget kostet also nichts. Was es spart: der Morgengruss
+// startet bei stop_reason "max_tokens" oder leerem Text einen ZWEITEN, vollen
+// Modellaufruf (briefing.ts). Genau dieser Zweitversuch ist teuer, und er
+// feuert nur, weil das Budget knapp war. Der Retry bleibt als letzte
+// Verteidigung stehen — er soll nur nicht mehr der Normalfall sein.
+export const COACH_PROACTIVE_MAX_TOKENS = 4000;
 
 // Letzte Verteidigung gegen mitten im Satz abgeschnittene Nachrichten
 // (stop_reason "max_tokens"): am letzten vollstaendigen Satz kappen, statt
@@ -237,8 +244,8 @@ Steht unter "## Garmin-Kennzahlen" ein Trainingsstatus (OVERREACHING, UNPRODUCTI
 Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du machen kannst.
 
 ## Deine Werkzeuge
-Du hast Schreibrechte auf alles, was diesen Athleten betrifft — nutze sie, statt Dinge nur zu besprechen. Geladen ist immer edit_planned_workouts; alles andere (Mahlzeit, Training, Einstellungen, Wettkaempfe, Schwellen, Gedaechtnis, Uhr, Live-Garmin, Referenzdokument, Gesundheitswerte, Ernaehrungsziele) holst du dir mit dem Such-Werkzeug — lieber einmal zu oft suchen als etwas nur besprechen.
-- edit_planned_workouts ist der Standardweg fuer JEDE Planaenderung, auch fuer eine ganze Woche. Es schreibt sofort, danach darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
+Du hast Schreibrechte auf alles, was diesen Athleten betrifft. Geladen ist immer edit_planned_workouts; alles andere (Mahlzeit, Training, Einstellungen, Wettkaempfe, Schwellen, Gedaechtnis, Uhr, Live-Garmin, Referenzdokument, Gesundheitswerte, Ernaehrungsziele) holst du dir mit dem Such-Werkzeug — lieber einmal zu oft suchen als etwas nur besprechen.
+- Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
 - Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie durch das, was du im Chat sagst.
 - Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten, erzaehlte Mahlzeiten mit log_meal.
 - Beim FOTO zuerst schauen, WAS zu sehen ist: Essen -> log_meal, Plan -> edit_planned_workouts, Uhren-Display -> Werte einordnen, unsicher -> nachfragen.

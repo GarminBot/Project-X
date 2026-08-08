@@ -31,7 +31,7 @@ import {
   getRaces,
   getLatestGarminSnapshot,
 } from "./repo";
-import { todayRangeZurich } from "./time";
+import { currentTimeIn, todayRangeZurich } from "./time";
 
 const SUFFICIENCY_SCHEMA = {
   type: "object",
@@ -129,7 +129,12 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   const urteil = entscheideErnaehrung(
     { calories: totals.calories, carbs: totals.carbs },
     dayTarget ? { calories: dayTarget.calories, carbs: dayTarget.carbs } : null,
-    { kalorienAnteil: cfg.ernaehrungKalorienAnteil, kohlenhydratAnteil: cfg.ernaehrungKohlenhydratAnteil },
+    {
+      kalorienAnteil: cfg.ernaehrungKalorienAnteil,
+      kohlenhydratAnteil: cfg.ernaehrungKohlenhydratAnteil,
+      // Ortszeit des Athleten — die Regel setzt den Bedarf zeitanteilig an.
+      stunde: currentTimeIn(profile.timezone).hour,
+    },
   );
   if (!urteil.needsLlm)
     return { gesendet: false, grund: `Regel: ${urteil.message || urteil.kind}`, bezahlt: false };

@@ -26,7 +26,12 @@ export async function extractTrainingHistoryFromPdf(base64Pdf: string): Promise<
     const client = new Anthropic();
     const response = await client.messages.create({
       model: "claude-sonnet-5",
-      max_tokens: 8192,
+      // 16000 statt 8192: der Prompt fordert ausdruecklich Vollstaendigkeit
+      // statt Zusammenfassung (auf Nutzerwunsch, kein Zeichenlimit), und auf
+      // Sonnet 5 zaehlen die Denk-Tokens gegen dasselbe Budget. Ein
+      // abgeschnittenes Dokument faellt niemandem auf — es fehlt einfach der
+      // Rest. Sonnet erlaubt bis 128k; abgerechnet wird nur das Erzeugte.
+      max_tokens: 16000,
       system:
         "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch, eine Übergabe von einem früheren Coach). Gib die für einen Trainingscoach relevanten Inhalte so VOLLSTÄNDIG und KONKRET wie möglich auf Deutsch wieder — Trainingsstruktur/-methodik, wiederkehrende feste Termine (z.B. Vereinstraining an bestimmten Wochentagen), Umfänge/Intensitäten je Phase, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen, Ziele, Zeitrahmen. Kürze NICHT künstlich zusammen, um Platz zu sparen — Vollständigkeit hat Vorrang vor Kürze, dieser Text ist das dauerhafte Gedächtnis des Coaches über den Athleten. Gliedere strukturiert (Abschnitte/Stichpunkte). Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus.",
       messages: [

@@ -259,7 +259,10 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
       (model) =>
         client.messages.create({
           model,
-          max_tokens: 2000,
+          // Schema-gebundene Ausgabe: abgeschnitten heisst unparsbar, nicht
+          // "etwas kuerzer". Der Sonnet-Rueckfall in mitSparModell denkt
+          // ausserdem adaptiv, und Denk-Tokens zaehlen gegen dasselbe Budget.
+          max_tokens: 3000,
           system: SYSTEM,
           output_config: { format: { type: "json_schema", schema: TARGETS_SCHEMA } },
           messages: [
@@ -320,7 +323,8 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
       (model) =>
         client.messages.create({
           model,
-          max_tokens: 1500,
+          // siehe oben — schema-gebunden, Sonnet-Rueckfall denkt mit.
+          max_tokens: 3000,
           system: SYSTEM,
           output_config: { format: { type: "json_schema", schema: DAY_ONLY_SCHEMA } },
           messages: [

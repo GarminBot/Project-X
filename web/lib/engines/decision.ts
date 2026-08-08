@@ -259,34 +259,72 @@ export function entscheideTageslage(state: AthleteState): Decision[] {
  * Das Modell wird nur noch für die LÜCKE gerufen — dort, wo es tatsächlich
  * etwas beizutragen hat (was konkret fehlt, wann es nachzuholen ist).
  *
- * Ohne berechneten Tagesbedarf gibt es nichts zu vergleichen; dann urteilt
- * weiterhin das Modell, weil sonst gar niemand urteilen könnte.
+ * Zwei Korrekturen gegenüber der ersten Fassung, beide an echten Daten belegt:
+ * der Bedarf wird ZEITANTEILIG angesetzt (um 18 Uhr fehlt das Abendessen noch,
+ * gegen den Ganztages-Bedarf ist praktisch jeder unter der Schwelle), und ohne
+ * berechneten Bedarf wird NICHT mehr das Modell gerufen — es kann ohne
+ * Vergleichswert nichts beurteilen und sagte in 7 von 7 Fällen "passt".
  */
 export function entscheideErnaehrung(
   ist: { calories: number; carbs: number },
   ziel: { calories: number; carbs: number } | null,
-  opts: { kalorienAnteil?: number; kohlenhydratAnteil?: number } = {},
+  opts: { kalorienAnteil?: number; kohlenhydratAnteil?: number; stunde?: number } = {},
 ): Decision {
   const KALORIEN_ANTEIL = opts.kalorienAnteil ?? 0.75;
   const KOHLENHYDRAT_ANTEIL = opts.kohlenhydratAnteil ?? 0.7;
 
+  // OHNE BERECHNETEN BEDARF: nicht mehr blind das Modell rufen.
+  //
+  // Bisher gab dieser Zweig bedingungslos `needsLlm: true` zurueck, begruendet
+  // mit "sonst koennte niemand urteilen". An echten Daten gemessen urteilt aber
+  // auch so niemand: das betroffene Konto hat 7 von 7 Tagen einen vollen
+  // Sonnet-Aufruf bezahlt und NULL Nachrichten erzeugt (0.98 $/Monat fuer
+  // nichts). Ohne Vergleichswert kann das Modell nur raten, ob eine Luecke
+  // besteht — und tut dann das Naheliegende und sagt "passt".
+  //
+  // Der Bedarf ist kein Zufall, er wird berechnet (lib/nutritionStore.ts). Fehlt
+  // er, ist das ein Einrichtungsproblem und gehoert auf /admin sichtbar, nicht
+  // in eine taegliche Rechnung.
   if (!ziel || ziel.calories <= 0) {
     return {
-      kind: "ernaehrungs-luecke",
-      gewicht: 40,
-      needsLlm: true,
-      message: "",
+      kind: "alles-normal",
+      gewicht: 0,
+      needsLlm: false,
+      message: "Kein berechneter Tagesbedarf — ohne Vergleichswert gibt es nichts zu beurteilen.",
       fakten: [`Heute erfasst: ${ist.calories} kcal, ${ist.carbs} g Kohlenhydrate. Kein berechneter Tagesbedarf vorhanden.`],
     };
   }
 
-  const kalorienAnteil = ist.calories / ziel.calories;
-  const kohlenhydratAnteil = ziel.carbs > 0 ? ist.carbs / ziel.carbs : 1;
+  // ZEITANTEILIGER BEDARF statt Ganztages-Bedarf.
+  //
+  // Der Check laeuft ab 18 Uhr und verglich den Stand bis dahin gegen den
+  // Bedarf des GANZEN Tages. Unter 75 % zu liegen ist um 18 Uhr aber der
+  // Normalzustand — das Abendessen fehlt noch. Die Regel liess damit praktisch
+  // alles durch: an echten Daten fuehrten 19 bezahlte Aufrufe in 7 Tagen zu
+  // 2 Nachrichten. Das teure Urteil traf Sonnet, um "passt" zu sagen.
+  //
+  // Angesetzt wird der Anteil des Tages, der bis zur Pruefstunde verstrichen
+  // ist — bezogen auf ein Essfenster von 07:00 bis 21:00. Um 18 Uhr sind das
+  // 79 %, um 21 Uhr 100 %. Ohne Stundenangabe bleibt es beim vollen Bedarf,
+  // damit bestehende Aufrufer unveraendert weiterlaufen.
+  const ESSFENSTER_START = 7;
+  const ESSFENSTER_ENDE = 21;
+  const tagesanteil =
+    opts.stunde == null
+      ? 1
+      : Math.min(1, Math.max(0, (opts.stunde - ESSFENSTER_START) / (ESSFENSTER_ENDE - ESSFENSTER_START)));
+  const erwartetKcal = ziel.calories * tagesanteil;
+  const erwartetKh = ziel.carbs * tagesanteil;
+
+  const kalorienAnteil = erwartetKcal > 0 ? ist.calories / erwartetKcal : 1;
+  const kohlenhydratAnteil = erwartetKh > 0 ? ist.carbs / erwartetKh : 1;
   const luecke = kalorienAnteil < KALORIEN_ANTEIL || kohlenhydratAnteil < KOHLENHYDRAT_ANTEIL;
 
+  const bisJetzt =
+    tagesanteil < 1 ? ` (erwartet bis jetzt: ${Math.round(erwartetKcal)} kcal, ${Math.round(erwartetKh)} g)` : "";
   const fakten = [
-    `Heute erfasst: ${ist.calories} kcal (${Math.round(kalorienAnteil * 100)} % des Bedarfs), ${ist.carbs} g Kohlenhydrate (${Math.round(kohlenhydratAnteil * 100)} %).`,
-    `Bedarf heute: ${ziel.calories} kcal, ${ziel.carbs} g Kohlenhydrate.`,
+    `Heute erfasst: ${ist.calories} kcal (${Math.round(kalorienAnteil * 100)} % des bis jetzt Erwarteten), ${ist.carbs} g Kohlenhydrate (${Math.round(kohlenhydratAnteil * 100)} %).`,
+    `Bedarf heute gesamt: ${ziel.calories} kcal, ${ziel.carbs} g Kohlenhydrate${bisJetzt}.`,
   ];
 
   return luecke
