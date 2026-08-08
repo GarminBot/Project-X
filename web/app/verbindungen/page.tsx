@@ -169,16 +169,33 @@ const PLANNED_PROVIDERS: { name: string; description: string; requires: string }
  * gerendert — der richtige Ort fuer "jetzt".
  */
 function appleHealthEingang(meta: Record<string, unknown> | null) {
-  const e = meta?.letzterEingang as
-    | { at?: string; ergebnis?: string; gespeichert?: number; erkannt?: string[] }
-    | undefined;
+  type Roh = { at?: string; ergebnis?: string; gespeichert?: number; erkannt?: string[]; ignoriert?: string[] };
+  const e = meta?.letzterEingang as Roh | undefined;
   if (!e?.at || !e.ergebnis) return null;
-  const min = Math.round((Date.now() - Date.parse(e.at)) / 60000);
+  const alter = (iso: string) => Math.round((Date.now() - Date.parse(iso)) / 60000);
+  const text = (min: number) =>
+    min < 1 ? "gerade eben" : min < 60 ? `vor ${min} Min` : min < 1440 ? `vor ${Math.round(min / 60)} Std` : `vor ${Math.round(min / 1440)} Tagen`;
+
+  // Der letzte ERFOLG ist die eigentliche Aussage. Der letzte Eingang zeigt
+  // nur, dass der Kanal lebt — bei mehreren Automatisierungen ist das
+  // regelmaessig die haeufigste, nicht die nuetzlichste.
+  const erfolg = meta?.letzterErfolg as Roh | undefined;
+  const jeErkannt = Array.isArray(meta?.jeErkannt) ? (meta.jeErkannt as string[]) : (e.erkannt ?? []);
+
   return {
-    wann: min < 1 ? "gerade eben" : min < 60 ? `vor ${min} Min` : `vor ${Math.round(min / 60)} Std`,
+    wann: text(alter(e.at)),
     ergebnis: e.ergebnis,
     gespeichert: e.gespeichert,
     erkannt: e.erkannt,
+    // Genau die Information, die den Fall erklaert: was kam an, das wir nicht
+    // verwerten koennen. Wurde bisher gespeichert, aber nie angezeigt.
+    ignoriert: e.ignoriert,
+    jeErkannt,
+    erfolgWann: erfolg?.at ? text(alter(erfolg.at)) : null,
+    erfolgAnzahl: erfolg?.gespeichert,
+    // Altersgrenze: ohne sie bleibt eine seit Wochen tote Verbindung gruen,
+    // solange der letzte Eingang irgendwann einmal etwas gespeichert hat.
+    veraltetMin: alter(e.at),
   };
 }
 

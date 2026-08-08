@@ -50,11 +50,24 @@ export function haeDeepLink(ingestUrl: string, a: HaeAutomation): string {
     format: "json",
     datatype: a.datatype,
     enabled: "true",
-    // "today" statt "lastsync": ein verpasster Lauf holt den Tag beim naechsten
-    // Mal vollstaendig nach, statt eine Luecke zu hinterlassen. Unser Ingest
-    // schreibt pro Tag und Quelle EINE Zeile (upsert), doppelte Uebertragungen
-    // sind also folgenlos.
-    period: "today",
+    // "none" ist der Default der App und laut ihrer Doku "the full previous
+    // day plus data up to the current date and time" — also VORTAG UND HEUTE.
+    //
+    // Vorher stand hier "today". Der Gedanke war richtig (ein verpasster Lauf
+    // soll nachholen), die Wahl aber falsch: ab Mitternacht ist der Vortag
+    // damit unerreichbar — und die NACHT liegt genau auf dieser Grenze. Wer um
+    // 23:40 einschlaeft, dessen Schlafbeginn faellt aus dem Fenster.
+    //
+    // Bewusst NICHT "previous7days", obwohl das noch mehr abdecken wuerde: die
+    // Doku beschreibt es als "the full previous seven days" — ohne den Zusatz
+    // "up to the current date and time", den "none" ausdruecklich traegt. Der
+    // LAUFENDE Tag waere dann vermutlich nicht enthalten, und
+    // hasSleepDataForDate(heute) bliebe dauerhaft false. Das haette die
+    // Morgennachricht abgeschaltet, um ein Nachliefer-Problem zu loesen.
+    //
+    // Doppelte Uebertragungen sind folgenlos: der Ingest schreibt pro Tag und
+    // Quelle EINE Zeile (upsert).
+    period: "none",
     syncinterval: a.syncinterval,
     syncquantity: String(a.syncquantity),
   });

@@ -96,8 +96,21 @@ const ALIASE: Array<{ ziel: Ziel; praefix: string }> = [
   { ziel: "weight", praefix: "bodymass" },
 ];
 
+// Namen, die trotz passendem Praefix NICHT gemeint sind.
+//
+// "body_mass_index" normalisiert zu "bodymassindex" und beginnt damit mit dem
+// Gewichts-Praefix "bodymass" — ein BMI von 22.5 landete so als 22.5 KILOGRAMM
+// Koerpergewicht. Am Parser nachgewiesen, bevor es je ausgeloest hat (bis
+// heute liefert kein Konto Koerpermasse). Folgenschwer waere es geworden: das
+// Gewicht speist den Ernaehrungsbedarf und das RED-S-Screening.
+//
+// Ausschluss statt eines laengeren Gegen-Praefixes, weil "laengster Treffer
+// gewinnt" hier nicht hilft: es gibt kein Ziel, dem der BMI zuzuordnen waere.
+const AUSSCHLUSS = ["bodymassindex", "bodymassindexbmi"];
+
 function ordneZu(name: string): Ziel | null {
   const n = normalisiere(name);
+  if (AUSSCHLUSS.some((a) => n.startsWith(a))) return null;
   let treffer: Ziel | null = null;
   let laenge = 0;
   for (const a of ALIASE) {
@@ -132,8 +145,8 @@ function ersteZahl(rec: Record<string, unknown>, keys: string[]): number | null 
   return null;
 }
 
-function datumTeil(rec: Record<string, unknown>): string | null {
-  for (const k of ["date", "startDate", "start", "day"]) {
+function datumTeil(rec: Record<string, unknown>, keys = ["date", "startDate", "start", "day"]): string | null {
+  for (const k of keys) {
     const raw = rec[k];
     if (typeof raw !== "string") continue;
     const m = raw.trim().match(/^(\d{4}-\d{2}-\d{2})/);
@@ -141,6 +154,9 @@ function datumTeil(rec: Record<string, unknown>): string | null {
   }
   return null;
 }
+
+// Felder, in denen das Ende der Nacht stehen kann.
+const NACHTENDE_KEYS = ["sleepEnd", "sleepEndDate", "inBedEnd", "endDate", "end"];
 
 function datum(raw: unknown): Date | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
@@ -217,7 +233,21 @@ export function parseAppleHealthPayload(body: unknown): AppleHealthPayload {
     for (const r of records) {
       if (!r || typeof r !== "object") continue;
       const rec = r as Record<string, unknown>;
-      const tag = datumTeil(rec);
+      // Schlaf gehoert auf den AUFWACH-Tag, nicht auf den Einschlaf-Abend.
+      //
+      // Der Tagesschluessel kam bisher aus `date`/`startDate`. Setzt die App
+      // dort den Abend des Einschlafens, landet die Nacht auf GESTERN — und
+      // `hasSleepDataForDate(heute)` bliebe false, die Morgennachricht kaeme
+      // nie. WHOOP (lib/whoop.ts) und Polar (lib/polar.ts) buchen aus genau
+      // diesem Grund bewusst auf den Aufwach-Tag.
+      //
+      // Bewusst aus dem ROHTEXT gelesen, nicht aus dem geparsten Date: der
+      // String traegt seinen eigenen Zeitzonen-Versatz ("2026-08-08 07:12:33
+      // +0200"), sein Datumsteil IST also bereits das lokale Aufwach-Datum.
+      // Ueber `new Date(...).toISOString()` waere daraus der UTC-Tag geworden
+      // — dieselbe Falle, die bei Apple-Health-Ingest und Oura schon einmal
+      // Werte auf den Vortag geschoben hat.
+      const tag = ziel === "sleep" ? (datumTeil(rec, NACHTENDE_KEYS) ?? datumTeil(rec)) : datumTeil(rec);
       if (!tag) continue;
       if (!proTag.has(tag)) proTag.set(tag, leererSammler());
       const s = proTag.get(tag)!;
@@ -233,10 +263,16 @@ export function parseAppleHealthPayload(body: unknown): AppleHealthPayload {
         // Nachtende: braucht die Aufwach-Erkennung des Morgengrusses
         // (lib/engines/wake.ts) — ohne das faellt sie auf die aeltere
         // Stabilitaets-Heuristik zurueck.
-        for (const k of ["sleepEnd", "sleepEndDate", "inBedEnd", "endDate", "end"]) {
+        for (const k of NACHTENDE_KEYS) {
           const d = datum(rec[k]);
           if (d) {
             s.sleepEnd.push(d);
+            // Auch das ZAEHLT als benutzt. Vorher setzte nur der Dauer-Zweig
+            // das Flag — eine Lieferung mit Nachtende, aber ohne lesbare
+            // Schlafdauer landete deshalb unter "ignoriert", obwohl wir den
+            // Wert sehr wohl verwendet haben. Das ist genau die Diagnose, an
+            // der gerade der ganze Fall haengt.
+            benutzt = true;
             break;
           }
         }

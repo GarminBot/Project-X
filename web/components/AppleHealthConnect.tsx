@@ -26,7 +26,24 @@ import { HAE_AUTOMATIONEN, haeDeepLink } from "@/lib/healthAutoExportLink";
  * Datenbank-Abfrage beantworten — eine Anfrage ohne verwertbaren Wert
  * hinterliess vorher gar keine Spur.
  */
-type Eingang = { wann: string; ergebnis: string; gespeichert?: number; erkannt?: string[] } | null;
+type Eingang = {
+  wann: string;
+  ergebnis: string;
+  gespeichert?: number;
+  erkannt?: string[];
+  /** Metriken, die ankamen, die wir aber nicht auswerten. */
+  ignoriert?: string[];
+  /** Alles, was ueber die Zeit je erkannt wurde — ueberlebt eine leere Lieferung. */
+  jeErkannt?: string[];
+  /** Der letzte Eingang, bei dem wirklich etwas gespeichert wurde. */
+  erfolgWann?: string | null;
+  erfolgAnzahl?: number;
+  veraltetMin?: number;
+} | null;
+
+// Ab wann eine Verbindung als eingeschlafen gilt. Die App liefert im
+// Normalfall mindestens taeglich; zwei Tage Stille sind ein Signal.
+const VERALTET_MIN = 60 * 48;
 
 function EingangsStatus({ eingang }: { eingang: Eingang }) {
   if (!eingang) {
@@ -40,24 +57,49 @@ function EingangsStatus({ eingang }: { eingang: Eingang }) {
   }
   // Die Zeitspanne kommt fertig vom Server: Date.now() waehrend des Renderns
   // ist unrein und liefert bei jedem erneuten Rendern etwas anderes.
-  const { wann } = eingang;
-  const gut = eingang.ergebnis === "gespeichert";
+  const { wann, ignoriert, jeErkannt, erfolgWann, erfolgAnzahl } = eingang;
+  const frisch = (eingang.veraltetMin ?? 0) <= VERALTET_MIN;
+  const gut = eingang.ergebnis === "gespeichert" && frisch;
   return (
-    <p
-      className={`mt-2 rounded-lg p-2 text-xs ${
+    <div
+      className={`mt-2 space-y-1 rounded-lg p-2 text-xs ${
         gut
           ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
           : "bg-amber-500/10 text-amber-700 dark:text-amber-500"
       }`}
     >
-      Letzter Eingang <strong>{wann}</strong>:{" "}
-      {gut
-        ? `${eingang.gespeichert ?? 0} ${eingang.gespeichert === 1 ? "Eintrag" : "Einträge"} gespeichert`
-        : eingang.ergebnis === "ohne werte"
-          ? "Anfrage kam an, enthielt aber keinen verwertbaren Wert — in der App sind vermutlich keine Metriken ausgewählt."
-          : "Anfrage kam an, war aber nicht lesbar."}
-      {eingang.erkannt?.length ? ` (erkannt: ${eingang.erkannt.slice(0, 6).join(", ")})` : ""}
-    </p>
+      <p>
+        Letzter Eingang <strong>{wann}</strong>:{" "}
+        {eingang.ergebnis === "gespeichert"
+          ? `${eingang.gespeichert ?? 0} ${eingang.gespeichert === 1 ? "Eintrag" : "Einträge"} gespeichert`
+          : eingang.ergebnis === "ohne werte"
+            ? "kam an, enthielt aber nichts, was wir auswerten"
+            : "kam an, war aber nicht lesbar"}
+        {!frisch ? " — seither ist nichts mehr gekommen." : ""}
+      </p>
+      {/* Der letzte ERFOLG getrennt vom letzten Eingang. Wer zwei
+          Automatisierungen hat (z.B. stündlich Schritte, täglich Ernährung),
+          sah vorher immer nur die häufige — und damit dauerhaft "ohne Werte",
+          obwohl die andere sauber lieferte. */}
+      {erfolgWann && eingang.ergebnis !== "gespeichert" ? (
+        <p>
+          Zuletzt wirklich gespeichert: <strong>{erfolgWann}</strong>
+          {erfolgAnzahl != null ? ` (${erfolgAnzahl})` : ""}.
+        </p>
+      ) : null}
+      {/* Was ankam, aber ungenutzt blieb. Das ist meistens die Erklärung:
+          die Automatisierung schickt Schritte und Kalorien statt Schlaf,
+          Ruhepuls und HRV. */}
+      {ignoriert?.length ? (
+        <p>
+          Nicht verwertet: {ignoriert.slice(0, 8).join(", ")}
+          {ignoriert.length > 8 ? ` und ${ignoriert.length - 8} weitere` : ""}. Wir nutzen Schlaf,
+          Ruhepuls, HRV, Gewicht und Nährwerte — die gehören in der App unter &bdquo;Select Health
+          Metrics&ldquo; ausgewählt.
+        </p>
+      ) : null}
+      {jeErkannt?.length ? <p>Bisher erkannt: {jeErkannt.slice(0, 8).join(", ")}.</p> : null}
+    </div>
   );
 }
 
@@ -144,6 +186,19 @@ export default function AppleHealthConnect({
                 ))}
                 <p className="text-zinc-500">
                   Öffnet sich nichts, ist die App noch nicht installiert — dann Schritt 1 zuerst.
+                </p>
+                {/* Der eigentliche Stolperstein, und bisher stand er nirgends:
+                    die Automatisierung wird zwar fertig angelegt, welche
+                    Metriken sie schickt, entscheidet aber die App-Auswahl. In
+                    Produktion kamen dadurch monatelang nur Schritte und
+                    Gehanalyse an — der Kanal lief, nur ohne alles, was ein
+                    Trainingscoach braucht. */}
+                <p className="rounded-lg bg-surface p-2 text-zinc-500">
+                  Danach in der Automatisierung noch <strong>Select Health Metrics</strong> öffnen und{" "}
+                  <strong>Sleep Analysis, Resting Heart Rate, Heart Rate Variability</strong> auswählen
+                  (plus die Nährwerte, falls Cronometer nach Apple Health exportiert). Ohne das schickt
+                  die App nur Schritte und Kalorien — die nutzen wir nicht. Was tatsächlich ankommt,
+                  steht danach unten bei „Letzter Eingang“.
                 </p>
               </div>
             ) : (

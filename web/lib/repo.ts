@@ -2102,17 +2102,68 @@ export type AppleHealthEingang = {
   ignoriert?: string[];
 };
 
+/**
+ * Alles, was wir ueber die Apple-Health-Lieferungen wissen.
+ *
+ * WARUM DAS NICHT MEHR EIN EINZELNES FELD IST: `letzterEingang` wurde bei
+ * JEDEM Eingang ueberschrieben. Wer mehrere Automatisierungen hat — eine
+ * haeufige mit Schritten, eine seltene mit Ernaehrung —, sieht dort immer nur
+ * die haeufige. In Produktion stand deshalb "ohne werte", waehrend gleichzeitig
+ * fuenf Cronometer-Tagesbilanzen sauber ankamen. Die Diagnose behauptete das
+ * Gegenteil dessen, was passierte, und genau diese Frage stand am Anfang.
+ *
+ * Deshalb drei getrennte Angaben statt einer:
+ *   letzterEingang — der neueste, egal wie er ausging (zeigt "es lebt")
+ *   letzterErfolg  — der neueste MIT gespeicherten Werten (zeigt "es nuetzt")
+ *   jeErkannt      — Vereinigungsmenge aller je erkannten Metriken
+ * Dazu die letzten Eingaenge als kurze Liste, damit ein Muster sichtbar wird.
+ */
+const EINGANG_HISTORIE = 5;
+
+export type AppleHealthSpur = {
+  letzterEingang: AppleHealthEingang;
+  letzterErfolg?: AppleHealthEingang;
+  letzteEingaenge?: AppleHealthEingang[];
+  jeErkannt?: string[];
+};
+
 export async function merkeAppleHealthEingang(userId: string, eingang: AppleHealthEingang): Promise<void> {
-  const conn = await getConnection(userId, "apple_health");
-  const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}), letzterEingang: eingang };
-  await upsertConnection(userId, "apple_health", { meta });
+  try {
+    const conn = await getConnection(userId, "apple_health");
+    const meta = (conn?.meta as Record<string, unknown> | null) ?? {};
+    const alt = meta.letzterEingang as AppleHealthEingang | undefined;
+    const altErfolg = meta.letzterErfolg as AppleHealthEingang | undefined;
+    const altListe = Array.isArray(meta.letzteEingaenge) ? (meta.letzteEingaenge as AppleHealthEingang[]) : alt ? [alt] : [];
+    const altErkannt = Array.isArray(meta.jeErkannt) ? (meta.jeErkannt as string[]) : [];
+
+    const spur: AppleHealthSpur = {
+      letzterEingang: eingang,
+      // Nur ersetzen, wenn wirklich etwas gespeichert wurde — sonst
+      // ueberschreibt die naechste Schritt-Lieferung den Beleg dafuer, dass
+      // der Kanal funktioniert.
+      letzterErfolg: eingang.ergebnis === "gespeichert" ? eingang : altErfolg,
+      letzteEingaenge: [eingang, ...altListe].slice(0, EINGANG_HISTORIE),
+      jeErkannt: [...new Set([...altErkannt, ...(eingang.erkannt ?? [])])].sort(),
+    };
+    await upsertConnection(userId, "apple_health", { meta: { ...meta, ...spur } });
+  } catch (err) {
+    // Eine Diagnose-Notiz darf den Eingang nie kippen — die Nutzdaten sind zu
+    // diesem Zeitpunkt bereits gespeichert.
+    console.error(`merkeAppleHealthEingang fehlgeschlagen für ${userId}:`, err);
+  }
 }
 
-export async function getAppleHealthEingang(userId: string): Promise<AppleHealthEingang | null> {
+export async function getAppleHealthSpur(userId: string): Promise<AppleHealthSpur | null> {
   const conn = await getConnection(userId, "apple_health");
   const m = conn?.meta as Record<string, unknown> | null;
   const e = m?.letzterEingang as AppleHealthEingang | undefined;
-  return e?.at ? e : null;
+  if (!e?.at) return null;
+  return {
+    letzterEingang: e,
+    letzterErfolg: (m?.letzterErfolg as AppleHealthEingang | undefined) ?? undefined,
+    letzteEingaenge: Array.isArray(m?.letzteEingaenge) ? (m.letzteEingaenge as AppleHealthEingang[]) : [e],
+    jeErkannt: Array.isArray(m?.jeErkannt) ? (m.jeErkannt as string[]) : (e.erkannt ?? []),
+  };
 }
 
 /**
