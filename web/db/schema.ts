@@ -764,6 +764,22 @@ export const coachMessages = pgTable("coach_messages", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Quellen, deren Eintrag die TAGESSUMME ist statt einer einzelnen Mahlzeit.
+ *
+ * Cronometer liefert über Apple Health eine Tagesbilanz. Für einen Tag mit so
+ * einem Eintrag gilt AUSSCHLIESSLICH er — die per Foto oder Chat geschätzten
+ * Einzeleinträge desselben Tages kämen sonst zusätzlich dazu und die Bilanz
+ * zeigte fast das Doppelte.
+ *
+ * Bewusst hier und nicht in lib/nutritionStore.ts: der Coach-Kontext
+ * (lib/coach.ts) braucht dieselbe Regel, und nutritionStore importiert bereits
+ * aus coach.ts — ein Import in die Gegenrichtung wäre ein Zyklus. Vorher hatte
+ * nur der Speicher die Regel: /ernaehrung zeigte 2'800 kcal, der Coach sagte im
+ * selben Moment 4'100.
+ */
+export const EXTERNE_TAGESBILANZ_QUELLEN: ReadonlySet<string> = new Set(["Cronometer"]);
+
 export const meals = pgTable("meals", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id")

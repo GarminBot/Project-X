@@ -17,6 +17,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
+import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan } from "./plan";
 import {
@@ -98,12 +99,8 @@ export async function getNutritionSummary(userId: string): Promise<NutritionSumm
     describeTrainingToday(userId),
   ]);
 
-  // DOPPELZAEHLUNG VERHINDERN: Ein Eintrag aus einer externen Ernaehrungs-App
-  // (Cronometer ueber Apple Health) ist die SUMME des ganzen Tages, kein
-  // einzelnes Essen. Fuer Tage mit so einem Eintrag gilt AUSSCHLIESSLICH er —
-  // die per Foto/Chat geschaetzten Einzeleintraege desselben Tages waeren
-  // sonst zusaetzlich drin, und die Bilanz zeigte fast das Doppelte.
-  const externeQuellen = new Set(["Cronometer"]);
+  // DOPPELZAEHLUNG VERHINDERN — siehe EXTERNE_TAGESBILANZ_QUELLEN.
+  const externeQuellen = EXTERNE_TAGESBILANZ_QUELLEN;
   const tageMitTagesbilanz = new Set(
     meals.filter((m) => externeQuellen.has(m.source)).map((m) => zurichDayKey(new Date(m.createdAt))),
   );

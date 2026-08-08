@@ -1,5 +1,6 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
 import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
+import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
 import { renderZonenZeile } from "./garminActivityDetail";
@@ -577,7 +578,17 @@ export function buildAthleteContext(params: {
   // Heute erfasste Mahlzeiten — damit der Coach weiss, was schon im Speicher
   // steht (und mit log_meal gezielt korrigieren/ergänzen kann), statt bei
   // "was habe ich heute gegessen" raten zu müssen.
-  mealsToday?: { id: string; dish: string; calories: number; carbs: number; protein: number; fat: number; createdAt?: Date | null }[];
+  mealsToday?: {
+    id: string;
+    dish: string;
+    calories: number;
+    carbs: number;
+    protein: number;
+    fat: number;
+    createdAt?: Date | null;
+    /** Für die Doppelzählungs-Regel (EXTERNE_TAGESBILANZ_QUELLEN). */
+    source?: string;
+  }[];
   // Die zuletzt gestellte Frage. Steuert die Memory Engine: welche
   // Gedächtnis-Einträge für GENAU diese Anfrage relevant sind
   // (lib/engines/memory.ts). Leer lassen bei proaktiven Nachrichten.
@@ -650,6 +661,19 @@ export function buildAthleteContext(params: {
   // mergeDuplicateActivities nimmt die Basis nach der Quellen-Reihenfolge des
   // Athleten und ergaenzt fehlende Messwerte aus der Zweitquelle.
   const einheiten = mergeDuplicateActivities(activities, profile.sourcePriority);
+
+  // Liegt fuer heute eine TAGESBILANZ aus einer externen Ernaehrungs-App vor
+  // (Cronometer ueber Apple Health), gilt ausschliesslich sie — die per Foto
+  // oder Chat geschaetzten Einzeleintraege desselben Tages kaemen sonst
+  // zusaetzlich dazu. /ernaehrung rechnet seit jeher so, der Coach-Kontext
+  // nicht: die Seite zeigte 2'800 kcal, der Coach sagte im selben Moment
+  // 4'100 und der abendliche Naehrstoff-Check urteilte auf derselben
+  // ueberhoehten Grundlage.
+  const alleMahlzeiten = mealsToday ?? [];
+  const hatTagesbilanz = alleMahlzeiten.some((m) => m.source && EXTERNE_TAGESBILANZ_QUELLEN.has(m.source));
+  const mahlzeitenOhneDoppelung = hatTagesbilanz
+    ? alleMahlzeiten.filter((m) => m.source && EXTERNE_TAGESBILANZ_QUELLEN.has(m.source))
+    : alleMahlzeiten;
 
   const acts = compact
     ? compactActivities(einheiten)
@@ -824,9 +848,9 @@ ${readiness.hasData ? `Readiness ${readiness.score}/100 (${readiness.label})` : 
 
 ## Ernährung heute
 ${
-  mealsToday && mealsToday.length > 0
-    ? `${mealsToday.map((m) => `- [id ${m.id}${m.createdAt ? `, ${uhrzeitIn(m.createdAt, profile.timezone)} Uhr` : ""}] ${m.dish}: ${m.calories} kcal / ${m.carbs} KH / ${m.protein} P / ${m.fat} F`).join("\n")}
-Summe: ${mealsToday.reduce((s, m) => s + m.calories, 0)} kcal / ${mealsToday.reduce((s, m) => s + m.carbs, 0)} KH / ${mealsToday.reduce((s, m) => s + m.protein, 0)} P / ${mealsToday.reduce((s, m) => s + m.fat, 0)} F`
+  mahlzeitenOhneDoppelung.length > 0
+    ? `${mahlzeitenOhneDoppelung.map((m) => `- [id ${m.id}${m.createdAt ? `, ${uhrzeitIn(m.createdAt, profile.timezone)} Uhr` : ""}] ${m.dish}: ${m.calories} kcal / ${m.carbs} KH / ${m.protein} P / ${m.fat} F`).join("\n")}
+Summe: ${mahlzeitenOhneDoppelung.reduce((s, m) => s + m.calories, 0)} kcal / ${mahlzeitenOhneDoppelung.reduce((s, m) => s + m.carbs, 0)} KH / ${mahlzeitenOhneDoppelung.reduce((s, m) => s + m.protein, 0)} P / ${mahlzeitenOhneDoppelung.reduce((s, m) => s + m.fat, 0)} F`
     : "Nichts erfasst (heisst nicht, dass er nichts gegessen hat)."
 }
 ${renderNutritionTargets(profile.nutritionTargets)}
