@@ -647,6 +647,8 @@ export type EngineSettings = {
   // wenn die Schlafdaten erst spaet final wurden. Ohne das kam bei spaet
   // finalisierten Naechten gar nichts mehr (belegt am 08.08. bei 2 von 3).
   wakeMorgenEndeStunde?: number;
+  // Wie kurz vor Fensterende ohne vollstaendige Schlafdaten gesendet wird.
+  wakeLetzteChanceMinuten?: number;
   werkzeugeNachladen?: number;
 };
 

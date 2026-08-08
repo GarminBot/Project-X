@@ -84,6 +84,12 @@ export function pruefeAufwachen(params: {
    * Athlet entsprechend spät aufgestanden ist.
    */
   morgenEndeStunde?: number;
+  /**
+   * Wie kurz vor Fensterende die Notbremse greifen darf (Nachricht ohne
+   * vollständige Schlafdaten). Grösser = eher, kleiner = mehr Zeit für das
+   * Gerät, die Nacht noch final zu schreiben.
+   */
+  letzteChanceMinuten?: number;
   /** Zeitzone des Athleten — für die Umrechnung des Nachtendes. */
   zeitzone?: string | null;
 }): WakeCheck {
@@ -96,6 +102,7 @@ export function pruefeAufwachen(params: {
   const MIN_SCHLAF_FRUEHSTART = params.minSchlafFruehstart ?? 5;
   const FENSTER_STUNDEN = params.fensterStunden ?? 4;
   const MORGEN_ENDE_STUNDE = params.morgenEndeStunde ?? 12;
+  const LETZTE_CHANCE_MIN = params.letzteChanceMinuten ?? 60;
   const jetzt = params.jetzt ?? new Date();
   const jetztMin = aktuelleStunde * 60 + (params.aktuelleMinute ?? 0);
 
@@ -236,7 +243,23 @@ export function pruefeAufwachen(params: {
     return { bereit: true, grund: "Kein schlaffähiges Gerät — Uhrzeit entscheidet.", neuerZustand };
   }
 
-  const geduldAbgelaufen = jetztMin >= untergrenzeMin + GEDULD_STUNDEN * 60;
+  // ── Geduld: die Notbremse, nicht der Normalfall ──────────────────────────
+  //
+  // Ab hier wird notfalls OHNE vollstaendige Schlafdaten gesendet — lieber eine
+  // Nachricht ohne Zahlen als gar keine. Bis hierher reichte dafuer "3 Stunden
+  // nach der Untergrenze". Ein Replay mit den echten Werten der drei Konten
+  // zeigte, was das anrichtet: bei Untergrenze 06:00 feuert die Notbremse um
+  // 09:00, obwohl das Fenster bis 12:00 offen ist. Schreibt Garmin die Nacht
+  // erst um 10:00 final — nicht selten —, bekommt der Athlet SYSTEMATISCH die
+  // schlechtere Nachricht, eine Stunde bevor die vollstaendige moeglich war.
+  // Und weil danach das Tagesdatum steht, kommt keine zweite mehr.
+  //
+  // Deshalb zusaetzlich: die Notbremse greift erst, wenn das Fenster fast zu
+  // ist. Beide Bedingungen zusammen heissen "wir haben lange genug gewartet
+  // UND gleich ist die Chance vorbei". Die Nachricht ist damit garantiert —
+  // nur eben so spaet wie noetig statt so frueh wie moeglich.
+  const geduldAbgelaufen =
+    jetztMin >= untergrenzeMin + GEDULD_STUNDEN * 60 && jetztMin >= fensterEnde - LETZTE_CHANCE_MIN;
 
   // ── Regel 2: Schlafwert muss da und fertig sein ──────────────────────────
   if (sleepHours == null) {

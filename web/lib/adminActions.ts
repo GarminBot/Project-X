@@ -41,6 +41,7 @@ const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   // sekundengenau), ueber 12 h waere es keine Morgennachricht mehr.
   wakeFensterStunden: [1, 12],
   wakeMorgenEndeStunde: [8, 18],
+  wakeLetzteChanceMinuten: [15, 240],
   werkzeugeNachladen: [0, 1],
 };
 

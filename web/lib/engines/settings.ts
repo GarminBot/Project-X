@@ -53,6 +53,7 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   // vorbei ist) und untergraebt das Vertrauen in alle anderen Nachrichten.
   wakeFensterStunden: 4,
   wakeMorgenEndeStunde: 12,
+  wakeLetzteChanceMinuten: 60,
   // 1 = Werkzeuge erst bei Bedarf laden (spart ~4'000 Tokens pro Nachricht),
   // 0 = alle Definitionen immer mitschicken.
   werkzeugeNachladen: 1,
@@ -144,6 +145,11 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     label: "Morgennachricht spätestens um",
     hilfe: "Bis zu dieser Ortszeit ist eine Morgennachricht IMMER noch erlaubt, auch wenn Garmin die Nacht erst spät final geschrieben hat. Ohne diese Grenze kam bei spät finalisierten Nächten gar nichts mehr — am 08.08. bei zwei von drei Athleten. Wer länger schläft, bekommt sein volles Fenster ab dem Aufstehen trotzdem.",
     einheit: "Uhr",
+  },
+  wakeLetzteChanceMinuten: {
+    label: "Notbremse greift vor Fensterende",
+    hilfe: "Liegen bis dahin keine vollständigen Schlafdaten vor, geht die Morgennachricht OHNE Schlafzahlen raus — lieber unvollständig als gar nicht. Vorher feuerte sie stur 3 Stunden nach der Untergrenze und nahm dem Gerät damit die Chance, die Nacht noch final zu schreiben.",
+    einheit: "Min",
   },
   werkzeugeNachladen: {
     label: "Werkzeuge erst bei Bedarf laden",

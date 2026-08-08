@@ -143,6 +143,92 @@ function quellenLage(a: BackendUeberblick): Lage {
   return { text: `${a.quellen} · älteste ${alterText(min)}${wo}`, ton };
 }
 
+/**
+ * Wann würde die Morgennachricht heute rausgehen — und was, wenn die
+ * Schlafdaten erst später eintreffen?
+ *
+ * Spielt den echten Cron-Takt (alle 10 Minuten) durch die ECHTE Gate-Funktion,
+ * mit den echten Werten dieses Athleten. Beantwortet damit ohne Warten die
+ * Frage, die sonst erst am nächsten Morgen zu beantworten wäre.
+ *
+ * Warum das dauerhaft hier steht: Der Ausfall am 08.08. war von aussen erst
+ * sichtbar, NACHDEM zwei Athleten nichts bekommen hatten. Diese Vorschau hätte
+ * ihn vorher gezeigt — für jede eingestellte Schwelle, sofort.
+ */
+function morgenVorschau(
+  eingabe: {
+    sleepHours: number | null;
+    sleepStatus: string | null;
+    sleepEndAt: Date | string | null;
+    wunschStunde: number | null;
+    wunschMinute: number;
+    schlafSignalMoeglich: boolean;
+    zeitzone: string | null;
+    todayIso: string;
+  },
+  cfg: Required<EngineSettings>,
+): { ankunft: string; spanne: string; vollstaendig: boolean }[] {
+  const alsZeit = (m: number) =>
+    `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const ticks: number[] = [];
+  for (let m = 3 * 60; m <= 23 * 60 + 50; m += 10) ticks.push(m);
+
+  // "Ab wann sind die Schlafdaten sichtbar" — jetzt (also: wie heute) plus
+  // die realistischen Verzögerungen, die Garmin tatsächlich zeigt.
+  const szenarien: { label: string; abMin: number | null }[] = [
+    { label: "wie jetzt", abMin: 0 },
+    { label: "erst ab 10:00", abMin: 600 },
+    { label: "erst ab 12:00", abMin: 720 },
+    { label: "kommen heute nicht", abMin: null },
+  ];
+
+  return szenarien.map((s) => {
+    let erster: number | null = null;
+    let letzter: number | null = null;
+    let mitDaten = false;
+    let vorher: { date: string; sleepHours: number | null; seenAt: string } | null = null;
+    for (const m of ticks) {
+      const sichtbar = s.abMin != null && m >= s.abMin;
+      const r = pruefeAufwachen({
+        sleepHours: sichtbar ? eingabe.sleepHours : null,
+        sleepStatus: sichtbar ? eingabe.sleepStatus : null,
+        sleepEndAt: sichtbar ? eingabe.sleepEndAt : null,
+        vorher,
+        todayIso: eingabe.todayIso,
+        aktuelleStunde: Math.floor(m / 60),
+        aktuelleMinute: m % 60,
+        wunschStunde: eingabe.wunschStunde,
+        wunschMinute: eingabe.wunschMinute,
+        schlafSignalMoeglich: eingabe.schlafSignalMoeglich,
+        jetzt: new Date(`${eingabe.todayIso}T${alsZeit(m)}:00`),
+        geduldStunden: cfg.wakeGeduldStunden,
+        stabilMinuten: cfg.wakeStabilMinuten,
+        fruehestensStunde: cfg.wakeFruehestensStunde,
+        wachMinuten: cfg.wakeWachMinuten,
+        nachtSchutzStunde: cfg.wakeNachtSchutzStunde,
+        minSchlafFruehstart: cfg.wakeMinSchlafFruehstart,
+        fensterStunden: cfg.wakeFensterStunden,
+        morgenEndeStunde: cfg.wakeMorgenEndeStunde,
+        letzteChanceMinuten: cfg.wakeLetzteChanceMinuten,
+        zeitzone: eingabe.zeitzone,
+      });
+      if (r.neuerZustand) vorher = r.neuerZustand;
+      if (r.bereit) {
+        if (erster == null) {
+          erster = m;
+          mitDaten = sichtbar && eingabe.sleepHours != null;
+        }
+        letzter = m;
+      }
+    }
+    return {
+      ankunft: s.label,
+      spanne: erster == null ? "GAR NICHT" : `${alsZeit(erster)} – ${alsZeit(letzter!)}`,
+      vollstaendig: mitDaten,
+    };
+  });
+}
+
 function Karte({ titel, unter, children }: { titel: string; unter?: string; children: React.ReactNode }) {
   return (
     <section className="rounded-2xl border border-surface-border bg-surface p-5">
@@ -233,8 +319,23 @@ export default async function AdminPage({
     minSchlafFruehstart: cfg.wakeMinSchlafFruehstart,
     fensterStunden: cfg.wakeFensterStunden,
     morgenEndeStunde: cfg.wakeMorgenEndeStunde,
+    letzteChanceMinuten: cfg.wakeLetzteChanceMinuten,
     zeitzone: state.profile.timezone,
   });
+
+  const vorschau = morgenVorschau(
+    {
+      sleepHours: heutigerTag?.sleepHours ?? null,
+      sleepStatus: heutigerTag?.sleepStatus ?? null,
+      sleepEndAt: heutigerTag?.sleepEndAt ?? null,
+      wunschStunde: Number.isFinite(wunsch?.stunde) ? (wunsch?.stunde ?? null) : null,
+      wunschMinute: Number.isFinite(wunsch?.minute) ? (wunsch?.minute ?? 0) : 0,
+      schlafSignalMoeglich: state.healthDays.some((h) => h.sleepHours != null),
+      zeitzone: state.profile.timezone,
+      todayIso: todayIsoZurich(),
+    },
+    cfg,
+  );
 
   const memory = selectRelevantMemory(state.memory, frage ?? "", {
     basisAnzahl: cfg.memoryBasisAnzahl,
@@ -457,6 +558,25 @@ export default async function AdminPage({
           k="Schlaf von heute aus"
           v={state.healthDays.find((h) => h.date === state.today)?.herkunft?.sleepHours?.quelle ?? "keine Zeile"}
         />
+      </Karte>
+
+      <Karte
+        titel="Morgennachricht — Vorschau über den Tag"
+        unter="Der echte Cron-Takt (alle 10 Min) durch die echte Prüfung, mit den echten Werten dieses Athleten. Beantwortet jetzt, was sonst erst morgen früh sichtbar wäre — auch für den Fall, dass die Schlafdaten später eintreffen."
+      >
+        {vorschau.map((v) => (
+          <Zeile
+            key={v.ankunft}
+            k={`Schlafdaten ${v.ankunft}`}
+            v={v.spanne === "GAR NICHT" ? v.spanne : `${v.spanne}${v.vollstaendig ? "" : " (ohne Schlafzahlen)"}`}
+            ton={v.spanne === "GAR NICHT" ? "schlecht" : v.vollstaendig ? "gut" : "warn"}
+          />
+        ))}
+        <p className="mt-3 text-xs text-zinc-500">
+          Die Spanne ist das Fenster, in dem ein Tick die Nachricht auslöst — nicht die Dauer. Gesendet wird beim
+          ersten Tick darin, danach sperrt das Tagesdatum. &bdquo;Ohne Schlafzahlen&ldquo; heisst: die Notbremse
+          greift, weil bis kurz vor Fensterende nichts Vollständiges vorlag.
+        </p>
       </Karte>
 
       <Karte titel="Memory Engine" unter="Welche Erinnerungen bei einer Anfrage tatsächlich mitgehen.">

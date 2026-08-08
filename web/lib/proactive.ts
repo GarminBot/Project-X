@@ -191,6 +191,7 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     minSchlafFruehstart: cfg.wakeMinSchlafFruehstart,
     fensterStunden: cfg.wakeFensterStunden,
     morgenEndeStunde: cfg.wakeMorgenEndeStunde,
+    letzteChanceMinuten: cfg.wakeLetzteChanceMinuten,
     zeitzone: profile.timezone,
   });
   if (wake.neuerZustand) {
