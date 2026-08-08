@@ -20,6 +20,7 @@ import {
   deleteHealthMetricsBySource,
   deleteMemoryEntry,
   deleteRace,
+  merkeSyncSpur,
   type ConnectionProvider,
   getAthleteProfile,
   getPlannedWorkoutById,
@@ -170,106 +171,62 @@ async function afterSync(userId: string): Promise<void> {
   }
 }
 
-export async function syncStravaAction() {
+/**
+ * Gemeinsamer Ablauf aller "Jetzt synchronisieren"-Buttons.
+ *
+ * Vorher stand dieser Block sechsmal fast wortgleich da — und genau deshalb
+ * fehlte bei vieren die Sync-Spur: nur Polar und Suunto schreiben sie selbst,
+ * und der zentrale Dispatcher (syncAllProviders) wird von diesen Buttons gar
+ * nicht durchlaufen. Ein Fehlschlag ueber den Einzel-Button hinterliess damit
+ * keine Spur, und `last_synced_at` taugt als Beleg nicht (es wird teils VOR
+ * einem gesammelten Wurf gesetzt).
+ */
+async function syncEinzeln(
+  provider: ConnectionProvider,
+  lauf: (userId: string) => Promise<void>,
+  eigeneSpur = false,
+): Promise<void> {
   const user = await requireUser();
   let syncError: string | null = null;
   try {
-    await syncStravaForUser(user.sub);
+    await lauf(user.sub);
+    if (!eigeneSpur) await merkeSyncSpur(user.sub, provider, [{ name: "Abruf", ergebnis: "erfolgreich" }]);
   } catch (err) {
     syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
+    await merkeSyncSpur(user.sub, provider, [{ name: "Abruf", ergebnis: syncError.slice(0, 200), fehler: true }]);
   }
-  // Ausserhalb des try: auch bei einem geworfenen Teilfehler können bereits
-  // Aktivitäten gespeichert worden sein (siehe syncGarminAction unten für
-  // das bekannteste Beispiel) — die Rückmeldung soll das nicht verpassen.
+  // Ausserhalb des try: auch bei einem geworfenen Teilfehler koennen bereits
+  // Aktivitaeten gespeichert worden sein (Garmin wirft z.B. bei einem reinen
+  // Gesundheitsdaten-Teilfehler) — die Rueckmeldung soll das nicht verpassen.
   await afterSync(user.sub);
   revalidatePath("/");
   revalidatePath("/plan");
   revalidatePath("/verbindungen");
   if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
+}
+
+export async function syncStravaAction() {
+  await syncEinzeln("strava", syncStravaForUser);
 }
 
 export async function syncWhoopAction() {
-  const user = await requireUser();
-  let syncError: string | null = null;
-  try {
-    await syncWhoopForUser(user.sub);
-  } catch (err) {
-    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
-  }
-  await afterSync(user.sub);
-  revalidatePath("/");
-  revalidatePath("/verbindungen");
-  if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
+  await syncEinzeln("whoop", syncWhoopForUser);
 }
 
 export async function syncOuraAction() {
-  const user = await requireUser();
-  let syncError: string | null = null;
-  try {
-    await syncOuraForUser(user.sub);
-  } catch (err) {
-    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
-  }
-  await afterSync(user.sub);
-  revalidatePath("/");
-  revalidatePath("/verbindungen");
-  if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
+  await syncEinzeln("oura", syncOuraForUser);
 }
 
 export async function syncPolarAction() {
-  const user = await requireUser();
-  let syncError: string | null = null;
-  try {
-    await syncPolarForUser(user.sub);
-  } catch (err) {
-    // Wie bei Garmin: Trainings können bereits gespeichert sein, auch wenn
-    // die Gesundheitsdaten scheiterten — afterSync und revalidatePath laufen
-    // deshalb in jedem Fall.
-    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
-  }
-  await afterSync(user.sub);
-  revalidatePath("/");
-  revalidatePath("/plan");
-  revalidatePath("/verbindungen");
-  if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
+  await syncEinzeln("polar", syncPolarForUser, true);
 }
 
 export async function syncSuuntoAction() {
-  const user = await requireUser();
-  let syncError: string | null = null;
-  try {
-    await syncSuuntoForUser(user.sub);
-  } catch (err) {
-    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
-  }
-  // Auch im Fehlerfall: der Trainings-Abruf kann durchgelaufen sein, bevor
-  // etwas anderes scheiterte — dann soll die Rückmeldung nach dem Training
-  // trotzdem greifen (dieselbe Lektion wie bei Garmin und Polar).
-  await afterSync(user.sub);
-  revalidatePath("/");
-  revalidatePath("/plan");
-  revalidatePath("/verbindungen");
-  if (syncError) redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
+  await syncEinzeln("suunto", syncSuuntoForUser, true);
 }
 
 export async function syncGarminAction() {
-  const user = await requireUser();
-  let syncError: string | null = null;
-  try {
-    await syncGarminForUser(user.sub);
-  } catch (err) {
-    // Aktivitäten können trotzdem gespeichert worden sein, auch wenn z.B.
-    // die Gesundheitsdaten-Abfrage fehlschlug — revalidatePath UND afterSync
-    // laufen daher in jedem Fall, der Fehler wird zusätzlich sichtbar gemacht.
-    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
-  }
-  await afterSync(user.sub);
-  revalidatePath("/");
-  revalidatePath("/plan");
-  revalidatePath("/verbindungen");
-  if (syncError) {
-    redirect(`/verbindungen?error=${encodeURIComponent(syncError)}`);
-  }
+  await syncEinzeln("garmin", syncGarminForUser);
 }
 
 // Garmin läuft (anders als Strava/Whoop/Oura) nicht über einen OAuth-

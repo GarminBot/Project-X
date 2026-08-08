@@ -442,6 +442,11 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<vo
   suunto: syncSuuntoForUser,
 };
 
+// Anbieter, die ihre Spur pro Teilabruf selbst schreiben (Trainings, Schlaf,
+// Gewicht je einzeln) — dort waere eine pauschale "erfolgreich"-Zeile ein
+// Rueckschritt.
+const EIGENE_SYNC_SPUR = new Set<ConnectionProvider>(["polar", "suunto"]);
+
 export type SyncAllResult = { synced: string[]; errors: string[] };
 
 export async function syncAllProviders(userId: string, opts: { force?: boolean } = {}): Promise<SyncAllResult> {
@@ -463,8 +468,25 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
     try {
       await syncer(userId);
       synced.push(conn.provider);
+      // Erfolg NUR dann selbst protokollieren, wenn der Anbieter keine eigene,
+      // feinere Spur schreibt (Polar und Suunto melden pro Teilabruf, wieviel
+      // ankam). Sonst wuerde die grobe Zeile die genaue ueberschreiben.
+      if (!EIGENE_SYNC_SPUR.has(conn.provider as ConnectionProvider)) {
+        await merkeSyncSpur(userId, conn.provider as ConnectionProvider, [
+          { name: "Abruf", ergebnis: "erfolgreich" },
+        ]);
+      }
     } catch (err) {
-      errors.push(`${conn.provider}: ${err instanceof Error ? err.message : String(err)}`);
+      const text = err instanceof Error ? err.message : String(err);
+      errors.push(`${conn.provider}: ${text}`);
+      // Ein Fehlschlag MUSS eine Spur hinterlassen — auch (und gerade) wenn
+      // der Anbieter eine eigene schreibt, denn wirft er, bevor er dazu kommt,
+      // gaebe es sonst gar keine. `last_synced_at` taugt als Beleg nicht: es
+      // wird teils VOR dem gesammelten Wurf gesetzt, ein gescheiterter Lauf
+      // sieht dort also aus wie ein erfolgreicher.
+      await merkeSyncSpur(userId, conn.provider as ConnectionProvider, [
+        { name: "Abruf", ergebnis: text.slice(0, 200), fehler: true },
+      ]);
     }
   }
 
