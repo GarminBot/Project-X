@@ -169,11 +169,16 @@ export function erkenneAbwesenheiten(termine: TerminEingabe[], opts: TravelOptio
 
   for (const t of termine) {
     const titel = (t.title ?? "").trim();
-    if (!titel) continue;
-    const n = normalisiere(titel);
+    // Ein Termin OHNE Titel ist der Normalfall, nicht die Ausnahme: die
+    // Titel-Freigabe ist pro Kalender ein eigener, standardmaessig
+    // ausgeschalteter Schalter. Wuerde hier uebersprungen, koennte die
+    // Erkennung bei den allermeisten Athleten grundsaetzlich nichts finden.
+    // Ein mehrtaegig ganztaegiger Block ist auch ohne Titel eine Aussage —
+    // die Stichwort-Pruefungen unten laufen dann einfach ins Leere.
+    const n = titel ? normalisiere(titel) : "";
 
     // 1. Ausschluss zuerst — er kippt alles Weitere.
-    const ausschluss = AUSSCHLUSS_WORTE.find((w) => enthaeltWort(n, w));
+    const ausschluss = n ? AUSSCHLUSS_WORTE.find((w) => enthaeltWort(n, w)) : undefined;
     if (ausschluss) continue;
 
     const vonTag = tagIn(t.startAt, zeitzone);
@@ -220,7 +225,10 @@ export function erkenneAbwesenheiten(termine: TerminEingabe[], opts: TravelOptio
       vonTag,
       bisTag,
       tage,
-      titel,
+      // Ohne freigegebenen Titel steht hier bewusst eine neutrale
+      // Beschreibung statt eines leeren Felds — der Coach soll darueber
+      // reden koennen, ohne einen Inhalt zu erfinden, den er nicht kennt.
+      titel: titel || (tage > 1 ? `${tage} Tage ganztägig belegt` : "ganztägig belegt"),
       ort: t.location?.trim() || null,
       sicherheit,
       grund,

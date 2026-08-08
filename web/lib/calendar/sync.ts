@@ -28,6 +28,8 @@ import { getAthleteProfile } from "../repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "../time";
 import { fetchGoogleEvents, refreshGoogleToken } from "./google";
 import { fetchIcsFeed, parseIcsEvents } from "./icsFeed";
+import { fetchMicrosoftEvents, microsoftEigeneAdresse, refreshMicrosoftToken } from "./microsoft";
+import { caldavTermine } from "./caldav";
 import { normalisiereTermin, type RohTermin } from "./normalize";
 
 /**
@@ -74,12 +76,43 @@ async function googleToken(userId: string): Promise<string> {
   return neu.access_token;
 }
 
+/** Microsoft-Token, bei Bedarf erneuert. Einmal pro Verbindung. */
+async function microsoftToken(userId: string): Promise<string> {
+  const conn = await getConnection(userId, "microsoft_calendar");
+  if (!conn?.accessTokenEnc) throw new Error("Outlook ist nicht verbunden.");
+  if (conn.expiresAt && conn.expiresAt.getTime() - Date.now() > 120_000) return decrypt(conn.accessTokenEnc);
+  if (!conn.refreshTokenEnc) throw new Error("Outlook-Zugang abgelaufen — bitte neu verbinden.");
+  const neu = await refreshMicrosoftToken(decrypt(conn.refreshTokenEnc));
+  await upsertConnection(userId, "microsoft_calendar", {
+    accessTokenEnc: encrypt(neu.access_token),
+    // Microsoft rotiert Refresh-Tokens: kommt ein neues, ersetzt es das alte.
+    ...(neu.refresh_token ? { refreshTokenEnc: encrypt(neu.refresh_token) } : {}),
+    expiresAt: new Date(Date.now() + neu.expires_in * 1000),
+  });
+  return neu.access_token;
+}
+
+/** CalDAV-Zugangsdaten aus dem Vault. Dort liegt kein Token, sondern das Konto. */
+export async function caldavZugang(
+  userId: string,
+  provider: "apple_calendar" | "caldav",
+): Promise<{ serverUrl: string; benutzer: string; passwort: string }> {
+  const conn = await getConnection(userId, provider);
+  if (!conn?.accessTokenEnc) throw new Error("Kein Kalender-Zugang hinterlegt — bitte neu verbinden.");
+  try {
+    return JSON.parse(decrypt(conn.accessTokenEnc));
+  } catch {
+    throw new Error("Die hinterlegten Zugangsdaten sind unlesbar — bitte neu verbinden.");
+  }
+}
+
 async function holeRohTermine(
   userId: string,
   kalender: KalenderZeile,
   vonIso: string,
   bisIso: string,
-  tokenCache: { google?: string },
+  tokenCache: { google?: string; microsoft?: string; msAdresse?: string | null },
+  zeitzone: string,
 ): Promise<RohTermin[]> {
   switch (kalender.provider as CalendarProvider) {
     case "google_calendar": {
@@ -90,10 +123,16 @@ async function holeRohTermine(
       const ics = await fetchIcsFeed(kalender.externalId);
       return parseIcsEvents(ics, vonIso, bisIso);
     }
-    default:
-      // microsoft_calendar, apple_calendar, caldav folgen. Bis dahin ehrlich
-      // melden statt still nichts zu tun.
-      throw new Error(`Für ${kalender.provider} ist der Abruf noch nicht gebaut.`);
+    case "microsoft_calendar": {
+      tokenCache.microsoft ??= await microsoftToken(userId);
+      tokenCache.msAdresse ??= await microsoftEigeneAdresse(tokenCache.microsoft);
+      return fetchMicrosoftEvents(tokenCache.microsoft, kalender.externalId, vonIso, bisIso, zeitzone, tokenCache.msAdresse);
+    }
+    case "apple_calendar":
+    case "caldav": {
+      const z = await caldavZugang(userId, kalender.provider as "apple_calendar" | "caldav");
+      return caldavTermine(z, kalender.externalId, vonIso, bisIso);
+    }
   }
 }
 
@@ -123,7 +162,7 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
     return;
   }
 
-  const tokenCache: { google?: string } = {};
+  const tokenCache: { google?: string; microsoft?: string; msAdresse?: string | null } = {};
   const spur: { name: string; ergebnis: string; fehler?: boolean }[] = [];
 
   // Parallel: Google und Graph haben grosszuegige Kontingente. Die sequenzielle
@@ -132,7 +171,7 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
   await Promise.all(
     dran.map(async (k) => {
       try {
-        const roh = await holeRohTermine(userId, k, heute, bis, tokenCache);
+        const roh = await holeRohTermine(userId, k, heute, bis, tokenCache, zeitzone);
         const termine = roh
           .map((r) => normalisiereTermin(r, zeitzone, { titelErlaubt: k.includeTitles }))
           .filter((t): t is NonNullable<typeof t> => t != null);

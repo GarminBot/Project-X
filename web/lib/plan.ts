@@ -16,6 +16,7 @@ import {
   getActivities,
   getAthleteProfile,
   getGarminAutoPush,
+  getWriteTargetCalendar,
   getHealthMetrics,
   getMemoryEntries,
   getPastPlannedWorkouts,
@@ -581,8 +582,15 @@ async function neuplanungAusfuehren(
   // Der Plan ist an dieser Stelle bereits gespeichert und der Erfolg
   // protokolliert; die Uhr-Zustände hängen ohnehin an der jeweiligen Zeile
   // (watchStatus/watchPushError) und sind dort einzeln sichtbar.
+  //
+  // Der Kalender haengt am selben Anstoss (die Zielroute macht beides). Eine
+  // Neuplanung aendert IMMER den Planinhalt, also muss der Schreibkalender
+  // hier immer nachgezogen werden — unabhaengig davon, ob eine Uhr im Spiel
+  // ist. Ohne diese zweite Bedingung bliebe der Kalender bei einem Athleten
+  // ohne Garmin dauerhaft auf dem alten Stand.
   try {
-    if (forcePush || (await getGarminAutoPush(userId))) {
+    const kalenderZiel = !!(await getWriteTargetCalendar(userId));
+    if (forcePush || kalenderZiel || (await getGarminAutoPush(userId))) {
       dispatchInternal(userId, { mode: "watch" });
     }
   } catch (err) {

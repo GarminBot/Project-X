@@ -47,7 +47,14 @@ function tagLabel(iso: string): string {
  */
 export function renderKalender(
   termine: RenderTermin[],
-  opts: { heute: string; tage: number; freigegeben: number; gesamt: number },
+  opts: {
+    heute: string;
+    tage: number;
+    freigegeben: number;
+    gesamt: number;
+    /** Bereits gefiltert auf belastbare Funde (lib/engines/travel.ts). */
+    abwesenheiten?: { vonTag: string; bisTag: string; art: string; titel: string; ort: string | null; grund: string }[];
+  },
 ): string {
   if (opts.gesamt === 0) return "";
   if (opts.freigegeben === 0) {
@@ -96,6 +103,22 @@ export function renderKalender(
     if (!belegteTage.has(d)) frei.push(tagLabel(d));
   }
   if (frei.length > 0) zeilen.push(`Ganz frei: ${frei.slice(0, 12).join(", ")}`);
+
+  // Abwesenheiten zuletzt und ausdruecklich benannt. Sie stehen zwar auch
+  // schon als mehrtaegiger Block oben — aber als reine Belegung, aus der das
+  // Modell selbst schliessen muesste, dass der Athlet verreist ist. Diese
+  // Zeilen sind ein REGEL-Ergebnis (kein Modellschluss) und sagen, worauf es
+  // trainingsseitig hinauslaeuft.
+  const abw = opts.abwesenheiten ?? [];
+  if (abw.length > 0) {
+    zeilen.push(
+      "Erkannte Abwesenheiten (Regel, kein Rateschluss) — Training an diese Tage anpassen und an Ausrüstung erinnern:",
+    );
+    for (const a of abw.slice(0, 5)) {
+      const spanne = a.vonTag === a.bisTag ? tagLabel(a.vonTag) : `${tagLabel(a.vonTag)} - ${tagLabel(a.bisTag)}`;
+      zeilen.push(`- ${spanne}: ${a.art} — ${a.titel}${a.ort ? `, ${a.ort}` : ""} (${a.grund})`);
+    }
+  }
 
   return `${kopf}\n${zeilen.join("\n")}`;
 }

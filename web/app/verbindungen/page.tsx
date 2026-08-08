@@ -177,6 +177,16 @@ const PROVIDERS: Provider[] = [
       "Projekt auf console.cloud.google.com anlegen, Calendar API aktivieren, OAuth-Client mit Redirect-URI <APP_URL>/api/connections/google-calendar/callback → GOOGLE_CLIENT_ID/SECRET in .env.local. WICHTIG: den Veröffentlichungsstatus auf „In production\" setzen — bleibt das Projekt im Testmodus, laufen die Zugänge nach 7 Tagen ab und jeder müsste wöchentlich neu verbinden. Ohne abgeschlossene Google-Prüfung erscheint zusätzlich ein Warnbildschirm („Erweitert“ → fortfahren) und es gilt ein Deckel von 100 Nutzern.",
   },
   {
+    id: "microsoft_calendar",
+    name: "Outlook / Microsoft 365",
+    description: "Geschäftskalender lesen, damit der Coach Reisen und Meetings kennt",
+    kind: "oauth",
+    envReady: Boolean(process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET),
+    authorizeHref: "/api/connections/microsoft-calendar/authorize",
+    setupNote:
+      "App registrieren auf entra.microsoft.com (Azure) → Redirect-URI <APP_URL>/api/connections/microsoft-calendar/callback, Kontotyp „Beliebiges Organisations- UND persönliches Konto\", Berechtigung Calendars.Read (delegiert) → MICROSOFT_CLIENT_ID/SECRET in .env.local. Bei einem Firmenkonto kann die IT-Abteilung eine Freigabe verlangen — dann erscheint beim Verbinden ein Hinweis statt des Zustimmungsbildschirms.",
+  },
+  {
     id: "telegram",
     name: "Telegram",
     description: "Mit deinem Coach per Telegram schreiben",

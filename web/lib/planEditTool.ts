@@ -34,6 +34,7 @@ import {
   deletePlannedWorkoutByDate,
   getGarminAutoPush,
   getPlannedWorkoutByDate,
+  getWriteTargetCalendar,
   markPlannedWorkoutOutcome,
   setPlannedWorkout,
 } from "./repo";
@@ -115,6 +116,10 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // Wird nach der Schleife ausgewertet: mindestens eine uhr-taugliche
   // Einheit im 7-Tage-Fenster gesetzt -> Auto-Push anstossen (falls aktiv).
   let uhrPushFaellig = false;
+  // Getrennt davon: hat sich der PLANINHALT geaendert? Der Kalender spiegelt
+  // jeden Tag, nicht nur uhr-taugliche — ein geloeschter Tag muss dort ebenso
+  // verschwinden wie eine neue Einheit erscheinen muss.
+  let planGeaendert = false;
 
   for (const op of operations) {
     const date = op.date?.trim();
@@ -174,6 +179,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       }
       await bestEffortRemoveFromWatch(userId, existing);
       await deletePlannedWorkoutByDate(userId, date);
+      planGeaendert = true;
       results.push(`${date}: "${existing.title}" gelöscht.`);
       continue;
     }
@@ -197,6 +203,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       // getrieben und dadurch die ganze Änderung wirkungslos gemacht hat.
       const eligible = op.watchEligible === true && !!op.watchSport;
       const steps = op.watchSteps && op.watchSteps.length > 0 ? op.watchSteps : [];
+      planGeaendert = true;
       await setPlannedWorkout(userId, date, {
         // Vorher stand hier bei fehlender Angabe das ganze ISO-Datum als
         // "Wochentag" — auf /plan las sich das als "2026-08-01" in der
@@ -224,14 +231,23 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // aber seit Session 25 der Standardweg für Planänderungen und liess jede
   // Einheit auf "Bereit für die Uhr" stehen. Jetzt: eigener Anstoss in einer
   // eigenen Invocation (Session-31-Muster), nur fürs genaue 7-Tage-Fenster.
-  if (uhrPushFaellig) {
+  //
+  // DERSELBE Anstoss deckt den Kalender mit ab: die Zielroute spiegelt in
+  // einem Durchgang auf die Uhr UND in den Schreibkalender. Deshalb reicht
+  // hier EINE Bedingung mit zwei Gruenden — sonst haette ein Athlet ohne
+  // Garmin, aber mit Kalender, nie eine Spiegelung bekommen.
+  if (uhrPushFaellig || planGeaendert) {
     try {
-      if (await getGarminAutoPush(userId)) {
+      const uhr = uhrPushFaellig && (await getGarminAutoPush(userId));
+      const kalender = planGeaendert && !!(await getWriteTargetCalendar(userId));
+      if (uhr || kalender) {
         await dispatchWatchSync(userId);
-        results.push("Auto-Push aktiv: die Einheiten gehen jetzt im Hintergrund auf die Uhr.");
+        if (uhr && kalender) results.push("Geht jetzt im Hintergrund auf die Uhr und in deinen Kalender.");
+        else if (uhr) results.push("Auto-Push aktiv: die Einheiten gehen jetzt im Hintergrund auf die Uhr.");
+        else results.push("Dein Kalender wird im Hintergrund nachgezogen.");
       }
     } catch (err) {
-      console.error(`edit_planned_workouts: Auto-Push-Anstoss fehlgeschlagen für ${userId}:`, err);
+      console.error(`edit_planned_workouts: Spiegelungs-Anstoss fehlgeschlagen für ${userId}:`, err);
     }
   }
 

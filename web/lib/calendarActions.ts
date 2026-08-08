@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "./auth";
 import { fetchIcsFeed, feedName, IcsFeedError, normalisiereFeedUrl } from "./calendar/icsFeed";
+import { CALDAV_VORLAGEN, CalDavError, caldavVerbinden } from "./calendar/caldav";
 import { syncCalendarForUser } from "./calendar/sync";
+import { entferneGeschriebeneTermine, schreibePlanInKalender } from "./calendar/write";
 import {
   deleteCalendarsForProvider,
   getConnection,
@@ -48,6 +50,50 @@ export async function connectIcsFeedAction(_prev: unknown, formData: FormData) {
   }
 }
 
+/**
+ * Apple/iCloud oder generisches CalDAV verbinden.
+ *
+ * Kein OAuth — CalDAV kennt keins. Bei iCloud braucht es ein
+ * APP-SPEZIFISCHES Passwort von account.apple.com; das normale Kennwort
+ * funktioniert mit Zwei-Faktor-Anmeldung nicht. Die Zugangsdaten werden sofort
+ * gegen den Server geprueft, damit ein Tippfehler hier auffaellt und nicht
+ * Stunden spaeter als leerer Kalender.
+ */
+export async function connectCalDavAction(_prev: unknown, formData: FormData) {
+  const user = await requireUser();
+  const art = String(formData.get("art") ?? "icloud");
+  const benutzer = String(formData.get("benutzer") ?? "").trim();
+  const passwort = String(formData.get("passwort") ?? "").trim();
+  const eigeneUrl = String(formData.get("serverUrl") ?? "").trim();
+  const vorlage = CALDAV_VORLAGEN[art];
+  const serverUrl = vorlage?.url ?? eigeneUrl;
+  const provider: CalendarProvider = art === "icloud" ? "apple_calendar" : "caldav";
+
+  if (!benutzer || !passwort) return { error: "Benutzername und Passwort werden gebraucht." };
+  if (!serverUrl) return { error: "Bitte die Server-Adresse eintragen." };
+
+  try {
+    const { kalender, tokenEnc } = await caldavVerbinden({ serverUrl, benutzer, passwort });
+    await upsertConnection(user.sub, provider, { accessTokenEnc: tokenEnc, externalId: benutzer });
+    const conn = await getConnection(user.sub, provider);
+    if (!conn) return { error: "Verbindung konnte nicht angelegt werden." };
+    await upsertCalendars(user.sub, provider, conn.id, kalender);
+    aktualisiere();
+    return { ok: `${kalender.length} Kalender gefunden. Jetzt unten auswählen, welche der Coach sehen darf.` };
+  } catch (err) {
+    return { error: err instanceof CalDavError ? err.message : "Verbindung fehlgeschlagen." };
+  }
+}
+
+/** Plan von Hand in den gewaehlten Kalender spiegeln. */
+export async function schreibeKalenderAction() {
+  const user = await requireUser();
+  const r = await schreibePlanInKalender(user.sub);
+  aktualisiere();
+  if (r.fehler) return { error: r.fehler };
+  return { ok: `${r.geschrieben} Trainings eingetragen, ${r.geloescht} Tage freigeräumt.` };
+}
+
 /** Freigabe umschalten — der einzige Schreibweg auf die Zugriffs-Flags. */
 export async function setCalendarAccessAction(_prev: unknown, formData: FormData) {
   const user = await requireUser();
@@ -89,6 +135,9 @@ export async function disconnectCalendarAction(_prev: unknown, formData: FormDat
   const user = await requireUser();
   const provider = String(formData.get("provider") ?? "");
   if (!istKalenderProvider(provider)) return { error: "Unbekannter Anbieter." };
+  // Zuerst aufraeumen, DANN trennen: nach deleteConnection ist der Zugang
+  // weg und die von uns geschriebenen Termine blieben fuer immer stehen.
+  await entferneGeschriebeneTermine(user.sub);
   await deleteCalendarsForProvider(user.sub, provider as CalendarProvider);
   const { deleteConnection } = await import("./repo");
   await deleteConnection(user.sub, provider);

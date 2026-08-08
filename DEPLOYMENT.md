@@ -49,7 +49,7 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `ANTHROPIC_API_KEY` | Dein Claude API-Key |
 | `USDA_API_KEY` | Nährwert-Datenbank für die Essensfoto-Analyse (optional, kostenlos — siehe Schritt 12b) |
 
-Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Polar/Telegram/WhatsApp) folgen in
+Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Polar/Suunto/Kalender/Telegram/WhatsApp) folgen in
 den Schritten weiter unten — ohne sie läuft die App bereits (Login,
 Sportart-/Level-Auswahl, Coach-Chat, Essens-Analyse funktionieren sofort; die
 "Verbinden"-Buttons zeigen bis dahin "nicht konfiguriert").
@@ -234,6 +234,86 @@ dazu passt — passt keiner, gewinnt die Schätzung. Die Datenbank kann das
 Ergebnis also nur verbessern, nie verschlechtern. Auf /ernaehrung steht unter
 jeder Analyse aufklappbar, welche Zutat aus der Datenbank kam und welche
 geschätzt ist.
+
+## 12c. Kalender verbinden (Google, Outlook, Apple/CalDAV, ICS-Abo)
+
+Der Coach plant Einheiten in freie Fenster statt auf einen ganztägig belegten
+Tag, erkennt mehrtägige Abwesenheiten und erinnert an die Laufschuhe. Optional
+schreibt er die geplanten Trainings zurück in einen Kalender deiner Wahl.
+
+**Das Wichtigste vorweg — die Freigabe:** Nach dem Verbinden ist **kein**
+Kalender freigegeben. Auf `/verbindungen` schaltest du pro Kalender einzeln
+frei, was der Coach sehen darf. Gesperrte Kalender werden nie abgerufen, und
+beim Sperren werden ihre bereits gespeicherten Termine sofort gelöscht.
+Titel und Orte sind ein **zweiter, eigener** Schalter — standardmässig sieht
+der Coach nur, DASS eine Zeit belegt ist, nicht womit.
+
+**Ehrlich dazu:** Google und Microsoft erteilen den Zugriff technisch für
+*alle* Kalender des Kontos auf einmal. Die Auswahl pro Kalender ist eine Sperre
+in dieser App, keine beim Anbieter. Wer das nicht möchte, nimmt das ICS-Abo
+(unten) — dort gibst du buchstäblich nur einen einzelnen Kalender heraus.
+
+### ICS-Abo — braucht gar nichts (empfohlen zum Ausprobieren)
+
+Weder Registrierung noch Passwort noch Umgebungsvariablen. In der
+Kalender-Karte auf `/verbindungen` die iCal-Adresse einfügen:
+
+- Google: Kalendereinstellungen → „Geheime Adresse im iCal-Format"
+- iCloud: Kalender freigeben → „Öffentlicher Kalender"
+- Outlook: „Kalender veröffentlichen" → ICS-Link
+
+Nur lesen — Schreiben geht darüber nicht.
+
+### Google Kalender
+
+1. Projekt auf [console.cloud.google.com](https://console.cloud.google.com) anlegen, **Google Calendar API** aktivieren.
+2. OAuth-Client (Typ „Webanwendung") mit Redirect-URI `<APP_URL>/api/connections/google-calendar/callback`.
+3. `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` in Vercel eintragen.
+4. **Wichtig:** Veröffentlichungsstatus auf **„In production"** setzen. Bleibt das
+   Projekt im Testmodus, laufen die Zugänge nach **7 Tagen** ab und jeder müsste
+   wöchentlich neu verbinden. Ohne abgeschlossene Google-Prüfung erscheint
+   zusätzlich ein Warnbildschirm („Erweitert" → fortfahren) und es gilt ein
+   Deckel von 100 Nutzern — für einen Freundeskreis-Test unkritisch.
+
+### Outlook / Microsoft 365
+
+1. App registrieren auf [entra.microsoft.com](https://entra.microsoft.com) → App-Registrierungen → Neue Registrierung.
+2. Kontotyp: **„Beliebiges Organisationsverzeichnis UND persönliche Microsoft-Konten"** — sonst können private Outlook-Konten sich nicht verbinden.
+3. Redirect-URI (Web): `<APP_URL>/api/connections/microsoft-calendar/callback`.
+4. API-Berechtigungen → Microsoft Graph → **Delegiert** → `Calendars.Read` und `offline_access`.
+5. Zertifikate & Geheimnisse → neues Client-Secret. `MICROSOFT_CLIENT_ID` und `MICROSOFT_CLIENT_SECRET` in Vercel eintragen.
+6. Bei einem **Firmenkonto** kann die IT-Abteilung eine Freigabe verlangen — dann
+   erscheint beim Verbinden ein Hinweis statt des Zustimmungsbildschirms. Das ist
+   eine Richtlinie des Arbeitgebers, nichts, was diese App umgehen kann.
+
+### Apple iCloud / CalDAV — der einzige Weg, der auch SCHREIBEN kann
+
+Keine Umgebungsvariablen nötig, kein OAuth (CalDAV kennt keins).
+
+1. Auf [account.apple.com](https://account.apple.com) → Anmeldung & Sicherheit →
+   **App-spezifische Passwörter** ein neues Passwort erzeugen. Das normale
+   Kennwort funktioniert mit Zwei-Faktor-Anmeldung nicht.
+2. Auf `/verbindungen` in der Kalender-Karte „Apple iCloud oder anderen
+   CalDAV-Kalender verbinden" aufklappen, Apple-ID und das app-spezifische
+   Passwort eintragen.
+3. Danach unten den Zielkalender auf „Trainings hierhin schreiben" stellen.
+
+**Sicherheitshinweis, bewusst genannt:** Ein app-spezifisches Apple-Passwort
+öffnet neben dem Kalender auch Mail und Kontakte — Apple staffelt das nicht
+feiner. Es liegt verschlüsselt im selben Vault wie alle anderen Zugänge und
+lässt sich bei Apple jederzeit einzeln widerrufen. Wer das nicht will, nutzt
+das ICS-Abo (nur lesen) oder Google/Microsoft.
+
+Fastmail, mailbox.org, Nextcloud und Synology gehen über dieselbe Maske
+(„Anderer CalDAV-Server" plus Server-Adresse).
+
+### Wie oft wird abgerufen?
+
+Über denselben Takt wie alle Geräte (siehe Schritt 13), pro Kalender höchstens
+alle 15 Minuten. **Bewusst keine Webhooks:** Googles Kanäle und Microsofts
+Subscriptions laufen ab und müssten erneuert werden — Google schreibt selbst,
+es gebe keinen automatischen Weg dafür. Eine ausgefallene Erneuerung wäre
+unsichtbar, und der Kalender veraltete still.
 
 ## 13. Garantierter Hintergrund-Takt (empfohlen, 2 Minuten)
 

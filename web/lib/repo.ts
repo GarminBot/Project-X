@@ -1900,7 +1900,12 @@ export async function upsertCalendars(
 export async function setCalendarAccess(
   userId: string,
   calendarId: string,
-  patch: { readEnabled?: boolean; writeTarget?: boolean },
+  // includeTitles gehoert hier ausdruecklich dazu. Es fehlte im Typ, obwohl
+  // der Schalter in der Oberflaeche existiert und die Spalte da ist — zur
+  // Laufzeit ging es gut, aber TypeScript konnte einen Tippfehler in diesem
+  // Feld nicht mehr melden. Genau bei einer Zugriffs-Einstellung ist ein
+  // stillschweigend ignoriertes Feld der teuerste denkbare Fehler.
+  patch: { readEnabled?: boolean; includeTitles?: boolean; writeTarget?: boolean },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const [kal] = await db
     .select()
@@ -1984,8 +1989,15 @@ export async function replaceCalendarEvents(
           gte(calendarEventsTable.endDate, vonIso),
         ),
       );
-    if (termine.length > 0) {
-      await tx.insert(calendarEventsTable).values(termine.map((t) => ({ ...t, userId, calendarId })));
+    // Doppelte Kennungen abfangen, statt am Unique-Key zu scheitern.
+    // Die Kennung kommt vom ANBIETER — wir kontrollieren sie nicht. Kaeme
+    // eine zweimal (Wiederholungsserien sind der bekannte Fall, siehe
+    // lib/calendar/caldav.ts), wuerde der Insert werfen und damit der GANZE
+    // Kalender leer bleiben statt nur ein Termin zu fehlen. Der letzte
+    // gewinnt — bei einer Serie ist das eine echte Instanz, keine Erfindung.
+    const eindeutig = new Map(termine.map((t) => [t.externalId, t]));
+    if (eindeutig.size > 0) {
+      await tx.insert(calendarEventsTable).values([...eindeutig.values()].map((t) => ({ ...t, userId, calendarId })));
     }
     await tx.update(calendarsTable).set({ lastSyncedAt: new Date(), lastError: null }).where(eq(calendarsTable.id, calendarId));
   });

@@ -29,6 +29,7 @@
 // "vertrauenswürdiger interner Aufrufer"-Geheimnis, um keine weitere
 // Umgebungsvariable einführen zu müssen.
 
+import { schreibePlanInKalender } from "@/lib/calendar/write";
 import { revalidatePath } from "next/cache";
 import { regeneratePlanFromFullContext, syncPlanToWatch } from "@/lib/plan";
 
@@ -59,8 +60,16 @@ export async function POST(req: Request) {
   // Erfolg neben einer halb aktualisierten Uhr hinterlassen.
   if (body.mode === "watch") {
     await syncPlanToWatch(body.userId);
+    // Der Kalender haengt hier mit dran und nicht an einem eigenen Ausloeser:
+    // beide spiegeln denselben Plan nach aussen, beide sind langsam genug, um
+    // nicht ins Budget des Ausloesers zu gehoeren, und beide muessen nach
+    // JEDER Planaenderung laufen. Zwei Mechanismen dafuer waeren zwei Stellen,
+    // an denen man einen Ausloeser vergessen kann.
+    // Wirft nie — ein Kalender-Problem darf den Uhr-Abgleich nicht mitreissen.
+    const kal = await schreibePlanInKalender(body.userId);
+    if (kal.fehler) console.warn(`Kalender-Schreiben für ${body.userId}: ${kal.fehler}`);
     revalidatePath("/plan");
-    return Response.json({ ok: true, mode: "watch" });
+    return Response.json({ ok: true, mode: "watch", kalender: kal });
   }
 
   if (!body.source) {

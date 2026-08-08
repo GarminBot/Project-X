@@ -39,6 +39,7 @@ import {
 } from "./repo";
 import { currentTimeIn, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { getWeather, weatherToText } from "./weather";
+import { ladeKalenderFuerKontext } from "./calendar/kontext";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -56,6 +57,7 @@ So baust du sie:
 5. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt.
 
 Regeln:
+- Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich den Longrun vorziehen?"). Frag mit, ob er die Laufschuhe dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
 - Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Steht dort REDUZIEREN oder ist die Form (TSB) unter -30, empfiehlst du die geplante harte Einheit NICHT stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
 - Wiederhol nicht, was du ihm gestern nach dem Training schon geschrieben hast (steht unten unter "Zuletzt von dir"). Gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
 - Nenn hoechstens zwei Zahlen, und Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
@@ -117,6 +119,7 @@ export async function sendMorningBriefing(
     adherence: Awaited<ReturnType<typeof getPlanAdherence>>;
     mealsToday: Awaited<ReturnType<typeof getMealsForDay>>;
     weather: string;
+    kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>>;
     lastCoachLines: string;
   };
   try {
@@ -144,6 +147,16 @@ export async function sendMorningBriefing(
       console.warn(`Morgen-Briefing ${userId}: Wetter nicht abrufbar:`, err);
     }
 
+    // Kalender — nur freigegebene, und nur wenn ueberhaupt einer verbunden ist
+    // (sonst gibt die Funktion null zurueck und es entsteht kein Block).
+    // Wie das Wetter ein fremder Dienst: darf die Nachricht nie verhindern.
+    let kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>> = null;
+    try {
+      kalender = await ladeKalenderFuerKontext(userId, profile.timezone);
+    } catch (err) {
+      console.warn(`Morgen-Briefing ${userId}: Kalender nicht abrufbar:`, err);
+    }
+
     // Was der Coach dem Athleten zuletzt von sich aus geschrieben hat. Ohne das
     // wiederholte die Morgennachricht regelmaessig die Rueckmeldung vom Vorabend
     // ("starker Longrun gestern!") — der sicherste Weg, sich wie ein Automat
@@ -167,6 +180,7 @@ export async function sendMorningBriefing(
       adherence,
       mealsToday,
       weather,
+      kalender,
       lastCoachLines,
     };
   } catch (err) {
@@ -177,7 +191,7 @@ export async function sendMorningBriefing(
     };
   }
 
-  const { activities, healthDays, races, memory, garmin, adherence, mealsToday, weather, lastCoachLines } = daten;
+  const { activities, healthDays, races, memory, garmin, adherence, mealsToday, weather, kalender, lastCoachLines } = daten;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } =
     daten.erweiterterPlan;
 
@@ -268,7 +282,7 @@ export async function sendMorningBriefing(
             // jeden Tag mit 1.25× Aufschlag geschrieben und NIE gelesen. Ein
             // Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist ein
             // zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
-            text: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday })}\n</athlete_context>`,
+            text: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, kalender })}\n</athlete_context>`,
           },
           {
             type: "text",

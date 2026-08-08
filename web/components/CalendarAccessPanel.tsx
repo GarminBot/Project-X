@@ -1,7 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import { connectIcsFeedAction, disconnectCalendarAction, setCalendarAccessAction, syncCalendarAction } from "@/lib/calendarActions";
+import {
+  connectCalDavAction,
+  connectIcsFeedAction,
+  disconnectCalendarAction,
+  setCalendarAccessAction,
+  syncCalendarAction,
+} from "@/lib/calendarActions";
 
 export type KalenderAnzeige = {
   id: string;
@@ -66,6 +72,7 @@ function Schalter({
 
 export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAnzeige[] }) {
   const [feedState, feedAction, feedPending] = useActionState(connectIcsFeedAction, null);
+  const [davState, davAction, davPending] = useActionState(connectCalDavAction, null);
   const [syncState, syncActionFn, syncPending] = useActionState(syncCalendarAction, null);
   const [, trennenAction] = useActionState(disconnectCalendarAction, null);
   const gruppen = [...new Set(kalender.map((k) => k.provider))];
@@ -117,7 +124,7 @@ export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAn
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-medium">{k.name}</span>
                   <span className="text-xs text-zinc-500">
-                    {k.readEnabled ? `${k.termine} Termine` : "gesperrt"}
+                    {k.readEnabled ? `${k.termine} ${k.termine === 1 ? "Termin" : "Termine"}` : "gesperrt"}
                     {k.zuletzt ? ` · ${k.zuletzt}` : ""}
                   </span>
                 </div>
@@ -188,6 +195,60 @@ export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAn
         {feedState?.error ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-500">{feedState.error}</p> : null}
         {feedState?.ok ? <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{feedState.ok}</p> : null}
       </div>
+
+      {/* Apple/CalDAV: der einzige Weg, der auch SCHREIBEN kann. Bewusst als
+          eigenes Formular und nicht als normale Anbieter-Karte — CalDAV kennt
+          kein OAuth, es braucht Benutzername, Passwort und je nach Anbieter
+          eine Server-Adresse. */}
+      <details className="mt-4 border-t border-surface-border pt-3">
+        <summary className="cursor-pointer text-sm font-medium">
+          Apple iCloud oder anderen CalDAV-Kalender verbinden
+        </summary>
+        <p className="mt-2 text-xs text-zinc-500">
+          Der einzige Zugang, in den der Coach auch Trainings <strong>schreiben</strong> kann. Bei iCloud brauchst du
+          ein <strong>app-spezifisches Passwort</strong> von account.apple.com (Anmeldung &amp; Sicherheit →
+          &bdquo;App-spezifische Passwörter&ldquo;) — dein normales Kennwort funktioniert mit Zwei-Faktor-Anmeldung
+          nicht. Dein echtes Passwort wird nie gespeichert.
+        </p>
+        <form action={davAction} className="mt-2 grid gap-2 sm:grid-cols-2">
+          <select
+            name="art"
+            className="rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm sm:col-span-2"
+          >
+            <option value="icloud">Apple iCloud</option>
+            <option value="fastmail">Fastmail</option>
+            <option value="mailbox">mailbox.org</option>
+            <option value="custom">Anderer CalDAV-Server (Nextcloud, Synology …)</option>
+          </select>
+          <input
+            name="benutzer"
+            autoComplete="username"
+            placeholder="Apple-ID / Benutzername"
+            className="min-w-0 rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm"
+          />
+          <input
+            name="passwort"
+            type="password"
+            autoComplete="current-password"
+            placeholder="App-spezifisches Passwort"
+            className="min-w-0 rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm"
+          />
+          <input
+            name="serverUrl"
+            placeholder="Server-Adresse (nur bei „Anderer CalDAV-Server“)"
+            className="min-w-0 rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm sm:col-span-2"
+          />
+          <button
+            type="submit"
+            disabled={davPending}
+            className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-brand-foreground disabled:opacity-60 sm:col-span-2"
+          >
+            {davPending ? "Prüfe Zugang…" : "Verbinden"}
+          </button>
+        </form>
+        {davState?.error ? <p className="mt-2 text-xs text-amber-700 dark:text-amber-500">{davState.error}</p> : null}
+        {davState?.ok ? <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-400">{davState.ok}</p> : null}
+      </details>
     </section>
   );
 }
