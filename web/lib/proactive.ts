@@ -25,6 +25,7 @@ import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import {
   claimNotification,
+  confirmNotification,
   getAthleteProfile,
   getGarminAutoPush,
   getHealthMetricForDate,
@@ -265,11 +266,24 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
       try {
         const r = await checkNutritionSufficiency(userId);
         if (r.gesendet) {
+          // BESTAETIGEN, nicht nur markieren. Seit die Reservierung eine Frist
+          // hat (repo.claimNotification), darf eine UNBESTAETIGTE Zeile nach
+          // 10 Minuten uebernommen werden. Ohne diesen Aufruf wuerde der Check
+          // ab 18:00 bis Mitternacht bei jedem Tick erneut laufen — rund 36
+          // volle Sonnet-Aufrufe pro Athlet und Abend. `markNutritionCheckSent`
+          // allein reicht NICHT: das Feld wird zwar geschrieben, aber von
+          // niemandem gelesen (getProfilesDueForNutritionCheck hat keinen
+          // Aufrufer), der einzige wirksame Tagesschutz ist die Zeile in
+          // sent_notifications.
+          await confirmNotification(userId, "nutrition", key);
           await markNutritionCheckSent(userId, todayIso);
           out.ernaehrung = "gesendet";
         } else if (r.bezahlt) {
           // Modellaufruf war draussen (z.B. "reicht heute") — Tag verbrauchen,
           // sonst zahlt jeder weitere Tick bis Mitternacht dasselbe erneut.
+          // Auch hier bestaetigen: bezahlt ist bezahlt, ein zweiter Versuch
+          // kostet dasselbe noch einmal.
+          await confirmNotification(userId, "nutrition", key);
           await markNutritionCheckSent(userId, todayIso);
           out.ernaehrung = "nicht-faellig";
           out.ernaehrungGrund = r.grund;
