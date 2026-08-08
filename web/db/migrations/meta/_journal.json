@@ -239,6 +239,13 @@
       "when": 1786187541522,
       "tag": "0033_flat_natasha_romanoff",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1786201686787,
+      "tag": "0034_furry_bug",
+      "breakpoints": true
     }
   ]
 }

@@ -606,6 +606,12 @@ export async function upsertActivities(
     durationMin: number;
     avgHr: number | null;
     avgPaceMinPerKm: number | null;
+    // Optional, weil nicht jede Quelle Leistung liefert (Oura, Apple Health)
+    // und die meisten Sportarten ohnehin keine hat.
+    avgWatts?: number | null;
+    normalizedWatts?: number | null;
+    maxWatts?: number | null;
+    deviceWatts?: boolean | null;
     source: string;
   }[],
 ) {
@@ -636,6 +642,13 @@ export async function upsertActivities(
           // Stunden vorher noch welche drinstanden.
           avgHr: sql`coalesce(${item.avgHr ?? null}, ${activitiesTable.avgHr})`,
           avgPaceMinPerKm: sql`coalesce(${item.avgPaceMinPerKm ?? null}, ${activitiesTable.avgPaceMinPerKm})`,
+          // Dieselbe Absicherung für die Leistungswerte: Garmin liefert sie im
+          // Detailabruf, Strava in der Übersicht — wer gerade nichts hat, darf
+          // den Wert der anderen Quelle nicht wegputzen.
+          avgWatts: sql`coalesce(${item.avgWatts ?? null}, ${activitiesTable.avgWatts})`,
+          normalizedWatts: sql`coalesce(${item.normalizedWatts ?? null}, ${activitiesTable.normalizedWatts})`,
+          maxWatts: sql`coalesce(${item.maxWatts ?? null}, ${activitiesTable.maxWatts})`,
+          deviceWatts: sql`coalesce(${item.deviceWatts ?? null}, ${activitiesTable.deviceWatts})`,
         },
       });
   }
@@ -747,11 +760,27 @@ export async function setActivityGarminDetail(
   userId: string,
   externalId: string,
   detail: GarminActivityDetail | null,
-  opts: { erledigt?: boolean; avgHr?: number | null } = {},
+  opts: {
+    erledigt?: boolean;
+    avgHr?: number | null;
+    /** Leistung aus derselben Übersichts-Antwort — siehe DetailErgebnis. */
+    watt?: { avg: number | null; norm: number | null; max: number | null };
+  } = {},
 ): Promise<boolean> {
   const patch: Record<string, unknown> = { garminDetail: detail };
   if (opts.erledigt !== false) patch.garminDetailAt = new Date();
   if (opts.avgHr != null) patch.avgHr = sql`coalesce(${activitiesTable.avgHr}, ${opts.avgHr})`;
+  if (opts.watt) {
+    const { avg, norm, max } = opts.watt;
+    if (avg != null) patch.avgWatts = sql`coalesce(${activitiesTable.avgWatts}, ${avg})`;
+    if (norm != null) patch.normalizedWatts = sql`coalesce(${activitiesTable.normalizedWatts}, ${norm})`;
+    if (max != null) patch.maxWatts = sql`coalesce(${activitiesTable.maxWatts}, ${max})`;
+    // Garmin kennt keine geschätzten Watt — liegt hier ein Wert, kam er von
+    // einem echten Leistungsmesser. Anders als bei Strava ist das keine
+    // Vermutung, sondern folgt daraus, dass Garmin ohne Messer gar nichts
+    // liefert.
+    if (avg != null) patch.deviceWatts = true;
+  }
   const result = await db
     .update(activitiesTable)
     .set(patch)

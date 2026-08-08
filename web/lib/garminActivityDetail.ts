@@ -180,6 +180,17 @@ export type DetailErgebnis = {
    * teuerste Art, nichts zu gewinnen.
    */
   avgHr: number | null;
+  /**
+   * Leistung aus DERSELBEN Uebersichts-Antwort — gleiche Begruendung wie beim
+   * Puls: eigene Spalten statt jsonb, weil Trainingslast und /analytics
+   * darueber aggregieren.
+   *
+   * Bei Garmin gibt es diese Werte NUR mit echtem Leistungsmesser; einen
+   * Schaetzwert wie bei Strava kennt Garmin nicht. Deshalb bleibt
+   * deviceWatts hier ohne Entsprechung — der Aufrufer setzt true, sobald ein
+   * Wert da ist.
+   */
+  watt: { avg: number | null; norm: number | null; max: number | null };
   erfolgreich: string[];
   fehlgeschlagen: string[];
   leer: string[];
@@ -227,6 +238,7 @@ export async function fetchGarminActivityDetail(
 
   const detail: GarminActivityDetail = {};
   let avgHr: number | null = null;
+  const watt: { avg: number | null; norm: number | null; max: number | null } = { avg: null, norm: null, max: null };
 
   // --- 1) Uebersicht: Maximalpuls, Kalorien, Hoehenmeter, Trittfrequenz, Trainingseffekt ---
   const uebersicht = await hole("Einheit-Uebersicht", `/activity-service/activity/${aktivitaetsId}`);
@@ -266,6 +278,18 @@ export async function fetchGarminActivityDetail(
     // oder noch bevorsteht (Vorher/Nachher-Regel im System-Prompt).
     const start = text(uebersicht, ["startTimeLocal", "startTimeGMT"]);
     if (start) detail.startZeit = start;
+
+    // Leistung aus derselben Antwort. Garmin nennt die Felder je nach Version
+    // unterschiedlich, deshalb wie ueberall hier eine Kandidatenliste statt
+    // eines festen Namens. Plausibilitaetsband gegen falsch getroffene Felder:
+    // unter 1 W ist "kein Wert", ueber 2500 W kann kein Ausdauersportler.
+    const w = (kandidaten: string[]) => {
+      const v = zahl(uebersicht, kandidaten);
+      return v != null && v > 0 && v < 2500 ? Math.round(v) : null;
+    };
+    watt.avg = w(["avgPower", "averagePower"]);
+    watt.norm = w(["normPower", "normalizedPower"]);
+    watt.max = w(["maxPower", "maximumPower"]);
   }
 
   // --- 2) Zeit je Herzfrequenzzone: macht die 80/20-Regel ueberhaupt pruefbar ---
@@ -300,7 +324,7 @@ export async function fetchGarminActivityDetail(
   }
 
   const hatInhalt = Object.keys(detail).length > 0;
-  return { detail: hatInhalt ? detail : null, avgHr, erfolgreich, fehlgeschlagen, leer };
+  return { detail: hatInhalt ? detail : null, avgHr, watt, erfolgreich, fehlgeschlagen, leer };
 }
 
 /** Zonen-Antwort lesen — gleiche Form fuer Puls- und Leistungszonen. */
@@ -448,7 +472,7 @@ export async function verarbeiteOffeneAktivitaeten(
       continue;
     }
     try {
-      const { detail, avgHr, erfolgreich, leer, fehlgeschlagen } = await fetchGarminActivityDetail(userId, id, {
+      const { detail, avgHr, watt, erfolgreich, leer, fehlgeschlagen } = await fetchGarminActivityDetail(userId, id, {
         typ: aktivitaet.type,
         ftpBekannt: opts.ftpBekannt,
       });
@@ -457,7 +481,7 @@ export async function verarbeiteOffeneAktivitaeten(
       // Versuch aendern wuerde.
       const geantwortet = erfolgreich.length > 0 || leer.length > 0;
       if (geantwortet) {
-        await setActivityGarminDetail(userId, externalId, detail, { avgHr });
+        await setActivityGarminDetail(userId, externalId, detail, { avgHr, watt });
         ergebnis.bearbeitet += 1;
         if (detail) ergebnis.gespeichert += 1;
       } else {

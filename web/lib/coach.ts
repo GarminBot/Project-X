@@ -370,8 +370,25 @@ function zonenZeile(activities: Activity[]): string {
 // validierte Belastungsmetrik ohne Wearable und drittes Kriterium des
 // Injury-Risk-Flags. Fehlt es, sagt der leere Platz dem Coach, dass er
 // danach fragen kann.
-function describeEffort(a: { rpe: number | null; feeling: string | null }): string {
+function describeEffort(a: {
+  rpe: number | null;
+  feeling: string | null;
+  avgWatts?: number | null;
+  normalizedWatts?: number | null;
+  deviceWatts?: boolean | null;
+}): string {
   const parts: string[] = [];
+  // Leistung, wenn vorhanden. Normalized Power gewinnt: sie beschreibt bei
+  // wechselnder Leistung die tatsaechliche Belastung besser als der Schnitt.
+  const w = a.normalizedWatts ?? a.avgWatts;
+  if (w != null) {
+    // "geschaetzt" MUSS mit. Strava rechnet Watt auch fuer Raeder ohne
+    // Leistungsmesser aus Tempo, Steigung und angenommenem Gewicht — ohne den
+    // Zusatz wuerde der Coach eine Schaetzung wie eine Messung behandeln und
+    // daraus Schwellenwerte ableiten.
+    const art = a.deviceWatts === false ? " geschaetzt" : "";
+    parts.push(`${w} W${a.normalizedWatts != null ? " NP" : ""}${art}`);
+  }
   if (a.rpe != null) parts.push(`RPE ${a.rpe}/10`);
   if (a.feeling) parts.push(`"${a.feeling}"`);
   return parts.length > 0 ? `, ${parts.join(", ")}` : "";

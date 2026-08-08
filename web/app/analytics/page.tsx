@@ -274,6 +274,17 @@ export default async function AnalyticsPage() {
               <PowerProfile
                 ftpWatts={garmin?.ftpWatts ?? profile.performanceSettings?.ftpWatts ?? null}
                 vonGarmin={garmin?.ftpWatts != null}
+                einheiten={activities
+                  .filter((a) => (a.normalizedWatts ?? a.avgWatts) != null)
+                  .map((a) => ({
+                    date: a.date,
+                    title: a.title,
+                    watts: (a.normalizedWatts ?? a.avgWatts) as number,
+                    // null (Garmin) gilt als gemessen: Garmin liefert Watt nur
+                    // mit echtem Messer. Nur ein ausdrueckliches false (Strava
+                    // ohne Messer) ist eine Schaetzung.
+                    gemessen: a.deviceWatts !== false,
+                  }))}
               />
             </div>
           </section>

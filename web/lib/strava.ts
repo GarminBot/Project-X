@@ -63,16 +63,50 @@ type StravaActivity = {
   distance: number; // Meter
   moving_time: number; // Sekunden
   average_heartrate?: number;
+  // ── Leistung ──────────────────────────────────────────────────────────────
+  // Diese Felder stehen in DERSELBEN Antwort (Stravas SummaryActivity), die wir
+  // schon immer abrufen — sie fehlten nur in dieser Typdeklaration und wurden
+  // deshalb nie gelesen. Kein zusätzlicher Aufruf, kein zusätzliches Scope.
+  average_watts?: number;
+  weighted_average_watts?: number; // Normalized Power
+  max_watts?: number;
+  /** true = echter Leistungsmesser. false/fehlend = Strava hat GESCHÄTZT. */
+  device_watts?: boolean;
 };
 
+// Stravas interne Typbezeichnungen auf unsere deutschen Labels.
+//
+// Was hier NICHT drinsteht, landet als "Sonstiges" — und das ist keine
+// Kosmetik: classifySport() (lib/trainingLoad.ts) leitet daraus den Bucket ab,
+// und der bestimmt, welcher Schwellenpuls für die Trainingslast benutzt wird.
+// "Sonstiges" bedeutet Lauf-Schwelle als Näherung, für eine Radfahrt also die
+// falsche. In der Produktions-Datenbank lagen dadurch fünf E-MTB-Ausfahrten
+// (38-52 km) als "Sonstiges".
 const TYPE_MAP: Record<string, string> = {
   Run: "Lauf",
   TrailRun: "Lauf",
+  VirtualRun: "Lauf", // Zwift/Treadmill-Läufe
   Ride: "Rad",
-  VirtualRide: "Rad",
+  VirtualRide: "Rad", // Zwift & Co.
   MountainBikeRide: "Rad",
+  GravelRide: "Rad",
+  Handcycle: "Rad",
+  // E-Bike bewusst als EIGENES Label, nicht als "Rad":
+  // - classifySport() bucketet es über den Teilstring "bik" trotzdem als
+  //   "ride", es bekommt also die richtige Rad-Schwelle und zählt im
+  //   Rad-Volumen mit (besser als die bisherige Lauf-Näherung).
+  // - Beim Vergleich "gegen deinen eigenen Schnitt bei dieser Trainingsart"
+  //   (lib/engines/decision.ts) wird eine Motor-unterstützte Ausfahrt aber
+  //   NICHT gegen Ausfahrten aus eigener Kraft gehalten. Genau dafür braucht
+  //   es das eigene Label — beides zusammen ginge mit "Rad" nicht.
+  EBikeRide: "E-Bike",
+  EMountainBikeRide: "E-Bike",
+  Swim: "Schwimmen",
+  Hike: "Wandern",
+  Walk: "Gehen",
   WeightTraining: "Kraft",
   Workout: "Kraft",
+  Crossfit: "Kraft",
 };
 
 // Strava deckelt eine Seite auf 200; 100 ist der uebliche, ressourcenschonende
@@ -108,6 +142,18 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
     }
   }
 
+  if (raw.some((a) => !TYPE_MAP[a.type])) {
+    // Nicht stillschweigend auf "Sonstiges" fallen lassen: genau so blieben
+    // fünf E-MTB-Ausfahrten monatelang mit der falschen Schwelle in der
+    // Trainingslast. Steht hier ein Typ, ist es eine Zeile in TYPE_MAP.
+    const unbekannt = [...new Set(raw.filter((a) => !TYPE_MAP[a.type]).map((a) => a.type))];
+    console.warn(`Strava: unbekannte Aktivitätstypen -> "Sonstiges": ${unbekannt.join(", ")}`);
+  }
+
+  // Watt nur übernehmen, wenn sie plausibel sind. 0 heisst bei Strava "kein
+  // Wert" und darf nicht als "0 Watt getreten" in der Datenbank landen.
+  const watt = (v: number | undefined) => (typeof v === "number" && v > 0 && v < 2500 ? Math.round(v) : null);
+
   return raw.map((a) => {
     const distanceKm = a.distance / 1000;
     const durationMin = a.moving_time / 60;
@@ -120,6 +166,12 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
       durationMin: Math.round(durationMin),
       avgHr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
       avgPaceMinPerKm: distanceKm > 0 ? Math.round((durationMin / distanceKm) * 100) / 100 : null,
+      avgWatts: watt(a.average_watts),
+      normalizedWatts: watt(a.weighted_average_watts),
+      maxWatts: watt(a.max_watts),
+      // Nur setzen, wenn Watt vorliegen — sonst stünde bei einer Laufeinheit
+      // "geschätzt: nein" für einen Wert, den es gar nicht gibt.
+      deviceWatts: watt(a.average_watts) != null ? a.device_watts === true : null,
       source: "Strava" as const,
     };
   });

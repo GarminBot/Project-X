@@ -423,6 +423,40 @@ export const activities = pgTable(
     // Wie es sich angefühlt hat, in seinen eigenen Worten — oft aussagekräftiger
     // als jede Zahl ("Beine schwer ab km 15").
     feeling: text("feeling"),
+    // ── Leistung (Watt) ─────────────────────────────────────────────────────
+    //
+    // Diese Werte lagen in JEDER Strava-Antwort, die wir ohnehin abrufen, und
+    // in Garmins Detailabruf, den wir ohnehin machen — gelesen wurden sie nie,
+    // weil unsere Typdeklaration sie schlicht nicht aufführte. Die Lücke war
+    // also unsere, nicht die der Quelle.
+    //
+    // Eigene Spalten statt eines jsonb (anders als garminDetail): es sind vier
+    // Skalare, die JEDE Quelle liefern kann und über die man aggregieren will
+    // (Bestwert über Wochen, Schnitt pro Block). Im jsonb wären sie nur pro
+    // Zeile lesbar — und für Strava gäbe es dort ohnehin keinen Platz.
+    avgWatts: integer("avg_watts"),
+    maxWatts: integer("max_watts"),
+    /**
+     * Normalized/weighted Power — der Wert, der bei wechselnder Leistung
+     * (Intervalle, Wind, Anstiege) die tatsächliche Belastung beschreibt.
+     * Für Trainingslast relevanter als der reine Durchschnitt.
+     */
+    normalizedWatts: integer("normalized_watts"),
+    /**
+     * GEMESSEN oder GESCHÄTZT — das entscheidende Feld, nicht ein Detail.
+     *
+     * Strava liefert `average_watts` auch für Räder OHNE Leistungsmesser: dann
+     * ist der Wert aus Geschwindigkeit, Steigung und angenommenem Gewicht
+     * gerechnet und kann deutlich danebenliegen. `device_watts: true` heisst
+     * "echter Messwert". Ohne diese Unterscheidung würde eine Schätzung im
+     * Coach-Kontext wie eine Messung aussehen — genau die Sorte stiller
+     * Unwahrheit, an der dieses Projekt schon zweimal hängengeblieben ist
+     * (Ruhepuls-Näherung, vorläufiger Schlafwert).
+     *
+     * null = die Quelle sagt nichts dazu (z.B. Garmin: dort gibt es Watt nur
+     * mit echtem Messer, ein Schätzwert existiert gar nicht).
+     */
+    deviceWatts: boolean("device_watts"),
     // ── Garmins Detailansicht dieser einen Einheit (Typ GarminActivityDetail) ──
     // Maximalpuls, Kalorien, Höhenmeter, Trittfrequenz, Trainingseffekt,
     // Zonen-Minuten, Runden, Wetter, Kraftsätze, Leistungszonen — heute alles
