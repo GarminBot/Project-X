@@ -1,5 +1,5 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
-import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
+import type { activities, healthMetrics, EngineSettings, PerformanceSettings } from "@/db/schema";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
@@ -18,6 +18,7 @@ import { renderKalender, type RenderTermin } from "./calendar/render";
 import { jetztText, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "./trainingLoad";
 import { tsbTrend } from "./gating";
+import { volumenSprungMskPct } from "./trainingLoad";
 
 type Activity = InferSelectModel<typeof activities>;
 // Die Feld-Herkunft ist optional angehaengt, nicht Pflicht: alle Aufrufer
@@ -956,7 +957,7 @@ export function buildAthleteContext(params: {
       .reverse()
       .map((a) => a.rpe as number),
     tsbSeries: loadSeries.map((d) => d.tsb),
-    weeklyVolumeJumpPct: weeklyVolumeJumpPct(activities, today),
+    weeklyVolumeJumpPct: weeklyVolumeJumpPct(activities, today, profile.performanceSettings),
   });
 
   return `## Athlet
@@ -1137,19 +1138,25 @@ function shiftIsoDate(iso: string, days: number): string {
 // Wochenvolumen-Sprung fuer das Injury-Risk-Flag (Abschnitt 5.4): letzte 7
 // Tage gegen die 7 Tage davor, gemessen in Trainingsminuten (Distanz taugt
 // nicht sportartuebergreifend - 60 Min Kraft haben 0 km).
+//
+// NACH MUSKULOSKELETTALER LAST, NICHT NACH GESAMTMINUTEN (Abschnitt 16.4).
+// Woertlich im Dokument: der Volumensprung-Trigger "sollte nach
+// muskuloskelettaler Last, nicht nach Gesamtstunden berechnet werden, sonst
+// wird eine Woche mit viel Rad-Ergaenzung faelschlich als Risiko geflaggt,
+// obwohl die eigentliche Belastungsstruktur (fuer die Beine) unauffaellig
+// ist". Genau der Fall dieses Athleten: Laufen als Hauptsportart, Rad als
+// Ergaenzung — vorher zaehlte eine Radstunde wie eine Laufstunde.
 function weeklyVolumeJumpPct(
-  activities: { date: string; durationMin: number }[],
+  activities: { date: string; durationMin: number; type: string; avgHr: number | null; rpe?: number | null }[],
   today: string,
+  settings: PerformanceSettings | null | undefined,
+  radFaktor?: number,
 ): number | null {
   const startThis = shiftIsoDate(today, -6);
   const startPrev = shiftIsoDate(today, -13);
-  let thisWeek = 0;
-  let prevWeek = 0;
-  for (const a of activities) {
-    if (a.date >= startThis && a.date <= today) thisWeek += a.durationMin;
-    else if (a.date >= startPrev && a.date < startThis) prevWeek += a.durationMin;
-  }
-  if (prevWeek <= 0) return null;
-  return Math.round(((thisWeek - prevWeek) / prevWeek) * 100);
+  const diese = activities.filter((a) => a.date >= startThis && a.date <= today);
+  const vorige = activities.filter((a) => a.date >= startPrev && a.date < startThis);
+  const pct = volumenSprungMskPct(diese, vorige, settings, radFaktor);
+  return pct == null ? null : Math.round(pct);
 }
 
