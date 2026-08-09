@@ -11,7 +11,7 @@
 import { MANUAL_SOURCE, sortiereNachQuelle } from "./sourcePriority";
 
 /** Die Felder, die pro Tag einzeln aus einer anderen Quelle stammen können. */
-export type HealthFeld = "sleepHours" | "sleepEndAt" | "restingHr" | "hrv" | "bodyBattery" | "weightKg";
+export type HealthFeld = "sleepHours" | "sleepEndAt" | "restingHr" | "hrv" | "bodyBattery" | "weightKg" | "stressScore";
 
 export type FeldHerkunft = {
   /** Aus welcher Quelle dieser eine Wert stammt. */
@@ -65,6 +65,8 @@ export type GesundheitsZeile = {
   hrv: number | null;
   bodyBattery: number | null;
   weightKg: number | null;
+  /** Subjektiver Stress 1-10 (5.2). Kommt ausschliesslich vom Athleten. */
+  stressScore: number | null;
 };
 
 export type HealthTag<T extends GesundheitsZeile = GesundheitsZeile> = T & {
@@ -96,6 +98,8 @@ export type HealthTag<T extends GesundheitsZeile = GesundheitsZeile> = T & {
  *   sleepHours   wird absolut gegen ein Ziel gerechnet (Schlafschuld, "unter
  *                Norm") — Stunden sind Stunden, egal welches Gerät sie misst.
  *   weightKg     absolut.
+ *   stressScore  eine Selbstauskunft auf einer festen 1-10-Skala — es gibt gar
+ *                keine zweite Quelle, die ihn anders messen koennte.
  *   sleepEndAt   ein Zeitstempel, keine Messgrösse.
  * Für diese Felder ist der Rückfall uneingeschränkt erlaubt und nützlich.
  */
@@ -202,6 +206,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
     const hrvRow = ersteMit(zeilen, "hrv");
     const bbRow = ersteMit(zeilen, "bodyBattery");
     const weightRow = ersteMit(zeilen, "weightKg");
+    const stressRow = ersteMit(zeilen, "stressScore");
     // Ein von Hand getippter Schlafwert ist per Definition endgültig und hat
     // keine Phasenaufteilung — beides gehört dann nicht in die Zeile.
     const schlafVomGeraet = sleepRow && sleepRow.source !== MANUAL_SOURCE ? sleepRow : undefined;
@@ -223,6 +228,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
       hrv: hrvRow?.hrv ?? null,
       bodyBattery: bbRow?.bodyBattery ?? null,
       weightKg: weightRow?.weightKg ?? null,
+      stressScore: stressRow?.stressScore ?? null,
       herkunft: {
         sleepHours: herkunftVon(sleepRow, primaerquelle),
         sleepEndAt: herkunftVon(endRow, primaerquelle),
@@ -230,6 +236,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
         hrv: herkunftVon(hrvRow, primaerquelle),
         bodyBattery: herkunftVon(bbRow, primaerquelle),
         weightKg: herkunftVon(weightRow, primaerquelle),
+        stressScore: herkunftVon(stressRow, primaerquelle),
       },
     });
   }

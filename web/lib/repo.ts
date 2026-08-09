@@ -946,7 +946,14 @@ export async function getHealthMetrics(
 // nie jemand.
 export async function addManualHealthMetric(
   userId: string,
-  item: { date: string; sleepHours?: number | null; restingHr?: number | null; hrv?: number | null; weightKg?: number | null },
+  item: {
+    date: string;
+    sleepHours?: number | null;
+    restingHr?: number | null;
+    hrv?: number | null;
+    weightKg?: number | null;
+    stressScore?: number | null;
+  },
 ) {
   // Der Ruhepuls bekommt eine eigene Methode (siehe lib/restingHrMethod.ts):
   // wie der Athlet gemessen hat, ist unbekannt, mit Garmins gerechnetem Wert
@@ -1129,6 +1136,8 @@ export async function upsertHealthMetrics(
     hrv?: number | null;
     bodyBattery?: number | null;
     weightKg?: number | null;
+    /** Subjektiver Stress 1-10 (5.2) — kommt nur vom Athleten, nie vom Geraet. */
+    stressScore?: number | null;
   }[],
 ) {
   if (items.length === 0) return;
@@ -1173,6 +1182,7 @@ export async function upsertHealthMetrics(
           hrv: sql`coalesce(${item.hrv ?? null}, ${healthMetrics.hrv})`,
           bodyBattery: sql`coalesce(${item.bodyBattery ?? null}, ${healthMetrics.bodyBattery})`,
           weightKg: sql`coalesce(${item.weightKg ?? null}, ${healthMetrics.weightKg})`,
+          stressScore: sql`coalesce(${item.stressScore ?? null}, ${healthMetrics.stressScore})`,
         },
       });
   }
@@ -1365,7 +1375,7 @@ export async function markPlannedWorkoutOutcome(
 export async function setPlannedWorkout(
   userId: string,
   date: string,
-  values: { day: string; title: string; detail: string; watchPlan?: WatchPlan | null },
+  values: { day: string; title: string; detail: string; watchPlan?: WatchPlan | null; sessionTyp?: string | null },
 ) {
   const today = todayIsoZurich();
   const status = date === today ? "heute" : "geplant";
@@ -1385,7 +1395,7 @@ export async function setPlannedWorkout(
   if (existing) {
     await db
       .update(plannedWorkouts)
-      .set({ day: values.day, title: values.title, detail: values.detail, status, ...watchFields })
+      .set({ day: values.day, title: values.title, detail: values.detail, status, sessionTyp: values.sessionTyp ?? null, ...watchFields })
       .where(eq(plannedWorkouts.id, existing.id));
   } else {
     await db.insert(plannedWorkouts).values({
@@ -1395,6 +1405,7 @@ export async function setPlannedWorkout(
       title: values.title,
       detail: values.detail,
       status,
+      sessionTyp: values.sessionTyp ?? null,
       note: "vom Coach direkt angepasst",
       ...watchFields,
     });
@@ -1419,6 +1430,8 @@ export async function replacePlannedWorkouts(
     watchEligible?: boolean;
     watchPlan?: WatchPlan | null;
     watchStatus?: string;
+    /** Session-Typ nach 16.1 — steuert die Gate-Staerke (lib/gating.ts). */
+    sessionTyp?: string | null;
   }[],
   fromDate: string,
 ) {

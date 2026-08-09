@@ -39,7 +39,7 @@ import {
   computeRampRate,
   type SportBucket,
 } from "../trainingLoad";
-import { detectOverload, type OverloadVerdict } from "../overload";
+import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "../overload";
 import { computeReadiness, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
 import { ladeEngineSettings } from "./settings";
@@ -73,6 +73,15 @@ export type AthleteState = {
 
   // ── Abgeleitetes (Science Engine, rein gerechnet) ────────────────────────
   load: { ctl: number; atl: number; tsb: number } | null;
+  /**
+   * Die Form der letzten Tage, chronologisch (heute zuletzt).
+   *
+   * 16.1 verbietet, TSB als absolute Schwelle zu benutzen — im Aufbau ist eine
+   * negative Form der ERWARTETE Zustand. Entscheidend ist die Richtung ueber
+   * 3-5 Tage (5.1), und dafuer braucht die Decision Engine die Reihe, nicht
+   * nur den letzten Wert.
+   */
+  tsbSeries: number[];
   acwr: number | null;
   rampRate: number | null;
   injuryRisk: ReturnType<typeof computeInjuryRisk>;
@@ -141,6 +150,13 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
       .map((a) => a.rpe as number),
     tsbSeries: series.map((d) => d.tsb),
     weeklyVolumeJumpPct: weeklyVolumeJump(activities, today),
+    stressWerte: healthDays.map((h) => h.stressScore),
+    flagWochenInFolge: flagWochenRueckblick({
+      days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })),
+      dailyLoadByDate: dailyLoad,
+      activities,
+      today,
+    }),
   });
 
   // Die auf /admin gesetzten Schwellen MÜSSEN hier durchschlagen: sonst
@@ -179,6 +195,7 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
     currentPhase: ext.currentPhase,
     adherence,
     load: latest ? { ctl: latest.ctl, atl: latest.atl, tsb: latest.tsb } : null,
+    tsbSeries: series.map((d) => d.tsb),
     acwr,
     rampRate,
     injuryRisk: computeInjuryRisk(acwr, rampRate),

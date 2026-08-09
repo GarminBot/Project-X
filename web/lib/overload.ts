@@ -57,6 +57,20 @@ export type OverloadVerdict = {
   // damit im Prompt nichts mehr interpretiert werden muss.
   action: string | null;
   hasData: boolean;
+  /**
+   * NFOR-Verdacht nach Abschnitt 12.2 — Non-Functional Overreaching.
+   *
+   * Das Dokument unterscheidet drei Stufen: FOR (geplant, Teil der
+   * Blockwoche), NFOR (ungeplant, Wochen bis Monate) und OTS. Die Engine
+   * darf nur die mittlere Stufe erkennen: "Flag tritt 3+ Wochen in Folge
+   * auf, trotz Reduktion keine Erholung der KPIs". OTS wird ausdruecklich
+   * NIE selbst diagnostiziert — dasselbe Vorsichtsprinzip wie beim
+   * RED-S-Screening.
+   *
+   * Das ist gleichzeitig einer der ZWEI Trigger, die laut 16.1 ueberhaupt
+   * eine lockere Z1/Z2-Einheit reduzieren duerfen (lib/gating.ts).
+   */
+  nfor: boolean;
 };
 
 const BASELINE_WINDOW_DAYS = 60;
@@ -73,6 +87,10 @@ const TSB_NEGATIVE_DAYS = 5; // 5.4: TSB seit > 5 Tagen negativ
 // streng: drei aufeinanderfolgende bewertete Einheiten, keine davon leichter
 // als die vorige, und insgesamt mindestens 2 Punkte höher. Ein Ausreisser
 // allein löst damit nichts aus.
+// 5.2: Stress-Score >= 7 an 2 aufeinanderfolgenden Tagen.
+const STRESS_SCHWELLE = 7;
+// 12.2: NFOR gilt ab drei Wochen in Folge mit aktivem Injury-Risk-Flag.
+const NFOR_WOCHEN = 3;
 const RPE_TREND_SESSIONS = 3;
 const RPE_TREND_RISE = 2;
 
@@ -94,8 +112,23 @@ export function detectOverload(params: {
   weeklyVolumeJumpPct: number | null;
   /** RPE der zuletzt bewerteten Einheiten, chronologisch (neueste zuletzt). */
   recentRpe?: number[];
+  /**
+   * Subjektiver Stress 1-10 der letzten Tage, neuester zuerst (5.2).
+   *
+   * Das Dokument nennt ihn als eigenes, VIERTES Signal: ">=7 an 2
+   * aufeinanderfolgenden Tagen -> HIT abschwaechen, auch wenn HRV/RHR
+   * unauffaellig sind — mentaler Stress schlaegt nicht immer sofort auf HRV
+   * durch." Vorher war Stress im Code ueberhaupt kein Steuersignal.
+   */
+  stressWerte?: (number | null)[];
+  /**
+   * Wie oft das Injury-Risk-Flag in den VORANGEGANGENEN Wochen schon aktiv
+   * war (12.2). Ohne diese Historie laesst sich NFOR nicht von einer
+   * normalen Blockwoche unterscheiden.
+   */
+  flagWochenInFolge?: number;
 }): OverloadVerdict {
-  const { days, acwr, tsbSeries, weeklyVolumeJumpPct, recentRpe = [] } = params;
+  const { days, acwr, tsbSeries, weeklyVolumeJumpPct, recentRpe = [], stressWerte = [], flagWochenInFolge = 0 } = params;
 
   // Baseline bewusst OHNE die zu prüfenden Tage selbst: sonst zieht ein
   // mehrtägiger Einbruch die eigene Vergleichsgrundlage mit nach unten und
@@ -133,12 +166,30 @@ export function detectOverload(params: {
   const lastNightSleep = days[0]?.sleepHours ?? null;
   const sleepShort = lastNightSleep != null && lastNightSleep < SLEEP_TARGET_HOURS - SLEEP_SHORTFALL_HOURS;
 
-  // 5.4, drittes Kriterium: TSB seit mehr als 5 Tagen durchgehend negativ.
+  // 5.4, drittes Kriterium: TSB FAELLT seit mehr als 5 Tagen — nicht "ist
+  // negativ".
+  //
+  // DIE KORREKTUR: Frueher stand hier `tail.every((v) => v < 0)`. Negatives
+  // TSB ist im Aufbau aber der ERWARTETE Zustand (5.1/16.1) — das Kriterium
+  // war damit bei jedem Athleten in einer Aufbauphase dauerhaft aktiv und
+  // trug nichts zur Unterscheidung bei. Das Dokument sagt in 5.4 ausdruecklich
+  // "TSB FAELLT seit > 5 Tagen kontinuierlich (Trend, nicht Absolutwert –
+  // siehe 5.1)". Ein Athlet, dessen Form von -30 auf -20 steigt, erfuellt es
+  // jetzt korrekt NICHT mehr.
   const tail = tsbSeries.slice(-(TSB_NEGATIVE_DAYS + 1));
-  const tsbLongNegative = tail.length === TSB_NEGATIVE_DAYS + 1 && tail.every((v) => v < 0);
+  const tsbLongNegative =
+    tail.length === TSB_NEGATIVE_DAYS + 1 &&
+    // Monoton fallend (kleine Gegenbewegungen erlaubt) UND insgesamt deutlich
+    // tiefer als am Anfang des Fensters.
+    tail[tail.length - 1] < tail[0] - 2 &&
+    tail.every((v, i) => i === 0 || v <= tail[i - 1] + 1);
 
   const acwrHigh = acwr != null && acwr > ACWR_THRESHOLD;
   const volumeJump = weeklyVolumeJumpPct != null && weeklyVolumeJumpPct > VOLUME_JUMP_PCT;
+
+  // 5.2, viertes Signal: subjektiver Stress >= 7 an zwei Tagen in Folge.
+  const stressTage = stressWerte.slice(0, CONSECUTIVE_DAYS).filter((v): v is number => v != null);
+  const stressHoch = stressTage.length === CONSECUTIVE_DAYS && stressTage.every((v) => v >= STRESS_SCHWELLE);
 
   // 5.2/5.4: steigender Session-RPE bei gleichbleibendem Pensum. Laut
   // Dokument die einzige validierte Belastungsmetrik ohne Wearable und für
@@ -198,13 +249,23 @@ export function detectOverload(params: {
     },
     {
       key: "tsb",
-      label: `Form >${TSB_NEGATIVE_DAYS} Tage negativ`,
+      label: `Form faellt seit >${TSB_NEGATIVE_DAYS} Tagen`,
       detail: tsbLongNegative
-        ? `durchgehend <0, aktuell ${tsbSeries[tsbSeries.length - 1]}`
+        ? `faellt kontinuierlich, aktuell ${tsbSeries[tsbSeries.length - 1]}`
         : tsbSeries.length > 0
           ? `TSB aktuell ${tsbSeries[tsbSeries.length - 1]}`
           : "nicht berechenbar",
       active: tsbLongNegative,
+    },
+    {
+      key: "stress",
+      label: "Subjektiver Stress hoch",
+      detail: stressHoch
+        ? `seit ${CONSECUTIVE_DAYS} Tagen >=${STRESS_SCHWELLE}/10`
+        : stressTage.length > 0
+          ? `zuletzt ${stressTage[0]}/10`
+          : "nicht erfasst",
+      active: stressHoch,
     },
     {
       key: "rpe",
@@ -230,7 +291,10 @@ export function detectOverload(params: {
   // steigende RPE-Trend gehört in dieselbe subjektive Gruppe — laut Dokument
   // für Athleten ohne Wearable sogar die primäre Steuergrösse, also gerade
   // dann wichtig, wenn HRV und Ruhepuls gar nicht vorliegen.
-  const recoveryCriteria = [hrvLow, rhrHigh, sleepShort, rpeRising].filter(Boolean).length;
+  // Stress gehoert in dieselbe subjektive Gruppe: das Dokument stellt ihn in
+  // 5.2 gleichrangig neben HRV, Ruhepuls und Schlaf und begruendet das damit,
+  // dass "mentaler Stress nicht immer sofort auf HRV durchschlaegt".
+  const recoveryCriteria = [hrvLow, rhrHigh, sleepShort, rpeRising, stressHoch].filter(Boolean).length;
 
   let level: OverloadVerdict["level"] = "ok";
   let action: string | null = null;
@@ -238,13 +302,29 @@ export function detectOverload(params: {
   // 5.2 nennt für den steigenden RPE-Trend ausdrücklich eine Massnahme
   // ("Woche als LIT+ statt HIT umklassifizieren") — zusammen mit einem
   // objektiven Signal ist das dieselbe Konsequenz wie HRV+Ruhepuls.
-  if (injuryCriteria >= 2 || (hrvLow && rhrHigh) || (rpeRising && injuryCriteria >= 1)) {
+  const flagAktiv = injuryCriteria >= 2 || (hrvLow && rhrHigh) || (rpeRising && injuryCriteria >= 1);
+  // 12.2: NFOR ist die ESKALATION, nicht die erste Stufe. Ein einzelnes Flag
+  // ist "im Rahmen von FOR voellig normal, besonders in/nach der Blockwoche"
+  // — erst drei Wochen in Folge trotz Reduktion rechtfertigen die staerkere
+  // Reaktion und den Hinweis auf sportmedizinischen Rat.
+  const nfor = flagAktiv && flagWochenInFolge + 1 >= NFOR_WOCHEN;
+
+  if (nfor) {
+    level = "reduzieren";
+    action =
+      "OVERREACHING-VERDACHT: das Warnsignal steht die dritte Woche in Folge, trotz Reduktion. Jetzt KEINE blosse " +
+      "10-20-%-Kuerzung mehr, sondern eine vollstaendige Entlastungswoche — auch lockere Einheiten deutlich " +
+      "zuruecknehmen oder aussetzen. Sprich den Athleten darauf an und empfiehl ihm, sportmedizinischen Rat " +
+      "einzuholen. Stell KEINE Diagnose und nenne das Wort Uebertrainingssyndrom nicht — das kann nur eine " +
+      "Fachperson feststellen.";
+  } else if (flagAktiv) {
     level = "reduzieren";
     action =
       "Volumen der laufenden Woche um 10-20 % reduzieren und die naechste harte Einheit eine Stufe herunterstufen " +
       "(HIT -> Schwelle, Schwelle -> LIT). NICHT ersatzlos streichen, sondern verschieben oder durch eine lockere " +
-      "Einheit ersetzen - das Ziel des Zyklus bleibt bestehen. Passe den Plan entsprechend an und sag dem Athleten " +
-      "in einem Satz, warum.";
+      "Einheit ersetzen - das Ziel des Zyklus bleibt bestehen. Lockere Grundlageneinheiten bleiben unveraendert " +
+      "(Abschnitt 16.1). Wird ein Ruhetag noetig, dann ein ECHTER — keine 20-30-Minuten-Trosteinheit (5.2). " +
+      "Passe den Plan entsprechend an und sag dem Athleten in einem Satz, warum.";
   } else if (injuryCriteria >= 1 || recoveryCriteria >= 1) {
     level = "beobachten";
     action =
@@ -252,7 +332,88 @@ export function detectOverload(params: {
       "morgen ein weiteres Signal dazukommt, die Einheit eine Stufe herunterstufen.";
   }
 
-  return { level, signals, activeCount, action, hasData };
+  return { level, signals, activeCount, action, hasData, nfor };
+}
+
+/**
+ * Wie viele der VORANGEGANGENEN Wochen das Injury-Risk-Flag schon aktiv war
+ * (Abschnitt 12.2).
+ *
+ * BEWUSST RUECKWIRKEND GERECHNET STATT PERSISTIERT. Ein gespeicherter
+ * Wochenzaehler waere der naheliegende Weg, hat aber drei Nachteile, die in
+ * diesem Projekt alle schon einmal zugeschlagen haben:
+ *
+ *   1. Er braeuchte drei Wochen Anlauf. Fuer jeden bestehenden Athleten waere
+ *      NFOR bis dahin strukturell unerreichbar — genau bei denen, die schon
+ *      lange trainieren und damit am ehesten betroffen sind.
+ *   2. Er kann haengenbleiben. `athlete_profiles.mesocycle_week` stand bei
+ *      jedem Nutzer dauerhaft auf 1, weil niemand sie fortschrieb; derselbe
+ *      Fehler waere hier nicht sichtbar, sondern wuerde still eine Warnung
+ *      unterdruecken.
+ *   3. Er waere eine zweite Wahrheit neben den Daten, aus denen er stammt.
+ *
+ * Die Daten fuer die Rueckrechnung liegen ohnehin vor: 60 Tage
+ * Gesundheitswerte und 200 Aktivitaeten. Damit ist der Zaehler jederzeit
+ * reproduzierbar und kann per Konstruktion nicht driften.
+ *
+ * Geprueft werden die Anker heute-7 und heute-14 (also die beiden Vorwochen).
+ * Zusammen mit dem heutigen Urteil ergibt das die drei Wochen aus 12.2.
+ */
+export function flagWochenRueckblick(params: {
+  /** Gesundheitstage, neuester zuerst — dieselbe Liste wie fuer detectOverload. */
+  days: OverloadDay[];
+  /** Tageslast pro Datum (bereits entdoppelt). */
+  dailyLoadByDate: Map<string, number>;
+  /** Alle Aktivitaeten mit Datum und Dauer, fuer den Wochenvolumen-Sprung. */
+  activities: { date: string; durationMin: number }[];
+  today: string;
+  /** Wie viele Vorwochen geprueft werden. 12.2 verlangt drei Wochen insgesamt. */
+  wochen?: number;
+}): number {
+  const { days, dailyLoadByDate, activities, today, wochen = NFOR_WOCHEN - 1 } = params;
+  const tagVersatz = (iso: string, tage: number): string => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + tage);
+    return d.toISOString().slice(0, 10);
+  };
+
+  let inFolge = 0;
+  for (let woche = 1; woche <= wochen; woche++) {
+    const anker = tagVersatz(today, -7 * woche);
+
+    // Nur Tage BIS zum Anker — sonst urteilt die Rueckrechnung mit Wissen,
+    // das es damals noch gar nicht gab, und die Baseline verschoebe sich.
+    const tageBisAnker = days.filter((d) => d.date <= anker);
+    const tsbBisAnker = computeLoadSeries(dailyLoadByDate, tagVersatz(anker, -7), anker).map((d) => d.tsb);
+
+    let diese = 0;
+    let vorige = 0;
+    for (const a of activities) {
+      const diff = Math.round(
+        (new Date(`${anker}T00:00:00Z`).getTime() - new Date(`${a.date}T00:00:00Z`).getTime()) / 86_400_000,
+      );
+      if (diff >= 0 && diff <= 6) diese += a.durationMin;
+      else if (diff >= 7 && diff <= 13) vorige += a.durationMin;
+    }
+
+    const urteil = detectOverload({
+      days: tageBisAnker,
+      acwr: computeAcwr(dailyLoadByDate, anker),
+      tsbSeries: tsbBisAnker,
+      weeklyVolumeJumpPct: vorige > 0 ? Math.round(((diese - vorige) / vorige) * 100) : null,
+      // RPE und Stress bleiben hier bewusst weg: beide sind zeitpunktbezogene
+      // Selbstauskuenfte, die wir rueckwirkend nicht sauber dem richtigen Tag
+      // zuordnen koennen. Die Rueckrechnung ist damit eher zu vorsichtig als
+      // zu alarmistisch — die richtige Richtung fuer eine Warnung, die zum
+      // Arztbesuch raet.
+    });
+
+    // "reduzieren" ohne nfor ist genau der Zustand "Flag aktiv" — nfor kann in
+    // diesem Aufruf nicht entstehen, weil flagWochenInFolge hier 0 ist.
+    if (urteil.level !== "reduzieren") break;
+    inFolge++;
+  }
+  return inFolge;
 }
 
 // Dieselbe Pruefung, aber mit eigener Datenbeschaffung — fuer Aufrufer, die
@@ -294,11 +455,20 @@ export async function loadOverloadVerdict(
     .reverse()
     .map((a) => a.rpe as number);
 
+  const overloadTage = healthDays.map((h) => ({
+    date: h.date,
+    hrv: h.hrv,
+    restingHr: h.restingHr,
+    restingHrMethod: h.restingHrMethod,
+    sleepHours: h.sleepHours,
+  }));
   return detectOverload({
-    days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })),
+    days: overloadTage,
     acwr: computeAcwr(dailyLoadByDate, today),
     tsbSeries: loadSeries.map((d) => d.tsb),
     weeklyVolumeJumpPct: prevWeek > 0 ? Math.round(((thisWeek - prevWeek) / prevWeek) * 100) : null,
     recentRpe,
+    stressWerte: healthDays.map((h) => h.stressScore),
+    flagWochenInFolge: flagWochenRueckblick({ days: overloadTage, dailyLoadByDate, activities, today }),
   });
 }

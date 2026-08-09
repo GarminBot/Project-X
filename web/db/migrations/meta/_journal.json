@@ -260,6 +260,20 @@
       "when": 1786289801078,
       "tag": "0036_black_lady_ursula",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1786308110141,
+      "tag": "0037_faithful_toxin",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1786308564892,
+      "tag": "0038_icy_golden_guardian",
+      "breakpoints": true
     }
   ]
 }

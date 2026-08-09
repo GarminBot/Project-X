@@ -26,12 +26,13 @@ export type HealthLogToolInput = {
   restingHr?: number;
   hrv?: number;
   weightKg?: number;
+  stressScore?: number;
 };
 
 export const HEALTH_LOG_TOOL: Anthropic.Tool = {
   name: "log_health_metric",
   description:
-    "Schlaf, Ruhepuls oder HRV von Hand nachtragen, wenn kein Geraet sie liefert.",
+    "Schlaf, Ruhepuls, HRV, Gewicht oder subjektiven Stress von Hand nachtragen.",
   input_schema: {
     type: "object",
     properties: {
@@ -41,6 +42,11 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       restingHr: { type: "integer", description: "Ruhepuls in Schlägen pro Minute." },
       hrv: { type: "integer", description: "Herzratenvariabilität in Millisekunden." },
       weightKg: { type: "number", description: "Körpergewicht in kg, z.B. 72.4. Auch beiläufig erwähnt eintragen — daran haengen Ernaehrungsbedarf und RED-S-Screening." },
+      stressScore: {
+        type: "integer",
+        description:
+          "Subjektiver Stress heute, 1-10 (1 = entspannt, 10 = extrem). Trage ihn ein, sobald der Athlet von Druck, schlechtem Schlaf durch Sorgen, Pruefungen oder einer harten Arbeitswoche erzaehlt — schaetze dabei selbst und nenne die Zahl, die du eintraegst. Er ist ein EIGENES Steuersignal neben HRV und Ruhepuls: mentaler Stress schlaegt nicht immer sofort auf die Messwerte durch, senkt aber die Vertraeglichkeit harter Einheiten.",
+      },
     },
     required: ["action"],
     additionalProperties: false,
@@ -54,6 +60,10 @@ const LIMITS = {
   restingHr: { min: 25, max: 120, unit: "bpm" },
   hrv: { min: 5, max: 250, unit: "ms" },
   weightKg: { min: 25, max: 300, unit: "kg" },
+  // 5.2: "Subjektiver Stress-Score (1-10, analog Session-RPE)". Die Grenze ist
+  // hier nicht Plausibilitaet, sondern Skalentreue: eine 40 waere Garmins
+  // 0-100-Wert, und der ist eine andere Groesse (siehe db/schema.ts).
+  stressScore: { min: 1, max: 10, unit: "Punkte" },
 } as const;
 
 export async function executeHealthLogTool(userId: string, input: HealthLogToolInput): Promise<string> {
@@ -71,10 +81,16 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
       : `Für ${date} gibt es keinen selbst eingetragenen Wert — nichts entfernt. (Gemessene Gerätewerte kann ich nicht löschen.)`;
   }
 
-  const fields = { sleepHours: input.sleepHours, restingHr: input.restingHr, hrv: input.hrv, weightKg: input.weightKg };
+  const fields = {
+    sleepHours: input.sleepHours,
+    restingHr: input.restingHr,
+    hrv: input.hrv,
+    weightKg: input.weightKg,
+    stressScore: input.stressScore,
+  };
   const gesetzt = Object.entries(fields).filter(([, v]) => v != null) as [keyof typeof LIMITS, number][];
   if (gesetzt.length === 0) {
-    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls oder HRV) gibt es nichts einzutragen.";
+    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht oder Stress) gibt es nichts einzutragen.";
   }
   for (const [key, value] of gesetzt) {
     const { min, max, unit } = LIMITS[key];
@@ -87,10 +103,13 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   revalidatePath("/");
   revalidatePath("/analytics");
 
-  const beschreibung = gesetzt
-    .map(([key, value]) =>
-      key === "sleepHours" ? `${value} h Schlaf` : key === "restingHr" ? `Ruhepuls ${value}` : key === "weightKg" ? `${value} kg` : `HRV ${value} ms`,
-    )
-    .join(", ");
+  const LABELS: Record<keyof typeof LIMITS, (v: number) => string> = {
+    sleepHours: (v) => `${v} h Schlaf`,
+    restingHr: (v) => `Ruhepuls ${v}`,
+    weightKg: (v) => `${v} kg`,
+    hrv: (v) => `HRV ${v} ms`,
+    stressScore: (v) => `Stress ${v}/10`,
+  };
+  const beschreibung = gesetzt.map(([key, value]) => LABELS[key](value)).join(", ");
   return `Für ${date} eingetragen: ${beschreibung}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.`;
 }

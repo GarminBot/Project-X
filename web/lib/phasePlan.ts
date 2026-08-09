@@ -10,6 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { WatchSport } from "@/db/schema";
 import { fullFrameworkDoc } from "./frameworkDoc";
+import { SESSION_TYPEN, type SessionTyp } from "./gating";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 
 export type ExtractedWorkout = {
@@ -28,6 +29,13 @@ export type ExtractedWorkout = {
   // Push (lib/watchStepGen.ts) — siehe dort für die Begründung.
   watchEligible: boolean;
   watchSport?: WatchSport;
+  /**
+   * Session-Typ nach Abschnitt 16.1 — bestimmt, WIE STARK diese Einheit bei
+   * auffaelligen Werten angefasst werden darf. Der Coach setzt ihn selbst mit,
+   * weil er ihn beim Planen ohnehin im Kopf hat; aus dem Titel raten
+   * (sessionTypAusText) bleibt nur der Rueckfall fuer Altbestand.
+   */
+  sessionTyp?: SessionTyp;
 };
 export type PlanPhase = { label: string; focus: string };
 export type MacroOutlookWeek = { weekOffset: number; label: string; focus: string };
@@ -56,8 +64,14 @@ const PLAN_SCHEMA = {
           // eine Aufruf dadurch Vercels 60-Sekunden-Deckel.
           watchEligible: WATCH_ELIGIBLE_SCHEMA,
           watchSport: WATCH_SPORT_SCHEMA,
+          sessionTyp: {
+            type: "string",
+            enum: SESSION_TYPEN,
+            description:
+              "Trainingstyp dieser Einheit. z1z2 = lockere Grundlage/Regeneration, schwelle = Tempo/Schwelle, hit = Intervalle/VO2max, kraft = Krafttraining, wettkampf = Wettkampf, ruhe = Ruhetag, fix = fest verankerter externer Termin (Vereins-/Mannschaftstraining). Er steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen werden darf — locker praktisch nie, Intervalle am ehesten.",
+          },
         },
-        required: ["date", "day", "title", "detail", "watchEligible"],
+        required: ["date", "day", "title", "detail", "watchEligible", "sessionTyp"],
         additionalProperties: false,
       },
     },
@@ -189,6 +203,7 @@ Regeln:
 - Bleib nah am Kontext — erfinde nichts, was ihm klar widerspricht.
 - Bestimme selbst, in welcher Trainingsphase/welchem Block der Athlet gerade steht (currentPhase) — anhand von Trainingslast/Form (TSB), den letzten Bloecken, Zielen und Wettkampf-Naehe, NICHT anhand einer starren 4-Wochen-Rotation. label kurz (z.B. 'Regenerationswoche', 'Grundlagenblock'), focus 1-2 Saetze warum.
 - Skizziere in macroOutlook grob (nur Label + Fokus, keine Tagesdetails) die 3 Wochen danach.
+- sessionTyp: setze ihn fuer JEDE Einheit ehrlich — er entscheidet spaeter, wie stark sie bei schlechten Erholungswerten zurueckgenommen werden darf. Eine als z1z2 deklarierte Einheit bleibt fast immer unangetastet; deklarierst du eine harte Einheit faelschlich als z1z2, faellt der Schutz weg. Ein fest verankerter externer Termin ist "fix", nicht "z1z2".
 - watchEligible: Regelfall true fuer JEDE selbst geplante Einheit, unabhaengig von der Trainingsart — waehle watchSport passend (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining) sind false. Die Schrittfolge fuer die Uhr erzeugst du hier NICHT — sie entsteht spaeter aus deinem 'detail'-Text. Schreib 'detail' deshalb so, dass die Struktur daraus eindeutig hervorgeht (Aufwaermen, Hauptteil mit Wiederholungen und Pausen, Auslaufen — mit Dauern oder Distanzen).`,
           cache_control: { type: "ephemeral" },
         },

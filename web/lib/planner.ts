@@ -5,6 +5,7 @@
 // richtigen Plan zeigt statt einen veralteten DB-Eintrag.
 
 import { getCocktail, hasStrengthSlot, mesocyclePhase, type Level, type MesocycleWeek, type Sport } from "./framework";
+import type { SessionTyp } from "./gating";
 
 // Watch-Felder nur gesetzt, wenn der Tag aus einer individuellen, vom Coach
 // erstellten Zeile stammt (siehe lib/plan.ts getActivePlan) — der generierte
@@ -22,6 +23,8 @@ export type PlanDay = {
   watchEligible?: boolean;
   watchStatus?: WatchDayStatus;
   watchPushError?: string | null;
+  /** Session-Typ nach 16.1 — steuert, wie stark diese Einheit gegatet wird. */
+  sessionTyp?: SessionTyp;
 };
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
@@ -55,17 +58,23 @@ export function generateWeekPlan(sport: Sport, level: Level, week: MesocycleWeek
 
     let title: string;
     let detail: string;
+    // Der Fallback-Planer kennt den Typ seines eigenen Musters exakt — hier
+    // muss nichts aus dem Titel geraten werden (16.1).
+    let sessionTyp: SessionTyp;
     switch (kind) {
       case "H":
         title = isBlockWeek ? "HIT-Einheit (Blockwoche)" : "Schwelleneinheit";
         detail = cocktail.hit;
+        sessionTyp = isBlockWeek ? "hit" : "schwelle";
         break;
       case "L":
         title = "Lockere Einheit (LIT)";
         detail = cocktail.lit;
+        sessionTyp = "z1z2";
         break;
       case "K":
         title = "Krafttraining";
+        sessionTyp = "kraft";
         detail =
           level === "einsteiger"
             ? "Eigengewicht/GPP, Bewegungsqualität vor Last"
@@ -74,9 +83,10 @@ export function generateWeekPlan(sport: Sport, level: Level, week: MesocycleWeek
       default:
         title = "Ruhetag";
         detail = "";
+        sessionTyp = "ruhe";
     }
 
-    return { date, day, title, detail, status: i === 0 ? "heute" : "geplant" };
+    return { date, day, title, detail, sessionTyp, status: i === 0 ? "heute" : "geplant" };
   });
 }
 

@@ -9,6 +9,7 @@ import type { GarminSnapshot } from "./garminMetrics";
 import { after } from "next/server";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
+import { istSessionTyp, sessionTypAusText } from "./gating";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
 import { generatePlanFromKnowledge } from "./phasePlan";
 import { generateWeekPlan, type PlanDay } from "./planner";
@@ -144,6 +145,9 @@ export async function getActivePlan(
       watchEligible: w.watchEligible,
       watchStatus: w.watchStatus as PlanDay["watchStatus"],
       watchPushError: w.watchPushError,
+      // Gespeicherter Typ gewinnt; nur fuer Zeilen aus der Zeit vor der Spalte
+      // wird er aus Titel und Detail abgeleitet (16.1).
+      sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
     }));
     return {
       plan,
@@ -544,6 +548,10 @@ async function neuplanungAusfuehren(
         // der eigentliche Push passiert danach separat (pushEligibleWorkoutsToWatch)
         // und setzt den Status erst nach echtem Erfolg um.
         watchStatus: w.watchEligible ? "pending_approval" : "none",
+        // 16.1: der Coach hat den Typ beim Planen selbst gesetzt. Faellt er aus
+        // (aeltere Antwort ohne das Feld), leiten wir ihn aus dem Text ab,
+        // statt die Gate-Matrix ohne Grundlage laufen zu lassen.
+        sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
       })),
       // Nur ab heute ersetzen: die vergangenen Tage sind die Aufzeichnung des
       // Solls und Grundlage des Soll-Ist-Vergleichs (getPlanAdherence).

@@ -17,6 +17,7 @@
 // Steuerung) und aus lib/overload.ts / lib/alerts.ts, nicht aus dem Bauch.
 
 import { tempoMitLabel } from "../analyticsShaping";
+import { tsbTrend } from "../gating";
 import type { AthleteState } from "./state";
 
 export type DecisionKind =
@@ -135,13 +136,28 @@ export function entscheideNachTraining(
   }
 
   // 2. Stark ermüdet nach einer weiteren Einheit — das gehört angesprochen.
-  if (state.load && state.load.tsb < TSB_STARK_ERMUEDET) {
+  //
+  // 16.1 VERBIETET AUSDRÜCKLICH, TSB ALLEIN ALS ÜBERLASTUNG ZU WERTEN: eine
+  // negative Form ist im Aufbau der ERWARTETE Zustand — CTL steigt nur, wenn
+  // ATL darüber liegt. Vorher stand hier eine reine Schwelle (< −30), und die
+  // ist in einer normalen Blockwoche dauerhaft erfüllt. Der Athlet bekam damit
+  // wochenlang "stark ermüdet" gemeldet, obwohl der Plan genau so gedacht war
+  // — und die Warnung nutzte sich ab, bevor sie einmal wirklich nötig war.
+  //
+  // Jetzt zählt zusätzlich die RICHTUNG über 3–5 Tage (5.1). Eine tiefe, aber
+  // stabile oder wieder steigende Form ist kein Anlass; eine tiefe UND weiter
+  // fallende sehr wohl.
+  const formTrend = tsbTrend(state.load ? [...state.tsbSeries].reverse() : []);
+  if (state.load && state.load.tsb < TSB_STARK_ERMUEDET && formTrend.richtung === "fallend") {
     return {
       kind: "ueberlastung",
       gewicht: 80,
       needsLlm: true,
       message: "",
-      fakten: [...fakten, `Form (TSB) bei ${Math.round(state.load.tsb)} — stark ermüdet`],
+      fakten: [
+        ...fakten,
+        `Form (TSB) bei ${Math.round(state.load.tsb)} und weiter fallend (${formTrend.text})`,
+      ],
     };
   }
 

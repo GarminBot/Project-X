@@ -835,6 +835,21 @@ export const healthMetrics = pgTable(
     // (siehe die bewusste Entscheidung in lib/nutrition.ts, keine Formel zu
     // erfinden).
     weightKg: real("weight_kg"),
+    // SUBJEKTIVER Stress-Score 1-10, "analog Session-RPE" (Abschnitt 5.2).
+    //
+    // BEWUSST NICHT Garmins Stress-Wert: der ist 0-100 und aus der HRV
+    // gerechnet, also weder dieselbe Skala noch dieselbe Grösse. Das
+    // Referenzdokument fuehrt ihn ausdruecklich als VIERTES, eigenstaendiges
+    // Signal — gerade WEIL "mentaler Stress nicht immer sofort auf HRV
+    // durchschlaegt". Ihn aus der HRV abzuleiten wuerde genau die
+    // Unabhaengigkeit zerstoeren, die ihn wertvoll macht.
+    //
+    // Kommt vom Athleten selbst (log_health_metric) und wirkt an zwei
+    // Stellen: als 5.2-Signal in lib/overload.ts und als GRADUIERTER
+    // Modifikator nach 16.3 in lib/gating.ts (1-3 keine Wirkung, 4-6 leichte
+    // Volumenkuerzung bei Schwelle/HIT, 7-8 deutlich, 9-10 HIT streichen —
+    // Z1/Z2 bleibt in JEDER Stufe unangetastet).
+    stressScore: integer("stress_score"),
   },
   (t) => [unique("health_metrics_user_date_source_unique").on(t.userId, t.date, t.source)],
 );
@@ -983,6 +998,17 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   // anders war. Bewusst NICHT das bestehende note-Feld, das trägt die
   // Herkunft des Plans (z.B. Dateiname).
   outcomeNote: text("outcome_note"),
+  // Welcher Session-TYP ist das (Abschnitt 16.1)? Die Gate-Matrix richtet die
+  // Staerke einer Reduktion ausdruecklich nach dem Typ statt pauschal: eine
+  // lockere Z1/Z2-Einheit wird praktisch nie wegen Form/Stress/HRV gestrichen,
+  // eine Schwelleneinheit moderat, HIT am empfindlichsten.
+  //
+  // Ohne diese Spalte muss der Typ aus dem Titel geraten werden
+  // (sessionTypAusText in lib/gating.ts) — das funktioniert fuer "6x800m" und
+  // "Ruhetag", aber nicht zuverlaessig fuer alles dazwischen. Der Coach setzt
+  // ihn deshalb bei der Planung selbst mit.
+  // "z1z2" | "schwelle" | "hit" | "kraft" | "wettkampf" | "ruhe" | "fix"
+  sessionTyp: text("session_typ"),
   // Watch-Push (lib/garminWorkouts.ts): watchEligible entscheidet der Coach
   // selbst pro Tageseinheit bei der Plan-Erstellung (lib/phasePlan.ts) — NIE
   // pauschal alles, z.B. ein fest verankertes Vereinstraining ("Fussball-

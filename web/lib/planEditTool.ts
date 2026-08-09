@@ -39,6 +39,7 @@ import {
   setPlannedWorkout,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
+import { SESSION_TYPEN, istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 
 export const PLAN_EDIT_TOOL: Anthropic.Tool = {
@@ -76,6 +77,12 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             },
             watchEligible: WATCH_ELIGIBLE_SCHEMA,
             watchSport: WATCH_SPORT_SCHEMA,
+            sessionTyp: {
+              type: "string",
+              enum: SESSION_TYPEN,
+              description:
+                "Nur bei set. Trainingstyp: z1z2 (locker), schwelle, hit, kraft, wettkampf, ruhe, fix (fester externer Termin). Steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen wird. Ohne Angabe wird er aus dem Titel geraten.",
+            },
           },
           required: ["action", "date"],
           additionalProperties: false,
@@ -97,6 +104,7 @@ type Operation = {
   watchEligible?: boolean;
   watchSport?: WatchSport;
   watchSteps?: WatchStep[];
+  sessionTyp?: SessionTyp;
 };
 export type PlanEditToolInput = { operations?: Operation[] };
 
@@ -212,6 +220,12 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         title: op.title.trim(),
         detail: op.detail.trim(),
         watchPlan: eligible ? { sport: op.watchSport!, steps } : null,
+        // 16.1: der Typ entscheidet, wie stark diese Einheit gegatet wird.
+        // Ohne Angabe aus dem Text ableiten statt null zu speichern — sonst
+        // faellt die Einheit beim Gating in den vorsichtigsten Zweig.
+        sessionTyp: istSessionTyp(op.sessionTyp)
+          ? op.sessionTyp
+          : sessionTypAusText(op.title.trim(), op.detail.trim()),
       });
       if (op.watchEligible === true && !eligible) {
         results.push(`${date}: "${op.title.trim()}" gesetzt — aber ohne watchSport, daher nicht auf die Uhr pushbar.`);

@@ -2,13 +2,13 @@
 import type { activities, healthMetrics, EngineSettings, PerformanceSettings } from "@/db/schema";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
-import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
+import { buildFrameworkContext, computeTaper, levelLabel, sportLabel } from "./framework";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
-import { detectOverload } from "./overload";
+import { detectOverload, flagWochenRueckblick } from "./overload";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
@@ -17,7 +17,14 @@ import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
 import { jetztText, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "./trainingLoad";
-import { tsbTrend } from "./gating";
+import {
+  computeTrainability,
+  gateFuerEinheit,
+  gateText,
+  sessionTypAusText,
+  tsbTrend,
+  type Zyklusphase,
+} from "./gating";
 import { volumenSprungMskPct } from "./trainingLoad";
 
 type Activity = InferSelectModel<typeof activities>;
@@ -206,6 +213,13 @@ export function kappeAmSatzende(text: string): string {
 // "unter der eigenen Norm" ueberhaupt bestimmen zu koennen. Mit den vorher
 // geladenen 14 Tagen haette das Ereignis seine eigene Vergleichsgrundlage
 // mitgezogen und waere dadurch unsichtbar geblieben.
+// Abschnitt 11 (Return to Training): ab dieser Pause gilt der Wiedereinstieg,
+// und dann darf laut 16.1 auch eine lockere Einheit zurueckgenommen werden.
+// Zwei Wochen ohne Einheit sind die uebliche Grenze, ab der die Anpassungen
+// messbar zurueckgehen — bewusst nicht kuerzer, sonst greift der Ausnahmefall
+// schon nach einem verlaengerten Wochenende.
+export const RETURN_TO_TRAINING_TAGE = 14;
+
 export const HEALTH_CONTEXT_DAYS = 60;
 
 // Der System-Prompt definiert die Coach-Persönlichkeit. Der Athletenkontext wird
@@ -296,7 +310,7 @@ Nur aus dem Athletenkontext und dem, was er sagt. Erfinde keine Trainings, Besch
 - "Erkannte Abwesenheiten" ist eine Regel, kein Rateschluss — aber sie kann falsch liegen. Nutze sie fuer Planung und Ausruestungs-Erinnerung ("Laufschuhe einpacken"), formulier sie als Rueckfrage, und behaupte nie als Tatsache, dass er verreist.
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
-Sieh in "## Ueberlastung" und "## Trainingslast", auch wenn nur nach dem Plan gefragt wurde.
+Sieh in "## Ueberlastung", "## Trainingslast" und "## Gate fuer die naechsten Einheiten", auch wenn nur nach dem Plan gefragt wurde. Der Gate-Block ist bereits fertig gerechnet — uebernimm ihn, statt selbst aus TSB, HRV und Stress abzuleiten.
 Steht unter "## Kennzahlen deiner Uhr" ein Trainingsstatus (OVERREACHING, UNPRODUCTIVE, DETRAINING) oder eine niedrige Trainingsbereitschaft, sprich das an — das ist das Urteil der Uhr aus ihren Rohdaten und wiegt schwerer als deine Schaetzung. VO2max, Wettkampfprognosen und Schwellenwerte kommen ebenfalls von dort: nutze sie, statt zu raten. Fehlt eine Kennzahl im Kontext und der Athlet fragt danach, hol sie mit get_live_garmin_data.
 - Steht dort REDUZIEREN, fuehr die Massnahme mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Nicht bloss erwaehnen.
 - FORM (TSB) IST MONITORING, KEIN GATE (Abschnitt 16.1). Negative Werte sind im Aufbau normal und erwuenscht — die Fitness steigt nur, wenn die Ermuedung zeitweise darueberliegt. Entscheidend ist die RICHTUNG ueber mehrere Tage, nicht der Absolutwert: steigende Form rechtfertigt fuer sich allein nie eine Reduktion, auch wenn sie noch negativ ist.
@@ -946,8 +960,15 @@ export function buildAthleteContext(params: {
   // Ueberlastungs-Pruefung nach Abschnitt 5 des Referenzdokuments, in Code
   // gerechnet statt dem Modell ueberlassen (siehe lib/overload.ts fuer die
   // Begruendung). Ergebnis steht als fertiges Urteil im Kontext.
+  const overloadTage = healthDays.map((h) => ({
+    date: h.date,
+    hrv: h.hrv,
+    restingHr: h.restingHr,
+    restingHrMethod: h.restingHrMethod,
+    sleepHours: h.sleepHours,
+  }));
   const overload = detectOverload({
-    days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, sleepHours: h.sleepHours })),
+    days: overloadTage,
     acwr,
     // Chronologisch (neueste zuletzt) und nur bewertete Einheiten — siehe
     // detectOverload. Ohne RPE-Angaben bleibt das Signal schlicht inaktiv.
@@ -958,7 +979,88 @@ export function buildAthleteContext(params: {
       .map((a) => a.rpe as number),
     tsbSeries: loadSeries.map((d) => d.tsb),
     weeklyVolumeJumpPct: weeklyVolumeJumpPct(activities, today, profile.performanceSettings),
+    // 5.2: viertes Signal, kommt ausschliesslich vom Athleten selbst.
+    stressWerte: healthDays.map((h) => h.stressScore),
+    // 12.2: ohne die Vorwochen ist NFOR nicht von einer normalen Blockwoche
+    // zu unterscheiden. Rueckwirkend gerechnet, siehe flagWochenRueckblick.
+    flagWochenInFolge: flagWochenRueckblick({
+      days: overloadTage,
+      dailyLoadByDate,
+      activities: einheiten,
+      today,
+    }),
   });
+
+  // ── 16.1/16.3: die Gate-Matrix auf die naechsten geplanten Einheiten ──────
+  //
+  // WARUM DAS HIER GERECHNET WIRD UND NICHT DEM MODELL UEBERLASSEN BLEIBT:
+  // dieselbe Begruendung wie bei der Ueberlastungs-Pruefung. Der Prompt nennt
+  // die Regel zwar, aber live beobachtet wurde genau der Fehler, den 16.1
+  // beschreibt — nach einer Form von -58 wurde der lockere Longrun in Frage
+  // gestellt, obwohl Z1/Z2 laut Dokument praktisch nie wegen TSB angefasst
+  // werden darf. Als fertiges Urteil pro Tag kann das Modell es uebersehen,
+  // aber nicht mehr falsch herleiten.
+  const stressHeute = healthDays.find((h) => h.stressScore != null)?.stressScore ?? null;
+  // 5.2: die Signalkombination, die laut 16.1 zusammen mit stark negativer
+  // Form ueberhaupt erst ein Gate fuer Schwelle/HIT rechtfertigt.
+  const erholungssignale =
+    overload.signals.find((s) => s.key === "hrv")?.active === true &&
+    overload.signals.find((s) => s.key === "rhr")?.active === true;
+  // Abschnitt 11: nach einer laengeren Pause gilt Wiedereinstieg — einer der
+  // zwei Trigger, die laut 16.1 auch eine lockere Einheit anfassen duerfen.
+  // Aus der Datenlage abgeleitet statt aus einem Flag, das niemand setzt.
+  const letzteEinheit = einheiten[0]?.date;
+  const pauseTage = letzteEinheit
+    ? Math.round((new Date(`${today}T00:00:00Z`).getTime() - new Date(`${letzteEinheit}T00:00:00Z`).getTime()) / 86_400_000)
+    : null;
+  const returnToTraining = pauseTage != null && pauseTage >= RETURN_TO_TRAINING_TAGE;
+  // Taper-Phase: nur dann ist TSB laut 16.1 der PRIMAERE Steuerwert.
+  const naechsterWettkampf = [...races]
+    .filter((r) => r.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const taperPhase = naechsterWettkampf
+    ? computeTaper(
+        Math.round(
+          (new Date(`${naechsterWettkampf.date}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) /
+            86_400_000,
+        ),
+        naechsterWettkampf.priority as "A" | "B" | "C",
+        profile.level,
+      ).phase
+    : "keiner";
+  const zyklusphase: Zyklusphase = taperPhase !== "keiner" ? "taper" : "aufbau";
+
+  // 16.2: Belastbarkeit als EIN Wert, phasenabhaengig gewichtet. Der
+  // Erholungsanteil kommt aus computeReadiness — genau die 0-100-Skala aus
+  // HRV, Ruhepuls, Schlaf und Body Battery, die das Dashboard schon zeigt.
+  const trainability = computeTrainability({
+    phase: zyklusphase,
+    trend,
+    erholungScore: readiness.score,
+  });
+
+  const gateTage = [...plan]
+    .filter((d) => d.date >= today)
+    .slice(0, 3)
+    .map((d) => {
+      const typ = d.sessionTyp ?? sessionTypAusText(d.title, d.detail);
+      const wirkung = gateFuerEinheit({
+        typ,
+        stress: stressHeute,
+        returnToTraining,
+        nfor: overload.nfor,
+        erholungssignale,
+        trend,
+        phase: zyklusphase,
+      });
+      const text = gateText(wirkung);
+      return `- ${d.date} "${d.title}" [${typ}]: ${text || "unveraendert lassen"}`;
+    });
+  const gateUebersicht =
+    gateTage.length > 0
+      ? `${gateTage.join("\n")}\nGrundregel: locker (z1z2) wird NUR bei Wiedereinstieg oder Overreaching-Verdacht angefasst, sonst nie.`
+      : "Keine geplanten Einheiten in den naechsten Tagen.";
+
 
   return `## Athlet
 ${[
@@ -1029,6 +1131,16 @@ ${
       // schlechter" — und genau darauf beruht die Gating-Regel aus 16.1.
       `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, ${trend.text || `Form ${latestLoad.tsb}`}${acwr != null ? `, Load Ratio ${acwr}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).`
     : "Noch zu wenig Daten."
+}${
+  // 16.2: EIN Belastbarkeitswert statt Einzelsignale, und zwar
+  // phasenabhaengig gewichtet. Im Aufbau traegt die Erholung rund 90 %, im
+  // Taper dominiert die Form — dieselben Zahlen ergeben also je nach Phase
+  // bewusst ein anderes Urteil. Das ist der Kern des Abschnitts: eine tiefe
+  // Form im Aufbau ist normal, dieselbe tiefe Form drei Tage vor dem
+  // Wettkampf ist ein Problem.
+  trainability.score != null
+    ? `\nBelastbarkeit heute: ${trainability.score}/100 (${trainability.begruendung}).`
+    : ""
 }
 ${garmin ? `
 ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
@@ -1091,6 +1203,9 @@ ${
         .map((x) => `- ${x.label}: ${x.detail}`)
         .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}`
 }
+
+## Gate fuer die naechsten Einheiten (Abschnitt 16.1/16.3)
+${gateUebersicht}
 
 ## Soll-Ist der letzten Tage
 ${
