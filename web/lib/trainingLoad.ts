@@ -23,7 +23,7 @@ export type LoadActivity = {
   rpe?: number | null;
 };
 
-export type SportBucket = "ride" | "run" | "other";
+export type SportBucket = "ride" | "run" | "swim" | "other";
 
 // Aktivitätstypen kommen aus verschiedenen Quellen und Sprachen: Strava
 // liefert sie auf Deutsch ("Lauf", "Radfahrt"), Garmin auf Englisch
@@ -32,11 +32,21 @@ export type SportBucket = "ride" | "run" | "other";
 // erkannt — bei einem Athleten mit deutscher Strava-Oberfläche landete
 // deshalb JEDE Einheit in "other" und rechnete mit dem pauschalen
 // Ersatzfaktor statt mit seinem echten Schwellenpuls.
-const RIDE_WORDS = ["bik", "cycl", "ride", "rad", "velo", "mtb", "mountain"];
+//
+// SCHWIMMEN ist neu und war die groesste Luecke: Garmin liefert
+// "lap_swimming"/"open_water_swimming", Strava "Schwimmen"/"Swim". Bisher
+// landete das in "other" — und damit wurde ein Schwimm-Tempo als Lauf-Pace
+// in min/km dargestellt, obwohl es niemand anders liest als in min/100m.
+const RIDE_WORDS = ["bik", "cycl", "ride", "rad", "velo", "mtb", "mountain", "spinning", "handcycl"];
 const RUN_WORDS = ["run", "lauf", "jog", "trail"];
+const SWIM_WORDS = ["swim", "schwimm", "pool", "open_water"];
 
 export function classifySport(type: string): SportBucket {
   const t = type.toLowerCase();
+  // Schwimmen ZUERST: "open_water_swimming" enthaelt kein Rad-/Lauf-Wort,
+  // aber die Reihenfolge macht die Absicht sichtbar und schuetzt vor
+  // kuenftigen Ergaenzungen, die sich ueberschneiden koennten.
+  if (SWIM_WORDS.some((w) => t.includes(w))) return "swim";
   if (RIDE_WORDS.some((w) => t.includes(w))) return "ride";
   if (RUN_WORDS.some((w) => t.includes(w))) return "run";
   return "other";

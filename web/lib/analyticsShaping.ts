@@ -122,6 +122,72 @@ export function formatPace(minPerKm: number): string {
   return `${m}:${s.toString().padStart(2, "0")}/km`;
 }
 
+// Schneller als das laeuft niemand ueber eine ganze Einheit. Der Weltrekord
+// ueber 1500 m liegt bei etwa 2:16/km, ein Marathon bei etwa 2:50/km — ein
+// Freizeitathlet erreicht das nie. Ein Wert darunter ist also mit Sicherheit
+// kein Laufen, egal was in der Sportart steht.
+const NIE_ZU_FUSS_MIN_PRO_KM = 3.0;
+
+/**
+ * Tempo so darstellen, wie es in der jeweiligen Sportart gelesen wird.
+ *
+ * DER FEHLER, DEN DAS BEHEBT (vom Athleten gemeldet, in Produktion belegt):
+ * Am 08.08. ging die Nachricht "55 Km/h Schnitt bei 2:40/km Pace auf dem Rad"
+ * raus. Die echte Fahrt war 20.64 km in 55 Minuten, also 22.5 km/h. Die "55"
+ * war die DAUER IN MINUTEN, und "2:40/km" war unsere gespeicherte
+ * min/km-Zahl, die fuer ein Rad niemand so liest. Beide Haelften des Satzes
+ * gehen auf unsere Darstellung zurueck, nicht auf eine Modell-Halluzination.
+ *
+ * min/km und km/h sind dieselbe physikalische Groesse in reziproken
+ * Einheiten — der Wert in der Datenbank ist also nicht falsch. Falsch war,
+ * ihn sportart-blind als Lauf-Pace zu etikettieren. Deshalb wird hier
+ * umgerechnet statt gespeicherte Werte anzufassen.
+ *
+ * Bewusst mit Plausibilitaetsgrenze statt allein ueber die Sportart: eine
+ * Radfahrt mit 28 km/h liegt in Produktion als type='other' vor (Garmin
+ * liefert "other", Strava "Sonstiges" als Rueckfall). Ueber die Sportart
+ * allein waere genau die nicht erfasst.
+ */
+export function formatTempo(minPerKm: number, type: string): string {
+  if (!Number.isFinite(minPerKm) || minPerKm <= 0) return "";
+  const bucket = classifySport(type);
+  const kmh = 60 / minPerKm;
+  if (bucket === "ride") return `${kmh.toFixed(1)} km/h`;
+  // Schwimmen wird in min pro 100 m gelesen, nie in min/km.
+  if (bucket === "swim") {
+    const proHundert = minPerKm / 10;
+    const m = Math.floor(proHundert);
+    let s = Math.round((proHundert - m) * 60);
+    let min = m;
+    if (s === 60) {
+      s = 0;
+      min += 1;
+    }
+    return `${min}:${s.toString().padStart(2, "0")}/100m`;
+  }
+  if (bucket === "run") return formatPace(minPerKm);
+  // Unbekannte Sportart: die Physik entscheidet. Zu schnell fuer Beine
+  // heisst Fahrzeug oder Rad — dann ist km/h die einzige lesbare Einheit.
+  return minPerKm < NIE_ZU_FUSS_MIN_PRO_KM ? `${kmh.toFixed(1)} km/h` : formatPace(minPerKm);
+}
+
+/**
+ * Tempo MIT passender Beschriftung, als ein Stueck.
+ *
+ * Warum zusammen und nicht getrennt: als zwei Aufrufe entschieden Beschriftung
+ * und Wert unabhaengig voneinander, und beim Testen kam prompt
+ * "Ø Tempo 28.0 km/h" heraus — die Sportart war "other", also griff die
+ * Rad-Weiche der Beschriftung nicht, waehrend der Wert ueber die
+ * Plausibilitaetsgrenze doch auf km/h umgestellt hatte. Wer den Wert
+ * ausgibt, soll die Beschriftung nicht mehr selbst waehlen muessen.
+ */
+export function tempoMitLabel(minPerKm: number, type: string, praefix = "Ø"): string {
+  const wert = formatTempo(minPerKm, type);
+  if (!wert) return "";
+  const label = wert.endsWith("km/h") ? "Geschwindigkeit" : "Tempo";
+  return `${praefix} ${label} ${wert}`;
+}
+
 function daysAgoIso(days: number, todayIso: string): string {
   const d = new Date(todayIso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() - days);

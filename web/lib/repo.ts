@@ -23,6 +23,7 @@ import type {
   CoachTurnLog,
   ProactiveRunLog,
   GarminActivityDetail,
+  StravaSegmentErgebnis,
   NutritionTargets,
   PerformanceSettings,
   WakeState,
@@ -742,6 +743,41 @@ export async function getActivitiesOhneDetail(userId: string, limit = 3) {
     )
     .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
     .limit(limit);
+}
+
+// ── Strava-Segmente pro Einheit (activities.stravaSegments) ────────────────
+//
+// Gleiches Muster wie beim Garmin-Detail: einmal holen, dann nie wieder. Die
+// Segmentzeiten einer vergangenen Einheit aendern sich nicht mehr.
+
+/** Strava-Einheiten, deren Segmente noch nie abgerufen wurden. */
+export async function getActivitiesOhneSegmente(userId: string, limit = 3) {
+  return db
+    .select()
+    .from(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        eq(activitiesTable.source, "Strava"),
+        isNotNull(activitiesTable.externalId),
+        isNull(activitiesTable.stravaSegmentsAt),
+        gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -DETAIL_LOOKBACK_DAYS)),
+      ),
+    )
+    .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
+    .limit(limit);
+}
+
+/**
+ * Segmente ablegen. Der Zeitstempel wird IMMER gesetzt — auch bei leerer
+ * Liste: "diese Einheit kreuzt keine Segmente" ist ein endgueltiges Ergebnis
+ * und darf nicht in jeden weiteren Durchlauf laufen.
+ */
+export async function setActivityStravaSegments(id: string, segmente: StravaSegmentErgebnis[] | null) {
+  await db
+    .update(activitiesTable)
+    .set({ stravaSegments: segmente, stravaSegmentsAt: new Date() })
+    .where(eq(activitiesTable.id, id));
 }
 
 // Speichert die Detailansicht einer Einheit.

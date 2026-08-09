@@ -16,7 +16,7 @@
 // Die Schwellen stammen aus Abschnitt 5 des Referenzdokuments (Adaptive
 // Steuerung) und aus lib/overload.ts / lib/alerts.ts, nicht aus dem Bauch.
 
-import { formatPace } from "../analyticsShaping";
+import { tempoMitLabel } from "../analyticsShaping";
 import type { AthleteState } from "./state";
 
 export type DecisionKind =
@@ -72,10 +72,16 @@ export function entscheideNachTraining(
   const BEMERKENSWERT_DISTANZ_FAKTOR = opts.distanzFaktor ?? 1.4;
   const TSB_STARK_ERMUEDET = opts.tsbStarkErmuedet ?? -30;
   const LANGE_PAUSE_TAGE = opts.langePauseTage ?? 7;
+  // SPORTART GEHOERT IN DIE ZEILE, und das Tempo in der Einheit dieser
+  // Sportart. Vorher stand hier nur der Titel plus zwei zeitfoermige Zahlen
+  // ("55 Min" und "2:40/km") — bei einer Radfahrt war das zweite in
+  // Wahrheit eine Geschwindigkeit, und das Modell hat daraus die vom
+  // Athleten gemeldete Verwechslung gebaut. Siehe formatTempo.
+  const tempo = activity.avgPaceMinPerKm ? tempoMitLabel(activity.avgPaceMinPerKm, activity.type) : "";
   const fakten: string[] = [
-    `${activity.title} am ${activity.date}: ${activity.distanceKm} km in ${activity.durationMin} Min` +
-      (activity.avgHr ? `, Ø Puls ${activity.avgHr}` : "") +
-      (activity.avgPaceMinPerKm ? `, Ø Pace ${formatPace(activity.avgPaceMinPerKm)}` : ""),
+    `${activity.title} (${activity.type}) am ${activity.date}: ${activity.distanceKm} km in ${activity.durationMin} Min Gesamtzeit` +
+      (activity.avgHr ? `, Ø Puls ${activity.avgHr} bpm` : "") +
+      (tempo ? `, ${tempo}` : ""),
   ];
 
   // ── Gerechnete Vergleichswerte ───────────────────────────────────────────

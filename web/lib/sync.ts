@@ -14,8 +14,8 @@ import { zustellen, zustellwege } from "./deliver";
 import type { GarminSnapshot } from "./garminMetrics";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
-import type { healthMetrics } from "@/db/schema";
-import { formatPace, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "./analyticsShaping";
+import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
+import { groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import type { PlanDay } from "./planner";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
@@ -31,6 +31,8 @@ import {
   getConnections,
   getMealsForDay,
   getMemoryEntries,
+  getActivitiesOhneSegmente,
+  setActivityStravaSegments,
   getUncoachedRecentActivities,
   markActivityCoached,
   markConnectionSynced,
@@ -48,6 +50,8 @@ import {
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
+import { fetchStravaSegments, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
+import { renderEinheitUrteil } from "./garminActivityDetail";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -99,6 +103,43 @@ export async function syncStravaForUser(userId: string): Promise<void> {
   const items = await fetchStravaActivities(accessToken, afterUnix);
   await upsertActivities(userId, items);
   await markConnectionSynced(userId, "strava");
+
+  // Segmente der neuen Einheiten nachladen — best effort. Ein Fehler hier darf
+  // den Aktivitaets-Sync NICHT mitreissen: die Einheiten sind bereits
+  // gespeichert, und ohne Segmente fehlt nur eine Zusatzinformation.
+  try {
+    await holeOffeneStravaSegmente(userId, accessToken);
+  } catch (err) {
+    console.warn(`Strava-Segmente für ${userId} nicht abrufbar:`, err);
+  }
+}
+
+/**
+ * Segmente fuer Einheiten nachladen, die noch keine haben.
+ *
+ * SEQUENZIELL und mit hartem Deckel: Stravas Leselimit ist deutlich enger als
+ * das Schreiblimit, und dieser Abruf kommt zusaetzlich zum normalen Sync. Ein
+ * Rate-Limit bricht sofort ab, statt das Kontingent fuer alle anderen
+ * Athleten leerzuraeumen.
+ */
+async function holeOffeneStravaSegmente(userId: string, accessToken: string): Promise<void> {
+  const offen = await getActivitiesOhneSegmente(userId, MAX_SEGMENT_ABRUFE_PRO_LAUF);
+  for (const a of offen) {
+    if (!a.externalId) continue;
+    try {
+      const segmente = await fetchStravaSegments(accessToken, a.externalId);
+      await setActivityStravaSegments(a.id, segmente.length ? segmente : null);
+    } catch (err) {
+      if (err instanceof StravaSegmentError && err.message.includes("Limit")) {
+        console.warn(`Strava-Segmente: Limit erreicht, Abbruch für ${userId}.`);
+        return;
+      }
+      // Einzelne Einheit abschliessen statt sie in jeden Durchlauf zu
+      // schleifen — dieselbe Regel wie beim Garmin-Detail.
+      console.warn(`Strava-Segmente für Einheit ${a.id} fehlgeschlagen:`, err);
+      await setActivityStravaSegments(a.id, null);
+    }
+  }
 }
 
 export async function syncWhoopForUser(userId: string): Promise<void> {
@@ -626,7 +667,17 @@ export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T
 // weder Pace noch Tagesform noch den Soll-Ist-Vergleich zum Plan kannte und
 // entsprechend allgemein bleiben musste.
 function describeCompletedWorkout(
-  activity: { title: string; date: string; type: string; distanceKm: number; durationMin: number; avgHr: number | null; avgPaceMinPerKm: number | null },
+  activity: {
+    title: string;
+    date: string;
+    type: string;
+    distanceKm: number;
+    durationMin: number;
+    avgHr: number | null;
+    avgPaceMinPerKm: number | null;
+    stravaSegments?: StravaSegmentErgebnis[] | null;
+    garminDetail?: GarminActivityDetail | null;
+  },
   sources: string[],
   healthDays: HealthMetric[],
   plan: PlanDay[],
@@ -645,11 +696,21 @@ function describeCompletedWorkout(
   // Zahl, an der der Coach die Intensität festmacht.
   const pace = activity.avgPaceMinPerKm ?? (activity.distanceKm > 0 && activity.durationMin > 0 ? activity.durationMin / activity.distanceKm : null);
   if (pace) {
-    // formatPace statt eigener Rechnung: die naive Variante
-    // (Math.round((pace-min)*60)) liefert bei z.B. 5.995 min/km "5:60" — genau
-    // der Fehler, der in Session 10 schon einmal auf /analytics steckte.
-    lines.push(`- Ø Pace: ${formatPace(pace)}${activity.avgPaceMinPerKm == null ? " (aus Distanz/Dauer berechnet)" : ""}`);
+    // formatTempo statt formatPace: die Einheit haengt an der Sportart.
+    // Hier entstand der vom Athleten gemeldete Fehler — fuer eine Radfahrt
+    // ging "- Ø Pace: 2:40/km" raus, obwohl 22.5 km/h gemeint waren, und das
+    // Modell machte daraus "55 Km/h Schnitt bei 2:40/km Pace" (die 55 waren
+    // die Dauer in Minuten). Siehe formatTempo in lib/analyticsShaping.ts.
+    lines.push(`- ${tempoMitLabel(pace, activity.type)}${activity.avgPaceMinPerKm == null ? " (aus Distanz/Dauer berechnet)" : ""}`);
   }
+
+  // Garmins eigenes Urteil zur Einheit (Trainingseffekt, Max-Puls, Hoehenmeter,
+  // Hitze) und die Strava-Segmente. Beides erklaert, warum eine Einheit
+  // schneller oder langsamer war, als Distanz und Dauer vermuten lassen.
+  const urteil = renderEinheitUrteil(activity.garminDetail);
+  if (urteil) lines.push(urteil);
+  const segmente = renderSegmente(activity.stravaSegments);
+  if (segmente) lines.push(segmente);
 
   const dayHealth = healthDays.find((h) => h.date === activity.date);
   if (dayHealth) {

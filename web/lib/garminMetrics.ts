@@ -625,8 +625,17 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     const status = await hole("Trainingsstatus", `/metrics-service/metrics/trainingstatus/aggregated/${date}`);
     if (status) {
       snap.vo2maxRunning = findeZahl(status, ["vo2MaxPreciseValue", "vo2MaxValue"]);
-      snap.trainingStatus = findeText(status, ["trainingStatusFeedbackPhrase", "trainingStatusKey"]);
-      snap.trainingStatusText = findeText(status, ["trainingStatusFeedbackPhrase"]);
+      // trainingStatusKey ZUERST: die Feedback-Phrase ist eine Textbaustein-
+      // Kennung mit angehaengter Variantennummer. In Produktion stand dadurch
+      // "MAINTAINING_6" als Trainingsstatus im Coach-Kontext — der Status
+      // heisst MAINTAINING, die 6 ist die Nummer des Begleittexts. Fehlt der
+      // Schluessel, wird die Phrase genommen und die Variantennummer
+      // abgeschnitten, damit der Coach nie eine Zahl mitliest, die keine
+      // Bedeutung hat.
+      const statusKey = findeText(status, ["trainingStatusKey"]);
+      const phrase = findeText(status, ["trainingStatusFeedbackPhrase"]);
+      snap.trainingStatus = statusKey ?? (phrase ? phrase.replace(/_\d+$/, "") : null);
+      snap.trainingStatusText = phrase;
       snap.acuteLoad = findeZahl(status, ["acuteTrainingLoad", "dailyTrainingLoadAcute", "acwrAcute"]);
       // acwrPercent ist NICHT das Last-Verhaeltnis: bei einem Konto stand dort
       // 29, waehrend die akute Last 503 betrug — ein ACWR von 0.29 waere
@@ -652,11 +661,16 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       snap.readinessScore = findeZahl(rEintrag, ["score"]);
       snap.readinessLevel = findeText(rEintrag, ["level"]);
       snap.readinessFeedback = findeText(rEintrag, ["feedbackLong", "feedbackShort"]);
-      snap.recoveryTimeHours = findeZahl(rEintrag, ["recoveryTime"]);
-      // recoveryTime kommt in Minuten — auf Stunden bringen, wenn es sonst absurd waere.
-      if (snap.recoveryTimeHours != null && snap.recoveryTimeHours > 48) {
-        snap.recoveryTimeHours = Math.round((snap.recoveryTimeHours / 60) * 10) / 10;
-      }
+      // recoveryTime kommt IMMER in Minuten. Die fruehere Groessen-Heuristik
+      // ("wenn > 48, dann sind es wohl Minuten") war nicht monoton und damit
+      // an der Grenze schlicht falsch: roh 48 wurde zu "48 h", roh 49 zu
+      // "0.8 h" — eine Aenderung um eine Minute kippte die Ausgabe um Faktor
+      // 60. In Produktion belegt: am 08.08. stand "1" in der Datenbank und
+      // der Coach schrieb dem Athleten "noch 1h offen", waehrend am 09.08.
+      // korrekt 33.1 h aus 1986 Minuten wurde. Ein herunterzaehlender Timer
+      // laeuft zwangslaeufig durch dieses Fenster.
+      const erholungMin = findeZahl(rEintrag, ["recoveryTime"]);
+      snap.recoveryTimeHours = erholungMin != null ? Math.round((erholungMin / 60) * 10) / 10 : null;
       pruefe("Training Readiness", rEintrag, [snap.readinessScore, snap.readinessLevel, snap.recoveryTimeHours]);
     }
 
@@ -703,7 +717,17 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     // Struktur nicht belegt ist, wird nichts gelesen — die zweistufige
     // Diagnose oben zeigt sie beim naechsten Sync.
     if (fitness) {
-      snap.fitnessAge = findeZahl(fitness, ["fitnessAge", "achievableFitnessAge"]);
+      // NUR das echte Feld, KEIN Rueckfall auf achievableFitnessAge: das ist
+      // das ERREICHBARE Alter (Garmins Zielwert bei optimalem Verhalten),
+      // nicht das aktuelle. In Produktion stand dadurch 44.99989117864718 als
+      // "Fitnessalter" im Coach-Kontext — die vielen Nachkommastellen sind
+      // schon der Hinweis, dass das ein gerechneter Zielwert ist und kein
+      // Alter. Dieselbe Regel wie beim Last-Verhaeltnis: lieber kein Wert als
+      // ein falscher.
+      const alter = findeZahl(fitness, ["fitnessAge"]);
+      // Plausibilitaetsgrenze plus Rundung — ein Fitnessalter ist eine ganze
+      // Zahl zwischen 20 und 90, alles andere ist ein anderes Feld.
+      snap.fitnessAge = alter != null && alter >= 18 && alter <= 95 ? Math.round(alter) : null;
       pruefe("Fitnessalter", fitness, [snap.fitnessAge]);
     }
 
@@ -722,11 +746,26 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     // --- Schwellenwerte: bisher musste der Athlet die selbst eintippen ---
     const lt = await hole("Laktatschwelle", "/biometric-service/biometric/latestLactateThreshold");
     if (lt) {
-      snap.lactateThresholdHr ??= findeZahl(lt, ["heartRate", "lactateThresholdHeartRate"]);
+      // Der Endpunkt antwortet mit einer LISTE. findeZahl steigt aber nur in
+      // Objekte ab (istObj schliesst Arrays aus) — der Wert war damit
+      // strukturell unerreichbar, und in Produktion steht lactateThresholdPace
+      // deshalb bei jedem Schnappschuss auf null. Deshalb hier zuerst das
+      // erste Listenelement herausziehen.
+      const ltEintrag = Array.isArray(lt) ? lt[0] : lt;
+      snap.lactateThresholdHr ??= findeZahl(ltEintrag, ["heartRate", "lactateThresholdHeartRate"]);
       // Garmin gibt die Schwellen-Geschwindigkeit in m/s; wir rechnen in min/km.
-      const speed = findeZahl(lt, ["speed", "lactateThresholdSpeed"]);
-      if (speed != null && speed > 0.5) snap.lactateThresholdPace = Math.round((1000 / speed / 60) * 100) / 100;
-      pruefe("Laktatschwelle", lt, [snap.lactateThresholdHr, snap.lactateThresholdPace]);
+      const speed = findeZahl(ltEintrag, ["speed", "lactateThresholdSpeed"]);
+      if (speed != null) {
+        const pace = 1000 / speed / 60;
+        // OBER- UND Untergrenze: bisher gab es nur `speed > 0.5`. Kaeme der
+        // Wert in km/h statt m/s (Garmin richtet sich nach der Konto-
+        // Einstellung), waere er rund 3.6-mal zu gross und ergaebe eine
+        // absurd schnelle Pace — die dann ungeprueft in die Trainingszonen
+        // gewandert waere. Eine Laufschwelle liegt zwischen 2:30 und 12:00
+        // pro Kilometer; alles ausserhalb ist eine andere Einheit.
+        snap.lactateThresholdPace = pace >= 2.5 && pace <= 12 ? Math.round(pace * 100) / 100 : null;
+      }
+      pruefe("Laktatschwelle", ltEintrag, [snap.lactateThresholdHr, snap.lactateThresholdPace]);
     }
     const ftp = await hole("FTP", "/biometric-service/biometric/latestFunctionalThresholdPower/CYCLING");
     if (ftp) {
@@ -761,7 +800,12 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
         // dem Schlaffenster rechnet und glaettet. Derselbe Endpunkt wurde
         // ohnehin schon abgerufen, das Feld nur nie gelesen.
         snap.restingHr = findeZahl(summary, ["restingHeartRate"]);
-        snap.averageStress = findeZahl(summary, ["averageStressLevel"]);
+        // NEGATIVE WERTE SIND KEINE STRESSWERTE, sondern Garmins Statuscodes
+        // (-1 = zu wenig Daten, -2 = zu viel Bewegung). Die Skala geht 0-100.
+        // Ungefiltert stuende "Stress -1/100" im Coach-Kontext und der Coach
+        // haette daraus einen aussergewoehnlich erholten Tag gelesen.
+        const stress = findeZahl(summary, ["averageStressLevel"]);
+        snap.averageStress = stress != null && stress >= 0 && stress <= 100 ? stress : null;
         const moderat = findeZahl(summary, ["moderateIntensityMinutes"]) ?? 0;
         const kraeftig = findeZahl(summary, ["vigorousIntensityMinutes"]) ?? 0;
         // Garmins eigene Zaehlweise: kraeftige Minuten zaehlen doppelt.
@@ -1026,7 +1070,7 @@ export function renderGarminSnapshot(
   // Nachricht den kompletten Prompt-Cache entwerten (Byte-Prefix-Vergleich).
   const tag: string[] = [];
   if (snap.steps != null) tag.push(`${snap.steps} Schritte`);
-  if (snap.intensityMinutes != null) tag.push(`${snap.intensityMinutes} Intensitaetsminuten`);
+  if (snap.intensityMinutes != null) tag.push(`${snap.intensityMinutes} Intensitaetsminuten (Garmin-Punkte, kraeftige zaehlen doppelt — nicht die reine Trainingsdauer)`);
   if (snap.averageStress != null) tag.push(`Stress ${snap.averageStress}`);
   // Atmung und SpO2 stehen jetzt weiter oben im stabilen Block — sie sind
   // Nachtwerte und gehoeren nicht zu den ueber den Tag wachsenden Zaehlern.
@@ -1340,7 +1384,7 @@ export function renderGarminAktuell(snap: GarminSnapshot | null): string {
   // entwerten nichts.
   const zaehler: string[] = [];
   if (snap.steps != null) zaehler.push(`${snap.steps} Schritte`);
-  if (snap.intensityMinutes != null) zaehler.push(`${snap.intensityMinutes} Intensitaetsminuten`);
+  if (snap.intensityMinutes != null) zaehler.push(`${snap.intensityMinutes} Intensitaetsminuten (Garmin-Punkte, kraeftige zaehlen doppelt — nicht die reine Trainingsdauer)`);
   if (snap.averageStress != null) zaehler.push(`Stress ${snap.averageStress}`);
   if (snap.hydrationMl != null) {
     const ziel = snap.hydrationZielMl != null ? ` von ${Math.round(snap.hydrationZielMl)}` : "";

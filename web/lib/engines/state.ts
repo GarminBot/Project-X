@@ -154,7 +154,7 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   );
 
   const sevenAgo = shiftIso(today, -7);
-  const weekMinutesBySport: Record<SportBucket, number> = { run: 0, ride: 0, other: 0 };
+  const weekMinutesBySport: Record<SportBucket, number> = { run: 0, ride: 0, swim: 0, other: 0 };
   for (const a of activities.filter((x) => x.date >= sevenAgo)) {
     const { classifySport } = await import("../trainingLoad");
     weekMinutesBySport[classifySport(a.type)] += a.durationMin;

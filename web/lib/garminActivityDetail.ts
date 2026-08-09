@@ -543,3 +543,38 @@ export function renderZonenZeile(
   const kennung = [datum, titel].filter(Boolean).join(", ");
   return `- Zonen letzte Einheit${kennung ? ` (${kennung})` : ""}: ${teile.join(", ")} Min, ${anteil}% locker`;
 }
+
+/**
+ * Garmins EIGENE Beurteilung der letzten Einheit, plus die zwei Zahlen, die
+ * ein scheinbar schlechtes Tempo erklaeren.
+ *
+ * WARUM DAS DAZUGEHOERT: Der Trainingseffekt ist Garmins Urteil ueber genau
+ * diese Einheit, gerechnet aus der Rohaufzeichnung der Uhr — dieselbe Klasse
+ * wie der Trainingsstatus, den der System-Prompt bereits ueber unsere eigene
+ * Schaetzung stellt. Er trennt ausserdem einen Intervall- von einem Dauerlauf
+ * (anaerober Anteil), was aus Distanz und Dauer allein nicht hervorgeht.
+ * Hoehenmeter und Hitze sind die haeufigsten Gruende, warum eine Einheit
+ * langsamer war als geplant — ohne sie liest der Coach ein Formtief in etwas
+ * hinein, das schlicht ein Berg bei 31 Grad war.
+ *
+ * Bewusst EINE Zeile und nur fuer die neueste Einheit: jede Zeile hier wird
+ * bei jeder Nachricht bezahlt. Runden, Kalorien und Kraftsaetze bleiben
+ * draussen — die holt das Live-Werkzeug auf Nachfrage.
+ */
+export function renderEinheitUrteil(detail: GarminActivityDetail | null | undefined): string {
+  if (!detail) return "";
+  const teile: string[] = [];
+  const te = detail.trainingseffektAerob;
+  const teAn = detail.trainingseffektAnaerob;
+  // Garmins Skala ist 1.0-5.0; 0 heisst "nicht bewertet", nicht "keine Wirkung".
+  if (te != null && te > 0) {
+    teile.push(`Trainingseffekt aerob ${te.toFixed(1)}/5`);
+    if (teAn != null && teAn > 0) teile.push(`anaerob ${teAn.toFixed(1)}/5`);
+  }
+  if (detail.maxHr != null) teile.push(`Max-Puls ${detail.maxHr} bpm`);
+  if (detail.hoehenmeter != null && detail.hoehenmeter >= 50) teile.push(`${detail.hoehenmeter} Hm`);
+  // Wetter nur, wenn es die Einheit wirklich beeinflusst hat.
+  const t = detail.wetter?.tempC;
+  if (t != null && (t >= 25 || t <= 2)) teile.push(`${t}°C`);
+  return teile.length ? `- Garmins Urteil zur letzten Einheit: ${teile.join(", ")}` : "";
+}

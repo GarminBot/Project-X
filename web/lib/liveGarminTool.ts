@@ -16,7 +16,7 @@
 // (siehe Kommentar dort).
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { formatPace } from "./analyticsShaping";
+import { formatTempo } from "./analyticsShaping";
 import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { fetchGarminSnapshot, formatBestleistung, formatDauer, syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
@@ -119,18 +119,34 @@ const istObj = (v: unknown): v is Record<string, unknown> =>
  * "meinem letzten Training", nie nach einer ID, die er gar nicht kennt.
  * Gibt bei Misserfolg den fertigen Antworttext zurueck statt zu werfen.
  */
+// Die SPORTART kommt mit zurueck: ohne sie muss jede Renderstelle raten, ob
+// ein Tempo als min/km oder als km/h zu lesen ist — genau die Verwechslung,
+// die der Athlet gemeldet hat.
 async function waehleAktivitaet(
-  sdk: { activities: { listAll: (o: { startDate: Date; endDate: Date }) => Promise<{ activityId: number | string; activityName?: string | null; startTimeLocal?: string | null }[]> } },
+  sdk: {
+    activities: {
+      listAll: (o: { startDate: Date; endDate: Date }) => Promise<
+        {
+          activityId: number | string;
+          activityName?: string | null;
+          startTimeLocal?: string | null;
+          activityType?: { typeKey?: string } | null;
+        }[]
+      >;
+    };
+  },
   input: LiveGarminToolInput,
   dateIso: string,
-): Promise<{ id: number | string; name: string } | string> {
-  if (input.activityId != null) return { id: input.activityId, name: "" };
+): Promise<{ id: number | string; name: string; typ: string } | string> {
+  // Bei ausdruecklich genannter ID kennen wir die Sportart nicht — dann
+  // entscheidet die Plausibilitaetsgrenze in formatTempo.
+  if (input.activityId != null) return { id: input.activityId, name: "", typ: "" };
   const seit = new Date(`${dateIso}T00:00:00.000Z`);
   if (!input.date) seit.setDate(seit.getDate() - 7);
   const liste = await sdk.activities.listAll({ startDate: seit, endDate: new Date(`${dateIso}T23:59:59.000Z`) });
   const treffer = input.date ? liste.find((a) => a.startTimeLocal?.slice(0, 10) === dateIso) : liste[0];
   if (!treffer) return `Keine passende Aktivität bei Garmin gefunden (${dateIso}).`;
-  return { id: treffer.activityId, name: treffer.activityName ?? "" };
+  return { id: treffer.activityId, name: treffer.activityName ?? "", typ: treffer.activityType?.typeKey ?? "" };
 }
 
 export async function executeLiveGarminTool(userId: string, input: LiveGarminToolInput): Promise<string> {
@@ -186,10 +202,15 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
           const speed = zahl(r.averageSpeed);
           const teile = [
             m != null ? (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`) : null,
-            sek != null ? `${Math.floor(sek / 60)}:${String(Math.round(sek % 60)).padStart(2, "0")}` : null,
-            // Pace nur, wo sie Sinn ergibt — bei sehr kleinen Werten (Rad in m/s
-            // ist gross, Gehen klein) waere min/km irrefuehrend.
-            speed != null && speed > 0.5 && speed < 8 ? formatPace(1000 / speed / 60) : null,
+            // "Zeit" MUSS dabeistehen. Vorher stand hier ein nacktes "10:00"
+            // direkt neben einem "6:28/km" — zwei gleich aussehende Zahlen,
+            // von denen die eine eine Dauer und die andere ein Tempo ist.
+            sek != null ? `Zeit ${Math.floor(sek / 60)}:${String(Math.round(sek % 60)).padStart(2, "0")}` : null,
+            // Garmin liefert m/s. Die Einheit der Ausgabe haengt an der
+            // Sportart, nicht an einem Zahlenband: die alte Schranke
+            // (0.5 bis 8 m/s) liess eine Radfahrt mit 22.5 km/h (6.25 m/s)
+            // als "2:40/km" durch und warf gleichzeitig schnelle Laeufer weg.
+            speed != null && speed > 0.3 ? formatTempo(1000 / speed / 60, gewaehlt.typ) : null,
             hr != null ? `${Math.round(hr)} bpm` : null,
           ].filter(Boolean);
           return `${i + 1}. ${teile.join(", ") || "keine Werte"}`;
@@ -413,7 +434,8 @@ async function activityStream(
     const elev = mittel(iElev);
     const teile = [
       hr != null ? `${Math.round(hr)} bpm` : null,
-      speed != null && speed > 0.5 && speed < 8 ? formatPace(1000 / speed / 60) : null,
+      // Einheit nach Sportart, nicht nach Zahlenband — siehe formatTempo.
+      speed != null && speed > 0.3 ? formatTempo(1000 / speed / 60, gewaehlt.typ) : null,
       elev != null ? `${Math.round(elev)} m` : null,
     ].filter(Boolean);
     zeilen.push(`${Math.round((i / werte.length) * 100)}-${Math.round(((i + teil.length) / werte.length) * 100)}%: ${teile.join(", ") || "keine Werte"}`);

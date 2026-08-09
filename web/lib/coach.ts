@@ -1,9 +1,10 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
 import type { activities, healthMetrics, EngineSettings } from "@/db/schema";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
-import { mergeDuplicateActivities } from "./analyticsShaping";
+import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, levelLabel, sportLabel } from "./framework";
-import { renderZonenZeile } from "./garminActivityDetail";
+import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
+import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
@@ -283,6 +284,8 @@ Alles rund um Sport, Gesundheit, Erholung, Ernaehrung, Ausruestung, Wettkaempfe 
 Nur aus dem Athletenkontext und dem, was er sagt. Erfinde keine Trainings, Beschwerden oder Werte; fehlt etwas, frag oder sag es.
 - Plan-Fragen NUR aus dem "## Trainingsplan"-Block, nie aus Gedaechtnis oder Dokumenten.
 - Ueberlastung und Soll-Ist sind gerechnet — sie gelten.
+- RECHNE KEINE EINHEITEN SELBST UM. Jede Zahl im Kontext hat ihre Einheit dabei: "55 Min Dauer" ist eine Zeit, "22.5 km/h" eine Geschwindigkeit, "6:03/km" ein Lauftempo, "1:45/100m" ein Schwimmtempo. Uebernimm sie genau so. Aus Distanz und Dauer eine Geschwindigkeit zu bilden ist unnoetig — sie steht schon da. Genau daraus entstand einmal "55 Km/h Schnitt" fuer eine Radfahrt, bei der die 55 die Minuten waren.
+- Beim Rad sprichst du von km/h, beim Laufen von min/km, beim Schwimmen von min/100m. Nie umgekehrt.
 - Ob eine HEUTE geplante Einheit schon stattgefunden hat, liest du an der Uhrzeit unter "## Heute" UND an den synchronisierten Aktivitaeten ab — keine passende Aktivitaet von heute heisst: sie steht noch BEVOR (Essen davor ist Fueling, nicht Regeneration). Rate nie.
 - Steht der Wert im Kontext, antworte direkt daraus — kein Werkzeug. Der Schlaf steht dort mit Phasen (Tief/REM/Leicht/Wach), Score, Atmung und SpO2; nach Phasen zu fragen ist also KEIN Grund fuer eine Live-Abfrage.
 - Fehlt etwas von heute wirklich (Body Battery, Einheit von eben, Zonen einer Einheit), hol es live bei Garmin, statt "liegt mir nicht vor" zu sagen.
@@ -311,12 +314,33 @@ Trainings- und Ernaehrungsempfehlungen, keine Diagnosen. Bei Schmerzen oder Symp
 // Im Kompaktmodus (Chat) reichen die letzten Einheiten im Detail plus
 // Wochensummen — die vollständige 200er-Liste war bei einem echten Konto
 // allein 1'385-2'202 Tokens, ohne dass der Coach die 60. Einheit je braucht.
+/**
+ * Eine Aktivitaets-Zeile fuer den Kontext — an EINER Stelle, damit die
+ * Kompakt- und die Vollansicht nicht auseinanderlaufen koennen.
+ *
+ * ZWEI DINGE, DIE VORHER FEHLTEN und zusammen den vom Athleten gemeldeten
+ * Fehler ermoeglicht haben:
+ * 1. Die SPORTART stand nicht dabei — nur ein Titel wie "Kuenten Radfahren",
+ *    aus dem das Modell raten musste.
+ * 2. Das TEMPO fehlte ganz. Aus "20.64 km, 55 Min" musste das Modell selbst
+ *    dividieren, und genau dabei ist "55 Km/h Schnitt" entstanden (die 55
+ *    war die Dauer). Jetzt steht das Tempo fertig gerechnet und in der
+ *    Einheit der Sportart da, und die Dauer ist ausdruecklich als Zeit
+ *    beschriftet.
+ */
+function aktivitaetsZeile(a: Activity, mitQuelle = false): string {
+  const teile = [`${a.distanceKm} km`, `${a.durationMin} Min Dauer`];
+  if (a.avgHr) teile.push(`Ø Puls ${a.avgHr} bpm`);
+  const tempo = a.avgPaceMinPerKm ? tempoMitLabel(a.avgPaceMinPerKm, a.type) : "";
+  if (tempo) teile.push(tempo);
+  if (mitQuelle) teile.push(`Quelle: ${a.source}`);
+  return `- ${a.date}: ${a.title} [${a.type}] (${teile.join(", ")}${describeEffort(a)}) [id ${a.id}]`;
+}
+
 function compactActivities(activities: Activity[]): string {
   if (activities.length === 0) return "Noch keine Trainings erfasst — Strava oder Garmin verbinden oder manuell eintragen.";
   const recent = activities.slice(0, 3);
-  const detail = recent
-    .map((a) => `- ${a.date}: ${a.title} (${a.distanceKm} km, ${a.durationMin} Min${a.avgHr ? `, Puls ${a.avgHr}` : ""}${describeEffort(a)}) [id ${a.id}]`)
-    .join("\n");
+  const detail = recent.map((a) => aktivitaetsZeile(a)).join("\n");
 
   // Wochensummen der letzten 3 Wochen aus ALLEN geladenen Aktivitäten —
   // gibt dem Coach den Umfangsverlauf, ohne jede Einheit einzeln zu nennen.
@@ -360,9 +384,18 @@ function compactActivities(activities: Activity[]): string {
  */
 function zonenZeile(activities: Activity[]): string {
   const treffer = activities.find((a) => a.garminDetail?.zonenMinuten?.length);
-  if (!treffer) return "";
-  const zeile = renderZonenZeile(treffer.garminDetail, treffer.title, treffer.date);
-  return zeile ? `\n${zeile}` : "";
+  const zeile = treffer ? renderZonenZeile(treffer.garminDetail, treffer.title, treffer.date) : "";
+  // Garmins eigenes Urteil zur neuesten Einheit mit Detail — auch dann, wenn
+  // keine Zonen vorliegen (Trainingseffekt gibt es auch ohne Zonenverteilung).
+  const mitDetail = activities.find((a) => a.garminDetail);
+  const urteil = mitDetail ? renderEinheitUrteil(mitDetail.garminDetail) : "";
+  // Strava-Segmente der neuesten Einheit, die welche hat: der einzige Wert,
+  // der Form ohne Streckeneinfluss zeigt (gleicher Abschnitt, gleiche
+  // Steigung, verglichen mit den eigenen frueheren Versuchen).
+  const mitSeg = activities.find((a) => a.stravaSegments?.length);
+  const segmente = mitSeg ? renderSegmente(mitSeg.stravaSegments) : "";
+  const zeilen = [zeile, urteil, segmente].filter(Boolean);
+  return zeilen.length ? `\n${zeilen.join("\n")}` : "";
 }
 
 // (Der frühere weekdayName-Helper ist entfallen: jetztText aus lib/time.ts
@@ -795,12 +828,7 @@ export function buildAthleteContext(params: {
   const acts = compact
     ? compactActivities(einheiten)
     : einheiten.length > 0
-      ? einheiten
-          .map(
-            (a) =>
-              `- ${a.date}: ${a.title} (${a.distanceKm} km, ${a.durationMin} Min, ${a.avgHr ? `Puls ${a.avgHr}, ` : ""}Quelle: ${a.source}${describeEffort(a)}) [id ${a.id}]`,
-          )
-          .join("\n")
+      ? einheiten.map((a) => aktivitaetsZeile(a, true)).join("\n")
       : "Noch keine Trainings erfasst — Strava oder Garmin verbinden oder manuell eintragen.";
 
   // Gerendert werden hoechstens 21 Tage. Die Liste selbst reicht bewusst

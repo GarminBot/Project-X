@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatPace, type ActivityLogGroup } from "@/lib/analyticsShaping";
-import { classifySport } from "@/lib/trainingLoad";
+import { formatTempo, type ActivityLogGroup } from "@/lib/analyticsShaping";
 
 const SOURCE_ICON: Record<string, string> = {
   Strava: "🟠",
@@ -29,8 +28,7 @@ function weekdayOrDate(iso: string): string {
 /** Tempo in der Einheit der Sportart — siehe components/ActivitiesPanel.tsx. */
 function tempoText(type: string, paceMinPerKm: number | null): string | null {
   if (paceMinPerKm == null || paceMinPerKm <= 0) return null;
-  if (classifySport(type) === "ride") return `${(60 / paceMinPerKm).toFixed(1)} km/h`;
-  return formatPace(paceMinPerKm);
+  return formatTempo(paceMinPerKm, type);
 }
 
 export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[] }) {

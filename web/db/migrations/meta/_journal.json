@@ -253,6 +253,13 @@
       "when": 1786216884921,
       "tag": "0035_crazy_scream",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1786289801078,
+      "tag": "0036_black_lady_ursula",
+      "breakpoints": true
     }
   ]
 }

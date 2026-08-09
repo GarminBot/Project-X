@@ -648,12 +648,55 @@ export const activities = pgTable(
     //     Einheit in jeden Durchlauf und würde das Rate-Limit für alle
     //     anderen mit aufbrauchen.
     garminDetailAt: timestamp("garmin_detail_at", { withTimezone: true }),
+    // Strava-Segmente dieser Einheit. Nach demselben Muster wie garminDetail:
+    // die Werte aendern sich nach dem Training nicht mehr, also genau EINMAL
+    // holen und ablegen statt bei jeder Frage neu. Zwei Spalten aus demselben
+    // Grund wie oben — "noch nie versucht" und "versucht, nichts bekommen"
+    // sind verschiedene Zustaende.
+    stravaSegments: jsonb("strava_segments").$type<StravaSegmentErgebnis[]>(),
+    stravaSegmentsAt: timestamp("strava_segments_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // NULL externalId (manuell erfasste Aktivitäten) kollidiert nie — Postgres
   // behandelt jedes NULL in einer Unique-Constraint als eigenständig.
   (t) => [unique("activities_user_external_unique").on(t.userId, t.externalId)],
 );
+
+// ── Strava-Segmente einer Einheit (activities.stravaSegments) ───────────────
+//
+// Ein Segment ist ein von der Strava-Gemeinschaft definierter Streckenabschnitt
+// (ein Anstieg, eine Runde, ein Sprintstueck). Nach jedem Lauf oder jeder
+// Ausfahrt vergleicht Strava automatisch, wie schnell der Athlet DIESE
+// Abschnitte im Vergleich zu seinen eigenen frueheren Versuchen war.
+//
+// Genau das ist der Wert fuer den Coach: eine Bestzeit auf einem bekannten
+// Anstieg ist ein Formsignal, das aus Gesamtdistanz und Ø-Puls nicht
+// hervorgeht — der Athlet vergleicht sich hier mit SICH SELBST auf identischer
+// Strecke, unter Ausschluss von Streckenprofil und Laenge.
+export type StravaSegmentErgebnis = {
+  name: string;
+  /** Reine Zeit auf dem Segment, in Sekunden. */
+  sekunden: number;
+  distanzM: number;
+  /** Durchschnittliche Steigung in Prozent — trennt Anstieg von Flachstueck. */
+  steigungProzent?: number;
+  hoehenmeter?: number;
+  puls?: number;
+  watt?: number;
+  /**
+   * Rang unter den EIGENEN Versuchen auf diesem Segment zum Zeitpunkt des
+   * Uploads: 1 = persoenliche Bestzeit, 2 = zweitbeste, usw.
+   *
+   * WICHTIG und bewusst so benannt: das ist eine Momentaufnahme, kein
+   * Live-Rang. Strava rechnet ihn beim Hochladen und schreibt ihn fest — ein
+   * spaeterer, schnellerer Versuch aendert diesen Wert nicht mehr rueckwirkend.
+   * Der Coach darf ihn also als "war damals die Bestzeit" lesen, nicht als
+   * "ist heute noch die Bestzeit".
+   */
+  prRang?: number;
+  /** Wie oft der Athlet dieses Segment insgesamt schon gelaufen/gefahren ist. */
+  versuche?: number;
+};
 
 // ── Detailansicht einer einzelnen Garmin-Einheit (activities.garminDetail) ──
 //

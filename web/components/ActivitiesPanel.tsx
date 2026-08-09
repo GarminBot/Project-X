@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { formatPace } from "@/lib/analyticsShaping";
+import { formatTempo } from "@/lib/analyticsShaping";
 import { classifySport } from "@/lib/trainingLoad";
 
 type Activity = {
@@ -34,8 +34,11 @@ function weekdayShort(iso: string): string {
 function tempoText(a: Activity): string | null {
   const p = a.avgPaceMinPerKm;
   if (p == null || p <= 0) return null;
-  if (classifySport(a.type) === "ride") return `${(60 / p).toFixed(1)} km/h`;
-  return formatPace(p);
+  // Jetzt ueber die gemeinsame Funktion: die eigene Rad-Weiche hier deckte
+  // Schwimmen nicht ab und liess vor allem den Fall type='other' durch — in
+  // Produktion liegt eine Radfahrt mit 28 km/h genau so vor, und die stand
+  // hier als "2:08/km".
+  return formatTempo(p, a.type);
 }
 
 // Kombiniert die "Belastung"-Grafik und die "Letzte Aktivitäten"-Liste in
