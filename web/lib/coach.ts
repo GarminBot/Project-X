@@ -3,7 +3,9 @@ import type { activities, healthMetrics, EngineSettings, PerformanceSettings } f
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, levelLabel, sportLabel } from "./framework";
+import { berechneExecution, efTrend, renderEfTrend } from "./execution";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
+import { lagerLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { renderSchlafDetail } from "./garminSleep";
@@ -355,7 +357,7 @@ function aktivitaetsZeile(a: Activity, mitQuelle = false): string {
   return `- ${a.date}: ${a.title} [${a.type}] (${teile.join(", ")}${describeEffort(a)}) [id ${a.id}]`;
 }
 
-function compactActivities(activities: Activity[]): string {
+function compactActivities(activities: Activity[], settings?: PerformanceSettings | null): string {
   if (activities.length === 0) return "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
   const recent = activities.slice(0, 3);
   const detail = recent.map((a) => aktivitaetsZeile(a)).join("\n");
@@ -382,7 +384,7 @@ function compactActivities(activities: Activity[]): string {
     .map(([w, v]) => `${w === 0 ? "diese Wo." : `-${w} Wo.`}: ${v.n}× ${v.km.toFixed(0)} km ${Math.round(v.min)} Min`)
     .join(" | ");
 
-  return `${detail}${zonenZeile(activities)}\n(Wochen: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
+  return `${detail}${zonenZeile(activities, settings)}\n(Wochen: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
 }
 
 /**
@@ -400,7 +402,7 @@ function compactActivities(activities: Activity[]): string {
  * abrufbar. In den Prompt gehoert nur, was der Coach REGELMAESSIG braucht —
  * jede Zeile hier wird bei jeder Nachricht bezahlt.
  */
-function zonenZeile(activities: Activity[]): string {
+function zonenZeile(activities: Activity[], settings?: PerformanceSettings | null): string {
   const treffer = activities.find((a) => a.garminDetail?.zonenMinuten?.length);
   const zeile = treffer ? renderZonenZeile(treffer.garminDetail, treffer.title, treffer.date) : "";
   // Garmins eigenes Urteil zur neuesten Einheit mit Detail — auch dann, wenn
@@ -412,7 +414,60 @@ function zonenZeile(activities: Activity[]): string {
   // Steigung, verglichen mit den eigenen frueheren Versuchen).
   const mitSeg = activities.find((a) => a.stravaSegments?.length);
   const segmente = mitSeg ? renderSegmente(mitSeg.stravaSegments) : "";
-  const zeilen = [zeile, urteil, segmente].filter(Boolean);
+
+  // 5.7 (Execution-Ebene): wurde die geplante Zone in der KONKRETEN Einheit
+  // getroffen? Nur fuer die neueste Einheit, und nur was eine Aussage traegt —
+  // "VI 1.03, Drift 1.2 %" bei jeder Nachricht waere Zahlensalat.
+  const neueste = activities[0];
+  const ausfuehrung = neueste
+    ? berechneExecution(
+        {
+          type: neueste.type,
+          durationMin: neueste.durationMin,
+          distanceKm: neueste.distanceKm,
+          avgHr: neueste.avgHr,
+          avgWatts: neueste.avgWatts,
+          normalizedWatts: neueste.normalizedWatts,
+          garminDetail: neueste.garminDetail ?? null,
+        },
+        settings ?? null,
+      ).hinweise
+    : [];
+
+  // Der EF-Trend ist die LONGITUDINALE Aussage (5.7): steigende aerobe
+  // Oekonomie zwischen zwei Tests. Nur lockere Einheiten, sonst bildet er nur
+  // die Verteilung der Trainingsarten ab.
+  const trend = renderEfTrend(
+    efTrend(
+      activities.map((a) => {
+        const k = berechneExecution(
+          {
+            type: a.type,
+            durationMin: a.durationMin,
+            distanceKm: a.distanceKm,
+            avgHr: a.avgHr,
+            avgWatts: a.avgWatts,
+            normalizedWatts: a.normalizedWatts,
+            garminDetail: a.garminDetail ?? null,
+          },
+          settings ?? null,
+        );
+        return {
+          date: a.date,
+          efficiencyFactor: k.efficiencyFactor,
+          efBasis: k.efBasis,
+          // "Locker" heisst hier: kein hoher Trainingseffekt und kein
+          // Intervall-Titel. Ohne Garmins Trainingseffekt faellt die Einheit
+          // vorsichtshalber raus statt hineingeraten zu werden.
+          lockereEinheit:
+            (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 &&
+            !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
+        };
+      }),
+    ),
+  );
+
+  const zeilen = [zeile, urteil, segmente, ...ausfuehrung, trend].filter(Boolean);
   return zeilen.length ? `\n${zeilen.join("\n")}` : "";
 }
 
@@ -696,7 +751,17 @@ export function buildAthleteContext(params: {
   healthDays: HealthMetric[];
   // id mitgeben, damit der Coach einen Wettkampf gezielt aendern oder loeschen
   // kann (manage_races) statt nur darueber zu reden.
-  races: { id?: string; name: string; date: string; priority: string; note?: string }[];
+  races: {
+    id?: string;
+    name: string;
+    date: string;
+    priority: string;
+    note?: string;
+    /** "wettkampf" oder "trainingslager" (Abschnitt 18). Fehlt = Wettkampf. */
+    kind?: string;
+    /** Nur beim Trainingslager: letzter Tag. */
+    endDate?: string | null;
+  }[];
   plan: PlanDay[];
   roughPlan?: PlanDay[];
   macroOutlook?: { weekOffset: number; label: string; focus: string }[];
@@ -1230,8 +1295,23 @@ ${buildFrameworkContext(
   profile.sport,
   profile.level,
   currentPhase ?? null,
-  races.map((r) => ({ id: "", name: r.name, date: r.date, priority: r.priority as "A" | "B" | "C", sport: profile.sport, note: r.note })),
+  races
+    // Ein Trainingslager ist KEIN Wettkampf: als solcher gerendert wuerde es
+    // einen Taper ausloesen, also genau das Gegenteil dessen, was 18.1
+    // verlangt (temporaer +30-50 % Volumen).
+    .filter((r) => r.kind !== "trainingslager")
+    .map((r) => ({ id: "", name: r.name, date: r.date, priority: r.priority as "A" | "B" | "C", sport: profile.sport, note: r.note })),
   today,
+  {
+    // Abschnitt 1 + 3.2: Test- und Deloadwoche. Abschnitt 18: Trainingslager.
+    // Beides sind ZEITPUNKTE, die jemand mitzaehlen muss — als Prosa im
+    // Dokument haben sie nie stattgefunden.
+    zyklus: zyklusLage(profile.memberSince, today),
+    lager: lagerLage(
+      races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
+      today,
+    ),
+  },
 )}
 
 ${ohneJetzt ? "" : jetztBlock(profile, weather, undefined, undefined, kalender)}`;

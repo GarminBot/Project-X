@@ -29,7 +29,7 @@ import {
   type AthleteProfile,
   getLatestGarminSnapshot,
 } from "./repo";
-import { todayIsoZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export type PlanPhase = { label: string; focus: string };
 export type ActivePlan = {
@@ -189,6 +189,16 @@ export function planRefreshNeed(
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
   overloadLevel?: "ok" | "beobachten" | "reduzieren",
+  /**
+   * Der Soll-Ist-Abgleich der laufenden Woche (5.5, Punkt 6).
+   *
+   * Faellt eine Einheit aus, soll die Engine den REST DER WOCHE neu planen,
+   * statt den Plan unveraendert stehen zu lassen. Vorher passierte genau das:
+   * ein ausgefallener Dienstag blieb ein ausgefallener Dienstag, die
+   * Schluesseleinheit verfiel ersatzlos, und das Wochenziel des Zyklus war
+   * still aufgegeben — ohne dass jemand es bemerkte.
+   */
+  adherence?: PlanAdherenceDay[],
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
 
@@ -205,6 +215,26 @@ export function planRefreshNeed(
     : Infinity;
   if (overloadLevel === "reduzieren" && hoursSinceLast >= 20) {
     return { needed: true, reason: "Überlastungssignale — Volumen muss zurückgeschraubt werden" };
+  }
+
+  // 5.5 Punkt 6 — Rebalancing nach einem Ausfall. Bewusst NUR in der laufenden
+  // Woche: das Dokument spricht davon, den "Rest der Woche" neu zu planen, und
+  // eine Einheit, die vor zehn Tagen ausgefallen ist, laesst sich nicht mehr
+  // nachholen. Dieselbe 20-Stunden-Sperre wie bei der Ueberlastung, damit
+  // derselbe Ausfall nicht mehrmals taeglich eine (bezahlte) Neuplanung
+  // ausloest.
+  if (adherence && hoursSinceLast >= 20) {
+    const wochenStart = shiftIsoDate(today, -6);
+    const ausgefallen = adherence.filter(
+      (a) => a.date >= wochenStart && a.date < today && (a.outcome === "ausgefallen" || a.outcome === "teilweise"),
+    );
+    if (ausgefallen.length > 0) {
+      const wann = ausgefallen.map((a) => a.day).join(", ");
+      return {
+        needed: true,
+        reason: `Einheit ausgefallen (${wann}) — Rest der Woche neu verteilen statt ersatzlos verfallen lassen`,
+      };
+    }
   }
 
   const daysLeft = daysBetweenIso(today, customCoverageUntil);

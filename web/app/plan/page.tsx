@@ -371,11 +371,11 @@ export default async function PlanPage({
             {raceError}
           </p>
         )}
-        <form action={addRaceAction} className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto]">
+        <form action={addRaceAction} className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto_auto_auto_auto_auto]">
           <input
             name="name"
             required
-            placeholder="Name des Wettkampfs"
+            placeholder="Name des Wettkampfs oder Trainingslagers"
             className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm"
           />
           <input
@@ -408,6 +408,25 @@ export default async function PlanPage({
             placeholder="Distanz, Zielzeit oder Notiz (optional)"
             className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm sm:col-span-4"
           />
+          {/* Abschnitt 18: ein Trainingslager ist derselbe Kalendermarker, hat
+              aber die umgekehrte Wirkung auf den Plan — Volumen temporaer +30-50 %
+              statt Taper, danach eine Abklingwoche. */}
+          <select
+            name="kind"
+            defaultValue="wettkampf"
+            className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm"
+            aria-label="Art des Termins"
+          >
+            <option value="wettkampf">Wettkampf</option>
+            <option value="trainingslager">Trainingslager</option>
+          </select>
+          <input
+            name="endDate"
+            type="date"
+            className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm"
+            aria-label="Enddatum (nur beim Trainingslager)"
+            title="Enddatum — nur beim Trainingslager nötig"
+          />
         </form>
         {races.length > 0 && (
           <ul className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -421,12 +440,19 @@ export default async function PlanPage({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{r.name}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${priorityStyle[r.priority]}`}>
-                        {r.priority}
-                      </span>
+                      {r.kind === "trainingslager" ? (
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                          Trainingslager
+                        </span>
+                      ) : (
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${priorityStyle[r.priority]}`}>
+                          {r.priority}
+                        </span>
+                      )}
                     </div>
                     <div className="text-sm text-zinc-600 dark:text-zinc-400">
-                      {r.date} · in {days} Tagen
+                      {r.date}
+                      {r.kind === "trainingslager" && r.endDate ? ` bis ${r.endDate}` : ""} · in {days} Tagen
                       {/* Distanz/Zielzeit — bisher gab es dafür weder ein
                           Eingabefeld noch eine Anzeige, obwohl das Feld
                           existierte und in den Coach-Kontext floss. */}

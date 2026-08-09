@@ -23,8 +23,8 @@
 
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { loadOverloadVerdict } from "@/lib/overload";
-import { getActivePlan, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
-import { getAthleteProfile, getUserIdsForPlanReview } from "@/lib/repo";
+import { getActivePlan, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
+import { getActivities, getAthleteProfile, getUserIdsForPlanReview } from "@/lib/repo";
 import { todayIsoZurich } from "@/lib/time";
 
 export const runtime = "nodejs";
@@ -68,7 +68,11 @@ export async function GET(req: Request) {
       // werden muss, hilft es nichts, wenn der Plan erst in vier Tagen
       // turnusmässig erneuert würde.
       const overload = await loadOverloadVerdict(userId, profile.performanceSettings, todayIsoZurich());
-      const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level);
+      // 5.5 Punkt 6: ein Ausfall in der laufenden Woche ist ein eigener
+      // Ausloeser — der Rest der Woche wird neu verteilt, statt die Einheit
+      // ersatzlos verfallen zu lassen.
+      const adherence = await getPlanAdherence(userId, await getActivities(userId, 60), todayIsoZurich());
+      const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level, adherence);
       checked++;
       if (!need.needed) {
         skipped.push(`${userId}: ${need.reason}`);

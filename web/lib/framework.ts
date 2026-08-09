@@ -14,6 +14,8 @@
 // Datum wechselt. Gemessen: ~1'490 Tokens pro Nachricht.
 
 
+import { testBefehl, type LagerLage as MakroLagerLage, type ZyklusLage as MakroZyklusLage } from "./zyklus";
+
 export type Sport =
   | "laufsport"
   | "radsport"
@@ -36,6 +38,10 @@ export type Race = {
   priority: RacePriority;
   sport: Sport;
   note?: string;
+  /** "wettkampf" (Vorgabe) oder "trainingslager" (Abschnitt 18). */
+  kind?: string;
+  /** Nur beim Trainingslager: letzter Tag. */
+  endDate?: string | null;
 };
 
 export const SPORTS: { id: Sport; label: string; evidenceNote?: string }[] = [
@@ -338,6 +344,13 @@ export function buildFrameworkContext(
   currentPhase: { label: string; focus: string } | null,
   races: Race[],
   today: string,
+  /**
+   * Wo im Makrozyklus der Athlet steht und ob gerade ein Trainingslager laeuft
+   * (lib/zyklus.ts). Optional, damit die vielen bestehenden Aufrufer nicht
+   * alle gleichzeitig umgestellt werden mussten — fehlt der Wert, verhaelt
+   * sich der Block wie bisher.
+   */
+  makro?: { zyklus: MakroZyklusLage | null; lager: MakroLagerLage | null },
 ): string {
   const cocktail = getCocktail(sport, level);
   const phase = currentPhase ?? mesocyclePhase(1, level);
@@ -358,6 +371,42 @@ export function buildFrameworkContext(
     raceBlock = `\nWettkampf: ${race.name} (${race.date}, Prio ${race.priority}, in ${days} Tagen). ${taper.note}`;
   }
 
+  // Abschnitt 1 + 3.2: die Test- und Deload-Woche. Sie stand bisher NUR als
+  // Prosa im Dokument und fand deshalb nie statt — niemand zaehlte die Zyklen
+  // mit. Jetzt gerechnet, und der Test ist laut 3.2 ausdruecklich Pflicht,
+  // keine Empfehlung.
+  const teile: string[] = [];
+  if (makro?.zyklus) {
+    const z = makro.zyklus;
+    if (z.testwoche) {
+      teile.push(
+        `TEST- UND DELOADWOCHE (Zyklus ${z.zyklus} ist zu Ende). Volumen auf 60-70 %, Intensitaet nur kurz antippen. ` +
+          `Plane den Test als PFLICHT-Einheit ein, nicht als Vorschlag: ${testBefehl(sport, level)} ` +
+          `Danach die Zonen aus dem Ergebnis neu setzen (update_performance_settings) und ab der Folgewoche damit arbeiten.`,
+      );
+    } else if (z.wochenBisTestwoche <= 1) {
+      teile.push(`Naechste Woche ist Test- und Deloadwoche — diese Woche nicht mehr zusaetzlich aufbauen.`);
+    }
+  }
+  if (makro?.lager) {
+    const l = makro.lager;
+    if (l.aktiv) {
+      teile.push(
+        `TRAININGSLAGER "${l.name}", Tag ${l.tagImLager} von ${l.tageGesamt}. Volumen darf 30-50 % ueber dem Vor-Lager-Niveau liegen, ` +
+          `AM/PM-Doppeleinheiten sind hier vertretbar. ABER: die Ueberwachung wird ENGER, nicht lockerer — hier ist das Overreaching-Risiko am hoechsten, ` +
+          `und der Energiebedarf steigt spuerbar (Ernaehrung aktiv ansprechen, nicht die Standardwerte weiterfuehren).`,
+      );
+    } else if (l.abklingwoche) {
+      teile.push(
+        `ABKLINGWOCHE nach dem Trainingslager: KEINE sofortige Rueckkehr zum alten Volumen. Diese Woche reduziert (wie ein leichter Taper), ` +
+          `damit die kumulierte Ermuedung verarbeitet wird, erst danach zurueck in den 3:1-Rhythmus.`,
+      );
+    } else if (l.kommend) {
+      teile.push(`Trainingslager "${l.kommend.name}" ab ${l.kommend.von} bis ${l.kommend.bis} — den Aufbau darauf ausrichten.`);
+    }
+  }
+  const makroBlock = teile.length > 0 ? `\n${teile.join("\n")}` : "";
+
   const evidenceNote = SPORTS.find((s) => s.id === sport)?.evidenceNote;
 
   return `## Framework
@@ -365,5 +414,5 @@ ${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` :
 Zonen: ${ZONE_GUIDANCE[level]}
 Cocktail: LIT ${cocktail.lit} | HIT ${cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
 ${strengthNote}80/20: ~80 % Zone 1-2, 20 % Zone 4-5. Zone 3 ermuedet wie hart, ohne den Reiz.
-Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; nach 3 Aufbauwochen Entlastung auf 60-70 %.${raceBlock}`;
+Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; nach 3 Aufbauwochen Entlastung auf 60-70 %.${raceBlock}${makroBlock}`;
 }

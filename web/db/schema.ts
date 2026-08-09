@@ -961,6 +961,23 @@ export const races = pgTable("races", {
   priority: text("priority").notNull(),
   sport: text("sport").notNull(),
   note: text("note"),
+  /**
+   * "wettkampf" (Vorgabe) oder "trainingslager" (Abschnitt 18).
+   *
+   * Ein Trainingslager ist kein Wettkampf, aber derselbe Art von Marker: ein
+   * benannter Zeitraum im Kalender, der die Planung umstellt. Deshalb hier und
+   * nicht in einer eigenen Tabelle — Formular, Werkzeug (manage_races) und
+   * Kontext-Rendering funktionieren unveraendert weiter, und es kann keine
+   * zweite Terminliste entstehen, die auseinanderlaeuft.
+   *
+   * Wirkung laut 18.1/18.2: Volumen temporaer +30-50 %, AM/PM haeufiger
+   * vertretbar, Gating ENGER statt weiter (ein Lager ist der Kontext mit dem
+   * hoechsten NFOR-Risiko), danach eine Abklingwoche statt sofortiger
+   * Rueckkehr zum alten Volumen.
+   */
+  kind: text("kind").notNull().default("wettkampf"),
+  /** Nur beim Trainingslager: letzter Tag. Beim Wettkampf null (eintaegig). */
+  endDate: text("end_date"),
 });
 
 // status: "heute" | "geplant" — reiner PLANUNGS-Zustand, gesetzt beim

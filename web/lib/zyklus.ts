@@ -1,0 +1,197 @@
+// Makrozyklus-Regeln, die im Code stehen muessen statt im Prompt:
+// Test-/Deload-Woche (Abschnitt 1 + 3.2), Trainingslager (18) und der
+// rueckwaerts geplante CTL-Zielpfad (10.3).
+//
+// WARUM NICHT NUR IM PROMPT: alle drei sind ZEITPUNKT-Entscheidungen. "Nach
+// 2-3 Zyklen kommt eine Test- und Deload-Woche" ist als Satz leicht gesagt,
+// aber sie findet nur statt, wenn jemand mitzaehlt. Genau das ist bisher
+// nicht passiert: es gab im ganzen Code keine einzige Stelle, die eine
+// Deload- oder Testwoche ausgeloest haette — das Konzept stand im Dokument
+// und wurde nie ausgefuehrt.
+
+import type { Level, Sport } from "./framework";
+import { shiftIsoDate } from "./time";
+
+/**
+ * Nach wie vielen 4-Wochen-Zyklen die Test- und Deload-Woche faellig ist.
+ * Abschnitt 1: "Nach 2-3 Zyklen (8-12 Wochen)". Drei ist die konservative
+ * Wahl — lieber eine Woche spaeter als eine zu frueh unterbrochene Progression.
+ */
+export const ZYKLEN_BIS_TESTWOCHE = 3;
+
+export type ZyklusLage = {
+  /** Wievielter 4-Wochen-Zyklus seit Beginn (1-basiert). */
+  zyklus: number;
+  /** Woche innerhalb des Zyklus, 1-4. */
+  wocheImZyklus: number;
+  /** Ist die laufende Woche die Test- und Deload-Woche (Abschnitt 1 / 3.2)? */
+  testwoche: boolean;
+  /** Wie viele Wochen noch bis zur naechsten Testwoche. 0 = jetzt. */
+  wochenBisTestwoche: number;
+};
+
+/**
+ * Wo im Makrozyklus steht der Athlet?
+ *
+ * Aus dem Anmeldedatum gerechnet, nicht aus einem Zaehler in der Datenbank —
+ * dieselbe Entscheidung wie bei currentCycleWeek (lib/plan.ts) und aus
+ * demselben Grund: `athlete_profiles.mesocycle_week` stand bei jedem Nutzer
+ * dauerhaft auf 1, weil niemand sie fortschrieb. Ein aus einem Datum
+ * abgeleiteter Wert kann nicht steckenbleiben.
+ */
+export function zyklusLage(memberSince: Date, heute: string): ZyklusLage {
+  const start = new Date(memberSince);
+  const jetzt = new Date(`${heute}T12:00:00Z`);
+  const wochen = Math.floor((jetzt.getTime() - start.getTime()) / (7 * 24 * 3600_000));
+  const sicher = Number.isFinite(wochen) && wochen >= 0 ? wochen : 0;
+
+  const zyklus = Math.floor(sicher / 4) + 1;
+  const wocheImZyklus = (sicher % 4) + 1;
+
+  // Die Testwoche liegt am ENDE des dritten Zyklus, also in Woche 12, 24, 36 …
+  const wochenSeitStart = sicher;
+  const periode = ZYKLEN_BIS_TESTWOCHE * 4;
+  const positionInPeriode = wochenSeitStart % periode;
+  const testwoche = positionInPeriode === periode - 1;
+  const wochenBisTestwoche = testwoche ? 0 : periode - 1 - positionInPeriode;
+
+  return { zyklus, wocheImZyklus, testwoche, wochenBisTestwoche };
+}
+
+/**
+ * 3.2: der sportartspezifische Test, der in der Testwoche PFLICHT ist —
+ * "keine optionale Empfehlung".
+ *
+ * Die Zuordnung stammt Zeile fuer Zeile aus der Tabelle in 3.2. Wo das
+ * Dokument zwei Varianten nennt (mit und ohne Laktatmessgeraet), steht die
+ * zugaengliche zuerst und die praezisere als Zusatz: die App weiss nicht, ob
+ * der Athlet ein Messgeraet hat, und ein Testbefehl, den er nicht ausfuehren
+ * kann, waere schlechter als gar keiner.
+ */
+export function testBefehl(sport: Sport, level: Level): string {
+  const laktatZusatz =
+    level === "elite" || level === "amateur"
+      ? " Mit Laktatmessgeraet stattdessen ein submaximaler 4-5-Stufen-Stufentest (je 4-5 Min pro Stufe) — der liefert LT1 UND LT2 statt nur einen Wert und ermuedet weniger."
+      : "";
+
+  switch (sport) {
+    case "laufsport":
+      return `20-30-Minuten-Zeitfahren als Feldtest (Daniels/VDOT-kompatibel).${laktatZusatz}`;
+    case "radsport":
+      return `Rampentest (stufenweise Steigerung bis Abbruch) statt des klassischen 20-Minuten-FTP-Tests — zeiteffizienter und leichter durchzuhalten.${laktatZusatz}`;
+    case "mtb":
+      return `Rampentest wie im Strassenradsport, ZUSAETZLICH der Segment-Trend auf einer bekannten Strecke — ein reiner Rampentest bildet Renn-Gelaende nicht ab.${laktatZusatz}`;
+    case "triathlon":
+      return `Alle drei Disziplinen GETRENNT testen, nie kombiniert: Schwimmen per CSS-Test (2x400 m oder 2x200 m Zeitfahren), Rad per Rampentest, Laufen per 20-30-Minuten-Zeitfahren. Die Disziplinen haben unabhaengige limitierende Faktoren.${laktatZusatz}`;
+    case "hyrox":
+    case "fitness":
+      return "Standardisierter Kraft-Retest (dieselben Uebungen, dieselbe Ausfuehrung wie beim letzten Mal) plus eine Ausdauer-Referenz ueber eine feste Distanz.";
+    case "fussball":
+      return "Yo-Yo Intermittent Recovery Test oder ein 20-30-Minuten-Zeitfahren als aerobe Referenz, plus Sprint- und Beweglichkeitscheck.";
+    case "mx":
+    case "ski":
+      return "Aerobe Referenz ueber eine feste Strecke (20-30 Minuten) plus ein standardisierter Kraft-/Stabilitaets-Retest.";
+    default:
+      return "20-30-Minuten-Zeitfahren als aerobe Referenz auf einer festen Strecke.";
+  }
+}
+
+export type LagerLage =
+  | { aktiv: false; kommend: { name: string; von: string; bis: string } | null; abklingwoche: boolean }
+  | { aktiv: true; name: string; von: string; bis: string; tagImLager: number; tageGesamt: number };
+
+/**
+ * 18.2: laeuft gerade ein Trainingslager, steht eines an, oder ist gerade die
+ * Abklingwoche danach?
+ *
+ * Die Abklingwoche ist ausdruecklicher Teil der Regel ("keine sofortige
+ * Rueckkehr zum alten Volumen") und genau die Stelle, an der ein Athlet ohne
+ * Steuerung in die Ueberlastung laeuft: nach zwei Wochen mit +40 % Volumen
+ * fuehlt er sich stark und macht direkt weiter.
+ */
+export function lagerLage(
+  eintraege: { name: string; date: string; endDate: string | null; kind: string }[],
+  heute: string,
+): LagerLage {
+  const lager = eintraege.filter((e) => e.kind === "trainingslager");
+
+  for (const l of lager) {
+    const bis = l.endDate ?? l.date;
+    if (l.date <= heute && heute <= bis) {
+      const tag = Math.round(
+        (new Date(`${heute}T00:00:00Z`).getTime() - new Date(`${l.date}T00:00:00Z`).getTime()) / 86_400_000,
+      );
+      const gesamt = Math.round(
+        (new Date(`${bis}T00:00:00Z`).getTime() - new Date(`${l.date}T00:00:00Z`).getTime()) / 86_400_000,
+      );
+      return { aktiv: true, name: l.name, von: l.date, bis, tagImLager: tag + 1, tageGesamt: gesamt + 1 };
+    }
+  }
+
+  // Abklingwoche: das Lager endete innerhalb der letzten 7 Tage.
+  const vorWoche = shiftIsoDate(heute, -7);
+  const abklingwoche = lager.some((l) => {
+    const bis = l.endDate ?? l.date;
+    return bis >= vorWoche && bis < heute;
+  });
+
+  const kommend = lager
+    .filter((l) => l.date > heute)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((l) => ({ name: l.name, von: l.date, bis: l.endDate ?? l.date }))[0];
+
+  return { aktiv: false, kommend: kommend ?? null, abklingwoche };
+}
+
+/**
+ * 10.3: der rueckwaerts vom Renndatum geplante CTL-Zielpfad.
+ *
+ * Statt "steigere das Volumen um 10 % pro Woche und schau, wo du landest"
+ * rechnet das Dokument von hinten: welche Fitness soll am Wettkampftag stehen,
+ * und welcher Aufbau pro Woche fuehrt dorthin?
+ *
+ * Die Ramp-Rate ist die Kontrollgroesse. 3-5 CTL-Punkte pro Woche gelten als
+ * nachhaltig, ueber 7 steigt das Verletzungsrisiko deutlich — deshalb wird ein
+ * zu steiler Pfad nicht stillschweigend gerechnet, sondern ausdruecklich als
+ * unrealistisch gemeldet. Ein Zielwert, der nur auf dem Papier funktioniert,
+ * waere schlimmer als keiner.
+ */
+export const CTL_RAMP_NACHHALTIG = 5;
+export const CTL_RAMP_MAX = 7;
+
+export function ctlZielpfad(
+  ctlHeute: number,
+  ctlZiel: number,
+  heute: string,
+  renntag: string,
+): { wochen: number; proWoche: number; machbar: boolean; hinweis: string } | null {
+  const tage = Math.round(
+    (new Date(`${renntag}T00:00:00Z`).getTime() - new Date(`${heute}T00:00:00Z`).getTime()) / 86_400_000,
+  );
+  if (tage <= 7) return null;
+
+  // Die letzten zwei Wochen sind Taper — dort steigt die Fitness nicht mehr,
+  // sie wird nur noch frisch gemacht (Abschnitt 7). Der Aufbau muss also
+  // vorher fertig sein, sonst rechnet der Pfad mit Wochen, die es nicht gibt.
+  const aufbauWochen = Math.max(1, Math.floor(tage / 7) - 2);
+  const proWoche = Math.round(((ctlZiel - ctlHeute) / aufbauWochen) * 10) / 10;
+
+  if (proWoche <= 0) {
+    return {
+      wochen: aufbauWochen,
+      proWoche,
+      machbar: true,
+      hinweis: `Die Zielfitness ist bereits erreicht — bis zum Wettkampf geht es ums Halten und Frischwerden, nicht ums Aufbauen.`,
+    };
+  }
+  const machbar = proWoche <= CTL_RAMP_MAX;
+  return {
+    wochen: aufbauWochen,
+    proWoche,
+    machbar,
+    hinweis: machbar
+      ? `${aufbauWochen} Aufbauwochen bis zum Taper, dafuer ${proWoche} CTL-Punkte pro Woche` +
+        (proWoche > CTL_RAMP_NACHHALTIG ? " — das ist am oberen Rand, die Erholungswerte eng im Blick behalten." : ".")
+      : `Der Zielwert braeuchte ${proWoche} CTL-Punkte pro Woche. Ueber ${CTL_RAMP_MAX} steigt das Verletzungsrisiko deutlich — entweder das Ziel senken oder ehrlich sagen, dass die Zeit nicht reicht.`,
+  };
+}

@@ -1287,6 +1287,8 @@ export async function getRaces(userId: string): Promise<Race[]> {
       priority: r.priority as RacePriority,
       sport: r.sport as Sport,
       note: r.note ?? undefined,
+      kind: r.kind,
+      endDate: r.endDate,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

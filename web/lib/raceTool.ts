@@ -26,12 +26,14 @@ export type RaceToolInput = {
   priority?: RacePriority;
   sport?: Sport;
   note?: string;
+  kind?: "wettkampf" | "trainingslager";
+  endDate?: string;
 };
 
 export const RACE_TOOL: Anthropic.Tool = {
   name: "manage_races",
   description:
-    "Wettkampf oder Rennen in den Saisonkalender eintragen, aendern, loeschen (steuert Tapering).",
+    "Wettkampf/Rennen (steuert Tapering) ODER Trainingslager (steuert Volumen) in den Saisonkalender eintragen, aendern, loeschen.",
   input_schema: {
     type: "object",
     properties: {
@@ -42,6 +44,13 @@ export const RACE_TOOL: Anthropic.Tool = {
       priority: { type: "string", enum: ["A", "B", "C"], description: "A = Saisonhöhepunkt, B = wichtig, C = Trainingswettkampf." },
       sport: { type: "string", enum: SPORTS.map((s) => s.id), description: "Sportart des Wettkampfs. Ohne Angabe die Hauptsportart des Athleten." },
       note: { type: "string", description: "Optional: Distanz, Zielzeit, Ort oder sonstiger Hinweis." },
+      kind: {
+        type: "string",
+        enum: ["wettkampf", "trainingslager"],
+        description:
+          "Ohne Angabe Wettkampf. 'trainingslager' fuer eine Trainingswoche/-reise: dort steigt das Volumen temporaer um 30-50 Prozent statt zu tapern, danach folgt eine Abklingwoche. Braucht endDate.",
+      },
+      endDate: { type: "string", description: "Nur beim Trainingslager: letzter Tag, YYYY-MM-DD." },
     },
     required: ["action"],
     additionalProperties: false,
@@ -88,18 +97,39 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
 
   // Sportart nur nachschlagen, wenn das Werkzeug wirklich läuft — günstiger,
   // als sie durch den gesamten Dispatch zu reichen.
+  const istLager = input.kind === "trainingslager";
+  // Ein Lager ohne Enddatum waere ein eintaegiges Lager — fast sicher ein
+  // Versehen, und die Volumenregel aus 18.1 haette dann keinen Zeitraum, auf
+  // den sie wirken koennte.
+  if (istLager && !input.endDate) {
+    return "Fuer ein Trainingslager brauche ich auch das Enddatum (endDate, YYYY-MM-DD) — sonst weiss ich nicht, ueber welchen Zeitraum das Volumen hoeher liegen soll.";
+  }
+  if (input.endDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.endDate)) {
+    return `"${input.endDate}" ist kein gültiges Enddatum. Erwartet wird YYYY-MM-DD.`;
+  }
+  if (input.endDate && input.endDate < input.date) {
+    return "Das Enddatum liegt vor dem Startdatum — bitte nochmal prüfen.";
+  }
+
   const sport = input.sport ?? (await getAthleteProfile(userId)).sport;
   await addRace(userId, {
     name: input.name,
     date: input.date,
-    priority: input.priority ?? "B",
+    // Ein Lager hat keine Wettkampf-Prioritaet; "C" ist der Wert, der KEINEN
+    // Taper ausloest (lib/framework.ts computeTaper) — genau richtig, und die
+    // eigentliche Wirkung kommt ohnehin ueber kind.
+    priority: istLager ? "C" : (input.priority ?? "B"),
     sport,
     note: input.note,
+    kind: istLager ? "trainingslager" : "wettkampf",
+    endDate: input.endDate ?? null,
   });
   revalidatePath("/plan");
-  deferPlanRegeneration(userId, `Wettkampf "${input.name}" eingetragen`, true);
-  return (
-    `"${input.name}" am ${input.date} als ${input.priority ?? "B"}-Wettkampf eingetragen. ` +
-    "Der Plan wird im Hintergrund darauf ausgerichtet (Tapering, Blockstruktur)."
-  );
+  deferPlanRegeneration(userId, `${istLager ? "Trainingslager" : "Wettkampf"} "${input.name}" eingetragen`, true);
+  return istLager
+    ? `Trainingslager "${input.name}" vom ${input.date} bis ${input.endDate} eingetragen. ` +
+        "Im Lager darf das Volumen 30-50 % ueber dem bisherigen Niveau liegen, danach folgt eine Abklingwoche. " +
+        "Die Erholungswerte schaue ich dort ENGER an als sonst, nicht lockerer."
+    : `"${input.name}" am ${input.date} als ${input.priority ?? "B"}-Wettkampf eingetragen. ` +
+        "Der Plan wird im Hintergrund darauf ausgerichtet (Tapering, Blockstruktur).";
 }

@@ -15,6 +15,7 @@
 // Tag ungefragt bekommt.
 
 import type { GarminSnapshot } from "./garminMetrics";
+import { gateFuerEinheit, gateText, sessionTypAusText, tsbTrend } from "./gating";
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
@@ -58,6 +59,7 @@ So baust du sie:
 
 Regeln:
 - Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich den Longrun vorziehen?"). Frag mit, ob er die Laufschuhe dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
+- Unter [zahlen] stehen "Tagesstatus" (GRUEN/GELB/ROT) und "Empfehlung fuer heute" — beides ist bereits fertig gerechnet. Uebernimm die Aussage, aber in Alltagssprache: sag nicht "Status GELB", sondern was es fuer ihn heisst. Steht dort ein Downgrade, sprich es an und biete es an, statt es zu verordnen.
 - Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Steht dort REDUZIEREN, oder faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
 - Eine lockere Grundlageneinheit — auch ein langer Longrun — nimmst du NIE allein wegen der Form zurueck (Abschnitt 16.1). Negative Form ist im Aufbau der Normalfall; entscheidend ist die Richtung ueber mehrere Tage, und die steht im Trainingslast-Block.
 - Wiederhol nicht, was du ihm gestern nach dem Training schon geschrieben hast (steht unten unter "Zuletzt von dir"). Gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
@@ -258,6 +260,51 @@ export async function sendMorningBriefing(
     }
     const heutePlan = engineState.plan.find((p) => p.date === engineState.today);
     if (heutePlan) zeilen.push(`Heute laut Plan: ${heutePlan.title} — ${heutePlan.detail}`);
+
+    // 5.8: AMPELSTATUS UND DOWNGRADE-HINWEIS, gerechnet statt hergeleitet.
+    //
+    // Das Dokument verlangt fuer die Morgennachricht ausdruecklich einen
+    // "Kurzstatus (Ampel-Logik: gruen/gelb/rot)" plus "ggf. Downgrade-Hinweis
+    // fuer die heutige Einheit". Beides stand bisher nirgends — das Modell
+    // musste es aus Einzelwerten selbst ableiten, und genau dabei ist es
+    // nachweislich in die 16.1-Falle gelaufen (lockere Einheit wegen der Form
+    // in Frage gestellt).
+    const ampel =
+      engineState.overload.level === "reduzieren"
+        ? "ROT"
+        : engineState.overload.level === "beobachten"
+          ? "GELB"
+          : "GRUEN";
+    zeilen.push(
+      `Tagesstatus: ${ampel}` +
+        (engineState.overload.level !== "ok" && engineState.overload.action
+          ? ` — ${engineState.overload.action}`
+          : ""),
+    );
+    // Die Gate-Wirkung fuer GENAU die heutige Einheit. Sie beruecksichtigt den
+    // Session-Typ (16.1) und den Stress-Score (16.3) und ist damit die
+    // Antwort auf "soll ich heute pushen oder zuruecknehmen" — die Frage, die
+    // laut 5.8 vor dem Trainingsfenster beantwortet sein muss.
+    if (heutePlan) {
+      const typ = heutePlan.sessionTyp ?? sessionTypAusText(heutePlan.title, heutePlan.detail);
+      const wirkung = gateFuerEinheit({
+        typ,
+        stress: engineState.healthDays.find((h) => h.stressScore != null)?.stressScore ?? null,
+        returnToTraining: false,
+        nfor: engineState.overload.nfor,
+        erholungssignale:
+          engineState.overload.signals.find((s) => s.key === "hrv")?.active === true &&
+          engineState.overload.signals.find((s) => s.key === "rhr")?.active === true,
+        trend: tsbTrend([...engineState.tsbSeries].reverse()),
+        phase: "aufbau",
+      });
+      const text = gateText(wirkung);
+      zeilen.push(
+        text
+          ? `Empfehlung fuer heute (${typ}): ${text}`
+          : `Empfehlung fuer heute (${typ}): wie geplant durchziehen.`,
+      );
+    }
     if (zeilen.length > 0) {
       befunde = `${befunde ? `${befunde}\n\n` : ""}[zahlen]\n${zeilen.map((z) => `- ${z}`).join("\n")}`;
     }

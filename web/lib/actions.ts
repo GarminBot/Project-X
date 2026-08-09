@@ -508,14 +508,34 @@ export async function addRaceAction(formData: FormData) {
   const rawPriority = String(formData.get("priority") ?? "B");
   const priority = (["A", "B", "C"] as const).find((p) => p === rawPriority) ?? "B";
   const note = String(formData.get("note") ?? "").trim();
+  // Abschnitt 18: ein Trainingslager ist derselbe Art von Kalendermarker wie
+  // ein Wettkampf, hat aber die umgekehrte Wirkung — Volumen hoch statt Taper.
+  const istLager = String(formData.get("kind") ?? "") === "trainingslager";
+  const endDate = String(formData.get("endDate") ?? "").trim();
   if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     redirect("/plan?raceError=" + encodeURIComponent("Name und Datum werden gebraucht."));
   }
+  if (istLager && !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    redirect("/plan?raceError=" + encodeURIComponent("Fuer ein Trainingslager brauche ich auch das Enddatum."));
+  }
+  if (istLager && endDate < date) {
+    redirect("/plan?raceError=" + encodeURIComponent("Das Enddatum liegt vor dem Startdatum."));
+  }
   const profile = await getAthleteProfile(user.sub);
-  await addRace(user.sub, { name, date, priority, sport: profile.sport, note: note || undefined });
+  await addRace(user.sub, {
+    name,
+    date,
+    // "C" loest keinen Taper aus (computeTaper) — richtig fuer ein Lager, dort
+    // steuert kind die Wirkung.
+    priority: istLager ? "C" : priority,
+    sport: profile.sport,
+    note: note || undefined,
+    kind: istLager ? "trainingslager" : "wettkampf",
+    endDate: istLager ? endDate : null,
+  });
   // Ein neuer Wettkampf verschiebt Blockstruktur und Tapering — der Plan muss
   // sich daran ausrichten, sonst steht der Termin nur dekorativ im Kalender.
-  deferPlanRegeneration(user.sub, `Wettkampf "${name}" eingetragen`, true);
+  deferPlanRegeneration(user.sub, `${istLager ? "Trainingslager" : "Wettkampf"} "${name}" eingetragen`, true);
   revalidatePath("/plan");
 }
 
