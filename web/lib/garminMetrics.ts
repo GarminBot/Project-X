@@ -1092,7 +1092,7 @@ export function renderGarminSnapshot(
   // geht — und damit ein undatierter Block, den es beliebig einordnen kann.
   // Lieber gar keine Klammer als eine mit Unsinn darin.
   const wann = typeof snap.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(snap.date) ? ` (${snap.date})` : "";
-  return `## Garmin-Kennzahlen${wann}\n${zeilen.join("\n")}`;
+  return `## Kennzahlen deiner Uhr${wann}\n${zeilen.join("\n")}`;
 }
 
 // --- Sync-Anbindung -------------------------------------------------------

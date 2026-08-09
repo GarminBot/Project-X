@@ -99,8 +99,18 @@ export function adaptiveControlSection(): string {
 // allgemeinem Wissen genommen. Genau das soll dieses Projekt vermeiden.
 // Beide Aufrufer sind selten (pro Essensfoto bzw. einmal täglich), die
 // zusätzlichen Tokens fallen dort nicht ins Gewicht.
+//
+// NUMMERN GEPRUEFT GEGEN DIE UEBERARBEITETE FASSSUNG (2026-08-09): sie haben
+// sich verschoben. Frueher war 12 = Wettkampf-Fueling, 13 = Peri-Workout,
+// 14 = Hydration + Overreaching. Jetzt ist 12 = "Overreaching vs.
+// Uebertrainingssyndrom" (kein Ernaehrungsthema), 13 = Wettkampf-Fueling,
+// 14 = Peri-Workout UND Hydration/Elektrolyte zusammen. Die alte Liste
+// [6, 12, 13, 14] haette dem Ernaehrungs-Prompt also den
+// Uebertrainings-Abschnitt untergeschoben und gleichzeitig nichts verloren
+// gemeldet — genau die Sorte stiller Fehler, die eine Umnummerierung
+// erzeugt. Bei jeder weiteren Ueberarbeitung des Dokuments hier nachsehen.
 export function nutritionSections(): string {
-  return [6, 12, 13, 14]
+  return [6, 13, 14]
     .map((n) => frameworkSection(n)?.inhalt)
     .filter(Boolean)
     .join("\n\n");

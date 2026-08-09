@@ -91,6 +91,79 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
   return hours * FALLBACK_INTENSITY_FACTOR * FALLBACK_INTENSITY_FACTOR * 100;
 }
 
+// ── Abschnitt 16.4: zwei Lastdimensionen statt einer ────────────────────────
+//
+// Das Dokument: "Eine reine HF-/Power-/Zonen-basierte Load-Berechnung
+// behandelt 1h Zone 2 Rad und 1h Zone 2 Lauf GLEICH – das ist metabolisch
+// naeherungsweise korrekt, muskuloskelettal aber falsch."
+//
+// Begruendung dort: Laufen ist Stossbelastung mit hohem exzentrischem Anteil
+// (Aufprallkraefte das 2-3-Fache des Koerpergewichts), Radfahren ueberwiegend
+// konzentrisch und nicht-gewichttragend; Muskelschaedigungs-Marker (CK) sind
+// nach vergleichbarer Radbelastung deutlich niedriger.
+//
+// Die Folge fuer uns steht woertlich im Dokument: der Volumensprung-Trigger
+// des Injury-Risk-Flags (5.4) "sollte nach muskuloskelettaler Last, nicht
+// nach Gesamtstunden berechnet werden, sonst wird eine Woche mit viel
+// Rad-Ergaenzung faelschlich als Risiko geflaggt".
+//
+// KONFIGURIERBAR, nicht hart codiert — auch das steht ausdruecklich so da
+// ("Richtwert, keine exakt validierte Konstante – fuer die App als
+// konfigurierbarer Parameter anlegen"). Deshalb ein Standardwert hier und ein
+// optionaler Parameter am Aufruf; die Engine-Einstellungen auf /admin koennen
+// ihn ueberschreiben.
+
+/** Mitte des im Dokument genannten Bandes von 50-70 %. */
+export const MSK_FAKTOR_RAD_STANDARD = 0.6;
+
+/**
+ * Muskuloskelettales Gewicht je Sportart.
+ *
+ * Schwimmen ist wie Rad nicht-gewichttragend und noch stossaermer; Kraft
+ * bleibt bei 1.0, weil die Belastung dort gerade die strukturelle ist.
+ */
+export function mskFaktor(sport: SportBucket, radFaktor = MSK_FAKTOR_RAD_STANDARD): number {
+  if (sport === "ride") return radFaktor;
+  if (sport === "swim") return radFaktor * 0.7;
+  return 1;
+}
+
+/**
+ * Dieselbe Einheit, muskuloskelettal gewichtet.
+ *
+ * Die metabolische Last (activityLoad) bleibt unveraendert — CTL/ATL/TSB
+ * rechnen weiter damit, denn dort ist die zonenbasierte Gleichbehandlung laut
+ * Dokument naeherungsweise korrekt. Diese zweite Zahl ist ausschliesslich
+ * fuer den Volumensprung und fuer die Frage "vertragen die Beine das".
+ */
+export function activityLoadMsk(
+  activity: LoadActivity,
+  settings: PerformanceSettings | null | undefined,
+  radFaktor = MSK_FAKTOR_RAD_STANDARD,
+): number {
+  return activityLoad(activity, settings) * mskFaktor(classifySport(activity.type), radFaktor);
+}
+
+/**
+ * Volumensprung zwischen zwei Wochen — nach muskuloskelettaler Last (5.4/16.4).
+ *
+ * `diese` und `vorige` sind die Einheiten der jeweiligen Woche. Gibt den
+ * Sprung in Prozent zurueck, oder null wenn die Vorwoche leer war (dann ist
+ * ein Prozentsprung nicht definiert — ein Wiedereinstieg ist kein Risiko im
+ * Sinne von 5.4, dafuer ist Abschnitt 11 zustaendig).
+ */
+export function volumenSprungMskPct(
+  diese: LoadActivity[],
+  vorige: LoadActivity[],
+  settings: PerformanceSettings | null | undefined,
+  radFaktor = MSK_FAKTOR_RAD_STANDARD,
+): number | null {
+  const summe = (list: LoadActivity[]) => list.reduce((s, a) => s + activityLoadMsk(a, settings, radFaktor), 0);
+  const v = summe(vorige);
+  if (v <= 0) return null;
+  return ((summe(diese) - v) / v) * 100;
+}
+
 export type DayLoad = { date: string; load: number; ctl: number; atl: number; tsb: number };
 
 // EWMA-Zeitkonstanten wie bei TrainingPeaks: 42 Tage für CTL ("Fitness"),

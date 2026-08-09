@@ -153,5 +153,5 @@ export function renderSegmente(segmente: StravaSegmentErgebnis[] | null | undefi
   });
   // Die Einordnung des Rangs MUSS dabeistehen: er ist eine Momentaufnahme vom
   // Upload-Zeitpunkt, kein Live-Rang (siehe StravaSegmentErgebnis in schema.ts).
-  return `- Strava-Segmente: ${teile.join(" | ")} (Rang jeweils gegen die eigenen früheren Versuche, Stand Upload)`;
+  return `- Segment-Vergleiche (gleiche Abschnitte wie frueher): ${teile.join(" | ")} (Rang jeweils gegen die eigenen früheren Versuche, Stand Upload)`;
 }

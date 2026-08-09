@@ -58,8 +58,10 @@ So baust du sie:
 
 Regeln:
 - Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich den Longrun vorziehen?"). Frag mit, ob er die Laufschuhe dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
-- Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Steht dort REDUZIEREN oder ist die Form (TSB) unter -30, empfiehlst du die geplante harte Einheit NICHT stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
+- Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Steht dort REDUZIEREN, oder faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
+- Eine lockere Grundlageneinheit — auch ein langer Longrun — nimmst du NIE allein wegen der Form zurueck (Abschnitt 16.1). Negative Form ist im Aufbau der Normalfall; entscheidend ist die Richtung ueber mehrere Tage, und die steht im Trainingslast-Block.
 - Wiederhol nicht, was du ihm gestern nach dem Training schon geschrieben hast (steht unten unter "Zuletzt von dir"). Gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
+- Nenne NIE eine Geraetemarke (Abschnitt 5.6). Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten" — nie den Herstellernamen, egal woher die Daten stammen.
 - Nenn hoechstens zwei Zahlen, und Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
 - Kein Markdown, keine Aufzaehlungszeichen, keine Ueberschriften — das laeuft im Messenger.
 - Schreib wie ein Mensch, der ihn kennt — aber in korrektem Deutsch: richtige Gross- und Kleinschreibung ("Guten Morgen", nicht "guten morgen"), Schweizer Rechtschreibung (ss statt ß). Locker im Ton heisst nicht schlampig in der Form.
@@ -225,7 +227,7 @@ export async function sendMorningBriefing(
         `Schlaf ${heute.sleepHours} h` +
           (norm ? ` (seine Norm ${norm.toFixed(1)} h)` : "") +
           (heute.sleepStatus && /TENTATIVE/i.test(heute.sleepStatus)
-            ? ` — Garmin meldet den Wert noch als vorlaeufig (${heute.sleepStatus}), er kann sich noch nach oben korrigieren. Sag das dazu, statt ihn als endgueltig zu behandeln.`
+            ? ` — die Uhr meldet den Wert noch als vorlaeufig (${heute.sleepStatus}), er kann sich noch nach oben korrigieren. Sag das dazu, statt ihn als endgueltig zu behandeln.`
             : ""),
       );
     }

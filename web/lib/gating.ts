@@ -1,0 +1,333 @@
+// Abschnitt 16 des Referenzdokuments: "Engine-Korrekturen".
+//
+// Das Dokument benennt hier ausdrücklich drei Fehler unserer Engine und
+// nennt für alle drei dieselbe Denkrichtung: **differenzieren statt pauschal
+// gaten**. Diese Datei ist die Umsetzung — reine Funktionen, ohne Datenbank
+// und ohne Modell, damit sie einzeln prüfbar sind.
+//
+// 16.1  Gate-Stärke richtet sich nach dem SESSION-TYP, nicht nach einem
+//       globalen TSB-Schwellenwert. Wörtlich: "Z1/Z2-Einheiten dürfen nur
+//       durch die in Abschnitt 11 (Return-to-Training) und Abschnitt 12
+//       (NFOR-Eskalation) definierten Trigger reduziert werden – niemals
+//       durch TSB allein und niemals durch ein einzelnes HRV-Tief."
+//
+//       Warum das ein echter Fehler war und kein Randfall: Ein negatives TSB
+//       ist im Aufbau der ERWARTETE Zustand — CTL steigt nur, wenn ATL
+//       zeitweise darüberliegt. Eine Engine, die bei negativem TSB kürzt,
+//       sabotiert genau die Anpassung, die sie erzeugen soll. In den echten
+//       Daten dieses Projekts lag TSB am 25./26.07. bei -59 und -60; die
+//       damalige Regel hätte dort auch jeden lockeren Longrun gestrichen.
+//
+// 16.2  Trainability statt TSB-Automatismus: die Gewichtung der Signale ist
+//       PHASENABHÄNGIG. Im Aufbau trägt TSB ~10 %, im Taper ~60-70 %.
+//
+// 16.3  Stress ist ein GRADUIERTER Modifikator mit einer Matrix nach
+//       Session-Typ — kein binärer Schalter. Ausdrücklich asymmetrisch:
+//       lockere Bewegung senkt Stress eher, als dass sie ihn erhöht.
+//
+// 5.1   TSB-TREND statt Absolutwert: "TSB von -14 auf -8 ist eine Erholung in
+//       Gang". Steigendes TSB rechtfertigt für sich allein KEINE zusätzliche
+//       Reduktion, unabhängig vom Absolutwert.
+
+/**
+ * Intensitätsklasse einer geplanten Einheit.
+ *
+ * Ohne diese Information MUSS jede Gate-Entscheidung pauschal ausfallen —
+ * genau der Fehler aus 16.1. Sie kommt bei neuen Plänen vom Coach selbst
+ * (phasePlan.ts) und wird für Altbestand aus dem Text abgeleitet.
+ */
+export type SessionTyp = "z1z2" | "schwelle" | "hit" | "kraft" | "wettkampf" | "ruhe" | "fix";
+
+export const SESSION_TYPEN: SessionTyp[] = ["z1z2", "schwelle", "hit", "kraft", "wettkampf", "ruhe", "fix"];
+
+export function istSessionTyp(v: unknown): v is SessionTyp {
+  return typeof v === "string" && (SESSION_TYPEN as string[]).includes(v);
+}
+
+/**
+ * Session-Typ aus Titel und Beschreibung ableiten — nur als Rückfall.
+ *
+ * Für Altbestand und für Einheiten, die über das Chat-Werkzeug ohne
+ * ausdrücklichen Typ gesetzt wurden. Die Reihenfolge ist Absicht: die
+ * spezifischsten Begriffe zuerst, und "z1z2" als Standard, weil eine
+ * unbekannte Ausdauereinheit im Zweifel die lockere ist — ein zu
+ * vorsichtiges Gate schadet weniger als ein zu scharfes (16.1).
+ */
+export function sessionTypAusText(titel: string, detail?: string | null): SessionTyp {
+  const t = `${titel} ${detail ?? ""}`.toLowerCase();
+  if (/\bruhetag\b|\bruhe\b|\bpause\b|\brest\b/.test(t)) return "ruhe";
+  if (/\(fix\)|vereinstraining|mannschaftstraining|verein\b|match\b|spiel\b/.test(t)) return "fix";
+  if (/wettkampf|rennen|race\b|wettkampftag/.test(t)) return "wettkampf";
+  if (/kraft|athletik|gym\b|strength|maximalkraft/.test(t)) return "kraft";
+  if (/intervall|vo2|hit\b|bergwiederholung|sprint|anaerob|tabata/.test(t)) return "hit";
+  if (/schwelle|threshold|tempo\b|fahrtspiel|ftp-test|lactate/.test(t)) return "schwelle";
+  return "z1z2";
+}
+
+/**
+ * Richtung des TSB über die letzten Tage (5.1).
+ *
+ * `tsbSeries` ist chronologisch mit dem NEUESTEN Wert an Position 0 — so
+ * liefert es lib/trainingLoad.ts computeLoadSeries an alle Aufrufer.
+ */
+export type TsbTrend = {
+  /** Aktueller Wert, oder null wenn keine Daten. */
+  aktuell: number | null;
+  /** Veränderung über das Fenster: positiv = Form steigt = Erholung läuft. */
+  delta: number | null;
+  richtung: "steigend" | "fallend" | "stabil" | "unbekannt";
+  /** Text für den Coach-Kontext, leer wenn keine Daten. */
+  text: string;
+};
+
+/** Das Dokument nennt "TSB-Delta der letzten 3–5 Tage". Wir nehmen 4. */
+export const TSB_TREND_TAGE = 4;
+/** Kleiner als das ist Rauschen, keine Richtung. */
+const TSB_STABIL_SCHWELLE = 2;
+
+export function tsbTrend(tsbSeries: number[], fenster = TSB_TREND_TAGE): TsbTrend {
+  if (!tsbSeries.length) return { aktuell: null, delta: null, richtung: "unbekannt", text: "" };
+  const aktuell = tsbSeries[0];
+  const frueher = tsbSeries[Math.min(fenster, tsbSeries.length - 1)];
+  if (tsbSeries.length < 2) {
+    return { aktuell, delta: null, richtung: "unbekannt", text: `Form ${aktuell.toFixed(0)}` };
+  }
+  const delta = aktuell - frueher;
+  const richtung: TsbTrend["richtung"] =
+    delta > TSB_STABIL_SCHWELLE ? "steigend" : delta < -TSB_STABIL_SCHWELLE ? "fallend" : "stabil";
+  // Die RICHTUNG gehoert in den Text, nicht nur die Zahl — das ist der
+  // eigentliche Punkt von 5.1. "-14 auf -8" liest sich anders als "-8".
+  const wort =
+    richtung === "steigend"
+      ? "steigend (Erholung laeuft)"
+      : richtung === "fallend"
+        ? "fallend (Ermuedung nimmt zu)"
+        : "stabil";
+  return {
+    aktuell,
+    delta,
+    richtung,
+    text: `Form ${aktuell.toFixed(0)}, ${wort} (${delta > 0 ? "+" : ""}${delta.toFixed(0)} in ${fenster} Tagen)`,
+  };
+}
+
+// ── 16.2 Trainability-Index ────────────────────────────────────────────────
+
+/**
+ * Makrozyklus-Phase, soweit sie für die Gewichtung zählt.
+ *
+ * Das Dokument unterscheidet in 16.2 nur zwei Modi: Aufbau und Taper. Alles,
+ * was kein Taper ist, wird wie Aufbau gewichtet.
+ */
+export type Zyklusphase = "aufbau" | "taper";
+
+/**
+ * Gewichte laut 16.2. Bewusst als Konstanten und nicht inline: das Dokument
+ * nennt sie als Richtwerte ("~10%", "~60-70%"), sie gehören also an eine
+ * Stelle, an der man sie ohne Suchen wiederfindet.
+ */
+export const TRAINABILITY_GEWICHTE: Record<Zyklusphase, { tsb: number; erholung: number }> = {
+  // Aufbau: TSB nur Trendbeobachtung, die Erholungssignale sind die
+  // eigentlichen Fruehwarnzeichen.
+  aufbau: { tsb: 0.1, erholung: 0.9 },
+  // Taper: TSB ist das Ziel selbst, die Erholungssignale sind nur noch
+  // Sicherheitsnetz gegen Uebertaper/Krankheit.
+  taper: { tsb: 0.65, erholung: 0.35 },
+};
+
+export type TrainabilityEingabe = {
+  phase: Zyklusphase;
+  /** TSB-Trend aus tsbTrend(). */
+  trend: TsbTrend;
+  /** 0-100, aus den Erholungssignalen (HRV/RHR/Schlaf/Stress). null = keine Daten. */
+  erholungScore: number | null;
+};
+
+export type Trainability = {
+  /** 0-100. Höher = belastbarer. null, wenn gar nichts vorliegt. */
+  score: number | null;
+  phase: Zyklusphase;
+  /** Was den Wert getragen hat — für /admin und den Kontext. */
+  begruendung: string;
+};
+
+/**
+ * TSB in eine 0-100-Skala übersetzen.
+ *
+ * Im AUFBAU ist die Skala bewusst flach und um 0 herum wohlwollend: ein TSB
+ * von -15 ist dort ein normaler Aufbauzustand und darf den Wert nicht nach
+ * unten reissen (16.1/16.2). Im TAPER ist der Zielkorridor 0 bis +15 (16.1,
+ * Zeile "Taper"), dort wird also genau dieser Bereich mit 100 bewertet und
+ * alles darunter zunehmend abgewertet.
+ */
+function tsbAlsScore(tsb: number, phase: Zyklusphase): number {
+  if (phase === "taper") {
+    if (tsb >= 0 && tsb <= 15) return 100;
+    if (tsb > 15) return Math.max(60, 100 - (tsb - 15) * 2); // Uebertaper
+    return Math.max(0, 100 + tsb * 3); // -10 -> 70, -30 -> 10
+  }
+  // Aufbau: erst deutlich unter -25 wird es ueberhaupt relevant.
+  if (tsb >= -10) return 100;
+  return Math.max(30, 100 + (tsb + 10) * 1.5); // -30 -> 70, -50 -> 40
+}
+
+export function computeTrainability(e: TrainabilityEingabe): Trainability {
+  const g = TRAINABILITY_GEWICHTE[e.phase];
+  const teile: { gewicht: number; wert: number; name: string }[] = [];
+  if (e.trend.aktuell != null) {
+    teile.push({ gewicht: g.tsb, wert: tsbAlsScore(e.trend.aktuell, e.phase), name: "Form" });
+  }
+  if (e.erholungScore != null) {
+    teile.push({ gewicht: g.erholung, wert: e.erholungScore, name: "Erholung" });
+  }
+  if (teile.length === 0) return { score: null, phase: e.phase, begruendung: "keine Daten" };
+
+  // Auf das tatsaechlich Vorhandene normieren — sonst zoege ein fehlendes
+  // Signal den Wert nach unten, statt einfach nicht mitzuzaehlen.
+  const summe = teile.reduce((s, t) => s + t.gewicht, 0);
+  let score = teile.reduce((s, t) => s + t.gewicht * t.wert, 0) / summe;
+
+  // 5.1: steigendes TSB rechtfertigt fuer sich allein KEINE zusaetzliche
+  // Reduktion. Ein Trend nach oben hebt den Wert deshalb leicht an, statt
+  // dass ein noch negativer Absolutwert ihn weiter drueckt.
+  if (e.trend.richtung === "steigend") score = Math.min(100, score + 5);
+
+  const anteil = (t: { gewicht: number; name: string }) => `${t.name} ${Math.round((t.gewicht / summe) * 100)}%`;
+  return {
+    score: Math.round(score),
+    phase: e.phase,
+    begruendung: `${e.phase === "taper" ? "Taper" : "Aufbau"}: ${teile.map(anteil).join(", ")}`,
+  };
+}
+
+// ── 16.1 Gating-Matrix + 16.3 Stress-Matrix ────────────────────────────────
+
+/** Wie stark eine Einheit heute angefasst werden darf. */
+export type GateWirkung =
+  | { art: "unveraendert" }
+  | { art: "volumen"; prozent: number; grund: string }
+  | { art: "eine-stufe-runter"; grund: string }
+  | { art: "zwei-stufen-runter"; grund: string }
+  | { art: "ruhetag-anbieten"; grund: string };
+
+export type GateEingabe = {
+  typ: SessionTyp;
+  /** Subjektiver Stress 1-10 (5.2), null wenn nicht erfasst. */
+  stress: number | null;
+  /**
+   * Nur die Trigger, die laut 16.1 Z1/Z2 ueberhaupt anfassen duerfen:
+   * Krankheit/Verletzung (Abschnitt 11) oder NFOR-Eskalation (Abschnitt 12).
+   */
+  returnToTraining: boolean;
+  nfor: boolean;
+  /** Signalkombination aus 5.2 (HRV UND Ruhepuls auffaellig). */
+  erholungssignale: boolean;
+  trend: TsbTrend;
+  phase: Zyklusphase;
+};
+
+/**
+ * Stress-Matrix aus 16.3. Bewusst als Datenstruktur und nicht als
+ * if-Kaskade — so ist sie gegen die Tabelle im Dokument prüfbar.
+ *
+ * Die Asymmetrie ist ausdrücklich gewollt: Z1/Z2 wird auch bei hohem Stress
+ * nicht gekürzt ("leichte aerobe Bewegung senkt Stress oft sogar"), erst bei
+ * 9-10 wird ein Ruhetag ANGEBOTEN, nicht erzwungen.
+ */
+function stressWirkung(typ: SessionTyp, stress: number): GateWirkung {
+  const lockerOderNeutral = typ === "z1z2" || typ === "ruhe" || typ === "fix" || typ === "wettkampf";
+  if (stress <= 3) return { art: "unveraendert" };
+  if (stress <= 6) {
+    if (lockerOderNeutral) return { art: "unveraendert" };
+    if (typ === "schwelle" || typ === "kraft") return { art: "volumen", prozent: -10, grund: `Stress ${stress}/10` };
+    return { art: "volumen", prozent: -15, grund: `Stress ${stress}/10, Intervalle kuerzen` };
+  }
+  if (stress <= 8) {
+    if (lockerOderNeutral) return { art: "unveraendert" };
+    if (typ === "schwelle" || typ === "kraft") return { art: "eine-stufe-runter", grund: `Stress ${stress}/10` };
+    return { art: "zwei-stufen-runter", grund: `Stress ${stress}/10` };
+  }
+  // 9-10: auch hier wird bei Z1/Z2 nur ANGEBOTEN, nicht gestrichen.
+  return { art: "ruhetag-anbieten", grund: `Stress ${stress}/10` };
+}
+
+/**
+ * Die Gating-Matrix aus 16.1, angewendet auf EINE geplante Einheit.
+ *
+ * Der Kern in einem Satz: TSB ist für Z1/Z2 kein Gate, für Schwelle nur
+ * zusammen mit Erholungssignalen, für HIT ein Faktor unter mehreren, und
+ * erst im Taper der Hauptsteuerwert.
+ */
+export function gateFuerEinheit(e: GateEingabe): GateWirkung {
+  // 1. Die ZWEI Trigger, die laut 16.1 alles anfassen duerfen — auch Z1/Z2.
+  if (e.returnToTraining) {
+    return { art: "eine-stufe-runter", grund: "Wiedereinstieg nach Pause (Abschnitt 11)" };
+  }
+  if (e.nfor) {
+    return { art: "ruhetag-anbieten", grund: "Overreaching-Verdacht (Abschnitt 12)" };
+  }
+
+  // 2. Ruhetag, fixer Termin und Wettkampf werden nicht gegatet.
+  if (e.typ === "ruhe" || e.typ === "fix" || e.typ === "wettkampf") return { art: "unveraendert" };
+
+  // 3. Stress (16.3) — graduiert und nach Session-Typ.
+  const stress = e.stress != null ? stressWirkung(e.typ, e.stress) : ({ art: "unveraendert" } as GateWirkung);
+
+  // 4. TSB — NUR dort, wo 16.1 es erlaubt.
+  let tsbWirkung: GateWirkung = { art: "unveraendert" };
+  const tsb = e.trend.aktuell;
+  // 5.1: ein STEIGENDER Trend rechtfertigt fuer sich allein keine Reduktion —
+  // deshalb greift das TSB-Gate nur, wenn die Form nicht ohnehin schon
+  // wieder nach oben laeuft.
+  const formLaeuftNichtHoch = e.trend.richtung !== "steigend";
+
+  if (e.phase === "taper" && tsb != null) {
+    // Taper: TSB ist hier ausdruecklich der PRIMAERE Steuerwert,
+    // Zielkorridor 0 bis +15 am Wettkampftag.
+    if (tsb < -5) tsbWirkung = { art: "eine-stufe-runter", grund: `Taper: Form ${tsb.toFixed(0)} noch nicht im Zielkorridor` };
+  } else if (e.typ === "hit" && tsb != null && formLaeuftNichtHoch) {
+    // HIT: TSB als EIN Faktor unter mehreren — allein reicht er nicht.
+    if (tsb < -30 && e.erholungssignale) {
+      tsbWirkung = { art: "eine-stufe-runter", grund: `Form ${tsb.toFixed(0)} und auffaellige Erholungswerte` };
+    }
+  } else if (e.typ === "schwelle" && tsb != null && formLaeuftNichtHoch) {
+    // Schwelle: nur bei stark negativem TSB UND abweichenden Werten.
+    if (tsb < -30 && e.erholungssignale) {
+      tsbWirkung = { art: "volumen", prozent: -10, grund: `Form ${tsb.toFixed(0)} und auffaellige Erholungswerte` };
+    }
+  }
+  // z1z2 und kraft: KEIN TSB-Gate. Das ist der Kern von 16.1.
+
+  // Die staerkere der beiden Wirkungen gewinnt.
+  return staerkere(stress, tsbWirkung);
+}
+
+const RANG: Record<GateWirkung["art"], number> = {
+  unveraendert: 0,
+  volumen: 1,
+  "eine-stufe-runter": 2,
+  "zwei-stufen-runter": 3,
+  "ruhetag-anbieten": 4,
+};
+
+function staerkere(a: GateWirkung, b: GateWirkung): GateWirkung {
+  if (RANG[a.art] !== RANG[b.art]) return RANG[a.art] > RANG[b.art] ? a : b;
+  if (a.art === "volumen" && b.art === "volumen") return a.prozent <= b.prozent ? a : b;
+  return a;
+}
+
+/** Kurztext für den Coach-Kontext. Leer, wenn nichts zu tun ist. */
+export function gateText(w: GateWirkung): string {
+  switch (w.art) {
+    case "unveraendert":
+      return "";
+    case "volumen":
+      return `Volumen ${w.prozent} % (${w.grund})`;
+    case "eine-stufe-runter":
+      return `eine Intensitaetsstufe runter (${w.grund})`;
+    case "zwei-stufen-runter":
+      return `zwei Intensitaetsstufen runter (${w.grund})`;
+    case "ruhetag-anbieten":
+      return `Ruhetag anbieten, nicht erzwingen (${w.grund})`;
+  }
+}

@@ -576,5 +576,5 @@ export function renderEinheitUrteil(detail: GarminActivityDetail | null | undefi
   // Wetter nur, wenn es die Einheit wirklich beeinflusst hat.
   const t = detail.wetter?.tempC;
   if (t != null && (t >= 25 || t <= 2)) teile.push(`${t}°C`);
-  return teile.length ? `- Garmins Urteil zur letzten Einheit: ${teile.join(", ")}` : "";
+  return teile.length ? `- Urteil der Uhr zur letzten Einheit: ${teile.join(", ")}` : "";
 }
