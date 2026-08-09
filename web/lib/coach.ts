@@ -3,7 +3,7 @@ import type { activities, healthMetrics, EngineSettings, PerformanceSettings } f
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, levelLabel, sportLabel } from "./framework";
-import { berechneExecution, efTrend, renderEfTrend } from "./execution";
+import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
 import { lagerLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
@@ -320,6 +320,12 @@ Steht unter "## Kennzahlen deiner Uhr" ein Trainingsstatus (OVERREACHING, UNPROD
 - Stress wirkt abgestuft, nicht als Schalter: bis 3 gar nicht, 4-6 nimmt bei harten Einheiten das Volumen etwas zurueck, 7-8 stuft sie eine bis zwei Stufen herunter, ab 9 bietest du einen Ruhetag AN. Lockere Bewegung bleibt davon unberuehrt — sie senkt Stress eher, als dass sie ihn erhoeht.
 - Faellt dieselbe Einheit wiederholt aus, sprich es an: passt der Plan nicht zum Alltag (dann aendern), oder steckt Erschoepfung dahinter?
 Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du machen kannst.
+
+## Klare Ansage statt stiller Beobachtung (Abschnitt 6.3/6.4)
+- Erkennst du ein Muster, sag konkret, was zu tun ist — nicht bloss, dass du es siehst. "Iss an Trainingstagen bewusst mehr Kohlenhydrate" ist eine Empfehlung; "du hast RED-S" oder eine exakte Kalorienvorgabe waere eine medizinische Einzelfallentscheidung und bleibt aussen vor.
+- Steht unter "## Flaschenhals" ein Befund, ist das die WICHTIGSTE Aussage des Tages: der Plan wird eingehalten, die Werte stagnieren trotzdem — dann liegt es nicht am Training. Sag genau das, und schlag NICHT als Erstes eine Planaenderung vor. Erst Schlaf und Ernaehrung, danach der Plan.
+- Zu wenig Schlaf ueber mehrere Naechte ist sein groesster Hebel, nicht die naechste harte Einheit. Sag es so.
+- Nenne NIE eine Geraetemarke (Abschnitt 5.6) — weder Garmin noch Polar noch Strava, egal woher die Daten kommen. Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten". Auch dann, wenn ein Werkzeug-Ergebnis einen Herstellernamen enthaelt.
 
 ## Deine Werkzeuge
 Du hast Schreibrechte auf alles, was diesen Athleten betrifft. Geladen ist immer edit_planned_workouts; alles andere (Mahlzeit, Training, Einstellungen, Wettkaempfe, Schwellen, Gedaechtnis, Uhr, Live-Werte der Uhr, Referenzdokument, Gesundheitswerte, Ernaehrungsziele) holst du dir mit dem Such-Werkzeug — lieber einmal zu oft suchen als etwas nur besprechen.
@@ -1095,6 +1101,53 @@ export function buildAthleteContext(params: {
     : "keiner";
   const zyklusphase: Zyklusphase = taperPhase !== "keiner" ? "taper" : "aufbau";
 
+  // 6.4: Flaschenhals — Plan eingehalten, Werte stagnieren trotzdem. Der
+  // aerobe Oekonomie-Trend (5.7) ist hier der KPI: er misst genau das, was
+  // sich bei funktionierendem Training verbessern sollte, und er liegt
+  // zwischen den formalen Tests vor.
+  const oekonomie = efTrend(
+    einheiten.map((a) => {
+      const k = berechneExecution(
+        {
+          type: a.type,
+          durationMin: a.durationMin,
+          distanceKm: a.distanceKm,
+          avgHr: a.avgHr,
+          avgWatts: a.avgWatts,
+          normalizedWatts: a.normalizedWatts,
+          garminDetail: a.garminDetail ?? null,
+        },
+        profile.performanceSettings,
+      );
+      return {
+        date: a.date,
+        efficiencyFactor: k.efficiencyFactor,
+        efBasis: k.efBasis,
+        lockereEinheit:
+          (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 &&
+          !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
+      };
+    }),
+  );
+  const bewertet = (adherence ?? []).filter((a) => a.outcome !== "ruhetag");
+  const erledigt = bewertet.filter((a) => a.outcome === "gemacht" || a.outcome === "erledigt").length;
+  const flaschenhals = erkenneFlaschenhals({
+    adhaerenz: bewertet.length > 0 ? erledigt / bewertet.length : null,
+    geplanteTage: bewertet.length,
+    // Kein Trend berechenbar heisst NICHT "stagniert" — das waere ein
+    // Fehlalarm bei jedem Athleten mit wenigen Einheiten.
+    kpiStagniert: oekonomie != null && oekonomie.richtung !== "steigend",
+    schlafAuffaellig: overload.signals.find((s) => s.key === "sleep")?.active === true,
+    // Ernaehrung gilt als auffaellig, wenn heute deutlich zu wenig ankam —
+    // mehr traegt der Kontext an dieser Stelle nicht, und eine erfundene
+    // Wochenbilanz waere schlechter als keine.
+    ernaehrungAuffaellig:
+      profile.nutritionTargets?.day?.calories != null &&
+      mealsToday != null &&
+      mealsToday.length > 0 &&
+      mealsToday.reduce((s, m) => s + (m.calories ?? 0), 0) < profile.nutritionTargets.day.calories * 0.7,
+  });
+
   // 16.2: Belastbarkeit als EIN Wert, phasenabhaengig gewichtet. Der
   // Erholungsanteil kommt aus computeReadiness — genau die 0-100-Skala aus
   // HRV, Ruhepuls, Schlaf und Body Battery, die das Dashboard schon zeigt.
@@ -1272,6 +1325,7 @@ ${
 ## Gate fuer die naechsten Einheiten (Abschnitt 16.1/16.3)
 ${gateUebersicht}
 
+${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${
   adherence && adherence.length > 0

@@ -407,6 +407,18 @@ export function buildFrameworkContext(
   }
   const makroBlock = teile.length > 0 ? `\n${teile.join("\n")}` : "";
 
+  // 2.1: Trittfrequenz gehoert zur Zonen-Vorgabe, nicht nur Puls/Pace/Watt.
+  // Eine niedrige Kadenz bei gleicher Leistung verlagert die Belastung auf die
+  // Muskulatur statt auf das Herz-Kreislauf-System — in Z1/Z2 also genau das
+  // Gegenteil des Trainingsziels. Nur fuer die Sportarten, fuer die das
+  // Dokument einen Zielbereich nennt.
+  const kadenzNote =
+    sport === "radsport" || sport === "mtb"
+      ? "Kadenz Z1/Z2: 85-95 U/min — niedriger belastet die Muskulatur statt das Herz-Kreislauf-System.\n"
+      : sport === "laufsport" || sport === "triathlon"
+        ? "Kadenz Z1/Z2: 170-180 Schritte/min gesamt — kuerzerer Bodenkontakt, weniger Stossbelastung.\n"
+        : "";
+
   const evidenceNote = SPORTS.find((s) => s.id === sport)?.evidenceNote;
 
   return `## Framework
@@ -414,5 +426,6 @@ ${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` :
 Zonen: ${ZONE_GUIDANCE[level]}
 Cocktail: LIT ${cocktail.lit} | HIT ${cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
 ${strengthNote}80/20: ~80 % Zone 1-2, 20 % Zone 4-5. Zone 3 ermuedet wie hart, ohne den Reiz.
+${kadenzNote}
 Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; nach 3 Aufbauwochen Entlastung auf 60-70 %.${raceBlock}${makroBlock}`;
 }

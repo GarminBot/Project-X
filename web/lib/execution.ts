@@ -235,6 +235,49 @@ export function efTrend(
   return { richtung, aenderungPct, basis, anzahl: reihe.length };
 }
 
+/**
+ * Abschnitt 6.4 — Flaschenhals-Erkennung.
+ *
+ * Die Logik des Dokuments in einem Satz: wird der Plan eingehalten UND
+ * stagnieren die Werte trotzdem, ist der Trainingsreiz wahrscheinlich nicht das
+ * Problem — dann pruefe Ernaehrung und Schlaf, BEVOR du den Plan anfasst.
+ *
+ * Das ist genau die Reihenfolge, die ein Coach ohne diese Regel falsch
+ * herumdreht: die naheliegende Reaktion auf "kein Fortschritt" ist, am Plan zu
+ * schrauben. Bei einem Athleten, der seit Wochen zu wenig schlaeft, macht das
+ * die Sache schlimmer.
+ *
+ * Alle drei Bedingungen muessen zusammenkommen — eine einzelne davon ist noch
+ * kein Flaschenhals, sondern Alltag.
+ */
+export const ADHAERENZ_SCHWELLE = 0.85;
+
+export function erkenneFlaschenhals(e: {
+  /** Anteil absolvierter geplanter Einheiten, 0-1. */
+  adhaerenz: number | null;
+  /** Anzahl bewerteter Planeintraege — unter 6 ist die Quote Zufall. */
+  geplanteTage: number;
+  /** Verlaeuft die aerobe Oekonomie flach oder abwaerts? (efTrend) */
+  kpiStagniert: boolean;
+  /** Auffaellige Schlaf- oder Ernaehrungssignale im selben Zeitraum. */
+  schlafAuffaellig: boolean;
+  ernaehrungAuffaellig: boolean;
+}): string {
+  if (e.adhaerenz == null || e.geplanteTage < 6) return "";
+  if (e.adhaerenz < ADHAERENZ_SCHWELLE) return "";
+  if (!e.kpiStagniert) return "";
+  if (!e.schlafAuffaellig && !e.ernaehrungAuffaellig) return "";
+
+  const ursachen = [e.schlafAuffaellig ? "Schlaf" : null, e.ernaehrungAuffaellig ? "Ernaehrung" : null]
+    .filter(Boolean)
+    .join(" und ");
+  return (
+    `Der Plan wird eingehalten (${Math.round(e.adhaerenz * 100)} % der Einheiten), die Werte verbessern sich trotzdem nicht. ` +
+    `Auffaellig ist im selben Zeitraum ${ursachen} — sehr wahrscheinlich liegt der limitierende Faktor DORT, nicht im Training. ` +
+    `Sprich das an und schlag NICHT als Erstes eine Planaenderung vor.`
+  );
+}
+
 /** Kurztext fuer den Coach-Kontext. Leer, wenn es nichts Belastbares gibt. */
 export function renderEfTrend(t: ReturnType<typeof efTrend>): string {
   if (!t || t.richtung === "stabil") return "";

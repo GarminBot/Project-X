@@ -179,10 +179,10 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
         // welcher Phase?" trotz Live-Abfrage nur die Gesamtsumme.
         const detail = renderSchlafDetail(parseSchlafDetail(payload));
         if (seconds == null && !detail) {
-          return `Keine Schlafdaten von Garmin für ${dateIso} verfügbar (live abgefragt).`;
+          return `Keine Schlafdaten von deiner Uhr für ${dateIso} verfügbar (live abgefragt).`;
         }
         const summe = seconds != null ? `${Math.round((seconds / 3600) * 10) / 10} h` : "Dauer unbekannt";
-        return `Schlaf ${dateIso}: ${summe}${detail ? `. ${detail}` : ""} (live von Garmin abgefragt).`;
+        return `Schlaf ${dateIso}: ${summe}${detail ? `. ${detail}` : ""} (gerade frisch von deiner Uhr geholt).`;
       }
       case "activity_splits": {
         // Runden/Intervalle einer Einheit. Das schliesst den Soll-Ist-Abgleich
@@ -193,7 +193,7 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
         if (typeof gewaehlt === "string") return gewaehlt;
         const payload = await garminRawGetAny(userId, `/activity-service/activity/${gewaehlt.id}/splits`);
         const runden = (istObj(payload) && Array.isArray(payload.lapDTOs) ? payload.lapDTOs : Array.isArray(payload) ? payload : []) as Record<string, unknown>[];
-        if (runden.length === 0) return `Garmin liefert für diese Einheit keine Runden (evtl. ohne Rundentaste aufgezeichnet).`;
+        if (runden.length === 0) return `Fuer diese Einheit sind keine Runden aufgezeichnet (evtl. ohne Rundentaste aufgezeichnet).`;
         const zahl = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
         const zeilen = runden.slice(0, 40).map((r, i) => {
           const m = zahl(r.distance);
@@ -216,7 +216,7 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
           return `${i + 1}. ${teile.join(", ") || "keine Werte"}`;
         });
         const rest = runden.length > 40 ? ` (${runden.length - 40} weitere Runden ausgelassen)` : "";
-        return `Runden${gewaehlt.name ? ` für "${gewaehlt.name}"` : ""} (live von Garmin):\n${zeilen.join("\n")}${rest}`;
+        return `Runden${gewaehlt.name ? ` für "${gewaehlt.name}"` : ""} (gerade frisch von deiner Uhr geholt):\n${zeilen.join("\n")}${rest}`;
       }
       case "activity_zones": {
         const gewaehlt = await waehleAktivitaet(sdk, input, dateIso);
@@ -224,7 +224,7 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
         const { id, name } = gewaehlt;
         const zonen = await garminRawGetAny(userId, `/activity-service/activity/${id}/hrTimeInZones`);
         if (!Array.isArray(zonen) || zonen.length === 0) {
-          return `Garmin liefert für diese Aktivität keine Zonen-Aufteilung (evtl. ohne Pulsgurt/Uhr aufgezeichnet).`;
+          return `Fuer diese Einheit ist keine Zonen-Aufteilung aufgezeichnet (evtl. ohne Pulsgurt/Uhr aufgezeichnet).`;
         }
         const zeilen = (zonen as Record<string, unknown>[])
           .map((z) => {
@@ -235,16 +235,16 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
             return `Zone ${nr}${von != null ? ` (ab ${von} bpm)` : ""}: ${Math.round(sek / 60)} Min`;
           })
           .filter(Boolean);
-        if (zeilen.length === 0) return `Garmin liefert für diese Aktivität keine Zeit in den Zonen.`;
-        return `Zonen-Aufteilung${name ? ` für "${name}"` : ""} (live von Garmin): ${zeilen.join(", ")}.`;
+        if (zeilen.length === 0) return `Fuer diese Einheit ist keine Zeit in den Zonen aufgezeichnet.`;
+        return `Zonen-Aufteilung${name ? ` für "${name}"` : ""} (gerade frisch von deiner Uhr geholt): ${zeilen.join(", ")}.`;
       }
       case "hrv": {
         const payload = await garminRawGet(userId, `/hrv-service/hrv/${dateIso}`);
         const summary = payload?.hrvSummary as Record<string, unknown> | undefined;
         const value = summary?.lastNightAvg ?? summary?.weeklyAvg;
         return typeof value === "number"
-          ? `HRV ${dateIso}: ${Math.round(value)} ms (live von Garmin abgefragt).`
-          : `Keine HRV-Daten von Garmin für ${dateIso} verfügbar (live abgefragt).`;
+          ? `HRV ${dateIso}: ${Math.round(value)} ms (gerade frisch von deiner Uhr geholt).`
+          : `Keine HRV-Daten von deiner Uhr für ${dateIso} verfügbar (live abgefragt).`;
       }
       case "resting_heart_rate": {
         // Mit `days` ein ganzer ZEITRAUM in EINER Anfrage — Garmins eigener
@@ -274,22 +274,22 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
           if (werte.length) {
             const zahlen = werte.map((w) => w.wert as number);
             const schnitt = Math.round(zahlen.reduce((s, v) => s + v, 0) / zahlen.length);
-            return `Ruhepuls ${von} bis ${dateIso} (live von Garmin): Ø ${schnitt} bpm, tiefster ${Math.min(...zahlen)}, höchster ${Math.max(...zahlen)}. Zuletzt: ${werte.slice(-7).map((w) => `${w.datum.slice(5)} ${w.wert}`).join(", ")}.`;
+            return `Ruhepuls ${von} bis ${dateIso} (gerade frisch von deiner Uhr geholt): Ø ${schnitt} bpm, tiefster ${Math.min(...zahlen)}, höchster ${Math.max(...zahlen)}. Zuletzt: ${werte.slice(-7).map((w) => `${w.datum.slice(5)} ${w.wert}`).join(", ")}.`;
           }
-          return `Garmin liefert für ${von} bis ${dateIso} keinen Ruhepuls-Verlauf.`;
+          return `Fuer ${von} bis ${dateIso} ist kein Ruhepuls-Verlauf aufgezeichnet.`;
         }
         const hr = await sdk.health.getHeartRate(date);
         const values = (hr.heartRateValues ?? []).map(([, v]) => v).filter((v): v is number => v != null);
         return values.length > 0
-          ? `Ruhepuls-Näherung (Tagesminimum) ${dateIso}: ${Math.min(...values)} bpm (live von Garmin abgefragt).`
-          : `Keine Herzfrequenzdaten von Garmin für ${dateIso} verfügbar (live abgefragt).`;
+          ? `Ruhepuls-Näherung (Tagesminimum) ${dateIso}: ${Math.min(...values)} bpm (gerade frisch von deiner Uhr geholt).`
+          : `Keine Herzfrequenzdaten von deiner Uhr für ${dateIso} verfügbar (live abgefragt).`;
       }
       case "stress": {
         const stress = await sdk.health.getStress(date);
         const values = (stress.stressValues ?? []).map(([, v]) => v).filter((v): v is number => v != null);
-        if (values.length === 0) return `Keine Stressdaten von Garmin für ${dateIso} verfügbar (live abgefragt).`;
+        if (values.length === 0) return `Keine Stressdaten von deiner Uhr für ${dateIso} verfügbar (live abgefragt).`;
         const avg = Math.round(values.reduce((s, v) => s + v, 0) / values.length);
-        return `Stress ${dateIso}: Ø ${avg}/100, aktuellster Wert ${values[values.length - 1]}/100 (live von Garmin abgefragt).`;
+        return `Stress ${dateIso}: Ø ${avg}/100, aktuellster Wert ${values[values.length - 1]}/100 (gerade frisch von deiner Uhr geholt).`;
       }
       case "body_battery": {
         const bb = await sdk.health.getBodyBattery(date);
@@ -298,8 +298,8 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
         const values = point?.bodyBatteryValuesArray ?? [];
         const last = [...values].reverse().find(([, v]) => v != null);
         return last
-          ? `Body Battery ${dateIso}: aktuellster Wert ${last[1]}/100 (live von Garmin abgefragt).`
-          : `Keine Body-Battery-Daten von Garmin für ${dateIso} verfügbar (live abgefragt).`;
+          ? `Body Battery ${dateIso}: aktuellster Wert ${last[1]}/100 (gerade frisch von deiner Uhr geholt).`
+          : `Keine Erholungs-Daten von deiner Uhr für ${dateIso} verfügbar (live abgefragt).`;
       }
       case "recent_activities": {
         const days = Math.min(Math.max(input.days ?? 3, 1), 14);
@@ -401,7 +401,7 @@ async function activityStream(
   const metrics = feld(payload, ["metricDescriptors"]);
   const punkte = feld(payload, ["activityDetailMetrics"]);
   if (!Array.isArray(metrics) || !Array.isArray(punkte) || punkte.length === 0) {
-    return `Garmin liefert für diese Einheit keinen Verlauf.`;
+    return `Fuer diese Einheit ist kein Verlauf aufgezeichnet.`;
   }
   // Welche Spalte ist was? Die Beschreibung nennt die Schluessel; ohne sie
   // waeren die Zahlenreihen bedeutungslos.
@@ -415,7 +415,7 @@ async function activityStream(
   const werte = (punkte as Record<string, unknown>[])
     .map((p) => (Array.isArray(p.metrics) ? (p.metrics as unknown[]) : []))
     .filter((m) => m.length > 0);
-  if (werte.length === 0) return `Garmin liefert für diese Einheit keinen Verlauf.`;
+  if (werte.length === 0) return `Fuer diese Einheit ist kein Verlauf aufgezeichnet.`;
 
   // In zehn gleich grosse Abschnitte verdichten — der Verlauf bleibt sichtbar,
   // die Antwort bleibt lesbar.
@@ -440,7 +440,7 @@ async function activityStream(
     ].filter(Boolean);
     zeilen.push(`${Math.round((i / werte.length) * 100)}-${Math.round(((i + teil.length) / werte.length) * 100)}%: ${teile.join(", ") || "keine Werte"}`);
   }
-  return `Verlauf${gewaehlt.name ? ` für "${gewaehlt.name}"` : ""} in 10 Abschnitten (live von Garmin):\n${zeilen.join("\n")}`;
+  return `Verlauf${gewaehlt.name ? ` für "${gewaehlt.name}"` : ""} in 10 Abschnitten (gerade frisch von deiner Uhr geholt):\n${zeilen.join("\n")}`;
 }
 
 /** Rundentypen, Runden-Zusammenfassung und die benutzte Ausruestung einer Einheit. */
@@ -475,8 +475,8 @@ async function activityExtra(
     if (namen.length) teile.push(`Ausrüstung: ${namen.join(", ")}`);
   }
 
-  if (teile.length === 0) return `Garmin liefert für diese Einheit weder Abschnitts-Zusammenfassung noch Ausrüstung.`;
-  return `Zusatzdaten${gewaehlt.name ? ` für "${gewaehlt.name}"` : ""} (live von Garmin): ${teile.join(" · ")}`;
+  if (teile.length === 0) return `Fuer diese Einheit sind weder Abschnitte noch Ausruestung hinterlegt.`;
+  return `Zusatzdaten${gewaehlt.name ? ` für "${gewaehlt.name}"` : ""} (gerade frisch von deiner Uhr geholt): ${teile.join(" · ")}`;
 }
 
 /** Herzfrequenz-Tagesverlauf, Body-Battery-Ereignisse und Tagesereignisse. */
@@ -512,8 +512,8 @@ async function dayDetail(userId: string, sdk: SdkFuerAuswahl & { user: { getDisp
     teile.push(`${events.length} Tagesereignisse aufgezeichnet`);
   }
 
-  if (teile.length === 0) return `Garmin liefert für ${dateIso} keine Tagesdetails (Uhr vermutlich nicht getragen).`;
-  return `Tagesdetails ${dateIso} (live von Garmin): ${teile.join(" · ")}`;
+  if (teile.length === 0) return `Fuer ${dateIso} sind keine Tagesdetails aufgezeichnet (Uhr vermutlich nicht getragen).`;
+  return `Tagesdetails ${dateIso} (gerade frisch von deiner Uhr geholt): ${teile.join(" · ")}`;
 }
 
 /** Garmins eigene Fortschrittsauswertung ueber einen Zeitraum. */
@@ -528,14 +528,14 @@ async function progress(userId: string, input: LiveGarminToolInput, dateIso: str
     metric: "duration",
   }).catch(() => null);
   const gruppen = Array.isArray(payload) ? payload : istObj(payload) && Array.isArray(payload.stats) ? payload.stats : [];
-  if (gruppen.length === 0) return `Garmin liefert für ${von} bis ${dateIso} keine Fortschrittsauswertung.`;
+  if (gruppen.length === 0) return `Fuer ${von} bis ${dateIso} ist keine Fortschrittsauswertung hinterlegt.`;
   const zeilen = (gruppen as Record<string, unknown>[]).slice(0, 10).map((g) => {
     const art = String(feld(g, ["activityType", "group", "key"]) ?? "gesamt");
     const dauer = zahl(feld(g, ["duration", "sumDuration", "value"]));
     const dist = zahl(feld(g, ["distance", "sumDistance"]));
     return `${art}: ${dauer != null ? `${Math.round(dauer / 3600)} h` : "?"}${dist != null ? `, ${Math.round(dist / 1000)} km` : ""}`;
   });
-  return `Fortschritt ${von} bis ${dateIso} (live von Garmin):\n${zeilen.join("\n")}`;
+  return `Fortschritt ${von} bis ${dateIso} (gerade frisch von deiner Uhr geholt):\n${zeilen.join("\n")}`;
 }
 
 /**
@@ -560,7 +560,7 @@ async function history(userId: string, input: LiveGarminToolInput): Promise<stri
     limit: "20",
   });
   const liste = Array.isArray(payload) ? payload : [];
-  if (liste.length === 0) return `Garmin liefert ab Position ${start} keine weiteren Einheiten.`;
+  if (liste.length === 0) return `Ab Position ${start} sind keine weiteren Einheiten aufgezeichnet.`;
   const zeilen = (liste as Record<string, unknown>[]).map((a) => {
     const datum = String(a.startTimeLocal ?? "").slice(0, 10) || "?";
     const dist = zahl(a.distance);
@@ -618,7 +618,7 @@ async function bloodPressure(userId: string, input: LiveGarminToolInput, dateIso
     }
   }
   if (messungen.length === 0) return `Keine Blutdruckwerte bei Garmin zwischen ${von} und ${dateIso}.`;
-  return `Blutdruck ${von} bis ${dateIso} (live von Garmin):\n${messungen.slice(-10).join("\n")}`;
+  return `Blutdruck ${von} bis ${dateIso} (gerade frisch von deiner Uhr geholt):\n${messungen.slice(-10).join("\n")}`;
 }
 
 /**
@@ -634,12 +634,12 @@ async function garminPlan(userId: string, input: LiveGarminToolInput): Promise<s
     const workout = await garminRawGetAny(userId, `/workout-service/workout/${input.objectId}`).catch(() => null);
     if (istObj(workout) && workout.workoutName) {
       const schritte = feld(workout, ["workoutSteps"]);
-      return `Garmin-Workout "${String(workout.workoutName)}"${Array.isArray(schritte) ? ` mit ${schritte.length} Schritten` : ""} (live von Garmin).`;
+      return `Garmin-Workout "${String(workout.workoutName)}"${Array.isArray(schritte) ? ` mit ${schritte.length} Schritten` : ""} (gerade frisch von deiner Uhr geholt).`;
     }
     const plan = await garminRawGetAny(userId, `/trainingplan-service/trainingplan/phased/${input.objectId}`).catch(() => null);
     if (istObj(plan)) {
       const name = feld(plan, ["planName", "name", "title"]);
-      return `Garmin-Trainingsplan${name ? ` "${String(name)}"` : ""} (live von Garmin).`;
+      return `Garmin-Trainingsplan${name ? ` "${String(name)}"` : ""} (gerade frisch von deiner Uhr geholt).`;
     }
     return `Zu der ID ${input.objectId} findet Garmin weder ein Workout noch einen Trainingsplan.`;
   }
@@ -660,7 +660,7 @@ async function garminPlan(userId: string, input: LiveGarminToolInput): Promise<s
 /** Garmins Profileinstellungen — Alter, Groesse, Zonen, Einheitensystem. */
 async function profileSettings(userId: string): Promise<string> {
   const payload = await garminRawGet(userId, `/userprofile-service/userprofile/settings`);
-  if (!payload) return `Garmin liefert keine Profileinstellungen.`;
+  if (!payload) return `Von deiner Uhr liegen keine Profileinstellungen vor.`;
   const daten = (istObj(payload.userData) ? payload.userData : payload) as Record<string, unknown>;
   const teile = [
     zahl(daten.birthDate) == null && daten.birthDate ? `Geburtsdatum ${String(daten.birthDate)}` : null,
@@ -692,7 +692,7 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
   const snap = input.date
     ? await fetchGarminSnapshot(userId, datum)
     : await syncGarminSnapshot(userId, { force: input.category === "all" });
-  if (!snap) return "Garmin hat aktuell keine Kennzahlen geliefert (Geraet moeglicherweise nicht synchronisiert).";
+  if (!snap) return "Deine Uhr hat aktuell keine Kennzahlen geliefert (moeglicherweise noch nicht synchronisiert).";
 
   const teile: string[] = [];
   const nimm = (bedingung: boolean, text: string | null) => {
