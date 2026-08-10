@@ -18,6 +18,7 @@ import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { sendMorningBriefing } from "./briefing";
 import { nimmTokenSpur } from "./coach";
+import { KEIN_KANAL } from "./deliver";
 import { dispatchWatchSync } from "./plan";
 import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
@@ -216,9 +217,18 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     try {
       const result = await sendMorningBriefing(userId, todayIso, state);
       out.briefing = result.ok ? (result.sent ? "gesendet" : "schon-gesendet") : "fehler";
-      if (!result.ok && result.error !== "Kein Messenger verbunden.") {
+      if (result.ok && result.sent && result.kanal === "web") {
+        // Ehrlich bleiben: es lief kein Messenger-Versand. Der Text steht im
+        // Web-Chat — genau das soll auf /admin stehen, nicht bloss "gesendet".
+        out.briefingGrund = "Kein Messenger — Nachricht steht nur im Web-Chat.";
+      }
+      if (!result.ok) {
         out.briefingGrund = result.error;
-        console.error(`Morgengruss für ${userId} fehlgeschlagen:`, result.error);
+        // Ein Konto ohne Messenger UND ohne Web-Aktivität ist ein Ruhezustand,
+        // kein Fehler — dafür kein console.error, das würde die Logs fluten.
+        if (!result.error.startsWith(KEIN_KANAL)) {
+          console.error(`Morgengruss für ${userId} fehlgeschlagen:`, result.error);
+        }
       }
     } catch (err) {
       out.briefing = "fehler";
@@ -305,6 +315,13 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
     } else {
       out.ernaehrung = "schon-gesendet";
     }
+  } else {
+    // Ohne diesen Zweig stand auf /admin "nicht-faellig" OHNE Grund — und das
+    // sah identisch aus wie "geprüft, nichts zu sagen". An echten Daten war
+    // genau das der Zustand: drei Athleten, dreimal "nicht-faellig (kein
+    // Grund)", weil der letzte Lauf um 17:21 lag. Der Unterschied zwischen
+    // "noch nicht dran" und "geprüft" muss ablesbar sein.
+    out.ernaehrungGrund = `Erst ab ${NUTRITION_CHECK_HOUR} Uhr (Ortszeit) — jetzt ist es ${aktuelleStunde} Uhr.`;
   }
 
   // ── SPUR: was dieser Lauf getan hat ──────────────────────────────────────

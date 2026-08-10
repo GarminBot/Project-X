@@ -19,20 +19,29 @@
 // Diese Funktionen WERFEN NIE. Der Aufrufer entscheidet anhand des Ergebnisses,
 // was er protokolliert — aber ein Zustellfehler darf nie einen bereits
 // bezahlten Vorgang rueckgaengig machen.
-import { getConnection } from "./repo";
+import { getConnection, hatAthletKuerzlichGeschrieben } from "./repo";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { sendWhatsAppMessage } from "./whatsapp";
+
+/**
+ * Wie lange nach der letzten Chat-Aktivitaet ein Konto ohne Messenger noch
+ * proaktive Nachrichten bekommt. Sie landen im Web-Chat; nach zwei Wochen ohne
+ * jedes Lebenszeichen wird dafuer kein Modellaufruf mehr bezahlt.
+ */
+export const WEB_AKTIV_TAGE = 14;
 
 export type Zustellwege = {
   /** Kann mindestens ein Kanal die Nachricht wirklich ausliefern? */
   moeglich: boolean;
+  /** true = kein Messenger, aber das Konto ist in Benutzung -> nur Web-Chat. */
+  nurWebChat: boolean;
   /** Warum nicht — im Klartext für /admin und das Protokoll. */
   grund: string | null;
   telegramChatId: number | null;
   whatsappTo: string | null;
 };
 
-const KEIN_KANAL =
+export const KEIN_KANAL =
   "Kein Messenger verbunden — der Athlet hat weder Telegram noch WhatsApp verknüpft.";
 const NICHT_KONFIGURIERT =
   "Messenger verbunden, aber serverseitig nicht konfiguriert (TELEGRAM_BOT_TOKEN bzw. WHATSAPP_TOKEN/WHATSAPP_PHONE_NUMBER_ID fehlen) — es wurde kein Modellaufruf gemacht.";
@@ -41,9 +50,13 @@ const NICHT_KONFIGURIERT =
  * Prüft VOR dem Modellaufruf, ob überhaupt jemand die Nachricht bekommen kann.
  */
 export async function zustellwege(userId: string): Promise<Zustellwege> {
-  const [telegramConn, whatsappConn] = await Promise.all([
+  const [telegramConn, whatsappConn, athletAktiv] = await Promise.all([
     getConnection(userId, "telegram"),
     getConnection(userId, "whatsapp"),
+    // "Wird dieses Konto ueberhaupt benutzt?" — jede proaktive Nachricht wird
+    // ZUSAETZLICH im Chatverlauf gespeichert und ist damit im Web sichtbar,
+    // auch ohne Messenger. Der Athlet muss dafuer aber irgendwann hinschauen.
+    hatAthletKuerzlichGeschrieben(userId, WEB_AKTIV_TAGE),
   ]);
 
   const telegramOk = Boolean(telegramConn?.externalId && process.env.TELEGRAM_BOT_TOKEN);
@@ -52,15 +65,41 @@ export async function zustellwege(userId: string): Promise<Zustellwege> {
   );
 
   const verbunden = Boolean(telegramConn?.externalId || whatsappConn?.externalId);
+  const messengerOk = telegramOk || whatsappOk;
+  // Ohne Messenger trotzdem erzeugen, WENN das Konto in Benutzung ist: die
+  // Nachricht landet im Web-Chat und wird dort gelesen. Vorher war das ein
+  // hartes Nein — ein Tester, der sich nur registriert und die Uhr verbindet,
+  // hoerte nie etwas von sich aus, obwohl das das Kernversprechen ist.
+  // Die Aktivitaets-Bedingung haelt die Kosten im Rahmen: fuer ein totes Konto
+  // wird weiterhin kein Modellaufruf bezahlt.
+  const webAktiv = !messengerOk && athletAktiv;
   return {
-    moeglich: telegramOk || whatsappOk,
-    grund: telegramOk || whatsappOk ? null : verbunden ? NICHT_KONFIGURIERT : KEIN_KANAL,
+    moeglich: messengerOk || webAktiv,
+    nurWebChat: webAktiv,
+    grund: messengerOk
+      ? null
+      : webAktiv
+        ? null
+        : verbunden
+          ? NICHT_KONFIGURIERT
+          : `${KEIN_KANAL} Und im Web hat er seit ${WEB_AKTIV_TAGE} Tagen nichts geschrieben — deshalb kein Modellaufruf.`,
     telegramChatId: telegramOk ? Number(telegramConn!.externalId) : null,
     whatsappTo: whatsappOk ? whatsappConn!.externalId! : null,
   };
 }
 
 export const ZUSTELL_VERSUCHE = 3;
+
+export type Zustellergebnis = {
+  ok: boolean;
+  fehler: string | null;
+  /**
+   * "web" heisst: es lief KEIN Messenger-Versand — der Text steht nur im
+   * Chatverlauf. Der Aufrufer soll das so protokollieren, statt pauschal
+   * "gesendet" zu melden.
+   */
+  kanal: "messenger" | "web";
+};
 
 /**
  * Schickt an alle möglichen Kanäle, mit Wiederholung. Wirft nie.
@@ -72,20 +111,26 @@ export async function zustellen(
   wege: Zustellwege,
   text: string,
   etikett: string,
-): Promise<{ ok: boolean; fehler: string | null }> {
-  if (!wege.moeglich) return { ok: false, fehler: wege.grund };
+): Promise<Zustellergebnis> {
+  if (!wege.moeglich) return { ok: false, fehler: wege.grund, kanal: "messenger" };
+
+  // Kein Messenger, aber das Konto ist aktiv: nichts zu verschicken, und das
+  // ist kein Fehler — der Aufrufer hat den Text bereits im Verlauf abgelegt.
+  if (wege.telegramChatId == null && wege.whatsappTo == null) {
+    return { ok: true, fehler: null, kanal: "web" };
+  }
 
   let fehler: string | null = null;
   for (let versuch = 1; versuch <= ZUSTELL_VERSUCHE; versuch++) {
     try {
       if (wege.telegramChatId != null) await sendTelegramMessage(wege.telegramChatId, text);
       if (wege.whatsappTo != null) await sendWhatsAppMessage(wege.whatsappTo, text);
-      return { ok: true, fehler: null };
+      return { ok: true, fehler: null, kanal: "messenger" };
     } catch (err) {
       fehler = err instanceof Error ? err.message : String(err);
       console.error(`${etikett}: Zustellung ${versuch}/${ZUSTELL_VERSUCHE} fehlgeschlagen:`, err);
       if (versuch < ZUSTELL_VERSUCHE) await new Promise((r) => setTimeout(r, 400 * versuch));
     }
   }
-  return { ok: false, fehler };
+  return { ok: false, fehler, kanal: "messenger" };
 }

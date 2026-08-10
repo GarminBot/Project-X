@@ -2308,6 +2308,31 @@ export async function addCoachMessage(userId: string, role: "user" | "assistant"
   await db.insert(coachMessages).values({ userId, role, content });
 }
 
+/**
+ * Hat der Athlet in den letzten `tage` Tagen SELBST geschrieben?
+ *
+ * Bewusst nur `role = "user"`: proaktive Nachrichten sind selbst
+ * assistant-Zeilen. Zählte man alle mit, wäre "das Konto ist in Benutzung"
+ * ab der ersten verschickten Nachricht für immer wahr — die Nachricht würde
+ * ihre eigene Voraussetzung erzeugen und der Kosten-Riegel wäre wirkungslos.
+ */
+export async function hatAthletKuerzlichGeschrieben(userId: string, tage: number): Promise<boolean> {
+  const seit = new Date();
+  seit.setDate(seit.getDate() - tage);
+  const rows = await db
+    .select({ id: coachMessages.id })
+    .from(coachMessages)
+    .where(
+      and(
+        eq(coachMessages.userId, userId),
+        eq(coachMessages.role, "user"),
+        gte(coachMessages.createdAt, seit),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
 // "Von vorne beginnen": löscht alles, was der Coach über den Athleten gelernt
 // hat (Chat-Verlauf + Freitext-Angaben), NICHT aber Sportart/Level (Basis-
 // Einstellung, kein "Wissen") oder synchronisierte Geräte-/Wettkampfdaten

@@ -71,7 +71,9 @@ Regeln:
 - Schreib wie ein Mensch, der ihn kennt — aber in korrektem Deutsch: richtige Gross- und Kleinschreibung ("Guten Morgen", nicht "guten morgen"), Schweizer Rechtschreibung (ss statt ß). Locker im Ton heisst nicht schlampig in der Form.
 - Drei bis sechs Saetze.`;
 
-export type BriefingResult = { ok: true; sent: boolean } | { ok: false; error: string };
+export type BriefingResult =
+  | { ok: true; sent: boolean; kanal?: "messenger" | "web" }
+  | { ok: false; error: string };
 
 // Erzeugt das Briefing und stellt es best-effort zu.
 //
@@ -447,5 +449,5 @@ export async function sendMorningBriefing(
   } catch {
     // nur Protokoll — nie ein Grund, den Erfolg zurückzunehmen
   }
-  return { ok: true, sent: true };
+  return { ok: true, sent: true, kanal: zustellung.kanal };
 }

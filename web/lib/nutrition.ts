@@ -24,6 +24,7 @@ import { getExtendedPlan } from "./plan";
 import {
   addCoachMessage,
   getActivities,
+  getAppleHealthSpur,
   getAthleteProfile,
   getHealthMetrics,
   getMealsForDay,
@@ -32,6 +33,16 @@ import {
   getLatestGarminSnapshot,
 } from "./repo";
 import { currentTimeIn, todayRangeZurich } from "./time";
+
+/**
+ * Wie frisch ein Apple-Health-Eingang sein muss, damit eine externe
+ * Tagesbilanz als "Stand von jetzt" gilt.
+ *
+ * Health Auto Export läuft typischerweise stündlich; 150 Minuten lassen einen
+ * ausgefallenen Lauf durchgehen, ohne dass ein halber Tag alter Stand als
+ * aktuell durchgeht.
+ */
+const EXPORT_FRISCH_MINUTEN = 150;
 
 const SUFFICIENCY_SCHEMA = {
   type: "object",
@@ -105,6 +116,35 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   const gezaehlt = hatTagesbilanz
     ? meals.filter((m) => EXTERNE_TAGESBILANZ_QUELLEN.has(m.source ?? ""))
     : meals;
+
+  // EXTERNE TAGESBILANZ IST KEIN BELEG FÜR "BIS JETZT GEGESSEN".
+  //
+  // Eine Cronometer-Zeile ist ein Schnappschuss, der über den Tag in dieselbe
+  // Zeile hineingeschrieben wird (upsertDailyNutrition, auf Tagesende datiert).
+  // Wie aktuell er ist, hängt allein daran, wann der iPhone-Export zuletzt
+  // gelaufen ist — nicht daran, wann der Athlet gegessen hat. Steht der Export
+  // seit dem Vormittag, zeigt die Zeile um 18 Uhr das Frühstück, und die
+  // zeitanteilige Regel liest daraus eine Lücke, die es nicht gibt.
+  //
+  // Eine "du hast zu wenig gegessen"-Nachricht auf dieser Grundlage wäre eine
+  // unbelegte Unterstellung — dieselbe Klasse wie die Nachricht an jemanden,
+  // der das Foto-Feature schlicht nicht nutzt. Deshalb: nur urteilen, wenn der
+  // Export nachweislich frisch ist.
+  if (hatTagesbilanz) {
+    const spur = await getAppleHealthSpur(userId).catch(() => null);
+    const zuletzt = spur?.letzterErfolg?.at ? new Date(spur.letzterErfolg.at).getTime() : null;
+    const alterMin = zuletzt == null ? null : Math.round((Date.now() - zuletzt) / 60_000);
+    if (alterMin == null || alterMin > EXPORT_FRISCH_MINUTEN) {
+      return {
+        gesendet: false,
+        grund:
+          alterMin == null
+            ? "Tagesbilanz aus Cronometer, aber kein belegter Apple-Health-Eingang — der Stand könnte vom Vormittag sein."
+            : `Tagesbilanz aus Cronometer, letzter Apple-Health-Eingang vor ${alterMin} Min — zu alt für ein Urteil über den heutigen Stand.`,
+        bezahlt: false,
+      };
+    }
+  }
 
   const totals = gezaehlt.reduce(
     (acc, m) => ({
@@ -182,7 +222,9 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
           {
             type: "text",
             text:
-              `Heute bisher per Foto geloggte Mahlzeiten (${meals.length}): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n` +
+              (hatTagesbilanz
+                ? `Heute bisher erfasst (Tagesbilanz aus Cronometer, laufend exportiert — der Stand ist so aktuell wie der letzte Export): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`
+                : `Heute bisher per Foto geloggte Mahlzeiten (${meals.length}): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`) +
               (dayTarget
                 ? `Bedarf für HEUTE (aus dem Training dieses Tages abgeleitet): ${dayTarget.calories} kcal, ${dayTarget.carbs} g Kohlenhydrate, ${dayTarget.protein} g Protein, ${dayTarget.fat} g Fett.\n` +
                   `Grundlage: ${dayTarget.trainingSummary.replace(/\n/g, " ")}\n`
@@ -230,5 +272,9 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   if (!zustellung.ok) {
     return { gesendet: false, grund: `Text erstellt, aber Zustellung fehlgeschlagen: ${zustellung.fehler}`, bezahlt: true };
   }
-  return { gesendet: true, grund: "Hinweis verschickt", bezahlt: true };
+  return {
+    gesendet: true,
+    grund: zustellung.kanal === "web" ? "Hinweis steht im Web-Chat (kein Messenger)" : "Hinweis verschickt",
+    bezahlt: true,
+  };
 }
