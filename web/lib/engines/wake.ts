@@ -135,7 +135,23 @@ export function pruefeAufwachen(params: {
   // Das Gerät sagt AUSDRÜCKLICH, dass die Nacht fertig gewertet ist
   // (Garmin "enhanced_confirmed_final", WHOOP "SCORED"). Das ist eine echte
   // Aussage — und sie ist verlässlicher als jede Stabilitäts-Schätzung von uns.
-  const geraetSagtFinal = Boolean(sleepStatus && /FINAL|CONFIRMED|SCORED|COMPLETE/i.test(sleepStatus));
+  //
+  // "CONFIRMED" DARF HIER NICHT STEHEN, und das ist an Produktionsdaten belegt:
+  // Garmin kennt BEIDE Werte, `enhanced_confirmed` UND `enhanced_confirmed_final`,
+  // und nur der zweite bedeutet fertig. Das frühere Muster fing mit `CONFIRMED`
+  // auch den ersten — mit genau der Folge, gegen die dieses Modul gebaut wurde:
+  //
+  //   08.08. `enhanced_confirmed_final`, Nachtende 10:21 -> Nachricht 11:31  ✓
+  //   09.08. `enhanced_confirmed`,       Nachtende 06:11 -> Nachricht 06:01  ✗
+  //   10.08. `enhanced_confirmed`,       Nachtende 09:59 -> Nachricht 06:01  ✗
+  //
+  // Am 10.08. ging die Morgennachricht also vier Stunden vor dem Ende der Nacht
+  // raus, mit einem Schlafwert, den Garmin danach noch auf 12.6 h korrigierte.
+  //
+  // Ohne Treffer greift die Stabilitäts-Näherung (Wert bewegt sich nicht mehr).
+  // Das ist die richtige Richtung zu irren: lieber ein paar Minuten warten als
+  // eine Zahl verschicken, die sich noch ändert.
+  const geraetSagtFinal = Boolean(sleepStatus && /FINAL|SCORED|COMPLETE/i.test(sleepStatus));
   const stabilSeit = vorher?.seenAt && !wertGeaendert ? (jetzt.getTime() - Date.parse(vorher.seenAt)) / 60_000 : 0;
   // "Nacht abgeschlossen" — zwei Wege dorthin:
   //

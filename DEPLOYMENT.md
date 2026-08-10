@@ -81,11 +81,21 @@ gehosteten App registrieren.
 
 1. In Telegram `@BotFather` öffnen, `/newbot` senden, Namen wählen.
 2. Token als `TELEGRAM_BOT_TOKEN` eintragen, Bot-Username (ohne @) als `TELEGRAM_BOT_USERNAME`. Neu deployen.
-3. Webhook einmalig registrieren (ersetze TOKEN und APP_URL):
+3. **Webhook-Geheimnis setzen** (wichtig, siehe Kasten unten): eine beliebige zufällige
+   Zeichenkette als `TELEGRAM_WEBHOOK_SECRET` in Vercel eintragen, neu deployen.
+4. Webhook einmalig registrieren (ersetze TOKEN, APP_URL und GEHEIMNIS):
    ```bash
-   curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=<APP_URL>/api/telegram/webhook"
+   curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=<APP_URL>/api/telegram/webhook&secret_token=<GEHEIMNIS>"
    ```
-4. Jeder Nutzer verknüpft seinen eigenen Chat über `/verbindungen` → Telegram → "Verbinden" —
+
+   > **Warum das Geheimnis nötig ist.** Ohne `secret_token` ist die Webhook-Adresse für jeden
+   > erreichbar, der sie kennt — und ein gefälschter Aufruf wird wie eine echte Nachricht des
+   > Athleten behandelt. Der Coach führt daraufhin Werkzeuge aus: er kann Trainings ändern oder
+   > löschen und Gedächtnis-Einträge entfernen. Ausserdem kostet jeder gefälschte Aufruf einen
+   > bezahlten Modellaufruf. Solange `TELEGRAM_WEBHOOK_SECRET` nicht gesetzt ist, läuft der
+   > Webhook weiter (damit nichts abrupt abreisst), schreibt aber bei jedem Aufruf eine Warnung
+   > ins Log. Ist die Variable gesetzt, werden Aufrufe ohne passenden Header mit 401 abgewiesen.
+5. Jeder Nutzer verknüpft seinen eigenen Chat über `/verbindungen` → Telegram → "Verbinden" —
    dank `TELEGRAM_BOT_USERNAME` erscheint dort ein Ein-Klick-Link, der den Bot direkt öffnet
    (auf dem Handy: antippen, "Start" antippen, fertig — kein `/link CODE` mehr nötig).
 
