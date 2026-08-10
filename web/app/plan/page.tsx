@@ -16,7 +16,15 @@ import type { PlanDay } from "@/lib/planner";
 import { getActivities, getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
+import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
 import { todayIsoZurich } from "@/lib/time";
+
+/** 16.3: Kurzlabel fuer einen hinterlegten, aber noch nicht aktiven Block. */
+const VORBEREITUNG_LABEL: Record<Vorbereitungstyp, string> = {
+  hoehe: "Hoehenlager",
+  hitze_kurz: "Hitzeakklimatisierung (kurzfristig)",
+  hitze_lang: "Hitzeakklimatisierung (langfristig)",
+};
 
 export const metadata = { title: "Trainingsplan — AI-Coach" };
 
@@ -254,7 +262,11 @@ export default async function PlanPage({
                         <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
                           Bereit für die Uhr
                         </span>
-                        {w.id && (
+                        {/* Der Push-Knopf braucht eine Garmin-Verbindung. Ohne
+                            sie erschien er trotzdem und scheiterte mit
+                            "Garmin-Sitzung abgelaufen — bitte neu verbinden",
+                            obwohl es nie eine gab. */}
+                        {w.id && garmin && (
                           <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
                             <button type="submit" className="text-[11px] text-brand underline hover:opacity-80">
                               Jetzt auf die Uhr pushen
@@ -262,6 +274,21 @@ export default async function PlanPage({
                           </form>
                         )}
                       </>
+                    )}
+                    {/* 17.3: die Datei gibt es IMMER, wenn eine Schrittstruktur
+                        existiert — unabhaengig von Garmin. Fuer Polar, Suunto,
+                        COROS, Wahoo und Hammerhead ist das der einzige Weg auf
+                        das Geraet, der weder Partnerprogramm noch inoffizielle
+                        API braucht. Ein reiner Link, kein Formular: der Export
+                        ist eine reine Funktion, es gibt nichts zu speichern. */}
+                    {w.id && (
+                      <a
+                        href={`/api/workout/${w.id}/fit`}
+                        className="text-[11px] text-zinc-500 underline hover:opacity-80"
+                        download
+                      >
+                        .fit laden
+                      </a>
                     )}
                   </div>
                 )}
@@ -443,6 +470,42 @@ export default async function PlanPage({
             aria-label="Enddatum (nur beim Trainingslager)"
             title="Enddatum — nur beim Trainingslager nötig"
           />
+          {/* Abschnitt 16.3: Höhen- oder Hitzeblock. Die Zeitschiene rechnet
+              rückwärts vom Wettkampfdatum, es braucht also nur den Typ.
+              Einsteigern gar nicht erst anbieten — das Dokument nennt es für
+              dieses Niveau ausdrücklich ohne Mehrwert. */}
+          {profile.level !== "einsteiger" && (
+            <select
+              name="vorbereitung"
+              defaultValue=""
+              className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm sm:col-span-2"
+              aria-label="Vorbereitungsblock (Höhe oder Hitze)"
+              title="Nur beim A-Wettkampf sinnvoll — die Zeitschiene rechnet rückwärts vom Wettkampfdatum"
+            >
+              <option value="">Kein Höhen-/Hitzeblock</option>
+              <option value="hoehe">Höhenlager (1600–2500 m, Woche −7 bis −4)</option>
+              <option value="hitze_kurz">Hitze kurzfristig (7–14 Tage vorher)</option>
+              <option value="hitze_lang">Hitze langfristig (4–6 Wochen vorher)</option>
+            </select>
+          )}
+          {/* Nur bei Hybrid-Athleten: sonst ist die Sportart des Wettkampfs
+              zwangsläufig die Hauptsportart. Sie ist nicht kosmetisch — an ihr
+              hängt, ob eine Zielpace überhaupt gilt (7.3) und ob das
+              MX-Sharpening statt des Ausdauer-Tapers greift (16.4). */}
+          {profile.secondarySports.length > 0 && (
+            <select
+              name="sport"
+              defaultValue={profile.sport}
+              className="rounded-xl border border-surface-border bg-surface px-3 py-2 text-sm sm:col-span-2"
+              aria-label="Sportart des Wettkampfs"
+            >
+              {[profile.sport, ...profile.secondarySports].map((s) => (
+                <option key={s} value={s}>
+                  {sportLabel(s)}
+                </option>
+              ))}
+            </select>
+          )}
         </form>
         {races.length > 0 && (
           <ul className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -477,6 +540,21 @@ export default async function PlanPage({
                     {taper.phase !== "keiner" && (
                       <p className="mt-1 text-xs italic text-amber-700 dark:text-amber-400">💡 {taper.note}</p>
                     )}
+                    {/* Abschnitt 16.3: was gerade gilt, nicht nur dass etwas
+                        hinterlegt ist — die Phase wechselt im Verlauf der
+                        Vorbereitung, und im Re-Akklimatisationsfenster fallen
+                        Tests und B-Rennen weg. */}
+                    {(() => {
+                      const v = vorbereitungsLage({ typ: r.vorbereitung, daysUntilRace: days, level: profile.level });
+                      if (!v) {
+                        return r.vorbereitung ? (
+                          <p className="mt-1 text-xs text-zinc-500">
+                            {VORBEREITUNG_LABEL[r.vorbereitung]} hinterlegt — greift näher am Wettkampf.
+                          </p>
+                        ) : null;
+                      }
+                      return <p className="mt-1 text-xs italic text-sky-700 dark:text-sky-400">⛰️ {v.text}</p>;
+                    })()}
                     {/* Abschnitt 13.5/7.3: mit hinterlegtem Streckenprofil wird
                         die Verpflegung vor die Anstiege gelegt statt nur nach
                         der Uhr. Beim Trainingslager sinnlos — dort gibt es

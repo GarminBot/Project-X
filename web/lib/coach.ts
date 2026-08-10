@@ -2,7 +2,8 @@
 import type { activities, healthMetrics, EngineSettings, PerformanceSettings } from "@/db/schema";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
-import { buildFrameworkContext, computeTaper, levelLabel, sportLabel } from "./framework";
+import { buildFrameworkContext, computeTaper, istSport, levelLabel, sportLabel } from "./framework";
+import { istVorbereitungstyp } from "./mx";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import type { Streckenprofil } from "./gpx";
 import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
@@ -825,6 +826,8 @@ export function buildAthleteContext(params: {
     sport?: string;
     /** Hinterlegtes Streckenprofil (13.5/7.3). Fehlt = reines Zeitschema aus 13.4. */
     course?: Streckenprofil | null;
+    /** 16.3: Hoehen-/Hitzeblock in der Vorbereitung auf diesen Wettkampf. */
+    vorbereitung?: string | null;
   }[];
   plan: PlanDay[];
   roughPlan?: PlanDay[];
@@ -1552,7 +1555,19 @@ ${buildFrameworkContext(
     // einen Taper ausloesen, also genau das Gegenteil dessen, was 18.1
     // verlangt (temporaer +30-50 % Volumen).
     .filter((r) => r.kind !== "trainingslager")
-    .map((r) => ({ id: "", name: r.name, date: r.date, priority: r.priority as "A" | "B" | "C", sport: profile.sport, note: r.note })),
+    .map((r) => ({
+      id: "",
+      name: r.name,
+      date: r.date,
+      priority: r.priority as "A" | "B" | "C",
+      // Die ECHTE Sportart des Wettkampfs, nicht die Hauptsportart des
+      // Athleten. Vorher wurde sie hier ueberschrieben — damit war das
+      // MX-Sharpening (16.4) fuer einen Hybrid-Athleten wirkungslos, dessen
+      // MX-Rennen neben einer Ausdauer-Hauptsportart steht.
+      sport: istSport(r.sport) ? r.sport : profile.sport,
+      note: r.note,
+      vorbereitung: istVorbereitungstyp(r.vorbereitung) ? r.vorbereitung : null,
+    })),
   today,
   {
     // Abschnitt 1 + 3.2: Test- und Deloadwoche. Abschnitt 18: Trainingslager.

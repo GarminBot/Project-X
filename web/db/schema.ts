@@ -1075,6 +1075,17 @@ export const races = pgTable("races", {
   /** Nur beim Trainingslager: letzter Tag. Beim Wettkampf null (eintaegig). */
   endDate: text("end_date"),
   /**
+   * Abschnitt 16.3: Hoehen- oder Hitzeblock in der Vorbereitung auf DIESEN
+   * Wettkampf. "hoehe" | "hitze_kurz" | "hitze_lang", null = keiner.
+   *
+   * BEWUSST NUR DER TYP, kein Phasenzaehler: die Zeitschiene rechnet
+   * lib/mx.ts (vorbereitungsLage) rueckwaerts aus dem Abstand zum
+   * Wettkampfdatum. Ein gespeicherter Phasenzaehler koennte steckenbleiben —
+   * genau der Fehler, den mesocycle_week jahrelang hatte (blieb fuer immer
+   * auf 1, weil ihn niemand fortschrieb).
+   */
+  vorbereitung: text("vorbereitung"),
+  /**
    * Abgeleitetes Streckenprofil aus einer hochgeladenen GPX-Datei (Abschnitt
    * 13.5 Fueling entlang der Strecke, 7.3 Pacing je Abschnitt). Typ:
    * Streckenprofil aus lib/gpx.ts.

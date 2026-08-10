@@ -33,6 +33,7 @@ import type {
 } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
+import { istVorbereitungstyp } from "./mx";
 import {
   ersteMit,
   fuehreGesundheitsTageZusammen,
@@ -1301,6 +1302,10 @@ export async function getRaces(userId: string): Promise<Race[]> {
       note: r.note ?? undefined,
       kind: r.kind,
       endDate: r.endDate,
+      // 16.3: geprueft statt gecastet. Ein unerwarteter Wert (Altzeile,
+      // Handeingriff) faellt auf null zurueck — dann gilt der normale Zyklus,
+      // statt dass eine erfundene Phase die Vorbereitung umstellt.
+      vorbereitung: istVorbereitungstyp(r.vorbereitung) ? r.vorbereitung : null,
       course: r.course ?? undefined,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));

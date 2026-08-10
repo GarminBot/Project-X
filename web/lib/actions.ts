@@ -7,7 +7,8 @@ import { requireUser } from "./auth";
 import { zeitzoneOderZurich } from "./time";
 import { db } from "@/db";
 import { linkCodes, type PerformanceSettings } from "@/db/schema";
-import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
+import { LEVELS, SPORTS, istSport, type Level, type Sport } from "./framework";
+import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration } from "./plan";
@@ -525,16 +526,27 @@ export async function addRaceAction(formData: FormData) {
     redirect("/plan?raceError=" + encodeURIComponent("Das Enddatum liegt vor dem Startdatum."));
   }
   const profile = await getAthleteProfile(user.sub);
+  // 16.3: geprueft statt gecastet, und fuer Einsteiger gar nicht erst
+  // uebernommen — das Feld erscheint dort nicht im Formular, ein manipulierter
+  // POST soll die Schranke aber auch nicht umgehen koennen.
+  const rawVorbereitung = String(formData.get("vorbereitung") ?? "");
+  const vorbereitung =
+    profile.level !== "einsteiger" && !istLager && istVorbereitungstyp(rawVorbereitung) ? rawVorbereitung : null;
+  // Die Sportart des Wettkampfs steht nur bei Hybrid-Athleten im Formular.
+  // Ohne Auswahl (oder bei einem unbekannten Wert) gilt die Hauptsportart.
+  const rawSport = String(formData.get("sport") ?? "");
+  const sport = istSport(rawSport) && [profile.sport, ...profile.secondarySports].includes(rawSport) ? rawSport : profile.sport;
   await addRace(user.sub, {
     name,
     date,
     // "C" loest keinen Taper aus (computeTaper) — richtig fuer ein Lager, dort
     // steuert kind die Wirkung.
     priority: istLager ? "C" : priority,
-    sport: profile.sport,
+    sport,
     note: note || undefined,
     kind: istLager ? "trainingslager" : "wettkampf",
     endDate: istLager ? endDate : null,
+    vorbereitung,
   });
   // Ein neuer Wettkampf verschiebt Blockstruktur und Tapering — der Plan muss
   // sich daran ausrichten, sonst steht der Termin nur dekorativ im Kalender.

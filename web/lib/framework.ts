@@ -16,6 +16,7 @@
 
 import { testBefehl, type LagerLage as MakroLagerLage, type ZyklusLage as MakroZyklusLage } from "./zyklus";
 import type { Streckenprofil } from "./gpx";
+import { mxSharpening, mxWochenprofil, vorbereitungsLage, type Vorbereitungstyp } from "./mx";
 
 export type Sport =
   | "laufsport"
@@ -43,12 +44,19 @@ export type Race = {
   kind?: string;
   /** Nur beim Trainingslager: letzter Tag. */
   endDate?: string | null;
+  /** 16.3: Hoehen-/Hitzeblock in der Vorbereitung auf DIESEN Wettkampf. */
+  vorbereitung?: Vorbereitungstyp | null;
   /**
    * Abgeleitetes Streckenprofil aus einer hochgeladenen GPX-Datei (13.5/7.3).
    * undefined = keine Strecke hinterlegt, dann gilt das reine Zeitschema aus 13.4.
    */
   course?: Streckenprofil | null;
 };
+
+/** Ist der Wert eine der neun bekannten Sportarten? */
+export function istSport(v: unknown): v is Sport {
+  return typeof v === "string" && SPORTS.some((s) => s.id === v);
+}
 
 export const SPORTS: { id: Sport; label: string; evidenceNote?: string }[] = [
   { id: "laufsport", label: "Laufsport" },
@@ -371,10 +379,52 @@ export function buildFrameworkContext(
 
   const race = nextRace(races, today);
   let raceBlock = "";
+  // 16.3: liegt der Athlet gerade im Re-Akklimatisationsfenster, sind Tests
+  // (3.2) und B-Wettkaempfe (10.2) gesperrt. Hier deklariert statt im
+  // if-Block, weil der Testwochen-Text weiter unten entsteht — sonst haette
+  // die Sperre zwar im Kontext gestanden, der Testbefehl aber trotzdem
+  // daneben, und das Modell haette zwei widersprechende Ansagen gelesen.
+  let testsGesperrt = false;
+  let sperrGrund = "";
   if (race) {
     const days = daysBetween(today, race.date);
     const taper = computeTaper(days, race.priority, level);
-    raceBlock = `\nWettkampf: ${race.name} (${race.date}, Prio ${race.priority}, in ${days} Tagen). ${taper.note}`;
+    // 16.4: bei MX ERSETZT das Sharpening den Taper-Satz. computeTaper selbst
+    // bleibt unangetastet — seine Phase wird weiter fuer die Zyklusphase und
+    // die Trainability-Gewichtung gebraucht, und "am Renntag frisch sein" gilt
+    // auch hier. Getauscht wird nur der Satz, den das Modell liest.
+    const sharpening = mxSharpening({
+      sport,
+      raceSport: race.sport,
+      priority: race.priority,
+      kind: race.kind,
+      daysUntilRace: days,
+      level,
+    });
+    // 16.3: Hoehe/Hitze ERGAENZT den Taper-Satz um die Phase der
+    // Vorbereitung — inklusive der Sperre fuer Tests und B-Wettkaempfe im
+    // Re-Akklimatisationsfenster.
+    const vorbereitung = vorbereitungsLage({ typ: race.vorbereitung, daysUntilRace: days, level });
+    if (vorbereitung?.testsGesperrt) {
+      testsGesperrt = true;
+      sperrGrund = vorbereitung.phase === "reakklimatisation" ? "Re-Akklimatisation" : "Vorbereitungsblock";
+    }
+    // 16.4: die Wochenstruktur der MX-Vorbereitung (Rad-Grundlage -> 1:2
+    // alternierend -> Technik haeufiger). Ausserhalb des Sharpening-Fensters,
+    // dort sagt der Sharpening-Satz bereits alles.
+    const mxWoche = mxWochenprofil({
+      sport,
+      raceSport: race.sport,
+      priority: race.priority,
+      kind: race.kind,
+      daysUntilRace: days,
+      level,
+    });
+    raceBlock =
+      `\nWettkampf: ${race.name} (${race.date}, Prio ${race.priority}, in ${days} Tagen). ` +
+      `${sharpening ?? taper.note}` +
+      (mxWoche && mxWoche.typ !== "sharpening" ? `\n${mxWoche.text}` : "") +
+      (vorbereitung ? `\n${vorbereitung.text}` : "");
   }
 
   // Abschnitt 1 + 3.2: die Test- und Deload-Woche. Sie stand bisher NUR als
@@ -384,7 +434,16 @@ export function buildFrameworkContext(
   const teile: string[] = [];
   if (makro?.zyklus) {
     const z = makro.zyklus;
-    if (z.testwoche) {
+    if (z.testwoche && testsGesperrt) {
+      // Die Deloadwoche bleibt, der Test faellt aus. Ein Test in diesem
+      // Fenster wuerde ein Ergebnis liefern, das niemand verwenden darf —
+      // schlechter als kein Test, weil die Zonen danach falsch stuenden.
+      teile.push(
+        `DELOADWOCHE (Zyklus ${z.zyklus} ist zu Ende). Volumen auf 60-70 %. ` +
+          `Der faellige Test wird AUSGESETZT (16.3, ${sperrGrund}): die Anpassung ist noch nicht abgeschlossen, ` +
+          `das Ergebnis waere nicht aussagekraeftig. Test nachholen, sobald das Fenster vorbei ist.`,
+      );
+    } else if (z.testwoche) {
       teile.push(
         `TEST- UND DELOADWOCHE (Zyklus ${z.zyklus} ist zu Ende). Volumen auf 60-70 %, Intensitaet nur kurz antippen. ` +
           `Plane den Test als PFLICHT-Einheit ein, nicht als Vorschlag: ${testBefehl(sport, level)} ` +

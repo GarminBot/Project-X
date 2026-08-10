@@ -15,6 +15,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { SPORTS, type RacePriority, type Sport } from "./framework";
+import { istVorbereitungstyp, type Vorbereitungstyp } from "./mx";
 import { addRace, deleteRace, getAthleteProfile, getRaces, updateRace } from "./repo";
 import { deferPlanRegeneration } from "./plan";
 
@@ -28,6 +29,8 @@ export type RaceToolInput = {
   note?: string;
   kind?: "wettkampf" | "trainingslager";
   endDate?: string;
+  /** 16.3. Leerstring loescht den Block wieder. */
+  vorbereitung?: Vorbereitungstyp | "";
 };
 
 export const RACE_TOOL: Anthropic.Tool = {
@@ -51,11 +54,50 @@ export const RACE_TOOL: Anthropic.Tool = {
           "Ohne Angabe Wettkampf. 'trainingslager' fuer eine Trainingswoche/-reise: dort steigt das Volumen temporaer um 30-50 Prozent statt zu tapern, danach folgt eine Abklingwoche. Braucht endDate.",
       },
       endDate: { type: "string", description: "Nur beim Trainingslager: letzter Tag, YYYY-MM-DD." },
+      vorbereitung: {
+        type: "string",
+        enum: ["hoehe", "hitze_kurz", "hitze_lang", ""],
+        description:
+          "Nur setzen, wenn der Athlet ausdruecklich einen Hoehen- oder Hitzeblock zur Vorbereitung auf DIESEN Wettkampf plant (16.3). " +
+          "'hoehe' = Hoehenlager 1600-2500 m. 'hitze_kurz' = Hitzeakklimatisierung 2-3 Wochen vor Abreise. " +
+          "'hitze_lang' = Akklimatisierung 4-6 Wochen vorher. Leerstring entfernt den Block. " +
+          "Nur fuer ambitionierte Amateure und Elite — fuer Einsteiger laut Dokument ohne Mehrwert.",
+      },
     },
     required: ["action"],
     additionalProperties: false,
   },
 };
+
+/**
+ * 16.3-Vorbereitung pruefen. Gibt entweder den geprueften Wert (oder null zum
+ * Loeschen) zurueck, oder einen Fehlertext fuer den Coach.
+ *
+ * DIE LEVEL-SCHRANKE STEHT HIER, nicht nur in der Werkzeug-Beschreibung: das
+ * Dokument sagt "fuer Einsteiger ohne Mehrwert und nicht empfehlenswert", und
+ * eine Regel, die nur als Prosa im Schema steht, ist eine Bitte. Fuer den
+ * Einsteiger waere ein Hoehenlager ausserdem der teuerste denkbare Umweg.
+ */
+async function pruefeVorbereitung(
+  userId: string,
+  wert: string | undefined,
+): Promise<{ ok: true; wert: Vorbereitungstyp | null | undefined } | { ok: false; text: string }> {
+  if (wert === undefined) return { ok: true, wert: undefined }; // nicht angefasst
+  if (wert === "") return { ok: true, wert: null }; // ausdruecklich entfernt
+  if (!istVorbereitungstyp(wert)) {
+    return { ok: false, text: `"${wert}" kenne ich nicht. Moeglich sind: hoehe, hitze_kurz, hitze_lang.` };
+  }
+  const profile = await getAthleteProfile(userId);
+  if (profile.level === "einsteiger") {
+    return {
+      ok: false,
+      text:
+        "Einen Hoehen- oder Hitzeblock trage ich auf Einsteiger-Niveau nicht ein — laut Referenzdokument (16.3) " +
+        "bringt das dort keinen Mehrwert. Die Grundlage kommt aus regelmaessigem Training, nicht aus der Hoehe.",
+    };
+  }
+  return { ok: true, wert };
+}
 
 export async function executeRaceTool(userId: string, input: RaceToolInput): Promise<string> {
   if (input.action === "delete") {
@@ -73,12 +115,37 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     if (input.date && !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
       return `"${input.date}" ist kein gültiges Datum. Erwartet wird YYYY-MM-DD.`;
     }
+    if (input.endDate && !/^\d{4}-\d{2}-\d{2}$/.test(input.endDate)) {
+      return `"${input.endDate}" ist kein gültiges Enddatum. Erwartet wird YYYY-MM-DD.`;
+    }
+    const vorb = await pruefeVorbereitung(userId, input.vorbereitung);
+    if (!vorb.ok) return vorb.text;
+
+    // kind und endDate waren hier bisher NICHT durchgereicht — ein falsch
+    // eingetragenes Lager-Enddatum liess sich nur ueber Loeschen und neu
+    // Anlegen korrigieren, und dabei ging das an den Wettkampf gehaengte
+    // Streckenprofil (13.5) verloren.
+    const bestand = (await getRaces(userId)).find((r) => r.id === input.id);
+    if (!bestand) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
+    const neuesStart = input.date ?? bestand.date;
+    const neuesEnde = input.endDate ?? bestand.endDate ?? null;
+    if (neuesEnde && neuesEnde < neuesStart) {
+      return "Das Enddatum läge vor dem Startdatum — bitte nochmal prüfen.";
+    }
+    const neuesKind = input.kind ?? bestand.kind ?? "wettkampf";
+    if (neuesKind === "trainingslager" && !neuesEnde) {
+      return "Ein Trainingslager braucht ein Enddatum (endDate, YYYY-MM-DD) — sonst hat die Volumenregel aus 18.1 keinen Zeitraum.";
+    }
+
     const ok = await updateRace(userId, input.id, {
       ...(input.name ? { name: input.name } : {}),
       ...(input.date ? { date: input.date } : {}),
       ...(input.priority ? { priority: input.priority } : {}),
       ...(input.sport ? { sport: input.sport } : {}),
       ...(input.note !== undefined ? { note: input.note } : {}),
+      ...(input.kind ? { kind: neuesKind } : {}),
+      ...(input.endDate !== undefined ? { endDate: input.endDate } : {}),
+      ...(vorb.wert !== undefined ? { vorbereitung: vorb.wert } : {}),
     });
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
@@ -111,6 +178,14 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     return "Das Enddatum liegt vor dem Startdatum — bitte nochmal prüfen.";
   }
 
+  const vorb = await pruefeVorbereitung(userId, input.vorbereitung);
+  if (!vorb.ok) return vorb.text;
+  // Ein Lager ist kein Wettkampf — ein Hoehenblock "zur Vorbereitung auf ein
+  // Lager" waere sinnlos, die Zeitschiene rechnet rueckwaerts vom WETTKAMPF.
+  if (istLager && vorb.wert) {
+    return "Einen Hoehen-/Hitzeblock haenge ich an den WETTKAMPF, nicht an das Lager — die Zeitschiene rechnet rueckwaerts vom Wettkampfdatum.";
+  }
+
   const sport = input.sport ?? (await getAthleteProfile(userId)).sport;
   await addRace(userId, {
     name: input.name,
@@ -123,6 +198,7 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     note: input.note,
     kind: istLager ? "trainingslager" : "wettkampf",
     endDate: input.endDate ?? null,
+    vorbereitung: vorb.wert ?? null,
   });
   revalidatePath("/plan");
   deferPlanRegeneration(userId, `${istLager ? "Trainingslager" : "Wettkampf"} "${input.name}" eingetragen`, true);
@@ -131,5 +207,9 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
         "Im Lager darf das Volumen 30-50 % ueber dem bisherigen Niveau liegen, danach folgt eine Abklingwoche. " +
         "Die Erholungswerte schaue ich dort ENGER an als sonst, nicht lockerer."
     : `"${input.name}" am ${input.date} als ${input.priority ?? "B"}-Wettkampf eingetragen. ` +
-        "Der Plan wird im Hintergrund darauf ausgerichtet (Tapering, Blockstruktur).";
+        "Der Plan wird im Hintergrund darauf ausgerichtet (Tapering, Blockstruktur)." +
+        (vorb.wert
+          ? ` Vorbereitungsblock "${vorb.wert}" hinterlegt (16.3) — die Zeitschiene rechne ich rueckwaerts vom ` +
+            "Wettkampfdatum, im Re-Akklimatisationsfenster fallen Tests und B-Rennen weg."
+          : "");
 }
