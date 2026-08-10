@@ -178,6 +178,15 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // welcher Reihenfolge bei Gesundheitsdaten pro FELD zurückgefallen wird
   // (siehe lib/repo.ts getHealthMetrics).
   sourcePriority: jsonb("source_priority").$type<string[]>(),
+  // R-35: dauerhaftes Wochenskelett (Wochentag -> Slot -> Rolle).
+  //
+  // null = nie gesetzt. Bewusst ein Profilfeld und keine eigene Tabelle: die
+  // von R-35 geforderte Pruefung "bei JEDER Wochengenerierung zuerst schauen,
+  // ob ein Skelett existiert" kostet damit null zusaetzliche Abfragen —
+  // getAthleteProfile laeuft auf jedem planungsrelevanten Pfad ohnehin. Und
+  // ein Profilfeld ueberlebt replacePlannedWorkouts per Konstruktion, was
+  // genau die geforderte Dauerhaftigkeit ist.
+  trainingSkeleton: jsonb("training_skeleton").$type<TrainingSkeleton>(),
 });
 
 export type WakeState = {
@@ -357,6 +366,55 @@ export function slotReihenfolge(slot: string | null | undefined): number {
 export function slotLabel(slot: string | null | undefined): string {
   return slot === "am" ? "morgens" : slot === "pm" ? "abends" : "";
 }
+
+// ── R-35: das dauerhafte Trainingsskelett ───────────────────────────────────
+//
+// Wochentag-Kuerzel exakt so, wie weekdayShortZurich (lib/time.ts) sie liefert —
+// sonst trifft ein Skelett-Eintrag den Tag nie.
+export const WOCHENTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
+export type Wochentag = (typeof WOCHENTAGE)[number];
+
+/**
+ * WAS der Tag strukturell traegt — NICHT die Intensitaetsklasse.
+ *
+ * Der entscheidende Punkt von R-35, und der Grund, warum hier nicht einfach
+ * ein SessionTyp steht: die Regel sagt woertlich "Session-TYP-Zuweisung
+ * (Abschnitt 1/4) DARIN EINSETZEN". Das Skelett ist der Behaelter, der
+ * Session-Typ der Inhalt, den die Periodisierung woechentlich hineinlegt.
+ *
+ * Wuerde man den Typ speichern, widerspraeche das Skelett dem 3:1-Modell in
+ * drei von vier Wochen: die Zyklustabelle (Abschnitt 1) erlaubt in Woche 1 bis
+ * zu 5 HIT-Einheiten, in den Wochen 2-4 aber GENAU EINE. Ein gespeichertes
+ * "Di: hit, Do: hit" muesste also meistens gebrochen werden — genau die
+ * Erosion, gegen die R-35 geschrieben wurde.
+ *
+ * Preis dieser Entscheidung, offen benannt: sagt der Athlet "Di hart, Do
+ * Schwelle", werden beide zu "schluessel". Welche der beiden diese Woche wie
+ * hart ist, entscheidet dann Abschnitt 1 — nicht eine drei Monate alte
+ * Bemerkung.
+ */
+export const SKELETT_ROLLEN = ["schluessel", "grundlage", "athletik", "ruhe", "fix"] as const;
+export type SkelettRolle = (typeof SKELETT_ROLLEN)[number];
+
+export type SkelettEintrag = {
+  tag: Wochentag;
+  /** Nur bei ZWEI Einheiten am selben Tag (8.4). Fehlt = die Einheit des Tages. */
+  slot?: "am" | "pm";
+  rolle: SkelettRolle;
+  /** Bei Hybrid-Athleten: welche Sportart in diesem Slot. Eine SPORTS-id. */
+  sport?: string;
+  /** "Vereinstraining, 19:30" — landet im detail der erzeugten Einheit. */
+  hinweis?: string;
+};
+
+export type TrainingSkeleton = {
+  eintraege: SkelettEintrag[];
+  /** ISO-Zeitstempel. Belegt "gilt seit" und treibt planRefreshNeed. */
+  gesetztAm: string;
+  quelle: "chat" | "profil";
+  /** Wortlaut der Vereinbarung, fuer die Anzeige auf /profil. */
+  wortlaut?: string;
+};
 
 export const WATCH_SPORTS = [
   "running",

@@ -56,6 +56,7 @@ type PhaseProfileFields = Pick<
   | "planPhaseFocus"
   | "planMacroOutlook"
   | "planLastRegeneratedAt"
+  | "trainingSkeleton"
 >;
 
 /**
@@ -198,7 +199,9 @@ export async function getActivePlan(
     // Fallback-Plan dadurch GESTERN — und das Dashboard sucht die heutige
     // Einheit ueber `plan.find(p => p.date === todayIso)`, haette also gar
     // keine gefunden.
-    plan: generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, today), today),
+    // R-35: das Skelett geht MIT in den Fallback. Ohne Skelett ist das
+    // Ergebnis byte-identisch zu vorher (Frueh-Rueckkehr in generateWeekPlan).
+    plan: generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, today), today, profile.trainingSkeleton),
     isCustom: false,
     source: null,
     currentPhase,
@@ -219,7 +222,7 @@ export const PLAN_MAX_AGE_DAYS = 7;
 export const PLAN_MIN_COVERAGE_DAYS = 4;
 
 export function planRefreshNeed(
-  profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt">,
+  profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "trainingSkeleton">,
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
   overloadLevel?: "ok" | "beobachten" | "reduzieren",
@@ -238,6 +241,19 @@ export function planRefreshNeed(
 
   if (!customCoverageUntil) {
     return { needed: true, reason: "Es existiert noch kein vom Coach erstellter Plan" };
+  }
+
+  // R-35: ein neu vereinbartes Wochenskelett muss sich SOFORT im Plan zeigen —
+  // sonst sagt der Coach "notiert" und der Athlet sieht tagelang die alte
+  // Struktur. Bewusst VOR den Turnus-Gruenden und NICHT unter der
+  // 20-Stunden-Sperre: der plan-review-Cron erneuert nur EINEN Plan pro Lauf
+  // (siehe MAX_REGENERATIONS_PER_RUN), und dieser Grund soll dabei gewinnen.
+  if (
+    profile.trainingSkeleton?.gesetztAm &&
+    (!profile.planLastRegeneratedAt ||
+      Date.parse(profile.trainingSkeleton.gesetztAm) > profile.planLastRegeneratedAt.getTime())
+  ) {
+    return { needed: true, reason: "Wochenskelett wurde geändert, der Plan folgt ihm noch nicht" };
   }
 
   // Überlastung sticht das Turnus-Intervall: sie soll sich JETZT auf den Plan
@@ -512,7 +528,7 @@ export async function getExtendedPlan(
     ? [...roughCustom]
         .sort((a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot))
         .map((w) => ({ date: w.date, day: w.day, title: w.title, detail: w.detail, status: "geplant" as const, slot: w.slot }))
-    : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart);
+    : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton);
 
   const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);
 

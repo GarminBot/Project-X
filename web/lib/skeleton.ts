@@ -1,0 +1,311 @@
+// R-35 — das dauerhafte Trainingsskelett.
+//
+// DIE REGEL (Referenzdokument, Abschnitt 0.1):
+//   "Athlet/Coach vereinbart explizit eine Struktur-Praeferenz (z.B. 'Di/Do:
+//    Lauf morgens + Athletik abends') -> Als DAUERHAFTES Athleten-Trainings-
+//    skelett speichern (Wochentag-Slot-Zuordnung), nicht nur fuer die aktuelle
+//    Woche anwenden. Bei jeder Wochengenerierung - nah oder fern - zuerst
+//    pruefen, ob ein gespeichertes Skelett existiert, und Session-TYP-Zuweisung
+//    (Abschnitt 1/4) darin einsetzen, statt Struktur pauschal neu abzuleiten.
+//    Skelett bleibt gueltig, bis Athlet/Coach es explizit aendert."
+//
+// WAS VORHER FEHLTE: der Uebertragungsweg gab es schon — eine Struktur-Angabe
+// landet als Freitext in `methodologyPreference`/`constraints` und damit im
+// Planungs-Prompt. Was fehlte, ist (a) eine maschinenlesbare Form, die auch der
+// deterministische Fallback sehen kann (der bekam nur sport/level/woche/datum),
+// und (b) etwas, gegen das sich PRUEFEN laesst, ob der erzeugte Plan die
+// Vereinbarung eingehalten hat. Freitext in einem 30'000-Token-Kontext ist
+// keine Zusage, sondern eine Hoffnung.
+//
+// ROLLE STATT SESSION-TYP: siehe den Kommentar bei SKELETT_ROLLEN in
+// db/schema.ts. Kurz: das Skelett ist der Behaelter, die Periodisierung legt
+// den Inhalt woechentlich hinein.
+
+import {
+  SKELETT_ROLLEN,
+  WOCHENTAGE,
+  type SkelettEintrag,
+  type SkelettRolle,
+  type TrainingSkeleton,
+  type Wochentag,
+} from "@/db/schema";
+import type { SessionTyp } from "./gating";
+import type { Level } from "./framework";
+
+const MAX_HINWEIS = 60;
+
+function istWochentag(v: unknown): v is Wochentag {
+  return typeof v === "string" && (WOCHENTAGE as readonly string[]).includes(v);
+}
+
+function istRolle(v: unknown): v is SkelettRolle {
+  return typeof v === "string" && (SKELETT_ROLLEN as readonly string[]).includes(v);
+}
+
+/**
+ * Schreib- UND leseseitige Normalisierung. WIRFT NIE.
+ *
+ * Wirft nie, weil das Feld auch von Hand in der Datenbank landen kann und
+ * getAthleteProfile auf praktisch jeder angemeldeten Seite laeuft — dieselbe
+ * Lektion wie bei getCocktail, wo ein ungeprueftes Nachschlagen einmal JEDE
+ * Seite mit einem 500 abstuerzen liess.
+ *
+ * Erzwungene Invariante (8.4): pro Wochentag hoechstens zwei Eintraege, und
+ * wenn zwei, dann genau einer "am" und einer "pm". Ein einzelner Eintrag
+ * verliert seinen Slot — ein Tagesabschnitt ohne Partner ist kein Split.
+ */
+export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
+  if (!roh || typeof roh !== "object") return null;
+  const o = roh as Record<string, unknown>;
+  if (!Array.isArray(o.eintraege)) return null;
+
+  // Pro Tag sammeln, damit die 8.4-Invariante ueberhaupt pruefbar ist.
+  const proTag = new Map<Wochentag, SkelettEintrag[]>();
+  for (const r of o.eintraege) {
+    if (!r || typeof r !== "object") continue;
+    const e = r as Record<string, unknown>;
+    if (!istWochentag(e.tag) || !istRolle(e.rolle)) continue;
+    const slot = e.slot === "am" || e.slot === "pm" ? e.slot : undefined;
+    const eintrag: SkelettEintrag = { tag: e.tag, rolle: e.rolle };
+    if (slot) eintrag.slot = slot;
+    if (typeof e.sport === "string" && e.sport.trim()) eintrag.sport = e.sport.trim();
+    if (typeof e.hinweis === "string" && e.hinweis.trim())
+      eintrag.hinweis = e.hinweis.trim().slice(0, MAX_HINWEIS);
+
+    const liste = proTag.get(e.tag) ?? [];
+    // Derselbe (Tag, Slot) zweimal: der spaetere gewinnt, sonst haengt das
+    // Ergebnis an der Eingabereihenfolge.
+    const vorhanden = liste.findIndex((x) => x.slot === eintrag.slot);
+    if (vorhanden >= 0) liste[vorhanden] = eintrag;
+    else liste.push(eintrag);
+    proTag.set(e.tag, liste);
+  }
+
+  const eintraege: SkelettEintrag[] = [];
+  for (const tag of WOCHENTAGE) {
+    const liste = proTag.get(tag);
+    if (!liste || liste.length === 0) continue;
+    if (liste.length === 1) {
+      // Ein einzelner Eintrag ist die Einheit des Tages, kein Tagesabschnitt.
+      const { slot: _weg, ...ohneSlot } = liste[0];
+      void _weg;
+      eintraege.push(ohneSlot);
+      continue;
+    }
+    const am = liste.find((x) => x.slot === "am");
+    const pm = liste.find((x) => x.slot === "pm");
+    if (am && pm) {
+      eintraege.push(am, pm);
+      continue;
+    }
+    // Zwei oder mehr Eintraege, aber kein sauberes am/pm-Paar: der erste gilt
+    // als Einheit des Tages, der Rest faellt weg. Lieber ein gueltiges Skelett
+    // mit weniger Aussage als ein ungueltiges.
+    const { slot: _w, ...ersterOhneSlot } = liste[0];
+    void _w;
+    eintraege.push(ersterOhneSlot);
+  }
+
+  if (eintraege.length === 0) return null;
+  return {
+    eintraege,
+    gesetztAm: typeof o.gesetztAm === "string" && o.gesetztAm ? o.gesetztAm : new Date().toISOString(),
+    quelle: o.quelle === "profil" ? "profil" : "chat",
+    ...(typeof o.wortlaut === "string" && o.wortlaut.trim()
+      ? { wortlaut: o.wortlaut.trim().slice(0, 300) }
+      : {}),
+  };
+}
+
+/**
+ * Teil-Aenderung: nicht genannte Tage bleiben stehen.
+ *
+ * WARUM MERGE UND NICHT ERSETZEN: eine Struktur wird im Gespraech ueber
+ * mehrere Zuege ausgehandelt ("Di und Do" ... "ach ja, Sa ist der Longrun").
+ * Ein voll ersetzendes Werkzeug wuerde beim zweiten Zug alles verlieren, was
+ * im ersten vereinbart wurde — und das Modell muesste den kompletten Stand
+ * jedes Mal fehlerfrei wiederholen.
+ */
+export function mergeSkelett(
+  alt: TrainingSkeleton | null,
+  patch: SkelettEintrag[],
+  entfernen: { tag: Wochentag; slot?: "am" | "pm" }[] = [],
+  meta: { quelle?: "chat" | "profil"; wortlaut?: string } = {},
+): TrainingSkeleton | null {
+  const schluessel = (t: string, s?: string) => `${t}|${s ?? "-"}`;
+  const map = new Map<string, SkelettEintrag>();
+  for (const e of alt?.eintraege ?? []) map.set(schluessel(e.tag, e.slot), e);
+  // Ein Patch-Eintrag OHNE Slot ersetzt den ganzen Tag — sonst blieben bei
+  // einem Wechsel von "zwei Einheiten" auf "eine" die alten Haelften stehen.
+  for (const e of patch) {
+    if (!e.slot) {
+      for (const k of [...map.keys()]) if (k.startsWith(`${e.tag}|`)) map.delete(k);
+    }
+    map.set(schluessel(e.tag, e.slot), e);
+  }
+  for (const w of entfernen) {
+    if (w.slot) map.delete(schluessel(w.tag, w.slot));
+    else for (const k of [...map.keys()]) if (k.startsWith(`${w.tag}|`)) map.delete(k);
+  }
+  return normalisiereSkelett({
+    eintraege: [...map.values()],
+    gesetztAm: new Date().toISOString(),
+    quelle: meta.quelle ?? alt?.quelle ?? "chat",
+    ...(meta.wortlaut ?? alt?.wortlaut ? { wortlaut: meta.wortlaut ?? alt?.wortlaut } : {}),
+  });
+}
+
+/** Rangfolge, wenn zwei Eintraege auf einen Tag zusammenfallen muessen. */
+const ROLLEN_RANG: Record<SkelettRolle, number> = {
+  fix: 5,
+  schluessel: 4,
+  athletik: 3,
+  grundlage: 2,
+  ruhe: 1,
+};
+
+/**
+ * Was gilt an diesem Wochentag — unter Beruecksichtigung des Levels.
+ *
+ * EINSTEIGER: Abschnitt 8.4 verbietet fuer sie zwei Einheiten am selben Tag.
+ * Ein gespeichertes am/pm-Paar wird deshalb auf EINEN Eintrag reduziert.
+ * GESPEICHERT bleibt, was der Athlet gesagt hat — ANGEWANDT wird, was erlaubt
+ * ist. Das ist der Unterschied zwischen "wir haben ihn nicht verstanden" und
+ * "wir haben ihn verstanden und halten uns trotzdem an die Regel".
+ */
+export function skelettFuerTag(
+  s: TrainingSkeleton | null,
+  tag: string,
+  level: Level,
+): SkelettEintrag[] {
+  if (!s) return [];
+  const treffer = s.eintraege.filter((e) => e.tag === tag);
+  if (treffer.length <= 1 || level !== "einsteiger") return treffer;
+  // Der wichtigere Eintrag ueberlebt; ein fremder Termin immer.
+  return [[...treffer].sort((a, b) => ROLLEN_RANG[b.rolle] - ROLLEN_RANG[a.rolle])[0]];
+}
+
+/**
+ * DIE R-35-Kernabbildung: Rolle + Wochenlage -> Session-Typ.
+ *
+ * Genau das, was die Regel mit "Session-Typ-Zuweisung darin einsetzen" meint.
+ * Rein, ohne Datenbank, ohne Modell — damit pruefbar.
+ */
+export function rolleZuSessionTyp(
+  rolle: SkelettRolle,
+  ctx: { blockwoche: boolean; taper: boolean; testwoche: boolean },
+): SessionTyp {
+  switch (rolle) {
+    case "fix":
+      return "fix";
+    case "ruhe":
+      return "ruhe";
+    case "athletik":
+      // Im Taper faellt Athletik weg (Abschnitt 7: Volumen runter, Intensitaet
+      // konstant) — der Tag wird locker statt gestrichen.
+      return ctx.taper ? "z1z2" : "kraft";
+    case "grundlage":
+      return "z1z2";
+    case "schluessel":
+      // Die Zyklustabelle aus Abschnitt 1: Blockwoche = HIT, LIT-Woche =
+      // Schwelle. Im Taper bleibt die Intensitaet, nur der Umfang sinkt.
+      return ctx.blockwoche ? "hit" : "schwelle";
+  }
+}
+
+/** Wieviele harte Einheiten die Woche laut Abschnitt 1 traegt. */
+export function hartBudget(blockwoche: boolean): number {
+  return blockwoche ? 3 : 1;
+}
+
+export type SkelettAbweichung = { tag: string; datum: string; erwartet: SkelettRolle; bekommen: string };
+
+/**
+ * Hat der erzeugte Plan das Skelett eingehalten?
+ *
+ * DIE EINZIGE KONTROLLE, DIE ES GIBT — und deshalb wichtiger als sie aussieht:
+ * fuer Athleten mit individuellem Plan laeuft der deterministische Fallback
+ * gar nicht, das Skelett wirkt dort AUSSCHLIESSLICH ueber den Prompt. Ob das
+ * Modell ihm gefolgt ist, weiss sonst niemand.
+ *
+ * Bewusst BERICHTEN statt MUTIEREN: einen fehlenden Skelett-Tag nachtraeglich
+ * einzufuegen wuerde gegen die Abwaegung arbeiten, die das Modell aus
+ * Wettkampf, Lager, Testwoche und Ueberlastung gerade getroffen hat.
+ */
+export function skelettAbgleich(
+  s: TrainingSkeleton | null,
+  plan: { date: string; day: string; sessionTyp?: SessionTyp | null; title: string }[],
+  ctx: { blockwoche: boolean; taper: boolean; testwoche: boolean; level: Level },
+): SkelettAbweichung[] {
+  if (!s) return [];
+  const out: SkelettAbweichung[] = [];
+  for (const tagPlan of plan) {
+    const erwartet = skelettFuerTag(s, tagPlan.day, ctx.level);
+    if (erwartet.length === 0) continue;
+    for (const e of erwartet) {
+      const soll = rolleZuSessionTyp(e.rolle, ctx);
+      // Ist-Typ des Tages: wir vergleichen die KLASSE, nicht den Titel.
+      const ist = tagPlan.sessionTyp ?? null;
+      if (ist == null) continue; // ohne Typ kein belastbarer Vergleich
+      if (ist === soll) continue;
+      // Gating und Wettkampf duerfen abweichen — das ist Vorrang, kein Fehler.
+      // Rein struktureller Fall: ein Ruhetag, wo eine Einheit stehen sollte,
+      // oder umgekehrt.
+      if (soll === "ruhe" && ist !== "ruhe") {
+        out.push({ tag: e.tag, datum: tagPlan.date, erwartet: e.rolle, bekommen: ist });
+      } else if (soll !== "ruhe" && ist === "ruhe") {
+        out.push({ tag: e.tag, datum: tagPlan.date, erwartet: e.rolle, bekommen: "ruhe" });
+      } else if (e.rolle === "fix" && ist !== "fix") {
+        // Ein fremder Termin ist nicht verschiebbar — das ist der Fall, der
+        // den Athleten wirklich stoert.
+        out.push({ tag: e.tag, datum: tagPlan.date, erwartet: e.rolle, bekommen: ist });
+      }
+    }
+  }
+  return out;
+}
+
+/** Leert nur die Sportart-Angaben, die es nach einem Sportartwechsel nicht mehr gibt. */
+export function bereinigeSkelettSportarten(
+  s: TrainingSkeleton | null,
+  sport: string,
+  secondary: string[],
+): TrainingSkeleton | null {
+  if (!s) return null;
+  const erlaubt = new Set([sport, ...secondary]);
+  let geaendert = false;
+  const eintraege = s.eintraege.map((e) => {
+    if (e.sport && !erlaubt.has(e.sport)) {
+      geaendert = true;
+      const { sport: _weg, ...rest } = e;
+      void _weg;
+      return rest;
+    }
+    return e;
+  });
+  // Die STRUKTUR bleibt: "Di morgens, Do abends" gilt weiter, auch wenn der
+  // Athlet die Sportart wechselt. Nur die Sportart-Zuordnung war ueberholt.
+  return geaendert ? { ...s, eintraege } : s;
+}
+
+/** Der maschinenlesbare Block fuer den Coach-Kontext. Leer ohne Skelett. */
+export function renderSkelett(s: TrainingSkeleton | null, abweichungen: SkelettAbweichung[] = []): string {
+  if (!s) return "";
+  const zeilen = s.eintraege.map((e) =>
+    [e.tag, e.slot ?? "-", e.rolle, e.sport ?? "", e.hinweis ?? ""].join("|").replace(/\|+$/, ""),
+  );
+  const teile = [
+    "## Wochenskelett (fest vereinbart, gilt dauerhaft)",
+    ...zeilen,
+    "Die Rollen fuellst du je Woche mit dem passenden Session-Typ (Abschnitt 1): schluessel = die harte Einheit der Woche (Blockwoche HIT, sonst Schwelle), grundlage = locker, athletik = Kraft, ruhe = frei, fix = fremder Termin, nicht verschiebbar.",
+    "Nicht genannte Tage entscheidest du frei. Das Skelett gilt, bis der Athlet es aendert — auch fuer weit entfernte Wochen.",
+  ];
+  if (abweichungen.length > 0) {
+    teile.push(
+      `Der aktuelle Plan weicht ab: ${abweichungen
+        .map((a) => `${a.tag} ${a.datum} (${a.erwartet} vereinbart, ${a.bekommen} geplant)`)
+        .join("; ")} — nenne den Grund, wenn es zur Sprache kommt.`,
+    );
+  }
+  return teile.join("\n");
+}

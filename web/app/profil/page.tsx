@@ -16,6 +16,7 @@ import {
   resetCoachKnowledgeAction,
   submitAthleteKnowledgeAction,
   updateMorningBriefingAction,
+  clearTrainingSkeleton,
   updateProfile,
 } from "@/lib/actions";
 import ResetCoachButton from "@/components/ResetCoachButton";
@@ -28,6 +29,17 @@ const priorityStyle: Record<RacePriority, string> = {
   A: "bg-rose-500/15 text-rose-700 dark:text-rose-400",
   B: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   C: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
+};
+
+// R-35: die Rollen in Alltagssprache. "schluessel" sagt dem Athleten nichts,
+// "die harte Einheit" schon — und ausdruecklich OHNE die Intensitaet zu
+// nennen, denn die entscheidet die jeweilige Zykluswoche.
+const ROLLEN_TEXT: Record<string, string> = {
+  schluessel: "die harte Einheit der Woche",
+  grundlage: "lockere Grundlage",
+  athletik: "Kraft / Athletik",
+  ruhe: "fest frei",
+  fix: "fester Termin (nicht verschiebbar)",
 };
 
 const sourceLabel = (source: string) => {
@@ -284,6 +296,52 @@ export default async function ProfilPage({
           </details>
         ) : (
           <p className="mb-4 text-sm text-zinc-400">Noch nichts hinterlegt.</p>
+        )}
+
+        {/* R-35: das Wochenskelett ist eine dauerhafte Vereinbarung — der Athlet
+            muss sehen, was gilt, sonst ist "gilt bis du es aenderst" eine
+            Behauptung. Bewusst nur ANZEIGEN und AUFHEBEN: geaendert wird im
+            Chat, weil eine Struktur ausgehandelt wird (Session 38, Nutzer
+            woertlich: "einfacher und besser, wenn wir das direkt ueber den
+            chat loesen"). */}
+        {profile.trainingSkeleton && (
+          <details className="mb-4 rounded-xl border border-surface-border bg-background">
+            <summary className="cursor-pointer select-none px-3 py-2 text-sm text-zinc-600 marker:text-zinc-400 dark:text-zinc-400">
+              Dein festes Wochenskelett ({profile.trainingSkeleton.eintraege.length} Tage)
+            </summary>
+            <div className="border-t border-surface-border p-3">
+              <p className="mb-2 text-[11px] text-zinc-400">
+                Gilt dauerhaft für jede Wochenplanung — auch für weit entfernte Wochen — bis du es
+                änderst. Vereinbart am{" "}
+                {new Date(profile.trainingSkeleton.gesetztAm).toLocaleDateString("de-CH")}.
+              </p>
+              <ul className="mb-3 space-y-1 text-sm">
+                {profile.trainingSkeleton.eintraege.map((e, i) => (
+                  <li key={`${e.tag}-${e.slot ?? "tag"}-${i}`} className="flex gap-2">
+                    <span className="w-16 shrink-0 font-medium">
+                      {e.tag}
+                      {e.slot === "am" ? " früh" : e.slot === "pm" ? " spät" : ""}
+                    </span>
+                    <span className="text-zinc-600 dark:text-zinc-400">
+                      {ROLLEN_TEXT[e.rolle]}
+                      {e.hinweis ? ` — ${e.hinweis}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mb-2 text-[11px] text-zinc-400">
+                Wie hart eine Schlüsseleinheit ausfällt, entscheidet die jeweilige Zykluswoche — das
+                Skelett legt nur fest, welcher Tag sie trägt. Ändern kannst du es im Chat &mdash; zum
+                Beispiel &bdquo;Do ist ab jetzt frei&ldquo;.
+              </p>
+              <form action={clearTrainingSkeleton}>
+                
+                <SubmitButton className="text-xs text-zinc-500 underline" pendingText="Wird aufgehoben…">
+                  Skelett aufheben
+                </SubmitButton>
+              </form>
+            </div>
+          </details>
         )}
 
         {profile.coachBrain && (

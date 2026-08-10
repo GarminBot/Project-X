@@ -6,6 +6,8 @@
 
 import { getCocktail, hasStrengthSlot, mesocyclePhase, type Level, type MesocycleWeek, type Sport } from "./framework";
 import type { SessionTyp } from "./gating";
+import { slotReihenfolge, type TrainingSkeleton } from "@/db/schema";
+import { rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
 
 // Watch-Felder nur gesetzt, wenn der Tag aus einer individuellen, vom Coach
 // erstellten Zeile stammt (siehe lib/plan.ts getActivePlan) — der generierte
@@ -65,7 +67,14 @@ export function einheitenText(plan: PlanDay[], datum: string): string | null {
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
-export function generateWeekPlan(sport: Sport, level: Level, week: MesocycleWeek, startIso?: string): PlanDay[] {
+export function generateWeekPlan(
+  sport: Sport,
+  level: Level,
+  week: MesocycleWeek,
+  startIso?: string,
+  /** R-35: dauerhaftes Wochenskelett. Fehlt es, ist das Ergebnis byte-identisch zu vorher. */
+  skelett?: TrainingSkeleton | null,
+): PlanDay[] {
   const cocktail = getCocktail(sport, level);
   const strength = hasStrengthSlot(sport);
   const isBlockWeek = level !== "einsteiger" && week === 1;
@@ -86,7 +95,7 @@ export function generateWeekPlan(sport: Sport, level: Level, week: MesocycleWeek
   const start = startIso ? new Date(startIso + "T12:00:00") : new Date();
   start.setHours(12, 0, 0, 0);
 
-  return pattern.map((kind, i) => {
+  const tage: PlanDay[] = pattern.map((kind, i) => {
     const d = new Date(start);
     d.setDate(d.getDate() + i);
     const date = d.toISOString().slice(0, 10);
@@ -124,6 +133,136 @@ export function generateWeekPlan(sport: Sport, level: Level, week: MesocycleWeek
 
     return { date, day, title, detail, sessionTyp, status: i === 0 ? "heute" : "geplant" };
   });
+
+  return skelett ? wendeSkelettAn(tage, skelett, { level, isBlockWeek, cocktail, strength }) : tage;
+}
+
+/**
+ * R-35 im deterministischen Fallback.
+ *
+ * WARUM DAS UEBERHAUPT NOETIG IST: das Muster oben ist ueber den VERSATZ zu
+ * heute indiziert (0 = heute), nicht ueber Wochentage. Wer den Fallback an
+ * einem Mittwoch startet, bekommt das "Dienstags"-Muster am Mittwoch. Ein
+ * Skelett ist aber wochentagsgebunden — es laesst sich also nicht einfach
+ * daraufsetzen, die Zuordnung muss neu gemacht werden.
+ *
+ * WAS ERHALTEN BLEIBT: die ZUSAMMENSETZUNG der Woche. Wieviele harte, lockere,
+ * Kraft- und Ruhetage die Woche traegt, gibt Abschnitt 1 vor — das Skelett
+ * bestimmt nur, WELCHER Wochentag welche Rolle traegt. Ein Skelett kann die
+ * Woche also umsortieren, aber nicht aus einer LIT-Woche eine Blockwoche
+ * machen.
+ */
+function wendeSkelettAn(
+  tage: PlanDay[],
+  skelett: TrainingSkeleton,
+  ctx: { level: Level; isBlockWeek: boolean; cocktail: ReturnType<typeof getCocktail>; strength: boolean },
+): PlanDay[] {
+  const vorrat = { H: 0, L: 0, K: 0, R: 0 };
+  for (const t of tage) {
+    if (t.sessionTyp === "hit" || t.sessionTyp === "schwelle") vorrat.H++;
+    else if (t.sessionTyp === "z1z2") vorrat.L++;
+    else if (t.sessionTyp === "kraft") vorrat.K++;
+    else vorrat.R++;
+  }
+
+  const belegt = new Map<string, PlanDay[]>();
+  const frei: PlanDay[] = [];
+
+  // 1. Skelett-Tage zuerst — das ist das "zuerst pruefen" aus R-35.
+  for (const t of tage) {
+    const eintraege = skelettFuerTag(skelett, t.day, ctx.level);
+    if (eintraege.length === 0) {
+      frei.push(t);
+      continue;
+    }
+    const erzeugt: PlanDay[] = [];
+    for (const e of eintraege) {
+      const typ = rolleZuSessionTyp(e.rolle, {
+        blockwoche: ctx.isBlockWeek,
+        taper: false,
+        testwoche: false,
+      });
+      // Das Wochenbudget schlaegt das Skelett: sind die harten Einheiten
+      // aufgebraucht, wird der Tag locker — MIT Begruendung, nicht still.
+      const hartVerfuegbar = vorrat.H > 0;
+      const effektiv: SessionTyp =
+        (typ === "hit" || typ === "schwelle") && !hartVerfuegbar ? "z1z2" : typ;
+      if (effektiv === "hit" || effektiv === "schwelle") vorrat.H--;
+      else if (effektiv === "z1z2") vorrat.L = Math.max(0, vorrat.L - 1);
+      else if (effektiv === "kraft") vorrat.K = Math.max(0, vorrat.K - 1);
+      else if (effektiv === "ruhe") vorrat.R = Math.max(0, vorrat.R - 1);
+
+      erzeugt.push({
+        ...t,
+        ...beschreibung(effektiv, ctx),
+        ...(effektiv === "z1z2" && (typ === "hit" || typ === "schwelle")
+          ? {
+              detail: `${ctx.cocktail.lit} — diese Woche locker: die harte Einheit dieser Woche liegt woanders (Abschnitt 1).`,
+            }
+          : {}),
+        sessionTyp: effektiv,
+        slot: eintraege.length > 1 ? e.slot : undefined,
+        ...(e.hinweis ? { detail: e.hinweis } : {}),
+      });
+    }
+    belegt.set(t.date, erzeugt);
+  }
+
+  // 2. Freie Tage mit dem Rest fuellen — harte Einheiten zuerst und moeglichst
+  //    weit von den schon belegten harten Tagen entfernt (Abschnitt 1:
+  //    48-72 h Erholung zwischen HIT-Reizen).
+  const harteDaten = [...belegt.values()].flat().filter((p) => p.sessionTyp === "hit" || p.sessionTyp === "schwelle").map((p) => p.date);
+  const nachAbstand = [...frei].sort((a, b) => abstand(b.date, harteDaten) - abstand(a.date, harteDaten));
+  const gefuellt = new Map<string, PlanDay>();
+  for (const t of nachAbstand) {
+    let typ: SessionTyp;
+    if (vorrat.H > 0) { typ = ctx.isBlockWeek ? "hit" : "schwelle"; vorrat.H--; harteDaten.push(t.date); }
+    else if (vorrat.K > 0 && ctx.strength) { typ = "kraft"; vorrat.K--; }
+    else if (vorrat.L > 0) { typ = "z1z2"; vorrat.L--; }
+    else { typ = "ruhe"; }
+    gefuellt.set(t.date, { ...t, ...beschreibung(typ, ctx), sessionTyp: typ });
+  }
+
+  return tage
+    .flatMap((t) => belegt.get(t.date) ?? [gefuellt.get(t.date) ?? t])
+    .sort((a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot));
+}
+
+/** Abstand in Tagen zum naechstgelegenen bereits harten Tag. Leer = maximal. */
+function abstand(datum: string, harte: string[]): number {
+  if (harte.length === 0) return 99;
+  return Math.min(
+    ...harte.map((h) =>
+      Math.abs((Date.parse(`${datum}T12:00:00Z`) - Date.parse(`${h}T12:00:00Z`)) / 86_400_000),
+    ),
+  );
+}
+
+/** Titel und Beschreibung zu einem Session-Typ — dieselben Texte wie oben. */
+function beschreibung(
+  typ: SessionTyp,
+  ctx: { level: Level; isBlockWeek: boolean; cocktail: ReturnType<typeof getCocktail> },
+): { title: string; detail: string } {
+  switch (typ) {
+    case "hit":
+      return { title: "HIT-Einheit (Blockwoche)", detail: ctx.cocktail.hit };
+    case "schwelle":
+      return { title: "Schwelleneinheit", detail: ctx.cocktail.hit };
+    case "z1z2":
+      return { title: "Lockere Einheit (LIT)", detail: ctx.cocktail.lit };
+    case "kraft":
+      return {
+        title: "Krafttraining",
+        detail:
+          ctx.level === "einsteiger"
+            ? "Eigengewicht/GPP, Bewegungsqualität vor Last"
+            : "Maximalkraft, 3–6 Wdh., Grundübungen (Kniebeuge, Kreuzheben, Ausfallschritt, Rumpf)",
+      };
+    case "fix":
+      return { title: "Fester Termin", detail: "" };
+    default:
+      return { title: "Ruhetag", detail: "" };
+  }
 }
 
 export function currentPhaseLabel(week: MesocycleWeek, level: Level) {

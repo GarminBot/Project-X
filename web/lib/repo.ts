@@ -28,6 +28,7 @@ import type {
   NutritionTargets,
   PerformanceSettings,
   WakeState,
+  TrainingSkeleton,
   WatchPlan,
 } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
@@ -45,6 +46,7 @@ import {
   sortiereNachQuelle,
   waehlePrimaerquelle,
 } from "./sourcePriority";
+import { normalisiereSkelett } from "./skeleton";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export type AthleteProfile = {
@@ -98,6 +100,8 @@ export type AthleteProfile = {
    * Aufrufer, die das Profil ohnehin laden, sparen sich damit getSourceOrder.
    */
   sourcePriority: string[];
+  /** R-35: dauerhaftes Wochenskelett, oder null wenn nie vereinbart. */
+  trainingSkeleton: TrainingSkeleton | null;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -164,6 +168,10 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     wakeState: profile.wakeState ?? null,
     role: profile.role ?? "user",
     sourcePriority: resolveSourceOrder(profile.sourcePriority ?? null),
+    // Defensiv beim LESEN, nicht nur beim Schreiben: das Feld kann auch von
+    // Hand in der DB landen, und getAthleteProfile laeuft auf praktisch jeder
+    // angemeldeten Seite. Ein kaputtes JSON darf hier nichts umwerfen.
+    trainingSkeleton: normalisiereSkelett(profile.trainingSkeleton),
   };
 }
 
@@ -203,6 +211,8 @@ export async function updateAthleteProfile(
     role: string;
     /** null = zurück auf die Werkseinstellung aus lib/sourcePriority.ts. */
     sourcePriority: string[] | null;
+    /** R-35. null = Skelett aufheben. */
+    trainingSkeleton: TrainingSkeleton | null;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));

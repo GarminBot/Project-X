@@ -10,7 +10,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { zeitzoneOderZurich } from "./time";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
-import { addMemoryEntry, setGarminAutoPush, updateAthleteProfile } from "./repo";
+import { addMemoryEntry, getAthleteProfile, setGarminAutoPush, updateAthleteProfile } from "./repo";
+import { WOCHENTAGE, type TrainingSkeleton, type Wochentag } from "@/db/schema";
+import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration } from "./plan";
 
@@ -38,6 +40,37 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         type: "string",
         description:
           "Die dauerhaften 'Anweisungen an den Coach' (wie eine Projekt-Anweisung): Methodik, feste Termine, gewünschter Kommunikationsstil. Setzen, wenn der Athlet sagt, wie er künftig betreut werden will ('schreib mir kürzer', 'ich will immer sonntags den langen Lauf'). Ersetzt den bisherigen Text vollständig — vorhandene Anweisungen also mit übernehmen, statt sie zu überschreiben.",
+      },
+      trainingSkeleton: {
+        type: "array",
+        description:
+          "R-35 — dauerhaftes Wochenskelett: welcher Wochentag welche ROLLE traegt. Setzen, sobald der Athlet eine feste Struktur nennt ('Di/Do: Lauf morgens, Athletik abends', 'Sa ist immer der lange Lauf', 'Mo ist frei'). Gilt dauerhaft fuer JEDE Wochenplanung, bis er es aendert. Nur die genannten Tage angeben — die uebrigen bleiben unveraendert.",
+        items: {
+          type: "object",
+          properties: {
+            tag: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+            slot: { type: "string", enum: ["am", "pm"], description: "NUR wenn an diesem Tag zwei Einheiten stehen." },
+            rolle: {
+              type: "string",
+              enum: ["schluessel", "grundlage", "athletik", "ruhe", "fix"],
+              description:
+                "schluessel = die harte Einheit (welche Intensitaet, entscheidet die Zykluswoche — NICHT hier festlegen), grundlage = locker, athletik = Kraft, ruhe = fester freier Tag, fix = externer Termin (Verein/Match), nicht verschiebbar.",
+            },
+            sport: { type: "string", description: "Nur bei Hybrid-Athleten: welche Sportart in diesem Slot." },
+            hinweis: { type: "string", description: "Kurz, z.B. 'Vereinstraining 19:30'." },
+          },
+          required: ["tag", "rolle"],
+          additionalProperties: false,
+        },
+      },
+      trainingSkeletonEntfernen: {
+        type: "array",
+        description: "Wochentage, die aus dem Skelett wieder verschwinden sollen (z.B. ['Do']).",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      trainingSkeletonAufheben: {
+        type: "boolean",
+        description: "true = das gesamte Skelett aufheben, der Coach plant die Struktur wieder frei.",
       },
       morningBriefingEnabled: { type: "boolean", description: "Proaktives Morgen-Briefing per Telegram/WhatsApp an/aus." },
       morningBriefingTime: { type: "string", description: "Frühester Versandzeitpunkt fürs Morgen-Briefing, Format HH:MM." },
@@ -79,6 +112,9 @@ export type SettingsToolInput = {
   methodologyPreference?: string;
   morningBriefingEnabled?: boolean;
   morningBriefingTime?: string;
+  trainingSkeleton?: unknown[];
+  trainingSkeletonEntfernen?: string[];
+  trainingSkeletonAufheben?: boolean;
   garminAutoPush?: boolean;
   indexFingerCm?: number;
   sourcePriority?: string[];
@@ -113,6 +149,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     morningBriefingTime: string;
     indexFingerCm: number | null;
     sourcePriority: string[] | null;
+    trainingSkeleton: TrainingSkeleton | null;
   }> = {};
 
   if (input.sport && SPORT_IDS.includes(input.sport as Sport)) {
@@ -200,6 +237,38 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     changed.push(`Quellen-Reihenfolge → ${neu.join(" vor ")}`);
   }
 
+  // R-35: Skelett setzen, teilweise entfernen oder ganz aufheben.
+  //
+  // MERGE STATT ERSETZEN: eine Struktur wird im Gespräch über mehrere Züge
+  // ausgehandelt ("Di und Do" … "ach ja, Sa ist der Longrun"). Ein voll
+  // ersetzendes Feld würde beim zweiten Zug alles verlieren, was im ersten
+  // vereinbart wurde — und das Modell müsste den kompletten Stand jedes Mal
+  // fehlerfrei wiederholen.
+  if (input.trainingSkeletonAufheben) {
+    patch.trainingSkeleton = null;
+    changed.push("Wochenskelett aufgehoben");
+    needsReplan = true;
+  } else if (
+    (Array.isArray(input.trainingSkeleton) && input.trainingSkeleton.length > 0) ||
+    (Array.isArray(input.trainingSkeletonEntfernen) && input.trainingSkeletonEntfernen.length > 0)
+  ) {
+    const profil = await getAthleteProfile(userId);
+    const patchEintraege = normalisiereSkelett({ eintraege: input.trainingSkeleton ?? [] })?.eintraege ?? [];
+    const entfernen = (input.trainingSkeletonEntfernen ?? [])
+      .filter((t): t is Wochentag => (WOCHENTAGE as readonly string[]).includes(t))
+      .map((tag) => ({ tag }));
+    const neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, { quelle: "chat" });
+    // NUR bei echter Änderung neu planen — sonst löst jeder Zug einer
+    // Aushandlung eine eigene Neuplanung aus, und die Läufe überholen sich.
+    const gleich =
+      JSON.stringify(neu?.eintraege ?? null) === JSON.stringify(profil.trainingSkeleton?.eintraege ?? null);
+    if (!gleich) {
+      patch.trainingSkeleton = neu;
+      const liste = neu ? neu.eintraege.map((e) => e.tag + (e.slot ? " " + e.slot : "") + " " + e.rolle).join(", ") : "";
+      changed.push(neu ? "Wochenskelett: " + liste : "Wochenskelett aufgehoben");
+      needsReplan = true;
+    }
+  }
   try {
     if (Object.keys(patch).length > 0) {
       await updateAthleteProfile(userId, patch);
@@ -212,6 +281,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     console.error(`executeSettingsTool: fehlgeschlagen für User ${userId}:`, err);
     return `Einstellungen konnten nicht gespeichert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;
   }
+
 
   if (changed.length === 0) {
     return "Keine konkreten Einstellungen angegeben — nichts geändert.";

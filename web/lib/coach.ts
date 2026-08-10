@@ -27,6 +27,7 @@ import { renderKalender, type RenderTermin } from "./calendar/render";
 import { jetztText, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
+import { renderSkelett, skelettAbgleich } from "./skeleton";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "./trainingLoad";
 import {
   computeTrainability,
@@ -1334,6 +1335,32 @@ export function buildAthleteContext(params: {
   // die Empfehlung, er wägt sie ab und formuliert. Rund 250 Tokens im
   // gecachten Prefix — deutlich billiger als der ganze Abschnitt 5, der aus
   // demselben Grund in Session 35 rausgeflogen ist.
+  // R-35: das Wochenskelett und — wichtiger — ob der aktuelle Plan ihm folgt.
+  //
+  // Der Abgleich ist die EINZIGE Kontrolle, die es gibt: fuer Athleten mit
+  // individuellem Plan laeuft der deterministische Fallback gar nicht, das
+  // Skelett wirkt dort ausschliesslich ueber den Prompt. Ob das Modell ihm
+  // gefolgt ist, wuesste sonst niemand.
+  //
+  // Bewusst BERICHTEN statt MUTIEREN: einen fehlenden Skelett-Tag nachtraeglich
+  // einzufuegen wuerde gegen die Abwaegung arbeiten, die das Modell aus
+  // Wettkampf, Lager, Testwoche und Ueberlastung gerade getroffen hat.
+  const skelettBlock = renderSkelett(
+    profile.trainingSkeleton,
+    skelettAbgleich(profile.trainingSkeleton, plan, {
+      // Bewusst ohne Import aus lib/plan.ts: das waere ein Zyklus (plan.ts
+      // importiert buildAthleteContext von hier), und ein Zyklus liefert zur
+      // Laufzeit je nach Auswertungsreihenfolge undefined statt der Funktion.
+      // Fuer den ABGLEICH ist die Blockwoche ohnehin unerheblich — er meldet
+      // nur Ruhetag-Konflikte und verschobene fixe Termine, nicht ob eine
+      // harte Einheit HIT oder Schwelle heisst.
+      blockwoche: false,
+      taper: zyklusphase === "taper",
+      testwoche: zyklusLage(profile.memberSince, today).testwoche,
+      level: profile.level,
+    }),
+  );
+
   const gateUebersicht =
     gateTage.length > 0
       ? [
@@ -1492,9 +1519,9 @@ ${
         .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}`
 }
 
-## Gate fuer die naechsten Einheiten (Abschnitt 16.1/16.3)
+## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
-
+${skelettBlock ? `\n${skelettBlock}\n` : ""}
 ${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${

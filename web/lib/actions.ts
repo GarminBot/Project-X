@@ -840,3 +840,25 @@ export async function refreshDailyNutritionTargetAction() {
   await refreshDailyNutritionTarget(user.sub);
   revalidatePath("/ernaehrung");
 }
+
+/**
+ * R-35: das Wochenskelett aufheben.
+ *
+ * Eigene Aktion statt eines Felds im grossen Profil-Formular: das Formular
+ * schreibt viele Felder auf einmal, und ein versehentlich mitgesendetes
+ * "leeres Skelett" wuerde die Vereinbarung stillschweigend loeschen. Aufheben
+ * muss eine bewusste Handlung sein — dieselbe Ueberlegung wie beim eigenen
+ * "Uhrzeit loeschen"-Knopf.
+ *
+ * GEAENDERT wird bewusst nur im Chat (update_athlete_settings): eine Struktur
+ * wird ausgehandelt, nicht in ein Formular getippt.
+ */
+export async function clearTrainingSkeleton() {
+  const user = await requireUser();
+  await updateAthleteProfile(user.sub, { trainingSkeleton: null });
+  // Der Plan folgt dem Skelett — hebt man es auf, muss er neu entstehen,
+  // sonst bleibt die alte Struktur stehen und niemand versteht warum.
+  deferPlanRegeneration(user.sub, "Wochenskelett aufgehoben", true);
+  revalidatePath("/profil");
+  revalidatePath("/plan");
+}
