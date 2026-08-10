@@ -16,7 +16,7 @@ import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
 import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
 import { groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
-import type { PlanDay } from "./planner";
+import { einheitenText, type PlanDay } from "./planner";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
@@ -719,10 +719,14 @@ function describeCompletedWorkout(
     );
   }
 
-  const planned = plan.find((p) => p.date === activity.date);
+  // ALLE Einheiten des Tages (8.4) — bei einem AM/PM-Tag ist die Frage "war
+  // das die geplante Einheit?" sonst nicht beantwortbar, und der Coach
+  // gratulierte womöglich zur erledigten Morgeneinheit, während die abendliche
+  // noch aussteht.
+  const geplantText = einheitenText(plan, activity.date);
   lines.push(
-    planned
-      ? `- Geplant war an diesem Tag: "${planned.title}" — ${planned.detail}`
+    geplantText
+      ? `- Geplant war an diesem Tag: ${geplantText}`
       : "- Für diesen Tag lag kein Eintrag im Trainingsplan vor.",
   );
   return lines.join("\n");

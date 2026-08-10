@@ -36,6 +36,11 @@ export type ExtractedWorkout = {
    * (sessionTypAusText) bleibt nur der Rueckfall fuer Altbestand.
    */
   sessionTyp?: SessionTyp;
+  /**
+   * Tagesabschnitt (Abschnitt 8.4). Nur setzen, wenn an dem Tag WIRKLICH zwei
+   * Einheiten stehen — sonst bleibt es beim Normalfall "eine Einheit pro Tag".
+   */
+  slot?: "am" | "pm";
 };
 export type PlanPhase = { label: string; focus: string };
 export type MacroOutlookWeek = { weekOffset: number; label: string; focus: string };
@@ -64,6 +69,12 @@ const PLAN_SCHEMA = {
           // eine Aufruf dadurch Vercels 60-Sekunden-Deckel.
           watchEligible: WATCH_ELIGIBLE_SCHEMA,
           watchSport: WATCH_SPORT_SCHEMA,
+          slot: {
+            type: "string",
+            enum: ["am", "pm"],
+            description:
+              "NUR setzen, wenn an diesem Tag zwei Einheiten stehen (dann zwei Eintraege mit demselben date, einer mit am und einer mit pm). Der Normalfall ist EIN Eintrag pro Tag OHNE dieses Feld.",
+          },
           sessionTyp: {
             type: "string",
             enum: SESSION_TYPEN,
@@ -205,6 +216,7 @@ Regeln:
 - Skizziere in macroOutlook grob (nur Label + Fokus, keine Tagesdetails) die 3 Wochen danach.
 - FUELING (13.4): Bei JEDER geplanten Einheit ueber 90 Minuten gehoert der konkrete Fueling-Zeitpunkt mit ins detail — Beginn der Kohlenhydratzufuhr nach 45-60 Minuten, DANN alle 15-20 Minuten eine kleine Portion. Zu spaet anzufangen ist der haeufigste Fehler. Liegt ein intensiver Abschnitt in der langen Einheit, kommt die Zufuhr VOR diesen Abschnitt, nicht waehrenddessen.
 - TRITTFREQUENZ (2.1): Bei lockeren Grundlageneinheiten gehoert die Zielkadenz ins detail — Rad/MTB 85-95 U/min, Laufen 170-180 Schritte/min gesamt. Eine niedrige Kadenz bei gleicher Leistung verlagert die Belastung auf die Muskulatur statt auf das Herz-Kreislauf-System und widerspricht damit genau dem Ziel einer Z1/Z2-Einheit.
+- ZWEI EINHEITEN AM SELBEN TAG (Abschnitt 8.4) sind erlaubt, aber die AUSNAHME: dann zwei Eintraege mit demselben date, einer mit slot "am" und einer mit slot "pm". Nur wenn es fachlich etwas bringt (hohes Wochenvolumen, Trainingslager, Ausdauer + Athletik am selben Tag) — nicht als Standard. Regeln, die dabei gelten: mind. 6-8 h Abstand (ein AM/PM-Split erfuellt das von selbst); ist eine der beiden die Prioritaets-Einheit der Woche (Schwelle oder HIT), gehoert sie ZUERST am Tag — vorermuedete Beine durch vorheriges Krafttraining verschlechtern die Qualitaet der intensiven Einheit nachweislich; Standardmuster sonst Ausdauer morgens, Athletik abends; erwaehne im detail der Abendeinheit die vollstaendige Mahlzeit mit Kohlenhydraten UND Protein dazwischen. Fuer EINSTEIGER planst du NIE zwei Einheiten an einem Tag.
 - sessionTyp: setze ihn fuer JEDE Einheit ehrlich — er entscheidet spaeter, wie stark sie bei schlechten Erholungswerten zurueckgenommen werden darf. Eine als z1z2 deklarierte Einheit bleibt fast immer unangetastet; deklarierst du eine harte Einheit faelschlich als z1z2, faellt der Schutz weg. Ein fest verankerter externer Termin ist "fix", nicht "z1z2".
 - watchEligible: Regelfall true fuer JEDE selbst geplante Einheit, unabhaengig von der Trainingsart — waehle watchSport passend (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining) sind false. Die Schrittfolge fuer die Uhr erzeugst du hier NICHT — sie entsteht spaeter aus deinem 'detail'-Text. Schreib 'detail' deshalb so, dass die Struktur daraus eindeutig hervorgeht (Aufwaermen, Hauptteil mit Wiederholungen und Pausen, Auslaufen — mit Dauern oder Distanzen).`,
           cache_control: { type: "ephemeral" },
@@ -212,7 +224,7 @@ Regeln:
         {
           type: "text",
           text:
-            `Erstelle aus dem Athletenkontext einen datierten Plan fuer 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht einen Eintrag.
+            `Erstelle aus dem Athletenkontext einen datierten Plan fuer 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht MINDESTENS einen Eintrag. Zwei Eintraege pro Tag nur bei einem echten AM/PM-Split, siehe die Regel dazu.
 
 WICHTIG, ZWEI DETAILGRADE:
 - Tage 1-7 (ab ${todayIso}): GENAU. Vollstaendiges 'detail' mit Umfang, Intensitaet und Struktur.

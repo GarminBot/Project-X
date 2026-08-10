@@ -25,7 +25,43 @@ export type PlanDay = {
   watchPushError?: string | null;
   /** Session-Typ nach 16.1 — steuert, wie stark diese Einheit gegatet wird. */
   sessionTyp?: SessionTyp;
+  /**
+   * Tagesabschnitt (8.4): "ganztags" (Normalfall), "am" oder "pm".
+   * Der Formel-Fallback plant bewusst nie zwei Einheiten pro Tag — er kennt
+   * weder Wochenvolumen noch Alltag des Athleten gut genug dafuer.
+   */
+  slot?: string;
 };
+
+/**
+ * ALLE geplanten Einheiten eines Tages (Abschnitt 8.4).
+ *
+ * Ersetzt das frühere `plan.find(p => p.date === X)` an fünf Stellen. Das nahm
+ * stillschweigend die erste Zeile — bei einem AM/PM-Tag also die Morgeneinheit,
+ * und die Abendeinheit existierte für Dashboard, Morgengruss, Ernährungsbedarf
+ * und Post-Workout-Nachricht schlicht nicht.
+ *
+ * Bewusst EINE gemeinsame Funktion statt fünf Einzellösungen: die fünf Stellen
+ * beantworten dieselbe Frage, und sie sollen dieselbe Antwort geben.
+ */
+export function einheitenAmTag(plan: PlanDay[], datum: string): PlanDay[] {
+  return plan.filter((p) => p.date === datum);
+}
+
+/**
+ * Ein Satz, der ALLE Einheiten des Tages nennt — für Kontext und Nachrichten.
+ *
+ * Bei einer Einheit exakt der bisherige Text (keine Regression), bei zweien
+ * mit Tagesabschnitt davor.
+ */
+export function einheitenText(plan: PlanDay[], datum: string): string | null {
+  const tag = einheitenAmTag(plan, datum);
+  if (tag.length === 0) return null;
+  if (tag.length === 1) return `${tag[0].title} — ${tag[0].detail}`;
+  return tag
+    .map((p) => `${p.slot === "am" ? "morgens" : p.slot === "pm" ? "abends" : "zusätzlich"}: ${p.title} — ${p.detail}`)
+    .join(" | ");
+}
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 

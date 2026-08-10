@@ -11,7 +11,8 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { pushWorkoutToWatch, removeWorkoutFromWatch } from "./garminWorkouts";
-import { getPlannedWorkoutByDate } from "./repo";
+import { slotLabel } from "@/db/schema";
+import { getPlannedWorkoutsByDate } from "./repo";
 
 export const WATCH_PUSH_TOOL: Anthropic.Tool = {
   name: "push_workout_to_watch",
@@ -28,16 +29,27 @@ export const WATCH_PUSH_TOOL: Anthropic.Tool = {
   },
 };
 
-export type WatchPushToolInput = { date?: string; action?: "push" | "remove" };
+export type WatchPushToolInput = { date?: string; action?: "push" | "remove"; slot?: "am" | "pm" };
 
 export async function executeWatchPushTool(userId: string, input: WatchPushToolInput): Promise<string> {
   const date = input.date?.trim();
   if (!date) return "Kein Datum angegeben — nichts unternommen.";
 
-  const workout = await getPlannedWorkoutByDate(userId, date);
+  // Mit Slot genau die gemeinte Einheit, ohne Slot die fruehere des Tages
+  // (8.4). Gibt es an dem Tag zwei und der Coach nennt keinen Slot, wird das
+  // in der Antwort ausdruecklich gesagt — sonst pusht er stillschweigend die
+  // falsche.
+  const alle = await getPlannedWorkoutsByDate(userId, date);
+  const workout = input.slot ? alle.find((w) => w.slot === input.slot) : alle[0];
   if (!workout) {
-    return `Für ${date} gibt es keine geplante Einheit im aktuellen Trainingsplan.`;
+    return input.slot
+      ? `Für ${date} gibt es keine ${input.slot === "am" ? "Morgen" : "Abend"}-Einheit im aktuellen Trainingsplan.`
+      : `Für ${date} gibt es keine geplante Einheit im aktuellen Trainingsplan.`;
   }
+  const mehrdeutig = !input.slot && alle.length > 1;
+  const slotHinweis = mehrdeutig
+    ? ` (An dem Tag stehen zwei Einheiten — ich habe die ${slotLabel(workout.slot) || "erste"} genommen. Sag \"slot\" mit, wenn du die andere meinst.)`
+    : "";
 
   if (input.action === "remove") {
     const result = await removeWorkoutFromWatch(userId, {
@@ -46,7 +58,7 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
       garminScheduleId: workout.garminScheduleId,
     });
     return result.ok
-      ? `"${workout.title}" (${date}) wurde von der Uhr entfernt.`
+      ? `"${workout.title}" (${date}) wurde von der Uhr entfernt.${slotHinweis}`
       : `Entfernen von der Uhr fehlgeschlagen: ${result.error}`;
   }
 

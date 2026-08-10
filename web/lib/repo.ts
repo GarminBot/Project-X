@@ -19,6 +19,7 @@ import {
   sentNotifications,
   users,
 } from "@/db/schema";
+import { istWorkoutSlot } from "@/db/schema";
 import type {
   CoachTurnLog,
   ProactiveRunLog,
@@ -1315,8 +1316,30 @@ export async function deleteRace(userId: string, id: string): Promise<boolean> {
   return result.length > 0;
 }
 
+/**
+ * Sortiert innerhalb eines Tages nach Tagesabschnitt (8.4: morgens vor
+ * ganztags vor abends).
+ *
+ * Als CASE statt als Text-Sortierung: alphabetisch wäre die Reihenfolge
+ * ("am", "ganztags", "pm") zwar zufällig richtig, aber nur so lange niemand
+ * einen Wert umbenennt. Die Rangfolge kommt aus WORKOUT_SLOTS (db/schema.ts)
+ * — eine Quelle für Werte UND Reihenfolge, wie bei der Quellen-Priorität.
+ */
+const slotSortSql = sql`case
+  when ${plannedWorkouts.slot} = 'am' then 0
+  when ${plannedWorkouts.slot} = 'pm' then 2
+  else 1 end`;
+
 export async function getPlannedWorkouts(userId: string) {
-  return db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, userId)).orderBy(plannedWorkouts.date);
+  // Innerhalb eines Tages nach Slot sortiert (8.4: morgens vor abends). Die
+  // Datenbank kennt die Reihenfolge nicht als Text, deshalb ueber CASE —
+  // sonst waere die Reihenfolge zweier Einheiten desselben Tages die
+  // Einfuegereihenfolge, also zufaellig.
+  return db
+    .select()
+    .from(plannedWorkouts)
+    .where(eq(plannedWorkouts.userId, userId))
+    .orderBy(plannedWorkouts.date, slotSortSql);
 }
 
 export async function getPlannedWorkoutById(userId: string, id: string) {
@@ -1330,17 +1353,43 @@ export async function getPlannedWorkoutById(userId: string, id: string) {
 
 // Für den Coach-Tool-Aufruf (lib/watchPushTool.ts): der Chat kennt nur das
 // Datum, keine interne Zeilen-ID.
-export async function getPlannedWorkoutByDate(userId: string, date: string) {
+export async function getPlannedWorkoutByDate(userId: string, date: string, slot?: string) {
   const [row] = await db
     .select()
     .from(plannedWorkouts)
-    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)))
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        eq(plannedWorkouts.date, date),
+        ...(slot ? [eq(plannedWorkouts.slot, slot)] : []),
+      ),
+    )
+    .orderBy(slotSortSql)
     .limit(1);
   return row;
 }
 
-export async function deletePlannedWorkoutByDate(userId: string, date: string) {
-  await db.delete(plannedWorkouts).where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)));
+/** ALLE Einheiten eines Tages, sortiert (8.4). */
+export async function getPlannedWorkoutsByDate(userId: string, date: string) {
+  return db
+    .select()
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)))
+    .orderBy(slotSortSql);
+}
+
+// Ohne Slot wird der GANZE Tag geleert (beide Einheiten) — das ist die
+// Bedeutung von "clear" im Edit-Werkzeug. Mit Slot nur die eine.
+export async function deletePlannedWorkoutByDate(userId: string, date: string, slot?: string) {
+  await db
+    .delete(plannedWorkouts)
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        eq(plannedWorkouts.date, date),
+        ...(slot ? [eq(plannedWorkouts.slot, slot)] : []),
+      ),
+    );
 }
 
 // Ausdrückliche Rückmeldung zu einem geplanten Tag ("den Longrun hab ich
@@ -1348,16 +1397,26 @@ export async function deletePlannedWorkoutByDate(userId: string, date: string) {
 // (lib/plan.ts comparePlanToActual), die nur über das Datum matcht und
 // deshalb jede Bewegung an dem Tag als "geplante Einheit gemacht" zählt.
 // outcome = null setzt die Rückmeldung wieder zurück auf Ableitung.
+// Ohne Slot gilt die Rueckmeldung fuer ALLE Einheiten des Tages — richtig bei
+// "war krank", falsch bei "die Morgeneinheit hab ich gemacht, die abends
+// nicht". Deshalb ist der Slot optional und nicht erzwungen.
 export async function markPlannedWorkoutOutcome(
   userId: string,
   date: string,
   outcome: "erledigt" | "ausgefallen" | "teilweise" | null,
   note: string | null,
+  slot?: string,
 ): Promise<boolean> {
   const rows = await db
     .update(plannedWorkouts)
     .set({ outcome, outcomeNote: note })
-    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)))
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        eq(plannedWorkouts.date, date),
+        ...(slot ? [eq(plannedWorkouts.slot, slot)] : []),
+      ),
+    )
     .returning({ id: plannedWorkouts.id });
   return rows.length > 0;
 }
@@ -1377,9 +1436,18 @@ export async function markPlannedWorkoutOutcome(
 export async function setPlannedWorkout(
   userId: string,
   date: string,
-  values: { day: string; title: string; detail: string; watchPlan?: WatchPlan | null; sessionTyp?: string | null },
+  values: {
+    day: string;
+    title: string;
+    detail: string;
+    watchPlan?: WatchPlan | null;
+    sessionTyp?: string | null;
+    /** Tagesabschnitt (8.4). Ohne Angabe "ganztags" — der bisherige Fall. */
+    slot?: string | null;
+  },
 ) {
   const today = todayIsoZurich();
+  const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
   const status = date === today ? "heute" : "geplant";
   const watchPlan = values.watchPlan ?? null;
   const watchFields = {
@@ -1393,11 +1461,13 @@ export async function setPlannedWorkout(
     garminScheduleId: null,
     watchPushError: null,
   };
-  const existing = await getPlannedWorkoutByDate(userId, date);
+  // PRO SLOT suchen, nicht pro Tag: sonst ueberschriebe das Setzen der
+  // Abendeinheit die Morgeneinheit desselben Tages (8.4).
+  const existing = await getPlannedWorkoutByDate(userId, date, slot);
   if (existing) {
     await db
       .update(plannedWorkouts)
-      .set({ day: values.day, title: values.title, detail: values.detail, status, sessionTyp: values.sessionTyp ?? null, ...watchFields })
+      .set({ day: values.day, title: values.title, detail: values.detail, status, slot, sessionTyp: values.sessionTyp ?? null, ...watchFields })
       .where(eq(plannedWorkouts.id, existing.id));
   } else {
     await db.insert(plannedWorkouts).values({
@@ -1407,6 +1477,7 @@ export async function setPlannedWorkout(
       title: values.title,
       detail: values.detail,
       status,
+      slot,
       sessionTyp: values.sessionTyp ?? null,
       note: "vom Coach direkt angepasst",
       ...watchFields,
@@ -1432,6 +1503,8 @@ export async function replacePlannedWorkouts(
     watchEligible?: boolean;
     watchPlan?: WatchPlan | null;
     watchStatus?: string;
+    /** Tagesabschnitt (8.4). Ohne Angabe "ganztags". */
+    slot?: string;
     /** Session-Typ nach 16.1 — steuert die Gate-Staerke (lib/gating.ts). */
     sessionTyp?: string | null;
   }[],
@@ -1458,7 +1531,7 @@ export async function getPastPlannedWorkouts(userId: string, fromIso: string, to
         lte(plannedWorkouts.date, toIso),
       ),
     )
-    .orderBy(plannedWorkouts.date);
+    .orderBy(plannedWorkouts.date, slotSortSql);
 }
 
 // Raeumt Planzeilen auf, die aelter sind als das Rueckblickfenster - sonst

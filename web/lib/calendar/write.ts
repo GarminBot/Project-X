@@ -18,6 +18,7 @@
 // stehen in der App, nicht im Kalender der Kollegen.
 
 import { createHash } from "node:crypto";
+import { slotLabel, slotReihenfolge } from "@/db/schema";
 import { caldavLoeschen, caldavSchreiben } from "./caldav";
 import { caldavZugang } from "./sync";
 import { getPlannedWorkouts, getWriteTargetCalendar } from "../repo";
@@ -28,15 +29,37 @@ import { getAthleteProfile } from "../repo";
 const SCHREIB_FENSTER_TAGE = 14;
 
 /**
- * Stabile Kennung fuer den Termin eines Tages.
+ * Stabile Kennung fuer den Termin einer geplanten Einheit.
  *
- * Aus userId und Datum abgeleitet — nicht gespeichert. Dadurch ist sie nach
- * einem Neustart, einem Datenbank-Restore oder einem Codewechsel dieselbe, und
- * der Abgleich funktioniert auch dann noch, wenn eine Zwischentabelle fehlt.
+ * Aus userId, Datum und Tagesabschnitt abgeleitet — nicht gespeichert. Dadurch
+ * ist sie nach einem Neustart, einem Datenbank-Restore oder einem Codewechsel
+ * dieselbe, und der Abgleich funktioniert auch dann noch, wenn eine
+ * Zwischentabelle fehlt.
+ *
+ * DER SLOT GEHT NUR BEI am/pm IN DEN HASH EIN. Das ist keine Kosmetik: für
+ * "ganztags" — den Normalfall und den einzigen Fall, den es vor Abschnitt 8.4
+ * gab — muss exakt dieselbe Kennung herauskommen wie bisher. Sonst bekaeme
+ * jeder Athlet mit gespiegeltem Kalender beim naechsten Lauf einen ZWEITEN
+ * Termin pro Tag, waehrend der alte unter der alten Kennung liegen bliebe und
+ * nie wieder gefunden (und damit nie wieder geloescht) werden koennte.
  */
-export function terminKennung(userId: string, datum: string): string {
-  const h = createHash("sha256").update(`aicoach:${userId}:${datum}`).digest("hex").slice(0, 24);
+export function terminKennung(userId: string, datum: string, slot?: string | null): string {
+  const zusatz = slot === "am" || slot === "pm" ? `:${slot}` : "";
+  const h = createHash("sha256").update(`aicoach:${userId}:${datum}${zusatz}`).digest("hex").slice(0, 24);
   return `aicoach-${h}`;
+}
+
+/**
+ * Alle Kennungen, die an einem Tag belegt sein KOENNTEN.
+ *
+ * Gebraucht beim Aufraeumen: wird aus einem AM/PM-Paar wieder eine einzelne
+ * Einheit (oder ein Ruhetag), muessen die Termine der nicht mehr belegten
+ * Abschnitte aktiv verschwinden. Ohne diese Liste bliebe die Abendeinheit als
+ * Leiche im Kalender stehen — genau der Fehler, den der Athlet bei der Uhr
+ * schon einmal gemeldet hat.
+ */
+function alleKennungen(userId: string, datum: string): string[] {
+  return [null, "am", "pm"].map((s) => terminKennung(userId, datum, s));
 }
 
 export type SchreibErgebnis = { geschrieben: number; geloescht: number; fehler: string | null };
@@ -80,32 +103,43 @@ export async function schreibePlanInKalender(userId: string): Promise<SchreibErg
     // parallele PUTs auf iCloud sind ein unnoetiges Risiko.
     for (let i = 0; i <= SCHREIB_FENSTER_TAGE; i++) {
       const tag = shiftIsoDate(heute, i);
-      const einheit = geplant.find((g) => g.date === tag);
-      const uid = terminKennung(userId, tag);
+      // ALLE Einheiten des Tages, nicht die erste (Abschnitt 8.4). Ein
+      // AM/PM-Paar sind zwei eigenstaendige Termine mit eigener Kennung —
+      // vorher waere die zweite lautlos verschwunden.
+      const einheiten = geplant
+        .filter((g) => g.date === tag && !/ruhetag|frei/i.test(g.title))
+        .sort((a, b) => slotReihenfolge(a.slot) - slotReihenfolge(b.slot));
 
-      // Ruhetag oder gar nichts geplant: einen frueher geschriebenen Termin
-      // wieder entfernen. Sonst bliebe ein verschobenes Training als Leiche
-      // stehen — genau der Fall, den der Athlet bei der Uhr schon gemeldet hat.
-      if (!einheit || /ruhetag|frei/i.test(einheit.title)) {
+      // Zuerst aufraeumen: jeder Abschnitt, der HEUTE nicht belegt ist, wird
+      // geloescht — auch wenn er es gestern noch war. Das deckt beide
+      // Richtungen ab: aus zwei Einheiten wird eine, und aus einer wird ein
+      // Ruhetag.
+      const belegt = new Set(einheiten.map((e) => terminKennung(userId, tag, e.slot)));
+      for (const uid of alleKennungen(userId, tag)) {
+        if (belegt.has(uid)) continue;
         await caldavLoeschen(z, ziel.externalId, uid);
         geloescht++;
-        continue;
       }
 
-      await caldavSchreiben(z, ziel.externalId, {
-        uid,
-        // Ganztaegig statt zu einer erfundenen Uhrzeit: WANN der Athlet
-        // trainiert, weiss die App nicht — eine geratene Zeit wuerde seinen
-        // Kalender blockieren und waere schlimmer als keine Angabe.
-        startDate: tag,
-        startTime: null,
-        // Ganztags-Ende ist EXKLUSIV (RFC 5545) — deshalb der Folgetag.
-        endDate: shiftIsoDate(tag, 1),
-        endTime: null,
-        titel: `Training: ${einheit.title}`,
-        beschreibung: einheit.detail ?? undefined,
-      });
-      geschrieben++;
+      for (const einheit of einheiten) {
+        await caldavSchreiben(z, ziel.externalId, {
+          uid: terminKennung(userId, tag, einheit.slot),
+          // Ganztaegig statt zu einer erfundenen Uhrzeit: WANN der Athlet
+          // trainiert, weiss die App nicht — eine geratene Zeit wuerde seinen
+          // Kalender blockieren und waere schlimmer als keine Angabe. Auch bei
+          // AM/PM bleibt es dabei: "morgens" ist keine Uhrzeit, und zwei
+          // ganztaegige Termine nebeneinander sind ehrlicher als zwei erfundene
+          // Zeitfenster.
+          startDate: tag,
+          startTime: null,
+          // Ganztags-Ende ist EXKLUSIV (RFC 5545) — deshalb der Folgetag.
+          endDate: shiftIsoDate(tag, 1),
+          endTime: null,
+          titel: `Training${slotLabel(einheit.slot) ? ` (${slotLabel(einheit.slot)})` : ""}: ${einheit.title}`,
+          beschreibung: einheit.detail ?? undefined,
+        });
+        geschrieben++;
+      }
     }
     return { geschrieben, geloescht, fehler: null };
   } catch (err) {
@@ -124,7 +158,13 @@ export async function entferneGeschriebeneTermine(userId: string): Promise<void>
     // Grosszuegiges Fenster: auch was vor einer Planaenderung geschrieben
     // wurde, soll verschwinden.
     for (let i = -7; i <= SCHREIB_FENSTER_TAGE + 7; i++) {
-      await caldavLoeschen(z, ziel.externalId, terminKennung(userId, shiftIsoDate(heute, i)));
+      // ALLE drei moeglichen Kennungen pro Tag: sonst bliebe bei einem
+      // Athleten mit AM/PM-Tagen nach dem Trennen die Haelfte seiner Termine
+      // im Kalender stehen — und zwar unauffindbar, weil er den Kalender ja
+      // gerade getrennt hat.
+      for (const uid of alleKennungen(userId, shiftIsoDate(heute, i))) {
+        await caldavLoeschen(z, ziel.externalId, uid);
+      }
     }
   } catch (err) {
     // Best effort — beim Trennen ist das Token gleich ohnehin weg.

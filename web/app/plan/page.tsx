@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { raceStatus, sportLabel, type RacePriority } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
@@ -167,17 +168,31 @@ export default async function PlanPage({
           <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand">genau</span>
         </div>
         <ul className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-          {plan.map((w) => (
+          {plan.map((w, i) => (
             <li
-              key={w.date}
+              // 8.4: der Schluessel MUSS die Zeile identifizieren, nicht den Tag —
+              // bei zwei Einheiten am selben Datum waere er sonst doppelt, und
+              // React wuerde die zweite Zeile beim Neurendern verwerfen.
+              key={w.id ?? `${w.date}-${w.slot ?? "ganztags"}`}
               className="flex items-start gap-4 border-b border-zinc-100 px-4 py-3 last:border-0 dark:border-zinc-800"
             >
               <div className="w-10 shrink-0 pt-0.5 text-center">
-                <div className="text-xs font-semibold uppercase text-zinc-500">{w.day}</div>
-                <div className="text-xs text-zinc-400">{w.date.slice(8)}.</div>
+                {/* Datum nur bei der ERSTEN Einheit des Tages: die zweite
+                    gehoert sichtbar zum selben Tag. */}
+                {plan[i - 1]?.date !== w.date ? (
+                  <>
+                    <div className="text-xs font-semibold uppercase text-zinc-500">{w.day}</div>
+                    <div className="text-xs text-zinc-400">{w.date.slice(8)}.</div>
+                  </>
+                ) : null}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  {slotLabel(w.slot) ? (
+                    <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                      {slotLabel(w.slot)}
+                    </span>
+                  ) : null}
                   <span className="font-medium">{w.title}</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusStyle[w.status]}`}>
                     {w.status}
@@ -275,7 +290,7 @@ export default async function PlanPage({
           <ul className="overflow-hidden rounded-2xl border border-dashed border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             {roughPlan.map((w) => (
               <li
-                key={w.date}
+                key={`${w.date}-${w.slot ?? "ganztags"}`}
                 className="flex items-start gap-4 border-b border-dashed border-zinc-100 px-4 py-3 text-zinc-600 last:border-0 dark:border-zinc-800 dark:text-zinc-400"
               >
                 <div className="w-10 shrink-0 pt-0.5 text-center">

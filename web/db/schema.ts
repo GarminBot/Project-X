@@ -4,7 +4,7 @@
 // als ISO-Text ("YYYY-MM-DD") gespeichert, weil lib/framework.ts und
 // lib/readiness.ts genau mit diesem Format rechnen.
 
-import { boolean, integer, jsonb, pgTable, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -320,6 +320,35 @@ export type WatchStep = WatchSingleStep | WatchRepeatStep;
 // gehen über ein rohes Garmin-Payload, dessen sportTypeId zur Laufzeit aus
 // Garmins EIGENER Sportarten-Liste aufgelöst wird (lib/garminSportTypes.ts)
 // statt geraten zu werden.
+// ── Tagesabschnitt (Abschnitt 8.4: zwei Einheiten am selben Tag) ───────────
+//
+// EINE Quelle fuer Werte UND Reihenfolge. Beides muss zusammen an einer Stelle
+// stehen: die 8.4-Regel "die Prioritaets-Einheit findet zuerst am Tag statt"
+// ist nur pruefbar, wenn "zuerst" ueberall dasselbe heisst.
+export const WORKOUT_SLOTS = ["am", "ganztags", "pm"] as const;
+export type WorkoutSlot = (typeof WORKOUT_SLOTS)[number];
+
+export function istWorkoutSlot(v: unknown): v is WorkoutSlot {
+  return typeof v === "string" && (WORKOUT_SLOTS as readonly string[]).includes(v);
+}
+
+/**
+ * Sortierschluessel innerhalb eines Tages: morgens vor ganztags vor abends.
+ *
+ * Ein unbekannter Wert (Altbestand, manuelle DB-Korrektur) landet in der
+ * Mitte statt zu werfen — dieselbe Vorsicht wie bei getCocktail, wo ein
+ * ungeprueftes Nachschlagen einmal JEDE Seite mit einem 500 abstuerzen liess.
+ */
+export function slotReihenfolge(slot: string | null | undefined): number {
+  const i = (WORKOUT_SLOTS as readonly string[]).indexOf(slot ?? "ganztags");
+  return i < 0 ? 1 : i;
+}
+
+/** Kurzlabel fuer Anzeige und Kontext. Leer bei "ganztags" — dort gibt es nichts zu sagen. */
+export function slotLabel(slot: string | null | undefined): string {
+  return slot === "am" ? "morgens" : slot === "pm" ? "abends" : "";
+}
+
 export const WATCH_SPORTS = [
   "running",
   "cycling",
@@ -1000,6 +1029,31 @@ export const plannedWorkouts = pgTable("planned_workouts", {
     .references(() => users.id, { onDelete: "cascade" }),
   date: text("date").notNull(),
   day: text("day").notNull(),
+  /**
+   * Tagesabschnitt (Abschnitt 8.4) — "ganztags" (Vorgabe), "am" oder "pm".
+   *
+   * Bis hierher galt implizit EINE Einheit pro Tag. Ein Unique-Key gab es nie
+   * (weder im Schema noch in der Datenbank), mehrere Zeilen pro Datum waren
+   * technisch also schon immer moeglich — der Code hat sie nur nie erzeugt und
+   * an sieben Stellen stillschweigend die erste genommen
+   * (`plan.find(p => p.date === …)`).
+   *
+   * Der Slot macht die zweite Einheit IDENTIFIZIERBAR. Das ist der Kern:
+   * ohne ihn liessen sich zwei Zeilen desselben Tags weder gezielt aendern
+   * noch getrennt auf die Uhr pushen noch idempotent in den Kalender
+   * schreiben (die Termin-Kennung leitet sich aus userId + Datum ab).
+   *
+   * "ganztags" ist bewusst der Default und kein NULL: eine Einheit ohne
+   * AM/PM-Aufteilung ist eine Aussage ("den ganzen Tag verfuegbar"), kein
+   * fehlender Wert. Bestandszeilen bekommen ihn per Migration, und fuer einen
+   * Athleten mit einer Einheit pro Tag aendert sich dadurch nichts.
+   *
+   * REIHENFOLGE (8.4): am < ganztags < pm. Ein Tag hat hoechstens einen
+   * "ganztags"-Eintrag ODER ein am/pm-Paar — gemischt waere die Reihenfolge
+   * nicht mehr eindeutig, und genau daran haengt die 8.4-Regel "die
+   * Prioritaets-Einheit zuerst".
+   */
+  slot: text("slot").notNull().default("ganztags"),
   title: text("title").notNull(),
   detail: text("detail").notNull().default(""),
   status: text("status").notNull(),
@@ -1041,7 +1095,21 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   garminWorkoutId: text("garmin_workout_id"),
   garminScheduleId: text("garmin_schedule_id"),
   watchPushError: text("watch_push_error"),
-});
+},
+(t) => [
+  // Bisher gab es auf dieser Tabelle GAR KEINEN Index ausser dem Primary Key
+  // auf id — jede Abfrage nach (Athlet, Datum) war ein Seq Scan. Das fiel bei
+  // einer Zeile pro Tag nicht auf; mit AM/PM verdoppelt sich die Zeilenzahl,
+  // und es kommen Abfragen pro Slot dazu.
+  //
+  // Bewusst NICHT unique auf (userId, date, slot): replacePlannedWorkouts
+  // arbeitet per Delete-then-Insert OHNE Transaktion. Ein Unique-Verstoss
+  // mitten drin (z.B. weil das Modell denselben Tag zweimal liefert) liesse
+  // den Plan ab heute LEER zurueck — schlimmer als die Duplikate, die er
+  // verhindern soll. Gegen Duplikate schuetzt stattdessen `entdoppelt` in
+  // lib/plan.ts, also die Stelle, an der sie entstehen.
+  index("planned_workouts_user_date_idx").on(t.userId, t.date),
+]);
 
 // Strukturiertes Gedächtnis (nach Vorbild von Claude.ai-Memory) statt eines
 // einzelnen wachsenden Freitext-Felds — einzelne, für sich stehende

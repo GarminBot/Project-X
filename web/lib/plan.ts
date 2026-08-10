@@ -5,6 +5,7 @@
 // oder dem Coach mitgeben (Dashboard, /plan, /api/coach, /api/meal,
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
+import { slotReihenfolge } from "@/db/schema";
 import type { GarminSnapshot } from "./garminMetrics";
 import { after } from "next/server";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
@@ -56,6 +57,31 @@ type PhaseProfileFields = Pick<
   | "planMacroOutlook"
   | "planLastRegeneratedAt"
 >;
+
+/**
+ * Verhindert zwei Zeilen fuer dieselbe (Datum, Tagesabschnitt)-Kombination.
+ *
+ * Die Quelle dieser Duplikate ist NICHT der Athlet, sondern das Modell: liefert
+ * es denselben Tag zweimal ohne Tagesabschnitt, entstuenden zwei
+ * "ganztags"-Zeilen — ein Zustand, den kein Lesepfad sinnvoll darstellen kann
+ * und den auch niemand mehr gezielt loeschen koennte (beide haben denselben
+ * Schluessel). Der erste Eintrag gewinnt; der zweite wird verworfen und
+ * geloggt, statt still die Anzeige zu verdoppeln.
+ */
+function entdoppelt<T extends { date: string; slot?: string | null; title: string }>(workouts: T[]): T[] {
+  const gesehen = new Set<string>();
+  const raus: T[] = [];
+  for (const w of workouts) {
+    const schluessel = `${w.date}|${w.slot ?? "ganztags"}`;
+    if (gesehen.has(schluessel)) {
+      console.warn(`Plan-Erstellung lieferte ${schluessel} doppelt ("${w.title}") — zweiter Eintrag verworfen.`);
+      continue;
+    }
+    gesehen.add(schluessel);
+    raus.push(w);
+  }
+  return raus;
+}
 
 function shiftDateStr(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
@@ -134,7 +160,14 @@ export async function getActivePlan(
   const relevant = custom.filter((w) => w.date >= today && w.date <= endIso);
 
   if (relevant.length > 0) {
-    const sorted = [...relevant].sort((a, b) => a.date.localeCompare(b.date));
+    // Innerhalb eines Tages nach Tagesabschnitt (8.4: morgens vor abends).
+    // Ausdruecklich statt auf die stabile Sortierung zu vertrauen: die
+    // Reihenfolge traegt hier eine Aussage ("die Prioritaets-Einheit zuerst"),
+    // und sie darf nicht daran haengen, in welcher Reihenfolge die Zeilen
+    // zufaellig aus der Datenbank kamen.
+    const sorted = [...relevant].sort(
+      (a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot),
+    );
     const plan: PlanDay[] = sorted.map((w) => ({
       date: w.date,
       day: w.day,
@@ -148,6 +181,7 @@ export async function getActivePlan(
       // Gespeicherter Typ gewinnt; nur fuer Zeilen aus der Zeit vor der Spalte
       // wird er aus Titel und Detail abgeleitet (16.1).
       sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
+      slot: w.slot,
     }));
     return {
       plan,
@@ -283,9 +317,54 @@ export type PlanAdherenceDay = {
 
 const REST_TITLE = /ruhetag|ruhe|pause|regeneration ohne|frei\b/i;
 
+/**
+ * Ordnet die Aktivitaeten eines Tages den geplanten Einheiten zu (8.4).
+ *
+ * Bei EINER geplanten Einheit bekommt sie alles — das ist der bisherige und
+ * bei Weitem haeufigste Fall, und er bleibt unveraendert.
+ *
+ * Bei ZWEI Einheiten (AM/PM) wird nach der STARTZEIT getrennt, wo sie vorliegt:
+ * vor 12 Uhr zaehlt zur Morgen-, ab 12 Uhr zur Abendeinheit. Liegt keine
+ * Startzeit vor (nicht jede Quelle liefert eine), wird NICHT geraten — dann
+ * bekommen beide Einheiten dieselbe Liste, und die Auswertung unten macht
+ * daraus ehrlich "teilweise" statt zwei Mal "gemacht".
+ */
+function ordneZu<A extends { startZeit?: string | null }>(
+  geplantAmTag: { slot?: string | null }[],
+  done: A[],
+  slot: string | null | undefined,
+): { eigene: A[]; zuordnungSicher: boolean } {
+  if (geplantAmTag.length < 2 || slot === "ganztags" || !slot) {
+    return { eigene: done, zuordnungSicher: true };
+  }
+  const mitZeit = done.filter((a) => a.startZeit);
+  if (mitZeit.length !== done.length || done.length === 0) {
+    return { eigene: done, zuordnungSicher: false };
+  }
+  const stunde = (a: A) => new Date(a.startZeit as string).getHours();
+  return {
+    eigene: done.filter((a) => (slot === "am" ? stunde(a) < 12 : stunde(a) >= 12)),
+    zuordnungSicher: true,
+  };
+}
+
 export function comparePlanToActual(
-  pastPlanned: { date: string; day: string; title: string; outcome?: string | null; outcomeNote?: string | null }[],
-  activities: { date: string; title: string; distanceKm: number; durationMin: number }[],
+  pastPlanned: {
+    date: string;
+    day: string;
+    title: string;
+    slot?: string | null;
+    outcome?: string | null;
+    outcomeNote?: string | null;
+  }[],
+  activities: {
+    date: string;
+    title: string;
+    distanceKm: number;
+    durationMin: number;
+    /** ISO-Zeitstempel, falls die Quelle einen liefert (Garmin: garminDetail.startZeit). */
+    startZeit?: string | null;
+  }[],
 ): PlanAdherenceDay[] {
   const byDate = new Map<string, typeof activities>();
   for (const a of activities) {
@@ -294,9 +373,18 @@ export function comparePlanToActual(
     list.push(a);
     byDate.set(a.date, list);
   }
+  const geplantProTag = new Map<string, typeof pastPlanned>();
+  for (const p of pastPlanned) {
+    const list = geplantProTag.get(p.date) ?? [];
+    list.push(p);
+    geplantProTag.set(p.date, list);
+  }
 
   return pastPlanned.map((p) => {
-    const done = byDate.get(p.date) ?? [];
+    const amTag = byDate.get(p.date) ?? [];
+    const geplantAmTag = geplantProTag.get(p.date) ?? [p];
+    const { eigene, zuordnungSicher } = ordneZu(geplantAmTag, amTag, p.slot);
+    const done = eigene;
     const wasRestDay = REST_TITLE.test(p.title);
 
     // Eine ausdrückliche Rückmeldung des Athleten (über 'mark' in
@@ -323,14 +411,29 @@ export function comparePlanToActual(
     }
 
     if (done.length > 0) {
+      // 8.4: zwei geplante Einheiten, aber die Aktivitaeten lassen sich nicht
+      // sauber zuordnen (keine Startzeiten). Beide als "gemacht" zu zaehlen
+      // waere eine Behauptung — sind es weniger Aktivitaeten als geplante
+      // Einheiten, ist mindestens eine ausgefallen, und WELCHE wissen wir
+      // nicht. "teilweise" sagt genau das, und der Athlet kann es mit 'mark'
+      // pro Slot richtigstellen.
+      const unklar = !zuordnungSicher && geplantAmTag.length > done.length;
       return {
         date: p.date,
         day: p.day,
         planned: p.title,
-        outcome: wasRestDay ? ("trotzdem trainiert" as const) : ("gemacht" as const),
-        actual: done
-          .map((a) => `${a.title}${a.distanceKm > 0 ? ` ${a.distanceKm} km` : ""}, ${a.durationMin} Min`)
-          .join(" + "),
+        outcome: wasRestDay
+          ? ("trotzdem trainiert" as const)
+          : unklar
+            ? ("teilweise" as const)
+            : ("gemacht" as const),
+        actual:
+          done
+            .map((a) => `${a.title}${a.distanceKm > 0 ? ` ${a.distanceKm} km` : ""}, ${a.durationMin} Min`)
+            .join(" + ") +
+          (unklar
+            ? ` — an dem Tag waren ${geplantAmTag.length} Einheiten geplant und ${done.length} aufgezeichnet; ohne Startzeit ist nicht zuzuordnen, welche gemacht wurde.`
+            : ""),
       };
     }
     return {
@@ -350,13 +453,24 @@ export const ADHERENCE_DAYS = 14;
 
 export async function getPlanAdherence(
   userId: string,
-  activities: { date: string; title: string; distanceKm: number; durationMin: number }[],
+  activities: {
+    date: string;
+    title: string;
+    distanceKm: number;
+    durationMin: number;
+    garminDetail?: { startZeit?: string } | null;
+  }[],
   today = todayIsoZurich(),
 ): Promise<PlanAdherenceDay[]> {
   const from = shiftDateStr(today, -ADHERENCE_DAYS);
   const to = shiftDateStr(today, -1);
   const past = await getPastPlannedWorkouts(userId, from, to);
-  return comparePlanToActual(past, activities);
+  // Die Startzeit steckt im Garmin-Detail und ist der einzige belastbare Weg,
+  // eine Aktivitaet der Morgen- oder der Abendeinheit zuzuordnen (8.4).
+  return comparePlanToActual(
+    past,
+    activities.map((a) => ({ ...a, startZeit: a.garminDetail?.startZeit ?? null })),
+  );
 }
 
 export type MacroWeekOutlook = { weekOffset: number; label: string; focus: string };
@@ -396,8 +510,8 @@ export async function getExtendedPlan(
 
   const roughPlan: PlanDay[] = roughIsCustom
     ? [...roughCustom]
-        .sort((a, b) => a.date.localeCompare(b.date))
-        .map((w) => ({ date: w.date, day: w.day, title: w.title, detail: w.detail, status: "geplant" as const }))
+        .sort((a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot))
+        .map((w) => ({ date: w.date, day: w.day, title: w.title, detail: w.detail, status: "geplant" as const, slot: w.slot }))
     : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart);
 
   const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);
@@ -560,7 +674,7 @@ async function neuplanungAusfuehren(
   try {
     await replacePlannedWorkouts(
       userId,
-      result.workouts.map((w) => ({
+      entdoppelt(result.workouts).map((w) => ({
         date: w.date,
         day: w.day,
         title: w.title,
@@ -582,6 +696,10 @@ async function neuplanungAusfuehren(
         // (aeltere Antwort ohne das Feld), leiten wir ihn aus dem Text ab,
         // statt die Gate-Matrix ohne Grundlage laufen zu lassen.
         sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
+        // 8.4: nur wenn der Coach wirklich zwei Einheiten fuer den Tag geplant
+        // hat. Ein einzelner am/pm-Eintrag ohne Partner waere unsinnig — dann
+        // ist es schlicht die Einheit des Tages.
+        slot: w.slot && result.workouts.filter((x) => x.date === w.date).length > 1 ? w.slot : "ganztags",
       })),
       // Nur ab heute ersetzen: die vergangenen Tage sind die Aufzeichnung des
       // Solls und Grundlage des Soll-Ist-Vergleichs (getPlanAdherence).

@@ -18,6 +18,7 @@
 
 import { tempoMitLabel } from "../analyticsShaping";
 import { tsbTrend } from "../gating";
+import { einheitenAmTag, einheitenText } from "../planner";
 import type { AthleteState } from "./state";
 
 export type DecisionKind =
@@ -96,8 +97,9 @@ export function entscheideNachTraining(
     fakten.push(`Sein Schnitt bei dieser Trainingsart: ${dSchnitt} Min / ${kmSchnitt.toFixed(1)} km`);
   }
 
-  const geplant = state.plan.find((p) => p.date === activity.date);
-  fakten.push(geplant ? `Laut Plan war heute: ${geplant.title} — ${geplant.detail}` : "Für heute stand nichts im Plan.");
+  // 8.4: alle Einheiten des Tages, nicht nur die erste.
+  const geplantText = einheitenText(state.plan, activity.date);
+  fakten.push(geplantText ? `Laut Plan war heute: ${geplantText}` : "Für heute stand nichts im Plan.");
 
   const wochenStart = new Date(Date.parse(`${activity.date}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
   const woche = state.activities.filter((a) => a.date >= wochenStart && a.date <= activity.date);
@@ -169,8 +171,12 @@ export function entscheideNachTraining(
   const weitUngewoehnlich = schnittDistanz != null && activity.distanceKm > schnittDistanz * BEMERKENSWERT_DISTANZ_FAKTOR;
 
   // 4. Passt sie zum Plan? Eine Abweichung ist erklärungsbedürftig.
-  const geplantHeute = state.plan.find((p) => p.date === activity.date);
-  const wichAbVomPlan = Boolean(geplantHeute && geplantHeute.title.toLowerCase().includes("ruhetag"));
+  // Ein Ruhetag ist nur dann einer, wenn ALLE Einheiten des Tages Ruhe sind —
+  // bei einem AM/PM-Tag mit einer Ruhe- und einer echten Einheit waere die
+  // Aussage "trotzdem trainiert" falsch.
+  const geplantHeute = einheitenAmTag(state.plan, activity.date);
+  const wichAbVomPlan =
+    geplantHeute.length > 0 && geplantHeute.every((p) => p.title.toLowerCase().includes("ruhetag"));
 
   // 5. Erste Einheit nach längerer Pause.
   const vorherige = state.activities.filter((a) => a.date < activity.date).slice(0, 1)[0];

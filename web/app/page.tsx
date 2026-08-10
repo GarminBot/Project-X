@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { einheitenAmTag, einheitenText } from "@/lib/planner";
+import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { dispatchProactiveCheck } from "@/lib/proactive";
@@ -110,7 +112,10 @@ export default async function Dashboard({
   // eingetragen hat), rutschte hier die Einheit von MORGEN unter die
   // Ueberschrift "Heute" - der Athlet sah also ein Training, das erst am
   // naechsten Tag ansteht.
-  const todayWorkout = plan.find((p) => p.date === todayIso);
+  // ALLE Einheiten des Tages (8.4). Bei einer ist todayWorkout genau wie
+  // vorher — die Kachel sieht fuer den Normalfall unveraendert aus.
+  const todayAll = einheitenAmTag(plan, todayIso);
+  const todayWorkout = todayAll[0];
   // Zurich statt UTC: der Server läuft auf UTC, "vor 7 Tagen" per
   // new Date()+toISOString() sprang deshalb zwischen Mitternacht und 02 Uhr
   // Sommerzeit auf den falschen Tag — die Wochen-Kilometer stimmten dann nicht
@@ -287,7 +292,7 @@ export default async function Dashboard({
                 latestActivity.distanceKm > 0 ? `${latestActivity.distanceKm} km` : `${latestActivity.durationMin} Min`
               }) ${relativerTag(latestActivity.date, todayIso)}. `
             : "Noch keine Trainings erfasst — verbinde Strava oder Garmin, damit ich deine Trainings sehe. "}
-          {todayWorkout ? `Heute: ${todayWorkout.title}${todayWorkout.detail ? ` — ${todayWorkout.detail}` : ""}. ` : "Heute steht nichts im Plan. "}
+          {todayAll.length > 0 ? `Heute: ${einheitenText(plan, todayIso)}. ` : "Heute steht nichts im Plan. "}
           {hot
             ? `Es wird heiss (bis ${weather.maxTempC}°C): Training eher auf den Abend legen und über den Tag verteilt viel trinken.`
             : `Bei ${weather.maxTempC}°C Höchsttemperatur ist das Wetter kein Thema.`}
@@ -463,12 +468,25 @@ export default async function Dashboard({
             </span>
           )}
         </div>
-        <div className="font-[family-name:var(--font-display)] text-lg font-medium">
-          {todayWorkout ? todayWorkout.title : "Ruhetag"}
-        </div>
-        {todayWorkout?.detail ? (
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{todayWorkout.detail}</p>
-        ) : !todayWorkout ? (
+        {/* Zwei Einheiten (8.4) untereinander, mit Tagesabschnitt davor. Bei
+            einer Einheit ist die Darstellung Zeichen fuer Zeichen die alte. */}
+        {todayAll.map((w, i) => (
+          <div key={w.id ?? i} className={i > 0 ? "mt-3 border-t border-surface-border pt-3" : undefined}>
+            <div className="font-[family-name:var(--font-display)] text-lg font-medium">
+              {slotLabel(w.slot) && (
+                <span className="mr-2 rounded-full bg-surface-2 px-2 py-0.5 align-middle text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  {slotLabel(w.slot)}
+                </span>
+              )}
+              {w.title}
+            </div>
+            {w.detail ? <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{w.detail}</p> : null}
+          </div>
+        ))}
+        {todayAll.length === 0 ? (
+          <div className="font-[family-name:var(--font-display)] text-lg font-medium">Ruhetag</div>
+        ) : null}
+        {!todayWorkout ? (
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
             Für heute ist nichts eingeplant. Frag den Coach, wenn du trotzdem etwas machen willst.
           </p>

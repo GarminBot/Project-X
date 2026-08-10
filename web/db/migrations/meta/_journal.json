@@ -281,6 +281,20 @@
       "when": 1786310015756,
       "tag": "0039_charming_cardiac",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1786349286206,
+      "tag": "0040_slimy_wolfpack",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1786351207165,
+      "tag": "0041_tough_norrin_radd",
+      "breakpoints": true
     }
   ]
 }

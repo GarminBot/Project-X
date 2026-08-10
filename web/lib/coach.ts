@@ -5,6 +5,7 @@ import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, levelLabel, sportLabel } from "./framework";
 import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
+import { slotLabel } from "@/db/schema";
 import { lagerLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
@@ -951,17 +952,28 @@ export function buildAthleteContext(params: {
         : p.watchStatus === "push_failed"
           ? ` [Uhr-Push fehlgeschlagen${p.watchPushError ? `: ${p.watchPushError.slice(0, 80)}` : ""}]`
           : "";
+  // 8.4: Tagesabschnitt vor den Titel, wenn es zwei Einheiten am Tag gibt.
+  // Bei einer Einheit ("ganztags") bleibt die Zeile Zeichen fuer Zeichen die
+  // bisherige — der Normalfall darf sich nicht veraendern.
+  const zeit = (p: PlanDay) => (slotLabel(p.slot) ? `${slotLabel(p.slot)} ` : "");
   const planZeile = (p: PlanDay, kurz: boolean) =>
     kurz
-      ? `- ${p.date} (${p.day}): ${p.title}${uhr(p)}`
-      : `- ${p.date} (${p.day}): ${p.title} [${p.status}]${uhr(p)} — ${p.detail}`;
+      ? `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title}${uhr(p)}`.replace(") :", "):")
+      : `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title} [${p.status}]${uhr(p)} — ${p.detail}`.replace(") :", "):");
+  // Nach TAGEN zaehlen, nicht nach Array-Position: mit zwei Einheiten am
+  // Montag waere sonst schon der Dienstag gekuerzt, obwohl er der zweite Tag
+  // ist. Die Regel lautet "die ersten zwei Tage ausfuehrlich", nicht "die
+  // ersten zwei Zeilen".
+  const tageInReihenfolge = [...new Set(plan.map((p) => p.date))];
   const planText =
     plan.length > 0
-      ? plan.map((p, i) => planZeile(p, Boolean(compact) && i >= 2)).join("\n")
+      ? plan
+          .map((p) => planZeile(p, Boolean(compact) && tageInReihenfolge.indexOf(p.date) >= 2))
+          .join("\n")
       : "Noch kein Trainingsplan generiert.";
   const roughPlanText =
     roughPlan && roughPlan.length > 0
-      ? roughPlan.map((p) => `- ${p.date} (${p.day}): ${p.title} — ${p.detail}`).join("\n")
+      ? roughPlan.map((p) => `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title} — ${p.detail}`.replace(") :", "):")).join("\n")
       : null;
   const macroOutlookText =
     macroOutlook && macroOutlook.length > 0

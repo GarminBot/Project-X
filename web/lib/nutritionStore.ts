@@ -20,6 +20,7 @@ import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { getExtendedPlan } from "./plan";
+import { einheitenAmTag, einheitenText } from "./planner";
 import {
   getActivities,
   getAthleteProfile,
@@ -68,7 +69,11 @@ export async function describeTrainingToday(userId: string): Promise<{ text: str
   const [activities, { plan }] = await Promise.all([getActivities(userId, 30), getExtendedPlan(userId, profile)]);
 
   const done = activities.filter((a) => a.date === today);
-  const planned = plan.find((p) => p.date === today);
+  // ALLE Einheiten des Tages (8.4): der Tagesbedarf ist die Summe. Mit nur
+  // der ersten waere er bei einem AM/PM-Tag systematisch zu niedrig — und
+  // genau daran haengt die abendliche Naehrstoff-Nachricht.
+  const geplantHeute = einheitenAmTag(plan, today);
+  const plannedText = einheitenText(plan, today) ?? "keine Einheit im Plan";
 
   const doneText =
     done.length > 0
@@ -76,7 +81,6 @@ export async function describeTrainingToday(userId: string): Promise<{ text: str
           .map((a) => `${a.title} (${a.type}, ${a.distanceKm > 0 ? `${a.distanceKm} km, ` : ""}${a.durationMin} Min${a.avgHr ? `, Ø Puls ${a.avgHr}` : ""})`)
           .join("; ")
       : "bisher nichts absolviert";
-  const plannedText = planned ? `${planned.title} — ${planned.detail}` : "keine Einheit im Plan";
 
   return {
     text: `Heute bereits absolviert: ${doneText}.\nLaut Plan heute vorgesehen: ${plannedText}.`,
@@ -84,7 +88,9 @@ export async function describeTrainingToday(userId: string): Promise<{ text: str
     // Einheit tatsächlich absolviert, ändert sich der Bedarf, und der
     // Tageswert muss neu bestimmt werden.
     key: createHash("sha256")
-      .update(JSON.stringify({ today, done: done.map((a) => [a.id, a.durationMin, a.distanceKm]), planned: planned?.title ?? null }))
+      // ALLE geplanten Titel des Tages in den Fingerabdruck: wird die zweite
+      // Einheit hinzugefuegt oder gestrichen, aendert sich der Tagesbedarf.
+      .update(JSON.stringify({ today, done: done.map((a) => [a.id, a.durationMin, a.distanceKm]), planned: geplantHeute.map((p) => p.title) }))
       .digest("hex")
       .slice(0, 16),
   };

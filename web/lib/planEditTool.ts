@@ -34,11 +34,13 @@ import {
   deletePlannedWorkoutByDate,
   getGarminAutoPush,
   getPlannedWorkoutByDate,
+  getPlannedWorkoutsByDate,
   getWriteTargetCalendar,
   markPlannedWorkoutOutcome,
   setPlannedWorkout,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
+import { slotLabel } from "@/db/schema";
 import { SESSION_TYPEN, istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 
@@ -63,6 +65,12 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
               description: "set = Tag belegen, clear = Tag leeren, mark = vergangenen Tag bewerten.",
             },
             date: { type: "string", description: "YYYY-MM-DD." },
+            slot: {
+              type: "string",
+              enum: ["am", "pm"],
+              description:
+                "Nur fuer zwei Einheiten am selben Tag (Abschnitt 8.4): am = morgens, pm = abends. Ohne Angabe gilt der Tag als EINE Einheit — das ist der Normalfall, lass es dann weg. Regeln fuer AM/PM: mind. 6-8 h Abstand, die haertere Einheit (Schwelle/HIT) gehoert ZUERST am Tag, Standard ist Ausdauer morgens und Kraft/Athletik abends. Fuer Einsteiger nicht verwenden.",
+            },
             day: { type: "string", description: "Mo/Di/Mi/Do/Fr/Sa/So, nur bei set." },
             title: { type: "string", description: "Kurztitel, nur bei set." },
             detail: { type: "string", description: "Umfang und Intensität, nur bei set." },
@@ -96,6 +104,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
 type Operation = {
   action?: "set" | "clear" | "mark";
   date?: string;
+  slot?: "am" | "pm";
   day?: string;
   title?: string;
   detail?: string;
@@ -156,7 +165,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         results.push(`${date}: unbekanntes outcome "${op.outcome}" — übersprungen.`);
         continue;
       }
-      const ok = await markPlannedWorkoutOutcome(userId, date, outcome, op.outcomeNote?.trim() || null);
+      // Ohne Slot gilt die Rueckmeldung fuer alle Einheiten des Tages
+      // ("war krank"), mit Slot nur fuer die genannte.
+      const ok = await markPlannedWorkoutOutcome(userId, date, outcome, op.outcomeNote?.trim() || null, op.slot);
       if (!ok) {
         results.push(`${date}: für diesen Tag steht keine geplante Einheit im Plan — nichts festgehalten.`);
         continue;
@@ -180,15 +191,19 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
     }
 
     if (op.action === "clear") {
-      const existing = await getPlannedWorkoutByDate(userId, date);
-      if (!existing) {
+      // Ohne Slot wird der GANZE Tag geleert, mit Slot nur die eine Einheit —
+      // sonst liesse sich von einem AM/PM-Paar die Abendeinheit nicht
+      // streichen, ohne die Morgeneinheit mitzunehmen.
+      const alle = await getPlannedWorkoutsByDate(userId, date);
+      const betroffen = op.slot ? alle.filter((w) => w.slot === op.slot) : alle;
+      if (betroffen.length === 0) {
         results.push(`${date}: nichts zu löschen, war bereits leer.`);
         continue;
       }
-      await bestEffortRemoveFromWatch(userId, existing);
-      await deletePlannedWorkoutByDate(userId, date);
+      for (const w of betroffen) await bestEffortRemoveFromWatch(userId, w);
+      await deletePlannedWorkoutByDate(userId, date, op.slot);
       planGeaendert = true;
-      results.push(`${date}: "${existing.title}" gelöscht.`);
+      results.push(`${date}: ${betroffen.map((w) => `"${w.title}"`).join(" und ")} gelöscht.`);
       continue;
     }
 
@@ -201,8 +216,24 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       // Eintrag jetzt inhaltlich falsch (anderer Tag-Inhalt) — best effort
       // entfernen, BEVOR die Zeile überschrieben wird (danach wären
       // garminWorkoutId/garminScheduleId nicht mehr auffindbar).
-      const existing = await getPlannedWorkoutByDate(userId, date);
+      const slot = op.slot ?? "ganztags";
+      const existing = await getPlannedWorkoutByDate(userId, date, slot);
       if (existing) await bestEffortRemoveFromWatch(userId, existing);
+
+      // 8.4: ein Tag hat entweder EINE Einheit ("ganztags") oder ein AM/PM-Paar
+      // — gemischt waere die Reihenfolge nicht mehr eindeutig, und genau daran
+      // haengt die Regel "die Prioritaets-Einheit zuerst am Tag". Wird also
+      // eine AM- oder PM-Einheit gesetzt, verschwindet eine vorhandene
+      // Ganztags-Einheit desselben Tages; und umgekehrt raeumt eine
+      // Ganztags-Einheit das Paar ab. Der Coach muss diese Regel nicht kennen,
+      // sie wird hier durchgesetzt.
+      const kollidierend = (await getPlannedWorkoutsByDate(userId, date)).filter((w) =>
+        slot === "ganztags" ? w.slot !== "ganztags" : w.slot === "ganztags",
+      );
+      for (const w of kollidierend) {
+        await bestEffortRemoveFromWatch(userId, w);
+        await deletePlannedWorkoutByDate(userId, date, w.slot);
+      }
 
       // Uhr-tauglich braucht nur noch die Sportart. Die Schrittfolge darf
       // mitgeliefert werden, MUSS aber nicht — fehlt sie, entsteht sie beim
@@ -219,6 +250,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         day: op.day?.trim() || weekdayShortZurich(date),
         title: op.title.trim(),
         detail: op.detail.trim(),
+        slot,
         watchPlan: eligible ? { sport: op.watchSport!, steps } : null,
         // 16.1: der Typ entscheidet, wie stark diese Einheit gegatet wird.
         // Ohne Angabe aus dem Text ableiten statt null zu speichern — sonst
@@ -230,7 +262,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       if (op.watchEligible === true && !eligible) {
         results.push(`${date}: "${op.title.trim()}" gesetzt — aber ohne watchSport, daher nicht auf die Uhr pushbar.`);
       } else {
-        results.push(`${date}: "${op.title.trim()}" gesetzt${eligible ? " (bereit für die Uhr)" : ""}.`);
+        results.push(
+          `${date}${slotLabel(slot) ? ` ${slotLabel(slot)}` : ""}: "${op.title.trim()}" gesetzt${eligible ? " (bereit für die Uhr)" : ""}.`,
+        );
       }
       if (eligible && date <= shiftIsoDate(todayIsoZurich(), 6)) uhrPushFaellig = true;
       continue;

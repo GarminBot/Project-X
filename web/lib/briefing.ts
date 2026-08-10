@@ -15,6 +15,8 @@
 // Tag ungefragt bekommt.
 
 import type { GarminSnapshot } from "./garminMetrics";
+import { slotLabel } from "@/db/schema";
+import { einheitenAmTag, einheitenText } from "./planner";
 import { gateFuerEinheit, gateText, sessionTypAusText, tsbTrend } from "./gating";
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -258,8 +260,11 @@ export async function sendMorningBriefing(
           ")",
       );
     }
-    const heutePlan = engineState.plan.find((p) => p.date === engineState.today);
-    if (heutePlan) zeilen.push(`Heute laut Plan: ${heutePlan.title} — ${heutePlan.detail}`);
+    // 8.4: bei zwei Einheiten nennt der Morgengruss beide — sonst erfaehrt der
+    // Athlet von der Abendeinheit gar nichts.
+    const heuteAlle = einheitenAmTag(engineState.plan, engineState.today);
+    const heuteText = einheitenText(engineState.plan, engineState.today);
+    if (heuteText) zeilen.push(`Heute laut Plan: ${heuteText}`);
 
     // 5.8: AMPELSTATUS UND DOWNGRADE-HINWEIS, gerechnet statt hergeleitet.
     //
@@ -285,8 +290,12 @@ export async function sendMorningBriefing(
     // Session-Typ (16.1) und den Stress-Score (16.3) und ist damit die
     // Antwort auf "soll ich heute pushen oder zuruecknehmen" — die Frage, die
     // laut 5.8 vor dem Trainingsfenster beantwortet sein muss.
-    if (heutePlan) {
-      const typ = heutePlan.sessionTyp ?? sessionTypAusText(heutePlan.title, heutePlan.detail);
+    // 8.4: BEIDE Einheiten gaten, nicht nur die erste. Die Gate-Staerke haengt
+    // am Session-Typ (16.1) — bei einem Tag mit lockerem Lauf morgens und HIT
+    // abends waere die Empfehlung fuer die Morgeneinheit ("wie geplant") die
+    // genaue Umkehrung dessen, was fuer die Abendeinheit gilt.
+    for (const einheit of heuteAlle) {
+      const typ = einheit.sessionTyp ?? sessionTypAusText(einheit.title, einheit.detail);
       const wirkung = gateFuerEinheit({
         typ,
         stress: engineState.healthDays.find((h) => h.stressScore != null)?.stressScore ?? null,
@@ -299,10 +308,9 @@ export async function sendMorningBriefing(
         phase: "aufbau",
       });
       const text = gateText(wirkung);
+      const wann = heuteAlle.length > 1 && slotLabel(einheit.slot) ? ` ${slotLabel(einheit.slot)}` : "";
       zeilen.push(
-        text
-          ? `Empfehlung fuer heute (${typ}): ${text}`
-          : `Empfehlung fuer heute (${typ}): wie geplant durchziehen.`,
+        `Empfehlung fuer heute${wann} (${typ}): ${text || "wie geplant durchziehen."}`,
       );
     }
     if (zeilen.length > 0) {
