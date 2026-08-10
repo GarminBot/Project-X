@@ -184,6 +184,11 @@ export async function POST(req: Request) {
         : { type: "text" as const, text: m.content },
     ],
   }));
+  // Der Athletenkontext wird VOR dem fluechtigen Teil gebaut, weil er den
+  // Ernaehrungs-Block dorthin durchreicht (siehe ernaehrungFluechtig).
+  const ernaehrungOut = { text: "" };
+  const athletenKontext = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
+
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
     ? [
@@ -195,6 +200,7 @@ export async function POST(req: Request) {
             // der ganze Kontext bei jeder neuen Minute neu geschrieben.
             { type: "text" as const, text: `<jetzt>
 ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines }, garmin, kalenderKontext)}
+${ernaehrungOut.text}
 </jetzt>` },
             ...imageAttachments.map((a) => ({
               type: "image" as const,
@@ -209,7 +215,7 @@ ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", 
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines })}\n</athlete_context>`,
+      content: `<athlete_context>\n${athletenKontext}\n</athlete_context>`,
     },
     {
       role: "assistant",

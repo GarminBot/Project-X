@@ -178,10 +178,13 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // app/api/coach/route.ts für die ausführliche Begründung. Explizite
   // Typannotation nötig, sonst verwechselt sich TS bei der Vereinheitlichung
   // des gespreadeten Arrays mit den umgebenden Objektliteralen.
+  // Nimmt den fluechtigen Ernaehrungs-Teil entgegen (siehe ernaehrungFluechtig)
+  // — er gehoert hinter die Cache-Grenze, nicht in den gecachten Kontext.
+  const ernaehrungOut = { text: "" };
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut })}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -211,6 +214,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
         { type: "text" as const, text: `<jetzt>
 ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines }, garmin, kalenderKontext)}
+${ernaehrungOut.text}
 </jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,

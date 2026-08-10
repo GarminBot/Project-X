@@ -20,7 +20,7 @@ import type { PlanDay } from "./planner";
 import { einheitenAmTag } from "./planner";
 // Abschnitt 14 (Peri-Workout, Hydration, Supplements) als Regeln — bis jetzt
 // stand das nur im Referenzdokument und fand deshalb nie statt.
-import { dauerAusText, pruefeErnaehrungsregeln, renderErnaehrungsregeln, SUPPLEMENT_GRENZE } from "./nutritionRules";
+import { dauerAusText, pruefeErnaehrungsregeln, renderErnaehrungsregeln, SUPPLEMENT_GRENZE, type ErnaehrungsHinweis } from "./nutritionRules";
 import type { AthleteProfile, MemoryEntry } from "./repo";
 import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
@@ -769,6 +769,38 @@ ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${ga
 ${extra.map((e) => `- ${e.content}`).join("\n")}`;
 }
 
+/**
+ * Mahlzeitenliste und Ernaehrungsregeln — der FLUECHTIGE Teil des Kontexts.
+ *
+ * WARUM GETRENNT: beide aendern sich, sobald der Coach per log_meal eine
+ * Mahlzeit erfasst, und das ist das meistgenutzte Werkzeug ueberhaupt. Im
+ * gecachten Prefix kostete jede erfasste Mahlzeit eine Neuschreibung von rund
+ * 8'500 Tokens — 0.034 statt 0.002 Dollar fuer die naechste Nachricht im selben
+ * Gespraech. Bei drei im Chat erfassten Mahlzeiten pro Tag sind das rund 3
+ * Dollar pro Athlet und Monat, die nichts bringen.
+ *
+ * Dieselbe Trennung wie bei der Uhrzeit (Session 38) und den Garmin-Livewerten:
+ * was sich haeufiger aendert als der Rest, gehoert hinter die Cache-Grenze.
+ */
+export function ernaehrungFluechtig(p: {
+  mahlzeiten: { id?: string; dish: string; calories: number; carbs: number; protein: number; fat: number; createdAt?: Date | null }[];
+  hinweise: ErnaehrungsHinweis[];
+  timezone?: string | null;
+}): string {
+  const liste =
+    p.mahlzeiten.length > 0
+      ? `${p.mahlzeiten
+          .map(
+            (m) =>
+              `- [id ${m.id}${m.createdAt ? `, ${uhrzeitIn(m.createdAt, p.timezone)} Uhr` : ""}] ${m.dish}: ${m.calories} kcal / ${m.carbs} KH / ${m.protein} P / ${m.fat} F`,
+          )
+          .join("\n")}
+Summe: ${p.mahlzeiten.reduce((s, m) => s + m.calories, 0)} kcal / ${p.mahlzeiten.reduce((s, m) => s + m.carbs, 0)} KH / ${p.mahlzeiten.reduce((s, m) => s + m.protein, 0)} P / ${p.mahlzeiten.reduce((s, m) => s + m.fat, 0)} F`
+      : "Nichts erfasst (heisst nicht, dass er nichts gegessen hat).";
+  const regeln = renderErnaehrungsregeln(p.hinweise);
+  return `## Ernährung heute\n${liste}${regeln ? `\n${regeln}` : ""}`;
+}
+
 export function buildAthleteContext(params: {
   profile: AthleteProfile;
   memory: MemoryEntry[];
@@ -868,6 +900,13 @@ export function buildAthleteContext(params: {
   // den Kalender ueber jetztBlock() selbst an, hinter den letzten Breakpoint.
   kalender?: KalenderFuerKontext | null;
   ohneJetzt?: boolean;
+  /**
+   * Nimmt den fluechtigen Ernaehrungs-Teil entgegen, wenn ohneJetzt gesetzt ist.
+   * Der Aufrufer haengt ihn hinter die Cache-Grenze (siehe ernaehrungFluechtig).
+   * Bewusst ein Ausgabe-Objekt statt eines zweiten Rueckgabewerts: sonst muesste
+   * die Signatur fuer alle acht Aufrufer brechen, obwohl nur zwei ihn brauchen.
+   */
+  fluechtigOut?: { text: string };
   engineSettings?: Required<EngineSettings>;
 }): string {
   const {
@@ -1200,6 +1239,16 @@ export function buildAthleteContext(params: {
     letzteHitzeC: activities.find((a) => a.garminDetail?.wetter?.tempC != null)?.garminDetail?.wetter?.tempC ?? null,
   });
 
+  // Der fluechtige Ernaehrungs-Teil. Im Chat (ohneJetzt) steht er NICHT in
+  // diesem gecachten Text, sondern wird ueber fluechtigOut an den Aufrufer
+  // gereicht, der ihn hinter die Cache-Grenze haengt.
+  const ernaehrungText = ernaehrungFluechtig({
+    mahlzeiten: mahlzeitenOhneDoppelung,
+    hinweise: ernaehrungsHinweise,
+    timezone: profile.timezone,
+  });
+  if (ohneJetzt && params.fluechtigOut) params.fluechtigOut.text = ernaehrungText;
+
   // 6.4: Flaschenhals — Plan eingehalten, Werte stagnieren trotzdem. Der
   // aerobe Oekonomie-Trend (5.7) ist hier der KPI: er misst genau das, was
   // sich bei funktionierendem Training verbessern sollte, und er liegt
@@ -1330,15 +1379,17 @@ ${acts}
 ${health}
 ${readiness.hasData ? `Readiness ${readiness.score}/100 (${readiness.label})` : ""}
 
-## Ernährung heute
 ${
-  mahlzeitenOhneDoppelung.length > 0
-    ? `${mahlzeitenOhneDoppelung.map((m) => `- [id ${m.id}${m.createdAt ? `, ${uhrzeitIn(m.createdAt, profile.timezone)} Uhr` : ""}] ${m.dish}: ${m.calories} kcal / ${m.carbs} KH / ${m.protein} P / ${m.fat} F`).join("\n")}
-Summe: ${mahlzeitenOhneDoppelung.reduce((s, m) => s + m.calories, 0)} kcal / ${mahlzeitenOhneDoppelung.reduce((s, m) => s + m.carbs, 0)} KH / ${mahlzeitenOhneDoppelung.reduce((s, m) => s + m.protein, 0)} P / ${mahlzeitenOhneDoppelung.reduce((s, m) => s + m.fat, 0)} F`
-    : "Nichts erfasst (heisst nicht, dass er nichts gegessen hat)."
-}
-${renderNutritionTargets(profile.nutritionTargets)}
-${renderErnaehrungsregeln(ernaehrungsHinweise)}
+  // Mahlzeitenliste und Ernaehrungsregeln stehen NUR hier, wenn dieser Kontext
+  // ohnehin bei jeder Nachricht neu gebaut wird (proaktive Pfade). Im Chat
+  // (ohneJetzt) wandern sie in den fluechtigen Block hinter den Cache-Grenzen —
+  // siehe ernaehrungFluechtig(). Grund: beide aendern sich, sobald der Coach
+  // per log_meal eine Mahlzeit erfasst, und das ist das meistgenutzte Werkzeug.
+  // Im gecachten Prefix kostete jede erfasste Mahlzeit eine Neuschreibung von
+  // rund 8'500 Tokens (gemessen: 0.034 statt 0.002 Dollar fuer die naechste
+  // Nachricht).
+  ohneJetzt ? "" : `${ernaehrungText}\n`
+}${renderNutritionTargets(profile.nutritionTargets)}
 
 ## Trainingslast
 ${
