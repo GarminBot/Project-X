@@ -1,6 +1,86 @@
 # Trainings-Wissenschafts-Framework
 ## Periodisierung (3:1-Modell), Messbarkeit & Sport-Cocktails
 
+**Version:** 2026-08-10 · **Status:** Vollständig überarbeitet gegenüber der letzten Claude-Code-Ingestion – substanzielle Erweiterungen seit der Vorgängerversion (u. a. TSB/Gating-Korrektur, Execution-Layer, Workout-Compiler, Nährstoff-/Kommunikations-Bausteine, Höhen-/Hitze-/MX-Spezialfälle). **Empfehlung: Dokument vollständig neu einlesen statt zu diffen** – zu viele Abschnitte wurden inhaltlich verändert, nicht nur ergänzt, um einen zuverlässigen Teil-Import zu erlauben.
+
+**Für die Programmierung:** Abschnitt 0 (unten) ist das kompakte Regel-Register – als primäre Referenz zur Implementierung gedacht. Die Abschnitte 1–18 enthalten die volle Begründung/Wissenschaft dahinter; bei Unklarheiten im Register dort nachschlagen.
+
+**Architektur-Grundsatz – Produktvision:** Dieses Framework treibt einen Coach an, der Trainings, Hinweise, Berichte und Rückmeldungen **proaktiv** liefert – gesteuert von Claude selbst zur Laufzeit, nicht nur einmalig zur Entwicklungszeit hart programmiert. Daraus folgt eine wichtige Arbeitsteilung für die Umsetzung:
+
+- **Reine Berechnungen (CTL/ATL/TSB, NP/IF/VI/TSS, Decoupling, Workout-Compiler-Export – v. a. Abschnitt 0.1, 0.3, 0.6):** Klassischer, deterministischer Code. Niemals von Claude als LLM ausrechnen lassen – Arithmetik über viele Datenpunkte ist kein LLM-Stärkefeld und muss reproduzierbar sein.
+- **Interpretation, Abwägung mehrerer Signale und Kommunikation (v. a. Abschnitt 0.2, 0.4):** Das ist Claudes eigentliche Aufgabe zur Laufzeit. Die deterministisch berechneten Werte werden Claude als strukturierter Input übergeben, Abschnitt 0 dient dabei als Reasoning-Grundlage/Kontext, aus dem Claude die tägliche Coaching-Entscheidung und deren sprachliche Formulierung ableitet – nicht als starre if/else-Kette, die die Nuancen eines menschlichen Coaches verliert.
+
+---
+
+## 0. Engine-Regeln-Register (Kurzreferenz für die Implementierung)
+
+**Zweck:** Jede konkrete Trigger→Aktion-Regel aus dem gesamten Dokument an einem Ort, maschinenlesbar strukturiert. Der Rest des Dokuments bleibt die Begründungs-/Wissenschaftsebene – hier steht nur, was tatsächlich programmiert werden muss. **Nutzung zur Laufzeit:** Abschnitte 0.1/0.3/0.6 werden von deterministischem Code ausgeführt und liefern Zahlen; Abschnitte 0.2/0.4 werden Claude als Kontext übergeben, damit Claude auf Basis dieser Zahlen die eigentliche Coaching-Entscheidung trifft und kommuniziert (siehe Architektur-Grundsatz oben).
+
+### 0.1 Wochendosierung (Makro-/Mesozyklus-Ebene)
+
+| ID | Trigger | Aktion | Referenz |
+|---|---|---|---|
+| R-01 | Standard-Zykluslauf | 4-Wochen-Rhythmus: Woche 1 HIT-Block (70–80 % Volumen), Woche 2–4 LIT mit je 1 HIT-/Schwelleneinheit | 1 |
+| R-02 | Nach 2–3 Zyklen | Test-/Deload-Woche einplanen, Volumen −30–35 %, differenziert nach muskuloskelettaler Last (Rad/Schwimmen schwächer kürzen als Laufen) | 1, 15.4 |
+| R-03 | Athlet ist Einsteiger (Level-Flag) | Kein 3:1-Block-Zyklus – lineare Progression, max. +10 %/Woche | 1, 3 |
+| R-04 | A-Wettkampf angelegt | CTL-Zieltrajektorie vom aktuellen CTL zum geschätzten Ziel-CTL berechnen; bei Konflikt mit +10 %-Regel transparent melden, nicht überschreiben | 10.3 |
+| R-05 | Wöchentlicher CTL-Ist-Check | CTL-Wachstum vs. Zieltrajektorie vergleichen: Athlet läuft voraus + Completion <90 % oder auffällige Recovery-Signale → nächste Zyklus-Woche als Deload klassifizieren/vorziehen; läuft hinterher → Ziel/Zeitplan anpassen, nie Progressionsregel brechen | 10.3.1 |
+| R-06 | Einzelne Einheit verpasst/verändert | Rest der Woche automatisch neu verteilen (anteilig auf verbleibende Tage, innerhalb 10 %-Regel) statt Plan unverändert stehen zu lassen | 5.5 |
+| R-07 | Rückkehr nach Pause (Krankheit >48h/Verletzung/geplante Pause) | Start bei ~50–70 % des Vor-Pause-Volumens, +10 %/Woche zurück zum Ausgangsniveau, Intensität erst nach 1–2 Wochen | 11 |
+| R-08 | A-Wettkampf rückt in 8–14-Tage-Fenster | 3:1-Zyklus wird durch Taper-Profil überschrieben (Volumen schrittweise −20 % → −60 %, Intensität konstant) | 7 |
+| R-09 | Trainingslager-/Höhen-/Hitze-/MX-Technik-Zeitraum im Kalender markiert | Regulärer Zyklus wird durch das jeweilige Spezialprofil ersetzt (siehe 0.5) | 16, 16.3, 16.4 |
+| R-35 | Athlet/Coach vereinbart explizit eine Struktur-Präferenz (z. B. "Di/Do: Lauf morgens + Athletik abends") | Als **dauerhaftes Athleten-Trainingsskelett** speichern (Wochentag-Slot-Zuordnung), nicht nur für die aktuelle Woche anwenden. Bei jeder Wochengenerierung – nah oder fern – zuerst prüfen, ob ein gespeichertes Skelett existiert, und Session-**Typ**-Zuweisung (Abschnitt 1/4) darin einsetzen, statt Struktur pauschal neu abzuleiten. Skelett bleibt gültig, bis Athlet/Coach es explizit ändert – nicht automatisch verwerfen, sobald der Planungshorizont über die unmittelbare Woche hinausgeht | 8.4, 0 (neu) |
+
+### 0.2 Tages-Gate (heute pushen oder zurücknehmen)
+
+| ID | Trigger | Aktion | Referenz |
+|---|---|---|---|
+| R-10 | TSB < 0 allein, keine weiteren Auffälligkeiten | **Kein Trigger** – TSB negativ ist Normalzustand im Aufbau, nur Monitoring | 5.1, 15.1 |
+| R-11 | Geplante Z1/Z2-Einheit | Wird **nur** durch Krankheits-/Verletzungssignale (R-07) oder NFOR-Eskalation (R-16) reduziert – nie durch TSB/HRV/Stress allein | 15.1 |
+| R-12 | Geplante Schwellen-Einheit | Downgrade nur bei TSB-Verschlechterung **und** abweichenden HRV/RHR-Werten gemeinsam | 5.2, 15.1 |
+| R-13 | Geplante HIT-Einheit | Downgrade bei TSB + HRV + RHR + Schlaf + Stress als Gesamtbild (mehrheitlich auffällig) | 5.2, 5.4, 15.1 |
+| R-14 | HRV < Baseline −1,5 SD, 2 Tage in Folge | HIT-Einheit → LIT-Ersatz oder echter Ruhetag (keine 20–30-Min-Alibi-Einheit) | 5.2 |
+| R-15 | Stress-Score 4–6 / 7–8 / 9–10 | Abgestufte Reduktion nach Session-Typ (Z1/Z2 kaum betroffen, HIT am stärksten) laut Modulationsmatrix | 15.3 |
+| R-16 | Injury-Risk-Flag 3+ Wochen in Folge trotz Reduktion | Eskalation zu NFOR: vollständige Entlastungswoche + Hinweis auf ärztliche/sportmedizinische Abklärung | 12.2 |
+| R-17 | Wattspike am Hügel bei HF im Band und Pace/RPE unverändert | **Kein Downgrade** – VI-Toleranzband statt Alarm, nur bei gleichzeitiger Abweichung von HF+Pace+VI greift Downgrade | 5.7.1 |
+
+### 0.3 Execution-Kontrolle (nachgelagert, pro Session)
+
+| ID | Trigger | Aktion | Referenz |
+|---|---|---|---|
+| R-18 | Session abgeschlossen | NP/IF/VI/EF berechnen, gegen geplantes Ziel-Band prüfen | 5.7 |
+| R-19 | Lange Z1/Z2-Einheit (v. a. vor Marathon/Langdistanz) | Intra-Session-Decoupling (Pace/Power:HF 1. vs. 2. Hälfte) berechnen, Ziel <5 % | 5.7 |
+| R-20 | Krafttraining-Session | Eigene TSS-Näherung (Session-RPE × Dauer) berechnen, in dieselbe ATL/CTL-Summe wie Ausdauer einrechnen | 5.1, 8 |
+
+### 0.4 Proaktive Kommunikation
+
+| ID | Trigger | Nachricht (Kurzform) | Referenz |
+|---|---|---|---|
+| R-21 | Nacht-Daten (HRV/RHR/Schlaf) synchronisiert | Morgenbericht automatisch generieren & pushen, vor dem üblichen Trainingsfenster | 5.8 |
+| R-22 | Morgenbericht wird erstellt | Ernährungs-Baustein ergänzen: heutige Session-Fueling-Hinweise + Vorausschau, falls morgen Blockwoche/lange Einheit ansteht | 5.9 |
+| R-23 | Taper-Start / Return-Start / NFOR-Eskalation / Lager-Start-Ende / Test fällig | Feste Beispieltexte je Trigger ausgeben (siehe Tabelle) | 5.10 |
+| R-24 | Kalorienzufuhr mehrfach unter Bedarf / Schlaf mehrfach unter Norm / kombiniertes Muster | Konkrete Handlungsanweisung statt stillem Flag (Wortlaut siehe 6.3) | 6.3 |
+| R-25 | Adhärenz >85 % **und** KPI stagniert 2 Testzyklen **und** Ernährungs-/Schlafsignale auffällig | "Nicht das Training, sondern Ernährung/Schlaf ist aktuell dein Flaschenhals" | 6.4 |
+| R-26 | Alle Kommunikation an den Athleten, unabhängig vom Trigger | Nie Gerätemarke nennen (Garmin/Polar/etc.) – device-agnostische Formulierung | 5.6 |
+| R-27 | Alle Trend-/Ziel-Kommunikation (CTL-Zielpfad etc.) | Vorsichtige Tonalität ("im Plan" statt exakter Zahlen-Prognose) | 10.3.2 |
+
+### 0.5 Sonderprofile (Kalendermarker überschreibt Standardzyklus)
+
+| ID | Profil | Kernparameter | Referenz |
+|---|---|---|---|
+| R-28 | Trainingslager (generisch) | Volumen +30–50 %, AM/PM häufiger, Gating **enger** nicht weiter, Abklingwoche danach | 16.1/16.2 |
+| R-29 | Höhenlager | 3 Wochen Camp (1600–2500m) → 12–14 Tage Re-Akklimatisation (keine Tests/B-Rennen in diesem Fenster) → Taper | 16.3 |
+| R-30 | Hitzeakklimatisierung | 7–14 Tage (kurzfristig) oder 4–6 Wochen + 3–4 Tage Re-Akklimatisation (langfristig) | 16.3 |
+| R-31 | MX Fahrtechnik/Rad-Grundlage | Alternierend 1 Technikwoche : 2 Rad-Grundlagenwochen, in später Vorbereitung häufiger Technik, Sharpening-Block statt Ausdauer-Taper vor A-Wettkampf | 16.4 |
+
+### 0.6 Workout-Compiler (Session → Geräte-Datei)
+
+| ID | Trigger | Aktion | Referenz |
+|---|---|---|---|
+| R-32 | Geplante Session wird finalisiert | Step-Schema kompilieren (Typ/Dauer/Zielgröße/Ziel-Band/Kadenz/Wiederholung) aus Zonen (3.2) + Sport-Cocktail (4) | 17.1/17.2 |
+| R-33 | Race-Day-Session mit hinterlegtem Streckenprofil | Streckenbasierte statt zeitbasierte Steps generieren, Zielband nach Höhenprofil (GAP) | 7.3, 17.2 |
+| R-34 | Export | FIT (Garmin) / ZWO (Zwift) / kompatible Formate, Push über Plattform-API, Anzeige als Band nicht Einzelwert | 17.3 |
+
 ---
 
 ## 1. Kern-Periodisierungsmodell: 3:1 Mesozyklus (1 HIT-Blockwoche / 3 LIT-Fokus-Wochen)
@@ -25,7 +105,7 @@
 | 3 | LIT | 100–110 % | ~85–90 % Zone 1–2, **1 HIT-/Schwelleneinheit** | Volumensteigerung, Ökonomie |
 | 4 | LIT+ | 100–110 % | ~85–90 % Zone 1–2, **1 HIT-/Schwelleneinheit** | Konsolidierung vor nächstem Block |
 
-Nach 2–3 Zyklen (8–12 Wochen): **Test- und Deload-Woche** (Issurin: geplante Entlastung zur Superkompensation vor Retest).
+Nach 2–3 Zyklen (8–12 Wochen): **Test- und Deload-Woche** (Issurin: geplante Entlastung zur Superkompensation vor Retest). **Magnitude (Präzisierung):** Gesamtvolumen um **~30–35 %** gegenüber der letzten Aufbauwoche reduzieren – nicht als pauschale Kürzung über alle Disziplinen gleich, sondern **differenziert nach muskuloskelettaler Last** (siehe 15.4): Laufanteil stärker kürzen als Rad/Rudern/Schwimmen bei gleicher Zone, da Letztere die Beine ohnehin schon schonen und der Deload-Grund meist Ermüdung/Erholung, nicht spezifisch muskuloskelettale Überlastung ist. Auslöser für vorgezogene/verlängerte Deload-Woche: siehe 10.3.1 (CTL-Delta gegen Zieltrajektorie).
 
 **Level-abhängige Anwendung:**
 - **Elite/Amateur mit Trainingserfahrung:** 3:1-Blockmodell wie oben, HIT-Format nach Double-Threshold-Logik (submaximal, mehrfach pro Woche in der Blockwoche).
@@ -193,7 +273,7 @@ Das statische 3:1-Grundgerüst (Abschnitt 1) bleibt der Plan – dieser Layer en
 | ATL (Acute Training Load) | gleitender Belastungsdurchschnitt | ~7 Tage | akute Ermüdung |
 | TSB (Training Stress Balance) | CTL − ATL | tagesaktuell | Form/Frische |
 
-**Korrigierte Grundregel (siehe Abschnitt 16 für die vollständige Herleitung):** Ein negatives TSB ist während des Aufbaus **normal und erwünscht** – CTL kann nur steigen, wenn ATL zeitweise über CTL liegt, also TSB negativ wird. TSB ist ein **Monitoring**-Wert für den Trend, **kein tägliches Gate für Z1/Z2-Training**. Ein automatischer Cut allein aufgrund von TSB < 0 verhindert strukturell jeden Aufbau (siehe 16.1–16.2) und ist ein Implementierungsfehler, kein Feature. TSB wird erst zum primären Steuerwert in der Taper-Phase (Abschnitt 7).
+**Korrigierte Grundregel (siehe Abschnitt 15 für die vollständige Herleitung):** Ein negatives TSB ist während des Aufbaus **normal und erwünscht** – CTL kann nur steigen, wenn ATL zeitweise über CTL liegt, also TSB negativ wird. TSB ist ein **Monitoring**-Wert für den Trend, **kein tägliches Gate für Z1/Z2-Training**. Ein automatischer Cut allein aufgrund von TSB < 0 verhindert strukturell jeden Aufbau (siehe 15.1–15.2) und ist ein Implementierungsfehler, kein Feature. TSB wird erst zum primären Steuerwert in der Taper-Phase (Abschnitt 7).
 
 **Trend statt Absolutwert (wichtige Ergänzung):** Nicht der TSB-Wert an sich ist entscheidend, sondern seine **Richtung über mehrere Tage**. TSB von −14 auf −8 ist eine Erholung in Gang – ATL sinkt relativ zu CTL, der Athlet baut Ermüdung ab, nicht auf. Ein System, das bei jedem negativen TSB gleich reagiert, ignoriert diese Richtungsinformation und behandelt "wird gerade besser" identisch wie "wird gerade schlechter". **Engine-Regel:** TSB-**Delta der letzten 3–5 Tage** berechnen und in die Bewertung einbeziehen – steigendes TSB (auch wenn noch negativ) ist ein positives Signal und rechtfertigt für sich allein **keine** zusätzliche Reduktion, unabhängig vom Absolutwert.
 
@@ -232,11 +312,11 @@ Kombination aus mehreren Signalen statt Einzelregel, z. B.:
 
 → bei Zutreffen von 2 der 3 Kriterien: automatische Volumenreduktion der laufenden Woche um 10–20 %, unabhängig davon, ob LIT- oder HIT-Woche.
 
-### 5.5 Entscheidungslogik (Kurzfassung für die Engine – korrigiert, siehe Abschnitt 16)
+### 5.5 Entscheidungslogik (Kurzfassung für die Engine – korrigiert, siehe Abschnitt 15)
 
 1. Zyklus-Plan (3:1) ist der Default.
 2. Täglicher Check: TSB (nur Monitoring, kein Gate), HRV/RHR/Schlaf/Stress-Signalkombination (5.2), Session-RPE-Trend.
-3. **Gate-Stärke richtet sich nach dem geplanten Session-Typ, nicht pauschal** (Details Abschnitt 16.1): Z1/Z2-Einheiten werden praktisch nie wegen TSB/Stress/HRV allein gestrichen, Schwelleneinheiten moderat, HIT/VO2max am empfindlichsten.
+3. **Gate-Stärke richtet sich nach dem geplanten Session-Typ, nicht pauschal** (Details Abschnitt 15.1): Z1/Z2-Einheiten werden praktisch nie wegen TSB/Stress/HRV allein gestrichen, Schwelleneinheiten moderat, HIT/VO2max am empfindlichsten.
 4. Bei negativem Signal auf HIT/Schwelle-Ebene → Downgrade der heutigen Einheit um eine Intensitätsstufe (HIT→Schwelle, Schwelle→LIT), nicht Komplettausfall des Zyklus-Ziels. Z1/Z2 bleibt davon in der Regel unberührt.
 5. Zyklus-Ziel (z. B. "3 Schwelleneinheiten in Woche 3") bleibt bestehen und wird nachgeholt, sofern die Woche das zulässt – sonst wird der Test/Deload-Zeitpunkt um bis zu 1 Woche verschoben statt das Ziel zu ignorieren.
 6. **Rebalancing bei verpasster/veränderter Einheit (neu, von AthleteData übernommen):** Fällt eine einzelne Einheit aus (Krankheit eines Tages, Terminkonflikt) oder wird verändert, **plant die Engine den Rest der Woche automatisch neu** statt den Plan unverändert stehen zu lassen – z. B. Volumen der ausgefallenen Einheit anteilig auf die verbleibenden Tage verteilen (innerhalb der 10 %-Regel, Abschnitt 3) oder bei einer verpassten HIT-Einheit prüfen, ob sie noch in der laufenden Woche nachgeholt werden kann, bevor sie ersatzlos verfällt. Das ist eine leichtgewichtige Version von Abschnitt 11 (Return-to-Training) für Einzelausfälle statt mehrtägiger Pausen.
@@ -299,6 +379,44 @@ Garmins "Training Readiness" ist der einzige mir bekannte **echte Composite-Algo
 - **Warum das wichtig ist:** Athleten, die aufgrund von Hitze bewusst früh morgens trainieren, brauchen die Tagesempfehlung (Push heute vs. zurücknehmen, aus 5.2/5.5) **vor** dem geplanten Trainingsfenster, nicht Stunden später.
 - **Inhalt:** Kurzstatus (Ampel-Logik: grün/gelb/rot analog Training-Status-Wortlaut aus 5.6), ggf. Downgrade-Hinweis für die heutige Einheit, TSB-Trend (5.1) statt Absolutwert.
 - **Geräteunabhängig:** Funktioniert identisch, unabhängig davon, ob die Daten von Garmin, Polar, Apple Watch, Whoop oder Oura stammen – Voraussetzung ist nur, dass HRV/RHR/Schlaf synchronisiert sind (Sprachregel siehe oben: nie gerätespezifisch formulieren).
+
+### 5.9 Ernährungs-Baustein im Morgenbericht (bisher fehlend – wird hier ergänzt)
+
+**Bisherige Lücke:** Die Fueling-Inhalte (Abschnitt 13/14) existierten bisher als eigenständige Abschnitte, waren aber nicht explizit mit dem proaktiven Morgenbericht (5.8) verknüpft. Das schließen wir hier.
+
+**Prinzip:** Der Morgenbericht bekommt einen festen Ernährungs-Abschnitt, der sich **aus der heutigen und der morgigen geplanten Einheit ableitet** – nicht nur reaktiv (was nach der Einheit gegessen werden soll), sondern auch vorausschauend (Kohlenhydratspeicher schon heute für die morgige Belastung auffüllen).
+
+| Baustein | Inhalt | Auslöser |
+|---|---|---|
+| Vor dem Training (heute) | Kohlenhydratreiche Mahlzeit 1–4h vor Start, konkrete Beispiele je nach Session-Typ (siehe unten) | Immer, wenn eine Einheit heute geplant ist |
+| Während des Trainings | Nur bei Einheiten >90min: Hinweis auf Fueling-Start (~45–60min) und Rhythmus (alle 15–20min), siehe 13.4/13.5 | Session-Dauer aus dem Plan |
+| Nach dem Training | ~1,0–1,2 g/kg Kohlenhydrate + 0,3–0,4 g/kg Protein binnen weniger Stunden (14.1), verstärkter Hinweis bei Double-Threshold-Tagen (kurzes Zeitfenster bis zur nächsten Einheit) | Immer nach einer harten Einheit (Schwelle/HIT/Blockwoche) |
+| **Vorausschau auf morgen (neu)** | Falls morgen eine Blockwoche/HIT-Einheit oder ein langer Lauf/Ride ansteht: expliziter Hinweis, heute schon ausreichend Kohlenhydrate aufzunehmen, um die Glykogenspeicher zu füllen – nicht erst morgen früh reagieren | Session-Typ des Folgetags aus dem 3:1-Zyklus (Abschnitt 1) |
+
+**Beispielhafte Mahlzeiten-Zusammensetzung (allgemeine Kategorien, keine individuelle Diätvorschrift – gleiche Grenze wie 6.3/14.3):**
+
+| Zeitpunkt | Beispielkomponenten |
+|---|---|
+| Vor langer/intensiver Einheit | Haferflocken mit Banane und Honig; Reis/Nudeln mit magerem Protein; Toast mit Honig/Marmelade – kohlenhydratbetont, moderat Fett/Ballaststoffe (leichter verdaulich vor Belastung) |
+| Nach der Einheit | Reis-/Kartoffelgericht mit Hühnchen/Fisch/Tofu plus Gemüse; alternativ Skyr/Quark mit Früchten und Haferflocken – Kohlenhydrat- und Proteinkomponente kombiniert |
+| Vorausschau-Tag (vor Blockwoche/langer Einheit) | Über den Tag verteilt bewusst mehr Vollkorn/Reis/Kartoffeln/Obst einplanen statt einer einzelnen großen Mahlzeit – gleichmäßige Verteilung füllt Glykogenspeicher zuverlässiger als eine "Carb-Loading"-Mahlzeit am Abend allein |
+
+**Wichtige Grenze (konsistent mit 6.3):** Die App nennt **Lebensmittelkategorien und Größenordnungen (g/kg)**, keine exakten Kalorien- oder Gramm-Vorgaben pro Mahlzeit für den einzelnen Nutzer – das bleibt bewusst allgemein, aus denselben Gründen wie beim RED-S-Screening (Abschnitt 6).
+
+### 5.10 Weitere proaktive Kommunikations-Trigger (Lückenschluss)
+
+**Muster erkannt:** RED-S (6.3) und der Morgenbericht (5.9) haben bereits konkrete Coach-Formulierungen, mehrere andere Zustandswechsel im Framework hatten bisher nur die Logik, nicht den tatsächlichen proaktiven Text. Zentrale Übersicht:
+
+| Trigger | Wann | Beispieltext | Verweis |
+|---|---|---|---|
+| Taper-Start | A-Wettkampf rückt ins Taper-Fenster | "Ab heute startet deine Taper-Phase für [Wettkampf] – dein Volumen sinkt gezielt, die Intensität bleibt. Das ist beabsichtigt, kein Formverlust." | 7.2 |
+| Return-to-Training-Start | Nach Krankheits-/Verletzungspause | "Willkommen zurück! Wir starten bewusst bei ~60 % deines Vor-Pause-Volumens, um sicher wieder aufzubauen, statt dort weiterzumachen, wo du aufgehört hast." | 11.3 |
+| NFOR-Eskalation | Injury-Risk-Flag 3+ Wochen in Folge trotz Reduktion | "Deine Belastungssignale zeigen seit mehreren Wochen ein wiederkehrendes Muster, das über eine normale Blockwoche hinausgeht – wir bauen diese Woche bewusst stark ab und empfehlen, das mit einer Sportmedizin-/Fachperson zu besprechen." | 12.2 |
+| Trainingslager/Höhenlager Start | Kalendermarker erreicht | "Dein Lager beginnt – Volumen wird temporär erhöht, wir überwachen deine Erholungssignale in dieser Zeit genauer, nicht weniger." | 16.2/16.3 |
+| Trainingslager/Höhenlager Ende | Kalendermarker endet | "Lager beendet – diese Woche bauen wir bewusst ab, bevor der reguläre Rhythmus weitergeht." | 16.2/16.3 |
+| Test fällig | Nach Test-/Deload-Woche | "Deine aktuellen Zonen basieren auf deinem letzten Test – Zeit für einen neuen Test, damit dein Training weiter genau passt." | 3.2 |
+
+**Prinzip (gilt für alle Zeilen):** Jede automatische Trainingsplan-Änderung bekommt eine **kurze Begründung im Klartext**, nicht nur eine stille Anpassung im Kalender – das ist konsistent mit 6.3 ("Handlungsanweisungen statt reiner Flags") und verhindert, dass der Athlet eine Plananpassung als unerklärte Kürzung statt als bewusste Steuerung wahrnimmt.
 
 ---
 
@@ -437,6 +555,7 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 - **Praktisches Standardmuster für die Engine:** Ausdauer-Grundlage morgens, Athletik abends – das deckt sich mit der Prioritäts-Regel (Ausdauer ist in den meisten unserer Zielsportarten die Leitqualität) und lässt genug Zeit für Verdauung/Energiebereitstellung dazwischen (Anknüpfung an Abschnitt 14, Peri-Workout-Nutrition).
 - **Ernährungs-Kopplung:** Zwischen den beiden Einheiten sollte eine vollständige Mahlzeit mit Kohlenhydraten und Protein liegen (siehe 14.1) – das ist bei AM/PM-Splits einfacher umzusetzen als bei echten Double-Threshold-Tagen mit kurzem Abstand.
 - **Für Einsteiger:** AM/PM-Doppelbelastung am selben Tag nicht empfehlen – Gesamtbelastungssteuerung ist in dieser Gruppe ohnehin schon die größere Herausforderung (Abschnitt 3, lineare Progression).
+- **Persistenz der Vereinbarung (R-35, praxisrelevanter Bugfix):** Wird ein AM/PM-Muster wie oben explizit mit dem Athleten abgesprochen (z. B. "Di/Do: Lauf morgens, Athletik abends"), ist das keine Einmal-Entscheidung für die aktuelle Woche, sondern ein **dauerhaftes Athleten-Trainingsskelett**. Jede künftige Wochengenerierung – auch weit in der Zukunft liegende, noch "grobe" Wochen – muss dieses Skelett zuerst abfragen und die Session-Typen (Abschnitt 1/4) hineinsetzen, statt die Wochenstruktur bei jeder Generierung neu und ggf. abweichend abzuleiten. Ohne diese Regel geht die abgesprochene Struktur genau dann verloren, wenn der Planungshorizont über die unmittelbar anstehende Woche hinausreicht – ein Vertrauensbruch aus Athletensicht, auch wenn die zugrunde liegende Wissenschaft (Session-Typen) korrekt bleibt.
 
 ---
 
@@ -504,7 +623,20 @@ Unser Taper-Protokoll (Abschnitt 7) gilt nur für den A-Wettkampf. Für dazwisch
 3. **Realitäts-Check statt Zwang:** Liegt das rechnerisch nötige CTL-Wachstum über der max. 10 %-Regel, wird das dem Nutzer **transparent gemeldet** ("Um dein Ziel-CTL bis zum Renntag zu erreichen, müsstest du schneller aufbauen, als unsere Sicherheitsregel erlaubt – realistischer ist [angepasstes Ziel] oder eine spätere Zieldistanz") statt die Progressionsregel stillschweigend zu überschreiben. Sicherheit (Abschnitt 3, Verletzungsprävention) hat Vorrang vor dem Erreichen eines rechnerischen Ziel-CTL.
 4. Trajektorie wird nach jedem Test/Deload-Zyklus (Abschnitt 1) neu berechnet, nicht einmalig am Anfang festgelegt.
 
-**Warum als Ergänzung, nicht als Ersatz:** Der 3:1-Zyklus (Abschnitt 1) bleibt die eigentliche Wochensteuerung – der CTL-Zielpfad ist nur der übergeordnete Kompass, der zeigt, ob der Kurs stimmt, greift aber nicht in die Tagesentscheidungen ein (das bleibt Abschnitt 5/16).
+### 10.3.1 CTL-Delta als wöchentlicher Auslöser (Nachschärfung, Praxisbeispiel bestätigt Bedarf)
+
+**Präzisierung zu Punkt 3/4 oben:** Der CTL-Zielpfad ist zwar der übergeordnete Kompass (siehe unten), soll aber auf **Wochenebene aktiv** in die Zyklus-Steuerung eingreifen – das war bisher zu vage formuliert. Konkret:
+
+- **Wöchentlicher Soll-Ist-Vergleich:** Tatsächliches CTL-Wachstum der letzten 7 Tage gegen die nötige Rampe aus der Zieltrajektorie (Punkt 2 oben) prüfen.
+- **Läuft der Athlet der Trajektorie klar voraus** (z. B. deutlich über der nötigen Wochenrampe, kombiniert mit Completion-Rate <90 % oder auffälligen Recovery-Signalen aus 5.2): Die ohnehin im 3:1-Zyklus vorgesehene Deload-Woche (Abschnitt 1) wird **bestätigt oder vorgezogen**, nicht als zusätzliche Kürzung obendrauf, sondern als bewusstes Abbauen des aufgebauten Puffers.
+- **Läuft der Athlet der Trajektorie hinterher:** Kein Nachholen durch Regelbruch (Progressionsregel aus Abschnitt 3 bleibt Obergrenze), sondern wie in Punkt 3 oben transparent melden und Ziel/Zeitplan realistisch anpassen.
+- **Abgrenzung zu 15.1 bleibt bestehen:** Das ist weiterhin **kein tägliches Gate** – Z1/Z2-Einheiten werden dadurch nicht tagesaktuell reduziert, sondern es beeinflusst nur, ob die nächste planmäßige Zyklus-Woche (Abschnitt 1) als Aufbau- oder Deload-Woche läuft.
+
+### 10.3.2 Tonalitäts-Leitplanke bei der Kommunikation
+
+Die zugrunde liegende Ziel-CTL-Schätzung (Punkt 1 oben) bleibt ein Erfahrungswert, keine exakte Berechnung. Entsprechend vorsichtig soll auch die Nutzer-Kommunikation bleiben: **"Du liegst aktuell im Plan"** statt einer scheinbar exakten Aussage wie "komfortabel auf Kurs bis CTL 42 am [Datum]" – letzteres suggeriert eine Genauigkeit, die die Schätzung nicht hergibt.
+
+**Warum als Ergänzung, nicht als Ersatz:** Der 3:1-Zyklus (Abschnitt 1) bleibt die eigentliche Wochensteuerung – der CTL-Zielpfad beeinflusst, **welche Art Zyklus-Woche** ansteht (10.3.1), greift aber nicht in einzelne Tagesentscheidungen ein (das bleibt Abschnitt 5/16).
 
 ---
 
@@ -633,11 +765,11 @@ Relevant für Triathlon, Rad, Lauf (v. a. Distanzen >90 Minuten).
 
 ---
 
-## 16. Engine-Korrekturen: Gating nach Session-Typ, Stress-Modulation, Rad/Lauf-Belastungsfaktor
+## 15. Engine-Korrekturen: Gating nach Session-Typ, Stress-Modulation, Rad/Lauf-Belastungsfaktor
 
 Diese drei Programmierprobleme haben eine gemeinsame Ursache: **die Engine behandelt alle Signale und alle Session-Typen gleich.** Die Lösung ist in allen drei Fällen dieselbe Denkrichtung – differenzieren statt pauschal gaten.
 
-### 16.1 Problem 1: TSB < 0 killt jedes Z1/Z2-Training
+### 15.1 Problem 1: TSB < 0 killt jedes Z1/Z2-Training
 
 **Root Cause:** TSB negativ ist die *erwartete Grundbedingung* jedes Aufbaus, kein Warnsignal. CTL steigt nur, wenn ATL vorübergehend über CTL liegt. Ein System, das bei TSB < 0 automatisch kürzt, sabotiert strukturell die eigene Progressionsregel aus Abschnitt 3 – die App bremst genau die Anpassung, die sie erzeugen soll.
 
@@ -652,7 +784,7 @@ Diese drei Programmierprobleme haben eine gemeinsame Ursache: **die Engine behan
 
 **Konkrete Regel für die Programmierung:** Z1/Z2-Einheiten dürfen **nur** durch die in Abschnitt 11 (Return-to-Training) und Abschnitt 12 (NFOR-Eskalation) definierten Trigger reduziert werden – niemals durch TSB allein und niemals durch ein einzelnes HRV-Tief. Das behebt exakt das geschilderte Problem: geordnetes Z1/Z2-Training bleibt bestehen, auch wenn TSB durch den normalen Volumenaufbau chronisch leicht negativ ist.
 
-### 16.2 Problem 3 (vorgezogen, da inhaltlich mit 16.1 verknüpft): Form-Berechnung mit mehreren Parametern statt TSB-Automatismus
+### 15.2 Problem 3 (vorgezogen, da inhaltlich mit 15.1 verknüpft): Form-Berechnung mit mehreren Parametern statt TSB-Automatismus
 
 **Deine Beobachtung ist korrekt:** Readiness/TSB wird vor allem in der Taper-Phase zum entscheidenden Steuerwert (Abschnitt 7), nicht im Aufbau. Das lässt sich direkt in eine zweistufige Formel-Logik übersetzen:
 
@@ -675,9 +807,9 @@ Taper-Phase (Abschnitt 7):
 
 **Praktisch heißt das für die Programmierung:** Zwei unterschiedliche Berechnungsmodi je nach Makrozyklus-Phase (Abschnitt 10), nicht eine einzige globale Formel. Der Fehler in der aktuellen Implementierung ist vermutlich, dass TSB in beiden Phasen gleich stark gewichtet wird.
 
-### 16.3 Problem 2: Stress-Score als graduierter Modifikator statt binärer Schalter
+### 15.3 Problem 2: Stress-Score als graduierter Modifikator statt binärer Schalter
 
-**Root Cause vermeiden:** Ein binäres "Stress ≥7 → Downgrade" (wie bisher in 5.2 beschrieben) ist zu grob für "gefordert, aber nicht überfordert". Besser: eine abgestufte Skalierung, die zusätzlich nach Session-Typ unterscheidet (analog zu 16.1).
+**Root Cause vermeiden:** Ein binäres "Stress ≥7 → Downgrade" (wie bisher in 5.2 beschrieben) ist zu grob für "gefordert, aber nicht überfordert". Besser: eine abgestufte Skalierung, die zusätzlich nach Session-Typ unterscheidet (analog zu 15.1).
 
 | Stress-Score (1–10) | Wirkung auf Z1/Z2 | Wirkung auf Schwelle | Wirkung auf HIT |
 |---|---|---|---|
@@ -688,7 +820,7 @@ Taper-Phase (Abschnitt 7):
 
 **Warum diese Asymmetrie sinnvoll ist:** Es gibt Evidenz, dass leichte aerobe Bewegung Stress eher reduziert als verstärkt – Z1/Z2 bei hohem Stress zu streichen ist kontraproduktiv. Hochintensive Reize kombiniert mit hohem psychischem Stress erhöhen dagegen nachweislich das Risiko für Unterleistung und verzögerte Erholung (gleiche sympathikoadrenerge Belastungsachse) – dort ist die Abstufung berechtigt.
 
-### 16.4 Kombinierte Rad/Lauf-Einheiten (Brick) mit Lauffokus: Ist Rad in gleicher Zone wirklich gleich belastend?
+### 15.4 Kombinierte Rad/Lauf-Einheiten (Brick) mit Lauffokus: Ist Rad in gleicher Zone wirklich gleich belastend?
 
 **Kurze Antwort: Nein – und das ist wissenschaftlich gut begründet, nicht nur gefühlt.**
 
@@ -707,29 +839,119 @@ Eine reine HF-/Power-/Zonen-basierte Load-Berechnung (Standard-TSS-Logik) behand
 
 ---
 
-## 18. Trainingslager – höhere Gewichtung im Makrozyklus
+## 16. Trainingslager – höhere Gewichtung im Makrozyklus
 
 **Prinzip:** Ein Trainingslager ist eine Sondersituation, in der Beruf/Alltag als limitierender Faktor (vgl. 10.1) wegfällt – der Athlet ist voll auf den Zielsport fokussiert. Das rechtfertigt eine temporäre Abweichung vom Standard-3:1-Zyklus (Abschnitt 1), **nicht** eine unkontrollierte Belastungssteigerung.
 
-### 18.1 Anpassung der Steuerlogik während des Lagers
+### 16.1 Anpassung der Steuerlogik während des Lagers
 
 | Parameter | Normalbetrieb | Trainingslager |
 |---|---|---|
 | Wochenvolumen | 3:1-Zyklus-Struktur (Abschnitt 1) | Temporär deutlich erhöht (Richtwert +30–50 % ggü. Vor-Lager-Niveau), da Erholungsfenster (Schlaf, keine Berufsbelastung) ebenfalls größer ist |
 | Trainingsfrequenz | 1×/Tag Standard, AM/PM punktuell (8.4) | AM/PM-Doppelbelastung häufiger vertretbar, da Erholungszeit zwischen Einheiten tagsüber größer |
-| Gating-Sensitivität (Abschnitt 16) | Standard-Matrix | **Enger, nicht weiter** – bei hoher Kumulativbelastung über mehrere Tage sind HRV/RHR/Schlaf/Stress-Signale (5.2) wichtiger zu beachten, nicht unwichtiger; ein Lager ist der Kontext, in dem NFOR-Risiko (Abschnitt 12) am größten ist |
+| Gating-Sensitivität (Abschnitt 15) | Standard-Matrix | **Enger, nicht weiter** – bei hoher Kumulativbelastung über mehrere Tage sind HRV/RHR/Schlaf/Stress-Signale (5.2) wichtiger zu beachten, nicht unwichtiger; ein Lager ist der Kontext, in dem NFOR-Risiko (Abschnitt 12) am größten ist |
 | Ernährung/Schlaf (6, 13, 14) | Standard-Empfehlungen | Aktivere Kommunikation – bei deutlich höherem Trainingsvolumen steigt der Energiebedarf spürbar, die App sollte das explizit benennen statt die Standardwerte unverändert weiterzuführen |
 
-### 18.2 Konkrete Engine-Regel
+### 16.2 Konkrete Engine-Regel
 
 1. Nutzer markiert Trainingslager-Zeitraum im Kalender (analog A-Wettkampf-Marker, Abschnitt 7/10).
-2. Für diesen Zeitraum wird der reguläre 3:1-Zyklus durch ein **Lager-spezifisches Belastungsprofil** ersetzt (höheres Volumen, ggf. mehr Doppelsessions), das aber weiterhin durch die Gating-Logik aus Abschnitt 16 überwacht wird – **höhere Belastung heißt nicht reduzierte Überwachung**, im Gegenteil.
+2. Für diesen Zeitraum wird der reguläre 3:1-Zyklus durch ein **Lager-spezifisches Belastungsprofil** ersetzt (höheres Volumen, ggf. mehr Doppelsessions), das aber weiterhin durch die Gating-Logik aus Abschnitt 15 überwacht wird – **höhere Belastung heißt nicht reduzierte Überwachung**, im Gegenteil.
 3. Nach Lagerende: keine sofortige Rückkehr zum alten Volumen, sondern **Abklingphase** analog einer Taper-Light-Woche (Anlehnung an Abschnitt 7) – auf ein Trainingslager folgt typischerweise eine Woche mit reduziertem Volumen, um die kumulierte Ermüdung zu verarbeiten, bevor der reguläre 3:1-Zyklus fortgesetzt wird.
 4. RED-S-Screening (Abschnitt 6) und Injury-Risk-Flag (5.4) bleiben während des gesamten Lagers aktiv – das ist der Zeitraum mit dem höchsten Risiko für unbemerktes Energiedefizit bei gleichzeitig hoher Belastung.
 
+### 16.3 Spezialfall: Höhen-/Hitzetraining für Elite-Athleten, gekoppelt an den Wettkampfkalender
+
+**Technisch dieselbe Infrastruktur wie 16.1/16.2** – Kalendermarker, temporäres Profil, definierte Rückkehr-Phase. Nur die konkrete Zeitfenster-Logik unterscheidet sich, weil hier die **Timing-Genauigkeit relativ zum A-Wettkampf** (nicht nur zum Lagerende) entscheidend ist.
+
+**Höhentraining – Zeitschiene rückwärts vom A-Wettkampf (Tag 0):**
+
+| Phase | Zeitfenster vor A-Wettkampf | Inhalt |
+|---|---|---|
+| Höhenlager | Woche −7 bis −4 (ca. 3 Wochen) | 1600–2500m, Live-High-Train-Low bevorzugt (falls Infrastruktur vorhanden), sonst Live-High-Train-High; Einsteiger in Höhentraining eher 1600–2000m ansetzen |
+| Re-Akklimatisation Meereshöhe | Woche −4 bis −2 (ca. 12–14 Tage) | Normales spezifisches Training auf Meereshöhe – **kein direkter Wettkampf in diesem Fenster**, da hämatologische/neuromuskuläre Anpassung noch nicht abgeschlossen ist |
+| Taper (Abschnitt 7) | Letzte 1–2 Wochen | Regulärer Taper, beginnt nach Abschluss der Re-Akklimatisation |
+
+**Hitzetraining – zwei Varianten je nach Vorlaufzeit:**
+
+| Variante | Timing | Ablauf |
+|---|---|---|
+| Kurzfristig | 2–3 Wochen vor Abreise/Wettkampf | 7–14 Tage aktive Hitzeakklimatisierung, plus 1 Erhaltungs-Hitzeeinheit in der Taper-Woche |
+| Langfristig | 4–6 Wochen vor Abreise | Frühe Akklimatisierungsblock, danach kurze Re-Akklimatisation (3–4 Tage) unmittelbar vor Abreise |
+
+**Kombination Höhe + Hitze:** Kann sinnvoll sein – es gibt Hinweise, dass fortgesetztes Hitzetraining nach einem Höhenlager die dort gewonnenen hämatologischen Anpassungen länger konserviert als die sonst übliche ~3,5-Wochen-Zerfallszeit nach Rückkehr auf Meereshöhe. Für die Engine als optionale Verlängerung des Re-Akklimatisationsfensters (siehe Tabelle oben) vorsehen, nicht als Standardfall.
+
+**Engine-Regel:** Nutzer/Coach wählt beim Anlegen des A-Wettkampfs (10.2) optional "Höhenlager" oder "Hitzeakklimatisierung" als Vorbereitungstyp – die Engine legt automatisch die Zeitschiene rückwärts vom Wettkampfdatum an und blockiert das Re-Akklimatisationsfenster für Testtermine (3.2) oder B-Wettkämpfe (10.2), da die Werte in dieser Phase nicht aussagekräftig sind.
+
+**Level-Beschränkung:** Nur für Elite/ambitionierte Amateure mit entsprechender Wettkampfrelevanz vorschlagen – Höhen-/Hitzelager sind aufwendig und logistisch anspruchsvoll, für Einsteiger ohne Mehrwert und nicht empfehlenswert.
+
+### 16.4 Spezialfall MX: Fahrtechnikwochen mit ergänzender Rad-Grundlage
+
+**Hinweis zur Evidenz:** Wie in Abschnitt 4 vermerkt, existiert keine MX-spezifische Studienlage – das Folgende ist eine **pragmatische Übertragung** unseres Block-Periodisierungsprinzips (Abschnitt 1), keine belegte MX-Trainingswissenschaft. Sollte in der App entsprechend als "Best Practice" gekennzeichnet werden, nicht als "wissenschaftlich belegt".
+
+**Struktur, rückwärts vom ersten A-Wettkampf geplant:**
+
+| Phase | Zusammensetzung | Ziel |
+|---|---|---|
+| Frühe Vorbereitung | Rad-Grundlage dominant (~70 %), wenig MX-spezifische Technik, kombiniert mit Athletik (Abschnitt 8) | Aerobe Basis und Grundkraft aufbauen, ohne die neuromuskuläre/technische Belastung des MX-Fahrens selbst |
+| Mittlere Vorbereitung | Alternierend: 1 Fahrtechnikwoche (MX-spezifisch, geringes Rad-Zusatzvolumen) : 2 Rad-Grundlagenwochen (analog Block-Logik aus Abschnitt 1, aber sportartadaptiert) | Technikaufbau ohne die aerobe Basis zu vernachlässigen |
+| Späte Vorbereitung (näher am A-Wettkampf) | Fahrtechnikwochen häufiger, Rad-Grundlage nur noch Erhaltungsdosis | Renn-/Streckennähe erhöhen |
+| Unmittelbar vor A-Wettkampf | Kurzer technikfokussierter "Sharpening"-Block statt klassischem Ausdauer-Taper (Abschnitt 7) | Technische/neuromuskuläre Schärfe verfällt schneller als aerobe Basis – deshalb hier bewusst andere Taper-Logik als bei reinen Ausdauersportarten |
+
+**Engine-Regel:** Gleiche Kalendermarker-Logik wie 16.2, aber mit MX-spezifischem Profil statt des generischen Trainingslager-Profils – Auswahl "Fahrtechnik-Fokus" vs. "Rad-Grundlage-Fokus" pro Woche, automatisch alternierend gemäß obiger Tabelle, anpassbar an den Abstand zum ersten A-Wettkampf.
+
 ---
 
-## 19. Quellenbasis
+## 17. Workout-Compiler: Von der Trainingswissenschaft zur Geräte-Datei
+
+**Bisherige Lücke:** Das Framework definiert bisher, **was** trainiert werden soll (Zonen, Formate, Progression) – aber nicht, wie das in eine tatsächlich auf Garmin/Wahoo/Zwift ladbare, strukturierte Workout-Datei übersetzt wird. Ohne diesen Layer bleibt die gesamte bisherige Wissenschaft eine Beschreibung ohne direkten Weg aufs Gerät.
+
+### 17.1 Generisches Step-Schema
+
+Jede Einheit wird intern als Abfolge von Steps repräsentiert, bevor sie exportiert wird – unabhängig vom Zielformat:
+
+| Feld | Beschreibung |
+|---|---|
+| Step-Typ | Warm-up / Intervall (Arbeit) / Erholung / Cool-down / Wiederholungsblock |
+| Dauer | Zeit- oder distanzbasiert |
+| Zielgröße | Power / Pace / HF / RPE – Priorität nach 9.2 (Power > Pace > HF, wo verfügbar) |
+| Ziel-**Band** | Min/Max, **kein Einzelwert** – konsistent mit dem Zonenmodell (Abschnitt 2), das ebenfalls Bänder statt Fixwerte nutzt, und mit der Terrain-Toleranz aus 5.7.1 |
+| Kadenz-Ziel | Optional, aus 2.1 |
+| Wiederholungszahl | Für Intervallblöcke (z. B. "5×") |
+
+### 17.2 Mapping-Regeln: von der Prescription zur konkreten Zahl
+
+Die abstrakte Vorgabe (z. B. "Schwelle, Double-Threshold-Format, 2×8min") wird beim Kompilieren in konkrete Bänder übersetzt:
+1. **Zonen-Grenzen** aus dem letzten Test (3.2) des Athleten.
+2. **Struktur** aus dem Sport-Cocktail (Abschnitt 4) bzw. dem Double-Threshold-Format (Abschnitt 1).
+3. **Bei Race-Day-Sessions:** GAP-Anpassung nach Streckenprofil (7.3) statt eines einheitlichen Zielwerts über die gesamte Distanz – Steps werden dann streckenbasiert statt zeitbasiert generiert.
+
+### 17.3 Export & Geräte-Push
+
+- Export in Standardformate: **FIT** (Garmin), **ZWO** (Zwift), kompatible Formate für Wahoo/Hammerhead.
+- Push über die jeweilige Plattform-API direkt auf Uhr/Radcomputer, sodass der Athlet die Einheit während der Ausführung mit Ist- vs. Ziel-Band angezeigt bekommt.
+- **Bänder, keine Einzelwerte, werden angezeigt** – der Athlet sieht direkt am Gerät, dass ein Wattspike am Hügel innerhalb des Bands liegt, ohne dass ein Alarm ausgelöst wird (Anknüpfung an 5.7.1).
+
+### 17.4 Beispiel (aus der Ausgangsfrage, ins Schema übersetzt)
+
+Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
+
+| Step | Typ | Dauer | Ziel-Band | Wiederholung |
+|---|---|---|---|---|
+| 1 | Warm-up | 10min | locker steigend | – |
+| 2 | Intervallblock A | 4min Arbeit / 4min Erholung | 170–205W / 80–110W | 5× |
+| 3 | Übergangspause | 5min | ~80W | – |
+| 4 | Intervallblock B | 4min Arbeit / 4min Erholung | 200–240W / 80–110W | 2× |
+| 5 | Cool-down | 9min | locker fallend | – |
+
+### 17.5 Sonderfälle
+
+- **Double-Threshold-Format (Abschnitt 1):** Kurze Intervalle statt langer Steady-Blöcke – der Compiler muss Wiederholungsblöcke (Step-Gruppen mit Zähler) unterstützen, nicht nur lineare Einzel-Steps.
+- **Race-Day-GAP-Segmente (7.3):** Steps werden streckenbasiert statt zeitbasiert generiert, mit individuellem Zielband pro Abschnitt nach Höhenprofil.
+- **Kombinierte Ziele:** Power-Band als Primärziel, HF als sekundäre Kontrollanzeige (9.2) – beide gleichzeitig anzeigen, aber nur die Power-Zielabweichung löst ein Feedback/Downgrade-Signal aus (5.5), nicht die HF allein.
+
+---
+
+## 18. Quellenbasis
 
 - Seiler, S. – 80/20-Intensitätsverteilung (Polarized Training)
 - Daniels, J. – VDOT-System
@@ -754,5 +976,8 @@ Eine reine HF-/Power-/Zonen-basierte Load-Berechnung (Standard-TSS-Logik) behand
 - Vergleichsstudien Muskelschädigungs-Marker (CK/LDH) Radfahren vs. Laufen bei vergleichbarer Intensität – geringere exzentrische Belastung beim Radfahren als Erklärung
 - Grade-Adjusted Pace (GAP) – etabliertes Konzept zur effort-basierten statt pace-basierten Pacing-Steuerung auf hügeligem Terrain
 - Aerobic Decoupling (Pace/Power:HF-Drift) – etablierter Marker für nachlassende aerobe Kontrolle innerhalb einer Einheit, häufig im Kontext von Marathonvorbereitung verwendet
+- IAAF/World Athletics – Richtlinie zu Höhentrainingslager-Dauer (3 Wochen) und Re-Akklimatisationsfenster (12–14 Tage) vor Wettkämpfen auf Meereshöhe
+- Chapman et al. (2014, J Appl Physiol) – Timing der Rückkehr von Höhentraining für optimale Meereshöhen-Leistung
+- Saunders et al. (World Athletics, "Special Environments: Altitude and Heat") – Hitzeakklimatisierungsprotokolle (7–14 Tage bzw. 4–6-Wochen-Variante)
 
 **Hinweis für App-Content:** Bei Fußball, MX und Hyrox ist die sportartspezifische Studienlage deutlich schwächer als bei den Ausdauersportarten – dort sollten Inhalte klar als "Best Practice" statt "wissenschaftlich belegt" gekennzeichnet werden.

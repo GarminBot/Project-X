@@ -1,0 +1,128 @@
+// Abschnitt 5.10 des Referenzdokuments: feste Texte fuer Zustandswechsel.
+//
+// DIE LUECKE, DIE DAS SCHLIESST: mehrere Zustandswechsel im Framework hatten
+// bisher nur die Logik, nicht den tatsaechlichen proaktiven Text. Der Plan
+// aenderte sich also still — Volumen faellt im Taper, das Lager erhoeht es,
+// nach einer Pause startet der Wiedereinstieg bei 60 % — und der Athlet sah
+// nur eine unerklaerte Kuerzung im Kalender.
+//
+// Das Dokument sagt dazu (5.10, Prinzip): "Jede automatische Trainingsplan-
+// Aenderung bekommt eine kurze Begruendung im Klartext, nicht nur eine stille
+// Anpassung im Kalender" — konsistent mit 6.3 ("Handlungsanweisungen statt
+// reiner Flags").
+//
+// WARUM HIER TEXTE UND NICHT NUR FLAGS: das ist bewusst die Ausnahme von der
+// sonstigen Arbeitsteilung (Regeln rechnen, Coach formuliert). Das Dokument
+// gibt fuer genau diese sechs Faelle Beispieltexte vor, weil die Aussage
+// selbst normativ ist — "das ist beabsichtigt, kein Formverlust" darf nicht
+// jeden Tag anders klingen. Der Coach bekommt sie als VORLAGE, nicht als
+// Zwangsformulierung: er darf sie in seinen Ton bringen, aber die Kernaussage
+// muss stehen bleiben.
+
+/** Die Zustandswechsel aus der Tabelle in 5.10. */
+export type ZustandsWechsel =
+  | "taper-start"
+  | "return-start"
+  | "nfor-eskalation"
+  | "lager-start"
+  | "lager-ende"
+  | "test-faellig";
+
+export type Zustandstext = {
+  wechsel: ZustandsWechsel;
+  /** Regel-ID aus dem Register (Abschnitt 0.4). */
+  regel: "R-23";
+  /** Abschnitt des Dokuments, aus dem die Aussage stammt. */
+  quelle: string;
+  text: string;
+};
+
+/**
+ * Die Beispieltexte, wortgleich aus 5.10 uebernommen.
+ *
+ * `[Wettkampf]` wird ersetzt, wenn der Name bekannt ist — steht er nicht zur
+ * Verfuegung, faellt der Platzhalter ersatzlos weg statt als roher Platzhalter
+ * beim Athleten zu landen.
+ */
+const TEXTE: Record<ZustandsWechsel, { quelle: string; text: string }> = {
+  "taper-start": {
+    quelle: "7.2",
+    text: "Ab heute startet deine Taper-Phase für [Wettkampf] – dein Volumen sinkt gezielt, die Intensität bleibt. Das ist beabsichtigt, kein Formverlust.",
+  },
+  "return-start": {
+    quelle: "11.3",
+    text: "Willkommen zurück! Wir starten bewusst bei ~60 % deines Vor-Pause-Volumens, um sicher wieder aufzubauen, statt dort weiterzumachen, wo du aufgehört hast.",
+  },
+  "nfor-eskalation": {
+    quelle: "12.2",
+    text: "Deine Belastungssignale zeigen seit mehreren Wochen ein wiederkehrendes Muster, das über eine normale Blockwoche hinausgeht – wir bauen diese Woche bewusst stark ab und empfehlen, das mit einer Sportmedizin- oder Fachperson zu besprechen.",
+  },
+  "lager-start": {
+    quelle: "16.2/16.3",
+    text: "Dein Lager beginnt – Volumen wird temporär erhöht, wir überwachen deine Erholungssignale in dieser Zeit genauer, nicht weniger.",
+  },
+  "lager-ende": {
+    quelle: "16.2/16.3",
+    text: "Lager beendet – diese Woche bauen wir bewusst ab, bevor der reguläre Rhythmus weitergeht.",
+  },
+  "test-faellig": {
+    quelle: "3.2",
+    text: "Deine aktuellen Zonen basieren auf deinem letzten Test – Zeit für einen neuen Test, damit dein Training weiter genau passt.",
+  },
+};
+
+export function zustandstext(wechsel: ZustandsWechsel, wettkampfName?: string | null): Zustandstext {
+  const eintrag = TEXTE[wechsel];
+  const text = eintrag.text.replace(
+    /\s*für \[Wettkampf\]/,
+    wettkampfName ? ` für ${wettkampfName}` : "",
+  );
+  return { wechsel, regel: "R-23", quelle: eintrag.quelle, text };
+}
+
+export type ZustandsEingabe = {
+  /** Beginnt HEUTE die Taper-Phase? (7.2) */
+  taperBeginntHeute: boolean;
+  /** Name des A-Wettkampfs, falls bekannt. */
+  wettkampfName?: string | null;
+  /** Beginnt HEUTE der Wiedereinstieg nach einer Pause? (11.3) */
+  returnBeginntHeute: boolean;
+  /** Ist die NFOR-Eskalation neu (12.2)? */
+  nforNeu: boolean;
+  /** Beginnt / endet heute ein Lager? (16.2) */
+  lagerBeginntHeute: boolean;
+  lagerEndetHeute: boolean;
+  /** Steht ein Test an? (3.2) */
+  testFaellig: boolean;
+};
+
+/**
+ * Welche Zustandswechsel HEUTE zu kommunizieren sind.
+ *
+ * Bewusst mehrere gleichzeitig moeglich: ein Lager kann enden, waehrend der
+ * Test faellig wird. Der Coach entscheidet, wie er das zusammenzieht — das ist
+ * genau die Abwaegung, die laut Architektur-Grundsatz seine Aufgabe ist.
+ */
+export function faelligeZustandstexte(e: ZustandsEingabe): Zustandstext[] {
+  const out: Zustandstext[] = [];
+  if (e.taperBeginntHeute) out.push(zustandstext("taper-start", e.wettkampfName));
+  if (e.returnBeginntHeute) out.push(zustandstext("return-start"));
+  if (e.nforNeu) out.push(zustandstext("nfor-eskalation"));
+  if (e.lagerBeginntHeute) out.push(zustandstext("lager-start"));
+  if (e.lagerEndetHeute) out.push(zustandstext("lager-ende"));
+  if (e.testFaellig) out.push(zustandstext("test-faellig"));
+  return out;
+}
+
+/** Fuer den Kontext-Block. Leer, wenn heute kein Wechsel ansteht. */
+export function renderZustandstexte(texte: Zustandstext[]): string {
+  if (texte.length === 0) return "";
+  const zeilen = texte.map((t) => `- [${t.wechsel}, ${t.quelle}] ${t.text}`);
+  return [
+    "## Heute zu kommunizieren (Zustandswechsel)",
+    "Diese Plan-Änderung tritt heute in Kraft. Sag sie dem Athleten — eine stille Anpassung",
+    "im Kalender liest sich als unerklärte Kürzung. Die Vorlage ist die Kernaussage, nicht der",
+    "Wortlaut: bring sie in deinen Ton, aber lass die Begründung stehen.",
+    ...zeilen,
+  ].join("\n");
+}

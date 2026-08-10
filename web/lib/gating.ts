@@ -203,12 +203,24 @@ export function computeTrainability(e: TrainabilityEingabe): Trainability {
 // ── 16.1 Gating-Matrix + 16.3 Stress-Matrix ────────────────────────────────
 
 /** Wie stark eine Einheit heute angefasst werden darf. */
+/**
+ * Die Regel-ID aus dem Register (Abschnitt 0 des Referenzdokuments).
+ *
+ * Warum die mitgeführt wird: das Dokument ist seit v3 um nachvollziehbare IDs
+ * herum gebaut, und der Architektur-Grundsatz sagt ausdrücklich, dass Abschnitt
+ * 0.2 dem Coach als REASONING-GRUNDLAGE dient, nicht als starre if/else-Kette.
+ * Damit er abwägen kann, muss er sehen, WELCHE Regel gegriffen hat — ein blosses
+ * "eine Stufe runter" ohne Herkunft ist für ihn nicht überprüfbar und für uns
+ * nicht auditierbar.
+ */
+export type RegelId = "R-11" | "R-12" | "R-13" | "R-14" | "R-15" | "R-16" | "R-07";
+
 export type GateWirkung =
   | { art: "unveraendert" }
-  | { art: "volumen"; prozent: number; grund: string }
-  | { art: "eine-stufe-runter"; grund: string }
-  | { art: "zwei-stufen-runter"; grund: string }
-  | { art: "ruhetag-anbieten"; grund: string };
+  | { art: "volumen"; prozent: number; grund: string; regel: RegelId }
+  | { art: "eine-stufe-runter"; grund: string; regel: RegelId }
+  | { art: "zwei-stufen-runter"; grund: string; regel: RegelId }
+  | { art: "ruhetag-anbieten"; grund: string; regel: RegelId };
 
 export type GateEingabe = {
   typ: SessionTyp;
@@ -222,6 +234,16 @@ export type GateEingabe = {
   nfor: boolean;
   /** Signalkombination aus 5.2 (HRV UND Ruhepuls auffaellig). */
   erholungssignale: boolean;
+  /**
+   * R-14: HRV allein, mehr als 1,5 SD unter Baseline, ZWEI Tage in Folge.
+   *
+   * Bewusst getrennt von `erholungssignale` (das verlangt HRV UND Ruhepuls):
+   * R-14 ist im Register ein EIGENSTÄNDIGER Trigger, der für sich allein
+   * ausreicht, um eine HIT-Einheit zu ersetzen. Ohne dieses Feld war die
+   * Regel nicht umsetzbar — HRV konnte zwei Tage im Keller liegen, und
+   * solange der Ruhepuls unauffällig blieb, blieb die harte Einheit stehen.
+   */
+  hrvZweiTageTief: boolean;
   trend: TsbTrend;
   phase: Zyklusphase;
 };
@@ -239,16 +261,18 @@ function stressWirkung(typ: SessionTyp, stress: number): GateWirkung {
   if (stress <= 3) return { art: "unveraendert" };
   if (stress <= 6) {
     if (lockerOderNeutral) return { art: "unveraendert" };
-    if (typ === "schwelle" || typ === "kraft") return { art: "volumen", prozent: -10, grund: `Stress ${stress}/10` };
-    return { art: "volumen", prozent: -15, grund: `Stress ${stress}/10, Intervalle kuerzen` };
+    if (typ === "schwelle" || typ === "kraft")
+      return { art: "volumen", prozent: -10, grund: `Stress ${stress}/10`, regel: "R-15" };
+    return { art: "volumen", prozent: -15, grund: `Stress ${stress}/10, Intervalle kuerzen`, regel: "R-15" };
   }
   if (stress <= 8) {
     if (lockerOderNeutral) return { art: "unveraendert" };
-    if (typ === "schwelle" || typ === "kraft") return { art: "eine-stufe-runter", grund: `Stress ${stress}/10` };
-    return { art: "zwei-stufen-runter", grund: `Stress ${stress}/10` };
+    if (typ === "schwelle" || typ === "kraft")
+      return { art: "eine-stufe-runter", grund: `Stress ${stress}/10`, regel: "R-15" };
+    return { art: "zwei-stufen-runter", grund: `Stress ${stress}/10`, regel: "R-15" };
   }
   // 9-10: auch hier wird bei Z1/Z2 nur ANGEBOTEN, nicht gestrichen.
-  return { art: "ruhetag-anbieten", grund: `Stress ${stress}/10` };
+  return { art: "ruhetag-anbieten", grund: `Stress ${stress}/10`, regel: "R-15" };
 }
 
 /**
@@ -261,16 +285,38 @@ function stressWirkung(typ: SessionTyp, stress: number): GateWirkung {
 export function gateFuerEinheit(e: GateEingabe): GateWirkung {
   // 1. Die ZWEI Trigger, die laut 16.1 alles anfassen duerfen — auch Z1/Z2.
   if (e.returnToTraining) {
-    return { art: "eine-stufe-runter", grund: "Wiedereinstieg nach Pause (Abschnitt 11)" };
+    return { art: "eine-stufe-runter", grund: "Wiedereinstieg nach Pause (Abschnitt 11)", regel: "R-07" };
   }
   if (e.nfor) {
-    return { art: "ruhetag-anbieten", grund: "Overreaching-Verdacht (Abschnitt 12)" };
+    return { art: "ruhetag-anbieten", grund: "Overreaching-Verdacht (Abschnitt 12)", regel: "R-16" };
   }
 
   // 2. Ruhetag, fixer Termin und Wettkampf werden nicht gegatet.
   if (e.typ === "ruhe" || e.typ === "fix" || e.typ === "wettkampf") return { art: "unveraendert" };
 
-  // 3. Stress (16.3) — graduiert und nach Session-Typ.
+  // 3. R-14: HRV zwei Tage unter Baseline — EIGENSTÄNDIGER Trigger für HIT.
+  //
+  // Das Register führt diese Regel getrennt von R-13 (Gesamtbild aus TSB +
+  // HRV + RHR + Schlaf + Stress). Sie greift ALLEIN, ohne dass TSB oder
+  // Ruhepuls mitspielen müssen — und sie ist strenger als eine Volumen-
+  // kürzung: aus der HIT-Einheit wird eine LIT-Einheit oder ein echter
+  // Ruhetag. Der Zusatz "keine 20-30-Min-Alibi-Einheit" steht ausdrücklich im
+  // Dokument und gehört deshalb in den Grund, damit der Coach ihn nicht
+  // wegformuliert.
+  //
+  // Vorher war das nicht umsetzbar: der Gate kannte nur `erholungssignale`
+  // (HRV UND Ruhepuls). Lag die HRV zwei Tage im Keller, während der Ruhepuls
+  // unauffällig blieb, blieb die harte Einheit unangetastet stehen.
+  const hrvWirkung: GateWirkung =
+    e.hrvZweiTageTief && e.typ === "hit"
+      ? {
+          art: "eine-stufe-runter",
+          grund: "HRV zwei Tage deutlich unter Baseline — LIT-Ersatz oder echter Ruhetag, keine kurze Alibi-Einheit",
+          regel: "R-14",
+        }
+      : { art: "unveraendert" };
+
+  // 4. Stress (15.3) — graduiert und nach Session-Typ.
   const stress = e.stress != null ? stressWirkung(e.typ, e.stress) : ({ art: "unveraendert" } as GateWirkung);
 
   // 4. TSB — NUR dort, wo 16.1 es erlaubt.
@@ -284,22 +330,36 @@ export function gateFuerEinheit(e: GateEingabe): GateWirkung {
   if (e.phase === "taper" && tsb != null) {
     // Taper: TSB ist hier ausdruecklich der PRIMAERE Steuerwert,
     // Zielkorridor 0 bis +15 am Wettkampftag.
-    if (tsb < -5) tsbWirkung = { art: "eine-stufe-runter", grund: `Taper: Form ${tsb.toFixed(0)} noch nicht im Zielkorridor` };
+    if (tsb < -5)
+      tsbWirkung = {
+        art: "eine-stufe-runter",
+        grund: `Taper: Form ${tsb.toFixed(0)} noch nicht im Zielkorridor`,
+        regel: "R-13",
+      };
   } else if (e.typ === "hit" && tsb != null && formLaeuftNichtHoch) {
     // HIT: TSB als EIN Faktor unter mehreren — allein reicht er nicht.
     if (tsb < -30 && e.erholungssignale) {
-      tsbWirkung = { art: "eine-stufe-runter", grund: `Form ${tsb.toFixed(0)} und auffaellige Erholungswerte` };
+      tsbWirkung = {
+        art: "eine-stufe-runter",
+        grund: `Form ${tsb.toFixed(0)} und auffaellige Erholungswerte`,
+        regel: "R-13",
+      };
     }
   } else if (e.typ === "schwelle" && tsb != null && formLaeuftNichtHoch) {
     // Schwelle: nur bei stark negativem TSB UND abweichenden Werten.
     if (tsb < -30 && e.erholungssignale) {
-      tsbWirkung = { art: "volumen", prozent: -10, grund: `Form ${tsb.toFixed(0)} und auffaellige Erholungswerte` };
+      tsbWirkung = {
+        art: "volumen",
+        prozent: -10,
+        grund: `Form ${tsb.toFixed(0)} und auffaellige Erholungswerte`,
+        regel: "R-12",
+      };
     }
   }
-  // z1z2 und kraft: KEIN TSB-Gate. Das ist der Kern von 16.1.
+  // z1z2 und kraft: KEIN TSB-Gate. Das ist der Kern von 15.1 (R-10/R-11).
 
-  // Die staerkere der beiden Wirkungen gewinnt.
-  return staerkere(stress, tsbWirkung);
+  // Die staerkste der drei Wirkungen gewinnt.
+  return staerkere(staerkere(stress, tsbWirkung), hrvWirkung);
 }
 
 const RANG: Record<GateWirkung["art"], number> = {
@@ -317,17 +377,25 @@ function staerkere(a: GateWirkung, b: GateWirkung): GateWirkung {
 }
 
 /** Kurztext für den Coach-Kontext. Leer, wenn nichts zu tun ist. */
+/**
+ * Die Regel-ID steht MIT im Text.
+ *
+ * Sie kostet vier Zeichen und macht die Empfehlung nachvollziehbar: der Coach
+ * sieht, auf welcher Registerzeile sie beruht, und kann sie im Gespräch
+ * begründen statt sie nur zu wiederholen. Für uns ist sie ausserdem der
+ * einzige Weg, eine Fehlentscheidung später der richtigen Regel zuzuordnen.
+ */
 export function gateText(w: GateWirkung): string {
   switch (w.art) {
     case "unveraendert":
       return "";
     case "volumen":
-      return `Volumen ${w.prozent} % (${w.grund})`;
+      return `Volumen ${w.prozent} % (${w.grund}) [${w.regel}]`;
     case "eine-stufe-runter":
-      return `eine Intensitaetsstufe runter (${w.grund})`;
+      return `eine Intensitaetsstufe runter (${w.grund}) [${w.regel}]`;
     case "zwei-stufen-runter":
-      return `zwei Intensitaetsstufen runter (${w.grund})`;
+      return `zwei Intensitaetsstufen runter (${w.grund}) [${w.regel}]`;
     case "ruhetag-anbieten":
-      return `Ruhetag anbieten, nicht erzwingen (${w.grund})`;
+      return `Ruhetag anbieten, nicht erzwingen (${w.grund}) [${w.regel}]`;
   }
 }

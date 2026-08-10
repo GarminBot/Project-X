@@ -116,6 +116,35 @@ export function nutritionSections(): string {
     .join("\n\n");
 }
 
+/**
+ * Abschnitt 0.2 "Tages-Gate" im Volltext — die Regeln R-10 bis R-17.
+ *
+ * WARUM DIESER EINE UNTERABSCHNITT IMMER MITGEHT: der Architektur-Grundsatz
+ * des Dokuments (v3, Kopfzeile) teilt ausdrücklich auf — 0.1/0.3/0.6 sind
+ * deterministischer Code, 0.2 und 0.4 dagegen "Claudes eigentliche Aufgabe zur
+ * Laufzeit": die berechneten Zahlen werden ihm übergeben, und Abschnitt 0
+ * dient als Reasoning-Grundlage, "nicht als starre if/else-Kette, die die
+ * Nuancen eines menschlichen Coaches verliert".
+ *
+ * Wir berechnen das Gate weiterhin in Code (lib/gating.ts) — aus einem an
+ * echten Daten belegten Grund: ohne gerechnetes Urteil hat das Modell die
+ * Zahlen übersehen und nach 58 km Rad bei Form −58 weiter den Longrun
+ * empfohlen. Das Ergebnis trägt jetzt aber die Regel-ID, und mit diesem
+ * Abschnitt im Kontext weiss der Coach, WAS hinter der ID steht. Damit kann er
+ * die Empfehlung begründen und im Einzelfall abwägen, statt sie nur
+ * weiterzureichen — genau die Arbeitsteilung, die das Dokument verlangt.
+ *
+ * Kosten: rund 250 Tokens, im gecachten Prefix.
+ */
+export function tagesGateRegeln(): string {
+  const nullter = frameworkSection(0)?.inhalt ?? "";
+  const start = nullter.indexOf("### 0.2");
+  if (start < 0) return "";
+  const rest = nullter.slice(start);
+  const ende = rest.indexOf("\n### ", 1);
+  return (ende < 0 ? rest : rest.slice(0, ende)).trim();
+}
+
 export function fullFrameworkDoc(): string {
   return DOC;
 }

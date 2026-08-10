@@ -66,7 +66,22 @@ export const KOFFEIN_TESTFENSTER_TAGE = { von: 7, bis: 21 } as const;
 export const SUPPLEMENT_GRENZE =
   "Nur diese vier Themen: Protein, Kreatin, Natrium/Elektrolyte, Koffein. Zu allem anderen (Eisen, Vitamin D, Magnesium, sonstige Praeparate) gibst du KEINE Empfehlung — das braucht Blutwerte und aerztliche Einordnung, verweise darauf. Die genannten Mengen sind allgemeine Richtwerte aus der Literatur, keine auf ihn gerechnete Dosierung.";
 
-export type ErnaehrungsRegel = "14.1-doppeltag" | "14.2-natrium" | "14.3-protein" | "14.3-kreatin" | "14.3-koffein";
+export type ErnaehrungsRegel =
+  | "14.1-doppeltag"
+  | "14.2-natrium"
+  | "14.3-protein"
+  | "14.3-kreatin"
+  | "14.3-koffein"
+  | "5.9-vorausschau";
+
+/**
+ * Ab dieser geplanten Dauer gilt eine Einheit als "lang" im Sinne von 5.9 —
+ * also als Grund, die Speicher schon HEUTE zu fuellen.
+ *
+ * Bewusst hoeher als NATRIUM_AB_MIN (90): dort geht es um Elektrolyte
+ * WAEHREND der Einheit, hier um Glykogen, das einen Tag Vorlauf braucht.
+ */
+export const VORAUSSCHAU_LANG_AB_MIN = 120;
 
 export type ErnaehrungsHinweis = {
   regel: ErnaehrungsRegel;
@@ -225,6 +240,38 @@ export function pruefeErnaehrungsregeln(e: ErnaehrungsEingabe): ErnaehrungsHinwe
       anlass: `${w.name} in ${w.tageHin} Tagen — noch genug Zeit, um etwas auszuprobieren.`,
       leitplanke:
         "Koffein wirkt bei Wettkaempfen und Schluesseleinheiten leistungssteigernd, die Vertraeglichkeit ist aber sehr unterschiedlich. Als Option nennen, nicht als Pflicht — und Timing und Menge jetzt im Training testen lassen, NIE erstmals am Wettkampftag.",
+    });
+  }
+
+  // --- 5.9: Vorausschau auf MORGEN -----------------------------------------
+  //
+  // Der Punkt, der bisher fehlte. Alle Regeln oben schauen auf heute; 5.9
+  // verlangt ausdruecklich auch den Blick nach vorne: "Falls morgen eine
+  // Blockwoche/HIT-Einheit oder ein langer Lauf/Ride ansteht: expliziter
+  // Hinweis, HEUTE schon ausreichend Kohlenhydrate aufzunehmen, um die
+  // Glykogenspeicher zu fuellen — nicht erst morgen frueh reagieren."
+  //
+  // Physiologisch ist das der Kern: Glykogen fuellt sich ueber Stunden, nicht
+  // ueber ein Fruehstueck. Wer erst am Morgen der harten Einheit reagiert, ist
+  // zu spaet dran — und genau das konnte die App bisher nicht sagen.
+  const morgenHart = e.morgenPlan.find((p) => {
+    const typ = sessionTypAusText(p.title, p.detail);
+    if (typ === "hit" || typ === "schwelle" || typ === "wettkampf") return true;
+    const dauer = p.durationMin ?? dauerAusText(p.detail, p.title);
+    return dauer != null && dauer >= VORAUSSCHAU_LANG_AB_MIN;
+  });
+  if (morgenHart) {
+    const typ = sessionTypAusText(morgenHart.title, morgenHart.detail);
+    const dauer = morgenHart.durationMin ?? dauerAusText(morgenHart.detail, morgenHart.title);
+    const warum =
+      typ === "hit" || typ === "schwelle" || typ === "wettkampf"
+        ? `Morgen steht eine harte Einheit an (${morgenHart.title}).`
+        : `Morgen steht eine lange Einheit an (${morgenHart.title}${dauer ? `, ca. ${dauer} Min` : ""}).`;
+    out.push({
+      regel: "5.9-vorausschau",
+      anlass: warum,
+      leitplanke:
+        "Die Speicher fuellen sich ueber den Tag, nicht ueber das Fruehstueck danach — deshalb HEUTE schon bewusst kohlenhydratbetont essen (Vollkorn, Reis, Kartoffeln, Obst ueber den Tag verteilt), statt morgen frueh zu reagieren. Gleichmaessig verteilt wirkt zuverlaessiger als eine grosse Mahlzeit am Abend.",
     });
   }
 

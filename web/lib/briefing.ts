@@ -306,6 +306,8 @@ export async function sendMorningBriefing(
         erholungssignale:
           engineState.overload.signals.find((s) => s.key === "hrv")?.active === true &&
           engineState.overload.signals.find((s) => s.key === "rhr")?.active === true,
+        // R-14 braucht die HRV ALLEIN — nicht die Kombination darüber.
+        hrvZweiTageTief: engineState.overload.signals.find((s) => s.key === "hrv")?.active === true,
         trend: tsbTrend([...engineState.tsbSeries].reverse()),
         phase: "aufbau",
       });

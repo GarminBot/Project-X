@@ -25,6 +25,8 @@ import type { AthleteProfile, MemoryEntry } from "./repo";
 import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
 import { jetztText, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
+import { tagesGateRegeln } from "./frameworkDoc";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "./trainingLoad";
 import {
   computeTrainability,
@@ -1150,6 +1152,9 @@ export function buildAthleteContext(params: {
   const erholungssignale =
     overload.signals.find((s) => s.key === "hrv")?.active === true &&
     overload.signals.find((s) => s.key === "rhr")?.active === true;
+  // R-14: die HRV ALLEIN, zwei Tage unter Baseline. Eigenständiger Trigger im
+  // Register — reicht für sich, um eine HIT-Einheit zu ersetzen.
+  const hrvZweiTageTief = overload.signals.find((s) => s.key === "hrv")?.active === true;
   // Abschnitt 11: nach einer laengeren Pause gilt Wiedereinstieg — einer der
   // zwei Trigger, die laut 16.1 auch eine lockere Einheit anfassen duerfen.
   // Aus der Datenlage abgeleitet statt aus einem Flag, das niemand setzt.
@@ -1316,15 +1321,29 @@ export function buildAthleteContext(params: {
         returnToTraining,
         nfor: overload.nfor,
         erholungssignale,
+        hrvZweiTageTief,
         trend,
         phase: zyklusphase,
       });
       const text = gateText(wirkung);
       return `- ${d.date} "${d.title}" [${typ}]: ${text || "unveraendert lassen"}`;
     });
+  // Das Regel-Register hinter den IDs — sonst sind "[R-14]" & Co. für den
+  // Coach nur Buchstaben. Der Architektur-Grundsatz des Dokuments (v3) sieht
+  // Abschnitt 0.2 ausdrücklich als seine Reasoning-Grundlage vor: wir rechnen
+  // die Empfehlung, er wägt sie ab und formuliert. Rund 250 Tokens im
+  // gecachten Prefix — deutlich billiger als der ganze Abschnitt 5, der aus
+  // demselben Grund in Session 35 rausgeflogen ist.
   const gateUebersicht =
     gateTage.length > 0
-      ? `${gateTage.join("\n")}\nGrundregel: locker (z1z2) wird NUR bei Wiedereinstieg oder Overreaching-Verdacht angefasst, sonst nie.`
+      ? [
+          gateTage.join("\n"),
+          "Grundregel: locker (z1z2) wird NUR bei Wiedereinstieg oder Overreaching-Verdacht angefasst, sonst nie.",
+          "",
+          "Diese Empfehlung ist gerechnet, nicht geraten — die Regel dahinter steht in eckigen Klammern:",
+          tagesGateRegeln(),
+          "Weiche davon ab, wenn der Athlet dir etwas sagt, das die Zahlen nicht wissen — und sag dann, warum.",
+        ].join("\n")
       : "Keine geplanten Einheiten in den naechsten Tagen.";
 
 
@@ -1519,6 +1538,49 @@ ${buildFrameworkContext(
     ),
   },
 )}
+
+${(() => {
+  // 5.10: Zustandswechsel, die HEUTE in Kraft treten, brauchen einen Text.
+  //
+  // Ohne diesen Block aendert sich der Plan still — Volumen faellt im Taper,
+  // das Lager erhoeht es, der Wiedereinstieg startet bei 60 % — und der Athlet
+  // sieht nur eine unerklaerte Kuerzung im Kalender.
+  //
+  // Die Wechsel werden aus dem ZUSTAND abgeleitet, nicht persistiert: "beginnt
+  // heute" heisst, dass genau heute der erste Tag der Phase ist. Das braucht
+  // keine zusaetzliche Spalte und kann nicht steckenbleiben — dieselbe
+  // Ueberlegung wie bei zyklusLage und currentCycleWeek.
+  const lager = lagerLage(
+    races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
+    today,
+  );
+  const zyk = zyklusLage(profile.memberSince, today);
+  const gestern = shiftIsoDate(today, -1);
+  return renderZustandstexte(
+    faelligeZustandstexte({
+      // Taper: heute ist der erste Tag, an dem die Taper-Phase greift.
+      taperBeginntHeute:
+        taperPhase !== "keiner" &&
+        naechsterWettkampf != null &&
+        computeTaper(
+          Math.round(
+            (new Date(`${naechsterWettkampf.date}T00:00:00Z`).getTime() - new Date(`${gestern}T00:00:00Z`).getTime()) /
+              86_400_000,
+          ),
+          naechsterWettkampf.priority as "A" | "B" | "C",
+          profile.level,
+        ).phase === "keiner",
+      wettkampfName: naechsterWettkampf?.name ?? null,
+      // Wiedereinstieg: die Pause endet heute, wenn heute wieder etwas geplant
+      // ist und die letzte Einheit lange genug her ist.
+      returnBeginntHeute: returnToTraining && plan.some((p) => p.date === today && p.sessionTyp !== "ruhe"),
+      nforNeu: overload.nfor,
+      lagerBeginntHeute: lager.aktiv && lager.von === today,
+      lagerEndetHeute: !lager.aktiv && lager.abklingwoche && lager.kommend == null,
+      testFaellig: zyk.testwoche,
+    }),
+  );
+})()}
 
 ${ohneJetzt ? "" : jetztBlock(profile, weather, undefined, undefined, kalender)}`;
 }
