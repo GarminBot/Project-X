@@ -15,6 +15,7 @@ import { currentCycleWeek, getExtendedPlan, getPlanAdherence, planRefreshNeed } 
 import type { PlanDay } from "@/lib/planner";
 import { getActivities, getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
 import SubmitButton from "@/components/SubmitButton";
+import { CourseUpload } from "@/components/CourseUpload";
 import { todayIsoZurich } from "@/lib/time";
 
 export const metadata = { title: "Trainingsplan — AI-Coach" };
@@ -476,6 +477,11 @@ export default async function PlanPage({
                     {taper.phase !== "keiner" && (
                       <p className="mt-1 text-xs italic text-amber-700 dark:text-amber-400">💡 {taper.note}</p>
                     )}
+                    {/* Abschnitt 13.5/7.3: mit hinterlegtem Streckenprofil wird
+                        die Verpflegung vor die Anstiege gelegt statt nur nach
+                        der Uhr. Beim Trainingslager sinnlos — dort gibt es
+                        keine Strecke, die man abläuft. */}
+                    {r.kind !== "trainingslager" && <CourseUpload raceId={r.id} profil={r.course} />}
                   </div>
                   <form action={deleteRaceAction.bind(null, r.id)}>
                     <button type="submit" className="text-xs text-zinc-400 underline hover:text-rose-500">

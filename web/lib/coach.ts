@@ -3,6 +3,8 @@ import type { activities, healthMetrics, EngineSettings, PerformanceSettings } f
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, levelLabel, sportLabel } from "./framework";
+import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
+import type { Streckenprofil } from "./gpx";
 import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
 import { slotLabel } from "@/db/schema";
@@ -222,6 +224,15 @@ export function kappeAmSatzende(text: string): string {
 // messbar zurueckgehen — bewusst nicht kuerzer, sonst greift der Ausnahmefall
 // schon nach einem verlaengerten Wochenende.
 export const RETURN_TO_TRAINING_TAGE = 14;
+
+/**
+ * Ab so vielen Tagen vor dem Wettkampf geht das volle Streckenprofil
+ * (Abschnitte mit Zielpace, Verpflegungszeitpunkte) in den Kontext. Vorher nur
+ * eine Zeile — ein Rennen in vier Monaten braucht keinen Verpflegungsplan im
+ * gecachten Prefix. 28 Tage decken die gesamte Taper- und Wettkampfvorbereitung
+ * ab (laengster Taper laut computeTaper: 21 Tage bei einem A-Wettkampf).
+ */
+export const STRECKE_DETAIL_TAGE = 28;
 
 export const HEALTH_CONTEXT_DAYS = 60;
 
@@ -768,6 +779,10 @@ export function buildAthleteContext(params: {
     kind?: string;
     /** Nur beim Trainingslager: letzter Tag. */
     endDate?: string | null;
+    /** Sportart des Wettkampfs — entscheidet, ob eine Zielpace ueberhaupt gilt (7.3). */
+    sport?: string;
+    /** Hinterlegtes Streckenprofil (13.5/7.3). Fehlt = reines Zeitschema aus 13.4. */
+    course?: Streckenprofil | null;
   }[];
   plan: PlanDay[];
   roughPlan?: PlanDay[];
@@ -1113,6 +1128,33 @@ export function buildAthleteContext(params: {
     : "keiner";
   const zyklusphase: Zyklusphase = taperPhase !== "keiner" ? "taper" : "aufbau";
 
+  // Abschnitt 13.5 / 7.3: hinterlegtes Streckenprofil des naechsten Wettkampfs.
+  //
+  // Der volle Plan (Abschnitte mit Zielpace, Verpflegungszeitpunkte) geht erst
+  // mit, wenn der Termin naeher rueckt — vorher ist er fuer keine Frage
+  // relevant und kostet nur Tokens. Ausserhalb des Fensters bleibt eine Zeile.
+  // Das Profil selbst ist nach dem Import unveraenderlich und gehoert damit in
+  // den gecachten Teil, nicht in den fluechtigen Block.
+  const tageBisWettkampf = naechsterWettkampf
+    ? Math.round(
+        (new Date(`${naechsterWettkampf.date}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) /
+          86_400_000,
+      )
+    : null;
+  const streckenBlock = (() => {
+    const kurs = naechsterWettkampf?.course;
+    if (!kurs || !naechsterWettkampf) return "";
+    if (tageBisWettkampf !== null && tageBisWettkampf > STRECKE_DETAIL_TAGE) {
+      const hm = kurs.hatHoehen ? `, ${kurs.hmAuf} Hm auf` : " (ohne Hoehendaten)";
+      return `## Streckenprofil ${naechsterWettkampf.name}\n${(kurs.distanzM / 1000).toFixed(1)} km${hm}. Details plane ich ab ${STRECKE_DETAIL_TAGE} Tagen vor dem Termin — frag danach, wenn es frueher gebraucht wird.\n`;
+    }
+    const plan = baueWettkampfplan(kurs, {
+      sport: naechsterWettkampf.sport ?? profile.sport,
+      zielzeitMin: zielzeitAusNotiz(naechsterWettkampf.note),
+    });
+    return `${renderWettkampfplan(naechsterWettkampf.name, naechsterWettkampf.date, plan, kurs)}\n`;
+  })();
+
   // 6.4: Flaschenhals — Plan eingehalten, Werte stagnieren trotzdem. Der
   // aerobe Oekonomie-Trend (5.7) ist hier der KPI: er misst genau das, was
   // sich bei funktionierendem Training verbessern sollte, und er liegt
@@ -1357,6 +1399,7 @@ ${
   // dort zaehlt jeder Termin.
   compact ? "" : `## Wettkämpfe\n${raceList}\n`
 }
+${streckenBlock}
 ${buildFrameworkContext(
   profile.sport,
   profile.level,

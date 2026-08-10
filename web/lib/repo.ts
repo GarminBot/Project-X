@@ -31,6 +31,7 @@ import type {
   WatchPlan,
 } from "@/db/schema";
 import type { Level, Race, RacePriority, Sport } from "./framework";
+import type { Streckenprofil } from "./gpx";
 import {
   ersteMit,
   fuehreGesundheitsTageZusammen,
@@ -1290,8 +1291,25 @@ export async function getRaces(userId: string): Promise<Race[]> {
       note: r.note ?? undefined,
       kind: r.kind,
       endDate: r.endDate,
+      course: r.course ?? undefined,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Streckenprofil an einen Wettkampf haengen (13.5/7.3) oder mit null wieder
+ * entfernen. Bewusst eine eigene Funktion statt updateRace: das Profil kommt
+ * aus einem anderen Weg (Datei-Upload) als Name/Datum/Prioritaet, und es soll
+ * nicht versehentlich von einer gewoehnlichen Wettkampf-Aenderung ueberschrieben
+ * werden koennen.
+ */
+export async function setRaceCourse(userId: string, id: string, course: Streckenprofil | null): Promise<boolean> {
+  const result = await db
+    .update(racesTable)
+    .set({ course })
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
+    .returning({ id: racesTable.id });
+  return result.length > 0;
 }
 
 export async function addRace(userId: string, race: Omit<Race, "id">): Promise<string> {

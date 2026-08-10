@@ -15,6 +15,7 @@
 
 
 import { testBefehl, type LagerLage as MakroLagerLage, type ZyklusLage as MakroZyklusLage } from "./zyklus";
+import type { Streckenprofil } from "./gpx";
 
 export type Sport =
   | "laufsport"
@@ -42,6 +43,11 @@ export type Race = {
   kind?: string;
   /** Nur beim Trainingslager: letzter Tag. */
   endDate?: string | null;
+  /**
+   * Abgeleitetes Streckenprofil aus einer hochgeladenen GPX-Datei (13.5/7.3).
+   * undefined = keine Strecke hinterlegt, dann gilt das reine Zeitschema aus 13.4.
+   */
+  course?: Streckenprofil | null;
 };
 
 export const SPORTS: { id: Sport; label: string; evidenceNote?: string }[] = [

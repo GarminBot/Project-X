@@ -115,8 +115,12 @@ export async function requireExistingUser(): Promise<SessionPayload> {
   const user = await requireUser();
   const [row] = await db.select({ id: users.id }).from(users).where(eq(users.id, user.sub)).limit(1);
   if (!row) {
-    await clearSessionCookie();
-    redirect("/login");
+    // NICHT clearSessionCookie() hier: das laeuft in einer Server Component,
+    // und dort verbietet Next.js jede Cookie-Aenderung — der Aufruf warf, und
+    // aus der sauberen Abmeldung wurde eine 500-Fehlerseite auf JEDER Seite.
+    // Genau das Symptom, das diese Funktion beseitigen sollte. Das Loeschen
+    // passiert deshalb im Route Handler, der es darf.
+    redirect("/api/auth/logout");
   }
   return user;
 }

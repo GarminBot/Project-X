@@ -5,6 +5,10 @@
 // lib/readiness.ts genau mit diesem Format rechnen.
 
 import { boolean, index, integer, jsonb, pgTable, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+// Nur der TYP, kein Laufzeit-Import: lib/gpx.ts laeuft absichtlich auch im
+// Browser und darf deshalb nie Drizzle mitziehen. In diese Richtung (Schema
+// holt den Typ) bleibt gpx.ts abhaengigkeitsfrei; umgekehrt waere es das nicht.
+import type { Streckenprofil } from "@/lib/gpx";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -1007,6 +1011,22 @@ export const races = pgTable("races", {
   kind: text("kind").notNull().default("wettkampf"),
   /** Nur beim Trainingslager: letzter Tag. Beim Wettkampf null (eintaegig). */
   endDate: text("end_date"),
+  /**
+   * Abgeleitetes Streckenprofil aus einer hochgeladenen GPX-Datei (Abschnitt
+   * 13.5 Fueling entlang der Strecke, 7.3 Pacing je Abschnitt). Typ:
+   * Streckenprofil aus lib/gpx.ts.
+   *
+   * BEWUSST NICHT die Rohdatei: eine Marathon-GPX hat schnell 40'000
+   * Trackpoints und 3-4 MB. Gespeichert wird, was die beiden Abschnitte
+   * tatsaechlich brauchen — Distanz, Hoehenmeter und die Einteilung in
+   * Anstiege/flache Stuecke/Abfahrten. Das sind ein paar Kilobyte und
+   * ueberlebt jede Neuberechnung der Empfehlungen.
+   *
+   * null heisst: keine Strecke hinterlegt. Dann bleibt es beim rein
+   * zeitbasierten Verpflegungsschema aus 13.4 — 13.5 ist ausdruecklich eine
+   * Verfeinerung, kein Ersatz.
+   */
+  course: jsonb("course").$type<Streckenprofil | null>(),
 });
 
 // status: "heute" | "geplant" — reiner PLANUNGS-Zustand, gesetzt beim

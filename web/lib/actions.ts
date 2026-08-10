@@ -8,6 +8,7 @@ import { zeitzoneOderZurich } from "./time";
 import { db } from "@/db";
 import { linkCodes, type PerformanceSettings } from "@/db/schema";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
+import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration } from "./plan";
 import { verschiebeQuelle } from "./sourcePriority";
@@ -20,6 +21,8 @@ import {
   deleteHealthMetricsBySource,
   deleteMemoryEntry,
   deleteRace,
+  getRaces,
+  setRaceCourse,
   merkeSyncSpur,
   type ConnectionProvider,
   getAthleteProfile,
@@ -543,6 +546,68 @@ export async function deleteRaceAction(raceId: string) {
   const user = await requireUser();
   await deleteRace(user.sub, raceId);
   deferPlanRegeneration(user.sub, "Wettkampf entfernt", true);
+  revalidatePath("/plan");
+}
+
+/**
+ * Streckenprofil zu einem Wettkampf hinterlegen (13.5 Fueling entlang der
+ * Strecke, 7.3 Pacing je Abschnitt).
+ *
+ * Die GPX-Datei wird im BROWSER gelesen (components/CourseUpload.tsx) und nur
+ * die ausgeduennte Punktfolge geschickt — eine Marathon-Aufzeichnung ist rund
+ * 3.5 MB und liegt damit an Vercels nicht konfigurierbarer Grenze fuer
+ * Anfragekoerper. Das Profil selbst wird trotzdem HIER gebaut, nicht im
+ * Browser: die Zahlen, auf die der Coach spaeter steuert, entstehen
+ * serverseitig.
+ */
+export async function uploadRaceCourseAction(
+  raceId: string,
+  dateiname: string,
+  punkte: { lat: number; lon: number; ele: number | null }[],
+): Promise<{ ok: boolean; text: string }> {
+  const user = await requireUser();
+
+  const rennen = (await getRaces(user.sub)).find((r) => r.id === raceId);
+  if (!rennen) return { ok: false, text: "Wettkampf nicht gefunden." };
+
+  if (!Array.isArray(punkte) || punkte.length < 2) {
+    return { ok: false, text: "Die Datei enthaelt keine verwertbare Strecke." };
+  }
+  if (punkte.length > 60_000) {
+    return { ok: false, text: "Zu viele Streckenpunkte — bitte eine vereinfachte Streckendatei nehmen." };
+  }
+  // Nicht dem Browser glauben: Koordinaten werden hier erneut geprueft.
+  const sauber = punkte.filter(
+    (p) =>
+      typeof p?.lat === "number" &&
+      typeof p?.lon === "number" &&
+      Number.isFinite(p.lat) &&
+      Number.isFinite(p.lon) &&
+      Math.abs(p.lat) <= 90 &&
+      Math.abs(p.lon) <= 180 &&
+      (p.ele === null || (typeof p.ele === "number" && Number.isFinite(p.ele))),
+  );
+  if (sauber.length < 2) return { ok: false, text: "Die Streckenpunkte sind unbrauchbar." };
+
+  const profil = baueStreckenprofil(sauber, {
+    dateiname: dateiname.slice(0, 120),
+    quelle: "trkpt",
+  });
+  if (!profil) return { ok: false, text: "Aus der Datei liess sich kein Streckenprofil ableiten." };
+
+  await setRaceCourse(user.sub, raceId, profil);
+  revalidatePath("/plan");
+
+  const hm = profil.hatHoehen ? `, ${profil.hmAuf} Hm auf / ${profil.hmAb} Hm ab` : " (ohne Hoehendaten)";
+  return {
+    ok: true,
+    text: `Strecke hinterlegt: ${(profil.distanzM / 1000).toFixed(2)} km${hm}.` + (profil.hinweise.length ? ` ${profil.hinweise.join(" ")}` : ""),
+  };
+}
+
+export async function deleteRaceCourseAction(raceId: string) {
+  const user = await requireUser();
+  await setRaceCourse(user.sub, raceId, null);
   revalidatePath("/plan");
 }
 
