@@ -37,6 +37,11 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
+  // Ab hier laeuft Vercels Uhr. Das Budget wird bis zum Modellaufruf
+  // durchgereicht, damit dessen Frist sich nach der TATSAECHLICH verbleibenden
+  // Zeit richtet — vorher stand sie fest auf 38 Sekunden, unabhaengig davon,
+  // wieviel der Kontext-Aufbau schon verbraucht hatte.
+  const budgetEndetUm = Date.now() + maxDuration * 1000;
   const authHeader = req.headers.get("authorization");
   const expected = process.env.CRON_SECRET;
   if (!expected || authHeader !== `Bearer ${expected}`) {
@@ -76,7 +81,7 @@ export async function POST(req: Request) {
     return new Response("source erforderlich", { status: 400 });
   }
 
-  const result = await regeneratePlanFromFullContext(body.userId, body.source, body.forcePush ?? false);
+  const result = await regeneratePlanFromFullContext(body.userId, body.source, body.forcePush ?? false, budgetEndetUm);
   // Hier statt im dispatchenden after() (lib/plan.ts deferPlanRegeneration) —
   // erst HIER steht das tatsächliche Ergebnis fest, der Dispatch-Aufruf
   // kehrt ja typischerweise schon nach dem 10s-Verbindungs-Timeout zurück,

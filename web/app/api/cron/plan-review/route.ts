@@ -41,8 +41,9 @@ export const maxDuration = 60;
 // dran (älteste zuerst, siehe getUserIdsForPlanReview), niemand bleibt
 // dauerhaft liegen: der Workflow läuft alle 4 Stunden.
 const MAX_REGENERATIONS_PER_RUN = 1;
-// Nur für die Prüf-Schleife VOR der Neuplanung. Die Neuplanung selbst bringt
-// ihre eigene Frist mit (lib/phasePlan.ts PLAN_CALL_DEADLINE_MS).
+// Nur für die Prüf-Schleife VOR der Neuplanung. Die Neuplanung selbst bekommt
+// das Restbudget dieser Invocation mitgegeben und richtet ihre Frist danach —
+// je schneller die Prüfung, desto mehr Zeit hat der Modellaufruf.
 const CHECK_BUDGET_MS = 12_000;
 
 export async function GET(req: Request) {
@@ -82,7 +83,7 @@ export async function GET(req: Request) {
       // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
       // etwas gebeten hat. Ob die neuen Einheiten automatisch auf die Uhr
       // wandern, entscheidet allein die Einstellung auf /verbindungen.
-      const result = await regeneratePlanFromFullContext(userId, "automatische Planpflege", false);
+      const result = await regeneratePlanFromFullContext(userId, "automatische Planpflege", false, startedAt + maxDuration * 1000);
       if (result.ok) {
         regenerated.push(`${userId}: ${need.reason}`);
       } else {

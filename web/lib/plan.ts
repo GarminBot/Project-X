@@ -582,13 +582,15 @@ export async function regeneratePlanFromFullContext(
   userId: string,
   source: string,
   forcePush = false,
+  /** Ende des Zeitbudgets der aufrufenden Invocation (ms seit Epoche). */
+  budgetEndetUm?: number,
 ): Promise<PlanRegenerationResult> {
   if (laufendeNeuplanungen.has(userId)) {
     return { ok: false, error: "Es läuft bereits eine Neuplanung für diesen Athleten." };
   }
   laufendeNeuplanungen.add(userId);
   try {
-    return await neuplanungAusfuehren(userId, source, forcePush);
+    return await neuplanungAusfuehren(userId, source, forcePush, budgetEndetUm);
   } finally {
     laufendeNeuplanungen.delete(userId);
   }
@@ -598,6 +600,7 @@ async function neuplanungAusfuehren(
   userId: string,
   source: string,
   forcePush = false,
+  budgetEndetUm?: number,
 ): Promise<PlanRegenerationResult> {
   const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow] = await Promise.all([
     getAthleteProfile(userId),
@@ -646,7 +649,7 @@ async function neuplanungAusfuehren(
     adherence: await getPlanAdherence(userId, activities, today),
   });
 
-  const result = await generatePlanFromKnowledge(context, today);
+  const result = await generatePlanFromKnowledge(context, today, budgetEndetUm);
   if (!result.ok) {
     // JEDER Versuch (Erfolg oder Misserfolg) wird hier festgehalten, sichtbar
     // auf /plan — vorher hing die Sichtbarkeit eines Fehlschlags komplett

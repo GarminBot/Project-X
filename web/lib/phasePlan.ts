@@ -131,11 +131,45 @@ const PLAN_SCHEMA = {
 // anzeigen. Live beobachtet: ein Anthropic-Request lief 58,296 Sekunden und
 // endete mit 499 "Client disconnected" — das war Vercel, das uns abgeschossen
 // hat, mitten im Aufruf.
+/**
+ * Frist, wenn der Aufrufer sein Zeitbudget nicht mitgibt.
+ *
+ * Diese feste Zahl war das eigentliche Problem: die Route hat 60 Sekunden, die
+ * Frist stand aber unabhängig davon auf 38 — die restlichen 22 verfielen
+ * ungenutzt, obwohl der Aufruf sie gebraucht hätte. In Produktion lief das
+ * genau an der Kante: am 10.08. kamen zwei Athleten durch, der dritte
+ * scheiterte am Abbruch.
+ */
 const PLAN_CALL_DEADLINE_MS = 38_000;
+
+/**
+ * Was nach dem Modellaufruf noch passieren muss (Plan schreiben, Ergebnis
+ * protokollieren, Antwort senden). Dieser Rest darf NIE in Vercels hartes Beil
+ * laufen — ein Kill dort umgeht jedes try/catch und hinterlässt weder Erfolg
+ * noch Fehler, genau der Zustand aus Session 20.
+ */
+const RESERVE_NACH_AUFRUF_MS = 9_000;
+/**
+ * Unter dieser Restzeit wird gar nicht erst angefangen.
+ *
+ * WICHTIG, dass das ein Abbruch ist und keine Mindestfrist: eine Frist, die
+ * über das Budget hinausreicht, garantiert genau den Zustand, gegen den dieses
+ * Modul gebaut wurde — Vercel schiesst die Function hart ab, kein catch läuft,
+ * und es bleibt weder Erfolg noch Fehler zurück. Lieber sofort mit klarer
+ * Meldung aufhören und dem nächsten Tick die volle Zeit lassen.
+ */
+const MIN_FRIST_MS = 15_000;
 
 export async function generatePlanFromKnowledge(
   athleteContext: string,
   todayIso: string,
+  /**
+   * Wann das Zeitbudget der aufrufenden Invocation abläuft (ms seit Epoche).
+   * Damit richtet sich die Frist nach der TATSÄCHLICH verbleibenden Zeit statt
+   * nach einer festen Schätzung — hat der Kontext-Aufbau 4 Sekunden gedauert,
+   * stehen dem Modell 47 statt 38 zur Verfügung.
+   */
+  budgetEndetUm?: number,
 ): Promise<PhasePlanResult> {
   if (!process.env.ANTHROPIC_API_KEY) {
     return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
@@ -148,8 +182,23 @@ export async function generatePlanFromKnowledge(
   // AbortError/TimeoutError, also griff der freundliche Text nicht und der
   // Athlet las das rohe englische "Request was aborted." auf /plan.
   const controller = new AbortController();
-  const deadline = setTimeout(() => controller.abort(), PLAN_CALL_DEADLINE_MS);
   const startedAt = Date.now();
+  // Restzeit der Invocation minus dem, was danach noch zu tun ist. Ohne
+  // Budget-Angabe bleibt es bei der alten festen Frist.
+  const fristMs = budgetEndetUm ? budgetEndetUm - startedAt - RESERVE_NACH_AUFRUF_MS : PLAN_CALL_DEADLINE_MS;
+  if (fristMs < MIN_FRIST_MS) {
+    const restSek = Math.round((budgetEndetUm! - startedAt) / 1000);
+    return {
+      ok: false,
+      error: `Zu wenig Zeit übrig (${restSek} s) — die Vorbereitung hat das Budget dieser Runde fast aufgebraucht. Der nächste Durchgang startet mit voller Zeit.`,
+    };
+  }
+  const deadline = setTimeout(() => controller.abort(), fristMs);
+  // Wieviel das Modell bis zum Abbruch schon geliefert hat. Ohne diese Zahl
+  // ist nach einem Abbruch nicht zu unterscheiden, ob die Zeit im Prefill
+  // (nichts angekommen) oder in der Ausgabe (schon halb fertig) verging — und
+  // genau daran hing bisher jede Entscheidung über den nächsten Schritt.
+  let empfangeneZeichen = 0;
 
   try {
     const client = new Anthropic();
@@ -243,6 +292,11 @@ WICHTIG, ZWEI DETAILGRADE:
       // einen fangbaren Fehler und koennen ihn auf /plan anzeigen.
       { signal: controller.signal },
     );
+    // Mitzaehlen, was ankommt — die einzige Zahl, an der sich nach einem
+    // Abbruch ablesen laesst, WO die Zeit verging.
+    stream.on("text", (t) => {
+      empfangeneZeichen += t.length;
+    });
     const response = await stream.finalMessage();
 
     // Damit der naechste Fehlschlag NICHT wieder Rateraten wird: die Zahlen,
@@ -295,9 +349,17 @@ WICHTIG, ZWEI DETAILGRADE:
     // "Request was aborted." des SDK waere fuer den Athleten nichtssagend.
     // Am Signal statt am Fehlernamen erkannt (siehe oben beim Controller).
     if (controller.signal.aborted) {
+      // Die Zeichenzahl gehoert MIT in die Meldung: 0 heisst, die Zeit ging
+      // fuer den Kontext drauf (Prefill) — dann hilft ein kuerzerer Plan
+      // nicht, sondern nur ein kleinerer Kontext. Eine hohe Zahl heisst, das
+      // Modell war beim Schreiben — dann ist der Plan wirklich zu umfangreich.
+      const wo =
+        empfangeneZeichen === 0
+          ? "Es kam noch keine einzige Zeile an — die Zeit ging für die Vorbereitung drauf, nicht fürs Schreiben."
+          : `Bis dahin waren ${empfangeneZeichen} Zeichen geschrieben.`;
       return {
         ok: false,
-        error: `Die Planerstellung hat länger als ${Math.round(PLAN_CALL_DEADLINE_MS / 1000)} Sekunden gebraucht und wurde abgebrochen. Versuch es nochmal — bleibt es dabei, ist der Plan zu umfangreich für einen Durchgang.`,
+        error: `Die Planerstellung hat länger als ${Math.round(fristMs / 1000)} Sekunden gebraucht und wurde abgebrochen. ${wo} Versuch es nochmal.`,
       };
     }
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler bei der Planerstellung." };
