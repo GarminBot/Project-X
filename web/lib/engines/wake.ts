@@ -43,6 +43,14 @@ export type WakeCheck = {
   grund: string;
   /** Neuer Zustand, den der Aufrufer speichern soll (null = unverändert). */
   neuerZustand: WakeState | null;
+  /**
+   * true = das Morgenfenster ist zu, heute kommt garantiert nichts mehr.
+   *
+   * Der Aufrufer soll das NICHT als "wartet" anzeigen: auf /admin stand für
+   * einen Athleten "briefing=wartet" neben dem Grund "Morgenfenster ist zu" —
+   * "wartet" liest sich als "kommt noch", obwohl der Tag gelaufen ist.
+   */
+  fensterZu?: boolean;
 };
 
 export function pruefeAufwachen(params: {
@@ -251,6 +259,7 @@ export function pruefeAufwachen(params: {
       bereit: false,
       grund: `Morgenfenster ist zu (seit ${hh}:${mm}) — heute keine Morgennachricht mehr. Eine solche am Nachmittag oder Abend plant einen Tag, der vorbei ist.`,
       neuerZustand,
+      fensterZu: true,
     };
   }
 
@@ -324,6 +333,40 @@ export function pruefeAufwachen(params: {
     return {
       bereit: false,
       grund: `Nacht ist abgeschlossen, aber er ist erst seit ${Math.round(wachSeitMin)} Min wach (nötig: ${WACH_MINUTEN}).`,
+      neuerZustand,
+    };
+  }
+
+  // STABILITÄT IST KEIN BEWEIS FÜR "WACH". Der schwerste offene Fall.
+  //
+  // Sagt das Gerät die Nacht nicht ausdrücklich als final UND liegt kein
+  // Nachtende vor, bleibt als einziges Signal übrig, dass unser Sync zweimal
+  // denselben Wert gesehen hat. Genau das ist aber der Normalzustand eines
+  // SCHLAFENDEN Athleten: Garmin veröffentlicht früh einen Teilwert und rührt
+  // ihn stundenlang nicht an. Die Näherung ist damit trivial erfüllt, während
+  // er noch im Bett liegt.
+  //
+  // An Produktionsdaten belegt (fynn, Status `enhanced_confirmed`, Wunschzeit
+  // leer, Untergrenze 06:00):
+  //   09.08. Nachtende 06:11, endgültig  7.5 h -> Nachricht 06:01 über "3.4 h"
+  //   10.08. Nachtende 09:59, endgültig 12.6 h -> Nachricht 06:01 über "3.2 h"
+  //
+  // Die Nachricht am 10.08. ging also VIER STUNDEN vor dem Aufstehen raus und
+  // sagte ihm, er habe 3.2 statt 12.6 Stunden geschlafen — alarmierend
+  // formuliert, und schlicht falsch. Das erklärt "ich habe noch nie eine gute
+  // Morgen-Nachricht bekommen" vollständig.
+  //
+  // Das Entfernen von `CONFIRMED` aus `geraetSagtFinal` allein reichte dagegen
+  // NICHT: es schaltet nur den einen Weg ab, dieser hier bleibt offen.
+  //
+  // Deshalb: ohne Final-Meldung und ohne Nachtende wird gewartet. Kommt beides
+  // nie, greift die Notbremse (`geduldAbgelaufen`) kurz vor Fensterende — die
+  // Nachricht ist also weiterhin garantiert, nur eben mit einem Wert, der
+  // stimmt.
+  if (!geraetSagtFinal && wachSeitMin == null && !geduldAbgelaufen) {
+    return {
+      bereit: false,
+      grund: `Gerät meldet die Nacht nicht als final (${sleepStatus ?? "kein Status"}) und es gibt noch kein Nachtende — ${sleepHours} h können ein Teilwert sein.`,
       neuerZustand,
     };
   }

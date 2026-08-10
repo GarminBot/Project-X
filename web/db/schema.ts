@@ -213,7 +213,12 @@ export type ProactiveRunLog = {
    */
   tokens?: Record<string, { ein: number; cacheGelesen: number; cacheGeschrieben: number; aus: number }>;
   synced: boolean;
-  briefing: "gesendet" | "wartet" | "schon-gesendet" | "aus" | "fehler";
+  /**
+   * "wartet" = kommt heute noch. "verpasst" = Morgenfenster ist zu, heute
+   * kommt garantiert nichts mehr — die beiden dürfen nicht denselben Namen
+   * tragen, sonst sucht man auf /admin an der falschen Stelle.
+   */
+  briefing: "gesendet" | "wartet" | "verpasst" | "schon-gesendet" | "aus" | "fehler";
   briefingGrund: string;
   alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
   ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet";

@@ -66,7 +66,7 @@ function zeitAus(value: string | null | undefined): { stunde: number; minute: nu
 
 export type ProactiveOutcome = {
   synced: boolean;
-  briefing: "gesendet" | "wartet" | "schon-gesendet" | "aus" | "fehler";
+  briefing: "gesendet" | "wartet" | "verpasst" | "schon-gesendet" | "aus" | "fehler";
   briefingGrund: string;
   alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
   ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet";
@@ -212,7 +212,10 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
   } else if (profile.morningBriefingLastSentDate === todayIso) {
     out.briefing = "schon-gesendet";
   } else if (!wake.bereit) {
-    out.briefing = "wartet";
+    // "wartet" heisst "kommt noch". Ist das Fenster zu, kommt heute garantiert
+    // nichts mehr — das muss anders heissen, sonst sucht man auf /admin an der
+    // falschen Stelle.
+    out.briefing = wake.fensterZu ? "verpasst" : "wartet";
   } else {
     try {
       const result = await sendMorningBriefing(userId, todayIso, state);

@@ -37,6 +37,7 @@ export async function GET(req: Request) {
 
   let sent = 0;
   let waiting = 0;
+  let missed = 0;
   let deferred = 0;
   const details: string[] = [];
   const errors: string[] = [];
@@ -50,11 +51,12 @@ export async function GET(req: Request) {
       const r = await runDueProactiveWork(profile.userId);
       if (r.briefing === "gesendet") sent++;
       if (r.briefing === "wartet") waiting++;
+      if (r.briefing === "verpasst") missed++;
       details.push(`${profile.userId.slice(0, 8)}: ${r.briefing} (${r.briefingGrund})`);
     } catch (err) {
       errors.push(`${profile.userId}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
-  return Response.json({ ok: true, checked: due.length, sent, waiting, deferred, details, errors });
+  return Response.json({ ok: true, checked: due.length, sent, waiting, missed, deferred, details, errors });
 }

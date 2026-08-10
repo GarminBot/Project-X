@@ -119,6 +119,9 @@ function briefingLage(a: BackendUeberblick, heute: string): Lage {
   if (!lauf) return { text: "offen — noch kein Hintergrund-Lauf", ton: "schlecht" };
   if (lauf.briefing === "fehler") return { text: `Fehler: ${lauf.briefingGrund}`.slice(0, 80), ton: "schlecht" };
   if (lauf.briefing === "wartet") return { text: `offen — ${lauf.briefingGrund}`.slice(0, 80), ton: "warn" };
+  // Fenster zu: heute kommt garantiert nichts mehr. Rot, nicht gelb — "offen"
+  // würde suggerieren, es könnte noch kommen.
+  if (lauf.briefing === "verpasst") return { text: `verpasst — ${lauf.briefingGrund}`.slice(0, 80), ton: "schlecht" };
   // "gesendet"/"schon-gesendet" im Protokoll, aber Datum nicht heute: der Lauf
   // ist von gestern und heute war der Sender noch nicht dran.
   return { text: `offen — letzter Lauf ${alterText(alterInMinuten(lauf.at))}`, ton: "warn" };

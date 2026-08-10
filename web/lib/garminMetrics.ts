@@ -764,6 +764,15 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
         // gewandert waere. Eine Laufschwelle liegt zwischen 2:30 und 12:00
         // pro Kilometer; alles ausserhalb ist eine andere Einheit.
         snap.lactateThresholdPace = pace >= 2.5 && pace <= 12 ? Math.round(pace * 100) / 100 : null;
+        // WARUM verworfen wurde, gehoert ins Protokoll. In Produktion meldete
+        // die Diagnose "Antwort da, Felder nicht lesbar", obwohl `speed` sehr
+        // wohl einen Wert hatte — welchen, war von aussen nicht zu sehen, und
+        // ohne ihn ist jede Korrektur der Grenzen geraten.
+        if (snap.lactateThresholdPace == null) {
+          console.warn(
+            `Garmin Laktatschwelle: speed=${speed} ergibt ${Number.isFinite(pace) ? pace.toFixed(2) : String(pace)} min/km — ausserhalb 2.5-12, verworfen.`,
+          );
+        }
       }
       pruefe("Laktatschwelle", ltEintrag, [snap.lactateThresholdHr, snap.lactateThresholdPace]);
     }
