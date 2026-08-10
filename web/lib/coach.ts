@@ -1177,10 +1177,15 @@ export function buildAthleteContext(params: {
   const ernaehrungsHinweise = pruefeErnaehrungsregeln({
     heutePlan: einheitenAmTag(plan, today).map(ernaehrungsZeile),
     morgenPlan: einheitenAmTag(plan, morgenIso).map(ernaehrungsZeile),
-    heuteAktivitaeten: activities
+    // ENTDOPPELT (einheiten), nicht die rohe Liste: wer Garmin UND Strava
+    // verbunden hat, bekommt jede Einheit zweimal, weil Garmin automatisch zu
+    // Strava hochlaedt. Der Kreatin-Hinweis zaehlt Krafteinheiten pro Woche —
+    // mit Duplikaten waere die Schwelle "2 pro Woche" schon bei einer echten
+    // erreicht. Beide Produktionskonten haben genau diese Kombination.
+    heuteAktivitaeten: einheiten
       .filter((a) => a.date === today)
       .map((a) => ({ date: a.date, type: a.type, title: a.title, durationMin: a.durationMin })),
-    letzte21Tage: activities
+    letzte21Tage: einheiten
       .filter((a) => a.date >= grenze21)
       .map((a) => ({ date: a.date, type: a.type, title: a.title })),
     mahlzeitenHeute: mahlzeitenOhneDoppelung.map((m) => ({ protein: m.protein })),
