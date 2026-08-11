@@ -316,6 +316,13 @@
       "when": 1786396407055,
       "tag": "0044_stale_husk",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1786438873250,
+      "tag": "0045_classy_crystal",
+      "breakpoints": true
     }
   ]
 }

@@ -773,8 +773,21 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     return;
   }
 
+  // Budget VOR jeder Reservierung — und hier besonders wichtig: dieser Pfad
+  // laeuft in einer SCHLEIFE ueber alle unkommentierten Einheiten. Bei zehn
+  // Trainings am Stueck waeren das zehn Aufrufe; die Sperre muss greifen,
+  // bevor der erste davon bezahlt ist.
+  const { darfProaktiv } = await import("./budget");
+  const { route: modellRoute } = await import("./modelRouting");
+  const entscheid = await darfProaktiv(userId, "post-workout");
+  if (!entscheid.erlaubt) {
+    console.warn(`Post-Workout für ${userId} übersprungen: ${entscheid.nachricht}`);
+    return;
+  }
+  const routing = modellRoute("proaktiv", entscheid.budget);
+
   const [
-    { buildAthleteContext, coachSystemBlocks, COACH_PROACTIVE_MODEL },
+    { buildAthleteContext, coachSystemBlocks },
     { default: Anthropic },
     repo,
     { getWeather, weatherToText },
@@ -950,7 +963,8 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       // Höchstens eine Werkzeug-Runde: reicht für "Plan anpassen und darüber
       // schreiben" und hält einen Hintergrund-Job zuverlässig kurz.
       let response = await client.messages.create({
-        model: COACH_PROACTIVE_MODEL,
+        model: routing.model,
+        thinking: routing.thinking,
         max_tokens: COACH_PROACTIVE_MAX_TOKENS + 1500,
         system,
         tools: [PLAN_EDIT_TOOL],
@@ -960,7 +974,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       // er laeuft in einer Schleife ueber alle unkommentierten Aktivitaeten,
       // derselbe Athletenkontext kommt also mehrfach in derselben Minute vor.
       // Genau hier muss cache_read > 0 stehen — sonst waere die Annahme falsch.
-      merkeTokens(userId, "post-workout", response.usage);
+      merkeTokens(userId, "post-workout", response.usage, routing.model);
 
       const toolUses = response.content.filter((b): b is AnthropicTypes.ToolUseBlock => b.type === "tool_use");
       if (toolUses.length > 0) {
@@ -973,12 +987,13 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
           { role: "user", content: results },
         );
         response = await client.messages.create({
-          model: COACH_PROACTIVE_MODEL,
+          model: routing.model,
+          thinking: routing.thinking,
           max_tokens: COACH_PROACTIVE_MAX_TOKENS,
           system,
           messages: withClosingRequest(messages),
         });
-        merkeTokens(userId, "post-workout", response.usage);
+        merkeTokens(userId, "post-workout", response.usage, routing.model);
       }
 
       const block = response.content.find((b) => b.type === "text");

@@ -11,7 +11,11 @@ import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
-import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
+import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
+import { route } from "./modelRouting";
+import { schneideVerlauf, verdichte, renderZusammenfassung } from "./chatSummary";
+import { darfChatten } from "./budget";
+import { protokolliereNutzung } from "./usage";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
@@ -25,6 +29,7 @@ import {
   addCoachMessage,
   getActivities,
   getAthleteProfile,
+  updateAthleteProfile,
   getCoachMessages,
   getHealthMetrics,
   getMealsForDay,
@@ -113,6 +118,14 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     if (schnell) return schnell;
   }
 
+  // ── BUDGET-GUARD ─────────────────────────────────────────────────────────
+  // VOR dem Laden des Kontexts: waere er schon gebaut, haetten wir die
+  // Datenbankarbeit umsonst gemacht — und bei einer gesperrten Nachricht
+  // faellt sie komplett weg.
+  const entscheid = await darfChatten(userId);
+  if (!entscheid.erlaubt) return entscheid.nachricht;
+  const routing = route(images.length > 0 ? "chat-bild" : "chat", entscheid.budget);
+
   const [profile, activities, healthDays, races, rawHistory, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
@@ -140,6 +153,29 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // ausführliche Begründung. Kern: proaktive Coach-Nachrichten und
   // unbeantwortete Athleten-Nachrichten erzeugen sonst mehrere Einträge
   // derselben Rolle hintereinander.
+  // ── HISTORY-MANAGEMENT ───────────────────────────────────────────────────
+  // Fenster (gestuft + hart auf ~2'000 Tokens gedeckelt) und die verdichtete
+  // Vorgeschichte. Verdichtet wird nur, wenn wirklich etwas aus dem Fenster
+  // gefallen ist — nicht bei jeder Nachricht.
+  const verlauf = schneideVerlauf(
+    rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content, createdAt: m.createdAt })),
+  );
+  let zusammenfassung = profile.chatSummary ?? null;
+  const brauchtNeu =
+    verlauf.davor.length > 0 &&
+    (!profile.chatSummaryUpto || (verlauf.schnittAb && verlauf.schnittAb > profile.chatSummaryUpto));
+  if (brauchtNeu && verlauf.schnittAb) {
+    const neu = await verdichte(userId, verlauf.davor, zusammenfassung);
+    if (neu) {
+      zusammenfassung = neu;
+      await updateAthleteProfile(userId, {
+        chatSummary: neu,
+        chatSummaryUpto: verlauf.schnittAb,
+        chatSummaryAt: new Date(),
+      });
+    }
+  }
+
   const normalized = toAlternatingMessages(
     sliceSteppedByUserTurns(
       rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
@@ -184,7 +220,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut })}\n${renderZusammenfassung(zusammenfassung)}</athlete_context>`,
     },
     {
       role: "assistant",
@@ -230,7 +266,21 @@ ${ernaehrungOut.text}
   // lib/planTool.ts. Begrenzt auf wenige Runden gegen Endlos-Loops.
   // 5 statt 3 — siehe Begründung in app/api/coach/route.ts (mehrere Werkzeuge
   // pro Nachricht sind mit elf verfügbaren Werkzeugen der Normalfall).
-  const MAX_TOOL_ITERATIONS = 5;
+  // HOECHSTENS EINE WERKZEUG-RUNDE — zusammen mit dem Abschluss-Aufruf sind
+  // das genau ZWEI abgerechnete Inferenzen pro Nachricht.
+  //
+  // Vorher standen hier 5 Runden. Zusammen mit dem Abschluss konnte eine
+  // einzige Nachricht damit sechs Aufrufe erzeugen, jeder mit dem vollen
+  // Kontext — und weil Werkzeug-Ergebnisse den Verlauf verlaengern, wurde
+  // jeder Aufruf teurer als der davor.
+  //
+  // WAS DAS KOSTET, ehrlich: eine Kette, bei der die Eingabe des zweiten
+  // Werkzeugs vom Ergebnis des ersten abhaengt (erst `manage_memory` mit
+  // 'list', dann gezielt loeschen), passt nicht mehr in eine Nachricht. Der
+  // Coach kann sie aber in zwei Zuegen erledigen, und alle SCHREIBENDEN
+  // Werkzeuge — die Mehrheit der tatsaechlichen Nutzung — brauchen keine
+  // Verkettung. Ueber COACH_TOOL_RUNDEN wieder anhebbar.
+  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1");
   const systemBlocks = coachSystemBlocks(
     "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen." +
       // Kennenlernphase: solange der Coach den Athleten nicht kennt, führt er
@@ -261,12 +311,18 @@ ${ernaehrungOut.text}
     try {
       zaehleAufruf(turnLog);
       msg = await anthropic.messages.create({
-        model: COACH_CHAT_MODEL,
-        max_tokens: COACH_MAX_TOKENS,
+        model: routing.model,
+        max_tokens: routing.maxTokens,
+        thinking: routing.thinking,
         system: systemBlocks,
-        tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+        // Nicht mehr die Engine-Einstellung, sondern das Routing: auf Haiku
+        // MUSS ohne defer_loading gearbeitet werden, sonst faellt der
+        // gecachte Prefix unter Haikus 4'096-Token-Mindestgroesse und es wird
+        // still gar nicht gecacht (siehe lib/modelRouting.ts).
+        tools: coachTools(routing.werkzeugeNachladen),
         messages: currentMessages,
       });
+      await protokolliereNutzung({ userId, model: routing.model, label: "chat", usage: msg.usage, cacheTtl: "1h" });
       turnLog.stopReason = msg.stop_reason;
       merkeVerbrauch(turnLog, msg.usage);
     } catch (toolErr) {
@@ -323,20 +379,22 @@ ${ernaehrungOut.text}
     try {
       zaehleAufruf(turnLog);
       const fallback = await anthropic.messages.create({
-        model: COACH_CHAT_MODEL,
-        max_tokens: COACH_MAX_TOKENS,
+        model: routing.model,
+        max_tokens: routing.maxTokens,
+        thinking: routing.thinking,
         // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",
         // gilt das als geaenderte Werkzeug-Definition — der schwerste Fall der
         // Cache-Invalidierung (verwirft Werkzeug-, System- UND Nachrichten-
         // Cache und schreibt eine zweite, nie gelesene Linie). tool_choice
         // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
         // eine Textantwort.
-        tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+        tools: coachTools(routing.werkzeugeNachladen),
         tool_choice: { type: "none" as const },
         system: systemBlocks,
         messages: chatMessages,
       });
       merkeVerbrauch(turnLog, fallback.usage);
+      await protokolliereNutzung({ userId, model: routing.model, label: "chat", usage: fallback.usage, cacheTtl: "1h" });
       reply = fallback.content
         .filter((b) => b.type === "text")
         .map((b) => b.text)
@@ -363,20 +421,22 @@ ${ernaehrungOut.text}
     try {
       zaehleAufruf(turnLog);
       const closing = await anthropic.messages.create({
-        model: COACH_CHAT_MODEL,
-        max_tokens: COACH_MAX_TOKENS,
+        model: routing.model,
+        max_tokens: routing.maxTokens,
+        thinking: routing.thinking,
         // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",
         // gilt das als geaenderte Werkzeug-Definition — der schwerste Fall der
         // Cache-Invalidierung (verwirft Werkzeug-, System- UND Nachrichten-
         // Cache und schreibt eine zweite, nie gelesene Linie). tool_choice
         // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
         // eine Textantwort.
-        tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+        tools: coachTools(routing.werkzeugeNachladen),
         tool_choice: { type: "none" as const },
         system: systemBlocks,
         messages: withClosingRequest(currentMessages),
       });
       merkeVerbrauch(turnLog, closing.usage);
+      await protokolliereNutzung({ userId, model: routing.model, label: "chat", usage: closing.usage, cacheTtl: "1h" });
       reply += closing.content
         .filter((b) => b.type === "text")
         .map((b) => b.text)

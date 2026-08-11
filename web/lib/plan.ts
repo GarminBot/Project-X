@@ -12,7 +12,8 @@ import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
 import { istSessionTyp, sessionTypAusText } from "./gating";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
-import { generatePlanFromKnowledge } from "./phasePlan";
+import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
+import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
 import {
   getActivities,
@@ -563,7 +564,14 @@ function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase,
   });
 }
 
-export type PlanRegenerationResult = { ok: true } | { ok: false; error: string };
+export type PlanRegenerationResult =
+  | { ok: true }
+  | { ok: false; error: string }
+  /**
+   * Der Plan wird ueber die Batches API erstellt und ist noch nicht fertig.
+   * Kein Fehler — der Aufrufer soll dem Athleten genau das sagen.
+   */
+  | { ok: false; batchLaeuft: true; error: string };
 
 // Lässt den Coach den Plan aus ALLEM neu erstellen, was er über den
 // Athleten weiss — Profil, Gedächtnis-Einträge, letzte Trainings,
@@ -600,13 +608,20 @@ export async function regeneratePlanFromFullContext(
   forcePush = false,
   /** Ende des Zeitbudgets der aufrufenden Invocation (ms seit Epoche). */
   budgetEndetUm?: number,
+  /**
+   * Direkt rechnen statt ueber die Batches API.
+   *
+   * Gesetzt vom Batch-Rueckfall (der Job war zu langsam) — sonst liefe die
+   * Neuplanung im Kreis: Batch anlegen, zu langsam, Batch anlegen, ...
+   */
+  direktErzwingen = false,
 ): Promise<PlanRegenerationResult> {
   if (laufendeNeuplanungen.has(userId)) {
     return { ok: false, error: "Es läuft bereits eine Neuplanung für diesen Athleten." };
   }
   laufendeNeuplanungen.add(userId);
   try {
-    return await neuplanungAusfuehren(userId, source, forcePush, budgetEndetUm);
+    return await neuplanungAusfuehren(userId, source, forcePush, budgetEndetUm, direktErzwingen);
   } finally {
     laufendeNeuplanungen.delete(userId);
   }
@@ -617,6 +632,7 @@ async function neuplanungAusfuehren(
   source: string,
   forcePush = false,
   budgetEndetUm?: number,
+  direktErzwingen = false,
 ): Promise<PlanRegenerationResult> {
   const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow] = await Promise.all([
     getAthleteProfile(userId),
@@ -665,6 +681,28 @@ async function neuplanungAusfuehren(
     adherence: await getPlanAdherence(userId, activities, today),
   });
 
+  // ── BATCH-WEG: halber Preis, dafuer asynchron ────────────────────────────
+  // Die Plan-Erstellung ist der einzige Aufruf im Projekt, der nicht
+  // zeitkritisch ist — der Athlet bekommt ohnehin sofort eine Zwischenantwort
+  // ("wird im Hintergrund erstellt") und schaut spaeter auf /plan. Genau
+  // dafuer ist die Batches API da.
+  //
+  // Zusaetzlicher Nebeneffekt, der mehr wiegt als der Preis: der Batch laeuft
+  // NICHT in dieser Invocation und kann deshalb nicht am 60-Sekunden-Deckel
+  // sterben — die Fehlerklasse, an der die Plan-Erstellung in den Sessions 20
+  // und 31 zweimal gescheitert ist.
+  if (!direktErzwingen) {
+    const batchId = await startePlanBatch(userId, context, today);
+    if (batchId) {
+      return {
+        ok: false,
+        batchLaeuft: true,
+        error: "Plan wird gerade erstellt — das dauert ein paar Minuten, dann steht er unter Trainingsplan.",
+      };
+    }
+    // Kein Batch moeglich (kein Schluessel, API-Fehler): weiter wie bisher.
+  }
+
   const result = await generatePlanFromKnowledge(context, today, budgetEndetUm);
   if (!result.ok) {
     // JEDER Versuch (Erfolg oder Misserfolg) wird hier festgehalten, sichtbar
@@ -676,103 +714,7 @@ async function neuplanungAusfuehren(
     return result;
   }
 
-  // Alte Uhr-Einträge MÜSSEN entfernt werden, BEVOR replacePlannedWorkouts die
-  // Zeilen (und damit garminWorkoutId/garminScheduleId) löscht — sonst wären
-  // sie unwiederbringlich verwaist. Best effort: ein liegen gebliebener
-  // Uhr-Eintrag ist kein Grund, die Regenerierung scheitern zu lassen.
-  //
-  // Diese eine Aufräum-Runde bleibt hier, weil sie zwingend VOR dem Ersetzen
-  // laufen muss. Der viel längere Teil (das Pushen der neuen Einheiten) läuft
-  // dagegen in einer eigenen Invocation, siehe unten.
-  try {
-    await removeStaleWatchEntries(userId, oldWorkouts);
-  } catch (err) {
-    console.error(`regeneratePlanFromFullContext: removeStaleWatchEntries fehlgeschlagen für User ${userId}:`, err);
-  }
-
-  try {
-    await replacePlannedWorkouts(
-      userId,
-      entdoppelt(result.workouts).map((w) => ({
-        date: w.date,
-        day: w.day,
-        title: w.title,
-        detail: w.detail,
-        status: w.date === today ? "heute" : "geplant",
-        note: source,
-        watchEligible: w.watchEligible,
-        // Nur die Trainingsart, noch KEINE Schritte: die entstehen erst beim
-        // tatsaechlichen Push (lib/watchStepGen.ts ensureWatchPlan) und
-        // werden dort in dieselbe Zeile zurueckgeschrieben. Ein leeres
-        // steps-Array ist genau das Signal "eligible, aber noch nicht
-        // strukturiert".
-        watchPlan: w.watchEligible && w.watchSport ? { sport: w.watchSport, steps: [] } : null,
-        // "pending_approval" statt "pushed", auch wenn Auto-Push aktiv ist —
-        // der eigentliche Push passiert danach separat (pushEligibleWorkoutsToWatch)
-        // und setzt den Status erst nach echtem Erfolg um.
-        watchStatus: w.watchEligible ? "pending_approval" : "none",
-        // 16.1: der Coach hat den Typ beim Planen selbst gesetzt. Faellt er aus
-        // (aeltere Antwort ohne das Feld), leiten wir ihn aus dem Text ab,
-        // statt die Gate-Matrix ohne Grundlage laufen zu lassen.
-        sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
-        // 8.4: nur wenn der Coach wirklich zwei Einheiten fuer den Tag geplant
-        // hat. Ein einzelner am/pm-Eintrag ohne Partner waere unsinnig — dann
-        // ist es schlicht die Einheit des Tages.
-        slot: w.slot && result.workouts.filter((x) => x.date === w.date).length > 1 ? w.slot : "ganztags",
-      })),
-      // Nur ab heute ersetzen: die vergangenen Tage sind die Aufzeichnung des
-      // Solls und Grundlage des Soll-Ist-Vergleichs (getPlanAdherence).
-      today,
-    );
-    // Aelter als das Rueckblickfenster braucht niemand mehr.
-    await prunePlannedWorkoutsBefore(userId, shiftDateStr(today, -(ADHERENCE_DAYS + 7)));
-  } catch (err) {
-    // Ohne dieses try/catch würde ein DB-Fehler hier unkontrolliert nach oben
-    // durchschlagen (bis in die Tool-Use-Schleife von app/api/coach/route.ts /
-    // lib/chatbot.ts, die diesen Aufruf NICHT absichert) statt als sauberes
-    // {ok:false} zurückzukommen.
-    console.error(`regeneratePlanFromFullContext: replacePlannedWorkouts fehlgeschlagen für User ${userId}:`, err);
-    const error = err instanceof Error ? err.message : "Plan konnte nicht gespeichert werden.";
-    await recordRegenerationOutcome(userId, error);
-    return { ok: false, error };
-  }
-
-  await recordRegenerationOutcome(userId, null, result.currentPhase, result.macroOutlook);
-
-  // Push auf die Uhr, wenn entweder der Nutzer Auto-Push auf /verbindungen
-  // aktiviert hat, ODER dieser Aufruf explizit "forcePush" ist — genutzt vom
-  // Chat-Tool (lib/planTool.ts) und dem manuellen "Jetzt abgleichen"-Button
-  // (/plan): beides sind Momente, in denen der Athlet gerade selbst und
-  // bewusst eine Anpassung ausgelöst hat — das zählt als Freigabe, analog
-  // zum expliziten push_workout_to_watch-Tool. Eine /profil-Änderung
-  // (submitAthleteKnowledgeAction) ist das NICHT und respektiert daher
-  // weiterhin nur die Einstellung. Best effort: ein Fehlschlag hier darf die
-  // Regenerierung selbst nicht rückgängig machen (der Plan-Inhalt ist
-  // bereits gespeichert).
-  //
-  // NEU: nur noch ANSTOSSEN, nicht mehr hier ausführen. Der Push macht 10 bis
-  // 20 sequenzielle Garmin-Requests und erzeugt seit Neuestem pro Einheit
-  // auch noch die Schrittfolge — das sind leicht 15 bis 30 Sekunden, die
-  // bisher zusätzlich zum Modellaufruf in dieselben 60 Sekunden mussten.
-  // Der Plan ist an dieser Stelle bereits gespeichert und der Erfolg
-  // protokolliert; die Uhr-Zustände hängen ohnehin an der jeweiligen Zeile
-  // (watchStatus/watchPushError) und sind dort einzeln sichtbar.
-  //
-  // Der Kalender haengt am selben Anstoss (die Zielroute macht beides). Eine
-  // Neuplanung aendert IMMER den Planinhalt, also muss der Schreibkalender
-  // hier immer nachgezogen werden — unabhaengig davon, ob eine Uhr im Spiel
-  // ist. Ohne diese zweite Bedingung bliebe der Kalender bei einem Athleten
-  // ohne Garmin dauerhaft auf dem alten Stand.
-  try {
-    const kalenderZiel = !!(await getWriteTargetCalendar(userId));
-    if (forcePush || kalenderZiel || (await getGarminAutoPush(userId))) {
-      dispatchInternal(userId, { mode: "watch" });
-    }
-  } catch (err) {
-    console.error(`regeneratePlanFromFullContext: Anstoss des Uhr-Abgleichs fehlgeschlagen für User ${userId}:`, err);
-  }
-
-  return { ok: true };
+  return wendePlanAn(userId, result, forcePush, oldWorkouts, today, source);
 }
 
 // Die Garmin-Phase als eigener Schritt — aufgerufen aus der internen Route im
@@ -896,4 +838,158 @@ async function recordRegenerationOutcome(
     // Rückmeldung an den Aufrufer verhindern — nur loggen.
     console.error(`recordRegenerationOutcome fehlgeschlagen für User ${userId}:`, err);
   }
+}
+
+
+/**
+ * Wendet ein fertiges Plan-Ergebnis an — gemeinsam fuer den Direktweg und
+ * den Batch-Weg.
+ *
+ * Extrahiert, weil der Batch das Ergebnis MINUTEN spaeter in einer ganz
+ * anderen Invocation bekommt: ohne diese Funktion muesste der komplette
+ * Anwendungs-Teil (Uhr aufraeumen, Zeilen ersetzen, Ergebnis protokollieren,
+ * Uhr/Kalender anstossen) ein zweites Mal existieren — und zwei Kopien
+ * waeren zwei Wege, auf denen ein Plan halb angewendet werden kann.
+ */
+export async function wendePlanAn(
+  userId: string,
+  result: Extract<PhasePlanResult, { ok: true }>,
+  forcePush: boolean,
+  /** Zum Aufraeumen der alten Uhr-Eintraege; leer = nichts aufzuraeumen. */
+  oldWorkouts: Awaited<ReturnType<typeof getPlannedWorkouts>> = [],
+  today: string = todayIsoZurich(),
+  source = "Neuplanung",
+): Promise<PlanRegenerationResult> {
+  // Alte Uhr-Einträge MÜSSEN entfernt werden, BEVOR replacePlannedWorkouts die
+  // Zeilen (und damit garminWorkoutId/garminScheduleId) löscht — sonst wären
+  // sie unwiederbringlich verwaist. Best effort: ein liegen gebliebener
+  // Uhr-Eintrag ist kein Grund, die Regenerierung scheitern zu lassen.
+  //
+  // Diese eine Aufräum-Runde bleibt hier, weil sie zwingend VOR dem Ersetzen
+  // laufen muss. Der viel längere Teil (das Pushen der neuen Einheiten) läuft
+  // dagegen in einer eigenen Invocation, siehe unten.
+  try {
+    await removeStaleWatchEntries(userId, oldWorkouts);
+  } catch (err) {
+    console.error(`regeneratePlanFromFullContext: removeStaleWatchEntries fehlgeschlagen für User ${userId}:`, err);
+  }
+
+  try {
+    await replacePlannedWorkouts(
+      userId,
+      entdoppelt(result.workouts).map((w) => ({
+        date: w.date,
+        day: w.day,
+        title: w.title,
+        detail: w.detail,
+        status: w.date === today ? "heute" : "geplant",
+        note: source,
+        watchEligible: w.watchEligible,
+        // Nur die Trainingsart, noch KEINE Schritte: die entstehen erst beim
+        // tatsaechlichen Push (lib/watchStepGen.ts ensureWatchPlan) und
+        // werden dort in dieselbe Zeile zurueckgeschrieben. Ein leeres
+        // steps-Array ist genau das Signal "eligible, aber noch nicht
+        // strukturiert".
+        watchPlan: w.watchEligible && w.watchSport ? { sport: w.watchSport, steps: [] } : null,
+        // "pending_approval" statt "pushed", auch wenn Auto-Push aktiv ist —
+        // der eigentliche Push passiert danach separat (pushEligibleWorkoutsToWatch)
+        // und setzt den Status erst nach echtem Erfolg um.
+        watchStatus: w.watchEligible ? "pending_approval" : "none",
+        // 16.1: der Coach hat den Typ beim Planen selbst gesetzt. Faellt er aus
+        // (aeltere Antwort ohne das Feld), leiten wir ihn aus dem Text ab,
+        // statt die Gate-Matrix ohne Grundlage laufen zu lassen.
+        sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
+        // 8.4: nur wenn der Coach wirklich zwei Einheiten fuer den Tag geplant
+        // hat. Ein einzelner am/pm-Eintrag ohne Partner waere unsinnig — dann
+        // ist es schlicht die Einheit des Tages.
+        slot: w.slot && result.workouts.filter((x) => x.date === w.date).length > 1 ? w.slot : "ganztags",
+      })),
+      // Nur ab heute ersetzen: die vergangenen Tage sind die Aufzeichnung des
+      // Solls und Grundlage des Soll-Ist-Vergleichs (getPlanAdherence).
+      today,
+    );
+    // Aelter als das Rueckblickfenster braucht niemand mehr.
+    await prunePlannedWorkoutsBefore(userId, shiftDateStr(today, -(ADHERENCE_DAYS + 7)));
+  } catch (err) {
+    // Ohne dieses try/catch würde ein DB-Fehler hier unkontrolliert nach oben
+    // durchschlagen (bis in die Tool-Use-Schleife von app/api/coach/route.ts /
+    // lib/chatbot.ts, die diesen Aufruf NICHT absichert) statt als sauberes
+    // {ok:false} zurückzukommen.
+    console.error(`regeneratePlanFromFullContext: replacePlannedWorkouts fehlgeschlagen für User ${userId}:`, err);
+    const error = err instanceof Error ? err.message : "Plan konnte nicht gespeichert werden.";
+    await recordRegenerationOutcome(userId, error);
+    return { ok: false, error };
+  }
+
+  await recordRegenerationOutcome(userId, null, result.currentPhase, result.macroOutlook);
+
+  // Push auf die Uhr, wenn entweder der Nutzer Auto-Push auf /verbindungen
+  // aktiviert hat, ODER dieser Aufruf explizit "forcePush" ist — genutzt vom
+  // Chat-Tool (lib/planTool.ts) und dem manuellen "Jetzt abgleichen"-Button
+  // (/plan): beides sind Momente, in denen der Athlet gerade selbst und
+  // bewusst eine Anpassung ausgelöst hat — das zählt als Freigabe, analog
+  // zum expliziten push_workout_to_watch-Tool. Eine /profil-Änderung
+  // (submitAthleteKnowledgeAction) ist das NICHT und respektiert daher
+  // weiterhin nur die Einstellung. Best effort: ein Fehlschlag hier darf die
+  // Regenerierung selbst nicht rückgängig machen (der Plan-Inhalt ist
+  // bereits gespeichert).
+  //
+  // NEU: nur noch ANSTOSSEN, nicht mehr hier ausführen. Der Push macht 10 bis
+  // 20 sequenzielle Garmin-Requests und erzeugt seit Neuestem pro Einheit
+  // auch noch die Schrittfolge — das sind leicht 15 bis 30 Sekunden, die
+  // bisher zusätzlich zum Modellaufruf in dieselben 60 Sekunden mussten.
+  // Der Plan ist an dieser Stelle bereits gespeichert und der Erfolg
+  // protokolliert; die Uhr-Zustände hängen ohnehin an der jeweiligen Zeile
+  // (watchStatus/watchPushError) und sind dort einzeln sichtbar.
+  //
+  // Der Kalender haengt am selben Anstoss (die Zielroute macht beides). Eine
+  // Neuplanung aendert IMMER den Planinhalt, also muss der Schreibkalender
+  // hier immer nachgezogen werden — unabhaengig davon, ob eine Uhr im Spiel
+  // ist. Ohne diese zweite Bedingung bliebe der Kalender bei einem Athleten
+  // ohne Garmin dauerhaft auf dem alten Stand.
+  try {
+    const kalenderZiel = !!(await getWriteTargetCalendar(userId));
+    if (forcePush || kalenderZiel || (await getGarminAutoPush(userId))) {
+      dispatchInternal(userId, { mode: "watch" });
+    }
+  } catch (err) {
+    console.error(`regeneratePlanFromFullContext: Anstoss des Uhr-Abgleichs fehlgeschlagen für User ${userId}:`, err);
+  }
+
+  return { ok: true };
+}
+/**
+ * Holt ein fertiges Batch-Ergebnis ab und wendet es an.
+ *
+ * Wird von den bestehenden proaktiven Laeufen aufgerufen (lib/proactive.ts) —
+ * es braucht keinen eigenen Zeitplan, weil ohnehin alle paar Minuten einer
+ * laeuft. Ein Athlet ohne laufenden Batch kostet hier nichts (eine Abfrage
+ * auf ein Profilfeld).
+ */
+export async function holePlanBatchErgebnis(userId: string): Promise<
+  { status: "nichts" } | { status: "laeuft" } | { status: "angewendet" } | { status: "fehler"; error: string }
+> {
+  const { holePlanBatch } = await import("./planBatch");
+  const abholung = await holePlanBatch(userId);
+  if (abholung.status === "kein-batch") return { status: "nichts" };
+  if (abholung.status === "laeuft") return { status: "laeuft" };
+
+  if (abholung.status === "zu-langsam") {
+    // Rueckfall auf den Direktweg, wie zugesagt. `direktErzwingen` verhindert,
+    // dass daraus wieder ein Batch wird — sonst liefe das im Kreis.
+    console.warn(`Plan-Batch fuer User ${userId} zu langsam — rechne direkt.`);
+    return (await regeneratePlanFromFullContext(userId, "Batch-Rueckfall", true, undefined, true)).ok
+      ? { status: "angewendet" }
+      : { status: "fehler", error: "Direkter Rueckfall fehlgeschlagen." };
+  }
+
+  const ergebnis = abholung.ergebnis;
+  if (!ergebnis.ok) {
+    await recordRegenerationOutcome(userId, ergebnis.error);
+    return { status: "fehler", error: ergebnis.error };
+  }
+  // Die alten Uhr-Eintraege muessen auch hier VOR dem Ersetzen weg.
+  const oldWorkouts = await getPlannedWorkouts(userId);
+  const angewendet = await wendePlanAn(userId, ergebnis, true, oldWorkouts, todayIsoZurich(), "Batch");
+  return angewendet.ok ? { status: "angewendet" } : { status: "fehler", error: angewendet.error };
 }

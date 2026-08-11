@@ -103,6 +103,10 @@ export type AthleteProfile = {
   sourcePriority: string[];
   /** R-35: dauerhaftes Wochenskelett, oder null wenn nie vereinbart. */
   trainingSkeleton: TrainingSkeleton | null;
+  /** Verdichteter Chatverlauf (lib/chatSummary.ts). */
+  chatSummary?: string | null;
+  chatSummaryUpto?: Date | null;
+  chatSummaryAt?: Date | null;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -173,6 +177,9 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     // Hand in der DB landen, und getAthleteProfile laeuft auf praktisch jeder
     // angemeldeten Seite. Ein kaputtes JSON darf hier nichts umwerfen.
     trainingSkeleton: normalisiereSkelett(profile.trainingSkeleton),
+    chatSummary: profile.chatSummary,
+    chatSummaryUpto: profile.chatSummaryUpto,
+    chatSummaryAt: profile.chatSummaryAt,
   };
 }
 
@@ -214,6 +221,9 @@ export async function updateAthleteProfile(
     sourcePriority: string[] | null;
     /** R-35. null = Skelett aufheben. */
     trainingSkeleton: TrainingSkeleton | null;
+    chatSummary: string | null;
+    chatSummaryUpto: Date | null;
+    chatSummaryAt: Date | null;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));

@@ -7,10 +7,12 @@
 // AI-Bot-Nachricht auslöst, damit wir Token sparen können".
 
 import Anthropic from "@anthropic-ai/sdk";
+import { route as modellRoute } from "./modelRouting";
+import { darfProaktiv } from "./budget";
 import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
-import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
+import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
 import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
 
@@ -70,6 +72,14 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   // belegt: zwei gleichzeitig laufende Hintergrund-Läufe schickten dieselbe
   // Alarm-Nachricht in DERSELBEN Sekunde (05:04:15), weil keiner der beiden
   // Prozesse vom anderen wusste.
+  // Budget-Lage VOR der Reservierung holen: eine Absage darf den Tag nicht
+  // verbrennen. "alert" steht in budget.ts auf der GESCHUETZT-Liste — ein
+  // Gesundheitsalarm wird nie wegen Budget unterdrueckt, er wird hoechstens
+  // auf Haiku heruntergestuft. Deshalb wird `erlaubt` hier bewusst nicht
+  // geprueft, nur die Lage fuer die Modellwahl uebernommen.
+  const entscheid = await darfProaktiv(userId, "alert");
+  const routing = modellRoute("proaktiv", entscheid.budget);
+
   if (!(await claimNotification(userId, "alert", schluessel))) {
     return { sent: false, grund: "schon-gesendet" };
   }
@@ -92,8 +102,9 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
 
     const client = new Anthropic();
     const response = await client.messages.create({
-      model: COACH_PROACTIVE_MODEL,
+      model: routing.model,
       max_tokens: COACH_PROACTIVE_MAX_TOKENS,
+      thinking: routing.thinking,
       system: coachSystemBlocks("\n- Dies ist eine kurze Warnmeldung im Messenger: kein Markdown, keine Ueberschriften."),
       messages: [
         {
@@ -141,7 +152,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
 
     // Belegt, ob dieser Pfad je aus dem Cache liest — die Grundlage der
     // Entscheidung, hier keinen Breakpoint zu setzen. Sichtbar auf /admin.
-    merkeTokens(userId, "alarm", response.usage);
+    merkeTokens(userId, "alarm", response.usage, routing.model);
 
     const block = response.content.find((b) => b.type === "text");
     let text = block && block.type === "text" ? block.text.trim() : "";

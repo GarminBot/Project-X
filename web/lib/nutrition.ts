@@ -12,12 +12,14 @@
 // Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
 
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
+import { route as modellRoute } from "./modelRouting";
+import { darfProaktiv } from "./budget";
 import { zustellen, zustellwege } from "./deliver";
 import type { GarminSnapshot } from "./garminMetrics";
 import Anthropic from "@anthropic-ai/sdk";
 import { entscheideErnaehrung } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
-import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
 import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
 import { getExtendedPlan } from "./plan";
@@ -92,6 +94,14 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // Vor dem Modellaufruf: erreicht die Nachricht ueberhaupt jemanden?
   const wege = await zustellwege(userId);
   if (!wege.moeglich) return { gesendet: false, grund: wege.grund ?? "Zustellung nicht möglich", bezahlt: false };
+
+  // Und darf sie ueberhaupt etwas kosten? Der Naehrstoff-Hinweis ist der am
+  // ehesten entbehrliche der drei proaktiven Kanaele — er wird bei erreichtem
+  // Monatsbudget als erstes still ausgelassen (anders als der Gesundheits-
+  // alarm, der geschuetzt ist).
+  const entscheid = await darfProaktiv(userId, "ernaehrung");
+  if (!entscheid.erlaubt) return { gesendet: false, grund: entscheid.nachricht ?? "Monatsbudget erreicht", bezahlt: false };
+  const routing = modellRoute("proaktiv", entscheid.budget);
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
@@ -186,7 +196,8 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // Ernährung urteilt, bekam zwei widersprüchliche Angaben.
   const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday: meals });
   const response = await client.messages.create({
-    model: COACH_PROACTIVE_MODEL,
+    model: routing.model,
+    thinking: routing.thinking,
     // Dieselbe Grenze wie die anderen proaktiven Pfade. 1500 stammte aus der
     // Haiku-Zeit; auf Sonnet 5 zaehlt adaptives Denken gegen dasselbe Budget,
     // und anders als bei Prosa ist die Ausgabe hier schema-gebunden —
@@ -238,7 +249,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
 
   // Belegt, ob dieser Pfad je aus dem Cache liest — Grundlage der
   // Entscheidung, den Athletenkontext hier ohne Breakpoint zu schicken.
-  merkeTokens(userId, "ernaehrung", response.usage);
+  merkeTokens(userId, "ernaehrung", response.usage, routing.model);
 
   const text = response.content.find((b) => b.type === "text")?.text ?? "{}";
   let result: { sufficient: boolean; message: string };

@@ -177,7 +177,28 @@ export type ProaktivTokens = { ein: number; cacheGelesen: number; cacheGeschrieb
 const tokenSpur = new Map<string, Record<string, ProaktivTokens>>();
 
 /** Nach jedem proaktiven Modellaufruf aufrufen. `etikett` z.B. "briefing". */
-export function merkeTokens(userId: string, etikett: string, usage: unknown): void {
+export function merkeTokens(
+  userId: string,
+  etikett: string,
+  usage: unknown,
+  /** Welches Modell den Aufruf bedient hat — bestimmt den Preis. */
+  model: string = COACH_PROACTIVE_MODEL,
+): void {
+  // DAUERHAFT protokollieren, nicht nur im Prozessspeicher.
+  //
+  // Die Map unten ueberlebt keine Invocation und war nie mehr als eine
+  // Momentaufnahme fuer /admin. Fuer Budget-Drosselung und Monatskosten
+  // braucht es eine Zeile in der Datenbank — und weil hier ohnehin JEDER
+  // proaktive Aufruf durchlaeuft, ist das die eine Stelle, an der sich alle
+  // fuenf Pfade auf einmal erfassen lassen.
+  //
+  // Bewusst NICHT awaited: das Protokollieren darf die Nachricht nicht
+  // verzoegern und erst recht nicht kippen (protokolliereNutzung faengt
+  // selbst ab, das .catch hier ist der Guertel zum Hosentraeger).
+  void import("./usage")
+    .then((m) => m.protokolliereNutzung({ userId, model, label: etikett, usage, cacheTtl: "1h" }))
+    .catch((err) => console.error("merkeTokens: Protokollieren fehlgeschlagen:", err));
+
   const u = usage as Record<string, unknown> | null | undefined;
   if (!u) return;
   const z = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);

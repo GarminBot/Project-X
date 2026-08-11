@@ -3,7 +3,10 @@ import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
-import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, COACH_CHAT_MODEL, COACH_MAX_TOKENS, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { route } from "@/lib/modelRouting";
+import { darfChatten } from "@/lib/budget";
+import { protokolliereNutzung } from "@/lib/usage";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
@@ -121,6 +124,29 @@ export async function POST(req: Request) {
     await addCoachMessage(user.sub, "user", lastUserMessage.content + attachNote + errorNote);
   }
 
+  // Bild-Anhänge gehen direkt (unpersistiert) in die aktuelle Nachricht, damit
+  // der Coach sie in dieser Antwort "sieht" — frühere Nachrichten im Verlauf
+  // bleiben reiner Text (der Client schickt Bild-Bytes nur für die neueste
+  // Nachricht, siehe components/CoachChat.tsx). Hier oben deklariert, weil das
+  // Routing gleich darunter wissen muss, ob ein Bild dabei ist.
+  const imageAttachments = attachments.filter((a) => a.mediaType === "image/jpeg");
+
+  // ── BUDGET-GUARD ─────────────────────────────────────────────────────────
+  // Die Nachricht des Athleten ist oben schon gespeichert — die Absage kommt
+  // deshalb als normale Coach-Antwort in den Verlauf und nicht als roher
+  // Fehler. Wichtig: sie MUSS gespeichert werden, sonst bliebe eine
+  // unbeantwortete user-Zeile stehen und braeche jeden Folgeaufruf
+  // (lib/conversation.ts).
+  const entscheid = await darfChatten(user.sub);
+  if (!entscheid.erlaubt) {
+    await addCoachMessage(user.sub, "assistant", entscheid.nachricht);
+    return new Response(entscheid.nachricht, {
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+  // Bilder in der aktuellen Nachricht -> Sonnet (Bildverstehen), sonst Haiku.
+  const routing = route(imageAttachments.length > 0 ? "chat-bild" : "chat", entscheid.budget);
+
   if (!process.env.ANTHROPIC_API_KEY) {
     await addCoachMessage(user.sub, "assistant", mockCoachReply);
     return new Response(mockCoachReply, {
@@ -135,7 +161,6 @@ export async function POST(req: Request) {
   // der Coach sie in dieser Antwort "sieht" — frühere Nachrichten im Verlauf
   // bleiben reiner Text (der Client schickt Bild-Bytes nur für die neueste
   // Nachricht, siehe components/CoachChat.tsx).
-  const imageAttachments = attachments.filter((a) => a.mediaType === "image/jpeg");
   // Zweiter Cache-Breakpoint auf der letzten Nachricht VOR der neuesten:
   // Ohne ihn wächst der ungecachte Anteil mit jeder Antwort weiter (der erste
   // Breakpoint deckt nur System-Prompt + Athletenkontext ab, nicht den
@@ -249,7 +274,21 @@ ${ernaehrungOut.text}
   // Kennenlernphase: solange der Coach den Athleten nicht kennt, fuehrt er
   // das Onboarding im Chat (Fragenkatalog, traegt Antworten per Werkzeug ein).
   const systemSuffix = profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX;
-  const MAX_TOOL_ITERATIONS = 5;
+  // HOECHSTENS EINE WERKZEUG-RUNDE — zusammen mit dem Abschluss-Aufruf sind
+  // das genau ZWEI abgerechnete Inferenzen pro Nachricht.
+  //
+  // Vorher standen hier 5 Runden. Zusammen mit dem Abschluss konnte eine
+  // einzige Nachricht damit sechs Aufrufe erzeugen, jeder mit dem vollen
+  // Kontext — und weil Werkzeug-Ergebnisse den Verlauf verlaengern, wurde
+  // jeder Aufruf teurer als der davor.
+  //
+  // WAS DAS KOSTET, ehrlich: eine Kette, bei der die Eingabe des zweiten
+  // Werkzeugs vom Ergebnis des ersten abhaengt (erst `manage_memory` mit
+  // 'list', dann gezielt loeschen), passt nicht mehr in eine Nachricht. Der
+  // Coach kann sie aber in zwei Zuegen erledigen, und alle SCHREIBENDEN
+  // Werkzeuge — die Mehrheit der tatsaechlichen Nutzung — brauchen keine
+  // Verkettung. Ueber COACH_TOOL_RUNDEN wieder anhebbar.
+  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1");
   const encoder = new TextEncoder();
   let fullReply = "";
 
@@ -280,10 +319,11 @@ ${ernaehrungOut.text}
           try {
             zaehleAufruf(turnLog);
             const stream = client.messages.stream({
-              model: COACH_CHAT_MODEL,
-              max_tokens: COACH_MAX_TOKENS,
+              model: routing.model,
+              max_tokens: routing.maxTokens,
+              thinking: routing.thinking,
               system: coachSystemBlocks(systemSuffix),
-              tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+              tools: coachTools(routing.werkzeugeNachladen),
               messages: currentMessages,
             });
             stream.on("text", (delta) => {
@@ -293,6 +333,7 @@ ${ernaehrungOut.text}
             final = await stream.finalMessage();
             turnLog.stopReason = final.stop_reason;
             merkeVerbrauch(turnLog, final.usage);
+            await protokolliereNutzung({ userId: user.sub, model: routing.model, label: "chat", usage: final.usage, cacheTtl: "1h" });
           } catch (toolErr) {
             // Tool-Use ist "best effort": schlägt eine Anfrage mit aktiven
             // Tools fehl (z.B. ein Zwischenschritt, den die API ablehnt),
@@ -355,8 +396,9 @@ ${ernaehrungOut.text}
         if (toolLoopFailed && !fullReply) {
           zaehleAufruf(turnLog);
           const fallbackStream = client.messages.stream({
-            model: COACH_CHAT_MODEL,
-            max_tokens: COACH_MAX_TOKENS,
+            model: routing.model,
+            max_tokens: routing.maxTokens,
+            thinking: routing.thinking,
             // Werkzeuge MITGEBEN und stattdessen abschalten: laesst man
             // "tools" weg, aendert sich die Werkzeug-Definition — der
             // schwerste Fall der Cache-Invalidierung, der Werkzeug-, System-
@@ -364,7 +406,7 @@ ${ernaehrungOut.text}
             // Cache-Linie schreibt. tool_choice "none" entwertet dagegen nur
             // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
             // erzwingen.
-            tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+            tools: coachTools(routing.werkzeugeNachladen),
             tool_choice: { type: "none" as const },
             system: coachSystemBlocks(systemSuffix),
             messages: chatMessages,
@@ -373,7 +415,9 @@ ${ernaehrungOut.text}
             fullReply += delta;
             controller.enqueue(encoder.encode(delta));
           });
-          merkeVerbrauch(turnLog, (await fallbackStream.finalMessage()).usage);
+          const fallbackFinal = await fallbackStream.finalMessage();
+          merkeVerbrauch(turnLog, fallbackFinal.usage);
+          await protokolliereNutzung({ userId: user.sub, model: routing.model, label: "chat", usage: fallbackFinal.usage, cacheTtl: "1h" });
         } else if (toolsPending || !fullReply.trim()) {
           turnLog.closingUsed = true;
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
@@ -386,12 +430,13 @@ ${ernaehrungOut.text}
           try {
             zaehleAufruf(turnLog);
             const closingStream = client.messages.stream({
-              model: COACH_CHAT_MODEL,
+              model: routing.model,
               // Volles Budget wie im Messenger-Zwilling (lib/chatbot.ts):
               // Sonnet 5 denkt ohne thinking-Feld adaptiv, und die Denk-Tokens
               // zählen gegen max_tokens — 1024 konnte die Schlussantwort
               // abschneiden oder ganz verschlucken.
-              max_tokens: COACH_MAX_TOKENS,
+              max_tokens: routing.maxTokens,
+              thinking: routing.thinking,
               // Werkzeuge MITGEBEN und stattdessen abschalten: laesst man
               // "tools" weg, aendert sich die Werkzeug-Definition — der
               // schwerste Fall der Cache-Invalidierung, der Werkzeug-, System-
@@ -399,7 +444,7 @@ ${ernaehrungOut.text}
               // Cache-Linie schreibt. tool_choice "none" entwertet dagegen nur
               // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
               // erzwingen.
-              tools: coachTools(cfgEngines.werkzeugeNachladen !== 0),
+              tools: coachTools(routing.werkzeugeNachladen),
               tool_choice: { type: "none" as const },
               system: coachSystemBlocks(systemSuffix),
               messages: withClosingRequest(currentMessages),
@@ -408,7 +453,9 @@ ${ernaehrungOut.text}
               fullReply += delta;
               controller.enqueue(encoder.encode(delta));
             });
-            merkeVerbrauch(turnLog, (await closingStream.finalMessage()).usage);
+            const closingFinal = await closingStream.finalMessage();
+            merkeVerbrauch(turnLog, closingFinal.usage);
+            await protokolliereNutzung({ userId: user.sub, model: routing.model, label: "chat", usage: closingFinal.usage, cacheTtl: "1h" });
           } catch (err) {
             console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
             turnLog.error = `Abschluss: ${err instanceof Error ? err.message : String(err)}`;

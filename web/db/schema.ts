@@ -187,6 +187,28 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // ein Profilfeld ueberlebt replacePlannedWorkouts per Konstruktion, was
   // genau die geforderte Dauerhaftigkeit ist.
   trainingSkeleton: jsonb("training_skeleton").$type<TrainingSkeleton>(),
+  // --- Verdichteter Chatverlauf (History-Management) ------------------------
+  //
+  // Aeltere Wortwechsel, die aus dem rollenden Fenster gefallen sind, einmalig
+  // zu einer Kurzfassung verdichtet. Statt der Roh-Historie geht diese mit.
+  //
+  // BEWUSST NUR BEI BEDARF ERZEUGT: neu berechnet wird sie erst, wenn wirklich
+  // Wortwechsel aus dem Fenster fallen — nicht bei jeder Nachricht. Sonst
+  // kostete das History-Management mehr als es spart (ein zusaetzlicher
+  // Modellaufruf pro Nachricht gegen ein paar hundert gesparte Input-Tokens).
+  chatSummary: text("chat_summary"),
+  /** Bis zu welcher Nachricht (Zeitstempel) die Kurzfassung reicht. */
+  chatSummaryUpto: timestamp("chat_summary_upto", { withTimezone: true }),
+  chatSummaryAt: timestamp("chat_summary_at", { withTimezone: true }),
+  /**
+   * Laufender Batch-Job der Plan-Erstellung (lib/planBatch.ts).
+   *
+   * { batchId, gestartetUm, todayIso } oder null. Bewusst ein eigenes Feld
+   * und NICHT plan_last_regeneration_error: dort steht der Text, den der
+   * Athlet auf /plan liest — ein technischer Batch-Zustand gehoert nicht in
+   * eine Anzeige.
+   */
+  planBatch: jsonb("plan_batch").$type<{ batchId: string; gestartetUm: number; todayIso: string } | null>(),
 });
 
 export type WakeState = {
@@ -1307,4 +1329,47 @@ export const garminMetrics = pgTable(
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("garmin_metrics_user_date_unique").on(t.userId, t.date)],
+);
+
+// --- Kostenprotokoll pro API-Aufruf ----------------------------------------
+//
+// WARUM DAS FEHLTE: bis hierher war die einzige Kostenquelle das Anthropic-
+// Dashboard — organisationsweit, ohne Aufteilung nach Athlet und ohne
+// Verbindung zu dem, was die App gerade getan hat. Eine Kostenexplosion war
+// erst als Monatssumme sichtbar (Session 19: ein Retry-Sturm blieb tagelang
+// unbemerkt), und eine Drosselung pro Athlet ist ohne diese Zeilen gar nicht
+// baubar.
+//
+// Eine Zeile pro tatsaechlich abgeschicktem Request — nicht pro Nachricht:
+// eine Werkzeug-Runde erzeugt zwei Zeilen, und genau das soll sichtbar sein.
+export const apiUsage = pgTable(
+  "api_usage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    model: text("model").notNull(),
+    /** Wofuer: "chat" | "morning" | "post-workout" | "nutrition" | "alert" | "plan" | "meal" | ... */
+    label: text("label").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+    cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    /**
+     * Kosten in US-Dollar, zum ZEITPUNKT DES AUFRUFS gerechnet.
+     *
+     * Bewusst gespeichert statt spaeter neu berechnet: laeuft der
+     * Einfuehrungspreis von Sonnet 5 aus, wuerde eine Neuberechnung
+     * rueckwirkend alle Altzeilen teurer machen und die Historie verfaelschen.
+     */
+    costUsd: real("cost_usd").notNull().default(0),
+    /** Ueber die Batch API gelaufen (halber Preis)? */
+    batch: boolean("batch").notNull().default(false),
+  },
+  // Jede Abfrage geht ueber (Athlet, Zeitraum) — Tages- und Monatssummen,
+  // Budget-Pruefung vor jedem Aufruf. Ohne Index waere das ein Seq Scan auf
+  // einer Tabelle, die als einzige mit jedem einzelnen Aufruf waechst.
+  (t) => [index("api_usage_user_created_idx").on(t.userId, t.createdAt)],
 );

@@ -79,6 +79,18 @@ export type ProactiveOutcome = {
  * Wirft nie — ein Fehler hier darf keinen Seitenaufruf kaputt machen.
  */
 export async function runDueProactiveWork(userId: string): Promise<ProactiveOutcome> {
+  // Fertige Plan-Batches abholen und anwenden. Braucht keinen eigenen
+  // Zeitplan: dieser Lauf feuert ohnehin alle paar Minuten, und ein Athlet
+  // ohne laufenden Batch kostet hier nur eine Profilabfrage.
+  try {
+    const { holePlanBatchErgebnis } = await import("./plan");
+    const b = await holePlanBatchErgebnis(userId);
+    if (b.status === "angewendet") console.log(`Plan-Batch fuer User ${userId} angewendet.`);
+    else if (b.status === "fehler") console.warn(`Plan-Batch fuer User ${userId}: ${b.error}`);
+  } catch (err) {
+    console.error("Plan-Batch-Abholung fehlgeschlagen:", err);
+  }
+
   // Zeitzone kommt aus dem Profil (Standard Europe/Zurich) — "heute" und die
   // Uhrzeit muessen fuer einen reisenden Athleten seine Ortszeit sein, sonst
   // stimmen Morgen-Faelligkeit und Nachtschutz nicht.

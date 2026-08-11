@@ -32,6 +32,10 @@ import {
 import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { currentTimeZurich, todayIsoZurich } from "@/lib/time";
+import { leseNutzungsReport } from "@/lib/usage";
+import { bewerte, BUDGET_USD, TAGES_LIMIT_NACHRICHTEN } from "@/lib/budget";
+import { formatUsd } from "@/lib/pricing";
+import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
 import GarminKatalog from "@/components/GarminKatalog";
 import { GARMIN_KATALOG } from "@/lib/garminCatalog";
@@ -271,6 +275,8 @@ export default async function AdminPage({
   const gewaehlt = athleten.find((a) => a.userId === u) ?? athleten[0];
   const meta = await engineSettingsMeta();
   const ueberblick = await getBackendUeberblick();
+  // Kostenprotokoll des gewaehlten Athleten (laufender Monat).
+  const nutzung = gewaehlt ? await leseNutzungsReport(gewaehlt.userId) : null;
   const heuteIso = todayIsoZurich();
 
   if (!gewaehlt) {
@@ -865,6 +871,135 @@ export default async function AdminPage({
           })()
         )}
       </Karte>
+
+      {nutzung && (
+        <Karte
+          titel="Kosten und Modellverteilung"
+          unter={`Laufender Monat. Budget ${formatUsd(BUDGET_USD)} pro Athlet, Tageslimit ${TAGES_LIMIT_NACHRICHTEN} Nachrichten.`}
+        >
+          {(() => {
+            const lage = bewerte({ monatUsd: nutzung.monatUsd, tagUsd: nutzung.tagUsd, chatHeute: 0 });
+            const prozent = Math.round(lage.anteil * 100);
+            const farbe = lage.erschoepft
+              ? "bg-rose-500"
+              : lage.sonnetGesperrt
+                ? "bg-amber-500"
+                : lage.kurzfassen
+                  ? "bg-yellow-400"
+                  : "bg-emerald-500";
+            return (
+              <div className="space-y-4 text-sm">
+                <div>
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-medium">
+                      {formatUsd(nutzung.monatUsd)} <span className="text-zinc-500">von {formatUsd(BUDGET_USD)}</span>
+                    </span>
+                    <span className="text-xs text-zinc-500">heute {formatUsd(nutzung.tagUsd)} · {nutzung.aufrufe} Aufrufe</span>
+                  </div>
+                  <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                    <div className={`h-full ${farbe}`} style={{ width: `${Math.min(100, prozent)}%` }} />
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {prozent}% —{" "}
+                    {lage.erschoepft
+                      ? "Budget aufgebraucht: nur noch eine Antwort pro Tag."
+                      : lage.sonnetGesperrt
+                        ? "über 80%: Sonnet gesperrt, alles läuft auf Haiku."
+                        : lage.kurzfassen
+                          ? "über 60%: Antworten werden gekürzt."
+                          : "im normalen Bereich."}
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <p className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">Nach Modell</p>
+                    {nutzung.proModell.length === 0 ? (
+                      <p className="text-xs text-zinc-400">Noch keine Aufrufe diesen Monat.</p>
+                    ) : (
+                      <ul className="space-y-1">
+                        {nutzung.proModell.map((m) => (
+                          <li key={m.model} className="flex justify-between tabular-nums">
+                            <span>{modellKurz(m.model)}</span>
+                            <span className="text-zinc-500">
+                              {m.aufrufe}× · {formatUsd(m.usd)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div>
+                    <p className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">Nach Zweck</p>
+                    {nutzung.proEtikett.length === 0 ? (
+                      <p className="text-xs text-zinc-400">—</p>
+                    ) : (
+                      <ul className="space-y-1">
+                        {nutzung.proEtikett.slice(0, 6).map((e) => (
+                          <li key={e.label} className="flex justify-between tabular-nums">
+                            <span>{e.label}</span>
+                            <span className="text-zinc-500">
+                              {e.aufrufe}× · {formatUsd(e.usd)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-4 border-t border-surface-border pt-3 text-xs text-zinc-500">
+                  <span>
+                    Cache-Trefferquote:{" "}
+                    <strong className="text-zinc-700 dark:text-zinc-300">
+                      {nutzung.cacheTrefferQuote === null ? "—" : `${Math.round(nutzung.cacheTrefferQuote * 100)}%`}
+                    </strong>
+                  </span>
+                  <span>
+                    Ø Tokens pro Aufruf:{" "}
+                    <strong className="text-zinc-700 dark:text-zinc-300">
+                      {nutzung.tokensProAufruf === null ? "—" : Math.round(nutzung.tokensProAufruf).toLocaleString("de-CH")}
+                    </strong>
+                  </span>
+                </div>
+
+                {nutzung.letzte.length > 0 && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-zinc-500">Letzte {nutzung.letzte.length} Aufrufe</summary>
+                    <div className="mt-2 overflow-x-auto">
+                      <table className="w-full tabular-nums">
+                        <thead className="text-left text-zinc-400">
+                          <tr>
+                            <th className="pr-3 font-normal">Zeit</th>
+                            <th className="pr-3 font-normal">Modell</th>
+                            <th className="pr-3 font-normal">Zweck</th>
+                            <th className="pr-3 font-normal">ein / Cache-R / Cache-W / aus</th>
+                            <th className="font-normal">Kosten</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {nutzung.letzte.map((z, i) => (
+                            <tr key={i} className={z.usd > 0.1 ? "text-rose-600 dark:text-rose-400" : ""}>
+                              <td className="pr-3">{z.at.toISOString().slice(5, 16).replace("T", " ")}</td>
+                              <td className="pr-3">{modellKurz(z.model)}</td>
+                              <td className="pr-3">{z.label}</td>
+                              <td className="pr-3">
+                                {z.ein} / {z.cacheR} / {z.cacheW} / {z.aus}
+                              </td>
+                              <td>{formatUsd(z.usd)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <p className="mt-2 text-zinc-400">Rot = teurer als 0.10 $ (steht auch als Warnung im Server-Log).</p>
+                    </div>
+                  </details>
+                )}
+              </div>
+            );
+          })()}
+        </Karte>
+      )}
 
       <Karte titel="Letzter Wortwechsel" unter="Was die letzte Nachricht dieses Athleten an Aufrufen und Tokens gekostet hat.">
         {!letzterTurn ? (

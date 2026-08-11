@@ -11,6 +11,9 @@
 // führt lib/telegram.ts, das athleteProfiles.indexFingerCm einmalig setzt.
 
 import type { GarminSnapshot } from "./garminMetrics";
+import { route as modellRoute } from "./modelRouting";
+import { protokolliereNutzung } from "./usage";
+import { darfProaktiv } from "./budget";
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";

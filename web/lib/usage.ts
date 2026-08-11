@@ -1,0 +1,170 @@
+// Kostenprotokoll: jeder API-Aufruf wird mit seinem echten `usage` erfasst.
+//
+// PRINZIP: geschrieben wird IMMER, auch wenn der Aufruf danach fehlschlaegt.
+// Ein Aufruf, der Tokens verbraucht hat, kostet Geld — ob der Athlet die
+// Antwort je gesehen hat, spielt fuer die Rechnung keine Rolle. Genau daran
+// ist Session 19 gescheitert: ein Retry-Sturm verbrannte tagelang Geld, und
+// weil nur die erfolgreichen Nachrichten sichtbar waren, sah alles normal aus.
+
+import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { apiUsage } from "@/db/schema";
+import { kosten, leseVerbrauch, type Verbrauch } from "./pricing";
+import { dayRangeZurich, todayIsoZurich } from "./time";
+
+/** Ein einzelner Aufruf, der mehr kostet als das, wird geloggt. */
+export const WARNUNG_PRO_AUFRUF_USD = 0.1;
+/** Ein Athlet, der an einem Tag mehr verbraucht, wird geloggt. */
+export const WARNUNG_PRO_TAG_USD = 0.25;
+
+export type NutzungsEintrag = {
+  userId: string;
+  model: string;
+  label: string;
+  usage: unknown;
+  cacheTtl?: "5m" | "1h";
+  batch?: boolean;
+};
+
+/**
+ * Verbucht einen Aufruf. Wirft nie — ein Fehler beim Protokollieren darf die
+ * eigentliche Antwort nicht kippen (dieselbe Regel wie bei der Sync-Spur).
+ */
+export async function protokolliereNutzung(e: NutzungsEintrag): Promise<number> {
+  const v = leseVerbrauch(e.usage);
+  const betrag = kosten(e.model, v, { cacheTtl: e.cacheTtl, batch: e.batch });
+  try {
+    await db.insert(apiUsage).values({
+      userId: e.userId,
+      model: e.model,
+      label: e.label,
+      inputTokens: v.ein,
+      cacheReadTokens: v.cacheGelesen,
+      cacheWriteTokens: v.cacheGeschrieben,
+      outputTokens: v.aus,
+      costUsd: betrag,
+      batch: e.batch ?? false,
+    });
+    if (betrag > WARNUNG_PRO_AUFRUF_USD) {
+      console.warn(
+        `[Kosten] Einzelner Aufruf ueber ${WARNUNG_PRO_AUFRUF_USD} $: ${betrag.toFixed(4)} $ ` +
+          `(${e.model}, ${e.label}, ein=${v.ein} cacheR=${v.cacheGelesen} cacheW=${v.cacheGeschrieben} aus=${v.aus}, User ${e.userId})`,
+      );
+    }
+  } catch (err) {
+    console.error("protokolliereNutzung fehlgeschlagen:", err);
+  }
+  return betrag;
+}
+
+function monatsStart(): Date {
+  const heute = todayIsoZurich();
+  return new Date(`${heute.slice(0, 7)}-01T00:00:00Z`);
+}
+
+export type Kostenlage = {
+  monatUsd: number;
+  tagUsd: number;
+  /** Verarbeitete Athleten-Nachrichten heute (fuer das Tages-Soft-Limit). */
+  chatHeute: number;
+};
+
+export async function leseKostenlage(userId: string): Promise<Kostenlage> {
+  const { start, end } = dayRangeZurich(todayIsoZurich());
+  const [monat] = await db
+    .select({ s: sql<number>`coalesce(sum(${apiUsage.costUsd}), 0)` })
+    .from(apiUsage)
+    .where(and(eq(apiUsage.userId, userId), gte(apiUsage.createdAt, monatsStart())));
+  const [tag] = await db
+    .select({
+      s: sql<number>`coalesce(sum(${apiUsage.costUsd}), 0)`,
+      chat: sql<number>`count(*) filter (where ${apiUsage.label} = 'chat')`,
+    })
+    .from(apiUsage)
+    .where(
+      and(
+        eq(apiUsage.userId, userId),
+        gte(apiUsage.createdAt, start),
+        sql`${apiUsage.createdAt} < ${end}`,
+      ),
+    );
+  const tagUsd = Number(tag?.s ?? 0);
+  if (tagUsd > WARNUNG_PRO_TAG_USD) {
+    console.warn(`[Kosten] User ${userId} liegt heute bei ${tagUsd.toFixed(3)} $ (Warnschwelle ${WARNUNG_PRO_TAG_USD} $).`);
+  }
+  return {
+    monatUsd: Number(monat?.s ?? 0),
+    tagUsd,
+    // Eine Chat-NACHRICHT kann zwei Aufrufe erzeugen (Werkzeug-Runde). Fuer
+    // das Soft-Limit zaehlen Nachrichten, nicht Aufrufe — sonst haette ein
+    // Athlet, dessen Fragen Werkzeuge ausloesen, nur das halbe Kontingent.
+    chatHeute: Math.ceil(Number(tag?.chat ?? 0) / 2),
+  };
+}
+
+/** Kompakte Auswertung fuer /admin. */
+export type NutzungsReport = {
+  monatUsd: number;
+  tagUsd: number;
+  aufrufe: number;
+  proModell: { model: string; aufrufe: number; usd: number }[];
+  proEtikett: { label: string; aufrufe: number; usd: number }[];
+  cacheTrefferQuote: number | null;
+  tokensProAufruf: number | null;
+  letzte: { at: Date; model: string; label: string; usd: number; ein: number; cacheR: number; cacheW: number; aus: number }[];
+};
+
+export async function leseNutzungsReport(userId: string): Promise<NutzungsReport> {
+  const seit = monatsStart();
+  const zeilen = await db
+    .select()
+    .from(apiUsage)
+    .where(and(eq(apiUsage.userId, userId), gte(apiUsage.createdAt, seit)))
+    .orderBy(desc(apiUsage.createdAt));
+  const { start } = dayRangeZurich(todayIsoZurich());
+  const proModell = new Map<string, { aufrufe: number; usd: number }>();
+  const proEtikett = new Map<string, { aufrufe: number; usd: number }>();
+  let monatUsd = 0;
+  let tagUsd = 0;
+  let gelesen = 0;
+  let cachefaehig = 0;
+  let tokens = 0;
+  for (const z of zeilen) {
+    monatUsd += z.costUsd;
+    if (z.createdAt >= start) tagUsd += z.costUsd;
+    const m = proModell.get(z.model) ?? { aufrufe: 0, usd: 0 };
+    proModell.set(z.model, { aufrufe: m.aufrufe + 1, usd: m.usd + z.costUsd });
+    const e = proEtikett.get(z.label) ?? { aufrufe: 0, usd: 0 };
+    proEtikett.set(z.label, { aufrufe: e.aufrufe + 1, usd: e.usd + z.costUsd });
+    gelesen += z.cacheReadTokens;
+    // Nenner der Trefferquote ist alles, was gecacht SEIN KOENNTE — gelesen
+    // plus frisch plus gerade geschrieben. Nur "gelesen/gesamt" waere
+    // irrefuehrend: eine Anfrage, die den Cache erst anlegt, ist kein
+    // Fehlschlag, aber auch kein Treffer.
+    cachefaehig += z.cacheReadTokens + z.inputTokens + z.cacheWriteTokens;
+    tokens += z.inputTokens + z.cacheReadTokens + z.cacheWriteTokens + z.outputTokens;
+  }
+  const sortiert = <T extends { usd: number }>(m: Map<string, T>, key: string) =>
+    [...m.entries()].map(([k, v]) => ({ [key]: k, ...v }) as never).sort((a, b) => (b as { usd: number }).usd - (a as { usd: number }).usd);
+  return {
+    monatUsd,
+    tagUsd,
+    aufrufe: zeilen.length,
+    proModell: sortiert(proModell, "model"),
+    proEtikett: sortiert(proEtikett, "label"),
+    cacheTrefferQuote: cachefaehig > 0 ? gelesen / cachefaehig : null,
+    tokensProAufruf: zeilen.length > 0 ? tokens / zeilen.length : null,
+    letzte: zeilen.slice(0, 15).map((z) => ({
+      at: z.createdAt,
+      model: z.model,
+      label: z.label,
+      usd: z.costUsd,
+      ein: z.inputTokens,
+      cacheR: z.cacheReadTokens,
+      cacheW: z.cacheWriteTokens,
+      aus: z.outputTokens,
+    })),
+  };
+}
+
+export type { Verbrauch };

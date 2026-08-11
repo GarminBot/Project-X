@@ -15,11 +15,13 @@
 // Tag ungefragt bekommt.
 
 import type { GarminSnapshot } from "./garminMetrics";
+import { route as modellRoute } from "./modelRouting";
+import { darfProaktiv } from "./budget";
 import { slotLabel } from "@/db/schema";
 import { einheitenAmTag, einheitenText } from "./planner";
 import { gateFuerEinheit, gateText, sessionTypAusText, tsbTrend } from "./gating";
 import Anthropic from "@anthropic-ai/sdk";
-import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, COACH_PROACTIVE_MODEL, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
@@ -95,6 +97,15 @@ export async function sendMorningBriefing(
   // kann — ein verbundener Messenger ist nicht dasselbe wie ein konfigurierter.
   const wege = await zustellwege(userId);
   if (!wege.moeglich) return { ok: false, error: wege.grund ?? "Zustellung nicht möglich." };
+
+  // Budget-Sperre VOR der Reservierung: eine Absage darf den Tag nicht
+  // verbrennen. Dieselbe Reihenfolge wie bei der Zustellbarkeit oben — erst
+  // klaeren, ob der Aufruf ueberhaupt stattfinden darf, dann reservieren.
+  const entscheid = await darfProaktiv(userId, "briefing");
+  if (!entscheid.erlaubt) {
+    return { ok: false, error: entscheid.nachricht ?? "Monatsbudget erreicht." };
+  }
+  const routing = modellRoute("proaktiv", entscheid.budget);
 
   const profile = await getAthleteProfile(userId);
   if (!(await claimMorningBriefing(userId, todayIso))) {
@@ -366,19 +377,24 @@ export async function sendMorningBriefing(
     ];
     const aufruf = async (maxTokens: number, zusatz = "") => {
       const r = await client.messages.create({
-        model: COACH_PROACTIVE_MODEL,
+        // Normalfall Sonnet (das ist die Nachricht, an der der Athlet den
+        // Coach misst). Ab 80 % Monatsbudget faellt das Routing auf Haiku
+        // zurueck — eine einfachere Nachricht ist besser als keine.
+        model: routing.model,
         // Sonnet 5 denkt ohne thinking-Feld adaptiv, und die Denk-Tokens
         // zählen gegen max_tokens — das alte Budget von 700 erzeugte deshalb
         // abgeschnittene ODER komplett leere Nachrichten (siehe
-        // COACH_PROACTIVE_MAX_TOKENS in lib/coach.ts).
+        // COACH_PROACTIVE_MAX_TOKENS in lib/coach.ts). Auf Haiku ist die Form
+        // des thinking-Felds eine andere; das Routing liefert die richtige.
         max_tokens: maxTokens,
+        thinking: routing.thinking,
         system: coachSystemBlocks("\n- Dies ist eine proaktive Morgennachricht im Messenger: kein Markdown, keine Ueberschriften."),
         messages: nutzerInhalt(zusatz),
       });
       // Belegt, was dieser Pfad wirklich kostet — insbesondere, ob
       // cache_read > 0 ist. Genau darauf beruht die Entscheidung, hier keinen
       // Cache-Breakpoint zu setzen. Zwei Aufrufe (Retry) werden summiert.
-      merkeTokens(userId, "briefing", r.usage);
+      merkeTokens(userId, "briefing", r.usage, routing.model);
       return r;
     };
 

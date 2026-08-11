@@ -1,0 +1,222 @@
+// Wer beantwortet was: Haiku 4.5 als Standard, Sonnet 5 nur wo es zaehlt.
+//
+// AUSGANGSLAGE (echte Messung aus Produktion, 09.08.): ein einziger
+// Wortwechsel kostete auf Sonnet 5 rund 0.076 $ — 4'951 frische, 26'866
+// gelesene und 13'433 geschriebene Input-Tokens plus 670 Output ueber zwei
+// Aufrufe. Bei 20 Nachrichten am Tag waeren das ueber 45 $ im Monat.
+//
+// DREI HEBEL, in der Reihenfolge ihrer Wirkung:
+//   1. Modell   — Haiku kostet ein Drittel von Sonnet (regulaer), die Haelfte
+//                 des Einfuehrungspreises.
+//   2. Cache    — ein Treffer kostet 10 % des Inputs. Siehe die Warnung unten
+//                 zur Mindestgroesse, die auf Haiku ANDERS ist.
+//   3. Batch    — halber Preis, aber asynchron: nur fuer Plaene.
+
+import type Anthropic from "@anthropic-ai/sdk";
+import { COACH_CHAT_MODEL, COACH_MAX_TOKENS } from "./coach";
+import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
+
+export const HAIKU = "claude-haiku-4-5";
+export const SONNET = "claude-sonnet-5";
+
+/**
+ * ⚠️ MINDESTGROESSE DES GECACHTEN PREFIX — auf Haiku 4.5 ANDERS ALS AUF SONNET.
+ *
+ * Sonnet 5 cached ab 1'024 Tokens, Haiku 4.5 erst ab **4'096**. Das ist die
+ * gefaehrlichste Zahl in diesem Umbau: liegt der Prefix darunter, wird
+ * NICHT gecacht — ohne Fehler, ohne Warnung, `cache_creation_input_tokens`
+ * bleibt schlicht 0. Jede Nachricht zahlt dann den vollen Input-Preis, und
+ * von aussen sieht alles normal aus.
+ *
+ * NACHGEMESSEN (echter Kontext aus Produktion, 11.08.): System-Prompt 2'481 +
+ * Athletenkontext 3'633 + Werkzeuge 6'274 (ohne Nachladen) bzw. 6'364 (mit)
+ * ergeben 12'388 bzw. 12'478 Tokens. BEIDE Varianten liegen also weit ueber
+ * der Grenze — die Grenze ist hier real kein Problem.
+ *
+ * Das korrigiert eine erste, falsche Annahme in diesem Modul: ich hatte
+ * geschrieben, `defer_loading` muesse auf Haiku auch deshalb aus, weil der
+ * Prefix sonst unter 4'096 faellt. Das stimmt nicht (siehe Messung oben);
+ * die Zahl aus Session 39 galt fuer einen deutlich kleineren Kontext. Der
+ * einzige tragende Grund ist der zweite in `werkzeugeNachladenAufHaiku`.
+ *
+ * Der Wert bleibt trotzdem hier: sobald jemand den Kontext weiter kuerzt
+ * (das war zwei Sessions lang das erklaerte Ziel), wird die Grenze wieder
+ * relevant — und dann faellt der Cache lautlos aus.
+ */
+export const HAIKU_CACHE_MINIMUM_TOKENS = 4096;
+
+/**
+ * Denk-Budget fuer Haiku.
+ *
+ * Haiku 4.5 ist ein Modell VOR der adaptiven Umstellung: es braucht
+ * `thinking: {type: "enabled", budget_tokens: N}` — `output_config.effort`
+ * wird von diesem Modell mit einem Fehler abgelehnt. Das ist der haeufigste
+ * Stolperstein beim Wechsel von Sonnet 5 herunter.
+ *
+ * WARUM UEBERHAUPT DENKEN LASSEN: ausdrueklicher Wunsch — der Abstand zu
+ * Sonnet soll klein bleiben. Denk-Tokens zaehlen als OUTPUT (5 $/Mio.), also
+ * ist das der teuerste Posten pro Nachricht. `budget_tokens` ist aber eine
+ * OBERGRENZE, kein Fixverbrauch: eine kurze Rueckfrage denkt kaum, eine
+ * Planfrage schoepft aus. Der Wert unten ist die Grenze fuer den schwierigen
+ * Fall, nicht der Normalverbrauch.
+ */
+export const HAIKU_THINKING_TOKENS = Number(process.env.COACH_HAIKU_THINKING || "2048");
+/** Anthropics Untergrenze fuer `budget_tokens`. Darunter lehnt die API ab. */
+const THINKING_MINIMUM = 1024;
+
+export type Aufgabe =
+  /** Normale Chat-Nachricht (Text). */
+  | "chat"
+  /** Chat-Nachricht mit Bild — Bildverstehen ist der Fall, wo Haiku spuerbar abfaellt. */
+  | "chat-bild"
+  /** Vollstaendige Plan-Neuerstellung. */
+  | "plan"
+  /** Proaktive Nachricht (Morgengruss, Post-Workout, Naehrstoff). */
+  | "proaktiv"
+  /** Interne Umformung ohne Nutzertext (Uhr-Schritte, Naehrwertziele). */
+  | "intern";
+
+export type Routing = {
+  model: string;
+  maxTokens: number;
+  /**
+   * Fertiges `thinking`-Feld fuer den Request — die Form unterscheidet sich
+   * je Modell und ist genau die Stelle, an der ein Copy-Paste zwischen
+   * Haiku und Sonnet einen 400er erzeugt.
+   */
+  thinking: Anthropic.MessageCreateParams["thinking"];
+  /** Werkzeug-Definitionen nachladen (`defer_loading`)? Siehe Kommentar oben. */
+  werkzeugeNachladen: boolean;
+  /** Ueber die Batch API schicken (halber Preis, dafuer asynchron)? */
+  batch: boolean;
+  /** Kurze Begruendung fuer /admin und die Diagnose-Spur. */
+  grund: string;
+};
+
+function haikuThinking(budgetTokens: number): Anthropic.MessageCreateParams["thinking"] {
+  if (budgetTokens < THINKING_MINIMUM) return { type: "disabled" };
+  return { type: "enabled", budget_tokens: budgetTokens };
+}
+
+/**
+ * Welches Modell, welche Grenzen.
+ *
+ * `budget` darf fehlen (z.B. interne Aufrufe ohne Athletenbezug) — dann gilt
+ * keine Drosselung.
+ */
+export function route(aufgabe: Aufgabe, budget?: BudgetLage): Routing {
+  // Eine ausdrueckliche Umgebungsvariable gewinnt immer: sie ist der
+  // Notausgang, wenn Haiku im echten Betrieb doch nicht reicht.
+  const erzwungen = process.env.COACH_CHAT_MODEL;
+
+  const sonnetErlaubt = !budget?.sonnetGesperrt;
+  const gedrosselt = Boolean(budget?.kurzfassen);
+
+  if (aufgabe === "plan") {
+    // Plaene laufen ueber die Batch API (halber Preis) und sind der eine
+    // Fall, wo Sonnet den Aufpreis wert ist: ein schlechter 14-Tage-Plan
+    // kostet den Athleten zwei Wochen, eine schlechte Chat-Antwort eine Zeile.
+    const model = sonnetErlaubt ? SONNET : HAIKU;
+    return {
+      model,
+      maxTokens: 16000,
+      thinking: model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
+      werkzeugeNachladen: false,
+      batch: true,
+      grund: sonnetErlaubt ? "Plan: Sonnet ueber Batch (halber Preis)" : "Plan: Budget ueber 80 % — vereinfachte Version auf Haiku",
+    };
+  }
+
+  if (aufgabe === "chat-bild" && sonnetErlaubt) {
+    return {
+      model: SONNET,
+      maxTokens: gedrosselt ? 1500 : COACH_MAX_TOKENS,
+      thinking: { type: "adaptive" },
+      werkzeugeNachladen: false,
+      batch: false,
+      grund: "Bild im Chat: Sonnet (Bildverstehen)",
+    };
+  }
+
+  if (aufgabe === "proaktiv") {
+    // Proaktive Nachrichten sind das Aushaengeschild (Session 33: "noch nie
+    // eine gute Morgen-Nachricht bekommen") — aber sie sind auch selten.
+    // Sonnet bleibt hier, solange das Budget es hergibt.
+    const model = sonnetErlaubt ? SONNET : HAIKU;
+    return {
+      model,
+      maxTokens: gedrosselt ? 1200 : 4000,
+      thinking: model === HAIKU ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
+      werkzeugeNachladen: false,
+      batch: false,
+      grund: sonnetErlaubt ? "Proaktiv: Sonnet" : "Proaktiv: Budget ueber 80 % — Haiku",
+    };
+  }
+
+  if (aufgabe === "intern") {
+    return {
+      model: HAIKU,
+      maxTokens: 2000,
+      // Reine Umformung nach festem Schema — Denken bringt hier nichts und
+      // wuerde nur das knappe max_tokens auffressen.
+      thinking: { type: "disabled" },
+      werkzeugeNachladen: false,
+      batch: false,
+      grund: "Interne Umformung: Haiku ohne Denken",
+    };
+  }
+
+  // Normaler Chat.
+  const model = erzwungen || HAIKU;
+  const istHaiku = model === HAIKU;
+  const maxTokens = gedrosselt && istHaiku ? HAIKU_MAX_TOKENS_GEDROSSELT : COACH_MAX_TOKENS;
+  // Das Denk-Budget muss echt kleiner als max_tokens sein, sonst lehnt die
+  // API ab. Bei gedrosselten 400 Tokens bleibt fuer Denken nichts uebrig —
+  // dann laeuft der Chat bewusst ohne.
+  const denkBudget = Math.min(HAIKU_THINKING_TOKENS, Math.floor(maxTokens / 2));
+  return {
+    model,
+    maxTokens,
+    thinking: istHaiku ? haikuThinking(denkBudget) : { type: "adaptive" },
+    // Siehe HAIKU_CACHE_MINIMUM_TOKENS: auf Haiku waere der Prefix mit
+    // Nachladen zu klein zum Cachen.
+    werkzeugeNachladen: istHaiku ? false : true,
+    batch: false,
+    grund: gedrosselt
+      ? `Chat: ${model}, gedrosselt (Budget ueber 60 %)`
+      : `Chat: ${model}`,
+  };
+}
+
+/**
+ * Auf Haiku duerfen die Werkzeug-Definitionen NICHT nachgeladen werden.
+ *
+ * Der Grund ist die ABRECHNUNG, nicht der Cache: Tool-Search laeuft
+ * serverseitig — Anthropic sucht, expandiert die Definitionen und befragt das
+ * Modell erneut. Das ist eine ZWEITE Inferenz, auch wenn es aus einem
+ * einzigen SDK-Aufruf entsteht (belegt in Session 39 an einer echten
+ * Rechnung: drei Abrechnungszeilen fuer eine Frage, zwei davon mit derselben
+ * Request-ID). Zusammen mit einer Werkzeug-Runde waeren das drei Aufrufe pro
+ * Nachricht — und damit ueber dem hier geltenden Deckel von zwei.
+ *
+ * Nicht der Grund: die Cache-Mindestgroesse. Gemessen liegt der Prefix mit
+ * Nachladen bei 12'478 Tokens, also weit ueber Haikus 4'096 — siehe den
+ * korrigierten Kommentar bei HAIKU_CACHE_MINIMUM_TOKENS.
+ *
+ * Der Preis dieser Entscheidung ist ehrlich zu nennen: alle 13 Definitionen
+ * gehen bei jeder Nachricht mit (6'274 Tokens). Ueber den Cache kostet das
+ * 0.0006 $ pro Aufruf — deutlich weniger als eine zusaetzliche Inferenz.
+ */
+export function werkzeugeNachladenAufHaiku(): boolean {
+  return false;
+}
+
+/** Nur fuer die Anzeige: kurzer Modellname. */
+export function modellKurz(model: string): string {
+  if (model.includes("haiku")) return "Haiku 4.5";
+  if (model.includes("sonnet")) return "Sonnet 5";
+  if (model.includes("opus")) return "Opus";
+  return model;
+}
+
+export { COACH_CHAT_MODEL };

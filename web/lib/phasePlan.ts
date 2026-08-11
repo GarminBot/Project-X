@@ -160,6 +160,102 @@ const RESERVE_NACH_AUFRUF_MS = 9_000;
  */
 const MIN_FRIST_MS = 15_000;
 
+/**
+ * Baut den Request-Koerper der Plan-Erstellung — EINMAL, fuer beide Wege.
+ *
+ * Der Direktaufruf (unten) und der Batch-Weg (lib/planBatch.ts) muessen
+ * denselben Prompt, dasselbe Schema und dieselben Cache-Breakpoints benutzen.
+ * Zwei Kopien waeren zwei Prompts, die auseinanderlaufen — und der gecachte
+ * Prefix ist ein BYTE-Vergleich: schon ein Leerzeichen Unterschied macht den
+ * gemeinsamen Cache-Eintrag wertlos.
+ */
+export function bauePlanRequest(
+  athleteContext: string,
+  todayIso: string,
+  model = "claude-sonnet-5",
+): Anthropic.MessageCreateParamsNonStreaming {
+  return {
+    model,
+    max_tokens: 16000,
+    // DIE eigentliche Zeitbremse, erst durch die Doku gefunden: bei Sonnet 5
+    // laeuft ein Request OHNE thinking-Feld adaptiv DENKEND (bei Sonnet 4.6
+    // lief er ohne). Wir haben hier nie ein thinking-Feld gesetzt — der
+    // Aufruf hat also die ganze Zeit gedacht, und Denk-Tokens zaehlen sowohl
+    // gegen max_tokens als auch gegen die Wanduhr. Deshalb brachte das
+    // Halbieren des JSON (Uhr-Schritte raus) nur einen Bruchteil der
+    // erhofften Zeitersparnis: der Denk-Anteil blieb unangetastet.
+    //
+    // Fuer DIESE Aufgabe ist Denken verzichtbar: die fachlichen Regeln stehen
+    // vollstaendig und explizit im System-Prompt (Referenzdokument plus
+    // Regelliste), das Ausgabeformat erzwingt das Schema. Es ist Anwenden und
+    // Umformen, kein offenes Problemloesen.
+    //
+    // Falls die Planqualitaet darunter sichtbar leidet: NICHT einfach wieder
+    // entfernen, sondern thinking anlassen und stattdessen
+    // output_config.effort auf "low" oder "medium" setzen (Standard ist
+    // "high") — das begrenzt die Denktiefe, statt sie ganz zu streichen.
+    thinking: { type: "disabled" },
+    // ZWEI Bloecke statt eines Strings, damit der grosse, fuer ALLE
+    // Athleten und alle Aufrufe identische Teil gecacht werden kann. Vorher
+    // gab es hier gar kein Caching: rund 36'000 Input-Tokens wurden bei
+    // JEDEM Versuch komplett neu verarbeitet und voll abgerechnet, davon
+    // allein ~13'300 fuer das Referenzdokument.
+    system: [
+      {
+        type: "text",
+        // Das VOLLE Referenzdokument, nicht nur die Kurzfassung: die
+        // Planerstellung laeuft selten, hier zaehlt Vollstaendigkeit mehr
+        // als der Preis. Vorher plante das Modell aus einer ~15-zeiligen
+        // Zusammenfassung plus eigenem Weltwissen — genau deshalb passte
+        // der Plan nicht zum Dokument des Athleten.
+        text:
+          `Du bist ein erfahrener Trainingscoach und erstellst datierte Trainingsplaene.
+
+Verbindliche fachliche Grundlage — halte dich daran, das ist das Trainingskonzept dieses Athleten:
+<trainingswissenschaft>
+${fullFrameworkDoc()}
+</trainingswissenschaft>
+
+Regeln:
+- Setze die Periodisierung, die Sport-Cocktails der Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemaess, sondern mit den dortigen Umfaengen, Intensitaeten und Verhaeltnissen.
+- Nennt der Kontext feste, wiederkehrende Termine (z.B. "Dienstag und Donnerstag Vereinstraining") oder explizite Anweisungen, uebernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.
+- WOCHENSKELETT (R-35): Steht im Kontext ein Block "## Wochenskelett", ist das eine DAUERHAFTE Vereinbarung mit dem Athleten — pruefe ihn ZUERST, bevor du die Struktur ableitest, und zwar fuer JEDE Woche des Plans, auch die zweite. Die Rollen dort sagen, WAS der Tag traegt, nicht wie hart: "schluessel" fuellst du je nach Zykluswoche mit HIT (Blockwoche) oder Schwelle (LIT-Woche), "grundlage" mit einer lockeren Einheit, "athletik" mit Kraft, "ruhe" bleibt frei, "fix" ist ein fremder Termin und wird nie verschoben. Nicht genannte Wochentage entscheidest du frei. Musst du wegen Wettkampf, Taper, Trainingslager, Testwoche oder Ueberlastung davon abweichen, ist das erlaubt — schreib den Grund dann in das "detail" des betroffenen Tages, damit der Athlet die Abweichung nicht fuer einen Fehler haelt.
+- UEBERNOMMENER FREMDPLAN: Steht im Gedaechtnis, dass der Athlet nach einem mitgebrachten Plan (anderer Coach/App) trainiert, fuehre GENAU DIESEN weiter — gleiche Struktur, gleiche Einheiten, dort ansetzen, wo er steht. Aenderungen nur schrittweise und klein (hoechstens eine spuerbare Anpassung pro Woche, mit Grund), nie ein kompletter Umbau von einem Tag auf den anderen.
+- HYBRID: Nennt der Athlet mehrere Sportarten (z.B. Laufen + Rad), mische die Einheiten sinnvoll ueber die Woche — die Hauptsportart traegt die Schluesseleinheiten, die weiteren ersetzen vor allem lockere Umfaenge (weniger Aufprall-Last, gleiche aerobe Wirkung).
+- WOCHENBUDGET: Steht im Kontext ein Wochenbudget in Stunden, halte die Summe der Einheiten daran (leicht darunter ist ok, deutlich darueber nie). Steht dort "offen — du bestimmst", waehle das Volumen selbst aus Level, Verlauf und Ziel und steigere es nach den Progressionsregeln.
+- Beruecksichtige die aktuelle Readiness/Erholung, letzte Trainings und anstehende Wettkaempfe (Taper!) — nicht nur generische Prinzipien.
+- Steht im Kontext eine Ueberlastungs-Pruefung mit dem Ergebnis REDUZIEREN, setzt du die dort genannte Massnahme im Plan tatsaechlich um.
+- Beschreibt der Kontext nur Prinzipien oder Phasen, leite daraus konkrete Tageseinheiten ab.
+- Bleib nah am Kontext — erfinde nichts, was ihm klar widerspricht.
+- Bestimme selbst, in welcher Trainingsphase/welchem Block der Athlet gerade steht (currentPhase) — anhand von Trainingslast/Form (TSB), den letzten Bloecken, Zielen und Wettkampf-Naehe, NICHT anhand einer starren 4-Wochen-Rotation. label kurz (z.B. 'Regenerationswoche', 'Grundlagenblock'), focus 1-2 Saetze warum.
+- Skizziere in macroOutlook grob (nur Label + Fokus, keine Tagesdetails) die 3 Wochen danach.
+- FUELING (13.4): Bei JEDER geplanten Einheit ueber 90 Minuten gehoert der konkrete Fueling-Zeitpunkt mit ins detail — Beginn der Kohlenhydratzufuhr nach 45-60 Minuten, DANN alle 15-20 Minuten eine kleine Portion. Zu spaet anzufangen ist der haeufigste Fehler. Liegt ein intensiver Abschnitt in der langen Einheit, kommt die Zufuhr VOR diesen Abschnitt, nicht waehrenddessen.
+- TRITTFREQUENZ (2.1): Bei lockeren Grundlageneinheiten gehoert die Zielkadenz ins detail — Rad/MTB 85-95 U/min, Laufen 170-180 Schritte/min gesamt. Eine niedrige Kadenz bei gleicher Leistung verlagert die Belastung auf die Muskulatur statt auf das Herz-Kreislauf-System und widerspricht damit genau dem Ziel einer Z1/Z2-Einheit.
+- ZWEI EINHEITEN AM SELBEN TAG (Abschnitt 8.4) sind erlaubt, aber die AUSNAHME: dann zwei Eintraege mit demselben date, einer mit slot "am" und einer mit slot "pm". Nur wenn es fachlich etwas bringt (hohes Wochenvolumen, Trainingslager, Ausdauer + Athletik am selben Tag) — nicht als Standard. Regeln, die dabei gelten: mind. 6-8 h Abstand (ein AM/PM-Split erfuellt das von selbst); ist eine der beiden die Prioritaets-Einheit der Woche (Schwelle oder HIT), gehoert sie ZUERST am Tag — vorermuedete Beine durch vorheriges Krafttraining verschlechtern die Qualitaet der intensiven Einheit nachweislich; Standardmuster sonst Ausdauer morgens, Athletik abends; erwaehne im detail der Abendeinheit die vollstaendige Mahlzeit mit Kohlenhydraten UND Protein dazwischen. Fuer EINSTEIGER planst du NIE zwei Einheiten an einem Tag.
+- sessionTyp: setze ihn fuer JEDE Einheit ehrlich — er entscheidet spaeter, wie stark sie bei schlechten Erholungswerten zurueckgenommen werden darf. Eine als z1z2 deklarierte Einheit bleibt fast immer unangetastet; deklarierst du eine harte Einheit faelschlich als z1z2, faellt der Schutz weg. Ein fest verankerter externer Termin ist "fix", nicht "z1z2".
+- watchEligible: Regelfall true fuer JEDE selbst geplante Einheit, unabhaengig von der Trainingsart — waehle watchSport passend (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining) sind false. Die Schrittfolge fuer die Uhr erzeugst du hier NICHT — sie entsteht spaeter aus deinem 'detail'-Text. Schreib 'detail' deshalb so, dass die Struktur daraus eindeutig hervorgeht (Aufwaermen, Hauptteil mit Wiederholungen und Pausen, Auslaufen — mit Dauern oder Distanzen).`,
+        cache_control: { type: "ephemeral" },
+      },
+      {
+        type: "text",
+        text:
+          `Erstelle aus dem Athletenkontext einen datierten Plan fuer 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht MINDESTENS einen Eintrag. Zwei Eintraege pro Tag nur bei einem echten AM/PM-Split, siehe die Regel dazu.
+
+WICHTIG, ZWEI DETAILGRADE:
+- Tage 1-7 (ab ${todayIso}): GENAU. Vollstaendiges 'detail' mit Umfang, Intensitaet und Struktur.
+- Tage 8-14: NUR GROB. 'detail' hoechstens ein kurzer Satz (Art und ungefaehrer Umfang, z.B. "Longrun, ca. 100 Min locker"). Diese Tage werden dem Athleten ausdruecklich als grobe Vorschau angezeigt und ohnehin neu geplant, bevor sie dran sind — ausfuehrliche Beschreibungen dafuer sind verschwendet.`,
+      },
+    ],
+    output_config: { format: { type: "json_schema", schema: PLAN_SCHEMA } },
+    messages: [
+      {
+        role: "user",
+        content: `<athleten_kontext>\n${athleteContext}\n</athleten_kontext>\n\nErstelle den 14-Tage-Plan.`,
+      },
+    ],
+  };
+}
+
 export async function generatePlanFromKnowledge(
   athleteContext: string,
   todayIso: string,
@@ -210,84 +306,7 @@ export async function generatePlanFromKnowledge(
     // genau diesen Aufruf.
     const stream = client.messages.stream(
       {
-      model: "claude-sonnet-5",
-      max_tokens: 16000,
-      // DIE eigentliche Zeitbremse, erst durch die Doku gefunden: bei Sonnet 5
-      // laeuft ein Request OHNE thinking-Feld adaptiv DENKEND (bei Sonnet 4.6
-      // lief er ohne). Wir haben hier nie ein thinking-Feld gesetzt — der
-      // Aufruf hat also die ganze Zeit gedacht, und Denk-Tokens zaehlen sowohl
-      // gegen max_tokens als auch gegen die Wanduhr. Deshalb brachte das
-      // Halbieren des JSON (Uhr-Schritte raus) nur einen Bruchteil der
-      // erhofften Zeitersparnis: der Denk-Anteil blieb unangetastet.
-      //
-      // Fuer DIESE Aufgabe ist Denken verzichtbar: die fachlichen Regeln stehen
-      // vollstaendig und explizit im System-Prompt (Referenzdokument plus
-      // Regelliste), das Ausgabeformat erzwingt das Schema. Es ist Anwenden und
-      // Umformen, kein offenes Problemloesen.
-      //
-      // Falls die Planqualitaet darunter sichtbar leidet: NICHT einfach wieder
-      // entfernen, sondern thinking anlassen und stattdessen
-      // output_config.effort auf "low" oder "medium" setzen (Standard ist
-      // "high") — das begrenzt die Denktiefe, statt sie ganz zu streichen.
-      thinking: { type: "disabled" },
-      // ZWEI Bloecke statt eines Strings, damit der grosse, fuer ALLE
-      // Athleten und alle Aufrufe identische Teil gecacht werden kann. Vorher
-      // gab es hier gar kein Caching: rund 36'000 Input-Tokens wurden bei
-      // JEDEM Versuch komplett neu verarbeitet und voll abgerechnet, davon
-      // allein ~13'300 fuer das Referenzdokument.
-      system: [
-        {
-          type: "text",
-          // Das VOLLE Referenzdokument, nicht nur die Kurzfassung: die
-          // Planerstellung laeuft selten, hier zaehlt Vollstaendigkeit mehr
-          // als der Preis. Vorher plante das Modell aus einer ~15-zeiligen
-          // Zusammenfassung plus eigenem Weltwissen — genau deshalb passte
-          // der Plan nicht zum Dokument des Athleten.
-          text:
-            `Du bist ein erfahrener Trainingscoach und erstellst datierte Trainingsplaene.
-
-Verbindliche fachliche Grundlage — halte dich daran, das ist das Trainingskonzept dieses Athleten:
-<trainingswissenschaft>
-${fullFrameworkDoc()}
-</trainingswissenschaft>
-
-Regeln:
-- Setze die Periodisierung, die Sport-Cocktails der Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemaess, sondern mit den dortigen Umfaengen, Intensitaeten und Verhaeltnissen.
-- Nennt der Kontext feste, wiederkehrende Termine (z.B. "Dienstag und Donnerstag Vereinstraining") oder explizite Anweisungen, uebernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.
-- WOCHENSKELETT (R-35): Steht im Kontext ein Block "## Wochenskelett", ist das eine DAUERHAFTE Vereinbarung mit dem Athleten — pruefe ihn ZUERST, bevor du die Struktur ableitest, und zwar fuer JEDE Woche des Plans, auch die zweite. Die Rollen dort sagen, WAS der Tag traegt, nicht wie hart: "schluessel" fuellst du je nach Zykluswoche mit HIT (Blockwoche) oder Schwelle (LIT-Woche), "grundlage" mit einer lockeren Einheit, "athletik" mit Kraft, "ruhe" bleibt frei, "fix" ist ein fremder Termin und wird nie verschoben. Nicht genannte Wochentage entscheidest du frei. Musst du wegen Wettkampf, Taper, Trainingslager, Testwoche oder Ueberlastung davon abweichen, ist das erlaubt — schreib den Grund dann in das "detail" des betroffenen Tages, damit der Athlet die Abweichung nicht fuer einen Fehler haelt.
-- UEBERNOMMENER FREMDPLAN: Steht im Gedaechtnis, dass der Athlet nach einem mitgebrachten Plan (anderer Coach/App) trainiert, fuehre GENAU DIESEN weiter — gleiche Struktur, gleiche Einheiten, dort ansetzen, wo er steht. Aenderungen nur schrittweise und klein (hoechstens eine spuerbare Anpassung pro Woche, mit Grund), nie ein kompletter Umbau von einem Tag auf den anderen.
-- HYBRID: Nennt der Athlet mehrere Sportarten (z.B. Laufen + Rad), mische die Einheiten sinnvoll ueber die Woche — die Hauptsportart traegt die Schluesseleinheiten, die weiteren ersetzen vor allem lockere Umfaenge (weniger Aufprall-Last, gleiche aerobe Wirkung).
-- WOCHENBUDGET: Steht im Kontext ein Wochenbudget in Stunden, halte die Summe der Einheiten daran (leicht darunter ist ok, deutlich darueber nie). Steht dort "offen — du bestimmst", waehle das Volumen selbst aus Level, Verlauf und Ziel und steigere es nach den Progressionsregeln.
-- Beruecksichtige die aktuelle Readiness/Erholung, letzte Trainings und anstehende Wettkaempfe (Taper!) — nicht nur generische Prinzipien.
-- Steht im Kontext eine Ueberlastungs-Pruefung mit dem Ergebnis REDUZIEREN, setzt du die dort genannte Massnahme im Plan tatsaechlich um.
-- Beschreibt der Kontext nur Prinzipien oder Phasen, leite daraus konkrete Tageseinheiten ab.
-- Bleib nah am Kontext — erfinde nichts, was ihm klar widerspricht.
-- Bestimme selbst, in welcher Trainingsphase/welchem Block der Athlet gerade steht (currentPhase) — anhand von Trainingslast/Form (TSB), den letzten Bloecken, Zielen und Wettkampf-Naehe, NICHT anhand einer starren 4-Wochen-Rotation. label kurz (z.B. 'Regenerationswoche', 'Grundlagenblock'), focus 1-2 Saetze warum.
-- Skizziere in macroOutlook grob (nur Label + Fokus, keine Tagesdetails) die 3 Wochen danach.
-- FUELING (13.4): Bei JEDER geplanten Einheit ueber 90 Minuten gehoert der konkrete Fueling-Zeitpunkt mit ins detail — Beginn der Kohlenhydratzufuhr nach 45-60 Minuten, DANN alle 15-20 Minuten eine kleine Portion. Zu spaet anzufangen ist der haeufigste Fehler. Liegt ein intensiver Abschnitt in der langen Einheit, kommt die Zufuhr VOR diesen Abschnitt, nicht waehrenddessen.
-- TRITTFREQUENZ (2.1): Bei lockeren Grundlageneinheiten gehoert die Zielkadenz ins detail — Rad/MTB 85-95 U/min, Laufen 170-180 Schritte/min gesamt. Eine niedrige Kadenz bei gleicher Leistung verlagert die Belastung auf die Muskulatur statt auf das Herz-Kreislauf-System und widerspricht damit genau dem Ziel einer Z1/Z2-Einheit.
-- ZWEI EINHEITEN AM SELBEN TAG (Abschnitt 8.4) sind erlaubt, aber die AUSNAHME: dann zwei Eintraege mit demselben date, einer mit slot "am" und einer mit slot "pm". Nur wenn es fachlich etwas bringt (hohes Wochenvolumen, Trainingslager, Ausdauer + Athletik am selben Tag) — nicht als Standard. Regeln, die dabei gelten: mind. 6-8 h Abstand (ein AM/PM-Split erfuellt das von selbst); ist eine der beiden die Prioritaets-Einheit der Woche (Schwelle oder HIT), gehoert sie ZUERST am Tag — vorermuedete Beine durch vorheriges Krafttraining verschlechtern die Qualitaet der intensiven Einheit nachweislich; Standardmuster sonst Ausdauer morgens, Athletik abends; erwaehne im detail der Abendeinheit die vollstaendige Mahlzeit mit Kohlenhydraten UND Protein dazwischen. Fuer EINSTEIGER planst du NIE zwei Einheiten an einem Tag.
-- sessionTyp: setze ihn fuer JEDE Einheit ehrlich — er entscheidet spaeter, wie stark sie bei schlechten Erholungswerten zurueckgenommen werden darf. Eine als z1z2 deklarierte Einheit bleibt fast immer unangetastet; deklarierst du eine harte Einheit faelschlich als z1z2, faellt der Schutz weg. Ein fest verankerter externer Termin ist "fix", nicht "z1z2".
-- watchEligible: Regelfall true fuer JEDE selbst geplante Einheit, unabhaengig von der Trainingsart — waehle watchSport passend (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining) sind false. Die Schrittfolge fuer die Uhr erzeugst du hier NICHT — sie entsteht spaeter aus deinem 'detail'-Text. Schreib 'detail' deshalb so, dass die Struktur daraus eindeutig hervorgeht (Aufwaermen, Hauptteil mit Wiederholungen und Pausen, Auslaufen — mit Dauern oder Distanzen).`,
-          cache_control: { type: "ephemeral" },
-        },
-        {
-          type: "text",
-          text:
-            `Erstelle aus dem Athletenkontext einen datierten Plan fuer 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht MINDESTENS einen Eintrag. Zwei Eintraege pro Tag nur bei einem echten AM/PM-Split, siehe die Regel dazu.
-
-WICHTIG, ZWEI DETAILGRADE:
-- Tage 1-7 (ab ${todayIso}): GENAU. Vollstaendiges 'detail' mit Umfang, Intensitaet und Struktur.
-- Tage 8-14: NUR GROB. 'detail' hoechstens ein kurzer Satz (Art und ungefaehrer Umfang, z.B. "Longrun, ca. 100 Min locker"). Diese Tage werden dem Athleten ausdruecklich als grobe Vorschau angezeigt und ohnehin neu geplant, bevor sie dran sind — ausfuehrliche Beschreibungen dafuer sind verschwendet.`,
-        },
-      ],
-      output_config: { format: { type: "json_schema", schema: PLAN_SCHEMA } },
-      messages: [
-        {
-          role: "user",
-          content: `<athleten_kontext>\n${athleteContext}\n</athleten_kontext>\n\nErstelle den 14-Tage-Plan.`,
-        },
-      ],
+      ...bauePlanRequest(athleteContext, todayIso),
       },
       // Eigene Frist statt Vercels hartem Beil: laeuft sie ab, bekommen wir
       // einen fangbaren Fehler und koennen ihn auf /plan anzeigen.
