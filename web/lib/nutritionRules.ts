@@ -107,6 +107,19 @@ export type ErnaehrungsEingabe = {
   mahlzeitenHeute: { protein: number }[];
   /** Tagesziel Protein in g, falls der Coach eines abgeleitet hat. */
   proteinZielG?: number | null;
+  /**
+   * Tagesziel Kohlenhydrate in g — seit 6.5 gegen den gerechneten Bedarf
+   * geprueft (lib/tdee.ts pruefeKonsistenz).
+   *
+   * WARUM DAS HIER GEBRAUCHT WIRD: 6.5 sagt ausdruecklich, die g/kg-Werte aus
+   * 13/14 duerften "nicht unabhaengig von dieser TDEE-Berechnung ausgegeben
+   * werden". Genau das passierte hier: PERI_G_PRO_KG wurde mit dem Gewicht
+   * multipliziert und als Menge ausgegeben, ohne dass irgendwo geprueft wurde,
+   * ob der Tag diese Menge ueberhaupt hergibt. An einem lockeren Doppeltag
+   * standen damit 1.0-1.2 g/kg Kohlenhydrate SOFORT nach der ersten Einheit im
+   * Kontext — eine Menge, die fuer einen hochvolumigen Tag gedacht ist.
+   */
+  kohlenhydratZielG?: number | null;
   /** Koerpergewicht in kg, falls bekannt. */
   gewichtKg?: number | null;
   naechsterWettkampf?: { name: string; tageHin: number; priority: string } | null;
@@ -160,6 +173,58 @@ function spanne(a: number, b: number, einheit: string): string {
  * Gibt in den allermeisten Faellen eine leere Liste zurueck. Das ist Absicht:
  * ein Hinweis, der jeden Tag kommt, ist kein Hinweis mehr.
  */
+/**
+ * Anteil des TAGES-Kohlenhydratbudgets, den eine einzelne Peri-Workout-Portion
+ * hoechstens beanspruchen darf.
+ *
+ * 14.1 nennt 1.0-1.2 g/kg fuer die Wiederauffuellung zwischen zwei Einheiten.
+ * Das ist ein Richtwert fuer einen hochvolumigen Tag — bei 70 kg sind es 70-84
+ * g. Steht der Tagesbedarf bei 250 g (lockerer Doppeltag), waeren das bereits
+ * ein Drittel des Tages in EINER Portion direkt nach der ersten Einheit; bei
+ * 180 g fast die Haelfte. Genau davor warnt 6.5: die g/kg-Werte aus 13/14
+ * duerfen nicht unabhaengig vom gerechneten Bedarf ausgegeben werden.
+ *
+ * Ein Drittel ist bewusst grosszuegig — die Portion SOLL die groesste des Tages
+ * sein. Sie soll ihn nur nicht sprengen.
+ */
+const PERI_MAX_ANTEIL_TAG = 1 / 3;
+
+/**
+ * Die Peri-Workout-Kohlenhydrate, gedeckelt am tatsaechlichen Tagesbedarf.
+ *
+ * Ohne Tagesziel bleibt es beim reinen g/kg-Richtwert — dann ist er das Beste,
+ * was vorliegt, und wird unveraendert ausgegeben.
+ */
+function periKohlenhydrate(
+  kg: number | null,
+  tagesZielG: number | null,
+): { text: string; gedeckelt: boolean; begruendung: string } {
+  if (!kg) {
+    return {
+      text: spanne(PERI_G_PRO_KG.kohlenhydrate.min, PERI_G_PRO_KG.kohlenhydrate.max, "g/kg Kohlenhydrate"),
+      gedeckelt: false,
+      begruendung: "",
+    };
+  }
+  const min = Math.round(PERI_G_PRO_KG.kohlenhydrate.min * kg);
+  const max = Math.round(PERI_G_PRO_KG.kohlenhydrate.max * kg);
+  if (!tagesZielG || tagesZielG <= 0) {
+    return { text: spanne(min, max, "g Kohlenhydrate"), gedeckelt: false, begruendung: "" };
+  }
+  const deckel = Math.round(tagesZielG * PERI_MAX_ANTEIL_TAG);
+  if (max <= deckel) {
+    return { text: spanne(min, max, "g Kohlenhydrate"), gedeckelt: false, begruendung: "" };
+  }
+  // Untergrenze mitziehen, aber nie ueber den Deckel — sonst stuende dort eine
+  // Spanne, deren unteres Ende ueber dem oberen liegt.
+  const neuMin = Math.min(min, deckel);
+  return {
+    text: neuMin === deckel ? `${deckel} g Kohlenhydrate` : spanne(neuMin, deckel, "g Kohlenhydrate"),
+    gedeckelt: true,
+    begruendung: `Der Richtwert aus 14.1 (${min}-${max} g bei ${kg} kg) gilt fuer einen hochvolumigen Tag; gemessen am heutigen Bedarf von ${tagesZielG} g ist das zu viel fuer eine einzelne Portion (6.5).`,
+  };
+}
+
 export function pruefeErnaehrungsregeln(e: ErnaehrungsEingabe): ErnaehrungsHinweis[] {
   const out: ErnaehrungsHinweis[] = [];
   const kg = e.gewichtKg && e.gewichtKg > 25 && e.gewichtKg < 250 ? e.gewichtKg : null;
@@ -171,13 +236,17 @@ export function pruefeErnaehrungsregeln(e: ErnaehrungsEingabe): ErnaehrungsHinwe
   const hatAm = e.heutePlan.some((p) => p.slot === "am");
   const hatPm = e.heutePlan.some((p) => p.slot === "pm");
   if (hatAm && hatPm) {
+    const kh = periKohlenhydrate(kg, e.kohlenhydratZielG ?? null);
     const mengen = kg
-      ? `${spanne(Math.round(PERI_G_PRO_KG.kohlenhydrate.min * kg), Math.round(PERI_G_PRO_KG.kohlenhydrate.max * kg), "g Kohlenhydrate")} und ${spanne(Math.round(PERI_G_PRO_KG.protein.min * kg), Math.round(PERI_G_PRO_KG.protein.max * kg), "g Protein")}`
+      ? `${kh.text} und ${spanne(Math.round(PERI_G_PRO_KG.protein.min * kg), Math.round(PERI_G_PRO_KG.protein.max * kg), "g Protein")}`
       : `${spanne(PERI_G_PRO_KG.kohlenhydrate.min, PERI_G_PRO_KG.kohlenhydrate.max, "g/kg Kohlenhydrate")} und ${spanne(PERI_G_PRO_KG.protein.min, PERI_G_PRO_KG.protein.max, "g/kg Protein")}`;
     out.push({
       regel: "14.1-doppeltag",
       anlass: "Heute stehen zwei Einheiten an (morgens und abends).",
-      leitplanke: `Zwischen den beiden Einheiten ist das Zeitfenster kurz — der Nachschub gehoert direkt nach die erste Einheit, nicht erst am Abend: ${mengen}. Es gibt kein 30-Minuten-Fenster, aber hier zaehlt der Abstand wirklich.`,
+      leitplanke:
+        `Zwischen den beiden Einheiten ist das Zeitfenster kurz — der Nachschub gehoert direkt nach die erste Einheit, nicht erst am Abend: ${mengen}. ` +
+        `Es gibt kein 30-Minuten-Fenster, aber hier zaehlt der Abstand wirklich.` +
+        (kh.gedeckelt ? ` ${kh.begruendung}` : ""),
     });
   }
 

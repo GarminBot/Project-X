@@ -17,6 +17,7 @@ import {
   plannedWorkouts,
   races as racesTable,
   sentNotifications,
+  scheduledMessages,
   users,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
@@ -2683,4 +2684,123 @@ export async function merkeSyncSpur(
 export function leseSyncSpur(meta: Record<string, unknown> | null | undefined): SyncSpur | null {
   const s = meta?.letzterSync as SyncSpur | undefined;
   return s?.at && Array.isArray(s.teile) ? s : null;
+}
+
+// ── Geplante Nachrichten (Coach-Werkzeug schedule_message) ─────────────────
+//
+// Reservierung und Versandbeleg sind GETRENNT, dieselbe Lehre wie bei
+// sent_notifications: ein harter Function-Abbruch nach der Reservierung darf
+// die Nachricht nicht dauerhaft verschlucken.
+
+/** Wie lange eine unbestaetigte Reservierung gilt, bevor sie verfaellt. */
+const GEPLANT_CLAIM_TIMEOUT_MS = 10 * 60 * 1000;
+/** Wie viele offene Nachrichten ein Athlet hoechstens haben darf. */
+export const GEPLANT_MAX_OFFEN = 20;
+
+export type GeplanteNachricht = {
+  id: string;
+  sendAt: Date;
+  text: string;
+  anlass: string | null;
+  sentAt: Date | null;
+};
+
+export async function planeNachricht(
+  userId: string,
+  sendAt: Date,
+  text: string,
+  anlass: string | null,
+): Promise<string> {
+  const [row] = await db
+    .insert(scheduledMessages)
+    .values({ userId, sendAt, text, anlass })
+    .returning({ id: scheduledMessages.id });
+  return row.id;
+}
+
+/** Offene (noch nicht gesendete, nicht zurueckgenommene) Nachrichten. */
+export async function getOffeneNachrichten(userId: string): Promise<GeplanteNachricht[]> {
+  return db
+    .select({
+      id: scheduledMessages.id,
+      sendAt: scheduledMessages.sendAt,
+      text: scheduledMessages.text,
+      anlass: scheduledMessages.anlass,
+      sentAt: scheduledMessages.sentAt,
+    })
+    .from(scheduledMessages)
+    .where(
+      and(
+        eq(scheduledMessages.userId, userId),
+        isNull(scheduledMessages.sentAt),
+        isNull(scheduledMessages.canceledAt),
+      ),
+    )
+    .orderBy(scheduledMessages.sendAt);
+}
+
+/**
+ * Reserviert alle faelligen Nachrichten eines Athleten und gibt sie zurueck.
+ *
+ * Das bedingte UPDATE ist der Kern: laufen Cron und App-Kontakt gleichzeitig,
+ * bekommt die Zeile genau EINER. Eine Reservierung, die es nicht bis zum
+ * Versand geschafft hat, verfaellt nach der Frist und wird uebernommen — eine
+ * bestaetigte (sentAt gesetzt) dagegen nie.
+ */
+export async function reserviereFaelligeNachrichten(userId: string): Promise<GeplanteNachricht[]> {
+  const jetzt = new Date();
+  return db
+    .update(scheduledMessages)
+    .set({ claimedAt: jetzt })
+    .where(
+      and(
+        eq(scheduledMessages.userId, userId),
+        lte(scheduledMessages.sendAt, jetzt),
+        isNull(scheduledMessages.sentAt),
+        isNull(scheduledMessages.canceledAt),
+        or(
+          isNull(scheduledMessages.claimedAt),
+          lt(scheduledMessages.claimedAt, new Date(jetzt.getTime() - GEPLANT_CLAIM_TIMEOUT_MS)),
+        ),
+      ),
+    )
+    .returning({
+      id: scheduledMessages.id,
+      sendAt: scheduledMessages.sendAt,
+      text: scheduledMessages.text,
+      anlass: scheduledMessages.anlass,
+      sentAt: scheduledMessages.sentAt,
+    });
+}
+
+/** Bestaetigt: die Nachricht ist wirklich raus. */
+export async function bestaetigeNachricht(id: string): Promise<void> {
+  await db.update(scheduledMessages).set({ sentAt: new Date() }).where(eq(scheduledMessages.id, id));
+}
+
+/**
+ * Gibt eine Reservierung sofort zurueck, wenn die Zustellung scheiterte.
+ *
+ * Ohne das wartet der naechste Lauf unnoetig die volle Frist ab — bei einem
+ * kurzen Netzaussetzer waere die Erinnerung damit zehn Minuten zu spaet.
+ */
+export async function gibNachrichtFrei(id: string): Promise<void> {
+  await db.update(scheduledMessages).set({ claimedAt: null }).where(eq(scheduledMessages.id, id));
+}
+
+/** Nimmt eine geplante Nachricht zurueck. Gibt zurueck, ob es eine gab. */
+export async function storniereNachricht(userId: string, id: string): Promise<boolean> {
+  const rows = await db
+    .update(scheduledMessages)
+    .set({ canceledAt: new Date() })
+    .where(
+      and(
+        eq(scheduledMessages.id, id),
+        eq(scheduledMessages.userId, userId),
+        isNull(scheduledMessages.sentAt),
+        isNull(scheduledMessages.canceledAt),
+      ),
+    )
+    .returning({ id: scheduledMessages.id });
+  return rows.length > 0;
 }

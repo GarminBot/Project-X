@@ -1258,7 +1258,11 @@ export function buildAthleteContext(params: {
       .filter((a) => a.date >= grenze21)
       .map((a) => ({ date: a.date, type: a.type, title: a.title })),
     mahlzeitenHeute: mahlzeitenOhneDoppelung.map((m) => ({ protein: m.protein })),
+    // 6.5: BEIDE Ziele durchreichen, damit die g/kg-Hinweise nicht unabhaengig
+    // vom gerechneten Bedarf ausgegeben werden. Der Tageswert gewinnt vor dem
+    // Basiswert — er ist der, der gegen den TDEE geprueft wurde.
     proteinZielG: profile.nutritionTargets?.day?.protein ?? profile.nutritionTargets?.protein ?? null,
+    kohlenhydratZielG: profile.nutritionTargets?.day?.carbs ?? profile.nutritionTargets?.carbs ?? null,
     gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null,
     naechsterWettkampf:
       naechsterWettkampf && tageBisWettkampf != null

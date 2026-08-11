@@ -1090,6 +1090,54 @@ export const sentNotifications = pgTable(
   (t) => [unique("sent_notifications_user_kind_key_unique").on(t.userId, t.kind, t.dedupKey)],
 );
 
+/**
+ * Nachrichten, die der Coach fuer einen SPAETEREN Zeitpunkt eingeplant hat.
+ *
+ * WARUM ALS TABELLE UND NICHT ALS CRON-EINTRAG: der Zeitpunkt gehoert dem
+ * Athleten, nicht dem Deployment. "Erinnere mich Freitag um 17 Uhr an die
+ * Dehnuebungen" ist eine Zeile pro Athlet, kein Zeitplan im Repo — und Vercels
+ * Hobby-Tarif erlaubt ohnehin nur einen Cron-Lauf pro Tag und Job (siehe
+ * Session 18: eine haeufigere Expression bricht das ganze Deployment).
+ *
+ * Zugestellt wird im bestehenden proaktiven Lauf (lib/proactive.ts), der ueber
+ * den externen Cron UND ueber jeden App-Kontakt ausgeloest wird. Damit erbt
+ * diese Funktion ohne Zusatzcode den Takt, die Zustellwege und die
+ * Budget-Pruefung.
+ *
+ * DER TEXT STEHT FEST, wenn der Coach ihn schreibt — er wird beim Senden NICHT
+ * neu erzeugt. Das ist Absicht: eine Erinnerung ist kein Bericht, und ein
+ * Modellaufruf pro faelliger Nachricht waere ein Kostenposten, der mit der
+ * Anzahl geplanter Nachrichten waechst. Was sich aendern KANN (der Plan), soll
+ * der Coach deshalb nicht in den Text schreiben, sondern nachfragen.
+ */
+export const scheduledMessages = pgTable(
+  "scheduled_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Wann sie raus soll — absolut, aus der Ortszeit des Athleten gerechnet. */
+    sendAt: timestamp("send_at", { withTimezone: true }).notNull(),
+    /** Der fertige Text. Geht unveraendert an Telegram/WhatsApp bzw. in den Chat. */
+    text: text("text").notNull(),
+    /** Wofuer — nur fuer Anzeige und Diagnose ("Erinnerung", "Nachfrage"). */
+    anlass: text("anlass"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Reservierung und Versandbeleg GETRENNT, dieselbe Lehre wie bei
+     * sent_notifications: ein harter Function-Abbruch nach der Reservierung
+     * darf die Nachricht nicht dauerhaft verschlucken. Eine unbestaetigte
+     * Reservierung verfaellt nach kurzer Zeit von selbst.
+     */
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Vom Athleten oder Coach zurueckgenommen — bleibt als Spur stehen. */
+    canceledAt: timestamp("canceled_at", { withTimezone: true }),
+  },
+  (t) => [index("scheduled_messages_faellig_idx").on(t.userId, t.sendAt)],
+);
+
 // priority: "A" | "B" | "C"
 export const races = pgTable("races", {
   id: uuid("id").primaryKey().defaultRandom(),

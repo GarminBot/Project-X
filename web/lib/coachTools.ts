@@ -17,6 +17,7 @@ import { PLAN_EDIT_TOOL, executePlanEditTool, type PlanEditToolInput } from "./p
 import { PERFORMANCE_TOOL, executePerformanceTool, type PerformanceToolInput } from "./performanceTool";
 import { WATCH_PUSH_TOOL, executeWatchPushTool, type WatchPushToolInput } from "./watchPushTool";
 import { SETTINGS_TOOL, executeSettingsTool, type SettingsToolInput } from "./settingsTool";
+import { SCHEDULE_TOOL, executeScheduleTool, type ScheduleToolInput } from "./scheduleTool";
 import { LIVE_GARMIN_TOOL, executeLiveGarminTool, type LiveGarminToolInput } from "./liveGarminTool";
 import { MEAL_LOG_TOOL, executeMealTool, type MealToolInput } from "./mealTool";
 import { FRAMEWORK_TOOL, executeFrameworkTool, type FrameworkToolInput } from "./frameworkTool";
@@ -55,6 +56,7 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PERFORMANCE_TOOL,
   WATCH_PUSH_TOOL,
   SETTINGS_TOOL,
+  SCHEDULE_TOOL,
   LIVE_GARMIN_TOOL,
   MEAL_LOG_TOOL,
   FRAMEWORK_TOOL,
@@ -176,6 +178,9 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === WATCH_PUSH_TOOL.name) {
       return await executeWatchPushTool(userId, toolUse.input as WatchPushToolInput);
+    }
+    if (toolUse.name === SCHEDULE_TOOL.name) {
+      return await executeScheduleTool(userId, toolUse.input as ScheduleToolInput);
     }
     if (toolUse.name === SETTINGS_TOOL.name) {
       return await executeSettingsTool(userId, toolUse.input as SettingsToolInput);

@@ -330,6 +330,13 @@
       "when": 1786467677807,
       "tag": "0046_thick_devos",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1786478391193,
+      "tag": "0047_shocking_jackal",
+      "breakpoints": true
     }
   ]
 }

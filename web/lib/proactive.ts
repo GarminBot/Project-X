@@ -72,6 +72,8 @@ export type ProactiveOutcome = {
   ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet";
   /** Warum kein Ernaehrungs-Hinweis kam — im Klartext, sichtbar auf /admin. */
   ernaehrungGrund?: string;
+  /** Wie viele vom Coach eingeplante Nachrichten dieser Lauf zugestellt hat. */
+  geplant?: number;
 };
 
 /**
@@ -354,9 +356,63 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
   // Spur). Damit ist auf /admin ablesbar, ob die proaktiven Pfade je aus dem
   // Cache lesen — die Grundlage der Entscheidung, dort keinen Breakpoint zu
   // setzen. Beim Post-Workout, wo er BLEIBT, muss cacheGelesen > 0 stehen.
+  // ── Vom Coach eingeplante Nachrichten (schedule_message) ────────────────
+  //
+  // Ganz am Ende, und bewusst OHNE Budget-Pruefung: hier faellt kein
+  // Modellaufruf an, der Text steht laengst fest. Ein erreichtes Monatsbudget
+  // darf eine Erinnerung, die der Athlet selbst bestellt hat, nicht
+  // verschlucken — dasselbe Argument wie beim geschuetzten Gesundheitsalarm.
+  try {
+    out.geplant = await sendeGeplanteNachrichten(userId);
+  } catch (err) {
+    console.error(`Geplante Nachrichten fuer ${userId} fehlgeschlagen:`, err);
+  }
+
   await recordProactiveRun(userId, { at: new Date().toISOString(), ...out, tokens: nimmTokenSpur(userId) });
 
   return out;
+}
+
+/**
+ * Stellt alle faelligen geplanten Nachrichten zu.
+ *
+ * Die Reservierung passiert in EINEM bedingten UPDATE (repo.ts) — laufen Cron
+ * und App-Kontakt gleichzeitig, bekommt jede Zeile genau einer. Bestaetigt
+ * wird erst NACH der Zustellung; scheitert sie, wird die Reservierung sofort
+ * zurueckgegeben, damit der naechste Lauf es erneut versucht, statt die volle
+ * Frist abzuwarten.
+ */
+async function sendeGeplanteNachrichten(userId: string): Promise<number> {
+  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage } = await import("./repo");
+  const faellig = await reserviereFaelligeNachrichten(userId);
+  if (faellig.length === 0) return 0;
+
+  const { zustellen, zustellwege } = await import("./deliver");
+  const wege = await zustellwege(userId);
+  let gesendet = 0;
+  for (const n of faellig) {
+    try {
+      // Erst in den Verlauf, dann zustellen: bei kanal "web" laeuft gar kein
+      // Messenger-Versand, und `zustellen` setzt voraus, dass der Text dann
+      // schon im Chat steht. Ein Fehler hier darf den Versand nicht
+      // verhindern — die Nachricht ist wichtiger als ihr Protokoll.
+      await addCoachMessage(userId, "assistant", n.text).catch((err) =>
+        console.warn(`Geplante Nachricht ${n.id} nicht im Verlauf gespeichert:`, err),
+      );
+      const r = await zustellen(wege, n.text, "geplant");
+      if (!r.ok) {
+        await gibNachrichtFrei(n.id);
+        console.warn(`Geplante Nachricht ${n.id} nicht zustellbar: ${r.fehler ?? "unbekannt"}`);
+        continue;
+      }
+      await bestaetigeNachricht(n.id);
+      gesendet++;
+    } catch (err) {
+      await gibNachrichtFrei(n.id).catch(() => {});
+      console.error(`Geplante Nachricht ${n.id} fehlgeschlagen:`, err);
+    }
+  }
+  return gesendet;
 }
 
 /**
