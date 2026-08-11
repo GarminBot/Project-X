@@ -229,6 +229,23 @@ export const athleteProfiles = pgTable("athlete_profiles", {
    * eine Anzeige.
    */
   planBatch: jsonb("plan_batch").$type<{ batchId: string; gestartetUm: number; todayIso: string } | null>(),
+  /**
+   * Wettkaempfe, die im Kalender gefunden, aber noch nicht als Wettkampf
+   * hinterlegt wurden (lib/engines/wettkampf.ts).
+   *
+   * WARUM HIER UND NICHT IN calendar_events: der Kalender-Sync speichert
+   * bewusst nur 21 Tage — ein Jahr privaten Kalenderverlaufs waere Haftung
+   * ohne Gegenwert (siehe den Kommentar an KALENDER_FENSTER_TAGE). Fuer die
+   * Wettkampf-Suche wird trotzdem weiter vorausgeschaut, aber von diesem
+   * langen Fenster wird NUR der Treffer behalten: ein Handvoll Zeilen mit
+   * Titel und Datum statt jedes Arzttermins des naechsten halben Jahres.
+   *
+   * Wird bei jedem Kalender-Sync vollstaendig ersetzt — kein Verlauf, keine
+   * Leichen, und ein geloeschter Termin verschwindet von selbst.
+   */
+  raceCandidates: jsonb("race_candidates").$type<
+    { name: string; datum: string; endDatum: string; signal: string; sport: string | null; sicherheit: string }[] | null
+  >(),
 });
 
 export type WakeState = {

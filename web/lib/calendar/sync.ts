@@ -24,8 +24,9 @@ import {
   type CalendarProvider,
   type KalenderZeile,
 } from "../repo";
-import { getAthleteProfile } from "../repo";
+import { getAthleteProfile, updateAthleteProfile } from "../repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "../time";
+import { erkenneWettkaempfe, WETTKAMPF_FENSTER_TAGE, type WettkampfKandidat } from "../engines/wettkampf";
 import { fetchGoogleEvents, refreshGoogleToken } from "./google";
 import { fetchIcsFeed, parseIcsEvents } from "./icsFeed";
 import { fetchMicrosoftEvents, microsoftEigeneAdresse, refreshMicrosoftToken } from "./microsoft";
@@ -164,6 +165,7 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
 
   const tokenCache: { google?: string; microsoft?: string; msAdresse?: string | null } = {};
   const spur: { name: string; ergebnis: string; fehler?: boolean }[] = [];
+  const kandidaten: WettkampfKandidat[] = [];
 
   // Parallel: Google und Graph haben grosszuegige Kontingente. Die sequenzielle
   // Abarbeitung im Rest des Projekts existiert wegen Garmins Anti-Bot-Systemen
@@ -171,12 +173,31 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
   await Promise.all(
     dran.map(async (k) => {
       try {
-        const roh = await holeRohTermine(userId, k, heute, bis, tokenCache, zeitzone);
-        const termine = roh
+        // WETTKAMPF-SUCHE: nur wenn Titel freigegeben sind, wird weiter voraus
+        // geschaut. Ohne Titel ist ein Wettkampf ohnehin nicht erkennbar, und
+        // ein laengeres Fenster waere dann reine Datensammlung ohne Nutzen.
+        //
+        // EIN Abruf, nicht zwei: der lange Zeitraum enthaelt den kurzen. Vom
+        // Ergebnis wird nur das 21-Tage-Fenster gespeichert; aus dem Rest
+        // bleibt ausschliesslich der Wettkampf-Treffer uebrig.
+        const suchBis = k.includeTitles ? shiftIsoDate(heute, WETTKAMPF_FENSTER_TAGE) : bis;
+        const roh = await holeRohTermine(userId, k, heute, suchBis, tokenCache, zeitzone);
+        const alle = roh
           .map((r) => normalisiereTermin(r, zeitzone, { titelErlaubt: k.includeTitles }))
           .filter((t): t is NonNullable<typeof t> => t != null);
+        const termine = alle.filter((t) => t.startDate <= bis);
         await replaceCalendarEvents(userId, k.id, heute, bis, termine.map((t) => ({ ...t, ownedByUs: false })));
-        spur.push({ name: k.name, ergebnis: `${termine.length} Termine` });
+        if (k.includeTitles) {
+          kandidaten.push(
+            ...erkenneWettkaempfe(
+              alle.map((t) => ({ title: t.title, startDate: t.startDate, endDate: t.endDate, allDay: t.allDay })),
+            ),
+          );
+        }
+        spur.push({
+          name: k.name,
+          ergebnis: `${termine.length} Termine${k.includeTitles ? ` (Wettkampf-Suche bis ${suchBis})` : ""}`,
+        });
       } catch (err) {
         const text = err instanceof Error ? err.message : String(err);
         // In die ZEILE des Kalenders, nicht nur ins Log: ein widerrufener
@@ -186,6 +207,14 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
       }
     }),
   );
+
+  // Vorschlagsliste ersetzen, nicht ergaenzen: ein aus dem Kalender
+  // geloeschter Wettkampf soll auch hier verschwinden. Nur schreiben, wenn
+  // ueberhaupt ein Kalender mit Titel-Freigabe dabei war — sonst wuerde ein
+  // Sync ohne Titel die Funde eines anderen Kalenders loeschen.
+  if (dran.some((k) => k.includeTitles)) {
+    await updateAthleteProfile(userId, { raceCandidates: kandidaten.length > 0 ? kandidaten : null });
+  }
 
   await merkeSyncSpur(userId, provider, spur);
   // Ein einzelner kaputter Kalender darf die anderen nicht mitreissen — aber

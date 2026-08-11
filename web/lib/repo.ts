@@ -65,6 +65,8 @@ export type AthleteProfile = {
   birthYear: number | null;
   heightCm: number | null;
   sex: string | null;
+  /** Aus dem Kalender erkannte, noch nicht hinterlegte Wettkaempfe. */
+  raceCandidates: RaceCandidateRow[] | null;
   weeklyGoalKm: number;
   /** Wochenbudget in Stunden — null heisst: der Coach bestimmt es selbst. */
   weeklyGoalHours: number | null;
@@ -152,6 +154,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     birthYear: profile.birthYear ?? null,
     heightCm: profile.heightCm ?? null,
     sex: profile.sex ?? null,
+    raceCandidates: (profile.raceCandidates ?? null) as RaceCandidateRow[] | null,
     weeklyGoalKm: profile.weeklyGoalKm,
     weeklyGoalHours: profile.weeklyGoalHours ?? null,
     sport: profile.sport as Sport,
@@ -190,6 +193,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     chatSummaryAt: profile.chatSummaryAt,
   };
 }
+
+type RaceCandidateRow = { name: string; datum: string; endDatum: string; signal: string; sport: string | null; sicherheit: string };
 
 export async function updateAthleteProfile(
   userId: string,
@@ -235,6 +240,7 @@ export async function updateAthleteProfile(
     chatSummary: string | null;
     chatSummaryUpto: Date | null;
     chatSummaryAt: Date | null;
+    raceCandidates: RaceCandidateRow[] | null;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));

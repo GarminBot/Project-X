@@ -147,8 +147,8 @@ export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAn
                       label="Auch Titel und Ort mitschicken"
                       hinweis={
                         k.includeTitles
-                          ? "Nur bei Terminen, die du selbst angelegt hast — fremde Einladungen bleiben ohne Titel."
-                          : "Aus: der Coach sieht nur, DASS die Zeit belegt ist."
+                          ? "Nur bei Terminen, die du selbst angelegt hast — fremde Einladungen bleiben ohne Titel. Der Coach sucht damit auch nach Wettkämpfen (bis ein Jahr voraus) und fragt nach, bevor er einen einträgt."
+                          : "Aus: der Coach sieht nur, DASS die Zeit belegt ist — und kann deshalb auch keine Wettkämpfe im Kalender erkennen."
                       }
                     />
                   ) : null}
