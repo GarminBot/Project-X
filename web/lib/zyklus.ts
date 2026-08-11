@@ -13,11 +13,38 @@ import type { Level, Sport } from "./framework";
 import { shiftIsoDate } from "./time";
 
 /**
- * Nach wie vielen 4-Wochen-Zyklen die Test- und Deload-Woche faellig ist.
- * Abschnitt 1: "Nach 2-3 Zyklen (8-12 Wochen)". Drei ist die konservative
- * Wahl — lieber eine Woche spaeter als eine zu frueh unterbrochene Progression.
+ * Nach wie vielen 4-Wochen-Zyklen die DELOAD-Woche faellig ist.
+ *
+ * v4 praezisiert R-02 zu "Nach 2 Zyklen (Elite)" und sagt in Abschnitt 1, die
+ * volle Deload-Woche sei "primaer fuer Elite mit vollem Laktat-Stufentest
+ * relevant". Fuer Amateur bleibt es bei drei Zyklen — das Dokument nimmt ihm
+ * die Deload-Woche NICHT weg, es entkoppelt nur den Test davon (siehe
+ * testLage). Sie hier fuer alle auf zwei zu ziehen waere eine stille
+ * Verhaltensaenderung fuer Bestandskonten, die das Dokument nicht verlangt.
  */
-export const ZYKLEN_BIS_TESTWOCHE = 3;
+export const ZYKLEN_BIS_DELOAD: Record<Level, number> = {
+  elite: 2,
+  amateur: 3,
+  einsteiger: 3,
+};
+
+/** Altname, damit bestehende Aufrufer nicht brechen. */
+export const ZYKLEN_BIS_TESTWOCHE = ZYKLEN_BIS_DELOAD.amateur;
+
+/**
+ * Wie oft getestet wird — in Wochen, je Level (v4, Abschnitt 3.2).
+ *
+ * Muss mit KPI_FREQUENCY (lib/framework.ts) uebereinstimmen: dieser Text steht
+ * in JEDER Nachricht im gecachten Prefix. Liefen beide auseinander, stuenden
+ * zwei verschiedene Testfrequenzen im selben Kontext — und die im Prefix wuerde
+ * nie hinterfragt.
+ */
+export const TEST_INTERVALL_WOCHEN: Record<Level, number> = {
+  elite: 8,
+  // "Alle 1-1,5 Zyklen (~4-6 Wochen)" — die Mitte.
+  amateur: 5,
+  einsteiger: 4,
+};
 
 export type ZyklusLage = {
   /** Wievielter 4-Wochen-Zyklus seit Beginn (1-basiert). */
@@ -39,23 +66,81 @@ export type ZyklusLage = {
  * dauerhaft auf 1, weil niemand sie fortschrieb. Ein aus einem Datum
  * abgeleiteter Wert kann nicht steckenbleiben.
  */
-export function zyklusLage(memberSince: Date, heute: string): ZyklusLage {
-  const start = new Date(memberSince);
-  const jetzt = new Date(`${heute}T12:00:00Z`);
-  const wochen = Math.floor((jetzt.getTime() - start.getTime()) / (7 * 24 * 3600_000));
-  const sicher = Number.isFinite(wochen) && wochen >= 0 ? wochen : 0;
+export function zyklusLage(memberSince: Date, heute: string, level: Level = "amateur"): ZyklusLage {
+  const wochenSeitStart = wochenSeit(memberSince, heute);
 
-  const zyklus = Math.floor(sicher / 4) + 1;
-  const wocheImZyklus = (sicher % 4) + 1;
+  const zyklus = Math.floor(wochenSeitStart / 4) + 1;
+  const wocheImZyklus = (wochenSeitStart % 4) + 1;
 
-  // Die Testwoche liegt am ENDE des dritten Zyklus, also in Woche 12, 24, 36 …
-  const wochenSeitStart = sicher;
-  const periode = ZYKLEN_BIS_TESTWOCHE * 4;
+  // Die Deload-Woche liegt am ENDE der Periode — bei drei Zyklen also in
+  // Woche 12, 24, 36 …, bei Elite (zwei Zyklen) in Woche 8, 16, 24 …
+  const periode = (ZYKLEN_BIS_DELOAD[level] ?? 3) * 4;
   const positionInPeriode = wochenSeitStart % periode;
   const testwoche = positionInPeriode === periode - 1;
   const wochenBisTestwoche = testwoche ? 0 : periode - 1 - positionInPeriode;
 
   return { zyklus, wocheImZyklus, testwoche, wochenBisTestwoche };
+}
+
+function wochenSeit(memberSince: Date, heute: string): number {
+  const start = new Date(memberSince);
+  const jetzt = new Date(`${heute}T12:00:00Z`);
+  const wochen = Math.floor((jetzt.getTime() - start.getTime()) / (7 * 24 * 3600_000));
+  return Number.isFinite(wochen) && wochen >= 0 ? wochen : 0;
+}
+
+export type TestLage = {
+  /** Ist in dieser Woche ein Leistungstest faellig? */
+  faellig: boolean;
+  /** Wie viele Wochen noch. 0 = jetzt. */
+  wochenBis: number;
+  /** Braucht dieser Test die Entlastungswoche davor? */
+  mitDeload: boolean;
+  /** Kurzbeschreibung der Testart fuer den Prompt. */
+  art: string;
+};
+
+/**
+ * WANN getestet wird — seit v4 getrennt von der Deload-Woche (Abschnitt 3.2).
+ *
+ * Das Dokument korrigiert hier eine eigene Inkonsistenz: die generische
+ * "alle 2-3 Zyklen"-Regel passte nicht zur level-differenzierten Testfrequenz
+ * aus Abschnitt 3 (Amateur alle 4-6 Wochen ≈ 1 Zyklus, nicht 2-3). Die
+ * Aufloesung ist, dass Test und Entlastung NICHT zwingend zusammengehoeren:
+ * nur der Laktat-Stufentest braucht die Erholung davor, ein 20-30-Minuten-
+ * Feldtest laesst sich mitten im Zyklus einschieben.
+ *
+ * Genau das war im Code die Luecke: zyklusLage kannte den Level gar nicht, ein
+ * Amateur bekam den Test alle ZWOELF Wochen — waehrend derselbe Kontext ihm
+ * ueber KPI_FREQUENCY "alle 4-6 Wochen" sagte.
+ */
+export function testLage(level: Level, memberSince: Date, heute: string): TestLage {
+  const wochen = wochenSeit(memberSince, heute);
+
+  if (level === "elite") {
+    // Gekoppelt: der Test liegt IN der Deload-Woche.
+    const z = zyklusLage(memberSince, heute, level);
+    return {
+      faellig: z.testwoche,
+      wochenBis: z.wochenBisTestwoche,
+      mitDeload: true,
+      art: "Laktat-Stufentest in der Entlastungswoche",
+    };
+  }
+
+  // Amateur und Einsteiger: eigener Takt, unabhaengig von der Deload-Woche.
+  const intervall = TEST_INTERVALL_WOCHEN[level] ?? 5;
+  const position = wochen % intervall;
+  const faellig = position === intervall - 1;
+  return {
+    faellig,
+    wochenBis: faellig ? 0 : intervall - 1 - position,
+    mitDeload: false,
+    art:
+      level === "einsteiger"
+        ? "Kurzer Standardtest, kalenderbasiert alle 4 Wochen"
+        : "20-30-Minuten-Feldtest, eingeschoben statt der regulaeren Einheit dieses Tages",
+  };
 }
 
 /**

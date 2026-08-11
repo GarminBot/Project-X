@@ -18,6 +18,10 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   bemerkenswertDistanzFaktor: 1.4,
   tsbStarkErmuedet: -30,
   langePauseTage: 7,
+  // 5.12: ab wann eine Einheit "lang" ist und damit eine Nachricht nach dem
+  // Training rechtfertigt. Dieselbe Grenze gilt fuer den Decoupling-Hinweis,
+  // den 5.12 ausdruecklich auf lange Einheiten beschraenkt.
+  langeEinheitMin: 90,
   rhrHinweisDelta: 5,
   rhrAlarmDelta: 10,
   rhrAbsolutAlarm: 90,
@@ -80,6 +84,12 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     label: "Trainingspause gilt als lang ab",
     hilfe: "Die erste Einheit nach so vielen Tagen bekommt eine Einordnung.",
     einheit: "Tage",
+  },
+  langeEinheitMin: {
+    label: "Einheit gilt als lang ab",
+    hilfe:
+      "Nur lange, harte oder auffällige Einheiten lösen nach dem Training eine Nachricht aus (5.12). Kleiner = mehr Nachrichten.",
+    einheit: "Min",
   },
   rhrHinweisDelta: { label: "Ruhepuls — Hinweis ab", hilfe: "bpm über der eigenen Norm.", einheit: "bpm" },
   rhrAlarmDelta: { label: "Ruhepuls — Alarm ab", hilfe: "bpm über der eigenen Norm. Löst eine Nachricht aus.", einheit: "bpm" },

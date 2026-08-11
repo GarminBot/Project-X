@@ -31,6 +31,9 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       goal: { type: "string", description: "Neues Saisonziel (Freitext), nur falls sich das ändert." },
       city: { type: "string", description: "Neuer Wohnort für die Wetter-Einschätzung, nur falls sich das ändert." },
       timezone: { type: "string", description: "IANA-Zeitzone des Athleten (z.B. Europe/Zurich, America/New_York) — setzen, wenn er sagt, dass er verreist ist oder die Uhrzeiten nicht stimmen." },
+      birthYear: { type: "integer", description: "Geburtsjahr (vierstellig). Wird für den Grundumsatz gebraucht (6.5) — ohne Alter, Grösse und Gewicht lässt sich kein Kalorienbedarf berechnen." },
+      heightCm: { type: "integer", description: "Körpergrösse in cm. Wie birthYear: Pflichtangabe für den Grundumsatz." },
+      sex: { type: "string", enum: ["m", "w"], description: "Nur für die Mifflin-Formel (die Konstante unterscheidet sich um 166 kcal). Ohne Angabe wird mit dem Mittel beider Varianten gerechnet — nie annehmen, immer nachfragen." },
       weeklyGoalHours: { type: "number", description: "Wochenbudget in STUNDEN. 0 = bewusst offen lassen, dann bestimmt der Coach das Volumen selbst." },
       secondarySports: { type: "array", items: { type: "string", enum: SPORT_IDS }, description: "Hybrid-Training: weitere Sportarten NEBEN der Hauptsportart (z.B. Laufen + Rad). Leeres Array = kein Hybrid." },
       introCompleted: { type: "boolean", description: "NUR am Ende der Kennenlernphase auf true setzen, wenn Sportart/Level, Ziel und Wochenstunden geklärt sind — schaltet Dashboard und Trainingsplan frei." },
@@ -104,6 +107,9 @@ export type SettingsToolInput = {
   goal?: string;
   city?: string;
   timezone?: string;
+  birthYear?: number;
+  heightCm?: number;
+  sex?: string;
   weeklyGoalHours?: number;
   secondarySports?: string[];
   introCompleted?: boolean;
@@ -139,6 +145,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     goal: string;
     city: string;
     timezone: string;
+    birthYear: number | null;
+    heightCm: number | null;
+    sex: string | null;
     weeklyGoalHours: number | null;
     secondarySports: string[];
     coachIntroCompleted: boolean;
@@ -178,6 +187,29 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     }
     patch.timezone = zone;
     changed.push(`Zeitzone → ${zone}`);
+  }
+  // Koerperdaten fuer den Grundumsatz (6.5). Plausibilitaetsgrenzen, damit ein
+  // Tippfehler ("180" als Geburtsjahr) nicht in eine Kalorienrechnung laeuft.
+  if (input.birthYear != null) {
+    const jahr = new Date().getFullYear();
+    if (input.birthYear < jahr - 100 || input.birthYear > jahr - 10) {
+      return `${input.birthYear} ist als Geburtsjahr nicht plausibel — nichts geändert.`;
+    }
+    patch.birthYear = input.birthYear;
+    changed.push(`Geburtsjahr → ${input.birthYear}`);
+  }
+  if (input.heightCm != null) {
+    if (input.heightCm < 100 || input.heightCm > 250) {
+      return `${input.heightCm} cm ist als Körpergrösse nicht plausibel — nichts geändert.`;
+    }
+    patch.heightCm = input.heightCm;
+    changed.push(`Körpergrösse → ${input.heightCm} cm`);
+  }
+  if (input.sex != null) {
+    const s = input.sex.trim().toLowerCase();
+    if (s !== "m" && s !== "w") return `"${input.sex}" muss "m" oder "w" sein — nichts geändert.`;
+    patch.sex = s;
+    changed.push(`Geschlecht → ${s === "m" ? "männlich" : "weiblich"} (nur für die Grundumsatz-Formel)`);
   }
   if (input.weeklyGoalHours != null) {
     // 0 = "offen lassen, Coach bestimmt" — als null gespeichert.

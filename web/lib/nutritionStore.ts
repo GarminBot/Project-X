@@ -25,11 +25,21 @@ import {
   getActivities,
   getAthleteProfile,
   getHealthMetrics,
+  getLatestGarminSnapshot,
   getMealsForRange,
   getMemoryEntries,
   getRaces,
   updateAthleteProfile,
 } from "./repo";
+import { dauerAusText } from "./nutritionRules";
+import {
+  berechneTdee,
+  pruefeKonsistenz,
+  renderTdee,
+  type TdeeEinheit,
+  type TdeeErgebnis,
+  type TdeeNichtBerechenbar,
+} from "./tdee";
 import { lastDaysZurich, todayIsoZurich, zurichDayKey } from "./time";
 
 export type NutritionTotals = { calories: number; carbs: number; protein: number; fat: number; entries: number };
@@ -196,7 +206,105 @@ const DAY_ONLY_SCHEMA = {
 // Behauptung, die eine vorhandene Zahl überstimmt hätte — und damit genau die
 // g/kg-Richtwerte blockiert, für die das Feld angelegt wurde.
 const SYSTEM =
-  "Du bist Sporternährungsberater. Der Tagesbedarf eines Ausdauersportlers schwankt stark: ein Ruhetag und ein Tag mit 60 km Rad oder einem Longrun brauchen deutlich unterschiedliche Mengen, vor allem an Kohlenhydraten. Leite deshalb IMMER aus dem konkreten Training des Tages ab — was schon absolviert wurde UND was noch aussteht. Steht im Kontext ein Körpergewicht, rechne damit (g/kg wie im Referenzdokument) und sag das in der Begründung. Steht keines da, gib bewusst gerundete Richtwerte für einen typischen Athleten dieses Profils und mach auch DAS transparent. Lieber ein ehrlicher Richtwert als eine Scheingenauigkeit.";
+  "Du bist Sporternährungsberater. Der Tagesbedarf eines Ausdauersportlers schwankt stark: ein Ruhetag und ein Tag mit 60 km Rad oder einem Longrun brauchen deutlich unterschiedliche Mengen, vor allem an Kohlenhydraten. " +
+  // 6.5: der Kalorienwert wird GERECHNET, nicht geschaetzt. Steht er im
+  // Kontext, ist er verbindlich — das ist der Kern des Bugfixes. Ohne diesen
+  // Satz wuerde das Modell weiterhin frei schaetzen und die gerechnete Zahl
+  // bestenfalls als Anregung behandeln.
+  "WICHTIG: Steht unter <bedarf> ein gerechneter Tagesbedarf, ist dieser VERBINDLICH — er kommt aus Mifflin-St-Jeor plus MET-Werten der tatsächlichen Einheiten (Abschnitt 6.5), nicht aus einer Schätzung. Verteile diese Kalorien auf die Makros, statt eine eigene Summe zu bilden. " +
+  "Die g/kg-Spannen aus dem Referenzdokument (13/14) sind Richtwerte für hochvolumige Tage; an einem moderaten Tag liegst du am unteren Rand oder darunter. Protein hältst du bei mindestens 1.6 g/kg, Fett bei mindestens 0.8 g/kg, den Rest tragen die Kohlenhydrate. " +
+  "Steht dort KEIN gerechneter Bedarf, sag in der Begründung ehrlich, dass die Angabe geschätzt ist und welche Angabe dafür fehlt. Lieber ein ehrlicher Richtwert als eine Scheingenauigkeit.";
+
+/**
+ * Der gerechnete Tagesbedarf (Abschnitt 6.5, R-36).
+ *
+ * Sammelt die Eingaben aus drei Quellen: Koerperdaten aus dem Profil, Gewicht
+ * und Schrittzahl aus den Geraetedaten, und die Einheiten des Tages —
+ * absolvierte UND noch geplante, weil der Bedarf fuer den GANZEN Tag gilt.
+ */
+export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | TdeeNichtBerechenbar> {
+  const heute = todayIsoZurich();
+  const profile = await getAthleteProfile(userId);
+  const [healthDays, snapRow, activities] = await Promise.all([
+    getHealthMetrics(userId, 30),
+    getLatestGarminSnapshot(userId),
+    getActivities(userId, 40),
+  ]);
+  const { plan } = await getExtendedPlan(userId, profile);
+
+  // Gewicht: der jüngste vorhandene Wert, nicht zwingend der von heute — eine
+  // Waage wird nicht täglich benutzt, und das Gewicht ändert sich langsam.
+  const gewicht = healthDays.find((h) => h.weightKg != null)?.weightKg ?? null;
+  const snap = (snapRow?.payload ?? null) as { steps?: number | null; date?: string } | null;
+  // Schritte nur vom HEUTIGEN Tag — ein gestriger Zähler würde eine
+  // Alltagsaktivität behaupten, die heute so nicht stattgefunden hat.
+  const schritte = snapRow?.date === heute ? snap?.steps ?? null : null;
+
+  // Absolvierte Einheiten von heute plus alles, was laut Plan noch aussteht.
+  // Doppelt gezählt wird nichts: eine bereits absolvierte Einheit taucht im
+  // Plan zwar auf, aber der Abgleich läuft über die tatsächlichen Aktivitäten
+  // — steht für heute schon eine Aktivität, gilt der Plan als erledigt.
+  const ohneDauer: string[] = [];
+  const heuteAktiv = activities.filter((a) => a.date === heute);
+  const einheiten: TdeeEinheit[] = heuteAktiv.map((a) => ({
+    titel: a.title,
+    minuten: a.durationMin,
+    typ: a.type,
+    paceMinProKm: a.avgPaceMinPerKm,
+    distanzKm: a.distanceKm,
+  }));
+  if (heuteAktiv.length === 0) {
+    for (const p of einheitenAmTag(plan, heute)) {
+      if (/ruhetag|ruhe|frei/i.test(p.title)) continue;
+      // dauerAusText ist bewusst streng: ohne erkennbare Zeiteinheit gibt es
+      // null statt einer geratenen Zahl ("6x800m" waere sonst 800 Minuten).
+      // Eine Einheit ohne Dauer faellt damit aus der Rechnung — das wird unten
+      // vermerkt statt still weggelassen.
+      const minuten = dauerAusText(p.title, p.detail);
+      if (minuten) einheiten.push({ titel: p.title, minuten, typ: p.title });
+      else ohneDauer.push(p.title);
+    }
+  }
+
+  const ergebnis = berechneTdee({
+    gewichtKg: gewicht,
+    groesseCm: profile.heightCm ?? null,
+    geburtsjahr: profile.birthYear ?? null,
+    geschlecht: profile.sex ?? null,
+    schritte,
+    einheiten,
+  });
+  // Eine Einheit ohne erkennbare Dauer faellt aus der Rechnung. Das MUSS
+  // sichtbar sein: sonst ist der Bedarf zu niedrig, und niemand merkt warum.
+  if (ergebnis.kcal != null && ohneDauer.length > 0) {
+    ergebnis.annahmen.push(
+      `Ohne Dauerangabe im Plan und daher nicht eingerechnet: ${ohneDauer.join(", ")} — der Bedarf ist dadurch eher zu niedrig`,
+    );
+  }
+  return ergebnis;
+}
+
+/** Der gerechnete Bedarf als Prompt-Block. Fehlt er, wird das ehrlich gesagt. */
+function bedarfBlock(t: TdeeErgebnis | TdeeNichtBerechenbar): string {
+  if (t.kcal == null) return `<bedarf>\nNicht berechenbar. ${t.hinweis}\n</bedarf>`;
+  return (
+    `<bedarf>\nGerechneter Tagesbedarf (Abschnitt 6.5, verbindlich): ${renderTdee(t)}\n` +
+    `Herleitung: ${t.herleitung}\n` +
+    `Nimm ${t.kcal} kcal als Zielwert für HEUTE und verteile sie auf die Makros.\n</bedarf>`
+  );
+}
+
+/** Wendet die 6.5-Konsistenzregel auf einen Modellvorschlag an. */
+function angleichen(
+  werte: { calories: number; carbs: number; protein: number; fat: number },
+  tdee: TdeeErgebnis | TdeeNichtBerechenbar,
+): { werte: { calories: number; carbs: number; protein: number; fat: number }; zusatz: string } {
+  if (tdee.kcal == null) return { werte, zusatz: "" };
+  const k = pruefeKonsistenz(werte, tdee.kcal, null);
+  if (!k.angepasst) return { werte, zusatz: "" };
+  return { werte: k.makros, zusatz: ` ${k.hinweis}` };
+}
+
 
 async function buildContext(userId: string): Promise<string> {
   const profile = await getAthleteProfile(userId);
@@ -255,7 +363,11 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
   if (!process.env.ANTHROPIC_API_KEY) return null;
 
   try {
-    const [context, training] = await Promise.all([buildContext(userId), describeTrainingToday(userId)]);
+    const [context, training, tdee] = await Promise.all([
+      buildContext(userId),
+      describeTrainingToday(userId),
+      tdeeFuerHeute(userId),
+    ]);
     const client = new Anthropic();
     // Guenstiges Modell mit Netz: Naehrwertziele sind schema-gebunden und die
     // Zahlen sind maschinell auf Plausibilitaet pruefbar. Faellt die Pruefung
@@ -274,7 +386,9 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
           messages: [
             {
               role: "user",
-              content: `<athlete_context>\n${context}\n</athlete_context>\n\n<heute>\n${training.text}\n</heute>\n\nLeite den Basisbedarf (ruhiger Tag) und den Bedarf für heute ab.`,
+              content:
+                `<athlete_context>\n${context}\n</athlete_context>\n\n<heute>\n${training.text}\n</heute>\n\n` +
+                `${bedarfBlock(tdee)}\n\nLeite den Basisbedarf (ruhiger Tag) und den Bedarf für heute ab.`,
             },
           ],
         }),
@@ -296,9 +410,20 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
       base: { calories: number; carbs: number; protein: number; fat: number; rationale: string };
       today: { calories: number; carbs: number; protein: number; fat: number; rationale: string };
     };
+    // 6.5-Konsistenzregel: das Modell darf die g/kg-Vorgaben nicht unabhaengig
+    // vom gerechneten Bedarf ausgeben. Weicht seine Summe zu weit ab, wird
+    // ueber die Kohlenhydrate nachjustiert — und der Athlet erfaehrt es.
+    const heuteGeprueft = angleichen(parsed.today, tdee);
     const targets: NutritionTargets = {
       ...parsed.base,
-      day: { ...parsed.today, date: todayIsoZurich(), trainingSummary: training.text, trainingKey: training.key },
+      day: {
+        ...parsed.today,
+        ...heuteGeprueft.werte,
+        rationale: parsed.today.rationale + heuteGeprueft.zusatz,
+        date: todayIsoZurich(),
+        trainingSummary: training.text,
+        trainingKey: training.key,
+      },
     };
     await updateAthleteProfile(userId, { nutritionTargets: targets });
     return targets;
@@ -323,6 +448,9 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
   try {
     const [context, training] = await Promise.all([buildContext(userId), describeTrainingToday(userId)]);
     if (base.day?.date === todayIsoZurich() && base.day.trainingKey === training.key) return base.day;
+    // Erst NACH dem Frische-Kurzschluss rechnen: an einem unveraenderten Tag
+    // spart das drei Datenbankabfragen, die niemand liest.
+    const tdee = await tdeeFuerHeute(userId);
 
     const client = new Anthropic();
     const response = await mitSparModell(
@@ -338,6 +466,7 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
               role: "user",
               content:
                 `<athlete_context>\n${context}\n</athlete_context>\n\n<heute>\n${training.text}\n</heute>\n\n` +
+                `${bedarfBlock(tdee)}\n\n` +
                 `Basisbedarf an einem ruhigen Tag: ${base.calories} kcal, ${base.carbs} g Kohlenhydrate, ${base.protein} g Protein, ${base.fat} g Fett.\n` +
                 "Wie sieht der Bedarf HEUTE aus?",
             },
@@ -357,8 +486,11 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
     const text = response.content.find((b) => b.type === "text")?.text ?? "";
     if (!text) return null;
     const parsed = JSON.parse(text) as { calories: number; carbs: number; protein: number; fat: number; rationale: string };
+    const geprueft = angleichen(parsed, tdee);
     const day: NutritionDayTarget = {
       ...parsed,
+      ...geprueft.werte,
+      rationale: parsed.rationale + geprueft.zusatz,
       date: todayIsoZurich(),
       trainingSummary: training.text,
       trainingKey: training.key,

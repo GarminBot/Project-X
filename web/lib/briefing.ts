@@ -23,6 +23,7 @@ import { gateFuerEinheit, gateText, sessionTypAusText, tsbTrend } from "./gating
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
+import { tdeeFuerHeute } from "./nutritionStore";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { entscheideTageslage } from "./engines/decision";
@@ -59,7 +60,11 @@ So baust du sie:
 2. Die Nacht, FALLS Daten vorliegen: Schlaf, Ruhepuls oder HRV in einem Satz eingeordnet ("9.1 h — das sieht gut aus"). Liegen keine vor, lass es ersatzlos weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
 3. Was heute ansteht, konkret aus dem Trainingsplan-Block: Name der Einheit, Dauer oder Distanz, Intensitaet/Zone. Nicht "eine lockere Einheit", sondern was wirklich dort steht. Ist heute Ruhetag, sag das klar und ohne Fuellsel.
 4. Genau EIN praktischer Hinweis, der heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Verpflegung vor/nach der Einheit, Uhrzeit-Empfehlung, oder ein Erholungshinweis.
-5. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt.
+5. Ein kurzer Essensvorschlag fuer den Tag (5.11), NUR wenn unter [zahlen] eine Zeile "Ernaehrung heute" steht — sonst ganz weglassen. Drei bis vier Zeilen, kein Ernaehrungsplan: je ein konkretes Beispiel fuer Fruehstueck, Mittag und Abend, passend zum Timing der heutigen Einheit. Ein Snack nur, wenn zwei Einheiten anstehen.
+   - Portionen als HAND-MASS, nie in Gramm: 1 Faust Kohlenhydratquelle, 1 Handflaeche Proteinquelle, 1 Handvoll Gemuese, 1 Daumen Fett. Das kann er beim Kochen anwenden, ohne Waage.
+   - Das Hand-Mass meint IMMER den fertigen Teller, nie das rohe Ausgangsgewicht. Reis und Pasta ziehen beim Kochen das Zwei- bis Dreifache an Wasser — "eine Faust Reis" heisst gekochter Reis.
+   - Nenne Kategorien und Beispiele, keine Diaetvorschrift, und rechne ihm keine Gramm vor (6.3/14.3).
+6. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt.
 
 Regeln:
 - Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich den Longrun vorziehen?"). Frag mit, ob er die Laufschuhe dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
@@ -71,7 +76,7 @@ Regeln:
 - Nenn hoechstens zwei Zahlen, und Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
 - Kein Markdown, keine Aufzaehlungszeichen, keine Ueberschriften — das laeuft im Messenger.
 - Schreib wie ein Mensch, der ihn kennt — aber in korrektem Deutsch: richtige Gross- und Kleinschreibung ("Guten Morgen", nicht "guten morgen"), Schweizer Rechtschreibung (ss statt ß). Locker im Ton heisst nicht schlampig in der Form.
-- Drei bis sechs Saetze.`;
+- Sechs bis zehn Saetze — der Essensvorschlag braucht Platz, der Rest bleibt knapp.`;
 
 export type BriefingResult =
   | { ok: true; sent: boolean; kanal?: "messenger" | "web" }
@@ -328,6 +333,28 @@ export async function sendMorningBriefing(
         `Empfehlung fuer heute${wann} (${typ}): ${text || "wie geplant durchziehen."}`,
       );
     }
+    // ── 5.11 / R-37: Grundlage fuer den Essensvorschlag ────────────────────
+    //
+    // 6.5 liefert die Zielspanne, 5.9 das Timing — aber nicht die Uebersetzung
+    // in tatsaechliche Mahlzeiten. Genau da bricht die Umsetzung sonst ab:
+    // "520 g Kohlenhydrate heute" ist fuer viele eine Blackbox.
+    //
+    // Der Bedarf wird hier GERECHNET (kein Modellaufruf, kein Aufpreis), die
+    // Zielwerte kommen aus dem gespeicherten Profil. Fehlt beides, entfaellt
+    // der Vorschlag stillschweigend — geraten wird nichts.
+    try {
+      const tdee = await tdeeFuerHeute(userId);
+      const ziel = profile.nutritionTargets?.day ?? profile.nutritionTargets ?? null;
+      const teile: string[] = [];
+      if (tdee.kcal != null) teile.push(`Gerechneter Tagesbedarf: ${tdee.von}-${tdee.bis} kcal`);
+      if (ziel?.calories) {
+        teile.push(`Zielwerte: ${ziel.calories} kcal, ${ziel.carbs} g Kohlenhydrate, ${ziel.protein} g Protein, ${ziel.fat} g Fett`);
+      }
+      if (teile.length > 0) zeilen.push(`Ernaehrung heute — ${teile.join(". ")}`);
+    } catch (err) {
+      console.warn(`Essensvorschlag-Grundlage fuer ${userId} nicht ermittelbar:`, err);
+    }
+
     if (zeilen.length > 0) {
       befunde = `${befunde ? `${befunde}\n\n` : ""}[zahlen]\n${zeilen.map((z) => `- ${z}`).join("\n")}`;
     }

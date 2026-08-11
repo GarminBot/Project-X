@@ -14,7 +14,7 @@
 // Datum wechselt. Gemessen: ~1'490 Tokens pro Nachricht.
 
 
-import { testBefehl, type LagerLage as MakroLagerLage, type ZyklusLage as MakroZyklusLage } from "./zyklus";
+import { testBefehl, type LagerLage as MakroLagerLage, type TestLage as MakroTestLage, type ZyklusLage as MakroZyklusLage } from "./zyklus";
 import type { Streckenprofil } from "./gpx";
 import { mxSharpening, mxWochenprofil, vorbereitungsLage, type Vorbereitungstyp } from "./mx";
 
@@ -253,8 +253,13 @@ const ZONE_GUIDANCE: Record<Level, string> = {
   einsteiger: "RPE/Talk-Test in LIT (Zone 1–2); RPE 7–8/10 in HIT (Zone 4–5)",
 };
 
+// MUSS mit TEST_INTERVALL_WOCHEN (lib/zyklus.ts) uebereinstimmen — dieser Text
+// steht in JEDER Nachricht im gecachten Prefix. Liefen beide auseinander,
+// stuenden zwei verschiedene Testfrequenzen im selben Kontext, und die im
+// Prefix wuerde nie hinterfragt. Elite war "6-8 Wochen", v4 sagt "alle 2
+// Zyklen (~8 Wochen)" (Abschnitt 3.2).
 const KPI_FREQUENCY: Record<Level, string> = {
-  elite: "alle 6–8 Wochen (Laktatkurve, VDOT/FTP, VO2max-Proxy)",
+  elite: "alle 8 Wochen, gekoppelt an die Deloadwoche (Laktatkurve, VDOT/FTP, VO2max-Proxy)",
   amateur: "alle 4–6 Wochen (Pace/Power @ festem RPE, CTL/TSS-Trend)",
   einsteiger: "alle 4 Wochen (Zeit über feste Distanz @ fixer HF, RPE-Konsistenz)",
 };
@@ -364,7 +369,7 @@ export function buildFrameworkContext(
    * alle gleichzeitig umgestellt werden mussten — fehlt der Wert, verhaelt
    * sich der Block wie bisher.
    */
-  makro?: { zyklus: MakroZyklusLage | null; lager: MakroLagerLage | null },
+  makro?: { zyklus: MakroZyklusLage | null; lager: MakroLagerLage | null; test?: MakroTestLage | null },
 ): string {
   const cocktail = getCocktail(sport, level);
   const phase = currentPhase ?? mesocyclePhase(1, level);
@@ -434,23 +439,38 @@ export function buildFrameworkContext(
   const teile: string[] = [];
   if (makro?.zyklus) {
     const z = makro.zyklus;
-    if (z.testwoche && testsGesperrt) {
-      // Die Deloadwoche bleibt, der Test faellt aus. Ein Test in diesem
-      // Fenster wuerde ein Ergebnis liefern, das niemand verwenden darf —
-      // schlechter als kein Test, weil die Zonen danach falsch stuenden.
+    // ── DELOAD UND TEST SIND ZWEI DINGE (v4, Abschnitt 3.2) ──────────────
+    //
+    // Bis v3 standen Volumenkuerzung und Testbefehl in EINEM Satz, und beides
+    // haing an derselben 12-Wochen-Position. v4 korrigiert das ausdruecklich:
+    // nur der Laktat-Stufentest (Elite) braucht die Entlastung davor; der
+    // 20-30-Minuten-Feldtest des Amateurs wird mitten im Zyklus eingeschoben
+    // und "erfordert keine vorgezogene Deload-Woche".
+    if (z.testwoche) {
       teile.push(
-        `DELOADWOCHE (Zyklus ${z.zyklus} ist zu Ende). Volumen auf 60-70 %. ` +
-          `Der faellige Test wird AUSGESETZT (16.3, ${sperrGrund}): die Anpassung ist noch nicht abgeschlossen, ` +
-          `das Ergebnis waere nicht aussagekraeftig. Test nachholen, sobald das Fenster vorbei ist.`,
-      );
-    } else if (z.testwoche) {
-      teile.push(
-        `TEST- UND DELOADWOCHE (Zyklus ${z.zyklus} ist zu Ende). Volumen auf 60-70 %, Intensitaet nur kurz antippen. ` +
-          `Plane den Test als PFLICHT-Einheit ein, nicht als Vorschlag: ${testBefehl(sport, level)} ` +
-          `Danach die Zonen aus dem Ergebnis neu setzen (update_performance_settings) und ab der Folgewoche damit arbeiten.`,
+        `DELOADWOCHE (Zyklus ${z.zyklus} ist zu Ende). Volumen um 30-35 % senken (also auf 65-70 %), ` +
+          `Intensitaet nur kurz antippen. Laufanteil staerker kuerzen als Rad/Rudern/Schwimmen (15.4).`,
       );
     } else if (z.wochenBisTestwoche <= 1) {
-      teile.push(`Naechste Woche ist Test- und Deloadwoche — diese Woche nicht mehr zusaetzlich aufbauen.`);
+      teile.push(`Naechste Woche ist Deloadwoche — diese Woche nicht mehr zusaetzlich aufbauen.`);
+    }
+
+    if (makro.test?.faellig && testsGesperrt) {
+      // Ein Test in diesem Fenster wuerde ein Ergebnis liefern, das niemand
+      // verwenden darf — schlechter als kein Test, weil die Zonen danach
+      // falsch stuenden.
+      teile.push(
+        `Der faellige Test wird AUSGESETZT (16.3, ${sperrGrund}): die Anpassung ist noch nicht abgeschlossen, ` +
+          `das Ergebnis waere nicht aussagekraeftig. Test nachholen, sobald das Fenster vorbei ist.`,
+      );
+    } else if (makro.test?.faellig) {
+      teile.push(
+        `TEST FAELLIG (${makro.test.art}). Plane ihn als PFLICHT-Einheit ein, nicht als Vorschlag: ${testBefehl(sport, level)} ` +
+          (makro.test.mitDeload
+            ? `Er liegt in der Deloadwoche — die Entlastung davor gehoert dazu. `
+            : `Er ERSETZT an diesem Tag die regulaere Einheit. Das Wochenvolumen bleibt unveraendert — KEINE vorgezogene Deloadwoche, keine Kuerzung. `) +
+          `Danach die Zonen aus dem Ergebnis neu setzen (update_performance_settings) und ab der Folgewoche damit arbeiten.`,
+      );
     }
   }
   if (makro?.lager) {

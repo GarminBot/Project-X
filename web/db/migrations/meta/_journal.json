@@ -323,6 +323,13 @@
       "when": 1786438873250,
       "tag": "0045_classy_crystal",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1786467677807,
+      "tag": "0046_thick_devos",
+      "breakpoints": true
     }
   ]
 }

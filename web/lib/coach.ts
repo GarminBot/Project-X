@@ -9,7 +9,7 @@ import type { Streckenprofil } from "./gpx";
 import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
 import { slotLabel } from "@/db/schema";
-import { lagerLage, zyklusLage } from "./zyklus";
+import { lagerLage, testLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { renderSchlafDetail } from "./garminSleep";
@@ -1594,7 +1594,10 @@ ${buildFrameworkContext(
     // Abschnitt 1 + 3.2: Test- und Deloadwoche. Abschnitt 18: Trainingslager.
     // Beides sind ZEITPUNKTE, die jemand mitzaehlen muss — als Prosa im
     // Dokument haben sie nie stattgefunden.
-    zyklus: zyklusLage(profile.memberSince, today),
+    zyklus: zyklusLage(profile.memberSince, today, profile.level),
+    // v4/3.2: der Test hat seit dieser Fassung einen EIGENEN Takt je Level —
+    // nur bei Elite faellt er mit der Deloadwoche zusammen.
+    test: testLage(profile.level, profile.memberSince, today),
     lager: lagerLage(
       races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
       today,
@@ -1617,7 +1620,10 @@ ${(() => {
     races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
     today,
   );
-  const zyk = zyklusLage(profile.memberSince, today);
+  // 3.2: die Ankuendigung haengt am TEST-Takt, nicht mehr an der Deloadwoche.
+  // Fuer einen Amateur lagen die beiden bisher zwoelf Wochen auseinander — er
+  // haette den Test im Plan bekommen und nie die Ankuendigung dazu.
+  const test = testLage(profile.level, profile.memberSince, today);
   const gestern = shiftIsoDate(today, -1);
   return renderZustandstexte(
     faelligeZustandstexte({
@@ -1640,7 +1646,7 @@ ${(() => {
       nforNeu: overload.nfor,
       lagerBeginntHeute: lager.aktiv && lager.von === today,
       lagerEndetHeute: !lager.aktiv && lager.abklingwoche && lager.kommend == null,
-      testFaellig: zyk.testwoche,
+      testFaellig: test.faellig,
     }),
   );
 })()}

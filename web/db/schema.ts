@@ -34,6 +34,26 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // geht nicht sauber: Garmin liefert keine Zone, WHOOP nur einen Offset
   // ("+02:00"), und ein Offset ist keine Zone (Sommerzeit).
   timezone: text("timezone").notNull().default("Europe/Zurich"),
+  // ── Koerperdaten fuer den Grundumsatz (Abschnitt 6.5, R-36) ───────────────
+  //
+  // Mifflin-St Jeor braucht Gewicht, GROESSE, ALTER und GESCHLECHT. Das
+  // Gewicht liefern die Geraete (health_metrics.weight_kg), die anderen drei
+  // gab es bisher NIRGENDS — und ohne sie ist jede Kalorienangabe geraten.
+  // Genau das war der vom Athleten gemeldete Fehler: 3650 statt ~2850 kcal.
+  //
+  // Alle drei bleiben optional. Fehlt eines, rechnet lib/tdee.ts nicht
+  // heimlich mit einem Platzhalter, sondern meldet ehrlich, dass der
+  // Grundumsatz nicht bestimmbar ist — ein erfundener Wert waere schlechter
+  // als gar keiner (dieselbe Regel wie bei der fehlenden Zielzeit in 13.5).
+  birthYear: integer("birth_year"),
+  heightCm: integer("height_cm"),
+  /**
+   * "m" | "w". Geht ausschliesslich in die Mifflin-Konstante ein (+5 bzw.
+   * −161 kcal) — sonst nirgends. Fehlt der Wert, rechnet lib/tdee.ts mit dem
+   * Mittelwert beider Formeln und weitet die ausgegebene Spanne entsprechend,
+   * statt ein Geschlecht anzunehmen.
+   */
+  sex: text("sex"),
   // ALTLAST: Wochenziel war in km — auf Nutzerwunsch durch Stunden ersetzt
   // (weeklyGoalHours unten). Spalte bleibt stehen (Migrations-Lektion:
   // nie im selben Schritt droppen), wird aber nirgends mehr angezeigt.
@@ -992,6 +1012,8 @@ export type EngineSettings = {
   bemerkenswertDistanzFaktor?: number;
   tsbStarkErmuedet?: number;
   langePauseTage?: number;
+  /** 5.12: ab wann eine Einheit "lang" ist — steuert, ob sie eine Nachricht auslöst. */
+  langeEinheitMin?: number;
   // ── Alarmschwellen (lib/alerts.ts) ───────────────────────────────────────
   rhrHinweisDelta?: number;
   rhrAlarmDelta?: number;

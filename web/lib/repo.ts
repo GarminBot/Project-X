@@ -60,6 +60,10 @@ export type AthleteProfile = {
   // IANA-Zeitzone (Standard Europe/Zurich) — bestimmt die "Jetzt"-Uhrzeit des
   // Coachs und die Faelligkeit der Morgennachricht.
   timezone: string;
+  /** Koerperdaten fuer den Grundumsatz (6.5). Optional — ohne sie wird nicht gerechnet. */
+  birthYear: number | null;
+  heightCm: number | null;
+  sex: string | null;
   weeklyGoalKm: number;
   /** Wochenbudget in Stunden — null heisst: der Coach bestimmt es selbst. */
   weeklyGoalHours: number | null;
@@ -144,6 +148,9 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     preferences: profile.preferences,
     city: profile.city,
     timezone: profile.timezone,
+    birthYear: profile.birthYear ?? null,
+    heightCm: profile.heightCm ?? null,
+    sex: profile.sex ?? null,
     weeklyGoalKm: profile.weeklyGoalKm,
     weeklyGoalHours: profile.weeklyGoalHours ?? null,
     sport: profile.sport as Sport,
@@ -192,6 +199,9 @@ export async function updateAthleteProfile(
     preferences: string;
     city: string;
     timezone: string;
+    birthYear: number | null;
+    heightCm: number | null;
+    sex: string | null;
     weeklyGoalKm: number;
     weeklyGoalHours: number | null;
     secondarySports: string[];

@@ -18,6 +18,7 @@ const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   bemerkenswertDistanzFaktor: [1.05, 5],
   tsbStarkErmuedet: [-100, 0],
   langePauseTage: [2, 60],
+  langeEinheitMin: [30, 300],
   rhrHinweisDelta: [1, 30],
   rhrAlarmDelta: [2, 40],
   rhrAbsolutAlarm: [60, 160],

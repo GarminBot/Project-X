@@ -21,7 +21,8 @@
 | ID | Trigger | Aktion | Referenz |
 |---|---|---|---|
 | R-01 | Standard-Zykluslauf | 4-Wochen-Rhythmus: Woche 1 HIT-Block (70–80 % Volumen), Woche 2–4 LIT mit je 1 HIT-/Schwelleneinheit | 1 |
-| R-02 | Nach 2–3 Zyklen | Test-/Deload-Woche einplanen, Volumen −30–35 %, differenziert nach muskuloskelettaler Last (Rad/Schwimmen schwächer kürzen als Laufen) | 1, 15.4 |
+| R-02 | Nach 2 Zyklen (Elite) | Test-/Deload-Woche einplanen, Volumen −30–35 %, differenziert nach muskuloskelettaler Last (Rad/Schwimmen schwächer kürzen als Laufen), gefolgt vom Laktat-Stufentest (3.2) | 1, 15.4, 3.2 |
+| R-39 | Amateur, 4–6 Wochen seit letztem Test | Leichter 20–30-Min-Feldtest **ohne** vorgezogene Deload-Woche – ersetzt die reguläre Einheit an diesem Tag, keine Volumenreduktion der Woche nötig | 3.2 |
 | R-03 | Athlet ist Einsteiger (Level-Flag) | Kein 3:1-Block-Zyklus – lineare Progression, max. +10 %/Woche | 1, 3 |
 | R-04 | A-Wettkampf angelegt | CTL-Zieltrajektorie vom aktuellen CTL zum geschätzten Ziel-CTL berechnen; bei Konflikt mit +10 %-Regel transparent melden, nicht überschreiben | 10.3 |
 | R-05 | Wöchentlicher CTL-Ist-Check | CTL-Wachstum vs. Zieltrajektorie vergleichen: Athlet läuft voraus + Completion <90 % oder auffällige Recovery-Signale → nächste Zyklus-Woche als Deload klassifizieren/vorziehen; läuft hinterher → Ziel/Zeitplan anpassen, nie Progressionsregel brechen | 10.3.1 |
@@ -58,9 +59,12 @@
 |---|---|---|---|
 | R-21 | Nacht-Daten (HRV/RHR/Schlaf) synchronisiert | Morgenbericht automatisch generieren & pushen, vor dem üblichen Trainingsfenster | 5.8 |
 | R-22 | Morgenbericht wird erstellt | Ernährungs-Baustein ergänzen: heutige Session-Fueling-Hinweise + Vorausschau, falls morgen Blockwoche/lange Einheit ansteht | 5.9 |
+| R-37 | Morgenbericht wird erstellt | Zusätzlich Kurzformat-Essensvorschlag (Frühstück/Mittag/Abend, 2-3 Beispiele je Slot, Hand-Maß statt Gramm) auf Basis 6.5-Zielspanne + heutiger Session-Timing ausgeben | 5.11 |
+| R-38 | Session-Ende erkannt (Gerätedaten synchronisiert) | Post-Training-Bericht **nur bei Auffälligkeit** (Execution außerhalb Band, Decoupling >5 %, harte/lange Einheit) proaktiv senden – bei unauffälliger Z1/Z2-Einheit keine Nachricht (Benachrichtigungsmüdigkeit vermeiden). Inhalt: Execution-Kurzfeedback + ggf. Decoupling + sofortige Post-Workout-Fueling-Erinnerung | 5.12 |
 | R-23 | Taper-Start / Return-Start / NFOR-Eskalation / Lager-Start-Ende / Test fällig | Feste Beispieltexte je Trigger ausgeben (siehe Tabelle) | 5.10 |
 | R-24 | Kalorienzufuhr mehrfach unter Bedarf / Schlaf mehrfach unter Norm / kombiniertes Muster | Konkrete Handlungsanweisung statt stillem Flag (Wortlaut siehe 6.3) | 6.3 |
 | R-25 | Adhärenz >85 % **und** KPI stagniert 2 Testzyklen **und** Ernährungs-/Schlafsignale auffällig | "Nicht das Training, sondern Ernährung/Schlaf ist aktuell dein Flaschenhals" | 6.4 |
+| R-36 | Täglicher Kalorien-/Makro-Zielwert wird berechnet | **Reine Berechnung, deterministischer Code:** TDEE = Mifflin-St-Jeor-BMR + MET×Gewicht×Dauer je strukturierter Einheit + NEAT/PAL (nicht doppelt zählen) + TEF. g/kg-Vorgaben aus 13/14 gegen dieses TDEE gegenchecken (max. ±10–15 % Abweichung), sonst an tatsächliche Tagesbelastung anpassen. Ausgabe als Spanne, nicht als Einzelwert | 6.5 |
 | R-26 | Alle Kommunikation an den Athleten, unabhängig vom Trigger | Nie Gerätemarke nennen (Garmin/Polar/etc.) – device-agnostische Formulierung | 5.6 |
 | R-27 | Alle Trend-/Ziel-Kommunikation (CTL-Zielpfad etc.) | Vorsichtige Tonalität ("im Plan" statt exakter Zahlen-Prognose) | 10.3.2 |
 
@@ -105,7 +109,7 @@
 | 3 | LIT | 100–110 % | ~85–90 % Zone 1–2, **1 HIT-/Schwelleneinheit** | Volumensteigerung, Ökonomie |
 | 4 | LIT+ | 100–110 % | ~85–90 % Zone 1–2, **1 HIT-/Schwelleneinheit** | Konsolidierung vor nächstem Block |
 
-Nach 2–3 Zyklen (8–12 Wochen): **Test- und Deload-Woche** (Issurin: geplante Entlastung zur Superkompensation vor Retest). **Magnitude (Präzisierung):** Gesamtvolumen um **~30–35 %** gegenüber der letzten Aufbauwoche reduzieren – nicht als pauschale Kürzung über alle Disziplinen gleich, sondern **differenziert nach muskuloskelettaler Last** (siehe 15.4): Laufanteil stärker kürzen als Rad/Rudern/Schwimmen bei gleicher Zone, da Letztere die Beine ohnehin schon schonen und der Deload-Grund meist Ermüdung/Erholung, nicht spezifisch muskuloskelettale Überlastung ist. Auslöser für vorgezogene/verlängerte Deload-Woche: siehe 10.3.1 (CTL-Delta gegen Zieltrajektorie).
+Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentest relevant – siehe Level-Differenzierung in 3.2): **Test- und Deload-Woche** (Issurin: geplante Entlastung zur Superkompensation vor Retest). **Magnitude (Präzisierung):** Gesamtvolumen um **~30–35 %** gegenüber der letzten Aufbauwoche reduzieren – nicht als pauschale Kürzung über alle Disziplinen gleich, sondern **differenziert nach muskuloskelettaler Last** (siehe 15.4): Laufanteil stärker kürzen als Rad/Rudern/Schwimmen bei gleicher Zone, da Letztere die Beine ohnehin schon schonen und der Deload-Grund meist Ermüdung/Erholung, nicht spezifisch muskuloskelettale Überlastung ist. Auslöser für vorgezogene/verlängerte Deload-Woche: siehe 10.3.1 (CTL-Delta gegen Zieltrajektorie). Amateur/Einsteiger folgen einer eigenen, leichteren Testfrequenz ohne zwingende Kopplung an diese volle Deload-Woche (Details 3.2).
 
 **Level-abhängige Anwendung:**
 - **Elite/Amateur mit Trainingserfahrung:** 3:1-Blockmodell wie oben, HIT-Format nach Double-Threshold-Logik (submaximal, mehrfach pro Woche in der Blockwoche).
@@ -184,7 +188,15 @@ Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Prog
 | MTB | Wie Radsport, zusätzlich Segment-Trend (3.1) zwischen den Tests | Reiner Rampentest bildet Renn-Gelände nicht ab, daher Segment-Ergänzung sinnvoller als bei der Straße |
 | Triathlon | Alle drei Disziplinen getrennt testen, nicht kombiniert – Schwimmen via CSS-Test (Critical Swim Speed, 2×400m oder 2×200m Zeitfahren) | Disziplinen haben unabhängige limitierende Faktoren, ein kombinierter Test verwässert die Aussagekraft |
 
-**Engine-Regel:** Nach jeder Test-/Deload-Woche (Abschnitt 1) wird der passende Test **automatisch als Pflicht-Session eingeplant**, keine optionale Empfehlung. Die Zonen (Abschnitt 2) werden direkt aus dem Testergebnis neu berechnet und ab der Folgewoche angewendet – das schließt den Kreis zwischen Test und Trainingssteuerung, die bisher nur konzeptionell, nicht als expliziter Befehl in der Doku stand.
+**Engine-Regel:** Nach jeder Test-/Deload-Woche (Abschnitt 1) wird der passende Test **automatisch als Pflicht-Session eingeplant**, keine optionale Empfehlung. Die Zonen (Abschnitt 2) werden direkt aus dem Testergebnis neu berechnet und ab der Folgewoche angewendet – das schließt den Kreis zwischen Test und Trainingssteuerung, die bisher nur konzeptionell, nicht als expliziter Befehl in der Doku stand. Die proaktive Ankündigung dieser Pflicht-Session an den Athleten erfolgt über den in 5.10 hinterlegten Kommunikationstext ("Test fällig") – beides gehört zusammen: 3.2 ist die Planungsregel, 5.10 der Kommunikationstext dazu.
+
+**Korrektur – Inkonsistenz zwischen 1/3.2 und der Testfrequenz-Tabelle (Abschnitt 3) behoben:** Die generische "alle 2–3 Zyklen"-Regel passte nicht zur level-differenzierten Testfrequenz aus Abschnitt 3 (Amateur: 4–6 Wochen ≈ 1 Zyklus, nicht 2–3). Grund: Test und volle Deload-Woche müssen nicht zwingend gekoppelt sein – nur der Laktat-Stufentest (Elite, mit Erholungsbedarf davor) profitiert von einer vollen Entlastungswoche, ein 20–30-Minuten-Feldtest (Amateur) nicht.
+
+| Level | Testfrequenz | Kopplung an Deload-Woche |
+|---|---|---|
+| Elite | Alle 2 Zyklen (~8 Wochen), an die volle Deload-Woche (Abschnitt 1) gekoppelt | Ja – Laktat-Stufentest braucht die Erholung davor für valide Werte |
+| Amateur | Alle 1–1,5 Zyklen (~4–6 Wochen) | **Nein** – 20–30-Min-Feldtest kann mitten im laufenden Zyklus eingeschoben werden, ersetzt an diesem Tag die reguläre Einheit, erfordert keine vorgezogene Deload-Woche |
+| Einsteiger | Alle 4 Wochen, kalenderbasiert | Läuft ohnehin außerhalb des 3:1-Zyklus (R-03) – unabhängig von Deload-Logik |
 
 ---
 
@@ -418,7 +430,45 @@ Garmins "Training Readiness" ist der einzige mir bekannte **echte Composite-Algo
 
 **Prinzip (gilt für alle Zeilen):** Jede automatische Trainingsplan-Änderung bekommt eine **kurze Begründung im Klartext**, nicht nur eine stille Anpassung im Kalender – das ist konsistent mit 6.3 ("Handlungsanweisungen statt reiner Flags") und verhindert, dass der Athlet eine Plananpassung als unerklärte Kürzung statt als bewusste Steuerung wahrnimmt.
 
----
+### 5.11 Kurzformat-Essensvorschlag für den Tag (Zielgruppe: wenig Erfahrung in der Essensplanung)
+
+**Warum das fehlt:** 6.5 liefert die Ziel-kcal/Makro-Spanne, 5.9 das Timing – aber nicht die **Übersetzung in tatsächliche Mahlzeiten**. Für erfahrene Athleten reicht "520g KH heute", für viele jüngere/unerfahrene Nutzer ist das eine Blackbox. Genau hier bricht sonst die Umsetzung ab, unabhängig davon, wie gut die Berechnung dahinter ist.
+
+**Format – bewusst kurz, kein Ernährungsplan:**
+
+| Slot | Inhalt |
+|---|---|
+| Frühstück | 1 konkretes Beispiel (z. B. "Haferflocken mit Banane + Honig"), passend zur heutigen ersten Einheit (5.9-Timing) |
+| Mittagessen | 1 konkretes Beispiel, Kohlenhydrat-/Proteinbetonung je nach Tagesbelastung (6.5) |
+| Abendessen | 1 konkretes Beispiel, ggf. Post-Workout-Fokus (14.1), falls Abendeinheit geplant |
+| Snack (optional) | Nur wenn Trainingsvolumen/-timing eine Zwischenmahlzeit sinnvoll macht (z. B. AM/PM-Split, 8.4) |
+
+**Portionsgrößen praktisch statt in Gramm:** Für diese Zielgruppe **Hand-Maß statt Gramm-Angaben** (etablierte praktische Methode) – 1 Faust Kohlenhydratquelle, 1 Handfläche Proteinquelle, 1 Handvoll Gemüse, 1 Daumen Fett – das ist intuitiv umsetzbar beim Einkaufen/Kochen, ohne Waage oder App-Tracking, und übersetzt die 6.5-Zielspanne automatisch in die richtige Größenordnung ohne Gramm-Rechnerei durch den Nutzer.
+
+**Wichtige Präzisierung – gekochter, nicht roher Zustand:** Das Hand-Maß bezieht sich immer auf den **zubereiteten Teller** (wie tatsächlich gegessen), nicht auf rohes Ausgangsgewicht – alles andere wäre praktisch nicht umsetzbar. Relevant für die interne Konsistenz: Stärkehaltige Lebensmittel (Reis, Pasta, Getreide) nehmen beim Kochen deutlich Wasser auf (Faktor ~2–3 gegenüber Rohgewicht). **Falls die g/kg-Werte aus 13/14 intern auf Rohgewicht-Nährwerttabellen basieren, muss für die Hand-Maß-Übersetzung in 5.11 auf gekochte/zubereitete Nährwerte umgerechnet werden** – sonst entsteht dieselbe Art stiller Kalibrierungslücke wie beim TDEE-Bug (6.5), nur zwischen zwei Ernährungs-Bausteinen statt zwischen TDEE und Makros.
+
+**Auswahlprinzip:** 2–3 austauschbare Beispiele pro Slot anbieten (nicht ein starres Menü) – Nutzer wählt, was er mag/vorrätig hat. Das bleibt konsistent mit unserer bestehenden Grenze (6.3/14.3): **Kategorien und Beispiele, keine individuelle Diätvorschrift.**
+
+**Engine-Regel:** Wird als Teil des Morgenberichts (5.9) mitgeliefert, nicht als separates Feature – gleicher Auslöser (Nacht-Daten synchronisiert), gleiche Kürze (keine ausführliche Rezeptsammlung, 3–4 Zeilen Text reichen).
+
+### 5.12 Proaktiver Post-Training-Bericht (bisher fehlend – schließt Lücke zu 5.7/14.1)
+
+**Bisherige Lücke:** Die Execution-Kontrolle (5.7: NP/IF/VI/EF, Decoupling) wird nach jeder Session berechnet, aber nirgends stand, dass das Ergebnis dem Athleten auch **proaktiv mitgeteilt** wird – ebenso hing die Post-Workout-Ernährung (14.1) bisher nur als Vorausschau im nächsten Morgenbericht (5.9), statt direkt nach der Einheit zu kommen, wenn sie am relevantesten ist.
+
+**Auslöser:** Session-Ende erkannt (Gerätedaten synchronisiert) – analog zum Morgenbericht (5.8), nur Trainings- statt Nacht-Daten als Trigger.
+
+**Inhalt (kurz, 3–5 Zeilen, kein ausführlicher Report):**
+
+| Baustein | Inhalt | Referenz |
+|---|---|---|
+| Execution-Kurzfeedback | Ziel-Band getroffen? Bei Terrain-bedingten Spikes (5.7.1) explizit **keine** Alarmierung, sondern neutrale Bestätigung ("Wattschwankungen am Hügel waren im normalen Rahmen") | 5.7, 5.7.1 |
+| Decoupling-Hinweis | Nur bei langen Einheiten (>90min) und nur wenn auffällig (>5 %, siehe 5.7) – sonst weglassen, nicht jede Session kommentieren | 5.7 |
+| Post-Workout-Fueling | Sofortige Erinnerung an Kohlenhydrat-/Proteinzufuhr (14.1), verstärkt bei Double-Threshold-/AM-PM-Tagen (kurzes Zeitfenster bis zur nächsten Einheit, 8.4) | 14.1 |
+| Kraft-Session-Sonderfall | Bei Krafttraining: TSS-Näherung (5.1/R-20) läuft im Hintergrund in die Gesamtbelastung ein, keine gesonderte Athleten-Kommunikation nötig | 5.1 |
+
+**Abgrenzung zum Morgenbericht:** Der Post-Training-Bericht ist **ereignisgetrieben** (nach jeder Einheit), der Morgenbericht **zeitgetrieben** (einmal täglich). Keine inhaltliche Redundanz, da der Post-Training-Bericht auf die gerade abgeschlossene Einheit fokussiert, der Morgenbericht auf den kommenden Tag inkl. Vorausschau (5.9) – beide können am selben Tag mehrfach bzw. einmal auftreten, ohne sich zu wiederholen.
+
+**Wichtig – nicht bei jeder Einheit gleich ausführlich:** Bei einer unauffälligen Z1/Z2-Einheit reicht ggf. **gar keine** proaktive Nachricht (Execution im Band, kein Decoupling, Standard-Fueling reicht) – Benachrichtigungsmüdigkeit vermeiden. Nur bei Abweichung, langer Dauer oder harter Einheit tatsächlich proaktiv melden.
 
 ## 6. Ernährungs-Screening: Energieverfügbarkeit & RED-S
 
@@ -467,6 +517,27 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 → Coach-Botschaft: "Dein Training läuft plangemäß, aber deine Fortschritte stagnieren. Die Daten deuten darauf hin, dass aktuell nicht das Training, sondern Ernährung/Schlaf dein limitierender Faktor sind." Erst danach – nicht vorher – wird der Trainingsplan selbst als mögliche Ursache infrage gestellt.
 
 ---
+
+### 6.5 Tagesenergiebedarf: Mifflin-St Jeor + MET-basierte Referenzmethode (bisher fehlend – Bugfix)
+
+**Bisherige Lücke bestätigt:** Der "geschätzte Bedarf" aus 6.1 wurde nirgends definiert, wie er berechnet wird – die g/kg-Richtwerte aus Abschnitt 13/14 wurden vermutlich pauschal auf Trainingstage angewendet, unabhängig vom tatsächlichen Energieverbrauch des jeweiligen Tages. Das führt zu Überschätzung an moderaten Tagen (bestätigtes Beispiel: 3650 statt korrekt ~2850 kcal bei 60min Z1-Lauf + 50min Kraft + Alltagsschritte).
+
+**Referenzformel:**
+
+1. **BMR (Mifflin-St Jeor):**
+   - Männer: `BMR = 10 × Gewicht(kg) + 6,25 × Größe(cm) − 5 × Alter + 5`
+   - Frauen: `BMR = 10 × Gewicht(kg) + 6,25 × Größe(cm) − 5 × Alter − 161`
+   - **Wichtig:** Alter ist damit ein Pflichtfeld im Athletenprofil – bisher in unserem Framework nirgends explizit als benötigter Parameter gelistet, hier nachgetragen.
+
+2. **Strukturierte Trainingseinheiten (MET-basiert, Compendium of Physical Activities):** `kcal = MET × Gewicht(kg) × Dauer(h)`. Richtwerte: Laufen je nach Tempo ~6,5–10,5+ MET (langsames Z1/Z2 eher am unteren Ende), Krafttraining ~3,5 MET (klassisches Mehrsatztraining) bis ~6 MET (intensiv/zirkelartig), Radfahren analog sportartspezifisch gestaffelt.
+
+3. **Alltagsaktivität/NEAT:** Über Schrittzahl oder pauschalen PAL-Faktor (1,2 sedentär bis 1,9 sehr aktiv) auf die Nicht-Trainings-Aktivität des Tages – **nicht doppelt zu den MET-Werten der strukturierten Einheiten addieren**, das war vermutlich eine Fehlerquelle (Doppelzählung von Trainings- und Alltagsaktivität).
+
+4. **TEF (Thermic Effect of Food):** ca. 8–10 % der Gesamtsumme oben als grobe Ergänzung, kein separates Pflichtfeld.
+
+**Konsistenzregel für die Engine (wichtig, schließt den eigentlichen Bug):** Die g/kg-Richtwerte für Kohlenhydrate/Protein (13.1, 14.1, 14.3) dürfen **nicht unabhängig von dieser TDEE-Berechnung** ausgegeben werden. Vor Ausgabe eines Tagesziels prüfen: Ergibt die Summe aus vorgeschlagenen Kohlenhydrat-/Protein-/Fettmengen einen Kalorienwert, der mehr als ~10–15 % von der Mifflin+MET-Berechnung abweicht, wird die g/kg-Vorgabe **an die tatsächliche Tagesbelastung angepasst**, nicht pauschal übernommen. Konkret: Die "6–10 g/kg"-Spanne für Kohlenhydrate gilt für hochvolumige Trainingstage – bei einem moderaten Tag wie im Beispiel liegt der korrekte Wert eher im unteren Bereich dieser Spanne oder darunter.
+
+**Darstellung gegenüber dem Athleten:** Als **Spanne** ausgeben (analog AthleteDatas 2700–2900 kcal), nicht als exakte Einzelzahl – konsistent mit unserer bestehenden Tonalitäts-Leitplanke (10.3.2) und der Grenze aus 6.3/14.3 (Kategorien/Größenordnungen, keine Scheingenauigkeit).
 
 ## 7. Wettkampf-Tapering
 
@@ -952,6 +1023,9 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 ---
 
 ## 18. Quellenbasis
+
+- Mifflin, M.D. & St Jeor, S.T. et al. (1990, Am J Clin Nutr) – BMR-Referenzformel, ±10 % Genauigkeit ggü. indirekter Kalorimetrie, Goldstandard gegenüber älteren Formeln (z. B. Harris-Benedict)
+- Herrmann, S. et al. / Ainsworth, B. et al. – 2024 Compendium of Physical Activities, MET-Werte für Lauf-, Kraft- und weitere Trainingsformen
 
 - Seiler, S. – 80/20-Intensitätsverteilung (Polarized Training)
 - Daniels, J. – VDOT-System

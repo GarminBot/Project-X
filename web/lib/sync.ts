@@ -16,7 +16,7 @@ import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
 import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
 import { groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
-import { einheitenText, type PlanDay } from "./planner";
+import { einheitenAmTag, einheitenText, type PlanDay } from "./planner";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
@@ -52,6 +52,7 @@ import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchStravaSegments, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
 import { renderEinheitUrteil } from "./garminActivityDetail";
+import { berechneExecution } from "./execution";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -901,20 +902,48 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       distanzFaktor: engineCfg.bemerkenswertDistanzFaktor,
       tsbStarkErmuedet: engineCfg.tsbStarkErmuedet,
       langePauseTage: engineCfg.langePauseTage,
+      langeEinheitMin: engineCfg.langeEinheitMin,
+      // 5.7 wurde bisher gerechnet, aber nie als Ausloeser gewertet.
+      execution: berechneExecution(
+        {
+          type: primary.type,
+          durationMin: primary.durationMin,
+          distanceKm: primary.distanceKm,
+          avgHr: primary.avgHr,
+          avgWatts: null,
+          normalizedWatts: null,
+          garminDetail: (primary.garminDetail ?? null) as GarminActivityDetail | null,
+        },
+        profile.performanceSettings ?? null,
+      ),
+      sessionTyp: einheitenAmTag(plan, primary.date)[0]?.sessionTyp ?? null,
+      hoehenmeter: (primary.garminDetail as GarminActivityDetail | null)?.hoehenmeter ?? null,
     });
 
-    // Die Rueckmeldung nach dem Training kommt IMMER vom Modell.
+    // ── R-38: NICHT JEDE EINHEIT BEKOMMT EINE NACHRICHT ────────────────────
     //
-    // Bis 2026-07-29 schrieb hier bei "Routine" ein fertiger Textbaustein die
-    // Nachricht ("X eingetragen: 5.5 km in 35 Min. Passt zum Plan."). Das war
-    // billig, aber der Athlet hat genau das bemaengelt: die Nachricht soll von
-    // der AI stammen, mehr Fakten enthalten und aus dem Training lernen.
+    // v4 kehrt hier eine fruehere Entscheidung bewusst um. Bis dahin ging nach
+    // JEDER synchronisierten Einheit eine Nachricht raus — und `needsLlm` der
+    // Decision Engine wurde zwar gerechnet, aber an dieser Stelle NIE gelesen.
+    // 5.12 sagt jetzt: eine unauffaellige Z1/Z2-Einheit bekommt gar keine,
+    // um Benachrichtigungsmuedigkeit zu vermeiden.
     //
-    // Die Decision Engine bleibt trotzdem die Grundlage — sie liefert jetzt
-    // den gerechneten FAKTENBLOCK (Vergleich zum Plan, zum eigenen Schnitt,
-    // Wochenstand, Form, Ueberlastung), statt die Nachricht zu ersetzen. Das
-    // Modell muss nichts mehr herleiten, sondern nur noch formulieren: kurzer
-    // Prompt, reproduzierbare Fakten, persoenlicher Ton.
+    // Die Einheit wird trotzdem als behandelt markiert. Ohne das versuchte es
+    // der Hintergrund-Lauf alle zehn Minuten erneut, zwei Tage lang — genau
+    // die Schleife, die in Session 19 schon einmal Geld gekostet hat. Der
+    // Vermerk ist kurz und ehrlich: er steht im Aktivitaets-Popup, geht aber
+    // ueber KEINEN Kanal raus.
+    if (!entscheidung.needsLlm) {
+      const vermerk = "Unauffällige Einheit — keine Nachricht nötig (5.12).";
+      for (const a of pending) await markActivityCoached(a.id, vermerk);
+      continue;
+    }
+
+    // Ab hier gibt es etwas zu sagen — und dann kommt die Nachricht IMMER vom
+    // Modell. Bis 2026-07-29 schrieb hier ein fertiger Textbaustein ("X
+    // eingetragen: 5.5 km in 35 Min. Passt zum Plan."); das war billig, aber
+    // der Athlet hat genau das bemaengelt. Die Decision Engine liefert den
+    // gerechneten FAKTENBLOCK, das Modell formuliert nur noch.
 
     let feedback = "";
     try {

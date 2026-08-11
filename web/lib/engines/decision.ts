@@ -17,7 +17,8 @@
 // Steuerung) und aus lib/overload.ts / lib/alerts.ts, nicht aus dem Bauch.
 
 import { tempoMitLabel } from "../analyticsShaping";
-import { tsbTrend } from "../gating";
+import { sessionTypAusText, tsbTrend, type SessionTyp } from "../gating";
+import { DECOUPLING_SCHWELLE_PCT, VI_AUFFAELLIG, VI_NORMAL_MAX, type ExecutionKennzahlen } from "../execution";
 import { einheitenAmTag, einheitenText } from "../planner";
 import type { AthleteState } from "./state";
 
@@ -68,7 +69,20 @@ export type CompletedActivity = {
 export function entscheideNachTraining(
   state: AthleteState,
   activity: CompletedActivity,
-  opts: { dauerFaktor?: number; distanzFaktor?: number; tsbStarkErmuedet?: number; langePauseTage?: number } = {},
+  opts: {
+    dauerFaktor?: number;
+    distanzFaktor?: number;
+    tsbStarkErmuedet?: number;
+    langePauseTage?: number;
+    /** Ab wann eine Einheit als "lang" gilt (5.12). */
+    langeEinheitMin?: number;
+    /** Gerechnete Ausfuehrungsqualitaet (5.7) — Ausloeser nach 5.12. */
+    execution?: ExecutionKennzahlen | null;
+    /** Session-Typ aus dem Plan; ersatzweise wird er aus dem Titel gelesen. */
+    sessionTyp?: SessionTyp | null;
+    /** Hoehenmeter der Einheit — entscheidet ueber die 5.7.1-Ausnahme. */
+    hoehenmeter?: number | null;
+  } = {},
 ): Decision {
   const BEMERKENSWERT_DAUER_FAKTOR = opts.dauerFaktor ?? 1.4;
   const BEMERKENSWERT_DISTANZ_FAKTOR = opts.distanzFaktor ?? 1.4;
@@ -163,6 +177,44 @@ export function entscheideNachTraining(
     };
   }
 
+  // ── AUSFUEHRUNGSQUALITAET (5.7) — VOR allen Verzweigungen ────────────────
+  //
+  // Bewusst hier oben und nicht erst im eigenen Zweig: die Kennzahlen gehoeren
+  // in die FAKTEN, egal was die Nachricht ausgeloest hat. Beim Testen fiel
+  // genau das auf — eine 120-Minuten-Einheit mit 9 % Drift loeste ueber die
+  // Dauer-Abweichung aus und kehrte zurueck, bevor die Drift ueberhaupt
+  // notiert war. Die Nachricht kam also, nur ohne den interessantesten Wert.
+  const exec = opts.execution ?? null;
+  const langeEinheit = activity.durationMin >= (opts.langeEinheitMin ?? 90);
+  const execAuffaellig: string[] = [];
+  if (exec) {
+    if (exec.variabilityIndex != null && exec.variabilityIndex >= VI_AUFFAELLIG) {
+      // 5.7.1: am Berg ist ein unruhiges Wattbild NORMAL. Liegen Hoehenmeter
+      // vor, wird es ausdruecklich NICHT als Fehler gemeldet — sonst
+      // alarmiert die App genau den Athleten, der alles richtig gemacht hat.
+      if ((opts.hoehenmeter ?? 0) >= 200) {
+        fakten.push(
+          `Wattbild unruhig (VI ${exec.variabilityIndex}) bei ${opts.hoehenmeter} Hm — am Berg normal, KEIN Ausfuehrungsfehler (5.7.1). Bestaetige das neutral, statt zu warnen.`,
+        );
+      } else {
+        execAuffaellig.push(`Leistung ungewoehnlich unruhig (VI ${exec.variabilityIndex}, normal bis ${VI_NORMAL_MAX})`);
+      }
+    }
+    // Decoupling nur bei LANGEN Einheiten — 5.12 nennt die Grenze woertlich
+    // ("nur bei langen Einheiten >90min ... sonst weglassen, nicht jede
+    // Session kommentieren").
+    if (langeEinheit && exec.decouplingPct != null && exec.decouplingPct > DECOUPLING_SCHWELLE_PCT) {
+      execAuffaellig.push(`Aerobe Drift ${exec.decouplingPct} % (ab ${DECOUPLING_SCHWELLE_PCT} % spuerbar)`);
+    }
+  }
+  fakten.push(...execAuffaellig);
+
+  // Harte Einheit? Der Session-Typ steht am Plan; ersatzweise entscheidet der
+  // Titel. Kraft ist ausdruecklich KEIN Anlass (5.12: "TSS-Naeherung laeuft im
+  // Hintergrund, keine gesonderte Athleten-Kommunikation noetig").
+  const typ = opts.sessionTyp ?? sessionTypAusText(activity.title);
+  const harteEinheit = typ === "hit" || typ === "schwelle" || typ === "wettkampf";
+
   // 3. Weicht die Einheit deutlich vom eigenen Normalmass ab?
   const gleicheSportart = state.activities.filter((a) => a.type === activity.type && a.durationMin > 0);
   const schnittDauer = gleicheSportart.length >= 5 ? mittel(gleicheSportart.map((a) => a.durationMin)) : null;
@@ -198,14 +250,38 @@ export function entscheideNachTraining(
     };
   }
 
-  // 6. Routine. Auch hier schreibt das Modell — der Athlet hat ausdrücklich
-  //    verlangt, dass die Nachricht nach dem Training von der AI kommt und
-  //    mehr Fakten enthält. Gespart wird stattdessen am KONTEXT: die Fakten
-  //    oben sind gerechnet, der Prompt bleibt kurz.
+  if (execAuffaellig.length > 0 || harteEinheit || langeEinheit) {
+    const grund = [
+      ...execAuffaellig,
+      harteEinheit ? `harte Einheit (${typ})` : null,
+      langeEinheit ? `lange Einheit (${Math.round(activity.durationMin)} Min)` : null,
+    ].filter(Boolean);
+    return {
+      kind: "training-bemerkenswert",
+      gewicht: execAuffaellig.length > 0 ? 50 : 30,
+      needsLlm: true,
+      message: "",
+      fakten: [...fakten, `Anlass fuer die Nachricht (5.12): ${grund.join(", ")}`],
+    };
+  }
+
+  // ── 7. UNAUFFAELLIGE Z1/Z2-EINHEIT: GAR KEINE NACHRICHT ──────────────────
+  //
+  // R-38 kehrt hier eine fruehere Entscheidung bewusst um. Bis v3 ging nach
+  // JEDER synchronisierten Einheit eine Nachricht raus — auf ausdruecklichen
+  // Wunsch, und immer vom Modell geschrieben. v4 sagt jetzt woertlich: "Bei
+  // einer unauffaelligen Z1/Z2-Einheit reicht ggf. GAR KEINE proaktive
+  // Nachricht (Execution im Band, kein Decoupling, Standard-Fueling reicht) —
+  // Benachrichtigungsmuedigkeit vermeiden."
+  //
+  // Die Einheit wird trotzdem als behandelt markiert (siehe Aufrufer in
+  // lib/sync.ts), sonst versuchte es der Hintergrund-Lauf alle zehn Minuten
+  // erneut. Der Athlet verliert nichts: die Einheit steht im Dashboard, in
+  // /analytics und im Coach-Kontext — nur das Handy klingelt nicht.
   return {
     kind: "training-routine",
     gewicht: 10,
-    needsLlm: true,
+    needsLlm: false,
     message: "",
     fakten,
   };
