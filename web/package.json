@@ -13,7 +13,9 @@
     "bot": "tsx scripts/telegram-bot.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx db/migrate.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "db:check": "tsx scripts/db-check.ts",
+    "db:umzug": "tsx scripts/db-umzug.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.3",

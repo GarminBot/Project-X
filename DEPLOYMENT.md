@@ -21,11 +21,66 @@ funktionieren genauso.
 | WhatsApp (Meta Cloud API) | Coach-Chat per WhatsApp | Kostenlos im Test-Tier, Business-Verifizierung für den produktiven Einsatz |
 | GitHub Actions (im Repo enthalten) | Proaktives Morgen-Briefing stündlich auslösen | Kostenlos |
 
-## 1. Datenbank hosten (Neon, Beispiel)
+## 1. Datenbank hosten
 
-1. Auf [neon.tech](https://neon.tech) ein kostenloses Projekt anlegen.
-2. Die angezeigte Connection-String kopieren (Format `postgresql://user:pass@host/db?sslmode=require`).
-3. Das ist deine `DATABASE_URL` für Schritt 3.
+Jede Postgres-Datenbank ab Version 15 funktioniert — die App nutzt `pg` und
+Drizzle, also Standard-Postgres ohne providerspezifischen Treiber.
+
+**Neon:** auf [neon.tech](https://neon.tech) ein kostenloses Projekt anlegen,
+den Connection-String kopieren (`postgresql://user:pass@host/db?sslmode=require`).
+
+**Supabase:** auf [supabase.com](https://supabase.com) ein Projekt anlegen
+(Region Frankfurt `eu-central-1`), das Datenbank-Passwort beim Anlegen notieren
+— es wird danach nicht wieder angezeigt. Unter **Connect** stehen drei
+Verbindungsstrings, und die Wahl ist entscheidend:
+
+| Zweck | Host | Port |
+|---|---|---|
+| **App auf Vercel** | `aws-<region>.pooler.supabase.com` | **6543** (Transaction) |
+| **Migrationen, Umzug, Wartung** | `db.<projekt>.supabase.co` | 5432 (direkt) |
+
+Die direkte Adresse ist **IPv6-only**, Vercel spricht IPv4 — die App muss
+zwingend über den Pooler auf 6543. Prepared Statements sind dort nicht
+möglich; das betrifft uns nicht (siehe Begründung in `web/db/index.ts`).
+
+Vor dem Umstellen prüfen, ob die Verbindung taugt:
+
+```bash
+cd web && npm run db:check -- .env.supabase
+```
+
+Das meldet Port, Postgres-Version, Schreibrechte, `gen_random_uuid()` und den
+Migrationsstand — und warnt, wenn die falsche der drei Adressen eingetragen ist.
+
+### Von einer bestehenden Datenbank umziehen
+
+Kein `pg_dump`: Quelle und Ziel können unterschiedliche Postgres-Hauptversionen
+haben (Neon läuft auf 18, Supabase auf 15/17), und ein Dump abwärts ist nicht
+unterstützt. Stattdessen wird das Schema aus den Migrationen neu gebaut und nur
+die Daten kopiert.
+
+```bash
+cd web && npm run db:migrate -- .env.supabase
+```
+```bash
+cd web && npm run db:umzug -- .env.production.local .env.supabase
+```
+```bash
+cd web && npm run db:umzug -- .env.production.local .env.supabase --schreiben
+```
+
+Der mittlere Aufruf ist eine Trockenübung und schreibt nichts. Der letzte
+kopiert und zählt danach beide Seiten gegeneinander. Geschrieben wird nur in
+leere Tabellen — ein zweiter Lauf bricht ab, statt Duplikate anzulegen.
+
+> **`ENCRYPTION_KEY` muss unverändert bleiben.** Alle Geräte-Tokens (Garmin,
+> Strava, Polar, Kalender) liegen AES-verschlüsselt in der Datenbank. Ein
+> anderer Schlüssel macht sämtliche Verbindungen unbrauchbar, und jeder Athlet
+> müsste sie neu verbinden.
+
+Danach in Vercel `DATABASE_URL` auf die Pooler-Adresse (6543) ändern und neu
+deployen. Die alte Datenbank bleibt unangetastet — geht etwas schief, stellt man
+die Variable einfach zurück.
 
 ## 2. App auf Vercel deployen
 
