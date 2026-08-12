@@ -3,15 +3,16 @@
 Der Code ist so gebaut, dass er auf jedem Next.js-fähigen Host läuft (Vercel,
 Railway, Fly.io, eigener Server) — nichts ist auf `localhost` fest verdrahtet,
 alles läuft über Umgebungsvariablen. Diese Anleitung nutzt **Vercel** (der
-naheliegende Next.js-Host, kostenloser Tier reicht für den Start) + **Neon**
-(kostenlose gehostete Postgres-DB) als Beispiel — andere Kombinationen
-funktionieren genauso.
+naheliegende Next.js-Host, kostenloser Tier reicht für den Start) + **Supabase**
+(kostenlose gehostete Postgres-DB) als Beispiel — genau die Kombination, auf der
+das Projekt tatsächlich läuft. Andere Kombinationen (Neon, Railway, eigener
+Server) funktionieren genauso; nur die Verbindungsstrings sehen anders aus.
 
 ## Was du brauchst
 
 | Schritt | Wofür | Kosten |
 |---|---|---|
-| Postgres-Hosting (z.B. [Neon](https://neon.tech)) | Nutzerdaten, Trainings, Verbindungen | Kostenlos für den Start |
+| Postgres-Hosting ([Supabase](https://supabase.com) oder [Neon](https://neon.tech)) | Nutzerdaten, Trainings, Verbindungen | Kostenlos für den Start |
 | Vercel-Account | App hosten | Kostenlos für den Start |
 | Claude API-Key | Coach-Chat & Essens-Analyse | Nutzungsbasiert (~1–3 CHF/Nutzer/Monat laut KONZEPT.md) |
 | Strava-App | Trainingsdaten-Import | Kostenlos, sofort |
@@ -26,22 +27,40 @@ funktionieren genauso.
 Jede Postgres-Datenbank ab Version 15 funktioniert — die App nutzt `pg` und
 Drizzle, also Standard-Postgres ohne providerspezifischen Treiber.
 
-**Neon:** auf [neon.tech](https://neon.tech) ein kostenloses Projekt anlegen,
-den Connection-String kopieren (`postgresql://user:pass@host/db?sslmode=require`).
-
-**Supabase:** auf [supabase.com](https://supabase.com) ein Projekt anlegen
-(Region Frankfurt `eu-central-1`), das Datenbank-Passwort beim Anlegen notieren
+**Supabase (empfohlen, hier im Einsatz):** auf [supabase.com](https://supabase.com) ein Projekt anlegen
+(Region in Europa wählen), das Datenbank-Passwort beim Anlegen notieren
 — es wird danach nicht wieder angezeigt. Unter **Connect** stehen drei
 Verbindungsstrings, und die Wahl ist entscheidend:
 
 | Zweck | Host | Port |
 |---|---|---|
 | **App auf Vercel** | `aws-<region>.pooler.supabase.com` | **6543** (Transaction) |
-| **Migrationen, Umzug, Wartung** | `db.<projekt>.supabase.co` | 5432 (direkt) |
+| **Migrationen, Umzug, Wartung** | `aws-<region>.pooler.supabase.com` | **5432** (Session) |
+| ~~Direktverbindung~~ | `db.<projekt>.supabase.co` | 5432 — **meist unbrauchbar** |
 
-Die direkte Adresse ist **IPv6-only**, Vercel spricht IPv4 — die App muss
-zwingend über den Pooler auf 6543. Prepared Statements sind dort nicht
-möglich; das betrifft uns nicht (siehe Begründung in `web/db/index.ts`).
+Die direkte Adresse ist **IPv6-only**. Vercel spricht IPv4, und die meisten
+Heim- und Firmenanschlüsse ebenfalls — hier scheiterte sie mit `ENOTFOUND`.
+Beide Wege laufen deshalb über den Pooler; er ist IPv4-erreichbar. Der
+Unterschied liegt nur im Port: 6543 gibt eine Verbindung nach jeder Transaktion
+zurück (richtig für kurzlebige Vercel-Aufrufe), 5432 hält sie für die ganze
+Sitzung (nötig für Migrationen, die über mehrere Anweisungen laufen).
+
+Prepared Statements sind auf 6543 nicht möglich; das betrifft uns nicht (siehe
+Begründung in `web/db/index.ts`).
+
+**Die Region steht nicht im Projektnamen.** `eu-central-2` kann zu
+`aws-0-eu-central-2` gehören oder zu einer anderen Nummer — den String immer aus
+dem **Connect**-Dialog kopieren. Stimmt sie nicht, antwortet Supabase mit
+`Tenant or user not found`, was wie ein Passwortfehler aussieht.
+
+**Sonderzeichen im Passwort URL-kodieren.** Ein `?` im Passwort beendet sonst
+den Verbindungsstring und alles danach wird als Query gelesen (`?` → `%3F`,
+`#` → `%23`, `@` → `%40`, `/` → `%2F`).
+
+**Neon als Alternative:** auf [neon.tech](https://neon.tech) ein kostenloses
+Projekt anlegen und den Connection-String kopieren
+(`postgresql://user:pass@host/db?sslmode=require`). Dort gibt es keine
+Pooler-Unterscheidung — derselbe String funktioniert für App und Migrationen.
 
 Vor dem Umstellen prüfen, ob die Verbindung taugt:
 
@@ -117,10 +136,13 @@ Einmalig, von deinem Rechner aus, mit der **Produktions-`DATABASE_URL`**:
 
 ```bash
 cd web
-DATABASE_URL="<Neon-Connection-String>" npm run db:migrate
+npm run db:migrate -- .env.production.local
 ```
 
-(Unter Windows PowerShell: `$env:DATABASE_URL="..."; npm run db:migrate`)
+`web/.env.production.local` enthält dafür die Produktions-`DATABASE_URL` (die
+Session-Pooler-Adresse, Port 5432). Die Datei ist gitignored und darf es
+bleiben. Alternativ direkt: `DATABASE_URL="..." npm run db:migrate` (Windows
+PowerShell: `$env:DATABASE_URL="..."; npm run db:migrate`).
 
 Das legt alle Tabellen in der gehosteten DB an — danach kannst du dich auf der
 gehosteten App registrieren.

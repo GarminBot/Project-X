@@ -6,7 +6,7 @@ wählt Sportart & Level und verbindet ihre eigenen Geräte/Konten.
 
 ## Lokal starten
 
-Voraussetzung: eine Postgres-Datenbank (lokal installiert oder gehostet, z.B. [Neon](https://neon.tech)).
+Voraussetzung: eine Postgres-Datenbank ab Version 15 (lokal installiert oder gehostet, z.B. [Supabase](https://supabase.com) oder [Neon](https://neon.tech)).
 
 ```bash
 npm install
