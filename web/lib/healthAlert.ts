@@ -78,7 +78,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   // auf Haiku heruntergestuft. Deshalb wird `erlaubt` hier bewusst nicht
   // geprueft, nur die Lage fuer die Modellwahl uebernommen.
   const entscheid = await darfProaktiv(userId, "alert");
-  const routing = modellRoute("proaktiv", entscheid.budget);
+  const routing = modellRoute("proaktiv-kurz", entscheid.budget);
 
   if (!(await claimNotification(userId, "alert", schluessel))) {
     return { sent: false, grund: "schon-gesendet" };

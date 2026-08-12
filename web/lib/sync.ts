@@ -785,7 +785,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     console.warn(`Post-Workout für ${userId} übersprungen: ${entscheid.nachricht}`);
     return;
   }
-  const routing = modellRoute("proaktiv", entscheid.budget);
+  const routing = modellRoute("proaktiv-kurz", entscheid.budget);
 
   const [
     { buildAthleteContext, coachSystemBlocks },

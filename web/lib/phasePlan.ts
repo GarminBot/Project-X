@@ -45,8 +45,18 @@ export type ExtractedWorkout = {
 export type PlanPhase = { label: string; focus: string };
 export type MacroOutlookWeek = { weekOffset: number; label: string; focus: string };
 
+/** Modell der Plan-Erstellung — auch von der Kostenerfassung gebraucht. */
+export const PLAN_MODELL = "claude-sonnet-5";
+
 export type PhasePlanResult =
-  | { ok: true; workouts: ExtractedWorkout[]; currentPhase: PlanPhase; macroOutlook: MacroOutlookWeek[] }
+  | {
+      ok: true;
+      workouts: ExtractedWorkout[];
+      currentPhase: PlanPhase;
+      macroOutlook: MacroOutlookWeek[];
+      /** Nur beim direkten Weg gesetzt — der Batch protokolliert selbst. */
+      usage?: unknown;
+    }
   | { ok: false; error: string };
 
 const PLAN_SCHEMA = {
@@ -172,7 +182,7 @@ const MIN_FRIST_MS = 15_000;
 export function bauePlanRequest(
   athleteContext: string,
   todayIso: string,
-  model = "claude-sonnet-5",
+  model = PLAN_MODELL,
 ): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model,
@@ -361,7 +371,11 @@ export async function generatePlanFromKnowledge(
     if (workouts.length === 0 || !currentPhase) {
       return { ok: false, error: "Es konnte kein Trainingsplan erstellt werden." };
     }
-    return { ok: true, workouts, currentPhase, macroOutlook };
+    // Verbrauch mit zurueckgeben, damit der Aufrufer ihn protokollieren kann.
+    // Ohne das lief ausgerechnet der teuerste Einzelaufruf des Projekts an der
+    // Kostenerfassung vorbei — nur der Batch-Weg meldete sich (planBatch.ts),
+    // der direkte nicht. Damit war auch der Budget-Waechter blind dafuer.
+    return { ok: true, workouts, currentPhase, macroOutlook, usage: response.usage };
   } catch (err) {
     const elapsed = Date.now() - startedAt;
     console.error(`generatePlanFromKnowledge fehlgeschlagen nach ${elapsed}ms:`, err);

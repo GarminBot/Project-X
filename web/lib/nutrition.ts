@@ -101,7 +101,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // alarm, der geschuetzt ist).
   const entscheid = await darfProaktiv(userId, "ernaehrung");
   if (!entscheid.erlaubt) return { gesendet: false, grund: entscheid.nachricht ?? "Monatsbudget erreicht", bezahlt: false };
-  const routing = modellRoute("proaktiv", entscheid.budget);
+  const routing = modellRoute("proaktiv-kurz", entscheid.budget);
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),

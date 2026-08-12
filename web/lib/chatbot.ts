@@ -162,16 +162,26 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content, createdAt: m.createdAt })),
   );
   let zusammenfassung = profile.chatSummary ?? null;
+  // Am GESTUFTEN Schnitt festgemacht, nicht am token-basierten: der wandert
+  // bei praktisch jeder Nachricht ein Stueck weiter, und daran haengend lief
+  // die Verdichtung am 11.08. dreizehnmal bei vierzehn Athleten-Nachrichten.
+  // Der gestufte Schnitt springt nur, wenn wirklich ein Wortwechsel aus dem
+  // Fenster faellt — genau der Moment, in dem es etwas zu verdichten gibt.
+  // Verdichtet wird dann trotzdem ALLES, was nicht mehr sichtbar ist
+  // (verlauf.davor kommt weiterhin vom tatsaechlichen Fensterrand).
   const brauchtNeu =
     verlauf.davor.length > 0 &&
-    (!profile.chatSummaryUpto || (verlauf.schnittAb && verlauf.schnittAb > profile.chatSummaryUpto));
+    (!profile.chatSummaryUpto || (verlauf.stufenSchnitt && verlauf.stufenSchnitt > profile.chatSummaryUpto));
   if (brauchtNeu && verlauf.schnittAb) {
     const neu = await verdichte(userId, verlauf.davor, zusammenfassung);
     if (neu) {
       zusammenfassung = neu;
       await updateAthleteProfile(userId, {
         chatSummary: neu,
-        chatSummaryUpto: verlauf.schnittAb,
+        // Denselben Massstab merken, an dem oben geprueft wird — sonst
+        // vergleicht die naechste Runde den gestuften Schnitt gegen einen
+        // token-basierten Stand und verdichtet doch wieder jedes Mal.
+        chatSummaryUpto: verlauf.stufenSchnitt ?? verlauf.schnittAb,
         chatSummaryAt: new Date(),
       });
     }
@@ -221,7 +231,24 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut })}\n${renderZusammenfassung(zusammenfassung)}</athlete_context>`,
+      // ── DIE KURZFASSUNG STEHT HIER BEWUSST NICHT MEHR ────────────────────
+      //
+      // Sie stand bis jetzt am Ende dieses Blocks — also INNERHALB des
+      // gecachten Prefix. Sie aendert sich aber, sobald neu verdichtet wird,
+      // und das passierte fast bei jeder Nachricht (Messung 11.08.: 13
+      // Verdichtungen bei 14 Athleten-Nachrichten, weil schneideVerlauf nach
+      // dem gestuften Fenster NOCHMALS nach Tokens schneidet und diese Grenze
+      // mitwandert). Jede Aenderung warf damit den kompletten ~10'000-Token-
+      // Block weg.
+      //
+      // In der Abrechnung desselben Tages: 232'935 geschriebene gegen 244'152
+      // gelesene Cache-Tokens, und in 7 von 14 Zuegen wurde der Kontext GAR
+      // NICHT gelesen, sondern nur neu geschrieben. Das Schreiben allein war
+      // rund vier Fuenftel der Chat-Kosten.
+      //
+      // Jetzt haengt sie im fluechtigen Teil ganz unten: sie kostet dort ihre
+      // paar hundert Tokens frisch, entwertet aber nichts mehr.
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut })}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -252,7 +279,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         { type: "text" as const, text: `<jetzt>
 ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races)}
 ${ernaehrungOut.text}
-</jetzt>` },
+${renderZusammenfassung(zusammenfassung)}</jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,
           source: { type: "base64" as const, media_type: img.mediaType, data: img.data },

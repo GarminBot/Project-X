@@ -12,7 +12,7 @@ import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
 import { istSessionTyp, sessionTypAusText } from "./gating";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
-import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
+import { generatePlanFromKnowledge, PLAN_MODELL, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
 import {
@@ -738,6 +738,16 @@ async function neuplanungAusfuehren(
   }
 
   const result = await generatePlanFromKnowledge(context, today, budgetEndetUm);
+  // Der direkte Weg protokollierte bisher gar nicht — nur der Batch tat es.
+  // Damit fehlte ausgerechnet der teuerste Einzelaufruf in der Kostenuebersicht
+  // und im Budget-Waechter.
+  if (result.ok && result.usage) {
+    void import("./usage")
+      .then((m) =>
+        m.protokolliereNutzung({ userId, model: PLAN_MODELL, label: "plan", usage: result.usage, cacheTtl: "1h" }),
+      )
+      .catch(() => {});
+  }
   if (!result.ok) {
     // JEDER Versuch (Erfolg oder Misserfolg) wird hier festgehalten, sichtbar
     // auf /plan — vorher hing die Sichtbarkeit eines Fehlschlags komplett
@@ -788,7 +798,34 @@ export async function syncPlanToWatch(userId: string): Promise<void> {
 // wartet nur kurz (10s) auf den Verbindungsaufbau, nicht auf das Ergebnis
 // der eigentlichen (womöglich lang laufenden) Neuplanung — ein Timeout hier
 // ist der ERWARTETE Normalfall, kein Fehler.
+/**
+ * Wann fuer diesen Athleten zuletzt eine Neuplanung angestossen wurde.
+ *
+ * ── WARUM DAS NOETIG IST (gemessen, 11.08.2026) ─────────────────────────────
+ * Der Athlet trug abends vier Fussballmatches ein. `manage_races` stoesst bei
+ * JEDER Operation eine Neuplanung an — also viermal in derselben Minute. In
+ * der Abrechnung stehen fuer diesen Abend zwei durchgelaufene Plan-Aufrufe zu
+ * je 0.226 $. Das war der GROESSTE Sonnet-Posten des Tages (0.45 $ von 0.70 $),
+ * und beide erzeugten denselben Plan.
+ *
+ * Ein Zeitfenster statt eines Zaehlers, weil der Auslöser verteilt ist: die
+ * vier Aufrufe kommen aus einer einzigen Werkzeug-Runde, koennen aber je nach
+ * Kanal auch aus getrennten Invocations stammen. Prozessspeicher reicht dafuer:
+ * die Aufrufe einer Runde teilen sich immer eine Invocation, und genau die
+ * Haeufung innerhalb einer Runde ist der teure Fall.
+ */
+const letzteAnstoesse = new Map<string, number>();
+/** Naeher als das beieinander ergibt garantiert denselben Plan. */
+const ANSTOSS_MINDESTABSTAND_MS = 90_000;
+
 export function deferPlanRegeneration(userId: string, source: string, forcePush = false): void {
+  const zuletzt = letzteAnstoesse.get(userId);
+  if (zuletzt != null && Date.now() - zuletzt < ANSTOSS_MINDESTABSTAND_MS) {
+    console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — vor ${Math.round((Date.now() - zuletzt) / 1000)}s bereits angestossen.`);
+    return;
+  }
+  letzteAnstoesse.set(userId, Date.now());
+
   after(async () => {
     // Den VERSUCH sofort protokollieren, bevor irgendetwas schiefgehen kann.
     // Ohne das sah /plan nach einem verpufften Hintergrund-Lauf weiterhin den

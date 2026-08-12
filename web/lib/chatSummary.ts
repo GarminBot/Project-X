@@ -52,6 +52,17 @@ export type Verlaufsfenster = {
   schnittAb: Date | null;
   /** Was davor liegt und verdichtet gehoert. */
   davor: VerlaufsEintrag[];
+  /**
+   * Der GESTUFTE Schnittpunkt — bewegt sich nur in Spruengen.
+   *
+   * Wofuer: `schnittAb` kommt aus dem zweiten, token-basierten Schnitt und
+   * wandert dadurch bei praktisch jeder Nachricht ein Stueck weiter. Wird die
+   * Verdichtung daran festgemacht, laeuft sie fast jedes Mal (gemessen am
+   * 11.08.: 13 Verdichtungen bei 14 Athleten-Nachrichten). Fuer die FRAGE
+   * "muss neu verdichtet werden?" ist deshalb dieser Wert der richtige: er
+   * springt nur, wenn wirklich ein Wortwechsel aus dem Fenster faellt.
+   */
+  stufenSchnitt: Date | null;
 };
 
 /**
@@ -80,6 +91,7 @@ export function schneideVerlauf(verlauf: VerlaufsEintrag[]): Verlaufsfenster {
     fenster: fenster.map((m) => ({ role: m.role, content: m.content })),
     schnittAb,
     davor,
+    stufenSchnitt: gestuft[0]?.createdAt ?? null,
   };
 }
 

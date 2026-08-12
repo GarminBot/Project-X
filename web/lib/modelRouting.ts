@@ -71,8 +71,25 @@ export type Aufgabe =
   | "chat-bild"
   /** Vollstaendige Plan-Neuerstellung. */
   | "plan"
-  /** Proaktive Nachricht (Morgengruss, Post-Workout, Naehrstoff). */
+  /** Der Morgengruss — die eine Nachricht, die der Athlet jeden Tag liest. */
   | "proaktiv"
+  /**
+   * Kurze proaktive Nachricht: Post-Workout, Gesundheitsalarm, Naehrstoff.
+   *
+   * WARUM GETRENNT VOM MORGENGRUSS: alle drei bekommen seit Session 35 einen
+   * fertig GERECHNETEN Faktenblock (Vergleich zum eigenen Schnitt, Plan-Soll,
+   * Form, Ueberlastungsurteil) — das Modell formuliert ihn nur noch. Das ist
+   * deutlich weniger anspruchsvoll als frei aus Rohdaten zu komponieren, und
+   * genau dafuer reicht Haiku.
+   *
+   * Der Morgengruss bleibt bewusst auf Sonnet: er ist die Nachricht, an der
+   * der Athlet die Qualitaet misst ("bis jetzt habe ich noch nie eine gute
+   * Morgen-Nachricht bekommen", Session 33 — daraufhin wurde er ueberhaupt
+   * erst auf Sonnet gehoben).
+   *
+   * Gemessen am 11.08.: Post-Workout kostete 0.064 $ pro Nachricht auf Sonnet.
+   */
+  | "proaktiv-kurz"
   /** Interne Umformung ohne Nutzertext (Uhr-Schritte, Naehrwertziele). */
   | "intern";
 
@@ -135,6 +152,23 @@ export function route(aufgabe: Aufgabe, budget?: BudgetLage): Routing {
       werkzeugeNachladen: false,
       batch: false,
       grund: "Bild im Chat: Sonnet (Bildverstehen)",
+    };
+  }
+
+  if (aufgabe === "proaktiv-kurz") {
+    // Ueber COACH_PROAKTIV_KURZ_MODEL umstellbar, falls die Qualitaet im
+    // Alltag doch abfaellt — der Wechsel ist dann eine Umgebungsvariable,
+    // kein Code-Umbau.
+    const model = process.env.COACH_PROAKTIV_KURZ_MODEL || HAIKU;
+    const istHaiku = model === HAIKU;
+    const maxTokens = gedrosselt ? 1200 : 4000;
+    return {
+      model,
+      maxTokens,
+      thinking: istHaiku ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
+      werkzeugeNachladen: false,
+      batch: false,
+      grund: `Kurze proaktive Nachricht: ${modellKurz(model)}`,
     };
   }
 
