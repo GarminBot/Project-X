@@ -18,6 +18,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { formatTempo } from "./analyticsShaping";
 import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminConnect";
+import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
 import { fetchGarminSnapshot, formatBestleistung, formatDauer, syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
 import { shiftIsoDate, todayIsoZurich } from "./time";
@@ -65,9 +66,9 @@ export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
         // Rest (sleep, hrv, stress, records, ...) ist selbsterklaerend, und
         // jede Zeile hier geht bei jeder Nachricht mit.
         description:
-          "training_status: Garmins Urteil, VO2max, akute Last. all: Status, Readiness, Prognosen, Schwellen und Rekorde zusammen. activity_zones: Minuten je Pulszone. activity_splits: Runden mit Pace und Puls — Intervall-Soll-Ist. activity_stream: verdichteter Verlauf innerhalb einer Einheit. activity_extra: Runden nach Typ und benutzte Ausruestung. day_detail: Puls-Tagesverlauf und Tagesereignisse. history: aeltere Einheiten, blaetternd — reicht hinter das 90-Tage-Sync-Fenster zurueck. garmin_plan: Garmins eigene Workouts und Plaene.",
+          "training_status: Garmins Urteil, VO2max, akute Last. all: Status, Readiness, Prognosen, Schwellen und Rekorde zusammen. activity_zones: Minuten je Pulszone. activity_splits: Runden mit Pace und Puls — Intervall-Soll-Ist. activity_stream: verdichteter Verlauf innerhalb einer Einheit. activity_extra: Runden nach Typ und benutzte Ausruestung. day_detail: Puls-Tagesverlauf und Tagesereignisse. history: aeltere Einheiten, blaetternd — reicht hinter das 90-Tage-Sync-Fenster zurueck. garmin_plan MIT date: was an dem Tag auf der Uhr steht, je Eintrag mit id und der Angabe, ob er zum Plan gehoert oder eine Altlast ist — das ist die Kategorie fuer 'was liegt am Freitag' und fuers Aufraeumen. Ohne date: die Workout-Bibliothek ohne Termine.",
       },
-      date: { type: "string", description: "YYYY-MM-DD, nur Tageswert-Kategorien. Default heute." },
+      date: { type: "string", description: "YYYY-MM-DD. Tageswert-Kategorien (Default heute) und garmin_plan (dort: welcher Tag im Uhr-Kalender)." },
       days: { type: "number", description: "Zeitraum: recent_activities (3, max 14), progress/blood_pressure (28). Bei resting_heart_rate den Verlauf statt eines Tageswerts." },
       activityId: { type: "number", description: "Aktivitäts-ID für activity_*. Ohne Angabe die letzte." },
       start: { type: "number", description: "Nur history: Blätter-Position, Schritte von 20 (Default 0 = neueste)." },
@@ -646,6 +647,18 @@ async function garminPlan(userId: string, input: LiveGarminToolInput): Promise<s
     }
     return `Zu der ID ${input.objectId} findet Garmin weder ein Workout noch einen Trainingsplan.`;
   }
+  // MIT Datum: der Kalender, nicht die Bibliothek.
+  //
+  // Das war der gemeldete Fehlschlag. Ohne Datum liefert diese Kategorie
+  // /workout-service/workouts — eine Liste von VORLAGEN ohne jeden Termin.
+  // Auf "loesch die falschen drei vom Freitag" konnte der Coach damit nur
+  // zurueckfragen, weil in dieser Antwort kein einziges Datum vorkommt.
+  if (input.date) {
+    const liste = await holeKalenderTag(userId, input.date).catch(() => null);
+    if (liste == null) return `Garmins Kalender für ${input.date} ist gerade nicht abrufbar.`;
+    return beschreibeKalenderTag(input.date, liste);
+  }
+
   // start "0", nicht "1" — derselbe Wert wie im Wochenblock
   // (lib/garminWeekly.ts). Zwei verschiedene Startwerte auf demselben
   // Endpunkt hiessen: einer von beiden ueberspringt den ersten Eintrag oder

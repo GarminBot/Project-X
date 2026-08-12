@@ -1,0 +1,1 @@
+ALTER TABLE "planned_workouts" ADD COLUMN "watch_push_claimed_at" timestamp with time zone;

@@ -50,7 +50,25 @@ export type GarminSchrittTag = { datum: string; schritte: number };
 export type GarminStressWoche = { bis: string; schnitt: number };
 
 /** Ein Eintrag aus Garmins eigenem Kalender (Workout, Wettkampf, Plan-Tag). */
-export type GarminKalenderEintrag = { datum: string; titel: string; sportart?: string; art?: string };
+/**
+ * Ein Eintrag aus Garmins Kalender.
+ *
+ * Die beiden IDs sind der Unterschied zwischen "ich sehe, dass da vier
+ * Trainings stehen" und "ich kann die drei falschen loeschen". Sie lagen in
+ * Garmins Antwort immer schon drin (SDK: calendarItemSchema fuehrt workoutId
+ * und workoutScheduleId), der Parser hat sie nur weggeworfen — und damit war
+ * der Loeschpfad von der Anzeige abgeschnitten.
+ */
+export type GarminKalenderEintrag = {
+  datum: string;
+  titel: string;
+  sportart?: string;
+  art?: string;
+  /** Das Workout selbst — das, was workouts.delete() braucht. */
+  workoutId?: string;
+  /** Der Termin, an dem es haengt — was workouts.unschedule() braucht. */
+  scheduleId?: string;
+};
 
 export type GarminWorkoutBestand = { id?: string; name: string; sportart?: string; geaendert?: string };
 export type GarminZiel = { beschreibung: string; typ?: string; bis?: string };
@@ -146,6 +164,24 @@ function text(quelle: unknown, keys: string[], tiefe = 2): string | null {
 }
 
 /** Zeitstempel in Millisekunden oder ISO-Text zu einem ISO-Datum. */
+/**
+ * Eine Garmin-Kennung als Zeichenkette. Garmin liefert IDs mal als Zahl, mal
+ * als Zeichenkette (siehe SDK: numberOrString) — und weil unsere Spalten
+ * garminWorkoutId/garminScheduleId Text sind, muss der Vergleich auf einer
+ * Form stattfinden. Bewusst OHNE rekursive Suche: eine ID aus einem
+ * verschachtelten Objekt zu ziehen, das zufaellig denselben Feldnamen traegt,
+ * waere hier ein Loeschbefehl auf das falsche Objekt.
+ */
+function kennung(quelle: unknown, keys: string[]): string | undefined {
+  if (!istObj(quelle)) return undefined;
+  for (const k of keys) {
+    const v = quelle[k];
+    if (typeof v === "number" && Number.isFinite(v) && v > 0) return String(v);
+    if (typeof v === "string" && v.trim() && v.trim() !== "0") return v.trim();
+  }
+  return undefined;
+}
+
 function isoDatum(wert: unknown): string | null {
   if (typeof wert === "number" && Number.isFinite(wert) && wert > 0) {
     const d = new Date(wert);
@@ -405,11 +441,23 @@ export async function fetchGarminWeekly(
       const datum = isoDatum(eintrag.date ?? eintrag.calendarDate ?? eintrag.scheduledDate);
       const titel = text(eintrag, ["title", "workoutName", "trainingPlanName"], 1);
       if (!datum || !titel) continue;
+      const art = text(eintrag, ["itemType"], 1) ?? undefined;
+      // Die IDs NUR bei einem geplanten Workout lesen. Bei itemType
+      // "activity" waere `id` die Aktivitaets-ID einer bereits gelaufenen
+      // Einheit — sie als Workout-ID zu fuehren hiesse, dass ein Loeschversuch
+      // auf eine AUFZEICHNUNG zielt statt auf einen Plan-Eintrag.
+      const istWorkout = art === "workout";
       block.geplanteWorkouts.push({
         datum,
         titel,
         sportart: text(eintrag, ["sportTypeKey", "activityTypeKey", "sportType"], 1) ?? undefined,
-        art: text(eintrag, ["itemType"], 1) ?? undefined,
+        art,
+        workoutId: istWorkout ? kennung(eintrag, ["workoutId"]) : undefined,
+        // KEIN Rueckfall auf `id`: das ist die Kennung des Kalender-EINTRAGS
+        // und nicht zwingend die Termin-ID. Ein unschedule auf die falsche
+        // Zahl nimmt einen FREMDEN Termin aus dem Kalender. Fehlt das Feld,
+        // bleibt der Eintrag sichtbar, aber unantastbar — der sichere Ausgang.
+        scheduleId: istWorkout ? kennung(eintrag, ["workoutScheduleId"]) : undefined,
       });
     }
     block.geplanteWorkouts.sort((a, b) => a.datum.localeCompare(b.datum));

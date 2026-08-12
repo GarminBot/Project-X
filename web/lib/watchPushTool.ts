@@ -10,23 +10,34 @@
 // gemeinsam über lib/coachTools.ts genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { deleteGarminWorkoutById, pushWorkoutToWatch, removeWorkoutFromWatch } from "./garminWorkouts";
+import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
+import { deleteGarminWorkoutById, entferneAusKalender, pushWorkoutToWatch, removeWorkoutFromWatch } from "./garminWorkouts";
 import { slotLabel } from "@/db/schema";
 import { findePlannedWorkoutByGarminId, getPlannedWorkoutsByDate, updateWatchPushResult } from "./repo";
 
 export const WATCH_PUSH_TOOL: Anthropic.Tool = {
   name: "push_workout_to_watch",
+  // Die Beschreibung ist SUCHTEXT: mit defer_loading (lib/modelRouting.ts)
+  // wird dieses Werkzeug nur geladen, wenn die Suche es findet. Deshalb stehen
+  // hier die Woerter, die in so einer Bitte wirklich vorkommen — loeschen,
+  // Kalender, doppelt, aufraeumen. Ohne sie sucht das Modell an der Aufgabe
+  // vorbei, und der Athlet bekommt wieder nur Rueckfragen.
   description:
-    "Training auf die Garmin-Uhr pushen oder entfernen. 'remove_by_id' loescht ein Workout direkt in Garmin — auch eines, das nicht aus dem Plan stammt (Altlast, Doppel).",
+    "Trainings auf der Uhr und im Garmin-Kalender: pushen, entfernen, loeschen, doppelte oder ueberzaehlige Eintraege eines Tages aufraeumen.",
   input_schema: {
     type: "object",
     properties: {
-      date: { type: "string", description: "YYYY-MM-DD der Einheit aus dem Trainingsplan. Nicht bei remove_by_id." },
+      date: { type: "string", description: "YYYY-MM-DD. Bei push/remove der Plantag, bei cleanup_date der aufzuraeumende Tag." },
       action: {
         type: "string",
-        enum: ["push", "remove", "remove_by_id"],
+        enum: ["push", "remove", "cleanup_date", "remove_by_id"],
         description:
-          "push = auf die Uhr legen, remove = die Planeinheit von der Uhr nehmen, remove_by_id = ein Workout direkt in Garmin loeschen. remove_by_id NUR, wenn der Athlet genau dieses Workout genannt hat — vorher mit get_live_garmin_data (garmin_plan) die Liste zeigen. Loeschen in seinem Garmin-Konto ist endgueltig.",
+          "push = auf die Uhr legen. remove = die Planeinheit von der Uhr nehmen. cleanup_date = an EINEM Tag alles wegnehmen, was zu keinem Plan gehoert (der Fall 'da stehen vier Trainings'); die Planeinheit bleibt. remove_by_id = ein einzelnes Workout ueber seine id endgueltig loeschen. Bei cleanup_date OHNE confirm bekommst du nur die Liste, mit confirm=true wird geraeumt.",
+      },
+      confirm: {
+        type: "boolean",
+        description:
+          "Nur cleanup_date. true = jetzt aufraeumen; nimm das direkt, wenn der Athlet schon zugestimmt hat ('loesch die falschen', 'loesch alle', 'raeum auf') — dann NICHT nochmal fragen. Ohne confirm siehst du nur, was da liegt, und fragst ihn.",
       },
       garminWorkoutId: { type: "string", description: "Nur bei remove_by_id: die id aus der garmin_plan-Liste." },
     },
@@ -37,12 +48,91 @@ export const WATCH_PUSH_TOOL: Anthropic.Tool = {
 
 export type WatchPushToolInput = {
   date?: string;
-  action?: "push" | "remove" | "remove_by_id";
+  action?: "push" | "remove" | "cleanup_date" | "remove_by_id";
   slot?: "am" | "pm";
+  confirm?: boolean;
   garminWorkoutId?: string;
 };
 
 export async function executeWatchPushTool(userId: string, input: WatchPushToolInput): Promise<string> {
+  // ── EINEN TAG AUFRAEUMEN ─────────────────────────────────────────────────
+  //
+  // Der Regelfall, den der Athlet tatsaechlich hat: "diesen Freitag stehen
+  // vier Trainings drin, loesch die falschen drei". Er soll dafuer keine ids
+  // abtippen muessen — welche Eintraege Altlasten sind, ist BERECHENBAR:
+  // alles, dessen workoutId in keiner planned_workouts-Zeile steht.
+  //
+  // Die Regel rechnet, die KI formuliert nur. Genau deshalb entscheidet hier
+  // Code, was eine Leiche ist, statt das Modell raten zu lassen.
+  if (input.action === "cleanup_date") {
+    const datum = input.date?.trim();
+    if (!datum) return "Für welchen Tag? Ohne Datum räume ich nichts auf.";
+
+    const liste = await holeKalenderTag(userId, datum).catch((err) => {
+      console.error(`cleanup_date: Kalender für ${datum} nicht abrufbar:`, err);
+      return null;
+    });
+    if (liste == null) return `Garmins Kalender für ${datum} ist gerade nicht abrufbar — nichts gelöscht.`;
+
+    // scheduleId noetig, nicht workoutId: entfernt wird der TERMIN, nicht das
+    // Workout (siehe entferneAusKalender). Ohne Termin-ID ist der Eintrag
+    // nicht anfassbar — dann bleibt er lieber stehen.
+    const altlasten = liste.filter((e) => e.herkunft === "altlast" && e.scheduleId);
+
+    // VORSCHAU-MODUS — und der ist keine Bequemlichkeit, sondern noetig.
+    //
+    // Die Werkzeug-Schleife erlaubt genau EINE Runde pro Nachricht
+    // (MAX_TOOL_ITERATIONS, aus Kostengruenden). Eine Kette "erst listen, dann
+    // loeschen" passt damit nicht in einen Zug — genau daran ist der gemeldete
+    // Wortwechsel gescheitert: der Coach hat gelistet, und danach konnte er
+    // nichts mehr tun als reden. Ein Werkzeug, das BEIDE Schritte tragen kann,
+    // loest das: ohne confirm zeigt es, mit confirm raeumt es.
+    if (!input.confirm) {
+      const vorschau = beschreibeKalenderTag(datum, liste);
+      return altlasten.length === 0
+        ? `${vorschau}\n\nNichts Überflüssiges — es gibt nichts aufzuräumen.`
+        : `${vorschau}\n\nNoch nichts geändert. Frag ihn, ob die ${altlasten.length} ${altlasten.length === 1 ? "Altlast" : "Altlasten"} weg sollen, und ruf dann cleanup_date mit confirm=true erneut auf. Hat er es schon gesagt, mach das direkt.`;
+    }
+
+    if (altlasten.length === 0) {
+      const eigene = liste.filter((e) => e.herkunft === "unser").length;
+      return liste.length === 0
+        ? `Am ${datum} steht auf der Uhr nichts — nichts aufzuräumen.`
+        : `Am ${datum} steht nichts Überflüssiges: ${eigene === 1 ? "der eine Eintrag gehört" : `alle ${liste.length} Einträge gehören`} zum Plan oder sind Aufzeichnungen. Nichts gelöscht.`;
+    }
+
+    const entfernt: string[] = [];
+    const fehler: string[] = [];
+    // SEQUENZIELL, nicht Promise.all: jeder Aufruf baut eine Garmin-Sitzung
+    // auf, und parallele Requests sind genau das Muster, auf das die
+    // Anti-Bot-Erkennung anspringt — in diesem Projekt schon einmal nach zwei
+    // Versuchen.
+    for (const e of altlasten) {
+      const result = await entferneAusKalender(userId, e.scheduleId!);
+      if (result.ok) {
+        entfernt.push(e.titel);
+        continue;
+      }
+      fehler.push(`"${e.titel}": ${result.error}`);
+      // Beim ersten Fehler abbrechen: laeuft die Sitzung nicht mehr oder
+      // greift das Rate-Limit, scheitern die folgenden genauso.
+      break;
+    }
+
+    const behalten = liste.filter((e) => e.herkunft !== "altlast");
+    const uebersprungen = altlasten.length - entfernt.length - fehler.length;
+    const teile = [
+      entfernt.length > 0
+        ? `${entfernt.length} ${entfernt.length === 1 ? "Altlast" : "Altlasten"} am ${datum} von der Uhr genommen (${entfernt.join(", ")}). Die Vorlagen bleiben in der Trainingsbibliothek, nur der Termin ist weg.`
+        : null,
+      behalten.length > 0 ? `Stehen geblieben: ${behalten.map((e) => `"${e.titel}"`).join(", ")}.` : null,
+      fehler.length > 0
+        ? `Nicht entfernt — ${fehler.join("; ")}.${uebersprungen > 0 ? ` ${uebersprungen} weitere wurden deshalb gar nicht erst versucht.` : ""}`
+        : null,
+    ].filter(Boolean);
+    return teile.join(" ");
+  }
+
   // ── ALTLASTEN UND DOPPEL DIREKT IN GARMIN LOESCHEN ───────────────────────
   //
   // Die Luecke, die bis hierher bestand: der Coach konnte nur Uhr-Eintraege

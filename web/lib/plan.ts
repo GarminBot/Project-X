@@ -865,8 +865,25 @@ export function deferPlanRegeneration(userId: string, source: string, forcePush 
 // des Ausloesers). Kurzes Warte-Timeout: der Request ist nach dem
 // Verbindungsaufbau draussen, die Ziel-Invocation arbeitet weiter.
 export function dispatchWatchSync(userId: string): Promise<void> {
+  // Mindestabstand wie bei deferPlanRegeneration. Ein Chat-Zug mit mehreren
+  // Plan-Operationen loest sonst mehrere Abgleiche in derselben Sekunde aus,
+  // und jeder davon geht 10-20 Requests gegen Garmins inoffizielle
+  // Schnittstelle. Die eigentliche Doppel-Sicherung sitzt zwar tiefer
+  // (beanspruchePush pro Einheit), aber die spart die Invocation nicht — hier
+  // schon.
+  const zuletzt = letzteWatchAnstoesse.get(userId) ?? 0;
+  const jetzt = Date.now();
+  if (jetzt - zuletzt < WATCH_ANSTOSS_MINDESTABSTAND_MS) return Promise.resolve();
+  letzteWatchAnstoesse.set(userId, jetzt);
   return dispatchInternal(userId, { mode: "watch" }, 4_000);
 }
+
+// Prozessspeicher, bewusst: der Anstoss geht immer aus EINER Invocation raus
+// (Chat-Zug, Seitenaufruf, Cron-Tick), und der realistische Kollisionsfall ist
+// der mehrfache Anstoss aus genau dieser einen. Gegen invocation-uebergreifende
+// Kollisionen wirkt die DB-Reservierung in beanspruchePush.
+const letzteWatchAnstoesse = new Map<string, number>();
+const WATCH_ANSTOSS_MINDESTABSTAND_MS = 20_000;
 
 function dispatchInternal(
   userId: string,
@@ -940,7 +957,16 @@ export async function wendePlanAn(
   // laufen muss. Der viel längere Teil (das Pushen der neuen Einheiten) läuft
   // dagegen in einer eigenen Invocation, siehe unten.
   try {
-    await removeStaleWatchEntries(userId, oldWorkouts);
+    // FRISCH LADEN statt den mitgereichten Stand zu nehmen.
+    //
+    // oldWorkouts wurde beim Aufrufer VOR dem Modellaufruf geladen, und der
+    // darf fast eine Minute dauern. Laeuft in diesem Fenster ein Uhr-Abgleich
+    // oder eine Chat-Aenderung, tragen die Zeilen inzwischen NEUE Garmin-IDs.
+    // Aufgeraeumt wuerde dann die alte (laengst weg, 404) — das inzwischen
+    // erzeugte Workout bliebe auf der Uhr liegen, und gleich darauf loescht
+    // replacePlannedWorkouts die Zeile samt seiner ID. Eine Leiche mehr.
+    const aktuell = await getPlannedWorkouts(userId).catch(() => oldWorkouts);
+    await removeStaleWatchEntries(userId, aktuell.length > 0 ? aktuell : oldWorkouts);
   } catch (err) {
     console.error(`regeneratePlanFromFullContext: removeStaleWatchEntries fehlgeschlagen für User ${userId}:`, err);
   }

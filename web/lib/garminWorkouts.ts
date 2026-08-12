@@ -24,7 +24,7 @@ import type { GarminConnectSDK } from "garmin-connect-sdk";
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { restoreGarminSession } from "./garminConnect";
-import { getAthleteProfile, getPlannedWorkouts, saveWatchPlan, updateAthleteProfile, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
+import { beanspruchePush, getAthleteProfile, getPlannedWorkouts, gibPushFrei, saveWatchPlan, updateAthleteProfile, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 import { ensureWatchPlan } from "./watchStepGen";
 
@@ -140,16 +140,59 @@ function estimateDurationSeconds(steps: WatchStep[]): number {
 // tauschen wir nur den sportType gegen den echten aus — aufgelöst über
 // Garmins EIGENE Sportartenliste, siehe lib/garminSportTypes.ts.
 //
+/**
+ * Steht in der Beschreibung jedes Workouts, das WIR anlegen.
+ *
+ * Wirkt nicht rueckwirkend: die bereits vorhandenen Leichen tragen ihn nicht,
+ * die brauchen weiter den ID-Abgleich. Ab jetzt Angelegtes ist dagegen auch
+ * dann noch als unseres erkennbar, wenn seine ID bei uns verlorengeht.
+ */
+export const WORKOUT_MARKER = "Von deinem AI-Coach geplant.";
+
+/**
+ * Der Marker mit RUECKBEZUG auf die Planzeile.
+ *
+ * Schliesst das einzige Fenster, in dem ein Duplikat physisch entsteht und
+ * kein try/catch mehr hilft: zwischen `workouts.create` und dem Zurueckschreiben
+ * der ID liegen ein zweiter Garmin-Request und ein DB-Schreibvorgang. Reisst
+ * Vercel die Function genau dort ab, existiert das Workout in Garmin, und
+ * unsere Zeile weiss nichts davon — nach der reinen ID-Regel eine Leiche, in
+ * Wahrheit das Training von morgen.
+ *
+ * Mit dem Rueckbezug ist es weiter zuordenbar: zeigt die ref auf eine
+ * EXISTIERENDE Planzeile, gehoert das Workout dorthin, auch wenn die Zeile
+ * seine ID (noch) nicht kennt.
+ */
+export function workoutMarker(plannedWorkoutId: string): string {
+  return `${WORKOUT_MARKER} [ref:${plannedWorkoutId}]`;
+}
+
+/** Liest die Planzeilen-ID aus der Beschreibung zurueck. */
+export function markerRef(beschreibung: string | null | undefined): string | null {
+  const treffer = beschreibung?.match(/\[ref:([0-9a-f-]{36})\]/i);
+  return treffer ? treffer[1] : null;
+}
+
 // Exportiert (statt modulprivat), damit das erzeugte Payload — v.a. der
 // Roh-Payload-Pfad — ohne echtes Garmin-Konto unit-prüfbar ist.
 export async function buildCreateWorkoutInput(
   sdk: GarminConnectSDK,
   title: string,
   plan: WatchPlan,
+  /** Planzeile, zu der das Workout gehoert — landet als Rueckbezug im Marker. */
+  plannedWorkoutId?: string,
 ): Promise<WorkoutCreateRequest> {
   const estimatedDurationSeconds = estimateDurationSeconds(plan.steps);
   const typedInput: CreateWorkoutInput = {
     name: title.slice(0, 80),
+    // Herkunfts-Marker. Garmin hat kein Feld, das verraet, wer ein Workout
+    // erzeugt hat — aus seiner Sicht ist unser Push nicht von einem
+    // unterscheidbar, das der Athlet selbst in der App angelegt hat
+    // (ownerId ist in beiden Faellen er). Ohne Marker bleibt beim Aufraeumen
+    // nur der Abgleich ueber die IDs, und der versagt genau bei den Leichen,
+    // deren ID wir verloren haben. Die Beschreibung kommt bei jeder
+    // Kalender-Abfrage kostenlos mit (SDK: workoutSummarySchema.description).
+    description: plannedWorkoutId ? workoutMarker(plannedWorkoutId) : WORKOUT_MARKER,
     // Für Nicht-SDK-Sportarten ist "running" nur ein Platzhalter, damit
     // buildWorkoutPayload die Schritt-Struktur baut — der sportType wird
     // direkt danach ersetzt, bevor irgendetwas an Garmin geht.
@@ -233,6 +276,46 @@ async function pushWorkoutWithSdk(
     garminScheduleId?: string | null;
   },
 ): Promise<WatchPushResult> {
+  // ZUERST RESERVIEREN. Ohne diesen Riegel legen zwei gleichzeitige Laeufe
+  // (Cron, App-Besuch, Chat-Aenderung koennen sich sekundengenau ueberholen)
+  // beide ein Workout an — jeder sieht die Zeile als "noch nicht gepusht",
+  // weil der Status erst nach dem Garmin-Aufruf geschrieben wird.
+  const reserviert = await beanspruchePush(workout.id);
+  if (!reserviert.ok) {
+    return { ok: false, error: "Diese Einheit wird gerade schon auf die Uhr geschrieben." };
+  }
+  // Steht die Zeile im Moment der Reservierung schon auf "pushed" mit einer
+  // ID, hat ein anderer Lauf sie inzwischen erledigt — dann waere ein zweiter
+  // Push genau das Doppel, das hier verhindert werden soll.
+  if (reserviert.watchStatus === "pushed" && reserviert.garminWorkoutId && !workout.garminWorkoutId) {
+    await gibPushFrei(workout.id).catch(() => {});
+    return { ok: true };
+  }
+  try {
+    // Die frisch gelesenen IDs schlagen den mitgereichten Stand.
+    return await pushWorkoutOhneSperre(sdk, {
+      ...workout,
+      garminWorkoutId: reserviert.garminWorkoutId,
+      garminScheduleId: reserviert.garminScheduleId,
+    });
+  } finally {
+    // Auch nach einem Wurf freigeben. Ein harter Vercel-Kill kommt hier nicht
+    // durch — dagegen hilft nur der Verfall der Reservierung.
+    await gibPushFrei(workout.id).catch(() => {});
+  }
+}
+
+async function pushWorkoutOhneSperre(
+  sdk: GarminConnectSDK,
+  workout: {
+    id: string;
+    title: string;
+    date: string;
+    watchPlan: WatchPlan;
+    garminWorkoutId?: string | null;
+    garminScheduleId?: string | null;
+  },
+): Promise<WatchPushResult> {
   // ERST RAEUMEN, DANN ANLEGEN. Scheitert das Raeumen aus einem anderen Grund
   // als "gibt es nicht mehr", wird bewusst NICHTS angelegt: eine ausgebliebene
   // Aktualisierung ist aergerlich, zwei Trainings am selben Tag auf der Uhr
@@ -247,12 +330,20 @@ async function pushWorkoutWithSdk(
     return { ok: false, error };
   }
 
+  // Ausserhalb des try, damit die ID auch dann bekannt ist, wenn der ZWEITE
+  // Schritt scheitert: create legt das Workout an, schedule haengt es an ein
+  // Datum. Wirft schedule (Rate-Limit ist hier der Regelfall — es ist der
+  // zweite Garmin-Request in Folge), existiert das Workout bereits, und ohne
+  // diese Zwischenablage kennt danach niemand mehr seine ID. Genau so
+  // entstehen Leichen, die weder wir noch der Athlet je wieder loeschen kann.
+  let angelegt: string | null = null;
   try {
     const created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, workout.watchPlan));
+    angelegt = String(created.workoutId);
     const schedule = await sdk.workouts.schedule({ workoutId: created.workoutId, date: workout.date });
     await updateWatchPushResult(workout.id, {
       watchStatus: "pushed",
-      garminWorkoutId: String(created.workoutId),
+      garminWorkoutId: angelegt,
       garminScheduleId: schedule.workoutScheduleId != null ? String(schedule.workoutScheduleId) : null,
       watchPushError: null,
     });
@@ -260,7 +351,14 @@ async function pushWorkoutWithSdk(
   } catch (err) {
     const rateLimited = err instanceof GarminRateLimitError;
     const error = watchErrorMessage(err);
-    await updateWatchPushResult(workout.id, { watchStatus: "push_failed", watchPushError: error });
+    await updateWatchPushResult(workout.id, {
+      watchStatus: "push_failed",
+      watchPushError: error,
+      // Die halb angelegte Einheit bleibt an der Zeile haengen: der naechste
+      // Versuch raeumt sie ueber entferneVorherigen weg, statt ein zweites
+      // Workout danebenzulegen.
+      ...(angelegt ? { garminWorkoutId: angelegt, garminScheduleId: null } : {}),
+    });
     return { ok: false, error, rateLimited };
   }
 }
@@ -358,6 +456,32 @@ export async function pushWorkoutToWatch(
  *
  * 404 zaehlt als Erfolg — "gibt es nicht mehr" ist der gewuenschte Zustand.
  */
+/**
+ * Nimmt einen Eintrag NUR aus dem Kalender — die Vorlage bleibt in Garmins
+ * Workout-Bibliothek.
+ *
+ * Bewusst schwaecher als deleteGarminWorkoutById, und das ist der Punkt: beim
+ * Sammel-Aufraeumen entscheidet eine REGEL, was weg soll, und der Athlet
+ * stimmt einer Zahl zu ("die falschen drei"), nicht jedem einzelnen Eintrag.
+ * Bei einer Fehleinschaetzung ist ein aus dem Kalender genommenes Workout
+ * wiederherstellbar, ein geloeschtes nicht. Nebeneffekt: halb so viele
+ * Requests gegen Garmins inoffizielle Schnittstelle.
+ */
+export async function entferneAusKalender(
+  userId: string,
+  garminScheduleId: string,
+): Promise<WatchPushResult> {
+  const restored = await restoreGarminSession(userId).catch((err) => ({ error: watchErrorMessage(err) }));
+  if ("error" in restored) return { ok: false, error: restored.error };
+  try {
+    await restored.sdk.workouts.unschedule(garminScheduleId);
+    return { ok: true };
+  } catch (err) {
+    if (schonWeg(err)) return { ok: true };
+    return { ok: false, error: watchErrorMessage(err), rateLimited: err instanceof GarminRateLimitError };
+  }
+}
+
 export async function deleteGarminWorkoutById(
   userId: string,
   garminWorkoutId: string,
@@ -417,6 +541,24 @@ export async function removeWorkoutFromWatch(
     });
     return { ok: true };
   } catch (err) {
+    // "Gibt es nicht mehr" ist der gewuenschte Zustand, kein Fehler.
+    //
+    // Ohne diesen Zweig blieb eine Zeile, deren Garmin-Eintrag anderweitig
+    // verschwunden war (von Hand geloescht, oder von einem frueheren
+    // Aufraeumen erwischt), DAUERHAFT auf "pushed" mit toten IDs stehen —
+    // "Von der Uhr entfernen" scheiterte dann bei jedem Klick aufs Neue, und
+    // die Einheit war weder auf der Uhr noch wieder pushbar. Dieselbe Regel
+    // gilt in entferneVorherigen und deleteGarminWorkoutById laengst; hier
+    // fehlte sie.
+    if (schonWeg(err)) {
+      await updateWatchPushResult(workout.id, {
+        watchStatus: "pending_approval",
+        garminWorkoutId: null,
+        garminScheduleId: null,
+        watchPushError: null,
+      });
+      return { ok: true };
+    }
     const error = watchErrorMessage(err);
     await updateWatchPushResult(workout.id, { watchStatus: "pushed", watchPushError: error });
     return { ok: false, error, rateLimited: err instanceof GarminRateLimitError };
@@ -471,7 +613,7 @@ export async function removeStaleWatchEntries(
 /** Hoechstens so viele Waisen werden vorgehalten — eine Warteschlange, kein Verlauf. */
 const MAX_WAISEN = 50;
 
-async function merkeWatchWaisen(
+export async function merkeWatchWaisen(
   userId: string,
   eintraege: { garminWorkoutId: string | null; garminScheduleId: string | null }[],
 ): Promise<void> {
@@ -613,6 +755,16 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
       title: w.title,
       date: w.date,
       watchPlan: resolved.watchPlan,
+      // DIE BEIDEN ZEILEN SIND DER UNTERSCHIED ZWISCHEN EINEM UND VIER
+      // TRAININGS AM SELBEN TAG.
+      //
+      // pushWorkoutWithSdk raeumt einen bestehenden Eintrag ab, BEVOR es neu
+      // anlegt — aber nur, wenn es dessen IDs kennt. Dieser Aufrufer hat sie
+      // nicht uebergeben, also lief das Aufraeumen bei jedem Bulk-Push ins
+      // Leere und jeder Durchlauf legte ein weiteres Workout an. Der
+      // Einzel-Push gab sie immer mit; deshalb war der Fehler nur hier.
+      garminWorkoutId: w.garminWorkoutId,
+      garminScheduleId: w.garminScheduleId,
     });
     if (!result.ok && result.rateLimited) break;
   }

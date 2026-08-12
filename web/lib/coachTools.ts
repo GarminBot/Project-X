@@ -148,8 +148,17 @@ export function merkeVerbrauch(
   log.cacheWrite = (log.cacheWrite ?? 0) + (usage.cache_creation_input_tokens ?? 0);
 }
 
+// Deckt BEIDE Faelle ab, in denen dieser Aufruf greift.
+//
+// Vorher stand hier nur "was du gerade geändert hast — kurz". Das ist auf
+// schreibende Werkzeuge zugeschnitten und arbeitet gegen den Lesefall: nach
+// einer Abfrage wurde nichts geaendert, und "kurz" draengt weg von genau dem,
+// was der Athlet sehen will. So entstand der gemeldete Fall — der Coach hatte
+// die Liste der Uhr-Trainings samt ids im Werkzeug-Ergebnis und gab sie nicht
+// weiter ("Wie sehen die id aus? Ich sehe nichts"). Werkzeug-Ergebnisse
+// werden nicht persistiert: was er hier nicht ausspricht, ist danach weg.
 const CLOSING_REQUEST =
-  "Fasse jetzt für den Athleten zusammen, was du gerade geändert hast — kurz, in deiner normalen Sprache.";
+  "Antworte jetzt dem Athleten. Hast du etwas geändert, sag es kurz. Hast du etwas abgefragt, gib das Ergebnis konkret weiter — mit den Namen, Werten und Kennungen aus dem Werkzeug-Ergebnis, nicht als Zusammenfassung. Was du hier nicht nennst, ist danach weg.";
 
 export function withClosingRequest(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
   return appendUserNote(messages, CLOSING_REQUEST);

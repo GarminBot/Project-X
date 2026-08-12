@@ -358,6 +358,13 @@
       "when": 1786516835405,
       "tag": "0050_lazy_black_crow",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1786525120114,
+      "tag": "0051_fantastic_goblin_queen",
+      "breakpoints": true
     }
   ]
 }

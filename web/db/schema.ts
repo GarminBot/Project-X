@@ -1363,6 +1363,25 @@ export const plannedWorkouts = pgTable("planned_workouts", {
    * einmal nach zwei Versuchen zugeschlagen hat.
    */
   watchPushAttempts: integer("watch_push_attempts").notNull().default(0),
+  /**
+   * Reservierung fuer den Uhr-Push — verhindert, dass zwei gleichzeitige
+   * Laeufe dieselbe Einheit zweimal anlegen.
+   *
+   * WARUM ES SIE BRAUCHT: der Push liest den Status, ruft Garmin, und
+   * schreibt den Status erst DANACH. In diesem Fenster (mehrere Sekunden,
+   * weil Struktur-Erzeugung und zwei Garmin-Requests dazwischenliegen) sehen
+   * parallele Anstoesse die Zeile weiterhin als "noch nicht gepusht". Und
+   * Anstoesse gibt es reichlich: der 10-Minuten-Cron, jeder App-Besuch, jede
+   * Planaenderung im Chat. Jeder Lauf legte sein eigenes Workout an — so
+   * standen am selben Tag vier Trainings auf der Uhr.
+   *
+   * Dasselbe Muster wie activities.coachNoteClaimedAt und
+   * athleteProfiles.morningBriefingClaimedAt: eine Reservierung, die nach
+   * WATCH_PUSH_CLAIM_TTL_MS von selbst verfaellt. Das ist noetig, weil ein
+   * harter Vercel-Kill jedes try/catch und jedes finally umgeht — ohne
+   * Verfall bliebe die Einheit fuer immer gesperrt.
+   */
+  watchPushClaimedAt: timestamp("watch_push_claimed_at", { withTimezone: true }),
 },
 (t) => [
   // Bisher gab es auf dieser Tabelle GAR KEINEN Index ausser dem Primary Key

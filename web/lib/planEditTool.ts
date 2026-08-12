@@ -28,7 +28,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import type { WatchSport, WatchStep } from "@/db/schema";
-import { removeWorkoutFromWatch } from "./garminWorkouts";
+import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
 import {
   deletePlannedWorkoutByDate,
@@ -335,12 +335,20 @@ async function bestEffortRemoveFromWatch(
 ): Promise<void> {
   if (!workout.garminWorkoutId && !workout.garminScheduleId) return;
   try {
-    await removeWorkoutFromWatch(userId, {
+    const result = await removeWorkoutFromWatch(userId, {
       id: workout.id,
       garminWorkoutId: workout.garminWorkoutId,
       garminScheduleId: workout.garminScheduleId,
     });
+    // WICHTIG: removeWorkoutFromWatch WIRFT bei Misserfolg nicht, es gibt
+    // {ok:false} zurueck. Das Ergebnis wurde hier nie geprueft — und direkt
+    // danach loescht der Aufrufer die Zeile samt ihrer IDs. Ein
+    // fehlgeschlagenes Entfernen hinterliess damit ein Workout auf der Uhr,
+    // dessen ID niemand mehr kannte: unloeschbar, und die naechste Planung
+    // legte ihr Training daneben. Genau die gemeldeten Doppel.
+    if (!result.ok) await merkeWatchWaisen(userId, [workout]);
   } catch (err) {
     console.error(`executePlanEditTool: Watch-Entfernung fehlgeschlagen für Workout ${workout.id} (User ${userId}):`, err);
+    await merkeWatchWaisen(userId, [workout]).catch(() => {});
   }
 }

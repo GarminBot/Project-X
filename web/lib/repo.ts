@@ -1573,6 +1573,11 @@ export async function setPlannedWorkout(
         garminWorkoutId: existing.garminWorkoutId,
         garminScheduleId: existing.garminScheduleId,
         watchPushError: null,
+        // Eine im Chat vereinbarte Aenderung ist ein neuer Sachverhalt und
+        // verdient die vollen Versuche. Ohne diesen Reset blieb der Zaehler
+        // einer frueher gescheiterten Einheit stehen, und nach fuenf alten
+        // Fehlversuchen erreichte auch die NEUE Einheit die Uhr nie wieder.
+        watchPushAttempts: 0,
         // Im Gespraech vereinbart: eine Neuplanung darf diesen Tag nicht mehr
         // ueberschreiben (siehe db/schema.ts pinned).
         pinned: true,
@@ -1749,6 +1754,68 @@ export async function updateWatchPushResult(
         // eine spaetere Aenderung wieder die vollen Versuche hat.
         { watchPushAttempts: 0 };
   await db.update(plannedWorkouts).set({ ...patch, ...zaehler }).where(eq(plannedWorkouts.id, id));
+}
+
+/**
+ * Wie lange eine Push-Reservierung gilt, bevor sie von selbst verfaellt.
+ *
+ * Grosszuegig bemessen: ein Push kann eine Struktur-Erzeugung (Modellaufruf,
+ * 3-5 s) und zwei Garmin-Requests umfassen. Zu kurz hiesse, dass ein langsamer
+ * Lauf von einem parallelen ueberholt wird — genau das, was die Reservierung
+ * verhindern soll. Zu lang hiesse, dass ein abgebrochener Lauf die Einheit
+ * unnoetig lange blockiert; 10 Minuten liegen unter dem Cron-Takt-Vielfachen
+ * und decken jeden realistischen Push ab.
+ */
+const WATCH_PUSH_CLAIM_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Reserviert eine Einheit fuer den Uhr-Push. Gibt true zurueck, wenn DIESER
+ * Aufrufer sie bekommen hat.
+ *
+ * Ein bedingtes UPDATE, kein Lesen-dann-Schreiben: nur so ist es atomar. Zwei
+ * gleichzeitige Laeufe treffen dieselbe Zeile, genau einer aendert sie, der
+ * andere bekommt 0 betroffene Zeilen und laesst die Einheit in Ruhe.
+ */
+export async function beanspruchePush(
+  id: string,
+): Promise<{ ok: false } | { ok: true; garminWorkoutId: string | null; garminScheduleId: string | null; watchStatus: string }> {
+  const verfallen = new Date(Date.now() - WATCH_PUSH_CLAIM_TTL_MS);
+  const rows = await db
+    .update(plannedWorkouts)
+    .set({ watchPushClaimedAt: new Date() })
+    .where(
+      and(
+        eq(plannedWorkouts.id, id),
+        or(isNull(plannedWorkouts.watchPushClaimedAt), lt(plannedWorkouts.watchPushClaimedAt, verfallen)),
+      ),
+    )
+    // Die IDs kommen AUS DER RESERVIERUNG zurueck, nicht aus dem Aufrufer.
+    //
+    // Der Bulk-Push liest die Zeilen einmal und arbeitet sie dann bis zu 40
+    // Sekunden lang ab — die mitgereichten IDs sind also ein alter Stand. Hat
+    // in dieser Zeit ein anderer Lauf gepusht, wuerde der Aufraeum-Schritt die
+    // laengst geloeschte ID treffen (404, gilt als Erfolg) und danach ein
+    // zweites Workout danebenlegen. Was hier zurueckkommt, ist per Definition
+    // der Stand im Moment der Reservierung.
+    .returning({
+      garminWorkoutId: plannedWorkouts.garminWorkoutId,
+      garminScheduleId: plannedWorkouts.garminScheduleId,
+      watchStatus: plannedWorkouts.watchStatus,
+    });
+  const row = rows[0];
+  return row ? { ok: true, ...row } : { ok: false };
+}
+
+/**
+ * Gibt die Reservierung wieder frei — nach Erfolg wie nach Fehlschlag.
+ *
+ * Bewusst in beiden Faellen: der watchStatus traegt danach die Wahrheit
+ * ("pushed" wird vom Filter ohnehin uebersprungen, "push_failed" hat seinen
+ * Versuchszaehler). Die Reservierung schuetzt nur das Zeitfenster waehrend
+ * des Pushs, sie ist kein zweiter Zustand.
+ */
+export async function gibPushFrei(id: string): Promise<void> {
+  await db.update(plannedWorkouts).set({ watchPushClaimedAt: null }).where(eq(plannedWorkouts.id, id));
 }
 
 export type MemoryEntry = {
