@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
 import { exchangeOuraCode } from "@/lib/oura";
 import { encrypt } from "@/lib/vault";
+import { rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   const error = url.searchParams.get("error");
 
   if (error) {
-    return Response.redirect(`${appUrl()}/verbindungen?error=oura_denied`);
+    return Response.redirect(await rueckwegUrl({ error: "oura_denied" }));
   }
 
   const store = await cookies();
@@ -37,5 +38,5 @@ export async function GET(req: Request) {
     expiresAt: new Date(Date.now() + token.expires_in * 1000),
   });
 
-  return Response.redirect(`${appUrl()}/verbindungen?connected=oura`);
+  return Response.redirect(await rueckwegUrl({ connected: "oura" }));
 }

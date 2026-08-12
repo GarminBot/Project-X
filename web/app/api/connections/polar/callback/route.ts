@@ -2,8 +2,8 @@ import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
 import { exchangePolarCode, PolarApiError, registerPolarUser } from "@/lib/polar";
-import { publicAppUrl } from "@/lib/appUrl";
 import { encrypt } from "@/lib/vault";
+import { rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const error = url.searchParams.get("error");
 
   if (error) {
-    return Response.redirect(`${publicAppUrl()}/verbindungen?error=polar_denied`);
+    return Response.redirect(await rueckwegUrl({ error: "polar_denied" }));
   }
 
   const store = await cookies();
@@ -59,7 +59,7 @@ export async function GET(req: Request) {
       err instanceof PolarApiError
         ? err.message
         : "Polar-Registrierung fehlgeschlagen — bitte später erneut versuchen.";
-    return Response.redirect(`${publicAppUrl()}/verbindungen?error=${encodeURIComponent(text)}`);
+    return Response.redirect(await rueckwegUrl({ error: encodeURIComponent(text) }));
   }
 
   await upsertConnection(user.sub, "polar", {
@@ -73,5 +73,5 @@ export async function GET(req: Request) {
     ...(polarUserId ? { externalId: polarUserId } : {}),
   });
 
-  return Response.redirect(`${publicAppUrl()}/verbindungen?connected=polar`);
+  return Response.redirect(await rueckwegUrl({ connected: "polar" }));
 }

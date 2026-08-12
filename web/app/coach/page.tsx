@@ -1,22 +1,24 @@
 import CoachChat from "@/components/CoachChat";
+import type { VerbindungsStatus } from "@/components/ChatVerbindungen";
 import { requireExistingUser } from "@/lib/auth";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getAthleteProfile, getCoachMessages } from "@/lib/repo";
+import { getAthleteProfile, getCoachMessages, getConnections } from "@/lib/repo";
 
 export const metadata = { title: "Coach — AI-Coach" };
 
 export default async function CoachPage({
   searchParams,
 }: {
-  searchParams: Promise<{ prefill?: string }>;
+  searchParams: Promise<{ prefill?: string; linked?: string; code?: string; error?: string; connected?: string; verbunden?: string }>;
 }) {
   const user = await requireExistingUser();
   // Wie auf dem Dashboard: jeder Besuch holt einen liegengebliebenen
   // Hintergrund-Sync nach (eigene Invocation, blockiert das Rendern nicht).
   dispatchProactiveCheck(user.sub);
-  const [profile, history, { prefill }] = await Promise.all([
+  const [profile, history, verbindungen, { prefill, linked, code, error, connected, verbunden: verbundenParam }] = await Promise.all([
     getAthleteProfile(user.sub),
     getCoachMessages(user.sub),
+    getConnections(user.sub),
     searchParams,
   ]);
 
@@ -26,9 +28,8 @@ export default async function CoachPage({
   // ihnen weder, dass er sie kennt, noch was sie hier fragen können.
   const greeting = !profile.coachIntroCompleted
     ? `Hey ${profile.name}! Ich bin dein Coach — schön, dass du da bist.\n\n` +
-      `Bevor ich dir Trainings vorschlage, will ich dich kurz kennenlernen: ein paar Fragen, keine Formulare, dauert keine 10 Minuten. Ich trage alles selbst ein.\n\n` +
-      `Legen wir los: Welche Sportart trainierst du hauptsächlich — und trainierst du noch etwas daneben (z.B. Laufen und Rad)? Wie würdest du dein Level einschätzen: Einsteiger, Amateur oder fortgeschritten?\n\n` +
-      `Falls du schon nach einem Plan trainierst (anderer Coach, andere App): den kannst du mir gleich hier schicken — Text, PDF oder Foto — und wir machen genau dort weiter, wo du stehst.`
+      `Ich lerne dich in ein paar kurzen Fragen kennen, eine nach der anderen. Keine Formulare: was du mir sagst, trage ich selbst ein.\n\n` +
+      `Fangen wir mit deinen Geräten an. Wenn du eine Uhr oder App verbindest, kenne ich deine Einheiten, deinen Schlaf und deinen Puls automatisch — du musst mir dann nichts mehr erzählen. Ohne geht es aber genauso gut.\n[[verbinden]]`
     : history.length === 0
         ? `Hey ${profile.name}! Schön, dass du da bist.\n\n` +
           (profile.goal
@@ -43,11 +44,38 @@ export default async function CoachPage({
   // ablehnen lassen ("text content blocks must be non-empty").
   const filteredHistory = history.filter((m) => m.content.trim().length > 0);
 
+  // Status fuer die Verbindungs-Karte im Chat. "konfiguriert" heisst: die
+  // Zugangsdaten der App liegen serverseitig vor — fehlen sie, waere ein
+  // Verbinden-Knopf eine Sackgasse und wird deshalb gar nicht erst angeboten.
+  const verbunden = new Set(verbindungen.map((c) => c.provider));
+  const gesetzt = (...namen: string[]) => namen.every((n) => Boolean(process.env[n]));
+  const status: VerbindungsStatus = {
+    strava: { verbunden: verbunden.has("strava"), konfiguriert: gesetzt("STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET") },
+    whoop: { verbunden: verbunden.has("whoop"), konfiguriert: gesetzt("WHOOP_CLIENT_ID", "WHOOP_CLIENT_SECRET") },
+    oura: { verbunden: verbunden.has("oura"), konfiguriert: gesetzt("OURA_CLIENT_ID", "OURA_CLIENT_SECRET") },
+    polar: { verbunden: verbunden.has("polar"), konfiguriert: gesetzt("POLAR_CLIENT_ID", "POLAR_CLIENT_SECRET") },
+    suunto: { verbunden: verbunden.has("suunto"), konfiguriert: gesetzt("SUUNTO_CLIENT_ID", "SUUNTO_CLIENT_SECRET") },
+    google_calendar: { verbunden: verbunden.has("google_calendar"), konfiguriert: gesetzt("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET") },
+    microsoft_calendar: { verbunden: verbunden.has("microsoft_calendar"), konfiguriert: gesetzt("MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET") },
+    garmin: { verbunden: verbunden.has("garmin"), konfiguriert: true },
+    apple_health: { verbunden: verbunden.has("apple_health"), konfiguriert: true },
+    apple_calendar: { verbunden: verbunden.has("apple_calendar"), konfiguriert: true },
+    telegram: { verbunden: verbunden.has("telegram"), konfiguriert: gesetzt("TELEGRAM_BOT_TOKEN") },
+    whatsapp: { verbunden: verbunden.has("whatsapp"), konfiguriert: gesetzt("WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID") },
+  };
+
   return (
     <CoachChat
       initialMessages={filteredHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))}
       greeting={greeting}
       prefill={prefill}
+      verbindungen={status}
+      linkCode={code}
+      linkKanal={linked}
+      verbindungsFehler={error}
+      verbundenMit={connected ?? verbundenParam}
+      botUsername={process.env.TELEGRAM_BOT_USERNAME}
+      whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
     />
   );
 }

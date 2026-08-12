@@ -4,6 +4,7 @@ import { publicAppUrl } from "@/lib/appUrl";
 import { exchangeGoogleCode, listGoogleCalendars, GoogleCalendarError } from "@/lib/calendar/google";
 import { getConnection, upsertCalendars, upsertConnection } from "@/lib/repo";
 import { encrypt } from "@/lib/vault";
+import { rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,7 @@ export async function GET(req: Request) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (url.searchParams.get("error")) {
-    return Response.redirect(`${publicAppUrl()}/verbindungen?error=google_cal_denied`);
+    return Response.redirect(await rueckwegUrl({ error: "google_cal_denied" }));
   }
 
   const store = await cookies();
@@ -41,9 +42,9 @@ export async function GET(req: Request) {
       const kalender = await listGoogleCalendars(token.access_token);
       await upsertCalendars(user.sub, "google_calendar", conn.id, kalender);
     }
-    return Response.redirect(`${publicAppUrl()}/verbindungen?verbunden=google_calendar`);
+    return Response.redirect(await rueckwegUrl({ verbunden: "google_calendar" }));
   } catch (err) {
     const text = err instanceof GoogleCalendarError ? err.message : "Google-Anbindung fehlgeschlagen.";
-    return Response.redirect(`${publicAppUrl()}/verbindungen?error=${encodeURIComponent(text)}`);
+    return Response.redirect(await rueckwegUrl({ error: encodeURIComponent(text) }));
   }
 }

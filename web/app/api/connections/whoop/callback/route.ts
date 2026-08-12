@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
 import { exchangeWhoopCode, fetchWhoopProfile } from "@/lib/whoop";
 import { encrypt } from "@/lib/vault";
+import { rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   const error = url.searchParams.get("error");
 
   if (error) {
-    return Response.redirect(`${appUrl()}/verbindungen?error=whoop_denied`);
+    return Response.redirect(await rueckwegUrl({ error: "whoop_denied" }));
   }
 
   const store = await cookies();
@@ -48,5 +49,5 @@ export async function GET(req: Request) {
     ...(externalId ? { externalId } : {}),
   });
 
-  return Response.redirect(`${appUrl()}/verbindungen?connected=whoop`);
+  return Response.redirect(await rueckwegUrl({ connected: "whoop" }));
 }

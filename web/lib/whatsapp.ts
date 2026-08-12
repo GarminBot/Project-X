@@ -8,6 +8,7 @@
 
 import { askCoach, tryLinkCode } from "./chatbot";
 import { getUserIdByExternalId } from "./repo";
+import { strippeMarker } from "./chatMarker";
 
 const GRAPH_VERSION = "v21.0";
 
@@ -23,7 +24,11 @@ function accessToken(): string {
   return t;
 }
 
-export async function sendWhatsAppMessage(to: string, text: string) {
+export async function sendWhatsAppMessage(to: string, rohtext: string) {
+  // Marker hier entfernen, aus demselben Grund wie in lib/telegram.ts
+  // sendMessage(): das ist der einzige Ausgang zu WhatsApp, und ein
+  // vergessener Aufrufer wäre für den Athleten sofort sichtbar.
+  const text = strippeMarker(rohtext);
   const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId()}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken()}`, "Content-Type": "application/json" },

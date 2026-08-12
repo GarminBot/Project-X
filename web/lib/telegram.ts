@@ -26,6 +26,7 @@ import {
   getUserIdByExternalId,
   updateAthleteProfile,
 } from "./repo";
+import { strippeMarker } from "./chatMarker";
 
 function token(): string {
   const t = process.env.TELEGRAM_BOT_TOKEN;
@@ -44,7 +45,17 @@ async function tg(method: string, params?: Record<string, unknown>) {
   return data.result;
 }
 
-export async function sendMessage(chatId: number, text: string) {
+export async function sendMessage(chatId: number, rohtext: string) {
+  // Steuermarker des Coachs ([[antworten: …]], [[verbinden]]) hier entfernen,
+  // nicht beim Aufrufer.
+  //
+  // Sie sind für die Web-Oberfläche gedacht, die daraus Knöpfe baut — bei
+  // Telegram stünde der Rohtext wörtlich in der Nachricht. Es gibt mehrere
+  // Ausgänge (Chat-Antwort, proaktive Nachrichten über lib/deliver.ts, die
+  // Antworten des eingehenden Webhooks), und ein einzelner vergessener wäre
+  // sofort beim Athleten sichtbar. Diese Funktion ist die Stelle, an der ALLE
+  // zusammenlaufen — deshalb steht die Regel hier.
+  const text = strippeMarker(rohtext);
   for (let i = 0; i < text.length; i += 4000) {
     await tg("sendMessage", { chat_id: chatId, text: text.slice(i, i + 4000) });
   }

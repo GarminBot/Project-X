@@ -210,6 +210,7 @@ export async function updateAthleteProfile(
     city: string;
     timezone: string;
     birthYear: number | null;
+    birthDate: string | null;
     heightCm: number | null;
     sex: string | null;
     weeklyGoalKm: number;

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { leseMarker } from "@/lib/chatMarker";
+import ChatVerbindungen, { type VerbindungsStatus } from "@/components/ChatVerbindungen";
 
 type AttachmentMeta = { name: string; mediaType: string };
 type Attachment = AttachmentMeta & { dataBase64: string };
@@ -60,10 +62,25 @@ export default function CoachChat({
   initialMessages,
   greeting,
   prefill,
+  verbindungen,
+  linkCode,
+  linkKanal,
+  verbindungsFehler,
+  verbundenMit,
+  botUsername,
+  whatsappNumber,
 }: {
   initialMessages: Msg[];
   greeting: string;
   prefill?: string;
+  /** Verbindungsstatus für die [[verbinden]]-Karte. Kommt aus /coach. */
+  verbindungen?: VerbindungsStatus;
+  linkCode?: string;
+  linkKanal?: string;
+  verbindungsFehler?: string;
+  verbundenMit?: string;
+  botUsername?: string;
+  whatsappNumber?: string;
 }) {
   const syntheticGreeting = initialMessages.length === 0;
   const [messages, setMessages] = useState<Msg[]>(
@@ -195,8 +212,39 @@ export default function CoachChat({
     }
   }
 
+  // Der Coach hängt Marker an seine Antwort ([[antworten: …]], [[verbinden]]).
+  // Angezeigt wird nur der Text davor — siehe lib/chatMarker.ts.
+  //
+  // `imFluss` beim letzten Eintrag, solange gestreamt wird: der Marker kommt
+  // zeichenweise an, und ein halb geschriebenes "[[antwo" darf nicht kurz als
+  // Text aufblitzen.
+  function sichtbarerText(m: Msg, imFluss: boolean): string {
+    if (m.role !== "assistant") return m.content;
+    return leseMarker(m.content, imFluss).text;
+  }
+
+  // Chips und Karte gelten nur für die JÜNGSTE Coach-Nachricht. Eine ältere
+  // Frage nachträglich zu beantworten würde den Gesprächsfaden zerreissen.
+  const letzte = messages[messages.length - 1];
+  const letzteMarker =
+    letzte?.role === "assistant" ? leseMarker(letzte.content) : { text: "", chips: [], verbinden: false };
+
   return (
     <div className="mx-auto flex h-[calc(100vh-10rem)] max-w-2xl flex-col">
+      {/* Rückmeldung vom OAuth-Rundlauf. Ohne das würde der Athlet, der aus
+          der Verbindungs-Karte heraus abbricht oder in einen Anbieter-Fehler
+          läuft, wortlos im Chat landen: der Fehlertext wird erzeugt und
+          transportiert, hätte hier aber niemanden, der ihn anzeigt. */}
+      {verbindungsFehler && (
+        <p className="mb-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          Das Verbinden hat nicht geklappt: {verbindungsFehler}
+        </p>
+      )}
+      {verbundenMit && !verbindungsFehler && (
+        <p className="mb-3 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
+          Verbunden. Ich hole deine Daten gleich im Hintergrund.
+        </p>
+      )}
       <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto pb-4">
         {messages.map((m, i) => (
           <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
@@ -221,16 +269,56 @@ export default function CoachChat({
                   ))}
                 </div>
               )}
-              {m.content || (
-                m.role === "assistant" && <span className="animate-pulse text-zinc-400">Coach denkt nach…</span>
-              )}
+              {sichtbarerText(m, i === messages.length - 1 && busy) ||
+                (m.role === "assistant" && i === messages.length - 1 && busy ? (
+                  <span className="animate-pulse text-zinc-400">Coach denkt nach…</span>
+                ) : null)}
             </div>
           </div>
         ))}
+
+        {/* Verbindungs-Karte und Antwort-Chips gehören zur LETZTEN Nachricht
+            des Coachs. Bewusst ausserhalb der Blase: sie sind Bedienelemente,
+            keine Gesprächsinhalte — und eine Karte in einer 85%-breiten Blase
+            wäre auf dem Handy nicht mehr bedienbar. Während der Coach noch
+            schreibt (busy) bleiben sie weg, sonst blitzen halbfertige
+            Vorschläge auf. */}
+        {!busy && letzteMarker.verbinden && verbindungen && (
+          <ChatVerbindungen
+            status={verbindungen}
+            code={linkCode}
+            codeKanal={linkKanal}
+            botUsername={botUsername}
+            whatsappNumber={whatsappNumber}
+          />
+        )}
+
+        {!busy && letzteMarker.chips.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {letzteMarker.chips.map((c) => (
+              <button
+                key={c.text}
+                onClick={() => (c.senden ? void send(c.text) : setInput(c.text))}
+                className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs text-zinc-600 hover:border-emerald-500 hover:text-emerald-600 dark:border-zinc-700 dark:text-zinc-400"
+              >
+                {c.text}
+                {/* Ein Vorschlag, der noch angepasst werden will, sagt das auch:
+                    sonst wundert man sich, warum nichts abgeschickt wurde. */}
+                {!c.senden && <span className="ml-1 text-zinc-400">✎</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div ref={bottomRef} />
       </div>
 
-      {messages.length <= 1 && (
+      {/* Die generischen Einstiegsfragen nur, wenn der Coach GERADE NICHTS
+          Passenderes anbietet. Waehrend des Kennenlernens stehen dort die
+          echten Antwortmoeglichkeiten zu seiner Frage — "Wie war meine Woche?"
+          waere daneben nicht nur nutzlos (das Konto ist leer), sondern wuerde
+          vom eigentlichen Gespraech ablenken. */}
+      {messages.length <= 1 && letzteMarker.chips.length === 0 && !letzteMarker.verbinden && (
         <div className="mb-3 flex flex-wrap gap-2">
           {suggestions.map((s) => (
             <button

@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
 import { exchangeStravaCode } from "@/lib/strava";
 import { encrypt } from "@/lib/vault";
+import { rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   const error = url.searchParams.get("error");
 
   if (error) {
-    return Response.redirect(`${appUrl()}/verbindungen?error=strava_denied`);
+    return Response.redirect(await rueckwegUrl({ error: "strava_denied" }));
   }
 
   const store = await cookies();
@@ -40,5 +41,5 @@ export async function GET(req: Request) {
     meta: athleteName ? { name: athleteName } : null,
   });
 
-  return Response.redirect(`${appUrl()}/verbindungen?connected=strava`);
+  return Response.redirect(await rueckwegUrl({ connected: "strava" }));
 }

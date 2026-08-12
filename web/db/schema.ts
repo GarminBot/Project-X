@@ -4,7 +4,7 @@
 // als ISO-Text ("YYYY-MM-DD") gespeichert, weil lib/framework.ts und
 // lib/readiness.ts genau mit diesem Format rechnen.
 
-import { boolean, index, integer, jsonb, pgTable, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, jsonb, pgTable, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 // Nur der TYP, kein Laufzeit-Import: lib/gpx.ts laeuft absichtlich auch im
 // Browser und darf deshalb nie Drizzle mitziehen. In diese Richtung (Schema
 // holt den Typ) bleibt gpx.ts abhaengigkeitsfrei; umgekehrt waere es das nicht.
@@ -46,6 +46,17 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Grundumsatz nicht bestimmbar ist — ein erfundener Wert waere schlechter
   // als gar keiner (dieselbe Regel wie bei der fehlenden Zielzeit in 13.5).
   birthYear: integer("birth_year"),
+  /**
+   * Volles Geburtsdatum, seit die Registrierung danach fragt. Fuer den
+   * Kalorienbedarf reicht das Jahr — gespeichert wird trotzdem, was der Athlet
+   * tatsaechlich eingegeben hat, statt es beim Schreiben zu verkuerzen.
+   *
+   * birthYear bleibt die Rechengroesse und wird beim Setzen mitgefuehrt: alle
+   * bestehenden Leser (lib/tdee.ts, settingsTool) haengen daran, und ein
+   * zweiter Wahrheitsort waere genau die Drift, die dieses Projekt schon
+   * mehrfach getroffen hat. Wer das Datum setzt, setzt das Jahr mit.
+   */
+  birthDate: date("birth_date"),
   heightCm: integer("height_cm"),
   /**
    * "m" | "w". Geht ausschliesslich in die Mifflin-Konstante ein (+5 bzw.

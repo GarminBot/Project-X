@@ -2,8 +2,8 @@ import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
 import { exchangeSuuntoCode, SuuntoApiError } from "@/lib/suunto";
-import { publicAppUrl } from "@/lib/appUrl";
 import { encrypt } from "@/lib/vault";
+import { rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const error = url.searchParams.get("error");
 
   if (error) {
-    return Response.redirect(`${publicAppUrl()}/verbindungen?error=suunto_denied`);
+    return Response.redirect(await rueckwegUrl({ error: "suunto_denied" }));
   }
 
   const store = await cookies();
@@ -56,7 +56,7 @@ export async function GET(req: Request) {
       err instanceof SuuntoApiError
         ? err.message
         : "Suunto-Verbindung fehlgeschlagen — bitte später erneut versuchen.";
-    return Response.redirect(`${publicAppUrl()}/verbindungen?error=${encodeURIComponent(text)}`);
+    return Response.redirect(await rueckwegUrl({ error: encodeURIComponent(text) }));
   }
 
   await upsertConnection(user.sub, "suunto", {
@@ -69,5 +69,5 @@ export async function GET(req: Request) {
     ...(token.user ? { externalId: String(token.user) } : {}),
   });
 
-  return Response.redirect(`${publicAppUrl()}/verbindungen?connected=suunto`);
+  return Response.redirect(await rueckwegUrl({ connected: "suunto" }));
 }

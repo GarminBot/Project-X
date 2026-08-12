@@ -530,7 +530,7 @@ export default async function VerbindungenPage({
                   Verbinden
                 </a>
               ) : (
-                <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp")}>
+                <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", "/verbindungen")}>
                   <button
                     type="submit"
                     disabled={!p.envReady}

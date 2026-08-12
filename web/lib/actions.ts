@@ -48,6 +48,7 @@ import {
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
 import { sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
+import { istErlaubterRueckweg } from "./oauthReturn";
 
 export async function updateProfile(formData: FormData) {
   const user = await requireUser();
@@ -93,12 +94,18 @@ export async function updateProfile(formData: FormData) {
 // Generiert einen kurzlebigen Code, mit dem der Nutzer seinen Telegram- oder
 // WhatsApp-Chat mit seinem Account verknüpft (siehe lib/telegram.ts /
 // lib/whatsapp.ts für die Gegenseite).
-export async function generateLinkCode(channel: "telegram" | "whatsapp") {
+// `zurueck` erlaubt es, den Code auch im Chat anzuzeigen statt nur auf
+// /verbindungen — der Athlet soll seine Geraete waehrend des Kennenlernens
+// anschliessen koennen, ohne die Seite zu wechseln. Nur seitenrelative Pfade,
+// sonst waere das eine offene Weiterleitung (dieselbe Pruefung wie in
+// lib/oauthReturn.ts, deshalb dieselbe Funktion).
+export async function generateLinkCode(channel: "telegram" | "whatsapp", zurueck?: string) {
   const user = await requireUser();
   const code = randomBytes(4).toString("hex").toUpperCase();
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
   await db.insert(linkCodes).values({ userId: user.sub, channel, code, expiresAt });
-  redirect(`/verbindungen?linked=${channel}&code=${code}`);
+  const ziel = istErlaubterRueckweg(zurueck) ? zurueck : "/verbindungen";
+  redirect(`${ziel}?linked=${channel}&code=${code}`);
 }
 
 // provider -> source-Label in activities/health_metrics, damit beim Trennen

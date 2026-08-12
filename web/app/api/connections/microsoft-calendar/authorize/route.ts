@@ -3,11 +3,13 @@ import { cookies } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { microsoftAuthorizeUrl } from "@/lib/calendar/microsoft";
 import { publicAppUrl } from "@/lib/appUrl";
+import { merkeRueckweg } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(req: Request) {
   await requireUser();
+  await merkeRueckweg(req);
   if (!process.env.MICROSOFT_CLIENT_ID || !process.env.MICROSOFT_CLIENT_SECRET) {
     return new Response("Outlook ist nicht konfiguriert (MICROSOFT_CLIENT_ID/SECRET fehlen).", { status: 500 });
   }

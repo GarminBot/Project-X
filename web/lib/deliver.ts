@@ -114,6 +114,12 @@ export async function zustellen(
 ): Promise<Zustellergebnis> {
   if (!wege.moeglich) return { ok: false, fehler: wege.grund, kanal: "messenger" };
 
+  // Steuermarker des Coachs werden hier NICHT entfernt, sondern in
+  // sendMessage() bzw. sendWhatsAppMessage() — also unmittelbar am Transport.
+  // Dort laufen auch die Antworten der eingehenden Webhooks durch, die gar
+  // nicht ueber diese Funktion gehen. Zweimal strippen waere harmlos, aber
+  // zwei Stellen mit derselben Regel laufen irgendwann auseinander.
+
   // Kein Messenger, aber das Konto ist aktiv: nichts zu verschicken, und das
   // ist kein Fehler — der Aufrufer hat den Text bereits im Verlauf abgelegt.
   if (wege.telegramChatId == null && wege.whatsappTo == null) {

@@ -4,6 +4,7 @@ import { publicAppUrl } from "@/lib/appUrl";
 import { exchangeMicrosoftCode, listMicrosoftCalendars, MicrosoftCalendarError } from "@/lib/calendar/microsoft";
 import { getConnection, upsertCalendars, upsertConnection } from "@/lib/repo";
 import { encrypt } from "@/lib/vault";
+import { rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -17,9 +18,9 @@ export async function GET(req: Request) {
     // AADSTS65004/65001: der Nutzer oder seine IT hat nicht zugestimmt. Das ist
     // kein Fehler dieser App und soll auch nicht so aussehen.
     return Response.redirect(
-      `${publicAppUrl()}/verbindungen?error=${encodeURIComponent(
-        "Microsoft hat die Freigabe nicht erteilt. Bei einem Geschäftskonto muss ggf. die IT zustimmen.",
-      )}`,
+      await rueckwegUrl({
+        error: "Microsoft hat die Freigabe nicht erteilt. Bei einem Geschäftskonto muss ggf. die IT zustimmen.",
+      }),
     );
   }
 
@@ -41,9 +42,9 @@ export async function GET(req: Request) {
     if (conn) {
       await upsertCalendars(user.sub, "microsoft_calendar", conn.id, await listMicrosoftCalendars(token.access_token));
     }
-    return Response.redirect(`${publicAppUrl()}/verbindungen?verbunden=microsoft_calendar`);
+    return Response.redirect(await rueckwegUrl({ verbunden: "microsoft_calendar" }));
   } catch (err) {
     const text = err instanceof MicrosoftCalendarError ? err.message : "Outlook-Anbindung fehlgeschlagen.";
-    return Response.redirect(`${publicAppUrl()}/verbindungen?error=${encodeURIComponent(text)}`);
+    return Response.redirect(await rueckwegUrl({ error: encodeURIComponent(text) }));
   }
 }

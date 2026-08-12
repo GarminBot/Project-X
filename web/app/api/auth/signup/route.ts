@@ -31,7 +31,14 @@ export async function POST(req: Request) {
     const token = await createSessionToken({ sub: user.id, email: user.email, name: user.name });
     await setSessionCookie(token);
 
-    return Response.json({ ok: true, redirect: "/profil" });
+    // Der Client bleibt nach dem Anlegen auf /login und zeigt Schritt 2
+    // (Koerperdaten) an; von dort geht es nach /coach. Das redirect-Feld ist
+    // nur noch der Rueckfall, falls jemand diesen Endpunkt direkt aufruft.
+    //
+    // Frueher stand hier "/profil" — das war die Ursache dafuer, dass eine
+    // Neuregistrierung nie beim Coach landete, obwohl das Kennenlernen
+    // laengst im Chat stattfindet.
+    return Response.json({ ok: true, redirect: "/coach" });
   } catch (err) {
     // Volle Details landen in den Server-Logs (z.B. Vercel -> Deployment ->
     // Runtime Logs), dem Client geben wir nur eine sichere, generische Meldung.
