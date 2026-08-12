@@ -260,7 +260,14 @@ export async function getProfilesDueForMorningBriefing(todayIso: string) {
       morningBriefingLastSentDate: athleteProfiles.morningBriefingLastSentDate,
     })
     .from(athleteProfiles)
-    .where(eq(athleteProfiles.morningBriefingEnabled, true));
+    .where(eq(athleteProfiles.morningBriefingEnabled, true))
+    // Wer am laengsten keine Morgennachricht bekommen hat, kommt zuerst dran
+    // (NULL = noch nie, deshalb ausdruecklich NULLS FIRST — Postgres sortiert
+    // NULL bei ASC sonst ans Ende). Vorher gab es gar keine Sortierung: bei
+    // knappem Zeitbudget entschied damit die Reihenfolge aus der Datenbank,
+    // wer eine Nachricht bekommt und wer nicht — und die ist ueber Laeufe
+    // hinweg faktisch stabil.
+    .orderBy(sql`${athleteProfiles.morningBriefingLastSentDate} asc nulls first`);
   return rows.filter((r) => r.morningBriefingLastSentDate !== todayIso);
 }
 
@@ -2039,8 +2046,17 @@ export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
  *    ueber Laeufe hinweg faktisch stabil — und weil die Cron-Schleife ein
  *    Zeitbudget hat und sequenziell arbeitet, erreichten die hinteren Eintraege
  *    bei genuegend Nutzern NIE ihren Zug, immer dieselben. Jetzt kommt zuerst,
- *    wer am laengsten nicht dran war (NULL zuerst = noch nie). Dasselbe Muster
- *    nutzt `getUserIdsForPlanReview` bereits.
+ *    wer am laengsten nicht dran war (NULL zuerst = noch nie).
+ *
+ * 3. NULLS FIRST muss ausdruecklich dastehen. Postgres sortiert NULL bei ASC
+ *    ans ENDE — direkt gegen die Produktions-Datenbank geprueft:
+ *    `order by v asc` ueber (1, null, 2) liefert 1, 2, null.
+ *
+ *    Der Kommentar oben behauptete "NULL zuerst", der Code tat das Gegenteil.
+ *    Ein frisch registrierter Athlet hat den Wert NULL und stand damit hinter
+ *    allen bestehenden — und weil er bei knappem Zeitbudget nie drankam, blieb
+ *    der Wert NULL und er blieb dauerhaft hinten. Genau der Zustand, den die
+ *    Sortierung verhindern sollte.
  */
 const BACKGROUND_PROVIDERS = [...SYNCABLE_PROVIDERS, "apple_health"] as const;
 export async function getUserIdsForBackgroundWork(): Promise<string[]> {
@@ -2052,7 +2068,7 @@ export async function getUserIdsForBackgroundWork(): Promise<string[]> {
     .from(connectionsTable)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, connectionsTable.userId))
     .where(inArray(connectionsTable.provider, BACKGROUND_PROVIDERS))
-    .orderBy(asc(athleteProfiles.lastBackgroundCheckAt));
+    .orderBy(sql`${athleteProfiles.lastBackgroundCheckAt} asc nulls first`);
   return rows.map((r) => r.userId);
 }
 
@@ -2066,7 +2082,9 @@ export async function getUserIdsForPlanReview(): Promise<string[]> {
     .select({ userId: athleteProfiles.userId })
     .from(athleteProfiles)
     .where(eq(athleteProfiles.coachIntroCompleted, true))
-    .orderBy(athleteProfiles.planLastRegeneratedAt);
+    // NULLS FIRST: ein Athlet ganz OHNE Plan ist der dringendste Fall
+    // ueberhaupt und stand vorher hinten (siehe Begruendung weiter oben).
+    .orderBy(sql`${athleteProfiles.planLastRegeneratedAt} asc nulls first`);
   return rows.map((r) => r.userId);
 }
 

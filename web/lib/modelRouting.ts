@@ -102,6 +102,13 @@ export type Routing = {
    * Haiku und Sonnet einen 400er erzeugt.
    */
   thinking: Anthropic.MessageCreateParams["thinking"];
+  /**
+   * Budget-Drosselung aktiv (ab 60 %) — der Aufrufer haengt dann
+   * KURZFASSEN_SUFFIX an den System-Prompt. Ohne diese Anweisung spart die
+   * Stufe nichts: eine niedrigere Obergrenze schneidet nur ab, sie macht die
+   * Antwort nicht kuerzer.
+   */
+  kurz: boolean;
   /** Werkzeug-Definitionen nachladen (`defer_loading`)? Siehe Kommentar oben. */
   werkzeugeNachladen: boolean;
   /** Ueber die Batch API schicken (halber Preis, dafuer asynchron)? */
@@ -150,6 +157,7 @@ export function route(
       model,
       maxTokens: 16000,
       thinking: model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
+      kurz: false,
       werkzeugeNachladen: false,
       batch: true,
       grund: sonnetErlaubt ? "Plan: Sonnet ueber Batch (halber Preis)" : "Plan: Budget ueber 80 % — vereinfachte Version auf Haiku",
@@ -161,6 +169,7 @@ export function route(
       model: SONNET,
       maxTokens: gedrosselt ? 1500 : COACH_MAX_TOKENS,
       thinking: { type: "adaptive" },
+      kurz: false,
       werkzeugeNachladen: false,
       batch: false,
       grund: "Bild im Chat: Sonnet (Bildverstehen)",
@@ -178,6 +187,7 @@ export function route(
       model,
       maxTokens,
       thinking: istHaiku ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
+      kurz: false,
       werkzeugeNachladen: false,
       batch: false,
       grund: `Kurze proaktive Nachricht: ${modellKurz(model)}`,
@@ -193,6 +203,7 @@ export function route(
       model,
       maxTokens: gedrosselt ? 1200 : 4000,
       thinking: model === HAIKU ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
+      kurz: false,
       werkzeugeNachladen: false,
       batch: false,
       grund: sonnetErlaubt ? "Proaktiv: Sonnet" : "Proaktiv: Budget ueber 80 % — Haiku",
@@ -206,6 +217,7 @@ export function route(
       // Reine Umformung nach festem Schema — Denken bringt hier nichts und
       // wuerde nur das knappe max_tokens auffressen.
       thinking: { type: "disabled" },
+      kurz: false,
       werkzeugeNachladen: false,
       batch: false,
       grund: "Interne Umformung: Haiku ohne Denken",
@@ -223,7 +235,14 @@ export function route(
   return {
     model,
     maxTokens,
-    thinking: istHaiku ? haikuThinking(denkBudget) : { type: "adaptive" },
+    // Bei Drosselung KEIN Denken — aus zwei Gruenden, und der erste ist der
+    // wichtigere: Denk-Tokens zaehlen gegen max_tokens. Bei 2500 blieben sonst
+    // 1250 fuers Denken uebrig, und eine laengere Antwort (das beobachtete
+    // Maximum liegt bei 2051) waere trotz der angehobenen Grenze wieder
+    // abgeschnitten — genau der Fehler, den diese Stufe nicht mehr machen soll.
+    // Zweitens sind Denk-Tokens der teuerste Posten pro Nachricht
+    // (Output-Preis), und die Stufe soll ja sparen.
+    thinking: gedrosselt ? { type: "disabled" } : istHaiku ? haikuThinking(denkBudget) : { type: "adaptive" },
     // ── NACHLADEN: jetzt eine Einstellung statt einer festen Entscheidung ──
     //
     // Bisher stand hier hart `istHaiku ? false : true`. Die Doku zum
@@ -245,6 +264,8 @@ export function route(
     // Nachladen lohnt sich nicht mehr.
     //
     // Gesteuert wird das jetzt ueber /admin (werkzeugeNachladen), ohne Deploy.
+    // NUR hier: der normale Chat ist der einzige Zweig, den die Stufe betrifft.
+    kurz: gedrosselt,
     werkzeugeNachladen: istHaiku ? (opts.werkzeugeNachladen ?? true) : true,
     batch: false,
     grund: gedrosselt

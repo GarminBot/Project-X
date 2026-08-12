@@ -6,7 +6,7 @@ import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { route } from "@/lib/modelRouting";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
-import { darfChatten } from "@/lib/budget";
+import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
 import { protokolliereNutzung } from "@/lib/usage";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
@@ -276,7 +276,11 @@ ${ernaehrungOut.text}
   // zusätzlichen Durchgang.
   // Kennenlernphase: solange der Coach den Athleten nicht kennt, fuehrt er
   // das Onboarding im Chat (Fragenkatalog, traegt Antworten per Werkzeug ein).
-  const systemSuffix = profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX;
+  // KURZFASSEN_SUFFIX ab 60 % Budget: DAS ist der Teil, der spart. Eine
+  // niedrigere Obergrenze allein schneidet nur ab — bezahlt werden die
+  // erzeugten Tokens, nicht die Grenze.
+  const systemSuffix =
+    (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX) + (routing.kurz ? KURZFASSEN_SUFFIX : "");
   // HOECHSTENS EINE WERKZEUG-RUNDE — zusammen mit dem Abschluss-Aufruf sind
   // das genau ZWEI abgerechnete Inferenzen pro Nachricht.
   //

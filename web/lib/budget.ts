@@ -22,8 +22,40 @@ export const STUFE_KURZ = 0.6;
 export const STUFE_KEIN_SONNET = 0.8;
 export const STUFE_VOLL = 1.0;
 
-/** max_tokens fuer Haiku ab 60 % Budgetverbrauch. */
-export const HAIKU_MAX_TOKENS_GEDROSSELT = 400;
+/**
+ * max_tokens fuer Haiku ab 60 % Budgetverbrauch.
+ *
+ * WAR 400 UND HAT DAMIT DAS GEGENTEIL BEWIRKT. An den echten Chat-Aufrufen der
+ * letzten sieben Tage gemessen: Median 615 Output-Tokens, p90 1358, Maximum
+ * 2051 — **44 von 60 Antworten (73 %) liegen ueber 400**. Die Stufe haette also
+ * nicht "gekuerzt", sondern fast jede Antwort mitten im Satz abgeschnitten.
+ *
+ * Schlimmer bei Werkzeugen: ein `tool_use`-Block ist Teil der Modellantwort und
+ * zaehlt gegen max_tokens. Wird er abgeschnitten, kommt WEDER Text NOCH eine
+ * Aenderung — genau das Fehlerbild, das dieses Projekt fuenf Sessions lang
+ * beschaeftigt hat, hier absichtlich herbeigefuehrt, und zwar bei den
+ * aktivsten Testern mit dem wertvollsten Feedback.
+ *
+ * 2500 deckt das beobachtete Maximum mit Reserve ab. Das kostet nichts: bezahlt
+ * werden die tatsaechlich erzeugten Tokens, nicht die Obergrenze.
+ */
+export const HAIKU_MAX_TOKENS_GEDROSSELT = 2500;
+
+/**
+ * Und DAS ist der Teil, der tatsaechlich spart.
+ *
+ * Eine niedrige Obergrenze spart kein Geld — sie schneidet nur ab. Gespart wird
+ * erst, wenn das Modell WEISS, dass es sich kurz fassen soll. Genau diese
+ * Anweisung fehlte: `kurzfassen` senkte ausschliesslich max_tokens und wurde
+ * sonst nirgends gelesen.
+ */
+export const KURZFASSEN_SUFFIX = `
+
+## Kurzfassung
+Der Athlet ist nah an seinem Monatsbudget. Fass dich ab jetzt spuerbar kuerzer:
+komm ohne Vorrede zum Punkt, hoechstens drei bis vier Saetze, keine
+Aufzaehlungen von Zahlen, die er nicht gefragt hat. Werkzeug-Aufrufe machst du
+trotzdem vollstaendig und ohne Abkuerzung — daran wird nicht gespart.`;
 
 /**
  * Etiketten, die das Budget NIE blockiert.

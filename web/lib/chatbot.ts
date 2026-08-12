@@ -14,7 +14,7 @@ import { loadAthleteState } from "./engines/state";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { route } from "./modelRouting";
 import { schneideVerlauf, verdichte, renderZusammenfassung } from "./chatSummary";
-import { darfChatten } from "./budget";
+import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
 import { protokolliereNutzung } from "./usage";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
@@ -320,7 +320,10 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
       // Kennenlernphase: solange der Coach den Athleten nicht kennt, führt er
       // das Onboarding im Gespräch (Fragenkatalog, trägt Antworten per
       // Werkzeug ein) — auch über Telegram/WhatsApp.
-      (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX),
+      (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX) +
+      // Ab 60 % Budget: siehe KURZFASSEN_SUFFIX in lib/budget.ts. Ohne diese
+      // Anweisung spart die Stufe nichts, sie schneidet nur ab.
+      (routing.kurz ? KURZFASSEN_SUFFIX : ""),
   );
   let currentMessages = chatMessages;
   let reply = "";
