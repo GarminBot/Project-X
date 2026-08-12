@@ -12,6 +12,7 @@
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { runDueProactiveWork } from "@/lib/proactive";
 import { getUserIdsForBackgroundWork } from "@/lib/repo";
+import { starteZeitbudget, BEDARF_MODELLNACHRICHT_MS } from "@/lib/cronBudget";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -23,22 +24,31 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const startedAt = Date.now();
+  // Reserviert die Zeit fuer einen KOMPLETTEN Durchgang (siehe lib/cronBudget.ts).
+  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_MODELLNACHRICHT_MS);
   const userIds = await getUserIdsForBackgroundWork();
   let checked = 0;
   let sent = 0;
+  let deferred = 0;
   const errors: string[] = [];
 
   for (const userId of userIds) {
-    if (Date.now() - startedAt > TIME_BUDGET_MS) break;
-    checked++;
-    try {
-      const r = await runDueProactiveWork(userId);
-      if (r.ernaehrung === "gesendet") sent++;
-    } catch (err) {
-      errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
+    // continue statt break: so stimmt der deferred-Zaehler und man sieht in der
+    // Antwort, wie viele in diesem Tick nicht mehr drankamen.
+    if (!budget.reichtNoch()) {
+      deferred++;
+      continue;
     }
+    checked++;
+    await budget.miss(async () => {
+      try {
+        const r = await runDueProactiveWork(userId);
+        if (r.ernaehrung === "gesendet") sent++;
+      } catch (err) {
+        errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    });
   }
 
-  return Response.json({ ok: true, checked, sent, errors });
+  return Response.json({ ok: true, checked, sent, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), errors });
 }

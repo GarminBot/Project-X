@@ -46,6 +46,7 @@ import {
   markConnectionSynced,
   getRestingHrMethods,
   countHealthDaysFromSource,
+  getAbgeschlosseneGesundheitstage,
 } from "./repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
 
@@ -436,6 +437,24 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   );
   const heuteIso = todayIsoIn(zeitzone);
   const healthTage = Array.from({ length: lookbackTage }, (_, i) => shiftIsoDate(heuteIso, -i));
+
+  // Bereits abgeschlossene Tage ueberspringen — Schlaf und HRV erlauben keinen
+  // Zeitraum, jeder Tag kostet also zwei eigene Anfragen. In der Praxis aendern
+  // sich nur heute und gestern (vorlaeufige Nacht wird final, spaeter Sync der
+  // Uhr); die Tage davor sind fest.
+  //
+  // Heute und gestern werden IMMER neu geholt, egal was dasteht. Alles Aeltere
+  // nur, wenn dort noch nichts Endgueltiges liegt — ein Tag ganz ohne Zeile
+  // bleibt damit offen und wird weiter nachgefuellt (Geraet ein paar Tage nicht
+  // getragen). Genau deshalb wird das Fenster NICHT verkleinert.
+  const immerNeu = new Set([heuteIso, shiftIsoDate(heuteIso, -1)]);
+  const abgeschlossen = await getAbgeschlosseneGesundheitstage(
+    userId,
+    "Garmin",
+    healthTage[healthTage.length - 1] ?? heuteIso,
+  );
+  const brauchtAbruf = (iso: string) => immerNeu.has(iso) || !abgeschlossen.has(iso);
+  const uebersprungeneTage = healthTage.filter((iso) => !brauchtAbruf(iso)).length;
   // Ein Datum als Date fuer das SDK — 12:00 UTC, damit keine Zeitzone der
   // Welt es auf den Nachbartag schiebt.
   const alsDate = (iso: string) => new Date(`${iso}T12:00:00Z`);
@@ -466,6 +485,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   // ansonsten an praktisch allen Tagen auftretende GarminValidationError).
   const displayName = await sdk.user.getDisplayName();
   for (const iso of healthTage) {
+    if (!brauchtAbruf(iso)) continue;
     try {
       const payload = await garminRawGet(userId, `/wellness-service/wellness/dailySleepData/${displayName}`, {
         date: iso,
@@ -554,6 +574,7 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   let hrUebersprungen = 0;
   for (const iso of healthTage) {
     if (rateLimited) break;
+    if (!brauchtAbruf(iso)) continue;
     const d = alsDate(iso);
 
     try {
@@ -624,6 +645,11 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   if (hrUebersprungen > 0) {
     console.log(
       `syncGarminForUser: ${hrUebersprungen} von ${healthTage.length} Herzfrequenz-Abfragen gespart (Garmins eigener Ruhepuls liegt bereits vor) für User ${userId}.`,
+    );
+  }
+  if (uebersprungeneTage > 0) {
+    console.log(
+      `syncGarminForUser: ${uebersprungeneTage} von ${healthTage.length} Tagen übersprungen (bereits abgeschlossen) — spart ${uebersprungeneTage * 2} Anfragen für User ${userId}.`,
     );
   }
 

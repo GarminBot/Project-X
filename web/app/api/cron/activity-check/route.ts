@@ -29,6 +29,7 @@ import { runDueProactiveWork } from "@/lib/proactive";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { getUserIdsForBackgroundWork, updateAthleteProfile } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
+import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -42,7 +43,7 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const startedAt = Date.now();
+  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS);
   const userIds = await getUserIdsForBackgroundWork();
   let checked = 0;
   let deferred = 0;
@@ -50,47 +51,63 @@ export async function GET(req: Request) {
   const errors: string[] = [];
 
   for (const userId of userIds) {
-    if (Date.now() - startedAt > TIME_BUDGET_MS) {
+    // Fragt "reicht die Zeit fuer einen KOMPLETTEN Durchgang?", nicht "ist noch
+    // Zeit uebrig?" — sonst startet jemand bei 49.9 s und wird von Vercel mitten
+    // in der Arbeit abgeschnitten (siehe lib/cronBudget.ts).
+    if (!budget.reichtNoch()) {
       deferred++;
       continue;
     }
     checked++;
-    try {
-      const result = await syncAllProviders(userId, { force: false });
-      for (const e of result.errors) errors.push(`${userId}: ${e}`);
-    } catch (err) {
-      errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
-    }
+    await budget.miss(async () => {
+      try {
+        const result = await syncAllProviders(userId, { force: false });
+        for (const e of result.errors) errors.push(`${userId}: ${e}`);
+      } catch (err) {
+        errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
 
-    // SOFORT nach dem Sync, nicht erst am Schleifenende.
-    //
-    // Warum das ein echter Fehler war: runDueProactiveWork() unten prueft, ob
-    // der letzte Hintergrund-Lauf laenger als 25 Minuten her ist, und synct
-    // dann selbst nach. Wurde der Zeitstempel erst DANACH gesetzt, war die
-    // Bedingung beim ersten Tick nach jeder Cron-Luecke immer erfuellt — jeder
-    // Athlet wurde also ZWEIMAL synchronisiert, direkt vor dem Modellaufruf,
-    // in derselben 60-Sekunden-Invocation. Ausgerechnet nach einem Ausfall,
-    // wenn man aufholen will, war der Lauf damit am teuersten und brach am
-    // ehesten ab.
-    try {
-      await updateAthleteProfile(userId, { lastBackgroundCheckAt: new Date() });
-    } catch {
-      // Reine Anzeige-Information — darf den Sync nie scheitern lassen.
-    }
+      // SOFORT nach dem Sync, nicht erst am Schleifenende.
+      //
+      // Warum das ein echter Fehler war: runDueProactiveWork() unten prueft, ob
+      // der letzte Hintergrund-Lauf laenger als 25 Minuten her ist, und synct
+      // dann selbst nach. Wurde der Zeitstempel erst DANACH gesetzt, war die
+      // Bedingung beim ersten Tick nach jeder Cron-Luecke immer erfuellt — jeder
+      // Athlet wurde also ZWEIMAL synchronisiert, direkt vor dem Modellaufruf,
+      // in derselben 60-Sekunden-Invocation. Ausgerechnet nach einem Ausfall,
+      // wenn man aufholen will, war der Lauf damit am teuersten und brach am
+      // ehesten ab.
+      try {
+        await updateAthleteProfile(userId, { lastBackgroundCheckAt: new Date() });
+      } catch {
+        // Reine Anzeige-Information — darf den Sync nie scheitern lassen.
+      }
 
-    // Alarmprüfung NICHT mehr direkt hier — sie läuft über
-    // runDueProactiveWork (lib/proactive.ts), damit sie derselben
-    // Aufwach-Schranke unterliegt wie der Morgengruss. Genau das fehlte:
-    // der Alarm hatte gar keine Zeitprüfung und ging um 05:04 Uhr raus,
-    // während der Athlet noch schlief und Garmin erst einen Teil der Nacht
-    // geschrieben hatte ("nur 3 Stunden Schlaf" — endgültig waren es 4.6).
-    try {
-      const r = await runDueProactiveWork(userId);
-      if (r.alarm === "gesendet") alerted++;
-    } catch (err) {
-      errors.push(`${userId}: Proaktiv-Lauf: ${err instanceof Error ? err.message : String(err)}`);
-    }
+      // Alarmprüfung NICHT mehr direkt hier — sie läuft über
+      // runDueProactiveWork (lib/proactive.ts), damit sie derselben
+      // Aufwach-Schranke unterliegt wie der Morgengruss. Genau das fehlte:
+      // der Alarm hatte gar keine Zeitprüfung und ging um 05:04 Uhr raus,
+      // während der Athlet noch schlief und Garmin erst einen Teil der Nacht
+      // geschrieben hatte ("nur 3 Stunden Schlaf" — endgültig waren es 4.6).
+      try {
+        const r = await runDueProactiveWork(userId);
+        if (r.alarm === "gesendet") alerted++;
+      } catch (err) {
+        errors.push(`${userId}: Proaktiv-Lauf: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    });
   }
 
-  return Response.json({ ok: true, checked, deferred, alerted, errors });
+  return Response.json({
+    ok: true,
+    checked,
+    deferred,
+    alerted,
+    // Fuer die Diagnose: reissen wir das Budget regelmaessig, steht hier eine
+    // hohe Reserve neben einem hohen deferred — dann ist ein Durchgang zu
+    // langsam, nicht der Cron zu selten.
+    dauerMs: budget.verbrauchtMs(),
+    reserveMs: budget.reserveMs(),
+    errors,
+  });
 }

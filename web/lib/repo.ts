@@ -745,6 +745,64 @@ export async function countHealthDaysFromSource(userId: string, source: string):
   return row?.n ?? 0;
 }
 
+/**
+ * Meldet das Geraet die Nacht noch als VORLAEUFIG?
+ *
+ * Garmin schreibt "AUTO_TENTATIVE", WHOOP "PENDING_SCORE" — beide korrigieren
+ * den Wert spaeter (belegt: 4.1 h tentativ wurden zu 10.3 h). Die Regel stand
+ * an vier Stellen einzeln im Code, und eine davon (lib/briefing.ts) pruefte nur
+ * auf TENTATIVE — fuer einen WHOOP-Athleten fehlte der Vorlaeufig-Hinweis in
+ * der Morgennachricht also. Deshalb hier EINMAL, in der untersten Schicht.
+ */
+export function istVorlaeufigerSchlaf(status: string | null | undefined): boolean {
+  return Boolean(status && /TENTATIVE|PENDING/i.test(status));
+}
+
+/**
+ * Tage, an denen von dieser Quelle bereits ein ABGESCHLOSSENER Wert vorliegt.
+ *
+ * Zweck: Rate-Limit sparen. Der Garmin-Sync fragt jeden Tag des Rueckblick-
+ * Fensters einzeln ab (Schlaf und HRV erlauben keinen Zeitraum) — bei 7 Tagen
+ * sind das 14 Anfragen, obwohl sich die Tage 2 bis 6 nicht mehr aendern.
+ *
+ * BEWUSST NICHT stattdessen das Fenster verkleinert: dann bekaeme ein Geraet,
+ * das drei Tage nicht getragen wurde, diese Tage nie wieder nachgetragen. Das
+ * Fenster bleibt also 7 Tage breit, es werden nur die Tage uebersprungen, fuer
+ * die schon etwas Endgueltiges dasteht.
+ *
+ * "Abgeschlossen" heisst: irgendein verwertbarer Wert vorhanden UND die Nacht
+ * nicht mehr als vorlaeufig markiert. Ein Tag ganz ohne Zeile bleibt offen und
+ * wird weiter abgefragt — genau das ist das Nachfuellen von Luecken.
+ */
+export async function getAbgeschlosseneGesundheitstage(
+  userId: string,
+  source: string,
+  sinceIso: string,
+): Promise<Set<string>> {
+  const rows = await db
+    .select({
+      date: healthMetrics.date,
+      sleepHours: healthMetrics.sleepHours,
+      sleepStatus: healthMetrics.sleepStatus,
+      restingHr: healthMetrics.restingHr,
+      hrv: healthMetrics.hrv,
+    })
+    .from(healthMetrics)
+    .where(
+      and(
+        eq(healthMetrics.userId, userId),
+        eq(healthMetrics.source, source),
+        gte(healthMetrics.date, sinceIso),
+      ),
+    );
+  const fertig = new Set<string>();
+  for (const r of rows) {
+    const hatWert = r.sleepHours != null || r.restingHr != null || r.hrv != null;
+    if (hatWert && !istVorlaeufigerSchlaf(r.sleepStatus)) fertig.add(r.date);
+  }
+  return fertig;
+}
+
 // Quelle der Einheiten, für die es überhaupt eine Garmin-Detailansicht gibt.
 export const GARMIN_SOURCE = "Garmin";
 

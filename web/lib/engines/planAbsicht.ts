@@ -40,6 +40,12 @@ const AENDERUNG = [
   /\bverschieb/, /\btausch/, /\bstreich/, /\babsag/, /\bausfallen\b/, /\bcancel/,
   /\bstatt\b/, /\bstattdessen\b/, /\banstelle\b/, /\bumplan/,
   /\bkein training\b/, /\bnicht trainier/, /\bkein lauf\b/, /\bpausier/,
+  // Beim Regressionslauf aufgefallen: das sind gewoehnliche Formulierungen fuer
+  // genau dieselbe Bitte, und sie fielen alle durch. "am 28.07 faellt das
+  // training aus", "kannst du den 15.8. freihalten?", "am mi habe ich keine
+  // zeit", "bitte anpassen". Ohne Tagesbezug loest weiterhin keines davon aus.
+  /\banpass/, /\bfaellt\b.{0,20}\baus\b/, /\bfreihalten\b/, /\bfrei halten\b/,
+  /\bkeine zeit\b/, /\bschaffe ich nicht\b/, /\bkann ich nicht\b/,
   // Auftrag an den Coach. Die Abstaende sind bewusst grosszuegig: "plan das
   // bitte ein" und "trag diese in die planung ein" sind an einer zu engen
   // Grenze durchgefallen — gemessen an den echten Nachrichten des Athleten.
@@ -71,8 +77,30 @@ const TAGESBEZUG = [
   /\bheute\b/, /\bmorgen\b/, /\buebermorgen\b/, /\bmontag/, /\bdienstag/, /\bmittwoch/,
   /\bdonnerstag/, /\bfreitag/, /\bsamstag/, /\bsonntag/, /\bwochenende\b/,
   /\bdiese woche\b/, /\bnaechste woche\b/, /\bkommende woche\b/,
-  /\b\d{1,2}\.\d{1,2}\.?/, /\b\d{4}-\d{2}-\d{2}\b/,
-  /\bmo\b/, /\bdi\b/, /\bmi\b/, /\bdo\b/, /\bfr\b/, /\bsa\b/, /\bso\b/,
+
+  // Datum, aber KEINE gewoehnliche Kommazahl.
+  //
+  // Vorher stand hier /\b\d{1,2}\.\d{1,2}\.?/ — das trifft "5.5 km", "1.5h"
+  // und "Abschnitt 13.5", also genau die Zahlen, die in einem Trainingschat
+  // staendig vorkommen. Zusammen mit einem Ankuendigungswort ("ich laufe")
+  // reichte das fuer einen Fehlalarm.
+  //
+  // Deutsche Kurzdaten haben praktisch immer einen zweistelligen Monat
+  // ("28.07", "01.08") oder einen abschliessenden Punkt ("15.8."). Kommazahlen
+  // haben beides nicht. Das (?!\d) verhindert, dass "3.14159" als "3.14"
+  // durchgeht.
+  // Der zweite Ausschluss ist die Pace: "4.45 min/km" sieht mit zweistelligem
+  // Zweitteil exakt aus wie ein Datum. Steht direkt danach eine Einheit, ist es
+  // eine Messgroesse, kein Termin.
+  /\b\d{1,2}\.\d{2}\.?(?!\d)(?!\s*(?:min|km|kg|std|h\b|w\b|%))/,
+  /\b\d{1,2}\.\d{1,2}\.(?!\d)/, /\b\d{4}-\d{2}-\d{2}\b/,
+
+  // Wochentag-Kurzformen NUR in einer Schreibweise, die wirklich einen Tag
+  // meint. Das frueher einzeln stehende /\bso\b/ war der schlimmste Fall: "so"
+  // ist eines der haeufigsten deutschen Woerter ("ich fahre so 200 watt",
+  // "passt das so?", "so lange"). "do" traf ausserdem "to-do".
+  /\b(?:am|ab|bis|jeden|jeweils|naechsten|kommenden)\s+(?:mo|di|mi|do|fr|sa|so)\b/,
+  /\b(?:mo|di|mi|do|fr|sa|so)\.(?:\s|$)/,
 ];
 
 /**

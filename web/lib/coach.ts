@@ -40,6 +40,7 @@ import {
   type Zyklusphase,
 } from "./gating";
 import { volumenSprungMskPct } from "./trainingLoad";
+import { istVorlaeufigerSchlaf } from "./repo";
 
 type Activity = InferSelectModel<typeof activities>;
 // Die Feld-Herkunft ist optional angehaengt, nicht Pflicht: alle Aufrufer
@@ -646,7 +647,7 @@ function messwerte(h: HealthMetric): string {
     // den Hinweis nennt der Coach 4.1 h als Tatsache und baut eine Empfehlung
     // darauf — der endgueltige Wert war in einem belegten Fall 10.3 h. Der
     // Morgengruss kannte den Status laengst, der Chat nicht.
-    if (name === "sleepHours" && h.sleepStatus && /TENTATIVE|PENDING/i.test(h.sleepStatus)) {
+    if (name === "sleepHours" && istVorlaeufigerSchlaf(h.sleepStatus)) {
       zusaetze.push("vorlaeufig, Geraet wertet die Nacht noch aus");
     }
     return `${label} ${wert}${einheit}${zusaetze.length > 0 ? ` (${zusaetze.join(", ")})` : ""}`;

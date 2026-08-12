@@ -35,6 +35,7 @@
 
 import type { WakeState } from "@/db/schema";
 import { zonenTeile } from "@/lib/time";
+import { istVorlaeufigerSchlaf } from "../repo";
 
 export type WakeCheck = {
   /** Darf jetzt eine schlafbezogene Nachricht raus? */
@@ -139,7 +140,7 @@ export function pruefeAufwachen(params: {
   const wachSeitMin =
     Number.isFinite(endeMs) && sleepHours != null ? Math.max(0, (jetzt.getTime() - endeMs) / 60_000) : null;
 
-  const geraetSagtVorlaeufig = Boolean(sleepStatus && /TENTATIVE|PENDING/i.test(sleepStatus));
+  const geraetSagtVorlaeufig = istVorlaeufigerSchlaf(sleepStatus);
   // Das Gerät sagt AUSDRÜCKLICH, dass die Nacht fertig gewertet ist
   // (Garmin "enhanced_confirmed_final", WHOOP "SCORED"). Das ist eine echte
   // Aussage — und sie ist verlässlicher als jede Stabilitäts-Schätzung von uns.

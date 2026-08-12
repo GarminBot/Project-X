@@ -18,6 +18,7 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { runDueProactiveWork } from "@/lib/proactive";
 import { getProfilesDueForMorningBriefing } from "@/lib/repo";
 import { todayIsoZurich } from "@/lib/time";
+import { starteZeitbudget, BEDARF_MODELLNACHRICHT_MS } from "@/lib/cronBudget";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -31,7 +32,12 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const startedAt = Date.now();
+  // Reserviert die Zeit fuer einen KOMPLETTEN Durchgang, statt nur zu fragen,
+  // ob noch Zeit uebrig ist — ein Briefing mit Modellaufruf wurde mit bis zu
+  // 28 Sekunden beobachtet und wurde vorher mitten drin abgeschnitten (siehe
+  // lib/cronBudget.ts). Der Startwert gilt nur fuer den ersten Athleten,
+  // danach zaehlt die gemessene Dauer.
+  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_MODELLNACHRICHT_MS);
   const todayIso = todayIsoZurich();
   const due = await getProfilesDueForMorningBriefing(todayIso);
 
@@ -43,20 +49,22 @@ export async function GET(req: Request) {
   const errors: string[] = [];
 
   for (const profile of due) {
-    if (Date.now() - startedAt > TIME_BUDGET_MS) {
+    if (!budget.reichtNoch()) {
       deferred++;
       continue;
     }
-    try {
-      const r = await runDueProactiveWork(profile.userId);
-      if (r.briefing === "gesendet") sent++;
-      if (r.briefing === "wartet") waiting++;
-      if (r.briefing === "verpasst") missed++;
-      details.push(`${profile.userId.slice(0, 8)}: ${r.briefing} (${r.briefingGrund})`);
-    } catch (err) {
-      errors.push(`${profile.userId}: ${err instanceof Error ? err.message : String(err)}`);
-    }
+    await budget.miss(async () => {
+      try {
+        const r = await runDueProactiveWork(profile.userId);
+        if (r.briefing === "gesendet") sent++;
+        if (r.briefing === "wartet") waiting++;
+        if (r.briefing === "verpasst") missed++;
+        details.push(`${profile.userId.slice(0, 8)}: ${r.briefing} (${r.briefingGrund})`);
+      } catch (err) {
+        errors.push(`${profile.userId}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    });
   }
 
-  return Response.json({ ok: true, checked: due.length, sent, waiting, missed, deferred, details, errors });
+  return Response.json({ ok: true, checked: due.length, sent, waiting, missed, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), details, errors });
 }

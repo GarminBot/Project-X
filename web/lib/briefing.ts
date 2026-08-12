@@ -46,6 +46,7 @@ import {
 import { currentTimeIn, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { getWeather, weatherToText } from "./weather";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
+import { istVorlaeufigerSchlaf } from "./repo";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -248,7 +249,7 @@ export async function sendMorningBriefing(
       zeilen.push(
         `Schlaf ${heute.sleepHours} h` +
           (norm ? ` (seine Norm ${norm.toFixed(1)} h)` : "") +
-          (heute.sleepStatus && /TENTATIVE/i.test(heute.sleepStatus)
+          (istVorlaeufigerSchlaf(heute.sleepStatus)
             ? ` — die Uhr meldet den Wert noch als vorlaeufig (${heute.sleepStatus}), er kann sich noch nach oben korrigieren. Sag das dazu, statt ihn als endgueltig zu behandeln.`
             : ""),
       );

@@ -15,6 +15,7 @@
 // und eine sofortige Rückmeldung rechtfertigt.
 
 import { gleicheRhrMethode } from "./restingHrMethod";
+import { istVorlaeufigerSchlaf } from "./repo";
 
 export type AlertLevel = "alarm" | "hinweis";
 
@@ -190,7 +191,7 @@ export function detectHealthAlerts(days: AlertDay[], opts: Partial<Schwellen> = 
   // ── Schlaf ──────────────────────────────────────────────────────────────
   // Ein noch vorlaeufiger Wert taugt nicht fuer einen Alarm: er waechst
   // typischerweise noch deutlich (live belegt: 4.1 h vorlaeufig wurden 10.3 h).
-  const schlafVorlaeufig = Boolean(heute.sleepStatus && /TENTATIVE|PENDING/i.test(heute.sleepStatus));
+  const schlafVorlaeufig = istVorlaeufigerSchlaf(heute.sleepStatus);
   if (heute.sleepHours != null && !schlafVorlaeufig) {
     if (heute.sleepHours < S.schlafAlarmH) {
       alerts.push({
