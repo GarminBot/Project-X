@@ -344,6 +344,46 @@ export async function pushWorkoutToWatch(
 // Entfernt ein Workout wieder von der Uhr (unschedule + delete) und setzt den
 // Zeilen-Status zurück auf "pending_approval" — die Zeile bleibt im Plan
 // bestehen, nur die Uhr-Kopie verschwindet.
+/**
+ * Loescht EIN Workout direkt in Garmin, ueber seine Garmin-ID.
+ *
+ * Fuer alles, was wir NICHT (mehr) in planned_workouts fuehren: Doppel aus der
+ * Zeit vor dem Idempotenz-Fix, deren ID beim Ueberschreiben verlorenging, oder
+ * ein Workout, das der Athlet selbst in Garmin angelegt hat. Der Coach kommt
+ * ueber get_live_garmin_data (garmin_plan) an Name und ID.
+ *
+ * Bewusst OHNE Bezug zu planned_workouts: genau die Faelle, um die es geht,
+ * haben dort keine Entsprechung. Das Aufraeumen einer eigenen Zeile macht der
+ * Aufrufer (lib/watchPushTool.ts), falls es doch eine gibt.
+ *
+ * 404 zaehlt als Erfolg — "gibt es nicht mehr" ist der gewuenschte Zustand.
+ */
+export async function deleteGarminWorkoutById(
+  userId: string,
+  garminWorkoutId: string,
+  garminScheduleId: string | null,
+): Promise<WatchPushResult> {
+  const restored = await restoreGarminSession(userId).catch((err) => ({ error: watchErrorMessage(err) }));
+  if ("error" in restored) return { ok: false, error: restored.error };
+
+  try {
+    // Erst aus dem Kalender nehmen, dann loeschen — sonst bleibt bei manchen
+    // Konten ein Termin ohne Workout stehen.
+    if (garminScheduleId) {
+      try {
+        await restored.sdk.workouts.unschedule(garminScheduleId);
+      } catch (err) {
+        if (!schonWeg(err)) throw err;
+      }
+    }
+    await restored.sdk.workouts.delete(garminWorkoutId);
+    return { ok: true };
+  } catch (err) {
+    if (schonWeg(err)) return { ok: true };
+    return { ok: false, error: watchErrorMessage(err) };
+  }
+}
+
 export async function removeWorkoutFromWatch(
   userId: string,
   workout: { id: string; garminWorkoutId: string | null; garminScheduleId: string | null },

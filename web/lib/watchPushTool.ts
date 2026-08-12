@@ -10,28 +10,77 @@
 // gemeinsam über lib/coachTools.ts genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { pushWorkoutToWatch, removeWorkoutFromWatch } from "./garminWorkouts";
+import { deleteGarminWorkoutById, pushWorkoutToWatch, removeWorkoutFromWatch } from "./garminWorkouts";
 import { slotLabel } from "@/db/schema";
-import { getPlannedWorkoutsByDate } from "./repo";
+import { findePlannedWorkoutByGarminId, getPlannedWorkoutsByDate, updateWatchPushResult } from "./repo";
 
 export const WATCH_PUSH_TOOL: Anthropic.Tool = {
   name: "push_workout_to_watch",
   description:
-    "Training auf die Garmin-Uhr pushen oder wieder entfernen.",
+    "Training auf die Garmin-Uhr pushen oder entfernen. 'remove_by_id' loescht ein Workout direkt in Garmin — auch eines, das nicht aus dem Plan stammt (Altlast, Doppel).",
   input_schema: {
     type: "object",
     properties: {
-      date: { type: "string", description: "ISO-Datum YYYY-MM-DD der betroffenen Einheit (aus dem aktuellen Trainingsplan-Kontext)." },
-      action: { type: "string", enum: ["push", "remove"], description: "'push' = auf die Uhr legen, 'remove' = von der Uhr entfernen." },
+      date: { type: "string", description: "YYYY-MM-DD der Einheit aus dem Trainingsplan. Nicht bei remove_by_id." },
+      action: {
+        type: "string",
+        enum: ["push", "remove", "remove_by_id"],
+        description:
+          "push = auf die Uhr legen, remove = die Planeinheit von der Uhr nehmen, remove_by_id = ein Workout direkt in Garmin loeschen. remove_by_id NUR, wenn der Athlet genau dieses Workout genannt hat — vorher mit get_live_garmin_data (garmin_plan) die Liste zeigen. Loeschen in seinem Garmin-Konto ist endgueltig.",
+      },
+      garminWorkoutId: { type: "string", description: "Nur bei remove_by_id: die id aus der garmin_plan-Liste." },
     },
-    required: ["date", "action"],
+    required: ["action"],
     additionalProperties: false,
   },
 };
 
-export type WatchPushToolInput = { date?: string; action?: "push" | "remove"; slot?: "am" | "pm" };
+export type WatchPushToolInput = {
+  date?: string;
+  action?: "push" | "remove" | "remove_by_id";
+  slot?: "am" | "pm";
+  garminWorkoutId?: string;
+};
 
 export async function executeWatchPushTool(userId: string, input: WatchPushToolInput): Promise<string> {
+  // ── ALTLASTEN UND DOPPEL DIREKT IN GARMIN LOESCHEN ───────────────────────
+  //
+  // Die Luecke, die bis hierher bestand: der Coach konnte nur Uhr-Eintraege
+  // entfernen, deren garminWorkoutId in planned_workouts steht. Ein Workout,
+  // dessen ID wir NICHT (mehr) kennen, war unerreichbar — genau die Doppel aus
+  // der Zeit vor dem Idempotenz-Fix, bei denen die alte ID beim Ueberschreiben
+  // verlorenging. Der Athlet musste sie von Hand in Garmin Connect loeschen.
+  //
+  // Sehen konnte der Coach sie laengst (get_live_garmin_data, Kategorie
+  // garmin_plan, liefert Name UND id) — nur nichts damit anfangen.
+  //
+  // Bewusst OHNE automatische Doppel-Erkennung: aus der Liste laesst sich
+  // nicht zuverlaessig unterscheiden, ob ein Workout ein verwaistes Doppel von
+  // uns ist oder etwas, das der Athlet selbst in Garmin angelegt hat. Deshalb
+  // nur der gezielte Weg — er nennt die id, der Coach loescht sie.
+  if (input.action === "remove_by_id") {
+    const id = input.garminWorkoutId?.trim();
+    if (!id) return "Ohne id kann ich nichts löschen. Zeig ihm zuerst die Liste (get_live_garmin_data, category garmin_plan).";
+
+    // Gehoert die id zu einer Zeile aus unserem Plan, muss die Zeile mit
+    // aufgeraeumt werden — sonst zeigt /plan weiter "auf der Uhr" fuer etwas,
+    // das dort nicht mehr liegt.
+    const eigene = await findePlannedWorkoutByGarminId(userId, id);
+    const result = await deleteGarminWorkoutById(userId, id, eigene?.garminScheduleId ?? null);
+    if (!result.ok) return `Löschen in Garmin fehlgeschlagen: ${result.error}`;
+
+    if (eigene) {
+      await updateWatchPushResult(eigene.id, {
+        watchStatus: "none",
+        garminWorkoutId: null,
+        garminScheduleId: null,
+        watchPushError: null,
+      });
+      return `Workout ${id} in Garmin gelöscht. Es gehörte zu "${eigene.title}" (${eigene.date}) — die Einheit steht weiter im Plan, aber nicht mehr auf der Uhr.`;
+    }
+    return `Workout ${id} in Garmin gelöscht. Es stammte nicht aus dem Trainingsplan (Altlast oder selbst angelegt).`;
+  }
+
   const date = input.date?.trim();
   if (!date) return "Kein Datum angegeben — nichts unternommen.";
 

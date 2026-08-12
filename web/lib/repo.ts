@@ -1415,6 +1415,24 @@ export async function getPlannedWorkoutById(userId: string, id: string) {
   return row;
 }
 
+/**
+ * Findet die Planzeile zu einer GARMIN-Workout-ID — oder nichts.
+ *
+ * Gebraucht beim gezielten Loeschen in Garmin (lib/watchPushTool.ts,
+ * remove_by_id): stammt das Workout aus unserem Plan, muss die Zeile mit
+ * aufgeraeumt werden, sonst zeigt /plan weiter "auf der Uhr" fuer etwas, das
+ * dort nicht mehr liegt. Bei einer Altlast gibt es keine Zeile — dann null,
+ * und geloescht wird trotzdem.
+ */
+export async function findePlannedWorkoutByGarminId(userId: string, garminWorkoutId: string) {
+  const [row] = await db
+    .select()
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.garminWorkoutId, garminWorkoutId)))
+    .limit(1);
+  return row ?? null;
+}
+
 // Für den Coach-Tool-Aufruf (lib/watchPushTool.ts): der Chat kennt nur das
 // Datum, keine interne Zeilen-ID.
 export async function getPlannedWorkoutByDate(userId: string, date: string, slot?: string) {
