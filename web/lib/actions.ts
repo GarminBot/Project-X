@@ -640,6 +640,8 @@ export async function pushWorkoutToWatchAction(workoutId: string) {
       date: workout.date,
       watchEligible: workout.watchEligible,
       watchPlan: workout.watchPlan,
+      garminWorkoutId: workout.garminWorkoutId,
+      garminScheduleId: workout.garminScheduleId,
     });
   }
   revalidatePath("/plan");

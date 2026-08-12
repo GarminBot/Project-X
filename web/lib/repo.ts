@@ -67,6 +67,8 @@ export type AthleteProfile = {
   sex: string | null;
   /** Aus dem Kalender erkannte, noch nicht hinterlegte Wettkaempfe. */
   raceCandidates: RaceCandidateRow[] | null;
+  /** Uhr-Eintraege, deren Loeschung bei Garmin nicht bestaetigt wurde. */
+  watchOrphans: { workoutId: string | null; scheduleId: string | null }[] | null;
   weeklyGoalKm: number;
   /** Wochenbudget in Stunden — null heisst: der Coach bestimmt es selbst. */
   weeklyGoalHours: number | null;
@@ -155,6 +157,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     heightCm: profile.heightCm ?? null,
     sex: profile.sex ?? null,
     raceCandidates: (profile.raceCandidates ?? null) as RaceCandidateRow[] | null,
+    watchOrphans: (profile.watchOrphans ?? null) as { workoutId: string | null; scheduleId: string | null }[] | null,
     weeklyGoalKm: profile.weeklyGoalKm,
     weeklyGoalHours: profile.weeklyGoalHours ?? null,
     sport: profile.sport as Sport,
@@ -241,6 +244,7 @@ export async function updateAthleteProfile(
     chatSummaryUpto: Date | null;
     chatSummaryAt: Date | null;
     raceCandidates: RaceCandidateRow[] | null;
+    watchOrphans: { workoutId: string | null; scheduleId: string | null }[] | null;
   }>,
 ) {
   await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));
@@ -1510,26 +1514,58 @@ export async function setPlannedWorkout(
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
   const status = date === today ? "heute" : "geplant";
   const watchPlan = values.watchPlan ?? null;
-  const watchFields = {
-    // Uhr-tauglich schon dann, wenn die Sportart feststeht — die Schrittfolge
-    // (watchPlan.steps) darf leer sein und entsteht beim Push
-    // (lib/watchStepGen.ts).
-    watchEligible: watchPlan != null,
-    watchPlan,
-    watchStatus: watchPlan != null ? "pending_approval" : "none",
-    garminWorkoutId: null,
-    garminScheduleId: null,
-    watchPushError: null,
-  };
   // PRO SLOT suchen, nicht pro Tag: sonst ueberschriebe das Setzen der
   // Abendeinheit die Morgeneinheit desselben Tages (8.4).
   const existing = await getPlannedWorkoutByDate(userId, date, slot);
   if (existing) {
+    // ── DIE IDs NUR LOESCHEN, WENN GARMIN DIE LOESCHUNG BESTAETIGT HAT ─────
+    //
+    // Vorher standen hier hart `garminWorkoutId: null, garminScheduleId:
+    // null`. Der Aufrufer (lib/planEditTool.ts) versucht davor zwar, den
+    // Uhr-Eintrag zu entfernen — aber best effort: bei abgelaufener Sitzung,
+    // Rate-Limit oder Netzfehler scheitert das still. Danach war der Griff auf
+    // das Garmin-Workout weg, waehrend es auf der Uhr WEITER stand. Der
+    // naechste Push legte ein zweites daneben — genau der gemeldete Fall
+    // "Trainings sind doppelt zu sehen".
+    //
+    // Jetzt werden die IDs uebernommen. Loeschen tut sie ausschliesslich
+    // removeWorkoutFromWatch nach bestaetigtem Erfolg; und der naechste Push
+    // raeumt einen uebriggebliebenen Eintrag von sich aus weg
+    // (lib/garminWorkouts.ts entferneVorherigen).
+    const restIds = existing.garminWorkoutId || existing.garminScheduleId;
     await db
       .update(plannedWorkouts)
-      .set({ day: values.day, title: values.title, detail: values.detail, status, slot, sessionTyp: values.sessionTyp ?? null, ...watchFields })
+      .set({
+        day: values.day,
+        title: values.title,
+        detail: values.detail,
+        status,
+        slot,
+        sessionTyp: values.sessionTyp ?? null,
+        // Uhr-tauglich schon dann, wenn die Sportart feststeht — die
+        // Schrittfolge darf leer sein und entsteht beim Push.
+        watchEligible: watchPlan != null,
+        watchPlan,
+        watchStatus: watchPlan != null
+          ? "pending_approval"
+          : // Nicht mehr uhr-tauglich, aber der alte Eintrag haengt noch auf
+            // der Uhr: ehrlich "pushed" lassen, damit /plan den Knopf "Von der
+            // Uhr entfernen" zeigt, statt so zu tun, als waere dort nichts.
+            restIds ? "pushed" : "none",
+        garminWorkoutId: existing.garminWorkoutId,
+        garminScheduleId: existing.garminScheduleId,
+        watchPushError: null,
+      })
       .where(eq(plannedWorkouts.id, existing.id));
   } else {
+    const watchFields = {
+      watchEligible: watchPlan != null,
+      watchPlan,
+      watchStatus: watchPlan != null ? "pending_approval" : "none",
+      garminWorkoutId: null,
+      garminScheduleId: null,
+      watchPushError: null,
+    };
     await db.insert(plannedWorkouts).values({
       userId,
       date,
@@ -1612,6 +1648,9 @@ export async function saveWatchPlan(id: string, watchPlan: WatchPlan) {
 
 // Setzt das Ergebnis eines Watch-Push-Versuchs (manuell auf /plan, automatisch
 // nach einer Regenerierung, oder über das Coach-Tool) — siehe lib/garminWorkouts.ts.
+/** Nach so vielen Fehlversuchen wird eine Zeile nicht mehr automatisch gepusht. */
+export const WATCH_PUSH_MAX_VERSUCHE = 5;
+
 export async function updateWatchPushResult(
   id: string,
   patch: {
@@ -1621,7 +1660,17 @@ export async function updateWatchPushResult(
     watchPushError?: string | null;
   },
 ) {
-  await db.update(plannedWorkouts).set(patch).where(eq(plannedWorkouts.id, id));
+  // Der Versuchszaehler wird HIER gefuehrt, nicht beim Aufrufer: jeder Pfad
+  // (Auto-Push, Knopf auf /plan, Coach-Werkzeug) landet ohnehin hier, und ein
+  // vergessener Zaehler an einer der Stellen waere genau die Art Lücke, die
+  // das Aufhol-Netz frueher wirkungslos gemacht hat.
+  const zaehler =
+    patch.watchStatus === "push_failed"
+      ? { watchPushAttempts: sql`${plannedWorkouts.watchPushAttempts} + 1` }
+      : // Erfolg ODER manuelles Zuruecksetzen: der Zaehler faellt auf 0, damit
+        // eine spaetere Aenderung wieder die vollen Versuche hat.
+        { watchPushAttempts: 0 };
+  await db.update(plannedWorkouts).set({ ...patch, ...zaehler }).where(eq(plannedWorkouts.id, id));
 }
 
 export type MemoryEntry = {
@@ -2240,7 +2289,17 @@ export async function hasPendingWatchWorkouts(userId: string): Promise<boolean> 
       and(
         eq(plannedWorkouts.userId, userId),
         eq(plannedWorkouts.watchEligible, true),
-        eq(plannedWorkouts.watchStatus, "pending_approval"),
+        // AUCH fehlgeschlagene, solange Versuche uebrig sind. Vorher blieb eine
+        // Zeile, die einmal auf "push_failed" landete, fuer immer liegen —
+        // eine abgelaufene Sitzung im falschen Moment hiess: die Aenderung
+        // erreicht die Uhr nie.
+        or(
+          eq(plannedWorkouts.watchStatus, "pending_approval"),
+          and(
+            eq(plannedWorkouts.watchStatus, "push_failed"),
+            lt(plannedWorkouts.watchPushAttempts, WATCH_PUSH_MAX_VERSUCHE),
+          ),
+        ),
         gte(plannedWorkouts.date, today),
         lte(plannedWorkouts.date, end),
       ),

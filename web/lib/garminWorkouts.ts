@@ -24,7 +24,7 @@ import type { GarminConnectSDK } from "garmin-connect-sdk";
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { restoreGarminSession } from "./garminConnect";
-import { getAthleteProfile, getPlannedWorkouts, saveWatchPlan, updateWatchPushResult } from "./repo";
+import { getAthleteProfile, getPlannedWorkouts, saveWatchPlan, updateAthleteProfile, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 import { ensureWatchPlan } from "./watchStepGen";
 
@@ -178,10 +178,75 @@ function watchErrorMessage(err: unknown): string {
 
 export type WatchPushResult = { ok: true } | { ok: false; error: string; rateLimited?: boolean };
 
+/**
+ * Sieht ein Fehler danach aus, dass der Eintrag auf Garmins Seite ohnehin
+ * schon weg ist?
+ *
+ * Wichtig fuer die Idempotenz unten: hat der Athlet das Workout in der
+ * Garmin-App selbst geloescht, scheitert unser Loeschversuch mit 404. Das als
+ * echten Fehler zu werten hiesse, dass wir DANACH nie wieder etwas fuer diesen
+ * Tag pushen — die Zeile waere dauerhaft blockiert.
+ */
+function schonWeg(err: unknown): boolean {
+  const text = err instanceof Error ? `${err.name} ${err.message}` : String(err);
+  return /\b404\b|not ?found|does ?not ?exist|nicht gefunden/i.test(text);
+}
+
+/**
+ * Loescht, was WIR fuer diese Zeile zuletzt auf die Uhr geschrieben haben.
+ *
+ * DER KERN DES DOPPELT-FEHLERS: `sdk.workouts.create` legt IMMER ein neues
+ * Workout an. Wurde dieselbe Zeile ein zweites Mal gepusht ("Erneut pushen"
+ * auf /plan, das Werkzeug push_workout_to_watch, oder ein Auto-Push nach einem
+ * vermeintlich fehlgeschlagenen Versuch), stand danach ein ZWEITES Workout am
+ * selben Tag in Garmin — und weil die Zeile nur die neue ID behaelt, war das
+ * alte fuer uns danach unauffindbar und nie mehr loeschbar.
+ *
+ * Deshalb ist Pushen jetzt idempotent: erst raeumen, dann anlegen.
+ */
+async function entferneVorherigen(
+  sdk: GarminConnectSDK,
+  workout: { garminWorkoutId: string | null; garminScheduleId: string | null },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!workout.garminWorkoutId && !workout.garminScheduleId) return { ok: true };
+  try {
+    if (workout.garminScheduleId) await sdk.workouts.unschedule(workout.garminScheduleId);
+  } catch (err) {
+    if (!schonWeg(err)) return { ok: false, error: watchErrorMessage(err) };
+  }
+  try {
+    if (workout.garminWorkoutId) await sdk.workouts.delete(workout.garminWorkoutId);
+  } catch (err) {
+    if (!schonWeg(err)) return { ok: false, error: watchErrorMessage(err) };
+  }
+  return { ok: true };
+}
+
 async function pushWorkoutWithSdk(
   sdk: GarminConnectSDK,
-  workout: { id: string; title: string; date: string; watchPlan: WatchPlan },
+  workout: {
+    id: string;
+    title: string;
+    date: string;
+    watchPlan: WatchPlan;
+    garminWorkoutId?: string | null;
+    garminScheduleId?: string | null;
+  },
 ): Promise<WatchPushResult> {
+  // ERST RAEUMEN, DANN ANLEGEN. Scheitert das Raeumen aus einem anderen Grund
+  // als "gibt es nicht mehr", wird bewusst NICHTS angelegt: eine ausgebliebene
+  // Aktualisierung ist aergerlich, zwei Trainings am selben Tag auf der Uhr
+  // sind schlimmer — der Athlet weiss dann nicht, welches gilt.
+  const geraeumt = await entferneVorherigen(sdk, {
+    garminWorkoutId: workout.garminWorkoutId ?? null,
+    garminScheduleId: workout.garminScheduleId ?? null,
+  });
+  if (!geraeumt.ok) {
+    const error = `Der bisherige Uhr-Eintrag liess sich nicht entfernen (${geraeumt.error}) — es wurde bewusst kein zweiter angelegt, sonst stuenden zwei Trainings am selben Tag auf der Uhr.`;
+    await updateWatchPushResult(workout.id, { watchStatus: "push_failed", watchPushError: error });
+    return { ok: false, error };
+  }
+
   try {
     const created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, workout.watchPlan));
     const schedule = await sdk.workouts.schedule({ workoutId: created.workoutId, date: workout.date });
@@ -257,6 +322,10 @@ export async function pushWorkoutToWatch(
     date: string;
     watchEligible: boolean;
     watchPlan: WatchPlan | null;
+    /** Was WIR zuletzt fuer diese Zeile auf die Uhr geschrieben haben — wird
+     *  vor dem neuen Anlegen entfernt, sonst entsteht ein Duplikat. */
+    garminWorkoutId?: string | null;
+    garminScheduleId?: string | null;
   },
 ): Promise<WatchPushResult> {
   // Struktur ZUERST beschaffen: schlaegt das fehl, brauchen wir gar keine
@@ -327,18 +396,100 @@ export async function removeStaleWatchEntries(
   const withSchedule = oldWorkouts.filter((w) => w.garminWorkoutId || w.garminScheduleId);
   if (withSchedule.length === 0) return;
 
-  const restored = await restoreGarminSession(userId);
-  if ("error" in restored) return;
+  // WAS NICHT BESTAETIGT GELOESCHT WURDE, WIRD GEMERKT — nicht vergessen.
+  //
+  // Vorher endete diese Funktion bei einer kaputten Sitzung einfach still, und
+  // der Aufrufer loeschte danach die Zeilen. Die Garmin-Workouts blieben auf
+  // der Uhr, ohne dass irgendetwas ihre IDs noch kannte: unloeschbar, und der
+  // neue Plan legte sein Training daneben. Genau die gemeldeten Duplikate.
+  const restored = await restoreGarminSession(userId).catch(() => ({ error: "Sitzung nicht wiederherstellbar" }));
+  if ("error" in restored) {
+    await merkeWatchWaisen(userId, withSchedule);
+    return;
+  }
 
-  for (const w of withSchedule) {
+  const offen: typeof withSchedule = [];
+  for (const [i, w] of withSchedule.entries()) {
     try {
       if (w.garminScheduleId) await restored.sdk.workouts.unschedule(w.garminScheduleId);
       if (w.garminWorkoutId) await restored.sdk.workouts.delete(w.garminWorkoutId);
     } catch (err) {
-      if (err instanceof GarminRateLimitError) break;
+      if (schonWeg(err)) continue; // in Garmin bereits weg — nichts zu merken
+      // Beim Rate-Limit aufhoeren, aber ALLE noch offenen merken: sie sind
+      // nicht geloescht, und niemand sonst kennt sie danach.
+      if (err instanceof GarminRateLimitError) {
+        offen.push(...withSchedule.slice(i));
+        break;
+      }
       console.error(`removeStaleWatchEntries: Löschen fehlgeschlagen für User ${userId}:`, err);
+      offen.push(w);
     }
   }
+  if (offen.length > 0) await merkeWatchWaisen(userId, offen);
+}
+
+/** Hoechstens so viele Waisen werden vorgehalten — eine Warteschlange, kein Verlauf. */
+const MAX_WAISEN = 50;
+
+async function merkeWatchWaisen(
+  userId: string,
+  eintraege: { garminWorkoutId: string | null; garminScheduleId: string | null }[],
+): Promise<void> {
+  try {
+    const profile = await getAthleteProfile(userId);
+    const bisher = profile.watchOrphans ?? [];
+    const neu = eintraege.map((e) => ({ workoutId: e.garminWorkoutId, scheduleId: e.garminScheduleId }));
+    const zusammen = [...bisher, ...neu];
+    // Entdoppeln: derselbe Eintrag kann bei mehreren Anlaeufen erneut anfallen.
+    const gesehen = new Set<string>();
+    const eindeutig = zusammen.filter((e) => {
+      const key = `${e.workoutId ?? ""}|${e.scheduleId ?? ""}`;
+      if (key === "|" || gesehen.has(key)) return false;
+      gesehen.add(key);
+      return true;
+    });
+    await updateAthleteProfile(userId, { watchOrphans: eindeutig.slice(-MAX_WAISEN) });
+  } catch (err) {
+    console.error(`merkeWatchWaisen fehlgeschlagen für ${userId}:`, err);
+  }
+}
+
+/**
+ * Holt nach, was beim Aufraeumen liegengeblieben ist.
+ *
+ * Laeuft im proaktiven Lauf und ist bewusst genuegsam: ohne Waisen kostet er
+ * eine Profilabfrage, mit Waisen einen Sitzungsaufbau. Was nicht klappt,
+ * bleibt in der Liste und wird beim naechsten Mal erneut versucht.
+ */
+export async function raeumeWatchWaisen(userId: string): Promise<number> {
+  const profile = await getAthleteProfile(userId);
+  const waisen = profile.watchOrphans ?? [];
+  if (waisen.length === 0) return 0;
+
+  const restored = await restoreGarminSession(userId).catch(() => ({ error: "Sitzung nicht wiederherstellbar" }));
+  if ("error" in restored) return 0;
+
+  const offen: typeof waisen = [];
+  let entfernt = 0;
+  for (const [i, w] of waisen.entries()) {
+    try {
+      if (w.scheduleId) await restored.sdk.workouts.unschedule(w.scheduleId);
+      if (w.workoutId) await restored.sdk.workouts.delete(w.workoutId);
+      entfernt++;
+    } catch (err) {
+      if (schonWeg(err)) {
+        entfernt++;
+        continue;
+      }
+      if (err instanceof GarminRateLimitError) {
+        offen.push(...waisen.slice(i));
+        break;
+      }
+      offen.push(w);
+    }
+  }
+  await updateAthleteProfile(userId, { watchOrphans: offen.length > 0 ? offen : null });
+  return entfernt;
 }
 
 // Nach einer erfolgreichen Regenerierung aufgerufen, wenn der Nutzer
@@ -360,8 +511,15 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   const endIso = shiftIsoDate(today, 6);
 
   const workouts = await getPlannedWorkouts(userId);
+  // "pushed" ueberspringen (steht schon richtig auf der Uhr), aber ein
+  // fehlgeschlagener Versuch wird wiederholt, solange Versuche uebrig sind.
   const eligible = workouts.filter(
-    (w) => w.watchEligible && w.date >= today && w.date <= endIso && w.watchStatus !== "pushed",
+    (w) =>
+      w.watchEligible &&
+      w.date >= today &&
+      w.date <= endIso &&
+      w.watchStatus !== "pushed" &&
+      (w.watchStatus !== "push_failed" || (w.watchPushAttempts ?? 0) < WATCH_PUSH_MAX_VERSUCHE),
   );
   if (eligible.length === 0) return;
 

@@ -12,10 +12,9 @@
 
 import type { GarminSnapshot } from "./garminMetrics";
 import { route as modellRoute } from "./modelRouting";
-import { protokolliereNutzung } from "./usage";
-import { darfProaktiv } from "./budget";
+import { leseBudget } from "./budget";
 import Anthropic from "@anthropic-ai/sdk";
-import { buildAthleteContext, COACH_PROACTIVE_MODEL, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { nutritionSections } from "./frameworkDoc";
 import { getActivePlan } from "./plan";
@@ -107,9 +106,29 @@ export async function analyzeMealPhoto(
     ? ` Auf dem Foto ist zur Grössenabschätzung der Zeigefinger des Athleten zu sehen (${opts.calibrationCm} cm lang, von der Spitze bis zum untersten Fingerknick) — nutze das als Referenzmass für die Portionsgrössen.`
     : "";
 
+  // Modellwahl nach Budgetstand — aber OHNE Sperre. Das Foto hat der Athlet
+  // gerade selbst hochgeladen; ihn mit einer Budgetmeldung abzuweisen waere
+  // die schlechteste Variante. Ab 80 % faellt der Aufruf auf Haiku zurueck,
+  // die Analyse kommt aber in jedem Fall.
+  //
+  // Kategorie "chat-bild": Bildverstehen ist laut modelRouting.ts genau der
+  // Fall, in dem Haiku spuerbar abfaellt — solange das Budget es hergibt,
+  // bleibt es deshalb bei Sonnet.
+  const routing = modellRoute("chat-bild", await leseBudget(userId).catch(() => undefined));
+
+  // UNTERGRENZE FUER max_tokens — hier ausnahmsweise gegen das Routing.
+  //
+  // Ab 80 % Budget faellt "chat-bild" durch in den normalen Chat-Zweig, und
+  // der drosselt auf 400 Tokens. Bei einer Prosa-Antwort ist das eine kurze
+  // Antwort; hier ist die Antwort ein JSON-Schema-Objekt mit Zutatenliste —
+  // abgeschnitten laesst es JSON.parse werfen, und der Athlet bekaeme auf
+  // sein Foto gar nichts. Lieber der bisherige, erprobte Wert.
+  const maxTokens = Math.max(routing.maxTokens, 3000);
+
   const response = await client.messages.create({
-    model: COACH_PROACTIVE_MODEL,
-    max_tokens: 3000,
+    model: routing.model,
+    max_tokens: maxTokens,
+    thinking: routing.thinking,
     // Als Array statt Plain-String, damit dieser (über alle Nutzer und
     // Foto-Uploads hinweg identische) System-Prompt cachebar ist — die
     // Bild-Bytes im User-Content selbst können nicht sinnvoll gecacht
@@ -148,6 +167,12 @@ export async function analyzeMealPhoto(
       },
     ],
   });
+
+  // Kosten protokollieren, BEVOR irgendein Zweig zurueckspringt: der Aufruf
+  // ist bezahlt, sobald die Antwort da ist. Fehlte das (bis hierher der Fall),
+  // tauchte die Foto-Analyse in der Kostenuebersicht auf /admin gar nicht auf
+  // und das Monatsbudget lag in Wahrheit hoeher als angezeigt.
+  merkeTokens(userId, "meal", response.usage, routing.model);
 
   if (response.stop_reason === "refusal") {
     throw new Error("Die Analyse wurde abgelehnt.");

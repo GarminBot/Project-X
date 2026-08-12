@@ -246,6 +246,23 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   raceCandidates: jsonb("race_candidates").$type<
     { name: string; datum: string; endDatum: string; signal: string; sport: string | null; sicherheit: string }[] | null
   >(),
+  /**
+   * Uhr-Eintraege, deren Loeschung bei Garmin NICHT bestaetigt wurde, obwohl
+   * die zugehoerige Planzeile bereits weg ist.
+   *
+   * WARUM ES DAS BRAUCHT: eine volle Neuplanung raeumt die alten Uhr-Eintraege
+   * (removeStaleWatchEntries) und loescht danach die Zeilen. Das Raeumen ist
+   * best effort — bei abgelaufener Sitzung, Rate-Limit oder Netzfehler
+   * passierte nichts, die Zeilen verschwanden trotzdem, und damit der einzige
+   * Griff auf das Garmin-Workout. Es stand danach FUER IMMER auf der Uhr, und
+   * der neue Plan legte sein Training daneben: genau der gemeldete Fall
+   * "Trainings sind doppelt zu sehen".
+   *
+   * Jetzt landen unbestaetigte Loeschungen hier und werden vom proaktiven Lauf
+   * nachgeholt, bis sie weg sind. Die Liste ist klein und leert sich von
+   * selbst — sie ist eine Warteschlange, kein Verlauf.
+   */
+  watchOrphans: jsonb("watch_orphans").$type<{ workoutId: string | null; scheduleId: string | null }[] | null>(),
 });
 
 export type WakeState = {
@@ -1298,6 +1315,21 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   garminWorkoutId: text("garmin_workout_id"),
   garminScheduleId: text("garmin_schedule_id"),
   watchPushError: text("watch_push_error"),
+  /**
+   * Wie oft der Push fuer diese Zeile schon gescheitert ist.
+   *
+   * Damit wird ein fehlgeschlagener Push WIEDERHOLT, statt fuer immer liegen
+   * zu bleiben: bisher fasste das Aufhol-Netz nur "pending_approval" an, und
+   * eine Zeile, die einmal auf "push_failed" landete (abgelaufene Sitzung im
+   * falschen Moment), erreichte die Uhr nie wieder — der zweite gemeldete
+   * Fall, "Aenderungen wurden gar nicht uebernommen".
+   *
+   * Der Zaehler ist die Bremse: nach WATCH_PUSH_MAX_VERSUCHE ist Schluss.
+   * Sonst haemmerte ein dauerhaft kaputtes Token alle paar Minuten gegen
+   * Garmins INOFFIZIELLE Schnittstelle, deren Anti-Bot-System hier schon
+   * einmal nach zwei Versuchen zugeschlagen hat.
+   */
+  watchPushAttempts: integer("watch_push_attempts").notNull().default(0),
 },
 (t) => [
   // Bisher gab es auf dieser Tabelle GAR KEINEN Index ausser dem Primary Key

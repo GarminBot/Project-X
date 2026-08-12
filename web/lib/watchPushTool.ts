@@ -76,6 +76,8 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
     date: workout.date,
     watchEligible: workout.watchEligible,
     watchPlan: workout.watchPlan,
+    garminWorkoutId: workout.garminWorkoutId,
+    garminScheduleId: workout.garminScheduleId,
   });
   return result.ok
     ? `"${workout.title}" (${date}) wurde auf die Uhr gepusht.`

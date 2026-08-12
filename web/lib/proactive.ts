@@ -38,6 +38,7 @@ import {
   releaseNotification,
   updateAthleteProfile,
 } from "./repo";
+import { raeumeWatchWaisen } from "./garminWorkouts";
 import { currentTimeIn, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 
 const NUTRITION_CHECK_HOUR = 18;
@@ -159,6 +160,16 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
   // aktivem Auto-Push). Solange welche im 7-Tage-Fenster stehen und Auto-Push
   // an ist, wird hier nachgeschoben — konvergiert von selbst: nach dem Lauf
   // sind sie "pushed" oder "push_failed", beides triggert nicht erneut.
+  try {
+    // ZUERST aufraeumen, dann pushen. Reihenfolge ist wichtig: liegt noch eine
+    // Waise vom letzten Mal auf der Uhr, soll sie WEG sein, bevor fuer denselben
+    // Tag etwas Neues entsteht — sonst stuenden kurzzeitig beide dort.
+    const entfernt = await raeumeWatchWaisen(userId);
+    if (entfernt > 0) console.log(`Uhr-Aufraeumen fuer ${userId}: ${entfernt} verwaiste Eintraege entfernt.`);
+  } catch (err) {
+    console.error(`Uhr-Aufraeumen fuer ${userId} fehlgeschlagen:`, err);
+  }
+
   try {
     if ((await hasPendingWatchWorkouts(userId)) && (await getGarminAutoPush(userId))) {
       await dispatchWatchSync(userId);
