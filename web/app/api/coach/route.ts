@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { route } from "@/lib/modelRouting";
+import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten } from "@/lib/budget";
 import { protokolliereNutzung } from "@/lib/usage";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
@@ -312,8 +313,16 @@ ${ernaehrungOut.text}
         // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt
         // — dann fehlt die eigentliche Antwort an den Athleten noch.
         let toolsPending = false;
+        // Sicherheitsnetz gegen "zugesagt, aber nichts getan" — siehe
+        // lib/engines/planAbsicht.ts und denselben Block in lib/chatbot.ts.
+        const absicht = erkennePlanAbsicht(
+          lastUserMessage?.content ?? "",
+          [...messages].reverse().find((m) => m.role === "assistant")?.content ?? "",
+        );
+        let nachgefasst = false;
+        let extraRunden = 0;
 
-        for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
+        for (let i = 0; i < MAX_TOOL_ITERATIONS + extraRunden; i++) {
           turnLog.rounds = i + 1;
           let final;
           try {
@@ -356,6 +365,16 @@ ${ernaehrungOut.text}
             // kompakter versuchen lassen, statt kommentarlos nichts zu tun.
             if (final.stop_reason === "max_tokens" && !fullReply.trim() && i < MAX_TOOL_ITERATIONS - 1) {
               currentMessages = appendUserNote(currentMessages, TRUNCATION_HINT);
+              continue;
+            }
+            if (!nachgefasst && absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t))) {
+              nachgefasst = true;
+              extraRunden = 1;
+              turnLog.nachgefasst = true;
+              currentMessages = appendUserNote(
+                [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
+                PLAN_NACHFASSEN,
+              );
               continue;
             }
             toolsPending = false;

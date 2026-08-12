@@ -24,6 +24,7 @@ import {
   getMemoryEntries,
   getPastPlannedWorkouts,
   getPlannedWorkouts,
+  getPinnedWorkouts,
   getRaces,
   prunePlannedWorkoutsBefore,
   replacePlannedWorkouts,
@@ -89,6 +90,31 @@ function shiftDateStr(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Die im Gespraech vereinbarten Tage fuer den Planungs-Prompt.
+ *
+ * Diese Tage sind bereits durch den Pin-Schutz gesichert (replacePlannedWorkouts
+ * ruehrt sie nicht an). Das Modell MUSS sie trotzdem kennen, sonst plant es die
+ * Woche an ihnen vorbei: es wuesste nichts vom vereinbarten Rad-Abend und legte
+ * denselben Tag nochmal mit einer harten Einheit daneben.
+ *
+ * Leer bei den allermeisten Athleten — dann kostet der Block gar nichts.
+ */
+async function vereinbarteTageBlock(userId: string, today: string): Promise<string> {
+  const gepinnt = await getPinnedWorkouts(userId, today).catch(() => []);
+  if (gepinnt.length === 0) return "";
+  const zeilen = gepinnt
+    .map((w) => `- ${w.date}${w.slot && w.slot !== "ganztags" ? ` (${w.slot})` : ""}: ${w.title} — ${w.detail}`)
+    .join("\n");
+  return `
+
+## Mit dem Athleten vereinbart — NICHT aendern
+Diese Tage hat er im Gespraech selbst festgelegt. Uebernimm sie unveraendert und
+plane die uebrigen Tage darum herum (Abstand, Belastungsverteilung, Wochenvolumen).
+Sie stehen bereits so im Plan; liefere fuer diese Daten KEINE eigene Einheit.
+${zeilen}`;
 }
 
 // Zyklus-Woche des FALLBACK-Plans (nur relevant, solange noch nie ein
@@ -660,7 +686,7 @@ async function neuplanungAusfuehren(
     // oldWorkouts ist dieselbe Abfrage — weiterreichen statt dreimal stellen.
   } = await getExtendedPlan(userId, profile, oldWorkouts);
 
-  const context = buildAthleteContext({
+  const basisKontext = buildAthleteContext({
     profile,
     garmin,
     memory,
@@ -680,6 +706,14 @@ async function neuplanungAusfuehren(
     // hin, die schon dreimal ausgefallen ist.
     adherence: await getPlanAdherence(userId, activities, today),
   });
+
+  // ── VEREINBARTE TAGE ANS ENDE DES KONTEXTS ───────────────────────────────
+  //
+  // Der Pin-Schutz in replacePlannedWorkouts sorgt dafuer, dass diese Tage
+  // ueberleben. Er allein reicht aber nicht: die Neuplanung wuesste sonst
+  // nichts von ihnen und legte die Woche daneben — zwei harte Einheiten
+  // hintereinander, weil sie den vereinbarten Rad-Abend nicht kennt.
+  const context = basisKontext + (await vereinbarteTageBlock(userId, today));
 
   // ── BATCH-WEG: halber Preis, dafuer asynchron ────────────────────────────
   // Die Plan-Erstellung ist der einzige Aufruf im Projekt, der nicht

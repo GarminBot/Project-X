@@ -324,6 +324,11 @@ export type CoachTurnLog = {
   // und es passiert gar nichts. Genau das war der Grund, warum eine ganze
   // Trainingswoche umzubauen scheiterte, während ein einzelnes Löschen ging.
   stopReason?: string | null;
+  // Es wurde eine Plan-Absicht erkannt (lib/engines/planAbsicht.ts), das Modell
+  // hat aber kein Werkzeug aufgerufen — also wurde einmal ausdruecklich
+  // nachgefasst. Steht das haeufig hier, greift das Sicherheitsnetz oft und
+  // das Chat-Modell ruft Werkzeuge zu selten von sich aus auf.
+  nachgefasst?: boolean;
   // Wie viele Anthropic-Anfragen diese EINE Athletennachricht tatsaechlich
   // ausgeloest hat, samt Token-Bilanz. Ohne das war von aussen nur die Zahl
   // der Schleifen-Runden sichtbar — der Athlet sah in der Anthropic-Console
@@ -1300,6 +1305,24 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   // ihn deshalb bei der Planung selbst mit.
   // "z1z2" | "schwelle" | "hit" | "kraft" | "wettkampf" | "ruhe" | "fix"
   sessionTyp: text("session_typ"),
+  // ── IM GESPRAECH VEREINBART — ueberlebt eine Neuplanung ──────────────────
+  //
+  // DER ANLASS (belegt, 11.08.2026): der Athlet vereinbarte um 19:04 im Chat,
+  // am naechsten Tag statt des Laufs eine Radtour zu machen. Um 20:46 trug er
+  // vier Fussballmatches ein, was eine volle Neuplanung ausloeste — und
+  // replacePlannedWorkouts loescht ab HEUTE alles, also auch den morgigen Tag.
+  // Am naechsten Morgen stand wieder der Lauf im Plan, ohne jeden Hinweis,
+  // dass etwas ueberschrieben wurde.
+  //
+  // Gesetzt wird die Spalte ausschliesslich von setPlannedWorkout, und das
+  // ruft nur lib/planEditTool.ts auf — also genau dann, wenn der Athlet und
+  // der Coach sich im Gespraech auf diesen Tag geeinigt haben. Eine
+  // Neuplanung darf so einen Tag danach weder loeschen noch ueberschreiben;
+  // sie erfaehrt stattdessen davon und plant drumherum (lib/phasePlan.ts).
+  //
+  // Die Pins sammeln sich NICHT an: ein Tag verliert seine Bedeutung, sobald
+  // er vergangen ist, und "Zurueck zum Standard-Plan" raeumt alles ab.
+  pinned: boolean("pinned").notNull().default(false),
   // Watch-Push (lib/garminWorkouts.ts): watchEligible entscheidet der Coach
   // selbst pro Tageseinheit bei der Plan-Erstellung (lib/phasePlan.ts) — NIE
   // pauschal alles, z.B. ein fest verankertes Vereinstraining ("Fussball-

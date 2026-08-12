@@ -38,6 +38,7 @@ import {
   getWriteTargetCalendar,
   markPlannedWorkoutOutcome,
   setPlannedWorkout,
+  pinPlannedWorkoutsForDate,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { slotLabel } from "@/db/schema";
@@ -203,7 +204,33 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       for (const w of betroffen) await bestEffortRemoveFromWatch(userId, w);
       await deletePlannedWorkoutByDate(userId, date, op.slot);
       planGeaendert = true;
-      results.push(`${date}: ${betroffen.map((w) => `"${w.title}"`).join(" und ")} gelöscht.`);
+
+      // ── EIN GELEERTER TAG MUSS GELEERT BLEIBEN ────────────────────────────
+      //
+      // Ohne das Folgende war "streich das Training morgen" nur so lange
+      // wirksam, bis irgendetwas eine Neuplanung ausloeste: die schreibt fuer
+      // jeden Tag ab heute eine Zeile, und ein Loch fuellt sie zwangslaeufig
+      // wieder. Der Athlet haette denselben Tag immer wieder streichen muessen.
+      const rest = await getPlannedWorkoutsByDate(userId, date);
+      if (rest.length === 0) {
+        // Nichts mehr da: ein vereinbarter Ruhetag ist eine Aussage, kein Loch.
+        // Er steht damit auch sichtbar auf /plan, statt dass der Tag einfach
+        // fehlt und niemand weiss, ob geplant oder vergessen.
+        await setPlannedWorkout(userId, date, {
+          day: op.day?.trim() || weekdayShortZurich(date),
+          title: "Ruhetag",
+          detail: "Auf Wunsch des Athleten freigehalten — kein Training an diesem Tag.",
+          watchPlan: null,
+          sessionTyp: "ruhe",
+        });
+      } else {
+        // Nur eine Einheit eines Doppeltags gestrichen: der Rest des Tages ist
+        // damit ebenfalls seine Entscheidung und darf nicht umgebaut werden.
+        await pinPlannedWorkoutsForDate(userId, date);
+      }
+      results.push(
+        `${date}: ${betroffen.map((w) => `"${w.title}"`).join(" und ")} gelöscht${rest.length === 0 ? " (Tag steht jetzt als vereinbarter Ruhetag)" : ""}.`,
+      );
       continue;
     }
 

@@ -50,7 +50,8 @@ function revalidateAll() {
 export const TRAINING_LOG_TOOL: Anthropic.Tool = {
   name: "log_training",
   description:
-    "Training von Hand erfassen, das kein Geraet aufgezeichnet hat (Fussballmatch, Kraft), oder ein bestehendes mit RPE und Empfinden bewerten.",
+    "Training von Hand erfassen, das kein Geraet aufgezeichnet hat (Fussballmatch, Kraft), oder ein bestehendes mit RPE und Empfinden bewerten. " +
+    "'rate' braucht eine bereits aufgezeichnete Einheit. Fuer Fussball/Kraft/Yoga ohne Uhr gibt es keine — dort 'add' mit rpe und feeling in EINEM Aufruf.",
   input_schema: {
     type: "object",
     properties: {
@@ -95,7 +96,26 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     // Ohne id über Datum + Titel suchen: im Gespräch nennt der Athlet "der
     // Longrun gestern", nicht eine UUID.
     const id = input.activityId ?? (await getActivityByDateAndTitle(userId, date, input.title))?.id;
-    if (!id) return `Für ${date} finde ich keine passende Aktivität. Nenne mir die id aus der Liste oder den Titel.`;
+    if (!id) {
+      // ── DER HAEUFIGSTE FALL, NICHT DER AUSNAHMEFALL ────────────────────────
+      //
+      // Belegt am 11.08.2026: der Athlet gab nach dem Fussballtraining sein RPE
+      // an, 'rate' fand nichts und der Coach meldete ihm zweimal "es gab einen
+      // technischen Fehler beim Speichern". Es war kein Fehler — fuer den Tag
+      // existierten nur die beiden Radfahrt-Zeilen. Das Fussballtraining wird
+      // von keiner Uhr aufgezeichnet ("Keine Uhr" steht so im Plan), es gibt
+      // also gar keine Zeile zum Bewerten.
+      //
+      // Seit der Coach nach JEDEM Training nach dem RPE fragt (ausdruecklicher
+      // Wunsch des Athleten), trifft das jede Einheit ohne Aufzeichnung:
+      // Fussball, Kraft ohne Uhr, Yoga. Die Meldung nennt deshalb den Ausweg,
+      // statt nur "nicht gefunden" zu sagen.
+      return (
+        `Für ${date} gibt es keine aufgezeichnete Aktivität${input.title ? ` mit dem Titel "${input.title}"` : ""}. ` +
+        `Das ist bei Einheiten ohne Uhr normal (Fussball, Kraft, Yoga). Leg sie mit action 'add' an und gib rpe und feeling gleich mit — ` +
+        `dann ist sie erfasst UND bewertet. Bei einer aufgezeichneten Einheit nimm stattdessen die id aus der Aktivitätsliste im Kontext.`
+      );
+    }
 
     // undefined heisst "nicht anfassen", null heisst "löschen" — deshalb hier
     // NICHT `?? null` schreiben: sonst würde ein nachgereichtes Empfinden ein

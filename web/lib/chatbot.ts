@@ -18,6 +18,7 @@ import { darfChatten } from "./budget";
 import { protokolliereNutzung } from "./usage";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
+import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import {
   COACH_USER_TURNS,
@@ -294,6 +295,16 @@ ${ernaehrungOut.text}
   // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt —
   // dann fehlt die eigentliche Antwort an den Athleten noch.
   let toolsPending = false;
+  // Sicherheitsnetz gegen "zugesagt, aber nichts getan" (lib/engines/planAbsicht.ts):
+  // genau EINE zusaetzliche Runde, und nur wenn eine Plan-Absicht erkannt wurde.
+  const absicht = erkennePlanAbsicht(
+    userText,
+    // Die letzte Coach-Nachricht: eine kurze Zustimmung ("option 2") traegt
+    // ihren Tagesbezug nicht selbst, sondern steht im Vorschlag davor.
+    rawHistory.filter((m) => m.role === "assistant").at(-1)?.content ?? "",
+  );
+  let nachgefasst = false;
+  let extraRunden = 0;
   // Diagnose-Spur, siehe app/api/coach/route.ts für die Begründung.
   const turnLog: CoachTurnLog = {
     at: new Date().toISOString(),
@@ -305,7 +316,7 @@ ${ernaehrungOut.text}
     error: null,
   };
 
-  for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
+  for (let i = 0; i < MAX_TOOL_ITERATIONS + extraRunden; i++) {
     turnLog.rounds = i + 1;
     let msg;
     try {
@@ -348,6 +359,23 @@ ${ernaehrungOut.text}
       // versuchen lassen, statt kommentarlos nichts zu tun.
       if (msg.stop_reason === "max_tokens" && !reply.trim() && i < MAX_TOOL_ITERATIONS - 1) {
         currentMessages = appendUserNote(currentMessages, TRUNCATION_HINT);
+        continue;
+      }
+      // ── SICHERHEITSNETZ: zugesagt, aber nichts getan ─────────────────────
+      //
+      // Der Athlet hat eine Aenderung fuer einen bestimmten Tag vereinbart und
+      // das Modell hat nur geantwortet. Genau so ging am 11.08. die Absprache
+      // "morgen Radtour statt Lauf" verloren — der Coach schrieb "ist notiert"
+      // und rief kein Werkzeug auf. Einmal ausdruecklich nachfassen; bleibt es
+      // auch dann dabei, laeuft alles wie bisher weiter.
+      if (!nachgefasst && absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t))) {
+        nachgefasst = true;
+        extraRunden = 1;
+        turnLog.nachgefasst = true;
+        currentMessages = appendUserNote(
+          [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
+          PLAN_NACHFASSEN,
+        );
         continue;
       }
       toolsPending = false;

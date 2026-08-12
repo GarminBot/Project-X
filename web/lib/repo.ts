@@ -1555,6 +1555,9 @@ export async function setPlannedWorkout(
         garminWorkoutId: existing.garminWorkoutId,
         garminScheduleId: existing.garminScheduleId,
         watchPushError: null,
+        // Im Gespraech vereinbart: eine Neuplanung darf diesen Tag nicht mehr
+        // ueberschreiben (siehe db/schema.ts pinned).
+        pinned: true,
       })
       .where(eq(plannedWorkouts.id, existing.id));
   } else {
@@ -1576,6 +1579,7 @@ export async function setPlannedWorkout(
       slot,
       sessionTyp: values.sessionTyp ?? null,
       note: "vom Coach direkt angepasst",
+      pinned: true,
       ...watchFields,
     });
   }
@@ -1606,12 +1610,68 @@ export async function replacePlannedWorkouts(
   }[],
   fromDate: string,
 ) {
+  // ── VEREINBARTE TAGE UEBERLEBEN ──────────────────────────────────────────
+  //
+  // Vorher loeschte diese Funktion ALLES ab fromDate (= heute) und schrieb den
+  // frisch erzeugten Plan darueber. Damit war jede im Chat vereinbarte
+  // Aenderung fuer morgen nur so lange gueltig, bis irgendetwas eine
+  // Neuplanung ausloeste — und das tun schon vier Wettkampf-Eintraege
+  // (lib/raceTool.ts ruft deferPlanRegeneration bei JEDER Operation).
+  // Genau so ging die Absprache "morgen Radtour statt Lauf" verloren.
+  const gepinnt = await db
+    .select({ date: plannedWorkouts.date, slot: plannedWorkouts.slot })
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, fromDate), eq(plannedWorkouts.pinned, true)));
+  const geschuetzt = new Set(gepinnt.map((g) => `${g.date}|${g.slot}`));
+  // Ein Ganztags-Pin schuetzt den ganzen Tag: sonst schoebe die Neuplanung
+  // eine AM/PM-Einheit daneben und der Tag haette zwei widerspruechliche
+  // Eintraege (8.4 erlaubt entweder EINE Einheit oder ein Paar).
+  const geschuetzteTage = new Set(gepinnt.map((g) => g.date));
+
   await db
     .delete(plannedWorkouts)
-    .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, fromDate)));
-  if (workouts.length > 0) {
-    await db.insert(plannedWorkouts).values(workouts.map((w) => ({ userId, ...w })));
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        gte(plannedWorkouts.date, fromDate),
+        eq(plannedWorkouts.pinned, false),
+      ),
+    );
+  const einzufuegen = workouts.filter((w) => {
+    if (geschuetzteTage.has(w.date)) return false;
+    return !geschuetzt.has(`${w.date}|${w.slot ?? "ganztags"}`);
+  });
+  if (einzufuegen.length > 0) {
+    await db.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...w })));
   }
+}
+
+/** Im Gespraech vereinbarte Tage ab heute — Grundlage fuer den Plan-Prompt. */
+export async function getPinnedWorkouts(userId: string, fromDate: string) {
+  return db
+    .select()
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, fromDate), eq(plannedWorkouts.pinned, true)))
+    .orderBy(plannedWorkouts.date, plannedWorkouts.slot);
+}
+
+/** Hebt alle Vereinbarungen auf — nur beim Zuruecksetzen auf den Standardplan. */
+export async function clearPins(userId: string) {
+  await db.update(plannedWorkouts).set({ pinned: false }).where(eq(plannedWorkouts.userId, userId));
+}
+
+/**
+ * Alles an diesem Tag als vereinbart markieren.
+ *
+ * Gebraucht, wenn der Athlet EINE Einheit eines Doppeltags streicht: der Rest
+ * des Tages ist dann ebenfalls seine Entscheidung und darf von der naechsten
+ * Neuplanung nicht stillschweigend umgebaut werden.
+ */
+export async function pinPlannedWorkoutsForDate(userId: string, date: string) {
+  await db
+    .update(plannedWorkouts)
+    .set({ pinned: true })
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)));
 }
 
 // Vergangene geplante Einheiten fuer den Soll-Ist-Vergleich (siehe

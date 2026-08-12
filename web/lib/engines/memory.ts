@@ -35,6 +35,7 @@
 // teurer als ein paar hundert Tokens.
 
 import type { MemoryEntry } from "../repo";
+import { pruefeEpisodisch, VERFALL_TAGE } from "./episodisch";
 
 export type MemoryKategorie =
   | "gesundheit"
@@ -100,6 +101,8 @@ export type MemorySelection = {
   gesamt: number;
   /** Wie viele Einträge als Wiederholung eines neueren erkannt wurden. */
   entdoppelt: number;
+  /** Wie viele als überholte Momentaufnahme gelten (siehe episodisch.ts). */
+  abgelaufen: number;
   /** Zeichen des erzeugten Blocks (ohne Hinweiszeile). */
   zeichen: number;
 };
@@ -139,13 +142,42 @@ export function kategorisiere(inhalt: string): MemoryKategorie {
   let beste: MemoryKategorie = "verlauf";
   let bestTreffer = 0;
   for (const { kategorie, worte } of KATEGORIE_WORTE) {
-    const treffer = worte.filter((w) => n.includes(w)).length;
+    const treffer = worte.filter((w) => trifft(n, w)).length;
     if (treffer > bestTreffer) {
       bestTreffer = treffer;
       beste = kategorie;
     }
   }
   return beste;
+}
+
+/**
+ * Stichwort-Treffer mit Wortgrenze vorne — deutsche Komposita beachtet.
+ *
+ * VORHER: reines `includes()`. An echten Produktionsdaten sichtbar geworden —
+ * ein Eintrag "Fynn wuenscht, dass ich mich vom strikten Phasenplan loese"
+ * landete unter "ernaehrung", ein PDF ueber Trainingsplaene unter
+ * "gesundheit". Die Ursache sind Teilstring-Treffer mitten im Wort:
+ *   "gel"   trifft Regel, festgelegt, gelegentlich, angelegt, Spiegel
+ *   "essen" trifft gemessen, vergessen, interessant
+ *   "uhr"   trifft Ausfuehrung, durchgefuehrt, Fuehrung, Erfahrung
+ *   "ziel"  trifft zielgerichtet (gewollt), aber auch verzielt/... (ungewollt)
+ * Eine falsche Kategorie ist nicht kosmetisch: sie entscheidet ueber die
+ * Pflichtmenge (HARTE_KATEGORIEN) und damit darueber, was garantiert in den
+ * Prompt geht.
+ *
+ * DIE REGEL ist dieselbe wie in lib/engines/wettkampf.ts, und aus demselben
+ * Grund: im Deutschen steht das Stichwort oft am ANFANG eines Kompositums
+ * ("Vereinstraining", "Knieschmerzen", "Wettkampfwoche"), aber praktisch nie
+ * mitten drin. Wortgrenze vorne, freies Ende.
+ *
+ * Stichworte, die bewusst mit Leerzeichen enden ("rad ", "mag ", "jeden "),
+ * tragen ihre Abgrenzung schon selbst — die bleiben unveraendert.
+ */
+function trifft(text: string, wort: string): boolean {
+  if (wort.endsWith(" ")) return text.includes(wort);
+  const escaped = wort.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${escaped}`).test(text);
 }
 
 /**
@@ -168,6 +200,11 @@ function tageAlt(erstellt: Date, jetzt: number): number {
   return Math.max(0, (jetzt - erstellt.getTime()) / 86_400_000);
 }
 
+/** YYYY-MM-DD fuer die Anzeige im Prompt. */
+function isoTag(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
 /**
  * Wählt die Gedächtnis-Einträge aus, die für DIESE Anfrage zählen.
  * `frage` leer lassen für proaktive Nachrichten (dann zählen nur Wichtigkeit
@@ -178,30 +215,44 @@ function tageAlt(erstellt: Date, jetzt: number): number {
 export function selectRelevantMemory(
   memory: MemoryEntry[],
   frage = "",
-  opts: { basisAnzahl?: number; trefferAnzahl?: number; maxZeichen?: number; budgetZeichen?: number; jetzt?: number } = {},
+  opts: {
+    basisAnzahl?: number;
+    trefferAnzahl?: number;
+    maxZeichen?: number;
+    budgetZeichen?: number;
+    jetzt?: number;
+    /** Ab wann eine Aussage ueber einen Tag als ueberholt gilt. */
+    verfallTage?: number;
+  } = {},
 ): MemorySelection {
   const BASIS_ANZAHL = opts.basisAnzahl ?? 12;
   const TREFFER_ANZAHL = opts.trefferAnzahl ?? 6;
   const MAX_ZEICHEN = opts.maxZeichen ?? 500;
   const BUDGET_ZEICHEN = opts.budgetZeichen ?? 2_500;
+  const verfallTage = opts.verfallTage ?? VERFALL_TAGE;
   // Auf den Tagesbeginn gerundet: die Auswahl darf sich innerhalb eines Tages
   // nicht aendern, sonst kippt bei zwei fast gleichauf liegenden Eintraegen die
   // Reihenfolge zwischen zwei Nachrichten — und mit ihr der Prompt-Cache.
   const jetzt = opts.jetzt ?? Math.floor(Date.now() / 86_400_000) * 86_400_000;
 
   if (memory.length === 0) {
-    return { eintraege: [], text: "Noch nichts hinterlegt.", ausgewaehlt: 0, gesamt: 0, entdoppelt: 0, zeichen: 0 };
+    return { eintraege: [], text: "Noch nichts hinterlegt.", ausgewaehlt: 0, gesamt: 0, entdoppelt: 0, abgelaufen: 0, zeichen: 0 };
   }
 
   const worte = stichworte(frage);
   const frageKategorie = frage.trim() ? kategorisiere(frage) : null;
 
-  // ── 1. Kategorisieren ────────────────────────────────────────────────────
+  // ── 1. Kategorisieren + Verfall pruefen ─────────────────────────────────
   const aufbereitet = memory.map((e, index) => ({
     e,
     index,
     kategorie: kategorisiere(e.content),
     wortmenge: new Set(woerter(e.content)),
+    // Aussagen ueber einen vergangenen Tag ("der Longrun findet am Sonntag
+    // 26.07. statt") sind keine Fakten mehr. Siehe lib/engines/episodisch.ts
+    // fuer den Anlass: die Morgennachricht sprach von Fussballmatches, die
+    // zwei Wochen zurueck lagen.
+    episodisch: pruefeEpisodisch(e.content, e.source, e.createdAt, jetzt, verfallTage),
   }));
 
   // ── 2. Entdoppeln (neuere gewinnt — memory ist neueste-zuerst) ───────────
@@ -227,19 +278,34 @@ export function selectRelevantMemory(
     // das, was nebenbei aus einem Gespräch mitgeschrieben wurde.
     if (k.e.source === "manual" || k.e.source === "coach-memo") punkte += 15;
 
+    const treffer = worte.length > 0 ? worte.filter((w) => k.wortmenge.has(w)).length : 0;
     if (worte.length > 0) {
-      const treffer = worte.filter((w) => k.wortmenge.has(w)).length;
       punkte += treffer * 25;
       if (frageKategorie && frageKategorie === k.kategorie) punkte += 20;
     }
-    return { ...k, punkte };
+
+    // ABGELAUFEN HEISST NICHT GELOESCHT, sondern "nur noch auf Nachfrage".
+    //
+    // Die Punkte fallen so weit, dass ein abgelaufener Eintrag hinter jedem
+    // gueltigen liegt — er kommt nur noch mit, wenn die Frage ihn direkt
+    // trifft (siehe die Schranke in der Auffuell-Schleife). Loeschen waere zu
+    // scharf: "Seit dem 26.07. hat er Knieschmerzen" enthaelt ein vergangenes
+    // Datum UND einen fortbestehenden Gesundheitsfakt; bei einer Frage zum
+    // Knie muss der Satz wieder auftauchen koennen.
+    if (k.episodisch.abgelaufen) punkte = punkte * 0.1 + treffer * 25;
+
+    return { ...k, punkte, treffer };
   });
 
   // ── 4a. Pflichtmenge je harter Kategorie ────────────────────────────────
   const gewaehlt = new Set<string>();
   for (const kat of HARTE_KATEGORIEN) {
     bewertet
-      .filter((b) => b.kategorie === kat)
+      // Abgelaufene sind hier ausdruecklich ausgeschlossen: die Pflichtmenge
+      // ist eine Garantie fuer FAKTEN. Genau ueber diesen Weg kam bisher
+      // "Der Longrun findet am Sonntag 26.07. statt" (Kategorie "termin") in
+      // jede einzelne Nachricht — 17 Tage nach dem Sonntag.
+      .filter((b) => b.kategorie === kat && !b.episodisch.abgelaufen)
       .sort((a, b) => a.index - b.index) // neueste zuerst
       .slice(0, PFLICHT_JE_KATEGORIE)
       .forEach((b) => gewaehlt.add(b.e.id));
@@ -253,14 +319,38 @@ export function selectRelevantMemory(
     .filter((b) => gewaehlt.has(b.e.id))
     .reduce((s, b) => s + kuerze(b.e.content).length, 0);
 
+  // ── SPIELRAUM FÜR STICHWORT-TREFFER ─────────────────────────────────────
+  //
+  // Ohne diesen Zuschlag war die Relevanz-Suche in der Praxis TOT. Gemessen an
+  // den echten Produktionswerten (200 Zeichen je Eintrag, 600 Zeichen Budget):
+  // die Pflichtmenge belegte allein 899 Zeichen — die Schleife unten kam also
+  // nie über die erste Prüfung hinaus, egal wonach der Athlet fragte. Damit
+  // lief auch der Block "Dazu passend aus dem Gedächtnis" (lib/coach.ts)
+  // dauerhaft leer, weil er die Differenz zweier identischer Auswahlen bildet.
+  //
+  // Das wiegt seit dem Verfall schwerer: Abgelaufenes kommt NUR noch über
+  // einen Stichwort-Treffer zurück. Ohne Spielraum wäre "wie war mein Longrun
+  // am 26.07.?" unbeantwortbar geworden.
+  //
+  // Bewusst eng und nur für echte Treffer: höchstens zwei zusätzliche
+  // Einträge, und nur, wenn überhaupt eine Frage vorliegt. Bei proaktiven
+  // Nachrichten ändert sich dadurch nichts.
+  const TREFFER_SPIELRAUM = worte.length > 0 ? 2 * MAX_ZEICHEN : 0;
+
   // Ist die Pflichtmenge schon grösser als das Limit, bleibt sie trotzdem
   // vollständig — sie ist der Kern, nicht der Rest. Die Schleife bricht dann
   // beim ersten Durchlauf ab.
   for (const b of [...bewertet].sort((x, y) => y.punkte - x.punkte || x.index - y.index)) {
     if (gewaehlt.size >= grenze) break;
     if (gewaehlt.has(b.e.id)) continue;
+    // Abgelaufenes kommt NUR mit, wenn die Frage es direkt trifft. Bei einer
+    // proaktiven Nachricht gibt es keine Frage — dort bleibt es also immer
+    // draussen, und genau das war der gemeldete Fall.
+    if (b.episodisch.abgelaufen && b.treffer === 0) continue;
     const laenge = kuerze(b.e.content).length;
-    if (zeichen + laenge > BUDGET_ZEICHEN) continue; // zu gross — nächster passt vielleicht
+    // Den Spielraum darf nur nutzen, was die Frage wirklich trifft.
+    const grenzeHier = BUDGET_ZEICHEN + (b.treffer > 0 ? TREFFER_SPIELRAUM : 0);
+    if (zeichen + laenge > grenzeHier) continue; // zu gross — nächster passt vielleicht
     gewaehlt.add(b.e.id);
     zeichen += laenge;
   }
@@ -270,7 +360,15 @@ export function selectRelevantMemory(
     .sort((a, b) => a.index - b.index)
     .map((b) => b.e);
 
-  const text = ausgewaehlt.map((e) => `- [${kategorisiere(e.content)}] ${kuerze(e.content)}`).join("\n");
+  // DATUM MIT AUSGEBEN — bis jetzt gingen die Eintraege nackt in den Prompt.
+  //
+  // Das Modell konnte damit nicht unterscheiden, ob "Der Longrun findet am
+  // Sonntag statt" gestern oder vor drei Wochen geschrieben wurde: beides sah
+  // aus wie ein gueltiger Fakt. Das Datum liegt vor (createdAt) und kostet
+  // rund 13 Zeichen pro Eintrag — der billigste Teil dieser ganzen Runde.
+  const text = ausgewaehlt
+    .map((e) => `- [${kategorisiere(e.content)}, ${isoTag(e.createdAt)}] ${kuerze(e.content)}`)
+    .join("\n");
 
   // Der Hinweis geht bei JEDER Nachricht mit — deshalb bewusst knapp.
   const hinweis =
@@ -284,6 +382,7 @@ export function selectRelevantMemory(
     ausgewaehlt: ausgewaehlt.length,
     gesamt: memory.length,
     entdoppelt,
+    abgelaufen: bewertet.filter((b) => b.episodisch.abgelaufen).length,
     zeichen: text.length,
   };
 }

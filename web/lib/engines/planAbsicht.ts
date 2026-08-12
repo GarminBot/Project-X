@@ -1,0 +1,161 @@
+// Erkennt, ob der Athlet gerade eine konkrete Aenderung an seinem Plan
+// vereinbart — und wird damit zum Sicherheitsnetz gegen die haeufigste
+// Enttaeuschung dieses Projekts: der Coach sagt zu, und nichts passiert.
+//
+// ── DER ANLASS, an Produktionsdaten gemessen ────────────────────────────────
+// Am 11.08.2026 verhandelte der Athlet in drei aufeinanderfolgenden Nachrichten
+// (18:52, 18:54, 19:04 Ortszeit), am naechsten Tag statt des geplanten Laufs
+// abends eine Social Ride zu fahren. Der Coach antwortete zuletzt woertlich
+// "Option 2 fuer morgen (Mi 12.08.) ist notiert" — und rief KEIN einziges
+// Werkzeug auf. Belegt ueber die Abrechnung: ein Zug MIT Werkzeug erzeugt zwei
+// Chat-Aufrufe (Werkzeug-Runde + Abschluss), ein Zug ohne genau einen. Fuer
+// alle drei Nachrichten steht dort je genau ein Aufruf.
+//
+// Ueber den ganzen Tag: 5 von 14 Athleten-Nachrichten loesten ein Werkzeug aus.
+// Das Chat-Modell ist seit Session 42 Haiku 4.5, und dessen schwaechere
+// Werkzeug-Zuverlaessigkeit war bei dieser Umstellung ausdruecklich als Risiko
+// benannt (Session 7 hatte denselben Befund schon einmal).
+//
+// ── WARUM EINE REGEL UND NICHT NUR EINE PROMPT-ZEILE ────────────────────────
+// Es gibt bereits Prompt-Regeln dazu, und sie haben nicht gereicht — in den
+// Sessions 25 und 29 stand dieselbe Klasse von Fehlern schon zweimal hier.
+// Eine Regel, die in Code laeuft, kann das Modell nicht uebersehen.
+//
+// Diese Datei entscheidet NICHT, was zu tun ist — sie stellt nur fest, dass der
+// Athlet eine Aenderung fuer einen bestimmten Tag angekuendigt hat. Was daraus
+// folgt (eine zusaetzliche Runde mit ausdruecklicher Aufforderung), steht in
+// den beiden Chat-Pfaden.
+
+/** Werkzeuge, die den Plan tatsaechlich veraendern. */
+export const PLAN_WERKZEUGE = ["edit_planned_workouts", "update_training_plan", "manage_races"];
+
+/**
+ * Woerter, die eine Aenderung ankuendigen.
+ *
+ * Bewusst mit Wortgrenze vorne (deutsche Komposita stehen am Wortanfang,
+ * nicht mitten drin) — dieselbe Regel wie in wettkampf.ts und memory.ts.
+ */
+const AENDERUNG = [
+  // Ausdrueckliche Aenderung
+  /\bverschieb/, /\btausch/, /\bstreich/, /\babsag/, /\bausfallen\b/, /\bcancel/,
+  /\bstatt\b/, /\bstattdessen\b/, /\banstelle\b/, /\bumplan/,
+  /\bkein training\b/, /\bnicht trainier/, /\bkein lauf\b/, /\bpausier/,
+  // Auftrag an den Coach. Die Abstaende sind bewusst grosszuegig: "plan das
+  // bitte ein" und "trag diese in die planung ein" sind an einer zu engen
+  // Grenze durchgefallen — gemessen an den echten Nachrichten des Athleten.
+  /\btrag\w*\b.{0,25}\bein\b/, /\bplan\w*\b.{0,25}\b(ein|um)\b/, /\bnimm\b.{0,20}\b(raus|rein)\b/,
+  // ── ANKUENDIGUNG IN DER ERSTEN PERSON ─────────────────────────────────────
+  //
+  // "Morgen abend wuerde ich gerne auf einen social ride gehen" war die erste
+  // Nachricht der verlorenen Absprache und enthaelt KEIN Aenderungswort. Ohne
+  // diese Zeilen faengt die Regel erst die Bestaetigung ("ich probiere
+  // Option 2") — besser als nichts, aber spaet.
+  //
+  // Die Abwaegung ist bewusst unsymmetrisch: ein Fehlalarm kostet einen
+  // zusaetzlichen Modellaufruf, in dem das Modell ausdruecklich weiterreden
+  // darf ("Ist wirklich nichts einzutragen, antworte normal weiter"). Eine
+  // verpasste Absprache kostet genau das, worueber sich der Athlet beschwert.
+  /\bwuerde ich gerne\b/, /\bwuerde gerne\b/, /\bmoechte ich\b/, /\bwill ich\b/,
+  /\bich (mache|mach|gehe|geh|fahre|fahr|laufe|lauf|nehme|spiele)\b/,
+  /\bprobier/, /\bhab ich\b.{0,25}\b(match|spiel|wettkampf|rennen|turnier)\b/,
+];
+
+/**
+ * Zeitbezug auf einen bestimmten Tag.
+ *
+ * Ohne diesen Teil wuerde jede allgemeine Frage ("wie verschiebt man
+ * eigentlich Einheiten?") anschlagen. Erst Aenderungswort UND Tagesbezug
+ * zusammen ergeben eine konkrete Vereinbarung.
+ */
+const TAGESBEZUG = [
+  /\bheute\b/, /\bmorgen\b/, /\buebermorgen\b/, /\bmontag/, /\bdienstag/, /\bmittwoch/,
+  /\bdonnerstag/, /\bfreitag/, /\bsamstag/, /\bsonntag/, /\bwochenende\b/,
+  /\bdiese woche\b/, /\bnaechste woche\b/, /\bkommende woche\b/,
+  /\b\d{1,2}\.\d{1,2}\.?/, /\b\d{4}-\d{2}-\d{2}\b/,
+  /\bmo\b/, /\bdi\b/, /\bmi\b/, /\bdo\b/, /\bfr\b/, /\bsa\b/, /\bso\b/,
+];
+
+/**
+ * Rein informierende Nachrichten — hier waere eine Aufforderung falsch.
+ *
+ * "Wie war der Longrun gestern?" enthaelt einen Tagesbezug, aber keine Absicht.
+ * Fragezeichen allein reicht als Ausschluss NICHT: "kannst du morgen den Lauf
+ * streichen?" ist eine Frage UND eine Anweisung.
+ */
+const NUR_FRAGE = [/^\s*(wie|was|wann|warum|wieso|welche)\b/, /\bwie war\b/, /\bwie lief\b/];
+
+function normalisiere(s: string): string {
+  return s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+}
+
+export type PlanAbsicht = {
+  /** Der Athlet kuendigt eine Aenderung fuer einen bestimmten Tag an. */
+  erkannt: boolean;
+  /** Kurz, was angeschlagen hat — fuer die Diagnose-Spur auf /admin. */
+  grund: string | null;
+};
+
+/**
+ * Kurze Zustimmung zu einem Vorschlag, den der Coach gerade gemacht hat.
+ *
+ * DER FALL, der sonst durchfaellt: um 19:04 schrieb der Athlet "ich werde
+ * option 2 probieren" — die Bestaetigung, mit der die Absprache besiegelt war.
+ * Sie enthaelt KEINEN Tagesbezug, weil der im Vorschlag des Coachs steht. Ohne
+ * diesen Weg greift die Regel erst bei den Nachrichten davor, also bevor
+ * ueberhaupt etwas entschieden ist.
+ */
+const ZUSTIMMUNG = [
+  /^\s*(ja|jo|jep|okay|ok|passt|gut|perfekt|einverstanden|gerne|abgemacht)\b/,
+  /\bmach (das|es|so)\b/, /\bnehmen wir\b/, /\bpasst so\b/, /\boption\s*\d\b/,
+  /\bvariante\s*\d\b/, /\bdas erste\b/, /\bdas zweite\b/, /\bwie du sagst\b/,
+];
+
+/** Hat der Coach gerade selbst einen Tag oder eine Wahl vorgeschlagen? */
+const VORSCHLAG = [
+  /\boption\s*\d/, /\bvariante\s*\d/, /\bentweder\b.{0,200}\boder\b/,
+  /\bsoll ich\b/, /\bwillst du\b/, /\bvorschlag\b/,
+];
+
+export function erkennePlanAbsicht(nachricht: string, letzteCoachNachricht = ""): PlanAbsicht {
+  const n = normalisiere(nachricht);
+  if (n.length < 2) return { erkannt: false, grund: null };
+
+  // Zustimmung zu einem Vorschlag zaehlt als Absicht — der Tagesbezug steht
+  // dann im Vorschlag, nicht in der Antwort.
+  const coach = normalisiere(letzteCoachNachricht);
+  if (coach && VORSCHLAG.some((r) => r.test(coach))) {
+    const ja = ZUSTIMMUNG.find((r) => r.test(n));
+    if (ja && TAGESBEZUG.some((r) => r.test(coach))) {
+      return { erkannt: true, grund: `Zustimmung (${ja.source}) zu einem Vorschlag des Coachs` };
+    }
+  }
+
+  if (n.length < 6) return { erkannt: false, grund: null };
+  const aenderung = AENDERUNG.find((r) => r.test(n));
+  if (!aenderung) return { erkannt: false, grund: null };
+  const tag = TAGESBEZUG.find((r) => r.test(n));
+  if (!tag) return { erkannt: false, grund: null };
+  // Reine Rueckfrage ohne Anweisung: nur ausschliessen, wenn KEIN klares
+  // Anweisungswort dabei ist. "wie war der longrun gestern" faellt raus,
+  // "kannst du morgen den lauf streichen?" bleibt drin.
+  if (NUR_FRAGE.some((r) => r.test(n)) && !/\bstreich|verschieb|absag|trag|plan|tausch/.test(n)) {
+    return { erkannt: false, grund: null };
+  }
+
+  return { erkannt: true, grund: `Aenderung (${aenderung.source}) fuer einen bestimmten Tag (${tag.source})` };
+}
+
+/**
+ * Der Nachsatz, der in der zusaetzlichen Runde angehaengt wird.
+ *
+ * Bewusst knapp und ohne Vorwurf: er geht als Systemhinweis mit, nicht an den
+ * Athleten. Er nennt genau ein Werkzeug, damit das Modell nicht zwischen
+ * mehreren waehlen muss — edit_planned_workouts ist seit Session 25 der
+ * Standardweg fuer JEDE Plan-Aenderung und wirkt synchron.
+ */
+export const PLAN_NACHFASSEN =
+  "[System] Der Athlet hat gerade eine Aenderung fuer einen bestimmten Tag vereinbart, " +
+  "und du hast noch kein Werkzeug aufgerufen. Der angezeigte Plan aendert sich AUSSCHLIESSLICH " +
+  "durch einen Werkzeug-Aufruf. Rufe jetzt edit_planned_workouts auf und trage die Aenderung ein " +
+  "(Verschieben = 'clear' am alten Datum + 'set' am neuen). Betrifft es einen Wettkampf, nimm " +
+  "manage_races. Ist wirklich nichts einzutragen, antworte normal weiter.";

@@ -351,6 +351,13 @@
       "when": 1786513417854,
       "tag": "0049_striped_catseye",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1786516835405,
+      "tag": "0050_lazy_black_crow",
+      "breakpoints": true
     }
   ]
 }

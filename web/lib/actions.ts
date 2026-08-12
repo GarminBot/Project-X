@@ -16,6 +16,7 @@ import { verschiebeQuelle } from "./sourcePriority";
 import { todayIsoZurich } from "./time";
 import {
   addMemoryEntry,
+  clearPins,
   addRace,
   deleteActivitiesBySource,
   deleteConnection,
@@ -470,6 +471,12 @@ export async function clearCustomPlanAction() {
   } catch (err) {
     console.error(`clearCustomPlanAction: removeStaleWatchEntries fehlgeschlagen für User ${user.sub}:`, err);
   }
+  // Vereinbarungen VOR dem Leeren aufheben: replacePlannedWorkouts verschont
+  // gepinnte Tage seit dem Pin-Schutz ausdruecklich — ohne dieses clearPins
+  // bliebe ausgerechnet beim "Zurueck zum Standard-Plan" ein Rest der
+  // individuellen Absprachen stehen und der Knopf haielte sein Versprechen
+  // nicht.
+  await clearPins(user.sub);
   // Ab heute leeren; die vergangenen Tage bleiben als Aufzeichnung stehen
   // (Soll-Ist-Vergleich, siehe lib/plan.ts getPlanAdherence).
   await replacePlannedWorkouts(user.sub, [], todayIsoZurich());
