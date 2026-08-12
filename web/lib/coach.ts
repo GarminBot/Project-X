@@ -1085,6 +1085,13 @@ export function buildAthleteContext(params: {
     ? `Individuell${planSource ? ` (aus ${planSource})` : ""}${planCoverageUntil ? `, geplant bis ${planCoverageUntil}` : ""}`
     : "Aus dem Standard-Framework generiert (kein individueller Plan).";
 
+  // Europe/Zurich, nicht UTC: nach Mitternacht Ortszeit bekam das Modell
+  // sonst noch das Datum und den Wochentag von gestern - genau die beiden
+  // Werte, an denen eine Anweisung wie "naechsten Samstag" haengt.
+  // Steht hier oben, weil die Wettkampf-Auswahl darunter schon "kuenftig"
+  // gegen dieses Datum bestimmt.
+  const today = todayIsoZurich();
+
   const raceList =
     races.length > 0
       ? races
@@ -1095,15 +1102,44 @@ export function buildAthleteContext(params: {
           .join("\n")
       : "Keine Wettkaempfe im Kalender. Erwaehnt der Athlet einen Termin, trag ihn mit manage_races ein - ohne Eintrag findet kein Tapering statt.";
 
+  // Fuer den Chat (compact) eine gekuerzte Fassung. Vorher stand dort GAR
+  // NICHTS, mit der Begruendung, der Framework-Block direkt darunter nenne die
+  // Termine ohnehin — der nennt aber nur nextRace(), also genau einen. Belegt
+  // am 12.08.: der Athlet hatte fuenf Wettkaempfe eingetragen und der Coach
+  // fragte zwei Minuten spaeter "Welche Wettkaempfe hast du eingetragen?".
+  // Sein A-Saisonziel (31.12.) war im Chat dauerhaft unsichtbar, weil vier
+  // C-Termine davor lagen.
+  //
+  // Die id geht bewusst mit: ohne sie kann manage_races weder aendern noch
+  // loeschen, ein falsch eingetragener Termin waere im Gespraech nicht mehr
+  // zu korrigieren.
+  const kuenftig = races.filter((r) => (r.endDate ?? r.date) >= today);
+  const naechste = kuenftig.slice(0, 6);
+  // A-Termine gewinnen unabhaengig vom Abstand: das Saisonziel steuert den
+  // ganzen Jahresaufbau und darf nicht hinter naeheren C-Terminen verschwinden.
+  const aTermine = kuenftig.filter((r) => r.priority === "A" && !naechste.includes(r));
+  const kompakt = [...naechste, ...aTermine].sort((a, b) => a.date.localeCompare(b.date));
+  const raceListKompakt =
+    kompakt.length > 0
+      ? kompakt
+          .map((r) => {
+            // Der gespeicherte Wert heisst "trainingslager" (lib/actions.ts,
+            // lib/raceTool.ts) — nicht "lager".
+            const lager = r.kind === "trainingslager";
+            const zeitraum = lager && r.endDate && r.endDate !== r.date ? ` bis ${r.endDate}` : "";
+            const art = lager ? "Trainingslager" : `Prio ${r.priority}`;
+            return `- ${r.date}${zeitraum}: ${r.name} (${art})${r.id ? ` [id ${r.id}]` : ""}`;
+          })
+          .join("\n") +
+        (kuenftig.length > kompakt.length
+          ? `\n(${kuenftig.length - kompakt.length} weitere spaeter im Jahr — frag nach, wenn es darum geht.)`
+          : "")
+      : "Keine kuenftigen Wettkaempfe hinterlegt. Nennt der Athlet einen Termin, trag ihn mit manage_races ein - ohne Eintrag findet kein Tapering statt.";
+
   const readiness = computeReadiness(
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
-  // Europe/Zurich, nicht UTC: nach Mitternacht Ortszeit bekam das Modell
-  // sonst noch das Datum und den Wochentag von gestern - genau die beiden
-  // Werte, an denen eine Anweisung wie "naechsten Samstag" haengt.
-  const today = todayIsoZurich();
-
   // Dieselbe Trainingslast-Engine wie /analytics (lib/trainingLoad.ts) —
   // der Coach muss CTL/ATL/TSB/ACWR kennen, nicht nur die rohe Aktivitäts-
   // liste, sonst kann er Fragen wie "wie sieht mein Trainingsload aus"
@@ -1578,11 +1614,10 @@ ${
 }
 
 ${
-  // Im Chat reicht der naechste Wettkampf samt Taper-Hinweis, den der
-  // Framework-Block direkt darunter ohnehin nennt — die volle Liste waere
-  // eine Wiederholung. Bei der Plan-Erstellung (compact=false) geht sie mit,
-  // dort zaehlt jeder Termin.
-  compact ? "" : `## Wettkämpfe\n${raceList}\n`
+  // Der Framework-Block darunter nennt NUR den naechsten Termin (nextRace).
+  // Im Chat deshalb die gekuerzte Liste, bei der Plan-Erstellung die volle —
+  // dort zaehlt jeder Termin und die Notizen (Zielzeit, Distanz) auch.
+  compact ? `## Wettkämpfe\n${raceListKompakt}\n` : `## Wettkämpfe\n${raceList}\n`
 }
 ${streckenBlock}
 ${buildFrameworkContext(

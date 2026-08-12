@@ -294,6 +294,26 @@ ${ernaehrungOut.text}
   const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1");
   const encoder = new TextEncoder();
   let fullReply = "";
+  // Text einer einzelnen Runde, ZWISCHENGEPUFFERT statt sofort gestreamt.
+  //
+  // Ruft das Modell ein Werkzeug auf, ist der Text davor vorlaeufig — ein
+  // "ich schau mal nach" oder sogar eine Rueckfrage, die nach dem Werkzeug
+  // gar nicht mehr gilt. Frueher lief er ungetrennt in dieselbe Variable wie
+  // die Abschluss-Antwort, und der Athlet las beides als einen Absatz:
+  //   "...oder laeufts so?Erledigt. Freitag 14.08. ist jetzt wieder eingetragen"
+  // Der Coach stellte also eine Frage und beantwortete sie im selben Atemzug.
+  //
+  // Regel jetzt: der Rundentext zaehlt NUR, wenn die Schleife mit einer
+  // echten Endantwort verlassen wird. Jede Werkzeug-Runde und jedes continue
+  // verwerfen ihn.
+  let rundenText = "";
+  /** Uebernimmt den gepufferten Rundentext als Antwort und gibt ihn aus. */
+  const uebernehmen = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    if (!rundenText) return;
+    fullReply += rundenText;
+    controller.enqueue(encoder.encode(rundenText));
+    rundenText = "";
+  };
 
   // Diagnose-Spur: ohne sie war von aussen nur sichtbar, DASS keine Antwort
   // kam — nie warum. Wird am Ende in jedem Fall geschrieben.
@@ -315,6 +335,8 @@ ${ernaehrungOut.text}
         // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt
         // — dann fehlt die eigentliche Antwort an den Athleten noch.
         let toolsPending = false;
+        // Nur EIN Lebenszeichen pro Zug, auch wenn mehrere Runden Werkzeuge nutzen.
+        let statusGezeigt = false;
         // Sicherheitsnetz gegen "zugesagt, aber nichts getan" — siehe
         // lib/engines/planAbsicht.ts und denselben Block in lib/chatbot.ts.
         const absicht = erkennePlanAbsicht(
@@ -337,9 +359,12 @@ ${ernaehrungOut.text}
               tools: coachTools(routing.werkzeugeNachladen),
               messages: currentMessages,
             });
+            // BEWUSST NICHT sofort streamen: erst nach finalMessage() steht
+            // fest, ob diese Runde ein Werkzeug aufgerufen hat und der Text
+            // damit nur vorlaeufig ist. Gestreamt bekommt man nicht zurueck.
+            rundenText = "";
             stream.on("text", (delta) => {
-              fullReply += delta;
-              controller.enqueue(encoder.encode(delta));
+              rundenText += delta;
             });
             final = await stream.finalMessage();
             turnLog.stopReason = final.stop_reason;
@@ -369,7 +394,10 @@ ${ernaehrungOut.text}
           if (toolUses.length === 0) {
             // Abgeschnittene Antwort ohne verwertbares Ergebnis: einmal
             // kompakter versuchen lassen, statt kommentarlos nichts zu tun.
-            if (final.stop_reason === "max_tokens" && !fullReply.trim() && i < MAX_TOOL_ITERATIONS - 1) {
+            // Gegen rundenText pruefen, nicht gegen fullReply: waehrend der
+            // Schleife ist fullReply seit dem Puffer-Umbau immer leer, die
+            // Wiederholung wuerde sonst bei JEDEM max_tokens feuern.
+            if (final.stop_reason === "max_tokens" && !rundenText.trim() && i < MAX_TOOL_ITERATIONS - 1) {
               currentMessages = appendUserNote(currentMessages, TRUNCATION_HINT);
               continue;
             }
@@ -383,11 +411,22 @@ ${ernaehrungOut.text}
               );
               continue;
             }
+            // Kein Werkzeug und kein Nachfassen: DAS ist die Endantwort.
+            uebernehmen(controller);
             toolsPending = false;
             break;
           }
           toolsPending = true;
           turnLog.tools.push(...toolUses.map((t) => t.name));
+          // Vorlaeufigen Text verwerfen — die Abschluss-Antwort unten sagt,
+          // was tatsaechlich passiert ist. Stattdessen ein kurzes Lebenszeichen
+          // in den Stream, damit die Werkzeug-Laufzeit keine tote Pause ist.
+          // BEWUSST NICHT in fullReply: es ist Anzeige, kein Verlaufseintrag.
+          rundenText = "";
+          if (!statusGezeigt) {
+            statusGezeigt = true;
+            controller.enqueue(encoder.encode("⏳ Einen Moment …\n\n"));
+          }
 
           const toolResults = await Promise.all(
             toolUses.map(async (toolUse) => ({
@@ -418,7 +457,12 @@ ${ernaehrungOut.text}
         // brauchbare Antwort gestreamt wurde, eine normale Antwort ohne
         // Tools generieren — auf Basis des URSPRÜNGLICHEN Kontexts, nicht
         // des ggf. inkonsistenten Zwischenstands aus der gescheiterten Runde.
-        if (toolLoopFailed && !fullReply) {
+        // !toolsPending ist seit dem Puffer-Umbau noetig: liefen bereits
+        // Werkzeuge erfolgreich und erst eine SPAETERE Runde scheiterte, ist
+        // der Abschluss-Aufruf unten die bessere Wahl — er sieht die
+        // tool_results, dieser Rueckfall setzt bewusst auf dem urspruenglichen
+        // Kontext auf und wuesste von den Aenderungen nichts.
+        if (toolLoopFailed && !toolsPending && !fullReply.trim()) {
           zaehleAufruf(turnLog);
           const fallbackStream = client.messages.stream({
             model: routing.model,

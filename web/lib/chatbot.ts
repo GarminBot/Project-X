@@ -324,6 +324,12 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
   );
   let currentMessages = chatMessages;
   let reply = "";
+  // Text einer einzelnen Runde, zwischengepuffert — siehe die ausfuehrliche
+  // Begruendung im Zwilling app/api/coach/route.ts. Kurz: der Text VOR einem
+  // Werkzeug-Aufruf ist vorlaeufig und wurde frueher ungetrennt mit der
+  // Abschluss-Antwort zusammengeklebt ("...oder laeufts so?Erledigt.").
+  // Uebernommen wird er nur, wenn die Schleife mit einer Endantwort endet.
+  let rundenText = "";
   let toolLoopFailed = false;
   // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt —
   // dann fehlt die eigentliche Antwort an den Athleten noch.
@@ -378,7 +384,7 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
       break;
     }
 
-    reply += msg.content
+    rundenText = msg.content
       .filter((b) => b.type === "text")
       .map((b) => b.text)
       .join("");
@@ -395,7 +401,9 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
     if (toolUses.length === 0) {
       // Abgeschnittene Antwort ohne verwertbares Ergebnis: einmal kompakter
       // versuchen lassen, statt kommentarlos nichts zu tun.
-      if (msg.stop_reason === "max_tokens" && !reply.trim() && i < MAX_TOOL_ITERATIONS - 1) {
+      // Gegen rundenText pruefen, nicht gegen reply: waehrend der Schleife ist
+      // reply seit dem Puffer-Umbau immer leer.
+      if (msg.stop_reason === "max_tokens" && !rundenText.trim() && i < MAX_TOOL_ITERATIONS - 1) {
         currentMessages = appendUserNote(currentMessages, TRUNCATION_HINT);
         continue;
       }
@@ -416,11 +424,16 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
         );
         continue;
       }
+      // Kein Werkzeug und kein Nachfassen: DAS ist die Endantwort.
+      reply += rundenText;
       toolsPending = false;
       break;
     }
     toolsPending = true;
     turnLog.tools.push(...toolUses.map((t) => t.name));
+    // Vorlaeufigen Text verwerfen — was tatsaechlich passiert ist, sagt die
+    // Abschluss-Antwort unten.
+    rundenText = "";
 
     const toolResults = await Promise.all(
       toolUses.map(async (toolUse) => ({
@@ -441,7 +454,11 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
     ];
   }
 
-  if (toolLoopFailed && !reply) {
+  // !toolsPending: liefen bereits Werkzeuge erfolgreich und erst eine SPAETERE
+  // Runde scheiterte, ist der Abschluss-Aufruf unten die bessere Wahl — er
+  // sieht die tool_results, dieser Rueckfall setzt bewusst auf dem
+  // urspruenglichen Kontext auf und wuesste von den Aenderungen nichts.
+  if (toolLoopFailed && !toolsPending && !reply.trim()) {
     try {
       zaehleAufruf(turnLog);
       const fallback = await anthropic.messages.create({
