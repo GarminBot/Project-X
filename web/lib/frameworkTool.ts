@@ -14,7 +14,10 @@ import { frameworkSection, frameworkTableOfContents } from "./frameworkDoc";
 export const FRAMEWORK_TOOL: Anthropic.Tool = {
   name: "consult_framework",
   description:
-    "Schlägt einen Abschnitt des sportwissenschaftlichen Referenzdokuments im Volltext nach — mit allen Tabellen, Schwellenwerten und Zahlen. Nutze das, BEVOR du zu einem dieser Themen etwas Konkretes sagst, statt aus dem Gedächtnis zu antworten: Tapering vor einem Wettkampf, Wiedereinstieg nach Pause/Krankheit/Verletzung, Kohlenhydrat-Zufuhr während langer Belastungen, Ernährung rund um harte Einheiten, Hydration/Elektrolyte, Anzeichen von Übertraining, Energieverfügbarkeit/RED-S, Jahres-/Makroplanung, Priorisierung mehrerer Wettkämpfe, KPI-Tests und Zonenmodell. Die tägliche Belastungssteuerung (Abschnitt 5) steht bereits in deinem Kontext — die musst du nicht nachschlagen.\n\nVerfügbare Abschnitte:\n" +
+    // Die Themenliste stand hier frueher ausgeschrieben — sie steht aber
+    // ohnehin gleich darunter im Inhaltsverzeichnis. Doppelt kostete das rund
+    // 500 Tokens bei jeder Nachricht.
+    "Abschnitt des Referenzdokuments im Volltext nachschlagen (Tabellen, Schwellenwerte, Zahlen). Nutze das, BEVOR du zu einem dieser Themen konkret wirst, statt aus dem Gedaechtnis zu antworten. Abschnitt 5 (taegliche Belastungssteuerung) steht schon in deinem Kontext.\n\nAbschnitte:\n" +
     frameworkTableOfContents(),
   input_schema: {
     type: "object",

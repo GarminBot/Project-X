@@ -212,9 +212,29 @@ export function route(aufgabe: Aufgabe, budget?: BudgetLage): Routing {
     model,
     maxTokens,
     thinking: istHaiku ? haikuThinking(denkBudget) : { type: "adaptive" },
-    // Siehe HAIKU_CACHE_MINIMUM_TOKENS: auf Haiku waere der Prefix mit
-    // Nachladen zu klein zum Cachen.
-    werkzeugeNachladen: istHaiku ? false : true,
+    // ── NACHLADEN: jetzt eine Einstellung statt einer festen Entscheidung ──
+    //
+    // Bisher stand hier hart `istHaiku ? false : true`. Die Doku zum
+    // Tool-Search-Werkzeug ist inzwischen eindeutig und korrigiert zwei
+    // Annahmen aus Session 39/42:
+    //   - Deferred-Werkzeuge werden vom Prefix AUSGESCHLOSSEN, zaehlen also
+    //     nicht als Input-Tokens, solange sie nicht gesucht wurden.
+    //   - Das Prompt-Caching bleibt dabei erhalten ("The prefix is untouched").
+    //   - Haiku 4.5 unterstuetzt beide Such-Varianten.
+    // Was bleibt: die Suche laeuft serverseitig und erzeugt einen zweiten
+    // Sampling-Durchgang im selben Request — in Session 39 an einer echten
+    // Rechnung als zweite Abrechnungszeile beobachtet.
+    //
+    // GEMESSEN am 11.08. fuer EINEN Athleten: die Definitionen kosten rund
+    // 0.10 $/Tag (7 Kaltstarts, dabei voller Schreibpreis). Nachladen wuerde
+    // davon etwa die Haelfte sparen und dafuer bei jedem Werkzeug-Zug einen
+    // zusaetzlichen Durchgang kosten — netto rund 1.50-2 $ im Monat. Sobald
+    // mehrere Tester aktiv sind, bleibt der gemeinsame Kopf ohnehin warm und
+    // Nachladen lohnt sich nicht mehr.
+    //
+    // Default deshalb unveraendert AUS; ueber /admin (werkzeugeNachladen)
+    // bzw. COACH_WERKZEUGE_NACHLADEN einschaltbar, ohne Deploy.
+    werkzeugeNachladen: istHaiku ? process.env.COACH_WERKZEUGE_NACHLADEN === "1" : true,
     batch: false,
     grund: gedrosselt
       ? `Chat: ${model}, gedrosselt (Budget ueber 60 %)`

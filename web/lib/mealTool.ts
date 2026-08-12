@@ -26,32 +26,20 @@ export const MEAL_LOG_TOOL: Anthropic.Tool = {
     properties: {
       operations: {
         type: "array",
-        description: "Eine oder mehrere Änderungen am Ernährungsspeicher.",
         items: {
           type: "object",
           properties: {
             action: { type: "string", enum: ["add", "update", "delete"] },
-            id: { type: "string", description: "Nur bei 'update'/'delete': die id der Mahlzeit aus dem Ernährungs-Block." },
-            dish: { type: "string", description: "Was gegessen wurde, inkl. Menge — z.B. 'Spaghetti Bolognese, 2 Teller'." },
+            id: { type: "string", description: "Bei update/delete: id aus dem Ernaehrungs-Block." },
+            dish: { type: "string", description: "Was gegessen wurde, inkl. Menge, z.B. 'Spaghetti Bolognese, 2 Teller'." },
             zutaten: ZUTATEN_SCHEMA,
-            calories: { type: "integer", description: "Geschätzte Kalorien gesamt (kcal) — Rückfallebene, falls die Nährwertdatenbank nichts findet." },
-            carbs: { type: "integer", description: "Geschätzte Kohlenhydrate gesamt (g)." },
-            protein: { type: "integer", description: "Geschätztes Protein gesamt (g)." },
-            fat: { type: "integer", description: "Geschätztes Fett gesamt (g)." },
-            note: {
-              type: "string",
-              description:
-                "Ein Satz zur Einordnung im Trainingskontext (passt es zur heutigen Belastung?) — erscheint im Speicher.",
-            },
-            assumption: {
-              type: "string",
-              description: "Womit du gerechnet hast, z.B. 'ca. 250 g gekochte Pasta pro Teller'. Macht die Schätzung nachvollziehbar.",
-            },
-            hoursAgo: {
-              type: "number",
-              description:
-                "Nur falls die Mahlzeit erkennbar früher war ('heute Mittag', 'vor zwei Stunden'): wie viele Stunden vor jetzt. Weglassen = gerade eben.",
-            },
+            calories: { type: "integer", description: "Geschaetzt gesamt (kcal) — Rueckfall, falls die Datenbank nichts findet." },
+            carbs: { type: "integer", description: "g gesamt." },
+            protein: { type: "integer", description: "g gesamt." },
+            fat: { type: "integer", description: "g gesamt." },
+            note: { type: "string", description: "Ein Satz Einordnung im Trainingskontext." },
+            assumption: { type: "string", description: "Womit du gerechnet hast, z.B. '250 g Pasta pro Teller'." },
+            hoursAgo: { type: "number", description: "Nur wenn die Mahlzeit frueher war: Stunden vor jetzt." },
           },
           required: ["action"],
           additionalProperties: false,

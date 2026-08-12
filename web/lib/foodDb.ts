@@ -188,19 +188,20 @@ export async function berechneNaehrwerte(zutaten: Zutat[]): Promise<NaehrwertErg
 /** JSON-Schema-Baustein für die Zutatenliste — von meal.ts und mealTool.ts geteilt. */
 export const ZUTATEN_SCHEMA = {
   type: "array",
-  description:
-    "Die einzelnen Bestandteile der Mahlzeit mit geschaetzter Menge. Lieber wenige grosse Posten als viele winzige.",
+  description: "Bestandteile der Mahlzeit. Lieber wenige grosse Posten als viele winzige.",
   items: {
     type: "object",
     properties: {
-      name: { type: "string", description: "Anzeigename auf Deutsch, z.B. 'Spaghetti (gekocht)'." },
+      name: { type: "string", description: "Anzeigename deutsch, z.B. 'Spaghetti (gekocht)'." },
       suchbegriff: {
         type: "string",
-        description:
-          "ENGLISCHER Suchbegriff fuer die USDA-Naehrwertdatenbank, generisch und praezise: 'pasta, cooked', 'chicken breast, roasted', 'olive oil'. Nie deutsch, nie Markennamen.",
+        // Die Betonung auf ENGLISCH bleibt: die USDA-Suche versteht nur
+        // Englisch und liefert auf deutsche Begriffe plausibel aussehenden
+        // Unsinn (gemessen: "Huehnerbrust" -> Coco Oat Creamer).
+        description: "ENGLISCH, generisch, kein Markenname: 'pasta, cooked', 'chicken breast, roasted'.",
       },
-      gramm: { type: "number", description: "Geschaetzte Menge in Gramm (Fluessigkeiten: ml)." },
-      kcalPro100g: { type: "number", description: "Deine eigene Schaetzung pro 100 g — dient als Plausibilitaetspruefung fuer den Datenbank-Treffer." },
+      gramm: { type: "number", description: "Gramm (Fluessigkeit: ml)." },
+      kcalPro100g: { type: "number", description: "Deine Schaetzung pro 100 g — Plausibilitaetspruefung fuer den Datenbank-Treffer." },
       proteinPro100g: { type: "number" },
       carbsPro100g: { type: "number" },
       fatPro100g: { type: "number" },

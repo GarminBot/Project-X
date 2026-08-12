@@ -70,27 +70,24 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
               type: "string",
               enum: ["am", "pm"],
               description:
-                "Nur fuer zwei Einheiten am selben Tag (Abschnitt 8.4): am = morgens, pm = abends. Ohne Angabe gilt der Tag als EINE Einheit — das ist der Normalfall, lass es dann weg. Regeln fuer AM/PM: mind. 6-8 h Abstand, die haertere Einheit (Schwelle/HIT) gehoert ZUERST am Tag, Standard ist Ausdauer morgens und Kraft/Athletik abends. Fuer Einsteiger nicht verwenden.",
+                "Nur bei ZWEI Einheiten am selben Tag (8.4). Ohne Angabe = eine Einheit, der Normalfall. Regeln: 6-8 h Abstand, die haertere zuerst, Ausdauer morgens und Kraft abends. Nicht fuer Einsteiger.",
             },
-            day: { type: "string", description: "Mo/Di/Mi/Do/Fr/Sa/So, nur bei set." },
+            day: { type: "string", description: "Mo-So, nur bei set." },
             title: { type: "string", description: "Kurztitel, nur bei set." },
-            detail: { type: "string", description: "Umfang und Intensität, nur bei set." },
+            detail: { type: "string", description: "Umfang und Intensitaet, nur bei set." },
             outcome: {
               type: "string",
               enum: ["erledigt", "ausgefallen", "teilweise", "offen"],
-              description: "Nur bei mark. offen = Bewertung zurücknehmen.",
+              description: "Nur bei mark. offen = zuruecknehmen.",
             },
-            outcomeNote: {
-              type: "string",
-              description: "Nur bei mark: kurz, warum.",
-            },
+            outcomeNote: { type: "string", description: "Nur bei mark: kurz, warum." },
             watchEligible: WATCH_ELIGIBLE_SCHEMA,
             watchSport: WATCH_SPORT_SCHEMA,
             sessionTyp: {
               type: "string",
               enum: SESSION_TYPEN,
               description:
-                "Nur bei set. Trainingstyp: z1z2 (locker), schwelle, hit, kraft, wettkampf, ruhe, fix (fester externer Termin). Steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen wird. Ohne Angabe wird er aus dem Titel geraten.",
+                "Nur bei set. Steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen wird. Ohne Angabe aus dem Titel geraten.",
             },
           },
           required: ["action", "date"],

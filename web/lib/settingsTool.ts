@@ -23,43 +23,55 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
   name: "update_athlete_settings",
   description:
     "Einstellungen aendern: Sportart, Level, Saisonziel, Wohnort, Wochenziel, Rahmenbedingungen, Vorlieben, Anweisungen, Morgen-Briefing, Uhr-Auto-Push.",
+  // ── SCHEMA BEWUSST KNAPP ─────────────────────────────────────────────────
+  //
+  // Dieses Werkzeug war mit 1'571 Tokens das mit Abstand groesste von 13 und
+  // machte allein rund ein Viertel aller Werkzeug-Definitionen aus. Die
+  // Definitionen gehen bei JEDER Nachricht mit; auf einem kalten Cache werden
+  // sie zum doppelten Preis geschrieben.
+  //
+  // Beschreibungen stehen deshalb nur noch dort, wo der Feldname die Regel
+  // NICHT schon traegt — also bei Einheiten (Stunden statt Kilometer),
+  // Sonderwerten (0 = offen), Vorsichtsregeln (erst bestaetigen) und
+  // Ersetzungssemantik. Selbsterklaerende Felder (goal, city, constraints,
+  // preferences) brauchen keine.
   input_schema: {
     type: "object",
     properties: {
-      sport: { type: "string", enum: SPORT_IDS, description: "Neue Sportart, nur falls sich das ändert — vorher im Chat bestätigen." },
-      level: { type: "string", enum: LEVEL_IDS, description: "Neues Level, nur falls sich das ändert — vorher im Chat bestätigen." },
-      goal: { type: "string", description: "Neues Saisonziel (Freitext), nur falls sich das ändert." },
-      city: { type: "string", description: "Neuer Wohnort für die Wetter-Einschätzung, nur falls sich das ändert." },
-      timezone: { type: "string", description: "IANA-Zeitzone des Athleten (z.B. Europe/Zurich, America/New_York) — setzen, wenn er sagt, dass er verreist ist oder die Uhrzeiten nicht stimmen." },
-      birthYear: { type: "integer", description: "Geburtsjahr (vierstellig). Wird für den Grundumsatz gebraucht (6.5) — ohne Alter, Grösse und Gewicht lässt sich kein Kalorienbedarf berechnen." },
-      heightCm: { type: "integer", description: "Körpergrösse in cm. Wie birthYear: Pflichtangabe für den Grundumsatz." },
-      sex: { type: "string", enum: ["m", "w"], description: "Nur für die Mifflin-Formel (die Konstante unterscheidet sich um 166 kcal). Ohne Angabe wird mit dem Mittel beider Varianten gerechnet — nie annehmen, immer nachfragen." },
-      weeklyGoalHours: { type: "number", description: "Wochenbudget in STUNDEN. 0 = bewusst offen lassen, dann bestimmt der Coach das Volumen selbst." },
-      secondarySports: { type: "array", items: { type: "string", enum: SPORT_IDS }, description: "Hybrid-Training: weitere Sportarten NEBEN der Hauptsportart (z.B. Laufen + Rad). Leeres Array = kein Hybrid." },
-      introCompleted: { type: "boolean", description: "NUR am Ende der Kennenlernphase auf true setzen, wenn Sportart/Level, Ziel und Wochenstunden geklärt sind — schaltet Dashboard und Trainingsplan frei." },
-      constraints: { type: "string", description: "Neue Rahmenbedingungen (Freitext, z.B. verfügbare Tage/Zeiten), nur falls sich das ändert." },
-      preferences: { type: "string", description: "Neue Vorlieben (Freitext), nur falls sich das ändert." },
+      sport: { type: "string", enum: SPORT_IDS, description: "Erst im Chat bestaetigen lassen." },
+      level: { type: "string", enum: LEVEL_IDS, description: "Erst im Chat bestaetigen lassen." },
+      goal: { type: "string", description: "Saisonziel." },
+      city: { type: "string", description: "Wohnort (fuer das Wetter)." },
+      timezone: { type: "string", description: "IANA-Zone, z.B. Europe/Zurich. Setzen, wenn er verreist ist oder Uhrzeiten nicht stimmen." },
+      birthYear: { type: "integer", description: "Vierstellig. Zusammen mit heightCm/sex Pflicht fuer den Kalorienbedarf (6.5)." },
+      heightCm: { type: "integer" },
+      sex: { type: "string", enum: ["m", "w"], description: "Nie annehmen, immer fragen." },
+      weeklyGoalHours: { type: "number", description: "Wochenbudget in STUNDEN. 0 = offen, der Coach bestimmt." },
+      secondarySports: { type: "array", items: { type: "string", enum: SPORT_IDS }, description: "Hybrid: weitere Sportarten neben der Hauptsportart. Leer = kein Hybrid." },
+      introCompleted: { type: "boolean", description: "Nur am Ende der Kennenlernphase, wenn Sport/Level, Ziel und Stunden geklaert sind — schaltet Dashboard und Plan frei." },
+      constraints: { type: "string", description: "Rahmenbedingungen, z.B. verfuegbare Tage." },
+      preferences: { type: "string" },
       methodologyPreference: {
         type: "string",
         description:
-          "Die dauerhaften 'Anweisungen an den Coach' (wie eine Projekt-Anweisung): Methodik, feste Termine, gewünschter Kommunikationsstil. Setzen, wenn der Athlet sagt, wie er künftig betreut werden will ('schreib mir kürzer', 'ich will immer sonntags den langen Lauf'). Ersetzt den bisherigen Text vollständig — vorhandene Anweisungen also mit übernehmen, statt sie zu überschreiben.",
+          "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen.",
       },
       trainingSkeleton: {
         type: "array",
         description:
-          "R-35 — dauerhaftes Wochenskelett: welcher Wochentag welche ROLLE traegt. Setzen, sobald der Athlet eine feste Struktur nennt ('Di/Do: Lauf morgens, Athletik abends', 'Sa ist immer der lange Lauf', 'Mo ist frei'). Gilt dauerhaft fuer JEDE Wochenplanung, bis er es aendert. Nur die genannten Tage angeben — die uebrigen bleiben unveraendert.",
+          "R-35 Wochenskelett: welcher Wochentag welche ROLLE traegt. Setzen, sobald er eine feste Struktur nennt. Gilt dauerhaft fuer jede Wochenplanung. Nur genannte Tage angeben.",
         items: {
           type: "object",
           properties: {
             tag: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
-            slot: { type: "string", enum: ["am", "pm"], description: "NUR wenn an diesem Tag zwei Einheiten stehen." },
+            slot: { type: "string", enum: ["am", "pm"], description: "Nur bei zwei Einheiten am Tag." },
             rolle: {
               type: "string",
               enum: ["schluessel", "grundlage", "athletik", "ruhe", "fix"],
               description:
-                "schluessel = die harte Einheit (welche Intensitaet, entscheidet die Zykluswoche — NICHT hier festlegen), grundlage = locker, athletik = Kraft, ruhe = fester freier Tag, fix = externer Termin (Verein/Match), nicht verschiebbar.",
+                "schluessel = harte Einheit (Intensitaet bestimmt die Zykluswoche, NICHT hier), grundlage = locker, athletik = Kraft, ruhe = fester freier Tag, fix = externer Termin.",
             },
-            sport: { type: "string", description: "Nur bei Hybrid-Athleten: welche Sportart in diesem Slot." },
+            sport: { type: "string", description: "Nur bei Hybrid." },
             hinweis: { type: "string", description: "Kurz, z.B. 'Vereinstraining 19:30'." },
           },
           required: ["tag", "rolle"],
@@ -68,33 +80,23 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       },
       trainingSkeletonEntfernen: {
         type: "array",
-        description: "Wochentage, die aus dem Skelett wieder verschwinden sollen (z.B. ['Do']).",
+        description: "Wochentage, die aus dem Skelett verschwinden.",
         items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
       },
-      trainingSkeletonAufheben: {
-        type: "boolean",
-        description: "true = das gesamte Skelett aufheben, der Coach plant die Struktur wieder frei.",
-      },
-      morningBriefingEnabled: { type: "boolean", description: "Proaktives Morgen-Briefing per Telegram/WhatsApp an/aus." },
-      morningBriefingTime: { type: "string", description: "Frühester Versandzeitpunkt fürs Morgen-Briefing, Format HH:MM." },
-      garminAutoPush: {
-        type: "boolean",
-        description: "Watch-eligible Einheiten nach jeder Plan-Regenerierung automatisch auf die Garmin-Uhr pushen (statt auf manuelle Freigabe auf /plan zu warten).",
-      },
-      indexFingerCm: {
-        type: "number",
-        description:
-          "Länge des Zeigefingers in cm — dient als Referenzmass, um Portionsgrössen auf Essensfotos einzuschätzen. Setzen, sobald der Athlet die Zahl nennt.",
-      },
+      trainingSkeletonAufheben: { type: "boolean", description: "Skelett ganz aufheben." },
+      morningBriefingEnabled: { type: "boolean" },
+      morningBriefingTime: { type: "string", description: "Fruehester Versand, HH:MM." },
+      garminAutoPush: { type: "boolean", description: "Neue Einheiten automatisch auf die Uhr, ohne Freigabe auf /plan." },
+      indexFingerCm: { type: "number", description: "Zeigefingerlaenge — Referenzmass fuer Portionen auf Essensfotos." },
       sourcePriority: {
         type: "array",
         items: { type: "string", enum: DEFAULT_SOURCE_PRIORITY },
         description:
-          "Reihenfolge der Datenquellen, wichtigste zuerst. Liefern zwei Geräte dasselbe, gewinnt das vordere; fehlt dort ein einzelner Wert, ergänzt ihn das nächste. Setzen, wenn der Athlet sagt, welchem Gerät er mehr traut ('nimm lieber die Polar-Werte'). Nicht genannte Quellen rutschen ans Ende — am besten die ganze Wunschliste angeben.",
+          "Datenquellen, wichtigste zuerst. Bei gleichem Wert gewinnt die vordere; fehlt dort einer, ergaenzt die naechste. Am besten die ganze Wunschliste angeben.",
       },
       reasoning: {
         type: "string",
-        description: "Was der Athlet gesagt hat und was sich ändert — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert und bei Überlänge gekürzt.",
+        description: "Was er gesagt hat und was sich aendert, 1-2 Saetze. Wird als Gedaechtnis-Eintrag gespeichert.",
       },
     },
     required: ["reasoning"],

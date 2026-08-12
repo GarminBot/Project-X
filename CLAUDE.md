@@ -1229,3 +1229,25 @@ AI-Trainingsbegleiter für Ausdauer- und Fitness-Sportarten (Arbeitstitel "AI-Co
 - **Ehrlich zur Methode:** die Cache-Wirkung ist modelliert, nicht gemessen — ich rechne einen Aufruf als Treffer, wenn der vorherige weniger als eine Stunde zurückliegt. Die Token-Zahlen selbst sind echt. Belegen lässt sich das erst an der nächsten echten Rechnung: `cache_read_input_tokens` muss ab dem zweiten Zug eines Gesprächs deutlich über 0 liegen, und auf /admin ist die Trefferquote sichtbar.
 
 - **Der grösste verbleibende Hebel, gemessen aber NICHT gebaut:** die Werkzeug-Definitionen sind **6'948 Tokens** und damit mehr als System-Prompt (2'758) und Athletenkontext (3'172) zusammen — 55 % des gecachten Kopfes. Bei sieben Kaltstarts am Tag wird das jedes Mal voll geschrieben. `defer_loading` würde das lösen, ist auf Haiku aber bewusst aus (Tool-Search läuft serverseitig und wird als ZWEITE Inferenz abgerechnet, siehe Session 42) — bei mehreren aktiven Testern bleibt der Kopf ohnehin warm, dann erledigt sich das Problem von selbst. Die Alternative wäre, die 13 Schemas zu kürzen; das ist Fleissarbeit mit begrenztem Ertrag und deshalb bewusst nicht in dieser Runde.
+
+**Fortsetzung (2026-08-12) — Werkzeug-Definitionen gekürzt, und die Nachlade-Frage endlich an der Doku geklärt:**
+- **Gefragt:** die 13 Schemas kürzen — und: "ist es nicht möglich, alle Werkzeuge im Backend abzuspeichern und dem Bot einfach zu sagen, wo er sie finden kann, damit man nicht alle mitschicken muss? dann schickt man eigentlich nie Werkzeug-Definitionen mit?"
+- **Die Antwort ist ja, das gibt es — und es heisst Tool Search mit `defer_loading`.** Die Doku (platform.claude.com, Tool search tool) korrigiert dabei zwei Annahmen, die seit Session 39/42 im Code standen:
+  - **Deferred-Werkzeuge werden vom Prompt-Prefix AUSGESCHLOSSEN.** Wörtlich: *"the API excludes deferred tools from the system-prompt prefix"* — sie zählen also NICHT als Input-Tokens, solange das Modell sie nicht gesucht hat. Man schickt sie zwar weiterhin im Request-Body mit (die API braucht sie serverseitig zum Expandieren), aber bezahlt wird nur, was tatsächlich in den Kontext wandert. Genau das, was gemeint war.
+  - **Das Prompt-Caching bleibt dabei erhalten** (*"The prefix is untouched, so prompt caching is preserved"*), und **Haiku 4.5 unterstützt beide Such-Varianten**.
+  - **"Nie Definitionen mitschicken" geht trotzdem nicht:** mindestens ein Werkzeug muss nicht-deferred sein (die API antwortet sonst mit 400), und Anthropic empfiehlt ausdrücklich, die 3-5 häufigsten geladen zu lassen. Ausserdem läuft die Suche serverseitig und erzeugt einen zweiten Sampling-Durchgang im selben Request — in Session 39 an einer echten Rechnung als zweite Abrechnungszeile beobachtet.
+- **Damit ist das Nachladen jetzt eine Einstellung statt einer festen Entscheidung** (`COACH_WERKZEUGE_NACHLADEN=1`, Default weiterhin aus). **Gemessen für EINEN Athleten:** die Definitionen kosten rund 0.10 $/Tag, weil sie bei sieben Kaltstarts zum doppelten Schreibpreis in den Prefix gehen. Nachladen spart davon etwa die Hälfte und kostet dafür bei jedem Werkzeug-Zug einen zusätzlichen Durchgang — netto rund 1.50-2 $ im Monat. **Sobald mehrere Tester aktiv sind, bleibt der gemeinsame Kopf ohnehin warm, und Nachladen lohnt sich dann gar nicht mehr.** Deshalb bleibt der Default aus.
+- **Die Schemas trotzdem gekürzt, wie verlangt: 6'846 → 5'582 Tokens (−18 %).** Die grössten Posten:
+
+  | Werkzeug | vorher | nachher |
+  |---|---|---|
+  | update_athlete_settings | 1'571 | 1'064 |
+  | log_meal | 728 | 577 |
+  | edit_planned_workouts | 673 | 591 |
+  | get_live_garmin_data | 644 | 509 |
+  | consult_framework | 559 | 441 |
+  | manage_races | 515 | 382 |
+
+  Leitregel: eine Beschreibung steht nur noch dort, wo der Feldname die Regel NICHT schon trägt — also bei Einheiten (Stunden statt Kilometer), Sonderwerten (0 = offen), Vorsichtsregeln (erst bestätigen lassen) und Ersetzungssemantik (methodologyPreference ersetzt vollständig). Selbsterklärende Felder wie `goal`, `city`, `preferences`, `avgHr` haben keine mehr. Bei `consult_framework` stand die Themenliste ausgeschrieben in der Beschreibung, obwohl das Inhaltsverzeichnis direkt darunter folgt — reine Dopplung.
+- **Verifiziert, dass nur Text wegfiel:** ein Vergleichslauf über den Feldbaum aller 13 Werkzeuge vor und nach der Kürzung (inklusive aller enum-Längen) ergibt **keinen einzigen Unterschied** — kein Feld, kein enum-Wert, keine required-Angabe hat sich geändert. Typecheck, Lint (0 Fehler) und Build sauber.
+- **Ehrliche Einordnung der Grösse:** −1'264 Tokens sparen bei sieben Kaltstarts am Tag rund 0.02 $ — etwa 0.60 $ im Monat. Das ist der kleinste der heutigen Hebel; die grossen waren der weggeworfene Kontext-Cache und die doppelte Plan-Erstellung. Der Nebeneffekt ist aber real und nicht nur monetär: Anthropic nennt als Faustregel, dass die Treffsicherheit bei der Werkzeug-Auswahl ab 30-50 Werkzeugen leidet, und kürzere, präzisere Beschreibungen helfen genau dort — bei einem Modell, das in diesem Projekt schon mehrfach Werkzeuge nicht aufgerufen hat.

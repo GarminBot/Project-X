@@ -61,8 +61,11 @@ export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
           "profile_settings",
           "all",
         ],
+        // Nur die Kategorien erklaeren, deren Name es NICHT schon sagt. Der
+        // Rest (sleep, hrv, stress, records, ...) ist selbsterklaerend, und
+        // jede Zeile hier geht bei jeder Nachricht mit.
         description:
-          "training_status: Garmins Urteil, VO2max, akute Last. readiness: Readiness mit Begruendung und Erholungszeit. race_predictions: 5k/10k/HM/Marathon. thresholds: Laktatschwelle und FTP. records: Bestleistungen. all: alles davon. sleep: Dauer, Phasen, Schlafscore, Atmung, SpO2. hrv/resting_heart_rate/stress/body_battery: Tageswert. activity_zones: Minuten je Pulszone einer Einheit. activity_splits: Runden mit Distanz, Zeit, Pace, Puls — Intervall-Soll-Ist. activity_stream: Verlauf innerhalb einer Einheit, verdichtet. activity_extra: Runden nach Typ und benutzte Ausruestung. recent_activities: letzte Einheiten. day_detail: Puls-Tagesverlauf, Body-Battery- und Tagesereignisse. progress: Garmins Fortschritt ueber einen Zeitraum. history: aeltere Einheiten, blaetternd (neueste zuerst; mit start zurueck bis vor das 90-Tage-Sync-Fenster). nutrition_log: in Garmin geloggtes Essen/Trinken. blood_pressure: Blutdruck. garmin_plan: Garmins eigene Workouts und Plaene. profile_settings: Alter, Groesse, Zonen, Einheiten.",
+          "training_status: Garmins Urteil, VO2max, akute Last. all: Status, Readiness, Prognosen, Schwellen und Rekorde zusammen. activity_zones: Minuten je Pulszone. activity_splits: Runden mit Pace und Puls — Intervall-Soll-Ist. activity_stream: verdichteter Verlauf innerhalb einer Einheit. activity_extra: Runden nach Typ und benutzte Ausruestung. day_detail: Puls-Tagesverlauf und Tagesereignisse. history: aeltere Einheiten, blaetternd — reicht hinter das 90-Tage-Sync-Fenster zurueck. garmin_plan: Garmins eigene Workouts und Plaene.",
       },
       date: { type: "string", description: "YYYY-MM-DD, nur Tageswert-Kategorien. Default heute." },
       days: { type: "number", description: "Zeitraum: recent_activities (3, max 14), progress/blood_pressure (28). Bei resting_heart_rate den Verlauf statt eines Tageswerts." },

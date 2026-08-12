@@ -59,17 +59,14 @@ export const SCHEDULE_TOOL: Anthropic.Tool = {
       zeitpunkt: {
         type: "string",
         description:
-          "Nur bei 'plan'. ORTSZEIT des Athleten als 'YYYY-MM-DDTHH:MM' (z.B. 2026-08-15T17:00). Rechne relative Angaben ('morgen um 7', 'in zwei Stunden') selbst in dieses Format um — die aktuelle Ortszeit steht im Kontext unter '## Heute'.",
+          "Bei plan: ORTSZEIT als YYYY-MM-DDTHH:MM. Relative Angaben ('morgen um 7') selbst umrechnen — die Ortszeit steht unter '## Heute'.",
       },
       text: {
         type: "string",
         description:
-          "Nur bei 'plan'. Die fertige Nachricht, wie sie ankommen soll — sie wird beim Senden NICHT neu geschrieben. Deshalb: keine Behauptungen ueber Dinge, die sich bis dahin aendern koennen (Plan, Messwerte), sondern eine Frage oder eine feste Erinnerung. Kein Markdown.",
+          "Bei plan: die fertige Nachricht. Sie wird beim Senden NICHT neu geschrieben — also keine Behauptungen ueber Dinge, die sich bis dahin aendern (Plan, Messwerte), sondern eine Frage oder Erinnerung. Kein Markdown.",
       },
-      anlass: {
-        type: "string",
-        description: "Nur bei 'plan'. Zwei bis vier Woerter, wofuer die Nachricht ist ('Dehnen erinnern', 'RPE nachfragen').",
-      },
+      anlass: { type: "string", description: "Bei plan: 2-4 Woerter, wofuer sie ist." },
       nachtsErlaubt: {
         type: "boolean",
         description:

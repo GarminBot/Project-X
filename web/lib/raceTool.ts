@@ -41,27 +41,23 @@ export const RACE_TOOL: Anthropic.Tool = {
     type: "object",
     properties: {
       action: { type: "string", enum: ["add", "update", "delete"] },
-      id: { type: "string", description: "Nur bei update/delete: die id aus dem Saisonkalender im Kontext." },
-      name: { type: "string", description: "Name des Wettkampfs, z.B. 'Zürich Marathon'." },
-      date: { type: "string", description: "Datum im Format YYYY-MM-DD." },
-      priority: { type: "string", enum: ["A", "B", "C"], description: "A = Saisonhöhepunkt, B = wichtig, C = Trainingswettkampf." },
-      sport: { type: "string", enum: SPORTS.map((s) => s.id), description: "Sportart des Wettkampfs. Ohne Angabe die Hauptsportart des Athleten." },
-      note: { type: "string", description: "Optional: Distanz, Zielzeit, Ort oder sonstiger Hinweis." },
+      id: { type: "string", description: "Bei update/delete: id aus dem Saisonkalender." },
+      name: { type: "string" },
+      date: { type: "string", description: "YYYY-MM-DD." },
+      priority: { type: "string", enum: ["A", "B", "C"], description: "A = Saisonhoehepunkt, B = wichtig, C = Trainingswettkampf." },
+      sport: { type: "string", enum: SPORTS.map((s) => s.id), description: "Ohne Angabe die Hauptsportart." },
+      note: { type: "string", description: "Distanz, Zielzeit, Ort." },
       kind: {
         type: "string",
         enum: ["wettkampf", "trainingslager"],
-        description:
-          "Ohne Angabe Wettkampf. 'trainingslager' fuer eine Trainingswoche/-reise: dort steigt das Volumen temporaer um 30-50 Prozent statt zu tapern, danach folgt eine Abklingwoche. Braucht endDate.",
+        description: "Default wettkampf. trainingslager = Volumen steigt 30-50 %, danach Abklingwoche. Braucht endDate.",
       },
-      endDate: { type: "string", description: "Nur beim Trainingslager: letzter Tag, YYYY-MM-DD." },
+      endDate: { type: "string", description: "Nur Trainingslager: letzter Tag." },
       vorbereitung: {
         type: "string",
         enum: ["hoehe", "hitze_kurz", "hitze_lang", ""],
         description:
-          "Nur setzen, wenn der Athlet ausdruecklich einen Hoehen- oder Hitzeblock zur Vorbereitung auf DIESEN Wettkampf plant (16.3). " +
-          "'hoehe' = Hoehenlager 1600-2500 m. 'hitze_kurz' = Hitzeakklimatisierung 2-3 Wochen vor Abreise. " +
-          "'hitze_lang' = Akklimatisierung 4-6 Wochen vorher. Leerstring entfernt den Block. " +
-          "Nur fuer ambitionierte Amateure und Elite — fuer Einsteiger laut Dokument ohne Mehrwert.",
+          "Nur wenn er ausdruecklich einen Hoehen-/Hitzeblock fuer DIESEN Wettkampf plant (16.3). hitze_kurz = 2-3 Wochen vorher, hitze_lang = 4-6. Leerstring entfernt ihn. Nicht fuer Einsteiger.",
       },
     },
     required: ["action"],
