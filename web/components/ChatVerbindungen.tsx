@@ -10,10 +10,15 @@
 // lib/oauthReturn.ts wieder hier im Chat. Das geht vollstaendig aus der Karte.
 //
 // Garmin, Apple Health und iCloud brauchen ein Passwort, ein Geraete-Token
-// oder eine Anleitung. Die springen bewusst nach /verbindungen und kommen
-// danach zurueck: ein Passwortfeld in einer Chat-Blase ist genau die Stelle,
-// an der ein Tester zu Recht misstrauisch wird — und der zweite Schritt bei
-// Garmin (2FA-Code) braucht ohnehin einen eigenen Zustand.
+// oder eine Anleitung. Die springen bewusst nach /verbindungen: ein
+// Passwortfeld in einer Chat-Blase ist genau die Stelle, an der ein Tester zu
+// Recht misstrauisch wird — und der zweite Schritt bei Garmin (2FA-Code)
+// braucht ohnehin einen eigenen Zustand.
+//
+// Der Rueckweg dorthin ist echt: /verbindungen liest ?zurueck, zeigt oben
+// einen "Zurueck zum Coach"-Knopf und springt zur markierten Karte (?fokus).
+// Bei Garmin traegt das Formular den Rueckweg durch beide Schritte, sodass
+// ein erfolgreicher Login direkt im Gespraech landet.
 //
 // Telegram und WhatsApp laufen ueber einen Verknuepfungs-Code, den der Server
 // erzeugt. Der Code kommt als Suchparameter zurueck und wird hier angezeigt.

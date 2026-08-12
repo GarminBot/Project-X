@@ -25,6 +25,7 @@ import {
   getActivities,
   getAthleteProfile,
   getHealthMetrics,
+  getLatestWeight,
   getLatestGarminSnapshot,
   getMealsForRange,
   getMemoryEntries,
@@ -225,16 +226,33 @@ const SYSTEM =
 export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | TdeeNichtBerechenbar> {
   const heute = todayIsoZurich();
   const profile = await getAthleteProfile(userId);
-  const [healthDays, snapRow, activities] = await Promise.all([
+  const [healthDays, snapRow, activities, letztesGewicht] = await Promise.all([
     getHealthMetrics(userId, 30),
     getLatestGarminSnapshot(userId),
     getActivities(userId, 40),
+    getLatestWeight(userId),
   ]);
   const { plan } = await getExtendedPlan(userId, profile);
 
   // Gewicht: der jüngste vorhandene Wert, nicht zwingend der von heute — eine
   // Waage wird nicht täglich benutzt, und das Gewicht ändert sich langsam.
-  const gewicht = healthDays.find((h) => h.weightKg != null)?.weightKg ?? null;
+  //
+  // OHNE JEDE GRENZE als Rückfall, wenn der Aufruf oben keinen liefert.
+  //
+  // getHealthMetrics(…, 30) ist eine ZEILEN-Grenze, keine Datumsgrenze: es
+  // kommen die 30 neuesten Zeilen je Quelle. Bei einem Athleten mit Uhr gibt
+  // es für jeden Tag eine Zeile (Schlaf, Puls) — ein bei der Registrierung
+  // erfasstes Gewicht rutscht damit nach 30 Tagen aus dem Ergebnis, und er
+  // stand wieder bei "Bedarf nicht berechenbar", obwohl er den Wert angegeben
+  // hatte. Am echten Fall nachgestellt: 60 Tage Garmin-Daten plus ein 90 Tage
+  // altes Gewicht -> im 30er-Aufruf nicht enthalten.
+  //
+  // Ein Monate altes Gewicht ist für den Grundumsatz deutlich besser als gar
+  // keines (Mifflin reagiert schwach darauf), und wie alt es ist, steht in
+  // den Annahmen.
+  const gewicht = healthDays.find((h) => h.weightKg != null)?.weightKg ?? letztesGewicht?.weightKg ?? null;
+  const gewichtAlter =
+    healthDays.some((h) => h.weightKg != null) ? 0 : (letztesGewicht?.tageAlt ?? 0);
   const snap = (snapRow?.payload ?? null) as { steps?: number | null; date?: string } | null;
   // Schritte nur vom HEUTIGEN Tag — ein gestriger Zähler würde eine
   // Alltagsaktivität behaupten, die heute so nicht stattgefunden hat.
@@ -279,6 +297,13 @@ export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | Tdee
   if (ergebnis.kcal != null && ohneDauer.length > 0) {
     ergebnis.annahmen.push(
       `Ohne Dauerangabe im Plan und daher nicht eingerechnet: ${ohneDauer.join(", ")} — der Bedarf ist dadurch eher zu niedrig`,
+    );
+  }
+  // Ein altes Gewicht ist besser als keines, darf aber nicht als aktueller
+  // Messwert durchgehen. Ab etwa zwei Monaten lohnt eine Nachfrage.
+  if (ergebnis.kcal != null && gewichtAlter > 30) {
+    ergebnis.annahmen.push(
+      `Gewicht ist ${gewichtAlter} Tage alt (${letztesGewicht?.date}) — bei grösserer Veränderung stimmt der Grundumsatz nicht mehr`,
     );
   }
   return ergebnis;

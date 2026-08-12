@@ -1,3 +1,4 @@
+import Link from "next/link";
 import AppleHealthConnect from "@/components/AppleHealthConnect";
 import CalendarAccessPanel, { type KalenderAnzeige } from "@/components/CalendarAccessPanel";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
@@ -31,6 +32,8 @@ import {
   type ConnectionProvider,
 } from "@/lib/repo";
 import { DEFAULT_SOURCE_PRIORITY } from "@/lib/sourcePriority";
+import ScrollZuAnbieter from "@/components/ScrollZuAnbieter";
+import { istErlaubterRueckweg } from "@/lib/oauthReturn";
 
 // Welcher Quellenname zu welcher Verbindung gehört — dieselbe Zuordnung wie
 // SOURCE_BY_PROVIDER in lib/actions.ts, hier nur fürs Anzeigen. Telegram und
@@ -274,10 +277,15 @@ function syncSpur(meta: Record<string, unknown> | null) {
 export default async function VerbindungenPage({
   searchParams,
 }: {
-  searchParams: Promise<{ linked?: string; code?: string; error?: string; connected?: string; garminMfa?: string }>;
+  searchParams: Promise<{ linked?: string; code?: string; error?: string; connected?: string; garminMfa?: string; zurueck?: string; fokus?: string }>;
 }) {
   const user = await requireExistingUser();
-  const { linked, code, error, connected } = await searchParams;
+  const { linked, code, error, connected, zurueck, fokus } = await searchParams;
+  // Aus dem Chat hierher gesprungen? Dann fuehrt ein sichtbarer Weg zurueck,
+  // und die betroffene Karte wird hervorgehoben. Ohne das landet ein Tester
+  // mitten im Kennenlernen auf einer langen Einstellungsseite und findet
+  // nicht zurueck ins Gespraech.
+  const rueckweg = istErlaubterRueckweg(zurueck) ? zurueck : null;
   const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources] = await Promise.all([
     getConnections(user.sub),
     getGarminAutoPush(user.sub),
@@ -312,6 +320,25 @@ export default async function VerbindungenPage({
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
+      {/* Aus dem Chat hierher gesprungen: ein sichtbarer Weg zurück. Ohne den
+          landet ein Tester mitten im Kennenlernen auf einer langen
+          Einstellungsseite und findet nicht ins Gespräch zurück — genau das
+          Auseinanderreissen, das der Rückweg bei den OAuth-Anbietern
+          verhindert. */}
+      {rueckweg && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-brand/40 bg-brand/5 px-4 py-3">
+          <p className="text-sm text-zinc-700 dark:text-zinc-300">
+            Du kamst aus dem Gespräch mit deinem Coach. Richte hier ein, was du brauchst — danach geht es dort weiter.
+          </p>
+          <Link
+            href={rueckweg}
+            className="shrink-0 rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+          >
+            Zurück zum Coach
+          </Link>
+        </div>
+      )}
+      {fokus && <ScrollZuAnbieter id={`anbieter-${fokus}`} />}
       <header>
         <h1 className="font-[family-name:var(--font-display)] text-xl font-medium">Deine Verbindungen</h1>
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
@@ -419,7 +446,13 @@ export default async function VerbindungenPage({
           const metaLabel = meta && typeof meta.name === "string" ? meta.name : undefined;
 
           return (
-            <li key={p.id} className="flex flex-col gap-3 rounded-2xl border border-surface-border bg-surface p-4">
+            <li
+              key={p.id}
+              id={`anbieter-${p.id}`}
+              className={`flex flex-col gap-3 rounded-2xl border bg-surface p-4 ${
+                fokus === p.id ? "border-brand ring-2 ring-brand/40" : "border-surface-border"
+              }`}
+            >
             <div className="flex items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -616,6 +649,7 @@ export default async function VerbindungenPage({
                   auf garmin.com nachsehen und hier eingeben. Gültig für ca. 10 Minuten.
                 </p>
                 <form action={confirmGarminMfaAction} className="flex flex-wrap items-end gap-2">
+                  {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
                   <div className="flex-1 min-w-[140px]">
                     <label className="mb-1 block text-xs text-zinc-500" htmlFor="garminMfaCode">
                       Code
@@ -648,6 +682,10 @@ export default async function VerbindungenPage({
 
             {p.kind === "garmin-credentials" && !connection && !garminMfaPending && (
               <form action={connectGarminAction} className="flex flex-wrap items-end gap-2">
+                {/* Der Rückweg muss den zweistufigen Garmin-Login (Passwort,
+                    dann ggf. 2FA-Code) überleben — deshalb als verstecktes
+                    Feld statt nur im Seiten-Parameter. */}
+                {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
                 <div className="flex-1 min-w-[180px]">
                   <label className="mb-1 block text-xs text-zinc-500" htmlFor="garminEmail">
                     Garmin-Benutzername/E-Mail

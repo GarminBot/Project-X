@@ -1036,6 +1036,37 @@ export type HealthTag = MergeHealthTag<typeof healthMetrics.$inferSelect>;
  *                statt, manuelle Werte ergänzen aber weiterhin.
  * @param order   Die Reihenfolge des Athleten, falls der Aufrufer sie schon hat.
  */
+/**
+ * Das juengste bekannte Koerpergewicht — OHNE Zeitfenster.
+ *
+ * Der Tagesbedarf (lib/tdee.ts) braucht zwingend ein Gewicht und rechnet ohne
+ * eines gar nicht. Gesucht wurde es bisher nur in den letzten 30 Tagen: wer
+ * keine Waage hat und kein Geraet, das Gewicht liefert, stand danach wieder
+ * bei "nicht berechenbar" — obwohl er den Wert bei der Registrierung
+ * angegeben hatte. Genau das untergraebt den Grund, aus dem Schritt 2 der
+ * Registrierung ueberhaupt existiert.
+ *
+ * Das Alter kommt mit zurueck, damit der Aufrufer ehrlich sagen kann, worauf
+ * die Rechnung beruht, statt einen halbjahresalten Wert als aktuell
+ * auszugeben.
+ */
+export async function getLatestWeight(
+  userId: string,
+): Promise<{ weightKg: number; date: string; tageAlt: number } | null> {
+  const [row] = await db
+    .select({ weightKg: healthMetrics.weightKg, date: healthMetrics.date })
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), isNotNull(healthMetrics.weightKg)))
+    .orderBy(desc(healthMetrics.date))
+    .limit(1);
+  if (!row?.weightKg) return null;
+  const tageAlt = Math.max(
+    0,
+    Math.round((Date.parse(`${todayIsoZurich()}T00:00:00Z`) - Date.parse(`${row.date}T00:00:00Z`)) / 86_400_000),
+  );
+  return { weightKg: row.weightKg, date: row.date, tageAlt };
+}
+
 export async function getHealthMetrics(
   userId: string,
   days = 7,

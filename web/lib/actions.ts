@@ -254,26 +254,45 @@ export async function syncGarminAction() {
 // Sync oder einen manuellen "Jetzt synchronisieren"-Klick. Ein sofortiger
 // Sync direkt im Login-Request würde die Server-Action unnötig lange
 // laufen lassen (Login + bis zu ~15 Garmin-API-Aufrufe hintereinander).
+/**
+ * Wohin nach diesem Schritt? `zurueck` kommt als verstecktes Feld aus dem
+ * Formular (gesetzt, wenn der Athlet aus dem Chat kam).
+ *
+ * Zwischenschritte bleiben auf /verbindungen — der 2FA-Code wird ja dort
+ * eingegeben —, tragen den Rueckweg aber weiter, damit er den zweistufigen
+ * Login ueberlebt. Nur der ERFOLG springt zurueck ins Gespraech.
+ */
+function garminZiel(formData: FormData): { bleib: (params: string) => string; fertig: string } {
+  const roh = formData.get("zurueck")?.toString();
+  const zurueck = istErlaubterRueckweg(roh) ? roh : null;
+  const anhang = zurueck ? `&zurueck=${encodeURIComponent(zurueck)}` : "";
+  return {
+    bleib: (params: string) => `/verbindungen?${params}${anhang}`,
+    fertig: zurueck ? `${zurueck}?connected=garmin` : "/verbindungen?connected=garmin",
+  };
+}
+
 export async function connectGarminAction(formData: FormData) {
   const user = await requireUser();
+  const ziel = garminZiel(formData);
   const email = formData.get("garminEmail")?.toString().trim() ?? "";
   const password = formData.get("garminPassword")?.toString() ?? "";
   if (!email || !password) {
-    redirect("/verbindungen?error=Bitte Benutzername und Passwort angeben.");
+    redirect(ziel.bleib("error=Bitte Benutzername und Passwort angeben."));
   }
 
   const result = await connectGarminForUser(user.sub, email, password);
   if (!result.ok) {
     if ("mfaRequired" in result) {
       await setPendingGarminMfa(user.sub, email, result.pending);
-      redirect("/verbindungen?garminMfa=1");
+      redirect(ziel.bleib("garminMfa=1"));
     }
-    redirect(`/verbindungen?error=${encodeURIComponent(result.error)}`);
+    redirect(ziel.bleib(`error=${encodeURIComponent(result.error)}`));
   }
 
   await clearPendingGarminMfa();
   revalidatePath("/verbindungen");
-  redirect("/verbindungen?connected=garmin");
+  redirect(ziel.fertig);
 }
 
 // Zweiter Schritt bei aktivierter 2FA: der auf /verbindungen?garminMfa=1
@@ -284,25 +303,26 @@ export async function connectGarminAction(formData: FormData) {
 // lib/garminAuth.ts für die Begründung).
 export async function confirmGarminMfaAction(formData: FormData) {
   const user = await requireUser();
+  const ziel = garminZiel(formData);
   const code = formData.get("garminMfaCode")?.toString().trim() ?? "";
   const pending = await getPendingGarminMfa(user.sub);
   if (!pending) {
-    redirect("/verbindungen?error=Sitzung abgelaufen — bitte Login erneut starten.");
+    redirect(ziel.bleib("error=Sitzung abgelaufen — bitte Login erneut starten."));
   }
   if (!code) {
-    redirect("/verbindungen?garminMfa=1&error=Bitte den Code eingeben.");
+    redirect(ziel.bleib("garminMfa=1&error=Bitte den Code eingeben."));
   }
 
   const result = await confirmGarminMfaForUser(user.sub, pending.email, pending, code);
   if (!result.ok) {
     // Cookie bleibt bestehen (falscher Code, neuer Versuch möglich) — Garmin
     // limitiert selbst nach zu vielen Fehlversuchen (GarminRateLimitError).
-    redirect(`/verbindungen?garminMfa=1&error=${encodeURIComponent(result.error)}`);
+    redirect(ziel.bleib(`garminMfa=1&error=${encodeURIComponent(result.error)}`));
   }
 
   await clearPendingGarminMfa();
   revalidatePath("/verbindungen");
-  redirect("/verbindungen?connected=garmin");
+  redirect(ziel.fertig);
 }
 
 export async function cancelGarminMfaAction() {
