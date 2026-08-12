@@ -82,7 +82,13 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     if (!input.activityId) return "Zum Löschen brauche ich die id der Aktivität aus dem Kontext.";
     const ok = await deleteActivity(userId, input.activityId);
     revalidateAll();
-    return ok ? "Aktivität gelöscht." : "Keine Aktivität mit dieser id gefunden — nichts gelöscht.";
+    // Bei einer synchronisierten Einheit ist das jetzt endgueltig: ein
+    // Grabstein verhindert, dass der naechste Sync sie wieder anlegt (siehe
+    // deletedActivities in db/schema.ts). Vorher war das Loeschen faktisch
+    // wirkungslos — die Einheit war Minuten spaeter zurueck.
+    return ok
+      ? "Aktivität gelöscht — sie kommt auch beim nächsten Sync nicht zurück."
+      : "Keine Aktivität mit dieser id gefunden — nichts gelöscht.";
   }
 
   if (input.action === "rate") {

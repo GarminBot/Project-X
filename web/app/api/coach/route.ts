@@ -21,6 +21,7 @@ import {
   addCoachMessage,
   addMemoryEntry,
   getActivities,
+  getCoachMessages,
   getAthleteProfile,
   getHealthMetrics,
   getMealsForDay,
@@ -53,8 +54,13 @@ const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 
 export async function POST(req: Request) {
   const user = await requireUser();
-  const { messages } = (await req.json()) as { messages: ChatMessage[] };
-  const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
+  // Der Client schickt nur noch die NEUE Nachricht (components/CoachChat.tsx);
+  // den Verlauf holt sich der Server weiter unten aus der Datenbank. Die Suche
+  // nach der letzten user-Zeile bleibt trotzdem stehen: ein Browser-Tab, der
+  // noch den alten Stand offen hat, schickt weiterhin das ganze Array — dann
+  // gilt eben die letzte Zeile daraus.
+  const { messages: eingehend } = (await req.json()) as { messages: ChatMessage[] };
+  const lastUserMessage = [...eingehend].reverse().find((m) => m.role === "user");
   const attachments = (lastUserMessage?.attachments ?? []).slice(0, MAX_ATTACHMENTS);
 
   for (const a of attachments) {
@@ -125,12 +131,35 @@ export async function POST(req: Request) {
     await addCoachMessage(user.sub, "user", lastUserMessage.content + attachNote + errorNote);
   }
 
+  // ── VERLAUF AUS DER DATENBANK, nicht aus dem Browser ─────────────────────
+  //
+  // Bis hierher kam der Verlauf aus dem `messages`-Array des Clients. Der kennt
+  // aber nur, was seit dem Seitenaufruf im Browser passiert ist — eine
+  // Telegram-Unterhaltung, der Morgengruss, eine Rueckmeldung nach dem Training
+  // fehlten dem Coach im Web-Chat vollstaendig. Der Messenger-Zwilling
+  // (lib/chatbot.ts) hat es immer schon so gemacht; jetzt sehen beide Kanaele
+  // denselben Faden.
+  //
+  // BEWUSST NACH dem Speichern der neuen Nachricht: dann enthaelt der geladene
+  // Verlauf sie bereits, und alles darunter (Fenster, Normalisierung, Kontext)
+  // bleibt unveraendert. Und der Fall "letzte Nachricht des Athleten blieb
+  // unbeantwortet" loest sich von selbst — es stehen dann zwei user-Zeilen
+  // hintereinander, und toAlternatingMessages legt sie zu EINER zusammen, statt
+  // die aeltere zu verlieren (lib/conversation.ts).
+  //
+  // Dieselben Grenzen wie im Messenger: 4 Tage, hoechstens 80 Zeilen — das ist
+  // die Vorauswahl, geschnitten wird gleich danach nach Athleten-Nachrichten.
+  const rawHistory = await getCoachMessages(user.sub, 4, 80);
+  const messages: ChatMessage[] = rawHistory.map((m) => ({
+    role: m.role as "user" | "assistant",
+    content: m.content,
+  }));
+
   // Bild-Anhänge gehen direkt (unpersistiert) in die aktuelle Nachricht, damit
   // der Coach sie in dieser Antwort "sieht" — frühere Nachrichten im Verlauf
   // bleiben reiner Text (der Client schickt Bild-Bytes nur für die neueste
   // Nachricht, siehe components/CoachChat.tsx). Hier oben deklariert, weil das
-  // Routing gleich darunter wissen muss, ob ein Bild dabei ist.
-  const imageAttachments = attachments.filter((a) => a.mediaType === "image/jpeg");
+  // Routing gleich darunter wissen muss, ob ein Bild dabei ist.  const imageAttachments = attachments.filter((a) => a.mediaType === "image/jpeg");
 
   // ── BUDGET-GUARD ─────────────────────────────────────────────────────────
   // Die Nachricht des Athleten ist oben schon gespeichert — die Absage kommt
@@ -182,10 +211,11 @@ export async function POST(req: Request) {
   // An einem trainingsreichen Tag konnten sie das Fenster fast allein füllen,
   // sodass vom eigentlichen Gespräch kaum etwas übrig blieb. Deshalb wird auf
   // die letzten Athleten-Nachrichten geschnitten und alles ab dort behalten.
-  // +1, weil `messages` die GERADE getippte Nachricht bereits enthält — ohne
-  // das blieben im Web nur fünf frühere Wortwechsel übrig, im Messenger aber
-  // sechs. Genau fünf war die Zahl, ab der sich der Athlet beschwert hat, der
-  // Coach verliere den Faden.
+  // +1, weil der Verlauf die GERADE gesendete Nachricht bereits enthält: sie
+  // wurde oben gespeichert, bevor er geladen wurde. Der Messenger-Zwilling
+  // lädt vorher und braucht das +1 deshalb nicht — am Ende behalten beide
+  // gleich viele frühere Wortwechsel. Genau fünf war die Zahl, ab der sich der
+  // Athlet beschwert hat, der Coach verliere den Faden.
   // Gestuft statt gleitend: ein Fenster, das bei jedem Turn den ältesten
   // Wortwechsel wegschneidet, ändert seinen Anfang bei jeder Anfrage — der
   // Cache-Breakpoint auf dem Verlauf wird dann nur noch geschrieben und nie

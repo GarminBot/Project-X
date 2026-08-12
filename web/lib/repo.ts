@@ -16,6 +16,7 @@ import {
   memoryEntries,
   plannedWorkouts,
   races as racesTable,
+  deletedActivities,
   sentNotifications,
   scheduledMessages,
   users,
@@ -670,7 +671,32 @@ export async function upsertActivities(
   }[],
 ) {
   if (items.length === 0) return;
+
+  // Vom Athleten geloeschte Einheiten NICHT wieder anlegen.
+  //
+  // Ohne diese Pruefung war `log_training 'delete'` faktisch wirkungslos: die
+  // Zeile verschwand, und der naechste Sync legte sie ueber das
+  // onConflictDoUpdate unten sofort wieder an. Das Werkzeug meldete Erfolg, ein
+  // paar Minuten spaeter stand die Einheit wieder in der Trainingslast.
+  //
+  // Hier und nicht in den Lesepfaden, weil es davon neun gibt und eine
+  // vergessene ein stiller Rueckfall waere (siehe deletedActivities in
+  // db/schema.ts).
+  const externalIds = items.map((i) => i.externalId).filter(Boolean);
+  const grabsteine =
+    externalIds.length > 0
+      ? new Set(
+          (
+            await db
+              .select({ externalId: deletedActivities.externalId })
+              .from(deletedActivities)
+              .where(and(eq(deletedActivities.userId, userId), inArray(deletedActivities.externalId, externalIds)))
+          ).map((r) => r.externalId),
+        )
+      : new Set<string>();
+
   for (const item of items) {
+    if (grabsteine.has(item.externalId)) continue;
     await db
       .insert(activitiesTable)
       .values({ userId, ...item })
@@ -1378,12 +1404,29 @@ export async function updateActivityFeedback(
   return result.length > 0;
 }
 
+/**
+ * Aktivitaet loeschen — und bei einer synchronisierten Einheit dafuer sorgen,
+ * dass der naechste Sync sie nicht sofort wieder anlegt (siehe
+ * deletedActivities in db/schema.ts).
+ */
 export async function deleteActivity(userId: string, id: string): Promise<boolean> {
   const result = await db
     .delete(activitiesTable)
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)))
-    .returning({ id: activitiesTable.id });
-  return result.length > 0;
+    .returning({ id: activitiesTable.id, externalId: activitiesTable.externalId, source: activitiesTable.source });
+  const geloescht = result[0];
+  if (!geloescht) return false;
+
+  // Nur was von einer Quelle stammt, kann zurueckkommen. Eine von Hand
+  // erfasste Einheit braucht keinen Grabstein.
+  if (geloescht.externalId) {
+    await db
+      .insert(deletedActivities)
+      .values({ userId, externalId: geloescht.externalId, source: geloescht.source })
+      // Zweimal loeschen (Zeile kam zwischendurch zurueck) ist kein Fehler.
+      .onConflictDoNothing();
+  }
+  return true;
 }
 
 export async function getRaces(userId: string): Promise<Race[]> {

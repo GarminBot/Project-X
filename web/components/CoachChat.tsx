@@ -149,13 +149,16 @@ export default function CoachChat({
     const history = [...messages, userMsg];
     setMessages([...history, { role: "assistant", content: "" }]);
 
-    // Nur die neueste Nachricht bekommt die echten Anhang-Bytes — ältere
-    // Nachrichten im lokalen Verlauf haben nie welche gespeichert, damit
-    // Bilder/PDFs nicht bei jeder Folgenachricht erneut mitgeschickt werden.
-    const base = syntheticGreeting ? history.slice(1) : history;
-    const payloadMessages = base.map((m, i) =>
-      i === base.length - 1 ? { role: m.role, content: m.content, attachments: outgoing } : { role: m.role, content: m.content },
-    );
+    // NUR die neue Nachricht geht raus, nicht mehr der ganze sichtbare Verlauf.
+    //
+    // Den Verlauf holt sich der Server jetzt selbst aus der Datenbank. Das
+    // behebt zwei Dinge auf einmal: (1) alles, was seit dem Seitenaufruf
+    // entstanden ist — eine Telegram-Unterhaltung, der Morgengruss, eine
+    // Rueckmeldung nach dem Training — fehlte dem Coach hier komplett, weil
+    // dieses Array es nicht kennt; (2) der Request-Body enthielt bei einem
+    // laengeren Gespraech den kompletten Verlauf, was zusammen mit einem
+    // Foto-Anhang unnoetig nah an Vercels 4.5-MB-Grenze fuehrte.
+    const payloadMessages = [{ role: userMsg.role, content: userMsg.content, attachments: outgoing }];
 
     try {
       const res = await fetch("/api/coach", {

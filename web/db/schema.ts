@@ -1111,6 +1111,44 @@ export type EngineSettings = {
 //
 // Der Unique-Key macht die Reservierung atomar: INSERT ... ON CONFLICT DO
 // NOTHING RETURNING liefert nur dem ersten Aufrufer eine Zeile zurück.
+/**
+ * Grabsteine für gelöschte, SYNCHRONISIERTE Aktivitäten.
+ *
+ * DAS PROBLEM: `log_training 'delete'` entfernte die Zeile, und der nächste
+ * Sync legte sie ueber `onConflictDoUpdate` sofort wieder an. Das Werkzeug
+ * meldete also Erfolg, und ein paar Minuten spaeter war die Einheit zurueck —
+ * in der Trainingslast, im Kontext, auf /analytics. Der Coach hat deswegen in
+ * Produktion schon einmal faelschlich "das kann ich nicht" geantwortet.
+ *
+ * WARUM EINE EIGENE TABELLE statt einer `deletedAt`-Spalte auf `activities`:
+ * ein Soft-Delete muesste in JEDER Leseabfrage gefiltert werden — davon gibt es
+ * neun. Eine vergessene waere ein stiller Rueckfall, sichtbar erst, wenn die
+ * geloeschte Einheit irgendwo wieder auftaucht. Der Grabstein wirkt dagegen an
+ * der EINEN Stelle, an der die Wiederauferstehung entsteht: upsertActivities.
+ * Die Lesepfade bleiben unveraendert.
+ *
+ * Nur fuer Zeilen MIT externalId. Eine von Hand erfasste Einheit hat keine
+ * Quelle, die sie zurueckbringen koennte — die wird schlicht geloescht.
+ *
+ * Der Schluessel spiegelt bewusst den Unique-Key von `activities`
+ * (userId + externalId), damit Grabstein und Konflikt-Ziel dieselbe Zeile
+ * meinen.
+ */
+export const deletedActivities = pgTable(
+  "deleted_activities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    externalId: text("external_id").notNull(),
+    /** Nur zur Nachvollziehbarkeit — der Schluessel ist userId + externalId. */
+    source: text("source"),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("deleted_activities_user_external_unique").on(t.userId, t.externalId)],
+);
+
 export const sentNotifications = pgTable(
   "sent_notifications",
   {
