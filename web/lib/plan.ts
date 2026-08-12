@@ -532,7 +532,11 @@ export type ExtendedPlan = ActivePlan & {
 // und buildAthleteContext (lib/coach.ts), damit Dashboard, Trainingsplan-
 // Seite UND Coach-Chat exakt dieselben drei Zeiträume sehen:
 // - plan (0-6 Tage): GENAU, wird ggf. auf die Uhr gepusht (lib/garminWorkouts.ts)
-// - roughPlan (7-13 Tage): GROB, nur in der App sichtbar, nicht auf der Uhr
+// - roughPlan (7-13 Tage): GROB. Der BULK-Push bleibt auf 7 Tage begrenzt
+//   (Rate-Limit der inoffiziellen Garmin-Schnittstelle), aber EINZELN ist auch
+//   hier jede Einheit pushbar — seit die Schrittfolge erst beim Push entsteht
+//   (lib/watchStepGen.ts). Deshalb gehen die Uhr-Felder unten mit; die frueher
+//   hier stehende Aussage "nicht auf der Uhr" stimmte nicht mehr.
 // - macroOutlook (bis zu 4 Wochen): SEHR grob — vom Coach selbst mitgeplant
 //   (planMacroOutlook), Fallback auf die Mesozyklus-Rotation (lib/framework.ts)
 //   nur ohne jeden individuellen Plan, keine Tagesgenauigkeit
@@ -554,7 +558,23 @@ export async function getExtendedPlan(
   const roughPlan: PlanDay[] = roughIsCustom
     ? [...roughCustom]
         .sort((a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot))
-        .map((w) => ({ date: w.date, day: w.day, title: w.title, detail: w.detail, status: "geplant" as const, slot: w.slot }))
+        .map((w) => ({
+          date: w.date,
+          day: w.day,
+          title: w.title,
+          detail: w.detail,
+          status: "geplant" as const,
+          slot: w.slot,
+          // Uhr-Felder MITGEBEN. Sie fehlten hier — und damit konnte /plan fuer
+          // die zweite Woche gar nichts anzeigen, auch nachdem die Sektion die
+          // Uhr-Zeile rendert. In Produktion lagen 12 von 14 wartenden
+          // Einheiten in diesem Bereich, bei zwei Konten also alle: der Athlet
+          // sah weder Plakette noch Knopf noch den Hinweis, dass etwas wartet.
+          id: w.id,
+          watchEligible: w.watchEligible,
+          watchStatus: w.watchStatus as PlanDay["watchStatus"],
+          watchPushError: w.watchPushError,
+        }))
     : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton);
 
   const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);

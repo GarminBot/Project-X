@@ -82,7 +82,11 @@ export default async function PlanPage({
   // eine Einstellung gibt.
   const garmin = (await getConnections(user.sub)).find((c) => c.provider === "garmin");
   const autoPushOn = Boolean((garmin?.meta as { autoPushWorkouts?: boolean } | null)?.autoPushWorkouts);
-  const pendingWatchCount = plan.filter((p) => p.watchStatus === "pending_approval").length;
+  // Ueber BEIDE Wochen zaehlen. Vorher nur ueber die Tage 0-6 — in Produktion
+  // lagen 12 der 14 wartenden Einheiten in den Tagen 8-14, bei zwei Konten also
+  // ALLE. Der erklaerende Banner erschien fuer sie damit nie: sie sahen
+  // ueberhaupt keinen Hinweis, dass etwas auf Freigabe wartet.
+  const pendingWatchCount = [...plan, ...roughPlan].filter((p) => p.watchStatus === "pending_approval").length;
   const showAutoPushHint = Boolean(garmin) && !autoPushOn && pendingWatchCount > 0;
 
   return (
@@ -209,89 +213,7 @@ export default async function PlanPage({
                 </div>
                 {w.detail && <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{w.detail}</p>}
 
-                {/* Watch-Status NUR wenn der Coach diese Einheit als
-                    strukturiertes Uhr-Workout vorgesehen hat — nie pauschal,
-                    z.B. ein fest verankertes Vereinstraining bekommt hier
-                    keinen Badge/Button. "Auf der Uhr" steht nur, wenn der
-                    Push tatsächlich erfolgreich war (watchStatus "pushed"). */}
-                {w.watchEligible && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {w.watchStatus === "pushed" ? (
-                      <>
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                          ⌚ Auf der Uhr
-                        </span>
-                        {w.watchPushError && (
-                          <span className="text-[11px] text-rose-600 dark:text-rose-400">
-                            Entfernen fehlgeschlagen: {w.watchPushError}
-                          </span>
-                        )}
-                        {w.id && (
-                          <>
-                            <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
-                              <button type="submit" className="text-[11px] text-zinc-500 underline hover:text-brand">
-                                Erneut pushen
-                              </button>
-                            </form>
-                            <form action={removeWorkoutFromWatchAction.bind(null, w.id)}>
-                              <button type="submit" className="text-[11px] text-zinc-500 underline hover:text-brand">
-                                Von der Uhr entfernen
-                              </button>
-                            </form>
-                          </>
-                        )}
-                      </>
-                    ) : w.watchStatus === "push_failed" ? (
-                      <>
-                        <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-400">
-                          ⚠️ Push fehlgeschlagen
-                        </span>
-                        {w.watchPushError && (
-                          <span className="text-[11px] text-rose-600 dark:text-rose-400">{w.watchPushError}</span>
-                        )}
-                        {w.id && (
-                          <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
-                            <button type="submit" className="text-[11px] text-brand underline hover:opacity-80">
-                              Erneut versuchen
-                            </button>
-                          </form>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                          Bereit für die Uhr
-                        </span>
-                        {/* Der Push-Knopf braucht eine Garmin-Verbindung. Ohne
-                            sie erschien er trotzdem und scheiterte mit
-                            "Garmin-Sitzung abgelaufen — bitte neu verbinden",
-                            obwohl es nie eine gab. */}
-                        {w.id && garmin && (
-                          <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
-                            <button type="submit" className="text-[11px] text-brand underline hover:opacity-80">
-                              Jetzt auf die Uhr pushen
-                            </button>
-                          </form>
-                        )}
-                      </>
-                    )}
-                    {/* 17.3: die Datei gibt es IMMER, wenn eine Schrittstruktur
-                        existiert — unabhaengig von Garmin. Fuer Polar, Suunto,
-                        COROS, Wahoo und Hammerhead ist das der einzige Weg auf
-                        das Geraet, der weder Partnerprogramm noch inoffizielle
-                        API braucht. Ein reiner Link, kein Formular: der Export
-                        ist eine reine Funktion, es gibt nichts zu speichern. */}
-                    {w.id && (
-                      <a
-                        href={`/api/workout/${w.id}/fit`}
-                        className="text-[11px] text-zinc-500 underline hover:opacity-80"
-                        download
-                      >
-                        .fit laden
-                      </a>
-                    )}
-                  </div>
-                )}
+                <UhrZeile w={w} garmin={garmin} />
               </div>
             </li>
           ))}
@@ -303,7 +225,7 @@ export default async function PlanPage({
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Tage 8–14</h2>
             <span className="rounded-full bg-zinc-500/10 px-2 py-0.5 text-[11px] font-medium text-zinc-500">
-              {roughIsCustom ? "grob · noch nicht auf der Uhr" : "Standard-Rhythmus"}
+              {roughIsCustom ? "grob geplant" : "Standard-Rhythmus"}
             </span>
           </div>
           {/* Ohne diesen Hinweis stand ueber einer reinen Formel-Woche
@@ -328,6 +250,7 @@ export default async function PlanPage({
                 <div className="min-w-0 flex-1">
                   <span className="font-medium">{w.title}</span>
                   {w.detail && <p className="mt-0.5 text-sm">{w.detail}</p>}
+                  <UhrZeile w={w} garmin={garmin} />
                 </div>
               </li>
             ))}
@@ -585,4 +508,107 @@ function formatRelativeTime(date: Date | null): string {
   if (hours < 24) return `vor ${hours} Std.`;
   const days = Math.floor(hours / 24);
   return `vor ${days} Tag${days > 1 ? "en" : ""}`;
+}
+
+/**
+ * Uhr-Status und -Bedienung einer geplanten Einheit.
+ *
+ * GEMEINSAM fuer beide Wochen. Vorher stand dieser Block nur in der Sektion
+ * "Tage 0-6"; die Sektion "Tage 8-14" zeigte weder Plakette noch Knopf noch
+ * .fit-Link — und trug stattdessen die pauschale Aussage "noch nicht auf der
+ * Uhr", genau die Sorte unbelegter Behauptung, die fuer die vordere Woche
+ * schon einmal ersetzt wurde. In Produktion lagen 12 der 14 wartenden
+ * Einheiten in diesem Bereich: wer die naechste Woche vorbereiten wollte,
+ * fand auf der Seite keinen Weg zur Uhr.
+ *
+ * Pushbar sind sie sehr wohl — seit die Schrittfolge erst beim Push erzeugt
+ * wird (lib/watchStepGen.ts), ist JEDE Einheit jederzeit pushbar. Nur der
+ * BULK-Push bleibt bewusst auf 7 Tage begrenzt (Rate-Limit der inoffiziellen
+ * Garmin-Schnittstelle, siehe pushEligibleWorkoutsToWatch).
+ */
+function UhrZeile({ w, garmin }: { w: PlanDay; garmin: { provider: string } | undefined }) {
+    /* Watch-Status NUR wenn der Coach diese Einheit als
+        strukturiertes Uhr-Workout vorgesehen hat — nie pauschal,
+        z.B. ein fest verankertes Vereinstraining bekommt hier
+        keinen Badge/Button. "Auf der Uhr" steht nur, wenn der
+        Push tatsächlich erfolgreich war (watchStatus "pushed"). */
+    if (!w.watchEligible) return null;
+  return (
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {w.watchStatus === "pushed" ? (
+          <>
+            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+              ⌚ Auf der Uhr
+            </span>
+            {w.watchPushError && (
+              <span className="text-[11px] text-rose-600 dark:text-rose-400">
+                Entfernen fehlgeschlagen: {w.watchPushError}
+              </span>
+            )}
+            {w.id && (
+              <>
+                <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
+                  <button type="submit" className="text-[11px] text-zinc-500 underline hover:text-brand">
+                    Erneut pushen
+                  </button>
+                </form>
+                <form action={removeWorkoutFromWatchAction.bind(null, w.id)}>
+                  <button type="submit" className="text-[11px] text-zinc-500 underline hover:text-brand">
+                    Von der Uhr entfernen
+                  </button>
+                </form>
+              </>
+            )}
+          </>
+        ) : w.watchStatus === "push_failed" ? (
+          <>
+            <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+              ⚠️ Push fehlgeschlagen
+            </span>
+            {w.watchPushError && (
+              <span className="text-[11px] text-rose-600 dark:text-rose-400">{w.watchPushError}</span>
+            )}
+            {w.id && (
+              <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
+                <button type="submit" className="text-[11px] text-brand underline hover:opacity-80">
+                  Erneut versuchen
+                </button>
+              </form>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400">
+              Bereit für die Uhr
+            </span>
+            {/* Der Push-Knopf braucht eine Garmin-Verbindung. Ohne
+                sie erschien er trotzdem und scheiterte mit
+                "Garmin-Sitzung abgelaufen — bitte neu verbinden",
+                obwohl es nie eine gab. */}
+            {w.id && garmin && (
+              <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
+                <button type="submit" className="text-[11px] text-brand underline hover:opacity-80">
+                  Jetzt auf die Uhr pushen
+                </button>
+              </form>
+            )}
+          </>
+        )}
+        {/* 17.3: die Datei gibt es IMMER, wenn eine Schrittstruktur
+            existiert — unabhaengig von Garmin. Fuer Polar, Suunto,
+            COROS, Wahoo und Hammerhead ist das der einzige Weg auf
+            das Geraet, der weder Partnerprogramm noch inoffizielle
+            API braucht. Ein reiner Link, kein Formular: der Export
+            ist eine reine Funktion, es gibt nichts zu speichern. */}
+        {w.id && (
+          <a
+            href={`/api/workout/${w.id}/fit`}
+            className="text-[11px] text-zinc-500 underline hover:opacity-80"
+            download
+          >
+            .fit laden
+          </a>
+        )}
+      </div>
+    );
 }

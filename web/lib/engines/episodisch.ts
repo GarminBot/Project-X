@@ -178,6 +178,29 @@ export function pruefeEpisodisch(
   const grenze = jetzt - verfallTage * 86_400_000;
   const n = normalisiere(inhalt);
 
+  // ── 0. Bewusst gemerkte Fakten verfallen NIE ueber ein Datum ─────────────
+  //
+  // DER FALL, der das noetig machte (aus Produktion): ein coach-memo lautete
+  // "[protokoll][verhalten] Fueling-Info bei Rennwochenenden IMMER proaktiv im
+  // Morgenbericht mitschicken ... Coach hat das einmal vergessen (07.08.26)".
+  // Das Datum ist hier die BEGRUENDUNG, nicht die Gueltigkeit — die Anweisung
+  // gilt dauerhaft ("IMMER"). Trotzdem galt der Eintrag ab dem dritten Tag als
+  // abgelaufen und war in der Morgennachricht unsichtbar. Vier Tage vor dem
+  // naechsten Rennen.
+  //
+  // Warum NUR coach-memo und nicht auch manual/pdf (das war der urspruengliche
+  // Vorschlag): an den echten 33 Eintraegen gemessen haette die weite Fassung
+  // zwei Eintraege geaendert, und einer davon zu Unrecht — der manuelle Eintrag
+  // "ich befinde mich aktuell in phase 1 woche 2-3 und kw30" ist 21 Tage alt
+  // und tatsaechlich ueberholt. `manual` ist Freitext des Athleten und kann
+  // eine Momentaufnahme sein; `coach-memo` entsteht ausschliesslich ueber
+  // manage_memory 'remember' und existiert genau dafuer, dass ein Fakt bestehen
+  // bleibt (siehe die Quote-Ausnahme in repo.ts addMemoryEntry).
+  //
+  // Ueberholt wird ein coach-memo nicht durch Zeitablauf, sondern indem der
+  // Coach ihn mit manage_memory 'forget' entfernt.
+  if (quelle === "coach-memo") return { abgelaufen: false, grund: null };
+
   // ── 1. Kalenderdaten ─────────────────────────────────────────────────────
   const daten = findeDaten(n, erstellt);
   if (daten.length > 0) {

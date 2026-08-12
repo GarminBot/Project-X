@@ -71,7 +71,18 @@ const KATEGORIE_WORTE: { kategorie: MemoryKategorie; worte: string[] }[] = [
   },
   {
     kategorie: "ernaehrung",
-    worte: ["vertraegt", "unvertraeglich", "allergi", "gel", "riegel", "koffein", "laktose", "gluten", "vegan", "vegetarisch", "essen", "trinken", "magen"],
+    // "fueling", "verpflegung", "kohlenhydrat" und "nahrung" ergaenzt: an den
+    // echten Eintraegen aufgefallen. Die stehende Anweisung "Fueling-Info bei
+    // Rennwochenenden IMMER proaktiv im Morgenbericht mitschicken" enthielt
+    // KEINES der bisherigen Worte, landete deshalb in der Sammelkategorie
+    // "verlauf" — und damit ausserhalb der Pflichtmenge, die nur fuer harte
+    // Kategorien gilt. Sie war in der Morgennachricht also auch dann
+    // unsichtbar, als sie nicht mehr als abgelaufen galt.
+    worte: [
+      "vertraegt", "unvertraeglich", "allergi", "gel", "riegel", "koffein", "laktose", "gluten",
+      "vegan", "vegetarisch", "essen", "trinken", "magen",
+      "fueling", "verpflegung", "kohlenhydrat", "nahrung", "kcal", "elektrolyt",
+    ],
   },
   {
     kategorie: "vorliebe",
