@@ -1022,6 +1022,19 @@ export default async function AdminPage({
                 />
                 <Zeile k="Werkzeug-Runden" v={String(t.rounds)} />
                 <Zeile k="Werkzeuge" v={t.tools.length ? t.tools.join(", ") : "keine"} />
+                {/* Beim eingeschalteten Nachladen sind 13 der 14 Werkzeuge NUR
+                    ueber die Suche erreichbar. Bleibt das hier dauerhaft bei
+                    "nie gesucht", waehrend auch keine Werkzeuge laufen, findet
+                    das Modell sie nicht — dann gehoert die Einstellung zurueck
+                    auf aus. */}
+                <Zeile
+                  k="Werkzeug-Suche"
+                  v={t.suchen ? `${t.suchen}x gesucht` : "nicht gesucht"}
+                  ton={t.suchen ? "gut" : t.tools.length ? undefined : "warn"}
+                />
+                {t.nachgefasst && (
+                  <Zeile k="Nachgefasst" v="ja — Plan-Absicht erkannt, aber ohne Werkzeug geantwortet" ton="warn" />
+                )}
                 <Zeile
                   k="Tokens (neu / Cache gelesen / Cache geschrieben)"
                   v={`${t.inputTokens ?? "?"} / ${t.cacheRead ?? "?"} / ${t.cacheWrite ?? "?"}`}

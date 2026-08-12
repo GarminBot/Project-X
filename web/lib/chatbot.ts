@@ -125,7 +125,12 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // faellt sie komplett weg.
   const entscheid = await darfChatten(userId);
   if (!entscheid.erlaubt) return entscheid.nachricht;
-  const routing = route(images.length > 0 ? "chat-bild" : "chat", entscheid.budget);
+  // Vorgezogen: das Routing braucht die Engine-Einstellung (Werkzeug-Nachladen).
+  // ladeEngineSettings cached 60 Sekunden, der fruehere Aufruf kostet nichts.
+  const cfgEngines = await ladeEngineSettings();
+  const routing = route(images.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
+    werkzeugeNachladen: cfgEngines.werkzeugeNachladen !== 0,
+  });
 
   const [profile, activities, healthDays, races, rawHistory, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
@@ -213,8 +218,9 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
 
   const anthropic = new Anthropic();
   const weather = weatherToText(await getWeather(profile.city));
-  // Schwellen aus /admin — steuern u.a., wie viel Gedächtnis mitgeht.
-  const cfgEngines = await ladeEngineSettings();
+  // cfgEngines wird oben schon geladen (das Routing braucht die Einstellung
+  // fuers Werkzeug-Nachladen) — dieselben Schwellen steuern hier, wie viel
+  // Gedaechtnis mitgeht.
   // Heute erfasste Mahlzeiten: sonst könnte der Coach per Telegram weder
   // sagen, was schon im Speicher steht, noch eine Angabe gezielt korrigieren.
   const todayRange = todayRangeZurich();
@@ -380,6 +386,11 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
     // ALLE tool_use-Blöcke behandeln, nicht nur den ersten — siehe
     // lib/coachTools.ts für die Begründung (mehrere Tools in einer Antwort
     // brauchen je ein eigenes tool_result).
+    // Werkzeug-Suche mitzaehlen: der einzige Weg zu sehen, ob das Nachladen
+    // im Betrieb wirklich greift (siehe CoachTurnLog.suchen).
+    const suchen = msg.content.filter((b) => b.type === "server_tool_use").length;
+    if (suchen > 0) turnLog.suchen = (turnLog.suchen ?? 0) + suchen;
+
     const toolUses = msg.content.filter((b) => b.type === "tool_use");
     if (toolUses.length === 0) {
       // Abgeschnittene Antwort ohne verwertbares Ergebnis: einmal kompakter

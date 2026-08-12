@@ -121,7 +121,19 @@ function haikuThinking(budgetTokens: number): Anthropic.MessageCreateParams["thi
  * `budget` darf fehlen (z.B. interne Aufrufe ohne Athletenbezug) — dann gilt
  * keine Drosselung.
  */
-export function route(aufgabe: Aufgabe, budget?: BudgetLage): Routing {
+export function route(
+  aufgabe: Aufgabe,
+  budget?: BudgetLage,
+  /**
+   * Aus den Engine-Einstellungen (/admin, `werkzeugeNachladen`).
+   *
+   * Wichtig: dieser Schalter existierte in der Oberflaeche laengst und stand
+   * auf 1 — gelesen hat ihn aber nur die Mess-Route, nie das Routing. Der
+   * Knopf tat also nichts. Ohne Angabe gilt jetzt der Default aus
+   * lib/engines/settings.ts.
+   */
+  opts: { werkzeugeNachladen?: boolean } = {},
+): Routing {
   // Eine ausdrueckliche Umgebungsvariable gewinnt immer: sie ist der
   // Notausgang, wenn Haiku im echten Betrieb doch nicht reicht.
   const erzwungen = process.env.COACH_CHAT_MODEL;
@@ -232,9 +244,8 @@ export function route(aufgabe: Aufgabe, budget?: BudgetLage): Routing {
     // mehrere Tester aktiv sind, bleibt der gemeinsame Kopf ohnehin warm und
     // Nachladen lohnt sich nicht mehr.
     //
-    // Default deshalb unveraendert AUS; ueber /admin (werkzeugeNachladen)
-    // bzw. COACH_WERKZEUGE_NACHLADEN einschaltbar, ohne Deploy.
-    werkzeugeNachladen: istHaiku ? process.env.COACH_WERKZEUGE_NACHLADEN === "1" : true,
+    // Gesteuert wird das jetzt ueber /admin (werkzeugeNachladen), ohne Deploy.
+    werkzeugeNachladen: istHaiku ? (opts.werkzeugeNachladen ?? true) : true,
     batch: false,
     grund: gedrosselt
       ? `Chat: ${model}, gedrosselt (Budget ueber 60 %)`
@@ -243,27 +254,29 @@ export function route(aufgabe: Aufgabe, budget?: BudgetLage): Routing {
 }
 
 /**
- * Auf Haiku duerfen die Werkzeug-Definitionen NICHT nachgeladen werden.
+ * WERKZEUG-NACHLADEN: was die Doku sagt, und was daraus folgt.
  *
- * Der Grund ist die ABRECHNUNG, nicht der Cache: Tool-Search laeuft
- * serverseitig — Anthropic sucht, expandiert die Definitionen und befragt das
- * Modell erneut. Das ist eine ZWEITE Inferenz, auch wenn es aus einem
- * einzigen SDK-Aufruf entsteht (belegt in Session 39 an einer echten
- * Rechnung: drei Abrechnungszeilen fuer eine Frage, zwei davon mit derselben
- * Request-ID). Zusammen mit einer Werkzeug-Runde waeren das drei Aufrufe pro
- * Nachricht — und damit ueber dem hier geltenden Deckel von zwei.
+ * Zwei Annahmen standen hier frueher falsch und sind an der offiziellen Doku
+ * (Tool search tool) korrigiert:
+ *   1. Deferred-Werkzeuge werden vom Prompt-Prefix AUSGESCHLOSSEN — sie zaehlen
+ *      also NICHT als Input-Tokens, solange das Modell sie nicht gesucht hat.
+ *   2. Das Prompt-Caching bleibt dabei erhalten ("The prefix is untouched, so
+ *      prompt caching is preserved"). Die frueher hier vermutete
+ *      Cache-Mindestgroesse spielt fuer diese Entscheidung keine Rolle.
+ * Haiku 4.5 steht ausserdem in der Kompatibilitaetstabelle beider Varianten.
  *
- * Nicht der Grund: die Cache-Mindestgroesse. Gemessen liegt der Prefix mit
- * Nachladen bei 12'478 Tokens, also weit ueber Haikus 4'096 — siehe den
- * korrigierten Kommentar bei HAIKU_CACHE_MINIMUM_TOKENS.
+ * Was bleibt: die Suche laeuft serverseitig und erzeugt einen zweiten
+ * Sampling-Durchgang im selben Request — in Session 39 an einer echten
+ * Rechnung als zweite Abrechnungszeile mit derselben Request-ID beobachtet.
  *
- * Der Preis dieser Entscheidung ist ehrlich zu nennen: alle 13 Definitionen
- * gehen bei jeder Nachricht mit (6'274 Tokens). Ueber den Cache kostet das
- * 0.0006 $ pro Aufruf — deutlich weniger als eine zusaetzliche Inferenz.
+ * GEMESSEN (11.08., ein Athlet): die Definitionen kosten rund 0.10 USD/Tag,
+ * weil sie bei sieben Kaltstarts zum doppelten Schreibpreis in den Prefix
+ * gehen. Nachladen spart davon etwa die Haelfte. Bei mehreren aktiven Testern
+ * bleibt der gemeinsame Kopf ohnehin warm und der Vorteil verschwindet wieder.
+ *
+ * Deshalb steht hier kein fester Wert mehr, sondern die Einstellung
+ * `werkzeugeNachladen` auf /admin — siehe route().
  */
-export function werkzeugeNachladenAufHaiku(): boolean {
-  return false;
-}
 
 /** Nur fuer die Anzeige: kurzer Modellname. */
 export function modellKurz(model: string): string {

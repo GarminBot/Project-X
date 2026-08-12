@@ -146,7 +146,9 @@ export async function POST(req: Request) {
     });
   }
   // Bilder in der aktuellen Nachricht -> Sonnet (Bildverstehen), sonst Haiku.
-  const routing = route(imageAttachments.length > 0 ? "chat-bild" : "chat", entscheid.budget);
+  const routing = route(imageAttachments.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
+    werkzeugeNachladen: cfgEngines.werkzeugeNachladen !== 0,
+  });
 
   if (!process.env.ANTHROPIC_API_KEY) {
     await addCoachMessage(user.sub, "assistant", mockCoachReply);
@@ -359,6 +361,10 @@ ${ernaehrungOut.text}
           // kann z.B. Plan UND Leistungsschwellen in derselben Antwort
           // anpassen, und jeder Aufruf braucht sein eigenes tool_result,
           // sonst lehnt die API den nächsten Request ab.
+          // Siehe lib/chatbot.ts: zaehlt, ob die Werkzeug-Suche greift.
+          const suchen = final.content.filter((b) => b.type === "server_tool_use").length;
+          if (suchen > 0) turnLog.suchen = (turnLog.suchen ?? 0) + suchen;
+
           const toolUses = final.content.filter((b) => b.type === "tool_use");
           if (toolUses.length === 0) {
             // Abgeschnittene Antwort ohne verwertbares Ergebnis: einmal

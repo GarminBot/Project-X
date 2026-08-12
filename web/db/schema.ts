@@ -329,6 +329,16 @@ export type CoachTurnLog = {
   // nachgefasst. Steht das haeufig hier, greift das Sicherheitsnetz oft und
   // das Chat-Modell ruft Werkzeuge zu selten von sich aus auf.
   nachgefasst?: boolean;
+  /**
+   * Wie oft das Modell in diesem Zug das Werkzeug-Suchwerkzeug benutzt hat.
+   *
+   * Gebraucht, weil sich das Nachladen (`werkzeugeNachladen` auf /admin) ohne
+   * gueltigen Schluessel nicht live testen liess: mit Nachladen sind 13 der 14
+   * Werkzeuge nur ueber die Suche erreichbar. Steht hier dauerhaft 0, waehrend
+   * `tools` leer bleibt, findet das Modell seine Werkzeuge nicht — dann gehoert
+   * die Einstellung zurueck auf aus.
+   */
+  suchen?: number;
   // Wie viele Anthropic-Anfragen diese EINE Athletennachricht tatsaechlich
   // ausgeloest hat, samt Token-Bilanz. Ohne das war von aussen nur die Zahl
   // der Schleifen-Runden sichtbar — der Athlet sah in der Anthropic-Console
