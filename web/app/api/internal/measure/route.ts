@@ -65,7 +65,7 @@ export async function GET(req: Request) {
   // mass diese Route nur den gecachten Prefix und behauptete damit, ein Wert
   // sei "nicht im Kontext", obwohl er ueber diesen Block sehr wohl mitgeht
   // (genau der Fall bei den Tagesschritten).
-  const jetzt = jetztBlock(profile, null, { memory, frage, engineSettings: cfg }, garmin);
+  const jetzt = jetztBlock(profile, null, { memory, frage, engineSettings: cfg }, garmin, null, null, races, activities);
 
   // ?roh=1 gibt den Kontext im Klartext zurueck, so wie er ans Modell geht.
   // Die Blockgroessen sagen, WAS teuer ist — nur der Rohtext zeigt, ob ein
