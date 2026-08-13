@@ -27,11 +27,13 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
-import type { WatchSport, WatchStep } from "@/db/schema";
+import type { TrainingSkeleton, WatchSport, WatchStep } from "@/db/schema";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
+import { fehlenderFixTermin } from "./planNormalize";
 import {
   deletePlannedWorkoutByDate,
+  getAthleteProfile,
   getGarminAutoPush,
   getPlannedWorkoutByDate,
   getPlannedWorkoutsByDate,
@@ -50,7 +52,11 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
   description:
     "Standard-Werkzeug fuer JEDE Plan-Aenderung, sofort wirksam. Beliebig viele Tage in einem Aufruf. " +
     "Verschieben = 'clear' am alten Datum + 'set' am neuen. Bei 'set' watchEligible+watchSport mitgeben. " +
-    "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. 'set'/'clear' sind fuer die Vergangenheit gesperrt.",
+    "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. 'set'/'clear' sind fuer die Vergangenheit gesperrt. " +
+    "REGELN (Referenzdokument): harte Einheiten nie an aufeinanderfolgenden Tagen; nach einer harten Einheit 48h bis zur naechsten harten; " +
+    "zwei Einheiten am selben Tag nur mit slot am/pm und mind. 6h Abstand, Prioritaets-Einheit zuerst, nie fuer Einsteiger; " +
+    "ein verschobener Longrun verdraengt keine Schluesseleinheit, sondern tauscht mit einer lockeren; " +
+    "Wochenvolumen hoechstens +10% gegenueber der Vorwoche. Bist du unsicher, hol den Abschnitt mit consult_framework.",
   input_schema: {
     type: "object",
     properties: {
@@ -136,6 +142,31 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // verschwinden wie eine neue Einheit erscheinen muss.
   let planGeaendert = false;
 
+  // ── DAS WISSENSCHAFTSDOKUMENT GILT AUCH FUER EINZELNE TAGE ────────────────
+  //
+  // Die Neuplanung bekommt das Dokument im Volltext (lib/phasePlan.ts), der
+  // Chat nur den Gate-Abschnitt. Seit dieses Werkzeug der Standardweg fuer
+  // Plan-Aenderungen ist (Session 25), lief eine Einzeltag-Aenderung also
+  // ohne jede Struktur-Pruefung durch — der Coach konnte einen fixen Termin
+  // ueberschreiben, ohne es zu merken. Geprueft wird deshalb hier, in Code,
+  // mit derselben Funktion, die auch die Neuplanung benutzt (R-35).
+  //
+  // Lazy geladen: die allermeisten Aufrufe brauchen es nicht, und ein
+  // zusaetzlicher DB-Treffer pro Chat-Nachricht waere Verschwendung.
+  // getAthleteProfile normalisiert das Skelett bereits (repo.ts) — hier also
+  // kein zweiter Normalisierungslauf, sonst gaebe es zwei Wahrheiten.
+  let skelettGeladen = false;
+  let skelett: TrainingSkeleton | null = null;
+  const holeSkelett = async (): Promise<TrainingSkeleton | null> => {
+    if (!skelettGeladen) {
+      skelettGeladen = true;
+      skelett = await getAthleteProfile(userId)
+        .then((p) => p.trainingSkeleton ?? null)
+        .catch(() => null);
+    }
+    return skelett;
+  };
+
   for (const op of operations) {
     const date = op.date?.trim();
     if (!date) {
@@ -209,7 +240,13 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       // jeden Tag ab heute eine Zeile, und ein Loch fuellt sie zwangslaeufig
       // wieder. Der Athlet haette denselben Tag immer wieder streichen muessen.
       const rest = await getPlannedWorkoutsByDate(userId, date);
-      if (rest.length === 0) {
+      // Ein fixer Termin ueberlebt auch ein "streich mir den Tag": das
+      // Vereinstraining findet statt, ob wir es planen oder nicht. Ihn als
+      // Ruhetag zu begraben waere eine falsche Tatsachenbehauptung im Plan.
+      const fixHinweis = await ergaenzeFixenTermin(userId, date, await holeSkelett(), op.day?.trim());
+      const restNachFix = fixHinweis ? await getPlannedWorkoutsByDate(userId, date) : rest;
+      if (fixHinweis) results.push(fixHinweis);
+      if (restNachFix.length === 0) {
         // Nichts mehr da: ein vereinbarter Ruhetag ist eine Aussage, kein Loch.
         // Er steht damit auch sichtbar auf /plan, statt dass der Tag einfach
         // fehlt und niemand weiss, ob geplant oder vergessen.
@@ -226,7 +263,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         await pinPlannedWorkoutsForDate(userId, date);
       }
       results.push(
-        `${date}: ${betroffen.map((w) => `"${w.title}"`).join(" und ")} gelöscht${rest.length === 0 ? " (Tag steht jetzt als vereinbarter Ruhetag)" : ""}.`,
+        `${date}: ${betroffen.map((w) => `"${w.title}"`).join(" und ")} gelöscht${restNachFix.length === 0 ? " (Tag steht jetzt als vereinbarter Ruhetag)" : ""}.`,
       );
       continue;
     }
@@ -291,6 +328,14 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         );
       }
       if (eligible && date <= shiftIsoDate(todayIsoZurich(), 6)) uhrPushFaellig = true;
+
+      // Hat dieses 'set' einen FIXEN Termin verdraengt? Ein Vereinstraining
+      // oder Match ist keine Trainingsentscheidung des Coachs, sondern ein
+      // Termin, den der Athlet gar nicht verschieben kann. Ohne diese Pruefung
+      // konnte "setz mir Dienstag eine Schwelleneinheit" das Fussballtraining
+      // spurlos ersetzen — genau der gemeldete Fall, nur eine Ebene tiefer.
+      const hinweis = await ergaenzeFixenTermin(userId, date, await holeSkelett(), op.day?.trim());
+      if (hinweis) results.push(hinweis);
       continue;
     }
 
@@ -327,6 +372,53 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   revalidatePath("/plan");
 
   return `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`;
+}
+
+/**
+ * Ist an diesem Tag ein FIXER Termin des Wochenskeletts abhanden gekommen?
+ *
+ * Ein fixer Termin (Vereinstraining, Match, Schichtdienst) ist keine
+ * Trainingsentscheidung, sondern eine Tatsache, die der Athlet nicht
+ * verschieben kann. Die Neuplanung setzt das ueber normalisierePlan durch —
+ * der Einzeltag-Weg tat es bis hierher gar nicht.
+ *
+ * BEWUSST NUR IN EINEN FREIEN SLOT: einen belegten Tag umzubauen hiesse,
+ * Zeilen samt Garmin-IDs zwischen Slots zu verschieben. Genau daran sind in
+ * diesem Projekt schon Uhr-Doppel entstanden. Ist kein Slot frei, wird
+ * BERICHTET statt mutiert — mit dem konkreten Weg, wie es zu beheben ist.
+ */
+async function ergaenzeFixenTermin(
+  userId: string,
+  date: string,
+  skelett: TrainingSkeleton | null,
+  tagLabel?: string,
+): Promise<string | null> {
+  if (!skelett) return null;
+  const rows = await getPlannedWorkoutsByDate(userId, date);
+  const fehlt = fehlenderFixTermin(rows, skelett, weekdayShortZurich(date));
+  if (!fehlt) return null;
+
+  const belegt = new Set(rows.map((w) => w.slot ?? "ganztags"));
+  // Ganztags blockiert beide Haelften — dann gibt es keinen freien Slot.
+  const frei = belegt.has("ganztags") ? null : !belegt.has("pm") ? "pm" : !belegt.has("am") ? "am" : null;
+  if (!frei) {
+    return (
+      `${date}: Achtung — "${fehlt.titel}" ist ein fester Termin an diesem Wochentag und steht jetzt nicht mehr im Plan. ` +
+      `Wenn er weiterhin stattfindet, setz die Einheiten mit slot "am" und "pm" nebeneinander.`
+    );
+  }
+
+  await setPlannedWorkout(userId, date, {
+    day: tagLabel || weekdayShortZurich(date),
+    title: fehlt.titel,
+    detail: fehlt.detail,
+    slot: frei,
+    watchPlan: null,
+    // Fixe Termine werden im Gating nie herabgestuft (16.1) und nie auf die
+    // Uhr gepusht — der Verein plant sie, nicht wir.
+    sessionTyp: "fix",
+  });
+  return `${date}: "${fehlt.titel}" als fester Termin ergänzt (${slotLabel(frei)}) — er stand in deinem Wochenplan.`;
 }
 
 async function bestEffortRemoveFromWatch(

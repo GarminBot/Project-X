@@ -222,6 +222,33 @@ function fixTitel(fix: SkelettEintrag): string {
  * denselben Termin, und ein zweiter Eintrag daneben waere ein Duplikat im
  * Plan des Athleten — schlimmer als eine leicht abweichende Formulierung.
  */
+/**
+ * Fehlt an diesem Wochentag ein fixer Termin in den vorhandenen Zeilen?
+ *
+ * Exportiert, damit der EINZELTAG-Weg (lib/planEditTool.ts) dieselbe Pruefung
+ * benutzt wie die Neuplanung. Eine zweite Kopie waere genau die Drift, die
+ * dieses Projekt schon mehrfach eingefangen hat.
+ */
+export function fehlenderFixTermin(
+  vorhanden: { title: string; detail?: string | null; sessionTyp?: string | null }[],
+  skelett: TrainingSkeleton | null | undefined,
+  wochentag: string,
+): { titel: string; detail: string } | null {
+  for (const e of skelett?.eintraege ?? []) {
+    if (e.rolle !== "fix" || e.tag !== wochentag) continue;
+    const abgedeckt = vorhanden.some((w) =>
+      passtZumFixen({ title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp ?? undefined } as NormalisierbarerTag, e),
+    );
+    if (!abgedeckt) {
+      return {
+        titel: fixTitel(e),
+        detail: e.hinweis ? `${e.hinweis} — fester Termin aus deinem Wochenplan.` : "Fester Termin aus deinem Wochenplan.",
+      };
+    }
+  }
+  return null;
+}
+
 function passtZumFixen(w: NormalisierbarerTag, fix: SkelettEintrag): boolean {
   if (w.sessionTyp === "fix") return true;
   const text = `${w.title} ${w.detail}`.toLowerCase();
