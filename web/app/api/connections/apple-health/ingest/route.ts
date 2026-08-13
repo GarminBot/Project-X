@@ -17,6 +17,7 @@
 // Tages in der Bilanz ersetzt statt sich zu ihnen zu addieren
 // (siehe lib/nutritionStore.ts).
 
+import { after } from "next/server";
 import { createHash } from "node:crypto";
 import { istAppleHealthPayload, parseAppleHealthPayload } from "@/lib/appleHealthPayload";
 import { getUserIdByExternalId, merkeAppleHealthEingang, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
@@ -240,6 +241,28 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
       // Anstoss darf ihn nie als Fehler erscheinen lassen.
       console.error(`Apple Health: proaktiver Anstoss fuer ${userId} fehlgeschlagen:`, err);
     }
+  }
+
+  // ── Die Rueckmeldung nach dem Training braucht einen EIGENEN Aufruf ──
+  //
+  // Der Anstoss oben fuehrt zu runDueProactiveWork, und die Funktion ruft
+  // sendPostWorkoutFeedback an KEINER Stelle auf — sie deckt Morgengruss,
+  // Gesundheitsalarm, Naehrstoff-Hinweis und geplante Nachrichten ab. Der
+  // Kommentar darueber versprach also etwas, das nicht eintrat: ein Konto mit
+  // NUR Apple Health bekam weiterhin nie eine Rueckmeldung nach dem Training.
+  //
+  // Genau wie der Strava- und der WHOOP-Webhook ruft der Eingang sie deshalb
+  // selbst auf — und nur, wenn tatsaechlich Trainings dabei waren. Kommen nur
+  // Gesundheits- oder Naehrwerte, gibt es nichts einzuordnen.
+  if (workouts.length > 0) {
+    after(async () => {
+      try {
+        const { sendPostWorkoutFeedback } = await import("@/lib/sync");
+        await sendPostWorkoutFeedback(userId);
+      } catch (err) {
+        console.error(`Apple Health: Rueckmeldung nach dem Training fuer ${userId} fehlgeschlagen:`, err);
+      }
+    });
   }
   return Response.json({
     ok: true,

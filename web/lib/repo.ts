@@ -2144,7 +2144,40 @@ export async function getUserIdsForBackgroundWork(): Promise<string[]> {
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, connectionsTable.userId))
     .where(inArray(connectionsTable.provider, BACKGROUND_PROVIDERS))
     .orderBy(sql`${athleteProfiles.lastBackgroundCheckAt} asc nulls first`);
-  return rows.map((r) => r.userId);
+
+  // Zusaetzlich JEDER Athlet mit einer faelligen geplanten Nachricht.
+  //
+  // WARUM: sendeGeplanteNachrichten laeuft nur in runDueProactiveWork, und die
+  // Kandidatenliste oben verlangt eine Geraeteverbindung. Ein Athlet ohne Uhr,
+  // der den Coach um eine Erinnerung gebeten hat ("meld dich Freitag um 17
+  // Uhr"), bekam sie damit nur, wenn zufaellig ein anderer Ausloeser feuerte —
+  // die Morgennachricht (und die auch nur, solange sie heute noch nicht raus
+  // war) oder eine App-Beruehrung. Genau das Versprechen des Werkzeugs war
+  // damit nicht gedeckt.
+  //
+  // Getrennte Abfrage statt UNION im selben Statement: die Sortierung oben
+  // haengt an lastBackgroundCheckAt, das faellige Nachrichten nicht haben.
+  // Sie kommen deshalb VORNE dazu — eine Erinnerung auf eine bestimmte Uhrzeit
+  // ist das zeitkritischste, was dieser Lauf zu tun hat.
+  const faellig = await db
+    .selectDistinct({ userId: scheduledMessages.userId })
+    .from(scheduledMessages)
+    .where(
+      and(
+        isNull(scheduledMessages.sentAt),
+        isNull(scheduledMessages.canceledAt),
+        lte(scheduledMessages.sendAt, new Date()),
+      ),
+    );
+
+  const gesehen = new Set<string>();
+  const alle: string[] = [];
+  for (const id of [...faellig.map((r) => r.userId), ...rows.map((r) => r.userId)]) {
+    if (gesehen.has(id)) continue;
+    gesehen.add(id);
+    alle.push(id);
+  }
+  return alle;
 }
 
 // Kandidaten für die automatische Planpflege (app/api/cron/plan-review):

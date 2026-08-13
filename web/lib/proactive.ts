@@ -42,6 +42,55 @@ import { raeumeWatchWaisen } from "./garminWorkouts";
 import { currentTimeIn, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 
 const NUTRITION_CHECK_HOUR = 18;
+
+/**
+ * Ab dieser Ortszeit geht kein Gesundheits-Alarm mehr raus.
+ *
+ * Der Alarm beurteilt die vergangene NACHT (Schlaf, Ruhepuls, HRV). Trifft er
+ * abends ein, kann der Athlet daran nichts mehr aendern — er stoert nur noch.
+ * Die Schranke ersetzt die frueher unbeabsichtigte Wirkung des geschlossenen
+ * Morgenfensters, das den Alarm ab Mittag komplett verstummen liess.
+ */
+const ALARM_LETZTE_STUNDE = 20;
+
+/**
+ * Darf jetzt ein Gesundheits-Alarm raus?
+ *
+ * Bewusst eine REINE Funktion: die Entscheidung hat vier Eingaenge und war als
+ * verschachtelte if-Kette im Hauptlauf weder les- noch pruefbar — genau dort
+ * ist der Fehler unten jahrelang unbemerkt geblieben.
+ *
+ * DER FEHLER: die Bedingung lautete `if (!wake.bereit) → wartet`. `bereit` ist
+ * aber aus ZWEI Gruenden false — "noch zu frueh" (Nacht vorlaeufig, noch nicht
+ * lange genug wach) UND "Morgenfenster ist zu". Letzteres gilt ab Mittag fuer
+ * den REST DES TAGES. Zusammen mit der zweiten Bedingung (kein Alarm, wenn
+ * heute schon ein Morgengruss rausging, und der meldet den ganzen Tag
+ * "schon-gesendet") konnte der Alarm fuer jeden Athleten mit aktivem
+ * Morgengruss strukturell NIE feuern. Der Kommentar behauptete dagegen, er
+ * bleibe "fuer die Tage, an denen ein Wert erst im Lauf des Tages kippt" —
+ * dieser Fall war unerreichbar.
+ *
+ * JETZT: zu frueh blockt weiterhin (ein Alarm, der jemanden weckt, ist keiner).
+ * Ein geschlossenes Fenster blockt nicht mehr — dann entscheidet allein, ob
+ * heute schon ein Morgengruss ueber dieselbe Nacht rausging, plus eine
+ * Abendgrenze.
+ */
+export function darfAlarmRaus(p: {
+  wachBereit: boolean;
+  fensterZu: boolean;
+  briefing: ProactiveOutcome["briefing"];
+  stunde: number;
+}): "wartet" | "uebersprungen" | "pruefen" {
+  if (!p.wachBereit && !p.fensterZu) return "wartet";
+  if (p.stunde >= ALARM_LETZTE_STUNDE) return "uebersprungen";
+  // Kein Alarm direkt nach dem Morgengruss: beide beurteilen dieselbe Nacht aus
+  // denselben Zahlen, und der Morgengruss hat die Ueberlastungs-Pruefung als
+  // Pflichtblick im Prompt. "schon-gesendet" MUSS mit hinein — es gilt fuer
+  // jeden weiteren Tick desselben Tages, waehrend "gesendet" nur denselben Lauf
+  // meint. Ohne das kamen Briefing 07:10 und Alarm 07:20 ueber dieselbe Nacht.
+  if (p.briefing === "gesendet" || p.briefing === "schon-gesendet") return "uebersprungen";
+  return "pruefen";
+}
 // Spätestens nach dieser Zeit ohne Hintergrund-Lauf holt ein Seitenaufruf den
 // Sync selbst nach. Vom Nutzer gefordert: "mindestens alle 60 Minuten".
 // Anspruch des Nutzers: die Daten sollen NIE aelter als 30 Minuten sein,
@@ -265,29 +314,14 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
   }
 
   // ── Gesundheits-Alarm ────────────────────────────────────────────────────
-  // Dieselbe Aufwach-Schranke: ein Alarm über den Schlaf, der den Athleten
-  // aufweckt, ist kein Alarm, sondern eine Störung.
-  if (!wake.bereit) {
-    out.alarm = "wartet";
-  } else if (out.briefing === "gesendet" || out.briefing === "schon-gesendet") {
-    // KEIN Alarm direkt nach dem Morgengruss.
-    //
-    // Beide beurteilen dieselbe Nacht aus denselben Zahlen, und der Morgengruss
-    // hat die Ueberlastungs-Pruefung als Pflichtblick im Prompt. Liefen sie
-    // nacheinander, kamen zwei Nachrichten im Abstand von Sekunden, die beide
-    // sagten "dein Ruhepuls ist erhoeht, nimm es heute lockerer" — der
-    // sicherste Weg, wie ein Automat zu wirken statt wie ein Coach.
-    //
-    // "schon-gesendet" MUSS mit hinein. Vorher stand hier nur "gesendet", was
-    // ausschliesslich fuer DENSELBEN Lauf gilt — im naechsten Tick (Cron alle
-    // 10 Min, oder jeder Seitenaufruf) meldet der Morgengruss "schon-gesendet",
-    // der Zweig griff nicht mehr, und der Alarm ging doch raus. Ergebnis:
-    // Briefing 07:10, Alarm 07:20, beide ueber dieselbe Nacht aus denselben
-    // Zahlen — exakt das Muster, das dieser Block verhindern sollte.
-    //
-    // Der Alarm bleibt fuer die Tage, an denen KEIN Morgengruss faellig war
-    // (Briefing ausgeschaltet, oder ein Wert kippt erst im Lauf des Tages).
-    out.alarm = "uebersprungen";
+  const alarmDarf = darfAlarmRaus({
+    wachBereit: wake.bereit,
+    fensterZu: wake.fensterZu === true,
+    briefing: out.briefing,
+    stunde: aktuelleStunde,
+  });
+  if (alarmDarf !== "pruefen") {
+    out.alarm = alarmDarf;
   } else {
     try {
       const r = await checkHealthAlerts(userId, state);
