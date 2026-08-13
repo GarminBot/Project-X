@@ -38,6 +38,8 @@ export type NormalisierungsBericht = {
   ruhetageErgaenzt: string[];
   /** Tage, an denen ein fixer Skelett-Termin gefehlt hat und ergaenzt wurde. */
   fixErgaenzt: string[];
+  /** Tage, an denen AM/PM nach 8.4 getauscht wurde (Prioritaets-Einheit zuerst). */
+  reihenfolgeGetauscht: string[];
 };
 
 /**
@@ -73,7 +75,7 @@ export function normalisierePlan(
     zeitzone?: string | null;
   },
 ): { workouts: NormalisierbarerTag[]; bericht: NormalisierungsBericht } {
-  const bericht: NormalisierungsBericht = { ruhetageErgaenzt: [], fixErgaenzt: [] };
+  const bericht: NormalisierungsBericht = { ruhetageErgaenzt: [], fixErgaenzt: [], reihenfolgeGetauscht: [] };
   const raus = [...workouts];
 
   // Fixe Termine je Wochentag. Mehrere am selben Tag sind erlaubt (z.B.
@@ -136,8 +138,66 @@ export function normalisierePlan(
     }
   }
 
+  erzwingeReihenfolge(raus, bericht);
   raus.sort((a, b) => (a.date === b.date ? slotRang(a.slot) - slotRang(b.slot) : a.date < b.date ? -1 : 1));
   return { workouts: raus, bericht };
+}
+
+/**
+ * Abschnitt 8.4: bei zwei Einheiten am selben Tag gehoert die PRIORITAETS-
+ * Einheit ZUERST.
+ *
+ * Begruendung aus dem Dokument: vorermuedete Beine durch vorheriges
+ * Krafttraining verschlechtern die Qualitaet der intensiven Einheit
+ * nachweislich. Genau danach gefragt hat der Athlet das Gegenteil als Beispiel
+ * genannt ("Krafttraining vor einem Longrun") und sich dann ausdruecklich fuer
+ * die Dokument-Reihenfolge entschieden.
+ *
+ * Bis hierher stand das nur als Satz im Planungs-Prompt — also als Bitte an
+ * das Modell. Dieselbe Klasse wie das Wochenskelett: eine Regel, die nur
+ * mitgeteilt wird, gilt nicht.
+ *
+ * NICHT angetastet werden Tage mit einem FIXEN Termin: ein Vereinstraining um
+ * 19:30 laesst sich nicht auf den Morgen ziehen, nur weil die Theorie es
+ * schoener faende. Dort gilt die Realitaet.
+ */
+function erzwingeReihenfolge(workouts: NormalisierbarerTag[], bericht: NormalisierungsBericht): void {
+  const proTag = new Map<string, NormalisierbarerTag[]>();
+  for (const w of workouts) {
+    if (w.slot !== "am" && w.slot !== "pm") continue;
+    const liste = proTag.get(w.date) ?? [];
+    liste.push(w);
+    proTag.set(w.date, liste);
+  }
+
+  for (const [datum, paar] of proTag) {
+    if (paar.length !== 2) continue;
+    if (paar.some((w) => w.sessionTyp === "fix")) continue; // fremder Termin, feste Uhrzeit
+
+    const morgens = paar.find((w) => w.slot === "am");
+    const abends = paar.find((w) => w.slot === "pm");
+    if (!morgens || !abends) continue;
+
+    // Tauschen nur, wenn abends die Prioritaets-Einheit steht UND morgens die
+    // nachrangige. Zwei gleichwertige Einheiten laesst die Regel in Ruhe.
+    if (istPrioritaet(abends) && istNachrangig(morgens)) {
+      morgens.slot = "pm";
+      abends.slot = "am";
+      bericht.reihenfolgeGetauscht.push(datum);
+    }
+  }
+}
+
+/** Schwelle/HIT — die Einheit, um die herum der Tag gebaut wird. */
+function istPrioritaet(w: NormalisierbarerTag): boolean {
+  if (w.sessionTyp === "hit" || w.sessionTyp === "schwelle") return true;
+  return /schwelle|intervall|tempo|hit|vo2|longrun|langer lauf|längerer lauf/i.test(`${w.title} ${w.detail}`);
+}
+
+/** Kraft/Athletik — vorermuedet sie die Beine, leidet die harte Einheit. */
+function istNachrangig(w: NormalisierbarerTag): boolean {
+  if (w.sessionTyp === "athletik" || w.sessionTyp === "kraft") return true;
+  return /kraft|athletik|stabi|core|gym/i.test(`${w.title} ${w.detail}`);
 }
 
 function slotRang(slot: NormalisierbarerTag["slot"]): number {
