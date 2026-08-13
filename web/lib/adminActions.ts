@@ -18,6 +18,8 @@ const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   bemerkenswertDistanzFaktor: [1.05, 5],
   tsbStarkErmuedet: [-100, 0],
   langePauseTage: [2, 60],
+  // Nur 0 oder 1 — ein Schalter, keine Schwelle.
+  postWorkoutNurBeiAuffaelligkeit: [0, 1],
   langeEinheitMin: [30, 300],
   rhrHinweisDelta: [1, 30],
   rhrAlarmDelta: [2, 40],

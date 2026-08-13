@@ -920,20 +920,30 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       hoehenmeter: (primary.garminDetail as GarminActivityDetail | null)?.hoehenmeter ?? null,
     });
 
-    // ── R-38: NICHT JEDE EINHEIT BEKOMMT EINE NACHRICHT ────────────────────
+    // ── BEKOMMT JEDE EINHEIT EINE NACHRICHT? ───────────────────────────────
     //
-    // v4 kehrt hier eine fruehere Entscheidung bewusst um. Bis dahin ging nach
-    // JEDER synchronisierten Einheit eine Nachricht raus — und `needsLlm` der
-    // Decision Engine wurde zwar gerechnet, aber an dieser Stelle NIE gelesen.
-    // 5.12 sagt jetzt: eine unauffaellige Z1/Z2-Einheit bekommt gar keine,
-    // um Benachrichtigungsmuedigkeit zu vermeiden.
+    // Hier stehen zwei Vorgaben des Nutzers gegeneinander, und die Antwort
+    // hat mehrfach gewechselt:
     //
-    // Die Einheit wird trotzdem als behandelt markiert. Ohne das versuchte es
-    // der Hintergrund-Lauf alle zehn Minuten erneut, zwei Tage lang — genau
-    // die Schleife, die in Session 19 schon einmal Geld gekostet hat. Der
-    // Vermerk ist kurz und ehrlich: er steht im Aktivitaets-Popup, geht aber
-    // ueber KEINEN Kanal raus.
-    if (!entscheidung.needsLlm) {
+    //   - 26.07.: "die Rueckmeldung soll immer von der AI kommen" — daraufhin
+    //     wurde der deterministische Textbaustein abgeschafft.
+    //   - Referenzdokument v4, 5.12: bei einer unauffaelligen Z1/Z2-Einheit
+    //     reiche "ggf. GAR KEINE proaktive Nachricht", um
+    //     Benachrichtigungsmuedigkeit zu vermeiden.
+    //   - 13.08.: nachdem eine echte Einheit (Easy Run, 56 Min) still blieb,
+    //     ausdrueckliche Entscheidung fuer "immer eine Nachricht, wie frueher".
+    //
+    // Deshalb ist es jetzt eine EINSTELLUNG statt einer festen Regel — auf
+    // /admin umschaltbar, ohne Deploy. Vorgabe 0 = nach jeder Einheit. Wer
+    // die Kosten druecken will (grob ein Modellaufruf pro Training), stellt
+    // auf 1 und bekommt wieder nur bei Auffaelligkeit eine Nachricht.
+    //
+    // Wird uebersprungen, gilt die Einheit trotzdem als behandelt. Ohne das
+    // versuchte es der Hintergrund-Lauf alle zehn Minuten erneut, zwei Tage
+    // lang — genau die Schleife, die in Session 19 schon einmal Geld gekostet
+    // hat. Der Vermerk steht im Aktivitaets-Popup, geht aber ueber KEINEN
+    // Kanal raus.
+    if (engineCfg.postWorkoutNurBeiAuffaelligkeit === 1 && !entscheidung.needsLlm) {
       const vermerk = "Unauffällige Einheit — keine Nachricht nötig (5.12).";
       for (const a of pending) await markActivityCoached(a.id, vermerk);
       continue;

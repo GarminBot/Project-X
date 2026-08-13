@@ -37,6 +37,14 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   memoryBudgetZeichen: 450,
   ernaehrungKalorienAnteil: 0.75,
   ernaehrungKohlenhydratAnteil: 0.7,
+  // 0 = nach JEDER Einheit eine Rueckmeldung, 1 = nur bei Auffaelligkeit.
+  //
+  // Vorgabe 0 auf ausdruecklichen Wunsch (13.08.): ein unauffaelliger Easy Run
+  // blieb still, und das wurde als Ausfall wahrgenommen. Abschnitt 5.12 des
+  // Referenzdokuments empfiehlt das Gegenteil (Benachrichtigungsmuedigkeit) —
+  // deshalb umschaltbar statt fest verdrahtet. Auf 1 kostet es rund einen
+  // Modellaufruf pro Training weniger.
+  postWorkoutNurBeiAuffaelligkeit: 0,
   wakeFruehestensStunde: 6,
   // "Seit wann wach"-Schwelle: Minuten seit dem Nachtende laut Geraet.
   wakeWachMinuten: 20,
@@ -130,6 +138,12 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     label: "Nie vor dieser Uhrzeit",
     hilfe: "Gilt für Athleten ohne eigene Wunschzeit. Darunter greift nur noch die Frühstarter-Ausnahme (Nacht abgeschlossen, genug Schlaf, lange genug wach).",
     einheit: "Uhr",
+  },
+  postWorkoutNurBeiAuffaelligkeit: {
+    label: "Rückmeldung nur bei Auffälligkeit",
+    hilfe:
+      "0 = nach jeder Einheit schreibt der Coach (Vorgabe). 1 = nur bei harter/langer Einheit, Abweichung vom Plan oder vom eigenen Schnitt, unruhiger Ausführung oder erster Einheit nach einer Pause — spart rund einen Modellaufruf pro Training, ein lockerer Dauerlauf bleibt dann still.",
+    einheit: "0/1",
   },
   wakeWachMinuten: {
     label: "Gilt als aufgestanden nach",

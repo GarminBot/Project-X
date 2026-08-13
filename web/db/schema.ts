@@ -1092,6 +1092,8 @@ export type EngineSettings = {
   memoryBudgetZeichen?: number;
   ernaehrungKalorienAnteil?: number;
   ernaehrungKohlenhydratAnteil?: number;
+  /** 0 = nach jeder Einheit eine Rückmeldung, 1 = nur bei Auffälligkeit (5.12). */
+  postWorkoutNurBeiAuffaelligkeit?: number;
   wakeFruehestensStunde?: number;
   // "Seit wann wach": Minuten seit dem Nachtende laut Gerät, absolute
   // Nachtgrenze und Mindest-Schlafdauer für die Frühstarter-Ausnahme.
