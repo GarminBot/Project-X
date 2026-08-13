@@ -182,8 +182,9 @@ gehosteten App registrieren.
 2. Ein permanentes System-User-Token erzeugen (dauerhaft statt der 24h-Test-Tokens) → `WHATSAPP_TOKEN`.
 3. Die Telefonnummer-ID aus dem Dashboard → `WHATSAPP_PHONE_NUMBER_ID`.
 4. Ein beliebiges eigenes Token wählen → `WHATSAPP_VERIFY_TOKEN`. Neu deployen.
-5. Im Meta-Dashboard unter **Webhooks**: URL `<APP_URL>/api/whatsapp/webhook`, Verify-Token = derselbe Wert wie oben.
-6. Für den produktiven Einsatz über den Test-Kreis hinaus verlangt Meta eine Business-Verifizierung — das kann ich nicht stellvertretend erledigen.
+5. **App-Geheimnis** (App-Einstellungen → Grundlegendes → „Anzeigen") → `WHATSAPP_APP_SECRET`. **Pflicht**: der Webhook prüft damit Metas Signatur (`X-Hub-Signature-256`) und lehnt ohne gesetztes Geheimnis JEDEN eingehenden Aufruf ab. Das ist Absicht — ohne Prüfung könnte jeder, der die URL kennt, Nachrichten im Namen eines verknüpften Athleten einschleusen, und der Coach hat Werkzeuge mit Schreibzugriff (Plan ändern, Mahlzeiten erfassen).
+6. Im Meta-Dashboard unter **Webhooks**: URL `<APP_URL>/api/whatsapp/webhook`, Verify-Token = derselbe Wert wie oben.
+7. Für den produktiven Einsatz über den Test-Kreis hinaus verlangt Meta eine Business-Verifizierung — das kann ich nicht stellvertretend erledigen.
 
 ## 8. Garmin verbinden (sobald genehmigt)
 

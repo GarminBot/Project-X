@@ -1,4 +1,5 @@
 import { handleWhatsAppUpdate, type WhatsAppWebhookBody } from "@/lib/whatsapp";
+import { verifyWhatsAppSignature } from "@/lib/whatsappWebhook";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -19,7 +20,26 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const body = (await req.json()) as WhatsAppWebhookBody;
+  // ROHEN Body lesen, nicht req.json(): die Signatur gilt fuer genau diese
+  // Bytes. Ein Parse-und-wieder-Serialisieren aendert Reihenfolge oder
+  // Escaping und laesst jede gueltige Signatur scheitern.
+  const rawBody = await req.text();
+
+  const signatur = verifyWhatsAppSignature(rawBody, req.headers.get("x-hub-signature-256"));
+  if (!signatur.ok) {
+    // 401 und NICHT 200: bei einem abgelehnten Request soll Meta es nicht
+    // wiederholen lassen, und ein Angreifer soll kein "ok" bekommen.
+    console.warn(`WhatsApp-Webhook abgelehnt: ${signatur.grund}`);
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  let body: WhatsAppWebhookBody;
+  try {
+    body = JSON.parse(rawBody) as WhatsAppWebhookBody;
+  } catch {
+    return new Response("Bad Request", { status: 400 });
+  }
+
   try {
     await handleWhatsAppUpdate(body);
   } catch (err) {

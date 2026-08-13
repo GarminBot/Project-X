@@ -36,7 +36,42 @@ export function normalisiereFeedUrl(eingabe: string): string {
   if (geparst.protocol !== "https:" && geparst.protocol !== "http:") {
     throw new IcsFeedError("Nur https:// oder webcal:// werden unterstützt.");
   }
+  if (istInternerHost(geparst.hostname)) {
+    // SSRF: die Adresse kommt vom Athleten, der Abruf laeuft aber SERVERSEITIG
+    // und wiederholt (bei jedem Sync). Ohne diese Schranke liesse sich der
+    // Server dazu bringen, interne Adressen abzurufen — allen voran die
+    // Metadaten-Endpunkte der Cloud-Anbieter (169.254.169.254), die
+    // Zugangsdaten ausliefern. Das Protokoll wurde hier schon geprueft, der
+    // ZIELHOST nicht.
+    throw new IcsFeedError("Diese Adresse zeigt auf ein internes Netz und kann nicht abgerufen werden.");
+  }
   return geparst.toString();
+}
+
+/**
+ * Zeigt der Hostname auf das eigene oder ein privates Netz?
+ *
+ * Bewusst eine Sperrliste auf Namens- und IP-Ebene, KEINE DNS-Aufloesung: eine
+ * Aufloesung hier waere nur eine Momentaufnahme und liesse sich per DNS-Rebind
+ * umgehen (erst oeffentlich antworten, beim eigentlichen Abruf intern). Sie
+ * haelt die offensichtlichen Faelle ab; ein vollstaendiger Schutz braucht
+ * einen Proxy, der die Ziel-IP beim Verbindungsaufbau prueft.
+ */
+function istInternerHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local")) return true;
+  // IPv6-Loopback und link-local (fe80::/10), dazu unique-local (fc00::/7).
+  if (h === "::1" || h.startsWith("fe8") || h.startsWith("fe9") || h.startsWith("fea") || h.startsWith("feb")) return true;
+  if (h.startsWith("fc") || h.startsWith("fd")) return true;
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!v4) return false;
+  const [a, b] = [Number(v4[1]), Number(v4[2])];
+  if (a === 127 || a === 0 || a === 10) return true; // Loopback, "dieses Netz", privat
+  if (a === 169 && b === 254) return true; // Link-local — hier liegen die Cloud-Metadaten
+  if (a === 172 && b >= 16 && b <= 31) return true; // privat
+  if (a === 192 && b === 168) return true; // privat
+  if (a === 100 && b >= 64 && b <= 127) return true; // Carrier-NAT
+  return false;
 }
 
 export async function fetchIcsFeed(url: string): Promise<string> {
