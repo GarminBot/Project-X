@@ -7,10 +7,6 @@ import { rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
-function appUrl(): string {
-  return process.env.APP_URL ?? "http://localhost:3000";
-}
-
 export async function GET(req: Request) {
   const user = await requireUser();
   const url = new URL(req.url);
