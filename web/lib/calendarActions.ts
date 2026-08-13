@@ -101,7 +101,17 @@ export async function setCalendarAccessAction(_prev: unknown, formData: FormData
   const feld = String(formData.get("feld") ?? "");
   const wert = String(formData.get("wert") ?? "") === "1";
   const patch =
-    feld === "read" ? { readEnabled: wert } : feld === "titles" ? { includeTitles: wert } : feld === "write" ? { writeTarget: wert } : null;
+    feld === "read"
+      ? { readEnabled: wert }
+      : feld === "titles"
+        ? { includeTitles: wert }
+        : feld === "write"
+          ? { writeTarget: wert }
+          : feld === "race"
+            ? { raceSource: wert }
+            : feld === "prio"
+              ? { racePriority: String(formData.get("prio") ?? "C") }
+              : null;
   if (!calendarId || !patch) return { error: "Ungültige Anfrage." };
 
   const r = await setCalendarAccess(user.sub, calendarId, patch);

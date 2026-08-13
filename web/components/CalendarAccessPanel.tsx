@@ -17,6 +17,8 @@ export type KalenderAnzeige = {
   readEnabled: boolean;
   includeTitles: boolean;
   writeTarget: boolean;
+  raceSource: boolean;
+  racePriority: string;
   termine: number;
   zuletzt: string | null;
   fehler: string | null;
@@ -39,13 +41,16 @@ function Schalter({
   gesperrt,
 }: {
   calendarId: string;
-  feld: "read" | "titles" | "write";
+  feld: "read" | "titles" | "write" | "race";
   an: boolean;
   label: string;
   hinweis?: string;
   gesperrt?: string;
 }) {
-  const [, action, pending] = useActionState(setCalendarAccessAction, null);
+  // Der Zustand wurde bisher verworfen. Seit setCalendarAccess eine Umschaltung
+  // ABLEHNEN kann (Wettkampfkalender ohne Titel-Freigabe), waere der Schalter
+  // sonst einfach zurueckgesprungen, ohne zu sagen warum.
+  const [state, action, pending] = useActionState(setCalendarAccessAction, null);
   return (
     <form action={action} className="flex items-start gap-2">
       <input type="hidden" name="calendarId" value={calendarId} />
@@ -65,7 +70,53 @@ function Schalter({
         <span className={an ? "font-medium" : "text-zinc-500"}>{label}</span>
         {hinweis ? <span className="block text-zinc-500">{hinweis}</span> : null}
         {gesperrt ? <span className="block text-zinc-500">{gesperrt}</span> : null}
+        {state && "error" in state && state.error ? (
+          <span className="block text-amber-700 dark:text-amber-500">{state.error}</span>
+        ) : null}
       </span>
+    </form>
+  );
+}
+
+/**
+ * A/B/C-Vorgabe fuer einen Wettkampfkalender.
+ *
+ * Warum pro Kalender und nicht pro Termin: ein Vereinsabo enthaelt Woche fuer
+ * Woche dieselbe Art von Spiel. Mit einer Vorgabe hier bleibt beim Uebernehmen
+ * keine Rueckfrage offen — genau das war die Anforderung ("der bot sollte
+ * direkt merken, dass es ein a, b, oder c match ist").
+ */
+function PrioWahl({ calendarId, wert }: { calendarId: string; wert: string }) {
+  const [state, action, pending] = useActionState(setCalendarAccessAction, null);
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2 pl-11 text-xs">
+      <input type="hidden" name="calendarId" value={calendarId} />
+      <input type="hidden" name="feld" value="prio" />
+      <span className="text-zinc-500">Standard-Priorität:</span>
+      {(["A", "B", "C"] as const).map((p) => (
+        <button
+          key={p}
+          type="submit"
+          name="prio"
+          value={p}
+          disabled={pending}
+          className={`rounded-md px-2 py-1 ${
+            wert === p ? "bg-brand text-brand-foreground" : "bg-surface-2 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+          } disabled:opacity-60`}
+        >
+          {p}
+        </button>
+      ))}
+      <span className="text-zinc-500">
+        {wert === "A"
+          ? "volles Taper (7-21 Tage)"
+          : wert === "B"
+            ? "leichtes Taper (3-5 Tage)"
+            : "aus dem Training heraus, kein Taper"}
+      </span>
+      {state && "error" in state && state.error ? (
+        <span className="w-full text-amber-700 dark:text-amber-500">{state.error}</span>
+      ) : null}
     </form>
   );
 }
@@ -151,6 +202,22 @@ export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAn
                           : "Aus: der Coach sieht nur, DASS die Zeit belegt ist — und kann deshalb auch keine Wettkämpfe im Kalender erkennen."
                       }
                     />
+                  ) : null}
+                  {k.readEnabled && k.includeTitles ? (
+                    <>
+                      <Schalter
+                        calendarId={k.id}
+                        feld="race"
+                        an={k.raceSource}
+                        label="Das ist ein Wettkampfkalender"
+                        hinweis={
+                          k.raceSource
+                            ? "JEDER Termin darin wird als Wettkampf übernommen und wirkt sofort auf Taper und Planung. Verschwindet ein Termin, verschwindet der Wettkampf wieder."
+                            : "Für ein Vereins- oder Rennkalender-Abo: dann muss der Coach nicht raten, was ein Wettkampf ist — Titel wie „FC Tägerig – FC Wohlen“ erkennt keine Stichwortsuche."
+                        }
+                      />
+                      {k.raceSource ? <PrioWahl calendarId={k.id} wert={k.racePriority} /> : null}
+                    </>
                   ) : null}
                   <Schalter
                     calendarId={k.id}

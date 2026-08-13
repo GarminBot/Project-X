@@ -10,7 +10,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { zeitzoneOderZurich } from "./time";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
-import { addMemoryEntry, getAthleteProfile, setGarminAutoPush, updateAthleteProfile } from "./repo";
+import { addMemoryEntry, getAllCalendars, getAthleteProfile, setCalendarAccess, setGarminAutoPush, updateAthleteProfile } from "./repo";
 import { WOCHENTAGE, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
@@ -43,6 +43,18 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       goal: { type: "string", description: "Saisonziel." },
       city: { type: "string", description: "Wohnort (fuer das Wetter)." },
       timezone: { type: "string", description: "IANA-Zone, z.B. Europe/Zurich. Setzen, wenn er verreist ist oder Uhrzeiten nicht stimmen." },
+      wettkampfKalender: {
+        type: "object",
+        description:
+          "Einen verbundenen Kalender als Wettkampfquelle ein-/ausschalten. Dann gilt JEDER Termin darin als Wettkampf " +
+          "(fuer Vereins- oder Rennkalender-Abos, deren Titel keine Stichwortsuche erkennt). Ohne 'name' kommt die Liste zurueck.",
+        properties: {
+          name: { type: "string", description: "Teil des Kalendernamens." },
+          aktiv: { type: "boolean" },
+          prioritaet: { type: "string", enum: ["A", "B", "C"], description: "Vorgabe fuer alle Termine dieses Kalenders." },
+        },
+        additionalProperties: false,
+      },
       birthYear: { type: "integer", description: "Vierstellig. Zusammen mit heightCm/sex Pflicht fuer den Kalorienbedarf (6.5)." },
       heightCm: { type: "integer" },
       sex: { type: "string", enum: ["m", "w"], description: "Nie annehmen, immer fragen." },
@@ -126,6 +138,7 @@ export type SettingsToolInput = {
   garminAutoPush?: boolean;
   indexFingerCm?: number;
   sourcePriority?: string[];
+  wettkampfKalender?: { name?: string; aktiv?: boolean; prioritaet?: string };
   reasoning?: string;
 };
 
@@ -136,6 +149,42 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   }
 
   const changed: string[] = [];
+
+  // Wettkampfkalender: eigener Zweig, weil er nicht auf athlete_profiles
+  // schreibt, sondern auf eine Kalender-Zeile.
+  if (input.wettkampfKalender) {
+    const w = input.wettkampfKalender;
+    const kalender = await getAllCalendars(userId);
+    const suche = w.name?.trim().toLowerCase();
+    const treffer = suche ? kalender.filter((k) => k.name.toLowerCase().includes(suche)) : [];
+    if (treffer.length !== 1) {
+      // Statt zu raten die Lage zeigen — bei null Treffern wie bei mehreren.
+      const liste = kalender.length
+        ? kalender
+            .map(
+              (k) =>
+                `"${k.name}"${k.raceSource ? ` (Wettkampfkalender, Prio ${k.racePriority})` : ""}${k.readEnabled ? "" : " — gesperrt"}${k.readEnabled && !k.includeTitles ? " — ohne Titel" : ""}`,
+            )
+            .join(", ")
+        : "keine Kalender verbunden";
+      changed.push(
+        treffer.length === 0
+          ? `Kalender nicht eindeutig gefunden. Verbunden: ${liste}.`
+          : `Mehrere Kalender passen auf "${w.name}": ${treffer.map((k) => `"${k.name}"`).join(", ")}. Bitte genauer benennen.`,
+      );
+    } else {
+      const k = treffer[0];
+      const r = await setCalendarAccess(userId, k.id, {
+        ...(w.aktiv != null ? { raceSource: w.aktiv } : {}),
+        ...(w.prioritaet ? { racePriority: w.prioritaet } : {}),
+      });
+      changed.push(
+        r.ok
+          ? `"${k.name}" ${w.aktiv === false ? "ist kein Wettkampfkalender mehr (bereits übernommene Wettkämpfe bleiben)" : `ist Wettkampfkalender${w.prioritaet ? `, Standard-Priorität ${w.prioritaet}` : ""} — die Termine werden beim nächsten Abruf übernommen`}.`
+          : r.error,
+      );
+    }
+  }
   // Sport/Level/Saisonziel/Wochenziel/Rahmenbedingungen/Vorlieben wirken
   // direkt auf den Trainingsinhalt — eine Änderung braucht danach eine
   // Neuplanung, damit der angezeigte Plan nicht von der neuen Einstellung

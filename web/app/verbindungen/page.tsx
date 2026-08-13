@@ -76,6 +76,8 @@ async function ladeKalenderAnzeige(userId: string): Promise<KalenderAnzeige[]> {
         writable: k.writable,
         readEnabled: k.readEnabled,
         includeTitles: k.includeTitles,
+        raceSource: k.raceSource,
+        racePriority: k.racePriority,
         writeTarget: k.writeTarget,
         // Nur zaehlen, was auch gelesen werden darf — sonst stuende bei einem
         // gesperrten Kalender eine Terminzahl, obwohl nichts gespeichert ist.

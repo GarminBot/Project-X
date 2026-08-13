@@ -1503,6 +1503,79 @@ export async function addRace(userId: string, race: Omit<Race, "id">): Promise<s
   return row.id;
 }
 
+/**
+ * Wettkaempfe aus einem als Wettkampfquelle eingestuften Kalender uebernehmen.
+ *
+ * Der Nutzer hat ein .ics-Abo fuer seine Fussballmatches und wollte, dass
+ * dessen Termine "direkt in die Planung mit einfliessen". Genau das passiert
+ * hier — ohne Rueckfrage, weil die A/B/C-Vorgabe am Kalender haengt und damit
+ * nichts mehr offen ist.
+ *
+ * DREI REGELN, die den Unterschied zwischen nuetzlich und aergerlich machen:
+ *
+ * 1. NUR ZUKUNFT. Ein vergangener Wettkampf ist Historie und wird nicht mehr
+ *    angefasst — auch dann nicht, wenn der Verein den Termin nachtraeglich
+ *    aus dem Kalender nimmt.
+ * 2. EIGENE AENDERUNGEN UEBERLEBEN. Stuft der Athlet einen Match auf A hoch
+ *    oder ergaenzt eine Notiz, bleibt das beim naechsten Abgleich stehen.
+ *    Aktualisiert werden nur Name und Datum — das ist, was der Verein
+ *    tatsaechlich aendert (Spielverlegung).
+ * 3. VERSCHWINDET DER TERMIN, VERSCHWINDET DER WETTKAMPF. Ein abgesagtes
+ *    Spiel darf keinen Taper ausloesen. Geloescht wird ausschliesslich, was
+ *    aus DIESEM Kalender stammt und im abgeglichenen Fenster liegt.
+ */
+export async function uebernehmeKalenderWettkaempfe(
+  userId: string,
+  calendarId: string,
+  vorgabe: { priority: string; sport: string },
+  termine: { externalId: string; name: string; date: string; endDate: string | null }[],
+  fenster: { von: string; bis: string },
+): Promise<{ neu: number; aktualisiert: number; entfernt: number }> {
+  const kuenftig = termine.filter((t) => t.date >= fenster.von && t.date <= fenster.bis);
+  const vorhanden = await db
+    .select()
+    .from(racesTable)
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.sourceCalendarId, calendarId)));
+  const nachId = new Map(vorhanden.filter((r) => r.sourceEventId).map((r) => [r.sourceEventId!, r]));
+
+  let neu = 0;
+  let aktualisiert = 0;
+  for (const t of kuenftig) {
+    const alt = nachId.get(t.externalId);
+    if (!alt) {
+      await db.insert(racesTable).values({
+        userId,
+        name: t.name,
+        date: t.date,
+        endDate: t.endDate,
+        priority: vorgabe.priority,
+        sport: vorgabe.sport,
+        kind: "wettkampf",
+        sourceCalendarId: calendarId,
+        sourceEventId: t.externalId,
+      });
+      neu++;
+      continue;
+    }
+    // Regel 2: nur Name und Datum, nie Prioritaet/Notiz/Vorbereitung/Strecke.
+    if (alt.name !== t.name || alt.date !== t.date || (alt.endDate ?? null) !== t.endDate) {
+      await db
+        .update(racesTable)
+        .set({ name: t.name, date: t.date, endDate: t.endDate })
+        .where(eq(racesTable.id, alt.id));
+      aktualisiert++;
+    }
+  }
+
+  const nochDa = new Set(kuenftig.map((t) => t.externalId));
+  const weg = vorhanden.filter(
+    (r) => r.date >= fenster.von && r.date <= fenster.bis && (!r.sourceEventId || !nochDa.has(r.sourceEventId)),
+  );
+  for (const r of weg) await db.delete(racesTable).where(eq(racesTable.id, r.id));
+
+  return { neu, aktualisiert, entfernt: weg.length };
+}
+
 export async function updateRace(userId: string, id: string, patch: Partial<Omit<Race, "id">>): Promise<boolean> {
   const result = await db
     .update(racesTable)
@@ -2467,7 +2540,7 @@ export async function setCalendarAccess(
   // Laufzeit ging es gut, aber TypeScript konnte einen Tippfehler in diesem
   // Feld nicht mehr melden. Genau bei einer Zugriffs-Einstellung ist ein
   // stillschweigend ignoriertes Feld der teuerste denkbare Fehler.
-  patch: { readEnabled?: boolean; includeTitles?: boolean; writeTarget?: boolean },
+  patch: { readEnabled?: boolean; includeTitles?: boolean; writeTarget?: boolean; raceSource?: boolean; racePriority?: string },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const [kal] = await db
     .select()
@@ -2478,6 +2551,19 @@ export async function setCalendarAccess(
   if (patch.writeTarget === true && !kal.writable) {
     return { ok: false, error: `In „${kal.name}" darfst du laut Anbieter nicht schreiben.` };
   }
+  if (patch.racePriority != null && !["A", "B", "C"].includes(patch.racePriority)) {
+    return { ok: false, error: "Priorität muss A, B oder C sein." };
+  }
+  // Ein Wettkampfkalender ohne Titel waere sinnlos: die Termine haetten keinen
+  // Namen, und die uebernommenen Wettkaempfe hiessen alle gleich. Statt still
+  // ein zweites Recht mitzuerteilen wird es hier verlangt — die Titel-Freigabe
+  // ist die datenschutzrelevantere der beiden und gehoert bewusst gesetzt.
+  if (patch.raceSource === true && !(patch.includeTitles ?? kal.includeTitles)) {
+    return {
+      ok: false,
+      error: `Für einen Wettkampfkalender müssen auch die Titel freigegeben sein — sonst hätten die übernommenen Wettkämpfe keinen Namen.`,
+    };
+  }
 
   await db.transaction(async (tx) => {
     if (patch.writeTarget === true) {
@@ -2486,7 +2572,25 @@ export async function setCalendarAccess(
         .set({ writeTarget: false })
         .where(and(eq(calendarsTable.userId, userId), eq(calendarsTable.writeTarget, true)));
     }
-    await tx.update(calendarsTable).set(patch).where(eq(calendarsTable.id, calendarId));
+    // Gesperrter oder titelloser Kalender kann per Konstruktion keine
+    // Wettkaempfe mehr liefern — die Einstufung faellt dann mit.
+    const aus = patch.readEnabled === false || patch.includeTitles === false;
+    await tx
+      .update(calendarsTable)
+      .set(aus ? { ...patch, raceSource: false } : patch)
+      .where(eq(calendarsTable.id, calendarId));
+
+    // Wird die Einstufung aufgehoben, werden die bereits uebernommenen
+    // Wettkaempfe NICHT geloescht, sondern nur abgekoppelt. Der Athlet hat sie
+    // moeglicherweise hochgestuft oder mit einer Zielzeit versehen; ein
+    // stilles Loeschen als Nebenwirkung eines Schalters waere Datenverlust.
+    // Ab jetzt sind es normale, von Hand gepflegte Eintraege.
+    if (aus || patch.raceSource === false) {
+      await tx
+        .update(racesTable)
+        .set({ sourceCalendarId: null, sourceEventId: null })
+        .where(and(eq(racesTable.userId, userId), eq(racesTable.sourceCalendarId, calendarId)));
+    }
     // Sperrt der Athlet einen Kalender, verschwinden dessen Termine SOFORT —
     // nicht erst beim naechsten Abruf. Sonst bliebe der private Kalender bis
     // dahin im Coach-Kontext, obwohl er abgewaehlt wurde.

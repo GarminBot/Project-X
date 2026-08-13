@@ -379,6 +379,13 @@
       "when": 1786562581621,
       "tag": "0053_sloppy_marvel_zombies",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1786635326885,
+      "tag": "0054_sour_lockjaw",
+      "breakpoints": true
     }
   ]
 }

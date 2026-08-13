@@ -666,6 +666,29 @@ export const calendars = pgTable(
      */
     writeTarget: boolean("write_target").notNull().default(false),
     /**
+     * IST DAS EIN WETTKAMPFKALENDER? Direkt vom Nutzer eingefordert: er hat ein
+     * eigenes .ics-Abo fuer seine Fussballmatches ("FC Taegerig"), und dessen
+     * Termine sollen "direkt in die Planung mit einfliessen".
+     *
+     * WARUM DAS EINE EIGENE EINSTELLUNG BRAUCHT und die Stichwort-Erkennung
+     * (lib/engines/wettkampf.ts) nicht reicht: die Termine eines Vereinsabos
+     * heissen "FC Taegerig - FC Wohlen". Da steht weder "Match" noch "Rennen"
+     * noch eine Distanz drin — die Erkennung kann dort per Konstruktion nichts
+     * finden, egal wie gut sie ist. Sagt der Athlet dagegen einmal "dieser
+     * Kalender enthaelt meine Wettkaempfe", ist JEDER Termin darin einer, und
+     * es braucht ueberhaupt keine Erkennung mehr.
+     */
+    raceSource: boolean("race_source").notNull().default(false),
+    /**
+     * A/B/C-Vorgabe fuer die Termine DIESES Kalenders (10.2: A = volles Taper,
+     * B = leichtes, C = aus dem Training heraus). Bewusst pro Kalender statt
+     * pro Termin: ein Vereinsabo enthaelt Woche fuer Woche dieselbe Art von
+     * Spiel. Der Athlet kann einen einzelnen Termin danach jederzeit
+     * hochstufen — eine geaenderte Prioritaet wird beim naechsten Abruf NICHT
+     * ueberschrieben (siehe uebernehmeKalenderWettkaempfe).
+     */
+    racePriority: text("race_priority").notNull().default("C"),
+    /**
      * Fortschrittsmarke des Anbieters fuer den inkrementellen Abruf
      * (Google syncToken, Microsoft deltaLink, CalDAV sync-token/CTag).
      * Ohne sie muesste jeder Lauf das ganze Fenster neu holen.
@@ -1239,7 +1262,9 @@ export const scheduledMessages = pgTable(
 );
 
 // priority: "A" | "B" | "C"
-export const races = pgTable("races", {
+export const races = pgTable(
+  "races",
+  {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id")
     .notNull()
@@ -1249,6 +1274,19 @@ export const races = pgTable("races", {
   priority: text("priority").notNull(),
   sport: text("sport").notNull(),
   note: text("note"),
+  /**
+   * Aus einem als Wettkampfquelle eingestuften Kalender uebernommen (null =
+   * von Hand oder ueber den Chat angelegt). Ohne diese Herkunft koennte der
+   * Abgleich einen aus dem Kalender GELOESCHTEN Termin nicht wieder entfernen,
+   * ohne dabei die manuell gepflegten Wettkaempfe zu gefaehrden.
+   *
+   * SET NULL statt CASCADE: trennt der Athlet den Kalender, sollen seine
+   * Wettkaempfe bleiben — sie sind dann eben von Hand gepflegt. Ein Loeschen
+   * waere eine stille Datenvernichtung als Nebenwirkung einer Trennung.
+   */
+  sourceCalendarId: uuid("source_calendar_id").references(() => calendars.id, { onDelete: "set null" }),
+  /** Kennung des Termins beim Anbieter — der stabile Schluessel fuer den Abgleich. */
+  sourceEventId: text("source_event_id"),
   /**
    * "wettkampf" (Vorgabe) oder "trainingslager" (Abschnitt 18).
    *
@@ -1292,8 +1330,14 @@ export const races = pgTable("races", {
    * zeitbasierten Verpflegungsschema aus 13.4 — 13.5 ist ausdruecklich eine
    * Verfeinerung, kein Ersatz.
    */
-  course: jsonb("course").$type<Streckenprofil | null>(),
-});
+    course: jsonb("course").$type<Streckenprofil | null>(),
+  },
+  // Ein Kalender-Termin darf hoechstens EINEN Wettkampf erzeugen — sonst
+  // legte jeder Abgleich denselben Match erneut an. Manuell gepflegte
+  // Wettkaempfe haben hier ueberall NULL, und Postgres behandelt NULLs als
+  // verschieden: die Einschraenkung beruehrt sie also gar nicht.
+  (t) => [unique("races_source_event_unique").on(t.userId, t.sourceCalendarId, t.sourceEventId)],
+);
 
 // status: "heute" | "geplant" — reiner PLANUNGS-Zustand, gesetzt beim
 // Schreiben (lib/repo.ts setPlannedWorkout, lib/plan.ts replacePlannedWorkouts).

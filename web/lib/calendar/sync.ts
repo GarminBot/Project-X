@@ -22,9 +22,12 @@ import {
   replaceCalendarEvents,
   upsertConnection,
   type CalendarProvider,
+  getAthleteProfile,
+  uebernehmeKalenderWettkaempfe,
+  updateAthleteProfile,
   type KalenderZeile,
 } from "../repo";
-import { getAthleteProfile, updateAthleteProfile } from "../repo";
+import { deferPlanRegeneration } from "../plan";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "../time";
 import { erkenneWettkaempfe, WETTKAMPF_FENSTER_TAGE, type WettkampfKandidat } from "../engines/wettkampf";
 import { fetchGoogleEvents, refreshGoogleToken } from "./google";
@@ -166,6 +169,8 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
   const tokenCache: { google?: string; microsoft?: string; msAdresse?: string | null } = {};
   const spur: { name: string; ergebnis: string; fehler?: boolean }[] = [];
   const kandidaten: WettkampfKandidat[] = [];
+  const wettkampfSpur: string[] = [];
+  let planNeu = false;
 
   // Parallel: Google und Graph haben grosszuegige Kontingente. Die sequenzielle
   // Abarbeitung im Rest des Projekts existiert wegen Garmins Anti-Bot-Systemen
@@ -187,7 +192,36 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
           .filter((t): t is NonNullable<typeof t> => t != null);
         const termine = alle.filter((t) => t.startDate <= bis);
         await replaceCalendarEvents(userId, k.id, heute, bis, termine.map((t) => ({ ...t, ownedByUs: false })));
-        if (k.includeTitles) {
+
+        // WETTKAMPFKALENDER: hier wird nichts erkannt, hier wird uebernommen.
+        // Der Athlet hat diesen Kalender ausdruecklich als Wettkampfquelle
+        // eingestuft — jeder Termin darin IST ein Wettkampf, und die A/B/C-
+        // Vorgabe haengt am Kalender. Damit bleibt keine Rueckfrage offen und
+        // die Termine fliessen direkt in die Planung, genau wie gefordert.
+        if (k.raceSource) {
+          const r = await uebernehmeKalenderWettkaempfe(
+            userId,
+            k.id,
+            { priority: k.racePriority, sport: profil.sport },
+            alle
+              .filter((t) => t.title)
+              .map((t) => ({
+                externalId: t.externalId,
+                name: t.title!,
+                date: t.startDate,
+                // Ein eintaegiger Wettkampf hat kein Enddatum (Schema-Regel);
+                // ein mehrtaegiges Turnier schon.
+                endDate: t.endDate > t.startDate ? t.endDate : null,
+              })),
+            { von: heute, bis: suchBis },
+          );
+          if (r.neu + r.aktualisiert + r.entfernt > 0) {
+            wettkampfSpur.push(
+              `${k.name}: ${r.neu} neu, ${r.aktualisiert} aktualisiert, ${r.entfernt} entfernt (Prio ${k.racePriority})`,
+            );
+            planNeu = true;
+          }
+        } else if (k.includeTitles) {
           kandidaten.push(
             ...erkenneWettkaempfe(
               alle.map((t) => ({ title: t.title, startDate: t.startDate, endDate: t.endDate, allDay: t.allDay })),
@@ -212,9 +246,19 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
   // geloeschter Wettkampf soll auch hier verschwinden. Nur schreiben, wenn
   // ueberhaupt ein Kalender mit Titel-Freigabe dabei war — sonst wuerde ein
   // Sync ohne Titel die Funde eines anderen Kalenders loeschen.
-  if (dran.some((k) => k.includeTitles)) {
+  // Die VORSCHLAGS-Liste (Stichwort-Erkennung) betrifft nur Kalender, die
+  // NICHT als Wettkampfquelle eingestuft sind — deren Termine sind laengst
+  // echte Wettkaempfe und haetten als Vorschlag nichts mehr zu suchen.
+  if (dran.some((k) => k.includeTitles && !k.raceSource)) {
     await updateAthleteProfile(userId, { raceCandidates: kandidaten.length > 0 ? kandidaten : null });
   }
+
+  if (wettkampfSpur.length > 0) spur.push({ name: "Wettkämpfe", ergebnis: wettkampfSpur.join(" · ") });
+  // Ein neuer oder verschobener Wettkampf aendert Taper und Aufbau (10.2) —
+  // der Plan muss das mitbekommen. EIN Anstoss nach der Schleife, nicht pro
+  // Termin: der erste Abruf eines Vereinsabos bringt leicht zwanzig Spiele
+  // auf einmal.
+  if (planNeu) await deferPlanRegeneration(userId, "Wettkampfkalender aktualisiert");
 
   await merkeSyncSpur(userId, provider, spur);
   // Ein einzelner kaputter Kalender darf die anderen nicht mitreissen — aber
