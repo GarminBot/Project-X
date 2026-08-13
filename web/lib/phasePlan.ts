@@ -244,7 +244,21 @@ Regeln:
 - ZWEI EINHEITEN AM SELBEN TAG (Abschnitt 8.4) sind erlaubt, aber die AUSNAHME: dann zwei Eintraege mit demselben date, einer mit slot "am" und einer mit slot "pm". Nur wenn es fachlich etwas bringt (hohes Wochenvolumen, Trainingslager, Ausdauer + Athletik am selben Tag) — nicht als Standard. Regeln, die dabei gelten: mind. 6-8 h Abstand (ein AM/PM-Split erfuellt das von selbst); ist eine der beiden die Prioritaets-Einheit der Woche (Schwelle oder HIT), gehoert sie ZUERST am Tag — vorermuedete Beine durch vorheriges Krafttraining verschlechtern die Qualitaet der intensiven Einheit nachweislich; Standardmuster sonst Ausdauer morgens, Athletik abends; erwaehne im detail der Abendeinheit die vollstaendige Mahlzeit mit Kohlenhydraten UND Protein dazwischen. Fuer EINSTEIGER planst du NIE zwei Einheiten an einem Tag.
 - sessionTyp: setze ihn fuer JEDE Einheit ehrlich — er entscheidet spaeter, wie stark sie bei schlechten Erholungswerten zurueckgenommen werden darf. Eine als z1z2 deklarierte Einheit bleibt fast immer unangetastet; deklarierst du eine harte Einheit faelschlich als z1z2, faellt der Schutz weg. Ein fest verankerter externer Termin ist "fix", nicht "z1z2".
 - watchEligible: Regelfall true fuer JEDE selbst geplante Einheit, unabhaengig von der Trainingsart — waehle watchSport passend (running, cycling, swimming, walking, hiking, strength, cardio, hiit, yoga, pilates, rowing, elliptical, other). Nur Ruhetage und fest verankerte externe Termine (Vereins-/Mannschaftstraining) sind false. Die Schrittfolge fuer die Uhr erzeugst du hier NICHT — sie entsteht spaeter aus deinem 'detail'-Text. Schreib 'detail' deshalb so, dass die Struktur daraus eindeutig hervorgeht (Aufwaermen, Hauptteil mit Wiederholungen und Pausen, Auslaufen — mit Dauern oder Distanzen).`,
-        cache_control: { type: "ephemeral" },
+        // KEIN cache_control mehr — dieselbe Begruendung wie in lib/briefing.ts:
+        // ein Breakpoint lohnt nur, wo derselbe Praefix innerhalb der Frist ein
+        // zweites Mal vorkommt.
+        //
+        // Gemessen an den echten Abrechnungszeilen: 12.08. 05:01 und 13.08.
+        // 05:11, beide mit cache_write 60'886 und cache_read 0. Zwei von zwei
+        // Laeufen ohne einen einzigen Treffer, und das ist strukturell so —
+        // plan-review regeneriert genau EINEN Plan pro Lauf
+        // (MAX_REGENERATIONS_PER_RUN = 1), der Cron laeuft alle 4 Stunden, die
+        // Frist betraegt 5 Minuten. Zwei Plan-Aufrufe koennen sich nie treffen.
+        //
+        // Schreiben kostet aber das 1.25-fache des normalen Input-Preises. Der
+        // Breakpoint war damit reiner Aufschlag ohne Gegenwert. Sollten spaeter
+        // bewusst mehrere Plaene dicht hintereinander laufen, gehoert er
+        // zusammen mit dieser Aenderung zurueck.
       },
       {
         type: "text",

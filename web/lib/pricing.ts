@@ -60,31 +60,54 @@ export function preisFuer(modell: string, heute = new Date()): Preis {
   return { ein: e.ein, aus: e.aus };
 }
 
-/** Die vier Zahlen, die jede Antwort im `usage`-Feld mitliefert. */
+/** Die Zahlen, die jede Antwort im `usage`-Feld mitliefert. */
 export type Verbrauch = {
   ein: number;
   cacheGelesen: number;
   cacheGeschrieben: number;
   aus: number;
+  /**
+   * Aufschluesselung des Geschriebenen nach Lebensdauer, falls die Antwort sie
+   * mitliefert (`usage.cache_creation`). Dann wird EXAKT gerechnet statt eine
+   * Frist zu unterstellen — siehe kosten().
+   */
+  geschrieben5m?: number;
+  geschrieben1h?: number;
 };
 
 export function leseVerbrauch(usage: unknown): Verbrauch {
   const u = usage as Record<string, unknown> | null | undefined;
   const z = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const cc = u?.cache_creation as Record<string, unknown> | null | undefined;
+  const f5 = z(cc?.ephemeral_5m_input_tokens);
+  const f1 = z(cc?.ephemeral_1h_input_tokens);
   return {
     ein: z(u?.input_tokens),
     cacheGelesen: z(u?.cache_read_input_tokens),
     cacheGeschrieben: z(u?.cache_creation_input_tokens),
     aus: z(u?.output_tokens),
+    ...(f5 + f1 > 0 ? { geschrieben5m: f5, geschrieben1h: f1 } : {}),
   };
 }
 
 /**
  * Kosten in US-Dollar.
  *
- * `cacheTtl` bestimmt den Schreib-Aufschlag. Wir setzen ihn beim Aufrufen
- * bewusst mit, statt ihn zu raten: 5 Minuten und 1 Stunde unterscheiden sich
- * um 60 % im Schreibpreis, und die Anfragen im Projekt nutzen beides.
+ * Der Schreib-Aufschlag haengt an der Lebensdauer (5 Min 1.25x, 1 h 2.0x).
+ *
+ * BEVORZUGT wird die Aufschluesselung aus der Antwort selbst
+ * (`usage.cache_creation`). Das ist wichtiger, als es klingt: ein Request kann
+ * BEIDE Fristen gleichzeitig enthalten — die proaktiven Pfade tragen einen
+ * 1h-Breakpoint auf dem geteilten System-Block (coachSystemBlocks) und
+ * teilweise zusaetzlich einen 5-Minuten-Breakpoint auf dem Athletenkontext.
+ * Eine einzelne unterstellte Frist ist dort per Konstruktion falsch, egal
+ * welche man waehlt.
+ *
+ * `cacheTtl` bleibt nur der Rueckfall fuer Antworten ohne Aufschluesselung.
+ * Er stand hier lange pauschal auf "1h", waehrend die betroffenen Requests
+ * `{ type: "ephemeral" }` ohne `ttl` senden (= 5 Minuten) — ueber 7 gemessene
+ * Tage lagen die erfassten Kosten dadurch 18 % zu hoch, und der Budget-
+ * Waechter drosselte entsprechend zu frueh.
  */
 export function kosten(
   modell: string,
@@ -92,13 +115,11 @@ export function kosten(
   opt: { cacheTtl?: "5m" | "1h"; batch?: boolean; heute?: Date } = {},
 ): number {
   const p = preisFuer(modell, opt.heute);
-  const schreibFaktor = opt.cacheTtl === "1h" ? CACHE_SCHREIBEN_1H : CACHE_SCHREIBEN_5MIN;
-  const roh =
-    (v.ein * p.ein +
-      v.cacheGelesen * p.ein * CACHE_LESEN +
-      v.cacheGeschrieben * p.ein * schreibFaktor +
-      v.aus * p.aus) /
-    1_000_000;
+  const schreibKosten =
+    v.geschrieben5m !== undefined || v.geschrieben1h !== undefined
+      ? (v.geschrieben5m ?? 0) * p.ein * CACHE_SCHREIBEN_5MIN + (v.geschrieben1h ?? 0) * p.ein * CACHE_SCHREIBEN_1H
+      : v.cacheGeschrieben * p.ein * (opt.cacheTtl === "1h" ? CACHE_SCHREIBEN_1H : CACHE_SCHREIBEN_5MIN);
+  const roh = (v.ein * p.ein + v.cacheGelesen * p.ein * CACHE_LESEN + schreibKosten + v.aus * p.aus) / 1_000_000;
   return opt.batch ? roh * BATCH_FAKTOR : roh;
 }
 

@@ -764,7 +764,10 @@ async function neuplanungAusfuehren(
   if (result.ok && result.usage) {
     void import("./usage")
       .then((m) =>
-        m.protokolliereNutzung({ userId, model: PLAN_MODELL, label: "plan", usage: result.usage, cacheTtl: "1h" }),
+        // "5m", weil der Plan-Request keinen cache_control-Breakpoint mehr
+        // traegt (siehe lib/phasePlan.ts) — und selbst als er einen hatte, war
+        // es ein 5-Minuten-Breakpoint, kein 1h.
+        m.protokolliereNutzung({ userId, model: PLAN_MODELL, label: "plan", usage: result.usage, cacheTtl: "5m" }),
       )
       .catch(() => {});
   }

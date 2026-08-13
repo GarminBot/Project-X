@@ -198,6 +198,19 @@ export function merkeTokens(
   // Bewusst NICHT awaited: das Protokollieren darf die Nachricht nicht
   // verzoegern und erst recht nicht kippen (protokolliereNutzung faengt
   // selbst ab, das .catch hier ist der Guertel zum Hosentraeger).
+  // cacheTtl ist seit der Korrektur in lib/pricing.ts nur noch der RUECKFALL:
+  // normalerweise rechnet kosten() exakt aus `usage.cache_creation`, das die
+  // geschriebenen Tokens nach 5-Minuten- und 1-Stunden-Frist getrennt
+  // ausweist. Das musste sein, weil ein proaktiver Request BEIDE Fristen
+  // gleichzeitig traegt: einen 1h-Breakpoint auf dem geteilten System-Block
+  // (coachSystemBlocks) und je nach Pfad zusaetzlich einen 5-Minuten-
+  // Breakpoint auf dem Athletenkontext (lib/sync.ts, lib/nutrition.ts,
+  // lib/meal.ts senden dort `{ type: "ephemeral" }` OHNE ttl). Eine einzelne
+  // unterstellte Frist ist da per Konstruktion falsch.
+  //
+  // "1h" als Rueckfall, weil die beiden Pfade OHNE eigenen Breakpoint
+  // (briefing.ts, healthAlert.ts) nur den 1h-System-Block schreiben — genau
+  // die Zeilen, die in der Abrechnung als cache_write auftauchen.
   void import("./usage")
     .then((m) => m.protokolliereNutzung({ userId, model, label: etikett, usage, cacheTtl: "1h" }))
     .catch((err) => console.error("merkeTokens: Protokollieren fehlgeschlagen:", err));

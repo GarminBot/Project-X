@@ -147,7 +147,8 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
         model: msg.model,
         label: "plan",
         usage: msg.usage,
-        cacheTtl: "1h",
+        // Siehe lib/plan.ts: der Plan-Request sendet kein ttl:"1h".
+        cacheTtl: "5m",
         batch: true,
       });
       return { status: "fertig", ergebnis: werteAus(msg) };
