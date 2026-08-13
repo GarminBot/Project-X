@@ -750,6 +750,15 @@ function describeCompletedWorkout(
  * aufgegriffen — `getUncoachedRecentActivities` schaut zwei Tage zurueck.
  */
 const POSTWORKOUT_RUHE_AB_STUNDE = 22;
+
+/**
+ * Hoechstens so viele Rueckmeldungen pro Lauf.
+ *
+ * Begrenzt die Modellaufrufe EINER Cron-Invocation. Der naechste Tick kommt in
+ * 10 Minuten und das Rueckblickfenster ist zwei Tage breit — es geht nichts
+ * verloren, es verschiebt sich nur. Siehe die Begruendung an der Schleife.
+ */
+const POSTWORKOUT_MAX_PRO_LAUF = 2;
 const POSTWORKOUT_RUHE_BIS_STUNDE = 6;
 
 export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
@@ -864,6 +873,32 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     if (alreadyCommented) {
       for (const a of pending) await markActivityCoached(a.id, alreadyCommented.coachNote!);
       continue;
+    }
+
+    // ── Obergrenze pro Lauf ──────────────────────────────────────────────
+    //
+    // BEWUSST HIER und nicht am Schleifenanfang: der Zweig darueber vererbt
+    // einer nachgetroepfelten Zweitquelle nur die bestehende Notiz. Das kostet
+    // keinen Modellaufruf und darf nie an einer Kostengrenze scheitern.
+    //
+    // Diese Schleife arbeitete alle offenen Gruppen sequenziell ab, je Gruppe
+    // ein bis zwei Modellaufrufe. Der Aufruf liegt INNERHALB des gemessenen
+    // Zeitbudgets des Cron-Laufs (app/api/cron/activity-check), dessen Messung
+    // aber erst NACH dem ersten Durchgang greift. Ein Athlet mit drei bis vier
+    // offenen Einheiten — Doppeltag plus nachgetroepfelte Zweitquelle — konnte
+    // die Invocation damit mitten in bereits BEZAHLTEN Aufrufen abschneiden.
+    // Ein harter Vercel-Abbruch umgeht jedes catch: das Geld ist weg, die
+    // Nachricht kam nie an, und die Reservierung verfaellt erst nach 10 Min.
+    //
+    // Zwei pro Lauf reichen: der Cron kommt alle 10 Minuten wieder, und das
+    // Rueckblickfenster ist zwei Tage breit. Was hier liegen bleibt, wird
+    // aufgegriffen — nur eben im naechsten Tick statt im selben.
+    if (mitModell >= POSTWORKOUT_MAX_PRO_LAUF) {
+      console.log(
+        `Post-Workout für ${userId}: Obergrenze von ${POSTWORKOUT_MAX_PRO_LAUF} erreicht — ` +
+          `weitere Einheiten bleiben für den nächsten Lauf offen.`,
+      );
+      break;
     }
 
     // Atomar reservieren: laufen Dashboard-Aufruf, Cron und manueller Sync
