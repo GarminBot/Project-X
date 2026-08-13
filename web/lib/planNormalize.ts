@@ -1,0 +1,175 @@
+// Deterministische Nachbearbeitung des KI-Plans.
+//
+// WARUM ES DAS BRAUCHT — an echten Produktionsdaten belegt (13.08.2026):
+// Ein Athlet hatte "Di und Do 19:30-21:00 Fussballtraining" als Wochenskelett
+// vereinbart. Der erzeugte 14-Tage-Plan hielt das an den ERSTEN BEIDEN
+// Terminen ein (Do 13.08., Di 18.08.) und ignorierte es danach vollstaendig:
+// Do 20.08., Di 25.08., Do 27.08. und Di 01.09. trugen "Lockere Einheit".
+// Ausserdem fehlte Sa 29.08. komplett — kein Eintrag, kein Ruhetag, einfach
+// eine Luecke im Kalender.
+//
+// Bis hierher gab es dagegen nur `skelettAbgleich` (lib/skeleton.ts), und der
+// BERICHTET die Abweichung bloss im Coach-Kontext, statt sie zu beheben. Eine
+// Vereinbarung, die nur als Hinweis an das Modell weitergereicht wird, ist
+// keine Vereinbarung — genau das hat der Athlet gemerkt.
+//
+// Arbeitsteilung wie im Rest des Projekts: die Regeln erzwingen die Struktur,
+// die KI fuellt sie mit Inhalt. Diese Datei ist der erzwingende Teil.
+import type { SkelettEintrag, TrainingSkeleton, WatchSport, Wochentag } from "@/db/schema";
+import { shiftIsoDate, weekdayShortZurich } from "./time";
+
+/** Das Minimum, das ein Plan-Eintrag mitbringen muss. */
+export type NormalisierbarerTag = {
+  date: string;
+  day: string;
+  title: string;
+  detail: string;
+  watchEligible: boolean;
+  // WatchSport statt string: der Schreibpfad in lib/plan.ts baut daraus den
+  // watchPlan, und ein aufgeweichter Typ wuerde die Sportart-Verengung dort
+  // stillschweigend verlieren.
+  watchSport?: WatchSport;
+  slot?: "am" | "pm" | "ganztags" | null;
+  sessionTyp?: string;
+};
+
+export type NormalisierungsBericht = {
+  /** Tage, die gar keinen Eintrag hatten und als Ruhetag ergaenzt wurden. */
+  ruhetageErgaenzt: string[];
+  /** Tage, an denen ein fixer Skelett-Termin gefehlt hat und ergaenzt wurde. */
+  fixErgaenzt: string[];
+};
+
+/**
+ * Fuellt Luecken und erzwingt die fixen Skelett-Termine.
+ *
+ * ZWEI REGELN, beide bewusst NICHT-DESTRUKTIV:
+ *
+ * 1. Jeder Tag im Zeitraum bekommt mindestens eine Zeile. Fehlt eine, steht
+ *    dort ein ausdruecklicher Ruhetag. Ein Loch im Kalender ist fuer den
+ *    Athleten nicht unterscheidbar von "die App hat es vergessen" — und im
+ *    Soll-Ist-Abgleich taucht der Tag sonst gar nicht auf.
+ *
+ * 2. Ein Skelett-Eintrag mit rolle "fix" ist ein FREMDER Termin (Vereins-,
+ *    Mannschaftstraining). Er wird nie verschoben und darf nie fehlen. Fehlt
+ *    er an seinem Wochentag, wird er ERGAENZT — nicht ersetzt. Hat der Tag
+ *    schon eine Einheit, entsteht daraus ein AM/PM-Paar mit dem fixen Termin
+ *    am Abend: genau die Lage "morgens locker laufen, abends Vereinstraining",
+ *    die ein Athlet mit festem Wochenplan tatsaechlich hat.
+ *
+ * Nicht angetastet werden die uebrigen Rollen (schluessel/grundlage/athletik/
+ * ruhe): WAS an einem Tag steht, entscheidet die Periodisierung. Nur der fremde
+ * Termin ist nicht verhandelbar.
+ */
+export function normalisierePlan(
+  workouts: NormalisierbarerTag[],
+  opts: {
+    /** Erster Tag des Zeitraums (ISO). */
+    von: string;
+    /** Anzahl Tage ab `von`. */
+    tage: number;
+    skelett?: TrainingSkeleton | null;
+    /** Zeitzone des Athleten — bestimmt den Wochentag. */
+    zeitzone?: string | null;
+  },
+): { workouts: NormalisierbarerTag[]; bericht: NormalisierungsBericht } {
+  const bericht: NormalisierungsBericht = { ruhetageErgaenzt: [], fixErgaenzt: [] };
+  const raus = [...workouts];
+
+  // Fixe Termine je Wochentag. Mehrere am selben Tag sind erlaubt (z.B.
+  // Vereinstraining plus ein zweiter fester Termin).
+  const fixeProTag = new Map<Wochentag, SkelettEintrag[]>();
+  for (const e of opts.skelett?.eintraege ?? []) {
+    if (e.rolle !== "fix") continue;
+    const liste = fixeProTag.get(e.tag) ?? [];
+    liste.push(e);
+    fixeProTag.set(e.tag, liste);
+  }
+
+  for (let i = 0; i < opts.tage; i++) {
+    const datum = shiftIsoDate(opts.von, i);
+    // Kein Zeitzonen-Argument noetig: weekdayShortZurich rechnet den Wochentag
+    // aus dem DATUMS-LABEL (Date.UTC auf Jahr/Monat/Tag), nicht aus einem
+    // Zeitpunkt — der Wochentag eines Kalendertags ist ueberall derselbe.
+    const tag = weekdayShortZurich(datum) as Wochentag;
+    const amTag = raus.filter((w) => w.date === datum);
+
+    // ── Regel 2: fixer Termin fehlt? ──────────────────────────────────────
+    for (const fix of fixeProTag.get(tag) ?? []) {
+      if (amTag.some((w) => passtZumFixen(w, fix))) continue;
+      const eintrag: NormalisierbarerTag = {
+        date: datum,
+        day: tag,
+        title: fixTitel(fix),
+        detail: fix.hinweis
+          ? `${fix.hinweis} — fester Termin aus deinem Wochenplan.`
+          : "Fester Termin aus deinem Wochenplan.",
+        // Ein fremder Termin gehoert nie auf die Uhr: wir kennen weder Inhalt
+        // noch Struktur, und der Verein plant ihn, nicht wir.
+        watchEligible: false,
+        sessionTyp: "fix",
+        // Hat der Tag schon eine Einheit, wird daraus ein AM/PM-Paar. Der fixe
+        // Termin ist praktisch immer abends (Vereinstraining), die geplante
+        // Einheit wandert entsprechend auf den Morgen.
+        slot: amTag.length > 0 ? "pm" : "ganztags",
+      };
+      if (amTag.length > 0) {
+        for (const w of amTag) if (!w.slot || w.slot === "ganztags") w.slot = "am";
+      }
+      raus.push(eintrag);
+      amTag.push(eintrag);
+      bericht.fixErgaenzt.push(datum);
+    }
+
+    // ── Regel 1: gar nichts an diesem Tag? ────────────────────────────────
+    if (amTag.length === 0) {
+      raus.push({
+        date: datum,
+        day: tag,
+        title: "Ruhetag",
+        detail: "Kein Training — bewusst frei. Erholung ist Teil des Plans, kein Loch darin.",
+        watchEligible: false,
+        sessionTyp: "ruhe",
+        slot: "ganztags",
+      });
+      bericht.ruhetageErgaenzt.push(datum);
+    }
+  }
+
+  raus.sort((a, b) => (a.date === b.date ? slotRang(a.slot) - slotRang(b.slot) : a.date < b.date ? -1 : 1));
+  return { workouts: raus, bericht };
+}
+
+function slotRang(slot: NormalisierbarerTag["slot"]): number {
+  return slot === "am" ? 0 : slot === "pm" ? 2 : 1;
+}
+
+function fixTitel(fix: SkelettEintrag): string {
+  if (fix.hinweis) {
+    // "Fussballtraining 19:30–21:00" -> "Fussballtraining (fix)". Die Uhrzeit
+    // steht im detail, im Titel wuerde sie die Planansicht nur zumuellen.
+    const ohneZeit = fix.hinweis.replace(/\s*\d{1,2}[:.]\d{2}\s*[–\-—]\s*\d{1,2}[:.]\d{2}\s*/g, " ").trim();
+    if (ohneZeit) return `${ohneZeit} (fix)`;
+  }
+  return fix.sport ? `${fix.sport} (fix)` : "Fester Termin";
+}
+
+/**
+ * Deckt ein vorhandener Eintrag den fixen Termin ab?
+ *
+ * Bewusst grosszuegig: das Modell schreibt mal "Fussballtraining", mal
+ * "Fussballtraining (fix)", mal "Vereinstraining Fussball". Alle drei meinen
+ * denselben Termin, und ein zweiter Eintrag daneben waere ein Duplikat im
+ * Plan des Athleten — schlimmer als eine leicht abweichende Formulierung.
+ */
+function passtZumFixen(w: NormalisierbarerTag, fix: SkelettEintrag): boolean {
+  if (w.sessionTyp === "fix") return true;
+  const text = `${w.title} ${w.detail}`.toLowerCase();
+  if (fix.sport && text.includes(fix.sport.toLowerCase())) return true;
+  if (fix.hinweis) {
+    // Erstes Wort des Hinweises ("Fussballtraining 19:30" -> "fussballtraining")
+    const kern = fix.hinweis.trim().split(/[\s,;(–\-—]/)[0]?.toLowerCase();
+    if (kern && kern.length >= 4 && text.includes(kern)) return true;
+  }
+  return false;
+}

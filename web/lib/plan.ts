@@ -32,6 +32,7 @@ import {
   type AthleteProfile,
   getLatestGarminSnapshot,
 } from "./repo";
+import { normalisierePlan, type NormalisierbarerTag } from "./planNormalize";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export type PlanPhase = { label: string; focus: string };
@@ -507,6 +508,16 @@ export function comparePlanToActual(
     };
   });
 }
+
+/**
+ * Laenge des erzeugten Plans in Tagen.
+ *
+ * Muss zu dem passen, was generatePlanFromKnowledge im Prompt verlangt
+ * ("14 Tage ab heute") — die Nachbearbeitung fuellt genau diesen Zeitraum
+ * lueckenlos, und ein zu grosser Wert wuerde Ruhetage hinter dem Planende
+ * erfinden.
+ */
+export const PLAN_TAGE = 14;
 
 // Rueckblickfenster fuer den Soll-Ist-Vergleich. 14 Tage, damit ein Muster
 // sichtbar wird ("dritte Woche in Folge faellt der Longrun aus") und nicht nur
@@ -1013,10 +1024,31 @@ export async function wendePlanAn(
     console.error(`regeneratePlanFromFullContext: removeStaleWatchEntries fehlgeschlagen für User ${userId}:`, err);
   }
 
+  // Deterministische Nachbearbeitung, BEVOR geschrieben wird: fixe
+  // Skelett-Termine erzwingen und Luecken als Ruhetag fuellen. Der KI-Plan
+  // hielt das Skelett an einem echten Konto nur in der ersten Woche ein und
+  // liess einen Samstag ganz aus — siehe lib/planNormalize.ts.
+  // Profil hier frisch laden statt durchzureichen: wendePlanAn hat zwei
+  // Aufrufer (direkter Weg und Batch-Rueckfall), und der Batch kann Stunden
+  // nach dem Anlegen zurueckkommen — ein damals mitgegebenes Skelett waere
+  // dann moeglicherweise nicht mehr das vereinbarte.
+  const normProfil = await getAthleteProfile(userId).catch(() => null);
+  const { workouts: normalisiert, bericht: normBericht } = normalisierePlan(
+    entdoppelt(result.workouts) as NormalisierbarerTag[],
+    { von: today, tage: PLAN_TAGE, skelett: normProfil?.trainingSkeleton, zeitzone: normProfil?.timezone },
+  );
+  if (normBericht.fixErgaenzt.length > 0 || normBericht.ruhetageErgaenzt.length > 0) {
+    console.log(
+      `Plan ${userId}: ${normBericht.fixErgaenzt.length} fixe Termine ergänzt ` +
+        `(${normBericht.fixErgaenzt.join(", ")}), ${normBericht.ruhetageErgaenzt.length} Ruhetage ` +
+        `(${normBericht.ruhetageErgaenzt.join(", ")}).`,
+    );
+  }
+
   try {
     await replacePlannedWorkouts(
       userId,
-      entdoppelt(result.workouts).map((w) => ({
+      normalisiert.map((w) => ({
         date: w.date,
         day: w.day,
         title: w.title,
@@ -1041,7 +1073,12 @@ export async function wendePlanAn(
         // 8.4: nur wenn der Coach wirklich zwei Einheiten fuer den Tag geplant
         // hat. Ein einzelner am/pm-Eintrag ohne Partner waere unsinnig — dann
         // ist es schlicht die Einheit des Tages.
-        slot: w.slot && result.workouts.filter((x) => x.date === w.date).length > 1 ? w.slot : "ganztags",
+        // Gegen `normalisiert` gezaehlt, NICHT gegen result.workouts: die
+        // Nachbearbeitung kann einen fixen Termin als zweite Einheit des Tages
+        // ergaenzt und die vorhandene auf "am" gezogen haben. Gegen die
+        // Rohantwort geprueft faende man dort nur EINEN Eintrag und wuerde
+        // beide wieder auf "ganztags" zuruecksetzen — der Split waere weg.
+        slot: w.slot && w.slot !== "ganztags" && normalisiert.filter((x) => x.date === w.date).length > 1 ? w.slot : "ganztags",
       })),
       // Nur ab heute ersetzen: die vergangenen Tage sind die Aufzeichnung des
       // Solls und Grundlage des Soll-Ist-Vergleichs (getPlanAdherence).
