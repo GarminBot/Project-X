@@ -137,6 +137,18 @@ export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAn
         ganztägig belegt bist. {kalender.length > 0 ? `${freigegeben} von ${kalender.length} Kalendern freigegeben.` : ""}
       </p>
 
+      {/* EIN GESPERRTER KALENDER SIEHT AUS WIE EIN LEERER.
+          Die Freigabe steht standardmäßig auf NEIN (bewusst, siehe
+          db/schema.ts). Wer den Kalender verbindet und nichts weiter tut, hat
+          eine Verbindung, die nichts liefert — und die einzige Rückmeldung war
+          bisher eine graue Zeile mit „0 von 4 freigegeben“. */}
+      {kalender.length > 0 && freigegeben === 0 ? (
+        <p className="mt-2 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-500">
+          <strong>Der Coach sieht von deinen Kalendern derzeit nichts.</strong> Verbunden ist alles, aber jeder
+          Kalender ist noch gesperrt — das ist die Voreinstellung. Gib unten die frei, die er kennen soll.
+        </p>
+      ) : null}
+
       {/* Der Wahrheits-Hinweis. Ohne ihn behauptet die Oberfläche eine
           Beschränkung, die es beim Anbieter nicht gibt — und genau das wäre
           bei so sensiblen Daten das Schlimmste. */}
@@ -175,8 +187,18 @@ export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAn
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-medium">{k.name}</span>
                   <span className="text-xs text-zinc-500">
-                    {k.readEnabled ? `${k.termine} ${k.termine === 1 ? "Termin" : "Termine"}` : "gesperrt"}
-                    {k.zuletzt ? ` · ${k.zuletzt}` : ""}
+                    {/* "0 Termine" liest sich wie ein Defekt. Ist der Kalender
+                        freigegeben und trotzdem leer, liegt das fast immer am
+                        21-Tage-Fenster — das gehört dazugesagt. */}
+                    {!k.readEnabled
+                      ? "gesperrt — wird nicht abgerufen"
+                      : k.termine === 0
+                        ? k.zuletzt
+                          ? "keine Termine in den nächsten 21 Tagen"
+                          : "noch nicht abgerufen"
+                        : `${k.termine} ${k.termine === 1 ? "Termin" : "Termine"}`}
+                    {k.readEnabled && k.zuletzt ? ` · ${k.zuletzt}` : ""}
+                    {k.raceSource ? " · Wettkampfkalender" : ""}
                   </span>
                 </div>
                 {k.fehler ? (
