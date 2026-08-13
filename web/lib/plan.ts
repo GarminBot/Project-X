@@ -305,8 +305,27 @@ export function planRefreshNeed(
     const ausgefallen = adherence.filter(
       (a) => a.date >= wochenStart && a.date < today && (a.outcome === "ausgefallen" || a.outcome === "teilweise"),
     );
-    if (ausgefallen.length > 0) {
-      const wann = ausgefallen.map((a) => a.day).join(", ");
+    // NUR Ausfaelle, die bei der letzten Neuplanung noch nicht bekannt waren.
+    //
+    // WARUM: die 20-Stunden-Sperre begrenzt nur, wie oft am selben TAG neu
+    // geplant wird — sie merkt sich nicht, ob dieser Ausfall schon eingeplant
+    // wurde. Ein einziger verpasster Dienstag loeste dadurch an bis zu sechs
+    // aufeinanderfolgenden Tagen je eine Neuplanung aus, solange er im
+    // 6-Tage-Fenster lag. Bei ~$0.10 je Plan-Lauf ist das der teuerste
+    // Einzelposten im System, und die zweite bis sechste Planung aendert
+    // nichts mehr: der Ausfall ist beim ersten Mal umverteilt worden.
+    //
+    // Der Stichtag kommt ohne neue Spalte aus: ein Ausfall vom Tag D ist
+    // fruehestens ab D+1 ueberhaupt erkennbar (getPlanAdherence wertet nur
+    // vergangene Tage, a.date < today). Liegt planLastRegeneratedAt danach,
+    // hat die Planung ihn gesehen.
+    const neu = ausgefallen.filter((a) => {
+      if (!profile.planLastRegeneratedAt) return true;
+      const sichtbarAb = Date.parse(`${shiftIsoDate(a.date, 1)}T00:00:00Z`);
+      return profile.planLastRegeneratedAt.getTime() < sichtbarAb;
+    });
+    if (neu.length > 0) {
+      const wann = neu.map((a) => a.day).join(", ");
       return {
         needed: true,
         reason: `Einheit ausgefallen (${wann}) — Rest der Woche neu verteilen statt ersatzlos verfallen lassen`,
