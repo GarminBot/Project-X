@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { route } from "@/lib/modelRouting";
+import { schneideVerlauf, verdichte, renderZusammenfassung } from "@/lib/chatSummary";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
 import { protokolliereNutzung } from "@/lib/usage";
@@ -29,6 +30,7 @@ import {
   getRaces,
   recordCoachTurn,
   getLatestGarminSnapshot,
+  updateAthleteProfile,
 } from "@/lib/repo";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "@/lib/time";
@@ -155,6 +157,37 @@ export async function POST(req: Request) {
     content: m.content,
   }));
 
+  // ── Verdichtete Vorgeschichte ────────────────────────────────────────────
+  //
+  // Diese Route importierte NICHTS aus lib/chatSummary — die Verdichtung lief
+  // ausschliesslich im Messenger-Zwilling. Im Web fiel alles, was aus dem
+  // Fenster rutschte, damit ersatzlos weg: derselbe Athlet, der ueber Telegram
+  // eine Kurzfassung seiner Vorgeschichte im Kontext hatte, bekam auf /coach
+  // gar keine. Genau das Symptom "der Coach verliert den Faden", nur eine
+  // Ebene tiefer als das Fenster, an dem schon einmal geschraubt wurde.
+  //
+  // Bewusst identisch zum Messenger (lib/chatbot.ts): am GESTUFTEN Schnitt
+  // festgemacht, nicht am token-basierten — sonst laeuft die Verdichtung bei
+  // fast jeder Nachricht (am 11.08. dreizehnmal bei vierzehn Nachrichten).
+  const verlauf = schneideVerlauf(
+    rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content, createdAt: m.createdAt })),
+  );
+  let zusammenfassung = profile.chatSummary ?? null;
+  const brauchtNeueZusammenfassung =
+    verlauf.davor.length > 0 &&
+    (!profile.chatSummaryUpto || (verlauf.stufenSchnitt && verlauf.stufenSchnitt > profile.chatSummaryUpto));
+  if (brauchtNeueZusammenfassung && verlauf.schnittAb) {
+    const neu = await verdichte(user.sub, verlauf.davor, zusammenfassung);
+    if (neu) {
+      zusammenfassung = neu;
+      await updateAthleteProfile(user.sub, {
+        chatSummary: neu,
+        chatSummaryUpto: verlauf.stufenSchnitt ?? verlauf.schnittAb,
+        chatSummaryAt: new Date(),
+      });
+    }
+  }
+
   // Bild-Anhänge gehen direkt (unpersistiert) in die aktuelle Nachricht, damit
   // der Coach sie in dieser Antwort "sieht" — frühere Nachrichten im Verlauf
   // bleiben reiner Text (der Client schickt Bild-Bytes nur für die neueste
@@ -259,7 +292,7 @@ export async function POST(req: Request) {
             { type: "text" as const, text: `<jetzt>
 ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities)}
 ${ernaehrungOut.text}
-</jetzt>` },
+${renderZusammenfassung(zusammenfassung)}</jetzt>` },
             ...imageAttachments.map((a) => ({
               type: "image" as const,
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
