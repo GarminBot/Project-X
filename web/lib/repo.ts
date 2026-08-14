@@ -36,6 +36,9 @@ import type {
 import type { Level, Race, RacePriority, Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
 import { istVorbereitungstyp } from "./mx";
+// Zyklusfrei: lib/engines/wettkampf.ts importiert nur den Sport-Typ aus
+// ../framework, nichts aus repo.ts.
+import { wettkampfSchluessel } from "./engines/wettkampf";
 import {
   ersteMit,
   fuehreGesundheitsTageZusammen,
@@ -1523,6 +1526,23 @@ export async function addRace(userId: string, race: Omit<Race, "id">): Promise<s
  * 3. VERSCHWINDET DER TERMIN, VERSCHWINDET DER WETTKAMPF. Ein abgesagtes
  *    Spiel darf keinen Taper ausloesen. Geloescht wird ausschliesslich, was
  *    aus DIESEM Kalender stammt und im abgeglichenen Fenster liegt.
+ * 4. VORHANDENES WIRD UEBERNOMMEN, NICHT VERDOPPELT. Beschreibt eine Zeile
+ *    ohne Kalender-Herkunft dieselbe Veranstaltung (gleiches Datum, gleicher
+ *    normalisierter Name), bekommt SIE die Herkunft — statt daneben eine
+ *    zweite anzulegen.
+ *
+ * ── WARUM REGEL 4 NOETIG WURDE (gemessen, 14.08.2026) ───────────────────────
+ * In Produktion standen 14 Fussballmatches DOPPELT: je einmal aus diesem
+ * Import und einmal vom Coach ueber manage_races eingetragen. Der Abgleich
+ * oben sieht ausschliesslich Zeilen mit sourceCalendarId = diesem Kalender —
+ * eine vorhandene Zeile mit gleichem Datum und Namen ist fuer ihn strukturell
+ * unsichtbar, und races_source_event_unique greift nicht, weil NULLs in
+ * Postgres als verschieden gelten (db/schema.ts).
+ *
+ * Der Weg ist WIEDERHOLBAR, nicht einmalig: setCalendarAccess koppelt beim
+ * Ausschalten der Einstufung nur ab (sourceCalendarId = NULL, bewusst, damit
+ * ein Schalter keine Daten loescht). Ohne Regel 4 verdoppelt also jedes
+ * Aus-und-wieder-Ein den Bestand erneut.
  */
 export async function uebernehmeKalenderWettkaempfe(
   userId: string,
@@ -1530,7 +1550,15 @@ export async function uebernehmeKalenderWettkaempfe(
   vorgabe: { priority: string; sport: string },
   termine: { externalId: string; name: string; date: string; endDate: string | null }[],
   fenster: { von: string; bis: string },
-): Promise<{ neu: number; aktualisiert: number; entfernt: number }> {
+): Promise<{
+  neu: number;
+  aktualisiert: number;
+  entfernt: number;
+  uebernommen: number;
+  abgekoppelt: number;
+  /** Regel 3 ausgesetzt, weil der Abruf gar keine Termine geliefert hat. */
+  loeschenAusgesetzt: boolean;
+}> {
   const kuenftig = termine.filter((t) => t.date >= fenster.von && t.date <= fenster.bis);
   const vorhanden = await db
     .select()
@@ -1538,11 +1566,80 @@ export async function uebernehmeKalenderWettkaempfe(
     .where(and(eq(racesTable.userId, userId), eq(racesTable.sourceCalendarId, calendarId)));
   const nachId = new Map(vorhanden.filter((r) => r.sourceEventId).map((r) => [r.sourceEventId!, r]));
 
+  // Kandidaten fuer Regel 4. Drei harte Bedingungen:
+  //  - OHNE Herkunft: die Zeile eines ANDEREN Wettkampfkalenders duerfen wir
+  //    nie wegnehmen, sonst reissen sich zwei Kalender dieselbe Zeile bei
+  //    jedem Abruf gegenseitig weg und loeschen sie abwechselnd.
+  //  - kind = "wettkampf": ein Trainingslager (18) ist ein Zeitraum, kein
+  //    Termin, und darf nicht in einen Match umgedeutet werden.
+  //  - im Fenster: Regel 1, Vergangenes wird nie angefasst.
+  const adoptierbar = await db
+    .select()
+    .from(racesTable)
+    .where(
+      and(
+        eq(racesTable.userId, userId),
+        isNull(racesTable.sourceCalendarId),
+        eq(racesTable.kind, "wettkampf"),
+        gte(racesTable.date, fenster.von),
+        lte(racesTable.date, fenster.bis),
+      ),
+    );
+  // Nach Schluessel gruppiert. Innerhalb einer Gruppe gewinnt die Zeile, in
+  // der am meisten Arbeit steckt — sie ueberlebt und wird ab jetzt gepflegt.
+  // Ohne feste Reihenfolge entscheidet die undefinierte Zeilenreihenfolge von
+  // Postgres, und zwei Abrufe uebernehmen verschiedene Zeilen.
+  const investiert = (r: (typeof adoptierbar)[number]) =>
+    (r.course ? 8 : 0) + (r.note ? 4 : 0) + (r.vorbereitung ? 2 : 0);
+  const topf = new Map<string, typeof adoptierbar>();
+  for (const r of adoptierbar) {
+    const k = wettkampfSchluessel(r.date, r.name);
+    const b = topf.get(k) ?? [];
+    b.push(r);
+    topf.set(k, b);
+  }
+  for (const b of topf.values()) b.sort((a, z) => investiert(z) - investiert(a) || a.id.localeCompare(z.id));
+
   let neu = 0;
   let aktualisiert = 0;
+  let uebernommen = 0;
   for (const t of kuenftig) {
     const alt = nachId.get(t.externalId);
     if (!alt) {
+      // Aus dem Topf ENTNEHMEN (shift), nicht nur lesen: sonst uebernehmen
+      // zwei Termine mit gleichem Schluessel dieselbe Zeile, und der zweite
+      // Schreibvorgang verletzt races_source_event_unique.
+      const ziel = topf.get(wettkampfSchluessel(t.date, t.name))?.shift();
+      if (ziel) {
+        // Bedingtes UPDATE statt blindem Schreiben: lib/calendar/sync.ts faehrt
+        // die Kalender eines Anbieters in Promise.all. Zwei Wettkampfkalender
+        // lesen ihre Kandidatenliste, BEVOR einer schreibt — beide saehen
+        // dieselbe Zeile als frei. Die Bedingung im WHERE macht daraus ein
+        // Vergleichen-und-Setzen: wer verliert, bekommt 0 Zeilen zurueck und
+        // legt unten regulaer eine eigene an.
+        const gewonnen = await db
+          .update(racesTable)
+          .set({
+            name: t.name,
+            date: t.date,
+            // NIE ein gepflegtes Enddatum mit null ueberschreiben: ein
+            // mehrtaegiges Turnier, das im Feed eintaegig steht, verlaere
+            // sonst seinen Zeitraum. Der Feed darf ergaenzen, nicht loeschen.
+            endDate: t.endDate ?? ziel.endDate,
+            sourceCalendarId: calendarId,
+            sourceEventId: t.externalId,
+          })
+          .where(and(eq(racesTable.id, ziel.id), isNull(racesTable.sourceCalendarId)))
+          .returning({ id: racesTable.id });
+        if (gewonnen.length > 0) {
+          // STRIKT ADDITIV: nur Herkunft, Name, Datum, Enddatum. NIE priority
+          // (bewusst hochgestuft), NIE sport (der Wert auf der Bestandszeile
+          // ist mindestens so gut wie unserer), NIE note/course/vorbereitung.
+          // Die Uebernahme kann damit per Konstruktion nichts zerstoeren.
+          uebernommen++;
+          continue;
+        }
+      }
       await db.insert(racesTable).values({
         userId,
         name: t.name,
@@ -1567,13 +1664,45 @@ export async function uebernehmeKalenderWettkaempfe(
     }
   }
 
+  // REGEL 3 MIT ZWEI RIEGELN.
+  //
+  // (a) LEERER ABRUF LOESCHT NICHTS. Ein gueltiges VCALENDAR ohne einen
+  //     einzigen Termin ist kein Fehler und wirft nirgends — Saisonwechsel,
+  //     Vereins-Reset, Feed-Umstellung. Ohne diesen Riegel wuerde ein einziger
+  //     solcher Abruf den gesamten Wettkampfkalender des Athleten loeschen,
+  //     samt Taper-Wirkung. Solange die Sicherheitskopie (die manuelle
+  //     Zweitzeile) existierte, fiel das nicht auf; nach Regel 4 gibt es sie
+  //     nicht mehr.
+  // (b) EINE STRECKE WIRD NIE GELOESCHT. races.course haelt das abgeleitete
+  //     Profil, die GPX-Datei selbst wird nirgends gespeichert (13.5) — ein
+  //     Loeschen waere endgueltig. Solche Zeilen werden nur abgekoppelt und
+  //     bleiben als von Hand gepflegter Wettkampf stehen.
+  //     Bewusst NUR course: note und Vorbereitungstyp sind in Sekunden neu
+  //     getippt, und eine dauerhaft stehende Zeile treibt einen Taper fuer
+  //     einen Termin, den es nicht mehr gibt.
+  const loeschenAusgesetzt = kuenftig.length === 0;
   const nochDa = new Set(kuenftig.map((t) => t.externalId));
-  const weg = vorhanden.filter(
-    (r) => r.date >= fenster.von && r.date <= fenster.bis && (!r.sourceEventId || !nochDa.has(r.sourceEventId)),
-  );
-  for (const r of weg) await db.delete(racesTable).where(eq(racesTable.id, r.id));
+  const weg = loeschenAusgesetzt
+    ? []
+    : vorhanden.filter(
+        (r) => r.date >= fenster.von && r.date <= fenster.bis && (!r.sourceEventId || !nochDa.has(r.sourceEventId)),
+      );
+  let abgekoppelt = 0;
+  let entfernt = 0;
+  for (const r of weg) {
+    if (r.course) {
+      await db
+        .update(racesTable)
+        .set({ sourceCalendarId: null, sourceEventId: null })
+        .where(eq(racesTable.id, r.id));
+      abgekoppelt++;
+      continue;
+    }
+    await db.delete(racesTable).where(eq(racesTable.id, r.id));
+    entfernt++;
+  }
 
-  return { neu, aktualisiert, entfernt: weg.length };
+  return { neu, aktualisiert, entfernt, uebernommen, abgekoppelt, loeschenAusgesetzt };
 }
 
 export async function updateRace(userId: string, id: string, patch: Partial<Omit<Race, "id">>): Promise<boolean> {
@@ -2601,7 +2730,14 @@ export async function setCalendarAccess(
   // Laufzeit ging es gut, aber TypeScript konnte einen Tippfehler in diesem
   // Feld nicht mehr melden. Genau bei einer Zugriffs-Einstellung ist ein
   // stillschweigend ignoriertes Feld der teuerste denkbare Fehler.
-  patch: { readEnabled?: boolean; includeTitles?: boolean; writeTarget?: boolean; raceSource?: boolean; racePriority?: string },
+  patch: {
+    readEnabled?: boolean;
+    includeTitles?: boolean;
+    writeTarget?: boolean;
+    raceSource?: boolean;
+    racePriority?: string;
+    raceSport?: string | null;
+  },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const [kal] = await db
     .select()
@@ -2614,6 +2750,28 @@ export async function setCalendarAccess(
   }
   if (patch.racePriority != null && !["A", "B", "C"].includes(patch.racePriority)) {
     return { ok: false, error: "Priorität muss A, B oder C sein." };
+  }
+  // Sportart: dieselbe Schranke wie im Wettkampf-Formular auf /plan — nur
+  // Haupt- und Zweitsportarten. Sonst liesse sich ueber den Kalender eine
+  // Sportart setzen, die der Athlet ueber sein eigenes Formular nicht setzen
+  // kann, und die Hybrid-/MX-Logik liefe auf einer Sportart, die er gar nicht
+  // betreibt.
+  let erlaubteSportarten: string[] = [];
+  if (patch.raceSport !== undefined && patch.raceSport !== null) {
+    const [p] = await db
+      .select({ sport: athleteProfiles.sport, zweit: athleteProfiles.secondarySports })
+      .from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, userId))
+      .limit(1);
+    erlaubteSportarten = [p?.sport, ...(Array.isArray(p?.zweit) ? p.zweit : [])].filter(
+      (s): s is string => typeof s === "string" && s.length > 0,
+    );
+    if (!erlaubteSportarten.includes(patch.raceSport)) {
+      return {
+        ok: false,
+        error: "Diese Sportart betreibst du laut Profil nicht — trag sie zuerst als Zweitsportart ein.",
+      };
+    }
   }
   // Ein Wettkampfkalender ohne Titel waere sinnlos: die Termine haetten keinen
   // Namen, und die uebernommenen Wettkaempfe hiessen alle gleich. Statt still
@@ -2651,6 +2809,34 @@ export async function setCalendarAccess(
         .update(racesTable)
         .set({ sourceCalendarId: null, sourceEventId: null })
         .where(and(eq(racesTable.userId, userId), eq(racesTable.sourceCalendarId, calendarId)));
+    }
+
+    // Aendert der Athlet die Sportart des Kalenders, sollen die bereits
+    // uebernommenen Wettkaempfe mitziehen — aber NUR die, an denen niemand
+    // etwas geaendert hat. Zwei Schranken, beide aus den Regeln oben:
+    //   Regel 1: Vergangenes wird nicht mehr angefasst.
+    //   Regel 2: eine bewusst gesetzte Sportart ueberlebt. "Bewusst gesetzt"
+    //            heisst hier: sie weicht von der Hauptsportart ab, mit der der
+    //            Import sie urspruenglich angelegt hat.
+    if (patch.raceSport !== undefined && patch.raceSport !== null && !aus && patch.raceSource !== false) {
+      const [p] = await tx
+        .select({ sport: athleteProfiles.sport })
+        .from(athleteProfiles)
+        .where(eq(athleteProfiles.userId, userId))
+        .limit(1);
+      if (p?.sport) {
+        await tx
+          .update(racesTable)
+          .set({ sport: patch.raceSport })
+          .where(
+            and(
+              eq(racesTable.userId, userId),
+              eq(racesTable.sourceCalendarId, calendarId),
+              eq(racesTable.sport, p.sport),
+              gte(racesTable.date, todayIsoZurich()),
+            ),
+          );
+      }
     }
     // Sperrt der Athlet einen Kalender, verschwinden dessen Termine SOFORT —
     // nicht erst beim naechsten Abruf. Sonst bliebe der private Kalender bis

@@ -19,6 +19,8 @@ export type KalenderAnzeige = {
   writeTarget: boolean;
   raceSource: boolean;
   racePriority: string;
+  /** Sportart der Termine dieses Kalenders, null = Hauptsportart. */
+  raceSport: string | null;
   termine: number;
   zuletzt: string | null;
   fehler: string | null;
@@ -86,6 +88,56 @@ function Schalter({
  * keine Rueckfrage offen — genau das war die Anforderung ("der bot sollte
  * direkt merken, dass es ein a, b, oder c match ist").
  */
+/**
+ * Sportart der Termine eines Wettkampfkalenders.
+ *
+ * WARUM ES DAS BRAUCHT (gemessen, 14.08.2026): der Import schrieb hart die
+ * Hauptsportart des Athleten. Ein Fussball-Vereinsabo legte damit 14 Matches
+ * als "laufsport" an — die Sportart steuert aber Taper-Logik und die
+ * Hybrid-/MX-Regeln.
+ *
+ * Zur Auswahl steht nur, was auch im Wettkampf-Formular auf /plan waehlbar
+ * ist: Haupt- und Zweitsportarten. Wer hier Fussball braucht, traegt es
+ * zuerst im Profil als Zweitsportart ein — sonst haette der Kalender mehr
+ * Rechte als das eigene Formular.
+ */
+function SportWahl({
+  calendarId,
+  wert,
+  sportarten,
+}: {
+  calendarId: string;
+  wert: string | null;
+  sportarten: { id: string; label: string }[];
+}) {
+  const [state, action, pending] = useActionState(setCalendarAccessAction, null);
+  if (sportarten.length <= 1) return null;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2 pl-11 text-xs">
+      <input type="hidden" name="calendarId" value={calendarId} />
+      <input type="hidden" name="feld" value="sport" />
+      <span className="text-zinc-500">Sportart:</span>
+      {sportarten.map((s) => (
+        <button
+          key={s.id}
+          type="submit"
+          name="sport"
+          value={s.id}
+          disabled={pending}
+          className={`rounded-md px-2 py-1 ${
+            (wert ?? sportarten[0]?.id) === s.id
+              ? "bg-brand text-brand-foreground"
+              : "bg-surface-2 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+          } disabled:opacity-60`}
+        >
+          {s.label}
+        </button>
+      ))}
+      {state && "error" in state && state.error ? <span className="text-rose-600">{state.error}</span> : null}
+    </form>
+  );
+}
+
 function PrioWahl({ calendarId, wert }: { calendarId: string; wert: string }) {
   const [state, action, pending] = useActionState(setCalendarAccessAction, null);
   return (
@@ -121,7 +173,14 @@ function PrioWahl({ calendarId, wert }: { calendarId: string; wert: string }) {
   );
 }
 
-export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAnzeige[] }) {
+export default function CalendarAccessPanel({
+  kalender,
+  sportarten,
+}: {
+  kalender: KalenderAnzeige[];
+  /** Haupt- und Zweitsportarten des Athleten, mit Anzeigenamen. */
+  sportarten: { id: string; label: string }[];
+}) {
   const [feedState, feedAction, feedPending] = useActionState(connectIcsFeedAction, null);
   const [davState, davAction, davPending] = useActionState(connectCalDavAction, null);
   const [syncState, syncActionFn, syncPending] = useActionState(syncCalendarAction, null);
@@ -240,7 +299,12 @@ export default function CalendarAccessPanel({ kalender }: { kalender: KalenderAn
                             : "Für ein Vereins- oder Rennkalender-Abo: dann muss der Coach nicht raten, was ein Wettkampf ist — Titel wie „FC Tägerig – FC Wohlen“ erkennt keine Stichwortsuche."
                         }
                       />
-                      {k.raceSource ? <PrioWahl calendarId={k.id} wert={k.racePriority} /> : null}
+                      {k.raceSource ? (
+                        <>
+                          <PrioWahl calendarId={k.id} wert={k.racePriority} />
+                          <SportWahl calendarId={k.id} wert={k.raceSport} sportarten={sportarten} />
+                        </>
+                      ) : null}
                     </>
                   ) : null}
                   <Schalter

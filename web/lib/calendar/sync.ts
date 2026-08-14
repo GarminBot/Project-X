@@ -202,7 +202,10 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
           const r = await uebernehmeKalenderWettkaempfe(
             userId,
             k.id,
-            { priority: k.racePriority, sport: profil.sport },
+            // Sportart vom Kalender, sonst die Hauptsportart. Hart profil.sport
+            // zu schreiben war der Grund, warum ein Fussball-Vereinsabo 14
+            // Matches als "laufsport" anlegte.
+            { priority: k.racePriority, sport: k.raceSport ?? profil.sport },
             alle
               .filter((t) => t.title)
               .map((t) => ({
@@ -215,11 +218,18 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
               })),
             { von: heute, bis: suchBis },
           );
-          if (r.neu + r.aktualisiert + r.entfernt > 0) {
-            wettkampfSpur.push(
-              `${k.name}: ${r.neu} neu, ${r.aktualisiert} aktualisiert, ${r.entfernt} entfernt (Prio ${k.racePriority})`,
-            );
+          if (r.neu + r.aktualisiert + r.entfernt + r.uebernommen + r.abgekoppelt > 0) {
+            const teile = [`${r.neu} neu`, `${r.aktualisiert} aktualisiert`, `${r.entfernt} entfernt`];
+            if (r.uebernommen > 0) teile.push(`${r.uebernommen} vorhandene übernommen`);
+            if (r.abgekoppelt > 0) teile.push(`${r.abgekoppelt} abgekoppelt (Strecke hinterlegt)`);
+            wettkampfSpur.push(`${k.name}: ${teile.join(", ")} (Prio ${k.racePriority})`);
             planNeu = true;
+          }
+          // Sichtbar machen, dass Regel 3 ausgesetzt hat — sonst sieht ein
+          // leerer Feed aus wie "nichts zu tun", obwohl er gerade daran
+          // gehindert wurde, den ganzen Wettkampfkalender zu loeschen.
+          if (r.loeschenAusgesetzt) {
+            wettkampfSpur.push(`${k.name}: keine Termine im Abruf — bestehende Wettkämpfe bleiben unangetastet`);
           }
         } else if (k.includeTitles) {
           kandidaten.push(

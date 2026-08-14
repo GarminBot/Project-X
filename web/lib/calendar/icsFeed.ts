@@ -150,9 +150,18 @@ export function parseIcsEvents(ics: string, vonIso: string, bisIso: string): Roh
     const ort = ev.location ?? null;
     const ganztags = Boolean(ev.startDate?.isDate);
 
+    // Ohne UID darf NICHT jeder Termin dieselbe Kennung bekommen: die Kennung
+    // ist der Abgleich-Schluessel des Wettkampf-Imports (races.source_event_id,
+    // unique) und der Termin-Tabelle. Zwei UID-lose Termine mit derselben
+    // Zeichenkette waeren ununterscheidbar — einer davon fiele beim naechsten
+    // Abgleich weg. Der Ersatz leitet sich aus Titel und Startzeit ab, ist
+    // damit stabil ueber Abrufe hinweg und trotzdem eindeutig.
+    // (Wiederholungen sind davon nicht betroffen, sie tragen unten ohnehin
+    // schon das Vorkommensdatum als Zusatz.)
+    const ersatzId = `ohne-uid-${(titel ?? "").slice(0, 40)}-${ev.startDate?.toString() ?? ""}`.replace(/\s+/g, "_");
     const anhaengen = (start: ICAL.Time, ende: ICAL.Time, suffix = "") => {
       out.push({
-        externalId: `${ev.uid ?? "ohne-uid"}${suffix}`,
+        externalId: `${ev.uid ?? ersatzId}${suffix}`,
         title: titel,
         location: ort,
         start: ganztags ? { date: start.toString().slice(0, 10) } : { dateTime: zuIso(start) },

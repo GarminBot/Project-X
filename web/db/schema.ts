@@ -689,6 +689,21 @@ export const calendars = pgTable(
      */
     racePriority: text("race_priority").notNull().default("C"),
     /**
+     * Sportart der Termine DIESES Kalenders. NULL = die Hauptsportart des
+     * Athleten (bisheriges Verhalten).
+     *
+     * WARUM NOETIG (gemessen, 14.08.2026): der Import schrieb hart
+     * `profil.sport`, deshalb trugen 14 Fussballmatches aus einem Vereinsabo
+     * die Sportart "laufsport". Ein Vereinsabo enthaelt Woche fuer Woche
+     * dieselbe Sportart — sie gehoert an den Kalender, nicht an den Termin.
+     *
+     * Zugelassen ist nur, was der Athlet auch im Wettkampf-Formular waehlen
+     * kann: seine Haupt- und Zweitsportarten. Sonst liesse sich ueber den
+     * Kalender eine Sportart setzen, die er ueber sein eigenes Formular nicht
+     * setzen koennte.
+     */
+    raceSport: text("race_sport"),
+    /**
      * Fortschrittsmarke des Anbieters fuer den inkrementellen Abruf
      * (Google syncToken, Microsoft deltaLink, CalDAV sync-token/CTag).
      * Ohne sie muesste jeder Lauf das ganze Fenster neu holen.

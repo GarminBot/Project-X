@@ -111,7 +111,11 @@ export async function setCalendarAccessAction(_prev: unknown, formData: FormData
             ? { raceSource: wert }
             : feld === "prio"
               ? { racePriority: String(formData.get("prio") ?? "C") }
-              : null;
+              : // Eigenes Feld statt des generischen `wert`: die Sportart ist
+                // eine Zeichenkette, kein Schalter.
+                feld === "sport"
+                ? { raceSport: String(formData.get("sport") ?? "") || null }
+                : null;
   if (!calendarId || !patch) return { error: "Ungültige Anfrage." };
 
   const r = await setCalendarAccess(user.sub, calendarId, patch);

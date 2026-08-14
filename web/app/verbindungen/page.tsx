@@ -1,6 +1,7 @@
 import Link from "next/link";
 import AppleHealthConnect from "@/components/AppleHealthConnect";
 import CalendarAccessPanel, { type KalenderAnzeige } from "@/components/CalendarAccessPanel";
+import { sportLabel, type Sport } from "@/lib/framework";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
 import SourcePriorityPanel from "@/components/SourcePriorityPanel";
 import StravaPushSetup from "@/components/StravaPushSetup";
@@ -78,6 +79,7 @@ async function ladeKalenderAnzeige(userId: string): Promise<KalenderAnzeige[]> {
         includeTitles: k.includeTitles,
         raceSource: k.raceSource,
         racePriority: k.racePriority,
+        raceSport: k.raceSport,
         writeTarget: k.writeTarget,
         // Nur zaehlen, was auch gelesen werden darf — sonst stuende bei einem
         // gesperrten Kalender eine Terminzahl, obwohl nichts gespeichert ist.
@@ -301,6 +303,13 @@ export default async function VerbindungenPage({
   // Kalender samt Terminzahl. Die Zeitspanne wird HIER gerechnet, nicht in der
   // Client-Komponente — Date.now() beim Rendern ist unrein.
   const kalenderAnzeige = await ladeKalenderAnzeige(user.sub);
+
+  // Waehlbare Sportarten fuer einen Wettkampfkalender — dieselbe Menge wie im
+  // Wettkampf-Formular auf /plan (Haupt- plus Zweitsportarten). Die erste ist
+  // die Vorgabe, wenn am Kalender nichts gesetzt ist.
+  const waehlbareSportarten = [profile.sport, ...profile.secondarySports]
+    .filter((s, i, arr): s is Sport => Boolean(s) && arr.indexOf(s) === i)
+    .map((s) => ({ id: s, label: sportLabel(s) }));
 
   // Für die Reihenfolge-Karte: welche Quellen sind verbunden, welche haben
   // schon einmal Daten geliefert. "Manuell" gehört in keine der beiden Mengen
@@ -747,7 +756,7 @@ export default async function VerbindungenPage({
         })}
       </ul>
 
-      <CalendarAccessPanel kalender={kalenderAnzeige} />
+      <CalendarAccessPanel kalender={kalenderAnzeige} sportarten={waehlbareSportarten} />
 
       <section>
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">

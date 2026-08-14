@@ -30,6 +30,35 @@ import type { Sport } from "../framework";
  */
 export const WETTKAMPF_FENSTER_TAGE = 400;
 
+/**
+ * Identitaet einer Veranstaltung: Datum + normalisierter Name.
+ *
+ * BEWUSST STRENGER als `nurNeue` weiter unten, das nur ueber das DATUM
+ * entdoppelt — die Kostenfunktion ist umgekehrt. Ein verfehlter VORSCHLAG
+ * kostet eine Zeile Text; eine falsche UEBERNAHME stempelt eine Kalender-
+ * Herkunft auf eine fremde Zeile und macht sie damit fuer Regel 3 loeschbar.
+ * Falsch ist destruktiv, verpasst ist nur laestig.
+ *
+ * Umlaute werden AUSGESCHRIEBEN, bevor die Diakritika fallen: NFKD macht aus
+ * "Tägerig" sonst "tagerig", aus "Taegerig" aber "taegerig" — und genau diese
+ * beiden Schreibweisen stehen im Bestand nebeneinander (ICS-Feed gegen
+ * getippten Namen). Interpunktion wird zusammengefasst, damit "FC A - FC B"
+ * und "FC A – FC B" (Halbgeviertstrich) denselben Schluessel ergeben.
+ */
+export function wettkampfSchluessel(datum: string, name: string): string {
+  const n = name
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return `${datum}|${n}`;
+}
+
 export type WettkampfKandidat = {
   /** Titel des Termins, so wie er im Kalender steht. */
   name: string;
