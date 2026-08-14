@@ -20,10 +20,23 @@
 // Modellaufruf pro Nachricht gegen ein paar hundert gesparte Input-Tokens
 // waere ein Verlustgeschaeft.
 
-import Anthropic from "@anthropic-ai/sdk";
 import { sliceSteppedByUserTurns, type StoredMessage } from "./conversation";
+import { frageModell } from "./llm/aufruf";
 import { HAIKU } from "./modelRouting";
-import { protokolliereNutzung } from "./usage";
+
+/**
+ * Modell fuer die Verdichtung.
+ *
+ * ERSTER KANDIDAT FUER DEN ZWEITEN ANBIETER — bewusst dieser: die Kurzfassung
+ * sieht nie ein Athlet, sie ist eine reine Umformung nach fester Vorgabe, und
+ * sie laeuft schon heute auf dem billigen Modell. Faellt sie schlechter aus,
+ * merkt es niemand ausser uns in der Kostenuebersicht; faellt sie ganz aus,
+ * bleibt die alte Fassung stehen (siehe verdichte()).
+ *
+ * Umschaltbar ohne Deploy: COACH_VERDICHTUNGS_MODELL. Eine ID mit
+ * Schraegstrich geht ueber OpenRouter, eine ohne direkt an Anthropic.
+ */
+export const VERDICHTUNGS_MODELL = process.env.COACH_VERDICHTUNGS_MODELL || HAIKU;
 
 /** Obergrenze fuer die Roh-Historie im Kontext. */
 export const HISTORIE_MAX_TOKENS = 2000;
@@ -113,8 +126,10 @@ export async function verdichte(
   bisherige: string | null,
 ): Promise<string | null> {
   if (davor.length === 0) return null;
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return null;
+  // Ein Schluessel muss da sein — welcher, entscheidet VERDICHTUNGS_MODELL.
+  // Bei einem Rueckfall auf Claude braucht es zusaetzlich den Anthropic-Key,
+  // deshalb reicht hier die Oder-Pruefung.
+  if (!process.env.ANTHROPIC_API_KEY && !process.env.OPENROUTER_API_KEY) return null;
 
   const roh = davor
     .map((m) => `${m.role === "user" ? "Athlet" : "Coach"}: ${m.content}`)
@@ -130,23 +145,19 @@ export async function verdichte(
     : `<verlauf>\n${roh}\n</verlauf>`;
 
   try {
-    const client = new Anthropic({ apiKey: key });
-    const r = await client.messages.create({
-      model: HAIKU,
-      max_tokens: ZUSAMMENFASSUNG_MAX_TOKENS,
-      // Reine Verdichtung nach fester Vorgabe — Denken bringt hier nichts und
-      // wuerde das knappe Token-Budget auffressen.
-      thinking: { type: "disabled" },
+    const r = await frageModell({
+      userId,
+      label: "verdichtung",
+      model: VERDICHTUNGS_MODELL,
+      maxTokens: ZUSAMMENFASSUNG_MAX_TOKENS,
       system: VERDICHTUNGS_PROMPT,
-      messages: [{ role: "user", content: eingabe }],
+      frage: eingabe,
+      // Reine Verdichtung nach fester Vorgabe — Denken bringt hier nichts und
+      // wuerde das knappe Token-Budget auffressen. (Gilt nur fuer Claude;
+      // OpenRouter-Aufrufe denken in aufruf.ts grundsaetzlich nicht.)
+      thinking: { type: "disabled" },
     });
-    await protokolliereNutzung({ userId, model: HAIKU, label: "verdichtung", usage: r.usage });
-    const text = r.content
-      .filter((b): b is Anthropic.TextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("")
-      .trim();
-    return text || null;
+    return r.text || null;
   } catch (err) {
     console.error("Verlaufs-Verdichtung fehlgeschlagen:", err);
     return null;

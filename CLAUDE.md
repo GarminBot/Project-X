@@ -1171,6 +1171,45 @@ AI-Trainingsbegleiter für Ausdauer- und Fitness-Sportarten (Arbeitstitel "AI-Co
 - **Ehrlich offen:** die Übernahme sitzt im `if (!alt)`-Zweig, greift also nur, solange es für einen Feed-Termin noch keine Zeile aus diesem Kalender gibt. Im eingeschwungenen Zustand verteidigen die Prüfungen in `manage_races` und `addRaceAction`; deren `update`-Zweig prüft weiterhin keine Kollision. Und ein ZWEITER Wettkampfkalender mit denselben Terminen legt bewusst eigene Zeilen an — quellenübergreifend zu entdoppeln würde bedeuten, dass sich zwei Kalender dieselbe Zeile bei jedem Abruf gegenseitig wegnehmen.
 
 
+**Fünfundvierzigste Session (2026-08-14, Fortsetzung) — DeepSeek V4 Flash geprüft und angebunden (Schritte 1 und 2):**
+- **Auftrag:** eine mitgelieferte Datei (`claude-code-prompt-deepseek-integration.md`) verlangt DeepSeek V4 als zweiten Provider über OpenRouter, Modellwahl pro Konto und eine Analytics-Karte. Sie ist für ein **Python-Projekt** geschrieben (`llm/router.py`) — die Absicht wurde auf unsere TypeScript-Struktur übersetzt, statt daneben ein zweites System zu stellen.
+- **Schritt 0 (Bestandsaufnahme, 9 Agenten):** 17 Aufrufstellen, **15× `new Anthropic()` in 14 Dateien** — eine Provider-Schicht gibt es nicht. Ein Router (`lib/modelRouting.ts`) existiert dagegen schon, 8 Aufrufer nutzen ihn, 4 Module umgehen ihn. `mitSparModell` (coach.ts) ist eine zweite, parallele Routing-Logik. `api_usage` hatte **keine Latenz-Spalte**, Preise standen als Konstanten im Code.
+
+**Die Recherche hat drei Annahmen des Auftrags gekippt:**
+- **Der günstige Preis hängt am ANBIETER, nicht am Modell.** Pro servieren 5 Anbieter, und nur DeepSeeks eigener (China) ist billig — bei Fireworks/Cloudflare kostet Pro $1.32/$3.96, also kaum unter Haiku. **Flash dagegen hat 28 Anbieter, und die günstigsten sind westlich:** DeepInfra $0.08/$0.18 mit Werkzeugen UND erzwungenen Schemas. Der Zielkonflikt „billig oder DSGVO" existiert bei Flash also gar nicht. (Bei Pro schon: DeepSeek speichert laut eigener Erklärung in China, Italiens Garante hat gesperrt, 13 EU-Verfahren laufen.)
+- **OpenRouters Rangliste misst Nutzung, nicht Qualität** („Weekly usage of models"). Die Vermutung des Nutzers stimmt trotzdem, nur belegt sie ein anderer Wert: Artificial Analysis gibt Flash **Index 52 gegen Haikus 24**, SWE-bench 79 gegen 73.3.
+- **Prompt-Caching spart bei uns 26.6 %, nicht 90 %.** Gemessen über 40 echte Chat-Requests: Cache-Schreiben kostet 1.93× (fast alles läuft auf 1h-TTL), das Verhältnis gelesen:geschrieben ist nur 2.02:1 bei einem Break-even von 1.11:1. Effektiver Eingabepreis $0.734/Mio statt $1.00. Die frühere Angabe „−91 %" war modelliert, nicht gemessen.
+- **Auch `defer_loading` spart 72 %, nicht 100 %** — der Kommentar in `modelRouting.ts:251-253` behauptete das Gegenteil und ist falsch.
+
+**Der 20-Minuten-Test (echte API, echter System-Prompt, echte 14 Werkzeuge):**
+- **Werkzeuge: 6 von 6 Treffer.** Das war das eigentliche Risiko (Sessionen 25-29). Haiku traf bei derselben Aufgabe 3 von 4.
+- **Caching: 19'968 von 20'077 Tokens gecacht (99.5 %)**, automatisch, ohne Breakpoints, ohne Schreibaufschlag.
+- **Reasoning kostet fast nichts:** `low` 48, `high` 66 Denk-Tokens. Das pessimistische „10×"-Szenario war weit überzogen.
+- **ABER: ohne `reasoning: {enabled:false}` frisst das Denken bei knappem `max_tokens` die gesamte Ausgabe** — 2 von 4 Läufen mit `finish=length` und **null Zeichen Text**. Mit ausdrücklich abgeschaltetem Reasoning: 0 von 8 Fehlschlägen. Exakt die Fehlerklasse aus Session 37, nur bei einem anderen Modell. Ein Zwischenbefund („3 von 6 Streaming-Läufe leer") war zur Hälfte **mein Testfehler** — ich las nur `delta.content`, nicht `delta.reasoning`.
+- **`defer_loading` ist über OpenRouters Anthropic Skin tot:** 0 von 4 Werkzeug-Aufrufen mit, 3 von 4 ohne. Der Prefix schrumpft zwar korrekt (5'513 statt 12'883 Tokens), das Modell findet die Werkzeuge nur nicht mehr. **Claude bleibt deshalb beim Direktzugang** — über die Skin wäre er teurer, plus 5.5 % Guthaben-Gebühr. `cache_control` kommt dagegen sauber durch.
+- **Latenz mit schlechtem Schwanz:** normal 3.4–6 s, TTFT unter 2.7 s — aber einzelne Läufe brauchten 21, 33 und 48 Sekunden. Bei Vercels 60-Sekunden-Deckel kein theoretisches Risiko.
+- **Gemessene Kosten: $0.0009 statt $0.0305 pro Nachricht (−97 %).** Systemweit $2.01 statt $22.54 im Monat, also **$0.67 statt $7.51 pro Konto** — das Ziel von 3–5 $ war bisher verfehlt und wird jetzt deutlich unterschritten. Bei 100 Konten: $67 statt $751.
+
+**Schritt 1 — Kostenrechnung vorbereitet** (Migration `0058`, lokal UND produktiv):
+- `leseVerbrauch` versteht beide `usage`-Formen, erkannt an den Feldnamen statt am Modell (die Skin spricht Anthropics Form). **Der Fallstrick: die Formen zählen den Cache gegensätzlich** — Anthropics `input_tokens` enthält die gecachten Tokens nicht, OpenAIs `prompt_tokens` sehr wohl. Ohne Abzug hätten wir jeden gecachten Token doppelt verbucht, am gemessenen Aufruf das **5.2-fache**.
+- DeepSeek-Preise eingetragen; ohne Eintrag griff der Opus-Notfallpreis ($5/$25) und der Budget-Wächter hätte sofort gedrosselt.
+- **Cache-Multiplikatoren hängen jetzt am Modell** statt an globalen Konstanten (DeepSeek liest zu 0.2×, kennt keinen Schreibaufschlag). Fehlen sie, gelten Anthropics Werte — Claude rechnet unverändert.
+- `kosten()` bevorzugt die vom Anbieter gemeldeten Kosten (`usage.cost`) — der abgerechnete Betrag statt einer Schätzung.
+- `api_usage` bekommt `provider`, `duration_ms`, `reasoning_tokens`.
+- **31 Prüfungen**, davon der entscheidende Beleg: unsere Preistabelle reproduziert OpenRouters tatsächlich abgerechneten Betrag auf sechs Nachkommastellen, bei einem kalten und einem warmen echten Aufruf.
+
+**Schritt 2 — `lib/llm/aufruf.ts`**, die eine Stelle, an der ein Aufruf stattfindet:
+- **Bewusst schmal:** kein Streaming, keine Werkzeuge, kein erzwungenes Schema. Text rein, Text raus. Chat, Telegram, Plan-Batch und alle Bild-Pfade bleiben unangetastet.
+- **Anbieter am Modellnamen erkannt**, ohne Zusatzfeld: OpenRouter-IDs tragen einen Schrägstrich, unsere Anthropic-IDs nie. Ein Aufrufer kann den Anbieter damit nicht versehentlich falsch setzen.
+- **Fest verdrahtet:** `reasoning: {enabled:false}` (die wichtigste Zeile), Provider-Pinning auf DeepInfra mit `allow_fallbacks:false` und `data_collection:"deny"`, 20-Sekunden-Frist mit Rückfall auf Haiku, `clearTimeout` im `finally`.
+- **Protokolliert selbst** — damit sitzt die Latenzmessung an einer Stelle statt an elf.
+- Erster Kandidat verdrahtet: **die Verlaufs-Verdichtung** (`lib/chatSummary.ts`), umschaltbar über `COACH_VERDICHTUNGS_MODELL`. Sie sieht nie ein Athlet, ist eine reine Umformung, und fällt sie aus, bleibt die alte Fassung stehen.
+- **17 Prüfungen gegen die echte API und die echte lokale Datenbank:** echter Aufruf über DeepInfra liefert Text in 1'401 ms, `provider` und `duration_ms` landen in `api_usage`, die Kosten stimmen mit der Preistabelle überein, ein ungültiges Modell fällt nachweislich auf Claude zurück, ein Claude-Modell geht direkt an Anthropic statt an OpenRouter, und gescheiterte Aufrufe erzeugen keine Kostenzeile.
+- **Noch NICHT umgestellt:** Chat, Telegram, Plan, Morgengruss, alle Bild- und PDF-Pfade. Standard bleibt überall Claude.
+- **Nebenbei:** die Admin-Rolle für fynn.zumstein@icloud.com wiederhergestellt (war nach der Konto-Neuanlage auf `user`), und `web/.env.local` von UTF-16 auf UTF-8 repariert — PowerShells `>>` schreibt in 5.1 standardmässig UTF-16, wodurch der eingetragene Schlüssel für jedes Werkzeug unsichtbar war. Künftig `Add-Content -Encoding utf8`.
+- **Offen:** ob Flash bei ECHTEM Chat-Verkehr mit vollem Kontext und Werkzeug-Schleife zuverlässig bleibt — 6 von 6 ist ein gutes Zeichen, aber kein Dauerbetrieb. Und der Latenz-Schwanz braucht im Chat ein hartes Zeitbudget, bevor dort umgestellt wird.
+
+
 - Deutsch (Schweiz: "ss" statt "ß"), User entwickelt mit — Entscheidungen kurz begründen
 - Dev-Server: `cd web && npm run dev` (Port 3000). Vor dem ersten Start: lokale Postgres-DB + `npm run db:migrate` (siehe web/README.md). Secrets in `web/.env.local` (nie committen)
 - Bei Session-Ende committen & pushen, bei Session-Start pullen (Projekt läuft auf mehreren Rechnern)
