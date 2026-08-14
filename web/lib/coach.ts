@@ -996,6 +996,33 @@ function wochenUmfangText(
 
 /** Das Minimum, das wochenUmfangText braucht. */
 type PlanDayLike = { date: string; durationMin?: number | null; sessionTyp?: string | null };
+
+/**
+ * Koerperdaten — vollstaendig als Fakt, unvollstaendig als Aufforderung.
+ *
+ * Sie sind Voraussetzung fuer den gerechneten Kalorienbedarf (6.5, Mifflin-
+ * St-Jeor). Fehlt eines, kann lib/tdee.ts nichts rechnen, und ohne diese
+ * Zeile wusste der Coach nicht einmal, dass etwas fehlt.
+ */
+function koerperZeile(profile: {
+  birthDate?: Date | string | null;
+  heightCm?: number | null;
+  sex?: string | null;
+}): string {
+  const jahr = profile.birthDate ? new Date(profile.birthDate).getUTCFullYear() : null;
+  const alter = jahr && Number.isFinite(jahr) ? new Date().getUTCFullYear() - jahr : null;
+  const fehlt: string[] = [];
+  if (alter == null) fehlt.push("Geburtsjahr");
+  if (!profile.heightCm) fehlt.push("Grösse");
+  if (!profile.sex) fehlt.push("Geschlecht");
+  if (fehlt.length === 0) {
+    return `Körper: ${alter} J., ${profile.heightCm} cm, ${profile.sex === "m" ? "m" : "w"}`;
+  }
+  const da = [alter != null && `${alter} J.`, profile.heightCm && `${profile.heightCm} cm`, profile.sex]
+    .filter(Boolean)
+    .join(", ");
+  return `Körper: ${da || "nichts hinterlegt"} — für den Kalorienbedarf fehlt noch: ${fehlt.join(", ")}`;
+}
 export function buildAthleteContext(params: {
   profile: AthleteProfile;
   memory: MemoryEntry[];
@@ -1623,6 +1650,14 @@ ${[
         ? `${profile.weeklyGoalHours} h`
         : "offen — du bestimmst das Volumen selbst"
   }`,
+  // ── KOERPERDATEN: SCHREIBBAR, ABER NIE LESBAR ────────────────────────────
+  //
+  // update_athlete_settings kann birthDate, heightCm und sex setzen; im
+  // Kontext standen sie nie. Der Coach konnte also nicht sehen, was noch
+  // fehlt — und der Kalorienbedarf (6.5) blieb dauerhaft unbestimmbar, ohne
+  // dass irgendwo stand warum. Die Zeile erscheint nur, wenn es etwas zu
+  // sagen gibt.
+  koerperZeile(profile),
   profile.goal && `Ziel: ${profile.goal}`,
   profile.experience && `Erfahrung: ${profile.experience}`,
   profile.constraints && `Rahmen: ${profile.constraints}`,

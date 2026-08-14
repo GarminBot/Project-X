@@ -1510,6 +1510,10 @@ export const plannedWorkouts = pgTable("planned_workouts", {
 // einzelnen wachsenden Freitext-Felds — einzelne, für sich stehende
 // Einträge, die auf /profil einsehbar und einzeln löschbar sind. source
 // dokumentiert die Herkunft ("manual", "pdf:<dateiname>", "chat").
+// Ohne Index auf user_id war JEDE Abfrage dieser Tabelle ein voller
+// Tabellenscan — und es sind die drei am schnellsten wachsenden im
+// Projekt (ein Chat-Verlauf hatte nach vier Tagen schon 83 Zeilen). Der
+// Zugriff ist immer derselbe: alles eines Athleten, neueste zuerst.
 export const memoryEntries = pgTable("memory_entries", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id")
@@ -1518,7 +1522,7 @@ export const memoryEntries = pgTable("memory_entries", {
   content: text("content").notNull(),
   source: text("source").notNull().default("manual"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index("memory_entries_user_created_idx").on(t.userId, t.createdAt)]);
 
 // role: "user" | "assistant"
 export const coachMessages = pgTable("coach_messages", {
@@ -1529,7 +1533,7 @@ export const coachMessages = pgTable("coach_messages", {
   role: text("role").notNull(),
   content: text("content").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index("coach_messages_user_created_idx").on(t.userId, t.createdAt)]);
 
 /**
  * Quellen, deren Eintrag die TAGESSUMME ist statt einer einzelnen Mahlzeit.
@@ -1570,7 +1574,7 @@ export const meals = pgTable("meals", {
   fat: integer("fat").notNull(),
   verdict: text("verdict").notNull(),
   tip: text("tip").notNull(),
-});
+}, (t) => [index("meals_user_created_idx").on(t.userId, t.createdAt)]);
 
 // Verknüpft Telegram/WhatsApp-Chats mit einem Account: Nutzer generiert im
 // Dashboard einen kurzlebigen Code, bestätigt ihn im jeweiligen Chat.
