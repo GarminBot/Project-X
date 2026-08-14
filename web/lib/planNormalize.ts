@@ -31,6 +31,8 @@ export type NormalisierbarerTag = {
   watchSport?: WatchSport;
   slot?: "am" | "pm" | "ganztags" | null;
   sessionTyp?: string;
+  /** Geplante Dauer in Minuten. 0 = Ruhetag. */
+  durationMin?: number;
   /**
    * Nur bei BESTEHENDEN Zeilen gesetzt (im Gespraech vereinbart, `pinned`).
    *
@@ -149,6 +151,9 @@ export function normalisierePlan(
         // noch Struktur, und der Verein plant ihn, nicht wir.
         watchEligible: false,
         sessionTyp: "fix",
+        // Vereinstraining dauert typisch 90 Min — der Verein plant es, wir
+        // schaetzen nur fuer die Wochensumme.
+        durationMin: 90,
         // Hat der Tag schon eine Einheit, wird daraus ein AM/PM-Paar. Der fixe
         // Termin ist praktisch immer abends (Vereinstraining), die geplante
         // Einheit wandert entsprechend auf den Morgen.
@@ -171,6 +176,7 @@ export function normalisierePlan(
         detail: "Kein Training — bewusst frei. Erholung ist Teil des Plans, kein Loch darin.",
         watchEligible: false,
         sessionTyp: "ruhe",
+        durationMin: 0,
         slot: "ganztags",
       });
       bericht.ruhetageErgaenzt.push(datum);
@@ -304,4 +310,44 @@ function passtZumFixen(w: NormalisierbarerTag, fix: SkelettEintrag): boolean {
     if (kern && kern.length >= 4 && text.includes(kern)) return true;
   }
   return false;
+}
+
+/**
+ * Geplanter Wochenumfang je Kalenderwoche — DETERMINISTISCH gerechnet.
+ *
+ * Der Nutzer meldete: "zeit steht im training und wird nicht beruecksichtigt".
+ * Zurecht: die Dauer stand nur im Fliesstext, es gab nirgends eine Summe und
+ * damit auch keinen Abgleich mit dem vereinbarten Wochenbudget. Ein Modell,
+ * das 14 Einzeltage schreibt, rechnet die Woche nicht nach.
+ *
+ * Die Summe wird hier gerechnet und dem Coach als fertige Zahl gegeben —
+ * dieselbe Arbeitsteilung wie bei Trainingslast und Ueberlastung.
+ *
+ * Tage ohne Dauerangabe zaehlen als 0 und werden separat ausgewiesen, damit
+ * eine niedrige Summe nicht faelschlich nach wenig Training aussieht.
+ */
+export function wochenSummen(
+  workouts: { date: string; durationMin?: number | null; sessionTyp?: string | null }[],
+): { montag: string; minuten: number; einheiten: number; ohneDauer: number }[] {
+  const proWoche = new Map<string, { minuten: number; einheiten: number; ohneDauer: number }>();
+  for (const w of workouts) {
+    if (w.sessionTyp === "ruhe") continue;
+    const mo = montagVon(w.date);
+    const e = proWoche.get(mo) ?? { minuten: 0, einheiten: 0, ohneDauer: 0 };
+    e.einheiten += 1;
+    if (typeof w.durationMin === "number" && w.durationMin > 0) e.minuten += w.durationMin;
+    else e.ohneDauer += 1;
+    proWoche.set(mo, e);
+  }
+  return [...proWoche.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    .map(([montag, e]) => ({ montag, ...e }));
+}
+
+/** Montag der Kalenderwoche, in der dieses Datum liegt (reine Datums-Arithmetik). */
+function montagVon(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  // getUTCDay: 0 = Sonntag. Der Montag liegt entsprechend 0-6 Tage zurueck.
+  const zurueck = (d.getUTCDay() + 6) % 7;
+  return shiftIsoDate(iso, -zurueck);
 }

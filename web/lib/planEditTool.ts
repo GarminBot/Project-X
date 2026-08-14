@@ -87,6 +87,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             },
             title: { type: "string", description: "Kurztitel, nur bei set." },
             detail: { type: "string", description: "Umfang und Intensitaet, nur bei set." },
+            durationMin: { type: "integer", description: "Dauer in Minuten, nur bei set. Ruhetag = 0." },
             outcome: {
               type: "string",
               enum: ["erledigt", "ausgefallen", "teilweise", "offen"],
@@ -118,6 +119,7 @@ type Operation = {
   vereinbart?: boolean;
   title?: string;
   detail?: string;
+  durationMin?: number;
   outcome?: "erledigt" | "ausgefallen" | "teilweise" | "offen";
   outcomeNote?: string;
   watchEligible?: boolean;
@@ -277,6 +279,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
           detail: "Auf Wunsch des Athleten freigehalten — kein Training an diesem Tag.",
           watchPlan: null,
           sessionTyp: "ruhe",
+          durationMin: 0,
           // Ausdrueckliche Streichung des Athleten — die Neuplanung darf den
           // Tag nicht wieder befuellen.
           vereinbart: true,
@@ -343,6 +346,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         sessionTyp: istSessionTyp(op.sessionTyp)
           ? op.sessionTyp
           : sessionTypAusText(op.title.trim(), op.detail.trim()),
+        durationMin: typeof op.durationMin === "number" ? op.durationMin : null,
         // Nur eine ausdrueckliche Absprache friert den Tag ein.
         vereinbart: op.vereinbart === true,
       });
@@ -442,6 +446,7 @@ async function ergaenzeFixenTermin(
     // Fixe Termine werden im Gating nie herabgestuft (16.1) und nie auf die
     // Uhr gepusht — der Verein plant sie, nicht wir.
     sessionTyp: "fix",
+    durationMin: 90,
     // BEWUSST NICHT vereinbart: das ergaenzt eine Regel, nicht der Athlet. Ein
     // Pin hier wuerde den Tag bei jedem Aufruf einfrieren.
     vereinbart: false,

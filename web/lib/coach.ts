@@ -27,6 +27,7 @@ import { eingabenAusHistorie, schlageLevelVor } from "./levelRule";
 import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
 import { nurNeue, renderWettkampfKandidaten, type GespeicherterKandidat } from "./engines/wettkampf";
+import { wochenSummen } from "./planNormalize";
 import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
@@ -958,6 +959,43 @@ Summe: ${p.mahlzeiten.reduce((s, m) => s + m.calories, 0)} kcal / ${p.mahlzeiten
   return `## Ernährung heute\n${liste}${regeln ? `\n${regeln}` : ""}`;
 }
 
+
+/**
+ * Geplanter Wochenumfang gegen das vereinbarte Budget — als fertige Zahl.
+ *
+ * Der Nutzer meldete "zeit steht im training und wird nicht beruecksichtigt".
+ * Die Dauer stand nur im Fliesstext jeder einzelnen Einheit; niemand hat die
+ * Woche je zusammengezaehlt, und ein Modell, das 14 Tage schreibt, rechnet
+ * das nicht nach. Jetzt steht die Summe da, und die Abweichung dazu.
+ *
+ * Leer, wenn keine einzige Dauer bekannt ist — eine Summe aus Nullen waere
+ * schlimmer als keine.
+ */
+function wochenUmfangText(
+  plan: PlanDayLike[],
+  roughPlan: PlanDayLike[] | undefined,
+  budgetStunden: number | null | undefined,
+): string {
+  const wochen = wochenSummen([...plan, ...(roughPlan ?? [])]);
+  if (wochen.length === 0 || wochen.every((w) => w.minuten === 0)) return "";
+  const budgetMin = budgetStunden != null && budgetStunden > 0 ? budgetStunden * 60 : null;
+  const zeilen = wochen.map((w) => {
+    const h = (w.minuten / 60).toFixed(1).replace(".", ",");
+    const offen = w.ohneDauer > 0 ? `, ${w.ohneDauer} ohne Dauerangabe` : "";
+    if (budgetMin == null) return `- Woche ab ${w.montag}: ${h} h in ${w.einheiten} Einheiten${offen}`;
+    const ab = Math.round(((w.minuten - budgetMin) / budgetMin) * 100);
+    const wertung = Math.abs(ab) <= 15 ? "im Budget" : ab > 0 ? `${ab} % ÜBER dem Budget` : `${-ab} % unter dem Budget`;
+    return `- Woche ab ${w.montag}: ${h} h in ${w.einheiten} Einheiten${offen} — ${wertung}`;
+  });
+  const budgetZeile =
+    budgetMin == null
+      ? "(kein Wochenbudget vereinbart — du bestimmst das Volumen selbst)"
+      : `(vereinbartes Budget: ${budgetStunden} h/Woche)`;
+  return `Geplanter Umfang ${budgetZeile}:\n${zeilen.join("\n")}`;
+}
+
+/** Das Minimum, das wochenUmfangText braucht. */
+type PlanDayLike = { date: string; durationMin?: number | null; sessionTyp?: string | null };
 export function buildAthleteContext(params: {
   profile: AthleteProfile;
   memory: MemoryEntry[];
@@ -1686,6 +1724,7 @@ ${
 ## Trainingsplan (der einzige gültige — identisch mit Dashboard und /plan)
 ${planOrigin}
 ${planText}
+${wochenUmfangText(plan, roughPlan, profile.weeklyGoalHours)}
 ${
   // Im Kompaktmodus (Chat) bleibt der Zwischenhorizont weg: Tage 8-14 sind
   // ohnehin nur eine grobe Vorschau, stehen vollstaendig auf /plan, und der

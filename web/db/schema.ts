@@ -1410,6 +1410,19 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   // ihn deshalb bei der Planung selbst mit.
   // "z1z2" | "schwelle" | "hit" | "kraft" | "wettkampf" | "ruhe" | "fix"
   sessionTyp: text("session_typ"),
+  /**
+   * Geplante Dauer in Minuten — STRUKTURIERT, nicht im Fliesstext.
+   *
+   * Sie stand bisher nur im `detail` ("35 Min Zone 1-2") und wurde bei Bedarf
+   * per Regex zurueckgeparst (dauerAusText). Damit liess sich nichts rechnen:
+   * es gab keine Pruefung, ob die Wochensumme zum vereinbarten Wochenbudget
+   * passt — der Nutzer meldete genau das ("zeit steht im training und wird
+   * nicht beruecksichtigt").
+   *
+   * null bedeutet "keine Dauer" (Ruhetag) oder Altbestand vor dieser Spalte;
+   * dauerAusText bleibt als Rueckfall fuer beides.
+   */
+  durationMin: integer("duration_min"),
   // ── IM GESPRAECH VEREINBART — ueberlebt eine Neuplanung ──────────────────
   //
   // DER ANLASS (belegt, 11.08.2026): der Athlet vereinbarte um 19:04 im Chat,

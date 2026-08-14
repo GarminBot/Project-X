@@ -27,6 +27,8 @@ export type PlanDay = {
   watchPushError?: string | null;
   /** Session-Typ nach 16.1 — steuert, wie stark diese Einheit gegatet wird. */
   sessionTyp?: SessionTyp;
+  /** Geplante Dauer in Minuten. 0 = Ruhetag, null = nicht angegeben. */
+  durationMin?: number | null;
   /**
    * Tagesabschnitt (8.4): "ganztags" (Normalfall), "am" oder "pm".
    * Der Formel-Fallback plant bewusst nie zwei Einheiten pro Tag — er kennt

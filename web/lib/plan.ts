@@ -35,6 +35,7 @@ import {
 } from "./repo";
 import { normalisierePlan, type NormalisierbarerTag } from "./planNormalize";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
+import { dauerAusText } from "./nutritionRules";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 
 export type PlanPhase = { label: string; focus: string };
@@ -248,6 +249,9 @@ export async function getActivePlan(
       // Gespeicherter Typ gewinnt; nur fuer Zeilen aus der Zeit vor der Spalte
       // wird er aus Titel und Detail abgeleitet (16.1).
       sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
+      // Gespeicherte Dauer gewinnt; fuer Zeilen aus der Zeit vor der Spalte
+      // wird sie aus dem Freitext gelesen (dauerAusText).
+      durationMin: w.durationMin ?? dauerAusText(w.detail, w.title),
       slot: w.slot,
     }));
     return {
@@ -1174,6 +1178,7 @@ export async function wendePlanAn(
         // (aeltere Antwort ohne das Feld), leiten wir ihn aus dem Text ab,
         // statt die Gate-Matrix ohne Grundlage laufen zu lassen.
         sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
+        durationMin: w.durationMin ?? null,
         // 8.4: nur wenn der Coach wirklich zwei Einheiten fuer den Tag geplant
         // hat. Ein einzelner am/pm-Eintrag ohne Partner waere unsinnig — dann
         // ist es schlicht die Einheit des Tages.

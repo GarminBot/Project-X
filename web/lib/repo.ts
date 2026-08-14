@@ -1739,6 +1739,8 @@ export async function setPlannedWorkout(
     sessionTyp?: string | null;
     /** Tagesabschnitt (8.4). Ohne Angabe "ganztags" — der bisherige Fall. */
     slot?: string | null;
+    /** Geplante Dauer in Minuten. */
+    durationMin?: number | null;
     /**
      * NUR wenn der Athlet diesen einen Tag ausdruecklich so vereinbart hat.
      *
@@ -1786,6 +1788,7 @@ export async function setPlannedWorkout(
         status,
         slot,
         sessionTyp: values.sessionTyp ?? null,
+        durationMin: values.durationMin ?? null,
         // Uhr-tauglich schon dann, wenn die Sportart feststeht — die
         // Schrittfolge darf leer sein und entsteht beim Push.
         watchEligible: watchPlan != null,
@@ -1827,6 +1830,7 @@ export async function setPlannedWorkout(
       status,
       slot,
       sessionTyp: values.sessionTyp ?? null,
+      durationMin: values.durationMin ?? null,
       note: "vom Coach direkt angepasst",
       pinned,
       ...watchFields,

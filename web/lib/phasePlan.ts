@@ -19,6 +19,8 @@ export type ExtractedWorkout = {
   day?: string;
   title: string;
   detail: string;
+  /** Geplante Dauer in Minuten. 0 = Ruhetag. */
+  durationMin?: number;
   // Watch-Push (lib/garminWorkouts.ts): der Coach entscheidet PRO EINHEIT,
   // ob sie aufs Handgelenk gehört — nie pauschal. Ein fest verankertes
   // Vereinstraining ("Fussballtraining (fix)") oder ein Ruhetag ist nie
@@ -71,6 +73,11 @@ const PLAN_SCHEMA = {
           date: { type: "string", description: "ISO-Datum YYYY-MM-DD" },
           title: { type: "string", description: "Kurztitel der Einheit, z.B. 'Schwelleneinheit' oder 'Ruhetag'" },
           detail: { type: "string", description: "Konkrete Ausführung (Umfang, Intensität, Struktur)" },
+          durationMin: {
+            type: "integer",
+            description:
+              "Geplante Dauer in MINUTEN, inklusive Ein- und Auslaufen. Bei einem Ruhetag 0. Die Zahl steht ohnehin im detail — hier gehoert sie zusaetzlich strukturiert hin, damit die Wochensumme gegen das Wochenbudget geprueft werden kann.",
+          },
           // NUR die Entscheidung "gehört aufs Handgelenk?" plus die
           // Trainingsart — die eigentliche Schrittfolge entsteht erst beim
           // Push (lib/watchStepGen.ts). Sie machte gemessen 48-68 % des
@@ -92,7 +99,7 @@ const PLAN_SCHEMA = {
               "Trainingstyp dieser Einheit. z1z2 = lockere Grundlage/Regeneration, schwelle = Tempo/Schwelle, hit = Intervalle/VO2max, kraft = Krafttraining, wettkampf = Wettkampf, ruhe = Ruhetag, fix = fest verankerter externer Termin (Vereins-/Mannschaftstraining). Er steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen werden darf — locker praktisch nie, Intervalle am ehesten.",
           },
         },
-        required: ["date", "title", "detail", "watchEligible", "sessionTyp"],
+        required: ["date", "title", "detail", "durationMin", "watchEligible", "sessionTyp"],
         additionalProperties: false,
       },
     },
@@ -227,6 +234,7 @@ ${fullFrameworkDoc()}
 </trainingswissenschaft>
 
 Regeln:
+- DAUER: jede Einheit braucht durationMin in Minuten (Ruhetag 0). Die Summe der Woche muss zum Wochenbudget im Athletenkontext passen — hoechstens 15 % darueber. Steht dort "offen", waehlst du das Volumen selbst und bleibst bei +10 % gegenueber der Vorwoche.
 - Setze die Periodisierung, die Sport-Cocktails der Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemaess, sondern mit den dortigen Umfaengen, Intensitaeten und Verhaeltnissen.
 - Nennt der Kontext feste, wiederkehrende Termine (z.B. "Dienstag und Donnerstag Vereinstraining") oder explizite Anweisungen, uebernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.
 - WOCHENSKELETT (R-35): Steht im Kontext ein Block "## Wochenskelett", ist das eine DAUERHAFTE Vereinbarung mit dem Athleten — pruefe ihn ZUERST, bevor du die Struktur ableitest, und zwar fuer JEDE Woche des Plans, auch die zweite. Die Rollen dort sagen, WAS der Tag traegt, nicht wie hart: "schluessel" fuellst du je nach Zykluswoche mit HIT (Blockwoche) oder Schwelle (LIT-Woche), "grundlage" mit einer lockeren Einheit, "athletik" mit Kraft, "ruhe" bleibt frei, "fix" ist ein fremder Termin und wird nie verschoben. Nicht genannte Wochentage entscheidest du frei. Musst du wegen Wettkampf, Taper, Trainingslager, Testwoche oder Ueberlastung davon abweichen, ist das erlaubt — schreib den Grund dann in das "detail" des betroffenen Tages, damit der Athlet die Abweichung nicht fuer einen Fehler haelt.
