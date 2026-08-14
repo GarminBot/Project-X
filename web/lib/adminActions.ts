@@ -1,6 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import {
+  MODELL_FELDER,
+  pruefeWahl,
+  setzeAlleZurueck,
+  speichereAthletenWahl,
+  speichereGlobaleWahl,
+  type ModellWahl,
+} from "./llm/modellWahl";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "./auth";
 import { EINSTELLUNGS_TEXTE, speichereEngineSettings, STANDARD_ENGINE_SETTINGS } from "./engines/settings";
@@ -263,4 +271,62 @@ export async function probeGarminAction(_prev: GarminProbeState, formData: FormD
   } catch (err) {
     return { id, pfad, ok: false, text: err instanceof Error ? err.message : String(err) };
   }
+}
+
+// ── Modellwahl pro Konto ────────────────────────────────────────────────────
+
+/**
+ * Modelle fuer EINEN Athleten setzen. Leeres Feld = zurueck auf die Vorgabe.
+ *
+ * Die Rechte setzt requireAdmin() durch — dieselbe Pruefung wie bei allen
+ * anderen Aktionen dieser Datei. Ein Athlet kann seine eigene Zeile nicht
+ * schreiben; es gibt keinen anderen Weg in diese Tabelle.
+ */
+export async function saveModelChoiceAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const userId = String(formData.get("userId") ?? "");
+  if (!userId) redirect("/admin?fehler=Kein+Athlet+gewaehlt");
+
+  const wahl: ModellWahl = {};
+  for (const feld of MODELL_FELDER) {
+    const roh = String(formData.get(`modell_${feld}`) ?? "").trim();
+    wahl[feld] = roh || null;
+  }
+  const geprueft = pruefeWahl(wahl);
+  if (!geprueft.ok) redirect(`/admin?u=${userId}&fehler=${encodeURIComponent(geprueft.fehler)}`);
+
+  await speichereAthletenWahl(userId, wahl, admin.sub);
+  revalidatePath("/admin");
+  redirect(`/admin?u=${userId}&gespeichert=1`);
+}
+
+/** Globale Vorgabe fuer alle Athleten ohne eigenen Wert. */
+export async function saveGlobalModelChoiceAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const wahl: ModellWahl = {};
+  for (const feld of MODELL_FELDER) {
+    const roh = String(formData.get(`global_${feld}`) ?? "").trim();
+    wahl[feld] = roh || null;
+  }
+  const geprueft = pruefeWahl(wahl);
+  if (!geprueft.ok) redirect(`/admin?fehler=${encodeURIComponent(geprueft.fehler)}`);
+
+  await speichereGlobaleWahl(wahl, admin.sub);
+  revalidatePath("/admin");
+  redirect("/admin?gespeichert=1");
+}
+
+/**
+ * Notausgang: alles zurueck auf die im Code hinterlegte Wahl.
+ *
+ * Der Auftrag nennt das "Kill-Switch" und verlangt ihn gut sichtbar. Er raeumt
+ * ABSICHTLICH beide Ebenen ab (Athleten UND globale Vorgabe) — sonst bliebe
+ * die globale Vorgabe stehen und gaelte weiter fuer alle, die keinen eigenen
+ * Wert haben. Das ist die Mehrheit.
+ */
+export async function resetAllModelsAction() {
+  await requireAdmin();
+  const { athleten } = await setzeAlleZurueck();
+  revalidatePath("/admin");
+  redirect(`/admin?gespeichert=${encodeURIComponent(`Zurueckgesetzt: ${athleten} Athleten und die globale Vorgabe.`)}`);
 }

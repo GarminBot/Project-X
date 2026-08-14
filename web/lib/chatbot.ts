@@ -12,7 +12,7 @@ import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
-import { route } from "./modelRouting";
+import { routeFuerAthlet } from "./llm/modellWahl";
 import { schneideVerlauf, verdichte, renderZusammenfassung } from "./chatSummary";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
 import { protokolliereNutzung } from "./usage";
@@ -149,7 +149,11 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     getLatestGarminSnapshot(userId),
   ]);
 
-  const routing = route(images.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
+  // OHNE fremdErlaubt: beide Chat-Pfade rufen das Anthropic-SDK direkt
+  // (Streaming, Werkzeug-Schleife, defer_loading). Eine Modellwahl wirkt hier
+  // also nur zwischen Claude-Modellen; ein fremdes Modell wird sichtbar
+  // ignoriert (der Grund steht in routing.grund und auf /admin).
+  const routing = await routeFuerAthlet(userId, images.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
     // Siehe app/api/coach/route.ts: im Kennenlernen alle Werkzeuge laden.
     werkzeugeNachladen: profile.coachIntroCompleted ? cfgEngines.werkzeugeNachladen !== 0 : false,
   });

@@ -15,6 +15,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_CHAT_MODEL, COACH_MAX_TOKENS } from "./coach";
 import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
+import { anbieterVon, modellErlaubt, modellLabel } from "./llm/modelle";
+import type { ModellWahl } from "./llm/modellWahl";
 
 export const HAIKU = "claude-haiku-4-5";
 export const SONNET = "claude-sonnet-5";
@@ -134,6 +136,41 @@ function haikuThinking(budgetTokens: number): Anthropic.MessageCreateParams["thi
 }
 
 /**
+ * Das `thinking`-Feld fuer das TATSAECHLICH gewaehlte Modell.
+ *
+ * Bisher stand diese Fallunterscheidung viermal fast gleich im Code. Mit einer
+ * Modellwahl pro Konto wird sie gefaehrlich: das Modell steht erst nach der
+ * Aufloesung fest, und wer `thinking` vorher bestimmt, schickt Haikus
+ * `budget_tokens` an Sonnet (400er) oder Anthropics `adaptive` an DeepSeek.
+ *
+ * NICHT fuer den Plan-Zweig verwenden — der laesst Sonnet bewusst NICHT denken
+ * (siehe dort), und das waere hier eingeebnet.
+ */
+function denkenFuer(model: string, haikuBudget: number): Anthropic.MessageCreateParams["thinking"] {
+  if (istFremdesModell(model)) return { type: "disabled" };
+  if (model === HAIKU) return haikuThinking(haikuBudget);
+  return { type: "adaptive" };
+}
+
+/**
+ * Vorgabe gegen gewaehltes Modell — mit Begruendung, wenn die Wahl nicht greift.
+ *
+ * Der Hinweis ist kein Beiwerk: eine ignorierte Einstellung, die nirgends
+ * auftaucht, ist genau die stille Fehlerklasse, an der dieses Projekt schon
+ * mehrfach hing. Er landet in `grund` und damit auf /admin.
+ */
+function waehleModell(
+  vorgabe: string,
+  gewaehlt: string | null | undefined,
+  opts: { brauchtBilder?: boolean; fremdErlaubt?: boolean },
+): { model: string; hinweis: string } {
+  if (!gewaehlt || gewaehlt === vorgabe) return { model: vorgabe, hinweis: "" };
+  const erlaubt = modellErlaubt(gewaehlt, opts);
+  if (!erlaubt.ok) return { model: vorgabe, hinweis: ` · ${modellLabel(gewaehlt)} ignoriert: ${erlaubt.grund}` };
+  return { model: gewaehlt, hinweis: " · Modellwahl" };
+}
+
+/**
  * Welches Modell, welche Grenzen.
  *
  * `budget` darf fehlen (z.B. interne Aufrufe ohne Athletenbezug) — dann gilt
@@ -150,7 +187,24 @@ export function route(
    * Knopf tat also nichts. Ohne Angabe gilt jetzt der Default aus
    * lib/engines/settings.ts.
    */
-  opts: { werkzeugeNachladen?: boolean } = {},
+  opts: {
+    werkzeugeNachladen?: boolean;
+    /**
+     * Aufgeloeste Modellwahl (Athlet, sonst global). Siehe lib/llm/modellWahl.ts.
+     * Ohne Angabe gilt ueberall die Wahl aus dem Code — dann verhaelt sich
+     * route() byte-identisch zu vorher.
+     */
+    wahl?: ModellWahl;
+    /**
+     * Der AUFRUFER erklaert, dass er ein Nicht-Anthropic-Modell ausfuehren kann.
+     *
+     * Heute geht das nur ueber lib/llm/aufruf.ts. Wer weiter direkt
+     * `new Anthropic()` benutzt (Chat, Plan, Post-Workout, Naehrstoff, Bild),
+     * darf das NICHT setzen — eine OpenRouter-ID an Anthropic ergibt einen 404,
+     * und zwar in einem Hintergrund-Job, wo ihn niemand sieht.
+     */
+    fremdErlaubt?: boolean;
+  } = {},
 ): Routing {
   // Eine ausdrueckliche Umgebungsvariable gewinnt immer: sie ist der
   // Notausgang, wenn Haiku im echten Betrieb doch nicht reicht.
@@ -158,32 +212,42 @@ export function route(
 
   const sonnetErlaubt = !budget?.sonnetGesperrt;
   const gedrosselt = Boolean(budget?.kurzfassen);
+  const fremd = { fremdErlaubt: opts.fremdErlaubt };
 
   if (aufgabe === "plan") {
     // Plaene laufen ueber die Batch API (halber Preis) und sind der eine
     // Fall, wo Sonnet den Aufpreis wert ist: ein schlechter 14-Tage-Plan
     // kostet den Athleten zwei Wochen, eine schlechte Chat-Antwort eine Zeile.
-    const model = sonnetErlaubt ? SONNET : HAIKU;
+    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, opts.wahl?.plan, fremd);
     return {
-      model,
+      model: w.model,
       maxTokens: 16000,
-      thinking: model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
+      // BEWUSST NICHT denkenFuer(): Sonnet denkt hier NICHT. Ohne
+      // thinking-Feld denkt Sonnet 5 adaptiv, und die Denk-Tokens haben in
+      // Session 31 die eigene 38-Sekunden-Frist gerissen.
+      thinking: w.model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
       kurz: false,
       werkzeugeNachladen: false,
-      batch: true,
-      grund: sonnetErlaubt ? "Plan: Sonnet ueber Batch (halber Preis)" : "Plan: Budget ueber 80 % — vereinfachte Version auf Haiku",
+      // Nur Anthropic hat eine Batch API. Ein fremdes Modell muss synchron
+      // laufen — sonst wanderte es in einen Batch-Pfad, den es nicht gibt.
+      batch: anbieterVon(w.model) === "anthropic",
+      grund:
+        (sonnetErlaubt ? "Plan: Sonnet ueber Batch (halber Preis)" : "Plan: Budget ueber 80 % — vereinfachte Version auf Haiku") +
+        w.hinweis,
     };
   }
 
   if (aufgabe === "chat-bild" && sonnetErlaubt) {
+    // brauchtBilder: hier faellt DeepSeek durch, auch wenn jemand es einträgt.
+    const w = waehleModell(SONNET, opts.wahl?.bild, { ...fremd, brauchtBilder: true });
     return {
-      model: SONNET,
+      model: w.model,
       maxTokens: gedrosselt ? 1500 : COACH_MAX_TOKENS,
-      thinking: { type: "adaptive" },
+      thinking: denkenFuer(w.model, HAIKU_THINKING_TOKENS),
       kurz: false,
       werkzeugeNachladen: false,
       batch: false,
-      grund: "Bild im Chat: Sonnet (Bildverstehen)",
+      grund: "Bild im Chat: Sonnet (Bildverstehen)" + w.hinweis,
     };
   }
 
@@ -191,17 +255,15 @@ export function route(
     // Ueber COACH_PROAKTIV_KURZ_MODEL umstellbar, falls die Qualitaet im
     // Alltag doch abfaellt — der Wechsel ist dann eine Umgebungsvariable,
     // kein Code-Umbau.
-    const model = process.env.COACH_PROAKTIV_KURZ_MODEL || HAIKU;
-    const istHaiku = model === HAIKU;
-    const maxTokens = gedrosselt ? 1200 : 4000;
+    const w = waehleModell(process.env.COACH_PROAKTIV_KURZ_MODEL || HAIKU, opts.wahl?.proaktiv, fremd);
     return {
-      model,
-      maxTokens,
-      thinking: istFremdesModell(model) ? { type: "disabled" } : istHaiku ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
+      model: w.model,
+      maxTokens: gedrosselt ? 1200 : 4000,
+      thinking: denkenFuer(w.model, THINKING_MINIMUM),
       kurz: false,
       werkzeugeNachladen: false,
       batch: false,
-      grund: `Kurze proaktive Nachricht: ${modellKurz(model)}`,
+      grund: `Kurze proaktive Nachricht: ${modellKurz(w.model)}` + w.hinweis,
     };
   }
 
@@ -209,15 +271,15 @@ export function route(
     // Proaktive Nachrichten sind das Aushaengeschild (Session 33: "noch nie
     // eine gute Morgen-Nachricht bekommen") — aber sie sind auch selten.
     // Sonnet bleibt hier, solange das Budget es hergibt.
-    const model = sonnetErlaubt ? SONNET : HAIKU;
+    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, opts.wahl?.proaktiv, fremd);
     return {
-      model,
+      model: w.model,
       maxTokens: gedrosselt ? 1200 : 4000,
-      thinking: istFremdesModell(model) ? { type: "disabled" } : model === HAIKU ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
+      thinking: denkenFuer(w.model, THINKING_MINIMUM),
       kurz: false,
       werkzeugeNachladen: false,
       batch: false,
-      grund: sonnetErlaubt ? "Proaktiv: Sonnet" : "Proaktiv: Budget ueber 80 % — Haiku",
+      grund: (sonnetErlaubt ? "Proaktiv: Sonnet" : "Proaktiv: Budget ueber 80 % — Haiku") + w.hinweis,
     };
   }
 
@@ -236,7 +298,8 @@ export function route(
   }
 
   // Normaler Chat.
-  const model = erzwungen || HAIKU;
+  const wChat = waehleModell(erzwungen || HAIKU, opts.wahl?.chat, fremd);
+  const model = wChat.model;
   const istHaiku = model === HAIKU;
   const maxTokens = gedrosselt && istHaiku ? HAIKU_MAX_TOKENS_GEDROSSELT : COACH_MAX_TOKENS;
   // Das Denk-Budget muss echt kleiner als max_tokens sein, sonst lehnt die
@@ -253,7 +316,7 @@ export function route(
     // abgeschnitten — genau der Fehler, den diese Stufe nicht mehr machen soll.
     // Zweitens sind Denk-Tokens der teuerste Posten pro Nachricht
     // (Output-Preis), und die Stufe soll ja sparen.
-    thinking: gedrosselt ? { type: "disabled" } : istHaiku ? haikuThinking(denkBudget) : { type: "adaptive" },
+    thinking: gedrosselt ? { type: "disabled" } : denkenFuer(model, denkBudget),
     // ── NACHLADEN: jetzt eine Einstellung statt einer festen Entscheidung ──
     //
     // Bisher stand hier hart `istHaiku ? false : true`. Die Doku zum
@@ -279,9 +342,7 @@ export function route(
     kurz: gedrosselt,
     werkzeugeNachladen: istHaiku ? (opts.werkzeugeNachladen ?? true) : true,
     batch: false,
-    grund: gedrosselt
-      ? `Chat: ${model}, gedrosselt (Budget ueber 60 %)`
-      : `Chat: ${model}`,
+    grund: (gedrosselt ? `Chat: ${modellKurz(model)}, gedrosselt (Budget ueber 60 %)` : `Chat: ${modellKurz(model)}`) + wChat.hinweis,
   };
 }
 

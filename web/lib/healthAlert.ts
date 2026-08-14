@@ -6,7 +6,7 @@
 // Check einbauen, welcher stark abweichende Werte erkennt und erst dann eine
 // AI-Bot-Nachricht auslöst, damit wir Token sparen können".
 
-import { route as modellRoute } from "./modelRouting";
+import { routeFuerAthlet } from "./llm/modellWahl";
 import { frageModell, schluesselVorhanden } from "./llm/aufruf";
 import { darfProaktiv } from "./budget";
 import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
@@ -77,7 +77,8 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   // auf Haiku heruntergestuft. Deshalb wird `erlaubt` hier bewusst nicht
   // geprueft, nur die Lage fuer die Modellwahl uebernommen.
   const entscheid = await darfProaktiv(userId, "alert");
-  const routing = modellRoute("proaktiv-kurz", entscheid.budget);
+  // fremdErlaubt: laeuft ueber frageModell.
+  const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget, { fremdErlaubt: true });
   // Erst NACH der Modellwahl pruefbar, welcher Schluessel gebraucht wird —
   // aber noch VOR der Reservierung, sonst verbrennt eine Absage den Tag.
   if (!schluesselVorhanden(routing.model)) return { sent: false, grund: "kein-key" };

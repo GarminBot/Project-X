@@ -12,7 +12,7 @@
 // Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
 
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
-import { route as modellRoute } from "./modelRouting";
+import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv } from "./budget";
 import { zustellen, zustellwege } from "./deliver";
 import type { GarminSnapshot } from "./garminMetrics";
@@ -101,7 +101,8 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // alarm, der geschuetzt ist).
   const entscheid = await darfProaktiv(userId, "ernaehrung");
   if (!entscheid.erlaubt) return { gesendet: false, grund: entscheid.nachricht ?? "Monatsbudget erreicht", bezahlt: false };
-  const routing = modellRoute("proaktiv-kurz", entscheid.budget);
+  // OHNE fremdErlaubt: direktes SDK mit erzwungenem Schema.
+  const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget);
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),

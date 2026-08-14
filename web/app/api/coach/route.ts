@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
-import { route } from "@/lib/modelRouting";
+import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { schneideVerlauf, verdichte, renderZusammenfassung } from "@/lib/chatSummary";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
@@ -223,7 +223,11 @@ export async function POST(req: Request) {
   // Das Onboarding laeuft EINMAL pro Athlet. Die paar tausend zusaetzlichen
   // Tokens sind gegen einen verlorenen ersten Eindruck kein Argument.
   const imKennenlernen = !profile.coachIntroCompleted;
-  const routing = route(imageAttachments.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
+  // OHNE fremdErlaubt: beide Chat-Pfade rufen das Anthropic-SDK direkt
+  // (Streaming, Werkzeug-Schleife, defer_loading). Eine Modellwahl wirkt hier
+  // also nur zwischen Claude-Modellen; ein fremdes Modell wird sichtbar
+  // ignoriert (der Grund steht in routing.grund und auf /admin).
+  const routing = await routeFuerAthlet(user.sub, imageAttachments.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
     werkzeugeNachladen: imKennenlernen ? false : cfgEngines.werkzeugeNachladen !== 0,
   });
 

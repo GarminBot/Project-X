@@ -15,7 +15,7 @@
 // Tag ungefragt bekommt.
 
 import type { GarminSnapshot } from "./garminMetrics";
-import { route as modellRoute } from "./modelRouting";
+import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv } from "./budget";
 import { slotLabel } from "@/db/schema";
 import { einheitenAmTag, einheitenText } from "./planner";
@@ -109,7 +109,9 @@ export async function sendMorningBriefing(
   if (!entscheid.erlaubt) {
     return { ok: false, error: entscheid.nachricht ?? "Monatsbudget erreicht." };
   }
-  const routing = modellRoute("proaktiv", entscheid.budget);
+  // fremdErlaubt: dieser Pfad laeuft ueber frageModell und kann deshalb auch
+  // ein Nicht-Anthropic-Modell ausfuehren.
+  const routing = await routeFuerAthlet(userId, "proaktiv", entscheid.budget, { fremdErlaubt: true });
   // Erst NACH der Modellwahl pruefbar, welcher Schluessel gebraucht wird — aber
   // noch VOR der Reservierung, sonst verbrennt eine Absage den Tag.
   if (!schluesselVorhanden(routing.model)) return { ok: false, error: `Kein Schluessel fuer ${routing.model} konfiguriert.` };

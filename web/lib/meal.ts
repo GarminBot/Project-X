@@ -11,7 +11,7 @@
 // führt lib/telegram.ts, das athleteProfiles.indexFingerCm einmalig setzt.
 
 import type { GarminSnapshot } from "./garminMetrics";
-import { route as modellRoute } from "./modelRouting";
+import { routeFuerAthlet } from "./llm/modellWahl";
 import { leseBudget } from "./budget";
 import Anthropic from "@anthropic-ai/sdk";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
@@ -114,7 +114,9 @@ export async function analyzeMealPhoto(
   // Kategorie "chat-bild": Bildverstehen ist laut modelRouting.ts genau der
   // Fall, in dem Haiku spuerbar abfaellt — solange das Budget es hergibt,
   // bleibt es deshalb bei Sonnet.
-  const routing = modellRoute("chat-bild", await leseBudget(userId).catch(() => undefined));
+  // OHNE fremdErlaubt: direktes SDK. Die Bild-Sperre in modelRouting greift
+  // hier zusaetzlich — ein Modell ohne Bildverstaendnis kaeme gar nicht durch.
+  const routing = await routeFuerAthlet(userId, "chat-bild", await leseBudget(userId).catch(() => undefined));
 
   // UNTERGRENZE FUER max_tokens — hier ausnahmsweise gegen das Routing.
   //

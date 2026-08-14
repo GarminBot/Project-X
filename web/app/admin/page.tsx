@@ -10,6 +10,15 @@
 
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
+import { MODELLE, modellLabel, openrouterAktiv } from "@/lib/llm/modelle";
+import {
+  FELD_TEXTE,
+  MODELL_FELDER,
+  alleAthletenWahlen,
+  ladeAthletenWahl,
+  ladeGlobaleWahl,
+  ladeWahl,
+} from "@/lib/llm/modellWahl";
 import { loadAthleteState } from "@/lib/engines/state";
 import { entscheideTageslage, entscheideNachTraining } from "@/lib/engines/decision";
 import { selectRelevantMemory } from "@/lib/engines/memory";
@@ -20,7 +29,14 @@ import {
   engineSettingsMeta,
   STANDARD_ENGINE_SETTINGS,
 } from "@/lib/engines/settings";
-import { deleteAthleteAction, resetEngineSettingsAction, saveEngineSettingsAction } from "@/lib/adminActions";
+import {
+  deleteAthleteAction,
+  resetAllModelsAction,
+  resetEngineSettingsAction,
+  saveEngineSettingsAction,
+  saveGlobalModelChoiceAction,
+  saveModelChoiceAction,
+} from "@/lib/adminActions";
 import {
   getBackendUeberblick,
   getCoachTurn,
@@ -272,7 +288,17 @@ export default async function AdminPage({
   const { u, frage, nachricht, fehler, gespeichert, geloescht } = await searchParams;
 
   const athleten = await listAthletes();
+  const orAktiv = openrouterAktiv();
   const gewaehlt = athleten.find((a) => a.userId === u) ?? athleten[0];
+  // Drei Ebenen getrennt laden: was der Athlet gesetzt hat, was global gilt,
+  // und was daraus tatsaechlich folgt. Nur so kann die Karte den Unterschied
+  // zeigen, statt eine geerbte Vorgabe wie eine eigene Wahl aussehen zu lassen.
+  const [wahlAthlet, wahlGlobal, wahlEffektiv, wahlenAlle] = await Promise.all([
+    ladeAthletenWahl(gewaehlt.userId),
+    ladeGlobaleWahl(),
+    ladeWahl(gewaehlt.userId),
+    alleAthletenWahlen(),
+  ]);
   const meta = await engineSettingsMeta();
   const ueberblick = await getBackendUeberblick();
   // Kostenprotokoll des gewaehlten Athleten (laufender Monat).
@@ -1053,6 +1079,131 @@ export default async function AdminPage({
             );
           })()
         )}
+      </Karte>
+
+      <Karte
+        titel="Modellwahl"
+        unter={`Welches Modell für welche Aufgabe. Leer heisst: Vorgabe aus dem Code. ${
+          orAktiv
+            ? "OpenRouter ist scharfgeschaltet."
+            : "OpenRouter ist NICHT scharfgeschaltet (ENABLE_OPENROUTER=1) — fremde Modelle lassen sich zwar speichern, wirken aber nicht."
+        }`}
+      >
+        {fehler && (
+          <p className="mb-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-400">
+            Nicht gespeichert — {fehler}
+          </p>
+        )}
+
+        <p className="mb-3 text-xs text-zinc-500">
+          Ein Modell von einem anderen Anbieter wirkt heute nur beim Morgengruss und beim Gesundheitsalarm — nur
+          diese beiden laufen über die Anbieter-Abstraktion. Chat, Plan, Bilder, Rückmeldung nach dem Training und
+          der Nährstoff-Hinweis rufen Anthropic noch direkt; dort greift die Wahl nur zwischen Claude-Modellen, ein
+          fremdes wird sichtbar ignoriert statt still zu scheitern.
+        </p>
+
+        <form action={saveModelChoiceAction} className="space-y-3">
+          <input type="hidden" name="userId" value={gewaehlt.userId} />
+          <p className="text-xs font-medium">Für {gewaehlt.name}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {MODELL_FELDER.map((feld) => {
+              const t = FELD_TEXTE[feld];
+              const eigen = wahlAthlet[feld] ?? "";
+              const wirksam = wahlEffektiv[feld];
+              return (
+                <div key={feld}>
+                  <label className="mb-1 block text-xs font-medium" htmlFor={`modell_${feld}`}>
+                    {t.label}
+                  </label>
+                  <select
+                    id={`modell_${feld}`}
+                    name={`modell_${feld}`}
+                    defaultValue={eigen}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                  >
+                    <option value="">
+                      {wahlGlobal[feld] ? `Global: ${modellLabel(wahlGlobal[feld]!)}` : "Vorgabe aus dem Code"}
+                    </option>
+                    {MODELLE.filter((m) => feld !== "bild" || m.bilder).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                    {t.hilfe}
+                    {wirksam ? ` · gilt: ${modellLabel(wirksam)}` : ""}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+          <SubmitButton
+            pendingText="Wird gespeichert…"
+            className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
+          >
+            Für diesen Athleten speichern
+          </SubmitButton>
+        </form>
+
+        <form action={saveGlobalModelChoiceAction} className="mt-5 space-y-3 border-t border-surface-border pt-4">
+          <p className="text-xs font-medium">Globale Vorgabe — gilt für alle ohne eigenen Wert</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {MODELL_FELDER.map((feld) => (
+              <div key={feld}>
+                <label className="mb-1 block text-xs font-medium" htmlFor={`global_${feld}`}>
+                  {FELD_TEXTE[feld].label}
+                </label>
+                <select
+                  id={`global_${feld}`}
+                  name={`global_${feld}`}
+                  defaultValue={wahlGlobal[feld] ?? ""}
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  <option value="">Vorgabe aus dem Code</option>
+                  {MODELLE.filter((m) => feld !== "bild" || m.bilder).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+          <SubmitButton
+            pendingText="Wird gespeichert…"
+            className="rounded-full border border-surface-border px-4 py-1.5 text-xs font-medium hover:bg-surface-hover disabled:opacity-60"
+          >
+            Globale Vorgabe speichern
+          </SubmitButton>
+        </form>
+
+        {wahlenAlle.size > 0 && (
+          <div className="mt-5 border-t border-surface-border pt-4">
+            <p className="mb-2 text-xs font-medium">Hinterlegt für {wahlenAlle.size} Athleten</p>
+            {athleten
+              .filter((a) => wahlenAlle.has(a.userId))
+              .map((a) => {
+                const w = wahlenAlle.get(a.userId)!;
+                const text = MODELL_FELDER.filter((f) => w[f])
+                  .map((f) => `${FELD_TEXTE[f].label}: ${modellLabel(w[f]!)}`)
+                  .join(" · ");
+                return <Zeile key={a.userId} k={a.name} v={text || "—"} />;
+              })}
+          </div>
+        )}
+
+        <form action={resetAllModelsAction} className="mt-5 border-t border-surface-border pt-4">
+          <p className="mb-2 text-xs text-zinc-500">
+            Notausgang: setzt ALLE Athleten und die globale Vorgabe zurück auf die im Code hinterlegte Wahl.
+          </p>
+          <SubmitButton
+            pendingText="Wird zurückgesetzt…"
+            className="rounded-full bg-rose-600 px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+          >
+            Alle zurück auf die Code-Vorgabe
+          </SubmitButton>
+        </form>
       </Karte>
 
       <Karte titel="Stellschrauben" unter="Gelten für alle Athleten. Leer lassen heisst: Vorgabe aus dem Code.">

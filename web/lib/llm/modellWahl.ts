@@ -1,0 +1,235 @@
+// Welches Modell fuer welchen Athleten — Laden, Speichern, Aufloesen.
+//
+// AUFLOESUNGSREIHENFOLGE, in dieser Reihenfolge:
+//   1. Wert des Athleten (user_model_settings)
+//   2. Globale Vorgabe (engine_settings, Zeile "modelle")
+//   3. Die im Code hinterlegte Wahl (lib/modelRouting.ts)
+//
+// Jede Stufe kann JEDES Feld einzeln setzen: wer global das Chat-Modell
+// umstellt, aendert damit nicht den Morgengruss. Und ein Athlet, fuer den
+// nichts hinterlegt ist, verhaelt sich EXAKT wie bisher — das ist die
+// Randbedingung des Auftrags ("bestehendes Verhalten fuer Claude-Modelle muss
+// byte-identisch bleiben") und der Grund, warum die Vorgaben hier `null` sind
+// und nicht etwa ein Modellname.
+
+import { db } from "@/db";
+import { engineSettings, userModelSettings } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { istBekannt, kannBilder, modellLabel } from "./modelle";
+import { route, type Aufgabe, type Routing } from "../modelRouting";
+import type { BudgetLage } from "../budget";
+
+/** Wofuer ein eigenes Modell gewaehlt werden kann. */
+export type ModellFeld = "chat" | "plan" | "bild" | "proaktiv";
+
+export const MODELL_FELDER: ModellFeld[] = ["chat", "plan", "bild", "proaktiv"];
+
+export type ModellWahl = Partial<Record<ModellFeld, string | null>>;
+
+export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = {
+  chat: {
+    label: "Chat",
+    hilfe: "Normale Nachrichten im Web-Chat und ueber Telegram/WhatsApp.",
+  },
+  plan: {
+    label: "Trainingsplan",
+    hilfe: "Vollstaendige Plan-Neuerstellung. Groesster Einzelposten der Rechnung.",
+  },
+  bild: {
+    label: "Bilder",
+    hilfe: "Essensfoto und Foto im Chat. Nur Modelle, die Bilder verstehen.",
+  },
+  proaktiv: {
+    label: "Ungefragte Nachrichten",
+    hilfe: "Morgengruss, Gesundheitsalarm, Rueckmeldung nach dem Training, Naehrstoff-Hinweis.",
+  },
+};
+
+/** Zeile in engine_settings, in der die globalen Vorgaben liegen. */
+export const MODELL_SETTINGS_ID = "modelle";
+
+// ── Zwischenspeicher ────────────────────────────────────────────────────────
+//
+// Dieselbe Bauart wie lib/engines/settings.ts: kurze Frist, und bei jedem
+// Datenbankfehler die Vorgaben statt eines Absturzes. Ein Modellaufruf darf
+// nie daran scheitern, dass eine Einstellung nicht gelesen werden konnte.
+//
+// 60 Sekunden sind bewusst kurz: der Betreiber stellt im Admin um und will die
+// Wirkung sehen, ohne auf ein Deployment zu warten. Und `leereWahlCache()`
+// nach jedem Schreiben macht es fuer die eigene Instanz sofort sichtbar.
+const CACHE_MS = 60_000;
+let globalCache: { at: number; wahl: ModellWahl } | null = null;
+const athletCache = new Map<string, { at: number; wahl: ModellWahl }>();
+
+export function leereWahlCache(): void {
+  globalCache = null;
+  athletCache.clear();
+}
+
+/** Nur bekannte Modelle durchlassen — siehe Kommentar an `istBekannt`. */
+function saeubere(roh: unknown): ModellWahl {
+  const raus: ModellWahl = {};
+  if (!roh || typeof roh !== "object") return raus;
+  for (const feld of MODELL_FELDER) {
+    const wert = (roh as Record<string, unknown>)[feld];
+    if (typeof wert === "string" && istBekannt(wert)) raus[feld] = wert;
+  }
+  return raus;
+}
+
+/** Globale Vorgaben. Leer heisst: die Wahl aus dem Code gilt. */
+export async function ladeGlobaleWahl(): Promise<ModellWahl> {
+  if (globalCache && Date.now() - globalCache.at < CACHE_MS) return globalCache.wahl;
+  let wahl: ModellWahl = {};
+  try {
+    const [row] = await db.select().from(engineSettings).where(eq(engineSettings.id, MODELL_SETTINGS_ID)).limit(1);
+    wahl = saeubere(row?.settings);
+  } catch {
+    // Tabelle noch nicht migriert oder Datenbank kurz weg.
+  }
+  globalCache = { at: Date.now(), wahl };
+  return wahl;
+}
+
+/** Werte eines Athleten, ohne globale Vorgaben. */
+export async function ladeAthletenWahl(userId: string): Promise<ModellWahl> {
+  const treffer = athletCache.get(userId);
+  if (treffer && Date.now() - treffer.at < CACHE_MS) return treffer.wahl;
+  let wahl: ModellWahl = {};
+  try {
+    const [row] = await db.select().from(userModelSettings).where(eq(userModelSettings.userId, userId)).limit(1);
+    if (row) {
+      wahl = saeubere({
+        chat: row.chatModel,
+        plan: row.planModel,
+        bild: row.bildModel,
+        proaktiv: row.proaktivModel,
+      });
+    }
+  } catch {
+    // Wie oben: nie deswegen scheitern.
+  }
+  athletCache.set(userId, { at: Date.now(), wahl });
+  return wahl;
+}
+
+/**
+ * Die fertige Wahl fuer einen Athleten: sein Wert, sonst die globale Vorgabe.
+ *
+ * Was hier NICHT passiert: die Wahl wird nicht auf Zulaessigkeit geprueft. Das
+ * macht lib/modelRouting.ts, weil erst dort bekannt ist, ob der AUFRUFER ein
+ * fremdes Modell ueberhaupt ausfuehren kann und ob Bilder im Spiel sind.
+ */
+export async function ladeWahl(userId?: string): Promise<ModellWahl> {
+  const global = await ladeGlobaleWahl();
+  if (!userId) return global;
+  const athlet = await ladeAthletenWahl(userId);
+  return { ...global, ...athlet };
+}
+
+/**
+ * Speichern. Ein leerer String loescht den Wert (zurueck auf die Vorgabe).
+ *
+ * Die Bild-Sperre steht hier ein ZWEITES Mal, obwohl `modellErlaubt` sie beim
+ * Aufruf ohnehin durchsetzt. Das ist Absicht: eine Einstellung, die sich
+ * speichern laesst und dann stillschweigend ignoriert wird, ist genau die
+ * Sorte irrefuehrende Oberflaeche, die dieses Projekt schon mehrfach Stunden
+ * gekostet hat. Was nicht wirken kann, soll gar nicht erst gespeichert werden.
+ */
+export function pruefeWahl(wahl: ModellWahl): { ok: true } | { ok: false; fehler: string } {
+  for (const feld of MODELL_FELDER) {
+    const wert = wahl[feld];
+    if (wert === null || wert === undefined) continue;
+    if (!istBekannt(wert)) return { ok: false, fehler: `Unbekanntes Modell "${wert}"` };
+    if (feld === "bild" && !kannBilder(wert)) {
+      return { ok: false, fehler: `${modellLabel(wert)} versteht keine Bilder und kann deshalb nicht als Bild-Modell dienen.` };
+    }
+  }
+  return { ok: true };
+}
+
+export async function speichereAthletenWahl(userId: string, wahl: ModellWahl, updatedBy: string): Promise<void> {
+  const werte = {
+    chatModel: wahl.chat ?? null,
+    planModel: wahl.plan ?? null,
+    bildModel: wahl.bild ?? null,
+    proaktivModel: wahl.proaktiv ?? null,
+  };
+  await db
+    .insert(userModelSettings)
+    .values({ userId, ...werte, updatedBy, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: userModelSettings.userId,
+      set: { ...werte, updatedBy, updatedAt: new Date() },
+    });
+  leereWahlCache();
+}
+
+export async function speichereGlobaleWahl(wahl: ModellWahl, updatedBy: string): Promise<void> {
+  const rein: Record<string, string> = {};
+  for (const feld of MODELL_FELDER) {
+    const wert = wahl[feld];
+    if (typeof wert === "string" && wert) rein[feld] = wert;
+  }
+  await db
+    .insert(engineSettings)
+    .values({ id: MODELL_SETTINGS_ID, settings: rein as never, updatedBy, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: engineSettings.id,
+      set: { settings: rein as never, updatedBy, updatedAt: new Date() },
+    });
+  leereWahlCache();
+}
+
+/**
+ * Notausgang: alle Athleten UND die globale Vorgabe zurueck auf den Code.
+ *
+ * Der Auftrag nennt das "Kill-Switch". Er loescht bewusst BEIDE Ebenen — ein
+ * Notausgang, der die globale Vorgabe stehen laesst, waere keiner: sie greift
+ * fuer jeden Athleten ohne eigenen Wert und damit fuer die Mehrheit.
+ */
+export async function setzeAlleZurueck(): Promise<{ athleten: number }> {
+  const geloescht = await db.delete(userModelSettings).returning({ userId: userModelSettings.userId });
+  await db.delete(engineSettings).where(eq(engineSettings.id, MODELL_SETTINGS_ID));
+  leereWahlCache();
+  return { athleten: geloescht.length };
+}
+
+/** Alle hinterlegten Athleten-Werte — fuer die Uebersicht auf /admin. */
+export async function alleAthletenWahlen(): Promise<Map<string, ModellWahl>> {
+  const raus = new Map<string, ModellWahl>();
+  try {
+    for (const row of await db.select().from(userModelSettings)) {
+      raus.set(
+        row.userId,
+        saeubere({ chat: row.chatModel, plan: row.planModel, bild: row.bildModel, proaktiv: row.proaktivModel }),
+      );
+    }
+  } catch {
+    /* leere Uebersicht statt Absturz */
+  }
+  return raus;
+}
+
+/**
+ * Routing MIT der Modellwahl des Athleten — der Weg, den Aufrufer nehmen.
+ *
+ * WARUM NICHT `route()` SELBST ASYNCHRON: route() ist eine reine Funktion und
+ * wird an sechs Stellen aufgerufen, teils in engen Schleifen. Sie asynchron zu
+ * machen hiesse, jede dieser Stellen anzufassen und in jeder eine
+ * Datenbankabfrage zu haben. Die Trennung hier laesst route() pruefbar bleiben
+ * (die Tests dazu brauchen keine Datenbank) und legt das Laden an die eine
+ * Stelle, an der es hingehoert.
+ *
+ * `fremdErlaubt` muss der Aufrufer setzen — siehe modellErlaubt(). Ohne diese
+ * Zusage bekommt er garantiert ein Anthropic-Modell.
+ */
+export async function routeFuerAthlet(
+  userId: string | undefined,
+  aufgabe: Aufgabe,
+  budget?: BudgetLage,
+  opts: { werkzeugeNachladen?: boolean; fremdErlaubt?: boolean } = {},
+): Promise<Routing> {
+  const wahl = await ladeWahl(userId);
+  return route(aufgabe, budget, { ...opts, wahl });
+}

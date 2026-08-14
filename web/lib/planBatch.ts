@@ -23,7 +23,7 @@ import { db } from "@/db";
 import { athleteProfiles } from "@/db/schema";
 import { bauePlanRequest, type PhasePlanResult } from "./phasePlan";
 import { protokolliereNutzung } from "./usage";
-import { route } from "./modelRouting";
+import { routeFuerAthlet } from "./llm/modellWahl";
 import { leseBudget } from "./budget";
 
 /** Nach dieser Zeit gilt der Batch als zu langsam und wir rechnen direkt. */
@@ -68,7 +68,12 @@ export async function startePlanBatch(
 ): Promise<string | null> {
   if (!process.env.ANTHROPIC_API_KEY) return null;
   const budget = await leseBudget(userId);
-  const r = route("plan", budget);
+  // OHNE fremdErlaubt: der Batch-Weg ist Anthropic-eigen. Waehlt jemand fuer
+  // den Plan ein fremdes Modell, faellt r.batch auf false und der Aufrufer
+  // nimmt den Direktweg — dort greift die Wahl dann ebenfalls nicht, weil auch
+  // lib/phasePlan.ts das SDK direkt ruft. Das ist ehrlicher als ein Batch-Job,
+  // den es fuer diesen Anbieter gar nicht gibt.
+  const r = await routeFuerAthlet(userId, "plan", budget);
   if (!r.batch) return null;
 
   try {

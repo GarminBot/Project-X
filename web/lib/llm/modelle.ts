@@ -1,0 +1,156 @@
+// Welche Modelle es gibt und was sie koennen — die einzige Wahrheit darueber.
+//
+// ── WARUM EINE REGISTRY ─────────────────────────────────────────────────────
+// Bisher standen Modell-IDs an vier Stellen: als Konstanten in
+// lib/modelRouting.ts, als Preistabelle in lib/pricing.ts, als
+// Umgebungsvariablen und als Vorgabewert in lib/coach.ts. Solange nur Claude
+// lief, war das harmlos — alle Claude-Modelle koennen dasselbe. Mit DeepSeek
+// stimmt das nicht mehr, und der Unterschied ist nicht kosmetisch:
+//
+//   DeepSeek V4 Flash kann KEINE BILDER.
+//
+// Gemessen am 14.08. ueber OpenRouters Modell-Endpunkt:
+//   deepseek/deepseek-v4-flash-0731 -> input_modalities: ["text"]
+//   anthropic/claude-haiku-4.5      -> input_modalities: ["text","image","file"]
+//
+// Ein Athlet, dessen Bild-Modell versehentlich auf DeepSeek stuende, bekaeme
+// auf sein Essensfoto entweder einen Fehler oder — schlimmer — eine erfundene
+// Analyse ohne das Bild gesehen zu haben. Genau das verhindert diese Datei.
+//
+// ── WAS HIER NICHT STEHT ────────────────────────────────────────────────────
+// Preise stehen weiterhin in lib/pricing.ts. Die beiden Dateien haben
+// verschiedene Aufgaben: pricing.ts rechnet ab, was passiert IST; diese Datei
+// entscheidet, was passieren DARF. Sie doppelt bewusst nicht.
+
+/** Wer den Aufruf ausfuehrt. Ergibt sich aus der ID, siehe `anbieterVon`. */
+export type Anbieter = "anthropic" | "openrouter";
+
+export type Modell = {
+  id: string;
+  /** Kurzname fuer die Oberflaeche. */
+  label: string;
+  anbieter: Anbieter;
+  /** Versteht das Modell Bilder? Belegt ueber OpenRouters input_modalities. */
+  bilder: boolean;
+  /** Beherrscht es Werkzeug-Aufrufe? */
+  werkzeuge: boolean;
+  /**
+   * Grobe Einordnung fuer die Oberflaeche — nicht fuer Entscheidungen im Code.
+   * Zahlen aus lib/pricing.ts, hier nur als Orientierung fuer den Betreiber.
+   */
+  hinweis: string;
+};
+
+/**
+ * Bekannte Modelle.
+ *
+ * Neue Modelle gehoeren HIER hinein UND in PREISE (lib/pricing.ts) — fehlt der
+ * Preis, greift dort der teuerste Notfallsatz und der Budget-Waechter drosselt
+ * sofort. Das ist Absicht: lieber zu teuer gerechnet als unbemerkt verbraucht.
+ */
+export const MODELLE: Modell[] = [
+  {
+    id: "claude-haiku-4-5",
+    label: "Haiku 4.5",
+    anbieter: "anthropic",
+    bilder: true,
+    werkzeuge: true,
+    hinweis: "Standard. 1.00/5.00 $ je Mio.",
+  },
+  {
+    id: "claude-sonnet-5",
+    label: "Sonnet 5",
+    anbieter: "anthropic",
+    bilder: true,
+    werkzeuge: true,
+    hinweis: "Stark, teuer. 2.00/10.00 $ je Mio. (Einfuehrungspreis)",
+  },
+  {
+    id: "deepseek/deepseek-v4-flash-0731",
+    label: "DeepSeek V4 Flash",
+    anbieter: "openrouter",
+    // ⚠️ Der Grund, warum es diese Datei gibt. Live belegt, nicht angenommen.
+    bilder: false,
+    werkzeuge: true,
+    hinweis: "Guenstig. 0.08/0.18 $ je Mio. ueber DeepInfra. KEINE Bilder.",
+  },
+  {
+    id: "deepseek/deepseek-v4-pro-0813",
+    label: "DeepSeek V4 Pro",
+    anbieter: "openrouter",
+    bilder: false,
+    werkzeuge: true,
+    hinweis: "Staerker als Flash, aber der guenstige Preis haengt am Anbieter in China.",
+  },
+];
+
+const NACH_ID = new Map(MODELLE.map((m) => [m.id, m]));
+
+/**
+ * Anbieter aus der ID — dieselbe Regel wie in lib/llm/aufruf.ts.
+ *
+ * Absichtlich am Namen und nicht an einem zusaetzlichen Feld: ein Aufrufer
+ * kann den Anbieter damit nicht versehentlich falsch setzen. Gilt auch fuer
+ * Modelle, die (noch) nicht in MODELLE stehen.
+ */
+export const anbieterVon = (id: string): Anbieter => (id.includes("/") ? "openrouter" : "anthropic");
+
+export const modell = (id: string): Modell | undefined => NACH_ID.get(id);
+
+/**
+ * Kennen wir das Modell?
+ *
+ * Ein unbekanntes Modell wird NIRGENDS zugelassen. Es waere sonst genau der
+ * Fall, in dem die Preistabelle nichts findet, der Notfallsatz greift und der
+ * Budget-Waechter einen Athleten grundlos drosselt.
+ */
+export const istBekannt = (id: string): boolean => NACH_ID.has(id);
+
+/** Versteht das Modell Bilder? Unbekannte Modelle gelten als "nein". */
+export const kannBilder = (id: string): boolean => NACH_ID.get(id)?.bilder ?? false;
+
+/**
+ * Ist der zweite Anbieter ueberhaupt scharfgeschaltet?
+ *
+ * Schritt 8 des Auftrags verlangt dieses Flag, und es gehoert hierher statt
+ * ans Ende: sobald eine Modellwahl pro Konto existiert, kann ein einziger
+ * Klick echte Nutzer auf einen anderen Anbieter schieben. Der Schalter ist die
+ * Bremse davor — Vorgabe AUS, und die Einstellung bleibt gespeichert, sie
+ * wirkt nur nicht.
+ *
+ * Bewusst eine Umgebungsvariable und keine Datenbank-Einstellung: sie muss
+ * auch dann greifen, wenn die Datenbank gerade nicht erreichbar ist, und ein
+ * Deployment ist beim Scharfschalten die richtige Huerde.
+ */
+export const openrouterAktiv = (): boolean => process.env.ENABLE_OPENROUTER === "1";
+
+/**
+ * Darf dieses Modell hier und jetzt benutzt werden?
+ *
+ * Vier Bedingungen, jede einzeln begruendet — die Funktion gibt den Grund
+ * zurueck, damit die Oberflaeche und die Diagnose-Spur ihn zeigen koennen
+ * statt nur "geht nicht".
+ *
+ * @param fremdErlaubt Der AUFRUFER erklaert, dass er ein Nicht-Anthropic-Modell
+ *   auch wirklich ausfuehren kann. Das ist die wichtigste Sperre: heute geht
+ *   das NUR ueber lib/llm/aufruf.ts. Pfade, die weiter direkt `new Anthropic()`
+ *   benutzen (Chat, Plan, Post-Workout, Naehrstoff, Bild), wuerden eine
+ *   OpenRouter-ID an Anthropic schicken und einen 404 ernten. Deshalb ist die
+ *   Vorgabe `false`: wer nichts sagt, bekommt garantiert Claude.
+ */
+export function modellErlaubt(
+  id: string,
+  opts: { brauchtBilder?: boolean; fremdErlaubt?: boolean },
+): { ok: true } | { ok: false; grund: string } {
+  const m = NACH_ID.get(id);
+  if (!m) return { ok: false, grund: `Unbekanntes Modell "${id}"` };
+  if (opts.brauchtBilder && !m.bilder) return { ok: false, grund: `${m.label} versteht keine Bilder` };
+  if (m.anbieter === "openrouter") {
+    if (!openrouterAktiv()) return { ok: false, grund: "OpenRouter ist nicht scharfgeschaltet (ENABLE_OPENROUTER)" };
+    if (!opts.fremdErlaubt) return { ok: false, grund: `Dieser Pfad kann ${m.label} noch nicht ausfuehren` };
+  }
+  return { ok: true };
+}
+
+/** Nur fuer die Anzeige: Kurzname, mit Rueckfall auf die rohe ID. */
+export const modellLabel = (id: string): string => NACH_ID.get(id)?.label ?? id;

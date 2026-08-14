@@ -788,13 +788,16 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   // Trainings am Stueck waeren das zehn Aufrufe; die Sperre muss greifen,
   // bevor der erste davon bezahlt ist.
   const { darfProaktiv } = await import("./budget");
-  const { route: modellRoute } = await import("./modelRouting");
+  const { routeFuerAthlet } = await import("./llm/modellWahl");
   const entscheid = await darfProaktiv(userId, "post-workout");
   if (!entscheid.erlaubt) {
     console.warn(`Post-Workout für ${userId} übersprungen: ${entscheid.nachricht}`);
     return;
   }
-  const routing = modellRoute("proaktiv-kurz", entscheid.budget);
+  // OHNE fremdErlaubt: dieser Pfad ruft das Anthropic-SDK direkt (mit einer
+  // Werkzeug-Runde). Ein OpenRouter-Modell waere hier ein 404 — in einem
+  // Hintergrund-Job, wo ihn niemand sieht.
+  const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget);
 
   const [
     { buildAthleteContext, coachSystemBlocks },

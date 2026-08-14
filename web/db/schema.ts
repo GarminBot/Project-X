@@ -1698,3 +1698,48 @@ export const apiUsage = pgTable(
   // einer Tabelle, die als einzige mit jedem einzelnen Aufruf waechst.
   (t) => [index("api_usage_user_created_idx").on(t.userId, t.createdAt)],
 );
+
+/**
+ * Modellwahl pro Athlet — Schritt 4 der Anbieter-Umstellung.
+ *
+ * AUFLOESUNGSREIHENFOLGE (lib/llm/modellWahl.ts): Athleten-Wert -> globale
+ * Vorgabe -> die im Code hinterlegte Wahl aus lib/modelRouting.ts. Jedes Feld
+ * loest EINZELN auf: wer nur das Chat-Modell setzt, behaelt fuer alles andere
+ * die Vorgabe.
+ *
+ * WARUM EIGENE TABELLE statt Spalten auf athlete_profiles: das Profil ist die
+ * fachliche Beschreibung des Athleten (Sport, Ziel, Schwellen) und wird auf
+ * praktisch jeder Seite geladen. Die Modellwahl ist Betriebskonfiguration,
+ * gehoert dem Betreiber und nicht dem Athleten, und wird nur beim Modellaufruf
+ * gebraucht. Getrennt zu halten heisst auch: ein `select()` ohne Spaltenliste
+ * auf athlete_profiles bleibt so gross wie bisher.
+ *
+ * KEINE Row Level Security. Dieses Projekt spricht die Datenbank
+ * ausschliesslich serverseitig ueber EINE Verbindung an (db/index.ts); es gibt
+ * keinen anon- oder authenticated-Zugang, gegen den eine Policy greifen
+ * koennte. Die Rechte setzt requireAdmin() in lib/auth.ts durch — RLS wuerde
+ * hier Sicherheit vortaeuschen, die aus einer anderen Architektur stammt.
+ */
+export const userModelSettings = pgTable("user_model_settings", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** null = globale Vorgabe. Gilt fuer normale Chat-Nachrichten. */
+  chatModel: text("chat_model"),
+  /** Plan-Neuerstellung. */
+  planModel: text("plan_model"),
+  /**
+   * Bild-Pfade (Essensfoto, Foto im Chat).
+   *
+   * Hier duerfen NUR Modelle stehen, die Bilder verstehen — durchgesetzt in
+   * lib/llm/modelle.ts `modellErlaubt` und noch einmal beim Speichern. DeepSeek
+   * V4 faellt damit aus, belegt ueber OpenRouters input_modalities.
+   */
+  bildModel: text("bild_model"),
+  /** Morgengruss, Gesundheitsalarm, Post-Workout, Naehrstoff-Hinweis. */
+  proaktivModel: text("proaktiv_model"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+});
+
+export type UserModelSettings = typeof userModelSettings.$inferSelect;
