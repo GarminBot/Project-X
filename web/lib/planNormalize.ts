@@ -31,6 +31,16 @@ export type NormalisierbarerTag = {
   watchSport?: WatchSport;
   slot?: "am" | "pm" | "ganztags" | null;
   sessionTyp?: string;
+  /**
+   * Nur bei BESTEHENDEN Zeilen gesetzt (im Gespraech vereinbart, `pinned`).
+   *
+   * Sie duerfen inhaltlich nicht angetastet werden — der Athlet hat sich
+   * darauf verlassen. Ihre STRUKTUR schon: ein falscher Wochentag ist reine
+   * Anzeige, und ein fixer Vereinstermin gehoert auch neben eine vereinbarte
+   * Einheit. Der Aufrufer erkennt an der id, dass er hier aktualisieren muss
+   * statt einzufuegen.
+   */
+  id?: string;
 };
 
 export type NormalisierungsBericht = {
@@ -38,6 +48,8 @@ export type NormalisierungsBericht = {
   ruhetageErgaenzt: string[];
   /** Tage, an denen ein fixer Skelett-Termin gefehlt hat und ergaenzt wurde. */
   fixErgaenzt: string[];
+  /** Zeilen, deren Wochentags-Label nicht zum Datum passte. */
+  tageKorrigiert: string[];
   /** Tage, an denen AM/PM nach 8.4 getauscht wurde (Prioritaets-Einheit zuerst). */
   reihenfolgeGetauscht: string[];
 };
@@ -75,8 +87,21 @@ export function normalisierePlan(
     zeitzone?: string | null;
   },
 ): { workouts: NormalisierbarerTag[]; bericht: NormalisierungsBericht } {
-  const bericht: NormalisierungsBericht = { ruhetageErgaenzt: [], fixErgaenzt: [], reihenfolgeGetauscht: [] };
-  const raus = [...workouts];
+  const bericht: NormalisierungsBericht = {
+    ruhetageErgaenzt: [],
+    fixErgaenzt: [],
+    reihenfolgeGetauscht: [],
+    tageKorrigiert: [],
+  };
+  // ── AUF DAS FENSTER BESCHNEIDEN ──────────────────────────────────────────
+  //
+  // Ohne das liefen Modell-Tage jenseits von `tage` an JEDER Regel vorbei und
+  // wurden trotzdem gespeichert: in Produktion entstanden so 21 statt 14 Tage,
+  // und die sieben ueberzaehligen hatten weder Ruhetag-Fuellung noch fixe
+  // Termine. Bestehende (vereinbarte) Zeilen bleiben, auch wenn sie weiter
+  // vorn liegen — sie zu loeschen waere Datenverlust, nicht Aufraeumen.
+  const bis = shiftIsoDate(opts.von, opts.tage - 1);
+  const raus = workouts.filter((w) => w.id != null || (w.date >= opts.von && w.date <= bis));
 
   // Fixe Termine je Wochentag. Mehrere am selben Tag sind erlaubt (z.B.
   // Vereinstraining plus ein zweiter fester Termin).
@@ -95,6 +120,20 @@ export function normalisierePlan(
     // Zeitpunkt — der Wochentag eines Kalendertags ist ueberall derselbe.
     const tag = weekdayShortZurich(datum) as Wochentag;
     const amTag = raus.filter((w) => w.date === datum);
+
+    // ── Regel 0: das Wochentags-Label folgt dem Datum ─────────────────────
+    //
+    // Es kam bisher ungeprueft vom Modell, und in Produktion stimmten 4 von 20
+    // Labels nicht: der 20.08. stand als "Mi", ist aber ein Donnerstag. Auf
+    // /plan las sich das als verschobene Woche. Das Datum ist die Wahrheit,
+    // das Label reine Anzeige — es gibt keinen Fall, in dem die Modellangabe
+    // besser waere.
+    for (const w of amTag) {
+      if (w.day !== tag) {
+        w.day = tag;
+        bericht.tageKorrigiert.push(datum);
+      }
+    }
 
     // ── Regel 2: fixer Termin fehlt? ──────────────────────────────────────
     for (const fix of fixeProTag.get(tag) ?? []) {
@@ -251,7 +290,13 @@ export function fehlenderFixTermin(
 
 function passtZumFixen(w: NormalisierbarerTag, fix: SkelettEintrag): boolean {
   if (w.sessionTyp === "fix") return true;
-  const text = `${w.title} ${w.detail}`.toLowerCase();
+  // Ein WETTKAMPF derselben Sportart ERSETZT den Vereinstermin — an einem
+  // Spieltag findet kein Training statt. Ohne das stuende beides nebeneinander.
+  if (w.sessionTyp === "wettkampf") return true;
+  // BEWUSST NUR DER TITEL, nicht das detail: der Fliesstext ist Prosa des
+  // Modells. "Lockere Einheit — 30 Min, morgen ist Fussballmatch" haette den
+  // fixen Termin sonst faelschlich als abgedeckt gemeldet und ihn verschluckt.
+  const text = w.title.toLowerCase();
   if (fix.sport && text.includes(fix.sport.toLowerCase())) return true;
   if (fix.hinweis) {
     // Erstes Wort des Hinweises ("Fussballtraining 19:30" -> "fussballtraining")

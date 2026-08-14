@@ -158,10 +158,21 @@ export function parseIcsEvents(ics: string, vonIso: string, bisIso: string): Roh
         start: ganztags ? { date: start.toString().slice(0, 10) } : { dateTime: zuIso(start) },
         end: ganztags ? { date: ende.toString().slice(0, 10) } : { dateTime: zuIso(ende) },
         busy,
-        // Bei einem Feed ist der Ersteller unbekannt — also gilt der Titel als
-        // fremd, und `normalisiereTermin` verwirft ihn. Bewusst so: ein Abo
-        // kann auch der Kalender eines Vereins oder Arbeitgebers sein.
-        vomAthleten: false,
+        // ── BEI EINEM ABO IST DIE TITEL-FREIGABE DIE EINWILLIGUNG ──────────
+        //
+        // Hier stand `false`, mit der Begruendung, der Ersteller sei unbekannt.
+        // Das hat den Titel in `normalisiereTermin` immer verworfen — an einem
+        // echten Konto hatten ALLE fuenf Termine des Vereins-Abos title=null,
+        // obwohl die Titel-Freigabe an war. Damit konnte ein Abo per
+        // Konstruktion nie ein Wettkampfkalender sein.
+        //
+        // Der Schutz, um den es bei `vomAthleten` geht, sind FREMDE
+        // EINLADUNGEN: ein Betreff, den jemand anders geschrieben und in
+        // deinen Kalender gelegt hat. In einem Abo gibt es das nicht — der
+        // Athlet hat die Adresse selbst eingetragen UND die Titel-Freigabe
+        // selbst eingeschaltet (beides standardmaessig aus). Das ist eine
+        // doppelte, bewusste Zustimmung genau fuer diese Termine.
+        vomAthleten: true,
       });
     };
 

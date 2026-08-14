@@ -25,6 +25,7 @@ import {
   getPastPlannedWorkouts,
   getPlannedWorkouts,
   getPinnedWorkouts,
+  korrigierePlanStruktur,
   getRaces,
   prunePlannedWorkoutsBefore,
   replacePlannedWorkouts,
@@ -33,7 +34,8 @@ import {
   getLatestGarminSnapshot,
 } from "./repo";
 import { normalisierePlan, type NormalisierbarerTag } from "./planNormalize";
-import { shiftIsoDate, todayIsoZurich } from "./time";
+import { ladeKalenderFuerKontext } from "./calendar/kontext";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 
 export type PlanPhase = { label: string; focus: string };
 export type ActivePlan = {
@@ -72,6 +74,42 @@ type PhaseProfileFields = Pick<
  * Schluessel). Der erste Eintrag gewinnt; der zweite wird verworfen und
  * geloggt, statt still die Anzeige zu verdoppeln.
  */
+/** Ganze Kalendertage zwischen zwei ISO-Daten — reine Datums-Arithmetik. */
+function tageZwischen(von: string, bis: string): number {
+  return Math.round((Date.parse(`${bis}T00:00:00Z`) - Date.parse(`${von}T00:00:00Z`)) / 86_400_000);
+}
+
+/**
+ * Modell-Tage gegen die vereinbarten (gepinnten) Zeilen verrechnen.
+ *
+ * Die 8.4-Invariante muss dabei halten: ein Tag hat ENTWEDER eine Einheit ODER
+ * ein AM/PM-Paar, nie beides. Ein blosser Slot-Vergleich reicht deshalb nicht —
+ * eine Modell-Einheit mit slot "am" haette sich sonst neben eine vereinbarte
+ * Ganztags-Einheit gesetzt.
+ */
+function verschmelzeMitPins<T extends { date: string; slot?: string | null }>(
+  modell: T[],
+  gepinnt: { date: string; slot: string | null }[],
+): T[] {
+  const proTag = new Map<string, { ganztags: boolean; slots: Set<string> }>();
+  for (const g of gepinnt) {
+    const e = proTag.get(g.date) ?? { ganztags: false, slots: new Set<string>() };
+    if ((g.slot ?? "ganztags") === "ganztags") e.ganztags = true;
+    else e.slots.add(g.slot!);
+    proTag.set(g.date, e);
+  }
+  return modell.filter((w) => {
+    const e = proTag.get(w.date);
+    if (!e) return true;
+    // Der ganze Tag ist vereinbart — das Modell hat hier nichts zu suchen.
+    if (e.ganztags) return false;
+    const s = w.slot ?? "ganztags";
+    // Neben einem vereinbarten Paar darf keine Ganztags-Einheit stehen.
+    if (s === "ganztags") return false;
+    return !e.slots.has(s);
+  });
+}
+
 function entdoppelt<T extends { date: string; slot?: string | null; title: string }>(workouts: T[]): T[] {
   const gesehen = new Set<string>();
   const raus: T[] = [];
@@ -755,6 +793,16 @@ async function neuplanungAusfuehren(
     // umgesetzt wurde - sonst schreibt sie dieselbe Einheit zum vierten Mal
     // hin, die schon dreimal ausgefallen ist.
     adherence: await getPlanAdherence(userId, activities, today),
+    // ── DER KALENDER GEHOERT IN DIE PLANUNG ─────────────────────────────
+    //
+    // Er wurde hier nie uebergeben: die Neuplanung sah weder Fussballspiele
+    // noch belegte Abende und legte Einheiten mitten hinein. Der Chat kannte
+    // den Kalender laengst — ausgerechnet die Stelle, die den Plan MACHT,
+    // nicht. Ein Ausfall des Kalenders darf die Planung nicht aufhalten.
+    kalender: await ladeKalenderFuerKontext(userId, profile.timezone).catch((err) => {
+      console.error(`Plan ${userId}: Kalender-Kontext nicht ladbar:`, err);
+      return null;
+    }),
   });
 
   // ── VEREINBARTE TAGE ANS ENDE DES KONTEXTS ───────────────────────────────
@@ -1033,24 +1081,80 @@ export async function wendePlanAn(
   // nach dem Anlegen zurueckkommen — ein damals mitgegebenes Skelett waere
   // dann moeglicherweise nicht mehr das vereinbarte.
   const normProfil = await getAthleteProfile(userId).catch(() => null);
-  const { workouts: normalisiert, bericht: normBericht } = normalisierePlan(
-    entdoppelt(result.workouts) as NormalisierbarerTag[],
-    { von: today, tage: PLAN_TAGE, skelett: normProfil?.trainingSkeleton, zeitzone: normProfil?.timezone },
-  );
-  if (normBericht.fixErgaenzt.length > 0 || normBericht.ruhetageErgaenzt.length > 0) {
+
+  // ── DIE NORMALISIERUNG BRAUCHT DEN ENDZUSTAND, NICHT DIE MODELLANTWORT ────
+  //
+  // Sie lief bisher NUR auf `result.workouts`. Danach wirft
+  // replacePlannedWorkouts alles weg, was auf einen vereinbarten (gepinnten)
+  // Tag faellt — an einem echten Konto waren das 17 von 20 Zeilen. Der
+  // Normalisierer rechnete also korrekt und sein Ergebnis wurde zu 85 %
+  // verworfen: die fixen Fussballtermine am 20.08. und 25.08. entstanden in
+  // seiner Ausgabe und erreichten die Datenbank nie.
+  //
+  // Jetzt bekommt er die vereinbarten Zeilen MIT id als Eingabe. Ihr INHALT
+  // bleibt unangetastet — nur Struktur (Wochentag, Slot) darf er korrigieren,
+  // und einen fehlenden Vereinstermin daneben setzen.
+  const gepinnt = await getPinnedWorkouts(userId, today).catch(() => []);
+  const modellTage = verschmelzeMitPins(entdoppelt(result.workouts) as NormalisierbarerTag[], gepinnt);
+  const eingabe: NormalisierbarerTag[] = [
+    ...gepinnt.map((g) => ({
+      id: g.id,
+      date: g.date,
+      day: g.day,
+      title: g.title,
+      detail: g.detail,
+      watchEligible: g.watchEligible ?? false,
+      slot: (g.slot ?? "ganztags") as "am" | "pm" | "ganztags",
+      sessionTyp: g.sessionTyp ?? undefined,
+    })),
+    ...modellTage,
+  ];
+  // Das Fenster muss auch spaetere Vereinbarungen abdecken, sonst blieben sie
+  // ungeprueft — genau das Loch, durch das der 29.08. gefallen ist.
+  const letzterTag = eingabe.reduce((m, w) => (w.date > m ? w.date : m), shiftIsoDate(today, PLAN_TAGE - 1));
+  const tage = Math.max(PLAN_TAGE, tageZwischen(today, letzterTag) + 1);
+
+  const { workouts: normalisiert, bericht: normBericht } = normalisierePlan(eingabe, {
+    von: today,
+    tage,
+    skelett: normProfil?.trainingSkeleton,
+  });
+  if (
+    normBericht.fixErgaenzt.length > 0 ||
+    normBericht.ruhetageErgaenzt.length > 0 ||
+    normBericht.tageKorrigiert.length > 0
+  ) {
     console.log(
       `Plan ${userId}: ${normBericht.fixErgaenzt.length} fixe Termine ergänzt ` +
         `(${normBericht.fixErgaenzt.join(", ")}), ${normBericht.ruhetageErgaenzt.length} Ruhetage ` +
-        `(${normBericht.ruhetageErgaenzt.join(", ")}).`,
+        `(${normBericht.ruhetageErgaenzt.join(", ")}), ${normBericht.tageKorrigiert.length} Wochentage korrigiert.`,
+    );
+  }
+
+  // Vereinbarte Zeilen bekommen nur die Struktur-Korrektur, keinen neuen Inhalt.
+  const zuAktualisieren = normalisiert
+    .filter((w) => w.id)
+    .map((w) => ({ id: w.id!, day: w.day, slot: w.slot ?? "ganztags" }));
+  if (zuAktualisieren.length > 0) {
+    await korrigierePlanStruktur(userId, zuAktualisieren).catch((err) =>
+      console.error(`Plan ${userId}: Struktur-Korrektur gepinnter Zeilen fehlgeschlagen:`, err),
     );
   }
 
   try {
     await replacePlannedWorkouts(
       userId,
-      normalisiert.map((w) => ({
+      // Zeilen MIT id existieren bereits (vereinbart) — sie wurden oben
+      // strukturell korrigiert und duerfen hier nicht ein zweites Mal
+      // eingefuegt werden.
+      normalisiert
+        .filter((w) => !w.id)
+        .map((w) => ({
         date: w.date,
-        day: w.day,
+        // Der Wochentag ist aus dem Datum ableitbar und kommt deshalb NIE vom
+        // Modell: in Produktion stimmten 4 von 20 Labels nicht zum Datum
+        // (20.08. stand als "Mi", ist ein Donnerstag).
+        day: weekdayShortZurich(w.date),
         title: w.title,
         detail: w.detail,
         status: w.date === today ? "heute" : "geplant",

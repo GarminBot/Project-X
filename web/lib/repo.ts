@@ -1739,9 +1739,22 @@ export async function setPlannedWorkout(
     sessionTyp?: string | null;
     /** Tagesabschnitt (8.4). Ohne Angabe "ganztags" — der bisherige Fall. */
     slot?: string | null;
+    /**
+     * NUR wenn der Athlet diesen einen Tag ausdruecklich so vereinbart hat.
+     *
+     * Vorher pinnte JEDER Aufruf. Da edit_planned_workouts seit Session 25 der
+     * Standardweg fuer jede Plan-Aenderung ist, war nach ein paar Chat-Runden
+     * der ganze Plan eingefroren: an einem echten Konto 17 von 20 Zeilen. Die
+     * Neuplanung rechnete korrekt und ihr Ergebnis wurde verworfen.
+     *
+     * Ein Pin heisst "das hat der Athlet so gewollt", nicht "der Coach hat
+     * diesen Tag angefasst".
+     */
+    vereinbart?: boolean;
   },
 ) {
   const today = todayIsoZurich();
+  const pinned = values.vereinbart === true;
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
   const status = date === today ? "heute" : "geplant";
   const watchPlan = values.watchPlan ?? null;
@@ -1791,9 +1804,9 @@ export async function setPlannedWorkout(
         // einer frueher gescheiterten Einheit stehen, und nach fuenf alten
         // Fehlversuchen erreichte auch die NEUE Einheit die Uhr nie wieder.
         watchPushAttempts: 0,
-        // Im Gespraech vereinbart: eine Neuplanung darf diesen Tag nicht mehr
-        // ueberschreiben (siehe db/schema.ts pinned).
-        pinned: true,
+        // Ein bestehender Pin bleibt: eine frueher getroffene Vereinbarung
+        // wird durch eine Routine-Aenderung nicht aufgehoben.
+        ...(pinned ? { pinned: true } : {}),
       })
       .where(eq(plannedWorkouts.id, existing.id));
   } else {
@@ -1815,7 +1828,7 @@ export async function setPlannedWorkout(
       slot,
       sessionTyp: values.sessionTyp ?? null,
       note: "vom Coach direkt angepasst",
-      pinned: true,
+      pinned,
       ...watchFields,
     });
   }
@@ -1859,10 +1872,6 @@ export async function replacePlannedWorkouts(
     .from(plannedWorkouts)
     .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, fromDate), eq(plannedWorkouts.pinned, true)));
   const geschuetzt = new Set(gepinnt.map((g) => `${g.date}|${g.slot}`));
-  // Ein Ganztags-Pin schuetzt den ganzen Tag: sonst schoebe die Neuplanung
-  // eine AM/PM-Einheit daneben und der Tag haette zwei widerspruechliche
-  // Eintraege (8.4 erlaubt entweder EINE Einheit oder ein Paar).
-  const geschuetzteTage = new Set(gepinnt.map((g) => g.date));
 
   await db
     .delete(plannedWorkouts)
@@ -1873,13 +1882,47 @@ export async function replacePlannedWorkouts(
         eq(plannedWorkouts.pinned, false),
       ),
     );
-  const einzufuegen = workouts.filter((w) => {
-    if (geschuetzteTage.has(w.date)) return false;
-    return !geschuetzt.has(`${w.date}|${w.slot ?? "ganztags"}`);
-  });
+  // ── GESCHUETZT IST DER SLOT, NICHT DER GANZE TAG ─────────────────────────
+  //
+  // Vorher war ein vereinbarter Tag als GANZES gesperrt. Das schuetzte die
+  // 8.4-Invariante (entweder eine Einheit oder ein Paar, nie beides), hatte
+  // aber eine teure Nebenwirkung: an einem vereinbarten Tag konnte auch kein
+  // FIXER Vereinstermin mehr danebengesetzt werden. An einem echten Konto war
+  // dadurch an vier von sechs Fussball-Tagen kein Training eingetragen.
+  //
+  // Die Invariante haelt jetzt frueher: lib/plan.ts verrechnet die Modell-Tage
+  // ueber verschmelzeMitPins gegen die Pins (tagweise) und laesst danach
+  // normalisierePlan die Slots aufloesen. Was hier ankommt, ist bereits
+  // widerspruchsfrei — der Slot-Vergleich genuegt.
+  const einzufuegen = workouts.filter((w) => !geschuetzt.has(`${w.date}|${w.slot ?? "ganztags"}`));
   if (einzufuegen.length > 0) {
     await db.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...w })));
   }
+}
+
+/**
+ * NUR Struktur an bestehenden Zeilen richtigstellen: Wochentags-Label und Slot.
+ *
+ * Bewusst so eng: eine im Gespraech vereinbarte Einheit darf inhaltlich nie
+ * ueberschrieben werden — der Athlet hat sich darauf verlassen. Ihr Wochentag
+ * ist dagegen aus dem Datum ableitbar (er stand in Produktion viermal falsch),
+ * und ihr Slot muss wandern koennen, wenn ein fester Vereinstermin daneben
+ * gehoert (8.4: die Prioritaets-Einheit zuerst).
+ */
+export async function korrigierePlanStruktur(
+  userId: string,
+  zeilen: { id: string; day: string; slot: string }[],
+): Promise<number> {
+  let geaendert = 0;
+  for (const z of zeilen) {
+    const r = await db
+      .update(plannedWorkouts)
+      .set({ day: z.day, slot: z.slot })
+      .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, z.id)))
+      .returning({ id: plannedWorkouts.id });
+    geaendert += r.length;
+  }
+  return geaendert;
 }
 
 /** Im Gespraech vereinbarte Tage ab heute — Grundlage fuer den Plan-Prompt. */
@@ -1908,6 +1951,20 @@ export async function pinPlannedWorkoutsForDate(userId: string, date: string) {
     .update(plannedWorkouts)
     .set({ pinned: true })
     .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date)));
+}
+
+/**
+ * Gibt einen vereinbarten Tag wieder frei — die Neuplanung darf ihn erneut
+ * belegen. Der einzige Rueckweg war bisher "Zurueck zum Standard-Plan", also
+ * alles oder nichts.
+ */
+export async function unpinPlannedWorkoutsForDate(userId: string, date: string): Promise<number> {
+  const r = await db
+    .update(plannedWorkouts)
+    .set({ pinned: false })
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date), eq(plannedWorkouts.pinned, true)))
+    .returning({ id: plannedWorkouts.id });
+  return r.length;
 }
 
 // Vergangene geplante Einheiten fuer den Soll-Ist-Vergleich (siehe

@@ -15,7 +15,8 @@ import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 
 export type ExtractedWorkout = {
   date: string;
-  day: string;
+  /** Wird beim Schreiben aus dem Datum gerechnet, nicht vom Modell geliefert. */
+  day?: string;
   title: string;
   detail: string;
   // Watch-Push (lib/garminWorkouts.ts): der Coach entscheidet PRO EINHEIT,
@@ -68,7 +69,6 @@ const PLAN_SCHEMA = {
         type: "object",
         properties: {
           date: { type: "string", description: "ISO-Datum YYYY-MM-DD" },
-          day: { type: "string", description: "Wochentag als Kürzel: Mo, Di, Mi, Do, Fr, Sa oder So" },
           title: { type: "string", description: "Kurztitel der Einheit, z.B. 'Schwelleneinheit' oder 'Ruhetag'" },
           detail: { type: "string", description: "Konkrete Ausführung (Umfang, Intensität, Struktur)" },
           // NUR die Entscheidung "gehört aufs Handgelenk?" plus die
@@ -92,7 +92,7 @@ const PLAN_SCHEMA = {
               "Trainingstyp dieser Einheit. z1z2 = lockere Grundlage/Regeneration, schwelle = Tempo/Schwelle, hit = Intervalle/VO2max, kraft = Krafttraining, wettkampf = Wettkampf, ruhe = Ruhetag, fix = fest verankerter externer Termin (Vereins-/Mannschaftstraining). Er steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen werden darf — locker praktisch nie, Intervalle am ehesten.",
           },
         },
-        required: ["date", "day", "title", "detail", "watchEligible", "sessionTyp"],
+        required: ["date", "title", "detail", "watchEligible", "sessionTyp"],
         additionalProperties: false,
       },
     },

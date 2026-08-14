@@ -41,6 +41,7 @@ import {
   markPlannedWorkoutOutcome,
   setPlannedWorkout,
   pinPlannedWorkoutsForDate,
+  unpinPlannedWorkoutsForDate,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { slotLabel } from "@/db/schema";
@@ -68,8 +69,9 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
           properties: {
             action: {
               type: "string",
-              enum: ["set", "clear", "mark"],
-              description: "set = Tag belegen, clear = Tag leeren, mark = vergangenen Tag bewerten.",
+              enum: ["set", "clear", "mark", "unpin"],
+              description:
+                "set = Tag belegen, clear = Tag leeren, mark = vergangenen Tag bewerten, unpin = eine fruehere Vereinbarung wieder freigeben.",
             },
             date: { type: "string", description: "YYYY-MM-DD." },
             slot: {
@@ -78,7 +80,11 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
               description:
                 "Nur bei ZWEI Einheiten am selben Tag (8.4). Ohne Angabe = eine Einheit, der Normalfall. Regeln: 6-8 h Abstand, die haertere zuerst, Ausdauer morgens und Kraft abends. Nicht fuer Einsteiger.",
             },
-            day: { type: "string", description: "Mo-So, nur bei set." },
+            vereinbart: {
+              type: "boolean",
+              description:
+                "Nur bei set und nur dann true, wenn der Athlet GENAU DIESEN Tag ausdruecklich so wollte (\"Samstag habe ich ein Match, kein Longrun\"). Der Tag ist danach gegen Neuplanung geschuetzt. Bei eigenen Umbauten weglassen — sonst friert der Plan ein.",
+            },
             title: { type: "string", description: "Kurztitel, nur bei set." },
             detail: { type: "string", description: "Umfang und Intensitaet, nur bei set." },
             outcome: {
@@ -106,10 +112,10 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
 };
 
 type Operation = {
-  action?: "set" | "clear" | "mark";
+  action?: "set" | "clear" | "mark" | "unpin";
   date?: string;
   slot?: "am" | "pm";
-  day?: string;
+  vereinbart?: boolean;
   title?: string;
   detail?: string;
   outcome?: "erledigt" | "ausgefallen" | "teilweise" | "offen";
@@ -219,6 +225,21 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       continue;
     }
 
+    if (op.action === "unpin") {
+      // Gibt einen frueher vereinbarten Tag wieder fuer die Neuplanung frei.
+      // Ohne diesen Weg gab es keinen Rueckweg ausser dem Komplett-Reset — ein
+      // Athlet, der einmal "der Samstag bleibt so" gesagt hat, sass danach
+      // dauerhaft auf einem Tag fest, den der Coach nicht mehr anpassen durfte.
+      const n = await unpinPlannedWorkoutsForDate(userId, date);
+      results.push(
+        n > 0
+          ? `${date}: Vereinbarung aufgehoben — der Tag wird wieder mitgeplant.`
+          : `${date}: war gar nicht als vereinbart markiert.`,
+      );
+      planGeaendert = true;
+      continue;
+    }
+
     if (op.action === "clear") {
       // Ohne Slot wird der GANZE Tag geleert, mit Slot nur die eine Einheit —
       // sonst liesse sich von einem AM/PM-Paar die Abendeinheit nicht
@@ -243,7 +264,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       // Ein fixer Termin ueberlebt auch ein "streich mir den Tag": das
       // Vereinstraining findet statt, ob wir es planen oder nicht. Ihn als
       // Ruhetag zu begraben waere eine falsche Tatsachenbehauptung im Plan.
-      const fixHinweis = await ergaenzeFixenTermin(userId, date, await holeSkelett(), op.day?.trim());
+      const fixHinweis = await ergaenzeFixenTermin(userId, date, await holeSkelett());
       const restNachFix = fixHinweis ? await getPlannedWorkoutsByDate(userId, date) : rest;
       if (fixHinweis) results.push(fixHinweis);
       if (restNachFix.length === 0) {
@@ -251,11 +272,14 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         // Er steht damit auch sichtbar auf /plan, statt dass der Tag einfach
         // fehlt und niemand weiss, ob geplant oder vergessen.
         await setPlannedWorkout(userId, date, {
-          day: op.day?.trim() || weekdayShortZurich(date),
+          day: weekdayShortZurich(date),
           title: "Ruhetag",
           detail: "Auf Wunsch des Athleten freigehalten — kein Training an diesem Tag.",
           watchPlan: null,
           sessionTyp: "ruhe",
+          // Ausdrueckliche Streichung des Athleten — die Neuplanung darf den
+          // Tag nicht wieder befuellen.
+          vereinbart: true,
         });
       } else {
         // Nur eine Einheit eines Doppeltags gestrichen: der Rest des Tages ist
@@ -308,7 +332,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         // Vorher stand hier bei fehlender Angabe das ganze ISO-Datum als
         // "Wochentag" — auf /plan las sich das als "2026-08-01" in der
         // Spalte, in der Mo/Di/Mi stehen sollte.
-        day: op.day?.trim() || weekdayShortZurich(date),
+        day: weekdayShortZurich(date),
         title: op.title.trim(),
         detail: op.detail.trim(),
         slot,
@@ -319,6 +343,8 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         sessionTyp: istSessionTyp(op.sessionTyp)
           ? op.sessionTyp
           : sessionTypAusText(op.title.trim(), op.detail.trim()),
+        // Nur eine ausdrueckliche Absprache friert den Tag ein.
+        vereinbart: op.vereinbart === true,
       });
       if (op.watchEligible === true && !eligible) {
         results.push(`${date}: "${op.title.trim()}" gesetzt — aber ohne watchSport, daher nicht auf die Uhr pushbar.`);
@@ -334,7 +360,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       // Termin, den der Athlet gar nicht verschieben kann. Ohne diese Pruefung
       // konnte "setz mir Dienstag eine Schwelleneinheit" das Fussballtraining
       // spurlos ersetzen — genau der gemeldete Fall, nur eine Ebene tiefer.
-      const hinweis = await ergaenzeFixenTermin(userId, date, await holeSkelett(), op.day?.trim());
+      const hinweis = await ergaenzeFixenTermin(userId, date, await holeSkelett());
       if (hinweis) results.push(hinweis);
       continue;
     }
@@ -391,7 +417,6 @@ async function ergaenzeFixenTermin(
   userId: string,
   date: string,
   skelett: TrainingSkeleton | null,
-  tagLabel?: string,
 ): Promise<string | null> {
   if (!skelett) return null;
   const rows = await getPlannedWorkoutsByDate(userId, date);
@@ -409,7 +434,7 @@ async function ergaenzeFixenTermin(
   }
 
   await setPlannedWorkout(userId, date, {
-    day: tagLabel || weekdayShortZurich(date),
+    day: weekdayShortZurich(date),
     title: fehlt.titel,
     detail: fehlt.detail,
     slot: frei,
@@ -417,6 +442,9 @@ async function ergaenzeFixenTermin(
     // Fixe Termine werden im Gating nie herabgestuft (16.1) und nie auf die
     // Uhr gepusht — der Verein plant sie, nicht wir.
     sessionTyp: "fix",
+    // BEWUSST NICHT vereinbart: das ergaenzt eine Regel, nicht der Athlet. Ein
+    // Pin hier wuerde den Tag bei jedem Aufruf einfrieren.
+    vereinbart: false,
   });
   return `${date}: "${fehlt.titel}" als fester Termin ergänzt (${slotLabel(frei)}) — er stand in deinem Wochenplan.`;
 }
