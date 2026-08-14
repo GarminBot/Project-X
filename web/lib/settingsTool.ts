@@ -263,8 +263,14 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     changed.push(`Geschlecht → ${s === "m" ? "männlich" : "weiblich"} (nur für die Grundumsatz-Formel)`);
   }
   if (input.weeklyGoalHours != null) {
-    // 0 = "offen lassen, Coach bestimmt" — als null gespeichert.
-    patch.weeklyGoalHours = input.weeklyGoalHours > 0 ? input.weeklyGoalHours : null;
+    // ── NULL UND 0 SIND ZWEI VERSCHIEDENE DINGE ────────────────────────────
+    //
+    // 0 wurde bisher als null gespeichert. Damit war "der Coach bestimmt das"
+    // von "nie gefragt" nicht mehr unterscheidbar — und genau daran ist der
+    // Vollstaendigkeits-Check unten zuerst gescheitert.
+    //
+    // NULL = die Frage wurde nie gestellt. 0 = ausdruecklich offen gelassen.
+    patch.weeklyGoalHours = input.weeklyGoalHours > 0 ? input.weeklyGoalHours : 0;
     changed.push(
       input.weeklyGoalHours > 0 ? `Wochenbudget → ${input.weeklyGoalHours} h` : "Wochenbudget → bestimmt der Coach",
     );
@@ -277,9 +283,34 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     needsReplan = true;
   }
   if (input.introCompleted === true) {
-    patch.coachIntroCompleted = true;
-    changed.push("Kennenlernphase abgeschlossen");
-    needsReplan = true;
+    // ── DAS FLAG IST EINE BEDINGUNG, KEINE MEINUNG ─────────────────────────
+    //
+    // Es war bisher eine freie Entscheidung des Modells. An einem echten Konto
+    // wurde es nach Frage 3 gesetzt — Wohnort, Wochenstunden, Morgengruss und
+    // Anweisungen (Fragen 6 und 9 bis 11) wurden nie gestellt, und mit dem Flag
+    // verschwindet der Fragenkatalog komplett aus dem Prompt. Der Athlet hat
+    // die Angaben danach selbst nachgetragen.
+    //
+    // Geprueft wird gegen den Stand INKLUSIVE dieses Aufrufs (patch gewinnt
+    // ueber das gespeicherte Profil), sonst scheitert ein Zug, der Ziel und
+    // Abschluss zusammen setzt.
+    const vorher = await getAthleteProfile(userId).catch(() => null);
+    const nach = { ...(vorher ?? {}), ...patch } as Record<string, unknown>;
+    const fehlt: string[] = [];
+    if (!nach.sport) fehlt.push("Hauptsportart");
+    if (!nach.level) fehlt.push("Level");
+    if (typeof nach.goal !== "string" || !nach.goal.trim()) fehlt.push("Ziel");
+    if (nach.weeklyGoalHours == null) fehlt.push("Wochenstunden (0 = du bestimmst)");
+    if (fehlt.length > 0) {
+      changed.push(
+        `Kennenlernphase NOCH NICHT abgeschlossen — es fehlt: ${fehlt.join(", ")}. ` +
+          "Frag das nach und setz introCompleted danach erneut.",
+      );
+    } else {
+      patch.coachIntroCompleted = true;
+      changed.push("Kennenlernphase abgeschlossen");
+      needsReplan = true;
+    }
   }
   if (input.constraints != null) {
     patch.constraints = input.constraints;

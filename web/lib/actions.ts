@@ -75,7 +75,9 @@ export async function updateProfile(formData: FormData) {
     weeklyGoalHours: (() => {
       const raw = formData.get("weeklyGoalHours")?.toString().trim().replace(",", ".") ?? "";
       const h = Number(raw);
-      return raw && Number.isFinite(h) && h > 0 ? Math.min(h, 60) : null;
+      // Leeres Feld = ausdruecklich offen (0), NICHT "nie gefragt" (null):
+      // wer das Formular speichert, hat die Frage gesehen.
+      return raw && Number.isFinite(h) && h > 0 ? Math.min(h, 60) : 0;
     })(),
     secondarySports: formData
       .getAll("secondarySports")

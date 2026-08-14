@@ -128,9 +128,6 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // Vorgezogen: das Routing braucht die Engine-Einstellung (Werkzeug-Nachladen).
   // ladeEngineSettings cached 60 Sekunden, der fruehere Aufruf kostet nichts.
   const cfgEngines = await ladeEngineSettings();
-  const routing = route(images.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
-    werkzeugeNachladen: cfgEngines.werkzeugeNachladen !== 0,
-  });
 
   const [profile, activities, healthDays, races, rawHistory, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
@@ -151,6 +148,11 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     getMemoryEntries(userId),
     getLatestGarminSnapshot(userId),
   ]);
+
+  const routing = route(images.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
+    // Siehe app/api/coach/route.ts: im Kennenlernen alle Werkzeuge laden.
+    werkzeugeNachladen: profile.coachIntroCompleted ? cfgEngines.werkzeugeNachladen !== 0 : false,
+  });
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
@@ -314,7 +316,7 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
   // Coach kann sie aber in zwei Zuegen erledigen, und alle SCHREIBENDEN
   // Werkzeuge — die Mehrheit der tatsaechlichen Nutzung — brauchen keine
   // Verkettung. Ueber COACH_TOOL_RUNDEN wieder anhebbar.
-  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1");
+  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1") + (profile.coachIntroCompleted ? 0 : 1);
   const systemBlocks = coachSystemBlocks(
     "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen." +
       // Kennenlernphase: solange der Coach den Athleten nicht kennt, führt er

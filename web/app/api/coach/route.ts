@@ -208,8 +208,23 @@ export async function POST(req: Request) {
     });
   }
   // Bilder in der aktuellen Nachricht -> Sonnet (Bildverstehen), sonst Haiku.
+  // ── KENNENLERNPHASE: WERKZEUGE GELADEN, ZWEI RUNDEN ─────────────────────
+  //
+  // Im Dauerbetrieb sind die Werkzeuge deferred (die API laedt sie nur bei
+  // Bedarf nach) und es gibt EINE Runde — beides aus Kostengruenden, und
+  // beides richtig, solange der Coach seine Werkzeuge kennt.
+  //
+  // Im Kennenlernen ist es genau falsch: geladen ist nur
+  // edit_planned_workouts, das dort kaum gebraucht wird, waehrend
+  // update_athlete_settings, manage_races und manage_memory erst gesucht
+  // werden muessen. An einem echten Konto blieben dadurch Wohnort und
+  // Wochenstunden ungespeichert, und der Athlet hat sie selbst nachgetragen.
+  //
+  // Das Onboarding laeuft EINMAL pro Athlet. Die paar tausend zusaetzlichen
+  // Tokens sind gegen einen verlorenen ersten Eindruck kein Argument.
+  const imKennenlernen = !profile.coachIntroCompleted;
   const routing = route(imageAttachments.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
-    werkzeugeNachladen: cfgEngines.werkzeugeNachladen !== 0,
+    werkzeugeNachladen: imKennenlernen ? false : cfgEngines.werkzeugeNachladen !== 0,
   });
 
   if (!process.env.ANTHROPIC_API_KEY) {
@@ -358,7 +373,7 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
   // Coach kann sie aber in zwei Zuegen erledigen, und alle SCHREIBENDEN
   // Werkzeuge — die Mehrheit der tatsaechlichen Nutzung — brauchen keine
   // Verkettung. Ueber COACH_TOOL_RUNDEN wieder anhebbar.
-  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1");
+  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1") + (imKennenlernen ? 1 : 0);
   const encoder = new TextEncoder();
   let fullReply = "";
   // Text einer einzelnen Runde, ZWISCHENGEPUFFERT statt sofort gestreamt.

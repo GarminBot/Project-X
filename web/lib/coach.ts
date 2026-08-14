@@ -1613,7 +1613,16 @@ ${[
   `${profile.name}, ${sportLabel(profile.sport)}${
     profile.secondarySports.length > 0 ? ` + ${profile.secondarySports.map(sportLabel).join(" + ")} (hybrid)` : ""
   }/${levelLabel(profile.level)}, ${profile.city}`,
-  `Wochenbudget: ${profile.weeklyGoalHours != null ? `${profile.weeklyGoalHours} h` : "offen — du bestimmst das Volumen selbst"}`,
+  // NULL heisst "nie gefragt" und ist eine Aufforderung, 0 heisst "bewusst
+  // offen" — vorher war beides dasselbe und der Coach konnte die Luecke nicht
+  // von einer Entscheidung unterscheiden.
+  `Wochenbudget: ${
+    profile.weeklyGoalHours == null
+      ? "noch nicht gefragt — frag danach"
+      : profile.weeklyGoalHours > 0
+        ? `${profile.weeklyGoalHours} h`
+        : "offen — du bestimmst das Volumen selbst"
+  }`,
   profile.goal && `Ziel: ${profile.goal}`,
   profile.experience && `Erfahrung: ${profile.experience}`,
   profile.constraints && `Rahmen: ${profile.constraints}`,
