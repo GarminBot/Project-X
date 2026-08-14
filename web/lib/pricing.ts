@@ -20,6 +20,18 @@ export type Preis = {
   ein: number;
   /** Erzeugte Tokens (inkl. Thinking — Denk-Tokens sind Output). */
   aus: number;
+  /**
+   * Multiplikatoren auf `ein`. Fehlen sie, gelten Anthropics Werte — damit
+   * bleibt die Rechnung fuer alle Claude-Modelle unveraendert.
+   *
+   * Sie gehoeren ans Modell, nicht in globale Konstanten: DeepSeek liest den
+   * Cache zu 0.2x statt 0.1x und kennt gar keinen Schreibaufschlag (1.0x statt
+   * 1.25x/2.0x). Eine globale Konstante waere fuer einen der beiden Anbieter
+   * per Konstruktion falsch.
+   */
+  cacheLesen?: number;
+  cacheSchreiben5m?: number;
+  cacheSchreiben1h?: number;
 };
 
 type Eintrag = Preis & {
@@ -34,9 +46,47 @@ export const PREISE: Record<string, Eintrag> = {
   "claude-sonnet-4-6": { ein: 3.0, aus: 15.0 },
   "claude-opus-5": { ein: 5.0, aus: 25.0 },
   "claude-opus-4-8": { ein: 5.0, aus: 25.0 },
+
+  // ── Ueber OpenRouter ─────────────────────────────────────────────────────
+  //
+  // ACHTUNG, DER PREIS HAENGT AM ANBIETER, NICHT NUR AM MODELL. Flash servieren
+  // 28 Anbieter zwischen $0.08 und $0.28 Eingabe. Die Werte hier gelten fuer
+  // DeepInfra und sind nur gueltig, solange der Aufruf `provider.only` darauf
+  // festnagelt (siehe lib/llm/). Ohne Pinning weiss niemand, was gezahlt wurde.
+  //
+  // Wichtiger als diese Tabelle ist aber, dass OpenRouter die tatsaechlichen
+  // Kosten in `usage.cost` MITLIEFERT — kosten() bevorzugt sie. Gegen zwei
+  // echte Aufrufe geprueft: $0.001656 und $0.000379, beide auf die letzte
+  // Stelle deckungsgleich mit dieser Tabelle. Sie ist damit der Rueckfall,
+  // nicht die Wahrheit.
+  "deepseek/deepseek-v4-flash-0731": {
+    ein: 0.08,
+    aus: 0.18,
+    cacheLesen: 0.2, // $0.016 von $0.08
+    cacheSchreiben5m: 1.0, // DeepSeek kennt keinen Schreibaufschlag
+    cacheSchreiben1h: 1.0,
+  },
+  "deepseek/deepseek-v4-pro-0813": {
+    ein: 0.435,
+    aus: 0.87,
+    cacheLesen: 0.00833, // $0.003625 von $0.435 — Erstanbieter-Endpunkt
+    cacheSchreiben5m: 1.0,
+    cacheSchreiben1h: 1.0,
+  },
+  // Claude ueber OpenRouters Anthropic Skin: identische Listenpreise, aber
+  // eigener Schluessel, damit die Auswertung beide Wege auseinanderhalten kann.
+  "anthropic/claude-haiku-4.5": { ein: 1.0, aus: 5.0 },
+  "anthropic/claude-sonnet-5": { ein: 2.0, aus: 10.0, bis: "2026-08-31", danach: { ein: 3.0, aus: 15.0 } },
 };
 
-/** Unbekanntes Modell: mit dem teuersten bekannten rechnen statt mit 0. */
+/**
+ * Unbekanntes Modell: mit dem teuersten bekannten rechnen statt mit 0.
+ *
+ * Das ist die gefaehrlichste Zeile der Datei. Ein neues Modell OHNE Eintrag
+ * oben wird als Opus verbucht — bei DeepSeek waere das Faktor 60 zu teuer, und
+ * der Budget-Waechter (lib/budget.ts) drosselt dann sofort auf Haiku, ohne dass
+ * jemand versteht, warum. Wer ein Modell ergaenzt, ergaenzt es HIER.
+ */
 const NOTFALL: Preis = { ein: 5.0, aus: 25.0 };
 
 /**
@@ -57,7 +107,13 @@ export function preisFuer(modell: string, heute = new Date()): Preis {
   const e = PREISE[modell];
   if (!e) return NOTFALL;
   if (e.bis && e.danach && heute.toISOString().slice(0, 10) > e.bis) return e.danach;
-  return { ein: e.ein, aus: e.aus };
+  return {
+    ein: e.ein,
+    aus: e.aus,
+    ...(e.cacheLesen !== undefined ? { cacheLesen: e.cacheLesen } : {}),
+    ...(e.cacheSchreiben5m !== undefined ? { cacheSchreiben5m: e.cacheSchreiben5m } : {}),
+    ...(e.cacheSchreiben1h !== undefined ? { cacheSchreiben1h: e.cacheSchreiben1h } : {}),
+  };
 }
 
 /** Die Zahlen, die jede Antwort im `usage`-Feld mitliefert. */
@@ -73,11 +129,58 @@ export type Verbrauch = {
    */
   geschrieben5m?: number;
   geschrieben1h?: number;
+  /**
+   * Denk-Tokens, falls der Anbieter sie getrennt ausweist. Sie sind in `aus`
+   * BEREITS ENTHALTEN und werden nur zur Anzeige gefuehrt — doppelt zu
+   * verrechnen waere der naheliegendste Fehler an dieser Stelle.
+   */
+  denken?: number;
+  /**
+   * Vom Anbieter selbst gemeldete Kosten in US-Dollar (OpenRouter `usage.cost`).
+   * Wenn vorhanden, gewinnt sie gegen unsere Preistabelle — siehe kosten().
+   */
+  gemeldeteKosten?: number;
 };
 
+/**
+ * Liest das `usage`-Feld — egal ob in Anthropics oder OpenAIs Form.
+ *
+ * ── DER FALLSTRICK, DER HIER LAUERT ─────────────────────────────────────────
+ * Die beiden Formen zaehlen den Cache GEGENSAETZLICH:
+ *   Anthropic: `input_tokens` enthaelt die gecachten Tokens NICHT.
+ *   OpenAI:    `prompt_tokens` enthaelt sie SEHR WOHL.
+ * Wer das uebersieht, verbucht bei OpenRouter jeden gecachten Token zweimal —
+ * einmal zum vollen und einmal zum Cache-Preis. An unserem gemessenen Aufruf
+ * waeren das 19'968 Tokens zu viel, also das Sechsfache der wahren Kosten.
+ * Deshalb wird unten abgezogen. Gegen zwei echte Abrechnungen geprueft.
+ *
+ * Erkannt wird die Form am Feldnamen, nicht am Modell: derselbe Anbieter kann
+ * beide sprechen (OpenRouters Anthropic Skin liefert Anthropics Form).
+ */
 export function leseVerbrauch(usage: unknown): Verbrauch {
   const u = usage as Record<string, unknown> | null | undefined;
   const z = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+  // ── OpenAI-Form (OpenRouter /chat/completions) ────────────────────────────
+  if (u && u.prompt_tokens !== undefined && u.input_tokens === undefined) {
+    const pd = u.prompt_tokens_details as Record<string, unknown> | null | undefined;
+    const cd = u.completion_tokens_details as Record<string, unknown> | null | undefined;
+    const gelesen = z(pd?.cached_tokens);
+    const geschrieben = z(pd?.cache_write_tokens);
+    // prompt_tokens ist die SUMME — das Gecachte abziehen, sonst doppelt gezaehlt.
+    const frisch = Math.max(0, z(u.prompt_tokens) - gelesen - geschrieben);
+    const denk = z(cd?.reasoning_tokens);
+    return {
+      ein: frisch,
+      cacheGelesen: gelesen,
+      cacheGeschrieben: geschrieben,
+      aus: z(u.completion_tokens),
+      ...(denk > 0 ? { denken: denk } : {}),
+      ...(typeof u.cost === "number" && Number.isFinite(u.cost) ? { gemeldeteKosten: u.cost } : {}),
+    };
+  }
+
+  // ── Anthropic-Form (unveraendert) ─────────────────────────────────────────
   const cc = u?.cache_creation as Record<string, unknown> | null | undefined;
   const f5 = z(cc?.ephemeral_5m_input_tokens);
   const f1 = z(cc?.ephemeral_1h_input_tokens);
@@ -114,12 +217,21 @@ export function kosten(
   v: Verbrauch,
   opt: { cacheTtl?: "5m" | "1h"; batch?: boolean; heute?: Date } = {},
 ): number {
+  // Meldet der Anbieter die Kosten selbst, gewinnt SEINE Zahl. Sie ist keine
+  // Schaetzung, sondern das, was tatsaechlich abgerechnet wurde — und sie
+  // bleibt richtig, wenn OpenRouter den Anbieter wechselt oder ein Preis sich
+  // aendert, ohne dass jemand die Tabelle oben nachfuehrt.
+  if (v.gemeldeteKosten !== undefined) return v.gemeldeteKosten;
+
   const p = preisFuer(modell, opt.heute);
+  const lesen = p.cacheLesen ?? CACHE_LESEN;
+  const schreiben5 = p.cacheSchreiben5m ?? CACHE_SCHREIBEN_5MIN;
+  const schreiben1 = p.cacheSchreiben1h ?? CACHE_SCHREIBEN_1H;
   const schreibKosten =
     v.geschrieben5m !== undefined || v.geschrieben1h !== undefined
-      ? (v.geschrieben5m ?? 0) * p.ein * CACHE_SCHREIBEN_5MIN + (v.geschrieben1h ?? 0) * p.ein * CACHE_SCHREIBEN_1H
-      : v.cacheGeschrieben * p.ein * (opt.cacheTtl === "1h" ? CACHE_SCHREIBEN_1H : CACHE_SCHREIBEN_5MIN);
-  const roh = (v.ein * p.ein + v.cacheGelesen * p.ein * CACHE_LESEN + schreibKosten + v.aus * p.aus) / 1_000_000;
+      ? (v.geschrieben5m ?? 0) * p.ein * schreiben5 + (v.geschrieben1h ?? 0) * p.ein * schreiben1
+      : v.cacheGeschrieben * p.ein * (opt.cacheTtl === "1h" ? schreiben1 : schreiben5);
+  const roh = (v.ein * p.ein + v.cacheGelesen * p.ein * lesen + schreibKosten + v.aus * p.aus) / 1_000_000;
   return opt.batch ? roh * BATCH_FAKTOR : roh;
 }
 

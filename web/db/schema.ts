@@ -1665,6 +1665,33 @@ export const apiUsage = pgTable(
     costUsd: real("cost_usd").notNull().default(0),
     /** Ueber die Batch API gelaufen (halber Preis)? */
     batch: boolean("batch").notNull().default(false),
+    /**
+     * Wer den Aufruf tatsaechlich bedient hat: "anthropic" fuer den
+     * Direktzugang, sonst der Anbieter-Slug aus OpenRouters Antwort
+     * ("deepinfra", "fireworks", …).
+     *
+     * NICHT redundant zum Modell: dasselbe Modell kostet bei OpenRouter je
+     * nach Anbieter zwischen $0.08 und $0.28 pro Mio. Eingabe. Ohne diese
+     * Spalte laesst sich eine Kostenzeile nicht erklaeren, und ein
+     * Preisvergleich zwischen zwei Modellen waere unsauber, weil man den
+     * Anbieter nicht mitvergleicht.
+     */
+    provider: text("provider"),
+    /**
+     * Dauer des Aufrufs in Millisekunden.
+     *
+     * Fehlte bisher komplett — die Latenz war nirgends erfasst, obwohl sie fuer
+     * den Telegram-Chat die spuerbarste Groesse ist. Gemessen wurde beim
+     * Anbieter-Test eine Spanne von 3.4 bis 48 Sekunden beim selben Modell;
+     * ohne diese Spalte bleibt so ein Ausreisser unsichtbar.
+     */
+    durationMs: integer("duration_ms"),
+    /**
+     * Denk-Tokens, falls der Anbieter sie getrennt ausweist. Sie stecken
+     * BEREITS in output_tokens — hier nur, um den Denk-Anteil sichtbar zu
+     * machen, ohne ihn doppelt zu verrechnen.
+     */
+    reasoningTokens: integer("reasoning_tokens"),
   },
   // Jede Abfrage geht ueber (Athlet, Zeitraum) — Tages- und Monatssummen,
   // Budget-Pruefung vor jedem Aufruf. Ohne Index waere das ein Seq Scan auf

@@ -24,6 +24,10 @@ export type NutzungsEintrag = {
   usage: unknown;
   cacheTtl?: "5m" | "1h";
   batch?: boolean;
+  /** Wer bedient hat: "anthropic" oder der OpenRouter-Anbieter-Slug. */
+  provider?: string | null;
+  /** Dauer des Aufrufs in Millisekunden, falls der Aufrufer sie gestoppt hat. */
+  durationMs?: number | null;
 };
 
 /**
@@ -44,6 +48,9 @@ export async function protokolliereNutzung(e: NutzungsEintrag): Promise<number> 
       outputTokens: v.aus,
       costUsd: betrag,
       batch: e.batch ?? false,
+      provider: e.provider ?? null,
+      durationMs: e.durationMs ?? null,
+      reasoningTokens: v.denken ?? null,
     });
     if (betrag > WARNUNG_PRO_AUFRUF_USD) {
       console.warn(
