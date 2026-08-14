@@ -23,6 +23,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
+import { leseVerbrauch, type Verbrauch } from "../pricing";
 import { protokolliereNutzung } from "../usage";
 
 /**
@@ -55,13 +56,32 @@ export const OPENROUTER_ANBIETER = (process.env.OPENROUTER_PROVIDER || "deepinfr
  */
 export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "20000");
 
+export type SystemBlock = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
+
+/** Bloecke zu einem Text zusammenfuegen — fuer Anbieter ohne Block-Form. */
+const alsText = (s: string | SystemBlock[]): string =>
+  typeof s === "string" ? s : s.map((b) => b.text).join("\n\n");
+
 export type ModellAufruf = {
   /** Fuer die Kostenzuordnung. */
   userId: string;
   /** Label in api_usage ("verdichtung", "alert", "morning", …). */
   label: string;
   model: string;
-  system: string;
+  /**
+   * Entweder ein einfacher Text oder Anthropics Block-Form.
+   *
+   * Die Bloecke sind KEIN Luxus: coachSystemBlocks() setzt den 1h-Breakpoint
+   * auf dem gemeinsamen Teil, damit sich alle proaktiven Pfade und alle
+   * Athleten EINEN Cache-Eintrag teilen. Wuerde man das hier zu einem String
+   * flachklopfen, ginge genau diese Ersparnis verloren — lautlos, als hoehere
+   * Rechnung statt als Fehler.
+   *
+   * Fuer OpenRouter werden die Bloecke zusammengefuegt: die Block-Struktur ist
+   * anthropic-spezifisch, und DeepSeek cached ohnehin automatisch ueber den
+   * Prefix. Der zusammengefuegte Text IST dieser stabile Prefix.
+   */
+  system: string | SystemBlock[];
   /** Reiner Text — Bilder und Dokumente gehen hier bewusst nicht durch. */
   frage: string;
   maxTokens: number;
@@ -80,12 +100,37 @@ export type ModellAntwort = {
   stopReason: string | null;
   /** Wurde wegen Fehler oder Frist auf Claude zurueckgefallen? */
   rueckfall: boolean;
+  /**
+   * Normalisierte Token-Zahlen — damit der Aufrufer die /admin-Spur fuellen
+   * kann, OHNE die Zeile ein zweites Mal in api_usage zu schreiben.
+   */
+  verbrauch: Verbrauch;
 };
 
 const istOpenRouter = (model: string) => model.includes("/");
 
+/**
+ * Kann dieses Modell ueberhaupt aufgerufen werden?
+ *
+ * Die Aufrufer hatten diese Pruefung als `if (!process.env.ANTHROPIC_API_KEY)`
+ * fest verdrahtet — richtig, solange es nur einen Anbieter gab. Mit einem
+ * OpenRouter-Modell waere der Pfad dann still ausgefallen, obwohl der noetige
+ * Schluessel vorliegt: kein Fehler, keine Nachricht, keine Spur. Ein
+ * OpenRouter-Modell braucht ENTWEDER seinen eigenen Schluessel ODER den von
+ * Anthropic (dorthin faellt frageModell zurueck).
+ */
+export function schluesselVorhanden(model: string): boolean {
+  return istOpenRouter(model)
+    ? Boolean(process.env.OPENROUTER_API_KEY || process.env.ANTHROPIC_API_KEY)
+    : Boolean(process.env.ANTHROPIC_API_KEY);
+}
+
+/** Was die beiden Anbieter-Funktionen liefern — ohne den normalisierten
+ *  Verbrauch, den erst frageModell daraus ableitet. */
+type RohAntwort = Omit<ModellAntwort, "verbrauch"> & { usage: unknown };
+
 /** Ein Aufruf gegen OpenRouter. Wirft bei Fehler oder Fristablauf. */
-async function ueberOpenRouter(a: ModellAufruf): Promise<ModellAntwort & { usage: unknown }> {
+async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("OPENROUTER_API_KEY fehlt.");
   const t0 = Date.now();
@@ -112,7 +157,7 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<ModellAntwort & { usage
           data_collection: "deny",
         },
         messages: [
-          { role: "system", content: a.system },
+          { role: "system", content: alsText(a.system) },
           { role: "user", content: a.frage },
         ],
         max_tokens: a.maxTokens,
@@ -139,11 +184,16 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<ModellAntwort & { usage
     const j = (await res.json()) as Record<string, unknown>;
     const wahl = (j.choices as { message?: { content?: string }; finish_reason?: string }[] | undefined)?.[0];
     return {
-      text: wahl?.message?.content ?? "",
+      text: (wahl?.message?.content ?? "").trim(),
       model: String(j.model ?? a.model),
       provider: String(j.provider ?? OPENROUTER_ANBIETER[0] ?? "openrouter"),
       dauerMs: Date.now() - t0,
-      stopReason: wahl?.finish_reason ?? null,
+      // Auf Anthropics Vokabular vereinheitlicht: OpenRouter nennt das
+      // Abschneiden "length". Ohne diese Zeile wuerde jede Pruefung auf
+      // "max_tokens" (Morgengruss, Alarm) bei DeepSeek stillschweigend
+      // ausfallen — genau die Fehlerklasse aus Session 37, nur eine Ebene
+      // hoeher.
+      stopReason: wahl?.finish_reason === "length" ? "max_tokens" : (wahl?.finish_reason ?? null),
       rueckfall: false,
       usage: j.usage,
     };
@@ -155,15 +205,20 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<ModellAntwort & { usage
 }
 
 /** Ein Aufruf gegen Anthropic — genau wie bisher, Verhalten unveraendert. */
-async function ueberAnthropic(a: ModellAufruf, model: string): Promise<ModellAntwort & { usage: unknown }> {
+async function ueberAnthropic(a: ModellAufruf, model: string): Promise<RohAntwort> {
   const t0 = Date.now();
   const client = new Anthropic();
   const antwort = await client.messages.create({
     model,
     max_tokens: a.maxTokens,
-    system: a.cache
-      ? [{ type: "text", text: a.system, cache_control: { type: "ephemeral", ttl: "1h" } }]
-      : a.system,
+    // Bloecke gehen unveraendert durch (sie tragen ihre Breakpoints selbst).
+    // Ein blosser String bekommt nur dann einen, wenn der Aufrufer es verlangt.
+    system:
+      typeof a.system !== "string"
+        ? a.system
+        : a.cache
+          ? [{ type: "text" as const, text: a.system, cache_control: { type: "ephemeral" as const, ttl: "1h" as const } }]
+          : a.system,
     messages: [{ role: "user", content: a.frage }],
     ...(a.thinking ? { thinking: a.thinking } : {}),
   });
@@ -195,7 +250,7 @@ async function ueberAnthropic(a: ModellAufruf, model: string): Promise<ModellAnt
  * Fehlers; dass es teurer war, steht in api_usage.
  */
 export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
-  let r: (ModellAntwort & { usage: unknown }) | null = null;
+  let r: RohAntwort | null = null;
   let rueckfall = false;
 
   if (istOpenRouter(a.model)) {
@@ -222,5 +277,13 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
     ...(a.cache ? { cacheTtl: "1h" as const } : {}),
   });
 
-  return { text: r.text, model: r.model, provider: r.provider, dauerMs: r.dauerMs, stopReason: r.stopReason, rueckfall };
+  return {
+    text: r.text,
+    model: r.model,
+    provider: r.provider,
+    dauerMs: r.dauerMs,
+    stopReason: r.stopReason,
+    rueckfall,
+    verbrauch: leseVerbrauch(r.usage),
+  };
 }

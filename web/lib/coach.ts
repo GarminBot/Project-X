@@ -1,5 +1,6 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
 import type { activities, healthMetrics, EngineSettings, PerformanceSettings } from "@/db/schema";
+import { leseVerbrauch, type Verbrauch } from "./pricing";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, levelLabel, sportLabel } from "./framework";
@@ -217,14 +218,28 @@ export function merkeTokens(
     .then((m) => m.protokolliereNutzung({ userId, model, label: etikett, usage, cacheTtl: "1h" }))
     .catch((err) => console.error("merkeTokens: Protokollieren fehlgeschlagen:", err));
 
-  const u = usage as Record<string, unknown> | null | undefined;
-  if (!u) return;
-  const z = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  if (!usage) return;
+  // Ueber leseVerbrauch statt roh: die Feldnamen sind anbieterabhaengig, und
+  // ein direkter Zugriff auf `input_tokens` ergaebe fuer ein OpenAI-foermiges
+  // `usage` lautlos lauter Nullen — die /admin-Anzeige haette einen
+  // OpenRouter-Aufruf dann als kostenlos ausgewiesen.
+  merkeTokenSpur(userId, etikett, leseVerbrauch(usage));
+}
+
+/**
+ * Nur die Momentaufnahme fuer /admin — ohne DB-Protokoll.
+ *
+ * Getrennt von merkeTokens, weil beides inzwischen an verschiedenen Stellen
+ * passiert: lib/llm/aufruf.ts protokolliert selbst (damit die Latenzmessung
+ * an EINER Stelle sitzt), braucht aber trotzdem einen Weg, die Spur zu
+ * fuellen. Beide zusammen aufzurufen wuerde die Zeile doppelt schreiben.
+ */
+export function merkeTokenSpur(userId: string, etikett: string, v: Verbrauch): void {
   const eintrag: ProaktivTokens = {
-    ein: z(u.input_tokens),
-    cacheGelesen: z(u.cache_read_input_tokens),
-    cacheGeschrieben: z(u.cache_creation_input_tokens),
-    aus: z(u.output_tokens),
+    ein: v.ein,
+    cacheGelesen: v.cacheGelesen,
+    cacheGeschrieben: v.cacheGeschrieben,
+    aus: v.aus,
   };
   const fuerUser = tokenSpur.get(userId) ?? {};
   // Mehrere Aufrufe desselben Etiketts (Briefing-Retry, Post-Workout je

@@ -6,13 +6,13 @@
 // Check einbauen, welcher stark abweichende Werte erkennt und erst dann eine
 // AI-Bot-Nachricht auslöst, damit wir Token sparen können".
 
-import Anthropic from "@anthropic-ai/sdk";
 import { route as modellRoute } from "./modelRouting";
+import { frageModell, schluesselVorhanden } from "./llm/aufruf";
 import { darfProaktiv } from "./budget";
 import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
-import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
+import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
 import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
 
@@ -64,7 +64,6 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   // je zu sehen bekommt.
   const wege = await zustellwege(userId);
   if (!wege.moeglich) return { sent: false, grund: "kein-messenger" };
-  if (!process.env.ANTHROPIC_API_KEY) return { sent: false, grund: "kein-key" };
 
   // Reservierung in der DATENBANK, nicht im Prozessspeicher.
   //
@@ -79,6 +78,9 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   // geprueft, nur die Lage fuer die Modellwahl uebernommen.
   const entscheid = await darfProaktiv(userId, "alert");
   const routing = modellRoute("proaktiv-kurz", entscheid.budget);
+  // Erst NACH der Modellwahl pruefbar, welcher Schluessel gebraucht wird —
+  // aber noch VOR der Reservierung, sonst verbrennt eine Absage den Tag.
+  if (!schluesselVorhanden(routing.model)) return { sent: false, grund: "kein-key" };
 
   if (!(await claimNotification(userId, "alert", schluessel))) {
     return { sent: false, grund: "schon-gesendet" };
@@ -100,64 +102,56 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     };
     const adherence = s.adherence;
 
-    const client = new Anthropic();
-    const response = await client.messages.create({
+    const antwort = await frageModell({
+      userId,
+      label: "alarm",
       model: routing.model,
-      max_tokens: COACH_PROACTIVE_MAX_TOKENS,
+      maxTokens: COACH_PROACTIVE_MAX_TOKENS,
       thinking: routing.thinking,
-      system: coachSystemBlocks("\n- Dies ist eine kurze Warnmeldung im Messenger: kein Markdown, keine Ueberschriften."),
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              // Kein cache_control — siehe lib/briefing.ts: ein Aufruf pro Lauf,
-              // der nächste frühestens am nächsten Tag, also lange nach Ablauf
-              // jeder Cache-Frist. Der Block würde mit 1.25× Aufschlag
-              // geschrieben und nie gelesen.
-              text: `<athlete_context>\n${buildAthleteContext({
-                profile,
-                memory,
-                activities,
-                healthDays,
-                races,
-                plan: ext.plan,
-                roughPlan: ext.roughPlan,
-                macroOutlook: ext.macroOutlook,
-                planIsCustom: ext.isCustom,
-                planSource: ext.source,
-                planRoughIsCustom: ext.roughIsCustom,
-                planCoverageUntil: ext.customCoverageUntil,
-                currentPhase: ext.currentPhase,
-                adherence,
-                compact: true,
-              })}\n</athlete_context>`,
-            },
-            {
-              type: "text",
-              text:
-                `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme
-                  .map((a) => `- ${a.titel}: ${a.detail}`)
-                  .join("\n")}\n\n` +
-                "Melde dich kurz von dir aus. Zwei bis vier Sätze: was auffällt, was das für das heute geplante Training bedeutet (Plan-Block im Kontext), und was er jetzt konkret tun soll. " +
-                "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt. " +
-                "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Schweizer Rechtschreibung (ss). " +
-                "Kommen mehrere Anzeichen zusammen oder hält es an, empfiehl ärztliche Abklärung.",
-            },
-          ],
-        },
-      ],
+      // Bloecke, nicht String: der Breakpoint auf dem gemeinsamen Teil ist
+      // der Grund, warum sich alle proaktiven Pfade einen Cache-Eintrag teilen.
+      system: coachSystemBlocks(
+        "\n- Dies ist eine kurze Warnmeldung im Messenger: kein Markdown, keine Ueberschriften.",
+      ),
+      // Kein eigener Breakpoint auf dem Athletenkontext — siehe lib/briefing.ts:
+      // ein Aufruf pro Lauf, der naechste fruehestens am naechsten Tag, also
+      // lange nach Ablauf jeder Cache-Frist. Der Block wuerde mit Aufschlag
+      // geschrieben und nie gelesen.
+      frage:
+        `<athlete_context>\n${buildAthleteContext({
+          profile,
+          memory,
+          activities,
+          healthDays,
+          races,
+          plan: ext.plan,
+          roughPlan: ext.roughPlan,
+          macroOutlook: ext.macroOutlook,
+          planIsCustom: ext.isCustom,
+          planSource: ext.source,
+          planRoughIsCustom: ext.roughIsCustom,
+          planCoverageUntil: ext.customCoverageUntil,
+          currentPhase: ext.currentPhase,
+          adherence,
+          compact: true,
+        })}\n</athlete_context>\n\n` +
+        `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme
+          .map((a) => `- ${a.titel}: ${a.detail}`)
+          .join("\n")}\n\n` +
+        "Melde dich kurz von dir aus. Zwei bis vier Sätze: was auffällt, was das für das heute geplante Training bedeutet (Plan-Block im Kontext), und was er jetzt konkret tun soll. " +
+        "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt. " +
+        "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Schweizer Rechtschreibung (ss). " +
+        "Kommen mehrere Anzeichen zusammen oder hält es an, empfiehl ärztliche Abklärung.",
     });
 
-    // Belegt, ob dieser Pfad je aus dem Cache liest — die Grundlage der
-    // Entscheidung, hier keinen Breakpoint zu setzen. Sichtbar auf /admin.
-    merkeTokens(userId, "alarm", response.usage, routing.model);
+    // frageModell hat die Kostenzeile bereits geschrieben (inkl. Anbieter und
+    // Latenz) — hier nur noch die /admin-Momentaufnahme, sonst staende die
+    // Zeile doppelt in api_usage.
+    merkeTokenSpur(userId, "alarm", antwort.verbrauch);
 
-    const block = response.content.find((b) => b.type === "text");
-    let text = block && block.type === "text" ? block.text.trim() : "";
+    let text = antwort.text;
     // Nie einen halben Satz verschicken (stop_reason max_tokens).
-    if (response.stop_reason === "max_tokens" && text) {
+    if (antwort.stopReason === "max_tokens" && text) {
       console.warn(`Alarm-Nachricht ${userId}: abgeschnitten trotz ${COACH_PROACTIVE_MAX_TOKENS} Tokens — am Satzende gekappt.`);
       text = kappeAmSatzende(text);
     }
@@ -171,7 +165,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       // ausserdem der einzige Aufruf, der bei Misserfolg GAR KEINE Spur in der
       // Datenbank hinterlaesst: kein Alarm-Eintrag, keine Coach-Nachricht,
       // nichts — nur eine Zeile in der Anthropic-Abrechnung.
-      console.error(`Alarm-Nachricht ${userId}: leere Antwort (stop_reason ${response.stop_reason}) — Reservierung bleibt, kein zweiter Versuch heute.`);
+      console.error(`Alarm-Nachricht ${userId}: leere Antwort (stop_reason ${antwort.stopReason}) — Reservierung bleibt, kein zweiter Versuch heute.`);
       return { sent: false, grund: "fehler", error: "Leere Antwort vom Modell." };
     }
 

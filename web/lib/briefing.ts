@@ -20,8 +20,8 @@ import { darfProaktiv } from "./budget";
 import { slotLabel } from "@/db/schema";
 import { einheitenAmTag, einheitenText } from "./planner";
 import { gateFuerEinheit, gateText, sessionTypAusText, tsbTrend } from "./gating";
-import Anthropic from "@anthropic-ai/sdk";
-import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
+import { frageModell, schluesselVorhanden } from "./llm/aufruf";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokenSpur } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
 import { tdeeFuerHeute } from "./nutritionStore";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
@@ -97,8 +97,6 @@ export async function sendMorningBriefing(
   todayIso: string,
   vorhandenerState?: AthleteState,
 ): Promise<BriefingResult> {
-  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
-
   // Vor dem Modellaufruf klaeren, ob ueberhaupt jemand die Nachricht bekommen
   // kann — ein verbundener Messenger ist nicht dasselbe wie ein konfigurierter.
   const wege = await zustellwege(userId);
@@ -112,6 +110,9 @@ export async function sendMorningBriefing(
     return { ok: false, error: entscheid.nachricht ?? "Monatsbudget erreicht." };
   }
   const routing = modellRoute("proaktiv", entscheid.budget);
+  // Erst NACH der Modellwahl pruefbar, welcher Schluessel gebraucht wird — aber
+  // noch VOR der Reservierung, sonst verbrennt eine Absage den Tag.
+  if (!schluesselVorhanden(routing.model)) return { ok: false, error: `Kein Schluessel fuer ${routing.model} konfiguriert.` };
 
   const profile = await getAthleteProfile(userId);
   if (!(await claimMorningBriefing(userId, todayIso))) {
@@ -367,44 +368,33 @@ export async function sendMorningBriefing(
 
   let text = "";
   try {
-    const client = new Anthropic();
     const zone = zeitzoneOderZurich(profile.timezone);
     const zeit = currentTimeIn(zone);
-    const nutzerInhalt = (zusatz: string): Anthropic.MessageParam[] => [
-      {
-        role: "user",
-        content: [
-          {
-            type: "text",
-            // BEWUSST OHNE cache_control: dieser Pfad macht pro Lauf GENAU EINEN
-            // Aufruf, und der nächste kommt frühestens am nächsten Morgen — also
-            // lange nach Ablauf jeder Cache-Frist (max. 1 h). Der Block würde also
-            // jeden Tag mit 1.25× Aufschlag geschrieben und NIE gelesen. Ein
-            // Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist ein
-            // zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
-            text: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, kalender })}\n</athlete_context>`,
-          },
-          {
-            type: "text",
-            // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
-            // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
-            // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte
-            // das Modell weiter "Guten Morgen" geschrieben.
-            text:
-              `<jetzt>Es ist ${String(zeit.hour).padStart(2, "0")}:${String(zeit.minute).padStart(2, "0")} Uhr (${zone}).</jetzt>\n\n` +
-              // Vorgekaute Befunde der Decision Engine. Das Modell muss
-              // nichts mehr herleiten — es formuliert nur noch. Genau das ist
-              // die neue Rollenverteilung: Regeln entscheiden, KI erklärt.
-              (befunde ? `<bereits_geprueft>\n${befunde}\n</bereits_geprueft>\n\n` : "") +
-              (lastCoachLines ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n` : "") +
-              BRIEFING_INSTRUCTION +
-              zusatz,
-          },
-        ],
-      },
-    ];
+    // BEWUSST OHNE eigenen cache_control-Breakpoint auf dem Athletenkontext:
+    // dieser Pfad macht pro Lauf GENAU EINEN Aufruf, und der nächste kommt
+    // frühestens am nächsten Morgen — also lange nach Ablauf jeder Cache-Frist
+    // (max. 1 h). Der Block würde jeden Tag mit Aufschlag geschrieben und NIE
+    // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
+    // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
+    const frage = (zusatz: string) =>
+      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, kalender })}\n</athlete_context>\n\n` +
+      // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
+      // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
+      // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte
+      // das Modell weiter "Guten Morgen" geschrieben.
+      `<jetzt>Es ist ${String(zeit.hour).padStart(2, "0")}:${String(zeit.minute).padStart(2, "0")} Uhr (${zone}).</jetzt>\n\n` +
+      // Vorgekaute Befunde der Decision Engine. Das Modell muss
+      // nichts mehr herleiten — es formuliert nur noch. Genau das ist
+      // die neue Rollenverteilung: Regeln entscheiden, KI erklärt.
+      (befunde ? `<bereits_geprueft>\n${befunde}\n</bereits_geprueft>\n\n` : "") +
+      (lastCoachLines ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n` : "") +
+      BRIEFING_INSTRUCTION +
+      zusatz;
+
     const aufruf = async (maxTokens: number, zusatz = "") => {
-      const r = await client.messages.create({
+      const r = await frageModell({
+        userId,
+        label: "briefing",
         // Normalfall Sonnet (das ist die Nachricht, an der der Athlet den
         // Coach misst). Ab 80 % Monatsbudget faellt das Routing auf Haiku
         // zurueck — eine einfachere Nachricht ist besser als keine.
@@ -414,33 +404,31 @@ export async function sendMorningBriefing(
         // abgeschnittene ODER komplett leere Nachrichten (siehe
         // COACH_PROACTIVE_MAX_TOKENS in lib/coach.ts). Auf Haiku ist die Form
         // des thinking-Felds eine andere; das Routing liefert die richtige.
-        max_tokens: maxTokens,
+        maxTokens,
         thinking: routing.thinking,
         system: coachSystemBlocks("\n- Dies ist eine proaktive Morgennachricht im Messenger: kein Markdown, keine Ueberschriften."),
-        messages: nutzerInhalt(zusatz),
+        frage: frage(zusatz),
       });
-      // Belegt, was dieser Pfad wirklich kostet — insbesondere, ob
-      // cache_read > 0 ist. Genau darauf beruht die Entscheidung, hier keinen
-      // Cache-Breakpoint zu setzen. Zwei Aufrufe (Retry) werden summiert.
-      merkeTokens(userId, "briefing", r.usage, routing.model);
+      // frageModell hat die Kostenzeile schon geschrieben (inkl. Anbieter und
+      // Latenz) — hier nur noch die /admin-Momentaufnahme, sonst staende die
+      // Zeile doppelt in api_usage. Zwei Aufrufe (Retry) werden summiert.
+      merkeTokenSpur(userId, "briefing", r.verbrauch);
       return r;
     };
 
-    let response = await aufruf(COACH_PROACTIVE_MAX_TOKENS);
-    let block = response.content.find((b) => b.type === "text");
-    text = block && block.type === "text" ? block.text.trim() : "";
+    let antwort = await aufruf(COACH_PROACTIVE_MAX_TOKENS);
+    text = antwort.text;
 
     // Abgeschnitten oder leer trotz grossem Budget? EIN Versuch mit noch mehr
     // Raum und der expliziten Ansage, sich kurz zu fassen — nie stillschweigend
     // einen halben Satz verschicken.
-    if (response.stop_reason === "max_tokens" || !text) {
+    if (antwort.stopReason === "max_tokens" || !text) {
       console.warn(
-        `Morgen-Briefing ${userId}: stop_reason=${response.stop_reason}, ${text.length} Zeichen — zweiter Versuch.`,
+        `Morgen-Briefing ${userId}: stop_reason=${antwort.stopReason}, ${text.length} Zeichen — zweiter Versuch.`,
       );
-      response = await aufruf(COACH_PROACTIVE_MAX_TOKENS + 1500, "\n\nWICHTIG: Hoechstens 5 kurze Saetze.");
-      block = response.content.find((b) => b.type === "text");
-      text = block && block.type === "text" ? block.text.trim() : "";
-      if (response.stop_reason === "max_tokens" && text) text = kappeAmSatzende(text);
+      antwort = await aufruf(COACH_PROACTIVE_MAX_TOKENS + 1500, "\n\nWICHTIG: Hoechstens 5 kurze Saetze.");
+      text = antwort.text;
+      if (antwort.stopReason === "max_tokens" && text) text = kappeAmSatzende(text);
     }
   } catch (err) {
     await releaseMorningBriefing(userId);

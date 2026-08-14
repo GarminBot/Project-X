@@ -117,6 +117,17 @@ export type Routing = {
   grund: string;
 };
 
+/**
+ * `thinking` fuer ein Modell, das gar nicht von Anthropic kommt.
+ *
+ * OpenRouter-IDs tragen einen Schraegstrich. Ohne diese Pruefung fielen sie in
+ * den `{ type: "adaptive" }`-Zweig und das Routing wuerde eine Denk-Einstellung
+ * behaupten, die fuer dieses Modell nicht existiert. lib/llm/aufruf.ts ignoriert
+ * das Feld dort zwar, aber ein Routing, das etwas Falsches BEHAUPTET, ist genau
+ * die Sorte latenter Widerspruch, die spaeter jemand als Wahrheit liest.
+ */
+const istFremdesModell = (model: string) => model.includes("/");
+
 function haikuThinking(budgetTokens: number): Anthropic.MessageCreateParams["thinking"] {
   if (budgetTokens < THINKING_MINIMUM) return { type: "disabled" };
   return { type: "enabled", budget_tokens: budgetTokens };
@@ -186,7 +197,7 @@ export function route(
     return {
       model,
       maxTokens,
-      thinking: istHaiku ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
+      thinking: istFremdesModell(model) ? { type: "disabled" } : istHaiku ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
       kurz: false,
       werkzeugeNachladen: false,
       batch: false,
@@ -202,7 +213,7 @@ export function route(
     return {
       model,
       maxTokens: gedrosselt ? 1200 : 4000,
-      thinking: model === HAIKU ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
+      thinking: istFremdesModell(model) ? { type: "disabled" } : model === HAIKU ? haikuThinking(THINKING_MINIMUM) : { type: "adaptive" },
       kurz: false,
       werkzeugeNachladen: false,
       batch: false,
