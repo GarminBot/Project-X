@@ -12,6 +12,8 @@ import {
   removeWorkoutFromWatchAction,
 } from "@/lib/actions";
 import { currentCycleWeek, getExtendedPlan, getPlanAdherence, planRefreshNeed } from "@/lib/plan";
+import { laufenderBatch } from "@/lib/planBatch";
+import { dispatchProactiveCheck } from "@/lib/proactive";
 import type { PlanDay } from "@/lib/planner";
 import { getActivities, getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
 import SubmitButton from "@/components/SubmitButton";
@@ -57,6 +59,16 @@ export default async function PlanPage({
   if (!profile.coachIntroCompleted) {
     redirect("/coach");
   }
+
+  // Laeuft gerade eine Plan-Erstellung ueber die Batches API?
+  const batch = await laufenderBatch(user.sub);
+  // Ein fertiger Batch wird bisher NUR im proaktiven Lauf abgeholt (Dashboard,
+  // /coach, Telegram, Cron) — ausgerechnet auf /plan, wo der Athlet auf das
+  // Ergebnis wartet und neu laedt, passierte nichts. Genau so gemeldet: nach
+  // sieben Minuten Warten auf dieser Seite war der Plan noch nicht da.
+  // dispatchProactiveCheck holt den Batch als ERSTEN Schritt ab, in einer
+  // eigenen Invocation — kostet hier also nur eine Profilabfrage.
+  if (batch) dispatchProactiveCheck(user.sub);
 
   const today = todayIsoZurich();
   const {
@@ -139,14 +151,26 @@ export default async function PlanPage({
         </div>
         <p className="mt-1 text-[11px] text-zinc-400">
           Erstellt den Plan komplett neu aus allem, was der Coach über dich weiss (Profil, Gedächtnis, Trainings,
-          Gesundheitsdaten, Wettkämpfe) — läuft im Hintergrund, dauert ca. 30–60 Sekunden. Ergebnis erscheint hier
-          oben, sobald fertig (Seite neu laden).
+          Gesundheitsdaten, Wettkämpfe) — läuft im Hintergrund und dauert in der Regel ein paar Minuten. Ergebnis
+          erscheint hier oben, sobald fertig (Seite neu laden).
         </p>
 
         {/* Macht JEDEN Regenerierungs-Versuch sichtbar (aus /profil oder dem
             Chat-Tool) — vorher war ein Fehlschlag nur sichtbar, wenn das
-            Modell ihn zufällig im Chat konkret weitergab. */}
-        {profile.planLastRegenerationError ? (
+            Modell ihn zufällig im Chat konkret weitergab.
+
+            Ein LAUFENDER Batch hat Vorrang vor dem Fehlertext: beim Anstossen
+            schreibt deferPlanRegeneration "ist aber (noch) nicht
+            zurückgekommen" ins Fehlerfeld, und der Batch-Weg überschreibt das
+            erst, wenn er fertig ist. Ohne diesen Vorrang las der Athlet
+            minutenlang einen roten Fehler, während alles nach Plan lief. */}
+        {batch ? (
+          <p className="mt-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300">
+            ⏳ Der Coach erstellt gerade deinen Plan (seit {batch.minuten} Min). Das läuft ausserhalb der Seite und
+            dauert meist ein paar Minuten — lade die Seite später einfach neu, der aktuelle Plan unten bleibt bis
+            dahin gültig.
+          </p>
+        ) : profile.planLastRegenerationError ? (
           <p className="mt-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400">
             ⚠️ Letzter Aktualisierungsversuch ({formatRelativeTime(profile.planLastRegeneratedAt)}) ist fehlgeschlagen:{" "}
             {profile.planLastRegenerationError}
@@ -212,6 +236,28 @@ export default async function PlanPage({
                   </span>
                 </div>
                 {w.detail && <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{w.detail}</p>}
+
+                {/* WETTKAMPF AM SELBEN TAG.
+                    Er steht in `races`, der Plan in `planned_workouts` — zwei
+                    getrennte Tabellen, und bisher sah man auf dieser Seite nur
+                    die eine. Am 15.08. stand deshalb "Radfahren locker", waehrend
+                    ein Match war, und am 29.08. "Ruhetag". Bewusst nur eine
+                    ANZEIGE aus der bestehenden Tabelle: eine Kopie in
+                    planned_workouts waere eine zweite Wahrheit, die auseinander-
+                    laufen kann. Nur bei der ersten Einheit des Tages, sonst
+                    stuende der Match bei einem AM/PM-Paar doppelt da. */}
+                {plan[i - 1]?.date !== w.date
+                  ? races
+                      .filter((r) => r.date === w.date)
+                      .map((r) => (
+                        <p key={r.id} className="mt-1 text-sm font-medium text-amber-700 dark:text-amber-500">
+                          🏁 {r.name}
+                          <span className="ml-1 font-normal text-zinc-500">
+                            {r.kind === "trainingslager" ? "· Trainingslager" : `· Wettkampf, Prio ${r.priority}`}
+                          </span>
+                        </p>
+                      ))
+                  : null}
 
                 <UhrZeile w={w} garmin={garmin} />
               </div>

@@ -1241,10 +1241,24 @@ export function buildAthleteContext(params: {
   // Bei einer Einheit ("ganztags") bleibt die Zeile Zeichen fuer Zeichen die
   // bisherige — der Normalfall darf sich nicht veraendern.
   const zeit = (p: PlanDay) => (slotLabel(p.slot) ? `${slotLabel(p.slot)} ` : "");
+  // WETTKAMPF AM SELBEN TAG. Er steht in `races`, der Plan in
+  // `planned_workouts` — der Plan-Block zeigte ihn deshalb nie. Auf /plan sah
+  // der Athlet "Radfahren locker" an einem Match-Tag, und der Coach haette
+  // dasselbe gesagt. Beide lesen jetzt dieselbe Zusatzzeile.
+  const wettkampfAm = new Map<string, string[]>();
+  for (const r of races ?? []) {
+    const l = wettkampfAm.get(r.date) ?? [];
+    l.push(`${r.name}${r.kind === "trainingslager" ? " (Trainingslager)" : ` (Prio ${r.priority})`}`);
+    wettkampfAm.set(r.date, l);
+  }
+  const wk = (p: PlanDay) => {
+    const l = wettkampfAm.get(p.date);
+    return l ? ` ⚑ WETTKAMPF an diesem Tag: ${l.join(", ")}` : "";
+  };
   const planZeile = (p: PlanDay, kurz: boolean) =>
     kurz
-      ? `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title}${uhr(p)}`.replace(") :", "):")
-      : `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title} [${p.status}]${uhr(p)} — ${p.detail}`.replace(") :", "):");
+      ? `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title}${uhr(p)}${wk(p)}`.replace(") :", "):")
+      : `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title} [${p.status}]${uhr(p)} — ${p.detail}${wk(p)}`.replace(") :", "):");
   // Nach TAGEN zaehlen, nicht nach Array-Position: mit zwei Einheiten am
   // Montag waere sonst schon der Dienstag gekuerzt, obwohl er der zweite Tag
   // ist. Die Regel lautet "die ersten zwei Tage ausfuehrlich", nicht "die

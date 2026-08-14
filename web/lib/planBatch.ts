@@ -182,7 +182,34 @@ function werteAus(msg: Anthropic.Message): PhasePlanResult {
   }
 }
 
-/** Laeuft gerade ein Batch fuer diesen Athleten? */
-export async function batchLaeuft(profil: { planBatch?: unknown }): Promise<boolean> {
-  return leseZustand(profil) !== null;
+/**
+ * Laeuft gerade ein Batch fuer diesen Athleten, und seit wann?
+ *
+ * Rein lesend und synchron — /plan ruft das beim Rendern auf, um einen
+ * LAUFENDEN Batch von einem FEHLGESCHLAGENEN Anstoss zu unterscheiden. Vorher
+ * gab es diesen Unterschied in der Anzeige nicht: `deferPlanRegeneration`
+ * schreibt beim Anstossen "ist aber (noch) nicht zurueckgekommen" in
+ * `plan_last_regeneration_error`, und weil der Batch-Weg diesen Text nie
+ * ueberschreibt (er ist ja noch nicht fertig), stand waehrend der ganzen
+ * Batch-Laufzeit ein roter Fehler-Banner da, obwohl alles nach Plan lief.
+ */
+export async function laufenderBatch(userId: string): Promise<{ gestartetUm: number; minuten: number } | null> {
+  // Eigene, schmale Abfrage statt eines Felds auf AthleteProfile: der
+  // Batch-Zustand ist rein technisch und wird genau an dieser einen Stelle
+  // angezeigt — ihn in den Typ zu heben, der auf jeder angemeldeten Seite
+  // geladen wird, waere teurer als diese eine Spalte.
+  const [row] = await db
+    .select({ planBatch: athleteProfiles.planBatch })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId));
+  const z = row ? leseZustand(row) : null;
+  if (!z) return null;
+  // Ueber der Geduldsgrenze ist der Batch nicht mehr "laufend", sondern faellig
+  // fuer den direkten Rueckfall — dann soll die Anzeige auch nicht mehr
+  // beruhigen.
+  const seit = Date.now() - z.gestartetUm;
+  if (seit > BATCH_GEDULD_MS) return null;
+  // Minuten gleich hier: /plan ist eine Server-Komponente, und Date.now() im
+  // Render ist unrein (der Linter faengt das auch ab).
+  return { gestartetUm: z.gestartetUm, minuten: Math.max(1, Math.round(seit / 60_000)) };
 }

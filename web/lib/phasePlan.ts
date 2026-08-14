@@ -234,6 +234,8 @@ ${fullFrameworkDoc()}
 </trainingswissenschaft>
 
 Regeln:
+- RUHETAGE GEHOEREN IN DEN PLAN, sichtbar als eigener Eintrag mit title "Ruhetag" und sessionTyp "ruhe". Mindestens EIN echter Ruhetag pro Woche (ausser das Wochenskelett sagt ausdruecklich etwas anderes), und nach einem Wettkampf oder einer sehr harten Einheit ein weiterer. Ein Plan, der 14 Tage am Stueck trainiert, ist kein Plan — an einem echten Konto standen 23 Trainingstage in Folge. Der Athlet muss den freien Tag SEHEN, sonst haelt er ihn fuer vergessen.
+- WETTKAMPFTAGE: steht im Kontext an einem Datum ein Wettkampf (auch ein Mannschaftsspiel), plane an diesem Tag KEINE zusaetzliche Einheit — der Wettkampf IST die Belastung. Der Tag danach ist locker oder frei.
 - DAUER: jede Einheit braucht durationMin in Minuten (Ruhetag 0). Die Summe der Woche muss zum Wochenbudget im Athletenkontext passen — hoechstens 15 % darueber. Steht dort "offen", waehlst du das Volumen selbst und bleibst bei +10 % gegenueber der Vorwoche.
 - Setze die Periodisierung, die Sport-Cocktails der Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemaess, sondern mit den dortigen Umfaengen, Intensitaeten und Verhaeltnissen.
 - Nennt der Kontext feste, wiederkehrende Termine (z.B. "Dienstag und Donnerstag Vereinstraining") oder explizite Anweisungen, uebernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.
