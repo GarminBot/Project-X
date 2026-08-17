@@ -233,17 +233,20 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // ein Profilfeld ueberlebt replacePlannedWorkouts per Konstruktion, was
   // genau die geforderte Dauerhaftigkeit ist.
   trainingSkeleton: jsonb("training_skeleton").$type<TrainingSkeleton>(),
-  // --- Verdichteter Chatverlauf (History-Management) ------------------------
+  // --- ALTLAST: verdichteter Chatverlauf ------------------------------------
   //
-  // Aeltere Wortwechsel, die aus dem rollenden Fenster gefallen sind, einmalig
-  // zu einer Kurzfassung verdichtet. Statt der Roh-Historie geht diese mit.
+  // Wird seit dem Wegfall von lib/chatSummary.ts WEDER GESCHRIEBEN NOCH
+  // GELESEN. Aeltere Wortwechsel wurden hier einmalig zu einer Kurzfassung
+  // paraphrasiert, statt im Original mitzugehen — eine reine Sparmassnahme aus
+  // der Zeit, als jeder Aufruf bei Anthropic lag. Sie kostete einen zweiten
+  // Modellaufruf mitten im Nachrichtenpfad und warf dabei rund 50 von 51 Teilen
+  // des Gespraechs weg. Jetzt geht der volle 4-Tage-Verlauf direkt mit (siehe
+  // begrenzeVerlauf in lib/conversation.ts).
   //
-  // BEWUSST NUR BEI BEDARF ERZEUGT: neu berechnet wird sie erst, wenn wirklich
-  // Wortwechsel aus dem Fenster fallen — nicht bei jeder Nachricht. Sonst
-  // kostete das History-Management mehr als es spart (ein zusaetzlicher
-  // Modellaufruf pro Nachricht gegen ein paar hundert gesparte Input-Tokens).
+  // Die Spalten bleiben stehen — dieses Projekt droppt keine Spalten (siehe
+  // training_history_notes, weekly_goal_km, mesocycle_week). Der Inhalt ist
+  // abgeleitet und wertlos; er wird schlicht nicht mehr angefasst.
   chatSummary: text("chat_summary"),
-  /** Bis zu welcher Nachricht (Zeitstempel) die Kurzfassung reicht. */
   chatSummaryUpto: timestamp("chat_summary_upto", { withTimezone: true }),
   chatSummaryAt: timestamp("chat_summary_at", { withTimezone: true }),
   /**

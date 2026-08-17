@@ -5,7 +5,6 @@ import { requireUser } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
-import { schneideVerlauf, verdichte, renderZusammenfassung } from "@/lib/chatSummary";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
 import { protokolliereNutzung } from "@/lib/usage";
@@ -13,12 +12,7 @@ import { chatAufruf, textAus } from "@/lib/llm/chatAufruf";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
-import {
-  COACH_USER_TURNS,
-  COACH_USER_TURNS_MAX,
-  sliceSteppedByUserTurns,
-  toAlternatingMessages,
-} from "@/lib/conversation";
+import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
   addMemoryEntry,
@@ -31,7 +25,6 @@ import {
   getRaces,
   recordCoachTurn,
   getLatestGarminSnapshot,
-  updateAthleteProfile,
 } from "@/lib/repo";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "@/lib/time";
@@ -158,40 +151,16 @@ export async function POST(req: Request) {
     content: m.content,
   }));
 
-  // ── Verdichtete Vorgeschichte ────────────────────────────────────────────
+  // ── KEINE VERDICHTUNG MEHR ───────────────────────────────────────────────
   //
-  // Diese Route importierte NICHTS aus lib/chatSummary — die Verdichtung lief
-  // ausschliesslich im Messenger-Zwilling. Im Web fiel alles, was aus dem
-  // Fenster rutschte, damit ersatzlos weg: derselbe Athlet, der ueber Telegram
-  // eine Kurzfassung seiner Vorgeschichte im Kontext hatte, bekam auf /coach
-  // gar keine. Genau das Symptom "der Coach verliert den Faden", nur eine
-  // Ebene tiefer als das Fenster, an dem schon einmal geschraubt wurde.
+  // Hier stand ein zweiter Modellaufruf, der den aus dem Fenster gefallenen
+  // Verlauf zu Stichpunkten paraphrasierte. Er ist ersatzlos weg, und das
+  // Fenster dafuer offen: der volle 4-Tage-Verlauf geht jetzt direkt mit
+  // (siehe begrenzeVerlauf in lib/conversation.ts fuer die Kostenrechnung).
   //
-  // Bewusst identisch zum Messenger (lib/chatbot.ts): am GESTUFTEN Schnitt
-  // festgemacht, nicht am token-basierten — sonst laeuft die Verdichtung bei
-  // fast jeder Nachricht (am 11.08. dreizehnmal bei vierzehn Nachrichten).
-  const verlauf = schneideVerlauf(
-    rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content, createdAt: m.createdAt })),
-  );
-  let zusammenfassung = profile.chatSummary ?? null;
-  // Stand der Kurzfassung — sie geht MIT Datum in den Kontext, damit das Modell
-  // sie als Rueckblick liest statt als Aussage ueber heute.
-  let zusammenfassungStand = profile.chatSummaryAt ?? null;
-  const brauchtNeueZusammenfassung =
-    verlauf.davor.length > 0 &&
-    (!profile.chatSummaryUpto || (verlauf.stufenSchnitt && verlauf.stufenSchnitt > profile.chatSummaryUpto));
-  if (brauchtNeueZusammenfassung && verlauf.schnittAb) {
-    const neu = await verdichte(user.sub, verlauf.davor, zusammenfassung);
-    if (neu) {
-      zusammenfassung = neu;
-      zusammenfassungStand = new Date();
-      await updateAthleteProfile(user.sub, {
-        chatSummary: neu,
-        chatSummaryUpto: verlauf.stufenSchnitt ?? verlauf.schnittAb,
-        chatSummaryAt: new Date(),
-      });
-    }
-  }
+  // Bewusst identisch zum Messenger-Zwilling lib/chatbot.ts — die beiden
+  // Kanaele sind schon einmal auseinandergelaufen, und der Athlet merkt es
+  // daran, dass der Coach ueber Telegram etwas weiss, was er im Web vergisst.
 
   // Bild-Anhänge gehen direkt (unpersistiert) in die aktuelle Nachricht, damit
   // der Coach sie in dieser Antwort "sieht" — frühere Nachrichten im Verlauf
@@ -265,19 +234,14 @@ export async function POST(req: Request) {
   // Gezählt wird der GESPRÄCHSFADEN, nicht die Zeilen im Verlauf: proaktive
   // Coach-Nachrichten (Post-Workout, Morgen-Briefing, Nährstoff-Check) landen
   // ebenfalls in coach_messages, ohne dass der Athlet etwas geschrieben hat.
-  // An einem trainingsreichen Tag konnten sie das Fenster fast allein füllen,
-  // sodass vom eigentlichen Gespräch kaum etwas übrig blieb. Deshalb wird auf
-  // die letzten Athleten-Nachrichten geschnitten und alles ab dort behalten.
-  // +1, weil der Verlauf die GERADE gesendete Nachricht bereits enthält: sie
-  // wurde oben gespeichert, bevor er geladen wurde. Der Messenger-Zwilling
-  // lädt vorher und braucht das +1 deshalb nicht — am Ende behalten beide
-  // gleich viele frühere Wortwechsel. Genau fünf war die Zahl, ab der sich der
-  // Athlet beschwert hat, der Coach verliere den Faden.
-  // Gestuft statt gleitend: ein Fenster, das bei jedem Turn den ältesten
-  // Wortwechsel wegschneidet, ändert seinen Anfang bei jeder Anfrage — der
-  // Cache-Breakpoint auf dem Verlauf wird dann nur noch geschrieben und nie
-  // gelesen. Siehe sliceSteppedByUserTurns.
-  const contextWindow = sliceSteppedByUserTurns(messages, COACH_USER_TURNS, COACH_USER_TURNS_MAX + 1);
+  //
+  // Es wird nicht mehr auf eine Zahl von Wortwechseln geschnitten: der volle
+  // Verlauf der Abfrage (4 Tage, hoechstens 80 Zeilen) geht mit, begrenzt nur
+  // noch durch das Zeichen-Netz in begrenzeVerlauf. Das frueher noetige "+1"
+  // gegenueber dem Messenger-Zwilling faellt damit weg — dass diese Route die
+  // gerade gesendete Nachricht schon enthaelt, spielt fuer eine Zeichengrenze
+  // keine Rolle mehr.
+  const contextWindow = begrenzeVerlauf(messages);
   // ERST kürzen, DANN normalisieren — nicht umgekehrt. Wird nach dem
   // Normalisieren geschnitten, kann das Fenster mitten in der Abfolge mit
   // einer assistant-Nachricht beginnen; die stünde dann direkt hinter dem
@@ -315,8 +279,7 @@ export async function POST(req: Request) {
             // der ganze Kontext bei jeder neuen Minute neu geschrieben.
             { type: "text" as const, text: `<jetzt>
 ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities)}
-${ernaehrungOut.text}
-${renderZusammenfassung(zusammenfassung, zusammenfassungStand)}</jetzt>` },
+${ernaehrungOut.text}</jetzt>` },
             ...imageAttachments.map((a) => ({
               type: "image" as const,
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },

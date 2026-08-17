@@ -13,7 +13,6 @@ import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { routeFuerAthlet } from "./llm/modellWahl";
-import { schneideVerlauf, verdichte, renderZusammenfassung } from "./chatSummary";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
 import { protokolliereNutzung } from "./usage";
 import { chatAufruf } from "./llm/chatAufruf";
@@ -21,17 +20,11 @@ import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
-import {
-  COACH_USER_TURNS,
-  COACH_USER_TURNS_MAX,
-  sliceSteppedByUserTurns,
-  toAlternatingMessages,
-} from "./conversation";
+import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import {
   addCoachMessage,
   getActivities,
   getAthleteProfile,
-  updateAthleteProfile,
   getCoachMessages,
   getHealthMetrics,
   getMealsForDay,
@@ -167,49 +160,21 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // ausführliche Begründung. Kern: proaktive Coach-Nachrichten und
   // unbeantwortete Athleten-Nachrichten erzeugen sonst mehrere Einträge
   // derselben Rolle hintereinander.
-  // ── HISTORY-MANAGEMENT ───────────────────────────────────────────────────
-  // Fenster (gestuft + hart auf ~2'000 Tokens gedeckelt) und die verdichtete
-  // Vorgeschichte. Verdichtet wird nur, wenn wirklich etwas aus dem Fenster
-  // gefallen ist — nicht bei jeder Nachricht.
-  const verlauf = schneideVerlauf(
-    rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content, createdAt: m.createdAt })),
-  );
-  let zusammenfassung = profile.chatSummary ?? null;
-  // Stand der Kurzfassung — sie geht MIT Datum in den Kontext, damit das Modell
-  // sie als Rueckblick liest statt als Aussage ueber heute.
-  let zusammenfassungStand = profile.chatSummaryAt ?? null;
-  // Am GESTUFTEN Schnitt festgemacht, nicht am token-basierten: der wandert
-  // bei praktisch jeder Nachricht ein Stueck weiter, und daran haengend lief
-  // die Verdichtung am 11.08. dreizehnmal bei vierzehn Athleten-Nachrichten.
-  // Der gestufte Schnitt springt nur, wenn wirklich ein Wortwechsel aus dem
-  // Fenster faellt — genau der Moment, in dem es etwas zu verdichten gibt.
-  // Verdichtet wird dann trotzdem ALLES, was nicht mehr sichtbar ist
-  // (verlauf.davor kommt weiterhin vom tatsaechlichen Fensterrand).
-  const brauchtNeu =
-    verlauf.davor.length > 0 &&
-    (!profile.chatSummaryUpto || (verlauf.stufenSchnitt && verlauf.stufenSchnitt > profile.chatSummaryUpto));
-  if (brauchtNeu && verlauf.schnittAb) {
-    const neu = await verdichte(userId, verlauf.davor, zusammenfassung);
-    if (neu) {
-      zusammenfassung = neu;
-      zusammenfassungStand = new Date();
-      await updateAthleteProfile(userId, {
-        chatSummary: neu,
-        // Denselben Massstab merken, an dem oben geprueft wird — sonst
-        // vergleicht die naechste Runde den gestuften Schnitt gegen einen
-        // token-basierten Stand und verdichtet doch wieder jedes Mal.
-        chatSummaryUpto: verlauf.stufenSchnitt ?? verlauf.schnittAb,
-        chatSummaryAt: new Date(),
-      });
-    }
-  }
-
+  //
+  // ── DER VERLAUF GEHT JETZT VOLLSTAENDIG MIT ──────────────────────────────
+  // Hier stand ein Fenster ueber sechs Athleten-Wortwechsel plus eine per
+  // Modellaufruf erzeugte Kurzfassung der aelteren Nachrichten. Beides ist weg:
+  // die Kurzfassung war eine Paraphrase (50:1 verdichtet, kein Auszug) und
+  // kostete einen ZWEITEN Aufruf mitten im Nachrichtenpfad — teils bei einem
+  // anderen Anbieter als die Antwort selbst. Auf DeepSeek kostet der volle
+  // 4-Tage-Verlauf rund 0.20 $ im Monat mehr; die Rechnung steht bei
+  // VERLAUF_MAX_ZEICHEN.
+  //
+  // Was aelter als vier Tage ist, traegt jetzt allein das Gedaechtnis
+  // (memory_entries) — die Kurzfassung war bis hierher die einzige Bruecke
+  // darueber hinaus.
   const normalized = toAlternatingMessages(
-    sliceSteppedByUserTurns(
-      rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-      COACH_USER_TURNS,
-      COACH_USER_TURNS_MAX,
-    ),
+    begrenzeVerlauf(rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))),
   );
   // Endet der Verlauf mit einer unbeantworteten Nachricht des Athleten, wird
   // sie der neuen vorangestellt statt verworfen — sonst stünden zwei
@@ -295,8 +260,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         // entwertet die minutengenaue Uhrzeit den gesamten Kontext-Cache.
         { type: "text" as const, text: `<jetzt>
 ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities)}
-${ernaehrungOut.text}
-${renderZusammenfassung(zusammenfassung, zusammenfassungStand)}</jetzt>` },
+${ernaehrungOut.text}</jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,
           source: { type: "base64" as const, media_type: img.mediaType, data: img.data },

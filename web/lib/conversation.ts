@@ -23,69 +23,62 @@
 
 export type StoredMessage = { role: "user" | "assistant"; content: string };
 
-// Schneidet den Verlauf auf die letzten N Athleten-Nachrichten (plus alles,
-// was danach kam) zu.
-//
-// Eine feste Zeilenzahl war hier das falsche Mass: proaktive Coach-Nachrichten
-// zählen mit, obwohl der Athlet gar nichts geschrieben hat. Nach einem Tag mit
-// Training, Morgen-Briefing und Nährstoff-Check bestand ein 12-Zeilen-Fenster
-// fast nur noch aus diesen Nachrichten — vom eigentlichen Gespräch war nichts
-// mehr übrig, und der Coach wirkte vergesslich.
-// Wie viele FRÜHERE Wortwechsel des Athleten im Kontext bleiben. Bewusst
-// zentral: der Wert stand vorher zweimal getrennt im Code (Konstante im
-// Web-Pfad, nacktes Literal im Messenger-Pfad), und die beiden Kanäle wären
-// beim nächsten Ändern auseinandergelaufen.
-export const COACH_USER_TURNS = 6;
-
-// Obergrenze des GESTUFTEN Fensters (siehe sliceByUserTurns).
-export const COACH_USER_TURNS_MAX = 12;
-
-export function sliceByUserTurns<T extends StoredMessage>(history: T[], userTurns: number): T[] {
-  let seen = 0;
-  for (let i = history.length - 1; i >= 0; i--) {
-    if (history[i].role !== "user") continue;
-    seen++;
-    if (seen >= userTurns) return history.slice(i);
-  }
-  return history;
-}
+/**
+ * Sicherheitsgrenze fuer den mitgeschickten Verlauf, in ZEICHEN.
+ *
+ * ── WARUM DAS FRUEHERE FENSTER WEG IST ─────────────────────────────────────
+ * Bis hierher lief der Verlauf durch ein Fenster von sechs Athleten-Wortwechseln
+ * (rund 2'000 Tokens), und was dabei herausfiel, wurde von einem ZWEITEN
+ * Modellaufruf zu ein paar Stichpunkten verdichtet. Gemessen am aktivsten Konto:
+ * ~10'400 Tokens Verlauf wurden auf ~1'700 Tokens Fenster plus ~176 Tokens
+ * Paraphrase eingedampft — ein Verhaeltnis von 50:1, und zwar als Paraphrase,
+ * nicht als Auszug: was das verdichtende Modell nicht hineinschrieb, war weg.
+ *
+ * Das war eine reine Kostenmassnahme aus der Zeit, als jeder Aufruf bei
+ * Anthropic lag. Nachgerechnet an den echten Rechnungszeilen:
+ *   voller 4-Tage-Verlauf statt Fenster+Verdichtung ≈ +8'700 Tokens
+ *     · DeepSeek Flash ueber DeepInfra ($0.08/Mio.) → +$0.0007 pro Nachricht
+ *     · bei 20 Nachrichten am Tag → rund 0.20 $ im Monat
+ *   derselbe Aufschlag auf Haiku 4.5 waere ~5 $, auf Sonnet 5 ~10 $ im Monat.
+ * Fuer 20 Rappen die Haelfte des Gespraechs wegzuwerfen, lohnt nicht.
+ *
+ * ── WAS DIESE GRENZE NOCH SOLL ─────────────────────────────────────────────
+ * Die eigentliche Begrenzung macht schon die Abfrage (getCoachMessages: 4 Tage,
+ * hoechstens 80 Zeilen); der beobachtete Maximalwert liegt bei 37'425 Zeichen.
+ * Diese Grenze ist das zweite Netz darunter — sie greift nur, wenn jemand
+ * aussergewoehnlich viel schreibt, und verhindert dann vor allem, dass ein
+ * RUECKFALL auf Claude (Fehler oder Frist, siehe lib/llm/chatAufruf.ts) mit
+ * einem riesigen Verlauf zum Anthropic-Preis abgerechnet wird.
+ *
+ * Geschnitten wird an einer Nachrichtengrenze, nie mitten im Text: ein halber
+ * Satz im Verlauf ist schlechter als eine Nachricht weniger.
+ */
+export const VERLAUF_MAX_ZEICHEN = 60_000;
 
 /**
- * Dasselbe Fenster, aber es RUTSCHT NICHT bei jedem Turn — es springt in Stufen.
+ * Die juengsten Nachrichten, bis die Zeichengrenze erreicht ist.
  *
- * WARUM: Prompt-Caching ist ein Byte-Prefix-Vergleich. Ein gleitendes Fenster
- * schneidet bei JEDEM Turn den aeltesten Wortwechsel weg, sobald es voll ist —
- * damit aendert sich die erste Nachricht im Kontext jedes Mal, und der
- * Breakpoint auf dem Verlauf kann zwischen zwei Anfragen NIE gelesen werden.
- * Er wird nur geschrieben (mit Aufschlag) und nie abgeholt.
- *
- * Gestuft heisst: es wird erst geschnitten, wenn das Fenster `max` ueberschreitet,
- * und dann gleich um `min` Wortwechsel. Zwischen zwei Schnitten ist der
- * Schnittpunkt konstant, der Prefix also byte-identisch — der Cache trifft.
- *
- * Beispiel mit min 6 / max 12:
- *   10 Wortwechsel -> alle 10 (kein Schnitt noetig)
- *   13 Wortwechsel -> die letzten 7   (6 verworfen)
- *   18 Wortwechsel -> die letzten 12  (6 verworfen, SELBER Schnittpunkt)
- *   19 Wortwechsel -> die letzten 7   (12 verworfen, neuer Schnittpunkt)
- * Der Schnittpunkt bewegt sich also nur jeden sechsten Turn statt jeden.
- *
- * Nebeneffekt, der in dieselbe Richtung zeigt: das Fenster ist nie KLEINER als
- * bisher (min statt fix 6) und meistens groesser. Die dokumentierte Beschwerde
- * lautete "der Coach verliert den Faden" — kuerzen waere der falsche Weg.
+ * NEBENEFFEKT, DER IN DIESELBE RICHTUNG ZEIGT: das ist fuer das Prompt-Caching
+ * sogar guenstiger als das alte Fenster. Ein Fenster ueber die letzten N
+ * Wortwechsel verschiebt seinen Anfang bei jedem Zug, der Prefix aendert sich
+ * also staendig. Hier wandert der Anfang erst, wenn eine Nachricht aus dem
+ * 4-Tage-Fenster der Abfrage faellt — dazwischen wird nur hinten angehaengt,
+ * und der Breakpoint auf der vorletzten Nachricht kann tatsaechlich treffen.
  */
-export function sliceSteppedByUserTurns<T extends StoredMessage>(
+export function begrenzeVerlauf<T extends StoredMessage>(
   history: T[],
-  min: number = COACH_USER_TURNS,
-  max: number = COACH_USER_TURNS_MAX,
+  maxZeichen: number = VERLAUF_MAX_ZEICHEN,
 ): T[] {
-  const gesamt = history.reduce((n, m) => n + (m.role === "user" ? 1 : 0), 0);
-  if (gesamt <= max) return history;
-
-  // Wie viele der aeltesten Wortwechsel fallen weg — immer ein Vielfaches von
-  // `min`, damit der Schnittpunkt zwischen den Stufen stehenbleibt.
-  const verworfen = Math.ceil((gesamt - max) / min) * min;
-  return sliceByUserTurns(history, gesamt - verworfen);
+  let summe = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    summe += history[i].content.length;
+    if (summe > maxZeichen) {
+      // Diese Nachricht passt nicht mehr — sie und alles davor faellt weg.
+      // i + 1 statt i: lieber eine Nachricht zu wenig als eine angeschnittene.
+      return history.slice(i + 1);
+    }
+  }
+  return history;
 }
 
 export function toAlternatingMessages(history: StoredMessage[]): StoredMessage[] {
