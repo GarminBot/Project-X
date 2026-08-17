@@ -5,12 +5,13 @@ import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, levelLabel, sportLabel } from "./framework";
 import { istMxEinheit, istVorbereitungstyp } from "./mx";
+import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import type { Streckenprofil } from "./gpx";
 import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
 import { slotLabel } from "@/db/schema";
-import { lagerLage, testLage, zyklusLage } from "./zyklus";
+import { istBlockwoche, lagerLage, testLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { renderSchlafDetail } from "./garminSleep";
@@ -1739,6 +1740,31 @@ export function buildAthleteContext(params: {
     }),
   );
 
+  // ── 4.1 / R-41 + R-43: Mehrsport-Koordination ────────────────────────────
+  //
+  // Leer bei einer Sportart — der Block kostet dann nichts. Die Befunde
+  // beziehen sich auf die naechsten sieben Tage: eine Regel ueber "eine
+  // fuehrende Disziplin pro ZYKLUS-WOCHE" laesst sich nur wochenweise pruefen.
+  const mehrsportBlock = (() => {
+    const disziplinen = disziplinenVon(profile.sport, profile.secondarySports);
+    const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
+    if (!mehrsport) return "";
+    const blockwoche = istBlockwoche(profile.memberSince, today, profile.level);
+    const regeln = mehrsportRegeln({ sport: profile.sport, level: profile.level, disziplinen, mehrsport, blockwoche });
+    const befunde = pruefeMehrsportWoche(
+      plan.filter((d) => d.date >= today).slice(0, 7).map((d) => ({
+        date: d.date,
+        title: d.title,
+        sessionTyp: d.sessionTyp,
+        watchSport: d.watchSport,
+      })),
+      { sport: profile.sport, level: profile.level, blockwoche, mehrsport, disziplinen },
+    );
+    return befunde.length > 0
+      ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`
+      : regeln;
+  })();
+
   const gateUebersicht =
     gateTage.length > 0
       ? [
@@ -1964,7 +1990,7 @@ ${
 
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
-${skelettBlock ? `\n${skelettBlock}\n` : ""}
+${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}
 ${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${

@@ -280,3 +280,39 @@ export function ctlZielpfad(
       : `Der Zielwert braeuchte ${proWoche} CTL-Punkte pro Woche. Ueber ${CTL_RAMP_MAX} steigt das Verletzungsrisiko deutlich — entweder das Ziel senken oder ehrlich sagen, dass die Zeit nicht reicht.`,
   };
 }
+
+// Woche 1 des 3:1-Modells ist die HIT-BLOCKWOCHE (bis 5 harte Einheiten,
+// siehe Abschnitt 1 des Referenzdokuments). Genau dort landete bisher JEDER
+// neu registrierte Athlet an seinem ersten Tag: `weeks = 0` -> Woche 1.
+//
+// Das ist trainingswissenschaftlich falsch herum. Ein Block setzt eine
+// bestehende aerobe Basis voraus; Abschnitt 11 (Return to Training) verlangt
+// nach jeder Pause ausdrücklich erst Volumen, dann Intensität — und ein
+// unbekannter neuer Athlet ist der Grenzfall davon. Praktisch bekam ein
+// Einsteiger als allerersten Plan Mo/Mi/Fr HIT plus zwei Krafttage
+// vorgeschlagen, bevor der Coach ihn überhaupt kannte.
+//
+// Deshalb beginnt die Rotation beim Offset der ERSTEN LIT-Woche: die drei
+// Grundlagenwochen kommen zuerst, der HIT-Block ab Woche 4 der Mitgliedschaft.
+// Betrifft nur den Formel-Fallback — sobald der Coach einen individuellen Plan
+// erstellt hat, gilt ohnehin dessen eigene Phase (resolveCurrentPhase).
+const FIRST_CYCLE_WEEK_OFFSET = 1; // 0 = HIT-Block, 1 = erste LIT-Woche
+
+export function derivedMesocycleWeek(memberSince: Date, today: string): 1 | 2 | 3 | 4 {
+  const start = new Date(memberSince);
+  const now = new Date(`${today}T12:00:00Z`);
+  const weeks = Math.floor((now.getTime() - start.getTime()) / (7 * 24 * 3600_000));
+  const safe = Number.isFinite(weeks) && weeks >= 0 ? weeks : 0;
+  return (((safe + FIRST_CYCLE_WEEK_OFFSET) % 4) + 1) as 1 | 2 | 3 | 4;
+}
+
+/**
+ * Traegt diese Woche den harten Block?
+ *
+ * Dieselbe Definition wie in lib/planner.ts (isBlockWeek) — dort war sie die
+ * einzige Quelle, und coach.ts konnte sie nicht lesen, ohne einen Import-Zyklus
+ * ueber plan.ts zu bauen. Jetzt steht sie einmal hier.
+ */
+export function istBlockwoche(memberSince: Date, heute: string, level: Level): boolean {
+  return level !== "einsteiger" && derivedMesocycleWeek(memberSince, heute) === 1;
+}

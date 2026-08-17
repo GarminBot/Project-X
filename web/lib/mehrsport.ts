@@ -1,0 +1,243 @@
+// Abschnitt 4.1 (Fassung v5): Mehrsport-Koordination — R-41 und R-43.
+//
+// ── DIE LUECKE, DIE DAS DOKUMENT BENENNT ────────────────────────────────────
+//
+// Die Sport-Cocktails in Abschnitt 4 definieren HIT und LIT PRO SPORTART
+// unabhaengig. Fuer einen Athleten mit einer Sportart reicht das. Fuer einen
+// Mehrsport-Athleten fehlte eine Koordinationsregel, die verhindert, dass
+// mehrere Disziplinen in derselben Woche unkoordiniert gleichzeitig auf HIT
+// stehen.
+//
+// WARUM DAS NICHT SCHON DURCH DIE MSK-GEWICHTUNG (16.4) ERLEDIGT IST — das
+// Dokument macht den Unterschied ausdruecklich: 16.4 behandelt die
+// MUSKULOSKELETTALE Last (Rad schont die Beine gegenueber Laufen). HIT-Reize
+// belasten zusaetzlich SYSTEMISCH (Nervensystem, Hormonhaushalt, Glykogen,
+// allgemeine Erholungskapazitaet), unabhaengig von der Muskelgruppe. "Rad in
+// Schwelle" ist muskuloskelettal schonender als "Laufen in Schwelle" — aber
+// systemisch genauso fordernd. Deshalb braucht es eine eigene Regel.
+//
+// ── WAS HIER GERECHNET WIRD UND WAS NICHT ───────────────────────────────────
+//
+// GERECHNET: wieviele harte Einheiten die Woche traegt, ueber wieviele
+// Disziplinen sie verteilt sind, und ob eine Disziplin komplett wegfaellt.
+// Alles drei ist aus dem Plan ablesbar.
+//
+// NICHT GERECHNET: welche Disziplin der LIMITER ist. Das Dokument bestimmt ihn
+// "im Vergleich zu Normwerten/Zieltempo" — solche Normtabellen hat dieses
+// Projekt nicht, und eine erfundene Einstufung waere schlechter als keine. Die
+// Regel steht deshalb im Prompt, und der Coach klaert den Limiter mit dem
+// Athleten. Was wir sehr wohl pruefen: die Leitplanke aus R-43, dass eine
+// starke Disziplin auf Erhaltungsdosis bleibt und nie ganz gestrichen wird.
+
+import { hartBudget } from "./skeleton";
+import type { Level, Sport } from "./framework";
+
+/** Session-Typen, die als "harte Einheit" im Sinne von R-41 zaehlen. */
+const HART: ReadonlySet<string> = new Set(["hit", "schwelle"]);
+
+/**
+ * Kraft zaehlt NICHT in dieses Kontingent.
+ *
+ * Woertlich: "Kraft-Sessions (Abschnitt 8) zaehlen dabei ueber ihre
+ * TSS-Naeherung (R-20) mit in die GESAMTLAST, nicht separat." Also in die
+ * Last (das tut activityLoad ueber den RPE-Pfad laengst), nicht in die
+ * Zaehlung der Qualitaets-Slots.
+ */
+const ZAEHLT_NICHT: ReadonlySet<string> = new Set(["kraft", "ruhe", "fix", "wettkampf"]);
+
+export type MehrsportTag = {
+  date: string;
+  title: string;
+  sessionTyp?: string | null;
+  /** running, cycling, swimming … aus dem Uhr-Plan. */
+  watchSport?: string | null;
+};
+
+export type MehrsportBefund = {
+  regel: "R-41" | "R-43";
+  stufe: "hinweis" | "warnung";
+  text: string;
+};
+
+/**
+ * Triathlon ist die ausdrueckliche AUSNAHME von "eine fuehrende Disziplin".
+ *
+ * Begruendung im Dokument: dort sind alle drei Disziplinen im Wettkampf
+ * gleichzeitig gefordert, "eine Disziplin fuehrt" waere zu starr. Stattdessen
+ * gilt ein woechentliches Gesamt-Kontingent — was ohnehin schon die Regel fuer
+ * alle ist, nur ohne die Ein-Disziplin-Schranke obendrauf.
+ */
+export function fuehrendeDisziplinPflicht(sport: Sport): boolean {
+  return sport !== "triathlon";
+}
+
+/**
+ * Sportart-Kennung (framework.ts) -> Disziplin-Kennung (wie im Uhr-Plan).
+ *
+ * Zwei Vokabulare, die es beide schon gibt: der Athlet waehlt "laufsport",
+ * die geplante Einheit traegt "running". Ohne diese Bruecke liesse sich
+ * "diese Disziplin ist ganz weggefallen" gar nicht pruefen — die Listen
+ * haetten nie einen gemeinsamen Wert.
+ *
+ * Triathlon steht bewusst NICHT drin: er IST drei Disziplinen, und der Athlet
+ * waehlt sie ueber die Zweitsportarten. Fuer Sportarten ohne eindeutige
+ * Ausdauer-Disziplin (hyrox, fitness, fussball, mx, ski) gibt es keinen
+ * sinnvollen Uhr-Wert — sie fallen aus der Erhaltungsdosis-Pruefung heraus,
+ * statt gegen einen geratenen Wert geprueft zu werden.
+ */
+const SPORT_ZU_DISZIPLIN: Record<string, string> = {
+  laufsport: "running",
+  radsport: "cycling",
+  mtb: "cycling",
+};
+
+export function disziplinFuerSport(sport: string): string | null {
+  return SPORT_ZU_DISZIPLIN[sport] ?? null;
+}
+
+/**
+ * Die Disziplinen, die der Athlet betreibt — soweit maschinell vergleichbar.
+ *
+ * Triathlon ist ausdruecklich drei Disziplinen, auch ohne Zweitsportarten.
+ */
+export function disziplinenVon(sport: Sport, secondary: string[]): string[] {
+  if (sport === "triathlon") return ["running", "cycling", "swimming"];
+  return [...new Set([sport, ...secondary].map(disziplinFuerSport).filter((d): d is string => d !== null))];
+}
+
+/**
+ * Ist er ueberhaupt Mehrsport-Athlet?
+ *
+ * BEWUSST GETRENNT von disziplinenVon: die Koordinationsregel (Kontingent,
+ * eine fuehrende Disziplin) gilt fuer JEDEN Mehrsport-Fall — auch fuer
+ * "Fussball + Kraft", wo keine der beiden eine Uhr-Disziplin ist, die sich mit
+ * dem Plan abgleichen liesse. Nur die Erhaltungsdosis-Pruefung braucht die
+ * Abbildung; das Kontingent nicht.
+ */
+export function istMehrsport(sport: Sport, secondary: string[]): boolean {
+  return sport === "triathlon" || secondary.length > 0;
+}
+
+/**
+ * Wieviele harte Einheiten die Woche traegt — ueber ALLE Disziplinen.
+ *
+ * Basis ist hartBudget aus lib/skeleton.ts (Blockwoche 3, sonst 1) — dieselbe
+ * Zahl, die schon die Einzelsportart-Planung begrenzt. R-41 erfindet keinen
+ * neuen Wert, es sagt nur, dass diese Zahl fuer die SUMME gilt statt pro
+ * Sportart.
+ *
+ * Einsteiger sind gesondert gedeckelt: R-03 nimmt ihnen den Block-Zyklus ganz
+ * ("lineare Progression, max. +10 %/Woche"). Zwei harte Einheiten in einer
+ * Woche waeren dort auch dann zuviel, wenn der Zyklus formal eine Blockwoche
+ * anzeigt.
+ */
+export function kontingent(level: Level, blockwoche: boolean): number {
+  if (level === "einsteiger") return 1;
+  return hartBudget(blockwoche);
+}
+
+/** Die Disziplin einer geplanten Einheit, so grob wie noetig. */
+function disziplin(tag: MehrsportTag): string {
+  const s = (tag.watchSport ?? "").toLowerCase();
+  if (s) return s;
+  const t = tag.title.toLowerCase();
+  if (/rad|bike|cycl|velo|mtb/.test(t)) return "cycling";
+  if (/schwimm|swim/.test(t)) return "swimming";
+  if (/lauf|run|jog/.test(t)) return "running";
+  return "unbekannt";
+}
+
+/**
+ * Eine Woche gegen R-41 und die R-43-Leitplanke pruefen.
+ *
+ * `disziplinen` ist die Liste, die der Athlet tatsaechlich betreibt
+ * (Hauptsportart + Zweitsportarten). Ohne sie laesst sich "eine Disziplin ist
+ * ganz weggefallen" nicht von "die gibt es bei ihm gar nicht" unterscheiden.
+ */
+export function pruefeMehrsportWoche(
+  tage: MehrsportTag[],
+  a: { sport: Sport; level: Level; blockwoche: boolean; mehrsport: boolean; disziplinen: string[] },
+): MehrsportBefund[] {
+  const befunde: MehrsportBefund[] = [];
+  // Ein Athlet mit EINER Sportart braucht keine Koordination.
+  if (!a.mehrsport) return befunde;
+
+  const harte = tage.filter((t) => HART.has(t.sessionTyp ?? "") && !ZAEHLT_NICHT.has(t.sessionTyp ?? ""));
+  const budget = kontingent(a.level, a.blockwoche);
+
+  // ── R-41, Teil 1: das Gesamt-Kontingent ueber ALLE Disziplinen ────────────
+  if (harte.length > budget) {
+    befunde.push({
+      regel: "R-41",
+      stufe: "warnung",
+      text: `${harte.length} harte Einheiten in dieser Woche ueber alle Disziplinen — die Zyklus-Woche traegt ${budget}. Das Kontingent gilt fuer die SUMME, nicht pro Sportart.`,
+    });
+  }
+
+  // ── R-41, Teil 2: nur EINE fuehrende Disziplin (ausser Triathlon) ─────────
+  if (fuehrendeDisziplinPflicht(a.sport)) {
+    const mitHart = [...new Set(harte.map(disziplin))].filter((d) => d !== "unbekannt");
+    if (mitHart.length > 1) {
+      befunde.push({
+        regel: "R-41",
+        stufe: "warnung",
+        text: `Harte Einheiten in ${mitHart.length} Disziplinen gleichzeitig (${mitHart.join(", ")}). Pro Zyklus-Woche traegt nur EINE Disziplin den Reiz, die anderen bleiben auf LIT/Erhaltung — HIT belastet systemisch, unabhaengig von der Muskelgruppe.`,
+      });
+    }
+  }
+
+  // ── R-43-Leitplanke: keine Disziplin faellt ganz weg ──────────────────────
+  //
+  // "Starke Disziplinen werden nicht vernachlaessigt, sondern auf
+  // Erhaltungsdosis gehalten (mind. 1 Session/Woche, nie komplett gestrichen)
+  // — sonst baut die Staerke ab, waehrend der Limiter aufgebaut wird, was den
+  // Nettoeffekt zunichtemacht."
+  const vorhanden = new Set(tage.filter((t) => !ZAEHLT_NICHT.has(t.sessionTyp ?? "")).map(disziplin));
+  const fehlend = a.disziplinen.filter((d) => !vorhanden.has(d));
+  if (fehlend.length > 0 && vorhanden.size > 0) {
+    befunde.push({
+      regel: "R-43",
+      stufe: "hinweis",
+      text: `Keine Einheit fuer ${fehlend.join(", ")} in dieser Woche. Erhaltungsdosis ist mind. 1x/Woche — eine Disziplin ganz zu streichen baut die Staerke ab, waehrend der Limiter aufgebaut wird.`,
+    });
+  }
+
+  return befunde;
+}
+
+/**
+ * Der Regelblock fuer den Planungs-Prompt. Leer bei einer Sportart.
+ *
+ * Bewusst KEIN Limiter-Vorschlag: den kann diese Datei nicht berechnen (siehe
+ * Kopfkommentar). Was sie liefert, ist die Regel und die Frage — die Antwort
+ * kommt aus dem Gespraech.
+ */
+export function mehrsportRegeln(a: {
+  sport: Sport;
+  level: Level;
+  disziplinen: string[];
+  mehrsport: boolean;
+  blockwoche: boolean;
+}): string {
+  if (!a.mehrsport) return "";
+  const budget = kontingent(a.level, a.blockwoche);
+  const zeilen = [
+    `## Mehrsport (Abschnitt 4.1)`,
+    ...(a.disziplinen.length > 0 ? [`Disziplinen: ${a.disziplinen.join(", ")}.`] : []),
+    `Kontingent harte Einheiten: ${budget} in dieser Woche — ueber ALLE Disziplinen zusammen, nicht pro Sportart (R-41). Krafteinheiten zaehlen nicht mit hinein; ihre Last steckt bereits in der Gesamtlast.`,
+  ];
+  if (fuehrendeDisziplinPflicht(a.sport)) {
+    zeilen.push(
+      `Nur EINE Disziplin traegt den harten Reiz dieser Woche, die anderen bleiben auf LIT/Erhaltung. Grund: ein HIT-Reiz belastet systemisch (Nervensystem, Hormone, Glykogen), unabhaengig davon, welche Muskeln arbeiten — "Rad-Schwelle" ist muskuloskelettal schonender als "Lauf-Schwelle", systemisch aber genauso fordernd.`,
+    );
+  } else {
+    zeilen.push(
+      `Triathlon ist die Ausnahme von "eine fuehrende Disziplin" — verteil das Kontingent ueber die drei Disziplinen, aber ueberschreite es nicht.`,
+    );
+  }
+  zeilen.push(
+    `Verteilung nach LIMITER (R-43): die schwaechste Disziplin bekommt den groesseren Anteil der Qualitaets-Slots, nicht die ohnehin starke. Welche das ist, weisst du aus den Testergebnissen und den realen Trainingsdaten — steht dort nichts Eindeutiges, frag den Athleten, statt gleichmaessig zu verteilen.`,
+    `Jede Disziplin behaelt mind. 1 Einheit pro Woche (Erhaltungsdosis). Keine wird ganz gestrichen, auch die starke nicht.`,
+  );
+  return zeilen.join("\n");
+}

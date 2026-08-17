@@ -11,6 +11,7 @@ import { after } from "next/server";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
 import { istSessionTyp, sessionTypAusText } from "./gating";
+import { derivedMesocycleWeek } from "./zyklus";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { leseBudget } from "./budget";
@@ -170,30 +171,6 @@ export function currentCycleWeek(profile: Pick<AthleteProfile, "memberSince">, t
   return derivedMesocycleWeek(profile.memberSince, today);
 }
 
-// Woche 1 des 3:1-Modells ist die HIT-BLOCKWOCHE (bis 5 harte Einheiten,
-// siehe Abschnitt 1 des Referenzdokuments). Genau dort landete bisher JEDER
-// neu registrierte Athlet an seinem ersten Tag: `weeks = 0` -> Woche 1.
-//
-// Das ist trainingswissenschaftlich falsch herum. Ein Block setzt eine
-// bestehende aerobe Basis voraus; Abschnitt 11 (Return to Training) verlangt
-// nach jeder Pause ausdrücklich erst Volumen, dann Intensität — und ein
-// unbekannter neuer Athlet ist der Grenzfall davon. Praktisch bekam ein
-// Einsteiger als allerersten Plan Mo/Mi/Fr HIT plus zwei Krafttage
-// vorgeschlagen, bevor der Coach ihn überhaupt kannte.
-//
-// Deshalb beginnt die Rotation beim Offset der ERSTEN LIT-Woche: die drei
-// Grundlagenwochen kommen zuerst, der HIT-Block ab Woche 4 der Mitgliedschaft.
-// Betrifft nur den Formel-Fallback — sobald der Coach einen individuellen Plan
-// erstellt hat, gilt ohnehin dessen eigene Phase (resolveCurrentPhase).
-const FIRST_CYCLE_WEEK_OFFSET = 1; // 0 = HIT-Block, 1 = erste LIT-Woche
-
-function derivedMesocycleWeek(memberSince: Date, today: string): MesocycleWeek {
-  const start = new Date(memberSince);
-  const now = new Date(`${today}T12:00:00Z`);
-  const weeks = Math.floor((now.getTime() - start.getTime()) / (7 * 24 * 3600_000));
-  const safe = Number.isFinite(weeks) && weeks >= 0 ? weeks : 0;
-  return (((safe + FIRST_CYCLE_WEEK_OFFSET) % 4) + 1) as MesocycleWeek;
-}
 
 // Die aktuelle Phase kommt vom Coach selbst (aus der letzten erfolgreichen
 // Plan-Regenerierung, siehe generatePlanFromKnowledge), NICHT mehr aus der
