@@ -14,11 +14,11 @@
 // Plan noch aussteht. Der Tageswert wird neu berechnet, sobald sich das
 // Training des Tages ändert (Fingerabdruck `trainingKey`).
 
-import Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
+import { strukturierterAufruf } from "./llm/strukturiert";
 import { getExtendedPlan } from "./plan";
 import { einheitenAmTag, einheitenText } from "./planner";
 import {
@@ -393,32 +393,33 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
       describeTrainingToday(userId),
       tdeeFuerHeute(userId),
     ]);
-    const client = new Anthropic();
     // Guenstiges Modell mit Netz: Naehrwertziele sind schema-gebunden und die
     // Zahlen sind maschinell auf Plausibilitaet pruefbar. Faellt die Pruefung
     // durch, laeuft derselbe Aufruf mit dem starken Modell — der Athlet sieht
     // also nie schlechtere Werte, nur seltener teurere.
     const response = await mitSparModell(
       (model) =>
-        client.messages.create({
+        strukturierterAufruf({
+          userId,
+          label: "ernaehrungsziele",
           model,
           // Schema-gebundene Ausgabe: abgeschnitten heisst unparsbar, nicht
           // "etwas kuerzer". Der Sonnet-Rueckfall in mitSparModell denkt
           // ausserdem adaptiv, und Denk-Tokens zaehlen gegen dasselbe Budget.
-          max_tokens: 3000,
+          maxTokens: 3000,
           system: SYSTEM,
-          output_config: { format: { type: "json_schema", schema: TARGETS_SCHEMA } },
-          messages: [
+          schema: TARGETS_SCHEMA,
+          inhalt: [
             {
-              role: "user",
-              content:
+              art: "text",
+              text:
                 `<athlete_context>\n${context}\n</athlete_context>\n\n<heute>\n${training.text}\n</heute>\n\n` +
                 `${bedarfBlock(tdee)}\n\nLeite den Basisbedarf (ruhiger Tag) und den Bedarf für heute ab.`,
             },
           ],
         }),
       (r) => {
-        const t = r.content.find((b) => b.type === "text")?.text;
+        const t = r.text;
         if (!t) return false;
         try {
           const p = JSON.parse(t) as { base?: NutritionWerte; today?: NutritionWerte };
@@ -429,7 +430,7 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
       },
       `deriveNutritionTargets(${userId})`,
     );
-    const text = response.content.find((b) => b.type === "text")?.text ?? "";
+    const text = response.text;
     if (!text) return null;
     const parsed = JSON.parse(text) as {
       base: { calories: number; carbs: number; protein: number; fat: number; rationale: string };
@@ -477,19 +478,20 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
     // spart das drei Datenbankabfragen, die niemand liest.
     const tdee = await tdeeFuerHeute(userId);
 
-    const client = new Anthropic();
     const response = await mitSparModell(
       (model) =>
-        client.messages.create({
+        strukturierterAufruf({
+          userId,
+          label: "ernaehrungsziele",
           model,
           // siehe oben — schema-gebunden, Sonnet-Rueckfall denkt mit.
-          max_tokens: 3000,
+          maxTokens: 3000,
           system: SYSTEM,
-          output_config: { format: { type: "json_schema", schema: DAY_ONLY_SCHEMA } },
-          messages: [
+          schema: DAY_ONLY_SCHEMA,
+          inhalt: [
             {
-              role: "user",
-              content:
+              art: "text",
+              text:
                 `<athlete_context>\n${context}\n</athlete_context>\n\n<heute>\n${training.text}\n</heute>\n\n` +
                 `${bedarfBlock(tdee)}\n\n` +
                 `Basisbedarf an einem ruhigen Tag: ${base.calories} kcal, ${base.carbs} g Kohlenhydrate, ${base.protein} g Protein, ${base.fat} g Fett.\n` +
@@ -498,7 +500,7 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
           ],
         }),
       (r) => {
-        const t = r.content.find((b) => b.type === "text")?.text;
+        const t = r.text;
         if (!t) return false;
         try {
           return sindNaehrwerteplausibel(JSON.parse(t) as NutritionWerte);
@@ -508,7 +510,7 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
       },
       `refreshDailyNutritionTarget(${userId})`,
     );
-    const text = response.content.find((b) => b.type === "text")?.text ?? "";
+    const text = response.text;
     if (!text) return null;
     const parsed = JSON.parse(text) as { calories: number; carbs: number; protein: number; fat: number; rationale: string };
     const geprueft = angleichen(parsed, tdee);

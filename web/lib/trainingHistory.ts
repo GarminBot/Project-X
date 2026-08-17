@@ -13,40 +13,44 @@
 // Limit) darf nicht den ganzen Upload-Vorgang abbrechen und andere, bereits
 // erfolgreich verarbeitete Angaben mitreissen (siehe lib/actions.ts).
 
-import Anthropic from "@anthropic-ai/sdk";
+// Das Modell kommt aus der Registry statt als Literal — hier bewusst weiterhin
+// das starke: die Auswertung laeuft EINMAL pro Dokument, und was hier verloren
+// geht, merkt niemand (es fehlt einfach der Rest). Eine eigene Aufgabe im
+// Routing bekommt dieser Pfad in Phase 3, wenn die task_type-Liste steht.
+import { SONNET } from "./llm/modelle";
+import { strukturierterAufruf } from "./llm/strukturiert";
 
 export type PdfExtractionResult = { ok: true; summary: string } | { ok: false; error: string };
 
-export async function extractTrainingHistoryFromPdf(base64Pdf: string): Promise<PdfExtractionResult> {
+export async function extractTrainingHistoryFromPdf(
+  base64Pdf: string,
+  /** Nur fuer die Kostenzeile. Ohne ihn laeuft der Aufruf wie bisher, nur ohne Protokoll. */
+  userId?: string,
+): Promise<PdfExtractionResult> {
   if (!process.env.ANTHROPIC_API_KEY) {
     return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
   }
 
   try {
-    const client = new Anthropic();
-    const response = await client.messages.create({
-      model: "claude-sonnet-5",
+    const response = await strukturierterAufruf({
+      userId,
+      label: "pdf-auswertung",
+      model: SONNET,
       // 16000 statt 8192: der Prompt fordert ausdruecklich Vollstaendigkeit
       // statt Zusammenfassung (auf Nutzerwunsch, kein Zeichenlimit), und auf
       // Sonnet 5 zaehlen die Denk-Tokens gegen dasselbe Budget. Ein
       // abgeschnittenes Dokument faellt niemandem auf — es fehlt einfach der
       // Rest. Sonnet erlaubt bis 128k; abgerechnet wird nur das Erzeugte.
-      max_tokens: 16000,
+      maxTokens: 16000,
       system:
         "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch, eine Übergabe von einem früheren Coach). Gib die für einen Trainingscoach relevanten Inhalte so VOLLSTÄNDIG und KONKRET wie möglich auf Deutsch wieder — Trainingsstruktur/-methodik, wiederkehrende feste Termine (z.B. Vereinstraining an bestimmten Wochentagen), Umfänge/Intensitäten je Phase, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen, Ziele, Zeitrahmen. Kürze NICHT künstlich zusammen, um Platz zu sparen — Vollständigkeit hat Vorrang vor Kürze, dieser Text ist das dauerhafte Gedächtnis des Coaches über den Athleten. Gliedere strukturiert (Abschnitte/Stichpunkte). Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus.",
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "document", source: { type: "base64", media_type: "application/pdf", data: base64Pdf } },
-            { type: "text", text: "Gib den Inhalt dieses Dokuments vollständig und strukturiert für den Trainingscoach wieder." },
-          ],
-        },
+      inhalt: [
+        { art: "dokument", mediaType: "application/pdf", base64: base64Pdf },
+        { art: "text", text: "Gib den Inhalt dieses Dokuments vollständig und strukturiert für den Trainingscoach wieder." },
       ],
     });
 
-    const block = response.content.find((b) => b.type === "text");
-    const summary = block && block.type === "text" ? block.text.trim() : "";
+    const summary = response.text.trim();
     return summary ? { ok: true, summary } : { ok: false, error: "Keine lesbare Antwort erhalten." };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler beim Lesen des PDFs." };

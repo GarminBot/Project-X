@@ -13,8 +13,9 @@
 import type { GarminSnapshot } from "./garminMetrics";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { leseBudget } from "./budget";
-import Anthropic from "@anthropic-ai/sdk";
-import { buildAthleteContext, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
+import { buildAthleteContext, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
+import { strukturierterAufruf } from "./llm/strukturiert";
+import { leseVerbrauch } from "./pricing";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { nutritionSections } from "./frameworkDoc";
 import { getActivePlan } from "./plan";
@@ -101,7 +102,6 @@ export async function analyzeMealPhoto(
   const mealRange = todayRangeZurich();
   const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
 
-  const client = new Anthropic();
   const scaleHint = opts.calibrationCm
     ? ` Auf dem Foto ist zur Grössenabschätzung der Zeigefinger des Athleten zu sehen (${opts.calibrationCm} cm lang, von der Spitze bis zum untersten Fingerknick) — nutze das als Referenzmass für die Portionsgrössen.`
     : "";
@@ -127,9 +127,11 @@ export async function analyzeMealPhoto(
   // sein Foto gar nichts. Lieber der bisherige, erprobte Wert.
   const maxTokens = Math.max(routing.maxTokens, 3000);
 
-  const response = await client.messages.create({
+  const response = await strukturierterAufruf({
+    userId,
+    label: "meal",
     model: routing.model,
-    max_tokens: maxTokens,
+    maxTokens,
     thinking: routing.thinking,
     // Als Array statt Plain-String, damit dieser (über alle Nutzer und
     // Foto-Uploads hinweg identische) System-Prompt cachebar ist — die
@@ -154,18 +156,13 @@ export async function analyzeMealPhoto(
         cache_control: { type: "ephemeral" },
       },
     ],
-    output_config: { format: { type: "json_schema", schema: MEAL_SCHEMA } },
-    messages: [
+    schema: MEAL_SCHEMA,
+    inhalt: [
+      { art: "bild", mediaType, base64: image },
       {
-        role: "user",
-        content: [
-          { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
-          {
-            type: "text",
-            text:
-              `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday })}\n</athlete_context>`,
-          },
-        ],
+        art: "text",
+        text:
+          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday })}\n</athlete_context>`,
       },
     ],
   });
@@ -174,13 +171,13 @@ export async function analyzeMealPhoto(
   // ist bezahlt, sobald die Antwort da ist. Fehlte das (bis hierher der Fall),
   // tauchte die Foto-Analyse in der Kostenuebersicht auf /admin gar nicht auf
   // und das Monatsbudget lag in Wahrheit hoeher als angezeigt.
-  merkeTokens(userId, "meal", response.usage, routing.model);
+  merkeTokenSpur(userId, "meal", leseVerbrauch(response.usage));
 
-  if (response.stop_reason === "refusal") {
+  if (response.stopReason === "refusal") {
     throw new Error("Die Analyse wurde abgelehnt.");
   }
 
-  const text = response.content.find((b) => b.type === "text")?.text ?? "{}";
+  const text = response.text || "{}";
   const roh = JSON.parse(text) as MealAnalysis & { zutaten?: Zutat[] };
 
   // Nährwerte aus der Datenbank rechnen statt schätzen lassen. Scheitert das

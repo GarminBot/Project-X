@@ -24,9 +24,9 @@
 // riskiert, die schon einmal gemeldet wurde ("es sollte genauer sein" — aus
 // einer mehrschrittigen Einheit wurde ein einziger Block über die Gesamtdauer).
 
-import Anthropic from "@anthropic-ai/sdk";
 import type { WatchPlan, WatchSport, WatchStep } from "@/db/schema";
 import { mitSparModell } from "./coach";
+import { strukturierterAufruf } from "./llm/strukturiert";
 import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
@@ -112,11 +112,14 @@ async function generateWatchStepsMitModell(
   const deadline = setTimeout(() => controller.abort(), DEADLINE_MS);
 
   try {
-    const client = new Anthropic();
-    const stream = client.messages.stream(
-      {
+    const response = await strukturierterAufruf({
+        // Streaming wie bisher — bei knappem max_tokens harmlos, und es haelt
+        // diesen Pfad byte-gleich zu vorher.
+        stream: true,
+        signal: controller.signal,
+        label: "uhr-schritte",
         model,
-        max_tokens: MAX_TOKENS,
+        maxTokens: MAX_TOKENS,
         // Ohne dieses Feld denkt Sonnet 5 adaptiv — und Denk-Tokens zaehlen
         // gegen max_tokens. Bei den hier knappen 2000 Tokens haette das die
         // Schrittfolge abschneiden koennen (stop_reason "max_tokens", danach
@@ -135,11 +138,11 @@ async function generateWatchStepsMitModell(
             cache_control: { type: "ephemeral" },
           },
         ],
-        output_config: { format: { type: "json_schema", schema: STEPS_SCHEMA } },
-        messages: [
+        schema: STEPS_SCHEMA,
+        inhalt: [
           {
-            role: "user",
-            content:
+            art: "text",
+            text:
               `Trainingsart auf der Uhr: ${params.sport}\n` +
               `Titel: ${params.title}\n` +
               `Beschreibung: ${params.detail}\n\n` +
@@ -147,14 +150,10 @@ async function generateWatchStepsMitModell(
               "Erzeuge die Schrittfolge.",
           },
         ],
-      },
-      { signal: controller.signal },
-    );
-    const response = await stream.finalMessage();
+    });
 
-    const block = response.content.find((b) => b.type === "text");
-    const raw = block && block.type === "text" ? block.text : "";
-    if (!raw) return { ok: false, error: `Leere Antwort (stop_reason=${response.stop_reason}).` };
+    const raw = response.text;
+    if (!raw) return { ok: false, error: `Leere Antwort (stop_reason=${response.stopReason}).` };
 
     const parsed = JSON.parse(raw) as { steps?: WatchStep[] };
     const steps = parsed.steps ?? [];

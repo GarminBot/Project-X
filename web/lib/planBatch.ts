@@ -17,7 +17,8 @@
 //   5. Ist er nach BATCH_GEDULD_MS nicht fertig, faellt der Job auf einen
 //      normalen (teureren, aber sofortigen) Aufruf zurueck.
 
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import { starteBatch, batchFertig, leseBatchErgebnisse } from "./llm/batch";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles } from "@/db/schema";
@@ -77,21 +78,18 @@ export async function startePlanBatch(
   if (!r.batch) return null;
 
   try {
-    const client = new Anthropic();
-    const batch = await client.messages.batches.create({
-      requests: [
-        {
-          custom_id: CUSTOM_ID,
-          // Derselbe Request wie beim Direktaufruf — inklusive Prompt-Caching.
-          // Caching wirkt auch im Batch, und das Referenzdokument ist mit
-          // Abstand der groesste Block darin.
-          params: bauePlanRequest(athleteContext, todayIso, r.model),
-        },
-      ],
-    });
-    await merkeZustand(userId, { batchId: batch.id, gestartetUm: Date.now(), todayIso });
-    console.log(`Plan-Batch ${batch.id} fuer User ${userId} angelegt (${r.model}).`);
-    return batch.id;
+    const batchId = await starteBatch([
+      {
+        customId: CUSTOM_ID,
+        // Derselbe Request wie beim Direktaufruf — inklusive Prompt-Caching.
+        // Caching wirkt auch im Batch, und das Referenzdokument ist mit
+        // Abstand der groesste Block darin.
+        params: bauePlanRequest(athleteContext, todayIso, r.model),
+      },
+    ]);
+    await merkeZustand(userId, { batchId, gestartetUm: Date.now(), todayIso });
+    console.log(`Plan-Batch ${batchId} fuer User ${userId} angelegt (${r.model}).`);
+    return batchId;
   } catch (err) {
     console.error("Plan-Batch konnte nicht angelegt werden:", err);
     return null;
@@ -114,17 +112,16 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
   const z = profil ? leseZustand(profil) : null;
   if (!z) return { status: "kein-batch" };
 
-  const client = new Anthropic();
-  let batch;
+  let fertig: boolean;
   try {
-    batch = await client.messages.batches.retrieve(z.batchId);
+    fertig = await batchFertig(z.batchId);
   } catch (err) {
     console.error(`Plan-Batch ${z.batchId} nicht abrufbar:`, err);
     await merkeZustand(userId, null);
     return { status: "zu-langsam", todayIso: z.todayIso };
   }
 
-  if (batch.processing_status !== "ended") {
+  if (!fertig) {
     if (Date.now() - z.gestartetUm > BATCH_GEDULD_MS) {
       // Geduld am Ende: der Job laeuft weiter (Abbrechen waere ein zweiter
       // API-Aufruf ohne Nutzen), aber wir warten nicht laenger auf ihn.
@@ -136,17 +133,17 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
 
   await merkeZustand(userId, null);
   try {
-    for await (const eintrag of await client.messages.batches.results(z.batchId)) {
+    for (const eintrag of await leseBatchErgebnisse(z.batchId)) {
       // Ergebnisse kommen in BELIEBIGER Reihenfolge — deshalb ueber die
       // custom_id zuordnen und nie ueber die Position.
-      if (eintrag.custom_id !== CUSTOM_ID) continue;
-      if (eintrag.result.type !== "succeeded") {
+      if (eintrag.customId !== CUSTOM_ID) continue;
+      if (!eintrag.ok) {
         return {
           status: "fertig",
-          ergebnis: { ok: false, error: `Batch-Ergebnis: ${eintrag.result.type}` },
+          ergebnis: { ok: false, error: `Batch-Ergebnis: ${eintrag.grund}` },
         };
       }
-      const msg = eintrag.result.message;
+      const msg = eintrag.message;
       await protokolliereNutzung({
         userId,
         model: msg.model,

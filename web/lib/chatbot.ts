@@ -4,7 +4,7 @@
 // siehe tryLinkCode unten und /verbindungen).
 
 import type { GarminSnapshot } from "./garminMetrics";
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";

@@ -57,6 +57,7 @@ import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { dispatchCoachTool, withClosingRequest } from "./coachTools";
+import { chatAufruf } from "./llm/chatAufruf";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
@@ -794,19 +795,19 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
     console.warn(`Post-Workout für ${userId} übersprungen: ${entscheid.nachricht}`);
     return;
   }
-  // OHNE fremdErlaubt: dieser Pfad ruft das Anthropic-SDK direkt (mit einer
-  // Werkzeug-Runde). Ein OpenRouter-Modell waere hier ein 404 — in einem
-  // Hintergrund-Job, wo ihn niemand sieht.
+  // OHNE fremdErlaubt — und das ist seit der Umstellung auf chatAufruf eine
+  // ENTSCHEIDUNG, keine technische Grenze mehr: der Aufruf laeuft jetzt ueber
+  // dieselbe Schicht wie der Chat und koennte ein OpenRouter-Modell
+  // ausfuehren. Ob er das SOLL, ist eine Frage der Modellwahl, nicht des
+  // Aufraeumens — deshalb bleibt es hier vorerst beim starken Modell.
   const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget);
 
   const [
     { buildAthleteContext, coachSystemBlocks },
-    { default: Anthropic },
     repo,
     { getWeather, weatherToText },
   ] = await Promise.all([
     import("./coach"),
-    import("@anthropic-ai/sdk"),
     import("./repo"),
     import("./weather"),
     // Telegram/WhatsApp werden hier NICHT mehr geladen — die Zustellung läuft
@@ -830,7 +831,6 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
   const weather = weatherToText(await getWeather(profile.city));
-  const client = new Anthropic();
 
   // Garmin lädt oft automatisch zu Strava hoch — dieselbe reale Einheit
   // landet dann als ZWEI Zeilen in activities (unterschiedliche Quelle).
@@ -1039,10 +1039,10 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
 
       // Höchstens eine Werkzeug-Runde: reicht für "Plan anpassen und darüber
       // schreiben" und hält einen Hintergrund-Job zuverlässig kurz.
-      let response = await client.messages.create({
+      let response = await chatAufruf({
         model: routing.model,
         thinking: routing.thinking,
-        max_tokens: COACH_PROACTIVE_MAX_TOKENS + 1500,
+        maxTokens: COACH_PROACTIVE_MAX_TOKENS + 1500,
         system,
         tools: [PLAN_EDIT_TOOL],
         messages,
@@ -1051,7 +1051,7 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
       // er laeuft in einer Schleife ueber alle unkommentierten Aktivitaeten,
       // derselbe Athletenkontext kommt also mehrfach in derselben Minute vor.
       // Genau hier muss cache_read > 0 stehen — sonst waere die Annahme falsch.
-      merkeTokens(userId, "post-workout", response.usage, routing.model);
+      merkeTokens(userId, "post-workout", response.usage, response.model);
 
       const toolUses = response.content.filter((b): b is AnthropicTypes.ToolUseBlock => b.type === "tool_use");
       if (toolUses.length > 0) {
@@ -1063,14 +1063,14 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
           { role: "assistant", content: response.content.filter((b) => b.type !== "text" || b.text.trim().length > 0) },
           { role: "user", content: results },
         );
-        response = await client.messages.create({
+        response = await chatAufruf({
           model: routing.model,
           thinking: routing.thinking,
-          max_tokens: COACH_PROACTIVE_MAX_TOKENS,
+          maxTokens: COACH_PROACTIVE_MAX_TOKENS,
           system,
           messages: withClosingRequest(messages),
         });
-        merkeTokens(userId, "post-workout", response.usage, routing.model);
+        merkeTokens(userId, "post-workout", response.usage, response.model);
       }
 
       const block = response.content.find((b) => b.type === "text");

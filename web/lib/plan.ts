@@ -12,7 +12,9 @@ import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
 import { istSessionTyp, sessionTypAusText } from "./gating";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
-import { generatePlanFromKnowledge, PLAN_MODELL, type PhasePlanResult } from "./phasePlan";
+import { routeFuerAthlet } from "./llm/modellWahl";
+import { leseBudget } from "./budget";
+import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
 import {
@@ -868,7 +870,10 @@ async function neuplanungAusfuehren(
     // Kein Batch moeglich (kein Schluessel, API-Fehler): weiter wie bisher.
   }
 
-  const result = await generatePlanFromKnowledge(context, today, budgetEndetUm);
+  // Routen wie der Batch-Weg: sonst laeuft der direkte Weg immer auf dem
+  // starken Modell, unabhaengig von Budget-Stand und Modellwahl des Kontos.
+  const planRouting = await routeFuerAthlet(userId, "plan", await leseBudget(userId).catch(() => undefined));
+  const result = await generatePlanFromKnowledge(context, today, budgetEndetUm, userId, planRouting.model);
   // Der direkte Weg protokollierte bisher gar nicht — nur der Batch tat es.
   // Damit fehlte ausgerechnet der teuerste Einzelaufruf in der Kostenuebersicht
   // und im Budget-Waechter.
@@ -878,7 +883,7 @@ async function neuplanungAusfuehren(
         // "5m", weil der Plan-Request keinen cache_control-Breakpoint mehr
         // traegt (siehe lib/phasePlan.ts) — und selbst als er einen hatte, war
         // es ein 5-Minuten-Breakpoint, kein 1h.
-        m.protokolliereNutzung({ userId, model: PLAN_MODELL, label: "plan", usage: result.usage, cacheTtl: "5m" }),
+        m.protokolliereNutzung({ userId, model: planRouting.model, label: "plan", usage: result.usage, cacheTtl: "5m" }),
       )
       .catch(() => {});
   }

@@ -7,7 +7,10 @@
 // übernommen, allgemeine Vorgaben ("Aufbauphase") werden konkretisiert,
 // orientiert am sportwissenschaftlichen Framework.
 
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import { SONNET } from "./llm/modelle";
+import type { SystemBlock } from "./llm/aufruf";
+import { strukturierterAufruf } from "./llm/strukturiert";
 import type { WatchSport } from "@/db/schema";
 import { fullFrameworkDoc } from "./frameworkDoc";
 import { SESSION_TYPEN, type SessionTyp } from "./gating";
@@ -49,7 +52,7 @@ export type PlanPhase = { label: string; focus: string };
 export type MacroOutlookWeek = { weekOffset: number; label: string; focus: string };
 
 /** Modell der Plan-Erstellung — auch von der Kostenerfassung gebraucht. */
-export const PLAN_MODELL = "claude-sonnet-5";
+export const PLAN_MODELL = SONNET;
 
 export type PhasePlanResult =
   | {
@@ -304,6 +307,17 @@ export async function generatePlanFromKnowledge(
    * stehen dem Modell 47 statt 38 zur Verfügung.
    */
   budgetEndetUm?: number,
+  /**
+   * Nur fuer die Kostenzeile. Ohne ihn laeuft der Aufruf wie bisher.
+   */
+  userId?: string,
+  /**
+   * Vom Aufrufer geroutetes Modell. FEHLTE bisher: der direkte Weg rief
+   * bauePlanRequest ohne Modell auf und landete damit IMMER auf dem starken
+   * — an der Budget-Drossel und an der Modellwahl des Kontos vorbei. Der
+   * Batch-Weg (lib/planBatch.ts) hat es von Anfang an durchgereicht.
+   */
+  model = PLAN_MODELL,
 ): Promise<PhasePlanResult> {
   if (!process.env.ANTHROPIC_API_KEY) {
     return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
@@ -335,43 +349,49 @@ export async function generatePlanFromKnowledge(
   let empfangeneZeichen = 0;
 
   try {
-    const client = new Anthropic();
-    // .stream().finalMessage() statt .create(): bei max_tokens: 16000 rät der
-    // Anthropic-eigene Best-Practice-Hinweis explizit zu Streaming (vermeidet
-    // SDK-seitige Anfrage-Timeouts) — behebt zwar nicht das eigentliche
-    // Vercel-maxDuration-Problem (siehe lib/plan.ts deferPlanRegeneration für
-    // den Hauptfix), ist aber eine sinnvolle zusätzliche Absicherung für
-    // genau diesen Aufruf.
-    const stream = client.messages.stream(
-      {
-      ...bauePlanRequest(athleteContext, todayIso),
-      },
+    // Der Prompt kommt weiterhin aus bauePlanRequest — EINE Quelle fuer
+    // Batch- und Direktweg, sonst laufen die beiden Praefixe auseinander und
+    // der Cache-Vergleich (ein BYTE-Vergleich) trifft nie.
+    const req = bauePlanRequest(athleteContext, todayIso, model);
+    // stream: true statt eines einfachen Aufrufs — bei max_tokens: 16000 raet
+    // Anthropic ausdruecklich zu Streaming (vermeidet SDK-seitige
+    // Anfrage-Timeouts). Das eigentliche Vercel-maxDuration-Problem loest das
+    // nicht (siehe lib/plan.ts deferPlanRegeneration), ist aber eine sinnvolle
+    // Absicherung fuer genau diesen Aufruf.
+    const response = await strukturierterAufruf({
+      userId,
+      label: "plan",
+      model: req.model,
+      maxTokens: req.max_tokens,
+      thinking: req.thinking,
+      system: req.system as SystemBlock[],
+      schema: PLAN_SCHEMA,
+      inhalt: [{ art: "text", text: req.messages[0].content as string }],
+      stream: true,
       // Eigene Frist statt Vercels hartem Beil: laeuft sie ab, bekommen wir
       // einen fangbaren Fehler und koennen ihn auf /plan anzeigen.
-      { signal: controller.signal },
-    );
-    // Mitzaehlen, was ankommt — die einzige Zahl, an der sich nach einem
-    // Abbruch ablesen laesst, WO die Zeit verging.
-    stream.on("text", (t) => {
-      empfangeneZeichen += t.length;
+      signal: controller.signal,
+      // Mitzaehlen, was ankommt — die einzige Zahl, an der sich nach einem
+      // Abbruch ablesen laesst, WO die Zeit verging.
+      onText: (t) => {
+        empfangeneZeichen += t.length;
+      },
     });
-    const response = await stream.finalMessage();
 
     // Damit der naechste Fehlschlag NICHT wieder Rateraten wird: die Zahlen,
     // an denen sich sofort ablesen laesst, wo die Zeit geblieben ist.
     // cache_read > 0 heisst, das Referenzdokument kam aus dem Cache.
     console.log(
-      `generatePlanFromKnowledge: ${Date.now() - startedAt}ms, stop=${response.stop_reason}, ` +
+      `generatePlanFromKnowledge: ${Date.now() - startedAt}ms, stop=${response.stopReason}, ` +
         `in=${response.usage.input_tokens} cache_read=${response.usage.cache_read_input_tokens ?? 0} ` +
         `cache_write=${response.usage.cache_creation_input_tokens ?? 0} out=${response.usage.output_tokens}`,
     );
 
-    if (response.stop_reason === "refusal") {
+    if (response.stopReason === "refusal") {
       return { ok: false, error: "Die Verarbeitung wurde abgelehnt." };
     }
 
-    const block = response.content.find((b) => b.type === "text");
-    const raw = block && block.type === "text" ? block.text : "";
+    const raw = response.text;
     let parsed: { workouts?: ExtractedWorkout[]; currentPhase?: PlanPhase; macroOutlook?: MacroOutlookWeek[] } | null = null;
     try {
       parsed = raw
@@ -382,14 +402,14 @@ export async function generatePlanFromKnowledge(
       // "max_tokens" + abgeschnittenes JSON würde sonst wie ein generischer Fehler
       // aussehen, obwohl die Ursache (Output-Limit zu knapp) sofort erkennbar wäre.
       console.error(
-        `generatePlanFromKnowledge: JSON-Parse fehlgeschlagen (stop_reason=${response.stop_reason}, raw_length=${raw.length}):`,
+        `generatePlanFromKnowledge: JSON-Parse fehlgeschlagen (stop_reason=${response.stopReason}, raw_length=${raw.length}):`,
         parseErr,
         "\nRaw (letzte 500 Zeichen):",
         raw.slice(-500),
       );
       return {
         ok: false,
-        error: `Antwort konnte nicht als JSON gelesen werden (stop_reason=${response.stop_reason}): ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
+        error: `Antwort konnte nicht als JSON gelesen werden (stop_reason=${response.stopReason}): ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
       };
     }
     const workouts = parsed?.workouts ?? [];

@@ -62,7 +62,12 @@ export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "20
 // denselben Eintrag), ein Aufruf, der pro Lauf genau einmal stattfindet, auf
 // dem Standard. Die Frist hier zu erzwingen wuerde die zweite Sorte still
 // verteuern (Schreibaufschlag 2x statt 1.25x).
-export type SystemBlock = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl?: "1h" } };
+// Bewusst der SDK-Typ selbst statt einer eigenen Nachbildung: coachSystemBlocks()
+// und bauePlanRequest() liefern ihn, und jede handgeschriebene Variante war an
+// den Randfeldern unvereinbar (cache_control darf dort auch null sein). Das ist
+// ein reiner TYP-Import — die Provider-Schicht bleibt die einzige Stelle, die
+// das SDK tatsaechlich ausfuehrt.
+export type SystemBlock = Anthropic.TextBlockParam;
 
 /** Bloecke zu einem Text zusammenfuegen — fuer Anbieter ohne Block-Form. */
 const alsText = (s: string | SystemBlock[]): string =>

@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/guard-llm.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "bot": "tsx scripts/telegram-bot.ts",

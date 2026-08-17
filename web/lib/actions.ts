@@ -364,7 +364,7 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
       continue;
     }
     const buffer = Buffer.from(await file.arrayBuffer());
-    const result = await extractTrainingHistoryFromPdf(buffer.toString("base64"));
+    const result = await extractTrainingHistoryFromPdf(buffer.toString("base64"), user.sub);
     if (result.ok) {
       await addMemoryEntry(user.sub, `${file.name}:\n${result.summary}`, `pdf:${file.name}`);
       historySuccessCount++;
@@ -385,7 +385,7 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
       errors.push(`${phasePlanFile.name}: nur PDF wird unterstützt.`);
     } else {
       const buffer = Buffer.from(await phasePlanFile.arrayBuffer());
-      const extraction = await extractTrainingHistoryFromPdf(buffer.toString("base64"));
+      const extraction = await extractTrainingHistoryFromPdf(buffer.toString("base64"), user.sub);
       if (extraction.ok) {
         await addMemoryEntry(user.sub, `${phasePlanFile.name}:\n${extraction.summary}`, `phaseplan:${phasePlanFile.name}`);
         hasPhasePlan = true;
