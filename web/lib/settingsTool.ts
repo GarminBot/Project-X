@@ -130,6 +130,17 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
       },
       trainingSkeletonAufheben: { type: "boolean", description: "Skelett ganz aufheben." },
+      keineIntensitaetAn: {
+        type: "array",
+        description:
+          "R-35 Ausschlussregel: an diesen Wochentagen NIE eine harte Einheit ('freitags nie Schwelle'). Anders als eine Rolle legt das den Tag nicht fest — er bleibt frei gestaltbar, nur ohne Intensitaet.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      keineIntensitaetAufheben: {
+        type: "array",
+        description: "Diese Ausschlussregeln wieder aufheben.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
       morningBriefingEnabled: { type: "boolean" },
       morningBriefingTime: { type: "string", description: "Fruehester Versand, HH:MM." },
       garminAutoPush: { type: "boolean", description: "Neue Einheiten automatisch auf die Uhr, ohne Freigabe auf /plan." },
@@ -182,6 +193,8 @@ export type SettingsToolInput = {
   trainingSkeleton?: unknown[];
   trainingSkeletonEntfernen?: string[];
   trainingSkeletonAufheben?: boolean;
+  keineIntensitaetAn?: string[];
+  keineIntensitaetAufheben?: string[];
   garminAutoPush?: boolean;
   indexFingerCm?: number;
   sourcePriority?: string[];
@@ -461,22 +474,40 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     needsReplan = true;
   } else if (
     (Array.isArray(input.trainingSkeleton) && input.trainingSkeleton.length > 0) ||
-    (Array.isArray(input.trainingSkeletonEntfernen) && input.trainingSkeletonEntfernen.length > 0)
+    (Array.isArray(input.trainingSkeletonEntfernen) && input.trainingSkeletonEntfernen.length > 0) ||
+    (Array.isArray(input.keineIntensitaetAn) && input.keineIntensitaetAn.length > 0) ||
+    (Array.isArray(input.keineIntensitaetAufheben) && input.keineIntensitaetAufheben.length > 0)
   ) {
     const profil = await getAthleteProfile(userId);
     const patchEintraege = normalisiereSkelett({ eintraege: input.trainingSkeleton ?? [] })?.eintraege ?? [];
     const entfernen = (input.trainingSkeletonEntfernen ?? [])
       .filter((t): t is Wochentag => (WOCHENTAGE as readonly string[]).includes(t))
       .map((tag) => ({ tag }));
-    const neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, { quelle: "chat" });
+    const tage = (v: string[] | undefined) =>
+      (v ?? []).filter((t): t is Wochentag => (WOCHENTAGE as readonly string[]).includes(t));
+    const neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, {
+      quelle: "chat",
+      ausschluesse: tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
+      ausschluesseEntfernen: tage(input.keineIntensitaetAufheben),
+    });
     // NUR bei echter Änderung neu planen — sonst löst jeder Zug einer
     // Aushandlung eine eigene Neuplanung aus, und die Läufe überholen sich.
+    // Die Ausschluesse zaehlen mit: "freitags nie Schwelle" ist genauso eine
+    // Struktur-Aenderung wie ein gesetzter Tag.
     const gleich =
-      JSON.stringify(neu?.eintraege ?? null) === JSON.stringify(profil.trainingSkeleton?.eintraege ?? null);
+      JSON.stringify([neu?.eintraege ?? null, neu?.ausschluesse ?? null]) ===
+      JSON.stringify([profil.trainingSkeleton?.eintraege ?? null, profil.trainingSkeleton?.ausschluesse ?? null]);
     if (!gleich) {
       patch.trainingSkeleton = neu;
       const liste = neu ? neu.eintraege.map((e) => e.tag + (e.slot ? " " + e.slot : "") + " " + e.rolle).join(", ") : "";
-      changed.push(neu ? "Wochenskelett: " + liste : "Wochenskelett aufgehoben");
+      // Der Ausschluss MUSS in der Rueckmeldung stehen: sonst bestaetigt der
+      // Coach "freitags nie Schwelle" mit einem Text, in dem der Freitag gar
+      // nicht vorkommt — und niemand merkt, wenn er nicht angekommen ist.
+      const aus = neu?.ausschluesse?.length
+        ? "keine harte Einheit an " + neu.ausschluesse.map((a) => a.tag).join(", ")
+        : "";
+      const teile = [liste, aus].filter(Boolean).join("; ");
+      changed.push(neu ? "Wochenskelett: " + (teile || "leer") : "Wochenskelett aufgehoben");
       needsReplan = true;
     }
   }

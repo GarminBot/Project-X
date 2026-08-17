@@ -527,8 +527,25 @@ export type SkelettEintrag = {
   hinweis?: string;
 };
 
+/**
+ * Was an einem Wochentag NICHT stattfinden darf ("freitags nie Schwelle").
+ *
+ * R-35 (Fassung v5) nennt Ausschlussregeln ausdruecklich als eine Form der
+ * wiederkehrenden Vereinbarung. Bewusst NICHT als weitere Rolle: eine Rolle
+ * sagt, WAS an dem Tag passiert, und rolleZuSessionTyp muss daraus einen
+ * Session-Typ machen koennen. "keine harte Einheit" ist aber keine Einheit,
+ * sondern eine Schranke — der Tag bleibt sonst frei gestaltbar.
+ */
+export type SkelettAusschluss = {
+  tag: Wochentag;
+  /** "intensitaet" = keine harte Einheit (hit/schwelle/wettkampf) an diesem Tag. */
+  was: "intensitaet";
+};
+
 export type TrainingSkeleton = {
   eintraege: SkelettEintrag[];
+  /** Ausschlussregeln. Fehlt bei allen Bestandsdaten — immer optional lesen. */
+  ausschluesse?: SkelettAusschluss[];
   /** ISO-Zeitstempel. Belegt "gilt seit" und treibt planRefreshNeed. */
   gesetztAm: string;
   quelle: "chat" | "profil";

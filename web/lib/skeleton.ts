@@ -24,6 +24,7 @@
 import {
   SKELETT_ROLLEN,
   WOCHENTAGE,
+  type SkelettAusschluss,
   type SkelettEintrag,
   type SkelettRolle,
   type TrainingSkeleton,
@@ -106,9 +107,27 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
     eintraege.push(ersterOhneSlot);
   }
 
-  if (eintraege.length === 0) return null;
+  // Ausschlussregeln ("freitags nie Schwelle"). Entdoppelt, damit derselbe Tag
+  // nicht mehrfach in den Prompt-Block wandert.
+  const ausGesehen = new Set<string>();
+  const ausschluesse: SkelettAusschluss[] = [];
+  for (const r of Array.isArray(o.ausschluesse) ? o.ausschluesse : []) {
+    if (!r || typeof r !== "object") continue;
+    const a = r as Record<string, unknown>;
+    if (!istWochentag(a.tag) || a.was !== "intensitaet") continue;
+    const k = `${a.tag}|${a.was}`;
+    if (ausGesehen.has(k)) continue;
+    ausGesehen.add(k);
+    ausschluesse.push({ tag: a.tag, was: "intensitaet" });
+  }
+
+  // Ein Skelett, das NUR aus Ausschluessen besteht, ist gueltig — "freitags nie
+  // Schwelle" ist eine vollwertige Vereinbarung, auch ohne einen einzigen
+  // gesetzten Tag.
+  if (eintraege.length === 0 && ausschluesse.length === 0) return null;
   return {
     eintraege,
+    ...(ausschluesse.length > 0 ? { ausschluesse } : {}),
     gesetztAm: typeof o.gesetztAm === "string" && o.gesetztAm ? o.gesetztAm : new Date().toISOString(),
     quelle: o.quelle === "profil" ? "profil" : "chat",
     ...(typeof o.wortlaut === "string" && o.wortlaut.trim()
@@ -130,7 +149,14 @@ export function mergeSkelett(
   alt: TrainingSkeleton | null,
   patch: SkelettEintrag[],
   entfernen: { tag: Wochentag; slot?: "am" | "pm" }[] = [],
-  meta: { quelle?: "chat" | "profil"; wortlaut?: string } = {},
+  meta: {
+    quelle?: "chat" | "profil";
+    wortlaut?: string;
+    /** Ausschluesse ergaenzen. Wie die Eintraege: Teil-Aenderung, nicht Ersatz. */
+    ausschluesse?: SkelettAusschluss[];
+    /** Ausschluesse fuer diese Tage aufheben. */
+    ausschluesseEntfernen?: Wochentag[];
+  } = {},
 ): TrainingSkeleton | null {
   const schluessel = (t: string, s?: string) => `${t}|${s ?? "-"}`;
   const map = new Map<string, SkelettEintrag>();
@@ -147,8 +173,12 @@ export function mergeSkelett(
     if (w.slot) map.delete(schluessel(w.tag, w.slot));
     else for (const k of [...map.keys()]) if (k.startsWith(`${w.tag}|`)) map.delete(k);
   }
+  const weg = new Set(meta.ausschluesseEntfernen ?? []);
+  const ausschluesse = [...(alt?.ausschluesse ?? []), ...(meta.ausschluesse ?? [])].filter((a) => !weg.has(a.tag));
+
   return normalisiereSkelett({
     eintraege: [...map.values()],
+    ausschluesse,
     gesetztAm: new Date().toISOString(),
     quelle: meta.quelle ?? alt?.quelle ?? "chat",
     ...(meta.wortlaut ?? alt?.wortlaut ? { wortlaut: meta.wortlaut ?? alt?.wortlaut } : {}),
@@ -213,9 +243,63 @@ export function rolleZuSessionTyp(
   }
 }
 
+/**
+ * Session-Typ -> Skelett-ROLLE.
+ *
+ * Das Skelett speichert bewusst die Rolle und nicht die Intensitaet: welche
+ * Woche wie hart ist, entscheidet der 3:1-Zyklus (Abschnitt 1/4), nicht eine
+ * Absprache von vor drei Monaten. "schluessel" wird in der Blockwoche zu HIT,
+ * in der LIT-Woche zur Schwelleneinheit.
+ */
+export function rolleAusSessionTyp(typ: SessionTyp | undefined, titel: string | undefined): SkelettRolle {
+  // DER FALL, DER IN DER PRAXIS SCHIEFGING (R-35, Fassung v5): "fix" fehlte
+  // hier, obwohl es ein gueltiger Session-Typ ist. Ein ausdruecklich als
+  // fremder Termin markierter Tag fiel damit durch bis zur Titel-Heuristik und
+  // landete meist auf "grundlage" — also "irgendeine lockere Einheit". Genau
+  // dann ersetzt die naechste Neuplanung den Termin durch ein beliebiges
+  // Grundlagentraining, und der vereinbarte "Social Ride" ist nach einer Woche
+  // kommentarlos weg. Nur "fix" wird von fehlenderFixTermin (planNormalize)
+  // in jeder kuenftigen Woche wieder eingesetzt.
+  if (typ === "fix") return "fix";
+  if (typ === "ruhe") return "ruhe";
+  if (typ === "kraft") return "athletik";
+  if (typ === "hit" || typ === "schwelle" || typ === "wettkampf") return "schluessel";
+  if (typ === "z1z2") return "grundlage";
+  // Ohne Session-Typ am Titel erkennen: ein fremder Termin (Vereinstraining,
+  // Match, Gruppenausfahrt) ist nie eine Trainingsentscheidung und darf nie
+  // verschoben werden. Bewusst breiter als vorher — ein wiederkehrender Termin
+  // mit ANDEREN Leuten traegt fast immer einen Eigennamen ("Social Ride",
+  // "Lauftreff") und keine Trainingsbeschreibung.
+  const t = (titel ?? "").toLowerCase();
+  if (/\bfix\b|verein|match|mannschaft|training mit|treff|social|gruppe|club|kurs|stamm/.test(t)) return "fix";
+  if (/ruhe|frei|pause/.test(t)) return "ruhe";
+  if (/kraft|athletik|gym/.test(t)) return "athletik";
+  return "grundlage";
+}
+
 /** Wieviele harte Einheiten die Woche laut Abschnitt 1 traegt. */
 export function hartBudget(blockwoche: boolean): number {
   return blockwoche ? 3 : 1;
+}
+
+/** Session-Typen, die als "harte Einheit" im Sinne einer Ausschlussregel gelten. */
+const HART: ReadonlySet<string> = new Set(["hit", "schwelle"]);
+
+/**
+ * Verstoesst dieser Tag gegen eine Ausschlussregel ("freitags nie Schwelle")?
+ *
+ * WETTKAMPF IST AUSGENOMMEN — und das ist kein Versehen: ein Wettkampf ist
+ * keine Trainingsentscheidung der Engine. Faellt er auf den ausgeschlossenen
+ * Tag, hat der Athlet ihn selbst dorthin gelegt.
+ */
+export function verletztAusschluss(
+  s: TrainingSkeleton | null,
+  tag: string,
+  sessionTyp: string | null | undefined,
+): boolean {
+  if (!s?.ausschluesse?.length || !sessionTyp) return false;
+  if (!HART.has(sessionTyp)) return false;
+  return s.ausschluesse.some((a) => a.tag === tag && a.was === "intensitaet");
 }
 
 export type SkelettAbweichung = { tag: string; datum: string; erwartet: SkelettRolle; bekommen: string };
@@ -300,6 +384,11 @@ export function renderSkelett(s: TrainingSkeleton | null, abweichungen: SkelettA
     "Die Rollen fuellst du je Woche mit dem passenden Session-Typ (Abschnitt 1): schluessel = die harte Einheit der Woche (Blockwoche HIT, sonst Schwelle), grundlage = locker, athletik = Kraft, ruhe = frei, fix = fremder Termin, nicht verschiebbar.",
     "Nicht genannte Tage entscheidest du frei. Das Skelett gilt, bis der Athlet es aendert — auch fuer weit entfernte Wochen.",
   ];
+  if (s.ausschluesse?.length) {
+    teile.push(
+      `Ausgeschlossen: an ${s.ausschluesse.map((a) => a.tag).join(", ")} steht NIE eine harte Einheit (hit/schwelle). Der Tag bleibt sonst frei gestaltbar.`,
+    );
+  }
   if (abweichungen.length > 0) {
     teile.push(
       `Der aktuelle Plan weicht ab: ${abweichungen

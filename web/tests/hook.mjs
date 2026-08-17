@@ -16,7 +16,16 @@ const ERSATZ = {
   "/lib/budget.ts": "export const HAIKU_MAX_TOKENS_GEDROSSELT=2500;",
 };
 
+// Next.js-Laufzeitmodule, die es ausserhalb eines Requests nicht gibt. Der
+// geprueft Code ruft sie nur als Nebenwirkung (Cache leeren), nie fuer sein
+// Ergebnis — ein leerer Ersatz aendert am Verhalten nichts.
+const NEXT_ERSATZ = {
+  "next/cache": "export function revalidatePath(){} export function revalidateTag(){}",
+  "server-only": "",
+};
+
 export async function resolve(spec, ctx, next) {
+  if (spec in NEXT_ERSATZ) return { url: `stub:${spec}`, format: "module", shortCircuit: true };
   let s = spec;
   if (s.startsWith("@/")) s = pathToFileURL(pfad(WURZEL, s.slice(2))).href;
   for (const k of [s, s + ".ts", s + "/index.ts"]) {
@@ -30,6 +39,9 @@ export async function resolve(spec, ctx, next) {
 }
 
 export async function load(url, ctx, next) {
+  if (url.startsWith("stub:")) {
+    return { format: "module", source: NEXT_ERSATZ[url.slice(5)] ?? "", shortCircuit: true };
+  }
   for (const [p, q] of Object.entries(ERSATZ)) if (url.endsWith(p)) return { format: "module", source: q, shortCircuit: true };
   return next(url, ctx);
 }

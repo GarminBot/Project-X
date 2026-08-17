@@ -27,9 +27,9 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
-import type { SkelettEintrag, SkelettRolle, TrainingSkeleton, WatchSport, WatchStep, Wochentag } from "@/db/schema";
+import type { SkelettEintrag, TrainingSkeleton, WatchSport, WatchStep, Wochentag } from "@/db/schema";
 import { WOCHENTAGE } from "@/db/schema";
-import { mergeSkelett } from "./skeleton";
+import { mergeSkelett, rolleAusSessionTyp } from "./skeleton";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
 import { fehlenderFixTermin } from "./planNormalize";
@@ -606,24 +606,3 @@ function wochentagKurz(iso: string): Wochentag | null {
   return (WOCHENTAGE as readonly string[]).includes(t) ? (t as Wochentag) : null;
 }
 
-/**
- * Session-Typ -> Skelett-ROLLE.
- *
- * Das Skelett speichert bewusst die Rolle und nicht die Intensitaet: welche
- * Woche wie hart ist, entscheidet der 3:1-Zyklus (Abschnitt 1/4), nicht eine
- * Absprache von vor drei Monaten. "schluessel" wird in der Blockwoche zu HIT,
- * in der LIT-Woche zur Schwelleneinheit.
- */
-function rolleAusSessionTyp(typ: SessionTyp | undefined, titel: string | undefined): SkelettRolle {
-  if (typ === "ruhe") return "ruhe";
-  if (typ === "kraft") return "athletik";
-  if (typ === "hit" || typ === "schwelle" || typ === "wettkampf") return "schluessel";
-  if (typ === "z1z2") return "grundlage";
-  // Ohne Session-Typ am Titel erkennen: ein fremder Termin (Vereinstraining,
-  // Match) ist nie eine Trainingsentscheidung und darf nie verschoben werden.
-  const t = (titel ?? "").toLowerCase();
-  if (/\bfix\b|verein|match|training mit|mannschaft/.test(t)) return "fix";
-  if (/ruhe|frei|pause/.test(t)) return "ruhe";
-  if (/kraft|athletik|gym/.test(t)) return "athletik";
-  return "grundlage";
-}

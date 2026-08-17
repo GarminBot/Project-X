@@ -30,16 +30,26 @@
 
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatPace } from "./analyticsShaping";
+import { weekdayShortZurich } from "./time";
+import type { TrainingSkeleton } from "@/db/schema";
 import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
   datum?: string;
-  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur";
+  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet";
   /** Eine Zeile im Klartext, ohne Fachjargon. */
   text: string;
-  /** Wie deutlich es abweicht: "hinweis" ist eine Auffaelligkeit, "warnung" ein klarer Widerspruch. */
-  stufe: "hinweis" | "warnung";
+  /**
+   * "hinweis" ist eine Auffaelligkeit, "warnung" ein klarer Widerspruch.
+   *
+   * "fehler" gibt es nur fuer EINEN Fall, und das Anforderungsdokument sagt
+   * ihn woertlich: fehlt ein bestaetigter Fixtermin in der neu generierten
+   * Woche komplett, "ist das ein harter Fehler, kein Grenzfall — Generierung
+   * darf in diesem Fall nicht als abgeschlossen gelten". Genau dafuer gibt es
+   * planUnvollstaendig() weiter unten.
+   */
+  stufe: "hinweis" | "warnung" | "fehler";
 };
 
 export type PruefbarerTag = {
@@ -151,8 +161,33 @@ const abweichung = (soll: number, ist: number) => Math.abs(soll - ist) / ist;
  * die Funktion liefert eine leere Liste. Ein Athlet ohne Trainingshistorie
  * bekommt also keine Befunde statt falscher.
  */
-export function pruefePlan(plan: PruefbarerTag[], realitaet: TrainingsRealitaet): Befund[] {
+export type PruefKontext = {
+  /** Fuer Check 3: die bestaetigte Struktur (R-35). */
+  skelett?: TrainingSkeleton | null;
+  /** Fuer Check 4: die Woche VOR dem Planungsfenster, aus planned_workouts. */
+  vorwoche?: { date: string; durationMin?: number | null; sessionTyp?: string | null }[];
+  /**
+   * Fuer Check 4: ein nachvollziehbarer Auslöser fuer einen Sprung
+   * (Testwoche, Deload, Taper, Lager, Ueberlastung). Ist einer gesetzt, ist
+   * eine Abweichung zur Vorwoche BEABSICHTIGT und wird nicht gemeldet.
+   */
+  wechselGrund?: string | null;
+};
+
+export function pruefePlan(
+  plan: PruefbarerTag[],
+  realitaet: TrainingsRealitaet,
+  ctx: PruefKontext = {},
+): Befund[] {
   const befunde: Befund[] = [];
+
+  // Die Struktur-Pruefungen brauchen KEINE Trainingshistorie — sie vergleichen
+  // den Plan mit einer Vereinbarung, nicht mit gemessenen Werten. Sie laufen
+  // deshalb VOR dem Ausstieg unten, sonst faenden sie bei einem neuen Athleten
+  // nie statt.
+  befunde.push(...pruefeStruktur(plan, ctx));
+  befunde.push(...pruefeKontinuitaet(plan, ctx));
+
   if (realitaet.einheiten === 0) return befunde;
 
   const gruppe = (sport: SportBucket, band: Band) =>
@@ -257,6 +292,143 @@ export function pruefePlan(plan: PruefbarerTag[], realitaet: TrainingsRealitaet)
   }
 
   return befunde;
+}
+
+/**
+ * Check 3: Session-Typ-Verteilung gegen das Trainingsskelett (R-35).
+ *
+ * Das Anforderungsdokument ist hier ungewoehnlich deutlich: fehlt ein
+ * bestaetigter Fixtermin in der neu generierten Woche komplett, "ist das ein
+ * harter Fehler, kein Grenzfall". Deshalb `stufe: "fehler"` statt "warnung" —
+ * und deshalb prueft es PRO WOCHE, nicht pro Fenster: ein Termin, der in Woche
+ * eins steht und in Woche zwei fehlt, ist genau der gemeldete Praxisfall.
+ *
+ * Eine Ausschlussregel ("freitags nie Schwelle") ist dagegen eine Warnung: der
+ * Tag hat stattgefunden, nur mit der falschen Intensitaet.
+ */
+function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const s = ctx.skelett;
+  if (!s) return [];
+  const befunde: Befund[] = [];
+
+  // Nach Kalenderwoche gruppieren; eine angeschnittene Woche zaehlt nicht mit,
+  // sonst meldet jeder Planungsstart am Mittwoch alle Mo/Di als "fehlend".
+  const wochen = new Map<string, PruefbarerTag[]>();
+  for (const tag of plan) {
+    const key = kalenderwoche(tag.date);
+    if (!key) continue;
+    (wochen.get(key) ?? wochen.set(key, []).get(key)!).push(tag);
+  }
+
+  for (const [woche, tage] of wochen) {
+    const tageImPlan = new Set(tage.map((t) => weekdayShortZurich(t.date)));
+    for (const e of s.eintraege) {
+      if (e.rolle !== "fix") continue;
+      // Der Wochentag liegt gar nicht im Fenster — das ist keine Auslassung.
+      if (!tageImPlan.has(e.tag)) continue;
+      const anDemTag = tage.filter((t) => weekdayShortZurich(t.date) === e.tag);
+      const abgedeckt = anDemTag.some(
+        (t) => t.sessionTyp === "fix" || t.sessionTyp === "wettkampf" || passtZumHinweis(t, e.hinweis),
+      );
+      if (!abgedeckt) {
+        befunde.push({
+          datum: anDemTag[0]?.date,
+          art: "struktur",
+          stufe: "fehler",
+          text: `${e.hinweis ?? "Fester Termin"} (${e.tag}) fehlt in der Woche ab ${woche} — der Termin ist fest vereinbart und darf nicht wegfallen.`,
+        });
+      }
+    }
+
+    for (const a of s.ausschluesse ?? []) {
+      const verletzt = tage.filter((t) => weekdayShortZurich(t.date) === a.tag && HARTE_TYPEN.has(t.sessionTyp ?? ""));
+      for (const t of verletzt) {
+        befunde.push({
+          datum: t.date,
+          art: "struktur",
+          stufe: "warnung",
+          text: `${t.title} am ${a.tag} (${t.date}): an diesem Tag war "keine harte Einheit" vereinbart.`,
+        });
+      }
+    }
+  }
+  return befunde;
+}
+
+const HARTE_TYPEN: ReadonlySet<string> = new Set(["hit", "schwelle"]);
+
+/** Deckt der Titel den vereinbarten Termin ab? Nur der Titel, nicht die Prosa. */
+function passtZumHinweis(tag: PruefbarerTag, hinweis: string | undefined): boolean {
+  if (!hinweis) return false;
+  const wort = hinweis.toLowerCase().split(/[\s,(]/)[0];
+  return wort.length >= 4 && tag.title.toLowerCase().includes(wort);
+}
+
+/**
+ * Check 4: die neue Zyklus-Woche gegen die vorherige.
+ *
+ * "Sprunghafte, unbegruendete Aenderungen zur Vorwoche erkennen — nur bei
+ * nachvollziehbarem Auslöser abweichen, sonst Kontinuitaet wahren."
+ *
+ * Bewusst nur ZWEI grobe Groessen (Umfang und Anzahl Einheiten): eine feinere
+ * Pruefung wuerde jede normale Umverteilung anschlagen lassen, und der Plan
+ * SOLL sich von Woche zu Woche unterscheiden — nur nicht sprunghaft.
+ */
+function pruefeKontinuitaet(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const vor = ctx.vorwoche ?? [];
+  if (vor.length === 0) return [];
+  // Ein bekannter Auslöser macht den Sprung zur Absicht — dann ist die
+  // Abweichung das gewuenschte Verhalten, nicht ein Befund.
+  if (ctx.wechselGrund) return [];
+
+  // Die erste VOLLSTAENDIGE Woche des Fensters. Eine angeschnittene taugt nicht
+  // zum Vergleich — sie ist per Konstruktion kleiner.
+  const wochen = new Map<string, PruefbarerTag[]>();
+  for (const t of plan) {
+    const key = kalenderwoche(t.date);
+    if (!key) continue;
+    (wochen.get(key) ?? wochen.set(key, []).get(key)!).push(t);
+  }
+  const ersteVolle = [...wochen.entries()].sort(([a], [b]) => a.localeCompare(b)).find(([, t]) => t.length >= 5);
+  if (!ersteVolle) return [];
+  const [woche, tage] = ersteVolle;
+
+  const minutenNeu = tage.reduce((s, t) => s + (t.durationMin ?? 0), 0);
+  const minutenAlt = vor.reduce((s, t) => s + (t.durationMin ?? 0), 0);
+  const einheitenNeu = tage.filter((t) => (t.durationMin ?? 0) > 0).length;
+  const einheitenAlt = vor.filter((t) => (t.durationMin ?? 0) > 0).length;
+
+  const befunde: Befund[] = [];
+  if (minutenAlt > 0) {
+    const faktor = minutenNeu / minutenAlt;
+    // +/- 40 %: die Progressionsregel erlaubt +10 %, eine Deload-Woche nimmt
+    // 30-35 % weg (R-02). Erst darueber ist es ein Sprung ohne Erklaerung.
+    if (faktor > 1.4 || faktor < 0.6) {
+      befunde.push({
+        art: "kontinuitaet",
+        stufe: "warnung",
+        text: `Woche ab ${woche}: ${Math.round(minutenNeu)} Min gegenüber ${Math.round(minutenAlt)} Min in der Vorwoche — ${Math.round((faktor - 1) * 100)} %, ohne erkennbaren Auslöser (kein Test, kein Deload, kein Taper).`,
+      });
+    }
+  }
+  if (Math.abs(einheitenNeu - einheitenAlt) >= 3) {
+    befunde.push({
+      art: "kontinuitaet",
+      stufe: "hinweis",
+      text: `Woche ab ${woche}: ${einheitenNeu} Einheiten gegenüber ${einheitenAlt} in der Vorwoche.`,
+    });
+  }
+  return befunde;
+}
+
+/**
+ * Gilt die Generierung als abgeschlossen?
+ *
+ * Woertlich aus dem Anforderungsdokument (§6, Check 3): bei einem fehlenden
+ * bestaetigten Fixtermin "darf die Generierung nicht als abgeschlossen gelten".
+ */
+export function planUnvollstaendig(befunde: Befund[]): boolean {
+  return befunde.some((b) => b.stufe === "fehler");
 }
 
 /**

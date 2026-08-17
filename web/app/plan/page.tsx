@@ -15,14 +15,15 @@ import { currentCycleWeek, getExtendedPlan, getPlanAdherence, planRefreshNeed } 
 import { laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import type { PlanDay } from "@/lib/planner";
-import { getActivities, getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
+import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces } from "@/lib/repo";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
-import { befundeZeile, pruefePlan } from "@/lib/planSanity";
+import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
+import { normalisiereSkelett } from "@/lib/skeleton";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
-import { todayIsoZurich } from "@/lib/time";
+import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
 
 /** 16.3: Kurzlabel fuer einen hinterlegten, aber noch nicht aktiven Block. */
 const VORBEREITUNG_LABEL: Record<Vorbereitungstyp, string> = {
@@ -123,13 +124,37 @@ export default async function PlanPage({
       watchSport: p.watchSport,
     })),
     realitaet,
+    {
+      // Check 3: der Fixtermin, der in der Praxis nach einer Woche wegfiel.
+      skelett: normalisiereSkelett(profile.trainingSkeleton),
+      // Check 4: die sieben Tage VOR heute, aus denselben planned_workouts —
+      // Kontinuitaet laesst sich nur gegen die tatsaechlich geplante Vorwoche
+      // pruefen, nicht gegen die absolvierten Einheiten.
+      vorwoche: (await getPastPlannedWorkouts(user.sub, shiftIsoDate(today, -7), shiftIsoDate(today, -1))).map((w) => ({
+        date: w.date,
+        durationMin: w.durationMin,
+        sessionTyp: w.sessionTyp,
+      })),
+      // Ein bekannter Auslöser macht den Sprung zur Absicht statt zum Befund.
+      // Bewusst konservativ: steht eine Neuplanung ohnehin an, ist der Plan in
+      // Bewegung und ein Sprung nicht meldenswert; und eine Deload-/Taper-/
+      // Testwoche SOLL sich deutlich von der Vorwoche unterscheiden — das ist
+      // genau der "nachvollziehbare Auslöser" aus §6.
+      wechselGrund:
+        (refresh.needed ? refresh.reason : null) ??
+        (/deload|taper|test|lager|regeneration/i.test(phase.label) ? phase.label : null),
+    },
   );
   // Nur die klaren Widersprueche ins Log — ein Hinweis ist Alltag, eine Warnung
   // heisst, dass die Plan-Erstellung die Kalibrierungs-Regel uebergangen hat.
   // Ohne diese Zeile waere von aussen nicht erkennbar, ob der Block in
   // lib/trainingsRealitaet.ts beim Modell ueberhaupt ankommt.
-  const warnungen = befunde.filter((b) => b.stufe === "warnung");
+  // "fehler" MUSS mit ins Log: das ist der Fall, bei dem die Generierung laut
+  // Anforderungsdokument nicht als abgeschlossen gilt — ihn stiller zu
+  // behandeln als eine Warnung waere genau verkehrt herum.
+  const warnungen = befunde.filter((b) => b.stufe === "warnung" || b.stufe === "fehler");
   if (warnungen.length > 0) console.log(`Plan-Sanity ${user.sub}: ${befundeZeile(warnungen)}`);
+  const unvollstaendig = planUnvollstaendig(befunde);
 
   // Uhr-Freigaben, die nie jemand erteilt: Ist Garmin verbunden, der
   // Auto-Push aber aus (das ist der Standard, bewusst — ein automatischer
@@ -175,24 +200,37 @@ export default async function PlanPage({
             von aussen wie ein Ausreisser aus. Der Athlet soll den Widerspruch
             sehen und den Coach darauf ansprechen können, statt eine Zahl
             unbesehen zu übernehmen, die nicht zu ihm passt. */}
+        {/* Ein fehlender Fixtermin ist laut Anforderungsdokument ausdrücklich
+            KEIN Grenzfall, sondern ein harter Fehler — er bekommt deshalb rot
+            und ist von Beginn an aufgeklappt, nicht hinter einem Klick. */}
         {befunde.length > 0 && (
-          <details className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-400">
+          <details
+            open={unvollstaendig}
+            className={
+              unvollstaendig
+                ? "mt-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400"
+                : "mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-400"
+            }
+          >
             <summary className="cursor-pointer font-medium">
-              {befunde.length === 1
-                ? "Ein Wert im Plan passt nicht zu deinen bisherigen Trainings"
-                : `${befunde.length} Werte im Plan passen nicht zu deinen bisherigen Trainings`}
+              {unvollstaendig
+                ? "Im Plan fehlt etwas fest Vereinbartes"
+                : befunde.length === 1
+                  ? "Ein Wert im Plan passt nicht zu deinen bisherigen Trainings"
+                  : `${befunde.length} Werte im Plan passen nicht zu deinen bisherigen Trainings`}
             </summary>
             <ul className="mt-2 space-y-1">
               {befunde.map((b, i) => (
                 <li key={i}>
-                  {b.stufe === "warnung" ? "⚠️ " : "• "}
+                  {b.stufe === "fehler" ? "✖ " : b.stufe === "warnung" ? "⚠️ " : "• "}
                   {b.text}
                 </li>
               ))}
             </ul>
             <p className="mt-2 opacity-80">
-              Das muss kein Fehler sein — frag den Coach im Chat danach, er kann die Einheit anpassen oder erklären,
-              warum sie so gedacht ist.
+              {unvollstaendig
+                ? "Sag dem Coach im Chat Bescheid — der Termin ist vereinbart und gehört wieder in den Plan."
+                : "Das muss kein Fehler sein — frag den Coach im Chat danach, er kann die Einheit anpassen oder erklären, warum sie so gedacht ist."}
             </p>
           </details>
         )}
