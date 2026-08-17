@@ -16,11 +16,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { SPORTS, type RacePriority, type Sport } from "./framework";
 import { istVorbereitungstyp, type Vorbereitungstyp } from "./mx";
-import { addRace, deleteRace, getAthleteProfile, getRaces, updateRace } from "./repo";
+import { addRace, deleteRace, getAthleteProfile, getRaces, setRaceCourse, updateRace } from "./repo";
 import { deferPlanRegeneration } from "./plan";
 
 export type RaceToolInput = {
-  action: "add" | "update" | "delete";
+  action: "add" | "update" | "delete" | "clear_course";
   id?: string;
   name?: string;
   date?: string;
@@ -36,11 +36,12 @@ export type RaceToolInput = {
 export const RACE_TOOL: Anthropic.Tool = {
   name: "manage_races",
   description:
-    "Wettkampf/Rennen (steuert Tapering) ODER Trainingslager (steuert Volumen) in den Saisonkalender eintragen, aendern, loeschen.",
+    "Wettkampf/Rennen (steuert Tapering) ODER Trainingslager (steuert Volumen) in den Saisonkalender eintragen, aendern, loeschen. " +
+    "clear_course entfernt ein hinterlegtes Streckenprofil (GPX) — hochladen geht nur ueber /plan, entfernen hier.",
   input_schema: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["add", "update", "delete"] },
+      action: { type: "string", enum: ["add", "update", "delete", "clear_course"] },
       id: { type: "string", description: "Bei update/delete: id aus dem Saisonkalender." },
       name: { type: "string" },
       date: { type: "string", description: "YYYY-MM-DD." },
@@ -96,6 +97,21 @@ async function pruefeVorbereitung(
 }
 
 export async function executeRaceTool(userId: string, input: RaceToolInput): Promise<string> {
+  // ── STRECKENPROFIL ENTFERNEN ─────────────────────────────────────────────
+  //
+  // Das HOCHLADEN bleibt bewusst im Browser: eine Marathon-GPX hat rund 40'000
+  // Punkte und liegt an Vercels Grenze fuer Anfragekoerper. Das LOESCHEN hat
+  // diesen Grund nicht — "das war die falsche Strecke, nimm es weg" ging
+  // trotzdem nur ueber /plan, obwohl der komplette Fueling- und Pacing-Plan
+  // (13.5/7.3) daran haengt.
+  if (input.action === "clear_course") {
+    if (!input.id) return "Zum Entfernen des Streckenprofils brauche ich die id des Wettkampfs aus dem Saisonkalender.";
+    const ok = await setRaceCourse(userId, input.id, null);
+    if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
+    revalidatePath("/plan");
+    return "Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter Trainingsplan hochladen.";
+  }
+
   if (input.action === "delete") {
     if (!input.id) return "Zum Löschen brauche ich die id des Wettkampfs aus dem Saisonkalender.";
     const ok = await deleteRace(userId, input.id);

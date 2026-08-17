@@ -7,7 +7,7 @@
 // app/api/coach/route.ts und lib/chatbot.ts gemeinsam genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import type { PerformanceSettings } from "@/db/schema";
+import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 import { addMemoryEntry, getAthleteProfile, updateAthleteProfile } from "./repo";
 
 export const PERFORMANCE_TOOL: Anthropic.Tool = {
@@ -26,6 +26,38 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
         type: "boolean",
         description: "Uhr-Workouts nach Watt statt Puls/Pace planen, wo eine Watt-Schwelle bekannt ist. Auf direkten Wunsch des Athleten änderbar, kein Testbeleg nötig.",
       },
+      // Eigene Zonen-Obergrenzen. Sie ueberstimmen die aus %LTHR abgeleiteten
+      // und entscheiden damit, welche Einheit als locker gilt — waren aber
+      // ausschliesslich ueber das Formular auf /analytics aenderbar. "Meine
+      // Zone 2 geht bis 155, nicht bis 148" konnte der Coach nicht umsetzen.
+      customZones: {
+        type: "object",
+        description:
+          "Eigene Zonen-Obergrenzen in bpm; sie ueberstimmen die aus dem Schwellenpuls abgeleiteten. Nur die genannten Werte werden geaendert.",
+        properties: {
+          ride: {
+            type: "object",
+            properties: {
+              z1Max: { type: "number" },
+              z2Max: { type: "number" },
+              z3Max: { type: "number" },
+              z4Max: { type: "number" },
+            },
+            additionalProperties: false,
+          },
+          run: {
+            type: "object",
+            properties: {
+              z1Max: { type: "number" },
+              z2Max: { type: "number" },
+              z3Max: { type: "number" },
+              z4Max: { type: "number" },
+            },
+            additionalProperties: false,
+          },
+        },
+        additionalProperties: false,
+      },
       reasoning: {
         type: "string",
         description: "Konkrete Begründung (welcher Test, welcher Trend, welche Aussage) — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert und bei Überlänge gekürzt.",
@@ -42,12 +74,13 @@ export type PerformanceToolInput = {
   strydCpWatts?: number;
   thresholdPaceMinPerKm?: number;
   preferPowerTargets?: boolean;
+  customZones?: { ride?: ZoneCeilings; run?: ZoneCeilings };
   reasoning?: string;
 };
 
-// Merged nur die mitgegebenen Felder in die bestehenden Einstellungen
-// (inkl. customZones, die hier nie angefasst werden) — kein Tool-Aufruf
-// überschreibt versehentlich Felder, die er gar nicht meinte.
+// Merged nur die mitgegebenen Felder in die bestehenden Einstellungen — kein
+// Tool-Aufruf überschreibt versehentlich Felder, die er gar nicht meinte.
+// customZones werden dabei eine Ebene tiefer gemergt (siehe unten).
 export async function executePerformanceTool(userId: string, input: PerformanceToolInput): Promise<string> {
   const reasoning = input.reasoning?.trim();
   if (reasoning) {
@@ -64,6 +97,17 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     patch.thresholdPaceMinPerKm = input.thresholdPaceMinPerKm;
     changed.push(`Schwellenpace → ${input.thresholdPaceMinPerKm}min/km`);
   }
+  if (input.customZones) {
+    const zonenText = (sport: string, z: Record<string, number | undefined>) =>
+      Object.entries(z)
+        .filter(([, v]) => v != null)
+        .map(([k, v]) => `${sport} ${k.replace("Max", "")} bis ${v}`);
+    const z = [
+      ...zonenText("Rad", input.customZones.ride ?? {}),
+      ...zonenText("Lauf", input.customZones.run ?? {}),
+    ];
+    if (z.length > 0) changed.push(`Eigene Zonen: ${z.join(", ")}`);
+  }
   if (input.preferPowerTargets != null) {
     patch.preferPowerTargets = input.preferPowerTargets;
     changed.push(`Watt-Ziele auf der Uhr bevorzugen → ${input.preferPowerTargets ? "ja" : "nein"}`);
@@ -76,6 +120,20 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   try {
     const profile = await getAthleteProfile(userId);
     const merged: PerformanceSettings = { ...profile.performanceSettings, ...patch };
+    // ── ZONEN VERSCHACHTELT MERGEN, NICHT ERSETZEN ────────────────────────
+    //
+    // Der flache Spread oben wuerde beim Setzen einer einzigen Rad-Zone die
+    // gesamten Laufzonen loeschen — und der Athlet merkte es erst, wenn eine
+    // Einheit plotzlich anders eingestuft wird. Deshalb Ebene fuer Ebene:
+    // nur die genannten Obergrenzen aendern, alles andere bleibt.
+    if (input.customZones) {
+      const alt = profile.performanceSettings?.customZones ?? {};
+      merged.customZones = {
+        ...alt,
+        ...(input.customZones.ride ? { ride: { ...alt.ride, ...input.customZones.ride } } : {}),
+        ...(input.customZones.run ? { run: { ...alt.run, ...input.customZones.run } } : {}),
+      };
+    }
     await updateAthleteProfile(userId, { performanceSettings: merged });
     return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.`;
   } catch (err) {

@@ -19,11 +19,17 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
-import { addManualActivity, deleteActivity, getActivityByDateAndTitle, updateActivityFeedback } from "./repo";
+import {
+  addManualActivity,
+  deleteActivity,
+  getActivityByDateAndTitle,
+  korrigiereAktivitaet,
+  updateActivityFeedback,
+} from "./repo";
 import { todayIsoZurich } from "./time";
 
 export type TrainingLogToolInput = {
-  action: "add" | "rate" | "delete";
+  action: "add" | "rate" | "update" | "delete";
   date?: string;
   title?: string;
   type?: string;
@@ -51,11 +57,11 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
   name: "log_training",
   description:
     "Training von Hand erfassen, das kein Geraet aufgezeichnet hat (Fussballmatch, Kraft), oder ein bestehendes mit RPE und Empfinden bewerten. " +
-    "'rate' braucht eine bereits aufgezeichnete Einheit. Fuer Fussball/Kraft/Yoga ohne Uhr gibt es keine — dort 'add' mit rpe und feeling in EINEM Aufruf.",
+    "'rate' braucht eine bereits aufgezeichnete Einheit. Fuer Fussball/Kraft/Yoga ohne Uhr gibt es keine — dort 'add' mit rpe und feeling in EINEM Aufruf. 'update' korrigiert falsch aufgezeichnete Messwerte (Distanz, Dauer, Puls) einer synchronisierten Einheit — der korrigierte Wert ueberlebt den naechsten Sync.",
   input_schema: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["add", "rate", "delete"] },
+      action: { type: "string", enum: ["add", "rate", "update", "delete"] },
       date: { type: "string", description: "YYYY-MM-DD, Default heute." },
       title: { type: "string", description: "Kurztitel, z.B. 'Fussballmatch'." },
       type: { type: "string", description: "Lauf, Rad, Schwimmen, Kraft, Fussball, Yoga, Sonstiges." },
@@ -64,7 +70,7 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
       avgHr: { type: "integer" },
       rpe: { type: "integer", description: "Belastungsempfinden 1-10." },
       feeling: { type: "string", description: "In seinen Worten." },
-      activityId: { type: "string", description: "Bei rate/delete: id aus der Aktivitaetsliste." },
+      activityId: { type: "string", description: "Bei rate/update/delete: id aus der Aktivitaetsliste." },
       clearFeedback: { type: "boolean", description: "Bei rate: RPE und Empfinden wieder leeren." },
     },
     required: ["action"],
@@ -89,6 +95,42 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     return ok
       ? "Aktivität gelöscht — sie kommt auch beim nächsten Sync nicht zurück."
       : "Keine Aktivität mit dieser id gefunden — nichts gelöscht.";
+  }
+
+  // ── EINEN FALSCH AUFGEZEICHNETEN MESSWERT KORRIGIEREN ────────────────────
+  //
+  // "Strava sagt 12 km, es waren aber 14" oder "die Uhr hat mitten im Lauf
+  // gestoppt" liess sich vorher nur durch Loeschen und Neuanlegen beantworten —
+  // und dabei gingen Garmin-Detail, Zonen und Segmente verloren.
+  if (input.action === "update") {
+    const id = input.activityId ?? (await getActivityByDateAndTitle(userId, date, input.title))?.id;
+    if (!id) {
+      return `Keine aufgezeichnete Einheit für ${date}${input.title ? ` mit "${input.title}"` : ""} gefunden. Nenne die id aus der Aktivitätsliste.`;
+    }
+    // Plausibilitaet, bevor etwas geschrieben wird: eine vertippte Null
+    // verzerrt Trainingslast und Wochensumme fuer Wochen.
+    if (input.distanceKm != null && (input.distanceKm < 0 || input.distanceKm > 1000)) {
+      return `${input.distanceKm} km ist nicht plausibel — nichts geändert.`;
+    }
+    if (input.durationMin != null && (input.durationMin < 1 || input.durationMin > 2880)) {
+      return `${input.durationMin} Minuten ist nicht plausibel — nichts geändert.`;
+    }
+    if (input.avgHr != null && (input.avgHr < 30 || input.avgHr > 230)) {
+      return `${input.avgHr} bpm ist nicht plausibel — nichts geändert.`;
+    }
+    const r = await korrigiereAktivitaet(userId, id, {
+      distanceKm: input.distanceKm,
+      durationMin: input.durationMin,
+      avgHr: input.avgHr,
+    });
+    if (!r.ok) {
+      return r.felder.length === 0
+        ? "Kein Wert zum Korrigieren angegeben — nenne Distanz, Dauer oder Puls."
+        : "Keine Aktivität mit dieser id gefunden — nichts geändert.";
+    }
+    revalidateAll();
+    const label: Record<string, string> = { distanceKm: "Distanz", durationMin: "Dauer", avgHr: "Ø Puls" };
+    return `Korrigiert: ${r.felder.map((f) => label[f] ?? f).join(", ")}. Der Wert bleibt so — der nächste Sync überschreibt ihn nicht mehr.`;
   }
 
   if (input.action === "rate") {

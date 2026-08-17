@@ -659,6 +659,22 @@ export async function getExtendedPlan(
           watchStatus: w.watchStatus as PlanDay["watchStatus"],
           watchPushError: w.watchPushError,
           watchSport: w.watchPlan?.sport ?? null,
+          // ── DIESELBEN ZWEI FELDER WIE OBEN IN getActivePlan ──────────────
+          //
+          // Sie fehlten hier, und weil beide optional sind, fiel es weder beim
+          // Typecheck noch beim Lint auf. Die Folge war eine falsche Zahl im
+          // Kontext: wochenSummen rechnet in KALENDERWOCHEN, das Plan-Fenster
+          // laeuft aber ab heute — an jedem Tag ausser Montag enthaelt dieselbe
+          // Woche Zeilen aus beiden Quellen. Die aus `plan` brachten ihre
+          // Minuten mit, die aus `roughPlan` nicht, und die Ruhetage der
+          // zweiten Woche zaehlten mangels sessionTyp als volle Einheiten.
+          // Herausgekommen ist so etwas wie "2,5 h in 7 Einheiten — 65 % unter
+          // dem Budget" fuer eine Woche, die in Wahrheit voll ist.
+          //
+          // Derselbe blinde Fleck traf den Sanity-Check auf /plan, der mit
+          // [...plan, ...roughPlan] aufgerufen wird.
+          sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
+          durationMin: w.durationMin ?? dauerAusText(w.detail, w.title),
         }))
     : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton);
 

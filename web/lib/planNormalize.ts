@@ -350,20 +350,24 @@ function passtZumFixen(w: NormalisierbarerTag, fix: SkelettEintrag): boolean {
  */
 export function wochenSummen(
   workouts: { date: string; durationMin?: number | null; sessionTyp?: string | null }[],
-): { montag: string; minuten: number; einheiten: number; ohneDauer: number }[] {
-  const proWoche = new Map<string, { minuten: number; einheiten: number; ohneDauer: number }>();
+): { montag: string; minuten: number; einheiten: number; ohneDauer: number; tage: number }[] {
+  const proWoche = new Map<string, { minuten: number; einheiten: number; ohneDauer: number; tage: Set<string> }>();
   for (const w of workouts) {
-    if (w.sessionTyp === "ruhe") continue;
     const mo = montagVon(w.date);
-    const e = proWoche.get(mo) ?? { minuten: 0, einheiten: 0, ohneDauer: 0 };
+    const e = proWoche.get(mo) ?? { minuten: 0, einheiten: 0, ohneDauer: 0, tage: new Set<string>() };
+    // Der Tag zaehlt zur Abdeckung, AUCH wenn er ein Ruhetag ist — sonst gilt
+    // eine Woche mit drei Ruhetagen als angeschnitten, obwohl sie
+    // vollstaendig geplant ist.
+    e.tage.add(w.date);
+    proWoche.set(mo, e);
+    if (w.sessionTyp === "ruhe") continue;
     e.einheiten += 1;
     if (typeof w.durationMin === "number" && w.durationMin > 0) e.minuten += w.durationMin;
     else e.ohneDauer += 1;
-    proWoche.set(mo, e);
   }
   return [...proWoche.entries()]
     .sort((a, b) => (a[0] < b[0] ? -1 : 1))
-    .map(([montag, e]) => ({ montag, ...e }));
+    .map(([montag, e]) => ({ montag, minuten: e.minuten, einheiten: e.einheiten, ohneDauer: e.ohneDauer, tage: e.tage.size }));
 }
 
 /** Montag der Kalenderwoche, in der dieses Datum liegt (reine Datums-Arithmetik). */

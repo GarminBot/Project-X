@@ -834,6 +834,23 @@ export const activities = pgTable(
     // Wie es sich angefühlt hat, in seinen eigenen Worten — oft aussagekräftiger
     // als jede Zahl ("Beine schwer ab km 15").
     feeling: text("feeling"),
+    /**
+     * Welche Messwerte der Athlet von Hand korrigiert hat.
+     *
+     * ── WARUM DAS NÖTIG IST ────────────────────────────────────────────────
+     * `upsertActivities` schreibt distanceKm und durationMin bei JEDEM Sync
+     * blind neu (kein COALESCE — der Gerätewert gilt dort als Wahrheit). Ohne
+     * dieses Feld wäre eine Korrektur wie "Strava sagt 12 km, es waren aber 14"
+     * beim nächsten Abruf wieder weg, und der Coach hätte etwas bestätigt, das
+     * Minuten später nicht mehr stimmt.
+     *
+     * Ein Array von Spaltennamen statt eines Booleans: der Athlet korrigiert in
+     * aller Regel EINEN Wert, und der Rest soll weiter vom Gerät kommen —
+     * verschiebt sich später die Distanz, ist die Pause trotzdem noch aktuell.
+     *
+     * Nur von log_training 'update' gesetzt. Leer/null = alles kommt vom Gerät.
+     */
+    manualFields: jsonb("manual_fields").$type<string[] | null>(),
     // ── Leistung (Watt) ─────────────────────────────────────────────────────
     //
     // Diese Werte lagen in JEDER Strava-Antwort, die wir ohnehin abrufen, und

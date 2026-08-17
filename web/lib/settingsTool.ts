@@ -10,7 +10,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { zeitzoneOderZurich } from "./time";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
-import { addMemoryEntry, getAllCalendars, getAthleteProfile, setCalendarAccess, setGarminAutoPush, updateAthleteProfile } from "./repo";
+import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile } from "./repo";
+import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
@@ -18,6 +19,22 @@ import { deferPlanRegeneration } from "./plan";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
 const LEVEL_IDS = LEVELS.map((l) => l.id);
+
+// Kalender fehlen hier bewusst: eine Kalender-Verbindung haelt mehrere
+// einzeln freigebbare Kalender, und der Coach hat dafuer bereits den
+// feineren Weg (wettkampfKalender mit lesen/titel). Eine ganze
+// Kalender-Verbindung zu kappen ist eine Entscheidung fuer /verbindungen.
+const TRENNBARE_PROVIDER = [
+  "strava",
+  "garmin",
+  "whoop",
+  "oura",
+  "polar",
+  "suunto",
+  "apple_health",
+  "telegram",
+  "whatsapp",
+] as const;
 
 export const SETTINGS_TOOL: Anthropic.Tool = {
   name: "update_athlete_settings",
@@ -117,6 +134,18 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       morningBriefingTime: { type: "string", description: "Fruehester Versand, HH:MM." },
       garminAutoPush: { type: "boolean", description: "Neue Einheiten automatisch auf die Uhr, ohne Freigabe auf /plan." },
       indexFingerCm: { type: "number", description: "Zeigefingerlaenge — Referenzmass fuer Portionen auf Essensfotos." },
+      // ── TRENNEN, ABER NIE VERBINDEN ──────────────────────────────────────
+      //
+      // Das Verbinden braucht einen OAuth-Weiterleitungsablauf oder ein
+      // Passwort (Garmin) und bleibt deshalb im Browser. Das Trennen hat
+      // diesen Grund nicht — "trenn Strava, das doppelt meine Garmin-Einheiten"
+      // war trotzdem nur ueber /verbindungen moeglich.
+      verbindungTrennen: {
+        type: "string",
+        enum: TRENNBARE_PROVIDER,
+        description:
+          "Verbindung trennen. LOESCHT auch alle Aktivitaeten und Gesundheitswerte aus dieser Quelle — vorher ausdruecklich bestaetigen lassen, nicht rueckgaengig zu machen.",
+      },
       sourcePriority: {
         type: "array",
         items: { type: "string", enum: DEFAULT_SOURCE_PRIORITY },
@@ -156,6 +185,7 @@ export type SettingsToolInput = {
   garminAutoPush?: boolean;
   indexFingerCm?: number;
   sourcePriority?: string[];
+  verbindungTrennen?: (typeof TRENNBARE_PROVIDER)[number];
   wettkampfKalender?: { name?: string; lesen?: boolean; titel?: boolean; aktiv?: boolean; prioritaet?: string };
   reasoning?: string;
 };
@@ -398,6 +428,24 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     const neu = resolveSourceOrder(input.sourcePriority);
     patch.sourcePriority = neu;
     changed.push(`Quellen-Reihenfolge → ${neu.join(" vor ")}`);
+  }
+
+  // Eigener Zweig: schreibt nicht auf athlete_profiles, sondern löscht eine
+  // Verbindung samt ihrer Daten. Bewusst NICHT stillschweigend erfolgreich,
+  // wenn gar nichts verbunden war — sonst bestätigt der Coach eine Trennung,
+  // die es nie gab, und der Athlet sucht den Fehler an der falschen Stelle.
+  if (input.verbindungTrennen) {
+    const p = input.verbindungTrennen;
+    const vorhanden = await getConnection(userId, p);
+    if (!vorhanden) {
+      changed.push(`${p} war gar nicht verbunden — nichts geändert.`);
+    } else {
+      await trenneVerbindung(userId, p);
+      const quelle = SOURCE_BY_PROVIDER[p];
+      changed.push(
+        `${p} getrennt${quelle ? ` — die Aktivitäten und Gesundheitswerte aus dieser Quelle sind mitgelöscht` : ""}`,
+      );
+    }
   }
 
   // R-35: Skelett setzen, teilweise entfernen oder ganz aufheben.

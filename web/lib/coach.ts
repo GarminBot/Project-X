@@ -1003,6 +1003,19 @@ function wochenUmfangText(
     const h = (w.minuten / 60).toFixed(1).replace(".", ",");
     const offen = w.ohneDauer > 0 ? `, ${w.ohneDauer} ohne Dauerangabe` : "";
     if (budgetMin == null) return `- Woche ab ${w.montag}: ${h} h in ${w.einheiten} Einheiten${offen}`;
+    // ── KEINE WERTUNG UEBER EINE UNVOLLSTAENDIGE WOCHE ─────────────────────
+    //
+    // Das Plan-Fenster laeuft ab HEUTE, die Wochen laufen ab Montag: die erste
+    // und die letzte Kalenderwoche sind fast immer angeschnitten. "40 % unter
+    // dem Budget" ist dann keine Aussage ueber die Planung, sondern ueber den
+    // Ausschnitt — und der Coach hat das als Tatsache weitergegeben.
+    //
+    // Dasselbe gilt, wenn Einheiten ohne Dauerangabe dabei sind: die Summe ist
+    // dann nachweislich zu niedrig. Lieber die Zahl ohne Wertung nennen als
+    // eine Wertung, die auf halben Daten beruht.
+    if (w.tage < 7 || w.ohneDauer > 0) {
+      return `- Woche ab ${w.montag}: ${h} h in ${w.einheiten} Einheiten${offen} (nur ${w.tage} von 7 Tagen im Fenster — keine Budget-Wertung möglich)`;
+    }
     const ab = Math.round(((w.minuten - budgetMin) / budgetMin) * 100);
     const wertung = Math.abs(ab) <= 15 ? "im Budget" : ab > 0 ? `${ab} % ÜBER dem Budget` : `${-ab} % unter dem Budget`;
     return `- Woche ab ${w.montag}: ${h} h in ${w.einheiten} Einheiten${offen} — ${wertung}`;
@@ -1318,19 +1331,48 @@ export function buildAthleteContext(params: {
     const l = wettkampfAm.get(p.date);
     return l ? ` ⚑ WETTKAMPF an diesem Tag: ${l.join(", ")}` : "";
   };
+  // ── DAUER UND SESSION-TYP GEHOEREN IN JEDE ZEILE ─────────────────────────
+  //
+  // Beide standen als Zahl in der Datenbank und erreichten den Coach NIE pro
+  // Tag — nur als Wochensumme. Die Dauer kam ausschliesslich als Prosa im
+  // detail-Feld, und genau das faellt in der Kurzform weg. Auf "wie lang ist
+  // der Longrun am Freitag?" war die Antwort damit nicht belegbar, obwohl der
+  // Wert vorlag.
+  //
+  // Kostet rund 12 Zeichen pro Zeile. Ein Ruhetag (0 Min) schreibt seine Null
+  // nicht hin — "Ruhetag [0 Min]" sagt nichts, was der Titel nicht schon sagt.
+  const kennzahlen = (p: PlanDay) => {
+    const teile = [p.durationMin ? `${p.durationMin} Min` : null, p.sessionTyp].filter(Boolean);
+    return teile.length > 0 ? ` [${teile.join(", ")}]` : "";
+  };
   const planZeile = (p: PlanDay, kurz: boolean) =>
     kurz
-      ? `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title}${uhr(p)}${wk(p)}`.replace(") :", "):")
-      : `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title} [${p.status}]${uhr(p)} — ${p.detail}${wk(p)}`.replace(") :", "):");
+      ? `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title}${kennzahlen(p)}${uhr(p)}${wk(p)}`.replace(") :", "):")
+      : `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title}${kennzahlen(p)} [${p.status}]${uhr(p)} — ${p.detail}${wk(p)}`.replace(
+          ") :",
+          "):",
+        );
+  // ── AB WANN GEKUERZT WIRD ────────────────────────────────────────────────
+  //
+  // Hier stand 2: ab dem DRITTEN Tag fiel das detail weg. Die Begruendung war
+  // "der Athlet fragt praktisch immer nach heute/morgen" — das deckt sich
+  // nicht mit dem, was er meldet. Fragt er nach Freitag (Tag 4), sah der Coach
+  // nur "Longrun" ohne Dauer, Zonen oder Struktur und musste den Rest aus dem
+  // Gespraechsverlauf ergaenzen, wo eine alte Fassung stehen kann.
+  //
+  // Jetzt gehen alle sieben Tage der ersten Woche vollstaendig mit; gekuerzt
+  // wird erst ab Tag 8 (die zweite Woche ist ohnehin nur eine grobe Vorschau).
+  // Gemessen an drei echten Konten kostet das rund 350 Zeichen.
+  //
   // Nach TAGEN zaehlen, nicht nach Array-Position: mit zwei Einheiten am
   // Montag waere sonst schon der Dienstag gekuerzt, obwohl er der zweite Tag
-  // ist. Die Regel lautet "die ersten zwei Tage ausfuehrlich", nicht "die
-  // ersten zwei Zeilen".
+  // ist.
+  const AUSFUEHRLICHE_TAGE = 7;
   const tageInReihenfolge = [...new Set(plan.map((p) => p.date))];
   const planText =
     plan.length > 0
       ? plan
-          .map((p) => planZeile(p, Boolean(compact) && tageInReihenfolge.indexOf(p.date) >= 2))
+          .map((p) => planZeile(p, Boolean(compact) && tageInReihenfolge.indexOf(p.date) >= AUSFUEHRLICHE_TAGE))
           .join("\n")
       : "Noch kein Trainingsplan generiert.";
   const roughPlanText =
@@ -1743,7 +1785,12 @@ ${[
     ? `Trainingsalter: ${profile.trainingAgeYears === 0 ? "faengt gerade an" : `${profile.trainingAgeYears} Jahre systematisch`}`
     : "Trainingsalter: nicht bekannt — bei Gelegenheit fragen (update_athlete_settings)",
   profile.goal && `Ziel: ${profile.goal}`,
-  profile.experience && `Erfahrung: ${profile.experience}`,
+  // `experience` ist RAUS: die Spalte wird ausser beim Anlegen des Profils
+  // (mit Leerstring) nirgends beschrieben — kein Werkzeug, kein Formular. Die
+  // Zeile konnte also bei keinem Athleten je erscheinen und taeuschte im Code
+  // eine Faehigkeit vor, die es nicht gibt. Dieselbe Frage beantwortet
+  // trainingAgeYears praeziser, und das steht zwei Zeilen weiter oben.
+  // Die Spalte selbst bleibt (Migrations-Lektion: nie im selben Schritt droppen).
   profile.constraints && `Rahmen: ${profile.constraints}`,
   profile.preferences && `Vorlieben: ${profile.preferences}`,
 ]

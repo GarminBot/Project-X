@@ -714,8 +714,18 @@ export async function upsertActivities(
           date: item.date,
           title: item.title,
           type: item.type,
-          distanceKm: item.distanceKm,
-          durationMin: item.durationMin,
+          // ── VON HAND KORRIGIERTE WERTE UEBERLEBEN DEN SYNC ──────────────
+          //
+          // Diese zwei Felder wurden bei jedem Abruf blind ueberschrieben —
+          // beim Geraetewert ist das richtig, bei einer Korrektur des Athleten
+          // nicht. Sagt er "Strava hat 12 km, es waren 14", stand Minuten
+          // spaeter wieder 12 da, und der Coach hatte etwas bestaetigt, das
+          // nicht mehr stimmt.
+          //
+          // Der jsonb-Operator `?` prueft, ob der Spaltenname im Array steht.
+          // coalesce, weil das Feld bei allen Bestandszeilen null ist.
+          distanceKm: sql`case when coalesce(${activitiesTable.manualFields}, '[]'::jsonb) ? 'distanceKm' then ${activitiesTable.distanceKm} else ${item.distanceKm} end`,
+          durationMin: sql`case when coalesce(${activitiesTable.manualFields}, '[]'::jsonb) ? 'durationMin' then ${activitiesTable.durationMin} else ${item.durationMin} end`,
           // COALESCE statt blindem Überschreiben: ein Anbieter, der ein Feld
           // gerade nicht liefert, darf einen bereits gespeicherten Wert NICHT
           // löschen.
@@ -728,7 +738,10 @@ export async function upsertActivities(
           // das, was er schützen sollte: in der Produktions-Datenbank hatte
           // danach KEINE einzige von 75 Aktivitäten einen Puls, obwohl
           // Stunden vorher noch welche drinstanden.
-          avgHr: sql`coalesce(${item.avgHr ?? null}, ${activitiesTable.avgHr})`,
+          // Bei avgHr kommt der Korrektur-Schutz VOR das coalesce: eine von
+          // Hand gesetzte Herzfrequenz gilt, auch wenn das Geraet spaeter eine
+          // eigene nachliefert.
+          avgHr: sql`case when coalesce(${activitiesTable.manualFields}, '[]'::jsonb) ? 'avgHr' then ${activitiesTable.avgHr} else coalesce(${item.avgHr ?? null}, ${activitiesTable.avgHr}) end`,
           avgPaceMinPerKm: sql`coalesce(${item.avgPaceMinPerKm ?? null}, ${activitiesTable.avgPaceMinPerKm})`,
           // Dieselbe Absicherung für die Leistungswerte: Garmin liefert sie im
           // Detailabruf, Strava in der Übersicht — wer gerade nichts hat, darf
@@ -1422,6 +1435,48 @@ export async function getActivityByDateAndTitle(userId: string, date: string, ti
   );
 }
 
+/**
+ * Einen Messwert von Hand korrigieren — und den Sync daran hindern, ihn wieder
+ * zu ueberschreiben.
+ *
+ * Nur die drei Werte, die ein Athlet ueberhaupt beurteilen kann. Titel, Datum
+ * und Sportart bleiben beim Geraet: sie sind selten falsch, und eine Korrektur
+ * dort wuerde die Duplikat-Erkennung gegen die Zweitquelle stoeren.
+ *
+ * Gibt zurueck, welche Felder tatsaechlich gesetzt wurden — der Aufrufer soll
+ * dem Athleten nur bestaetigen, was auch passiert ist.
+ */
+export async function korrigiereAktivitaet(
+  userId: string,
+  id: string,
+  werte: { distanceKm?: number; durationMin?: number; avgHr?: number },
+): Promise<{ ok: boolean; felder: string[] }> {
+  const [vorher] = await db
+    .select({ manualFields: activitiesTable.manualFields })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)));
+  if (!vorher) return { ok: false, felder: [] };
+
+  const set: Record<string, number> = {};
+  const felder: string[] = [];
+  for (const feld of ["distanceKm", "durationMin", "avgHr"] as const) {
+    const wert = werte[feld];
+    if (wert == null) continue;
+    set[feld] = wert;
+    felder.push(feld);
+  }
+  if (felder.length === 0) return { ok: false, felder: [] };
+
+  // Vorhandene Markierungen behalten: korrigiert er heute die Distanz und
+  // morgen die Dauer, muessen BEIDE geschuetzt bleiben.
+  const markiert = [...new Set([...(vorher.manualFields ?? []), ...felder])];
+  await db
+    .update(activitiesTable)
+    .set({ ...set, manualFields: markiert })
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)));
+  return { ok: true, felder };
+}
+
 export async function updateActivityFeedback(
   userId: string,
   id: string,
@@ -1922,6 +1977,12 @@ export async function setPlannedWorkout(
         slot,
         sessionTyp: values.sessionTyp ?? null,
         durationMin: values.durationMin ?? null,
+        // Herkunft mitziehen: /plan zeigt sie als "Eigener Phasenplan aus …".
+        // Ohne diese Zeile behielt eine im Chat geaenderte Einheit die
+        // Herkunft der urspruenglichen Neuplanung — die Anzeige behauptete
+        // also weiterhin ein Dokument als Quelle, obwohl der Inhalt inzwischen
+        // aus dem Gespraech stammt.
+        note: "vom Coach direkt angepasst",
         // Uhr-tauglich schon dann, wenn die Sportart feststeht — die
         // Schrittfolge darf leer sein und entsteht beim Push.
         watchEligible: watchPlan != null,
