@@ -506,9 +506,22 @@ export function buildFrameworkContext(
 
   const evidenceNote = SPORTS.find((s) => s.id === sport)?.evidenceNote;
 
+  // Abschnitt 2, Sportart-Ausnahme MX (Fassung v5): "Dieses Zonenmodell gilt
+  // NICHT fuer MX-Streckenzeit — dort existiert praktisch kein Z1/Z2."
+  //
+  // Ohne diesen Satz liest der MX-Athlet dieselbe Zonen-Vorgabe wie ein
+  // Laeufer, und das Modell erzeugt daraus die "submaximale MX-Einheit", die
+  // 16.4.1 ausdruecklich als Fehlerfall benennt. Fuer die Rad-Grundlage
+  // desselben Athleten gilt das Modell dagegen normal — deshalb steht das im
+  // selben Satz.
+  const mxZonenNote =
+    sport === "mx"
+      ? "\nZonen-AUSNAHME MX: fuer die Streckenzeit gilt das Zonenmodell NICHT — MX erzwingt Z3-Z4+ oder kurze Vollgas-Abschnitte, ein 'lockeres' MX gibt es nicht (16.4.1). Muss reduziert werden: erst die Rad-/Lauf-Ergaenzung streichen (R-42), dann Motos kuerzen, dann den Tag aussetzen (R-47). Fuer die Rad-Grundlage gilt das Zonenmodell normal.\nMX hat VORRANG (R-42): steht eine intensive Fahrtechnikeinheit an, geht das Rad in derselben Woche auf LIT/Erhaltung — nie umgekehrt, auch wenn er radlich unterfordert waere. Das Rad ist Ergaenzung, MX die Zielsportart.\nMX-Tag: als Moto-Serie planen, 3-4x 15-30 Min mit Pausen — nicht als einen Zeitblock (R-48). Belastung ueber RPE x Dauer, nicht ueber Zonen; Rennen +25 % (R-49). RPE ist bei MX gleichrangig mit dem Puls, keine Rueckfalloption (R-44)."
+      : "";
+
   return `## Framework
 ${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` : ""} — Phase: ${phase.label}, ${phase.focus}
-Zonen: ${ZONE_GUIDANCE[level]}
+Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
 Cocktail: LIT ${cocktail.lit} | HIT ${cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
 ${strengthNote}80/20: ~80 % Zone 1-2, 20 % Zone 4-5. Zone 3 ermuedet wie hart, ohne den Reiz.
 ${kadenzNote}

@@ -13,6 +13,7 @@
 // Leerzustand, bis Leistungsdaten erfasst werden (kein Datenpfad dafür).
 
 import type { PerformanceSettings } from "@/db/schema";
+import { MX_RENNEN_AUFSCHLAG, istMxEinheit, istMxRennen } from "./mx";
 
 export type LoadActivity = {
   date: string;
@@ -21,6 +22,8 @@ export type LoadActivity = {
   avgHr: number | null;
   // Optional, damit alle bestehenden Aufrufer unveraendert weiterlaufen.
   rpe?: number | null;
+  /** Nur fuer die MX-Erkennung (R-44/R-49) — der Typ allein reicht dort nicht. */
+  title?: string | null;
 };
 
 export type SportBucket = "ride" | "run" | "swim" | "other";
@@ -80,6 +83,28 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
   const hours = activity.durationMin / 60;
   const sport = classifySport(activity.type);
   const lthr = lthrFor(sport, settings);
+
+  // ── R-44 / R-49: bei MX fuehrt RPE, nicht der Puls ────────────────────────
+  //
+  // Abschnitt 9.3 begruendet die Ausnahme: beim MX-Fahren ist die Herzfrequenz
+  // durch isometrische Lenker-Haltearbeit ("Arm Pump"), Adrenalin und Hitzestau
+  // in der Schutzausruestung verzerrt — ein hoher Puls spiegelt hier keine
+  // aerobe Belastung wider. RPE ist deshalb NICHT die Rueckfalloption bei
+  // fehlendem Sensor, sondern die methodisch geeignetere Groesse; hrTSS bleibt
+  // "Zusatzsignal, nie fuehrend".
+  //
+  // Nur fuer die STRECKENZEIT. Fuer die Rad-/Lauf-Grundlage eines MX-Athleten
+  // (16.4) gilt die normale Reihenfolge — deshalb istMxEinheit und nicht
+  // "der Athlet faehrt MX".
+  const mx = istMxEinheit(activity.type, activity.title);
+  if (mx && activity.rpe != null) {
+    const intensity = intensityFromRpe(activity.rpe);
+    // R-49: ein Rennen ist bei gleicher Dauer die hoehere Belastung —
+    // Renntempo, Wettkampfdruck, mehr Vollgas-Anteile, Ueberholmanoever.
+    const faktor = istMxRennen(activity.type, activity.title) ? 1 + MX_RENNEN_AUFSCHLAG : 1;
+    return hours * intensity * intensity * 100 * faktor;
+  }
+
   if (activity.avgHr && lthr) {
     const intensity = activity.avgHr / lthr;
     return hours * intensity * intensity * 100;

@@ -4,7 +4,7 @@ import { leseVerbrauch, type Verbrauch } from "./pricing";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, levelLabel, sportLabel } from "./framework";
-import { istVorbereitungstyp } from "./mx";
+import { istMxEinheit, istVorbereitungstyp } from "./mx";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import type { Streckenprofil } from "./gpx";
 import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
@@ -1699,7 +1699,12 @@ export function buildAthleteContext(params: {
         trend,
         phase: zyklusphase,
       });
-      const text = gateText(wirkung);
+      // R-42/R-47: eine MX-Einheit kennt kein "eine Stufe runter". Ob es eine
+      // Ergaenzungs-Einheit zum Streichen gibt, entscheidet der Plan selbst.
+      const text = gateText(wirkung, {
+        istMx: istMxEinheit(d.title, d.detail),
+        hatSupport: plan.some((p) => !istMxEinheit(p.title, p.detail) && (p.sessionTyp ?? "") !== "ruhe"),
+      });
       return `- ${d.date} "${d.title}" [${typ}]: ${text || "unveraendert lassen"}`;
     });
   // Das Regel-Register hinter den IDs — sonst sind "[R-14]" & Co. für den

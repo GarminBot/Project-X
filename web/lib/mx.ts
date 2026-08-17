@@ -303,3 +303,103 @@ export function vorbereitungsLage(a: {
 export function istVorbereitungstyp(v: unknown): v is Vorbereitungstyp {
   return v === "hoehe" || v === "hitze_kurz" || v === "hitze_lang";
 }
+
+// ── 16.4.1 bis 16.4.3 (Fassung v5): MX ist keine Zonen-Sportart ─────────────
+//
+// Das Dokument beschreibt hier einen BESTAETIGTEN Fehlerfall unserer Engine:
+// die generische Downgrade-Logik versuchte, eine MX-Einheit auf "Z1/Z2"
+// herunterzustufen ("MX-Technik ganz submaximal, lockeres Warmfahren") — und
+// gleichzeitig blieb ein volles Rad-Z1 unangetastet. Beides ist verkehrt:
+//
+//   - MX-Fahren erzwingt durch Lenker-Haltearbeit, Koerperspannung und
+//     Streckencharakteristik entweder Z3-Z4+ oder kurze Vollgas-Abschnitte mit
+//     Erholung. Eine "submaximale MX-Einheit" ist keine reale Trainingsform.
+//   - Das Rad ist die ERGAENZUNG (R-42). Muss reduziert werden, faellt es
+//     zuerst — nicht die Zielsportart.
+//
+// Deshalb hier eine eigene Downgrade-Leiter, statt die generische zu benutzen.
+
+/**
+ * Ist das eine MX-Einheit (Strecke), oder die Rad-/Lauf-Grundlage eines
+ * MX-Athleten?
+ *
+ * Der Unterschied ist die ganze Regel: fuer die Grundlage-Anteile gilt das
+ * Zonenmodell und die Powermeter-Prioritaet ganz normal (16.4, 9.3), nur die
+ * STRECKENZEIT ist ausgenommen. Wir erkennen sie am Aktivitaets-/Einheitstyp
+ * und am Titel, weil keine Datenquelle "Motocross" als eigene Sportart fuehrt.
+ */
+export function istMxEinheit(typOderTitel: string, detail?: string | null): boolean {
+  const t = `${typOderTitel} ${detail ?? ""}`.toLowerCase();
+  // "motorrad" bewusst NICHT: ein Pendelweg mit dem Motorrad ist kein Training.
+  return /\bmx\b|motocross|enduro|supercross|\bmoto\b|\bmotos\b|fahrtechnik/.test(t);
+}
+
+/** Ist es ein MX-RENNEN (R-49: hoeherer Multiplikator als Training)? */
+export function istMxRennen(typOderTitel: string, detail?: string | null): boolean {
+  if (!istMxEinheit(typOderTitel, detail)) return false;
+  const t = `${typOderTitel} ${detail ?? ""}`.toLowerCase();
+  return /rennen|race|wettkampf|lauf \d|gp\b|meisterschaft/.test(t);
+}
+
+/**
+ * R-49: Renn-Aufschlag auf die Session-RPE-Last.
+ *
+ * Das Dokument nennt "+20-30 %" und sagt im selben Atemzug, das sei "eine
+ * praktikable Startannahme, keine belegte Formel". Wir nehmen die Mitte und
+ * schreiben den Vorbehalt an die Konstante, statt ihn zu verschweigen.
+ */
+export const MX_RENNEN_AUFSCHLAG = 0.25;
+
+/**
+ * 16.4.2 — die realistische Tagesstruktur.
+ *
+ * "Eine einzelne 30-35-minuetige MX-Einheit ist unrealistisch — MX-Trainings-
+ * tage bestehen aus 3-4 Motos a 15-30 Minuten mit Pausen dazwischen", bedingt
+ * durch den hohen Vorbereitungsaufwand (Anfahrt, Motorrad, Betreuer).
+ */
+export const MX_MOTOS = { min: 3, max: 4, minutenMin: 15, minutenMax: 30 } as const;
+
+export type MxDowngrade =
+  | { art: "support-streichen"; text: string }
+  | { art: "motos-reduzieren"; text: string }
+  | { art: "tag-aussetzen"; text: string };
+
+/**
+ * 16.4.1 / R-47 — die Downgrade-Leiter fuer MX, in dieser Reihenfolge.
+ *
+ * `staerke` kommt aus der generischen Gating-Matrix (lib/gating.ts): eine
+ * Stufe runter, zwei Stufen runter, Ruhetag. Uebersetzt wird sie hier, statt
+ * die Matrix selbst mit MX-Sonderfaellen zu durchsetzen — die Matrix bleibt
+ * damit gegen die Tabelle im Dokument pruefbar.
+ *
+ * `hatSupport` ist die Frage aus R-42: gibt es in dieser Woche ueberhaupt eine
+ * Ergaenzungs-Einheit (Rad/Lauf), die man zuerst streichen kann? Ohne sie
+ * faellt Stufe 1 weg — sonst empfiehlt die Engine, etwas zu streichen, das
+ * gar nicht im Plan steht.
+ */
+export function mxDowngrade(staerke: "eine" | "zwei" | "ruhetag", hatSupport: boolean): MxDowngrade {
+  if (staerke === "ruhetag") {
+    return {
+      art: "tag-aussetzen",
+      text: "MX-Tag komplett aussetzen (echter Ruhetag). Eine 'lockere' MX-Einheit gibt es nicht.",
+    };
+  }
+  if (hatSupport) {
+    return {
+      art: "support-streichen",
+      text: "Zuerst die Rad-/Lauf-Ergaenzung dieser Woche streichen oder kuerzen — MX hat Vorrang (R-42), auch wenn die Ausdauer darunter leidet.",
+    };
+  }
+  return {
+    art: "motos-reduzieren",
+    text:
+      staerke === "zwei"
+        ? `Motos reduzieren: statt ${MX_MOTOS.max} nur ${MX_MOTOS.min - 1}, kuerzer und mit mehr Pause. NICHT die Intensitaet einer einzelnen Moto druecken.`
+        : `Eine Moto weniger und laengere Pausen dazwischen. Die Intensitaet der einzelnen Moto bleibt, wie sie ist.`,
+  };
+}
+
+/** Der Satz fuer den Kontext, wenn eine MX-Einheit heruntergestuft werden soll. */
+export function mxDowngradeText(staerke: "eine" | "zwei" | "ruhetag", hatSupport: boolean): string {
+  return mxDowngrade(staerke, hatSupport).text;
+}

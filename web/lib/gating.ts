@@ -29,6 +29,8 @@
 //       Gang". Steigendes TSB rechtfertigt für sich allein KEINE zusätzliche
 //       Reduktion, unabhängig vom Absolutwert.
 
+import { mxDowngradeText } from "./mx";
+
 /**
  * Intensitätsklasse einer geplanten Einheit.
  *
@@ -385,7 +387,27 @@ function staerkere(a: GateWirkung, b: GateWirkung): GateWirkung {
  * begründen statt sie nur zu wiederholen. Für uns ist sie ausserdem der
  * einzige Weg, eine Fehlentscheidung später der richtigen Regel zuzuordnen.
  */
-export function gateText(w: GateWirkung): string {
+/**
+ * Nur fuer MX-Einheiten (16.4.1 / R-47): dort gibt es keine Intensitaetsstufen.
+ *
+ * `hatSupport` beantwortet R-42: liegt in derselben Woche eine Rad-/Lauf-
+ * Ergaenzung, die man ZUERST streichen kann? Ohne sie empfiehlt die Engine
+ * sonst, etwas zu kuerzen, das gar nicht im Plan steht.
+ */
+export type MxKontext = { istMx: boolean; hatSupport: boolean };
+
+export function gateText(w: GateWirkung, mx?: MxKontext): string {
+  // ── 16.4.1: eine MX-Einheit kennt kein "eine Stufe runter" ────────────────
+  //
+  // Das Dokument beschreibt den Fehlerfall woertlich: die generische Logik
+  // stufte eine MX-Einheit auf "Z1/Z2 – ganz submaximal, lockeres Warmfahren"
+  // herunter und liess gleichzeitig ein volles Rad-Z1 stehen. Beides falsch.
+  // Die Matrix oben bleibt unangetastet und damit gegen die Tabelle im
+  // Dokument pruefbar — uebersetzt wird erst hier, am Ausgang.
+  if (mx?.istMx && (w.art === "eine-stufe-runter" || w.art === "zwei-stufen-runter" || w.art === "ruhetag-anbieten")) {
+    const staerke = w.art === "ruhetag-anbieten" ? "ruhetag" : w.art === "zwei-stufen-runter" ? "zwei" : "eine";
+    return `${mxDowngradeText(staerke, mx.hatSupport)} (${w.grund}) [${w.regel}, R-47]`;
+  }
   switch (w.art) {
     case "unveraendert":
       return "";

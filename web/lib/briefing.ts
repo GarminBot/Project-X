@@ -20,6 +20,7 @@ import { darfProaktiv } from "./budget";
 import { slotLabel } from "@/db/schema";
 import { einheitenAmTag, einheitenText } from "./planner";
 import { gateFuerEinheit, gateText, sessionTypAusText, tsbTrend } from "./gating";
+import { istMxEinheit } from "./mx";
 import { frageModell, schluesselVorhanden } from "./llm/aufruf";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokenSpur } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
@@ -331,7 +332,12 @@ export async function sendMorningBriefing(
         trend: tsbTrend([...engineState.tsbSeries].reverse()),
         phase: "aufbau",
       });
-      const text = gateText(wirkung);
+      // R-42/R-47: bei einer MX-Einheit gibt es keine Intensitaetsstufen —
+      // gekuerzt wird zuerst die Rad-/Lauf-Ergaenzung DERSELBEN Woche.
+      const text = gateText(wirkung, {
+        istMx: istMxEinheit(einheit.title, einheit.detail),
+        hatSupport: engineState.plan.some((p) => !istMxEinheit(p.title, p.detail) && p.sessionTyp !== "ruhe"),
+      });
       const wann = heuteAlle.length > 1 && slotLabel(einheit.slot) ? ` ${slotLabel(einheit.slot)}` : "";
       zeilen.push(
         `Empfehlung fuer heute${wann} (${typ}): ${text || "wie geplant durchziehen."}`,
