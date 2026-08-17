@@ -30,6 +30,16 @@ export type PlanDay = {
   /** Geplante Dauer in Minuten. 0 = Ruhetag, null = nicht angegeben. */
   durationMin?: number | null;
   /**
+   * Trainingsart, wie sie im watchPlan steht (running, cycling, strength …).
+   *
+   * Gebraucht vom Sanity-Check (lib/planSanity.ts): "Intervalle 6x1000m"
+   * klassifiziert ueber den Titel als "other" und liesse sich dann gegen gar
+   * keine reale Vergleichsgruppe pruefen — die Sportart steht aber laengst in
+   * der Zeile. Der Formel-Fallback setzt sie nicht, dort greift die
+   * Titel-Klassifikation.
+   */
+  watchSport?: string | null;
+  /**
    * Tagesabschnitt (8.4): "ganztags" (Normalfall), "am" oder "pm".
    * Der Formel-Fallback plant bewusst nie zwei Einheiten pro Tag — er kennt
    * weder Wochenvolumen noch Alltag des Athleten gut genug dafuer.

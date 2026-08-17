@@ -58,6 +58,11 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       birthYear: { type: "integer", description: "Vierstellig. Zusammen mit heightCm/sex Pflicht fuer den Kalorienbedarf (6.5)." },
       heightCm: { type: "integer" },
       sex: { type: "string", enum: ["m", "w"], description: "Nie annehmen, immer fragen." },
+      trainingAgeYears: {
+        type: "integer",
+        description:
+          "Jahre systematisches Training (nicht Level!). Bestimmt Adaptationsgeschwindigkeit und ob Blockperiodisierung passt. 0 = faengt gerade an.",
+      },
       weeklyGoalHours: { type: "number", description: "Wochenbudget in STUNDEN. 0 = offen, der Coach bestimmt." },
       secondarySports: { type: "array", items: { type: "string", enum: SPORT_IDS }, description: "Hybrid: weitere Sportarten neben der Hauptsportart. Leer = kein Hybrid." },
       introCompleted: { type: "boolean", description: "Nur am Ende der Kennenlernphase, wenn Sport/Level, Ziel und Stunden geklaert sind — schaltet Dashboard und Plan frei." },
@@ -124,6 +129,7 @@ export type SettingsToolInput = {
   birthYear?: number;
   heightCm?: number;
   sex?: string;
+  trainingAgeYears?: number;
   weeklyGoalHours?: number;
   secondarySports?: string[];
   introCompleted?: boolean;
@@ -199,6 +205,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     birthYear: number | null;
     heightCm: number | null;
     sex: string | null;
+    trainingAgeYears: number | null;
     weeklyGoalHours: number | null;
     secondarySports: string[];
     coachIntroCompleted: boolean;
@@ -261,6 +268,19 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     if (s !== "m" && s !== "w") return `"${input.sex}" muss "m" oder "w" sein — nichts geändert.`;
     patch.sex = s;
     changed.push(`Geschlecht → ${s === "m" ? "männlich" : "weiblich"} (nur für die Grundumsatz-Formel)`);
+  }
+  if (input.trainingAgeYears != null) {
+    // Obergrenze grosszuegig, aber nicht offen: 60 Jahre systematisches
+    // Training gibt es, 200 ist ein Tippfehler. Negativ ist keine Angabe.
+    if (input.trainingAgeYears < 0 || input.trainingAgeYears > 60) {
+      return `${input.trainingAgeYears} Jahre Trainingsalter sind nicht plausibel — nichts geändert.`;
+    }
+    patch.trainingAgeYears = Math.round(input.trainingAgeYears);
+    changed.push(
+      input.trainingAgeYears === 0
+        ? "Trainingsalter → fängt gerade an"
+        : `Trainingsalter → ${Math.round(input.trainingAgeYears)} Jahre`,
+    );
   }
   if (input.weeklyGoalHours != null) {
     // ── NULL UND 0 SIND ZWEI VERSCHIEDENE DINGE ────────────────────────────

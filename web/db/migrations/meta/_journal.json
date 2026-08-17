@@ -421,6 +421,13 @@
       "when": 1786713144441,
       "tag": "0059_breezy_lily_hollister",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1786953816490,
+      "tag": "0060_curly_blackheart",
+      "breakpoints": true
     }
   ]
 }

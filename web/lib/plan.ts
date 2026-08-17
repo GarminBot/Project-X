@@ -246,6 +246,7 @@ export async function getActivePlan(
       watchEligible: w.watchEligible,
       watchStatus: w.watchStatus as PlanDay["watchStatus"],
       watchPushError: w.watchPushError,
+      watchSport: w.watchPlan?.sport ?? null,
       // Gespeicherter Typ gewinnt; nur fuer Zeilen aus der Zeit vor der Spalte
       // wird er aus Titel und Detail abgeleitet (16.1).
       sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
@@ -646,6 +647,7 @@ export async function getExtendedPlan(
           watchEligible: w.watchEligible,
           watchStatus: w.watchStatus as PlanDay["watchStatus"],
           watchPushError: w.watchPushError,
+          watchSport: w.watchPlan?.sport ?? null,
         }))
     : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton);
 

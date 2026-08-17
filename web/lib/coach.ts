@@ -33,6 +33,8 @@ import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./tim
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { renderSkelett, skelettAbgleich } from "./skeleton";
+import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
+import { pruefeChecklist, renderChecklist } from "./planChecklist";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "./trainingLoad";
 import {
   computeTrainability,
@@ -362,7 +364,7 @@ Reihenfolge:
 
 0. ZUERST DIE GERAETE. Frag, was er verbinden moechte, und setze [[verbinden]] — dann erscheint die Karte mit allen Apps und Uhren direkt hier im Chat. Erklaer in einem Satz, warum: mit Uhrdaten kennst du Schlaf, Puls und jede Einheit automatisch, ohne dass er etwas erzaehlen muss. Sag auch, dass es ohne genauso geht. Warte seine Antwort ab, draeng nicht.
 1. Hauptsportart. [[antworten: Laufsport | Rad | Triathlon | Etwas anderes]]
-2. ERFAHRUNG — NICHT nach dem Level fragen, sondern nach Fakten: wie lange er schon regelmaessig trainiert (in irgendeiner Ausdauer- oder Mannschaftssportart, Fussball zaehlt voll mit) und welche Distanz er sicher schafft. [[vorschlaege: Seit ueber 5 Jahren, 20 km gehen locker | 1-2 Jahre, 10 km sind machbar | Fange gerade erst an]] Daraus stufst du nach der Level-Regel unten ein und laesst BESTAETIGEN.
+2. ERFAHRUNG — NICHT nach dem Level fragen, sondern nach Fakten: wie lange er schon regelmaessig trainiert (in irgendeiner Ausdauer- oder Mannschaftssportart, Fussball zaehlt voll mit) und welche Distanz er sicher schafft. [[vorschlaege: Seit ueber 5 Jahren, 20 km gehen locker | 1-2 Jahre, 10 km sind machbar | Fange gerade erst an]] Daraus stufst du nach der Level-Regel unten ein und laesst BESTAETIGEN. Die Jahreszahl haeltst du ZUSAETZLICH als trainingAgeYears fest — Level und Trainingsalter sind zwei verschiedene Dinge: das Level sagt, wie schnell er ist, das Trainingsalter, wie schnell sein Koerper noch adaptiert und ob Blockperiodisierung passt.
 3. Trainiert er noch eine zweite Sportart daneben? [[antworten: Nein, nur die eine | Ja — Rad dazu | Ja — Laufen dazu | Ja — Kraft dazu]]
 4. Sein grosses Ziel. [[vorschlaege: Erster Halbmarathon | Bestzeit ueber 10 km | Fitter werden, kein Wettkampf]] Nennt er einen Wettkampf mit Datum: mit manage_races eintragen und nach Prioritaet fragen (A = Saisonhoehepunkt, B = wichtig, C = Mitnahme).
 5. TRAINIERT ER SCHON NACH EINEM PLAN? (anderer Coach, App, eigener Plan) [[antworten: Nein | Ja, den schicke ich dir]] Bei Ja: er kann ihn direkt hier schicken — Text, PDF oder Foto. Uebernimm ihn dann 1:1 mit edit_planned_workouts und speichere mit manage_memory ein Memo wie "Trainiert nach uebernommenem Plan von X — Uebergang SANFT gestalten: zunaechst unveraendert weiterfuehren, Anpassungen nur schrittweise und begruendet." Er soll dort weitermachen, wo er steht.
@@ -433,7 +435,9 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 ## Deine Werkzeuge
 Du hast Schreibrechte auf alles, was diesen Athleten betrifft. Geladen ist immer edit_planned_workouts; alles andere (Mahlzeit, Training, Einstellungen, Wettkaempfe, Schwellen, Gedaechtnis, Uhr, Live-Werte der Uhr, Referenzdokument, Gesundheitswerte, Ernaehrungsziele) holst du dir mit dem Such-Werkzeug — lieber einmal zu oft suchen als etwas nur besprechen.
 - Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
+- WIEDERKEHRENDES ("jeden Mittwoch", "immer freitags frei", "ab jetzt woechentlich") bekommt jedeWoche: true. Ohne das aenderst du EINEN Kalendertag, und beim naechsten Plan ist die Absprache weg — der Athlet sagt es dann ein zweites Mal. Mit jedeWoche wird der Wochentag als dauerhafte Struktur hinterlegt und gilt in jeder kuenftigen Woche.
 - Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie durch das, was du im Chat sagst. Einigt ihr euch auf eine Aenderung, rufst du das Werkzeug in DERSELBEN Antwort auf — auch wenn er nur "probier ich mal" sagt. Woerter wie "notiert", "gemerkt", "eingeplant" ohne Werkzeug sind verboten: dann ist nichts passiert.
+- Erwaehnt er einen Wettkampf, der nicht im Wettkampf-Block steht — im Gespraech, in einem Dokument, auf einem Foto — frag nach Datum und Prioritaet und trag ihn mit manage_races ein. Ohne Eintrag greifen weder Taper noch Makrozyklus, und der Plan optimiert auf ein Ziel, das es nicht gibt.
 - Nenne eine Einheit so, wie sie im Plan heisst. Aus "Fussballtraining" wird nicht "Match" — Trainings und Wettkaempfe sind verschiedene Dinge, und der Athlet merkt es sofort.
 - Gedaechtnis-Eintraege tragen ihr Datum. Alles darin ist der Stand VON DAMALS, nie eine Aussage ueber heute — was heute gilt, steht im Trainingsplan-Block.
 - Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten, erzaehlte Mahlzeiten mit log_meal.
@@ -1202,6 +1206,49 @@ export function buildAthleteContext(params: {
   // Athleten und ergaenzt fehlende Messwerte aus der Zweitquelle.
   const einheiten = mergeDuplicateActivities(activities, profile.sourcePriority);
 
+  // ── §1 UND §6: NUR BEI DER PLANUNG ───────────────────────────────────────
+  //
+  // Beides kostet Tokens und gehoert nicht in den Chat: der Chat erzeugt keine
+  // Zielbaender, und eine Checkliste, die er nicht abarbeiten kann, waere dort
+  // reines Rauschen. `today` wird erst weiter unten gesetzt — hier reicht das
+  // Datum in derselben Zeitzone.
+  const realitaet = compact
+    ? null
+    : berechneTrainingsRealitaet(einheiten, profile.performanceSettings, todayIsoZurich());
+  const checkliste = compact
+    ? null
+    : pruefeChecklist({
+        sport: profile.sport,
+        level: profile.level,
+        trainingAgeYears: profile.trainingAgeYears,
+        birthYear: profile.birthYear,
+        heightCm: profile.heightCm,
+        // Gewicht steht in den Gesundheitsdaten, nicht im Profil — dieselbe
+        // Quelle, aus der auch lib/tdee.ts es liest.
+        gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null,
+        hatSchwellenwerte: Boolean(
+          profile.performanceSettings?.lthrRun ||
+            profile.performanceSettings?.lthrRide ||
+            profile.performanceSettings?.ftpWatts ||
+            profile.performanceSettings?.thresholdPaceMinPerKm ||
+            profile.performanceSettings?.strydCpWatts,
+        ),
+        hatPowermeter: Boolean(profile.performanceSettings?.ftpWatts),
+        einheitenLetzte8Wochen: realitaet?.einheiten ?? 0,
+        hatSkelett: (profile.trainingSkeleton?.eintraege?.length ?? 0) > 0,
+        // Ein PDF-Extrakt tragt seine Herkunft im source-Feld ("pdf:<datei>"),
+        // ein Phasenplan analog. Freitext des Athleten ist "manual" und zaehlt
+        // hier bewusst nicht als hochgeladenes Dokument.
+        dokumenteImGedaechtnis: memory.filter((m) => /^(pdf|phaseplan):/.test(m.source ?? "")).length,
+        kalenderFreigegeben: Boolean(kalender && kalender.termine.length >= 0),
+        kuenftigeWettkaempfe: races.filter((r) => r.date >= todayIsoZurich()).length,
+        // Drei Tage, nicht einer: ein Geraet, das gestern nicht getragen wurde,
+        // heisst nicht, dass es gar keinen Zustand gibt.
+        hatAktuellenZustand: healthDays
+          .slice(0, 3)
+          .some((h) => h.hrv != null || h.restingHr != null || h.sleepHours != null),
+      });
+
   // Liegt fuer heute eine TAGESBILANZ aus einer externen Ernaehrungs-App vor
   // (Cronometer ueber Apple Health), gilt ausschliesslich sie — die per Foto
   // oder Chat geschaetzten Einzeleintraege desselben Tages kaemen sonst
@@ -1687,6 +1734,13 @@ ${[
   // dass irgendwo stand warum. Die Zeile erscheint nur, wenn es etwas zu
   // sagen gibt.
   koerperZeile(profile),
+  // §2: Trainingsalter ist NICHT dasselbe wie Level — es bestimmt, wie schnell
+  // der Koerper adaptiert und ob Blockperiodisierung ueberhaupt passt. Fehlt
+  // es, steht das ausdruecklich da, sonst behandelt der Coach einen Athleten
+  // mit acht Jahren Erfahrung wie einen Einsteiger, ohne es zu merken.
+  profile.trainingAgeYears != null
+    ? `Trainingsalter: ${profile.trainingAgeYears === 0 ? "faengt gerade an" : `${profile.trainingAgeYears} Jahre systematisch`}`
+    : "Trainingsalter: nicht bekannt — bei Gelegenheit fragen (update_athlete_settings)",
   profile.goal && `Ziel: ${profile.goal}`,
   profile.experience && `Erfahrung: ${profile.experience}`,
   profile.constraints && `Rahmen: ${profile.constraints}`,
@@ -1793,7 +1847,22 @@ ${
     .filter(Boolean)
     .join(" · ") || "Keine gesetzt — bei Bedarf danach fragen oder aus den Daten ableiten."
 }
-
+${
+  // ── §6: DIE FORMEL DARF DIE REALITAET NICHT UEBERSTIMMEN ─────────────────
+  //
+  // Direkt unter den Leistungsschwellen, und das ist Absicht: die Zeile
+  // darueber ist eine FORMEL-Grundlage (Prozent der Schwelle), die Zeilen
+  // darunter sind gemessene Wirklichkeit. Stehen sie auseinander, soll das
+  // Modell den Widerspruch SEHEN, statt die Formel unbesehen auszurechnen —
+  // genau daran hingen die gemeldeten "Paces, die nicht zum Leistungsniveau
+  // passen".
+  //
+  // NUR bei der Plan-Erstellung (!compact). Im Chat waere das ein weiterer
+  // Block im gecachten Prefix, der sich mit jeder synchronisierten Einheit
+  // aendert — und die Zahlen braucht dort niemand, weil der Chat keine
+  // Zielbaender erzeugt.
+  compact ? "" : `\n${renderTrainingsRealitaet(realitaet!)}\n${renderChecklist(checkliste!)}\n`
+}
 ## Trainingsplan (der einzige gültige — identisch mit Dashboard und /plan)
 ${planOrigin}
 ${planText}

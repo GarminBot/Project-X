@@ -65,6 +65,21 @@ export const athleteProfiles = pgTable("athlete_profiles", {
    * statt ein Geschlecht anzunehmen.
    */
   sex: text("sex"),
+  /**
+   * Jahre systematischen Trainings (§2 der Plan-Anforderungen).
+   *
+   * NICHT dasselbe wie `level`: Level beschreibt die aktuelle Leistungsklasse,
+   * das Trainingsalter die Zeit unter Belastung. Es bestimmt laut Dokument die
+   * Adaptationsgeschwindigkeit, die Verletzungsrisiko-Toleranz und ob
+   * Blockperiodisierung ueberhaupt angebracht ist — "ein 8-Jahre-Athlet wird
+   * wie ein Einsteiger behandelt oder umgekehrt" ist die genannte Folge, wenn
+   * es fehlt.
+   *
+   * Bewusst ganzzahlig und grob: niemand kann das auf den Monat beziffern, und
+   * eine Nachkommastelle wuerde eine Genauigkeit vortaeuschen, die die Angabe
+   * nicht hat. null = nie gefragt; der Coach fragt dann im Kennenlernen danach.
+   */
+  trainingAgeYears: integer("training_age_years"),
   // ALTLAST: Wochenziel war in km — auf Nutzerwunsch durch Stunden ersetzt
   // (weeklyGoalHours unten). Spalte bleibt stehen (Migrations-Lektion:
   // nie im selben Schritt droppen), wird aber nirgends mehr angezeigt.

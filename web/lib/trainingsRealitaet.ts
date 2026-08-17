@@ -1,0 +1,219 @@
+// Was der Athlet TATSAECHLICH trainiert — als Kalibrierung fuer die Planung.
+//
+// ── WARUM ES DAS BRAUCHT ────────────────────────────────────────────────────
+// Abschnitt 6 des Anforderungsdokuments benennt das Kernproblem: der Coach
+// wendet die wissenschaftlichen Regeln korrekt an, bezieht aber die
+// individuelle Realitaet zu wenig ein — "Trainingspaces, die nicht zum
+// tatsaechlichen, seit Jahren etablierten Leistungsniveau passen".
+//
+// Die Ursache ist strukturell: Zonen kommen aus einer FORMEL (Prozent der
+// Schwelle), und eine Formel weiss nicht, was der Athlet wirklich laeuft. Ein
+// Testergebnis ist eine Momentaufnahme; die letzten 30 Einheiten sind die
+// Wahrheit. Wenn beide auseinandergehen, gewinnt bisher die Formel — lautlos.
+//
+// Diese Datei rechnet die Wahrheit aus. Sie geht als eigener Block in den
+// PLANUNGS-Kontext, damit das Modell gar nicht erst eine Formel-Zone ausgeben
+// kann, die der Athlet seit Monaten nicht laeuft.
+//
+// ── DAS PRINZIP AUS DEM DOKUMENT ────────────────────────────────────────────
+// "Die formale Wissenschaft bestimmt die STRUKTUR des Plans, die reale
+// Trainingshistorie bestimmt die KALIBRIERUNG der konkreten Zahlen."
+//
+// Deshalb rechnet diese Datei nur Ist-Werte aus und urteilt NICHT — welche
+// Einheit an welchem Tag steht, bleibt Sache des Frameworks.
+
+import { classifySport, type SportBucket } from "./trainingLoad";
+import { formatPace } from "./analyticsShaping";
+import type { PerformanceSettings } from "@/db/schema";
+
+/** Wie weit zurueck geschaut wird. Abschnitt 1: "letzte 4-8 Wochen". */
+export const REALITAET_TAGE = 56;
+
+/**
+ * Wie viele Einheiten mindestens noetig sind, damit ein Median etwas aussagt.
+ *
+ * Abschnitt 6 nennt "10-15 vergleichbare Sessions". Drei ist die Untergrenze,
+ * ab der ein Median ueberhaupt robuster ist als ein Einzelwert — darunter
+ * wird die Gruppe bewusst gar nicht ausgewiesen, statt eine Scheingenauigkeit
+ * zu erzeugen.
+ */
+const MIN_EINHEITEN = 3;
+
+/** Intensitaetsband, aus dem Ø-Puls gegen die Schwelle abgeleitet. */
+export type Band = "locker" | "moderat" | "hart";
+
+export type BandStatistik = {
+  sport: SportBucket;
+  band: Band;
+  anzahl: number;
+  /** Median, nicht Mittelwert: ein einzelner Ausreisser soll nicht ziehen. */
+  medianPace: number | null;
+  medianHf: number | null;
+  medianDauer: number;
+  /** Laengste Einheit dieser Gruppe — begrenzt, was als Longrun realistisch ist. */
+  maxDauer: number;
+};
+
+export type TrainingsRealitaet = {
+  /** Zeitraum, ueber den gerechnet wurde. */
+  tage: number;
+  /** Einheiten insgesamt (nach Entdopplung). */
+  einheiten: number;
+  /** Reale Trainingsminuten pro Woche — die Ausgangslage fuer das Volumen. */
+  minutenProWoche: number;
+  /** Laengste Einheit ueberhaupt. */
+  laengsteEinheitMin: number;
+  gruppen: BandStatistik[];
+  /** Welche Hardware belegt ist — abgeleitet, nicht behauptet. */
+  hardware: { radPowermeter: boolean; laufLeistung: boolean };
+};
+
+export type RealitaetsAktivitaet = {
+  date: string;
+  type: string;
+  durationMin: number;
+  distanceKm: number;
+  avgHr: number | null;
+  avgPaceMinPerKm: number | null;
+};
+
+const median = (werte: number[]): number | null => {
+  const s = werte.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  if (s.length === 0) return null;
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/**
+ * Intensitaetsband aus Ø-Puls und Schwellenpuls.
+ *
+ * Grenzen bewusst grob (80 % / 95 % der Schwelle): feiner waere Scheingenauigkeit,
+ * weil der Ø-Puls einer Einheit Auf- und Abwaermen mitmittelt. Es geht hier
+ * nicht um Zonen-Physiologie, sondern darum, "locker" von "hart" zu trennen.
+ *
+ * Ohne Ø-Puls ODER ohne Schwellenpuls: "locker". Das ist dieselbe Annahme,
+ * die lib/trainingLoad.ts fuer die Lastberechnung trifft — zwei verschiedene
+ * Annahmen fuer dieselbe Datenlage waeren ein Widerspruch im eigenen System.
+ */
+function bandVon(avgHr: number | null, schwellenPuls: number | null): Band {
+  if (!avgHr || !schwellenPuls || schwellenPuls <= 0) return "locker";
+  const anteil = avgHr / schwellenPuls;
+  if (anteil >= 0.95) return "hart";
+  if (anteil >= 0.8) return "moderat";
+  return "locker";
+}
+
+function schwelleFuer(sport: SportBucket, ps: PerformanceSettings | null | undefined): number | null {
+  if (!ps) return null;
+  if (sport === "ride") return ps.lthrRide ?? ps.lthrRun ?? null;
+  return ps.lthrRun ?? ps.lthrRide ?? null;
+}
+
+/**
+ * Reale Trainingsrealitaet aus den Aktivitaeten der letzten Wochen.
+ *
+ * WICHTIG: die Aktivitaeten muessen bereits ENTDOPPELT sein (ein Training,
+ * das Garmin zu Strava hochlaedt, steht sonst zweimal drin und verdoppelt das
+ * Wochenvolumen). Der Aufrufer benutzt dieselbe Gruppierung wie /analytics.
+ */
+export function berechneTrainingsRealitaet(
+  aktivitaeten: RealitaetsAktivitaet[],
+  ps: PerformanceSettings | null | undefined,
+  heuteIso: string,
+): TrainingsRealitaet {
+  const ab = new Date(`${heuteIso}T00:00:00Z`).getTime() - REALITAET_TAGE * 86400_000;
+  const relevant = aktivitaeten.filter((a) => {
+    const t = Date.parse(`${a.date}T00:00:00Z`);
+    return Number.isFinite(t) && t >= ab && a.durationMin > 0;
+  });
+
+  const eimer = new Map<string, RealitaetsAktivitaet[]>();
+  for (const a of relevant) {
+    const sport = classifySport(a.type);
+    const band = bandVon(a.avgHr, schwelleFuer(sport, ps));
+    const key = `${sport}|${band}`;
+    const liste = eimer.get(key) ?? [];
+    liste.push(a);
+    eimer.set(key, liste);
+  }
+
+  const gruppen: BandStatistik[] = [];
+  for (const [key, liste] of eimer) {
+    if (liste.length < MIN_EINHEITEN) continue;
+    const [sport, band] = key.split("|") as [SportBucket, Band];
+    gruppen.push({
+      sport,
+      band,
+      anzahl: liste.length,
+      medianPace: median(liste.map((a) => a.avgPaceMinPerKm ?? 0)),
+      medianHf: median(liste.map((a) => a.avgHr ?? 0)),
+      medianDauer: Math.round(median(liste.map((a) => a.durationMin)) ?? 0),
+      maxDauer: Math.max(...liste.map((a) => a.durationMin)),
+    });
+  }
+  gruppen.sort((a, b) => b.anzahl - a.anzahl);
+
+  const minuten = relevant.reduce((s, a) => s + a.durationMin, 0);
+  return {
+    tage: REALITAET_TAGE,
+    einheiten: relevant.length,
+    minutenProWoche: Math.round((minuten / REALITAET_TAGE) * 7),
+    laengsteEinheitMin: relevant.length ? Math.max(...relevant.map((a) => a.durationMin)) : 0,
+    gruppen,
+    // Abschnitt 2 verlangt "verfuegbare Hardware (Powermeter ja/nein)". Statt
+    // eines neuen Feldes, das jemand pflegen muesste, wird es ABGELEITET: ein
+    // gesetzter FTP-Wert IST der Beleg fuer einen Radleistungsmesser, ein
+    // Stryd-CP der fuer einen Laufleistungsmesser. Ein Feld, das dasselbe noch
+    // einmal behauptet, koennte der Wahrheit widersprechen.
+    hardware: {
+      radPowermeter: Boolean(ps?.ftpWatts && ps.ftpWatts > 0),
+      laufLeistung: Boolean(ps?.strydCpWatts && ps.strydCpWatts > 0),
+    },
+  };
+}
+
+const SPORT_TEXT: Record<SportBucket, string> = {
+  run: "Laufen",
+  ride: "Rad",
+  swim: "Schwimmen",
+  other: "Sonstige",
+};
+
+const BAND_TEXT: Record<Band, string> = {
+  locker: "locker",
+  moderat: "moderat",
+  hart: "hart",
+};
+
+/**
+ * Der Block fuer den Planungs-Kontext.
+ *
+ * Bewusst NUR Zahlen, keine Wertung: das Modell soll daran kalibrieren, nicht
+ * eine fertige Meinung uebernehmen.
+ */
+export function renderTrainingsRealitaet(r: TrainingsRealitaet): string {
+  if (r.einheiten === 0) {
+    return "## Reale Trainingsrealitaet\nKeine aufgezeichneten Einheiten in den letzten 8 Wochen — es gibt nichts zu kalibrieren. Bleib bei den formalen Zonen und sag dem Athleten, dass die Zahlen ohne Daten Richtwerte sind.";
+  }
+  const zeilen = [
+    "## Reale Trainingsrealitaet (Kalibrierung, letzte 8 Wochen)",
+    `${r.einheiten} Einheiten, ${r.minutenProWoche} Min/Woche im Schnitt, laengste Einheit ${r.laengsteEinheitMin} Min.`,
+  ];
+  for (const g of r.gruppen) {
+    const teile: string[] = [`${g.anzahl}x`];
+    if (g.medianPace) teile.push(`Median-Pace ${formatPace(g.medianPace)}`);
+    if (g.medianHf) teile.push(`Median-HF ${g.medianHf} bpm`);
+    teile.push(`Median-Dauer ${g.medianDauer} Min`);
+    if (g.maxDauer > g.medianDauer * 1.5) teile.push(`laengste ${g.maxDauer} Min`);
+    zeilen.push(`- ${SPORT_TEXT[g.sport]} ${BAND_TEXT[g.band]}: ${teile.join(", ")}`);
+  }
+  zeilen.push(
+    "",
+    "SO BENUTZT DU DAS: Die Wissenschaft bestimmt die STRUKTUR (welche Einheit wann), diese Zahlen bestimmen die KALIBRIERUNG (welche Pace, welcher Puls, wie lang).",
+    `Ein Zielband, das mehr als 10-15 % von der passenden Median-Zeile abweicht, ist falsch — nimm die reale Zahl oder schlag einen Retest vor (R-39). Gib NIE eine Formel-Zone aus, die der Athlet seit Wochen nicht laeuft.`,
+    `Das Wochenvolumen knuepft an ${r.minutenProWoche} Min/Woche an, nicht an einer Standard-Einstiegswoche. Hoechstens +10 % pro Woche.`,
+  );
+  if (!r.hardware.radPowermeter) zeilen.push("KEIN Radleistungsmesser belegt — keine Watt-Vorgaben fuers Rad, steuere ueber Puls.");
+  if (!r.hardware.laufLeistung) zeilen.push("KEIN Laufleistungsmesser belegt — keine Watt-Vorgaben fuers Laufen.");
+  return zeilen.join("\n");
+}

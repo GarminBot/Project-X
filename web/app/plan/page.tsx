@@ -16,6 +16,9 @@ import { laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import type { PlanDay } from "@/lib/planner";
 import { getActivities, getAthleteProfile, getConnections, getRaces } from "@/lib/repo";
+import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
+import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
+import { befundeZeile, pruefePlan } from "@/lib/planSanity";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
@@ -81,8 +84,52 @@ export default async function PlanPage({
     currentPhase: phase,
     customCoverageUntil,
   } = await getExtendedPlan(user.sub, profile);
-  const adherence = await getPlanAdherence(user.sub, await getActivities(user.sub, 100), today);
+  const einheiten = await getActivities(user.sub, 100);
+  const adherence = await getPlanAdherence(user.sub, einheiten, today);
   const refresh = planRefreshNeed(profile, customCoverageUntil, today);
+
+  // ── §6: PASSEN DIE ZAHLEN IM PLAN ZU DEM, WAS ER WIRKLICH TRAINIERT? ──────
+  //
+  // Bewusst zur LESEZEIT gerechnet, nicht bei der Plan-Erstellung gespeichert:
+  // die Realitaet aendert sich mit jeder synchronisierten Einheit, ein
+  // gespeicherter Befund waere ab dem naechsten Training veraltet. Dieselbe
+  // Entscheidung wie beim Soll-Ist-Abgleich darueber — und sie gilt so auch
+  // fuer Plaene, die vor dieser Pruefung entstanden sind.
+  //
+  // Duplikate zuerst zusammenfuehren: eine Einheit, die Garmin zu Strava
+  // hochlaedt, steht zweimal in der Liste und wuerde das reale Wochenvolumen
+  // verdoppeln — dann schluege die Volumen-Pruefung nie an.
+  const realitaet = berechneTrainingsRealitaet(
+    mergeDuplicateActivities(einheiten, profile.sourcePriority).map((a) => ({
+      date: a.date,
+      type: a.type,
+      durationMin: a.durationMin,
+      distanceKm: a.distanceKm,
+      avgHr: a.avgHr,
+      avgPaceMinPerKm: a.avgPaceMinPerKm,
+    })),
+    profile.performanceSettings,
+    today,
+  );
+  const befunde = pruefePlan(
+    [...plan, ...roughPlan].map((p) => ({
+      date: p.date,
+      title: p.title,
+      detail: p.detail,
+      durationMin: p.durationMin,
+      sessionTyp: p.sessionTyp,
+      // Ohne die Sportart klassifiziert "Intervalle 6x1000m" ueber den Titel
+      // als "other" und findet gar keine reale Vergleichsgruppe.
+      watchSport: p.watchSport,
+    })),
+    realitaet,
+  );
+  // Nur die klaren Widersprueche ins Log — ein Hinweis ist Alltag, eine Warnung
+  // heisst, dass die Plan-Erstellung die Kalibrierungs-Regel uebergangen hat.
+  // Ohne diese Zeile waere von aussen nicht erkennbar, ob der Block in
+  // lib/trainingsRealitaet.ts beim Modell ueberhaupt ankommt.
+  const warnungen = befunde.filter((b) => b.stufe === "warnung");
+  if (warnungen.length > 0) console.log(`Plan-Sanity ${user.sub}: ${befundeZeile(warnungen)}`);
 
   // Uhr-Freigaben, die nie jemand erteilt: Ist Garmin verbunden, der
   // Auto-Push aber aus (das ist der Standard, bewusst — ein automatischer
@@ -121,6 +168,33 @@ export default async function PlanPage({
           <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-400">
             Der Plan wird demnächst automatisch erneuert. Du kannst das mit dem Button oben auch sofort anstossen.
           </p>
+        )}
+        {/* §6-Sanity-Check: passen die Zahlen im Plan zu dem, was er wirklich
+            trainiert? Bewusst als HINWEIS formuliert und nicht als Fehler —
+            eine bewusste Steigerung, ein Trainingslager oder ein Taper sehen
+            von aussen wie ein Ausreisser aus. Der Athlet soll den Widerspruch
+            sehen und den Coach darauf ansprechen können, statt eine Zahl
+            unbesehen zu übernehmen, die nicht zu ihm passt. */}
+        {befunde.length > 0 && (
+          <details className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-400">
+            <summary className="cursor-pointer font-medium">
+              {befunde.length === 1
+                ? "Ein Wert im Plan passt nicht zu deinen bisherigen Trainings"
+                : `${befunde.length} Werte im Plan passen nicht zu deinen bisherigen Trainings`}
+            </summary>
+            <ul className="mt-2 space-y-1">
+              {befunde.map((b, i) => (
+                <li key={i}>
+                  {b.stufe === "warnung" ? "⚠️ " : "• "}
+                  {b.text}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 opacity-80">
+              Das muss kein Fehler sein — frag den Coach im Chat danach, er kann die Einheit anpassen oder erklären,
+              warum sie so gedacht ist.
+            </p>
+          </details>
         )}
         {showAutoPushHint && (
           <p className="mt-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-400">

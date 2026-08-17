@@ -69,6 +69,8 @@ export type AthleteProfile = {
   birthYear: number | null;
   heightCm: number | null;
   sex: string | null;
+  /** Jahre systematisches Training (§2). null = nie gefragt. */
+  trainingAgeYears: number | null;
   /** Aus dem Kalender erkannte, noch nicht hinterlegte Wettkaempfe. */
   raceCandidates: RaceCandidateRow[] | null;
   /** Uhr-Eintraege, deren Loeschung bei Garmin nicht bestaetigt wurde. */
@@ -160,6 +162,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     birthYear: profile.birthYear ?? null,
     heightCm: profile.heightCm ?? null,
     sex: profile.sex ?? null,
+    trainingAgeYears: profile.trainingAgeYears ?? null,
     raceCandidates: (profile.raceCandidates ?? null) as RaceCandidateRow[] | null,
     watchOrphans: (profile.watchOrphans ?? null) as { workoutId: string | null; scheduleId: string | null }[] | null,
     weeklyGoalKm: profile.weeklyGoalKm,
@@ -216,6 +219,7 @@ export async function updateAthleteProfile(
     birthDate: string | null;
     heightCm: number | null;
     sex: string | null;
+    trainingAgeYears: number | null;
     weeklyGoalKm: number;
     weeklyGoalHours: number | null;
     secondarySports: string[];

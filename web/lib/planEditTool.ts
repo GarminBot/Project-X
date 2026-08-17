@@ -27,7 +27,9 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
-import type { TrainingSkeleton, WatchSport, WatchStep } from "@/db/schema";
+import type { SkelettEintrag, SkelettRolle, TrainingSkeleton, WatchSport, WatchStep, Wochentag } from "@/db/schema";
+import { WOCHENTAGE } from "@/db/schema";
+import { mergeSkelett } from "./skeleton";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
 import { fehlenderFixTermin } from "./planNormalize";
@@ -39,6 +41,7 @@ import {
   getPlannedWorkoutsByDate,
   getWriteTargetCalendar,
   markPlannedWorkoutOutcome,
+  updateAthleteProfile,
   setPlannedWorkout,
   pinPlannedWorkoutsForDate,
   unpinPlannedWorkoutsForDate,
@@ -85,6 +88,11 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
               description:
                 "Nur bei set und nur dann true, wenn der Athlet GENAU DIESEN Tag ausdruecklich so wollte (\"Samstag habe ich ein Match, kein Longrun\"). Der Tag ist danach gegen Neuplanung geschuetzt. Bei eigenen Umbauten weglassen — sonst friert der Plan ein.",
             },
+            jedeWoche: {
+              type: "boolean",
+              description:
+                "PFLICHT bei jeder Wiederholung: sagt der Athlet \"jeden Mittwoch\", \"immer freitags frei\", \"woechentlich\" oder \"ab jetzt jede Woche\", setze true. Der Wochentag wird dann als DAUERHAFTE Struktur gespeichert und gilt in JEDER kuenftigen Woche — nicht nur an diesem einen Datum. Ohne dieses Flag ist die Aenderung nach dem aktuellen Planungsfenster wieder weg.",
+            },
             title: { type: "string", description: "Kurztitel, nur bei set." },
             detail: { type: "string", description: "Umfang und Intensitaet, nur bei set." },
             durationMin: { type: "integer", description: "Dauer in Minuten, nur bei set. Ruhetag = 0." },
@@ -126,6 +134,8 @@ type Operation = {
   watchSport?: WatchSport;
   watchSteps?: WatchStep[];
   sessionTyp?: SessionTyp;
+  /** Wiederholung: den Wochentag zusaetzlich als dauerhafte Struktur speichern. */
+  jedeWoche?: boolean;
 };
 export type PlanEditToolInput = { operations?: Operation[] };
 
@@ -372,6 +382,58 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
     results.push(`${date}: unbekannte Aktion "${op.action}" — übersprungen.`);
   }
 
+  // ── WIEDERHOLUNGEN WERDEN DAUERHAFTE STRUKTUR, NICHT EINZELTAGE ──────────
+  //
+  // DER GEMELDETE FEHLER: sagt der Athlet "jeden Mittwoch Social Ride" oder
+  // "freitags immer frei", schrieb der Coach das bisher als einzelne Tage in
+  // planned_workouts — mit `vereinbart`, also gepinnt. An Produktionsdaten
+  // belegt: ein Konto hatte "Social Ride" am 19.08. UND 26.08. gepinnt und
+  // Ruhetage an Fr 21.08. und So 23.08. — in der Woche darauf war der Freitag
+  // plotzlich Krafttraining. Sobald das Planungsfenster weiterrueckt, ist die
+  // Absprache weg, und der Athlet muss sie erneut aussprechen.
+  //
+  // Das Skelett (R-35) ist der richtige Ort dafuer, und es existiert laengst —
+  // nur lag es hinter einem ANDEREN Werkzeug (update_athlete_settings). Zwei
+  // Werkzeuge fuer eine Absicht heisst in der Praxis: eines davon wird
+  // vergessen. Deshalb schreibt `jedeWoche` hier mit, in derselben Handlung.
+  //
+  // Abschnitt 4 des Anforderungsdokuments verlangt genau das: "Wiederkehrende
+  // Muster werden wie das Trainingsskelett (R-35) als bestaetigte Struktur
+  // gespeichert und respektiert."
+  const wiederholungen = operations.filter(
+    (o) => o.jedeWoche && (o.action === "set" || o.action === "clear") && o.date && isValidIsoDate(o.date),
+  );
+  if (wiederholungen.length > 0) {
+    try {
+      const eintraege: SkelettEintrag[] = [];
+      for (const op of wiederholungen) {
+        const tag = wochentagKurz(op.date!);
+        if (!tag) continue;
+        eintraege.push({
+          tag,
+          ...(op.slot ? { slot: op.slot } : {}),
+          // 'clear' heisst "an diesem Wochentag ist frei" — die Rolle ist
+          // damit eindeutig, unabhaengig davon, was vorher dort stand.
+          rolle: op.action === "clear" ? "ruhe" : rolleAusSessionTyp(op.sessionTyp, op.title),
+          ...(op.title && op.action === "set" ? { hinweis: op.title.slice(0, 80) } : {}),
+        });
+      }
+      if (eintraege.length > 0) {
+        const vorher = await holeSkelett();
+        const neu = mergeSkelett(vorher, eintraege, [], { quelle: "chat" });
+        await updateAthleteProfile(userId, { trainingSkeleton: neu });
+        const liste = eintraege.map((e) => `${e.tag}${e.slot ? " " + e.slot : ""} = ${e.rolle}`).join(", ");
+        results.push(`Als feste Wochenstruktur gespeichert (${liste}) — gilt ab jetzt in JEDER Woche, nicht nur an diesem Datum.`);
+      }
+    } catch (err) {
+      // Der Einzeltag ist bereits geschrieben — eine gescheiterte Struktur
+      // darf das nicht mitreissen. Aber EHRLICH sagen, dass die Wiederholung
+      // nicht sitzt: sonst glaubt der Athlet, sie gelte dauerhaft.
+      console.error(`edit_planned_workouts: Wochenstruktur fuer ${userId} nicht gespeichert:`, err);
+      results.push("Der einzelne Tag ist geändert, die WÖCHENTLICHE Wiederholung konnte ich aber nicht speichern — sag es mir bitte nochmal.");
+    }
+  }
+
   // DER GEMELDETE FEHLER: "Aktivitäten automatisch auf die Uhr laden ist
   // aktiv, aber ich muss immer noch manuell hochladen." Auto-Push feuerte
   // bisher NUR nach einer vollen Plan-Regenerierung — dieses Werkzeug ist
@@ -476,4 +538,39 @@ async function bestEffortRemoveFromWatch(
     console.error(`executePlanEditTool: Watch-Entfernung fehlgeschlagen für Workout ${workout.id} (User ${userId}):`, err);
     await merkeWatchWaisen(userId, [workout]).catch(() => {});
   }
+}
+
+/**
+ * Wochentag-Kuerzel aus einem ISO-Datum — nie vom Modell uebernehmen.
+ *
+ * Bewusst ueber weekdayShortZurich statt ueber `WOCHENTAGE[getUTCDay()]`:
+ * getUTCDay() zaehlt ab SONNTAG (0), WOCHENTAGE beginnt aber mit Montag. Der
+ * naheliegende Einzeiler haette also jeden Tag um einen verschoben — aus
+ * "jeden Mittwoch" waere "jeden Dienstag" geworden, und zwar lautlos.
+ */
+function wochentagKurz(iso: string): Wochentag | null {
+  const t = weekdayShortZurich(iso);
+  return (WOCHENTAGE as readonly string[]).includes(t) ? (t as Wochentag) : null;
+}
+
+/**
+ * Session-Typ -> Skelett-ROLLE.
+ *
+ * Das Skelett speichert bewusst die Rolle und nicht die Intensitaet: welche
+ * Woche wie hart ist, entscheidet der 3:1-Zyklus (Abschnitt 1/4), nicht eine
+ * Absprache von vor drei Monaten. "schluessel" wird in der Blockwoche zu HIT,
+ * in der LIT-Woche zur Schwelleneinheit.
+ */
+function rolleAusSessionTyp(typ: SessionTyp | undefined, titel: string | undefined): SkelettRolle {
+  if (typ === "ruhe") return "ruhe";
+  if (typ === "kraft") return "athletik";
+  if (typ === "hit" || typ === "schwelle" || typ === "wettkampf") return "schluessel";
+  if (typ === "z1z2") return "grundlage";
+  // Ohne Session-Typ am Titel erkennen: ein fremder Termin (Vereinstraining,
+  // Match) ist nie eine Trainingsentscheidung und darf nie verschoben werden.
+  const t = (titel ?? "").toLowerCase();
+  if (/\bfix\b|verein|match|training mit|mannschaft/.test(t)) return "fix";
+  if (/ruhe|frei|pause/.test(t)) return "ruhe";
+  if (/kraft|athletik|gym/.test(t)) return "athletik";
+  return "grundlage";
 }
