@@ -21,7 +21,7 @@ import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
 import { bestimmeSchwellen, ergaenzeSchwellen } from "./thresholds";
-import { loadAthleteState } from "./engines/state";
+import { loadAthleteState, type AthleteState } from "./engines/state";
 import { entscheideNachTraining } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
 import {
@@ -52,7 +52,9 @@ import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
 import { fetchStravaSegments, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
 import { renderEinheitUrteil } from "./garminActivityDetail";
-import { berechneExecution } from "./execution";
+import { autonomKonsistenz, berechneExecution, efBaseline } from "./execution";
+import { bedingungFuerSession, renderRehydration } from "./hydration";
+import { activityLoad } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -735,6 +737,108 @@ function describeCompletedWorkout(
   return lines.join("\n");
 }
 
+/**
+ * Die Bausteine des Post-Training-Berichts (5.12), die weder
+ * `describeCompletedWorkout` noch die Decision Engine liefern.
+ *
+ * Bewusst hier und nicht in `lib/engines/decision.ts`: die Rehydration braucht
+ * einen Wetterabgleich und damit einen `await`. Die Decision Engine ist eine
+ * reine, synchrone Funktion — das ist genau der Grund, warum sie ohne
+ * Datenbank und ohne Netz testbar ist, und das soll so bleiben.
+ */
+async function postWorkoutZusatz(p: {
+  primary: { title: string; date: string; type: string; distanceKm: number; durationMin: number; avgHr: number | null; rpe?: number | null };
+  detail: GarminActivityDetail | null;
+  state: AthleteState;
+  profile: AthleteState["profile"];
+}): Promise<string[]> {
+  const { primary, detail, state, profile } = p;
+  const zusatz: string[] = [];
+
+  // ── Kern-Trainingsdaten (5.12: "primaerer Berichtsinhalt, nicht optional")
+  const tss = Math.round(
+    activityLoad(
+      { date: primary.date, type: primary.type, durationMin: primary.durationMin, avgHr: primary.avgHr, rpe: primary.rpe ?? null, title: primary.title },
+      profile.performanceSettings ?? null,
+    ),
+  );
+  const kern: string[] = [];
+  if (tss > 0) kern.push(`Belastung ${tss} TSS`);
+  if (detail?.maxHr) kern.push(`Max-Puls ${detail.maxHr} bpm`);
+  if (detail?.hoehenmeter && detail.hoehenmeter >= 100) kern.push(`${detail.hoehenmeter} Hm`);
+  if (kern.length > 0) kern.push("das ist der Hauptteil deiner Nachricht");
+  if (kern.length > 0) zusatz.push(`Kerndaten dieser Einheit: ${kern.join(", ")}.`);
+
+  // ── HRV-Trend statt Rohwert (5.12) ────────────────────────────────────────
+  //
+  // Der Rohwert von heute steht schon in den Fakten. Was fehlte, ist die
+  // Richtung — und nur die ist eine Aussage: ein HRV von 42 heisst fuer sich
+  // genommen gar nichts, "seit vier Tagen unter deinem Schnitt" sehr wohl.
+  const hrvReihe = state.healthDays.filter((h) => h.hrv != null).slice(0, 30);
+  if (hrvReihe.length >= 10) {
+    const werte = hrvReihe.map((h) => h.hrv as number);
+    const jung = werte.slice(0, 3);
+    const alt = werte.slice(3);
+    const m = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / xs.length;
+    const basis = m(alt);
+    if (basis > 0) {
+      const pct = Math.round(((m(jung) - basis) / basis) * 100);
+      if (Math.abs(pct) >= 5) {
+        zusatz.push(
+          `HRV-Trend: die letzten drei Tage liegen ${Math.abs(pct)} % ${pct < 0 ? "unter" : "ueber"} seinem Schnitt der Wochen davor.`,
+        );
+      }
+    }
+  }
+
+  // ── R-40 / 5.7.2: Morgensignal und Puls-Verhalten gegeneinander ───────────
+  const morgen = state.healthDays.find((h) => h.date === primary.date);
+  const hrvSignal = state.overload.signals.find((s) => s.key === "hrv")?.active ?? false;
+  const rhrSignal = state.overload.signals.find((s) => s.key === "rhr")?.active ?? false;
+  if (morgen && hrvSignal && rhrSignal) {
+    const efVon = (a: { type: string; distanceKm: number; durationMin: number; avgHr: number | null; date: string }) =>
+      berechneExecution(
+        { type: a.type, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr, avgWatts: null, normalizedWatts: null, garminDetail: null },
+        profile.performanceSettings ?? null,
+      );
+    const heute = efVon(primary);
+    // Vergleichsgrundlage nur aus DERSELBEN Sportart — ein Lauf-EF gegen einen
+    // Rad-EF waere eine Zahl ohne Bedeutung, unabhaengig von der Basis.
+    const vergleich = state.activities
+      .filter((a) => a.type === primary.type && a.date !== primary.date && a.avgHr && a.durationMin > 20)
+      .slice(0, 20)
+      .map((a) => {
+        const e = efVon(a);
+        return { date: a.date, efficiencyFactor: e.efficiencyFactor, efBasis: e.efBasis, lockereEinheit: true };
+      });
+    const basis = efBaseline(vergleich);
+    const befund = autonomKonsistenz({
+      hrvUnterBaseline: true,
+      rhrUeberBaseline: true,
+      ef: heute.efficiencyFactor,
+      efBasis: heute.efBasis,
+      baseline: basis ? { wert: basis.wert, basis: basis.basis } : null,
+    });
+    if (befund) zusatz.push(befund.text);
+  }
+
+  // ── Rehydration fuer GENAU DIESE Einheit (5.12/14.2.1) ────────────────────
+  try {
+    const bedingung = await bedingungFuerSession({
+      detail,
+      datum: primary.date,
+      city: profile.city,
+      indoor: /indoor|rolle|laufband|treadmill|halle|virtual/i.test(primary.type + " " + primary.title),
+    });
+    const reh = renderRehydration(primary.durationMin, bedingung);
+    if (reh) zusatz.push(reh);
+  } catch {
+    // Ein nicht erreichbarer Wetterdienst darf die Nachricht nicht verhindern.
+  }
+
+  return zusatz;
+}
+
 // Nach jedem Sync: für neue, noch nicht kommentierte Aktivitäten der letzten
 // 2 Tage generiert der Coach von sich aus eine kurze Einordnung (Bezug zu
 // Ziel/Plan, worauf jetzt zu achten ist — Ernährung, Flüssigkeit, Dehnen).
@@ -971,6 +1075,21 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       hoehenmeter: (primary.garminDetail as GarminActivityDetail | null)?.hoehenmeter ?? null,
     });
 
+    // ── §5.12: die Bausteine, die die Decision Engine nicht kennt ──────────
+    //
+    // Der Abschnitt listet den Berichtsinhalt namentlich auf. Drei Bausteine
+    // davon standen nirgends: die Belastung DIESER Einheit (Load/TSS, im
+    // Dokument ausdruecklich "primaerer Berichtsinhalt, nicht optional"), der
+    // HRV-Trend als Trend statt als Rohwert, und die Rehydration fuer genau
+    // die abgeschlossene Einheit. Dazu R-40 (5.7.2), das zwei bereits
+    // gerechnete Signale erstmals gegeneinander haelt.
+    const zusatzFakten = await postWorkoutZusatz({
+      primary,
+      detail: (primary.garminDetail ?? null) as GarminActivityDetail | null,
+      state: engineState,
+      profile,
+    });
+
     // ── BEKOMMT JEDE EINHEIT EINE NACHRICHT? ───────────────────────────────
     //
     // Hier stehen zwei Vorgaben des Nutzers gegeneinander, und die Antwort
@@ -1033,11 +1152,15 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // schreibt das Modell allgemein ("schöne Einheit") — mit dem
                 // Block kann es so konkret werden wie die Referenznachricht,
                 // die der Athlet als Vorbild geschickt hat.
-                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${entscheidung.fakten.map((f) => `- ${f}`).join("\n")}\n\n` +
+                `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
                 "Er hat gerade trainiert und du meldest dich von dir aus. So baust du die Nachricht: " +
                 "(1) zuerst die Reaktion auf das, was er geleistet hat — konkret, mit Bezug auf das, was wirklich passiert ist, nicht allgemein; " +
                 "(2) ob es zum geplanten Tag passt (Plan-Block im Kontext) und was das für das Ziel bedeutet; " +
                 "(3) genau ein praktischer Hinweis für JETZT (Essen, Trinken, Dehnen, Schlaf) — der zur Uhrzeit und zur Härte der Einheit passt; " +
+                // 5.12, Gewichtungsregel. Wörtlich beobachteter Fehlzustand:
+                // "Berichte mit ca. 2/3 Ernährungsinhalt und nur 1/3
+                // Trainingsfeedback sind falsch gewichtet."
+                "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
                 "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. " +
                 "Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. Steht dort REDUZIEREN, führe die dort genannte Massnahme mit edit_planned_workouts wirklich aus, statt sie nur zu erwähnen — und schreib in einem Satz, was du geändert hast und warum. " +
                 "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Kein Markdown, höchstens zwei Zahlen, und Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Schweizer Rechtschreibung (ss).",

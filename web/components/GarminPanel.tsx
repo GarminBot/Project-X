@@ -106,6 +106,12 @@ export type GarminPanelProps = {
    * Dashboard. Dieselbe Zahl zweimal auf einer Seite ist genau die Doppelung,
    * die hier vermieden werden soll.
    */
+  /**
+   * Pruefhinweis nach 5.13: Geraete-VO2max und eigener EF-Trend laufen
+   * auseinander. Bewusst als fertiger Satz von aussen — die Divergenz wird
+   * serverseitig gerechnet (lib/execution.ts vo2VsEfDivergenz).
+   */
+  pruefhinweis?: string | null;
   ohneReadiness?: boolean;
   /** true = nur die drei wichtigsten Zeilen (Dashboard). */
   kompakt?: boolean;
@@ -116,6 +122,7 @@ export default function GarminPanel({
   heute,
   stand,
   zeitzone,
+  pruefhinweis = null,
   ohneReadiness = false,
   kompakt = false,
 }: GarminPanelProps) {
@@ -157,6 +164,13 @@ export default function GarminPanel({
     s.vo2maxCycling != null ? `Rad ${s.vo2maxCycling}` : null,
   ].filter(Boolean);
   if (vo2.length) zeilen.push(<Wert key="vo2" k="VO2max" v={vo2.join(" · ")} />);
+  if (pruefhinweis) {
+    zeilen.push(
+      <p key="vo2-pruef" className="col-span-full text-xs text-amber-700 dark:text-amber-400">
+        {pruefhinweis}
+      </p>,
+    );
+  }
 
   if (!kompakt) {
     {

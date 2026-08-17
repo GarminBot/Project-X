@@ -27,6 +27,7 @@
  */
 
 import { sessionTypAusText } from "./gating";
+import { HITZE_AB_GRAD, tagesFluessigkeit } from "./hydration";
 
 /** 14.3: Proteinziel in intensiven Phasen, in g je kg Koerpergewicht. */
 export const PROTEIN_G_PRO_KG = { min: 1.6, max: 2.0 } as const;
@@ -72,7 +73,8 @@ export type ErnaehrungsRegel =
   | "14.3-protein"
   | "14.3-kreatin"
   | "14.3-koffein"
-  | "5.9-vorausschau";
+  | "5.9-vorausschau"
+  | "14.2.1-fluessigkeit";
 
 /**
  * Ab dieser geplanten Dauer gilt eine Einheit als "lang" im Sinne von 5.9 —
@@ -125,6 +127,8 @@ export type ErnaehrungsEingabe = {
   naechsterWettkampf?: { name: string; tageHin: number; priority: string } | null;
   /** Temperatur der letzten vergleichbaren Einheit in Grad Celsius, falls bekannt. */
   letzteHitzeC?: number | null;
+  /** Tageshoechsttemperatur — NUR fuer den Hitzezuschlag nach 14.2.1. */
+  tagesMaxTempC?: number | null;
 };
 
 function istKraft(a: { type: string; title?: string | null }): boolean {
@@ -342,6 +346,58 @@ export function pruefeErnaehrungsregeln(e: ErnaehrungsEingabe): ErnaehrungsHinwe
       leitplanke:
         "Die Speicher fuellen sich ueber den Tag, nicht ueber das Fruehstueck danach — deshalb HEUTE schon bewusst kohlenhydratbetont essen (Vollkorn, Reis, Kartoffeln, Obst ueber den Tag verteilt), statt morgen frueh zu reagieren. Gleichmaessig verteilt wirkt zuverlaessiger als eine grosse Mahlzeit am Abend.",
     });
+  }
+
+  // --- 14.2.1 / R-45: Tagesfluessigkeitsbedarf ------------------------------
+  //
+  // Bewusst NICHT jeden Tag: eine Zahl, die immer dasteht, wird nicht gelesen.
+  // Ausgeloest nur, wenn heute etwas ansteht oder es heiss ist — also genau
+  // dann, wenn der Bedarf ueberhaupt ueber der sedentaeren Basis liegt.
+  //
+  // Ohne Gewicht kommt gar nichts: Baustein 1 ist gewichtsabhaengig, und ein
+  // geratenes Gewicht verschiebt den ganzen Rest. Dieselbe Regel wie beim
+  // TDEE (6.5).
+  const heisserTag = (e.tagesMaxTempC ?? 0) > HITZE_AB_GRAD;
+  const heutigeDauer = e.heutePlan.reduce(
+    (sum, p) => sum + (p.durationMin ?? dauerAusText(p.detail, p.title) ?? 0),
+    0,
+  );
+  if (kg && (heisserTag || heutigeDauer > 0)) {
+    const bedarf = tagesFluessigkeit({
+      gewichtKg: kg,
+      maxTempC: e.tagesMaxTempC ?? null,
+      sessions:
+        heutigeDauer > 0
+          ? [
+              {
+                dauerMin: heutigeDauer,
+                bedingung: {
+                  // Die Temperatur der letzten vergleichbaren Einheit ist der
+                  // beste Anhaltspunkt fuer eine Einheit, die noch bevorsteht
+                  // — besser als die Tageshoechsttemperatur, die 14.2.1
+                  // ausdruecklich verwirft.
+                  tempC: e.letzteHitzeC ?? null,
+                  feuchtePct: null,
+                  quelle: e.letzteHitzeC != null ? "session" : "unbekannt",
+                  indoor: false,
+                },
+              },
+            ]
+          : [],
+    });
+    if (bedarf) {
+      const anlass = heisserTag
+        ? `Heute ist es warm (${e.tagesMaxTempC} Grad) und der Bedarf liegt entsprechend hoeher.`
+        : "Heute steht Training an, der Bedarf liegt also ueber der Basis.";
+      out.push({
+        regel: "14.2.1-fluessigkeit",
+        anlass: `${anlass} Zusammensetzung: ${bedarf.zeilen.join(" + ")}.`,
+        leitplanke:
+          `Rund ${bedarf.minMl}-${bedarf.maxMl} ml ueber den Tag. Das ist eine SPANNE, keine Zielvorgabe — die ` +
+          `Schweissrate unterscheidet sich zwischen zwei Menschen unter gleichen Bedingungen um den Faktor 2-3. ` +
+          `Wer es genau wissen will, wiegt sich vor und nach einer Einheit; diese Messung schlaegt jeden Richtwert.`,
+      });
+    }
   }
 
   return out;

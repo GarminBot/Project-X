@@ -286,3 +286,159 @@ export function renderEfTrend(t: ReturnType<typeof efTrend>): string {
     ? `Aerobe Oekonomie verbessert sich: ${was} ${t.aenderungPct.toFixed(1)} % hoeher als vor einigen Wochen (${t.anzahl} lockere Einheiten verglichen).`
     : `Aerobe Oekonomie geht zurueck: ${was} ${Math.abs(t.aenderungPct).toFixed(1)} % niedriger als vor einigen Wochen (${t.anzahl} lockere Einheiten). Meist Ermuedung, Hitze oder ein Infekt.`;
 }
+
+// ─────────────────────────────────────────────────────────────────────────
+// R-40 / Abschnitt 5.7.2 — Autonomic-Konsistenz-Check
+// ─────────────────────────────────────────────────────────────────────────
+//
+// Die Luecke, die der Abschnitt schliesst: HRV und Ruhepuls am Morgen (5.2)
+// und das Puls-Verhalten IM Training (5.7) liefen unverbunden nebeneinander.
+// Es gab keinen Abgleich, ob sich ein auffaelliges Morgensignal in der Einheit
+// tatsaechlich bestaetigt.
+//
+// Beide Richtungen zaehlen, und das ist der eigentliche Inhalt der Regel:
+//   - Puls ERHOEHT bei gleichem Tempo  -> EF faellt  -> klassischer Drift,
+//     der haeufigere und gut belegte Overreaching-Marker.
+//   - Puls UNTERDRUECKT bei gleichem Tempo trotz schlechter Morgenwerte ->
+//     EF steigt -> autonome Dysregulation, in der Literatur mit
+//     fortgeschrittenerer Ermuedung assoziiert; seltener und ausdruecklich
+//     "nicht aus einem Einzeltag sicher ableitbar".
+
+/**
+ * Ab wieviel Prozent Abweichung vom eigenen Schnitt eine Einheit auffaellig
+ * ist.
+ *
+ * UNSERE Operationalisierung, nicht aus dem Dokument (dort steht nur
+ * "deutlich"). Bewusst hoeher als die 3 % der Trendauswertung: dort mitteln
+ * sich Wetter, Untergrund und Tagesform ueber viele Einheiten heraus, hier
+ * traegt eine einzige Einheit die ganze Aussage.
+ */
+export const AUTONOM_ABWEICHUNG_PCT = 8;
+
+/** Ab so vielen Einheiten in Folge darf die Formulierung bestimmter werden (12.2). */
+export const AUTONOM_WIEDERHOLUNG = 3;
+
+/**
+ * Individueller EF-Schnitt als Vergleichsgrundlage.
+ *
+ * Nur lockere Einheiten, nur eine Basis (Watt und Tempo sind nicht
+ * vergleichbar), mindestens fuenf davon — mit weniger ist der "Schnitt" eine
+ * Meinung. Die zu bewertende Einheit gehoert NICHT hinein, sonst zieht sie
+ * ihre eigene Vergleichsgrundlage mit.
+ */
+export function efBaseline(
+  einheiten: { date: string; efficiencyFactor: number | null; efBasis: ExecutionKennzahlen["efBasis"]; lockereEinheit: boolean }[],
+  ausser?: string,
+): { wert: number; basis: "watt" | "tempo"; anzahl: number } | null {
+  const brauchbar = einheiten.filter(
+    (e) => e.date !== ausser && e.lockereEinheit && e.efficiencyFactor != null && e.efBasis != null,
+  );
+  if (brauchbar.length < 5) return null;
+  const wattAnzahl = brauchbar.filter((e) => e.efBasis === "watt").length;
+  const basis: "watt" | "tempo" = wattAnzahl >= brauchbar.length / 2 ? "watt" : "tempo";
+  const reihe = brauchbar.filter((e) => e.efBasis === basis);
+  if (reihe.length < 5) return null;
+  const wert = reihe.reduce((s, e) => s + (e.efficiencyFactor as number), 0) / reihe.length;
+  return wert > 0 ? { wert, basis, anzahl: reihe.length } : null;
+}
+
+export type AutonomBefund = {
+  richtung: "puls-erhoeht" | "puls-unterdrueckt";
+  abweichungPct: number;
+  wiederholt: boolean;
+  /** Fertiger Satz fuer den Post-Training-Bericht. */
+  text: string;
+};
+
+/**
+ * Der Abgleich selbst. Gibt nur dann etwas zurueck, wenn BEIDE Bedingungen
+ * erfuellt sind — ein auffaelliger Morgen allein ist 5.2 und steht dort
+ * schon, eine auffaellige Einheit allein ist 5.7.
+ *
+ * Die Sprachregel ist Teil der Regel, nicht Kosmetik: das Dokument verbietet
+ * ausdruecklich "das ist kein Zufall" oder "Sparmodus" und verlangt "spricht
+ * fuer". Deshalb steht der Satz hier fertig formuliert und wird nicht dem
+ * Modell ueberlassen.
+ */
+export function autonomKonsistenz(p: {
+  hrvUnterBaseline: boolean;
+  rhrUeberBaseline: boolean;
+  ef: number | null;
+  efBasis: ExecutionKennzahlen["efBasis"];
+  baseline: { wert: number; basis: "watt" | "tempo" } | null;
+  /** Wie viele Einheiten in Folge dasselbe Bild zeigen, inkl. dieser. */
+  wiederholungen?: number;
+}): AutonomBefund | null {
+  if (!p.hrvUnterBaseline || !p.rhrUeberBaseline) return null;
+  if (p.ef == null || p.efBasis == null || !p.baseline) return null;
+  // Watt-EF gegen Tempo-EF zu vergleichen waere eine Zahl ohne Bedeutung.
+  if (p.efBasis !== p.baseline.basis || p.baseline.wert <= 0) return null;
+
+  const abweichungPct = Math.round(((p.ef - p.baseline.wert) / p.baseline.wert) * 1000) / 10;
+  if (Math.abs(abweichungPct) < AUTONOM_ABWEICHUNG_PCT) return null;
+
+  const richtung = abweichungPct < 0 ? "puls-erhoeht" : "puls-unterdrueckt";
+  const wiederholt = (p.wiederholungen ?? 1) >= AUTONOM_WIEDERHOLUNG;
+  const was =
+    richtung === "puls-erhoeht"
+      ? "sein Puls lag bei gleichem Tempo hoeher als sonst"
+      : "sein Puls lag bei gleichem Tempo tiefer als sonst";
+
+  const text = wiederholt
+    ? `Konvergentes Signal (5.7.2), jetzt zum ${p.wiederholungen}. Mal in Folge: HRV unter und Ruhepuls ueber seiner Baseline, und ${was} (${Math.abs(abweichungPct).toFixed(1)} % vom eigenen Schnitt). Das darfst du jetzt bestimmter ansprechen und eine ruhigere Woche vorschlagen — aber weiterhin als Beobachtung, nicht als Diagnose.`
+    : `Konvergentes Signal (5.7.2): HRV unter und Ruhepuls ueber seiner Baseline heute Morgen, und ${was} (${Math.abs(abweichungPct).toFixed(1)} % vom eigenen Schnitt). Formuliere das VORSICHTIG — "das spricht fuer", nicht "das ist". Ein einzelner Tag ist kein Muster; sag ausdruecklich dazu, dass es keins sein muss.`;
+
+  return { richtung, abweichungPct, wiederholt, text };
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Abschnitt 5.13 — Geraete-VO2max gegen den eigenen EF-Trend
+// ─────────────────────────────────────────────────────────────────────────
+//
+// Die erste Haelfte des Abschnitts (VO2max GETRENNT pro Sportart statt als
+// ein Gesamtwert) erfuellt die Anzeige bereits. Was fehlte, ist die zweite:
+// laufen der geraeteseitige VO2max-Trend und der aus unseren eigenen Daten
+// gerechnete EF-Trend fuer DIESELBE Sportart deutlich auseinander, ist das
+// ein PRUEFHINWEIS — moeglicherweise ist ein Test faellig (3.2).
+//
+// Ausdruecklich KEINE Quellenwertung: das Dokument verbietet, eine der beiden
+// Seiten automatisch als falsch zu verwerfen. Beide messen etwas anderes —
+// Garmin schaetzt aus Puls und Tempo unter Standardbedingungen, unser EF
+// mittelt ueber die tatsaechlich gelaufenen lockeren Einheiten.
+
+/** Ab wieviel Prozent Aenderung der Geraete-VO2max als Trend gilt. */
+export const VO2_TREND_PCT = 3;
+
+/**
+ * Vergleicht die beiden Trends.
+ *
+ * `vo2Reihe` ist absteigend nach Datum erwartet (neueste zuerst), so wie die
+ * Schnappschuesse aus der Datenbank kommen. Weniger als sechs Werte ergeben
+ * keinen Trend — Garmin schreibt den Wert nur wenige Male pro Woche fort.
+ */
+export function vo2VsEfDivergenz(
+  vo2Reihe: (number | null | undefined)[],
+  ef: ReturnType<typeof efTrend>,
+  sportLabel = "",
+): string | null {
+  if (!ef || ef.richtung === "stabil") return null;
+  const werte = vo2Reihe.filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0);
+  if (werte.length < 6) return null;
+
+  // Neueste zuerst: die erste Haelfte ist die juengere.
+  const mitte = Math.floor(werte.length / 2);
+  const m = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / xs.length;
+  const jung = m(werte.slice(0, mitte));
+  const alt = m(werte.slice(mitte));
+  if (alt <= 0) return null;
+  const pct = ((jung - alt) / alt) * 100;
+  const vo2Richtung = pct > VO2_TREND_PCT ? "steigend" : pct < -VO2_TREND_PCT ? "fallend" : "stabil";
+  if (vo2Richtung === "stabil" || vo2Richtung === ef.richtung) return null;
+
+  return (
+    `Pruefhinweis (5.13)${sportLabel ? ` fuer ${sportLabel}` : ""}: Garmins VO2max geht ${vo2Richtung === "steigend" ? "hoch" : "runter"} ` +
+    `(${pct > 0 ? "+" : ""}${pct.toFixed(1)} %), die selbst gerechnete aerobe Oekonomie in die andere Richtung ` +
+    `(${ef.aenderungPct > 0 ? "+" : ""}${ef.aenderungPct.toFixed(1)} %). Beide messen Unterschiedliches — keine der ` +
+    `beiden Zahlen ist damit falsch. Ein Test waere der Weg, das aufzuloesen (3.2).`
+  );
+}

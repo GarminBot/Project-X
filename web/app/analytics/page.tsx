@@ -6,6 +6,7 @@ import {
   getAthleteProfile,
   getHealthMetricSources,
   getHealthMetrics,
+  getGarminSnapshots,
   getLatestGarminSnapshot,
   getPrimaryActivitySource,
   getPrimaryHealthSource,
@@ -25,6 +26,7 @@ import {
   mergeDuplicateActivities,
 } from "@/lib/analyticsShaping";
 import GarminPanel from "@/components/GarminPanel";
+import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
 import TodayAnalyticsPanel from "@/components/analytics/TodayAnalyticsPanel";
@@ -62,7 +64,7 @@ export default async function AnalyticsPage() {
     getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
 
-  const [healthDays, allActivities, nutrition, garminRow] = await Promise.all([
+  const [healthDays, allActivities, nutrition, garminRow, garminVerlauf] = await Promise.all([
     // Bewusst OHNE feste Quelle: /analytics hat keinen Umschalter, hier soll
     // also dieselbe feldweise Ergänzung greifen wie auf dem Dashboard ohne
     // Klick. Vorher galt strikt eine Quelle — bei einer Uhr ohne HRV-Sensor
@@ -76,6 +78,9 @@ export default async function AnalyticsPage() {
     // Garmins eigene Trainingsanalyse lag seit dem Sync in der Datenbank, war
     // aber NUR im Coach-Kontext sichtbar — auf keiner einzigen Seite.
     getLatestGarminSnapshot(user.sub),
+    // 5.13: der VO2max-VERLAUF, nicht nur der letzte Wert — nur damit laesst
+    // sich der Geraete-Trend gegen den eigenen EF-Trend halten.
+    getGarminSnapshots(user.sub, 60),
   ]);
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
 
@@ -92,6 +97,42 @@ export default async function AnalyticsPage() {
   // reale Einheit zählt genau einmal) und rechnet fehlende Pace aus Distanz
   // und Dauer.
   const activities = mergeDuplicateActivities(allActivities, profile.sourcePriority);
+
+  // 5.13, zweite Haelfte: laufen Garmins VO2max und unsere eigene aerobe
+  // Oekonomie auseinander, ist das ein Pruefhinweis — KEINE Quellenwertung.
+  const vo2Reihe = garminVerlauf.map((r) =>
+    profile.sport === "radsport" || profile.sport === "mtb"
+      ? (r.payload as GarminSnapshot | null)?.vo2maxCycling
+      : (r.payload as GarminSnapshot | null)?.vo2maxRunning,
+  );
+  const vo2Pruefhinweis = vo2VsEfDivergenz(
+    vo2Reihe,
+    efTrend(
+      activities.map((a) => {
+        const k = berechneExecution(
+          {
+            type: a.type,
+            durationMin: a.durationMin,
+            distanceKm: a.distanceKm,
+            avgHr: a.avgHr,
+            avgWatts: null,
+            normalizedWatts: null,
+            garminDetail: a.garminDetail ?? null,
+          },
+          profile.performanceSettings ?? null,
+        );
+        return {
+          date: a.date,
+          efficiencyFactor: k.efficiencyFactor,
+          efBasis: k.efBasis,
+          lockereEinheit:
+            (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 &&
+            !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
+        };
+      }),
+    ),
+    profile.sport === "radsport" || profile.sport === "mtb" ? "Rad" : "Laufen",
+  );
 
   const todayIso = todayIsoZurich();
   const windowStartIso = shiftDate(todayIso, -DISPLAY_WINDOW_DAYS);
@@ -246,6 +287,7 @@ export default async function AnalyticsPage() {
             heute={todayIso}
             stand={garminRow?.fetchedAt ?? null}
             zeitzone={profile.timezone}
+            pruefhinweis={vo2Pruefhinweis}
           />
 
           <TodayAnalyticsPanel readiness={readiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} sportSplit={sportSplit} />
