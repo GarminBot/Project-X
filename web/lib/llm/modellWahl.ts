@@ -16,7 +16,7 @@ import { db } from "@/db";
 import { engineSettings, userModelSettings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { istBekannt, kannBilder, modellLabel } from "./modelle";
-import { route, type Aufgabe, type Routing } from "../modelRouting";
+import { route, type TaskTyp, type Routing } from "../modelRouting";
 import type { BudgetLage } from "../budget";
 
 /** Wofuer ein eigenes Modell gewaehlt werden kann. */
@@ -25,6 +25,18 @@ export type ModellFeld = "chat" | "plan" | "bild" | "proaktiv";
 export const MODELL_FELDER: ModellFeld[] = ["chat", "plan", "bild", "proaktiv"];
 
 export type ModellWahl = Partial<Record<ModellFeld, string | null>>;
+
+/**
+ * Die aufgeloeste Wahl MIT der Angabe, welche Stufe je Feld gewonnen hat.
+ *
+ * Ohne diese Angabe war "welches Modell gilt" beantwortbar, "warum" nicht —
+ * und genau das ist die Frage, die man sich stellt, wenn eine Einstellung
+ * scheinbar nicht wirkt.
+ */
+export type AufgeloesteWahl = {
+  wahl: ModellWahl;
+  herkunft: Partial<Record<ModellFeld, "user_override" | "global_default">>;
+};
 
 export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = {
   chat: {
@@ -121,10 +133,24 @@ export async function ladeAthletenWahl(userId: string): Promise<ModellWahl> {
  * fremdes Modell ueberhaupt ausfuehren kann und ob Bilder im Spiel sind.
  */
 export async function ladeWahl(userId?: string): Promise<ModellWahl> {
+  return (await loeseWahlAuf(userId)).wahl;
+}
+
+/**
+ * Dieselbe Aufloesung, aber sie sagt auch, WOHER jeder Wert kommt.
+ *
+ * Reihenfolge (die hoehere Stufe gewinnt): Athlet vor global vor Code. Eine
+ * Kohortenstufe gibt es hier nicht — das Projekt kennt weder Tarife noch
+ * Nutzergruppen.
+ */
+export async function loeseWahlAuf(userId?: string): Promise<AufgeloesteWahl> {
   const global = await ladeGlobaleWahl();
-  if (!userId) return global;
+  const herkunft: AufgeloesteWahl["herkunft"] = {};
+  for (const feld of MODELL_FELDER) if (global[feld]) herkunft[feld] = "global_default";
+  if (!userId) return { wahl: global, herkunft };
   const athlet = await ladeAthletenWahl(userId);
-  return { ...global, ...athlet };
+  for (const feld of MODELL_FELDER) if (athlet[feld]) herkunft[feld] = "user_override";
+  return { wahl: { ...global, ...athlet }, herkunft };
 }
 
 /**
@@ -226,10 +252,10 @@ export async function alleAthletenWahlen(): Promise<Map<string, ModellWahl>> {
  */
 export async function routeFuerAthlet(
   userId: string | undefined,
-  aufgabe: Aufgabe,
+  aufgabe: TaskTyp,
   budget?: BudgetLage,
   opts: { werkzeugeNachladen?: boolean; fremdErlaubt?: boolean } = {},
 ): Promise<Routing> {
-  const wahl = await ladeWahl(userId);
-  return route(aufgabe, budget, { ...opts, wahl });
+  const { wahl, herkunft } = await loeseWahlAuf(userId);
+  return route(aufgabe, budget, { ...opts, wahl, wahlHerkunft: herkunft });
 }

@@ -85,6 +85,8 @@ export type ModellAufruf = {
    * ein neuer Aufrufer nie versehentlich abgeschnitten wird.
    */
   notwendig?: boolean;
+  /** Woher die Modellwahl kam — nur fuers Log (siehe modelRouting.ts). */
+  herkunft?: string;
   model: string;
   /**
    * Entweder ein einfacher Text oder Anthropics Block-Form.
@@ -313,6 +315,7 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
     dauerMs: r.dauerMs,
     stopReason: r.stopReason,
     rueckfallVon: rueckfall ? a.model : undefined,
+    herkunft: a.herkunft,
   });
 
   return {

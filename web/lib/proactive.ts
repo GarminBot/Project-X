@@ -36,6 +36,7 @@ import {
   hasPendingWatchWorkouts,
   markNutritionCheckSent,
   recordProactiveRun,
+  getProactiveRun,
   releaseNotification,
   updateAthleteProfile,
 } from "./repo";
@@ -481,10 +482,32 @@ async function sendeGeplanteNachrichten(userId: string): Promise<number> {
  * Zeitbudget der auslösenden Anfrage, ein Modellaufruf hat darin nichts zu
  * suchen. Auf die Antwort wird nicht gewartet.
  */
+/**
+ * Mindestabstand zwischen zwei angestossenen Hintergrund-Laeufen desselben
+ * Athleten.
+ *
+ * Der Anstoss haengt an JEDEM Lebenszeichen — jede Telegram-Nachricht, jeder
+ * Besuch von /coach oder dem Dashboard. Bei einem lebhaften Gespraech feuerte
+ * er dadurch zwanzigmal hintereinander, obwohl der Lauf selbst jedes Mal
+ * feststellt, dass nichts faellig ist. Zehn Minuten sind der Takt, in dem auch
+ * der externe Cron laeuft — haeufiger bringt nichts, was der nicht ohnehin
+ * abdeckt.
+ */
+const DISPATCH_MINDESTABSTAND_MS = 10 * 60 * 1000;
+
 export function dispatchProactiveCheck(userId: string): void {
   if (!process.env.CRON_SECRET) return;
   after(async () => {
     try {
+      // Drosselung INNERHALB von after(): die Abfrage kostet den
+      // Nachrichtenpfad damit nichts. Gelesen wird das Protokoll, das der
+      // Lauf selbst am Ende schreibt (recordProactiveRun) — kein neues Feld,
+      // das auseinanderlaufen koennte.
+      const letzter = await getProactiveRun(userId);
+      const alter = letzter?.at ? Date.now() - new Date(letzter.at).getTime() : Infinity;
+      if (alter < DISPATCH_MINDESTABSTAND_MS) {
+        return;
+      }
       await fetch(`${publicAppUrl()}/api/internal/proactive`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${process.env.CRON_SECRET}` },

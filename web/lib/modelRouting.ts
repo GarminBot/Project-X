@@ -67,11 +67,21 @@ export const HAIKU_THINKING_TOKENS = Number(process.env.COACH_HAIKU_THINKING || 
 /** Anthropics Untergrenze fuer `budget_tokens`. Darunter lehnt die API ab. */
 const THINKING_MINIMUM = 1024;
 
-export type Aufgabe =
+/**
+ * Der Aufgabentyp — als Enum, nicht als Freitext, und JEDER Aufrufer erklaert
+ * seinen. Er ist der erste Eingang in die Modellwahl (siehe entscheideModell).
+ *
+ * "summary" fehlt hier bewusst: die Gespraechs-Verdichtung, die diesen Typ
+ * gebraucht haette, ist entfernt (sie kostete einen Modellaufruf pro Nachricht
+ * und stand mit ihrem eigenen Modell mitten im Nachrichtenpfad). Einen Typ zu
+ * fuehren, den kein Aufrufer benutzt, waere genau die Sorte Attrappe, die das
+ * Aufraeumen beseitigen soll.
+ */
+export type TaskTyp =
   /** Normale Chat-Nachricht (Text). */
   | "chat"
   /** Chat-Nachricht mit Bild — Bildverstehen ist der Fall, wo Haiku spuerbar abfaellt. */
-  | "chat-bild"
+  | "vision"
   /** Vollstaendige Plan-Neuerstellung. */
   | "plan"
   /** Der Morgengruss — die eine Nachricht, die der Athlet jeden Tag liest. */
@@ -93,8 +103,52 @@ export type Aufgabe =
    * Gemessen am 11.08.: Post-Workout kostete 0.064 $ pro Nachricht auf Sonnet.
    */
   | "proaktiv-kurz"
-  /** Interne Umformung ohne Nutzertext (Uhr-Schritte, Naehrwertziele). */
-  | "intern";
+  /**
+   * Interne Ableitung ohne Nutzertext, die in den Datensatz des Athleten
+   * schreibt: Uhr-Schrittfolge, Naehrwertziele, Auswertung eines Dokuments.
+   */
+  | "profile_update";
+
+/**
+ * Alle Typen in einer Liste — fuer den Trockenlauf auf /admin und die Tests.
+ * Wer einen Typ ergaenzt und ihn hier vergisst, sieht ihn dort nicht.
+ */
+export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "proaktiv", "proaktiv-kurz", "profile_update"];
+
+/** Alter Name, damit bestehende Signaturen lesbar bleiben. */
+export type Aufgabe = TaskTyp;
+
+/**
+ * WOHER die Modellwahl kommt. Reihenfolge ist die Aufloesungsreihenfolge:
+ * eine hoehere Stufe gewinnt immer gegen eine niedrigere.
+ *
+ *  1. capability_lock — harte Sperre. Ein Bild geht nie an ein Modell ohne
+ *     Bildverstaendnis, egal was eingestellt ist. Streng genommen kein
+ *     Fallback, sondern eine Sperre, und wird auch so protokolliert.
+ *  2. user_override  — Eintrag in user_model_settings fuer diesen Athleten.
+ *  3. global_default — Eintrag in app_settings, gilt fuer alle.
+ *  4. code_default   — die Vorgabe aus dem Code bzw. einer Umgebungsvariable.
+ *
+ * "cohort" (Plan-/Gruppen-Einstellung) gibt es in diesem Projekt nicht — es
+ * gibt keine Tarife und keine Nutzergruppen. Die Stufe steht deshalb bewusst
+ * NICHT in der Liste, statt als leerer Platzhalter mitzulaufen.
+ */
+export type EntscheidungsHerkunft = "capability_lock" | "user_override" | "global_default" | "code_default" | "fallback";
+
+/** Das Ergebnis der Modellwahl — eine Entscheidung, die sich erklaeren kann. */
+export type ModelEntscheidung = {
+  taskTyp: TaskTyp;
+  modelKey: string;
+  provider: "anthropic" | "openrouter";
+  herkunft: EntscheidungsHerkunft;
+  /** Klartext, taucht auf /admin und in der Diagnose-Spur auf. */
+  grund: string;
+  /**
+   * Was eingestellt WAR, falls eine Sperre es verworfen hat. Ohne dieses Feld
+   * sieht eine wirkungslose Einstellung auf /admin aus wie gar keine.
+   */
+  verworfen?: { modelKey: string; grund: string };
+};
 
 export type Routing = {
   model: string;
@@ -118,6 +172,8 @@ export type Routing = {
   batch: boolean;
   /** Kurze Begruendung fuer /admin und die Diagnose-Spur. */
   grund: string;
+  /** Die Modellwahl mit ihrer Herkunft — siehe ModelEntscheidung. */
+  entscheidung: ModelEntscheidung;
 };
 
 /**
@@ -160,15 +216,46 @@ function denkenFuer(model: string, haikuBudget: number): Anthropic.MessageCreate
  * auftaucht, ist genau die stille Fehlerklasse, an der dieses Projekt schon
  * mehrfach hing. Er landet in `grund` und damit auf /admin.
  */
+/**
+ * Die eigentliche Aufloesung fuer EIN Feld.
+ *
+ * Gibt neben dem Modell auch zurueck, welche Stufe gewonnen hat — und, falls
+ * eine Sperre die Einstellung verworfen hat, WAS verworfen wurde. Ohne das
+ * sieht eine wirkungslose Einstellung von aussen aus wie gar keine.
+ */
 function waehleModell(
   vorgabe: string,
   gewaehlt: string | null | undefined,
   opts: { brauchtBilder?: boolean; fremdErlaubt?: boolean },
-): { model: string; hinweis: string } {
-  if (!gewaehlt || gewaehlt === vorgabe) return { model: vorgabe, hinweis: "" };
+  herkunftDerWahl?: "user_override" | "global_default",
+): { model: string; hinweis: string; herkunft: EntscheidungsHerkunft; verworfen?: { modelKey: string; grund: string } } {
+  if (!gewaehlt || gewaehlt === vorgabe) return { model: vorgabe, hinweis: "", herkunft: gewaehlt ? (herkunftDerWahl ?? "code_default") : "code_default" };
   const erlaubt = modellErlaubt(gewaehlt, opts);
-  if (!erlaubt.ok) return { model: vorgabe, hinweis: ` · ${modellLabel(gewaehlt)} ignoriert: ${erlaubt.grund}` };
-  return { model: gewaehlt, hinweis: " · Modellwahl" };
+  if (!erlaubt.ok) {
+    return {
+      model: vorgabe,
+      hinweis: ` · ${modellLabel(gewaehlt)} ignoriert: ${erlaubt.grund}`,
+      // Eine verworfene Einstellung ist eine SPERRE, keine Vorgabe — genau
+      // die Unterscheidung, die der Auftrag verlangt.
+      herkunft: "capability_lock",
+      verworfen: { modelKey: gewaehlt, grund: erlaubt.grund },
+    };
+  }
+  return { model: gewaehlt, hinweis: " · Modellwahl", herkunft: herkunftDerWahl ?? "user_override" };
+}
+
+type Gewaehlt = ReturnType<typeof waehleModell>;
+
+/** Aus der Feld-Aufloesung eine vollstaendige, erklaerbare Entscheidung machen. */
+function entscheidungAus(taskTyp: TaskTyp, w: Gewaehlt, grund: string): ModelEntscheidung {
+  return {
+    taskTyp,
+    modelKey: w.model,
+    provider: anbieterVon(w.model) === "anthropic" ? "anthropic" : "openrouter",
+    herkunft: w.herkunft,
+    grund,
+    ...(w.verworfen ? { verworfen: w.verworfen } : {}),
+  };
 }
 
 /**
@@ -205,6 +292,8 @@ export function route(
      * und zwar in einem Hintergrund-Job, wo ihn niemand sieht.
      */
     fremdErlaubt?: boolean;
+    /** Welche Stufe je Feld gewonnen hat — siehe lib/llm/modellWahl.ts. */
+    wahlHerkunft?: Partial<Record<"chat" | "plan" | "bild" | "proaktiv", "user_override" | "global_default">>;
   } = {},
 ): Routing {
   // Eine ausdrueckliche Umgebungsvariable gewinnt immer: sie ist der
@@ -219,7 +308,7 @@ export function route(
     // Plaene laufen ueber die Batch API (halber Preis) und sind der eine
     // Fall, wo Sonnet den Aufpreis wert ist: ein schlechter 14-Tage-Plan
     // kostet den Athleten zwei Wochen, eine schlechte Chat-Antwort eine Zeile.
-    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, opts.wahl?.plan, fremd);
+    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
     return {
       model: w.model,
       maxTokens: 16000,
@@ -235,12 +324,13 @@ export function route(
       grund:
         (sonnetErlaubt ? "Plan: Sonnet ueber Batch (halber Preis)" : "Plan: Budget ueber 80 % — vereinfachte Version auf Haiku") +
         w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Plan"),
     };
   }
 
-  if (aufgabe === "chat-bild" && sonnetErlaubt) {
+  if (aufgabe === "vision" && sonnetErlaubt) {
     // brauchtBilder: hier faellt DeepSeek durch, auch wenn jemand es einträgt.
-    const w = waehleModell(SONNET, opts.wahl?.bild, { ...fremd, brauchtBilder: true });
+    const w = waehleModell(SONNET, opts.wahl?.bild, { ...fremd, brauchtBilder: true }, opts.wahlHerkunft?.bild);
     return {
       model: w.model,
       maxTokens: gedrosselt ? 1500 : COACH_MAX_TOKENS,
@@ -249,6 +339,7 @@ export function route(
       werkzeugeNachladen: false,
       batch: false,
       grund: "Bild im Chat: Sonnet (Bildverstehen)" + w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Bild: Modell muss Bilder verstehen"),
     };
   }
 
@@ -256,7 +347,7 @@ export function route(
     // Ueber COACH_PROAKTIV_KURZ_MODEL umstellbar, falls die Qualitaet im
     // Alltag doch abfaellt — der Wechsel ist dann eine Umgebungsvariable,
     // kein Code-Umbau.
-    const w = waehleModell(process.env.COACH_PROAKTIV_KURZ_MODEL || HAIKU, opts.wahl?.proaktiv, fremd);
+    const w = waehleModell(process.env.COACH_PROAKTIV_KURZ_MODEL || HAIKU, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
       maxTokens: gedrosselt ? 1200 : 4000,
@@ -265,6 +356,7 @@ export function route(
       werkzeugeNachladen: false,
       batch: false,
       grund: `Kurze proaktive Nachricht: ${modellKurz(w.model)}` + w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Kurze proaktive Nachricht"),
     };
   }
 
@@ -272,7 +364,7 @@ export function route(
     // Proaktive Nachrichten sind das Aushaengeschild (Session 33: "noch nie
     // eine gute Morgen-Nachricht bekommen") — aber sie sind auch selten.
     // Sonnet bleibt hier, solange das Budget es hergibt.
-    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, opts.wahl?.proaktiv, fremd);
+    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
       maxTokens: gedrosselt ? 1200 : 4000,
@@ -281,10 +373,11 @@ export function route(
       werkzeugeNachladen: false,
       batch: false,
       grund: (sonnetErlaubt ? "Proaktiv: Sonnet" : "Proaktiv: Budget ueber 80 % — Haiku") + w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, sonnetErlaubt ? "Morgengruss" : "Morgengruss, Budget ueber 80 %"),
     };
   }
 
-  if (aufgabe === "intern") {
+  if (aufgabe === "profile_update") {
     return {
       model: HAIKU,
       maxTokens: 2000,
@@ -295,11 +388,12 @@ export function route(
       werkzeugeNachladen: false,
       batch: false,
       grund: "Interne Umformung: Haiku ohne Denken",
+      entscheidung: entscheidungAus(aufgabe, { model: HAIKU, hinweis: "", herkunft: "code_default" }, "Interne Ableitung"),
     };
   }
 
   // Normaler Chat.
-  const wChat = waehleModell(erzwungen || HAIKU, opts.wahl?.chat, fremd);
+  const wChat = waehleModell(erzwungen || HAIKU, opts.wahl?.chat, fremd, opts.wahlHerkunft?.chat);
   const model = wChat.model;
   const istHaiku = model === HAIKU;
   const maxTokens = gedrosselt && istHaiku ? HAIKU_MAX_TOKENS_GEDROSSELT : COACH_MAX_TOKENS;
@@ -349,6 +443,12 @@ export function route(
     werkzeugeNachladen: istFremdesModell(model) ? false : istHaiku ? (opts.werkzeugeNachladen ?? true) : true,
     batch: false,
     grund: (gedrosselt ? `Chat: ${modellKurz(model)}, gedrosselt (Budget ueber 60 %)` : `Chat: ${modellKurz(model)}`) + wChat.hinweis,
+    // DIE ZENTRALE REGEL DIESES UMBAUS: task_type "chat" benutzt das
+    // konfigurierte Chat-Modell. Punkt. Kein Aufstieg auf ein staerkeres
+    // Modell wegen Nachrichtenlaenge, Stichwoertern, Werkzeug-Bedarf oder
+    // einer Komplexitaets-Schaetzung — solche Heuristiken gibt es hier nicht
+    // und sollen auch nicht zurueckkommen.
+    entscheidung: entscheidungAus(aufgabe, wChat, gedrosselt ? "Chat, Budget ueber 60 %" : "Chat"),
   };
 }
 

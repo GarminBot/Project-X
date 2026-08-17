@@ -32,7 +32,9 @@ import { join, relative, sep } from "node:path";
 const WURZEL = process.cwd();
 
 /** Verzeichnisse, die gar nicht durchsucht werden. */
-const UEBERSPRINGEN = new Set(["node_modules", ".next", ".git", "public", "db"]);
+// "scratch" ist der Wegwerf-Ordner fuer Pruefskripte (in .gitignore) — dort
+// stehen Modell-IDs bewusst als Testdaten.
+const UEBERSPRINGEN = new Set(["node_modules", ".next", ".git", "public", "db", "scratch"]);
 
 /**
  * Die Provider-Schicht. NUR hier darf das SDK instanziiert und eine Modell-ID

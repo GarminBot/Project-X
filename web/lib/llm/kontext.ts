@@ -159,11 +159,14 @@ export function spurLoggen(z: {
   output?: number;
   cacheRead?: number;
   rueckfallVon?: string;
+  /** Woher die Modellwahl kam (siehe ModelEntscheidung.herkunft). */
+  herkunft?: string;
 }): void {
   const teile = [
     `label=${z.label}`,
     `model=${z.model}`,
     `provider=${z.provider}`,
+    z.herkunft ? `quelle=${z.herkunft}` : null,
     `dauer=${z.dauerMs}ms`,
     z.stopReason ? `stop=${z.stopReason}` : null,
     z.input != null ? `in=${z.input}` : null,

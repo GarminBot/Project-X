@@ -159,9 +159,9 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
 
   // fremdErlaubt: beide Chat-Pfade laufen jetzt ueber lib/llm/chatAufruf.ts,
   // das Werkzeuge und Verlauf zwischen Anthropic- und OpenAI-Form uebersetzt.
-  // Die Bild-Sperre greift weiterhin: mit Bild wird "chat-bild" geroutet, und
+  // Die Bild-Sperre greift weiterhin: mit Bild wird "vision" geroutet, und
   // dort faellt jedes Modell ohne Bildverstaendnis durch.
-  const routing = await routeFuerAthlet(userId, images.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
+  const routing = await routeFuerAthlet(userId, images.length > 0 ? "vision" : "chat", entscheid.budget, {
     fremdErlaubt: true,
     // Siehe app/api/coach/route.ts: im Kennenlernen alle Werkzeuge laden.
     werkzeugeNachladen: profile.coachIntroCompleted ? cfgEngines.werkzeugeNachladen !== 0 : false,
@@ -354,6 +354,7 @@ ${ernaehrungOut.text}</jetzt>` },
       zaehleAufruf(turnLog);
       msg = await chatAufruf({
         model: routing.model,
+        herkunft: routing.entscheidung.herkunft,
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,
         system: systemBlocks,
@@ -455,6 +456,7 @@ ${ernaehrungOut.text}</jetzt>` },
       zaehleAufruf(turnLog);
       const fallback = await chatAufruf({
         model: routing.model,
+        herkunft: routing.entscheidung.herkunft,
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,
         // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",
@@ -497,6 +499,7 @@ ${ernaehrungOut.text}</jetzt>` },
       zaehleAufruf(turnLog);
       const closing = await chatAufruf({
         model: routing.model,
+        herkunft: routing.entscheidung.herkunft,
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,
         // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",

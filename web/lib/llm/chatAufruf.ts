@@ -32,6 +32,8 @@ export type ChatAnfrage = {
   model: string;
   /** Etikett fuer Log und Abrechnung. */
   label?: string;
+  /** Woher die Modellwahl kam — nur fuers Log (siehe modelRouting.ts). */
+  herkunft?: string;
   /**
    * false = Nebenaufruf: erzeugt NICHT die Antwort an den Athleten und darf
    * bei ueberschrittenem Call-Budget abgebrochen werden. Vorgabe true, damit
@@ -418,6 +420,7 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
       dauerMs: r.dauerMs,
       stopReason: r.stop_reason,
       rueckfallVon: r.rueckfall ? a.model : undefined,
+      herkunft: a.herkunft,
     });
     return r;
   };

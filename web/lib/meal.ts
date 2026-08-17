@@ -111,16 +111,16 @@ export async function analyzeMealPhoto(
   // die schlechteste Variante. Ab 80 % faellt der Aufruf auf Haiku zurueck,
   // die Analyse kommt aber in jedem Fall.
   //
-  // Kategorie "chat-bild": Bildverstehen ist laut modelRouting.ts genau der
+  // Kategorie "vision": Bildverstehen ist laut modelRouting.ts genau der
   // Fall, in dem Haiku spuerbar abfaellt — solange das Budget es hergibt,
   // bleibt es deshalb bei Sonnet.
   // OHNE fremdErlaubt: direktes SDK. Die Bild-Sperre in modelRouting greift
   // hier zusaetzlich — ein Modell ohne Bildverstaendnis kaeme gar nicht durch.
-  const routing = await routeFuerAthlet(userId, "chat-bild", await leseBudget(userId).catch(() => undefined));
+  const routing = await routeFuerAthlet(userId, "vision", await leseBudget(userId).catch(() => undefined));
 
   // UNTERGRENZE FUER max_tokens — hier ausnahmsweise gegen das Routing.
   //
-  // Ab 80 % Budget faellt "chat-bild" durch in den normalen Chat-Zweig, und
+  // Ab 80 % Budget faellt "vision" durch in den normalen Chat-Zweig, und
   // der drosselt auf 400 Tokens. Bei einer Prosa-Antwort ist das eine kurze
   // Antwort; hier ist die Antwort ein JSON-Schema-Objekt mit Zutatenliste —
   // abgeschnitten laesst es JSON.parse werfen, und der Athlet bekaeme auf

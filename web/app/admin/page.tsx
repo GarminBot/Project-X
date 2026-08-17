@@ -10,11 +10,14 @@
 
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
+import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
+import { leseBudget } from "@/lib/budget";
 import { MODELLE, modellLabel, openrouterAktiv } from "@/lib/llm/modelle";
 import {
   FELD_TEXTE,
   MODELL_FELDER,
   alleAthletenWahlen,
+  loeseWahlAuf,
   ladeAthletenWahl,
   ladeGlobaleWahl,
   ladeWahl,
@@ -299,6 +302,21 @@ export default async function AdminPage({
     ladeWahl(gewaehlt.userId),
     alleAthletenWahlen(),
   ]);
+  // ── TROCKENLAUF: die Routing-Entscheidung fuer JEDEN Aufgabentyp ─────────
+  //
+  // Loest rein rechnerisch auf, welches Modell greifen WUERDE — ohne einen
+  // einzigen API-Aufruf. Genau dafuer ist route() eine reine Funktion.
+  //
+  // Der Wert liegt in der Herkunft: "welches Modell gilt" liess sich vorher
+  // schon ablesen, "warum" nicht. Eine Einstellung, die von einer Sperre
+  // verworfen wird, sah dabei aus wie gar keine Einstellung.
+  const wahlHerkunft = (await loeseWahlAuf(gewaehlt.userId)).herkunft;
+  const budgetLage = await leseBudget(gewaehlt.userId).catch(() => undefined);
+  const trockenlauf = ALLE_TASK_TYPEN.map((t) => ({
+    typ: t,
+    r: route(t, budgetLage, { wahl: wahlEffektiv, wahlHerkunft, fremdErlaubt: true }),
+  }));
+
   const meta = await engineSettingsMeta();
   const ueberblick = await getBackendUeberblick();
   // Kostenprotokoll des gewaehlten Athleten (laufender Monat).
@@ -1095,11 +1113,63 @@ export default async function AdminPage({
           </p>
         )}
 
+        {/* ── TROCKENLAUF ────────────────────────────────────────────────── */}
+        <div className="mb-4 rounded-2xl border border-zinc-200 bg-zinc-50/60 p-3 dark:border-zinc-800 dark:bg-zinc-900/40">
+          <p className="mb-2 text-sm font-medium">Was gilt gerade — Trockenlauf</p>
+          <p className="mb-3 text-xs text-zinc-500">
+            Rein gerechnet, ohne einen einzigen Modellaufruf. Zeigt fuer jeden Aufgabentyp das
+            tatsaechlich aufgeloeste Modell und woher die Entscheidung kommt.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-zinc-500">
+                <tr>
+                  <th className="py-1 pr-3 font-normal">Aufgabe</th>
+                  <th className="py-1 pr-3 font-normal">Modell</th>
+                  <th className="py-1 pr-3 font-normal">Anbieter</th>
+                  <th className="py-1 pr-3 font-normal">Herkunft</th>
+                  <th className="py-1 font-normal">Begruendung</th>
+                </tr>
+              </thead>
+              <tbody>
+                {trockenlauf.map(({ typ, r }) => (
+                  <tr key={typ} className="border-t border-zinc-200 dark:border-zinc-800">
+                    <td className="py-1.5 pr-3 font-mono">{typ}</td>
+                    <td className="py-1.5 pr-3">{modellLabel(r.entscheidung.modelKey)}</td>
+                    <td className="py-1.5 pr-3 text-zinc-500">{r.entscheidung.provider}</td>
+                    <td className="py-1.5 pr-3">
+                      <span
+                        className={
+                          r.entscheidung.herkunft === "capability_lock"
+                            ? "rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-400"
+                            : r.entscheidung.herkunft === "code_default"
+                              ? "text-zinc-500"
+                              : "rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-400"
+                        }
+                      >
+                        {r.entscheidung.herkunft}
+                      </span>
+                    </td>
+                    <td className="py-1.5 text-zinc-500">
+                      {r.entscheidung.grund}
+                      {r.entscheidung.verworfen && (
+                        <span className="block text-amber-700 dark:text-amber-400">
+                          {modellLabel(r.entscheidung.verworfen.modelKey)} verworfen: {r.entscheidung.verworfen.grund}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
         <p className="mb-3 text-xs text-zinc-500">
-          Ein Modell von einem anderen Anbieter wirkt heute nur beim Morgengruss und beim Gesundheitsalarm — nur
-          diese beiden laufen über die Anbieter-Abstraktion. Chat, Plan, Bilder, Rückmeldung nach dem Training und
-          der Nährstoff-Hinweis rufen Anthropic noch direkt; dort greift die Wahl nur zwischen Claude-Modellen, ein
-          fremdes wird sichtbar ignoriert statt still zu scheitern.
+          Ein Modell von einem anderen Anbieter wirkt heute bei Chat, Morgengruss und Gesundheitsalarm. Plan,
+          Bilder, Rückmeldung nach dem Training und der Nährstoff-Hinweis laufen zwar auch über die
+          Anbieter-Schicht, holen sich aber noch kein fremdes Modell — dort greift die Wahl nur zwischen
+          Claude-Modellen, und ein fremdes wird sichtbar ignoriert statt still zu scheitern. In der Tabelle
+          darüber steht pro Aufgabe, was tatsächlich gilt.
         </p>
 
         <form action={saveModelChoiceAction} className="space-y-3">

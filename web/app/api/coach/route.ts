@@ -212,9 +212,9 @@ async function beantworteAnfrage(req: Request) {
   const imKennenlernen = !profile.coachIntroCompleted;
   // fremdErlaubt: beide Chat-Pfade laufen jetzt ueber lib/llm/chatAufruf.ts,
   // das Werkzeuge und Verlauf zwischen Anthropic- und OpenAI-Form uebersetzt.
-  // Die Bild-Sperre greift weiterhin: mit Bild wird "chat-bild" geroutet, und
+  // Die Bild-Sperre greift weiterhin: mit Bild wird "vision" geroutet, und
   // dort faellt jedes Modell ohne Bildverstaendnis durch.
-  const routing = await routeFuerAthlet(user.sub, imageAttachments.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
+  const routing = await routeFuerAthlet(user.sub, imageAttachments.length > 0 ? "vision" : "chat", entscheid.budget, {
     fremdErlaubt: true,
     werkzeugeNachladen: imKennenlernen ? false : cfgEngines.werkzeugeNachladen !== 0,
   });
@@ -420,6 +420,7 @@ ${ernaehrungOut.text}</jetzt>` },
             zaehleAufruf(turnLog);
             final = await chatAufruf({
               model: routing.model,
+        herkunft: routing.entscheidung.herkunft,
               maxTokens: routing.maxTokens,
               thinking: routing.thinking,
               system: coachSystemBlocks(systemSuffix),
@@ -541,6 +542,7 @@ ${ernaehrungOut.text}</jetzt>` },
           zaehleAufruf(turnLog);
           const fallbackFinal = await chatAufruf({
             model: routing.model,
+        herkunft: routing.entscheidung.herkunft,
             maxTokens: routing.maxTokens,
             thinking: routing.thinking,
             // Werkzeuge MITGEBEN und stattdessen abschalten: laesst man
@@ -574,6 +576,7 @@ ${ernaehrungOut.text}</jetzt>` },
             zaehleAufruf(turnLog);
             const closingFinal = await chatAufruf({
               model: routing.model,
+        herkunft: routing.entscheidung.herkunft,
               // Volles Budget wie im Messenger-Zwilling (lib/chatbot.ts):
               // Sonnet 5 denkt ohne thinking-Feld adaptiv, und die Denk-Tokens
               // zählen gegen max_tokens — 1024 konnte die Schlussantwort

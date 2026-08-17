@@ -48,6 +48,8 @@ export type StrukturAnfrage = {
    * ein neuer Aufrufer nie versehentlich abgeschnitten wird.
    */
   notwendig?: boolean;
+  /** Woher die Modellwahl kam — nur fuers Log (siehe modelRouting.ts). */
+  herkunft?: string;
   model: string;
   maxTokens: number;
   /**
@@ -174,6 +176,7 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
     input: antwort.usage.input_tokens,
     cacheRead: antwort.usage.cache_read_input_tokens ?? undefined,
     output: antwort.usage.output_tokens,
+    herkunft: a.herkunft,
   });
   return { text, stopReason: antwort.stop_reason ?? null, usage: antwort.usage, model: a.model, dauerMs: Date.now() - t0 };
 }
