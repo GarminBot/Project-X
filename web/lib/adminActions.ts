@@ -300,6 +300,28 @@ export async function saveModelChoiceAction(formData: FormData) {
   redirect(`/admin?u=${userId}&gespeichert=1`);
 }
 
+/**
+ * Trockenlauf: zeigt, was eine Einstellung BEWIRKEN WUERDE — ohne sie zu
+ * speichern und ohne einen einzigen Modellaufruf.
+ *
+ * Die Werte wandern in die Adresse statt in die Datenbank. Damit ist das
+ * Ergebnis teilbar und ein Neuladen aendert nichts am Konto — genau das,
+ * was ein Probelauf leisten soll.
+ */
+export async function dryRunModelChoiceAction(formData: FormData) {
+  await requireAdmin();
+  const userId = String(formData.get("userId") ?? "");
+  if (!userId) redirect("/admin?fehler=Kein+Athlet+gewaehlt");
+
+  const teile: string[] = [];
+  for (const feld of MODELL_FELDER) {
+    const roh = String(formData.get(`modell_${feld}`) ?? "").trim();
+    if (roh) teile.push(`${feld}:${roh}`);
+  }
+  const probe = teile.join(",");
+  redirect(`/admin?u=${userId}&probe=${encodeURIComponent(probe)}#modellwahl`);
+}
+
 /** Globale Vorgabe fuer alle Athleten ohne eigenen Wert. */
 export async function saveGlobalModelChoiceAction(formData: FormData) {
   const admin = await requireAdmin();

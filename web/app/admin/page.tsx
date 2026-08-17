@@ -18,6 +18,8 @@ import {
   MODELL_FELDER,
   alleAthletenWahlen,
   loeseWahlAuf,
+  FELD_AUFGABEN,
+  type ModellWahl,
   ladeAthletenWahl,
   ladeGlobaleWahl,
   ladeWahl,
@@ -39,6 +41,7 @@ import {
   saveEngineSettingsAction,
   saveGlobalModelChoiceAction,
   saveModelChoiceAction,
+  dryRunModelChoiceAction,
 } from "@/lib/adminActions";
 import {
   getBackendUeberblick,
@@ -255,9 +258,9 @@ function morgenVorschau(
   });
 }
 
-function Karte({ titel, unter, children }: { titel: string; unter?: string; children: React.ReactNode }) {
+function Karte({ titel, unter, children, id }: { titel: string; unter?: string; children: React.ReactNode; id?: string }) {
   return (
-    <section className="rounded-2xl border border-surface-border bg-surface p-5">
+    <section id={id} className="scroll-mt-4 rounded-2xl border border-surface-border bg-surface p-5">
       <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">{titel}</h2>
       {unter && <p className="mt-1 mb-3 text-xs text-zinc-500">{unter}</p>}
       <div className={unter ? "" : "mt-3"}>{children}</div>
@@ -282,13 +285,21 @@ function Zeile({ k, v, ton }: { k: string; v: string; ton?: "gut" | "warn" | "sc
   );
 }
 
+const HERKUNFT_TEXT: Record<string, string> = {
+  capability_lock: "Sperre",
+  user_override: "für diesen Athleten",
+  global_default: "global",
+  code_default: "Vorgabe aus dem Code",
+  fallback: "Rückfall",
+};
+
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; geloescht?: string }>;
+  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; geloescht?: string; probe?: string }>;
 }) {
   const admin = await requireAdmin();
-  const { u, frage, nachricht, fehler, gespeichert, geloescht } = await searchParams;
+  const { u, frage, nachricht, fehler, gespeichert, geloescht, probe } = await searchParams;
 
   const athleten = await listAthletes();
   const orAktiv = openrouterAktiv();
@@ -312,10 +323,35 @@ export default async function AdminPage({
   // verworfen wird, sah dabei aus wie gar keine Einstellung.
   const wahlHerkunft = (await loeseWahlAuf(gewaehlt.userId)).herkunft;
   const budgetLage = await leseBudget(gewaehlt.userId).catch(() => undefined);
+
+  // PROBE: eine noch nicht gespeicherte Wahl aus der Adresse. Damit laesst
+  // sich vorher sehen, was eine Einstellung bewirken WUERDE.
+  const probeWahl: ModellWahl | null = probe
+    ? Object.fromEntries(
+        probe
+          .split(",")
+          .map((teil) => teil.split(":"))
+          .filter(([feld, wert]) => wert && (MODELL_FELDER as string[]).includes(feld)),
+      )
+    : null;
+  // Eine Probe ersetzt die ATHLETEN-Ebene, nicht die globale — genau wie
+  // beim Speichern. Sonst zeigte der Probelauf etwas anderes als das
+  // spaetere Ergebnis.
+  const laufWahl = probeWahl ? { ...wahlGlobal, ...probeWahl } : wahlEffektiv;
+  const laufHerkunft = probeWahl
+    ? Object.fromEntries(
+        MODELL_FELDER.map((f) => [f, probeWahl[f] ? "user_override" : wahlGlobal[f] ? "global_default" : undefined]).filter(
+          ([, v]) => v,
+        ),
+      )
+    : wahlHerkunft;
   const trockenlauf = ALLE_TASK_TYPEN.map((t) => ({
     typ: t,
-    r: route(t, budgetLage, { wahl: wahlEffektiv, wahlHerkunft, fremdErlaubt: true }),
+    r: route(t, budgetLage, { wahl: laufWahl, wahlHerkunft: laufHerkunft, fremdErlaubt: true }),
   }));
+  /** Was fuer ein Feld tatsaechlich gilt — pro Aufgabe, die es bedient. */
+  const feldWirkung = (feld: (typeof MODELL_FELDER)[number]) =>
+    FELD_AUFGABEN[feld].map((t) => trockenlauf.find((x) => x.typ === t)!.r.entscheidung);
 
   const meta = await engineSettingsMeta();
   const ueberblick = await getBackendUeberblick();
@@ -1117,6 +1153,7 @@ export default async function AdminPage({
       </Karte>
 
       <Karte
+        id="modellwahl"
         titel="Modellwahl"
         unter={`Welches Modell für welche Aufgabe. Leer heisst: Vorgabe aus dem Code. ${
           orAktiv
@@ -1132,10 +1169,13 @@ export default async function AdminPage({
 
         {/* ── TROCKENLAUF ────────────────────────────────────────────────── */}
         <div className="mb-4 rounded-2xl border border-zinc-200 bg-zinc-50/60 p-3 dark:border-zinc-800 dark:bg-zinc-900/40">
-          <p className="mb-2 text-sm font-medium">Was gilt gerade — Trockenlauf</p>
+          <p className="mb-2 text-sm font-medium">
+            {probeWahl ? "Probelauf — noch NICHT gespeichert" : "Was gilt gerade — Trockenlauf"}
+          </p>
           <p className="mb-3 text-xs text-zinc-500">
-            Rein gerechnet, ohne einen einzigen Modellaufruf. Zeigt fuer jeden Aufgabentyp das
-            tatsaechlich aufgeloeste Modell und woher die Entscheidung kommt.
+            Rein gerechnet, ohne einen einzigen Modellaufruf. Zeigt für jeden Aufgabentyp das
+            tatsächlich aufgelöste Modell und woher die Entscheidung kommt.
+            {probeWahl ? " Diese Ansicht rechnet mit den Werten aus dem Formular unten, nicht mit den gespeicherten." : ""}
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -1197,7 +1237,6 @@ export default async function AdminPage({
             {MODELL_FELDER.map((feld) => {
               const t = FELD_TEXTE[feld];
               const eigen = wahlAthlet[feld] ?? "";
-              const wirksam = wahlEffektiv[feld];
               return (
                 <div key={feld}>
                   <label className="mb-1 block text-xs font-medium" htmlFor={`modell_${feld}`}>
@@ -1218,20 +1257,47 @@ export default async function AdminPage({
                       </option>
                     ))}
                   </select>
-                  <p className="mt-0.5 text-[11px] text-zinc-500">
-                    {t.hilfe}
-                    {wirksam ? ` · gilt: ${modellLabel(wirksam)}` : ""}
-                  </p>
+                  <p className="mt-0.5 text-[11px] text-zinc-500">{t.hilfe}</p>
+                  {/* Das EFFEKTIV aufgelöste Modell samt Herkunft — vorher stand hier
+                      nur der gespeicherte Wert, und ein leeres Feld sagte gar nichts. */}
+                  {feldWirkung(feld).map((e) => (
+                    <p key={e.taskTyp} className="mt-0.5 text-[11px]">
+                      <span className="text-zinc-400">{FELD_AUFGABEN[feld].length > 1 ? `${e.taskTyp}: ` : "gilt: "}</span>
+                      <strong className="text-zinc-700 dark:text-zinc-300">{modellLabel(e.modelKey)}</strong>
+                      <span className="text-zinc-500"> — {HERKUNFT_TEXT[e.herkunft] ?? e.herkunft}</span>
+                      {e.verworfen && (
+                        <span className="block text-amber-700 dark:text-amber-400">
+                          {modellLabel(e.verworfen.modelKey)} verworfen: {e.verworfen.grund}
+                        </span>
+                      )}
+                    </p>
+                  ))}
                 </div>
               );
             })}
           </div>
-          <SubmitButton
-            pendingText="Wird gespeichert…"
-            className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
-          >
-            Für diesen Athleten speichern
-          </SubmitButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <SubmitButton
+              pendingText="Wird gespeichert…"
+              className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
+            >
+              Für diesen Athleten speichern
+            </SubmitButton>
+            {/* Zweiter Knopf im SELBEN Formular: schickt dieselben Felder an eine
+                andere Action, die nur rechnet und nichts speichert. */}
+            <button
+              type="submit"
+              formAction={dryRunModelChoiceAction}
+              className="rounded-full border border-zinc-300 px-4 py-1.5 text-xs font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+            >
+              Ohne zu speichern prüfen
+            </button>
+            {probe && (
+              <a href={`/admin?u=${gewaehlt.userId}`} className="text-xs text-zinc-500 underline">
+                Probe verwerfen
+              </a>
+            )}
+          </div>
         </form>
 
         <form action={saveGlobalModelChoiceAction} className="mt-5 space-y-3 border-t border-surface-border pt-4">

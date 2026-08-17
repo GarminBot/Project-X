@@ -38,6 +38,22 @@ export type AufgeloesteWahl = {
   herkunft: Partial<Record<ModellFeld, "user_override" | "global_default">>;
 };
 
+/**
+ * Welche Aufgaben ein Feld bedient.
+ *
+ * Nicht ueberall 1:1 — "proaktiv" speist ZWEI Aufgaben mit
+ * unterschiedlicher Code-Vorgabe (Morgengruss auf dem starken Modell, die
+ * kurzen Nachrichten auf dem guenstigen). Wer nur eine davon anzeigt, zeigt
+ * dem Betreiber die halbe Wahrheit.
+ */
+export const FELD_AUFGABEN: Record<ModellFeld, TaskTyp[]> = {
+  chat: ["chat"],
+  plan: ["plan"],
+  bild: ["vision"],
+  proaktiv: ["proaktiv", "proaktiv-kurz"],
+  intern: ["profile_update"],
+};
+
 export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = {
   chat: {
     label: "Chat",
