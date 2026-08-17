@@ -293,7 +293,7 @@ export function route(
      */
     fremdErlaubt?: boolean;
     /** Welche Stufe je Feld gewonnen hat — siehe lib/llm/modellWahl.ts. */
-    wahlHerkunft?: Partial<Record<"chat" | "plan" | "bild" | "proaktiv", "user_override" | "global_default">>;
+    wahlHerkunft?: Partial<Record<"chat" | "plan" | "bild" | "proaktiv" | "intern", "user_override" | "global_default">>;
   } = {},
 ): Routing {
   // Eine ausdrueckliche Umgebungsvariable gewinnt immer: sie ist der
@@ -378,17 +378,23 @@ export function route(
   }
 
   if (aufgabe === "profile_update") {
+    // Seit strukturiert.ts auch OpenRouter kann, ist dieser Pfad waehlbar —
+    // vorher stand hier hart HAIKU, und eine Einstellung auf /admin hatte
+    // keine Wirkung.
+    const w = waehleModell(HAIKU, opts.wahl?.intern, fremd, opts.wahlHerkunft?.intern);
     return {
-      model: HAIKU,
+      model: w.model,
       maxTokens: 2000,
       // Reine Umformung nach festem Schema — Denken bringt hier nichts und
       // wuerde nur das knappe max_tokens auffressen.
+      // Reine Umformung nach festem Schema — Denken bringt nichts und wuerde
+      // nur das knappe max_tokens auffressen. Gilt fuer beide Anbieter.
       thinking: { type: "disabled" },
       kurz: false,
       werkzeugeNachladen: false,
       batch: false,
-      grund: "Interne Umformung: Haiku ohne Denken",
-      entscheidung: entscheidungAus(aufgabe, { model: HAIKU, hinweis: "", herkunft: "code_default" }, "Interne Ableitung"),
+      grund: `Interne Umformung: ${modellKurz(w.model)} ohne Denken` + w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Interne Ableitung"),
     };
   }
 

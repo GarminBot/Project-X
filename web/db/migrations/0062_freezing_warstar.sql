@@ -1,0 +1,1 @@
+ALTER TABLE "user_model_settings" ADD COLUMN "intern_model" text;

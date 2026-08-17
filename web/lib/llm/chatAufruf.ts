@@ -26,7 +26,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
-import { OPENROUTER_ANBIETER, OPENROUTER_FRIST_MS, type SystemBlock } from "./aufruf";
+import { OPENROUTER_FRIST_MS, type SystemBlock } from "./aufruf";
+import { anbieterListeFuer } from "./modelle";
 
 export type ChatAnfrage = {
   model: string;
@@ -342,7 +343,7 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
         // diese Zeile lieferte DeepSeek in 2 von 4 Testlaeufen null Zeichen
         // Text bei finish_reason "length" (gemessen 14.08.).
         reasoning: { enabled: false },
-        provider: { only: OPENROUTER_ANBIETER, allow_fallbacks: false, data_collection: "deny" },
+        provider: { only: anbieterListeFuer(a.model), allow_fallbacks: false, data_collection: "deny" },
         usage: { include: true },
         // Nur streamen, wenn der Aufrufer den Text auch live weiterreicht.
         // Sonst waere es nur zusaetzliche Bruchstelle ohne Gewinn.
@@ -373,7 +374,7 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
         stop_reason: stopGrund(s.finish),
         usage: s.usage,
         model: a.model,
-        provider: OPENROUTER_ANBIETER[0] ?? "openrouter",
+        provider: anbieterListeFuer(a.model)[0] ?? "openrouter",
         dauerMs: Date.now() - t0,
         rueckfall: false,
       };
@@ -386,7 +387,7 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
       stop_reason,
       usage: j.usage,
       model: String(j.model ?? a.model),
-      provider: String(j.provider ?? OPENROUTER_ANBIETER[0] ?? "openrouter"),
+      provider: String(j.provider ?? anbieterListeFuer(a.model)[0] ?? "openrouter"),
       dauerMs: Date.now() - t0,
       rueckfall: false,
     };

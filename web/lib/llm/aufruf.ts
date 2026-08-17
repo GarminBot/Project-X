@@ -23,6 +23,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
+import { anbieterListeFuer } from "./modelle";
 import { leseVerbrauch, type Verbrauch } from "../pricing";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
@@ -40,10 +41,12 @@ import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./k
  * Ueberraschung: anders als bei Pro haengt der niedrige Preis hier nicht am
  * chinesischen Erstanbieter.
  */
-export const OPENROUTER_ANBIETER = (process.env.OPENROUTER_PROVIDER || "deepinfra")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+// Die Liste haengt jetzt am MODELL (anbieterListeFuer in modelle.ts) — eine
+// globale Liste war falsch, weil nicht jeder Anbieter jedes Modell fuehrt:
+// Pro gibt es bei DeepInfra gar nicht, eine Pro-Wahl waere still in
+// "no allowed providers" gelaufen. Bleibt exportiert, weil es die Vorgabe
+// fuer Flash beschreibt und anderswo als Anzeigewert dient.
+export const OPENROUTER_ANBIETER = anbieterListeFuer("deepseek/deepseek-v4-flash-0731");
 
 /**
  * Wie lange ein Aufruf hoechstens dauern darf, bevor auf Claude
@@ -169,7 +172,7 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
       body: JSON.stringify({
         model: a.model,
         provider: {
-          only: OPENROUTER_ANBIETER,
+          only: anbieterListeFuer(a.model),
           // Kein stiller Wechsel auf einen teureren Anbieter: lieber ein
           // Fehler, den wir sehen, als eine Rechnung, die niemand erklaeren
           // kann.
@@ -206,7 +209,7 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
     return {
       text: (wahl?.message?.content ?? "").trim(),
       model: String(j.model ?? a.model),
-      provider: String(j.provider ?? OPENROUTER_ANBIETER[0] ?? "openrouter"),
+      provider: String(j.provider ?? anbieterListeFuer(a.model)[0] ?? "openrouter"),
       dauerMs: Date.now() - t0,
       // Auf Anthropics Vokabular vereinheitlicht: OpenRouter nennt das
       // Abschneiden "length". Ohne diese Zeile wuerde jede Pruefung auf

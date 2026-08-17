@@ -26,6 +26,8 @@
 
 import type { WatchPlan, WatchSport, WatchStep } from "@/db/schema";
 import { mitSparModell } from "./coach";
+import { routeFuerAthlet } from "./llm/modellWahl";
+import { SONNET } from "./llm/modelle";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
@@ -70,7 +72,13 @@ export async function generateWatchSteps(params: {
   // SDK die Schritte ablehnen wuerde). Faellt die Pruefung durch, laeuft
   // derselbe Aufruf mit dem starken Modell — der Athlet sieht auf der Uhr also
   // nie eine schlechtere Struktur, hoechstens eine minimal spaetere.
+  // Ohne userId: hier greift die GLOBALE Wahl, nicht die des Athleten. Die
+  // Schrittfolge haengt am Trainingstext, nicht an der Person — und den
+  // Athleten durchzureichen haette die Signatur von vier Aufrufern geaendert,
+  // ohne dass jemand pro Athlet etwas anderes wollen wuerde.
+  const routing = await routeFuerAthlet(undefined, "profile_update", undefined, { fremdErlaubt: true });
   return mitSparModell(
+    { guenstig: routing.model, stark: SONNET },
     (model) => generateWatchStepsMitModell(params, model),
     (r) => r.ok && istBrauchbareSchritte(r.steps),
     `generateWatchSteps("${params.title}")`,

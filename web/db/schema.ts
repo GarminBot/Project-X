@@ -1773,6 +1773,13 @@ export const userModelSettings = pgTable("user_model_settings", {
   bildModel: text("bild_model"),
   /** Morgengruss, Gesundheitsalarm, Post-Workout, Naehrstoff-Hinweis. */
   proaktivModel: text("proaktiv_model"),
+  /**
+   * Interne Ableitungen ohne Nutzertext (Uhr-Schrittfolge, Naehrwertziele,
+   * Dokument-Auswertung). Bisher hart auf dem guenstigen Modell — jetzt
+   * waehlbar, weil diese Pfade seit der Schema-Umstellung auch fremde
+   * Anbieter ausfuehren koennen.
+   */
+  internModel: text("intern_model"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
 });

@@ -1165,11 +1165,12 @@ export default async function AdminPage({
           </div>
         </div>
         <p className="mb-3 text-xs text-zinc-500">
-          Ein Modell von einem anderen Anbieter wirkt heute bei Chat, Morgengruss und Gesundheitsalarm. Plan,
-          Bilder, Rückmeldung nach dem Training und der Nährstoff-Hinweis laufen zwar auch über die
-          Anbieter-Schicht, holen sich aber noch kein fremdes Modell — dort greift die Wahl nur zwischen
-          Claude-Modellen, und ein fremdes wird sichtbar ignoriert statt still zu scheitern. In der Tabelle
-          darüber steht pro Aufgabe, was tatsächlich gilt.
+          Ein Modell von einem anderen Anbieter wirkt bei Chat, ungefragten Nachrichten und internen
+          Ableitungen. <strong>Bilder bleiben immer bei Claude</strong> — DeepSeek hat kein Bildverständnis, die
+          Sperre greift auch dann, wenn man es einträgt. Beim <strong>Trainingsplan</strong> greift die Wahl
+          heute nur zwischen Claude-Modellen: er läuft über die Batch-API (halber Preis, und sie ist der
+          Schutz gegen den 60-Sekunden-Deckel), und die gibt es nur bei Anthropic. In der Tabelle darüber
+          steht pro Aufgabe, was tatsächlich gilt.
         </p>
 
         <form action={saveModelChoiceAction} className="space-y-3">

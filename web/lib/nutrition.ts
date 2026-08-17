@@ -103,7 +103,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   const entscheid = await darfProaktiv(userId, "ernaehrung");
   if (!entscheid.erlaubt) return { gesendet: false, grund: entscheid.nachricht ?? "Monatsbudget erreicht", bezahlt: false };
   // OHNE fremdErlaubt: direktes SDK mit erzwungenem Schema.
-  const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget);
+  const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget, { fremdErlaubt: true });
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),

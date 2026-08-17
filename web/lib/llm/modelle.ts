@@ -68,6 +68,14 @@ export type Modell = {
   /** Beherrscht es Werkzeug-Aufrufe? */
   werkzeuge: boolean;
   /**
+   * Erlaubte OpenRouter-Anbieter fuer GENAU dieses Modell, guenstigster zuerst.
+   *
+   * Pro Modell, nicht global: nicht jeder Anbieter fuehrt jedes Modell, und
+   * eine globale Liste haette eine speicherbare, aber wirkungslose
+   * Einstellung ergeben.
+   */
+  anbieterListe?: string[];
+  /**
    * Grobe Einordnung fuer die Oberflaeche — nicht fuer Entscheidungen im Code.
    * Zahlen aus lib/pricing.ts, hier nur als Orientierung fuer den Betreiber.
    */
@@ -105,7 +113,11 @@ export const MODELLE: Modell[] = [
     // ⚠️ Der Grund, warum es diese Datei gibt. Live belegt, nicht angenommen.
     bilder: false,
     werkzeuge: true,
-    hinweis: "Guenstig. 0.08/0.18 $ je Mio. ueber DeepInfra. KEINE Bilder.",
+    // DeepInfra: 0.08/0.18, kann Werkzeuge UND erzwungene Schemata, sitzt in
+    // den USA. Die Ausweichanbieter koennen dasselbe, kosten aber mehr —
+    // deshalb nur als Notnagel, wenn DeepInfra ausfaellt.
+    anbieterListe: ["deepinfra", "openinference", "sail-research"],
+    hinweis: "Guenstig. 0.08/0.18 $ je Mio. ueber DeepInfra. Kann Werkzeuge und Schemata. KEINE Bilder.",
   },
   {
     id: "deepseek/deepseek-v4-pro-0813",
@@ -113,7 +125,16 @@ export const MODELLE: Modell[] = [
     anbieter: "openrouter",
     bilder: false,
     werkzeuge: true,
-    hinweis: "Staerker als Flash, aber der guenstige Preis haengt am Anbieter in China.",
+    // ⚠️ Pro gibt es bei DeepInfra NICHT. Ohne eigene Liste liefe jede
+    // Pro-Wahl in "no allowed providers" — die Einstellung waere speicherbar
+    // und wirkungslos.
+    //
+    // Der guenstigste Anbieter (DeepSeek selbst, 0.66/1.98) faellt bewusst
+    // raus: er kann KEINE erzwungenen Schemata, und er sitzt in China. Die
+    // vier hier koennen Werkzeuge UND Schemata und kosten einheitlich
+    // 1.32/3.96 — live bei OpenRouter geprueft, nicht angenommen.
+    anbieterListe: ["fireworks", "together", "phala", "cloudflare"],
+    hinweis: "Staerker als Flash. 1.32/3.96 $ je Mio. — rund 16x Flash, aber guenstiger als Sonnet. KEINE Bilder.",
   },
 ];
 
@@ -187,3 +208,16 @@ export function modellErlaubt(
 
 /** Nur fuer die Anzeige: Kurzname, mit Rueckfall auf die rohe ID. */
 export const modellLabel = (id: string): string => NACH_ID.get(id)?.label ?? id;
+
+
+/**
+ * Welche OpenRouter-Anbieter fuer dieses Modell erlaubt sind.
+ *
+ * Die Umgebungsvariable OPENROUTER_PROVIDER ueberstimmt alles — der Notausgang,
+ * wenn ein Anbieter ausfaellt und schnell umgestellt werden muss.
+ */
+export function anbieterListeFuer(id: string): string[] {
+  const erzwungen = (process.env.OPENROUTER_PROVIDER || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (erzwungen.length > 0) return erzwungen;
+  return NACH_ID.get(id)?.anbieterListe ?? ["deepinfra"];
+}

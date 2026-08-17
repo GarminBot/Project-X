@@ -100,19 +100,27 @@ export { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL };
  * solche Pruefung. Dort bleibt Sonnet, siehe COACH_PROACTIVE_MODEL.
  */
 export async function mitSparModell<T>(
+  /**
+   * Beide Modelle kommen vom AUFRUFER, der sie ueber route("profile_update")
+   * bezieht. Frueher standen sie hier fest — das war eine zweite,
+   * unabhaengige Routing-Stelle neben route(), und eine Modellwahl auf
+   * /admin hatte hier keine Wirkung.
+   */
+  modelle: { guenstig: string; stark: string },
   aufruf: (model: string) => Promise<T>,
   istBrauchbar: (ergebnis: T) => boolean,
   kontext: string,
 ): Promise<T> {
-  if (COACH_BACKGROUND_MODEL === COACH_CHAT_MODEL) return aufruf(COACH_CHAT_MODEL);
+  const { guenstig: g, stark } = modelle;
+  if (g === stark) return aufruf(stark);
   try {
-    const guenstig = await aufruf(COACH_BACKGROUND_MODEL);
-    if (istBrauchbar(guenstig)) return guenstig;
-    console.warn(`${kontext}: Ergebnis von ${COACH_BACKGROUND_MODEL} unplausibel — wiederhole mit ${COACH_CHAT_MODEL}.`);
+    const erst = await aufruf(g);
+    if (istBrauchbar(erst)) return erst;
+    console.warn(`${kontext}: Ergebnis von ${g} unplausibel — wiederhole mit ${stark}.`);
   } catch (err) {
-    console.warn(`${kontext}: ${COACH_BACKGROUND_MODEL} fehlgeschlagen (${err instanceof Error ? err.message : String(err)}) — wiederhole mit ${COACH_CHAT_MODEL}.`);
+    console.warn(`${kontext}: ${g} fehlgeschlagen (${err instanceof Error ? err.message : String(err)}) — wiederhole mit ${stark}.`);
   }
-  return aufruf(COACH_CHAT_MODEL);
+  return aufruf(stark);
 }
 
 // Obergrenze für die Antwort in der Werkzeug-Schleife.

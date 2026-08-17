@@ -9,20 +9,23 @@
 // eigene Frist.
 //
 // ── WARUM GETRENNT VON aufruf.ts UND chatAufruf.ts ──────────────────────────
-// aufruf.ts ist Text rein / Text raus und kann BEIDE Anbieter. chatAufruf.ts
-// kann Werkzeuge und Verlauf, ebenfalls beide. Diese Datei ist bewusst
-// ANTHROPIC-ONLY: erzwungene Schemas, Dokumente und Bilder haben bei OpenRouter
-// eine andere Form (response_format, andere Inhaltsteile), und keiner der
-// Aufrufer hier darf heute ein fremdes Modell bekommen — die Bild-Sperre und
-// `fremdErlaubt` in lib/llm/modelle.ts sorgen dafuer.
+// aufruf.ts ist Text rein / Text raus. chatAufruf.ts kann Werkzeuge und
+// Verlauf. Diese Datei kann erzwungene Schemata, Bilder und Dokumente — alle
+// drei koennen BEIDE Anbieter bedienen, aber in unterschiedlicher Form.
 //
-// Verlassen wollen wir uns darauf trotzdem nicht: `pruefeAnthropic` unten wirft
-// laut, wenn doch eine OpenRouter-ID ankommt. Ohne diese Pruefung ginge sie an
-// Anthropic und ergaebe einen 404 — in einem Hintergrund-Job, wo ihn niemand
-// sieht. Genau diese stille Fehlerklasse ist der Grund fuer den ganzen Umbau.
+// Anthropic: output_config.format.json_schema, Bild-/Dokument-Bloecke im
+// Content-Array. OpenRouter: response_format.json_schema, Text als String.
+// Beides steht unten, die Weiche ist eine Zeile.
+//
+// WAS NUR ANTHROPIC KANN: Bilder und Dokumente. DeepSeek hat gar kein
+// Bildverstaendnis (input_modalities: ["text"], live geprueft), und eine
+// PDF-Auswertung gibt es dort nicht. pruefeFaehigkeit unten wirft deshalb
+// laut, wenn ein Anhang bei einem fremden Modell ankommt — ohne diese Pruefung
+// waere es ein stiller Ausfall in einem Hintergrund-Job.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { anbieterVon, modellLabel } from "./modelle";
+import { anbieterVon, anbieterListeFuer, modellLabel } from "./modelle";
+import { OPENROUTER_FRIST_MS } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
 import type { SystemBlock } from "./aufruf";
@@ -92,13 +95,24 @@ export type StrukturAntwort = {
   dauerMs: number;
 };
 
-function pruefeAnthropic(model: string, label: string): void {
-  if (anbieterVon(model) !== "anthropic") {
-    throw new Error(
-      `${label}: ${modellLabel(model)} kann dieser Pfad nicht ausfuehren (erzwungenes Schema/Bild/Dokument gibt es hier nur bei Anthropic). ` +
-        "Das Routing haette das verhindern muessen — siehe fremdErlaubt in lib/llm/modelle.ts.",
-    );
-  }
+/**
+ * Was NUR Anthropic kann — und was inzwischen beide koennen.
+ *
+ * Frueher stand hier eine pauschale Sperre gegen jedes fremde Modell. Das war
+ * zu grob: ein erzwungenes JSON-Schema koennen die OpenRouter-Anbieter unserer
+ * Liste ebenfalls (live geprueft, response_format json_schema). Nur Bilder und
+ * Dokumente bleiben Anthropic vorbehalten — DeepSeek hat gar kein
+ * Bildverstaendnis (input_modalities: ["text"]), und eine PDF-Auswertung gibt
+ * es dort nicht.
+ */
+function pruefeFaehigkeit(model: string, label: string, inhalt: InhaltsTeil[]): void {
+  if (anbieterVon(model) === "anthropic") return;
+  const anhang = inhalt.find((t) => t.art !== "text");
+  if (!anhang) return;
+  throw new Error(
+    `${label}: ${modellLabel(model)} kann ${anhang.art === "bild" ? "keine Bilder" : "keine Dokumente"} lesen. ` +
+      "Das Routing haette das verhindern muessen — siehe brauchtBilder in lib/llm/modelle.ts.",
+  );
 }
 
 function nachAnthropic(teile: InhaltsTeil[]): Anthropic.ContentBlockParam[] {
@@ -119,10 +133,11 @@ function nachAnthropic(teile: InhaltsTeil[]): Anthropic.ContentBlockParam[] {
  * Projekts lief damit an der Kostenerfassung UND am Budget-Waechter vorbei.
  */
 export async function strukturierterAufruf(a: StrukturAnfrage): Promise<StrukturAntwort> {
-  pruefeAnthropic(a.model, a.label);
+  pruefeFaehigkeit(a.model, a.label, a.inhalt);
   if (!budgetPruefen(a.label, a.notwendig !== false)) {
     throw new BudgetUeberschritten(a.label, 0, 0);
   }
+  if (anbieterVon(a.model) !== "anthropic") return ueberOpenRouter(a);
   const t0 = Date.now();
   const client = new Anthropic();
   const params: Anthropic.MessageCreateParamsNonStreaming = {
@@ -179,4 +194,121 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
     herkunft: a.herkunft,
   });
   return { text, stopReason: antwort.stop_reason ?? null, usage: antwort.usage, model: a.model, dauerMs: Date.now() - t0 };
+}
+
+
+// ── OPENROUTER: erzwungenes Schema in OpenAI-Form ──────────────────────────
+//
+// Live geprueft: DeepInfra (unser Flash-Anbieter) und die Pro-Anbieter unserer
+// Liste unterstuetzen `response_format: { type: "json_schema" }` — genau das,
+// was diese Pfade brauchen. Der guenstigste Pro-Anbieter (DeepSeek selbst)
+// kann es NICHT und steht deshalb nicht in der Liste.
+
+/** SSE lesen und die Textstuecke durchreichen. */
+async function leseStrom(res: Response, onText?: (t: string) => void) {
+  const leser = res.body?.getReader();
+  if (!leser) throw new Error("OpenRouter: kein Antwortstrom");
+  const dec = new TextDecoder();
+  let rest = "";
+  let text = "";
+  let usage: unknown = null;
+  let finish: string | null = null;
+  for (;;) {
+    const { done, value } = await leser.read();
+    if (done) break;
+    rest += dec.decode(value, { stream: true });
+    const zeilen = rest.split(String.fromCharCode(10));
+    rest = zeilen.pop() ?? "";
+    for (const z of zeilen) {
+      if (!z.startsWith("data: ")) continue;
+      const roh = z.slice(6).trim();
+      if (roh === "[DONE]") continue;
+      let j: Record<string, unknown>;
+      try { j = JSON.parse(roh); } catch { continue; }
+      const w = (j.choices as Array<Record<string, unknown>> | undefined)?.[0];
+      const stueck = (w?.delta as { content?: string } | undefined)?.content;
+      if (stueck) { text += stueck; onText?.(stueck); }
+      if (w?.finish_reason) finish = String(w.finish_reason);
+      if (j.usage) usage = j.usage;
+    }
+  }
+  return { text, usage, finish };
+}
+
+/** Leerzeile als Trenner zwischen den Textteilen. */
+const TRENNER = String.fromCharCode(10, 10);
+
+async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
+  const t0 = Date.now();
+  const schluessel = process.env.OPENROUTER_API_KEY;
+  if (!schluessel) throw new Error(`${a.label}: OPENROUTER_API_KEY fehlt.`);
+
+  // Nur Text — Bilder und Dokumente hat pruefeFaehigkeit schon abgewiesen.
+  const inhalt = a.inhalt.map((t) => (t.art === "text" ? t.text : "")).join(TRENNER);
+  const system = typeof a.system === "string" ? a.system : a.system.map((b) => b.text).join(TRENNER);
+
+  // Eigene Frist statt endlosem Warten. Ein uebergebenes Signal (Plan-Frist)
+  // hat Vorrang — sonst kaeme der Abbruch aus der falschen Ecke und die
+  // Fehlermeldung waere irrefuehrend.
+  const eigener = new AbortController();
+  const timer = setTimeout(() => eigener.abort(), OPENROUTER_FRIST_MS);
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: { authorization: `Bearer ${schluessel}`, "content-type": "application/json" },
+      signal: a.signal ?? eigener.signal,
+      body: JSON.stringify({
+        model: a.model,
+        max_tokens: a.maxTokens,
+        // IMMER aus: Denk-Tokens zaehlen gegen max_tokens und koennten die
+        // JSON-Antwort abschneiden — dann wirft JSON.parse, und der Aufrufer
+        // sieht einen Parse-Fehler statt der eigentlichen Ursache.
+        reasoning: { enabled: false },
+        provider: { only: anbieterListeFuer(a.model), allow_fallbacks: false, data_collection: "deny" },
+        ...(a.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
+        ...(a.schema
+          ? { response_format: { type: "json_schema", json_schema: { name: "antwort", strict: true, schema: a.schema } } }
+          : {}),
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: inhalt },
+        ],
+      }),
+    });
+    if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 300)}`);
+
+    let text: string;
+    let usage: unknown;
+    let finish: string | null;
+    if (a.stream) {
+      ({ text, usage, finish } = await leseStrom(res, a.onText));
+    } else {
+      const j = (await res.json()) as Record<string, unknown>;
+      if (j.error) throw new Error(`OpenRouter: ${JSON.stringify(j.error).slice(0, 300)}`);
+      const w = (j.choices as Array<Record<string, unknown>>)[0];
+      text = String((w?.message as { content?: string } | undefined)?.content ?? "");
+      usage = j.usage;
+      finish = w?.finish_reason ? String(w.finish_reason) : null;
+    }
+
+    // OpenRouter meldet Abschneiden als "length", Anthropic als "max_tokens" —
+    // die Aufrufer pruefen auf Anthropics Vokabular.
+    const stopReason = finish === "length" ? "max_tokens" : finish === "stop" ? "end_turn" : finish;
+    const anbieter = anbieterListeFuer(a.model)[0] ?? "openrouter";
+
+    if (a.userId) {
+      await protokolliereNutzung({ userId: a.userId, model: a.model, label: a.label, usage, provider: anbieter, durationMs: Date.now() - t0 });
+    }
+    spurLoggen({ label: a.label, model: a.model, provider: anbieter, dauerMs: Date.now() - t0, stopReason, herkunft: a.herkunft });
+
+    return { text: text.trim(), stopReason, usage: usage as Anthropic.Usage, model: a.model, dauerMs: Date.now() - t0 };
+  } catch (err) {
+    spurFehler(a.label, a.model, err);
+    // KEIN stiller Rueckfall auf Claude: der Aufrufer hat ein Schema erwartet
+    // und faengt den Fehler selbst ab (mitSparModell wiederholt mit dem
+    // starken Modell). Ein Rueckfall hier wuerde diese Entscheidung verstecken.
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }

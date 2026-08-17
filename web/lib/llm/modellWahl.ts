@@ -20,9 +20,9 @@ import { route, type TaskTyp, type Routing } from "../modelRouting";
 import type { BudgetLage } from "../budget";
 
 /** Wofuer ein eigenes Modell gewaehlt werden kann. */
-export type ModellFeld = "chat" | "plan" | "bild" | "proaktiv";
+export type ModellFeld = "chat" | "plan" | "bild" | "proaktiv" | "intern";
 
-export const MODELL_FELDER: ModellFeld[] = ["chat", "plan", "bild", "proaktiv"];
+export const MODELL_FELDER: ModellFeld[] = ["chat", "plan", "bild", "proaktiv", "intern"];
 
 export type ModellWahl = Partial<Record<ModellFeld, string | null>>;
 
@@ -50,6 +50,10 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
   bild: {
     label: "Bilder",
     hilfe: "Essensfoto und Foto im Chat. Nur Modelle, die Bilder verstehen.",
+  },
+  intern: {
+    label: "Interne Ableitungen",
+    hilfe: "Uhr-Schrittfolge und Naehrwertziele. Sieht der Athlet nie als Text — ein Fehlgriff wird maschinell erkannt und mit dem starken Modell wiederholt.",
   },
   proaktiv: {
     label: "Ungefragte Nachrichten",
@@ -116,6 +120,7 @@ export async function ladeAthletenWahl(userId: string): Promise<ModellWahl> {
         plan: row.planModel,
         bild: row.bildModel,
         proaktiv: row.proaktivModel,
+        intern: row.internModel,
       });
     }
   } catch {
@@ -180,6 +185,7 @@ export async function speichereAthletenWahl(userId: string, wahl: ModellWahl, up
     planModel: wahl.plan ?? null,
     bildModel: wahl.bild ?? null,
     proaktivModel: wahl.proaktiv ?? null,
+    internModel: wahl.intern ?? null,
   };
   await db
     .insert(userModelSettings)

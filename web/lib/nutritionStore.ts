@@ -18,6 +18,8 @@ import { createHash } from "node:crypto";
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
+import { routeFuerAthlet } from "./llm/modellWahl";
+import { SONNET } from "./llm/modelle";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { getExtendedPlan } from "./plan";
 import { einheitenAmTag, einheitenText } from "./planner";
@@ -397,7 +399,9 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
     // Zahlen sind maschinell auf Plausibilitaet pruefbar. Faellt die Pruefung
     // durch, laeuft derselbe Aufruf mit dem starken Modell — der Athlet sieht
     // also nie schlechtere Werte, nur seltener teurere.
+    const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
     const response = await mitSparModell(
+      { guenstig: routing.model, stark: SONNET },
       (model) =>
         strukturierterAufruf({
           userId,
@@ -478,7 +482,9 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
     // spart das drei Datenbankabfragen, die niemand liest.
     const tdee = await tdeeFuerHeute(userId);
 
+    const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
     const response = await mitSparModell(
+      { guenstig: routing.model, stark: SONNET },
       (model) =>
         strukturierterAufruf({
           userId,

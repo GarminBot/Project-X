@@ -813,7 +813,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // dieselbe Schicht wie der Chat und koennte ein OpenRouter-Modell
   // ausfuehren. Ob er das SOLL, ist eine Frage der Modellwahl, nicht des
   // Aufraeumens — deshalb bleibt es hier vorerst beim starken Modell.
-  const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget);
+  const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget, { fremdErlaubt: true });
 
   const [
     { buildAthleteContext, coachSystemBlocks },
