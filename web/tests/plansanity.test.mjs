@@ -52,6 +52,43 @@ test("Check 3: der fehlende Fixtermin ist ein harter Fehler", async (t) => {
     assert.equal(planUnvollstaendig(b), false, JSON.stringify(b));
   });
 
+  await t.test("faellt der Tag KOMPLETT weg, ist das erst recht ein Fehler", () => {
+    // Der eigentlich gemeldete Fall ("Social Ride fiel nach einer Woche weg")
+    // — und genau der fiel bis zum Browser-Testat durch: die Pruefung sprang
+    // ueber jeden Wochentag, fuer den keine Planzeile existierte, und konnte
+    // damit nur "Tag da, aber falsch belegt" erkennen.
+    const ohneMittwoch = woche({ title: "Social Ride", detail: "", durationMin: 120, sessionTyp: "fix" }).filter(
+      (t) => t.date !== "2026-08-19",
+    );
+    const b = pruefePlan(ohneMittwoch, OHNE_HISTORIE, { skelett: SKELETT });
+    const fehler = b.filter((x) => x.stufe === "fehler");
+    assert.equal(fehler.length, 1, JSON.stringify(b));
+    assert.match(fehler[0].text, /Social Ride/);
+    assert.match(fehler[0].text, /2026-08-19/);
+    assert.equal(fehler[0].datum, "2026-08-19");
+    assert.equal(planUnvollstaendig(b), true);
+  });
+
+  await t.test("ein Tag VOR dem Planungsstart zaehlt nicht als Auslassung", () => {
+    // Die angeschnittene Woche: der Plan beginnt am Donnerstag, der fixe
+    // Mittwoch liegt davor. Das ist keine Auslassung, sondern schlicht
+    // ausserhalb des Fensters — sonst meldet jeder Planungsstart mitten in
+    // der Woche einen harten Fehler.
+    const abDonnerstag = woche({ title: "Social Ride", detail: "", durationMin: 120, sessionTyp: "fix" }).filter(
+      (t) => t.date >= "2026-08-20",
+    );
+    const b = pruefePlan(abDonnerstag, OHNE_HISTORIE, { skelett: SKELETT });
+    assert.equal(planUnvollstaendig(b), false, JSON.stringify(b));
+  });
+
+  await t.test("ein Tag NACH dem Planungsende zaehlt ebenfalls nicht", () => {
+    const bisDienstag = woche({ title: "Social Ride", detail: "", durationMin: 120, sessionTyp: "fix" }).filter(
+      (t) => t.date <= "2026-08-18",
+    );
+    const b = pruefePlan(bisDienstag, OHNE_HISTORIE, { skelett: SKELETT });
+    assert.equal(planUnvollstaendig(b), false, JSON.stringify(b));
+  });
+
   await t.test("der Titel allein reicht auch ohne sessionTyp", () => {
     const b = pruefePlan(
       woche({ title: "Social Ride mit der Gruppe", detail: "", durationMin: 120, sessionTyp: "z1z2" }),

@@ -320,22 +320,45 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
     (wochen.get(key) ?? wochen.set(key, []).get(key)!).push(tag);
   }
 
+  // Die Raender des Planungsfensters. Sie entscheiden, ob ein fehlender Tag
+  // eine AUSLASSUNG ist oder einfach ausserhalb des geplanten Zeitraums liegt.
+  const daten = plan.map((t) => t.date).sort();
+  const erster = daten[0];
+  const letzter = daten[daten.length - 1];
+
   for (const [woche, tage] of wochen) {
-    const tageImPlan = new Set(tage.map((t) => weekdayShortZurich(t.date)));
     for (const e of s.eintraege) {
       if (e.rolle !== "fix") continue;
-      // Der Wochentag liegt gar nicht im Fenster — das ist keine Auslassung.
-      if (!tageImPlan.has(e.tag)) continue;
+
+      // WICHTIG — hier stand vorher `if (!tageImPlan.has(e.tag)) continue`,
+      // also genau die Umkehrung dessen, was die Regel leisten soll: fehlte
+      // der fixe Dienstag KOMPLETT, wurde nichts gemeldet; gemeldet wurde nur,
+      // wenn der Tag existierte und falsch belegt war. Der schwerere Fall —
+      // der Termin ist ersatzlos verschwunden — fiel damit durch, und das ist
+      // genau der vom Athleten gemeldete Fall ("Social Ride fiel nach einer
+      // Woche weg"). Im Browser-Testat aufgefallen, nicht im Unit-Test: dort
+      // lag der Tag immer im Plan.
+      //
+      // Der urspruengliche Zweck des Guards bleibt erhalten, nur praeziser:
+      // eine angeschnittene Woche soll nicht ihre Tage VOR dem Planungsstart
+      // als fehlend melden. Entscheidend ist also das DATUM im Fenster, nicht
+      // ob eine Planzeile existiert.
+      const tagesDatum = datumImWochentag(woche, e.tag);
+      if (!tagesDatum || tagesDatum < erster || tagesDatum > letzter) continue;
+
       const anDemTag = tage.filter((t) => weekdayShortZurich(t.date) === e.tag);
       const abgedeckt = anDemTag.some(
         (t) => t.sessionTyp === "fix" || t.sessionTyp === "wettkampf" || passtZumHinweis(t, e.hinweis),
       );
       if (!abgedeckt) {
         befunde.push({
-          datum: anDemTag[0]?.date,
+          datum: tagesDatum,
           art: "struktur",
           stufe: "fehler",
-          text: `${e.hinweis ?? "Fester Termin"} (${e.tag}) fehlt in der Woche ab ${woche} — der Termin ist fest vereinbart und darf nicht wegfallen.`,
+          text:
+            anDemTag.length === 0
+              ? `${e.hinweis ?? "Fester Termin"} (${e.tag}, ${tagesDatum}) fehlt im Plan — der Termin ist fest vereinbart und darf nicht wegfallen.`
+              : `${e.hinweis ?? "Fester Termin"} (${e.tag}) fehlt in der Woche ab ${woche} — der Termin ist fest vereinbart und darf nicht wegfallen.`,
         });
       }
     }
@@ -446,6 +469,23 @@ function kalenderwoche(iso: string): string | null {
   d.setUTCDate(d.getUTCDate() - zurueck);
   return d.toISOString().slice(0, 10);
 }
+
+/**
+ * Das Datum eines Wochentags innerhalb der Woche, die am `montag` beginnt.
+ *
+ * Reine Datums-Arithmetik ueber Date.UTC — die Zeitumstellungen duerfen hier
+ * nicht durchschlagen (dieselbe Regel wie in lib/time.ts).
+ */
+function datumImWochentag(montagIso: string, tag: string): string | null {
+  const i = WOCHENTAGE_KURZ.indexOf(tag);
+  if (i < 0) return null;
+  const [j, m, t] = montagIso.split("-").map(Number);
+  if (!j || !m || !t) return null;
+  return new Date(Date.UTC(j, m - 1, t + i)).toISOString().slice(0, 10);
+}
+
+/** Montag zuerst — passend zu `kalenderwoche`, das auf den Montag normiert. */
+const WOCHENTAGE_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 /** Eine Zeile fuers Log — genug, um einen Fehlschlag spaeter zuzuordnen. */
 export function befundeZeile(befunde: Befund[]): string {
