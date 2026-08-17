@@ -21,6 +21,12 @@
 | ID | Trigger | Aktion | Referenz |
 |---|---|---|---|
 | R-01 | Standard-Zykluslauf | 4-Wochen-Rhythmus: Woche 1 HIT-Block (70–80 % Volumen), Woche 2–4 LIT mit je 1 HIT-/Schwelleneinheit | 1 |
+| R-41 | Mehrsport-Athlet (nicht Triathlon), Wochenplanung | Nur eine führende Disziplin trägt HIT/Schwelle pro Zyklus-Woche, andere Disziplinen auf LIT/Erhaltung; Gesamt-HIT-Kontingent inkl. Kraft-TSS (R-20) darf Level-Obergrenze nicht überschreiten | 4.1 |
+| R-42 | MX-Athlet mit Rad-Ergänzung, Konflikt um Qualitäts-Slot **oder** Downgrade wegen Überlastungssignalen (5.4/5.5) nötig | MX erhält immer Priorität, Rad wird auf LIT gesetzt bzw. **bei Downgrade-Bedarf zuerst reduziert/gestrichen** – unabhängig vom Rad-Fitnessstand. **Bestätigter Fehlerfall:** Ein Downgrade, das MX auf "submaximal" reduzierte und ein volles Rad-Z1 unangetastet ließ, verletzt diese Regel direkt – korrekt wäre gewesen, das Rad zu streichen und MX unverändert oder in reduzierter Moto-Zahl zu fahren (16.4.1–16.4.3) | 4.1, 16.4, 16.4.1 |
+| R-43 | Triathlon/Hyrox, nach KPI-Test (3.2) | Relativ schwächste Disziplin/Station identifizieren, HIT-Slot-Verteilung der nächsten Zyklus-Wochen limiter-gewichtet statt gleichmäßig zuteilen, starke Disziplinen auf Erhaltungsdosis (mind. 1×/Woche) halten | 4.1 |
+| R-47 | MX-Session soll heruntergestuft werden (Überlastungssignal, 5.4/5.5) | **Kein Downgrade auf "Z1/Z2 MX"** (physiologisch nicht sinnvoll, 16.4.1) – stattdessen: (1) Support-Sportart zuerst streichen (R-42), (2) Anzahl/Dauer der Motos reduzieren, (3) MX-Tag komplett aussetzen. Nie eine künstlich "submaximale" MX-Einheit erzeugen | 16.4.1 |
+| R-48 | MX-Trainingstag wird geplant | Standardmäßig als Moto-Serie (3–4× 15–30min mit Pausen), nicht als einzelner Zeitblock | 16.4.2 |
+| R-49 | MX-Belastung wird berechnet (Training oder Rennen) | RPE × Dauer (Session-RPE-Methode, analog R-20 Krafttraining) statt Zonen-TSS; Rennen erhält Multiplikator +20–30 % ggü. Training. hrTSS nur als Zusatzsignal, nie führend (Anknüpfung 9.3). Fließt in Injury-Risk-Flag (5.4) statt reiner Streckenzeit | 16.4.3 |
 | R-02 | Nach 2 Zyklen (Elite) | Test-/Deload-Woche einplanen, Volumen −30–35 %, differenziert nach muskuloskelettaler Last (Rad/Schwimmen schwächer kürzen als Laufen), gefolgt vom Laktat-Stufentest (3.2) | 1, 15.4, 3.2 |
 | R-39 | Amateur, 4–6 Wochen seit letztem Test | Leichter 20–30-Min-Feldtest **ohne** vorgezogene Deload-Woche – ersetzt die reguläre Einheit an diesem Tag, keine Volumenreduktion der Woche nötig | 3.2 |
 | R-03 | Athlet ist Einsteiger (Level-Flag) | Kein 3:1-Block-Zyklus – lineare Progression, max. +10 %/Woche | 1, 3 |
@@ -30,7 +36,8 @@
 | R-07 | Rückkehr nach Pause (Krankheit >48h/Verletzung/geplante Pause) | Start bei ~50–70 % des Vor-Pause-Volumens, +10 %/Woche zurück zum Ausgangsniveau, Intensität erst nach 1–2 Wochen | 11 |
 | R-08 | A-Wettkampf rückt in 8–14-Tage-Fenster | 3:1-Zyklus wird durch Taper-Profil überschrieben (Volumen schrittweise −20 % → −60 %, Intensität konstant) | 7 |
 | R-09 | Trainingslager-/Höhen-/Hitze-/MX-Technik-Zeitraum im Kalender markiert | Regulärer Zyklus wird durch das jeweilige Spezialprofil ersetzt (siehe 0.5) | 16, 16.3, 16.4 |
-| R-35 | Athlet/Coach vereinbart explizit eine Struktur-Präferenz (z. B. "Di/Do: Lauf morgens + Athletik abends") | Als **dauerhaftes Athleten-Trainingsskelett** speichern (Wochentag-Slot-Zuordnung), nicht nur für die aktuelle Woche anwenden. Bei jeder Wochengenerierung – nah oder fern – zuerst prüfen, ob ein gespeichertes Skelett existiert, und Session-**Typ**-Zuweisung (Abschnitt 1/4) darin einsetzen, statt Struktur pauschal neu abzuleiten. Skelett bleibt gültig, bis Athlet/Coach es explizit ändert – nicht automatisch verwerfen, sobald der Planungshorizont über die unmittelbare Woche hinausgeht | 8.4, 0 (neu) |
+| R-35 | Athlet/Coach vereinbart explizit eine wiederkehrende Struktur- oder Termin-Präferenz – **jede Form**, nicht nur AM/PM-Kombinationen: z. B. "Di/Do: Lauf morgens + Athletik abends" **oder** "jeden Mittwoch Social Ride" **oder** "Freitag nie Schwelleneinheiten" | Als **dauerhaftes Athleten-Trainingsskelett** speichern (Wochentag→Aktivität/Slot-Zuordnung), nicht nur für die aktuelle Woche anwenden. Bei jeder Wochengenerierung – nah oder fern – zuerst prüfen, ob ein gespeichertes Skelett existiert, und Session-**Typ**-Zuweisung (Abschnitt 1/4) darin einsetzen, statt Struktur pauschal neu abzuleiten. Skelett bleibt gültig, bis Athlet/Coach es explizit ändert – nicht automatisch verwerfen, sobald der Planungshorizont über die unmittelbare Woche hinausgeht, und **nicht nach einer einzelnen Woche stillschweigend fallen lassen** | 8.4, 0 (neu) |
+| R-46 | Coach erklärt/bespricht **jede Art** von Anpassung mit dem Athleten (Zonenkorrektur, Übungstausch, Volumenänderung, Session-Verschiebung etc.) – Verallgemeinerung von R-35 über Terminstruktur hinaus | Zweistufig: (1) Anpassung wird **sofort im aktuellen Trainingsplan übernommen**, nicht nur im Chat besprochen und dort belassen. (2) Klassifizieren: einmalig vs. dauerhaft/fortlaufend. Bei "dauerhaft" (Athlet signalisiert das explizit oder es ist erkennbar eine Standing-Regel, z. B. "generell keine Kniebeugen wegen Knieproblem") → zusätzlich ins **Athleten-Profil-Gedächtnis** schreiben, damit sie auch bei späteren, unabhängigen Planungssitzungen automatisch gilt – nicht erneut nachfragen | 0 (neu) |
 
 ### 0.2 Tages-Gate (heute pushen oder zurücknehmen)
 
@@ -44,6 +51,7 @@
 | R-15 | Stress-Score 4–6 / 7–8 / 9–10 | Abgestufte Reduktion nach Session-Typ (Z1/Z2 kaum betroffen, HIT am stärksten) laut Modulationsmatrix | 15.3 |
 | R-16 | Injury-Risk-Flag 3+ Wochen in Folge trotz Reduktion | Eskalation zu NFOR: vollständige Entlastungswoche + Hinweis auf ärztliche/sportmedizinische Abklärung | 12.2 |
 | R-17 | Wattspike am Hügel bei HF im Band und Pace/RPE unverändert | **Kein Downgrade** – VI-Toleranzband statt Alarm, nur bei gleichzeitiger Abweichung von HF+Pace+VI greift Downgrade | 5.7.1 |
+| R-40 | Morgensignal auffällig (HRV↓+RHR↑, 5.2) **und** Pace/Power:HF-Verhältnis der Einheit weicht von Baseline ab (egal in welche Richtung) | Konvergentes Signal im Post-Training-Bericht (5.12) rückmelden – **vorsichtig formuliert** ("spricht für", nicht "ist"), erst bei Wiederholung über mehrere Einheiten bestimmter werden (Anknüpfung 12.2) | 5.7.2 |
 
 ### 0.3 Execution-Kontrolle (nachgelagert, pro Session)
 
@@ -65,6 +73,7 @@
 | R-24 | Kalorienzufuhr mehrfach unter Bedarf / Schlaf mehrfach unter Norm / kombiniertes Muster | Konkrete Handlungsanweisung statt stillem Flag (Wortlaut siehe 6.3) | 6.3 |
 | R-25 | Adhärenz >85 % **und** KPI stagniert 2 Testzyklen **und** Ernährungs-/Schlafsignale auffällig | "Nicht das Training, sondern Ernährung/Schlaf ist aktuell dein Flaschenhals" | 6.4 |
 | R-36 | Täglicher Kalorien-/Makro-Zielwert wird berechnet | **Reine Berechnung, deterministischer Code:** TDEE = Mifflin-St-Jeor-BMR + MET×Gewicht×Dauer je strukturierter Einheit + NEAT/PAL (nicht doppelt zählen) + TEF. g/kg-Vorgaben aus 13/14 gegen dieses TDEE gegenchecken (max. ±10–15 % Abweichung), sonst an tatsächliche Tagesbelastung anpassen. Ausgabe als Spanne, nicht als Einzelwert | 6.5 |
+| R-45 | Täglicher Flüssigkeitsbedarf wird berechnet | **Reine Berechnung:** 30–35 ml/kg Basis + Hitze-Zuschlag nach stundenaufgelösten Bedingungen + Trainingszuschlag aus **GPS+Zeitstempel der Session gegen historische Wetter-API** (Temperatur/Luftfeuchtigkeit am exakten Ort/Zeitfenster, nicht Tageshöchsttemperatur), Fallback auf gestaffelte Richtwerte bei Indoor/kein GPS. Individuelle Schweißratenmessung bevorzugen wo vorhanden. Ausgabe als Spanne | 14.2.1 |
 | R-26 | Alle Kommunikation an den Athleten, unabhängig vom Trigger | Nie Gerätemarke nennen (Garmin/Polar/etc.) – device-agnostische Formulierung | 5.6 |
 | R-27 | Alle Trend-/Ziel-Kommunikation (CTL-Zielpfad etc.) | Vorsichtige Tonalität ("im Plan" statt exakter Zahlen-Prognose) | 10.3.2 |
 
@@ -84,6 +93,7 @@
 | R-32 | Geplante Session wird finalisiert | Step-Schema kompilieren (Typ/Dauer/Zielgröße/Ziel-Band/Kadenz/Wiederholung) aus Zonen (3.2) + Sport-Cocktail (4) | 17.1/17.2 |
 | R-33 | Race-Day-Session mit hinterlegtem Streckenprofil | Streckenbasierte statt zeitbasierte Steps generieren, Zielband nach Höhenprofil (GAP) | 7.3, 17.2 |
 | R-34 | Export | FIT (Garmin) / ZWO (Zwift) / kompatible Formate, Push über Plattform-API, Anzeige als Band nicht Einzelwert | 17.3 |
+| R-44 | MX-Fahreinheit oder Fußball-Spielform geplant | RPE als gleichrangige Steuergröße mit HF behandeln, nicht als Rückfalloption bei fehlendem Sensor – abweichend von der generischen Power>Pace>HF-Priorität (9.2) | 9.3 |
 
 ---
 
@@ -124,6 +134,8 @@ Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentes
 | LIT (Zone 1–2) | < LT1, Laktat < 2 mmol | Elite: Laktat/Pace/Watt · Amateur: HF/Pace · Einsteiger: RPE/Talk-Test |
 | Grauzone (Zone 3) | zwischen LT1–LT2 | bewusst minimieren (alle Level) |
 | HIT (Zone 4–5) | ≥ LT2 bis VO2max | Elite: Laktat 2,5–4 mmol · Amateur: Pace/Power aus Test · Einsteiger: RPE 7–8/10 |
+
+**Sportart-Ausnahme MX:** Dieses Zonenmodell gilt **nicht** für MX-Streckenzeit – dort existiert praktisch kein Z1/Z2 (Details und Belastungsberechnung: 16.4.1–16.4.3). Für die Rad-Grundlage-Anteile von MX-Athleten (16.4) gilt das Zonenmodell dagegen normal.
 
 ### 2.1 Trittfrequenz als zusätzlicher Zonenparameter
 
@@ -203,6 +215,30 @@ Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Prog
 ## 4. Sport-Cocktails im 3:1-Modell
 
 *Hinweis: "LIT-Wochen" (2–4) enthalten weiterhin 1 HIT-/Schwelleneinheit, siehe Abschnitt 1. Für Einsteiger gilt kein Block-Zyklus, sondern lineare Progression – die HIT-Spalte ist entsprechend konservativer zu lesen.*
+
+### 4.1 Mehrsport-Koordination (bisher fehlend – gilt für Triathlon, Hyrox, MX+Rad, Fußball+Kraft etc.)
+
+**Bisherige Lücke bestätigt:** Die Tabellen unten definieren HIT/LIT **pro Sportart unabhängig** – für einen Athleten, der nur eine Sportart betreibt, reicht das. Für Mehrsport-Athleten fehlte bisher eine Koordinationsregel, die verhindert, dass mehrere Disziplinen in derselben Woche unkoordiniert gleichzeitig auf "HIT" stehen.
+
+**Warum das ein eigenes Problem ist, nicht durch 16.4 gelöst:** 16.4 behandelt die **muskuloskelettale** Last (Rad schont die Beine gegenüber Laufen) – aber HIT-Reize belasten zusätzlich **systemisch** (zentrales Nervensystem, Hormonhaushalt, Glykogenspeicher, allgemeine Erholungskapazität), unabhängig davon, welche Muskelgruppen beteiligt sind. Radfahren in Schwelle/VO2max ist muskuloskelettal schonender als Laufen in derselben Zone – aber systemisch genauso fordernd. Deshalb kann "MX-Fahrtechnik intensiv + Rad-Schwelle in derselben Woche" trotz unterschiedlicher Muskelgruppen zu einer **systemischen** Überlastung führen, die unser bisheriges Framework nicht abfängt.
+
+**Regel: Führende Disziplin pro Zyklus-Woche**
+
+- In jeder 3:1-Zyklus-Woche (Abschnitt 1) trägt **standardmäßig nur eine Disziplin den HIT-/Schwelle-Reiz**, alle anderen bleiben in dieser Woche auf LIT/Erhaltungsdosis – nicht mehrere Disziplinen gleichzeitig auf voller Intensität.
+- **Ausnahme Triathlon:** Hier ist "eine Disziplin führt" pro Woche zu starr, da alle drei Disziplinen im Wettkampf gleichzeitig gefordert sind – dort gilt stattdessen ein **wöchentliches Gesamt-Kontingent** an Schwellensessions über alle drei Disziplinen (siehe bestehende Tabelle: Amateur 3 Schwellensessions/Woche **verteilt**, nicht 3 pro Disziplin), das nicht durch zusätzliche Intensität in einer anderen Sportart überschritten wird.
+- **Gesamt-Kontingent-Regel (für alle Mehrsport-Fälle):** Die Summe aller HIT-/Schwellensessions über sämtliche Disziplinen einer Woche darf die für das jeweilige Level definierte Obergrenze (Abschnitt 4, einzelne Tabellen) nicht überschreiten – Kraft-Sessions (Abschnitt 8) zählen dabei über ihre TSS-Näherung (R-20) mit in die Gesamtlast, nicht separat.
+
+**Regel: MX hat Vorrang als Hauptsportart**
+
+- Bei MX-Athleten mit ergänzendem Radtraining (16.4) hat **MX immer erste Priorität** auf die verfügbaren HIT-/Qualitäts-Slots und die Erholungskapazität der Woche – das Radtraining ist explizit **Ergänzung**, nicht gleichrangig. Konkret: Steht in einer Woche eine intensive Fahrtechnikeinheit an, wird das Rad in dieser Woche automatisch auf LIT/Erhaltungsdosis gesetzt, nie umgekehrt.
+- Diese Priorität gilt **unabhängig vom Trainingszustand des Rad-Fitness-Niveaus** – auch wenn der Athlet radlich unterfordert wäre, bleibt MX die limitierende Größe für die Wochenplanung, weil es die Zielsportart ist.
+
+**Regel: Limiter- vs. Stärken-Fokus bei Triathlon/Hyrox**
+
+- **Etabliertes Prinzip aus der Multisport-Trainingspraxis ("Limiter"-Konzept):** Die **schwächste Disziplin/Bewegung begrenzt die Gesamtleistung** im Wettkampf (Triathlon: langsamste Teilzeit kostet unverhältnismäßig; Hyrox: die schwächste Station bremst den gesamten Lauf) – deshalb ist der Standard-Ansatz, **überproportional Volumen/Qualität in den Limiter zu stecken**, nicht in die ohnehin starke Disziplin.
+- **Praktische Umsetzung:** Limiter wird über die KPI-Tests (Abschnitt 3) identifiziert – die Disziplin/Station mit der relativ (nicht absolut) schwächsten Leistung im Vergleich zu Normwerten/Zieltempo bekommt in der Wochenverteilung einen höheren Anteil der verfügbaren HIT-Slots aus der Gesamt-Kontingent-Regel oben.
+- **Grenze dieses Prinzips:** Starke Disziplinen werden nicht vernachlässigt, sondern auf **Erhaltungsdosis** gehalten (mind. 1 Session/Woche, nie komplett gestrichen) – sonst baut die Stärke ab, während der Limiter aufgebaut wird, was den Nettoeffekt zunichtemacht.
+- **Für die Engine:** Bei jedem KPI-Test (3.2) wird automatisch geprüft, welche Disziplin/Station relativ am weitesten hinter dem Zielniveau liegt, und die nächste Zyklus-Planung gewichtet die HIT-Slot-Verteilung entsprechend – nicht gleichmäßig über alle Disziplinen, sondern limiter-gewichtet.
 
 ### Radsport
 | Level | Blockwoche (HIT) | LIT-Wochen (mit 1× Schwelle) | KPI |
@@ -383,6 +419,21 @@ Garmins "Training Readiness" ist der einzige mir bekannte **echte Composite-Algo
 - **Konkrete Engine-Regel:** Watt-Spikes am Hügel lösen **keinen** automatischen Abbruch/keine Downgrade-Reaktion aus, solange (a) HF im Zielband bleibt, (b) Pace/Tempo-Ziel nicht überzogen wird, (c) VI im für das Terrain plausiblen Bereich liegt. Nur wenn alle drei gleichzeitig aus dem Rahmen laufen, greift die reguläre Downgrade-Logik (5.5).
 - Das ist ein Beispiel dafür, warum die reine Watt-Zahl (5.1-Anknüpfung, "erhöhter Wattbereich") nie isoliert bewertet werden sollte – erst im Kontext von HF, Terrain (Höhenprofil aus GPS-Daten) und VI ergibt sich ein korrektes Bild.
 
+### 5.7.2 Autonomic-Konsistenz-Check: Morgensignal vs. Puls-Verhalten im Training (bisher fehlend)
+
+**Bisherige Lücke:** HRV/RHR am Morgen (5.2) und EF/Decoupling während des Trainings (5.7) liefen bisher unverbunden nebeneinander – kein expliziter Abgleich, ob sich ein auffälliges Morgensignal im tatsächlichen Puls-Verhalten der Einheit bestätigt.
+
+**Zwei unterschiedliche Muster, die sich fundamental unterscheiden:**
+
+| Muster | Beschreibung | Häufigkeit/Einordnung |
+|---|---|---|
+| Erhöhter Puls bei gleichem Tempo/Watt | Klassischer kardiovaskulärer Drift durch Ermüdung | Der **häufigere**, gut etablierte Overreaching-Marker |
+| **Unterdrückter** Puls bei gleichem Tempo/Watt trotz niedriger HRV/hohem RHR | Autonome Dysregulation, in der Literatur mit fortgeschrittenerer/chronischerer Ermüdung assoziiert | Seltener, weniger eindeutig – **nicht aus einem Einzeltag sicher ableitbar** |
+
+**Engine-Regel:** Wenn (a) HRV unter Baseline **und** RHR über Baseline am Morgen (5.2) **und** (b) das Pace/Power:HF-Verhältnis der nachfolgenden Einheit deutlich von der individuellen Baseline abweicht (egal in welche Richtung – erhöht **oder** unterdrückt), wird das als **konvergentes Signal** im Post-Training-Bericht (5.12) rückgemeldet: die morgendliche Downgrade-Entscheidung wird durch das tatsächliche Trainingsverhalten bestätigt.
+
+**Wichtige Sprachregel (Abgrenzung zu unkritischer Übernahme des AthleteData-Beispiels):** **Nicht** als sichere Diagnose formulieren ("das ist kein Zufall", "Sparmodus") – sondern vorsichtiger: *"Deine Werte heute Morgen und dein Trainingsverlauf zeigen ein ähnliches Bild – das spricht für die heutige Reduktion, muss aber kein dauerhaftes Muster sein."* Erst wenn sich das **wiederholt über mehrere Einheiten** zeigt, wird die Formulierung bestimmter (Anknüpfung an NFOR-Eskalation, 12.2) – ein einzelner Tag rechtfertigt keine autonome Diagnose, das wäre dieselbe Art Überpräzision, die wir bei der Tonalitäts-Leitplanke (10.3.2) schon vermieden haben.
+
 ### 5.8 Proaktiver Morgenbericht
 
 **Ja, das ist sinnvoll und war bisher nicht explizit spezifiziert – wichtiger Punkt gerade wegen früher Trainingszeiten bei Hitze.**
@@ -461,14 +512,28 @@ Garmins "Training Readiness" ist der einzige mir bekannte **echte Composite-Algo
 
 | Baustein | Inhalt | Referenz |
 |---|---|---|
+| Kern-Trainingsdaten | Power Ø/NP, HF Ø/Max, Load (TSS), Höhenprofil – **das ist der primäre Berichtsinhalt, nicht optional** | 5.7, 5.1 |
 | Execution-Kurzfeedback | Ziel-Band getroffen? Bei Terrain-bedingten Spikes (5.7.1) explizit **keine** Alarmierung, sondern neutrale Bestätigung ("Wattschwankungen am Hügel waren im normalen Rahmen") | 5.7, 5.7.1 |
 | Decoupling-Hinweis | Nur bei langen Einheiten (>90min) und nur wenn auffällig (>5 %, siehe 5.7) – sonst weglassen, nicht jede Session kommentieren | 5.7 |
+| Strava-Segmente & Bestzeiten | Falls auf der Session ein hinterlegtes Referenz-Segment (3.1) dabei war: Zeit + ggf. neue Bestzeit explizit als Motivationselement nennen | 3.1, 9.1 |
+| HRV-Trend & Load Balance | Kurzer Trendhinweis (nicht nur Rohwert), Training Load Ratio (Acute:Chronic, Anknüpfung 5.6/5.4) falls auffällig | 5.2, 5.4, 5.6 |
 | Post-Workout-Fueling | Sofortige Erinnerung an Kohlenhydrat-/Proteinzufuhr (14.1), verstärkt bei Double-Threshold-/AM-PM-Tagen (kurzes Zeitfenster bis zur nächsten Einheit, 8.4) | 14.1 |
+| Rehydration | Trinkmenge-Empfehlung aus GPS+Zeitstempel-Wetterabgleich (14.2.1/R-45) für die abgeschlossene Session, nicht aus pauschalem Tageswert | 14.2.1 |
 | Kraft-Session-Sonderfall | Bei Krafttraining: TSS-Näherung (5.1/R-20) läuft im Hintergrund in die Gesamtbelastung ein, keine gesonderte Athleten-Kommunikation nötig | 5.1 |
+
+**Gewichtungsregel (Korrektur eines beobachteten Ungleichgewichts):** Trainingsdaten/Execution-Feedback sind der **primäre** Berichtsinhalt, Ernährung/Hydration eine **kurze Ergänzung** – nicht umgekehrt. Beobachteter Fehlzustand: Berichte mit ca. 2/3 Ernährungsinhalt und nur 1/3 Trainingsfeedback sind falsch gewichtet. Richtwert: Trainingsdaten + Execution-Feedback zusammen mindestens so umfangreich wie Ernährung/Hydration zusammen, tendenziell mehr – Ernährung bleibt eine kurze, fokussierte Ergänzung (konsistent mit der bewussten Kürze aus 5.9/5.11), kein gleichwertiger oder dominanter Berichtsteil.
 
 **Abgrenzung zum Morgenbericht:** Der Post-Training-Bericht ist **ereignisgetrieben** (nach jeder Einheit), der Morgenbericht **zeitgetrieben** (einmal täglich). Keine inhaltliche Redundanz, da der Post-Training-Bericht auf die gerade abgeschlossene Einheit fokussiert, der Morgenbericht auf den kommenden Tag inkl. Vorausschau (5.9) – beide können am selben Tag mehrfach bzw. einmal auftreten, ohne sich zu wiederholen.
 
 **Wichtig – nicht bei jeder Einheit gleich ausführlich:** Bei einer unauffälligen Z1/Z2-Einheit reicht ggf. **gar keine** proaktive Nachricht (Execution im Band, kein Decoupling, Standard-Fueling reicht) – Benachrichtigungsmüdigkeit vermeiden. Nur bei Abweichung, langer Dauer oder harter Einheit tatsächlich proaktiv melden.
+
+### 5.13 VO2max sportartspezifisch im Dashboard (bisher fehlend)
+
+**Bisherige Lücke:** VO2max-Trend wurde bisher nur als generisches Konzept erwähnt (5.6, als longitudinales Signal zwischen Testterminen), aber nie explizit als **sportartspezifischer** Dashboard-Wert spezifiziert – Garmin (und andere Geräte) berechnen VO2max pro Sportart unterschiedlich (z. B. Laufen 51, Radfahren 48 bei derselben Person), da die physiologische Anpassung teilweise sportartspezifisch ist.
+
+**Engine-Regel:** Dashboard zeigt VO2max **getrennt pro Sportart**, nicht als einen einzelnen Gesamtwert – für jede Sportart, für die das Gerät/die Plattform einen Wert liefert. Dient als kontinuierliches Zusatzsignal zwischen den formalen Tests (3.2), analog zum EF-Trend (5.7), aber gerätebasiert statt aus eigenen Daten berechnet. Bei deutlicher Divergenz zwischen Geräte-VO2max-Trend und dem eigenen EF-Trend (5.7) für dieselbe Sportart: als Prüfhinweis werten (könnte auf Testfälligkeit hindeuten, 3.2), nicht automatisch eine der beiden Quellen als falsch verwerfen.
+
+---
 
 ## 6. Ernährungs-Screening: Energieverfügbarkeit & RED-S
 
@@ -506,18 +571,6 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 
 **Prinzip:** Der Coach gibt **Handlungsanweisungen**, keine Diagnosen – "iss mehr Kohlenhydrate an Trainingstagen" ist eine legitime, allgemeine Trainingsempfehlung; "du hast RED-S" oder eine individuelle Kalorienvorgabe wäre eine medizinische/diätetische Einzelfallentscheidung, die wir bewusst nicht automatisieren (siehe 6.2).
 
-### 6.4 Flaschenhals-Erkennung: Wann ist Ernährung/Schlaf der limitierende Faktor?
-
-**Logik:** Wenn Trainingsplan korrekt befolgt wird (Adhärenz hoch, Progressionsregeln eingehalten) **und trotzdem** keine KPI-Verbesserung eintritt (Abschnitt 3), ist der Trainingsreiz wahrscheinlich nicht das Problem – dann prüft die Engine Ernährung/Schlaf **vor** einer weiteren Trainingsplan-Anpassung:
-
-1. Trainingsadhärenz hoch (>85 % der geplanten Einheiten absolviert) **und**
-2. KPI stagniert oder verschlechtert sich über 2 Testzyklen (Abschnitt 3) **und**
-3. Ernährungs- (6.1) oder Schlafsignale (5.2) im gleichen Zeitraum auffällig
-
-→ Coach-Botschaft: "Dein Training läuft plangemäß, aber deine Fortschritte stagnieren. Die Daten deuten darauf hin, dass aktuell nicht das Training, sondern Ernährung/Schlaf dein limitierender Faktor sind." Erst danach – nicht vorher – wird der Trainingsplan selbst als mögliche Ursache infrage gestellt.
-
----
-
 ### 6.5 Tagesenergiebedarf: Mifflin-St Jeor + MET-basierte Referenzmethode (bisher fehlend – Bugfix)
 
 **Bisherige Lücke bestätigt:** Der "geschätzte Bedarf" aus 6.1 wurde nirgends definiert, wie er berechnet wird – die g/kg-Richtwerte aus Abschnitt 13/14 wurden vermutlich pauschal auf Trainingstage angewendet, unabhängig vom tatsächlichen Energieverbrauch des jeweiligen Tages. Das führt zu Überschätzung an moderaten Tagen (bestätigtes Beispiel: 3650 statt korrekt ~2850 kcal bei 60min Z1-Lauf + 50min Kraft + Alltagsschritte).
@@ -538,6 +591,18 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 **Konsistenzregel für die Engine (wichtig, schließt den eigentlichen Bug):** Die g/kg-Richtwerte für Kohlenhydrate/Protein (13.1, 14.1, 14.3) dürfen **nicht unabhängig von dieser TDEE-Berechnung** ausgegeben werden. Vor Ausgabe eines Tagesziels prüfen: Ergibt die Summe aus vorgeschlagenen Kohlenhydrat-/Protein-/Fettmengen einen Kalorienwert, der mehr als ~10–15 % von der Mifflin+MET-Berechnung abweicht, wird die g/kg-Vorgabe **an die tatsächliche Tagesbelastung angepasst**, nicht pauschal übernommen. Konkret: Die "6–10 g/kg"-Spanne für Kohlenhydrate gilt für hochvolumige Trainingstage – bei einem moderaten Tag wie im Beispiel liegt der korrekte Wert eher im unteren Bereich dieser Spanne oder darunter.
 
 **Darstellung gegenüber dem Athleten:** Als **Spanne** ausgeben (analog AthleteDatas 2700–2900 kcal), nicht als exakte Einzelzahl – konsistent mit unserer bestehenden Tonalitäts-Leitplanke (10.3.2) und der Grenze aus 6.3/14.3 (Kategorien/Größenordnungen, keine Scheingenauigkeit).
+
+### 6.4 Flaschenhals-Erkennung: Wann ist Ernährung/Schlaf der limitierende Faktor?
+
+**Logik:** Wenn Trainingsplan korrekt befolgt wird (Adhärenz hoch, Progressionsregeln eingehalten) **und trotzdem** keine KPI-Verbesserung eintritt (Abschnitt 3), ist der Trainingsreiz wahrscheinlich nicht das Problem – dann prüft die Engine Ernährung/Schlaf **vor** einer weiteren Trainingsplan-Anpassung:
+
+1. Trainingsadhärenz hoch (>85 % der geplanten Einheiten absolviert) **und**
+2. KPI stagniert oder verschlechtert sich über 2 Testzyklen (Abschnitt 3) **und**
+3. Ernährungs- (6.1) oder Schlafsignale (5.2) im gleichen Zeitraum auffällig
+
+→ Coach-Botschaft: "Dein Training läuft plangemäß, aber deine Fortschritte stagnieren. Die Daten deuten darauf hin, dass aktuell nicht das Training, sondern Ernährung/Schlaf dein limitierender Faktor sind." Erst danach – nicht vorher – wird der Trainingsplan selbst als mögliche Ursache infrage gestellt.
+
+---
 
 ## 7. Wettkampf-Tapering
 
@@ -626,7 +691,7 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 - **Praktisches Standardmuster für die Engine:** Ausdauer-Grundlage morgens, Athletik abends – das deckt sich mit der Prioritäts-Regel (Ausdauer ist in den meisten unserer Zielsportarten die Leitqualität) und lässt genug Zeit für Verdauung/Energiebereitstellung dazwischen (Anknüpfung an Abschnitt 14, Peri-Workout-Nutrition).
 - **Ernährungs-Kopplung:** Zwischen den beiden Einheiten sollte eine vollständige Mahlzeit mit Kohlenhydraten und Protein liegen (siehe 14.1) – das ist bei AM/PM-Splits einfacher umzusetzen als bei echten Double-Threshold-Tagen mit kurzem Abstand.
 - **Für Einsteiger:** AM/PM-Doppelbelastung am selben Tag nicht empfehlen – Gesamtbelastungssteuerung ist in dieser Gruppe ohnehin schon die größere Herausforderung (Abschnitt 3, lineare Progression).
-- **Persistenz der Vereinbarung (R-35, praxisrelevanter Bugfix):** Wird ein AM/PM-Muster wie oben explizit mit dem Athleten abgesprochen (z. B. "Di/Do: Lauf morgens, Athletik abends"), ist das keine Einmal-Entscheidung für die aktuelle Woche, sondern ein **dauerhaftes Athleten-Trainingsskelett**. Jede künftige Wochengenerierung – auch weit in der Zukunft liegende, noch "grobe" Wochen – muss dieses Skelett zuerst abfragen und die Session-Typen (Abschnitt 1/4) hineinsetzen, statt die Wochenstruktur bei jeder Generierung neu und ggf. abweichend abzuleiten. Ohne diese Regel geht die abgesprochene Struktur genau dann verloren, wenn der Planungshorizont über die unmittelbar anstehende Woche hinausreicht – ein Vertrauensbruch aus Athletensicht, auch wenn die zugrunde liegende Wissenschaft (Session-Typen) korrekt bleibt.
+- **Persistenz der Vereinbarung (R-35, praxisrelevanter Bugfix – gilt für JEDE Art wiederkehrender Vereinbarung, nicht nur AM/PM-Kraft):** Wird eine wiederkehrende Struktur- oder Terminpräferenz explizit mit dem Athleten abgesprochen – z. B. ein AM/PM-Muster ("Di/Do: Lauf morgens, Athletik abends"), aber genauso ein einzelner wiederkehrender Termin wie **"jeden Mittwoch Social Ride"** oder eine Ausschlussregel wie "freitags nie Schwelle" –, ist das keine Einmal-Entscheidung für die aktuelle Woche, sondern ein **dauerhaftes Athleten-Trainingsskelett**. Jede künftige Wochengenerierung – auch weit in der Zukunft liegende, noch "grobe" Wochen – muss dieses Skelett zuerst abfragen und die Session-Typen (Abschnitt 1/4) hineinsetzen, statt die Wochenstruktur bei jeder Generierung neu und ggf. abweichend abzuleiten. Ohne diese Regel geht die abgesprochene Struktur genau dann verloren, wenn der Planungshorizont über die unmittelbar anstehende Woche hinausreicht – ein Vertrauensbruch aus Athletensicht, auch wenn die zugrunde liegende Wissenschaft (Session-Typen) korrekt bleibt. **Bestätigter Praxisfall:** Ein einmalig vereinbarter wöchentlicher Fixtermin (z. B. Social Ride) fiel nach einer Woche kommentarlos wieder weg – das ist exakt der Fehler, den diese Regel verhindern soll, und ein klares Zeichen, dass das Trainingsskelett aktuell nicht als eigenständige, persistente Datenstruktur existiert, sondern nur implizit im Konversationskontext der jeweiligen Woche.
 
 ---
 
@@ -648,6 +713,15 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 3. **Herzfrequenz** – am störanfälligsten (Decoupling durch Hitze, Ermüdung, Kaffee, Schlafmangel), aber immer verfügbar und daher die Rückfalloption.
 
 **Praktische Konsequenz:** Zonenmodell (Abschnitt 2) und Testprotokolle (3.2) sollten, wo Power verfügbar ist, primär Watt-Zonen ausgeben und HF/Pace nur sekundär als Kontrollwert anzeigen – nicht umgekehrt.
+
+### 9.3 Ausnahme von der HF-Priorität: MX und Fußball (RPE als gleichwertige, nicht nachrangige Steuergröße)
+
+**Bisherige Lücke:** Die generische Prioritätsreihenfolge oben (Power > Pace > HF, mit RPE nur als Rückfall) passt nicht auf alle Sportarten – bei MX und Fußball gibt es sportartspezifische Gründe, RPE **nicht** als Notlösung, sondern als methodisch eigenständig berechtigte Steuergröße zu behandeln.
+
+- **MX:** Herzfrequenz ist beim Fahren durch isometrische Lenker-Haltearbeit ("Arm Pump"), Adrenalin/Erregung (Sprünge, Sturzrisiko) und Hitzestau in der Schutzausrüstung verzerrt – ein hoher Puls spiegelt hier nicht zuverlässig aerobe Belastung wider. Ein Pulsgurt liefert trotzdem sinnvolle Zusatzdaten (Trend, 5.7), ist aber **keine Voraussetzung** für sauberes Training – RPE ist die primär geeignete Steuergröße für MX-spezifische Fahreinheiten. Für die Rad-Grundlage-Anteile (16.4) gilt dagegen die normale Powermeter-Priorität wie oben.
+- **Fußball:** Session-RPE (RPE × Dauer, 5.3) wurde ursprünglich für Mannschaftssportarten entwickelt und validiert (Foster et al.) – keine Ersatzlösung, sondern eine eigenständig gut belegte Methode für intermittierende, technisch geprägte Belastung. GPS-/Brustgurt-Vests liefern zusätzliche Objektivität, sind aber nicht Voraussetzung.
+
+**Engine-Regel:** Für MX-Fahreinheiten und Fußball-Spielformen wird RPE **standardmäßig gleichrangig mit HF** behandelt, nicht als Rückfalloption bei fehlendem Sensor – im Gegensatz zur generischen Priorität in 9.2 oben.
 
 ### 9.3 Körperkomposition (z. B. Hume Health via Apple Health)
 
@@ -819,6 +893,28 @@ Relevant für Triathlon, Rad, Lauf (v. a. Distanzen >90 Minuten).
 - **Natrium individuell**, nicht pauschal – Schweißnatriumverlust variiert stark (~300–700 mg/l), "Salty Sweater" brauchen deutlich mehr als der Durchschnitt.
 - **Warnung vor Überkonsum**: Zu viel Trinken relativ zum tatsächlichen Verlust ist bei langen Wettkämpfen ein reales Risiko (Hyponatriämie) – die App sollte nicht pauschal "mehr trinken" empfehlen, sondern auf individuelle Schweißrate hinweisen.
 
+### 14.2.1 Tagesflüssigkeitsbedarf-Formel (bisher fehlend – analog 6.5 TDEE)
+
+**Kein einzelnes "Goldstandard"-Formel wie bei Kalorien** – Schweißrate variiert individuell so stark (teils Faktor 2–3 zwischen Personen bei gleichen Bedingungen), dass jede Formel nur eine grobe Annäherung liefert. Trotzdem transparent statt Blackbox:
+
+1. **Basis (sedentär, EFSA-Richtwert):** `30–35 ml/kg Körpergewicht/Tag`
+2. **Hitze-/Klima-Zuschlag – nach tatsächlicher Expositionsdauer, nicht nach Tageshöchsttemperatur:** Bei Temperaturen >30°C, **skaliert auf die Stunden tatsächlicher Hitzeexposition** (Arbeitsweg, Outdoor-Zeit), nicht pauschal auf den ganzen Tag angewendet, wenn z. B. ein klimatisierter Bürojob den Großteil des Tages abdeckt:
+   - Volle Expositionszeit (>4h/Tag in der Hitze): +500–1.000 ml
+   - Teilweise Exposition (~1–2h/Tag, z. B. Arbeitsweg bei Bürojob): +150–350 ml (anteilig runterskaliert)
+   - **Luftfeuchtigkeit mitberücksichtigen, wo Daten verfügbar** (z. B. aus Wetter-API): Hohe Luftfeuchtigkeit bei gleicher Temperatur erhöht die tatsächliche Hitzebelastung deutlich (Schweiß verdunstet schlechter) – trockene 38°C sind physiologisch etwas anderes als schwüle 38°C.
+3. **Trainingszuschlag (separat, sportartunabhängig von 1/2) – nach tatsächlicher Temperatur zum Trainingszeitpunkt, nicht Tageshöchsttemperatur:** Ein Morgentraining bei 23°C im schattigen Wald hat eine völlig andere Schweißrate als eine Mittagseinheit bei 38°C in der Sonne – auch wenn beides "derselbe Tag" ist. Richtwerte gestaffelt nach **tatsächlicher Trainingsbedingung**:
+   - Kühl/moderat (<25°C, Schatten/Wald): 500–750 ml/h bei moderater Intensität
+   - Warm/direkte Sonne (25–32°C): 750–1.250 ml/h
+   - Heiß (>32°C): 1,5–2,5 l/h bei intensiver Belastung
+   - **Wo möglich durch individuelle Schweißratenmessung ersetzen** (Vorher-/Nachher-Gewicht, siehe oben), da die pauschalen Werte nur einen Bereich von ±20–30 % Genauigkeit haben.
+
+**Engine-Regel:** Die drei Bausteine **stapeln sich** (nicht nur der höchste Einzelwert zählt), aber Baustein 2 **und** 3 werden nach den **tatsächlichen Bedingungen am jeweiligen Ort/Zeitpunkt** skaliert, nicht nach der Tageshöchsttemperatur – weder ein klimatisierter Bürojob noch ein schattiges Waldtraining bekommen den vollen Hitzezuschlag, nur weil irgendwo am Tag 38°C gemessen wurden. Ausgabe als Spanne, nicht als Einzelwert (konsistent mit 6.5/10.3.2).
+
+**Datenquelle für Baustein 3 (neu, präzisiert):** Statt eines pauschalen Temperaturbands aus einer Wetter-App **die tatsächliche Session** auswerten: GPS-Koordinaten + Start-/Endzeitstempel der Trainingseinheit (aus Garmin-/Strava-Aktivitätsdaten, ohnehin für den Post-Training-Bericht 5.12 verfügbar) gegen eine **historische Wetter-API** (Temperatur + Luftfeuchtigkeit am exakten Ort/Zeitfenster) abgleichen – das ist zuverlässiger als der geräteseitige Temperatursensor (am Handgelenk durch Körperwärme verfälscht) und löst genau das Problem, dass Wald-/Schattentraining nicht mit der Tageshöchsttemperatur verwechselt wird.
+- **Fallback:** Bei Indoor-Training (Rolle, Laufband, Halle) ohne GPS-Daten auf die gestaffelten Richtwerte oben zurückfallen, keine Wetter-API-Abfrage nötig.
+- **Bekannte Grenze:** Wetterstationsdaten bilden die generelle Gegend ab, nicht das exakte Mikroklima (Waldschatten vs. offenes Feld am selben Ort) – eine Verbesserung gegenüber der Tageshöchsttemperatur, aber keine perfekte Vor-Ort-Messung.
+- **Architektur-Hinweis (Anknüpfung an die frühere Grundsatzklärung):** Das ist ein reiner Datenabruf/-abgleich, gehört in die deterministische Backend-Pipeline (wie CTL/ATL/TSS), nicht in eine Claude-Berechnung.
+
 ### 14.3 Ergänzungsnahrung (Supplements) – wann sinnvoll, klare Leitplanken
 
 **Prinzip:** Supplements sind Ergänzung, nicht Ersatz einer soliden Grundernährung (13/14.1) – Empfehlungen bleiben allgemein-wissenschaftlich, keine individuelle Dosierungsvorschrift durch die App.
@@ -829,6 +925,7 @@ Relevant für Triathlon, Rad, Lauf (v. a. Distanzen >90 Minuten).
 | Kreatin | Für Athleten mit regelmäßigem Maximalkraft-/Sprintanteil (Abschnitt 8) – eines der am besten belegten Supplements überhaupt, klassische Dosierung ~3–5 g/Tag dauerhaft | "Bei deinem Kraftfokus kann Kreatin (3–5 g/Tag) sinnvoll sein – das ist gut untersucht und sicher bei gesunden Erwachsenen in dieser Dosierung." |
 | Natrium/Elektrolyte | Immer relevant bei langen/heißen Einheiten (14.2), nicht nur "optional" – oft unterschätzt gegenüber Kohlenhydraten | "Denk bei langen/heißen Einheiten aktiv an Natrium, nicht nur an Kohlenhydrate – das wird häufiger vernachlässigt als Fueling." |
 | Koffein | Leistungssteigernd bei Wettkämpfen/Schlüsseleinheiten, individuelle Verträglichkeit stark unterschiedlich | Als Option nennen, nicht als Pflicht – Timing/Menge individuell testen lassen, nie im Wettkampf erstmals ausprobieren |
+| Nitrat (Rote-Bete-Saft/-Shot) | Für Ausdauerleistung bei moderater-hoher Intensität – wirkt über Stickstoffmonoxid-Weg (Gefäßerweiterung, verbesserte Bewegungsökonomie), Effekt bei sehr hoher Intensität (VO2max-nah) weniger klar belegt | "Akutgabe: ~2–3h vor der Belastung, klassische Dosis ein Shot konzentrierter Rote-Bete-Saft (~5-9 mmol Nitrat). Für stabileren Effekt: 3–6 Tage vorheriges 'Laden'. Wie bei Koffein: vor dem Wettkampf testen, nicht erstmals am Wettkampftag." |
 
 **Wichtige Grenze:** Die App gibt **allgemeine, gut belegte Leitplanken**, keine personalisierte Supplement-Dosierung auf Basis individueller Gesundheitsdaten – das wäre wieder ein Schritt in Richtung medizinischer/ernährungstherapeutischer Einzelempfehlung (gleiche Grenze wie in 6.2/6.3).
 
@@ -970,6 +1067,41 @@ Eine reine HF-/Power-/Zonen-basierte Load-Berechnung (Standard-TSS-Logik) behand
 
 **Engine-Regel:** Gleiche Kalendermarker-Logik wie 16.2, aber mit MX-spezifischem Profil statt des generischen Trainingslager-Profils – Auswahl "Fahrtechnik-Fokus" vs. "Rad-Grundlage-Fokus" pro Woche, automatisch alternierend gemäß obiger Tabelle, anpassbar an den Abstand zum ersten A-Wettkampf.
 
+### 16.4.1 MX kennt kein echtes Z1/Z2 – Korrektur eines konkreten Fehlers
+
+**Bestätigtes Problem:** Die generische Downgrade-Logik (5.5/15.1) versuchte, eine MX-Einheit auf "Z1/Z2" herunterzustufen ("MX-Technik ganz submaximal, lockeres Warmfahren") – das ist physiologisch keine sinnvolle Kategorie. MX-Fahren erzwingt durch die mechanische/isometrische Belastung (Lenker-Haltearbeit, Körperspannung über unebenes Gelände) und die inhärente Streckencharakteristik entweder:
+- **Sustained Z3–Z4+** auf technischem Gelände/bei Renntempo, oder
+- **Kurze Vollgas-Abschnitte (~20 Sek.) mit lockeren Erholungsphasen** dazwischen – ein natürliches Intervallmuster, keine steuerbare Dauerbelastung.
+
+Eine "submaximale MX-Einheit nur mit Linienführung, kein forcierter Antritt" ist keine reale Trainingskategorie – der Downgrade-Versuch hat eine Einheit erzeugt, die in der Praxis nicht sinnvoll umsetzbar ist.
+
+**Konsequenz für die Zonenlogik (Abschnitt 2):** MX-Streckenzeit wird **nicht** in Z1/Z2 heruntergestuft. Die Downgrade-Optionen für MX sind ausschließlich:
+1. **Support-Sportart (Rad) zuerst reduzieren/streichen** – siehe R-42 (MX hat Priorität), das wurde im beschriebenen Fehlerfall genau umgekehrt gemacht.
+2. **Anzahl/Dauer der Motos reduzieren** (weniger Runden, kürzere Motos, mehr Pause dazwischen) – nicht die Intensität einer einzelnen Moto künstlich drücken.
+3. **MX-Tag komplett aussetzen** (echter Ruhetag, Framework-Prinzip aus 5.2) – wenn eine Reduktion nötig ist, aber Option 2 nicht ausreicht.
+
+### 16.4.2 Realistische MX-Tagesstruktur: Mehrere Motos, nicht eine Einzeleinheit
+
+**Bestätigtes Problem:** Eine einzelne 30–35-minütige MX-Einheit ist unrealistisch – MX-Trainingstage bestehen aus **3–4 Motos à 15–30 Minuten mit Pausen dazwischen**, bedingt durch den hohen Vorbereitungsaufwand (lange Anfahrt zur Strecke, Motorrad-Vorbereitung, Betreuer-Logistik), der es rechtfertigt, die Zeit vor Ort mit mehreren Motos statt einer kurzen Einheit zu nutzen.
+
+**Engine-Regel:** MX-Trainingstage werden standardmäßig als **Moto-Serie** geplant (3–4 × 15–30min mit Erholungspausen), nicht als einzelner Zeitblock – Vorlage analog zu Intervall-Sessions in anderen Sportarten (Abschnitt 1), aber mit MX-spezifischer Struktur (keine Zonen-Vorgabe pro Moto, siehe 16.4.1).
+
+### 16.4.3 MX-Belastungsberechnung: TSS-Näherung statt Zonen-basiertem TSS
+
+**Problem:** Klassisches, powerbasiertes TSS (5.1) setzt kontinuierliche Power-/Zonendaten voraus – bei MX weder verfügbar noch physiologisch sinnvoll anwendbar (16.4.1). Gleiches methodisches Problem wie beim Krafttraining (R-20), daher dieselbe Lösung: **Session-RPE-basierte Näherung statt Zonen-TSS.**
+
+**Vorschlag (Heuristik, keine validierte Konstante – analog zur bereits dokumentierten dünnen Evidenzlage für MX in Abschnitt 4):**
+
+| Kontext | Belastungsansatz | Begründung |
+|---|---|---|
+| MX-Training (Moto) | RPE × Dauer (Session-RPE-Methode, 5.3/R-20), RPE-Priorität wegen HF-Unzuverlässigkeit (9.3) | Kein Powermeter, HF durch Arm Pump/Adrenalin verzerrt (9.3) – RPE ist die zuverlässigste verfügbare Größe |
+| MX-Rennen | RPE × Dauer, mit **höherem Multiplikator** als Training (Richtwert +20–30 %) | Renntempo, Wettkampfdruck, mehr Vollgas-Anteile, Überholmanöver – höhere reale Belastung bei ähnlicher Dauer |
+| Alternative, falls HF trotzdem erfasst wird | hrTSS als Zusatzsignal, nie als alleinige Quelle | Ergänzend nutzbar, aber wegen 9.3-Einschränkung nicht federführend |
+
+**Wichtige Einordnung:** Diese Werte sind eine **praktikable Startannahme**, keine belegte Formel – sollten mit echten RPE-/Belastungsdaten der Athleten kalibriert werden, sobald genug Praxisdaten vorliegen (konsistent mit der bereits dokumentierten dünnen MX-Evidenzlage in Abschnitt 4).
+
+**Konsequenz fürs Injury-Risk-Flag (5.4):** Der "Wochenvolumen-Sprung >10 %"-Trigger wird für MX-Athleten auf Basis dieser RPE×Dauer-Näherung berechnet, nicht auf Basis reiner Streckenzeit – eine Woche mit mehr, aber kürzeren/lockereren Motos ist nicht automatisch dieselbe Belastung wie eine Woche mit weniger, aber intensiveren Motos.
+
 ---
 
 ## 17. Workout-Compiler: Von der Trainingswissenschaft zur Geräte-Datei
@@ -1024,6 +1156,10 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 
 ## 18. Quellenbasis
 
+- ACSM (American College of Sports Medicine) – Position Stand "Exercise and Fluid Replacement", Sawka et al. – Schweißraten-Richtwerte, Rehydrations-Empfehlung (450–675ml pro 0,5kg Gewichtsverlust)
+- EFSA (European Food Safety Authority) – 30–35 ml/kg als Tagesbasiswert für Flüssigkeitszufuhr
+- Jones, A.M. et al. – Diätetisches Nitrat (Rote-Bete) und Sauerstoffkosten der Belastung/Bewegungsökonomie via Stickstoffmonoxid-Weg
+- Foster, C. et al. (2001, J Strength Cond Res) – Session-RPE als Belastungsmonitoring-Methode, ursprünglich für Mannschaftssportarten entwickelt und validiert
 - Mifflin, M.D. & St Jeor, S.T. et al. (1990, Am J Clin Nutr) – BMR-Referenzformel, ±10 % Genauigkeit ggü. indirekter Kalorimetrie, Goldstandard gegenüber älteren Formeln (z. B. Harris-Benedict)
 - Herrmann, S. et al. / Ainsworth, B. et al. – 2024 Compendium of Physical Activities, MET-Werte für Lauf-, Kraft- und weitere Trainingsformen
 

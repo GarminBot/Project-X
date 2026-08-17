@@ -66,11 +66,22 @@ export const PREISE: Record<string, Eintrag> = {
     cacheSchreiben5m: 1.0, // DeepSeek kennt keinen Schreibaufschlag
     cacheSchreiben1h: 1.0,
   },
+  // KORRIGIERT am 17.08.2026. Hier standen 0.435/0.87 — diesen Preis verlangt
+  // KEIN Anbieter. Live bei OpenRouter geprueft (/models/<id>/endpoints):
+  // DeepSeek selbst nimmt 0.66/1.98, kann aber KEINE erzwungenen Schemata
+  // (`structured_outputs: false`) und faellt deshalb aus lib/llm/modelle.ts
+  // heraus. Die vier dort gepinnten Anbieter (Fireworks, Together, Phala,
+  // Cloudflare) nehmen einheitlich 1.32/3.96 — das ist der Preis, den wir
+  // tatsaechlich zahlen, und der galt hier um Faktor 3 zu niedrig.
+  //
+  // Folge des alten Werts: der Budget-Waechter (lib/budget.ts) haette bei
+  // einer Pro-Wahl zu spaet gedrosselt, und jede Hochrechnung auf /admin war
+  // zu guenstig. Wer die Anbieterliste in modelle.ts aendert, aendert HIER mit.
   "deepseek/deepseek-v4-pro-0813": {
-    ein: 0.435,
-    aus: 0.87,
-    cacheLesen: 0.00833, // $0.003625 von $0.435 — Erstanbieter-Endpunkt
-    cacheSchreiben5m: 1.0,
+    ein: 1.32,
+    aus: 3.96,
+    cacheLesen: 0.0333, // $0.044 von $1.32 (Fireworks, der guenstigste Cache-Lesepreis der vier)
+    cacheSchreiben5m: 1.0, // DeepSeek kennt keinen Schreibaufschlag
     cacheSchreiben1h: 1.0,
   },
   // Claude ueber OpenRouters Anthropic Skin: identische Listenpreise, aber
