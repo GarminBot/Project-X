@@ -16,6 +16,7 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { schneideVerlauf, verdichte, renderZusammenfassung } from "./chatSummary";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
 import { protokolliereNutzung } from "./usage";
+import { chatAufruf } from "./llm/chatAufruf";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
@@ -149,11 +150,12 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     getLatestGarminSnapshot(userId),
   ]);
 
-  // OHNE fremdErlaubt: beide Chat-Pfade rufen das Anthropic-SDK direkt
-  // (Streaming, Werkzeug-Schleife, defer_loading). Eine Modellwahl wirkt hier
-  // also nur zwischen Claude-Modellen; ein fremdes Modell wird sichtbar
-  // ignoriert (der Grund steht in routing.grund und auf /admin).
+  // fremdErlaubt: beide Chat-Pfade laufen jetzt ueber lib/llm/chatAufruf.ts,
+  // das Werkzeuge und Verlauf zwischen Anthropic- und OpenAI-Form uebersetzt.
+  // Die Bild-Sperre greift weiterhin: mit Bild wird "chat-bild" geroutet, und
+  // dort faellt jedes Modell ohne Bildverstaendnis durch.
   const routing = await routeFuerAthlet(userId, images.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
+    fremdErlaubt: true,
     // Siehe app/api/coach/route.ts: im Kennenlernen alle Werkzeuge laden.
     werkzeugeNachladen: profile.coachIntroCompleted ? cfgEngines.werkzeugeNachladen !== 0 : false,
   });
@@ -222,7 +224,6 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     return mockCoachReply;
   }
 
-  const anthropic = new Anthropic();
   const weather = weatherToText(await getWeather(profile.city));
   // cfgEngines wird oben schon geladen (das Routing braucht die Einstellung
   // fuers Werkzeug-Nachladen) — dieselben Schwellen steuern hier, wie viel
@@ -369,9 +370,9 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
     let msg;
     try {
       zaehleAufruf(turnLog);
-      msg = await anthropic.messages.create({
+      msg = await chatAufruf({
         model: routing.model,
-        max_tokens: routing.maxTokens,
+        maxTokens: routing.maxTokens,
         thinking: routing.thinking,
         system: systemBlocks,
         // Nicht mehr die Engine-Einstellung, sondern das Routing: auf Haiku
@@ -381,7 +382,7 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
         tools: coachTools(routing.werkzeugeNachladen),
         messages: currentMessages,
       });
-      await protokolliereNutzung({ userId, model: routing.model, label: "chat", usage: msg.usage, cacheTtl: "1h" });
+      await protokolliereNutzung({ userId, model: msg.model, label: "chat", usage: msg.usage, provider: msg.provider, durationMs: msg.dauerMs, ...(msg.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
       turnLog.stopReason = msg.stop_reason;
       merkeVerbrauch(turnLog, msg.usage);
     } catch (toolErr) {
@@ -470,9 +471,9 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
   if (toolLoopFailed && !toolsPending && !reply.trim()) {
     try {
       zaehleAufruf(turnLog);
-      const fallback = await anthropic.messages.create({
+      const fallback = await chatAufruf({
         model: routing.model,
-        max_tokens: routing.maxTokens,
+        maxTokens: routing.maxTokens,
         thinking: routing.thinking,
         // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",
         // gilt das als geaenderte Werkzeug-Definition — der schwerste Fall der
@@ -481,12 +482,12 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
         // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
         // eine Textantwort.
         tools: coachTools(routing.werkzeugeNachladen),
-        tool_choice: { type: "none" as const },
+        toolChoice: { type: "none" as const },
         system: systemBlocks,
         messages: chatMessages,
       });
       merkeVerbrauch(turnLog, fallback.usage);
-      await protokolliereNutzung({ userId, model: routing.model, label: "chat", usage: fallback.usage, cacheTtl: "1h" });
+      await protokolliereNutzung({ userId, model: fallback.model, label: "chat", usage: fallback.usage, provider: fallback.provider, durationMs: fallback.dauerMs, ...(fallback.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
       reply = fallback.content
         .filter((b) => b.type === "text")
         .map((b) => b.text)
@@ -512,9 +513,9 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
     // geändert hat.
     try {
       zaehleAufruf(turnLog);
-      const closing = await anthropic.messages.create({
+      const closing = await chatAufruf({
         model: routing.model,
-        max_tokens: routing.maxTokens,
+        maxTokens: routing.maxTokens,
         thinking: routing.thinking,
         // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",
         // gilt das als geaenderte Werkzeug-Definition — der schwerste Fall der
@@ -523,12 +524,12 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
         // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
         // eine Textantwort.
         tools: coachTools(routing.werkzeugeNachladen),
-        tool_choice: { type: "none" as const },
+        toolChoice: { type: "none" as const },
         system: systemBlocks,
         messages: withClosingRequest(currentMessages),
       });
       merkeVerbrauch(turnLog, closing.usage);
-      await protokolliereNutzung({ userId, model: routing.model, label: "chat", usage: closing.usage, cacheTtl: "1h" });
+      await protokolliereNutzung({ userId, model: closing.model, label: "chat", usage: closing.usage, provider: closing.provider, durationMs: closing.dauerMs, ...(closing.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
       reply += closing.content
         .filter((b) => b.type === "text")
         .map((b) => b.text)

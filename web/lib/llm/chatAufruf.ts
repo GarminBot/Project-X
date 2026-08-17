@@ -1,0 +1,414 @@
+// Der Chat-Aufruf fuer BEIDE Anbieter — mit Werkzeugen, Verlauf und Bildern.
+//
+// ── WARUM UEBERSETZEN STATT UMBAUEN ─────────────────────────────────────────
+// Die Werkzeug-Schleife in app/api/coach/route.ts und lib/chatbot.ts ist ueber
+// fuenfzehn Sessions gehaertet worden: leere Text-Bloecke filtern, Abschluss-
+// Aufruf, Rueckfall ohne Werkzeuge, Nachfassen bei zugesagter Planaenderung,
+// Kuerzungs-Wiederholung. Jede dieser Regeln kam aus einem echten Vorfall.
+//
+// Sie auf ein neutrales Nachrichtenformat umzuschreiben hiesse, genau diesen
+// Code anzufassen — mit hohem Risiko und ohne fachlichen Gewinn. Deshalb
+// bleibt die Schleife ANTHROPIC-NATIV und diese Datei uebersetzt nur an der
+// Grenze:
+//
+//   Anthropic-Modell  -> unveraendert durchreichen (byte-identisch zu vorher)
+//   OpenRouter-Modell -> Anfrage nach OpenAI-Form, Antwort zurueck nach Anthropic
+//
+// Der Aufrufer merkt den Unterschied nicht. Er bekommt IMMER Anthropics
+// Block-Form zurueck und kann `final.content.filter(b => b.type === "tool_use")`
+// schreiben, egal welcher Anbieter geantwortet hat.
+//
+// ── EINE ANGENEHME FOLGE ────────────────────────────────────────────────────
+// Weil der Verlauf Anthropic-nativ bleibt, ist ein Rueckfall auf Claude mitten
+// in einer laufenden Werkzeug-Schleife problemlos: Claude versteht die bereits
+// gesammelten tool_use- und tool_result-Bloecke ohne Umweg.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { HAIKU } from "../modelRouting";
+import { OPENROUTER_ANBIETER, OPENROUTER_FRIST_MS, type SystemBlock } from "./aufruf";
+
+export type ChatAnfrage = {
+  model: string;
+  maxTokens: number;
+  thinking?: Anthropic.MessageCreateParams["thinking"];
+  system: string | SystemBlock[];
+  /** Anthropic-Form. Server-Werkzeuge (Tool-Search) werden fuer OpenRouter entfernt. */
+  tools?: Anthropic.ToolUnion[];
+  toolChoice?: Anthropic.MessageCreateParams["tool_choice"];
+  messages: Anthropic.MessageParam[];
+  /**
+   * Wird bei jedem Text-Stueck gerufen, sobald es ankommt.
+   *
+   * NUR fuer die beiden Stellen gedacht, die live an den Browser schicken
+   * (Rueckfall und Abschluss-Antwort). Die Werkzeug-Runden der Schleife geben
+   * ihn bewusst NICHT mit: dort ist der Text vorlaeufig und wird verworfen,
+   * sobald ein Werkzeug im Spiel war — gestreamt bekaeme man ihn nicht zurueck.
+   */
+  onText?: (stueck: string) => void;
+};
+
+export type ChatAntwort = {
+  /** IMMER Anthropics Block-Form — auch wenn OpenRouter geantwortet hat. */
+  content: Anthropic.ContentBlock[];
+  stop_reason: string | null;
+  /** Roh, wie der Anbieter ihn liefert. leseVerbrauch() versteht beide Formen. */
+  usage: unknown;
+  /** Was TATSAECHLICH gelaufen ist — kann nach einem Rueckfall abweichen. */
+  model: string;
+  provider: "anthropic" | string;
+  dauerMs: number;
+  rueckfall: boolean;
+};
+
+const istOpenRouter = (model: string) => model.includes("/");
+
+// ── Anfrage: Anthropic -> OpenAI ────────────────────────────────────────────
+
+type OaiNachricht =
+  | { role: "system" | "user" | "assistant"; content: unknown; tool_calls?: unknown[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+/**
+ * Werkzeuge uebersetzen.
+ *
+ * ZWEI Dinge fallen dabei weg, beide Anthropic-eigen:
+ *  - das Such-Werkzeug (`tool_search_tool_regex_*`) ist ein SERVER-Werkzeug,
+ *    das nur Anthropic ausfuehrt. lib/modelRouting.ts schaltet `nachladen`
+ *    fuer fremde Modelle ohnehin ab; der Filter hier ist die zweite Sperre.
+ *  - `defer_loading` hat bei OpenRouter keine Entsprechung. Ohne Nachladen
+ *    gehen alle Definitionen mit, das ist bei DeepSeeks Preisen verkraftbar.
+ */
+function werkzeugeNachOpenAi(tools: Anthropic.ToolUnion[] | undefined) {
+  if (!tools?.length) return undefined;
+  const raus = tools
+    .filter((t): t is Anthropic.Tool => "input_schema" in t && typeof (t as Anthropic.Tool).name === "string")
+    .map((t) => ({
+      type: "function" as const,
+      function: {
+        name: t.name,
+        description: t.description ?? "",
+        parameters: t.input_schema,
+      },
+    }));
+  return raus.length ? raus : undefined;
+}
+
+const alsText = (s: string | SystemBlock[]): string =>
+  typeof s === "string" ? s : s.map((b) => b.text).join("\n\n");
+
+/**
+ * Verlauf uebersetzen — die knifflige Stelle.
+ *
+ * Anthropic haelt tool_use IM content-Array der assistant-Nachricht und
+ * tool_result in einer USER-Nachricht. OpenAI hat `tool_calls` als eigenes
+ * Feld der assistant-Nachricht und fuer jedes Ergebnis eine EIGENE Nachricht
+ * mit `role: "tool"`.
+ *
+ * Eine Anthropic-user-Nachricht mit drei tool_result-Bloecken wird hier also
+ * zu DREI OpenAI-Nachrichten. Genau das ist der Grund, warum die Uebersetzung
+ * nicht 1:1 laufen kann.
+ */
+function nachrichtenNachOpenAi(system: string, messages: Anthropic.MessageParam[]): OaiNachricht[] {
+  const raus: OaiNachricht[] = [{ role: "system", content: system }];
+
+  for (const m of messages) {
+    if (typeof m.content === "string") {
+      raus.push({ role: m.role, content: m.content });
+      continue;
+    }
+    const textTeile: unknown[] = [];
+    const toolCalls: unknown[] = [];
+    const toolErgebnisse: { id: string; inhalt: string }[] = [];
+
+    for (const b of m.content) {
+      if (b.type === "text") {
+        if (b.text.trim()) textTeile.push({ type: "text", text: b.text });
+      } else if (b.type === "image") {
+        // Bilder: DeepSeek kann keine (siehe lib/llm/modelle.ts), und das
+        // Routing laesst sie deshalb gar nicht erst auf ein fremdes Modell.
+        // Die Uebersetzung steht hier trotzdem — sonst waere ein spaeter
+        // ergaenztes bildfaehiges Modell still kaputt.
+        const q = b.source;
+        if (q.type === "base64") {
+          textTeile.push({ type: "image_url", image_url: { url: `data:${q.media_type};base64,${q.data}` } });
+        } else if (q.type === "url") {
+          textTeile.push({ type: "image_url", image_url: { url: q.url } });
+        }
+      } else if (b.type === "tool_use") {
+        toolCalls.push({
+          id: b.id,
+          type: "function",
+          function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) },
+        });
+      } else if (b.type === "tool_result") {
+        const inhalt =
+          typeof b.content === "string"
+            ? b.content
+            : (b.content ?? [])
+                .map((c) => (c.type === "text" ? c.text : ""))
+                .join("\n");
+        toolErgebnisse.push({ id: b.tool_use_id, inhalt });
+      }
+      // server_tool_use / web_search_tool_result u.ae. werden bewusst
+      // verworfen: sie sind Anthropic-eigen und haben drueben keine Rolle.
+    }
+
+    if (m.role === "assistant") {
+      // Eine assistant-Nachricht OHNE Inhalt UND ohne tool_calls lehnen manche
+      // Anbieter ab — dann lieber ganz weglassen.
+      if (textTeile.length || toolCalls.length) {
+        const eintrag: OaiNachricht = {
+          role: "assistant",
+          content: textTeile.length ? textTeile.map((t) => (t as { text?: string }).text ?? "").join("\n") : null,
+        };
+        if (toolCalls.length) (eintrag as { tool_calls?: unknown[] }).tool_calls = toolCalls;
+        raus.push(eintrag);
+      }
+      continue;
+    }
+
+    // user: erst die Werkzeug-Ergebnisse (je eine eigene Nachricht), dann der Text.
+    for (const e of toolErgebnisse) raus.push({ role: "tool", tool_call_id: e.id, content: e.inhalt });
+    if (textTeile.length) {
+      const nurText = textTeile.every((t) => (t as { type: string }).type === "text");
+      raus.push({
+        role: "user",
+        content: nurText ? textTeile.map((t) => (t as { text: string }).text).join("\n") : textTeile,
+      });
+    }
+  }
+  return raus;
+}
+
+// ── Antwort: OpenAI -> Anthropic ────────────────────────────────────────────
+
+/** finish_reason auf Anthropics Vokabular — die Schleife prueft darauf. */
+function stopGrund(finish: string | undefined | null): string | null {
+  if (finish === "tool_calls") return "tool_use";
+  if (finish === "length") return "max_tokens";
+  if (finish === "stop") return "end_turn";
+  return finish ?? null;
+}
+
+function antwortNachAnthropic(j: Record<string, unknown>): { content: Anthropic.ContentBlock[]; stop_reason: string | null } {
+  const wahl = (
+    j.choices as
+      | { message?: { content?: string | null; tool_calls?: { id: string; function?: { name?: string; arguments?: string } }[] }; finish_reason?: string }[]
+      | undefined
+  )?.[0];
+  const content: Anthropic.ContentBlock[] = [];
+  const text = (wahl?.message?.content ?? "").trim();
+  if (text) content.push({ type: "text", text, citations: null } as Anthropic.ContentBlock);
+
+  for (const c of wahl?.message?.tool_calls ?? []) {
+    let eingabe: unknown = {};
+    try {
+      eingabe = JSON.parse(c.function?.arguments || "{}");
+    } catch {
+      // Kaputtes JSON in den Argumenten: leeres Objekt statt Absturz. Das
+      // Werkzeug lehnt dann sauber ab, statt die ganze Runde zu reissen.
+      console.warn(`Werkzeug ${c.function?.name}: Argumente nicht lesbar`);
+    }
+    content.push({ type: "tool_use", id: c.id, name: c.function?.name ?? "", input: eingabe } as Anthropic.ContentBlock);
+  }
+  return { content, stop_reason: stopGrund(wahl?.finish_reason) };
+}
+
+// ── Die beiden Wege ─────────────────────────────────────────────────────────
+
+async function ueberAnthropic(a: ChatAnfrage, model: string, rueckfall: boolean): Promise<ChatAntwort> {
+  const t0 = Date.now();
+  const client = new Anthropic();
+  // Unveraendert `.stream()` wie bisher: bei grossem max_tokens der von
+  // Anthropic empfohlene Weg, und damit bleibt dieser Pfad byte-identisch.
+  const stream = client.messages.stream({
+    model,
+    max_tokens: a.maxTokens,
+    ...(a.thinking ? { thinking: a.thinking } : {}),
+    system: a.system as Anthropic.MessageCreateParams["system"],
+    ...(a.tools ? { tools: a.tools } : {}),
+    ...(a.toolChoice ? { tool_choice: a.toolChoice } : {}),
+    messages: a.messages,
+  });
+  if (a.onText) stream.on("text", (delta) => a.onText!(delta));
+  const final = await stream.finalMessage();
+  return {
+    content: final.content,
+    stop_reason: final.stop_reason,
+    usage: final.usage,
+    model,
+    provider: "anthropic",
+    dauerMs: Date.now() - t0,
+    rueckfall,
+  };
+}
+
+/**
+ * SSE lesen und dabei Text UND Werkzeug-Aufrufe zusammensetzen.
+ *
+ * Die fiese Stelle: OpenAI-foermige Anbieter schicken die Argumente eines
+ * Werkzeugs STUECKWEISE ueber mehrere Deltas, zusammengehalten nur durch den
+ * `index`. Wer die Stuecke nicht sammelt, bekommt abgeschnittenes JSON — und
+ * das wuerde hier als "Werkzeug ohne Eingabe" durchgehen.
+ */
+async function lieseSse(
+  res: Response,
+  onText?: (s: string) => void,
+): Promise<{ text: string; toolCalls: { id: string; name: string; args: string }[]; finish: string | null; usage: unknown }> {
+  const leser = res.body?.getReader();
+  const dekoder = new TextDecoder();
+  let puffer = "";
+  let text = "";
+  let finish: string | null = null;
+  let usage: unknown = undefined;
+  const nachIndex = new Map<number, { id: string; name: string; args: string }>();
+
+  while (leser) {
+    const { done, value } = await leser.read();
+    if (done) break;
+    puffer += dekoder.decode(value, { stream: true });
+    const zeilen = puffer.split("\n");
+    // Die letzte Zeile kann unvollstaendig sein — sie bleibt im Puffer.
+    puffer = zeilen.pop() ?? "";
+    for (const zeile of zeilen) {
+      const t = zeile.trim();
+      if (!t.startsWith("data:")) continue;
+      const roh = t.slice(5).trim();
+      if (!roh || roh === "[DONE]") continue;
+      let j: Record<string, unknown>;
+      try {
+        j = JSON.parse(roh);
+      } catch {
+        continue; // Kommentar-Zeile oder Fragment: ueberspringen.
+      }
+      if (j.usage) usage = j.usage;
+      const wahl = (
+        j.choices as
+          | {
+              delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] };
+              finish_reason?: string | null;
+            }[]
+          | undefined
+      )?.[0];
+      if (!wahl) continue;
+      if (wahl.finish_reason) finish = wahl.finish_reason;
+      const stueck = wahl.delta?.content;
+      if (stueck) {
+        text += stueck;
+        onText?.(stueck);
+      }
+      for (const tc of wahl.delta?.tool_calls ?? []) {
+        const idx = tc.index ?? 0;
+        const bisher = nachIndex.get(idx) ?? { id: "", name: "", args: "" };
+        if (tc.id) bisher.id = tc.id;
+        if (tc.function?.name) bisher.name = tc.function.name;
+        if (tc.function?.arguments) bisher.args += tc.function.arguments;
+        nachIndex.set(idx, bisher);
+      }
+    }
+  }
+  return { text, toolCalls: [...nachIndex.values()], finish, usage };
+}
+
+async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
+  const t0 = Date.now();
+  const abbruch = new AbortController();
+  const timer = setTimeout(() => abbruch.abort(), OPENROUTER_FRIST_MS);
+  try {
+    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: a.model,
+        max_tokens: a.maxTokens,
+        messages: nachrichtenNachOpenAi(alsText(a.system), a.messages),
+        ...(werkzeugeNachOpenAi(a.tools) ? { tools: werkzeugeNachOpenAi(a.tools) } : {}),
+        ...(a.toolChoice?.type === "none" ? { tool_choice: "none" } : {}),
+        // Denken fest AUS: Denk-Tokens zaehlen gegen max_tokens, und ohne
+        // diese Zeile lieferte DeepSeek in 2 von 4 Testlaeufen null Zeichen
+        // Text bei finish_reason "length" (gemessen 14.08.).
+        reasoning: { enabled: false },
+        provider: { only: OPENROUTER_ANBIETER, allow_fallbacks: false, data_collection: "deny" },
+        usage: { include: true },
+        // Nur streamen, wenn der Aufrufer den Text auch live weiterreicht.
+        // Sonst waere es nur zusaetzliche Bruchstelle ohne Gewinn.
+        ...(a.onText ? { stream: true } : {}),
+      }),
+      signal: abbruch.signal,
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(`OpenRouter ${res.status}: ${txt.slice(0, 300)}`);
+    }
+
+    if (a.onText) {
+      const s = await lieseSse(res, a.onText);
+      const content: Anthropic.ContentBlock[] = [];
+      if (s.text.trim()) content.push({ type: "text", text: s.text.trim(), citations: null } as Anthropic.ContentBlock);
+      for (const tc of s.toolCalls) {
+        let eingabe: unknown = {};
+        try {
+          eingabe = JSON.parse(tc.args || "{}");
+        } catch {
+          console.warn(`Werkzeug ${tc.name}: gestreamte Argumente nicht lesbar`);
+        }
+        content.push({ type: "tool_use", id: tc.id, name: tc.name, input: eingabe } as Anthropic.ContentBlock);
+      }
+      return {
+        content,
+        stop_reason: stopGrund(s.finish),
+        usage: s.usage,
+        model: a.model,
+        provider: OPENROUTER_ANBIETER[0] ?? "openrouter",
+        dauerMs: Date.now() - t0,
+        rueckfall: false,
+      };
+    }
+
+    const j = (await res.json()) as Record<string, unknown>;
+    const { content, stop_reason } = antwortNachAnthropic(j);
+    return {
+      content,
+      stop_reason,
+      usage: j.usage,
+      model: String(j.model ?? a.model),
+      provider: String(j.provider ?? OPENROUTER_ANBIETER[0] ?? "openrouter"),
+      dauerMs: Date.now() - t0,
+      rueckfall: false,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Ein Chat-Aufruf. Antwortet IMMER in Anthropics Block-Form.
+ *
+ * Bei Fehler oder Fristueberschreitung auf einem fremden Modell wird auf Haiku
+ * zurueckgefallen — der Verlauf ist Anthropic-nativ, das geht ohne Umbau. Der
+ * Aufrufer sieht es an `rueckfall` und `model` und sollte MIT DIESEN Werten
+ * abrechnen, nicht mit dem urspruenglich gewaehlten.
+ */
+export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
+  if (!istOpenRouter(a.model)) return ueberAnthropic(a, a.model, false);
+  try {
+    return await ueberOpenRouter(a);
+  } catch (err) {
+    console.warn(`Chat ueber OpenRouter (${a.model}) fehlgeschlagen, falle auf Claude zurueck:`, err);
+    // Beim Rueckfall MUSS das Modell getauscht werden: a.model ist eine
+    // OpenRouter-ID, die Anthropic nicht kennt. Und `thinking` faellt weg —
+    // das Routing hatte es fuer das fremde Modell auf "disabled" gesetzt, was
+    // fuer Haiku zwar gueltig ist, aber ohne Denken schlechter greift.
+    return ueberAnthropic({ ...a, thinking: undefined }, HAIKU, true);
+  }
+}
+
+/** Text aus Anthropic-Bloecken — leere Bloecke fallen weg. */
+export const textAus = (bloecke: Anthropic.ContentBlock[]): string =>
+  bloecke
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("");

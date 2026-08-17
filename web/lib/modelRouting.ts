@@ -340,7 +340,12 @@ export function route(
     // Gesteuert wird das jetzt ueber /admin (werkzeugeNachladen), ohne Deploy.
     // NUR hier: der normale Chat ist der einzige Zweig, den die Stufe betrifft.
     kurz: gedrosselt,
-    werkzeugeNachladen: istHaiku ? (opts.werkzeugeNachladen ?? true) : true,
+    // Fremde Modelle NIE mit Nachladen: das Such-Werkzeug ist ein
+    // SERVER-Werkzeug von Anthropic. Bei OpenRouter gaebe es nichts, was es
+    // ausfuehrt — die uebrigen Definitionen blieben als `defer_loading`
+    // markiert liegen und waeren fuer das Modell unerreichbar. Genau die
+    // stille Sorte Ausfall, gegen die dieser ganze Umbau gebaut ist.
+    werkzeugeNachladen: istFremdesModell(model) ? false : istHaiku ? (opts.werkzeugeNachladen ?? true) : true,
     batch: false,
     grund: (gedrosselt ? `Chat: ${modellKurz(model)}, gedrosselt (Budget ueber 60 %)` : `Chat: ${modellKurz(model)}`) + wChat.hinweis,
   };

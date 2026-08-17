@@ -12,6 +12,7 @@
 // einem zweiten Tool sichtbar geworden wäre).
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { leseVerbrauch } from "./pricing";
 import { PLAN_TOOL, executePlanTool } from "./planTool";
 import { PLAN_EDIT_TOOL, executePlanEditTool, type PlanEditToolInput } from "./planEditTool";
 import { PERFORMANCE_TOOL, executePerformanceTool, type PerformanceToolInput } from "./performanceTool";
@@ -132,20 +133,26 @@ export function zaehleAufruf(log: { calls?: number }): void {
 }
 
 /** Token-Bilanz eines erfolgreichen Aufrufs dazurechnen. */
+/**
+ * Verbrauch in die Diagnose-Spur addieren.
+ *
+ * Nimmt `unknown` und normalisiert ueber leseVerbrauch(): Anthropic und
+ * OpenRouter liefern verschiedene Formen, und sie zaehlen den Cache
+ * GEGENSAETZLICH (Anthropics `input_tokens` enthaelt das Gecachte nicht,
+ * OpenAIs `prompt_tokens` sehr wohl). Wer hier stur Anthropics Feldnamen
+ * liest, bekommt bei einem fremden Modell lauter Nullen — die Karte auf
+ * /admin saehe dann aus, als haette der Aufruf nichts gekostet.
+ */
 export function merkeVerbrauch(
   log: { inputTokens?: number; cacheRead?: number; cacheWrite?: number; outputTokens?: number },
-  usage?: {
-    input_tokens?: number | null;
-    output_tokens?: number | null;
-    cache_read_input_tokens?: number | null;
-    cache_creation_input_tokens?: number | null;
-  } | null,
+  usage?: unknown,
 ): void {
   if (!usage) return;
-  log.inputTokens = (log.inputTokens ?? 0) + (usage.input_tokens ?? 0);
-  log.outputTokens = (log.outputTokens ?? 0) + (usage.output_tokens ?? 0);
-  log.cacheRead = (log.cacheRead ?? 0) + (usage.cache_read_input_tokens ?? 0);
-  log.cacheWrite = (log.cacheWrite ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+  const v = leseVerbrauch(usage);
+  log.inputTokens = (log.inputTokens ?? 0) + v.ein;
+  log.outputTokens = (log.outputTokens ?? 0) + v.aus;
+  log.cacheRead = (log.cacheRead ?? 0) + v.cacheGelesen;
+  log.cacheWrite = (log.cacheWrite ?? 0) + v.cacheGeschrieben;
 }
 
 // Deckt BEIDE Faelle ab, in denen dieser Aufruf greift.

@@ -9,6 +9,7 @@ import { schneideVerlauf, verdichte, renderZusammenfassung } from "@/lib/chatSum
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
 import { protokolliereNutzung } from "@/lib/usage";
+import { chatAufruf, textAus } from "@/lib/llm/chatAufruf";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
@@ -223,11 +224,12 @@ export async function POST(req: Request) {
   // Das Onboarding laeuft EINMAL pro Athlet. Die paar tausend zusaetzlichen
   // Tokens sind gegen einen verlorenen ersten Eindruck kein Argument.
   const imKennenlernen = !profile.coachIntroCompleted;
-  // OHNE fremdErlaubt: beide Chat-Pfade rufen das Anthropic-SDK direkt
-  // (Streaming, Werkzeug-Schleife, defer_loading). Eine Modellwahl wirkt hier
-  // also nur zwischen Claude-Modellen; ein fremdes Modell wird sichtbar
-  // ignoriert (der Grund steht in routing.grund und auf /admin).
+  // fremdErlaubt: beide Chat-Pfade laufen jetzt ueber lib/llm/chatAufruf.ts,
+  // das Werkzeuge und Verlauf zwischen Anthropic- und OpenAI-Form uebersetzt.
+  // Die Bild-Sperre greift weiterhin: mit Bild wird "chat-bild" geroutet, und
+  // dort faellt jedes Modell ohne Bildverstaendnis durch.
   const routing = await routeFuerAthlet(user.sub, imageAttachments.length > 0 ? "chat-bild" : "chat", entscheid.budget, {
+    fremdErlaubt: true,
     werkzeugeNachladen: imKennenlernen ? false : cfgEngines.werkzeugeNachladen !== 0,
   });
 
@@ -238,7 +240,6 @@ export async function POST(req: Request) {
     });
   }
 
-  const client = new Anthropic();
   const weather = weatherToText(await getWeather(profile.city));
 
   // Bild-Anhänge gehen direkt (unpersistiert) in die aktuelle Nachricht, damit
@@ -437,25 +438,33 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
           let final;
           try {
             zaehleAufruf(turnLog);
-            const stream = client.messages.stream({
+            final = await chatAufruf({
               model: routing.model,
-              max_tokens: routing.maxTokens,
+              maxTokens: routing.maxTokens,
               thinking: routing.thinking,
               system: coachSystemBlocks(systemSuffix),
               tools: coachTools(routing.werkzeugeNachladen),
               messages: currentMessages,
             });
-            // BEWUSST NICHT sofort streamen: erst nach finalMessage() steht
-            // fest, ob diese Runde ein Werkzeug aufgerufen hat und der Text
-            // damit nur vorlaeufig ist. Gestreamt bekommt man nicht zurueck.
-            rundenText = "";
-            stream.on("text", (delta) => {
-              rundenText += delta;
-            });
-            final = await stream.finalMessage();
+            // Der Text kommt aus den fertigen Bloecken statt aus Stream-Deltas.
+            // Das ist KEINE Verhaltensaenderung: er wurde auch vorher nur
+            // gepuffert und erst durch uebernehmen() am Stueck ausgegeben —
+            // nie Token fuer Token. Waehrend einer Werkzeug-Runde ist er
+            // ohnehin vorlaeufig und wird verworfen.
+            rundenText = textAus(final.content);
             turnLog.stopReason = final.stop_reason;
             merkeVerbrauch(turnLog, final.usage);
-            await protokolliereNutzung({ userId: user.sub, model: routing.model, label: "chat", usage: final.usage, cacheTtl: "1h" });
+            // MIT DEM TATSAECHLICHEN Modell abrechnen, nicht mit dem
+            // gewaehlten: nach einem Rueckfall sind sie verschieden.
+            await protokolliereNutzung({
+              userId: user.sub,
+              model: final.model,
+              label: "chat",
+              usage: final.usage,
+              provider: final.provider,
+              durationMs: final.dauerMs,
+              ...(final.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}),
+            });
           } catch (toolErr) {
             // Tool-Use ist "best effort": schlägt eine Anfrage mit aktiven
             // Tools fehl (z.B. ein Zwischenschritt, den die API ablehnt),
@@ -550,9 +559,9 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
         // Kontext auf und wuesste von den Aenderungen nichts.
         if (toolLoopFailed && !toolsPending && !fullReply.trim()) {
           zaehleAufruf(turnLog);
-          const fallbackStream = client.messages.stream({
+          const fallbackFinal = await chatAufruf({
             model: routing.model,
-            max_tokens: routing.maxTokens,
+            maxTokens: routing.maxTokens,
             thinking: routing.thinking,
             // Werkzeuge MITGEBEN und stattdessen abschalten: laesst man
             // "tools" weg, aendert sich die Werkzeug-Definition — der
@@ -562,17 +571,16 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
             // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
             // erzwingen.
             tools: coachTools(routing.werkzeugeNachladen),
-            tool_choice: { type: "none" as const },
+            toolChoice: { type: "none" as const },
             system: coachSystemBlocks(systemSuffix),
             messages: chatMessages,
+            onText: (delta) => {
+              fullReply += delta;
+              controller.enqueue(encoder.encode(delta));
+            },
           });
-          fallbackStream.on("text", (delta) => {
-            fullReply += delta;
-            controller.enqueue(encoder.encode(delta));
-          });
-          const fallbackFinal = await fallbackStream.finalMessage();
           merkeVerbrauch(turnLog, fallbackFinal.usage);
-          await protokolliereNutzung({ userId: user.sub, model: routing.model, label: "chat", usage: fallbackFinal.usage, cacheTtl: "1h" });
+          await protokolliereNutzung({ userId: user.sub, model: fallbackFinal.model, label: "chat", usage: fallbackFinal.usage, provider: fallbackFinal.provider, durationMs: fallbackFinal.dauerMs, ...(fallbackFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
         } else if (toolsPending || !fullReply.trim()) {
           turnLog.closingUsed = true;
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
@@ -584,13 +592,13 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
           // Modell kann also konkret sagen, was es geändert hat.
           try {
             zaehleAufruf(turnLog);
-            const closingStream = client.messages.stream({
+            const closingFinal = await chatAufruf({
               model: routing.model,
               // Volles Budget wie im Messenger-Zwilling (lib/chatbot.ts):
               // Sonnet 5 denkt ohne thinking-Feld adaptiv, und die Denk-Tokens
               // zählen gegen max_tokens — 1024 konnte die Schlussantwort
               // abschneiden oder ganz verschlucken.
-              max_tokens: routing.maxTokens,
+              maxTokens: routing.maxTokens,
               thinking: routing.thinking,
               // Werkzeuge MITGEBEN und stattdessen abschalten: laesst man
               // "tools" weg, aendert sich die Werkzeug-Definition — der
@@ -600,17 +608,16 @@ ${renderZusammenfassung(zusammenfassung)}</jetzt>` },
               // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
               // erzwingen.
               tools: coachTools(routing.werkzeugeNachladen),
-              tool_choice: { type: "none" as const },
+              toolChoice: { type: "none" as const },
               system: coachSystemBlocks(systemSuffix),
               messages: withClosingRequest(currentMessages),
+              onText: (delta) => {
+                fullReply += delta;
+                controller.enqueue(encoder.encode(delta));
+              },
             });
-            closingStream.on("text", (delta) => {
-              fullReply += delta;
-              controller.enqueue(encoder.encode(delta));
-            });
-            const closingFinal = await closingStream.finalMessage();
             merkeVerbrauch(turnLog, closingFinal.usage);
-            await protokolliereNutzung({ userId: user.sub, model: routing.model, label: "chat", usage: closingFinal.usage, cacheTtl: "1h" });
+            await protokolliereNutzung({ userId: user.sub, model: closingFinal.model, label: "chat", usage: closingFinal.usage, provider: closingFinal.provider, durationMs: closingFinal.dauerMs, ...(closingFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
           } catch (err) {
             console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
             turnLog.error = `Abschluss: ${err instanceof Error ? err.message : String(err)}`;
