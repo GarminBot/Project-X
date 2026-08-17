@@ -24,6 +24,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { anbieterVon, modellLabel } from "./modelle";
 import { protokolliereNutzung } from "../usage";
+import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
 import type { SystemBlock } from "./aufruf";
 
 /** Ein Teil der Nutzernachricht. */
@@ -41,6 +42,12 @@ export type StrukturAnfrage = {
   userId?: string;
   /** Label in api_usage ("meal", "plan", "ernaehrung", …). */
   label: string;
+  /**
+   * false = Nebenaufruf: erzeugt NICHT die Antwort an den Athleten und darf
+   * bei ueberschrittenem Call-Budget abgebrochen werden. Vorgabe true, damit
+   * ein neuer Aufrufer nie versehentlich abgeschnitten wird.
+   */
+  notwendig?: boolean;
   model: string;
   maxTokens: number;
   /**
@@ -111,9 +118,11 @@ function nachAnthropic(teile: InhaltsTeil[]): Anthropic.ContentBlockParam[] {
  */
 export async function strukturierterAufruf(a: StrukturAnfrage): Promise<StrukturAntwort> {
   pruefeAnthropic(a.model, a.label);
+  if (!budgetPruefen(a.label, a.notwendig !== false)) {
+    throw new BudgetUeberschritten(a.label, 0, 0);
+  }
   const t0 = Date.now();
   const client = new Anthropic();
-
   const params: Anthropic.MessageCreateParamsNonStreaming = {
     model: a.model,
     max_tokens: a.maxTokens,
@@ -124,12 +133,19 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
   };
 
   let antwort: Anthropic.Message;
-  if (a.stream) {
-    const stream = client.messages.stream(params, a.signal ? { signal: a.signal } : undefined);
-    if (a.onText) stream.on("text", (stueck) => a.onText!(stueck));
-    antwort = await stream.finalMessage();
-  } else {
-    antwort = await client.messages.create(params, a.signal ? { signal: a.signal } : undefined);
+  try {
+    if (a.stream) {
+      const stream = client.messages.stream(params, a.signal ? { signal: a.signal } : undefined);
+      if (a.onText) stream.on("text", (stueck) => a.onText!(stueck));
+      antwort = await stream.finalMessage();
+    } else {
+      antwort = await client.messages.create(params, a.signal ? { signal: a.signal } : undefined);
+    }
+  } catch (err) {
+    // Ohne diese Zeile verschwindet ein gescheiterter Aufruf spurlos aus dem
+    // Log, obwohl er gegen das Budget gezaehlt hat.
+    spurFehler(a.label, a.model, err);
+    throw err;
   }
 
   const text = (antwort.content ?? [])
@@ -149,5 +165,15 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
     });
   }
 
+  spurLoggen({
+    label: a.label,
+    model: a.model,
+    provider: "anthropic",
+    dauerMs: Date.now() - t0,
+    stopReason: antwort.stop_reason,
+    input: antwort.usage.input_tokens,
+    cacheRead: antwort.usage.cache_read_input_tokens ?? undefined,
+    output: antwort.usage.output_tokens,
+  });
   return { text, stopReason: antwort.stop_reason ?? null, usage: antwort.usage, model: a.model, dauerMs: Date.now() - t0 };
 }

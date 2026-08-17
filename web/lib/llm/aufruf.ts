@@ -25,6 +25,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
 import { leseVerbrauch, type Verbrauch } from "../pricing";
 import { protokolliereNutzung } from "../usage";
+import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
 
 /**
  * Auf welche OpenRouter-Anbieter gepinnt wird.
@@ -78,6 +79,12 @@ export type ModellAufruf = {
   userId: string;
   /** Label in api_usage ("verdichtung", "alert", "morning", …). */
   label: string;
+  /**
+   * false = Nebenaufruf: erzeugt NICHT die Antwort an den Athleten und darf
+   * bei ueberschrittenem Call-Budget abgebrochen werden. Vorgabe true, damit
+   * ein neuer Aufrufer nie versehentlich abgeschnitten wird.
+   */
+  notwendig?: boolean;
   model: string;
   /**
    * Entweder ein einfacher Text oder Anthropics Block-Form.
@@ -261,6 +268,11 @@ async function ueberAnthropic(a: ModellAufruf, model: string): Promise<RohAntwor
  * Fehlers; dass es teurer war, steht in api_usage.
  */
 export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
+  // Zaehlt VOR dem Absenden: eine fehlgeschlagene Anfrage kostet Zeit und
+  // taucht beim Anbieter auf, sie gehoert also mitgezaehlt.
+  if (!budgetPruefen(a.label, a.notwendig !== false)) {
+    throw new BudgetUeberschritten(a.label, 0, 0);
+  }
   let r: RohAntwort | null = null;
   let rueckfall = false;
 
@@ -274,7 +286,14 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
   }
   // Beim Rueckfall MUSS das Modell getauscht werden: a.model ist dann eine
   // OpenRouter-ID, die Anthropic nicht kennt.
-  if (!r) r = await ueberAnthropic(a, rueckfall ? HAIKU : a.model);
+  if (!r) {
+    try {
+      r = await ueberAnthropic(a, rueckfall ? HAIKU : a.model);
+    } catch (err) {
+      spurFehler(a.label, rueckfall ? `${a.model} -> ${HAIKU}` : a.model, err);
+      throw err;
+    }
+  }
 
   // Wirft nie — Buchfuehrung darf die Antwort nicht kippen.
   await protokolliereNutzung({
@@ -286,6 +305,14 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
     durationMs: r.dauerMs,
     // Der Breakpoint steht auf dem System-Block mit ttl "1h".
     ...(a.cache ? { cacheTtl: "1h" as const } : {}),
+  });
+  spurLoggen({
+    label: a.label,
+    model: r.model,
+    provider: r.provider,
+    dauerMs: r.dauerMs,
+    stopReason: r.stopReason,
+    rueckfallVon: rueckfall ? a.model : undefined,
   });
 
   return {

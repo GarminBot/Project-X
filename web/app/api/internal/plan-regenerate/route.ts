@@ -32,11 +32,25 @@
 import { schreibePlanInKalender } from "@/lib/calendar/write";
 import { revalidatePath } from "next/cache";
 import { regeneratePlanFromFullContext, syncPlanToWatch } from "@/lib/plan";
+import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
+  // Eigene Spur: die Neuplanung laeuft als eigene Invocation, angestossen aus
+  // einer Chat-Nachricht oder einem Cron — sie darf weder deren Budget
+  // aufbrauchen noch deren Kennung erben.
+  return mitSpur({ quelle: "intern" }, async () => {
+    try {
+      return await planNeuErstellen(req);
+    } finally {
+      spurAbschluss();
+    }
+  });
+}
+
+async function planNeuErstellen(req: Request) {
   // Ab hier laeuft Vercels Uhr. Das Budget wird bis zum Modellaufruf
   // durchgereicht, damit dessen Frist sich nach der TATSAECHLICH verbleibenden
   // Zeit richtet — vorher stand sie fest auf 38 Sekunden, unabhaengig davon,

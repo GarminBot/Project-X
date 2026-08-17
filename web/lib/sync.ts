@@ -58,6 +58,7 @@ import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWho
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { dispatchCoachTool, withClosingRequest } from "./coachTools";
 import { chatAufruf } from "./llm/chatAufruf";
+import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
@@ -762,7 +763,19 @@ const POSTWORKOUT_RUHE_AB_STUNDE = 22;
 const POSTWORKOUT_MAX_PRO_LAUF = 2;
 const POSTWORKOUT_RUHE_BIS_STUNDE = 6;
 
+// Eigene Spur: laeuft aus Cron, Webhook oder einem after() heraus und darf
+// nicht das Budget einer Chat-Nachricht aufbrauchen, zu der er nicht gehoert.
 export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
+  return mitSpur({ quelle: "hintergrund", userId }, async () => {
+    try {
+      return await postWorkoutRueckmeldung(userId);
+    } finally {
+      spurAbschluss();
+    }
+  });
+}
+
+async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   if (!process.env.ANTHROPIC_API_KEY) return;
 
   const { currentTimeIn } = await import("./time");

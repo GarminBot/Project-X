@@ -14,6 +14,7 @@
 //     Prozessspeicher.
 //  3. Decision Engine — entscheidet, ob es überhaupt etwas zu sagen gibt.
 
+import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { sendMorningBriefing } from "./briefing";
@@ -131,6 +132,19 @@ export type ProactiveOutcome = {
  * Wirft nie — ein Fehler hier darf keinen Seitenaufruf kaputt machen.
  */
 export async function runDueProactiveWork(userId: string): Promise<ProactiveOutcome> {
+  // Eigene Spur mit eigenem Budget: dieser Lauf kann ueber after() in
+  // derselben Invocation wie eine Chat-Nachricht starten und wuerde sonst
+  // deren Budget aufbrauchen, obwohl er gar nicht zu ihr gehoert.
+  return mitSpur({ quelle: "hintergrund", userId }, async () => {
+    try {
+      return await proaktiveArbeit(userId);
+    } finally {
+      spurAbschluss();
+    }
+  });
+}
+
+async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // Fertige Plan-Batches abholen und anwenden. Braucht keinen eigenen
   // Zeitplan: dieser Lauf feuert ohnehin alle paar Minuten, und ein Athlet
   // ohne laufenden Batch kostet hier nur eine Profilabfrage.

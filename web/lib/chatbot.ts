@@ -16,6 +16,7 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
 import { protokolliereNutzung } from "./usage";
 import { chatAufruf } from "./llm/chatAufruf";
+import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
@@ -102,6 +103,19 @@ async function beantworteOhneModell(userId: string, userText: string): Promise<s
 // Telegram jedes Foto pauschal als Essensfoto, weshalb ein fotografierter
 // Trainingsplan mit "das ist dein erstes Essensfoto" beantwortet wurde.
 export async function askCoach(userId: string, userText: string, images: CoachImage[] = []): Promise<string> {
+  // EINE Spur pro eingehender Nachricht. Alles, was daraus an Modell-Aufrufen
+  // entsteht — Werkzeug-Runden, Rueckfall, Abschluss-Aufruf — traegt dieselbe
+  // Kennung im Log und zaehlt gegen dasselbe Budget.
+  return mitSpur({ quelle: "messenger", userId }, async () => {
+    try {
+      return await beantworteNachricht(userId, userText, images);
+    } finally {
+      spurAbschluss();
+    }
+  });
+}
+
+async function beantworteNachricht(userId: string, userText: string, images: CoachImage[]): Promise<string> {
   // ── DECISION ENGINE für eingehende Nachrichten ───────────────────────────
   // „ok", ein Daumen-hoch, /plan, /status — und vor allem die Zahl, mit der
   // der Athlet die Rückfrage nach dem Empfinden beantwortet: dafür braucht es

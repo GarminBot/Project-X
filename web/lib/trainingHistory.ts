@@ -35,6 +35,11 @@ export async function extractTrainingHistoryFromPdf(
     const response = await strukturierterAufruf({
       userId,
       label: "pdf-auswertung",
+      // Nebenaufruf: erzeugt einen Gedaechtnis-Eintrag, nicht die Antwort an
+      // den Athleten. Bei ausgeschoepftem Call-Budget wird er abgebrochen —
+      // der Athlet bekommt dann trotzdem seine Antwort, nur ohne dass das
+      // Dokument im selben Zug ausgewertet wurde.
+      notwendig: false,
       model: SONNET,
       // 16000 statt 8192: der Prompt fordert ausdruecklich Vollstaendigkeit
       // statt Zusammenfassung (auf Nutzerwunsch, kein Zeichenlimit), und auf

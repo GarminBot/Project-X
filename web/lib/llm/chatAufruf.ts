@@ -25,10 +25,19 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
+import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
 import { OPENROUTER_ANBIETER, OPENROUTER_FRIST_MS, type SystemBlock } from "./aufruf";
 
 export type ChatAnfrage = {
   model: string;
+  /** Etikett fuer Log und Abrechnung. */
+  label?: string;
+  /**
+   * false = Nebenaufruf: erzeugt NICHT die Antwort an den Athleten und darf
+   * bei ueberschrittenem Call-Budget abgebrochen werden. Vorgabe true, damit
+   * ein neuer Aufrufer nie versehentlich abgeschnitten wird.
+   */
+  notwendig?: boolean;
   maxTokens: number;
   thinking?: Anthropic.MessageCreateParams["thinking"];
   system: string | SystemBlock[];
@@ -393,16 +402,42 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
  * abrechnen, nicht mit dem urspruenglich gewaehlten.
  */
 export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
-  if (!istOpenRouter(a.model)) return ueberAnthropic(a, a.model, false);
+  const label = a.label ?? "chat";
+  // EIN Zaehlschritt pro chatAufruf — der Rueckfall unten ist derselbe
+  // logische Aufruf mit einem anderen Anbieter, kein zweiter. Wuerde er
+  // doppelt zaehlen, saehe eine Provider-Stoerung wie eine
+  // Budget-Ueberschreitung aus, obwohl der Athlet genau eine Antwort bekommt.
+  if (!budgetPruefen(label, a.notwendig !== false)) {
+    throw new BudgetUeberschritten(label, 0, 0);
+  }
+  const fertig = (r: ChatAntwort): ChatAntwort => {
+    spurLoggen({
+      label,
+      model: r.model,
+      provider: r.provider,
+      dauerMs: r.dauerMs,
+      stopReason: r.stop_reason,
+      rueckfallVon: r.rueckfall ? a.model : undefined,
+    });
+    return r;
+  };
+  if (!istOpenRouter(a.model)) return fertig(await ueberAnthropic(a, a.model, false));
   try {
-    return await ueberOpenRouter(a);
+    return fertig(await ueberOpenRouter(a));
   } catch (err) {
     console.warn(`Chat ueber OpenRouter (${a.model}) fehlgeschlagen, falle auf Claude zurueck:`, err);
     // Beim Rueckfall MUSS das Modell getauscht werden: a.model ist eine
     // OpenRouter-ID, die Anthropic nicht kennt. Und `thinking` faellt weg —
     // das Routing hatte es fuer das fremde Modell auf "disabled" gesetzt, was
     // fuer Haiku zwar gueltig ist, aber ohne Denken schlechter greift.
-    return ueberAnthropic({ ...a, thinking: undefined }, HAIKU, true);
+    try {
+      return fertig(await ueberAnthropic({ ...a, thinking: undefined }, HAIKU, true));
+    } catch (err2) {
+      // Beide Anbieter weg. Die Zeile MUSS stehen, sonst verschwindet ein
+      // bezahlter/versuchter Aufruf spurlos aus der Zaehlung.
+      spurFehler(label, `${a.model} -> ${HAIKU}`, err2);
+      throw err2;
+    }
   }
 }
 

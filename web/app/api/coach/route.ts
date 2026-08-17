@@ -9,6 +9,7 @@ import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engin
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
 import { protokolliereNutzung } from "@/lib/usage";
 import { chatAufruf, textAus } from "@/lib/llm/chatAufruf";
+import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
@@ -49,6 +50,18 @@ const MAX_ATTACHMENTS = 3;
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 
 export async function POST(req: Request) {
+  // EINE Spur pro eingehender Nachricht — siehe lib/llm/kontext.ts. Alles,
+  // was daraus an Modell-Aufrufen entsteht, traegt dieselbe Kennung und
+  // zaehlt gegen dasselbe Budget.
+  // KEIN finally mit spurAbschluss hier: die Antwort ist ein Stream, das
+  // finally feuert also schon beim Zurueckgeben der Response — also VOR dem
+  // eigentlichen Modell-Aufruf. Die Abschlusszeile steht deshalb am Ende des
+  // Streams (siehe controller.close() weiter unten). Der Kontext selbst lebt
+  // dank AsyncLocalStorage bis dorthin weiter.
+  return mitSpur({ quelle: "web" }, () => beantworteAnfrage(req));
+}
+
+async function beantworteAnfrage(req: Request) {
   const user = await requireUser();
   // Der Client schickt nur noch die NEUE Nachricht (components/CoachChat.tsx);
   // den Verlauf holt sich der Server weiter unten aus der Datenbank. Die Suche
@@ -604,6 +617,7 @@ ${ernaehrungOut.text}</jetzt>` },
         await addCoachMessage(user.sub, "assistant", fullReply);
         turnLog.replyChars = fullReply.length;
         await recordCoachTurn(user.sub, turnLog);
+        spurAbschluss();
         controller.close();
       } catch (err) {
         const text = "\n\n(Fehler beim Coach-Aufruf: " + (err instanceof Error ? err.message : "unbekannt") + ")";
@@ -619,6 +633,7 @@ ${ernaehrungOut.text}</jetzt>` },
           console.error("Coach-Antwort konnte nach Fehler nicht gespeichert werden:", saveErr);
         }
         await recordCoachTurn(user.sub, turnLog);
+        spurAbschluss();
         controller.close();
       }
     },
