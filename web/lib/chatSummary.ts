@@ -110,10 +110,26 @@ export function schneideVerlauf(verlauf: VerlaufsEintrag[]): Verlaufsfenster {
 
 const VERDICHTUNGS_PROMPT =
   "Du verdichtest den bisherigen Verlauf eines Trainingscoach-Gesprächs zu einer Kurzfassung " +
-  "für den Coach selbst. Behalte NUR, was für spätere Antworten wichtig bleibt: offene Zusagen, " +
-  "vereinbarte Änderungen am Training, genannte Beschwerden oder Einschränkungen, Vorlieben, " +
+  "für den Coach selbst. Behalte NUR, was für spätere Antworten wichtig bleibt: genannte " +
+  "Beschwerden oder Einschränkungen, Vorlieben und Abneigungen, wiederkehrende Umstände, " +
   "und woran der Athlet gerade arbeitet. Lass Small Talk, Bestätigungen und alles weg, was " +
-  "erledigt ist. Schreibe in Stichpunkten, höchstens 8 Zeilen, kein Vorwort.";
+  "erledigt ist. Schreibe in Stichpunkten, höchstens 8 Zeilen, kein Vorwort.\n\n" +
+  // ── KEINE PLAN-INHALTE IN DIE KURZFASSUNG ────────────────────────────────
+  //
+  // Hier stand vorher ausdruecklich "vereinbarte Aenderungen am Training"
+  // behalten. Das war der Fehler: die Kurzfassung wird EINMAL geschrieben und
+  // danach nur noch fortgeschrieben — sie traegt kein Datum, verfaellt nie,
+  // und sie ueberlebt jede spaetere Planaenderung. Ein Satz wie "Di/Do Easy
+  // Run morgens plus Kraft abends vereinbart" steht dann noch Wochen im
+  // Kontext, waehrend im Plan laengst etwas anderes steht. Genau so entsteht
+  // "der Bot sagt Sachen, die schon laenger nicht mehr im Plan stehen".
+  //
+  // Der Plan selbst steht ohnehin vollstaendig und aktuell im Kontext. Die
+  // Kurzfassung muss ihn nicht wiederholen — sie darf es nicht.
+  "WICHTIG: Schreibe KEINE konkreten Trainingsinhalte, Wochentage, Einheiten oder Planänderungen " +
+  "hinein. Der aktuelle Trainingsplan steht dem Coach ohnehin vollständig zur Verfügung; eine " +
+  "hier festgehaltene Planaussage veraltet und widerspricht ihm später. Halte nur fest, was der " +
+  "Plan nicht zeigt: wie es dem Athleten geht, was er mag oder meidet, was ihn gerade beschäftigt.";
 
 /**
  * Verdichtet die Vorgeschichte. Gibt null zurueck, wenn es nichts zu
@@ -171,7 +187,19 @@ export async function verdichte(
  * erfundene assistant-Zeile wuerde die Rollen-Abwechslung stoeren, die
  * lib/conversation.ts gerade erst geradezieht.
  */
-export function renderZusammenfassung(zusammenfassung: string | null): string {
+export function renderZusammenfassung(zusammenfassung: string | null, stand?: Date | null): string {
   if (!zusammenfassung) return "";
-  return `## Früher im Gespräch (verdichtet)\n${zusammenfassung}\n`;
+  // ── DAS DATUM GEHOERT DAZU ───────────────────────────────────────────────
+  //
+  // Ohne Datum liest sich die Kurzfassung wie eine Aussage ueber HEUTE. Sie
+  // ist aber ein Rueckblick, teils Wochen alt, und sie wird nur fortgeschrieben
+  // statt neu bewertet. Dieselbe Regel gilt seit Session 45 schon fuer die
+  // Gedaechtnis-Eintraege; die Kurzfassung war die letzte undatierte Quelle im
+  // Kontext.
+  const datum = stand ? ` — Stand ${stand.toISOString().slice(0, 10)}` : "";
+  return (
+    `## Früher im Gespräch (verdichtet${datum})\n` +
+    `Rückblick, nicht der aktuelle Stand. Für alles zum Training gilt der Trainingsplan-Block, nicht diese Zeilen.\n` +
+    `${zusammenfassung}\n`
+  );
 }

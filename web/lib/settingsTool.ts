@@ -46,11 +46,23 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       wettkampfKalender: {
         type: "object",
         description:
-          "Einen verbundenen Kalender als Wettkampfquelle ein-/ausschalten. Dann gilt JEDER Termin darin als Wettkampf " +
-          "(fuer Vereins- oder Rennkalender-Abos, deren Titel keine Stichwortsuche erkennt). Ohne 'name' kommt die Liste zurueck.",
+          "Einstellungen eines verbundenen Kalenders. Ohne 'name' kommt die Liste aller Kalender mit ihrem Zustand zurueck. " +
+          "lesen=true schaltet den Kalender ueberhaupt erst frei (ohne das siehst du KEINE Termine daraus). " +
+          "titel=true zeigt dir zusaetzlich, WAS der Termin ist statt nur 'belegt'. " +
+          "aktiv=true macht jeden Termin darin zu einem Wettkampf (fuer Vereins- oder Rennkalender-Abos).",
         properties: {
           name: { type: "string", description: "Teil des Kalendernamens." },
-          aktiv: { type: "boolean" },
+          // ── DIE ZWEI SCHALTER, DIE ALLES ENTSCHEIDEN ──────────────────────
+          //
+          // Sie waren ausschliesslich ueber das Formular auf /verbindungen
+          // erreichbar. Beide stehen standardmaessig auf AUS — ein Athlet, der
+          // seinen Kalender verbindet und dann fragt "warum siehst du meine
+          // Termine nicht?", konnte im Chat nichts dagegen tun, und der Coach
+          // konnte ihm nur sagen, er solle eine Seite aufsuchen. Genau so
+          // entsteht das Gefuehl, dem Bot fehlten Funktionen.
+          lesen: { type: "boolean", description: "Darf der Coach die Termine dieses Kalenders ueberhaupt sehen?" },
+          titel: { type: "boolean", description: "Auch Titel und Ort mitschicken statt nur 'belegt'." },
+          aktiv: { type: "boolean", description: "Jeder Termin darin ist ein Wettkampf." },
           prioritaet: { type: "string", enum: ["A", "B", "C"], description: "Vorgabe fuer alle Termine dieses Kalenders." },
         },
         additionalProperties: false,
@@ -144,7 +156,7 @@ export type SettingsToolInput = {
   garminAutoPush?: boolean;
   indexFingerCm?: number;
   sourcePriority?: string[];
-  wettkampfKalender?: { name?: string; aktiv?: boolean; prioritaet?: string };
+  wettkampfKalender?: { name?: string; lesen?: boolean; titel?: boolean; aktiv?: boolean; prioritaet?: string };
   reasoning?: string;
 };
 
@@ -181,14 +193,31 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     } else {
       const k = treffer[0];
       const r = await setCalendarAccess(userId, k.id, {
+        ...(w.lesen != null ? { readEnabled: w.lesen } : {}),
+        ...(w.titel != null ? { includeTitles: w.titel } : {}),
         ...(w.aktiv != null ? { raceSource: w.aktiv } : {}),
         ...(w.prioritaet ? { racePriority: w.prioritaet } : {}),
       });
-      changed.push(
-        r.ok
-          ? `"${k.name}" ${w.aktiv === false ? "ist kein Wettkampfkalender mehr (bereits übernommene Wettkämpfe bleiben)" : `ist Wettkampfkalender${w.prioritaet ? `, Standard-Priorität ${w.prioritaet}` : ""} — die Termine werden beim nächsten Abruf übernommen`}.`
-          : r.error,
-      );
+      if (!r.ok) {
+        changed.push(r.error);
+      } else {
+        // Jede gesetzte Einstellung einzeln bestaetigen — der Athlet soll
+        // sehen, was tatsaechlich umgelegt wurde, nicht eine Sammelmeldung.
+        const teile: string[] = [];
+        if (w.lesen === true) teile.push("Termine werden jetzt gelesen");
+        if (w.lesen === false) teile.push("gesperrt, die gespeicherten Termine sind gelöscht");
+        if (w.titel === true) teile.push("Titel und Ort kommen mit");
+        if (w.titel === false) teile.push("nur noch 'belegt', ohne Titel");
+        if (w.aktiv === true)
+          teile.push(`ist Wettkampfkalender${w.prioritaet ? `, Standard-Priorität ${w.prioritaet}` : ""} — die Termine werden beim nächsten Abruf übernommen`);
+        if (w.aktiv === false) teile.push("ist kein Wettkampfkalender mehr (bereits übernommene Wettkämpfe bleiben)");
+        if (w.aktiv == null && w.prioritaet) teile.push(`Standard-Priorität ${w.prioritaet}`);
+        changed.push(
+          teile.length > 0
+            ? `"${k.name}": ${teile.join("; ")}.`
+            : `"${k.name}": ${k.readEnabled ? "wird gelesen" : "gesperrt"}${k.readEnabled && !k.includeTitles ? ", ohne Titel" : ""}${k.raceSource ? `, Wettkampfkalender (Prio ${k.racePriority})` : ""}.`,
+        );
+      }
     }
   }
   // Sport/Level/Saisonziel/Wochenziel/Rahmenbedingungen/Vorlieben wirken

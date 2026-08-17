@@ -343,7 +343,11 @@ export default async function PlanPage({
       {roughPlan.length > 0 && (
         <section>
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Tage 8–14</h2>
+            {/* Nicht mehr fest "Tage 8–14": der Bereich reicht jetzt bis zum
+                letzten geplanten Tag. Eine Vereinbarung wie "Social Ride jede
+                Woche bis Mitte September" lag vorher in der Datenbank, ohne dass
+                sie irgendwo auftauchte. */}
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Ab Tag 8</h2>
             <span className="rounded-full bg-zinc-500/10 px-2 py-0.5 text-[11px] font-medium text-zinc-500">
               {roughIsCustom ? "grob geplant" : "Standard-Rhythmus"}
             </span>

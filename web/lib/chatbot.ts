@@ -175,6 +175,9 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content, createdAt: m.createdAt })),
   );
   let zusammenfassung = profile.chatSummary ?? null;
+  // Stand der Kurzfassung — sie geht MIT Datum in den Kontext, damit das Modell
+  // sie als Rueckblick liest statt als Aussage ueber heute.
+  let zusammenfassungStand = profile.chatSummaryAt ?? null;
   // Am GESTUFTEN Schnitt festgemacht, nicht am token-basierten: der wandert
   // bei praktisch jeder Nachricht ein Stueck weiter, und daran haengend lief
   // die Verdichtung am 11.08. dreizehnmal bei vierzehn Athleten-Nachrichten.
@@ -189,6 +192,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
     const neu = await verdichte(userId, verlauf.davor, zusammenfassung);
     if (neu) {
       zusammenfassung = neu;
+      zusammenfassungStand = new Date();
       await updateAthleteProfile(userId, {
         chatSummary: neu,
         // Denselben Massstab merken, an dem oben geprueft wird — sonst
@@ -292,7 +296,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
         { type: "text" as const, text: `<jetzt>
 ${jetztBlock(profile, weather, { memory, frage: userText, engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities)}
 ${ernaehrungOut.text}
-${renderZusammenfassung(zusammenfassung)}</jetzt>` },
+${renderZusammenfassung(zusammenfassung, zusammenfassungStand)}</jetzt>` },
         ...images.map((img) => ({
           type: "image" as const,
           source: { type: "base64" as const, media_type: img.mediaType, data: img.data },

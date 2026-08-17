@@ -174,6 +174,9 @@ export async function POST(req: Request) {
     rawHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content, createdAt: m.createdAt })),
   );
   let zusammenfassung = profile.chatSummary ?? null;
+  // Stand der Kurzfassung — sie geht MIT Datum in den Kontext, damit das Modell
+  // sie als Rueckblick liest statt als Aussage ueber heute.
+  let zusammenfassungStand = profile.chatSummaryAt ?? null;
   const brauchtNeueZusammenfassung =
     verlauf.davor.length > 0 &&
     (!profile.chatSummaryUpto || (verlauf.stufenSchnitt && verlauf.stufenSchnitt > profile.chatSummaryUpto));
@@ -181,6 +184,7 @@ export async function POST(req: Request) {
     const neu = await verdichte(user.sub, verlauf.davor, zusammenfassung);
     if (neu) {
       zusammenfassung = neu;
+      zusammenfassungStand = new Date();
       await updateAthleteProfile(user.sub, {
         chatSummary: neu,
         chatSummaryUpto: verlauf.stufenSchnitt ?? verlauf.schnittAb,
@@ -312,7 +316,7 @@ export async function POST(req: Request) {
             { type: "text" as const, text: `<jetzt>
 ${jetztBlock(profile, weather, { memory, frage: lastUserMessage?.content ?? "", engineSettings: cfgEngines }, garmin, kalenderKontext, profile.raceCandidates, races, activities)}
 ${ernaehrungOut.text}
-${renderZusammenfassung(zusammenfassung)}</jetzt>` },
+${renderZusammenfassung(zusammenfassung, zusammenfassungStand)}</jetzt>` },
             ...imageAttachments.map((a) => ({
               type: "image" as const,
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },

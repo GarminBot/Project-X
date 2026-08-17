@@ -3146,6 +3146,15 @@ export async function resetCoachKnowledge(userId: string) {
       coachBrain: null,
       coachBrainUpdatedAt: null,
       coachBrainSourceHash: null,
+      // Die verdichtete Vorgeschichte (lib/chatSummary.ts) ist ebenfalls
+      // abgeleitetes Wissen — und sie ueberlebte diesen Reset. Der Chatverlauf
+      // wurde geloescht, seine Zusammenfassung blieb: der Coach kannte danach
+      // weiterhin Gespraeche, die es nicht mehr gibt, und konnte sie auch nie
+      // wieder loswerden (neu verdichtet wird nur, wenn Wortwechsel aus dem
+      // Fenster fallen — bei leerem Verlauf passiert das nie).
+      chatSummary: null,
+      chatSummaryUpto: null,
+      chatSummaryAt: null,
     })
     .where(eq(athleteProfiles.userId, userId));
 }

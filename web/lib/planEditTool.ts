@@ -463,7 +463,60 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   revalidatePath("/");
   revalidatePath("/plan");
 
-  return `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`;
+  // ── DER NEUE STAND GEHÖRT INS ERGEBNIS ───────────────────────────────────
+  //
+  // Der Athletenkontext wird EINMAL vor dem Modellaufruf gebaut und danach nie
+  // wieder — auch nicht, nachdem dieses Werkzeug den Plan geändert hat. Der
+  // "## Trainingsplan"-Block im Prompt zeigt in der Abschluss-Runde also noch
+  // den Stand VOR der Änderung, und er trägt die Überschrift "der einzige
+  // gültige". Ohne Gegengewicht antwortet das Modell aus dem veralteten Block
+  // und nennt Einheiten, die es gerade selbst verschoben hat.
+  //
+  // Den ganzen Kontext neu zu bauen wäre der teure Weg (zusätzliche Abfragen,
+  // und der gecachte Prefix wäre hin). Es genügt, den geänderten Ausschnitt
+  // mitzugeben: er steht im Prompt NACH dem alten Block und ist damit die
+  // jüngere, spezifischere Quelle.
+  const neuerStand = await planAusschnitt(userId, operations);
+  return (
+    `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}` +
+    (neuerStand ? `\n\nSTAND JETZT (gilt, nicht der Trainingsplan-Block weiter oben):\n${neuerStand}` : "")
+  );
+}
+
+/**
+ * Wie die berührten Tage nach der Änderung aussehen — frisch aus der Datenbank.
+ *
+ * Nur die betroffenen Tage, nicht der ganze Plan: das Modell soll sehen, was
+ * sein Aufruf bewirkt hat, und der Rest steht unverändert im Kontext.
+ */
+async function planAusschnitt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [...new Set(operations.map((o) => o.date).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  if (daten.length === 0) return "";
+  try {
+    const zeilen: string[] = [];
+    for (const datum of daten) {
+      // Gezielt pro Tag statt den ganzen Plan: es geht nur um die berührten
+      // Tage, und die Abfrage sortiert die Slots bereits richtig.
+      const amTag = await getPlannedWorkoutsByDate(userId, datum);
+      if (amTag.length === 0) {
+        zeilen.push(`- ${datum}: nichts geplant`);
+        continue;
+      }
+      for (const w of amTag) {
+        const teile = [w.durationMin != null ? `${w.durationMin} Min` : null, w.sessionTyp].filter(Boolean);
+        zeilen.push(
+          `- ${datum} (${w.day})${w.slot && w.slot !== "ganztags" ? ` ${slotLabel(w.slot)}` : ""}: ${w.title}` +
+            `${teile.length ? ` [${teile.join(", ")}]` : ""} — ${w.detail}`,
+        );
+      }
+    }
+    return zeilen.join("\n");
+  } catch (err) {
+    // Ein Fehler hier darf die Änderung nicht entwerten — sie ist längst
+    // geschrieben. Dann eben ohne den Ausschnitt.
+    console.error(`edit_planned_workouts: Ausschnitt für ${userId} nicht ladbar:`, err);
+    return "";
+  }
 }
 
 /**

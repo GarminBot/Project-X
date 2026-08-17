@@ -87,6 +87,22 @@ export function normalisierePlan(
     skelett?: TrainingSkeleton | null;
     /** Zeitzone des Athleten — bestimmt den Wochentag. */
     zeitzone?: string | null;
+    /**
+     * Bis zu welchem Tag Luecken mit Ruhetagen gefuellt werden. Ohne Angabe:
+     * ueber das ganze Fenster (`tage`).
+     *
+     * ── WARUM DAS GETRENNT SEIN MUSS ────────────────────────────────────────
+     * `tage` spannt sich in lib/plan.ts bis zur SPAETESTEN Vereinbarung, damit
+     * auch eine weit entfernte gepinnte Zeile die Struktur-Korrektur bekommt.
+     * Die Ruhetag-Fuellung darf aber NICHT so weit laufen: sagt der Athlet
+     * "Social Ride jede Woche bis Mitte September", entstehen dazwischen
+     * Dutzende Ruhetage, die niemand geplant hat.
+     *
+     * An echten Produktionsdaten belegt: ein Konto hatte 31 Planzeilen bis zum
+     * 16.09., davon 19 Ruhetage — und ab dem 30.08. waren 15 von 18 Tagen
+     * "Ruhetag". Das ist kein Trainingsplan, das ist ein Fuellmuster.
+     */
+    fuelleBisTag?: number;
   },
 ): { workouts: NormalisierbarerTag[]; bericht: NormalisierungsBericht } {
   const bericht: NormalisierungsBericht = {
@@ -104,6 +120,8 @@ export function normalisierePlan(
   // vorn liegen — sie zu loeschen waere Datenverlust, nicht Aufraeumen.
   const bis = shiftIsoDate(opts.von, opts.tage - 1);
   const raus = workouts.filter((w) => w.id != null || (w.date >= opts.von && w.date <= bis));
+  // Ohne Angabe wie bisher: ueber das ganze Fenster fuellen.
+  const fuelleBis = Math.min(opts.fuelleBisTag ?? opts.tage, opts.tage);
 
   // Fixe Termine je Wochentag. Mehrere am selben Tag sind erlaubt (z.B.
   // Vereinstraining plus ein zweiter fester Termin).
@@ -168,7 +186,11 @@ export function normalisierePlan(
     }
 
     // ── Regel 1: gar nichts an diesem Tag? ────────────────────────────────
-    if (amTag.length === 0) {
+    //
+    // Nur innerhalb des Fuell-Fensters. Jenseits davon bleibt der Tag LEER —
+    // eine weit entfernte Vereinbarung soll die Struktur-Korrektur bekommen,
+    // aber keine drei Wochen Ruhetage nach sich ziehen.
+    if (amTag.length === 0 && i < fuelleBis) {
       raus.push({
         date: datum,
         day: tag,

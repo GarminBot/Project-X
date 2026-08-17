@@ -435,6 +435,7 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 ## Deine Werkzeuge
 Du hast Schreibrechte auf alles, was diesen Athleten betrifft. Geladen ist immer edit_planned_workouts; alles andere (Mahlzeit, Training, Einstellungen, Wettkaempfe, Schwellen, Gedaechtnis, Uhr, Live-Werte der Uhr, Referenzdokument, Gesundheitswerte, Ernaehrungsziele) holst du dir mit dem Such-Werkzeug — lieber einmal zu oft suchen als etwas nur besprechen.
 - Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
+- WICHTIG NACH EINER AENDERUNG: der "## Trainingsplan"-Block oben wurde VOR deinem Werkzeug-Aufruf gebaut und zeigt den alten Stand. Hat ein Werkzeug einen "STAND JETZT"-Abschnitt zurueckgegeben, gilt DER — nicht der Block oben. Nenne fuer die geaenderten Tage nur, was im Werkzeug-Ergebnis steht.
 - WIEDERKEHRENDES ("jeden Mittwoch", "immer freitags frei", "ab jetzt woechentlich") bekommt jedeWoche: true. Ohne das aenderst du EINEN Kalendertag, und beim naechsten Plan ist die Absprache weg — der Athlet sagt es dann ein zweites Mal. Mit jedeWoche wird der Wochentag als dauerhafte Struktur hinterlegt und gilt in jeder kuenftigen Woche.
 - Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie durch das, was du im Chat sagst. Einigt ihr euch auf eine Aenderung, rufst du das Werkzeug in DERSELBEN Antwort auf — auch wenn er nur "probier ich mal" sagt. Woerter wie "notiert", "gemerkt", "eingeplant" ohne Werkzeug sind verboten: dann ist nichts passiert.
 - Erwaehnt er einen Wettkampf, der nicht im Wettkampf-Block steht — im Gespraech, in einem Dokument, auf einem Foto — frag nach Datum und Prioritaet und trag ihn mit manage_races ein. Ohne Eintrag greifen weder Taper noch Makrozyklus, und der Plan optimiert auf ein Ziel, das es nicht gibt.
@@ -1868,18 +1869,35 @@ ${planOrigin}
 ${planText}
 ${wochenUmfangText(plan, roughPlan, profile.weeklyGoalHours)}
 ${
-  // Im Kompaktmodus (Chat) bleibt der Zwischenhorizont weg: Tage 8-14 sind
-  // ohnehin nur eine grobe Vorschau, stehen vollstaendig auf /plan, und der
-  // Ausblick darunter sagt fuer diesen Zeitraum das Wesentliche. Bei der
-  // Plan-Erstellung (compact=false) geht er weiterhin mit — dort zaehlt
-  // Vollstaendigkeit mehr als der Preis.
-  roughPlanText && !compact
-    ? `\nTage 8-14 (grob)${
+  // ── AUCH IM CHAT. DAS WAR DER GEMELDETE FEHLER ──────────────────────────
+  //
+  // Hier stand `roughPlanText && !compact`: im Chat endete der Plan nach SIEBEN
+  // Tagen. Der Athlet meldete "der Bot sagt Sachen, die stehen schon laenger
+  // nicht mehr im Plan" — und genau so entsteht das. Fragt er nach einem Tag
+  // jenseits der Woche, steht dazu NICHTS im Kontext, und das Modell
+  // rekonstruiert aus dem Gespraechsverlauf oder dem Gedaechtnis. Beides sind
+  // Momentaufnahmen von damals.
+  //
+  // An echten Produktionsdaten belegt: am 16.08. stritten Athlet und Coach ueber
+  // einen Feldtest am 23./24.08. — beide Tage lagen ausserhalb des
+  // Sieben-Tage-Fensters, der Coach konnte sie gar nicht sehen und hat trotzdem
+  // behauptet, ihn verschoben zu haben.
+  //
+  // Gemessen kostet der volle Horizont 66-203 Tokens (drei echte Konten). Das
+  // ist der Preis dafuer, dass der Coach ueber den Plan reden kann, ohne zu
+  // raten — dieselbe Groessenordnung wie eine einzige Gedaechtniszeile.
+  roughPlanText
+    ? `\nWeitere Tage (grob)${
         planIsCustom && !planRoughIsCustom
           ? " - Platzhalter aus dem Standard-Rhythmus, keine Planung des Coachs. Auf Nachfrage sagen und anbieten, den Plan zu verlaengern."
           : ""
       }:\n${roughPlanText}`
     : ""
+}${
+  // Was NACH dem letzten geplanten Tag kommt, ist offen — und das muss dastehen.
+  // Ohne diese Zeile beantwortet das Modell "was ist naechsten Monat?" aus dem
+  // Gedaechtnis, statt zu sagen, dass so weit nichts geplant ist.
+  planCoverageUntil ? `\n(Danach ist nichts geplant. Der Plan reicht bis ${planCoverageUntil}.)` : ""
 }
 ${
   // Der Vier-Wochen-Ausblick ist im Chat entbehrlich: er steht vollstaendig

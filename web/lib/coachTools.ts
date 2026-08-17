@@ -80,6 +80,63 @@ const TOOL_SEARCH: Anthropic.ToolUnion = {
 } as Anthropic.ToolUnion;
 
 /**
+ * Suchbegriffe je zurückgehaltenem Werkzeug.
+ *
+ * ── WARUM DAS NÖTIG IST ─────────────────────────────────────────────────────
+ * Mit `defer_loading` sieht das Modell die 13 Werkzeuge nicht — es muss sie
+ * über eine REGEX-SUCHE über Name und Beschreibung finden. Die Suche formuliert
+ * es aus dem, was der Athlet geschrieben hat.
+ *
+ * Gemessen an den echten Beschreibungen war das reihenweise unmöglich:
+ *   "Wettkämpfe"  -> 0 Treffer (drin steht nur der Singular "Wettkampf")
+ *   "gedächtnis"  -> 0 Treffer (drin steht "Gedaechtnis", transliteriert)
+ *   "weight"      -> 0 Treffer
+ *   "sleep"       -> 0 Treffer
+ *   "reminder"    -> 0 Treffer
+ * Ein Werkzeug, das die Suche nicht findet, ist für den Athleten dasselbe wie
+ * ein Werkzeug, das es nicht gibt — genau das Gefühl "der Bot hat zu wenig
+ * Funktionen".
+ *
+ * ── WARUM DAS NICHTS KOSTET ────────────────────────────────────────────────
+ * Zurückgehaltene Werkzeuge werden aus dem Prompt-Prefix AUSGESCHLOSSEN. Ihre
+ * Beschreibungen zählen erst dann als Input-Tokens, wenn die Suche sie
+ * tatsächlich expandiert. Die Kürzung dieser Beschreibungen sparte also nichts
+ * und verschlechterte nur die Trefferquote — hier ist Ausführlichkeit gratis.
+ *
+ * Aufgenommen wird jeweils: Umlaut- UND transliterierte Schreibweise, Singular
+ * und Plural, der englische Begriff, plus die Formulierungen, mit denen ein
+ * Athlet sein Anliegen tatsächlich äussert.
+ */
+const SUCHBEGRIFFE: Record<string, string> = {
+  update_training_plan:
+    "Trainingsplan komplett neu erstellen, Plan neu generieren, umplanen, Wochenplan, Trainingsplanung, training plan, replan, regenerate",
+  update_performance_settings:
+    "Schwellenwerte, Schwelle, FTP, LTHR, Laktatschwelle, Schwellenpace, Zonen, Trainingszonen, Watt, Leistung, Leistungsdiagnostik, threshold, power, zones, pace",
+  push_workout_to_watch:
+    "Uhr, Garmin-Uhr, Watch, auf die Uhr laden, pushen, hochladen, Training auf die Uhr, Uhr aufräumen, aufraeumen, Doppel löschen, loeschen, watch, upload, sync to watch",
+  update_athlete_settings:
+    "Einstellungen, Profil, Wohnort, Stadt, Zeitzone, Sportart, Level, Ziel, Saisonziel, Wochenstunden, Wochenbudget, Trainingsalter, Grösse, Groesse, Gewicht angeben, Geburtsjahr, Morgennachricht, Morgengruss, Anweisungen an den Coach, settings, profile, city, timezone, goal",
+  schedule_message:
+    "Erinnerung, erinnere mich, Erinnerungen, erinner, melde dich, sag mir später, spaeter, Nachricht planen, Wecker, Hinweis vorher, reminder, remind me, notification, schedule",
+  get_live_garmin_data:
+    "Garmin, live, aktuell abfragen, gerade eben, Uhr auslesen, Schlafphasen, Tiefschlaf, REM, HRV, Body Battery, Trainingsstatus, VO2max, Race Predictor, Wettkampfprognose, Erholung, Readiness, Stress, Schritte, Intervalle nachschauen, Runden, Splits, Zonen der Einheit, garmin, live data, sleep stages",
+  log_meal:
+    "Mahlzeit, Essen, gegessen, gefrühstückt, gefruehstueckt, Frühstück, Fruehstueck, Mittagessen, Abendessen, Znacht, Zmittag, Snack, Kalorien gegessen, Nährwerte, Naehrwerte, Ernährung erfassen, Ernaehrung, meal, food, ate, calories, nutrition log",
+  consult_framework:
+    "Trainingswissenschaft, Trainingsdokument, Wissenschaftsdokument, Framework, Referenzdokument, Regelwerk, Theorie, warum, Begründung, Begruendung, nachschlagen, Periodisierung, Tapering, RED-S, Übertraining, Uebertraining, science, document, reference",
+  manage_races:
+    "Wettkampf, Wettkämpfe, Wettkaempfe, Rennen, Wettkampfkalender, Saisonkalender, Startnummer, Marathon, Halbmarathon, Lauf am, Termin eintragen, Trainingslager, Lager, Höhentraining, Hoehentraining, race, races, competition, event, training camp",
+  log_training:
+    "Training nachtragen, Einheit erfassen, Aktivität, Aktivitaet, gestern trainiert, Fussball gespielt, war laufen, RPE, Anstrengung, Empfinden, Belastungsempfinden, wie es sich anfühlte, anfuehlte, Training löschen, loeschen, workout, activity, session, effort, perceived exertion",
+  manage_memory:
+    "Gedächtnis, Gedaechtnis, merken, merk dir, merke, gemerkt, vergessen, vergiss, erinnern an Fakten, notieren, Notiz, Vorliebe, Abneigung, Unverträglichkeit, Unvertraeglichkeit, memory, remember, forget, note, preference",
+  log_health_metric:
+    "Schlaf, geschlafen, Schlafdauer, Ruhepuls, RHR, HRV, Herzfrequenzvariabilität, Herzfrequenzvariabilitaet, Gewicht, Körpergewicht, Koerpergewicht, kg, gewogen, Stress, Stresslevel, Gesundheitswert nachtragen, sleep, resting heart rate, weight, stress",
+  manage_nutrition_targets:
+    "Ernährungsziel, Ernaehrungsziel, Ernährungsziele, Kalorienbedarf, Kalorienziel, Kalorien, kcal, Makros, Kohlenhydrate, Protein, Eiweiss, Fett, Tagesbedarf, wie viel soll ich essen, nutrition targets, calories, macros, daily needs",
+};
+
+/**
  * Die Werkzeugliste für einen Chat-Aufruf.
  * `nachladen: false` schickt alles mit (Verhalten wie vorher).
  */
@@ -87,9 +144,18 @@ export function coachTools(nachladen = true): Anthropic.ToolUnion[] {
   if (!nachladen) return ALLE_WERKZEUGE;
   return [
     TOOL_SEARCH,
-    ...ALLE_WERKZEUGE.map((t) =>
-      IMMER_GELADEN.has(t.name) ? t : ({ ...t, defer_loading: true } as Anthropic.ToolUnion),
-    ),
+    ...ALLE_WERKZEUGE.map((t) => {
+      if (IMMER_GELADEN.has(t.name)) return t;
+      const begriffe = SUCHBEGRIFFE[t.name];
+      return {
+        ...t,
+        // Die Suchbegriffe hinten an die Beschreibung, damit die eigentliche
+        // Anleitung vorn steht: expandiert die Suche das Werkzeug, liest das
+        // Modell zuerst, WAS es tut, und erst danach die Stichwortliste.
+        description: begriffe ? `${t.description ?? ""}\nSuchbegriffe: ${begriffe}` : t.description,
+        defer_loading: true,
+      } as Anthropic.ToolUnion;
+    }),
   ];
 }
 

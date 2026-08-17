@@ -624,7 +624,18 @@ export async function getExtendedPlan(
   const precise = await getActivePlan(userId, profile, custom);
 
   const roughStart = shiftDateStr(today, 7);
-  const roughEnd = shiftDateStr(today, 13);
+  // ── BIS ZUM ENDE DES PLANS, NICHT BIS TAG 13 ─────────────────────────────
+  //
+  // Vorher war hier hart shiftDateStr(today, 13). Alles danach existierte nur
+  // in der Datenbank: weder /plan noch der Coach sahen es. An echten
+  // Produktionsdaten belegt — ein Konto hatte Vereinbarungen bis zum 16.09.
+  // ("Social Ride jede Woche bis Mitte September", vom Athleten ausdruecklich
+  // so gewollt und gepinnt), sichtbar waren davon drei von sieben.
+  //
+  // Die Untergrenze bleibt Tag 13, damit der Formel-Rueckfall darunter
+  // unveraendert eine volle zweite Woche erzeugt.
+  const letzterEintrag = custom.reduce((m, w) => (w.date > m ? w.date : m), shiftDateStr(today, 13));
+  const roughEnd = letzterEintrag;
   const roughCustom = custom.filter((w) => w.date >= roughStart && w.date <= roughEnd);
   const roughIsCustom = roughCustom.length > 0;
 
@@ -1124,6 +1135,11 @@ export async function wendePlanAn(
     von: today,
     tage,
     skelett: normProfil?.trainingSkeleton,
+    // Ruhetage NUR im eigentlichen Planungszeitraum. `tage` reicht bis zur
+    // spaetesten Vereinbarung, damit auch die noch strukturell geprueft wird —
+    // aber die Tage dazwischen sind ungeplant, nicht frei. In Produktion
+    // erzeugte das 19 Ruhetage bis Mitte September.
+    fuelleBisTag: PLAN_TAGE,
   });
   if (
     normBericht.fixErgaenzt.length > 0 ||
