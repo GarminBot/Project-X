@@ -1,8 +1,8 @@
 // Täglicher Sync-Anstoss über Vercels eigenen Scheduler.
 //
-// Der eigentliche Aktivitäts-Sync läuft alle 10 Minuten über GitHub Actions —
-// aber dessen Zeitplan ist ausdrücklich "best effort" und lässt Läufe aus (in
-// diesem Projekt mit fast vier Stunden Lücke beobachtet). Vercels Hobby-Tarif
+// Der eigentliche Aktivitäts-Sync läuft alle 10 Minuten über einen externen
+// Cron-Dienst (DEPLOYMENT.md Abschnitt 13). Diese Route ist das Netz darunter,
+// falls dieser Dienst ausfällt oder noch nicht eingerichtet ist. Vercels Hobby-Tarif
 // erlaubt nur EINEN Lauf pro Tag und Cron-Job, kann den 10-Minuten-Takt also
 // nicht ersetzen. Was er kann: sicherstellen, dass die Daten VOR dem
 // Morgenfenster wenigstens einmal frisch geholt wurden, ohne dass irgendein

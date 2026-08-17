@@ -11,15 +11,23 @@
 // (PUBLIC_PREFIXES "/api/cron/"), da externe Cron-Aufrufer kein Session-
 // Cookie haben.
 //
-// Ausgelöst NUR über GitHub Actions, alle 15 Minuten (siehe
-// .github/workflows/activity-check.yml) — bewusst NICHT (mehr) in
-// web/vercel.json eingetragen: Vercels Hobby-Tier lehnt beim Deploy JEDEN
-// Cron-Eintrag ab, der öfter als 1×/Tag laufen soll ("Hobby accounts are
-// limited to daily cron jobs"), das brach dadurch das GESAMTE Deployment
-// (nicht nur diesen einen Cron), seit der Eintrag mit "0 * * * *" einmal
-// versehentlich dort landete. GitHub Actions unterliegt dieser Beschränkung
-// nicht, da es Vercels Cron-System gar nicht nutzt, nur denselben
-// öffentlichen HTTP-Endpunkt aufruft. syncAllProviders respektiert selbst
+// ── DIESE ROUTE IST DER HINTERGRUND-TAKT ────────────────────────────────────
+// Ausgelöst von einem EXTERNEN Cron-Dienst alle 10 Minuten (DEPLOYMENT.md
+// Abschnitt 13). Sie ist der einzige Zeitplan, den es braucht: hier läuft
+// zuerst der Sync und danach runDueProactiveWork() — und darin stecken
+// Morgengruss, Gesundheitsalarm, Nährstoff-Hinweis, geplante Erinnerungen,
+// das Abholen fertiger Plan-Batches und das Aufhol-Netz für den Uhr-Push.
+//
+// Die früheren GitHub-Actions-Workflows sind entfernt (Freikontingent
+// erschöpft, und ihr Zeitplan ist ohnehin nur "best effort" — in diesem
+// Projekt mit bis zu vier Stunden Lücke beobachtet).
+//
+// Bewusst NICHT in web/vercel.json mit einem 10-Minuten-Takt: Vercels
+// Hobby-Tier lehnt beim Deploy JEDEN Cron-Eintrag ab, der öfter als 1×/Tag
+// laufen soll ("Hobby accounts are limited to daily cron jobs"), und das brach
+// einmal das GESAMTE Deployment, nicht nur diesen Cron. Der tägliche
+// Anstoss liegt deshalb in einer eigenen Route (activity-check-daily).
+// syncAllProviders respektiert selbst
 // die 5-Minuten-Drosselung pro Verbindung (lib/sync.ts
 // MIN_AUTO_SYNC_INTERVAL_MS), ein häufigerer Tick verursacht also keine
 // zusätzlichen externen API-Calls, sondern verkürzt nur die Wartezeit bis

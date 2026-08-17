@@ -59,12 +59,12 @@ export default function BackgroundCheckStatus({ lastCheckAtIso }: { lastCheckAtI
         </p>
       ) : (
         <p className="mt-1 text-zinc-700 dark:text-zinc-300">
-          Zuletzt vor {minutesAgo} Minuten — erwartet wären höchstens 10. GitHub Actions lässt seinen
-          Zeitplan gerade aus (das passiert dort leider immer wieder). Dein Besuch eben hat den Sync
-          bereits nachgeholt; für einen garantierten Takt auch ganz ohne Besuche: einen kostenlosen
-          externen Cron-Dienst (z.B. cron-job.org) auf{" "}
-          <code className="rounded bg-surface px-1">/api/cron/activity-check?secret=…</code> zeigen
-          lassen — Anleitung in DEPLOYMENT.md, Abschnitt &quot;Garantierter Hintergrund-Takt&quot;.
+          Zuletzt vor {minutesAgo} Minuten — erwartet wären höchstens 10. Dein Besuch eben hat den
+          Sync bereits nachgeholt. Für einen garantierten Takt auch ganz ohne Besuche muss ein
+          externer Cron-Dienst (z.B. das kostenlose cron-job.org) alle 10 Minuten auf{" "}
+          <code className="rounded bg-surface px-1">/api/cron/activity-check?secret=…</code> zeigen —
+          Anleitung in DEPLOYMENT.md, Abschnitt &quot;Garantierter Hintergrund-Takt&quot;. Steht hier
+          dauerhaft ein grosser Wert, läuft dieser Dienst nicht.
         </p>
       )}
     </div>

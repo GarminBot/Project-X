@@ -71,9 +71,9 @@ export default async function Dashboard({
     }
   });
 
-  // Sicherheitsnetz für die proaktiven Nachrichten: hängt nicht mehr allein
-  // an GitHub Actions, dessen Zeitplanung nachweislich aussetzt (siehe
-  // lib/proactive.ts). Kostet nichts, wenn heute schon gesendet wurde.
+  // Sicherheitsnetz für die proaktiven Nachrichten: hängt nicht allein am
+  // externen Cron (siehe lib/proactive.ts). Kostet nichts, wenn heute schon
+  // gesendet wurde.
   dispatchProactiveCheck(user.sub);
 
   // Ohne explizite Wahl über den Umschalter: die Quelle mit der höchsten

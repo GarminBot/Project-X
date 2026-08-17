@@ -1,6 +1,6 @@
 // Zugangsprüfung für die Cron-Endpunkte.
 //
-// Neben dem Bearer-Header (so ruft GitHub Actions auf) wird auch ein
+// Neben dem Bearer-Header wird auch ein
 // secret-Query-Parameter akzeptiert. Grund: ohne das lässt sich von aussen
 // NICHT feststellen, woran es liegt, wenn die automatische Prüfung nicht
 // läuft — kommt der Aufruf gar nicht an, oder wird er wegen eines falschen

@@ -112,12 +112,18 @@ kurze Coach-Nachricht.
 
 Zwei Wege, das periodische Aufrufen einzurichten:
 
-1. **Vercel Cron** (`vercel.json`, schon enthalten) — auf dem Hobby-Tier nur
-   **einmal täglich**, deshalb als grober Standard auf 06:00 UTC gestellt. Trifft
-   individuelle Wunschzeiten damit nur ungefähr.
-2. **GitHub Actions** (`.github/workflows/morning-briefing.yml`, **empfohlen**) —
-   läuft stündlich, unabhängig vom Hosting-Tarif. Braucht zwei Repo-Secrets:
-   `APP_URL` und `CRON_SECRET` (Settings → Secrets and variables → Actions).
+1. **Externer Cron-Dienst** (z.B. das kostenlose cron-job.org, **der eigentliche
+   Takt**) — alle 10 Minuten auf `/api/cron/activity-check?secret=<CRON_SECRET>`.
+   Diese eine Route genügt für alles: sie synchronisiert und ruft danach
+   `runDueProactiveWork()` auf, worin Morgengruss, Gesundheitsalarm,
+   Nährstoff-Hinweis und geplante Erinnerungen stecken. Siehe DEPLOYMENT.md
+   Abschnitt 13.
+2. **Vercel Cron** (`vercel.json`, schon enthalten) — läuft automatisch als Netz
+   darunter, auf dem Hobby-Tier aber nur **einmal täglich je Eintrag**.
+
+Die früheren GitHub-Actions-Workflows sind entfernt: ihr Zeitplan ist nur
+"best effort" (in diesem Projekt mit bis zu vier Stunden Lücke beobachtet) und
+das Freikontingent ist endlich.
 
 ## Was ist echt, was ist noch offen?
 
@@ -128,7 +134,7 @@ Zwei Wege, das periodische Aufrufen einzurichten:
 | Coach-Chat, Essens-Analyse | **Echt** mit `ANTHROPIC_API_KEY` (Claude Opus 4.8) — sonst Demo-Antworten |
 | Strava | **Echt** — OAuth + Sync, sobald `STRAVA_CLIENT_ID`/`SECRET` gesetzt sind |
 | Telegram, WhatsApp | **Echt** — sobald Bot-Token bzw. Meta-App-Token gesetzt sind, inkl. Ein-Klick-Verknüpfung |
-| Proaktives Morgen-Briefing | **Echt**, sobald `CRON_SECRET` gesetzt und ein Trigger (Vercel Cron oder GitHub Actions) eingerichtet ist |
+| Proaktives Morgen-Briefing | **Echt**, sobald `CRON_SECRET` gesetzt und ein Trigger (externer Cron-Dienst oder Vercel Cron) eingerichtet ist |
 | Garmin | Code fertig, aber **ungetestet** — wartet auf Freigabe der Entwickler-Bewerbung; Gesundheitsdaten-Sync noch nicht gebaut (Push-Modell) |
 | Whoop, Oura | OAuth + Sync code-fertig, aber **ungetestet** (kein eigener Entwicklerzugang) |
 | Apple Health | **Echt**, sobald die iOS-Kurzbefehle-Automatisierung eingerichtet ist |

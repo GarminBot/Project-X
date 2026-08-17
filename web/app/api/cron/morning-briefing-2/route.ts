@@ -15,7 +15,7 @@
 // aufsteht oder dessen Uhr die Nacht erst spät final schreibt, braucht einen
 // Tick kurz vor Fensterschluss — dort greift dann die Notbremse
 // (lib/engines/wake.ts). Zusammen decken die beiden das Fenster auch dann ab,
-// wenn GitHub Actions komplett ausfällt und der Athlet die App nicht öffnet.
+// wenn der externe Cron ausfällt und der Athlet die App nicht öffnet.
 export { GET } from "../morning-briefing/route";
 
 // Next.js verlangt diese beiden als statisch lesbare Literale — ein

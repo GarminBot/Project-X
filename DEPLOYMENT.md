@@ -20,7 +20,7 @@ Server) funktionieren genauso; nur die Verbindungsstrings sehen anders aus.
 | Garmin-Entwickler-Zugang | Gesundheitsdaten | Kostenlos, aber Bewerbung + Prüfung durch Garmin (Vorlauf einplanen) |
 | Whoop-/Oura-Entwickler-App | Recovery/HRV/Schlaf | Kostenlos, sofortige Selbstregistrierung (kein Bewerbungsprozess wie Garmin) |
 | WhatsApp (Meta Cloud API) | Coach-Chat per WhatsApp | Kostenlos im Test-Tier, Business-Verifizierung für den produktiven Einsatz |
-| GitHub Actions (im Repo enthalten) | Proaktives Morgen-Briefing stündlich auslösen | Kostenlos |
+| Externer Cron-Dienst (z.B. cron-job.org) | Hintergrund-Takt: Sync, Morgengruss, Rückmeldung nach dem Training | Kostenlos — siehe Abschnitt 13, **die einzige harte Taktgarantie** |
 
 ## 1. Datenbank hosten
 
@@ -286,13 +286,15 @@ Kurzbefehl-Weg bleibt als kostenlose Rückfallebene bestehen und ist auf
 ## 12. Proaktives Morgen-Briefing einrichten
 
 1. Zufallswert erzeugen (z.B. `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`) und als `CRON_SECRET` in Vercel eintragen, neu deployen.
-2. **Empfohlen — GitHub Actions** (stündlich, tarifunabhängig, Workflow liegt schon im Repo unter `.github/workflows/morning-briefing.yml`):
-   - Im GitHub-Repo unter **Settings → Secrets and variables → Actions** zwei Secrets anlegen:
-     `APP_URL` (deine Vercel-Domain) und `CRON_SECRET` (derselbe Wert wie oben).
-   - Fertig — der Workflow ruft ab sofort stündlich `app/api/cron/morning-briefing` auf.
-3. **Alternative — Vercel Cron** (`web/vercel.json`, ebenfalls schon enthalten): läuft automatisch mit,
-   aber auf dem Hobby-Tier nur einmal täglich (grob 06:00 UTC voreingestellt) — trifft individuelle
-   Wunschzeiten pro Nutzer (`/profil`) damit nur ungefähr. Für minutengenaue Zustellung GitHub Actions nutzen.
+2. **Der Takt kommt aus Abschnitt 13** — ein externer Cron-Dienst alle 10 Minuten auf
+   `/api/cron/activity-check`. Das genügt für ALLES: diese eine Route synchronisiert zuerst und ruft
+   danach `runDueProactiveWork()` auf, worin Morgengruss, Gesundheitsalarm, Nährstoff-Hinweis,
+   geplante Erinnerungen, das Abholen fertiger Plan-Batches und das Aufhol-Netz für den Uhr-Push
+   stecken. Ein eigener Zeitplan pro Nachrichtenart ist nicht nötig.
+3. **Vercel Cron** (`web/vercel.json`, schon enthalten) läuft automatisch als Netz darunter, auf dem
+   Hobby-Tier aber nur einmal täglich je Eintrag — deshalb liegen dort drei Morgengruss-Zeiten
+   (06:00, 09:00, 10:00 UTC). Das deckt zusätzlich den Fall ab, den Abschnitt 13 nicht erreicht:
+   einen Athleten mit eingeschaltetem Morgengruss und **gar keiner** Geräteverbindung.
 4. Jede Person aktiviert das Briefing selbst auf `/profil` (Checkbox + Wunschuhrzeit) — vorausgesetzt,
    sie hat Telegram oder WhatsApp verbunden.
 
@@ -441,14 +443,14 @@ Konten und die globale Vorgabe in einem Schritt zurück.
 
 ---
 
-## 13. Garantierter Hintergrund-Takt (empfohlen, 2 Minuten)
+## 13. Hintergrund-Takt (PFLICHT, 2 Minuten)
 
-GitHub Actions führt Zeitpläne nur **best effort** aus — bei Last werden Läufe verschoben oder ganz
-ausgelassen (live belegt: 46 Minuten Lücke bei 10-Minuten-Takt). Die Workflows sind inzwischen
-redundant aufgesetzt (zwei unabhängige Zeitpläne, abseits der überlaufenen Minute 0, mit
-Wiederholversuchen), und die App holt bei jedem Öffnen und jeder Telegram-Nachricht einen
-liegengebliebenen Sync selbst nach — aber für Zeiten ganz ohne Besuche ist ein externer
-Cron-Dienst die einzige harte Garantie:
+Das war einmal optional, weil GitHub Actions die Workflows im Repo ausführte. Die sind entfernt:
+GitHub führt Zeitpläne nur **best effort** aus (live belegt: 46 Minuten Lücke bei 10-Minuten-Takt,
+einmal sogar vier Stunden), und das Freikontingent ist endlich. Was bleibt, sind drei Wege — der
+Strava-/WHOOP-Webhook bei einem neuen Training, jeder App- und Telegram-Kontakt, und Vercels
+Tages-Crons. Für Zeiten ganz ohne Besuche ist ein externer Cron-Dienst die einzige harte Garantie
+und damit **kein Extra mehr, sondern Teil der Einrichtung**:
 
 1. Kostenloses Konto bei [cron-job.org](https://cron-job.org) anlegen (Alternative: UptimeRobot,
    dort als "HTTP-Monitor" alle 5 Minuten).
@@ -457,7 +459,7 @@ Cron-Dienst die einzige harte Garantie:
    (das `?secret=` akzeptiert der Endpunkt genau für solche Dienste, die keine Header setzen können)
    — Intervall **alle 10 Minuten**.
 3. Fertig. Der Server drosselt selbst (höchstens ein echter Sync pro Verbindung alle 4 Minuten),
-   Doppel-Auslöser durch GitHub Actions + externen Dienst sind also unbedenklich.
+   ein zusätzlicher Auslöser durch Vercels Tages-Cron oder einen App-Besuch ist also unbedenklich.
 4. Kontrolle: `/verbindungen` → "Automatische Prüfung im Hintergrund" sollte dauerhaft grün sein
    ("zuletzt vor ≤10 Minuten").
 

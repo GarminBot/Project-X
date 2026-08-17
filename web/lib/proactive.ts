@@ -170,8 +170,8 @@ export async function runDueProactiveWork(userId: string): Promise<ProactiveOutc
   ({ hour: aktuelleStunde, minute: aktuelleMinute } = currentTimeIn(zone));
 
   // ── Stunden-Garantie ─────────────────────────────────────────────────────
-  // Läuft der externe Cron gerade nicht (GitHub Actions hält seinen Takt
-  // nachweislich nicht ein), holt der nächste Seitenaufruf den Sync nach.
+  // Läuft der externe Cron gerade nicht, holt der nächste Seitenaufruf den
+  // Sync nach.
   try {
     const letzte = profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).getTime() : 0;
     if (Date.now() - letzte > MAX_SYNC_GAP_MS) {
