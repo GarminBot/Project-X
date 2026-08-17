@@ -32,9 +32,11 @@ import { join, relative, sep } from "node:path";
 const WURZEL = process.cwd();
 
 /** Verzeichnisse, die gar nicht durchsucht werden. */
-// "scratch" ist der Wegwerf-Ordner fuer Pruefskripte (in .gitignore) — dort
-// stehen Modell-IDs bewusst als Testdaten.
-const UEBERSPRINGEN = new Set(["node_modules", ".next", ".git", "public", "db", "scratch"]);
+// "scratch" ist der Wegwerf-Ordner fuer Pruefskripte (in .gitignore), "tests"
+// enthaelt die Nachweise selbst — an beiden Orten stehen Modell-IDs bewusst als
+// Testdaten. Der Guard prueft den PRODUKTIONSCODE, nicht seine eigenen Tests;
+// tests/guard.test.mjs prueft im Gegenzug, dass er wirklich anschlaegt.
+const UEBERSPRINGEN = new Set(["node_modules", ".next", ".git", "public", "db", "scratch", "tests"]);
 
 /**
  * Die Provider-Schicht. NUR hier darf das SDK instanziiert und eine Modell-ID

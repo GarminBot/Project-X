@@ -25,7 +25,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { anbieterVon, anbieterListeFuer, modellLabel } from "./modelle";
-import { OPENROUTER_FRIST_MS, uebersetzeStop } from "./aufruf";
+import { OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
 import type { SystemBlock } from "./aufruf";
@@ -253,7 +253,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
   const eigener = new AbortController();
   const timer = setTimeout(() => eigener.abort(), OPENROUTER_FRIST_MS);
   try {
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const res = await fetch(OPENROUTER_URL, {
       method: "POST",
       headers: { authorization: `Bearer ${schluessel}`, "content-type": "application/json" },
       signal: a.signal ?? eigener.signal,

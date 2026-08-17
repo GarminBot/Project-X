@@ -50,6 +50,17 @@ import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./k
 export const OPENROUTER_ANBIETER = anbieterListeFuer("deepseek/deepseek-v4-flash-0731");
 
 /**
+ * Adresse des OpenRouter-Endpunkts.
+ *
+ * Umlenkbar, damit die Nachweis-Laeufe aus Phase 6 gegen einen lokalen
+ * Attrappen-Anbieter laufen koennen — ohne echte Aufrufe, ohne Kosten und
+ * ohne dass ein Test von der Verfuegbarkeit eines fremden Dienstes abhaengt.
+ * Anthropics SDK kann dasselbe von Haus aus (ANTHROPIC_BASE_URL).
+ */
+const OPENROUTER_BASIS = (process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
+export const OPENROUTER_URL = `${OPENROUTER_BASIS}/chat/completions`;
+
+/**
  * Wie lange ein Aufruf hoechstens dauern darf, bevor auf Claude
  * zurueckgefallen wird.
  *
@@ -161,7 +172,7 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
   const abbruch = new AbortController();
   const timer = setTimeout(() => abbruch.abort(), OPENROUTER_FRIST_MS);
   try {
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const res = await fetch(OPENROUTER_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,

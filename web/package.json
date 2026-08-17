@@ -15,7 +15,9 @@
     "db:migrate": "tsx db/migrate.ts",
     "db:studio": "drizzle-kit studio",
     "db:check": "tsx scripts/db-check.ts",
-    "db:umzug": "tsx scripts/db-umzug.ts"
+    "db:umzug": "tsx scripts/db-umzug.ts",
+    "test": "node --experimental-strip-types --import ./tests/register.mjs --test \"tests/**/*.test.mjs\"",
+    "nachweis": "node --experimental-strip-types --import ./tests/register.mjs scripts/phase6.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.3",

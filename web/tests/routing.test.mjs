@@ -1,0 +1,98 @@
+// Auflösungsreihenfolge und Bild-Sperre — die zwei Regeln, an denen sich
+// entscheidet, WELCHES Modell einen Request bedient.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { route, ALLE_TASK_TYPEN } from "../lib/modelRouting.ts";
+
+process.env.ENABLE_OPENROUTER = "1";
+
+const FLASH = "deepseek/deepseek-v4-flash-0731";
+const PRO = "deepseek/deepseek-v4-pro-0813";
+const HAIKU = "claude-haiku-4-5";
+const SONNET = "claude-sonnet-5";
+
+test("Auflösungsreihenfolge: Athlet vor global vor Code", async (t) => {
+  await t.test("ohne Einstellung gilt die Code-Vorgabe", () => {
+    const e = route("chat").entscheidung;
+    assert.equal(e.herkunft, "code_default");
+    assert.equal(e.modelKey, HAIKU);
+  });
+
+  await t.test("globale Vorgabe schlägt den Code", () => {
+    const e = route("chat", undefined, { wahl: { chat: FLASH }, wahlHerkunft: { chat: "global_default" }, fremdErlaubt: true }).entscheidung;
+    assert.equal(e.herkunft, "global_default");
+    assert.equal(e.modelKey, FLASH);
+  });
+
+  await t.test("Athleten-Wahl schlägt die globale", () => {
+    const e = route("chat", undefined, { wahl: { chat: PRO }, wahlHerkunft: { chat: "user_override" }, fremdErlaubt: true }).entscheidung;
+    assert.equal(e.herkunft, "user_override");
+    assert.equal(e.modelKey, PRO);
+  });
+
+  await t.test("der Anbieter wird aus der Kennung abgeleitet, nicht gesetzt", () => {
+    assert.equal(route("chat", undefined, { wahl: { chat: PRO }, fremdErlaubt: true }).entscheidung.provider, "openrouter");
+    assert.equal(route("chat").entscheidung.provider, "anthropic");
+  });
+});
+
+test("Bild-Sperre schlägt JEDE Einstellung", async (t) => {
+  const r = route("vision", undefined, { wahl: { bild: FLASH }, wahlHerkunft: { bild: "user_override" }, fremdErlaubt: true });
+
+  await t.test("ein Modell ohne Bildverständnis kommt nicht durch", () => {
+    assert.notEqual(r.entscheidung.modelKey, FLASH);
+  });
+
+  await t.test("und es wird als Sperre protokolliert, nicht als Vorgabe", () => {
+    assert.equal(r.entscheidung.herkunft, "capability_lock");
+  });
+
+  await t.test("die verworfene Einstellung wird benannt — sonst sieht sie aus wie keine", () => {
+    assert.equal(r.entscheidung.verworfen?.modelKey, FLASH);
+    assert.match(r.entscheidung.verworfen?.grund ?? "", /Bilder/i);
+  });
+
+  await t.test("ein bildfähiges Modell geht durch", () => {
+    const ok = route("vision", undefined, { wahl: { bild: HAIKU }, wahlHerkunft: { bild: "user_override" } }).entscheidung;
+    assert.equal(ok.modelKey, HAIKU);
+    assert.equal(ok.herkunft, "user_override");
+  });
+});
+
+test('task_type "chat" behält sein Modell — keine Heuristik hebt es an', async (t) => {
+  const faelle = [
+    ["kurze Nachricht", {}, undefined],
+    ["Werkzeuge nötig", { werkzeugeNachladen: false }, undefined],
+    ["Budget ab 60 % (gedrosselt)", {}, { kurzfassen: true }],
+    ["Budget über 80 % (Sonnet gesperrt)", {}, { sonnetGesperrt: true }],
+  ];
+  for (const [name, opts, budget] of faelle) {
+    await t.test(name, () => {
+      const e = route("chat", budget, { ...opts, wahl: { chat: FLASH }, wahlHerkunft: { chat: "user_override" }, fremdErlaubt: true }).entscheidung;
+      assert.equal(e.modelKey, FLASH, `${name} hat das Modell gewechselt`);
+    });
+  }
+});
+
+test("jeder Aufgabentyp liefert eine vollständige, erklärbare Entscheidung", () => {
+  for (const typ of ALLE_TASK_TYPEN) {
+    const e = route(typ, undefined, { fremdErlaubt: true }).entscheidung;
+    assert.equal(e.taskTyp, typ);
+    assert.ok(e.modelKey, `${typ}: kein Modell`);
+    assert.ok(e.provider, `${typ}: kein Anbieter`);
+    assert.ok(e.herkunft, `${typ}: keine Herkunft`);
+    assert.ok(e.grund, `${typ}: keine Begründung`);
+  }
+});
+
+test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
+  const erwartet = {
+    chat: HAIKU,
+    vision: SONNET,
+    plan: SONNET,
+    proaktiv: SONNET,
+    "proaktiv-kurz": HAIKU,
+    profile_update: HAIKU,
+  };
+  for (const typ of ALLE_TASK_TYPEN) assert.equal(route(typ).model, erwartet[typ], `${typ} hat sich geändert`);
+});

@@ -26,7 +26,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
-import { OPENROUTER_FRIST_MS, uebersetzeStop, type SystemBlock } from "./aufruf";
+import { OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop, type SystemBlock } from "./aufruf";
 import { anbieterListeFuer } from "./modelle";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 
@@ -328,7 +328,7 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
   const abbruch = new AbortController();
   const timer = setTimeout(() => abbruch.abort(), OPENROUTER_FRIST_MS);
   try {
-    const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const res = await fetch(OPENROUTER_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
