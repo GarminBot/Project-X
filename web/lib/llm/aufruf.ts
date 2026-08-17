@@ -24,6 +24,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
 import { anbieterListeFuer } from "./modelle";
+import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import { leseVerbrauch, type Verbrauch } from "../pricing";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
@@ -173,10 +174,15 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
         model: a.model,
         provider: {
           only: anbieterListeFuer(a.model),
-          // Kein stiller Wechsel auf einen teureren Anbieter: lieber ein
-          // Fehler, den wir sehen, als eine Rechnung, die niemand erklaeren
-          // kann.
-          allow_fallbacks: false,
+          // allow_fallbacks: TRUE, und das ist der Kern des Phase-4-Fixes.
+          //
+          // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren
+          // Anbieter") erledigt bereits `only`: in der Liste stehen nur
+          // Anbieter, die wir ausdruecklich wollen, und sie kosten dasselbe
+          // (Flash 0.08-0.09, Pro alle 1.32). Mit false blieb es beim ERSTEN
+          // Eintrag — gemessen: 3/5 statt 5/5, weil Fireworks rate-limitiert
+          // war und Together/Cloudflare gar nicht erst probiert wurden.
+          allow_fallbacks: true,
           data_collection: "deny",
         },
         messages: [
@@ -216,7 +222,7 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
       // "max_tokens" (Morgengruss, Alarm) bei DeepSeek stillschweigend
       // ausfallen — genau die Fehlerklasse aus Session 37, nur eine Ebene
       // hoeher.
-      stopReason: wahl?.finish_reason === "length" ? "max_tokens" : (wahl?.finish_reason ?? null),
+      stopReason: uebersetzeStop(wahl?.finish_reason),
       rueckfall: false,
       usage: j.usage,
     };
@@ -272,6 +278,17 @@ async function ueberAnthropic(a: ModellAufruf, model: string): Promise<RohAntwor
  * auf Claude Haiku zurueck. Der Athlet bekommt dann eine Antwort statt eines
  * Fehlers; dass es teurer war, steht in api_usage.
  */
+/**
+ * OpenAIs finish_reason in Anthropics Vokabular.
+ *
+ * Die Aufrufer pruefen durchgehend auf Anthropics Namen ("max_tokens",
+ * "end_turn"). Bisher wurde nur "length" uebersetzt — "stop" blieb stehen,
+ * und wer auf "end_turn" prueft, haette ausgerechnet den Normalfall nicht
+ * erkannt.
+ */
+export const uebersetzeStop = (f: string | null | undefined): string | null =>
+  f === "length" ? "max_tokens" : f === "stop" ? "end_turn" : f === "tool_calls" ? "tool_use" : (f ?? null);
+
 export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
   // Zaehlt VOR dem Absenden: eine fehlgeschlagene Anfrage kostet Zeit und
   // taucht beim Anbieter auf, sie gehoert also mitgezaehlt.
@@ -280,13 +297,22 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
   }
   let r: RohAntwort | null = null;
   let rueckfall = false;
+  let grund: RueckfallGrund | undefined;
 
   if (istOpenRouter(a.model)) {
-    try {
-      r = await ueberOpenRouter(a);
-    } catch (err) {
-      console.warn(`[llm] ${a.model} fehlgeschlagen, Rueckfall auf ${HAIKU}: ${String(err).slice(0, 200)}`);
+    if (sicherungOffen(a.model)) {
       rueckfall = true;
+      grund = "provider_fehler";
+    } else {
+      try {
+        r = await mitWiederholung(() => ueberOpenRouter(a), { label: a.label, model: a.model });
+        meldeErfolg(a.model);
+      } catch (err) {
+        meldeFehlschlag(a.model);
+        grund = istZeitueberschreitung(err) ? "timeout" : "provider_fehler";
+        console.warn(`[llm] ${a.model} fehlgeschlagen (${grund}), Rueckfall auf ${HAIKU}: ${String(err).slice(0, 200)}`);
+        rueckfall = true;
+      }
     }
   }
   // Beim Rueckfall MUSS das Modell getauscht werden: a.model ist dann eine
@@ -308,6 +334,8 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
     usage: r.usage,
     provider: r.provider,
     durationMs: r.dauerMs,
+    fallbackFrom: rueckfall ? a.model : null,
+    fallbackGrund: grund ?? null,
     // Der Breakpoint steht auf dem System-Block mit ttl "1h".
     ...(a.cache ? { cacheTtl: "1h" as const } : {}),
   });
@@ -318,6 +346,7 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
     dauerMs: r.dauerMs,
     stopReason: r.stopReason,
     rueckfallVon: rueckfall ? a.model : undefined,
+    rueckfallGrund: grund,
     herkunft: a.herkunft,
   });
 

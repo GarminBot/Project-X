@@ -442,7 +442,7 @@ ${ernaehrungOut.text}</jetzt>` },
               model: final.model,
               label: "chat",
               usage: final.usage,
-              provider: final.provider,
+              fallbackFrom: final.rueckfall ? routing.model : null, fallbackGrund: final.rueckfallGrund ?? null, provider: final.provider,
               durationMs: final.dauerMs,
               ...(final.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}),
             });
@@ -562,7 +562,7 @@ ${ernaehrungOut.text}</jetzt>` },
             },
           });
           merkeVerbrauch(turnLog, fallbackFinal.usage);
-          await protokolliereNutzung({ userId: user.sub, model: fallbackFinal.model, label: "chat", usage: fallbackFinal.usage, provider: fallbackFinal.provider, durationMs: fallbackFinal.dauerMs, ...(fallbackFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
+          await protokolliereNutzung({ userId: user.sub, model: fallbackFinal.model, label: "chat", usage: fallbackFinal.usage, fallbackFrom: fallbackFinal.rueckfall ? routing.model : null, fallbackGrund: fallbackFinal.rueckfallGrund ?? null, provider: fallbackFinal.provider, durationMs: fallbackFinal.dauerMs, ...(fallbackFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
         } else if (toolsPending || !fullReply.trim()) {
           turnLog.closingUsed = true;
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
@@ -600,7 +600,7 @@ ${ernaehrungOut.text}</jetzt>` },
               },
             });
             merkeVerbrauch(turnLog, closingFinal.usage);
-            await protokolliereNutzung({ userId: user.sub, model: closingFinal.model, label: "chat", usage: closingFinal.usage, provider: closingFinal.provider, durationMs: closingFinal.dauerMs, ...(closingFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
+            await protokolliereNutzung({ userId: user.sub, model: closingFinal.model, label: "chat", usage: closingFinal.usage, fallbackFrom: closingFinal.rueckfall ? routing.model : null, fallbackGrund: closingFinal.rueckfallGrund ?? null, provider: closingFinal.provider, durationMs: closingFinal.dauerMs, ...(closingFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
           } catch (err) {
             console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
             turnLog.error = `Abschluss: ${err instanceof Error ? err.message : String(err)}`;

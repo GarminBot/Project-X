@@ -25,7 +25,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { anbieterVon, anbieterListeFuer, modellLabel } from "./modelle";
-import { OPENROUTER_FRIST_MS } from "./aufruf";
+import { OPENROUTER_FRIST_MS, uebersetzeStop } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
 import type { SystemBlock } from "./aufruf";
@@ -264,7 +264,19 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
         // JSON-Antwort abschneiden — dann wirft JSON.parse, und der Aufrufer
         // sieht einen Parse-Fehler statt der eigentlichen Ursache.
         reasoning: { enabled: false },
-        provider: { only: anbieterListeFuer(a.model), allow_fallbacks: false, data_collection: "deny" },
+        provider: {
+          only: anbieterListeFuer(a.model),
+          // allow_fallbacks: TRUE, und das ist der Kern des Phase-4-Fixes.
+          //
+          // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren
+          // Anbieter") erledigt bereits `only`: in der Liste stehen nur
+          // Anbieter, die wir ausdruecklich wollen, und sie kosten dasselbe
+          // (Flash 0.08-0.09, Pro alle 1.32). Mit false blieb es beim ERSTEN
+          // Eintrag — gemessen: 3/5 statt 5/5, weil Fireworks rate-limitiert
+          // war und Together/Cloudflare gar nicht erst probiert wurden.
+          allow_fallbacks: true,
+          data_collection: "deny",
+        },
         ...(a.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
         ...(a.schema
           ? { response_format: { type: "json_schema", json_schema: { name: "antwort", strict: true, schema: a.schema } } }
@@ -293,7 +305,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
 
     // OpenRouter meldet Abschneiden als "length", Anthropic als "max_tokens" —
     // die Aufrufer pruefen auf Anthropics Vokabular.
-    const stopReason = finish === "length" ? "max_tokens" : finish === "stop" ? "end_turn" : finish;
+    const stopReason = uebersetzeStop(finish);
     const anbieter = anbieterListeFuer(a.model)[0] ?? "openrouter";
 
     if (a.userId) {

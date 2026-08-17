@@ -365,7 +365,7 @@ ${ernaehrungOut.text}</jetzt>` },
         tools: coachTools(routing.werkzeugeNachladen),
         messages: currentMessages,
       });
-      await protokolliereNutzung({ userId, model: msg.model, label: "chat", usage: msg.usage, provider: msg.provider, durationMs: msg.dauerMs, ...(msg.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
+      await protokolliereNutzung({ userId, model: msg.model, label: "chat", usage: msg.usage, fallbackFrom: msg.rueckfall ? routing.model : null, fallbackGrund: msg.rueckfallGrund ?? null, provider: msg.provider, durationMs: msg.dauerMs, ...(msg.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
       turnLog.stopReason = msg.stop_reason;
       merkeVerbrauch(turnLog, msg.usage);
     } catch (toolErr) {
@@ -471,7 +471,7 @@ ${ernaehrungOut.text}</jetzt>` },
         messages: chatMessages,
       });
       merkeVerbrauch(turnLog, fallback.usage);
-      await protokolliereNutzung({ userId, model: fallback.model, label: "chat", usage: fallback.usage, provider: fallback.provider, durationMs: fallback.dauerMs, ...(fallback.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
+      await protokolliereNutzung({ userId, model: fallback.model, label: "chat", usage: fallback.usage, fallbackFrom: fallback.rueckfall ? routing.model : null, fallbackGrund: fallback.rueckfallGrund ?? null, provider: fallback.provider, durationMs: fallback.dauerMs, ...(fallback.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
       reply = fallback.content
         .filter((b) => b.type === "text")
         .map((b) => b.text)
@@ -514,7 +514,7 @@ ${ernaehrungOut.text}</jetzt>` },
         messages: withClosingRequest(currentMessages),
       });
       merkeVerbrauch(turnLog, closing.usage);
-      await protokolliereNutzung({ userId, model: closing.model, label: "chat", usage: closing.usage, provider: closing.provider, durationMs: closing.dauerMs, ...(closing.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
+      await protokolliereNutzung({ userId, model: closing.model, label: "chat", usage: closing.usage, fallbackFrom: closing.rueckfall ? routing.model : null, fallbackGrund: closing.rueckfallGrund ?? null, provider: closing.provider, durationMs: closing.dauerMs, ...(closing.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
       reply += closing.content
         .filter((b) => b.type === "text")
         .map((b) => b.text)

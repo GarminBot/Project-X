@@ -159,6 +159,8 @@ export function spurLoggen(z: {
   output?: number;
   cacheRead?: number;
   rueckfallVon?: string;
+  /** Warum gewechselt wurde: sperre | provider_fehler | timeout. */
+  rueckfallGrund?: string;
   /** Woher die Modellwahl kam (siehe ModelEntscheidung.herkunft). */
   herkunft?: string;
 }): void {
@@ -172,7 +174,8 @@ export function spurLoggen(z: {
     z.input != null ? `in=${z.input}` : null,
     z.cacheRead != null ? `cache_read=${z.cacheRead}` : null,
     z.output != null ? `out=${z.output}` : null,
-    z.rueckfallVon ? `rueckfall_von=${z.rueckfallVon}` : null,
+    z.rueckfallVon ? `fallback_from=${z.rueckfallVon}` : null,
+    z.rueckfallGrund ? `fallback_reason=${z.rueckfallGrund}` : null,
   ].filter(Boolean);
   console.log(`${spurPraefix()} ${teile.join(" ")}`);
 }

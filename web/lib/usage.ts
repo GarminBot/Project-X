@@ -28,6 +28,10 @@ export type NutzungsEintrag = {
   provider?: string | null;
   /** Dauer des Aufrufs in Millisekunden, falls der Aufrufer sie gestoppt hat. */
   durationMs?: number | null;
+  /** Urspruenglich geroutetes Modell, falls gewechselt wurde. NULL = kein Rueckfall. */
+  fallbackFrom?: string | null;
+  /** Warum: sperre | provider_fehler | timeout. */
+  fallbackGrund?: string | null;
 };
 
 /**
@@ -51,6 +55,8 @@ export async function protokolliereNutzung(e: NutzungsEintrag): Promise<number> 
       provider: e.provider ?? null,
       durationMs: e.durationMs ?? null,
       reasoningTokens: v.denken ?? null,
+      fallbackFrom: e.fallbackFrom ?? null,
+      fallbackGrund: e.fallbackGrund ?? null,
     });
     if (betrag > WARNUNG_PRO_AUFRUF_USD) {
       console.warn(
@@ -118,6 +124,14 @@ export type NutzungsReport = {
   proEtikett: { label: string; aufrufe: number; usd: number }[];
   cacheTrefferQuote: number | null;
   tokensProAufruf: number | null;
+  /**
+   * Wie oft auf einen anderen Anbieter gewechselt wurde, nach Grund.
+   *
+   * Der Zaehler, den Phase 4 verlangt: ein Rueckfall soll die AUSNAHME sein.
+   * Steht hier eine hohe Zahl, laeuft etwas dauerhaft schief — und man sieht
+   * es, ohne in Logs zu suchen.
+   */
+  rueckfaelle: { von: string; grund: string; anzahl: number; usd: number }[];
   letzte: { at: Date; model: string; label: string; usd: number; ein: number; cacheR: number; cacheW: number; aus: number }[];
 };
 
@@ -136,6 +150,7 @@ export async function leseNutzungsReport(userId: string): Promise<NutzungsReport
   let gelesen = 0;
   let cachefaehig = 0;
   let tokens = 0;
+  const rueck = new Map<string, { von: string; grund: string; anzahl: number; usd: number }>();
   for (const z of zeilen) {
     monatUsd += z.costUsd;
     if (z.createdAt >= start) tagUsd += z.costUsd;
@@ -150,6 +165,11 @@ export async function leseNutzungsReport(userId: string): Promise<NutzungsReport
     // Fehlschlag, aber auch kein Treffer.
     cachefaehig += z.cacheReadTokens + z.inputTokens + z.cacheWriteTokens;
     tokens += z.inputTokens + z.cacheReadTokens + z.cacheWriteTokens + z.outputTokens;
+    if (z.fallbackFrom) {
+      const k = `${z.fallbackFrom}|${z.fallbackGrund ?? "?"}`;
+      const v = rueck.get(k) ?? { von: z.fallbackFrom, grund: z.fallbackGrund ?? "?", anzahl: 0, usd: 0 };
+      rueck.set(k, { ...v, anzahl: v.anzahl + 1, usd: v.usd + z.costUsd });
+    }
   }
   const sortiert = <T extends { usd: number }>(m: Map<string, T>, key: string) =>
     [...m.entries()].map(([k, v]) => ({ [key]: k, ...v }) as never).sort((a, b) => (b as { usd: number }).usd - (a as { usd: number }).usd);
@@ -161,6 +181,7 @@ export async function leseNutzungsReport(userId: string): Promise<NutzungsReport
     proEtikett: sortiert(proEtikett, "label"),
     cacheTrefferQuote: cachefaehig > 0 ? gelesen / cachefaehig : null,
     tokensProAufruf: zeilen.length > 0 ? tokens / zeilen.length : null,
+    rueckfaelle: [...rueck.values()].sort((a, b) => b.anzahl - a.anzahl),
     letzte: zeilen.slice(0, 15).map((z) => ({
       at: z.createdAt,
       model: z.model,

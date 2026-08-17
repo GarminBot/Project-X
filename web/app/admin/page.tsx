@@ -1007,6 +1007,23 @@ export default async function AdminPage({
                   </span>
                 </div>
 
+                {/* Rueckfall-Zaehler: ein Wechsel soll die AUSNAHME sein. */}
+                {nutzung.rueckfaelle.length > 0 ? (
+                  <div className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs">
+                    <p className="mb-1 font-medium text-amber-800 dark:text-amber-300">
+                      Rückfälle auf einen anderen Anbieter ({nutzung.rueckfaelle.reduce((a, r) => a + r.anzahl, 0)} diesen Monat)
+                    </p>
+                    {nutzung.rueckfaelle.map((r) => (
+                      <p key={`${r.von}|${r.grund}`} className="text-amber-700 dark:text-amber-400">
+                        {modellLabel(r.von)} → Claude · {r.grund === "timeout" ? "Frist abgelaufen" : r.grund === "sperre" ? "Sperre (Bild)" : "Anbieter-Fehler"} ·{" "}
+                        {r.anzahl}× · {r.usd.toFixed(4)} $
+                      </p>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-zinc-500">Kein Rückfall auf einen anderen Anbieter diesen Monat.</p>
+                )}
+
                 {nutzung.letzte.length > 0 && (
                   <details className="text-xs">
                     <summary className="cursor-pointer text-zinc-500">Letzte {nutzung.letzte.length} Aufrufe</summary>

@@ -1727,6 +1727,13 @@ export const apiUsage = pgTable(
      * machen, ohne ihn doppelt zu verrechnen.
      */
     reasoningTokens: integer("reasoning_tokens"),
+    /**
+     * Auf welches Modell urspruenglich geroutet wurde, falls gewechselt wurde.
+     * NULL heisst: kein Rueckfall, das gewaehlte Modell hat geantwortet.
+     */
+    fallbackFrom: text("fallback_from"),
+    /** Warum gewechselt wurde: sperre | provider_fehler | timeout. */
+    fallbackGrund: text("fallback_grund"),
   },
   // Jede Abfrage geht ueber (Athlet, Zeitraum) — Tages- und Monatssummen,
   // Budget-Pruefung vor jedem Aufruf. Ohne Index waere das ein Seq Scan auf

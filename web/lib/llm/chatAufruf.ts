@@ -26,8 +26,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
-import { OPENROUTER_FRIST_MS, type SystemBlock } from "./aufruf";
+import { OPENROUTER_FRIST_MS, uebersetzeStop, type SystemBlock } from "./aufruf";
 import { anbieterListeFuer } from "./modelle";
+import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 
 export type ChatAnfrage = {
   model: string;
@@ -70,6 +71,8 @@ export type ChatAntwort = {
   provider: "anthropic" | string;
   dauerMs: number;
   rueckfall: boolean;
+  /** Warum gewechselt wurde — nur gesetzt, wenn rueckfall true ist. */
+  rueckfallGrund?: RueckfallGrund;
 };
 
 const istOpenRouter = (model: string) => model.includes("/");
@@ -195,12 +198,10 @@ function nachrichtenNachOpenAi(system: string, messages: Anthropic.MessageParam[
 // ── Antwort: OpenAI -> Anthropic ────────────────────────────────────────────
 
 /** finish_reason auf Anthropics Vokabular — die Schleife prueft darauf. */
-function stopGrund(finish: string | undefined | null): string | null {
-  if (finish === "tool_calls") return "tool_use";
-  if (finish === "length") return "max_tokens";
-  if (finish === "stop") return "end_turn";
-  return finish ?? null;
-}
+// Dieselbe Uebersetzung wie in aufruf.ts und strukturiert.ts — jetzt aus EINER
+// Quelle. Drei Kopien derselben Tabelle sind drei Stellen, an denen ein neuer
+// finish_reason vergessen werden kann.
+const stopGrund = uebersetzeStop;
 
 function antwortNachAnthropic(j: Record<string, unknown>): { content: Anthropic.ContentBlock[]; stop_reason: string | null } {
   const wahl = (
@@ -343,7 +344,19 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
         // diese Zeile lieferte DeepSeek in 2 von 4 Testlaeufen null Zeichen
         // Text bei finish_reason "length" (gemessen 14.08.).
         reasoning: { enabled: false },
-        provider: { only: anbieterListeFuer(a.model), allow_fallbacks: false, data_collection: "deny" },
+        provider: {
+          only: anbieterListeFuer(a.model),
+          // allow_fallbacks: TRUE, und das ist der Kern des Phase-4-Fixes.
+          //
+          // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren
+          // Anbieter") erledigt bereits `only`: in der Liste stehen nur
+          // Anbieter, die wir ausdruecklich wollen, und sie kosten dasselbe
+          // (Flash 0.08-0.09, Pro alle 1.32). Mit false blieb es beim ERSTEN
+          // Eintrag — gemessen: 3/5 statt 5/5, weil Fireworks rate-limitiert
+          // war und Together/Cloudflare gar nicht erst probiert wurden.
+          allow_fallbacks: true,
+          data_collection: "deny",
+        },
         usage: { include: true },
         // Nur streamen, wenn der Aufrufer den Text auch live weiterreicht.
         // Sonst waere es nur zusaetzliche Bruchstelle ohne Gewinn.
@@ -413,7 +426,7 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   if (!budgetPruefen(label, a.notwendig !== false)) {
     throw new BudgetUeberschritten(label, 0, 0);
   }
-  const fertig = (r: ChatAntwort): ChatAntwort => {
+  const fertig = (r: ChatAntwort, grund?: RueckfallGrund): ChatAntwort => {
     spurLoggen({
       label,
       model: r.model,
@@ -421,21 +434,36 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
       dauerMs: r.dauerMs,
       stopReason: r.stop_reason,
       rueckfallVon: r.rueckfall ? a.model : undefined,
+      rueckfallGrund: r.rueckfall ? grund : undefined,
       herkunft: a.herkunft,
     });
+    if (r.rueckfall) r.rueckfallGrund = grund;
     return r;
   };
   if (!istOpenRouter(a.model)) return fertig(await ueberAnthropic(a, a.model, false));
+
+  // Sicherung: laeuft der Anbieter gerade durchgehend ins Leere, wird der
+  // Umweg uebersprungen statt bei JEDEM Aufruf erst die Frist abzuwarten
+  // und dann trotzdem Claude zu bezahlen.
+  if (sicherungOffen(a.model)) {
+    return fertig(await ueberAnthropic({ ...a, thinking: undefined }, HAIKU, true), "provider_fehler");
+  }
+
   try {
-    return fertig(await ueberOpenRouter(a));
+    // GENAU EIN Wiederholungsversuch bei einem voruebergehenden Fehler
+    // (429, 5xx, Netz). Bei 401/400 waere er nur doppelte Wartezeit.
+    const r = fertig(await mitWiederholung(() => ueberOpenRouter(a), { label, model: a.model }));
+    meldeErfolg(a.model);
+    return r;
   } catch (err) {
+    meldeFehlschlag(a.model);
     console.warn(`Chat ueber OpenRouter (${a.model}) fehlgeschlagen, falle auf Claude zurueck:`, err);
     // Beim Rueckfall MUSS das Modell getauscht werden: a.model ist eine
     // OpenRouter-ID, die Anthropic nicht kennt. Und `thinking` faellt weg —
     // das Routing hatte es fuer das fremde Modell auf "disabled" gesetzt, was
     // fuer Haiku zwar gueltig ist, aber ohne Denken schlechter greift.
     try {
-      return fertig(await ueberAnthropic({ ...a, thinking: undefined }, HAIKU, true));
+      return fertig(await ueberAnthropic({ ...a, thinking: undefined }, HAIKU, true), istZeitueberschreitung(err) ? "timeout" : "provider_fehler");
     } catch (err2) {
       // Beide Anbieter weg. Die Zeile MUSS stehen, sonst verschwindet ein
       // bezahlter/versuchter Aufruf spurlos aus der Zaehlung.
