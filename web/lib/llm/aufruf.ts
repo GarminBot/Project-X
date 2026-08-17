@@ -56,7 +56,13 @@ export const OPENROUTER_ANBIETER = (process.env.OPENROUTER_PROVIDER || "deepinfr
  */
 export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "20000");
 
-export type SystemBlock = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
+// ttl ist optional: OHNE Angabe gilt Anthropics Standard von 5 Minuten, MIT
+// "1h" die lange Frist. Beide Varianten kommen im Projekt vor und meinen
+// Verschiedenes — der geteilte System-Block laeuft auf 1h (alle Athleten lesen
+// denselben Eintrag), ein Aufruf, der pro Lauf genau einmal stattfindet, auf
+// dem Standard. Die Frist hier zu erzwingen wuerde die zweite Sorte still
+// verteuern (Schreibaufschlag 2x statt 1.25x).
+export type SystemBlock = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl?: "1h" } };
 
 /** Bloecke zu einem Text zusammenfuegen — fuer Anbieter ohne Block-Form. */
 const alsText = (s: string | SystemBlock[]): string =>

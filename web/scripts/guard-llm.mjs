@@ -1,0 +1,120 @@
+// Guard: es gibt genau EINEN Weg nach draussen zu einem Sprachmodell.
+//
+// ── WARUM ES DIESEN GUARD GIBT ──────────────────────────────────────────────
+// Vor diesem Umbau instanziierten ZEHN Dateien ausserhalb von lib/llm/ ihren
+// eigenen Anthropic-Client, und Modell-IDs standen an sieben Stellen. Die Folge
+// war live messbar: eine einzelne Chat-Nachricht loeste Aufrufe bei ZWEI
+// Anbietern aus, obwohl fuer den Chat ausdruecklich einer konfiguriert war —
+// und die vier teuersten Pfade (Plan, Post-Workout, Naehrstoff, Bild)
+// ignorierten die Modellwahl des Kontos stillschweigend.
+//
+// Ein Aufraeumen allein haelt nicht: der naechste "schnell mal hier direkt
+// aufrufen" bringt es zurueck, und zwar unsichtbar. Deshalb dieser Guard.
+//
+// ── WO ER LAEUFT ────────────────────────────────────────────────────────────
+// In `npm run build`, also bei JEDEM Vercel-Deploy. Ein Commit, der die Regel
+// bricht, laesst das Deployment scheitern statt nur eine Warnung zu erzeugen.
+// Das ist bewusst haerter als ein CI-Test: dieses Projekt hat keine CI mehr
+// (die GitHub-Workflows sind entfernt), und ein Schutz, an den man sich
+// erinnern muss, ist in diesem Projekt schon mehrfach verlorengegangen.
+//
+// ── WAS ER NICHT PRUEFT, UND WARUM ──────────────────────────────────────────
+// TYP-Importe (`import type Anthropic from "@anthropic-ai/sdk"`) sind erlaubt.
+// Sie erzeugen keinen Client und keinen Aufruf; das Paket ist nach dem
+// Kompilieren gar nicht mehr referenziert. Die Werkzeug-Definitionen des Coachs
+// sind durchgehend als `Anthropic.Tool` typisiert — sie zu verbieten hiesse,
+// vierzehn Werkzeugdateien umzuschreiben, ohne dem eigentlichen Problem
+// naeherzukommen.
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+const WURZEL = process.cwd();
+
+/** Verzeichnisse, die gar nicht durchsucht werden. */
+const UEBERSPRINGEN = new Set(["node_modules", ".next", ".git", "public", "db"]);
+
+/**
+ * Die Provider-Schicht. NUR hier darf das SDK instanziiert und eine Modell-ID
+ * hingeschrieben werden.
+ */
+const PROVIDER_SCHICHT = ["lib", "llm"].join(sep) + sep;
+
+/**
+ * Zusaetzlich fuer MODELL-IDs erlaubt (nicht fuer SDK-Aufrufe):
+ * die Preistabelle. Sie muss dieselben IDs kennen, um abzurechnen — und sie
+ * bewusst doppelt zu fuehren ist richtig: modelle.ts entscheidet, was passieren
+ * DARF, pricing.ts rechnet ab, was passiert IST.
+ */
+const MODELL_ID_AUSNAHMEN = [join("lib", "pricing.ts")];
+
+/** Regeln. Jede meldet Datei, Zeile und was zu tun ist. */
+const REGELN = [
+  {
+    name: "SDK-Client ausserhalb der Provider-Schicht",
+    // Wert-Import des SDK (nicht `import type`) oder eine Instanziierung.
+    muster: /^\s*import\s+(?!type\s)[\w{*][^;]*from\s+["']@anthropic-ai\/sdk["']|new\s+Anthropic\s*\(|require\(\s*["']@anthropic-ai\/sdk["']\s*\)/,
+    erlaubt: (p) => p.startsWith(PROVIDER_SCHICHT),
+    hinweis: "Ruf das Modell ueber lib/llm/ auf (frageModell, chatAufruf, strukturierterAufruf, batch).",
+  },
+  {
+    name: "Direkter OpenRouter-Aufruf",
+    muster: /openrouter\.ai\/api/,
+    erlaubt: (p) => p.startsWith(PROVIDER_SCHICHT),
+    hinweis: "Der Anbieter wird in lib/llm/ am Modellnamen bestimmt, nicht am Aufrufort.",
+  },
+  {
+    name: "Hartkodierte Modell-ID",
+    // Unsere echten IDs, nicht jedes Wort mit "claude" darin.
+    muster: /["'`](claude-[a-z0-9][a-z0-9.-]*|deepseek\/[a-z0-9][a-z0-9.-]*)["'`]/,
+    erlaubt: (p) => p.startsWith(PROVIDER_SCHICHT) || MODELL_ID_AUSNAHMEN.includes(p),
+    hinweis: "Modell-IDs gehoeren in lib/llm/modelle.ts; das Modell kommt aus route()/routeFuerAthlet().",
+  },
+];
+
+/** Zeilen, die eine Regel bewusst nennen duerfen (Kommentare, Doku). */
+function istKommentar(zeile) {
+  const t = zeile.trim();
+  return t.startsWith("//") || t.startsWith("*") || t.startsWith("/*");
+}
+
+function* dateien(verzeichnis) {
+  for (const eintrag of readdirSync(verzeichnis)) {
+    if (UEBERSPRINGEN.has(eintrag)) continue;
+    const voll = join(verzeichnis, eintrag);
+    if (statSync(voll).isDirectory()) {
+      yield* dateien(voll);
+    } else if (/\.(ts|tsx|mts|mjs|js)$/.test(eintrag)) {
+      yield voll;
+    }
+  }
+}
+
+const funde = [];
+for (const voll of dateien(WURZEL)) {
+  const pfad = relative(WURZEL, voll);
+  // Der Guard selbst nennt die Muster naturgemaess.
+  if (pfad === join("scripts", "guard-llm.mjs")) continue;
+  const zeilen = readFileSync(voll, "utf8").split("\n");
+  zeilen.forEach((zeile, i) => {
+    if (istKommentar(zeile)) return;
+    for (const regel of REGELN) {
+      if (regel.muster.test(zeile) && !regel.erlaubt(pfad)) {
+        funde.push({ pfad, zeile: i + 1, regel: regel.name, hinweis: regel.hinweis, text: zeile.trim().slice(0, 110) });
+      }
+    }
+  });
+}
+
+if (funde.length === 0) {
+  console.log("Guard: ein einziger Weg nach draussen — in Ordnung.");
+  process.exit(0);
+}
+
+console.error(`\nGuard fehlgeschlagen: ${funde.length} Stelle(n) umgehen die Provider-Schicht.\n`);
+for (const f of funde) {
+  console.error(`  ${f.pfad}:${f.zeile}  [${f.regel}]`);
+  console.error(`      ${f.text}`);
+  console.error(`      -> ${f.hinweis}\n`);
+}
+process.exit(1);

@@ -16,10 +16,11 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv } from "./budget";
 import { zustellen, zustellwege } from "./deliver";
 import type { GarminSnapshot } from "./garminMetrics";
-import Anthropic from "@anthropic-ai/sdk";
 import { entscheideErnaehrung } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
-import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
+import { strukturierterAufruf } from "./llm/strukturiert";
+import { leseVerbrauch } from "./pricing";
 import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
 import { getExtendedPlan } from "./plan";
@@ -190,13 +191,14 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   if (!urteil.needsLlm)
     return { gesendet: false, grund: `Regel: ${urteil.message || urteil.kind}`, bezahlt: false };
 
-  const client = new Anthropic();
   // mealsToday MUSS mit: ohne das schrieb der Kontext-Block "Heute noch
   // nichts erfasst", während dieselbe Anfrage weiter unten die Mahlzeiten-
   // Summe im Nutzertext mitschickte — ausgerechnet der Aufruf, der über
   // Ernährung urteilt, bekam zwei widersprüchliche Angaben.
   const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday: meals });
-  const response = await client.messages.create({
+  const response = await strukturierterAufruf({
+    userId,
+    label: "ernaehrung",
     model: routing.model,
     thinking: routing.thinking,
     // Dieselbe Grenze wie die anderen proaktiven Pfade. 1500 stammte aus der
@@ -205,7 +207,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
     // abgeschnitten heisst unparsbar, der Tag ist verbraucht und es kommt
     // nichts. lib/coach.ts nennt den Naehrstoff-Hinweis ausdruecklich als
     // einen der Pfade, fuer die 2500 gelten.
-    max_tokens: COACH_PROACTIVE_MAX_TOKENS,
+    maxTokens: COACH_PROACTIVE_MAX_TOKENS,
     system: [
       {
         type: "text",
@@ -217,13 +219,10 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
         cache_control: { type: "ephemeral" },
       },
     ],
-    output_config: { format: { type: "json_schema", schema: SUFFICIENCY_SCHEMA } },
-    messages: [
-      {
-        role: "user",
-        content: [
+    schema: SUFFICIENCY_SCHEMA,
+    inhalt: [
           {
-            type: "text",
+            art: "text",
             // Kein cache_control — siehe lib/briefing.ts: ein Aufruf pro Lauf,
             // der nächste frühestens am nächsten Abend. Der System-Block oben
             // BEHÄLT seinen Breakpoint: dessen Inhalt (nutritionSections) ist
@@ -232,7 +231,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
             text: `<athlete_context>\n${contextBlock}\n</athlete_context>`,
           },
           {
-            type: "text",
+            art: "text",
             text:
               (hatTagesbilanz
                 ? `Heute bisher erfasst (Tagesbilanz aus Cronometer, laufend exportiert — der Stand ist so aktuell wie der letzte Export): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`
@@ -243,16 +242,16 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
                 : "") +
               "Reicht das für das heutige Training? Falls nicht, formuliere eine kurze Nachricht direkt an den Athleten.",
           },
-        ],
-      },
     ],
   });
 
   // Belegt, ob dieser Pfad je aus dem Cache liest — Grundlage der
   // Entscheidung, den Athletenkontext hier ohne Breakpoint zu schicken.
-  merkeTokens(userId, "ernaehrung", response.usage, routing.model);
+  // Die api_usage-Zeile schreibt strukturierterAufruf selbst; das hier ist nur
+  // noch die Momentaufnahme fuer /admin.
+  merkeTokenSpur(userId, "ernaehrung", leseVerbrauch(response.usage));
 
-  const text = response.content.find((b) => b.type === "text")?.text ?? "{}";
+  const text = response.text || "{}";
   let result: { sufficient: boolean; message: string };
   try {
     result = JSON.parse(text);

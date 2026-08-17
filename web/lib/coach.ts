@@ -56,47 +56,29 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
   herkunft?: Partial<Record<HealthFeld, FeldHerkunft>>;
 };
 
-// Chat-Modell für den laufenden Coach-Chat. War kurzzeitig auf Haiku 4.5
-// gestellt (Kostengrund), aber zusammen mit Tool-Use (siehe planTool.ts)
-// unzuverlässig — auf ausdrücklichen Nutzerwunsch zurück auf Sonnet 5.
-// Trainingslogik kommt ohnehin aus dem Framework-Kontext, nicht aus
-// Modell-Reasoning — Sonnet ist hier der Zuverlässigkeit wegen die richtige
-// Wahl, auch wenn er mehr kostet als Haiku.
-// Über die Umgebungsvariable überschreibbar, damit ein Modellwechsel keinen
-// Code-Deploy braucht: COACH_CHAT_MODEL=claude-haiku-4-5 senkt die Chat-Kosten
-// gemessen auf etwa ein Drittel (siehe Kostenrechnung in CLAUDE.md), ist aber
-// mit Tool-Use riskanter — deshalb bleibt Sonnet 5 der Standard.
-export const COACH_CHAT_MODEL = process.env.COACH_CHAT_MODEL || "claude-sonnet-5";
-
-// Fuer Nachrichten, die der Athlet UNGEFRAGT bekommt: Morgen-Briefing,
-// Rueckmeldung nach dem Training, Naehrstoff-Hinweis.
+// ── MODELL-IDs STEHEN NICHT MEHR HIER ───────────────────────────────────────
 //
-// WARUM NICHT DAS GUENSTIGE MODELL: Diese drei Nachrichten sind das Gesicht
-// des Produkts — sie kommen, ohne dass jemand fragt, und entscheiden, ob sich
-// das Ganze nach einem echten Coach anfuehlt oder nach einem Automaten. Sie
-// liefen bis 2026-07-27 auf Haiku 4.5, das in der heute abgerufenen
-// Fremdmessung (Artificial Analysis) einen Intelligenz-Index von 24 hat,
-// gegenueber 42-53 fuer Sonnet 5. Genau diese Nachrichten hat der Nutzer als
-// "noch nie eine gute" gemeldet.
-// Kosten: hoechstens drei Aufrufe pro Athlet und Tag, gemessen rund $0.50 pro
-// Nachrichtenart und Monat Aufpreis — der mit Abstand guenstigste Punkt im
-// System, um Qualitaet zu kaufen.
-export const COACH_PROACTIVE_MODEL = process.env.COACH_PROACTIVE_MODEL || "claude-sonnet-5";
-
-// Das guenstige Modell — rund ein Drittel des Sonnet-Preises.
+// Sie liegen jetzt in lib/llm/modelle.ts, zusammen mit allen anderen. Diese
+// Datei ist der Prompt- und Kontext-Bau; dass sie nebenbei drei Modell-Vorgaben
+// definierte, war genau die Verteilung, die der Guard jetzt verhindert.
 //
-// WO ES EINGESETZT WIRD: ausschliesslich ueber mitSparModell() unten, also nur
-// dort, wo ein Fehlgriff MASCHINELL ERKENNBAR ist und automatisch mit dem
-// starken Modell wiederholt wird (Uhr-Schrittfolge, Naehrwertziele). Beides
-// sind schema-gebundene Umform-Aufgaben, kein freier Text.
+// Weiterhin von hier re-exportiert, damit die Aufrufer sich nicht aendern
+// mussten — die WAHRHEIT steht in lib/llm/modelle.ts.
+//
+// WO DAS GUENSTIGE MODELL EINGESETZT WIRD: ausschliesslich ueber
+// mitSparModell() unten, also nur dort, wo ein Fehlgriff MASCHINELL ERKENNBAR
+// ist und automatisch mit dem starken Modell wiederholt wird (Uhr-Schrittfolge,
+// Naehrwertziele). Beides sind schema-gebundene Umform-Aufgaben, kein freier
+// Text.
 //
 // WO NICHT: alles, was der Athlet als Prosa liest — Chat, Morgengruss,
 // Rueckmeldung nach dem Training, Gesundheitsalarm, Naehrstoff-Hinweis,
 // Essensfoto. Dort gibt es keine maschinelle Pruefung, ein schlechter Satz
-// faellt nur dem Athleten auf. Genau diese Nachrichten liefen bis 2026-07-27
-// auf Haiku und wurden als "noch nie eine gute" gemeldet — siehe
-// COACH_PROACTIVE_MODEL. Diese Grenze bitte nicht ohne neue Messung verschieben.
-export const COACH_BACKGROUND_MODEL = process.env.COACH_BACKGROUND_MODEL || "claude-haiku-4-5";
+// faellt nur dem Athleten auf. Genau diese Nachrichten liefen einmal auf dem
+// guenstigen Modell und wurden als "noch nie eine gute" gemeldet. Diese Grenze
+// bitte nicht ohne neue Messung verschieben.
+import { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL } from "./llm/modelle";
+export { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL };
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das teure.

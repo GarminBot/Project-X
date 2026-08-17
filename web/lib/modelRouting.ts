@@ -15,11 +15,12 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_CHAT_MODEL, COACH_MAX_TOKENS } from "./coach";
 import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
-import { anbieterVon, modellErlaubt, modellLabel } from "./llm/modelle";
+import { anbieterVon, modellErlaubt, modellLabel, HAIKU, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
-export const HAIKU = "claude-haiku-4-5";
-export const SONNET = "claude-sonnet-5";
+// Die IDs selbst stehen in lib/llm/modelle.ts — hier nur weitergereicht, damit
+// die bisherigen Importeure sich nicht aendern mussten.
+export { HAIKU, SONNET };
 
 /**
  * ⚠️ MINDESTGROESSE DES GECACHTEN PREFIX — auf Haiku 4.5 ANDERS ALS AUF SONNET.

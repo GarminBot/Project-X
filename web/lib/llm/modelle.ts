@@ -25,6 +25,39 @@
 /** Wer den Aufruf ausfuehrt. Ergibt sich aus der ID, siehe `anbieterVon`. */
 export type Anbieter = "anthropic" | "openrouter";
 
+// ── DIE MODELL-IDs, ALLE AN EINER STELLE ────────────────────────────────────
+//
+// Sie standen bis hierher an sieben Stellen verteilt: als Konstanten im
+// Routing, als drei Umgebungs-Vorgaben in lib/coach.ts, als PLAN_MODELL in
+// lib/phasePlan.ts und einmal inline in lib/trainingHistory.ts. Der Guard
+// (scripts/guard-llm.mjs) laesst ausserhalb dieser Datei keine Modell-ID mehr
+// zu — nicht aus Ordnungsliebe, sondern weil eine verstreute ID genau das
+// Symptom erzeugt hat, um das es hier geht: ein Pfad, der die Modellwahl des
+// Kontos stillschweigend ignoriert, weil er sein Modell selbst mitbringt.
+
+export const HAIKU = "claude-haiku-4-5";
+export const SONNET = "claude-sonnet-5";
+
+/**
+ * Chat-Modell, wenn nichts anderes gewaehlt ist.
+ *
+ * Notausgang ueber die Umgebung: Haiku war mit Werkzeug-Nutzung schon einmal
+ * unzuverlaessig, und der Wechsel soll dann eine Variable sein, kein Deploy.
+ */
+export const COACH_CHAT_MODEL = process.env.COACH_CHAT_MODEL || SONNET;
+
+/**
+ * Ungefragte Nachrichten (Morgengruss und Co.).
+ *
+ * Sie liefen einmal auf dem guenstigen Modell und wurden als "noch nie eine
+ * gute Morgen-Nachricht bekommen" gemeldet — das ist der Grund fuer die
+ * teurere Vorgabe hier, nicht Bequemlichkeit.
+ */
+export const COACH_PROACTIVE_MODEL = process.env.COACH_PROACTIVE_MODEL || SONNET;
+
+/** Das guenstige Modell — rund ein Drittel des Sonnet-Preises. */
+export const COACH_BACKGROUND_MODEL = process.env.COACH_BACKGROUND_MODEL || HAIKU;
+
 export type Modell = {
   id: string;
   /** Kurzname fuer die Oberflaeche. */
