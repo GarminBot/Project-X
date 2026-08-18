@@ -1,0 +1,65 @@
+// Welche Tage der rollende Lauf anfasst.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { bestimmeRollTage, FENSTER_TAGE, GENAUE_TAGE } from "../lib/planRollTage.ts";
+
+const HEUTE = "2026-08-18";
+const tag = (n) => {
+  const d = new Date(Date.UTC(2026, 7, 18) + n * 86_400_000);
+  return d.toISOString().slice(0, 10);
+};
+/** Ein volles Fenster ab heute, alles ungepinnt. */
+const volles = () => Array.from({ length: FENSTER_TAGE }, (_, i) => ({ date: tag(i), pinned: false }));
+
+test("Normalfall: ein Tag faellt hinten weg, einer kommt dazu", () => {
+  // Gestern gerollt, heute ist Tag 1 vergangen -> das Fenster reicht nur noch 13 Tage.
+  const v = volles().slice(0, FENSTER_TAGE - 1);
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
+  assert.deepEqual(r.anhaengen, [tag(13)]);
+  assert.equal(r.ausbauen, tag(GENAUE_TAGE - 1));
+});
+
+test("volles Fenster: nur der Ausbau, nichts anzuhaengen", () => {
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: volles() });
+  assert.deepEqual(r.anhaengen, []);
+  assert.equal(r.ausbauen, tag(6));
+});
+
+test("ein vereinbarter Tag wird NIE ausgebaut", () => {
+  const v = volles().map((w) => (w.date === tag(6) ? { ...w, pinned: true } : w));
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
+  assert.equal(r.ausbauen, null);
+  assert.match(r.grund ?? "", /vereinbart/);
+});
+
+test("mehrere ausgefallene Tage werden gedeckelt aufgeholt", () => {
+  const v = volles().slice(0, 8); // fuenf Tage fehlen hinten
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: v, maxAnhaengen: 3 });
+  assert.deepEqual(r.anhaengen, [tag(8), tag(9), tag(10)]);
+});
+
+test("eine Luecke MITTEN im Fenster ist kein Rollen und wird nicht gefuellt", () => {
+  const v = volles().filter((w) => w.date !== tag(3));
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
+  assert.deepEqual(r.anhaengen, [], "der Tag mitten drin gehoert dem Neuaufbau, nicht dem Roller");
+  assert.equal(r.ausbauen, tag(6));
+});
+
+test("gar kein Plan: der Roller uebernimmt nicht das ganze Fenster", () => {
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: [], maxAnhaengen: 3 });
+  assert.equal(r.anhaengen.length, 3, "gedeckelt — ein leerer Plan ist ein Fall fuer den Neuaufbau");
+  assert.equal(r.ausbauen, null, "es gibt nichts auszubauen, was nicht existiert");
+});
+
+test("vergangene Tage werden nie angefasst", () => {
+  const v = [{ date: tag(-3), pinned: false }, ...volles()];
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
+  assert.equal(r.anhaengen.every((d) => d >= HEUTE), true);
+  assert.ok((r.ausbauen ?? HEUTE) >= HEUTE);
+});
+
+test("Monatswechsel: die Datumsrechnung stimmt", () => {
+  const r = bestimmeRollTage({ today: "2026-08-30", vorhanden: [{ date: "2026-08-30", pinned: false }] });
+  assert.equal(r.anhaengen[0], "2026-08-31");
+  assert.equal(r.anhaengen[1], "2026-09-01", "ueber den Monatswechsel hinweg");
+});

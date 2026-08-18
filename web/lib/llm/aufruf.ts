@@ -127,6 +127,22 @@ export type ModellAufruf = {
   thinking?: Anthropic.MessageCreateParams["thinking"];
   /** Auf dem System-Prompt einen Cache-Breakpoint setzen (nur Anthropic). */
   cache?: boolean;
+  /**
+   * Erzwungenes Ausgabeschema (JSON Schema). Ist es gesetzt, ist die Antwort
+   * garantiert JSON nach diesem Schema — kein Parsen von Fliesstext.
+   *
+   * Beide Anbieter koennen das, druecken es aber verschieden aus:
+   *   Anthropic  output_config.format = { type: "json_schema", schema }
+   *   OpenRouter response_format      = { type: "json_schema", json_schema: { name, strict, schema } }
+   * Genau deshalb steht die Umsetzung HIER und nicht beim Aufrufer — ein
+   * Copy-Paste zwischen den beiden Formen ist ein 400er.
+   *
+   * NUR bei Anbietern, die `structured_outputs` koennen. Die Anbieterliste in
+   * lib/llm/modelle.ts ist danach ausgewaehlt; wer sie aendert, pruefe das mit.
+   */
+  schema?: Record<string, unknown>;
+  /** Name des Schemas — OpenRouter verlangt einen. */
+  schemaName?: string;
 };
 
 export type ModellAntwort = {
@@ -204,6 +220,17 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
           { role: "user", content: a.frage },
         ],
         max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: false }),
+        // strict: true — sonst ist das Schema ein Vorschlag, kein Zwang, und
+        // ein fehlendes Pflichtfeld faellt erst beim Schreiben in die
+        // Datenbank auf.
+        ...(a.schema
+          ? {
+              response_format: {
+                type: "json_schema",
+                json_schema: { name: a.schemaName ?? "antwort", strict: true, schema: a.schema },
+              },
+            }
+          : {}),
         // ⚠️ DIE WICHTIGSTE ZEILE DER DATEI.
         //
         // Ohne sie denkt Flash von sich aus und verbraucht bei knappem
@@ -266,6 +293,7 @@ async function ueberAnthropic(a: ModellAufruf, model: string): Promise<RohAntwor
           : a.system,
     messages: [{ role: "user", content: a.frage }],
     ...(a.thinking ? { thinking: a.thinking } : {}),
+    ...(a.schema ? { output_config: { format: { type: "json_schema" as const, schema: a.schema } } } : {}),
   });
   const text = (antwort.content ?? [])
     .filter((b): b is Anthropic.TextBlock => b.type === "text")

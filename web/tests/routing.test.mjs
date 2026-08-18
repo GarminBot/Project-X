@@ -90,6 +90,9 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
     chat: HAIKU,
     vision: SONNET,
     plan: SONNET,
+    // Ohne ENABLE_OPENROUTER ist Pro nicht erreichbar — der rollende Tag
+    // faellt dann auf dasselbe Modell wie die vollstaendige Planung zurueck.
+    "plan-roll": SONNET,
     proaktiv: SONNET,
     "proaktiv-kurz": HAIKU,
     profile_update: HAIKU,

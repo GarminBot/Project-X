@@ -15,7 +15,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_CHAT_MODEL, COACH_MAX_TOKENS } from "./coach";
 import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
-import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, HAIKU, SONNET } from "./llm/modelle";
+import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, HAIKU, PRO, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
 // Die IDs selbst stehen in lib/llm/modelle.ts — hier nur weitergereicht, damit
@@ -84,6 +84,16 @@ export type TaskTyp =
   | "vision"
   /** Vollstaendige Plan-Neuerstellung. */
   | "plan"
+  /**
+   * Rollender Tageslauf: haengt einen Tag an und baut einen aus.
+   *
+   * Eigene Aufgabe statt der vollstaendigen Planung, weil die Rechnung eine
+   * andere ist. Gemessen am 18.08.: der Output faellt von 3^7453 auf ~650
+   * (77 % davon sind das Referenzdokument). Damit wird DeepSeek V4 Pro hier
+   * bezahlbar — 1.85 $/Monat gegen 4.02 $ heute — und Pro ist das staerkste
+   * verfuegbare Modell fuer genau diese Aufgabe.
+   */
+  | "plan-roll"
   /** Der Morgengruss — die eine Nachricht, die der Athlet jeden Tag liest. */
   | "proaktiv"
   /**
@@ -113,7 +123,7 @@ export type TaskTyp =
  * Alle Typen in einer Liste — fuer den Trockenlauf auf /admin und die Tests.
  * Wer einen Typ ergaenzt und ihn hier vergisst, sieht ihn dort nicht.
  */
-export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "proaktiv", "proaktiv-kurz", "profile_update"];
+export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "plan-roll", "proaktiv", "proaktiv-kurz", "profile_update"];
 
 /** Alter Name, damit bestehende Signaturen lesbar bleiben. */
 export type Aufgabe = TaskTyp;
@@ -204,6 +214,7 @@ export type Routing = {
  * die Sorte latenter Widerspruch, die spaeter jemand als Wahrheit liest.
  */
 const istFremdesModell = (model: string) => model.includes("/");
+
 
 /**
  * Denk-Aufwand im Chat fuer fremde Modelle.
@@ -346,6 +357,33 @@ export function route(
   const sonnetErlaubt = !budget?.sonnetGesperrt;
   const gedrosselt = Boolean(budget?.kurzfassen);
   const fremd = { fremdErlaubt: opts.fremdErlaubt };
+
+  if (aufgabe === "plan-roll") {
+    // Vorgabe Pro, nicht Sonnet: siehe die Rechnung am Typ oben. Das
+    // Athleten-Feld heisst weiterhin  — wer dort etwas eingetragen hat,
+    // meint seine Planung, und die Aufteilung in rollend/vollstaendig ist
+    // Betriebsdetail. Ohne fremdErlaubt oder ohne OpenRouter faellt es auf
+    // Sonnet zurueck, also auf das bisherige Verhalten.
+    // Pro NUR, wenn der Aufrufer fremde Modelle zulaesst UND OpenRouter
+    // ueberhaupt eingeschaltet ist. Ohne das waere die Vorgabe ein Modell,
+    // das dieser Aufruf gar nicht erreichen kann — und der rollende Tag
+    // fiele lautlos aus, statt auf das bisherige Verhalten zurueckzufallen.
+    const rollVorgabe =
+      opts.fremdErlaubt && openrouterAktiv() ? PRO : sonnetErlaubt ? SONNET : HAIKU;
+    const w = waehleModell(rollVorgabe, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
+    return {
+      model: w.model,
+      maxTokens: 4000,
+      thinking: denkenFuer(w.model, HAIKU_THINKING_TOKENS),
+      kurz: false,
+      kontextVoll: kontextVollFuer(w.model),
+      reasoning: istFremdesModell(w.model) ? "medium" : undefined,
+      werkzeugeNachladen: false,
+      batch: false,
+      grund: `Rollender Plantag: ${modellKurz(w.model)}` + w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Rollender Plantag"),
+    };
+  }
 
   if (aufgabe === "plan") {
     // Plaene laufen ueber die Batch API (halber Preis) und sind der eine

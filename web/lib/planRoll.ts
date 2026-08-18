@@ -1,0 +1,216 @@
+// Rollende Tagesplanung: der Horizont waechst taeglich um einen Tag, statt
+// dass alle 14 Tage in einem Zug neu entstehen.
+//
+// ── WARUM ES DAS GIBT ──────────────────────────────────────────────────────
+// Der vollstaendige Neuaufbau ist die Fehlerklasse, an der die Planung
+// dreimal gestorben ist (Vercels Zeitdeckel, die eigene 38-Sekunden-Frist,
+// abgeschnittenes JSON) — und mit gemessenen 100'349 Input- und 3'453
+// Output-Tokens der groesste Kostenposten des Projekts.
+//
+// ── WAS DIESER LAUF NICHT IST ──────────────────────────────────────────────
+// Er plant WEIT VORN. Die nahe Steuerung — heute und morgen nach Schlaf, HRV
+// und Form zurueckzunehmen — ist ein anderer Mechanismus (lib/gating.ts,
+// R-14, R-46, die Ueberlastungspruefung) und bleibt unangetastet. Wer hier
+// anfaengt, auf die Erholungswerte von heute zu reagieren, baut die zweite
+// Steuerung ein zweites Mal, und dann widersprechen sie sich.
+//
+// ── DIE RECHNUNG DAHINTER (gemessen am 18.08.) ─────────────────────────────
+// Der Output faellt von 3'453 auf rund 650 Tokens. Der INPUT faellt NICHT:
+// 77 % davon sind das Referenzdokument, und ein einzelner Tag braucht die
+// Wochenregeln genauso (3:1-Periodisierung, Wochenvolumen, 48 h nach hart,
+// Mehrsport-Kontingent R-41, Wochenskelett R-35). Der Hebel ist deshalb der
+// CACHE: alle Athleten laufen in EINEM Durchgang, der erste schreibt den
+// Rahmen, die uebrigen lesen ihn. Deshalb steht der Rahmen als eigener Block
+// (planSystemRahmen) und deshalb laeuft dieser Job ueber alle Athleten
+// nacheinander statt einmal pro Athlet irgendwann.
+//   Sonnet, 14 Tage, kein Cache   0.118 $/Lauf   4.02 $/Monat  (heute)
+//   Pro,    rollend, mit Cache    0.062 $/Lauf   1.85 $/Monat
+import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
+import type { GarminSnapshot } from "./garminMetrics";
+import { frageModell } from "./llm/aufruf";
+import { routeFuerAthlet } from "./llm/modellWahl";
+import { planSystemRahmen } from "./phasePlan";
+import { getExtendedPlan } from "./plan";
+import { bestimmeRollTage, GENAUE_TAGE } from "./planRollTage";
+import {
+  getActivities,
+  getAthleteProfile,
+  getHealthMetrics,
+  getLatestGarminSnapshot,
+  getMemoryEntries,
+  getPlannedWorkouts,
+  getRaces,
+  setPlannedWorkout,
+} from "./repo";
+import { todayIsoZurich, weekdayShortZurich } from "./time";
+import { WATCH_SPORTS } from "@/db/schema";
+import { SESSION_TYPEN } from "./gating";
+
+/** Nur die zwei Tage, die dieser Lauf erzeugt — nichts weiter. */
+const ROLL_SCHEMA = {
+  type: "object",
+  properties: {
+    workouts: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          date: { type: "string", description: "ISO-Datum YYYY-MM-DD, genau eines der angeforderten" },
+          title: { type: "string" },
+          detail: { type: "string" },
+          durationMin: { type: "integer", description: "Minuten inkl. Ein- und Auslaufen, Ruhetag 0" },
+          watchEligible: { type: "boolean" },
+          watchSport: { type: "string", enum: [...WATCH_SPORTS] },
+          sessionTyp: { type: "string", enum: [...SESSION_TYPEN] },
+        },
+        required: ["date", "title", "detail", "durationMin", "watchEligible", "sessionTyp"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["workouts"],
+  additionalProperties: false,
+};
+
+export type RollErgebnis =
+  | { ok: true; angehaengt: string[]; ausgebaut: string[]; modell: string }
+  | { ok: false; error: string; uebersprungen?: boolean };
+
+/**
+ * Einen Tag weiterrollen.
+ *
+ * Faellt bewusst NICHT auf einen vollstaendigen Neuaufbau zurueck, wenn etwas
+ * schiefgeht: der Neuaufbau ist die teure, benannte Ausnahme und wird von
+ * planRefreshNeed ausgeloest, nicht von einem fehlgeschlagenen Rollen.
+ */
+export async function rollePlanWeiter(userId: string, budgetEndetUm?: number): Promise<RollErgebnis> {
+  const [profile, activities, healthDays, races, memory, workouts, garminRow] = await Promise.all([
+    getAthleteProfile(userId),
+    getActivities(userId, 200),
+    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
+    getRaces(userId),
+    getMemoryEntries(userId),
+    getPlannedWorkouts(userId),
+    getLatestGarminSnapshot(userId),
+  ]);
+  if (!profile.coachIntroCompleted) {
+    return { ok: false, error: "Kennenlernen laeuft noch.", uebersprungen: true };
+  }
+
+  const today = todayIsoZurich();
+  const tage = bestimmeRollTage({
+    today,
+    vorhanden: workouts.map((w) => ({ date: w.date, pinned: Boolean(w.pinned) })),
+  });
+  const ziele = [...tage.anhaengen, ...(tage.ausbauen ? [tage.ausbauen] : [])];
+  if (ziele.length === 0) {
+    return { ok: false, error: tage.grund ?? "Nichts zu rollen.", uebersprungen: true };
+  }
+
+  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
+  const ext = await getExtendedPlan(userId, profile, workouts);
+  const kontext = buildAthleteContext({
+    profile,
+    garmin,
+    memory,
+    activities,
+    healthDays,
+    races,
+    plan: ext.plan,
+    roughPlan: ext.roughPlan,
+    macroOutlook: ext.macroOutlook,
+    planIsCustom: ext.isCustom,
+    planSource: ext.source,
+    planRoughIsCustom: ext.roughIsCustom,
+    planCoverageUntil: ext.customCoverageUntil,
+    currentPhase: ext.currentPhase,
+    compact: false,
+  });
+
+  const auftrag = [
+    tage.anhaengen.length > 0
+      ? `ANHAENGEN (grob, hoechstens ein Satz im detail — diese Tage liegen am Rand des Horizonts und werden dem Athleten ausdruecklich als Vorschau angezeigt): ${tage.anhaengen
+          .map((d) => `${d} (${weekdayShortZurich(d)})`)
+          .join(", ")}`
+      : null,
+    tage.ausbauen
+      ? `AUSBAUEN (vollstaendiges detail mit Umfang, Intensitaet und Struktur): ${tage.ausbauen} (${weekdayShortZurich(
+          tage.ausbauen,
+        )}). Dieser Tag stand bisher nur als grobe Vorschau im Plan und rueckt jetzt in die genauen Tage — er braucht die volle Ausfuehrung, aus der spaeter auch die Uhr-Struktur entsteht.`
+      : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const frage =
+    `<athleten_kontext>\n${kontext}\n</athleten_kontext>\n\n` +
+    `Der Plan oben steht bereits. Aendere daran NICHTS — erzeuge ausschliesslich diese Tage:\n${auftrag}\n\n` +
+    `Sie muessen sich in die bestehende Woche einfuegen: Wochenvolumen, harte/lockere Abwechslung, 48 h Abstand nach einer harten Einheit, das Wochenskelett und das Mehrsport-Kontingent gelten weiter. ` +
+    `Der genaue Teil des Plans sind die naechsten ${GENAUE_TAGE} Tage ab ${today}.`;
+
+  const routing = await routeFuerAthlet(userId, "plan-roll", undefined, { fremdErlaubt: true });
+  let roh: string;
+  try {
+    const antwort = await frageModell({
+      userId,
+      label: "plan-roll",
+      model: routing.model,
+      herkunft: routing.grund,
+      // Derselbe Block wie beim vollstaendigen Neuaufbau — byte-identisch,
+      // sonst trifft der Cache nicht.
+      system: [{ type: "text", text: planSystemRahmen(), cache_control: { type: "ephemeral", ttl: "1h" } }],
+      frage,
+      maxTokens: 4000,
+      thinking: routing.thinking,
+      schema: ROLL_SCHEMA,
+      schemaName: "rollende_tage",
+    });
+    roh = antwort.text;
+  } catch (err) {
+    return { ok: false, error: `Modellaufruf fehlgeschlagen: ${String(err).slice(0, 200)}` };
+  }
+
+  let geparst: { workouts?: unknown };
+  try {
+    geparst = JSON.parse(roh) as { workouts?: unknown };
+  } catch {
+    return { ok: false, error: `Antwort war kein JSON (${roh.length} Zeichen).` };
+  }
+  const liste = Array.isArray(geparst.workouts) ? (geparst.workouts as Record<string, unknown>[]) : [];
+  if (liste.length === 0) return { ok: false, error: "Das Modell hat keine Tage geliefert." };
+
+  const erlaubt = new Set(ziele);
+  const angehaengt: string[] = [];
+  const ausgebaut: string[] = [];
+  for (const w of liste) {
+    const date = String(w.date ?? "");
+    // Ein Tag, den wir nicht angefordert haben, wird NICHT geschrieben. Sonst
+    // koennte ein einzelner Roll-Lauf den halben Plan ueberschreiben — genau
+    // das, was er nie tun soll.
+    if (!erlaubt.has(date)) {
+      console.warn(`plan-roll: Tag ${date} war nicht angefordert, verworfen.`);
+      continue;
+    }
+    await setPlannedWorkout(userId, date, {
+      day: weekdayShortZurich(date),
+      title: String(w.title ?? "Training"),
+      detail: String(w.detail ?? ""),
+      durationMin: Number.isFinite(Number(w.durationMin)) ? Number(w.durationMin) : null,
+      sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null,
+      // watchEligible/watchSport gehen ueber denselben Weg wie beim
+      // Edit-Werkzeug: eine Einheit wird uhr-tauglich, die Schrittfolge
+      // entsteht erst beim Push (lib/watchStepGen.ts).
+      ...(w.watchEligible === true && typeof w.watchSport === "string"
+        ? { watchEligible: true, watchSport: w.watchSport }
+        : {}),
+      // vereinbart bleibt aus: der Athlet hat diesem Tag nicht zugestimmt, ein
+      // spaeterer vollstaendiger Neuaufbau darf ihn ersetzen.
+    });
+    (date === tage.ausbauen ? ausgebaut : angehaengt).push(date);
+  }
+  if (angehaengt.length === 0 && ausgebaut.length === 0) {
+    return { ok: false, error: "Kein einziger angeforderter Tag kam zurueck." };
+  }
+  void budgetEndetUm;
+  return { ok: true, angehaengt, ausgebaut, modell: routing.model };
+}

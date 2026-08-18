@@ -39,6 +39,8 @@ export type Anbieter = "anthropic" | "openrouter";
 
 export const HAIKU = "claude-haiku-4-5";
 export const SONNET = "claude-sonnet-5";
+/** DeepSeek V4 Pro — Vorgabe fuer den rollenden Plantag (siehe lib/planRoll.ts). */
+export const PRO = "deepseek/deepseek-v4-pro-0813";
 
 /**
  * Chat-Modell, wenn nichts anderes gewaehlt ist.
