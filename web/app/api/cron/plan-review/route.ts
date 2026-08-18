@@ -24,7 +24,8 @@
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { loadOverloadVerdict } from "@/lib/overload";
 import { getActivePlan, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
-import { getActivities, getAthleteProfile, getUserIdsForPlanReview } from "@/lib/repo";
+import { rollePlanWeiter } from "@/lib/planRoll";
+import { claimNotification, confirmNotification, getActivities, getAthleteProfile, getUserIdsForPlanReview, releaseNotification } from "@/lib/repo";
 import { todayIsoZurich } from "@/lib/time";
 
 export const runtime = "nodejs";
@@ -41,10 +42,11 @@ export const maxDuration = 60;
 // dran (älteste zuerst, siehe getUserIdsForPlanReview), niemand bleibt
 // dauerhaft liegen: der Workflow läuft alle 4 Stunden.
 const MAX_REGENERATIONS_PER_RUN = 1;
-// Nur für die Prüf-Schleife VOR der Neuplanung. Die Neuplanung selbst bekommt
-// das Restbudget dieser Invocation mitgegeben und richtet ihre Frist danach —
-// je schneller die Prüfung, desto mehr Zeit hat der Modellaufruf.
-const CHECK_BUDGET_MS = 12_000;
+// Zeitschranke fuer den GANZEN Lauf. Ein Rollvorgang ist ein kleiner Aufruf
+// (~650 Output-Tokens), mehrere passen also in eine Invocation — aber nicht
+// beliebig viele. Wer nicht mehr drankommt, ist beim naechsten Tick vorn
+// (aelteste zuerst, siehe getUserIdsForPlanReview).
+const ROLL_BUDGET_MS = 45_000;
 
 export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) {
@@ -54,12 +56,19 @@ export async function GET(req: Request) {
   const startedAt = Date.now();
   const userIds = await getUserIdsForPlanReview();
   const regenerated: string[] = [];
+  const gerollt: string[] = [];
   const skipped: string[] = [];
   const errors: string[] = [];
   let checked = 0;
 
   for (const userId of userIds) {
-    if (regenerated.length >= MAX_REGENERATIONS_PER_RUN || Date.now() - startedAt > CHECK_BUDGET_MS) break;
+    // Die Zeitschranke gilt fuer den ganzen Lauf, die Rebuild-Schranke nur
+    // fuer den vollstaendigen Neuaufbau: das Rollen soll ausdruecklich fuer
+    // ALLE Athleten in DIESEM Durchgang laufen, denn daran haengt der Cache.
+    // Der erste schreibt das Referenzdokument (77 % des Inputs), alle
+    // weiteren lesen es. Einen Athleten auf den naechsten Tick zu vertagen
+    // wuerde ihn den vollen Preis zahlen lassen.
+    if (Date.now() - startedAt > ROLL_BUDGET_MS) break;
 
     try {
       const profile = await getAthleteProfile(userId);
@@ -76,7 +85,40 @@ export async function GET(req: Request) {
       const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level, adherence);
       checked++;
       if (!need.needed) {
-        skipped.push(`${userId}: ${need.reason}`);
+        // ── DER NORMALFALL: einen Tag weiterrollen ─────────────────────────
+        //
+        // Bis hierher hiess "kein vollstaendiger Neuaufbau faellig" schlicht
+        // "nichts tun", und der Plan schrumpfte jeden Tag um einen Tag, bis
+        // die turnusmaessige Neuplanung ihn in einem teuren Zug wieder auf 14
+        // Tage brachte. Jetzt waechst er taeglich mit.
+        //
+        // Hoechstens EINMAL pro Tag, und die Schranke ist dieselbe atomare
+        // Reservierung wie bei den ungefragten Nachrichten: der Cron laeuft
+        // alle 4 Stunden, und zwei Rollvorgaenge am selben Tag wuerden zwei
+        // Tage anhaengen statt einen.
+        if (!(await claimNotification(userId, "plan-roll", todayIsoZurich()))) {
+          skipped.push(`${userId}: heute bereits gerollt`);
+          continue;
+        }
+        const roll = await rollePlanWeiter(userId, startedAt + maxDuration * 1000);
+        if (roll.ok) {
+          await confirmNotification(userId, "plan-roll", todayIsoZurich());
+          gerollt.push(`${userId}: +${roll.angehaengt.join(",") || "–"} / ausgebaut ${roll.ausgebaut.join(",") || "–"}`);
+        } else {
+          // Reservierung zurueckgeben, damit der naechste Tick es erneut
+          // versuchen kann — ein gescheitertes Rollen darf den Tag nicht
+          // verbrennen. "uebersprungen" heisst dagegen: es gab nichts zu tun,
+          // und das aendert sich heute nicht mehr.
+          if (!roll.uebersprungen) await releaseNotification(userId, "plan-roll", todayIsoZurich());
+          skipped.push(`${userId}: ${roll.error}`);
+        }
+        continue;
+      }
+
+      // Der vollstaendige Neuaufbau ist die benannte AUSNAHME und teuer —
+      // hoechstens einer pro Lauf, siehe MAX_REGENERATIONS_PER_RUN.
+      if (regenerated.length >= MAX_REGENERATIONS_PER_RUN) {
+        skipped.push(`${userId}: ${need.reason} — Neuaufbau kommt beim naechsten Lauf dran`);
         continue;
       }
 
@@ -94,5 +136,5 @@ export async function GET(req: Request) {
     }
   }
 
-  return Response.json({ ok: true, candidates: userIds.length, checked, regenerated, skipped, errors });
+  return Response.json({ ok: true, candidates: userIds.length, checked, regenerated, gerollt, skipped, errors });
 }
