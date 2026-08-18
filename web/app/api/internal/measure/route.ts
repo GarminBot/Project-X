@@ -16,6 +16,7 @@ import { COACH_TOOLS, coachTools } from "@/lib/coachTools";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
+import { bauePlanRequest } from "@/lib/phasePlan";
 import {
   getActivities,
   getAthleteProfile,
@@ -111,6 +112,31 @@ export async function GET(req: Request) {
   const zeichenProToken = 3.6; // deutsche Prosa, konservativ
   const tok = (z: number) => Math.round(z / zeichenProToken);
 
+  // Denselben Kontext noch einmal in der Fassung, die die Plan-Erstellung
+  // bekommt (compact=false) — plus die beiden System-Bloecke des Plan-Requests.
+  const planKontext = buildAthleteContext({
+    profile,
+    garmin, memory, activities, healthDays, races,
+    plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
+    planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
+    planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
+    compact: false, mealsToday, engineSettings: cfg,
+  });
+  const planReq = bauePlanRequest(planKontext, new Date().toISOString().slice(0, 10));
+  const planSystem = (planReq.system as { text: string }[]).map((b) => b.text);
+  const planMessung = {
+    systemRahmenwerk: `${planSystem[0].length} Zeichen (~${tok(planSystem[0].length)} Tokens)`,
+    systemAuftrag: `${planSystem[1].length} Zeichen (~${tok(planSystem[1].length)} Tokens)`,
+    athletenkontextVoll: `${planKontext.length} Zeichen (~${tok(planKontext.length)} Tokens)`,
+    gesamtTokens: tok(planSystem[0].length + planSystem[1].length + planKontext.length),
+    bloeckeVoll: Object.fromEntries(
+      planKontext
+        .split(/\n(?=## )/)
+        .map((t) => [t.split("\n")[0].replace(/^## /, "").slice(0, 60), tok(t.length)] as const)
+        .sort((a, b) => b[1] - a[1]),
+    ),
+  };
+
   return Response.json({
     gemessenFuer: userId,
     modell: routing.model,
@@ -133,6 +159,13 @@ export async function GET(req: Request) {
       fluechtig: tok(jetzt.length),
       gesamt: tok(system.length + tools.length + kontext.length + jetzt.length),
     },
+    // ── PLANUNGS-MODUS ────────────────────────────────────────────────────
+    // Der Chat und die Plan-Erstellung sehen NICHT dasselbe: die Planung laeuft
+    // mit compact=false (voller Athletenkontext plus Trainingsrealitaet und
+    // Vollstaendigkeits-Checkliste) und schickt zusaetzlich das komplette
+    // Referenzdokument im System-Prompt mit. Ohne diese Zahlen laesst sich
+    // nicht beurteilen, was eine rollende Tagesplanung sparen wuerde.
+    plan: planMessung,
     // Was NUR im fluechtigen Block steht, geht trotzdem ans Modell — es ist
     // nur nicht Teil des gecachten Prefix. Ohne diese Zeile las man die
     // Blockliste falsch.
