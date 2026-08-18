@@ -314,6 +314,17 @@ export function planRefreshNeed(
    * Verhalten.
    */
   races?: { date: string; priority: string; kind?: string | null; createdAt?: Date | null; updatedAt?: Date | null }[],
+  /**
+   * NFOR-Verdacht nach 12.2 (drei Wochen in Folge mit aktivem Injury-Risk-Flag).
+   *
+   * Getrennt von `overloadLevel`: "reduzieren" heisst zurueckschrauben und ist
+   * mit einer angepassten Woche erledigt. NFOR heisst, dass der ganze Block
+   * nicht mehr zum Athleten passt — eine vollstaendige Entlastungswoche laesst
+   * sich nicht aus einem gerollten Tag herausbekommen.
+   */
+  nfor?: boolean,
+  /** Die letzten Aktivitaeten — nur fuer die Wiedereinstiegs-Erkennung (11). */
+  activities?: { date: string }[],
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
 
@@ -347,6 +358,30 @@ export function planRefreshNeed(
   // dazugekommen" prinzipiell nicht feststellen.
   const seitLetzterPlanung = (t: Date | null | undefined): boolean =>
     Boolean(t) && (!profile.planLastRegeneratedAt || t!.getTime() > profile.planLastRegeneratedAt.getTime());
+
+  // 12.2 — NFOR. Sticht das Turnus-Intervall wie die Ueberlastung, mit
+  // derselben 20-Stunden-Sperre gegen mehrfache Neuplanung am selben Tag.
+  const stundenSeitLetzter = profile.planLastRegeneratedAt
+    ? (new Date(`${today}T12:00:00Z`).getTime() - profile.planLastRegeneratedAt.getTime()) / 3_600_000
+    : Infinity;
+  if (nfor && stundenSeitLetzter >= 20) {
+    return { needed: true, reason: "NFOR-Verdacht (drei Wochen in Folge auffällig) — der Block braucht eine echte Entlastungswoche" };
+  }
+
+  // Abschnitt 11 — Wiedereinstieg. Ein Plan, der vor der Pause entstanden ist,
+  // steigt mit dem Umfang von davor wieder ein; das Dokument verlangt 60 % und
+  // einen stufenweisen Aufbau. Bewusst nur EINMAL nach der Pause: sobald
+  // wieder trainiert wird, ist die Luecke geschlossen und der Fall vorbei.
+  if (activities && activities.length > 0) {
+    const letzte = activities.map((a) => a.date).sort().pop()!;
+    const pauseTage = daysBetweenIso(letzte, today);
+    const geplantNachPause = profile.planLastRegeneratedAt
+      ? profile.planLastRegeneratedAt.getTime() > Date.parse(`${letzte}T00:00:00Z`) + 7 * 86_400_000
+      : false;
+    if (pauseTage >= 7 && !geplantNachPause) {
+      return { needed: true, reason: `${pauseTage} Tage kein Training — Wiedereinstieg nach Abschnitt 11 statt Weiterlaufen des alten Umfangs` };
+    }
+  }
 
   // Sportart, Level, Zweitsportarten, Wochenbudget oder Saisonziel geaendert.
   if (seitLetzterPlanung(profile.settingsChangedAt)) {

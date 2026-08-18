@@ -81,11 +81,12 @@ export async function GET(req: Request) {
       // 5.5 Punkt 6: ein Ausfall in der laufenden Woche ist ein eigener
       // Ausloeser — der Rest der Woche wird neu verteilt, statt die Einheit
       // ersatzlos verfallen zu lassen.
-      const adherence = await getPlanAdherence(userId, await getActivities(userId, 60), todayIsoZurich());
+      const acts = await getActivities(userId, 60);
+      const adherence = await getPlanAdherence(userId, acts, todayIsoZurich());
       // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
       // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
       const races = await getRaces(userId);
-      const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level, adherence, races);
+      const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level, adherence, races, overload.nfor, acts);
       checked++;
       if (!need.needed) {
         // ── DER NORMALFALL: einen Tag weiterrollen ─────────────────────────
