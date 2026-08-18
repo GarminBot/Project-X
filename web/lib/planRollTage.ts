@@ -55,7 +55,24 @@ export function bestimmeRollTage(e: RollEingabe): RollTage {
     if (!belegt.has(tag)) anhaengen.push(tag);
   }
   // Nur die zusammenhaengende Schwanzgruppe: alles davor ist eine echte Luecke.
-  const letzterBelegt = [...belegt].filter((d) => d >= e.today).sort().pop();
+  //
+  // ── NUR INNERHALB DES FENSTERS SUCHEN ───────────────────────────────────
+  //
+  // Hier stand `d >= e.today`, also der letzte belegte Tag UEBERHAUPT. Im
+  // echten Vergleichslauf am 18.08. hat das den Horizont komplett blockiert:
+  // ein Wochenskelett mit "Social Ride, jeden Mittwoch" erzeugt Zeilen weit
+  // in der Zukunft (02.09., 09.09., 16.09.). Der letzte belegte Tag war damit
+  // der 16.09., hinter ihm lag keine Luecke im Fenster — und es wurde bei
+  // KEINEM der sechs Laeufe auch nur ein Tag angehaengt.
+  //
+  // Das trifft jeden Athleten mit Wochenskelett, also den Normalfall, und
+  // haette den halben Zweck des Rollens lautlos ausgehebelt: die Tage wurden
+  // brav ausgebaut, der Horizont wuchs nie.
+  const fensterEnde = shiftIsoDate(e.today, FENSTER_TAGE - 1);
+  const letzterBelegt = [...belegt]
+    .filter((d) => d >= e.today && d <= fensterEnde)
+    .sort()
+    .pop();
   const schwanz = letzterBelegt
     ? anhaengen.filter((d) => d > letzterBelegt)
     : anhaengen; // gar nichts geplant -> alles ist Schwanz

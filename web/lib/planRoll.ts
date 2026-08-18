@@ -208,6 +208,7 @@ export async function rollePlanWeiter(
       detail: String(w.detail ?? ""),
       durationMin: Number.isFinite(Number(w.durationMin)) ? Number(w.durationMin) : null,
       sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null,
+      note: "Rollend ergaenzt",
       // watchEligible/watchSport gehen ueber denselben Weg wie beim
       // Edit-Werkzeug: eine Einheit wird uhr-tauglich, die Schrittfolge
       // entsteht erst beim Push (lib/watchStepGen.ts).

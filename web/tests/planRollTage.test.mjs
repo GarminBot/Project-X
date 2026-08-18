@@ -63,3 +63,19 @@ test("Monatswechsel: die Datumsrechnung stimmt", () => {
   assert.equal(r.anhaengen[0], "2026-08-31");
   assert.equal(r.anhaengen[1], "2026-09-01", "ueber den Monatswechsel hinweg");
 });
+
+test("weit entfernte Wiederholungs-Termine blockieren den Horizont NICHT", () => {
+  // Der echte Fall vom 18.08.: ein Wochenskelett erzeugt Social-Ride-Zeilen
+  // am 02.09., 09.09. und 16.09. Vorher galt der 16.09. als letzter belegter
+  // Tag — dahinter lag im Fenster keine Luecke, also wurde NIE etwas
+  // angehaengt, und der Horizont wuchs nie.
+  const v = volles().slice(0, FENSTER_TAGE - 2);
+  v.push({ date: tag(15), pinned: false }, { date: tag(22), pinned: false }, { date: tag(29), pinned: false });
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
+  assert.deepEqual(r.anhaengen, [tag(12), tag(13)], "die Luecke IM Fenster muss gefuellt werden");
+});
+
+test("ein Termin genau am Fensterrand zaehlt noch dazu", () => {
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: volles() });
+  assert.deepEqual(r.anhaengen, [], "Tag 14 ist der letzte im Fenster — voll");
+});

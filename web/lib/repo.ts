@@ -2018,6 +2018,12 @@ export async function setPlannedWorkout(
      * diesen Tag angefasst".
      */
     vereinbart?: boolean;
+    /**
+     * Herkunft der Zeile — im Vergleichslauf am 18.08. gemerkt, dass sie
+     * fehlte: rollend erzeugte Tage waren von den urspruenglichen nicht zu
+     * unterscheiden, weder im Vergleich noch im Betrieb.
+     */
+    note?: string | null;
   },
 ) {
   const today = todayIsoZurich();
@@ -2080,6 +2086,7 @@ export async function setPlannedWorkout(
         watchPushAttempts: 0,
         // Ein bestehender Pin bleibt: eine frueher getroffene Vereinbarung
         // wird durch eine Routine-Aenderung nicht aufgehoben.
+        ...(values.note !== undefined ? { note: values.note } : {}),
         ...(pinned ? { pinned: true } : {}),
       })
       .where(eq(plannedWorkouts.id, existing.id));
@@ -2102,7 +2109,9 @@ export async function setPlannedWorkout(
       slot,
       sessionTyp: values.sessionTyp ?? null,
       durationMin: values.durationMin ?? null,
-      note: "vom Coach direkt angepasst",
+      // Vorgabe bleibt der bisherige Text — nur wer eine eigene Herkunft
+      // mitgibt (etwa der rollende Lauf), ueberschreibt sie.
+      note: values.note ?? "vom Coach direkt angepasst",
       pinned,
       ...watchFields,
     });
