@@ -79,3 +79,17 @@ test("ein Termin genau am Fensterrand zaehlt noch dazu", () => {
   const r = bestimmeRollTage({ today: HEUTE, vorhanden: volles() });
   assert.deepEqual(r.anhaengen, [], "Tag 14 ist der letzte im Fenster — voll");
 });
+
+test("ein gepinnter Ausbau-Tag blockiert das Anhaengen NICHT", () => {
+  // Im Vergleichslauf sah es am 20.08. und 27.08. so aus, als wuerde ein
+  // gepinnter Tag den ganzen Lauf verschlucken. Nachgerechnet stimmte das
+  // nicht: an beiden Tagen war das Fenster ZUSAETZLICH voll, es gab also
+  // wirklich nichts zu tun. Dieser Test haelt fest, dass beides unabhaengig
+  // ist — sonst repariert spaeter jemand etwas, das nie kaputt war, oder es
+  // geht unbemerkt kaputt.
+  const v = volles().slice(0, FENSTER_TAGE - 1).map((w) => (w.date === tag(6) ? { ...w, pinned: true } : w));
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
+  assert.equal(r.ausbauen, null, "der vereinbarte Tag bleibt unangetastet");
+  assert.deepEqual(r.anhaengen, [tag(13)], "angehaengt wird trotzdem");
+  assert.equal(r.grund, undefined, "und der Lauf gilt nicht als uebersprungen");
+});
