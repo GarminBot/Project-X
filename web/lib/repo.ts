@@ -2,6 +2,7 @@
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { schlafGuete } from "./engines/schlafGuete";
 import { db } from "@/db";
 import {
   activities as activitiesTable,
@@ -339,6 +340,34 @@ export async function confirmNotification(userId: string, kind: string, dedupKey
     // Eine fehlende Bestaetigung darf nie einen erfolgreichen Versand kippen —
     // schlimmstenfalls darf ein spaeterer Lauf die Zeile uebernehmen.
     console.error(`Versandbestaetigung (${kind}) fuer ${userId} fehlgeschlagen:`, err);
+  }
+}
+
+/**
+ * Wurde diese Nachricht heute nachweislich ZUGESTELLT?
+ *
+ * Bewusst gegen `confirmedAt`, nicht gegen die blosse Existenz der Zeile: eine
+ * unbestaetigte Zeile ist eine Reservierung, kein Versandbeleg — genau diese
+ * Unterscheidung war der Grund, das Feld einzufuehren.
+ */
+export async function wurdeGesendet(userId: string, kind: string, dedupKey: string): Promise<boolean> {
+  try {
+    const [r] = await db
+      .select({ id: sentNotifications.id })
+      .from(sentNotifications)
+      .where(
+        and(
+          eq(sentNotifications.userId, userId),
+          eq(sentNotifications.kind, kind),
+          eq(sentNotifications.dedupKey, dedupKey),
+          isNotNull(sentNotifications.confirmedAt),
+        ),
+      )
+      .limit(1);
+    return Boolean(r);
+  } catch (err) {
+    console.error(`Versand-Abfrage (${kind}) fuer ${userId} fehlgeschlagen:`, err);
+    return false;
   }
 }
 
@@ -808,6 +837,12 @@ export async function countHealthDaysFromSource(userId: string, source: string):
  * auf TENTATIVE — fuer einen WHOOP-Athleten fehlte der Vorlaeufig-Hinweis in
  * der Morgennachricht also. Deshalb hier EINMAL, in der untersten Schicht.
  */
+/**
+ * @deprecated Nur noch fuer Aufrufer, die wirklich "das Geraet sagt VORLAEUFIG"
+ * meinen. Fuer "darf ich die Zahl als Tatsache nennen?" ist `istBestaetigt`
+ * (lib/engines/schlafGuete.ts) das richtige Werkzeug — dieses Muster greift bei
+ * Garmin nachweislich nie.
+ */
 export function istVorlaeufigerSchlaf(status: string | null | undefined): boolean {
   return Boolean(status && /TENTATIVE|PENDING/i.test(status));
 }
@@ -852,7 +887,27 @@ export async function getAbgeschlosseneGesundheitstage(
   const fertig = new Set<string>();
   for (const r of rows) {
     const hatWert = r.sleepHours != null || r.restingHr != null || r.hrv != null;
-    if (hatWert && !istVorlaeufigerSchlaf(r.sleepStatus)) fertig.add(r.date);
+    // ── DIE STELLE, AN DER EIN FALSCHER WERT UNSTERBLICH WURDE ────────────
+    //
+    // Bis zum 18.08. stand hier `!istVorlaeufigerSchlaf(...)`, also
+    // "alles ausser TENTATIVE/PENDING gilt als fertig". An Produktionsdaten
+    // gemessen hat dieses Muster fuer Garmin NIE gegriffen: ueber 90 Naechte
+    // kommen nur `enhanced_confirmed_final` (84) und `enhanced_confirmed` (6)
+    // vor, `AUTO_TENTATIVE` kein einziges Mal. Damit galt JEDER Tag mit
+    // irgendeinem Schlafwert als abgeschlossen — auch ein nicht bestaetigter.
+    //
+    // Folge: ein Teil-Scan, der aelter als gestern ist, wurde nie wieder
+    // abgefragt. Garmins spaetere Korrektur konnte uns gar nicht erreichen.
+    // Genau deshalb war eine Korrekturnachricht ueberhaupt noetig — und
+    // zugleich unmoeglich.
+    //
+    // Jetzt: fertig ist nur, was das Geraet BESTAETIGT hat. Eine Quelle ohne
+    // Status (Polar, Suunto, Oura, Apple Health) zaehlt weiterhin als fertig —
+    // dort gibt es nichts Besseres, und ohne diese Ausnahme wuerde jeder Tag
+    // fuer immer neu abgefragt. Aufgerufen wird die Funktion heute ohnehin nur
+    // fuer Garmin.
+    const g = schlafGuete(r.sleepStatus);
+    if (hatWert && (g === "final" || g === "unbekannt")) fertig.add(r.date);
   }
   return fertig;
 }

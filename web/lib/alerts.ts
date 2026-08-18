@@ -15,7 +15,7 @@
 // und eine sofortige Rückmeldung rechtfertigt.
 
 import { gleicheRhrMethode } from "./restingHrMethod";
-import { istVorlaeufigerSchlaf } from "./repo";
+import { schlafGuete } from "./engines/schlafGuete";
 
 export type AlertLevel = "alarm" | "hinweis";
 
@@ -191,8 +191,19 @@ export function detectHealthAlerts(days: AlertDay[], opts: Partial<Schwellen> = 
   // ── Schlaf ──────────────────────────────────────────────────────────────
   // Ein noch vorlaeufiger Wert taugt nicht fuer einen Alarm: er waechst
   // typischerweise noch deutlich (live belegt: 4.1 h vorlaeufig wurden 10.3 h).
-  const schlafVorlaeufig = istVorlaeufigerSchlaf(heute.sleepStatus);
-  if (heute.sleepHours != null && !schlafVorlaeufig) {
+  // GEAENDERT AM 18.08.: geprueft wird jetzt auf BESTAETIGT, nicht auf
+  // "nicht vorlaeufig". Das alte Muster (/TENTATIVE|PENDING/) hat bei Garmin
+  // ueber 90 Naechte kein einziges Mal gegriffen — ein Teil-Scan mit Status
+  // `enhanced_confirmed` lief also ungebremst in den Alarm. Und ein Alarm ist
+  // der schlimmste Ort dafuer: "Nur 4 Stunden Schlaf" ist alarmierend
+  // formuliert und schlicht falsch, wenn es 10 waren.
+  //
+  // Ein Wert ohne Status (Polar, Suunto, Oura, Apple Health) zaehlt weiterhin —
+  // dort gibt es keine Bestaetigung, und ohne diese Ausnahme koennte fuer diese
+  // Quellen nie ein Schlaf-Alarm entstehen.
+  const g = schlafGuete(heute.sleepStatus);
+  const schlafBelastbar = g === "final" || g === "unbekannt";
+  if (heute.sleepHours != null && schlafBelastbar) {
     if (heute.sleepHours < S.schlafAlarmH) {
       alerts.push({
         level: "alarm",

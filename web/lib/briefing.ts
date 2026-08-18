@@ -97,6 +97,15 @@ export async function sendMorningBriefing(
   userId: string,
   todayIso: string,
   vorhandenerState?: AthleteState,
+  /**
+   * Vorbehalt zum Schlafwert, wenn das Geraet die Nacht nicht bestaetigt hat.
+   *
+   * Geht als eigene, hervorgehobene Anweisung in den Prompt — NICHT als
+   * Fussnote hinterher. Der Coach soll die Zahl gar nicht erst als Tatsache
+   * behaupten: genau das war der gemeldete Schaden ("nur 4 h Schlaf", waehrend
+   * es 10 waren).
+   */
+  schlafVorbehalt?: string,
 ): Promise<BriefingResult> {
   // Vor dem Modellaufruf klaeren, ob ueberhaupt jemand die Nachricht bekommen
   // kann — ein verbundener Messenger ist nicht dasselbe wie ein konfigurierter.
@@ -396,6 +405,9 @@ export async function sendMorningBriefing(
       // die neue Rollenverteilung: Regeln entscheiden, KI erklärt.
       (befunde ? `<bereits_geprueft>\n${befunde}\n</bereits_geprueft>\n\n` : "") +
       (lastCoachLines ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n` : "") +
+      // VOR der Anweisung, nicht danach: der Vorbehalt soll die Zahl schon
+      // beim Formulieren entwerten, nicht als Nachsatz angehaengt werden.
+      (schlafVorbehalt ? `<achtung_schlafwert>\n${schlafVorbehalt}\n</achtung_schlafwert>\n\n` : "") +
       BRIEFING_INSTRUCTION +
       zusatz;
 

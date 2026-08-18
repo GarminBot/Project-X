@@ -19,11 +19,13 @@ import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { sendMorningBriefing } from "./briefing";
 import { nimmTokenSpur } from "./coach";
-import { KEIN_KANAL } from "./deliver";
+import { KEIN_KANAL, zustellen, zustellwege } from "./deliver";
 import { dispatchWatchSync } from "./plan";
 import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
 import { pruefeAufwachen } from "./engines/wake";
+import { schlafNorm } from "./engines/schlafGuete";
+import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import {
@@ -126,7 +128,28 @@ export type ProactiveOutcome = {
   ernaehrungGrund?: string;
   /** Wie viele vom Coach eingeplante Nachrichten dieser Lauf zugestellt hat. */
   geplant?: number;
+  /** Schlaf-Korrektur: nur gesetzt, wenn ueberhaupt eine faellig war. */
+  korrektur?: "gesendet" | "schon-gesendet" | "fehler";
+  /** Warum keine Korrektur kam — im Klartext, sichtbar auf /admin. */
+  korrekturGrund?: string;
 };
+
+/**
+ * Ging heute ein Schlaf-Alarm raus?
+ *
+ * Nur fuer den Wortlaut der Korrektur: wurde wegen des Teil-Scans "sehr wenig
+ * Schlaf" gemeldet, muss die Korrektur das ausdruecklich zuruecknehmen — sonst
+ * bleibt beim Athleten der Alarm haengen und die Korrektur wirkt wie eine
+ * beilaeufige Zahlenkosmetik.
+ */
+async function hatHeuteSchlafAlarm(userId: string, todayIso: string): Promise<boolean> {
+  try {
+    const { wurdeGesendet } = await import("./repo");
+    return await wurdeGesendet(userId, "alert", `schlaf-${todayIso}`);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Prüft für EINEN Athleten, ob etwas fällig ist, und schickt es.
@@ -264,6 +287,9 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   ]);
   const cfg = state?.settings ?? (await ladeEngineSettings());
   const wunschZeit = zeitAus(profile.morningBriefingTime);
+  // Norm aus der eigenen Historie — nur fuer die Teil-Scan-Erkennung. Der
+  // heutige Tag bleibt aussen vor: er ist ja der zu pruefende Wert.
+  const norm = schlafNorm((state?.healthDays ?? []).filter((h) => h.date !== todayIso).map((h) => h.sleepHours));
   const wake = pruefeAufwachen({
     sleepHours: heutigerWert?.sleepHours ?? null,
     sleepStatus: heutigerWert?.sleepStatus ?? null,
@@ -285,6 +311,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     morgenEndeStunde: cfg.wakeMorgenEndeStunde,
     letzteChanceMinuten: cfg.wakeLetzteChanceMinuten,
     zeitzone: profile.timezone,
+    schlafNormStunden: norm,
   });
   if (wake.neuerZustand) {
     try {
@@ -294,6 +321,54 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     }
   }
   out.briefingGrund = wake.grund;
+
+  // ── Schlaf-Korrektur ─────────────────────────────────────────────────────
+  //
+  // Laeuft VOR dem Morgengruss und unabhaengig von ihm: ist heute schon eine
+  // Nachricht raus und hat sich der Wert danach materiell geaendert, wird das
+  // richtiggestellt. SOFORT beim Eintreffen des neuen Werts — im fremden
+  // Programm, das der Athlet als Vorbild nannte, kam die Korrektur erst um
+  // 16:50 und war damit wertlos.
+  //
+  // Ohne Modellaufruf: der Inhalt steht fest (alter Wert, neuer Wert,
+  // Differenz), da gibt es nichts zu formulieren, nur eine Zahl
+  // richtigzustellen.
+  const korrektur = pruefeKorrektur({
+    gemeldet: profile.wakeState?.gemeldetStunden,
+    aktuell: heutigerWert?.sleepHours,
+    status: heutigerWert?.sleepStatus,
+    briefingGesendet: profile.morningBriefingLastSentDate === todayIso,
+    schonKorrigiert: profile.wakeState?.korrekturGesendet === true,
+    alarmGesendet: await hatHeuteSchlafAlarm(userId, todayIso),
+  });
+  out.korrekturGrund = korrektur.grund;
+  if (korrektur.faellig && korrektur.text) {
+    const key = `schlaf-korrektur-${todayIso}`;
+    if (await claimNotification(userId, "schlaf-korrektur", key)) {
+      try {
+        const wege = await zustellwege(userId);
+        const r = await zustellen(wege, korrektur.text, "Schlaf-Korrektur");
+        if (r.ok) {
+          await confirmNotification(userId, "schlaf-korrektur", key);
+          const basis = wake.neuerZustand ?? profile.wakeState;
+          if (basis) await updateAthleteProfile(userId, { wakeState: nachKorrektur(basis) });
+          const { addCoachMessage } = await import("./repo");
+          await addCoachMessage(userId, "assistant", korrektur.text).catch(() => {});
+          out.korrektur = "gesendet";
+        } else {
+          await releaseNotification(userId, "schlaf-korrektur", key);
+          out.korrektur = "fehler";
+          out.korrekturGrund = r.fehler ?? "Zustellung fehlgeschlagen.";
+        }
+      } catch (err) {
+        await releaseNotification(userId, "schlaf-korrektur", key).catch(() => {});
+        out.korrektur = "fehler";
+        console.error(`Schlaf-Korrektur für ${userId} fehlgeschlagen:`, err);
+      }
+    } else {
+      out.korrektur = "schon-gesendet";
+    }
+  }
 
   // ── Morgengruss ──────────────────────────────────────────────────────────
   if (!profile.morningBriefingEnabled) {
@@ -307,8 +382,28 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     out.briefing = wake.fensterZu ? "verpasst" : "wartet";
   } else {
     try {
-      const result = await sendMorningBriefing(userId, todayIso, state);
+      const result = await sendMorningBriefing(userId, todayIso, state, wake.vorbehalt);
       out.briefing = result.ok ? (result.sent ? "gesendet" : "schon-gesendet") : "fehler";
+      // Den Stand EINFRIEREN, mit dem die Nachricht rausging. Ohne das laesst
+      // sich spaeter nicht feststellen, dass sich der Wert geaendert hat —
+      // wakeState.sleepHours wird ja laufend fortgeschrieben.
+      if (result.ok && result.sent) {
+        const basis = wake.neuerZustand ?? profile.wakeState;
+        if (basis) {
+          try {
+            await updateAthleteProfile(userId, {
+              wakeState: {
+                ...basis,
+                gemeldetStunden: heutigerWert?.sleepHours ?? null,
+                gemeldetAm: new Date().toISOString(),
+                korrekturGesendet: false,
+              },
+            });
+          } catch (err) {
+            console.error(`Gemeldeten Schlafwert für ${userId} nicht speicherbar:`, err);
+          }
+        }
+      }
       if (result.ok && result.sent && result.kanal === "web") {
         // Ehrlich bleiben: es lief kein Messenger-Versand. Der Text steht im
         // Web-Chat — genau das soll auf /admin stehen, nicht bloss "gesendet".

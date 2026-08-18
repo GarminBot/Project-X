@@ -35,7 +35,7 @@
 
 import type { WakeState } from "@/db/schema";
 import { zonenTeile } from "@/lib/time";
-import { istVorlaeufigerSchlaf } from "../repo";
+import { schlafGuete, teilscanVerdacht } from "./schlafGuete";
 
 export type WakeCheck = {
   /** Darf jetzt eine schlafbezogene Nachricht raus? */
@@ -44,6 +44,13 @@ export type WakeCheck = {
   grund: string;
   /** Neuer Zustand, den der Aufrufer speichern soll (null = unverändert). */
   neuerZustand: WakeState | null;
+  /**
+   * Warnhinweis fuer die Nachricht, wenn der Wert NICHT bestaetigt final ist.
+   *
+   * Der Coach soll die Zahl dann gar nicht erst als Tatsache behaupten — nicht
+   * als Fussnote hinterher, sondern im selben Satz. Leer heisst: die Zahl steht.
+   */
+  vorbehalt?: string;
   /**
    * true = das Morgenfenster ist zu, heute kommt garantiert nichts mehr.
    *
@@ -101,6 +108,23 @@ export function pruefeAufwachen(params: {
   letzteChanceMinuten?: number;
   /** Zeitzone des Athleten — für die Umrechnung des Nachtendes. */
   zeitzone?: string | null;
+  /**
+   * Median der bisherigen Nächte, oder null bei zu wenig Historie.
+   *
+   * Nur für die Teil-Scan-Erkennung: vier Stunden bei einem Athleten, der im
+   * Schnitt acht schläft, sind zusammen mit einem nicht bestätigten Status ein
+   * starkes Signal. Ohne Norm greift nur die absolute Schwelle.
+   */
+  schlafNormStunden?: number | null;
+  /**
+   * Wie lange der letzte erfolgreiche Sync her ist, in Minuten.
+   *
+   * Deckt NICHT den Teil-Scan ab (siehe lib/engines/schlafGuete.ts — unser Sync
+   * fragt Garmins Cloud, nicht die Uhr, und läuft auch bei getrennter Uhr
+   * erfolgreich durch). Deckt den anderen Fall ab: steht UNSER Sync still, sagt
+   * "der Wert bewegt sich nicht mehr" ebenfalls nichts aus.
+   */
+  syncAlterMinuten?: number | null;
 }): WakeCheck {
   const { sleepHours, sleepStatus, vorher, todayIso, aktuelleStunde, wunschStunde, schlafSignalMoeglich } = params;
   const GEDULD_STUNDEN = params.geduldStunden ?? 3;
@@ -118,13 +142,26 @@ export function pruefeAufwachen(params: {
   // Beobachtung fortschreiben — unabhängig davon, ob wir senden dürfen.
   const gleicherTag = vorher?.date === todayIso;
   const wertGeaendert = !gleicherTag || vorher?.sleepHours !== sleepHours;
+  // Am selben Tag wird ERGAENZT, nicht ersetzt: der Zustand traegt seit dem
+  // 18.08. auch `gemeldetStunden` (der Wert, mit dem die Morgennachricht
+  // rausging) und `korrekturGesendet`. Ein vollstaendiges Ueberschreiben
+  // wuerde beide bei jedem Lauf loeschen — und damit ausgerechnet die
+  // Grundlage der Korrektur, die dieser Umbau erst moeglich macht.
+  //
+  // An einem NEUEN Tag ist der Neuanfang richtig: die Felder gehoeren zum Tag.
+  const uebernehmen = (felder: Partial<WakeState>): WakeState => ({
+    ...(gleicherTag && vorher ? vorher : {}),
+    date: todayIso,
+    seenAt: jetzt.toISOString(),
+    ...felder,
+  }) as WakeState;
   const neuerZustand: WakeState | null =
     sleepHours == null
       ? gleicherTag
         ? null
-        : { date: todayIso, sleepHours: null, seenAt: jetzt.toISOString() }
+        : uebernehmen({ sleepHours: null })
       : wertGeaendert
-        ? { date: todayIso, sleepHours, seenAt: jetzt.toISOString() }
+        ? uebernehmen({ sleepHours, sleepStatus })
         : null;
 
   // ── Signale VOR der Entscheidung berechnen ───────────────────────────────
@@ -140,7 +177,16 @@ export function pruefeAufwachen(params: {
   const wachSeitMin =
     Number.isFinite(endeMs) && sleepHours != null ? Math.max(0, (jetzt.getTime() - endeMs) / 60_000) : null;
 
-  const geraetSagtVorlaeufig = istVorlaeufigerSchlaf(sleepStatus);
+  const guete = schlafGuete(sleepStatus);
+  const geraetSagtVorlaeufig = guete === "vorlaeufig";
+  // Teil-Scan-Verdacht: kurzer Wert PLUS nicht bestaetigter Status. Genau der
+  // Zustand einer Uhr, die die Verbindung verloren hat — der Wert ist maximal
+  // stabil, weil nichts mehr nachkommt, und die Naeherung liest ihn als fertig.
+  const verdacht = teilscanVerdacht({ stunden: sleepHours, status: sleepStatus, norm: params.schlafNormStunden ?? null });
+  // Steht UNSER Sync still, sagt "der Wert bewegt sich nicht" ebenfalls nichts
+  // aus. Deckt den Teil-Scan NICHT ab (siehe schlafGuete.ts), aber den Ausfall
+  // des eigenen Takts.
+  const syncVeraltet = params.syncAlterMinuten != null && params.syncAlterMinuten > (params.stabilMinuten ?? 12) * 3;
   // Das Gerät sagt AUSDRÜCKLICH, dass die Nacht fertig gewertet ist
   // (Garmin "enhanced_confirmed_final", WHOOP "SCORED"). Das ist eine echte
   // Aussage — und sie ist verlässlicher als jede Stabilitäts-Schätzung von uns.
@@ -178,7 +224,8 @@ export function pruefeAufwachen(params: {
   const nachtFertig =
     sleepHours != null &&
     !geraetSagtVorlaeufig &&
-    (geraetSagtFinal || (!wertGeaendert && stabilSeit >= STABIL_AB_MINUTEN));
+    !verdacht.verdacht &&
+    (geraetSagtFinal || (!wertGeaendert && stabilSeit >= STABIL_AB_MINUTEN && !syncVeraltet));
   const langGenugWach = wachSeitMin != null ? wachSeitMin >= WACH_MINUTEN : stabilSeit >= WACH_MINUTEN;
 
   // ── Regel 1: nie vor der Wunschzeit / Untergrenze ────────────────────────
@@ -296,12 +343,38 @@ export function pruefeAufwachen(params: {
 
   if (geraetSagtVorlaeufig) {
     return geduldAbgelaufen
-      ? { bereit: true, grund: `Das Gerät meldet den Schlafwert noch als vorläufig (${sleepStatus}), Wartezeit aber abgelaufen.`, neuerZustand }
+      ? {
+          bereit: true,
+          grund: `Das Gerät meldet den Schlafwert noch als vorläufig (${sleepStatus}), Wartezeit aber abgelaufen.`,
+          neuerZustand,
+          vorbehalt: `Das Geraet meldet den Schlafwert (${sleepHours} h) ausdruecklich als VORLAEUFIG. Nenne ihn nicht als Tatsache und stuetze keine Empfehlung darauf.`,
+        }
       : {
           bereit: false,
           grund: `Das Gerät markiert die Nacht noch als vorläufig (${sleepStatus}) — der Wert wird sich noch ändern.`,
           neuerZustand,
         };
+  }
+
+  // ── Teil-Scan: der Fall mit der getrennten Uhr ───────────────────────────
+  //
+  // Bis hierher konnte die Naeherung ihn nicht erkennen: 4.1 h mit Status
+  // `enhanced_confirmed` und einem Nachtende um 04:24 erfuellt jede Bedingung
+  // — Wert stabil (weil nichts mehr synchronisiert), Nachtende vorhanden, lang
+  // genug wach. Die Nachricht ging mit 4 h raus; tatsaechlich waren es 10.
+  //
+  // Wird gewartet, nicht abgebrochen: kommt der korrigierte Wert, geht die
+  // Nachricht normal raus. Kommt er nie, greift die Notbremse kurz vor
+  // Fensterende — dann aber mit ausdruecklichem Vorbehalt im Text.
+  if (verdacht.verdacht) {
+    return geduldAbgelaufen
+      ? {
+          bereit: true,
+          grund: `${verdacht.grund} Wartezeit abgelaufen — Nachricht geht mit Vorbehalt raus.`,
+          neuerZustand,
+          vorbehalt: `Der Schlafwert (${sleepHours} h) ist NICHT bestaetigt und wirkt zu kurz — sehr wahrscheinlich ein Teil-Scan, weil die Uhr nicht synchronisiert hat. Nenne die Zahl NICHT als Tatsache; sag in einem Halbsatz, dass sie sich noch korrigieren kann, und stuetze deine Empfehlung nicht darauf.`,
+        }
+      : { bereit: false, grund: verdacht.grund, neuerZustand };
   }
 
   // `wertGeaendert` ist beim ERSTEN Lauf eines Tages zwangsläufig wahr — der
@@ -379,5 +452,17 @@ export function pruefeAufwachen(params: {
         ? `Schlaf ${sleepHours} h abgeschlossen, seit ${Math.round(wachSeitMin)} Min wach.`
         : `Schlaf ${sleepHours} h ist seit ${Math.round(stabilSeit)} Min stabil — Nacht abgeschlossen.`,
     neuerZustand,
+    // Nur wenn das Geraet die Nacht NICHT ausdruecklich bestaetigt hat. In der
+    // Produktionshistorie sind das 6 von 90 Naechten — sie sind meistens
+    // richtig, aber Garmin behaelt sich eine Korrektur vor, und dann soll der
+    // Coach die Zahl nicht als Tatsache behauptet haben.
+    ...(guete === "final" ? {} : { vorbehalt: vorbehaltstext(sleepHours, guete) }),
   };
+}
+
+/** Ein Satz fuer den Prompt — der Coach soll die Zahl nicht festnageln. */
+function vorbehaltstext(stunden: number | null, guete: string): string {
+  return guete === "unbekannt"
+    ? `Die Quelle liefert keinen Status zum Schlafwert (${stunden} h) — behandle ihn als Richtwert, nicht als Messung.`
+    : `Das Geraet hat die Nacht gewertet, aber NICHT bestaetigt (${stunden} h). Nenne die Zahl mit einem Halbsatz Vorbehalt, sie kann sich noch aendern.`;
 }

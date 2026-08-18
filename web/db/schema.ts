@@ -300,6 +300,23 @@ export type WakeState = {
   sleepStatus?: string | null;
   /** Wann dieser Wert zuletzt beobachtet wurde (ISO). */
   seenAt: string;
+  /**
+   * Der Schlafwert, MIT DEM die Morgennachricht tatsaechlich rausging.
+   *
+   * Getrennt von `sleepHours`: das ist der laufend fortgeschriebene aktuelle
+   * Wert, dieser hier friert den Stand zum Sendezeitpunkt ein. Ohne die
+   * Trennung liesse sich gar nicht feststellen, DASS sich etwas geaendert hat —
+   * beide Zahlen waeren immer gleich.
+   *
+   * Liegt bewusst hier statt in `sent_notifications`: die Tabelle hat keine
+   * Nutzlast-Spalte, und dieses Feld ist ohnehin der Tageszustand des
+   * Aufwachens. Kein Schema-Wechsel noetig (jsonb).
+   */
+  gemeldetStunden?: number | null;
+  /** Wann diese Meldung rausging (ISO) — nur fuer die Diagnose. */
+  gemeldetAm?: string | null;
+  /** true = die Korrektur fuer diesen Tag ist bereits raus. */
+  korrekturGesendet?: boolean;
 };
 
 // Tagesziele für den Ernährungsspeicher. Bewusst als JSONB (wie
