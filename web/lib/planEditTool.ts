@@ -532,7 +532,16 @@ async function planAusschnitt(userId: string, operations: Operation[]): Promise<
  * diesem Projekt schon Uhr-Doppel entstanden. Ist kein Slot frei, wird
  * BERICHTET statt mutiert — mit dem konkreten Weg, wie es zu beheben ist.
  */
-async function ergaenzeFixenTermin(
+/**
+ * Fehlt an diesem Tag ein fester Termin aus dem Wochenskelett (R-35), trag ihn
+ * nach — oder melde, dass kein Slot mehr frei ist.
+ *
+ * EXPORTIERT seit dem 18.08.2026, weil der rollende Plantag (lib/planRoll.ts)
+ * dieselbe Pruefung braucht: er erzeugt einen Tag direkt aus dem Modell, ohne
+ * durch normalisierePlan zu laufen. Ohne diesen Aufruf koennte ein gerollter
+ * Mittwoch das Vereinstraining schlicht auslassen.
+ */
+export async function ergaenzeFixenTermin(
   userId: string,
   date: string,
   skelett: TrainingSkeleton | null,

@@ -31,6 +31,7 @@ import { frageModell } from "./llm/aufruf";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { planSystemRahmen } from "./phasePlan";
 import { getExtendedPlan } from "./plan";
+import { ergaenzeFixenTermin } from "./planEditTool";
 import { bestimmeRollTage, GENAUE_TAGE } from "./planRollTage";
 import {
   getActivities,
@@ -73,7 +74,7 @@ const ROLL_SCHEMA = {
 };
 
 export type RollErgebnis =
-  | { ok: true; angehaengt: string[]; ausgebaut: string[]; modell: string }
+  | { ok: true; angehaengt: string[]; ausgebaut: string[]; modell: string; hinweise: string[] }
   | { ok: false; error: string; uebersprungen?: boolean };
 
 /**
@@ -211,6 +212,29 @@ export async function rollePlanWeiter(userId: string, budgetEndetUm?: number): P
   if (angehaengt.length === 0 && ausgebaut.length === 0) {
     return { ok: false, error: "Kein einziger angeforderter Tag kam zurueck." };
   }
+  // ── DAS WOCHENSKELETT GILT AUCH FUER EINEN GEROLLTEN TAG (R-35) ──────────
+  //
+  // Der vollstaendige Neuaufbau laeuft durch normalisierePlan und traegt
+  // fehlende Fixtermine dort nach. Dieser Lauf schreibt einen Tag DIREKT aus
+  // der Modellantwort — ohne diese Pruefung koennte ein gerollter Mittwoch das
+  // Vereinstraining schlicht auslassen, und der Athlet haette einen Termin
+  // verloren, den er ausdruecklich vereinbart hat.
+  //
+  // Bewusst dieselbe Funktion wie im Edit-Werkzeug statt einer Kopie: sie
+  // kennt die Slot-Belegung (8.4) und meldet ehrlich, wenn kein Platz mehr
+  // frei ist, statt etwas zu ueberschreiben.
+  const hinweise: string[] = [];
+  for (const datum of [...angehaengt, ...ausgebaut]) {
+    try {
+      const hinweis = await ergaenzeFixenTermin(userId, datum, profile.trainingSkeleton ?? null);
+      if (hinweis) hinweise.push(hinweis);
+    } catch (err) {
+      // Ein Fehler hier darf den gerollten Tag nicht zurueckdrehen: er steht
+      // bereits richtig in der Datenbank, es fehlt nur die Ergaenzung.
+      console.error("plan-roll: Fixtermin-Pruefung fehlgeschlagen fuer " + datum, err);
+    }
+  }
+
   void budgetEndetUm;
-  return { ok: true, angehaengt, ausgebaut, modell: routing.model };
+  return { ok: true, angehaengt, ausgebaut, modell: routing.model, hinweise };
 }

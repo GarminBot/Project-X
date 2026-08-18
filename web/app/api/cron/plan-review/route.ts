@@ -104,6 +104,10 @@ export async function GET(req: Request) {
         if (roll.ok) {
           await confirmNotification(userId, "plan-roll", todayIsoZurich());
           gerollt.push(`${userId}: +${roll.angehaengt.join(",") || "–"} / ausgebaut ${roll.ausgebaut.join(",") || "–"}`);
+          // Fixtermine, die der Roll-Lauf nachtragen musste, gehoeren in die
+          // Antwort — sonst faellt erst dem Athleten auf, dass sein
+          // Vereinstraining gefehlt hat.
+          for (const h of roll.hinweise) skipped.push(`${userId}: ${h}`);
         } else {
           // Reservierung zurueckgeben, damit der naechste Tick es erneut
           // versuchen kann — ein gescheitertes Rollen darf den Tag nicht
