@@ -22,7 +22,23 @@ import type { BudgetLage } from "../budget";
 /** Wofuer ein eigenes Modell gewaehlt werden kann. */
 export type ModellFeld = "chat" | "plan" | "bild" | "proaktiv" | "intern";
 
-export const MODELL_FELDER: ModellFeld[] = ["chat", "plan", "bild", "proaktiv", "intern"];
+/**
+ * Wofuer auf /admin ein eigenes Modell gewaehlt werden kann.
+ *
+ * "plan" steht BEWUSST nicht mehr drin (18.08.2026). Die Planung laeuft
+ * seither fest auf dem im Code hinterlegten Modell: der rollende Tageslauf
+ * auf DeepSeek V4 Pro, der seltene vollstaendige Neuaufbau auf Sonnet ueber
+ * die Batch-API. Beides sind Entscheidungen, die an der ARCHITEKTUR haengen
+ * (Batch gibt es nur bei Anthropic; Pro lohnt nur, weil der rollende Lauf
+ * wenig Output erzeugt und den Rahmen aus dem Cache liest) — eine
+ * Athletenwahl haette dort nichts zu entscheiden, sondern koennte sie nur
+ * kaputtmachen.
+ *
+ * Die Spalte plan_model bleibt bestehen und wird schlicht nicht mehr gelesen:
+ * sie zu droppen waere eine Migration ohne Gegenwert, und der Wert ist eine
+ * nuetzliche Spur, falls jemand die Entscheidung spaeter nachvollziehen will.
+ */
+export const MODELL_FELDER: ModellFeld[] = ["chat", "bild", "proaktiv", "intern"];
 
 export type ModellWahl = Partial<Record<ModellFeld, string | null>>;
 

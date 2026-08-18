@@ -1224,10 +1224,11 @@ export default async function AdminPage({
         <p className="mb-3 text-xs text-zinc-500">
           Ein Modell von einem anderen Anbieter wirkt bei Chat, ungefragten Nachrichten und internen
           Ableitungen. <strong>Bilder bleiben immer bei Claude</strong> — DeepSeek hat kein Bildverständnis, die
-          Sperre greift auch dann, wenn man es einträgt. Beim <strong>Trainingsplan</strong> greift die Wahl
-          heute nur zwischen Claude-Modellen: er läuft über die Batch-API (halber Preis, und sie ist der
-          Schutz gegen den 60-Sekunden-Deckel), und die gibt es nur bei Anthropic. In der Tabelle darüber
-          steht pro Aufgabe, was tatsächlich gilt.
+          Sperre greift auch dann, wenn man es einträgt. Der <strong>Trainingsplan</strong> ist hier bewusst
+          nicht mehr wählbar: der tägliche rollende Plantag läuft fest auf DeepSeek V4 Pro, der seltene
+          vollständige Neuaufbau auf Sonnet über die Batch-API (halber Preis, und der Schutz gegen den
+          Zeitdeckel — die gibt es nur bei Anthropic). In der Tabelle darüber steht pro Aufgabe, was
+          tatsächlich gilt.
         </p>
 
         <form action={saveModelChoiceAction} className="space-y-3">
