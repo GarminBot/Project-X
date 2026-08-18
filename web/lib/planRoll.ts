@@ -84,7 +84,17 @@ export type RollErgebnis =
  * schiefgeht: der Neuaufbau ist die teure, benannte Ausnahme und wird von
  * planRefreshNeed ausgeloest, nicht von einem fehlgeschlagenen Rollen.
  */
-export async function rollePlanWeiter(userId: string, budgetEndetUm?: number): Promise<RollErgebnis> {
+export async function rollePlanWeiter(
+  userId: string,
+  budgetEndetUm?: number,
+  /**
+   * Abweichendes Bezugsdatum — NUR fuer den Vorher-Nachher-Vergleich
+   * (14 Rolltage am Stueck simulieren). Der Athletenkontext bleibt dabei auf
+   * dem echten Heute; fuer den Strukturvergleich der erzeugten Tage ist das
+   * unerheblich, fuer eine Aussage ueber die Tagesform waere es das nicht.
+   */
+  heute?: string,
+): Promise<RollErgebnis> {
   const [profile, activities, healthDays, races, memory, workouts, garminRow] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, 200),
@@ -98,7 +108,7 @@ export async function rollePlanWeiter(userId: string, budgetEndetUm?: number): P
     return { ok: false, error: "Kennenlernen laeuft noch.", uebersprungen: true };
   }
 
-  const today = todayIsoZurich();
+  const today = heute ?? todayIsoZurich();
   const tage = bestimmeRollTage({
     today,
     vorhanden: workouts.map((w) => ({ date: w.date, pinned: Boolean(w.pinned) })),
