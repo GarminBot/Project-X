@@ -25,7 +25,7 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { loadOverloadVerdict } from "@/lib/overload";
 import { getActivePlan, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { rollePlanWeiter } from "@/lib/planRoll";
-import { claimNotification, confirmNotification, getActivities, getAthleteProfile, getUserIdsForPlanReview, releaseNotification } from "@/lib/repo";
+import { claimNotification, confirmNotification, getActivities, getAthleteProfile, getRaces, getUserIdsForPlanReview, releaseNotification } from "@/lib/repo";
 import { todayIsoZurich } from "@/lib/time";
 
 export const runtime = "nodejs";
@@ -82,7 +82,10 @@ export async function GET(req: Request) {
       // Ausloeser — der Rest der Woche wird neu verteilt, statt die Einheit
       // ersatzlos verfallen zu lassen.
       const adherence = await getPlanAdherence(userId, await getActivities(userId, 60), todayIsoZurich());
-      const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level, adherence);
+      // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
+      // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
+      const races = await getRaces(userId);
+      const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level, adherence, races);
       checked++;
       if (!need.needed) {
         // ── DER NORMALFALL: einen Tag weiterrollen ─────────────────────────

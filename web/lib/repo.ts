@@ -100,6 +100,10 @@ export type AthleteProfile = {
   performanceSettings: PerformanceSettings | null;
   indexFingerCm: number | null;
   planLastRegeneratedAt: Date | null;
+  /** Wann zuletzt Sportart, Level, Zweitsportarten, Wochenbudget oder Ziel
+   *  geaendert wurden — Ausloeser fuer einen vollstaendigen Neuaufbau
+   *  (siehe planRefreshNeed). */
+  settingsChangedAt: Date | null;
   planLastRegenerationError: string | null;
   planPhaseLabel: string | null;
   planPhaseFocus: string | null;
@@ -183,6 +187,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     performanceSettings: profile.performanceSettings ?? null,
     indexFingerCm: profile.indexFingerCm ?? null,
     planLastRegeneratedAt: profile.planLastRegeneratedAt,
+    settingsChangedAt: profile.settingsChangedAt ?? null,
     planLastRegenerationError: profile.planLastRegenerationError,
     planPhaseLabel: profile.planPhaseLabel,
     planPhaseFocus: profile.planPhaseFocus,
@@ -257,7 +262,24 @@ export async function updateAthleteProfile(
     watchOrphans: { workoutId: string | null; scheduleId: string | null }[] | null;
   }>,
 ) {
-  await db.update(athleteProfiles).set(patch).where(eq(athleteProfiles.userId, userId));
+  // ── EIN ZEITSTEMPEL FUER PLAN-RELEVANTE AENDERUNGEN ──────────────────────
+  //
+  // Nur diese Felder entwerten den GANZEN Plan: Sportart und Level bestimmen
+  // Zonenmodell und Cocktail, die Zweitsportarten das Mehrsport-Kontingent
+  // (R-41), Wochenbudget und Ziel den Aufbau. Ein geaenderter Wohnort oder
+  // eine neue Notiz gehoeren ausdruecklich NICHT dazu — sonst loeste jedes
+  // Profil-Speichern einen Neuaufbau fuer ~0.12 $ aus.
+  //
+  // Hier und nicht beim Aufrufer: updateAthleteProfile ist der einzige
+  // Schreibweg, damit kann es niemand vergessen. Ohne den Zeitstempel bliebe
+  // der Ausloeser in planRefreshNeed dauerhaft stumm — ein Sportartwechsel
+  // wuerde nie bemerkt, und der Plan schoebe weiter Laufeinheiten nach.
+  const PLAN_RELEVANT = ["sport", "level", "secondarySports", "weeklyGoalHours", "goal"] as const;
+  const planRelevant = PLAN_RELEVANT.some((f) => f in patch);
+  await db
+    .update(athleteProfiles)
+    .set(planRelevant ? { ...patch, settingsChangedAt: new Date() } : patch)
+    .where(eq(athleteProfiles.userId, userId));
 }
 
 // Für den Morgen-Briefing-Cron (app/api/cron/morning-briefing): alle Profile

@@ -294,7 +294,7 @@ export const PLAN_MAX_AGE_DAYS = 21;
 export const PLAN_MIN_COVERAGE_DAYS = 4;
 
 export function planRefreshNeed(
-  profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "trainingSkeleton">,
+  profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "trainingSkeleton" | "settingsChangedAt">,
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
   overloadLevel?: "ok" | "beobachten" | "reduzieren",
@@ -308,6 +308,12 @@ export function planRefreshNeed(
    * still aufgegeben — ohne dass jemand es bemerkte.
    */
   adherence?: PlanAdherenceDay[],
+  /**
+   * Die Wettkaempfe des Athleten. Ohne sie bleibt der Wettkampf-Ausloeser
+   * stumm — ein Aufrufer, der sie nicht laedt, bekommt schlicht das bisherige
+   * Verhalten.
+   */
+  races?: { date: string; priority: string; kind?: string | null; createdAt?: Date | null; updatedAt?: Date | null }[],
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
 
@@ -326,6 +332,37 @@ export function planRefreshNeed(
       Date.parse(profile.trainingSkeleton.gesetztAm) > profile.planLastRegeneratedAt.getTime())
   ) {
     return { needed: true, reason: "Wochenskelett wurde geändert, der Plan folgt ihm noch nicht" };
+  }
+
+  // ── EREIGNISSE, DIE DEN GANZEN BLOCK ENTWERTEN ──────────────────────────
+  //
+  // Hier steht der Unterschied zwischen "der Plan ist ALT" und "der Plan ist
+  // FALSCH". Alt reicht das taegliche Rollen aus (lib/planRoll.ts). Falsch
+  // wird er, wenn sich die Grundlage aendert, auf der die ganze Struktur
+  // beruht — dann hilft kein weitergerollter Tag, sondern nur ein Neuaufbau.
+  //
+  // Beide Pruefungen brauchen einen Zeitstempel, den es bis zum 18.08.2026
+  // nicht gab (races.created_at/updated_at, athlete_profiles.
+  // settings_changed_at). Ohne ihn liesse sich "seit der letzten Planung
+  // dazugekommen" prinzipiell nicht feststellen.
+  const seitLetzterPlanung = (t: Date | null | undefined): boolean =>
+    Boolean(t) && (!profile.planLastRegeneratedAt || t!.getTime() > profile.planLastRegeneratedAt.getTime());
+
+  // Sportart, Level, Zweitsportarten, Wochenbudget oder Saisonziel geaendert.
+  if (seitLetzterPlanung(profile.settingsChangedAt)) {
+    return { needed: true, reason: "Grundeinstellungen geändert (Sportart, Level oder Ziel) — der Plan beruht noch auf den alten" };
+  }
+
+  // Ein neuer oder verschobener Wettkampf. Nur A und B sowie Trainingslager:
+  // ein C-Rennen wird mitgenommen, ohne den Block umzuwerfen (10.2), und der
+  // Taper haengt an A/B. Vergangene Termine zaehlen nicht.
+  const relevant = (races ?? []).filter(
+    (r) => r.date >= today && (r.priority === "A" || r.priority === "B" || r.kind === "trainingslager"),
+  );
+  const neuerTermin = relevant.find((r) => seitLetzterPlanung(r.updatedAt ?? r.createdAt));
+  if (neuerTermin) {
+    const was = neuerTermin.kind === "trainingslager" ? "Trainingslager" : `${neuerTermin.priority}-Wettkampf`;
+    return { needed: true, reason: `${was} am ${neuerTermin.date} ist neu oder wurde verschoben — Aufbau und Taper müssen darauf zeigen` };
   }
 
   // Überlastung sticht das Turnus-Intervall: sie soll sich JETZT auf den Plan

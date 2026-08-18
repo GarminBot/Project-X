@@ -161,6 +161,17 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // im Chat zufällig konkret weitergibt. Wird bei JEDEM Versuch gesetzt
   // (Erfolg löscht den Fehler, Misserfolg trägt ihn ein).
   planLastRegeneratedAt: timestamp("plan_last_regenerated_at", { withTimezone: true }),
+  /**
+   * Wann sich zuletzt eine Grundeinstellung geaendert hat, die den GANZEN Plan
+   * entwertet: Sportart, Level, Zweitsportarten, Wochenbudget, Saisonziel.
+   *
+   * ERGAENZT am 18.08.2026 fuer die rollende Planung. Sie rollt Tag fuer Tag
+   * weiter und wuerde einen Sportartwechsel nie bemerken — der Athlet stiege
+   * auf Rad um, und der Plan schoebe weiter Laufeinheiten nach. Gesetzt wird
+   * der Wert nur bei genau diesen Feldern, nicht bei jedem Profil-Speichern:
+   * ein geaenderter Wohnort ist kein Grund fuer einen Neuaufbau.
+   */
+  settingsChangedAt: timestamp("settings_changed_at", { withTimezone: true }),
   planLastRegenerationError: text("plan_last_regeneration_error"),
   // Die aktuelle Trainingsphase/der Block wird vom Coach selbst als Teil der
   // Plan-Erstellung bestimmt (lib/phasePlan.ts generatePlanFromKnowledge),
@@ -1358,6 +1369,18 @@ export const races = pgTable(
   priority: text("priority").notNull(),
   sport: text("sport").notNull(),
   note: text("note"),
+  /**
+   * Wann dieser Wettkampf angelegt bzw. zuletzt geaendert wurde.
+   *
+   * ERGAENZT am 18.08.2026 fuer die rollende Planung. Ohne einen Zeitstempel
+   * laesst sich "seit der letzten Neuplanung ist ein A-Wettkampf dazugekommen"
+   * nicht feststellen — und genau das ist einer der Faelle, in denen ein
+   * weitergerollter Plan nicht nur ALT, sondern inhaltlich FALSCH wird: der
+   * Taper haengt daran. Das Wochenskelett hat aus demselben Grund ein
+   * `gesetztAm`, und nur deswegen funktioniert dessen Ausloeser.
+   */
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   /**
    * Aus einem als Wettkampfquelle eingestuften Kalender uebernommen (null =
    * von Hand oder ueber den Chat angelegt). Ohne diese Herkunft koennte der
