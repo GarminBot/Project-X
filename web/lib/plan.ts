@@ -268,7 +268,29 @@ export async function getActivePlan(
 // von selbst weiterentwickeln. Diese Funktion entscheidet, wann.
 export type PlanRefreshNeed = { needed: boolean; reason: string };
 
-export const PLAN_MAX_AGE_DAYS = 7;
+/**
+ * Ab wann ein Plan turnusmaessig komplett neu gebaut wird.
+ *
+ * ANGEHOBEN von 7 auf 21 am 18.08.2026, zusammen mit der rollenden
+ * Tagesplanung (lib/planRoll.ts). Die 7 stammten aus der Zeit, als der Plan
+ * NUR durch einen vollstaendigen Neuaufbau aktuell blieb — dann war eine
+ * Woche eine vernuenftige Frist. Jetzt waechst er taeglich mit, und ein
+ * woechentlicher Neuaufbau haette die Ersparnis zur Haelfte wieder aufgezehrt
+ * (0.118 $ je Lauf, 4.3-mal im Monat).
+ *
+ * Warum nicht ganz weg: der Neuaufbau leitet Phase, Makro-Ausblick und die
+ * Wochenstruktur aus dem VOLLEN Kontext neu ab. Tag fuer Tag gerollt kann das
+ * ueber Monate driften — drei Wochen sind der Kompromiss zwischen "driftet
+ * nicht" und "ist die benannte Ausnahme".
+ */
+export const PLAN_MAX_AGE_DAYS = 21;
+/**
+ * Reicht der Plan weniger Tage, wird komplett neu gebaut.
+ *
+ * Mit dem taeglichen Rollen faellt der Horizont im Normalbetrieb nie unter 14
+ * Tage — diese Schranke ist damit zum NETZ geworden statt zum Regelfall: sie
+ * greift nur noch, wenn das Rollen mehrere Tage in Folge ausgefallen ist.
+ */
 export const PLAN_MIN_COVERAGE_DAYS = 4;
 
 export function planRefreshNeed(
