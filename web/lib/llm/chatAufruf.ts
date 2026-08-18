@@ -24,16 +24,33 @@
 // gesammelten tool_use- und tool_result-Bloecke ohne Umweg.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { HAIKU } from "../modelRouting";
-import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
+import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
 import { OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop, type SystemBlock } from "./aufruf";
-import { anbieterListeFuer } from "./modelle";
-import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
+import { anbieterListeFuer, maxTokensFuer } from "./modelle";
+import { protokolliereNutzung } from "../usage";
+import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, AnbieterNichtErreichbar, type RueckfallGrund } from "./rueckfall";
 
 export type ChatAnfrage = {
   model: string;
+  /**
+   * Fuer die Abrechnung eines FEHLGESCHLAGENEN Aufrufs.
+   *
+   * Die Erfolgszeile schreibt der Aufrufer (er kennt das Etikett und den
+   * Cache-Modus). Ein Fehlschlag erreicht ihn aber nie — ohne diese Angabe
+   * bliebe der teuerste Fall der stillste.
+   */
+  userId?: string;
   /** Etikett fuer Log und Abrechnung. */
   label?: string;
+  /**
+   * Denk-Aufwand fuer OpenRouter-Modelle. `false` schaltet ab.
+   *
+   * Getrennt von `thinking`, weil die beiden Anbieter das grundverschieden
+   * ausdruecken: Anthropic ueber ein `thinking`-Objekt, OpenAI-foermige
+   * Anbieter ueber `reasoning.effort`. Ein gemeinsames Feld haette einen
+   * 400 erzeugt, sobald der falsche Anbieter drankommt.
+   */
+  reasoning?: "low" | "medium" | "high" | false;
   /** Woher die Modellwahl kam — nur fuers Log (siehe modelRouting.ts). */
   herkunft?: string;
   /**
@@ -236,7 +253,8 @@ async function ueberAnthropic(a: ChatAnfrage, model: string, rueckfall: boolean)
   // Anthropic empfohlene Weg, und damit bleibt dieser Pfad byte-identisch.
   const stream = client.messages.stream({
     model,
-    max_tokens: a.maxTokens,
+    // Gestreamt: hier gilt nur die Modell-Obergrenze, nicht die 21'333er-Decke.
+    max_tokens: maxTokensFuer(model, a.maxTokens, { streaming: true }),
     ...(a.thinking ? { thinking: a.thinking } : {}),
     system: a.system as Anthropic.MessageCreateParams["system"],
     ...(a.tools ? { tools: a.tools } : {}),
@@ -326,7 +344,7 @@ async function lieseSse(
 async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
   const t0 = Date.now();
   const abbruch = new AbortController();
-  const timer = setTimeout(() => abbruch.abort(), OPENROUTER_FRIST_MS);
+  const timer = setTimeout(() => abbruch.abort(), fristMs(OPENROUTER_FRIST_MS));
   try {
     const res = await fetch(OPENROUTER_URL, {
       method: "POST",
@@ -336,14 +354,18 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
       },
       body: JSON.stringify({
         model: a.model,
-        max_tokens: a.maxTokens,
+        max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: Boolean(a.onText) }),
         messages: nachrichtenNachOpenAi(alsText(a.system), a.messages),
         ...(werkzeugeNachOpenAi(a.tools) ? { tools: werkzeugeNachOpenAi(a.tools) } : {}),
         ...(a.toolChoice?.type === "none" ? { tool_choice: "none" } : {}),
-        // Denken fest AUS: Denk-Tokens zaehlen gegen max_tokens, und ohne
-        // diese Zeile lieferte DeepSeek in 2 von 4 Testlaeufen null Zeichen
-        // Text bei finish_reason "length" (gemessen 14.08.).
-        reasoning: { enabled: false },
+        // Denken: standardmaessig AUS, vom Aufrufer einschaltbar.
+        //
+        // Ohne diese Zeile lieferte DeepSeek in 2 von 4 Testlaeufen null
+        // Zeichen Text bei finish_reason "length" — Denk-Tokens zaehlen gegen
+        // dasselbe max_tokens wie der sichtbare Text. Mit 20'000 statt 8192
+        // ist dieser Engpass weg, deshalb ist Denken jetzt eine Entscheidung
+        // des Routings statt eine feste Sperre.
+        reasoning: a.reasoning ? { effort: a.reasoning } : { enabled: false },
         provider: {
           only: anbieterListeFuer(a.model),
           // allow_fallbacks: TRUE, und das ist der Kern des Phase-4-Fixes.
@@ -419,6 +441,7 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
  */
 export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   const label = a.label ?? "chat";
+  const t0 = Date.now();
   // EIN Zaehlschritt pro chatAufruf — der Rueckfall unten ist derselbe
   // logische Aufruf mit einem anderen Anbieter, kein zweiter. Wuerde er
   // doppelt zaehlen, saehe eine Provider-Stoerung wie eine
@@ -442,11 +465,11 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   };
   if (!istOpenRouter(a.model)) return fertig(await ueberAnthropic(a, a.model, false));
 
-  // Sicherung: laeuft der Anbieter gerade durchgehend ins Leere, wird der
-  // Umweg uebersprungen statt bei JEDEM Aufruf erst die Frist abzuwarten
-  // und dann trotzdem Claude zu bezahlen.
+  // Sicherung: laeuft der Anbieter gerade durchgehend ins Leere, wird gar
+  // nicht erst die Frist abgewartet.
   if (sicherungOffen(a.model)) {
-    return fertig(await ueberAnthropic({ ...a, thinking: undefined }, HAIKU, true), "provider_fehler");
+    spurFehler(label, a.model, "Sicherung offen (Anbieter faellt gerade durchgehend aus)");
+    throw new AnbieterNichtErreichbar(a.model, "provider_fehler");
   }
 
   try {
@@ -456,20 +479,52 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
     meldeErfolg(a.model);
     return r;
   } catch (err) {
-    meldeFehlschlag(a.model);
-    console.warn(`Chat ueber OpenRouter (${a.model}) fehlgeschlagen, falle auf Claude zurueck:`, err);
-    // Beim Rueckfall MUSS das Modell getauscht werden: a.model ist eine
-    // OpenRouter-ID, die Anthropic nicht kennt. Und `thinking` faellt weg —
-    // das Routing hatte es fuer das fremde Modell auf "disabled" gesetzt, was
-    // fuer Haiku zwar gueltig ist, aber ohne Denken schlechter greift.
-    try {
-      return fertig(await ueberAnthropic({ ...a, thinking: undefined }, HAIKU, true), istZeitueberschreitung(err) ? "timeout" : "provider_fehler");
-    } catch (err2) {
-      // Beide Anbieter weg. Die Zeile MUSS stehen, sonst verschwindet ein
-      // bezahlter/versuchter Aufruf spurlos aus der Zaehlung.
-      spurFehler(label, `${a.model} -> ${HAIKU}`, err2);
-      throw err2;
+    // Unser EIGENES Zeitbudget ist nicht die Schuld des Anbieters. Wuerde es
+    // hier mitzaehlen, oeffnete eine Reihe knapper Anfragen die Sicherung und
+    // sperrte das Modell danach fuer alle — obwohl es nie geantwortet hat,
+    // weil wir nie gefragt haben.
+    const eigenesBudget = err instanceof Error && err.name === "ZeitbudgetErschoepft";
+    if (!eigenesBudget) meldeFehlschlag(a.model);
+    const grund: RueckfallGrund = istZeitueberschreitung(err) ? "timeout" : "provider_fehler";
+    const dauerMs = Date.now() - t0;
+    spurFehler(label, a.model, err);
+
+    // ── DER GESCHEITERTE VERSUCH BEKOMMT EINE ZEILE ────────────────────────
+    //
+    // Zwei Gruende. Erstens rechnet OpenRouter eine serverseitig fertige
+    // Generierung sehr wahrscheinlich auch dann ab, wenn wir die Verbindung
+    // trennen — ein Timeout waere dann unsichtbar teuer. Zweitens war die
+    // Frist-Kalibrierung bisher eine Vermutung: mit der echten Dauer in der
+    // Zeile ist sie beim naechsten Mal gemessen.
+    //
+    // Null Tokens, damit die Kostensumme nicht verfaelscht wird — was zaehlt,
+    // sind `fallback_grund` und `duration_ms`.
+    if (a.userId) {
+      await protokolliereNutzung({
+        userId: a.userId,
+        model: a.model,
+        label,
+        usage: {},
+        provider: anbieterListeFuer(a.model)[0] ?? "openrouter",
+        durationMs: dauerMs,
+        fallbackGrund: grund,
+      }).catch(() => {});
     }
+
+    // KEIN Rueckfall auf Claude mehr (18.08.). OpenRouter faengt den
+    // Anbieter-Ausfall bereits selbst ab (`allow_fallbacks: true` mit einer
+    // geprueften `only`-Liste), und die Frist haengt jetzt am Zeitbudget der
+    // Function statt an einer festen Konstante — ein Timeout heisst also, dass
+    // ohnehin keine Zeit mehr fuer einen zweiten Aufruf ist. Was der stille
+    // Wechsel dagegen kostete: der Athlet bekam eine Antwort mit kleinerem
+    // Modell, ohne Denken, und hielt den Coach fuer duemmer geworden — genau
+    // die gemeldete Beschwerde. Im Chat sitzt er davor und kann es erneut
+    // versuchen; eine ehrliche Fehlermeldung ist dort das bessere Ergebnis.
+    //
+    // Die proaktiven Pfade (lib/llm/aufruf.ts) BEHALTEN ihren Rueckfall: dort
+    // ist niemand da, der es erneut versuchen koennte, und "gar keine
+    // Nachricht" waere die schlechtere Option.
+    throw new AnbieterNichtErreichbar(a.model, grund, { cause: err });
   }
 }
 

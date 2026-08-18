@@ -77,7 +77,7 @@ Regeln:
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6). Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten" — nie den Herstellernamen, egal woher die Daten stammen.
 - Nenn hoechstens zwei Zahlen, und Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
 - Kein Markdown, keine Aufzaehlungszeichen, keine Ueberschriften — das laeuft im Messenger.
-- Schreib wie ein Mensch, der ihn kennt — aber in korrektem Deutsch: richtige Gross- und Kleinschreibung ("Guten Morgen", nicht "guten morgen"), Schweizer Rechtschreibung (ss statt ß). Locker im Ton heisst nicht schlampig in der Form.
+- Schreib wie ein Mensch, der ihn kennt — aber in korrektem Deutsch: richtige Gross- und Kleinschreibung ("Guten Morgen", nicht "guten morgen"), Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur "ss" statt "ß". Locker im Ton heisst nicht schlampig in der Form.
 - Sechs bis zehn Saetze — der Essensvorschlag braucht Platz, der Rest bleibt knapp.`;
 
 export type BriefingResult =

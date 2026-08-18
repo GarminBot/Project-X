@@ -23,11 +23,11 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
-import { anbieterListeFuer } from "./modelle";
+import { anbieterListeFuer, maxTokensFuer } from "./modelle";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import { leseVerbrauch, type Verbrauch } from "../pricing";
 import { protokolliereNutzung } from "../usage";
-import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
+import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
 
 /**
  * Auf welche OpenRouter-Anbieter gepinnt wird.
@@ -61,16 +61,19 @@ const OPENROUTER_BASIS = (process.env.OPENROUTER_BASE_URL || "https://openrouter
 export const OPENROUTER_URL = `${OPENROUTER_BASIS}/chat/completions`;
 
 /**
- * Wie lange ein Aufruf hoechstens dauern darf, bevor auf Claude
- * zurueckgefallen wird.
+ * Obergrenze fuer die Dauer EINES Aufrufs, wenn kein Zeitbudget bekannt ist.
  *
- * GEMESSEN (14.08., 20 Aufrufe gegen DeepInfra): im Normalfall 3.4 bis 6
- * Sekunden, aber einzelne Laeufe brauchten 21, 33 und 48 Sekunden. Bei Vercels
- * 60-Sekunden-Deckel ist das kein theoretisches Risiko — es ist genau die
- * Fehlerklasse, an der die Plan-Erstellung dreimal gestorben ist (Sessionen
- * 20, 31, 40). Ein harter Abbruch ist billiger als eine tote Function.
+ * VON 20 AUF 35 SEKUNDEN (18.08.). Die alten 20 s stammten aus einer Messung
+ * mit einer kleinen Testanfrage (3.4-6 s) und passten nicht zu echten
+ * Chat-Requests: in Produktion liefen erfolgreiche Aufrufe bei 19'064 /
+ * 18'957 / 19'562 ms durch — eine halbe Sekunde unter dem Abbruch. Die Frist
+ * schnitt damit Aufrufe ab, die durchgelaufen waeren.
+ *
+ * Der tatsaechliche Wert kommt aus `fristMs()`: liegt ein Zeitbudget der
+ * Function vor, wird der Rest anteilig auf die noch offenen Aufrufe verteilt
+ * und diese Zahl ist nur noch die Obergrenze.
  */
-export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "20000");
+export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "35000");
 
 // ttl ist optional: OHNE Angabe gilt Anthropics Standard von 5 Minuten, MIT
 // "1h" die lange Frist. Beide Varianten kommen im Projekt vor und meinen
@@ -170,7 +173,7 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
   if (!key) throw new Error("OPENROUTER_API_KEY fehlt.");
   const t0 = Date.now();
   const abbruch = new AbortController();
-  const timer = setTimeout(() => abbruch.abort(), OPENROUTER_FRIST_MS);
+  const timer = setTimeout(() => abbruch.abort(), fristMs(OPENROUTER_FRIST_MS));
   try {
     const res = await fetch(OPENROUTER_URL, {
       method: "POST",
@@ -200,7 +203,7 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
           { role: "system", content: alsText(a.system) },
           { role: "user", content: a.frage },
         ],
-        max_tokens: a.maxTokens,
+        max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: false }),
         // ⚠️ DIE WICHTIGSTE ZEILE DER DATEI.
         //
         // Ohne sie denkt Flash von sich aus und verbraucht bei knappem
@@ -250,7 +253,9 @@ async function ueberAnthropic(a: ModellAufruf, model: string): Promise<RohAntwor
   const client = new Anthropic();
   const antwort = await client.messages.create({
     model,
-    max_tokens: a.maxTokens,
+    // Geklammert statt roh: dieser Pfad streamt NICHT, hier gilt zusaetzlich
+    // zur Modell-Obergrenze die 21'333er-Decke des SDK.
+    max_tokens: maxTokensFuer(model, a.maxTokens, { streaming: false }),
     // Bloecke gehen unveraendert durch (sie tragen ihre Breakpoints selbst).
     // Ein blosser String bekommt nur dann einen, wenn der Aufrufer es verlangt.
     system:
@@ -319,7 +324,9 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
         r = await mitWiederholung(() => ueberOpenRouter(a), { label: a.label, model: a.model });
         meldeErfolg(a.model);
       } catch (err) {
-        meldeFehlschlag(a.model);
+        // Siehe chatAufruf.ts: das eigene Zeitbudget zaehlt nicht gegen den
+        // Anbieter, sonst sperrt die Sicherung ihn fuer alle.
+        if (!(err instanceof Error && err.name === "ZeitbudgetErschoepft")) meldeFehlschlag(a.model);
         grund = istZeitueberschreitung(err) ? "timeout" : "provider_fehler";
         console.warn(`[llm] ${a.model} fehlgeschlagen (${grund}), Rueckfall auf ${HAIKU}: ${String(err).slice(0, 200)}`);
         rueckfall = true;

@@ -141,7 +141,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
           .join("\n")}\n\n` +
         "Melde dich kurz von dir aus. Zwei bis vier Sätze: was auffällt, was das für das heute geplante Training bedeutet (Plan-Block im Kontext), und was er jetzt konkret tun soll. " +
         "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt. " +
-        "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Schweizer Rechtschreibung (ss). " +
+        "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß. " +
         "Kommen mehrere Anzeichen zusammen oder hält es an, empfiehl ärztliche Abklärung.",
     });
 

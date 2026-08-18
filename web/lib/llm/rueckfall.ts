@@ -51,8 +51,12 @@ export function istVoruebergehend(err: unknown): boolean {
   return /\b(408|409|429|5\d\d)\b/.test(t) || /fetch failed|network|ECONN|socket|terminated/i.test(t);
 }
 
-/** Frist abgelaufen (eigener Controller oder AbortSignal.timeout). */
+/** Frist abgelaufen (eigener Controller, AbortSignal.timeout oder unser Zeitbudget). */
 export function istZeitueberschreitung(err: unknown): boolean {
+  // Ueber den NAMEN statt ueber die Klasse: ein Import aus kontext.ts waere
+  // hier eine Abhaengigkeit in die falsche Richtung (kontext.ts kennt
+  // rueckfall.ts nicht, und das soll so bleiben).
+  if (err instanceof Error && err.name === "ZeitbudgetErschoepft") return true;
   const t = String(err);
   return /abort|timeout|timed out|\b408\b/i.test(t);
 }
@@ -129,4 +133,47 @@ export function meldeErfolg(model: string): void {
 /** Nur fuer Tests — sonst gibt es keinen Grund, den Zustand von aussen zu leeren. */
 export function _sicherungZuruecksetzen(): void {
   zustand.clear();
+}
+
+/**
+ * Der Anbieter hat keine Antwort geliefert — und es gibt keinen Ersatz.
+ *
+ * Bewusst eine eigene Klasse: der Chat faellt seit dem 18.08. NICHT mehr
+ * still auf ein anderes Modell zurueck, also muss der Aufrufer den Fall
+ * erkennen koennen, um dem Athleten etwas Ehrliches zu sagen. Ein roher
+ * fetch-Fehler waere dafuer zu unspezifisch.
+ */
+export class AnbieterNichtErreichbar extends Error {
+  model: string;
+  grund: RueckfallGrund;
+  constructor(model: string, grund: RueckfallGrund, opts?: { cause?: unknown }) {
+    super(
+      grund === "timeout"
+        ? `${model} hat innerhalb der Frist nicht geantwortet.`
+        : `${model} ist gerade nicht erreichbar.`,
+    );
+    this.name = "AnbieterNichtErreichbar";
+    this.model = model;
+    this.grund = grund;
+    if (opts?.cause !== undefined) this.cause = opts.cause;
+  }
+}
+
+/**
+ * Was der Athlet liest, wenn gar nichts kam.
+ *
+ * Seit dem Wegfall des stillen Modellwechsels im Chat ist das der sichtbare
+ * Fall — vorher bekam er eine schwaechere Antwort und merkte nur, dass der
+ * Coach "duemmer" geworden war. Ein roher API-Fehlertext waere die andere
+ * schlechte Variante: er nennt Modellnamen und Statuscodes, mit denen niemand
+ * etwas anfangen kann. Die technische Meldung steht weiterhin im Log und in
+ * der Turn-Spur.
+ */
+export function athletenFehlertext(err: unknown): string {
+  if (err instanceof AnbieterNichtErreichbar) {
+    return err.grund === "timeout"
+      ? "Das hat gerade zu lange gedauert. Schick die Frage nochmal — beim zweiten Versuch klappt es meistens."
+      : "Ich komme im Moment nicht an mein Modell ran. Versuch es in ein paar Minuten nochmal.";
+  }
+  return "Da ist bei mir gerade etwas schiefgelaufen. Versuch es nochmal.";
 }

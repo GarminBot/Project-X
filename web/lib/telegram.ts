@@ -120,8 +120,30 @@ async function linkAndReply(chatId: number, code: string) {
 //
 // Die Essens-Analyse ist damit nicht weg — sie ist nur nicht mehr die
 // erzwungene Annahme, sondern eine von mehreren Möglichkeiten.
+/**
+ * "tippt ..." anzeigen, solange `arbeit` laeuft.
+ *
+ * WARUM WIEDERHOLT: Telegrams Tipp-Anzeige erlischt nach rund fuenf Sekunden
+ * von selbst. Bisher wurde sie einmal gesetzt — bei einer Antwort in drei
+ * Sekunden reichte das. Mit eingeschaltetem Denken dauert ein Aufruf gemessene
+ * 30 bis 55 Sekunden, und der Athlet sass danach fast eine Minute vor einem
+ * stillen Chat, ohne zu wissen, ob seine Nachricht ueberhaupt angekommen ist.
+ *
+ * Der Timer wird in JEDEM Fall gestoppt (finally) — ein Intervall, das in
+ * einer Vercel-Function weiterlaeuft, haelt die Invocation offen.
+ */
+async function mitTippanzeige<T>(chatId: number, arbeit: () => Promise<T>): Promise<T> {
+  const zeigen = () => tg("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
+  void zeigen();
+  const timer = setInterval(zeigen, 4000);
+  try {
+    return await arbeit();
+  } finally {
+    clearInterval(timer);
+  }
+}
+
 async function handlePhoto(userId: string, chatId: number, fileId: string, caption: string) {
-  await tg("sendChatAction", { chat_id: chatId, action: "typing" });
   try {
     const { data, mediaType } = await downloadTelegramFile(fileId);
     const profile = await getAthleteProfile(userId);
@@ -133,7 +155,9 @@ async function handlePhoto(userId: string, chatId: number, fileId: string, capti
       profile.indexFingerCm != null
         ? `\n\n(Hinweis für dich: Referenzmass für Portionsgrössen — der Zeigefinger des Athleten ist ${profile.indexFingerCm} cm lang.)`
         : "\n\n(Hinweis für dich: Es ist kein Referenzmass für Portionsgrössen hinterlegt. Falls das ein Essensfoto ist und die Menge unklar bleibt, frag kurz nach der Portionsgrösse.)";
-    const reply = await askCoach(userId, `${caption || "(Foto ohne Text geschickt)"}${hint}`, [{ data, mediaType }]);
+    const reply = await mitTippanzeige(chatId, () =>
+      askCoach(userId, `${caption || "(Foto ohne Text geschickt)"}${hint}`, [{ data, mediaType }]),
+    );
     await sendMessage(chatId, reply);
   } catch (err) {
     console.error(`Telegram-Foto: Verarbeitung fehlgeschlagen für User ${userId}:`, err);
@@ -213,7 +237,6 @@ export async function handleTelegramUpdate(update: TgUpdate) {
 
   if (!text) return;
 
-  await tg("sendChatAction", { chat_id: chatId, action: "typing" });
-  const reply = await askCoach(userId, text);
+  const reply = await mitTippanzeige(chatId, () => askCoach(userId, text));
   await sendMessage(chatId, reply);
 }

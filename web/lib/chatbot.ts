@@ -16,7 +16,8 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
 import { protokolliereNutzung } from "./usage";
 import { chatAufruf } from "./llm/chatAufruf";
-import { mitSpur, spurAbschluss } from "./llm/kontext";
+import { mitSpur, spurAbschluss, MESSENGER_BUDGET_MS } from "./llm/kontext";
+import { athletenFehlertext } from "./llm/rueckfall";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
@@ -106,7 +107,7 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // EINE Spur pro eingehender Nachricht. Alles, was daraus an Modell-Aufrufen
   // entsteht — Werkzeug-Runden, Rueckfall, Abschluss-Aufruf — traegt dieselbe
   // Kennung im Log und zaehlt gegen dasselbe Budget.
-  return mitSpur({ quelle: "messenger", userId }, async () => {
+  return mitSpur({ quelle: "messenger", userId, budgetMs: MESSENGER_BUDGET_MS }, async () => {
     try {
       return await beantworteNachricht(userId, userText, images);
     } finally {
@@ -357,6 +358,8 @@ ${ernaehrungOut.text}</jetzt>` },
         herkunft: routing.entscheidung.herkunft,
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,
+        reasoning: routing.reasoning,
+        userId: userId,
         system: systemBlocks,
         // Nicht mehr die Engine-Einstellung, sondern das Routing: auf Haiku
         // MUSS ohne defer_loading gearbeitet werden, sonst faellt der
@@ -459,6 +462,8 @@ ${ernaehrungOut.text}</jetzt>` },
         herkunft: routing.entscheidung.herkunft,
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,
+        reasoning: routing.reasoning,
+        userId: userId,
         // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",
         // gilt das als geaenderte Werkzeug-Definition — der schwerste Fall der
         // Cache-Invalidierung (verwirft Werkzeug-, System- UND Nachrichten-
@@ -483,6 +488,9 @@ ${ernaehrungOut.text}</jetzt>` },
       // (siehe lib/conversation.ts) — genau diese Kette war live zu sehen.
       console.error("Coach-Rückfall ohne Tools ebenfalls fehlgeschlagen:", err);
       turnLog.error = `${turnLog.error ?? ""} | Rückfall: ${err instanceof Error ? err.message : String(err)}`;
+      // Der Athlet bekommt einen Satz, mit dem er etwas anfangen kann — statt
+      // eines leeren Textes, der spaeter als "Alles klar." durchging.
+      reply = athletenFehlertext(err);
     }
   } else if (toolsPending || !reply.trim()) {
     turnLog.closingUsed = true;
@@ -502,6 +510,8 @@ ${ernaehrungOut.text}</jetzt>` },
         herkunft: routing.entscheidung.herkunft,
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,
+        reasoning: routing.reasoning,
+        userId: userId,
         // Werkzeuge MITGEBEN und abschalten statt weglassen: fehlt "tools",
         // gilt das als geaenderte Werkzeug-Definition — der schwerste Fall der
         // Cache-Invalidierung (verwirft Werkzeug-, System- UND Nachrichten-

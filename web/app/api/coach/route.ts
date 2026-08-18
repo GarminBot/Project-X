@@ -8,6 +8,7 @@ import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
 import { protokolliereNutzung } from "@/lib/usage";
+import { athletenFehlertext } from "@/lib/llm/rueckfall";
 import { chatAufruf, textAus } from "@/lib/llm/chatAufruf";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
@@ -33,7 +34,14 @@ import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
 import { getWeather, weatherToText } from "@/lib/weather";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// VON 60 AUF 300 (18.08.). Die 60 waren selbst gesetzt, nicht erzwungen: mit
+// Fluid Compute (Standard) erlaubt Vercels Hobby-Tarif 300 s Default UND
+// Maximum. Abgerechnet wird Active CPU, und die pausiert waehrend auf das
+// Modell gewartet wird — eine lange Antwort kostet hier also fast keine
+// Rechenzeit. Das ist die Voraussetzung dafuer, dass Reasoning ueberhaupt
+// eine Chance hat: gemessene 32-55 s haetten unter 60 s nie zuverlaessig
+// gepasst.
+export const maxDuration = 300;
 
 // Anhänge werden NICHT in der DB gespeichert (keine Bild-/PDF-Bytes im
 // coach_messages-Verlauf) — Fotos werden nur für diese eine Antwort an Claude
@@ -58,7 +66,10 @@ export async function POST(req: Request) {
   // eigentlichen Modell-Aufruf. Die Abschlusszeile steht deshalb am Ende des
   // Streams (siehe controller.close() weiter unten). Der Kontext selbst lebt
   // dank AsyncLocalStorage bis dorthin weiter.
-  return mitSpur({ quelle: "web" }, () => beantworteAnfrage(req));
+  // budgetMs aus dem maxDuration DIESER Datei — damit kann es nicht
+  // auseinanderlaufen. Die Frist jedes Modell-Aufrufs leitet sich davon ab
+  // (lib/llm/kontext.ts, fristMs), statt aus einer festen Konstante.
+  return mitSpur({ quelle: "web", budgetMs: maxDuration * 1000 }, () => beantworteAnfrage(req));
 }
 
 async function beantworteAnfrage(req: Request) {
@@ -423,6 +434,8 @@ ${ernaehrungOut.text}</jetzt>` },
         herkunft: routing.entscheidung.herkunft,
               maxTokens: routing.maxTokens,
               thinking: routing.thinking,
+              reasoning: routing.reasoning,
+              userId: user.sub,
               system: coachSystemBlocks(systemSuffix),
               tools: coachTools(routing.werkzeugeNachladen),
               messages: currentMessages,
@@ -545,6 +558,8 @@ ${ernaehrungOut.text}</jetzt>` },
         herkunft: routing.entscheidung.herkunft,
             maxTokens: routing.maxTokens,
             thinking: routing.thinking,
+            reasoning: routing.reasoning,
+            userId: user.sub,
             // Werkzeuge MITGEBEN und stattdessen abschalten: laesst man
             // "tools" weg, aendert sich die Werkzeug-Definition — der
             // schwerste Fall der Cache-Invalidierung, der Werkzeug-, System-
@@ -583,6 +598,8 @@ ${ernaehrungOut.text}</jetzt>` },
               // abschneiden oder ganz verschlucken.
               maxTokens: routing.maxTokens,
               thinking: routing.thinking,
+              reasoning: routing.reasoning,
+              userId: user.sub,
               // Werkzeuge MITGEBEN und stattdessen abschalten: laesst man
               // "tools" weg, aendert sich die Werkzeug-Definition — der
               // schwerste Fall der Cache-Invalidierung, der Werkzeug-, System-
@@ -623,7 +640,10 @@ ${ernaehrungOut.text}</jetzt>` },
         spurAbschluss();
         controller.close();
       } catch (err) {
-        const text = "\n\n(Fehler beim Coach-Aufruf: " + (err instanceof Error ? err.message : "unbekannt") + ")";
+        // Athletentauglich statt roh: die technische Meldung steht gleich
+        // darunter in turnLog.error und im Log — mit einem Modellnamen und
+        // einem Statuscode kann der Athlet nichts anfangen.
+        const text = "\n\n" + athletenFehlertext(err);
         controller.enqueue(encoder.encode(text));
         // Auch im harten Fehlerfall protokollieren UND eine Antwort ablegen —
         // sonst bleibt die Nutzernachricht unbeantwortet und vergiftet alle

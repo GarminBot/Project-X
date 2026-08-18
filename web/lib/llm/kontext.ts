@@ -50,6 +50,15 @@ export type Spur = {
   /** Wie oft das Budget ueberschritten wurde — fuer die Auswertung in Phase 6. */
   ueberzogen: number;
   gestartet: number;
+  /**
+   * Wann Vercel diese Function HART beendet (epoch ms), falls bekannt.
+   *
+   * Ein harter Abbruch umgeht jedes catch und jedes finally: es kommt keine
+   * Antwort, keine Fehlermeldung und keine Spur — genau die Fehlerklasse, an
+   * der die Plan-Erstellung dreimal gestorben ist. Wer diesen Zeitpunkt kennt,
+   * kann vorher selbst abbrechen und wenigstens sagen, was los war.
+   */
+  budgetEndetUm?: number;
 };
 
 const speicher = new AsyncLocalStorage<Spur>();
@@ -67,7 +76,7 @@ export function neueSpurId(): string {
  * aufbrauchen, zu der er gar nicht gehoert.
  */
 export function mitSpur<T>(
-  opts: { quelle: SpurQuelle; userId?: string; budget?: number; id?: string },
+  opts: { quelle: SpurQuelle; userId?: string; budget?: number; id?: string; budgetMs?: number },
   fn: () => Promise<T>,
 ): Promise<T> {
   const spur: Spur = {
@@ -78,6 +87,7 @@ export function mitSpur<T>(
     verbraucht: 0,
     ueberzogen: 0,
     gestartet: Date.now(),
+    budgetEndetUm: opts.budgetMs ? Date.now() + opts.budgetMs : undefined,
   };
   return speicher.run(spur, fn);
 }
@@ -201,4 +211,65 @@ export function spurAbschluss(): void {
       (s.ueberzogen > 0 ? `, ${s.ueberzogen}x ueberzogen` : "") +
       `, ${Date.now() - s.gestartet}ms`,
   );
+}
+
+// ── ZEITBUDGET ──────────────────────────────────────────────────────────────
+
+/**
+ * Zeitbudget der Messenger-Webhooks in ms.
+ *
+ * MUSS zu `maxDuration` in app/api/telegram/webhook/route.ts und
+ * app/api/whatsapp/webhook/route.ts passen. Dort steht die Zahl als Literal,
+ * weil Next.js sie statisch lesen muss — ein Re-Export bricht den Build. Diese
+ * Konstante ist also bewusst eine Dopplung; laeuft sie auseinander, wird die
+ * Frist ungenau, aber nichts stuerzt ab.
+ */
+export const MESSENGER_BUDGET_MS = 60_000;
+
+/**
+ * Was zwischen dem letzten Modell-Token und dem harten Abbruch noch passieren
+ * muss: Antwort persistieren, Spur schreiben, Revalidierung, Rueckgabe.
+ * Grosszuegig gewaehlt — an dieser Stelle zu knapp zu rechnen kostet die
+ * ganze Antwort, zu grosszuegig nur ein paar Sekunden Denkzeit.
+ */
+export const FRIST_RESERVE_MS = 8_000;
+
+/** Unter dieser Restzeit wird gar nicht erst angefangen. */
+export const FRIST_MINIMUM_MS = 5_000;
+
+export class ZeitbudgetErschoepft extends Error {
+  restMs: number;
+  constructor(restMs: number) {
+    super(`Zeitbudget erschoepft: nur noch ${Math.max(0, restMs)} ms bis zum harten Abbruch.`);
+    this.name = "ZeitbudgetErschoepft";
+    this.restMs = restMs;
+  }
+}
+
+/**
+ * Wie lange dieser eine Aufruf dauern darf.
+ *
+ * WARUM NICHT EINFACH DIE KONSTANTE: die alte feste Frist von 20 s stammte aus
+ * einer Messung mit einer kleinen Testanfrage (3.4-6 s). Echte Chat-Requests
+ * tragen ein Vielfaches davon, und in Produktion liefen erfolgreiche Aufrufe
+ * bei 19'064 / 18'957 / 19'562 ms durch — eine halbe Sekunde unter dem
+ * Abbruch. Die Frist schnitt also Aufrufe ab, die durchgelaufen waeren: 10 von
+ * 38 Chat-Aufrufen landeten deshalb auf dem Rueckfall.
+ *
+ * WARUM GETEILT WIRD: ein Chat-Zug macht zwei Aufrufe (Werkzeug-Runde plus
+ * Abschluss), und der ZWEITE erzeugt die sichtbare Antwort. Duerfte der erste
+ * das ganze Budget aufbrauchen, bliebe fuer die eigentliche Antwort nichts.
+ * Der Anteil ergibt sich aus dem noch offenen Call-Budget und ist damit
+ * selbstregelnd: der letzte erlaubte Aufruf bekommt den ganzen Rest.
+ */
+export function fristMs(basis: number): number {
+  const s = speicher.getStore();
+  if (!s?.budgetEndetUm) return basis;
+  const rest = s.budgetEndetUm - Date.now() - FRIST_RESERVE_MS;
+  if (rest < FRIST_MINIMUM_MS) throw new ZeitbudgetErschoepft(rest);
+  // `verbraucht` ist zu diesem Zeitpunkt bereits fuer DIESEN Aufruf erhoeht,
+  // deshalb das +1: beim letzten erlaubten Aufruf ergibt das 1, also den
+  // gesamten Rest.
+  const offeneAufrufe = Math.max(1, s.budget - s.verbraucht + 1);
+  return Math.min(basis, Math.max(FRIST_MINIMUM_MS, Math.floor(rest / offeneAufrufe)));
 }

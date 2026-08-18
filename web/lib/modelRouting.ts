@@ -168,6 +168,15 @@ export type Routing = {
   kurz: boolean;
   /** Werkzeug-Definitionen nachladen (`defer_loading`)? Siehe Kommentar oben. */
   werkzeugeNachladen: boolean;
+  /**
+   * Denk-Aufwand fuer OpenRouter-Modelle (`reasoning.effort`).
+   *
+   * Getrennt von `thinking`: Anthropic und OpenAI-foermige Anbieter druecken
+   * dasselbe grundverschieden aus, und ein gemeinsames Feld erzeugt beim
+   * falschen Anbieter einen 400. Undefined heisst "nicht anwendbar" (Anthropic
+   * steuert es ueber `thinking`), `false` heisst ausdruecklich aus.
+   */
+  reasoning?: "low" | "medium" | "high" | false;
   /** Ueber die Batch API schicken (halber Preis, dafuer asynchron)? */
   batch: boolean;
   /** Kurze Begruendung fuer /admin und die Diagnose-Spur. */
@@ -186,6 +195,31 @@ export type Routing = {
  * die Sorte latenter Widerspruch, die spaeter jemand als Wahrheit liest.
  */
 const istFremdesModell = (model: string) => model.includes("/");
+
+/**
+ * Denk-Aufwand im Chat fuer fremde Modelle.
+ *
+ * GEMESSEN am 18.08. mit einer echten Athletenfrage gegen DeepSeek V4 Flash:
+ *   aus     -> 10.3 s, korrektes Hochdeutsch
+ *   low     -> 29.5 s, korrektes Hochdeutsch
+ *   medium  -> 32.6 s, teils Schweizerdeutsch
+ *   auto    -> 55.2 s, durchgehend Schweizerdeutsch
+ *
+ * Der Dialekt war KEIN Modellfehler, sondern eine Luecke im System-Prompt:
+ * dort stand nur "Deutsch", und je laenger das Modell nachdachte, desto eher
+ * entschied es sich fuer die vermeintlich passendere Variante bei einem
+ * Schweizer Athleten. Die Sprachregel ist deshalb ausdruecklich geworden
+ * (lib/coach.ts) — ohne sie waere "high" hier nicht vertretbar.
+ *
+ * Bei Vercels 60 s waeren 55 s unhaltbar gewesen; mit 300 s (siehe
+ * app/api/coach/route.ts) ist der Aufwand tragbar. Notausgang ohne Deploy:
+ * COACH_REASONING_EFFORT=low|medium|off.
+ */
+function chatReasoning(): "low" | "medium" | "high" | false {
+  const v = (process.env.COACH_REASONING_EFFORT || "high").toLowerCase();
+  if (v === "off" || v === "false" || v === "aus") return false;
+  return v === "low" || v === "medium" ? v : "high";
+}
 
 function haikuThinking(budgetTokens: number): Anthropic.MessageCreateParams["thinking"] {
   if (budgetTokens < THINKING_MINIMUM) return { type: "disabled" };
@@ -441,6 +475,10 @@ export function route(
     // Gesteuert wird das jetzt ueber /admin (werkzeugeNachladen), ohne Deploy.
     // NUR hier: der normale Chat ist der einzige Zweig, den die Stufe betrifft.
     kurz: gedrosselt,
+    // Denken nur bei fremden Modellen — Anthropic steuert das ueber `thinking`.
+    // Bei Drosselung aus: Denk-Tokens sind der teuerste Posten pro Nachricht,
+    // und die Stufe soll ja sparen.
+    reasoning: istFremdesModell(model) ? (gedrosselt ? false : chatReasoning()) : undefined,
     // Fremde Modelle NIE mit Nachladen: das Such-Werkzeug ist ein
     // SERVER-Werkzeug von Anthropic. Bei OpenRouter gaebe es nichts, was es
     // ausfuehrt — die uebrigen Definitionen blieben als `defer_loading`

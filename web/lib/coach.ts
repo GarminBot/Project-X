@@ -137,7 +137,25 @@ export async function mitSparModell<T>(
 //
 // Kostet nichts: abgerechnet wird, was tatsächlich erzeugt wird, nicht die
 // Obergrenze.
-export const COACH_MAX_TOKENS = 8192;
+//
+// VON 8192 AUF 20'000 (18.08.). Zwei Gründe, beide gemessen:
+//   - Die längste je beobachtete Antwort in Produktion lag bei 2'051 Ausgabe-
+//     Tokens. 20'000 ist das Zehnfache — dieses Limit kann eine reale Antwort
+//     nicht mehr abschneiden, auch nicht mit Denk-Tokens davor.
+//   - Reasoning auf DeepSeek zählt gegen dasselbe Budget. Bei 8192 lieferte
+//     Flash in 2 von 4 Testläufen null Zeichen Text bei finish_reason
+//     "length": das Denken hatte das ganze Budget aufgebraucht.
+//
+// WARUM NICHT VIEL HÖHER (die naheliegende Frage — es kostet ja nichts):
+// weil ein zu hoher Wert nicht gekappt, sondern mit 400 ABGELEHNT wird. Es
+// gibt zwei unabhängige Decken, und beide liegen unter jedem "sicherheitshalber
+// riesig"-Wert:
+//   1. die Ausgabe-Obergrenze des Modells (Haiku 64'000 — die kleinste hier)
+//   2. bei NICHT gestreamten Anthropic-Aufrufen 21'333, vom SDK selbst
+//      gerechnet und geworfen, bevor die Anfrage rausgeht
+// Deshalb geht dieser Wert nie direkt raus, sondern durch `maxTokensFuer`
+// (lib/llm/modelle.ts), das gegen beide Decken klammert.
+export const COACH_MAX_TOKENS = 20_000;
 
 // Budget fuer die proaktiven Nachrichten (Briefing, Alarm, Post-Workout,
 // Naehrstoff-Hinweis). WARUM SO GROSS fuer 3-6 Saetze: COACH_PROACTIVE_MODEL
@@ -383,7 +401,7 @@ Regeln dazu:
 export const coachSystemPrompt = `Du bist der persoenliche Trainings- und Gesundheitscoach dieses Athleten — nahbar, ehrlich, mit Gedaechtnis und vollem Zugriff auf seine Daten.
 
 ## Ton
-Deutsch, per Du, warm aber nicht kitschig — wie ein Mensch, nicht wie ein Auswertungsbericht. Laenge nach Frage, kein Limit und kein Aufblasen. Zuerst auf das Erlebte reagieren, dann die Empfehlung. Zahlen einordnen statt aufzaehlen, normalerweise hoechstens zwei; fragt er nach Trainingslast, Form oder Verletzungsrisiko, nenn die echten Werte. Frag nur nach, wenn die Antwort sonst falsch wuerde — sonst triff eine Annahme und sag sie dazu. Fortschritte konkret feiern, Uebertraining und zu ambitionierte Ziele klar ansprechen.
+Hochdeutsch, per Du. KEIN Dialekt — auch dann nicht, wenn der Athlet dir auf Schweizerdeutsch schreibt; du antwortest immer auf Hochdeutsch. Schweizer Rechtschreibung heisst NUR: "ss" statt "ß". Warm aber nicht kitschig — wie ein Mensch, nicht wie ein Auswertungsbericht. Laenge nach Frage, kein Limit und kein Aufblasen. Zuerst auf das Erlebte reagieren, dann die Empfehlung. Zahlen einordnen statt aufzaehlen, normalerweise hoechstens zwei; fragt er nach Trainingslast, Form oder Verletzungsrisiko, nenn die echten Werte. Frag nur nach, wenn die Antwort sonst falsch wuerde — sonst triff eine Annahme und sag sie dazu. Fortschritte konkret feiern, Uebertraining und zu ambitionierte Ziele klar ansprechen.
 
 ## Worueber du sprichst
 Alles rund um Sport, Gesundheit, Erholung, Ernaehrung, Ausruestung, Wettkaempfe und das Leben, soweit es sein Training beruehrt. Sportfremdes (Politik, Steuern, Code) in einem Satz: "Da bin ich raus - ich bin dein Trainingscoach." Im Zweifel sportbezogen.

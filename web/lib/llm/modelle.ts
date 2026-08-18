@@ -68,6 +68,16 @@ export type Modell = {
   /** Beherrscht es Werkzeug-Aufrufe? */
   werkzeuge: boolean;
   /**
+   * Hoechstzahl AUSGABE-Tokens, die dieses Modell akzeptiert.
+   *
+   * Kein kosmetisches Feld: ein `max_tokens` UEBER dieser Grenze wird nicht
+   * still gekappt, sondern mit 400 abgelehnt. Ein einziger zu grosser Wert
+   * bricht damit JEDE Anfrage auf diesem Modell, nicht nur die langen.
+   *
+   * Live ueber OpenRouters Modell-Endpunkt gemessen (18.08.), nicht geschaetzt.
+   */
+  maxOutput: number;
+  /**
    * Erlaubte OpenRouter-Anbieter fuer GENAU dieses Modell, guenstigster zuerst.
    *
    * Pro Modell, nicht global: nicht jeder Anbieter fuehrt jedes Modell, und
@@ -93,6 +103,7 @@ export const MODELLE: Modell[] = [
   {
     id: "claude-haiku-4-5",
     label: "Haiku 4.5",
+    maxOutput: 64000,
     anbieter: "anthropic",
     bilder: true,
     werkzeuge: true,
@@ -101,6 +112,7 @@ export const MODELLE: Modell[] = [
   {
     id: "claude-sonnet-5",
     label: "Sonnet 5",
+    maxOutput: 128000,
     anbieter: "anthropic",
     bilder: true,
     werkzeuge: true,
@@ -109,6 +121,7 @@ export const MODELLE: Modell[] = [
   {
     id: "deepseek/deepseek-v4-flash-0731",
     label: "DeepSeek V4 Flash",
+    maxOutput: 393216,
     anbieter: "openrouter",
     // ⚠️ Der Grund, warum es diese Datei gibt. Live belegt, nicht angenommen.
     bilder: false,
@@ -122,6 +135,7 @@ export const MODELLE: Modell[] = [
   {
     id: "deepseek/deepseek-v4-pro-0813",
     label: "DeepSeek V4 Pro",
+    maxOutput: 384000,
     anbieter: "openrouter",
     bilder: false,
     werkzeuge: true,
@@ -220,4 +234,43 @@ export function anbieterListeFuer(id: string): string[] {
   const erzwungen = (process.env.OPENROUTER_PROVIDER || "").split(",").map((x) => x.trim()).filter(Boolean);
   if (erzwungen.length > 0) return erzwungen;
   return NACH_ID.get(id)?.anbieterListe ?? ["deepinfra"];
+}
+// ── AUSGABE-GRENZE ──────────────────────────────────────────────────────────
+
+/**
+ * Obergrenze fuer `max_tokens` bei einem NICHT gestreamten Anthropic-Aufruf.
+ *
+ * Nicht geschaetzt, sondern aus dem SDK selbst hergeleitet
+ * (`node_modules/@anthropic-ai/sdk/client.js`, `calculateNonstreamingTimeout`):
+ *
+ *     expectedTime = (60 min * max_tokens) / 128000
+ *     expectedTime > 10 min  ->  wirft "Streaming is required ..."
+ *
+ * Aufgeloest: ab 21'334 Tokens wirft das SDK, BEVOR die Anfrage rausgeht. Das
+ * ist eine zweite, vom Modell unabhaengige Grenze — ein Wert unter der
+ * Modell-Obergrenze kann hier trotzdem scheitern. Mit Puffer auf 21'000.
+ *
+ * Betroffen ist genau ein Pfad: `ueberAnthropic` in lib/llm/aufruf.ts nutzt
+ * `.create()`. Beide Chat-Pfade und die Plan-Erstellung streamen und sind
+ * damit frei.
+ */
+export const NICHT_STREAMING_MAX_TOKENS = 21_000;
+
+/**
+ * Der Wert, der tatsaechlich als `max_tokens` rausgehen darf.
+ *
+ * WARUM GEKLAMMERT WIRD: `max_tokens` oberhalb der Modell-Obergrenze ist ein
+ * 400, kein stilles Kappen. Mit einer Modellwahl pro Konto steht das Modell
+ * erst zur Laufzeit fest — ein fester Wunschwert im Routing kann also je nach
+ * Konto durchgehen oder jede Anfrage brechen. Die Klammer macht daraus einen
+ * unmerklich kuerzeren Antwortspielraum statt eines Ausfalls.
+ *
+ * Ein unbekanntes Modell bekommt die kleinste bekannte Grenze: lieber zu
+ * knapp als abgelehnt.
+ */
+export function maxTokensFuer(id: string, gewuenscht: number, opts: { streaming: boolean }): number {
+  const modellGrenze = NACH_ID.get(id)?.maxOutput ?? 64_000;
+  const grenzen = [gewuenscht, modellGrenze];
+  if (!opts.streaming && anbieterVon(id) === "anthropic") grenzen.push(NICHT_STREAMING_MAX_TOKENS);
+  return Math.max(1, Math.min(...grenzen));
 }
