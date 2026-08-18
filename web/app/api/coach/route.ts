@@ -9,6 +9,7 @@ import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engin
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
 import { protokolliereNutzung } from "@/lib/usage";
 import { athletenFehlertext } from "@/lib/llm/rueckfall";
+import { deferPlanRegeneration } from "@/lib/plan";
 import { chatAufruf, textAus } from "@/lib/llm/chatAufruf";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
@@ -142,6 +143,18 @@ async function beantworteAnfrage(req: Request) {
   // update_athlete_settings mit introCompleted=true.
   if (pdfAttachments.length > pdfErrors.length) {
     revalidatePath("/profil");
+    // ── EIN DOKUMENT AENDERT DEN PLAN, NICHT NUR DAS GEDAECHTNIS ───────────
+    //
+    // An echten Daten: der Athlet lud um 18:22 den Plan seines bisherigen
+    // Coachs hoch (7'007 Zeichen). Der Eintrag entstand, der Plan blieb
+    // unveraendert — `plan_last_regenerated_at` steht seit 18:18 still. Der
+    // /profil-Weg (submitAthleteKnowledgeAction) hat diesen Anstoss laengst,
+    // der Chat-Weg hatte ihn nie.
+    //
+    // Waehrend des Kennenlernens greift die Sperre in deferPlanRegeneration,
+    // danach zaehlt die 90-Sekunden-Drossel — mehrere PDFs in einer Nachricht
+    // loesen also genau eine Neuplanung aus.
+    deferPlanRegeneration(user.sub, "Dokument im Chat hochgeladen");
   }
 
   const todayRange = todayRangeZurich();

@@ -944,6 +944,42 @@ export function deferPlanRegeneration(userId: string, source: string, forcePush 
   letzteAnstoesse.set(userId, Date.now());
 
   after(async () => {
+    // ── WAEHREND DES KENNENLERNENS WIRD NICHT GEPLANT ──────────────────────
+    //
+    // An einem echten Konto nachgemessen (17.08., Registrierung 17:58): das
+    // Kennenlernen lief von 18:04 bis 18:31, und die EINZIGE Neuplanung lief
+    // um 18:18:35 — ausgeloest davon, dass der Coach Ziel und Wochenstunden
+    // eintrug. Zu dem Zeitpunkt waren Geburtsjahr, der hochgeladene Plan des
+    // bisherigen Coachs, der abgetippte Wochenplan und die Gym-Verschiebung
+    // noch nicht bekannt. Genau die Angaben also, auf die es beim Planen
+    // ankommt.
+    //
+    // Und danach kam nichts mehr: `plan_last_regenerated_at` steht bis heute
+    // auf 18:18:35. Der Plan des Athleten beruht dauerhaft auf dem
+    // Zwischenstand nach Frage 5 von 11.
+    //
+    // Das Problem ist also nicht "zu oft", sondern "einmal zu frueh, und dann
+    // gesperrt". Deshalb die Sperre HIER und nicht in den vier Ausloesern
+    // (settingsTool, raceTool, planEditTool, submitAthleteKnowledgeAction) —
+    // jeder kuenftige Ausloeser erbt sie, ohne dass jemand daran denken muss.
+    //
+    // Der Abschluss selbst kommt durch: settingsTool schreibt das Profil
+    // (inkl. coachIntroCompleted) VOR diesem Aufruf, die Pruefung sieht also
+    // bereits true. Eine Ausnahme braucht es nicht.
+    try {
+      const profil = await getAthleteProfile(userId);
+      if (!profil.coachIntroCompleted) {
+        console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — Kennenlernen laeuft noch.`);
+        // Drossel zuruecknehmen: sonst blockiert dieser uebersprungene Anstoss
+        // den naechsten ECHTEN (etwa den Abschluss 30 Sekunden spaeter).
+        letzteAnstoesse.delete(userId);
+        return;
+      }
+    } catch (err) {
+      // Profil nicht ladbar: lieber planen als gar nichts tun.
+      console.error(`Plan-Neuplanung fuer ${userId}: Profil-Pruefung fehlgeschlagen, planne trotzdem:`, err);
+    }
+
     // Den VERSUCH sofort protokollieren, bevor irgendetwas schiefgehen kann.
     // Ohne das sah /plan nach einem verpufften Hintergrund-Lauf weiterhin den
     // letzten ERFOLG von vor Tagen — der Athlet konnte also nicht erkennen,

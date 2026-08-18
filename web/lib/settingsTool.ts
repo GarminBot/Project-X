@@ -399,6 +399,19 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
           "Frag das nach und setz introCompleted danach erneut.",
       );
     } else {
+      // Die vier Pflichtfelder oben sind, was der Plan zwingend braucht. Die
+      // uebrigen Fragen haben kein eigenes Feld und lassen sich deshalb nicht
+      // pruefen — sie sind aber genau die, deren Fehlen den Plan schlecht
+      // macht. Deshalb ausdruecklich erinnert statt blockiert: wer wirklich
+      // nichts dazu zu sagen hat, soll nicht am Abschluss gehindert werden.
+      const offen: string[] = [];
+      if (!nach.city) offen.push("Wohnort");
+      if (nach.trainingAgeYears == null) offen.push("Trainingsalter");
+      if (!nach.constraints) offen.push("feste Termine");
+      if (!nach.methodologyPreference) offen.push("Anweisungen an dich");
+      if (offen.length > 0) {
+        changed.push(`Noch offen (blockiert den Abschluss nicht): ${offen.join(", ")} — frag danach, sobald es passt.`);
+      }
       patch.coachIntroCompleted = true;
       changed.push("Kennenlernphase abgeschlossen");
       needsReplan = true;
