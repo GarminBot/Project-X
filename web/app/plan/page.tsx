@@ -399,6 +399,16 @@ export default async function PlanPage({
               <span className="text-zinc-400">Über „Plan jetzt mit dem Coach abgleichen“ oben verlängerst du ihn.</span>
             </p>
           )}
+          {/* EINZELTERMINE SIND KEIN PLAN. An echten Daten: nach dem letzten
+              geplanten Tag standen nur noch drei gepinnte "Social Ride"-Termine
+              im Wochenabstand — dazwischen an elf Tagen gar nichts. Ohne diesen
+              Satz liest sich die Liste, als sei bis Mitte September geplant. */}
+          {isCustom && roughIsCustom && customCoverageUntil && roughPlan.some((w) => w.date > customCoverageUntil) && (
+            <p className="mb-2 text-xs text-zinc-500">
+              Der Plan reicht bis {customCoverageUntil}. Was danach steht, sind einzelne vereinbarte Termine — die Tage
+              dazwischen sind noch nicht geplant.
+            </p>
+          )}
           <ul className="overflow-hidden rounded-2xl border border-dashed border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             {roughPlan.map((w) => (
               <li

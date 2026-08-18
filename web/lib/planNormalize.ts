@@ -45,11 +45,33 @@ export type NormalisierbarerTag = {
   id?: string;
 };
 
+/**
+ * Der Text eines GEFUELLTEN Ruhetags — nicht eines gewollten.
+ *
+ * Ein vom Coach entschiedener Ruhetag traegt immer eine Begruendung ("nach dem
+ * Spiel gestern Abend", "vor dem Auswaertsspiel morgen"). Dieser Satz sagt
+ * nichts ueber den Tag aus, weil ueber den Tag niemand nachgedacht hat — er
+ * ist damit der brauchbare Marker, um beides auseinanderzuhalten.
+ *
+ * BEWUSST NICHT MEHR "kein Loch darin": genau das war die Falschaussage. An
+ * einem Tag, an dem schlicht nichts geplant wurde, IST es ein Loch, und der
+ * Athlet las das Gegenteil — im belegten Fall sogar an einem Wettkampftag.
+ */
+export const RUHETAG_FUELLTEXT =
+  "Hier steht nichts im Plan. Wenn du an dem Tag trainieren willst, sag mir Bescheid — dann trage ich etwas ein.";
+
+/** Ist das ein gefuellter Ruhetag (kein vom Coach gewollter)? */
+export const istFuellRuhetag = (detail: string | null | undefined): boolean =>
+  typeof detail === "string" &&
+  (detail.includes(RUHETAG_FUELLTEXT) || detail.includes("kein Loch darin"));
+
 export type NormalisierungsBericht = {
   /** Tage, die gar keinen Eintrag hatten und als Ruhetag ergaenzt wurden. */
   ruhetageErgaenzt: string[];
   /** Tage, an denen ein fixer Skelett-Termin gefehlt hat und ergaenzt wurde. */
   fixErgaenzt: string[];
+  /** Wettkampftage, die sonst als Ruhetag gefuellt worden waeren. */
+  wettkampfErgaenzt: string[];
   /** Zeilen, deren Wochentags-Label nicht zum Datum passte. */
   tageKorrigiert: string[];
   /** Tage, an denen AM/PM nach 8.4 getauscht wurde (Prioritaets-Einheit zuerst). */
@@ -103,10 +125,28 @@ export function normalisierePlan(
      * "Ruhetag". Das ist kein Trainingsplan, das ist ein Fuellmuster.
      */
     fuelleBisTag?: number;
+    /**
+     * Tage mit einem Wettkampf, Datum -> Name.
+     *
+     * ── DER FUND, DER DAS NOETIG MACHTE ────────────────────────────────────
+     * Am 29.08. lag in der Datenbank ein "Ruhetag" mit dem Text "Kein
+     * Training — bewusst frei. Erholung ist Teil des Plans, kein Loch darin."
+     * An genau diesem Tag stand ein C-Wettkampf im Kalender. Der Coach WUSSTE
+     * davon (er begruendet den Vortag ausdruecklich damit) und liess den
+     * Spieltag selbst leer — woraufhin die Fuellung einen "bewusst frei"-Tag
+     * darueberlegte.
+     *
+     * Damit zaehlte der Tag in der Wochensumme als null Minuten, im
+     * Coach-Kontext als Ruhetag, und der Text behauptete woertlich "kein Loch
+     * darin" — an einem Wettkampftag.
+     */
+    wettkampfTage?: Map<string, string>;
   },
 ): { workouts: NormalisierbarerTag[]; bericht: NormalisierungsBericht } {
+  const wettkampfTage = opts.wettkampfTage ?? new Map<string, string>();
   const bericht: NormalisierungsBericht = {
     ruhetageErgaenzt: [],
+    wettkampfErgaenzt: [],
     fixErgaenzt: [],
     reihenfolgeGetauscht: [],
     tageKorrigiert: [],
@@ -191,11 +231,33 @@ export function normalisierePlan(
     // eine weit entfernte Vereinbarung soll die Struktur-Korrektur bekommen,
     // aber keine drei Wochen Ruhetage nach sich ziehen.
     if (amTag.length === 0 && i < fuelleBis) {
+      const wettkampf = wettkampfTage.get(datum);
+      if (wettkampf) {
+        // EIN WETTKAMPFTAG IST NIE EIN RUHETAG. Er ist die Belastung des
+        // Tages — mit null Minuten in der Wochensumme und "bewusst frei" im
+        // Text waere er in jeder Auswertung falsch.
+        //
+        // Kein Ausdenken einer Einheit: der Wettkampf IST der Inhalt, wir
+        // kennen weder Anstosszeit noch Dauer genau. 90 Minuten ist die
+        // dokumentierte Schaetzung wie beim fixen Vereinstermin.
+        raus.push({
+          date: datum,
+          day: tag,
+          title: wettkampf,
+          detail: "Wettkampf aus deinem Kalender — der Tag gehoert ihm, keine zusaetzliche Einheit.",
+          watchEligible: false,
+          sessionTyp: "fix",
+          durationMin: 90,
+          slot: "ganztags",
+        });
+        bericht.wettkampfErgaenzt.push(datum);
+        continue;
+      }
       raus.push({
         date: datum,
         day: tag,
         title: "Ruhetag",
-        detail: "Kein Training — bewusst frei. Erholung ist Teil des Plans, kein Loch darin.",
+        detail: RUHETAG_FUELLTEXT,
         watchEligible: false,
         sessionTyp: "ruhe",
         durationMin: 0,
@@ -376,4 +438,35 @@ function montagVon(iso: string): string {
   // getUTCDay: 0 = Sonntag. Der Montag liegt entsprechend 0-6 Tage zurueck.
   const zurueck = (d.getUTCDay() + 6) % 7;
   return shiftIsoDate(iso, -zurueck);
+}
+
+/**
+ * Bis wann ist LUECKENLOS geplant?
+ *
+ * ── WARUM NICHT EINFACH DIE LETZTE ZEILE ────────────────────────────────────
+ * Genau das stand in lib/plan.ts, und es war die zweite Haelfte der gemeldeten
+ * Falschaussage. An echten Daten: ein Konto hatte Zeilen bis zum 31.08., danach
+ * NUR noch drei einzelne gepinnte "Social Ride"-Termine am 02., 09. und 16.09.
+ * Die letzte Zeile sagte also "geplant bis 16.09." — waehrend zwischen dem
+ * 01.09. und dem 15.09. an elf Tagen ueberhaupt nichts stand.
+ *
+ * Eine weit entfernte Einzelvereinbarung ist kein Plan. Der Plan reicht so
+ * weit, wie jeder Tag belegt ist; alles danach sind vereinbarte Termine, und
+ * die Anzeige muss beides auseinanderhalten.
+ *
+ * Liegt hier statt in lib/plan.ts, weil das Modul rein ist — plan.ts zieht
+ * next/server mit und ist damit nicht direkt pruefbar.
+ */
+export function zusammenhaengendGeplantBis(
+  workouts: { date: string }[],
+  today: string,
+): string | null {
+  const belegt = new Set(workouts.map((w) => w.date));
+  if (!belegt.has(today)) return null;
+  let letzter = today;
+  for (;;) {
+    const naechster = shiftIsoDate(letzter, 1);
+    if (!belegt.has(naechster)) return letzter;
+    letzter = naechster;
+  }
 }

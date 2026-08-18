@@ -36,7 +36,7 @@ import {
   type AthleteProfile,
   getLatestGarminSnapshot,
 } from "./repo";
-import { normalisierePlan, type NormalisierbarerTag } from "./planNormalize";
+import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
@@ -239,7 +239,7 @@ export async function getActivePlan(
       isCustom: true,
       source: sorted[0]?.note ?? null,
       currentPhase,
-      customCoverageUntil: custom[custom.length - 1]?.date ?? null,
+      customCoverageUntil: zusammenhaengendGeplantBis(custom, today),
     };
   }
 
@@ -540,6 +540,7 @@ export function comparePlanToActual(
  * erfinden.
  */
 export const PLAN_TAGE = 14;
+
 
 // Rueckblickfenster fuer den Soll-Ist-Vergleich. 14 Tage, damit ein Muster
 // sichtbar wird ("dritte Woche in Folge faellt der Longrun aus") und nicht nur
@@ -1129,6 +1130,39 @@ export async function wendePlanAn(
   const letzterTag = eingabe.reduce((m, w) => (w.date > m ? w.date : m), shiftIsoDate(today, PLAN_TAGE - 1));
   const tage = Math.max(PLAN_TAGE, tageZwischen(today, letzterTag) + 1);
 
+  // ── WIE WEIT DARF GEFUELLT WERDEN? ──────────────────────────────────────
+  //
+  // Bis hierher: fest bis Tag 14. Liefert das Modell aber nur 12 Tage, wurden
+  // die letzten zwei mit "Kein Training — bewusst frei. Erholung ist Teil des
+  // Plans, kein Loch darin." aufgefuellt. An echten Daten nachgesehen: genau
+  // drei solche Zeilen standen in Produktion, alle am ENDE des jeweiligen
+  // Plans. Das ist die Falschaussage — dort hat niemand "frei" entschieden,
+  // dort endet der Plan.
+  //
+  // Jetzt endet die Fuellung mit dem letzten Tag, den das Modell wirklich
+  // geliefert hat. Dahinter bleibt der Plan leer, und die Anzeige sagt das
+  // ehrlich (customCoverageUntil).
+  const letzterModellTag = modellTage.reduce((m, w) => (w.date > m ? w.date : m), "");
+  const fuelleBisTag = letzterModellTag
+    ? Math.min(PLAN_TAGE, tageZwischen(today, letzterModellTag) + 1)
+    : PLAN_TAGE;
+
+  // Wettkampftage im Fenster — ein Tag mit Wettkampf wird NIE als Ruhetag
+  // gefuellt. Am 29.08. lag genau so eine Zeile ueber einem C-Wettkampf.
+  const wettkampfTage = new Map<string, string>();
+  try {
+    const { getRaces } = await import("./repo");
+    const bisIso = shiftIsoDate(today, tage - 1);
+    for (const r of await getRaces(userId)) {
+      const ende = r.endDate ?? r.date;
+      for (let d = r.date; d <= ende && d <= bisIso; d = shiftIsoDate(d, 1)) {
+        if (d >= today) wettkampfTage.set(d, r.name);
+      }
+    }
+  } catch (err) {
+    console.error(`Plan ${userId}: Wettkaempfe fuer die Normalisierung nicht ladbar:`, err);
+  }
+
   const { workouts: normalisiert, bericht: normBericht } = normalisierePlan(eingabe, {
     von: today,
     tage,
@@ -1137,7 +1171,8 @@ export async function wendePlanAn(
     // spaetesten Vereinbarung, damit auch die noch strukturell geprueft wird —
     // aber die Tage dazwischen sind ungeplant, nicht frei. In Produktion
     // erzeugte das 19 Ruhetage bis Mitte September.
-    fuelleBisTag: PLAN_TAGE,
+    fuelleBisTag,
+    wettkampfTage,
   });
   if (
     normBericht.fixErgaenzt.length > 0 ||
@@ -1147,7 +1182,8 @@ export async function wendePlanAn(
     console.log(
       `Plan ${userId}: ${normBericht.fixErgaenzt.length} fixe Termine ergänzt ` +
         `(${normBericht.fixErgaenzt.join(", ")}), ${normBericht.ruhetageErgaenzt.length} Ruhetage ` +
-        `(${normBericht.ruhetageErgaenzt.join(", ")}), ${normBericht.tageKorrigiert.length} Wochentage korrigiert.`,
+        `(${normBericht.ruhetageErgaenzt.join(", ")}), ${normBericht.wettkampfErgaenzt.length} Wettkampftage ` +
+        `(${normBericht.wettkampfErgaenzt.join(", ")}), ${normBericht.tageKorrigiert.length} Wochentage korrigiert.`,
     );
   }
 
