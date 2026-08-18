@@ -21,12 +21,15 @@
 import { askCoach, tryLinkCode } from "./chatbot";
 import { dispatchProactiveCheck } from "./proactive";
 import {
+  addMemoryEntry,
   clearPendingMealCalibration,
   getAthleteProfile,
   getUserIdByExternalId,
   updateAthleteProfile,
 } from "./repo";
+import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
+import { bildTypFuer, dokumentArt, type TgBildTyp, type TgMediaType } from "./telegramDatei";
 
 function token(): string {
   const t = process.env.TELEGRAM_BOT_TOKEN;
@@ -76,7 +79,16 @@ async function getFilePath(fileId: string): Promise<string> {
   return result.file_path;
 }
 
-export async function downloadTelegramFile(fileId: string): Promise<{ data: string; mediaType: "image/jpeg" }> {
+export async function downloadTelegramFile(
+  fileId: string,
+  /**
+   * Nur fuer Dokument-Uploads noetig. Telegram komprimiert alles im
+   * `photo`-Feld zu JPEG, ein Upload "als Datei" behaelt dagegen seinen
+   * Originaltyp — und ein PDF als "image/jpeg" auszugeben waere ein 400 bei
+   * Anthropic, nicht bloss eine ungenaue Angabe.
+   */
+  mediaType: TgMediaType = "image/jpeg",
+): Promise<{ data: string; mediaType: TgMediaType }> {
   const filePath = await getFilePath(fileId);
   const res = await fetch(`https://api.telegram.org/file/bot${token()}/${filePath}`);
   if (!res.ok) throw new Error(`Telegram-Datei-Download fehlgeschlagen (${res.status}).`);
@@ -85,7 +97,7 @@ export async function downloadTelegramFile(fileId: string): Promise<{ data: stri
   // JPEG-komprimiert (anders als Dokument-Uploads, die den Originaltyp
   // behalten) — für unseren Anwendungsfall (Essensfotos aus der Handy-Kamera
   // über das photo-Feld) reicht die feste Annahme.
-  return { data: Buffer.from(buffer).toString("base64"), mediaType: "image/jpeg" };
+  return { data: Buffer.from(buffer).toString("base64"), mediaType };
 }
 
 export type TgUpdate = {
@@ -98,6 +110,15 @@ export type TgUpdate = {
     // wir haben — vorher wurde sie gar nicht gelesen.
     caption?: string;
     photo?: { file_id: string; width: number; height: number; file_size?: number }[];
+    /**
+     * Alles, was "als Datei" geschickt wird — PDF, aber auch ein Foto ohne
+     * Telegram-Kompression.
+     *
+     * FEHLTE BIS ZUM 18.08. KOMPLETT, und der Handler endete mit
+     * `if (!text) return;`: ein PDF ueber Telegram verschwand damit spurlos —
+     * keine Antwort, kein Log, nichts. Das war der stillste Ausfall im System.
+     */
+    document?: { file_id: string; file_name?: string; mime_type?: string; file_size?: number };
   };
 };
 
@@ -143,9 +164,9 @@ async function mitTippanzeige<T>(chatId: number, arbeit: () => Promise<T>): Prom
   }
 }
 
-async function handlePhoto(userId: string, chatId: number, fileId: string, caption: string) {
+async function handlePhoto(userId: string, chatId: number, fileId: string, caption: string, typ: TgBildTyp = "image/jpeg") {
   try {
-    const { data, mediaType } = await downloadTelegramFile(fileId);
+    const { data } = await downloadTelegramFile(fileId, typ);
     const profile = await getAthleteProfile(userId);
     // Das Referenzmass wandert als Hinweis in die Nachricht statt in einen
     // eigenen Zustandsautomaten: fehlt es und geht es um Essen, fragt der
@@ -156,12 +177,85 @@ async function handlePhoto(userId: string, chatId: number, fileId: string, capti
         ? `\n\n(Hinweis für dich: Referenzmass für Portionsgrössen — der Zeigefinger des Athleten ist ${profile.indexFingerCm} cm lang.)`
         : "\n\n(Hinweis für dich: Es ist kein Referenzmass für Portionsgrössen hinterlegt. Falls das ein Essensfoto ist und die Menge unklar bleibt, frag kurz nach der Portionsgrösse.)";
     const reply = await mitTippanzeige(chatId, () =>
-      askCoach(userId, `${caption || "(Foto ohne Text geschickt)"}${hint}`, [{ data, mediaType }]),
+      askCoach(userId, `${caption || "(Foto ohne Text geschickt)"}${hint}`, [{ data, mediaType: typ }]),
     );
     await sendMessage(chatId, reply);
   } catch (err) {
     console.error(`Telegram-Foto: Verarbeitung fehlgeschlagen für User ${userId}:`, err);
     await sendMessage(chatId, "Das Foto konnte ich gerade nicht verarbeiten — versuch's nochmal.");
+  }
+}
+
+/**
+ * Obergrenze fuer ein Dokument aus Telegram.
+ *
+ * Telegrams getFile liefert oberhalb von 20 MB gar keinen Pfad mehr. 10 MB
+ * ist die enger gezogene Grenze: darueber wird die Auswertung so langsam,
+ * dass sie das Zeitbudget der Function frisst — und ein Trainingsplan, der
+ * groesser ist als das, ist ein Scan, kein Dokument.
+ *
+ * Bewusst grosszuegiger als die 4 MB im Web-Chat: dort ist die Grenze Vercels
+ * Payload-Limit fuer die eingehende Anfrage, hier laedt der Server die Datei
+ * selbst herunter.
+ */
+const MAX_DOKUMENT_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Ein "als Datei" geschicktes Dokument.
+ *
+ * Drei Faelle, und keiner davon darf still enden: ein Bild geht denselben Weg
+ * wie ein Foto, ein PDF wird gelesen und dauerhaft abgelegt, alles andere
+ * bekommt eine ehrliche Absage.
+ */
+async function handleDocument(
+  userId: string,
+  chatId: number,
+  doc: { file_id: string; file_name?: string; mime_type?: string; file_size?: number },
+  caption: string,
+) {
+  const art = dokumentArt(doc.mime_type);
+  const name = doc.file_name ?? "Dokument";
+
+  // Ein Foto, das jemand ohne Kompression schickt, ist immer noch ein Foto.
+  if (art === "bild") {
+    await handlePhoto(userId, chatId, doc.file_id, caption, bildTypFuer(doc.mime_type));
+    return;
+  }
+  if (art !== "pdf") {
+    await sendMessage(
+      chatId,
+      `${name} kann ich nicht lesen — ich verstehe PDFs und Fotos. Text schreibst du mir am besten direkt hier rein.`,
+    );
+    return;
+  }
+  if ((doc.file_size ?? 0) > MAX_DOKUMENT_BYTES) {
+    await sendMessage(chatId, `${name} ist zu gross (max. 10 MB). Schick mir die relevanten Seiten einzeln oder als Text.`);
+    return;
+  }
+
+  try {
+    await mitTippanzeige(chatId, async () => {
+      const { data } = await downloadTelegramFile(doc.file_id, "application/pdf");
+      const ergebnis = await extractTrainingHistoryFromPdf(data, userId);
+      if (!ergebnis.ok) {
+        await sendMessage(chatId, `${name} konnte ich nicht lesen: ${ergebnis.error}`);
+        return;
+      }
+      await addMemoryEntry(userId, `${name}:
+${ergebnis.summary}`, `pdf:${name}`);
+      // Die Bestaetigung geht ZUERST und als eigene Nachricht — sie haengt
+      // damit an nichts, was beim folgenden Coach-Aufruf noch schiefgehen
+      // kann. Genau daran ist es im Web gescheitert (siehe route.ts).
+      await sendMessage(chatId, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`);
+      const reply = await askCoach(
+        userId,
+        caption.trim() || `(Ich habe dir "${name}" geschickt — es steht jetzt in deinem Gedaechtnis.)`,
+      );
+      await sendMessage(chatId, reply);
+    });
+  } catch (err) {
+    console.error(`Telegram-Dokument: Verarbeitung fehlgeschlagen fuer User ${userId}:`, err);
+    await sendMessage(chatId, `${name} konnte ich gerade nicht verarbeiten — versuch es nochmal.`);
   }
 }
 
@@ -212,7 +306,7 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     }
   }
   if (!userId) {
-    if (text || (msg.photo && msg.photo.length > 0)) {
+    if (text || (msg.photo && msg.photo.length > 0) || msg.document) {
       await sendMessage(
         chatId,
         "Dieser Chat ist noch nicht mit einem Konto verknüpft. Öffne dein Dashboard → Verbindungen → Telegram, um einen Code zu bekommen, und schick mir dann /link DEINCODE.",
@@ -232,6 +326,11 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     // Telegram liefert dasselbe Foto in mehreren Auflösungen, kleinste
     // zuerst — die letzte (grösste) verwenden.
     await handlePhoto(userId, chatId, msg.photo[msg.photo.length - 1].file_id, msg.caption ?? "");
+    return;
+  }
+
+  if (msg.document) {
+    await handleDocument(userId, chatId, msg.document, msg.caption ?? "");
     return;
   }
 

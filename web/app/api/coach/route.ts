@@ -109,12 +109,28 @@ async function beantworteAnfrage(req: Request) {
   // ehrlich als Fehler mitgeteilt statt stillschweigend zu verschwinden.
   const pdfAttachments = attachments.filter((a) => a.mediaType === "application/pdf");
   const pdfErrors: string[] = [];
+  // Was der Athlet ueber seine Datei erfaehrt — UNABHAENGIG davon, ob das
+  // Modell danach noch antwortet.
+  //
+  // WARUM DAS NOETIG IST: am 17.08. lief die Auswertung nachweislich durch
+  // (Gedaechtnis-Eintrag 18:22:44, 7'007 Zeichen), aber der Chat-Aufruf danach
+  // lief in die Frist und die Function in den harten Abbruch. Der Athlet sah
+  // NICHTS — weder Text noch Fehler — und tippte den Plan sieben Minuten
+  // spaeter von Hand ab, in der Annahme, die Datei sei nicht angekommen.
+  // Solange die einzige Rueckmeldung die Modellantwort ist, sieht ein
+  // erfolgreicher Import genauso aus wie gar nichts.
+  const dateiMeldungen: string[] = [];
   for (const pdf of pdfAttachments) {
-    const result = await extractTrainingHistoryFromPdf(pdf.dataBase64);
+    // userId MIT: ohne ihn schrieb dieser Aufruf keine Kostenzeile — in
+    // api_usage stand null mal `pdf-auswertung`, obwohl es ein Sonnet-Aufruf
+    // ueber ein ganzes Dokument mit 16'000 max_tokens ist.
+    const result = await extractTrainingHistoryFromPdf(pdf.dataBase64, user.sub);
     if (result.ok) {
       await addMemoryEntry(user.sub, `${pdf.name}:\n${result.summary}`, `pdf:${pdf.name}`);
+      dateiMeldungen.push(`📄 **${pdf.name}** gelesen — ${result.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`);
     } else {
       pdfErrors.push(`${pdf.name}: ${result.error}`);
+      dateiMeldungen.push(`⚠️ **${pdf.name}** konnte ich nicht lesen: ${result.error}`);
     }
   }
   // FRÜHER wurde hier nach jedem erfolgreichen PDF-Upload automatisch
@@ -147,8 +163,11 @@ async function beantworteAnfrage(req: Request) {
 
   if (lastUserMessage) {
     const attachNote = attachments.length > 0 ? `\n\n📎 ${attachments.map((a) => a.name).join(", ")}` : "";
-    const errorNote = pdfErrors.length > 0 ? `\n\n⚠️ ${pdfErrors.join(" | ")}` : "";
-    await addCoachMessage(user.sub, "user", lastUserMessage.content + attachNote + errorNote);
+    // KEIN Fehlertext mehr in der Nachricht DES ATHLETEN: der steht jetzt in
+    // der Antwort des Coachs (dateiMeldungen), wo er hingehoert. Doppelt war
+    // er nicht nur redundant, sondern verwirrend — es sah aus, als haette der
+    // Athlet die Fehlermeldung selbst geschrieben.
+    await addCoachMessage(user.sub, "user", lastUserMessage.content + attachNote);
   }
 
   // ── VERLAUF AUS DER DATENBANK, nicht aus dem Browser ─────────────────────
@@ -371,7 +390,11 @@ ${ernaehrungOut.text}</jetzt>` },
   // Verkettung. Ueber COACH_TOOL_RUNDEN wieder anhebbar.
   const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1") + (imKennenlernen ? 1 : 0);
   const encoder = new TextEncoder();
+  /** Nur was das MODELL geliefert hat — siehe die Pruefungen weiter unten. */
   let fullReply = "";
+  /** Datei-Rueckmeldungen: gehen an den Athleten und in den Verlauf, zaehlen
+   *  aber nicht als Antwort des Modells. */
+  const vorspann = dateiMeldungen.map((m) => m + "\n\n").join("");
   // Text einer einzelnen Runde, ZWISCHENGEPUFFERT statt sofort gestreamt.
   //
   // Ruft das Modell ein Werkzeug auf, ist der Text davor vorlaeufig — ein
@@ -408,6 +431,19 @@ ${ernaehrungOut.text}</jetzt>` },
   const readable = new ReadableStream({
     async start(controller) {
       try {
+        // ZUERST die Datei-Rueckmeldung — sie haengt an nichts, was danach
+        // noch schiefgehen kann.
+        //
+        // BEWUSST NICHT IN fullReply: dort steht ausschliesslich, was das
+        // MODELL geliefert hat, und mehrere Verzweigungen weiter unten pruefen
+        // genau darauf ("haben wir ueberhaupt eine Antwort?", !fullReply.trim()).
+        // Eine Datei-Meldung dort wuerde eine Antwort vortaeuschen und sowohl
+        // den Rueckfall als auch den Abschluss-Aufruf ueberspringen — im Test
+        // genau so passiert. Gespeichert wird der Vorspann trotzdem (siehe
+        // gespeicherteAntwort weiter unten), damit er einen Reload ueberlebt.
+        for (const m of dateiMeldungen) {
+          controller.enqueue(encoder.encode(m + "\n\n"));
+        }
         let currentMessages = chatMessages;
         let toolLoopFailed = false;
         // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt
@@ -634,7 +670,7 @@ ${ernaehrungOut.text}</jetzt>` },
             "Da ist bei mir gerade etwas schiefgelaufen — ich konnte deine Nachricht nicht zu Ende verarbeiten. Sie ist angekommen: schick sie mir bitte nochmal.";
           controller.enqueue(encoder.encode(fullReply));
         }
-        await addCoachMessage(user.sub, "assistant", fullReply);
+        await addCoachMessage(user.sub, "assistant", vorspann + fullReply);
         turnLog.replyChars = fullReply.length;
         await recordCoachTurn(user.sub, turnLog);
         spurAbschluss();
@@ -651,7 +687,7 @@ ${ernaehrungOut.text}</jetzt>` },
         turnLog.error = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
         turnLog.replyChars = fullReply.length;
         try {
-          await addCoachMessage(user.sub, "assistant", fullReply.trim() || text.trim());
+          await addCoachMessage(user.sub, "assistant", (vorspann + (fullReply.trim() || text.trim())).trim());
         } catch (saveErr) {
           console.error("Coach-Antwort konnte nach Fehler nicht gespeichert werden:", saveErr);
         }
