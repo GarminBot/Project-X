@@ -322,7 +322,7 @@ async function beantworteAnfrage(req: Request) {
   // Der Athletenkontext wird VOR dem fluechtigen Teil gebaut, weil er den
   // Ernaehrungs-Block dorthin durchreicht (siehe ernaehrungFluechtig).
   const ernaehrungOut = { text: "" };
-  const athletenKontext = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
+  const athletenKontext = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
@@ -382,26 +382,27 @@ ${ernaehrungOut.text}</jetzt>` },
   // zusätzlichen Durchgang.
   // Kennenlernphase: solange der Coach den Athleten nicht kennt, fuehrt er
   // das Onboarding im Chat (Fragenkatalog, traegt Antworten per Werkzeug ein).
-  // KURZFASSEN_SUFFIX ab 60 % Budget: DAS ist der Teil, der spart. Eine
+  // KURZFASSEN_SUFFIX ab 85 % Budget: DAS ist der Teil, der spart. Eine
   // niedrigere Obergrenze allein schneidet nur ab — bezahlt werden die
   // erzeugten Tokens, nicht die Grenze.
   const systemSuffix =
     (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX) + (routing.kurz ? KURZFASSEN_SUFFIX : "");
-  // HOECHSTENS EINE WERKZEUG-RUNDE — zusammen mit dem Abschluss-Aufruf sind
-  // das genau ZWEI abgerechnete Inferenzen pro Nachricht.
+  // WARUM DREI. Bis zum 18.08. stand hier 1, und das war eine Kostenmassnahme:
+  // jede Runde schickt den vollen Kontext erneut. Die Rechnung dahinter galt
+  // fuer Haiku (0.0317 $ je Nachricht). Auf DeepSeek Flash kostet dieselbe
+  // Nachricht 0.0022 $ — drei Runden sind dort billiger als frueher eine.
   //
-  // Vorher standen hier 5 Runden. Zusammen mit dem Abschluss konnte eine
-  // einzige Nachricht damit sechs Aufrufe erzeugen, jeder mit dem vollen
-  // Kontext — und weil Werkzeug-Ergebnisse den Verlauf verlaengern, wurde
-  // jeder Aufruf teurer als der davor.
+  // Und eine Runde bedeutet woertlich: der Coach darf EINEN Werkzeugschritt
+  // pro Nachricht machen. Jede Kette, deren zweiter Schritt vom Ergebnis des
+  // ersten abhaengt (erst `manage_memory` 'list', dann gezielt loeschen; erst
+  // `get_live_garmin_data`, dann den Plan danach anpassen; erst
+  // `push_workout_to_watch` mit Vorschau, dann bestaetigen), war strukturell
+  // unmoeglich — der Athlet musste sie selbst in zwei Nachrichten zerlegen.
+  // Genau das faellt von aussen als "der Bot kann nichts" auf.
   //
-  // WAS DAS KOSTET, ehrlich: eine Kette, bei der die Eingabe des zweiten
-  // Werkzeugs vom Ergebnis des ersten abhaengt (erst `manage_memory` mit
-  // 'list', dann gezielt loeschen), passt nicht mehr in eine Nachricht. Der
-  // Coach kann sie aber in zwei Zuegen erledigen, und alle SCHREIBENDEN
-  // Werkzeuge — die Mehrheit der tatsaechlichen Nutzung — brauchen keine
-  // Verkettung. Ueber COACH_TOOL_RUNDEN wieder anhebbar.
-  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1") + (imKennenlernen ? 1 : 0);
+  // Die Grenze bleibt, weil sie eine Endlosschleife verhindern soll, nicht
+  // weil sie sparen soll. Ueber COACH_TOOL_RUNDEN anpassbar.
+  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "3") + (imKennenlernen ? 1 : 0);
   const encoder = new TextEncoder();
   /** Nur was das MODELL geliefert hat — siehe die Pruefungen weiter unten. */
   let fullReply = "";

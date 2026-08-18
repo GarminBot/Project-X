@@ -195,7 +195,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // nichts erfasst", während dieselbe Anfrage weiter unten die Mahlzeiten-
   // Summe im Nutzertext mitschickte — ausgerechnet der Aufruf, der über
   // Ernährung urteilt, bekam zwei widersprüchliche Angaben.
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday: meals });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday: meals });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

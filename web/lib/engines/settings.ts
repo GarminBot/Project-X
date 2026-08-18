@@ -31,10 +31,10 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   schlafAlarmH: 4,
   wakeGeduldStunden: 3,
   wakeStabilMinuten: 12,
-  memoryBasisAnzahl: 6,
+  memoryBasisAnzahl: 10,
   memoryTrefferAnzahl: 6,
-  memoryMaxZeichen: 180,
-  memoryBudgetZeichen: 450,
+  memoryMaxZeichen: 400,
+  memoryBudgetZeichen: 2000,
   ernaehrungKalorienAnteil: 0.75,
   ernaehrungKohlenhydratAnteil: 0.7,
   // 0 = nach JEDER Einheit eine Rueckmeldung, 1 = nur bei Auffaelligkeit.
@@ -66,9 +66,17 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   wakeFensterStunden: 4,
   wakeMorgenEndeStunde: 12,
   wakeLetzteChanceMinuten: 60,
-  // 1 = Werkzeuge erst bei Bedarf laden (spart ~4'000 Tokens pro Nachricht),
-  // 0 = alle Definitionen immer mitschicken.
-  werkzeugeNachladen: 1,
+  // 1 = Werkzeuge erst bei Bedarf laden, 0 = alle Definitionen mitschicken.
+  //
+  // UMGESTELLT am 18.08.2026 von 1 auf 0. Nachladen spart gemessen rund 4'000
+  // Tokens pro Nachricht — auf DeepSeek Flash sind das 0.0003 $. Dagegen steht
+  // ein struktureller Nachteil: ein Werkzeug, das die Suche nicht findet,
+  // existiert fuer das Modell nicht, und ob es sucht, ist nicht garantiert.
+  // Fuer einen Drittelrappen ist das der falsche Handel.
+  //
+  // Betrifft ohnehin nur Anthropic-Modelle: bei OpenRouter ist Nachladen hart
+  // aus, weil das Such-Werkzeug ein SERVER-Werkzeug von Anthropic ist.
+  werkzeugeNachladen: 0,
 };
 
 /** Kurzbeschreibung je Stellschraube — wird auf /admin angezeigt. */
@@ -116,12 +124,12 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     hilfe: "So lange muss der Wert unverändert bleiben. Verhindert Nachrichten über einen Zwischenstand.",
     einheit: "Min",
   },
-  memoryBasisAnzahl: { label: "Erinnerungen je Nachricht", hilfe: "Grundmenge ohne konkrete Frage.", einheit: "Einträge" },
+  memoryBasisAnzahl: { label: "Erinnerungen je Nachricht", hilfe: "Grundmenge ohne konkrete Frage. Gilt nur fuer teure Modelle — ein guenstiges bekommt das ganze Gedaechtnis (siehe kontextVollFuer in lib/llm/modelle.ts).", einheit: "Einträge" },
   memoryTrefferAnzahl: { label: "Zusätzlich bei Stichworttreffer", hilfe: "Wenn die Frage konkrete Begriffe enthält.", einheit: "Einträge" },
-  memoryMaxZeichen: { label: "Länge je Erinnerung", hilfe: "Längere Einträge werden gekürzt.", einheit: "Zeichen" },
+  memoryMaxZeichen: { label: "Länge je Erinnerung", hilfe: "Längere Einträge werden gekürzt. Gilt nur fuer teure Modelle — ein guenstiges bekommt das ganze Gedaechtnis (siehe kontextVollFuer in lib/llm/modelle.ts).", einheit: "Zeichen" },
   memoryBudgetZeichen: {
     label: "Gedächtnis-Block insgesamt",
-    hilfe: "Harte Obergrenze für alle Erinnerungen zusammen — deckelt die Kontextgrösse unabhängig von der Anzahl Einträge.",
+    hilfe: "Harte Obergrenze für alle Erinnerungen zusammen. Gilt nur fuer teure Modelle — ein guenstiges bekommt das ganze Gedaechtnis (siehe kontextVollFuer in lib/llm/modelle.ts).",
     einheit: "Zeichen",
   },
   ernaehrungKalorienAnteil: {

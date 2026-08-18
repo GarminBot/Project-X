@@ -15,7 +15,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_CHAT_MODEL, COACH_MAX_TOKENS } from "./coach";
 import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
-import { anbieterVon, modellErlaubt, modellLabel, HAIKU, SONNET } from "./llm/modelle";
+import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, HAIKU, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
 // Die IDs selbst stehen in lib/llm/modelle.ts — hier nur weitergereicht, damit
@@ -160,12 +160,21 @@ export type Routing = {
    */
   thinking: Anthropic.MessageCreateParams["thinking"];
   /**
-   * Budget-Drosselung aktiv (ab 60 %) — der Aufrufer haengt dann
+   * Budget-Drosselung aktiv (ab 85 %) — der Aufrufer haengt dann
    * KURZFASSEN_SUFFIX an den System-Prompt. Ohne diese Anweisung spart die
    * Stufe nichts: eine niedrigere Obergrenze schneidet nur ab, sie macht die
    * Antwort nicht kuerzer.
    */
   kurz: boolean;
+  /**
+   * Bekommt der Athletenkontext seine volle Tiefe (alle Trainings, alle
+   * Gesundheitstage, ganzes Gedaechtnis) oder die gekuerzte Fassung?
+   *
+   * Haengt am PREIS des gewaehlten Modells, nicht an der Aufgabe — siehe
+   * kontextVollFuer() in lib/llm/modelle.ts. lib/coach.ts liest das als
+   * `tiefe`.
+   */
+  kontextVoll: boolean;
   /** Werkzeug-Definitionen nachladen (`defer_loading`)? Siehe Kommentar oben. */
   werkzeugeNachladen: boolean;
   /**
@@ -351,6 +360,7 @@ export function route(
       // Session 31 die eigene 38-Sekunden-Frist gerissen.
       thinking: w.model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
       kurz: false,
+      kontextVoll: kontextVollFuer(w.model),
       werkzeugeNachladen: false,
       // Nur Anthropic hat eine Batch API. Ein fremdes Modell muss synchron
       // laufen — sonst wanderte es in einen Batch-Pfad, den es nicht gibt.
@@ -370,6 +380,7 @@ export function route(
       maxTokens: gedrosselt ? 1500 : COACH_MAX_TOKENS,
       thinking: denkenFuer(w.model, HAIKU_THINKING_TOKENS),
       kurz: false,
+      kontextVoll: kontextVollFuer(w.model),
       werkzeugeNachladen: false,
       batch: false,
       grund: "Bild im Chat: Sonnet (Bildverstehen)" + w.hinweis,
@@ -387,6 +398,7 @@ export function route(
       maxTokens: gedrosselt ? 1200 : 4000,
       thinking: denkenFuer(w.model, THINKING_MINIMUM),
       kurz: false,
+      kontextVoll: kontextVollFuer(w.model),
       werkzeugeNachladen: false,
       batch: false,
       grund: `Kurze proaktive Nachricht: ${modellKurz(w.model)}` + w.hinweis,
@@ -404,6 +416,7 @@ export function route(
       maxTokens: gedrosselt ? 1200 : 4000,
       thinking: denkenFuer(w.model, THINKING_MINIMUM),
       kurz: false,
+      kontextVoll: kontextVollFuer(w.model),
       werkzeugeNachladen: false,
       batch: false,
       grund: (sonnetErlaubt ? "Proaktiv: Sonnet" : "Proaktiv: Budget ueber 80 % — Haiku") + w.hinweis,
@@ -425,6 +438,7 @@ export function route(
       // nur das knappe max_tokens auffressen. Gilt fuer beide Anbieter.
       thinking: { type: "disabled" },
       kurz: false,
+      kontextVoll: kontextVollFuer(w.model),
       werkzeugeNachladen: false,
       batch: false,
       grund: `Interne Umformung: ${modellKurz(w.model)} ohne Denken` + w.hinweis,
@@ -484,15 +498,16 @@ export function route(
     // ausfuehrt — die uebrigen Definitionen blieben als `defer_loading`
     // markiert liegen und waeren fuer das Modell unerreichbar. Genau die
     // stille Sorte Ausfall, gegen die dieser ganze Umbau gebaut ist.
+    kontextVoll: kontextVollFuer(model),
     werkzeugeNachladen: istFremdesModell(model) ? false : istHaiku ? (opts.werkzeugeNachladen ?? true) : true,
     batch: false,
-    grund: (gedrosselt ? `Chat: ${modellKurz(model)}, gedrosselt (Budget ueber 60 %)` : `Chat: ${modellKurz(model)}`) + wChat.hinweis,
+    grund: (gedrosselt ? `Chat: ${modellKurz(model)}, gedrosselt (Budget ueber 85 %)` : `Chat: ${modellKurz(model)}`) + wChat.hinweis,
     // DIE ZENTRALE REGEL DIESES UMBAUS: task_type "chat" benutzt das
     // konfigurierte Chat-Modell. Punkt. Kein Aufstieg auf ein staerkeres
     // Modell wegen Nachrichtenlaenge, Stichwoertern, Werkzeug-Bedarf oder
     // einer Komplexitaets-Schaetzung — solche Heuristiken gibt es hier nicht
     // und sollen auch nicht zurueckkommen.
-    entscheidung: entscheidungAus(aufgabe, wChat, gedrosselt ? "Chat, Budget ueber 60 %" : "Chat"),
+    entscheidung: entscheidungAus(aufgabe, wChat, gedrosselt ? "Chat, Budget ueber 85 %" : "Chat"),
   };
 }
 

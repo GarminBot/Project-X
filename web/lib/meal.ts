@@ -162,7 +162,7 @@ export async function analyzeMealPhoto(
       {
         art: "text",
         text:
-          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, mealsToday })}\n</athlete_context>`,
+          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday })}\n</athlete_context>`,
       },
     ],
   });

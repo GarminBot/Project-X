@@ -8,7 +8,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   KORREKTUR_SCHWELLE_H,
-  brauchtKorrektur,
   istBestaetigt,
   schlafGuete,
   schlafNorm,

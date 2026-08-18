@@ -394,7 +394,7 @@ export async function sendMorningBriefing(
     // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
     // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
     const frage = (zusatz: string) =>
-      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, kalender })}\n</athlete_context>\n\n` +
+      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, kalender })}\n</athlete_context>\n\n` +
       // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
       // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
       // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte

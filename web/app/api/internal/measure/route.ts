@@ -14,6 +14,7 @@ import { requireAdmin } from "@/lib/auth";
 import { buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, jetztBlock } from "@/lib/coach";
 import { COACH_TOOLS, coachTools } from "@/lib/coachTools";
 import { ladeEngineSettings } from "@/lib/engines/settings";
+import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
 import {
   getActivities,
@@ -50,6 +51,12 @@ export async function GET(req: Request) {
   const ext = await getExtendedPlan(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
   const cfg = await ladeEngineSettings();
+  // Die Tiefe haengt am Modell dieses Athleten — sonst misst die Route eine
+  // Kontextgroesse, die so nie an ein Modell geht.
+  const routing = await routeFuerAthlet(userId, "chat", undefined, {
+    fremdErlaubt: true,
+    werkzeugeNachladen: cfg.werkzeugeNachladen !== 0,
+  });
 
   const kontext = buildAthleteContext({
     profile,
@@ -57,7 +64,7 @@ export async function GET(req: Request) {
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
     planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
-    compact: true, mealsToday, frage, ohneJetzt: true, engineSettings: cfg,
+    compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage, ohneJetzt: true, engineSettings: cfg,
   });
 
   // Der fluechtige Teil, der an die NEUESTE Nachricht gehaengt wird — also
@@ -106,6 +113,8 @@ export async function GET(req: Request) {
 
   return Response.json({
     gemessenFuer: userId,
+    modell: routing.model,
+    tiefe: routing.kontextVoll ? "voll" : "knapp",
     gedaechtnisEintraege: memory.length,
     aktivitaeten: activities.length,
     zeichen: {

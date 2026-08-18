@@ -516,9 +516,51 @@ function renderLevelVorschlag(activities: Activity[], profile: { level?: string 
   }`;
 }
 
-function compactActivities(activities: Activity[], settings?: PerformanceSettings | null): string {
+/**
+ * Wie viel Datenmaterial in den Kontext geht.
+ *
+ * "knapp"  — 3 Trainings, 3 Gesundheitstage, knapp bemessenes Gedaechtnis.
+ *            Die Sparfassung fuer teure Modelle (Bildanalyse auf Sonnet,
+ *            Rueckfall auf Haiku).
+ * "voll"   — vier Wochen Training Zeile fuer Zeile, drei Wochen Gesundheit,
+ *            grosszuegiges Gedaechtnis. Fuer guenstige Modelle mit grossem
+ *            Fenster; die Regel steht in kontextVollFuer(), lib/llm/modelle.ts.
+ */
+export type Kontexttiefe = "knapp" | "voll";
+
+// Gedaechtnis bei voller Tiefe. Kein "alles ohne Grenze": die Auswahl in
+// lib/engines/memory.ts sortiert weiterhin nach Relevanz und wirft Ueberholtes
+// raus (lib/engines/episodisch.ts) — nur die Grenzen sind so weit gesetzt,
+// dass ein normales Athleten-Gedaechtnis vollstaendig hineinpasst. Gemessen an
+// den vier echten Konten: 4 bis 10 Eintraege, zusammen unter 4'000 Zeichen.
+const MEMORY_VOLL_BASIS = 25;
+const MEMORY_VOLL_TREFFER = 10;
+const MEMORY_VOLL_MAX_ZEICHEN = 900;
+const MEMORY_VOLL_BUDGET = 6_000;
+
+/** Wie viele TAGE Trainingshistorie bei voller Tiefe Zeile fuer Zeile gehen. */
+const VOLL_AKTIVITAETEN_TAGE = 28;
+/** Wie viele Wochensummen bei voller Tiefe. */
+const VOLL_WOCHEN = 12;
+/** Wie viele Gesundheitstage bei voller Tiefe. */
+const VOLL_GESUNDHEIT_TAGE = 21;
+
+function compactActivities(
+  activities: Activity[],
+  tiefe: Kontexttiefe = "knapp",
+  settings?: PerformanceSettings | null,
+): string {
   if (activities.length === 0) return "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
-  const recent = activities.slice(0, 3);
+  // Bei voller Tiefe nicht "die letzten N", sondern "die letzten N TAGE": eine
+  // feste Anzahl waere bei einem Vielsportler ein halber Tag und bei einem
+  // Gelegenheitslaeufer ein halbes Jahr.
+  const grenzeMs = new Date(todayIsoZurich() + "T00:00:00Z").getTime() - VOLL_AKTIVITAETEN_TAGE * 86_400_000;
+  const imFenster = activities.filter((a) => new Date(a.date + "T00:00:00Z").getTime() >= grenzeMs);
+  // Faellt das Fenster leer aus (Verletzungspause, Wiedereinstieg), zeigen wir
+  // trotzdem die letzten Einheiten. Sonst stuende bei voller Tiefe GAR NICHTS
+  // da, waehrend die knappe Fassung drei Zeilen liefert — die Sparfassung
+  // waere dann besser als die volle.
+  const recent = tiefe === "voll" && imFenster.length > 0 ? imFenster : activities.slice(0, 3);
   const detail = recent.map((a) => aktivitaetsZeile(a)).join("\n");
 
   // Wochensummen der letzten 3 Wochen aus ALLEN geladenen Aktivitäten —
@@ -531,7 +573,7 @@ function compactActivities(activities: Activity[], settings?: PerformanceSetting
   for (const a of activities) {
     const ageDays = Math.floor((heuteMs - new Date(a.date + "T00:00:00Z").getTime()) / 86_400_000);
     const w = Math.floor(ageDays / 7);
-    if (w < 0 || w > 2) continue;
+    if (w < 0 || w > (tiefe === "voll" ? VOLL_WOCHEN - 1 : 2)) continue;
     const cur = weeks.get(w) ?? { km: 0, min: 0, n: 0 };
     cur.km += a.distanceKm ?? 0;
     cur.min += a.durationMin ?? 0;
@@ -763,9 +805,9 @@ function messwerte(h: HealthMetric): string {
   ].join(", ");
 }
 
-function compactHealth(healthDays: HealthMetric[]): string {
+function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp"): string {
   if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
-  const recent = healthDays.slice(0, 3);
+  const recent = healthDays.slice(0, tiefe === "voll" ? VOLL_GESUNDHEIT_TAGE : 3);
   const detail = recent.map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h)).join("\n");
   // Jede Kennzahl mit IHRER eigenen Tageszahl statt pauschal healthDays.length.
   // Sonst stand hier "Schnitt über 60 Tage: HRV 110.0", wenn 59 dieser Tage
@@ -1135,6 +1177,23 @@ export function buildAthleteContext(params: {
   // Standard ist bewusst AUS, damit seltene, auf Vollständigkeit angewiesene
   // Aufrufer (Plan-Erstellung) ungewollt nichts verlieren.
   compact?: boolean;
+  /**
+   * Wie tief die DATEN gerendert werden — unabhaengig von `compact`.
+   *
+   * `compact` beantwortet "ist das der Chat oder die Plan-Erstellung?" und
+   * steuert, WELCHE Bloecke ueberhaupt erscheinen (Trainingsrealitaet und
+   * Checkliste gehoeren nur in die Planung, der Vier-Wochen-Ausblick auch).
+   * `tiefe` beantwortet die davon unabhaengige Frage "wie viele Zeilen
+   * vertraegt dieses Modell?" — und die haengt am Preis, nicht am Zweck.
+   *
+   * Ohne diese Trennung gaebe es nur den Schalter `compact`, und ihn fuer den
+   * Chat umzulegen wuerde dem Chat die Planungs-Bloecke mitgeben, die dort
+   * nichts zu suchen haben.
+   *
+   * Vorgabe "knapp": ein Aufrufer, der nichts sagt, bekommt unveraendert das
+   * bisherige Verhalten.
+   */
+  tiefe?: Kontexttiefe;
   // Heute erfasste Mahlzeiten — damit der Coach weiss, was schon im Speicher
   // steht (und mit log_meal gezielt korrigieren/ergänzen kann), statt bei
   // "was habe ich heute gegessen" raten zu müssen.
@@ -1196,6 +1255,7 @@ export function buildAthleteContext(params: {
     adherence,
     weather,
     compact,
+    tiefe = "knapp",
     mealsToday,
     frage,
     garmin,
@@ -1210,13 +1270,32 @@ export function buildAthleteContext(params: {
   // immer dabei, der Rest nach Stichwort und Aktualität. Gemessen bringt das
   // bei einem echten Konto den Gedächtnis-Block von ~12'000 Tokens (alles)
   // bzw. ~1'400 (verdichtet, aber themenblind) auf wenige hundert.
+  // Bei voller Tiefe gelten NICHT die Engine-Einstellungen, sondern die
+  // grosszuegigen Werte unten. Die Einstellungen auf /admin sind die
+  // Sparfassung fuer teure Modelle — sie standen zuletzt bei 600 Zeichen
+  // Gesamtbudget und 200 Zeichen je Eintrag, und damit wurde ein Eintrag wie
+  // "Knie-OP 2019, seither Probleme bei Belastung ueber 60 Min" mitten im Satz
+  // abgeschnitten. Auf einem Modell fuer 0.08 $/Mio. kostet das ganze
+  // Gedaechtnis eines Athleten Bruchteile eines Rappens.
+  const memoryVollOpts = {
+    basisAnzahl: MEMORY_VOLL_BASIS,
+    trefferAnzahl: MEMORY_VOLL_TREFFER,
+    maxZeichen: MEMORY_VOLL_MAX_ZEICHEN,
+    budgetZeichen: MEMORY_VOLL_BUDGET,
+  };
   const memorySelection = compact
-    ? selectRelevantMemory(memory, ohneJetzt ? "" : (frage ?? ""), {
-        basisAnzahl: engineSettings?.memoryBasisAnzahl,
-        trefferAnzahl: engineSettings?.memoryTrefferAnzahl,
-        maxZeichen: engineSettings?.memoryMaxZeichen,
-        budgetZeichen: engineSettings?.memoryBudgetZeichen,
-      })
+    ? selectRelevantMemory(
+        memory,
+        ohneJetzt ? "" : (frage ?? ""),
+        tiefe === "voll"
+          ? memoryVollOpts
+          : {
+              basisAnzahl: engineSettings?.memoryBasisAnzahl,
+              trefferAnzahl: engineSettings?.memoryTrefferAnzahl,
+              maxZeichen: engineSettings?.memoryMaxZeichen,
+              budgetZeichen: engineSettings?.memoryBudgetZeichen,
+            },
+      )
     : null;
 
   // ── EINE Einheit pro Training, nicht eine pro Quelle ─────────────────────
@@ -1290,7 +1369,7 @@ export function buildAthleteContext(params: {
     : alleMahlzeiten;
 
   const acts = compact
-    ? compactActivities(einheiten)
+    ? compactActivities(einheiten, tiefe)
     : einheiten.length > 0
       ? einheiten.map((a) => aktivitaetsZeile(a, true)).join("\n")
       : "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
@@ -1300,7 +1379,7 @@ export function buildAthleteContext(params: {
   // Baseline braucht - die soll aber nicht Zeile fuer Zeile im Prompt landen.
   const HEALTH_RENDER_DAYS = 21;
   const health = compact
-    ? compactHealth(healthDays)
+    ? compactHealth(healthDays, tiefe)
     : healthDays.length > 0
       ? healthDays
           .slice(0, HEALTH_RENDER_DAYS)

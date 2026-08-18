@@ -245,7 +245,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
       //
       // Jetzt haengt sie im fluechtigen Teil ganz unten: sie kostet dort ihre
       // paar hundert Tokens frisch, entwertet aber nichts mehr.
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut })}\n</athlete_context>`,
+      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut })}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -290,28 +290,29 @@ ${ernaehrungOut.text}</jetzt>` },
   // lib/planTool.ts. Begrenzt auf wenige Runden gegen Endlos-Loops.
   // 5 statt 3 — siehe Begründung in app/api/coach/route.ts (mehrere Werkzeuge
   // pro Nachricht sind mit elf verfügbaren Werkzeugen der Normalfall).
-  // HOECHSTENS EINE WERKZEUG-RUNDE — zusammen mit dem Abschluss-Aufruf sind
-  // das genau ZWEI abgerechnete Inferenzen pro Nachricht.
+  // WARUM DREI. Bis zum 18.08. stand hier 1, und das war eine Kostenmassnahme:
+  // jede Runde schickt den vollen Kontext erneut. Die Rechnung dahinter galt
+  // fuer Haiku (0.0317 $ je Nachricht). Auf DeepSeek Flash kostet dieselbe
+  // Nachricht 0.0022 $ — drei Runden sind dort billiger als frueher eine.
   //
-  // Vorher standen hier 5 Runden. Zusammen mit dem Abschluss konnte eine
-  // einzige Nachricht damit sechs Aufrufe erzeugen, jeder mit dem vollen
-  // Kontext — und weil Werkzeug-Ergebnisse den Verlauf verlaengern, wurde
-  // jeder Aufruf teurer als der davor.
+  // Und eine Runde bedeutet woertlich: der Coach darf EINEN Werkzeugschritt
+  // pro Nachricht machen. Jede Kette, deren zweiter Schritt vom Ergebnis des
+  // ersten abhaengt (erst `manage_memory` 'list', dann gezielt loeschen; erst
+  // `get_live_garmin_data`, dann den Plan danach anpassen; erst
+  // `push_workout_to_watch` mit Vorschau, dann bestaetigen), war strukturell
+  // unmoeglich — der Athlet musste sie selbst in zwei Nachrichten zerlegen.
+  // Genau das faellt von aussen als "der Bot kann nichts" auf.
   //
-  // WAS DAS KOSTET, ehrlich: eine Kette, bei der die Eingabe des zweiten
-  // Werkzeugs vom Ergebnis des ersten abhaengt (erst `manage_memory` mit
-  // 'list', dann gezielt loeschen), passt nicht mehr in eine Nachricht. Der
-  // Coach kann sie aber in zwei Zuegen erledigen, und alle SCHREIBENDEN
-  // Werkzeuge — die Mehrheit der tatsaechlichen Nutzung — brauchen keine
-  // Verkettung. Ueber COACH_TOOL_RUNDEN wieder anhebbar.
-  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "1") + (profile.coachIntroCompleted ? 0 : 1);
+  // Die Grenze bleibt, weil sie eine Endlosschleife verhindern soll, nicht
+  // weil sie sparen soll. Ueber COACH_TOOL_RUNDEN anpassbar.
+  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "3") + (profile.coachIntroCompleted ? 0 : 1);
   const systemBlocks = coachSystemBlocks(
     "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen." +
       // Kennenlernphase: solange der Coach den Athleten nicht kennt, führt er
       // das Onboarding im Gespräch (Fragenkatalog, trägt Antworten per
       // Werkzeug ein) — auch über Telegram/WhatsApp.
       (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX) +
-      // Ab 60 % Budget: siehe KURZFASSEN_SUFFIX in lib/budget.ts. Ohne diese
+      // Ab 85 % Budget: siehe KURZFASSEN_SUFFIX in lib/budget.ts. Ohne diese
       // Anweisung spart die Stufe nichts, sie schneidet nur ab.
       (routing.kurz ? KURZFASSEN_SUFFIX : ""),
   );

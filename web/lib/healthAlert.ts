@@ -134,7 +134,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
           planCoverageUntil: ext.customCoverageUntil,
           currentPhase: ext.currentPhase,
           adherence,
-          compact: true,
+          compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp",
         })}\n</athlete_context>\n\n` +
         `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme
           .map((a) => `- ${a.titel}: ${a.detail}`)

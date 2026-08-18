@@ -23,6 +23,8 @@
 // entscheidet, was passieren DARF. Sie doppelt bewusst nicht.
 
 /** Wer den Aufruf ausfuehrt. Ergibt sich aus der ID, siehe `anbieterVon`. */
+import { preisFuer } from "../pricing";
+
 export type Anbieter = "anthropic" | "openrouter";
 
 // ── DIE MODELL-IDs, ALLE AN EINER STELLE ────────────────────────────────────
@@ -254,6 +256,50 @@ export function anbieterListeFuer(id: string): string[] {
  * `.create()`. Beide Chat-Pfade und die Plan-Erstellung streamen und sind
  * damit frei.
  */
+/**
+ * Bekommt dieses Modell den VOLLEN Athletenkontext oder die gekuerzte Fassung?
+ *
+ * ── WARUM DIESE FRAGE AM MODELL HAENGT UND NICHT AM PFAD ───────────────────
+ * Der Kompaktmodus (lib/coach.ts) war eine reine Kostenmassnahme aus der Zeit,
+ * als jeder Aufruf bei Anthropic lag: er zeigt dem Coach 3 statt 200 Trainings
+ * und 3 statt 60 Gesundheitstage. Auf die Frage "wie lief meine letzte Woche"
+ * hat er damit schlicht keine Datengrundlage — das ist ein grosser Teil dessen,
+ * was von aussen als "dumm" ankommt.
+ *
+ * Gemessen am 18.08. an den echten Abrechnungszeilen, pro Chat-Nachricht:
+ *   DeepSeek V4 Flash   0.08 $/Mio.   ->  ~0.0022 $
+ *   Haiku 4.5           1.00 $/Mio.   ->  ~0.0317 $   (Faktor 15)
+ * Der volle Kontext kostet rund 6'000 Tokens mehr. Auf Flash sind das
+ * 0.0005 $ — bei 20 Nachrichten am Tag 30 Rappen im Monat. Auf Sonnet, das
+ * die Bildanalyse fahren muss (Flash kann keine Bilder), waeren es 0.012 $ je
+ * Aufruf und damit ein spuerbarer Posten.
+ *
+ * Deshalb die Entscheidung am PREIS des tatsaechlich gewaehlten Modells statt
+ * an der Aufgabe: ein guenstiges Modell bekommt alles, ein teures die
+ * gekuerzte Fassung. Wer die Modellwahl auf /admin aendert, aendert damit
+ * automatisch auch die Kontexttiefe mit — es gibt keinen zweiten Schalter,
+ * den man vergessen kann.
+ *
+ * Die Schwelle liegt bewusst deutlich ueber Flash (0.08) und deutlich unter
+ * Haiku (1.00): jedes kuenftige Modell in dieser Preisklasse erbt die volle
+ * Tiefe, ohne dass hier jemand etwas eintragen muss.
+ */
+export const VOLLER_KONTEXT_MAX_PREIS = 0.35;
+
+export function kontextVollFuer(id: string): boolean {
+  const m = NACH_ID.get(id);
+  // Unbekanntes Modell: knapp. Lieber weniger Kontext als eine unbeabsichtigt
+  // teure Anfrage — dieselbe Richtung wie der Rueckfall auf den TEUERSTEN
+  // Preis in lib/pricing.ts, wenn ein Modell dort fehlt.
+  if (!m) return false;
+  const preis = preisFuer(id);
+  if (preis.ein > VOLLER_KONTEXT_MAX_PREIS) return false;
+  // Ein guenstiges Modell mit kleinem Fenster gibt es heute nicht, aber die
+  // Bedingung gehoert trotzdem hin: der volle Kontext plus 4 Tage Verlauf
+  // liegt bei rund 30'000 Tokens.
+  return m.maxOutput >= 32_000;
+}
+
 export const NICHT_STREAMING_MAX_TOKENS = 21_000;
 
 /**

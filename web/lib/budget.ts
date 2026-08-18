@@ -18,12 +18,21 @@ export const BUDGET_USD = Number(process.env.COACH_BUDGET_USD || "5");
 /** Tages-Soft-Limit: so viele Athleten-Nachrichten werden pro Tag verarbeitet. */
 export const TAGES_LIMIT_NACHRICHTEN = Number(process.env.COACH_TAGES_LIMIT || "20");
 
-export const STUFE_KURZ = 0.6;
+// ANGEHOBEN am 18.08.2026 von 0.6. Die Stufe kuerzt die Antworten (siehe
+// KURZFASSEN_SUFFIX) und ist damit eine bewusste Qualitaetseinbusse. Bei 0.6
+// setzte sie schon bei 3 $ von 5 $ ein — also mitten im Normalbetrieb, und
+// zwar dauerhaft bis zum Monatsende. Gemessen an den echten Zeilen vom
+// 18.08.: eine Chat-Nachricht auf DeepSeek Flash kostet 0.0022 $, auf Haiku
+// 0.0317 $ — ein Athlet auf Flash erreicht 3 $ praktisch nie, einer auf
+// Haiku schon, und genau der wuerde dann zusaetzlich gekuerzte Antworten
+// bekommen. 0.85 laesst den Normalbetrieb in Ruhe und behaelt die letzten
+// 15 % als Puffer vor der harten Grenze.
+export const STUFE_KURZ = 0.85;
 export const STUFE_KEIN_SONNET = 0.8;
 export const STUFE_VOLL = 1.0;
 
 /**
- * max_tokens fuer Haiku ab 60 % Budgetverbrauch.
+ * max_tokens fuer Haiku ab 85 % Budgetverbrauch.
  *
  * WAR 400 UND HAT DAMIT DAS GEGENTEIL BEWIRKT. An den echten Chat-Aufrufen der
  * letzten sieben Tage gemessen: Median 615 Output-Tokens, p90 1358, Maximum
@@ -77,7 +86,7 @@ export type BudgetLage = {
   monatUsd: number;
   tagUsd: number;
   chatHeute: number;
-  /** Antworten kuerzen (ab 60 %). */
+  /** Antworten kuerzen (ab 85 %). */
   kurzfassen: boolean;
   /** Sonnet gesperrt, alles laeuft auf Haiku (ab 80 %). */
   sonnetGesperrt: boolean;
