@@ -32,6 +32,8 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { planSystemRahmen } from "./phasePlan";
 import { getExtendedPlan } from "./plan";
 import { ergaenzeFixenTermin } from "./planEditTool";
+import { pruefePlan } from "./planSanity";
+import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
 import { bestimmeRollTage, GENAUE_TAGE } from "./planRollTage";
 import {
   getActivities,
@@ -43,7 +45,7 @@ import {
   getRaces,
   setPlannedWorkout,
 } from "./repo";
-import { todayIsoZurich, weekdayShortZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { WATCH_SPORTS } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
 
@@ -223,6 +225,92 @@ export async function rollePlanWeiter(
   if (angehaengt.length === 0 && ausgebaut.length === 0) {
     return { ok: false, error: "Kein einziger angeforderter Tag kam zurueck." };
   }
+  // ── RUECKKOPPLUNG: STIMMT DIE WOCHE ALS GANZES NOCH? ────────────────────
+  //
+  // DER BEFUND, DER DAS NOETIG MACHT. Im Vergleichslauf am 18.08. (14 echte
+  // Rolltage, Daten eines echten Athleten) war jeder einzelne Tag fuer sich
+  // plausibel — die dritte Woche als Ganzes aber nicht: 445 statt ~320 Minuten
+  // (+37 % gegenueber der Vorwoche, erlaubt sind +10 %), Samstag 85 Min und
+  // Sonntag 90 Min Longrun direkt hintereinander, fuenf lockere Tage in Folge
+  // und keine einzige harte Einheit.
+  //
+  // Genau die Drift, vor der der Auftrag gewarnt hat. Der Grund ist
+  // strukturell: der Lauf SIEHT die bestehende Woche, aber niemand prueft sein
+  // Ergebnis. pruefePlan meldete es zwar — aber nur auf /plan, also erst wenn
+  // der Athlet hinschaut, und dann steht der Tag schon.
+  //
+  // GENAU EIN zweiter Versuch. Nicht mehr: ein Modell, das den Befund zweimal
+  // nicht aufloest, loest ihn auch beim dritten Mal nicht, und jede weitere
+  // Runde kostet einen vollen Aufruf. Bleibt der Befund bestehen, wird der
+  // zweite Vorschlag trotzdem genommen und der Befund mitgemeldet — er steht
+  // dann auf /plan, wo er hingehoert.
+  let befundText = "";
+  try {
+    const alle = await getPlannedWorkouts(userId);
+    const fenster = alle.filter((w) => w.date >= today);
+    const vorwoche = alle.filter((w) => w.date < today && w.date >= shiftIsoDate(today, -7));
+    const realitaet = berechneTrainingsRealitaet(activities, profile.performanceSettings, today);
+    const befunde = pruefePlan(
+      fenster.map((w) => ({
+        date: w.date,
+        title: w.title,
+        detail: w.detail ?? "",
+        durationMin: w.durationMin,
+        sessionTyp: w.sessionTyp,
+        watchSport: w.watchPlan?.sport ?? null,
+      })),
+      realitaet,
+      { skelett: profile.trainingSkeleton ?? null, vorwoche },
+    );
+    // Nur was die WOCHE betrifft — ein Tempo-Hinweis zu einem einzelnen Tag
+    // rechtfertigt keinen zweiten Aufruf.
+    const kritisch = befunde.filter(
+      (b) => b.stufe === "fehler" || ((b.art === "kontinuitaet" || b.art === "volumen") && b.stufe === "warnung"),
+    );
+    if (kritisch.length > 0) {
+      befundText = kritisch.map((b) => `- ${b.text}`).join("\n");
+      console.warn(`plan-roll: Woche driftet, ein zweiter Versuch. ${befundText.replace(/\n/g, " ")}`);
+      const zweite = await frageModell({
+        userId,
+        label: "plan-roll",
+        model: routing.model,
+        herkunft: routing.grund,
+        system: [{ type: "text", text: planSystemRahmen(), cache_control: { type: "ephemeral", ttl: "1h" } }],
+        frage:
+          frage +
+          `\n\nDEIN ERSTER VORSCHLAG PASST NICHT ZUR WOCHE. Die Pruefung meldet:\n${befundText}\n\n` +
+          `Erzeuge dieselben Tage noch einmal so, dass die Woche stimmt: Wochenvolumen hoechstens 10 % ueber der Vorwoche, ` +
+          `keine zwei langen oder harten Einheiten an aufeinanderfolgenden Tagen, und die vom Zyklus vorgesehene harte Einheit muss vorkommen.`,
+        maxTokens: 4000,
+        thinking: routing.thinking,
+        schema: ROLL_SCHEMA,
+        schemaName: "rollende_tage",
+      });
+      const k = JSON.parse(zweite.text) as { workouts?: Record<string, unknown>[] };
+      for (const w of k.workouts ?? []) {
+        const d = String(w.date ?? "");
+        if (!erlaubt.has(d)) continue;
+        // setPlannedWorkout ist ein Upsert auf (Datum, Slot) — der zweite
+        // Vorschlag ueberschreibt den ersten, es bleibt nichts liegen.
+        await setPlannedWorkout(userId, d, {
+          day: weekdayShortZurich(d),
+          title: String(w.title ?? "Training"),
+          detail: String(w.detail ?? ""),
+          durationMin: Number.isFinite(Number(w.durationMin)) ? Number(w.durationMin) : null,
+          sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null,
+          ...(w.watchEligible === true && typeof w.watchSport === "string"
+            ? { watchEligible: true, watchSport: w.watchSport }
+            : {}),
+          note: "Rollend ergaenzt (nachgebessert)",
+        });
+      }
+    }
+  } catch (err) {
+    // Die Rueckkopplung darf den bereits geschriebenen Tag nicht zurueckdrehen:
+    // er ist plausibel, nur vielleicht nicht optimal eingepasst.
+    console.error("plan-roll: Wochenpruefung fehlgeschlagen:", err);
+  }
+
   // ── DAS WOCHENSKELETT GILT AUCH FUER EINEN GEROLLTEN TAG (R-35) ──────────
   //
   // Der vollstaendige Neuaufbau laeuft durch normalisierePlan und traegt
@@ -247,5 +335,6 @@ export async function rollePlanWeiter(
   }
 
   void budgetEndetUm;
+  if (befundText) hinweise.push("Woche nachgebessert: " + befundText.split("\n").join(" "));
   return { ok: true, angehaengt, ausgebaut, modell: routing.model, hinweise };
 }
