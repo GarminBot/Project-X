@@ -1369,7 +1369,7 @@ export function buildAthleteContext(params: {
     : alleMahlzeiten;
 
   const acts = compact
-    ? compactActivities(einheiten, tiefe)
+    ? compactActivities(einheiten, tiefe, profile.performanceSettings)
     : einheiten.length > 0
       ? einheiten.map((a) => aktivitaetsZeile(a, true)).join("\n")
       : "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";

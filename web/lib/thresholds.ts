@@ -104,7 +104,7 @@ function ausGarminUserSettings(payload: Record<string, unknown> | null): Partial
   if (lthr === undefined && speed === undefined && ftp === undefined) return null;
   return {
     lthrRun: lthr,
-    thresholdPaceMinPerKm: speed ? Math.round((1000 / (speed * 60)) * 100) / 100 : undefined,
+    thresholdPaceMinPerKm: paceAusGeschwindigkeit(speed),
     ftpWatts: ftp ? Math.round(ftp) : undefined,
   };
 }
@@ -151,6 +151,39 @@ export async function bestimmeSchwellen(
  * Füllt NUR Lücken. Ein Wert, den der Athlet selbst eingetragen hat, wird nie
  * überschrieben — die Schätzung ist ein Startpunkt, keine Bevormundung.
  */
+/**
+ * Eine LAUF-Schwellenpace liegt zwischen 2:30 und 12:00 min/km.
+ *
+ * Warum das noetig ist, an echten Daten: Garmin lieferte fuer zwei Konten eine
+ * Schwellengeschwindigkeit von rund 0.333 m/s. Umgerechnet sind das 50 min/km
+ * — eine Gehgeschwindigkeit von 1.2 km/h, offensichtlich kein Schwellenwert.
+ * Beide Werte standen in Produktion (50.01 und 49.59) und gingen als
+ * "Schwellenpace 50.01 min/km" in JEDEN Coach-Kontext und in den Prompt fuer
+ * die Uhr-Trainings.
+ *
+ * lib/garminMetrics.ts hatte diese Pruefung seit dem 09.08. — dieser zweite
+ * Schreibpfad nicht. Deshalb steht sie jetzt HIER und wird von dort importiert:
+ * zwei Pfade in dieselbe Spalte muessen dieselbe Pruefung haben, sonst ist der
+ * ungeschuetzte der, der am Ende drinsteht.
+ */
+export const PACE_MIN_MIN_PRO_KM = 2.5;
+export const PACE_MAX_MIN_PRO_KM = 12;
+
+export function paceIstPlausibel(pace: number): boolean {
+  return Number.isFinite(pace) && pace >= PACE_MIN_MIN_PRO_KM && pace <= PACE_MAX_MIN_PRO_KM;
+}
+
+/** Garmins Schwellengeschwindigkeit (m/s) in min/km — oder undefined, wenn unplausibel. */
+export function paceAusGeschwindigkeit(speed: number | undefined): number | undefined {
+  if (!speed) return undefined;
+  const pace = Math.round((1000 / (speed * 60)) * 100) / 100;
+  if (!paceIstPlausibel(pace)) {
+    console.warn(`thresholds: Garmin-Schwellengeschwindigkeit ${speed} m/s ergibt ${pace} min/km — ausserhalb ${PACE_MIN_MIN_PRO_KM}-${PACE_MAX_MIN_PRO_KM}, verworfen.`);
+    return undefined;
+  }
+  return pace;
+}
+
 export function ergaenzeSchwellen(
   vorhanden: PerformanceSettings | null,
   schaetzung: ThresholdEstimate | null,

@@ -19,6 +19,7 @@
 // Feldnamen-Kandidaten statt ueber ein starres Schema; genau daran sind Schlaf
 // und HRV monatelang gescheitert (Session 16).
 
+import { paceIstPlausibel } from "./thresholds";
 import { GarminRateLimitError } from "garmin-connect-sdk";
 import { garminRawGetAny } from "./garminConnect";
 import { fetchGarminWeekly, gewichtKgAusGarmin, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
@@ -763,7 +764,7 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
         // absurd schnelle Pace — die dann ungeprueft in die Trainingszonen
         // gewandert waere. Eine Laufschwelle liegt zwischen 2:30 und 12:00
         // pro Kilometer; alles ausserhalb ist eine andere Einheit.
-        snap.lactateThresholdPace = pace >= 2.5 && pace <= 12 ? Math.round(pace * 100) / 100 : null;
+        snap.lactateThresholdPace = paceIstPlausibel(pace) ? Math.round(pace * 100) / 100 : null;
         // WARUM verworfen wurde, gehoert ins Protokoll. In Produktion meldete
         // die Diagnose "Antwort da, Felder nicht lesbar", obwohl `speed` sehr
         // wohl einen Wert hatte — welchen, war von aussen nicht zu sehen, und
