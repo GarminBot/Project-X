@@ -962,7 +962,9 @@ export function jetztBlock(
   // Readiness/Erholungszeit/akute Last holt der Sync alle 20 Minuten neu, und
   // die Erholungszeit zaehlt herunter — im gecachten Block waeren sie ein
   // stiller Cache-Killer (siehe renderGarminAktuell).
-  const garminJetzt = renderGarminAktuell(garmin ?? null);
+  // Mit dem heutigen Datum: ein Schnappschuss von gestern soll nicht als
+  // "gerade" ausgegeben werden, und seine Tageszaehler gar nicht erst.
+  const garminJetzt = renderGarminAktuell(garmin ?? null, { heute: todayIsoIn(zeitzoneOderZurich(profile.timezone)) });
   const zeit = `## Heute
 Jetzt: ${jetztText(profile.timezone)}
 ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${garminJetzt}` : ""}

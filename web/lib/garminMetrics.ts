@@ -1371,13 +1371,29 @@ async function uebernehmeSchwellenwerte(
  * <jetzt>-Block hinter allen Cache-Breakpoints. Bewusst einzeilig: er wird bei
  * JEDER Nachricht ungecacht abgerechnet.
  */
-export function renderGarminAktuell(snap: GarminSnapshot | null): string {
+export function renderGarminAktuell(snap: GarminSnapshot | null, opts: { heute?: string } = {}): string {
   if (!snap) return "";
+  // ── IST DER STAND UEBERHAUPT VON HEUTE? ──────────────────────────────────
+  //
+  // Diese Funktion schrieb bedingungslos "Laut Garmin gerade:" — ohne jede
+  // Altersangabe. Die Schwesterfunktion renderGarminSnapshot hat die
+  // Datumsklammer seit jeher, die Oberflaeche auch; nur der Coach-Pfad hatte
+  // beides nicht. Und `getLatestGarminSnapshot` hat KEINE Untergrenze: bricht
+  // die Garmin-Sitzung oder greift ein Rate-Limit, bleibt die letzte Zeile
+  // stehen und wird weiterhin als "gerade" ausgegeben — der Fehler ist dann
+  // unbegrenzt gross UND unsichtbar.
+  //
+  // Ohne `opts.heute` verhaelt sich die Funktion wie bisher, damit kein
+  // Aufrufer still kippt.
+  const vonHeute = !opts.heute || snap.date === opts.heute;
+
   const teile: string[] = [];
   if (snap.readinessScore != null) {
     teile.push(`Training Readiness ${snap.readinessScore}/100${snap.readinessLevel ? ` (${snap.readinessLevel})` : ""}`);
   }
-  if (snap.recoveryTimeHours != null) teile.push(`Erholung noch ${snap.recoveryTimeHours} h`);
+  // Ein Countdown von gestern ist abgelaufen — weglassen ist hier besser als
+  // datieren, ein datierter Countdown verfuehrt trotzdem zum Rechnen.
+  if (vonHeute && snap.recoveryTimeHours != null) teile.push(`Erholung noch ${snap.recoveryTimeHours} h`);
   if (snap.acuteLoad != null) teile.push(`akute Last ${Math.round(snap.acuteLoad)}`);
   if (snap.loadRatio != null) teile.push(`Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`);
   // Garmins EIGENE Begruendung zur Trainingsbereitschaft ("Dein Schlaf war
@@ -1404,11 +1420,14 @@ export function renderGarminAktuell(snap: GarminSnapshot | null): string {
   //
   // Im fluechtigen Block kosten sie ein paar Tokens pro Nachricht und
   // entwerten nichts.
+  //
+  // Von einem ALTEN Stand gehoeren sie gar nicht erst in den Text: ein
+  // Schrittzaehler von gestern beantwortet keine Frage ueber heute.
   const zaehler: string[] = [];
-  if (snap.steps != null) zaehler.push(`${snap.steps} Schritte`);
-  if (snap.intensityMinutes != null) zaehler.push(`${snap.intensityMinutes} Intensitaetsminuten (Garmin-Punkte, kraeftige zaehlen doppelt — nicht die reine Trainingsdauer)`);
-  if (snap.averageStress != null) zaehler.push(`Stress ${snap.averageStress}`);
-  if (snap.hydrationMl != null) {
+  if (snap.steps != null && vonHeute) zaehler.push(`${snap.steps} Schritte`);
+  if (snap.intensityMinutes != null && vonHeute) zaehler.push(`${snap.intensityMinutes} Intensitaetsminuten (Garmin-Punkte, kraeftige zaehlen doppelt — nicht die reine Trainingsdauer)`);
+  if (snap.averageStress != null && vonHeute) zaehler.push(`Stress ${snap.averageStress}`);
+  if (snap.hydrationMl != null && vonHeute) {
     const ziel = snap.hydrationZielMl != null ? ` von ${Math.round(snap.hydrationZielMl)}` : "";
     zaehler.push(`getrunken ${Math.round(snap.hydrationMl)}${ziel} ml`);
   }
@@ -1417,6 +1436,10 @@ export function renderGarminAktuell(snap: GarminSnapshot | null): string {
   // obwohl es 09:00 Uhr ist.
   if (zaehler.length) teile.push(`bisher heute (Zwischenstand) ${zaehler.join(", ")}`);
 
-  return teile.length ? `Laut Garmin gerade: ${teile.join(", ")}` : "";
+  if (!teile.length) return "";
+  // Die Beschriftung sagt die Wahrheit, statt "gerade" zu behaupten.
+  return vonHeute
+    ? `Laut Garmin gerade: ${teile.join(", ")}`
+    : `Letzter Stand deiner Uhr (${snap.date}, NICHT von heute): ${teile.join(", ")}`;
 }
 

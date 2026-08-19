@@ -14,6 +14,11 @@ const ERSATZ = {
   "/lib/usage.ts": "export async function protokolliereNutzung(){}",
   "/lib/coach.ts": 'export const COACH_CHAT_MODEL="claude-haiku-4-5"; export const COACH_MAX_TOKENS=20000;',
   "/lib/budget.ts": "export const HAIKU_MAX_TOKENS_GEDROSSELT=2500;",
+  // garminConnect nutzt TypeScript-Parameter-Properties (DbTokenStorage), die
+  // der eingebaute Stripper nicht kann — und zieht ausserdem next/headers,
+  // das Garmin-SDK und die Datenbank mit. Die Render-Funktionen in
+  // garminMetrics.ts sind reine Textformatierung und rufen nichts davon auf.
+  "/lib/garminConnect.ts": "export async function garminRawGetAny(){return null} export async function garminRawGet(){return null} export async function restoreGarminSession(){return {error:'stub'}}",
 };
 
 // Next.js-Laufzeitmodule, die es ausserhalb eines Requests nicht gibt. Der
