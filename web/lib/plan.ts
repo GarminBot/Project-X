@@ -293,8 +293,44 @@ export const PLAN_MAX_AGE_DAYS = 21;
  */
 export const PLAN_MIN_COVERAGE_DAYS = 4;
 
+/**
+ * Mindestabstand zwischen zwei VERSUCHEN, den Turnus-Neuaufbau zu fahren.
+ *
+ * Sechs Stunden, weil der Pflegelauf dreimal taeglich im Abstand von acht
+ * Stunden laeuft — damit bekommt ein Athlet hoechstens einen Anlauf pro Lauf.
+ * Braucht es, seit der Erfolgs-Zeitstempel bei einem Fehlschlag NICHT mehr
+ * gesetzt wird: sonst bliebe ein scheiterndes Konto dauerhaft "faellig" und
+ * wuerde bei jedem Lauf den einen verfuegbaren Platz belegen.
+ */
+export const PLAN_RETRY_STUNDEN = 6;
+
+/**
+ * Laeuft gerade eine Neuplanung — und wenn ja, wie lange schon?
+ *
+ * Ein Anstoss vermerkt nur den Versuchs-Zeitstempel und leert das Fehlerfeld.
+ * Steht danach weder ein Erfolg noch ein Fehler, ist er unterwegs; bleibt er
+ * ueber die Batch-Geduld hinaus stehen, ist er nicht zurueckgekommen. Beides
+ * ist etwas anderes als "fehlgeschlagen" — und genau das las der Athlet
+ * bisher unmittelbar nach dem Klick.
+ *
+ * Steht hier und nicht in der Seite, weil `Date.now()` im Render einer
+ * Komponente unrein ist (der Linter meldet es zu Recht).
+ */
+export function planVersuchLage(
+  profile: Pick<AthleteProfile, "planLastAttemptAt" | "planLastRegeneratedAt">,
+  geduldMs: number,
+): { laeuftSeitMinuten: number | null; ohneErgebnis: boolean } {
+  const versuch = profile.planLastAttemptAt;
+  const offen = versuch && (!profile.planLastRegeneratedAt || versuch > profile.planLastRegeneratedAt);
+  if (!offen) return { laeuftSeitMinuten: null, ohneErgebnis: false };
+  const minuten = Math.max(0, Math.floor((Date.now() - versuch!.getTime()) / 60_000));
+  return minuten < geduldMs / 60_000
+    ? { laeuftSeitMinuten: minuten, ohneErgebnis: false }
+    : { laeuftSeitMinuten: null, ohneErgebnis: true };
+}
+
 export function planRefreshNeed(
-  profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "trainingSkeleton" | "settingsChangedAt">,
+  profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "planLastAttemptAt" | "trainingSkeleton" | "settingsChangedAt">,
   customCoverageUntil: string | null,
   today = todayIsoZurich(),
   overloadLevel?: "ok" | "beobachten" | "reduzieren",
@@ -361,8 +397,17 @@ export function planRefreshNeed(
 
   // 12.2 — NFOR. Sticht das Turnus-Intervall wie die Ueberlastung, mit
   // derselben 20-Stunden-Sperre gegen mehrfache Neuplanung am selben Tag.
-  const stundenSeitLetzter = profile.planLastRegeneratedAt
-    ? (new Date(`${today}T12:00:00Z`).getTime() - profile.planLastRegeneratedAt.getTime()) / 3_600_000
+  // ── DIE SPERREN DROSSELN VERSUCHE, NICHT ERFOLGE ────────────────────────
+  //
+  // Hier stand planLastRegeneratedAt. Der Zweck dieser Sperren ist aber, nicht
+  // mehrmals taeglich eine BEZAHLTE Neuplanung anzustossen — und ein
+  // gescheiterter Versuch kostet dasselbe wie ein gelungener. Seit der Anker
+  // nur noch bei Erfolg gesetzt wird, waere er hier zudem die falsche Groesse:
+  // ein dauerhaft scheiterndes Konto haette eine unendlich alte Sperre und
+  // wuerde bei jedem Lauf erneut versuchen.
+  const letzterVersuch = profile.planLastAttemptAt ?? profile.planLastRegeneratedAt;
+  const stundenSeitLetzter = letzterVersuch
+    ? (new Date(`${today}T12:00:00Z`).getTime() - letzterVersuch.getTime()) / 3_600_000
     : Infinity;
   if (nfor && stundenSeitLetzter >= 20) {
     return { needed: true, reason: "NFOR-Verdacht (drei Wochen in Folge auffällig) — der Block braucht eine echte Entlastungswoche" };
@@ -404,9 +449,7 @@ export function planRefreshNeed(
   // auswirken, nicht erst beim nächsten regulären Termin. Die 20-Stunden-
   // Sperre verhindert nur, dass derselbe Zustand mehrmals täglich eine
   // (kostenpflichtige) Neuplanung auslöst.
-  const hoursSinceLast = profile.planLastRegeneratedAt
-    ? (new Date(`${today}T12:00:00Z`).getTime() - profile.planLastRegeneratedAt.getTime()) / 3_600_000
-    : Infinity;
+  const hoursSinceLast = stundenSeitLetzter;
   if (overloadLevel === "reduzieren" && hoursSinceLast >= 20) {
     return { needed: true, reason: "Überlastungssignale — Volumen muss zurückgeschraubt werden" };
   }
@@ -459,6 +502,16 @@ export function planRefreshNeed(
   if (!last) return { needed: true, reason: "Plan wurde noch nie erfolgreich neu erstellt" };
   const ageDays = Math.floor((new Date(`${today}T12:00:00Z`).getTime() - last.getTime()) / 86_400_000);
   if (ageDays >= PLAN_MAX_AGE_DAYS) {
+    // Das ALTER haengt am Erfolg, die WIEDERHOLUNG am Versuch. Ohne diese
+    // Sperre wuerde ein dauerhaft scheiternder Neuaufbau bei jedem der drei
+    // taeglichen Laeufe erneut anlaufen und dabei jedes Mal den einen
+    // verfuegbaren Platz belegen.
+    if (stundenSeitLetzter < PLAN_RETRY_STUNDEN) {
+      return {
+        needed: false,
+        reason: `Plan ist ${ageDays} Tage alt, aber der letzte Versuch liegt erst ${Math.round(stundenSeitLetzter)} h zurück`,
+      };
+    }
     return { needed: true, reason: `Letzte Aktualisierung ist ${ageDays} Tage her` };
   }
 
@@ -1082,10 +1135,23 @@ export function deferPlanRegeneration(userId: string, source: string, forcePush 
     // Tage alt, kein Fehler). Die eigentliche Neuplanung überschreibt diesen
     // Eintrag gleich darauf mit Erfolg oder konkretem Fehler.
     try {
-      await recordRegenerationOutcome(
-        userId,
-        "Neuplanung wurde angestossen, ist aber (noch) nicht zurückgekommen. Bleibt diese Meldung stehen, hat der Hintergrund-Lauf nicht funktioniert — gezielte Änderungen macht der Coach im Chat zuverlässiger direkt.",
-      );
+      // ── NUR DEN VERSUCH VERMERKEN, KEINEN FEHLER ERFINDEN ───────────────
+      //
+      // Hier stand dieser Text im FEHLER-Feld, und /plan rendert das Feld rot.
+      // Wer den Knopf drueckte, las also unmittelbar danach "⚠️ fehlgeschlagen",
+      // obwohl der Lauf gerade erst gestartet war. Der blaue Vorrang half nur
+      // beim Batch-Weg: `plan_batch` wird erst nach dem vollen Kontextaufbau
+      // gesetzt und bei einem Nicht-Anthropic-Modell nie.
+      //
+      // Jetzt zaehlt allein der Versuchs-Zeitstempel. Ist er frisch und steht
+      // kein Ergebnis daneben, zeigt /plan "laeuft gerade"; bleibt er stehen,
+      // wird daraus von selbst "angestossen, aber nicht zurueckgekommen" —
+      // ohne dass jemand einen Fehler behaupten muesste, den es (noch) nicht
+      // gibt.
+      await updateAthleteProfile(userId, {
+        planLastAttemptAt: new Date(),
+        planLastRegenerationError: null,
+      });
     } catch {
       // Reine Buchführung — darf den Dispatch nie verhindern.
     }
@@ -1161,7 +1227,16 @@ async function recordRegenerationOutcome(
 ): Promise<void> {
   try {
     await updateAthleteProfile(userId, {
-      planLastRegeneratedAt: new Date(),
+      // Der VERSUCH wird immer festgehalten — daran haengen die Reihenfolge im
+      // Cron und die Wiederhol-Sperre.
+      planLastAttemptAt: new Date(),
+      // Der ANKER nur bei Erfolg. Vorher setzte ihn auch ein Fehlschlag und
+      // sogar der blosse Anstoss: damit stellte jeder gescheiterte Lauf die
+      // Turnusuhr zurueck (PLAN_MAX_AGE_DAYS) und liess einen Makro-Ausblick
+      // wieder aktuell aussehen, den niemand angefasst hatte. Ein dauerhaft
+      // scheiternder Neuaufbau wurde so NIE als veraltet erkannt — die
+      // Buchfuehrung verdeckte genau den Zustand, den sie sichtbar machen soll.
+      ...(error ? {} : { planLastRegeneratedAt: new Date() }),
       planLastRegenerationError: error,
       // Nur bei Erfolg mitgegeben — ein Fehlschlag darf die zuletzt bekannte,
       // vom Coach bestimmte Phase nicht überschreiben/löschen.

@@ -11,8 +11,8 @@ import {
   regeneratePlanNowAction,
   removeWorkoutFromWatchAction,
 } from "@/lib/actions";
-import { currentCycleWeek, getExtendedPlan, getPlanAdherence, planRefreshNeed } from "@/lib/plan";
-import { laufenderBatch } from "@/lib/planBatch";
+import { currentCycleWeek, getExtendedPlan, getPlanAdherence, planRefreshNeed, planVersuchLage } from "@/lib/plan";
+import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import type { PlanDay } from "@/lib/planner";
 import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces } from "@/lib/repo";
@@ -66,6 +66,12 @@ export default async function PlanPage({
 
   // Laeuft gerade eine Plan-Erstellung ueber die Batches API?
   const batch = await laufenderBatch(user.sub);
+
+  // Angestossen, aber noch kein Ergebnis — siehe planVersuchLage in lib/plan.ts.
+  const { laeuftSeitMinuten: laeuftGerade, ohneErgebnis: angestossenOhneErgebnis } = planVersuchLage(
+    profile,
+    BATCH_GEDULD_MS,
+  );
   // Ein fertiger Batch wird bisher NUR im proaktiven Lauf abgeholt (Dashboard,
   // /coach, Telegram, Cron) — ausgerechnet auf /plan, wo der Athlet auf das
   // Ergebnis wartet und neu laedt, passierte nichts. Genau so gemeldet: nach
@@ -284,8 +290,23 @@ export default async function PlanPage({
           </p>
         ) : profile.planLastRegenerationError ? (
           <p className="mt-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400">
-            ⚠️ Letzter Aktualisierungsversuch ({formatRelativeTime(profile.planLastRegeneratedAt)}) ist fehlgeschlagen:{" "}
-            {profile.planLastRegenerationError}
+            ⚠️ Letzter Aktualisierungsversuch ({formatRelativeTime(profile.planLastAttemptAt ?? profile.planLastRegeneratedAt)}) ist
+            fehlgeschlagen: {profile.planLastRegenerationError}
+          </p>
+        ) : laeuftGerade ? (
+          /* Angestossen, aber noch ohne Ergebnis. Vorher schrieb
+             deferPlanRegeneration hier einen Text ins FEHLER-Feld — der Athlet
+             las also unmittelbar nach dem Klick "⚠️ fehlgeschlagen", obwohl
+             alles normal lief. Jetzt haengt der Zustand am Versuchs-Zeitstempel
+             und gilt fuer JEDEN Weg, nicht nur fuer den Batch. */
+          <p className="mt-2 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-800 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300">
+            ⏳ Der Coach arbeitet gerade an deinem Plan (angestossen vor {laeuftGerade} Min). Das läuft ausserhalb der
+            Seite — lade sie später einfach neu, bis dahin gilt der Plan unten.
+          </p>
+        ) : angestossenOhneErgebnis ? (
+          <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+            ⚠️ Eine Neuplanung wurde {formatRelativeTime(profile.planLastAttemptAt)} angestossen und ist nicht
+            zurückgekommen. Gezielte Änderungen macht der Coach im Chat zuverlässiger direkt.
           </p>
         ) : profile.planLastRegeneratedAt ? (
           <p className="mt-2 text-xs text-zinc-400">

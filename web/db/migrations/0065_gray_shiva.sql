@@ -1,0 +1,1 @@
+ALTER TABLE "athlete_profiles" ADD COLUMN "plan_last_attempt_at" timestamp with time zone;

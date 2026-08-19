@@ -100,6 +100,7 @@ export type AthleteProfile = {
   performanceSettings: PerformanceSettings | null;
   indexFingerCm: number | null;
   planLastRegeneratedAt: Date | null;
+  planLastAttemptAt: Date | null;
   /** Wann zuletzt Sportart, Level, Zweitsportarten, Wochenbudget oder Ziel
    *  geaendert wurden — Ausloeser fuer einen vollstaendigen Neuaufbau
    *  (siehe planRefreshNeed). */
@@ -187,6 +188,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     performanceSettings: profile.performanceSettings ?? null,
     indexFingerCm: profile.indexFingerCm ?? null,
     planLastRegeneratedAt: profile.planLastRegeneratedAt,
+    planLastAttemptAt: profile.planLastAttemptAt ?? null,
     settingsChangedAt: profile.settingsChangedAt ?? null,
     planLastRegenerationError: profile.planLastRegenerationError,
     planPhaseLabel: profile.planPhaseLabel,
@@ -240,6 +242,7 @@ export async function updateAthleteProfile(
     performanceSettings: PerformanceSettings;
     indexFingerCm: number | null;
     planLastRegeneratedAt: Date;
+    planLastAttemptAt: Date;
     planLastRegenerationError: string | null;
     planPhaseLabel: string | null;
     planPhaseFocus: string | null;
@@ -2696,7 +2699,13 @@ export async function getUserIdsForPlanReview(): Promise<string[]> {
     .where(eq(athleteProfiles.coachIntroCompleted, true))
     // NULLS FIRST: ein Athlet ganz OHNE Plan ist der dringendste Fall
     // ueberhaupt und stand vorher hinten (siehe Begruendung weiter oben).
-    .orderBy(sql`${athleteProfiles.planLastRegeneratedAt} asc nulls first`);
+    //
+    // Sortiert nach dem letzten VERSUCH, nicht nach dem letzten Erfolg. Sonst
+    // waere ein dauerhaft scheiterndes Konto fuer immer das aelteste, stuende
+    // bei JEDEM Lauf vorn und belegte den einen Neuaufbau-Platz — die uebrigen
+    // Athleten kaemen nie dran. Mit dem Versuchs-Zeitstempel rueckt es nach
+    // jedem Anlauf ans Ende und alle kommen reihum dran.
+    .orderBy(sql`coalesce(${athleteProfiles.planLastAttemptAt}, ${athleteProfiles.planLastRegeneratedAt}) asc nulls first`);
   return rows.map((r) => r.userId);
 }
 

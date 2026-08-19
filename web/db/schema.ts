@@ -162,6 +162,24 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // (Erfolg löscht den Fehler, Misserfolg trägt ihn ein).
   planLastRegeneratedAt: timestamp("plan_last_regenerated_at", { withTimezone: true }),
   /**
+   * Wann zuletzt eine Neuplanung VERSUCHT wurde — Erfolg, Fehlschlag oder
+   * blosser Anstoss.
+   *
+   * Getrennt von plan_last_regenerated_at, weil beide etwas anderes
+   * beantworten. Bis hierher setzte JEDER Versuch den Erfolgs-Zeitstempel,
+   * auch ein gescheiterter: damit stellte ein Fehlschlag die Turnusuhr zurueck
+   * und verjuengte einen Makro-Ausblick, den niemand aktualisiert hatte. Ein
+   * dauerhaft scheiternder Neuaufbau wurde so NIE als veraltet erkannt.
+   *
+   * Und die Umkehrung braucht diese Spalte genauso: laesst man den Anker bei
+   * Fehlschlag einfach stehen, bleibt der Athlet "faellig" — und weil
+   * getUserIdsForPlanReview nach dem Anker sortiert, belegte ein einziges
+   * dauerhaft scheiterndes Konto den einen Neuaufbau-Platz bei JEDEM Lauf und
+   * haette alle uebrigen ausgehungert. Die Reihenfolge und die Wiederhol-Sperre
+   * haengen deshalb am VERSUCH, das Alter des Plans am ERFOLG.
+   */
+  planLastAttemptAt: timestamp("plan_last_attempt_at", { withTimezone: true }),
+  /**
    * Wann sich zuletzt eine Grundeinstellung geaendert hat, die den GANZEN Plan
    * entwertet: Sportart, Level, Zweitsportarten, Wochenbudget, Saisonziel.
    *
