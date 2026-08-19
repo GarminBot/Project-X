@@ -1210,3 +1210,43 @@ Kriterium: (a) kostet Geld oder Daten → (b) Athlet merkt es → (c) blockiert 
 
 1. **`.github/` hat existiert** und wurde in Commit `fc6592d` entfernt — „weder auf der Platte noch in der Historie" trifft nur die Platte zu. Fuer die Bewertung von B-11 aendert das nichts: der 10-Minuten-Takt ist heute nachweislich extern.
 2. **`vercel.json` enthaelt acht Cron-Eintraege**, nicht nur die drei plan-review-Laeufe: `morning-briefing` liegt ebenfalls dreifach (06:00 / 09:00 / 10:00 UTC), dazu `activity-check-daily` (05:30) und `nutrition-check` (18:00). Alle einmal taeglich.
+
+---
+
+## G) Waehrend der Abarbeitung neu gefunden (2026-08-19)
+
+### NEU-ctl-fenster — Vier Aufrufer von computeLoadSeries, vier verschiedene Fenster: der Coach und /analytics zeigen fuer denselben Athleten verschiedene Fitness
+
+**Status:** OFFEN, nicht behoben  ·  **Dringlichkeit:** hoch  ·  **Aufwand:** klein im Code, aber es ist eine Verhaltensaenderung an einer trainingssteuernden Groesse und braucht eine Entscheidung.
+
+**Wie es aufgefallen ist:** beim Verbreitern der Formreihe fuer B-36. Der eigene Regressionstest schlug fehl — und hatte recht.
+
+**Der Mechanismus.** `computeLoadSeries(karte, startIso, endIso, warmupDays = 56)` beginnt die Akkumulation bei `startIso - warmupDays` (trainingLoad.ts:262-263) und filtert erst am Ende die Ausgabe. CTL und ATL starten bei null. Ein anderes Ausgabefenster heisst damit auch ein anderer Startpunkt der Rechnung — und weil CTL eine Zeitkonstante von 42 Tagen hat, ist der Wert davon abhaengig, wie lange vorher angelaufen wurde.
+
+**Die vier Aufrufer:**
+
+| Stelle | Ausgabefenster | Anlauf beginnt | Karte gefuellt ab |
+|---|---|---|---|
+| lib/coach.ts:1613 | 28 Tage (vorher 8) | heute-63 | alle geladenen Aktivitaeten |
+| lib/overload.ts:434 | 8 Tage | heute-63 | alle |
+| app/analytics/page.tsx:157 | 90 Tage | heute-146 | heute-120 |
+| lib/engines/state.ts:134 | 120 Tage | heute-176 | heute-120 |
+
+**Gemessen an den echten Produktionskonten** (19.08.2026, read-only, mit Duplikat-Zusammenfuehrung wie in coach.ts):
+
+| Konto | Coach (heute-63) | /analytics (heute-146) | Differenz TSB |
+|---|---|---|---|
+| auktion | -29.0 | -29.0 | 0 |
+| erich | **-46.3** | **-36.0** | **10.3** |
+| fynn | -30.2 | -27.8 | 2.4 |
+| noe | -77.1 | -70.7 | 6.4 |
+
+Bei einem gleichmaessig trainierenden Athleten mit langer Historie (synthetisch) betraegt die Spanne 11 Punkte: CTL 47.2 gegen 58.3.
+
+**Warum das zaehlt:** das Tages-Gate staffelt bei 0 / -20 / -30 (lib/gating.ts, Abschnitt 16.1). Zehn Punkte sind dort eine ganze Stufe. Der Athlet sieht auf /analytics eine andere Form als die, mit der der Coach seine Tagesempfehlung begruendet — dieselbe Klasse wie der "Readiness 7"-Vorfall (zwei Definitionen einer Groesse in einer Reihe).
+
+**Zusaetzlich, und unabhaengig davon:** alle vier Konten haben erst 2-3 Monate Historie. CTL ist damit bei jedem strukturell zu niedrig (bei 60 Tagen rund 76 % des eingeschwungenen Werts) und TSB entsprechend zu negativ. Das erklaert, warum alle vier dauerhaft unter -27 liegen. Ob TSB vor genuegend Historie ueberhaupt angezeigt werden sollte, ist eine eigene Frage.
+
+**Warum nicht sofort behoben:** die naheliegende Vereinheitlichung (laengster Anlauf gewinnt, weil am naechsten am wahren Wert) macht den Coach WENIGER konservativ — weniger negatives TSB heisst weniger Downgrades. Das ist eine Verhaltensaenderung an einer trainingssteuernden Groesse und gehoert entschieden, nicht nebenbei gemacht. Das Argument dafuer: die Schwellen -20/-30 stammen aus dem Referenzdokument, nicht aus unserer Implementierung — ist unsere CTL zu niedrig, feuert das Gate haeufiger als das Dokument vorsieht, und die Korrektur bringt uns naeher an die Vorgabe statt davon weg.
+
+**Zwischenzeitlich abgesichert:** lib/coach.ts uebergibt seit dem Verbreitern der Reihe einen expliziten `warmupDays`-Wert, damit der Anlaufpunkt festgenagelt ist und sich kein Wert als Nebenwirkung aendert. Ein Test haelt das fest (tests/tsbReihe.test.mjs).
