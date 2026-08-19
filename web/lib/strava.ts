@@ -119,6 +119,65 @@ const SEITENGROESSE = 100;
 // volle Seiten liefert. 20 Seiten = 2000 Einheiten in 90 Tagen, unerreichbar.
 const MAX_SEITEN = 20;
 
+// ── STRAVAS EIGENE AUSLASTUNGSANGABE LESEN ────────────────────────────────
+//
+// Stravas Rate-Limit gilt PRO ANWENDUNG, nicht pro Athlet: alle Konten teilen
+// sich dasselbe Kontingent. Strava liefert den Stand bei JEDER Antwort mit —
+// gelesen wurde er nie (0 Treffer im Repo). Deshalb weiss heute niemand, ob
+// die taeglichen Abrufe 30 % oder 90 % des Budgets sind, und jede Massnahme
+// dagegen waere geraten.
+//
+// Diese Funktion aendert deshalb bewusst KEIN Verhalten. Sie misst nur, damit
+// die naechste Entscheidung auf einer Zahl steht statt auf einer Schaetzung.
+//
+// Vier UNABHAENGIGE Zaehler, je "15min,tag":
+//   x-ratelimit-usage     / -limit      Gesamtzaehler
+//   x-readratelimit-usage / -limit      Lesezaehler (eigenes, niedrigeres Limit)
+// Das Verhaeltnis ist nur INNERHALB eines Zaehlers definiert. Sie zu mischen
+// (etwa max(usage)/min(limit)) ergibt Werte ueber 100 %, obwohl kein einziger
+// Zaehler nahe an seinem Limit ist — deshalb vier Quotienten einzeln bilden
+// und den groessten nehmen.
+export type StravaLimitStand = { quote: number; zaehler: string; usage: number; limit: number };
+
+export function limitAus(res: Response): StravaLimitStand | null {
+  const paar = (name: string): [number, number] | null => {
+    const roh = res.headers.get(name);
+    if (!roh) return null;
+    const teile = roh.split(",").map((t) => Number(t.trim()));
+    if (teile.length < 2 || !teile.every((n) => Number.isFinite(n))) return null;
+    return [teile[0], teile[1]];
+  };
+  const gesamt = paar("x-ratelimit-usage");
+  const gesamtLimit = paar("x-ratelimit-limit");
+  const lesen = paar("x-readratelimit-usage");
+  const lesenLimit = paar("x-readratelimit-limit");
+
+  const kandidaten: StravaLimitStand[] = [];
+  const nimm = (zaehler: string, usage: number | undefined, limit: number | undefined) => {
+    if (usage == null || limit == null || !(limit > 0)) return;
+    kandidaten.push({ quote: usage / limit, zaehler, usage, limit });
+  };
+  nimm("gesamt/15min", gesamt?.[0], gesamtLimit?.[0]);
+  nimm("gesamt/tag", gesamt?.[1], gesamtLimit?.[1]);
+  nimm("lesen/15min", lesen?.[0], lesenLimit?.[0]);
+  nimm("lesen/tag", lesen?.[1], lesenLimit?.[1]);
+
+  if (kandidaten.length === 0) return null;
+  return kandidaten.reduce((a, b) => (b.quote > a.quote ? b : a));
+}
+
+/** Ab hier wird geloggt. Darunter ist es Rauschen. */
+const LIMIT_WARNSCHWELLE = 0.6;
+
+export function protokolliereLimit(res: Response, wo: string): void {
+  const stand = limitAus(res);
+  if (!stand || stand.quote < LIMIT_WARNSCHWELLE) return;
+  console.warn(
+    `Strava-Kontingent bei ${Math.round(stand.quote * 100)} % (${wo}): ` +
+      `${stand.zaehler} ${stand.usage}/${stand.limit}. Das Limit gilt fuer die GANZE Anwendung, nicht pro Athlet.`,
+  );
+}
+
 export async function fetchStravaActivities(accessToken: string, afterUnix: number) {
   // MIT PAGINIERUNG.
   //
@@ -134,6 +193,7 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
       `https://www.strava.com/api/v3/athlete/activities?after=${afterUnix}&per_page=${SEITENGROESSE}&page=${seite}`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
     );
+    protokolliereLimit(res, "Aktivitäten");
     if (!res.ok) throw new Error(`Strava-Aktivitäten-Abruf fehlgeschlagen: ${res.status}`);
     const teil = (await res.json()) as StravaActivity[];
     raw.push(...teil);

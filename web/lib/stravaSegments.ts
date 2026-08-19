@@ -18,6 +18,7 @@
 
 import type { StravaSegmentErgebnis } from "@/db/schema";
 import { anbieterFetch } from "./anbieterFetch";
+import { protokolliereLimit } from "./strava";
 
 // Strava deckelt Lesezugriffe deutlich enger als Schreibzugriffe. Der Abruf
 // hier kommt zusätzlich zum normalen Aktivitäts-Sync, deshalb ein knapper
@@ -67,6 +68,7 @@ export async function fetchStravaSegments(accessToken: string, activityId: strin
     `https://www.strava.com/api/v3/activities/${activityId}?include_all_efforts=true`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
+  protokolliereLimit(res, "Segmente");
   if (res.status === 429) throw new StravaSegmentError("Strava-Limit erreicht — später erneut.");
   if (res.status === 404) return [];
   if (!res.ok) throw new StravaSegmentError(`Strava-Segmentabruf fehlgeschlagen: ${res.status}`);
