@@ -34,7 +34,7 @@ import type {
   TrainingSkeleton,
   WatchPlan,
 } from "@/db/schema";
-import type { Level, Race, RacePriority, Sport } from "./framework";
+import { rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
 import { istVorbereitungstyp } from "./mx";
 // Zyklusfrei: lib/engines/wettkampf.ts importiert nur den Sport-Typ aus
@@ -1658,7 +1658,18 @@ export async function deleteActivity(userId: string, id: string): Promise<boolea
   return true;
 }
 
-export async function getRaces(userId: string): Promise<Race[]> {
+/**
+ * Ein Wettkampf, wie er aus der Datenbank kommt — MIT den Zeitstempeln.
+ *
+ * Bewusst ein eigener Typ statt zweier neuer Felder auf `Race`: `addRace` und
+ * `updateRace` nehmen `Omit<Race, "id">` bzw. `Partial<Omit<Race, "id">>`
+ * entgegen. Stuenden die Zeitstempel auf `Race`, koennte ein Aufrufer sie
+ * mitschreiben — und ausgerechnet `updatedAt` von aussen setzbar zu machen
+ * waere die Umkehrung dessen, was dieser Zeitstempel leisten soll.
+ */
+export type RaceMitZeit = Race & { createdAt: Date; updatedAt: Date };
+
+export async function getRaces(userId: string): Promise<RaceMitZeit[]> {
   const rows = await db.select().from(racesTable).where(eq(racesTable.userId, userId));
   return rows
     .map((r) => ({
@@ -1670,6 +1681,18 @@ export async function getRaces(userId: string): Promise<Race[]> {
       note: r.note ?? undefined,
       kind: r.kind,
       endDate: r.endDate,
+      // ── OHNE DIESE ZWEI ZEILEN IST DER WETTKAMPF-AUSLOESER TOTER CODE ────
+      //
+      // planRefreshNeed liest `r.updatedAt ?? r.createdAt`, um zu erkennen, ob
+      // ein A-Termin oder Trainingslager seit der letzten Planung dazukam oder
+      // verschoben wurde. Die Spalten gibt es seit Migration 0064 — dieses
+      // Mapping reichte sie nur nie durch. Der Auslöser bekam damit IMMER
+      // undefined und konnte per Konstruktion nie feuern: ein verschobener
+      // A-Wettkampf loeste keine Neuplanung aus, und der Taper zeigte weiter
+      // auf das alte Datum. An echten Daten sichtbar: alle 14 Wettkaempfe
+      // eines Kontos kamen mit "upd=?" zurueck.
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
       // 16.3: geprueft statt gecastet. Ein unerwarteter Wert (Altzeile,
       // Handeingriff) faellt auf null zurueck — dann gilt der normale Zyklus,
       // statt dass eine erfundene Phase die Vorbereitung umstellt.
@@ -1850,9 +1873,15 @@ export async function uebernehmeKalenderWettkaempfe(
     }
     // Regel 2: nur Name und Datum, nie Prioritaet/Notiz/Vorbereitung/Strecke.
     if (alt.name !== t.name || alt.date !== t.date || (alt.endDate ?? null) !== t.endDate) {
+      // Ein VERSCHOBENER Termin ist der Fall, fuer den der Ausloeser gebaut
+      // wurde — der Verein verlegt das Spiel, und Aufbau wie Taper muessen
+      // auf das neue Datum zeigen. Eine reine Namenskorrektur im Feed darf
+      // dagegen keine Neuplanung ausloesen: der Abruf laeuft mehrmals
+      // taeglich, und ein Neuaufbau kostet 0.12 $.
+      const verschoben = alt.date !== t.date || (alt.endDate ?? null) !== t.endDate;
       await db
         .update(racesTable)
-        .set({ name: t.name, date: t.date, endDate: t.endDate })
+        .set({ name: t.name, date: t.date, endDate: t.endDate, ...(verschoben ? { updatedAt: new Date() } : {}) })
         .where(eq(racesTable.id, alt.id));
       aktualisiert++;
     }
@@ -1902,7 +1931,10 @@ export async function uebernehmeKalenderWettkaempfe(
 export async function updateRace(userId: string, id: string, patch: Partial<Omit<Race, "id">>): Promise<boolean> {
   const result = await db
     .update(racesTable)
-    .set(patch)
+    // updatedAt nur bei plan-relevanten Feldern: sonst wuerde eine korrigierte
+    // Schreibweise im Namen denselben teuren Neuaufbau ausloesen wie ein um
+    // drei Wochen verschobener A-Wettkampf.
+    .set(rennAenderungBetrifftPlan(patch) ? { ...patch, updatedAt: new Date() } : patch)
     .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
     .returning({ id: racesTable.id });
   return result.length > 0;

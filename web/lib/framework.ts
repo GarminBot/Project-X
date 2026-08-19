@@ -53,6 +53,27 @@ export type Race = {
   course?: Streckenprofil | null;
 };
 
+/**
+ * Aendert sich dadurch der AUFBAU auf diesen Termin?
+ *
+ * Nur diese vier Felder entwerten den Block: das Datum und das Enddatum
+ * verschieben Taper und Aufbau, die Prioritaet entscheidet ueberhaupt erst, ob
+ * getapert wird (nur A und B), und `kind` unterscheidet Wettkampf von
+ * Trainingslager. Name, Notiz, Sportart, Streckenprofil und die Kalender-
+ * Herkunft aendern am Aufbau nichts.
+ *
+ * WARUM NICHT `$onUpdate` AUF DER SPALTE: das wuerde bei JEDEM Update feuern,
+ * auch beim Anhaengen einer GPX-Datei und — schlimmer — bei jedem
+ * Kalender-Abruf, der Name oder Herkunft nachzieht. Ein Athlet mit
+ * Wettkampfkalender bekaeme dann bei jedem Sync eine vollstaendige
+ * Neuplanung zu 0.12 $. Die Bequemlichkeit waere hier also genau der Fehler.
+ */
+export const PLANRELEVANTE_RENNFELDER = ["date", "endDate", "priority", "kind"] as const;
+
+export function rennAenderungBetrifftPlan(patch: Partial<Omit<Race, "id">>): boolean {
+  return PLANRELEVANTE_RENNFELDER.some((f) => f in patch && patch[f] !== undefined);
+}
+
 /** Ist der Wert eine der neun bekannten Sportarten? */
 export function istSport(v: unknown): v is Sport {
   return typeof v === "string" && SPORTS.some((s) => s.id === v);
