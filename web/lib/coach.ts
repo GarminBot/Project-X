@@ -3,7 +3,7 @@ import type { activities, healthMetrics, EngineSettings, PerformanceSettings } f
 import { leseVerbrauch, type Verbrauch } from "./pricing";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
-import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, type TaperPhase } from "./framework";
+import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type TaperPhase } from "./framework";
 import { istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
@@ -1682,9 +1682,16 @@ export function buildAthleteContext(params: {
     : null;
   const returnToTraining = pauseTage != null && pauseTage >= RETURN_TO_TRAINING_TAGE;
   // Taper-Phase: nur dann ist TSB laut 16.1 der PRIMAERE Steuerwert.
-  const naechsterWettkampf = [...races]
-    .filter((r) => r.date >= today)
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  //
+  // Der Anker ist NICHT der chronologisch naechste Termin: ein Testrennen drei
+  // Tage vor dem Marathon verdeckte sonst den A-Taper. Die Auswahl stand hier
+  // frueher als vierte, inline duplizierte Kopie — jetzt eine Funktion fuer
+  // alle Pfade (siehe taperAnkerRennen).
+  const naechsterWettkampf = taperAnkerRennen(
+    races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Parameters<typeof taperAnkerRennen>[0],
+    profile.level,
+    today,
+  );
   const taperPhase = naechsterWettkampf
     ? computeTaper(
         Math.round(

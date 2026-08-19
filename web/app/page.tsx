@@ -4,7 +4,7 @@ import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { nextRace, raceStatus, sportLabel } from "@/lib/framework";
+import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
 import { currentCycleWeek, getActivePlan } from "@/lib/plan";
 import { computeReadiness } from "@/lib/readiness";
@@ -128,7 +128,10 @@ export default async function Dashboard({
   // Lauf, sagen aber übers Pensum dasselbe).
   const weekHours = weekActivities.reduce((s, a) => s + a.durationMin, 0) / 60;
 
-  const upcoming = nextRace(races, todayIso);
+  // taperAnkerRennen statt nextRace: ein Testrennen drei Tage vor dem Marathon
+  // verdeckte sonst den A-Taper, und das Dashboard haette "kein Taper"
+  // angezeigt, waehrend der Coach im Taper steuert.
+  const upcoming = taperAnkerRennen(races, profile.level, todayIso);
   const upcomingTaper = upcoming ? raceStatus(upcoming, profile.level, todayIso) : undefined;
   const today = healthDays[0];
   // UHR ZUERST: Garmins EIGENE Training Readiness gilt, wenn sie fuer HEUTE

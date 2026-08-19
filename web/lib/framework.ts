@@ -385,6 +385,60 @@ export function nextRace(races: Race[], today: string): Race | undefined {
     .sort((a, b) => a.date.localeCompare(b.date))[0];
 }
 
+/** Wie dringend ist eine Taper-Phase? Ausgeschrieben statt einer namenlosen Sortierung. */
+const TAPER_DRINGLICHKEIT: Record<TaperPhase, number> = {
+  ende: 4,
+  mitte: 3,
+  beginn: 2,
+  "pre-taper-overload": 1,
+  keiner: 0,
+};
+
+/**
+ * Das Rennen, das die Taper-Aussage traegt.
+ *
+ * ── DER FEHLER, DEN DAS BEHEBT ─────────────────────────────────────────────
+ * Bisher hing jede Taper-Rechnung an nextRace(), also am CHRONOLOGISCH
+ * naechsten Termin. Liegt ein Testrennen in 3 Tagen und der A-Wettkampf in 12,
+ * lieferte computeTaper(3, "C") "kein gezielter Taper" — und der A-Taper wurde
+ * NIE gerechnet. Fuer einen Laeufer mit Formtest zehn Tage vor dem Marathon ist
+ * das kein Randfall, sondern die uebliche Saisonplanung.
+ *
+ * Die Folge reichte weiter als der Text: in lib/coach.ts speist dieselbe Phase
+ * ueber `zyklusphase` die Trainability-Gewichtung und das Tages-Gate. Ein
+ * uebersehener A-Taper verschiebt damit die Steuerung in der wichtigsten Woche
+ * der Saison — dort ist die Form laut 16.1 der PRIMAERE Steuerwert, im Aufbau
+ * dagegen nur ein Faktor unter mehreren.
+ *
+ * ── WARUM EINE FUNKTION FUER ALLE PFADE ────────────────────────────────────
+ * Es gab vier Stellen mit dieser Auswahl: buildFrameworkContext, raceStatus
+ * (Dashboard, /plan, /profil) und eine INLINE DUPLIZIERTE Kopie in
+ * lib/coach.ts. Sie einzeln zu reparieren haette den naechsten
+ * Zwei-Wahrheiten-Fall erzeugt — der Coach saegt "A-Taper laeuft", das
+ * Dashboard zeigt "kein Taper".
+ *
+ * Gewaehlt wird der Termin mit der DRINGENDSTEN Taper-Phase; bei Gleichstand
+ * der chronologisch naechste. Damit bleibt das bisherige Verhalten ueberall
+ * dort unveraendert, wo es nur einen taper-relevanten Termin gibt.
+ */
+export function taperAnkerRennen(races: Race[], level: Level, today: string): Race | undefined {
+  const kuenftig = races
+    .filter((r) => r.date >= today && r.kind !== "trainingslager")
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (kuenftig.length === 0) return undefined;
+
+  let bester = kuenftig[0];
+  let besteStufe = TAPER_DRINGLICHKEIT[computeTaper(daysBetween(today, bester.date), bester.priority, level).phase];
+  for (const r of kuenftig.slice(1)) {
+    const stufe = TAPER_DRINGLICHKEIT[computeTaper(daysBetween(today, r.date), r.priority, level).phase];
+    if (stufe > besteStufe) {
+      bester = r;
+      besteStufe = stufe;
+    }
+  }
+  return bester;
+}
+
 export function daysBetween(fromIso: string, toIso: string): number {
   const from = new Date(fromIso + "T00:00:00");
   const to = new Date(toIso + "T00:00:00");
@@ -429,7 +483,11 @@ export function buildFrameworkContext(
       : "Kraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\n"
     : "";
 
-  const race = nextRace(races, today);
+  // NICHT nextRace(): das ist der chronologisch naechste Termin, und ein
+  // Testrennen drei Tage vor dem Marathon haette den A-Taper verdeckt. Siehe
+  // taperAnkerRennen. Der naehere Termin bleibt ueber die Wettkampfliste im
+  // Athletenkontext sichtbar (lib/coach.ts, raceListKompakt).
+  const race = taperAnkerRennen(races, level, today);
   let raceBlock = "";
   // 16.3: liegt der Athlet gerade im Re-Akklimatisationsfenster, sind Tests
   // (3.2) und B-Wettkaempfe (10.2) gesperrt. Hier deklariert statt im
