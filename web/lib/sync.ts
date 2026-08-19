@@ -46,6 +46,8 @@ import {
   hasActivitiesFromSource,
   getLatestGarminSnapshot,
   getSourceOrder,
+  beanspruecheTokenRefresh,
+  gibTokenRefreshFrei,
 } from "./repo";
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich } from "./time";
@@ -85,6 +87,36 @@ function isStale(lastSyncedAt: Date | null | undefined): boolean {
   return Date.now() - new Date(lastSyncedAt).getTime() > MIN_AUTO_SYNC_INTERVAL_MS;
 }
 
+// ── NUR EIN LAUF DARF EIN EINWEG-TOKEN EINLOESEN ────────────────────────────
+//
+// Strava, WHOOP, Oura und Suunto geben beim Erneuern ein NEUES Refresh-Token
+// zurueck und entwerten das alte. Es gibt aber drei unabhaengige Wege, die
+// gleichzeitig synchronisieren koennen: der 10-Minuten-Cron, die Webhooks (die
+// bei jeder neuen Einheit bzw. jeder gewerteten Nacht feuern) und die Knoepfe
+// auf /verbindungen. Treffen zwei aufeinander, lesen beide dasselbe Token und
+// loesen es beide ein — einer gewinnt, der andere bekommt einen Fehler und
+// schreibt im schlechtesten Fall seinen veralteten Stand darueber. Die
+// Verbindung ist dann DAUERHAFT tot, und der Athlet muss neu verbinden.
+// Access-Tokens leben rund eine Stunde, der Fall ist also ein Alltagsfall.
+//
+// Wer die Reservierung nicht bekommt, wartet kurz und liest den Stand neu —
+// abzubrechen waere unnoetig, denn der andere Lauf beschafft ja gerade genau
+// das Token, das hier gebraucht wird.
+const FREMDER_REFRESH_WARTE_MS = 2_500;
+
+async function warteAufFremdenRefresh(userId: string, provider: ConnectionProvider): Promise<string> {
+  await new Promise((r) => setTimeout(r, FREMDER_REFRESH_WARTE_MS));
+  const { decrypt } = await import("./vault");
+  const frisch = await getConnection(userId, provider);
+  const gueltigBis = frisch?.expiresAt ? new Date(frisch.expiresAt).getTime() : 0;
+  if (!frisch?.accessTokenEnc || gueltigBis < Date.now()) {
+    throw new Error(
+      `${provider}: ein anderer Lauf erneuert gerade den Zugang — beim naechsten Durchgang klappt es wieder.`,
+    );
+  }
+  return decrypt(frisch.accessTokenEnc);
+}
+
 export async function syncStravaForUser(userId: string): Promise<void> {
   const { decrypt, encrypt } = await import("./vault");
   const connection = await getConnection(userId, "strava");
@@ -95,13 +127,21 @@ export async function syncStravaForUser(userId: string): Promise<void> {
   let accessToken = decrypt(connection.accessTokenEnc);
   const expiresAt = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
   if (expiresAt < Date.now() + 60_000) {
-    const refreshed = await refreshStravaToken(decrypt(connection.refreshTokenEnc));
-    accessToken = refreshed.access_token;
-    await upsertConnection(userId, "strava", {
-      accessTokenEnc: encrypt(refreshed.access_token),
-      refreshTokenEnc: encrypt(refreshed.refresh_token),
-      expiresAt: new Date(refreshed.expires_at * 1000),
-    });
+    if (await beanspruecheTokenRefresh(userId, "strava")) {
+      try {
+      const refreshed = await refreshStravaToken(decrypt(connection.refreshTokenEnc));
+      accessToken = refreshed.access_token;
+      await upsertConnection(userId, "strava", {
+        accessTokenEnc: encrypt(refreshed.access_token),
+        refreshTokenEnc: encrypt(refreshed.refresh_token),
+        expiresAt: new Date(refreshed.expires_at * 1000),
+      });
+      } finally {
+        await gibTokenRefreshFrei(userId, "strava");
+      }
+    } else {
+      accessToken = await warteAufFremdenRefresh(userId, "strava");
+    }
   }
 
   const afterUnix = Math.floor(Date.now() / 1000) - STRAVA_SYNC_LOOKBACK_DAYS * 86_400;
@@ -160,13 +200,21 @@ export async function syncWhoopForUser(userId: string): Promise<void> {
     // WHOOP-Refresh-Tokens sind Einweg: die Antwort enthält ein NEUES —
     // sofort persistieren, sonst ist die Verbindung nach dem nächsten Ablauf
     // tot (Access-Tokens leben nur ~1 Stunde, das passiert also täglich).
-    const refreshed = await refreshWhoopToken(decrypt(connection.refreshTokenEnc));
-    accessToken = refreshed.access_token;
-    await upsertConnection(userId, "whoop", {
-      accessTokenEnc: encrypt(refreshed.access_token),
-      refreshTokenEnc: encrypt(refreshed.refresh_token),
-      expiresAt: new Date(Date.now() + refreshed.expires_in * 1000),
-    });
+    if (await beanspruecheTokenRefresh(userId, "whoop")) {
+      try {
+      const refreshed = await refreshWhoopToken(decrypt(connection.refreshTokenEnc));
+      accessToken = refreshed.access_token;
+      await upsertConnection(userId, "whoop", {
+        accessTokenEnc: encrypt(refreshed.access_token),
+        refreshTokenEnc: encrypt(refreshed.refresh_token),
+        expiresAt: new Date(Date.now() + refreshed.expires_in * 1000),
+      });
+      } finally {
+        await gibTokenRefreshFrei(userId, "whoop");
+      }
+    } else {
+      accessToken = await warteAufFremdenRefresh(userId, "whoop");
+    }
   }
 
   // WHOOP-User-ID nachtragen, falls die Verbindung vor diesem Feature
@@ -225,13 +273,21 @@ export async function syncOuraForUser(userId: string): Promise<void> {
   let accessToken = decrypt(connection.accessTokenEnc);
   const expiresAt = connection.expiresAt ? new Date(connection.expiresAt).getTime() : 0;
   if (expiresAt < Date.now() + 60_000) {
-    const refreshed = await refreshOuraToken(decrypt(connection.refreshTokenEnc));
-    accessToken = refreshed.access_token;
-    await upsertConnection(userId, "oura", {
-      accessTokenEnc: encrypt(refreshed.access_token),
-      refreshTokenEnc: encrypt(refreshed.refresh_token),
-      expiresAt: new Date(Date.now() + refreshed.expires_in * 1000),
-    });
+    if (await beanspruecheTokenRefresh(userId, "oura")) {
+      try {
+      const refreshed = await refreshOuraToken(decrypt(connection.refreshTokenEnc));
+      accessToken = refreshed.access_token;
+      await upsertConnection(userId, "oura", {
+        accessTokenEnc: encrypt(refreshed.access_token),
+        refreshTokenEnc: encrypt(refreshed.refresh_token),
+        expiresAt: new Date(Date.now() + refreshed.expires_in * 1000),
+      });
+      } finally {
+        await gibTokenRefreshFrei(userId, "oura");
+      }
+    } else {
+      accessToken = await warteAufFremdenRefresh(userId, "oura");
+    }
   }
 
   const since = new Date();
@@ -406,16 +462,24 @@ export async function syncSuuntoForUser(userId: string): Promise<void> {
         "Suunto-Zugriff ist abgelaufen und es liegt kein Erneuerungs-Token vor — bitte unter Verbindungen neu verbinden.",
       );
     }
-    const erneuert = await refreshSuuntoToken(decrypt(connection.refreshTokenEnc));
-    accessToken = erneuert.access_token;
-    await upsertConnection(userId, "suunto", {
-      accessTokenEnc: encrypt(erneuert.access_token),
-      // Das neue Refresh-Token SOFORT mitspeichern, falls Suunto eines
-      // mitschickt — bei Einweg-Tokens (wie bei WHOOP) waere die Verbindung
-      // sonst beim uebernaechsten Ablauf tot. Fehlt es, bleibt das alte gueltig.
-      ...(erneuert.refresh_token ? { refreshTokenEnc: encrypt(erneuert.refresh_token) } : {}),
-      expiresAt: new Date(Date.now() + (erneuert.expires_in ?? 86_400) * 1000),
-    });
+    if (await beanspruecheTokenRefresh(userId, "suunto")) {
+      try {
+      const erneuert = await refreshSuuntoToken(decrypt(connection.refreshTokenEnc));
+      accessToken = erneuert.access_token;
+      await upsertConnection(userId, "suunto", {
+        accessTokenEnc: encrypt(erneuert.access_token),
+        // Das neue Refresh-Token SOFORT mitspeichern, falls Suunto eines
+        // mitschickt — bei Einweg-Tokens (wie bei WHOOP) waere die Verbindung
+        // sonst beim uebernaechsten Ablauf tot. Fehlt es, bleibt das alte gueltig.
+        ...(erneuert.refresh_token ? { refreshTokenEnc: encrypt(erneuert.refresh_token) } : {}),
+        expiresAt: new Date(Date.now() + (erneuert.expires_in ?? 86_400) * 1000),
+      });
+      } finally {
+        await gibTokenRefreshFrei(userId, "suunto");
+      }
+    } else {
+      accessToken = await warteAufFremdenRefresh(userId, "suunto");
+    }
   }
 
   const spur: SyncSpur["teile"] = [];

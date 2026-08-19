@@ -3808,3 +3808,65 @@ export async function storniereNachricht(userId: string, id: string): Promise<bo
     .returning({ id: scheduledMessages.id });
   return rows.length > 0;
 }
+
+/**
+ * Reserviert den Token-Refresh EINER Verbindung fuer genau einen Lauf.
+ *
+ * ── WARUM DAS NOETIG IST ────────────────────────────────────────────────────
+ * WHOOPs Refresh-Token ist EINWEG: die Antwort auf einen Refresh enthaelt ein
+ * neues, das alte ist danach ungueltig. Bis hierher gab es keinerlei Sperre
+ * davor, und es gibt DREI unabhaengige Einsprungspunkte, die gleichzeitig
+ * laufen koennen — der 10-Minuten-Cron, der WHOOP-Webhook (der bei jedem
+ * fertig gewerteten Schlaf feuert) und der Knopf auf /verbindungen.
+ *
+ * Treffen zwei aufeinander, lesen beide dasselbe Token und loesen es beide
+ * ein. Einer gewinnt, der andere bekommt einen Fehler — und schreibt im
+ * schlechtesten Fall danach seinen eigenen, veralteten Stand darueber. Die
+ * Verbindung ist dann DAUERHAFT tot: ein abgelaufenes Access-Token, ein
+ * verbrauchtes Refresh-Token, und der Athlet muss neu verbinden. Access-Tokens
+ * leben rund eine Stunde, der Fall tritt also taeglich ein.
+ *
+ * Dieselbe Konstruktion wie bei den ungefragten Nachrichten und beim Uhr-Push:
+ * ein bedingtes UPDATE ist atomar, wer 0 Zeilen zurueckbekommt, hat verloren.
+ * Die Reservierung verfaellt von selbst — ein harter Vercel-Abbruch (der jedes
+ * finally umgeht) darf eine Verbindung nicht dauerhaft blockieren.
+ *
+ * KEINE MIGRATION: der Zeitstempel liegt in `meta`, und `jsonb_set` legt den
+ * Schluessel bei Bedarf selbst an. Das Lesen laeuft ueber `->>`, ein fehlender
+ * Schluessel ist damit schlicht NULL.
+ */
+export const TOKEN_REFRESH_CLAIM_TTL_MS = 60_000;
+
+export async function beanspruecheTokenRefresh(
+  userId: string,
+  provider: ConnectionProvider,
+): Promise<boolean> {
+  const verfallen = new Date(Date.now() - TOKEN_REFRESH_CLAIM_TTL_MS).toISOString();
+  const rows = await db
+    .update(connectionsTable)
+    .set({
+      meta: sql`jsonb_set(coalesce(${connectionsTable.meta}, '{}'::jsonb), '{tokenRefreshSeit}', to_jsonb(now()), true)`,
+    })
+    .where(
+      and(
+        eq(connectionsTable.userId, userId),
+        eq(connectionsTable.provider, provider),
+        sql`(${connectionsTable.meta}->>'tokenRefreshSeit' is null or (${connectionsTable.meta}->>'tokenRefreshSeit')::timestamptz < ${verfallen}::timestamptz)`,
+      ),
+    )
+    .returning({ id: connectionsTable.id });
+  return rows.length > 0;
+}
+
+/** Gibt die Reservierung sofort zurueck — nach Erfolg wie nach Fehlschlag. */
+export async function gibTokenRefreshFrei(userId: string, provider: ConnectionProvider): Promise<void> {
+  try {
+    await db
+      .update(connectionsTable)
+      .set({ meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) - 'tokenRefreshSeit'` })
+      .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)));
+  } catch (err) {
+    // Reine Aufraeumarbeit: die Reservierung verfaellt ohnehin von selbst.
+    console.warn(`gibTokenRefreshFrei (${provider}) fehlgeschlagen:`, err);
+  }
+}
