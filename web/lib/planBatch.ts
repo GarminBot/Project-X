@@ -19,7 +19,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { starteBatch, batchFertig, leseBatchErgebnisse } from "./llm/batch";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles } from "@/db/schema";
 import { bauePlanRequest, type PhasePlanResult } from "./phasePlan";
@@ -55,6 +55,43 @@ function leseZustand(profil: { planBatch?: unknown }): BatchZustand | null {
 
 async function merkeZustand(userId: string, z: BatchZustand | null): Promise<void> {
   await db.update(athleteProfiles).set({ planBatch: z }).where(eq(athleteProfiles.userId, userId));
+}
+
+/**
+ * Den Batch freigeben — aber nur, wenn er noch UNSERER ist.
+ *
+ * ── WARUM BEDINGT ──────────────────────────────────────────────────────────
+ * holePlanBatch wird aus JEDEM proaktiven Lauf aufgerufen, und die laufen alle
+ * paar Minuten aus mehreren Quellen (Cron, App-Beruehrung, Webhook). Zwei
+ * gleichzeitige Laeufe lasen bisher denselben Zustand, gaben ihn beide frei und
+ * liefen beide weiter:
+ *
+ *  - auf dem Erfolgspfad rechnete JEDER von beiden das Ergebnis ab
+ *    (protokolliereNutzung) und wendete den Plan an — der Plan ist der teuerste
+ *    Einzelposten der Rechnung.
+ *  - auf den beiden "zu-langsam"-Pfaden loeste JEDER von beiden einen
+ *    vollstaendigen, bezahlten Direktaufruf aus (lib/plan.ts,
+ *    holePlanBatchErgebnis).
+ *
+ * Das bedingte UPDATE macht daraus ein Wettrennen mit genau einem Gewinner.
+ * Wer verliert, bekommt false und meldet "anderer-lauf"; der Aufrufer behandelt
+ * das wie "laeuft" und ruft nichts auf.
+ *
+ * Dasselbe Muster wie beanspruecheTokenRefresh und claimNotification: ein
+ * bedingtes UPDATE mit RETURNING, ohne zusaetzlichen Zustand.
+ */
+async function gibBatchFrei(userId: string, batchId: string): Promise<boolean> {
+  const rows = await db
+    .update(athleteProfiles)
+    .set({ planBatch: null })
+    .where(
+      and(
+        eq(athleteProfiles.userId, userId),
+        sql`${athleteProfiles.planBatch}->>'batchId' = ${batchId}`,
+      ),
+    )
+    .returning({ id: athleteProfiles.userId });
+  return rows.length > 0;
 }
 
 /**
@@ -98,6 +135,8 @@ export async function startePlanBatch(
 
 export type BatchAbholung =
   | { status: "laeuft" }
+  /** Ein anderer Lauf hat den Batch bereits uebernommen — nichts tun. */
+  | { status: "anderer-lauf" }
   | { status: "kein-batch" }
   | { status: "zu-langsam"; todayIso: string }
   | { status: "fertig"; ergebnis: PhasePlanResult };
@@ -117,7 +156,7 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
     fertig = await batchFertig(z.batchId);
   } catch (err) {
     console.error(`Plan-Batch ${z.batchId} nicht abrufbar:`, err);
-    await merkeZustand(userId, null);
+    if (!(await gibBatchFrei(userId, z.batchId))) return { status: "anderer-lauf" };
     return { status: "zu-langsam", todayIso: z.todayIso };
   }
 
@@ -125,13 +164,14 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
     if (Date.now() - z.gestartetUm > BATCH_GEDULD_MS) {
       // Geduld am Ende: der Job laeuft weiter (Abbrechen waere ein zweiter
       // API-Aufruf ohne Nutzen), aber wir warten nicht laenger auf ihn.
-      await merkeZustand(userId, null);
+      if (!(await gibBatchFrei(userId, z.batchId))) return { status: "anderer-lauf" };
       return { status: "zu-langsam", todayIso: z.todayIso };
     }
     return { status: "laeuft" };
   }
 
-  await merkeZustand(userId, null);
+  // Der Gewinner dieses Wettrennens rechnet ab und wendet an — genau einer.
+  if (!(await gibBatchFrei(userId, z.batchId))) return { status: "anderer-lauf" };
   try {
     for (const eintrag of await leseBatchErgebnisse(z.batchId)) {
       // Ergebnisse kommen in BELIEBIGER Reihenfolge — deshalb ueber die

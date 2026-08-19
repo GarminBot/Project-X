@@ -1516,6 +1516,12 @@ export async function holePlanBatchErgebnis(userId: string): Promise<
   const abholung = await holePlanBatch(userId);
   if (abholung.status === "kein-batch") return { status: "nichts" };
   if (abholung.status === "laeuft") return { status: "laeuft" };
+  // Ein anderer Lauf hat den Batch uebernommen — wie "laeuft" behandeln.
+  //
+  // Der Unterschied ist bezahlt: ohne diesen Zweig fiele der Verlierer des
+  // Wettrennens in den "zu-langsam"-Pfad darunter und rechnete den teuersten
+  // Einzelposten der Rechnung ein zweites Mal direkt durch.
+  if (abholung.status === "anderer-lauf") return { status: "laeuft" };
 
   if (abholung.status === "zu-langsam") {
     // Rueckfall auf den Direktweg, wie zugesagt. `direktErzwingen` verhindert,
