@@ -17,10 +17,7 @@
 import type { GarminSnapshot } from "./garminMetrics";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv } from "./budget";
-import { slotLabel } from "@/db/schema";
-import { einheitenAmTag, einheitenText } from "./planner";
-import { gateFuerEinheit, gateText, sessionTypAusText, tsbTrend } from "./gating";
-import { istMxEinheit } from "./mx";
+import { einheitenText } from "./planner";
 import { frageModell, schluesselVorhanden } from "./llm/aufruf";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokenSpur } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
@@ -70,7 +67,7 @@ So baust du sie:
 
 Regeln:
 - Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich den Longrun vorziehen?"). Frag mit, ob er die Laufschuhe dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
-- Unter [zahlen] stehen "Tagesstatus" (GRUEN/GELB/ROT) und "Empfehlung fuer heute" — beides ist bereits fertig gerechnet. Uebernimm die Aussage, aber in Alltagssprache: sag nicht "Status GELB", sondern was es fuer ihn heisst. Steht dort ein Downgrade, sprich es an und biete es an, statt es zu verordnen.
+- Unter [zahlen] steht der "Tagesstatus" (GRUEN/GELB/ROT), im Kontext darunter der Block "Gate fuer die naechsten Einheiten" mit der Empfehlung fuer heute. Beides ist bereits fertig gerechnet. Uebernimm die Aussage, aber in Alltagssprache: sag nicht "Status GELB", sondern was es fuer ihn heisst. Steht dort ein Downgrade, sprich es an und biete es an, statt es zu verordnen.
 - Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Steht dort REDUZIEREN, oder faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
 - Eine lockere Grundlageneinheit — auch ein langer Longrun — nimmst du NIE allein wegen der Form zurueck (Abschnitt 16.1). Negative Form ist im Aufbau der Normalfall; entscheidend ist die Richtung ueber mehrere Tage, und die steht im Trainingslast-Block.
 - Wiederhol nicht, was du ihm gestern nach dem Training schon geschrieben hast (steht unten unter "Zuletzt von dir"). Gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
@@ -294,7 +291,6 @@ export async function sendMorningBriefing(
     }
     // 8.4: bei zwei Einheiten nennt der Morgengruss beide — sonst erfaehrt der
     // Athlet von der Abendeinheit gar nichts.
-    const heuteAlle = einheitenAmTag(engineState.plan, engineState.today);
     const heuteText = einheitenText(engineState.plan, engineState.today);
     if (heuteText) zeilen.push(`Heute laut Plan: ${heuteText}`);
 
@@ -318,40 +314,21 @@ export async function sendMorningBriefing(
           ? ` — ${engineState.overload.action}`
           : ""),
     );
-    // Die Gate-Wirkung fuer GENAU die heutige Einheit. Sie beruecksichtigt den
-    // Session-Typ (16.1) und den Stress-Score (16.3) und ist damit die
-    // Antwort auf "soll ich heute pushen oder zuruecknehmen" — die Frage, die
-    // laut 5.8 vor dem Trainingsfenster beantwortet sein muss.
-    // 8.4: BEIDE Einheiten gaten, nicht nur die erste. Die Gate-Staerke haengt
-    // am Session-Typ (16.1) — bei einem Tag mit lockerem Lauf morgens und HIT
-    // abends waere die Empfehlung fuer die Morgeneinheit ("wie geplant") die
-    // genaue Umkehrung dessen, was fuer die Abendeinheit gilt.
-    for (const einheit of heuteAlle) {
-      const typ = einheit.sessionTyp ?? sessionTypAusText(einheit.title, einheit.detail);
-      const wirkung = gateFuerEinheit({
-        typ,
-        stress: engineState.healthDays.find((h) => h.stressScore != null)?.stressScore ?? null,
-        returnToTraining: false,
-        nfor: engineState.overload.nfor,
-        erholungssignale:
-          engineState.overload.signals.find((s) => s.key === "hrv")?.active === true &&
-          engineState.overload.signals.find((s) => s.key === "rhr")?.active === true,
-        // R-14 braucht die HRV ALLEIN — nicht die Kombination darüber.
-        hrvZweiTageTief: engineState.overload.signals.find((s) => s.key === "hrv")?.active === true,
-        trend: tsbTrend([...engineState.tsbSeries].reverse()),
-        phase: "aufbau",
-      });
-      // R-42/R-47: bei einer MX-Einheit gibt es keine Intensitaetsstufen —
-      // gekuerzt wird zuerst die Rad-/Lauf-Ergaenzung DERSELBEN Woche.
-      const text = gateText(wirkung, {
-        istMx: istMxEinheit(einheit.title, einheit.detail),
-        hatSupport: engineState.plan.some((p) => !istMxEinheit(p.title, p.detail) && p.sessionTyp !== "ruhe"),
-      });
-      const wann = heuteAlle.length > 1 && slotLabel(einheit.slot) ? ` ${slotLabel(einheit.slot)}` : "";
-      zeilen.push(
-        `Empfehlung fuer heute${wann} (${typ}): ${text || "wie geplant durchziehen."}`,
-      );
-    }
+    // ── KEIN EIGENER GATE-BLOCK MEHR ──────────────────────────────────────
+    //
+    // Hier stand eine zweite Gate-Berechnung fuer die heutige Einheit — mit
+    // ZWEI hart gesetzten Eingaben: `returnToTraining: false` und
+    // `phase: "aufbau"`. Wiedereinstieg (Abschnitt 11) und Taper-Steuerung
+    // (7.2) waren in der Morgennachricht damit per Konstruktion tot, waehrend
+    // lib/coach.ts beide Werte ableitet.
+    //
+    // Repariert wurde das durch WEGLASSEN, nicht durch Nachziehen: der Block
+    // "## Gate fuer die naechsten Einheiten" steht ohnehin unbedingt im
+    // <athlete_context> DERSELBEN Anfrage (buildAthleteContext weiter unten)
+    // und deckt ueber `filter(d => d.date >= today).slice(0, 3)` den heutigen
+    // Tag mit ab — korrekt parametriert, mit MX-Kontext und mit Titel. Eine
+    // dritte Rechenstelle waere die naechste Divergenz gewesen.
+
     // ── 5.11 / R-37: Grundlage fuer den Essensvorschlag ────────────────────
     //
     // 6.5 liefert die Zielspanne, 5.9 das Timing — aber nicht die Uebersetzung
