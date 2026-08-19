@@ -3,6 +3,8 @@
 // Fällt bei Fehlern auf einen Mock-Wert zurück, damit die App auch ohne
 // Internetzugriff nicht abstürzt.
 
+import { anbieterFetch } from "./anbieterFetch";
+
 export type Weather = {
   tempC: number;
   maxTempC: number;
@@ -28,7 +30,7 @@ const ZURICH = { lat: 47.37, lon: 8.54 };
 
 async function geocode(city: string): Promise<{ lat: number; lon: number } | null> {
   try {
-    const res = await fetch(
+    const res = await anbieterFetch(
       `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=de`,
       { next: { revalidate: 86_400 } },
     );
@@ -44,7 +46,7 @@ async function geocode(city: string): Promise<{ lat: number; lon: number } | nul
 export async function getWeather(city: string = "Zürich"): Promise<Weather> {
   try {
     const coords = (await geocode(city)) ?? ZURICH;
-    const res = await fetch(
+    const res = await anbieterFetch(
       `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max&timezone=auto&forecast_days=1`,
       { next: { revalidate: 1800 } },
     );

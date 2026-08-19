@@ -30,6 +30,7 @@ import {
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
 import { bildTypFuer, dokumentArt, type TgBildTyp, type TgMediaType } from "./telegramDatei";
+import { anbieterFetch } from "./anbieterFetch";
 
 function token(): string {
   const t = process.env.TELEGRAM_BOT_TOKEN;
@@ -38,7 +39,7 @@ function token(): string {
 }
 
 async function tg(method: string, params?: Record<string, unknown>) {
-  const res = await fetch(`https://api.telegram.org/bot${token()}/${method}`, {
+  const res = await anbieterFetch(`https://api.telegram.org/bot${token()}/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: params ? JSON.stringify(params) : undefined,
@@ -90,7 +91,7 @@ export async function downloadTelegramFile(
   mediaType: TgMediaType = "image/jpeg",
 ): Promise<{ data: string; mediaType: TgMediaType }> {
   const filePath = await getFilePath(fileId);
-  const res = await fetch(`https://api.telegram.org/file/bot${token()}/${filePath}`);
+  const res = await anbieterFetch(`https://api.telegram.org/file/bot${token()}/${filePath}`);
   if (!res.ok) throw new Error(`Telegram-Datei-Download fehlgeschlagen (${res.status}).`);
   const buffer = await res.arrayBuffer();
   // Fotos, die Telegram im "photo"-Feld einer Nachricht schickt, sind immer

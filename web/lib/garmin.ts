@@ -9,6 +9,7 @@
 // bevor produktiv genutzt wird — Garmin kann Endpunkte ändern.
 
 import { randomBytes, createHash } from "node:crypto";
+import { anbieterFetch, tokenFetch } from "./anbieterFetch";
 
 const AUTHORIZE_URL = "https://connect.garmin.com/oauth2Confirm";
 const TOKEN_URL = "https://diauth.garmin.com/di-oauth2-service/oauth/token";
@@ -48,7 +49,7 @@ type GarminTokenResponse = {
 };
 
 export async function exchangeGarminCode(code: string, codeVerifier: string): Promise<GarminTokenResponse> {
-  const res = await fetch(TOKEN_URL, {
+  const res = await tokenFetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -65,7 +66,7 @@ export async function exchangeGarminCode(code: string, codeVerifier: string): Pr
 }
 
 export async function refreshGarminToken(refreshToken: string): Promise<GarminTokenResponse> {
-  const res = await fetch(TOKEN_URL, {
+  const res = await tokenFetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -82,7 +83,7 @@ export async function refreshGarminToken(refreshToken: string): Promise<GarminTo
 // Health-API-Beispielabruf (Schlaf/HRV/Ruhepuls) — Endpunkt-Pfad bei Freigabe
 // gegen Garmins Health API Dokumentation verifizieren.
 export async function fetchGarminDailySummaries(accessToken: string, uploadStartTimeInSeconds: number) {
-  const res = await fetch(
+  const res = await anbieterFetch(
     `${API_BASE}/wellness-api/rest/dailies?uploadStartTimeInSeconds=${uploadStartTimeInSeconds}&uploadEndTimeInSeconds=${Math.floor(Date.now() / 1000)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );

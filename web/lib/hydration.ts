@@ -23,6 +23,7 @@
  */
 
 import type { GarminActivityDetail } from "@/db/schema";
+import { anbieterFetch } from "./anbieterFetch";
 
 /** Baustein 1, EFSA-Richtwert fuer sedentaere Erwachsene. */
 export const BASIS_ML_PRO_KG = { min: 30, max: 35 } as const;
@@ -268,7 +269,7 @@ async function wetterZurStunde(
   if (!Number.isFinite(tageZurueck) || tageZurueck < 0 || tageZurueck > 90) return null;
 
   try {
-    const geo = await fetch(
+    const geo = await anbieterFetch(
       `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=de`,
       { next: { revalidate: 86_400 } },
     );
@@ -277,7 +278,7 @@ async function wetterZurStunde(
     const hit = gd.results?.[0];
     if (!hit) return null;
 
-    const res = await fetch(
+    const res = await anbieterFetch(
       `https://api.open-meteo.com/v1/forecast?latitude=${hit.latitude}&longitude=${hit.longitude}` +
         `&hourly=temperature_2m,relative_humidity_2m&past_days=${Math.max(1, tageZurueck)}&forecast_days=1&timezone=auto`,
       { next: { revalidate: 3600 } },

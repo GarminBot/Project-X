@@ -9,6 +9,7 @@
 import { askCoach, tryLinkCode } from "./chatbot";
 import { getUserIdByExternalId } from "./repo";
 import { strippeMarker } from "./chatMarker";
+import { anbieterFetch } from "./anbieterFetch";
 
 const GRAPH_VERSION = "v21.0";
 
@@ -29,7 +30,7 @@ export async function sendWhatsAppMessage(to: string, rohtext: string) {
   // sendMessage(): das ist der einzige Ausgang zu WhatsApp, und ein
   // vergessener Aufrufer wäre für den Athleten sofort sichtbar.
   const text = strippeMarker(rohtext);
-  const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId()}/messages`, {
+  const res = await anbieterFetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId()}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken()}`, "Content-Type": "application/json" },
     body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: text.slice(0, 4096) } }),

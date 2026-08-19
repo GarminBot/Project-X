@@ -30,9 +30,11 @@ import {
   GarminRateLimitError,
   GarminRequestError,
   GarminValidationError,
+  GarminTimeoutError,
   type GarminTokens,
   type TokenStorage,
 } from "garmin-connect-sdk";
+import { ANBIETER_FRIST_MS, AnbieterTimeoutError, anbieterFetch, tokenFetch } from "./anbieterFetch";
 import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
 import { syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail } from "./garminSleep";
@@ -229,7 +231,7 @@ export async function garminRawGetAny(
   if (!tokens?.accessToken) return null;
   const url = new URL(`https://connectapi.garmin.com${path}`);
   if (query) for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
-  const res = await fetch(url, {
+  const res = await anbieterFetch(url, {
     headers: { authorization: `Bearer ${tokens.accessToken}`, accept: "application/json" },
   });
   if (res.status === 429) {
@@ -260,7 +262,7 @@ export async function garminRawGet(
   if (!tokens?.accessToken) return null;
   const url = new URL(`https://connectapi.garmin.com${path}`);
   if (query) for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
-  const res = await fetch(url, {
+  const res = await anbieterFetch(url, {
     headers: { authorization: `Bearer ${tokens.accessToken}`, accept: "application/json" },
   });
   if (res.status === 429) {
@@ -282,8 +284,43 @@ export async function garminRawGet(
 // Gemeinsamer Session-Restore für alle Garmin-Aufrufer (Sync UND Watch-Push,
 // siehe lib/garminWorkouts.ts) — ein abgelaufenes Token liefert überall
 // dieselbe verständliche Fehlermeldung statt einer rohen SDK-Exception.
+// Der Token-Pfad des SDK, mit LANGER Frist und einem Fehlertyp, den das SDK
+// selbst kennt.
+//
+// Warum die SDK-eigene Klasse und nicht unser AnbieterTimeoutError: das SDK
+// wiederholt nach `defaultShouldRetry` (dist/index.js:126), und dort faellt
+// ein FREMDER Fehler auf `return true` durch — er wuerde also 4x gefeuert.
+// `GarminTimeoutError` erbt dagegen von `GarminRequestError` mit
+// `statusCode: undefined`, und `isRetryableStatus(undefined)` ist false.
+// Live nachgeprueft, nicht aus der Doku uebernommen.
+async function garminTokenFetch(url: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> {
+  try {
+    return await tokenFetch(url as string | URL, init ?? {});
+  } catch (err) {
+    if (err instanceof AnbieterTimeoutError) {
+      throw new GarminTimeoutError({ message: err.message, endpoint: String(url) });
+    }
+    throw err;
+  }
+}
+
 export async function restoreGarminSession(userId: string): Promise<{ sdk: GarminConnectSDK } | { error: string }> {
-  const sdk = new GarminConnectSDK({ storage: new DbTokenStorage(userId) });
+  const sdk = new GarminConnectSDK({
+    storage: new DbTokenStorage(userId),
+    // ── FRIST FUER ALLE SDK-DATENENDPUNKTE ────────────────────────────────
+    //
+    // Ohne timeoutMs setzt das SDK gar keinen AbortController: `if (!timeoutMs)
+    // return this.#fetch(url, options);` (dist/index.js:1570). Alle Abrufe ueber
+    // sdk.activities/sdk.health/sdk.user liefen also unbegrenzt.
+    timeoutMs: ANBIETER_FRIST_MS,
+    // Der AuthService (Token-Erneuerung beim restoreSession) geht NICHT ueber
+    // den HttpClient und bekommt deshalb kein timeoutMs — er landet direkt hier.
+    // Erkennbar daran, dass ihm kein signal mitgegeben wird.
+    fetch: (url, init) =>
+      init?.signal
+        ? fetch(url, init) // HttpClient — hat schon seine eigene Frist
+        : garminTokenFetch(url, init),
+  });
   const restored = await sdk.restoreSession();
   if (!restored) {
     return { error: "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden." };

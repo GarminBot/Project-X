@@ -13,6 +13,7 @@
 // ersten Tester auf "In production" stehen.
 
 import type { RohTermin } from "./normalize";
+import { anbieterFetch, tokenFetch } from "../anbieterFetch";
 
 export class GoogleCalendarError extends Error {}
 
@@ -42,7 +43,7 @@ export function googleAuthorizeUrl(state: string, redirectUri: string): string {
 type TokenAntwort = { access_token: string; refresh_token?: string; expires_in: number };
 
 async function tokenAnfrage(body: Record<string, string>): Promise<TokenAntwort> {
-  const res = await fetch(TOKEN, {
+  const res = await tokenFetch(TOKEN, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(body).toString(),
@@ -83,7 +84,7 @@ export function refreshGoogleToken(refreshToken: string) {
 async function api(pfad: string, token: string, query: Record<string, string> = {}): Promise<unknown> {
   const url = new URL(`${API}${pfad}`);
   for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
-  const res = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  const res = await anbieterFetch(url, { headers: { authorization: `Bearer ${token}` } });
   if (res.status === 401) throw new GoogleCalendarError("Google-Zugang abgelaufen — bitte neu verbinden.");
   if (res.status === 403) throw new GoogleCalendarError("Google verweigert den Zugriff (Kontingent oder fehlende Freigabe).");
   if (res.status === 404) throw new GoogleCalendarError("Kalender bei Google nicht gefunden — vermutlich gelöscht.");

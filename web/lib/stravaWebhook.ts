@@ -20,6 +20,7 @@
 // connections.externalId landet (siehe app/api/connections/strava/callback).
 
 import { publicAppUrl } from "./appUrl";
+import { anbieterFetch } from "./anbieterFetch";
 
 const SUBSCRIPTION_URL = "https://www.strava.com/api/v3/push_subscriptions";
 
@@ -51,7 +52,7 @@ export async function listStravaSubscriptions(): Promise<StravaSubscription[]> {
   const url = new URL(SUBSCRIPTION_URL);
   url.searchParams.set("client_id", creds.client_id);
   url.searchParams.set("client_secret", creds.client_secret);
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await anbieterFetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error(`Strava-Subscriptions konnten nicht gelesen werden (${res.status}): ${await res.text()}`);
   const data = await res.json();
   return Array.isArray(data) ? data : [];
@@ -84,7 +85,7 @@ export async function ensureStravaSubscription(): Promise<{ id: number; callback
     callback_url: callbackUrl,
     verify_token: stravaVerifyToken(),
   });
-  const res = await fetch(SUBSCRIPTION_URL, {
+  const res = await anbieterFetch(SUBSCRIPTION_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
@@ -105,7 +106,7 @@ export async function deleteStravaSubscription(id: number): Promise<void> {
   const url = new URL(`${SUBSCRIPTION_URL}/${id}`);
   url.searchParams.set("client_id", creds.client_id);
   url.searchParams.set("client_secret", creds.client_secret);
-  const res = await fetch(url, { method: "DELETE" });
+  const res = await anbieterFetch(url, { method: "DELETE" });
   // 204 = geloescht. 404 = existiert nicht mehr, fuer uns dasselbe Ergebnis.
   if (!res.ok && res.status !== 404) {
     throw new Error(`Subscription ${id} konnte nicht geloescht werden (${res.status}): ${await res.text()}`);

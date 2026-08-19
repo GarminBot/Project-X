@@ -29,6 +29,11 @@
 // Proxy, der die Ziel-IP beim Verbindungsaufbau prueft. Das steht hier, damit
 // niemand die Schranke fuer mehr haelt, als sie ist.
 
+import { anbieterFetch } from "./anbieterFetch";
+
+/** Vorgabe je Sprung, wenn der Aufrufer keine nennt. */
+const SICHER_FRIST_MS = 20_000;
+
 export class ZielVerbotenError extends Error {}
 
 /** Zeigt der Hostname auf das eigene oder ein privates Netz? */
@@ -119,6 +124,12 @@ export type SicherFetchOpts = {
   maxHops?: number;
   /** Zusaetzlich: das Ziel muss beim selben Anbieter bleiben wie diese Adresse. */
   bleibtBei?: string;
+  /**
+   * Zeitlimit je Sprung. Beide heutigen Aufrufer geben eines ueber
+   * `init.signal` mit — ein dritter haette keines, und es fiele niemandem auf.
+   * Diese Vorgabe ist die Untergrenze; ein mitgegebenes Signal gilt zusaetzlich.
+   */
+  fristMs?: number;
 };
 
 export type SicherAntwort = { status: number; text: string; headers: Headers; url: string };
@@ -144,7 +155,9 @@ export async function sicherFetch(
   }
 
   for (let hop = 0; ; hop++) {
-    const res = await fetch(ziel, { ...init, redirect: "manual" });
+    // Ueber anbieterFetch: die Frist gilt damit auch dann, wenn ein Aufrufer
+    // keine mitgibt. Ein vorhandenes init.signal bleibt erhalten.
+    const res = await anbieterFetch(ziel, { ...init, redirect: "manual" }, opts.fristMs ?? SICHER_FRIST_MS);
     const umleitung = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
     if (!umleitung) return { status: res.status, text: await leseBegrenzt(res, opts.maxBytes), headers: res.headers, url: ziel };
 

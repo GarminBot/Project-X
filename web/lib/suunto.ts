@@ -58,6 +58,7 @@
 
 import { publicAppUrl } from "./appUrl";
 import { RHR_SUUNTO_SLEEP_MIN } from "./restingHrMethod";
+import { anbieterFetch, tokenFetch } from "./anbieterFetch";
 
 const AUTHORIZE_URL = "https://cloudapi-oauth.suunto.com/oauth/authorize";
 const TOKEN_URL = "https://cloudapi-oauth.suunto.com/oauth/token";
@@ -133,7 +134,7 @@ async function tokenRequest(body: Record<string, string>): Promise<SuuntoTokenRe
     `${process.env.SUUNTO_CLIENT_ID ?? ""}:${process.env.SUUNTO_CLIENT_SECRET ?? ""}`,
   ).toString("base64");
 
-  const res = await fetch(TOKEN_URL, {
+  const res = await tokenFetch(TOKEN_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -173,7 +174,7 @@ export async function refreshSuuntoToken(refreshToken: string): Promise<SuuntoTo
  * Einheiten im Zeitraum der Normalfall und kein Fehler.
  */
 async function suuntoGet<T>(pfad: string, accessToken: string): Promise<T | null> {
-  const res = await fetch(`${API_BASE}${pfad}`, {
+  const res = await anbieterFetch(`${API_BASE}${pfad}`, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Ocp-Apim-Subscription-Key": process.env.SUUNTO_SUBSCRIPTION_KEY ?? "",

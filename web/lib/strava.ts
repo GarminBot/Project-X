@@ -2,6 +2,8 @@
 // App anlegen: https://www.strava.com/settings/api — Callback-Domain muss
 // APP_URL entsprechen (lokal: localhost).
 
+import { anbieterFetch, tokenFetch } from "./anbieterFetch";
+
 function appUrl(): string {
   return process.env.APP_URL ?? "http://localhost:3000";
 }
@@ -26,7 +28,7 @@ type StravaTokenResponse = {
 };
 
 export async function exchangeStravaCode(code: string): Promise<StravaTokenResponse> {
-  const res = await fetch("https://www.strava.com/oauth/token", {
+  const res = await tokenFetch("https://www.strava.com/oauth/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -41,7 +43,7 @@ export async function exchangeStravaCode(code: string): Promise<StravaTokenRespo
 }
 
 export async function refreshStravaToken(refreshToken: string): Promise<StravaTokenResponse> {
-  const res = await fetch("https://www.strava.com/oauth/token", {
+  const res = await tokenFetch("https://www.strava.com/oauth/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -128,7 +130,7 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
   // Training bei so einem Athleten gar nicht mehr gesehen.
   const raw: StravaActivity[] = [];
   for (let seite = 1; seite <= MAX_SEITEN; seite++) {
-    const res = await fetch(
+    const res = await anbieterFetch(
       `https://www.strava.com/api/v3/athlete/activities?after=${afterUnix}&per_page=${SEITENGROESSE}&page=${seite}`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
     );

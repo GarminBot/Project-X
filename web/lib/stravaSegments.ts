@@ -17,6 +17,7 @@
 // Der bestehende Scope `activity:read_all` (lib/strava.ts) deckt das ab.
 
 import type { StravaSegmentErgebnis } from "@/db/schema";
+import { anbieterFetch } from "./anbieterFetch";
 
 // Strava deckelt Lesezugriffe deutlich enger als Schreibzugriffe. Der Abruf
 // hier kommt zusätzlich zum normalen Aktivitäts-Sync, deshalb ein knapper
@@ -62,7 +63,7 @@ export class StravaSegmentError extends Error {}
  * eine Einheit ohne Segmente ist der Normalfall und ergibt eine leere Liste.
  */
 export async function fetchStravaSegments(accessToken: string, activityId: string): Promise<StravaSegmentErgebnis[]> {
-  const res = await fetch(
+  const res = await anbieterFetch(
     `https://www.strava.com/api/v3/activities/${activityId}?include_all_efforts=true`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );

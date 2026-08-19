@@ -33,6 +33,7 @@
 
 import { publicAppUrl } from "./appUrl";
 import { RHR_POLAR_NIGHTLY } from "./restingHrMethod";
+import { anbieterFetch, tokenFetch } from "./anbieterFetch";
 
 const AUTHORIZE_URL = "https://flow.polar.com/oauth2/authorization";
 const TOKEN_URL = "https://polarremote.com/v2/oauth2/token";
@@ -90,7 +91,7 @@ export async function exchangePolarCode(code: string): Promise<PolarTokenRespons
     `${process.env.POLAR_CLIENT_ID ?? ""}:${process.env.POLAR_CLIENT_SECRET ?? ""}`,
   ).toString("base64");
 
-  const res = await fetch(TOKEN_URL, {
+  const res = await tokenFetch(TOKEN_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -120,7 +121,7 @@ export async function exchangePolarCode(code: string): Promise<PolarTokenRespons
  * weil diese Meldungen auf /verbindungen direkt sichtbar werden.
  */
 async function polarGet<T>(path: string, accessToken: string): Promise<T | null> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await anbieterFetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
   });
 
@@ -210,7 +211,7 @@ export type PolarRegistration =
   | { status: "bereits-registriert" };
 
 export async function registerPolarUser(accessToken: string, memberId: string): Promise<PolarRegistration> {
-  const res = await fetch(`${API_BASE}/v3/users`, {
+  const res = await anbieterFetch(`${API_BASE}/v3/users`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -246,7 +247,7 @@ export async function registerPolarUser(accessToken: string, memberId: string): 
  * spaeter kein anderes Polar-Konto mehr verbinden.
  */
 export async function deregisterPolarUser(accessToken: string, polarUserId: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/v3/users/${encodeURIComponent(polarUserId)}`, {
+  const res = await anbieterFetch(`${API_BASE}/v3/users/${encodeURIComponent(polarUserId)}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
   });

@@ -39,6 +39,7 @@ import {
   GarminRequestError,
   type GarminTokens,
 } from "garmin-connect-sdk";
+import { tokenFetch } from "./anbieterFetch";
 
 const SSO_BASE_URL = "https://sso.garmin.com";
 const DI_AUTH_BASE_URL = "https://diauth.garmin.com";
@@ -219,7 +220,7 @@ function normalizeTokenResponse(payload: JsonObject, existingClientId?: string):
 
 async function exchangeTicket(ticket: string): Promise<GarminTokens> {
   for (const clientId of DI_CLIENT_IDS) {
-    const response = await fetch(`${DI_AUTH_BASE_URL}/di-oauth2-service/oauth/token`, {
+    const response = await tokenFetch(`${DI_AUTH_BASE_URL}/di-oauth2-service/oauth/token`, {
       method: "POST",
       headers: {
         authorization: buildBasicAuth(clientId),
@@ -257,7 +258,7 @@ export async function startGarminLogin(email: string, password: string): Promise
   const loginUrl = new URL(`${SSO_BASE_URL}/mobile/api/login`);
   loginUrl.search = new URLSearchParams({ clientId: SSO_CLIENT_ID, locale: "en-US", service: MOBILE_SERVICE_URL }).toString();
 
-  const loginResponse = await fetch(loginUrl, {
+  const loginResponse = await tokenFetch(loginUrl, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -324,7 +325,7 @@ export async function completeGarminMfa(pending: GarminMfaPending, code: string)
   const mfaUrl = new URL(`${SSO_BASE_URL}/mobile/api/mfa/verifyCode`);
   mfaUrl.search = new URLSearchParams({ clientId: SSO_CLIENT_ID, locale: "en-US", service: MOBILE_SERVICE_URL }).toString();
 
-  const response = await fetch(mfaUrl, {
+  const response = await tokenFetch(mfaUrl, {
     method: "POST",
     headers: {
       "content-type": "application/json",

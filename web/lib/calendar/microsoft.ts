@@ -9,6 +9,7 @@
 // Private Konten (outlook.com, hotmail.com) sind davon nicht betroffen.
 
 import type { RohTermin } from "./normalize";
+import { anbieterFetch, tokenFetch } from "../anbieterFetch";
 
 export class MicrosoftCalendarError extends Error {}
 
@@ -37,7 +38,7 @@ export function microsoftAuthorizeUrl(state: string, redirectUri: string): strin
 type TokenAntwort = { access_token: string; refresh_token?: string; expires_in: number };
 
 async function tokenAnfrage(body: Record<string, string>): Promise<TokenAntwort> {
-  const res = await fetch(TOKEN, {
+  const res = await tokenFetch(TOKEN, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(body).toString(),
@@ -82,7 +83,7 @@ export function refreshMicrosoftToken(refreshToken: string) {
 async function graph(pfad: string, token: string, opts: { query?: Record<string, string>; zeitzone?: string } = {}): Promise<unknown> {
   const url = pfad.startsWith("http") ? new URL(pfad) : new URL(`${GRAPH}${pfad}`);
   for (const [k, v] of Object.entries(opts.query ?? {})) url.searchParams.set(k, v);
-  const res = await fetch(url, {
+  const res = await anbieterFetch(url, {
     headers: {
       authorization: `Bearer ${token}`,
       // Ohne diesen Header liefert Graph die Zeiten in UTC. Mit ihm kommen sie

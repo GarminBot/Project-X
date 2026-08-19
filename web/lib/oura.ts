@@ -15,6 +15,7 @@ const TOKEN_URL = "https://api.ouraring.com/oauth/token";
 const API_BASE = "https://api.ouraring.com/v2";
 
 import { todayIsoZurich } from "./time";
+import { anbieterFetch, tokenFetch } from "./anbieterFetch";
 
 export function ouraAuthorizeUrl(state: string): string {
   const params = new URLSearchParams({
@@ -34,7 +35,7 @@ type OuraTokenResponse = {
 };
 
 export async function exchangeOuraCode(code: string): Promise<OuraTokenResponse> {
-  const res = await fetch(TOKEN_URL, {
+  const res = await tokenFetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -50,7 +51,7 @@ export async function exchangeOuraCode(code: string): Promise<OuraTokenResponse>
 }
 
 export async function refreshOuraToken(refreshToken: string): Promise<OuraTokenResponse> {
-  const res = await fetch(TOKEN_URL, {
+  const res = await tokenFetch(TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -84,7 +85,7 @@ type OuraSleepDoc = {
 type OuraPersonalInfo = { weight?: number };
 
 async function ouraGet<T>(path: string, accessToken: string): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const res = await anbieterFetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
   if (!res.ok) throw new Error(`Oura-Abruf fehlgeschlagen (${path}): ${res.status}`);
   return res.json();
 }
