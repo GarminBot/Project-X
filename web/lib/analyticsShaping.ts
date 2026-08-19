@@ -68,6 +68,10 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       if (base.avgPaceMinPerKm == null && other.avgPaceMinPerKm != null) base.avgPaceMinPerKm = other.avgPaceMinPerKm;
       if (base.distanceKm <= 0 && other.distanceKm > 0) base.distanceKm = other.distanceKm;
       if (base.durationMin <= 0 && other.durationMin > 0) base.durationMin = other.durationMin;
+      // Dieselbe Begruendung wie beim Puls eine Zeile darueber: Garmins
+      // Listen-Endpunkt liefert das Detail nicht, der Detail-Abruf schon —
+      // liegt es an der Zweitquelle derselben Einheit, gehoert es hierher.
+      if (base.garminDetail == null && other.garminDetail != null) base.garminDetail = other.garminDetail;
     }
     if (base.avgPaceMinPerKm == null && base.distanceKm > 0 && base.durationMin > 0) {
       base.avgPaceMinPerKm = Math.round((base.durationMin / base.distanceKm) * 100) / 100;
@@ -338,6 +342,17 @@ export type LoggedActivity = {
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
   source: string;
+  /**
+   * Optional, damit reine Anzeige-Aufrufer unberuehrt bleiben.
+   *
+   * Wird bei der Zusammenfuehrung wie avgHr aus der Zweitquelle ergaenzt: es
+   * ist ein reiner Messwert-Anhang derselben realen Einheit, kein Urteil.
+   * Garmins Listen-Endpunkt liefert ihn nicht, der Detail-Abruf schon — und
+   * genau daran haengt `lockereEinheit` in lib/execution.ts. Ohne die
+   * Ergaenzung gilt bei fehlendem Detail JEDE Einheit als locker, und der
+   * EF-Trend bildet dann nur noch den Trainingsmix ab statt der Oekonomie.
+   */
+  garminDetail?: unknown;
 };
 
 export type ActivityLogGroup = { activities: LoggedActivity[]; sources: string[] };
