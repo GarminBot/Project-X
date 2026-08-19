@@ -209,7 +209,26 @@ export function efTrend(
     efBasis: ExecutionKennzahlen["efBasis"];
     lockereEinheit: boolean;
   }[],
-): { richtung: "steigend" | "stabil" | "fallend"; aenderungPct: number; basis: "watt" | "tempo"; anzahl: number } | null {
+): {
+  richtung: "steigend" | "stabil" | "fallend";
+  aenderungPct: number;
+  basis: "watt" | "tempo";
+  anzahl: number;
+  /**
+   * Der Zeitraum, ueber den der Trend tatsaechlich laeuft.
+   *
+   * `anzahl` allein sagt das nicht: sechs brauchbare Einheiten koennen zehn
+   * Tage oder ein halbes Jahr abdecken, je nachdem wie viele Einheiten Puls
+   * oder Watt mitgebracht haben. Abschnitt 6.1 Zeile 2 nennt aber ausdruecklich
+   * einen ZEITRAUM ("> 3-4 Wochen"), keine Anzahl.
+   *
+   * Bewusst hier und nicht beim Aufrufer: die Reihe wird oben schon sortiert
+   * und gefiltert; sie draussen ein zweites Mal aufzubauen koennte von `anzahl`
+   * abweichen, ohne dass es jemandem auffaellt.
+   */
+  vonDatum: string;
+  bisDatum: string;
+} | null {
   const brauchbar = einheiten
     .filter((e) => e.efficiencyFactor != null && e.efBasis != null && e.lockereEinheit)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -232,7 +251,14 @@ export function efTrend(
   // 3 % ist die Grenze, unterhalb derer der Wert im Rauschen von Wetter,
   // Untergrund und Tagesform verschwindet — kein Fortschritt, sondern Zufall.
   const richtung = aenderungPct > 3 ? "steigend" : aenderungPct < -3 ? "fallend" : "stabil";
-  return { richtung, aenderungPct, basis, anzahl: reihe.length };
+  return {
+    richtung,
+    aenderungPct,
+    basis,
+    anzahl: reihe.length,
+    vonDatum: reihe[0].date,
+    bisDatum: reihe[reihe.length - 1].date,
+  };
 }
 
 /**
