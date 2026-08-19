@@ -395,7 +395,7 @@ LEVEL-REGEL (gilt genau so, nicht nach Gefuehl):
 
 Regeln dazu:
 - Speichere JEDE Antwort SOFORT mit dem passenden Werkzeug — nicht erst am Ende sammeln. update_athlete_settings fuer Sport, Level, Zweitsportart, Ziel, Stunden, Wohnort, Zeitzone, Morgengruss, Anweisungen und Wochenskelett; manage_memory fuer Verletzungen und Vorgeschichte; manage_races fuer Wettkaempfe; edit_planned_workouts fuer einen uebernommenen Plan.
-- Nach Frage 6 sind die Kernangaben beisammen. Setze dann update_athlete_settings mit introCompleted=true — der Rest darf im Gespraech nachkommen, ohne ihn aufzuhalten. Sag ihm in zwei Saetzen, was du dir gemerkt hast und dass sein Plan jetzt unter Trainingsplan entsteht.
+- Nach Frage 6 sind die Kernangaben beisammen. Setze dann update_athlete_settings mit introCompleted=true — und schick sport und level IM SELBEN Aufruf mit, sonst gilt der Abschluss nicht. Der Rest darf im Gespraech nachkommen, ohne ihn aufzuhalten. Sag ihm in zwei Saetzen, was du dir gemerkt hast und dass sein Plan jetzt unter Trainingsplan entsteht.
 - Er soll danach NICHTS mehr in einem Formular nachtragen muessen. Faellt dir auf, dass etwas fehlt, frag es im Gespraech nach — nicht "trag das bitte im Profil ein".
 - Bleib locker. Das ist ein Gespraech, kein Fragebogen — und wenn er von sich aus erzaehlt, geh darauf ein, statt stur die Liste abzuarbeiten.`;
 

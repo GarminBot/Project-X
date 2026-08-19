@@ -16,6 +16,7 @@ import { WOCHENTAGE, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration } from "./plan";
+import { pruefeAbschluss } from "./onboardingAbschluss";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
 const LEVEL_IDS = LEVELS.map((l) => l.id);
@@ -210,6 +211,14 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   }
 
   const changed: string[] = [];
+  /**
+   * Werte, die das Modell geschickt hat und die NICHT uebernommen wurden.
+   *
+   * Getrennt von `changed`, damit die Rueckmeldung "abgelehnt" von "geaendert"
+   * unterscheiden kann — und damit ein abgelehnter Wert den Abschluss der
+   * Kennenlernphase blockiert, statt ihn stillschweigend passieren zu lassen.
+   */
+  const abgelehnt: string[] = [];
 
   // Wettkampfkalender: eigener Zweig, weil er nicht auf athlete_profiles
   // schreibt, sondern auf eine Kalender-Zeile.
@@ -291,15 +300,40 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     trainingSkeleton: TrainingSkeleton | null;
   }> = {};
 
-  if (input.sport && SPORT_IDS.includes(input.sport as Sport)) {
-    patch.sport = input.sport as Sport;
-    changed.push(`Sportart → ${input.sport}`);
-    needsReplan = true;
+  // ── EIN UNGUELTIGER WERT WIRD GEMELDET, NICHT VERSCHLUCKT ─────────────────
+  //
+  // Vorher hiess die Bedingung "wenn gesetzt UND gueltig, dann schreiben" —
+  // ein ungueltiger Wert fiel also lautlos heraus: kein Eintrag in `changed`,
+  // keine Fehlermeldung, und wenn es das einzige Feld war, antwortete das
+  // Werkzeug sogar "Keine konkreten Einstellungen angegeben". Schickt das
+  // Modell `level: "fortgeschritten"` (genau der Wert, vor dem der
+  // Kennenlern-Prompt warnt), bleibt der Athlet stillschweigend auf
+  // "einsteiger". Direkt daneben brechen `sex` und `heightCm` sauber ab.
+  //
+  // Bewusst NICHT deren `return`-Muster uebernommen: ein frueher Ausstieg
+  // verwirft alles andere aus demselben Aufruf — ein abgelehntes Level soll
+  // nicht das im selben Zug gesetzte Ziel mitreissen.
+  if (input.sport != null) {
+    if (SPORT_IDS.includes(input.sport as Sport)) {
+      patch.sport = input.sport as Sport;
+      changed.push(`Sportart → ${input.sport}`);
+      needsReplan = true;
+    } else {
+      abgelehnt.push(
+        `"${input.sport}" ist keine gültige Sportart — NICHT gespeichert. Erlaubt: ${SPORT_IDS.join(", ")}. Frag nach und setz sie erneut.`,
+      );
+    }
   }
-  if (input.level && LEVEL_IDS.includes(input.level as Level)) {
-    patch.level = input.level as Level;
-    changed.push(`Level → ${input.level}`);
-    needsReplan = true;
+  if (input.level != null) {
+    if (LEVEL_IDS.includes(input.level as Level)) {
+      patch.level = input.level as Level;
+      changed.push(`Level → ${input.level}`);
+      needsReplan = true;
+    } else {
+      abgelehnt.push(
+        `"${input.level}" ist kein gültiges Level — NICHT gespeichert. Erlaubt: ${LEVEL_IDS.join(", ")}. Frag nach und setz es erneut.`,
+      );
+    }
   }
   if (input.goal != null) {
     patch.goal = input.goal;
@@ -388,27 +422,13 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     // Abschluss zusammen setzt.
     const vorher = await getAthleteProfile(userId).catch(() => null);
     const nach = { ...(vorher ?? {}), ...patch } as Record<string, unknown>;
-    const fehlt: string[] = [];
-    if (!nach.sport) fehlt.push("Hauptsportart");
-    if (!nach.level) fehlt.push("Level");
-    if (typeof nach.goal !== "string" || !nach.goal.trim()) fehlt.push("Ziel");
-    if (nach.weeklyGoalHours == null) fehlt.push("Wochenstunden (0 = du bestimmst)");
+    const { fehlt, offen } = pruefeAbschluss({ nach, patch, abgelehnt });
     if (fehlt.length > 0) {
       changed.push(
         `Kennenlernphase NOCH NICHT abgeschlossen — es fehlt: ${fehlt.join(", ")}. ` +
           "Frag das nach und setz introCompleted danach erneut.",
       );
     } else {
-      // Die vier Pflichtfelder oben sind, was der Plan zwingend braucht. Die
-      // uebrigen Fragen haben kein eigenes Feld und lassen sich deshalb nicht
-      // pruefen — sie sind aber genau die, deren Fehlen den Plan schlecht
-      // macht. Deshalb ausdruecklich erinnert statt blockiert: wer wirklich
-      // nichts dazu zu sagen hat, soll nicht am Abschluss gehindert werden.
-      const offen: string[] = [];
-      if (!nach.city) offen.push("Wohnort");
-      if (nach.trainingAgeYears == null) offen.push("Trainingsalter");
-      if (!nach.constraints) offen.push("feste Termine");
-      if (!nach.methodologyPreference) offen.push("Anweisungen an dich");
       if (offen.length > 0) {
         changed.push(`Noch offen (blockiert den Abschluss nicht): ${offen.join(", ")} — frag danach, sobald es passt.`);
       }
@@ -543,13 +563,22 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   }
 
 
+  // Der Ablehnungs-Teil zuerst und ausdruecklich markiert: er ist eine
+  // Handlungsaufforderung an das Modell, keine Randnotiz.
+  const ablehnungText = abgelehnt.map((a) => `ABGELEHNT: ${a}`).join(" ");
+
   if (changed.length === 0) {
-    return "Keine konkreten Einstellungen angegeben — nichts geändert.";
+    // Frueher stand hier auch dann "nichts angegeben", wenn sehr wohl etwas
+    // angegeben (und verworfen) wurde — die Meldung widersprach sich selbst.
+    return abgelehnt.length > 0 ? ablehnungText : "Keine konkreten Einstellungen angegeben — nichts geändert.";
   }
 
   if (needsReplan) {
     deferPlanRegeneration(userId, "vom Coach im Gespräch angepasst (Einstellungen)", true);
   }
 
-  return `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ca. einer Minute unter Trainingsplan vorbei." : ""}`;
+  return (
+    `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ca. einer Minute unter Trainingsplan vorbei." : ""}` +
+    (ablehnungText ? ` ${ablehnungText}` : "")
+  );
 }
