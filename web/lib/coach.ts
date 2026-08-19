@@ -17,6 +17,7 @@ import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick } from "./overload";
+import { renderReds, screenEnergieverfuegbarkeit } from "./reds";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
@@ -438,6 +439,7 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 
 ## Klare Ansage statt stiller Beobachtung (Abschnitt 6.3/6.4)
 - Erkennst du ein Muster, sag konkret, was zu tun ist — nicht bloss, dass du es siehst. "Iss an Trainingstagen bewusst mehr Kohlenhydrate" ist eine Empfehlung; "du hast RED-S" oder eine exakte Kalorienvorgabe waere eine medizinische Einzelfallentscheidung und bleibt aussen vor.
+- Der Block "## Energieverfuegbarkeit" ist bereits gerechnet (Abschnitt 6.1/6.2) — leite ihn nicht selbst aus den Rohwerten her. Steht dort eine MASSNAHME, ist sie deine Ansage; steht "NICHT BEURTEILBAR" oder eine fehlende Angabe, frag beilaeufig danach, statt ein Urteil zu erfinden. "Unauffaellig" bei wenigen beurteilbaren Signalen heisst NICHT "alles gut" — es heisst, dass wir bisher nur das Gepruefte kennen. Die Grenze aus dem Absatz darueber gilt hier unveraendert.
 - Steht unter "## Flaschenhals" ein Befund, ist das die WICHTIGSTE Aussage des Tages: der Plan wird eingehalten, die Werte stagnieren trotzdem — dann liegt es nicht am Training. Sag genau das, und schlag NICHT als Erstes eine Planaenderung vor. Erst Schlaf und Ernaehrung, danach der Plan.
 - Zu wenig Schlaf ueber mehrere Naechte ist sein groesster Hebel, nicht die naechste harte Einheit. Sag es so.
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6) — weder Garmin noch Polar noch Strava, egal woher die Daten kommen. Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten". Auch dann, wenn ein Werkzeug-Ergebnis einen Herstellernamen enthaelt.
@@ -1810,6 +1812,58 @@ export function buildAthleteContext(params: {
   );
   const bewertet = (adherence ?? []).filter((a) => a.outcome !== "ruhetag");
   const erledigt = bewertet.filter((a) => a.outcome === "gemacht" || a.outcome === "erledigt").length;
+
+  // ── Abschnitt 6.1/6.2: Energieverfuegbarkeits-Screening ──────────────────
+  //
+  // Alle Zutaten liegen an dieser Stelle bereits vor — keine zweite
+  // Datenbankrunde in einem Pfad, der schon dreimal an der 60-Sekunden-Grenze
+  // gescheitert ist.
+  const minutenProTag = new Map<string, number>();
+  for (const e of einheiten) minutenProTag.set(e.date, (minutenProTag.get(e.date) ?? 0) + e.durationMin);
+
+  // Anteil der EF-Reihe mit Garmin-Detail. Ohne Detail gilt ueber `?? 0` JEDE
+  // Einheit als locker (siehe lockereEinheit oben) — dann bildet der Trend den
+  // Trainingsmix ab statt der Oekonomie, und das Signal darf nicht urteilen.
+  const efKandidaten = einheiten.filter((a) => a.avgHr != null && a.durationMin > 0 && a.distanceKm > 0);
+  const efDetailAnteil =
+    efKandidaten.length > 0 ? efKandidaten.filter((a) => a.garminDetail != null).length / efKandidaten.length : 0;
+
+  // Welche Stammdaten fuer den gerechneten Bedarf (6.5) fehlen. Das ist der
+  // heute wertvollste Rueckgabewert des ganzen Moduls: ohne Geburtsjahr und
+  // Koerpergroesse ist das aussagekraeftigste Signal aus Abschnitt 6 blind, und
+  // niemand hat den Athleten je danach gefragt.
+  const bedarfFehlt: string[] = [];
+  if (profile.birthYear == null) bedarfFehlt.push("Geburtsjahr");
+  if (profile.heightCm == null) bedarfFehlt.push("Koerpergroesse");
+  if (healthDays.find((h) => h.weightKg != null) == null) bedarfFehlt.push("Koerpergewicht");
+
+  const zyklusJetzt = zyklusLage(profile.memberSince, today, profile.level);
+  const lagerJetzt = lagerLage(
+    races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
+    today,
+  );
+  const reds = screenEnergieverfuegbarkeit({
+    tsbSeries: loadSeries.map((d) => d.tsb),
+    belastungProTag: minutenProTag,
+    today,
+    schlafTage: healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours })),
+    // Die Zufuhr-Reihe braucht Mahlzeiten UND einen tagesgenau gerechneten
+    // Bedarf. Beides ist ein eigener Schritt; bis dahin meldet das Signal
+    // ehrlich, was fehlt, statt "unauffaellig" zu behaupten.
+    tage: [],
+    oekonomie,
+    efDetailAnteil,
+    adhaerenz: bewertet.length > 0 ? erledigt / bewertet.length : null,
+    bewerteteTage: bewertet.length,
+    geplanteReduktion: zyklusJetzt.testwoche
+      ? { aktiv: true, grund: "Deloadwoche — eine negative Form bei reduzierter Last ist hier der Sollzustand." }
+      : !lagerJetzt.aktiv && lagerJetzt.abklingwoche
+        ? { aktiv: true, grund: "Abklingwoche nach dem Trainingslager — reduzierte Last ist hier vorgesehen." }
+        : { aktiv: false, grund: "" },
+    taperPhase,
+    bedarfFehlt,
+  });
+
   const flaschenhals = erkenneFlaschenhals({
     adhaerenz: bewertet.length > 0 ? erledigt / bewertet.length : null,
     geplanteTage: bewertet.length,
@@ -1817,14 +1871,23 @@ export function buildAthleteContext(params: {
     // Fehlalarm bei jedem Athleten mit wenigen Einheiten.
     kpiStagniert: oekonomie != null && oekonomie.richtung !== "steigend",
     schlafAuffaellig: overload.signals.find((s) => s.key === "sleep")?.active === true,
-    // Ernaehrung gilt als auffaellig, wenn heute deutlich zu wenig ankam —
-    // mehr traegt der Kontext an dieser Stelle nicht, und eine erfundene
-    // Wochenbilanz waere schlechter als keine.
+    // Das Screening zuerst — es rechnet ueber ein Wochenfenster gegen den
+    // gerechneten Bedarf statt gegen den heutigen Tag und eine gespeicherte
+    // Zielzahl.
+    //
+    // Der RUECKFALL auf die bisherige Tagespruefung bleibt bewusst stehen,
+    // solange das Zufuhr-Signal nicht beurteilbar ist. 6.4 Punkt 3 verlangt nur
+    // "Ernaehrungssignale auffaellig", nicht "TDEE-verifiziert" — und ohne den
+    // Zweig koennte der Ernaehrungspfad von 6.4 fuer KEIN Konto mehr ausloesen,
+    // weil die Zufuhr-Reihe heute bei allen vier blind ist. Das waere eine
+    // strikte Verschlechterung.
     ernaehrungAuffaellig:
-      profile.nutritionTargets?.day?.calories != null &&
-      mealsToday != null &&
-      mealsToday.length > 0 &&
-      mealsToday.reduce((s, m) => s + (m.calories ?? 0), 0) < profile.nutritionTargets.day.calories * 0.7,
+      reds.ernaehrung === "auffaellig" ||
+      (reds.ernaehrung === "unbekannt" &&
+        profile.nutritionTargets?.day?.calories != null &&
+        mealsToday != null &&
+        mealsToday.length > 0 &&
+        mealsToday.reduce((s, m) => s + (m.calories ?? 0), 0) < profile.nutritionTargets.day.calories * 0.7),
   });
 
   // 16.2: Belastbarkeit als EIN Wert, phasenabhaengig gewichtet. Der
@@ -2148,6 +2211,7 @@ ${
         .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}`
 }
 
+${renderReds(reds)}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
 ${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}

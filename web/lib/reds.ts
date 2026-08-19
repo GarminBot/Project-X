@@ -169,6 +169,15 @@ export type RedsSignal = {
   wiederholt: boolean;
   /** Was gemessen wurde — oder warum nicht. */
   detail: string;
+  /**
+   * Kann der Coach diese Luecke schliessen, indem er den Athleten etwas fragt?
+   *
+   * Trennt "frag ihn nach Geburtsjahr und Koerpergroesse" von "es gibt noch zu
+   * wenige vergleichbare Einheiten". Nur der erste Fall gehoert in einen Block,
+   * der bei JEDER Nachricht mitgeht — der zweite loest sich von selbst, sobald
+   * genug trainiert wurde, und kostet bis dahin nur Tokens.
+   */
+  handlungsbedarf?: boolean;
 };
 
 export type RedsVerdict = {
@@ -422,6 +431,7 @@ function signalZufuhr(e: RedsEingabe): RedsSignal {
       beurteilbar: false,
       active: false,
       wiederholt: false,
+      handlungsbedarf: true,
       detail:
         `Bedarf nicht berechenbar, es fehlt: ${e.bedarfFehlt.join(", ")}. Frag den Athleten danach — ohne diese ` +
         `Angaben ist das aussagekraeftigste Signal aus Abschnitt 6 blind.`,
@@ -627,11 +637,22 @@ export function screenEnergieverfuegbarkeit(e: RedsEingabe, adhaerenzSchwelle = 
       ? "auffaellig"
       : "unauffaellig";
 
+  // Der Block geht bei JEDER Nachricht mit. Im Volltext steht deshalb nur, was
+  // der Coach durch eine Frage schliessen kann; alles andere ("noch zu wenige
+  // Einheiten") loest sich von selbst und wird nur gezaehlt.
   const unbeurteilbar = signals.filter((s) => !s.beurteilbar);
-  const datenlage =
-    unbeurteilbar.length === 0
-      ? ""
-      : unbeurteilbar.map((s) => `${s.label}: ${s.detail}`).join(" ");
+  const zuFragen = unbeurteilbar.filter((s) => s.handlungsbedarf);
+  const wartetAufDaten = unbeurteilbar.length - zuFragen.length;
+  const datenlage = [
+    ...zuFragen.map((s) => s.detail),
+    wartetAufDaten === 1
+      ? "1 weiteres Signal wartet noch auf Daten."
+      : wartetAufDaten > 1
+        ? `${wartetAufDaten} weitere Signale warten noch auf Daten.`
+        : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return {
     level,
