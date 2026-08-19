@@ -51,7 +51,7 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS);
+  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000);
   const userIds = await getUserIdsForBackgroundWork();
   let checked = 0;
   let deferred = 0;

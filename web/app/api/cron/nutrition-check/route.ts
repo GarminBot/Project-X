@@ -25,7 +25,7 @@ export async function GET(req: Request) {
   }
 
   // Reserviert die Zeit fuer einen KOMPLETTEN Durchgang (siehe lib/cronBudget.ts).
-  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_MODELLNACHRICHT_MS);
+  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_MODELLNACHRICHT_MS, maxDuration * 1000);
   const userIds = await getUserIdsForBackgroundWork();
   let checked = 0;
   let sent = 0;

@@ -37,7 +37,7 @@ export async function GET(req: Request) {
   // 28 Sekunden beobachtet und wurde vorher mitten drin abgeschnitten (siehe
   // lib/cronBudget.ts). Der Startwert gilt nur fuer den ersten Athleten,
   // danach zaehlt die gemessene Dauer.
-  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_MODELLNACHRICHT_MS);
+  const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_MODELLNACHRICHT_MS, maxDuration * 1000);
   const todayIso = todayIsoZurich();
   const due = await getProfilesDueForMorningBriefing(todayIso);
 

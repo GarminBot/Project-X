@@ -47,6 +47,11 @@
 const ZUSCHLAG = 1.4;
 /** Unter diese Reserve wird nie gegangen, egal wie schnell es gerade lief. */
 const MINDEST_RESERVE_MS = 4_000;
+/**
+ * Was nach dem letzten Durchgang noch passiert: JSON bauen und senden. Mehr
+ * nicht — deshalb reicht hier wenig.
+ */
+const ANTWORT_RESERVE_MS = 3_000;
 
 export type Zeitbudget = {
   /** VOR jedem Durchgang fragen: reicht die Zeit fuer einen KOMPLETTEN weiteren? */
@@ -66,16 +71,47 @@ export type Zeitbudget = {
  * @param startBedarfMs Vorsichtiger Wert fuer den ERSTEN Durchgang, solange
  *                     noch nichts gemessen wurde.
  */
-export function starteZeitbudget(gesamtMs: number, startBedarfMs: number): Zeitbudget {
+export function starteZeitbudget(gesamtMs: number, startBedarfMs: number, hartesLimitMs?: number): Zeitbudget {
   const start = Date.now();
   let maxGemessen = 0;
   let gemessen = false;
 
+  // ── WARUM WEITERHIN DAS MAXIMUM, OBWOHL ES PESSIMISTISCH IST ─────────────
+  //
+  // Der naheliegende Ausweg waere, statt des groessten den ZWEITgroessten
+  // gemessenen Durchgang anzusetzen: dann bestimmt ein einzelner Ausreisser
+  // nicht den Rest des Ticks. Genau das war der erste Entwurf hier — und ein
+  // Test hat ihn widerlegt, bevor er ausgeliefert wurde.
+  //
+  // Die Folge, nachgemessen an der Dauerfolge 3 s / 21 s / 8 s / 30 s bei
+  // einem 60-s-Limit: mit dem Zweitgroessten faellt die Reserve nach dem
+  // 21-s-Ausreisser auf 4.2 s, der Lauf startet danach zweimal weiter und
+  // endet bei 62 s — also im HARTEN Vercel-Abbruch, der jedes catch und
+  // finally umgeht. Mit dem Maximum stoppt derselbe Lauf bei 32 s.
+  //
+  // Die beiden Fehlerrichtungen sind eben nicht gleich teuer: zu pessimistisch
+  // kostet EINEN Athleten EINEN Tick (10 Minuten, in einem sechs Stunden
+  // breiten Morgenfenster), zu optimistisch kostet den ganzen Rest des Laufs
+  // ohne jede Spur. Solange das so steht, gewinnt das Maximum.
   const reserve = () =>
     gemessen ? Math.max(maxGemessen * ZUSCHLAG, MINDEST_RESERVE_MS) : startBedarfMs;
 
   return {
-    reichtNoch: () => Date.now() - start <= gesamtMs - reserve(),
+    // ── GEGEN DIE ECHTE GRENZE RECHNEN, NICHT GEGEN DEN GEKUERZTEN WERT ────
+    //
+    // `gesamtMs` liegt bewusst 10-15 s unter `maxDuration` — dieser Abstand
+    // war aber doppelt gemoppelt: er sollte Platz fuer die Antwort lassen, und
+    // die Reserve tut das ohnehin. Wer `hartesLimitMs` mitgibt, rechnet gegen
+    // das echte Limit minus dem, was nach dem letzten Durchgang wirklich noch
+    // passiert. Das hebt die Schwelle je Durchgang von gesamtMs/2.4 auf
+    // (60_000-3_000)/2.4 = 23.75 s — ohne dass irgendein Modellaufruf eine
+    // neue Frist bekaeme oder ein neuer Abbruchpfad entstuende.
+    //
+    // Die Garantie bleibt dieselbe, nur schaerfer: ein Durchgang endet
+    // spaetestens bei `limit - ANTWORT_RESERVE_MS - 0.4*D`, solange die
+    // 1.4-fache Schaetzung haelt.
+    reichtNoch: () =>
+      Date.now() - start + reserve() <= (hartesLimitMs ? hartesLimitMs - ANTWORT_RESERVE_MS : gesamtMs),
     reserveMs: () => Math.round(reserve()),
     verbrauchtMs: () => Date.now() - start,
     miss: async <T>(arbeit: () => Promise<T>): Promise<T> => {
