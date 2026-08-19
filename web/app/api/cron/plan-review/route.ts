@@ -40,8 +40,15 @@ export const maxDuration = 60;
 // nacheinander konnten nie passen; die zweite wäre garantiert mitten im
 // Modellaufruf abgeschnitten worden — ohne Fehlermeldung, weil ein harter
 // Vercel-Timeout kein try/catch auslöst. Der Rest kommt beim nächsten Tick
-// dran (älteste zuerst, siehe getUserIdsForPlanReview), niemand bleibt
-// dauerhaft liegen: der Workflow läuft alle 4 Stunden.
+// dran (älteste zuerst, siehe getUserIdsForPlanReview).
+//
+// WIE OFT DER NAECHSTE TICK KOMMT: dreimal taeglich, ueber die Pfade
+// plan-review, -2 und -3 in vercel.json (03:30 / 11:30 / 19:30 UTC). Hier
+// stand frueher "alle 4 Stunden" — das bezog sich auf einen GitHub-Actions-
+// Zeitplan, den es in diesem Repo nachweislich nie gab (kein .github/
+// Verzeichnis, weder auf der Platte noch in der Historie). Tatsaechlich lief
+// dieser Cron bis zum 19.08.2026 EINMAL taeglich, und damit wurde ein
+// Rueckstand an Neuaufbauten mit einem Athleten pro TAG abgetragen.
 const MAX_REGENERATIONS_PER_RUN = 1;
 // Zeitschranke fuer den GANZEN Lauf. Ein Rollvorgang ist ein kleiner Aufruf
 // (~650 Output-Tokens), mehrere passen also in eine Invocation — aber nicht
@@ -138,8 +145,10 @@ export async function GET(req: Request) {
       //
       // Hoechstens EINMAL pro Tag, und die Schranke ist dieselbe atomare
       // Reservierung wie bei den ungefragten Nachrichten: der Cron laeuft
-      // alle 4 Stunden, und zwei Rollvorgaenge am selben Tag wuerden zwei
-      // Tage anhaengen statt einen.
+      // dreimal taeglich, und zwei Rollvorgaenge am selben Tag wuerden zwei
+      // Tage anhaengen statt einen. Genau deshalb sind die zwei zusaetzlichen
+      // Laeufe unbedenklich — sie sind Nachholchancen, keine Verdreifachung:
+      // wer schon gerollt ist, faellt hier heraus.
       if (!(await claimNotification(userId, "plan-roll", todayIsoZurich()))) {
         skipped.push(`${userId}: heute bereits gerollt`);
         continue;
