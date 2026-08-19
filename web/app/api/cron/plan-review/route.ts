@@ -66,6 +66,18 @@ export async function GET(req: Request) {
   const startedAt = Date.now();
   const userIds = await getUserIdsForPlanReview();
   const regenerated: string[] = [];
+  // ── VERSUCHE, NICHT ERFOLGE ──────────────────────────────────────────────
+  //
+  // MAX_REGENERATIONS_PER_RUN begrenzt, wie viele vollstaendige Neuaufbauten
+  // in EINE Invocation passen — zwei passen nicht in 60 Sekunden, das steht
+  // oben ausdruecklich. Gezaehlt wurde aber regenerated.length, und dort landet
+  // nur, was GELUNGEN ist. Ein gescheiterter Neuaufbau liess damit einen
+  // zweiten zu: der erste ist bezahlt, der zweite laeuft in den harten
+  // Vercel-Abbruch, und der umgeht jedes catch und finally.
+  //
+  // Der Fehlschlag ist genau der Fall, in dem der erste Aufruf lange gelaufen
+  // ist — die Schranke muss also gerade dann greifen.
+  let neuaufbauVersuche = 0;
   const gerollt: string[] = [];
   const skipped: string[] = [];
   const errors: string[] = [];
@@ -107,6 +119,18 @@ export async function GET(req: Request) {
       { quelle: "cron", userId, budget: 2, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
       async () => {
     try {
+      // ZUERST zaehlen, nicht erst nach den teuren Abfragen.
+      //
+      // checked ist der Nenner der Totalausfall-Meldung: meldeLaufLage
+      // unterdrueckt sie bei checked < 2 (lib/opsAlarm.ts). Stand die Zaehlung
+      // hinter den sechs Abfragen, senkte JEDER billig uebersprungene Athlet
+      // den Nenner mit. Bei vier Konten reichte es dann, dass drei
+      // uebersprungen werden und der vierte scheitert: 1 von 1 gescheitert ist
+      // ein Totalausfall, wird aber nicht gemeldet.
+      //
+      // "Angesehen" ist die richtige Bedeutung fuer diesen Zaehler — ob dabei
+      // etwas zu tun war, sagt schon skipped.
+      checked++;
       const profile = await getAthleteProfile(userId);
       const { customCoverageUntil } = await getActivePlan(userId, profile);
       // Überlastung ist ein eigenständiger Auslöser, unabhängig vom Alter des
@@ -123,7 +147,6 @@ export async function GET(req: Request) {
       // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
       const races = await getRaces(userId);
       const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level, adherence, races, overload.nfor, acts);
-      checked++;
 
       // ── NEUAUFBAU ODER ROLLEN — genau eines von beidem ──────────────────
       //
@@ -139,11 +162,12 @@ export async function GET(req: Request) {
       // Jetzt entscheidet EINE Funktion, und der Rollvorgang ist der Rest.
       const aktion = entscheideLaufAktion({
         neuaufbauFaellig: need.needed,
-        bereitsNeuAufgebaut: regenerated.length,
+        bereitsNeuAufgebaut: neuaufbauVersuche,
         maxProLauf: MAX_REGENERATIONS_PER_RUN,
       });
 
       if (aktion === "neuaufbau") {
+        neuaufbauVersuche++;
         // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
         // etwas gebeten hat. Ob die neuen Einheiten automatisch auf die Uhr
         // wandern, entscheidet allein die Einstellung auf /verbindungen.
