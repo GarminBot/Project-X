@@ -3,7 +3,7 @@ import type { activities, healthMetrics, EngineSettings, PerformanceSettings } f
 import { leseVerbrauch, type Verbrauch } from "./pricing";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
-import { buildFrameworkContext, computeTaper, istSport, levelLabel, sportLabel } from "./framework";
+import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, type TaperPhase } from "./framework";
 import { istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
@@ -1662,7 +1662,7 @@ export function buildAthleteContext(params: {
         profile.level,
       ).phase
     : "keiner";
-  const zyklusphase: Zyklusphase = taperPhase !== "keiner" ? "taper" : "aufbau";
+  const zyklusphase: Zyklusphase = istTaper(taperPhase) ? "taper" : "aufbau";
 
   // Abschnitt 13.5 / 7.3: hinterlegtes Streckenprofil des naechsten Wettkampfs.
   //
@@ -2192,20 +2192,24 @@ ${(() => {
   // haette den Test im Plan bekommen und nie die Ankuendigung dazu.
   const test = testLage(profile.level, profile.memberSince, today);
   const gestern = shiftIsoDate(today, -1);
+  const taperPhaseGestern: TaperPhase = naechsterWettkampf
+    ? computeTaper(
+        Math.round(
+          (new Date(`${naechsterWettkampf.date}T00:00:00Z`).getTime() - new Date(`${gestern}T00:00:00Z`).getTime()) /
+            86_400_000,
+        ),
+        naechsterWettkampf.priority as "A" | "B" | "C",
+        profile.level,
+      ).phase
+    : "keiner";
   return renderZustandstexte(
     faelligeZustandstexte({
-      // Taper: heute ist der erste Tag, an dem die Taper-Phase greift.
-      taperBeginntHeute:
-        taperPhase !== "keiner" &&
-        naechsterWettkampf != null &&
-        computeTaper(
-          Math.round(
-            (new Date(`${naechsterWettkampf.date}T00:00:00Z`).getTime() - new Date(`${gestern}T00:00:00Z`).getTime()) /
-              86_400_000,
-          ),
-          naechsterWettkampf.priority as "A" | "B" | "C",
-          profile.level,
-        ).phase === "keiner",
+      // Taper: heute ist der erste Tag, an dem der Taper greift.
+      //
+      // "pre-taper-overload" zaehlt hier NICHT als Taper (siehe istTaper) —
+      // sonst kaeme die Ankuendigung eine Woche zu frueh und danach nie
+      // wieder, weil "gestern" dann schon nicht mehr "keiner" waere.
+      taperBeginntHeute: istTaper(taperPhase) && !istTaper(taperPhaseGestern),
       wettkampfName: naechsterWettkampf?.name ?? null,
       // Wiedereinstieg: die Pause endet heute, wenn heute wieder etwas geplant
       // ist und die letzte Einheit lange genug her ist.

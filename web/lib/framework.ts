@@ -307,6 +307,32 @@ export function mesocyclePhase(week: MesocycleWeek, level: Level) {
 
 export type TaperPhase = "keiner" | "pre-taper-overload" | "beginn" | "mitte" | "ende";
 
+/**
+ * Wird JETZT getapert? "pre-taper-overload" heisst NEIN.
+ *
+ * Die Phase beschreibt laut Abschnitt 7.2 die letzte AUFBAUWOCHE vor dem
+ * Taper — Volumen ggf. leicht erhoeht, Intensitaet normal ("Belastung bewusst
+ * hochhalten", siehe die Notiz in computeTaper). Sie ist eine Vorstufe, kein
+ * Taper.
+ *
+ * Es gab dafuer kein Praedikat, und beide Aufrufer haben stattdessen
+ * `phase !== "keiner"` geschrieben — mit zwei gegenlaeufigen Fehlern in der
+ * wichtigsten Woche der Saison:
+ *
+ *   1. Das Tages-Gate lief eine Woche zu frueh im Taper-Modus und haette
+ *      taeglich "eine Intensitaetsstufe runter" empfohlen — genau umgekehrt
+ *      zur Vorgabe des Abschnitts.
+ *   2. Der Zustandstext "dein Taper beginnt heute" feuerte am ersten Tag
+ *      dieser Woche und danach NIE wieder: wenn der echte Taper sieben Tage
+ *      spaeter startete, war "gestern" bereits nicht mehr "keiner".
+ *
+ * Deshalb ein benanntes Praedikat an EINER Stelle: eine kuenftige neue Phase
+ * muss hier eingetragen werden und kann nicht mehr still als Taper gelten.
+ */
+export function istTaper(phase: TaperPhase): boolean {
+  return phase === "beginn" || phase === "mitte" || phase === "ende";
+}
+
 export function computeTaper(
   daysUntilRace: number,
   priority: RacePriority,
