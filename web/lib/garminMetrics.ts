@@ -1111,9 +1111,21 @@ export function renderGarminSnapshot(
 // Sync-Tick: ein Durchlauf sind 17 Anfragen an Garmins inoffizielle API,
 // deren Anti-Bot-Systeme in diesem Projekt schon zugeschlagen haben (Session
 // 9). Die Werte dahinter (VO2max, Trainingsstatus, Readiness) rechnet Garmin
-// ohnehin nur wenige Male pro Tag neu — 20 Minuten sind fuer den Coach so gut
+// ohnehin nur wenige Male pro Tag neu — 45 Minuten sind fuer den Coach so gut
 // wie live, kosten aber einen Bruchteil der Anfragen.
-const SNAPSHOT_MAX_ALTER_MS = 20 * 60 * 1000;
+//
+// VON 20 AUF 45 MINUTEN, und das ist der groesste Einzelhebel gegen die
+// Garmin-Last: nachgezaehlt macht der Schnappschuss bei einem 10-Minuten-Takt
+// 3 x 17 = 51 der rund 94 Anfragen je Athlet und Stunde, also ueber die
+// Haelfte. Mit 45 Minuten sind es 1-2 x 17 = ~25, die Gesamtlast faellt auf
+// ~55. Das VERHINDERT ein Rate-Limit, statt darauf zu reagieren — und ist
+// damit der Massnahme vorzuziehen, die erst nach dem ersten 429 greift.
+// Preis, bewusst in Kauf genommen: die Tageszaehler (Schritte,
+// Intensitaetsminuten, Stress, Trinkmenge) im fluechtigen Coach-Block sind bis
+// zu 45 statt 20 Minuten alt. Fragt der Athlet ausdruecklich nach dem
+// Tagesstand, deckt das Live-Werkzeug mit `force` (5 Minuten, unveraendert)
+// den Fall ab.
+const SNAPSHOT_MAX_ALTER_MS = 45 * 60 * 1000;
 
 /**
  * Holt Garmins Trainingsanalyse fuer heute und legt sie ab. Laeuft bei jedem

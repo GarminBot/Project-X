@@ -484,7 +484,21 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   // statt sdk.sleep.getDailySleep() (siehe Kommentar dort — vermeidet die
   // ansonsten an praktisch allen Tagen auftretende GarminValidationError).
   const displayName = await sdk.user.getDisplayName();
+  // ── ABBRUCH BEI RATE-LIMIT ──────────────────────────────────────────────
+  //
+  // Diese Schleife war die EINZIGE der drei Gesundheits-Schleifen ohne
+  // Abbruch: ihr catch schrieb nur nach healthErrors und lief weiter. Weist
+  // Garmin gerade ab, feuerte sie also stur alle Resttage nach — bis zu 7 im
+  // Normalbetrieb und bis zu 60 beim Erst-Sync (HEALTH_ERSTSYNC_LOOKBACK_DAYS),
+  // jeweils Sekunden nach dem ersten 429. Genau dieses Weiterklopfen laesst ein
+  // Anti-Bot-System von "Limit erreicht" zu "Konto gesperrt" eskalieren, und
+  // ein gesperrtes Garmin-Konto ist hier der schlimmste Ausgang.
+  //
+  // Die Variable steht bewusst schon hier und nicht erst vor der HF-Schleife
+  // weiter unten: so gilt EIN Limit fuer alle drei Schleifen.
+  let rateLimited = false;
   for (const iso of healthTage) {
+    if (rateLimited) break;
     if (!brauchtAbruf(iso)) continue;
     try {
       const payload = await garminRawGet(userId, `/wellness-service/wellness/dailySleepData/${displayName}`, {
@@ -521,6 +535,11 @@ export async function syncGarminForUser(userId: string): Promise<void> {
         if (Number.isFinite(endeMs) && endeMs > 0) entry(date).sleepEndAt = new Date(endeMs);
       }
     } catch (err) {
+      if (err instanceof GarminRateLimitError) {
+        rateLimited = true;
+        healthErrors.push(`Schlaf ${iso}: Garmin-Rate-Limit — weitere Tage übersprungen.`);
+        break;
+      }
       healthErrors.push(`Schlaf ${iso}: ${err instanceof Error ? err.message : String(err)}`);
       console.error(`syncGarminForUser: Schlafdaten fehlgeschlagen für User ${userId} (${iso}):`, err);
     }
@@ -569,7 +588,8 @@ export async function syncGarminForUser(userId: string): Promise<void> {
     "Garmin",
     healthTage[healthTage.length - 1] ?? heuteIso,
   );
-  let rateLimited = false;
+  // rateLimited ist bewusst schon oben deklariert (vor der Schlaf-Schleife) —
+  // ein Limit, das dort auftrat, gilt hier weiter.
   let hrvMatched = 0;
   let hrUebersprungen = 0;
   for (const iso of healthTage) {
