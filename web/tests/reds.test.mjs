@@ -215,12 +215,39 @@ test("RED-S-Screening", async (t) => {
   await t.test("zwei komplett ausgesetzte Wochen sind der Extremfall von 'reduziert', nicht die Ausnahme", () => {
     // Der frueher naheliegende Guard `vorwoche > 0` haette ausgerechnet den
     // schwersten Fall stillgelegt.
+    //
+    // WICHTIG an den Testdaten: es gibt Trainingshistorie, sie liegt nur weiter
+    // zurueck. "Seit zwei Wochen nichts gemacht" und "noch nie trainiert" sind
+    // zwei verschiedene Lagen, und nur die erste ist beurteilbar — siehe den
+    // Fall direkt darunter.
+    const last = new Map();
+    for (let i = 14; i < 44; i++) last.set(tagVor(i), 60);
+    const v = screenEnergieverfuegbarkeit({ ...leer(), tsbSeries: FORM_STEHT_TIEF, belastungProTag: last });
+    assert.equal(sig(v, "tsb-nicht-erholt").active, true, "eine zweiwoechige Pause wurde nicht erkannt");
+  });
+
+  await t.test("eine volle Formreihe ohne Trainingshistorie ist trotzdem KEINE Datengrundlage", () => {
+    // computeLoadSeries liefert auch fuer eine leere Lastkarte 28 Tage — mit
+    // TSB 0. Ohne diese Pruefung meldete das Signal fuer einen Athleten, der
+    // noch nie trainiert hat, "beurteilbar, unauffaellig".
+    //
+    // Aufgefallen ist das erst beim Test gegen den ECHTEN Kontext, nicht beim
+    // Nachdenken — siehe tests/kontextReds.test.mjs.
     const v = screenEnergieverfuegbarkeit({
       ...leer(),
-      tsbSeries: FORM_STEHT_TIEF,
+      tsbSeries: Array.from({ length: TSB_FENSTER_TAGE }, () => 0),
       belastungProTag: new Map(),
     });
-    assert.equal(sig(v, "tsb-nicht-erholt").active, true, "ohne jedes Training wurde nichts erkannt");
+    const s = sig(v, "tsb-nicht-erholt");
+    assert.equal(s.beurteilbar, false, "eine Reihe aus Nullen wurde als Datengrundlage gewertet");
+    assert.ok(/Kaltstart/.test(s.detail), `der Grund fehlt: ${s.detail}`);
+  });
+
+  await t.test("und knapp unter der Grenze ebenfalls nicht", () => {
+    const last = new Map();
+    for (let i = 0; i < 9; i++) last.set(tagVor(i), 60);
+    const v = screenEnergieverfuegbarkeit({ ...leer(), tsbSeries: FORM_STEHT_TIEF, belastungProTag: last });
+    assert.equal(sig(v, "tsb-nicht-erholt").beurteilbar, false, "9 Trainingstage reichen als Grundlage");
   });
 
   await t.test("zu kurze Formreihe ist unbeurteilbar und nennt die echte Laenge", () => {

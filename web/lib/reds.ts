@@ -59,6 +59,16 @@ export const TSB_FENSTER_TAGE = 15;
  */
 export const TSB_MEDIAN_BODEN = -25;
 
+/**
+ * OPERATIONALISIERUNG: ab wie vielen bekannten Trainingstagen die Form ueber
+ * den Athleten etwas aussagt statt ueber den Kaltstart des Banister-Modells.
+ *
+ * CTL hat eine Zeitkonstante von 42 Tagen und startet bei null. Zehn Tage sind
+ * die Untergrenze, ab der die Reihe ueberhaupt von der Trainingshistorie
+ * getragen wird — darunter meldet das Signal ehrlich, dass es nichts weiss.
+ */
+const TSB_MIN_TRAININGSTAGE = 10;
+
 /** Dieselbe Toleranz wie gating.ts TSB_STABIL_SCHWELLE — keine zweite Zahl. */
 const TSB_STABIL = 2;
 
@@ -300,6 +310,30 @@ function signalTsb(e: RedsEingabe): RedsSignal {
       beurteilbar: false,
       active: false,
       detail: `Form-Verlauf reicht nur ${e.tsbSeries.length} von ${TSB_FENSTER_TAGE} Tagen zurueck.`,
+    };
+  }
+
+  // EINE VOLLE REIHE IST NOCH KEINE DATENGRUNDLAGE.
+  //
+  // computeLoadSeries liefert auch fuer eine leere Lastkarte eine vollstaendige
+  // Reihe — 28 Tage mit TSB 0. Ohne diese Pruefung meldete das Signal fuer
+  // einen Athleten, der noch nie trainiert hat, "beurteilbar, unauffaellig".
+  // Das ist genau die Unehrlichkeit, gegen die das ganze Modul geschrieben ist,
+  // und sie ist beim Test gegen den echten Kontext aufgefallen, nicht beim
+  // Nachdenken.
+  //
+  // OPERATIONALISIERUNG: CTL hat eine Zeitkonstante von 42 Tagen. Unter etwa
+  // zwei Wochen Trainingstagen ist der Wert vom Kaltstart dominiert und sagt
+  // ueber den Athleten nichts. Bewusst "Tage mit Belastung IRGENDWANN", nicht
+  // "in den letzten 14 Tagen": zwei ausgesetzte Wochen sind der Extremfall von
+  // "reduzierter Last" und muessen beurteilbar bleiben.
+  const trainingstage = e.belastungProTag.size;
+  if (trainingstage < TSB_MIN_TRAININGSTAGE) {
+    return {
+      ...basis,
+      beurteilbar: false,
+      active: false,
+      detail: `Nur ${trainingstage} Trainingstage bekannt — die Form ist damit vom Kaltstart bestimmt, nicht vom Athleten.`,
     };
   }
 
