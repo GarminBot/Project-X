@@ -18,7 +18,14 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { systemPulse } from "@/db/schema";
 
-export type PulsId = "tick-extern" | "tick-vercel" | "watchdog";
+// "watchdog-erwartet-seit" ist KEIN Lebenszeichen, sondern der Startpunkt der
+// 36-Stunden-Uhr: der externe Tick setzt ihn einmalig, wenn es noch gar keine
+// Watchdog-Zeile gibt. Ohne ihn waere "nie gelaufen" von "die Tabelle ist neu"
+// nicht zu unterscheiden — und genau daraus entstand am 19.08. um 09:21 der
+// erste, falsche ops-Alarm, keine zwoelf Stunden nach dem Deploy der Tabelle.
+// Bewusst eine EIGENE Zeile: in die Watchdog-Zeile zu schreiben wuerde einen
+// Lauf vortaeuschen, den es nie gab, und damit einen echten Ausfall verdecken.
+export type PulsId = "tick-extern" | "tick-vercel" | "watchdog" | "watchdog-erwartet-seit";
 export type Puls = { at: Date; note: string | null };
 
 export async function merkePuls(id: PulsId, note?: string): Promise<void> {

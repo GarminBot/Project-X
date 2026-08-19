@@ -138,12 +138,39 @@ export async function GET(req: Request) {
   if (!vercelTick) {
     try {
       const wd = await lesePuls("watchdog");
-      const alter = alterMinuten(wd);
-      if (alter === null || alter > WATCHDOG_GRENZE_MIN) {
+
+      // "Noch nie gelaufen" ist KEIN Beleg fuer einen Ausfall.
+      //
+      // Genau daran ist der erste ops-Alarm dieses Projekts entstanden: die
+      // Puls-Tabelle wurde am 18.08. angelegt, der Watchdog laeuft ueber
+      // Vercel Cron einmal taeglich um 12:00 — und der erste externe Tick am
+      // 19.08. um 09:21 fand keine Zeile und meldete ihn als tot. Der
+      // Watchdog hat fuer genau diese Lage eine Fehlalarm-Bremse (zweiter,
+      // unabhaengiger Beleg), diese Gegenrichtung hatte keine.
+      //
+      // Statt zu alarmieren wird die 36-Stunden-Uhr gestartet: bleibt der
+      // Watchdog danach wirklich aus, feuert der Alarm ab dem Startpunkt
+      // gemessen — nur eben mit einem Beleg statt mit einer Leerstelle. Die
+      // Marke wird NIE aufgefrischt, sonst liefe die Uhr nie ab.
+      let bezug = wd;
+      if (!wd) {
+        const seit = await lesePuls("watchdog-erwartet-seit");
+        if (!seit) {
+          await merkePuls("watchdog-erwartet-seit", "erster Tick nach dem Deploy — Watchdog noch nicht gelaufen");
+          bezug = null;
+        } else {
+          bezug = seit;
+        }
+      }
+
+      const alter = alterMinuten(bezug);
+      if (alter !== null && alter > WATCHDOG_GRENZE_MIN) {
         await sendeOpsAlarm(
           "watchdog-tot",
           "⚠️ Der tägliche Watchdog-Lauf (Vercel Cron) liefert nicht mehr.\n\n" +
-            (wd ? `Zuletzt: ${wd.at.toISOString()} (vor ${alter} Min).` : "Er ist noch nie gelaufen.") +
+            (wd
+              ? `Zuletzt: ${wd.at.toISOString()} (vor ${alter} Min).`
+              : `Er ist noch nie gelaufen — seit dem Deploy sind ${alter} Min vergangen.`) +
             "\n\nDer 10-Minuten-Takt läuft — sonst käme diese Nachricht nicht. Es fehlt die Gegenprobe.",
         );
       }
