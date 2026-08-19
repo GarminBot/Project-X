@@ -1556,7 +1556,38 @@ export function buildAthleteContext(params: {
   // nicht sinnvoll beantworten. Nutzt dieselben Aktivitäten wie oben (jetzt
   // grosszügig genug geladen, siehe getActivities(..., 200) bei allen
   // Aufrufern), damit CTL/ATL nicht durch ein zu kurzes Fenster verfälscht wird.
-  const eightDaysAgo = shiftIsoDate(today, -7);
+  // 28 Tage, nicht 8.
+  //
+  // Der Name der frueheren Konstante (`eightDaysAgo`) war ehrlich: die Reihe
+  // reichte acht Tage zurueck. Das genuegt fuer alles, was sie bisher speiste
+  // — `computeRampRate` greift `series[length - 8]`, `tsbTrend` sechs Tage
+  // zurueck, `detectOverload` `slice(-(TSB_NEGATIVE_DAYS + 1))`. Alle drei
+  // zaehlen vom ENDE, eine laengere Reihe ist fuer sie eine Obermenge und
+  // aendert ihr Ergebnis nicht.
+  //
+  // Abschnitt 6.1 verlangt dagegen ein Fenster von "> 2 Wochen" — mit acht
+  // Werten waere dieses Signal dauerhaft "nicht beurteilbar" gewesen, ohne
+  // dass es jemandem auffaellt.
+  //
+  // BEWUSST MIT EXPLIZITEM WARMUP, damit sich KEINE Zahl aendert.
+  //
+  // computeLoadSeries beginnt die Akkumulation bei `startIso - warmupDays`
+  // (trainingLoad.ts:262-263) und filtert erst am Ende die Ausgabe. Ein
+  // breiteres Ausgabefenster verschiebt damit auch den Startpunkt der
+  // CTL/ATL-Rechnung nach hinten — und weil beide bei null anfangen und ueber
+  // Wochen einschwingen, aendert das JEDEN Wert.
+  //
+  // An echten Produktionsdaten gemessen: ohne diese Korrektur waere Erichs
+  // Form von -46.3 auf -39.8 gesprungen, allein durch das breitere Fenster.
+  // Das ist eine Trainingsvorgabe (das Tages-Gate staffelt bei -20 und -30),
+  // keine Anzeigefrage — und sie gehoert nicht als Nebenwirkung einer
+  // Fensteraenderung geaendert.
+  //
+  // 36 + 27 = 63, also derselbe Anlaufpunkt wie vorher (7 + 56). Es werden
+  // ausschliesslich mehr Ausgabezeilen behalten.
+  const LAST_FENSTER_TAGE = 27;
+  const LAST_ANLAUF_TAGE = 63 - LAST_FENSTER_TAGE;
+  const lastReihenStart = shiftIsoDate(today, -LAST_FENSTER_TAGE);
   const dailyLoadByDate = new Map<string, number>();
   // Vorher wurde ueber ALLE Zeilen summiert. Laedt Garmin dieselbe Einheit
   // automatisch zu Strava hoch — oder traegt der Athlet sie von Hand nach und
@@ -1579,7 +1610,7 @@ export function buildAthleteContext(params: {
     const load = activityLoad(einheit, schwellen);
     dailyLoadByDate.set(einheit.date, (dailyLoadByDate.get(einheit.date) ?? 0) + load);
   }
-  const loadSeries = computeLoadSeries(dailyLoadByDate, eightDaysAgo, today);
+  const loadSeries = computeLoadSeries(dailyLoadByDate, lastReihenStart, today, LAST_ANLAUF_TAGE);
   const latestLoad = loadSeries[loadSeries.length - 1];
   const acwr = computeAcwr(dailyLoadByDate, today);
   const rampRate = computeRampRate(loadSeries);
