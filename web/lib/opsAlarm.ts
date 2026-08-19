@@ -70,3 +70,57 @@ export function taktAlarmText(alterMin: number | null, letzterIso: string | null
     "Meist ist es der externe Cron-Dienst — Gratis-Tarife deaktivieren einen Job nach wiederholten Fehlschlägen von selbst.",
   ].join("\n");
 }
+
+/**
+ * Meldet einen Lauf, in dem JEDER angefasste Athlet gescheitert ist.
+ *
+ * ── WARUM NICHT EINFACH HTTP 500 ZURUECKGEBEN ─────────────────────────────
+ * Das waere der naheliegende Weg, und er ist hier falsch. Der externe
+ * Cron-Dienst ist ein AUSLOESER, kein Ueberwacher — und Gratis-Tarife
+ * deaktivieren einen Job nach wiederholten Fehlschlaegen von selbst. Ein 500
+ * wuerde also genau den Takt abschalten, dessen Ausfall wir gerade erst
+ * ueberwachbar gemacht haben: aus einem behebbaren Fehler wuerde ein
+ * dauerhafter Stillstand.
+ *
+ * Deshalb bleibt der Statuscode 200, das Feld `ok` im Rumpf sagt die Wahrheit
+ * (fuer Dienste mit Schluesselwort-Ueberwachung), und der Betreiber wird bei
+ * einem TOTALausfall aktiv benachrichtigt.
+ *
+ * Nur bei einem Totalausfall: ein einzelner Athlet mit abgelaufenem Token
+ * scheitert regelmaessig und ist kein Vorfall. Scheitern ALLE, ist etwas
+ * Gemeinsames kaputt (Datenbank, Modell-Anbieter, ein Deploy).
+ *
+ * ── UND MINDESTENS ZWEI, SONST IST "ALLE" KEINE AUSSAGE ────────────────────
+ * Das Zeitbudget arbeitet pro Tick oft nur einen einzigen Athleten ab
+ * (gemessen: 1-2 bei vier Konten). Bei `checked === 1` waere "alle
+ * gescheitert" also dasselbe wie "einer gescheitert" — ein abgelaufenes
+ * Strava-Token wuerde taeglich Alarm ausloesen, und nach der dritten
+ * ueberfluessigen Meldung liest sie niemand mehr. Genau so werden Alarme
+ * wertlos.
+ *
+ * Mit vier Konten und rund 21 Minuten Rundenzeit erwischt ein echter
+ * Totalausfall zuverlaessig einen Tick mit zwei Athleten.
+ */
+const MIN_FUER_TOTALAUSFALL = 2;
+
+export async function meldeLaufLage(
+  route: string,
+  checked: number,
+  gescheitert: number,
+  errors: string[],
+): Promise<void> {
+  if (checked < MIN_FUER_TOTALAUSFALL || gescheitert < checked) return;
+  try {
+    await sendeOpsAlarm(
+      `lauf-tot-${route}`,
+      `⚠️ Der Hintergrund-Lauf "${route}" ist für ALLE ${checked} Athleten gescheitert.\n\n` +
+        `Bei einem einzelnen Konto wäre das ein abgelaufenes Token — bei allen ist etwas Gemeinsames kaputt ` +
+        `(Datenbank, Modell-Anbieter, letzter Deploy).\n\n` +
+        `Erste Meldung:\n${errors[0] ?? "(keine)"}` +
+        (errors.length > 1 ? `\n\n… und ${errors.length - 1} weitere.` : ""),
+    );
+  } catch (err) {
+    // Diagnose darf den Lauf nie mitreissen.
+    console.error(`meldeLaufLage(${route}) fehlgeschlagen:`, err);
+  }
+}

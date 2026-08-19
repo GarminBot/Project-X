@@ -22,6 +22,7 @@
 // proxy.ts öffentlich, weil ein externer Aufrufer kein Session-Cookie hat.
 
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
+import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
 import { getActivePlan, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
@@ -68,6 +69,9 @@ export async function GET(req: Request) {
   const gerollt: string[] = [];
   const skipped: string[] = [];
   const errors: string[] = [];
+  // Zaehlt Athleten, bei denen dieser Durchgang scheiterte — Grundlage fuer
+  // die Totalausfall-Meldung (lib/opsAlarm.ts).
+  let gescheitert = 0;
   let checked = 0;
 
   for (const userId of userIds) {
@@ -195,10 +199,18 @@ export async function GET(req: Request) {
       }
     } catch (err) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
+      gescheitert++;
     }
       },
     );
   }
 
-  return Response.json({ ok: true, candidates: userIds.length, checked, regenerated, gerollt, skipped, errors });
+  await meldeLaufLage("plan-review", checked, gescheitert, errors);
+
+  return Response.json({
+    // Ehrlich statt dekorativ. Statuscode bleibt bewusst 200 — Begruendung in
+    // lib/opsAlarm.ts (meldeLaufLage).
+    ok: errors.length === 0,
+    candidates: userIds.length,
+    checked, regenerated, gerollt, skipped, errors });
 }

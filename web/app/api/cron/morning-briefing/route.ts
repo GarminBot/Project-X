@@ -19,6 +19,7 @@ import { runDueProactiveWork } from "@/lib/proactive";
 import { getProfilesDueForMorningBriefing } from "@/lib/repo";
 import { todayIsoZurich } from "@/lib/time";
 import { starteZeitbudget, BEDARF_MODELLNACHRICHT_MS } from "@/lib/cronBudget";
+import { meldeLaufLage } from "@/lib/opsAlarm";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -47,6 +48,9 @@ export async function GET(req: Request) {
   let deferred = 0;
   const details: string[] = [];
   const errors: string[] = [];
+  // Zaehlt Athleten, bei denen dieser Durchgang scheiterte — Grundlage fuer
+  // die Totalausfall-Meldung (lib/opsAlarm.ts).
+  let gescheitert = 0;
 
   for (const profile of due) {
     if (!budget.reichtNoch()) {
@@ -62,9 +66,16 @@ export async function GET(req: Request) {
         details.push(`${profile.userId.slice(0, 8)}: ${r.briefing} (${r.briefingGrund})`);
       } catch (err) {
         errors.push(`${profile.userId}: ${err instanceof Error ? err.message : String(err)}`);
+        gescheitert++;
       }
     });
   }
 
-  return Response.json({ ok: true, checked: due.length, sent, waiting, missed, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), details, errors });
+  await meldeLaufLage("morning-briefing", due.length, gescheitert, errors);
+
+  return Response.json({
+    // Ehrlich statt dekorativ. Statuscode bleibt bewusst 200 — Begruendung in
+    // lib/opsAlarm.ts (meldeLaufLage).
+    ok: errors.length === 0,
+    checked: due.length, sent, waiting, missed, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), details, errors });
 }

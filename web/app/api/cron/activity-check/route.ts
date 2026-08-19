@@ -39,7 +39,7 @@ import { getUserIdsForBackgroundWork, updateAthleteProfile } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN } from "@/lib/heartbeat";
-import { sendeOpsAlarm } from "@/lib/opsAlarm";
+import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -72,6 +72,9 @@ export async function GET(req: Request) {
   let deferred = 0;
   let alerted = 0;
   const errors: string[] = [];
+  // Zaehlt Athleten, bei denen in DIESEM Durchgang etwas schiefging — Grundlage
+  // fuer die Totalausfall-Meldung unten.
+  let gescheitert = 0;
 
   for (const userId of userIds) {
     // Fragt "reicht die Zeit fuer einen KOMPLETTEN Durchgang?", nicht "ist noch
@@ -83,6 +86,7 @@ export async function GET(req: Request) {
     }
     checked++;
     await budget.miss(async () => {
+      const fehlerVorher = errors.length;
       try {
         const result = await syncAllProviders(userId, { force: false });
         for (const e of result.errors) errors.push(`${userId}: ${e}`);
@@ -118,6 +122,7 @@ export async function GET(req: Request) {
       } catch (err) {
         errors.push(`${userId}: Proaktiv-Lauf: ${err instanceof Error ? err.message : String(err)}`);
       }
+      if (errors.length > fehlerVorher) gescheitert++;
     });
   }
 
@@ -148,8 +153,13 @@ export async function GET(req: Request) {
     }
   }
 
+  await meldeLaufLage("activity-check", checked, gescheitert, errors);
+
   return Response.json({
-    ok: true,
+    // Ehrlich statt dekorativ: Dienste mit Schluesselwort-Ueberwachung koennen
+    // darauf anschlagen. Der Statuscode bleibt bewusst 200 — Begruendung in
+    // lib/opsAlarm.ts (meldeLaufLage).
+    ok: errors.length === 0,
     checked,
     deferred,
     alerted,

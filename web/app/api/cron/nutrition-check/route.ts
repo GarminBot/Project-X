@@ -13,6 +13,7 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { runDueProactiveWork } from "@/lib/proactive";
 import { getUserIdsForBackgroundWork } from "@/lib/repo";
 import { starteZeitbudget, BEDARF_MODELLNACHRICHT_MS } from "@/lib/cronBudget";
+import { meldeLaufLage } from "@/lib/opsAlarm";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -31,6 +32,9 @@ export async function GET(req: Request) {
   let sent = 0;
   let deferred = 0;
   const errors: string[] = [];
+  // Zaehlt Athleten, bei denen dieser Durchgang scheiterte — Grundlage fuer
+  // die Totalausfall-Meldung (lib/opsAlarm.ts).
+  let gescheitert = 0;
 
   for (const userId of userIds) {
     // continue statt break: so stimmt der deferred-Zaehler und man sieht in der
@@ -46,9 +50,16 @@ export async function GET(req: Request) {
         if (r.ernaehrung === "gesendet") sent++;
       } catch (err) {
         errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
+        gescheitert++;
       }
     });
   }
 
-  return Response.json({ ok: true, checked, sent, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), errors });
+  await meldeLaufLage("nutrition-check", checked, gescheitert, errors);
+
+  return Response.json({
+    // Ehrlich statt dekorativ. Statuscode bleibt bewusst 200 — Begruendung in
+    // lib/opsAlarm.ts (meldeLaufLage).
+    ok: errors.length === 0,
+    checked, sent, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), errors });
 }
