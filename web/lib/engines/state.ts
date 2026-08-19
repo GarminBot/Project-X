@@ -38,6 +38,7 @@ import {
   computeLoadSeries,
   computeRampRate,
   type SportBucket,
+  wochenVolumenSprung,
 } from "../trainingLoad";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "../overload";
 import { computeReadiness, type Readiness } from "../readiness";
@@ -149,7 +150,7 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
       .reverse()
       .map((a) => a.rpe as number),
     tsbSeries: series.map((d) => d.tsb),
-    weeklyVolumeJumpPct: weeklyVolumeJump(activities, today),
+    weeklyVolumeJumpPct: wochenVolumenSprung(activities, today),
     stressWerte: healthDays.map((h) => h.stressScore),
     flagWochenInFolge: flagWochenRueckblick({
       days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })),
@@ -212,12 +213,3 @@ function shiftIso(iso: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-/** Volumensprung dieser Woche gegenüber der vorigen, in Prozent. */
-function weeklyVolumeJump(activities: { date: string; durationMin: number }[], today: string): number | null {
-  const min = (von: string, bis: string) =>
-    activities.filter((a) => a.date >= von && a.date < bis).reduce((s, a) => s + a.durationMin, 0);
-  const diese = min(shiftIso(today, -7), shiftIso(today, 1));
-  const vorige = min(shiftIso(today, -14), shiftIso(today, -7));
-  if (vorige <= 0) return null;
-  return Math.round(((diese - vorige) / vorige) * 100);
-}

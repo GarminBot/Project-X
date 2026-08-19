@@ -21,7 +21,7 @@ import type { PerformanceSettings } from "@/db/schema";
 import { HEALTH_CONTEXT_DAYS } from "./coach";
 import { getActivities, getHealthMetrics } from "./repo";
 import { gleicheRhrMethode } from "./restingHrMethod";
-import { activityLoad, computeAcwr, computeLoadSeries } from "./trainingLoad";
+import { activityLoad, computeAcwr, computeLoadSeries, wochenVolumenSprung, type LoadActivity } from "./trainingLoad";
 
 export type OverloadDay = {
   date: string;
@@ -364,8 +364,14 @@ export function flagWochenRueckblick(params: {
   days: OverloadDay[];
   /** Tageslast pro Datum (bereits entdoppelt). */
   dailyLoadByDate: Map<string, number>;
-  /** Alle Aktivitaeten mit Datum und Dauer, fuer den Wochenvolumen-Sprung. */
-  activities: { date: string; durationMin: number }[];
+  /**
+   * Alle Aktivitaeten, fuer den Wochenvolumen-Sprung.
+   *
+   * Braucht seit der Vereinheitlichung `type`: der Sprung wird
+   * muskuloskelettal gewichtet (Rad 60 %, Schwimmen 42 %), und dafuer muss die
+   * Sportart bekannt sein.
+   */
+  activities: LoadActivity[];
   today: string;
   /** Wie viele Vorwochen geprueft werden. 12.2 verlangt drei Wochen insgesamt. */
   wochen?: number;
@@ -392,15 +398,13 @@ export function flagWochenRueckblick(params: {
       const diff = Math.round(
         (new Date(`${anker}T00:00:00Z`).getTime() - new Date(`${a.date}T00:00:00Z`).getTime()) / 86_400_000,
       );
-      if (diff >= 0 && diff <= 6) diese += a.durationMin;
-      else if (diff >= 7 && diff <= 13) vorige += a.durationMin;
     }
 
     const urteil = detectOverload({
       days: tageBisAnker,
       acwr: computeAcwr(dailyLoadByDate, anker),
       tsbSeries: tsbBisAnker,
-      weeklyVolumeJumpPct: vorige > 0 ? Math.round(((diese - vorige) / vorige) * 100) : null,
+      weeklyVolumeJumpPct: wochenVolumenSprung(activities, anker),
       // RPE und Stress bleiben hier bewusst weg: beide sind zeitpunktbezogene
       // Selbstauskuenfte, die wir rueckwirkend nicht sauber dem richtigen Tag
       // zuordnen koennen. Die Rueckrechnung ist damit eher zu vorsichtig als
@@ -437,16 +441,6 @@ export async function loadOverloadVerdict(
   from.setUTCDate(from.getUTCDate() - 7);
   const loadSeries = computeLoadSeries(dailyLoadByDate, from.toISOString().slice(0, 10), today);
 
-  let thisWeek = 0;
-  let prevWeek = 0;
-  for (const a of activities) {
-    const diff = Math.round(
-      (new Date(`${today}T00:00:00Z`).getTime() - new Date(`${a.date}T00:00:00Z`).getTime()) / 86_400_000,
-    );
-    if (diff >= 0 && diff <= 6) thisWeek += a.durationMin;
-    else if (diff >= 7 && diff <= 13) prevWeek += a.durationMin;
-  }
-
   // getActivities liefert neueste zuerst — für den Trend brauchen wir sie
   // chronologisch, und nur die bewerteten Einheiten.
   const recentRpe = activities
@@ -466,7 +460,7 @@ export async function loadOverloadVerdict(
     days: overloadTage,
     acwr: computeAcwr(dailyLoadByDate, today),
     tsbSeries: loadSeries.map((d) => d.tsb),
-    weeklyVolumeJumpPct: prevWeek > 0 ? Math.round(((thisWeek - prevWeek) / prevWeek) * 100) : null,
+    weeklyVolumeJumpPct: wochenVolumenSprung(activities, today),
     recentRpe,
     stressWerte: healthDays.map((h) => h.stressScore),
     flagWochenInFolge: flagWochenRueckblick({ days: overloadTage, dailyLoadByDate, activities, today }),

@@ -14,6 +14,7 @@
 
 import type { PerformanceSettings } from "@/db/schema";
 import { MX_RENNEN_AUFSCHLAG, istMxEinheit, istMxRennen } from "./mx";
+import { shiftIsoDate } from "./time";
 
 export type LoadActivity = {
   date: string;
@@ -187,6 +188,56 @@ export function volumenSprungMskPct(
   const v = summe(vorige);
   if (v <= 0) return null;
   return ((summe(diese) - v) / v) * 100;
+}
+
+/**
+ * DER Volumensprung — die eine Stelle, an der er gerechnet wird (5.4 / 15.4).
+ *
+ * ── WARUM MINUTEN x MSK-FAKTOR UND NICHT activityLoadMsk ──────────────────
+ * Der naheliegende Weg waere `activityLoadMsk` gewesen (die Funktion darueber).
+ * Das ist hier falsch, aus drei Gruenden, und der erste wiegt am schwersten:
+ *
+ * 1. UNABHAENGIGKEIT DER 2-VON-3-REGEL. `activityLoad` ist Stunden x
+ *    (Puls/Schwelle)² x 100 — also intensitaetsgetrieben. ACWR wird aus
+ *    DERSELBEN Groesse gebaut. Die beiden Injury-Kriterien `volumeJump` und
+ *    `acwrHigh` teilten sich damit ihren dominanten Term ueber ueberlappende
+ *    Fenster, und 2-von-3 waere faktisch 1-von-2. Abschnitt 5.4 begruendet
+ *    sich aber woertlich mit "Kombination aus mehreren Signalen statt
+ *    Einzelregel". Folge waeren MEHR Fehlalarme und mehr heruntergestufte
+ *    harte Einheiten — also schlechteres Training.
+ * 2. DAS ETIKETT BLIEBE WAHR. Eine Woche mit identischen Minuten, aber
+ *    haerteren Einheiten haette "+32 % Volumensprung" gemeldet. Diese Zeile
+ *    geht in den Coach-Kontext, in die Morgen-Ampel und auf /admin — eine
+ *    falsch beschriftete Zahl ist genau der Fehlermodus, gegen den die
+ *    Architektur "Regeln rechnen, das Modell formuliert nur" gebaut ist.
+ * 3. R-49 (MX). Dort verlangt das Register ausdruecklich RPE x Dauer und
+ *    "hrTSS nur als Zusatzsignal, nie fuehrend". Mit Minuten geht kein Puls
+ *    ein, der Konflikt entfaellt — die Luecke fuer MX bleibt sichtbar
+ *    (Streckenzeit x 1.0), statt von einer hrTSS-Zahl ueberdeckt zu werden.
+ *
+ * §15.4 verlangt "nach muskuloskelettaler Last, nicht nach Gesamtstunden".
+ * Minuten x mskFaktor erfuellt das: Rad zaehlt zu 60 %, Schwimmen zu 42 %,
+ * Laufen und Kraft voll — und die metabolische Dimension (CTL/ATL/TSB, ACWR)
+ * bleibt sauber davon getrennt, wie §15.4 es ebenfalls fordert.
+ *
+ * Das FENSTER ist bewusst hier gekapselt: es lag dreimal unterschiedlich im
+ * Code, einmal davon als 8 Tage gegen 7.
+ */
+export function wochenVolumenSprung(
+  activities: LoadActivity[],
+  today: string,
+  radFaktor = MSK_FAKTOR_RAD_STANDARD,
+): number | null {
+  const startDiese = shiftIsoDate(today, -6);
+  const startVorige = shiftIsoDate(today, -13);
+  const summe = (von: string, bis: (d: string) => boolean) =>
+    activities
+      .filter((a) => a.date >= von && bis(a.date))
+      .reduce((s, a) => s + a.durationMin * mskFaktor(classifySport(a.type), radFaktor), 0);
+  const vorige = summe(startVorige, (d) => d < startDiese);
+  if (vorige <= 0) return null;
+  const diese = summe(startDiese, (d) => d <= today);
+  return Math.round(((diese - vorige) / vorige) * 100);
 }
 
 export type DayLoad = { date: string; load: number; ctl: number; atl: number; tsb: number };

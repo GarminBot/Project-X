@@ -46,7 +46,7 @@ import {
   tsbTrend,
   type Zyklusphase,
 } from "./gating";
-import { volumenSprungMskPct } from "./trainingLoad";
+import { wochenVolumenSprung } from "./trainingLoad";
 import { istVorlaeufigerSchlaf } from "./repo";
 import { MARKER_ANLEITUNG } from "./chatMarker";
 
@@ -1607,7 +1607,7 @@ export function buildAthleteContext(params: {
       .reverse()
       .map((a) => a.rpe as number),
     tsbSeries: loadSeries.map((d) => d.tsb),
-    weeklyVolumeJumpPct: weeklyVolumeJumpPct(activities, today, schwellen),
+    weeklyVolumeJumpPct: wochenVolumenSprung(einheiten, today),
     // 5.2: viertes Signal, kommt ausschliesslich vom Athleten selbst.
     stressWerte: healthDays.map((h) => h.stressScore),
     // 12.2: ohne die Vorwochen ist NFOR nicht von einer normalen Blockwoche
@@ -2234,17 +2234,4 @@ function shiftIsoDate(iso: string, days: number): string {
 // obwohl die eigentliche Belastungsstruktur (fuer die Beine) unauffaellig
 // ist". Genau der Fall dieses Athleten: Laufen als Hauptsportart, Rad als
 // Ergaenzung — vorher zaehlte eine Radstunde wie eine Laufstunde.
-function weeklyVolumeJumpPct(
-  activities: { date: string; durationMin: number; type: string; avgHr: number | null; rpe?: number | null }[],
-  today: string,
-  settings: PerformanceSettings | null | undefined,
-  radFaktor?: number,
-): number | null {
-  const startThis = shiftIsoDate(today, -6);
-  const startPrev = shiftIsoDate(today, -13);
-  const diese = activities.filter((a) => a.date >= startThis && a.date <= today);
-  const vorige = activities.filter((a) => a.date >= startPrev && a.date < startThis);
-  const pct = volumenSprungMskPct(diese, vorige, settings, radFaktor);
-  return pct == null ? null : Math.round(pct);
-}
 
