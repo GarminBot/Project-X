@@ -274,12 +274,70 @@ export async function updateAthleteProfile(
   // Schreibweg, damit kann es niemand vergessen. Ohne den Zeitstempel bliebe
   // der Ausloeser in planRefreshNeed dauerhaft stumm — ein Sportartwechsel
   // wuerde nie bemerkt, und der Plan schoebe weiter Laufeinheiten nach.
+  // ── GEGEN DIE AKTUELLEN WERTE, NICHT GEGEN DIE SCHLUESSEL ────────────────
+  //
+  // Hier stand `PLAN_RELEVANT.some((f) => f in patch)` — also eine Pruefung auf
+  // SCHLUESSEL-ANWESENHEIT. `updateProfile` (lib/actions.ts, das /profil-
+  // Formular) baut seinen Patch unbedingt und hat alle fuenf Felder bei JEDEM
+  // Speichern dabei. Wer nur den Wohnort aenderte, setzte damit den Zeitstempel
+  // — und loeste genau den Neuaufbau aus, den der Kommentar oben ausschliesst.
+  //
+  // Gemessen am 18.08.: 16 Neuaufbauten in drei Tagen, 1.67 $, obwohl
+  // PLAN_MAX_AGE_DAYS auf 21 steht. Ein Vergleich kostet eine Leseabfrage auf
+  // Profil-Schreibwegen; ein unnoetiger Neuaufbau kostet 0.12 $.
   const PLAN_RELEVANT = ["sport", "level", "secondarySports", "weeklyGoalHours", "goal"] as const;
-  const planRelevant = PLAN_RELEVANT.some((f) => f in patch);
-  await db
-    .update(athleteProfiles)
-    .set(planRelevant ? { ...patch, settingsChangedAt: new Date() } : patch)
-    .where(eq(athleteProfiles.userId, userId));
+  // `undefined` zaehlt nicht: Drizzle laesst solche Felder beim Schreiben weg,
+  // es kann sich also nichts aendern.
+  const kandidaten = PLAN_RELEVANT.filter((f) => f in patch && patch[f] !== undefined);
+
+  let planRelevant = false;
+  if (kandidaten.length > 0) {
+    const [alt] = await db
+      .select({
+        sport: athleteProfiles.sport,
+        level: athleteProfiles.level,
+        secondarySports: athleteProfiles.secondarySports,
+        weeklyGoalHours: athleteProfiles.weeklyGoalHours,
+        goal: athleteProfiles.goal,
+      })
+      .from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, userId))
+      .limit(1);
+    // Ohne Zeile (kann bei einem Rennen zwischen Anlegen und Schreiben
+    // vorkommen) gilt jede Angabe als Aenderung — lieber einmal zu viel neu
+    // planen als einen Sportartwechsel verschlucken.
+    planRelevant = !alt || kandidaten.some((f) => vergleichswert(alt[f]) !== vergleichswert(patch[f]));
+  }
+
+  const werte = planRelevant ? { ...patch, settingsChangedAt: new Date() } : patch;
+  // Drizzle wirft "No values to set", wenn nichts Schreibbares uebrig bleibt.
+  // Vorher verdeckte der Zeitstempel diesen Fall bei plan-relevanten Feldern —
+  // seit dem Vergleich oben tut er das nicht mehr, und ein Patch aus lauter
+  // `undefined` (oder ein leerer) wuerde die Funktion zum Werfen bringen.
+  if (!Object.values(werte).some((v) => v !== undefined)) return;
+
+  await db.update(athleteProfiles).set(werte).where(eq(athleteProfiles.userId, userId));
+}
+
+/**
+ * Ein Wert der fuenf plan-relevanten Felder als vergleichbare Zeichenkette.
+ *
+ * Drei Eigenheiten, die hier bewusst so behandelt werden:
+ * - **Leere Liste und `null` gelten als gleich.** `secondary_sports` ist
+ *   nullable: ein Athlet ohne Zweitsportart hat dort `null`, das Formular
+ *   schickt aber `[]`. Ohne diese Gleichsetzung haette JEDES Speichern bei
+ *   genau diesen Athleten einen Neuaufbau ausgeloest — also derselbe Fehler,
+ *   den der Vergleich verhindern soll, nur fuer eine Teilmenge.
+ * - Die Zweitsportarten werden sortiert verglichen — die Reihenfolge der
+ *   Checkboxen ist Darstellung, keine Aussage.
+ * - Bei `weeklyGoalHours` bleiben `0` und `null` UNTERSCHIEDLICH: 0 heisst
+ *   "offen, der Coach bestimmt", null heisst "nie gefragt" (Session 44). Das
+ *   ist der einzige Fall, in dem eine leere Angabe eine Aussage ist.
+ */
+function vergleichswert(v: unknown): string {
+  if (Array.isArray(v)) return v.length === 0 ? "" : JSON.stringify([...v].map(String).sort());
+  if (v === null || v === undefined) return "";
+  return String(v);
 }
 
 // Für den Morgen-Briefing-Cron (app/api/cron/morning-briefing): alle Profile
