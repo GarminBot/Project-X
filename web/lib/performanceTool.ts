@@ -9,6 +9,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 import { addMemoryEntry, getAthleteProfile, updateAthleteProfile } from "./repo";
+import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
 
 export const PERFORMANCE_TOOL: Anthropic.Tool = {
   name: "update_performance_settings",
@@ -88,15 +89,33 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   }
 
   const changed: string[] = [];
+  const abgelehnt: string[] = [];
   const patch: Partial<PerformanceSettings> = {};
-  if (input.ftpWatts != null) { patch.ftpWatts = input.ftpWatts; changed.push(`FTP → ${input.ftpWatts}W`); }
-  if (input.lthrRide != null) { patch.lthrRide = input.lthrRide; changed.push(`LTHR Rad → ${input.lthrRide}bpm`); }
-  if (input.lthrRun != null) { patch.lthrRun = input.lthrRun; changed.push(`LTHR Lauf → ${input.lthrRun}bpm`); }
-  if (input.strydCpWatts != null) { patch.strydCpWatts = input.strydCpWatts; changed.push(`Stryd CP → ${input.strydCpWatts}W`); }
-  if (input.thresholdPaceMinPerKm != null) {
-    patch.thresholdPaceMinPerKm = input.thresholdPaceMinPerKm;
-    changed.push(`Schwellenpace → ${input.thresholdPaceMinPerKm}min/km`);
-  }
+
+  // ── UNSINN WIRD ABGELEHNT UND GEMELDET, NICHT GESPEICHERT ───────────────
+  //
+  // Dieser Weg und das Formular auf /analytics waren die zwei von vier
+  // Schreibwegen OHNE Pruefung — ausgerechnet die zwei, an denen ein Mensch
+  // oder das Modell eine Zahl setzt. In Produktion stand deswegen 50 min/km
+  // als Laufschwelle. Ein abgelehnter Wert wird dem Coach zurueckgemeldet:
+  // still zu verwerfen waere schlimmer als der falsche Wert selbst, weil er
+  // dem Athleten dann bestaetigt, etwas geaendert zu haben, was nicht gilt.
+  const setzeZahl = (feld: SchwellenFeld, wert: number | undefined, text: (v: number) => string) => {
+    if (wert == null) return;
+    if (!schwelleIstPlausibel(feld, wert)) {
+      const [min, max] = SCHWELLEN_GRENZEN[feld];
+      abgelehnt.push(`${feld}=${wert} (erlaubt ${min}–${max})`);
+      return;
+    }
+    patch[feld] = wert;
+    changed.push(text(wert));
+  };
+
+  setzeZahl("ftpWatts", input.ftpWatts, (v) => `FTP → ${v}W`);
+  setzeZahl("lthrRide", input.lthrRide, (v) => `LTHR Rad → ${v}bpm`);
+  setzeZahl("lthrRun", input.lthrRun, (v) => `LTHR Lauf → ${v}bpm`);
+  setzeZahl("strydCpWatts", input.strydCpWatts, (v) => `Stryd CP → ${v}W`);
+  setzeZahl("thresholdPaceMinPerKm", input.thresholdPaceMinPerKm, (v) => `Schwellenpace → ${v}min/km`);
   if (input.customZones) {
     const zonenText = (sport: string, z: Record<string, number | undefined>) =>
       Object.entries(z)
@@ -113,8 +132,18 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     changed.push(`Watt-Ziele auf der Uhr bevorzugen → ${input.preferPowerTargets ? "ja" : "nein"}`);
   }
 
+  // Wird IMMER angehaengt, wenn etwas abgelehnt wurde — auch wenn daneben
+  // etwas gespeichert werden konnte. Der Coach soll den Athleten fragen statt
+  // die Zahl zu raten; genau eine geratene Zahl hat den Fehler erzeugt.
+  const ablehnung =
+    abgelehnt.length > 0
+      ? ` NICHT uebernommen, weil ausserhalb des physiologisch Moeglichen: ${abgelehnt.join("; ")}. Sag dem Athleten, welcher Wert nicht gespeichert wurde, und frag nach dem richtigen — nicht schaetzen.`
+      : "";
+
   if (changed.length === 0) {
-    return "Keine konkreten Werte angegeben — nichts geändert.";
+    return abgelehnt.length > 0
+      ? `Nichts geaendert.${ablehnung}`
+      : "Keine konkreten Werte angegeben — nichts geändert.";
   }
 
   try {
@@ -135,7 +164,7 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       };
     }
     await updateAthleteProfile(userId, { performanceSettings: merged });
-    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.`;
+    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${ablehnung}`;
   } catch (err) {
     console.error(`executePerformanceTool: fehlgeschlagen für User ${userId}:`, err);
     return `Leistungsschwellen konnten nicht gespeichert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;

@@ -1,3 +1,4 @@
+import { sichtbareSchwellen } from "@/lib/thresholds";
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import {
@@ -98,6 +99,12 @@ export default async function AnalyticsPage() {
   // und Dauer.
   const activities = mergeDuplicateActivities(allActivities, profile.sourcePriority);
 
+  // Einmal gefiltert, ueberall benutzt — ausser im Formular. Ein unsinniger
+  // Schwellenwert verfaelscht sonst Trainingslast, Zonen und jede daraus
+  // abgeleitete Kurve; siehe sichtbareSchwellen in lib/thresholds.ts.
+  const schwellen = sichtbareSchwellen(profile.performanceSettings);
+
+
   // 5.13, zweite Haelfte: laufen Garmins VO2max und unsere eigene aerobe
   // Oekonomie auseinander, ist das ein Pruefhinweis — KEINE Quellenwertung.
   const vo2Reihe = garminVerlauf.map((r) =>
@@ -119,7 +126,7 @@ export default async function AnalyticsPage() {
             normalizedWatts: null,
             garminDetail: a.garminDetail ?? null,
           },
-          profile.performanceSettings ?? null,
+          schwellen,
         );
         return {
           date: a.date,
@@ -144,7 +151,7 @@ export default async function AnalyticsPage() {
   // Trainingslast-Engine (lib/trainingLoad.ts)
   const dailyLoadByDate = new Map<string, number>();
   for (const a of inLoadWindow) {
-    const load = activityLoad(a, profile.performanceSettings);
+    const load = activityLoad(a, schwellen);
     dailyLoadByDate.set(a.date, (dailyLoadByDate.get(a.date) ?? 0) + load);
   }
   const loadSeries = computeLoadSeries(dailyLoadByDate, windowStartIso, todayIso);
@@ -292,9 +299,14 @@ export default async function AnalyticsPage() {
 
           <TodayAnalyticsPanel readiness={readiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} sportSplit={sportSplit} />
 
-          <TodaysZones performanceSettings={profile.performanceSettings} />
+          {/* Zonen und Chart bekommen die GEFILTERTEN Werte: ein unsinniger
+              Schwellenwert erzeugt sonst Zonen, in denen jede Einheit hart
+              aussieht. Das FORMULAR darunter bekommt bewusst die rohen — dort
+              soll der Athlet ja genau den Wert sehen, der gespeichert ist, um
+              ihn korrigieren zu koennen. */}
+          <TodaysZones performanceSettings={schwellen} />
 
-          <PerformanceManagementChart series={loadSeries} thresholdPaceMinPerKm={profile.performanceSettings?.thresholdPaceMinPerKm ?? null} />
+          <PerformanceManagementChart series={loadSeries} thresholdPaceMinPerKm={schwellen?.thresholdPaceMinPerKm ?? null} />
 
           <PerformanceThresholdsForm settings={profile.performanceSettings} />
 
@@ -314,7 +326,7 @@ export default async function AnalyticsPage() {
                   Garmin gemessen oder auf /analytics selbst eingetragen sein —
                   "von Garmin gemessen" stand bisher pauschal darunter. */}
               <PowerProfile
-                ftpWatts={garmin?.ftpWatts ?? profile.performanceSettings?.ftpWatts ?? null}
+                ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null}
                 vonGarmin={garmin?.ftpWatts != null}
                 einheiten={activities
                   .filter((a) => (a.normalizedWatts ?? a.avgWatts) != null)

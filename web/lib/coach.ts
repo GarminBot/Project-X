@@ -31,6 +31,7 @@ import { renderKalender, type RenderTermin } from "./calendar/render";
 import { nurNeue, renderWettkampfKandidaten, type GespeicherterKandidat } from "./engines/wettkampf";
 import { wochenSummen } from "./planNormalize";
 import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { renderSkelett, skelettAbgleich } from "./skeleton";
@@ -1312,6 +1313,19 @@ export function buildAthleteContext(params: {
   // Athleten und ergaenzt fehlende Messwerte aus der Zweitquelle.
   const einheiten = mergeDuplicateActivities(activities, profile.sourcePriority);
 
+  // ── SCHWELLENWERTE GEFILTERT, NICHT ROH ──────────────────────────────────
+  //
+  // In Produktion standen bei zwei von vier Konten 50.01 bzw. 49.59 min/km als
+  // Laufschwelle — 1.2 km/h, also Gehtempo. Der Wert kam aus einer Garmin-
+  // Antwort von vor der Reparatur und ging seither in JEDE Coach-Nachricht.
+  // Auf ihm beruhen die Zonen, und damit die Frage, was als locker gilt.
+  //
+  // Gefiltert wird HIER und nicht in getAthleteProfile, obwohl das die eine
+  // zentrale Stelle waere: lib/garminMetrics.ts liest das Profil und schreibt
+  // es zurueck: eine Bereinigung beim Laden waere damit eine stille Loeschung.
+  // Siehe sichtbareSchwellen in lib/thresholds.ts.
+  const schwellen = sichtbareSchwellen(profile.performanceSettings);
+
   // ── §1 UND §6: NUR BEI DER PLANUNG ───────────────────────────────────────
   //
   // Beides kostet Tokens und gehoert nicht in den Chat: der Chat erzeugt keine
@@ -1320,7 +1334,7 @@ export function buildAthleteContext(params: {
   // Datum in derselben Zeitzone.
   const realitaet = compact
     ? null
-    : berechneTrainingsRealitaet(einheiten, profile.performanceSettings, todayIsoZurich());
+    : berechneTrainingsRealitaet(einheiten, schwellen, todayIsoZurich());
   const checkliste = compact
     ? null
     : pruefeChecklist({
@@ -1333,13 +1347,13 @@ export function buildAthleteContext(params: {
         // Quelle, aus der auch lib/tdee.ts es liest.
         gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null,
         hatSchwellenwerte: Boolean(
-          profile.performanceSettings?.lthrRun ||
-            profile.performanceSettings?.lthrRide ||
-            profile.performanceSettings?.ftpWatts ||
-            profile.performanceSettings?.thresholdPaceMinPerKm ||
-            profile.performanceSettings?.strydCpWatts,
+          schwellen?.lthrRun ||
+            schwellen?.lthrRide ||
+            schwellen?.ftpWatts ||
+            schwellen?.thresholdPaceMinPerKm ||
+            schwellen?.strydCpWatts,
         ),
-        hatPowermeter: Boolean(profile.performanceSettings?.ftpWatts),
+        hatPowermeter: Boolean(schwellen?.ftpWatts),
         einheitenLetzte8Wochen: realitaet?.einheiten ?? 0,
         hatSkelett: (profile.trainingSkeleton?.eintraege?.length ?? 0) > 0,
         // Ein PDF-Extrakt tragt seine Herkunft im source-Feld ("pdf:<datei>"),
@@ -1369,7 +1383,7 @@ export function buildAthleteContext(params: {
     : alleMahlzeiten;
 
   const acts = compact
-    ? compactActivities(einheiten, tiefe, profile.performanceSettings)
+    ? compactActivities(einheiten, tiefe, schwellen)
     : einheiten.length > 0
       ? einheiten.map((a) => aktivitaetsZeile(a, true)).join("\n")
       : "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
@@ -1560,7 +1574,7 @@ export function buildAthleteContext(params: {
   // auseinanderlaufen, und dann wichen Wochensummen und Trainingslast
   // voneinander ab, ohne dass es jemand bemerkt.
   for (const einheit of einheiten) {
-    const load = activityLoad(einheit, profile.performanceSettings);
+    const load = activityLoad(einheit, schwellen);
     dailyLoadByDate.set(einheit.date, (dailyLoadByDate.get(einheit.date) ?? 0) + load);
   }
   const loadSeries = computeLoadSeries(dailyLoadByDate, eightDaysAgo, today);
@@ -1593,7 +1607,7 @@ export function buildAthleteContext(params: {
       .reverse()
       .map((a) => a.rpe as number),
     tsbSeries: loadSeries.map((d) => d.tsb),
-    weeklyVolumeJumpPct: weeklyVolumeJumpPct(activities, today, profile.performanceSettings),
+    weeklyVolumeJumpPct: weeklyVolumeJumpPct(activities, today, schwellen),
     // 5.2: viertes Signal, kommt ausschliesslich vom Athleten selbst.
     stressWerte: healthDays.map((h) => h.stressScore),
     // 12.2: ohne die Vorwochen ist NFOR nicht von einer normalen Blockwoche
@@ -1743,7 +1757,7 @@ export function buildAthleteContext(params: {
           normalizedWatts: a.normalizedWatts,
           garminDetail: a.garminDetail ?? null,
         },
-        profile.performanceSettings,
+        schwellen,
       );
       return {
         date: a.date,
@@ -2006,13 +2020,13 @@ ${
   // JEDER Nachricht, ohne dem Coach etwas zu sagen, was er nicht auch am
   // Fehlen erkennt.
   [
-    profile.performanceSettings?.ftpWatts && `FTP Rad ${profile.performanceSettings.ftpWatts}W`,
-    profile.performanceSettings?.lthrRide && `LTHR Rad ${profile.performanceSettings.lthrRide}bpm`,
-    profile.performanceSettings?.lthrRun && `LTHR Lauf ${profile.performanceSettings.lthrRun}bpm`,
-    profile.performanceSettings?.strydCpWatts && `Stryd CP ${profile.performanceSettings.strydCpWatts}W`,
-    profile.performanceSettings?.thresholdPaceMinPerKm &&
-      `Schwellenpace ${profile.performanceSettings.thresholdPaceMinPerKm} min/km`,
-    profile.performanceSettings?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr",
+    schwellen?.ftpWatts && `FTP Rad ${schwellen.ftpWatts}W`,
+    schwellen?.lthrRide && `LTHR Rad ${schwellen.lthrRide}bpm`,
+    schwellen?.lthrRun && `LTHR Lauf ${schwellen.lthrRun}bpm`,
+    schwellen?.strydCpWatts && `Stryd CP ${schwellen.strydCpWatts}W`,
+    schwellen?.thresholdPaceMinPerKm &&
+      `Schwellenpace ${schwellen.thresholdPaceMinPerKm} min/km`,
+    schwellen?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr",
   ]
     .filter(Boolean)
     .join(" · ") || "Keine gesetzt — bei Bedarf danach fragen oder aus den Daten ableiten."

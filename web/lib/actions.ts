@@ -3,6 +3,7 @@
 import { randomBytes, createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
 import { requireUser } from "./auth";
 import { zeitzoneOderZurich } from "./time";
 import { db } from "@/db";
@@ -752,15 +753,35 @@ function numOrUndefined(formData: FormData, key: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/**
+ * Wie numOrUndefined, aber verwirft, was kein Schwellenwert sein kann.
+ *
+ * Das Formular auf /analytics und das Coach-Werkzeug waren die zwei von vier
+ * Schreibwegen ohne Pruefung — ausgerechnet die zwei, an denen ein Mensch bzw.
+ * das Modell eine Zahl setzt. Ein Tippfehler (50 statt 5.0 min/km) landete
+ * damit ungebremst in derselben Spalte, aus der die Zonen kommen.
+ *
+ * Die Eingabefelder tragen dieselben Grenzen als min/max, der Browser meldet
+ * es also direkt am Feld. Das hier ist der Riegel dahinter — fuer den Fall,
+ * dass jemand die HTML-Pruefung umgeht.
+ */
+function schwelleAusFormular(formData: FormData, feld: SchwellenFeld): number | undefined {
+  const n = numOrUndefined(formData, feld);
+  if (n == null) return undefined;
+  if (schwelleIstPlausibel(feld, n)) return n;
+  console.warn(`savePerformanceSettings: ${feld}=${n} liegt ausserhalb ${SCHWELLEN_GRENZEN[feld].join("-")} — nicht gespeichert.`);
+  return undefined;
+}
+
 export async function savePerformanceSettingsAction(formData: FormData) {
   const user = await requireUser();
 
   const settings: PerformanceSettings = {
-    ftpWatts: numOrUndefined(formData, "ftpWatts"),
-    lthrRide: numOrUndefined(formData, "lthrRide"),
-    lthrRun: numOrUndefined(formData, "lthrRun"),
-    strydCpWatts: numOrUndefined(formData, "strydCpWatts"),
-    thresholdPaceMinPerKm: numOrUndefined(formData, "thresholdPaceMinPerKm"),
+    ftpWatts: schwelleAusFormular(formData, "ftpWatts"),
+    lthrRide: schwelleAusFormular(formData, "lthrRide"),
+    lthrRun: schwelleAusFormular(formData, "lthrRun"),
+    strydCpWatts: schwelleAusFormular(formData, "strydCpWatts"),
+    thresholdPaceMinPerKm: schwelleAusFormular(formData, "thresholdPaceMinPerKm"),
     customZones: {
       ride: {
         z1Max: numOrUndefined(formData, "rideZ1Max"),

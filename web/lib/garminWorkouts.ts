@@ -25,6 +25,7 @@ import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/d
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { restoreGarminSession } from "./garminConnect";
 import { beanspruchePush, getAthleteProfile, getPlannedWorkouts, gibPushFrei, saveWatchPlan, updateAthleteProfile, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
+import { sichtbareSchwellen } from "./thresholds";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 import { ensureWatchPlan } from "./watchStepGen";
 
@@ -396,7 +397,10 @@ async function resolveWatchPlan(
 // Kurzfassung der Leistungsschwellen fuer den Struktur-Generator, damit
 // Zielbereiche auf echten Werten beruhen statt geraten zu werden.
 async function describeThresholds(userId: string): Promise<string> {
-  const s = (await getAthleteProfile(userId)).performanceSettings;
+  // Gefiltert, nicht roh: ein unplausibler Wert wuerde hier zu einem
+  // Zielbereich auf der UHR — "Schwellenpace 50 min/km" ergibt Zonen, in denen
+  // jedes Training als hart gilt. Siehe sichtbareSchwellen.
+  const s = sichtbareSchwellen((await getAthleteProfile(userId)).performanceSettings);
   if (!s) return "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";
   const zeilen = [
     s.ftpWatts ? `FTP Rad: ${s.ftpWatts} W` : null,

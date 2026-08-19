@@ -173,6 +173,77 @@ export function paceIstPlausibel(pace: number): boolean {
   return Number.isFinite(pace) && pace >= PACE_MIN_MIN_PRO_KM && pace <= PACE_MAX_MIN_PRO_KM;
 }
 
+/**
+ * Grenzen, ausserhalb derer ein Wert KEIN Schwellenwert mehr sein kann.
+ *
+ * BEWUSST SEHR WEIT. Das sind keine Normwerte und keine Aussage darueber, was
+ * ein Athlet koennen sollte — sie fangen ausschliesslich Unsinn ab: einen
+ * Tippfehler (50 statt 5.0), eine Modell-Halluzination, oder eine Zahl in der
+ * falschen Einheit. Ein echter Athlet faellt hier nirgends heraus:
+ *
+ * - Puls: ein Schwellenpuls unter 90 oder ueber 230 bpm existiert nicht; die
+ *   hoechsten je gemessenen Maximalpulse liegen um 220.
+ * - Watt: 700 W Dauerleistung liegt weit ueber jeder Elite-FTP, 40 W darunter.
+ * - Pace: siehe paceIstPlausibel — 12 min/km ist Gehtempo, 2.5 min/km ist
+ *   schneller als jeder Weltrekord ueber die Distanz.
+ *
+ * Es gibt VIER Schreibwege in dieses Feld (Garmin-Schnappschuss, Schaetzung
+ * aus den eigenen Trainings, das Formular auf /analytics, das Coach-Werkzeug
+ * update_performance_settings). Bis hierher pruefte nur die Haelfte davon —
+ * ausgerechnet die zwei ungeprueften waren die, an denen ein MENSCH oder das
+ * MODELL einen Wert setzt.
+ */
+export const SCHWELLEN_GRENZEN = {
+  ftpWatts: [40, 700],
+  lthrRide: [90, 230],
+  lthrRun: [90, 230],
+  strydCpWatts: [40, 700],
+  thresholdPaceMinPerKm: [PACE_MIN_MIN_PRO_KM, PACE_MAX_MIN_PRO_KM],
+} as const;
+
+export type SchwellenFeld = keyof typeof SCHWELLEN_GRENZEN;
+
+export function schwelleIstPlausibel(feld: SchwellenFeld, wert: number | null | undefined): boolean {
+  if (wert == null) return false;
+  const [min, max] = SCHWELLEN_GRENZEN[feld];
+  return Number.isFinite(wert) && wert >= min && wert <= max;
+}
+
+/** Die Felder, die ueberhaupt geprueft werden — als Liste zum Durchlaufen. */
+const GEPRUEFTE_FELDER = Object.keys(SCHWELLEN_GRENZEN) as SchwellenFeld[];
+
+/**
+ * Dieselben Einstellungen, aber ohne die Werte, die kein Schwellenwert sein
+ * koennen — fuer die ANZEIGE und fuer jeden Prompt.
+ *
+ * WARUM AUF DER LESESEITE UND NICHT BEIM LADEN DES PROFILS: `getAthleteProfile`
+ * waere die eine zentrale Stelle, aber lib/garminMetrics.ts liest das Profil,
+ * baut daraus ein neues Objekt und SCHREIBT es zurueck (uebernehmeSchwellenwerte).
+ * Eine Bereinigung beim Laden wuerde damit stillschweigend zur Loeschung — und
+ * waere eine Grenze je zu eng gesetzt, waere ein echter Wert unwiederbringlich
+ * weg. Hier kann das nicht passieren: diese Funktion gibt eine Kopie zurueck
+ * und ruehrt die Datenbank nicht an.
+ *
+ * Der Preis: jede neue Anzeige-Stelle muss sie aufrufen. Das ist der bewusst
+ * gewaehlte Handel — eine vergessene Anzeige zeigt einen unsinnigen Wert, eine
+ * vergessene Ausnahme beim Schreiben loescht einen richtigen.
+ */
+export function sichtbareSchwellen(
+  s: PerformanceSettings | null | undefined,
+): PerformanceSettings | null {
+  if (!s) return null;
+  let entfernt = false;
+  const sauber: PerformanceSettings = { ...s };
+  for (const feld of GEPRUEFTE_FELDER) {
+    if (sauber[feld] == null) continue;
+    if (schwelleIstPlausibel(feld, sauber[feld])) continue;
+    console.warn(`thresholds: ${feld}=${sauber[feld]} liegt ausserhalb ${SCHWELLEN_GRENZEN[feld].join("-")} — wird nicht angezeigt.`);
+    delete sauber[feld];
+    entfernt = true;
+  }
+  return entfernt ? sauber : s;
+}
+
 /** Garmins Schwellengeschwindigkeit (m/s) in min/km — oder undefined, wenn unplausibel. */
 export function paceAusGeschwindigkeit(speed: number | undefined): number | undefined {
   if (!speed) return undefined;
