@@ -17,7 +17,7 @@ import { engineSettings, userModelSettings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { istBekannt, kannBilder, modellLabel } from "./modelle";
 import { route, type TaskTyp, type Routing } from "../modelRouting";
-import type { BudgetLage } from "../budget";
+import { gesamtbudgetUeberschritten, NEUTRALE_BUDGETLAGE, type BudgetLage } from "../budget";
 
 /** Wofuer ein eigenes Modell gewaehlt werden kann. */
 export type ModellFeld = "chat" | "plan" | "bild" | "proaktiv" | "intern";
@@ -295,5 +295,19 @@ export async function routeFuerAthlet(
   opts: { werkzeugeNachladen?: boolean; fremdErlaubt?: boolean } = {},
 ): Promise<Routing> {
   const { wahl, herkunft } = await loeseWahlAuf(userId);
-  return route(aufgabe, budget, { ...opts, wahl, wahlHerkunft: herkunft });
+  // ── GESAMTGRENZE DER INSTALLATION ────────────────────────────────────────
+  //
+  // Liegt die Installation als Ganzes ueber der Grenze, wird derselbe Hebel
+  // gezogen wie bei einem einzelnen Athleten am Limit: kein Sonnet, kurze
+  // Antworten. Bewusst KEINE eigene Sonderbehandlung — der Weg ist erprobt,
+  // und zwei Mechanismen, die dasselbe tun, laufen frueher oder spaeter
+  // auseinander.
+  //
+  // Und bewusst KEIN harter Stopp: der traefe genau die Athleten, die nichts
+  // dafuer koennen. Wer wirklich abschalten will, sperrt die Registrierung und
+  // setzt COACH_GESAMT_BUDGET_USD.
+  const gedeckelt = (await gesamtbudgetUeberschritten())
+    ? { ...(budget ?? NEUTRALE_BUDGETLAGE), sonnetGesperrt: true, kurzfassen: true }
+    : budget;
+  return route(aufgabe, gedeckelt, { ...opts, wahl, wahlHerkunft: herkunft });
 }

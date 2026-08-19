@@ -29,6 +29,11 @@ export default function LoginPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Einladungscode — nur bei der Registrierung. Ob er verlangt wird,
+  // entscheidet der Server (COACH_INVITE_REQUIRED); das Feld ist deshalb
+  // sichtbar, aber nicht als Pflicht markiert: sonst haette ein offener
+  // Betrieb ein Feld, das niemand ausfuellen kann.
+  const [invite, setInvite] = useState("");
 
   const [birthDate, setBirthDate] = useState("");
   const [weight, setWeight] = useState("");
@@ -46,7 +51,7 @@ export default function LoginPage() {
       const res = await fetch(`/api/auth/${mode}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(mode === "signup" ? { name, email, password } : { email, password }),
+        body: JSON.stringify(mode === "signup" ? { name, email, password, invite } : { email, password }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Etwas ist schiefgelaufen.");
@@ -122,6 +127,17 @@ export default function LoginPage() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Name"
                 required
+                className={FELD}
+              />
+            )}
+            {mode === "signup" && (
+              <input
+                value={invite}
+                onChange={(e) => setInvite(e.target.value.toUpperCase())}
+                placeholder="Einladungscode"
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
                 className={FELD}
               />
             )}

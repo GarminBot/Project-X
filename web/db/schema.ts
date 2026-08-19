@@ -1867,3 +1867,48 @@ export const userModelSettings = pgTable("user_model_settings", {
 });
 
 export type UserModelSettings = typeof userModelSettings.$inferSelect;
+
+// ── MISSBRAUCHSSCHUTZ FUER ANMELDUNG UND REGISTRIERUNG ──────────────────────
+//
+// Beides war vollstaendig ungeschuetzt: kein Fehlversuchszaehler, keine Sperre,
+// keine Verzoegerung. Passwoerter liessen sich beliebig schnell raten, und
+// hinter einem Konto liegen Schlaf-, Puls- und Gewichtsdaten sowie
+// OAuth-Tokens zu Garmin und Strava. Die einzige Bremse war bcrypt(12), also
+// ~250 ms Rechenzeit — auf Kosten des Betreibers, nicht des Angreifers.
+//
+// IN DER DATENBANK, NICHT IM PROZESSSPEICHER. Auf Vercel hat jede Invocation
+// ihren eigenen Speicher; ein Zaehler dort waere praktisch wirkungslos.
+// Dieselbe Lektion wie bei der Entdopplung der ungefragten Nachrichten.
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    /** "login" oder "signup" — welcher Vorgang gezaehlt wird. */
+    bucket: text("bucket").notNull(),
+    /** E-Mail-Adresse bzw. IP, je nach Vorgang. */
+    schluessel: text("schluessel").notNull(),
+    fensterStart: timestamp("fenster_start", { withTimezone: true }).notNull().defaultNow(),
+    treffer: integer("treffer").notNull().default(0),
+    gesperrtBis: timestamp("gesperrt_bis", { withTimezone: true }),
+  },
+  (t) => [unique("rate_limits_bucket_schluessel").on(t.bucket, t.schluessel)],
+);
+
+// ── EINLADUNGSCODES ─────────────────────────────────────────────────────────
+//
+// Ohne sie ist die Registrierung offen, und JEDES neue Konto bekommt sofort
+// ein eigenes Modellbudget. Das ist die groesste offene Kostenflanke: die
+// Ausgaben wachsen linear mit jedem Fremden, der sich anmeldet, und es gibt
+// keine Obergrenze, die das auffaengt.
+//
+// Ein Code ist EINMAL benutzbar. Beim Loeschen eines Kontos bleibt der Code
+// als verbraucht stehen (usedBy wird null, usedAt nicht) — er soll nicht durch
+// eine Kontoloeschung wieder frei werden.
+export const inviteCodes = pgTable("invite_codes", {
+  code: text("code").primaryKey(),
+  /** Wofuer der Code gedacht war — nur zur Orientierung auf /admin. */
+  notiz: text("notiz"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  usedBy: uuid("used_by").references(() => users.id, { onDelete: "set null" }),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+});

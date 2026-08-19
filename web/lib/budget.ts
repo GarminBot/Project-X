@@ -11,12 +11,70 @@
 // erfahren, wenn seine Werte auf Ueberlastung deuten. Das ist eine bewusste
 // Ausnahme und steht in `istGeschuetzt`.
 
-import { leseKostenlage, type Kostenlage } from "./usage";
+import { leseGesamtkosten, leseKostenlage, type Kostenlage } from "./usage";
 
 /** Monatsbudget pro Athlet in US-Dollar. Ueber Umgebungsvariable aenderbar. */
 export const BUDGET_USD = Number(process.env.COACH_BUDGET_USD || "5");
 /** Tages-Soft-Limit: so viele Athleten-Nachrichten werden pro Tag verarbeitet. */
 export const TAGES_LIMIT_NACHRICHTEN = Number(process.env.COACH_TAGES_LIMIT || "20");
+
+/**
+ * Obergrenze fuer die GESAMTE Installation im Monat, in US-Dollar.
+ *
+ * Das Budget pro Athlet deckelt den Einzelnen, nicht die Summe: zweihundert
+ * Konten unter je 5 $ ergeben 1000 $, und bis hierher gab es keine Zahl, die
+ * dabei rot geworden waere.
+ *
+ * 25 $ ist mit Absicht deutlich ueber dem gemessenen Verbrauch (August bisher:
+ * 7.73 $ fuer die ganze Installation) — die Grenze soll den Normalbetrieb
+ * nicht anfassen, sondern ein Weglaufen auffangen.
+ *
+ * WAS BEIM ERREICHEN PASSIERT: alles laeuft auf dem guenstigsten Modell weiter
+ * und die ungefragten Nachrichten pausieren. Niemand wird ausgesperrt — eine
+ * harte Abschaltung traefe genau die Athleten, die nichts dafuer koennen.
+ */
+export const GESAMT_BUDGET_USD = Number(process.env.COACH_GESAMT_BUDGET_USD || "25");
+
+/**
+ * Ist die Installation als GANZES ueber der Grenze?
+ *
+ * Bewusst mit einem kurzen Zwischenspeicher: die Abfrage laeuft sonst bei
+ * jeder einzelnen Modellwahl ueber die komplette Abrechnungstabelle, und die
+ * Antwort aendert sich in einer Minute nicht nennenswert.
+ */
+let gesamtStand: { wert: number; bis: number } | null = null;
+const GESAMT_CACHE_MS = 60_000;
+
+export async function gesamtbudgetUeberschritten(): Promise<boolean> {
+  if (GESAMT_BUDGET_USD <= 0) return false;
+  try {
+    if (!gesamtStand || Date.now() > gesamtStand.bis) {
+      gesamtStand = { wert: await leseGesamtkosten(), bis: Date.now() + GESAMT_CACHE_MS };
+    }
+    if (gesamtStand.wert >= GESAMT_BUDGET_USD) {
+      console.warn(
+        `[Kosten] Gesamtbudget erreicht: ${gesamtStand.wert.toFixed(2)} von ${GESAMT_BUDGET_USD} $ — alles laeuft auf dem guenstigsten Modell.`,
+      );
+      return true;
+    }
+    return false;
+  } catch (err) {
+    // Im Zweifel NICHT drosseln: ein Datenbankproblem darf den Coach nicht
+    // stillschweigend verschlechtern.
+    console.error("gesamtbudgetUeberschritten fehlgeschlagen:", err);
+    return false;
+  }
+}
+
+/** Nur fuer die Anzeige auf /admin — ohne Zwischenspeicher, immer frisch. */
+export async function gesamtlage(): Promise<{ ausgegebenUsd: number; grenzeUsd: number; anteil: number }> {
+  const ausgegebenUsd = await leseGesamtkosten();
+  return {
+    ausgegebenUsd,
+    grenzeUsd: GESAMT_BUDGET_USD,
+    anteil: GESAMT_BUDGET_USD > 0 ? ausgegebenUsd / GESAMT_BUDGET_USD : 0,
+  };
+}
 
 // ANGEHOBEN am 18.08.2026 von 0.6. Die Stufe kuerzt die Antworten (siehe
 // KURZFASSEN_SUFFIX) und ist damit eine bewusste Qualitaetseinbusse. Bei 0.6
@@ -114,6 +172,23 @@ export function bewerte(k: Kostenlage): BudgetLage {
   };
 }
 
+/**
+ * Eine Lage ohne Athletenbezug — Ausgangspunkt, wenn nur die GESAMTGRENZE
+ * greift und der Aufrufer keine Einzelwerte mitgegeben hat. Bewusst statt
+ * einer Abfrage mit leerer Nutzer-Kennung: die haette null geliefert und dafuer
+ * eine Datenbankrunde gekostet.
+ */
+export const NEUTRALE_BUDGETLAGE: BudgetLage = {
+  anteil: 0,
+  monatUsd: 0,
+  tagUsd: 0,
+  chatHeute: 0,
+  kurzfassen: false,
+  sonnetGesperrt: false,
+  erschoepft: false,
+  tageslimitErreicht: false,
+};
+
 export type Entscheid =
   | { erlaubt: true; budget: BudgetLage }
   | { erlaubt: false; budget: BudgetLage; nachricht: string };
@@ -155,7 +230,13 @@ export async function darfChatten(userId: string): Promise<Entscheid> {
  */
 export async function darfProaktiv(userId: string, label: string): Promise<Entscheid> {
   const budget = await leseBudget(userId);
+  // Der Gesundheitsalarm bleibt IMMER erlaubt — auch wenn die Installation als
+  // Ganzes ueber der Grenze liegt. Ein aufgebrauchtes Budget darf keine
+  // Warnung verschlucken; dieselbe Ausnahme wie beim Einzelbudget.
   if (istGeschuetzt(label)) return { erlaubt: true, budget };
+  if (await gesamtbudgetUeberschritten()) {
+    return { erlaubt: false, budget, nachricht: `Gesamtbudget der Installation erreicht — ${label} ausgesetzt.` };
+  }
   if (budget.erschoepft) {
     return { erlaubt: false, budget, nachricht: `Budget aufgebraucht — ${label} ausgesetzt.` };
   }

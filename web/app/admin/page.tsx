@@ -9,6 +9,7 @@
 // jedem Fehlverhalten blieb nur, in der Datenbank zu graben.
 
 import Link from "next/link";
+import { einladungNoetig, listeEinladungen } from "@/lib/invites";
 import { requireAdmin } from "@/lib/auth";
 import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
 import { leseBudget } from "@/lib/budget";
@@ -42,6 +43,8 @@ import {
   saveGlobalModelChoiceAction,
   saveModelChoiceAction,
   dryRunModelChoiceAction,
+  erzeugeEinladungAction,
+  widerrufeEinladungAction,
 } from "@/lib/adminActions";
 import {
   getBackendUeberblick,
@@ -55,7 +58,7 @@ import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { currentTimeZurich, todayIsoZurich } from "@/lib/time";
 import { leseNutzungsReport } from "@/lib/usage";
-import { bewerte, BUDGET_USD, TAGES_LIMIT_NACHRICHTEN } from "@/lib/budget";
+import { bewerte, BUDGET_USD, gesamtlage, TAGES_LIMIT_NACHRICHTEN } from "@/lib/budget";
 import { formatUsd } from "@/lib/pricing";
 import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
@@ -357,6 +360,10 @@ export default async function AdminPage({
   const ueberblick = await getBackendUeberblick();
   // Kostenprotokoll des gewaehlten Athleten (laufender Monat).
   const nutzung = gewaehlt ? await leseNutzungsReport(gewaehlt.userId) : null;
+  // Installation als Ganzes plus die Einladungscodes — beides gehoert
+  // zusammen: die Grenze deckelt den Schaden, die Codes verhindern ihn.
+  const [gesamt, einladungen] = await Promise.all([gesamtlage(), listeEinladungen()]);
+  const einladungPflicht = einladungNoetig();
   const heuteIso = todayIsoZurich();
 
   if (!gewaehlt) {
@@ -950,6 +957,72 @@ export default async function AdminPage({
             );
           })()
         )}
+      </Karte>
+
+{/* ── GESAMTKOSTEN UND EINLADUNGEN ────────────────────────────────────
+          Das Budget pro Athlet deckelt den Einzelnen, nicht die Summe — und
+          die Registrierung war offen, jedes neue Konto bekam sofort ein
+          eigenes Budget. Zusammen war das die groesste offene Kostenflanke. */}
+      <Karte
+        titel="Installation gesamt"
+        unter={`Alle Athleten zusammen im laufenden Monat. Ab der Grenze laeuft alles auf dem guenstigsten Modell, ungefragte Nachrichten pausieren — ausser dem Gesundheitsalarm.`}
+      >
+        <div className="space-y-4 text-sm">
+          <div>
+            <div className="flex items-baseline justify-between">
+              <span className="font-medium">
+                {formatUsd(gesamt.ausgegebenUsd)} <span className="text-zinc-500">von {formatUsd(gesamt.grenzeUsd)}</span>
+              </span>
+              <span className="text-xs text-zinc-500">{Math.round(gesamt.anteil * 100)} %</span>
+            </div>
+            <div className="mt-1 h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+              <div
+                className={`h-full ${gesamt.anteil >= 1 ? "bg-rose-500" : gesamt.anteil >= 0.8 ? "bg-amber-500" : "bg-emerald-500"}`}
+                style={{ width: `${Math.min(100, Math.round(gesamt.anteil * 100))}%` }}
+              />
+            </div>
+            {gesamt.anteil >= 1 && (
+              <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+                Grenze erreicht: alles laeuft auf dem guenstigsten Modell, ungefragte Nachrichten pausieren. Aendern
+                ueber COACH_GESAMT_BUDGET_USD.
+              </p>
+            )}
+          </div>
+
+          <div className="border-t border-surface-border pt-3">
+            <p className="mb-2 text-xs text-zinc-500">
+              {einladungPflicht
+                ? "Ohne gueltigen Code ist keine Registrierung moeglich. Ein Code gilt genau einmal."
+                : "Die Registrierung ist zurzeit OFFEN (COACH_INVITE_REQUIRED=0) — Codes werden nicht verlangt."}
+            </p>
+            <form action={erzeugeEinladungAction} className="flex flex-wrap gap-2">
+              <input
+                name="notiz"
+                placeholder="Fuer wen? (nur zur Orientierung)"
+                className="min-w-48 flex-1 rounded-lg border border-surface-border bg-surface px-2 py-1 text-sm"
+              />
+              <SubmitButton pendingText="Erzeuge…">Code erzeugen</SubmitButton>
+            </form>
+            {einladungen.length > 0 && (
+              <ul className="mt-3 space-y-1">
+                {einladungen.map((e) => (
+                  <li key={e.code} className="flex items-center justify-between gap-2 text-xs">
+                    <span className={e.usedAt ? "text-zinc-400 line-through" : "font-mono font-medium"}>{e.code}</span>
+                    <span className="flex-1 truncate text-zinc-500">{e.notiz ?? ""}</span>
+                    {e.usedAt ? (
+                      <span className="text-zinc-400">eingeloest</span>
+                    ) : (
+                      <form action={widerrufeEinladungAction}>
+                        <input type="hidden" name="code" value={e.code} />
+                        <button className="text-rose-600 hover:underline dark:text-rose-400">zurueckziehen</button>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </Karte>
 
       {nutzung && (

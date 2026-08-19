@@ -95,6 +95,25 @@ export type Kostenlage = {
   chatHeute: number;
 };
 
+/**
+ * Ausgaben der GESAMTEN Installation im laufenden Monat.
+ *
+ * Bis hierher gab es nur ein Budget PRO Athlet. Zweihundert Konten unter je
+ * 5 $ ergeben 1000 $, ohne dass irgendwo eine Zahl rot wird — die Kosten
+ * wachsen linear mit jedem, der sich anmeldet, und niemand faengt das auf.
+ *
+ * Bewusst EINE Abfrage ueber alle Nutzer statt einer Summe ueber die
+ * Einzelstaende: sie erfasst auch Zeilen ohne Nutzerbezug und kann nicht
+ * auseinanderlaufen.
+ */
+export async function leseGesamtkosten(): Promise<number> {
+  const [r] = await db
+    .select({ s: sql<number>`coalesce(sum(${apiUsage.costUsd}), 0)` })
+    .from(apiUsage)
+    .where(gte(apiUsage.createdAt, monatsStart()));
+  return Number(r?.s ?? 0);
+}
+
 export async function leseKostenlage(userId: string): Promise<Kostenlage> {
   const { start, end } = dayRangeZurich(todayIsoZurich());
   const [monat] = await db

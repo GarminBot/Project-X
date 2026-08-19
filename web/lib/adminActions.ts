@@ -11,6 +11,7 @@ import {
 } from "./llm/modellWahl";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "./auth";
+import { erzeugeEinladung, widerrufeEinladung } from "./invites";
 import { EINSTELLUNGS_TEXTE, speichereEngineSettings, STANDARD_ENGINE_SETTINGS } from "./engines/settings";
 import type { EngineSettings } from "@/db/schema";
 
@@ -351,4 +352,20 @@ export async function resetAllModelsAction() {
   const { athleten } = await setzeAlleZurueck();
   revalidatePath("/admin");
   redirect(`/admin?gespeichert=${encodeURIComponent(`Zurueckgesetzt: ${athleten} Athleten und die globale Vorgabe.`)}`);
+}
+
+// ── EINLADUNGSCODES ─────────────────────────────────────────────────────────
+
+export async function erzeugeEinladungAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const notiz = formData.get("notiz")?.toString() ?? "";
+  await erzeugeEinladung(admin.sub, notiz);
+  revalidatePath("/admin");
+}
+
+export async function widerrufeEinladungAction(formData: FormData) {
+  await requireAdmin();
+  const code = formData.get("code")?.toString() ?? "";
+  if (code) await widerrufeEinladung(code);
+  revalidatePath("/admin");
 }
