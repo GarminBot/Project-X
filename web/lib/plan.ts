@@ -11,7 +11,7 @@ import { after } from "next/server";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
 import { istSessionTyp, sessionTypAusText } from "./gating";
-import { derivedMesocycleWeek } from "./zyklus";
+import { derivedMesocycleWeek, zyklusLage } from "./zyklus";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { leseBudget } from "./budget";
@@ -251,7 +251,7 @@ export async function getActivePlan(
     // keine gefunden.
     // R-35: das Skelett geht MIT in den Fallback. Ohne Skelett ist das
     // Ergebnis byte-identisch zu vorher (Frueh-Rueckkehr in generateWeekPlan).
-    plan: generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, today), today, profile.trainingSkeleton),
+    plan: generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, today), today, profile.trainingSkeleton, zyklusLage(profile.memberSince, today, profile.level).testwoche),
     isCustom: false,
     source: null,
     currentPhase,
@@ -803,7 +803,8 @@ export async function getExtendedPlan(
           sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
           durationMin: w.durationMin ?? dauerAusText(w.detail, w.title),
         }))
-    : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton);
+    // roughStart, nicht today: die Aussage gilt fuer die ZWEITE Woche.
+    : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton, zyklusLage(profile.memberSince, roughStart, profile.level).testwoche);
 
   const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);
 

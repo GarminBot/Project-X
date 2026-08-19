@@ -376,5 +376,26 @@ export function derivedMesocycleWeek(memberSince: Date, today: string): 1 | 2 | 
  * ueber plan.ts zu bauen. Jetzt steht sie einmal hier.
  */
 export function istBlockwoche(memberSince: Date, heute: string, level: Level): boolean {
-  return level !== "einsteiger" && derivedMesocycleWeek(memberSince, heute) === 1;
+  if (level === "einsteiger") return false;
+  // ── EINE DELOADWOCHE IST NIE EINE BLOCKWOCHE ────────────────────────────
+  //
+  // Die 1-4-Rotation und der Deload-Zaehler haben denselben Anker, aber einen
+  // Versatz von einer Woche — und weil die Deload-Periode (12 bzw. 8 Wochen)
+  // ein Vielfaches von 4 ist, faellt die Deloadwoche IMMER auf denselben
+  // Rotationsschritt: ausgerechnet auf Woche 1, den HIT-Block. Numerisch
+  // reproduziert fuer Amateur wie Elite.
+  //
+  // Der Kontext enthielt dadurch gleichzeitig "DELOADWOCHE — Volumen um
+  // 30-35 % senken, Intensitaet nur kurz antippen" und, ueber diese Funktion,
+  // "Kontingent harte Einheiten: 3 in dieser Woche". Das ist keine
+  // Anzeigefrage, sondern eine gerechnete Trainingsvorgabe.
+  //
+  // Bewusst NUR hier repariert und NICHT ueber eine Vereinheitlichung der
+  // beiden Zaehler: die haette Deload- und Testtermine lebender Konten um eine
+  // Woche verschoben — samt dem daran gekoppelten Laktat-Stufentest, den der
+  // Kontext als PFLICHT-Einheit ausgibt und gegen den es keinen Taper- oder
+  // Wettkampf-Guard gibt. Ein Pflichttest, der ungeprueft in eine Rennwoche
+  // rutscht, waere teurer als der Widerspruch, den er behebt.
+  if (zyklusLage(memberSince, heute, level).testwoche) return false;
+  return derivedMesocycleWeek(memberSince, heute) === 1;
 }

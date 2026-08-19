@@ -1849,7 +1849,11 @@ export function buildAthleteContext(params: {
       // harte Einheit HIT oder Schwelle heisst.
       blockwoche: false,
       taper: zyklusphase === "taper",
-      testwoche: zyklusLage(profile.memberSince, today).testwoche,
+      // Level MUSS mit: ohne ihn rechnet zyklusLage mit dem Amateur-Default
+      // (Periode 12), und fuer einen Elite-Athleten (Periode 8) meldete der
+      // Abgleich die Testwoche damit zum falschen Zeitpunkt. Der Wert steht
+      // eine Zeile darunter ohnehin schon da.
+      testwoche: zyklusLage(profile.memberSince, today, profile.level).testwoche,
       level: profile.level,
     }),
   );
@@ -2210,6 +2214,12 @@ ${(() => {
       lagerBeginntHeute: lager.aktiv && lager.von === today,
       lagerEndetHeute: !lager.aktiv && lager.abklingwoche && lager.kommend == null,
       testFaellig: test.faellig,
+      // Dasselbe "beginnt heute"-Muster wie beim Taper: heute Entlastung,
+      // gestern noch nicht. Braucht kein neues Feld und kann deshalb nicht
+      // steckenbleiben — beides wird aus memberSince gerechnet.
+      deloadBeginntHeute:
+        zyklusLage(profile.memberSince, today, profile.level).testwoche &&
+        !zyklusLage(profile.memberSince, gestern, profile.level).testwoche,
     }),
   );
 })()}

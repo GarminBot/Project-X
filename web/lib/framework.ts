@@ -546,5 +546,5 @@ Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
 Cocktail: LIT ${cocktail.lit} | HIT ${cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
 ${strengthNote}80/20: ~80 % Zone 1-2, 20 % Zone 4-5. Zone 3 ermuedet wie hart, ohne den Reiz.
 ${kadenzNote}
-Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; nach 3 Aufbauwochen Entlastung auf 60-70 %.${raceBlock}${makroBlock}`;
+Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde.${raceBlock}${makroBlock}`;
 }

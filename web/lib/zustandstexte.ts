@@ -26,7 +26,8 @@ export type ZustandsWechsel =
   | "nfor-eskalation"
   | "lager-start"
   | "lager-ende"
-  | "test-faellig";
+  | "test-faellig"
+  | "deload-start";
 
 export type Zustandstext = {
   wechsel: ZustandsWechsel;
@@ -48,6 +49,14 @@ const TEXTE: Record<ZustandsWechsel, { quelle: string; text: string }> = {
   "taper-start": {
     quelle: "7.2",
     text: "Ab heute startet deine Taper-Phase für [Wettkampf] – dein Volumen sinkt gezielt, die Intensität bleibt. Das ist beabsichtigt, kein Formverlust.",
+  },
+  // Der groesste automatische Eingriff im ganzen System — rund ein Drittel
+  // weniger Volumen — kam bisher WORTLOS. Genau davor warnt 5.10: eine stille
+  // Anpassung im Kalender wird als unerklaerte Kuerzung wahrgenommen, nicht
+  // als bewusste Steuerung.
+  "deload-start": {
+    quelle: "1 / 3.2",
+    text: "Diese Woche ist bewusst eine Entlastungswoche – rund ein Drittel weniger Volumen, Intensität nur kurz angetippt. Das ist geplante Erholung vor dem nächsten Block, kein Formverlust.",
   },
   "return-start": {
     quelle: "11.3",
@@ -94,6 +103,8 @@ export type ZustandsEingabe = {
   lagerEndetHeute: boolean;
   /** Steht ein Test an? (3.2) */
   testFaellig: boolean;
+  /** Beginnt HEUTE die Entlastungswoche? (1 / 3.2) */
+  deloadBeginntHeute?: boolean;
 };
 
 /**
@@ -111,6 +122,7 @@ export function faelligeZustandstexte(e: ZustandsEingabe): Zustandstext[] {
   if (e.lagerBeginntHeute) out.push(zustandstext("lager-start"));
   if (e.lagerEndetHeute) out.push(zustandstext("lager-ende"));
   if (e.testFaellig) out.push(zustandstext("test-faellig"));
+  if (e.deloadBeginntHeute) out.push(zustandstext("deload-start"));
   return out;
 }
 

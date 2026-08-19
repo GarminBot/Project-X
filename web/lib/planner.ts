@@ -86,10 +86,23 @@ export function generateWeekPlan(
   startIso?: string,
   /** R-35: dauerhaftes Wochenskelett. Fehlt es, ist das Ergebnis byte-identisch zu vorher. */
   skelett?: TrainingSkeleton | null,
+  /**
+   * Ist diese Woche eine Entlastungswoche?
+   *
+   * Ohne diesen Wert baute der Formel-Fallback in der Deloadwoche das
+   * 3-HIT-Muster der Blockwoche — direkt neben dem Kontext-Satz "Volumen um
+   * 30-35 % senken". Ursache ist ein Versatz von einer Woche zwischen der
+   * 1-4-Rotation und dem Deload-Zaehler: weil die Deload-Periode ein
+   * Vielfaches von 4 ist, faellt sie IMMER auf Rotationswoche 1.
+   *
+   * Optional, damit kein bestehender Aufrufer bricht; fehlt er, gilt "kein
+   * Deload" — also exakt das bisherige Verhalten.
+   */
+  deload?: boolean,
 ): PlanDay[] {
   const cocktail = getCocktail(sport, level);
   const strength = hasStrengthSlot(sport);
-  const isBlockWeek = level !== "einsteiger" && week === 1;
+  const isBlockWeek = level !== "einsteiger" && week === 1 && !deload;
 
   // Wochenmuster: 0 = heute, ... 6 = in 6 Tagen.
   // "H" = HIT/Schwelle (cocktail.hit), "L" = LIT (cocktail.lit), "K" = Kraft, "R" = Ruhetag.
