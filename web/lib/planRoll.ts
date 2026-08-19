@@ -123,7 +123,6 @@ export type RollErgebnis =
  */
 export async function rollePlanWeiter(
   userId: string,
-  budgetEndetUm?: number,
   /**
    * Abweichendes Bezugsdatum — NUR fuer den Vorher-Nachher-Vergleich
    * (14 Rolltage am Stueck simulieren). Der Athletenkontext bleibt dabei auf
@@ -364,7 +363,6 @@ export async function rollePlanWeiter(
     }
   }
 
-  void budgetEndetUm;
   if (befundText) hinweise.push("Woche nachgebessert: " + befundText.split("\n").join(" "));
   return { ok: true, angehaengt, ausgebaut, modell: routing.model, hinweise };
 }

@@ -24,6 +24,7 @@
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { loadOverloadVerdict } from "@/lib/overload";
 import { getActivePlan, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
+import { mitSpur } from "@/lib/llm/kontext";
 import { rollePlanWeiter } from "@/lib/planRoll";
 import { entscheideLaufAktion } from "@/lib/planRollTage";
 import { claimNotification, confirmNotification, getActivities, getAthleteProfile, getRaces, getUserIdsForPlanReview, releaseNotification } from "@/lib/repo";
@@ -78,6 +79,29 @@ export async function GET(req: Request) {
     // wuerde ihn den vollen Preis zahlen lassen.
     if (Date.now() - startedAt > ROLL_BUDGET_MS) break;
 
+    // ── ZEITBUDGET UND SPUR PRO ATHLET ───────────────────────────────────
+    //
+    // Ohne das war diese Route der einzige Modell-Aufrufer ohne Spur. Die
+    // Frist eines Aufrufs kommt aus fristMs(), und fristMs liest sie aus der
+    // Spur — ohne Spur galt die feste Frist von 35 s. Zwei Aufrufe zu je 35 s
+    // passen aber nicht in eine Invocation mit maxDuration 60: der zweite
+    // waere von Vercel HART abgeschnitten worden. Ein harter Abbruch umgeht
+    // jedes catch und jedes finally — es gaebe keine Antwort, keinen
+    // errors-Eintrag und keine Logzeile, waehrend die Tagesreservierung des
+    // Rollens reserviert bliebe, obwohl nichts geschrieben wurde. Genau die
+    // Fehlerklasse, an der die Plan-Erstellung dreimal gestorben ist.
+    //
+    // budget: 2, weil der Roll-Lauf GENAU zwei Modellaufrufe machen kann
+    // (Erstversuch und Nachbesserung) — nachgezaehlt, nicht geschaetzt.
+    // ergaenzeFixenTermin und pruefePlan rufen kein Modell. Der vollstaendige
+    // Neuaufbau braucht einen Aufruf und rechnet seine Frist ohnehin selbst
+    // (lib/phasePlan.ts), er passt also ebenfalls hinein.
+    //
+    // Der Schleifenkoerper steht in einem Callback — dort gibt es kein
+    // "continue", deshalb sind die Abbrueche unten Rueckgaben.
+    await mitSpur(
+      { quelle: "cron", userId, budget: 2, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
+      async () => {
     try {
       const profile = await getAthleteProfile(userId);
       const { customCoverageUntil } = await getActivePlan(userId, profile);
@@ -128,7 +152,7 @@ export async function GET(req: Request) {
         // Kein Rollvorgang danach: der Neuaufbau hat den GESAMTEN Zeitraum ab
         // heute ersetzt, das Fenster ist voll. Ein Rollversuch faende nichts
         // zu tun und wuerde nur die Tagesreservierung verbrennen.
-        continue;
+        return;
       }
 
       if (need.needed) {
@@ -151,9 +175,9 @@ export async function GET(req: Request) {
       // wer schon gerollt ist, faellt hier heraus.
       if (!(await claimNotification(userId, "plan-roll", todayIsoZurich()))) {
         skipped.push(`${userId}: heute bereits gerollt`);
-        continue;
+        return;
       }
-      const roll = await rollePlanWeiter(userId, startedAt + maxDuration * 1000);
+      const roll = await rollePlanWeiter(userId);
       if (roll.ok) {
         await confirmNotification(userId, "plan-roll", todayIsoZurich());
         gerollt.push(`${userId}: +${roll.angehaengt.join(",") || "–"} / ausgebaut ${roll.ausgebaut.join(",") || "–"}`);
@@ -172,6 +196,8 @@ export async function GET(req: Request) {
     } catch (err) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
     }
+      },
+    );
   }
 
   return Response.json({ ok: true, candidates: userIds.length, checked, regenerated, gerollt, skipped, errors });
