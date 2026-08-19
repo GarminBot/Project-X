@@ -347,7 +347,7 @@ export function route(
      */
     fremdErlaubt?: boolean;
     /** Welche Stufe je Feld gewonnen hat — siehe lib/llm/modellWahl.ts. */
-    wahlHerkunft?: Partial<Record<"chat" | "plan" | "bild" | "proaktiv" | "intern", "user_override" | "global_default">>;
+    wahlHerkunft?: Partial<Record<"chat" | "bild" | "proaktiv" | "intern", "user_override" | "global_default">>;
   } = {},
 ): Routing {
   // Eine ausdrueckliche Umgebungsvariable gewinnt immer: sie ist der
@@ -359,18 +359,27 @@ export function route(
   const fremd = { fremdErlaubt: opts.fremdErlaubt };
 
   if (aufgabe === "plan-roll") {
-    // Vorgabe Pro, nicht Sonnet: siehe die Rechnung am Typ oben. Das
-    // Athleten-Feld heisst weiterhin  — wer dort etwas eingetragen hat,
-    // meint seine Planung, und die Aufteilung in rollend/vollstaendig ist
-    // Betriebsdetail. Ohne fremdErlaubt oder ohne OpenRouter faellt es auf
-    // Sonnet zurueck, also auf das bisherige Verhalten.
+    // Vorgabe Pro, nicht Sonnet: siehe die Rechnung am Typ oben.
+    //
+    // KEINE ATHLETENWAHL. Der Satz hier lautete frueher "das Athleten-Feld
+    // heisst weiterhin  — wer dort etwas eingetragen hat, meint seine
+    // Planung", mit fehlendem Bezeichner mitten im Satz. Er war ausserdem
+    // inhaltlich falsch: lib/llm/modellWahl.ts hat "plan" bewusst aus den
+    // waehlbaren Feldern genommen, mit ausfuehrlicher Begruendung — die
+    // Aufteilung rollend/vollstaendig haengt an der ARCHITEKTUR (Batch gibt
+    // es nur bei Anthropic, Pro lohnt nur wegen des kleinen Outputs beim
+    // Rollen), da hat eine Athletenwahl nichts zu entscheiden.
+    //
+    // In Produktion stand bei einem Konto tatsaechlich Flash in dieser Spalte
+    // — sein vollstaendiger 14-Tage-Neuaufbau lief also auf dem schwaechsten
+    // Modell, unsichtbar in der Oberflaeche (es gibt dort kein Feld dafuer).
     // Pro NUR, wenn der Aufrufer fremde Modelle zulaesst UND OpenRouter
     // ueberhaupt eingeschaltet ist. Ohne das waere die Vorgabe ein Modell,
     // das dieser Aufruf gar nicht erreichen kann — und der rollende Tag
     // fiele lautlos aus, statt auf das bisherige Verhalten zurueckzufallen.
     const rollVorgabe =
       opts.fremdErlaubt && openrouterAktiv() ? PRO : sonnetErlaubt ? SONNET : HAIKU;
-    const w = waehleModell(rollVorgabe, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
+    const w = waehleModell(rollVorgabe, undefined, fremd, undefined);
     return {
       model: w.model,
       maxTokens: 4000,
@@ -389,7 +398,8 @@ export function route(
     // Plaene laufen ueber die Batch API (halber Preis) und sind der eine
     // Fall, wo Sonnet den Aufpreis wert ist: ein schlechter 14-Tage-Plan
     // kostet den Athleten zwei Wochen, eine schlechte Chat-Antwort eine Zeile.
-    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
+    // Ebenfalls ohne Athletenwahl — siehe die Begruendung bei plan-roll.
+    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, undefined, fremd, undefined);
     return {
       model: w.model,
       maxTokens: 16000,

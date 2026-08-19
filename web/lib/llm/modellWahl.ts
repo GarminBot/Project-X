@@ -20,7 +20,10 @@ import { route, type TaskTyp, type Routing } from "../modelRouting";
 import { gesamtbudgetUeberschritten, NEUTRALE_BUDGETLAGE, type BudgetLage } from "../budget";
 
 /** Wofuer ein eigenes Modell gewaehlt werden kann. */
-export type ModellFeld = "chat" | "plan" | "bild" | "proaktiv" | "intern";
+// "plan" ist hier bewusst NICHT dabei — siehe die Begruendung an
+// MODELL_FELDER. Der Compiler findet damit jeden kuenftigen Leser, der die
+// Plan-Wahl doch wieder anschliessen will.
+export type ModellFeld = "chat" | "bild" | "proaktiv" | "intern";
 
 /**
  * Wofuer auf /admin ein eigenes Modell gewaehlt werden kann.
@@ -34,9 +37,18 @@ export type ModellFeld = "chat" | "plan" | "bild" | "proaktiv" | "intern";
  * Athletenwahl haette dort nichts zu entscheiden, sondern koennte sie nur
  * kaputtmachen.
  *
- * Die Spalte plan_model bleibt bestehen und wird schlicht nicht mehr gelesen:
- * sie zu droppen waere eine Migration ohne Gegenwert, und der Wert ist eine
- * nuetzliche Spur, falls jemand die Entscheidung spaeter nachvollziehen will.
+ * Die Spalte plan_model bleibt bestehen und wird weder gelesen noch
+ * geschrieben: sie zu droppen waere eine Migration ohne Gegenwert, und der
+ * gespeicherte Wert ist eine nuetzliche Spur, falls jemand die Entscheidung
+ * spaeter nachvollziehen will.
+ *
+ * "Weder gelesen noch geschrieben" war lange nur die halbe Wahrheit. Bis zur
+ * Korrektur galt: lib/modelRouting.ts LAS das Feld an beiden Plan-Pfaden
+ * weiter, und speichereAthletenWahl schrieb bei JEDEM Speichern
+ * `wahl.plan ?? null` — also NULL, weil kein Aufrufer das Feld je setzt.
+ * Ergebnis: eine Einstellung, die wirkte, in der Oberflaeche nicht vorkam und
+ * bei der naechsten unabhaengigen Aenderung lautlos verschwand. In Produktion
+ * stand bei einem Konto Flash darin.
  */
 export const MODELL_FELDER: ModellFeld[] = ["chat", "bild", "proaktiv", "intern"];
 
@@ -64,7 +76,6 @@ export type AufgeloesteWahl = {
  */
 export const FELD_AUFGABEN: Record<ModellFeld, TaskTyp[]> = {
   chat: ["chat"],
-  plan: ["plan"],
   bild: ["vision"],
   proaktiv: ["proaktiv", "proaktiv-kurz"],
   intern: ["profile_update"],
@@ -74,10 +85,6 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
   chat: {
     label: "Chat",
     hilfe: "Normale Nachrichten im Web-Chat und ueber Telegram/WhatsApp.",
-  },
-  plan: {
-    label: "Trainingsplan",
-    hilfe: "Vollstaendige Plan-Neuerstellung. Groesster Einzelposten der Rechnung.",
   },
   bild: {
     label: "Bilder",
@@ -149,7 +156,6 @@ export async function ladeAthletenWahl(userId: string): Promise<ModellWahl> {
     if (row) {
       wahl = saeubere({
         chat: row.chatModel,
-        plan: row.planModel,
         bild: row.bildModel,
         proaktiv: row.proaktivModel,
         intern: row.internModel,
@@ -212,9 +218,10 @@ export function pruefeWahl(wahl: ModellWahl): { ok: true } | { ok: false; fehler
 }
 
 export async function speichereAthletenWahl(userId: string, wahl: ModellWahl, updatedBy: string): Promise<void> {
+  // planModel steht bewusst NICHT in der Menge: der gespeicherte Wert ist eine
+  // Spur und soll ein Speichern ueberleben.
   const werte = {
     chatModel: wahl.chat ?? null,
-    planModel: wahl.plan ?? null,
     bildModel: wahl.bild ?? null,
     proaktivModel: wahl.proaktiv ?? null,
     internModel: wahl.intern ?? null,
@@ -266,7 +273,7 @@ export async function alleAthletenWahlen(): Promise<Map<string, ModellWahl>> {
     for (const row of await db.select().from(userModelSettings)) {
       raus.set(
         row.userId,
-        saeubere({ chat: row.chatModel, plan: row.planModel, bild: row.bildModel, proaktiv: row.proaktivModel }),
+        saeubere({ chat: row.chatModel, bild: row.bildModel, proaktiv: row.proaktivModel }),
       );
     }
   } catch {

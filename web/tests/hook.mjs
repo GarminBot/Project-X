@@ -11,8 +11,12 @@ import { dirname, resolve as pfad } from "node:path";
 
 const WURZEL = pfad(dirname(fileURLToPath(import.meta.url)), "..");
 const ERSATZ = {
-  "/lib/usage.ts": "export async function protokolliereNutzung(){}",
-  "/lib/budget.ts": "export const HAIKU_MAX_TOKENS_GEDROSSELT=2500;",
+  // usage.ts spricht die Datenbank an. Der Ersatz liefert genau das, was
+  // lib/budget.ts daraus importiert — damit laedt budget.ts selbst ECHT.
+  "/lib/usage.ts":
+    "export async function protokolliereNutzung(){}" +
+    "export async function leseKostenlage(){return {monatUsd:0,tagUsd:0,chatHeute:0}}" +
+    "export async function leseGesamtkosten(){return {monatUsd:0}}",
   // garminConnect nutzt TypeScript-Parameter-Properties (DbTokenStorage), die
   // der eingebaute Stripper nicht kann — und zieht ausserdem next/headers,
   // das Garmin-SDK und die Datenbank mit. Die Render-Funktionen in
