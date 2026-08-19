@@ -24,7 +24,7 @@ import type { GarminConnectSDK } from "garmin-connect-sdk";
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { restoreGarminSession } from "./garminConnect";
-import { beanspruchePush, getAthleteProfile, getPlannedWorkouts, gibPushFrei, saveWatchPlan, updateAthleteProfile, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
+import { beanspruchePush, entferneWatchWaisen, ergaenzeWatchWaisen, getAthleteProfile, getPlannedWorkouts, gibPushFrei, saveWatchPlan, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
 import { sichtbareSchwellen } from "./thresholds";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 import { ensureWatchPlan } from "./watchStepGen";
@@ -622,19 +622,21 @@ export async function merkeWatchWaisen(
   eintraege: { garminWorkoutId: string | null; garminScheduleId: string | null }[],
 ): Promise<void> {
   try {
-    const profile = await getAthleteProfile(userId);
-    const bisher = profile.watchOrphans ?? [];
-    const neu = eintraege.map((e) => ({ workoutId: e.garminWorkoutId, scheduleId: e.garminScheduleId }));
-    const zusammen = [...bisher, ...neu];
-    // Entdoppeln: derselbe Eintrag kann bei mehreren Anlaeufen erneut anfallen.
-    const gesehen = new Set<string>();
-    const eindeutig = zusammen.filter((e) => {
-      const key = `${e.workoutId ?? ""}|${e.scheduleId ?? ""}`;
-      if (key === "|" || gesehen.has(key)) return false;
-      gesehen.add(key);
-      return true;
-    });
-    await updateAthleteProfile(userId, { watchOrphans: eindeutig.slice(-MAX_WAISEN) });
+    // ATOMAR ANHAENGEN statt lesen-aendern-schreiben.
+    //
+    // Vorher wurde die Liste gelesen, in JavaScript zusammengefuehrt und
+    // komplett zurueckgeschrieben. Diese Funktion haengt an einer Planaenderung,
+    // raeumeWatchWaisen laeuft in JEDEM proaktiven Lauf — die beiden treffen
+    // sich also regelmaessig. Der letzte Schreiber gewann, der Eintrag des
+    // anderen war weg, und der zugehoerige Trainingseintrag blieb fuer immer
+    // auf der Uhr des Athleten liegen, ohne dass ihn noch jemand kannte.
+    //
+    // Entdoppelt und gedeckelt wird beim Abarbeiten — dort wird die Liste
+    // ohnehin durchgegangen.
+    const neu = eintraege
+      .map((e) => ({ workoutId: e.garminWorkoutId, scheduleId: e.garminScheduleId }))
+      .filter((e) => e.workoutId != null || e.scheduleId != null);
+    await ergaenzeWatchWaisen(userId, neu);
   } catch (err) {
     console.error(`merkeWatchWaisen fehlgeschlagen für ${userId}:`, err);
   }
@@ -649,32 +651,49 @@ export async function merkeWatchWaisen(
  */
 export async function raeumeWatchWaisen(userId: string): Promise<number> {
   const profile = await getAthleteProfile(userId);
-  const waisen = profile.watchOrphans ?? [];
+  // Entdoppeln und deckeln passiert HIER, nicht beim Anhaengen: dort wird
+  // atomar angehaengt, ohne die Liste zu lesen (siehe merkeWatchWaisen).
+  const gesehen = new Set<string>();
+  const waisen = (profile.watchOrphans ?? [])
+    .filter((e) => {
+      const key = `${e.workoutId ?? ""}|${e.scheduleId ?? ""}`;
+      if (key === "|" || gesehen.has(key)) return false;
+      gesehen.add(key);
+      return true;
+    })
+    .slice(-MAX_WAISEN);
   if (waisen.length === 0) return 0;
 
   const restored = await restoreGarminSession(userId).catch(() => ({ error: "Sitzung nicht wiederherstellbar" }));
   if ("error" in restored) return 0;
 
-  const offen: typeof waisen = [];
+  // ERLEDIGTE sammeln statt OFFENE.
+  //
+  // Vorher wurde die Restliste komplett zurueckgeschrieben. Der Aufraeumlauf
+  // braucht einen Garmin-Sitzungsaufbau und mehrere Netzwerkaufrufe, dauert
+  // also lange genug, dass in der Zwischenzeit ein neuer Eintrag dazukommt —
+  // und der war danach weg. Jetzt wird nur entfernt, was wirklich abgearbeitet
+  // ist; alles andere bleibt stehen, auch wenn es erst waehrenddessen kam.
+  const erledigt: typeof waisen = [];
   let entfernt = 0;
-  for (const [i, w] of waisen.entries()) {
+  for (const w of waisen) {
     try {
       if (w.scheduleId) await restored.sdk.workouts.unschedule(w.scheduleId);
       if (w.workoutId) await restored.sdk.workouts.delete(w.workoutId);
+      erledigt.push(w);
       entfernt++;
     } catch (err) {
       if (schonWeg(err)) {
+        // "Gibt es nicht mehr" ist genau der gewuenschte Zustand.
+        erledigt.push(w);
         entfernt++;
         continue;
       }
-      if (err instanceof GarminRateLimitError) {
-        offen.push(...waisen.slice(i));
-        break;
-      }
-      offen.push(w);
+      // Beim Rate-Limit sofort aufhoeren: alles Restliche bleibt in der Liste.
+      if (err instanceof GarminRateLimitError) break;
     }
   }
-  await updateAthleteProfile(userId, { watchOrphans: offen.length > 0 ? offen : null });
+  await entferneWatchWaisen(userId, erledigt);
   return entfernt;
 }
 

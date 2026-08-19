@@ -3940,3 +3940,64 @@ export async function setzeUhrFelderZurueck(userId: string): Promise<void> {
     })
     .where(and(eq(plannedWorkouts.userId, userId), ne(plannedWorkouts.watchStatus, "none")));
 }
+
+/**
+ * Uhr-Waisen ATOMAR anhaengen statt lesen-aendern-schreiben.
+ *
+ * Eine Waise ist ein Trainingseintrag, der auf der Uhr liegt und dessen
+ * Loeschung Garmin nicht bestaetigt hat. Die Liste ist eine Warteschlange, die
+ * der proaktive Lauf abarbeitet.
+ *
+ * Vorher wurde sie gelesen, in JavaScript zusammengefuehrt und komplett
+ * zurueckgeschrieben. Zwei Schreiber gleichzeitig — und die laufen hier
+ * wirklich gleichzeitig, weil merkeWatchWaisen an einer Planaenderung haengt
+ * und raeumeWatchWaisen in JEDEM proaktiven Lauf — bedeuteten: der letzte
+ * gewinnt, der Eintrag des anderen ist weg. Das ist echter Datenverlust, denn
+ * der Eintrag bleibt auf der Uhr des Athleten liegen und niemand weiss mehr
+ * davon.
+ *
+ * `||` auf jsonb haengt an, ohne vorher zu lesen. Entdoppelt und gedeckelt
+ * wird beim Abarbeiten (raeumeWatchWaisen) — dort wird die Liste ohnehin
+ * durchgegangen.
+ */
+export async function ergaenzeWatchWaisen(
+  userId: string,
+  neu: { workoutId: string | null; scheduleId: string | null }[],
+): Promise<void> {
+  if (neu.length === 0) return;
+  await db
+    .update(athleteProfiles)
+    .set({
+      watchOrphans: sql`coalesce(${athleteProfiles.watchOrphans}, '[]'::jsonb) || ${JSON.stringify(neu)}::jsonb`,
+    })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
+/**
+ * Nur das entfernen, was tatsaechlich abgearbeitet wurde.
+ *
+ * Der Gegenstueck-Fehler zum obigen: raeumeWatchWaisen schrieb die Restliste
+ * komplett zurueck. Kam waehrend des Aufraeumens ein neuer Eintrag dazu, war er
+ * danach weg — der haeufigste Fall ueberhaupt, weil das Aufraeumen einen
+ * Garmin-Sitzungsaufbau und mehrere Netzwerkaufrufe braucht und damit lange
+ * genug dauert.
+ *
+ * Jetzt wird gefiltert statt ersetzt: was nicht in der Erledigt-Liste steht,
+ * bleibt stehen — auch wenn es erst waehrenddessen dazugekommen ist.
+ */
+export async function entferneWatchWaisen(
+  userId: string,
+  erledigt: { workoutId: string | null; scheduleId: string | null }[],
+): Promise<void> {
+  if (erledigt.length === 0) return;
+  await db
+    .update(athleteProfiles)
+    .set({
+      watchOrphans: sql`(
+        select coalesce(jsonb_agg(e), '[]'::jsonb)
+        from jsonb_array_elements(coalesce(${athleteProfiles.watchOrphans}, '[]'::jsonb)) e
+        where not (e = any (select jsonb_array_elements(${JSON.stringify(erledigt)}::jsonb)))
+      )`,
+    })
+    .where(eq(athleteProfiles.userId, userId));
+}
