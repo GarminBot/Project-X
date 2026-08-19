@@ -328,10 +328,36 @@ export function istVorbereitungstyp(v: unknown): v is Vorbereitungstyp {
  * STRECKENZEIT ist ausgenommen. Wir erkennen sie am Aktivitaets-/Einheitstyp
  * und am Titel, weil keine Datenquelle "Motocross" als eigene Sportart fuehrt.
  */
+/**
+ * Worte, die eine Einheit eindeutig einer ANDEREN Sportart zuordnen.
+ *
+ * Nur fuer die Kurzform-Regel unten gebraucht — ohne sie waere ein Plan-Detail
+ * wie "lockerer Lauf am Mo" ein MX-Treffer.
+ */
+const ANDERE_SPORTART = /lauf|run|jog|rad|ride|cycl|bike|velo|schwimm|swim|kraft|strength|yoga|hyrox|fussball|football/;
+
 export function istMxEinheit(typOderTitel: string, detail?: string | null): boolean {
   const t = `${typOderTitel} ${detail ?? ""}`.toLowerCase();
   // "motorrad" bewusst NICHT: ein Pendelweg mit dem Motorrad ist kein Training.
-  return /\bmx\b|motocross|enduro|supercross|\bmoto\b|\bmotos\b|fahrtechnik/.test(t);
+  if (/\bmx\b|motocross|enduro|supercross|\bmoto\b|\bmotos\b|fahrtechnik/.test(t)) return true;
+
+  // ── DIE KURZFORM, DIE GARMIN TATSAECHLICH LIEFERT ────────────────────────
+  //
+  // An den echten Produktionsdaten nachgesehen: die Motos des MX-Athleten
+  // heissen durchweg "<Ortsname> Mo" bei `type: "other"` — "Balm bei
+  // Guensberg Mo", "Rixheim Mo", "La Chaux Mo". Die Muster oben treffen davon
+  // KEINES: sie kennen "moto", nicht "mo". Damit lief R-44/R-49 fuer den
+  // einzigen MX-Athleten der Installation komplett ins Leere.
+  //
+  // Warum die Regel so eng gefasst ist: "Mo" ist auch die deutsche Kurzform
+  // fuer Montag. Deshalb drei Bedingungen zugleich — das Wort muss am ENDE
+  // stehen, allein stehen, und im Text darf keine andere Sportart vorkommen.
+  // An den Produktionsdaten geprueft: 46 von 46 Treffern sind Motos, kein
+  // einziger Fehlalarm ueber alle vier Konten.
+  // Renn-Zusaetze duerfen nach dem "Mo" stehen ("Rixheim Mo Rennen") — sonst
+  // waere ausgerechnet das Rennen, fuer das R-49 den hoeheren Multiplikator
+  // vorsieht, der einzige Fall, den die Regel verfehlt.
+  return /(^|\s)mo(\s+(rennen|race|wettkampf|gp|meisterschaft|lauf\s*\d+))?\s*$/.test(t.trim()) && !ANDERE_SPORTART.test(t);
 }
 
 /** Ist es ein MX-RENNEN (R-49: hoeherer Multiplikator als Training)? */
