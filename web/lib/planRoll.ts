@@ -46,8 +46,43 @@ import {
   setPlannedWorkout,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
-import { WATCH_SPORTS } from "@/db/schema";
+import { WATCH_SPORTS, type WatchPlan, type WatchSport } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
+
+/**
+ * Der Uhr-Plan aus einem Modell-Vorschlag — oder null.
+ *
+ * ── WARUM DAS EINE EIGENE FUNKTION IST ────────────────────────────────────
+ * Hier stand `...(w.watchEligible === true && typeof w.watchSport === "string"
+ * ? { watchEligible: true, watchSport: w.watchSport } : {})`. Beide Namen
+ * kennt setPlannedWorkout NICHT — sein Parametertyp hat nur `watchPlan`. Die
+ * Felder wurden also stillschweigend verworfen, und weil sie ueber einen
+ * BEDINGTEN SPREAD hineinkamen, meldet TypeScript das nicht: die Pruefung auf
+ * ueberzaehlige Eigenschaften greift bei Objektliteralen, nicht bei
+ * gespreadeten Ausdruecken. Nachgestellt und bestaetigt.
+ *
+ * Folge, seit der rollende Lauf der taegliche Regelweg ist: JEDER angehaengte
+ * Tag kam als nicht uhr-tauglich in die Datenbank, und der ausgebaute Tag
+ * VERLOR die Uhr-Tauglichkeit, die er aus dem vollstaendigen Neuaufbau hatte
+ * (setPlannedWorkout leitet `watchEligible` aus `watchPlan` ab, und ein
+ * fehlendes watchPlan heisst dort null).
+ *
+ * Die Sportart wird GEPRUEFT statt gecastet: das Schema schraenkt sie zwar auf
+ * WATCH_SPORTS ein, aber ob ein Anbieter das durchsetzt, haengt an `strict` —
+ * und die Ausweichanbieter sind damit nicht geprueft.
+ */
+function watchPlanAus(w: Record<string, unknown>): WatchPlan | null {
+  if (w.watchEligible !== true) return null;
+  const sport = w.watchSport;
+  if (typeof sport !== "string" || !(WATCH_SPORTS as readonly string[]).includes(sport)) {
+    if (sport != null) console.warn(`plan-roll: unbekannte Sportart "${String(sport)}" — Tag bleibt ohne Uhr-Plan.`);
+    return null;
+  }
+  // Schritte bleiben leer: die Schrittfolge entsteht erst beim Push
+  // (lib/watchStepGen.ts) aus dem detail-Text. Uhr-tauglich ist eine Einheit
+  // schon, sobald die Sportart feststeht.
+  return { sport: sport as WatchSport, steps: [] };
+}
 
 /** Nur die zwei Tage, die dieser Lauf erzeugt — nichts weiter. */
 const ROLL_SCHEMA = {
@@ -211,12 +246,9 @@ export async function rollePlanWeiter(
       durationMin: Number.isFinite(Number(w.durationMin)) ? Number(w.durationMin) : null,
       sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null,
       note: "Rollend ergaenzt",
-      // watchEligible/watchSport gehen ueber denselben Weg wie beim
-      // Edit-Werkzeug: eine Einheit wird uhr-tauglich, die Schrittfolge
-      // entsteht erst beim Push (lib/watchStepGen.ts).
-      ...(w.watchEligible === true && typeof w.watchSport === "string"
-        ? { watchEligible: true, watchSport: w.watchSport }
-        : {}),
+      // Uhr-tauglich ueber watchPlan — den einzigen Namen, den
+      // setPlannedWorkout kennt. Siehe watchPlanAus.
+      watchPlan: watchPlanAus(w),
       // vereinbart bleibt aus: der Athlet hat diesem Tag nicht zugestimmt, ein
       // spaeterer vollstaendiger Neuaufbau darf ihn ersetzen.
     });
@@ -298,9 +330,7 @@ export async function rollePlanWeiter(
           detail: String(w.detail ?? ""),
           durationMin: Number.isFinite(Number(w.durationMin)) ? Number(w.durationMin) : null,
           sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null,
-          ...(w.watchEligible === true && typeof w.watchSport === "string"
-            ? { watchEligible: true, watchSport: w.watchSport }
-            : {}),
+          watchPlan: watchPlanAus(w),
           note: "Rollend ergaenzt (nachgebessert)",
         });
       }
