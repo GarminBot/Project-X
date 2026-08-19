@@ -40,6 +40,36 @@ export type RollEingabe = {
   maxAnhaengen?: number;
 };
 
+/**
+ * Was macht der Pflegelauf mit DIESEM Athleten — neu aufbauen oder rollen?
+ *
+ * Bewusst als eigene, reine Funktion und nicht als zwei Frueh-Rueckkehren in
+ * der Cron-Schleife. Genau dort ist ein Fall durchgefallen: "Neuaufbau
+ * faellig, aber der eine Platz pro Lauf ist schon vergeben" traf WEDER den
+ * Roll-Zweig NOCH den Neuaufbau-Zweig, und der Athlet bekam gar nichts — sein
+ * Horizont schrumpfte an dem Tag um einen Tag, obwohl das Rollen billig und
+ * vom Neuaufbau voellig unabhaengig ist. Bei einem Platz pro Lauf trifft das
+ * ab dem zweiten faelligen Athleten JEDEN Durchgang.
+ *
+ * Als eine Bedingung mit zwei moeglichen Ergebnissen kann kein Fall mehr
+ * durchfallen — und die Tabelle dazu steht im Test.
+ */
+export type LaufAktion = "neuaufbau" | "rollen";
+
+export function entscheideLaufAktion(e: {
+  /** Ergebnis von planRefreshNeed. */
+  neuaufbauFaellig: boolean;
+  /** Wie viele vollstaendige Neuaufbauten dieser Lauf schon gemacht hat. */
+  bereitsNeuAufgebaut: number;
+  /** MAX_REGENERATIONS_PER_RUN der Route. */
+  maxProLauf: number;
+}): LaufAktion {
+  // Der Neuaufbau ersetzt den GESAMTEN Zeitraum ab heute — danach ist das
+  // Fenster voll und ein Rollversuch faende nichts zu tun. Deshalb entweder
+  // oder, nie beides.
+  return e.neuaufbauFaellig && e.bereitsNeuAufgebaut < e.maxProLauf ? "neuaufbau" : "rollen";
+}
+
 export function bestimmeRollTage(e: RollEingabe): RollTage {
   const max = e.maxAnhaengen ?? 3;
   const belegt = new Set(e.vorhanden.map((w) => w.date));

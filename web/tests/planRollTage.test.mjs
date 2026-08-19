@@ -1,7 +1,7 @@
 // Welche Tage der rollende Lauf anfasst.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestimmeRollTage, FENSTER_TAGE, GENAUE_TAGE } from "../lib/planRollTage.ts";
+import { bestimmeRollTage, entscheideLaufAktion, FENSTER_TAGE, GENAUE_TAGE } from "../lib/planRollTage.ts";
 
 const HEUTE = "2026-08-18";
 const tag = (n) => {
@@ -92,4 +92,48 @@ test("ein gepinnter Ausbau-Tag blockiert das Anhaengen NICHT", () => {
   assert.equal(r.ausbauen, null, "der vereinbarte Tag bleibt unangetastet");
   assert.deepEqual(r.anhaengen, [tag(13)], "angehaengt wird trotzdem");
   assert.equal(r.grund, undefined, "und der Lauf gilt nicht als uebersprungen");
+});
+
+// ── Neuaufbau oder Rollen ───────────────────────────────────────────────────
+// Der Bug war kein falscher Zweig, sondern ein FEHLENDER: "faellig, aber der
+// Platz ist vergeben" traf weder den einen noch den anderen. Deshalb prueft
+// dieser Block alle vier Kombinationen, nicht nur die drei bekannten.
+test("entscheideLaufAktion deckt alle vier Kombinationen ab", async (t) => {
+  const e = (neuaufbauFaellig, bereitsNeuAufgebaut) =>
+    entscheideLaufAktion({ neuaufbauFaellig, bereitsNeuAufgebaut, maxProLauf: 1 });
+
+  await t.test("nicht faellig, Platz frei -> rollen", () => {
+    assert.equal(e(false, 0), "rollen");
+  });
+
+  await t.test("nicht faellig, Platz vergeben -> rollen", () => {
+    // Der Normalfall ab dem zweiten Athleten eines Laufs.
+    assert.equal(e(false, 1), "rollen");
+  });
+
+  await t.test("faellig, Platz frei -> neuaufbau", () => {
+    assert.equal(e(true, 0), "neuaufbau");
+  });
+
+  await t.test("DER FALL, DER DURCHFIEL: faellig, Platz vergeben -> rollen", () => {
+    // Vorher: weder Neuaufbau noch Rollvorgang. Der Horizont schrumpfte um
+    // einen Tag, und die Tagesreservierung war fuer heute verbraucht.
+    assert.equal(e(true, 1), "rollen");
+  });
+
+  await t.test("es gibt keinen fuenften Ausgang", () => {
+    for (const faellig of [true, false]) {
+      for (const schon of [0, 1, 2, 7]) {
+        const a = entscheideLaufAktion({ neuaufbauFaellig: faellig, bereitsNeuAufgebaut: schon, maxProLauf: 1 });
+        assert.ok(a === "neuaufbau" || a === "rollen", `${faellig}/${schon} ergab ${a}`);
+      }
+    }
+  });
+
+  await t.test("mit mehreren Plaetzen pro Lauf verschiebt sich nur die Grenze", () => {
+    const m = (schon) => entscheideLaufAktion({ neuaufbauFaellig: true, bereitsNeuAufgebaut: schon, maxProLauf: 3 });
+    assert.equal(m(0), "neuaufbau");
+    assert.equal(m(2), "neuaufbau");
+    assert.equal(m(3), "rollen");
+  });
 });

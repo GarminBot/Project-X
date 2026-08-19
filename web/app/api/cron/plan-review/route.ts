@@ -25,6 +25,7 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { loadOverloadVerdict } from "@/lib/overload";
 import { getActivePlan, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { rollePlanWeiter } from "@/lib/planRoll";
+import { entscheideLaufAktion } from "@/lib/planRollTage";
 import { claimNotification, confirmNotification, getActivities, getAthleteProfile, getRaces, getUserIdsForPlanReview, releaseNotification } from "@/lib/repo";
 import { todayIsoZurich } from "@/lib/time";
 
@@ -88,56 +89,76 @@ export async function GET(req: Request) {
       const races = await getRaces(userId);
       const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level, adherence, races, overload.nfor, acts);
       checked++;
-      if (!need.needed) {
-        // ── DER NORMALFALL: einen Tag weiterrollen ─────────────────────────
-        //
-        // Bis hierher hiess "kein vollstaendiger Neuaufbau faellig" schlicht
-        // "nichts tun", und der Plan schrumpfte jeden Tag um einen Tag, bis
-        // die turnusmaessige Neuplanung ihn in einem teuren Zug wieder auf 14
-        // Tage brachte. Jetzt waechst er taeglich mit.
-        //
-        // Hoechstens EINMAL pro Tag, und die Schranke ist dieselbe atomare
-        // Reservierung wie bei den ungefragten Nachrichten: der Cron laeuft
-        // alle 4 Stunden, und zwei Rollvorgaenge am selben Tag wuerden zwei
-        // Tage anhaengen statt einen.
-        if (!(await claimNotification(userId, "plan-roll", todayIsoZurich()))) {
-          skipped.push(`${userId}: heute bereits gerollt`);
-          continue;
-        }
-        const roll = await rollePlanWeiter(userId, startedAt + maxDuration * 1000);
-        if (roll.ok) {
-          await confirmNotification(userId, "plan-roll", todayIsoZurich());
-          gerollt.push(`${userId}: +${roll.angehaengt.join(",") || "–"} / ausgebaut ${roll.ausgebaut.join(",") || "–"}`);
-          // Fixtermine, die der Roll-Lauf nachtragen musste, gehoeren in die
-          // Antwort — sonst faellt erst dem Athleten auf, dass sein
-          // Vereinstraining gefehlt hat.
-          for (const h of roll.hinweise) skipped.push(`${userId}: ${h}`);
+
+      // ── NEUAUFBAU ODER ROLLEN — genau eines von beidem ──────────────────
+      //
+      // Bis hierher war das eine Kette aus zwei Frueh-Rueckkehren, und dazwischen
+      // fiel ein Fall durch: "Neuaufbau faellig, aber der Platz ist schon
+      // vergeben". Der Athlet bekam dann WEDER einen Neuaufbau NOCH einen
+      // Rollvorgang — sein Horizont schrumpfte an diesem Tag um einen Tag,
+      // obwohl das Rollen billig und vom Neuaufbau voellig unabhaengig ist.
+      // Bei MAX_REGENERATIONS_PER_RUN = 1 trifft das ab dem zweiten faelligen
+      // Athleten JEDEN Lauf, und die Tagesreservierung des Rollens ist danach
+      // weg: verpasst er den Tag, ist er weg.
+      //
+      // Jetzt entscheidet EINE Funktion, und der Rollvorgang ist der Rest.
+      const aktion = entscheideLaufAktion({
+        neuaufbauFaellig: need.needed,
+        bereitsNeuAufgebaut: regenerated.length,
+        maxProLauf: MAX_REGENERATIONS_PER_RUN,
+      });
+
+      if (aktion === "neuaufbau") {
+        // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
+        // etwas gebeten hat. Ob die neuen Einheiten automatisch auf die Uhr
+        // wandern, entscheidet allein die Einstellung auf /verbindungen.
+        const result = await regeneratePlanFromFullContext(userId, "automatische Planpflege", false, startedAt + maxDuration * 1000);
+        if (result.ok) {
+          regenerated.push(`${userId}: ${need.reason}`);
         } else {
-          // Reservierung zurueckgeben, damit der naechste Tick es erneut
-          // versuchen kann — ein gescheitertes Rollen darf den Tag nicht
-          // verbrennen. "uebersprungen" heisst dagegen: es gab nichts zu tun,
-          // und das aendert sich heute nicht mehr.
-          if (!roll.uebersprungen) await releaseNotification(userId, "plan-roll", todayIsoZurich());
-          skipped.push(`${userId}: ${roll.error}`);
+          errors.push(`${userId}: ${result.error}`);
         }
+        // Kein Rollvorgang danach: der Neuaufbau hat den GESAMTEN Zeitraum ab
+        // heute ersetzt, das Fenster ist voll. Ein Rollversuch faende nichts
+        // zu tun und wuerde nur die Tagesreservierung verbrennen.
         continue;
       }
 
-      // Der vollstaendige Neuaufbau ist die benannte AUSNAHME und teuer —
-      // hoechstens einer pro Lauf, siehe MAX_REGENERATIONS_PER_RUN.
-      if (regenerated.length >= MAX_REGENERATIONS_PER_RUN) {
+      if (need.needed) {
         skipped.push(`${userId}: ${need.reason} — Neuaufbau kommt beim naechsten Lauf dran`);
-        continue;
+        // ABSICHTLICH KEIN continue: gerollt wird trotzdem, siehe oben.
       }
 
-      // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
-      // etwas gebeten hat. Ob die neuen Einheiten automatisch auf die Uhr
-      // wandern, entscheidet allein die Einstellung auf /verbindungen.
-      const result = await regeneratePlanFromFullContext(userId, "automatische Planpflege", false, startedAt + maxDuration * 1000);
-      if (result.ok) {
-        regenerated.push(`${userId}: ${need.reason}`);
+      // ── EINEN TAG WEITERROLLEN ─────────────────────────────────────────
+      //
+      // Bis hierher hiess "kein vollstaendiger Neuaufbau faellig" schlicht
+      // "nichts tun", und der Plan schrumpfte jeden Tag um einen Tag, bis
+      // die turnusmaessige Neuplanung ihn in einem teuren Zug wieder auf 14
+      // Tage brachte. Jetzt waechst er taeglich mit.
+      //
+      // Hoechstens EINMAL pro Tag, und die Schranke ist dieselbe atomare
+      // Reservierung wie bei den ungefragten Nachrichten: der Cron laeuft
+      // alle 4 Stunden, und zwei Rollvorgaenge am selben Tag wuerden zwei
+      // Tage anhaengen statt einen.
+      if (!(await claimNotification(userId, "plan-roll", todayIsoZurich()))) {
+        skipped.push(`${userId}: heute bereits gerollt`);
+        continue;
+      }
+      const roll = await rollePlanWeiter(userId, startedAt + maxDuration * 1000);
+      if (roll.ok) {
+        await confirmNotification(userId, "plan-roll", todayIsoZurich());
+        gerollt.push(`${userId}: +${roll.angehaengt.join(",") || "–"} / ausgebaut ${roll.ausgebaut.join(",") || "–"}`);
+        // Fixtermine, die der Roll-Lauf nachtragen musste, gehoeren in die
+        // Antwort — sonst faellt erst dem Athleten auf, dass sein
+        // Vereinstraining gefehlt hat.
+        for (const h of roll.hinweise) skipped.push(`${userId}: ${h}`);
       } else {
-        errors.push(`${userId}: ${result.error}`);
+        // Reservierung zurueckgeben, damit der naechste Tick es erneut
+        // versuchen kann — ein gescheitertes Rollen darf den Tag nicht
+        // verbrennen. "uebersprungen" heisst dagegen: es gab nichts zu tun,
+        // und das aendert sich heute nicht mehr.
+        if (!roll.uebersprungen) await releaseNotification(userId, "plan-roll", todayIsoZurich());
+        skipped.push(`${userId}: ${roll.error}`);
       }
     } catch (err) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
