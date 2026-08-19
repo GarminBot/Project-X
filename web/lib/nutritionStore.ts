@@ -276,11 +276,16 @@ export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | Tdee
   if (heuteAktiv.length === 0) {
     for (const p of einheitenAmTag(plan, heute)) {
       if (/ruhetag|ruhe|frei/i.test(p.title)) continue;
-      // dauerAusText ist bewusst streng: ohne erkennbare Zeiteinheit gibt es
-      // null statt einer geratenen Zahl ("6x800m" waere sonst 800 Minuten).
-      // Eine Einheit ohne Dauer faellt damit aus der Rechnung — das wird unten
-      // vermerkt statt still weggelassen.
-      const minuten = dauerAusText(p.title, p.detail);
+      // Der gespeicherte Wert zuerst — er ist die Angabe des Plans, nicht eine
+      // Rueckuebersetzung aus dessen Prosa.
+      //
+      // dauerAusText bleibt der Rueckfall und ist bewusst streng: ohne
+      // erkennbare Zeiteinheit gibt es null statt einer geratenen Zahl
+      // ("6x800m" waere sonst 800 Minuten). Genau dieser Fall ist der Grund
+      // fuer die Reihenfolge — eine Intervalleinheit fiel bisher aus dem
+      // Tagesbedarf, obwohl ihre Dauer in der Spalte steht. Bleibt beides
+      // leer, wird die Einheit unten vermerkt statt still weggelassen.
+      const minuten = p.durationMin ?? dauerAusText(p.title, p.detail);
       if (minuten) einheiten.push({ titel: p.title, minuten, typ: p.title });
       else ohneDauer.push(p.title);
     }

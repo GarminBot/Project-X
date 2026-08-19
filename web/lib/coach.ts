@@ -1731,8 +1731,14 @@ export function buildAthleteContext(params: {
     slot: p.slot,
     title: p.title,
     detail: p.detail,
-    // PlanDay hat kein Dauerfeld — die Dauer steht im Prosa-Detail.
-    durationMin: dauerAusText(p.title, p.detail),
+    // Der Kommentar hier sagte "PlanDay hat kein Dauerfeld" — das stimmt seit
+    // planner.ts:30 nicht mehr. Die Folge war eine zweite Wahrheit: dieselbe
+    // Regeldatei (nutritionRules.ts:333/338/362) las bereits `durationMin ??
+    // dauerAusText(...)`, waehrend sie hier den gespeicherten Wert nie zu sehen
+    // bekam. Bei "6x800m Intervalle" liefert dauerAusText bewusst null (es
+    // waeren sonst 800 Minuten) — die Einheit fiel damit aus jeder
+    // Ernaehrungsregel, obwohl ihre Dauer in der Spalte steht.
+    durationMin: p.durationMin ?? dauerAusText(p.title, p.detail),
   });
   const ernaehrungsHinweise = pruefeErnaehrungsregeln({
     heutePlan: einheitenAmTag(plan, today).map(ernaehrungsZeile),
