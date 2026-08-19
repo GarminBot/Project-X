@@ -8,6 +8,7 @@
 } from "@/lib/framework";
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
+import KontoPanel from "@/components/KontoPanel";
 import { getActivePlan } from "@/lib/plan";
 import { getAthleteProfile, getConnections, getMemoryEntries, getRaces } from "@/lib/repo";
 import {
@@ -411,6 +412,11 @@ export default async function ProfilPage({
           <ResetCoachButton action={resetCoachKnowledgeAction} />
         </div>
       </section>
+
+      {/* Passwort wechseln, andere Geraete abmelden, Konto loeschen — alle drei
+          gab es bis hierher nicht. Bewusst NACH dem Coach-Zuruecksetzen: das
+          hier sind Kontosachen, keine Trainingssachen. */}
+      <KontoPanel email={user.email} />
 
       <details className="rounded-2xl border border-surface-border bg-surface p-5">
         <summary className="mb-1 cursor-pointer select-none text-sm font-semibold uppercase tracking-wide text-zinc-500">

@@ -13,6 +13,10 @@ import { SESSION_COOKIE } from "@/lib/auth";
 const PUBLIC_PREFIXES = [
   "/login",
   "/api/auth/",
+  // Wer einen Passwort-Link oeffnet, ist per Definition NICHT angemeldet —
+  // ohne diese Ausnahme leitet der Proxy ihn auf /login um, und der Link ist
+  // wertlos. Der Zugang ist das Token in der Adresse (eine Stunde, einmalig).
+  "/passwort-neu",
   "/api/telegram/webhook",
   "/api/whatsapp/webhook",
   // Beide haben eine EIGENE, vom Session-Cookie unabhängige Auth (Bearer-

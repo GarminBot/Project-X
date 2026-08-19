@@ -369,3 +369,29 @@ export async function widerrufeEinladungAction(formData: FormData) {
   if (code) await widerrufeEinladung(code);
   revalidatePath("/admin");
 }
+
+/**
+ * Erzeugt einen Passwort-Link fuer einen Athleten und zeigt ihn EINMAL an.
+ *
+ * Die Bruecke, solange es keinen Mailversand gibt: der Link wird von Hand
+ * weitergegeben (Telegram, persoenlich). Der Admin sieht dabei NIE ein
+ * Passwort — der Athlet setzt es selbst. Kommt spaeter ein Mailversand dazu,
+ * bleibt alles hier gleich, nur der Weg zum Athleten aendert sich.
+ */
+export type ResetLinkState = { link: string; email: string } | { fehler: string } | null;
+
+export async function erzeugeResetLinkAction(_prev: ResetLinkState, formData: FormData): Promise<ResetLinkState> {
+  await requireAdmin();
+  const userId = formData.get("userId")?.toString();
+  if (!userId) return { fehler: "Kein Athlet gewählt." };
+  const { db } = await import("@/db");
+  const { users } = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!u) return { fehler: "Konto nicht gefunden." };
+  const { erzeugeReset, raeumeResetTokens } = await import("./passwordReset");
+  await raeumeResetTokens();
+  const token = await erzeugeReset(userId);
+  const { publicAppUrl } = await import("./appUrl");
+  return { link: `${publicAppUrl()}/passwort-neu?token=${encodeURIComponent(token)}`, email: u.email };
+}

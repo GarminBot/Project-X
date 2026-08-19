@@ -1,0 +1,159 @@
+// Passwort zuruecksetzen — Erzeugen, Einloesen, Aufraeumen.
+//
+// ── WAS HIER BEWUSST NOCH FEHLT ────────────────────────────────────────────
+// Die ZUSTELLUNG. Ohne eigene Domain gibt es keinen Mailversand, also entsteht
+// der Link heute auf /admin und wird von Hand weitergegeben (Telegram,
+// persoenlich). Der Mechanismus selbst ist davon unberuehrt: kommt spaeter ein
+// Mailversand dazu, ruft er `erzeugeReset` genauso auf und verschickt das
+// Ergebnis. Deshalb steht hier eine Funktion und keine halbe Route.
+//
+// ── WARUM NUR DER HASH GESPEICHERT WIRD ────────────────────────────────────
+// Ein Reset-Token ist bis zu seinem Ablauf ein vollwertiger Kontozugang. Wer
+// die Datenbank liest — ein Backup, ein zu weit gefasster Admin-Blick, ein
+// Leck — bekaeme mit Klartext-Tokens sofort Zugriff auf jedes Konto, fuer das
+// gerade eines offen ist. Mit dem Hash bekommt er nichts. Dasselbe Prinzip wie
+// beim Apple-Health-Zugriffstoken.
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { passwordResetTokens, users } from "@/db/schema";
+import { hashPassword, verifyPassword } from "./passwort";
+
+/**
+ * Eine Stunde. Kurz genug, dass ein liegengebliebener Link nicht monatelang
+ * gilt, lang genug fuer den Weg ueber einen anderen Kanal.
+ */
+export const RESET_GUELTIG_MINUTEN = 60;
+
+/** Mindestlaenge wie bei der Registrierung — sonst waere der Reset ein Schlupfloch. */
+export const PASSWORT_MIN_LAENGE = 8;
+
+function hashe(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * Erzeugt ein Reset-Token und gibt es GENAU EINMAL im Klartext zurueck.
+ *
+ * Bestehende offene Tokens desselben Kontos werden dabei entwertet: sonst
+ * haetten mehrere Anlaeufe mehrere gueltige Zugaenge hinterlassen, und der
+ * aelteste waere am laengsten unbemerkt gueltig.
+ */
+export async function erzeugeReset(userId: string): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
+  await db.insert(passwordResetTokens).values({
+    tokenHash: hashe(token),
+    userId,
+    expiresAt: new Date(Date.now() + RESET_GUELTIG_MINUTEN * 60_000),
+  });
+  return token;
+}
+
+export type ResetErgebnis = { ok: true } | { ok: false; fehler: string };
+
+/**
+ * Loest ein Token ein und setzt das neue Passwort.
+ *
+ * DREI DINGE PASSIEREN ATOMAR ZUSAMMEN: das Token wird verbraucht, das
+ * Passwort ersetzt und `token_version` erhoeht. Der letzte Punkt ist der
+ * eigentliche Sinn — ohne ihn bliebe jede bestehende Sitzung gueltig, und ein
+ * Reset "weil jemand anders drin war" haette genau denjenigen nicht
+ * ausgesperrt, um den es ging.
+ */
+export async function loeseResetEin(token: string, neuesPasswort: string): Promise<ResetErgebnis> {
+  const roh = token.trim();
+  if (!roh) return { ok: false, fehler: "Der Link ist unvollständig." };
+  if (neuesPasswort.length < PASSWORT_MIN_LAENGE) {
+    return { ok: false, fehler: `Das Passwort braucht mindestens ${PASSWORT_MIN_LAENGE} Zeichen.` };
+  }
+
+  const [zeile] = await db
+    .select()
+    .from(passwordResetTokens)
+    .where(eq(passwordResetTokens.tokenHash, hashe(roh)))
+    .limit(1);
+
+  // Bewusst EINE Meldung fuer "gibt es nicht", "schon benutzt" und
+  // "abgelaufen": die Unterscheidung hilft nur jemandem, der Tokens raet.
+  const ungueltig = { ok: false as const, fehler: "Dieser Link ist ungültig oder abgelaufen. Lass dir einen neuen geben." };
+  if (!zeile || zeile.usedAt || zeile.expiresAt.getTime() < Date.now()) return ungueltig;
+
+  const hash = await hashPassword(neuesPasswort);
+  // Das Verbrauchen ist die Bedingung: zwei gleichzeitige Einloesungen
+  // desselben Links duerfen nicht beide das Passwort setzen.
+  const verbraucht = await db
+    .update(passwordResetTokens)
+    .set({ usedAt: new Date() })
+    .where(and(eq(passwordResetTokens.tokenHash, zeile.tokenHash), isNull(passwordResetTokens.usedAt)))
+    .returning({ h: passwordResetTokens.tokenHash });
+  if (verbraucht.length === 0) return ungueltig;
+
+  await db
+    .update(users)
+    .set({ passwordHash: hash, tokenVersion: sql`${users.tokenVersion} + 1` })
+    .where(eq(users.id, zeile.userId));
+  return { ok: true };
+}
+
+/**
+ * Raeumt abgelaufene und verbrauchte Tokens weg.
+ *
+ * Ohne das waechst die Tabelle unbegrenzt — und ein verbrauchtes Token ist
+ * nichts, was man aufheben will. Laeuft beim Erzeugen des naechsten Tokens
+ * mit, also ohne eigenen Zeitplan.
+ */
+export async function raeumeResetTokens(): Promise<void> {
+  try {
+    await db
+      .delete(passwordResetTokens)
+      .where(or(lt(passwordResetTokens.expiresAt, new Date()), sql`${passwordResetTokens.usedAt} is not null`));
+  } catch (err) {
+    console.warn("raeumeResetTokens fehlgeschlagen:", err);
+  }
+}
+
+/**
+ * Passwortwechsel durch den angemeldeten Athleten selbst.
+ *
+ * Das alte Passwort wird verlangt — sonst koennte jemand, der ein fremdes
+ * offenes Geraet erwischt, das Konto uebernehmen, ohne das Passwort zu kennen.
+ * Der Vergleich laeuft ueber bcrypt und ist damit von sich aus zeitkonstant.
+ */
+export async function wechslePasswort(
+  userId: string,
+  altesPasswort: string,
+  neuesPasswort: string,
+): Promise<ResetErgebnis> {
+  if (neuesPasswort.length < PASSWORT_MIN_LAENGE) {
+    return { ok: false, fehler: `Das neue Passwort braucht mindestens ${PASSWORT_MIN_LAENGE} Zeichen.` };
+  }
+  if (altesPasswort === neuesPasswort) {
+    return { ok: false, fehler: "Das neue Passwort ist dasselbe wie das alte." };
+  }
+  const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!u || !(await verifyPassword(altesPasswort, u.passwordHash))) {
+    return { ok: false, fehler: "Das aktuelle Passwort stimmt nicht." };
+  }
+  await db
+    .update(users)
+    .set({ passwordHash: await hashPassword(neuesPasswort), tokenVersion: sql`${users.tokenVersion} + 1` })
+    .where(eq(users.id, userId));
+  return { ok: true };
+}
+
+/**
+ * Meldet ALLE Sitzungen ab, indem die Version erhoeht wird.
+ *
+ * Gibt den neuen Stand zurueck, damit der Aufrufer der GERADE benutzten
+ * Sitzung sofort ein frisches Cookie geben kann — sonst wuerde sich der Athlet
+ * mit diesem Knopf als Erstes selbst hinauswerfen.
+ */
+export async function meldeAlleGeraeteAb(userId: string): Promise<number> {
+  const [u] = await db
+    .update(users)
+    .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
+    .where(eq(users.id, userId))
+    .returning({ v: users.tokenVersion });
+  return u?.v ?? 0;
+}

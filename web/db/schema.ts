@@ -16,6 +16,20 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   name: text("name").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * Zaehler, der ALLE bestehenden Sitzungen entwertet.
+   *
+   * Das Session-Cookie ist ein signiertes JWT mit 30 Tagen Laufzeit, und es gab
+   * keinerlei Weg, es vorzeitig ungueltig zu machen: kein Passwortwechsel, kein
+   * "von allen Geraeten abmelden", kein Widerruf. Wer einmal ein Cookie hatte,
+   * kam einen Monat lang hinein — auch nach einem Passwortwechsel.
+   *
+   * Das Token traegt den Stand mit; stimmt er nicht mehr mit dem hier
+   * ueberein, gilt die Sitzung als beendet. Erhoeht wird er bei einem
+   * Passwortwechsel, einem Reset und beim ausdruecklichen Abmelden aller
+   * Geraete.
+   */
+  tokenVersion: integer("token_version").notNull().default(0),
 });
 
 export const athleteProfiles = pgTable("athlete_profiles", {
@@ -1911,4 +1925,29 @@ export const inviteCodes = pgTable("invite_codes", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   usedBy: uuid("used_by").references(() => users.id, { onDelete: "set null" }),
   usedAt: timestamp("used_at", { withTimezone: true }),
+});
+
+// ── PASSWORT ZURUECKSETZEN ──────────────────────────────────────────────────
+//
+// Bis hierher gab es KEINEN Weg zurueck: kein Reset, kein Passwortwechsel,
+// keine E-Mail-Bestaetigung. Wer sein Passwort vergisst oder sich bei der
+// Adresse vertippt, verliert das Konto endgueltig — samt Trainingshistorie,
+// Gedaechtnis und verbundenen Geraeten.
+//
+// GESPEICHERT WIRD NUR DER HASH, nie das Token selbst. Wer die Datenbank liest,
+// bekommt damit keinen einzigen gueltigen Link in die Hand — dasselbe Prinzip
+// wie beim Apple-Health-Zugriffstoken.
+//
+// Die ZUSTELLUNG ist bewusst noch nicht Teil davon: ohne eigene Domain gibt es
+// keinen Mailversand. Der Link entsteht heute auf /admin und wird von Hand
+// weitergegeben; kommt spaeter ein Mailversand dazu, aendert sich nur der Weg,
+// nicht dieser Mechanismus.
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

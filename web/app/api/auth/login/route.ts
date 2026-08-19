@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     // Vertipper von gestern niemanden morgen aussperren.
     await limitZuruecksetzen("login", email);
 
-    const token = await createSessionToken({ sub: user.id, email: user.email, name: user.name });
+    const token = await createSessionToken({ sub: user.id, email: user.email, name: user.name, ver: user.tokenVersion });
     await setSessionCookie(token);
 
     return Response.json({ ok: true, redirect: "/" });

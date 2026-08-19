@@ -9,6 +9,7 @@
 // jedem Fehlverhalten blieb nur, in der Datenbank zu graben.
 
 import Link from "next/link";
+import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import { einladungNoetig, listeEinladungen } from "@/lib/invites";
 import { requireAdmin } from "@/lib/auth";
 import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
@@ -1492,6 +1493,15 @@ export default async function AdminPage({
           </button>
         </form>
       </Karte>
+
+      {gewaehlt && (
+        <Karte
+          titel="Passwort zurücksetzen"
+          unter="Erzeugt einen einmaligen Link, mit dem der Athlet sich selbst ein neues Passwort setzt. Solange es keinen Mailversand gibt (dafür bräuchte es eine eigene Domain), gibst du ihn von Hand weiter — ein Passwort siehst du dabei nie."
+        >
+          <ResetLinkPanel userId={gewaehlt.userId} email={gewaehlt.email} />
+        </Karte>
+      )}
 
       <Karte
         titel="Gefahrenzone: Konto löschen"

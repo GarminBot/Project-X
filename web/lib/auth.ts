@@ -1,4 +1,3 @@
-import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { jwtVerify, SignJWT } from "jose";
 import { cookies } from "next/headers";
@@ -17,18 +16,18 @@ function secretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export type SessionPayload = { sub: string; email: string; name: string };
+export type SessionPayload = { sub: string; email: string; name: string; ver?: number };
 
-export async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 12);
-}
-
-export async function verifyPassword(password: string, hash: string): Promise<boolean> {
-  return bcrypt.compare(password, hash);
-}
+// Weiterhin von hier importierbar — die Umstellung soll keinen Aufrufer
+// anfassen muessen. Die Umsetzung liegt in lib/passwort.ts, das ohne
+// next/headers auskommt und damit ausserhalb einer Anfrage ladbar ist.
+export { hashPassword, verifyPassword } from "./passwort";
 
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT({ email: payload.email, name: payload.name })
+  // `ver` traegt den Widerrufs-Stand mit. Fehlt er (Cookie von vor dieser
+  // Aenderung), gilt 0 — genau der Ausgangswert in der Datenbank, bestehende
+  // Sitzungen bleiben also gueltig statt alle auf einmal zu fliegen.
+  return new SignJWT({ email: payload.email, name: payload.name, ver: payload.ver ?? 0 })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(payload.sub)
     .setIssuedAt()
@@ -40,7 +39,12 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
   try {
     const { payload } = await jwtVerify(token, secretKey());
     if (typeof payload.sub !== "string" || typeof payload.email !== "string") return null;
-    return { sub: payload.sub, email: payload.email, name: typeof payload.name === "string" ? payload.name : "" };
+    return {
+      sub: payload.sub,
+      email: payload.email,
+      name: typeof payload.name === "string" ? payload.name : "",
+      ver: typeof payload.ver === "number" ? payload.ver : 0,
+    };
   } catch {
     return null;
   }
@@ -113,7 +117,25 @@ export async function requireAdmin(): Promise<SessionPayload> {
 
 export async function requireExistingUser(): Promise<SessionPayload> {
   const user = await requireUser();
-  const [row] = await db.select({ id: users.id }).from(users).where(eq(users.id, user.sub)).limit(1);
+  const [row] = await db
+    .select({ id: users.id, ver: users.tokenVersion })
+    .from(users)
+    .where(eq(users.id, user.sub))
+    .limit(1);
+  // ── WIDERRUFENE SITZUNG ──────────────────────────────────────────────────
+  //
+  // Das Cookie ist ein signiertes JWT mit 30 Tagen Laufzeit, und es gab bis
+  // hierher keinen Weg, es vorzeitig zu entwerten: kein Passwortwechsel, kein
+  // Abmelden anderer Geraete, kein Widerruf. Wer einmal eines hatte, kam einen
+  // Monat lang hinein — auch NACH einem Passwortwechsel.
+  //
+  // Der Vergleich kostet nichts: diese Zeile wird ohnehin gelesen, es kommt
+  // eine Spalte dazu. Ein Cookie von VOR dieser Aenderung traegt kein `ver`
+  // und gilt damit als 0 — genau der Ausgangswert in der Datenbank, bestehende
+  // Sitzungen fliegen also nicht auf einen Schlag.
+  if (row && (user.ver ?? 0) !== row.ver) {
+    redirect("/api/auth/logout");
+  }
   if (!row) {
     // NICHT clearSessionCookie() hier: das laeuft in einer Server Component,
     // und dort verbietet Next.js jede Cookie-Aenderung — der Aufruf warf, und

@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     await db.insert(athleteProfiles).values({ userId: user.id });
     if (eingeloest) await merkeEinloeser(eingeloest, user.id);
 
-    const token = await createSessionToken({ sub: user.id, email: user.email, name: user.name });
+    const token = await createSessionToken({ sub: user.id, email: user.email, name: user.name, ver: user.tokenVersion });
     await setSessionCookie(token);
 
     // Der Client bleibt nach dem Anlegen auf /login und zeigt Schritt 2

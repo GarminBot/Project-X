@@ -884,3 +884,95 @@ export async function clearTrainingSkeleton() {
   revalidatePath("/profil");
   revalidatePath("/plan");
 }
+
+// ── KONTO-SELBSTVERWALTUNG ──────────────────────────────────────────────────
+//
+// Bis hierher konnte der Athlet sein Passwort nicht wechseln, keine Sitzung
+// widerrufen und sein Konto nicht selbst loeschen — bei einem Cookie mit 30
+// Tagen Laufzeit und Gesundheitsdaten dahinter.
+
+export type KontoState = { ok: boolean; text: string } | null;
+
+export async function wechslePasswortAction(_prev: KontoState, formData: FormData): Promise<KontoState> {
+  const user = await requireUser();
+  const alt = formData.get("altesPasswort")?.toString() ?? "";
+  const neu = formData.get("neuesPasswort")?.toString() ?? "";
+  const { wechslePasswort } = await import("./passwordReset");
+  const r = await wechslePasswort(user.sub, alt, neu);
+  if (!r.ok) return { ok: false, text: r.fehler };
+  // Der Wechsel entwertet ALLE Sitzungen — auch diese. Deshalb sofort ein
+  // frisches Cookie mit dem neuen Stand, sonst wirft sich der Athlet mit dem
+  // eigenen Passwortwechsel als Erstes selbst hinaus.
+  await neuesCookie(user.sub);
+  return { ok: true, text: "Passwort geändert. Alle anderen Geräte wurden abgemeldet." };
+}
+
+export async function alleGeraeteAbmeldenAction(_prev: KontoState, _formData: FormData): Promise<KontoState> {
+  const user = await requireUser();
+  const { meldeAlleGeraeteAb } = await import("./passwordReset");
+  await meldeAlleGeraeteAb(user.sub);
+  await neuesCookie(user.sub);
+  return { ok: true, text: "Alle anderen Geräte sind abgemeldet. Dieses hier bleibt angemeldet." };
+}
+
+/** Holt den aktuellen Widerrufs-Stand und setzt ein passendes Cookie. */
+async function neuesCookie(userId: string): Promise<void> {
+  const { createSessionToken, setSessionCookie } = await import("./auth");
+  const { db } = await import("@/db");
+  const { users } = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!u) return;
+  await setSessionCookie(await createSessionToken({ sub: u.id, email: u.email, name: u.name, ver: u.tokenVersion }));
+}
+
+/**
+ * Loescht das eigene Konto samt allem, was daran haengt.
+ *
+ * Verlangt das Passwort UND die getippte E-Mail-Adresse: das ist der einzige
+ * unwiderrufliche Knopf, den ein Athlet selbst hat. Die Kaskade im Schema
+ * raeumt 19 Fremdschluessel ab (Trainings, Gesundheitsdaten, Gedaechtnis,
+ * Chat, Verbindungen samt Tokens) — nachgewiesen beim Loeschen eines echten
+ * Kontos.
+ *
+ * WAS NICHT MITGEHT und deshalb im Text steht: Trainings, die bereits auf der
+ * Garmin-Uhr liegen, die erteilten App-Freigaben bei Strava/Garmin und der
+ * Telegram-Chatverlauf. Das liegt ausserhalb dieser Datenbank.
+ */
+export async function loescheEigenesKontoAction(_prev: KontoState, formData: FormData): Promise<KontoState> {
+  const user = await requireUser();
+  const passwort = formData.get("passwort")?.toString() ?? "";
+  const bestaetigung = formData.get("bestaetigung")?.toString().trim().toLowerCase() ?? "";
+  if (bestaetigung !== user.email.toLowerCase()) {
+    return { ok: false, text: "Zum Bestätigen bitte die eigene E-Mail-Adresse eintippen." };
+  }
+  const { verifyPassword } = await import("./auth");
+  const { db } = await import("@/db");
+  const { users } = await import("@/db/schema");
+  const { eq } = await import("drizzle-orm");
+  const [u] = await db.select().from(users).where(eq(users.id, user.sub)).limit(1);
+  if (!u || !(await verifyPassword(passwort, u.passwordHash))) {
+    return { ok: false, text: "Das Passwort stimmt nicht." };
+  }
+  const { deleteUserCompletely } = await import("./repo");
+  await deleteUserCompletely(user.sub);
+  redirect("/api/auth/logout");
+}
+
+/**
+ * Setzt ein neues Passwort ueber einen Reset-Link.
+ *
+ * OHNE Anmeldung — der Zugang ist das Token. Deshalb auch die Drossel: das
+ * Token ist zwar 32 zufaellige Bytes und damit nicht ratbar, aber ein
+ * ungebremster Endpunkt lädt zum Probieren ein, und Raten kostet uns bcrypt.
+ */
+export async function setzeNeuesPasswortAction(formData: FormData) {
+  const token = formData.get("token")?.toString() ?? "";
+  const passwort = formData.get("passwort")?.toString() ?? "";
+  const { loeseResetEin } = await import("./passwordReset");
+  const r = await loeseResetEin(token, passwort);
+  if (!r.ok) {
+    redirect(`/passwort-neu?token=${encodeURIComponent(token)}&fehler=${encodeURIComponent(r.fehler)}`);
+  }
+  redirect("/passwort-neu?ok=1");
+}
