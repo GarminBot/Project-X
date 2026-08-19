@@ -40,7 +40,22 @@ export const SOURCE_BY_PROVIDER: Partial<Record<ConnectionProvider, string>> = {
   apple_health: "Apple Health",
 };
 
-export async function trenneVerbindung(userId: string, provider: ConnectionProvider): Promise<void> {
+/**
+ * Was der Athlet nach dem Trennen wissen muss.
+ *
+ * `uhrReste` sind Trainings, die wir bei Garmin NICHT mehr entfernen konnten
+ * (Sitzung abgelaufen, Rate-Limit, Netzwerk). Ohne diese Zahl waere das
+ * Trennen die naechste stille Falschaussage: die App zeigt danach nichts mehr
+ * auf der Uhr an, waehrend die Eintraege dort tatsaechlich stehenbleiben — und
+ * ohne Token kann sie NIE wieder etwas daran aendern.
+ */
+export type TrennErgebnis = { uhrReste: number };
+
+export async function trenneVerbindung(
+  userId: string,
+  provider: ConnectionProvider,
+): Promise<TrennErgebnis> {
+  let uhrReste = 0;
   // Polar verlangt ein ausdrückliches Abmelden, bevor die Verbindung
   // verschwindet — und zwar nicht nur aus Höflichkeit: unsere "member-id" ist
   // die userId, und Polar lehnt eine zweite Registrierung mit derselben
@@ -64,10 +79,63 @@ export async function trenneVerbindung(userId: string, provider: ConnectionProvi
     }
   }
 
+  // ── GARMIN: ERST AUFRAEUMEN, DANN TRENNEN ─────────────────────────────────
+  //
+  // Die schwerste Folge des Trennens war nicht die Oberflaeche, sondern dass
+  // gepushte Trainings PHYSISCH auf der Uhr stehenbleiben: nach
+  // `deleteConnection` gibt es kein Token mehr, `restoreGarminSession`
+  // scheitert, und weder `removeWorkoutFromWatch` noch `raeumeWatchWaisen`
+  // koennen je wieder etwas entfernen. Der Athlet muesste sie von Hand in
+  // Garmin Connect loeschen, ohne dass ihm das jemand sagt.
+  //
+  // Dieselbe Reihenfolge und dieselbe Best-effort-Begruendung wie beim
+  // Polar-Zweig darueber: solange die Verbindung steht, kann noch beim
+  // Anbieter aufgeraeumt werden — danach nie mehr. Ein Fehler dabei darf das
+  // Trennen NIE verhindern; der Athlet hat es gedrueckt.
+  if (provider === "garmin") {
+    try {
+      const { getPlannedWorkouts } = await import("./repo");
+      const { todayIsoZurich } = await import("./time");
+      const heute = todayIsoZurich();
+      // Zwei Deckel, beide gegen die Laufzeit: nur Zeilen ab heute
+      // (Vergangenes steht in Garmins Kalender ohnehin als erledigt) und
+      // hoechstens 15. `removeStaleWatchEntries` macht pro Zeile bis zu zwei
+      // sequenzielle Requests gegen eine inoffizielle Schnittstelle — ohne
+      // Deckel laeuft eine Server Action mit vielen Einheiten ins Zeitlimit,
+      // und dann bricht Vercel sie ab, bevor `deleteConnection` je laeuft.
+      const aufDerUhr = (await getPlannedWorkouts(userId))
+        .filter((z) => (z.garminWorkoutId || z.garminScheduleId) && z.date >= heute)
+        .slice(0, 15);
+      if (aufDerUhr.length > 0) {
+        const { removeStaleWatchEntries } = await import("./garminWorkouts");
+        await removeStaleWatchEntries(userId, aufDerUhr);
+      }
+    } catch (err) {
+      console.warn("Garmin: Uhr-Aufraeumen beim Trennen fehlgeschlagen:", err);
+    }
+    const { getAthleteProfile, loescheGarminSnapshots, setzeUhrFelderZurueck, updateAthleteProfile } =
+      await import("./repo");
+    // Reihenfolge zwingend NACH removeStaleWatchEntries: das schreibt bei
+    // Misserfolg in diese Liste. Erst auslesen — sie ist die einzige Quelle
+    // dafuer, wie viel auf der Uhr stehenblieb — dann leeren, denn ohne Token
+    // koennte sie nie abgearbeitet werden und laege ewig herum (samt einer
+    // Profilabfrage bei jedem proaktiven Lauf).
+    try {
+      const prof = await getAthleteProfile(userId);
+      uhrReste = Array.isArray(prof?.watchOrphans) ? prof.watchOrphans.length : 0;
+    } catch {
+      // Nur die Rueckmeldung, nie das Trennen.
+    }
+    await updateAthleteProfile(userId, { watchOrphans: null });
+    await setzeUhrFelderZurueck(userId);
+    await loescheGarminSnapshots(userId);
+  }
+
   await deleteConnection(userId, provider);
   const source = SOURCE_BY_PROVIDER[provider];
   if (source) {
     await deleteActivitiesBySource(userId, source);
     await deleteHealthMetricsBySource(userId, source);
   }
+  return { uhrReste };
 }

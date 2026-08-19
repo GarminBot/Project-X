@@ -466,10 +466,15 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     if (!vorhanden) {
       changed.push(`${p} war gar nicht verbunden — nichts geändert.`);
     } else {
-      await trenneVerbindung(userId, p);
+      const { uhrReste } = await trenneVerbindung(userId, p);
       const quelle = SOURCE_BY_PROVIDER[p];
       changed.push(
-        `${p} getrennt${quelle ? ` — die Aktivitäten und Gesundheitswerte aus dieser Quelle sind mitgelöscht` : ""}`,
+        `${p} getrennt${quelle ? ` — die Aktivitäten und Gesundheitswerte aus dieser Quelle sind mitgelöscht` : ""}` +
+          // Auch im Chat muss das gesagt werden: die App zeigt danach nichts
+          // mehr auf der Uhr an, waehrend die Eintraege dort stehenbleiben.
+          (uhrReste > 0
+            ? `. WICHTIG: ${uhrReste} bereits übertragene Einheit(en) konnten nicht mehr von der Uhr entfernt werden — der Athlet muss sie in Garmin Connect von Hand löschen.`
+            : ""),
       );
     }
   }

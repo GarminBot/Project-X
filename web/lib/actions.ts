@@ -114,10 +114,22 @@ export async function generateLinkCode(channel: "telegram" | "whatsapp", zurueck
 // Sitzungsprüfung und das Neuladen der Seiten.
 export async function disconnectProviderAction(provider: ConnectionProvider) {
   const user = await requireUser();
-  await trenneVerbindung(user.sub, provider);
+  const { uhrReste } = await trenneVerbindung(user.sub, provider);
   revalidatePath("/");
   revalidatePath("/plan");
   revalidatePath("/verbindungen");
+  // Konnten wir bei Garmin nicht mehr alles abraeumen, MUSS der Athlet das
+  // erfahren: die App zeigt danach nichts mehr auf der Uhr an, waehrend die
+  // Eintraege dort tatsaechlich stehenbleiben — und ohne Token kann sie nie
+  // wieder etwas daran aendern. Ohne diesen Hinweis waere das Trennen die
+  // naechste stille Falschaussage.
+  if (uhrReste > 0) {
+    redirect(
+      `/verbindungen?error=${encodeURIComponent(
+        `Verbindung getrennt. ${uhrReste} bereits übertragene Training${uhrReste === 1 ? "" : "s"} konnte${uhrReste === 1 ? "" : "n"} nicht mehr von der Uhr entfernt werden — bitte in Garmin Connect von Hand löschen.`,
+      )}`,
+    );
+  }
 }
 
 // Dünne Wrapper um lib/sync.ts — die eigentliche Sync-Logik liegt dort

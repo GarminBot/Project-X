@@ -3902,3 +3902,41 @@ export async function getAeltesterHintergrundCheck(): Promise<Date | null> {
     .from(athleteProfiles);
   return row?.at ? new Date(row.at) : null;
 }
+
+/**
+ * Garmins Kennzahlen-Schnappschuesse eines Athleten loeschen.
+ *
+ * Gebraucht beim Trennen der Garmin-Verbindung: `getLatestGarminSnapshot` hat
+ * KEINEN Datumsfilter, der letzte Stand bliebe also fuer immer stehen — und er
+ * fliesst nicht nur in die Anzeige, sondern in den Coach-Kontext und in die
+ * Plan-Erstellung ein, wo die Prompt-Regel Garmins Urteil sogar SCHWERER
+ * gewichtet als die eigene Rechnung.
+ */
+export async function loescheGarminSnapshots(userId: string): Promise<void> {
+  await db.delete(garminMetrics).where(eq(garminMetrics.userId, userId));
+}
+
+/**
+ * Uhr-Status aller Planzeilen zuruecksetzen.
+ *
+ * Bewusst NUR die Status- und Garmin-Id-Felder. `watchEligible` und `watchPlan`
+ * bleiben: das ist eine Aussage des Coachs ueber die EINHEIT ("strukturiertes
+ * Training mit dieser Schrittfolge"), nicht ueber Garmin. Daran haengt der
+ * .fit-Export, der ausdruecklich geraeteunabhaengig ist und fuer
+ * Polar/Suunto/COROS/Wahoo der einzige Weg aufs Geraet bleibt — wer sie mit
+ * zuruecksetzt, nimmt beim Trennen von Garmin einem Polar-Nutzer sein
+ * Exportformat weg.
+ */
+export async function setzeUhrFelderZurueck(userId: string): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({
+      watchStatus: "none",
+      garminWorkoutId: null,
+      garminScheduleId: null,
+      watchPushError: null,
+      watchPushAttempts: 0,
+      watchPushClaimedAt: null,
+    })
+    .where(and(eq(plannedWorkouts.userId, userId), ne(plannedWorkouts.watchStatus, "none")));
+}
