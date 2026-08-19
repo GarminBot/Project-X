@@ -285,16 +285,27 @@ function stressWirkung(typ: SessionTyp, stress: number): GateWirkung {
  * erst im Taper der Hauptsteuerwert.
  */
 export function gateFuerEinheit(e: GateEingabe): GateWirkung {
-  // 1. Die ZWEI Trigger, die laut 16.1 alles anfassen duerfen — auch Z1/Z2.
+  // 1. Was gar nicht unser Hebel ist, wird nicht gegatet.
+  //
+  // Diese Pruefung stand frueher NACH den beiden Triggern unten — mit drei
+  // sinnlosen Ausgaben: ein Ruhetag bekam "eine Stufe runter" (unter Ruhe gibt
+  // es keine Stufe), ein fixer Vereinstermin ebenfalls (den kann der Athlet
+  // nicht einseitig abschwaechen), und ein Wettkampf wurde wegen Wiedereinstieg
+  // heruntergestuft, obwohl ein Renntermin keine Trainingsvorgabe ist.
+  //
+  // Die Zustandsinformation geht dabei nicht verloren: Wiedereinstieg und
+  // Overreaching-Verdacht stehen ohnehin als eigene Bloecke im Kontext, und der
+  // Coach kann einen Wettkampf unter NFOR ansprechen. Was hier entfaellt, ist
+  // nur die mechanische Vorgabe an einem Tag, auf den sie nicht passt.
+  if (e.typ === "ruhe" || e.typ === "fix" || e.typ === "wettkampf") return { art: "unveraendert" };
+
+  // 2. Die ZWEI Trigger, die laut 16.1 alles anfassen duerfen — auch Z1/Z2.
   if (e.returnToTraining) {
     return { art: "eine-stufe-runter", grund: "Wiedereinstieg nach Pause (Abschnitt 11)", regel: "R-07" };
   }
   if (e.nfor) {
     return { art: "ruhetag-anbieten", grund: "Overreaching-Verdacht (Abschnitt 12)", regel: "R-16" };
   }
-
-  // 2. Ruhetag, fixer Termin und Wettkampf werden nicht gegatet.
-  if (e.typ === "ruhe" || e.typ === "fix" || e.typ === "wettkampf") return { art: "unveraendert" };
 
   // 3. R-14: HRV zwei Tage unter Baseline — EIGENSTÄNDIGER Trigger für HIT.
   //

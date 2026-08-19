@@ -392,14 +392,6 @@ export function flagWochenRueckblick(params: {
     const tageBisAnker = days.filter((d) => d.date <= anker);
     const tsbBisAnker = computeLoadSeries(dailyLoadByDate, tagVersatz(anker, -7), anker).map((d) => d.tsb);
 
-    let diese = 0;
-    let vorige = 0;
-    for (const a of activities) {
-      const diff = Math.round(
-        (new Date(`${anker}T00:00:00Z`).getTime() - new Date(`${a.date}T00:00:00Z`).getTime()) / 86_400_000,
-      );
-    }
-
     const urteil = detectOverload({
       days: tageBisAnker,
       acwr: computeAcwr(dailyLoadByDate, anker),
