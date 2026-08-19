@@ -395,3 +395,42 @@ export async function erzeugeResetLinkAction(_prev: ResetLinkState, formData: Fo
   const { publicAppUrl } = await import("./appUrl");
   return { link: `${publicAppUrl()}/passwort-neu?token=${encodeURIComponent(token)}`, email: u.email };
 }
+
+/**
+ * Registriert den Telegram-Webhook MIT Geheimnis und schaltet damit die
+ * strenge Pruefung scharf.
+ *
+ * Ein Klick statt eines curl-Aufrufs — und danach ist die Luecke zu: bis
+ * hierher liess der Webhook jeden Aufruf durch, weil kein Geheimnis gesetzt
+ * war. Wer die Adresse kannte, konnte Nachrichten im Namen eines Athleten
+ * faelschen, und der Coach fuehrt daraufhin Schreibwerkzeuge aus.
+ */
+export type TelegramState = { ok: boolean; text: string } | null;
+
+export async function sichereTelegramWebhookAction(_prev: TelegramState, _formData: FormData): Promise<TelegramState> {
+  await requireAdmin();
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return { ok: false, text: "TELEGRAM_BOT_TOKEN ist nicht gesetzt — ohne den geht gar nichts." };
+  const { telegramWebhookGeheimnis, merkeWebhookGesichert } = await import("./telegramWebhook");
+  const geheimnis = telegramWebhookGeheimnis();
+  if (!geheimnis) return { ok: false, text: "Kein Geheimnis ableitbar — SESSION_SECRET fehlt." };
+  const { publicAppUrl } = await import("./appUrl");
+  const url = `${publicAppUrl()}/api/telegram/webhook`;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url, secret_token: geheimnis, allowed_updates: ["message"] }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const j = (await res.json()) as { ok?: boolean; description?: string };
+    if (!j.ok) return { ok: false, text: `Telegram hat abgelehnt: ${j.description ?? "unbekannter Grund"}` };
+    // ERST nach Telegrams Bestaetigung scharf schalten. Andersherum waere der
+    // Bot sofort tot, falls die Registrierung scheitert.
+    await merkeWebhookGesichert();
+    revalidatePath("/admin");
+    return { ok: true, text: `Webhook auf ${url} registriert. Ab jetzt werden fremde Aufrufe abgewiesen.` };
+  } catch (err) {
+    return { ok: false, text: `Telegram nicht erreichbar: ${err instanceof Error ? err.message : "unbekannt"}` };
+  }
+}

@@ -692,7 +692,36 @@ export default async function VerbindungenPage({
             )}
 
             {p.kind === "garmin-credentials" && !connection && !garminMfaPending && (
-              <form action={connectGarminAction} className="flex flex-wrap items-end gap-2">
+              <>
+                {/* ── AUFKLAERUNG VOR DEM PASSWORTFELD ────────────────────────
+                    Hier wird das ECHTE Garmin-Passwort abgefragt, und zwar für
+                    eine inoffizielle, reverse-engineerte Anbindung — es stand
+                    aber kein Wort darüber da. Beim CalDAV-Formular gibt es
+                    genau diese Zusicherung längst; hier fehlte sie
+                    ausgerechnet an der heikelsten Stelle. */}
+                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  <p className="font-medium">Bevor du dein Passwort einträgst:</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    <li>
+                      <strong>Dein Passwort wird nicht gespeichert.</strong> Es geht einmalig an Garmin; gespeichert
+                      wird nur das Sitzungs-Token, das Garmin zurückgibt — verschlüsselt, wie bei Strava und Whoop.
+                    </li>
+                    <li>
+                      Garmin hat <strong>keine offizielle Schnittstelle</strong> dafür freigegeben. Diese Anbindung
+                      spricht dieselben Adressen wie die Garmin-App. Das funktioniert, ist aber nicht abgesegnet und
+                      kann jederzeit aufhören.
+                    </li>
+                    <li>
+                      Garmins Missbrauchsschutz kann bei mehreren Fehlversuchen <strong>zeitweise sperren</strong>.
+                      Tipp das Passwort lieber einmal richtig als dreimal schnell.
+                    </li>
+                    <li>
+                      Widerrufen kannst du den Zugang nicht bei Garmin, sondern nur hier über „Trennen“ — oder indem
+                      du dein Garmin-Passwort änderst.
+                    </li>
+                  </ul>
+                </div>
+                <form action={connectGarminAction} className="flex flex-wrap items-end gap-2">
                 {/* Der Rückweg muss den zweistufigen Garmin-Login (Passwort,
                     dann ggf. 2FA-Code) überleben — deshalb als verstecktes
                     Feld statt nur im Seiten-Parameter. */}
@@ -729,7 +758,8 @@ export default async function VerbindungenPage({
                 >
                   Verbinden
                 </button>
-              </form>
+                </form>
+              </>
             )}
 
             {p.id === "garmin" && connection && (

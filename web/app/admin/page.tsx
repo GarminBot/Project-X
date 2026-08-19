@@ -9,6 +9,8 @@
 // jedem Fehlverhalten blieb nur, in der Datenbank zu graben.
 
 import Link from "next/link";
+import TelegramSichern from "@/components/admin/TelegramSichern";
+import { webhookIstGesichert } from "@/lib/telegramWebhook";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import { einladungNoetig, listeEinladungen } from "@/lib/invites";
 import { requireAdmin } from "@/lib/auth";
@@ -365,6 +367,7 @@ export default async function AdminPage({
   // zusammen: die Grenze deckelt den Schaden, die Codes verhindern ihn.
   const [gesamt, einladungen] = await Promise.all([gesamtlage(), listeEinladungen()]);
   const einladungPflicht = einladungNoetig();
+  const telegramGesichert = await webhookIstGesichert();
   const heuteIso = todayIsoZurich();
 
   if (!gewaehlt) {
@@ -1492,6 +1495,13 @@ export default async function AdminPage({
             Auf Vorgaben zurücksetzen
           </button>
         </form>
+      </Karte>
+
+      <Karte
+        titel="Telegram-Webhook"
+        unter="Ohne Geheimnis nimmt die Webhook-Route jeden Aufruf an — auch einen gefälschten."
+      >
+        <TelegramSichern gesichert={telegramGesichert} />
       </Karte>
 
       {gewaehlt && (

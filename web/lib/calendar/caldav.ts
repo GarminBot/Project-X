@@ -15,6 +15,7 @@
 // oeffnet auch iCloud Mail und Kontakte. Es ist einzeln widerrufbar.
 
 import { encrypt } from "../vault";
+import { gleicherAnbieter, pruefeZiel, sicherFetch, ZielVerbotenError } from "../sicherFetch";
 import type { RohTermin } from "./normalize";
 
 export class CalDavError extends Error {}
@@ -28,6 +29,9 @@ export const CALDAV_VORLAGEN: Record<string, { name: string; url: string }> = {
 
 type Zugang = { serverUrl: string; benutzer: string; passwort: string };
 
+/** Groessendeckel je Antwort. Eine Kalenderliste ist wenige KB, ein Monat Termine selten ueber 1 MB. */
+const MAX_BYTES = 4 * 1024 * 1024;
+
 function basicAuth(z: Zugang): string {
   return `Basic ${Buffer.from(`${z.benutzer}:${z.passwort}`).toString("base64")}`;
 }
@@ -39,20 +43,35 @@ async function dav(
   body: string | null,
   extraHeaders: Record<string, string> = {},
 ): Promise<{ status: number; text: string; headers: Headers }> {
-  let res: Response;
+  let res: { status: number; text: string; headers: Headers };
   try {
-    res = await fetch(url, {
-      method: methode,
-      headers: {
-        authorization: basicAuth(z),
-        "content-type": body ? "application/xml; charset=utf-8" : "text/plain",
-        ...extraHeaders,
+    // ── HIER GING DAS PASSWORT UNGEPRUEFT AUF DIE REISE ────────────────────
+    //
+    // Vorher stand hier ein blankes fetch mit redirect "follow" und ohne jede
+    // Pruefung des Ziels. Die Adresse kommt aus einem Formular oder — schlimmer
+    // — aus der Antwort des fremden Servers, und im Header steht das
+    // Basic-Auth-Passwort des Athleten. Ein Server, der auf 169.254.169.254
+    // weiterleitet, haette es mitbekommen.
+    //
+    // bleibtBei ist die zweite Lage: eine Discovery-Adresse darf innerhalb
+    // desselben Anbieters wandern (iCloud antwortet auf caldav.icloud.com mit
+    // Adressen unter p42-caldav.icloud.com), aber nicht auf einen fremden Host.
+    res = await sicherFetch(
+      url,
+      {
+        method: methode,
+        headers: {
+          authorization: basicAuth(z),
+          "content-type": body ? "application/xml; charset=utf-8" : "text/plain",
+          ...extraHeaders,
+        },
+        body,
+        signal: AbortSignal.timeout(20_000),
       },
-      body,
-      redirect: "follow",
-      signal: AbortSignal.timeout(20_000),
-    });
+      { maxBytes: MAX_BYTES, bleibtBei: z.serverUrl },
+    );
   } catch (err) {
+    if (err instanceof ZielVerbotenError) throw new CalDavError(err.message);
     throw new CalDavError(
       err instanceof Error && err.name === "TimeoutError"
         ? "Der Kalender-Server hat nicht rechtzeitig geantwortet."
@@ -65,7 +84,7 @@ async function dav(
     );
   }
   if (res.status === 403) throw new CalDavError("Der Server verweigert den Zugriff auf diesen Kalender.");
-  return { status: res.status, text: await res.text(), headers: res.headers };
+  return { status: res.status, text: res.text, headers: res.headers };
 }
 
 /** Alle Werte eines XML-Tags — bewusst ohne XML-Parser-Abhaengigkeit. */
@@ -79,13 +98,34 @@ function tagWerte(xml: string, tag: string): string[] {
 const entschaerfe = (s: string) =>
   s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim();
 
-/** Absolute Adresse aus einem href, das relativ sein darf. */
+/**
+ * Absolute Adresse aus einem href, das relativ sein darf — UND GEPRUEFT.
+ *
+ * Der href kommt aus der Antwort des FREMDEN Servers. Er wird als externalId
+ * gespeichert und danach bei JEDEM Sync mit dem Passwort abgerufen; ein
+ * einziger boesartiger href haette also einen dauerhaften Abrufauftrag
+ * hinterlassen. Deshalb hier dieselbe Schranke wie bei der Eingabe, plus die
+ * Bindung an denselben Anbieter.
+ */
 function absolut(basis: string, href: string): string {
+  let ziel: string;
   try {
-    return new URL(entschaerfe(href), basis).toString();
+    ziel = new URL(entschaerfe(href), basis).toString();
   } catch {
+    // Unlesbarer href: unveraendert zurueckgeben wie bisher. Er wird nie
+    // ungeprueft abgerufen — sicherFetch prueft ihn beim naechsten Aufruf
+    // ohnehin und lehnt ihn dann mit einer verstaendlichen Meldung ab.
     return href;
   }
+  // ── DIESE PRUEFUNG DARF NICHT IM catch LANDEN ──────────────────────────
+  // Eine frueher Fassung hatte beides in einem try mit `catch { return href }`
+  // — damit haette der Riegel sich selbst verschluckt und genau die Adresse
+  // zurueckgegeben, die er ablehnen wollte.
+  pruefeZiel(ziel);
+  if (!gleicherAnbieter(basis, ziel)) {
+    throw new CalDavError("Der Server verweist auf eine fremde Adresse — dorthin gehen die Zugangsdaten nicht.");
+  }
+  return ziel;
 }
 
 /**

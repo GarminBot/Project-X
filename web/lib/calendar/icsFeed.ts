@@ -12,6 +12,7 @@
 // auf die Freigabe eines Anbieters zu warten.
 
 import ICAL from "ical.js";
+import { pruefeZiel, sicherFetch, ZielVerbotenError } from "../sicherFetch";
 import type { RohTermin } from "./normalize";
 
 export class IcsFeedError extends Error {}
@@ -33,55 +34,29 @@ export function normalisiereFeedUrl(eingabe: string): string {
   } catch {
     throw new IcsFeedError("Das sieht nicht nach einer Adresse aus. Sie beginnt mit https:// oder webcal://.");
   }
-  if (geparst.protocol !== "https:" && geparst.protocol !== "http:") {
-    throw new IcsFeedError("Nur https:// oder webcal:// werden unterstützt.");
+  // Protokoll UND Zielhost pruefen — beides liegt jetzt zentral in
+  // lib/sicherFetch.ts, weil CalDAV dieselbe Schranke braucht und sie dort
+  // vollstaendig fehlte.
+  try {
+    return pruefeZiel(geparst.toString()).toString();
+  } catch (err) {
+    throw new IcsFeedError(err instanceof ZielVerbotenError ? err.message : "Diese Adresse kann nicht abgerufen werden.");
   }
-  if (istInternerHost(geparst.hostname)) {
-    // SSRF: die Adresse kommt vom Athleten, der Abruf laeuft aber SERVERSEITIG
-    // und wiederholt (bei jedem Sync). Ohne diese Schranke liesse sich der
-    // Server dazu bringen, interne Adressen abzurufen — allen voran die
-    // Metadaten-Endpunkte der Cloud-Anbieter (169.254.169.254), die
-    // Zugangsdaten ausliefern. Das Protokoll wurde hier schon geprueft, der
-    // ZIELHOST nicht.
-    throw new IcsFeedError("Diese Adresse zeigt auf ein internes Netz und kann nicht abgerufen werden.");
-  }
-  return geparst.toString();
-}
-
-/**
- * Zeigt der Hostname auf das eigene oder ein privates Netz?
- *
- * Bewusst eine Sperrliste auf Namens- und IP-Ebene, KEINE DNS-Aufloesung: eine
- * Aufloesung hier waere nur eine Momentaufnahme und liesse sich per DNS-Rebind
- * umgehen (erst oeffentlich antworten, beim eigentlichen Abruf intern). Sie
- * haelt die offensichtlichen Faelle ab; ein vollstaendiger Schutz braucht
- * einen Proxy, der die Ziel-IP beim Verbindungsaufbau prueft.
- */
-function istInternerHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local")) return true;
-  // IPv6-Loopback und link-local (fe80::/10), dazu unique-local (fc00::/7).
-  if (h === "::1" || h.startsWith("fe8") || h.startsWith("fe9") || h.startsWith("fea") || h.startsWith("feb")) return true;
-  if (h.startsWith("fc") || h.startsWith("fd")) return true;
-  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!v4) return false;
-  const [a, b] = [Number(v4[1]), Number(v4[2])];
-  if (a === 127 || a === 0 || a === 10) return true; // Loopback, "dieses Netz", privat
-  if (a === 169 && b === 254) return true; // Link-local — hier liegen die Cloud-Metadaten
-  if (a === 172 && b >= 16 && b <= 31) return true; // privat
-  if (a === 192 && b === 168) return true; // privat
-  if (a === 100 && b >= 64 && b <= 127) return true; // Carrier-NAT
-  return false;
 }
 
 export async function fetchIcsFeed(url: string): Promise<string> {
-  let res: Response;
+  let res: { status: number; text: string };
   try {
-    res = await fetch(url, {
-      headers: { accept: "text/calendar, text/plain;q=0.9, */*;q=0.5" },
-      signal: AbortSignal.timeout(20_000),
-    });
+    // Weiterleitungen werden einzeln geprueft und der Rumpf stroemend
+    // begrenzt — vorher folgte fetch blind und der Deckel griff erst NACH dem
+    // vollstaendigen Download.
+    res = await sicherFetch(
+      url,
+      { headers: { accept: "text/calendar, text/plain;q=0.9, */*;q=0.5" }, signal: AbortSignal.timeout(20_000) },
+      { maxBytes: MAX_BYTES },
+    );
   } catch (err) {
+    if (err instanceof ZielVerbotenError) throw new IcsFeedError(err.message);
     throw new IcsFeedError(
       err instanceof Error && err.name === "TimeoutError"
         ? "Der Kalender hat nicht rechtzeitig geantwortet."
@@ -92,10 +67,9 @@ export async function fetchIcsFeed(url: string): Promise<string> {
     throw new IcsFeedError("Der Kalender ist nicht öffentlich — bitte die geheime/öffentliche iCal-Adresse verwenden.");
   }
   if (res.status === 404) throw new IcsFeedError("Unter dieser Adresse liegt kein Kalender (404).");
-  if (!res.ok) throw new IcsFeedError(`Der Kalender antwortete mit Fehler ${res.status}.`);
+  if (res.status < 200 || res.status >= 300) throw new IcsFeedError(`Der Kalender antwortete mit Fehler ${res.status}.`);
 
-  const text = await res.text();
-  if (text.length > MAX_BYTES) throw new IcsFeedError("Der Kalender ist zu gross (über 2 MB).");
+  const text = res.text;
   if (!text.includes("BEGIN:VCALENDAR")) {
     throw new IcsFeedError("Die Adresse liefert keinen Kalender im iCal-Format.");
   }

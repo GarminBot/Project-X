@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { pruefeZiel, ZielVerbotenError } from "./sicherFetch";
 import { requireUser } from "./auth";
 import { fetchIcsFeed, feedName, IcsFeedError, normalisiereFeedUrl } from "./calendar/icsFeed";
 import { CALDAV_VORLAGEN, CalDavError, caldavVerbinden } from "./calendar/caldav";
@@ -71,6 +72,15 @@ export async function connectCalDavAction(_prev: unknown, formData: FormData) {
 
   if (!benutzer || !passwort) return { error: "Benutzername und Passwort werden gebraucht." };
   if (!serverUrl) return { error: "Bitte die Server-Adresse eintragen." };
+  // Die Adresse kommt bei "eigener Server" direkt aus dem Formular und wurde
+  // vorher NICHT geprueft — waehrend im naechsten Schritt das Passwort des
+  // Athleten im Header dorthin geht. Die Vorlagen sind unkritisch, der Aufruf
+  // schadet ihnen aber auch nicht.
+  try {
+    pruefeZiel(serverUrl);
+  } catch (err) {
+    return { error: err instanceof ZielVerbotenError ? err.message : "Diese Server-Adresse ist nicht nutzbar." };
+  }
 
   try {
     const { kalender, tokenEnc } = await caldavVerbinden({ serverUrl, benutzer, passwort });
