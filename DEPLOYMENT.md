@@ -460,8 +460,38 @@ und damit **kein Extra mehr, sondern Teil der Einrichtung**:
    — Intervall **alle 10 Minuten**.
 3. Fertig. Der Server drosselt selbst (höchstens ein echter Sync pro Verbindung alle 4 Minuten),
    ein zusätzlicher Auslöser durch Vercels Tages-Cron oder einen App-Besuch ist also unbedenklich.
-4. Kontrolle: `/verbindungen` → "Automatische Prüfung im Hintergrund" sollte dauerhaft grün sein
+4. **Fehlerbenachrichtigung einschalten** (Job → Benachrichtigungen → bei Fehlschlag UND bei
+   Deaktivierung). Der Gratis-Tarif schaltet einen Job nach wiederholten Fehlern von selbst ab —
+   das ist der wahrscheinlichste und zugleich dauerhafteste Ausfall, und diese Mail ist die einzige
+   Lage, die auch einen Vercel-Totalausfall überlebt.
+5. Kontrolle: `/verbindungen` → "Automatische Prüfung im Hintergrund" sollte dauerhaft grün sein
    ("zuletzt vor ≤10 Minuten").
+
+## 13b. Wächter über den Takt (läuft von selbst)
+
+Ohne Zutun eingerichtet, hier nur zur Erklärung — und mit **einer Voraussetzung**.
+
+**Was er prüft:** ob der externe Cron-Dienst aus Schritt 13 noch liefert. Grenze: 60 Minuten
+(der Takt ist 10 Minuten, es dürfen also fünf Läufe ausfallen, bevor gemeldet wird).
+
+**Wann:** einmal täglich um 12:00 UTC über Vercel Cron. Bewusst weit weg vom Tages-Sync um
+05:30 — sonst könnte Vercels eigener Lauf den Ausfall des externen Dienstes verdecken.
+
+**Wohin die Meldung geht:** per Telegram an jedes Konto mit `role = admin` und verknüpftem
+Telegram. **VORAUSSETZUNG: du musst selbst Telegram verknüpft haben** (`/verbindungen`), sonst
+gibt es nur das Banner auf `/admin`. Höchstens eine Meldung pro Art und Tag.
+
+**Gegenseitig:** der Wächter prüft den 10-Minuten-Takt, und der 10-Minuten-Takt prüft den Wächter
+(Grenze 36 Stunden). Stirbt einer von beiden, meldet die andere Seite es — auch der Ausfall von
+Vercels Cron, den sonst niemand bemerken würde.
+
+**Von Hand prüfen:** `https://<deine-Domain>/api/cron/watchdog?secret=<CRON_SECRET>` im Browser
+öffnen. Die Antwort nennt `verdikt` ("ok"/"alarm"), wann der letzte externe Tick war und wie alt
+der älteste Athleten-Check ist. Alarm gibt es nur, wenn **beide** Werte alt sind — sonst wäre der
+erste Lauf nach einem Deploy ein Fehlalarm.
+
+**Die Grenze, ehrlich:** sterben beide Cron-Systeme gleichzeitig, meldet niemand mehr etwas. Dann
+bleibt die Morgennachricht aus, und das fällt binnen eines Tages auf.
 
 ## Mehrbenutzer-Test
 

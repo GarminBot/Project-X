@@ -38,6 +38,8 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { getUserIdsForBackgroundWork, updateAthleteProfile } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
+import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN } from "@/lib/heartbeat";
+import { sendeOpsAlarm } from "@/lib/opsAlarm";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -50,6 +52,19 @@ export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) {
     return new Response("Unauthorized", { status: 401 });
   }
+
+  // ── PULS ZUERST, VOR ALLER ARBEIT ────────────────────────────────────────
+  //
+  // Gemessen werden soll "der Tick kam an und war autorisiert" — nicht "der
+  // Lauf ist durchgekommen". Am Ende geschrieben waere der Puls genau dann weg,
+  // wenn Vercel die Function bei maxDuration hart abschneidet, also im
+  // interessantesten Fall.
+  //
+  // Die beiden Ausloeser werden getrennt gezaehlt: der Pfad "-daily" ist
+  // Vercels eigener Tages-Cron, alles andere der externe Dienst mit dem
+  // 10-Minuten-Takt. Nur letzterer ist der Takt, um den es hier geht.
+  const vercelTick = new URL(req.url).pathname.endsWith("-daily");
+  await merkePuls(vercelTick ? "tick-vercel" : "tick-extern");
 
   const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000);
   const userIds = await getUserIdsForBackgroundWork();
@@ -104,6 +119,33 @@ export async function GET(req: Request) {
         errors.push(`${userId}: Proaktiv-Lauf: ${err instanceof Error ? err.message : String(err)}`);
       }
     });
+  }
+
+  // ── GEGENSEITIGE UEBERWACHUNG ────────────────────────────────────────────
+  //
+  // Der Watchdog prueft den externen Tick, und hier prueft der externe Tick den
+  // Watchdog. Stirbt einer von beiden, meldet die andere Seite es — ein
+  // EINZELausfall bleibt damit nicht unbemerkt, auch der von Vercels eigenem
+  // Cron, den heute niemand mitbekaeme.
+  //
+  // Am ENDE ist hier richtig: wird die Function vorher abgeschnitten, ist das
+  // folgenlos, weil in 10 Minuten der naechste Tick kommt.
+  if (!vercelTick) {
+    try {
+      const wd = await lesePuls("watchdog");
+      const alter = alterMinuten(wd);
+      if (alter === null || alter > WATCHDOG_GRENZE_MIN) {
+        await sendeOpsAlarm(
+          "watchdog-tot",
+          "⚠️ Der tägliche Watchdog-Lauf (Vercel Cron) liefert nicht mehr.\n\n" +
+            (wd ? `Zuletzt: ${wd.at.toISOString()} (vor ${alter} Min).` : "Er ist noch nie gelaufen.") +
+            "\n\nDer 10-Minuten-Takt läuft — sonst käme diese Nachricht nicht. Es fehlt die Gegenprobe.",
+        );
+      }
+    } catch (err) {
+      // Diagnose darf den Lauf nie mitreissen.
+      console.error("Watchdog-Gegenprobe fehlgeschlagen:", err);
+    }
   }
 
   return Response.json({

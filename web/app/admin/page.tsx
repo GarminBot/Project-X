@@ -10,6 +10,7 @@
 
 import Link from "next/link";
 import TelegramSichern from "@/components/admin/TelegramSichern";
+import { TAKT_GRENZE_MIN, alterMinuten, lesePuls } from "@/lib/heartbeat";
 import { webhookIstGesichert } from "@/lib/telegramWebhook";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import { einladungNoetig, listeEinladungen } from "@/lib/invites";
@@ -469,6 +470,22 @@ export default async function AdminPage({
 
   const modellNoetig = tageslage.some((d) => d.needsLlm);
 
+  // ── DRITTE LAGE DER TAKT-UEBERWACHUNG ──────────────────────────────────────
+  //
+  // Braucht kein Cron-System, nur einen Seitenaufruf. Faellt der externe Dienst
+  // aus UND schafft es der Watchdog nicht, die Meldung zuzustellen (etwa weil
+  // kein Admin-Konto Telegram verknuepft hat), ist das hier die einzige Stelle,
+  // an der es noch steht. Berechnet ausserhalb des Renderns, weil Date.now()
+  // dort unrein ist.
+  const taktPuls = await lesePuls("tick-extern");
+  const taktAlterMin = alterMinuten(taktPuls);
+  const taktLage =
+    taktAlterMin === null
+      ? { tot: true, text: "Es ist noch nie ein Tick angekommen." }
+      : taktAlterMin > TAKT_GRENZE_MIN
+        ? { tot: true, text: `Letzter Tick vor ${taktAlterMin} Minuten (erwartet: höchstens ${TAKT_GRENZE_MIN}).` }
+        : { tot: false, text: `läuft — letzter Tick vor ${taktAlterMin} Min.` };
+
   // Was würde mit dieser eingehenden Nachricht passieren — Regel oder Modell?
   // Für den Test wird angenommen, der Coach hätte zuletzt nach dem Empfinden
   // gefragt; nur dann ist eine blanke Zahl überhaupt als RPE zu deuten.
@@ -503,6 +520,28 @@ export default async function AdminPage({
           </nav>
         )}
       </header>
+
+      {taktLage && (
+        <div
+          className={
+            taktLage.tot
+              ? "rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+              : "rounded-2xl border border-surface-border bg-surface p-4 text-sm"
+          }
+        >
+          {taktLage.tot ? (
+            <>
+              <strong>⚠️ Der Hintergrund-Takt liefert nicht.</strong> {taktLage.text} Dadurch fallen Rückmeldung nach
+              dem Training, geplante Erinnerungen, Alarme und der Uhr-Push aus. Der externe Cron-Dienst ist der
+              wahrscheinlichste Grund — Gratis-Tarife schalten einen Job nach wiederholten Fehlschlägen selbst ab.
+            </>
+          ) : (
+            <>
+              <span className="text-brand">●</span> Hintergrund-Takt {taktLage.text}
+            </>
+          )}
+        </div>
+      )}
 
       <Karte
         titel="Läuft es? — alle Athleten"

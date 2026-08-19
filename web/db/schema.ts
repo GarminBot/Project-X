@@ -1951,3 +1951,27 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
   usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ── PULS: LEBT DER HINTERGRUND-TAKT? ────────────────────────────────────────
+//
+// Der eigentliche 10-Minuten-Takt kommt von einem EXTERNEN Cron-Dienst, der
+// nirgends im Repo steht (Vercel Hobby erlaubt nur einen Lauf pro Tag und Job).
+// Faellt er aus, merkt es heute niemand — und der wahrscheinlichste Ausfall ist
+// ein dauerhafter: Gratis-Cron-Dienste deaktivieren einen Job nach wiederholten
+// Fehlschlaegen von selbst.
+//
+// Warum eine eigene Tabelle statt MAX(athlete_profiles.last_background_check_at):
+// diese Spalte wird erst INNERHALB der Athletenschleife geschrieben, nur fuer
+// Athleten mit Geraeteverbindung, und nur wenn das Zeitbudget sie nicht
+// zurueckgestellt hat. Sie vermengt also "der Tick kam an" mit "mindestens ein
+// Athlet wurde bearbeitet" — genau die Unterscheidung, auf die es hier ankommt.
+//
+// Warum nicht engine_settings: das ist die auf /admin einstellbare
+// Schwellenmenge mit eigener Validierung. Laufzeitzustand gehoert nicht dorthin.
+export const systemPulse = pgTable("system_pulse", {
+  // "tick-extern" | "tick-vercel" | "watchdog"
+  id: text("id").primaryKey(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  // Auf der watchdog-Zeile das letzte Urteil: "ok" | "alarm".
+  note: text("note"),
+});

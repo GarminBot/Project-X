@@ -477,6 +477,13 @@
       "when": 1787121394997,
       "tag": "0067_lethal_siren",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1787129943359,
+      "tag": "0068_secret_alex_power",
+      "breakpoints": true
     }
   ]
 }

@@ -3870,3 +3870,35 @@ export async function gibTokenRefreshFrei(userId: string, provider: ConnectionPr
     console.warn(`gibTokenRefreshFrei (${provider}) fehlgeschlagen:`, err);
   }
 }
+
+/**
+ * Telegram-Chats aller Admin-Konten — fuer Betriebsmeldungen.
+ *
+ * Bewusst NICHT ueber lib/deliver.ts: dessen Web-Chat-Rueckfallebene wuerde eine
+ * Betriebsmeldung als Coach-Nachricht in `coach_messages` schreiben. Der Coach,
+ * der "der Hintergrund-Takt ist tot" sagt, ist die falsche Stimme.
+ */
+export async function getAdminTelegramZiele(): Promise<{ userId: string; chatId: number }[]> {
+  const rows = await db
+    .select({ userId: athleteProfiles.userId, externalId: connectionsTable.externalId })
+    .from(athleteProfiles)
+    .innerJoin(connectionsTable, eq(connectionsTable.userId, athleteProfiles.userId))
+    .where(and(eq(athleteProfiles.role, "admin"), eq(connectionsTable.provider, "telegram")));
+  return rows
+    .map((r) => ({ userId: r.userId, chatId: Number(r.externalId) }))
+    .filter((r) => Number.isFinite(r.chatId) && r.chatId !== 0);
+}
+
+/**
+ * Aeltester `last_background_check_at` ueber alle Athleten.
+ *
+ * Zweiter, unabhaengiger Beleg fuer den Watchdog. Diese Spalte schreibt NUR der
+ * Cron (kein Seitenaufruf) — ist sie ebenfalls alt, ist der Ausfall echt und
+ * nicht bloss eine fehlende Puls-Zeile nach dem ersten Deploy.
+ */
+export async function getAeltesterHintergrundCheck(): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: sql<Date | null>`min(${athleteProfiles.lastBackgroundCheckAt})` })
+    .from(athleteProfiles);
+  return row?.at ? new Date(row.at) : null;
+}
