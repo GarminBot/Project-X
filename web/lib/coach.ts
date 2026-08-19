@@ -11,7 +11,7 @@ import type { Streckenprofil } from "./gpx";
 import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
 import { slotLabel } from "@/db/schema";
-import { istBlockwoche, lagerLage, testLage, zyklusLage } from "./zyklus";
+import { istBlockwoche, lagerLage, rampUrteil, testLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { renderSchlafDetail } from "./garminSleep";
@@ -1992,7 +1992,12 @@ ${
       // "TSB von -14 auf -8 ist eine Erholung in Gang". Ohne die Richtung
       // behandelt das Modell "wird gerade besser" wie "wird gerade
       // schlechter" — und genau darauf beruht die Gating-Regel aus 16.1.
-      `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, ${trend.text || `Form ${latestLoad.tsb}`}${acwr != null ? `, Load Ratio ${acwr}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).`
+      `Fitness ${latestLoad.ctl}, Ermuedung ${latestLoad.atl}, ${trend.text || `Form ${latestLoad.tsb}`}${acwr != null ? `, Load Ratio ${acwr}` : ""}${rampRate != null ? `, Ramp ${rampRate}/Woche` : ""}, Verletzungsrisiko ${injuryRisk.score}/100 (${injuryRisk.label}). Aus Herzfrequenz geschaetzt (hrTSS).` +
+      // R-05: die Ramp Rate stand bisher nur als Zahl da. Das Urteil dazu
+      // (bis 5 unauffaellig, ab 7 Verletzungsrisiko) lag als Konstante in
+      // lib/zyklus.ts und wurde von niemandem gelesen. Erscheint nur, wenn es
+      // etwas zu sagen hat — im Normalfall null und damit kostenlos.
+      (rampUrteil(rampRate) ? ` ${rampUrteil(rampRate)}` : "")
     : "Noch zu wenig Daten."
 }${
   // 16.2: EIN Belastbarkeitswert statt Einzelsignale, und zwar

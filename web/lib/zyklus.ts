@@ -2,6 +2,14 @@
 // Test-/Deload-Woche (Abschnitt 1 + 3.2), Trainingslager (18) und der
 // rueckwaerts geplante CTL-Zielpfad (10.3).
 //
+// ACHTUNG, DAMIT NIEMAND DEN KOPF FALSCH LIEST: von diesen dreien sind nur
+// die ERSTEN BEIDEN angeschlossen. Der CTL-Zielpfad ist als Funktion fertig,
+// hat aber keinen Aufrufer — ihm fehlt der Eingabewert `ctlZiel`, den §10.3
+// aus Sportart, Distanz und Zielzeit schaetzen laesst. Die Begruendung und
+// zwei latente Fehler stehen direkt an `ctlZielpfad`. Was heute davon wirkt,
+// ist `rampUrteil` weiter unten: die Frage "baust du zu schnell auf?" laesst
+// sich ohne Zieltrajektorie beantworten.
+//
 // WARUM NICHT NUR IM PROMPT: alle drei sind ZEITPUNKT-Entscheidungen. "Nach
 // 2-3 Zyklen kommt eine Test- und Deload-Woche" ist als Satz leicht gesagt,
 // aber sie findet nur statt, wenn jemand mitzaehlt. Genau das ist bisher
@@ -244,6 +252,60 @@ export function lagerLage(
 export const CTL_RAMP_NACHHALTIG = 5;
 export const CTL_RAMP_MAX = 7;
 
+/**
+ * Baut er zu schnell auf? (R-05)
+ *
+ * Die eine Haelfte von R-04/R-05, die OHNE eine Zieltrajektorie beantwortbar
+ * ist: die Ramp Rate liegt laengst vor (lib/trainingLoad.ts, im Coach-Kontext
+ * als "Ramp X/Woche"), das Ziel-CTL nicht. Bis `ctlZielpfad` einen Eingabewert
+ * hat (siehe Modulkopf), ist das hier die einzige Stelle, an der die beiden
+ * Konstanten ueberhaupt wirken — vorher standen sie ungenutzt herum.
+ *
+ * Gibt `null` im Normalfall zurueck, damit der Satz nur dann Tokens kostet,
+ * wenn er etwas zu sagen hat.
+ */
+export function rampUrteil(rampRate: number | null | undefined): string | null {
+  if (rampRate == null || !Number.isFinite(rampRate) || rampRate <= CTL_RAMP_NACHHALTIG) return null;
+  const wert = Math.round(rampRate * 10) / 10;
+  if (rampRate <= CTL_RAMP_MAX) {
+    return (
+      `Der Fitness-Aufbau laeuft mit ${wert} Punkten pro Woche am oberen Rand des Nachhaltigen ` +
+      `(bis ${CTL_RAMP_NACHHALTIG} gilt als unauffaellig, ab ${CTL_RAMP_MAX} steigt das Verletzungsrisiko deutlich) — ` +
+      `Erholungswerte eng im Blick behalten, nicht zusaetzlich aufbauen.`
+    );
+  }
+  return (
+    `Der Fitness-Aufbau laeuft mit ${wert} Punkten pro Woche ueber der Sicherheitsgrenze von ${CTL_RAMP_MAX}. ` +
+    `Diese Woche NICHT weiter steigern; die naechste planmaessige Zyklus-Woche als Entlastungswoche fuehren (R-05).`
+  );
+}
+
+/**
+ * Rueckwaerts geplanter CTL-Zielpfad (10.3 / R-04).
+ *
+ * ── NICHT ANGESCHLOSSEN, UND ZWAR ABSICHTLICH ─────────────────────────────
+ * Diese Funktion hat repo-weit keinen Aufrufer. Ihr fehlt nicht der erste
+ * Parameter — CTL wird laufend berechnet und steht im Coach-Kontext — sondern
+ * `ctlZiel`. Den laesst §10.3 Punkt 1 aus Sportart, Distanz und Zielzeit
+ * SCHAETZEN ("grobe Richtwerte aus Erfahrungswerten ... keine exakte
+ * Wissenschaft"), und eine solche Tabelle gibt es im Code nicht. Sie zu
+ * erfinden hiesse, die Volumenplanung mit einer ausgedachten Zahl zu steuern.
+ *
+ * Anschliessen, sobald ein Athlet ein Ausdauer-A-Ziel mit echtem Datum hat —
+ * dann ueber ein Feld, das der Coach im Gespraech schaetzt und laut §10.3
+ * ausdruecklich ALS Schaetzung benennt. Vorher nicht.
+ *
+ * ZWEI FEHLER, DIE BEIM ANSCHLIESSEN SOFORT ZUSCHLAGEN WUERDEN:
+ *  1. `Math.max(1, Math.floor(tage / 7) - 2)` liefert bei 8 bis 20 Tagen eine
+ *     "Aufbauwoche", die vollstaendig im Taper liegt (R-08). Der Guard muesste
+ *     `tage <= 21` sein, oder dort `machbar: false` mit dem Hinweis, dass der
+ *     Taper bereits laeuft.
+ *  2. R-04 nennt als Konfliktgrenze die +10-%-Progressionsregel, geprueft wird
+ *     hier eine ABSOLUTE Grenze von 7 CTL-Punkten. Bei CTL 30 sind +10 % drei
+ *     Punkte, bei CTL 70 sieben — fuer einen Athleten mit niedrigem CTL ist die
+ *     absolute Grenze also mehr als doppelt so lasch wie die Regel. Richtig
+ *     waere `Math.min(CTL_RAMP_MAX, ctlHeute * 0.10)`.
+ */
 export function ctlZielpfad(
   ctlHeute: number,
   ctlZiel: number,
