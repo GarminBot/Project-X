@@ -3,10 +3,26 @@
 // Vercel). Einmalig nach dem Hosten registrieren:
 //   curl "https://api.telegram.org/bot<TOKEN>/setWebhook?url=<APP_URL>/api/telegram/webhook"
 
+import { after } from "next/server";
 import { handleTelegramUpdate, sendMessage, type TgUpdate } from "@/lib/telegram";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// ── 120 STATT 60, UND DIE ANTWORT GEHT VORHER RAUS ──────────────────────────
+//
+// Gemessen: erfolgreiche Chat-Aufrufe brauchen 17.3–24.9 s, die tatsaechliche
+// Frist lag aber bei (60_000 − 8_000) / 2 ≈ 25 s — also mitten in der normalen
+// Antwortdauer. 15 von 25 Aufrufen liefen deshalb in den Abbruch, und der
+// Athlet las statt einer Antwort eine Entschuldigung. An OPENROUTER_FRIST_MS zu
+// drehen half nicht: fristMs nimmt das Minimum aus beidem, und die 25 s waren
+// die kleinere Zahl.
+//
+// Mehr Gesamtzeit allein waere allerdings gefaehrlich gewesen: Telegram
+// wiederholt ein Update, solange die Antwort ausbleibt — bei 120 s Bearbeitung
+// waere dieselbe Nachricht mehrfach verarbeitet worden, und `update_id` wird
+// nirgends zur Entdopplung genutzt. Deshalb geht die 200 jetzt SOFORT raus und
+// die Arbeit laeuft in after(). Telegram sieht eine schnelle Antwort, der
+// Athlet bekommt die volle Zeit.
+export const maxDuration = 120;
 
 /**
  * Telegrams eigener Webhook-Schutz.
@@ -44,23 +60,29 @@ export async function POST(req: Request) {
     return new Response("unauthorized", { status: 401 });
   }
   const update = (await req.json()) as TgUpdate;
-  try {
-    await handleTelegramUpdate(update);
-  } catch (err) {
-    console.error("Telegram-Webhook-Fehler:", err);
-    // Nicht mehr schweigend abbrechen: bisher bekam der Athlet bei einem
-    // Fehler GAR KEINE Antwort und musste raten, ob seine Nachricht
-    // angekommen ist (live genau so passiert). Eine kurze Rückmeldung ist
-    // ehrlicher als Stille — der eigentliche Fehler steht im Log.
-    const chatId = update.message?.chat.id;
-    if (chatId != null) {
-      try {
-        await sendMessage(chatId, "Da ist bei mir gerade etwas schiefgelaufen — deine Nachricht ist angekommen, aber ich konnte sie nicht verarbeiten. Schick sie mir bitte nochmal.");
-      } catch (sendErr) {
-        console.error("Telegram-Webhook: Fehlermeldung konnte nicht zugestellt werden:", sendErr);
+  // Die Verarbeitung laeuft NACH der Antwort: sie darf bis zu zwei
+  // Modellaufrufe dauern, und solange Telegram wartet, wiederholt es das
+  // Update. Die Antwort selbst haengt von nichts davon ab — sie war schon
+  // vorher immer "ok".
+  after(async () => {
+    try {
+      await handleTelegramUpdate(update);
+    } catch (err) {
+      console.error("Telegram-Webhook-Fehler:", err);
+      // Nicht schweigend abbrechen: sonst bekaeme der Athlet bei einem Fehler
+      // GAR KEINE Antwort und muesste raten, ob seine Nachricht angekommen ist
+      // (live genau so passiert). Eine kurze Rückmeldung ist ehrlicher als
+      // Stille — der eigentliche Fehler steht im Log.
+      const chatId = update.message?.chat.id;
+      if (chatId != null) {
+        try {
+          await sendMessage(chatId, "Da ist bei mir gerade etwas schiefgelaufen — deine Nachricht ist angekommen, aber ich konnte sie nicht verarbeiten. Schick sie mir bitte nochmal.");
+        } catch (sendErr) {
+          console.error("Telegram-Webhook: Fehlermeldung konnte nicht zugestellt werden:", sendErr);
+        }
       }
     }
-  }
+  });
   // Immer 200 zurückgeben, sonst wiederholt Telegram das Update endlos.
   return new Response("ok");
 }

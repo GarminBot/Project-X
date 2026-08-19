@@ -52,7 +52,20 @@ export async function protokolliereNutzung(e: NutzungsEintrag): Promise<number> 
       outputTokens: v.aus,
       costUsd: betrag,
       batch: e.batch ?? false,
-      provider: e.provider ?? null,
+      // ── EINE SCHREIBWEISE, SONST ZERFAELLT JEDE AUSWERTUNG ──────────────
+      //
+      // Der Name kommt roh aus OpenRouters Antwort und schwankt dort in der
+      // Schreibweise: "DeepInfra" und "deepinfra" tauchen beide auf, dazu
+      // Namen mit Leerzeichen ("Sail Research"). Ein `group by provider`
+      // zerfaellt damit in mehrere Zeilen fuer denselben Anbieter — und genau
+      // solche Abfragen sind die Grundlage der offenen Messungen (an welchem
+      // Anbieter haengen die Timeouts?). Normalisiert wird HIER, an der
+      // einzigen Schreibstelle: dann kann kein Aufrufer es vergessen.
+      //
+      // Nur klein und getrimmt, nicht weiter vereinheitlicht: aus
+      // "Sail Research" ein "sail-research" zu machen waere eine Annahme
+      // ueber OpenRouters Benennung, die niemand geprueft hat.
+      provider: e.provider?.trim().toLowerCase() || null,
       durationMs: e.durationMs ?? null,
       reasoningTokens: v.denken ?? null,
       fallbackFrom: e.fallbackFrom ?? null,

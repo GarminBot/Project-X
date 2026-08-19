@@ -1,8 +1,13 @@
+import { after } from "next/server";
 import { handleWhatsAppUpdate, type WhatsAppWebhookBody } from "@/lib/whatsapp";
 import { verifyWhatsAppSignature } from "@/lib/whatsappWebhook";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// 120 statt 60, und die Antwort geht vorher raus — dieselbe Begruendung wie
+// beim Telegram-Webhook (dort ausfuehrlich): die tatsaechliche Modellfrist lag
+// bei ~25 s und damit mitten in der normalen Antwortdauer, und Meta wiederholt
+// die Zustellung, solange die Antwort ausbleibt.
+export const maxDuration = 120;
 
 // Meta ruft diesen Endpunkt beim Einrichten des Webhooks einmalig per GET auf
 // (Verifizierungs-Handshake) — muss den challenge-Wert zurückgeben, wenn das
@@ -40,11 +45,13 @@ export async function POST(req: Request) {
     return new Response("Bad Request", { status: 400 });
   }
 
-  try {
-    await handleWhatsAppUpdate(body);
-  } catch (err) {
-    console.error("WhatsApp-Webhook-Fehler:", err);
-  }
+  after(async () => {
+    try {
+      await handleWhatsAppUpdate(body);
+    } catch (err) {
+      console.error("WhatsApp-Webhook-Fehler:", err);
+    }
+  });
   // Immer 200, sonst wiederholt Meta die Zustellung.
   return new Response("ok");
 }

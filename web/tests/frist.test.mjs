@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { maxTokensFuer, NICHT_STREAMING_MAX_TOKENS } from "../lib/llm/modelle.ts";
-import { mitSpur, fristMs, ZeitbudgetErschoepft, budgetPruefen, CALL_BUDGET } from "../lib/llm/kontext.ts";
+import { mitSpur, fristMs, ZeitbudgetErschoepft, budgetPruefen, CALL_BUDGET, MESSENGER_BUDGET_MS } from "../lib/llm/kontext.ts";
 import { athletenFehlertext, AnbieterNichtErreichbar } from "../lib/llm/rueckfall.ts";
 
 const BASIS = 35_000;
@@ -63,7 +63,7 @@ test("Frist: an das Zeitbudget gebunden statt fest", async (t) => {
     });
   });
 
-  await t.test("bei 60 s teilen sich beide Aufrufe den Rest", async () => {
+  await t.test("die Arithmetik: bei 60 s teilen sich beide Aufrufe den Rest", async () => {
     await mitSpur({ quelle: "messenger", budgetMs: 60_000 }, async () => {
       budgetPruefen("chat", true); // Aufruf 1 von 2
       const erster = fristMs(BASIS);
@@ -80,6 +80,28 @@ test("Frist: an das Zeitbudget gebunden statt fest", async (t) => {
       // Ein offener Aufruf -> min(35'000, ~52'000) = 35'000
       assert.equal(letzter, BASIS);
     });
+  });
+
+// Der Fall, der in Produktion schiefging: die tatsaechliche Frist im
+  // Messenger lag bei ~25 s, waehrend erfolgreiche Aufrufe 17.3-24.9 s
+  // brauchen — 15 von 25 liefen in den Abbruch. An OPENROUTER_FRIST_MS zu
+  // drehen half nicht, weil fristMs das MINIMUM aus beidem nimmt und die 25 s
+  // die kleinere Zahl waren. Deshalb prueft dieser Test die ECHTE Konstante.
+  await t.test("mit dem echten Messenger-Budget bekommt schon der ERSTE Aufruf die volle Frist", async () => {
+    await mitSpur({ quelle: "messenger", budgetMs: MESSENGER_BUDGET_MS }, async () => {
+      budgetPruefen("chat", true); // Aufruf 1 von 2
+      assert.equal(fristMs(BASIS), BASIS, "die Modellfrist bleibt die Obergrenze, nicht eine Rechenfolge");
+    });
+  });
+
+  await t.test("das Messenger-Budget bleibt unter maxDuration der Webhooks", () => {
+    // Beide Routen stehen auf 120 s. Liegt das Budget darueber, wuerde Vercel
+    // haerter abbrechen als die eigene Frist — und ein harter Abbruch umgeht
+    // jedes catch.
+    assert.ok(MESSENGER_BUDGET_MS < 120_000, MESSENGER_BUDGET_MS + " ms");
+    // Und weit genug darueber, dass zwei Aufrufe die volle Frist bekommen:
+    // (budget - Reserve) / 2 >= BASIS.
+    assert.ok((MESSENGER_BUDGET_MS - 8_000) / 2 >= BASIS, "zwei volle Aufrufe muessen hineinpassen");
   });
 
   await t.test("ist keine Zeit mehr, wird gar nicht erst angefangen", async () => {
