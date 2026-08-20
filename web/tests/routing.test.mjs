@@ -59,6 +59,46 @@ test("Bild-Sperre schlägt JEDE Einstellung", async (t) => {
   });
 });
 
+// Diese Gruppe fehlte, und genau dort ist der Fehler durchgerutscht: die
+// Bild-Sperre wurde nur OHNE Budget geprueft. Der vision-Zweig hing aber an
+// `&& sonnetErlaubt` und wurde ab 80 % uebersprungen — die Anfrage landete
+// dann im Chat-Zweig, wo es keine Bildpruefung gibt. Ein Foto ging damit an
+// ein Modell ohne Bildverstaendnis, und der Athlet bekam keine Fehlermeldung,
+// sondern eine erfundene Antwort ueber ein Bild, das nie ankam.
+//
+// Die Faelle laufen deshalb ueber ALLE Budgetstufen, nicht nur die entspannte.
+test("Bild-Sperre gilt auf JEDER Budgetstufe", async (t) => {
+  const stufen = [
+    ["entspannt", undefined],
+    ["ab 60 % gedrosselt", { kurzfassen: true }],
+    ["ab 80 % Sonnet gesperrt", { sonnetGesperrt: true }],
+    ["ab 85 % beides", { kurzfassen: true, sonnetGesperrt: true }],
+  ];
+  for (const [name, budget] of stufen) {
+    await t.test(`${name}: DeepSeek kommt nicht durch`, () => {
+      const e = route("vision", budget, {
+        wahl: { bild: FLASH, chat: FLASH },
+        wahlHerkunft: { bild: "user_override", chat: "user_override" },
+        fremdErlaubt: true,
+      }).entscheidung;
+      assert.notEqual(e.modelKey, FLASH, `${name}: Foto ging an ein Modell ohne Bildverstaendnis`);
+      assert.notEqual(e.modelKey, PRO, `${name}: Foto ging an ein Modell ohne Bildverstaendnis`);
+      assert.equal(e.herkunft, "capability_lock", `${name}: nicht als Sperre protokolliert`);
+    });
+
+    await t.test(`${name}: gespart wird INNERHALB des Zweigs`, () => {
+      // Kein Bild-Feld gesetzt — es zaehlt allein die Code-Vorgabe. Ab 80 %
+      // faellt sie von Sonnet auf Haiku; beide verstehen Bilder. Der Zweig
+      // wird also nicht verlassen, sondern nur guenstiger bedient.
+      const r = route("vision", budget, { fremdErlaubt: true });
+      assert.equal(r.model, budget?.sonnetGesperrt ? HAIKU : SONNET, `${name}: falsches Modell`);
+      // Und die Antwort darf nicht auf die 400 Tokens des Chat-Zweigs fallen:
+      // die Foto-Analyse gibt ein JSON-Objekt zurueck, abgeschnitten wirft es.
+      assert.ok(r.maxTokens >= 1500, `${name}: nur ${r.maxTokens} Tokens`);
+    });
+  }
+});
+
 test('task_type "chat" behält sein Modell — keine Heuristik hebt es an', async (t) => {
   const faelle = [
     ["kurze Nachricht", {}, undefined],

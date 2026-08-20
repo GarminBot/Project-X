@@ -126,11 +126,14 @@ export async function analyzeMealPhoto(
 
   // UNTERGRENZE FUER max_tokens — hier ausnahmsweise gegen das Routing.
   //
-  // Ab 80 % Budget faellt "vision" durch in den normalen Chat-Zweig, und
-  // der drosselt auf 400 Tokens. Bei einer Prosa-Antwort ist das eine kurze
-  // Antwort; hier ist die Antwort ein JSON-Schema-Objekt mit Zutatenliste —
-  // abgeschnitten laesst es JSON.parse werfen, und der Athlet bekaeme auf
-  // sein Foto gar nichts. Lieber der bisherige, erprobte Wert.
+  // Der vision-Zweig gibt ab 80 % Budget 1500 Tokens zurueck. Bei einer
+  // Prosa-Antwort reicht das; hier ist die Antwort ein JSON-Schema-Objekt
+  // mit Zutatenliste — abgeschnitten laesst es JSON.parse werfen, und der
+  // Athlet bekaeme auf sein Foto gar nichts. Lieber der erprobte Wert.
+  //
+  // Bis zum Fix war die Lage schaerfer: der vision-Zweig wurde ab 80 %
+  // uebersprungen, die Anfrage landete im Chat-Zweig mit 400 Tokens. Diese
+  // Untergrenze hat den Foto-Upload damals allein am Leben gehalten.
   const maxTokens = Math.max(routing.maxTokens, 3000);
 
   const response = await strukturierterAufruf({

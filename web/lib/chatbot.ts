@@ -163,7 +163,9 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // fremdErlaubt: beide Chat-Pfade laufen jetzt ueber lib/llm/chatAufruf.ts,
   // das Werkzeuge und Verlauf zwischen Anthropic- und OpenAI-Form uebersetzt.
   // Die Bild-Sperre greift weiterhin: mit Bild wird "vision" geroutet, und
-  // dort faellt jedes Modell ohne Bildverstaendnis durch.
+  // dort faellt jedes Modell ohne Bildverstaendnis durch — seit dem Fix auch
+  // ab 80 % Budget. Vorher uebersprang das Routing den vision-Zweig dann und
+  // liess das Foto im Chat-Zweig landen, wo genau diese Pruefung fehlt.
   const routing = await routeFuerAthlet(userId, images.length > 0 ? "vision" : "chat", entscheid.budget, {
     fremdErlaubt: true,
     // Siehe app/api/coach/route.ts: im Kennenlernen alle Werkzeuge laden.

@@ -420,9 +420,29 @@ export function route(
     };
   }
 
-  if (aufgabe === "vision" && sonnetErlaubt) {
+  // OHNE `&& sonnetErlaubt` — und das ist der Kern dieses Zweigs.
+  //
+  // Die Bedingung stand hier und liess den Zweig ab 80 % Budget einfach
+  // UEBERSPRINGEN. Danach faellt die Anfrage weiter unten in den normalen
+  // Chat-Zweig, und der liest opts.wahl?.chat OHNE brauchtBilder. Beide
+  // Chat-Pfade rufen mit fremdErlaubt:true auf, die Chat-Wahl steht in
+  // Produktion bei allen Konten auf DeepSeek, und BEIDE DeepSeek-Modelle
+  // haben bilder:false — ab 80 % ging ein Foto also an ein Modell, das
+  // keine Bilder sieht. Der Athlet bekommt darauf keine Fehlermeldung,
+  // sondern eine frei erfundene Antwort ueber ein Bild, das nie ankam.
+  //
+  // Bildverstehen ist eine FAEHIGKEITS-Anforderung, keine Komfortstufe:
+  // sie darf nie am Budgetstand haengen. Gespart wird deshalb ueber das
+  // Modell INNERHALB des Zweigs (Sonnet -> Haiku, beide koennen Bilder),
+  // nicht ueber das Verlassen des Zweigs.
+  if (aufgabe === "vision") {
     // brauchtBilder: hier faellt DeepSeek durch, auch wenn jemand es einträgt.
-    const w = waehleModell(SONNET, opts.wahl?.bild, { ...fremd, brauchtBilder: true }, opts.wahlHerkunft?.bild);
+    const w = waehleModell(
+      sonnetErlaubt ? SONNET : HAIKU,
+      opts.wahl?.bild,
+      { ...fremd, brauchtBilder: true },
+      opts.wahlHerkunft?.bild,
+    );
     return {
       model: w.model,
       maxTokens: gedrosselt ? 1500 : COACH_MAX_TOKENS,
@@ -431,8 +451,15 @@ export function route(
       kontextVoll: kontextVollFuer(w.model),
       werkzeugeNachladen: false,
       batch: false,
-      grund: "Bild im Chat: Sonnet (Bildverstehen)" + w.hinweis,
-      entscheidung: entscheidungAus(aufgabe, w, "Bild: Modell muss Bilder verstehen"),
+      grund:
+        (sonnetErlaubt
+          ? "Bild im Chat: Sonnet (Bildverstehen)"
+          : "Bild im Chat: Budget ueber 80 % — Haiku, Bildverstehen bleibt Pflicht") + w.hinweis,
+      entscheidung: entscheidungAus(
+        aufgabe,
+        w,
+        sonnetErlaubt ? "Bild: Modell muss Bilder verstehen" : "Bild: Modell muss Bilder verstehen, Budget ueber 80 %",
+      ),
     };
   }
 
