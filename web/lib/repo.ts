@@ -4001,3 +4001,94 @@ export async function entferneWatchWaisen(
     })
     .where(eq(athleteProfiles.userId, userId));
 }
+
+/**
+ * Wie lange eine Sync-Reservierung gilt, bevor sie von selbst verfaellt.
+ *
+ * Grosszuegiger als die Token-Reservierung (60 s), weil ein voller
+ * Garmin-Durchgang mit Schnappschuss und Tagesabrufen deutlich laenger dauert.
+ * Ein hart abgeschnittener Lauf blockiert damit hoechstens fuenf Minuten — und
+ * genau so lange, wie der Mindestabstand ohnehin waere.
+ */
+export const SYNC_CLAIM_TTL_MS = 5 * 60_000;
+
+/**
+ * Den Sync eines Anbieters reservieren — atomar statt lesen-dann-handeln.
+ *
+ * ── DAS RENNEN, DAS DAS SCHLIESST ──────────────────────────────────────────
+ * syncAllProviders las die Verbindungen, entschied anhand von last_synced_at,
+ * ob ein Sync faellig ist, und startete ihn — geschrieben wurde der Zeitstempel
+ * aber erst vom Syncer ganz am Ende. Zwei gleichzeitige Laeufe sahen also beide
+ * "veraltet" und synchronisierten beide. Und es gibt VIER Einstiegspunkte:
+ * syncAllProviders (Cron und App-Beruehrung), die sechs Knoepfe auf
+ * /verbindungen, den Strava-Webhook und den WHOOP-Webhook.
+ *
+ * Die Folgen sind anbieterabhaengig und teils dauerhaft: WHOOP hat ein
+ * EINWEG-Refresh-Token, Garmin laeuft ueber eine inoffizielle Schnittstelle mit
+ * Anti-Bot-Systemen, und Strava zaehlt sein Limit pro ANWENDUNG.
+ *
+ * ── ZWEI BEDINGUNGEN IN EINER ANWEISUNG ────────────────────────────────────
+ * `minAbstandMs > 0` ersetzt zusaetzlich die bisherige isStale-Pruefung: der
+ * Mindestabstand wird damit Teil derselben atomaren Bedingung statt einer
+ * Entscheidung, die vor dem Handeln getroffen und danach ueberholt wird.
+ * `minAbstandMs = 0` heisst "nur gegenseitig ausschliessen" — fuer Knoepfe und
+ * Webhooks, die ausdruecklich JETZT synchronisieren sollen.
+ *
+ * KEINE MIGRATION: der Zeitstempel liegt in `meta`, wie bei der
+ * Token-Reservierung.
+ */
+export async function beanspruecheSync(
+  userId: string,
+  provider: ConnectionProvider,
+  minAbstandMs = 0,
+): Promise<boolean> {
+  const verfallen = new Date(Date.now() - SYNC_CLAIM_TTL_MS).toISOString();
+  const bedingungen = [
+    eq(connectionsTable.userId, userId),
+    eq(connectionsTable.provider, provider),
+    sql`(${connectionsTable.meta}->>'syncSeit' is null or (${connectionsTable.meta}->>'syncSeit')::timestamptz < ${verfallen}::timestamptz)`,
+  ];
+  if (minAbstandMs > 0) {
+    const fruehestens = new Date(Date.now() - minAbstandMs).toISOString();
+    bedingungen.push(
+      sql`(${connectionsTable.lastSyncedAt} is null or ${connectionsTable.lastSyncedAt} < ${fruehestens}::timestamptz)`,
+    );
+  }
+  const rows = await db
+    .update(connectionsTable)
+    .set({
+      meta: sql`jsonb_set(coalesce(${connectionsTable.meta}, '{}'::jsonb), '{syncSeit}', to_jsonb(now()), true)`,
+    })
+    .where(and(...bedingungen))
+    .returning({ id: connectionsTable.id });
+  return rows.length > 0;
+}
+
+export async function gibSyncFrei(userId: string, provider: ConnectionProvider): Promise<void> {
+  try {
+    await db
+      .update(connectionsTable)
+      .set({ meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) - 'syncSeit'` })
+      .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)));
+  } catch (err) {
+    // Reine Aufraeumarbeit: die Reservierung verfaellt ohnehin von selbst.
+    console.warn(`gibSyncFrei (${provider}) fehlgeschlagen:`, err);
+  }
+}
+
+/** Laeuft gerade ein fremder Sync fuer diesen Anbieter? */
+export async function laeuftSync(userId: string, provider: ConnectionProvider): Promise<boolean> {
+  const verfallen = new Date(Date.now() - SYNC_CLAIM_TTL_MS).toISOString();
+  const [row] = await db
+    .select({ id: connectionsTable.id })
+    .from(connectionsTable)
+    .where(
+      and(
+        eq(connectionsTable.userId, userId),
+        eq(connectionsTable.provider, provider),
+        sql`(${connectionsTable.meta}->>'syncSeit')::timestamptz >= ${verfallen}::timestamptz`,
+      ),
+    )
+    .limit(1);
+  return row != null;
+}

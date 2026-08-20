@@ -27,7 +27,7 @@ import { after } from "next/server";
 import { syncGarminActivitiesForUser } from "@/lib/garminConnect";
 import { deleteConnection, getUserIdByExternalId } from "@/lib/repo";
 import { stravaVerifyToken } from "@/lib/stravaWebhook";
-import { sendPostWorkoutFeedback, syncStravaForUser } from "@/lib/sync";
+import { mitSyncSperre, sendPostWorkoutFeedback, syncStravaForUser } from "@/lib/sync";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -89,7 +89,11 @@ export async function POST(req: Request) {
           console.warn(`Strava-Webhook: Zugriff entzogen, Verbindung für ${userId} entfernt.`);
           return;
         }
-        await syncStravaForUser(userId);
+        // Warten statt ueberspringen: der Webhook WEISS, dass es neue Daten
+        // gibt. Laeuft gerade ein Cron-Sync — was hier der Normalfall ist, weil
+        // beide durch dieselbe neue Aktivitaet ausgeloest werden —, waere ein
+        // Ueberspringen der Verlust genau dieser Information.
+        await mitSyncSperre(userId, "strava", () => syncStravaForUser(userId), { warten: true });
 
         // Danach die Garmin-Aufzeichnung derselben Einheit holen, BEVOR der
         // Coach sie einordnet: Garmin ist das Gerät, das tatsächlich gemessen
@@ -101,7 +105,7 @@ export async function POST(req: Request) {
         // das kein Grund, die Rückmeldung ausfallen zu lassen — dann steht
         // eben nur die Strava-Zeile zur Verfügung.
         try {
-          await syncGarminActivitiesForUser(userId);
+          await mitSyncSperre(userId, "garmin", () => syncGarminActivitiesForUser(userId), { warten: true });
         } catch (err) {
           console.warn("Strava-Webhook: Garmin-Aktivitäten konnten nicht ergänzt werden:", err);
         }

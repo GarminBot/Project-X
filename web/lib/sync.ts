@@ -46,7 +46,9 @@ import {
   hasActivitiesFromSource,
   getLatestGarminSnapshot,
   getSourceOrder,
+  beanspruecheSync,
   beanspruecheTokenRefresh,
+  gibSyncFrei,
   gibTokenRefreshFrei,
 } from "./repo";
 import { TOKEN_FRIST_MS } from "./anbieterFetch";
@@ -83,10 +85,9 @@ const STRAVA_SYNC_LOOKBACK_DAYS = 90;
 // und zeitnahe Rückmeldung nach einem Training.
 const MIN_AUTO_SYNC_INTERVAL_MS = 4 * 60 * 1000;
 
-function isStale(lastSyncedAt: Date | null | undefined): boolean {
-  if (!lastSyncedAt) return true;
-  return Date.now() - new Date(lastSyncedAt).getTime() > MIN_AUTO_SYNC_INTERVAL_MS;
-}
+// isStale ist entfallen: die Faelligkeit ist jetzt Teil der atomaren
+// Reservierung (repo.ts beanspruecheSync). Eine getrennte Pruefung davor waere
+// genau das Lese-dann-Handeln, das die Doppel-Syncs erzeugt hat.
 
 // ── NUR EIN LAUF DARF EIN EINWEG-TOKEN EINLOESEN ────────────────────────────
 //
@@ -592,6 +593,64 @@ const EIGENE_SYNC_SPUR = new Set<ConnectionProvider>([
 
 export type SyncAllResult = { synced: string[]; errors: string[] };
 
+/**
+ * Wie lange ein wartender Aufrufer einer fremden Reservierung Zeit gibt.
+ *
+ * Knoepfe und Webhooks wollen ausdruecklich JETZT synchronisieren — fuer sie
+ * waere Ueberspringen ein Rueckschritt gegenueber heute: der Knopf taete
+ * sichtbar nichts, und der Webhook verloere die Nachricht, dass es ueberhaupt
+ * neue Daten gibt. Sie warten also kurz und laufen danach.
+ *
+ * 20 Sekunden ist lang genug fuer einen normalen fremden Durchgang. Fuer den
+ * Webhook ist es unkritisch: er antwortet Strava zuerst und verarbeitet danach
+ * im Hintergrund.
+ */
+const SYNC_WARTE_MS = 20_000;
+const SYNC_POLL_MS = 500;
+
+/**
+ * Einen Syncer unter Reservierung ausfuehren.
+ *
+ * Ohne das war jeder der VIER Einstiegspunkte ein Lese-dann-Handeln:
+ * syncAllProviders (Cron und App-Beruehrung), die sechs Knoepfe auf
+ * /verbindungen, der Strava-Webhook und der WHOOP-Webhook. Zwei davon
+ * gleichzeitig ist ein Alltagsfall — der Webhook feuert gerade dann, wenn auch
+ * der Takt laeuft — und hiess: derselbe Anbieter wurde zweimal parallel
+ * abgerufen.
+ *
+ * Die Folgen sind anbieterabhaengig und teils dauerhaft: WHOOP hat ein
+ * EINWEG-Refresh-Token, Garmin laeuft ueber eine inoffizielle Schnittstelle mit
+ * Anti-Bot-Systemen, und Strava zaehlt sein Limit pro ANWENDUNG.
+ *
+ * @param minAbstandMs  > 0 macht den Mindestabstand zum Teil derselben atomaren
+ *                      Bedingung (ersetzt die isStale-Pruefung).
+ * @param warten        true = auf eine fremde Reservierung warten statt
+ *                      ueberspringen. Fuer Knoepfe und Webhooks.
+ * @returns true, wenn tatsaechlich synchronisiert wurde.
+ */
+export async function mitSyncSperre(
+  userId: string,
+  provider: ConnectionProvider,
+  lauf: () => Promise<void>,
+  opts: { minAbstandMs?: number; warten?: boolean } = {},
+): Promise<boolean> {
+  let selbst = await beanspruecheSync(userId, provider, opts.minAbstandMs ?? 0);
+  if (!selbst && opts.warten) {
+    const bis = Date.now() + SYNC_WARTE_MS;
+    while (!selbst && Date.now() < bis) {
+      await new Promise((r) => setTimeout(r, SYNC_POLL_MS));
+      selbst = await beanspruecheSync(userId, provider, opts.minAbstandMs ?? 0);
+    }
+  }
+  if (!selbst) return false;
+  try {
+    await lauf();
+    return true;
+  } finally {
+    await gibSyncFrei(userId, provider);
+  }
+}
+
 export async function syncAllProviders(userId: string, opts: { force?: boolean } = {}): Promise<SyncAllResult> {
   const connections = await getConnections(userId);
   const synced: string[] = [];
@@ -606,10 +665,17 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
   for (const conn of connections) {
     const syncer = SYNCERS[conn.provider as ConnectionProvider];
     if (!syncer) continue; // apple_health, telegram, whatsapp — kein periodischer Pull-Sync
-    if (!opts.force && !isStale(conn.lastSyncedAt)) continue;
-    attemptedAny = true;
+    // Die Faelligkeit ist jetzt TEIL der Reservierung: beanspruecheSync prueft
+    // last_synced_at in derselben Anweisung, mit der es reserviert. Vorher
+    // wurde hier entschieden und der Zeitstempel erst am Ende des Syncers
+    // geschrieben — zwei gleichzeitige Laeufe sahen beide "veraltet".
+    const provider = conn.provider as ConnectionProvider;
     try {
-      await syncer(userId);
+      const gelaufen = await mitSyncSperre(userId, provider, () => syncer(userId), {
+        minAbstandMs: opts.force ? 0 : MIN_AUTO_SYNC_INTERVAL_MS,
+      });
+      if (!gelaufen) continue;
+      attemptedAny = true;
       synced.push(conn.provider);
       // Erfolg NUR dann selbst protokollieren, wenn der Anbieter keine eigene,
       // feinere Spur schreibt (Polar und Suunto melden pro Teilabruf, wieviel
@@ -620,6 +686,10 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
         ]);
       }
     } catch (err) {
+      // Auch ein geworfener Durchgang ZAEHLT als Versuch: Garmin wirft z.B. bei
+      // einem reinen Gesundheitsdaten-Teilfehler, obwohl Aktivitaeten bereits
+      // gespeichert wurden — die Rueckmeldung soll das nicht verpassen.
+      attemptedAny = true;
       const text = err instanceof Error ? err.message : String(err);
       errors.push(`${conn.provider}: ${text}`);
       // Ein Fehlschlag MUSS eine Spur hinterlassen — auch (und gerade) wenn

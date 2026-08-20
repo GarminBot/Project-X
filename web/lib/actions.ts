@@ -45,7 +45,7 @@ import {
   syncGarminForUser,
 } from "./garminConnect";
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
-import { sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
+import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { istErlaubterRueckweg } from "./oauthReturn";
 
@@ -167,7 +167,12 @@ async function syncEinzeln(
   const user = await requireUser();
   let syncError: string | null = null;
   try {
-    await lauf(user.sub);
+    // WARTEN statt ueberspringen: der Athlet hat gerade auf den Knopf
+    // gedrueckt. Laeuft zufaellig ein Cron-Sync fuer denselben Anbieter, waere
+    // ein stilles Ueberspringen ein sichtbarer Rueckschritt — der Knopf taete
+    // dann nichts. Der Mindestabstand gilt hier bewusst NICHT (0): ein
+    // ausdruecklicher Klick soll auch nach zwei Minuten wirken.
+    await mitSyncSperre(user.sub, provider, () => lauf(user.sub), { warten: true });
     if (!eigeneSpur) await merkeSyncSpur(user.sub, provider, [{ name: "Abruf", ergebnis: "erfolgreich" }]);
   } catch (err) {
     syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";

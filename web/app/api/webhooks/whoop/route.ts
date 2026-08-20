@@ -18,7 +18,7 @@
 import { after } from "next/server";
 import { deleteActivityByExternalId, getUserIdByExternalId } from "@/lib/repo";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { sendPostWorkoutFeedback, syncWhoopForUser } from "@/lib/sync";
+import { mitSyncSperre, sendPostWorkoutFeedback, syncWhoopForUser } from "@/lib/sync";
 import { verifyWhoopSignature } from "@/lib/whoopWebhook";
 
 export const runtime = "nodejs";
@@ -75,7 +75,11 @@ export async function POST(req: Request) {
 
       // Alles Übrige (workout.updated, sleep.*, recovery.*) heisst: bei WHOOP
       // liegen neuere Daten — einmal syncen deckt alle Kategorien ab.
-      await syncWhoopForUser(userId);
+      // Warten statt ueberspringen — und hier wiegt es am schwersten: WHOOPs
+      // Refresh-Token ist ein EINWEG-Token. Zwei gleichzeitige Laeufe loesen
+      // dasselbe ein, einer bekommt einen Fehler, und im schlechtesten Fall ist
+      // die Verbindung dauerhaft tot.
+      await mitSyncSperre(userId, "whoop", () => syncWhoopForUser(userId), { warten: true });
 
       if (typ === "workout.updated") {
         // Neue/fertig gewertete Einheit → dieselbe proaktive Einordnung wie
