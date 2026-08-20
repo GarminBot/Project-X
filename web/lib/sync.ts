@@ -59,7 +59,7 @@ import { fetchStravaSegments, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, Strav
 import { renderEinheitUrteil } from "./garminActivityDetail";
 import { autonomKonsistenz, berechneExecution, efBaseline } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
-import { activityLoad } from "./trainingLoad";
+import { activityLoad, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts, refreshWhoopToken } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -755,7 +755,11 @@ async function fuelleSchwellenAuf(userId: string): Promise<void> {
     return;
   }
 
-  const [roh, quellenReihenfolge] = await Promise.all([getActivities(userId, 300), getSourceOrder(userId)]);
+  // LAST_ZEILEN wie ueberall: hier entsteht zwar keine Lastreihe, aber es ist
+  // dasselbe Historienfenster — und fuer eine Schwellenwert-Schaetzung sind mehr
+  // Einheiten besser, nicht schlechter. Laeuft ohnehin nur, wenn eine Schwelle
+  // fehlt.
+  const [roh, quellenReihenfolge] = await Promise.all([getActivities(userId, LAST_ZEILEN), getSourceOrder(userId)]);
   const activities = mergeDuplicateActivities(roh, quellenReihenfolge);
   // Garmins Profil NUR befragen, wenn davon überhaupt noch etwas fehlen kann:
   // es liefert lthrRun, Schwellenpace und FTP. Sind die drei bereits belegt
@@ -1081,7 +1085,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
 
   const [profile, activities, healthDays, races, memory, garminRow, quellenReihenfolge] = await Promise.all([
     getAthleteProfile(userId),
-    repo.getActivities(userId, 200),
+    repo.getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
     repo.getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     repo.getRaces(userId),

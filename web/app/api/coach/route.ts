@@ -34,6 +34,7 @@ import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "@/lib/time";
 import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
 import { getWeather, weatherToText } from "@/lib/weather";
+import { LAST_ZEILEN } from "@/lib/trainingLoad";
 
 export const runtime = "nodejs";
 // VON 60 AUF 300 (18.08.). Die 60 waren selbst gesetzt, nicht erzwungen: mit
@@ -104,7 +105,7 @@ async function beantworteAnfrage(req: Request) {
 
   const [profile, activities, healthDays, races] = await Promise.all([
     getAthleteProfile(user.sub),
-    getActivities(user.sub, 200),
+    getActivities(user.sub, LAST_ZEILEN),
     // 14 statt Default 7 — der Coach soll für die Planung mind. 14 Tage
     // Gesundheitsdaten (Schlaf/RHR/HRV/Body Battery) sehen, nicht nur eine Woche.
     getHealthMetrics(user.sub, HEALTH_CONTEXT_DAYS),

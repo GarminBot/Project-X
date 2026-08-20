@@ -248,19 +248,143 @@ export type DayLoad = { date: string; load: number; ctl: number; atl: number; ts
 const CTL_DAYS = 42;
 const ATL_DAYS = 7;
 
+/**
+ * Wie weit VOR dem ersten Ausgabetag eingeschwungen wird.
+ *
+ * "voll" heisst: ab der aeltesten vorliegenden Einheit. Das ist die
+ * einzige Angabe, die fuer jeden Athleten dasselbe bedeutet — eine feste
+ * Zahl verwirft bei einem mit langer Historie echtes Training und ist bei
+ * einem neuen Konto wirkungslos.
+ */
+export type Anlauf = number | "voll";
+
+/**
+ * Wieviele Aktivitaetszeilen fuer die Lastreihe geladen werden.
+ *
+ * GEMEINSAM, weil die vier Stellen sonst verschiedene Zahlen rechnen: sie
+ * luden 200, 300 und 500 Zeilen, und das Limit schneidet VOR dem Anlauf. Bei
+ * einem Athleten mit 314 Zeilen reichten 200 nur 61 Tage zurueck — der
+ * Coach sah also weniger Historie als /analytics, obwohl beide "volle
+ * Historie" rechnen sollten.
+ *
+ * 500 deckt bei den heutigen Konten die gesamte Historie ab (das groesste
+ * hat 314 Zeilen, inklusive Duplikaten aus zwei Quellen). Beisst die Grenze
+ * doch, meldet lastZeilenWarnung() es — still danebenliegen soll sie nicht.
+ *
+ * DIE ZEHN AUFRUFER VON buildAthleteContext GEHOEREN DAZU. lib/coach.ts
+ * laedt selbst nichts, es bekommt die Liste als Parameter — die Grenze sitzt
+ * also bei den Aufrufern, und sie standen zunaechst weiter auf 200. Der
+ * Anlauf war damit am Coach faktisch gekappt, waehrend /analytics die volle
+ * Historie sah: bei auktion 2.4 gegen 21.5, also 19 Punkte fuer denselben
+ * Athleten am selben Tag. Gefunden hat das erst die adversarische
+ * Gegenpruefung.
+ */
+export const LAST_ZEILEN = 500;
+
+/**
+ * Warnt, wenn die Zeilengrenze die Historie tatsaechlich abgeschnitten hat.
+ *
+ * Ohne diese Meldung waere der Tag, an dem LAST_ZEILEN zu klein wird, von
+ * aussen nicht erkennbar — die Form wuerde einfach wieder zu negativ, und
+ * niemand haette einen Anhaltspunkt.
+ */
+export function lastZeilenWarnung(geladen: number, wo: string): void {
+  if (geladen < LAST_ZEILEN) return;
+  console.warn(
+    `${wo}: die Lastreihe hat die Zeilengrenze von ${LAST_ZEILEN} erreicht — ` +
+      "die Historie ist damit abgeschnitten und CTL faellt zu niedrig aus. LAST_ZEILEN erhoehen.",
+  );
+}
+
 // dailyLoadByDate: Summe der Tageslast pro Datum (mehrere Aktivitäten am
-// selben Tag bereits aufsummiert). historyDays bestimmt, wie weit VOR dem
-// ersten Ausgabetag schon "eingeschwungen" wird (Kaltstart-Bias: CTL/ATL
-// starten bei 0, brauchen ein paar Wochen Vorlauf, um aussagekräftig zu
-// werden — analog zum Verhalten bei jedem neuen Trainingspeaks-Konto).
+// selben Tag bereits aufsummiert).
+//
+// ── WARUM DER ANLAUF ZAEHLT ───────────────────────────────────────────────
+// CTL und ATL starten bei 0 und schwingen ein; der Tagesabschlag von CTL ist
+// 41/42, die Halbwertszeit also 28.8 Tage. Wer erst 63 Tage vor dem
+// Ausgabefenster zu zaehlen beginnt, verwirft 21.9 % des CTL-Gewichts — und
+// weil TSB = CTL - ATL und ATL nach 63 Tagen laengst eingeschwungen ist,
+// landet dieser Fehlbetrag EINS ZU EINS in der Form, immer nach unten.
+//
+// Gemessen an den echten Konten (20.08.): Coach ab -63 gegen volle Historie
+// ergab bei erich -20.8 statt -13.0, bei auktion 2.4 statt 21.5. Keine der
+// beiden ABSOLUTSCHWELLEN (-30, -5) wechselt dabei; die Form-Richtung bei
+// auktion schon (stabil -> steigend), und das ist die richtige Richtung:
+// der kalte Anlauf erzeugte eine Aufwaertsdrift von rund 0.19 TSB pro Tag
+// und taeuschte damit ausgerechnet beim Trend "Erholung laeuft" vor.
+//
+// Im Taper waere der kurze Anlauf zusaetzlich folgenreich: der Zielkorridor
+// 0…+15 (Referenzdokument §15.1, die einzige absolute TSB-Zahl darin) sah
+// bei auktion erfuellt aus, obwohl er ihn um 6.5 ueberschreitet.
+/**
+ * Obergrenze fuer den vollen Anlauf.
+ *
+ * ZWEI GRUENDE, beide von der Gegenpruefung belegt.
+ *
+ * (1) LAUFZEIT. Ohne Deckel bestimmt das aelteste Datum die Schleifenlaenge —
+ * und `activities.date` ist eine TEXT-Spalte, die Datenbank garantiert also
+ * nichts. Eine einzige Zeile mit einem Provider-Nullzeitstempel machte den
+ * Aufruf messbar teuer: gemessen 332 ms bei 1970-01-01 und 11 Sekunden bei
+ * 0001-01-01, gegenueber 2.4 ms im Normalfall — und das dreimal pro
+ * Chat-Nachricht.
+ *
+ * (2) VERGLEICHBARKEIT DER RUECKRECHNUNG. lib/overload.ts rechnet die Form zu
+ * mehreren Wochen-Ankern und vergleicht die Urteile. Ohne Deckel haette der
+ * heutige Anker einen laengeren Anlauf als der von vor zwei Wochen — die
+ * Wochen waeren also unterschiedlich stark verzerrt. Mit einem ROLLENDEN
+ * Deckel bekommt jeder Anker denselben Anlauf, sobald genug Historie da ist.
+ *
+ * 365 Tage kosten inhaltlich nichts: bei der CTL-Zeitkonstante von 42 Tagen
+ * traegt ein Tag vor einem Jahr noch 0.02 Promille zum heutigen Wert bei.
+ */
+const MAX_ANLAUF_TAGE = 365;
+
+/** Sieht der Schluessel wie ein echtes Kalenderdatum aus? */
+function istDatumsschluessel(k: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return false;
+  const d = new Date(k + "T00:00:00Z");
+  // Rueckvergleich: faengt auch "2026-02-30" (rollt still auf den 2. Maerz)
+  // und "2026-00-15" (ergibt Invalid Date).
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === k;
+}
+
+/**
+ * Wie viele Tage vor `startIso` angefangen wird, wenn der volle Anlauf
+ * gewuenscht ist.
+ *
+ * GEPRUEFT statt vertraut: ein unbrauchbarer Schluessel bestimmte hier den
+ * Startpunkt. Ein leerer String gewann den Minimum-Vergleich und fiel danach
+ * durch ein truthy-Guard — der Anlauf entfiel dann komplett und still (in der
+ * Gegenpruefung gemessen: TSB -49.6 statt -5.5). Ein unparsebarer Schluessel
+ * ergab `Invalid Date`, die Schleife lief null Mal, und computeLoadSeries gab
+ * ein LEERES Array zurueck — der ganze Trainingslast-Block verschwand
+ * daraufhin lautlos aus dem Coach-Kontext.
+ */
+function anlaufTage(dailyLoadByDate: Map<string, number>, startIso: string): number {
+  let aeltester: string | null = null;
+  for (const k of dailyLoadByDate.keys()) {
+    if (!istDatumsschluessel(k)) continue;
+    if (aeltester === null || k < aeltester) aeltester = k;
+  }
+  if (aeltester === null || aeltester >= startIso) return 0;
+  const tage = Math.round(
+    (Date.parse(startIso + "T00:00:00Z") - Date.parse(aeltester + "T00:00:00Z")) / 86_400_000,
+  );
+  return Math.min(Math.max(0, tage), MAX_ANLAUF_TAGE);
+}
+
 export function computeLoadSeries(
   dailyLoadByDate: Map<string, number>,
   startIso: string,
   endIso: string,
-  warmupDays = 56,
+  warmupDays: Anlauf = 56,
 ): DayLoad[] {
   const start = new Date(startIso + "T00:00:00Z");
-  start.setUTCDate(start.getUTCDate() - warmupDays);
+  if (warmupDays === "voll") {
+    start.setUTCDate(start.getUTCDate() - anlaufTage(dailyLoadByDate, startIso));
+  } else {
+    start.setUTCDate(start.getUTCDate() - warmupDays);
+  }
   const end = new Date(endIso + "T00:00:00Z");
 
   let ctl = 0;

@@ -46,17 +46,28 @@ test("Form-Reihe im Athletenkontext", async (t) => {
     assert.ok(!/eightDaysAgo/.test(code), "die alte 8-Tage-Variable ist zurueck");
   });
 
-  await t.test("und benutzt es mit festgenageltem Anlaufpunkt", () => {
-    // Ein breiteres Fenster nuetzt nichts, wenn computeLoadSeries weiterhin mit
-    // dem alten Startwert aufgerufen wird.
+  await t.test("und benutzt es mit vollem Anlauf", () => {
+    // ── DIESE ZUSAGE HAT SICH GEAENDERT, BEWUSST ────────────────────────────
+    //
+    // Hier stand: der Anlauf ist auf 63 Tage FESTGENAGELT, damit ein
+    // breiteres Ausgabefenster keine Zahl als Nebenwirkung veraendert. Das
+    // war beim Verbreitern die richtige Vorsicht — es hat den Unterschied zu
+    // /analytics (ab -120) aber festgeschrieben: derselbe Athlet sah zwei
+    // verschiedene Formwerte, je nachdem, wen er fragte.
+    //
+    // Am 20.08. entschieden und an allen vier Konten gemessen: alle vier
+    // Stellen rechnen jetzt mit der VOLLEN Historie. Kein Konto kreuzt dabei
+    // eine Gate-Schwelle (-30 im Aufbau, -5 im Taper).
+    //
+    // Was der Test WEITERHIN sichert, ist der urspruengliche Zweck: der
+    // Anlauf muss EXPLIZIT dastehen. Ohne Angabe griffe die Vorgabe von 56
+    // Tagen relativ zum Fenster — und dann veraendert jede Fensteraenderung
+    // wieder stillschweigend jeden Wert.
     assert.ok(
-      /computeLoadSeries\(dailyLoadByDate, lastReihenStart, today, LAST_ANLAUF_TAGE\)/.test(code),
-      "die Reihe wird nicht aus dem neuen Fenster mit explizitem Anlauf gebaut",
+      /computeLoadSeries\(dailyLoadByDate, lastReihenStart, today, "voll"\)/.test(code),
+      "die Reihe wird nicht mit explizitem vollen Anlauf gebaut",
     );
-    // Der Anlauf MUSS explizit sein. Ohne ihn verschiebt das breitere Fenster
-    // den Startpunkt der CTL-Akkumulation und aendert jeden Wert — an echten
-    // Produktionsdaten gemessen waere Erichs Form von -46.3 auf -39.8 gesprungen.
-    assert.ok(/LAST_ANLAUF_TAGE = 63 - LAST_FENSTER_TAGE/.test(code), "der Anlaufpunkt ist nicht mehr festgenagelt");
+    assert.ok(!/LAST_ANLAUF_TAGE/.test(code), "der alte feste Anlaufpunkt ist zurueck");
   });
 
   await t.test("das ergibt tatsaechlich 28 Werte", () => {

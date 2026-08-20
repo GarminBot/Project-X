@@ -42,6 +42,7 @@ import {
 import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "./time";
 import { getWeather, weatherToText } from "./weather";
+import { LAST_ZEILEN } from "./trainingLoad";
 
 export async function tryLinkCode(
   channel: Extract<ConnectionProvider, "telegram" | "whatsapp">,
@@ -141,7 +142,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
 
   const [profile, activities, healthDays, races, rawHistory, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
-    getActivities(userId, 200),
+    getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),

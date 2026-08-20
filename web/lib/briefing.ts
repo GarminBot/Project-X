@@ -46,6 +46,7 @@ import { currentTimeIn, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { getWeather, weatherToText } from "./weather";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { istVorlaeufigerSchlaf } from "./repo";
+import { LAST_ZEILEN } from "./trainingLoad";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -164,7 +165,7 @@ export async function sendMorningBriefing(
   };
   try {
     const [activities, healthDays, races, memory, garminRow] = await Promise.all([
-      getActivities(userId, 200),
+      getActivities(userId, LAST_ZEILEN),
       getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
       getRaces(userId),
       getMemoryEntries(userId),

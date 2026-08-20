@@ -15,7 +15,7 @@ import {
 // classifySport statt einer zweiten, seitenlokalen Klassifizierung: die kannte
 // nur englische Begriffe, sodass bei deutscher Strava-Oberflaeche jede Einheit
 // in "other" fiel und im Sport Split gar nicht auftauchte.
-import { activityLoad, classifySport, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "@/lib/trainingLoad";
+import { activityLoad, classifySport, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, LAST_ZEILEN, lastZeilenWarnung } from "@/lib/trainingLoad";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
 import {
   computeAerobicEfficiency,
@@ -49,7 +49,9 @@ import { todayIsoZurich } from "@/lib/time";
 export const metadata = { title: "Analytics — AI-Coach" };
 
 const DISPLAY_WINDOW_DAYS = 90; // Fenster für Charts (Heatmap holt sich selbst 12 Wochen daraus)
-const LOAD_LOOKBACK_DAYS = 120; // etwas mehr als DISPLAY_WINDOW, damit CTL/ATL am ersten sichtbaren Tag schon "warmgelaufen" sind
+// LOAD_LOOKBACK_DAYS ist entfallen: die Lastreihe laeuft jetzt ab der
+// aeltesten vorliegenden Einheit (computeLoadSeries mit "voll"), ein eigenes
+// Anlauffenster braucht es dafuer nicht mehr.
 
 export default async function AnalyticsPage() {
   const user = await requireExistingUser();
@@ -72,7 +74,7 @@ export default async function AnalyticsPage() {
     // blieben die Erholungs-Diagramme dadurch leer, obwohl ein zweites Gerät
     // die Werte geliefert hätte.
     getHealthMetrics(user.sub, 120, undefined, profile.sourcePriority),
-    getActivities(user.sub, 500),
+    getActivities(user.sub, LAST_ZEILEN),
     // Ernährung kommt aus derselben Aggregation wie /ernaehrung — eine
     // Wahrheit, zwei Anzeigen. Vorher hatte das Panel gar keine Anbindung.
     getNutritionSummary(user.sub),
@@ -143,18 +145,20 @@ export default async function AnalyticsPage() {
 
   const todayIso = todayIsoZurich();
   const windowStartIso = shiftDate(todayIso, -DISPLAY_WINDOW_DAYS);
-  const loadStartIso = shiftDate(todayIso, -LOAD_LOOKBACK_DAYS);
 
-  const inLoadWindow = activities.filter((a) => a.date >= loadStartIso);
   const inDisplayWindow = activities.filter((a) => a.date >= windowStartIso);
 
   // Trainingslast-Engine (lib/trainingLoad.ts)
   const dailyLoadByDate = new Map<string, number>();
-  for (const a of inLoadWindow) {
+  // ALLE Einheiten, nicht nur die im Anzeigefenster: computeLoadSeries
+  // filtert die AUSGABE selbst auf das Fenster, aber die Akkumulation muss
+  // frueher beginnen. Ein Vorfilter hier hat den Anlauf still begrenzt.
+  for (const a of activities) {
     const load = activityLoad(a, schwellen);
     dailyLoadByDate.set(a.date, (dailyLoadByDate.get(a.date) ?? 0) + load);
   }
-  const loadSeries = computeLoadSeries(dailyLoadByDate, windowStartIso, todayIso);
+  lastZeilenWarnung(allActivities.length, "/analytics");
+  const loadSeries = computeLoadSeries(dailyLoadByDate, windowStartIso, todayIso, "voll");
   const acwr = computeAcwr(dailyLoadByDate, todayIso);
   const rampRate = computeRampRate(loadSeries);
   const injuryRisk = computeInjuryRisk(acwr, rampRate);

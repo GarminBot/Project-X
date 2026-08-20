@@ -21,7 +21,7 @@ import type { PerformanceSettings } from "@/db/schema";
 import { HEALTH_CONTEXT_DAYS } from "./coach";
 import { getActivities, getHealthMetrics } from "./repo";
 import { gleicheRhrMethode } from "./restingHrMethod";
-import { activityLoad, computeAcwr, computeLoadSeries, wochenVolumenSprung, type LoadActivity } from "./trainingLoad";
+import { activityLoad, computeAcwr, computeLoadSeries, LAST_ZEILEN, lastZeilenWarnung, wochenVolumenSprung, type LoadActivity } from "./trainingLoad";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 
 export type OverloadDay = {
@@ -391,7 +391,11 @@ export function flagWochenRueckblick(params: {
     // Nur Tage BIS zum Anker — sonst urteilt die Rueckrechnung mit Wissen,
     // das es damals noch gar nicht gab, und die Baseline verschoebe sich.
     const tageBisAnker = days.filter((d) => d.date <= anker);
-    const tsbBisAnker = computeLoadSeries(dailyLoadByDate, tagVersatz(anker, -7), anker).map((d) => d.tsb);
+    // "voll" auch hier: eine Formreihe muss ueberall dasselbe bedeuten, sonst
+    // urteilt die Rueckrechnung mit einer anderen Skala als die Gegenwart. Das
+    // Ende bleibt der Anker, es fliesst also weiterhin kein Wissen aus der
+    // Zukunft ein.
+    const tsbBisAnker = computeLoadSeries(dailyLoadByDate, tagVersatz(anker, -7), anker, "voll").map((d) => d.tsb);
 
     const urteil = detectOverload({
       days: tageBisAnker,
@@ -441,7 +445,7 @@ export async function loadOverloadVerdict(
   sourcePriority: string[] | null | undefined,
 ): Promise<OverloadVerdict> {
   const [rohAktivitaeten, healthDays] = await Promise.all([
-    getActivities(userId, 200),
+    getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
   ]);
   // Dieselbe Zusammenfuehrung wie in lib/coach.ts und app/analytics/page.tsx.
@@ -453,7 +457,8 @@ export async function loadOverloadVerdict(
   }
   const from = new Date(`${today}T00:00:00Z`);
   from.setUTCDate(from.getUTCDate() - 7);
-  const loadSeries = computeLoadSeries(dailyLoadByDate, from.toISOString().slice(0, 10), today);
+  lastZeilenWarnung(rohAktivitaeten.length, "loadOverloadVerdict");
+  const loadSeries = computeLoadSeries(dailyLoadByDate, from.toISOString().slice(0, 10), today, "voll");
 
   // getActivities liefert neueste zuerst — für den Trend brauchen wir sie
   // chronologisch, und nur die bewerteten Einheiten.

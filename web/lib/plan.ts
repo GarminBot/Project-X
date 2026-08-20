@@ -40,6 +40,7 @@ import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag 
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
+import { LAST_ZEILEN } from "./trainingLoad";
 
 export type PlanPhase = { label: string; focus: string };
 export type ActivePlan = {
@@ -911,7 +912,7 @@ async function neuplanungAusfuehren(
 ): Promise<PlanRegenerationResult> {
   const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow] = await Promise.all([
     getAthleteProfile(userId),
-    getActivities(userId, 200),
+    getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),

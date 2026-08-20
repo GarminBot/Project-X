@@ -36,6 +36,8 @@ import {
   computeAcwr,
   computeInjuryRisk,
   computeLoadSeries,
+  LAST_ZEILEN,
+  lastZeilenWarnung,
   computeRampRate,
   type SportBucket,
   wochenVolumenSprung,
@@ -113,7 +115,7 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
   const [rawActivities, healthDays, races, memory, mealsToday, cfg] = await Promise.all([
-    getActivities(userId, 300),
+    getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
     getMemoryEntries(userId),
@@ -128,10 +130,13 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   // ── Lastberechnung (Banister) ────────────────────────────────────────────
   const loadStart = shiftIso(today, -LOAD_LOOKBACK_DAYS);
   const dailyLoad = new Map<string, number>();
-  for (const a of activities.filter((x) => x.date >= loadStart)) {
+  // Ohne Vorfilter — siehe app/analytics/page.tsx: die Ausgabe wird ohnehin
+  // auf das Fenster beschnitten, der Vorfilter begrenzte nur den Anlauf.
+  for (const a of activities) {
     dailyLoad.set(a.date, (dailyLoad.get(a.date) ?? 0) + activityLoad(a, profile.performanceSettings));
   }
-  const series = computeLoadSeries(dailyLoad, loadStart, today);
+  lastZeilenWarnung(activities.length, "Data Engine");
+  const series = computeLoadSeries(dailyLoad, loadStart, today, "voll");
   const latest = series[series.length - 1] ?? null;
   const acwr = computeAcwr(dailyLoad, today);
   const rampRate = computeRampRate(series);

@@ -48,6 +48,7 @@ import {
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { WATCH_SPORTS, type WatchPlan, type WatchSport } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
+import { LAST_ZEILEN } from "./trainingLoad";
 
 /**
  * Der Uhr-Plan aus einem Modell-Vorschlag — oder null.
@@ -142,7 +143,7 @@ export async function rollePlanWeiter(
 ): Promise<RollErgebnis> {
   const [profile, activities, healthDays, races, memory, workouts, garminRow] = await Promise.all([
     getAthleteProfile(userId),
-    getActivities(userId, 200),
+    getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),

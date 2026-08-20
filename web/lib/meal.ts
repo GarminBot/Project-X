@@ -24,6 +24,7 @@ import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsFo
   getLatestGarminSnapshot,
 } from "./repo";
 import { todayRangeZurich } from "./time";
+import { LAST_ZEILEN } from "./trainingLoad";
 
 export type MealAnalysis = {
   dish: string;
@@ -87,7 +88,7 @@ export async function analyzeMealPhoto(
     // 200/14 statt Default 20/7 — dieselbe Grösse wie bei den anderen
     // planungsnahen Coach-Aufrufern (siehe lib/sync.ts sendPostWorkoutFeedback),
     // damit die Trainings-Einordnung nicht nur die letzte Woche kennt.
-    getActivities(userId, 200),
+    getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),

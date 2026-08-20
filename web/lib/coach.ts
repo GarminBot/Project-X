@@ -39,7 +39,7 @@ import { tagesGateRegeln } from "./frameworkDoc";
 import { renderSkelett, skelettAbgleich } from "./skeleton";
 import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
-import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate } from "./trainingLoad";
+import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
 import {
   computeTrainability,
   gateFuerEinheit,
@@ -1560,9 +1560,9 @@ export function buildAthleteContext(params: {
   // Dieselbe Trainingslast-Engine wie /analytics (lib/trainingLoad.ts) —
   // der Coach muss CTL/ATL/TSB/ACWR kennen, nicht nur die rohe Aktivitäts-
   // liste, sonst kann er Fragen wie "wie sieht mein Trainingsload aus"
-  // nicht sinnvoll beantworten. Nutzt dieselben Aktivitäten wie oben (jetzt
-  // grosszügig genug geladen, siehe getActivities(..., 200) bei allen
-  // Aufrufern), damit CTL/ATL nicht durch ein zu kurzes Fenster verfälscht wird.
+  // nicht sinnvoll beantworten. Nutzt dieselben Aktivitäten wie oben; alle
+  // Aufrufer laden LAST_ZEILEN (lib/trainingLoad.ts), damit die Zeilengrenze
+  // den Anlauf nicht vor der Zeit abschneidet.
   // 28 Tage, nicht 8.
   //
   // Der Name der frueheren Konstante (`eightDaysAgo`) war ehrlich: die Reihe
@@ -1590,10 +1590,38 @@ export function buildAthleteContext(params: {
   // keine Anzeigefrage — und sie gehoert nicht als Nebenwirkung einer
   // Fensteraenderung geaendert.
   //
-  // 36 + 27 = 63, also derselbe Anlaufpunkt wie vorher (7 + 56). Es werden
-  // ausschliesslich mehr Ausgabezeilen behalten.
+  // ── ANLAUF: VOLLE HISTORIE, AN ALLEN VIER STELLEN GLEICH ────────────────
+  //
+  // Hier stand ein fester Anlauf von 63 Tagen, ausdruecklich damit sich
+  // "KEINE Zahl aendert". Das war beim Verbreitern des Ausgabefensters die
+  // richtige Vorsicht, hat den Unterschied zu /analytics (ab -120) aber
+  // festgeschrieben: derselbe Athlet sah zwei verschiedene Formwerte, je
+  // nachdem, wen er fragte.
+  //
+  // Gemessen an den echten Konten (20.08.), Coach gegen volle Historie:
+  //   erich   -20.8 -> -13.0     noe     -44.1 -> -37.6
+  //   fynn     -8.3 ->  -6.6     auktion   2.4 ->  21.5
+  //
+  // KEINE DER BEIDEN ABSOLUTSCHWELLEN wechselt (-30 im Aufbau, -5 im Taper).
+  // Das ist bewusst enger formuliert als "keine Gate-Entscheidung aendert
+  // sich" — die Gegenpruefung hat gezeigt, dass die Aenderung sehr wohl
+  // ANDERE Entscheidungspunkte beruehrt, und zwar ueber die STEIGUNG statt
+  // ueber den Absolutwert: der kalte Anlauf erzeugte eine kuenstliche
+  // Aufwaertsdrift von rund 0.19 TSB pro Tag (der CTL-Fehlbetrag zerfaellt
+  // mit 1/42), und die faellt jetzt weg. Bei auktion kippt dadurch die
+  // Form-Richtung von "stabil" auf "steigend".
+  //
+  // Das ist die RICHTIGE Richtung, kein Kollateralschaden: Abschnitt 5.1
+  // macht den Trend zur Leitgroesse, und die Drift taeuschte ausgerechnet
+  // dort "Erholung laeuft" vor, wo keine lief. Ebenso bei der Ramp Rate
+  // (gemessen 10.5 -> 9.3 bei noe): sie war durch dasselbe Artefakt
+  // aufgeblaeht. Das Verletzungsrisiko-Label bleibt bei allen vier Konten
+  // "Niedrig".
+  //
+  // Umgekehrt machte der kurze Anlauf die Taper-Steuerung falsch: auktion sah
+  // mit 2.4 im Zielkorridor 0…+15 aus (Referenzdokument §15.1), ueberschreitet
+  // ihn aber um 6.5.
   const LAST_FENSTER_TAGE = 27;
-  const LAST_ANLAUF_TAGE = 63 - LAST_FENSTER_TAGE;
   const lastReihenStart = shiftIsoDate(today, -LAST_FENSTER_TAGE);
   const dailyLoadByDate = new Map<string, number>();
   // Vorher wurde ueber ALLE Zeilen summiert. Laedt Garmin dieselbe Einheit
@@ -1617,7 +1645,11 @@ export function buildAthleteContext(params: {
     const load = activityLoad(einheit, schwellen);
     dailyLoadByDate.set(einheit.date, (dailyLoadByDate.get(einheit.date) ?? 0) + load);
   }
-  const loadSeries = computeLoadSeries(dailyLoadByDate, lastReihenStart, today, LAST_ANLAUF_TAGE);
+  // Die Warnung sitzt HIER, nicht bei den zehn Aufrufern: die Lastreihe
+  // entsteht an dieser Stelle, und eine Pruefung je Aufrufer waere zehnmal
+  // dieselbe Zeile, die man neun Mal vergessen kann.
+  lastZeilenWarnung(activities.length, "Athletenkontext");
+  const loadSeries = computeLoadSeries(dailyLoadByDate, lastReihenStart, today, "voll");
   const latestLoad = loadSeries[loadSeries.length - 1];
   const acwr = computeAcwr(dailyLoadByDate, today);
   const rampRate = computeRampRate(loadSeries);

@@ -36,6 +36,7 @@ import {
   getLatestGarminSnapshot,
 } from "./repo";
 import { currentTimeIn, todayRangeZurich } from "./time";
+import { LAST_ZEILEN } from "./trainingLoad";
 
 /**
  * Wie frisch ein Apple-Health-Eingang sein muss, damit eine externe
@@ -107,7 +108,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
-    getActivities(userId, 200),
+    getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),

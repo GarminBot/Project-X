@@ -45,6 +45,7 @@ import {
   type TdeeNichtBerechenbar,
 } from "./tdee";
 import { lastDaysZurich, todayIsoZurich, zurichDayKey } from "./time";
+import { LAST_ZEILEN } from "./trainingLoad";
 
 export type NutritionTotals = { calories: number; carbs: number; protein: number; fat: number; entries: number };
 export type DayTotals = { date: string; totals: NutritionTotals };
@@ -354,7 +355,7 @@ async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string
   const cfg = await ladeEngineSettings();
   const profile = await getAthleteProfile(userId);
   const [activities, healthDays, races, memory] = await Promise.all([
-    getActivities(userId, 200),
+    getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),

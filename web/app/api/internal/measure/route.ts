@@ -27,6 +27,7 @@ import {
   getLatestGarminSnapshot,
 } from "@/lib/repo";
 import { todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { LAST_ZEILEN } from "@/lib/trainingLoad";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -38,7 +39,7 @@ export async function GET(req: Request) {
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
-    getActivities(userId, 200),
+    getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
