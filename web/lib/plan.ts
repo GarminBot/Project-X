@@ -1083,7 +1083,13 @@ const letzteAnstoesse = new Map<string, number>();
 /** Naeher als das beieinander ergibt garantiert denselben Plan. */
 const ANSTOSS_MINDESTABSTAND_MS = 90_000;
 
-export function deferPlanRegeneration(userId: string, source: string, forcePush = false): void {
+export function deferPlanRegeneration(
+  userId: string,
+  source: string,
+  forcePush = false,
+  /** Direkt rechnen statt ueber die Batches API — fuer den Batch-Rueckfall. */
+  direktErzwingen = false,
+): void {
   const zuletzt = letzteAnstoesse.get(userId);
   if (zuletzt != null && Date.now() - zuletzt < ANSTOSS_MINDESTABSTAND_MS) {
     console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — vor ${Math.round((Date.now() - zuletzt) / 1000)}s bereits angestossen.`);
@@ -1157,7 +1163,7 @@ export function deferPlanRegeneration(userId: string, source: string, forcePush 
       // Reine Buchführung — darf den Dispatch nie verhindern.
     }
 
-    await dispatchInternal(userId, { source, forcePush });
+    await dispatchInternal(userId, { source, forcePush, direktErzwingen });
   });
 }
 
@@ -1201,7 +1207,7 @@ const WATCH_ANSTOSS_MINDESTABSTAND_MS = 20_000;
 
 function dispatchInternal(
   userId: string,
-  payload: { source?: string; forcePush?: boolean; mode?: "plan" | "watch" },
+  payload: { source?: string; forcePush?: boolean; mode?: "plan" | "watch"; direktErzwingen?: boolean },
   timeoutMs = 10_000,
 ): Promise<void> {
   const appUrl =
@@ -1526,10 +1532,25 @@ export async function holePlanBatchErgebnis(userId: string): Promise<
   if (abholung.status === "zu-langsam") {
     // Rueckfall auf den Direktweg, wie zugesagt. `direktErzwingen` verhindert,
     // dass daraus wieder ein Batch wird — sonst liefe das im Kreis.
-    console.warn(`Plan-Batch fuer User ${userId} zu langsam — rechne direkt.`);
-    return (await regeneratePlanFromFullContext(userId, "Batch-Rueckfall", true, undefined, true)).ok
-      ? { status: "angewendet" }
-      : { status: "fehler", error: "Direkter Rueckfall fehlgeschlagen." };
+    // ── EIGENE INVOCATION, NICHT HIER ────────────────────────────────────
+    //
+    // Der Rueckfall lief frueher INLINE — und zwar als erster Schritt jedes
+    // proaktiven Laufs, also mitten im activity-check-Schleifenkoerper, nach
+    // einem Sync von 17-24 Sekunden. Ohne budgetEndetUm fiel er auf die feste
+    // Frist von 38 Sekunden zurueck (lib/phasePlan.ts). Zusammen war das mehr,
+    // als die Invocation noch hatte: harter Vercel-Abbruch, und der umgeht
+    // jedes catch und finally.
+    //
+    // Besonders teuer, weil holePlanBatch den Zustand VOR dem Rueckfall
+    // freigibt: danach war beides weg — das bezahlte Batch-Ergebnis und der
+    // bezahlte Direktaufruf, ohne recordRegenerationOutcome und ohne Logzeile.
+    //
+    // Als eigene Invocation hat der Aufruf seine vollen 60 Sekunden fuer sich.
+    // Genau das Muster, das fuer denselben Aufruf an allen anderen Stellen
+    // laengst gilt (Session 20/31).
+    console.warn(`Plan-Batch fuer User ${userId} zu langsam — stosse Direktrechnung an.`);
+    deferPlanRegeneration(userId, "Batch-Rueckfall", true, true);
+    return { status: "laeuft" };
   }
 
   const ergebnis = abholung.ergebnis;

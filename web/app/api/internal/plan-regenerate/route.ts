@@ -62,7 +62,14 @@ async function planNeuErstellen(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const body = (await req.json()) as { userId?: string; source?: string; forcePush?: boolean; mode?: "plan" | "watch" };
+  const body = (await req.json()) as {
+    userId?: string;
+    source?: string;
+    forcePush?: boolean;
+    mode?: "plan" | "watch";
+    /** Direkt rechnen statt ueber die Batches API — sonst liefe der Rueckfall im Kreis. */
+    direktErzwingen?: boolean;
+  };
   if (!body.userId) {
     return new Response("userId erforderlich", { status: 400 });
   }
@@ -95,7 +102,13 @@ async function planNeuErstellen(req: Request) {
     return new Response("source erforderlich", { status: 400 });
   }
 
-  const result = await regeneratePlanFromFullContext(body.userId, body.source, body.forcePush ?? false, budgetEndetUm);
+  const result = await regeneratePlanFromFullContext(
+    body.userId,
+    body.source,
+    body.forcePush ?? false,
+    budgetEndetUm,
+    body.direktErzwingen ?? false,
+  );
   // Hier statt im dispatchenden after() (lib/plan.ts deferPlanRegeneration) —
   // erst HIER steht das tatsächliche Ergebnis fest, der Dispatch-Aufruf
   // kehrt ja typischerweise schon nach dem 10s-Verbindungs-Timeout zurück,

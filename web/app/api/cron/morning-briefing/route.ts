@@ -59,7 +59,7 @@ export async function GET(req: Request) {
     }
     await budget.miss(async () => {
       try {
-        const r = await runDueProactiveWork(profile.userId);
+        const r = await runDueProactiveWork(profile.userId, budget.endetUm());
         if (r.briefing === "gesendet") sent++;
         if (r.briefing === "wartet") waiting++;
         if (r.briefing === "verpasst") missed++;

@@ -46,7 +46,7 @@ export async function GET(req: Request) {
     checked++;
     await budget.miss(async () => {
       try {
-        const r = await runDueProactiveWork(userId);
+        const r = await runDueProactiveWork(userId, budget.endetUm());
         if (r.ernaehrung === "gesendet") sent++;
       } catch (err) {
         errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);

@@ -62,6 +62,18 @@ export type Zeitbudget = {
   verbrauchtMs: () => number;
   /** Aktuell angesetzte Reserve — nur fuer die Diagnose-Ausgabe. */
   reserveMs: () => number;
+  /**
+   * Wann Vercel diese Invocation hart abschneidet (ms seit Epoche).
+   *
+   * Fuer alles, was WAEHREND eines Durchgangs eine eigene Frist braucht — vor
+   * allem Modellaufrufe. Ohne diese Uhr gibt fristMs jedem Aufruf seine volle
+   * Basisfrist, und die kann laenger sein als das, was von der Invocation noch
+   * uebrig ist.
+   *
+   * Bewusst hier und nicht als zweite Zeitrechnung in jeder Route: sonst
+   * koennen die beiden auseinanderlaufen.
+   */
+  endetUm: () => number;
 };
 
 /**
@@ -113,6 +125,7 @@ export function starteZeitbudget(gesamtMs: number, startBedarfMs: number, hartes
     reichtNoch: () =>
       Date.now() - start + reserve() <= (hartesLimitMs ? hartesLimitMs - ANTWORT_RESERVE_MS : gesamtMs),
     reserveMs: () => Math.round(reserve()),
+    endetUm: () => start + (hartesLimitMs ?? gesamtMs),
     verbrauchtMs: () => Date.now() - start,
     miss: async <T>(arbeit: () => Promise<T>): Promise<T> => {
       const t0 = Date.now();

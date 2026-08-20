@@ -117,7 +117,7 @@ export async function GET(req: Request) {
       // während der Athlet noch schlief und Garmin erst einen Teil der Nacht
       // geschrieben hatte ("nur 3 Stunden Schlaf" — endgültig waren es 4.6).
       try {
-        const r = await runDueProactiveWork(userId);
+        const r = await runDueProactiveWork(userId, budget.endetUm());
         if (r.alarm === "gesendet") alerted++;
       } catch (err) {
         errors.push(`${userId}: Proaktiv-Lauf: ${err instanceof Error ? err.message : String(err)}`);

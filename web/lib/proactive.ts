@@ -155,11 +155,24 @@ async function hatHeuteSchlafAlarm(userId: string, todayIso: string): Promise<bo
  * Prüft für EINEN Athleten, ob etwas fällig ist, und schickt es.
  * Wirft nie — ein Fehler hier darf keinen Seitenaufruf kaputt machen.
  */
-export async function runDueProactiveWork(userId: string): Promise<ProactiveOutcome> {
+/**
+ * @param budgetEndetUm Ende des Zeitbudgets der AUFRUFENDEN Invocation
+ *   (ms seit Epoche). Ohne diese Angabe kennt fristMs die Uhr der Invocation
+ *   nicht und gibt jedem Modellaufruf seine volle Basisfrist — im
+ *   schlimmsten Fall 38 Sekunden fuer den Plan-Rueckfall, mitten in einem
+ *   Cron-Lauf, der nach einem Sync von 17-24 Sekunden ohnehin schon die
+ *   Haelfte seiner 60 Sekunden verbraucht hat. Ergebnis waere der harte
+ *   Vercel-Abbruch, der jedes catch und finally umgeht.
+ *
+ *   Die drei Cron-Routen kennen ihr startedAt und maxDuration bereits; sie
+ *   geben es jetzt weiter. Wird es weggelassen (Webhook, App-Beruehrung),
+ *   gilt das bisherige Verhalten.
+ */
+export async function runDueProactiveWork(userId: string, budgetEndetUm?: number): Promise<ProactiveOutcome> {
   // Eigene Spur mit eigenem Budget: dieser Lauf kann ueber after() in
   // derselben Invocation wie eine Chat-Nachricht starten und wuerde sonst
   // deren Budget aufbrauchen, obwohl er gar nicht zu ihr gehoert.
-  return mitSpur({ quelle: "hintergrund", userId }, async () => {
+  return mitSpur({ quelle: "hintergrund", userId, ...(budgetEndetUm ? { budgetMs: budgetEndetUm - Date.now() } : {}) }, async () => {
     try {
       return await proaktiveArbeit(userId);
     } finally {

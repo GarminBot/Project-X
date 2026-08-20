@@ -17,6 +17,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
+  const startedAt = Date.now();
   const expected = process.env.CRON_SECRET;
   if (!expected || req.headers.get("authorization") !== `Bearer ${expected}`) {
     return new Response("Unauthorized", { status: 401 });
@@ -28,6 +29,9 @@ export async function POST(req: Request) {
   // nachvollziehbar, ob eine Nachricht rausging, warum nicht, oder ob die
   // Reservierung gegriffen hat — genau die Frage, die bei den doppelten
   // Nachrichten wochenlang unbeantwortbar war.
-  const outcome = await runDueProactiveWork(body.userId);
+  // Die Uhr dieser Invocation mitgeben: ohne sie bekaeme ein Modellaufruf
+  // darin seine volle Basisfrist, unabhaengig davon, wieviel von den 60
+  // Sekunden noch uebrig ist.
+  const outcome = await runDueProactiveWork(body.userId, startedAt + maxDuration * 1000);
   return Response.json({ ok: true, ...outcome });
 }
