@@ -24,10 +24,10 @@
 // waere es ein stiller Ausfall in einem Hintergrund-Job.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { anbieterVon, anbieterListeFuer, modellLabel } from "./modelle";
-import { OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
+import { anbieterVon, anbieterListeFuer, maxTokensFuer, modellLabel } from "./modelle";
+import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
-import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
+import { budgetPruefen, fristMs, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
 import type { SystemBlock } from "./aufruf";
 
 /** Ein Teil der Nutzernachricht. */
@@ -140,9 +140,20 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
   if (anbieterVon(a.model) !== "anthropic") return ueberOpenRouter(a);
   const t0 = Date.now();
   const client = new Anthropic();
+  // Eigene Frist, wenn der Aufrufer keine mitgibt. Ohne sie lief dieser
+  // Zweig bis zu Vercels Beil — und ein harter Abbruch umgeht jedes catch
+  // und finally, es bliebe also weder Antwort noch Spur.
+  const eigener = new AbortController();
+  const timer = a.signal ? null : setTimeout(() => eigener.abort(), fristMs(ANTHROPIC_FRIST_MS));
+  const signal = a.signal ?? eigener.signal;
   const params: Anthropic.MessageCreateParamsNonStreaming = {
     model: a.model,
-    max_tokens: a.maxTokens,
+    // GEKLAMMERT wie in aufruf.ts und chatAufruf.ts: ein max_tokens ueber
+    // der Modellgrenze ist ein 400, kein stilles Kappen. Heute liegt jeder
+    // strukturierte Aufrufer (2000-16000) unter jeder Grenze; ein kuenftiges
+    // Modell mit kleiner Ausgabegrenze wuerde hier sonst jede Anfrage
+    // abweisen.
+    max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: Boolean(a.stream) }),
     ...(a.thinking ? { thinking: a.thinking } : {}),
     system: a.system as Anthropic.MessageCreateParams["system"],
     messages: [{ role: "user", content: nachAnthropic(a.inhalt) }],
@@ -152,17 +163,25 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
   let antwort: Anthropic.Message;
   try {
     if (a.stream) {
-      const stream = client.messages.stream(params, a.signal ? { signal: a.signal } : undefined);
+      const stream = client.messages.stream(params, { signal });
       if (a.onText) stream.on("text", (stueck) => a.onText!(stueck));
       antwort = await stream.finalMessage();
     } else {
-      antwort = await client.messages.create(params, a.signal ? { signal: a.signal } : undefined);
+      antwort = await client.messages.create(params, { signal });
     }
   } catch (err) {
     // Ohne diese Zeile verschwindet ein gescheiterter Aufruf spurlos aus dem
     // Log, obwohl er gegen das Budget gezaehlt hat.
     spurFehler(a.label, a.model, err);
+    if (eigener.signal.aborted) {
+      // Am ZUSTAND erkannt, nicht am Klassennamen: das SDK wirft
+      // APIUserAbortError, dessen `name` aber schlicht "Error" ist.
+      throw new Error(`${modellLabel(a.model)}: Aufruf nach ${Date.now() - t0} ms abgebrochen (eigene Frist).`);
+    }
     throw err;
+  } finally {
+    // Sonst haelt der Timer die Function offen, nachdem die Arbeit fertig ist.
+    if (timer) clearTimeout(timer);
   }
 
   const text = (antwort.content ?? [])
@@ -251,7 +270,17 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
   // hat Vorrang — sonst kaeme der Abbruch aus der falschen Ecke und die
   // Fehlermeldung waere irrefuehrend.
   const eigener = new AbortController();
-  const timer = setTimeout(() => eigener.abort(), OPENROUTER_FRIST_MS);
+  // fristMs statt der rohen Konstante — wie in aufruf.ts und chatAufruf.ts.
+  //
+  // Dieser Weg ist aus dem CHAT erreichbar (manage_nutrition_targets ->
+  // nutritionStore -> strukturierterAufruf), laeuft also innerhalb der Spur
+  // mit budgetEndetUm. Mit der rohen Konstante konnte ein Aufruf mit 15 s
+  // Restzeit starten und trotzdem 35 s laufen wollen; Vercel beendet die
+  // Function dann hart, und ein harter Abbruch umgeht jedes catch und
+  // finally — keine Antwort, keine Fehlermeldung, keine Spur. Genau die
+  // Fehlerklasse, gegen die budgetEndetUm gebaut wurde. Verschaerfend:
+  // mitSparModell macht bei durchgefallener Pruefung einen ZWEITEN Aufruf.
+  const timer = setTimeout(() => eigener.abort(), fristMs(OPENROUTER_FRIST_MS));
   try {
     const res = await fetch(OPENROUTER_URL, {
       method: "POST",
@@ -259,7 +288,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
       signal: a.signal ?? eigener.signal,
       body: JSON.stringify({
         model: a.model,
-        max_tokens: a.maxTokens,
+        max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: Boolean(a.stream) }),
         // IMMER aus: Denk-Tokens zaehlen gegen max_tokens und koennten die
         // JSON-Antwort abschneiden — dann wirft JSON.parse, und der Aufrufer
         // sieht einen Parse-Fehler statt der eigentlichen Ursache.
@@ -277,6 +306,15 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
           allow_fallbacks: true,
           data_collection: "deny",
         },
+        // OHNE DAS bleibt usage.cost leer, leseVerbrauch setzt
+        // gemeldeteKosten nicht, und kosten() faellt auf die eigene
+        // Preistabelle zurueck. Die Zahlen auf /admin und die Grundlage des
+        // Budget-Waechters waeren fuer JEDEN strukturierten Aufruf (Plan,
+        // Essensfoto, Ernaehrungsziele, Uhr-Schrittfolge, PDF) eine
+        // Schaetzung statt des abgerechneten Betrags — bei
+        // allow_fallbacks:true auf einen Anbieter mit anderem Preis auch der
+        // Hoehe nach falsch. aufruf.ts setzt es seit jeher.
+        usage: { include: true },
         ...(a.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
         ...(a.schema
           ? { response_format: { type: "json_schema", json_schema: { name: "antwort", strict: true, schema: a.schema } } }
@@ -292,6 +330,13 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
     let text: string;
     let usage: unknown;
     let finish: string | null;
+    // Der TATSAECHLICH servierende Anbieter, sofern die Antwort ihn nennt.
+    // Geraten wurde bisher der erste Listeneintrag — obwohl
+    // allow_fallbacks:true genau dazu fuehrt, dass es ein anderer sein kann.
+    // Wer nach einem Vorfall fragt, welcher Anbieter das serviert hat,
+    // bekam damit eine Fiktion in api_usage.provider, also genau in der
+    // Spalte, die es beantworten soll.
+    let gemeldeterAnbieter: string | null = null;
     if (a.stream) {
       ({ text, usage, finish } = await leseStrom(res, a.onText));
     } else {
@@ -301,12 +346,13 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
       text = String((w?.message as { content?: string } | undefined)?.content ?? "");
       usage = j.usage;
       finish = w?.finish_reason ? String(w.finish_reason) : null;
+      if (typeof j.provider === "string") gemeldeterAnbieter = j.provider;
     }
 
     // OpenRouter meldet Abschneiden als "length", Anthropic als "max_tokens" —
     // die Aufrufer pruefen auf Anthropics Vokabular.
     const stopReason = uebersetzeStop(finish);
-    const anbieter = anbieterListeFuer(a.model)[0] ?? "openrouter";
+    const anbieter = gemeldeterAnbieter ?? anbieterListeFuer(a.model)[0] ?? "openrouter";
 
     if (a.userId) {
       await protokolliereNutzung({ userId: a.userId, model: a.model, label: a.label, usage, provider: anbieter, durationMs: Date.now() - t0 });

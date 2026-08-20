@@ -23,16 +23,32 @@ import { randomUUID } from "node:crypto";
 /**
  * Harte Obergrenze pro eingehender Nutzernachricht.
  *
- * Zwei, weil das der normale Vollausbau ist: eine Werkzeug-Runde plus der
- * Abschluss-Aufruf, der daraus die Antwort formuliert. Ein Tool-Round-Trip
- * zaehlt ausdruecklich als eigener Aufruf.
+ * Frueher stand hier fest 2 — "der normale Vollausbau: eine Werkzeug-Runde
+ * plus der Abschluss-Aufruf" — mit dem ausdruecklichen Zusatz, die Zahl sei
+ * eine MESSLATTE und duerfe nicht STILL angehoben werden.
  *
- * BEWUSST NICHT hoeher gesetzt, obwohl heute Faelle darueber liegen
- * (Nachfassen bei zugesagter Planaenderung, PDF-Auswertung im selben Zug).
- * Die Zahl ist die Messlatte — wo wir sie reissen, soll es im Log stehen und
- * besprochen werden, statt still angehoben zu werden.
+ * Sie wird hier nicht still angehoben, sondern nach einer Messung. Was die
+ * Chat-Schleife tatsaechlich anlegen kann:
+ *
+ *   COACH_TOOL_RUNDEN (Vorgabe 3)   Werkzeug-Runden
+ * + 1                               Extrarunde im Kennenlernen
+ * + 1                               Nachfassen bei zugesagter Planaenderung
+ * + 1                               Abschluss ODER Rueckfall
+ * = 6
+ *
+ * Zwei Folgen hatte die alte Zahl. In der ENTWICKLUNG wirft budgetPruefen
+ * beim dritten Aufruf — jedes Gespraech mit zwei Werkzeug-Runden (erst
+ * manage_memory 'list', dann loeschen; erst nachsehen, dann den Plan
+ * aendern) starb dort mit "Da ist bei mir gerade etwas schiefgelaufen".
+ * Genau die Ketten, die ermoeglicht wurden, waren lokal nicht testbar. In
+ * PRODUKTION lief es zwar (notwendig=true), aber `ueberzogen` war im
+ * Normalbetrieb dauerhaft ungleich null — die Messlatte mass sich selbst
+ * kaputt.
+ *
+ * Abgeleitet aus derselben Umgebungsvariable wie die Schleife, damit beide
+ * nicht auseinanderlaufen koennen.
  */
-export const CALL_BUDGET = 2;
+export const CALL_BUDGET = Number(process.env.COACH_TOOL_RUNDEN || "3") + 3;
 
 /** Budget fuer einen Hintergrund-Lauf (Morgengruss, Alarm, Post-Workout, Plan). */
 export const CALL_BUDGET_HINTERGRUND = 8;
@@ -278,6 +294,16 @@ export function fristMs(basis: number): number {
   // `verbraucht` ist zu diesem Zeitpunkt bereits fuer DIESEN Aufruf erhoeht,
   // deshalb das +1: beim letzten erlaubten Aufruf ergibt das 1, also den
   // gesamten Rest.
-  const offeneAufrufe = Math.max(1, s.budget - s.verbraucht + 1);
+  //
+  // GEDECKELT AUF ZWEI, und das ist die Stelle, an der das erhoehte
+  // CALL_BUDGET sonst Schaden anrichtet: ohne Deckel bekaeme der erste
+  // Aufruf nur noch rest/6. Nachgemessen bei MESSENGER_BUDGET_MS sind das
+  // 17'000 ms — unter den weiter oben dokumentierten 17.3-24.9 s echter
+  // Antwortdauer, der erste Aufruf fiele also regelmaessig in den Abbruch.
+  //
+  // Zwei ist die realistische Zahl gleichzeitig offener Aufrufe: dieser und
+  // der Abschluss. Fuer das alte Budget von 2 aendert der Deckel nichts
+  // (2-1+1 = 2, 2-2+1 = 1) — er begrenzt nur die Obergrenze.
+  const offeneAufrufe = Math.min(2, Math.max(1, s.budget - s.verbraucht + 1));
   return Math.min(basis, Math.max(FRIST_MINIMUM_MS, Math.floor(rest / offeneAufrufe)));
 }

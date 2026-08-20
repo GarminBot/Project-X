@@ -32,16 +32,21 @@ test("eine Kennung pro Nachricht, und sie reicht bis nach unten", async (t) => {
   });
 });
 
-test("Call-Budget: zwei pro eingehender Nachricht", async (t) => {
+test("Call-Budget pro eingehender Nachricht", async (t) => {
   await mitSpur({ quelle: "web" }, async () => {
     assert.equal(aktuelleSpur().budget, CALL_BUDGET);
 
-    await t.test("die ersten beiden laufen", () => {
-      assert.equal(budgetPruefen("chat", true), true);
-      assert.equal(budgetPruefen("chat", true), true);
+    await t.test("alle Aufrufe im Budget laufen", () => {
+      // RELATIV zu CALL_BUDGET, nicht gegen die Literalzahl: die stand hier
+      // fest auf 2 und brach, als das Budget auf die tatsaechlich moegliche
+      // Zahl von Aufrufen angehoben wurde.
+      for (let i = 0; i < CALL_BUDGET; i++) {
+        assert.equal(budgetPruefen("chat", true), true, `Aufruf ${i + 1} wurde abgewiesen`);
+      }
+      assert.equal(aktuelleSpur().ueberzogen, 0);
     });
 
-    await t.test("der dritte NOTWENDIGE läuft trotzdem — der Athlet geht nie leer aus", () => {
+    await t.test("der erste UEBER dem Budget läuft trotzdem — der Athlet geht nie leer aus", () => {
       assert.equal(budgetPruefen("chat", true), true);
       assert.equal(aktuelleSpur().ueberzogen, 1);
     });
@@ -81,8 +86,9 @@ test("in der Entwicklung fliegt eine Ausnahme statt einer Warnung", async () => 
   process.env.NODE_ENV = "development";
   try {
     await mitSpur({ quelle: "web" }, async () => {
-      budgetPruefen("chat", true);
-      budgetPruefen("chat", true);
+      // Das Budget zuerst ausschoepfen — wieviele Aufrufe das sind, sagt
+      // CALL_BUDGET, nicht eine Zahl im Test.
+      for (let i = 0; i < CALL_BUDGET; i++) budgetPruefen("chat", true);
       assert.throws(() => budgetPruefen("chat", true), BudgetUeberschritten);
     });
   } finally {
@@ -106,6 +112,6 @@ test("die Logzeile trägt Metadaten — und KEINE Nachrichteninhalte", async () 
   }
   const z = zeilen.join("\n");
   assert.match(z, /\[llm \w{8}\/messenger #1\] label=chat model=deepseek\/x provider=openrouter dauer=1401ms/);
-  assert.match(z, /fertig: 1 Aufruf\(e\), Budget 2/);
+  assert.match(z, new RegExp(`fertig: 1 Aufruf\\(e\\), Budget ${CALL_BUDGET}`));
   assert.doesNotMatch(z, /Nachricht|content|text=/);
 });
