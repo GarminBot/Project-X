@@ -24,3 +24,6 @@ MCP/
 web/tmp_pruef/
 web/.skeptik/
 web/scratch/
+
+# Wegwerf-Diagnoseskripte gegen Produktion (siehe CLAUDE.md: nach Gebrauch loeschen)
+web/_*.mjs
