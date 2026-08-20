@@ -75,6 +75,25 @@ export const OPENROUTER_URL = `${OPENROUTER_BASIS}/chat/completions`;
  */
 export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "35000");
 
+/**
+ * Frist fuer einen gestreamten Anthropic-Chat-Aufruf.
+ *
+ * Der Anthropic-Pfad war der EINZIGE ohne eigene Frist: dort griff nur der
+ * SDK-Standard bzw. Vercels Beil bei maxDuration. Auf /api/coach sind das
+ * 300 s — der Athlet sah bis dahin "Coach denkt nach…" und konnte nicht
+ * abbrechen.
+ *
+ * DEUTLICH HOEHER ALS OPENROUTER_FRIST_MS (35 s), und das mit Absicht:
+ * dieser Pfad faehrt Reasoning, und dafuer sind in Produktion 32-55 s
+ * gemessen (siehe app/api/coach/route.ts). Eine Frist in der
+ * OpenRouter-Groessenordnung wuerde hier Aufrufe abschneiden, die
+ * durchlaufen — derselbe Fehler, den fristMs bereits einmal korrigiert hat.
+ *
+ * fristMs() kuerzt den Wert zusaetzlich auf den Anteil am Restbudget, der
+ * Deckel ist also eine Obergrenze und keine Zusage.
+ */
+export const ANTHROPIC_FRIST_MS = Number(process.env.ANTHROPIC_FRIST_MS || "120000");
+
 // ttl ist optional: OHNE Angabe gilt Anthropics Standard von 5 Minuten, MIT
 // "1h" die lange Frist. Beide Varianten kommen im Projekt vor und meinen
 // Verschiedenes — der geteilte System-Block laeuft auf 1h (alle Athleten lesen

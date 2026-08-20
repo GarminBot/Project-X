@@ -177,11 +177,37 @@ export default function CoachChat({
     // Foto-Anhang unnoetig nah an Vercels 4.5-MB-Grenze fuehrte.
     const payloadMessages = [{ role: userMsg.role, content: userMsg.content, attachments: outgoing }];
 
+    // Zwei Dinge, die vorher fehlten und zusammen den schlechtesten Ausgang
+    // im Hauptkanal ergaben:
+    //
+    //   - KEIN signal am fetch. maxDuration steht auf 300 — der Athlet sah
+    //     bis dahin "Coach denkt nach…" und konnte nichts tun.
+    //   - Wird die Function bei 300 s hart abgeschnitten, endet der bereits
+    //     offene Body einfach. reader.read() liefert dann `done`, der catch
+    //     greift NICHT: die Antwort-Blase bleibt LEER, busy wird false, und
+    //     es erscheint keinerlei Hinweis. Der getippte Text war zu diesem
+    //     Zeitpunkt laengst durch setInput("") verworfen.
+    //
+    // Die Frist liegt knapp UNTER maxDuration: so gewinnt in aller Regel die
+    // serverseitige Frist (lib/llm/chatAufruf.ts) und der Athlet bekommt eine
+    // echte Meldung statt eines Abbruchs. Dieser hier ist die letzte Sicherung
+    // fuer den Fall, dass der Stream gar nicht mehr endet.
+    const abbruch = new AbortController();
+    const timer = setTimeout(() => abbruch.abort(), 290_000);
+    // Der getippte Text wird zurueckgegeben, wenn nichts ankam — sonst muss
+    // der Athlet ihn neu tippen, ohne zu wissen, ob etwas passiert ist.
+    const zurueckgeben = (hinweis: string) => {
+      setMessages([...history, { role: "assistant", content: hinweis }]);
+      if (content) setInput(content);
+      setPendingAttachments(outgoing);
+    };
+
     try {
       const res = await fetch("/api/coach", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: payloadMessages }),
+        signal: abbruch.signal,
       });
       if (!res.ok) throw new Error(await res.text());
       if (!res.body) throw new Error("Keine Antwort erhalten");
@@ -197,16 +223,17 @@ export default function CoachChat({
         setMessages([...history, { role: "assistant", content: current }]);
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });
       }
+      if (!acc.trim()) {
+        zurueckgeben("Da kam keine Antwort zurück — deine Nachricht steht wieder im Feld, schick sie einfach nochmal.");
+      }
     } catch (err) {
-      setMessages([
-        ...history,
-        {
-          role: "assistant",
-          content:
-            "Da ist etwas schiefgelaufen: " + (err instanceof Error ? err.message : "unbekannter Fehler"),
-        },
-      ]);
+      zurueckgeben(
+        abbruch.signal.aborted
+          ? "Das hat zu lange gedauert — deine Nachricht steht wieder im Feld, versuch es nochmal."
+          : "Da ist etwas schiefgelaufen: " + (err instanceof Error ? err.message : "unbekannter Fehler"),
+      );
     } finally {
+      clearTimeout(timer);
       setBusy(false);
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     }

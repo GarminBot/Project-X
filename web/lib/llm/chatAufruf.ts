@@ -25,7 +25,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
-import { OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop, type SystemBlock } from "./aufruf";
+import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop, type SystemBlock } from "./aufruf";
 import { anbieterListeFuer, maxTokensFuer } from "./modelle";
 import { protokolliereNutzung } from "../usage";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, AnbieterNichtErreichbar, type RueckfallGrund } from "./rueckfall";
@@ -249,29 +249,56 @@ function antwortNachAnthropic(j: Record<string, unknown>): { content: Anthropic.
 async function ueberAnthropic(a: ChatAnfrage, model: string, rueckfall: boolean): Promise<ChatAntwort> {
   const t0 = Date.now();
   const client = new Anthropic();
-  // Unveraendert `.stream()` wie bisher: bei grossem max_tokens der von
-  // Anthropic empfohlene Weg, und damit bleibt dieser Pfad byte-identisch.
-  const stream = client.messages.stream({
-    model,
-    // Gestreamt: hier gilt nur die Modell-Obergrenze, nicht die 21'333er-Decke.
-    max_tokens: maxTokensFuer(model, a.maxTokens, { streaming: true }),
-    ...(a.thinking ? { thinking: a.thinking } : {}),
-    system: a.system as Anthropic.MessageCreateParams["system"],
-    ...(a.tools ? { tools: a.tools } : {}),
-    ...(a.toolChoice ? { tool_choice: a.toolChoice } : {}),
-    messages: a.messages,
-  });
-  if (a.onText) stream.on("text", (delta) => a.onText!(delta));
-  const final = await stream.finalMessage();
-  return {
-    content: final.content,
-    stop_reason: final.stop_reason,
-    usage: final.usage,
-    model,
-    provider: "anthropic",
-    dauerMs: Date.now() - t0,
-    rueckfall,
-  };
+  // Eigene Frist statt Vercels Beil. Ohne sie lief dieser Pfad bis
+  // maxDuration (auf /api/coach 300 s) — und wird die Function dort hart
+  // abgeschnitten, endet der bereits offene Antwort-Stream einfach, ohne
+  // dass ein catch greift. Der Athlet sieht dann eine LEERE Blase.
+  const abbruch = new AbortController();
+  const timer = setTimeout(() => abbruch.abort(), fristMs(ANTHROPIC_FRIST_MS));
+  try {
+    // Unveraendert `.stream()` wie bisher: bei grossem max_tokens der von
+    // Anthropic empfohlene Weg.
+    //
+    // Das signal geht als ZWEITES Argument mit — client.messages.stream(body,
+    // options) nimmt RequestOptions, und die tragen ein AbortSignal (im
+    // .d.ts des SDK nachgelesen, nicht angenommen). Ohne diese Zeile waere
+    // der AbortController oben reine Zierde.
+    const stream = client.messages.stream(
+      {
+        model,
+        // Gestreamt: hier gilt nur die Modell-Obergrenze, nicht die 21'333er-Decke.
+        max_tokens: maxTokensFuer(model, a.maxTokens, { streaming: true }),
+        ...(a.thinking ? { thinking: a.thinking } : {}),
+        system: a.system as Anthropic.MessageCreateParams["system"],
+        ...(a.tools ? { tools: a.tools } : {}),
+        ...(a.toolChoice ? { tool_choice: a.toolChoice } : {}),
+        messages: a.messages,
+      },
+      { signal: abbruch.signal },
+    );
+    if (a.onText) stream.on("text", (delta) => a.onText!(delta));
+    const final = await stream.finalMessage();
+    return {
+      content: final.content,
+      stop_reason: final.stop_reason,
+      usage: final.usage,
+      model,
+      provider: "anthropic",
+      dauerMs: Date.now() - t0,
+      rueckfall,
+    };
+  } catch (err) {
+    // Am ZUSTAND pruefen, nicht am Klassennamen: das SDK wirft bei einem
+    // Abbruch APIUserAbortError, dessen `name` aber schlicht "Error" ist
+    // (in Session 31 gemessen). Ein Namensvergleich haette hier nie
+    // getroffen.
+    if (abbruch.signal.aborted) {
+      throw new Error(`Anthropic-Aufruf nach ${Date.now() - t0} ms abgebrochen (eigene Frist).`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
