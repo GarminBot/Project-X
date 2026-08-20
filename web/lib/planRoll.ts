@@ -98,10 +98,19 @@ const ROLL_SCHEMA = {
           detail: { type: "string" },
           durationMin: { type: "integer", description: "Minuten inkl. Ein- und Auslaufen, Ruhetag 0" },
           watchEligible: { type: "boolean" },
-          watchSport: { type: "string", enum: [...WATCH_SPORTS] },
+          // NULLABLE UND IN required, nicht optional: `strict: true`
+          // (lib/llm/aufruf.ts) folgt OpenAIs Regel, nach der unter
+          // additionalProperties:false JEDE Eigenschaft in required stehen
+          // muss. together und cloudflare nehmen die optionale Fassung
+          // nachweislich an (vier Aufrufe in Produktion), fireworks und phala
+          // wurden nie beobachtet — und genau dorthin leitet allow_fallbacks,
+          // sobald die ersten beiden ausfallen. Ein 400 dort liesse den
+          // Rolltag ausfallen und in den teuren Haiku-Rueckfall laufen.
+          // watchPlanAus() verwirft null ohnehin geraeuschlos.
+          watchSport: { type: ["string", "null"], enum: [...WATCH_SPORTS, null] },
           sessionTyp: { type: "string", enum: [...SESSION_TYPEN] },
         },
-        required: ["date", "title", "detail", "durationMin", "watchEligible", "sessionTyp"],
+        required: ["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "sessionTyp"],
         additionalProperties: false,
       },
     },
@@ -205,7 +214,17 @@ export async function rollePlanWeiter(
       herkunft: routing.grund,
       // Derselbe Block wie beim vollstaendigen Neuaufbau — byte-identisch,
       // sonst trifft der Cache nicht.
-      system: [{ type: "text", text: planSystemRahmen(), cache_control: { type: "ephemeral", ttl: "1h" } }],
+      // KEIN cache_control, mit derselben Rechnung wie in lib/phasePlan.ts.
+      //
+      // plan-roll wird auf DeepSeek Pro geroutet, und der OpenRouter-Pfad
+      // wirft die Bloecke samt cache_control weg (lib/llm/aufruf.ts, alsText).
+      // Der Anthropic-Block greift also nur im Rueckfall — und dort kann der
+      // Eintrag nie zurueckkommen, weil der naechste Aufruf wieder an Pro
+      // geht. In Produktion gemessen (20.08. 03:53, Haiku-Rueckfall):
+      // cache_write 55'771, cache_read 0, davon 0.1115 $ allein fuers
+      // Schreiben — 82 % der Aufrufkosten ohne jeden Gegenwert. Mit ttl 1h
+      // ist der Aufschlag 2.0-fach; Break-even waeren drei Lesevorgaenge.
+      system: [{ type: "text", text: planSystemRahmen() }],
       frage,
       maxTokens: 4000,
       thinking: routing.thinking,
@@ -275,7 +294,11 @@ export async function rollePlanWeiter(
   // Runde kostet einen vollen Aufruf. Bleibt der Befund bestehen, wird der
   // zweite Vorschlag trotzdem genommen und der Befund mitgemeldet — er steht
   // dann auf /plan, wo er hingehoert.
-  let befundText = "";
+  // Getrennt gefuehrt, damit "nachgebessert" nur dann im Protokoll steht,
+  // wenn wirklich Tage geschrieben wurden — siehe unten.
+  let befund = "";
+  let geschrieben = 0;
+  let gescheitert = false;
   try {
     const alle = await getPlannedWorkouts(userId);
     const fenster = alle.filter((w) => w.date >= today);
@@ -291,7 +314,21 @@ export async function rollePlanWeiter(
         watchSport: w.watchPlan?.sport ?? null,
       })),
       realitaet,
-      { skelett: profile.trainingSkeleton ?? null, vorwoche },
+      {
+        skelett: profile.trainingSkeleton ?? null,
+        vorwoche,
+        // DERSELBE wechselGrund wie auf /plan (app/plan/page.tsx). Ohne ihn
+        // schlaegt die Kontinuitaets-Pruefung in genau den Wochen an, in
+        // denen ein Volumensprung BEABSICHTIGT ist: Taper-Mitte -40-50 %,
+        // Taper-Ende -50-60 % (lib/framework.ts) reissen die 0.6-Grenze,
+        // ein Trainingslager mit +30-50 % die 1.4-Grenze. Der Zweitaufruf
+        // wuerde dann verlangen, hoechstens 10 % ueber der Vorwoche zu
+        // bleiben UND die harte Einheit unterzubringen — im Taper das
+        // Gegenteil der Absicht, und jeden Tag ein bezahlter Aufruf.
+        wechselGrund: /deload|taper|test|lager|regeneration/i.test(ext.currentPhase?.label ?? "")
+          ? (ext.currentPhase?.label ?? null)
+          : null,
+      },
     );
     // Nur was die WOCHE betrifft — ein Tempo-Hinweis zu einem einzelnen Tag
     // rechtfertigt keinen zweiten Aufruf.
@@ -299,17 +336,27 @@ export async function rollePlanWeiter(
       (b) => b.stufe === "fehler" || ((b.art === "kontinuitaet" || b.art === "volumen") && b.stufe === "warnung"),
     );
     if (kritisch.length > 0) {
-      befundText = kritisch.map((b) => `- ${b.text}`).join("\n");
-      console.warn(`plan-roll: Woche driftet, ein zweiter Versuch. ${befundText.replace(/\n/g, " ")}`);
+      befund = kritisch.map((b) => `- ${b.text}`).join("\n");
+      console.warn(`plan-roll: Woche driftet, ein zweiter Versuch. ${befund.replace(/\n/g, " ")}`);
       const zweite = await frageModell({
         userId,
         label: "plan-roll",
         model: routing.model,
         herkunft: routing.grund,
-        system: [{ type: "text", text: planSystemRahmen(), cache_control: { type: "ephemeral", ttl: "1h" } }],
+        // KEIN cache_control, mit derselben Rechnung wie in lib/phasePlan.ts.
+      //
+      // plan-roll wird auf DeepSeek Pro geroutet, und der OpenRouter-Pfad
+      // wirft die Bloecke samt cache_control weg (lib/llm/aufruf.ts, alsText).
+      // Der Anthropic-Block greift also nur im Rueckfall — und dort kann der
+      // Eintrag nie zurueckkommen, weil der naechste Aufruf wieder an Pro
+      // geht. In Produktion gemessen (20.08. 03:53, Haiku-Rueckfall):
+      // cache_write 55'771, cache_read 0, davon 0.1115 $ allein fuers
+      // Schreiben — 82 % der Aufrufkosten ohne jeden Gegenwert. Mit ttl 1h
+      // ist der Aufschlag 2.0-fach; Break-even waeren drei Lesevorgaenge.
+      system: [{ type: "text", text: planSystemRahmen() }],
         frage:
           frage +
-          `\n\nDEIN ERSTER VORSCHLAG PASST NICHT ZUR WOCHE. Die Pruefung meldet:\n${befundText}\n\n` +
+          `\n\nDEIN ERSTER VORSCHLAG PASST NICHT ZUR WOCHE. Die Pruefung meldet:\n${befund}\n\n` +
           `Erzeuge dieselben Tage noch einmal so, dass die Woche stimmt: Wochenvolumen hoechstens 10 % ueber der Vorwoche, ` +
           `keine zwei langen oder harten Einheiten an aufeinanderfolgenden Tagen, und die vom Zyklus vorgesehene harte Einheit muss vorkommen.`,
         maxTokens: 4000,
@@ -332,12 +379,17 @@ export async function rollePlanWeiter(
           watchPlan: watchPlanAus(w),
           note: "Rollend ergaenzt (nachgebessert)",
         });
+        // NACH dem Schreiben zaehlen, nicht davor: wirft setPlannedWorkout
+        // mitten in der Schleife, waere ein vorher gezaehlter Tag als
+        // erledigt verbucht, obwohl er nicht in der Datenbank steht.
+        geschrieben++;
       }
     }
   } catch (err) {
     // Die Rueckkopplung darf den bereits geschriebenen Tag nicht zurueckdrehen:
     // er ist plausibel, nur vielleicht nicht optimal eingepasst.
     console.error("plan-roll: Wochenpruefung fehlgeschlagen:", err);
+    gescheitert = true;
   }
 
   // ── DAS WOCHENSKELETT GILT AUCH FUER EINEN GEROLLTEN TAG (R-35) ──────────
@@ -363,6 +415,21 @@ export async function rollePlanWeiter(
     }
   }
 
-  if (befundText) hinweise.push("Woche nachgebessert: " + befundText.split("\n").join(" "));
+  // EHRLICH UNTERSCHEIDEN. Frueher stand "Woche nachgebessert" im Protokoll,
+  // sobald ein Befund vorlag — auch wenn der zweite Aufruf warf, das JSON
+  // unlesbar war oder jeder Tag durch den erlaubt-Filter fiel. Es ist das
+  // EINZIGE Signal, dass die Drift-Korrektur lief, und es log genau dann,
+  // wenn sie scheiterte.
+  if (befund) {
+    const kopf =
+      geschrieben === 0
+        ? gescheitert
+          ? "Nachbesserung fehlgeschlagen: "
+          : "Nachbesserung ohne Wirkung: "
+        : gescheitert
+          ? `Nachbesserung nur teilweise (${geschrieben} Tage): `
+          : `Woche nachgebessert (${geschrieben} Tage): `;
+    hinweise.push(kopf + befund.split("\n").join(" "));
+  }
   return { ok: true, angehaengt, ausgebaut, modell: routing.model, hinweise };
 }
