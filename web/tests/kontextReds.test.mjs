@@ -14,7 +14,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildAthleteContext } from "../lib/coach.ts";
 
-const HEUTE = "2026-08-19";
+// ANKER IST DIE ECHTE UHR, nicht ein festes Datum.
+//
+// buildAthleteContext hat KEINEN today-Parameter — es rechnet immer gegen
+// todayIsoZurich(), und das ist richtig so: der Block beschreibt das Jetzt
+// des Athleten. Die erste Fassung dieses Tests hat trotzdem ein today-Feld
+// uebergeben (wo es folgenlos im Objekt verschwand) und ihre Daten auf den
+// 2026-08-19 verankert. Sie bestand an dem Tag und fiel am naechsten um,
+// weil die Sieben-Tage-Fenster des Screenings dann einen Tag daneben lagen.
+//
+// Ein Test, der nur am Tag seiner Entstehung gruen ist, ist schlimmer als
+// keiner: er kostet beim naechsten Lauf eine Fehlersuche am falschen Ort.
+const HEUTE = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(new Date());
 
 function tagVor(n) {
   const d = new Date(`${HEUTE}T00:00:00Z`);
@@ -96,7 +107,6 @@ function kontext(zusatz = {}) {
     healthDays: zusatz.healthDays ?? [],
     races: [],
     plan: [],
-    today: HEUTE,
     ...(zusatz.rest ?? {}),
   });
 }

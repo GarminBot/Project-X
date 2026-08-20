@@ -49,6 +49,7 @@ import {
   beanspruecheTokenRefresh,
   gibTokenRefreshFrei,
 } from "./repo";
+import { TOKEN_FRIST_MS } from "./anbieterFetch";
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken } from "./strava";
@@ -102,19 +103,31 @@ function isStale(lastSyncedAt: Date | null | undefined): boolean {
 // Wer die Reservierung nicht bekommt, wartet kurz und liest den Stand neu —
 // abzubrechen waere unnoetig, denn der andere Lauf beschafft ja gerade genau
 // das Token, das hier gebraucht wird.
-const FREMDER_REFRESH_WARTE_MS = 2_500;
+// ── POLLEN STATT EINMAL WARTEN ──────────────────────────────────────────────
+//
+// Hier stand eine feste Wartezeit von 2.5 Sekunden, danach wurde geworfen.
+// Der Gewinner der Reservierung hat aber bis zu TOKEN_FRIST_MS (30 s) Zeit fuer
+// seinen Token-Aufruf. War er langsamer — bei einem traegen Anbieter der
+// Normalfall —, las der Verlierer weiterhin das alte expiresAt und warf. Auf
+// /verbindungen erschien dann ein roter Eintrag, obwohl nichts kaputt war und
+// der andere Lauf gerade genau das Token beschaffte, das hier gebraucht wird.
+//
+// Jetzt wird in kurzen Schritten geprueft, gedeckelt auf dieselbe Frist, die
+// der Gewinner hat. Geworfen wird erst, wenn er sie ueberschreitet.
+const REFRESH_POLL_MS = 250;
 
 async function warteAufFremdenRefresh(userId: string, provider: ConnectionProvider): Promise<string> {
-  await new Promise((r) => setTimeout(r, FREMDER_REFRESH_WARTE_MS));
   const { decrypt } = await import("./vault");
-  const frisch = await getConnection(userId, provider);
-  const gueltigBis = frisch?.expiresAt ? new Date(frisch.expiresAt).getTime() : 0;
-  if (!frisch?.accessTokenEnc || gueltigBis < Date.now()) {
-    throw new Error(
-      `${provider}: ein anderer Lauf erneuert gerade den Zugang — beim naechsten Durchgang klappt es wieder.`,
-    );
+  const bis = Date.now() + TOKEN_FRIST_MS;
+  while (Date.now() < bis) {
+    await new Promise((r) => setTimeout(r, REFRESH_POLL_MS));
+    const frisch = await getConnection(userId, provider);
+    const gueltigBis = frisch?.expiresAt ? new Date(frisch.expiresAt).getTime() : 0;
+    if (frisch?.accessTokenEnc && gueltigBis >= Date.now()) return decrypt(frisch.accessTokenEnc);
   }
-  return decrypt(frisch.accessTokenEnc);
+  throw new Error(
+    `${provider}: ein anderer Lauf erneuert gerade den Zugang — beim naechsten Durchgang klappt es wieder.`,
+  );
 }
 
 export async function syncStravaForUser(userId: string): Promise<void> {

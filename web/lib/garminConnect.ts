@@ -34,14 +34,19 @@ import {
   type GarminTokens,
   type TokenStorage,
 } from "garmin-connect-sdk";
-import { ANBIETER_FRIST_MS, AnbieterTimeoutError, anbieterFetch, tokenFetch } from "./anbieterFetch";
+import { ANBIETER_FRIST_MS, AnbieterTimeoutError, TOKEN_FRIST_MS, anbieterFetch, tokenFetch } from "./anbieterFetch";
+
+/** Wie oft geprueft wird, ob eine fremde Refresh-Reservierung frei geworden ist. */
+const REFRESH_POLL_MS = 250;
 import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
 import { syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail } from "./garminSleep";
 import { RHR_DEVICE, RHR_ESTIMATED } from "./restingHrMethod";
 import { decrypt, encrypt } from "./vault";
 import {
+  beanspruecheTokenRefresh,
   getConnection,
+  gibTokenRefreshFrei,
   upsertConnection,
   upsertActivities,
   upsertHealthMetrics,
@@ -95,6 +100,55 @@ export class DbTokenStorage implements TokenStorage {
 
   async clear(): Promise<void> {
     await upsertConnection(this.userId, "garmin", { accessTokenEnc: null, expiresAt: null });
+  }
+
+  /**
+   * Prozessuebergreifende Sperre um den Token-Refresh.
+   *
+   * ── WARUM DAS NOETIG IST ────────────────────────────────────────────────
+   * Das SDK-Interface fuehrt diese Methode als optional und sagt im eigenen
+   * Kommentar, was ohne sie passiert: "AuthService will fall back to an
+   * in-process lock, which protects one SDK instance but cannot coordinate
+   * separate SDK instances or processes that share token state."
+   *
+   * Genau das ist unsere Lage. Jede Vercel-Invocation baut ihre eigene
+   * SDK-Instanz, und Garmin wird aus mehreren Richtungen gleichzeitig
+   * angefasst: dem 10-Minuten-Cron, dem Nachhol-Lauf beim App-Besuch, dem
+   * Strava-Webhook und den Knoepfen auf /verbindungen. Die eingebaute Sperre
+   * schuetzt zwischen diesen NICHTS.
+   *
+   * Der Schaden waere nicht bloss ein doppelter Aufruf: #refreshTokens
+   * benutzt das Refresh-Token aus dem Arbeitsspeicher SEINER Instanz. Loest
+   * ein zweiter Lauf ein bereits verbrauchtes Token ein, antwortet Garmin mit
+   * 401 — und das SDK ruft daraufhin logout(). Die Verbindung waere dauerhaft
+   * tot, der Athlet muesste Benutzername und Passwort neu eingeben.
+   *
+   * ── WARUM DIE OPERATION TROTZDEM IMMER LAEUFT ───────────────────────────
+   * Das SDK loest den Rest selbst, sofern die Sperre wirklich serialisiert:
+   * die Operation liest den Speicher INNERHALB der Sperre neu und ueberspringt
+   * den Refresh, wenn der Token inzwischen frisch ist (AuthService #refresh,
+   * skipIfFresh). Wir muessen sie also nicht umgehen — nur dafuer sorgen, dass
+   * immer nur einer drin ist.
+   *
+   * Laeuft die Wartezeit ab, wird die Operation trotzdem ausgefuehrt: sie
+   * liest dann den frischen Stand und macht nichts weiter. Abzubrechen waere
+   * schlechter, denn der Aufrufer braucht ein gueltiges Token.
+   *
+   * Dieselbe Reservierung wie bei Strava, Whoop, Oura und Suunto
+   * (beanspruecheTokenRefresh) — Garmin war der einzige Anbieter ohne.
+   */
+  async withRefreshLock<T>(operation: () => Promise<T>): Promise<T> {
+    const bis = Date.now() + TOKEN_FRIST_MS;
+    let selbst = await beanspruecheTokenRefresh(this.userId, "garmin");
+    while (!selbst && Date.now() < bis) {
+      await new Promise((r) => setTimeout(r, REFRESH_POLL_MS));
+      selbst = await beanspruecheTokenRefresh(this.userId, "garmin");
+    }
+    try {
+      return await operation();
+    } finally {
+      if (selbst) await gibTokenRefreshFrei(this.userId, "garmin");
+    }
   }
 }
 
