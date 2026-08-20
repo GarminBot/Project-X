@@ -1250,3 +1250,67 @@ Bei einem gleichmaessig trainierenden Athleten mit langer Historie (synthetisch)
 **Warum nicht sofort behoben:** die naheliegende Vereinheitlichung (laengster Anlauf gewinnt, weil am naechsten am wahren Wert) macht den Coach WENIGER konservativ — weniger negatives TSB heisst weniger Downgrades. Das ist eine Verhaltensaenderung an einer trainingssteuernden Groesse und gehoert entschieden, nicht nebenbei gemacht. Das Argument dafuer: die Schwellen -20/-30 stammen aus dem Referenzdokument, nicht aus unserer Implementierung — ist unsere CTL zu niedrig, feuert das Gate haeufiger als das Dokument vorsieht, und die Korrektur bringt uns naeher an die Vorgabe statt davon weg.
 
 **Zwischenzeitlich abgesichert:** lib/coach.ts uebergibt seit dem Verbreitern der Reihe einen expliziten `warmupDays`-Wert, damit der Anlaufpunkt festgenagelt ist und sich kein Wert als Nebenwirkung aendert. Ein Test haelt das fest (tests/tsbReihe.test.mjs).
+
+---
+
+## Block 5 abgearbeitet (2026-08-20)
+
+Alle 24 Befunde (38-61) sind erledigt. Vorab wurden sie mit sechs parallelen
+Agenten gegen den echten Code gegengeprueft — mit dem Auftrag, sie zu
+WIDERLEGEN. Ergebnis: 13 bestaetigt, 9 nur teilweise (Substanz stimmt,
+Zeilennummern und teils die Zahlen nicht), 1 schon behoben. Bei acht Befunden
+lagen die genannten Zeilen daneben, teils um 150 Zeilen, teils auf fremdem
+Code — die Fundstellen wurden deshalb vor jedem Eingriff neu gesucht.
+
+**Drei Befunde, die es in der Liste gar nicht gab**, kamen bei der Pruefung
+dazu und sind mit erledigt: die Plausibilitaetsgrenzen der Engine-Schwellen
+griffen nur beim Speichern statt beim Lesen; ein aus dem Code entfernter
+Schluessel ueberlebte in der gespeicherten Zeile jede Aenderung; und die vier
+Gedaechtnis-Regler auf /admin wirkten in fuenf von sieben Kontext-Pfaden gar
+nicht.
+
+**Vier Korrekturen an der Befundbeschreibung**, belegt statt uebernommen:
+
+- #44 sprach von "vier wirkungslosen Code-Vorgaben, ohne dass es jemand
+  sieht". Die Zahl stimmt, der Zusatz nicht: /admin zeigt bei Abweichung
+  " · Vorgabe: X". Unsichtbar wird es erst NACH einem Zuruecksetzen — dann
+  ist aktuell === standard fuer jedes Feld, der Hinweis verschwindet, und die
+  Zeile ist trotzdem vollstaendig eingefroren.
+- #54 behauptete "ttl in Sekunden statt 1h". Anthropic akzeptiert bei
+  cache_control ausschliesslich "5m" und "1h", nie Sekunden. Die Substanz
+  (1h bezahlt fuer einen Eintrag, der nie gelesen wird) ist dagegen mit
+  Produktionszahlen belegt.
+- #43 warf vor, keiner der vier Anbieter sei getestet. Widerlegt: together
+  und cloudflare liefen produktiv mit genau diesem strict-Schema durch.
+  Geblieben ist das Restrisiko fuer fireworks und phala.
+- #61 nannte 20 users-Referenzen (18 cascade, 2 set null). Es sind 23
+  (19 cascade, 4 set null). Der Zustand war korrekt, die Zahl im Kommentar
+  nicht — sie ist jetzt durch einen statischen Test ersetzt.
+
+**Zwei Befunde bewusst NICHT so umgesetzt wie vorgeschlagen:**
+
+- #55 schlug vor, `testwoche` entweder zu streichen ODER die Regel
+  einzubauen. Gestrichen: den Testbefehl aus Abschnitt 3.2 in die
+  Skelett-Auswertung zu holen waere eine fachliche Aenderung an der
+  Trainingssteuerung und gehoert entschieden, nicht nebenbei gemacht.
+- ZUSATZ-3 bot als billigere Variante an, die Vorgaben in
+  lib/engines/memory.ts aus STANDARD_ENGINE_SETTINGS abzuleiten. Nicht
+  genommen: dann waeren zwar die Code-Vorgaben konsistent, eine Aenderung auf
+  /admin wirkte aber weiterhin nur in zwei von sieben Pfaden — die
+  Oberflaeche wuerde weiter etwas versprechen, das sie nicht haelt.
+
+**Zwei Produktions-Eingriffe** (beide read-modify-write mit optimistischer
+Sperre, Trockenlauf zuerst): die 23 wirkungslosen Schluessel aus der
+engine_settings-Zeile entfernt (identisch zu den Code-Werten, also ohne
+Verhaltensaenderung), danach die Zeile geleert. Die vier verbliebenen Werte
+waren belegbar keine Entscheidung fuer die heutigen Vorgaben — am 08.08.,
+als die Zeile entstand, lauteten die Code-Vorgaben 6/180/450/1; zwei Werte
+waren damit identisch, die anderen zwei eine Anhebung um 11 % bzw. 33 % ueber
+die DAMALIGE Vorgabe. Commit 45ef583 hob sie am 18.08. auf 10/400/2000 — 200
+und 600 standen seitdem weit UNTER dem Gewollten. Umkehrbar mit einem Klick
+auf /admin.
+
+**Migration 0069** (verarbeitete_updates) lokal UND produktiv angewendet, im
+selben Schritt wie der Push.
+
+Testzahl 696 -> 809.
