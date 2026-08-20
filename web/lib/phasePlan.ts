@@ -295,7 +295,9 @@ export function bauePlanRequest(
 
 WICHTIG, ZWEI DETAILGRADE:
 - Tage 1-7 (ab ${todayIso}): GENAU. Vollstaendiges 'detail' mit Umfang, Intensitaet und Struktur.
-- Tage 8-14: NUR GROB. 'detail' hoechstens ein kurzer Satz (Art und ungefaehrer Umfang, z.B. "Longrun, ca. 100 Min locker"). Diese Tage werden dem Athleten ausdruecklich als grobe Vorschau angezeigt und ohnehin neu geplant, bevor sie dran sind — ausfuehrliche Beschreibungen dafuer sind verschwendet.`,
+- Tage 8-14: NUR GROB. 'detail' hoechstens ein kurzer Satz (Art und ungefaehrer Umfang, z.B. "Longrun, ca. 100 Min locker"). Diese Tage werden dem Athleten ausdruecklich als grobe Vorschau angezeigt und ohnehin neu geplant, bevor sie dran sind — ausfuehrliche Beschreibungen dafuer sind verschwendet.
+
+SAISONPHASE (Abschnitt 10.1): Steht im Kontext ein Block "## Saisonphase", ist er der uebergeordnete Rahmen, und du planst INNERHALB davon. Der Inhalt der Phase bestimmt, WAS trainiert wird; der 3:1-Zyklus bestimmt weiterhin die einzelne Woche. Nennt der Block einen Phasenwechsel innerhalb der naechsten zwei Wochen, bereite ihn vor und schreib den Grund ins 'detail' des betroffenen Tages (5.10: keine stille Anpassung). Fehlt der Block, gibt es kein Saisonziel — dann nicht so tun, als gaebe es eines.`,
       },
     ],
     output_config: { format: { type: "json_schema", schema: PLAN_SCHEMA } },

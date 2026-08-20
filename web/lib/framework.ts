@@ -333,6 +333,19 @@ export function istTaper(phase: TaperPhase): boolean {
   return phase === "beginn" || phase === "mitte" || phase === "ende";
 }
 
+/**
+ * Wie viele Tage vor einem A-Wettkampf getapert wird.
+ *
+ * Als Funktion und nicht als Literal, weil lib/saison.ts dieselbe Grenze
+ * braucht: ein Saisonblock, der den Taper einen Tag anders ansetzt als
+ * computeTaper, waere der naechste Zwei-Wahrheiten-Fall.
+ *
+ * 7.2 Z.625 ("Tag 10-14"), R-08. Einsteiger tapern kuerzer.
+ */
+export function taperFensterTage(level: Level): number {
+  return level === "einsteiger" ? 7 : 14;
+}
+
 export function computeTaper(
   daysUntilRace: number,
   priority: RacePriority,
@@ -351,7 +364,7 @@ export function computeTaper(
     return { phase: "keiner", note: "B-Wettkampf, Taper-Fenster (3–5 Tage) noch nicht erreicht." };
   }
   // A-Wettkampf
-  const taperDays = level === "einsteiger" ? 7 : 14;
+  const taperDays = taperFensterTage(level);
   if (daysUntilRace > taperDays && daysUntilRace <= taperDays + 7) {
     return {
       phase: "pre-taper-overload",

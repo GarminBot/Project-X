@@ -3,7 +3,7 @@ import type { activities, healthMetrics, EngineSettings, PerformanceSettings } f
 import { leseVerbrauch, type Verbrauch } from "./pricing";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
-import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type TaperPhase } from "./framework";
+import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Sport, type TaperPhase } from "./framework";
 import { istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
@@ -18,6 +18,7 @@ import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick } from "./overload";
 import { renderReds, screenEnergieverfuegbarkeit } from "./reds";
+import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { selectRelevantMemory } from "./engines/memory";
 import type { PlanDay } from "./planner";
@@ -1704,6 +1705,26 @@ export function buildAthleteContext(params: {
     : "keiner";
   const zyklusphase: Zyklusphase = istTaper(taperPhase) ? "taper" : "aufbau";
 
+  // ── Abschnitt 10.1/10.2: die Makro-Ebene ueber dem Wochenplan ────────────
+  //
+  // Abgeleitet, nicht gespeichert (siehe lib/saison.ts). Ohne A-Wettkampf gibt
+  // es keine Saison und damit auch keinen Block — kein Token.
+  const saison = saisonLage({
+    races: races.map((r) => ({
+      id: r.id,
+      name: r.name,
+      date: r.date,
+      endDate: r.endDate ?? null,
+      priority: r.priority as "A" | "B" | "C",
+      kind: r.kind ?? null,
+      sport: (r.sport as Sport | undefined) ?? null,
+    })),
+    sport: profile.sport,
+    level: profile.level,
+    memberSince: profile.memberSince,
+    today,
+  });
+
   // Abschnitt 13.5 / 7.3: hinterlegtes Streckenprofil des naechsten Wettkampfs.
   //
   // Der volle Plan (Abschnitte mit Zielpace, Verpflegungszeitpunkte) geht erst
@@ -2205,9 +2226,23 @@ ${
   // auf /plan, und Fragen danach sind selten genug, dass der Coach ihn dann
   // aus Phase und Wettkaempfen herleiten kann. Bei der Plan-Erstellung
   // (compact=false) geht er weiterhin mit.
-  macroOutlookText && !compact ? `\nAusblick bis 4 Wochen (nur Phasen):\n${macroOutlookText}` : ""
+  // Der Saisonblock ERSETZT den gespeicherten Vier-Wochen-Ausblick, wo es ihn
+  // gibt: buildMacroOutlook schiebt die Offsets pro vergangener Woche nach
+  // unten und filtert > 0 — nach drei Wochen ohne Neuaufbau bleibt nur die
+  // eingefrorene Phase. Schlimmer noch speist regeneratePlanFromFullContext
+  // den gealterten Ausblick in den Kontext, aus dem der neue entsteht: er
+  // schreibt sich aus sich selbst fort. Die Saisonlage wird dagegen bei jedem
+  // Aufruf neu gerechnet und kann nicht altern.
+  saison
+    ? ""
+    : macroOutlookText && !compact
+      ? `
+Ausblick bis 4 Wochen (nur Phasen):
+${macroOutlookText}`
+      : ""
 }
 
+${renderSaison(saison, compact)}
 ## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"

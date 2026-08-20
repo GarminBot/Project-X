@@ -16,6 +16,7 @@ import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import type { PlanDay } from "@/lib/planner";
 import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces } from "@/lib/repo";
+import { saisonLage } from "@/lib/saison";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
@@ -56,6 +57,24 @@ export default async function PlanPage({
   const { raceError } = await searchParams;
   const user = await requireExistingUser();
   const [profile, races] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub)]);
+
+  // Dieselbe reine Funktion wie im Coach-Kontext — kein zweiter Rechenweg,
+  // der davon abweichen koennte.
+  const saison = saisonLage({
+    races: races.map((r) => ({
+      id: r.id,
+      name: r.name,
+      date: r.date,
+      endDate: r.endDate ?? null,
+      priority: r.priority as "A" | "B" | "C",
+      kind: r.kind ?? null,
+      sport: (r.sport as typeof profile.sport | undefined) ?? null,
+    })),
+    sport: profile.sport,
+    level: profile.level,
+    memberSince: profile.memberSince,
+    today: todayIsoZurich(),
+  });
 
   // Fuer JEDES Konto ohne abgeschlossenes Kennenlernen — nicht mehr nur nach
   // dem Profil-Formular: das Onboarding laeuft komplett im Chat, der Coach
@@ -493,7 +512,35 @@ export default async function PlanPage({
         </section>
       )}
 
-      {macroOutlook.length > 0 && (
+      {/* Die Saisonphase ERSETZT den Vier-Wochen-Ausblick, wo es sie gibt.
+          Sonst staenden hier zwei Wahrheiten fuer denselben Athleten: der
+          gespeicherte Ausblick altert (buildMacroOutlook schiebt die Offsets
+          nach unten und filtert > 0, nach drei Wochen ohne Neuaufbau bleibt
+          nur die eingefrorene Phase), die Saisonlage wird bei jedem Aufruf
+          neu gerechnet. Und genau diese Ersetzung ist im Coach-Kontext
+          bereits passiert. */}
+      {saison && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Saisonphase</h2>
+          <div className="rounded-xl border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="font-medium">{saison.label}</div>
+            <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+              {saison.anker.name}
+              {saison.tageZumRenntag >= 0
+                ? ` in ${saison.tageZumRenntag} Tagen`
+                : ` war vor ${Math.abs(saison.tageZumRenntag)} Tagen`}
+              {saison.aufbauWochen > 0 && saison.entlastungAb
+                ? ` · noch ${saison.aufbauWochen} ${saison.aufbauWochen === 1 ? "Woche" : "Wochen"} Aufbau bis ${saison.entlastungAb}`
+                : ""}
+            </p>
+            {saison.naechstePhaseAb && saison.naechstePhase ? (
+              <p className="mt-1 text-xs text-zinc-500">Ab {saison.naechstePhaseAb}: naechste Phase.</p>
+            ) : null}
+          </div>
+        </section>
+      )}
+
+      {!saison && macroOutlook.length > 0 && (
         <section>
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">Ausblick bis 4 Wochen</h2>
           <ul className="grid gap-2 sm:grid-cols-2">
