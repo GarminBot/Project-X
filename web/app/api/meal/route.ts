@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth";
+import { requireUser, sitzungIstAktuell } from "@/lib/auth";
 import { analyzeMealPhoto, type MealAnalysis } from "@/lib/meal";
 import { getAthleteProfile } from "@/lib/repo";
 
@@ -9,6 +9,13 @@ export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const user = await requireUser();
+  // Widerrufene Sitzung: hier NICHT ueber requireExistingUser, das leitet um.
+  // Der NEXT_REDIRECT laeuft durch mitSpur hindurch, der POST landet als 307
+  // auf /api/auth/logout, und der Client bekommt {"ok":true} statt eines
+  // Streams — also eine leere Antwortblase statt einer Fehlermeldung.
+  if (!(await sitzungIstAktuell(user))) {
+    return new Response("Sitzung abgelaufen — bitte neu anmelden.", { status: 401 });
+  }
   const { image, mediaType } = (await req.json()) as {
     image: string; // base64 ohne data:-Prefix
     mediaType: "image/jpeg" | "image/png" | "image/webp";

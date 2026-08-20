@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
 import { exchangePolarCode, PolarApiError, registerPolarUser } from "@/lib/polar";
 import { encrypt } from "@/lib/vault";
@@ -8,7 +8,7 @@ import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  const user = await requireUser();
+  const user = await requireExistingUser();
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");

@@ -30,6 +30,17 @@ const ERSATZ = {
 const NEXT_ERSATZ = {
   "next/cache": "export function revalidatePath(){} export function revalidateTag(){}",
   "server-only": "",
+  // cookies()/headers() und redirect()/notFound() gibt es ausserhalb eines
+  // Requests nicht. Die Ersaetze WERFEN, statt still nichts zu tun: ein
+  // redirect(), das folgenlos zurueckkehrt, liesse einen Test gruen werden,
+  // obwohl der Code gerade abbrechen wollte — genau die Sorte falsche
+  // Sicherheit, die eine Sicherheitspruefung wertlos macht.
+  "next/headers":
+    "const nein=(n)=>{throw new Error(`${n}() gibt es im Test nicht — diese Funktion braucht einen Request-Kontext.`)};" +
+    "export const cookies=()=>nein('cookies'); export const headers=()=>nein('headers');",
+  "next/navigation":
+    "export const redirect=(u)=>{const e=new Error(`redirect(${u})`);e.digest=`NEXT_REDIRECT;push;${u}`;throw e};" +
+    "export const notFound=()=>{const e=new Error('notFound()');e.digest='NEXT_NOT_FOUND';throw e};",
 };
 
 export async function resolve(spec, ctx, next) {

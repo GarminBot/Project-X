@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { garminAuthorizeUrl, generatePkcePair } from "@/lib/garmin";
 
 export const runtime = "nodejs";
 
 export async function GET() {
-  await requireUser();
+  await requireExistingUser();
 
   if (!process.env.GARMIN_CLIENT_ID || !process.env.GARMIN_CLIENT_SECRET) {
     return new Response(

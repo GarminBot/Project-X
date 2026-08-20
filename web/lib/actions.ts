@@ -4,7 +4,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
-import { requireUser } from "./auth";
+import { requireExistingUser, requireUser } from "./auth";
 import { zeitzoneOderZurich } from "./time";
 import { db } from "@/db";
 import { linkCodes, type PerformanceSettings } from "@/db/schema";
@@ -911,7 +911,11 @@ export async function clearTrainingSkeleton() {
 export type KontoState = { ok: boolean; text: string } | null;
 
 export async function wechslePasswortAction(_prev: KontoState, formData: FormData): Promise<KontoState> {
-  const user = await requireUser();
+  // requireExistingUser, NICHT requireUser — siehe die Begründung an
+  // alleGeraeteAbmeldenAction darunter. Hier ist die Lücke kleiner (es
+  // braucht zusätzlich das alte Passwort), aber ein widerrufenes Cookie hat
+  // in der Kontoverwaltung nichts verloren.
+  const user = await requireExistingUser();
   const alt = formData.get("altesPasswort")?.toString() ?? "";
   const neu = formData.get("neuesPasswort")?.toString() ?? "";
   const { wechslePasswort } = await import("./passwordReset");
@@ -924,8 +928,31 @@ export async function wechslePasswortAction(_prev: KontoState, formData: FormDat
   return { ok: true, text: "Passwort geändert. Alle anderen Geräte wurden abgemeldet." };
 }
 
+/**
+ * Alle anderen Geräte abmelden.
+ *
+ * ── WARUM requireExistingUser UND NICHT requireUser ───────────────────────
+ * Diese Funktion war von genau der Partei aushebelbar, gegen die sie gebaut
+ * ist. requireUser prüft nur die Signatur des Cookies, nie die
+ * Widerrufs-Version. Mit einem abgeflossenen Cookie (ver=3, in der Datenbank
+ * nach einem Widerruf ver=4) lief das so:
+ *
+ *   1. Der Halter des alten Cookies ruft diese Aktion auf — requireUser
+ *      lässt ihn durch.
+ *   2. meldeAlleGeraeteAb setzt die Version auf 5.
+ *   3. neuesCookie liest die NEUE Version frisch aus der Datenbank und gibt
+ *      sie IHM als frisches, gültiges Cookie.
+ *
+ * Ergebnis: der Angreifer ist drin, und der rechtmässige Athlet, der gerade
+ * eben widerrufen hatte, ist draussen. Aus "Angreifer raus" wurde "Angreifer
+ * drin, Besitzer raus". Dasselbe nach einem Passwortwechsel — das neue
+ * Passwort wird auf diesem Weg gar nicht gebraucht.
+ *
+ * Für den rechtmässigen Aufrufer ändert sich nichts: er trägt per Definition
+ * die passende Version, kommt durch, und neuesCookie läuft unverändert.
+ */
 export async function alleGeraeteAbmeldenAction(_prev: KontoState, _formData: FormData): Promise<KontoState> {
-  const user = await requireUser();
+  const user = await requireExistingUser();
   const { meldeAlleGeraeteAb } = await import("./passwordReset");
   await meldeAlleGeraeteAb(user.sub);
   await neuesCookie(user.sub);

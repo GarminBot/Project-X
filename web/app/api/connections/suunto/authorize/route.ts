@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { suuntoAuthorizeUrl, suuntoConfigured } from "@/lib/suunto";
 import { merkeRueckweg } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  await requireUser();
+  await requireExistingUser();
   await merkeRueckweg(req);
 
   // Drei Werte, nicht zwei: Suunto verlangt zusaetzlich zum OAuth-Paar einen

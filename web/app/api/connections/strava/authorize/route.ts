@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { stravaAuthorizeUrl } from "@/lib/strava";
 import { merkeRueckweg } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  await requireUser();
+  await requireExistingUser();
   await merkeRueckweg(req);
 
   if (!process.env.STRAVA_CLIENT_ID || !process.env.STRAVA_CLIENT_SECRET) {

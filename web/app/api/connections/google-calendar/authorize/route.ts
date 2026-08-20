@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { googleAuthorizeUrl } from "@/lib/calendar/google";
 import { publicAppUrl } from "@/lib/appUrl";
 import { merkeRueckweg } from "@/lib/oauthReturn";
@@ -12,7 +12,7 @@ export function googleRedirectUri(): string {
 }
 
 export async function GET(req: Request) {
-  await requireUser();
+  await requireExistingUser();
   await merkeRueckweg(req);
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     return new Response("Google Kalender ist nicht konfiguriert (GOOGLE_CLIENT_ID/SECRET fehlen).", { status: 500 });

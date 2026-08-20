@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth";
+import { requireUser, sitzungIstAktuell } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
@@ -76,6 +76,13 @@ export async function POST(req: Request) {
 
 async function beantworteAnfrage(req: Request) {
   const user = await requireUser();
+  // Widerrufene Sitzung: hier NICHT ueber requireExistingUser, das leitet um.
+  // Der NEXT_REDIRECT laeuft durch mitSpur hindurch, der POST landet als 307
+  // auf /api/auth/logout, und der Client bekommt {"ok":true} statt eines
+  // Streams — also eine leere Antwortblase statt einer Fehlermeldung.
+  if (!(await sitzungIstAktuell(user))) {
+    return new Response("Sitzung abgelaufen — bitte neu anmelden.", { status: 401 });
+  }
   // Der Client schickt nur noch die NEUE Nachricht (components/CoachChat.tsx);
   // den Verlauf holt sich der Server weiter unten aus der Datenbank. Die Suche
   // nach der letzten user-Zeile bleibt trotzdem stehen: ein Browser-Tab, der

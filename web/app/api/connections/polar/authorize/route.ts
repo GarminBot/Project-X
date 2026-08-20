@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { polarAuthorizeUrl } from "@/lib/polar";
 import { merkeRueckweg } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  await requireUser();
+  await requireExistingUser();
   await merkeRueckweg(req);
 
   if (!process.env.POLAR_CLIENT_ID || !process.env.POLAR_CLIENT_SECRET) {

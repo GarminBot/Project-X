@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { requireUser } from "@/lib/auth";
+import { requireExistingUser } from "@/lib/auth";
 import { exchangeGarminCode } from "@/lib/garmin";
 import { upsertConnection } from "@/lib/repo";
 import { encrypt } from "@/lib/vault";
@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 
 
 export async function GET(req: Request) {
-  const user = await requireUser();
+  const user = await requireExistingUser();
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");

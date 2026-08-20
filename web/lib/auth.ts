@@ -85,16 +85,6 @@ export async function requireUser(): Promise<SessionPayload> {
 }
 
 /**
- * Wie requireUser, prüft aber zusätzlich, ob das Konto noch existiert, und
- * meldet sonst sauber ab.
- *
- * WARUM: Das Session-Cookie ist ein signiertes JWT mit sieben Tagen Laufzeit.
- * Wird ein Konto gelöscht, bleibt das Cookie gültig — und jede Seite lief
- * danach in "Athletenprofil nicht gefunden" und einen 500er, ohne jeden Weg
- * zurück ausser dem Cookie von Hand zu löschen. Beim Testen mit Wegwerf-Konten
- * ist genau das passiert; bei zehn Testern ist es keine Randerscheinung mehr.
- */
-/**
  * Wie requireExistingUser, verlangt aber die Admin-Rolle.
  *
  * Ein Admin-Konto unterscheidet sich inhaltlich von einem normalen: es sieht
@@ -115,6 +105,19 @@ export async function requireAdmin(): Promise<SessionPayload> {
   return user;
 }
 
+/**
+ * Wie requireUser, prüft aber zusätzlich, ob das Konto noch existiert und ob
+ * die Sitzung nicht widerrufen wurde — und meldet sonst sauber ab.
+ *
+ * (Dieser Block stand verwaist über requireAdmin und beschrieb damit die
+ * falsche Funktion.)
+ *
+ * WARUM: Das Session-Cookie ist ein signiertes JWT mit 30 Tagen Laufzeit.
+ * Wird ein Konto gelöscht, bleibt das Cookie gültig — und jede Seite lief
+ * danach in "Athletenprofil nicht gefunden" und einen 500er, ohne jeden Weg
+ * zurück ausser dem Cookie von Hand zu löschen. Beim Testen mit Wegwerf-Konten
+ * ist genau das passiert.
+ */
 export async function requireExistingUser(): Promise<SessionPayload> {
   const user = await requireUser();
   const [row] = await db
@@ -145,6 +148,26 @@ export async function requireExistingUser(): Promise<SessionPayload> {
     redirect("/api/auth/logout");
   }
   return user;
+}
+
+/**
+ * Ist diese Sitzung noch gültig? Prüft dasselbe wie requireExistingUser,
+ * LEITET ABER NICHT UM.
+ *
+ * Für Route Handler, deren Aufrufer kein Browser ist: der redirect aus
+ * requireExistingUser läuft als NEXT_REDIRECT durch mitSpur hindurch, der
+ * POST landet als 307 auf /api/auth/logout, und der Chat-Client bekommt
+ * `{"ok":true}` statt eines Streams — also eine leere Antwortblase statt
+ * einer Fehlermeldung. Hier lieber false und ein ehrlicher 401.
+ */
+export async function sitzungIstAktuell(user: SessionPayload): Promise<boolean> {
+  const [row] = await db
+    .select({ ver: users.tokenVersion })
+    .from(users)
+    .where(eq(users.id, user.sub))
+    .limit(1);
+  if (!row) return false;
+  return (user.ver ?? 0) === row.ver;
 }
 
 export async function findUserByEmail(email: string) {
