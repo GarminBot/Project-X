@@ -17,7 +17,8 @@
 import { createHash } from "node:crypto";
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
-import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
+import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS, type Kontexttiefe } from "./coach";
+import { ladeEngineSettings } from "./engines/settings";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { SONNET } from "./llm/modelle";
 import { strukturierterAufruf } from "./llm/strukturiert";
@@ -338,7 +339,19 @@ function angleichen(
 }
 
 
-async function buildContext(userId: string): Promise<string> {
+/**
+ * Der Athletenkontext fuer die Naehrwertziele.
+ *
+ * `tiefe` kommt vom AUFRUFER, weil sie am gewaehlten Modell haengt
+ * (kontextVollFuer). Sie fehlte hier als einziger von neun compact-Aufrufern:
+ * ohne sie greift die Vorgabe "knapp", und die Ziele entstuenden aus 3
+ * Aktivitaeten und 3 Gesundheitstagen — auch dann, wenn ein guenstiges
+ * Modell den vollen Kontext ohnehin bezahlt bekaeme.
+ */
+async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string> {
+  // Die vier Gedaechtnis-Regler von /admin — ohne sie greifen die
+  // Funktionsvorgaben aus lib/engines/memory.ts.
+  const cfg = await ladeEngineSettings();
   const profile = await getAthleteProfile(userId);
   const [activities, healthDays, races, memory] = await Promise.all([
     getActivities(userId, 200),
@@ -358,6 +371,8 @@ async function buildContext(userId: string): Promise<string> {
     macroOutlook,
     planIsCustom: isCustom,
     planSource: source,
+    tiefe,
+    engineSettings: cfg,
     planRoughIsCustom: roughIsCustom,
     currentPhase,
     compact: true,
@@ -395,8 +410,11 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
   if (!process.env.ANTHROPIC_API_KEY) return null;
 
   try {
+    // Das Routing zuerst: buildContext braucht die Tiefe, und die haengt am
+    // gewaehlten Modell.
+    const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
     const [context, training, tdee] = await Promise.all([
-      buildContext(userId),
+      buildContext(userId, routing.kontextVoll ? "voll" : "knapp"),
       describeTrainingToday(userId),
       tdeeFuerHeute(userId),
     ]);
@@ -404,7 +422,6 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
     // Zahlen sind maschinell auf Plausibilitaet pruefbar. Faellt die Pruefung
     // durch, laeuft derselbe Aufruf mit dem starken Modell — der Athlet sieht
     // also nie schlechtere Werte, nur seltener teurere.
-    const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
     const response = await mitSparModell(
       { guenstig: routing.model, stark: SONNET },
       (model) =>
@@ -481,13 +498,16 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
   if (!base?.calories) return null;
 
   try {
-    const [context, training] = await Promise.all([buildContext(userId), describeTrainingToday(userId)]);
+    const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
+    const [context, training] = await Promise.all([
+      buildContext(userId, routing.kontextVoll ? "voll" : "knapp"),
+      describeTrainingToday(userId),
+    ]);
     if (base.day?.date === todayIsoZurich() && base.day.trainingKey === training.key) return base.day;
     // Erst NACH dem Frische-Kurzschluss rechnen: an einem unveraenderten Tag
     // spart das drei Datenbankabfragen, die niemand liest.
     const tdee = await tdeeFuerHeute(userId);
 
-    const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
     const response = await mitSparModell(
       { guenstig: routing.model, stark: SONNET },
       (model) =>

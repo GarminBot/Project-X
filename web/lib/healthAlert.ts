@@ -102,6 +102,11 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       currentPhase: s.currentPhase,
     };
     const adherence = s.adherence;
+    // Die vier Gedaechtnis-Regler von /admin. Weiter oben wird cfg nur INNERHALB
+    // der Alarm-Ermittlung geladen; hier steht es ausserhalb, und ohne
+    // Durchreichen griffen die Funktionsvorgaben aus lib/engines/memory.ts
+    // statt der Einstellung.
+    const cfg = await ladeEngineSettings();
 
     const antwort = await frageModell({
       userId,
@@ -134,7 +139,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
           planCoverageUntil: ext.customCoverageUntil,
           currentPhase: ext.currentPhase,
           adherence,
-          compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp",
+          compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg,
         })}\n</athlete_context>\n\n` +
         `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme
           .map((a) => `- ${a.titel}: ${a.detail}`)

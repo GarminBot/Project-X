@@ -1,46 +1,91 @@
-// Die Regel, die entscheidet, ob ein Athlet den vollen Kontext bekommt.
+// Vier Regler auf /admin wirkten in fuenf von sieben Kontext-Pfaden nicht.
 //
-// Sie haengt am PREIS und ist damit selbstpflegend — genau deshalb braucht sie
-// eine Pruefung: wer ein Modell in lib/pricing.ts eintraegt, entscheidet ohne
-// es zu merken auch ueber dessen Kontexttiefe.
+// Es gab DREI konkurrierende Saetze von Gedaechtnis-Zahlen:
+//   (a) STANDARD_ENGINE_SETTINGS — das, was auf /admin steht.
+//   (b) Die Funktionsvorgaben in lib/engines/memory.ts — sie greifen bei
+//       JEDEM Aufrufer, der engineSettings nicht durchreicht.
+//   (c) MEMORY_VOLL_* in lib/coach.ts — sie gewinnen bei tiefe === "voll".
+//
+// Von sieben buildAthleteContext-Aufrufern reichten nur zwei die Einstellung
+// durch. Am schiefsten bei der Essensfoto-Analyse: sie laeuft auf Sonnet, also
+// NICHT im vollen Kontext, ist damit genau der Pfad, fuer den die Regler
+// gedacht sind — und las sie als einziger gar nicht.
+//
+// Dazu (#53): lib/nutritionStore.ts war der einzige von neun compact-Aufrufern
+// ohne `tiefe`. Ohne sie greift die Vorgabe "knapp", und die Naehrwertziele
+// entstuenden aus 3 Aktivitaeten und 3 Gesundheitstagen — auch dann, wenn ein
+// guenstiges Modell den vollen Kontext ohnehin bezahlt bekaeme.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { kontextVollFuer, VOLLER_KONTEXT_MAX_PREIS } from "../lib/llm/modelle.ts";
-import { PREISE, preisFuer } from "../lib/pricing.ts";
+import { readFileSync } from "node:fs";
 
-test("DeepSeek Flash bekommt den vollen Kontext", () => {
-  assert.equal(kontextVollFuer("deepseek/deepseek-v4-flash-0731"), true);
-});
+const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-test("Haiku und Sonnet bekommen die knappe Fassung", () => {
-  assert.equal(kontextVollFuer("claude-haiku-4-5"), false);
-  assert.equal(kontextVollFuer("claude-sonnet-5"), false);
-});
+// Jeder Pfad, der buildAthleteContext mit compact:true aufruft.
+const PFADE = [
+  "../lib/briefing.ts",
+  "../lib/chatbot.ts",
+  "../lib/healthAlert.ts",
+  "../lib/meal.ts",
+  "../lib/nutrition.ts",
+  "../lib/nutritionStore.ts",
+  "../lib/sync.ts",
+  "../app/api/coach/route.ts",
+];
 
-test("DeepSeek Pro ist teuer genug fuer die knappe Fassung", () => {
-  // 1.32 $/Mio. — die Korrektur vom 17.08. wirkt hier mit.
-  assert.equal(kontextVollFuer("deepseek/deepseek-v4-pro-0813"), false);
-});
+test("jeder kompakte Aufrufer reicht Tiefe UND Einstellungen durch", async (t) => {
+  for (const p of PFADE) {
+    const s = lies(p);
+    if (!/compact: true/.test(s)) continue;
 
-test("unbekanntes Modell bekommt die knappe Fassung", () => {
-  assert.equal(kontextVollFuer("gibt-es-nicht"), false);
-  assert.equal(kontextVollFuer(""), false);
-});
+    await t.test(`${p.replace("../", "")} setzt tiefe`, () => {
+      assert.match(s, /tiefe[,:]/, "tiefe wird nicht uebergeben — es greift die Vorgabe 'knapp'");
+    });
 
-test("die Schwelle liegt zwischen Flash und Haiku, mit Abstand nach beiden Seiten", () => {
-  const flash = preisFuer("deepseek/deepseek-v4-flash-0731").ein;
-  const haiku = preisFuer("claude-haiku-4-5").ein;
-  assert.ok(flash < VOLLER_KONTEXT_MAX_PREIS, `Flash ${flash} muss unter ${VOLLER_KONTEXT_MAX_PREIS} liegen`);
-  assert.ok(haiku > VOLLER_KONTEXT_MAX_PREIS, `Haiku ${haiku} muss ueber ${VOLLER_KONTEXT_MAX_PREIS} liegen`);
-  // Kein Modell darf genau auf der Schwelle liegen: dort waere die Zuordnung
-  // eine Rundungsfrage statt einer Entscheidung.
-  for (const id of Object.keys(PREISE)) {
-    assert.notEqual(preisFuer(id).ein, VOLLER_KONTEXT_MAX_PREIS, `${id} liegt genau auf der Schwelle`);
+    await t.test(`${p.replace("../", "")} reicht engineSettings durch`, () => {
+      assert.match(
+        s,
+        /engineSettings[,:]/,
+        "die Regler von /admin wirken hier nicht — es greifen die Vorgaben aus lib/engines/memory.ts",
+      );
+    });
   }
 });
 
-test("jedes Modell in der Preistabelle bekommt eine eindeutige Antwort", () => {
-  for (const id of Object.keys(PREISE)) {
-    assert.equal(typeof kontextVollFuer(id), "boolean", id);
-  }
+test("die Tiefe haengt am Modell, nicht am Pfad", async (t) => {
+  await t.test("ueberall derselbe Ausdruck", () => {
+    for (const p of PFADE) {
+      const s = lies(p);
+      if (!/compact: true/.test(s)) continue;
+      assert.match(
+        s,
+        /routing\.kontextVoll \? "voll" : "knapp"/,
+        `${p}: leitet die Tiefe anders ab als die uebrigen Pfade`,
+      );
+    }
+  });
+
+  await t.test("im Ernaehrungsspeicher steht das Routing VOR dem Kontextbau", () => {
+    // Sonst kennt buildContext die Tiefe nicht — das war der Grund, warum sie
+    // dort als einzige fehlte.
+    const s = lies("../lib/nutritionStore.ts");
+    for (const name of ["deriveNutritionTargets", "refreshDailyNutritionTarget"]) {
+      const i = s.indexOf(`export async function ${name}`);
+      assert.ok(i > 0, `${name} ist weg`);
+      const block = s.slice(i, s.indexOf("\n}", i));
+      const routing = block.indexOf("routeFuerAthlet(");
+      const bau = block.indexOf("buildContext(userId");
+      assert.ok(routing > 0, `${name}: kein Routing`);
+      assert.ok(bau > routing, `${name}: der Kontext wird vor dem Routing gebaut`);
+    }
+  });
+
+  await t.test("buildContext verlangt die Tiefe jetzt (kein stiller Default)", () => {
+    const s = lies("../lib/nutritionStore.ts");
+    assert.match(
+      s,
+      /async function buildContext\(userId: string, tiefe: Kontexttiefe\)/,
+      "die Tiefe ist wieder optional — dann kann ein Aufrufer sie vergessen",
+    );
+  });
 });

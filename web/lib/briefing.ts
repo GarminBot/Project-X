@@ -24,6 +24,7 @@ import { zustellen, zustellwege } from "./deliver";
 import { tdeeFuerHeute } from "./nutritionStore";
 import { getExtendedPlan, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
+import { ladeEngineSettings } from "./engines/settings";
 import { entscheideTageslage } from "./engines/decision";
 import {
   addCoachMessage,
@@ -119,6 +120,10 @@ export async function sendMorningBriefing(
   // fremdErlaubt: dieser Pfad laeuft ueber frageModell und kann deshalb auch
   // ein Nicht-Anthropic-Modell ausfuehren.
   const routing = await routeFuerAthlet(userId, "proaktiv", entscheid.budget, { fremdErlaubt: true });
+  // Die vier Gedaechtnis-Regler von /admin. Ohne Durchreichen greifen die
+  // Funktionsvorgaben aus lib/engines/memory.ts, und der Betreiber verstellt
+  // eine Einstellung, die dieser Pfad gar nicht liest.
+  const cfg = await ladeEngineSettings();
   // Erst NACH der Modellwahl pruefbar, welcher Schluessel gebraucht wird — aber
   // noch VOR der Reservierung, sonst verbrennt eine Absage den Tag.
   if (!schluesselVorhanden(routing.model)) return { ok: false, error: `Kein Schluessel fuer ${routing.model} konfiguriert.` };
@@ -371,7 +376,7 @@ export async function sendMorningBriefing(
     // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
     // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
     const frage = (zusatz: string) =>
-      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, kalender })}\n</athlete_context>\n\n` +
+      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, kalender })}\n</athlete_context>\n\n` +
       // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
       // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
       // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte

@@ -1121,12 +1121,14 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Essen und Erholung reden.
   const mealRange = todayRangeZurich();
   const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday });
+  // VOR dem Kontext-Bau geladen: die vier Gedaechtnis-Regler von /admin
+  // gehen dort mit hinein.
+  const engineCfg = await ladeEngineSettings();
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday });
 
   // Zustand für die Decision Engine. Rein gerechnet, kein Modellaufruf —
   // einmal für alle Gruppen dieses Durchlaufs.
   const engineState = await loadAthleteState(userId);
-  const engineCfg = await ladeEngineSettings();
   let mitModell = 0;
 
   for (const group of groups) {

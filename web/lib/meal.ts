@@ -19,6 +19,7 @@ import { leseVerbrauch } from "./pricing";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { nutritionSections } from "./frameworkDoc";
 import { getActivePlan } from "./plan";
+import { ladeEngineSettings } from "./engines/settings";
 import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces,
   getLatestGarminSnapshot,
 } from "./repo";
@@ -117,6 +118,10 @@ export async function analyzeMealPhoto(
   // OHNE fremdErlaubt: direktes SDK. Die Bild-Sperre in modelRouting greift
   // hier zusaetzlich — ein Modell ohne Bildverstaendnis kaeme gar nicht durch.
   const routing = await routeFuerAthlet(userId, "vision", await leseBudget(userId).catch(() => undefined));
+  // Die vier Gedaechtnis-Regler von /admin. Ohne Durchreichen greifen die
+  // Funktionsvorgaben aus lib/engines/memory.ts, und der Betreiber verstellt
+  // eine Einstellung, die dieser Pfad gar nicht liest.
+  const cfg = await ladeEngineSettings();
 
   // UNTERGRENZE FUER max_tokens — hier ausnahmsweise gegen das Routing.
   //
@@ -162,7 +167,7 @@ export async function analyzeMealPhoto(
       {
         art: "text",
         text:
-          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday })}\n</athlete_context>`,
+          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday })}\n</athlete_context>`,
       },
     ],
   });
