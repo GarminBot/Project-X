@@ -13,8 +13,13 @@
 // nach dem Training NIE WIEDER. Also genau EINMAL beim ersten Erfassen holen,
 // in activities.garminDetail ablegen, danach nie erneut abrufen. Damit kostet
 // eine Einheit einmalig 4-6 Anfragen statt bei jeder Frage neu — und
-// Auswertungen ueber Wochen (80/20-Kontrolle, Intervall-Soll-Ist,
-// Kraft-Progression) werden ueberhaupt erst moeglich.
+// Auswertungen ueber Wochen (Intervall-Soll-Ist, Kraft-Progression) werden
+// ueberhaupt erst moeglich.
+//
+// NICHT dabei: eine 80/20-Kontrolle. Hier stand sie frueher an erster
+// Stelle, aber die Zonenminuten tragen sie nicht — sie liegen nur je
+// Zonennummer vor, und eine Aufteilung INNERHALB der Zone, die die Schwelle
+// ueberspannt, ist daraus nicht rekonstruierbar.
 //
 // RATE-LIMIT, die harte Grenze dieses Projekts: Garmins Schnittstelle ist
 // inoffiziell, ihr Anti-Bot-System hat hier schon nach zwei schnellen
@@ -292,9 +297,17 @@ export async function fetchGarminActivityDetail(
     watt.max = w(["maxPower", "maximumPower"]);
   }
 
-  // --- 2) Zeit je Herzfrequenzzone: macht die 80/20-Regel ueberhaupt pruefbar ---
+  // --- 2) Zeit je Herzfrequenzzone (Garmins Geraeteeinteilung) ---
+  //
+  // Hier stand frueher: 'macht die 80/20-Regel ueberhaupt pruefbar'. Das war
+  // falsch. Garmin liefert Minuten je Zonennummer aus der Einteilung, die auf
+  // dem GERAET des Athleten hinterlegt ist. Die 80/20-Regel meint dagegen
+  // 'unterhalb der ersten Schwelle', und unser eigenes Zonenmodell rechnet in
+  // Prozent der LTHR (components/analytics/TodaysZones.tsx). Ob Garmins Grenze
+  // zwischen Z2 und Z3 dort liegt, weiss niemand — deshalb gehen die Grenzen
+  // jetzt mit, und die Zeile nennt sie statt eines abgeleiteten Prozentwerts.
   const zonen = await hole("Herzfrequenzzonen", `/activity-service/activity/${aktivitaetsId}/hrTimeInZones`);
-  const zonenListe = leseZonen(zonen);
+  const zonenListe = leseZonen(zonen, "bpm");
   if (zonenListe.length) detail.zonenMinuten = zonenListe;
 
   // --- 3) Runden: der Soll-Ist-Abgleich einer Intervall-Einheit ---
@@ -319,7 +332,7 @@ export async function fetchGarminActivityDetail(
   // Abruf waere dann eine Anfrage ins Nichts.
   if (istRadEinheit(opts.typ) && opts.ftpBekannt) {
     const leistung = await hole("Leistungszonen", `/activity-service/activity/${aktivitaetsId}/powerTimeInZones`);
-    const leistungsZonen = leseZonen(leistung);
+    const leistungsZonen = leseZonen(leistung, "watt");
     if (leistungsZonen.length) detail.leistungsZonenMinuten = leistungsZonen;
   }
 
@@ -327,18 +340,47 @@ export async function fetchGarminActivityDetail(
   return { detail: hatInhalt ? detail : null, avgHr, watt, erfolgreich, fehlgeschlagen, leer };
 }
 
-/** Zonen-Antwort lesen — gleiche Form fuer Puls- und Leistungszonen. */
-function leseZonen(daten: unknown): GarminZonenMinuten[] {
+/**
+ * Zonen-Antwort lesen — gleiche Form fuer Puls- und Leistungszonen.
+ *
+ * Die GRENZEN gehen mit, weil sie in derselben Antwort stehen — kein
+ * zusaetzlicher Abruf noetig; das Live-Werkzeug liest zoneLowBoundary aus
+ * demselben Endpunkt. Ohne sie sagt eine Zonennummer nur etwas ueber die
+ * Einteilung des Geraets, nicht ueber die Schwelle des Athleten.
+ *
+ * @param einheit Pflicht, weil dieselbe Struktur Puls UND Watt traegt.
+ */
+function leseZonen(daten: unknown, einheit: "bpm" | "watt"): GarminZonenMinuten[] {
   const liste = Array.isArray(daten) ? daten : istObj(daten) && Array.isArray(daten.zones) ? daten.zones : [];
-  const ergebnis: GarminZonenMinuten[] = [];
+
+  // ERST alle Roheintraege sammeln, DANN filtern.
+  //
+  // Die Obergrenze einer Zone ist die Untergrenze der naechsten. Wuerde erst
+  // gefiltert, erbte Z2 die Grenze der verworfenen Z3 — und die Zeile
+  // behauptete einen Bereich, den es so nie gab.
+  const roh: { zone: number; sek: number; von: number | null }[] = [];
   for (const eintrag of liste as unknown[]) {
     if (!istObj(eintrag)) continue;
     const nr = zahl(eintrag, ["zoneNumber", "zone", "zoneIndex"], 1);
     const sek = zahl(eintrag, ["secsInZone", "secondsInZone", "timeInZone"], 1);
-    if (nr == null || sek == null || sek < 30) continue; // unter einer halben Minute ist Rauschen
-    ergebnis.push({ zone: Math.round(nr), minuten: Math.round(sek / 60) });
+    if (nr == null || sek == null) continue;
+    roh.push({ zone: Math.round(nr), sek, von: zahl(eintrag, ["zoneLowBoundary", "lowBoundary"], 1) });
   }
-  return ergebnis.sort((a, b) => a.zone - b.zone);
+  roh.sort((a, b) => a.zone - b.zone);
+
+  const ergebnis: GarminZonenMinuten[] = [];
+  for (const [i, r] of roh.entries()) {
+    if (r.sek < 30) continue; // unter einer halben Minute ist Rauschen
+    const bis = roh[i + 1]?.von ?? null;
+    ergebnis.push({
+      zone: r.zone,
+      minuten: Math.round(r.sek / 60),
+      ...(r.von != null ? { von: Math.round(r.von) } : {}),
+      ...(bis != null ? { bis: Math.round(bis) } : {}),
+      ...(r.von != null || bis != null ? { einheit } : {}),
+    });
+  }
+  return ergebnis;
 }
 
 /** Runden-Antwort lesen (Garmin verpackt sie in lapDTOs). */
@@ -517,10 +559,24 @@ export async function verarbeiteOffeneAktivitaeten(
 /**
  * Eine Zeile fuer den Coach-Kontext: die Zonen-Aufteilung der letzten Einheit.
  *
- * Bewusst NUR diese eine Zeile aus dem ganzen Detail — sie macht die 80/20-
- * Regel aus dem Referenzdokument pruefbar ("war der lockere Lauf wirklich
- * locker"). Alles Uebrige gehoert in die Datenbank, auf /analytics und ins
- * Live-Werkzeug, nicht in einen Prompt, der bei JEDER Nachricht bezahlt wird.
+ * ── WAS SIE SAGT, UND WAS NICHT ─────────────────────────────────────────
+ * Hier stand frueher, die Zeile mache die 80/20-Regel pruefbar, und sie gab
+ * dafuer einen Prozentwert aus (Z1+Z2 = locker). Beides ist gestrichen.
+ *
+ * Garmins Zonennummern kommen aus der Einteilung auf dem GERAET des Athleten.
+ * Wir speichern davon nur die Nummer und die Minuten — die Grenzen standen
+ * nirgends. Ob Garmins Z2/Z3-Grenze mit der ersten Schwelle zusammenfaellt,
+ * auf die sich die 80/20-Regel bezieht, ist damit unbekannt. Unser eigenes
+ * Zonenmodell rechnet in Prozent der LTHR und kommt fast sicher woanders raus.
+ *
+ * Ein zu niedrig gemeldeter Locker-Anteil haette einen korrekt polarisiert
+ * trainierenden Athleten aufgefordert, noch lockerer zu laufen. Deshalb
+ * stehen jetzt die MINUTEN und die GRENZEN da — Fakten, aus denen der Coach
+ * bei Bedarf selbst schliessen kann — und kein Urteil.
+ *
+ * Bewusst NUR diese eine Zeile aus dem ganzen Detail. Alles Uebrige gehoert
+ * in die Datenbank, auf /analytics und ins Live-Werkzeug, nicht in einen
+ * Prompt, der bei JEDER Nachricht bezahlt wird.
  */
 export function renderZonenZeile(
   detail: GarminActivityDetail | null | undefined,
@@ -531,17 +587,28 @@ export function renderZonenZeile(
   if (!zonen?.length) return "";
   const gesamt = zonen.reduce((s, z) => s + z.minuten, 0);
   if (gesamt < 5) return "";
-  const teile = zonen.map((z) => `Z${z.zone} ${z.minuten}`);
-  // Anteil im lockeren Bereich (Zone 1 und 2) — die Zahl, um die es geht.
-  const locker = zonen.filter((z) => z.zone <= 2).reduce((s, z) => s + z.minuten, 0);
-  const anteil = Math.round((locker / gesamt) * 100);
+  // Mit Grenzen, wo sie vorliegen: eine bpm-Angabe kann nicht als
+  // physiologische Schwelle missverstanden werden, eine Zonennummer schon.
+  // Altbestand ohne Grenzen rendert weiterhin nur die Minuten.
+  const teile = zonen.map((z) => {
+    const bereich =
+      z.von != null && z.bis != null
+        ? ` ${z.von}-${z.bis}`
+        : z.von != null
+          ? ` ab ${z.von}`
+          : "";
+    return `Z${z.zone}${bereich} ${z.minuten}`;
+  });
+  const einheit = zonen.find((z) => z.einheit)?.einheit;
   // Das DATUM gehoert dazu, nicht nur der Titel: gerendert wird die neueste
   // Einheit MIT Detail, und das muss nicht die neueste Einheit sein. Schlaegt
   // der Detailabruf der tatsaechlich letzten Einheit fehl, beschriebe die
   // Zeile sonst eine aeltere als "letzte" — acht Zeichen gegen eine falsche
   // Zuordnung sind ein guter Tausch.
   const kennung = [datum, titel].filter(Boolean).join(", ");
-  return `- Zonen letzte Einheit${kennung ? ` (${kennung})` : ""}: ${teile.join(", ")} Min, ${anteil}% locker`;
+  // KEIN abgeleiteter Locker-Anteil mehr — siehe der Kommentar oben.
+  const zusatz = einheit ? ` ${einheit} (Garmins Geraeteeinteilung)` : " Min (Garmins Geraeteeinteilung, nicht LIT/HIT nach Abschnitt 2)";
+  return `- Garmin-Zonen letzte Einheit${kennung ? ` (${kennung})` : ""}: ${teile.join(", ")}${zusatz}`;
 }
 
 /**

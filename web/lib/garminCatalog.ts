@@ -287,7 +287,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     titel: "Zeit je Herzfrequenzzone einer Einheit",
     kategorie: "Einheit im Detail",
     bedeutung:
-      "Wie viele Minuten der Einheit in Zone 1 bis 5 lagen. Die entscheidende Kontrolle für die 80/20-Regel: ob ein lockerer Dauerlauf wirklich locker war oder unbemerkt in die Grauzone gerutscht ist.",
+      "Wie viele Minuten der Einheit in Zone 1 bis 5 lagen, samt der Grenzen in bpm. ACHTUNG: das ist Garmins Geraeteeinteilung, nicht die LIT/HIT-Grenze aus Abschnitt 2 — wo Garmins Z2/Z3-Grenze relativ zur ersten Schwelle liegt, ist unbekannt. Als Anhaltspunkt brauchbar, als 80/20-Kontrolle nicht.",
     pfad: "/activity-service/activity/{activity_id}/hrTimeInZones",
     http: "GET",
     parameter: ["activity_id"],
@@ -295,7 +295,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Herzfrequenzzonen\") -> activities.garminDetail.zonenMinuten; im Coach-Kontext als EINE Zeile fuer die letzte Einheit (lib/coach.ts zonenZeile -> lib/garminActivityDetail.ts renderZonenZeile); zusaetzlich live ueber activity_zones",
     luecke:
-      "Im Kontext steht nur die letzte Einheit mit dem Anteil im lockeren Bereich. Eine 80/20-Auswertung ueber Wochen ist mit den gespeicherten Daten moeglich, aber noch nirgends gerendert (waere ein Panel auf /analytics).",
+      "Der frueher gerenderte Anteil im lockeren Bereich ist ENTFALLEN: er setzte Garmins Z1+Z2 mit dem LIT-Bereich gleich, und dafuer gibt es keinen Beleg. Eine 80/20-Auswertung ueber Wochen ist mit diesen Daten AUCH NICHT moeglich — die Minuten liegen nur je Zone vor, eine Aufteilung innerhalb der Zone, die die Schwelle ueberspannt, ist daraus nicht rekonstruierbar. Das Referenzdokument nennt in Abschnitt 9 stattdessen Garmins eigenen Training Load Focus (Verteilung der letzten 4 Wochen samt Garmins Zielbaendern) als Soll-Ist-Check; der ist hier noch nicht inventarisiert.",
   },
   {
     id: "get_activity_power_in_timezones",

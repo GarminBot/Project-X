@@ -595,11 +595,15 @@ function compactActivities(
 /**
  * Die Zonen-Aufteilung der zuletzt aufgezeichneten Einheit — EINE Zeile.
  *
- * WARUM AUSGERECHNET DIESE: Sie macht die 80/20-Regel aus dem
- * Referenzdokument ueberhaupt erst pruefbar. Ohne sie sieht der Coach nur
- * "12 km, 62 Min, Puls 142" und kann nicht beurteilen, ob der lockere Lauf
- * wirklich locker war — die haeufigste Ursache fuer schleichende Ueberlastung
- * bei ambitionierten Amateuren.
+ * WARUM AUSGERECHNET DIESE: ohne sie sieht der Coach nur
+ * "12 km, 62 Min, Puls 142" — ein einzelner Durchschnittspuls verdeckt, ob
+ * ein lockerer Lauf in Wahrheit aus Wechseln bestand.
+ *
+ * SIE PRUEFT ABER NICHT DIE 80/20-REGEL, auch wenn genau das hier frueher
+ * stand. Garmins Zonennummern kommen aus der Einteilung auf dem GERAET des
+ * Athleten; wo deren Z2/Z3-Grenze relativ zur ersten Schwelle liegt, ist
+ * unbekannt. Deshalb nennt die Zeile Minuten und Grenzen und ueberlaesst
+ * die Deutung dem Coach, statt einen Locker-Anteil zu behaupten.
  *
  * Alles andere aus activities.garminDetail (Maximalpuls, Kalorien,
  * Hoehenmeter, Runden, Wetter, Kraftsaetze) bleibt bewusst DRAUSSEN: es liegt

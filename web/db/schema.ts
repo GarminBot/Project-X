@@ -1055,8 +1055,32 @@ export type StravaSegmentErgebnis = {
 // bei Kraft) und am Alter der Einheit. Fehlt ein Wert, fehlt genau dieser
 // Wert — nie der ganze Datensatz.
 
-/** Minuten in einer Zone. zone ist Garmins eigene Nummerierung (1-5). */
-export type GarminZonenMinuten = { zone: number; minuten: number };
+/**
+ * Minuten in einer Zone. zone ist Garmins eigene Nummerierung (1-5).
+ *
+ * DIE GRENZEN GEHOEREN DAZU, und zwar mit ihrer Einheit. Ohne sie sagt eine
+ * Zonennummer nur, wie das GERAET des Athleten eingeteilt ist — nicht, wo
+ * seine physiologische Schwelle liegt. Genau diese Gleichsetzung stand
+ * frueher als Begruendung im Code (die Zonen machten angeblich die
+ * 80/20-Regel pruefbar) und traegt nicht: unser eigenes Zonenmodell rechnet
+ * in Prozent der LTHR (components/analytics/TodaysZones.tsx), Garmins
+ * Geraeteeinteilung kann auf etwas ganz anderem beruhen, und gespeichert war
+ * von ihr gar nichts.
+ *
+ * Die Einheit ist Pflicht, sobald Grenzen dabei sind: dieselbe Struktur
+ * traegt PULS- und LEISTUNGSzonen (leseZonen bedient beide). Ein Feld namens
+ * "vonBpm" enthielte bei Leistungszonen Watt — dieselbe Fehlerklasse wie
+ * "Verhaeltnis 29.00" aus acwrPercent oder "1 h Erholung" aus Minuten.
+ */
+export type GarminZonenMinuten = {
+  zone: number;
+  minuten: number;
+  /** Untergrenze der Zone. Fehlt bei Altbestand. */
+  von?: number;
+  /** Obergrenze — aus der Untergrenze der naechsten Zone abgeleitet. */
+  bis?: number;
+  einheit?: "bpm" | "watt";
+};
 
 /** Eine Runde/ein Split einer Einheit — die Grundlage des Intervall-Soll-Ist. */
 export type GarminRunde = {
