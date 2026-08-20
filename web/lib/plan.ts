@@ -987,6 +987,18 @@ async function neuplanungAusfuehren(
   if (!direktErzwingen) {
     const batchId = await startePlanBatch(userId, context, today);
     if (batchId) {
+      // Den VERSUCH protokollieren, nicht erst das Ergebnis.
+      //
+      // Die Rotation im plan-review-Cron sortiert nach planLastAttemptAt.
+      // Ohne diese Zeile bleibt der Wert alt, solange der Batch laeuft —
+      // und faellt die Abholung aus (externer Cron weg), steht derselbe
+      // Athlet in JEDEM Lauf wieder vorn. startePlanBatch hat keine Sperre
+      // gegen einen bereits laufenden Batch, es entstuenden also
+      // verwaiste, bezahlte Jobs. Dieselbe Buchfuehrung wie in
+      // deferPlanRegeneration.
+      await updateAthleteProfile(userId, { planLastAttemptAt: new Date() }).catch((err) =>
+        console.error("planLastAttemptAt nach Batch-Start:", err),
+      );
       return {
         ok: false,
         batchLaeuft: true,

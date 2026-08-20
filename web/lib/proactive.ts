@@ -123,7 +123,11 @@ export type ProactiveOutcome = {
   briefing: "gesendet" | "wartet" | "verpasst" | "schon-gesendet" | "aus" | "fehler";
   briefingGrund: string;
   alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
-  ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet";
+  // "fehler" MUSS es geben: der catch im Ernaehrungs-Zweig setzte nur den
+  // Grund, der Status blieb auf "nicht-faellig" stehen. Ein Fehlschlag war
+  // damit von "heute nichts zu sagen" nicht unterscheidbar — weder auf /admin
+  // noch fuer die Totalausfall-Meldung.
+  ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet" | "fehler";
   /** Warum kein Ernaehrungs-Hinweis kam — im Klartext, sichtbar auf /admin. */
   ernaehrungGrund?: string;
   /** Wie viele vom Coach eingeplante Nachrichten dieser Lauf zugestellt hat. */
@@ -494,6 +498,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
         }
       } catch (err) {
         await releaseNotification(userId, "nutrition", key);
+        out.ernaehrung = "fehler";
         out.ernaehrungGrund = err instanceof Error ? err.message : String(err);
         console.error(`Nährstoff-Check für ${userId} fehlgeschlagen:`, err);
       }

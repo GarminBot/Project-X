@@ -395,7 +395,7 @@ export type ProactiveRunLog = {
   briefing: "gesendet" | "wartet" | "verpasst" | "schon-gesendet" | "aus" | "fehler";
   briefingGrund: string;
   alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
-  ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet";
+  ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet" | "fehler";
   ernaehrungGrund?: string;
 };
 

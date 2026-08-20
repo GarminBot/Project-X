@@ -16,6 +16,7 @@
 
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { runDueProactiveWork } from "@/lib/proactive";
+import { KEIN_KANAL } from "@/lib/deliver";
 import { getProfilesDueForMorningBriefing } from "@/lib/repo";
 import { todayIsoZurich } from "@/lib/time";
 import { starteZeitbudget, BEDARF_MODELLNACHRICHT_MS } from "@/lib/cronBudget";
@@ -42,6 +43,7 @@ export async function GET(req: Request) {
   const todayIso = todayIsoZurich();
   const due = await getProfilesDueForMorningBriefing(todayIso);
 
+  let checked = 0;
   let sent = 0;
   let waiting = 0;
   let missed = 0;
@@ -57,12 +59,33 @@ export async function GET(req: Request) {
       deferred++;
       continue;
     }
+    // ECHTER Zaehler statt due.length: meldeLaufLage bricht bei
+    // `gescheitert < checked` ab. Mit due.length als Nenner konnte der
+    // Alarm nie feuern, sobald ein einziger Athlet vertagt wurde — und
+    // vertagt wird im Morgenfenster regelmaessig, weil ein Modellaufruf
+    // rund 28 Sekunden braucht und nur einer pro Tick durchkommt.
+    checked++;
     await budget.miss(async () => {
       try {
         const r = await runDueProactiveWork(profile.userId, budget.endetUm());
         if (r.briefing === "gesendet") sent++;
         if (r.briefing === "wartet") waiting++;
         if (r.briefing === "verpasst") missed++;
+        // ── WEICHE FEHLER ZAEHLEN AUCH ──────────────────────────────────
+        //
+        // runDueProactiveWork ist ausdruecklich als "Wirft nie" gebaut und
+        // faengt praktisch alles ab. Der catch darunter hatte damit kaum eine
+        // Quelle — `ok` war nahezu konstant true, und ein Totalausfall (Modell
+        // oder Messenger fuer ALLE weg) meldete gruen. Genau der Fall, fuer den
+        // meldeLaufLage gebaut ist.
+        //
+        // KEIN_KANAL ist ausgenommen: ein Konto ohne Messenger und ohne
+        // Web-Aktivitaet ist ein Ruhezustand, kein Fehler. lib/proactive.ts
+        // macht diese Unterscheidung fuers Log bereits.
+        if (r.briefing === "fehler" && !(r.briefingGrund ?? "").startsWith(KEIN_KANAL)) {
+          errors.push(`${profile.userId}: Morgengruss — ${r.briefingGrund ?? "ohne Grund"}`);
+          gescheitert++;
+        }
         details.push(`${profile.userId.slice(0, 8)}: ${r.briefing} (${r.briefingGrund})`);
       } catch (err) {
         errors.push(`${profile.userId}: ${err instanceof Error ? err.message : String(err)}`);
@@ -71,11 +94,11 @@ export async function GET(req: Request) {
     });
   }
 
-  await meldeLaufLage("morning-briefing", due.length, gescheitert, errors);
+  await meldeLaufLage("morning-briefing", checked, gescheitert, errors);
 
   return Response.json({
     // Ehrlich statt dekorativ. Statuscode bleibt bewusst 200 — Begruendung in
     // lib/opsAlarm.ts (meldeLaufLage).
     ok: errors.length === 0,
-    checked: due.length, sent, waiting, missed, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), details, errors });
+    checked, faellig: due.length, sent, waiting, missed, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), details, errors });
 }

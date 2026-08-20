@@ -79,6 +79,10 @@ export async function GET(req: Request) {
   // ist — die Schranke muss also gerade dann greifen.
   let neuaufbauVersuche = 0;
   const gerollt: string[] = [];
+  // Angestossene Batch-Neuaufbaeue: KEIN Fehler und kein Erfolg, sondern der
+  // Normalfall dieses Wegs — der Plan entsteht im Hintergrund und wird beim
+  // naechsten proaktiven Lauf abgeholt.
+  const angestossen: string[] = [];
   const skipped: string[] = [];
   const errors: string[] = [];
   // Zaehlt Athleten, bei denen dieser Durchgang scheiterte — Grundlage fuer
@@ -174,6 +178,12 @@ export async function GET(req: Request) {
         const result = await regeneratePlanFromFullContext(userId, "automatische Planpflege", false, startedAt + maxDuration * 1000);
         if (result.ok) {
           regenerated.push(`${userId}: ${need.reason}`);
+        } else if ("batchLaeuft" in result && result.batchLaeuft) {
+          // KEIN Fehler: der Plan entsteht gerade im Hintergrund, das ist
+          // der Normalfall dieses Wegs. Landete er in `errors`, meldete die
+          // Route ok:false — und damit bedeutet ok:false nichts mehr, genau
+          // wenn eine Ueberwachung daraufschaut.
+          angestossen.push(`${userId}: ${need.reason}`);
         } else {
           errors.push(`${userId}: ${result.error}`);
         }
@@ -236,5 +246,5 @@ export async function GET(req: Request) {
     // lib/opsAlarm.ts (meldeLaufLage).
     ok: errors.length === 0,
     candidates: userIds.length,
-    checked, regenerated, gerollt, skipped, errors });
+    checked, regenerated, angestossen, gerollt, skipped, errors });
 }

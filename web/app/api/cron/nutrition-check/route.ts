@@ -11,6 +11,7 @@
 
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { runDueProactiveWork } from "@/lib/proactive";
+import { KEIN_KANAL } from "@/lib/deliver";
 import { getUserIdsForBackgroundWork } from "@/lib/repo";
 import { starteZeitbudget, BEDARF_MODELLNACHRICHT_MS } from "@/lib/cronBudget";
 import { meldeLaufLage } from "@/lib/opsAlarm";
@@ -48,6 +49,21 @@ export async function GET(req: Request) {
       try {
         const r = await runDueProactiveWork(userId, budget.endetUm());
         if (r.ernaehrung === "gesendet") sent++;
+        // ── WEICHE FEHLER ZAEHLEN AUCH ──────────────────────────────────
+        //
+        // runDueProactiveWork ist ausdruecklich als "Wirft nie" gebaut und
+        // faengt praktisch alles ab. Der catch darunter hatte damit kaum eine
+        // Quelle — `ok` war nahezu konstant true, und ein Totalausfall (Modell
+        // oder Messenger fuer ALLE weg) meldete gruen. Genau der Fall, fuer den
+        // meldeLaufLage gebaut ist.
+        //
+        // KEIN_KANAL ist ausgenommen: ein Konto ohne Messenger und ohne
+        // Web-Aktivitaet ist ein Ruhezustand, kein Fehler. lib/proactive.ts
+        // macht diese Unterscheidung fuers Log bereits.
+        if (r.ernaehrung === "fehler" && !(r.ernaehrungGrund ?? "").startsWith(KEIN_KANAL)) {
+          errors.push(`${userId}: Naehrstoff-Hinweis — ${r.ernaehrungGrund ?? "ohne Grund"}`);
+          gescheitert++;
+        }
       } catch (err) {
         errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
         gescheitert++;
