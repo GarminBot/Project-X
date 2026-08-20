@@ -83,10 +83,19 @@ export async function gesamtlage(): Promise<{ ausgegebenUsd: number; grenzeUsd: 
 // 18.08.: eine Chat-Nachricht auf DeepSeek Flash kostet 0.0022 $, auf Haiku
 // 0.0317 $ — ein Athlet auf Flash erreicht 3 $ praktisch nie, einer auf
 // Haiku schon, und genau der wuerde dann zusaetzlich gekuerzte Antworten
-// bekommen. 0.85 laesst den Normalbetrieb in Ruhe und behaelt die letzten
-// 15 % als Puffer vor der harten Grenze.
-export const STUFE_KURZ = 0.85;
+// bekommen.
+//
+// IN DER REIHENFOLGE, IN DER SIE GREIFEN. Sie standen hier als 0.85 / 0.8 /
+// 1.0 und lasen sich damit wie eine aufsteigende Leiter — wer eine Stufe
+// ergaenzt, setzt sie dann an die falsche Stelle, und das faellt erst auf,
+// wenn ein Athlet ins Budget laeuft. Das Verhalten war korrekt (jede Stufe
+// wird unabhaengig mit >= verglichen), die Darstellung nicht.
+//
+// Der alte Begruendungssatz sprach zudem von "den letzten 15 % als Puffer" —
+// tatsaechlich wird bei 80 % bereits Sonnet gesperrt, der Puffer ist also
+// 20 % und der Normalbetrieb wird schon vorher angefasst.
 export const STUFE_KEIN_SONNET = 0.8;
+export const STUFE_KURZ = 0.85;
 export const STUFE_VOLL = 1.0;
 
 /**

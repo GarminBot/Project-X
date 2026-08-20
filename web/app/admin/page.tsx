@@ -60,7 +60,7 @@ import {
 } from "@/lib/repo";
 import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
-import { currentTimeZurich, todayIsoZurich } from "@/lib/time";
+import { currentTimeIn, todayIsoIn } from "@/lib/time";
 import { leseNutzungsReport } from "@/lib/usage";
 import { bewerte, BUDGET_USD, gesamtlage, TAGES_LIMIT_NACHRICHTEN } from "@/lib/budget";
 import { formatUsd } from "@/lib/pricing";
@@ -369,7 +369,6 @@ export default async function AdminPage({
   const [gesamt, einladungen] = await Promise.all([gesamtlage(), listeEinladungen()]);
   const einladungPflicht = einladungNoetig();
   const telegramGesichert = await webhookIstGesichert();
-  const heuteIso = todayIsoZurich();
 
   if (!gewaehlt) {
     return <p className="text-sm text-zinc-500">Noch keine Athleten registriert.</p>;
@@ -400,15 +399,20 @@ export default async function AdminPage({
         minute: Number(state.profile.morningBriefingTime.split(":")[1] ?? "0"),
       }
     : null;
-  const jetztZurich = currentTimeZurich();
+  // IN DER ZONE DES ATHLETEN, nicht in Zuercher Zeit. lib/proactive.ts
+  // entscheidet dort ebenfalls in seiner Zone; wer hier anders rechnet, zeigt
+  // auf der Diagnoseflaeche ein anderes Urteil als der Sender getroffen hat.
+  const athletenZone = state.profile.timezone;
+  const jetztLokal = currentTimeIn(athletenZone);
+  const heuteLokal = todayIsoIn(athletenZone);
   const wake = pruefeAufwachen({
     sleepHours: heutigerTag?.sleepHours ?? null,
     sleepStatus: heutigerTag?.sleepStatus ?? null,
     sleepEndAt: heutigerTag?.sleepEndAt ?? null,
     vorher: state.profile.wakeState,
-    todayIso: todayIsoZurich(),
-    aktuelleStunde: jetztZurich.hour,
-    aktuelleMinute: jetztZurich.minute,
+    todayIso: heuteLokal,
+    aktuelleStunde: jetztLokal.hour,
+    aktuelleMinute: jetztLokal.minute,
     wunschStunde: Number.isFinite(wunsch?.stunde) ? (wunsch?.stunde ?? null) : null,
     wunschMinute: Number.isFinite(wunsch?.minute) ? (wunsch?.minute ?? 0) : 0,
     schlafSignalMoeglich: state.healthDays.some((h) => h.sleepHours != null),
@@ -432,8 +436,8 @@ export default async function AdminPage({
       wunschStunde: Number.isFinite(wunsch?.stunde) ? (wunsch?.stunde ?? null) : null,
       wunschMinute: Number.isFinite(wunsch?.minute) ? (wunsch?.minute ?? 0) : 0,
       schlafSignalMoeglich: state.healthDays.some((h) => h.sleepHours != null),
-      zeitzone: state.profile.timezone,
-      todayIso: todayIsoZurich(),
+      zeitzone: athletenZone,
+      todayIso: heuteLokal,
     },
     cfg,
   );
@@ -559,7 +563,11 @@ export default async function AdminPage({
             </thead>
             <tbody>
               {ueberblick.map((a) => {
-                const b = briefingLage(a, heuteIso);
+                // Das Briefing-Datum wird in der Zone des Athleten
+                // geschrieben — gegen Zuercher Zeit verglichen zeigt die Zeile
+                // bei abweichender Zone gelb "offen", obwohl die Nachricht
+                // fuer SEINEN Tag laengst raus ist.
+                const b = briefingLage(a, todayIsoIn(a.zeitzone));
                 const l = laufLage(a);
                 const q = quellenLage(a);
                 return (
@@ -808,7 +816,7 @@ export default async function AdminPage({
           <p className="text-sm text-zinc-500">Kein Garmin-Schnappschuss vorhanden (nicht verbunden oder noch nie synchronisiert).</p>
         ) : (
           <>
-            <Zeile k="Stand" v={garminSnap.date} ton={garminSnap.date === todayIsoZurich() ? "gut" : "warn"} />
+            <Zeile k="Stand" v={garminSnap.date} ton={garminSnap.date === heuteLokal ? "gut" : "warn"} />
             <Zeile k="Trainingsstatus" v={garminSnap.trainingStatus ?? "—"} />
             <Zeile k="VO2max Lauf / Rad" v={`${garminSnap.vo2maxRunning ?? "—"} / ${garminSnap.vo2maxCycling ?? "—"}`} />
             <Zeile k="Fitnessalter" v={garminSnap.fitnessAge != null ? String(garminSnap.fitnessAge) : "—"} />

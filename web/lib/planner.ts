@@ -205,7 +205,6 @@ function wendeSkelettAn(
       const typ = rolleZuSessionTyp(e.rolle, {
         blockwoche: ctx.isBlockWeek,
         taper: false,
-        testwoche: false,
       });
       // Das Wochenbudget schlaegt das Skelett: sind die harten Einheiten
       // aufgebraucht, wird der Tag locker — MIT Begruendung, nicht still.

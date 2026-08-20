@@ -2771,6 +2771,15 @@ export type BackendUeberblick = {
   quellen: number;
   /** Älteste Sync-Zeit über alle Pull-Quellen (die schwächste Stelle). */
   aeltesterSync: string | null;
+  /**
+   * Die Zeitzone des Athleten.
+   *
+   * GEBRAUCHT, WEIL briefingDatum IN SEINER Zone geschrieben wird
+   * (lib/proactive.ts). Wer es gegen Zuercher Zeit vergleicht, sieht bei
+   * einem Athleten in einer anderen Zone "offen", obwohl die Nachricht
+   * fuer SEINEN Tag laengst raus ist.
+   */
+  zeitzone: string | null;
   /** Quelle, die zu diesem ältesten Sync gehört — sagt, wo man nachschauen muss. */
   aelteste: string | null;
 };
@@ -2787,6 +2796,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       lauf: athleteProfiles.proactiveLastRun,
       turn: athleteProfiles.coachLastTurn,
       planFehler: athleteProfiles.planLastRegenerationError,
+      zeitzone: athleteProfiles.timezone,
     })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
@@ -2832,6 +2842,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       quellen: liste.length,
       aeltesterSync: schwaechste?.lastSyncedAt ? schwaechste.lastSyncedAt.toISOString() : null,
       aelteste: schwaechste?.provider ?? null,
+      zeitzone: p.zeitzone ?? null,
     };
   });
 }
@@ -3295,8 +3306,18 @@ export async function deleteActivitiesBySource(userId: string, source: string) {
 // Löscht ein Konto KOMPLETT — users-Zeile plus per ON DELETE CASCADE alles,
 // was daran hängt (Profil, Verbindungen inkl. Tokens, Aktivitäten,
 // Gesundheitsdaten, Pläne, Chat-Verlauf, Mahlzeiten, Gedächtnis, Wettkämpfe,
-// Link-Codes, Versand-Protokoll). Alle 11 users-Referenzen im Schema sind
-// cascade — geprüft, nicht angenommen. Nur für die Admin-Ansicht gedacht.
+// Link-Codes, Versand-Protokoll).
+//
+// JEDE user_id-Spalte im Schema haengt per ON DELETE CASCADE; die vier
+// updatedBy/createdBy/usedBy-Verweise sind bewusst "set null" (globale
+// Einstellungen und verbrauchte Einladungscodes gehoeren nicht dem Athleten
+// und ueberleben seine Loeschung).
+//
+// OHNE FESTE ZAHL, und das ist der Punkt: hier stand "Alle 11
+// users-Referenzen ... geprüft, nicht angenommen", waehrend es tatsaechlich
+// 23 sind. Eine Zahl im Kommentar veraltet lautlos und wird dann als Beleg
+// gelesen. Die Pruefung steht jetzt in tests/kaskade.test.mjs und laeuft mit.
+// Nur für die Admin-Ansicht gedacht.
 export async function deleteUserCompletely(userId: string): Promise<void> {
   await db.delete(users).where(eq(users.id, userId));
 }

@@ -1981,11 +1981,9 @@ export function buildAthleteContext(params: {
       // harte Einheit HIT oder Schwelle heisst.
       blockwoche: false,
       taper: zyklusphase === "taper",
-      // Level MUSS mit: ohne ihn rechnet zyklusLage mit dem Amateur-Default
-      // (Periode 12), und fuer einen Elite-Athleten (Periode 8) meldete der
-      // Abgleich die Testwoche damit zum falschen Zeitpunkt. Der Wert steht
-      // eine Zeile darunter ohnehin schon da.
-      testwoche: zyklusLage(profile.memberSince, today, profile.level).testwoche,
+      //  faellt hier weg: skelettAbgleich hat es nie gelesen, und
+      // dieser Aufruf berechnete zyklusLage ein zweites Mal mit denselben
+      // Argumenten fuer einen Wert, den niemand ausgewertet hat.
       level: profile.level,
     }),
   );

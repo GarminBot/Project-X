@@ -223,7 +223,13 @@ export function skelettFuerTag(
  */
 export function rolleZuSessionTyp(
   rolle: SkelettRolle,
-  ctx: { blockwoche: boolean; taper: boolean; testwoche: boolean },
+  // KEIN `testwoche` mehr: es wurde durch beide Signaturen gereicht und in
+  // keinem Rumpf gelesen. Der Testbefehl aus Abschnitt 3.2 kommt ueber den
+  // Kontext-Block (lib/coach.ts), nicht ueber das Skelett. Soll er auch hier
+  // wirken (in der Testwoche wird aus `schluessel` der Testbefehl statt
+  // HIT/Schwelle), ist das eine bewusste fachliche Entscheidung samt Test —
+  // kein durchgereichter Wert, der im Ziel verpufft.
+  ctx: { blockwoche: boolean; taper: boolean },
 ): SessionTyp {
   switch (rolle) {
     case "fix":
@@ -319,7 +325,7 @@ export type SkelettAbweichung = { tag: string; datum: string; erwartet: SkelettR
 export function skelettAbgleich(
   s: TrainingSkeleton | null,
   plan: { date: string; day: string; sessionTyp?: SessionTyp | null; title: string }[],
-  ctx: { blockwoche: boolean; taper: boolean; testwoche: boolean; level: Level },
+  ctx: { blockwoche: boolean; taper: boolean; level: Level },
 ): SkelettAbweichung[] {
   if (!s) return [];
   const out: SkelettAbweichung[] = [];

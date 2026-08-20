@@ -26,7 +26,7 @@ import {
   getRaces,
   getLatestGarminSnapshot,
 } from "@/lib/repo";
-import { todayRangeZurich } from "@/lib/time";
+import { todayIsoZurich, todayRangeZurich } from "@/lib/time";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -122,7 +122,10 @@ export async function GET(req: Request) {
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
     compact: false, mealsToday, engineSettings: cfg,
   });
-  const planReq = bauePlanRequest(planKontext, new Date().toISOString().slice(0, 10));
+  // todayIsoZurich statt der Serverzeit: zwischen 00:00 und 02:00 stuende
+  // sonst das Vortagsdatum im Prompt. Fuer die gemessenen Zeichenlaengen
+  // ist das folgenlos, aber ein falsches Datum gehoert in keinen Prompt.
+  const planReq = bauePlanRequest(planKontext, todayIsoZurich());
   const planSystem = (planReq.system as { text: string }[]).map((b) => b.text);
   const planMessung = {
     systemRahmenwerk: `${planSystem[0].length} Zeichen (~${tok(planSystem[0].length)} Tokens)`,

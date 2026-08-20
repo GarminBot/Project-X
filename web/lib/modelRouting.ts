@@ -88,7 +88,7 @@ export type TaskTyp =
    * Rollender Tageslauf: haengt einen Tag an und baut einen aus.
    *
    * Eigene Aufgabe statt der vollstaendigen Planung, weil die Rechnung eine
-   * andere ist. Gemessen am 18.08.: der Output faellt von 3^7453 auf ~650
+   * andere ist. Gemessen am 18.08.: der Output faellt von 3'453 auf ~650
    * (77 % davon sind das Referenzdokument). Damit wird DeepSeek V4 Pro hier
    * bezahlbar — 1.85 $/Monat gegen 4.02 $ heute — und Pro ist das staerkste
    * verfuegbare Modell fuer genau diese Aufgabe.
