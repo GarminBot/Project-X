@@ -80,8 +80,7 @@ test("Einstellungen frieren die Code-Vorgaben nicht mehr ein", async (t) => {
     assert.ok(keys.length > 20, `nur ${keys.length} Schwellen gefunden — der Ausdruck greift nicht mehr`);
 
     const texte = /export const EINSTELLUNGS_TEXTE[^=]*=\s*\{([\s\S]*?)\n\};/.exec(s)[1];
-    const a = lies("../lib/adminActions.ts");
-    const grenzen = /const GRENZEN[^=]*=\s*\{([\s\S]*?)\n\};/.exec(a)[1];
+    const grenzen = /export const GRENZEN[^=]*=\s*\{([\s\S]*?)\n\};/.exec(s)[1];
 
     for (const k of keys) {
       assert.ok(new RegExp(`^\\s*${k}:`, "m").test(texte), `${k} hat keinen Text`);
@@ -108,5 +107,34 @@ test("kontextVollFuer sagt, was es wirklich prueft", async (t) => {
       !/kontextFenster/.test(typ),
       "die Tabelle fuehrt jetzt ein Kontextfenster — dann soll kontextVollFuer es auch pruefen",
     );
+  });
+});
+
+test("die gespeicherte Zeile wird beim LESEN geprueft", async (t) => {
+  // Vorher galt jeder endliche Zahlenwert aus der Datenbank ungeprueft. Die
+  // Plausibilitaetsgrenzen lagen in lib/adminActions.ts und griffen damit nur
+  // im Formularpfad — ein Wert, der auf anderem Weg in die Zeile kam, schaltete
+  // seinen Alarm still ab.
+  const s = lies("../lib/engines/settings.ts");
+  const block = s.slice(s.indexOf("export async function ladeEngineSettings"));
+  const rumpf = block.slice(0, block.indexOf("\n}"));
+
+  await t.test("ein Wert ausserhalb seiner Grenze wird verworfen", () => {
+    assert.ok(/GRENZEN\[key as keyof EngineSettings\]/.test(rumpf), "die Grenze wird beim Lesen nicht geprueft");
+    assert.ok(/value < min \|\| value > max/.test(rumpf), "der Bereichsvergleich fehlt");
+    assert.ok(/console\.warn/.test(rumpf), "ein verworfener Wert verschwindet lautlos");
+  });
+
+  await t.test("ein abgeschaffter Schluessel wird ignoriert", () => {
+    // Sonst ueberlebt er jede Aenderung: gelesen, aufgefuellt, beim naechsten
+    // Speichern zurueckgeschrieben.
+    assert.ok(/!\(key in STANDARD_ENGINE_SETTINGS\)/.test(rumpf), "unbekannte Schluessel werden weiterhin uebernommen");
+  });
+
+  await t.test("die Grenzen stehen dort, wo gelesen wird", () => {
+    assert.ok(/export const GRENZEN/.test(s), "GRENZEN ist nicht in settings.ts");
+    const a = lies("../lib/adminActions.ts");
+    assert.ok(!/^const GRENZEN/m.test(a), "in adminActions.ts steht wieder eine eigene Kopie");
+    assert.ok(/GRENZEN,/.test(a) || /GRENZEN\b/.test(a), "adminActions.ts benutzt die Grenzen nicht mehr");
   });
 });

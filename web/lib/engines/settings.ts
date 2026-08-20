@@ -190,6 +190,53 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
   },
 };
 
+/**
+ * Plausibilitaetsbereich je Schwelle.
+ *
+ * Stand FRUEHER in lib/adminActions.ts und griff damit nur beim Speichern
+ * ueber das Formular. Ein Wert, der auf anderem Weg in die Zeile kommt — per
+ * SQL von Hand, aus einem aelteren Deployment mit weiteren Grenzen, oder weil
+ * eine Grenze spaeter verengt wurde — galt dauerhaft und ohne Warnung.
+ *
+ * Die Pruefung sass damit an der falschen Stelle: eine vertippte Null bei
+ * "Schlaf-Alarm unter" schaltet den Alarm still ab, und genau das soll sie
+ * verhindern. Jetzt wird beim LESEN geprueft — dort, wo der Wert wirkt.
+ */
+export const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
+  bemerkenswertDauerFaktor: [1.05, 5],
+  bemerkenswertDistanzFaktor: [1.05, 5],
+  tsbStarkErmuedet: [-100, 0],
+  langePauseTage: [2, 60],
+  // Nur 0 oder 1 — ein Schalter, keine Schwelle.
+  postWorkoutNurBeiAuffaelligkeit: [0, 1],
+  langeEinheitMin: [30, 300],
+  rhrHinweisDelta: [1, 30],
+  rhrAlarmDelta: [2, 40],
+  rhrAbsolutAlarm: [60, 160],
+  hrvHinweisSd: [0.5, 5],
+  hrvAlarmSd: [0.5, 6],
+  schlafHinweisH: [1, 10],
+  schlafAlarmH: [0.5, 9],
+  wakeGeduldStunden: [0, 12],
+  wakeStabilMinuten: [0, 240],
+  memoryBasisAnzahl: [1, 100],
+  memoryTrefferAnzahl: [0, 100],
+  memoryMaxZeichen: [100, 5000],
+  memoryBudgetZeichen: [200, 40000],
+  ernaehrungKalorienAnteil: [0.1, 1],
+  ernaehrungKohlenhydratAnteil: [0.1, 1],
+  wakeFruehestensStunde: [0, 12],
+  wakeWachMinuten: [0, 180],
+  wakeNachtSchutzStunde: [0, 8],
+  wakeMinSchlafFruehstart: [0, 10],
+  // Unter 1 h waere das Fenster praktisch immer zu (der Cron laeuft nicht
+  // sekundengenau), ueber 12 h waere es keine Morgennachricht mehr.
+  wakeFensterStunden: [1, 12],
+  wakeMorgenEndeStunde: [8, 18],
+  wakeLetzteChanceMinuten: [15, 240],
+  werkzeugeNachladen: [0, 1],
+};
+
 let cache: { at: number; werte: Required<EngineSettings> } | null = null;
 const CACHE_MS = 60_000;
 
@@ -206,9 +253,23 @@ export async function ladeEngineSettings(): Promise<Required<EngineSettings>> {
   }
   const werte = { ...STANDARD_ENGINE_SETTINGS };
   for (const [key, value] of Object.entries(gespeichert)) {
-    if (typeof value === "number" && Number.isFinite(value)) {
-      (werte as Record<string, number>)[key] = value;
+    if (typeof value !== "number" || !Number.isFinite(value)) continue;
+    // Ein Schluessel, den der Code nicht mehr kennt, wurde bisher uebernommen
+    // UND beim naechsten Speichern zurueckgeschrieben — eine abgeschaffte
+    // Stellschraube ueberlebte damit jede Aenderung und sah bei der naechsten
+    // Ursachensuche aus, als waere sie noch aktiv. Dasselbe Muster wie
+    // saeubere() in lib/llm/modellWahl.ts.
+    if (!(key in STANDARD_ENGINE_SETTINGS)) continue;
+    const [min, max] = GRENZEN[key as keyof EngineSettings];
+    if (value < min || value > max) {
+      console.warn(
+        `engineSettings: ${key} = ${value} liegt ausserhalb von ${min}-${max} — Code-Vorgabe ${
+          (STANDARD_ENGINE_SETTINGS as Record<string, number>)[key]
+        } wird verwendet.`,
+      );
+      continue;
     }
+    (werte as Record<string, number>)[key] = value;
   }
   cache = { at: Date.now(), werte };
   return werte;
