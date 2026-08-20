@@ -1412,3 +1412,45 @@ verlaengert, muss das Limit mitdenken.
 Nicht entschieden, weil lib/coach.ts es ausdruecklich offen gelassen hat:
 "Das ist eine Trainingsvorgabe, keine Anzeigefrage — und sie gehoert nicht
 als Nebenwirkung einer Fensteraenderung geaendert."
+
+### Der CTL-Anlauf ist entschieden und umgesetzt (2026-08-20)
+
+Auf Wunsch vereinheitlicht: alle vier Stellen rechnen mit der vollen
+Historie. Gemessen an den echten Konten, Coach vorher -> nachher: erich
+-20.8 -> -13.0, noe -44.1 -> -37.6, fynn -8.3 -> -6.6, auktion 2.4 -> 21.5.
+
+**Die adversarische Gegenpruefung hat die erste Fassung gekippt**, und zwar
+zu Recht. Zwei unabhaengige Skeptiker fanden denselben Fehler: lib/coach.ts
+laedt selbst keine Aktivitaeten, es bekommt sie als Parameter — und die zehn
+Aufrufer standen weiter auf 200 Zeilen. Die Zeilengrenze schneidet VOR dem
+Anlauf, "voll" war dort also wirkungslos. Meine eigene Messung hatte das
+verdeckt, weil sie mit 500 Zeilen rechnete statt mit dem, was der Coach
+tatsaechlich laedt.
+
+Mein Waechter-Test hatte an genau dieser Stelle einen blinden Fleck: er
+uebersprang jede Datei ohne getActivities-Treffer, also ausgerechnet
+lib/coach.ts (dessen einziges Vorkommen ein Kommentar ist). 868 Tests gruen
+bei 19 Punkten Abweichung. Jetzt prueft er die Aufrufer, und daneben steht
+ein Rechen-Test, der den Fall unabhaengig von jeder Regex gefangen haette.
+
+**Eine Zusage wurde praezisiert statt wiederholt.** "Keine Gate-Entscheidung
+aendert sich" traegt nicht — richtig ist "keine der beiden ABSOLUTSCHWELLEN
+(-30, -5) wechselt". Ueber die STEIGUNG beruehrt die Aenderung sehr wohl
+weitere Entscheidungspunkte: der kalte Anlauf erzeugte eine Aufwaertsdrift
+von rund 0.19 TSB pro Tag, und mit ihr faellt bei auktion die Form-Richtung
+von "stabil" auf "steigend". Das ist die richtige Richtung — Abschnitt 5.1
+macht den Trend zur Leitgroesse, und die Drift taeuschte ausgerechnet dort
+Erholung vor, wo keine lief.
+
+Zwei Robustheitsluecken wurden dabei ueberhaupt erst scharf, weil jetzt ein
+DATENWERT den Startpunkt bestimmt: ein kaputter Datumsschluessel konnte die
+Reihe komplett loeschen (activities.date ist TEXT), und eine einzelne Zeile
+mit einem Provider-Nullzeitstempel machte den Aufruf 150-mal langsamer.
+Beides geschlossen.
+
+Bewusst NICHT umgesetzt: der Vorschlag, die NFOR-Rueckrechnung mit einem
+eigenen Anker-Deckel zu versehen. Der 365-Tage-Deckel rollt bereits mit dem
+Anker mit und stellt die Vergleichbarkeit her, sobald ein Athlet ein Jahr
+Historie hat; darunter bleibt eine Spreizung von rund 0.4 Punkten gegen eine
+2-Punkte-Schwelle, und sie wirkt konservativ (aeltere Wochen loesen schwerer
+aus).
