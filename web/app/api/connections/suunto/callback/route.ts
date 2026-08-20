@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
 import { exchangeSuuntoCode, SuuntoApiError } from "@/lib/suunto";
 import { encrypt } from "@/lib/vault";
-import { rueckwegUrl } from "@/lib/oauthReturn";
+import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const error = url.searchParams.get("error");
 
   if (error) {
-    return Response.redirect(await rueckwegUrl({ error: "suunto_denied" }));
+    return oauthFehler("Suunto hat die Freigabe nicht erteilt.");
   }
 
   const store = await cookies();
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
   store.delete("suunto_oauth_state");
 
   if (!code) {
-    return new Response("Suunto hat keinen Autorisierungscode zurückgegeben.", { status: 400 });
+    return oauthFehler("Suunto hat keinen Autorisierungscode zurückgegeben — bitte nochmal verbinden.");
   }
 
   // Zwei Faelle bewusst UNTERSCHIEDLICH behandelt, weil sie verschiedene
@@ -37,15 +37,14 @@ export async function GET(req: Request) {
   //  - state ist DA, passt aber nicht: genau der Fall, gegen den die Pruefung
   //    gedacht ist. Hier wird abgebrochen.
   if (!state) {
-    return new Response(
+    return oauthFehler(
       "Suunto hat den Sicherheits-Parameter (state) nicht zurückgegeben. " +
         "Damit lässt sich die Rückleitung nicht als echt prüfen, und das Verbinden wird abgebrochen. " +
         "Falls das reproduzierbar auftritt, muss der Ablauf in lib/suunto.ts angepasst werden.",
-      { status: 400 },
     );
   }
   if (!erwarteterState || state !== erwarteterState) {
-    return new Response("Ungültiger OAuth-State — bitte erneut versuchen.", { status: 400 });
+    return oauthFehler("Die Rückleitung liess sich nicht prüfen — bitte nochmal verbinden.");
   }
 
   let token;
@@ -56,7 +55,7 @@ export async function GET(req: Request) {
       err instanceof SuuntoApiError
         ? err.message
         : "Suunto-Verbindung fehlgeschlagen — bitte später erneut versuchen.";
-    return Response.redirect(await rueckwegUrl({ error: encodeURIComponent(text) }));
+    return oauthFehler(text);
   }
 
   await upsertConnection(user.sub, "suunto", {

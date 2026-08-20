@@ -4,7 +4,7 @@ import { publicAppUrl } from "@/lib/appUrl";
 import { exchangeMicrosoftCode, listMicrosoftCalendars, MicrosoftCalendarError } from "@/lib/calendar/microsoft";
 import { getConnection, upsertCalendars, upsertConnection } from "@/lib/repo";
 import { encrypt } from "@/lib/vault";
-import { rueckwegUrl } from "@/lib/oauthReturn";
+import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
   const erwartet = store.get("ms_cal_state")?.value;
   store.delete("ms_cal_state");
   if (!code || !state || state !== erwartet) {
-    return new Response("Ungültiger OAuth-State — bitte erneut versuchen.", { status: 400 });
+    return oauthFehler("Die Rückleitung liess sich nicht prüfen — bitte nochmal verbinden.");
   }
 
   try {
@@ -45,6 +45,6 @@ export async function GET(req: Request) {
     return Response.redirect(await rueckwegUrl({ verbunden: "microsoft_calendar" }));
   } catch (err) {
     const text = err instanceof MicrosoftCalendarError ? err.message : "Outlook-Anbindung fehlgeschlagen.";
-    return Response.redirect(await rueckwegUrl({ error: encodeURIComponent(text) }));
+    return oauthFehler(text);
   }
 }

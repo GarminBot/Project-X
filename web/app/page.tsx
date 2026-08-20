@@ -327,7 +327,8 @@ export default async function Dashboard({
         </div>
         {syncError && (
           <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
-            ⚠️ Aktualisierung teilweise fehlgeschlagen: {decodeURIComponent(syncError)}
+            {/* Kein zweiter Decode — siehe app/verbindungen/page.tsx. */}
+            ⚠️ Aktualisierung teilweise fehlgeschlagen: {syncError}
           </p>
         )}
       </section>

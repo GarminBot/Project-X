@@ -75,3 +75,23 @@ export async function rueckwegUrl(params: Record<string, string> = {}): Promise<
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   return url.toString();
 }
+
+/**
+ * Abbruch im OAuth-Rueckweg: zurueck dorthin, wo der Athlet hergekommen ist,
+ * mit einer lesbaren Meldung.
+ *
+ * WARUM ES DEN HELFER BRAUCHT: acht Callbacks beantworteten einen
+ * State-Fehler mit `new Response(text, { status: 400 })` — einer nackten
+ * Textseite ohne einen einzigen Link zurueck. Wer aus dem Chat heraus
+ * verbindet (components/ChatVerbindungen.tsx), verliert damit mitten im
+ * Kennenlernen den Faden und muss selbst zurueckklicken.
+ *
+ * KODIERT WIRD GENAU EINMAL. rueckwegUrl setzt den Wert ueber
+ * searchParams.set, das kodiert bereits. Vier Callbacks riefen zusaetzlich
+ * encodeURIComponent auf und lieferten dem Athleten Prozent-Kauderwelsch
+ * ("Google%20hat%20den%20Zugriff%20verweigert."). Der Text geht hier roh
+ * hinein.
+ */
+export async function oauthFehler(text: string): Promise<Response> {
+  return Response.redirect(await rueckwegUrl({ error: text }));
+}

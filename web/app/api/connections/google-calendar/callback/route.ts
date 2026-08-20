@@ -4,7 +4,7 @@ import { publicAppUrl } from "@/lib/appUrl";
 import { exchangeGoogleCode, listGoogleCalendars, GoogleCalendarError } from "@/lib/calendar/google";
 import { getConnection, upsertCalendars, upsertConnection } from "@/lib/repo";
 import { encrypt } from "@/lib/vault";
-import { rueckwegUrl } from "@/lib/oauthReturn";
+import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -14,14 +14,14 @@ export async function GET(req: Request) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (url.searchParams.get("error")) {
-    return Response.redirect(await rueckwegUrl({ error: "google_cal_denied" }));
+    return oauthFehler("Google hat die Freigabe nicht erteilt.");
   }
 
   const store = await cookies();
   const erwartet = store.get("google_cal_state")?.value;
   store.delete("google_cal_state");
   if (!code || !state || state !== erwartet) {
-    return new Response("Ungültiger OAuth-State — bitte erneut versuchen.", { status: 400 });
+    return oauthFehler("Die Rückleitung liess sich nicht prüfen — bitte nochmal verbinden.");
   }
 
   const redirectUri = `${publicAppUrl()}/api/connections/google-calendar/callback`;
@@ -45,6 +45,6 @@ export async function GET(req: Request) {
     return Response.redirect(await rueckwegUrl({ verbunden: "google_calendar" }));
   } catch (err) {
     const text = err instanceof GoogleCalendarError ? err.message : "Google-Anbindung fehlgeschlagen.";
-    return Response.redirect(await rueckwegUrl({ error: encodeURIComponent(text) }));
+    return oauthFehler(text);
   }
 }

@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
 import { exchangePolarCode, PolarApiError, registerPolarUser } from "@/lib/polar";
 import { encrypt } from "@/lib/vault";
-import { rueckwegUrl } from "@/lib/oauthReturn";
+import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const error = url.searchParams.get("error");
 
   if (error) {
-    return Response.redirect(await rueckwegUrl({ error: "polar_denied" }));
+    return oauthFehler("Polar hat die Freigabe nicht erteilt.");
   }
 
   const store = await cookies();
@@ -23,10 +23,16 @@ export async function GET(req: Request) {
   store.delete("polar_oauth_state");
 
   if (!code || !state || state !== expectedState) {
-    return new Response("Ungültiger OAuth-State — bitte erneut versuchen.", { status: 400 });
+    return oauthFehler("Die Rückleitung liess sich nicht prüfen — bitte nochmal verbinden.");
   }
 
-  const token = await exchangePolarCode(code);
+  let token;
+  try {
+    token = await exchangePolarCode(code);
+  } catch (err) {
+    console.error("polar callback:", err);
+    return oauthFehler("Polar hat die Verbindung nicht bestätigt — bitte später nochmal versuchen.");
+  }
 
   // ZWEITER PFLICHTSCHRITT, den Strava/WHOOP/Oura nicht kennen: ohne
   // Registrierung bei unserem Client liefert Polar für diesen Athleten
@@ -59,7 +65,7 @@ export async function GET(req: Request) {
       err instanceof PolarApiError
         ? err.message
         : "Polar-Registrierung fehlgeschlagen — bitte später erneut versuchen.";
-    return Response.redirect(await rueckwegUrl({ error: encodeURIComponent(text) }));
+    return oauthFehler(text);
   }
 
   await upsertConnection(user.sub, "polar", {

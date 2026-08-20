@@ -361,12 +361,20 @@ export default async function VerbindungenPage({
 
       {error && (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400">
-          {decodeURIComponent(error)}
+          {/* KEIN decodeURIComponent: Next hat die searchParams bereits dekodiert.
+              Ein zweiter Durchgang wirft bei einem einzelnen Prozentzeichen im Text
+              einen URIError und liefert statt der Fehlermeldung eine 500-Seite. */}
+          {error}
         </div>
       )}
       {connected === "garmin" && (
         <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 text-sm text-brand">
-          Garmin verbunden — erster Sync ist gelaufen.
+          {/* connectGarminAction speichert NUR die Verbindung — es ruft keine
+              Sync-Funktion. Der alte Text ("erster Sync ist gelaufen") liess den
+              Athleten die leere Anzeige fuer einen Defekt halten und genau die
+              Fehlersuche starten, die die Sync-Spur vermeiden soll. */}
+          Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in
+          ein paar Minuten. Du kannst ihn unten auch von Hand auslösen.
         </div>
       )}
 

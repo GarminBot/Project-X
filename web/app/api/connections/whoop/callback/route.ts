@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
 import { exchangeWhoopCode, fetchWhoopProfile } from "@/lib/whoop";
 import { encrypt } from "@/lib/vault";
-import { rueckwegUrl } from "@/lib/oauthReturn";
+import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   const error = url.searchParams.get("error");
 
   if (error) {
-    return Response.redirect(await rueckwegUrl({ error: "whoop_denied" }));
+    return oauthFehler("WHOOP hat die Freigabe nicht erteilt.");
   }
 
   const store = await cookies();
@@ -23,10 +23,16 @@ export async function GET(req: Request) {
   store.delete("whoop_oauth_state");
 
   if (!code || !state || state !== expectedState) {
-    return new Response("Ungültiger OAuth-State — bitte erneut versuchen.", { status: 400 });
+    return oauthFehler("Die Rückleitung liess sich nicht prüfen — bitte nochmal verbinden.");
   }
 
-  const token = await exchangeWhoopCode(code);
+  let token;
+  try {
+    token = await exchangeWhoopCode(code);
+  } catch (err) {
+    console.error("whoop callback:", err);
+    return oauthFehler("WHOOP hat die Verbindung nicht bestätigt — bitte später nochmal versuchen.");
+  }
 
   // WHOOP-User-ID gleich mitspeichern: der Webhook (app/api/webhooks/whoop)
   // ordnet Events darüber dem Athleten zu. Best-effort — scheitert der

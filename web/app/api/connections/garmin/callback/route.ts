@@ -3,12 +3,10 @@ import { requireUser } from "@/lib/auth";
 import { exchangeGarminCode } from "@/lib/garmin";
 import { upsertConnection } from "@/lib/repo";
 import { encrypt } from "@/lib/vault";
+import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
 
 export const runtime = "nodejs";
 
-function appUrl(): string {
-  return process.env.APP_URL ?? "http://localhost:3000";
-}
 
 export async function GET(req: Request) {
   const user = await requireUser();
@@ -18,7 +16,7 @@ export async function GET(req: Request) {
   const error = url.searchParams.get("error");
 
   if (error) {
-    return Response.redirect(`${appUrl()}/verbindungen?error=garmin_denied`);
+    return oauthFehler("Garmin hat die Freigabe nicht erteilt.");
   }
 
   const store = await cookies();
@@ -28,10 +26,16 @@ export async function GET(req: Request) {
   store.delete("garmin_pkce_verifier");
 
   if (!code || !state || state !== expectedState || !verifier) {
-    return new Response("Ungültiger OAuth-State — bitte erneut versuchen.", { status: 400 });
+    return oauthFehler("Die Rückleitung liess sich nicht prüfen — bitte nochmal verbinden.");
   }
 
-  const token = await exchangeGarminCode(code, verifier);
+  let token;
+  try {
+    token = await exchangeGarminCode(code, verifier);
+  } catch (err) {
+    console.error("garmin callback:", err);
+    return oauthFehler("Garmin hat die Verbindung nicht bestätigt — bitte später nochmal versuchen.");
+  }
 
   await upsertConnection(user.sub, "garmin", {
     accessTokenEnc: encrypt(token.access_token),
@@ -39,5 +43,5 @@ export async function GET(req: Request) {
     expiresAt: new Date(Date.now() + token.expires_in * 1000),
   });
 
-  return Response.redirect(`${appUrl()}/verbindungen?connected=garmin`);
+  return Response.redirect(await rueckwegUrl({ connected: "garmin" }));
 }

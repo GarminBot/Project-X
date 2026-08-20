@@ -83,7 +83,8 @@ export default async function ProfilPage({
 
       {error && (
         <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400">
-          {decodeURIComponent(error)
+          {/* Kein zweiter Decode — siehe app/verbindungen/page.tsx. */}
+          {error
             .split(" | ")
             .map((line, i) => (
               <p key={i}>⚠️ {line}</p>
