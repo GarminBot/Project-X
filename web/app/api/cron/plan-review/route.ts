@@ -137,7 +137,7 @@ export async function GET(req: Request) {
       // Plans: erkennt die Prüfung nach Abschnitt 5, dass zurückgeschraubt
       // werden muss, hilft es nichts, wenn der Plan erst in vier Tagen
       // turnusmässig erneuert würde.
-      const overload = await loadOverloadVerdict(userId, profile.performanceSettings, todayIsoZurich());
+      const overload = await loadOverloadVerdict(userId, profile.performanceSettings, todayIsoZurich(), profile.sourcePriority);
       // 5.5 Punkt 6: ein Ausfall in der laufenden Woche ist ein eigener
       // Ausloeser — der Rest der Woche wird neu verteilt, statt die Einheit
       // ersatzlos verfallen zu lassen.

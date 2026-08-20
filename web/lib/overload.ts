@@ -22,6 +22,7 @@ import { HEALTH_CONTEXT_DAYS } from "./coach";
 import { getActivities, getHealthMetrics } from "./repo";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { activityLoad, computeAcwr, computeLoadSeries, wochenVolumenSprung, type LoadActivity } from "./trainingLoad";
+import { mergeDuplicateActivities } from "./analyticsShaping";
 
 export type OverloadDay = {
   date: string;
@@ -415,15 +416,36 @@ export function flagWochenRueckblick(params: {
 // Dieselbe Pruefung, aber mit eigener Datenbeschaffung — fuer Aufrufer, die
 // keinen Athletenkontext bauen (app/api/cron/plan-review). buildAthleteContext
 // nutzt weiterhin detectOverload direkt, weil es die Daten ohnehin schon hat.
+//
+// ── DUPLIKATE MUESSEN ZUSAMMEN, SONST ZAEHLT ALLES DOPPELT ────────────────
+//
+// Diese Funktion war die einzige von vier Stellen, die die Aktivitaeten ROH
+// nahm. Laedt Garmin dieselbe Einheit automatisch zu Strava hoch, stehen
+// zwei Zeilen in der Datenbank — und die Last wurde zweimal gezaehlt.
+//
+// An den echten Produktionsdaten gemessen (20.08.), TSB roh gegen
+// zusammengefuehrt:
+//
+//   erich    -41.5 statt -20.8   (177 Zeilen -> 113)   LOESTE FALSCH AUS
+//   noe      -90.4 statt -44.1   (173 -> 117)
+//   fynn     -18.8 statt  -8.3   (101 ->  52)
+//   auktion   -1.9 statt   2.4   (200 -> 104)
+//
+// Bei erich kippt das die -30-Schwelle: die Ueberlastungs-Pruefung im
+// plan-review-Cron meldete eine Erschoepfung, die es nicht gab, und der
+// Coach haette daraufhin sein Training zurueckgenommen.
 export async function loadOverloadVerdict(
   userId: string,
   performanceSettings: PerformanceSettings | null,
   today: string,
+  sourcePriority: string[] | null | undefined,
 ): Promise<OverloadVerdict> {
-  const [activities, healthDays] = await Promise.all([
+  const [rohAktivitaeten, healthDays] = await Promise.all([
     getActivities(userId, 200),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
   ]);
+  // Dieselbe Zusammenfuehrung wie in lib/coach.ts und app/analytics/page.tsx.
+  const activities = mergeDuplicateActivities(rohAktivitaeten, sourcePriority ?? undefined);
 
   const dailyLoadByDate = new Map<string, number>();
   for (const a of activities) {
