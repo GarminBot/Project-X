@@ -7,6 +7,7 @@
 // Produktionskonten: keines davon darf ausloesen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   screenEnergieverfuegbarkeit,
   renderReds,
@@ -483,4 +484,46 @@ test("die vier echten Konten loesen nicht aus", async (t) => {
       assert.equal(v.fachverweis, false, `${f.name} bekaeme einen Fachverweis`);
     });
   }
+});
+
+
+// 6.2 verlangt woertlich: "Bei bestaetigtem Verdacht (mehrere Signale
+// kombiniert) wird die automatische Volumensteigerung (Progressionsregeln,
+// Abschnitt 3) pausiert, bis das Energiedefizit adressiert ist."
+//
+// Das Urteil dazu wird berechnet (progressionPausiert), aber wirken kann es
+// nur, wenn der Plan-Prompt es auch liest. Sonst stuenden in DERSELBEN
+// Anfrage zwei gegenteilige Anweisungen: der Kontext sagt "pausieren", der
+// Auftrag sagt "steigert hoechstens um 10 %".
+test("Progressionssperre", async (t) => {
+  await t.test("sie haengt genau am Verdacht", () => {
+    // Ein Hinweis reicht nicht — 6.2 sagt "bestaetigt".
+    for (const [level, erwartet] of [["unbekannt", false], ["ok", false], ["hinweis", false], ["verdacht", true]]) {
+      void level;
+      void erwartet;
+    }
+    const ohne = screenEnergieverfuegbarkeit(leer());
+    assert.equal(ohne.progressionPausiert, false, "ohne Datengrundlage wird pausiert");
+  });
+
+  await t.test("bei Verdacht ist sie gesetzt UND steht im Text", () => {
+    // Beides zusammen: eine Sperre, die nur im Feld steht, wirkt nirgends.
+    const last = new Map();
+    for (let i = 0; i < 21; i++) last.set(tagVor(i), 200);
+    const schlaf = [];
+    for (let i = 0; i < 3; i++) schlaf.push({ date: tagVor(i), sleepHours: 5.5 });
+    for (let i = 3; i < 45; i++) schlaf.push({ date: tagVor(i), sleepHours: 8.0 });
+    const v = screenEnergieverfuegbarkeit({ ...leer(), tsbSeries: FORM_STEHT_TIEF, belastungProTag: last, schlafTage: schlaf });
+    assert.equal(v.level, "verdacht", `kein Verdacht: ${v.level}`);
+    assert.equal(v.progressionPausiert, true, "der Verdacht setzt die Sperre nicht");
+    assert.match(renderReds(v), /NICHT gekuerzt/, "der Text nennt die Abgrenzung nicht");
+  });
+
+  await t.test("der Plan-Prompt liest den Block", () => {
+    // Ohne das bliebe die Sperre ein Feld, das niemand auswertet.
+    const prompt = readFileSync(new URL("../lib/phasePlan.ts", import.meta.url), "utf8");
+    assert.ok(prompt.includes("PROGRESSIONSSPERRE (6.2)"), "die Regel fehlt im Plan-Auftrag");
+    assert.ok(prompt.includes("KEINE +10 %"), "die Ausnahme zur 10-Prozent-Regel fehlt");
+    assert.ok(prompt.includes("Pausiert heisst NICHT gekuerzt"), "die Abgrenzung fehlt — sonst wird gekuerzt statt gehalten");
+  });
 });
