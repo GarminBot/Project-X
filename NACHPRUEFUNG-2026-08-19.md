@@ -1314,3 +1314,101 @@ auf /admin.
 selben Schritt wie der Push.
 
 Testzahl 696 -> 809.
+
+---
+
+## Bloecke 2 und 3 nachgeprueft (2026-08-20)
+
+Rechtstexte (#13) und E-Mail-Versand (#12) sind auf Wunsch zurueckgestellt.
+Alle uebrigen Punkte aus Block 2 und 3 wurden mit sechs Lesern plus je einem
+Skeptiker gegen HEAD geprueft.
+
+**Sechs Befunde waren laengst behoben** und brauchten keine Arbeit: #10
+(Login-Drossel pro E-Mail und pro IP, atomar in der Datenbank, plus
+standardmaessig aktive Einladungsschranke), #11 (GESAMT_BUDGET_USD, an der
+einen Stelle durchgesetzt, durch die jede Modellwahl laeuft), #16
+(Telegram-Geheimnis wird aus SESSION_SECRET abgeleitet, kann also nicht mehr
+fehlen), #17, #18, #23 (anbieterFetch mit Frist fuer alle sechs Anbieter).
+
+**Vier Fixes haben die Skeptiker ABGELEHNT**, und die Begruendungen tragen:
+
+- #22: eine installationsweite Garmin-Sperre waere selbstvergiftend. Ein
+  einziges Konto mit dauerhaft abweisender Garmin-Seite wuerde bei jedem
+  Ablauf der Sperre erneut ausloesen und Garmin fuer ALLE Konten
+  abschalten — und weil die Sperre auch den Ausloeser blockiert, koennte
+  sich der Zustand nicht selbst aufloesen. Stattdessen die eine echte
+  Luecke geschlossen.
+- #25 Teil 2: das Strava-Fenster von 90 auf 14 Tage kuerzen spart nichts
+  (Seitengroesse 100, Abbruch bei der ersten nicht vollen Seite — fuer jeden
+  unter 100 Einheiten ist das EIN Request) und erzeugt dauerhaften
+  Datenverlust nach einem Ausfall von mehr als 14 Tagen. Das 90-Tage-Fenster
+  ist die Selbstheilung.
+- #21: die naheliegende Deckel-Variante fuer die Zeitreserve ist am
+  bestehenden Test belegt schlechter — sie endet bei 62 s im harten
+  Vercel-Abbruch. Zu pessimistisch kostet einen Tick, zu optimistisch den
+  Rest des Laufs ohne jede Spur.
+- #26: der vorgeschlagene Fix feuert im Normalbetrieb nie. Bei vier Konten
+  ist gar nichts zu tun vertretbar; die wirksame Variante (billige Ausloeser
+  zuerst auswerten) faende die haeufigsten Faelle ohne die beiden grossen
+  Abfragen, fasst aber die Reihenfolge der Begruendungstexte an, die auf
+  /plan sichtbar sind.
+
+**Der schwerste Fund kam vom Skeptiker, nicht vom Leser**: #14. "Alle Geraete
+abmelden" war von genau der Partei aushebelbar, gegen die es gebaut ist —
+requireUser prueft nur die Signatur, und neuesCookie gab dem Aufrufer
+anschliessend ein frisches Cookie mit der NEUEN Version. Aus "Angreifer raus"
+wurde "Angreifer drin, Besitzer raus". Behoben, samt den 16 OAuth-Routen und
+den zwei Routen, die Geld kosten.
+
+**Zwei Konfigurations-Empfehlungen, kein Code:**
+
+- #24: beim externen Cron-Dienst E-Mail bei Fehlschlag und
+  Job-Deaktivierung einschalten (DEPLOYMENT.md Abschnitt 13). Das ueberlebt
+  sogar einen Vercel-Totalausfall. Falls die 24-Stunden-Latenz des Watchdogs
+  spaeter stoert: zusaetzliche Routen als reine Re-Exporte, wie es
+  morning-briefing-2/-3 bereits machen — dabei duerfen runtime und
+  maxDuration NICHT re-exportiert werden, daran ist hier schon einmal ein
+  Build gescheitert.
+- #10: pruefen, dass COACH_INVITE_REQUIRED in Vercel nicht auf "0" steht.
+  Der Zustand ist auf /admin ablesbar.
+
+### Der CTL-Anlauf bleibt als EINZIGE Entscheidung offen
+
+Der groessere Teil des Befunds war kein Trade-off, sondern ein Fehler, und ist
+behoben: loadOverloadVerdict zaehlte jede Einheit doppelt (bei erich TSB
+-41.5 statt -20.8, ein falscher Ueberlastungs-Alarm).
+
+Was bleibt, ist der Anlauf selbst. Nach dem Duplikat-Fix an den echten Daten
+gemessen (20.08.), Coach gegen /analytics:
+
+| Konto | Coach (ab -63) | /analytics (ab -120) | Differenz |
+|---|---|---|---|
+| erich | -20.8 | -13.0 | 7.8 |
+| noe | -44.1 | -37.6 | 6.5 |
+| fynn | -8.3 | -6.6 | 1.7 |
+| auktion | 3.9 | 21.5 | 17.6 |
+
+Bei allen vier Konten liegt "-120" auf der Dezimale gleich mit der vollen
+Historie — sie haben 93 bis 109 Tage Daten, es gibt also keinen Kaltstart
+mehr zu beheben. Der Coach verwirft damit nicht die letzten Prozente
+Konvergenz, sondern bei erich 46 Tage tatsaechliches Training.
+
+**Keine einzige Gate-Entscheidung aendert sich** — geprueft an beiden harten
+Schwellen (-30 im Aufbau, -5 im Taper) fuer alle vier Konten. Was sich
+messbar aendert, ist allein der Trainability-Score, um hoechstens 1.2 von
+100 Punkten.
+
+Nicht neutral waere es in zwei Faellen, die heute keiner hat: im Taper (dort
+wiegt ein TSB-Punkt 1.95 statt 0.15 Score-Punkte) und bei einem Athleten,
+dessen wahres TSB zwischen -30 und -30 minus seiner Anlauf-Differenz liegt.
+Umgekehrt macht der zu kurze Anlauf die Taper-Steuerung falsch: auktion laege
+mit 3.9 scheinbar im Zielkorridor 0…+15 (die EINZIGE absolute TSB-Zahl im
+Referenzdokument, §15.1), tatsaechlich ueberschreitet er ihn um 6.5.
+
+Nebenbefund: das 200-Zeilen-Limit im Coach schneidet bei auktion vor dem
+Anlauf ab (200 Zeilen reichen nur bis 20.06., also 61 Tage). Wer den Anlauf
+verlaengert, muss das Limit mitdenken.
+
+Nicht entschieden, weil lib/coach.ts es ausdruecklich offen gelassen hat:
+"Das ist eine Trainingsvorgabe, keine Anzeigefrage — und sie gehoert nicht
+als Nebenwirkung einer Fensteraenderung geaendert."
