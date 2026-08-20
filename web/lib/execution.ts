@@ -120,6 +120,33 @@ export function berechneDecoupling(detail: GarminActivityDetail | null | undefin
  * geschaetzter IF ohne bekannte FTP waere eine erfundene Zahl in einer Groesse,
  * an der Trainingsentscheidungen haengen.
  */
+// ── 2.1: Trittfrequenz als zusaetzlicher Zonenparameter ────────────────────
+//
+// Das Dokument fuehrt sie ausdruecklich (Abschnitt 2.1, R-32) und verlangt
+// woertlich: "Kadenz-Zielband als Teil der Session-Vorgabe ausgeben ... und
+// bei der Execution-Auswertung (5.7) mit beruecksichtigen." Geschrieben wurde
+// sie seit jeher (garminActivityDetail.ts), gelesen hat sie niemand.
+//
+// NUR NACH UNTEN: die Begruendung im Dokument ist einseitig — eine niedrige
+// Kadenz verlagert die Belastung auf die Muskulatur. Eine hohe ist kein
+// Problem, also gibt es dafuer auch keinen Hinweis.
+const KADENZ_ZIEL = {
+  rad: { min: 85, label: "85-95 U/min" },
+  lauf: { min: 170, label: "170-180 Schritte/min" },
+};
+
+/**
+ * Manche Geraete melden Schritte PRO FUSS statt gesamt.
+ *
+ * OPERATIONALISIERUNG, im Dokument nicht geregelt: unter 120 kann es kein
+ * Gesamtwert sein (das waere langsamer als Gehen), ueber 120 kein Wert pro
+ * Fuss (das waere ueber 240 gesamt). Die beiden Bereiche ueberlappen bei
+ * keinem realen Laeufer.
+ */
+function kadenzGesamt(wert: number): number {
+  return wert < 120 ? wert * 2 : wert;
+}
+
 export function berechneExecution(
   a: ExecutionEingabe,
   settings: PerformanceSettings | null,
@@ -184,6 +211,34 @@ export function berechneExecution(
   }
   if (intensityFactor != null && intensityFactor >= 0.85) {
     hinweise.push(`Intensitaet ${(intensityFactor * 100).toFixed(0)} % der Schwellenleistung — das war eine harte Einheit.`);
+  }
+
+  // ── 2.1: Kadenz, aber NUR bei einer belegt lockeren Einheit ─────────────
+  //
+  // Die Zielbaender gelten laut Tabelle ausdruecklich fuer Z1/Z2. Bei einer
+  // Intervalleinheit ist ein Kadenz-DURCHSCHNITT ein Mischwert ohne Aussage.
+  //
+  // Die Bedingung haengt am trainingseffektAnaerob und nicht an einer
+  // Titel-Heuristik: lib/reds.ts haelt fest, dass ohne dieses Feld JEDE
+  // Einheit ausser Titel-Treffern als locker gilt. Der Hinweis waere dann
+  // ausgerechnet bei der Intervalleinheit ohne passenden Titel gefeuert — in
+  // genau dem Fall, den er ausschliessen soll. Kein Trainingseffekt, kein
+  // Hinweis.
+  const anaerob = a.garminDetail?.trainingseffektAnaerob;
+  const kadenz = a.garminDetail?.trittfrequenz;
+  if (anaerob != null && anaerob < 1.5 && kadenz != null && kadenz > 0) {
+    const istRad = /rad|ride|cycl|bike|velo|mtb/i.test(a.type);
+    const istLauf = /lauf|run|jog/i.test(a.type);
+    const ziel = istRad ? KADENZ_ZIEL.rad : istLauf ? KADENZ_ZIEL.lauf : null;
+    if (ziel) {
+      const wert = istLauf ? kadenzGesamt(kadenz) : kadenz;
+      if (wert < ziel.min) {
+        hinweise.push(
+          `Trittfrequenz ${wert}/min bei lockerer Einheit — unter dem Zielband ${ziel.label} ` +
+            `(2.1: niedrige Kadenz verlagert die Belastung auf die Muskulatur).`,
+        );
+      }
+    }
   }
 
   return { intensityFactor, variabilityIndex, efficiencyFactor, efBasis, decouplingPct, hinweise };

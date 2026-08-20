@@ -45,7 +45,15 @@ export const WATCH_STRUCTURE_RULES =
   "- watchSteps muss ein ECHTES strukturiertes Workout sein, so wie es auf einer Sportuhr angezeigt würde. Nennt der Text eine Struktur wie \"45-50 Min locker, danach 6x100m Steigerungen mit vollständiger Erholung\", wird daraus exakt: ein warmup-Schritt (~45-50 Min, lockeres Ziel), ein repeat-Block (6x: interval-Schritt über 100m ohne enges Zeitziel + recovery-Schritt), optional cooldown falls genannt. Intervalle/Steigerungen/Sprints IMMER als eigene Schritte modellieren, nicht in die Gesamtdauer verrechnen; nur eine wirklich durchgehende Einheit ohne jede Struktur (Longrun, lockerer Dauerlauf) darf ein einzelner interval-Schritt über die Gesamtdauer sein.\n" +
   "- Kraft/Core/Cardio/HIIT/Yoga modellierst du als zeitbasierte Schritte MIT description je Übung, z.B. \"3x60s Plank, 60s Pause\" als repeat(3x: [interval 1 Min 'Plank', rest 1 Min 'Pause']) — die Uhr misst dann jede Halte- und Pausenzeit; reps-basierte Übungen als realistische Zeitschätzung mit der Wiederholungszahl in der description.\n" +
   "- Pro Schritt GENAU EINE Mass-Angabe: entweder durationMinutes (Zeit) ODER distanceMeters (Distanz), nie beides und nie keines von beidem.\n" +
-  "- Zielwerte (target) pro Schritt nur setzen, wenn aus den Leistungsschwellen unten sinnvoll ableitbar — sonst weglassen (kein target-Feld). Wird dort \"Watt-Ziele bevorzugen\" genannt: bevorzuge type 'power' vor 'heart_rate'/'pace', wenn die passende Watt-Schwelle (FTP fürs Rad, Stryd-CP fürs Laufen) bekannt ist.";
+  "- Zielwerte (target) pro Schritt nur setzen, wenn aus den Leistungsschwellen unten sinnvoll ableitbar — sonst weglassen (kein target-Feld). Wird dort \"Watt-Ziele bevorzugen\" genannt: bevorzuge type 'power' vor 'heart_rate'/'pace', wenn die passende Watt-Schwelle (FTP fürs Rad, Stryd-CP fürs Laufen) bekannt ist.\n" +
+  // 2.1: das Kadenz-Zielband gehoert in die VORGABE ("Kadenz-Zielband als
+  // Teil der Session-Vorgabe ausgeben"). NICHT als target: das SDK erlaubt
+  // GENAU EIN Ziel je Schritt (WorkoutExecutableStepInput.target, Singular),
+  // ein Kadenz-Ziel verdraengte also das Puls- oder Watt-Ziel — die primaere
+  // Intensitaetssteuerung. Die description existiert auf beiden Schritt-Typen
+  // und wird bereits durchgereicht; auf der Uhr steht dann "Z2 locker, 85-95
+  // U/min" als Schrittname, das Puls-Ziel bleibt unangetastet.
+  "- Bei LOCKEREN Schritten (warmup, recovery, cooldown und Z1/Z2-Grundlage) haengst du das Kadenz-Zielband an die description: Rad/MTB \"85-95 U/min\", Laufen \"170-180 Schritte/min\". Nur dort — fuer harte Intervalle und Schwellenarbeit nennt das Referenzdokument keine Kadenz, dann bleibt sie weg statt geraten zu werden. Sie ersetzt NIE ein target.";
 
 const STEPS_SCHEMA = {
   type: "object",
