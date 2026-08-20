@@ -16,6 +16,7 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
 import { protokolliereNutzung } from "./usage";
 import { chatAufruf } from "./llm/chatAufruf";
+import { schluesselVorhanden } from "./llm/aufruf";
 import { mitSpur, spurAbschluss, MESSENGER_BUDGET_MS } from "./llm/kontext";
 import { athletenFehlertext } from "./llm/rueckfall";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
@@ -203,7 +204,11 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
 
   await addCoachMessage(userId, "user", userText);
 
-  if (!process.env.ANTHROPIC_API_KEY) {
+  // Geprueft wird der Schluessel, den das GEWAEHLTE Modell braucht — nicht
+  // pauschal ANTHROPIC_API_KEY. Steht die Modellwahl auf OpenRouter und ist
+  // nur OPENROUTER_API_KEY gesetzt, liefe der Aufruf einwandfrei; die alte
+  // Pruefung schickte den Athleten trotzdem in den Demo-Modus.
+  if (!schluesselVorhanden(routing.model)) {
     await addCoachMessage(userId, "assistant", mockCoachReply);
     return mockCoachReply;
   }

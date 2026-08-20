@@ -11,6 +11,7 @@ import { protokolliereNutzung } from "@/lib/usage";
 import { athletenFehlertext } from "@/lib/llm/rueckfall";
 import { deferPlanRegeneration } from "@/lib/plan";
 import { chatAufruf, textAus } from "@/lib/llm/chatAufruf";
+import { schluesselVorhanden } from "@/lib/llm/aufruf";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
@@ -262,7 +263,11 @@ async function beantworteAnfrage(req: Request) {
     werkzeugeNachladen: imKennenlernen ? false : cfgEngines.werkzeugeNachladen !== 0,
   });
 
-  if (!process.env.ANTHROPIC_API_KEY) {
+  // Geprueft wird der Schluessel, den das GEWAEHLTE Modell braucht — nicht
+  // pauschal ANTHROPIC_API_KEY. Steht die Modellwahl auf OpenRouter und ist
+  // nur OPENROUTER_API_KEY gesetzt, liefe der Aufruf einwandfrei; die alte
+  // Pruefung schickte den Athleten trotzdem in den Demo-Modus.
+  if (!schluesselVorhanden(routing.model)) {
     await addCoachMessage(user.sub, "assistant", mockCoachReply);
     return new Response(mockCoachReply, {
       headers: { "Content-Type": "text/plain; charset=utf-8" },

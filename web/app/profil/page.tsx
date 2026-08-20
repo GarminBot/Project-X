@@ -475,14 +475,20 @@ export default async function ProfilPage({
           wird sie, sobald deine Uhr den Schlaf der Nacht fertig gemeldet hat, du also sicher wach bist.
           Die Uhrzeit unten ist eine <strong>Untergrenze</strong>: bist du früher wach, wartet der Coach
           trotzdem bis dahin. Lässt du das Feld leer, kommt die Nachricht direkt nach dem Aufwachen.
+          {/* Das Briefing braucht KEINEN Messenger. lib/deliver.ts stellt es
+              sonst ueber den Coach-Chat zu (kanal: "web"), und die Einstellung
+              steht per Schema-Vorgabe auf AN. Das ganze Formular war fuer
+              diese Athleten trotzdem deaktiviert: sie bekamen die Nachricht,
+              konnten sie aber weder abschalten noch terminieren — und lasen
+              daneben, dass sie dafuer Telegram braeuchten. */}
           {!hasMessenger && (
             <>
               {" "}
-              Dafür brauchst du{" "}
+              Ohne{" "}
               <a href="/verbindungen" className="text-brand underline">
                 Telegram oder WhatsApp
               </a>{" "}
-              verbunden.
+              steht sie nur hier im Coach-Chat.
             </>
           )}
         </p>
@@ -492,7 +498,6 @@ export default async function ProfilPage({
               type="checkbox"
               name="morningBriefingEnabled"
               defaultChecked={profile.morningBriefingEnabled}
-              disabled={!hasMessenger}
               className="accent-brand"
             />
             Aktivieren
@@ -503,7 +508,6 @@ export default async function ProfilPage({
               type="time"
               name="morningBriefingTime"
               defaultValue={profile.morningBriefingTime}
-              disabled={!hasMessenger}
               className="rounded-lg border border-surface-border bg-background px-2 py-1"
             />
           </label>
@@ -514,8 +518,7 @@ export default async function ProfilPage({
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              disabled={!hasMessenger}
-              className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90"
             >
               Speichern
             </button>
@@ -524,8 +527,7 @@ export default async function ProfilPage({
                 type="submit"
                 name="clearMorningTime"
                 value="1"
-                disabled={!hasMessenger}
-                className="rounded-full border border-surface-border px-4 py-1.5 text-xs font-medium text-zinc-600 hover:bg-surface dark:text-zinc-300 disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-full border border-surface-border px-4 py-1.5 text-xs font-medium text-zinc-600 hover:bg-surface dark:text-zinc-300"
               >
                 Uhrzeit löschen — direkt nach dem Aufstehen
               </button>

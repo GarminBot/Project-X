@@ -2382,8 +2382,14 @@ function uhrzeitIn(d: Date, tz: string | null | undefined): string {
   return new Intl.DateTimeFormat("de-CH", { timeZone: zeitzoneOderZurich(tz), hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
 }
 
-// Fallback-Antwort, wenn kein ANTHROPIC_API_KEY gesetzt ist.
-export const mockCoachReply = `(Demo-Modus — kein API-Key gesetzt.) Hey! Trag deinen ANTHROPIC_API_KEY in web/.env.local ein, um mit dem echten Coach zu sprechen — dann analysiere ich deine echten Trainings- und Gesundheitsdaten.`;
+// Fallback-Antwort, wenn fuer das gewaehlte Modell kein Schluessel gesetzt ist.
+//
+// AN DEN ATHLETEN GERICHTET, nicht an den Betreiber. Der alte Text bat ihn,
+// "deinen ANTHROPIC_API_KEY in web/.env.local" einzutragen — eine Serverdatei,
+// die er nie zu Gesicht bekommt. Und er bleibt dauerhaft als
+// assistant-Nachricht im Verlauf stehen und geht in jeden weiteren Kontext
+// ein.
+export const mockCoachReply = `Der Coach ist gerade nicht erreichbar — beim Betreiber fehlt ein Zugang zum Sprachmodell. Deine Nachricht ist gespeichert; melde dich bitte kurz, dann wird das eingerichtet.`;
 
 function shiftIsoDate(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
