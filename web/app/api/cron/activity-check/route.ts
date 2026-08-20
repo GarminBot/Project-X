@@ -35,7 +35,7 @@
 
 import { runDueProactiveWork } from "@/lib/proactive";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
-import { getUserIdsForBackgroundWork, updateAthleteProfile } from "@/lib/repo";
+import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, updateAthleteProfile } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN } from "@/lib/heartbeat";
@@ -65,6 +65,11 @@ export async function GET(req: Request) {
   // 10-Minuten-Takt. Nur letzterer ist der Takt, um den es hier geht.
   const vercelTick = new URL(req.url).pathname.endsWith("-daily");
   await merkePuls(vercelTick ? "tick-vercel" : "tick-extern");
+
+  // Alte Update-Reservierungen wegraeumen (Entdopplung der Messenger-Updates).
+  // Hier statt bei jedem eingehenden Update: das waere ein Schreibvorgang pro
+  // Nachricht fuer eine Aufgabe, die einmal am Tag genuegt.
+  await raeumeVerarbeiteteUpdates();
 
   const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000);
   const userIds = await getUserIdsForBackgroundWork();

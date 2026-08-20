@@ -19,6 +19,7 @@ import {
   races as racesTable,
   deletedActivities,
   sentNotifications,
+  verarbeiteteUpdates,
   scheduledMessages,
   users,
 } from "@/db/schema";
@@ -4112,4 +4113,39 @@ export async function laeuftSync(userId: string, provider: ConnectionProvider): 
     )
     .limit(1);
   return row != null;
+}
+
+/**
+ * Ein eingehendes Update reservieren.
+ *
+ * Liefert true, wenn DIESER Lauf es verarbeiten darf, und false, wenn ein
+ * anderer es schon hat. Das Einfuegen IST die Reservierung — kein Lesen und
+ * danach Schreiben, sonst sehen zwei gleichzeitige Laeufe beide "frei".
+ *
+ * Wirft nie: faellt die Datenbank aus, wird lieber einmal zu viel
+ * verarbeitet als eine Nachricht des Athleten verschluckt.
+ */
+export async function beanspruecheUpdate(quelle: string, updateId: string | number): Promise<boolean> {
+  try {
+    const rows = await db
+      .insert(verarbeiteteUpdates)
+      .values({ quelle, updateId: String(updateId) })
+      .onConflictDoNothing()
+      .returning({ id: verarbeiteteUpdates.id });
+    return rows.length > 0;
+  } catch (err) {
+    console.error("beanspruecheUpdate:", err);
+    return true;
+  }
+}
+
+/** Alte Reservierungen wegraeumen. Ein Tag reicht weit ueber jeden Retry hinaus. */
+export async function raeumeVerarbeiteteUpdates(): Promise<void> {
+  try {
+    await db
+      .delete(verarbeiteteUpdates)
+      .where(lt(verarbeiteteUpdates.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)));
+  } catch (err) {
+    console.error("raeumeVerarbeiteteUpdates:", err);
+  }
 }

@@ -1999,3 +1999,42 @@ export const systemPulse = pgTable("system_pulse", {
   // Auf der watchdog-Zeile das letzte Urteil: "ok" | "alarm".
   note: text("note"),
 });
+
+/**
+ * Bereits verarbeitete Messenger-Updates.
+ *
+ * ── WOFUER ────────────────────────────────────────────────────────────────
+ * Telegram wiederholt ein Update, wenn es keine schnelle 200 bekommt. Seit
+ * die Verarbeitung in after() laeuft, ist dieses Fenster klein — aber nicht
+ * null: ein Cold Start oder ein Netzabbruch nach dem Handler-Start reicht.
+ *
+ * Tritt es ein, wird DIESELBE Nachricht ein zweites Mal voll verarbeitet:
+ * ein zweiter bezahlter Modellaufruf, eine zweite Antwort im Chat, und
+ * schreibende Werkzeuge feuern doppelt — log_meal traegt die Mahlzeit
+ * zweimal ein, edit_planned_workouts schreibt den Tag zweimal. Das ist
+ * nicht von selbst reparabel, und `update_id` lag die ganze Zeit im
+ * Payload, ohne je gelesen zu werden.
+ *
+ * ── WARUM EINE TABELLE UND KEIN Set IM SPEICHER ───────────────────────────
+ * Jede Vercel-Invocation hat ihren eigenen Prozessspeicher. Ein Set darin
+ * sieht die Wiederholung nicht, weil die in einer anderen Invocation
+ * ankommt. Dieselbe Begruendung wie bei sent_notifications.
+ *
+ * Alte Zeilen raeumt raeumeVerarbeiteteUpdates() im Aktivitaets-Cron ab.
+ */
+export const verarbeiteteUpdates = pgTable(
+  "verarbeitete_updates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** "telegram" — heute nur dort; WhatsApp hat kein vergleichbares Feld. */
+    quelle: text("quelle").notNull(),
+    /** Telegrams update_id, als Text (die Zahl kann gross werden). */
+    updateId: text("update_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // DER eigentliche Mechanismus: das Einfuegen ist die Reservierung.
+    // Kommt keine Zeile zurueck, hat ein anderer Lauf das Update schon.
+    unique("verarbeitete_updates_quelle_id").on(t.quelle, t.updateId),
+  ],
+);

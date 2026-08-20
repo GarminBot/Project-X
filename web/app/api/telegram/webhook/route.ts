@@ -8,6 +8,7 @@ import { handleTelegramUpdate, sendMessage, type TgUpdate } from "@/lib/telegram
 // Die Pruefung liegt in lib/telegramWebhook.ts — sie braucht die Datenbank
 // (Registrierungs-Stand) und wird auch von der Admin-Aktion genutzt.
 import { istEchterTelegramAufruf } from "@/lib/telegramWebhook";
+import { beanspruecheUpdate } from "@/lib/repo";
 
 export const runtime = "nodejs";
 // ── 120 STATT 60, UND DIE ANTWORT GEHT VORHER RAUS ──────────────────────────
@@ -35,6 +36,23 @@ export async function POST(req: Request) {
     return new Response("unauthorized", { status: 401 });
   }
   const update = (await req.json()) as TgUpdate;
+
+  // ── ENTDOPPLUNG ─────────────────────────────────────────────────────────
+  //
+  // Der Kommentar oben nennt genau diese Luecke: `update_id` wird nirgends
+  // zur Entdopplung genutzt. Seit die Arbeit in after() laeuft, ist das
+  // Fenster klein, aber nicht null — ein Cold Start oder ein Netzabbruch
+  // nach dem Handler-Start reicht. Wiederholt Telegram dann, wird DIESELBE
+  // Nachricht ein zweites Mal voll verarbeitet: zweiter bezahlter
+  // Modellaufruf, zweite Antwort im Chat, und schreibende Werkzeuge feuern
+  // doppelt (log_meal traegt die Mahlzeit zweimal ein).
+  //
+  // VOR after(), nicht darin: die Reservierung muss stehen, bevor der
+  // Handler ueberhaupt anlaeuft.
+  if (update.update_id != null && !(await beanspruecheUpdate("telegram", update.update_id))) {
+    console.warn(`Telegram-Update ${update.update_id} war schon verarbeitet — uebersprungen.`);
+    return new Response("ok");
+  }
   // Die Verarbeitung laeuft NACH der Antwort: sie darf bis zu zwei
   // Modellaufrufe dauern, und solange Telegram wartet, wiederholt es das
   // Update. Die Antwort selbst haengt von nichts davon ab — sie war schon
