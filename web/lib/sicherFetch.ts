@@ -38,7 +38,12 @@ export class ZielVerbotenError extends Error {}
 
 /** Zeigt der Hostname auf das eigene oder ein privates Netz? */
 export function istInternerHost(hostname: string): boolean {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  // Der abschliessende Punkt muss WEG, bevor verglichen wird: "localhost."
+  // ist derselbe Host wie "localhost" (die Wurzel der Namenshierarchie
+  // explizit benannt), aber kein einziger Vergleich hier trifft ihn. Zwei
+  // Zeichen im Formular reichten damit, um an der ganzen Sperrliste
+  // vorbeizukommen.
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!h) return true;
   if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local")) return true;
   // IPv6: Loopback, link-local (fe80::/10), unique-local (fc00::/7).
@@ -78,7 +83,7 @@ export function istInternerHost(hostname: string): boolean {
  * Wirft ZielVerbotenError mit einem Text, der einem Athleten etwas sagt — die
  * Meldung landet in der Oberflaeche.
  */
-export function pruefeZiel(eingabe: string): URL {
+export function pruefeZiel(eingabe: string, opts: { nurHttps?: boolean } = {}): URL {
   let u: URL;
   try {
     u = new URL(eingabe);
@@ -87,6 +92,14 @@ export function pruefeZiel(eingabe: string): URL {
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") {
     throw new ZielVerbotenError("Nur https:// oder http:// werden unterstützt.");
+  }
+  // nurHttps fuer Zugaenge, bei denen ein Passwort mitgeht: CalDAV
+  // authentifiziert per Basic-Auth, ueber http: ginge es im Klartext durchs
+  // Netz. Es geht dabei kein funktionierender Zugang verloren — alle
+  // Vorlagen sind https, und CalDAV ueber http im eigenen Netz scheitert
+  // ohnehin schon an istInternerHost.
+  if (opts.nurHttps && u.protocol !== "https:") {
+    throw new ZielVerbotenError("Für CalDAV ist nur https:// erlaubt — sonst ginge dein Passwort im Klartext durchs Netz.");
   }
   if (istInternerHost(u.hostname)) {
     throw new ZielVerbotenError("Diese Adresse zeigt auf ein internes Netz und kann nicht abgerufen werden.");

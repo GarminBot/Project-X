@@ -77,7 +77,9 @@ export async function connectCalDavAction(_prev: unknown, formData: FormData) {
   // Athleten im Header dorthin geht. Die Vorlagen sind unkritisch, der Aufruf
   // schadet ihnen aber auch nicht.
   try {
-    pruefeZiel(serverUrl);
+    // nurHttps: hier geht im naechsten Schritt das Passwort des Athleten im
+    // Header dorthin — ueber http: waere das Klartext.
+    pruefeZiel(serverUrl, { nurHttps: true });
   } catch (err) {
     return { error: err instanceof ZielVerbotenError ? err.message : "Diese Server-Adresse ist nicht nutzbar." };
   }

@@ -776,7 +776,13 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   // (Tagesminimum der Herzfrequenz-Zeitreihe, oben). Liegt er vor, gewinnt er.
   let snapshot: Awaited<ReturnType<typeof syncGarminSnapshot>> = null;
   try {
-    snapshot = await syncGarminSnapshot(userId);
+    // NUR wenn Garmin nicht ohnehin schon abgewiesen hat. Die drei
+    // Gesundheits-Schleifen darueber brechen bei einem 429 ab (`if
+    // (rateLimited) break;`), dieser Aufruf lief bis hierher trotzdem —
+    // eine weitere Anfrage gegen eine Schnittstelle, die gerade erst
+    // gesagt hat, es sei genug. Bei einer INOFFIZIELLEN API ist das die
+    // Anfrage, die man sich nicht leisten sollte.
+    if (!rateLimited) snapshot = await syncGarminSnapshot(userId);
   } catch (err) {
     console.error(`syncGarminForUser: Kennzahlen-Schnappschuss fehlgeschlagen für User ${userId}:`, err);
   }

@@ -121,7 +121,9 @@ function absolut(basis: string, href: string): string {
   // Eine frueher Fassung hatte beides in einem try mit `catch { return href }`
   // — damit haette der Riegel sich selbst verschluckt und genau die Adresse
   // zurueckgegeben, die er ablehnen wollte.
-  pruefeZiel(ziel);
+  // nurHttps auch hier: die vom Server genannte Adresse wird gespeichert und
+  // bei JEDEM Sync erneut mit den Zugangsdaten abgerufen.
+  pruefeZiel(ziel, { nurHttps: true });
   if (!gleicherAnbieter(basis, ziel)) {
     throw new CalDavError("Der Server verweist auf eine fremde Adresse — dorthin gehen die Zugangsdaten nicht.");
   }

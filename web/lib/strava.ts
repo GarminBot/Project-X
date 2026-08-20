@@ -166,6 +166,41 @@ export function limitAus(res: Response): StravaLimitStand | null {
   return kandidaten.reduce((a, b) => (b.quote > a.quote ? b : a));
 }
 
+/**
+ * Stravas Kontingent ist erschoepft.
+ *
+ * EIGENE KLASSE, weil dieser Fehl schlag anders zu lesen ist als jeder andere:
+ * das Kontingent gilt fuer die GANZE ANWENDUNG, nicht pro Athlet. Ein 429
+ * heisst also nicht "bei diesem Athleten stimmt etwas nicht", sondern "alle
+ * warten bis zum naechsten Fenster". Als gewoehnlicher Fehler stand in der
+ * Sync-Spur "fehlgeschlagen: 429", und niemand konnte daraus die Ursache
+ * lesen — man haette bei den Zugangsdaten des einen Athleten gesucht.
+ *
+ * Abgelehnte 429-Antworten zaehlen bei Strava NICHT gegen das Kontingent, der
+ * Wiederholversuch im naechsten Cron-Takt ist also unbedenklich.
+ */
+export class StravaLimitError extends Error {
+  constructor(wo: string, stand: string | null) {
+    super(
+      `Stravas Kontingent ist erschöpft (${wo})${stand ? `: ${stand}` : ""}. ` +
+        "Das Limit gilt für die ganze Anwendung, nicht für dein Konto — der nächste Abruf holt es nach.",
+    );
+    this.name = "StravaLimitError";
+  }
+}
+
+/**
+ * Wirft, wenn Strava mit 429 abgewiesen hat.
+ *
+ * VOR der allgemeinen !res.ok-Pruefung aufrufen — sonst geht der Fall in
+ * einem `Strava-Abruf fehlgeschlagen: 429` unter.
+ */
+export function pruefeLimit(res: Response, wo: string): void {
+  if (res.status !== 429) return;
+  const stand = limitAus(res);
+  throw new StravaLimitError(wo, stand ? `${stand.zaehler} ${stand.usage}/${stand.limit}` : null);
+}
+
 /** Ab hier wird geloggt. Darunter ist es Rauschen. */
 const LIMIT_WARNSCHWELLE = 0.6;
 
@@ -194,6 +229,7 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
       { headers: { Authorization: `Bearer ${accessToken}` } },
     );
     protokolliereLimit(res, "Aktivitäten");
+    pruefeLimit(res, "Aktivitäten");
     if (!res.ok) throw new Error(`Strava-Aktivitäten-Abruf fehlgeschlagen: ${res.status}`);
     const teil = (await res.json()) as StravaActivity[];
     raw.push(...teil);
