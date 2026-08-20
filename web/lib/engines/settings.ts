@@ -214,15 +214,57 @@ export async function ladeEngineSettings(): Promise<Required<EngineSettings>> {
   return werte;
 }
 
+/**
+ * Speichert NUR die Abweichungen von den Code-Vorgaben.
+ *
+ * WARUM NICHT EINFACH ALLES: das Formular auf /admin fuellt jedes Feld mit
+ * dem aktuellen Wert vor, ein Speichern schickt also IMMER alle Schluessel
+ * zurueck. Wurde das Ergebnis unveraendert abgelegt, war ab diesem Moment
+ * jede Code-Vorgabe von der gespeicherten Zeile ueberstimmt — dauerhaft und
+ * unsichtbar. In Produktion ist genau das passiert: die Zeile vom 08.08.
+ * trug 27 Schluessel, und vier spaeter im Code angehobene Werte
+ * (memoryBudgetZeichen 600 statt 2000, memoryBasisAnzahl 6 statt 10,
+ * memoryMaxZeichen 200 statt 400, werkzeugeNachladen 1 statt 0) wirkten nie.
+ *
+ * Jetzt bleibt in der Zeile nur, was der Betreiber tatsaechlich anders will.
+ * Alles andere folgt weiterhin dem Code — so, wie es die Oberflaeche mit
+ * ihrem "· Vorgabe: X" ohnehin behauptet.
+ */
 export async function speichereEngineSettings(patch: EngineSettings, updatedBy: string): Promise<void> {
   const aktuell = await ladeEngineSettings();
-  const neu: EngineSettings = { ...aktuell, ...patch };
+  const zusammen: EngineSettings = { ...aktuell, ...patch };
+  const neu: EngineSettings = {};
+  for (const [key, wert] of Object.entries(zusammen)) {
+    if (typeof wert !== "number" || !Number.isFinite(wert)) continue;
+    if (wert === (STANDARD_ENGINE_SETTINGS as Record<string, number>)[key]) continue;
+    (neu as Record<string, number>)[key] = wert;
+  }
   await db
     .insert(engineSettings)
     .values({ id: ENGINE_SETTINGS_ID, settings: neu, updatedBy, updatedAt: new Date() })
     .onConflictDoUpdate({
       target: engineSettings.id,
       set: { settings: neu, updatedBy, updatedAt: new Date() },
+    });
+  cache = null;
+}
+
+/**
+ * Setzt alle Schwellen auf die Code-Vorgaben zurueck, indem die gespeicherte
+ * Zeile GELEERT wird.
+ *
+ * Frueher schrieb dieser Weg STANDARD_ENGINE_SETTINGS in die Zeile — der
+ * Knopf mit der Aufschrift "zurueck auf die Vorgaben aus dem Code" erzeugte
+ * damit genau den Zustand, in dem der Code nichts mehr zu sagen hat: 29
+ * eingefrorene Zahlen, die jede kuenftige Aenderung ueberstimmen.
+ */
+export async function leereEngineSettings(updatedBy: string): Promise<void> {
+  await db
+    .insert(engineSettings)
+    .values({ id: ENGINE_SETTINGS_ID, settings: {}, updatedBy, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: engineSettings.id,
+      set: { settings: {}, updatedBy, updatedAt: new Date() },
     });
   cache = null;
 }

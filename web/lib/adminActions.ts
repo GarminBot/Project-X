@@ -12,7 +12,7 @@ import {
 import { redirect } from "next/navigation";
 import { requireAdmin } from "./auth";
 import { erzeugeEinladung, widerrufeEinladung } from "./invites";
-import { EINSTELLUNGS_TEXTE, speichereEngineSettings, STANDARD_ENGINE_SETTINGS } from "./engines/settings";
+import { EINSTELLUNGS_TEXTE, leereEngineSettings, speichereEngineSettings, STANDARD_ENGINE_SETTINGS } from "./engines/settings";
 import type { EngineSettings } from "@/db/schema";
 
 /**
@@ -88,7 +88,6 @@ export async function saveEngineSettingsAction(formData: FormData) {
   redirect("/admin?gespeichert=1");
 }
 
-/** Setzt alle Schwellen auf die Vorgaben aus dem Code zurück. */
 /**
  * Löscht ein Konto KOMPLETT und unwiderruflich — users-Zeile plus per
  * ON DELETE CASCADE alles, was daran hängt (Profil, Verbindungen inkl.
@@ -119,9 +118,10 @@ export async function deleteAthleteAction(formData: FormData) {
   redirect(`/admin?geloescht=${encodeURIComponent(konto.email)}`);
 }
 
+/** Setzt alle Schwellen auf die Vorgaben aus dem Code zurück. */
 export async function resetEngineSettingsAction() {
   const user = await requireAdmin();
-  await speichereEngineSettings(STANDARD_ENGINE_SETTINGS, user.sub);
+  await leereEngineSettings(user.sub);
   revalidatePath("/admin");
   redirect("/admin?gespeichert=1");
 }

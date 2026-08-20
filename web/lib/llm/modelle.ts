@@ -296,9 +296,19 @@ export function kontextVollFuer(id: string): boolean {
   if (!m) return false;
   const preis = preisFuer(id);
   if (preis.ein > VOLLER_KONTEXT_MAX_PREIS) return false;
-  // Ein guenstiges Modell mit kleinem Fenster gibt es heute nicht, aber die
-  // Bedingung gehoert trotzdem hin: der volle Kontext plus 4 Tage Verlauf
-  // liegt bei rund 30'000 Tokens.
+  // Zweite Bedingung: das Modell muss den vollen Kontext ueberhaupt fassen
+  // (volle Tiefe plus 4 Tage Verlauf sind rund 30'000 Tokens).
+  //
+  // GEPRUEFT WIRD DIE AUSGABEGRENZE, NICHT DAS KONTEXTFENSTER. Das Fenster
+  // fuehrt diese Tabelle gar nicht — es gibt kein Feld dafuer, und die
+  // Zahlen fuer die DeepSeek-Modelle liegen hier nicht belegt vor. Als
+  // Ersatz dient maxOutput: kein Anbieter gibt mehr Ausgabe frei, als sein
+  // Fenster traegt, die Bedingung ist also nie zu grosszuegig.
+  //
+  // Heute bindet sie bei keinem der vier Modelle (64k bis 393k). Sie ist
+  // eine Leitplanke fuer ein kuenftiges guenstiges Modell mit knappem
+  // Fenster — taucht so eines auf, gehoert ein echtes Feld `kontextFenster`
+  // in die Tabelle und hierher, statt weiter ueber die Ausgabe zu schaetzen.
   return m.maxOutput >= 32_000;
 }
 

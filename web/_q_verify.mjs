@@ -1,0 +1,11 @@
+import fs from "node:fs";
+import pg from "pg";
+const env = fs.readFileSync(".env.production.local","utf8");
+const url = env.split(/\r?\n/).find(l=>l.startsWith("DATABASE_URL="))?.slice("DATABASE_URL=".length).replace(/^["']|["']$/g,"");
+const pool = new pg.Pool({ connectionString: url, ssl: { rejectUnauthorized: false }, max: 1 });
+const q = async (s,p)=> (await pool.query(s,p)).rows;
+console.log("== plan-roll exakt ==");
+console.table(await q(`select to_char(created_at,'MM-DD HH24:MI:SS') as t, substr(user_id::text,1,6) as u, model, provider, duration_ms, cache_write_tokens as w, cache_read_tokens as r, output_tokens as aus, round(cost_usd::numeric,4) as usd, fallback_grund from api_usage where label='plan-roll' order by created_at asc`));
+console.log("== alle Aufrufe mit cache_write>0 letzte 7 Tage (Anthropic) ==");
+console.table(await q(`select label, model, count(*) as n, sum(cache_write_tokens) as w, sum(cache_read_tokens) as r, round(sum(cost_usd)::numeric,4) as usd from api_usage where created_at > now() - interval '7 days' and cache_write_tokens > 0 group by 1,2 order by w desc limit 15`));
+await pool.end();
