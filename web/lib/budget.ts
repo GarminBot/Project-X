@@ -1,15 +1,33 @@
-// Budget-Guard pro Athlet: stufenweise Drosselung statt harter Abschaltung.
+// Kostenmessung pro Athlet. DIE DROSSELUNG IST AUSGEBAUT (22.08.2026).
 //
-// WARUM STUFENWEISE: eine binaere Grenze ("Budget weg, kein Coach mehr") ist
-// fuer den Athleten die schlechteste Variante — er merkt es genau dann, wenn
-// er etwas braucht. Die Stufen unten degradieren zuerst das, was er am
-// wenigsten spuert (kuerzere Antworten), dann das Teure (Sonnet, Plaene), und
-// erst ganz am Ende die Verfuegbarkeit.
+// Was hier bleibt: die MESSUNG. anteil, monatUsd, tagUsd und chatHeute werden
+// weiter gerechnet und auf /admin angezeigt — der Betreiber sieht die Kosten
+// also unveraendert. Was weg ist: dass diese Zahlen das Verhalten aendern.
 //
-// WICHTIG — was NICHT gedrosselt wird: gesundheitsrelevante proaktive
-// Nachrichten. Ein Athlet, dessen Budget aufgebraucht ist, soll trotzdem
-// erfahren, wenn seine Werte auf Ueberlastung deuten. Das ist eine bewusste
-// Ausnahme und steht in `istGeschuetzt`.
+// WARUM. Der Auftrag lautet woertlich "nimm die kostendrosselung komplett
+// raus" und "lieber mehr kosten dafuer ist das ergebniss klasse". Die
+// Messung am echten Betrieb stuetzt das:
+//
+//   - Die max_tokens-Stufe sparte per Konstruktion NICHTS (abgerechnet werden
+//     erzeugte Tokens, nicht die Obergrenze) und schnitt nur ab. Das stand
+//     sogar als Kommentar daneben, waehrend die Stufe an vier Stellen lief.
+//   - Das Tageslimit von 20 Nachrichten wurde nie erreicht (gemessen 8.4 je
+//     Athlet und Tag) — es sparte nichts und haette ausgerechnet an den
+//     interessanten Tagen zugeschlagen (Wettkampf, Schmerz, Wochenumbau).
+//   - Die Sonnet-Sperre traf drei Pfade gleichzeitig, darunter die
+//     14-Tage-Planung. Der Code nannte das selbst "vereinfachte Version",
+//     eine Zeile unter der Begruendung, dass ein schlechter Plan den Athleten
+//     zwei Wochen kostet.
+//   - Die Kurzfassungs-Stufe holte genau die Laengendeckelung zurueck, die
+//     Session 32 bewusst abgeschafft hatte.
+//
+// WAS BLEIBT: eine NOTBREMSE gegen ein Weglaufen (siehe NOTBREMSE_FAKTOR).
+// Sie ist keine Sparstufe — sie faengt einen Programmfehler ab, etwa eine
+// Schleife, die denselben Aufruf hundertfach wiederholt. Genau das ist in
+// diesem Projekt schon passiert (Session 19: ein haengender Datensatz liess
+// denselben Kontext bis zu 190 Mal neu abrechnen).
+//
+// Der Gesundheitsalarm bleibt zusaetzlich geschuetzt (`istGeschuetzt`).
 
 import { leseGesamtkosten, leseKostenlage, type Kostenlage } from "./usage";
 
@@ -25,15 +43,22 @@ export const TAGES_LIMIT_NACHRICHTEN = Number(process.env.COACH_TAGES_LIMIT || "
  * Konten unter je 5 $ ergeben 1000 $, und bis hierher gab es keine Zahl, die
  * dabei rot geworden waere.
  *
- * 25 $ ist mit Absicht deutlich ueber dem gemessenen Verbrauch (August bisher:
- * 7.73 $ fuer die ganze Installation) — die Grenze soll den Normalbetrieb
- * nicht anfassen, sondern ein Weglaufen auffangen.
+ * ANGEHOBEN AUF 100 $ (22.08.2026). 25 $ waren zum Zeitpunkt des Setzens
+ * grosszuegig (Installation damals 7.73 $/Monat), sind es nach dem Ausbau der
+ * Drosselung aber nicht mehr: die letzten sieben Tage kosteten allein 6.40 $,
+ * hochgerechnet 27 $ — die Grenze waere im laufenden Monat gerissen worden,
+ * und dann liefen ALLE Konten gleichzeitig auf dem guenstigsten Modell, ohne
+ * dass jemand etwas geaendert haette. Genau die stille Verschlechterung, die
+ * dieses Projekt mehrfach beschaeftigt hat.
+ *
+ * 100 $ liegt klar ueber dem erwarteten Betrieb (vier Konten, nach den
+ * Aufwertungen 8-12 $ je Konto und Monat) und faengt trotzdem ein Weglaufen.
  *
  * WAS BEIM ERREICHEN PASSIERT: alles laeuft auf dem guenstigsten Modell weiter
  * und die ungefragten Nachrichten pausieren. Niemand wird ausgesperrt — eine
  * harte Abschaltung traefe genau die Athleten, die nichts dafuer koennen.
  */
-export const GESAMT_BUDGET_USD = Number(process.env.COACH_GESAMT_BUDGET_USD || "25");
+export const GESAMT_BUDGET_USD = Number(process.env.COACH_GESAMT_BUDGET_USD || "100");
 
 /**
  * Ist die Installation als GANZES ueber der Grenze?
@@ -94,9 +119,25 @@ export async function gesamtlage(): Promise<{ ausgegebenUsd: number; grenzeUsd: 
 // Der alte Begruendungssatz sprach zudem von "den letzten 15 % als Puffer" —
 // tatsaechlich wird bei 80 % bereits Sonnet gesperrt, der Puffer ist also
 // 20 % und der Normalbetrieb wird schon vorher angefasst.
+// AUSSER BETRIEB (22.08.2026). Die Konstanten bleiben, damit die Stufen
+// dokumentiert und in einem Zug wieder scharf zu schalten sind — `bewerte()`
+// wertet sie nicht mehr aus. Wer sie zurueckholt, aendert dort EINE Zeile.
 export const STUFE_KEIN_SONNET = 0.8;
 export const STUFE_KURZ = 0.85;
 export const STUFE_VOLL = 1.0;
+
+/**
+ * Ab dem Wievielfachen des Monatsbudgets die Notbremse greift.
+ *
+ * NICHT als Sparstufe gedacht. Bei vier Konten und einem gemessenen
+ * Verbrauch von 1.6 bis 3.4 $ im Monat ist das Zehnfache (50 $ je Athlet)
+ * im Normalbetrieb unerreichbar — es greift nur, wenn etwas kaputt ist.
+ *
+ * Ein Fehler skaliert nicht mit der Zahl der Konten: eine Schleife auf EINEM
+ * Konto reicht. Deshalb bleibt die Grenze athletenbezogen und nicht nur als
+ * Installationssumme (die faengt erst, wenn das Geld schon weg ist).
+ */
+export const NOTBREMSE_FAKTOR = Number(process.env.COACH_NOTBREMSE_FAKTOR || "10");
 
 /**
  * max_tokens fuer Haiku ab 85 % Budgetverbrauch.
@@ -167,6 +208,16 @@ export async function leseBudget(userId: string): Promise<BudgetLage> {
   return bewerte(await leseKostenlage(userId));
 }
 
+/**
+ * Kostenlage in Flags uebersetzen.
+ *
+ * HIER SITZT DER AUSBAU DER DROSSELUNG, und zwar bewusst an EINER Stelle:
+ * die achtzehn Aufrufer lesen weiterhin dieselben Felder, es gibt keinen
+ * halb entfernten Mechanismus, und der Weg zurueck ist eine Zeile.
+ *
+ * anteil/monatUsd/tagUsd/chatHeute bleiben ECHT — /admin zeigt die Kosten
+ * unveraendert an. Nur die drei Qualitaetsstufen sind aus.
+ */
 export function bewerte(k: Kostenlage): BudgetLage {
   const anteil = BUDGET_USD > 0 ? k.monatUsd / BUDGET_USD : 0;
   return {
@@ -174,10 +225,20 @@ export function bewerte(k: Kostenlage): BudgetLage {
     monatUsd: k.monatUsd,
     tagUsd: k.tagUsd,
     chatHeute: k.chatHeute,
-    kurzfassen: anteil >= STUFE_KURZ,
-    sonnetGesperrt: anteil >= STUFE_KEIN_SONNET,
-    erschoepft: anteil >= STUFE_VOLL,
-    tageslimitErreicht: k.chatHeute >= TAGES_LIMIT_NACHRICHTEN,
+    // Aus. Die Stufe holte die Laengendeckelung zurueck, die Session 32
+    // abgeschafft hatte, und verbot dem Coach ungefragte Zahlen — also
+    // genau das proaktive Einordnen, das ihn ausmacht.
+    kurzfassen: false,
+    // Aus. Traf Plan-Erstellung, Bildanalyse und Morgengruss gleichzeitig.
+    sonnetGesperrt: false,
+    // KEINE Sparstufe mehr, sondern die Notbremse: erst beim Zehnfachen.
+    // Was bei true passiert, bleibt unveraendert (eine Antwort pro Tag,
+    // ungefragte Nachrichten pausieren) — nur der Ausloeser ist jetzt ein
+    // Programmfehler statt eines normalen Monats.
+    erschoepft: anteil >= NOTBREMSE_FAKTOR,
+    // Aus. Wurde nie erreicht (gemessen 8.4 Nachrichten je Athlet und Tag)
+    // und haette an den interessanten Tagen zugeschlagen.
+    tageslimitErreicht: false,
   };
 }
 
