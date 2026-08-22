@@ -49,6 +49,7 @@ import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { WATCH_SPORTS, type WatchPlan, type WatchSport } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { darfProaktiv } from "./budget";
 
 /**
  * Der Uhr-Plan aus einem Modell-Vorschlag — oder null.
@@ -205,7 +206,30 @@ export async function rollePlanWeiter(
     `Sie muessen sich in die bestehende Woche einfuegen: Wochenvolumen, harte/lockere Abwechslung, 48 h Abstand nach einer harten Einheit, das Wochenskelett und das Mehrsport-Kontingent gelten weiter. ` +
     `Der genaue Teil des Plans sind die naechsten ${GENAUE_TAGE} Tage ab ${today}.`;
 
-  const routing = await routeFuerAthlet(userId, "plan-roll", undefined, { fremdErlaubt: true });
+  // ── DIE NOTBREMSE GILT AUCH HIER ──────────────────────────────────────
+  //
+  // Dieser Pfad lief als einziger ohne jeden Budget-Bezug: er las weder die
+  // Lage noch fragte er, ob er darf. Solange die Stufen aktiv waren, war das
+  // sogar folgenreich in die falsche Richtung — gedrosselt wurde der Chat,
+  // waehrend Plan und Fortschreibung zusammen 88 % der Kosten trugen und
+  // unangetastet weiterliefen.
+  //
+  // Die Stufen sind inzwischen ausgebaut (lib/budget.ts), aber die NOTBREMSE
+  // bleibt — und die soll greifen, wenn etwas weglaeuft. Ein Pfad, der sie
+  // nicht prueft, ist genau die Luecke, durch die das Geld dann abfliesst.
+  //
+  // Bei erreichter Grenze faellt der rollende Tag aus; der Plan verliert
+  // seinen Nachschub, bleibt aber stehen. Das ist bei einem Zehnfachen des
+  // Budgets die richtige Reihenfolge: erst anhalten, dann nachsehen.
+  const entscheid = await darfProaktiv(userId, "plan-roll");
+  if (!entscheid.erlaubt) {
+    console.warn(`Rollender Plantag fuer ${userId} ausgesetzt: ${entscheid.nachricht}`);
+    // `uebersprungen` wie bei den anderen Nicht-Laeufen: das ist kein Fehler,
+    // ueber den jemand stolpern soll, sondern eine bewusste Entscheidung.
+    return { ok: false, error: entscheid.nachricht ?? "Budget aufgebraucht.", uebersprungen: true };
+  }
+
+  const routing = await routeFuerAthlet(userId, "plan-roll", entscheid.budget, { fremdErlaubt: true });
   let roh: string;
   try {
     const antwort = await frageModell({
