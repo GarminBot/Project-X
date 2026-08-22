@@ -23,7 +23,6 @@
 // entscheidet, was passieren DARF. Sie doppelt bewusst nicht.
 
 /** Wer den Aufruf ausfuehrt. Ergibt sich aus der ID, siehe `anbieterVon`. */
-import { preisFuer } from "../pricing";
 
 export type Anbieter = "anthropic" | "openrouter";
 
@@ -276,26 +275,53 @@ export function anbieterListeFuer(id: string): string[] {
  * die Bildanalyse fahren muss (Flash kann keine Bilder), waeren es 0.012 $ je
  * Aufruf und damit ein spuerbarer Posten.
  *
- * Deshalb die Entscheidung am PREIS des tatsaechlich gewaehlten Modells statt
- * an der Aufgabe: ein guenstiges Modell bekommt alles, ein teures die
- * gekuerzte Fassung. Wer die Modellwahl auf /admin aendert, aendert damit
- * automatisch auch die Kontexttiefe mit — es gibt keinen zweiten Schalter,
- * den man vergessen kann.
+ * DIESE KOPPLUNG IST AUFGEHOBEN (22.08.2026). Der Absatz oben beschreibt,
+ * warum sie einmal richtig schien; hier steht, warum sie es nicht war.
  *
- * Die Schwelle liegt bewusst deutlich ueber Flash (0.08) und deutlich unter
- * Haiku (1.00): jedes kuenftige Modell in dieser Preisklasse erbt die volle
- * Tiefe, ohne dass hier jemand etwas eintragen muss.
+ * SIE DREHTE ABSICHT UND WIRKUNG GEGENEINANDER: je staerker das Modell,
+ * desto weniger Daten bekam es. Mit der Schwelle 0.35 fiel jedes eingesetzte
+ * Modell ausser Flash (0.08) durch — Haiku (1.00), Pro (1.32) und Sonnet
+ * (2.00) liefen alle auf der Sparfassung.
+ *
+ * Und sie traf nicht nur den Chat. `routing.kontextVoll` wird an neun Stellen
+ * gelesen, und JEDE Aufgabe ausser dem Flash-Chat laeuft ueber der Schwelle:
+ * proaktiv = Sonnet, proaktiv-kurz = Haiku, vision = Sonnet, plan-roll = Pro,
+ * profile_update = Haiku. Morgengruss, Rueckmeldung nach dem Training,
+ * Gesundheitsalarm, Naehrstoff-Hinweis und die Essensfoto-Analyse sahen damit
+ * fuer ALLE Athleten drei Aktivitaeten statt 28 Tagen, drei Naechte statt 21
+ * und drei Wochensummen statt zwoelf.
+ *
+ * Das ist genau die Nachricht, die seit Session 33 als Qualitaetsproblem
+ * gemeldet wird ("bis jetzt habe ich noch nie eine gute Morgen-Nachricht
+ * bekommen") — und der Grund dafuer stand hier, nicht im Prompt: der Coach
+ * KONNTE die Nacht nicht einordnen, weil er die Vergleichswerte nicht sah.
+ *
+ * Dazu kam die stille Nebenwirkung: wer auf /admin ein besseres Chat-Modell
+ * einstellte, halbierte damit ohne jeden Hinweis den Kontext. Der Absatz oben
+ * fuehrt das als Vorzug ("keinen zweiten Schalter, den man vergessen kann") —
+ * tatsaechlich ist eine Einstellung mit einer zweiten, gegenlaeufigen Wirkung
+ * schlechter als zwei ehrliche Schalter.
+ *
+ * KOSTEN DER AUFHEBUNG, gemessen: rund 1'400-2'900 Tokens mehr je Aufruf,
+ * ueber alle Kanaele und vier Athleten etwa 0.40-0.62 $ je Athlet und Monat
+ * (inklusive des Cache-Schreibaufschlags von 1.25x bis 2x, den die proaktiven
+ * Pfade fast immer zahlen, weil sie schreiben und kaum zurueeklesen).
+ *
+ * Die Konstante selbst ist ENTFERNT statt auskommentiert: eine exportierte
+ * Zahl ohne Leser ist beim naechsten Durchgang genau die Frage, die Zeit
+ * kostet. Wer die Kopplung zurueckholen will, findet sie hier beschrieben
+ * und in der Versionsgeschichte.
  */
-export const VOLLER_KONTEXT_MAX_PREIS = 0.35;
 
 export function kontextVollFuer(id: string): boolean {
   const m = NACH_ID.get(id);
   // Unbekanntes Modell: knapp. Lieber weniger Kontext als eine unbeabsichtigt
   // teure Anfrage — dieselbe Richtung wie der Rueckfall auf den TEUERSTEN
-  // Preis in lib/pricing.ts, wenn ein Modell dort fehlt.
+  // Preis in lib/pricing.ts, wenn ein Modell dort fehlt. Diese Vorsicht
+  // BLEIBT: sie greift bei einem Tippfehler in der Modellwahl, nicht im
+  // Normalbetrieb.
   if (!m) return false;
-  const preis = preisFuer(id);
-  if (preis.ein > VOLLER_KONTEXT_MAX_PREIS) return false;
+  // KEINE PREISPRUEFUNG MEHR — siehe VOLLER_KONTEXT_MAX_PREIS oben.
   // Zweite Bedingung: das Modell muss den vollen Kontext ueberhaupt fassen
   // (volle Tiefe plus 4 Tage Verlauf sind rund 30'000 Tokens).
   //
@@ -309,6 +335,11 @@ export function kontextVollFuer(id: string): boolean {
   // eine Leitplanke fuer ein kuenftiges guenstiges Modell mit knappem
   // Fenster — taucht so eines auf, gehoert ein echtes Feld `kontextFenster`
   // in die Tabelle und hierher, statt weiter ueber die Ausgabe zu schaetzen.
+  //
+  // SIE BLEIBT, waehrend die Preisregel faellt: das hier ist eine Frage der
+  // KAPAZITAET (passt der Kontext ueberhaupt hinein), keine Kostenregel. Wer
+  // beide zusammen entfernt, schickt irgendwann 30'000 Tokens an ein Modell,
+  // das sie nicht fasst.
   return m.maxOutput >= 32_000;
 }
 
