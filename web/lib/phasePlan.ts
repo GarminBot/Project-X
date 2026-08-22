@@ -237,6 +237,17 @@ export function bauePlanRequest(
   athleteContext: string,
   todayIso: string,
   model = PLAN_MODELL,
+  /**
+   * Darf das Modell denken?
+   *
+   * NUR IM BATCH. Der Unterschied ist die Zeit, nicht die Aufgabe: ein
+   * Batch-Job hat keine Frist, der Direktweg laeuft gegen
+   * PLAN_CALL_DEADLINE_MS und darunter gegen Vercels 60-Sekunden-Beil.
+   * Genau daran ist das Denken in Session 31 gescheitert — und die
+   * Abschaltung galt seither fuer beide Wege, obwohl der Grund nur fuer
+   * einen gilt. Gemessen laufen 88 % der Plaene ueber den Batch.
+   */
+  denken = false,
 ): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model,
@@ -254,11 +265,20 @@ export function bauePlanRequest(
     // Regelliste), das Ausgabeformat erzwingt das Schema. Es ist Anwenden und
     // Umformen, kein offenes Problemloesen.
     //
-    // Falls die Planqualitaet darunter sichtbar leidet: NICHT einfach wieder
-    // entfernen, sondern thinking anlassen und stattdessen
-    // output_config.effort auf "low" oder "medium" setzen (Standard ist
-    // "high") — das begrenzt die Denktiefe, statt sie ganz zu streichen.
-    thinking: { type: "disabled" },
+    // ── DAS GILT NUR NOCH FUER DEN DIREKTWEG ────────────────────────────
+    //
+    // Der Absatz darueber begruendet, warum Denken hier verzichtbar SEI. Das
+    // ist die schwaechste Stelle der Begruendung: die Aufgaben, die derselbe
+    // System-Prompt stellt, sind Zielkonflikte und kein Umformen — Phase aus
+    // TSB und Wettkampfnaehe bestimmen, Mehrsport-Kontingent ueber alle
+    // Disziplinen, 8.4-Reihenfolge, Wochenbudget, Kalibrierung gegen die
+    // realen Mediane. Genau dafuer ist Denken da.
+    //
+    // Der ECHTE Grund war Zeit (Session 31), und der gilt nur ohne Batch.
+    // Im Batch denkt das Modell jetzt wieder; auf dem Direktweg — der
+    // Rueckfall, wenn der Batch zu lange braucht — bleibt es aus, weil dort
+    // Ankommen mehr zaehlt als Tiefe.
+    thinking: denken ? { type: "adaptive" } : { type: "disabled" },
     // ZWEI Bloecke statt eines Strings, damit der grosse, fuer ALLE
     // Athleten und alle Aufrufe identische Teil gecacht werden kann. Vorher
     // gab es hier gar kein Caching: rund 36'000 Input-Tokens wurden bei

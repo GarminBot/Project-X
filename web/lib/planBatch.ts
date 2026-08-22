@@ -121,7 +121,9 @@ export async function startePlanBatch(
         // Derselbe Request wie beim Direktaufruf — inklusive Prompt-Caching.
         // Caching wirkt auch im Batch, und das Referenzdokument ist mit
         // Abstand der groesste Block darin.
-        params: bauePlanRequest(athleteContext, todayIso, r.model),
+        // denken: true — ein Batch-Job hat keine Frist. Siehe die
+        // Begruendung am vierten Parameter von bauePlanRequest.
+        params: bauePlanRequest(athleteContext, todayIso, r.model, true),
       },
     ]);
     await merkeZustand(userId, { batchId, gestartetUm: Date.now(), todayIso });

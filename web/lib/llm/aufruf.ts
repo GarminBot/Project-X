@@ -72,8 +72,24 @@ export const OPENROUTER_URL = `${OPENROUTER_BASIS}/chat/completions`;
  * Der tatsaechliche Wert kommt aus `fristMs()`: liegt ein Zeitbudget der
  * Function vor, wird der Rest anteilig auf die noch offenen Aufrufe verteilt
  * und diese Zahl ist nur noch die Obergrenze.
+ *
+ * VON 35 AUF 60 SEKUNDEN (22.08.). Derselbe Fehler eine Stufe spaeter, und
+ * diesmal an der Abrechnung gemessen statt geschaetzt: von 52 abgebrochenen
+ * Chat-Aufrufen der letzten 14 Tage liegen 37 bei exakt 35'001-35'004 ms,
+ * also punktgenau auf dieser Konstante. Das sind keine haengenden Anfragen,
+ * das ist die Frist selbst.
+ *
+ * 60 s deckt den gemessenen Latenz-Schwanz ab (einzelne erfolgreiche Aufrufe
+ * brauchten 21, 33 und 48 s) und haelt zugleich den Abstand zur
+ * Anthropic-Frist, den tests/chatWartezeit.test.mjs einfordert: der dortige
+ * Pfad faehrt Reasoning und braucht nachweislich mehr.
+ *
+ * WICHTIG — das ist ein Sicherheitsnetz, keine Loesung. Ein Modell, das eine
+ * Minute braucht, ist im Chat auch dann schlecht, wenn es nicht mehr
+ * abgeschnitten wird. Die eigentliche Antwort auf 33 % Abbruchquote ist die
+ * Modellwahl, nicht die Frist.
  */
-export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "35000");
+export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "60000");
 
 /**
  * Frist fuer einen gestreamten Anthropic-Chat-Aufruf.
@@ -83,7 +99,7 @@ export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "35
  * 300 s — der Athlet sah bis dahin "Coach denkt nach…" und konnte nicht
  * abbrechen.
  *
- * DEUTLICH HOEHER ALS OPENROUTER_FRIST_MS (35 s), und das mit Absicht:
+ * DEUTLICH HOEHER ALS OPENROUTER_FRIST_MS (60 s), und das mit Absicht:
  * dieser Pfad faehrt Reasoning, und dafuer sind in Produktion 32-55 s
  * gemessen (siehe app/api/coach/route.ts). Eine Frist in der
  * OpenRouter-Groessenordnung wuerde hier Aufrufe abschneiden, die

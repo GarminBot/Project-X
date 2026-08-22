@@ -183,6 +183,15 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     hilfe: "Liegen bis dahin keine vollständigen Schlafdaten vor, geht die Morgennachricht OHNE Schlafzahlen raus — lieber unvollständig als gar nicht. Vorher feuerte sie stur 3 Stunden nach der Untergrenze und nahm dem Gerät damit die Chance, die Nacht noch final zu schreiben.",
     einheit: "Min",
   },
+  // ACHTUNG BEIM EINSCHALTEN: der System-Prompt (lib/coach.ts, Abschnitt
+  // "## Deine Werkzeuge") sagt dem Coach, dass ALLE Werkzeuge geladen sind.
+  // Das stimmt bei 0. Auf 1 muesste dort stattdessen der Hinweis auf das
+  // Such-Werkzeug stehen — sonst weiss der Coach nicht, dass er suchen muss.
+  //
+  // Umgekehrt war es vier Tage lang falsch herum: defer_loading wurde am
+  // 18.08. abgeschaltet, der Prompt behauptete aber weiter, nur
+  // edit_planned_workouts sei geladen und alles andere muesse gesucht werden
+  // — ueber ein Werkzeug, das gar nicht mehr mitgeschickt wurde.
   werkzeugeNachladen: {
     label: "Werkzeuge erst bei Bedarf laden",
     hilfe: "1 = nur die drei täglich gebrauchten Werkzeuge gehen immer mit, den Rest holt sich der Coach über die Suche (spart rund 4'000 Tokens pro Nachricht). 0 = alle Definitionen immer mitschicken, falls der Coach ein Werkzeug nicht findet.",
