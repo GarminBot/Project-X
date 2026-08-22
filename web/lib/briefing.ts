@@ -47,6 +47,7 @@ import { getWeather, weatherToText } from "./weather";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { istVorlaeufigerSchlaf } from "./repo";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { parseSchlafDetail } from "./garminSleep";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -58,7 +59,7 @@ const BRIEFING_INSTRUCTION = `Schreib ihm jetzt die Morgennachricht. Du schreibs
 
 So baust du sie:
 1. Kurzer Gruss mit seinem Vornamen aus dem Athletenprofil, passend zur UHRZEIT unten. Ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
-2. Die Nacht, FALLS Daten vorliegen: Schlaf, Ruhepuls oder HRV in einem Satz eingeordnet ("9.1 h — das sieht gut aus"). Liegen keine vor, lass es ersatzlos weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
+2. Die Nacht: JEDEN Rohwert nennen, der unter "Morgenzahlen" steht — Schlafdauer, Schlafscore, Ruhepuls und HRV, jeweils MIT der Abweichung von seiner Norm, wenn sie dort angegeben ist. Das ist R-50 (Abschnitt 5.8) und keine Stilfrage: der Athlet soll sehen, WORAUF sich deine Einschaetzung stuetzt, nicht nur das Ergebnis. Erst danach dein Urteil in einem Satz ("9.1 h, zwei ueber deiner Norm — das sieht gut aus"). Liegt ein Wert nicht vor, lass GENAU IHN weg; liegt gar nichts vor, lass den ganzen Punkt weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
 3. Was heute ansteht, konkret aus dem Trainingsplan-Block: Name der Einheit, Dauer oder Distanz, Intensitaet/Zone. Nicht "eine lockere Einheit", sondern was wirklich dort steht. Ist heute Ruhetag, sag das klar und ohne Fuellsel.
 4. Genau EIN praktischer Hinweis, der heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Verpflegung vor/nach der Einheit, Uhrzeit-Empfehlung, oder ein Erholungshinweis.
 5. Ein kurzer Essensvorschlag fuer den Tag (5.11), NUR wenn unter [zahlen] eine Zeile "Ernaehrung heute" steht — sonst ganz weglassen. Drei bis vier Zeilen, kein Ernaehrungsplan: je ein konkretes Beispiel fuer Fruehstueck, Mittag und Abend, passend zum Timing der heutigen Einheit. Ein Snack nur, wenn zwei Einheiten anstehen.
@@ -74,7 +75,8 @@ Regeln:
 - Eine lockere Grundlageneinheit — auch ein langer Longrun — nimmst du NIE allein wegen der Form zurueck (Abschnitt 16.1). Negative Form ist im Aufbau der Normalfall; entscheidend ist die Richtung ueber mehrere Tage, und die steht im Trainingslast-Block.
 - Wiederhol nicht, was du ihm gestern nach dem Training schon geschrieben hast (steht unten unter "Zuletzt von dir"). Gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6). Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten" — nie den Herstellernamen, egal woher die Daten stammen.
-- Nenn hoechstens zwei Zahlen, und Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
+- Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
+- KEINE Zahlengrenze mehr fuer die Morgenzahlen. Hier stand "nenn hoechstens zwei Zahlen", und das machte R-50 unmoeglich: die Regel verlangt vier bis sechs Rohwerte (Schlafdauer, Score, Ruhepuls, HRV, je mit Abweichung). Die Zwei-Zahlen-Regel gilt weiterhin im CHAT (lib/coach.ts) — dort beantwortet der Coach eine Frage, hier legt er seine Datenbasis offen. Fuer alles AUSSERHALB der Morgenzahlen (Trainingslast, Plan, Ernaehrung) bleibt sie auch hier sinnvoll: ordne ein, statt aufzuzaehlen.
 - Kein Markdown, keine Aufzaehlungszeichen, keine Ueberschriften — das laeuft im Messenger.
 - Schreib wie ein Mensch, der ihn kennt — aber in korrektem Deutsch: richtige Gross- und Kleinschreibung ("Guten Morgen", nicht "guten morgen"), Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur "ss" statt "ß". Locker im Ton heisst nicht schlampig in der Form.
 - Sechs bis zehn Saetze — der Essensvorschlag braucht Platz, der Rest bleibt knapp.`;
@@ -92,6 +94,68 @@ export type BriefingResult =
 // `state` durchreichen, wenn der Aufrufer den Tresor-Zustand schon geladen
 // hat (lib/proactive.ts tut das) — sonst wird derselbe Zustand im selben Lauf
 // ein zweites Mal berechnet.
+/**
+ * Die Rohwerte der Nacht — R-50 (Abschnitt 5.8).
+ *
+ * "Der Morgenbericht zeigt IMMER, wenn verfuegbar, die tatsaechlichen
+ * Rohwerte, nicht nur die daraus abgeleitete Einschaetzung: HRV-Wert
+ * (+ Abweichung von Baseline), Ruhepuls (+ Abweichung), Schlafdauer,
+ * Schlafqualitaets-Score. Prinzip: Der Athlet sieht immer, worauf sich die
+ * Einschaetzung des Coaches stuetzt - nicht nur das Ergebnis."
+ *
+ * ALS EIGENE FUNKTION, nicht inline: sonst ist die Regel nur ueber einen
+ * kompletten Briefing-Lauf mit Datenbank und Modellaufruf pruefbar — und
+ * genau deshalb war sie bisher nie getestet. Siehe tests/rohwerte.test.mjs.
+ *
+ * Die ABWEICHUNG steht ausdruecklich dabei, nicht nur Wert und Norm
+ * nebeneinander: der Athlet soll nicht subtrahieren muessen, und das Modell
+ * soll die Richtung nicht aus zwei Zahlen erschliessen.
+ */
+export function rohwerteZeilen(
+  heute: { sleepHours?: number | null; sleepStatus?: string | null; sleepDetail?: unknown; restingHr?: number | null; hrv?: number | null } | undefined,
+  basis: { sleepHours?: number | null; restingHr?: number | null; hrv?: number | null }[],
+): string[] {
+  // Erst ab fuenf Vergleichstagen ist eine "Norm" mehr als ein Zufallswert.
+  const schnitt = (werte: (number | null | undefined)[]) => {
+    const v = werte.filter((x): x is number => x != null);
+    return v.length >= 5 ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  const mitAbweichung = (wert: number, norm: number | null, einheit: string, stellen = 0) => {
+    if (norm == null) return `${wert.toFixed(stellen)}${einheit}`;
+    const d = wert - norm;
+    // Unter einer halben Einheit ist die Abweichung Rauschen, kein Signal.
+    const richtung =
+      Math.abs(d) < 0.5
+        ? "wie seine Norm"
+        : `${d > 0 ? "+" : ""}${d.toFixed(stellen)} gegen seine Norm ${norm.toFixed(stellen)}${einheit}`;
+    return `${wert.toFixed(stellen)}${einheit} (${richtung})`;
+  };
+
+  const zeilen: string[] = [];
+  if (heute?.sleepHours != null) {
+    zeilen.push(
+      `Schlaf ${mitAbweichung(heute.sleepHours, schnitt(basis.map((h) => h.sleepHours)), " h", 1)}` +
+        (istVorlaeufigerSchlaf(heute.sleepStatus ?? null)
+          ? ` — die Uhr meldet den Wert noch als vorlaeufig (${heute.sleepStatus}), er kann sich noch nach oben korrigieren. Sag das dazu, statt ihn als endgueltig zu behandeln.`
+          : ""),
+    );
+  }
+  // Der Schlafscore liegt seit dem Schlafphasen-Ausbau in
+  // health_metrics.sleep_detail, wurde hier aber nie gerendert — der Athlet
+  // sah die DAUER der Nacht, nie ihre Bewertung.
+  const detail = parseSchlafDetail(heute?.sleepDetail ?? null);
+  if (detail?.score != null) {
+    zeilen.push(`Schlafscore ${detail.score}${detail.scoreLabel ? ` (${detail.scoreLabel})` : ""}`);
+  }
+  if (heute?.restingHr != null) {
+    zeilen.push(`Ruhepuls ${mitAbweichung(heute.restingHr, schnitt(basis.map((h) => h.restingHr)), " bpm")}`);
+  }
+  if (heute?.hrv != null) {
+    zeilen.push(`HRV ${mitAbweichung(heute.hrv, schnitt(basis.map((h) => h.hrv)), " ms")}`);
+  }
+  return zeilen;
+}
+
 export async function sendMorningBriefing(
   userId: string,
   todayIso: string,
@@ -259,25 +323,7 @@ export async function sendMorningBriefing(
       const v = werte.filter((x): x is number => x != null);
       return v.length >= 5 ? v.reduce((a, b) => a + b, 0) / v.length : null;
     };
-    const zeilen: string[] = [];
-    if (heute?.sleepHours != null) {
-      const norm = schnitt(basis.map((h) => h.sleepHours));
-      zeilen.push(
-        `Schlaf ${heute.sleepHours} h` +
-          (norm ? ` (seine Norm ${norm.toFixed(1)} h)` : "") +
-          (istVorlaeufigerSchlaf(heute.sleepStatus)
-            ? ` — die Uhr meldet den Wert noch als vorlaeufig (${heute.sleepStatus}), er kann sich noch nach oben korrigieren. Sag das dazu, statt ihn als endgueltig zu behandeln.`
-            : ""),
-      );
-    }
-    if (heute?.restingHr != null) {
-      const norm = schnitt(basis.map((h) => h.restingHr));
-      zeilen.push(`Ruhepuls ${heute.restingHr}` + (norm ? ` (Norm ${Math.round(norm)})` : ""));
-    }
-    if (heute?.hrv != null) {
-      const norm = schnitt(basis.map((h) => h.hrv));
-      zeilen.push(`HRV ${Math.round(heute.hrv)}` + (norm ? ` (Norm ${Math.round(norm)})` : ""));
-    }
+    const zeilen: string[] = [...rohwerteZeilen(heute, basis)];
     if (engineState.load) {
       zeilen.push(
         `Fitness ${engineState.load.ctl}, Ermuedung ${engineState.load.atl}, Form ${engineState.load.tsb}` +

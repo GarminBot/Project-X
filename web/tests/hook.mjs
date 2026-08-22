@@ -29,6 +29,12 @@ const ERSATZ = {
 // Ergebnis — ein leerer Ersatz aendert am Verhalten nichts.
 const NEXT_ERSATZ = {
   "next/cache": "export function revalidatePath(){} export function revalidateTag(){}",
+  // after() plant Arbeit NACH der Antwort ein. Im Test gibt es keine Antwort,
+  // also wird der Rueckruf bewusst NICHT ausgefuehrt — sonst liefe bei jedem
+  // Import von lib/plan.ts eine Hintergrund-Neuplanung samt Datenbank an.
+  // Ein Test, der auf die Wirkung von after() angewiesen ist, muesste die
+  // Funktion darin direkt aufrufen.
+  "next/server": "export function after(){}",
   "server-only": "",
   // cookies()/headers() und redirect()/notFound() gibt es ausserhalb eines
   // Requests nicht. Die Ersaetze WERFEN, statt still nichts zu tun: ein
