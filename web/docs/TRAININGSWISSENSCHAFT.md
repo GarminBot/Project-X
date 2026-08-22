@@ -21,6 +21,8 @@
 | ID | Trigger | Aktion | Referenz |
 |---|---|---|---|
 | R-01 | Standard-Zykluslauf | 4-Wochen-Rhythmus: Woche 1 HIT-Block (70–80 % Volumen), Woche 2–4 LIT mit je 1 HIT-/Schwelleneinheit | 1 |
+| R-51 | Athlet mit etabliertem Fundament (nicht Einsteiger), Wochenvolumen bekannt | LIT:HIT-Verhältnis nach Volumen skalieren (80:20 bei >8-10h bis Floor 65:35 bei <4h), umgesetzt über Mindestanzahl Qualitätsreize/Woche (2 bei niedrigem Volumen) statt direkter Prozentvorgabe. Nicht für Einsteiger (R-03) | 1.1 |
+| R-52 | Aufeinanderfolgende HIT-Blockwochen (Elite/Amateur mit Schwellenarbeit) | Schwellen-Format nicht identisch wiederholen – zwischen kurzen Bakken-Intervallen, längeren Sub-Schwellen-Intervallen und Über-Schwellen-Mikrointervallen rotieren, Intensitätsband und Pausenlänge zyklusübergreifend variieren | 1.2 |
 | R-41 | Mehrsport-Athlet (nicht Triathlon), Wochenplanung | Nur eine führende Disziplin trägt HIT/Schwelle pro Zyklus-Woche, andere Disziplinen auf LIT/Erhaltung; Gesamt-HIT-Kontingent inkl. Kraft-TSS (R-20) darf Level-Obergrenze nicht überschreiten | 4.1 |
 | R-42 | MX-Athlet mit Rad-Ergänzung, Konflikt um Qualitäts-Slot **oder** Downgrade wegen Überlastungssignalen (5.4/5.5) nötig | MX erhält immer Priorität, Rad wird auf LIT gesetzt bzw. **bei Downgrade-Bedarf zuerst reduziert/gestrichen** – unabhängig vom Rad-Fitnessstand. **Bestätigter Fehlerfall:** Ein Downgrade, das MX auf "submaximal" reduzierte und ein volles Rad-Z1 unangetastet ließ, verletzt diese Regel direkt – korrekt wäre gewesen, das Rad zu streichen und MX unverändert oder in reduzierter Moto-Zahl zu fahren (16.4.1–16.4.3) | 4.1, 16.4, 16.4.1 |
 | R-43 | Triathlon/Hyrox, nach KPI-Test (3.2) | Relativ schwächste Disziplin/Station identifizieren, HIT-Slot-Verteilung der nächsten Zyklus-Wochen limiter-gewichtet statt gleichmäßig zuteilen, starke Disziplinen auf Erhaltungsdosis (mind. 1×/Woche) halten | 4.1 |
@@ -66,6 +68,7 @@
 | ID | Trigger | Nachricht (Kurzform) | Referenz |
 |---|---|---|---|
 | R-21 | Nacht-Daten (HRV/RHR/Schlaf) synchronisiert | Morgenbericht automatisch generieren & pushen, vor dem üblichen Trainingsfenster | 5.8 |
+| R-50 | Morgenbericht wird erstellt | **Immer** Rohwerte zeigen (nicht nur Einschätzung): HRV-Wert + Abweichung, Ruhepuls + Abweichung, Schlafdauer, Schlafqualitäts-Score – wo vom Gerät verfügbar. Athlet sieht die Datenbasis, nicht nur das Ergebnis | 5.8 |
 | R-22 | Morgenbericht wird erstellt | Ernährungs-Baustein ergänzen: heutige Session-Fueling-Hinweise + Vorausschau, falls morgen Blockwoche/lange Einheit ansteht | 5.9 |
 | R-37 | Morgenbericht wird erstellt | Zusätzlich Kurzformat-Essensvorschlag (Frühstück/Mittag/Abend, 2-3 Beispiele je Slot, Hand-Maß statt Gramm) auf Basis 6.5-Zielspanne + heutiger Session-Timing ausgeben | 5.11 |
 | R-38 | Session-Ende erkannt (Gerätedaten synchronisiert) | Post-Training-Bericht **nur bei Auffälligkeit** (Execution außerhalb Band, Decoupling >5 %, harte/lange Einheit) proaktiv senden – bei unauffälliger Z1/Z2-Einheit keine Nachricht (Benachrichtigungsmüdigkeit vermeiden). Inhalt: Execution-Kurzfeedback + ggf. Decoupling + sofortige Post-Workout-Fueling-Erinnerung | 5.12 |
@@ -124,6 +127,35 @@ Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentes
 **Level-abhängige Anwendung:**
 - **Elite/Amateur mit Trainingserfahrung:** 3:1-Blockmodell wie oben, HIT-Format nach Double-Threshold-Logik (submaximal, mehrfach pro Woche in der Blockwoche).
 - **Einsteiger:** Kein Block-Zyklus – daher lineare Progression (Abschnitt 3, Progressionsregeln) statt 3:1-Rhythmus, da für diese Gruppe keine Evidenz zur Block-Periodisierung vorliegt.
+
+### 1.1 Volumenabhängige Intensitätsverteilung (neu – Korrektur/Verfeinerung des starren 80/20)
+
+**Herleitung:** Seilers 80/20 wurde an **Hochvolumen-Elitepopulationen** (15–25h+/Woche) beobachtet – kein universeller Fixwert. Wenn ein Athlet unabhängig vom Gesamtvolumen eine **fixe Mindestanzahl** qualitativ hochwertiger Reize braucht (siehe Pyramidal-Modell, Stöggl & Sperlich, bereits als Quelle im Framework), wird dieser fixe Anteil bei sinkendem Gesamtvolumen automatisch zu einem größeren Prozentsatz – mathematisch zwingend, zusätzlich gestützt durch die Minimum-Effective-Dose-Forschung zu niedrig-volumigem Training.
+
+| Wochenvolumen | Verhältnis LIT:HIT (Richtwert) | Einordnung |
+|---|---|---|
+| >8–10h | 80:20 (klassisch polarisiert) | Nahe an der Ursprungsevidenz (Seiler) |
+| 6–8h | ~75:25 | Leichte Verschiebung, noch im validierten Bereich |
+| 4–6h | ~70:30 | Deckt sich mit dem etablierten Pyramidal-Modell (70-20-10) |
+| <4h | **Floor bei ca. 65:35 – nicht weiter absenken** | Unterhalb dieser Schwelle fehlt Evidenz; Gefahr des schwellenlastigen Musters, das in derselben Quelle (Stöggl & Sperlich) nachweislich **schlechter** abschnitt als polarisiert |
+
+**Praktische Umsetzung – Mindestanzahl statt Prozentrechnung:** Statt die Prozentzahl direkt vorzugeben, wird die **Mindestanzahl qualitativ unterschiedlicher Reize/Woche** gesteuert (Anknüpfung an die bereits bestehende "1 HIT-/Schwelleneinheit pro LIT-Woche"-Regel oben) – bei Volumen unter der Fundament-Schwelle (unten) auf **2 unterschiedliche Qualitätsreize/Woche zwischen Z3–Z5** angehoben. Die Prozentverteilung in der Tabelle ist die **Konsequenz** dieser fixen Mindestanzahl bei sinkendem Volumen, nicht ein separat vorgegebener Zielwert.
+
+**Wichtige Einschränkung:** Gilt **nur nach Aufbau eines aeroben Fundaments** – deckt sich mit der bestehenden Einsteiger-Ausnahme oben (kein Block-Zyklus, keine Intensitäts-Feinsteuerung dieser Art für Einsteiger, R-03). **Status: Heuristik, keine validierte Formel** – analog zu anderen dünn belegten Feinsteuerungen in diesem Framework (z. B. MX-Belastungsberechnung, 16.4.3), mit Kalibrierungsbedarf anhand echter Athletendaten.
+
+### 1.2 Variation innerhalb der Schwellenarbeit (Blockrotation, Intensitätsband, Pausenlänge)
+
+**Bisherige Lücke:** Das Framework definierte bisher, *dass* und *wie oft* Schwellenarbeit stattfindet, aber nicht, dass sich das **Format der Schwellenarbeit selbst über aufeinanderfolgende Zyklen abwechseln sollte** – ein Risiko für Monotonie/Plateau-Effekte und eine verpasste Chance, unterschiedliche physiologische Teilaspekte gezielt anzusprechen.
+
+**Drei Rotationsachsen, die bewusst variiert werden sollten:**
+
+| Achse | Varianten | Zweck |
+|---|---|---|
+| **Intervall-Format über Zyklen rotieren** | (a) Bakken-Style kurze Intervalle (z. B. 5×6min @ LT2, 1min Pause) · (b) Längere Sub-Schwellen-Intervalle (2–3×12–15min @ 90–95 % LT2, 2–3min Pause) · (c) Über-Schwellen-Mikrointervalle (z. B. 8–10×3min leicht über LT2, 1min Pause, oder 30/30-Format) | (a) hochfrequenter submaximaler Reiz · (b) aerobe Kapazität/Durability · (c) Toleranz gegenüber schwankender Intensität – relevant für hügeliges Terrain/Renn-Surges (Anknüpfung 7.3 GAP) |
+| **Intensitätsband innerhalb "Schwelle" variieren** | Nicht jede Schwelleneinheit exakt auf LT2 – bewusst zwischen leicht sub-schwellig (~90–95 %), an der Schwelle (100 %) und leicht supra-schwellig (105–110 %) wechseln | Unterschiedliche Anpassungen (Laktat-Produktion vs. -Clearance), verhindert Gewöhnungseffekt |
+| **Pausenlänge als eigener Steuerhebel** | Kurze Pausen (1–2min, HF/Laktat bleibt erhöht) vs. lange Pausen (3–5min, vollständigere Erholung ermöglicht härtere/längere Wiederholungen) | Kurze Pausen trainieren Steady-State-Toleranz bei erhöhter Belastung, lange Pausen ermöglichen höhere Einzelreiz-Qualität – beides hat unterschiedlichen Trainingswert |
+
+**Engine-Regel:** Bei aufeinanderfolgenden HIT-Blockwochen (Abschnitt 1) wird das Schwellen-Format **nicht identisch wiederholt** – die Engine rotiert zwischen den drei Format-Varianten (a/b/c oben) und variiert Intensitätsband/Pausenlänge zyklusübergreifend, statt jedes Mal dasselbe Intervall-Schema mit nur leicht gestiegenen Zielwerten auszugeben. Das gilt für Elite/Amateur mit etablierter Schwellenarbeit – bei Einsteigern (kein Double-Threshold-Format, siehe oben) nicht relevant.
 
 ---
 
@@ -195,8 +227,8 @@ Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Prog
 | Sportart | Moderner Testansatz | Warum |
 |---|---|---|
 | Laufen (Elite/Amateur mit Laktatmessgerät) | **Submaximaler 4–5-Stufen-Laktat-Stufentest** (steigende Pace, je 4–5min pro Stufe, Kapillarblut) statt einem einzigen Erschöpfungstest | Liefert direkt LT1/LT2 statt nur einen einzelnen Schwellenwert, geringere Ermüdung als All-out-Test, direkt kompatibel mit unserem lactatgesteuerten Double-Threshold-Format (Abschnitt 1). Portable Laktatmessgeräte sind mittlerweile erschwinglich genug für den Alltagseinsatz außerhalb des Labors. |
-| Laufen (ohne Laktatgerät) | 20–30-min-Zeitfahren-Feldtest (Abschnitt 5 der ursprünglichen Doku-Basis, Daniels/VDOT-kompatibel) | Zugänglich ohne Zusatzequipment, ausreichend präzise für Trainingssteuerung |
-| Radsport | **Rampentest** (stufenweise Steigerung bis Abbruch, z. B. Zwift-/Ramp-Test-Format) statt des klassischen 20-min-FTP-Tests | Zeiteffizienter, psychologisch leichter durchzuhalten, bei Elite ergänzt um Laktat-Stufentest analog Laufen |
+| Laufen (ohne Laktatgerät) | **Primär: 30-min-Zeitfahren, Auswertung nur letzte 20 Minuten** (Durchschnittspace/-HF) – schließt die "nicht eingeschwungene" Anfangsphase aus. **Alternative: reiner 20-min-Test** (gesamte Dauer gewertet), dann Korrekturfaktor **~98 % der Durchschnittswerte** ansetzen, da All-out-20min sonst leicht zu hoch ausfällt. Beide Varianten: **10min Einlaufen + 3–4× 20–30 Sek. Steigerungsläufe** unmittelbar davor, um Nervensystem/Kreislauf vollständig zu aktivieren, bevor der Test beginnt | Zugänglich ohne Zusatzequipment, ausreichend präzise für Trainingssteuerung; 30min-Variante methodisch sauberer, 20min-Variante zeitsparender bei vertretbarem Genauigkeitsverlust |
+| Radsport | **Rampentest** (stufenweise Steigerung bis Abbruch, z. B. Zwift-/Ramp-Test-Format), 10min Einlaufen davor – bei Elite ergänzt um Laktat-Stufentest analog Laufen. Falls stattdessen ein 20-min-Test gefahren wird: **95 % der Durchschnittsleistung** als FTP ansetzen (etablierter Korrekturfaktor), nicht den Rohwert | Zeiteffizienter, psychologisch leichter durchzuhalten als Dauerbelastungstest, weniger pacing-abhängig |
 | MTB | Wie Radsport, zusätzlich Segment-Trend (3.1) zwischen den Tests | Reiner Rampentest bildet Renn-Gelände nicht ab, daher Segment-Ergänzung sinnvoller als bei der Straße |
 | Triathlon | Alle drei Disziplinen getrennt testen, nicht kombiniert – Schwimmen via CSS-Test (Critical Swim Speed, 2×400m oder 2×200m Zeitfahren) | Disziplinen haben unabhängige limitierende Faktoren, ein kombinierter Test verwässert die Aussagekraft |
 
@@ -440,7 +472,7 @@ Garmins "Training Readiness" ist der einzige mir bekannte **echte Composite-Algo
 
 - **Auslöser:** Sobald die Nacht-Daten (HRV, RHR, Schlafdauer/-qualität) vom verbundenen Gerät synchronisiert sind, wird der Morgenbericht **automatisch generiert und proaktiv zugestellt** (Push-Nachricht) – nicht erst, wenn der Nutzer die App öffnet.
 - **Warum das wichtig ist:** Athleten, die aufgrund von Hitze bewusst früh morgens trainieren, brauchen die Tagesempfehlung (Push heute vs. zurücknehmen, aus 5.2/5.5) **vor** dem geplanten Trainingsfenster, nicht Stunden später.
-- **Inhalt:** Kurzstatus (Ampel-Logik: grün/gelb/rot analog Training-Status-Wortlaut aus 5.6), ggf. Downgrade-Hinweis für die heutige Einheit, TSB-Trend (5.1) statt Absolutwert.
+- **Inhalt (Rohdaten-Transparenz-Regel – bisher nur als Auslöser, nicht als garantierter Berichtsinhalt spezifiziert):** Der Morgenbericht zeigt **immer, wenn verfügbar**, die tatsächlichen Rohwerte, nicht nur die daraus abgeleitete Einschätzung: HRV-Wert (+ Abweichung von Baseline), Ruhepuls (+ Abweichung von Baseline), Schlafdauer in Stunden, Schlafqualitäts-Score (falls vom Gerät geliefert). Erst danach die Einschätzung: Kurzstatus (Ampel-Logik: grün/gelb/rot analog Training-Status-Wortlaut aus 5.6), ggf. Downgrade-Hinweis für die heutige Einheit, TSB-Trend (5.1) statt Absolutwert. **Prinzip: Der Athlet sieht immer, worauf sich die Einschätzung des Coaches stützt – nicht nur das Ergebnis.**
 - **Geräteunabhängig:** Funktioniert identisch, unabhängig davon, ob die Daten von Garmin, Polar, Apple Watch, Whoop oder Oura stammen – Voraussetzung ist nur, dass HRV/RHR/Schlaf synchronisiert sind (Sprachregel siehe oben: nie gerätespezifisch formulieren).
 
 ### 5.9 Ernährungs-Baustein im Morgenbericht (bisher fehlend – wird hier ergänzt)
@@ -532,6 +564,7 @@ Garmins "Training Readiness" ist der einzige mir bekannte **echte Composite-Algo
 **Bisherige Lücke:** VO2max-Trend wurde bisher nur als generisches Konzept erwähnt (5.6, als longitudinales Signal zwischen Testterminen), aber nie explizit als **sportartspezifischer** Dashboard-Wert spezifiziert – Garmin (und andere Geräte) berechnen VO2max pro Sportart unterschiedlich (z. B. Laufen 51, Radfahren 48 bei derselben Person), da die physiologische Anpassung teilweise sportartspezifisch ist.
 
 **Engine-Regel:** Dashboard zeigt VO2max **getrennt pro Sportart**, nicht als einen einzelnen Gesamtwert – für jede Sportart, für die das Gerät/die Plattform einen Wert liefert. Dient als kontinuierliches Zusatzsignal zwischen den formalen Tests (3.2), analog zum EF-Trend (5.7), aber gerätebasiert statt aus eigenen Daten berechnet. Bei deutlicher Divergenz zwischen Geräte-VO2max-Trend und dem eigenen EF-Trend (5.7) für dieselbe Sportart: als Prüfhinweis werten (könnte auf Testfälligkeit hindeuten, 3.2), nicht automatisch eine der beiden Quellen als falsch verwerfen.
+
 
 ---
 
