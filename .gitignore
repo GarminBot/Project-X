@@ -27,3 +27,10 @@ web/scratch/
 
 # Wegwerf-Diagnoseskripte gegen Produktion (siehe CLAUDE.md: nach Gebrauch loeschen)
 web/_*.mjs
+
+# Arbeitsdateien von Subagenten. Sie legen Diagnose-Skripte im Repo ab,
+# um Befunde zu belegen — zweimal sind sie dadurch versehentlich in einen
+# Commit gerutscht. Die Befunde selbst gehoeren als richtiger Test hierher,
+# nicht das Wegwerf-Skript.
+web/tests/_*/
+web/.tmp*/
