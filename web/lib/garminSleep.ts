@@ -89,6 +89,36 @@ export function parseSchlafDetail(payload: unknown): SchlafDetail | null {
 }
 
 /** Eine Zeile fuer den Coach-Kontext bzw. die Werkzeug-Antwort. */
+/**
+ * Der Schlafscore aus einem gespeicherten sleep_detail.
+ *
+ * WICHTIG — ZWEI FORMEN, UND NUR EINE STEHT IN DER DATENBANK.
+ *
+ * parseSchlafDetail() erwartet die ROHE Anbieter-Antwort
+ * (dailySleepDTO.sleepScores.overall.value). Gespeichert wird aber das
+ * ERGEBNIS dieses Parsers — in Produktion nachgesehen:
+ *   {"score":92,"remMin":172,"tiefMin":112,"scoreLabel":"EXCELLENT",...}
+ *
+ * parseSchlafDetail auf diese Form loszulassen ergibt null: sie sucht
+ * `sleepScore`/`overallSleepScore`, nicht `score`. Genau dieser Fehler war
+ * schon einmal drin, und er faellt nicht auf — es fehlt einfach eine Zeile
+ * im Bericht, ohne Fehlermeldung.
+ *
+ * Deshalb hier die gespeicherte Form ZUERST, die rohe als Rueckfall.
+ */
+export function schlafScoreAus(detail: unknown): { score: number; label: string | null } | null {
+  if (!detail || typeof detail !== "object") return null;
+  const d = detail as Record<string, unknown>;
+  if (typeof d.score === "number" && Number.isFinite(d.score)) {
+    return { score: Math.round(d.score), label: typeof d.scoreLabel === "string" ? d.scoreLabel : null };
+  }
+  // Rueckfall: eine rohe Anbieter-Antwort, falls sie doch einmal so
+  // durchgereicht wird.
+  const geparst = parseSchlafDetail(detail);
+  if (geparst?.score != null) return { score: Math.round(geparst.score), label: geparst.scoreLabel };
+  return null;
+}
+
 export function renderSchlafDetail(d: SchlafDetail | null): string {
   if (!d) return "";
   const teile: string[] = [];

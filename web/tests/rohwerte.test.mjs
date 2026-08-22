@@ -35,14 +35,19 @@ test("R-50: alle vier Rohwerte erscheinen", async (t) => {
       sleepHours: 8.4,
       restingHr: 45,
       hrv: 72,
-      sleepDetail: { dailySleepDTO: { sleepScores: { overall: { value: 82, qualifierKey: "GOOD" } } } },
+      // DIE FORM, DIE WIRKLICH IN health_metrics.sleep_detail STEHT — in der
+      // Produktionsdatenbank nachgesehen. Die erste Fassung dieses Tests nahm
+      // die ROHE Garmin-Antwort (dailySleepDTO.sleepScores.overall.value), die
+      // dort nie vorkommt: gespeichert wird das ERGEBNIS von parseSchlafDetail.
+      // Der Test war gruen, der Code fand in Produktion trotzdem nie einen Score.
+      sleepDetail: { score: 92, remMin: 172, tiefMin: 112, wachMin: 3, leichtMin: 290, scoreLabel: "EXCELLENT" },
     },
     NORMAL,
   );
   const text = zeilen.join(" | ");
 
   await t.test("Schlafdauer", () => assert.match(text, /Schlaf 8\.4 h/));
-  await t.test("Schlafqualitaets-Score — der bisher fehlte", () => assert.match(text, /Schlafscore 82/));
+  await t.test("Schlafqualitaets-Score — der bisher fehlte", () => assert.match(text, /Schlafscore 92 \(EXCELLENT\)/));
   await t.test("Ruhepuls", () => assert.match(text, /Ruhepuls 45 bpm/));
   await t.test("HRV", () => assert.match(text, /HRV 72 ms/));
 });
@@ -126,5 +131,37 @@ test("die Anweisung an das Modell passt zur Regel", async (t) => {
   await t.test("das Modell wird auf die Rohwerte verpflichtet", () => {
     assert.match(ohneKommentare, /JEDEN Rohwert/);
     assert.match(ohneKommentare, /R-50/);
+  });
+});
+
+test("der Score wird aus der GESPEICHERTEN Form gelesen, nicht aus der rohen", async (t) => {
+  const NORM5 = NORMAL;
+
+  await t.test("gespeicherte Form (so steht es in der Datenbank)", () => {
+    const text = rohwerteZeilen(
+      { sleepHours: 7.5, sleepDetail: { score: 75, scoreLabel: "FAIR", tiefMin: 75 } },
+      NORM5,
+    ).join(" | ");
+    assert.match(text, /Schlafscore 75 \(FAIR\)/);
+  });
+
+  await t.test("ohne Label nur die Zahl", () => {
+    const text = rohwerteZeilen({ sleepHours: 7.5, sleepDetail: { score: 61, scoreLabel: null } }, NORM5).join(" | ");
+    assert.match(text, /Schlafscore 61/);
+    assert.doesNotMatch(text, /Schlafscore 61 \(/);
+  });
+
+  await t.test("score null heisst keine Zeile", () => {
+    // Kommt real vor: eine Nacht, fuer die die Uhr keinen Score gerechnet hat.
+    const text = rohwerteZeilen({ sleepHours: 7.5, sleepDetail: { score: null, remMin: 132 } }, NORM5).join(" | ");
+    assert.doesNotMatch(text, /Schlafscore/);
+  });
+
+  await t.test("die rohe Anbieter-Form geht als Rueckfall trotzdem durch", () => {
+    const text = rohwerteZeilen(
+      { sleepHours: 7.5, sleepDetail: { dailySleepDTO: { sleepScores: { overall: { value: 82 } } } } },
+      NORM5,
+    ).join(" | ");
+    assert.match(text, /Schlafscore 82/);
   });
 });

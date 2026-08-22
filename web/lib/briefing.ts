@@ -47,7 +47,7 @@ import { getWeather, weatherToText } from "./weather";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { istVorlaeufigerSchlaf } from "./repo";
 import { LAST_ZEILEN } from "./trainingLoad";
-import { parseSchlafDetail } from "./garminSleep";
+import { schlafScoreAus } from "./garminSleep";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -143,9 +143,13 @@ export function rohwerteZeilen(
   // Der Schlafscore liegt seit dem Schlafphasen-Ausbau in
   // health_metrics.sleep_detail, wurde hier aber nie gerendert — der Athlet
   // sah die DAUER der Nacht, nie ihre Bewertung.
-  const detail = parseSchlafDetail(heute?.sleepDetail ?? null);
-  if (detail?.score != null) {
-    zeilen.push(`Schlafscore ${detail.score}${detail.scoreLabel ? ` (${detail.scoreLabel})` : ""}`);
+  //
+  // schlafScoreAus statt parseSchlafDetail: gespeichert wird das ERGEBNIS
+  // des Parsers, nicht die rohe Antwort. parseSchlafDetail darauf ergibt
+  // null — die Zeile waere stillschweigend nie erschienen.
+  const score = schlafScoreAus(heute?.sleepDetail ?? null);
+  if (score) {
+    zeilen.push(`Schlafscore ${score.score}${score.label ? ` (${score.label})` : ""}`);
   }
   if (heute?.restingHr != null) {
     zeilen.push(`Ruhepuls ${mitAbweichung(heute.restingHr, schnitt(basis.map((h) => h.restingHr)), " bpm")}`);
