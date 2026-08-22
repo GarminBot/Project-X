@@ -163,6 +163,27 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // sich nach CLAIM_TIMEOUT_MS von selbst wieder frei — dasselbe Muster, das
   // activities.coach_note_claimed_at für die Post-Workout-Nachricht schon nutzt.
   morningBriefingClaimedAt: timestamp("morning_briefing_claimed_at", { withTimezone: true }),
+  /**
+   * Laeuft gerade eine Plan-Neuerstellung fuer diesen Athleten?
+   *
+   * WARUM IN DER DATENBANK UND NICHT IM PROZESS. Genau diese Sperre gab es
+   * schon — als Map in lib/plan.ts, mit der Begruendung, die Neuplanung
+   * laufe ueber eine eigene interne Route und es gebe deshalb genau eine
+   * Invocation pro Anstoss. An den Abrechnungsdaten stimmt das nicht: am
+   * 19.08. um 12:11 stehen ZWEI Plan-Zeilen mit identischer Eingangsgroesse
+   * (91'597 Tokens) und identischen Kosten (0.2138 $) eine Sekunde
+   * auseinander. Ueber 30 Tage sind es 11 Mehrfachlaeufe.
+   *
+   * Geld ist dabei der kleinere Teil (rund 1 $ in 30 Tagen). Der Grund fuer
+   * die Sperre ist, dass replacePlannedWorkouts den GESAMTEN Zeitraum ab
+   * heute ersetzt: zwei gleichzeitige Laeufe schreiben denselben Plan, und
+   * welcher gewinnt, entscheidet die Reihenfolge.
+   *
+   * Verfaellt nach CLAIM_TIMEOUT_MS von selbst — ein harter Vercel-Abbruch
+   * umgeht jedes finally, und ein Athlet mit dauerhaft gesperrtem Plan waere
+   * schlimmer als ein doppelter Lauf.
+   */
+  planRegenClaimedAt: timestamp("plan_regen_claimed_at", { withTimezone: true }),
   // Für /analytics (Trainingslast-Engine, lib/trainingLoad.ts): FTP, LTHR pro
   // Sportart, Schwellenpace, optionale eigene Zonen-Obergrenzen (überstimmen
   // die %LTHR-abgeleiteten Zonen, wenn gesetzt). Als JSONB statt einzelner

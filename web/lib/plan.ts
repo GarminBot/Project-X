@@ -35,6 +35,8 @@ import {
   updateAthleteProfile,
   type AthleteProfile,
   getLatestGarminSnapshot,
+  beanspruchePlanNeuplanung,
+  gibPlanNeuplanungFrei,
 } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
@@ -868,13 +870,24 @@ export type PlanRegenerationResult =
  * schreibt, und /plan faellt kommentarlos auf den generierten Standardplan
  * zurueck.
  *
- * Bewusst ein Set im Prozessspeicher und KEINE Datenbank-Reservierung: die
- * Neuplanung laeuft ueber eine eigene interne Route (dispatchInternal), also
- * genau EINE Invocation pro Anstoss. Der realistische Kollisionsfall ist
- * "zweimal dieselbe Invocation angestossen", und den faengt das hier ab. Eine
- * DB-Reservierung mit Frist waere die vollstaendigere Loesung, brauchte aber
- * eine weitere Spalte fuer einen Fall, der durch den eigenen Dispatch schon
- * selten ist.
+ * ZWEISTUFIG, und die zweite Stufe kam dazu, weil die Annahme der ersten
+ * nicht stimmte.
+ *
+ * Hier stand: "KEINE Datenbank-Reservierung — die Neuplanung laeuft ueber
+ * eine eigene interne Route, also genau EINE Invocation pro Anstoss". An den
+ * Abrechnungsdaten ist das widerlegt: am 19.08. um 12:11 stehen ZWEI
+ * Plan-Zeilen mit identischer Eingangsgroesse (91'597 Tokens) und identischen
+ * Kosten (0.2138 $) eine Sekunde auseinander. Ueber 30 Tage sind es 11
+ * Mehrfachlaeufe fuer rund 1 $.
+ *
+ * Das Set bleibt als billige Vorpruefung — es faengt den haeufigsten Fall
+ * ohne Datenbankrunde. Die Reservierung in beanspruchePlanNeuplanung faengt
+ * den, den es nicht sehen kann: zwei Invocations mit getrenntem Speicher.
+ *
+ * Geld ist dabei der kleinere Teil. Der Grund ist, dass
+ * replacePlannedWorkouts den GESAMTEN Zeitraum ab heute ersetzt — zwei
+ * gleichzeitige Laeufe schreiben denselben Plan, und welcher gewinnt,
+ * entscheidet die Reihenfolge.
  */
 const laufendeNeuplanungen = new Set<string>();
 
@@ -892,12 +905,25 @@ export async function regeneratePlanFromFullContext(
    */
   direktErzwingen = false,
 ): Promise<PlanRegenerationResult> {
+  // Stufe 1: derselbe Prozess. Billig, keine Datenbankrunde.
   if (laufendeNeuplanungen.has(userId)) {
     return { ok: false, error: "Es läuft bereits eine Neuplanung für diesen Athleten." };
   }
   laufendeNeuplanungen.add(userId);
   try {
-    return await neuplanungAusfuehren(userId, source, forcePush, budgetEndetUm, direktErzwingen);
+    // Stufe 2: eine ANDERE Invocation. Der Prozessspeicher kann sie nicht
+    // sehen — genau das ist am 19.08. passiert.
+    if (!(await beanspruchePlanNeuplanung(userId))) {
+      console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — eine andere laeuft bereits.`);
+      return { ok: false, error: "Es läuft bereits eine Neuplanung für diesen Athleten." };
+    }
+    try {
+      return await neuplanungAusfuehren(userId, source, forcePush, budgetEndetUm, direktErzwingen);
+    } finally {
+      // IMMER freigeben, auch bei einem Fehler: sonst bleibt der Athlet bis
+      // zum Ablauf der Frist gesperrt.
+      await gibPlanNeuplanungFrei(userId);
+    }
   } finally {
     laufendeNeuplanungen.delete(userId);
   }

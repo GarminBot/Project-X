@@ -492,6 +492,46 @@ export async function getRecentNotifications(userId: string, limit = 20) {
  * tatsaechliche Zustellung. Ein Abbruch heilt sich damit nach 10 Minuten selbst,
  * und der naechste Tick im Morgenfenster holt es nach.
  */
+/**
+ * Reserviert die Plan-Neuerstellung fuer diesen Athleten.
+ *
+ * Gibt false zurueck, wenn bereits eine laeuft — der Aufrufer macht dann
+ * nichts. Siehe athleteProfiles.planRegenClaimedAt fuer die Begruendung.
+ */
+export async function beanspruchePlanNeuplanung(userId: string): Promise<boolean> {
+  const abgelaufenVor = new Date(Date.now() - CLAIM_TIMEOUT_MS);
+  const rows = await db
+    .update(athleteProfiles)
+    .set({ planRegenClaimedAt: new Date() })
+    .where(
+      and(
+        eq(athleteProfiles.userId, userId),
+        or(
+          isNull(athleteProfiles.planRegenClaimedAt),
+          lt(athleteProfiles.planRegenClaimedAt, abgelaufenVor),
+        ),
+      ),
+    )
+    .returning({ userId: athleteProfiles.userId });
+  return rows.length > 0;
+}
+
+/**
+ * Gibt die Reservierung frei — IMMER im finally aufrufen.
+ *
+ * Ohne das bliebe der Athlet bis zum Ablauf der Frist gesperrt, auch nach
+ * einem sauberen Lauf. Fehler werden geschluckt: eine misslungene Freigabe
+ * darf das Ergebnis der Neuplanung nicht kippen, und die Frist raeumt sie
+ * ohnehin ab.
+ */
+export async function gibPlanNeuplanungFrei(userId: string): Promise<void> {
+  await db
+    .update(athleteProfiles)
+    .set({ planRegenClaimedAt: null })
+    .where(eq(athleteProfiles.userId, userId))
+    .catch((err) => console.error(`gibPlanNeuplanungFrei(${userId}):`, err));
+}
+
 export async function claimMorningBriefing(userId: string, todayIso: string): Promise<boolean> {
   const staleBefore = new Date(Date.now() - CLAIM_TIMEOUT_MS);
   const rows = await db
