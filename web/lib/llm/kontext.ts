@@ -244,11 +244,23 @@ export function spurAbschluss(): void {
  * Aufrufe. Bei 60 s ergab das (60_000 − 8_000) / 2 ≈ 25 s je Aufruf — und
  * erfolgreiche Aufrufe brauchen gemessen 17.3–24.9 s. Die Frist lag damit
  * mitten in der normalen Antwortdauer, 15 von 25 Aufrufen liefen in den
- * Abbruch. Mit 110 s bekommt jeder Aufruf die vollen OPENROUTER_FRIST_MS
- * (35 s), denn fristMs nimmt das Minimum aus beidem — die Obergrenze bleibt
- * also die bewusst gesetzte Modellfrist, nicht eine Rechenfolge.
+ * Abbruch.
+ *
+ * VON 110 AUF 280 (22.08.2026) — derselbe Fehler eine Stufe hoeher. Am
+ * 19.08. brachen bei einem Konto 15 Chat-Aufrufe in 16 Minuten ab, und zwar
+ * bei 24'273 bis 25'232 ms: das ist keine haengende Anfrage, das ist
+ * (110_000 − verbraucht − 8_000) / 2. Der Zug hatte zu diesem Zeitpunkt
+ * bereits rund 52 s verbraucht, und der Rest reichte nicht mehr fuer einen
+ * Aufruf, der im p90 bei 24'892 ms liegt.
+ *
+ * 280 s passen, weil der Webhook die 200 SOFORT zurueckgibt und die Arbeit
+ * in after() laeuft (app/api/telegram/webhook/route.ts) — Telegram wartet
+ * also nicht, und maxDuration ist dort auf 300 s angehoben. Damit bekommt
+ * jeder Aufruf die vollen OPENROUTER_FRIST_MS, denn fristMs nimmt das
+ * Minimum aus beidem: die Obergrenze ist wieder die bewusst gesetzte
+ * Modellfrist statt einer Rechenfolge.
  */
-export const MESSENGER_BUDGET_MS = 110_000;
+export const MESSENGER_BUDGET_MS = 280_000;
 
 /**
  * Was zwischen dem letzten Modell-Token und dem harten Abbruch noch passieren

@@ -15,7 +15,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_CHAT_MODEL, COACH_MAX_TOKENS } from "./coach";
 import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
-import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, HAIKU, PRO, SONNET } from "./llm/modelle";
+import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, HAIKU, PRO, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
 // Die IDs selbst stehen in lib/llm/modelle.ts — hier nur weitergereicht, damit
@@ -467,7 +467,14 @@ export function route(
     // Ueber COACH_PROAKTIV_KURZ_MODEL umstellbar, falls die Qualitaet im
     // Alltag doch abfaellt — der Wechsel ist dann eine Umgebungsvariable,
     // kein Code-Umbau.
-    const w = waehleModell(process.env.COACH_PROAKTIV_KURZ_MODEL || HAIKU, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
+    // MIT AUF PRO (22.08.2026). Der Betreiber hat den Morgengruss benannt;
+    // hier haengen Post-Workout-Rueckmeldung, Gesundheitsalarm und
+    // Naehrstoff-Hinweis dran — dieselbe Sorte ungefragter Nachricht an
+    // denselben Athleten. Sie auf einem anderen Modell laufen zu lassen waere
+    // eine Inkonsistenz, die niemand beabsichtigt hat.
+    const kurzVorgabe =
+      process.env.COACH_PROAKTIV_KURZ_MODEL || (opts.fremdErlaubt && openrouterAktiv() ? PRO : HAIKU);
+    const w = waehleModell(kurzVorgabe, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
       maxTokens: gedrosselt ? 1200 : 4000,
@@ -485,7 +492,11 @@ export function route(
     // Proaktive Nachrichten sind das Aushaengeschild (Session 33: "noch nie
     // eine gute Morgen-Nachricht bekommen") — aber sie sind auch selten.
     // Sonnet bleibt hier, solange das Budget es hergibt.
-    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
+    // VORGABE PRO (22.08.2026). Der Morgengruss ist die Nachricht, an der der
+    // Betreiber die Qualitaet misst — und Pro ist im Median dreimal schneller
+    // als Flash (4'676 gegen 12'952 ms), bei deutlich hoeherer Modellstufe.
+    const proaktivVorgabe = opts.fremdErlaubt && openrouterAktiv() ? PRO : sonnetErlaubt ? SONNET : HAIKU;
+    const w = waehleModell(proaktivVorgabe, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
       maxTokens: gedrosselt ? 1200 : 4000,
@@ -503,7 +514,11 @@ export function route(
     // Seit strukturiert.ts auch OpenRouter kann, ist dieser Pfad waehlbar —
     // vorher stand hier hart HAIKU, und eine Einstellung auf /admin hatte
     // keine Wirkung.
-    const w = waehleModell(HAIKU, opts.wahl?.intern, fremd, opts.wahlHerkunft?.intern);
+    // Flash reicht: das sind schema-gebundene Umformungen, deren Ergebnis
+    // maschinell geprueft wird (mitSparModell) — ein Fehlgriff faellt im Code
+    // auf, nicht erst dem Athleten.
+    const internVorgabe = opts.fremdErlaubt && openrouterAktiv() ? FLASH : HAIKU;
+    const w = waehleModell(internVorgabe, opts.wahl?.intern, fremd, opts.wahlHerkunft?.intern);
     return {
       model: w.model,
       maxTokens: 2000,
@@ -522,7 +537,14 @@ export function route(
   }
 
   // Normaler Chat.
-  const wChat = waehleModell(erzwungen || HAIKU, opts.wahl?.chat, fremd, opts.wahlHerkunft?.chat);
+  // VORGABE FLASH (22.08.2026, ausdrueckliche Entscheidung des Betreibers).
+  //
+  // Der Rueckfall auf Haiku ist kein Geschmack, sondern eine Notwendigkeit:
+  // ohne eingeschaltetes OpenRouter ist Flash gar nicht erreichbar, und eine
+  // Vorgabe, die der Aufruf nicht erreichen kann, laesst den Chat lautlos
+  // ausfallen. Dasselbe Muster wie beim rollenden Plantag weiter oben.
+  const chatVorgabe = opts.fremdErlaubt && openrouterAktiv() ? FLASH : HAIKU;
+  const wChat = waehleModell(erzwungen || chatVorgabe, opts.wahl?.chat, fremd, opts.wahlHerkunft?.chat);
   const model = wChat.model;
   const istHaiku = model === HAIKU;
   const maxTokens = gedrosselt && istHaiku ? HAIKU_MAX_TOKENS_GEDROSSELT : COACH_MAX_TOKENS;

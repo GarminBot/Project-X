@@ -26,7 +26,7 @@ export const runtime = "nodejs";
 // nirgends zur Entdopplung genutzt. Deshalb geht die 200 jetzt SOFORT raus und
 // die Arbeit laeuft in after(). Telegram sieht eine schnelle Antwort, der
 // Athlet bekommt die volle Zeit.
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 export async function POST(req: Request) {
   if (!(await istEchterTelegramAufruf(req))) {

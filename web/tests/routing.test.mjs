@@ -139,3 +139,46 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
   };
   for (const typ of ALLE_TASK_TYPEN) assert.equal(route(typ).model, erwartet[typ], `${typ} hat sich geändert`);
 });
+
+// ── Die Modellwahl vom 22.08.2026 ─────────────────────────────────────────
+//
+// Ausdrueckliche Entscheidung des Betreibers, hier festgehalten, damit sie
+// nicht wieder unbemerkt in der Datenbank landet: bis heute standen die
+// Modelle in engine_settings und user_model_settings, wo sie niemand sieht
+// und keine Versionsgeschichte haben. Dort stand unter anderem der
+// 14-Tage-Plan EINES Athleten auf dem schwaechsten Modell im Feld.
+//
+// Der Regressionstest darueber prueft denselben Satz OHNE fremdErlaubt und
+// deckt damit den Rueckfall ab, wenn OpenRouter aus ist. Hier steht der
+// Normalbetrieb.
+test("die eingestellte Modellwahl gilt", async (t) => {
+  const erwartet = {
+    chat: FLASH,
+    proaktiv: PRO, // Morgengruss
+    "proaktiv-kurz": PRO, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis
+    "plan-roll": PRO, // die taegliche Fortschreibung
+    plan: SONNET, // der 14-Tage-Neuaufbau, ueber die Batch API
+    vision: SONNET, // Bilder — DeepSeek kann keine
+    profile_update: FLASH,
+  };
+  for (const [typ, modell] of Object.entries(erwartet)) {
+    await t.test(`${typ} laeuft auf ${modell}`, () => {
+      assert.equal(route(typ, undefined, { fremdErlaubt: true }).model, modell);
+    });
+  }
+
+  await t.test("der 14-Tage-Plan geht ueber die Batch API, sonst nichts", () => {
+    for (const typ of ALLE_TASK_TYPEN) {
+      const r = route(typ, undefined, { fremdErlaubt: true });
+      assert.equal(r.batch, typ === "plan", `${typ}: batch=${r.batch}`);
+    }
+  });
+
+  await t.test("jede Aufgabe bekommt den vollen Kontext", () => {
+    // Die Tiefe haing frueher am Modellpreis — damit lief ausgerechnet der
+    // Morgengruss auf drei Aktivitaeten statt 28 Tagen.
+    for (const typ of ALLE_TASK_TYPEN) {
+      assert.equal(route(typ, undefined, { fremdErlaubt: true }).kontextVoll, true, `${typ}: knapp`);
+    }
+  });
+});

@@ -38,8 +38,17 @@ export type Anbieter = "anthropic" | "openrouter";
 
 export const HAIKU = "claude-haiku-4-5";
 export const SONNET = "claude-sonnet-5";
-/** DeepSeek V4 Pro — Vorgabe fuer den rollenden Plantag (siehe lib/planRoll.ts). */
+/** DeepSeek V4 Pro — Vorgabe fuer den rollenden Plantag und die ungefragten Nachrichten. */
 export const PRO = "deepseek/deepseek-v4-pro-0813";
+/**
+ * DeepSeek V4 Flash — Vorgabe fuer den Chat.
+ *
+ * Gemessen ueber 30 Tage an den erfolgreichen Aufrufen: Median 12'952 ms,
+ * p90 24'892 ms, Maximum 33'768 ms. Es ist damit das LANGSAMSTE der vier
+ * Modelle (Pro liegt im Median bei 4'676 ms) — bei der Frist ist das der
+ * bestimmende Wert, nicht der Preis.
+ */
+export const FLASH = "deepseek/deepseek-v4-flash-0731";
 
 /**
  * Chat-Modell, wenn nichts anderes gewaehlt ist.

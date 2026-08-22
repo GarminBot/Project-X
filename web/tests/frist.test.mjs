@@ -9,8 +9,13 @@ import assert from "node:assert/strict";
 import { maxTokensFuer, NICHT_STREAMING_MAX_TOKENS } from "../lib/llm/modelle.ts";
 import { mitSpur, fristMs, ZeitbudgetErschoepft, budgetPruefen, CALL_BUDGET, MESSENGER_BUDGET_MS } from "../lib/llm/kontext.ts";
 import { athletenFehlertext, AnbieterNichtErreichbar } from "../lib/llm/rueckfall.ts";
+import { OPENROUTER_FRIST_MS } from "../lib/llm/aufruf.ts";
+import { readFileSync } from "node:fs";
 
-const BASIS = 35_000;
+// AUS DER ECHTEN KONSTANTE, nicht abgeschrieben. Hier stand 35_000 als Kopie —
+// beim Anheben der Frist auf 60 s prueft der Test sonst weiter gegen den alten
+// Wert und meldet gruen, waehrend die Rechnung darunter nicht mehr aufgeht.
+const BASIS = OPENROUTER_FRIST_MS;
 
 test("max_tokens wird geklammert statt abgelehnt", async (t) => {
   await t.test("der Wunschwert 20'000 passt ueberall durch", () => {
@@ -63,7 +68,7 @@ test("Frist: an das Zeitbudget gebunden statt fest", async (t) => {
     });
   });
 
-  await t.test("die Arithmetik: bei 60 s teilen sich beide Aufrufe den Rest", async () => {
+  await t.test("die Arithmetik: bei knappem Budget teilen sich beide Aufrufe den Rest", async () => {
     await mitSpur({ quelle: "messenger", budgetMs: 60_000 }, async () => {
       budgetPruefen("chat", true); // Aufruf 1 von 2
       const erster = fristMs(BASIS);
@@ -74,10 +79,14 @@ test("Frist: an das Zeitbudget gebunden statt fest", async (t) => {
   });
 
   await t.test("der LETZTE erlaubte Aufruf bekommt den ganzen Rest", async () => {
-    await mitSpur({ quelle: "messenger", budgetMs: 60_000 }, async () => {
+    // Budget RELATIV zur Frist, nicht als feste Zahl: mit 60 s stand hier ein
+    // Wert, der zufaellig zur alten 35-s-Frist passte. Nach dem Anheben auf
+    // 60 s blieben nach der Reserve nur 52 s, und der Test verlangte trotzdem
+    // die vollen 60 — er scheiterte an seiner eigenen Kopie.
+    await mitSpur({ quelle: "messenger", budgetMs: BASIS * 2 }, async () => {
       for (let i = 0; i < CALL_BUDGET; i++) budgetPruefen("chat", true);
       const letzter = fristMs(BASIS);
-      // Ein offener Aufruf -> min(35'000, ~52'000) = 35'000
+      // Ein offener Aufruf -> min(BASIS, Rest) = BASIS, solange der Rest reicht.
       assert.equal(letzter, BASIS);
     });
   });
@@ -95,12 +104,31 @@ test("Frist: an das Zeitbudget gebunden statt fest", async (t) => {
   });
 
   await t.test("das Messenger-Budget bleibt unter maxDuration der Webhooks", () => {
-    // Beide Routen stehen auf 120 s. Liegt das Budget darueber, wuerde Vercel
-    // haerter abbrechen als die eigene Frist — und ein harter Abbruch umgeht
-    // jedes catch.
-    assert.ok(MESSENGER_BUDGET_MS < 120_000, MESSENGER_BUDGET_MS + " ms");
+    // DIE GRENZE WIRD GELESEN, NICHT ABGESCHRIEBEN. Vorher stand hier fest
+    // 120_000 — dieselbe Zahl ein zweites Mal, und beim Anheben der Routen
+    // schlug der Test an, obwohl die Kopplung intakt war. Geprueft gehoert
+    // das VERHAELTNIS, nicht der Absolutwert.
+    const grenzen = [
+      "../app/api/telegram/webhook/route.ts",
+      "../app/api/whatsapp/webhook/route.ts",
+    ].map((rel) => {
+      const t = readFileSync(new URL(rel, import.meta.url), "utf8");
+      const m = /export const maxDuration = (\d+)/.exec(t);
+      assert.ok(m, `${rel}: keine maxDuration lesbar`);
+      return Number(m[1]) * 1000;
+    });
+    const kleinste = Math.min(...grenzen);
+
+    // Liegt das Budget darueber, wuerde Vercel haerter abbrechen als die
+    // eigene Frist — und ein harter Abbruch umgeht jedes catch.
+    assert.ok(
+      MESSENGER_BUDGET_MS < kleinste,
+      `Budget ${MESSENGER_BUDGET_MS} ms gegen maxDuration ${kleinste} ms`,
+    );
     // Und weit genug darueber, dass zwei Aufrufe die volle Frist bekommen:
-    // (budget - Reserve) / 2 >= BASIS.
+    // (budget - Reserve) / 2 >= BASIS. Genau daran ist es am 19.08. gescheitert:
+    // bei 110 s Budget blieben je Aufruf 51 s, und nachdem der Zug 52 s
+    // verbraucht hatte, nur noch 24-25 s — unter dem p90 von 24'892 ms.
     assert.ok((MESSENGER_BUDGET_MS - 8_000) / 2 >= BASIS, "zwei volle Aufrufe muessen hineinpassen");
   });
 

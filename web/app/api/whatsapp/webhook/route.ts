@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 // beim Telegram-Webhook (dort ausfuehrlich): die tatsaechliche Modellfrist lag
 // bei ~25 s und damit mitten in der normalen Antwortdauer, und Meta wiederholt
 // die Zustellung, solange die Antwort ausbleibt.
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 // Meta ruft diesen Endpunkt beim Einrichten des Webhooks einmalig per GET auf
 // (Verifizierungs-Handshake) — muss den challenge-Wert zurückgeben, wenn das
