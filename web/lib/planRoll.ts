@@ -50,6 +50,7 @@ import { WATCH_SPORTS, type WatchPlan, type WatchSport } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { darfProaktiv } from "./budget";
+import { ladeKalenderFuerKontext } from "./calendar/kontext";
 
 /**
  * Der Uhr-Plan aus einem Modell-Vorschlag — oder null.
@@ -183,6 +184,20 @@ export async function rollePlanWeiter(
     planCoverageUntil: ext.customCoverageUntil,
     currentPhase: ext.currentPhase,
     compact: false,
+    // DER TAEGLICHE PFAD PLANTE BLIND GEGEN DEN KALENDER.
+    //
+    // Genau der Fehler, der fuer den vollstaendigen Neuaufbau schon behoben
+    // wurde (lib/plan.ts) — hier aber nicht, obwohl DIESER Lauf im Normalbetrieb
+    // jeden Tag den neuen Tag anhaengt und den nachrueckenden ausbaut. Er ist
+    // also der haeufigere von beiden.
+    //
+    // Zweite Wirkung, subtiler: ohne dieses Feld meldete die Pre-Generation-
+    // Checkliste Schritt 6 bei JEDEM Athleten als unerfuellt — auch bei denen
+    // mit freigegebenem Kalender.
+    kalender: await ladeKalenderFuerKontext(userId, profile.timezone).catch((err) => {
+      console.error(`Rollender Plantag ${userId}: Kalender-Kontext nicht ladbar:`, err);
+      return null;
+    }),
   });
 
   const auftrag = [

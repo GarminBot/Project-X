@@ -1369,7 +1369,16 @@ export function buildAthleteContext(params: {
         // ein Phasenplan analog. Freitext des Athleten ist "manual" und zaehlt
         // hier bewusst nicht als hochgeladenes Dokument.
         dokumenteImGedaechtnis: memory.filter((m) => /^(pdf|phaseplan):/.test(m.source ?? "")).length,
-        kalenderFreigegeben: Boolean(kalender && kalender.termine.length >= 0),
+        // `termine.length >= 0` — das war IMMER wahr. Sobald ein Kalender
+        // verbunden war, galt Schritt 6 als erfuellt, auch wenn keiner
+        // freigegeben ist: getCalendarEvents joint hart auf readEnabled,
+        // `termine` bleibt dann leer. Der Coach sah keinen einzigen belegten
+        // Abend und bekam trotzdem NICHT die Anweisung, nach festen Terminen
+        // zu fragen. Die Freigabe steht als eigenes Feld daneben.
+        kalenderFreigegeben: (kalender?.freigegeben ?? 0) > 0,
+        // Verbunden, aber gesperrt ist etwas anderes als gar nicht verbunden —
+        // die Checkliste soll dem Athleten den richtigen Weg nennen.
+        kalenderVerbunden: (kalender?.gesamt ?? 0) > 0,
         kuenftigeWettkaempfe: races.filter((r) => r.date >= todayIsoZurich()).length,
         // Drei Tage, nicht einer: ein Geraet, das gestern nicht getragen wurde,
         // heisst nicht, dass es gar keinen Zustand gibt.

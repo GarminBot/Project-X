@@ -64,6 +64,14 @@ export type ChecklistEingabe = {
   hatSkelett: boolean;
   dokumenteImGedaechtnis: number;
   kalenderFreigegeben: boolean;
+  /**
+   * Verbunden, aber nicht freigegeben — ein eigener Fall.
+   *
+   * Ohne diese Unterscheidung bekaeme ein Athlet, der seinen Kalender laengst
+   * hinterlegt hat, die Aufforderung, seine festen Termine aufzuzaehlen. Er
+   * braucht aber nur einen Schalter.
+   */
+  kalenderVerbunden: boolean;
   kuenftigeWettkaempfe: number;
   /** Liegt fuer die letzten drei Tage mindestens ein Erholungswert vor? */
   hatAktuellenZustand: boolean;
@@ -133,8 +141,13 @@ export function pruefeChecklist(e: ChecklistEingabe): Schritt[] {
       name: "Kalender-Termine",
       erfuellt: e.kalenderFreigegeben,
       kritisch: false,
-      anweisung:
-        "Kein Kalender freigegeben. Du siehst belegte Zeiten nicht — frag nach festen Terminen, statt Einheiten blind zu platzieren.",
+      // ZWEI FAELLE, zwei Wege. Wer gar keinen Kalender verbunden hat, muss
+      // gefragt werden; wer einen verbunden, aber nicht freigegeben hat,
+      // braucht nur einen Schalter — ihn stattdessen nach seinen Terminen zu
+      // fragen waere doppelte Arbeit fuer etwas, das er schon hinterlegt hat.
+      anweisung: e.kalenderVerbunden
+        ? "Ein Kalender ist verbunden, aber nicht freigegeben — du siehst seine Termine nicht. Sag ihm, dass er die Freigabe pro Kalender auf /verbindungen setzen kann; bis dahin frag nach festen Terminen, statt Einheiten blind zu platzieren."
+        : "Kein Kalender freigegeben. Du siehst belegte Zeiten nicht — frag nach festen Terminen, statt Einheiten blind zu platzieren.",
     },
     {
       id: "wettkaempfe",
