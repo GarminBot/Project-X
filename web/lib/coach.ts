@@ -2041,7 +2041,17 @@ export function buildAthleteContext(params: {
     const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
     if (!mehrsport) return "";
     const blockwoche = istBlockwoche(profile.memberSince, today, profile.level);
-    const regeln = mehrsportRegeln({ sport: profile.sport, level: profile.level, disziplinen, mehrsport, blockwoche });
+    // wochenstunden mit: R-51 (1.1) hebt das Kontingent bei niedrigem
+    // Volumen an — ohne den Wert meldete die Pruefung genau die Anzahl als
+    // Ueberschreitung, die R-51 vorschreibt.
+    const regeln = mehrsportRegeln({
+      sport: profile.sport,
+      level: profile.level,
+      disziplinen,
+      mehrsport,
+      blockwoche,
+      wochenstunden: profile.weeklyGoalHours,
+    });
     const befunde = pruefeMehrsportWoche(
       plan.filter((d) => d.date >= today).slice(0, 7).map((d) => ({
         date: d.date,
@@ -2049,7 +2059,7 @@ export function buildAthleteContext(params: {
         sessionTyp: d.sessionTyp,
         watchSport: d.watchSport,
       })),
-      { sport: profile.sport, level: profile.level, blockwoche, mehrsport, disziplinen },
+      { sport: profile.sport, level: profile.level, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours },
     );
     return befunde.length > 0
       ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`

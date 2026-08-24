@@ -30,6 +30,7 @@
 // starke Disziplin auf Erhaltungsdosis bleibt und nie ganz gestrichen wird.
 
 import { hartBudget } from "./skeleton";
+import { reizFenster } from "./intensitaet";
 import type { Level, Sport } from "./framework";
 
 /** Session-Typen, die als "harte Einheit" im Sinne von R-41 zaehlen. */
@@ -131,9 +132,13 @@ export function istMehrsport(sport: Sport, secondary: string[]): boolean {
  * Woche waeren dort auch dann zuviel, wenn der Zyklus formal eine Blockwoche
  * anzeigt.
  */
-export function kontingent(level: Level, blockwoche: boolean): number {
+export function kontingent(level: Level, blockwoche: boolean, wochenstunden?: number | null): number {
   if (level === "einsteiger") return 1;
-  return hartBudget(blockwoche);
+  // R-51 kann die Zahl ANHEBEN (lib/intensitaet.ts, reizFenster). Ohne das
+  // meldete diese Funktion einem Athleten mit 4 h/Woche "2 harte Einheiten —
+  // die Woche traegt 1" als Warnung — gegen genau die Anzahl, die R-51 fuer
+  // ihn vorschreibt.
+  return reizFenster(wochenstunden, level, hartBudget(blockwoche)).max;
 }
 
 /** Die Disziplin einer geplanten Einheit, so grob wie noetig. */
@@ -156,14 +161,22 @@ function disziplin(tag: MehrsportTag): string {
  */
 export function pruefeMehrsportWoche(
   tage: MehrsportTag[],
-  a: { sport: Sport; level: Level; blockwoche: boolean; mehrsport: boolean; disziplinen: string[] },
+  a: {
+    sport: Sport;
+    level: Level;
+    blockwoche: boolean;
+    mehrsport: boolean;
+    disziplinen: string[];
+    /** Fuer R-51: hebt das Kontingent bei niedrigem Volumen an. */
+    wochenstunden?: number | null;
+  },
 ): MehrsportBefund[] {
   const befunde: MehrsportBefund[] = [];
   // Ein Athlet mit EINER Sportart braucht keine Koordination.
   if (!a.mehrsport) return befunde;
 
   const harte = tage.filter((t) => HART.has(t.sessionTyp ?? "") && !ZAEHLT_NICHT.has(t.sessionTyp ?? ""));
-  const budget = kontingent(a.level, a.blockwoche);
+  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden);
 
   // ── R-41, Teil 1: das Gesamt-Kontingent ueber ALLE Disziplinen ────────────
   if (harte.length > budget) {
@@ -218,9 +231,11 @@ export function mehrsportRegeln(a: {
   disziplinen: string[];
   mehrsport: boolean;
   blockwoche: boolean;
+  /** Fuer R-51: hebt das Kontingent bei niedrigem Volumen an. */
+  wochenstunden?: number | null;
 }): string {
   if (!a.mehrsport) return "";
-  const budget = kontingent(a.level, a.blockwoche);
+  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden);
   const zeilen = [
     `## Mehrsport (Abschnitt 4.1)`,
     ...(a.disziplinen.length > 0 ? [`Disziplinen: ${a.disziplinen.join(", ")}.`] : []),

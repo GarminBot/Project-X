@@ -60,6 +60,39 @@ export const FUNDAMENT_SCHWELLE_STUNDEN = 6;
 export const REIZE_NORMAL = 1;
 export const REIZE_NIEDRIGES_VOLUMEN = 2;
 
+/**
+ * Wie viele Qualitaetsreize diese Woche tragen soll — Unter- UND Obergrenze.
+ *
+ * DER SCHEINBARE WIDERSPRUCH, UND WIE DAS DOKUMENT IHN AUFLOEST. Das
+ * Zyklus-Budget (`hartBudget`) gibt einer LIT-Woche EINE harte Einheit,
+ * R-51 verlangt bei niedrigem Volumen ZWEI. Nebeneinandergelegt sieht das aus
+ * wie ein Konflikt zwischen zwei Regeln desselben Dokuments — ist es aber
+ * nicht: Abschnitt 1.1 sagt woertlich "Anknuepfung an die bereits bestehende
+ * '1 HIT-/Schwelleneinheit pro LIT-Woche'-Regel oben — bei Volumen unter der
+ * Fundament-Schwelle auf 2 unterschiedliche Qualitaetsreize/Woche angehoben".
+ * R-51 ERSETZT die Regel also nicht, es hebt sie an.
+ *
+ * Daraus folgt beides: die Untergrenze ist R-51s Mindestanzahl, und die
+ * Obergrenze ist das Zyklus-Budget — aber nie kleiner als die Untergrenze,
+ * sonst waere eine Woche gleichzeitig zu voll und zu leer.
+ *
+ * BEFUND IM BESTAND, den diese Funktion mitbehebt: `kontingent()` in
+ * lib/mehrsport.ts kannte R-51 nicht und meldete einem Mehrsport-Athleten mit
+ * 4 h/Woche "2 harte Einheiten — die Woche traegt 1" als Warnung. Ein
+ * Fehlalarm gegen genau die Anzahl, die R-51 fuer ihn vorschreibt.
+ */
+export function reizFenster(
+  wochenstunden: number | null | undefined,
+  level: Level,
+  zyklusBudget: number,
+): { min: number; max: number } {
+  const iv = intensitaetsverteilung(wochenstunden, level);
+  // Greift R-51 nicht (Einsteiger, kein hinterlegtes Volumen), gibt es keine
+  // belastbare Untergrenze — dann bleibt es beim Zyklus-Budget allein.
+  const min = iv.gilt ? iv.reize : 0;
+  return { min, max: Math.max(zyklusBudget, min) };
+}
+
 export function intensitaetsverteilung(
   wochenstunden: number | null | undefined,
   level: Level,
