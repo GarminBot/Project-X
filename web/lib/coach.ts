@@ -82,6 +82,7 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
 // guenstigen Modell und wurden als "noch nie eine gute" gemeldet. Diese Grenze
 // bitte nicht ohne neue Messung verschieben.
 import { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL } from "./llm/modelle";
+import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
 export { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL };
 
 /**
@@ -2361,6 +2362,16 @@ ${buildFrameworkContext(
   // Genau diese Verbindung fehlte; die Daten lagen die ganze Zeit an.
   profile.weeklyGoalHours,
 )}
+
+${
+  // R-52 (1.2): das Schwellen-FORMAT rotiert ueber die Bloecke.
+  //
+  // Nur im vollen Kontext, also bei der Planung — im Chat waere es Ballast:
+  // dort geht es um eine Frage, nicht um den Entwurf einer Woche. Und nur,
+  // wenn die Regel greift; sonst steht hier gar nichts, statt eine Variante zu
+  // erzwingen, die nicht passt (Einsteiger, Deloadwoche).
+  compact ? "" : schwellenFormatText(schwellenFormat(profile.memberSince, today, profile.level))
+}
 
 ${(() => {
   // 5.10: Zustandswechsel, die HEUTE in Kraft treten, brauchen einen Text.
