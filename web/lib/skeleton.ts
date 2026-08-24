@@ -404,3 +404,43 @@ export function renderSkelett(s: TrainingSkeleton | null, abweichungen: SkelettA
   }
   return teile.join("\n");
 }
+
+/**
+ * Deckt dieser Tag den fest vereinbarten Termin ab?
+ *
+ * ── WARUM DAS HIER STEHT UND NICHT ZWEIMAL ─────────────────────────────────
+ *
+ * Es gab zwei Fassungen dieser Frage, und sie gaben verschiedene Antworten:
+ * `passtZumFixen` in lib/planNormalize.ts akzeptierte zusaetzlich einen
+ * Sportart-Treffer im Titel, `passtZumHinweis` in lib/planSanity.ts kannte nur
+ * den Hinweis-Kern und lieferte ohne `hinweis` immer false.
+ *
+ * Ein Skeletteintrag MIT Sportart, aber OHNE Hinweis fiel damit auseinander:
+ * fuer die Normalisierung war der Tag abgedeckt (sie ergaenzte also nichts),
+ * fuer die Pruefung fehlte der Termin — und die meldet das als "fehler", die
+ * EINZIGE harte Stufe des Projekts, an der `planUnvollstaendig` haengt. Ein
+ * Fehler, den kein Modellaufruf haette aufloesen koennen, weil der Plan in
+ * Ordnung war.
+ *
+ * Eine Frage, eine Antwort. Wer die Regel aendert, aendert sie fuer beide.
+ */
+export function decktFixenTerminAb(
+  tag: { title: string; sessionTyp?: string | null },
+  fix: { sport?: string | null; hinweis?: string | null },
+): boolean {
+  if (tag.sessionTyp === "fix") return true;
+  // Ein WETTKAMPF derselben Sportart ERSETZT den Vereinstermin — an einem
+  // Spieltag findet kein Training statt. Ohne das stuende beides nebeneinander.
+  if (tag.sessionTyp === "wettkampf") return true;
+  // BEWUSST NUR DER TITEL, nicht das detail: der Fliesstext ist Prosa des
+  // Modells. "Lockere Einheit — 30 Min, morgen ist Fussballmatch" haette den
+  // fixen Termin sonst faelschlich als abgedeckt gemeldet und ihn verschluckt.
+  const text = tag.title.toLowerCase();
+  if (fix.sport && text.includes(fix.sport.toLowerCase())) return true;
+  if (fix.hinweis) {
+    // Erstes Wort des Hinweises ("Fussballtraining 19:30" -> "fussballtraining")
+    const kern = fix.hinweis.trim().split(/[\s,;(–\-—]/)[0]?.toLowerCase();
+    if (kern && kern.length >= 4 && text.includes(kern)) return true;
+  }
+  return false;
+}

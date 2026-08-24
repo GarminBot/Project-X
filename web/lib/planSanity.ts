@@ -28,6 +28,7 @@
 // das Modell aus Wettkampf, Lager, Testwoche und Ueberlastung gerade getroffen
 // hat. Deshalb: berichten, nicht mutieren.
 
+import { decktFixenTerminAb } from "./skeleton";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatPace } from "./analyticsShaping";
 import { weekdayShortZurich } from "./time";
@@ -471,7 +472,13 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
 
       const anDemTag = tage.filter((t) => weekdayShortZurich(t.date) === e.tag);
       const abgedeckt = anDemTag.some(
-        (t) => t.sessionTyp === "fix" || t.sessionTyp === "wettkampf" || passtZumHinweis(t, e.hinweis),
+        // DIESELBE Frage wie in lib/planNormalize.ts, und seit diesem Commit
+        // auch dieselbe Antwort. Hier stand eine eigene Fassung, die nur den
+        // Hinweis-Kern kannte: ein Skeletteintrag mit Sportart, aber ohne
+        // Hinweis galt der Normalisierung als abgedeckt (sie ergaenzte also
+        // nichts) und dieser Pruefung als fehlend — gemeldet als "fehler", die
+        // einzige harte Stufe, an der planUnvollstaendig haengt.
+        (t) => decktFixenTerminAb(t, e),
       );
       if (!abgedeckt) {
         befunde.push({
@@ -504,12 +511,6 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
 const HARTE_TYPEN: ReadonlySet<string> = new Set(["hit", "schwelle"]);
 
 /** Deckt der Titel den vereinbarten Termin ab? Nur der Titel, nicht die Prosa. */
-function passtZumHinweis(tag: PruefbarerTag, hinweis: string | undefined): boolean {
-  if (!hinweis) return false;
-  const wort = hinweis.toLowerCase().split(/[\s,(]/)[0];
-  return wort.length >= 4 && tag.title.toLowerCase().includes(wort);
-}
-
 /**
  * Check 4: die neue Zyklus-Woche gegen die vorherige.
  *

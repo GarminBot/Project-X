@@ -15,6 +15,7 @@
 //
 // Arbeitsteilung wie im Rest des Projekts: die Regeln erzwingen die Struktur,
 // die KI fuellt sie mit Inhalt. Diese Datei ist der erzwingende Teil.
+import { decktFixenTerminAb } from "./skeleton";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, Wochentag } from "@/db/schema";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 
@@ -197,7 +198,7 @@ export function normalisierePlan(
 
     // ── Regel 2: fixer Termin fehlt? ──────────────────────────────────────
     for (const fix of fixeProTag.get(tag) ?? []) {
-      if (amTag.some((w) => passtZumFixen(w, fix))) continue;
+      if (amTag.some((w) => decktFixenTerminAb(w, fix))) continue;
       const eintrag: NormalisierbarerTag = {
         date: datum,
         day: tag,
@@ -366,7 +367,7 @@ export function fehlenderFixTermin(
   for (const e of skelett?.eintraege ?? []) {
     if (e.rolle !== "fix" || e.tag !== wochentag) continue;
     const abgedeckt = vorhanden.some((w) =>
-      passtZumFixen({ title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp ?? undefined } as NormalisierbarerTag, e),
+      decktFixenTerminAb({ title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp ?? undefined } as NormalisierbarerTag, e),
     );
     if (!abgedeckt) {
       return {
@@ -378,23 +379,10 @@ export function fehlenderFixTermin(
   return null;
 }
 
-function passtZumFixen(w: NormalisierbarerTag, fix: SkelettEintrag): boolean {
-  if (w.sessionTyp === "fix") return true;
-  // Ein WETTKAMPF derselben Sportart ERSETZT den Vereinstermin — an einem
-  // Spieltag findet kein Training statt. Ohne das stuende beides nebeneinander.
-  if (w.sessionTyp === "wettkampf") return true;
-  // BEWUSST NUR DER TITEL, nicht das detail: der Fliesstext ist Prosa des
-  // Modells. "Lockere Einheit — 30 Min, morgen ist Fussballmatch" haette den
-  // fixen Termin sonst faelschlich als abgedeckt gemeldet und ihn verschluckt.
-  const text = w.title.toLowerCase();
-  if (fix.sport && text.includes(fix.sport.toLowerCase())) return true;
-  if (fix.hinweis) {
-    // Erstes Wort des Hinweises ("Fussballtraining 19:30" -> "fussballtraining")
-    const kern = fix.hinweis.trim().split(/[\s,;(–\-—]/)[0]?.toLowerCase();
-    if (kern && kern.length >= 4 && text.includes(kern)) return true;
-  }
-  return false;
-}
+// passtZumFixen stand hier. Die Regel liegt jetzt als decktFixenTerminAb in
+// lib/skeleton.ts — es gab eine zweite, abweichende Fassung in
+// lib/planSanity.ts, und die beiden gaben fuer denselben Skeletteintrag
+// verschiedene Antworten.
 
 /**
  * Geplanter Wochenumfang je Kalenderwoche — DETERMINISTISCH gerechnet.

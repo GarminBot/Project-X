@@ -1406,6 +1406,21 @@ export async function wendePlanAn(
       watchEligible: g.watchEligible ?? false,
       slot: (g.slot ?? "ganztags") as "am" | "pm" | "ganztags",
       sessionTyp: g.sessionTyp ?? undefined,
+      // DAUER UND SPORTART GEHOEREN MIT. Sie fehlten hier, obwohl
+      // getPinnedWorkouts sie liefert (db.select() ohne Spaltenliste) und
+      // NormalisierbarerTag sie fuehrt.
+      //
+      // Folgenlos war das nur, WEIL gepinnte Zeilen nachher ausschliesslich
+      // korrigierePlanStruktur bekommen (Wochentag und Slot) und nie neu
+      // geschrieben werden — sonst waere es Datenverlust gewesen.
+      //
+      // Sichtbar wird es an der Wochensumme: eine vereinbarte 180-Minuten-
+      // Ausfahrt zaehlte hier als Tag ohne Dauerangabe. Nachgestellt ergab
+      // dieselbe Woche 365 statt 485 Minuten — 25 % zu wenig. Jede Rechnung,
+      // die an dieser Stelle ansetzt, saehe einen anderen Plan als den, der
+      // gleich in der Datenbank steht.
+      durationMin: g.durationMin ?? undefined,
+      watchSport: g.watchPlan?.sport,
     })),
     ...modellTage,
   ];
