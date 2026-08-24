@@ -134,6 +134,52 @@ test("die Anweisung an das Modell passt zur Regel", async (t) => {
   });
 });
 
+test("die Ruhepuls-Norm mischt keine Messmethoden", async (t) => {
+  // Der Ruhepuls kommt aus zwei Quellen: Garmins gerechneter Wert ("device")
+  // und unsere Naeherung ueber das Tagesminimum ("estimated_min_hr"). Ihr
+  // systematischer Unterschied liegt belegt bei 4-6 bpm.
+  //
+  // Ohne Filter erscheint dieser Methodenbruch als Abweichung DES ATHLETEN —
+  // genau der Vorfall, bei dem die Trainingsbereitschaft auf 7 von 100 fiel,
+  // obwohl der Ruhepuls nie gestiegen war. Der Morgengruss war die einzige
+  // Rechenstelle ohne diesen Filter, und ausgerechnet er zeigt den Wert dem
+  // Athleten als Beleg fuer das Urteil (R-50).
+  const gemischt = [
+    ...Array.from({ length: 5 }, () => ({ restingHr: 47, restingHrMethod: "device" })),
+    ...Array.from({ length: 25 }, () => ({ restingHr: 42, restingHrMethod: "estimated_min_hr" })),
+  ];
+
+  await t.test("nur die Tage derselben Methode zaehlen", () => {
+    const text = rohwerteZeilen({ restingHr: 47, restingHrMethod: "device" }, gemischt).join(" | ");
+    assert.match(text, /Ruhepuls 47 bpm \(wie seine Norm\)/, text);
+  });
+
+  await t.test("ohne Filter waere es ein erfundenes Signal", () => {
+    // Gegenprobe: ueber alle 30 Tage gemittelt ergibt 42.8 — daraus wuerde
+    // "+4 gegen seine Norm 43", also eine Verschlechterung, die es nicht gibt.
+    const alle = gemischt.reduce((a, h) => a + h.restingHr, 0) / gemischt.length;
+    assert.ok(Math.abs(47 - alle) > 3, `der Testfall traegt nicht: Differenz nur ${(47 - alle).toFixed(1)}`);
+  });
+
+  await t.test("eine ECHTE Abweichung wird weiterhin gemeldet", () => {
+    // Der Filter darf nicht alles glattbuegeln: gleiche Methode, echter Anstieg.
+    const gleich = Array.from({ length: 10 }, () => ({ restingHr: 45, restingHrMethod: "device" }));
+    const text = rohwerteZeilen({ restingHr: 53, restingHrMethod: "device" }, gleich).join(" | ");
+    assert.match(text, /\+8 gegen seine Norm 45 bpm/, text);
+  });
+
+  await t.test("bleiben nach dem Filter zu wenige Tage, gibt es keine Norm", () => {
+    // Direkt nach einer Umstellung ist das der Normalfall — dann steht der
+    // nackte Wert da, statt eine Abweichung gegen zwei Tage zu behaupten.
+    const fast_alle_andere = [
+      { restingHr: 47, restingHrMethod: "device" },
+      ...Array.from({ length: 25 }, () => ({ restingHr: 42, restingHrMethod: "estimated_min_hr" })),
+    ];
+    const text = rohwerteZeilen({ restingHr: 47, restingHrMethod: "device" }, fast_alle_andere).join(" | ");
+    assert.doesNotMatch(text, /Norm/, text);
+  });
+});
+
 test("der Score wird aus der GESPEICHERTEN Form gelesen, nicht aus der rohen", async (t) => {
   const NORM5 = NORMAL;
 

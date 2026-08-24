@@ -48,6 +48,7 @@ import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { istVorlaeufigerSchlaf } from "./repo";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { schlafScoreAus } from "./garminSleep";
+import { gleicheRhrMethode } from "./restingHrMethod";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -112,8 +113,17 @@ export type BriefingResult =
  * soll die Richtung nicht aus zwei Zahlen erschliessen.
  */
 export function rohwerteZeilen(
-  heute: { sleepHours?: number | null; sleepStatus?: string | null; sleepDetail?: unknown; restingHr?: number | null; hrv?: number | null } | undefined,
-  basis: { sleepHours?: number | null; restingHr?: number | null; hrv?: number | null }[],
+  heute:
+    | {
+        sleepHours?: number | null;
+        sleepStatus?: string | null;
+        sleepDetail?: unknown;
+        restingHr?: number | null;
+        restingHrMethod?: string | null;
+        hrv?: number | null;
+      }
+    | undefined,
+  basis: { sleepHours?: number | null; restingHr?: number | null; restingHrMethod?: string | null; hrv?: number | null }[],
 ): string[] {
   // Erst ab fuenf Vergleichstagen ist eine "Norm" mehr als ein Zufallswert.
   const schnitt = (werte: (number | null | undefined)[]) => {
@@ -152,7 +162,21 @@ export function rohwerteZeilen(
     zeilen.push(`Schlafscore ${score.score}${score.label ? ` (${score.label})` : ""}`);
   }
   if (heute?.restingHr != null) {
-    zeilen.push(`Ruhepuls ${mitAbweichung(heute.restingHr, schnitt(basis.map((h) => h.restingHr)), " bpm")}`);
+    // ── NUR TAGE DERSELBEN MESSMETHODE ───────────────────────────────────
+    //
+    // Der Ruhepuls kommt je nach Lage aus zwei verschiedenen Quellen: Garmins
+    // eigener, gerechneter Wert ("device") und unsere Naeherung ueber das
+    // Tagesminimum der Herzfrequenzkurve ("estimated_min_hr"). Ihr
+    // systematischer Unterschied liegt in diesem Projekt belegt bei 4-6 bpm.
+    //
+    // Ohne Filter erschiene dieser Methodenbruch als ABWEICHUNG DES ATHLETEN —
+    // genau der Vorfall, bei dem die Trainingsbereitschaft auf 7 von 100 fiel,
+    // waehrend der Ruhepuls in Wahrheit nie gestiegen war. Fuenf andere
+    // Rechenstellen filtern deshalb (overload, analyticsReadiness, alerts,
+    // readiness); der Morgengruss war die einzige Ausnahme — und ausgerechnet
+    // er zeigt den Wert dem Athleten als Beleg fuer das Urteil (R-50).
+    const gleicheMethode = basis.filter((h) => gleicheRhrMethode(h.restingHrMethod, heute.restingHrMethod));
+    zeilen.push(`Ruhepuls ${mitAbweichung(heute.restingHr, schnitt(gleicheMethode.map((h) => h.restingHr)), " bpm")}`);
   }
   if (heute?.hrv != null) {
     zeilen.push(`HRV ${mitAbweichung(heute.hrv, schnitt(basis.map((h) => h.hrv)), " ms")}`);
