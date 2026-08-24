@@ -38,3 +38,4 @@ web/.tmp*/
 # Agenten-Artefakte: schon zweimal versehentlich mitcommittet.
 # Das Verzeichnis-Muster oben greift nur fuer Ordner, nicht fuer lose Dateien.
 web/tests/_*.mjs
+web/*.mjs
