@@ -1817,6 +1817,21 @@ export async function uebernehmeKalenderWettkaempfe(
   entfernt: number;
   uebernommen: number;
   abgekoppelt: number;
+  /**
+   * Wieviele der Aenderungen den PLAN betreffen — Teilmenge der Zaehler oben.
+   *
+   * Die uebrigen sind Buchfuehrung fuer die Anzeige und taugen nicht als
+   * Ausloeser: `uebernommen` stempelt nur die Herkunft auf eine Bestandszeile
+   * ("STRIKT ADDITIV ... kann per Konstruktion nichts zerstoeren"),
+   * `abgekoppelt` nimmt sie wieder weg, und `aktualisiert` zaehlt auch eine
+   * reine Namenskorrektur mit — obwohl der Code direkt daneben genau die
+   * ausschliessen will ("der Abruf laeuft mehrmals taeglich, und ein
+   * Neuaufbau kostet 0.12 $").
+   *
+   * Genau dieser Widerspruch stand in lib/calendar/sync.ts: dort loeste die
+   * SUMME aller fuenf Zaehler eine Neuplanung aus.
+   */
+  planWirksam: number;
   /** Regel 3 ausgesetzt, weil der Abruf gar keine Termine geliefert hat. */
   loeschenAusgesetzt: boolean;
 }> {
@@ -1864,6 +1879,9 @@ export async function uebernehmeKalenderWettkaempfe(
   let neu = 0;
   let aktualisiert = 0;
   let uebernommen = 0;
+  // Wieviele Aenderungen den PLAN betreffen — eine Teilmenge der Zaehler
+  // daneben. Siehe die Begruendung am Rueckgabetyp.
+  let planWirksam = 0;
   for (const t of kuenftig) {
     const alt = nachId.get(t.externalId);
     if (!alt) {
@@ -1928,6 +1946,9 @@ export async function uebernehmeKalenderWettkaempfe(
         .set({ name: t.name, date: t.date, endDate: t.endDate, ...(verschoben ? { updatedAt: new Date() } : {}) })
         .where(eq(racesTable.id, alt.id));
       aktualisiert++;
+      // Nur eine VERSCHIEBUNG betrifft den Plan; eine Namenskorrektur
+      // nicht — genau das sagt der Kommentar zwei Zeilen darueber schon.
+      if (verschoben) planWirksam++;
     }
   }
 
@@ -1967,9 +1988,10 @@ export async function uebernehmeKalenderWettkaempfe(
     }
     await db.delete(racesTable).where(eq(racesTable.id, r.id));
     entfernt++;
+    planWirksam++;
   }
 
-  return { neu, aktualisiert, entfernt, uebernommen, abgekoppelt, loeschenAusgesetzt };
+  return { neu, aktualisiert, entfernt, uebernommen, abgekoppelt, planWirksam, loeschenAusgesetzt };
 }
 
 export async function updateRace(userId: string, id: string, patch: Partial<Omit<Race, "id">>): Promise<boolean> {

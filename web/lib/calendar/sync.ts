@@ -223,7 +223,19 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
             if (r.uebernommen > 0) teile.push(`${r.uebernommen} vorhandene übernommen`);
             if (r.abgekoppelt > 0) teile.push(`${r.abgekoppelt} abgekoppelt (Strecke hinterlegt)`);
             wettkampfSpur.push(`${k.name}: ${teile.join(", ")} (Prio ${k.racePriority})`);
-            planNeu = true;
+            // ── NUR WAS DEN PLAN BETRIFFT ────────────────────────────────
+            //
+            // Hier stand die SUMME aller fuenf Zaehler. Drei davon aendern am
+            // Plan nichts: `uebernommen` stempelt nur die Herkunft auf eine
+            // Bestandszeile, `abgekoppelt` nimmt sie wieder weg, und
+            // `aktualisiert` zaehlt auch eine reine Namenskorrektur mit.
+            //
+            // Das wiegt hier schwerer als anderswo, weil dieser Abruf mehrmals
+            // taeglich laeuft — und lib/repo.ts sagt an genau dieser Stelle
+            // selbst: "eine reine Namenskorrektur im Feed darf dagegen keine
+            // Neuplanung ausloesen ... ein Neuaufbau kostet 0.12 $." Fuer den
+            // Zeitstempel wurde das befolgt, fuer den Neuaufbau nicht.
+            if (r.planWirksam > 0) planNeu = true;
           }
           // Sichtbar machen, dass Regel 3 ausgesetzt hat — sonst sieht ein
           // leerer Feed aus wie "nichts zu tun", obwohl er gerade daran

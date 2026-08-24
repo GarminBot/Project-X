@@ -1,0 +1,149 @@
+// Drei Auslöser stiessen einen vollen Plan-Neuaufbau an, ohne dass sich etwas
+// geändert hatte.
+//
+// Ein Neuaufbau kostet 0.12 bis 0.19 USD und ist der grösste Einzelposten des
+// Projekts. Gemessen wurden 35 Läufe in 13 Tagen — davon liessen sich nur
+// rund 1.4 je Athlet und Monat mit dem Turnus (PLAN_MAX_AGE_DAYS = 21)
+// erklären.
+//
+// Allen drei Fällen ist dasselbe gemeinsam: geprüft wurde, ob ein Feld
+// ANGEGEBEN wurde, nicht ob sich sein Wert GEÄNDERT hat.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+const ohneKommentare = (s) =>
+  s
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .filter((l) => !/^\s*(\/\/|\*)/.test(l))
+    .join("\n");
+
+test("Einstellungen: eine Bestätigung im selben Wortlaut plant nicht neu", async (t) => {
+  const s = ohneKommentare(lies("../lib/settingsTool.ts"));
+
+  await t.test("vor dem Schreiben wird gegen den Bestand verglichen", () => {
+    // Danach stünden die neuen Werte in der Datenbank und jeder Vergleich
+    // wäre wahr.
+    const iVergleich = s.indexOf("NEUPLANUNG_FELDER.some");
+    const iSchreiben = s.indexOf("await updateAthleteProfile(userId, patch)");
+    assert.ok(iVergleich > 0, "kein Vergleich");
+    assert.ok(iSchreiben > 0);
+    assert.ok(iVergleich < iSchreiben, "der Vergleich läuft NACH dem Schreiben — er wäre immer wahr");
+  });
+
+  await t.test("ohne lesbares Profil wird lieber einmal zu viel geplant", () => {
+    // Einen echten Sportartwechsel zu verschlucken wäre teurer als ein
+    // überflüssiger Lauf.
+    assert.match(s, /!alt \|\|/);
+  });
+
+  await t.test("die Rückmeldung behauptet dann keine Neuplanung mehr", () => {
+    // needsReplan steuert auch den Satz "der Plan wird neu erstellt" — bliebe
+    // es true, würde der Coach dem Athleten etwas versprechen, das nicht
+    // passiert.
+    assert.match(s, /needsReplan = false;/);
+    assert.match(lies("../lib/settingsTool.ts"), /keine planungsrelevante Änderung/);
+  });
+
+  await t.test("die Feldliste deckt alles ab, was needsReplan setzt", () => {
+    // Ein Feld, das needsReplan setzt und in der Liste fehlt, würde nie mehr
+    // feuern — der gefährlichere Fehler von beiden.
+    for (const feld of [
+      "sport",
+      "level",
+      "goal",
+      "weeklyGoalHours",
+      "secondarySports",
+      "constraints",
+      "preferences",
+      "methodologyPreference",
+      "trainingSkeleton",
+      "coachIntroCompleted",
+    ]) {
+      assert.match(s, new RegExp(`"${feld}"`), `${feld} fehlt in NEUPLANUNG_FELDER`);
+    }
+  });
+
+  await t.test("Arrays werden sortiert verglichen", () => {
+    // Sonst gälte eine blosse Umsortierung der Zweitsportarten als Änderung.
+    const i = s.indexOf("function vergleichswert");
+    assert.ok(i > 0, "kein Vergleichshelfer");
+    const rumpf = s.slice(i, i + 400);
+    assert.match(rumpf, /Array\.isArray/);
+    assert.match(rumpf, /\.sort\(\)/);
+  });
+});
+
+test("Wettkampf: ein update ohne echte Änderung plant nicht neu", async (t) => {
+  const s = ohneKommentare(lies("../lib/raceTool.ts"));
+
+  await t.test("verglichen wird gegen den bereits geladenen Bestand", () => {
+    // `updateRace` liefert result.length > 0, also auch dann true, wenn alle
+    // Werte gleich bleiben. Und `bestand` liegt oben schon vor — der
+    // Vergleich kostet keine zusätzliche Abfrage.
+    assert.match(s, /const planAendertSich =/);
+    assert.match(s, /neuesStart !== bestand\.date/);
+    assert.match(s, /neuesEnde !== \(bestand\.endDate \?\? null\)/);
+    assert.match(s, /neuesKind !== \(bestand\.kind \?\? "wettkampf"\)/);
+    assert.match(s, /input\.priority !== bestand\.priority/);
+  });
+
+  await t.test("sport und vorbereitung zählen mit", () => {
+    // Beide fehlen in PLANRELEVANTE_RENNFELDER, wirken aber nachweislich auf
+    // die Planung: lib/framework.ts ruft vorbereitungsLage und mxWochenprofil
+    // über die Sportart des RENNENS, nicht die des Athleten.
+    assert.match(s, /input\.sport !== bestand\.sport/);
+    assert.match(s, /vorb\.wert !== \(bestand\.vorbereitung \?\? null\)/);
+  });
+
+  await t.test("und der Athlet erfährt, dass nichts passiert", () => {
+    assert.match(lies("../lib/raceTool.ts"), /Am Plan ändert sich nichts/);
+  });
+
+  await t.test("die Neuplanung hängt am Vergleich, nicht am Erfolg des Schreibens", () => {
+    const i = s.indexOf("const planAendertSich");
+    const j = s.indexOf('deferPlanRegeneration(userId, "Wettkampf geändert"', i);
+    assert.ok(j > i, "der Anstoss läuft am Vergleich vorbei");
+  });
+});
+
+test("Kalender: Buchführung ist kein Auslöser", async (t) => {
+  const sync = ohneKommentare(lies("../lib/calendar/sync.ts"));
+  const repo = ohneKommentare(lies("../lib/repo.ts"));
+
+  await t.test("planNeu hängt an planWirksam, nicht an der Summe aller Zähler", () => {
+    // Hier stand `r.neu + r.aktualisiert + r.entfernt + r.uebernommen +
+    // r.abgekoppelt > 0`. Drei davon ändern am Plan nichts.
+    assert.match(sync, /if \(r\.planWirksam > 0\) planNeu = true;/);
+    assert.doesNotMatch(sync, /r\.uebernommen \+ r\.abgekoppelt > 0\) \{[\s\S]{0,400}planNeu = true/);
+  });
+
+  await t.test("die Zähler für die Anzeige bleiben vollständig", () => {
+    // Der Athlet soll auf /verbindungen weiterhin sehen, was der Abruf getan
+    // hat — nur soll es keinen Neuaufbau auslösen.
+    assert.match(sync, /r\.neu \+ r\.aktualisiert \+ r\.entfernt \+ r\.uebernommen \+ r\.abgekoppelt > 0/);
+  });
+
+  await t.test("eine Namenskorrektur zählt nicht als planwirksam", () => {
+    // lib/repo.ts sagt an genau dieser Stelle selbst: "eine reine
+    // Namenskorrektur im Feed darf dagegen keine Neuplanung ausloesen".
+    // Befolgt wurde das bisher nur für den Zeitstempel.
+    assert.match(repo, /if \(verschoben\) planWirksam\+\+;/);
+  });
+
+  await t.test("eine Verschiebung und ein Wegfall dagegen schon", () => {
+    assert.match(repo, /entfernt\+\+;\s*\n\s*planWirksam\+\+;/);
+  });
+
+  await t.test("Übernehmen und Abkoppeln zählen nicht", () => {
+    // "STRIKT ADDITIV: nur Herkunft, Name, Datum, Enddatum ... kann damit per
+    // Konstruktion nichts zerstoeren."
+    const i = repo.indexOf("uebernommen++");
+    assert.ok(i > 0);
+    assert.doesNotMatch(repo.slice(i, i + 120), /planWirksam\+\+/);
+    const j = repo.indexOf("abgekoppelt++");
+    if (j > 0) assert.doesNotMatch(repo.slice(j, j + 120), /planWirksam\+\+/);
+  });
+});

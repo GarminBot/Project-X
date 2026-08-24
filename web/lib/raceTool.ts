@@ -161,8 +161,36 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     });
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
-    deferPlanRegeneration(userId, "Wettkampf geändert", true);
-    return "Wettkampf aktualisiert. Der Plan wird im Hintergrund darauf ausgerichtet.";
+
+    // ── NUR BEI ECHTER AENDERUNG NEU PLANEN ────────────────────────────────
+    //
+    // `updateRace` liefert `result.length > 0`, also auch dann true, wenn alle
+    // Werte gleich bleiben. Ein "setz Prio B" auf eine Zeile, die schon B ist,
+    // war damit ein voller Neuaufbau. Bemerkenswert: der BILLIGE Zeitstempel
+    // ist bereits gefiltert (`rennAenderungBetrifftPlan(patch) ? ... : patch`
+    // in lib/repo.ts), der TEURE Auslöser war es nicht.
+    //
+    // `bestand` liegt oben schon vor — der Vergleich kostet keine Abfrage.
+    //
+    // `sport` und `vorbereitung` stehen bewusst mit drin, obwohl sie in
+    // PLANRELEVANTE_RENNFELDER fehlen: beide wirken nachweislich auf die
+    // Planung (lib/framework.ts ruft `vorbereitungsLage` und `mxWochenprofil`
+    // ueber die Sportart des RENNENS, nicht die des Athleten). Sie dort zu
+    // ergaenzen wuerde die Bedeutung von `updatedAt` mitaendern — das gehoert
+    // in einen eigenen Schritt.
+    const planAendertSich =
+      neuesStart !== bestand.date ||
+      neuesEnde !== (bestand.endDate ?? null) ||
+      neuesKind !== (bestand.kind ?? "wettkampf") ||
+      (input.priority != null && input.priority !== bestand.priority) ||
+      (input.sport != null && input.sport !== bestand.sport) ||
+      (vorb.wert !== undefined && vorb.wert !== (bestand.vorbereitung ?? null));
+
+    if (planAendertSich) {
+      deferPlanRegeneration(userId, "Wettkampf geändert", true);
+      return "Wettkampf aktualisiert. Der Plan wird im Hintergrund darauf ausgerichtet.";
+    }
+    return "Wettkampf aktualisiert. Am Plan ändert sich nichts — Datum, Priorität und Art sind gleich geblieben.";
   }
 
   // add

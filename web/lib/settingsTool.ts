@@ -549,6 +549,37 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       needsReplan = true;
     }
   }
+  // ── LOEST DAS WIRKLICH EINE NEUPLANUNG AUS? ──────────────────────────────
+  //
+  // `needsReplan` sagt bisher nur: dieses FELD ist planungsrelevant. Nicht:
+  // sein Wert hat sich geaendert. Bestaetigt der Coach im Gespraech eine
+  // bereits gespeicherte Vorliebe im selben Wortlaut, war das ein voller
+  // Neuaufbau — 0.12 bis 0.19 USD fuer einen Plan, der identisch ausfaellt.
+  //
+  // Von zwoelf Stellen, die `needsReplan` setzen, vergleicht genau EINE mit
+  // dem Bestand: das Wochenskelett. Und ihre Begruendung beschreibt exakt das
+  // Problem, das fuer die uebrigen elf ungeloest blieb — "sonst loest jeder
+  // Zug einer Aushandlung eine eigene Neuplanung aus, und die Laeufe
+  // ueberholen sich".
+  //
+  // Geprueft wird hier statt an elf Stellen, und VOR dem Schreiben: danach
+  // stuenden die neuen Werte in der Datenbank und jeder Vergleich waere wahr.
+  // `updateAthleteProfile` fuehrt einen eigenen, engeren Vergleich fuer
+  // `settingsChangedAt` — der bleibt unberuehrt, seine enge Bedeutung dort ist
+  // Absicht.
+  if (needsReplan) {
+    const alt = (await getAthleteProfile(userId).catch(() => null)) as Record<string, unknown> | null;
+    // Ohne lesbares Profil lieber einmal zu viel planen als einen echten
+    // Sportartwechsel verschlucken.
+    const echt =
+      !alt ||
+      NEUPLANUNG_FELDER.some((f) => f in patch && vergleichswert(patch[f]) !== vergleichswert(alt[f]));
+    if (!echt) {
+      needsReplan = false;
+      changed.push("(keine planungsrelevante Änderung — der Plan bleibt, wie er ist)");
+    }
+  }
+
   try {
     if (Object.keys(patch).length > 0) {
       await updateAthleteProfile(userId, patch);
@@ -581,4 +612,45 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ca. einer Minute unter Trainingsplan vorbei." : ""}` +
     (ablehnungText ? ` ${ablehnungText}` : "")
   );
+}
+
+/**
+ * Felder, deren Aenderung eine Neuplanung rechtfertigt.
+ *
+ * Bewusst WEITER als PLAN_RELEVANT in lib/repo.ts: dort geht es um
+ * `settingsChangedAt`, und dessen enge Bedeutung ist Absicht. Hier geht es um
+ * die Frage, ob dieser Aufruf ueberhaupt etwas geaendert hat, das den Plan
+ * betrifft — dazu zaehlen auch Rahmenbedingungen, Vorlieben, Anweisungen und
+ * das Wochenskelett.
+ *
+ * Wer hier ein Feld ergaenzt, muss es auch dort setzen, wo `needsReplan`
+ * gesetzt wird — sonst feuert es nie. Umgekehrt: ein Feld, das `needsReplan`
+ * setzt und hier fehlt, feuert nie mehr.
+ */
+const NEUPLANUNG_FELDER = [
+  "sport",
+  "level",
+  "goal",
+  "weeklyGoalHours",
+  "secondarySports",
+  "constraints",
+  "preferences",
+  "methodologyPreference",
+  "trainingSkeleton",
+  "coachIntroCompleted",
+] as const;
+
+/**
+ * Vergleichbare Form eines Profilwerts.
+ *
+ * Arrays werden sortiert verglichen — sonst gaelte eine blosse Umsortierung
+ * der Zweitsportarten als Aenderung. Gleiche Regel wie `vergleichswert` in
+ * lib/repo.ts; bewusst hier gespiegelt statt exportiert, weil dort der
+ * Geltungsbereich enger ist und beide sich unabhaengig entwickeln duerfen.
+ */
+function vergleichswert(v: unknown): string {
+  if (Array.isArray(v)) return v.length === 0 ? "" : JSON.stringify([...v].map(String).sort());
+  if (v && typeof v === "object") return JSON.stringify(v);
+  if (v === null || v === undefined) return "";
+  return String(v);
 }
