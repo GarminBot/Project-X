@@ -38,4 +38,7 @@ web/.tmp*/
 # Agenten-Artefakte: schon zweimal versehentlich mitcommittet.
 # Das Verzeichnis-Muster oben greift nur fuer Ordner, nicht fuer lose Dateien.
 web/tests/_*.mjs
+# Lose Wegwerf-Skripte direkt in web/. Die Ausnahme ist noetig: eslint.config.mjs
+# und postcss.config.mjs liegen dort und sind echte Projektdateien.
 web/*.mjs
+!web/*.config.mjs
