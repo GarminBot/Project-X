@@ -14,7 +14,7 @@ import { istSessionTyp, sessionTypAusText } from "./gating";
 import { derivedMesocycleWeek, zyklusLage } from "./zyklus";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
 import { routeFuerAthlet } from "./llm/modellWahl";
-import { leseBudget } from "./budget";
+import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
@@ -1002,6 +1002,35 @@ async function neuplanungAusfuehren(
   // hintereinander, weil sie den vereinbarten Rad-Abend nicht kennt.
   const context = basisKontext + (await vereinbarteTageBlock(userId, today));
 
+  // ── NOTBREMSE ────────────────────────────────────────────────────────────
+  //
+  // Der Plan war der EINZIGE Modellaufruf des Projekts ohne diese Pruefung.
+  // Alle anderen haben sie: lib/briefing.ts, lib/healthAlert.ts,
+  // lib/nutrition.ts, lib/sync.ts und lib/planRoll.ts rufen `darfProaktiv`,
+  // hier stand nur `leseBudget` — und das waehlt bloss das Modell, es
+  // verweigert nie.
+  //
+  // Ausgerechnet am groessten Posten. An der Abrechnungstabelle gemessen
+  // (api_usage, 11.-23.08., dieselben vier Athleten): 35 Plan-Laeufe = 80.8
+  // im Monat = 20 je Athlet, 4.58 $ von 11.88 $ Gesamtkosten — 39 %, mehr als
+  // der gesamte Chat. Zwei Athleten standen dabei bei 87 % und 78 % ihres
+  // Monatsbudgets.
+  //
+  // Die Folge war eine stille Verschlechterung in der falschen Reihenfolge:
+  // laeuft ein Konto ueber, faellt zuerst der Morgengruss aus, dann die
+  // Rueckmeldung nach dem Training — waehrend der Plan ungebremst
+  // weiterlaeuft und das Budget aufbraucht, das jene gebraucht haetten.
+  //
+  // Die Schwelle ist bewusst die Notbremse (das Zehnfache des Budgets), nicht
+  // eine Drosselung: ein Athlet ohne aktuellen Plan ist schlimmer als ein
+  // teurer Plan. Was hier abgefangen wird, ist der Ausreisser — am 15.08.
+  // liefen acht Laeufe an einem Tag.
+  const budgetEntscheid = await darfProaktiv(userId, "plan");
+  if (!budgetEntscheid.erlaubt) {
+    console.warn(`Plan-Neuaufbau fuer ${userId} ausgesetzt: ${budgetEntscheid.nachricht}`);
+    return { ok: false, error: budgetEntscheid.nachricht ?? "Budget aufgebraucht." };
+  }
+
   // ── BATCH-WEG: halber Preis, dafuer asynchron ────────────────────────────
   // Die Plan-Erstellung ist der einzige Aufruf im Projekt, der nicht
   // zeitkritisch ist — der Athlet bekommt ohnehin sofort eine Zwischenantwort
@@ -1038,7 +1067,10 @@ async function neuplanungAusfuehren(
 
   // Routen wie der Batch-Weg: sonst laeuft der direkte Weg immer auf dem
   // starken Modell, unabhaengig von Budget-Stand und Modellwahl des Kontos.
-  const planRouting = await routeFuerAthlet(userId, "plan", await leseBudget(userId).catch(() => undefined));
+  // Der Budget-Stand kommt aus der Notbremse oben statt aus einer zweiten
+  // Abfrage — und ist damit garantiert derselbe, der die Entscheidung getragen
+  // hat.
+  const planRouting = await routeFuerAthlet(userId, "plan", budgetEntscheid.budget);
   const result = await generatePlanFromKnowledge(context, today, budgetEndetUm, userId, planRouting.model);
   // Der direkte Weg protokollierte bisher gar nicht — nur der Batch tat es.
   // Damit fehlte ausgerechnet der teuerste Einzelaufruf in der Kostenuebersicht
