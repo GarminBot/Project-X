@@ -3,7 +3,7 @@ import type { activities, healthMetrics, EngineSettings, PerformanceSettings } f
 import { leseVerbrauch, type Verbrauch } from "./pricing";
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
-import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Sport, type TaperPhase } from "./framework";
+import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Sport, type TaperPhase } from "./framework";
 import { istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
@@ -36,7 +36,9 @@ import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./tim
 import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
-import { renderSkelett, skelettAbgleich } from "./skeleton";
+import { hartBudget, normalisiereSkelett, renderSkelett, skelettAbgleich } from "./skeleton";
+import { pruefePlan } from "./planSanity";
+import { reizFenster } from "./intensitaet";
 import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
@@ -925,6 +927,89 @@ export type KalenderFuerKontext = {
  * genau der Stelle, an der das Modell nachweislich liest. Kostet ~40 Tokens
  * und kann den Cache nicht entwerten, weil sie hinter allen Breakpoints haengt.
  */
+/**
+ * Die Befunde der Pruefschicht — fuer den, der sie beheben kann.
+ *
+ * ── DIE LUECKE ─────────────────────────────────────────────────────────────
+ *
+ * `pruefePlan` (lib/planSanity.ts) haelt den erzeugten Plan gegen die reale
+ * Trainingshistorie. Aufgerufen wurde es an genau zwei Stellen: auf /plan und
+ * in der rollenden Tagesplanung. Der Athletenkontext enthielt davon NICHTS —
+ * der Coach sah nur die Mehrsport-Befunde.
+ *
+ * Damit fand die Pruefung den gemeldeten Kernfehler ("Trainingspaces, die
+ * nicht zum tatsaechlich etablierten Leistungsniveau passen") und legte ihn
+ * jemandem vor, der ihn nicht beheben kann. Der Coach hat die Werkzeuge dafuer
+ * — `edit_planned_workouts` fuer den Plan, `update_performance_settings` fuer
+ * die Schwellen — und erfuhr als Einziger nie davon.
+ *
+ * ── WARUM IM FLUECHTIGEN TEIL ──────────────────────────────────────────────
+ *
+ * Die Befunde haengen an der Trainingsrealitaet und aendern sich mit jeder
+ * synchronisierten Einheit. Im gecachten Praefix waeren sie ein stiller
+ * Cache-Killer — dieselbe Ueberlegung wie bei der Uhrzeit, den Garmin-
+ * Tageszaehlern und den Mahlzeiten.
+ *
+ * ── WAS BEWUSST NICHT MITGEHT ──────────────────────────────────────────────
+ *
+ * "tonalitaet" (Abschnitt 7) ist Meta-Kritik an der eigenen Formulierung, kein
+ * Trainingsbefund — sie gehoert in die Plan-Erstellung, nicht ins Gespraech.
+ * "kontinuitaet" braucht die Vorwoche aus planned_workouts; die dafuer noetige
+ * zweite Abfrage bei JEDER Chat-Nachricht waere den Ertrag nicht wert, und der
+ * Befund ist ohne den Auslöser-Kontext ohnehin schwer zu deuten.
+ *
+ * An den vier Produktionskonten gemessen: 2 Befunde insgesamt, rund 75 Tokens.
+ */
+export function planBefundeFluechtig(
+  plan: PlanDay[],
+  einheiten: Activity[],
+  schwellen: PerformanceSettings | null | undefined,
+  profile: { level?: string | null; weeklyGoalHours?: number | null; memberSince?: Date; trainingSkeleton?: unknown },
+): string {
+  if (plan.length === 0) return "";
+  const heute = todayIsoZurich();
+  let befunde: ReturnType<typeof pruefePlan>;
+  try {
+    befunde = pruefePlan(
+      plan.map((p) => ({
+        date: p.date,
+        title: p.title,
+        detail: p.detail,
+        durationMin: p.durationMin,
+        sessionTyp: p.sessionTyp,
+        watchSport: p.watchSport,
+        pinned: p.pinned,
+      })),
+      berechneTrainingsRealitaet(einheiten, schwellen, heute),
+      {
+        skelett: normalisiereSkelett(profile.trainingSkeleton),
+        reizFenster: profile.memberSince
+          ? reizFenster(
+              profile.weeklyGoalHours,
+              (profile.level ?? "amateur") as Level,
+              hartBudget(istBlockwoche(profile.memberSince, heute, (profile.level ?? "amateur") as Level)),
+            )
+          : null,
+      },
+    );
+  } catch (err) {
+    // Ein Befund ist ein Zusatz, kein Kontext-Kern: faellt die Rechnung aus,
+    // laeuft das Gespraech ohne sie weiter statt gar nicht.
+    console.error("planBefunde fuer den Kontext:", err);
+    return "";
+  }
+
+  const zeigen = befunde.filter((b) => b.art !== "tonalitaet" && b.art !== "kontinuitaet");
+  if (zeigen.length === 0) return "";
+  return (
+    `\n\n## Auffälligkeiten im aktuellen Plan\n` +
+    zeigen.map((b) => `- [${b.stufe}] ${b.datum ? `${b.datum}: ` : ""}${b.text}`).join("\n") +
+    `\nGerechnet aus seinen tatsächlichen Einheiten der letzten Wochen, nicht vom Modell geschätzt. ` +
+    `Das sind Hinweise, keine Urteile: eine bewusste Steigerung, ein Wiedereinstieg oder eine Absprache können ` +
+    `genauso aussehen. Sprich einen an, wenn er zur Frage passt, und frag nach, bevor du deswegen etwas änderst.`
+  );
+}
+
 function heuteAufgezeichnet(activities: Activity[] | null | undefined, timezone?: string | null): string {
   // In der Zone des Athleten, nicht fest Zurich: sonst gilt "heute" fuer
   // jemanden in New York ab 18 Uhr Ortszeit schon als morgen.
@@ -1855,7 +1940,9 @@ export function buildAthleteContext(params: {
     hinweise: ernaehrungsHinweise,
     timezone: profile.timezone,
   });
-  if (ohneJetzt && params.fluechtigOut) params.fluechtigOut.text = ernaehrungText;
+  if (ohneJetzt && params.fluechtigOut) {
+    params.fluechtigOut.text = ernaehrungText + planBefundeFluechtig(plan, einheiten, schwellen, profile);
+  }
 
   // 6.4: Flaschenhals — Plan eingehalten, Werte stagnieren trotzdem. Der
   // aerobe Oekonomie-Trend (5.7) ist hier der KPI: er misst genau das, was
