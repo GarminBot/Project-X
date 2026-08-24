@@ -25,6 +25,9 @@
 // nacheinander statt einmal pro Athlet irgendwann.
 //   Sonnet, 14 Tage, kein Cache   0.118 $/Lauf   4.02 $/Monat  (heute)
 //   Pro,    rollend, mit Cache    0.062 $/Lauf   1.85 $/Monat
+import { reizFenster } from "./intensitaet";
+import { istBlockwoche } from "./zyklus";
+import { hartBudget } from "./skeleton";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import type { GarminSnapshot } from "./garminMetrics";
 import { frageModell } from "./llm/aufruf";
@@ -342,7 +345,18 @@ export async function rollePlanWeiter(
   try {
     const alle = await getPlannedWorkouts(userId);
     const fenster = alle.filter((w) => w.date >= today);
-    const vorwoche = alle.filter((w) => w.date < today && w.date >= shiftIsoDate(today, -7));
+    const vorwoche = alle
+      .filter((w) => w.date < today && w.date >= shiftIsoDate(today, -7))
+      // title/detail/pinned bewusst mit: Check 5 (Tonalitaet) vergleicht den
+      // Text gegen die Vorwoche, die Kontinuitaets-Pruefung nur die Minuten.
+      .map((w) => ({
+        date: w.date,
+        durationMin: w.durationMin,
+        sessionTyp: w.sessionTyp,
+        title: w.title,
+        detail: w.detail,
+        pinned: w.pinned,
+      }));
     const realitaet = berechneTrainingsRealitaet(activities, profile.performanceSettings, today);
     const befunde = pruefePlan(
       fenster.map((w) => ({
@@ -352,11 +366,20 @@ export async function rollePlanWeiter(
         durationMin: w.durationMin,
         sessionTyp: w.sessionTyp,
         watchSport: w.watchPlan?.sport ?? null,
+        pinned: w.pinned,
       })),
       realitaet,
       {
         skelett: profile.trainingSkeleton ?? null,
         vorwoche,
+        // Check 6 (R-51, Abschnitt 1.1): wieviele harte Einheiten die Woche tragen
+        // soll. Untergrenze und Obergrenze zusammen, weil R-51 die Untergrenze bei
+        // niedrigem Volumen ANHEBT und sie damit ueber das Zyklus-Budget steigen kann.
+        reizFenster: reizFenster(
+          profile.weeklyGoalHours,
+          profile.level,
+          hartBudget(istBlockwoche(profile.memberSince, today, profile.level)),
+        ),
         // DERSELBE wechselGrund wie auf /plan (app/plan/page.tsx). Ohne ihn
         // schlaegt die Kontinuitaets-Pruefung in genau den Wochen an, in
         // denen ein Volumensprung BEABSICHTIGT ist: Taper-Mitte -40-50 %,
@@ -372,6 +395,25 @@ export async function rollePlanWeiter(
     );
     // Nur was die WOCHE betrifft — ein Tempo-Hinweis zu einem einzelnen Tag
     // rechtfertigt keinen zweiten Aufruf.
+    // TONALITAET STEHT HIER BEWUSST NICHT DRIN, obwohl sie eine Warnung
+    // erzeugen kann (Abschnitt 7, lib/tonalitaet.ts).
+    //
+    // Der Befund wird ueber das GANZE Fenster gerechnet, der Zweitversuch darf
+    // aber nur die angeforderten Tage schreiben (`erlaubt` weiter unten) — im
+    // Regelbetrieb ein grober Anhaenge-Tag plus ein Ausbau-Tag. Von rund sieben
+    // messbaren Tagen sind sechs aus frueheren Laeufen und unantastbar; der
+    // grobe Tag faellt ohnehin unter die Mindestlaenge. Nachgestellt: der
+    // Median bewegt sich nach der Nachbesserung nicht (1.000 vorher wie
+    // nachher).
+    //
+    // Das heisst: der Befund koennte hier JEDEN TAG einen vollen zweiten
+    // Aufruf ausloesen, ohne dass irgendein Tag ihn aufloesen kann — genau die
+    // Fehlerklasse, die dieses Projekt schon mehrfach getroffen hat (bezahlter
+    // Aufruf ohne Wirkung, unbemerkt). Der Deckel "genau ein Zweitversuch"
+    // wirkt nur INNERHALB eines Laufs, nicht ueber Tage.
+    //
+    // Aufgehoben ist der Befund auf /plan, wo er den Athleten erreicht, und im
+    // vollstaendigen Neuaufbau, der tatsaechlich alle Texte neu schreibt.
     const kritisch = befunde.filter(
       (b) => b.stufe === "fehler" || ((b.art === "kontinuitaet" || b.art === "volumen") && b.stufe === "warnung"),
     );

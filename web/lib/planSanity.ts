@@ -33,11 +33,12 @@ import { formatPace } from "./analyticsShaping";
 import { weekdayShortZurich } from "./time";
 import type { TrainingSkeleton } from "@/db/schema";
 import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
+import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
   datum?: string;
-  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet";
+  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet";
   /** Eine Zeile im Klartext, ohne Fachjargon. */
   text: string;
   /**
@@ -59,6 +60,13 @@ export type PruefbarerTag = {
   durationMin?: number | null;
   sessionTyp?: string | null;
   watchSport?: string | null;
+  /**
+   * Nur fuer Check 5 (Tonalitaet): eine vom Athleten vereinbarte Zeile wird
+   * nicht bewertet. Das Feld stand zuerst nur in `vorwoche` — die Ausnahme
+   * wirkte damit auf einer Seite, und ein gepinnter Tag der AKTUELLEN Woche
+   * ging trotzdem in die Messung ein.
+   */
+  pinned?: boolean | null;
 };
 
 /**
@@ -165,13 +173,30 @@ export type PruefKontext = {
   /** Fuer Check 3: die bestaetigte Struktur (R-35). */
   skelett?: TrainingSkeleton | null;
   /** Fuer Check 4: die Woche VOR dem Planungsfenster, aus planned_workouts. */
-  vorwoche?: { date: string; durationMin?: number | null; sessionTyp?: string | null }[];
+  vorwoche?: {
+    date: string;
+    durationMin?: number | null;
+    sessionTyp?: string | null;
+    /** Nur fuer Check 5 (Tonalitaet, Abschnitt 7) — die Kontinuitaets-Pruefung
+     * rechnet mit Minuten und braucht den Text nicht. */
+    title?: string | null;
+    detail?: string | null;
+    pinned?: boolean | null;
+  }[];
   /**
    * Fuer Check 4: ein nachvollziehbarer Auslöser fuer einen Sprung
    * (Testwoche, Deload, Taper, Lager, Ueberlastung). Ist einer gesetzt, ist
    * eine Abweichung zur Vorwoche BEABSICHTIGT und wird nicht gemeldet.
    */
   wechselGrund?: string | null;
+  /**
+   * Fuer Check 6 (R-51): wieviele Qualitaetsreize die Woche tragen soll.
+   *
+   * Kommt vom Aufrufer statt hier gerechnet zu werden, weil dafuer Level,
+   * Wochenstunden UND die Zyklus-Position noetig sind — drei Werte, die
+   * planSanity sonst nirgends braucht.
+   */
+  reizFenster?: { min: number; max: number } | null;
 };
 
 export function pruefePlan(
@@ -187,6 +212,8 @@ export function pruefePlan(
   // nie statt.
   befunde.push(...pruefeStruktur(plan, ctx));
   befunde.push(...pruefeKontinuitaet(plan, ctx));
+  befunde.push(...pruefeSprache(plan, ctx));
+  befunde.push(...pruefeQualitaetsreize(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -442,6 +469,120 @@ function pruefeKontinuitaet(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] 
     });
   }
   return befunde;
+}
+
+/** Was R-51 als "Qualitaetsreiz zwischen Z3 und Z5" zaehlt. */
+const QUALITAETSREIZ: ReadonlySet<string> = new Set(["hit", "schwelle"]);
+
+/**
+ * Check 6: enthaelt die Woche die vorgeschriebene Anzahl Qualitaetsreize?
+ * (R-51, Abschnitt 1.1)
+ *
+ * DIE LUECKE, DIE DAS SCHLIESST. R-51 stand im Kontext — als Satz. Gerechnet
+ * wurde die Zahl auch (lib/intensitaet.ts), und der Coach bekam sie zu lesen.
+ * Was nie stattfand: nachzusehen, ob der erzeugte Plan sie auch enthaelt. Fuer
+ * einen Mehrsport-Athleten prueft lib/mehrsport.ts wenigstens die OBERgrenze;
+ * fuer einen Ein-Sport-Athleten gab es gar keine Pruefung — und das ist
+ * ausgerechnet die Zielgruppe von R-51.
+ *
+ * WARUM DIE UNTERGRENZE DIE WICHTIGERE HAELFTE IST: sie steigt bei SINKENDEM
+ * Volumen (1 normal, 2 unter 6 h/Woche). Das ist kontraintuitiv — die
+ * naheliegende Reaktion auf wenig Zeit ist, die harte Einheit zu streichen.
+ * Genau davor warnt Abschnitt 1.1: die Prozentverteilung ist die FOLGE der
+ * festen Mindestanzahl, wer sie senkt, landet unter dem 65:35-Floor.
+ *
+ * NUR EIN HINWEIS, NIE EINE WARNUNG. Es gibt zu viele legitime Gruende fuer
+ * eine Woche ohne harte Einheit — Ueberlastung (R-14), Krankheit, die Woche
+ * nach einem Rennen, ein Wiedereinstieg. Die davon maschinell erkennbaren sind
+ * ausgeschlossen (unten), die restlichen weiss nur der Athlet. Ein Hinweis,
+ * den er wegwischen kann, ist hier richtig; eine Warnung, die einen zweiten
+ * Modellaufruf ausloest, waere es nicht.
+ */
+function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const r = ctx.reizFenster;
+  if (!r) return [];
+  // Deload, Taper, Testwoche, Lager, Regeneration: dort ist eine abweichende
+  // Besetzung die Absicht. Dieselbe Schranke wie bei der Kontinuitaet.
+  if (ctx.wechselGrund) return [];
+
+  const wochen = new Map<string, PruefbarerTag[]>();
+  for (const t of plan) {
+    const key = kalenderwoche(t.date);
+    if (!key) continue;
+    (wochen.get(key) ?? wochen.set(key, []).get(key)!).push(t);
+  }
+  // Nur volle Wochen: eine angeschnittene hat per Konstruktion zu wenig von
+  // allem, und das Planungsfenster beginnt fast immer mitten in der Woche.
+  const ersteVolle = [...wochen.entries()].sort(([a], [b]) => a.localeCompare(b)).find(([, t]) => t.length >= 7);
+  if (!ersteVolle) return [];
+  const [woche, tage] = ersteVolle;
+
+  // EINE WETTKAMPFWOCHE WIRD NICHT GEPRUEFT. Ein Rennen ist der maximale
+  // Qualitaetsreiz, und drumherum stehen Taper und Erholung — weder Unter-
+  // noch Obergrenze einer normalen Woche passen darauf.
+  if (tage.some((t) => t.sessionTyp === "wettkampf")) return [];
+
+  const anzahl = tage.filter((t) => QUALITAETSREIZ.has(t.sessionTyp ?? "")).length;
+
+  if (anzahl < r.min) {
+    return [
+      {
+        art: "intensitaet",
+        stufe: "hinweis",
+        text:
+          `Woche ab ${woche}: ${anzahl === 0 ? "keine" : anzahl} harte Einheit${anzahl === 1 ? "" : "en"} (Schwelle oder HIT), R-51 sieht bei deinem Wochenvolumen ${r.min} vor. ` +
+          `Bei wenig Wochenstunden STEIGT die Mindestanzahl, weil sich das Verhältnis sonst unter den 65:35-Floor verschiebt. ` +
+          `Ist es Absicht (Erholung, Krankheit, Wiedereinstieg), passt es so.`,
+      },
+    ];
+  }
+  if (anzahl > r.max) {
+    return [
+      {
+        art: "intensitaet",
+        stufe: "warnung",
+        text: `Woche ab ${woche}: ${anzahl} harte Einheiten, die Zyklus-Woche trägt ${r.max}. Das Kontingent gilt für die Summe über alle Sportarten, nicht pro Sportart (R-41).`,
+      },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Check 5: Sprach-/Tonalitaetspruefung (Abschnitt 7, Checkliste Schritt 12).
+ *
+ * Der einzige Befund im Projekt, der nichts ueber das Training aussagt,
+ * sondern ueber den Text darueber. Er steht trotzdem hier und nicht in einem
+ * Analysewerkzeug, weil das Anforderungsdokument ihn ausdruecklich als
+ * Pflichtschritt VOR der Ausgabe fuehrt — und weil er nur an dieser einen
+ * Stelle sowohl den neuen Plan als auch die Vorwoche sieht.
+ *
+ * Bewusst OHNE Datum am Befund: gemeldet wird der Plan als Ganzes, nicht ein
+ * Tag. Einen einzelnen Tag anzuhaengen wuerde nahelegen, dass es reicht, den
+ * umzuschreiben.
+ */
+function pruefeSprache(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const vor = ctx.vorwoche;
+  if (!vor || vor.length === 0) return [];
+
+  // Deload, Taper, Testwoche, Lager: dort ist der Text sachlich enger
+  // ("Umfang zuruecknehmen, Frische konservieren") und aehnelt sich
+  // zwangslaeufig. Dieselbe Schranke wie bei Check 4 und Check 6.
+  if (ctx.wechselGrund) return [];
+
+  const urteil = pruefeTonalitaet(plan as TonTag[], vor as TonTag[]);
+  if (urteil.wert === null || urteil.wert < SCHWELLE_HINWEIS) return [];
+
+  const prozent = Math.round(urteil.wert * 100);
+  return [
+    {
+      art: "tonalitaet",
+      stufe: urteil.wert >= SCHWELLE_WARNUNG ? "warnung" : "hinweis",
+      text:
+        `Die Begründungen wiederholen sich: verglichen mit der Vorwoche sind sie zu ${prozent} % wortgleich, nachdem alle Zahlen entfernt wurden (${urteil.paare} verglichene Einheiten). ` +
+        `Das deutet auf Textbausteine mit eingesetzten Zahlen statt auf eine Begründung, die diese Woche meint.`,
+    },
+  ];
 }
 
 /**

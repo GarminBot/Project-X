@@ -1,3 +1,6 @@
+import { reizFenster } from "@/lib/intensitaet";
+import { istBlockwoche } from "@/lib/zyklus";
+import { hartBudget } from "@/lib/skeleton";
 import Link from "next/link";
 import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
@@ -147,6 +150,8 @@ export default async function PlanPage({
       // Ohne die Sportart klassifiziert "Intervalle 6x1000m" ueber den Titel
       // als "other" und findet gar keine reale Vergleichsgruppe.
       watchSport: p.watchSport,
+      // Fuer Check 5: eine vom Athleten vereinbarte Zeile wird nicht bewertet.
+      pinned: p.pinned,
     })),
     realitaet,
     {
@@ -159,7 +164,20 @@ export default async function PlanPage({
         date: w.date,
         durationMin: w.durationMin,
         sessionTyp: w.sessionTyp,
+        // Check 5 (Tonalitaet, Abschnitt 7) braucht zusaetzlich den Text und
+        // die Vereinbarung: eine gepinnte Zeile hat der Athlet selbst gesetzt.
+        title: w.title,
+        detail: w.detail,
+        pinned: w.pinned,
       })),
+      // Check 6 (R-51, Abschnitt 1.1): wieviele harte Einheiten die Woche tragen
+      // soll. Untergrenze und Obergrenze zusammen, weil R-51 die Untergrenze bei
+      // niedrigem Volumen ANHEBT und sie damit ueber das Zyklus-Budget steigen kann.
+      reizFenster: reizFenster(
+        profile.weeklyGoalHours,
+        profile.level,
+        hartBudget(istBlockwoche(profile.memberSince, today, profile.level)),
+      ),
       // Ein bekannter Auslöser macht den Sprung zur Absicht statt zum Befund.
       // Bewusst konservativ: steht eine Neuplanung ohnehin an, ist der Plan in
       // Bewegung und ein Sprung nicht meldenswert; und eine Deload-/Taper-/

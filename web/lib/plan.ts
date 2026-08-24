@@ -229,6 +229,7 @@ export async function getActivePlan(
       watchStatus: w.watchStatus as PlanDay["watchStatus"],
       watchPushError: w.watchPushError,
       watchSport: w.watchPlan?.sport ?? null,
+      pinned: w.pinned,
       // Gespeicherter Typ gewinnt; nur fuer Zeilen aus der Zeit vor der Spalte
       // wird er aus Titel und Detail abgeleitet (16.1).
       sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),

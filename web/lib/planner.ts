@@ -39,6 +39,8 @@ export type PlanDay = {
    * Titel-Klassifikation.
    */
   watchSport?: string | null;
+  /** Vom Athleten vereinbart (edit_planned_workouts mit `vereinbart`). */
+  pinned?: boolean | null;
   /**
    * Tagesabschnitt (8.4): "ganztags" (Normalfall), "am" oder "pm".
    * Der Formel-Fallback plant bewusst nie zwei Einheiten pro Tag — er kennt
