@@ -192,3 +192,42 @@ test("Wettkampf: auch der Zeitstempel hängt am Wert, nicht an der Angabe", asyn
     assert.match(fw, /PLANRELEVANTE_RENNFELDER = \["date", "endDate", "priority", "kind"\]/);
   });
 });
+
+test("zwei weitere Auslöser aus derselben Klasse", async (t) => {
+  const s = ohneKommentare(lies("../lib/actions.ts"));
+
+  await t.test("Wettkampf löschen: der Rückgabewert entscheidet", () => {
+    // `await deleteRace(...)` ohne Auswertung: ein Klick auf eine bereits
+    // entfernte Zeile — Doppelklick, zweiter Tab, veraltete Seite — löste
+    // einen vollen Neuaufbau aus, obwohl sich nichts geändert hat. Der
+    // Werkzeug-Zwilling in lib/raceTool.ts macht es seit jeher richtig.
+    const i = s.indexOf("export async function deleteRaceAction");
+    assert.ok(i > 0);
+    const rumpf = s.slice(i, i + 500);
+    assert.match(rumpf, /const ok = await deleteRace/);
+    assert.match(rumpf, /if \(ok\) deferPlanRegeneration/);
+  });
+
+  await t.test("Anweisungsfeld: gefüllt ist nicht geändert", () => {
+    // Das Feld wird bei JEDEM Speichern auf /profil mitgeschickt. Die Prüfung
+    // fragte nur, ob es gefüllt ist — wer irgendetwas anderes speicherte,
+    // löste damit einen Neuaufbau aus.
+    assert.match(s, /const anweisungenGeaendert =/);
+    assert.match(s, /vergleichswert\(methodologyPreference\) !== vergleichswert\(vorher\?\.methodologyPreference\)/);
+    assert.match(s, /hasNewKnowledge = Boolean\(pastedText\) \|\| historySuccessCount > 0 \|\| hasPhasePlan \|\| anweisungenGeaendert/);
+  });
+
+  await t.test("die anderen drei Auslöser bleiben unverändert", () => {
+    // Eingefügter Text, hochgeladenes PDF und Phasenplan sind pro Absenden
+    // wirklich neu — nur das Formularfeld war es nicht.
+    assert.match(s, /Boolean\(pastedText\)/);
+    assert.match(s, /historySuccessCount > 0/);
+    assert.match(s, /hasPhasePlan/);
+  });
+
+  await t.test("und der Vergleich läuft VOR dem Schreiben", () => {
+    const iLesen = s.indexOf("const vorher = await getAthleteProfile(user.sub)");
+    const iSchreiben = s.indexOf("await updateAthleteProfile(user.sub, {", iLesen);
+    assert.ok(iLesen > 0 && iSchreiben > iLesen, "danach stünde der neue Wert schon in der Datenbank");
+  });
+});

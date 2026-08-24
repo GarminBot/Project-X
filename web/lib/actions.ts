@@ -35,6 +35,7 @@ import {
   setGarminAutoPush,
   updateAthleteProfile,
   upsertConnection,
+  vergleichswert,
 } from "./repo";
 import {
   clearPendingGarminMfa,
@@ -436,6 +437,21 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
 
   const methodologyPreference = formData.get("methodologyPreference")?.toString().trim();
 
+  // ── HAT SICH DER TEXT AUCH GEAENDERT? ────────────────────────────────────
+  //
+  // Das Anweisungsfeld ist ein Formularfeld: es wird bei JEDEM Speichern
+  // mitgeschickt, gefuellt oder nicht. Die Pruefung weiter unten fragt aber
+  // nur, ob es GEFUELLT ist — wer auf /profil irgendetwas anderes speicherte,
+  // loeste damit einen vollen Neuaufbau aus, obwohl der Text unveraendert
+  // blieb.
+  //
+  // Die anderen drei Ausloeser dort (eingefuegter Text, PDF, Phasenplan) sind
+  // pro Absenden wirklich neu. Nur dieser eine nicht.
+  const vorher = await getAthleteProfile(user.sub).catch(() => null);
+  const anweisungenGeaendert =
+    methodologyPreference !== undefined &&
+    vergleichswert(methodologyPreference) !== vergleichswert(vorher?.methodologyPreference);
+
   await updateAthleteProfile(user.sub, {
     ...(methodologyPreference !== undefined ? { methodologyPreference } : {}),
     coachIntroCompleted: true,
@@ -450,7 +466,7 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
   // oben hätte ein synchron abgewarteter Regenerierungs-Aufruf reales
   // Risiko für ein FUNCTION_INVOCATION_TIMEOUT. Ergebnis ist danach auf
   // /plan sichtbar, nicht mehr in dieser Fehlermeldung.
-  const hasNewKnowledge = Boolean(pastedText) || historySuccessCount > 0 || hasPhasePlan || Boolean(methodologyPreference);
+  const hasNewKnowledge = Boolean(pastedText) || historySuccessCount > 0 || hasPhasePlan || anweisungenGeaendert;
   if (hasNewKnowledge) {
     deferPlanRegeneration(user.sub, "vom Coach aktualisiert");
   }
@@ -582,8 +598,13 @@ export async function addRaceAction(formData: FormData) {
 
 export async function deleteRaceAction(raceId: string) {
   const user = await requireUser();
-  await deleteRace(user.sub, raceId);
-  deferPlanRegeneration(user.sub, "Wettkampf entfernt", true);
+  // Der Rueckgabewert entscheidet, ob ueberhaupt etwas geloescht wurde. Ohne
+  // ihn loeste ein Klick auf eine bereits entfernte Zeile — Doppelklick,
+  // zweiter Tab, veraltete Seite — einen vollen Neuaufbau aus, obwohl sich
+  // nichts geaendert hat. Der Werkzeug-Zwilling macht es richtig
+  // (lib/raceTool.ts: `const ok = await deleteRace(...); if (!ok) return ...`).
+  const ok = await deleteRace(user.sub, raceId);
+  if (ok) deferPlanRegeneration(user.sub, "Wettkampf entfernt", true);
   revalidatePath("/plan");
 }
 
