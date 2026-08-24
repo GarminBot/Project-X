@@ -19,8 +19,78 @@
 // Routing bekommt dieser Pfad in Phase 3, wenn die task_type-Liste steht.
 import { SONNET } from "./llm/modelle";
 import { strukturierterAufruf } from "./llm/strukturiert";
+import { schwelleIstPlausibel } from "./thresholds";
 
-export type PdfExtractionResult = { ok: true; summary: string } | { ok: false; error: string };
+/**
+ * Konkrete Zahlen, die im Dokument standen.
+ *
+ * Dokument A, Abschnitt 3: "Strukturierte Extraktion statt grober
+ * Zusammenfassung — konkrete Zahlen (Testergebnisse, Zonen, PRs, Diagnosen
+ * mit Trainingsrelevanz) muessen extrahiert und mit den bestehenden
+ * Athletendaten abgeglichen werden."
+ *
+ * WICHTIG — DIESE WERTE WERDEN NICHT AUTOMATISCH UEBERNOMMEN.
+ *
+ * Schwellenwerte entscheiden ueber jede Zone, jedes Wattziel auf der Uhr und
+ * die gesamte hrTSS-Rechnung der Trainingslast. Genau deshalb liegt ihre
+ * Aenderung hinter einem Werkzeug mit Bestaetigungspflicht
+ * (lib/performanceTool.ts), und der Garmin-Schnappschuss schreibt nur, was
+ * NOCH LEER ist. Ein hochgeladenes PDF still durchzuschreiben wuerde die
+ * Trainingslast des Athleten verschieben, ohne dass er zugestimmt hat — und
+ * ohne dass er es merkt.
+ *
+ * Sie werden deshalb als VORSCHLAG im Kontext gerendert; der Coach fragt nach
+ * und uebernimmt sie mit update_performance_settings.
+ */
+/**
+ * Nur behalten, was plausibel ist.
+ *
+ * Dieselben Grenzen wie beim Werkzeug (lib/thresholds.ts) — ein aus einem
+ * Scan falsch gelesenes "FTP 2450" soll gar nicht erst als Vorschlag
+ * erscheinen. Und: eine Zahl, die das Modell aus dem Fliesstext HERGELEITET
+ * hat, ist hier nicht erkennbar; die Prompt-Anweisung ist der einzige Schutz
+ * davor, die Plausibilitaetsgrenze faengt nur den groben Unfug.
+ */
+function bereinigeWerte(w: DokumentWerte | undefined): DokumentWerte | undefined {
+  if (!w || typeof w !== "object") return undefined;
+  const out: DokumentWerte = {};
+  for (const feld of ["lthrRun", "lthrRide", "ftpWatts", "thresholdPaceMinPerKm", "strydCpWatts"] as const) {
+    const v = w[feld];
+    if (typeof v === "number" && schwelleIstPlausibel(feld, v)) out[feld] = v;
+  }
+  if (typeof w.gewichtKg === "number" && w.gewichtKg >= 25 && w.gewichtKg <= 250) out.gewichtKg = w.gewichtKg;
+  if (typeof w.quelleDatum === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.quelleDatum)) out.quelleDatum = w.quelleDatum;
+  const a = (w.aerztlicheEinschraenkungen ?? [])
+    .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+    .map((x) => x.trim())
+    .slice(0, 10);
+  if (a.length > 0) out.aerztlicheEinschraenkungen = a;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export type DokumentWerte = {
+  lthrRun?: number;
+  lthrRide?: number;
+  ftpWatts?: number;
+  thresholdPaceMinPerKm?: number;
+  strydCpWatts?: number;
+  gewichtKg?: number;
+  /** Datum des Tests/Befunds aus dem Dokument (ISO), fuer die Quellenpriorisierung. */
+  quelleDatum?: string;
+  /**
+   * Woertliche aerztliche Einschraenkungen.
+   *
+   * Dokument A: "Medizinische Inhalte: Aerztliche Einschraenkungen aus einem
+   * PDF sind BINDEND und uebersteuern jede Wissenschafts-Regel des Frameworks
+   * — Sicherheit vor Optimierung." Deshalb woertlich uebernehmen, nicht
+   * zusammenfassen: eine gekuerzte Einschraenkung ist eine geaenderte.
+   */
+  aerztlicheEinschraenkungen?: string[];
+};
+
+export type PdfExtractionResult =
+  | { ok: true; summary: string; werte?: DokumentWerte }
+  | { ok: false; error: string };
 
 /**
  * Warum es nicht geklappt hat — in einem Satz, den der Athlet lesen kann.
@@ -81,17 +151,65 @@ export async function extractTrainingHistoryFromPdf(
       // Sonnet 5 zaehlen die Denk-Tokens gegen dasselbe Budget. Ein
       // abgeschnittenes Dokument faellt niemandem auf — es fehlt einfach der
       // Rest. Sonnet erlaubt bis 128k; abgerechnet wird nur das Erzeugte.
-      maxTokens: 16000,
+      // 20000 statt 16000: der Fliesstext steckt jetzt in einem JSON-Feld und
+      // traegt dessen Escaping mit. Abgerechnet wird nur das Erzeugte.
+      maxTokens: 20000,
+      schema: {
+        type: "object",
+        properties: {
+          text: {
+            type: "string",
+            description:
+              "Der vollstaendige, strukturierte Inhalt des Dokuments fuer das Gedaechtnis des Coaches. Wie bisher: nicht kuerzen, Vollstaendigkeit vor Kuerze.",
+          },
+          werte: {
+            type: "object",
+            description:
+              "Konkrete Zahlen, die WOERTLICH im Dokument stehen. Lass ein Feld weg, wenn die Zahl nicht dasteht — NICHT schaetzen, nicht aus anderen Werten herleiten.",
+            properties: {
+              lthrRun: { type: "number", description: "Schwellenpuls Laufen in bpm." },
+              lthrRide: { type: "number", description: "Schwellenpuls Rad in bpm." },
+              ftpWatts: { type: "number", description: "FTP in Watt." },
+              thresholdPaceMinPerKm: { type: "number", description: "Schwellenpace in Minuten pro km als Dezimalzahl (4:12 min/km ist 4.2)." },
+              strydCpWatts: { type: "number", description: "Critical Power Laufen in Watt (Stryd)." },
+              gewichtKg: { type: "number", description: "Koerpergewicht in kg." },
+              quelleDatum: {
+                type: "string",
+                description:
+                  "Datum des Tests oder Befunds im Format YYYY-MM-DD, falls im Dokument genannt. Entscheidet bei widersprechenden Quellen, welche gilt.",
+              },
+              aerztlicheEinschraenkungen: {
+                type: "array",
+                items: { type: "string" },
+                description:
+                  "Aerztliche oder physiotherapeutische Einschraenkungen, Verbote und Auflagen — WOERTLICH uebernehmen, nicht zusammenfassen. Nur was tatsaechlich dasteht; eine Trainingsempfehlung ohne medizinischen Absender gehoert NICHT hierher.",
+              },
+            },
+          },
+        },
+        required: ["text"],
+      },
       system:
-        "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch, eine Übergabe von einem früheren Coach). Gib die für einen Trainingscoach relevanten Inhalte so VOLLSTÄNDIG und KONKRET wie möglich auf Deutsch wieder — Trainingsstruktur/-methodik, wiederkehrende feste Termine (z.B. Vereinstraining an bestimmten Wochentagen), Umfänge/Intensitäten je Phase, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen, Ziele, Zeitrahmen. Kürze NICHT künstlich zusammen, um Platz zu sparen — Vollständigkeit hat Vorrang vor Kürze, dieser Text ist das dauerhafte Gedächtnis des Coaches über den Athleten. Gliedere strukturiert (Abschnitte/Stichpunkte). Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus.",
+        "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch, eine Übergabe von einem früheren Coach). Gib die für einen Trainingscoach relevanten Inhalte so VOLLSTÄNDIG und KONKRET wie möglich auf Deutsch wieder — Trainingsstruktur/-methodik, wiederkehrende feste Termine (z.B. Vereinstraining an bestimmten Wochentagen), Umfänge/Intensitäten je Phase, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen, Ziele, Zeitrahmen. Kürze NICHT künstlich zusammen, um Platz zu sparen — Vollständigkeit hat Vorrang vor Kürze, dieser Text ist das dauerhafte Gedächtnis des Coaches über den Athleten. Gliedere strukturiert (Abschnitte/Stichpunkte). Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus. Trag zusätzlich unter \"werte\" die konkreten Zahlen ein, die WÖRTLICH im Dokument stehen (Testergebnisse, Schwellen, Gewicht) — lass jedes Feld weg, dessen Zahl nicht dasteht, und leite nichts her. Ärztliche Einschränkungen gehören wörtlich in das dafür vorgesehene Feld, weil sie bindend sind.",
       inhalt: [
         { art: "dokument", mediaType: "application/pdf", base64: base64Pdf },
         { art: "text", text: "Gib den Inhalt dieses Dokuments vollständig und strukturiert für den Trainingscoach wieder." },
       ],
     });
 
-    const summary = response.text.trim();
-    if (summary) return { ok: true, summary };
+    // Die Antwort ist jetzt JSON. Faellt das Parsen aus, bleibt der Rohtext
+    // als Gedaechtnis-Eintrag — ein Dokument ohne extrahierte Zahlen ist immer
+    // noch besser als gar keines, und genau so verhielt es sich vorher.
+    let summary = response.text.trim();
+    let werte: DokumentWerte | undefined;
+    try {
+      const p = JSON.parse(summary) as { text?: string; werte?: DokumentWerte };
+      if (typeof p.text === "string" && p.text.trim()) summary = p.text.trim();
+      werte = bereinigeWerte(p.werte);
+    } catch {
+      console.warn("PDF-Auswertung: Antwort war kein JSON — nutze den Rohtext.");
+    }
+    if (summary) return { ok: true, summary, werte };
     console.error("PDF-Auswertung: Modell lieferte leeren Text.");
     return { ok: false, error: "Aus der Datei kam kein lesbarer Text zurueck — vielleicht ist es ein reiner Bild-Scan?" };
   } catch (err) {

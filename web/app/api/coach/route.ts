@@ -33,6 +33,7 @@ import {
 import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "@/lib/time";
 import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
+import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "@/lib/dokumentWerte";
 import { getWeather, weatherToText } from "@/lib/weather";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 
@@ -137,7 +138,19 @@ async function beantworteAnfrage(req: Request) {
     const result = await extractTrainingHistoryFromPdf(pdf.dataBase64, user.sub);
     if (result.ok) {
       await addMemoryEntry(user.sub, `${pdf.name}:\n${result.summary}`, `pdf:${pdf.name}`);
-      dateiMeldungen.push(`📄 **${pdf.name}** gelesen — ${result.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`);
+      // Dokument A, Abschnitt 3: konkrete Zahlen und aerztliche Einschraenkungen
+      // gehoeren strukturiert erfasst, nicht nur als Prosa im Gedaechtnis.
+      // Schwellenwerte werden dabei NICHT automatisch uebernommen — siehe
+      // lib/dokumentWerte.ts.
+      const arzt = arztText(result.werte, pdf.name);
+      if (arzt) await addMemoryEntry(user.sub, arzt, QUELLE_ARZT);
+      const vorschlag = vorschlagsText(result.werte, pdf.name);
+      if (vorschlag) await addMemoryEntry(user.sub, vorschlag, QUELLE_VORSCHLAG);
+      dateiMeldungen.push(
+        `📄 **${pdf.name}** gelesen — ${result.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.` +
+          (vorschlag ? " Testwerte habe ich mir notiert, uebernehme sie aber erst nach Ruecksprache." : "") +
+          (arzt ? " Die aerztliche Einschraenkung gilt ab sofort." : ""),
+      );
     } else {
       pdfErrors.push(`${pdf.name}: ${result.error}`);
       dateiMeldungen.push(`⚠️ **${pdf.name}** konnte ich nicht lesen: ${result.error}`);

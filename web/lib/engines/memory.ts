@@ -288,6 +288,14 @@ export function selectRelevantMemory(
     // Vom Athleten selbst hinterlegt bzw. bewusst gemerkt wiegt schwerer als
     // das, was nebenbei aus einem Gespräch mitgeschrieben wurde.
     if (k.e.source === "manual" || k.e.source === "coach-memo") punkte += 15;
+    // Eine bindende aerztliche Einschraenkung schlaegt jede andere Quelle.
+    // Sie steht ausserdem als eigener Block im Kontext (lib/coach.ts) — der
+    // Bonus hier sorgt nur dafuer, dass sie zusaetzlich in der Auswahl
+    // bleibt, falls der Block einmal nicht gerendert wird.
+    if (k.e.source === "arzt") punkte += 100;
+    // Ein nicht uebernommener Testwert ist eine offene Aufgabe fuer den
+    // Coach, kein Hintergrundwissen — er soll ihn sehen und nachfragen.
+    if (k.e.source === "testwerte-vorschlag") punkte += 20;
 
     const treffer = worte.length > 0 ? worte.filter((w) => k.wortmenge.has(w)).length : 0;
     if (worte.length > 0) {

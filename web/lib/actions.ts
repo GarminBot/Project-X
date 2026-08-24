@@ -48,6 +48,8 @@ import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } f
 import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { istErlaubterRueckweg } from "./oauthReturn";
+import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
+import type { DokumentWerte } from "./trainingHistory";
 
 export async function updateProfile(formData: FormData) {
   const user = await requireUser();
@@ -364,6 +366,23 @@ export async function connectAppleHealthAction(
 // Ein einzelnes fehlgeschlagenes Dokument bricht die anderen nicht ab —
 // Fehler werden gesammelt und per Redirect sichtbar gemacht (?error=…),
 // statt Angaben stillschweigend zu verwerfen.
+
+/**
+ * Was aus einem Dokument an Zahlen kam, ins Gedaechtnis bringen.
+ *
+ * An EINER Stelle, weil es drei Upload-Wege gibt (Wissens-Formular,
+ * Phasenplan, Chat-Anhang) — und ein vierter, der es vergisst, faellt
+ * niemandem auf.
+ */
+async function merkeDokumentWerte(userId: string, werte: DokumentWerte | undefined, dateiname: string) {
+  const arzt = arztText(werte, dateiname);
+  // Zuerst die Einschraenkung: sie ist bindend, und wenn eine der beiden
+  // Schreiboperationen scheitert, soll es die unwichtigere sein.
+  if (arzt) await addMemoryEntry(userId, arzt, QUELLE_ARZT);
+  const vorschlag = vorschlagsText(werte, dateiname);
+  if (vorschlag) await addMemoryEntry(userId, vorschlag, QUELLE_VORSCHLAG);
+}
+
 export async function submitAthleteKnowledgeAction(formData: FormData) {
   const user = await requireUser();
   const returnTo = formData.get("returnTo")?.toString() || "/profil";
@@ -385,6 +404,7 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
     const result = await extractTrainingHistoryFromPdf(buffer.toString("base64"), user.sub);
     if (result.ok) {
       await addMemoryEntry(user.sub, `${file.name}:\n${result.summary}`, `pdf:${file.name}`);
+      await merkeDokumentWerte(user.sub, result.werte, file.name);
       historySuccessCount++;
     } else {
       errors.push(`${file.name}: ${result.error}`);
@@ -406,6 +426,7 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
       const extraction = await extractTrainingHistoryFromPdf(buffer.toString("base64"), user.sub);
       if (extraction.ok) {
         await addMemoryEntry(user.sub, `${phasePlanFile.name}:\n${extraction.summary}`, `phaseplan:${phasePlanFile.name}`);
+        await merkeDokumentWerte(user.sub, extraction.werte, phasePlanFile.name);
         hasPhasePlan = true;
       } else {
         errors.push(`${phasePlanFile.name}: ${extraction.error}`);

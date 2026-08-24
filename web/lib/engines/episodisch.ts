@@ -201,6 +201,21 @@ export function pruefeEpisodisch(
   // Coach ihn mit manage_memory 'forget' entfernt.
   if (quelle === "coach-memo") return { abgelaufen: false, grund: null };
 
+  // ZWEI WEITERE QUELLEN, aus je eigenem Grund.
+  //
+  // "arzt": eine aerztliche Einschraenkung ist laut Dokument A bindend und
+  // uebersteuert jede Framework-Regel. Sie nach Tagen verfallen zu lassen
+  // waere schlimmer als sie nie erfasst zu haben — der Coach haette sie
+  // einmal gesehen und plante danach wieder dagegen. Aufgehoben wird sie
+  // ausdruecklich (der Athlet sagt, dass sie nicht mehr gilt), nicht durch
+  // Zeitablauf.
+  //
+  // "testwerte-vorschlag": traegt fast immer ein Datum im Text ("Stand
+  // 2026-03-15"), und genau darauf schlaegt die Kalenderdatums-Regel unten
+  // an. Ein Testwert vom Maerz ist im August aber immer noch der aktuellste
+  // Testwert — das Datum sagt, WANN gemessen wurde, nicht bis wann es gilt.
+  if (quelle === "arzt" || quelle === "testwerte-vorschlag") return { abgelaufen: false, grund: null };
+
   // ── 1. Kalenderdaten ─────────────────────────────────────────────────────
   const daten = findeDaten(n, erstellt);
   if (daten.length > 0) {

@@ -83,6 +83,7 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
 // bitte nicht ohne neue Messung verschieben.
 import { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL } from "./llm/modelle";
 import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
+import { arztBlock } from "./dokumentWerte";
 export { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL };
 
 /**
@@ -2229,6 +2230,30 @@ ${
   // aendert — und die Zahlen braucht dort niemand, weil der Chat keine
   // Zielbaender erzeugt.
   compact ? "" : `\n${renderTrainingsRealitaet(realitaet!)}\n${renderChecklist(checkliste!)}\n`
+}${
+  // ── ÄRZTLICHE EINSCHRÄNKUNGEN — IN BEIDEN MODI ───────────────────────────
+  //
+  // Dokument A, Abschnitt 3: "Aerztliche Einschraenkungen aus einem PDF sind
+  // BINDEND und uebersteuern jede Wissenschafts-Regel des Frameworks —
+  // Sicherheit vor Optimierung."
+  //
+  // Die staerkste Regel der beiden Dokumente hatte bis hierher den schwaechsten
+  // Durchsetzungsmechanismus im ganzen Projekt: einen Halbsatz im Plan-Prompt,
+  // dessen Traegersatz von etwas anderem handelt (Quellenkonflikt). Und der
+  // Plan-Prompt erreicht den Chat gar nicht — `edit_planned_workouts` ist seit
+  // Session 25 der Standardweg fuer Planaenderungen und laeuft mit compact.
+  // Eine Einzeltag-Aenderung im Gespraech konnte eine aerztliche Einschraenkung
+  // also ungehindert uebergehen.
+  //
+  // Deshalb UNBEDINGT, direkt vor dem Trainingsplan, und in beiden Modi. Er
+  // kostet nur bei den Athleten Tokens, die tatsaechlich eine haben.
+  //
+  // Bewusst KEINE maschinelle Pruefung dazu (etwa in planSanity): "die Sportart
+  // widerspricht der Einschraenkung" hiesse Freitext gegen Freitext zu pruefen.
+  // Ein Fehlalarm auf der einzigen harten Stufe des Projekts waere teurer als
+  // die Luecke — die Einschraenkung unuebersehbar zu platzieren ist hier das
+  // Erreichbare.
+  arztBlock(memory)
 }
 ## Trainingsplan (der einzige gültige — identisch mit Dashboard und /plan)
 ${planOrigin}
