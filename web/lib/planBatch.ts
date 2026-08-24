@@ -209,6 +209,31 @@ function werteAus(msg: Anthropic.Message): PhasePlanResult {
   if (msg.stop_reason === "refusal") return { ok: false, error: "Die Verarbeitung wurde abgelehnt." };
   const block = msg.content.find((b) => b.type === "text");
   const raw = block && block.type === "text" ? block.text : "";
+
+  // ABGESCHNITTEN, BEVOR UEBERHAUPT TEXT ENTSTAND — der Fall, der sechs Tage
+  // lang unerkannt blieb.
+  //
+  // Mit adaptivem Denken kann das ganze Token-Budget in den Denk-Block
+  // fliessen. Dann gibt es keinen Text-Block, `raw` ist leer, JSON.parse wird
+  // gar nicht erst gerufen (der Ausdruck unten prueft auf raw) — und die
+  // Auswertung landete im generischen "kein Trainingsplan erstellt". Von
+  // aussen sah das aus wie ein inhaltliches Problem des Modells, war aber ein
+  // zu knapper Deckel.
+  //
+  // Der wird jetzt in bauePlanRequest hoeher gesetzt. Die Meldung hier bleibt
+  // trotzdem: trifft es wieder, soll es beim ersten Mal am Text erkennbar
+  // sein und nicht erst an der Abrechnungstabelle.
+  if (msg.stop_reason === "max_tokens") {
+    console.error(
+      `Plan-Batch: Antwort am Token-Limit abgeschnitten (out=${msg.usage?.output_tokens}, Text-Block ${raw ? `${raw.length} Zeichen` : "FEHLT"}).`,
+    );
+    return {
+      ok: false,
+      error: raw
+        ? "Die Antwort wurde am Token-Limit abgeschnitten — der Plan war unvollständig."
+        : "Die Antwort wurde am Token-Limit abgeschnitten, bevor der Plan geschrieben war (das Modell hat das ganze Budget zum Nachdenken gebraucht).",
+    };
+  }
   try {
     const parsed = raw ? JSON.parse(raw) : null;
     const workouts = parsed?.workouts ?? [];

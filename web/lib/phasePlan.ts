@@ -251,7 +251,32 @@ export function bauePlanRequest(
 ): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model,
-    max_tokens: 16000,
+    // MIT DENKEN BRAUCHT ES MEHR PLATZ — Denk-Tokens zaehlen gegen dasselbe
+    // Budget wie die Ausgabe.
+    //
+    // DER FEHLER, DEN DAS BEHEBT, WAR SECHS TAGE LANG LIVE. `denken` kam am
+    // 22.08. dazu, am 23.08. begannen die Fehlschlaege. An der
+    // Abrechnungstabelle abzulesen: die drei letzten Laeufe eines Athleten
+    // haben out=16000 — auf den Token genau der Deckel — waehrend alle
+    // frueheren zwischen 1911 und 4026 lagen. Sein Plan stammte danach vom
+    // 18.08., und jeder Versuch kostete 0.187 USD fuer nichts.
+    //
+    // Der Ablauf im Einzelnen: adaptives Denken mit der Vorgabe "high"
+    // verbrauchte das ganze Budget, das Modell kam nie zum Text-Block, `raw`
+    // blieb leer — deshalb meldete werteAus() auch keinen Parse-Fehler,
+    // sondern das generische "kein Trainingsplan", und die eigentliche
+    // Ursache war von aussen nicht erkennbar.
+    //
+    // 16000 stammt aus der Zeit, als die 38-Sekunden-Frist die Grenze war
+    // (Session 31). Im Batch gibt es diese Frist nicht — genau das ist der
+    // Grund, warum dort ueberhaupt wieder gedacht werden darf. Sonnet 5
+    // erlaubt 64000 Ausgabe-Tokens (lib/llm/modelle.ts), 32000 laesst also
+    // reichlich Luft und bleibt beim halben Modell-Limit. Ein hoeherer Deckel
+    // kostet fuer sich nichts: abgerechnet wird, was tatsaechlich entsteht.
+    //
+    // Der Direktweg bleibt bei 16000 — dort ist das Denken aus und die Frist
+    // die bindende Grenze.
+    max_tokens: denken ? 32000 : 16000,
     // DIE eigentliche Zeitbremse, erst durch die Doku gefunden: bei Sonnet 5
     // laeuft ein Request OHNE thinking-Feld adaptiv DENKEND (bei Sonnet 4.6
     // lief er ohne). Wir haben hier nie ein thinking-Feld gesetzt — der
