@@ -35,7 +35,7 @@ import type {
   TrainingSkeleton,
   WatchPlan,
 } from "@/db/schema";
-import { rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
+import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
 import { istVorbereitungstyp } from "./mx";
 // Zyklusfrei: lib/engines/wettkampf.ts importiert nur den Sport-Typ aus
@@ -2001,12 +2001,45 @@ export async function uebernehmeKalenderWettkaempfe(
 }
 
 export async function updateRace(userId: string, id: string, patch: Partial<Omit<Race, "id">>): Promise<boolean> {
+  // ── UND HAT SICH DER WERT AUCH GEAENDERT? ────────────────────────────────
+  //
+  // `rennAenderungBetrifftPlan` prueft nur, ob ein Feld ANGEGEBEN wurde. Ein
+  // "setz Prio B" auf eine Zeile, die schon B ist, setzte damit `updatedAt` —
+  // und das treibt planRefreshNeed ("Ein neuer oder verschobener Wettkampf"),
+  // also einen vollen Neuaufbau fuer 0.12 bis 0.19 USD.
+  //
+  // Dieselbe Klasse wie in updateAthleteProfile weiter oben, und dort ist sie
+  // aus demselben Grund schon behoben. Die Leseabfrage kostet weniger als ein
+  // ueberfluessiger Neuaufbau.
+  let planRelevant = false;
+  if (rennAenderungBetrifftPlan(patch)) {
+    const [alt] = await db
+      .select({
+        date: racesTable.date,
+        endDate: racesTable.endDate,
+        priority: racesTable.priority,
+        kind: racesTable.kind,
+        sport: racesTable.sport,
+        vorbereitung: racesTable.vorbereitung,
+      })
+      .from(racesTable)
+      .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
+      .limit(1);
+    // Ohne Zeile gilt jede Angabe als Aenderung — der Schreibvorgang darunter
+    // findet dann ohnehin nichts und meldet false.
+    const a = alt as Record<string, unknown> | undefined;
+    planRelevant =
+      !a ||
+      PLANRELEVANTE_RENNFELDER.some(
+        (f) => f in patch && vergleichswert((patch as Record<string, unknown>)[f]) !== vergleichswert(a[f]),
+      );
+  }
   const result = await db
     .update(racesTable)
     // updatedAt nur bei plan-relevanten Feldern: sonst wuerde eine korrigierte
     // Schreibweise im Namen denselben teuren Neuaufbau ausloesen wie ein um
     // drei Wochen verschobener A-Wettkampf.
-    .set(rennAenderungBetrifftPlan(patch) ? { ...patch, updatedAt: new Date() } : patch)
+    .set(planRelevant ? { ...patch, updatedAt: new Date() } : patch)
     .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
     .returning({ id: racesTable.id });
   return result.length > 0;

@@ -159,3 +159,36 @@ test("Kalender: Buchführung ist kein Auslöser", async (t) => {
     if (j > 0) assert.doesNotMatch(repo.slice(j, j + 120), /planWirksam\+\+/);
   });
 });
+
+test("Wettkampf: auch der Zeitstempel hängt am Wert, nicht an der Angabe", async (t) => {
+  const repo = ohneKommentare(lies("../lib/repo.ts"));
+  const fw = ohneKommentare(lies("../lib/framework.ts"));
+
+  await t.test("updateRace vergleicht mit dem Bestand", () => {
+    // `rennAenderungBetrifftPlan` prüft nur, ob ein Feld ANGEGEBEN wurde. Ein
+    // "setz Prio B" auf eine Zeile, die schon B ist, setzte damit `updatedAt`
+    // — und das treibt planRefreshNeed ("Ein neuer oder verschobener
+    // Wettkampf"), also einen vollen Neuaufbau.
+    const i = repo.indexOf("export async function updateRace");
+    assert.ok(i > 0);
+    const rumpf = repo.slice(i, i + 1600);
+    assert.match(rumpf, /PLANRELEVANTE_RENNFELDER\.some/);
+    assert.match(rumpf, /vergleichswert/);
+    assert.match(rumpf, /planRelevant \? \{ \.\.\.patch, updatedAt: new Date\(\) \} : patch/);
+  });
+
+  await t.test("ohne bestehende Zeile gilt jede Angabe als Änderung", () => {
+    const i = repo.indexOf("export async function updateRace");
+    assert.match(repo.slice(i, i + 1600), /!a \|\|/);
+  });
+
+  await t.test("die Feldliste bleibt bei vier — sport und vorbereitung gehören nicht hinein", () => {
+    // Ich hatte sie ergänzt und wieder zurückgenommen. Sie gehen zwar in die
+    // Planung ein, schliessen hier aber keine Lücke: jeder Weg, der sie ändern
+    // kann, stösst die Neuplanung bereits selbst an (manage_races 'update' mit
+    // Wertvergleich, addRaceAction bedingungslos). Ein Feld mehr hätte nur die
+    // Zahl der Auslöser erhöht, ohne einen Fall zu gewinnen — und tests/
+    // wettkampf-ausloeser.test.mjs hält diese Entscheidung ausdrücklich fest.
+    assert.match(fw, /PLANRELEVANTE_RENNFELDER = \["date", "endDate", "priority", "kind"\]/);
+  });
+});

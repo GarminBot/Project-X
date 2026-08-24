@@ -69,6 +69,18 @@ export type Race = {
  * Wettkampfkalender bekaeme dann bei jedem Sync eine vollstaendige
  * Neuplanung zu 0.12 $. Die Bequemlichkeit waere hier also genau der Fehler.
  */
+/**
+ * Rennfelder, deren Aenderung den Plan betrifft — und damit `updatedAt` setzt.
+ *
+ * BEWUSST OHNE `sport` UND `vorbereitung`, obwohl beide in die Planung
+ * eingehen (buildFrameworkContext ruft `vorbereitungsLage` und
+ * `mxWochenprofil` ueber die Sportart des RENNENS). Ich hatte sie ergaenzt und
+ * wieder zurueckgenommen: sie schliessen keine Luecke. Jeder Weg, der sie
+ * aendern kann, stoesst die Neuplanung bereits selbst an —
+ * `manage_races` 'update' (lib/raceTool.ts, mit Wertvergleich) und
+ * `addRaceAction` (lib/actions.ts, bedingungslos). Ein Feld mehr in dieser
+ * Liste haette nur die Zahl der Ausloeser erhoeht, ohne einen Fall zu gewinnen.
+ */
 export const PLANRELEVANTE_RENNFELDER = ["date", "endDate", "priority", "kind"] as const;
 
 export function rennAenderungBetrifftPlan(patch: Partial<Omit<Race, "id">>): boolean {
