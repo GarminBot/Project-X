@@ -53,8 +53,35 @@ function leseZustand(profil: { planBatch?: unknown }): BatchZustand | null {
   return { batchId: p.batchId, gestartetUm: p.gestartetUm, todayIso: String(p.todayIso ?? "") };
 }
 
-async function merkeZustand(userId: string, z: BatchZustand | null): Promise<void> {
-  await db.update(athleteProfiles).set({ planBatch: z }).where(eq(athleteProfiles.userId, userId));
+/**
+ * Zustand schreiben — aber nur, wenn kein FREMDER Batch dort steht.
+ *
+ * ── WARUM BEDINGT ──────────────────────────────────────────────────────────
+ *
+ * Hier stand ein bedingungsloses UPDATE. Legten zwei Laeufe kurz
+ * hintereinander je einen Batch an, ueberschrieb der zweite die id des ersten:
+ * der erste Job lief bei Anthropic weiter, wurde bezahlt, und niemand holte je
+ * sein Ergebnis ab. Von aussen unsichtbar — der Athlet sah nur einen Banner,
+ * der von "seit 18 Min" auf "seit 1 Min" zuruecksprang.
+ *
+ * `gibBatchFrei` (direkt darunter) hat genau diese Bedingung schon, und die
+ * Begruendung dort gilt hier wortgleich: dieselben Laeufe, dieselbe Ursache,
+ * nur die andere Richtung.
+ */
+async function merkeZustand(userId: string, z: BatchZustand | null, erwartet: string | null = null): Promise<boolean> {
+  const treffer = await db
+    .update(athleteProfiles)
+    .set({ planBatch: z })
+    .where(
+      and(
+        eq(athleteProfiles.userId, userId),
+        erwartet
+          ? sql`${athleteProfiles.planBatch}->>'batchId' = ${erwartet}`
+          : sql`${athleteProfiles.planBatch} IS NULL`,
+      ),
+    )
+    .returning({ id: athleteProfiles.userId });
+  return treffer.length > 0;
 }
 
 /**
@@ -114,6 +141,29 @@ export async function startePlanBatch(
   const r = await routeFuerAthlet(userId, "plan", budget);
   if (!r.batch) return null;
 
+  // ── LAEUFT SCHON EINER? ──────────────────────────────────────────────────
+  //
+  // Ohne diese Pruefung legte jeder Ausloeser einen weiteren Batch an, obwohl
+  // fuer denselben Athleten schon einer unterwegs war — jeder davon bezahlt.
+  //
+  // Zurueckgegeben wird die BESTEHENDE id, nicht null: der Aufrufer
+  // (lib/plan.ts) liest eine id als "Batch laeuft, der Athlet bekommt gleich
+  // seinen Plan" und ist fertig. Bei null faellt er dagegen auf den DIREKTEN
+  // Weg zurueck — also einen vollen, sofort bezahlten Aufruf, waehrend der
+  // Batch weiterlaeuft. Das waere schlimmer als das Problem.
+  const [zeile] = await db
+    .select({ planBatch: athleteProfiles.planBatch })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  const laufend = zeile ? leseZustand(zeile) : null;
+  if (laufend && Date.now() - laufend.gestartetUm < BATCH_GEDULD_MS) {
+    console.log(
+      `Plan-Batch fuer User ${userId} uebersprungen — ${laufend.batchId} laeuft seit ${Math.round((Date.now() - laufend.gestartetUm) / 60000)} Min.`,
+    );
+    return laufend.batchId;
+  }
+
   try {
     const batchId = await starteBatch([
       {
@@ -126,7 +176,20 @@ export async function startePlanBatch(
         params: bauePlanRequest(athleteContext, todayIso, r.model, true),
       },
     ]);
-    await merkeZustand(userId, { batchId, gestartetUm: Date.now(), todayIso });
+    // `laufend?.batchId ?? null` als Erwartung: entweder war das Feld leer,
+    // oder es stand ein ABGELAUFENER Batch drin, den wir gerade ersetzen. Ein
+    // fremder, frischer Batch dagegen gewinnt — dann haben wir zwar einen Job
+    // zu viel angelegt, aber der bestehende bleibt auffindbar.
+    const gewonnen = await merkeZustand(userId, { batchId, gestartetUm: Date.now(), todayIso }, laufend?.batchId ?? null);
+    if (!gewonnen) {
+      // Laut loggen: dieser Job ist bezahlt und wird nie abgeholt. Das ist der
+      // einzige verbleibende Weg zu einem verwaisten Batch, und er soll nicht
+      // stillschweigend passieren.
+      console.error(
+        `Plan-Batch ${batchId} fuer User ${userId} angelegt, aber ein anderer Lauf war schneller — dieser Job verwaist.`,
+      );
+      return null;
+    }
     console.log(`Plan-Batch ${batchId} fuer User ${userId} angelegt (${r.model}).`);
     return batchId;
   } catch (err) {

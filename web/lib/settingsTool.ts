@@ -10,7 +10,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { zeitzoneOderZurich } from "./time";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
-import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile } from "./repo";
+import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, normalisiereSkelett } from "./skeleton";
@@ -640,17 +640,3 @@ const NEUPLANUNG_FELDER = [
   "coachIntroCompleted",
 ] as const;
 
-/**
- * Vergleichbare Form eines Profilwerts.
- *
- * Arrays werden sortiert verglichen — sonst gaelte eine blosse Umsortierung
- * der Zweitsportarten als Aenderung. Gleiche Regel wie `vergleichswert` in
- * lib/repo.ts; bewusst hier gespiegelt statt exportiert, weil dort der
- * Geltungsbereich enger ist und beide sich unabhaengig entwickeln duerfen.
- */
-function vergleichswert(v: unknown): string {
-  if (Array.isArray(v)) return v.length === 0 ? "" : JSON.stringify([...v].map(String).sort());
-  if (v && typeof v === "object") return JSON.stringify(v);
-  if (v === null || v === undefined) return "";
-  return String(v);
-}

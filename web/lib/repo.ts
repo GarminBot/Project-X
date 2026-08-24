@@ -338,8 +338,14 @@ export async function updateAthleteProfile(
  *   "offen, der Coach bestimmt", null heisst "nie gefragt" (Session 44). Das
  *   ist der einzige Fall, in dem eine leere Angabe eine Aussage ist.
  */
-function vergleichswert(v: unknown): string {
+export function vergleichswert(v: unknown): string {
   if (Array.isArray(v)) return v.length === 0 ? "" : JSON.stringify([...v].map(String).sort());
+  // Objekte (Wochenskelett, Leistungsschwellen) ueber ihre JSON-Form. Fuer die
+  // Felder in PLAN_RELEVANT aendert das nichts — keines davon ist ein Objekt —
+  // aber lib/settingsTool.ts vergleicht damit auch `trainingSkeleton`, und
+  // `String({})` waere dort fuer JEDEN Wert "[object Object]", also nie eine
+  // Aenderung.
+  if (v && typeof v === "object") return JSON.stringify(v);
   if (v === null || v === undefined) return "";
   return String(v);
 }

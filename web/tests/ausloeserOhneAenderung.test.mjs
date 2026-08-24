@@ -66,13 +66,25 @@ test("Einstellungen: eine Bestätigung im selben Wortlaut plant nicht neu", asyn
     }
   });
 
-  await t.test("Arrays werden sortiert verglichen", () => {
-    // Sonst gälte eine blosse Umsortierung der Zweitsportarten als Änderung.
-    const i = s.indexOf("function vergleichswert");
-    assert.ok(i > 0, "kein Vergleichshelfer");
-    const rumpf = s.slice(i, i + 400);
+  await t.test("verglichen wird mit dem Helfer aus repo.ts, nicht mit einer Kopie", () => {
+    // Ich hatte hier zuerst eine eigene Fassung angelegt, mit der Begruendung
+    // "beide duerfen sich unabhaengig entwickeln" — also genau die Drift, die
+    // ich am selben Tag zweimal behoben habe. Eine Regel, ein Ort.
+    assert.match(s, /import \{[^}]*vergleichswert[^}]*\} from "\.\/repo"/);
+    assert.doesNotMatch(s, /^function vergleichswert/m, "wieder eine eigene Kopie");
+  });
+
+  await t.test("und dieser Helfer sortiert Arrays und kann Objekte", () => {
+    // Sortiert: sonst gälte eine blosse Umsortierung der Zweitsportarten als
+    // Änderung. Objekte: `String({})` wäre für JEDEN Wert "[object Object]",
+    // das Wochenskelett gälte also nie als geändert.
+    const r = ohneKommentare(lies("../lib/repo.ts"));
+    const i = r.indexOf("export function vergleichswert");
+    assert.ok(i > 0, "der Helfer ist nicht exportiert");
+    const rumpf = r.slice(i, i + 400);
     assert.match(rumpf, /Array\.isArray/);
     assert.match(rumpf, /\.sort\(\)/);
+    assert.match(rumpf, /typeof v === "object"/);
   });
 });
 
