@@ -17,6 +17,7 @@
 import { testBefehl, type LagerLage as MakroLagerLage, type TestLage as MakroTestLage, type ZyklusLage as MakroZyklusLage } from "./zyklus";
 import type { Streckenprofil } from "./gpx";
 import { mxSharpening, mxWochenprofil, vorbereitungsLage, type Vorbereitungstyp } from "./mx";
+import { intensitaetsverteilung } from "./intensitaet";
 
 export type Sport =
   | "laufsport"
@@ -484,6 +485,15 @@ export function buildFrameworkContext(
    * sich der Block wie bisher.
    */
   makro?: { zyklus: MakroZyklusLage | null; lager: MakroLagerLage | null; test?: MakroTestLage | null },
+  /**
+   * Wochenvolumen in Stunden (athlete_profiles.weekly_goal_hours).
+   *
+   * Fuer R-51: die 80/20-Verteilung ist volumenabhaengig. Optional, damit
+   * die bestehenden Aufrufer nicht alle gleichzeitig umgestellt werden
+   * mussten — fehlt der Wert, bleibt es beim klassischen Richtwert und der
+   * Coach wird aufgefordert, nach den Wochenstunden zu fragen.
+   */
+  wochenstunden?: number | null,
 ): string {
   const cocktail = getCocktail(sport, level);
   const phase = currentPhase ?? mesocyclePhase(1, level);
@@ -637,11 +647,20 @@ export function buildFrameworkContext(
       ? "\nZonen-AUSNAHME MX: fuer die Streckenzeit gilt das Zonenmodell NICHT — MX erzwingt Z3-Z4+ oder kurze Vollgas-Abschnitte, ein 'lockeres' MX gibt es nicht (16.4.1). Muss reduziert werden: erst die Rad-/Lauf-Ergaenzung streichen (R-42), dann Motos kuerzen, dann den Tag aussetzen (R-47). Fuer die Rad-Grundlage gilt das Zonenmodell normal.\nMX hat VORRANG (R-42): steht eine intensive Fahrtechnikeinheit an, geht das Rad in derselben Woche auf LIT/Erhaltung — nie umgekehrt, auch wenn er radlich unterfordert waere. Das Rad ist Ergaenzung, MX die Zielsportart.\nMX-Tag: als Moto-Serie planen, 3-4x 15-30 Min mit Pausen — nicht als einen Zeitblock (R-48). Belastung ueber RPE x Dauer, nicht ueber Zonen; Rennen +25 % (R-49). RPE ist bei MX gleichrangig mit dem Puls, keine Rueckfalloption (R-44)."
       : "";
 
+  // R-51 (1.1): die Verteilung haengt am Wochenvolumen, und gesteuert wird
+  // ueber die ANZAHL der Qualitaetsreize — nicht ueber den Prozentsatz.
+  // Hier stand eine feste 80/20-Zeile, die das Dokument ausdruecklich als
+  // Sonderfall fuer >8-10 h einordnet; ein Athlet mit 4 h bekam sie trotzdem.
+  const iv = intensitaetsverteilung(wochenstunden, level);
+  const intensitaetsZeile = iv.gilt
+    ? `Intensitaet: ${iv.begruendung} Zone 3 ermuedet wie hart, ohne den Reiz — sie ist kein Ersatz fuer einen Qualitaetsreiz.`
+    : `Intensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Zone 3 ermuedet wie hart, ohne den Reiz. ${iv.begruendung}`;
+
   return `## Framework
 ${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` : ""} — Phase: ${phase.label}, ${phase.focus}
 Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
 Cocktail: LIT ${cocktail.lit} | HIT ${cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
-${strengthNote}80/20: ~80 % Zone 1-2, 20 % Zone 4-5. Zone 3 ermuedet wie hart, ohne den Reiz.
+${strengthNote}${intensitaetsZeile}
 ${kadenzNote}
 Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde.${raceBlock}${makroBlock}`;
 }

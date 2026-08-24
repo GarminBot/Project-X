@@ -2356,6 +2356,10 @@ ${buildFrameworkContext(
       today,
     ),
   },
+  // R-51 (1.1): die Intensitaetsverteilung haengt am Wochenvolumen. Der Wert
+  // steuerte bisher ausschliesslich, WIEVIEL trainiert wird — nie, WIE INTENSIV.
+  // Genau diese Verbindung fehlte; die Daten lagen die ganze Zeit an.
+  profile.weeklyGoalHours,
 )}
 
 ${(() => {
