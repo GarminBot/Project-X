@@ -34,3 +34,7 @@ web/_*.mjs
 # nicht das Wegwerf-Skript.
 web/tests/_*/
 web/.tmp*/
+
+# Agenten-Artefakte: schon zweimal versehentlich mitcommittet.
+# Das Verzeichnis-Muster oben greift nur fuer Ordner, nicht fuer lose Dateien.
+web/tests/_*.mjs
