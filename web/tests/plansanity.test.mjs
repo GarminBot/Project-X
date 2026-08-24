@@ -10,7 +10,18 @@ import { planUnvollstaendig, pruefePlan } from "../lib/planSanity.ts";
 import { normalisiereSkelett } from "../lib/skeleton.ts";
 
 /** Keine Historie: die Struktur-Pruefungen muessen trotzdem laufen. */
-const OHNE_HISTORIE = { einheiten: 0, gruppen: [], minutenProWoche: 0, laengsteEinheitMin: 0 };
+// Die ECHTE Form aus lib/trainingsRealitaet.ts. Hier standen erfundene Felder
+// (wochenMinuten, spanneWochen), die im gesamten Produktionscode nicht
+// vorkommen — unbemerkt, weil pruefePlan bei einheiten === 0 frueh aussteigt
+// und damit JEDE Form "funktioniert" haette.
+const OHNE_HISTORIE = {
+  tage: 0,
+  einheiten: 0,
+  minutenProWoche: 0,
+  laengsteEinheitMin: 0,
+  gruppen: [],
+  hardware: { radPowermeter: false, laufLeistung: false },
+};
 
 const SKELETT = normalisiereSkelett({
   eintraege: [{ tag: "Mi", rolle: "fix", sport: "cycling", hinweis: "Social Ride" }],

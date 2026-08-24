@@ -153,6 +153,61 @@ function bandAusTyp(typ: string | null | undefined): Band | null {
   return null;
 }
 
+/**
+ * Nennt der Text eine Vorgabe fuer ein SEGMENT statt fuer die ganze Einheit?
+ *
+ * ── DER FEHLER, DEN DAS BEHEBT, WAR IN PRODUKTION LIVE ──────────────────────
+ *
+ * `g.medianPace` ist der Median ueber `avgPaceMinPerKm` GANZER Einheiten —
+ * Ein- und Auslaufen eingerechnet. Der Plantext nennt bei einer
+ * Intervalleinheit die Zielpace DER INTERVALLE. Das sind zwei verschiedene
+ * Groessen, und `paceAus` greift jede Angabe im Text, wobei bewusst die am
+ * weitesten abweichende gewinnt.
+ *
+ * An zwei von vier Produktionskonten gemessen, beide als "warnung":
+ *
+ *   "15 Min locker einlaufen, 4x4 Min bei Schwellenpace ~4:48/km ...
+ *    3 Min Trabpause, 10 Min Auslaufen"
+ *      -> "Zieltempo 4:48/km, real laeufst du 5:51/km"
+ *
+ * Der Plan ist richtig, die Meldung falsch: 4:48 gilt fuer 16 der 41 Minuten.
+ * Beim zweiten Konto stand sogar im selben Satz, dass der Wert aus einem
+ * Feldtest von vor einer Woche stammt.
+ *
+ * Es reicht NICHT, die Pruefung auf `z1z2` zu beschraenken — ein progressiver
+ * Longrun oder Steigerungen am Ende einer lockeren Einheit sind ebenfalls
+ * Segment-Vorgaben, und der Plan-Prompt verlangt ausdruecklich praezise
+ * Baender ("4:52-5:04 min/km" statt "ca. 5 min/km"), erzeugt also gerade die
+ * mehrfachen Angaben, an denen der Vergleich haengenbleibt.
+ *
+ * BEWUSST NICHT ERSETZT durch einen Vergleich gegen die hinterlegte
+ * Schwellenpace: das waere die richtige Bezugsgroesse fuer ein Intervall, aber
+ * `TrainingsRealitaet` traegt die Schwellenwerte nicht, und ein Check, der
+ * hier stillschweigend etwas anderes vergleicht, waere schwerer zu
+ * durchschauen als gar keiner. Was bleibt, ist die durchgehende Einheit — und
+ * genau dort war der urspruenglich gemeldete Fehler ("locker geplant, aber zu
+ * schnell vorgegeben").
+ */
+function nennteSegmentvorgabe(text: string): boolean {
+  return (
+    // Struktur: "6x1000m", "4×6 min"
+    /\d+\s*[x×]\s*\d+/.test(text) ||
+    // Abschnitts-Woerter. "steiger" statt "steigerung", weil der Text ebenso
+    // "steigern" schreibt — an genau dieser Stelle ging die erste Fassung
+    // durch.
+    /intervall|steiger|beschleunig|trabpause|fahrtspiel|tempowechsel|wiederholung|antritt|sprint|pyramide|moto|zügig|zuegig|renntempo|marathonpace|wettkampftempo|mittelteil|schlussteil|diagonalen/i.test(
+      text,
+    ) ||
+    // BEZUG statt Vorgabe: "bleib klar langsamer als deine Schwellenpace von
+    // 4:30", "zum Vergleich: dein Feldtest ergab 4:15". Beides nennt eine
+    // Pace, um sie ABZUGRENZEN — der zweite Fall war einer der beiden
+    // Produktionsbefunde.
+    /langsamer als|schneller als|nicht schneller|zum vergleich|feldtest|schwellenpace|schwellentempo|test ergab/i.test(
+      text,
+    )
+  );
+}
+
 function sportAus(tag: PruefbarerTag): SportBucket {
   if (tag.watchSport === "running") return "run";
   if (tag.watchSport === "cycling") return "ride";
@@ -227,19 +282,59 @@ export function pruefePlan(
     const sport = sportAus(tag);
     const g = gruppe(sport, band);
     if (!g) continue;
+    // OHNE gemessenen Schwellenpuls FUER DIESE SPORTART ist die Einteilung in
+    // locker/moderat/hart keine echte Klassifikation, und ihr Median damit
+    // keine Zielgroesse.
+    //
+    // An einem Produktionskonto nachgestellt: Rad-Athlet ohne `lthrRide`, also
+    // greift der LAUF-Schwellenwert. Rad-Puls liegt bei gleicher relativer
+    // Intensitaet systematisch tiefer — Pendelfahrten, Rekom und Grundlage
+    // landen gemeinsam in "locker", Median 112-121 bpm. Der Plan gab
+    // "Ø Puls 130-145 bpm" vor, was fuer diesen Athleten richtig ist, und
+    // bekam VIER fast wortgleiche Warnungen. Aufloesen liesse sich das nur,
+    // indem man das Ziel auf den Mischwert senkt — also den Plan
+    // verschlechtert.
+    //
+    // Fuer die LASTRECHNUNG bleibt der Ersatzwert richtig; dort ist ein grober
+    // Wert besser als keiner. Fuer einen Soll-Ist-Vergleich ist er es nicht.
+    if (g.schwellenBasis !== "gemessen") continue;
     const text = `${tag.title} ${tag.detail}`;
+    // Nennt der Text eine SEGMENT-Vorgabe, ist er hier nicht vergleichbar —
+    // siehe nennteSegmentvorgabe(). Der Tag faellt ganz heraus, fuer Tempo
+    // wie fuer Puls: beide Angaben gelten dann dem Intervall, nicht der
+    // Einheit.
+    if (nennteSegmentvorgabe(text)) continue;
 
     if (g.medianPace) {
-      // Der Wert, der am WEITESTEN daneben liegt, entscheidet: ein Band, dessen
-      // eine Haelfte passt und dessen andere um 30 % danebenliegt, ist trotzdem
-      // falsch gesetzt.
+      // DER AM BESTEN PASSENDE WERT ENTSCHEIDET, nicht der am weitesten
+      // abweichende.
+      //
+      // Hier stand die Umkehrung, mit der Begruendung: "ein Band, dessen eine
+      // Haelfte passt und dessen andere um 30 % danebenliegt, ist trotzdem
+      // falsch gesetzt." Das stimmt fuer ein BAND — nur kann `paceAus` ein
+      // Band nicht von zwei getrennten Angaben unterscheiden, und getrennte
+      // Angaben sind der Normalfall, weil der Plan-Prompt Struktur UND
+      // praezise Baender verlangt.
+      //
+      // Gemessen an konstruierten, aber realistischen Texten (alle z1z2,
+      // Historie 14x locker @ 5:54/km): "90 Min ruhig bei 5:35-5:50, die
+      // letzten 20 Min auf Marathonpace 4:55" wurde als Warnung gemeldet,
+      // obwohl 5:35-5:50 exakt die Realitaet trifft. Sechs von sieben
+      // Formulierungen dieser Art schlugen falsch an.
+      //
+      // Umgekehrt gilt: nennt der Text ueberhaupt eine Pace, die zur Realitaet
+      // passt, ist die Einheit richtig kalibriert — die uebrigen Angaben
+      // gehoeren zu einem Abschnitt oder sind ein Bezug ("dein Feldtest ergab
+      // 4:15"). Der Preis ist ein sinnlos weites Band, das jetzt durchgeht.
+      // Das ist der seltenere und harmlosere Fehler.
       const paces = paceAus(text);
-      const schlimmster = paces.reduce<number | null>(
-        (m, p) => (m === null || abweichung(p, g.medianPace!) > abweichung(m, g.medianPace!) ? p : m),
+      const bester = paces.reduce<number | null>(
+        (m, p) => (m === null || abweichung(p, g.medianPace!) < abweichung(m, g.medianPace!) ? p : m),
         null,
       );
-      if (schlimmster !== null) {
-        const d = abweichung(schlimmster, g.medianPace);
+      if (bester !== null) {
+        const d = abweichung(bester, g.medianPace);
+        const schlimmster = bester;
         if (d > TOLERANZ_HINWEIS) {
           befunde.push({
             datum: tag.date,
@@ -252,9 +347,10 @@ export function pruefePlan(
     }
 
     if (g.medianHf) {
+      // Dieselbe Umkehrung wie beim Tempo, aus demselben Grund.
       const pulse = pulsAus(text);
       const schlimmster = pulse.reduce<number | null>(
-        (m, p) => (m === null || abweichung(p, g.medianHf!) > abweichung(m, g.medianHf!) ? p : m),
+        (m, p) => (m === null || abweichung(p, g.medianHf!) < abweichung(m, g.medianHf!) ? p : m),
         null,
       );
       if (schlimmster !== null) {
@@ -505,17 +601,32 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext): Befund
   // Besetzung die Absicht. Dieselbe Schranke wie bei der Kontinuitaet.
   if (ctx.wechselGrund) return [];
 
-  const wochen = new Map<string, PruefbarerTag[]>();
-  for (const t of plan) {
-    const key = kalenderwoche(t.date);
-    if (!key) continue;
-    (wochen.get(key) ?? wochen.set(key, []).get(key)!).push(t);
-  }
-  // Nur volle Wochen: eine angeschnittene hat per Konstruktion zu wenig von
-  // allem, und das Planungsfenster beginnt fast immer mitten in der Woche.
-  const ersteVolle = [...wochen.entries()].sort(([a], [b]) => a.localeCompare(b)).find(([, t]) => t.length >= 7);
-  if (!ersteVolle) return [];
-  const [woche, tage] = ersteVolle;
+  // DIE ERSTEN SIEBEN TAGE DES FENSTERS, nicht die erste volle Kalenderwoche.
+  //
+  // Hier stand `wochen.find(t => t.length >= 7)` ueber Kalenderwochen. Zwei
+  // Fehler in einem, beide nachgestellt:
+  //
+  // 1. FALSCHE WOCHE. Ein Planungsfenster beginnt an sechs von sieben Tagen
+  //    mitten in der Woche — die erste Kalenderwoche ist dann angeschnitten
+  //    und faellt durch, geprueft wird die ZWEITE. Das sind ueberwiegend die
+  //    Tage 8-14, fuer die der Plan-Prompt ausdruecklich nur eine grobe
+  //    Vorschau verlangt ("werden ohnehin neu geplant, bevor sie dran sind").
+  //
+  // 2. FALSCHES BUDGET. Das Reizfenster kommt vom Aufrufer und ist mit
+  //    `istBlockwoche(..., today, ...)` gerechnet. Auf eine Woche +7 Tage
+  //    angewandt stimmt es nicht mehr: ueber 84 Starttage gemessen an 28
+  //    davon (33 %) nicht. Eine korrekte Blockwoche mit drei harten Einheiten
+  //    bekam so "die Zyklus-Woche traegt 1" — der Befund haette einen
+  //    richtigen Plan entschaerft.
+  //
+  // Beides faellt weg, wenn genau das Fenster geprueft wird, fuer das das
+  // Budget gilt. `t.length` zaehlte ausserdem ZEILEN: mit einem AM/PM-Paar
+  // (8.4) erreicht schon eine Vier-Tage-Woche sieben Zeilen.
+  const datenSortiert = [...new Set(plan.map((t) => t.date))].sort();
+  if (datenSortiert.length < 7) return [];
+  const fenster = new Set(datenSortiert.slice(0, 7));
+  const tage = plan.filter((t) => fenster.has(t.date));
+  const woche = datenSortiert[0];
 
   // EINE WETTKAMPFWOCHE WIRD NICHT GEPRUEFT. Ein Rennen ist der maximale
   // Qualitaetsreiz, und drumherum stehen Taper und Erholung — weder Unter-

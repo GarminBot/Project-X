@@ -52,6 +52,18 @@ export type BandStatistik = {
   medianDauer: number;
   /** Laengste Einheit dieser Gruppe — begrenzt, was als Longrun realistisch ist. */
   maxDauer: number;
+  /**
+   * Auf welcher Grundlage die Einteilung in locker/moderat/hart entstand.
+   *
+   * "gemessen" = fuer DIESE Sportart liegt ein Schwellenpuls vor.
+   * "ersatz"   = der Schwellenpuls einer ANDEREN Sportart musste einspringen.
+   * "keine"    = gar keiner, dann faellt alles in "locker".
+   *
+   * Nur bei "gemessen" ist der Median dieser Gruppe eine belastbare
+   * Vergleichsgroesse fuer eine Zielvorgabe — siehe die Begruendung an
+   * pruefePlan (lib/planSanity.ts).
+   */
+  schwellenBasis: "gemessen" | "ersatz" | "keine";
 };
 
 export type TrainingsRealitaet = {
@@ -103,10 +115,21 @@ function bandVon(avgHr: number | null, schwellenPuls: number | null): Band {
   return "locker";
 }
 
-function schwelleFuer(sport: SportBucket, ps: PerformanceSettings | null | undefined): number | null {
-  if (!ps) return null;
-  if (sport === "ride") return ps.lthrRide ?? ps.lthrRun ?? null;
-  return ps.lthrRun ?? ps.lthrRide ?? null;
+function schwelleFuer(
+  sport: SportBucket,
+  ps: PerformanceSettings | null | undefined,
+): { wert: number | null; basis: "gemessen" | "ersatz" | "keine" } {
+  const eigen = ps ? (sport === "ride" ? ps.lthrRide : ps.lthrRun) : null;
+  if (eigen) return { wert: eigen, basis: "gemessen" };
+  // Der Ersatz bleibt fuer die LASTRECHNUNG richtig — ein grober Wert ist dort
+  // besser als keiner. Fuer einen Soll-Ist-Vergleich ist er es NICHT, und
+  // deshalb wird er hier benannt statt verschwiegen: Rad-Puls liegt bei
+  // gleicher relativer Intensitaet systematisch unter Lauf-Puls. Mit dem
+  // Lauf-Schwellenwert landen Pendelfahrt, Rekom und Grundlage gemeinsam in
+  // "locker", und deren Median ist dann kein Ziel, sondern ein Mischwert.
+  const fremd = ps ? (sport === "ride" ? ps.lthrRun : ps.lthrRide) : null;
+  if (fremd) return { wert: fremd, basis: "ersatz" };
+  return { wert: null, basis: "keine" };
 }
 
 /**
@@ -130,7 +153,7 @@ export function berechneTrainingsRealitaet(
   const eimer = new Map<string, RealitaetsAktivitaet[]>();
   for (const a of relevant) {
     const sport = classifySport(a.type);
-    const band = bandVon(a.avgHr, schwelleFuer(sport, ps));
+    const band = bandVon(a.avgHr, schwelleFuer(sport, ps).wert);
     const key = `${sport}|${band}`;
     const liste = eimer.get(key) ?? [];
     liste.push(a);
@@ -149,6 +172,7 @@ export function berechneTrainingsRealitaet(
       medianHf: median(liste.map((a) => a.avgHr ?? 0)),
       medianDauer: Math.round(median(liste.map((a) => a.durationMin)) ?? 0),
       maxDauer: Math.max(...liste.map((a) => a.durationMin)),
+      schwellenBasis: schwelleFuer(sport, ps).basis,
     });
   }
   gruppen.sort((a, b) => b.anzahl - a.anzahl);

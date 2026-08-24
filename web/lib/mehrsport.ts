@@ -178,14 +178,31 @@ export function pruefeMehrsportWoche(
   const harte = tage.filter((t) => HART.has(t.sessionTyp ?? "") && !ZAEHLT_NICHT.has(t.sessionTyp ?? ""));
   const budget = kontingent(a.level, a.blockwoche, a.wochenstunden);
 
-  // ── R-41, Teil 1: das Gesamt-Kontingent ueber ALLE Disziplinen ────────────
-  if (harte.length > budget) {
-    befunde.push({
-      regel: "R-41",
-      stufe: "warnung",
-      text: `${harte.length} harte Einheiten in dieser Woche ueber alle Disziplinen — die Zyklus-Woche traegt ${budget}. Das Kontingent gilt fuer die SUMME, nicht pro Sportart.`,
-    });
-  }
+  // ── R-41, Teil 1: das Gesamt-Kontingent — HIER NICHT MEHR ────────────────
+  //
+  // Das Kontingent prueft seit R-51 `pruefeQualitaetsreize` (lib/planSanity.ts)
+  // fuer ALLE Athleten, nicht nur fuer Mehrsport. Zwei Pruefungen derselben
+  // Regel sind eine zuviel — und sie haben sich in Produktion widersprochen:
+  //
+  //   Konto noe, Woche ab 24.08.: hier "2 harte Einheiten, die Woche traegt 1",
+  //   auf /plan gar nichts.
+  //
+  // Der Grund war eine unterschiedliche Ausnahme fuer denselben Wettkampf.
+  // Diese Datei nimmt ihn nur aus der ZAEHLUNG (ZAEHLT_NICHT), prueft die
+  // Woche aber weiter; `pruefeQualitaetsreize` ueberspringt eine
+  // Wettkampfwoche GANZ — weil ein Rennen der maximale Qualitaetsreiz ist und
+  // drumherum Taper und Erholung stehen, auf die weder Unter- noch Obergrenze
+  // einer normalen Woche passen (10.2/10.3 steuert dort, nicht der Zyklus).
+  //
+  // Die zweite Ausnahme ist die richtige. Statt sie hier zu kopieren — und
+  // damit dieselbe Drift erneut anzulegen — faellt die Zaehlung hier weg. Was
+  // dieser Datei bleibt, ist das, was `pruefeQualitaetsreize` NICHT kann:
+  // ueber wieviele Disziplinen die harten Einheiten verteilt sind (Teil 2)
+  // und ob eine Disziplin ganz wegfaellt (R-43).
+  //
+  // `budget` wird weiterhin gerechnet — `mehrsportRegeln` nennt die Zahl im
+  // Kontext, damit der Coach sie beim Planen kennt.
+  void budget;
 
   // ── R-41, Teil 2: nur EINE fuehrende Disziplin (ausser Triathlon) ─────────
   if (fuehrendeDisziplinPflicht(a.sport)) {

@@ -14,7 +14,18 @@ import { kontingent } from "../lib/mehrsport.ts";
 import { hartBudget } from "../lib/skeleton.ts";
 import { pruefePlan } from "../lib/planSanity.ts";
 
-const LEER = { einheiten: 0, gruppen: [], wochenMinuten: null, spanneWochen: 0 };
+// Die ECHTE Form aus lib/trainingsRealitaet.ts. Hier standen erfundene Felder
+// (wochenMinuten, spanneWochen), die im gesamten Produktionscode nicht
+// vorkommen — unbemerkt, weil pruefePlan bei einheiten === 0 frueh aussteigt
+// und damit JEDE Form "funktioniert" haette.
+const LEER = {
+  tage: 0,
+  einheiten: 0,
+  minutenProWoche: 0,
+  laengsteEinheitMin: 0,
+  gruppen: [],
+  hardware: { radPowermeter: false, laufLeistung: false },
+};
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 /** Eine volle Kalenderwoche Mo-So mit den angegebenen Session-Typen. */
@@ -193,5 +204,75 @@ test("beide Aufrufer liefern den Wert", async (t) => {
   await t.test("und der Mehrsport-Block reicht die Wochenstunden durch", () => {
     const s = lies("../lib/coach.ts");
     assert.match(s, /wochenstunden: profile\.weeklyGoalHours/);
+  });
+});
+
+test("geprueft wird das Fenster, fuer das das Budget gilt", async (t) => {
+  // ZWEI FEHLER IN EINEM, beide nachgestellt. Hier stand "die erste
+  // KALENDERWOCHE mit mindestens 7 Zeilen".
+  //
+  // 1. FALSCHE WOCHE: ein Planungsfenster beginnt an sechs von sieben Tagen
+  //    mitten in der Woche, die erste Kalenderwoche faellt dann durch, und
+  //    geprueft wurden ueberwiegend die Tage 8-14 — fuer die der Plan-Prompt
+  //    ausdruecklich nur eine grobe Vorschau verlangt.
+  // 2. FALSCHES BUDGET: das Reizfenster kommt mit `istBlockwoche(today)` vom
+  //    Aufrufer. Auf eine Woche +7 Tage angewandt stimmt es an rund einem
+  //    Drittel der Starttage nicht mehr.
+  const tag = (d, typ) => ({
+    date: d,
+    title: typ,
+    detail: `Einheit vom Typ ${typ} mit ausreichend Text fuer die uebrigen Pruefungen.`,
+    durationMin: typ === "ruhe" ? 0 : 60,
+    sessionTyp: typ,
+  });
+  const ctx = { reizFenster: reizFenster(10, "amateur", hartBudget(false)) };
+
+  await t.test("Start am Mittwoch: geprueft werden die Tage 1-7, nicht 8-14", () => {
+    // Tage 1-7 (Mi-Di) sind sauber, Tage 8-14 haetten drei harte Einheiten.
+    const plan = [
+      ...["2026-08-19", "2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23", "2026-08-24", "2026-08-25"].map((d, i) =>
+        tag(d, i === 1 ? "schwelle" : "z1z2"),
+      ),
+      ...["2026-08-26", "2026-08-27", "2026-08-28", "2026-08-29", "2026-08-30", "2026-08-31", "2026-09-01"].map((d, i) =>
+        tag(d, i < 3 ? "hit" : "z1z2"),
+      ),
+    ];
+    const b = pruefePlan(plan, LEER, ctx).filter((x) => x.art === "intensitaet");
+    assert.equal(b.length, 0, `die zweite Woche darf nicht urteilen: ${JSON.stringify(b)}`);
+  });
+
+  await t.test("liegt die Ueberschreitung in den Tagen 1-7, meldet er", () => {
+    const plan = ["2026-08-19", "2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23", "2026-08-24", "2026-08-25"].map(
+      (d, i) => tag(d, i < 3 ? "hit" : "z1z2"),
+    );
+    const b = pruefePlan(plan, LEER, ctx).filter((x) => x.art === "intensitaet");
+    assert.equal(b.length, 1);
+    assert.match(b[0].text, /3 harte Einheiten/);
+  });
+
+  await t.test("ZEILEN sind keine TAGE: ein AM/PM-Paar macht keine volle Woche", () => {
+    // Mit 8.4 erreicht schon eine Vier-Tage-Woche sieben Zeilen.
+    const plan = [
+      { ...tag("2026-08-19", "hit"), slot: "am" },
+      { ...tag("2026-08-19", "kraft"), slot: "pm" },
+      { ...tag("2026-08-20", "hit"), slot: "am" },
+      { ...tag("2026-08-20", "kraft"), slot: "pm" },
+      { ...tag("2026-08-21", "hit"), slot: "am" },
+      { ...tag("2026-08-21", "kraft"), slot: "pm" },
+      tag("2026-08-22", "z1z2"),
+    ];
+    const b = pruefePlan(plan, LEER, ctx).filter((x) => x.art === "intensitaet");
+    assert.equal(b.length, 0, `nur 4 Tage — kein Urteil: ${JSON.stringify(b)}`);
+  });
+
+  await t.test("zwei Einheiten am selben Tag zaehlen aber beide mit", () => {
+    const plan = [
+      { ...tag("2026-08-19", "hit"), slot: "am" },
+      { ...tag("2026-08-19", "schwelle"), slot: "pm" },
+      ...["2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23", "2026-08-24", "2026-08-25"].map((d) => tag(d, "z1z2")),
+    ];
+    const b = pruefePlan(plan, LEER, ctx).filter((x) => x.art === "intensitaet");
+    assert.equal(b.length, 1);
+    assert.match(b[0].text, /2 harte Einheiten/);
   });
 });

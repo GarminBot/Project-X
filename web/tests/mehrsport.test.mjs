@@ -54,22 +54,26 @@ test("R-41: das Kontingent gilt fuer die SUMME", async (t) => {
     assert.equal(kontingent("einsteiger", true), 1);
   });
 
-  await t.test("zwei harte Einheiten in einer LIT-Woche schlagen an", () => {
+  // DIE ZAEHLUNG SELBST LIEGT NICHT MEHR HIER, sondern in
+  // pruefeQualitaetsreize (lib/planSanity.ts) — dort gilt sie seit R-51 fuer
+  // ALLE Athleten, nicht nur fuer Mehrsport.
+  //
+  // Der Grund war ein WIDERSPRUCH in Produktion: fuer dasselbe Konto und
+  // dieselbe Woche meldete diese Datei "2 harte Einheiten, die Woche traegt 1",
+  // waehrend /plan gar nichts zeigte. Ursache: zwei verschiedene Ausnahmen
+  // fuer denselben Wettkampf — hier faellt er nur aus der ZAEHLUNG, dort wird
+  // die Wettkampfwoche GANZ uebersprungen. Eine Regel, zwei Urteile.
+  await t.test("die Ueberschreitung meldet diese Datei nicht mehr", () => {
     const b = pruefeMehrsportWoche(
       [tag("2026-08-17", "schwelle", "running"), tag("2026-08-20", "hit", "running"), tag("2026-08-22", "z1z2", "cycling")],
       { ...basis, blockwoche: false },
     );
-    const k = b.filter((x) => /Kontingent/.test(x.text));
-    assert.equal(k.length, 1, JSON.stringify(b));
-    assert.equal(k[0].regel, "R-41");
+    assert.equal(b.filter((x) => /Kontingent/.test(x.text)).length, 0, JSON.stringify(b));
   });
 
-  await t.test("dieselben zwei in einer BLOCKWOCHE nicht", () => {
-    const b = pruefeMehrsportWoche(
-      [tag("2026-08-17", "schwelle", "running"), tag("2026-08-20", "hit", "running"), tag("2026-08-22", "z1z2", "cycling")],
-      { ...basis, blockwoche: true },
-    );
-    assert.equal(b.filter((x) => /Kontingent/.test(x.text)).length, 0, JSON.stringify(b));
+  await t.test("aber die Zahl steht weiter im Kontext, damit der Coach sie beim Planen kennt", () => {
+    assert.match(mehrsportRegeln({ ...basis, blockwoche: false }), /Kontingent harte Einheiten: 1/);
+    assert.match(mehrsportRegeln({ ...basis, blockwoche: true }), /Kontingent harte Einheiten: 3/);
   });
 
   await t.test("Kraft zaehlt NICHT ins Kontingent", () => {
