@@ -9,7 +9,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 import { addMemoryEntry, getAthleteProfile, updateAthleteProfile } from "./repo";
-import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
+import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld, schwelleAusTest, type TestProtokoll } from "./thresholds";
 
 export const PERFORMANCE_TOOL: Anthropic.Tool = {
   name: "update_performance_settings",
@@ -18,7 +18,13 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
   input_schema: {
     type: "object",
     properties: {
-      ftpWatts: { type: "number", description: "Neue FTP in Watt (Rad), nur falls sich das ändert." },
+      testProtokoll: {
+        type: "string",
+        enum: ["rampentest", "laktat_stufentest", "30min_lauf_letzte20", "20min_rad", "20min_lauf", "unbekannt"],
+        description:
+          "Wie der Wert zustande kam. Melde den ROHWERT aus dem Test und das Protokoll — die Umrechnung auf die Schwelle passiert hier (Framework 3.2: 20-min-Test Rad 95 %, Lauf 98 %; Rampentest, Laktattest und 30-min-Test mit Auswertung der letzten 20 Minuten brauchen keinen Faktor). Rechne NICHT selbst um, sonst wird der Faktor zweimal angewandt. Weisst du das Protokoll nicht, frag danach, bevor du speicherst.",
+      },
+      ftpWatts: { type: "number", description: "FTP in Watt (Rad) — ROHWERT aus dem Test, siehe testProtokoll." },
       lthrRide: { type: "number", description: "Neuer Schwellenpuls Rad (bpm), nur falls sich das ändert." },
       lthrRun: { type: "number", description: "Neuer Schwellenpuls Lauf (bpm), nur falls sich das ändert." },
       strydCpWatts: { type: "number", description: "Neue Laufleistung/Critical Power in Watt (Stryd), nur falls sich das ändert." },
@@ -69,6 +75,7 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
 };
 
 export type PerformanceToolInput = {
+  testProtokoll?: TestProtokoll;
   ftpWatts?: number;
   lthrRide?: number;
   lthrRun?: number;
@@ -100,15 +107,31 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   // als Laufschwelle. Ein abgelehnter Wert wird dem Coach zurueckgemeldet:
   // still zu verwerfen waere schlimmer als der falsche Wert selbst, weil er
   // dem Athleten dann bestaetigt, etwas geaendert zu haben, was nicht gilt.
-  const setzeZahl = (feld: SchwellenFeld, wert: number | undefined, text: (v: number) => string) => {
-    if (wert == null) return;
-    if (!schwelleIstPlausibel(feld, wert)) {
+  // ── ERST UMRECHNEN, DANN PRUEFEN (Framework 3.2) ──────────────────────
+  //
+  // Der Athlet meldet die ROHZAHL seines Tests. Wer daraus die Schwelle
+  // macht, muss den Faktor anwenden — bisher tat es niemand, weder Code noch
+  // Prompt: "260 Watt im 20-Minuten-Test" wurde als FTP 260 gespeichert statt
+  // 247. Die Plausibilitaetsgrenze faengt das nicht, beide Werte liegen
+  // mitten im Band 40-700.
+  //
+  // Die Umrechnung steht VOR der Pruefung: geprueft gehoert der Wert, der
+  // tatsaechlich gespeichert wird.
+  const umgerechnet: string[] = [];
+  const setzeZahl = (feld: SchwellenFeld, roh: number | undefined, text: (v: number) => string) => {
+    if (roh == null) return;
+    const k = schwelleAusTest(feld, roh, input.testProtokoll);
+    if (!schwelleIstPlausibel(feld, k.wert)) {
       const [min, max] = SCHWELLEN_GRENZEN[feld];
-      abgelehnt.push(`${feld}=${wert} (erlaubt ${min}–${max})`);
+      abgelehnt.push(`${feld}=${k.wert} (erlaubt ${min}–${max})`);
       return;
     }
-    patch[feld] = wert;
-    changed.push(text(wert));
+    patch[feld] = k.wert;
+    changed.push(text(k.wert));
+    // Eine STILLE Korrektur waere schlimmer als gar keine: der Athlet meldet
+    // 260 und sieht 247, ohne zu wissen warum. Der Coach bekommt den
+    // Rechenweg zurueck und kann ihn nennen.
+    if (k.faktor !== 1) umgerechnet.push(`${feld}: ${roh} roh × ${k.faktor} (${k.label}) → ${k.wert}`);
   };
 
   setzeZahl("ftpWatts", input.ftpWatts, (v) => `FTP → ${v}W`);
@@ -164,7 +187,13 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       };
     }
     await updateAthleteProfile(userId, { performanceSettings: merged });
-    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${ablehnung}`;
+    // Der Rechenweg geht MIT zurueck, wenn ein Faktor gegriffen hat. Ohne das
+    // meldet der Coach dem Athleten eine Zahl, die er nie genannt hat.
+    const umrechnung =
+      umgerechnet.length > 0
+        ? ` Umgerechnet nach Testprotokoll (Framework 3.2): ${umgerechnet.join("; ")}. Sag dem Athleten, dass du seinen Rohwert auf die Schwelle umgerechnet hast, und nenn beide Zahlen.`
+        : "";
+    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${ablehnung}`;
   } catch (err) {
     console.error(`executePerformanceTool: fehlgeschlagen für User ${userId}:`, err);
     return `Leistungsschwellen konnten nicht gespeichert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;

@@ -203,6 +203,67 @@ export const SCHWELLEN_GRENZEN = {
 
 export type SchwellenFeld = keyof typeof SCHWELLEN_GRENZEN;
 
+/**
+ * Testprotokolle aus Abschnitt 3.2 und ihre Korrekturfaktoren.
+ *
+ * WARUM DAS IN CODE GEHOERT UND NICHT IN DEN PROMPT: der Athlet meldet die
+ * ROHZAHL seines Tests ("mein 20-Minuten-Test lag bei 260 Watt"). Wer daraus
+ * die Schwelle macht, muss den Faktor anwenden — bisher tat es niemand,
+ * weder Code noch Prompt, und 260 wurde als FTP gespeichert statt 247.
+ *
+ * Die Plausibilitaetsgrenze kann das prinzipiell nicht auffangen: beide Werte
+ * liegen mitten im erlaubten Band 40-700. Der Fehler ist auch nicht
+ * kosmetisch — die Schwelle bestimmt jede Zone, jedes Wattziel auf der Uhr
+ * und die hrTSS-Rechnung der Trainingslast.
+ *
+ * Die Zahlen stammen aus dem Referenzdokument (3.2), nicht aus einer
+ * Schaetzung:
+ *   Rad, 20-min-Test:  95 % der Durchschnittsleistung (etablierter Faktor)
+ *   Lauf, 20-min-Test: ~98 %, da All-out-20min sonst leicht zu hoch ausfaellt
+ *   Lauf, 30-min-Test: KEIN Faktor — die Auswertung nimmt ohnehin nur die
+ *                      letzten 20 Minuten, die nicht eingeschwungene
+ *                      Anfangsphase faellt also schon durch das Protokoll weg
+ *   Rampentest:        KEIN Faktor, das Format liefert die Schwelle direkt
+ *   Laktat-Stufentest: KEIN Faktor, gemessen statt geschaetzt
+ */
+export const TEST_PROTOKOLLE = {
+  rampentest: { faktor: 1, label: "Rampentest" },
+  laktat_stufentest: { faktor: 1, label: "Laktat-Stufentest" },
+  "30min_lauf_letzte20": { faktor: 1, label: "30-min-Zeitfahren, letzte 20 Minuten gewertet" },
+  "20min_rad": { faktor: 0.95, label: "20-min-Test Rad" },
+  "20min_lauf": { faktor: 0.98, label: "20-min-Test Lauf" },
+  unbekannt: { faktor: 1, label: "ohne Protokollangabe" },
+} as const;
+
+export type TestProtokoll = keyof typeof TEST_PROTOKOLLE;
+
+/**
+ * Rohwert eines Tests in die Schwelle umrechnen.
+ *
+ * Gibt den Wert UND den angewandten Faktor zurueck, damit der Coach dem
+ * Athleten sagen kann, was mit seiner Zahl passiert ist — eine stille
+ * Korrektur waere schlimmer als gar keine: er meldet 260 und sieht 247, ohne
+ * zu wissen warum.
+ *
+ * PACE IST DER SONDERFALL: eine Pace ist ein Kehrwert. Eine Leistung von
+ * 95 % heisst LANGSAMER, also eine GROESSERE Zahl in min/km. Wer hier
+ * multipliziert statt zu dividieren, macht den Athleten schneller, statt die
+ * Schaetzung zu korrigieren.
+ */
+export function schwelleAusTest(
+  feld: SchwellenFeld,
+  rohwert: number,
+  protokoll: TestProtokoll | undefined,
+): { wert: number; faktor: number; label: string } {
+  const p = TEST_PROTOKOLLE[protokoll ?? "unbekannt"] ?? TEST_PROTOKOLLE.unbekannt;
+  if (p.faktor === 1) return { wert: rohwert, faktor: 1, label: p.label };
+  const istPace = feld === "thresholdPaceMinPerKm";
+  const wert = istPace ? rohwert / p.faktor : rohwert * p.faktor;
+  // Pace auf zwei Nachkommastellen, alles andere auf ganze Zahlen: ein FTP
+  // von 246.99 W ist eine Scheingenauigkeit, 4.28 min/km nicht.
+  return { wert: istPace ? Math.round(wert * 100) / 100 : Math.round(wert), faktor: p.faktor, label: p.label };
+}
+
 export function schwelleIstPlausibel(feld: SchwellenFeld, wert: number | null | undefined): boolean {
   if (wert == null) return false;
   const [min, max] = SCHWELLEN_GRENZEN[feld];

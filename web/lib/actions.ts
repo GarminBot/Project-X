@@ -793,7 +793,24 @@ function schwelleAusFormular(formData: FormData, feld: SchwellenFeld): number | 
 export async function savePerformanceSettingsAction(formData: FormData) {
   const user = await requireUser();
 
+  // ── WAS DAS FORMULAR NICHT KENNT, DARF ES NICHT LOESCHEN ───────────────
+  //
+  // Hier stand ein vollstaendiges Ersetzen. performance_settings traegt aber
+  // mehr als die Formularfelder: `__garmin` merkt sich, welche Schwellen von
+  // Garmin uebernommen wurden — genau die Notiz, an der haengt, ob ein Wert
+  // beim naechsten Snapshot aktualisiert werden darf oder als selbst gesetzt
+  // gilt. Sie verschwand bei JEDEM Speichern auf /analytics.
+  //
+  // Die Folge ist tueckisch: danach gilt jeder Wert als manuell gepflegt, und
+  // Garmin aktualisiert ihn nie wieder. Der Athlet merkt nur, dass seine
+  // Schwelle einfriert.
+  //
+  // Dasselbe Merge-Muster wie in lib/performanceTool.ts — dort war es von
+  // Anfang an richtig, nur dieser zweite Schreibweg zog nicht mit.
+  const bisher = (await getAthleteProfile(user.sub)).performanceSettings ?? {};
+
   const settings: PerformanceSettings = {
+    ...bisher,
     ftpWatts: schwelleAusFormular(formData, "ftpWatts"),
     lthrRide: schwelleAusFormular(formData, "lthrRide"),
     lthrRun: schwelleAusFormular(formData, "lthrRun"),
