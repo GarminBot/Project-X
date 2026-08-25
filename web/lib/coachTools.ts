@@ -51,6 +51,41 @@ import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from ".
 // (`werkzeugeNachladen`) — dann gehen wieder alle Definitionen mit.
 const IMMER_GELADEN = new Set(["edit_planned_workouts"]);
 
+// ── Wie viele Werkzeuge? Bewusst begrenzt, jederzeit erhöhbar ───────────────
+//
+// Stand: 14 Werkzeuge. Vorgesehener Ausbau: bis zu 15-20 zusätzliche
+// LIVE-Werkzeuge für die verbundenen Apps (Strava, Whoop, Oura, Polar,
+// Suunto, Kalender) — siehe AUFTRAG-DATENBANK-ALS-ZENTRUM.md, Phase 10.
+//
+// DIE GRENZE IST NICHT MEHR DER PREIS. Die Notiz oben stammt aus der Zeit vor
+// Tool Search: damals ging jede Definition bei jeder Nachricht mit (~430
+// Tokens pro Werkzeug). Mit `defer_loading` schliesst die API zurückgehaltene
+// Werkzeuge aus dem Prompt-Prefix AUS — gemessen 5'586 -> 613 Tokens. Ein
+// Werkzeug, das niemand anfordert, kostet im Ruhezustand nichts.
+//
+// Was die Zahl trotzdem begrenzt:
+//   1. Anthropic nennt als Faustregel, dass die Treffsicherheit bei der
+//      Werkzeug-Auswahl ab 30-50 Werkzeugen leidet. Mit Suche entschärft,
+//      nicht aufgehoben.
+//   2. Jedes Schema muss gepflegt werden — und geratene Feldnamen sind in
+//      diesem Projekt schon mehrfach still danebengegangen.
+//   3. Rate-Limits. Garmin ist eine inoffizielle Schnittstelle und hat nach
+//      zwei Versuchen dichtgemacht. Mehr Werkzeuge = mehr Abrufe pro Zug.
+//
+// WORAN MAN MERKT, DASS ES ZU WENIGE SIND — nicht am Gefühl, sondern an
+// `athlete_profiles.coach_last_turn` (sichtbar auf /admin):
+//   - `suchen` > 0, aber `tools` leer: das Modell hat gesucht und nichts
+//     Passendes gefunden. Häuft sich das, fehlt ein Werkzeug.
+//   - Der Athlet fragt nach etwas, das eine verbundene App hergäbe, und der
+//     Coach kann es weder aus dem Kontext noch über ein Werkzeug beantworten.
+//
+// ERHÖHEN geht jederzeit und ohne Umbau: Werkzeug-Modul anlegen (Muster:
+// lib/liveGarminTool.ts), in ALLE_WERKZEUGE eintragen, im Dispatch weiter
+// unten ergänzen — und die Suchbegriffe in die BESCHREIBUNG schreiben, mit
+// denen ein Athlet danach fragen würde. Zurückgehaltene Werkzeuge findet das
+// Modell nur über Name und Beschreibung; in Session 43 waren 12 von 24
+// Kategorien unauffindbar, weil dort nur der Singular stand.
+
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
   PLAN_TOOL,

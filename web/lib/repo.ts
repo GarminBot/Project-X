@@ -4276,3 +4276,74 @@ export async function raeumeVerarbeiteteUpdates(): Promise<void> {
     console.error("raeumeVerarbeiteteUpdates:", err);
   }
 }
+
+// ── PAUSE NACH EINEM ANBIETER-RATE-LIMIT ──────────────────────────────────
+//
+// Garmins Schnittstelle ist INOFFIZIELL. Sagt sie 429, hilft es nichts,
+// gleich wieder anzuklopfen — im schlimmsten Fall sperrt Garmin das KONTO,
+// und das kann kein Code zurueckstellen. Genau diese Asymmetrie ist der
+// Grund fuer diese Sperre: die tatsaechliche Ueberlast ist klein (der SDK
+// haelt selbst Backoff, Schnappschuss und Wochenblock sind eigenstaendig
+// gedrosselt), aber der Schaden im seltenen Fall ist nicht reparierbar.
+//
+// WARUM NICHT UEBER lastSyncedAt: die 4-Minuten-Drossel haengt ausschliesslich
+// daran, und markConnectionSynced laeuft am ENDE von syncGarminForUser. Wirft
+// ein Abruf davor, wird sie nie erreicht — die Drossel ist danach also
+// trivial erfuellt, und jeder Dashboard-Aufruf, jede Telegram-Nachricht und
+// jeder Cron-Tick feuert sofort wieder los. Die Sperre braucht deshalb einen
+// EIGENEN Zeitstempel.
+//
+// KEINE MIGRATION: sie liegt in `meta`, wie tokenRefreshSeit und syncSeit.
+// jsonb_set legt den Schluessel bei Bedarf an, das Lesen ueber `->>` macht
+// aus einem fehlenden Schluessel schlicht NULL.
+
+/** Vorgabe, wenn der Anbieter kein `retry-after` mitschickt. */
+export const RATE_LIMIT_PAUSE_MS = 15 * 60 * 1000;
+/** Obergrenze, auch wenn `retry-after` mehr verlangt. */
+const RATE_LIMIT_PAUSE_MAX_MS = 60 * 60 * 1000;
+
+/**
+ * Merkt sich, dass dieser Anbieter gebremst hat.
+ *
+ * Wirft nie: das passiert mitten in einer Fehlerbehandlung, und eine
+ * misslungene Notiz darf den eigentlichen Fehler nicht verdecken.
+ */
+export async function merkeAnbieterSperre(
+  userId: string,
+  provider: ConnectionProvider,
+  dauerMs = RATE_LIMIT_PAUSE_MS,
+): Promise<void> {
+  const bis = new Date(Date.now() + Math.min(Math.max(dauerMs, 60_000), RATE_LIMIT_PAUSE_MAX_MS));
+  try {
+    await db
+      .update(connectionsTable)
+      .set({
+        meta: sql`jsonb_set(coalesce(${connectionsTable.meta}, '{}'::jsonb), '{gesperrtBis}', to_jsonb(${bis.toISOString()}::text), true)`,
+      })
+      .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)));
+  } catch (err) {
+    console.error(`Anbieter-Sperre fuer ${provider} konnte nicht gemerkt werden:`, err);
+  }
+}
+
+/** Bis wann pausiert dieser Anbieter — oder null, wenn er frei ist. */
+export async function leseAnbieterSperre(
+  userId: string,
+  provider: ConnectionProvider,
+): Promise<Date | null> {
+  try {
+    const conn = await getConnection(userId, provider);
+    const roh = (conn?.meta as { gesperrtBis?: string } | null)?.gesperrtBis;
+    if (!roh) return null;
+    const bis = new Date(roh);
+    // Abgelaufen ist wie nicht gesetzt — aufgeraeumt wird nicht eigens: der
+    // naechste erfolgreiche Lauf ueberschreibt den Schluessel ohnehin nicht,
+    // und ein alter Zeitstempel schadet nicht.
+    return Number.isFinite(bis.getTime()) && bis.getTime() > Date.now() ? bis : null;
+  } catch (err) {
+    // Bei einem Datenbankproblem NICHT sperren: eine Sperre, die aus einem
+    // Lesefehler entsteht, waere schlimmer als der Fall, den sie verhindert.
+    console.error(`Anbieter-Sperre fuer ${provider} nicht lesbar:`, err);
+    return null;
+  }
+}

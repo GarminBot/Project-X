@@ -268,6 +268,25 @@ function appleHealthEingang(meta: Record<string, unknown> | null) {
  * unrein). Zeigt pro Teilabruf, was ankam — sonst ist "der Anbieter hat
  * nichts" von "der Abruf ist gescheitert" nicht zu unterscheiden.
  */
+/**
+ * Pausiert dieser Anbieter gerade nach einem Rate-Limit?
+ *
+ * Ohne diese Zeile ist die Pause von aussen nicht von einem Defekt zu
+ * unterscheiden: der Sync meldet einen Fehler, die Daten veralten, und
+ * niemand weiss, dass das Absicht ist und von selbst endet.
+ */
+function anbieterPause(meta: Record<string, unknown> | null) {
+  const roh = (meta as { gesperrtBis?: string } | null)?.gesperrtBis;
+  if (!roh) return null;
+  const bis = Date.parse(roh);
+  if (!Number.isFinite(bis) || bis <= Date.now()) return null;
+  const min = Math.max(1, Math.round((bis - Date.now()) / 60000));
+  return {
+    uhrzeit: new Date(bis).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }),
+    min,
+  };
+}
+
 function syncSpur(meta: Record<string, unknown> | null) {
   const s = leseSyncSpur(meta);
   if (!s) return null;
@@ -605,6 +624,19 @@ export default async function VerbindungenPage({
             {/* Ergebnis des letzten Syncs. Gilt fuer jede Verbindung, die eine
                 Spur hinterlegt hat — bisher schreibt sie nur der Polar-Sync,
                 die Anzeige ist aber bewusst anbieter-unabhaengig. */}
+            {connection &&
+              (() => {
+                const pause = anbieterPause(connection.meta as Record<string, unknown> | null);
+                if (!pause) return null;
+                return (
+                  <p className="border-t border-surface-border pt-3 text-xs text-amber-600 dark:text-amber-400">
+                    ⏸️ Pausiert bis {pause.uhrzeit} Uhr (noch {pause.min} Min). {p.name} hat zu viele Abrufe
+                    blockiert — ich warte ab, damit dein Konto nicht gesperrt wird. Danach läuft es von selbst
+                    weiter, du musst nichts tun.
+                  </p>
+                );
+              })()}
+
             {connection &&
               (() => {
                 const spur = syncSpur(connection.meta as Record<string, unknown> | null);

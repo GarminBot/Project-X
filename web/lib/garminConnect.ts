@@ -54,6 +54,8 @@ import {
   getRestingHrMethods,
   countHealthDaysFromSource,
   getAbgeschlosseneGesundheitstage,
+  merkeAnbieterSperre,
+  leseAnbieterSperre,
 } from "./repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
 
@@ -289,6 +291,9 @@ export async function garminRawGetAny(
     headers: { authorization: `Bearer ${tokens.accessToken}`, accept: "application/json" },
   });
   if (res.status === 429) {
+    // Sperre HIER, an der Netzgrenze: die zwoelf Fangstellen weiter oben
+    // koennen es einzeln vergessen, diese eine nicht.
+    void merkeAnbieterSperre(userId, "garmin", pauseAus(res));
     throw new GarminRateLimitError({ message: "Garmin rate limit exceeded.", statusCode: 429, endpoint: path });
   }
   // 404 heisst bei Garmin regelmaessig "fuer diesen Tag/diese Metrik liegt
@@ -320,6 +325,9 @@ export async function garminRawGet(
     headers: { authorization: `Bearer ${tokens.accessToken}`, accept: "application/json" },
   });
   if (res.status === 429) {
+    // Sperre HIER, an der Netzgrenze: die zwoelf Fangstellen weiter oben
+    // koennen es einzeln vergessen, diese eine nicht.
+    void merkeAnbieterSperre(userId, "garmin", pauseAus(res));
     throw new GarminRateLimitError({ message: "Garmin rate limit exceeded.", statusCode: 429, endpoint: path });
   }
   if (!res.ok) {
@@ -358,7 +366,43 @@ async function garminTokenFetch(url: Parameters<typeof fetch>[0], init?: Request
   }
 }
 
+/** Wie lange pausieren — Garmins eigene Angabe, sonst die Vorgabe. */
+function pauseAus(res: Response): number | undefined {
+  const roh = res.headers.get("retry-after");
+  if (!roh) return undefined;
+  const sekunden = Number(roh);
+  return Number.isFinite(sekunden) && sekunden > 0 ? sekunden * 1000 : undefined;
+}
+
+/**
+ * Sitzung wiederherstellen — und DAS EINE TOR zu Garmin.
+ *
+ * ── WARUM DIE SPERRE HIER GEPRUEFT WIRD ────────────────────────────────────
+ *
+ * Alle drei Verbraucher gehen hier durch: der Sync (syncGarminForUser), der
+ * Uhr-Push (lib/garminWorkouts.ts, 13 Aufrufstellen) und das Live-Werkzeug
+ * (lib/liveGarminTool.ts). Die beiden letzten laufen an mitSyncSperre und
+ * damit an JEDER bestehenden Drossel vorbei — und sind zugleich die
+ * burst-staerksten Pfade (der Uhr-Push macht 10-20 sequenzielle Requests,
+ * `get_live_garmin_data` mit category "all" rund 17).
+ *
+ * Eine Pruefung in mitSyncSperre haette sie also gar nicht erreicht — und
+ * haette zwei neue Fehler eingebaut: der "Jetzt synchronisieren"-Knopf haette
+ * waehrend der Sperre weiterhin "Abruf erfolgreich" gemeldet (er wertet den
+ * Rueckgabewert nicht aus), und die Warteschleife dort haette 20 Sekunden
+ * Leerlauf pro Aufruf verbrannt. Beides entfaellt hier: der Fehler geht ueber
+ * denselben Weg nach draussen wie eine abgelaufene Sitzung, den jeder der 13
+ * Aufrufer bereits behandelt und anzeigt.
+ */
 export async function restoreGarminSession(userId: string): Promise<{ sdk: GarminConnectSDK } | { error: string }> {
+  const gesperrtBis = await leseAnbieterSperre(userId, "garmin");
+  if (gesperrtBis) {
+    const uhrzeit = gesperrtBis.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+    return {
+      error: `Garmin hat zu viele Abrufe blockiert — ich pausiere bis ${uhrzeit} Uhr, damit dein Konto nicht gesperrt wird. Danach laeuft es von selbst weiter.`,
+    };
+  }
+
   const sdk = new GarminConnectSDK({
     storage: new DbTokenStorage(userId),
     // ── FRIST FUER ALLE SDK-DATENENDPUNKTE ────────────────────────────────
@@ -370,10 +414,25 @@ export async function restoreGarminSession(userId: string): Promise<{ sdk: Garmi
     // Der AuthService (Token-Erneuerung beim restoreSession) geht NICHT ueber
     // den HttpClient und bekommt deshalb kein timeoutMs — er landet direkt hier.
     // Erkennbar daran, dass ihm kein signal mitgegeben wird.
-    fetch: (url, init) =>
-      init?.signal
-        ? fetch(url, init) // HttpClient — hat schon seine eigene Frist
-        : garminTokenFetch(url, init),
+    // ── DIE DRITTE NETZGRENZE ──────────────────────────────────────────────
+    //
+    // Die beiden Roh-Helfer (garminRawGet/garminRawGetAny) decken nur unsere
+    // eigenen Abrufe ab. Alles, was ueber das SDK laeuft — Aktivitaeten,
+    // Schlaf, Herzfrequenz, Workouts, Kalender — geht durch diese Funktion.
+    // Ohne die Pruefung hier bliebe genau der Verkehr ungesehen, der die
+    // meisten Requests macht.
+    //
+    // Der SDK wiederholt einen 429 von sich aus bis zu dreimal
+    // (dist/index.js maxRetries: 3), wir sehen also mehrere — das ist
+    // harmlos: dasselbe Ende, derselbe Schluessel, und es wird nicht
+    // abgewartet.
+    fetch: async (url, init) => {
+      const res = init?.signal
+        ? await fetch(url, init) // HttpClient — hat schon seine eigene Frist
+        : await garminTokenFetch(url, init);
+      if (res.status === 429) void merkeAnbieterSperre(userId, "garmin", pauseAus(res));
+      return res;
+    },
   });
   const restored = await sdk.restoreSession();
   if (!restored) {
