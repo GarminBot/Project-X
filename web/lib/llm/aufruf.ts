@@ -24,6 +24,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { HAIKU } from "../modelRouting";
 import { anbieterListeFuer, maxTokensFuer } from "./modelle";
+import { openrouterGrundgeruest } from "./openrouterBody";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import { leseVerbrauch, type Verbrauch } from "../pricing";
 import { protokolliereNutzung } from "../usage";
@@ -237,48 +238,12 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
       },
       body: JSON.stringify({
         model: a.model,
-        provider: {
-          only: anbieterListeFuer(a.model),
-          // allow_fallbacks: TRUE, und das ist der Kern des Phase-4-Fixes.
-          //
-          // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren
-          // Anbieter") erledigt bereits `only`: in der Liste stehen nur
-          // Anbieter, die wir ausdruecklich wollen, und sie kosten dasselbe
-          // (Flash 0.08-0.09, Pro alle 1.32). Mit false blieb es beim ERSTEN
-          // Eintrag — gemessen: 3/5 statt 5/5, weil Fireworks rate-limitiert
-          // war und Together/Cloudflare gar nicht erst probiert wurden.
-          allow_fallbacks: true,
-          data_collection: "deny",
-        },
+        ...openrouterGrundgeruest(a.model, { schema: a.schema, schemaName: a.schemaName }),
         messages: [
           { role: "system", content: alsText(a.system) },
           { role: "user", content: a.frage },
         ],
         max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: false }),
-        // strict: true — sonst ist das Schema ein Vorschlag, kein Zwang, und
-        // ein fehlendes Pflichtfeld faellt erst beim Schreiben in die
-        // Datenbank auf.
-        ...(a.schema
-          ? {
-              response_format: {
-                type: "json_schema",
-                json_schema: { name: a.schemaName ?? "antwort", strict: true, schema: a.schema },
-              },
-            }
-          : {}),
-        // ⚠️ DIE WICHTIGSTE ZEILE DER DATEI.
-        //
-        // Ohne sie denkt Flash von sich aus und verbraucht bei knappem
-        // max_tokens die GESAMTE Ausgabe fuers Denken: gemessen 2 von 4
-        // Laeufen mit `finish_reason: "length"` und null Zeichen Text. Mit
-        // ausdrucklich abgeschaltetem Reasoning: 0 von 8 Fehlschlaegen.
-        //
-        // Dieselbe Fehlerklasse wie in Session 37, nur bei einem anderen
-        // Modell — und dort hat sie tagelang Morgennachrichten verschluckt.
-        reasoning: { enabled: false },
-        // Liefert usage.cost mit — den tatsaechlich abgerechneten Betrag,
-        // den lib/pricing.ts unserer eigenen Tabelle vorzieht.
-        usage: { include: true },
       }),
       signal: abbruch.signal,
     });

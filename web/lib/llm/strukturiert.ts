@@ -25,6 +25,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { anbieterVon, anbieterListeFuer, maxTokensFuer, modellLabel } from "./modelle";
+import { openrouterGrundgeruest } from "./openrouterBody";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, fristMs, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
@@ -296,36 +297,8 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
       body: JSON.stringify({
         model: a.model,
         max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: Boolean(a.stream) }),
-        // IMMER aus: Denk-Tokens zaehlen gegen max_tokens und koennten die
-        // JSON-Antwort abschneiden — dann wirft JSON.parse, und der Aufrufer
-        // sieht einen Parse-Fehler statt der eigentlichen Ursache.
-        reasoning: { enabled: false },
-        provider: {
-          only: anbieterListeFuer(a.model),
-          // allow_fallbacks: TRUE, und das ist der Kern des Phase-4-Fixes.
-          //
-          // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren
-          // Anbieter") erledigt bereits `only`: in der Liste stehen nur
-          // Anbieter, die wir ausdruecklich wollen, und sie kosten dasselbe
-          // (Flash 0.08-0.09, Pro alle 1.32). Mit false blieb es beim ERSTEN
-          // Eintrag — gemessen: 3/5 statt 5/5, weil Fireworks rate-limitiert
-          // war und Together/Cloudflare gar nicht erst probiert wurden.
-          allow_fallbacks: true,
-          data_collection: "deny",
-        },
-        // OHNE DAS bleibt usage.cost leer, leseVerbrauch setzt
-        // gemeldeteKosten nicht, und kosten() faellt auf die eigene
-        // Preistabelle zurueck. Die Zahlen auf /admin und die Grundlage des
-        // Budget-Waechters waeren fuer JEDEN strukturierten Aufruf (Plan,
-        // Essensfoto, Ernaehrungsziele, Uhr-Schrittfolge, PDF) eine
-        // Schaetzung statt des abgerechneten Betrags — bei
-        // allow_fallbacks:true auf einen Anbieter mit anderem Preis auch der
-        // Hoehe nach falsch. aufruf.ts setzt es seit jeher.
-        usage: { include: true },
+        ...openrouterGrundgeruest(a.model, { schema: a.schema }),
         ...(a.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
-        ...(a.schema
-          ? { response_format: { type: "json_schema", json_schema: { name: "antwort", strict: true, schema: a.schema } } }
-          : {}),
         messages: [
           { role: "system", content: system },
           { role: "user", content: inhalt },

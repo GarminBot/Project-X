@@ -1,0 +1,83 @@
+// Die Optionen, die JEDER OpenRouter-Aufruf braucht — an einer Stelle.
+//
+// ── WARUM ──────────────────────────────────────────────────────────────────
+//
+// Sie standen zweimal fast wortgleich da: in aufruf.ts (Text rein / Text raus)
+// und in strukturiert.ts (Schema-Antworten). Beide Kopien tragen Optionen,
+// deren Fehlen NICHT auffaellt — es gibt keinen Fehler, nur ein anderes
+// Ergebnis:
+//
+//   reasoning     fehlt → das Modell denkt von sich aus und verbraucht bei
+//                 knappem max_tokens die ganze Ausgabe dafuer. Gemessen 2 von
+//                 4 Laeufen mit finish_reason "length" und NULL Zeichen Text.
+//   usage         fehlt → usage.cost bleibt leer, kosten() faellt auf die
+//                 eigene Preistabelle zurueck. /admin und der Budget-Waechter
+//                 rechnen dann mit einer Schaetzung statt dem abgerechneten
+//                 Betrag.
+//   data_collection fehlt → der Athletenkontext duerfte zum Training
+//                 verwendet werden.
+//   strict        fehlt → das Schema ist ein Vorschlag, kein Zwang, und ein
+//                 fehlendes Pflichtfeld faellt erst beim Schreiben in die
+//                 Datenbank auf.
+//
+// Genau diese Sorte Doppelung hat in diesem Projekt schon mehrfach zu Drift
+// gefuehrt (zuletzt zwei Antwort-Schemata, die sich in `required`
+// unterschieden). Was hier steht, gilt damit fuer beide Wege.
+
+import { anbieterListeFuer } from "./modelle";
+
+/**
+ * @param schema     JSON-Schema der Antwort, falls eine erzwungen wird.
+ * @param schemaName Name im response_format — nur fuer die Fehlermeldung des
+ *                   Anbieters, nicht fachlich relevant.
+ */
+export function openrouterGrundgeruest(
+  model: string,
+  opt: { schema?: unknown; schemaName?: string } = {},
+): Record<string, unknown> {
+  return {
+    provider: {
+      only: anbieterListeFuer(model),
+      // allow_fallbacks: TRUE, und das ist Absicht.
+      //
+      // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren
+      // Anbieter") erledigt bereits `only`: in der Liste stehen nur Anbieter,
+      // die wir ausdruecklich wollen, und sie kosten dasselbe (Flash
+      // 0.08-0.09, Pro alle 1.32). Mit false blieb es beim ERSTEN Eintrag —
+      // gemessen 3/5 statt 5/5, weil Fireworks rate-limitiert war und
+      // Together/Cloudflare gar nicht erst probiert wurden.
+      allow_fallbacks: true,
+      data_collection: "deny",
+    },
+    // ⚠️ DIE WICHTIGSTE ZEILE HIER.
+    //
+    // Ohne sie denkt Flash von sich aus und verbraucht bei knappem max_tokens
+    // die GESAMTE Ausgabe fuers Denken: gemessen 2 von 4 Laeufen mit
+    // `finish_reason: "length"` und null Zeichen Text. Mit ausdruecklich
+    // abgeschaltetem Reasoning: 0 von 8 Fehlschlaegen.
+    //
+    // Dieselbe Fehlerklasse wie in Session 37, nur bei einem anderen Modell —
+    // und dort hat sie tagelang Morgennachrichten verschluckt.
+    reasoning: { enabled: false },
+    // Liefert usage.cost mit — den tatsaechlich abgerechneten Betrag, den
+    // lib/pricing.ts unserer eigenen Tabelle vorzieht. Ohne das waeren die
+    // Zahlen auf /admin und die Grundlage des Budget-Waechters eine
+    // Schaetzung; bei allow_fallbacks auf einen Anbieter mit anderem Preis
+    // auch der Hoehe nach falsch.
+    usage: { include: true },
+    // strict: true — sonst ist das Schema ein Vorschlag, kein Zwang.
+    //
+    // ACHTUNG bei neuen Schemata: unter strict muss JEDE Eigenschaft in
+    // `required` stehen (OpenAIs Regel bei additionalProperties: false). Ein
+    // wirklich optionales Feld gibt es dort nicht — nullable und in required
+    // ist der Weg, siehe WATCH_SPORT_SCHEMA_NULLABLE.
+    ...(opt.schema
+      ? {
+          response_format: {
+            type: "json_schema",
+            json_schema: { name: opt.schemaName ?? "antwort", strict: true, schema: opt.schema },
+          },
+        }
+      : {}),
+  };
+}
