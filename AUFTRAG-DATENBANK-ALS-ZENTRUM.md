@@ -382,6 +382,38 @@ Mit dabei ist ausdrücklich, ob die heutige Einheit als aufgezeichnet drinstand:
 **Abnahme:** Guard-Test greift nachweislich (einmal absichtlich verletzen).
 **Risiko:** niedrig. Migration nötig — vorher gegen Produktion prüfen, dass die Spalten wirklich ungenutzt sind.
 
+#### Erledigt am 25.08.2026 (`763b5f0`)
+
+**Der Guard** (`tests/planAufloesung.test.mjs`) prüft vier Regeln: die Tabelle `planned_workouts` wird nur in `repo`/`schema` angefasst; `generateWeekPlan` läuft nur in `lib/plan.ts` (Saat); die Bausteine einer Plan-Zeile werden nur in `planRender` **definiert**; und wer die Rohzeilen holt, steht mit Grund in `HANDELT_AUF_ZEILEN`.
+
+Die vierte ist die interessante. Es gibt legitime Verbraucher, die nichts anzeigen, sondern auf den Zeilen **handeln** — Uhr, Kalender, Aufräumen. Der Test fällt darüber kein Urteil, er erzwingt eine Entscheidung: wer neu dazukommt, muss sagen, warum er keine Sicht braucht. Dasselbe Muster wie der Zustands-Guard aus Phase 6.
+
+**Abnahme wie verlangt:** vier echte Verstösse in eine echte Datei (`lib/nutrition.ts`) geschrieben — alle vier Regeln wurden rot, danach zurückgerollt. Dazu eine Gegenprobe im Test selbst, die einen nicht mehr greifenden Regex bemerkt (der häufigste Weg, wie ein Guard wertlos wird, ohne dass es jemand merkt).
+
+**Tote Spalten — mit zwei Korrekturen an der Liste oben.** Jede Spalte vorher gegen Produktion geprüft, nicht nur gegen den Code:
+
+| Spalte | Befund in Produktion | Ergebnis |
+|---|---|---|
+| `weekly_goal_km` | 4/4 Konten auf dem Default | entfernt |
+| `mesocycle_week` | 4/4 auf 1 (nie fortgeschrieben) | entfernt |
+| `training_history_notes` | 4/4 leer (Session 4 abgelöst) | entfernt |
+| `coach_brain*` | 4/4 null (`lib/brain.ts` abgeschafft) | entfernt |
+| `planned_workouts.status` | 89/89 `"geplant"`, nie gelesen | entfernt |
+| `meals.verdict/tip` | **10/10 gefüllt** | **bleibt** |
+
+`meals.verdict/tip` stand als tot in der Liste und ist es nicht: `lib/meal.ts` verlangt beide im Antwortschema, `mealTool` schreibt sie, `NutritionPanel` zeigt `verdict` an.
+
+`status` war insofern besonders, als der **angezeigte** Wert quicklebendig ist — nur eben abgeleitet. Er kommt jetzt aus `planStatus(date)`, einer Funktion statt einer Spalte: eine gespeicherte Angabe „heute" ist am Tag darauf falsch, eine Spalte, die nur altern kann, ist keine Wahrheit.
+
+**Zwei Migrationen, und die Reihenfolge ist der Punkt.** `status` war NOT NULL ohne Default. Ein Code-Stand, der sie nicht mehr schreibt, lässt dann jeden INSERT scheitern, solange die Spalte da ist — und ein Stand, der sie noch schreibt, scheitert, sobald sie weg ist. Es gibt keinen Zeitpunkt, an dem sich Drop und Deploy gefahrlos treffen. Deshalb: **0072** (nullable) verträgt sich mit beiden Ständen und lief sofort lokal UND produktiv; **0073** (die Drops) erst nach dem Deploy. Das ist die Umkehrung der bekannten Migrations-Lektion — beim Hinzufügen muss die Migration vor dem Code kommen, beim Entfernen danach. Steht jetzt so in CLAUDE.md.
+
+Belegt, dass der neue Code mit der **alten** Datenbankform läuft: das Messskript gegen Produktion (Spalten noch vorhanden, Code kennt sie nicht mehr) meldete unverändert 0 von 16 Abweichungen — genau die Lage im Deploy-Fenster.
+
+**CLAUDE.md** hat einen eigenen Abschnitt ganz oben bekommen („Die Datenbank ist das Zentrum — bitte zuerst lesen") mit den sieben Regeln, den vier Guard-Tests und dem Messbefehl.
+
+1601 Prüfungen grün, Typecheck sauber, Lint bei den 17 vorbestehenden Warnungen (eine neue durch ein ungenutztes `today` gefunden und beseitigt).
+
+
 ---
 
 ### Phase 9 — Der Coach kann alles ändern, was dem Athleten gehört
