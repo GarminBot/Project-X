@@ -1,0 +1,441 @@
+# Auftrag: Die Datenbank ist das Zentrum
+
+Stand: 2026-08-25 · Entscheidung Wettkämpfe: **Weg A** (eine Auflösung, keine Duplikat-Zeilen)
+
+---
+
+## Warum
+
+Der Coach sagt Dinge, die nicht zu dem passen, was in der App steht. Die Vermutung war, dass Daten an mehreren Orten liegen. Das stimmt nicht — es gibt genau eine Datenbank und keinen zweiten Speicher.
+
+Das Problem sitzt eine Ebene höher: **was der Athlet sieht, wird nirgends gespeichert, sondern bei jedem Aufruf neu zusammengesetzt — an über einem Dutzend Stellen, die es unterschiedlich tun.** Sobald zwei dieser Stellen anders rechnen, widersprechen sich App und Coach, ohne dass irgendwo ein Fehler auftritt.
+
+Ziel ist deshalb nicht "eine Tabelle", sondern **eine Auflösung**: genau ein Ort, an dem aus Datenbankzeilen ein Plan, eine Zahl, ein Satz wird. Jede Seite, jeder Kanal und der Coach lesen dieselbe Funktion.
+
+---
+
+## Arbeitsregeln (gelten für dieses Dokument)
+
+1. **Stopp nach jeder Phase.** Zusammenfassung, was gemacht wurde und was geprüft ist — dann warten. Nicht durchlaufen.
+2. **Jede Phase ist einzeln deploybar und einzeln revertierbar.** Kleine Commits.
+3. **Keine Streifzüge.** Was nicht in der Phase steht, wird notiert, nicht gebaut.
+4. **Bei Designfragen nachfragen statt wählen.**
+5. **Migrationen im selben Schritt gegen Produktion fahren**, nicht als offenen Punkt stehen lassen (`npm run db:migrate -- .env.production.local`).
+6. **Verhalten, das sich nicht ändern soll, wird durch einen Test festgehalten, bevor es angefasst wird.** Ein Typecheck bemerkt eine stille Verhaltensänderung nicht.
+
+---
+
+## Befundlage
+
+Alles am Code belegt, nicht aus dem Gedächtnis.
+
+### A — Der Plan
+
+| # | Befund | Beleg |
+|---|---|---|
+| A1 | Der Standardplan existiert **nur im Arbeitsspeicher**. `generateWeekPlan(...)` läuft bei jedem Seitenaufruf und jedem Kontextaufbau neu und wird nie gespeichert. Solange kein individueller Plan existiert, sieht der Coach Einheiten, zu denen es keine Zeile gibt — `edit_planned_workouts` kann sie deshalb nicht ändern. | `lib/plan.ts:322`, `lib/plan.ts:875` |
+| A2 | Wettkämpfe sind ein Anzeige-Overlay. Zwei Tabellen werden beim Rendern übereinandergelegt, an zwei Stellen unabhängig voneinander. Der Code sagt es selbst. | `lib/coach.ts:1531`, `app/plan/page.tsx:414` |
+| A3 | Die Essensanalyse sieht einen **7-Tage-Plan**, alle anderen Kanäle 14 Tage. | `lib/meal.ts:100` (`getActivePlan`) gegen `getExtendedPlan` überall sonst |
+| A4 | Der Kontext wird **vor** dem Werkzeug-Aufruf gebaut und veraltet im selben Zug. Behelf ist ein Textbaustein, der das Modell bittet, dem einen von zwei widersprüchlichen Plänen zu glauben. | `lib/planEditTool.ts:482`, `lib/coach.ts:455` |
+| A5 | Kalendertermine, Wochenskelett und Soll-Ist sind drei weitere Ebenen, die je Aufrufer unterschiedlich dazukommen. | `app/plan/page.tsx:120,162`, `lib/plan.ts` |
+
+### B — Die Zahlen
+
+| # | Befund | Beleg |
+|---|---|---|
+| B1 | Das **Dashboard filtert auf eine Quelle**, der Coach-Kontext gruppiert Duplikate über alle Quellen. Zwei verschiedene Verfahren für dasselbe Problem — die Wochenkilometer können deshalb auseinanderlaufen. | `app/page.tsx:90` gegen `groupLikelyDuplicateActivities` in `lib/coach.ts` |
+| B2 | Die Aktivitätstiefe schwankt je Aufrufer: 30 / 40 / 60 / 100 / 500 Zeilen. Bei CTL/ATL (42-Tage-Fenster) ergibt das unterschiedliche Werte für dieselbe Frage. | `nutritionStore.ts:84,236`, `plan-review:174`, `plan/page.tsx:119`, `LAST_ZEILEN=500` in `trainingLoad.ts:282` |
+| B3 | `/analytics` gruppiert Duplikate nur über die **jüngsten 60** Aktivitäten, der Rest der Seite rechnet über 500. | `app/analytics/page.tsx:192` |
+| B4 | Zwei Formeln heissen beide "Readiness": Dashboard und Coach nutzen `computeReadiness` (7 Tage), `/analytics` nutzt `computeTrainingReadiness` (60-Tage-Z-Wert). Die Trennung ist gewollt, die **Benennung** führt in die Irre — genau das wurde schon einmal gemeldet. | `lib/coach.ts:1652`, `app/page.tsx:10` gegen `app/analytics/page.tsx:19` |
+
+### C — Zustand ausserhalb der Datenbank
+
+Auf Vercel hat jede Invocation ihren eigenen Arbeitsspeicher. Alles hier ist deshalb entweder wirkungslos oder für die Anzeige unsichtbar.
+
+| # | Befund | Beleg |
+|---|---|---|
+| C1 | Die Token-Spur der ungefragten Nachrichten liegt in einer Map im Modul. `/admin` rendert in einer anderen Invocation und zeigt deshalb meist nichts. | `lib/coach.ts:201` |
+| C2 | Die Neuplanungs-Sperre existiert **doppelt**: als Set im Prozess und als Reservierung in der Datenbank. Das Set ist wirkungslos und irreführend. | `lib/plan.ts:985,1002` gegen `athlete_profiles.plan_regen_claimed_at` (`db/schema.ts:186`) |
+| C3 | Anstoss-Sperren (90 s für Neuplanung, 20 s für Uhr-Abgleich) liegen im Prozess und greifen zwischen Invocations nicht. | `lib/plan.ts:1247,1370` |
+| C4 | Einstellungen und Modellwahl werden 60 s im Prozess zwischengespeichert. Eine Änderung auf `/admin` wirkt verzögert, und zwei gleichzeitige Invocations können unterschiedliche Einstellungen benutzen. | `lib/engines/settings.ts:249`, `lib/llm/modellWahl.ts:116,117` |
+| C5 | Budget-Stand und Rückfall-Zustand liegen ebenfalls im Prozess. | `lib/budget.ts:70`, `lib/llm/rueckfall.ts:105` |
+
+### D — Der Kontext des Coachs
+
+| # | Befund | Beleg |
+|---|---|---|
+| D1 | Der gerenderte Kontext wird **nirgends festgehalten**. `coach_last_turn` protokolliert Runden, Werkzeuge, Tokens und Fehler — aber nicht, was der Coach gesehen hat. Bei "der Bot hat X behauptet" ist nicht rekonstruierbar, ob X im Kontext stand oder erfunden war. | `db/schema.ts:424ff` |
+| D2 | Jeder Aufrufer sammelt die rund zwanzig Kontext-Bausteine selbst zusammen. Ein vergessener Baustein fällt lautlos weg (so fehlten dem Planer schon einmal die Kalendertermine). | `buildAthleteContext` — 8 Aufrufstellen |
+
+**Nicht als Befund gewertet** (geprüft, in Ordnung): die Chat-Verdichtung ist abgeschafft, der Verlauf wird nur noch begrenzt (`lib/conversation.ts`). Das Referenzdokument und der System-Prompt liegen bewusst im Code, nicht in der Datenbank — das ist die ursprüngliche Design-Entscheidung (Trainingslogik ist nicht Modellwissen) und bleibt.
+
+---
+
+## Zielbild
+
+Wenn das Dokument abgearbeitet ist, gilt:
+
+1. **Jede Einheit, die irgendwo angezeigt oder genannt wird, hat eine Zeile in `planned_workouts`** und damit eine `id`, die der Coach anfassen kann.
+2. **Es gibt genau eine Funktion, die aus Datenbankzeilen eine Plansicht macht.** Seiten, Kanäle und Coach rufen nur diese.
+3. **Der Text für den Coach und der Text für die Seite entstehen aus derselben Sicht** — festgehalten durch einen Test, der bei Abweichung scheitert.
+4. **Nach jeder Änderung sieht der Coach den neuen Stand im selben Zug.** Der "STAND JETZT"-Behelf entfällt.
+5. **Zahlen sind eindeutig**: eine Aktivitätstiefe, ein Duplikat-Verfahren, zwei Readiness-Werte mit zwei unterscheidbaren Namen.
+6. **Kein Zustand mehr im Arbeitsspeicher**, der über eine Anfrage hinaus gelten soll.
+7. **Der Kontext jedes Zuges ist nachträglich belegbar.**
+8. **Der Coach kann alles ändern, was dem Athleten gehört.** Für jede Grenze, die bleibt, steht der Grund in diesem Dokument — nicht nur im Kopf dessen, der sie gezogen hat.
+
+### Die Regel dahinter
+
+> **Was der Coach ändern können muss, wird gespeichert. Was daraus folgt, wird gerechnet — aber nur an einer einzigen Stelle.**
+
+Nicht jede Zahl wird vorberechnet abgelegt, und das ist Absicht: eine gespeicherte CTL ist in dem Moment falsch, in dem ein Training nachsynchronisiert wird. Dann bräuchte es eine Invalidierung, und eine vergessene Invalidierung ist genau die zweite Wahrheit, die dieses Dokument beseitigen soll.
+
+- **Gespeichert:** Plan-Einheiten, Aktivitäten, Gesundheitswerte, Mahlzeiten, Wettkämpfe, Gedächtnis, Profil — alles, was eine `id` hat und angefasst werden kann.
+- **Gerechnet, zur Lesezeit, an genau einer Stelle:** Wochensummen, CTL/ATL/TSB, Readiness, Soll-Ist, Überlastung, Phase. Das Dashboard rechnet sie nicht mehr selbst, es ruft dieselbe Auflösung wie der Coach.
+
+**Was auch danach nicht in der Datenbank liegt** (vollständig): Session-Cookie und OAuth-Zwischenzustände (Zugangsmittel, keine Daten); Trainingswissenschaft und System-Prompt (bewusst im Code, Leitplanke gegen Modell-Halluzination); Wetter und Live-Garmin-Abrufe (der Moment, kein Speicherstand); Fotos aus dem Chat (bewusst nicht gespeichert).
+
+---
+
+## Phasen
+
+### Phase 0 — Divergenz-Register
+
+**Ziel:** messen statt behaupten. Am Ende soll belegbar sein, dass die Divergenzen weg sind — dafür braucht es den Ist-Stand.
+
+**Aufgaben**
+- Ein Prüfskript, das für ein Konto beide Seiten derselben Frage rechnet und vergleicht: Wochenkilometer (Dashboard gegen Kontext), Aktivitätsanzahl je Aufrufer-Tiefe, Plan-Horizont je Kanal, Readiness beider Formeln.
+- Ergebnis als Tabelle in dieses Dokument, mit echten Zahlen.
+
+**Abnahme:** die Tabelle steht, jede Zahl stammt aus einem Lauf gegen echte Daten.
+**Risiko:** keins (kein Produktionscode).
+
+#### Ergebnis — gemessen am 25.08.2026 gegen Produktion, 4 Konten
+
+`npm run divergenz -- .env.production.local` (`web/scripts/divergenz.mjs`, liest nur). Gerechnet wird mit den **echten** Funktionen, die auch Seite und Kontext benutzen — eine Nachbildung würde genau die Abweichung verstecken, die gesucht wird.
+
+**11 von 20 Prüfungen weichen ab.**
+
+**1. Wochenkilometer — bei einem von vier Konten um 50 % auseinander**
+
+| Konto | Dashboard | Coach | Abweichung |
+|---|---|---|---|
+| erich | 91.3 km | 91.3 km | identisch |
+| noe | 108.3 km | 108.3 km | identisch |
+| fynn | 88.4 km | 88.4 km | identisch |
+| **auktion.mail** | **176.1 km** | **264.1 km** | **88.0 km** |
+
+Ursache direkt in der Datenbank belegt: dieses Konto hat in der laufenden Woche **6 Garmin-Einheiten (176.1 km) und 7 Strava-Einheiten (264.1 km)** — eine Fahrt existiert nur bei Strava. Das Dashboard filtert auf die Primärquelle Garmin und sieht sie nie; der Coach merged über alle Quellen und zählt sie mit. Bei den anderen drei Konten sind Garmin und Strava deckungsgleich, deshalb fällt es dort nicht auf. **Das ist B1, an echten Daten, und es ist kein Randfall — es trifft jeden, der eine Einheit nur in einer Quelle hat.**
+
+**2. Plan-Horizont — bei allen vier Konten**
+
+Die Essensanalyse sieht **7 Tage**, Chat und Telegram **14 bis 16**. Durchgehend, jedes Konto. (B: A3)
+
+**3. Duplikate — rund die Hälfte aller Zeilen**
+
+| Konto | Zeilen roh | nach Merge | Duplikat-Anteil |
+|---|---|---|---|
+| erich | 183 | 116 | 37 % |
+| noe | 181 | 121 | 33 % |
+| fynn | 108 | 56 | 48 % |
+| auktion.mail | 321 | 167 | 48 % |
+
+Solange zwei Stellen unterschiedlich damit umgehen, ist jede Summe Glückssache.
+
+**4. Datentiefe beisst wirklich**
+
+Bei allen vier Konten liefern die Aufrufe mit Limit 30, 40, 60 und 100 exakt diese Anzahl — es sind also überall mehr Aktivitäten vorhanden als das jeweilige Limit. Der Ernährungsspeicher (30 Zeilen) sieht bei `auktion.mail` mit 321 Aktivitäten weniger als zwei Wochen. (B2)
+
+**5. Readiness — zwei Formeln, ein Name**
+
+| Konto | Dashboard + Coach | /analytics | Abweichung |
+|---|---|---|---|
+| erich | 81 | 47 (MODERATE) | 34 |
+| noe | 83 | 73 (READY) | 10 |
+| fynn | 67 | 78 (READY) | 11 |
+| auktion.mail | 46 | 22 (LOW) | 24 |
+
+**Wichtige Präzisierung gegenüber der ursprünglichen Befundlage:** der Coach benutzt dieselbe Formel wie das Dashboard. Die Divergenz liegt also zwischen zwei **Seiten**, nicht zwischen App und Bot. Die Trennung der Formeln ist gewollt und bleibt — was in Phase 5 geändert wird, sind die Namen: bei erich stehen 81 ("gut") und 47 ("mässig") für denselben Tag unter derselben Bezeichnung.
+
+---
+
+### Phase 1 — Der Standardplan wird echt
+
+**Ziel:** A1 schliessen. Kein Plan mehr, der nur im Arbeitsspeicher existiert.
+
+**Aufgaben**
+- `generateWeekPlan` wird vom Anzeige- zum **Saat-Pfad**: braucht ein Athlet einen Plan und hat keinen, wird er einmal erzeugt und in `planned_workouts` geschrieben, danach nur noch gelesen.
+- Das Säen läuft über eine Reservierung in der Datenbank, damit zwei gleichzeitige Seitenaufrufe nicht zwei Pläne anlegen (Muster: `plan_regen_claimed_at`).
+- Kennzeichnung an der Zeile, dass sie aus dem Standardplan stammt und nicht vom Coach — die Unterscheidung "generiert / individuell" muss erhalten bleiben.
+- `getActivePlan` und `getExtendedPlan` greifen nicht mehr auf `generateWeekPlan` zurück.
+
+**Abnahme**
+- Neues Konto anlegen, `/plan` öffnen: jede angezeigte Einheit hat eine Zeile.
+- Der Coach kann eine dieser Einheiten im Chat verschieben, ohne dass vorher eine Neuplanung nötig war.
+- Fünf gleichzeitige Aufrufe erzeugen genau einen Plan.
+- Ein Konto **mit** individuellem Plan verhält sich unverändert (Regressionstest).
+
+**Risiko:** mittel. Betrifft jedes neue Konto. Migration wahrscheinlich nötig (Herkunfts-Kennzeichen).
+
+---
+
+### Phase 2 — Eine Auflösung
+
+**Ziel:** A2, A3, A5 schliessen. Der Kern des Umbaus.
+
+**Aufgaben**
+- Neue Funktion `ladePlanSicht(userId, von, bis)` liefert ein fertiges Objekt: Einheiten (mit `id`, Slot, Dauer, Session-Typ, Uhr-Status), Wettkämpfe und Trainingslager (mit `raceId`, **Weg A: aufgelöst, nicht dupliziert**), Kalender-Fixtermine (mit Quelle), Soll-Ist, Wochensummen, Phase.
+- Jede Zeile trägt ihre **Herkunft** und damit die Information, welches Werkzeug sie ändern kann.
+- `getActivePlan`, `getExtendedPlan` und die Eigenrechnungen in `app/plan/page.tsx` und `app/page.tsx` verschwinden dahinter.
+- Alle Aufrufer umstellen — auch `lib/meal.ts`, das damit dieselben 14 Tage sieht wie alle anderen.
+
+**Abnahme**
+- Kein Aufrufer ausser der neuen Funktion baut noch selbst eine Plansicht aus `getPlannedWorkouts` / `getRaces`.
+- Dashboard, `/plan`, Chat, Telegram, Morgengruss, Ernährung zeigen für dasselbe Konto denselben Zeitraum und dieselben Einheiten.
+- Alle bestehenden Tests grün.
+
+**Risiko:** hoch. Grösste Phase, rein mechanisch, aber ein Verhalten kann sich still ändern. Deshalb folgt Phase 3 unmittelbar.
+
+---
+
+### Phase 3 — Ein Renderer, ein Nachweis
+
+**Ziel:** festhalten, dass Seite und Coach dasselbe sagen — dauerhaft.
+
+**Aufgaben**
+- Der Plan-Block für das Modell und die Plan-Anzeige der Seite entstehen aus derselben Sicht, über denselben Renderer mit zwei Ausgabeformen.
+- **Gleichheits-Test**: für einen festen Datensatz werden Seitentext und Kontexttext erzeugt und auf dieselben Fakten geprüft (Daten, Titel, Dauern, Wettkämpfe, Uhr-Status). Weicht einer ab, scheitert der Test.
+
+**Abnahme:** der Test läuft im normalen Testlauf mit und ist nachweislich in der Lage zu scheitern (einmal absichtlich brechen, dann zurücknehmen).
+**Risiko:** niedrig.
+
+---
+
+### Phase 4 — Frische im selben Zug
+
+**Ziel:** A4 schliessen. Der "STAND JETZT"-Behelf verschwindet.
+
+**Aufgaben**
+- Alle Schreibpfade auf den Plan gehen durch eine Schicht, die danach die Sicht neu lädt.
+- Der Plan-Block im laufenden Zug wird durch den neuen Stand **ersetzt**, statt einen zweiten, widersprechenden Block anzuhängen.
+- Die Prompt-Regel, die das Modell um Vertrauen bittet, entfällt.
+
+**Abnahme**
+- Ein Zug, der eine Einheit verschiebt, enthält danach nur noch **einen** Plan-Stand, und zwar den neuen.
+- Test über den echten Werkzeug-Pfad gegen die Datenbank.
+
+**Risiko:** mittel. Kosten messen: der Plan-Block wird pro Zug einmal zusätzlich gerendert — Zahl im Commit festhalten.
+
+---
+
+### Phase 5 — Zahlen vereinheitlichen
+
+**Ziel:** B1 bis B4 schliessen.
+
+**Aufgaben**
+- **Eine** Aktivitätstiefe und **ein** Duplikat-Verfahren für alle Aufrufer. Wo eine geringere Tiefe absichtlich ist, steht der Grund als Kommentar an der Stelle.
+- Das Dashboard hört auf, quellengefiltert zu laden, und benutzt dieselbe Duplikat-Gruppierung wie der Kontext (die Quellenauswahl bleibt als Anzeige-Umschalter erhalten).
+- `/analytics` gruppiert über denselben Datensatz wie der Rest der Seite.
+- Die beiden Readiness-Werte bekommen unterscheidbare Namen in **allen** Ausgaben, auch im Coach-Kontext, samt einem Satz, worin sie sich unterscheiden.
+
+**Abnahme:** das Prüfskript aus Phase 0 zeigt für jede Zeile "identisch".
+**Risiko:** mittel. Die Tiefe wirkt auf CTL/ATL — Vorher/Nachher-Werte vergleichen und im Commit dokumentieren.
+
+---
+
+### Phase 6 — Zustand aus dem Arbeitsspeicher in die Datenbank
+
+**Ziel:** C1 bis C5 schliessen.
+
+**Aufgaben**
+- Token-Spur der ungefragten Nachrichten in die Datenbank (sie ist heute für `/admin` praktisch unsichtbar).
+- Das doppelte Neuplanungs-Set entfernen; es gilt allein die Reservierung in der Datenbank.
+- Anstoss-Sperren (Neuplanung, Uhr-Abgleich) in die Datenbank.
+- Einstellungs- und Modellwahl-Cache: entweder ganz weg (eine Abfrage ist billig) oder mit ehrlichem Hinweis auf `/admin`, dass eine Änderung bis zu 60 Sekunden braucht. **Entscheidung in der Phase, mit gemessener Abfragedauer.**
+- Budget- und Rückfall-Zustand prüfen: wo Prozess-lokal vertretbar ist, steht der Grund als Kommentar; sonst in die Datenbank.
+
+**Abnahme:** kein `let`/`Map`/`Set` im Modulscope mehr, der über eine Anfrage hinaus gelten soll, ohne begründenden Kommentar. Test, der das prüft.
+**Risiko:** niedrig bis mittel. Migration nötig.
+
+---
+
+### Phase 7 — Kontext-Herkunft und Zug-Protokoll
+
+**Ziel:** D1 und D2 schliessen. Der Wunsch "der Kontext soll in der Datenbank liegen" — in der Form, die ihn löst, ohne eine neue zweite Wahrheit zu erzeugen.
+
+**Wichtige Abgrenzung vorweg**
+
+Der Kontext wird **nicht** als Kopie in der Datenbank abgelegt, aus der dann gelesen wird. Das wäre ein Cache mit Invalidierungsproblem — also genau eine zweite Wahrheit. Es gab das schon einmal (`coach_brain`), es lief veraltet und wurde deshalb abgeschafft. Stattdessen zwei Dinge:
+
+**Aufgaben**
+- **Herkunft:** jeder Baustein des Kontexts wird nachweislich aus der Datenbank geladen — über eine Sammelfunktion, die alle Bausteine holt, statt dass jeder der acht Aufrufer sie einzeln zusammensucht. Ein vergessener Baustein wird damit unmöglich. Ausnahmen bleiben ausdrücklich benannt und begründet: Referenzdokument und System-Prompt (Code, bewusst), Wetter und Live-Garmin-Daten (live abgerufen, per Definition nicht speicherbar).
+- **Protokoll:** der tatsächlich abgeschickte Kontext wird pro Zug in der Datenbank festgehalten (gekürzt oder als Hash plus Kennzahlen — Entscheidung in der Phase, Speicherbedarf vorher messen). Damit ist bei jeder künftigen Beschwerde belegbar, ob der Coach etwas übersehen oder erfunden hat.
+- Anzeige auf `/admin` beim letzten Wortwechsel.
+
+**Abnahme**
+- Ein Zug erzeugt einen Protokolleintrag, aus dem hervorgeht, was der Coach gesehen hat.
+- Ein absichtlich weggelassener Baustein fällt im Test auf.
+
+**Risiko:** niedrig. Migration nötig. **Datenschutz beachten** — der Kontext enthält Gesundheitsdaten; Aufbewahrungsdauer begrenzen.
+
+---
+
+### Phase 8 — Aufräumen und absichern
+
+**Ziel:** verhindern, dass die Unordnung zurückkommt.
+
+**Aufgaben**
+- **Guard-Test** nach dem Vorbild aus der Prompt-Routing-Runde: er scheitert, sobald jemand ausserhalb der Auflösung eine eigene Plansicht baut oder direkt auf die Plan-Tabellen zugreift, um daraus etwas anzuzeigen.
+- Tote Spalten entfernen: `mesocycle_week`, `weekly_goal_km`, `training_history_notes`, `coach_brain*`, `meals.verdict/tip`, `status`.
+- CLAUDE.md fortschreiben: was jetzt gilt, damit die nächste Session nicht wieder eine zweite Auflösung baut.
+
+**Abnahme:** Guard-Test greift nachweislich (einmal absichtlich verletzen).
+**Risiko:** niedrig. Migration nötig — vorher gegen Produktion prüfen, dass die Spalten wirklich ungenutzt sind.
+
+---
+
+### Phase 9 — Der Coach kann alles ändern, was dem Athleten gehört
+
+**Ziel:** Punkt 8 des Zielbilds. Heute schreibt der Coach über 14 Werkzeuge in **10 von 24 Tabellen**. Die Lücken, die kein Sicherheitsgrund rechtfertigt, werden geschlossen; die übrigen Grenzen bekommen eine Begründung, die man nachlesen kann.
+
+#### 9.1 — Chatverlauf gezielt löschen
+
+Heute gibt es nur "Coach-Wissen löschen & neu starten" auf `/profil`: alles oder nichts. Der Coach bekommt eine Lösch-Operation für eine einzelne Nachricht oder einen Zeitraum, auf ausdrückliche Bitte des Athleten.
+
+**Ändern ausdrücklich nicht.** Eine bereits gefallene Aussage umzuschreiben wäre Geschichtsfälschung — der Coach könnte eine falsche Auskunft nachträglich verschwinden lassen, und niemand würde es merken. Ein Löschen ist sichtbar, ein Umschreiben nicht.
+
+Beim Bauen beachten: nach dem Löschen darf kein Verlauf entstehen, in dem zwei gleiche Rollen aufeinanderfolgen. `toAlternatingMessages` fängt das ab, aber sauberer ist, paarweise zu löschen (Frage samt zugehöriger Antwort).
+
+#### 9.2 — Kalendertermine schreiben
+
+Der Schreibweg existiert (`lib/calendar/write.ts`), wird aber nur automatisch als Plan-Spiegel benutzt. Der Coach bekommt Anlegen, Ändern und Löschen von Terminen.
+
+Drei Grenzen, die nicht verhandelbar sind:
+- **Nur im ausdrücklich gesetzten Schreibziel.** Es gibt höchstens eines, und der Athlet setzt es selbst.
+- **Nur Termine, die von uns stammen** (an unserer Kennung erkennbar). Ein fremder Termin wird nie geändert und nie gelöscht.
+- **Nur CalDAV.** Google und Microsoft sind mit reinem Lese-Scope angebunden; ein Schreibrecht dort würde den Zustimmungsbildschirm für alle Athleten aufblähen, auch für die, die gar nicht schreiben lassen wollen.
+
+Der Grund für die Strenge: ein Kalender ist oft geteilt. Ein Bot, der in einen Firmenkalender schreibt, ist ein Risiko, das der Athlet bewusst freischalten muss.
+
+#### 9.3 — Streckenprofil hochladen
+
+Löschen kann er bereits. Hochladen läuft heute über den Browser, weil eine Marathon-GPX (rund 3.5 MB) an Vercels nicht konfigurierbarer Grenze für Anfragekörper liegt.
+
+**Vorschlag:** GPX als Telegram-Anhang. Der Download läuft dort serverseitig — dieselbe Kette wie bei Fotos, die Vercel-Grenze greift gar nicht. Damit ist die Lücke geschlossen, ohne die Grössenbeschränkung zu umgehen. Im Web-Chat bleibt der Upload-Verweis.
+
+#### 9.4 — Vollständigkeits-Prüfung
+
+Für **jede** der 24 Tabellen wird festgehalten: darf der Coach lesen, darf er schreiben, und wenn nein — warum. Die Tabelle kommt in dieses Dokument. Was dabei als unbegründete Lücke auffällt, wird in dieser Phase mitgeschlossen.
+
+Bereits geprüft und vorhanden: Quellen-Priorität, Wettkampfkalender-Einstufung, Kalender-Freigaben, Uhr-Auto-Push, Verbindung trennen.
+
+#### Grenzen, die bleiben
+
+| Bereich | Warum |
+|---|---|
+| Passwörter, Session- und OAuth-Tokens | Zugangsmittel, kein Athletendatum. Ein Werkzeug, das sie liest, macht jede eingeschleuste Anweisung zum Kontoverlust. |
+| Andere Athleten | Die Trennung nach `userId` ist die Grundlage des Mehrbenutzer-Systems. |
+| Modellwahl, Kostenbudget, Engine-Schwellen | Betreiber-Einstellungen. Ein Coach, der sein eigenes Budget hochsetzt oder seine Überlastungs-Schwellen lockert, ist kein Schutz mehr. |
+| Kostenabrechnung (`api_usage`) | Buchhaltung. Schreibrecht hiesse, er könnte seine eigenen Kosten verändern. |
+| Betriebsprotokolle (`sent_notifications`, `rate_limits`, `deleted_activities`) | Sie existieren, um Doppelversand, Missbrauch und die Wiederauferstehung gelöschter Aktivitäten zu verhindern. Schreibrecht hebelt genau das aus. |
+| Konto anlegen oder löschen, E-Mail ändern | Irreversibel bzw. zugangsrelevant. Gehört hinter eine bewusste Bestätigung im Browser. |
+| Geräte **verbinden** | Braucht einen OAuth-Redirect im Browser oder ein Passwort. Passwörter gehören nie in einen Chat. **Trennen** kann er. |
+| Sync auslösen | Webhook und 10-Minuten-Cron decken es ab; häufigere Zugriffe auf Garmins inoffizielle Schnittstelle riskieren eine Kontosperre. `get_live_garmin_data` deckt "sieh jetzt nach" bereits ab. |
+| Garmin-Kennzahlen überschreiben | Das sind Messwerte des Geräts. Sie zu ändern hiesse, eine Messung zu fälschen. |
+
+**Abnahme**
+- Die Vollständigkeits-Tabelle steht im Dokument, alle 24 Zeilen ausgefüllt.
+- Jede neue Operation ist über den echten Werkzeug-Pfad gegen die Datenbank geprüft — **einschliesslich des Verweigerungsfalls** (fremder Kalendertermin, Verlauf eines anderen Athleten).
+
+**Risiko:** mittel bei 9.2 (fremder Kalender), niedrig sonst.
+
+---
+
+### Phase 10 — Live-Zugriff auf jede verbundene App
+
+**Ziel:** was noch nicht in der Datenbank steht, soll der Coach sich holen können — bei **jedem** verbundenen Anbieter, nicht nur bei Garmin.
+
+#### Ausgangslage
+
+| Anbieter | Live-Werkzeug heute |
+|---|---|
+| Garmin | `get_live_garmin_data`, rund 30 Kategorien |
+| Strava | **keines** |
+| Whoop | **keines** |
+| Oura | **keines** |
+| Polar | **keines** |
+| Suunto | **keines** |
+| Kalender | **keines** (nur das gespeicherte 21-Tage-Fenster) |
+| Apple Health | **nicht möglich** — HealthKit hat keine Lese-API, Daten kommen ausschliesslich per Push vom Gerät |
+
+Bei sechs von sieben abrufbaren Anbietern endet der Blick des Coachs also am letzten Sync.
+
+#### Die Kostenfrage — frühere Begründung überholt
+
+Bisher galt die Regel "wenige Werkzeuge, weil jede Definition bei jeder Nachricht mitgeht". Gemessen: rund 430 Tokens pro Werkzeug im Prompt-Prefix — 124 Werkzeuge wären rund 53'000 Tokens **pro Nachricht**, unbezahlbar.
+
+Mit `defer_loading` (Tool Search, seit Session 43 aktiv) gilt das nicht mehr: die API schliesst zurückgehaltene Werkzeuge **aus dem Prefix aus**. Gemessen wurde der Sprung von 5'586 auf 613 Tokens. Zurückgehaltene Werkzeuge kosten im Ruhezustand nichts; bezahlt wird erst, was die Suche tatsächlich expandiert.
+
+**Damit ist die alte Begründung gegen viele Werkzeuge weg.** Was bleibt, sind drei andere Grenzen:
+- Anthropic nennt als Faustregel, dass die Treffsicherheit ab 30-50 Werkzeugen leidet. Mit Suche ist das entschärft, aber nicht aufgehoben.
+- Jedes Schema muss gepflegt werden.
+- **Rate-Limits.** Garmin ist eine inoffizielle Schnittstelle; ihre Anti-Bot-Systeme haben in diesem Projekt schon nach zwei Versuchen zugeschlagen. Ein Werkzeug, das 30 Abrufe in einem Zug auslöst, ist ein Kontosperr-Risiko.
+
+#### Aufgaben
+
+- **Korridor: 15 bis 20 zusätzliche Live-Werkzeuge**, verteilt auf die abrufbaren Anbieter (Strava, Whoop, Oura, Polar, Suunto, Kalender) — also grob zwei bis drei je Anbieter, thematisch geschnitten statt einzeln je Endpunkt. Das ist eine bewusste Obergrenze für den Moment, keine technische Grenze; die Begründung und das Signal zum Erhöhen stehen als Notiz im Code (`lib/coachTools.ts`, oberhalb von `ALLE_WERKZEUGE`).
+- **Erst Datenbank, dann live.** Jedes Werkzeug sagt in seiner Beschreibung, welche Daten bereits im Kontext stehen und nicht abgerufen werden müssen. Ein Live-Abruf ist für "gerade eben" und für Felder, die der Sync nicht speichert — nicht für das, was ohnehin dasteht. Das ist die Regel dieses Dokuments, eine Ebene weiter gedacht.
+- **Suchbegriffe an jedes Werkzeug.** Zurückgehaltene Werkzeuge findet das Modell nur über Name und Beschreibung. In Session 43 waren 12 von 24 Kategorien nicht auffindbar, weil der Suchbegriff schlicht nicht im Text stand ("Wettkämpfe" fand nichts, weil dort nur der Singular stand). Das kostet nichts und ist der Unterschied zwischen "vorhanden" und "benutzbar".
+- **Garmin vervollständigen:** die 8 Einträge mit Status `teilweise` schliessen und die 37 mit `verzichtet` einmal daraufhin durchgehen, ob der Verzicht heute noch stimmt. Der Katalog auf `/admin` ist die Arbeitsliste.
+- **Mutierende Aufrufe bleiben gesperrt** (26 im Garmin-Katalog). Ein versehentliches Löschen gegen das echte Konto ist nicht rückgängig zu machen. Ausnahme sind die bereits gebauten, gezielten Schreibwege (Uhr-Push, Workout löschen mit genannter id).
+- **Abruf-Budget je Zug.** Kein Werkzeug darf beliebig viele Abrufe auslösen; bei Garmin gilt weiterhin sequenziell und mit Abbruch beim ersten Rate-Limit-Fehler.
+
+#### Was jeder Anbieter zusätzlich hergibt
+
+Grob, als Arbeitsgrundlage — die genaue Liste entsteht in der Phase am jeweiligen API-Dokument:
+
+- **Strava:** Segmente und Segment-Bestzeiten, Ausrüstung samt Kilometerstand (Schuhwechsel), Routen, Athleten-Zonen, Clubs.
+- **Whoop:** Zyklen, Recovery- und Schlaf-Details feiner als der Sync sie ablegt.
+- **Oura:** Tags, Sessions, Herzfrequenz-Zeitreihen, Activity-Details.
+- **Polar:** Übungs-Details, Nightly Recharge, Physical Info.
+- **Suunto:** Workouts und Schlaf. **Achtung:** hier fehlt weiterhin der Partner-Zugang — das Werkzeug wäre gebaut, aber bis zur Freigabe nicht nutzbar.
+- **Kalender:** Termine über das gespeicherte 21-Tage-Fenster hinaus (die Datensparsamkeits-Regel bleibt: geholt wird auf Nachfrage, gespeichert wird nur das Fenster).
+
+#### Abnahme
+
+- Für jeden verbundenen Anbieter kann der Coach einen Wert abrufen, der nicht im Kontext steht.
+- Jedes neue Werkzeug ist über die Suche auffindbar — geprüft mit den Begriffen, die ein Athlet benutzen würde, nicht mit den Feldnamen.
+- Der Prompt-Prefix wächst **nicht** (messen und im Commit festhalten).
+- Ein Rate-Limit-Fehler bricht sauber ab und erzeugt eine verständliche Meldung statt einer Kontosperre.
+
+**Risiko:** mittel. Der grösste Faktor ist nicht der Code, sondern die Zahl der Abrufe gegen fremde Schnittstellen.
+
+---
+
+## Was ausdrücklich nicht gemacht wird
+
+- **Keine Duplikat-Zeilen für Wettkämpfe.** Weg A: `races` bleibt die Quelle, die Auflösung legt sie an genau einer Stelle über den Plan. Zwei Zeilen für dieselbe Sache müssten synchron gehalten werden — daran sind schon einmal vierzehn doppelte Fussballmatches entstanden.
+- **Kein Kontext-Cache in der Datenbank** (siehe Phase 7).
+- **Keine Änderung an der Trainingswissenschaft**, an der Modellwahl, an den Kosten oder an den Geräte-Anbindungen. Das ist ein Umbau der Verkabelung, nicht der Fachlogik.
+- **Das Referenzdokument bleibt im Code.** Es ist die Leitplanke gegen Modell-Halluzination und keine Athletendaten.
+
+---
+
+## Offene Entscheidungen
+
+| Phase | Frage |
+|---|---|
+| 6 | Einstellungs-Cache ganz entfernen oder behalten und die Verzögerung ehrlich anzeigen? Entscheidung nach gemessener Abfragedauer. |
+| 7 | Kontext im Protokoll vollständig, gekürzt oder als Hash? Entscheidung nach gemessenem Speicherbedarf. Aufbewahrungsdauer festlegen. |
+| 9 | GPX über Telegram — bauen oder beim Browser-Upload bleiben? Entscheidung, sobald die anderen drei Lücken zu sind. |
+| 10 | ~~Viele einzelne Werkzeuge oder eines je Anbieter?~~ **Entschieden am 25.08.2026:** dazwischen, Korridor 15-20 zusätzliche Werkzeuge, thematisch geschnitten. Erhöhbar, sobald das Signal im Code dafür spricht. |
+
+---
+
+## Reihenfolge und Zwischenstopp
+
+Phasen 1 bis 4 lösen das gemeldete Problem. **Nach Phase 4 ist ein Zwischenstopp vorgesehen**: am echten Coach beurteilen, ob es reicht.
+
+Phasen 5 bis 8 sind Absicherung dagegen, dass es zurückkommt — sinnvoll, aber nicht dringend.
+
+Phasen 9 und 10 sind eigenständiger Ausbau und hängen an keiner der anderen. Sie lassen sich vorziehen, wenn eine Lücke im Alltag stört. **Phase 10 sollte allerdings nicht vor Phase 2 laufen:** solange es mehrere Auflösungen gibt, weiss ein neues Live-Werkzeug nicht verlässlich, was schon in der Datenbank steht — und holt dann Daten, die längst da sind.
