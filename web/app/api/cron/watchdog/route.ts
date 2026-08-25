@@ -60,23 +60,54 @@ export async function GET(req: Request) {
   const athletAlterMin = aeltester ? Math.round((Date.now() - aeltester.getTime()) / 60_000) : null;
   const zweiterBeleg = athletAlterMin === null || athletAlterMin > TAKT_GRENZE_MIN;
 
+  // ── DER TICK KOMMT AN, ABER NIEMAND WIRD BEARBEITET ──────────────────────
+  //
+  // Das UND oben ist heute sicher, weil "Tick kam an" praktisch "Athleten
+  // wurden bearbeitet" bedeutet: die Schleife laeuft im selben Prozess wie der
+  // Tick. Genau diese beiden Aussagen entkoppelt der Fan-out — der Verteiler
+  // schreibt seinen Puls (activity-check/route.ts, merkePuls "tick-extern")
+  // VOR aller Arbeit, mit der ausdruecklichen Begruendung, dass er den
+  // Eingang messen soll und nicht den Erfolg.
+  //
+  // Antworten die Arbeiter danach nicht mehr (falscher CRON_SECRET, Route
+  // nicht deployt, Verbindungspool erschoepft), ist taktTot=false und der
+  // Alarm bleibt stumm, waehrend seit Stunden kein Athlet mehr bearbeitet
+  // wird. Das ist der einzige Punkt, an dem der Umbau das System schlechter
+  // machen wuerde als heute — deshalb ein eigener Zweig.
+  //
+  // Die Fehlalarm-Bremse bleibt: athletAlterMin === null heisst "noch nie
+  // bearbeitet" (frische Tabelle, erster Deploy) und darf weiterhin NICHT
+  // allein alarmieren. Der neue Zweig verlangt deshalb einen echten Wert.
+  const athletenTot = !taktTot && athletAlterMin !== null && athletAlterMin > TAKT_GRENZE_MIN;
+
   let gemeldet = false;
   if (taktTot && zweiterBeleg) {
     gemeldet = await sendeOpsAlarm(
       "takt-tot",
       taktAlarmText(alterMin, extern?.at.toISOString() ?? null, `${publicAppUrl()}/api/cron/watchdog?secret=…`),
     );
+  } else if (athletenTot) {
+    gemeldet = await sendeOpsAlarm(
+      "athleten-nicht-bearbeitet",
+      `⚠️ Der Hintergrund-Takt kommt an, aber es wird kein Athlet mehr bearbeitet.\n\n` +
+        `Letzter Tick vor ${alterMin} Min — der externe Cron-Dienst arbeitet also.\n` +
+        `Zuletzt bearbeiteter Athlet aber vor ${athletAlterMin} Min (erwartet: höchstens ${TAKT_GRENZE_MIN}).\n\n` +
+        `Das trennt zwei Ursachen, die sonst gleich aussehen: der Takt ist NICHT das Problem. ` +
+        `Zu prüfen sind die Arbeiter — CRON_SECRET, ob /api/internal/athlete-tick deployt ist, ` +
+        `und die Datenbankverbindung.\n\n` +
+        `Nachsehen: ${publicAppUrl()}/admin → Hintergrund-Läufe.`,
+    );
   } else if (warAlarm) {
     gemeldet = await sendeOpsAlarm("takt-wieder-da", "✅ Der Hintergrund-Takt läuft wieder.");
   }
 
-  await merkePuls("watchdog", taktTot && zweiterBeleg ? "alarm" : "ok");
+  await merkePuls("watchdog", taktTot && zweiterBeleg ? "alarm" : athletenTot ? "alarm" : "ok");
 
   // Bewusst vollstaendig: so laesst sich der Waechter selbst von Hand pruefen,
   // indem man /api/cron/watchdog?secret=… im Browser oeffnet.
   return Response.json({
     ok: true,
-    verdikt: taktTot && zweiterBeleg ? "alarm" : "ok",
+    verdikt: taktTot && zweiterBeleg ? "alarm" : athletenTot ? "athleten-nicht-bearbeitet" : "ok",
     externLetzterTick: extern?.at.toISOString() ?? null,
     externAlterMin: alterMin,
     aeltesterAthletCheck: aeltester?.toISOString() ?? null,

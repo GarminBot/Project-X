@@ -103,17 +103,41 @@ export function taktAlarmText(alterMin: number | null, letzterIso: string | null
  */
 const MIN_FUER_TOTALAUSFALL = 2;
 
+/**
+ * Schlaegt an, wenn ein Lauf fuer KEINEN Athleten nachweislich funktioniert hat.
+ *
+ * ── WARUM "erfolgreich" UND NICHT "gescheitert" ────────────────────────────
+ *
+ * Frueher lautete die Bedingung `gescheitert < checked` — also "alle sind
+ * gescheitert". Das setzt eine Welt mit GENAU ZWEI Ausgaengen voraus: jeder
+ * Athlet traegt entweder einen Fehler bei oder nicht. Solange die Schleife im
+ * selben Prozess laeuft, stimmt das.
+ *
+ * Sobald die Arbeit an eigene Invocations geht, gibt es einen dritten Ausgang:
+ * der Arbeiter wurde angestossen und hat nie geantwortet. Er ist WEDER
+ * gescheitert (wir wissen es nicht) NOCH erfolgreich. Mit der alten Bedingung
+ * haette ein einziger solcher Athlet `gescheitert < checked` wahr gemacht und
+ * den Alarm fuer den gesamten Lauf abgeschaltet — ausgerechnet in dem Fall, in
+ * dem gar nichts mehr arbeitet.
+ *
+ * Die neue Frage ist unabhaengig von der Anzahl der Ausgaenge: "hat ueberhaupt
+ * ein Athlet nachweislich funktioniert?" Damit sind fertig-mit-Fehler,
+ * abgelehnt und unbeantwortet in einer Regel abgedeckt, und ein vierter
+ * Ausgang koennte sie nicht wieder aushebeln.
+ *
+ * @param erfolgreich Athleten, die durchgelaufen sind UND keinen Fehler hatten.
+ */
 export async function meldeLaufLage(
   route: string,
   checked: number,
-  gescheitert: number,
+  erfolgreich: number,
   errors: string[],
 ): Promise<void> {
-  if (checked < MIN_FUER_TOTALAUSFALL || gescheitert < checked) return;
+  if (checked < MIN_FUER_TOTALAUSFALL || erfolgreich > 0) return;
   try {
     await sendeOpsAlarm(
       `lauf-tot-${route}`,
-      `⚠️ Der Hintergrund-Lauf "${route}" ist für ALLE ${checked} Athleten gescheitert.\n\n` +
+      `⚠️ Der Hintergrund-Lauf "${route}" hat für KEINEN der ${checked} Athleten funktioniert.\n\n` +
         `Bei einem einzelnen Konto wäre das ein abgelaufenes Token — bei allen ist etwas Gemeinsames kaputt ` +
         `(Datenbank, Modell-Anbieter, letzter Deploy).\n\n` +
         `Erste Meldung:\n${errors[0] ?? "(keine)"}` +

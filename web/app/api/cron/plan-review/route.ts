@@ -287,7 +287,9 @@ async function lauf() {
     );
   }
 
-  await meldeLaufLage("plan-review", checked, gescheitert, errors);
+  // erfolgreich = durchgelaufen ohne Fehler. Sequenziell ist jeder Athlet
+  // genau eines von beiden; die Fan-out-Welt kennt zusaetzlich "unbeantwortet".
+  await meldeLaufLage("plan-review", checked, checked - gescheitert, errors);
 
   // Die Zahlen persistieren, BEVOR sie zurueckgegeben werden: der externe
   // Cron-Dienst wirft den Antwortkoerper weg. Ohne das bleibt "werden

@@ -194,7 +194,7 @@ async function lauf(anfrageUrl: string) {
     }
   }
 
-  await meldeLaufLage("activity-check", checked, gescheitert, errors);
+  await meldeLaufLage("activity-check", checked, checked - gescheitert, errors);
 
   // Die Zahlen persistieren, BEVOR sie zurueckgegeben werden: der externe
   // Cron-Dienst wirft den Antwortkoerper weg. Ohne das bleibt "werden
