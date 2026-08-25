@@ -11,6 +11,7 @@
 import Link from "next/link";
 import TelegramSichern from "@/components/admin/TelegramSichern";
 import { TAKT_GRENZE_MIN, alterMinuten, lesePuls } from "@/lib/heartbeat";
+import { verbindungsArt } from "@/db";
 import { webhookIstGesichert } from "@/lib/telegramWebhook";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import { einladungNoetig, listeEinladungen } from "@/lib/invites";
@@ -497,6 +498,25 @@ export default async function AdminPage({
         titel="Hintergrund-Läufe"
         unter="Die Zahlen des jeweils LETZTEN Laufs. Werden Athleten vertagt, reicht ein Tick nicht mehr — dann ist Fan-out fällig, nicht vorher."
       >
+        {/* Wie viele dieser Laeufe gleichzeitig moeglich waeren — das haengt
+            allein an der Datenbank-Verbindung, und die war bisher nur durch
+            Nachsehen in Vercels Umgebungsvariablen zu ermitteln. Jetzt sagt
+            es die laufende Instanz selbst. */}
+        {(() => {
+          const v = verbindungsArt();
+          const knapp = v.maxInvocations != null && v.maxInvocations < 20;
+          return (
+            <p className={`mb-3 text-xs ${tonKlasse(knapp ? "warn" : undefined)}`}>
+              Datenbank: {v.host}:{v.port} ({v.art})
+              {v.maxInvocations != null && (
+                <> — erlaubt grob {v.maxInvocations} gleichzeitige Aufrufe bei 3 Verbindungen je Aufruf.</>
+              )}
+              {v.art === "session-pooler" && (
+                <> Für Fan-out zu wenig: dafür bräuchte es den Transaction-Pooler (Port 6543).</>
+              )}
+            </p>
+          );
+        })()}
         <ul className="space-y-1 text-sm">
           {laeufe.map(({ route, puls }) => {
             const alt = alterInMinuten(puls?.at);

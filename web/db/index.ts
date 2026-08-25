@@ -64,3 +64,48 @@ pool.on("error", (err) => {
 });
 
 export const db = drizzle(pool, { schema });
+
+// ── WELCHE VERBINDUNG NUTZT DIESE INSTANZ? ────────────────────────────────
+//
+// Die Frage entscheidet, wie viele gleichzeitige Invocations moeglich sind —
+// und sie war bisher nur durch Nachsehen in Vercels Umgebungsvariablen zu
+// beantworten. Der lokal hinterlegte Produktions-String muss NICHT derselbe
+// sein wie der in Vercel, das Nachsehen fuehrte also regelmaessig zur
+// falschen Antwort.
+//
+// Die Zahlen dahinter (Supabase, Compute Nano/Micro mit max_connections 60):
+//   Transaction-Pooler (6543): ~200 gleichzeitige Client-Verbindungen.
+//     Bei max 3 pro Invocation also rund 66 gleichzeitige Invocations.
+//   Session-Pooler (5432): begrenzt durch die Pool Size, Vorgabe 15 — jede
+//     Client-Verbindung haelt ihr Backend fuer die ganze Sitzung. Also rund
+//     5 gleichzeitige Invocations.
+//   Direktverbindung (db.<ref>.supabase.co): IPv6-only ohne den IPv4-Zusatz,
+//     von Vercel damit praktisch nicht erreichbar.
+//
+// OHNE ZUGANGSDATEN: nur Host und Port, nie Benutzer oder Passwort. Diese
+// Angabe wird auf /admin angezeigt.
+export type DbVerbindung = {
+  host: string;
+  port: string;
+  art: "transaction-pooler" | "session-pooler" | "direkt" | "lokal" | "unbekannt";
+  /** Grobe Obergrenze gleichzeitiger Invocations bei 3 Verbindungen je Pool. */
+  maxInvocations: number | null;
+};
+
+export function verbindungsArt(): DbVerbindung {
+  try {
+    const u = new URL(url);
+    const host = u.hostname;
+    const port = u.port || "5432";
+    if (lokal) return { host, port, art: "lokal", maxInvocations: null };
+    if (host.includes("pooler.supabase.com")) {
+      return port === "6543"
+        ? { host, port, art: "transaction-pooler", maxInvocations: 66 }
+        : { host, port, art: "session-pooler", maxInvocations: 5 };
+    }
+    if (/^db\..*\.supabase\.co$/.test(host)) return { host, port, art: "direkt", maxInvocations: 19 };
+    return { host, port, art: "unbekannt", maxInvocations: null };
+  } catch {
+    return { host: "(nicht lesbar)", port: "?", art: "unbekannt", maxInvocations: null };
+  }
+}
