@@ -128,11 +128,20 @@ export async function GET(req: Request) {
   // ist das folgenlos, aber ein falsches Datum gehoert in keinen Prompt.
   const planReq = bauePlanRequest(planKontext, todayIsoZurich());
   const planSystem = (planReq.system as { text: string }[]).map((b) => b.text);
+  // Zwei feste Bloecke werden hier erwartet (Rahmenwerk, Auftrag) und heute
+  // auch immer geliefert. Trotzdem abgesichert: eine Messseite darf nicht
+  // abstuerzen, wenn sich der Zuschnitt der System-Bloecke aendert — sie ist
+  // ausgerechnet das Werkzeug, mit dem man so etwas untersucht.
+  const rahmen = planSystem[0] ?? "";
+  const auftrag = planSystem[1] ?? "";
   const planMessung = {
-    systemRahmenwerk: `${planSystem[0].length} Zeichen (~${tok(planSystem[0].length)} Tokens)`,
-    systemAuftrag: `${planSystem[1].length} Zeichen (~${tok(planSystem[1].length)} Tokens)`,
+    ...(planSystem.length !== 2
+      ? { warnung: `Erwartet wurden 2 System-Bloecke, geliefert ${planSystem.length} — die Zahlen unten sind unvollstaendig.` }
+      : {}),
+    systemRahmenwerk: `${rahmen.length} Zeichen (~${tok(rahmen.length)} Tokens)`,
+    systemAuftrag: `${auftrag.length} Zeichen (~${tok(auftrag.length)} Tokens)`,
     athletenkontextVoll: `${planKontext.length} Zeichen (~${tok(planKontext.length)} Tokens)`,
-    gesamtTokens: tok(planSystem[0].length + planSystem[1].length + planKontext.length),
+    gesamtTokens: tok(rahmen.length + auftrag.length + planKontext.length),
     bloeckeVoll: Object.fromEntries(
       planKontext
         .split(/\n(?=## )/)

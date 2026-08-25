@@ -466,6 +466,16 @@ und damit **kein Extra mehr, sondern Teil der Einrichtung**:
    Lage, die auch einen Vercel-Totalausfall überlebt.
 5. Kontrolle: `/verbindungen` → "Automatische Prüfung im Hintergrund" sollte dauerhaft grün sein
    ("zuletzt vor ≤10 Minuten").
+6. **Zweiter Cronjob für die Planpflege**, URL
+   `https://<deine-Domain>/api/cron/plan-review?secret=<CRON_SECRET>`, Intervall **alle 4–8
+   Stunden**. Daran hängt zweierlei: der tägliche Rollvorgang, der jeden Plan einen Tag
+   weiterschreibt (ohne ihn schrumpft der Horizont täglich), und der vollständige Neuaufbau,
+   von dem pro Lauf bewusst nur EINER läuft — ein Modellaufruf allein hat live 58 Sekunden
+   gebraucht, zwei passen nicht in eine Invocation.
+   Doppelläufe sind unbedenklich: gerollt wird höchstens einmal pro Tag und Athlet, abgesichert
+   durch dieselbe atomare Tagesreservierung wie bei den ungefragten Nachrichten.
+   Ohne diesen Job bleibt es bei Vercels drei Tages-Ticks (03:30/11:30/19:30 UTC) — bei vier
+   Konten reicht das, bei mehr Athleten trägt sich ein Rückstand an Neuaufbauten über Tage.
 
 ## 13b. Wächter über den Takt (läuft von selbst)
 
