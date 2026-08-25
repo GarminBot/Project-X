@@ -232,6 +232,20 @@ Ein Detail, das vorher jeder Renderer selbst entschied: bei einem AM/PM-Doppelta
 **Abnahme:** der Test läuft im normalen Testlauf mit und ist nachweislich in der Lage zu scheitern (einmal absichtlich brechen, dann zurücknehmen).
 **Risiko:** niedrig.
 
+#### Erledigt am 25.08.2026 (`c89d549`)
+
+`lib/planRender.ts` ist der gemeinsame Renderer, `tests/planGleichheit.test.mjs` der Nachweis. Die Gegenprobe ist Teil des Tests: ein Fakt wird aus dem Kontext entfernt, und der Vergleich **muss** das merken — ohne sie könnte er alles bestätigen.
+
+**Der Test hat drei echte Divergenzen gefunden, alle behoben:**
+
+1. `/plan` zeigte weder Dauer noch Session-Typ, während der Coach beides nannte. Auf „wie lang ist der Longrun am Freitag?" sagte er „90 Min", auf der Seite stand nur der Titel.
+2. In der **zweiten Woche** rendert der Kontext eine eigene Zeile, die weder Kennzahlen noch Uhr-Status noch Wettkampf kannte — und `/plan` rendert die Wettkampf-Zeile nur im ersten Block. Ein Match in neun Tagen war damit in **beiden** Ausgaben unsichtbar.
+3. Die Kennzahlen wurden an zwei Stellen bestimmt. Jetzt einmal: der Kontext nimmt die interne Kennung (`z1z2`, die Sprache der Gate-Matrix), die Seite die lesbare („Grundlage").
+
+**Dazu ein Live-Bug**, aufgedeckt weil der Test den echten Kontext baut statt ihn nachzubilden: `athlete_profiles.secondary_sports` ist jsonb **ohne Default**, und in Produktion steht bei einem Konto mit abgeschlossenem Kennenlernen null. Der Spread in `disziplinenVon` warf dort `secondary is not iterable`, ein zweites `.length` ebenso. Betroffen war **jeder** Kontext-Aufbau dieses Athleten: Chat, Morgennachricht, Post-Workout.
+
+**Nicht visuell verifiziert:** der Browser-Pane war in dieser Sitzung nicht sichtbar („not compositing frames"), Screenshots und Formular-Eingaben gingen dadurch nicht. Der Beleg kam über HTTP mit echter Sitzung — gezielt geprüft, dass alle fünf Fakten auf der Seite stehen (Dauer und Art in beiden Wochen, Wettkampf in Woche 2).
+
 ---
 
 ### Phase 4 — Frische im selben Zug
