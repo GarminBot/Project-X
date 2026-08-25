@@ -10,7 +10,6 @@ import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./race
 import type { Streckenprofil } from "./gpx";
 import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
-import { slotLabel } from "@/db/schema";
 import { istBlockwoche, lagerLage, rampUrteil, testLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
@@ -32,7 +31,7 @@ import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
 import { nurNeue, renderWettkampfKandidaten, type GespeicherterKandidat } from "./engines/wettkampf";
 import { wochenSummen } from "./planNormalize";
-import { kennzahlenText } from "./planRender";
+import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
@@ -453,7 +452,7 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 ## Deine Werkzeuge
 Du hast Schreibrechte auf alles, was diesen Athleten betrifft, und ALLE Werkzeuge sind geladen: Plan, Mahlzeit, Training, Einstellungen, Wettkaempfe, Schwellen, Gedaechtnis, Uhr, Live-Werte der Uhr, Referenzdokument, Gesundheitswerte, Ernaehrungsziele. Nutz sie, statt Dinge nur zu besprechen.
 - Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
-- WICHTIG NACH EINER AENDERUNG: der "## Trainingsplan"-Block oben wurde VOR deinem Werkzeug-Aufruf gebaut und zeigt den alten Stand. Hat ein Werkzeug einen "STAND JETZT"-Abschnitt zurueckgegeben, gilt DER — nicht der Block oben. Nenne fuer die geaenderten Tage nur, was im Werkzeug-Ergebnis steht.
+- NACH EINER AENDERUNG GILT DER SPAETERE BLOCK. Der "## Trainingsplan"-Block wurde VOR deinem Werkzeug-Aufruf gebaut. Steht danach ein Abschnitt "${FRISCHER_STAND_KOPF}", ist DAS der Stand dieser Tage — er ist juenger. Fuer alle anderen Tage gilt der Block oben unveraendert weiter.
 - WIEDERKEHRENDES ("jeden Mittwoch", "immer freitags frei", "ab jetzt woechentlich") bekommt jedeWoche: true. Ohne das aenderst du EINEN Kalendertag, und beim naechsten Plan ist die Absprache weg — der Athlet sagt es dann ein zweites Mal. Mit jedeWoche wird der Wochentag als dauerhafte Struktur hinterlegt und gilt in jeder kuenftigen Woche.
 - Ist das Wiederkehrende ein TERMIN mit anderen Leuten (Social Ride, Lauftreff, Vereinstraining, Kurs), setz zusaetzlich sessionTyp: "fix". Nur dann ist er unverschiebbar und steht in JEDER Woche wieder da. Ohne das wird daraus "irgendeine lockere Einheit an dem Tag", und der Termin selbst verschwindet bei der naechsten Planung — genau so ist ein vereinbarter Social Ride schon einmal nach einer Woche weggefallen.
 - R-46 — JEDE Anpassung, die ihr besprecht (Zonen, Uebungstausch, Volumen, Verschiebung), gilt zweistufig: (1) sofort per Werkzeug in den aktuellen Plan, nicht nur im Chat. (2) Ist sie DAUERHAFT ("generell keine Kniebeugen wegen dem Knie", "ab jetzt immer so"), zusaetzlich mit manage_memory 'remember' hinterlegen — sonst fragst du in drei Wochen wieder danach. Einmaliges gehoert NICHT ins Gedaechtnis.
@@ -1517,50 +1516,21 @@ export function buildAthleteContext(params: {
   // schon auf meiner Uhr?" nicht beantworten — und beim Pushen nicht wissen,
   // ob es noetig ist. Nur die Faelle nennen, die etwas aussagen: "keine
   // Angabe" ist der Normalfall und kostet nur Tokens.
-  const uhr = (p: PlanDay) =>
-    p.watchStatus === "pushed"
-      ? " [auf der Uhr]"
-      : p.watchStatus === "pending_approval"
-        ? " [bereit fuer die Uhr, noch nicht gepusht]"
-        : p.watchStatus === "push_failed"
-          ? ` [Uhr-Push fehlgeschlagen${p.watchPushError ? `: ${p.watchPushError.slice(0, 80)}` : ""}]`
-          : "";
-  // 8.4: Tagesabschnitt vor den Titel, wenn es zwei Einheiten am Tag gibt.
-  // Bei einer Einheit ("ganztags") bleibt die Zeile Zeichen fuer Zeichen die
-  // bisherige — der Normalfall darf sich nicht veraendern.
-  const zeit = (p: PlanDay) => (slotLabel(p.slot) ? `${slotLabel(p.slot)} ` : "");
-  // WETTKAMPF AM SELBEN TAG. Er steht in `races`, der Plan in
-  // `planned_workouts` — der Plan-Block zeigte ihn deshalb lange gar nicht.
-  //
-  // Die Zuordnung wird NICHT mehr hier gerechnet: sie kommt fertig aus
-  // ladePlanSicht (lib/plan.ts), genau wie bei /plan. Vorher stand dieselbe
-  // Rechnung zweimal unabhaengig im Code — hier als Map, dort als Filter beim
-  // Rendern. Zwei Rechenwege fuer dieselbe Frage sind zwei Antworten, sobald
-  // einer sich aendert, und niemand merkt es, weil nirgends ein Fehler
-  // auftritt.
-  //
-  // Der Rueckfall auf `races` bleibt fuer Aufrufer, die noch die alte
-  // PlanDay-Form uebergeben (etwa der Formel-Notfall ohne Zeilen).
-  const wettkampfAm = new Map<string, string[]>();
-  for (const r of races ?? []) {
-    const l = wettkampfAm.get(r.date) ?? [];
-    l.push(`${r.name}${r.kind === "trainingslager" ? " (Trainingslager)" : ` (Prio ${r.priority})`}`);
-    wettkampfAm.set(r.date, l);
-  }
-  const wk = (p: PlanDay) => {
-    // Aufgeloest mitgeliefert? Dann gilt das — auch die Entscheidung, welcher
-    // Slot eines Doppeltags den Eintrag traegt.
+  // Uhr-Status, Tagesabschnitt und Kennzahlen stehen jetzt im gemeinsamen
+  // Renderer (lib/planRender.ts) — hier standen sie als lokale Bausteine, und
+  // eine zweite, abweichende Fassung im Werkzeug-Ergebnis. Der Lint hat sie
+  // nach der Umstellung als tot gemeldet.
+  // Liefert die Wettkaempfe eines Tages in der Form, die planZeileText
+  // erwartet. Aufgeloest mitgeliefert (ladePlanSicht)? Dann gilt das — auch
+  // die Entscheidung, welcher Slot eines Doppeltags den Eintrag traegt.
+  // Sonst der Rueckfall auf die races-Map, fuer Aufrufer mit rohen PlanDays.
+  const wkListe = (p: PlanDay) => {
     const ausSicht = (p as PlanDay & { wettkaempfe?: { name: string; priority: string; kind: string | null }[] })
       .wettkaempfe;
-    if (ausSicht) {
-      return ausSicht.length > 0
-        ? ` ⚑ WETTKAMPF an diesem Tag: ${ausSicht
-            .map((r) => `${r.name}${r.kind === "trainingslager" ? " (Trainingslager)" : ` (Prio ${r.priority})`}`)
-            .join(", ")}`
-        : "";
-    }
-    const l = wettkampfAm.get(p.date);
-    return l ? ` ⚑ WETTKAMPF an diesem Tag: ${l.join(", ")}` : "";
+    if (ausSicht) return ausSicht;
+    return (races ?? [])
+      .filter((r) => r.date === p.date)
+      .map((r) => ({ name: r.name, priority: r.priority, kind: r.kind ?? null }));
   };
   // ── DAUER UND SESSION-TYP GEHOEREN IN JEDE ZEILE ─────────────────────────
   //
@@ -1572,18 +1542,18 @@ export function buildAthleteContext(params: {
   //
   // Kostet rund 12 Zeichen pro Zeile. Ein Ruhetag (0 Min) schreibt seine Null
   // nicht hin — "Ruhetag [0 Min]" sagt nichts, was der Titel nicht schon sagt.
-  // Aus dem gemeinsamen Renderer (lib/planRender.ts), nicht mehr hier
-  // gerechnet: /plan zeigte diese beiden Werte gar nicht, waehrend der Coach
-  // sie nannte. Wer die Fakten an zwei Stellen bestimmt, bestimmt sie
-  // irgendwann unterschiedlich.
-  const kennzahlen = (p: PlanDay) => kennzahlenText(p);
+  // ── DIE ZEILE KOMMT AUS DEM GEMEINSAMEN RENDERER ─────────────────────────
+  //
+  // Bis Phase 4 stand sie hier, und eine zweite, abweichende Fassung im
+  // Werkzeug-Ergebnis (lib/planEditTool.ts). Ausgerechnet der Text, der dem
+  // Modell den NEUEN Stand mitteilt, wich also vom Kontext ab. Beide bauen sie
+  // jetzt mit planZeileText; die Ausgabe ist byte-identisch zur bisherigen
+  // (in zehn Faellen gegengeprueft, inkl. Slots, Uhr-Status und Wettkampf).
+  //
+  // Die Wettkampf-Aufloesung bleibt hier: `wk` faellt fuer Aufrufer, die noch
+  // rohe PlanDays uebergeben, auf die races-Map zurueck.
   const planZeile = (p: PlanDay, kurz: boolean) =>
-    kurz
-      ? `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title}${kennzahlen(p)}${uhr(p)}${wk(p)}`.replace(") :", "):")
-      : `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title}${kennzahlen(p)} [${p.status}]${uhr(p)} — ${p.detail}${wk(p)}`.replace(
-          ") :",
-          "):",
-        );
+    planZeileText({ ...p, wettkaempfe: wkListe(p) }, kurz);
   // ── AB WANN GEKUERZT WIRD ────────────────────────────────────────────────
   //
   // Hier stand 2: ab dem DRITTEN Tag fiel das detail weg. Die Begruendung war

@@ -33,6 +33,7 @@ import { mergeSkelett, rolleAusSessionTyp } from "./skeleton";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
 import { fehlenderFixTermin } from "./planNormalize";
+import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import {
   deletePlannedWorkoutByDate,
   getAthleteProfile,
@@ -479,9 +480,10 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const neuerStand = await planAusschnitt(userId, operations);
   return (
     `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}` +
-    (neuerStand ? `\n\nSTAND JETZT (gilt, nicht der Trainingsplan-Block weiter oben):\n${neuerStand}` : "")
+    (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
 }
+
 
 /**
  * Wie die berührten Tage nach der Änderung aussehen — frisch aus der Datenbank.
@@ -503,11 +505,12 @@ async function planAusschnitt(userId: string, operations: Operation[]): Promise<
         continue;
       }
       for (const w of amTag) {
-        const teile = [w.durationMin != null ? `${w.durationMin} Min` : null, w.sessionTyp].filter(Boolean);
-        zeilen.push(
-          `- ${datum} (${w.day})${w.slot && w.slot !== "ganztags" ? ` ${slotLabel(w.slot)}` : ""}: ${w.title}` +
-            `${teile.length ? ` [${teile.join(", ")}]` : ""} — ${w.detail}`,
-        );
+        // DERSELBE RENDERER wie im Coach-Kontext (lib/planRender.ts). Hier
+        // stand eine eigene Fassung, die ihre Kennzahlen selbst baute und
+        // weder Uhr-Status noch Wettkampf kannte — ausgerechnet in dem Text,
+        // der dem Modell den NEUEN Stand mitteilt. Zwei Renderer, und der
+        // wichtigere war der schlechtere.
+        zeilen.push(planZeileText(w, false));
       }
     }
     return zeilen.join("\n");
