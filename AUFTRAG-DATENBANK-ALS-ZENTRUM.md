@@ -55,7 +55,7 @@ Auf Vercel hat jede Invocation ihren eigenen Arbeitsspeicher. Alles hier ist des
 | # | Befund | Beleg |
 |---|---|---|
 | C1 | Die Token-Spur der ungefragten Nachrichten liegt in einer Map im Modul. `/admin` rendert in einer anderen Invocation und zeigt deshalb meist nichts. | `lib/coach.ts:201` |
-| C2 | Die Neuplanungs-Sperre existiert **doppelt**: als Set im Prozess und als Reservierung in der Datenbank. Das Set ist wirkungslos und irreführend. | `lib/plan.ts:985,1002` gegen `athlete_profiles.plan_regen_claimed_at` (`db/schema.ts:186`) |
+| ~~C2~~ | ~~Die Neuplanungs-Sperre existiert doppelt.~~ **Zurückgezogen am 25.08.2026 (Phase 1).** Beim Lesen des Codes zeigte sich: die Doppelung ist Absicht und dokumentiert — Stufe 1 (Set im Prozess) spart im häufigen Fall die Datenbankrunde, Stufe 2 (Reservierung) greift über Invocations hinweg, was Stufe 1 prinzipbedingt nicht kann. Kein Befund, sondern ein bewusster Aufbau. Phase 6 fasst sie nicht an. | `lib/plan.ts:1002-1010` |
 | C3 | Anstoss-Sperren (90 s für Neuplanung, 20 s für Uhr-Abgleich) liegen im Prozess und greifen zwischen Invocations nicht. | `lib/plan.ts:1247,1370` |
 | C4 | Einstellungen und Modellwahl werden 60 s im Prozess zwischengespeichert. Eine Änderung auf `/admin` wirkt verzögert, und zwei gleichzeitige Invocations können unterschiedliche Einstellungen benutzen. | `lib/engines/settings.ts:249`, `lib/llm/modellWahl.ts:116,117` |
 | C5 | Budget-Stand und Rückfall-Zustand liegen ebenfalls im Prozess. | `lib/budget.ts:70`, `lib/llm/rueckfall.ts:105` |
@@ -177,6 +177,17 @@ Bei allen vier Konten liefern die Aufrufe mit Limit 30, 40, 60 und 100 exakt die
 
 **Risiko:** mittel. Betrifft jedes neue Konto. Migration wahrscheinlich nötig (Herkunfts-Kennzeichen).
 
+#### Erledigt am 25.08.2026 (`e6e66cb`)
+
+Migration `0071` (`planned_workouts.herkunft`, additiv) lokal und produktiv. 25 Prüfungen gegen die echte Datenbank; ein echter Seitenaufruf auf `/plan` sät nachweislich (0 Zeilen vorher, 14 nachher) und weist den Plan weiterhin korrekt als Standard-Rhythmus aus.
+
+**Zwei Regeln haben sich beim Bauen geändert, beide durch Tests aufgedeckt:**
+
+1. Der Entwurf sagte "nie mitten in einen bestehenden Plan säen". Die dahinterliegende Sorge — eine Lücke könnte ein bewusst freier Tag sein — greift ins Leere: ein freier Tag ist in diesem Projekt eine Ruhetag-**Zeile**, keine Lücke (`normalisierePlan` ergänzt sie, `clear` legt sie an). Gesät wird jetzt auf jeden leeren Tag im Fenster; belegte bleiben unangetastet. Die vorsichtige Variante liess nach jedem Verwerfen der Saat die ersten Tage leer.
+2. `setPlannedWorkout` liess die Herkunft auf `standard` stehen. Eine im Chat geänderte Einheit galt damit weiter als Saat — der nächste Sportartwechsel hätte genau diese Änderung weggeworfen.
+
+**Offen geblieben, notiert statt gebaut:** eine gesäte Einheit ist nicht uhr-tauglich (`watchEligible` bleibt false). Das ist keine Verschlechterung — vorher gab es gar keine Zeile —, aber die Regel aus R-35 ("pushbar ist der Regelfall") gilt für sie noch nicht.
+
 ---
 
 ### Phase 2 — Eine Auflösung
@@ -249,7 +260,7 @@ Bei allen vier Konten liefern die Aufrufe mit Limit 30, 40, 60 und 100 exakt die
 
 **Aufgaben**
 - Token-Spur der ungefragten Nachrichten in die Datenbank (sie ist heute für `/admin` praktisch unsichtbar).
-- Das doppelte Neuplanungs-Set entfernen; es gilt allein die Reservierung in der Datenbank.
+- ~~Das doppelte Neuplanungs-Set entfernen.~~ Entfällt — siehe zurückgezogener Befund C2.
 - Anstoss-Sperren (Neuplanung, Uhr-Abgleich) in die Datenbank.
 - Einstellungs- und Modellwahl-Cache: entweder ganz weg (eine Abfrage ist billig) oder mit ehrlichem Hinweis auf `/admin`, dass eine Änderung bis zu 60 Sekunden braucht. **Entscheidung in der Phase, mit gemessener Abfragedauer.**
 - Budget- und Rückfall-Zustand prüfen: wo Prozess-lokal vertretbar ist, steht der Grund als Kommentar; sonst in die Datenbank.
