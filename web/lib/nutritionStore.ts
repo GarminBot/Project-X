@@ -81,7 +81,7 @@ function add(a: NutritionTotals, m: { calories: number; carbs: number; protein: 
 export async function describeTrainingToday(userId: string): Promise<{ text: string; key: string }> {
   const today = todayIsoZurich();
   const profile = await getAthleteProfile(userId);
-  const [activities, { plan }] = await Promise.all([getActivities(userId, 30), ladePlanSicht(userId, profile)]);
+  const [activities, { plan }] = await Promise.all([getActivities(userId, LAST_ZEILEN), ladePlanSicht(userId, profile)]);
 
   const done = activities.filter((a) => a.date === today);
   // ALLE Einheiten des Tages (8.4): der Tagesbedarf ist die Summe. Mit nur
@@ -233,7 +233,7 @@ export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | Tdee
   const [healthDays, snapRow, activities, letztesGewicht] = await Promise.all([
     getHealthMetrics(userId, 30),
     getLatestGarminSnapshot(userId),
-    getActivities(userId, 40),
+    getActivities(userId, LAST_ZEILEN),
     getLatestWeight(userId),
   ]);
   const { plan } = await ladePlanSicht(userId, profile);

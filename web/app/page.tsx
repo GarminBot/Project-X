@@ -25,6 +25,9 @@ import { syncAllProviders } from "@/lib/sync";
 import { syncAllProvidersAction } from "@/lib/actions";
 import { currentHourZurich, lastDaysZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { getWeather } from "@/lib/weather";
+import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
+import { resolveSourceOrder } from "@/lib/sourcePriority";
+import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import SubmitButton from "@/components/SubmitButton";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
 import GarminPanel from "@/components/GarminPanel";
@@ -86,8 +89,27 @@ export default async function Dashboard({
     healthSource ?? getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
 
-  const [activities, healthDays, garminRow] = await Promise.all([
-    getActivities(user.sub, 30, resolvedActivitySource),
+  const [rohAktivitaeten, healthDays, garminRow] = await Promise.all([
+    // ── ALLE QUELLEN LADEN, DUPLIKATE ZUSAMMENFUEHREN ────────────────────
+    //
+    // Hier stand `getActivities(user.sub, 30, resolvedActivitySource)` — also
+    // gefiltert auf EINE Quelle. Der Coach-Kontext laedt dagegen alle Quellen
+    // und fuehrt Duplikate zusammen. Zwei Verfahren fuer dasselbe Problem, und
+    // an echten Daten laufen sie auseinander: bei einem Konto zeigte das
+    // Dashboard 176 km Wochenumfang, waehrend der Coach im selben Moment 264
+    // nannte — sechs Garmin-Einheiten gegen sieben bei Strava, eine Fahrt
+    // existierte nur dort.
+    //
+    // Der Quellenfilter war die Loesung von damals fuer ein echtes Problem
+    // (dieselbe Einheit doppelt, wenn Garmin zu Strava hochlaedt).
+    // mergeDuplicateActivities loest dasselbe besser: es entfernt die
+    // Duplikate UND behaelt, was nur in einer Quelle steht.
+    //
+    // Die Tiefe steigt von 30 auf LAST_ZEILEN, weil aus der ungefilterten
+    // Liste nach dem Zusammenfuehren weniger Einheiten uebrig bleiben — mit 30
+    // Rohzeilen waere die Wochensumme bei einem Athleten mit zwei Quellen
+    // knapp geworden.
+    getActivities(user.sub, LAST_ZEILEN),
     // Ohne Umschalter (healthSource undefined) fällt jedes einzelne FELD auf
     // die nächste Quelle der Reihenfolge zurück; mit Umschalter gilt strikt
     // die gewählte Quelle. Beides ist gewollt: die automatische Anzeige soll
@@ -97,6 +119,19 @@ export default async function Dashboard({
     // auf keiner Seite sichtbar, nur im Coach-Kontext.
     getLatestGarminSnapshot(user.sub),
   ]);
+  // Duplikate zusammenfuehren — dasselbe Verfahren wie im Coach-Kontext.
+  //
+  // Die GEWAEHLTE Quelle fuehrt: der Umschalter entscheidet damit nicht mehr,
+  // WELCHE Einheiten sichtbar sind (das waren vorher zu wenige), sondern
+  // welche Quelle die Messwerte einer Einheit liefert, die in mehreren steht.
+  // Das ist naeher an dem, was er soll — "zeig mir die Werte meiner Uhr, nicht
+  // die von Strava".
+  const activities = mergeDuplicateActivities(
+    rohAktivitaeten,
+    resolvedActivitySource
+      ? [resolvedActivitySource, ...resolveSourceOrder(profile.sourcePriority).filter((q) => q !== resolvedActivitySource)]
+      : profile.sourcePriority ?? undefined,
+  );
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
 
   const weather = await getWeather(profile.city);
@@ -255,6 +290,7 @@ export default async function Dashboard({
               otherParam="healthSource"
               otherValue={healthSource}
               erzwungen={activitySource != null}
+              wirkung="Alle Einheiten bleiben sichtbar — diese Quelle liefert bevorzugt die Messwerte, wenn eine Einheit in mehreren steht."
             />
           )}
           {waehlbareGesundheitsQuellen.length > 1 && (
@@ -266,6 +302,7 @@ export default async function Dashboard({
               otherParam="activitySource"
               otherValue={activitySource}
               erzwungen={healthSource != null}
+              wirkung="Nur die Werte dieser Quelle, ohne Rückfall auf ein anderes Gerät."
             />
           )}
           {/* Ohne Klick gilt die Reihenfolge aus /verbindungen, und einzelne
@@ -538,6 +575,7 @@ function SourceToggle({
   otherParam,
   otherValue,
   erzwungen,
+  wirkung,
 }: {
   label: string;
   param: "activitySource" | "healthSource";
@@ -545,6 +583,15 @@ function SourceToggle({
   options: string[];
   otherParam?: "activitySource" | "healthSource";
   otherValue?: string;
+  /**
+   * Was ein Klick auf eine Quelle bewirkt — je Umschalter verschieden.
+   *
+   * Bei den AKTIVITAETEN fuehrt die gewaehlte Quelle beim Zusammenfuehren:
+   * angezeigt werden alle Einheiten, die Messwerte kommen bevorzugt von dort.
+   * Bei den ERHOLUNGSDATEN gilt sie strikt. Ohne diesen Hinweis verspricht
+   * derselbe Knopf zwei verschiedene Dinge.
+   */
+  wirkung: string;
   /**
    * true, sobald der Athlet selbst geklickt hat.
    *
@@ -557,6 +604,7 @@ function SourceToggle({
    * Fehler wirkt. Deshalb ist "Automatisch" ein eigener, sichtbarer Zustand.
    */
   erzwungen: boolean;
+
 }) {
   return (
     <div className="flex items-center gap-1.5">
@@ -575,6 +623,7 @@ function SourceToggle({
           <Link
             key={opt}
             href={`?${params.toString()}`}
+            title={wirkung}
             className={`rounded-full px-2.5 py-1 font-medium ${
               active ? "bg-brand text-brand-foreground" : "bg-zinc-900/5 text-zinc-600 dark:bg-white/5 dark:text-zinc-400"
             }`}

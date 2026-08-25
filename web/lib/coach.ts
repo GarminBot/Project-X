@@ -2279,7 +2279,21 @@ ${acts}
 
 ## Gesundheitsdaten
 ${health}
-${readiness.hasData ? `Readiness ${readiness.score}/100 (${readiness.label})` : ""}
+${
+  // ── "READINESS" IST ZWEIDEUTIG, DESHALB HEISST SIE HIER ANDERS ───────────
+  //
+  // Es gibt zwei Zahlen mit demselben Namen: diese hier (computeReadiness, aus
+  // den Erholungssignalen der letzten Nacht, 0-100) und die auf /analytics
+  // (computeTrainingReadiness, Z-Wert gegen eine 60-Tage-Norm). Beide sind
+  // gewollt, sie messen Verschiedenes — an echten Konten liegen sie 10 bis 34
+  // Punkte auseinander, bei einem Athleten 81 gegen 47 am selben Tag.
+  //
+  // Solange beide "Readiness" heissen, klingt jede Nennung wie ein
+  // Widerspruch. Der Coach nennt deshalb ausdruecklich die Tagesform — und
+  // wenn die Uhr eine eigene Bereitschaft liefert, steht die weiter oben unter
+  // "## Kennzahlen deiner Uhr" und ist die belastbarere.
+  readiness.hasData ? `Tagesform (aus Schlaf/HRV/Ruhepuls der letzten Naechte) ${readiness.score}/100 (${readiness.label})` : ""
+}
 
 ${
   // Mahlzeitenliste und Ernaehrungsregeln stehen NUR hier, wenn dieser Kontext

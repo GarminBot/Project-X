@@ -28,6 +28,7 @@ import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
 import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
+import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { planTagFakten } from "@/lib/planRender";
 
 /** 16.3: Kurzlabel fuer einen hinterlegten, aber noch nicht aktiven Block. */
@@ -121,7 +122,11 @@ export default async function PlanPage({
   // Anzeige-Phase: in der Deloadwoche gilt dieselbe Regel wie im Prompt,
   // sonst stuende "Deloadwoche" direkt ueber "70-80 % Volumen".
   const anzeigePhase = phasenAnzeige(profile, phase);
-  const einheiten = await getActivities(user.sub, 100);
+  // LAST_ZEILEN, nicht 100: die Trainingsrealitaet unten rechnet ueber ACHT
+  // Wochen, und nach dem Zusammenfuehren der Duplikate bleibt von 100 Rohzeilen
+  // bei zwei Quellen gut die Haelfte. Der Vergleich haette dann gegen einen
+  // kuerzeren Zeitraum geprueft, als er behauptet.
+  const einheiten = await getActivities(user.sub, LAST_ZEILEN);
   const adherence = await getPlanAdherence(user.sub, einheiten, today);
   const refresh = planRefreshNeed(profile, customCoverageUntil, today);
 

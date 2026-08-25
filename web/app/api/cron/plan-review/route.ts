@@ -21,6 +21,7 @@
 // ?secret=, siehe lib/cronAuth.ts); der Pfad ist über "/api/cron/" in
 // proxy.ts öffentlich, weil ein externer Aufrufer kein Session-Cookie hat.
 
+import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
@@ -181,7 +182,7 @@ async function lauf() {
       // 5.5 Punkt 6: ein Ausfall in der laufenden Woche ist ein eigener
       // Ausloeser — der Rest der Woche wird neu verteilt, statt die Einheit
       // ersatzlos verfallen zu lassen.
-      const acts = await getActivities(userId, 60);
+      const acts = await getActivities(userId, LAST_ZEILEN);
       const adherence = await getPlanAdherence(userId, acts, todayIsoZurich());
       // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
       // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.

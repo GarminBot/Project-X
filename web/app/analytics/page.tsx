@@ -189,7 +189,11 @@ export default async function AnalyticsPage() {
   // `mergeDuplicateActivities` macht pro Gruppe genau das Richtige: Basis nach
   // Priorität, fehlende Felder aus der Zweitquelle ergänzt — dieselbe Regel,
   // nach der auch die Diagramme oben rechnen.
-  const duplicateGroups = groupLikelyDuplicateActivities(allActivities.slice(0, 60)).map((g) => {
+  // Ueber DENSELBEN Datensatz wie der Rest der Seite, nicht ueber die juengsten
+  // 60: die Diagramme rechnen ueber allActivities, das Log gruppierte ueber
+  // einen Ausschnitt davon. Ein Duplikat-Paar, dessen zweite Zeile jenseits
+  // der 60 lag, blieb dadurch ungruppiert stehen.
+  const duplicateGroups = groupLikelyDuplicateActivities(allActivities).map((g) => {
     if (g.activities.length < 2) return g;
     const zusammengefuehrt = mergeDuplicateActivities(g.activities, profile.sourcePriority)[0];
     return { ...g, activities: [zusammengefuehrt, ...g.activities.filter((a) => a.id !== zusammengefuehrt.id)] };

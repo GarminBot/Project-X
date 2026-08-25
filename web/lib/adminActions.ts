@@ -175,6 +175,9 @@ export async function probeGarminAction(_prev: GarminProbeState, formData: FormD
     }
     if (pfad.includes("{activity_id}")) {
       const { getActivities } = await import("./repo");
+      // Bewusst NICHT LAST_ZEILEN: gesucht wird EINE beliebige Garmin-Zeile
+      // mit externalId, um einen Katalog-Abruf zu probieren. Findet sich in
+      // 50 Zeilen keine, hilft die 500. auch nicht weiter.
       const akt = (await getActivities(userId, 50)).find((a) => a.source === "Garmin" && a.externalId);
       if (!akt?.externalId) return { id, ok: false, text: "Keine Garmin-Aktivität mit ID vorhanden — diese Abfrage braucht eine." };
       pfad = pfad.replaceAll("{activity_id}", akt.externalId);

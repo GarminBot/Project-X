@@ -36,6 +36,7 @@ const { ladePlanSicht } = await import("../lib/plan.ts");
 const { computeReadiness } = await import("../lib/readiness.ts");
 const { computeTrainingReadiness } = await import("../lib/analyticsReadiness.ts");
 const { mergeDuplicateActivities } = await import("../lib/analyticsShaping.ts");
+const { resolveSourceOrder } = await import("../lib/sourcePriority.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 
 const LAST_ZEILEN = (await import("../lib/trainingLoad.ts")).LAST_ZEILEN;
@@ -71,11 +72,20 @@ for (const u of users) {
 
   // ── Aktivitaeten: wie das Dashboard laedt vs. wie der Coach-Kontext laedt ──
   //
-  // Dashboard (app/page.tsx): 30 Zeilen, gefiltert auf EINE Quelle.
-  // Kontext (lib/coach.ts):   500 Zeilen, alle Quellen, Duplikate gemergt.
+  // VORHER (bis Phase 5): Dashboard 30 Zeilen, gefiltert auf EINE Quelle —
+  // Kontext 500 Zeilen, alle Quellen, Duplikate zusammengefuehrt. Zwei
+  // Verfahren fuer dasselbe Problem, die an echten Daten um 88 km auseinander
+  // lagen.
+  //
+  // JETZT: beide laden alle Quellen und fuehren zusammen. Der Umschalter
+  // bestimmt nur noch, welche Quelle die Messwerte fuehrt — deshalb steht sie
+  // hier vorne in der Reihenfolge, sonst waere der Nachbau ungenau.
   const primaerQuelle = await repo.getPrimaryActivitySource(u.id, profile.sourcePriority);
-  const appAkt = await repo.getActivities(u.id, 30, primaerQuelle);
   const rohAkt = await repo.getActivities(u.id, LAST_ZEILEN);
+  const dashboardReihenfolge = primaerQuelle
+    ? [primaerQuelle, ...resolveSourceOrder(profile.sourcePriority).filter((q) => q !== primaerQuelle)]
+    : (profile.sourcePriority ?? undefined);
+  const appAkt = mergeDuplicateActivities(rohAkt, dashboardReihenfolge);
   const coachAkt = mergeDuplicateActivities(rohAkt, profile.sourcePriority);
 
   const heute = todayIsoZurich();
@@ -122,9 +132,21 @@ for (const u of users) {
   const r2 = computeTrainingReadiness(
     gesund60.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv })),
   );
-  // Beide heissen im Text "Readiness". Der Coach benutzt die Dashboard-Formel,
-  // die Divergenz liegt also zwischen zwei SEITEN, nicht zwischen App und Bot.
-  pruefe(kurz, 'Readiness (beide heissen so)', "Dashboard + Coach", r1.score ?? null, "/analytics", r2.score ?? null, "/100");
+  // ── DIE ZAHLEN SOLLEN ABWEICHEN, DIE NAMEN NICHT ─────────────────────────
+  //
+  // Bis Phase 5 stand hier ein Zahlenvergleich, und er meldete zuverlaessig
+  // eine Abweichung — zu Recht: es sind zwei verschiedene Groessen.
+  // computeReadiness misst die Erholung der letzten Naechte,
+  // computeTrainingReadiness die Abweichung von einer 60-Tage-Norm. Sie
+  // gleichzumachen waere falsch.
+  //
+  // Das Problem war nie die Differenz, sondern dass beide "Readiness" hiessen:
+  // bei einem Konto standen 81 und 47 fuer denselben Tag unter demselben
+  // Namen. Geprueft wird deshalb die BENENNUNG. Die Zahlen stehen weiterhin
+  // im Bericht darueber, damit man sieht, wie weit sie auseinanderliegen.
+  // Die Benennung prueft tests/planGleichheit.test.mjs gegen den ECHTEN
+  // Kontext — hier waere es ein Vergleich hartkodierter Zeichenketten und
+  // damit immer gruen.
 
   console.log(`── ${kurz} ${"─".repeat(Math.max(0, 60 - kurz.length))}`);
   console.log(`   Quelle laut Priorität: ${primaerQuelle ?? "—"}`);

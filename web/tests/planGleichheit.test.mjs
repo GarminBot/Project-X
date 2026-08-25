@@ -37,6 +37,7 @@ const { ladePlanSicht } = await import("../lib/plan.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
 const { planTagFakten } = await import("../lib/planRender.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+const { getHealthMetrics } = await import("../lib/repo.ts");
 
 const HEUTE = todayIsoZurich();
 
@@ -194,5 +195,69 @@ test("Die Kennzahlen kommen aus EINER Quelle", async (t) => {
   await t.test("ohne Angaben bleibt die Zeile leer", () => {
     assert.equal(kennzahlenText({}), "");
     assert.equal(planTagFakten({}).typLabel, null);
+  });
+});
+
+test("Die zwei Erholungswerte heissen nicht gleich", async (t) => {
+  // Es gibt zwei Zahlen: computeReadiness (Erholung der letzten Naechte, im
+  // Kontext und auf dem Dashboard) und computeTrainingReadiness (Abweichung
+  // von einer 60-Tage-Norm, auf /analytics). Beide sind gewollt — an echten
+  // Konten liegen sie 10 bis 34 Punkte auseinander, bei einem 81 gegen 47 am
+  // selben Tag. Sie gleichzumachen waere falsch.
+  //
+  // Das Problem war die BENENNUNG: solange beide "Readiness" heissen, klingt
+  // jede Nennung wie ein Widerspruch.
+  const userId = await testkonto();
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = (await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, userId)))[0];
+
+  // Ein Tag mit Erholungsdaten, sonst faellt die Zeile ganz weg.
+  const { healthMetrics } = await import("../db/schema.ts");
+  await db.insert(healthMetrics).values({
+    userId,
+    date: HEUTE,
+    source: "Garmin",
+    sleepHours: 7.5,
+    restingHr: 48,
+    hrv: 62,
+    bodyBattery: 80,
+  });
+
+  const sicht = await ladePlanSicht(userId, profile);
+  const kontext = buildAthleteContext({
+    profile,
+    memory: [],
+    activities: [],
+    healthDays: await getHealthMetrics(userId, 7),
+    races: [],
+    plan: sicht.plan,
+    roughPlan: sicht.roughPlan,
+    macroOutlook: sicht.macroOutlook,
+    planIsCustom: sicht.isCustom,
+    planSource: sicht.source,
+    planRoughIsCustom: sicht.roughIsCustom,
+    planCoverageUntil: sicht.customCoverageUntil,
+    currentPhase: sicht.currentPhase,
+    compact: true,
+  });
+
+  await t.test("der Kontext nennt sie Tagesform, nicht Readiness", () => {
+    assert.ok(kontext.includes("Tagesform"), "die Zeile fehlt oder heisst anders");
+    // Der Coach soll das Wort nicht aus dem Kontext uebernehmen und damit die
+    // /analytics-Zahl meinen. "Training Readiness" der UHR darf stehen — das
+    // ist Garmins eigener Wert und ausdruecklich als solcher benannt.
+    const ohneUhr = kontext.replace(/Training Readiness[^\n]*/g, "");
+    assert.equal(
+      /(^|\W)Readiness\b/.test(ohneUhr.replace("Trainingsbereitschaft", "")),
+      false,
+      `"Readiness" steht noch unbenannt im Kontext: ${ohneUhr.match(/.{0,60}Readiness.{0,40}/)?.[0]}`,
+    );
+  });
+
+  await t.test("und sagt dazu, woraus sie kommt", () => {
+    // Ohne diesen Zusatz ist "Tagesform 81" genauso zweideutig wie vorher.
+    assert.match(kontext, /Tagesform \(aus [^)]+\)/);
   });
 });

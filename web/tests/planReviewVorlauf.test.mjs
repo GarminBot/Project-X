@@ -22,7 +22,9 @@ const idx = (s) => QUELLE.indexOf(s);
 test("die billige Absage steht vor dem teuren Vorlauf", async (t) => {
   const frueh = idx("frueheRollReservierung = nurRollen");
   const profil = idx("const profile = await getAthleteProfile(userId);");
-  const aktivitaeten = idx("await getActivities(userId, 60)");
+  // Ohne die Zahl: sie ist seit Phase 5 LAST_ZEILEN wie ueberall sonst, und
+  // dieser Test prueft die REIHENFOLGE der Ladeoperationen, nicht die Tiefe.
+  const aktivitaeten = idx("await getActivities(userId,");
   const rennen = idx("const races = await getRaces(userId);");
 
   await t.test("alle Stellen sind noch da", () => {
@@ -33,7 +35,7 @@ test("die billige Absage steht vor dem teuren Vorlauf", async (t) => {
 
   await t.test("die Reservierung kommt zuerst", () => {
     assert.ok(frueh < profil, "Profil wird vor der Reservierung geladen");
-    assert.ok(frueh < aktivitaeten, "60 Aktivitaeten werden vor der Reservierung geladen");
+    assert.ok(frueh < aktivitaeten, "Aktivitaeten werden vor der Reservierung geladen");
     assert.ok(frueh < rennen, "Wettkaempfe werden vor der Reservierung geladen");
   });
 
