@@ -124,12 +124,12 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     hilfe: "So lange muss der Wert unverändert bleiben. Verhindert Nachrichten über einen Zwischenstand.",
     einheit: "Min",
   },
-  memoryBasisAnzahl: { label: "Erinnerungen je Nachricht", hilfe: "Grundmenge ohne konkrete Frage. Gilt nur fuer teure Modelle — ein guenstiges bekommt das ganze Gedaechtnis (siehe kontextVollFuer in lib/llm/modelle.ts).", einheit: "Einträge" },
+  memoryBasisAnzahl: { label: "Erinnerungen je Nachricht", hilfe: "Grundmenge ohne konkrete Frage. Gilt nur für teure Modelle — ein günstiges bekommt das ganze Gedächtnis (siehe kontextVollFuer in lib/llm/modelle.ts).", einheit: "Einträge" },
   memoryTrefferAnzahl: { label: "Zusätzlich bei Stichworttreffer", hilfe: "Wenn die Frage konkrete Begriffe enthält.", einheit: "Einträge" },
-  memoryMaxZeichen: { label: "Länge je Erinnerung", hilfe: "Längere Einträge werden gekürzt. Gilt nur fuer teure Modelle — ein guenstiges bekommt das ganze Gedaechtnis (siehe kontextVollFuer in lib/llm/modelle.ts).", einheit: "Zeichen" },
+  memoryMaxZeichen: { label: "Länge je Erinnerung", hilfe: "Längere Einträge werden gekürzt. Gilt nur für teure Modelle — ein günstiges bekommt das ganze Gedächtnis (siehe kontextVollFuer in lib/llm/modelle.ts).", einheit: "Zeichen" },
   memoryBudgetZeichen: {
     label: "Gedächtnis-Block insgesamt",
-    hilfe: "Harte Obergrenze für alle Erinnerungen zusammen. Gilt nur fuer teure Modelle — ein guenstiges bekommt das ganze Gedaechtnis (siehe kontextVollFuer in lib/llm/modelle.ts).",
+    hilfe: "Harte Obergrenze für alle Erinnerungen zusammen. Gilt nur für teure Modelle — ein günstiges bekommt das ganze Gedächtnis (siehe kontextVollFuer in lib/llm/modelle.ts).",
     einheit: "Zeichen",
   },
   ernaehrungKalorienAnteil: {

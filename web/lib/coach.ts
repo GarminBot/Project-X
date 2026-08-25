@@ -1870,18 +1870,43 @@ export function buildAthleteContext(params: {
           86_400_000,
       )
     : null;
+  // ── EIGENER ANKER, NICHT DER TAPER-ANKER ────────────────────────────────
+  //
+  // Der Block hing an demselben Wettkampf wie die Taper-Rechnung. Das ist aber
+  // eine andere Frage: der Taper-Anker ist der Termin mit der DRINGENDSTEN
+  // Entlastungsphase, und das kann ein naeher liegendes C-Rennen sein. Hat
+  // ausgerechnet das kein Streckenprofil, verschwand der ganze Block — samt
+  // Pacing und Verpflegungszeitpunkten fuer den A-Wettkampf dahinter, fuer den
+  // der Athlet die GPX-Datei extra hochgeladen hat.
+  //
+  // Also der naechste kuenftige Termin, der ueberhaupt eine Strecke hat. Ist
+  // das derselbe wie der Taper-Anker, aendert sich nichts.
+  //
+  // Und eine EIGENE Tageszahl: `tageBisWettkampf` hat einen zweiten
+  // Verbraucher (die Ernaehrungsregeln weiter unten, zusammen mit
+  // `naechsterWettkampf`). Sie umzuhaengen wuerde dort eine Zahl unter das
+  // falsche Etikett schreiben.
+  const streckenRennen = naechsterWettkampf?.course
+    ? naechsterWettkampf
+    : races.filter((r) => r.course && r.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+  const tageBisStrecke = streckenRennen
+    ? Math.round(
+        (new Date(`${streckenRennen.date}T00:00:00Z`).getTime() - new Date(`${today}T00:00:00Z`).getTime()) /
+          86_400_000,
+      )
+    : null;
   const streckenBlock = (() => {
-    const kurs = naechsterWettkampf?.course;
-    if (!kurs || !naechsterWettkampf) return "";
-    if (tageBisWettkampf !== null && tageBisWettkampf > STRECKE_DETAIL_TAGE) {
+    const kurs = streckenRennen?.course;
+    if (!kurs || !streckenRennen) return "";
+    if (tageBisStrecke !== null && tageBisStrecke > STRECKE_DETAIL_TAGE) {
       const hm = kurs.hatHoehen ? `, ${kurs.hmAuf} Hm auf` : " (ohne Hoehendaten)";
-      return `## Streckenprofil ${naechsterWettkampf.name}\n${(kurs.distanzM / 1000).toFixed(1)} km${hm}. Details plane ich ab ${STRECKE_DETAIL_TAGE} Tagen vor dem Termin — frag danach, wenn es frueher gebraucht wird.\n`;
+      return `## Streckenprofil ${streckenRennen.name}\n${(kurs.distanzM / 1000).toFixed(1)} km${hm}. Details plane ich ab ${STRECKE_DETAIL_TAGE} Tagen vor dem Termin — frag danach, wenn es frueher gebraucht wird.\n`;
     }
     const plan = baueWettkampfplan(kurs, {
-      sport: naechsterWettkampf.sport ?? profile.sport,
-      zielzeitMin: zielzeitAusNotiz(naechsterWettkampf.note),
+      sport: streckenRennen.sport ?? profile.sport,
+      zielzeitMin: zielzeitAusNotiz(streckenRennen.note),
     });
-    return `${renderWettkampfplan(naechsterWettkampf.name, naechsterWettkampf.date, plan, kurs)}\n`;
+    return `${renderWettkampfplan(streckenRennen.name, streckenRennen.date, plan, kurs)}\n`;
   })();
 
   // Abschnitt 14: Peri-Workout, Hydration und Supplements als REGELN statt als

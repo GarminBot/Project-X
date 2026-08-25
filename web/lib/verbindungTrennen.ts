@@ -51,6 +51,48 @@ export const SOURCE_BY_PROVIDER: Partial<Record<ConnectionProvider, string>> = {
  */
 export type TrennErgebnis = { uhrReste: number };
 
+/**
+ * Beim Trennen die Schwellenwerte entfernen, die AUS GARMIN stammen.
+ *
+ * uebernehmeSchwellenwerte (lib/garminMetrics.ts) schreibt FTP,
+ * Laktatschwellen-Puls und Schwellenpace aus dem taeglichen Schnappschuss ins
+ * Profil und vermerkt in `performanceSettings.__garmin`, welcher Wert von dort
+ * kam. Genau diese Notiz macht den Unterschied zwischen "der Athlet hat den
+ * Wert selbst gesetzt" und "wir haben ihn uebernommen".
+ *
+ * Ohne diesen Schritt ueberlebten die uebernommenen Werte das Trennen: die
+ * Aktivitaeten und Gesundheitsdaten waren weg, aber die Trainingszonen liefen
+ * unveraendert auf einer Schwelle weiter, die niemand mehr aktualisiert und
+ * die der Athlet nie eingetragen hat — und er haette nicht erkennen koennen,
+ * woher sie stammt.
+ *
+ * Selbst gesetzte Werte bleiben unangetastet: entfernt wird nur, was in
+ * __garmin steht UND heute noch denselben Wert traegt. Hat der Athlet einen
+ * uebernommenen Wert inzwischen ueberschrieben, ist es seiner.
+ */
+async function entferneGarminSchwellen(userId: string): Promise<void> {
+  try {
+    // Dynamisch wie im Garmin-Zweig unten: lib/repo.ts zieht das halbe Schema
+    // mit, und diese Datei wird auch aus Pfaden importiert, die es nicht
+    // brauchen.
+    const { getAthleteProfile, updateAthleteProfile } = await import("./repo");
+    const profil = await getAthleteProfile(userId);
+    const settings = profil.performanceSettings as Record<string, unknown> | null;
+    const vonGarmin = settings?.__garmin as Record<string, number> | undefined;
+    if (!settings || !vonGarmin) return;
+
+    const neu: Record<string, unknown> = { ...settings };
+    delete neu.__garmin;
+    for (const [feld, wert] of Object.entries(vonGarmin)) {
+      if (neu[feld] === wert) delete neu[feld];
+    }
+    await updateAthleteProfile(userId, { performanceSettings: neu });
+  } catch (err) {
+    // Nur die Aufraeumarbeit, nie das Trennen selbst.
+    console.error("Garmin-Schwellenwerte konnten nicht entfernt werden:", err);
+  }
+}
+
 export async function trenneVerbindung(
   userId: string,
   provider: ConnectionProvider,
@@ -129,6 +171,7 @@ export async function trenneVerbindung(
     await updateAthleteProfile(userId, { watchOrphans: null });
     await setzeUhrFelderZurueck(userId);
     await loescheGarminSnapshots(userId);
+    await entferneGarminSchwellen(userId);
   }
 
   await deleteConnection(userId, provider);

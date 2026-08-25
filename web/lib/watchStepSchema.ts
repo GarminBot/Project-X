@@ -104,3 +104,23 @@ export const WATCH_SPORT_SCHEMA = {
   enum: [...WATCH_SPORTS],
   description: "Trainingsart auf der Uhr.",
 } as const;
+
+/**
+ * Dasselbe Feld fuer ANTWORT-Schemata (`response_format`), nicht fuer
+ * Werkzeuge.
+ *
+ * `strict: true` (lib/llm/strukturiert.ts) folgt OpenAIs Regel, nach der unter
+ * `additionalProperties: false` JEDE Eigenschaft in `required` stehen muss —
+ * ein wirklich optionales Feld gibt es dort nicht. Wer es weglaesst, riskiert
+ * je nach Anbieter ein 400 oder ein stillschweigend verworfenes Feld, und
+ * `allow_fallbacks` leitet im Zweifel genau an einen Anbieter weiter, bei dem
+ * das nie geprueft wurde.
+ *
+ * Also nullable und in required. Die Auswertung verwirft null ohnehin
+ * geraeuschlos, "keine Uhr-Sportart" ist damit weiterhin ausdrueckbar.
+ */
+export const WATCH_SPORT_SCHEMA_NULLABLE = {
+  type: ["string", "null"],
+  enum: [...WATCH_SPORTS, null],
+  description: "Trainingsart auf der Uhr, null wenn nicht pushbar.",
+} as const;

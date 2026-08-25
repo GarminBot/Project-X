@@ -861,7 +861,22 @@ function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase,
       .map((w) => ({ ...w, weekOffset: w.weekOffset - elapsed }))
       .filter((w) => w.weekOffset > 0)
       .sort((a, b) => a.weekOffset - b.weekOffset);
-    return [{ weekOffset: 0, label: currentPhase.label, focus: currentPhase.focus }, ...upcoming];
+    // ── AUFGEBRAUCHT HEISST AUFGEBRAUCHT ──────────────────────────────────
+    //
+    // Der Coach plant den Ausblick fuer drei Folgewochen. Sind die vorbei und
+    // wurde seither nicht neu geplant, blieb genau EINE Kachel uebrig: die
+    // aktuelle Phase, ohne jeden Ausblick. Das sieht aus wie "danach kommt
+    // nichts mehr", ist aber nur "der Ausblick ist alt".
+    //
+    // Der Plan darf bis zu PLAN_MAX_AGE_DAYS alt werden, und lib/planRoll.ts
+    // fasst planMacroOutlook bewusst nicht an — dieser Zustand ist also der
+    // Normalfall am Ende eines Plan-Lebens, nicht ein Randfall.
+    //
+    // Dann lieber der deterministische Rhythmus darunter: er ist ehrlich als
+    // Standard-Rhythmus erkennbar und zeigt wieder vier Wochen.
+    if (upcoming.length > 0) {
+      return [{ weekOffset: 0, label: currentPhase.label, focus: currentPhase.focus }, ...upcoming];
+    }
   }
 
   const base = derivedMesocycleWeek(profile.memberSince, today);

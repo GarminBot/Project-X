@@ -71,7 +71,7 @@ export const MOCK_MEAL_ANALYSIS: MealAnalysis = {
   carbs: 95,
   fat: 16,
   verdict: "Gute Kohlenhydratbasis — aber es fehlt Protein für die Regeneration.",
-  tip: "Ergänze ~150 g Hüttenkäse oder ein paar Eier, dann bist du bei den ~30 g Protein, die deine Muskeln jetzt brauchen. (Demo-Modus: setze ANTHROPIC_API_KEY für echte Analysen.)",
+  tip: "Ergänze ~150 g Hüttenkäse oder ein paar Eier, dann bist du bei den ~30 g Protein, die deine Muskeln jetzt brauchen. (Beispielwerte — die Foto-Analyse ist beim Betreiber gerade nicht eingerichtet.)",
   isMock: true,
 };
 

@@ -14,7 +14,7 @@ import { strukturierterAufruf } from "./llm/strukturiert";
 import type { WatchSport } from "@/db/schema";
 import { fullFrameworkDoc } from "./frameworkDoc";
 import { SESSION_TYPEN, type SessionTyp } from "./gating";
-import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
+import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA_NULLABLE } from "./watchStepSchema";
 
 export type ExtractedWorkout = {
   date: string;
@@ -45,8 +45,12 @@ export type ExtractedWorkout = {
   /**
    * Tagesabschnitt (Abschnitt 8.4). Nur setzen, wenn an dem Tag WIRKLICH zwei
    * Einheiten stehen — sonst bleibt es beim Normalfall "eine Einheit pro Tag".
+   *
+   * null moeglich, weil das Antwort-Schema unter strict: true kein optionales
+   * Feld kennt (siehe WATCH_SPORT_SCHEMA_NULLABLE). Alle Leser behandeln null
+   * und undefined gleich ("ganztags").
    */
-  slot?: "am" | "pm";
+  slot?: "am" | "pm" | null;
 };
 export type PlanPhase = { label: string; focus: string };
 export type MacroOutlookWeek = { weekOffset: number; label: string; focus: string };
@@ -65,7 +69,11 @@ export type PhasePlanResult =
     }
   | { ok: false; error: string };
 
-const PLAN_SCHEMA = {
+// Exportiert, damit die strict-Tauglichkeit pruefbar ist: unter strict: true
+// muss JEDE Eigenschaft in required stehen, und ein Verstoss zeigt sich sonst
+// erst als 400 bei einem Anbieter, zu dem allow_fallbacks nur im Ausfall
+// leitet — also genau dann, wenn niemand hinschaut.
+export const PLAN_SCHEMA = {
   type: "object",
   properties: {
     workouts: {
@@ -88,10 +96,13 @@ const PLAN_SCHEMA = {
           // umsonst; zusammen mit rund 36'000 Input-Tokens sprengte dieser
           // eine Aufruf dadurch Vercels 60-Sekunden-Deckel.
           watchEligible: WATCH_ELIGIBLE_SCHEMA,
-          watchSport: WATCH_SPORT_SCHEMA,
+          watchSport: WATCH_SPORT_SCHEMA_NULLABLE,
           slot: {
-            type: "string",
-            enum: ["am", "pm"],
+            // Nullable und in required, aus demselben Grund wie watchSport
+            // (siehe WATCH_SPORT_SCHEMA_NULLABLE): unter strict: true gibt es
+            // kein optionales Feld. null heisst "kein Doppeltag".
+            type: ["string", "null"],
+            enum: ["am", "pm", null],
             description:
               "NUR setzen, wenn an diesem Tag zwei Einheiten stehen (dann zwei Eintraege mit demselben date, einer mit am und einer mit pm). Der Normalfall ist EIN Eintrag pro Tag OHNE dieses Feld.",
           },
@@ -102,7 +113,7 @@ const PLAN_SCHEMA = {
               "Trainingstyp dieser Einheit. z1z2 = lockere Grundlage/Regeneration, schwelle = Tempo/Schwelle, hit = Intervalle/VO2max, kraft = Krafttraining, wettkampf = Wettkampf, ruhe = Ruhetag, fix = fest verankerter externer Termin (Vereins-/Mannschaftstraining). Er steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen werden darf — locker praktisch nie, Intervalle am ehesten.",
           },
         },
-        required: ["date", "title", "detail", "durationMin", "watchEligible", "sessionTyp"],
+        required: ["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "slot", "sessionTyp"],
         additionalProperties: false,
       },
     },
