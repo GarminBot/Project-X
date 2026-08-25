@@ -41,6 +41,7 @@ import {
   verwerfeStandardZeilen,
 } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
+import { uhrSportFuerStandardplan } from "./watchStepSchema";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
@@ -343,6 +344,15 @@ async function saeeStandardplan(
         // Lesepfad sie erneut aus dem Text raten, und die Wochensummen
         // zaehlten Ruhetage als volle Einheiten.
         durationMin: t.durationMin ?? dauerAusText(t.detail, t.title),
+        // R-35: pushbar ist der Regelfall, nicht die Ausnahme. Die
+        // Schrittfolge bleibt leer und entsteht erst beim Push aus dem
+        // detail-Text — dieselbe Form, die edit_planned_workouts schreibt.
+        // Ohne das waere eine gesaete Einheit dauerhaft unpushbar gewesen,
+        // waehrend jede vom Coach geplante es ist.
+        watchPlan: (() => {
+          const uhrSport = uhrSportFuerStandardplan(profile.sport, t.sessionTyp);
+          return uhrSport ? { sport: uhrSport, steps: [] } : null;
+        })(),
       }));
 
     if (zuSaeen.length === 0) return false;

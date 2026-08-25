@@ -179,6 +179,71 @@ test("Nach dem Kennenlernen steht der Standardplan in der Datenbank", async (t) 
   });
 });
 
+test("R-35: eine gesaete Einheit ist uhr-tauglich, ausser sie ist es nicht", async (t) => {
+  const userId = await testkonto({ coachIntroCompleted: true, sport: "laufsport" });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  await getActivePlan(userId, profile);
+  const alle = await zeilen(userId);
+
+  await t.test("Trainingstage gehen als 'bereit fuer die Uhr' rein", () => {
+    const training = alle.filter((z) => z.sessionTyp !== "ruhe" && z.sessionTyp !== "fix");
+    assert.ok(training.length > 0, "Voraussetzung: es gibt Trainingstage");
+    for (const z of training) {
+      assert.equal(z.watchEligible, true, `${z.date} (${z.sessionTyp}) sollte pushbar sein`);
+      assert.equal(z.watchStatus, "pending_approval");
+      assert.ok(z.watchPlan?.sport, "ohne Sportart nimmt Garmin das Workout nicht an");
+      // Die Schrittfolge entsteht erst beim Push aus dem detail-Text — genau
+      // wie bei einer vom Coach gesetzten Einheit.
+      assert.deepEqual(z.watchPlan.steps, []);
+    }
+  });
+
+  await t.test("Krafttraining wird als 'strength' gepusht, nicht als Lauf", () => {
+    const kraft = alle.filter((z) => z.sessionTyp === "kraft");
+    assert.ok(kraft.length > 0, "der Amateur-Laufplan enthaelt Krafttage");
+    for (const z of kraft) assert.equal(z.watchPlan.sport, "strength");
+  });
+
+  await t.test("Laufeinheiten als 'running'", () => {
+    const laufen = alle.filter((z) => !["ruhe", "fix", "kraft"].includes(z.sessionTyp));
+    for (const z of laufen) assert.equal(z.watchPlan.sport, "running");
+  });
+
+  await t.test("Ruhetage gehoeren nicht auf die Uhr", () => {
+    for (const z of alle.filter((z) => z.sessionTyp === "ruhe")) {
+      assert.equal(z.watchEligible, false);
+      assert.equal(z.watchPlan, null);
+      assert.equal(z.watchStatus, "none");
+    }
+  });
+});
+
+test("Ohne eindeutige Uhr-Sportart wird nicht geraten", async (t) => {
+  // Fuer hyrox, fitness, fussball, mx und ski gibt es keinen belastbaren
+  // Garmin-Trainingstyp. Lieber keine Uhr-Einheit als eine, die unter der
+  // falschen Trainingsart landet und die Statistik verfaelscht.
+  const userId = await testkonto({ coachIntroCompleted: true, sport: "fussball" });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  await getActivePlan(userId, profile);
+  const alle = await zeilen(userId);
+
+  const ausdauer = alle.filter((z) => !["ruhe", "fix", "kraft"].includes(z.sessionTyp));
+  assert.ok(ausdauer.length > 0);
+  for (const z of ausdauer) {
+    assert.equal(z.watchEligible, false, `${z.date}: die Sportart waere geraten`);
+  }
+  // Krafttraining ist trotzdem eindeutig — es haengt nicht an der Sportart.
+  for (const z of alle.filter((z) => z.sessionTyp === "kraft")) {
+    assert.equal(z.watchPlan?.sport, "strength");
+  }
+});
+
 test("Fuenf gleichzeitige Aufrufe saeen genau einen Plan", async (t) => {
   // Der eigentliche Fall: mehrere Vercel-Invocations, jede mit eigenem
   // Prozessspeicher. Ohne Reservierung entstehen fuenf Plaene uebereinander.

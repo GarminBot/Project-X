@@ -18,7 +18,7 @@
 // (gemessen: eine frühere, ausführlichere Fassung lag allein bei ~1'900
 // Tokens pro Nachricht).
 
-import { WATCH_SPORTS } from "@/db/schema";
+import { WATCH_SPORTS, type WatchSport } from "@/db/schema";
 
 export const WATCH_STEP_TARGET_SCHEMA = {
   type: "object",
@@ -124,3 +124,44 @@ export const WATCH_SPORT_SCHEMA_NULLABLE = {
   enum: [...WATCH_SPORTS, null],
   description: "Trainingsart auf der Uhr, null wenn nicht pushbar.",
 } as const;
+
+// ── Welche Uhr-Sportart passt zu einem Athleten? ────────────────────────────
+//
+// Gebraucht vom gesaeten Standardplan (lib/plan.ts): der erzeugt generische
+// Einheiten ("Lockere Einheit (LIT)", "Schwelleneinheit"), und die Sportart
+// dahinter ist die des Athleten. Bei der KI-Planung waehlt das Modell sie
+// selbst pro Tag — hier gibt es niemanden, der das tut.
+//
+// BEWUSST NICHT VOLLSTAENDIG. Fuer laufsport, radsport, mtb und triathlon ist
+// die Zuordnung eindeutig; fuer hyrox, fitness, fussball, mx und ski waere
+// jeder Wert geraten. Sie bekommen deshalb null und bleiben nicht uhr-tauglich
+// — genau wie vor der Saat. Lieber keine Uhr-Einheit als eine, die unter der
+// falschen Trainingsart in Garmin landet und die Statistik des Athleten
+// verfaelscht. Dieselbe Ueberlegung wie bei disziplinFuerSport
+// (lib/mehrsport.ts), nur fuer einen anderen Zweck.
+const SPORT_ZU_UHR: Record<string, WatchSport> = {
+  laufsport: "running",
+  radsport: "cycling",
+  mtb: "cycling",
+  // Der Standardplan eines Triathleten ist ueberwiegend Lauf; Rad und
+  // Schwimmen kommen ueber die Zweitsportarten und die KI-Planung.
+  triathlon: "running",
+};
+
+/**
+ * Uhr-Sportart fuer eine Einheit des Standardplans — oder null, wenn sie nicht
+ * auf die Uhr gehoert.
+ *
+ * R-35: pushbar ist der Regelfall. Die Ausnahmen sind Ruhetage und fest
+ * verankerte externe Termine (Vereinstraining, Kurs) — beides erkennbar am
+ * Session-Typ. Krafttraining ist ausdruecklich KEINE Ausnahme mehr, seit alle
+ * Garmin-Trainingsarten pushbar sind.
+ */
+export function uhrSportFuerStandardplan(
+  sport: string,
+  sessionTyp: string | null | undefined,
+): WatchSport | null {
+  if (sessionTyp === "ruhe" || sessionTyp === "fix") return null;
+  if (sessionTyp === "kraft") return "strength";
+  return SPORT_ZU_UHR[sport] ?? null;
+}

@@ -2442,6 +2442,15 @@ export async function saeeStandardZeilen(
     slot?: string;
     sessionTyp?: string | null;
     durationMin?: number | null;
+    /**
+     * Uhr-Plan, falls die Einheit dorthin gehoert (R-35: der Regelfall).
+     *
+     * `steps` darf leer sein — die Schrittfolge entsteht erst beim Push aus
+     * dem detail-Text (lib/watchStepGen.ts). Genau dieselbe Form, die
+     * edit_planned_workouts schreibt, wenn der Coach einen Tag uhr-tauglich
+     * macht, ohne die Schritte selbst zu diktieren.
+     */
+    watchPlan?: WatchPlan | null;
   }[],
 ): Promise<number> {
   if (workouts.length === 0) return 0;
@@ -2475,6 +2484,12 @@ export async function saeeStandardZeilen(
       durationMin: w.durationMin ?? null,
       // Der Punkt der ganzen Uebung: diese Zeile ist Saat, keine Abmachung.
       herkunft: "standard",
+      // R-35: pushbar ist der Regelfall. "pending_approval" heisst "bereit fuer
+      // die Uhr" und wartet auf Freigabe — automatisch gepusht wird nur, wenn
+      // der Athlet das auf /verbindungen eingeschaltet hat.
+      watchEligible: w.watchPlan != null,
+      watchPlan: w.watchPlan ?? null,
+      watchStatus: w.watchPlan != null ? "pending_approval" : "none",
     })),
   );
   return einzufuegen.length;
