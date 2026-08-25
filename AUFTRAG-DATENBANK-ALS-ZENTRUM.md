@@ -471,6 +471,64 @@ Bereits geprüft und vorhanden: Quellen-Priorität, Wettkampfkalender-Einstufung
 
 **Risiko:** mittel bei 9.2 (fremder Kalender), niedrig sonst.
 
+#### Erledigt am 25.08.2026 (`79c1b26`)
+
+**9.1 — Chatverlauf löschen.** Neu in `manage_memory` (`list_chat`, `delete_chat`), nicht als eigenes Werkzeug: es sind zwei Speicher, aber eine Frage. Sagt der Athlet „vergiss das", kann er den gemerkten Fakt meinen, den Wortwechsel — oder beides; in einem Werkzeug sieht das Modell beide Möglichkeiten auf einmal.
+
+Die Einheit des Löschens ist immer ein **ganzer Wortwechsel** (Frage samt allem, was darauf geantwortet wurde). Das ist keine Bequemlichkeit: bliebe eine Antwort ohne ihre Frage stehen, wäre der Verlauf für den nächsten Aufruf eine Stolperstelle — genau die Fehlerklasse aus Session 7 und 28. Eine proaktive Nachricht bildet einen eigenen Wortwechsel, sonst wäre sie nicht ansprechbar.
+
+**Geändert wird nie.** Ein Umschreiben wäre unsichtbar, ein Löschen ist es nicht — der Coach könnte sonst eine falsche Auskunft nachträglich verschwinden lassen. Die Prompt-Regel sagt zusätzlich: nur auf ausdrückliche Bitte, nie von sich aus.
+
+**9.2 — Kalendertermine.** Neues Werkzeug `manage_calendar` (15. Werkzeug, im vereinbarten Korridor). Die drei Grenzen sind einzeln geprüft, jede mit dem Fall, in dem **nichts** passieren darf:
+- Ohne gesetztes Schreibziel geht kein einziger Aufruf ans Netz.
+- Ein Google-Kalender als Ziel wird abgelehnt — dort ist der Scope bewusst nur lesend.
+- Ein fremder Termin wird weder geändert noch gelöscht. Geprüft wird **gegen die Liste aus dem Kalender selbst**, nicht gegen die Kennung im Werkzeug-Aufruf: die ist Modellausgabe.
+
+Eigene Termine tragen den Präfix `aicoach-t-`. Eine Kollision mit dem Plan-Spiegel ist ausgeschlossen — dessen Kennung ist `aicoach-` plus Hex, und Hex enthält kein „t". Ohne diese Trennung hätte der nächste Spiegellauf jeden frei angelegten Termin weggeräumt, weil an dem Tag kein Training steht. Beim Trennen des Kalenders werden sie mit entfernt (sie haben keine berechenbare Kennung, also müssen sie gelesen werden).
+
+**9.3 — Streckenprofil über Telegram.** Löschen konnte der Coach schon, hochladen nicht. Über Telegram lädt der **Server** die Datei herunter — Vercels Grenze für Anfragekörper greift auf diesem Weg gar nicht, sie wird also nicht umgangen. Erkannt wird am **Dateinamen**, nicht am Mime-Typ: Streckendateien kommen je nach Quelle als `application/gpx+xml`, `text/xml` oder — am häufigsten — `application/octet-stream`.
+
+Welchem Wettkampf die Strecke gehört, wird nicht geraten: erst die Bildunterschrift, dann der einzige künftige Wettkampf, erst zuletzt der nächste — und dann steht der Hinweis dabei, wie man es korrigiert. Ohne künftigen Wettkampf wird nichts hinterlegt, aber die Datei trotzdem gelesen und ihr Inhalt genannt.
+
+**Mitgeschlossen:** der Anzeigename. Er steht im Kontext und in jeder Anrede, war aber über **kein** Interface änderbar — auch nicht auf `/profil`. Jetzt über `update_athlete_settings`, und ausdrücklich nur der Name: E-Mail und Passwort-Hash liegen in derselben Tabelle und sind Zugangsmittel.
+
+---
+
+#### 9.4 — Vollständigkeit: alle 25 Tabellen
+
+Das Dokument sprach von 24; es sind **25** (`db/schema.ts`, `pgTable`-Aufrufe gezählt).
+
+| Tabelle | Lesen | Schreiben | Begründung, wo etwas fehlt |
+|---|---|---|---|
+| `users` | Name | Name | E-Mail und Passwort-Hash sind Zugangsmittel. Konto löschen ist irreversibel und gehört hinter eine Bestätigung im Browser. |
+| `athlete_profiles` | ✓ | ✓ | `update_athlete_settings`, `update_performance_settings`, `manage_nutrition_targets` |
+| `connections` | ob verbunden | trennen, Auto-Push | **Verbinden** braucht OAuth-Redirect oder Passwort — Passwörter gehören nie in einen Chat. Tokens liegen verschlüsselt und werden nie gelesen. |
+| `calendars` | ✓ | Freigaben, Wettkampf-Einstufung | Das **Schreibziel** setzt der Athlet selbst. Der Coach dürfte sich sonst selbst Schreibrecht auf einen geteilten Kalender geben — und Termintitel sind untrusted input. |
+| `calendar_events` | ✓ | — (Spiegel) | Das ist unsere Kopie des fremden Kalenders. Geschrieben wird in den **echten** Kalender (`manage_calendar`), nicht in den Spiegel. |
+| `activities` | ✓ | ✓ | `log_training` (add/update/rate/delete) |
+| `health_metrics` | ✓ | ✓ | `log_health_metric` |
+| `engine_settings` | — | — | Betreiber-Einstellungen. Ein Coach, der seine eigenen Überlastungs-Schwellen lockert, ist kein Schutz mehr. |
+| `deleted_activities` | — | indirekt | Grabsteine gegen die Wiederauferstehung gelöschter Aktivitäten. Schreibrecht hebelt genau das aus. |
+| `sent_notifications` | — | — | Betriebsprotokoll gegen Doppelversand. |
+| `scheduled_messages` | ✓ | ✓ | `schedule_message` |
+| `races` | ✓ | ✓ | `manage_races` inkl. Strecke setzen/entfernen |
+| `planned_workouts` | ✓ | ✓ | `edit_planned_workouts`, `update_training_plan`, `push_workout_to_watch` |
+| `memory_entries` | ✓ | ✓ | `manage_memory` |
+| `coach_messages` | ✓ | anlegen, **löschen** | Ändern nie — siehe 9.1. |
+| `meals` | ✓ | ✓ | `log_meal` |
+| `link_codes` | — | — | Verknüpfungscodes sind Zugangsmittel. |
+| `garmin_metrics` | ✓ | — | Messwerte des Geräts. Sie zu ändern hiesse, eine Messung zu fälschen. |
+| `api_usage` | — | — | Buchhaltung. Schreibrecht hiesse, er könnte seine eigenen Kosten verändern. |
+| `user_model_settings` | — | — | Betreiber. Ein Coach, der sein eigenes Modell hochsetzt, umgeht das Budget. |
+| `rate_limits` | — | — | Missbrauchsschutz. |
+| `invite_codes` | — | — | Betreiber. |
+| `password_reset_tokens` | — | — | Zugangsmittel. |
+| `system_pulse` | — | — | Betriebsüberwachung. |
+| `verarbeitete_updates` | — | — | Entprellung eingehender Webhooks. |
+
+**Beim Zusammenstellen aufgefallen, nicht behoben:** `chat_summary`, `chat_summary_upto` und `chat_summary_at` auf `athlete_profiles` sind seit dem Wegfall von `lib/chatSummary.ts` tot — weder geschrieben noch gelesen. Sie gehören in dieselbe Kategorie wie die in Phase 8 entfernten Spalten und brauchen denselben zweistufigen Ablauf (Code deployen, dann droppen). Bewusst nicht in dieser Phase, um sie nicht mit den Schreibrechten zu vermengen.
+
+
 ---
 
 ### Phase 10 — Live-Zugriff auf jede verbundene App
