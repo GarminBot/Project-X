@@ -546,12 +546,21 @@ export default async function AdminPage({
         <ul className="space-y-1 text-sm">
           {laeufe.map(({ route, puls }) => {
             const alt = alterInMinuten(puls?.at);
-            // Ist das ENDE deutlich aelter als der ANFANG, hat Vercel die
-            // Function bei maxDuration hart beendet — das umgeht jedes catch,
-            // es gibt keinen anderen Weg, es zu sehen.
-            const startAlt = alterInMinuten(taktPuls?.at);
-            const abgeschnitten =
-              route === "activity-check" && alt != null && startAlt != null && alt - startAlt > 15;
+            // Steht hier noch die STARTMARKE, ist das Ende nie angekommen —
+            // Vercel hat die Function bei maxDuration hart beendet, und das
+            // umgeht jedes catch und jedes finally.
+            //
+            // Frueher wurde das nur fuer activity-check erkannt, und zwar
+            // indirekt ueber den Abstand zum Tick. Die drei anderen Routen
+            // konnten gar nicht auffallen: ohne Startmarke sah ein Lauf, der
+            // JEDES Mal abbricht, genauso aus wie eine Route, die es noch nie
+            // gab. Genau so lag plan-review — es rollte nachweislich Plaene und
+            // hatte trotzdem nie eine Zeile.
+            //
+            // Zwei Minuten Nachsicht, damit ein gerade laufender Tick nicht
+            // als Abbruch gemeldet wird (maxDuration ist 60 Sekunden).
+            const laeuftNoch = puls?.note?.startsWith("laeuft seit") ?? false;
+            const abgeschnitten = laeuftNoch && alt != null && alt > 2;
             return (
               <li key={route} className="flex flex-wrap items-baseline gap-x-2">
                 <span className="font-medium">{route}</span>
@@ -563,12 +572,12 @@ export default async function AdminPage({
                     <span className="text-xs text-zinc-500">{puls.note ?? "ohne Zahlen"}</span>
                     {abgeschnitten && (
                       <span className="text-xs text-rose-600 dark:text-rose-400">
-                        ⚠️ Lauf wurde abgeschnitten (Ende viel älter als der Tick)
+                        ⚠️ abgebrochen — der Lauf hat begonnen, aber nie sein Ende erreicht
                       </span>
                     )}
                   </>
                 ) : (
-                  <span className="text-xs text-zinc-500">noch nie abgeschlossen</span>
+                  <span className="text-xs text-zinc-500">noch nie gestartet</span>
                 )}
               </li>
             );

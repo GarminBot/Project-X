@@ -119,10 +119,28 @@ export function alterMinuten(puls: Puls | null, jetzt = Date.now()): number | nu
  * es, es braucht keine Migration, und mehr als den letzten Lauf will hier
  * niemand lesen. Wirft nie — dieselbe Regel wie bei merkePuls.
  */
+export type CronRoute = "activity-check" | "morning-briefing" | "nutrition-check" | "plan-review";
+
 export async function merkeLauf(
-  route: "activity-check" | "morning-briefing" | "nutrition-check" | "plan-review",
-  zahlen: { checked?: number; deferred?: number; errors?: number; dauerMs?: number; reserveMs?: number },
+  route: CronRoute,
+  zahlen: {
+    checked?: number;
+    deferred?: number;
+    errors?: number;
+    dauerMs?: number;
+    reserveMs?: number;
+    /** Startmarke: der Lauf hat begonnen, das Ergebnis steht noch aus. */
+    laeuft?: boolean;
+  },
 ): Promise<void> {
+  // Der Start ueberschreibt die Zahlen des Vorlaufs bewusst. Sonst waere nach
+  // einem Abbruch nicht zu unterscheiden, ob die Zahlen von DIESEM Lauf
+  // stammen oder vom letzten, der noch durchkam — und genau diese Verwechslung
+  // wuerde einen Dauerausfall als gesunden Betrieb ausweisen.
+  if (zahlen.laeuft) {
+    await merkePuls(`lauf-${route}` as PulsId, "laeuft seit gerade eben");
+    return;
+  }
   const teile = [
     zahlen.checked !== undefined ? `angesehen=${zahlen.checked}` : null,
     zahlen.deferred !== undefined ? `vertagt=${zahlen.deferred}` : null,

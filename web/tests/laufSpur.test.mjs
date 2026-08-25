@@ -122,11 +122,23 @@ test("/admin zeigt die Spur und erkennt einen abgeschnittenen Lauf", async (t) =
     assert.match(s, /puls\.note \?\? "ohne Zahlen"/);
   });
 
-  await t.test("und ein abgeschnittener Lauf wird benannt", () => {
+  await t.test("und ein abgebrochener Lauf wird benannt", () => {
     // Das ist der Teil, den es vorher gar nicht gab: ein harter
     // Vercel-Abbruch hinterlaesst sonst KEINE Spur.
+    //
+    // Das Kriterium hat sich am 25.08. geaendert, und zwar weil das alte zu
+    // schwach war: es verglich das Alter der Lauf-Zeile mit dem des
+    // tick-Eintrags und griff deshalb NUR bei activity-check. Die drei
+    // anderen Routen konnten gar nicht auffallen — eine Route, die JEDES Mal
+    // abbricht, sah aus wie eine, die es noch nie gab (kein Eintrag). Genau
+    // so lag plan-review in Produktion: es rollte nachweislich Plaene
+    // ("plan-roll" wird ausschliesslich dort beansprucht) und hatte trotzdem
+    // nie eine Zeile.
+    //
+    // Jetzt setzt sofortAnnehmen eine STARTMARKE, und die Erkennung fragt,
+    // ob sie noch dasteht. Siehe tests/laufStartmarke.test.mjs.
     assert.match(s, /const abgeschnitten =/);
-    assert.match(s, /Lauf wurde abgeschnitten/);
+    assert.match(s, /abgebrochen — der Lauf hat begonnen, aber nie sein Ende erreicht/);
   });
 
   await t.test("die Karte sagt, wofuer die Zahlen da sind", () => {

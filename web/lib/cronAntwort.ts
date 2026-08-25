@@ -32,11 +32,29 @@
 // und liefert ihn wie bisher: fuer den Aufruf von Hand im Browser, wo man
 // tatsaechlich hinschaut.
 
+// ── UND WENN DER LAUF GAR NICHT ANKOMMT? ───────────────────────────────────
+//
+// merkeLauf steht am ENDE jeder Route. Wird die Function vorher hart beendet
+// (Vercel bei maxDuration), gibt es KEINE Zeile — und "nie gelaufen" sieht
+// dann genauso aus wie "noch nie deployt". Genau das war der Zustand: von vier
+// Routen hatte nur activity-check je eine Zeile, obwohl plan-review
+// nachweislich arbeitet (am 25.08. wurden 25 Plaene gerollt, und "plan-roll"
+// wird ausschliesslich dort beansprucht).
+//
+// Deshalb wird die Zeile jetzt schon beim START geschrieben. Danach gibt es
+// drei unterscheidbare Zustaende statt zwei:
+//   - "laeuft seit ..." und frisch   -> laeuft gerade
+//   - "laeuft seit ..." und alt      -> ABGEBROCHEN, das Ende kam nie
+//   - Zahlen                          -> sauber durchgelaufen
+//
+// Ein harter Abbruch umgeht jedes catch und jedes finally; es gibt keinen
+// anderen Weg, ihn zu sehen.
 import { after } from "next/server";
+import { merkeLauf, type CronRoute } from "./heartbeat";
 
 export type CronAntwortOpt = {
-  /** Nur fuer Log und Diagnose, z.B. "activity-check". */
-  name: string;
+  /** Zugleich der Schluessel der Puls-Zeile, z.B. "activity-check". */
+  name: CronRoute;
 };
 
 export async function sofortAnnehmen<T>(
@@ -47,11 +65,15 @@ export async function sofortAnnehmen<T>(
   // Synchron, wenn ausdruecklich gewuenscht: der Aufruf von Hand im Browser
   // soll weiterhin zeigen, was passiert ist.
   if (new URL(req.url).searchParams.get("warten") === "1") {
+    await merkeLauf(name, { laeuft: true });
     return Response.json(await arbeit());
   }
 
   after(async () => {
     const t0 = Date.now();
+    // IN after(), nicht davor: sonst haengt eine Datenbank-Abfrage vor der
+    // Antwort, und die soll genau nicht warten.
+    await merkeLauf(name, { laeuft: true });
     try {
       const ergebnis = await arbeit();
       // Ins Log, weil der Antwortkoerper jetzt leer ist. Gekuerzt: bei vielen
