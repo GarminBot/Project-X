@@ -48,17 +48,21 @@ Alles am Code belegt, nicht aus dem Gedächtnis.
 | B3 | `/analytics` gruppiert Duplikate nur über die **jüngsten 60** Aktivitäten, der Rest der Seite rechnet über 500. | `app/analytics/page.tsx:192` |
 | B4 | Zwei Formeln heissen beide "Readiness": Dashboard und Coach nutzen `computeReadiness` (7 Tage), `/analytics` nutzt `computeTrainingReadiness` (60-Tage-Z-Wert). Die Trennung ist gewollt, die **Benennung** führt in die Irre — genau das wurde schon einmal gemeldet. | `lib/coach.ts:1652`, `app/page.tsx:10` gegen `app/analytics/page.tsx:19` |
 
-### C — Zustand ausserhalb der Datenbank
+### C — Zustand ausserhalb der Datenbank — ⚠️ **die ganze Gruppe war ein Fehlbefund**
 
-Auf Vercel hat jede Invocation ihren eigenen Arbeitsspeicher. Alles hier ist deshalb entweder wirkungslos oder für die Anzeige unsichtbar.
+**Vollständig zurückgezogen am 25.08.2026 (Phase 6).** Beim Nachlesen war **keine** der fünf Stellen ein Fehler — jede ist bewusst so gebaut und im Code begründet:
 
-| # | Befund | Beleg |
+| # | ursprünglicher Befund | was tatsächlich stimmt |
 |---|---|---|
-| C1 | Die Token-Spur der ungefragten Nachrichten liegt in einer Map im Modul. `/admin` rendert in einer anderen Invocation und zeigt deshalb meist nichts. | `lib/coach.ts:201` |
-| ~~C2~~ | ~~Die Neuplanungs-Sperre existiert doppelt.~~ **Zurückgezogen am 25.08.2026 (Phase 1).** Beim Lesen des Codes zeigte sich: die Doppelung ist Absicht und dokumentiert — Stufe 1 (Set im Prozess) spart im häufigen Fall die Datenbankrunde, Stufe 2 (Reservierung) greift über Invocations hinweg, was Stufe 1 prinzipbedingt nicht kann. Kein Befund, sondern ein bewusster Aufbau. Phase 6 fasst sie nicht an. | `lib/plan.ts:1002-1010` |
-| C3 | Anstoss-Sperren (90 s für Neuplanung, 20 s für Uhr-Abgleich) liegen im Prozess und greifen zwischen Invocations nicht. | `lib/plan.ts:1247,1370` |
-| C4 | Einstellungen und Modellwahl werden 60 s im Prozess zwischengespeichert. Eine Änderung auf `/admin` wirkt verzögert, und zwei gleichzeitige Invocations können unterschiedliche Einstellungen benutzen. | `lib/engines/settings.ts:249`, `lib/llm/modellWahl.ts:116,117` |
-| C5 | Budget-Stand und Rückfall-Zustand liegen ebenfalls im Prozess. | `lib/budget.ts:70`, `lib/llm/rueckfall.ts:105` |
+| ~~C1~~ | Token-Spur liegt in einer Map, `/admin` sieht sie nicht | Sie sammelt innerhalb **eines** proaktiven Laufs und wird am Ende in die Datenbank geschrieben (`proactive_last_run`). `/admin` liest sie von dort. |
+| ~~C2~~ | Die Neuplanungs-Sperre existiert doppelt | Zweistufig und dokumentiert: Stufe 1 im Prozess spart die Datenbankrunde im häufigen Fall, Stufe 2 greift über Invocations hinweg. |
+| ~~C3~~ | Anstoss-Sperren greifen zwischen Invocations nicht | Sie zielen auf die Häufung **innerhalb** einer Werkzeug-Runde — und die teilt sich immer eine Invocation. Steht so im Code. |
+| ~~C4~~ | 60-s-Caches wirken verzögert | Beide haben eine Invalidierung (`leereEngineSettings`, `leereWahlCache`) und fallen bei jedem Datenbankfehler auf die Code-Vorgaben. |
+| ~~C5~~ | Budget- und Rückfall-Zustand liegen im Prozess | Beide ausdrücklich als „ehrlich begrenzte Lösung" beschrieben, mit dem Grund daneben. |
+
+**Der Fehler lag in der Methode, und er ist lehrreich:** ich hatte nach den Deklarationszeilen gegrept (`^let`, `^const … = new Map`) und die Treffer als Befund notiert, ohne die Kommentare darüber zu lesen. Ein Grep zeigt die Zeile, nicht den Grund. Fünf von fünf Befunden entstanden so.
+
+Phase 6 baut deshalb nichts um, sondern sichert das ab, was gefehlt hat — siehe unten.
 
 ### D — Der Kontext des Coachs
 
@@ -320,6 +324,16 @@ Der alte Block bleibt deshalb stehen und wird **überschrieben statt gelöscht**
 
 **Abnahme:** kein `let`/`Map`/`Set` im Modulscope mehr, der über eine Anfrage hinaus gelten soll, ohne begründenden Kommentar. Test, der das prüft.
 **Risiko:** niedrig bis mittel. Migration nötig.
+
+#### Erledigt am 25.08.2026 (`3d01fd3`) — **ohne Umbau, denn es gab nichts umzubauen**
+
+Alle fünf Aufgaben oben fielen weg: die Befunde C1–C5 waren falsch (siehe Befundlage). **Keine Migration nötig.** Was blieb, ist die Abnahme — und die war das eigentlich Wertvolle.
+
+`tests/modulzustand.test.mjs` prüft jeden veränderlichen Modulzustand auf eine Begründung. Er unterscheidet Nachschlagetabellen (in einer Zeile befüllt) von echtem Zustand (leere Map/Set oder `let`) und verlangt einen erklärenden Kommentar davor. **Nachweislich in der Lage zu scheitern:** mit einer testweise eingefügten unbegründeten Map wird er rot, danach wieder grün.
+
+**Der Test hat sich beim Bauen zweimal selbst korrigiert** — und das ist der Beleg, dass seine eingebaute Sicherung nötig ist. Erst scheiterte der Regex an verschachtelten Generics (`Map<string, Record<string, X>>` enthält selbst ein `>`), dann frass das greedy `<.*>` so weit, dass auch die *leere* Klammer als „befüllt" galt. Beide Male fand die Suche nur fünf statt elf Stellen — und hätte ohne die Mindestzahl-Prüfung trotzdem „alles begründet" gemeldet. **Genau diese Sicherung fehlte in Phase 0.**
+
+Vier Stellen hatten wirklich keine Begründung und haben jetzt eine: die Log-Entpreller in `polar.ts` und `suunto.ts` (kein fachlicher Zustand — ohne sie schreibt jeder Sync dieselbe Warnung erneut), der Einstellungs-Cache und der Athleten-Cache der Modellwahl.
 
 ---
 
