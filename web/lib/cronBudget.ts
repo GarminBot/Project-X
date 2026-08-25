@@ -126,15 +126,24 @@ export function starteZeitbudget(gesamtMs: number, startBedarfMs: number, hartes
   //
   // Es geht dabei nichts verloren — vertagte Athleten stehen beim naechsten
   // Tick VORN (aelteste zuerst, siehe getUserIdsForBackgroundWork), und die
-  // Morgennachricht hat mehrere unabhaengige Ausloeser. Was fehlt, ist die
-  // MESSBARKEIT: `deferred`, `checked` und `dauerMs` existieren nur im
-  // HTTP-Antwortkoerper, den der externe Cron verwirft. Solange das so ist,
-  // bleibt die Frage "reicht die Schleife noch?" eine Meinung.
+  // Morgennachricht hat mehrere unabhaengige Ausloeser.
   //
-  // Der richtige Hebel bei mehr Konten ist deshalb nicht die Reserve, sondern
-  // erst Beobachtbarkeit und dann ggf. Fan-out — eine eigene Invocation je
-  // Athlet, wie es dispatchWatchSync und /api/internal/plan-regenerate schon
-  // vormachen.
+  // ── BEIDE FOLGERUNGEN VON DAMALS SIND INZWISCHEN ERLEDIGT ────────────────
+  //
+  // Hier stand: es fehle die MESSBARKEIT (deferred/checked/dauerMs nur im
+  // HTTP-Antwortkoerper, den der externe Cron verwirft), und der richtige
+  // Hebel bei mehr Konten sei "erst Beobachtbarkeit und dann ggf. Fan-out".
+  //
+  // Beides ist am 25.08. gebaut worden: die Zahlen landen ueber merkeLauf in
+  // system_pulse (lib/heartbeat.ts), und der Fan-out laeuft (lib/fanout.ts,
+  // app/api/internal/athlete-tick). Gemessen wurde daraufhin genau der oben
+  // gerechnete Fall: "angesehen=2 vertagt=2 dauer=41s" bei vier Athleten,
+  // danach "angesehen=4 vertagt=0 dauer=30s bahnen=8".
+  //
+  // Der Absatz bleibt trotzdem stehen, weil die Rechnung darueber weiter gilt:
+  // sie ist die Begruendung dafuer, warum die Reserve NICHT gedeckelt wird —
+  // und der sequenzielle Weg ist seit dem Fan-out der Rueckweg (fanoutMax = 1),
+  // nicht der Normalfall.
   const reserve = () =>
     gemessen ? Math.max(maxGemessen * ZUSCHLAG, MINDEST_RESERVE_MS) : startBedarfMs;
 

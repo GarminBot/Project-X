@@ -175,6 +175,11 @@ async function lauf(anfrageUrl: string) {
   const ergebnisse: TickErgebnis[] = [];
   let offen = 0;
   let abgelehnt = 0;
+  // Warum eine EIGENE Liste und nicht errors: ein offener Athlet ist kein
+  // Fehlschlag (siehe unten), er darf also weder `ok` kippen noch den
+  // Fehlerzaehler hochtreiben. Fuer die Alarmnachricht ist der Grund aber das
+  // Einzige, was zaehlt — dort wird beides zusammengefuehrt.
+  const offeneGruende: string[] = [];
 
   if (k === 1) {
     // Der Rueckweg: exakt das bisherige Verhalten, inklusive der
@@ -209,7 +214,18 @@ async function lauf(anfrageUrl: string) {
       // wahrscheinlich weiter — das ist keine Fehlermeldung, sondern fehlende
       // Buchhaltung. NICHT als Fehler zaehlen, sonst alarmiert ein langsamer
       // Athlet den Betreiber.
+      //
+      // Den GRUND behalten wir trotzdem. Er unterscheidet zwei Lagen, die
+      // sonst identisch aussehen: "ein Athlet war langsam" (Frist abgelaufen)
+      // und "der Transport funktioniert gar nicht" — falsche APP_URL, Route
+      // nicht deployt, Vercel weist ab. Der zweite Fall macht ALLE Bahnen
+      // offen, und dann steht in der Alarmnachricht sonst "Erste Meldung:
+      // (keine)".
+      //
+      // Das ist genau der Fehler, der an diesem Tag dreimal aufgetreten ist:
+      // die Diagnose liegt vor und wird weggeworfen.
       offen++;
+      offeneGruende.push(`${userId}: keine Antwort (${ausgang.grund})`);
       return null;
     });
     ergebnisse.push(...(r.filter(Boolean) as TickErgebnis[]));
@@ -286,7 +302,13 @@ async function lauf(anfrageUrl: string) {
   // Als EINZIGE der vier Routen mit dem eigenen Zaehler statt checked minus
   // gescheitert: nur hier gibt es den dritten Zustand (angestossen, keine
   // Antwort), und der ist weder das eine noch das andere.
-  await meldeLaufLage("activity-check", checked, erfolgreich, errors);
+  //
+  // Die offenen Gruende gehen MIT in die Meldung. Der Alarm feuert ohnehin nur
+  // bei erfolgreich === 0 — und genau dann ist "keine Antwort von
+  // http://localhost:3000/api/internal/athlete-tick" die Information, die den
+  // Betreiber in einer Sekunde zur Ursache fuehrt, statt ihn bei den
+  // Zugangsdaten eines Athleten suchen zu lassen.
+  await meldeLaufLage("activity-check", checked, erfolgreich, [...errors, ...offeneGruende]);
 
   // Die Zahlen persistieren, BEVOR sie zurueckgegeben werden: der externe
   // Cron-Dienst wirft den Antwortkoerper weg. Ohne das bleibt "werden
@@ -302,6 +324,27 @@ async function lauf(anfrageUrl: string) {
     offen,
     abgelehnt,
     bahnen: k,
+    // Zwei Faelle, in denen die Zahlen allein in die Irre fuehren.
+    //
+    // (1) Nur offene Bahnen: "offen=4" sagt nicht, WARUM. /admin soll den
+    //     Grund zeigen, ohne dass jemand auf einen Alarm wartet.
+    //
+    // (2) Vercels Tages-Cron schreibt in DIESELBE Zeile (er re-exportiert
+    //     denselben Handler, activity-check-daily/route.ts). Er laeuft
+    //     bewusst sequenziell — wer die Zeile kurz danach liest, saehe
+    //     "bahnen=1" und hielte den Fan-out fuer abgeschaltet. Der naechste
+    //     10-Minuten-Tick ueberschreibt das zwar binnen Minuten, aber in
+    //     genau diesen Minuten wuerde man das Falsche schliessen.
+    //
+    // Bewusst KEINE eigene Puls-Zeile je Variante: das waeren neun statt vier
+    // Kennungen, und die drei anderen Varianten (morning-briefing-2/-3,
+    // plan-review-2/-3) tun dieselbe Arbeit — dort ist "der letzte Lauf
+    // gewinnt" die richtige Anzeige, nicht ein Problem.
+    hinweis: vercelTick
+      ? "Vercel-Tagescron (sequenziell), nicht der 10-Minuten-Takt"
+      : offen > 0 && erfolgreich === 0
+        ? offeneGruende[0]
+        : undefined,
   });
 
   return {
@@ -315,6 +358,7 @@ async function lauf(anfrageUrl: string) {
     // Angestossen, keine Antwort. Kein Fehler, aber auch kein Erfolg — und der
     // Grund, warum die Alarm-Bedingung auf "erfolgreich" umgestellt wurde.
     offen,
+    offeneGruende,
     abgelehnt,
     bahnen: k,
     bahnenGrund: kGrund,

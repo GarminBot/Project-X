@@ -155,7 +155,9 @@ test("die drei Ausgaenge des Arbeiters werden unterschieden", async (t) => {
   await t.test("unbeantwortet zaehlt als angesehen, aber nicht als erfolgreich", () => {
     // Genau der dritte Zustand, fuer den meldeLaufLage umgebaut wurde.
     assert.match(ROUTE, /checked = ergebnisse\.length \+ offen;/);
-    assert.match(ROUTE, /meldeLaufLage\("activity-check", checked, erfolgreich, errors\)/);
+    // Die Fehlerliste ist zusammengesetzt (errors plus die Gruende der
+    // unbeantworteten Bahnen) — geprueft in tests/offeneBahn.test.mjs.
+    assert.match(ROUTE, /meldeLaufLage\("activity-check", checked, erfolgreich, \[/);
   });
 
   await t.test("und er wird NICHT als Fehler gezaehlt", () => {

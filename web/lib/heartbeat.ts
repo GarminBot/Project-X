@@ -141,6 +141,15 @@ export async function merkeLauf(
     abgelehnt?: number;
     /** Wie viele Bahnen gleichzeitig liefen. 1 = sequenziell wie frueher. */
     bahnen?: number;
+    /**
+     * Kurzer Klartext, wenn die Zahlen allein nicht reichen.
+     *
+     * Gebraucht fuer den Fall, in dem alle Bahnen unbeantwortet bleiben: die
+     * Zahl "offen=4" sagt nicht, WARUM. Der Grund (falsche Ziel-Adresse, Route
+     * nicht deployt, Frist abgelaufen) steht an der Stelle laengst zur
+     * Verfuegung und wurde bisher verworfen.
+     */
+    hinweis?: string;
     /** Startmarke: der Lauf hat begonnen, das Ergebnis steht noch aus. */
     laeuft?: boolean;
   },
@@ -164,6 +173,9 @@ export async function merkeLauf(
     zahlen.dauerMs !== undefined ? `dauer=${Math.round(zahlen.dauerMs / 1000)}s` : null,
     zahlen.reserveMs !== undefined ? `reserve=${Math.round(zahlen.reserveMs / 1000)}s` : null,
     zahlen.bahnen !== undefined ? `bahnen=${zahlen.bahnen}` : null,
+    // Gekuerzt: die Notiz ist eine Zeile auf /admin, kein Protokoll. Der
+    // vollstaendige Text steht in der Alarmnachricht.
+    zahlen.hinweis ? `— ${zahlen.hinweis.slice(0, 160)}` : null,
   ].filter(Boolean);
   await merkePuls(`lauf-${route}` as PulsId, teile.join(" "));
 }

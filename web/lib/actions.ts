@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
 import { requireExistingUser, requireUser } from "./auth";
 import { zeitzoneOderZurich } from "./time";
+import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
 import { linkCodes, type PerformanceSettings } from "@/db/schema";
 import { LEVELS, SPORTS, istSport, type Level, type Sport } from "./framework";
@@ -183,7 +184,11 @@ async function syncEinzeln(
     await mitSyncSperre(user.sub, provider, () => lauf(user.sub), { warten: true });
     if (!eigeneSpur) await merkeSyncSpur(user.sub, provider, [{ name: "Abruf", ergebnis: "erfolgreich" }]);
   } catch (err) {
-    syncError = err instanceof Error ? err.message : "Sync fehlgeschlagen.";
+    // fehlerText statt err.message: bei einem Datenbankfehler ist message reiner
+    // SQL-Rumpf von Drizzle, und die Spur behaelt nur 200 Zeichen. Genau daran
+    // ist ein Kalender zwoelf Tage lang unbemerkt ausgefallen — und hier steht
+    // ein Mensch davor, der gerade auf den Knopf gedrueckt hat.
+    syncError = fehlerText(err) || "Sync fehlgeschlagen.";
     await merkeSyncSpur(user.sub, provider, [{ name: "Abruf", ergebnis: syncError.slice(0, 200), fehler: true }]);
   }
   // Ausserhalb des try: auch bei einem geworfenen Teilfehler koennen bereits

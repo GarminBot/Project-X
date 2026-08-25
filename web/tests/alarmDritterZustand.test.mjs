@@ -89,12 +89,16 @@ test("alle vier Routen geben den Erfolg weiter, nicht den Fehlschlag", async (t)
     });
   }
 
+  // Die Fehlerliste ist dort zusammengesetzt: errors PLUS die Gruende der
+  // unbeantworteten Bahnen. Der Alarm feuert nur bei erfolgreich === 0, und
+  // genau dann ist "keine Antwort von <URL>" die einzige brauchbare Angabe —
+  // errors ist in dem Fall leer. Siehe tests/offeneBahn.test.mjs.
   await t.test("activity-check — eigener Zaehler, weil es dort drei Ausgaenge gibt", () => {
     // Als EINZIGE Route verteilt sie an eigene Invocations. Dazwischen liegt
     // "angestossen, keine Antwort" — weder erfolgreich noch gescheitert.
     // checked - gescheitert waere dort schlicht falsch.
     const s = readFileSync(new URL("../app/api/cron/activity-check/route.ts", import.meta.url), "utf8");
-    assert.match(s, /meldeLaufLage\("activity-check", checked, erfolgreich, errors\)/);
+    assert.match(s, /meldeLaufLage\("activity-check", checked, erfolgreich, \[/);
     assert.match(s, /checked = ergebnisse\.length \+ offen;/);
   });
 });

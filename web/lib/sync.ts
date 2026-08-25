@@ -407,7 +407,7 @@ export async function syncPolarForUser(userId: string): Promise<void> {
           : "keine — Polar liefert nur Einheiten, die NACH dem Verbinden hochgeladen wurden",
     });
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
+    const text = fehlerText(err);
     fehler.push(`Trainings: ${text}`);
     spur.push({ name: "Trainings", ergebnis: text, fehler: true });
   }
@@ -420,7 +420,7 @@ export async function syncPolarForUser(userId: string): Promise<void> {
       ergebnis: items.length > 0 ? `${items.length} Tage` : "keine Nächte im 28-Tage-Fenster",
     });
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
+    const text = fehlerText(err);
     fehler.push(`Gesundheitsdaten: ${text}`);
     spur.push({ name: "Schlaf & Nightly Recharge", ergebnis: text, fehler: true });
   }
@@ -449,7 +449,7 @@ export async function syncPolarForUser(userId: string): Promise<void> {
         });
     }
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
+    const text = fehlerText(err);
     console.warn("Polar: Gewichts-Abruf fehlgeschlagen:", err);
     spur.push({ name: "Gewicht", ergebnis: text, fehler: true });
   }
@@ -533,7 +533,7 @@ export async function syncSuuntoForUser(userId: string): Promise<void> {
           : `keine im Zeitraum (${erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14} Tage)`,
     });
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
+    const text = fehlerText(err);
     fehler.push(`Trainings: ${text}`);
     spur.push({ name: "Trainings", ergebnis: text, fehler: true });
   }
@@ -556,7 +556,7 @@ export async function syncSuuntoForUser(userId: string): Promise<void> {
       ergebnis: naechte.length > 0 ? `${naechte.length} Nächte` : "keine Nächte im Zeitraum",
     });
   } catch (err) {
-    const text = err instanceof Error ? err.message : String(err);
+    const text = fehlerText(err);
     fehler.push(`Schlaf: ${text}`);
     spur.push({ name: "Schlaf", ergebnis: text, fehler: true });
   }
