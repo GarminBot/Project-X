@@ -122,6 +122,7 @@ export async function GET(req: Request) {
     await mitSpur(
       { quelle: "cron", userId, budget: 2, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
       async () => {
+    let frueheRollReservierung = false;
     try {
       // ZUERST zaehlen, nicht erst nach den teuren Abfragen.
       //
@@ -135,6 +136,31 @@ export async function GET(req: Request) {
       // "Angesehen" ist die richtige Bedeutung fuer diesen Zaehler — ob dabei
       // etwas zu tun war, sagt schon skipped.
       checked++;
+
+      // ── ERST DIE BILLIGE ABSAGE, DANN DER TEURE VORLAUF ──────────────────
+      //
+      // Darunter folgen sechs Datenbankabfragen (Profil, aktiver Plan,
+      // Ueberlastung, 60 Aktivitaeten, Soll-Ist, Wettkaempfe), nur damit
+      // planRefreshNeed entscheiden kann. Sie sind noetig, solange ein
+      // Neuaufbau noch moeglich ist.
+      //
+      // Ist der EINE Neuaufbau-Platz dieses Laufs aber schon vergeben, kann
+      // dieser Athlet nur noch gerollt werden — und ob das heute schon
+      // passiert ist, steht in einer einzigen Zeile. Bisher wurde sie erst
+      // NACH dem ganzen Vorlauf gelesen: die beiden zusaetzlichen Tagesticks
+      // (-2, -3) zahlten den Vorlauf fuer jeden bereits gerollten Athleten
+      // vollstaendig, um ihn danach zu verwerfen. Bei drei Ticks und vier
+      // Konten sind das rund 48 verworfene Abfragen taeglich.
+      const nurRollen = neuaufbauVersuche >= MAX_REGENERATIONS_PER_RUN;
+      // Die Reservierung wird hier schon geholt, nicht nur gelesen: ein
+      // getrenntes Lesen waere ein zweites Rennen zwischen Pruefung und
+      // Reservierung. Sie wird weiter unten verwendet.
+      frueheRollReservierung = nurRollen ? await claimNotification(userId, "plan-roll", todayIsoZurich()) : false;
+      if (nurRollen && !frueheRollReservierung) {
+        skipped.push(`${userId}: heute bereits gerollt`);
+        return;
+      }
+
       const profile = await getAthleteProfile(userId);
       const { customCoverageUntil } = await getActivePlan(userId, profile);
       // Überlastung ist ein eigenständiger Auslöser, unabhängig vom Alter des
@@ -211,7 +237,11 @@ export async function GET(req: Request) {
       // Tage anhaengen statt einen. Genau deshalb sind die zwei zusaetzlichen
       // Laeufe unbedenklich — sie sind Nachholchancen, keine Verdreifachung:
       // wer schon gerollt ist, faellt hier heraus.
-      if (!(await claimNotification(userId, "plan-roll", todayIsoZurich()))) {
+      // Wurde die Reservierung oben schon geholt (Neuaufbau-Platz vergeben),
+      // gilt sie hier weiter — ein zweiter Aufruf wuerde sie sich selbst
+      // wegnehmen und den Athleten faelschlich als "heute bereits gerollt"
+      // ueberspringen.
+      if (!frueheRollReservierung && !(await claimNotification(userId, "plan-roll", todayIsoZurich()))) {
         skipped.push(`${userId}: heute bereits gerollt`);
         return;
       }
@@ -234,6 +264,13 @@ export async function GET(req: Request) {
     } catch (err) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
       gescheitert++;
+      // Eine frueh geholte, nie bestaetigte Reservierung zurueckgeben. Sie
+      // verfaellt zwar nach 10 Minuten von selbst, aber die Ticks liegen acht
+      // Stunden auseinander — ohne Freigabe waere der Rollvorgang dieses Tages
+      // an einem Fehler verloren, der mit dem Rollen nichts zu tun hatte.
+      if (frueheRollReservierung) {
+        await releaseNotification(userId, "plan-roll", todayIsoZurich()).catch(() => {});
+      }
     }
       },
     );
