@@ -69,21 +69,72 @@ export async function merkeWebhookGesichert(): Promise<void> {
 }
 
 /**
+ * Registriert den Webhook mit dem Geheimnis — von selbst, ohne Klick.
+ *
+ * Der Grund: die offene Vorgabe blieb offen, solange niemand auf /admin
+ * geklickt hat, und ein Klick, der nie faellig wird, faellt nie auf. Nach
+ * diesem Aufruf schickt Telegram den Header mit, der naechste Aufruf
+ * schliesst die Tuer dann selbst (siehe unten).
+ *
+ * setWebhook ist idempotent und wird mit DERSELBEN Adresse aufgerufen, die
+ * ohnehin registriert ist — es kommt nur das Geheimnis dazu.
+ */
+async function sichereWebhookSelbst(): Promise<void> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const geheimnis = telegramWebhookGeheimnis();
+  if (!token || !geheimnis) return;
+  const { publicAppUrl } = await import("./appUrl");
+  const url = `${publicAppUrl()}/api/telegram/webhook`;
+  if (url.includes("localhost") || url.includes("127.0.0.1")) return;
+  const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ url, secret_token: geheimnis, allowed_updates: ["message"] }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const j = (await res.json()) as { ok?: boolean; description?: string };
+  if (!j.ok) throw new Error(j.description ?? "Telegram hat abgelehnt");
+  console.warn(`Telegram-Webhook selbst nachregistriert (${url}) — ab dem naechsten Aufruf gilt das Geheimnis.`);
+}
+
+/**
  * Ist der Aufruf echt?
  *
  * Streng, sobald der Webhook mit Geheimnis registriert wurde. Vorher offen —
- * aber mit einer Logzeile, die sagt, was zu tun ist.
+ * aber der offene Zustand heilt sich jetzt selbst, statt auf einen Klick zu
+ * warten, der nie faellig wird.
  */
 export async function istEchterTelegramAufruf(req: Request): Promise<boolean> {
   const erwartet = telegramWebhookGeheimnis();
   const mitgeschickt = req.headers.get("x-telegram-bot-api-secret-token");
-  if (erwartet && mitgeschickt === erwartet) return true;
+  if (erwartet && mitgeschickt === erwartet) {
+    // ── DIE TUER SCHLIESST SICH SELBST ──────────────────────────────────────
+    //
+    // Kam das Geheimnis EINMAL korrekt an, ist bewiesen, dass Telegram den
+    // Webhook mit Geheimnis kennt — ab jetzt darf streng geprueft werden,
+    // ohne dass jemand etwas tut. Der Klick auf /admin bleibt als
+    // ausdruecklicher Weg bestehen, ist aber nicht mehr die Bedingung.
+    //
+    // Ohne await: die Antwort an Telegram darf nicht auf einen Schreibvorgang
+    // warten (Telegram wiederholt nach 2 s).
+    if (!(await webhookIstGesichert())) {
+      void merkeWebhookGesichert()
+        .then(() => console.warn("Telegram-Webhook scharf geschaltet: das Geheimnis kam korrekt an."))
+        .catch((err) => console.error("Webhook-Zustand konnte nicht gemerkt werden:", err));
+    }
+    return true;
+  }
 
   if (await webhookIstGesichert()) return false;
 
+  // Kein Header UND nicht gesichert: der Webhook ist also ohne Geheimnis
+  // registriert. Diesen einen Aufruf noch durchlassen (sonst waere Telegram
+  // tot, bis jemand eingreift) und die Registrierung im Hintergrund
+  // nachziehen — der naechste Aufruf traegt dann den Header.
   console.warn(
-    "Telegram-Webhook OHNE Geheimnis erreichbar — auf /admin einmal 'Telegram-Webhook sichern' klicken. " +
-      "Bis dahin kann jeder, der die Adresse kennt, Nachrichten im Namen eines Athleten faelschen.",
+    "Telegram-Webhook OHNE Geheimnis erreichbar — er wird jetzt selbst nachregistriert. " +
+      "Bis der naechste Aufruf kommt, kann jeder, der die Adresse kennt, Nachrichten im Namen eines Athleten faelschen.",
   );
+  void sichereWebhookSelbst().catch((err) => console.error("Webhook-Nachregistrierung fehlgeschlagen:", err));
   return true;
 }
