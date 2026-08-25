@@ -263,6 +263,16 @@ Ein Detail, das vorher jeder Renderer selbst entschied: bei einem AM/PM-Doppelta
 
 **Risiko:** mittel. Kosten messen: der Plan-Block wird pro Zug einmal zusätzlich gerendert — Zahl im Commit festhalten.
 
+#### Erledigt am 25.08.2026 (`1f8adc2`)
+
+**Eine Abweichung von der ursprünglichen Aufgabe, mit Zahlen begründet.** Der Entwurf sagte „der Plan-Block im laufenden Zug wird **ersetzt**". Das hätte geheissen, den Kontext neu zu bauen — und damit den gecachten Prefix zu entwerten: rund 8'500 Tokens, neu schreiben (2× bei 1h-TTL) statt lesen (0.1×), also **rund 16'000 Token-Äquivalente pro Zug mit Änderung**. Der frische Stand als eigener, klar markierter Block kostet an den echten Konten gemessen **96 bis 331 Tokens**. Faktor 50 bis 170.
+
+Der alte Block bleibt deshalb stehen und wird **überschrieben statt gelöscht**. Die Prompt-Regel ist damit keine Bitte um Vertrauen mehr, sondern eine Aussage über die Reihenfolge: der spätere Block gilt, weil er später kommt — und für alle anderen Tage gilt der Block oben unverändert weiter. Genau das stand vorher nirgends und ist der Grund, warum ein Ausschnitt genügt.
+
+**Beim Aufräumen kam ein dritter Renderer zum Vorschein:** `planAusschnitt` in `planEditTool.ts` baute seine Kennzahlen selbst und kannte weder Uhr-Status noch Wettkampf. Ausgerechnet der Text, der dem Modell den *neuen* Stand mitteilt, wich vom Kontext ab. Beide bauen die Zeile jetzt mit `planZeileText`; die Ausgabe ist byte-identisch zur bisherigen (in zehn Fällen gegengeprüft, bevor umgestellt wurde). Der Lint meldete danach drei tot gewordene Bausteine, die entfernt sind.
+
+7 neue Prüfungen, darunter der Beweis, dass es kein zweiter Rechenweg ist: die Zeile aus dem Werkzeug-Ergebnis muss Zeichen für Zeichen der entsprechen, die `planZeileText` aus der frischen Sicht baut.
+
 ---
 
 ### Phase 5 — Zahlen vereinheitlichen
