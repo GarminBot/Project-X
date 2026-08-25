@@ -99,6 +99,11 @@ export type AthleteProfile = {
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
   morningBriefingLastSentDate: string | null;
+  // Nur lesend, fuer die Zustandszeile auf /profil und /admin
+  // (lib/briefingLage.ts). Die Spalten kommen ohnehin aus dem select() —
+  // sie wurden bisher nur weggelassen.
+  morningBriefingClaimedAt: Date | null;
+  proactiveLastRun: ProactiveRunLog | null;
   performanceSettings: PerformanceSettings | null;
   indexFingerCm: number | null;
   planLastRegeneratedAt: Date | null;
@@ -187,6 +192,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
     morningBriefingLastSentDate: profile.morningBriefingLastSentDate,
+    morningBriefingClaimedAt: profile.morningBriefingClaimedAt ?? null,
+    proactiveLastRun: profile.proactiveLastRun ?? null,
     performanceSettings: profile.performanceSettings ?? null,
     indexFingerCm: profile.indexFingerCm ?? null,
     planLastRegeneratedAt: profile.planLastRegeneratedAt,

@@ -22,7 +22,8 @@ import {
 } from "@/lib/actions";
 import ResetCoachButton from "@/components/ResetCoachButton";
 import SubmitButton from "@/components/SubmitButton";
-import { todayIsoZurich } from "@/lib/time";
+import { briefingLage, tonKlasse } from "@/lib/briefingLage";
+import { todayIsoIn, todayIsoZurich } from "@/lib/time";
 
 export const metadata = { title: "Profil — AI-Coach" };
 
@@ -66,6 +67,18 @@ export default async function ProfilPage({
   const hasMessenger = connections.some((c) => c.provider === "telegram" || c.provider === "whatsapp");
   const cocktail = getCocktail(profile.sport, profile.level);
   const today = todayIsoZurich();
+  // Ortsdatum des Athleten, nicht das Serverdatum: morningBriefingLastSentDate
+  // wird in SEINER Zone geschrieben, ein UTC-Vergleich waere zwischen
+  // Mitternacht und 02 Uhr Sommerzeit einen Tag daneben.
+  const lage = briefingLage(
+    {
+      aktiv: profile.morningBriefingEnabled,
+      datum: profile.morningBriefingLastSentDate,
+      reserviertSeit: profile.morningBriefingClaimedAt,
+      lauf: profile.proactiveLastRun,
+    },
+    todayIsoIn(profile.timezone),
+  );
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -534,6 +547,19 @@ export default async function ProfilPage({
             )}
           </div>
         </form>
+        {/* ── DER ZUSTAND, NICHT NUR DIE EINSTELLUNG ────────────────────────
+            Diesen Abschnitt gab es nur als Formular: Schalter, Uhrzeit,
+            Speichern. Ob die Nachricht heute tatsaechlich kam — und wenn
+            nein, warum nicht — stand ausschliesslich auf /admin, und dorthin
+            kommt genau ein Konto. Fuer alle anderen war "keine Nachricht"
+            ununterscheidbar von "der Coach hatte nichts zu sagen".
+
+            Dieselbe Ableitung wie auf /admin (lib/briefingLage.ts), damit die
+            beiden Seiten nicht auseinanderlaufen koennen. */}
+        <p className="mt-3 border-t border-surface-border pt-3 text-sm">
+          <span className="text-zinc-500">Heute: </span>
+          <span className={tonKlasse(lage.ton)}>{lage.text}</span>
+        </p>
       </details>
 
       <details className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">

@@ -105,6 +105,26 @@ export function starteZeitbudget(gesamtMs: number, startBedarfMs: number, hartes
   // kostet EINEN Athleten EINEN Tick (10 Minuten, in einem sechs Stunden
   // breiten Morgenfenster), zu optimistisch kostet den ganzen Rest des Laufs
   // ohne jede Spur. Solange das so steht, gewinnt das Maximum.
+  //
+  // ── UND EINE DECKELUNG? NACHGEMESSEN: NEIN ──────────────────────────────
+  //
+  // Ein Audit hat vorgeschlagen, die Reserve zusaetzlich gegen das Laufbudget
+  // zu deckeln (etwa auf die Haelfte), weil ein einziger langsamer Durchgang
+  // rechnerisch den Rest des Ticks beenden kann. Das stimmt — aber es tritt
+  // nicht ein, und die Deckelung wuerde genau die Starts wieder zulassen, die
+  // der Absatz darueber ausschliesst.
+  //
+  // Gemessen an der Produktion (25.08.2026, api_usage + sent_notifications):
+  // die Briefing-Aufrufe dauern 5-9 s, an einem Ausreissertag hoechstens 24 s.
+  // Nach dem ersten Durchgang liegt die Reserve damit bei ~12 s statt bei den
+  // 32 s des Startwerts, und alle vier Konten passen in EINEN Tick. Belegt:
+  // 4 von 4 bestaetigten Morgennachrichten an acht Tagen in Folge, ohne
+  // Ausfall. Der Startwert von 32 s greift nur beim allerersten Durchgang,
+  // und da ist die Invocation noch leer.
+  //
+  // Wenn diese Zahlen kippen — mehr Konten, langsamere Aufrufe —, ist der
+  // richtige Hebel nicht die Reserve, sondern dass ein langsamer Athlet die
+  // anderen ueberhaupt nicht mehr blockiert (Fan-out statt Schleife).
   const reserve = () =>
     gemessen ? Math.max(maxGemessen * ZUSCHLAG, MINDEST_RESERVE_MS) : startBedarfMs;
 

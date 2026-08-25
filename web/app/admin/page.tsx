@@ -68,6 +68,7 @@ import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
 import GarminKatalog from "@/components/GarminKatalog";
 import { GARMIN_KATALOG } from "@/lib/garminCatalog";
+import { alterInMinuten, alterText, briefingLage, tonKlasse, type Lage, type Ton } from "@/lib/briefingLage";
 import type { EngineSettings } from "@/db/schema";
 
 export const metadata = { title: "Engines — AI-Coach" };
@@ -95,69 +96,6 @@ function rhrMethodenText(tage: { restingHr: number | null; restingHrMethod?: str
   };
   const teile = [...zaehler.entries()].map(([k, n]) => `${namen[k] ?? k}: ${n}`);
   return `${teile.join(", ")}${zaehler.size > 1 ? " — gemischt, der Vergleich nutzt nur die Gruppe von heute" : ""}`;
-}
-
-/**
- * Alter eines Zeitstempels in Minuten.
- *
- * Bewusst eine eigene Funktion ausserhalb der Komponente: `Date.now()` direkt
- * im Rumpf einer Server-Komponente ist laut React-Regeln unrein und wird vom
- * Linter beanstandet — dieselbe Stelle gab es schon einmal auf /verbindungen.
- */
-function alterInMinuten(iso: string | null | undefined): number | null {
-  if (!iso) return null;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? Math.round((Date.now() - ms) / 60000) : null;
-}
-
-type Ton = "gut" | "warn" | "schlecht" | undefined;
-type Lage = { text: string; ton: Ton };
-
-function tonKlasse(ton: Ton): string {
-  return ton === "gut"
-    ? "text-emerald-600 dark:text-emerald-400"
-    : ton === "warn"
-      ? "text-amber-600 dark:text-amber-400"
-      : ton === "schlecht"
-        ? "text-rose-600 dark:text-rose-400"
-        : "text-zinc-500";
-}
-
-function alterText(min: number | null): string {
-  if (min == null) return "nie";
-  if (min < 1) return "gerade eben";
-  if (min < 90) return `vor ${min} Min`;
-  const std = Math.round(min / 60);
-  return std < 48 ? `vor ${std} Std` : `vor ${Math.round(std / 24)} Tagen`;
-}
-
-/**
- * Kam die Morgennachricht heute — und wenn nein, warum nicht?
- *
- * Der Grund kommt aus dem Protokoll des letzten Hintergrund-Laufs, nicht aus
- * einer erneuten Rechnung: nur so steht hier, was der Sender TATSAECHLICH
- * entschieden hat, statt was er jetzt entscheiden wuerde.
- */
-function briefingLage(a: BackendUeberblick, heute: string): Lage {
-  if (!a.briefingAktiv) return { text: "ausgeschaltet", ton: undefined };
-  if (a.briefingDatum === heute) return { text: "heute gesendet", ton: "gut" };
-
-  // Reservierung laeuft gerade — normal fuer wenige Sekunden, sonst haengt es.
-  const reserviertSeit = alterInMinuten(a.briefingReserviertSeit);
-  if (reserviertSeit != null && reserviertSeit < 10) {
-    return { text: "läuft gerade", ton: undefined };
-  }
-
-  const lauf = a.letzterLauf;
-  if (!lauf) return { text: "offen — noch kein Hintergrund-Lauf", ton: "schlecht" };
-  if (lauf.briefing === "fehler") return { text: `Fehler: ${lauf.briefingGrund}`.slice(0, 80), ton: "schlecht" };
-  if (lauf.briefing === "wartet") return { text: `offen — ${lauf.briefingGrund}`.slice(0, 80), ton: "warn" };
-  // Fenster zu: heute kommt garantiert nichts mehr. Rot, nicht gelb — "offen"
-  // würde suggerieren, es könnte noch kommen.
-  if (lauf.briefing === "verpasst") return { text: `verpasst — ${lauf.briefingGrund}`.slice(0, 80), ton: "schlecht" };
-  // "gesendet"/"schon-gesendet" im Protokoll, aber Datum nicht heute: der Lauf
-  // ist von gestern und heute war der Sender noch nicht dran.
-  return { text: `offen — letzter Lauf ${alterText(alterInMinuten(lauf.at))}`, ton: "warn" };
 }
 
 /** Laeuft der Hintergrund-Takt ueberhaupt? Ohne ihn passiert gar nichts. */
@@ -567,7 +505,7 @@ export default async function AdminPage({
                 // geschrieben — gegen Zuercher Zeit verglichen zeigt die Zeile
                 // bei abweichender Zone gelb "offen", obwohl die Nachricht
                 // fuer SEINEN Tag laengst raus ist.
-                const b = briefingLage(a, todayIsoIn(a.zeitzone));
+                const b = briefingLage({ aktiv: a.briefingAktiv, datum: a.briefingDatum, reserviertSeit: a.briefingReserviertSeit, lauf: a.letzterLauf }, todayIsoIn(a.zeitzone));
                 const l = laufLage(a);
                 const q = quellenLage(a);
                 return (
