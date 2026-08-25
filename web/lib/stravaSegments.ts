@@ -68,7 +68,7 @@ export async function fetchStravaSegments(accessToken: string, activityId: strin
     `https://www.strava.com/api/v3/activities/${activityId}?include_all_efforts=true`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
-  protokolliereLimit(res, "Segmente");
+  await protokolliereLimit(res, "Segmente");
   if (res.status === 429) throw new StravaSegmentError("Strava-Limit erreicht — später erneut.");
   if (res.status === 404) return [];
   if (!res.ok) throw new StravaSegmentError(`Strava-Segmentabruf fehlgeschlagen: ${res.status}`);

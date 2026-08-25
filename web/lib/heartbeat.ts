@@ -42,6 +42,20 @@ import { systemPulse } from "@/db/schema";
 // denn bei sechs Ticks pro Stunde trifft man sie fast immer an. Fuer die Frage,
 // die hier ansteht ("traegt die Schleife noch?"), reicht das — fuer eine
 // Kapazitaetsplanung braeuchte es einen Verlauf.
+// "kontingent-*" haelt fest, wie voll das Kontingent eines Anbieters ist.
+//
+// Warum das hierher gehoert: Stravas Limit gilt fuer die GANZE Anwendung, nicht
+// pro Athlet (lib/strava.ts limitAus). Strava liefert den Stand bei jeder
+// Antwort mit, und der Code liest ihn seit jeher — aber nur in ein
+// console.warn, und Vercels Logs sind von hier aus nicht einsehbar. Damit war
+// "wie nah sind wir am Limit?" eine Rechnung, keine Messung; und der
+// Sync-Takt (lib/sync.ts MIN_AUTO_SYNC_INTERVAL_MS) haengt genau daran.
+//
+// Gemessen am 25.08. ueber einen Einzelabruf: 164/2000 im Tag bei vier
+// Athleten und HALBEM Durchsatz (zwei von vier pro Tick). Bei vollem
+// Durchsatz waeren es rund 520/Tag — die Decke laege also bei etwa 15
+// Athleten, nicht bei 100. Diese Zeile macht die Zahl laufend sichtbar,
+// statt sie einmal von Hand zu holen.
 export type PulsId =
   | "tick-extern"
   | "tick-vercel"
@@ -50,7 +64,8 @@ export type PulsId =
   | "lauf-activity-check"
   | "lauf-morning-briefing"
   | "lauf-nutrition-check"
-  | "lauf-plan-review";
+  | "lauf-plan-review"
+  | "kontingent-strava";
 export type Puls = { at: Date; note: string | null };
 
 export async function merkePuls(id: PulsId, note?: string): Promise<void> {
@@ -116,4 +131,36 @@ export async function merkeLauf(
     zahlen.reserveMs !== undefined ? `reserve=${Math.round(zahlen.reserveMs / 1000)}s` : null,
   ].filter(Boolean);
   await merkePuls(`lauf-${route}` as PulsId, teile.join(" "));
+}
+
+/**
+ * Wie voll das Kontingent eines Anbieters ist.
+ *
+ * Gedrosselt, weil der Aufrufer bei JEDER HTTP-Antwort des Anbieters
+ * vorbeikommt: ein Cron-Lauf synchronisiert mehrere Athleten, und ohne Drossel
+ * waere das ein Schreibvorgang pro externem Request. 15 Sekunden ergeben in
+ * der Praxis ein bis zwei Schreibvorgaenge pro Invocation — der Wert waechst
+ * innerhalb eines Fensters ohnehin monoton, der letzte ist der interessante.
+ *
+ * Die Drossel liegt im PROZESSSPEICHER und ist damit pro Invocation. Das ist
+ * hier richtig und nicht nachlaessig: sie soll Schreibvorgaenge INNERHALB
+ * eines Laufs buendeln, nicht ueber Laeufe hinweg — jeder neue Lauf soll seinen
+ * Stand hinterlassen.
+ */
+const KONTINGENT_DROSSEL_MS = 15_000;
+const zuletztGemerkt = new Map<string, number>();
+
+export async function merkeKontingent(
+  anbieter: "strava",
+  stand: { zaehler: string; usage: number; limit: number },
+): Promise<void> {
+  const jetzt = Date.now();
+  const vorher = zuletztGemerkt.get(anbieter);
+  if (vorher !== undefined && jetzt - vorher < KONTINGENT_DROSSEL_MS) return;
+  zuletztGemerkt.set(anbieter, jetzt);
+  const prozent = stand.limit > 0 ? Math.round((stand.usage / stand.limit) * 100) : 0;
+  await merkePuls(
+    `kontingent-${anbieter}` as PulsId,
+    `${stand.zaehler} ${stand.usage}/${stand.limit} (${prozent} %)`,
+  );
 }

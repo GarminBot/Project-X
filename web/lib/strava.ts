@@ -3,6 +3,7 @@
 // APP_URL entsprechen (lokal: localhost).
 
 import { anbieterFetch, tokenFetch } from "./anbieterFetch";
+import { merkeKontingent } from "./heartbeat";
 
 function appUrl(): string {
   return process.env.APP_URL ?? "http://localhost:3000";
@@ -122,13 +123,18 @@ const MAX_SEITEN = 20;
 // ── STRAVAS EIGENE AUSLASTUNGSANGABE LESEN ────────────────────────────────
 //
 // Stravas Rate-Limit gilt PRO ANWENDUNG, nicht pro Athlet: alle Konten teilen
-// sich dasselbe Kontingent. Strava liefert den Stand bei JEDER Antwort mit —
-// gelesen wurde er nie (0 Treffer im Repo). Deshalb weiss heute niemand, ob
-// die taeglichen Abrufe 30 % oder 90 % des Budgets sind, und jede Massnahme
-// dagegen waere geraten.
+// sich dasselbe Kontingent. Strava liefert den Stand bei JEDER Antwort mit.
 //
-// Diese Funktion aendert deshalb bewusst KEIN Verhalten. Sie misst nur, damit
-// die naechste Entscheidung auf einer Zahl steht statt auf einer Schaetzung.
+// Diese Funktion aendert bewusst KEIN Verhalten — sie liest nur. Festgehalten
+// wird der Stand in protokolliereLimit (system_pulse, sichtbar auf /admin);
+// vorher ging er ausschliesslich in ein console.warn ab 60 %, und Vercels Logs
+// sind von hier aus nicht einsehbar.
+//
+// UNSER Kontingent ist doppelt so gross wie Stravas Vorgabe (am 25.08. aus den
+// Antwort-Headern gelesen): 400/4000 gesamt und 200/2000 lesen, statt der
+// dokumentierten 200/2000 und 100/1000. Nicht darauf verlassen — Strava kann
+// es aendern, und genau deshalb wird der Stand jetzt laufend mitgeschrieben
+// statt einmal von Hand geholt.
 //
 // Vier UNABHAENGIGE Zaehler, je "15min,tag":
 //   x-ratelimit-usage     / -limit      Gesamtzaehler
@@ -204,9 +210,29 @@ export function pruefeLimit(res: Response, wo: string): void {
 /** Ab hier wird geloggt. Darunter ist es Rauschen. */
 const LIMIT_WARNSCHWELLE = 0.6;
 
-export function protokolliereLimit(res: Response, wo: string): void {
+/**
+ * Den Kontingentstand festhalten — und zwar IMMER, nicht erst ab der Warnschwelle.
+ *
+ * Der frueher einzige Weg nach draussen war ein console.warn ab 60 %. Das hat
+ * zwei Luecken: Vercels Logs sind von hier aus nicht einsehbar, und der
+ * Normalzustand — genau der, den man fuer eine Takt-Entscheidung braucht —
+ * wurde gar nicht erst festgehalten. Ohne ihn ist "vertraegt der Takt noch
+ * einen Athleten mehr?" eine Extrapolation.
+ *
+ * Persistiert wird deshalb der laufende Stand (gedrosselt, siehe
+ * merkeKontingent), geloggt weiterhin nur das Auffaellige.
+ *
+ * Wirft nie: eine Diagnose-Notiz darf einen Sync nicht mitreissen.
+ */
+export async function protokolliereLimit(res: Response, wo: string): Promise<void> {
   const stand = limitAus(res);
-  if (!stand || stand.quote < LIMIT_WARNSCHWELLE) return;
+  if (!stand) return;
+  try {
+    await merkeKontingent("strava", stand);
+  } catch (err) {
+    console.error("Strava-Kontingentstand konnte nicht festgehalten werden:", err);
+  }
+  if (stand.quote < LIMIT_WARNSCHWELLE) return;
   console.warn(
     `Strava-Kontingent bei ${Math.round(stand.quote * 100)} % (${wo}): ` +
       `${stand.zaehler} ${stand.usage}/${stand.limit}. Das Limit gilt fuer die GANZE Anwendung, nicht pro Athlet.`,
@@ -228,7 +254,7 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
       `https://www.strava.com/api/v3/athlete/activities?after=${afterUnix}&per_page=${SEITENGROESSE}&page=${seite}`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
     );
-    protokolliereLimit(res, "Aktivitäten");
+    await protokolliereLimit(res, "Aktivitäten");
     pruefeLimit(res, "Aktivitäten");
     if (!res.ok) throw new Error(`Strava-Aktivitäten-Abruf fehlgeschlagen: ${res.status}`);
     const teil = (await res.json()) as StravaActivity[];
