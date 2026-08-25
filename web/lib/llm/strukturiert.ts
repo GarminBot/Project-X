@@ -232,6 +232,12 @@ async function leseStrom(res: Response, onText?: (t: string) => void) {
   let text = "";
   let usage: unknown = null;
   let finish: string | null = null;
+  // Der tatsaechlich servierende Anbieter, aus demselben Grund wie im
+  // nicht-gestreamten Zweig: ohne ihn schreibt api_usage.provider den ERSTEN
+  // Eintrag der Kandidatenliste — also eine Vermutung in genau der Spalte, die
+  // nach einem Vorfall beantworten soll, wer serviert hat. OpenRouter schickt
+  // das Feld auf oberster Ebene, nicht im choices-Objekt.
+  let provider: string | null = null;
   for (;;) {
     const { done, value } = await leser.read();
     if (done) break;
@@ -249,9 +255,10 @@ async function leseStrom(res: Response, onText?: (t: string) => void) {
       if (stueck) { text += stueck; onText?.(stueck); }
       if (w?.finish_reason) finish = String(w.finish_reason);
       if (j.usage) usage = j.usage;
+      if (typeof j.provider === "string") provider = j.provider;
     }
   }
-  return { text, usage, finish };
+  return { text, usage, finish, provider };
 }
 
 /** Leerzeile als Trenner zwischen den Textteilen. */
@@ -338,7 +345,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
     // Spalte, die es beantworten soll.
     let gemeldeterAnbieter: string | null = null;
     if (a.stream) {
-      ({ text, usage, finish } = await leseStrom(res, a.onText));
+      ({ text, usage, finish, provider: gemeldeterAnbieter } = await leseStrom(res, a.onText));
     } else {
       const j = (await res.json()) as Record<string, unknown>;
       if (j.error) throw new Error(`OpenRouter: ${JSON.stringify(j.error).slice(0, 300)}`);
