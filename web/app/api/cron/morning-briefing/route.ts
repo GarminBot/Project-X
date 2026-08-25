@@ -21,6 +21,7 @@ import { getProfilesDueForMorningBriefing } from "@/lib/repo";
 import { todayIsoZurich } from "@/lib/time";
 import { starteZeitbudget, BEDARF_MODELLNACHRICHT_MS } from "@/lib/cronBudget";
 import { meldeLaufLage } from "@/lib/opsAlarm";
+import { sofortAnnehmen } from "@/lib/cronAntwort";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -34,6 +35,14 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  // Antwort SOFORT — der externe Cron-Dienst bricht nach 30 s ab und
+  // deaktiviert den Job nach 25 Fehlschlaegen in Folge. Die Arbeit selbst
+  // lief schon vorher durch (Vercel fuehrt nach dem Abbruch weiter aus),
+  // es fehlte nur die rechtzeitige Antwort. Siehe lib/cronAntwort.ts.
+  return sofortAnnehmen(req, { name: "morning-briefing" }, lauf);
+}
+
+async function lauf() {
   // Reserviert die Zeit fuer einen KOMPLETTEN Durchgang, statt nur zu fragen,
   // ob noch Zeit uebrig ist — ein Briefing mit Modellaufruf wurde mit bis zu
   // 28 Sekunden beobachtet und wurde vorher mitten drin abgeschnitten (siehe
@@ -96,9 +105,9 @@ export async function GET(req: Request) {
 
   await meldeLaufLage("morning-briefing", checked, gescheitert, errors);
 
-  return Response.json({
+  return {
     // Ehrlich statt dekorativ. Statuscode bleibt bewusst 200 — Begruendung in
     // lib/opsAlarm.ts (meldeLaufLage).
     ok: errors.length === 0,
-    checked, faellig: due.length, sent, waiting, missed, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), details, errors });
+    checked, faellig: due.length, sent, waiting, missed, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), details, errors };
 }

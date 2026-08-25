@@ -15,6 +15,7 @@ import { KEIN_KANAL } from "@/lib/deliver";
 import { getUserIdsForBackgroundWork } from "@/lib/repo";
 import { starteZeitbudget, BEDARF_MODELLNACHRICHT_MS } from "@/lib/cronBudget";
 import { meldeLaufLage } from "@/lib/opsAlarm";
+import { sofortAnnehmen } from "@/lib/cronAntwort";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -26,6 +27,14 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  // Antwort SOFORT — der externe Cron-Dienst bricht nach 30 s ab und
+  // deaktiviert den Job nach 25 Fehlschlaegen in Folge. Die Arbeit selbst
+  // lief schon vorher durch (Vercel fuehrt nach dem Abbruch weiter aus),
+  // es fehlte nur die rechtzeitige Antwort. Siehe lib/cronAntwort.ts.
+  return sofortAnnehmen(req, { name: "nutrition-check" }, lauf);
+}
+
+async function lauf() {
   // Reserviert die Zeit fuer einen KOMPLETTEN Durchgang (siehe lib/cronBudget.ts).
   const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_MODELLNACHRICHT_MS, maxDuration * 1000);
   const userIds = await getUserIdsForBackgroundWork();
@@ -73,9 +82,9 @@ export async function GET(req: Request) {
 
   await meldeLaufLage("nutrition-check", checked, gescheitert, errors);
 
-  return Response.json({
+  return {
     // Ehrlich statt dekorativ. Statuscode bleibt bewusst 200 — Begruendung in
     // lib/opsAlarm.ts (meldeLaufLage).
     ok: errors.length === 0,
-    checked, sent, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), errors });
+    checked, sent, deferred, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs(), errors };
 }

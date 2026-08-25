@@ -40,6 +40,7 @@ import { syncAllProviders } from "@/lib/sync";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN } from "@/lib/heartbeat";
 import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
+import { sofortAnnehmen } from "@/lib/cronAntwort";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -53,6 +54,14 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  // Antwort SOFORT — der externe Cron-Dienst bricht nach 30 s ab und
+  // deaktiviert den Job nach 25 Fehlschlaegen in Folge. Die Arbeit selbst
+  // lief schon vorher durch (Vercel fuehrt nach dem Abbruch weiter aus),
+  // es fehlte nur die rechtzeitige Antwort. Siehe lib/cronAntwort.ts.
+  return sofortAnnehmen(req, { name: "activity-check" }, () => lauf(req.url));
+}
+
+async function lauf(anfrageUrl: string) {
   // ── PULS ZUERST, VOR ALLER ARBEIT ────────────────────────────────────────
   //
   // Gemessen werden soll "der Tick kam an und war autorisiert" — nicht "der
@@ -63,7 +72,7 @@ export async function GET(req: Request) {
   // Die beiden Ausloeser werden getrennt gezaehlt: der Pfad "-daily" ist
   // Vercels eigener Tages-Cron, alles andere der externe Dienst mit dem
   // 10-Minuten-Takt. Nur letzterer ist der Takt, um den es hier geht.
-  const vercelTick = new URL(req.url).pathname.endsWith("-daily");
+  const vercelTick = new URL(anfrageUrl).pathname.endsWith("-daily");
   await merkePuls(vercelTick ? "tick-vercel" : "tick-extern");
 
   // Alte Update-Reservierungen wegraeumen (Entdopplung der Messenger-Updates).
@@ -187,7 +196,7 @@ export async function GET(req: Request) {
 
   await meldeLaufLage("activity-check", checked, gescheitert, errors);
 
-  return Response.json({
+  return {
     // Ehrlich statt dekorativ: Dienste mit Schluesselwort-Ueberwachung koennen
     // darauf anschlagen. Der Statuscode bleibt bewusst 200 — Begruendung in
     // lib/opsAlarm.ts (meldeLaufLage).
@@ -201,5 +210,5 @@ export async function GET(req: Request) {
     dauerMs: budget.verbrauchtMs(),
     reserveMs: budget.reserveMs(),
     errors,
-  });
+  };
 }

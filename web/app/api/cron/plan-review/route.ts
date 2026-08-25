@@ -30,6 +30,7 @@ import { rollePlanWeiter } from "@/lib/planRoll";
 import { entscheideLaufAktion } from "@/lib/planRollTage";
 import { claimNotification, confirmNotification, getActivities, getAthleteProfile, getRaces, getUserIdsForPlanReview, releaseNotification } from "@/lib/repo";
 import { todayIsoZurich } from "@/lib/time";
+import { sofortAnnehmen } from "@/lib/cronAntwort";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -63,6 +64,14 @@ export async function GET(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  // Antwort SOFORT — der externe Cron-Dienst bricht nach 30 s ab und
+  // deaktiviert den Job nach 25 Fehlschlaegen in Folge. Die Arbeit selbst
+  // lief schon vorher durch (Vercel fuehrt nach dem Abbruch weiter aus),
+  // es fehlte nur die rechtzeitige Antwort. Siehe lib/cronAntwort.ts.
+  return sofortAnnehmen(req, { name: "plan-review" }, lauf);
+}
+
+async function lauf() {
   const startedAt = Date.now();
   const userIds = await getUserIdsForPlanReview();
   const regenerated: string[] = [];
@@ -278,10 +287,10 @@ export async function GET(req: Request) {
 
   await meldeLaufLage("plan-review", checked, gescheitert, errors);
 
-  return Response.json({
+  return {
     // Ehrlich statt dekorativ. Statuscode bleibt bewusst 200 — Begruendung in
     // lib/opsAlarm.ts (meldeLaufLage).
     ok: errors.length === 0,
     candidates: userIds.length,
-    checked, regenerated, angestossen, gerollt, skipped, errors });
+    checked, regenerated, angestossen, gerollt, skipped, errors };
 }
