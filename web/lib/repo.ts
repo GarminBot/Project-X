@@ -3391,7 +3391,44 @@ export async function replaceCalendarEvents(
     // gewinnt — bei einer Serie ist das eine echte Instanz, keine Erfindung.
     const eindeutig = new Map(termine.map((t) => [t.externalId, t]));
     if (eindeutig.size > 0) {
-      await tx.insert(calendarEventsTable).values([...eindeutig.values()].map((t) => ({ ...t, userId, calendarId })));
+      // ── UND DER ZWEITE WEG ZUM SELBEN UNIQUE-KEY ─────────────────────────
+      //
+      // Die Entdopplung oben faengt nur Doppel INNERHALB eines Abrufs. Es gibt
+      // einen zweiten Weg, und der hat in Produktion zwoelf Tage lang einen
+      // Kalender lahmgelegt: das DELETE raeumt nach DATUM ab
+      // (startDate <= bis && endDate >= von), der Unique-Key gilt aber ueber
+      // (calendarId, externalId). Zwei verschiedene Schluessel.
+      //
+      // Eine Zeile, die ausserhalb des Fensters liegt, ueberlebt das DELETE —
+      // und kollidiert trotzdem, wenn der Anbieter dieselbe Kennung erneut
+      // liefert. Belegt am 25.08.: der Apple-Kalender hatte vier jaehrliche
+      // Wiederholungen mit Datum 2019 und 2022 gespeichert (CalDAV meldet den
+      // Serien-Kopf mit dem URSPRUNGSdatum), Fenster war 25.08.-15.09. Der
+      // Insert warf, und weil das eine Transaktion ist, blieb der GANZE
+      // Kalender auf dem Stand vom 13.08. stehen.
+      //
+      // Ein Upsert loest beide Faelle: die ueberlebende Zeile wird
+      // aktualisiert statt zu kollidieren. Der Umweg "zusaetzlich nach
+      // externalId loeschen" waere eine zweite Stelle, an der die Schluessel
+      // wieder auseinanderlaufen koennen.
+      await tx
+        .insert(calendarEventsTable)
+        .values([...eindeutig.values()].map((t) => ({ ...t, userId, calendarId })))
+        .onConflictDoUpdate({
+          target: [calendarEventsTable.calendarId, calendarEventsTable.externalId],
+          set: {
+            startDate: sql`excluded.start_date`,
+            startTime: sql`excluded.start_time`,
+            endDate: sql`excluded.end_date`,
+            endTime: sql`excluded.end_time`,
+            allDay: sql`excluded.all_day`,
+            busy: sql`excluded.busy`,
+            title: sql`excluded.title`,
+            location: sql`excluded.location`,
+            ownedByUs: sql`excluded.owned_by_us`,
+            updatedAt: new Date(),
+          },
+        });
     }
     await tx.update(calendarsTable).set({ lastSyncedAt: new Date(), lastError: null }).where(eq(calendarsTable.id, calendarId));
   });
