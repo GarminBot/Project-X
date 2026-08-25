@@ -135,7 +135,12 @@ test("B-44: ein aufgebrauchter Ausblick faellt auf den Rhythmus zurueck", async 
 
   const s = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
   const i = s.indexOf("function buildMacroOutlook");
-  const rumpf = s.slice(i, i + 1800);
+  // Bis zum Ende der Funktion, nicht ein fester Zeichenausschnitt: ein
+  // ergaenzter Kommentar hat den geprueften Code sonst aus dem Fenster
+  // geschoben, und der Test schlug fehl, ohne dass sich Verhalten geaendert
+  // haette.
+  const ende = s.indexOf("\n}", s.indexOf("[0, 1, 2, 3].map", i));
+  const rumpf = s.slice(i, ende);
 
   await t.test("die Einzelkachel wird nicht mehr zurueckgegeben", () => {
     assert.match(rumpf, /if \(upcoming\.length > 0\) \{/);

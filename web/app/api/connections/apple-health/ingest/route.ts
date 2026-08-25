@@ -177,20 +177,27 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
   const messwerte = tage.filter(
     (t) => t.sleepHours != null || t.restingHr != null || t.hrv != null || t.weightKg != null,
   );
-  if (messwerte.length > 0) {
-    await upsertHealthMetrics(
-      userId,
-      "Apple Health",
-      messwerte.map((t) => ({
-        date: t.date,
-        sleepHours: t.sleepHours,
-        sleepEndAt: t.sleepEndAt,
-        restingHr: t.restingHr,
-        hrv: t.hrv,
-        weightKg: t.weightKg,
-      })),
-    );
-  }
+  // Auch hier die verworfenen Felder melden — und zwar besonders hier: das ist
+  // der Weg der Export-App, also der BEVORZUGTE. Sein Rohwert-Verhalten war
+  // ueberhaupt der Grund fuer die Plausibilitaetsgrenzen (siehe
+  // lib/appleHealthPayload.ts: bei fehlender Einheit kommt der Rohwert), und
+  // ausgerechnet er verwarf die Rueckmeldung. Der Athlet sah "ok: true,
+  // saved: 1" fuer einen Tag, dessen Schlafwert verworfen wurde.
+  const verworfen =
+    messwerte.length > 0
+      ? await upsertHealthMetrics(
+          userId,
+          "Apple Health",
+          messwerte.map((t) => ({
+            date: t.date,
+            sleepHours: t.sleepHours,
+            sleepEndAt: t.sleepEndAt,
+            restingHr: t.restingHr,
+            hrv: t.hrv,
+            weightKg: t.weightKg,
+          })),
+        )
+      : [];
 
   let bilanzen = 0;
   for (const t of tage) {
@@ -282,6 +289,9 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
     // Kein Fehler — nur der Hinweis, dass diese Metriken für uns keine
     // Bedeutung haben. In der App abwählen spart Übertragungsvolumen.
     ignoriert: ignoriert.slice(0, 40),
+    ...(verworfen.length > 0
+      ? { verworfen: verworfen.map((v) => `${v.feld}=${v.wert} (erwartet ${v.grenze})`) }
+      : {}),
     ...(messwerte.length === 0 && bilanzen === 0 && workouts.length === 0
       ? {
           hinweis:

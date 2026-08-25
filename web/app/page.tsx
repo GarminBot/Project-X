@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
-import { zyklusAnzeige, getActivePlan } from "@/lib/plan";
+import { zyklusAnzeige, getActivePlan, phasenAnzeige } from "@/lib/plan";
 import { computeReadiness } from "@/lib/readiness";
 import {
   getActivities,
@@ -105,6 +105,9 @@ export default async function Dashboard({
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
   const { plan, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await getActivePlan(user.sub, profile);
+  // Anzeige-Phase: in der Deloadwoche gilt dieselbe Regel wie im Prompt,
+  // sonst stuende "Deloadwoche" direkt ueber "70-80 % Volumen".
+  const anzeigePhase = phasenAnzeige(profile, phase);
 
   const todayIso = todayIsoZurich();
   // Nach dem Datum suchen, nicht die erste Zeile nehmen: fehlt die heutige
@@ -340,8 +343,8 @@ export default async function Dashboard({
             {sportLabel(profile.sport)}
             {zyklusAnzeige(profile)}
           </span>
-          <div className="font-[family-name:var(--font-display)] text-lg font-medium">{phase.label}</div>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">{phase.focus}</p>
+          <div className="font-[family-name:var(--font-display)] text-lg font-medium">{anzeigePhase.label}</div>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">{anzeigePhase.focus}</p>
         </div>
         <Link
           href="/profil"

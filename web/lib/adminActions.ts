@@ -383,7 +383,8 @@ export async function sichereTelegramWebhookAction(_prev: TelegramState, _formDa
   await requireAdmin();
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return { ok: false, text: "TELEGRAM_BOT_TOKEN ist nicht gesetzt — ohne den geht gar nichts." };
-  const { telegramWebhookGeheimnis, merkeWebhookGesichert } = await import("./telegramWebhook");
+  const { telegramWebhookGeheimnis, merkeWebhookGesichert, geheimnisFingerabdruck } =
+    await import("./telegramWebhook");
   const geheimnis = telegramWebhookGeheimnis();
   if (!geheimnis) return { ok: false, text: "Kein Geheimnis ableitbar — SESSION_SECRET fehlt." };
   const { publicAppUrl } = await import("./appUrl");
@@ -399,7 +400,11 @@ export async function sichereTelegramWebhookAction(_prev: TelegramState, _formDa
     if (!j.ok) return { ok: false, text: `Telegram hat abgelehnt: ${j.description ?? "unbekannter Grund"}` };
     // ERST nach Telegrams Bestaetigung scharf schalten. Andersherum waere der
     // Bot sofort tot, falls die Registrierung scheitert.
-    await merkeWebhookGesichert();
+    //
+    // MIT Fingerabdruck: eine Zeile ohne ihn kann eine spaetere Rotation des
+    // Geheimnisses nicht erkennen — und dann bliebe der Kanal dauerhaft tot
+    // (siehe lib/telegramWebhook.ts).
+    await merkeWebhookGesichert(geheimnisFingerabdruck(geheimnis));
     revalidatePath("/admin");
     return { ok: true, text: `Webhook auf ${url} registriert. Ab jetzt werden fremde Aufrufe abgewiesen.` };
   } catch (err) {

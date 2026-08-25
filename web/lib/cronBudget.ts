@@ -106,25 +106,35 @@ export function starteZeitbudget(gesamtMs: number, startBedarfMs: number, hartes
   // breiten Morgenfenster), zu optimistisch kostet den ganzen Rest des Laufs
   // ohne jede Spur. Solange das so steht, gewinnt das Maximum.
   //
-  // ── UND EINE DECKELUNG? NACHGEMESSEN: NEIN ──────────────────────────────
+  // ── UND EINE DECKELUNG? NEIN — ABER NICHT AUS DEM ZUERST GENANNTEN GRUND ─
   //
   // Ein Audit hat vorgeschlagen, die Reserve zusaetzlich gegen das Laufbudget
   // zu deckeln (etwa auf die Haelfte), weil ein einziger langsamer Durchgang
-  // rechnerisch den Rest des Ticks beenden kann. Das stimmt — aber es tritt
-  // nicht ein, und die Deckelung wuerde genau die Starts wieder zulassen, die
-  // der Absatz darueber ausschliesst.
+  // rechnerisch den Rest des Ticks beenden kann.
   //
-  // Gemessen an der Produktion (25.08.2026, api_usage + sent_notifications):
-  // die Briefing-Aufrufe dauern 5-9 s, an einem Ausreissertag hoechstens 24 s.
-  // Nach dem ersten Durchgang liegt die Reserve damit bei ~12 s statt bei den
-  // 32 s des Startwerts, und alle vier Konten passen in EINEN Tick. Belegt:
-  // 4 von 4 bestaetigten Morgennachrichten an acht Tagen in Folge, ohne
-  // Ausfall. Der Startwert von 32 s greift nur beim allerersten Durchgang,
-  // und da ist die Invocation noch leer.
+  // Der Vorschlag bleibt abgelehnt: tests/cronBudget.test.mjs belegt, dass die
+  // Deckelung genau die Starts wieder zulaesst, die der Absatz darueber
+  // ausschliesst — Durchgaenge, die ins harte Vercel-Limit laufen.
   //
-  // Wenn diese Zahlen kippen — mehr Konten, langsamere Aufrufe —, ist der
-  // richtige Hebel nicht die Reserve, sondern dass ein langsamer Athlet die
-  // anderen ueberhaupt nicht mehr blockiert (Fan-out statt Schleife).
+  // ABER die urspruengliche Gegenmessung war falsch und ist hier korrigiert:
+  // gemessen wurden die 5-9 s eines BRIEFING-MODELLAUFRUFS, waehrend diese
+  // Schranke gegen einen kompletten SCHLEIFENDURCHGANG rechnet — Sync plus
+  // proaktiver Lauf plus bis zu zwei Post-Workout-Aufrufe. Das eigene Repo
+  // sagt dazu 13-39 s (siehe den Absatz unten, lib/proactive.ts und
+  // app/api/cron/morning-briefing/route.ts). Bei gleicher Durchgangsdauer D
+  // passen 4 von 4 Athleten nur bis D <= ~13 s; ab ~17 s sind es 2 von 4.
+  //
+  // Es geht dabei nichts verloren — vertagte Athleten stehen beim naechsten
+  // Tick VORN (aelteste zuerst, siehe getUserIdsForBackgroundWork), und die
+  // Morgennachricht hat mehrere unabhaengige Ausloeser. Was fehlt, ist die
+  // MESSBARKEIT: `deferred`, `checked` und `dauerMs` existieren nur im
+  // HTTP-Antwortkoerper, den der externe Cron verwirft. Solange das so ist,
+  // bleibt die Frage "reicht die Schleife noch?" eine Meinung.
+  //
+  // Der richtige Hebel bei mehr Konten ist deshalb nicht die Reserve, sondern
+  // erst Beobachtbarkeit und dann ggf. Fan-out — eine eigene Invocation je
+  // Athlet, wie es dispatchWatchSync und /api/internal/plan-regenerate schon
+  // vormachen.
   const reserve = () =>
     gemessen ? Math.max(maxGemessen * ZUSCHLAG, MINDEST_RESERVE_MS) : startBedarfMs;
 

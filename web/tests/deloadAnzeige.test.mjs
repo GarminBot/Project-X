@@ -18,6 +18,7 @@
 // lib/zyklus.ts). Korrigiert ist die Ausgabe.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 const { zyklusLage } = await import("../lib/zyklus.ts");
 const { derivedMesocycleWeek } = await import("../lib/zyklus.ts");
@@ -71,6 +72,67 @@ test("die Anzeige nennt die Deloadwoche beim Namen", async (t) => {
     const mitPhase = { ...profil, planPhaseLabel: "Regenerationswoche" };
     assert.equal(zyklusAnzeige(mitPhase, wocheNach(deload)), "");
     assert.equal(zyklusAnzeige(mitPhase, wocheNach(1)), "");
+  });
+});
+
+test("auch der Fokus auf dem Bildschirm gilt", async (t) => {
+  // Der erste Anlauf hat nur den Prompt bereinigt. Auf dem Bildschirm blieb
+  // phase.focus unveraendert — und weil daneben jetzt " · Deloadwoche" steht,
+  // war der Widerspruch danach SICHTBARER als vorher.
+  const { phasenAnzeige, DELOAD_FOKUS } = await import("../lib/plan.ts");
+  const deload = [...Array(20).keys()].find((n) => zyklusLage(ANMELDUNG, wocheNach(n), "amateur").testwoche);
+  const profil = { memberSince: ANMELDUNG, level: "amateur", planPhaseLabel: null };
+  const roh = mesocyclePhase(1, "amateur");
+
+  await t.test("in der Deloadwoche wird der Rotations-Fokus ersetzt", () => {
+    const p = phasenAnzeige(profil, roh, wocheNach(deload));
+    assert.equal(p.label, roh.label, "das Label bleibt");
+    assert.equal(p.focus, DELOAD_FOKUS);
+    assert.equal(/70–80 %|70-80 %|HIT-Einheiten/.test(p.focus), false);
+  });
+
+  await t.test("ersetzt, nicht geleert — leer waere nur weniger falsch", () => {
+    assert.ok(phasenAnzeige(profil, roh, wocheNach(deload)).focus.length > 10);
+  });
+
+  await t.test("ausserhalb bleibt der Fokus unveraendert", () => {
+    for (let n = 0; n < 20; n++) {
+      if (n === deload) continue;
+      assert.deepEqual(phasenAnzeige(profil, roh, wocheNach(n)), roh, `Woche +${n}`);
+    }
+  });
+
+  await t.test("und mit eigener Coach-Phase wird gar nichts ersetzt", () => {
+    const mitPhase = { ...profil, planPhaseLabel: "Regenerationswoche" };
+    assert.deepEqual(phasenAnzeige(mitPhase, roh, wocheNach(deload)), roh);
+  });
+
+  await t.test("alle drei Seiten nutzen sie — keine rendert phase.focus roh", () => {
+    // Genau hier war die Luecke: /profil rief nicht einmal zyklusAnzeige auf.
+    for (const datei of ["../app/page.tsx", "../app/plan/page.tsx", "../app/profil/page.tsx"]) {
+      const s = readFileSync(new URL(datei, import.meta.url), "utf8");
+      assert.match(s, /phasenAnzeige\(profile, phase\)/, `${datei} leitet die Phase nicht ab`);
+      assert.equal(/\{phase\.focus\}/.test(s), false, `${datei} rendert phase.focus roh`);
+      assert.equal(/\{phase\.label\}/.test(s), false, `${datei} rendert phase.label roh`);
+    }
+  });
+});
+
+test("der Makro-Ausblick widerspricht sich nicht mehr", async (t) => {
+  // Die zweite Stelle im SELBEN Prompt: der Ausblick rendert Label UND Fokus
+  // aus derselben Rotation — "Woche +0: HIT-Block — 70-80 % Volumen" direkt
+  // unter "DELOADWOCHE. Volumen um 30-35 % senken".
+  const s = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
+  const i = s.indexOf("function buildMacroOutlook");
+  const rumpf = s.slice(i, i + 2600);
+
+  await t.test("weekOffset 0 bekommt in der Deloadwoche den Deload-Fokus", () => {
+    assert.match(rumpf, /const inDeload = zyklusLage\(profile\.memberSince, today, profile\.level\)\.testwoche;/);
+    assert.match(rumpf, /offset === 0 && inDeload \? DELOAD_FOKUS : phase\.focus/);
+  });
+
+  await t.test("aber nur weekOffset 0 — die Folgewochen sind keine Deloadwoche", () => {
+    assert.equal(/offset <= 1 && inDeload|inDeload \? DELOAD_FOKUS : phase\.focus\s*\)/.test(rumpf), false);
   });
 });
 

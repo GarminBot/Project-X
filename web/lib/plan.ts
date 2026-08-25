@@ -203,6 +203,41 @@ export function zyklusAnzeige(
   return ` · Zyklus-Woche ${currentCycleWeek(profile, today)}/4`;
 }
 
+/**
+ * Was in der Deloadwoche STATT des Phasen-Fokus steht.
+ *
+ * Nicht leer, sondern die tatsaechliche Vorgabe: der Fokus der Rotation
+ * ("70-80 % Volumen, bis 5 HIT-Einheiten") ist in der Deloadwoche schlicht
+ * falsch, und ein leerer Platz waere nur weniger falsch.
+ */
+export const DELOAD_FOKUS = "Volumen um 30-35 % senken, Intensität nur kurz antippen";
+
+/**
+ * Phase fuer die ANZEIGE — mit derselben Deload-Regel wie der Prompt.
+ *
+ * ── WARUM DAS NOETIG WURDE ─────────────────────────────────────────────────
+ *
+ * Der erste Anlauf hat nur den Framework-Block im Prompt bereinigt. Auf dem
+ * Bildschirm blieb `phase.focus` unveraendert — und weil daneben jetzt
+ * " · Deloadwoche" steht, war der Widerspruch danach SICHTBARER als vorher:
+ * "Deloadwoche" direkt ueber "70-80 % Volumen, bis 5 HIT-Einheiten —
+ * Reizsetzung".
+ *
+ * Betroffen ist nur der Fallback-Zustand (kein individueller Plan, also
+ * `planPhaseLabel` leer) — bei einem laufenden Coach-Plan liefert
+ * resolveCurrentPhase ohnehin dessen eigenen Text. Das sind vor allem NEUE
+ * Konten, bei denen der Fallback der Normalzustand ist.
+ */
+export function phasenAnzeige(
+  profile: Pick<AthleteProfile, "memberSince" | "level" | "planPhaseLabel">,
+  phase: PlanPhase,
+  today = todayIsoZurich(),
+): PlanPhase {
+  if (profile.planPhaseLabel) return phase;
+  if (!zyklusLage(profile.memberSince, today, profile.level).testwoche) return phase;
+  return { label: phase.label, focus: DELOAD_FOKUS };
+}
+
 
 // Die aktuelle Phase kommt vom Coach selbst (aus der letzten erfolgreichen
 // Plan-Regenerierung, siehe generatePlanFromKnowledge), NICHT mehr aus der
@@ -880,10 +915,23 @@ function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase,
   }
 
   const base = derivedMesocycleWeek(profile.memberSince, today);
+  // ── DIESELBE DELOAD-REGEL WIE IM FRAMEWORK-BLOCK ────────────────────────
+  //
+  // Der erste Anlauf hat sie nur dort angewendet — und den Widerspruch damit
+  // an einer zweiten Stelle desselben Prompts stehen lassen: der Ausblick
+  // rendert Label UND Fokus aus derselben Rotation, also woertlich
+  // "Woche +0: HIT-Block — 70-80 % Volumen, bis 5 HIT-Einheiten", waehrend
+  // wenige Zeilen darueber "DELOADWOCHE. Volumen um 30-35 % senken" steht.
+  // Genau die zwei widersprechenden Volumenvorgaben, wegen derer die
+  // Aenderung ueberhaupt gemacht wurde.
+  //
+  // Nur weekOffset 0: die Folgewochen sind keine Deloadwoche.
+  const inDeload = zyklusLage(profile.memberSince, today, profile.level).testwoche;
   return [0, 1, 2, 3].map((offset) => {
     const weekNumber = (((base - 1 + offset) % 4) + 1) as MesocycleWeek;
     const phase = mesocyclePhase(weekNumber, profile.level);
-    return { weekOffset: offset, label: phase.label, focus: phase.focus };
+    const focus = offset === 0 && inDeload ? DELOAD_FOKUS : phase.focus;
+    return { weekOffset: offset, label: phase.label, focus };
   });
 }
 

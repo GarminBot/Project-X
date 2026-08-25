@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import KontoPanel from "@/components/KontoPanel";
-import { getActivePlan } from "@/lib/plan";
+import { getActivePlan, phasenAnzeige, zyklusAnzeige } from "@/lib/plan";
 import { getAthleteProfile, getConnections, getMemoryEntries, getRaces } from "@/lib/repo";
 import {
   clearCustomPlanAction,
@@ -64,6 +64,9 @@ export default async function ProfilPage({
   ]);
   const { error, saved } = await searchParams;
   const { isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await getActivePlan(user.sub, profile);
+  // Anzeige-Phase: in der Deloadwoche gilt dieselbe Regel wie im Prompt,
+  // sonst stuende "Deloadwoche" direkt ueber "70-80 % Volumen".
+  const anzeigePhase = phasenAnzeige(profile, phase);
   const hasMessenger = connections.some((c) => c.provider === "telegram" || c.provider === "whatsapp");
   const cocktail = getCocktail(profile.sport, profile.level);
   const today = todayIsoZurich();
@@ -569,8 +572,14 @@ export default async function ProfilPage({
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-zinc-500">Aktuelle Zyklus-Phase</dt>
-            <dd className="font-medium">{phase.label}</dd>
-            <dd className="text-xs text-zinc-500">{phase.focus}</dd>
+            {/* Der Zusatz auch hier: ohne ihn stuende "HIT-Block" ueber
+                "Volumen um 30-35 % senken" — richtig, aber unverstaendlich.
+                Dashboard und /plan zeigen ihn neben der Sportart. */}
+            <dd className="font-medium">
+              {anzeigePhase.label}
+              {zyklusAnzeige(profile)}
+            </dd>
+            <dd className="text-xs text-zinc-500">{anzeigePhase.focus}</dd>
           </div>
           <div>
             <dt className="text-zinc-500">Primärer Test (KPI)</dt>

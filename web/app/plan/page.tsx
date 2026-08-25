@@ -14,7 +14,7 @@ import {
   regeneratePlanNowAction,
   removeWorkoutFromWatchAction,
 } from "@/lib/actions";
-import { zyklusAnzeige, getExtendedPlan, getPlanAdherence, planRefreshNeed, planVersuchLage } from "@/lib/plan";
+import { zyklusAnzeige, getExtendedPlan, getPlanAdherence, planRefreshNeed, planVersuchLage, phasenAnzeige } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import type { PlanDay } from "@/lib/planner";
@@ -113,6 +113,9 @@ export default async function PlanPage({
     currentPhase: phase,
     customCoverageUntil,
   } = await getExtendedPlan(user.sub, profile);
+  // Anzeige-Phase: in der Deloadwoche gilt dieselbe Regel wie im Prompt,
+  // sonst stuende "Deloadwoche" direkt ueber "70-80 % Volumen".
+  const anzeigePhase = phasenAnzeige(profile, phase);
   const einheiten = await getActivities(user.sub, 100);
   const adherence = await getPlanAdherence(user.sub, einheiten, today);
   const refresh = planRefreshNeed(profile, customCoverageUntil, today);
@@ -363,10 +366,10 @@ export default async function PlanPage({
               {sportLabel(profile.sport)}
               {zyklusAnzeige(profile)}
             </span>
-            <div className="text-lg font-semibold">{phase.label}</div>
+            <div className="text-lg font-semibold">{anzeigePhase.label}</div>
           </div>
         </div>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{phase.focus}</p>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{anzeigePhase.focus}</p>
       </section>
 
       <section>
