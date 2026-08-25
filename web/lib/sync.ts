@@ -56,6 +56,7 @@ import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourc
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, refreshStravaToken, StravaLimitError } from "./strava";
 import { merkePuls } from "./heartbeat";
+import { fehlerText } from "./fehlerText";
 import { fetchStravaSegments, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
 import { renderEinheitUrteil } from "./garminActivityDetail";
 import { autonomKonsistenz, berechneExecution, efBaseline } from "./execution";
@@ -717,7 +718,7 @@ export async function syncAllProviders(
       // einem reinen Gesundheitsdaten-Teilfehler, obwohl Aktivitaeten bereits
       // gespeichert wurden — die Rueckmeldung soll das nicht verpassen.
       attemptedAny = true;
-      const text = err instanceof Error ? err.message : String(err);
+      const text = fehlerText(err);
       errors.push(`${conn.provider}: ${text}`);
       // ── STRAVAS KONTINGENT IST ERSCHOEPFT ────────────────────────────────
       //

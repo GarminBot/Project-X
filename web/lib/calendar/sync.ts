@@ -14,6 +14,7 @@
 // Fehlerklasse schon dreimal verbrannt.
 
 import { decrypt, encrypt } from "../vault";
+import { fehlerText } from "../fehlerText";
 import {
   getConnection,
   getReadableCalendars,
@@ -255,7 +256,11 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
           ergebnis: `${termine.length} Termine${k.includeTitles ? ` (Wettkampf-Suche bis ${suchBis})` : ""}`,
         });
       } catch (err) {
-        const text = err instanceof Error ? err.message : String(err);
+        // fehlerText statt err.message: bei einem Datenbankfehler ist message
+        // reiner SQL-Rumpf von Drizzle, und die Spur behaelt nur die ersten
+        // 200 Zeichen. Genau daran ist hier zwoelf Tage lang unbemerkt ein
+        // Kalender ausgefallen — die Spur war da, sie zeigte nur das SQL.
+        const text = fehlerText(err);
         // In die ZEILE des Kalenders, nicht nur ins Log: ein widerrufener
         // Zugang sieht sonst aus wie "der Kalender ist eben leer".
         await markCalendarError(k.id, text);
