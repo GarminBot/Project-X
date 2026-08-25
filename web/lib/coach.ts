@@ -32,6 +32,7 @@ import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
 import { nurNeue, renderWettkampfKandidaten, type GespeicherterKandidat } from "./engines/wettkampf";
 import { wochenSummen } from "./planNormalize";
+import { kennzahlenText } from "./planRender";
 import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
@@ -1571,10 +1572,11 @@ export function buildAthleteContext(params: {
   //
   // Kostet rund 12 Zeichen pro Zeile. Ein Ruhetag (0 Min) schreibt seine Null
   // nicht hin — "Ruhetag [0 Min]" sagt nichts, was der Titel nicht schon sagt.
-  const kennzahlen = (p: PlanDay) => {
-    const teile = [p.durationMin ? `${p.durationMin} Min` : null, p.sessionTyp].filter(Boolean);
-    return teile.length > 0 ? ` [${teile.join(", ")}]` : "";
-  };
+  // Aus dem gemeinsamen Renderer (lib/planRender.ts), nicht mehr hier
+  // gerechnet: /plan zeigte diese beiden Werte gar nicht, waehrend der Coach
+  // sie nannte. Wer die Fakten an zwei Stellen bestimmt, bestimmt sie
+  // irgendwann unterschiedlich.
+  const kennzahlen = (p: PlanDay) => kennzahlenText(p);
   const planZeile = (p: PlanDay, kurz: boolean) =>
     kurz
       ? `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title}${kennzahlen(p)}${uhr(p)}${wk(p)}`.replace(") :", "):")
@@ -1605,10 +1607,19 @@ export function buildAthleteContext(params: {
           .map((p) => planZeile(p, Boolean(compact) && tageInReihenfolge.indexOf(p.date) >= AUSFUEHRLICHE_TAGE))
           .join("\n")
       : "Noch kein Trainingsplan generiert.";
+  // ── DIESELBE KURZFORM WIE AB TAG 8 DER ERSTEN WOCHE ──────────────────────
+  //
+  // Hier stand eine EIGENE Zeile, die weder kennzahlen(p) noch uhr(p) noch
+  // wk(p) benutzte. In der zweiten Woche fehlten dem Coach damit Dauer,
+  // Session-Typ, Uhr-Status UND Wettkampf — ein Match in neun Tagen war im
+  // Kontext unsichtbar, obwohl er in `races` stand. Auf /plan fehlte er
+  // ebenfalls; beides hat der Gleichheits-Test aus Phase 3 gefunden.
+  //
+  // Das detail faellt dafuer weg. Bewusst: die zweite Woche ist eine grobe
+  // Vorschau, und ein Wettkampf ist der wichtigere Fakt als die Prosa dazu.
+  // Unterm Strich kostet die Umstellung sogar weniger Zeichen.
   const roughPlanText =
-    roughPlan && roughPlan.length > 0
-      ? roughPlan.map((p) => `- ${p.date} (${p.day}) ${zeit(p)}: ${p.title} — ${p.detail}`.replace(") :", "):")).join("\n")
-      : null;
+    roughPlan && roughPlan.length > 0 ? roughPlan.map((p) => planZeile(p, true)).join("\n") : null;
   const macroOutlookText =
     macroOutlook && macroOutlook.length > 0
       ? macroOutlook.map((w) => `- Woche +${w.weekOffset}: ${w.label} — ${w.focus}`).join("\n")
@@ -2212,8 +2223,15 @@ export function buildAthleteContext(params: {
 
   return `## Athlet
 ${[
+  // secondarySports ist jsonb OHNE Default — in Produktion stand bei einem
+  // Konto mit abgeschlossenem Kennenlernen null, und `.length` warf hier.
+  // Betroffen war JEDER Kontext-Aufbau dieses Athleten: Chat, Morgennachricht,
+  // Post-Workout. Gefunden vom Gleichheits-Test aus Phase 3, der den echten
+  // Kontext baut statt ihn nachzubilden.
   `${profile.name}, ${sportLabel(profile.sport)}${
-    profile.secondarySports.length > 0 ? ` + ${profile.secondarySports.map(sportLabel).join(" + ")} (hybrid)` : ""
+    (profile.secondarySports?.length ?? 0) > 0
+      ? ` + ${profile.secondarySports!.map(sportLabel).join(" + ")} (hybrid)`
+      : ""
   }/${levelLabel(profile.level)}, ${profile.city}`,
   // NULL heisst "nie gefragt" und ist eine Aufforderung, 0 heisst "bewusst
   // offen" — vorher war beides dasselbe und der Coach konnte die Luecke nicht

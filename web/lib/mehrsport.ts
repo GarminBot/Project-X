@@ -101,9 +101,15 @@ export function disziplinFuerSport(sport: string): string | null {
  *
  * Triathlon ist ausdruecklich drei Disziplinen, auch ohne Zweitsportarten.
  */
-export function disziplinenVon(sport: Sport, secondary: string[]): string[] {
+// NULL-TOLERANT, und das ist kein Vorsichtsluxus. athlete_profiles
+// .secondary_sports ist jsonb OHNE Default — in Produktion stand bei einem
+// Konto mit abgeschlossenem Kennenlernen tatsaechlich null, und der Spread
+// warf dort "secondary is not iterable". Getroffen haette das JEDEN
+// Kontext-Aufbau dieses Athleten: Chat, Morgennachricht, Post-Workout.
+// Gefunden vom Gleichheits-Test aus Phase 3, der den echten Kontext baut.
+export function disziplinenVon(sport: Sport, secondary: string[] | null | undefined): string[] {
   if (sport === "triathlon") return ["running", "cycling", "swimming"];
-  return [...new Set([sport, ...secondary].map(disziplinFuerSport).filter((d): d is string => d !== null))];
+  return [...new Set([sport, ...(secondary ?? [])].map(disziplinFuerSport).filter((d): d is string => d !== null))];
 }
 
 /**
@@ -115,8 +121,8 @@ export function disziplinenVon(sport: Sport, secondary: string[]): string[] {
  * dem Plan abgleichen liesse. Nur die Erhaltungsdosis-Pruefung braucht die
  * Abbildung; das Kontingent nicht.
  */
-export function istMehrsport(sport: Sport, secondary: string[]): boolean {
-  return sport === "triathlon" || secondary.length > 0;
+export function istMehrsport(sport: Sport, secondary: string[] | null | undefined): boolean {
+  return sport === "triathlon" || (secondary?.length ?? 0) > 0;
 }
 
 /**

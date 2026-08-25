@@ -28,6 +28,7 @@ import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
 import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
+import { planTagFakten } from "@/lib/planRender";
 
 /** 16.3: Kurzlabel fuer einen hinterlegten, aber noch nicht aktiven Block. */
 const VORBEREITUNG_LABEL: Record<Vorbereitungstyp, string> = {
@@ -411,6 +412,11 @@ export default async function PlanPage({
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${statusStyle[w.status]}`}>
                     {w.status}
                   </span>
+                  {/* DAUER UND ART — der Coach nannte beides, die Seite nicht.
+                      Auf "wie lang ist der Longrun am Freitag?" sagte er
+                      "90 Min", während hier nur der Titel stand. Beide lesen
+                      jetzt dieselben Fakten (lib/planRender.ts). */}
+                  <PlanKennzahlen w={w} />
                 </div>
                 {w.detail && <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">{w.detail}</p>}
 
@@ -484,8 +490,23 @@ export default async function PlanPage({
                   <div className="text-xs text-zinc-400">{w.date.slice(8)}.</div>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="font-medium">{w.title}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{w.title}</span>
+                    <PlanKennzahlen w={w} />
+                  </div>
                   {w.detail && <p className="mt-0.5 text-sm">{w.detail}</p>}
+                  {/* WETTKAMPF AUCH HIER. Er fehlte in der zweiten Woche
+                      vollständig — der Coach nannte ihn, die Seite nicht. Ein
+                      Match in acht Tagen war damit auf /plan unsichtbar,
+                      obwohl er im Saisonkalender weiter unten stand. */}
+                  {w.wettkaempfe.map((r) => (
+                    <p key={r.raceId} className="mt-1 text-sm font-medium text-amber-700 dark:text-amber-500">
+                      🏁 {r.name}
+                      <span className="ml-1 font-normal text-zinc-500">
+                        {r.kind === "trainingslager" ? "· Trainingslager" : `· Wettkampf, Prio ${r.priority}`}
+                      </span>
+                    </p>
+                  ))}
                   <UhrZeile w={w} garmin={garmin} />
                 </div>
               </li>
@@ -875,4 +896,25 @@ function UhrZeile({ w, garmin }: { w: PlanDay; garmin: { provider: string } | un
         )}
       </div>
     );
+}
+
+/**
+ * Dauer und Art einer Einheit — dieselben Fakten, die im Coach-Kontext stehen.
+ *
+ * Beide lesen lib/planRender.ts. Vorher zeigte diese Seite weder das eine noch
+ * das andere, waehrend der Coach beides nannte: der Athlet fragte "wie lang?"
+ * und fand auf der Seite keine Antwort. Der Gleichheits-Test
+ * (tests/planGleichheit.test.mjs) haelt fest, dass das so bleibt.
+ *
+ * Die Dauer 0 ist eine Aussage ("Ruhetag"), kein fehlender Wert — sie wird
+ * deshalb nicht als "0 Min" ausgegeben, sondern gar nicht.
+ */
+function PlanKennzahlen({ w }: { w: { durationMin?: number | null; sessionTyp?: string | null } }) {
+  const f = planTagFakten(w);
+  if (!f.dauerMin && !f.typLabel) return null;
+  return (
+    <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+      {[f.dauerMin ? `${f.dauerMin} Min` : null, f.typLabel].filter(Boolean).join(" · ")}
+    </span>
+  );
 }
