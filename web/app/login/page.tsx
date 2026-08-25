@@ -168,6 +168,22 @@ export default function LoginPage() {
             >
               {busy ? "Einen Moment…" : mode === "login" ? "Anmelden" : "Weiter"}
             </button>
+
+            {/* ── WAS TUN, WENN MAN NICHT MEHR REINKOMMT ────────────────────
+                Der Reset-Mechanismus existiert vollstaendig
+                (lib/passwordReset.ts, Seite /passwort-neu) — nur den LINK
+                erzeugt bisher ausschliesslich der Betreiber auf /admin, weil
+                es ohne eigene Domain keinen Mailversand gibt.
+                Hier stand deshalb gar nichts: ein Ausgesperrter sah eine
+                wortlose Wand und konnte nicht wissen, dass es ueberhaupt
+                einen Weg gibt. Der Hinweis behauptet bewusst KEINEN Kanal —
+                welcher das ist, weiss der Betreiber, nicht dieser Code. */}
+            {mode === "login" && (
+              <p className="text-center text-xs text-zinc-500">
+                Passwort vergessen? Melde dich beim Betreiber dieser Instanz — er kann dir einen
+                einmaligen Link zum Zurücksetzen erzeugen.
+              </p>
+            )}
           </form>
 
           <button
