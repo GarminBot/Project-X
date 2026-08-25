@@ -668,8 +668,28 @@ export function buildFrameworkContext(
     ? `Intensitaet: ${iv.begruendung} Zone 3 ermuedet wie hart, ohne den Reiz — sie ist kein Ersatz fuer einen Qualitaetsreiz.`
     : `Intensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Zone 3 ermuedet wie hart, ohne den Reiz. ${iv.begruendung}`;
 
+  // ── IN DER DELOADWOCHE NUR EINE VOLUMENVORGABE ──────────────────────────
+  //
+  // Der Block enthielt beides gleichzeitig: "Phase: HIT-Block, 70–80 %
+  // Volumen, bis 5 HIT-Einheiten — Reizsetzung" und wenige Zeilen darunter
+  // "DELOADWOCHE. Volumen um 30-35 % senken (also auf 65-70 %)". Zwei
+  // widersprechende Ansagen im selben Prompt, und das Modell musste raten.
+  //
+  // Grund ist die dokumentierte Divergenz zweier Zaehler: die Phasen-Rotation
+  // (mesocyclePhase, 4er-Rhythmus ab Anmeldedatum) und die Zyklus-Lage
+  // (zyklusLage, zaehlt Zyklen bis zur Testwoche) treffen sich nicht. Die
+  // Zaehler anzugleichen wuerde Deload- und Testtermine lebender Konten
+  // verschieben — der Kommentar in lib/zyklus.ts begruendet, warum das
+  // ausdruecklich nicht getan wird.
+  //
+  // Also nicht die Zaehler, sondern die Ausgabe: in der Deloadwoche gewinnt
+  // die Deload-Ansage, und die Phasen-Zeile nennt nur noch ihr Label ohne
+  // Volumen- und HIT-Staffelung.
+  const inDeload = makro?.zyklus?.testwoche === true;
+  const phasenZeile = inDeload ? phase.label : `${phase.label}, ${phase.focus}`;
+
   return `## Framework
-${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` : ""} — Phase: ${phase.label}, ${phase.focus}
+${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` : ""} — Phase: ${phasenZeile}
 Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
 Cocktail: LIT ${cocktail.lit} | HIT ${cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
 ${strengthNote}${intensitaetsZeile}

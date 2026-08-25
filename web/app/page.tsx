@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
-import { currentCycleWeek, getActivePlan } from "@/lib/plan";
+import { zyklusAnzeige, getActivePlan } from "@/lib/plan";
 import { computeReadiness } from "@/lib/readiness";
 import {
   getActivities,
@@ -338,7 +338,7 @@ export default async function Dashboard({
         <div>
           <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
             {sportLabel(profile.sport)}
-            {profile.planPhaseLabel ? "" : ` · Zyklus-Woche ${currentCycleWeek(profile)}/4`}
+            {zyklusAnzeige(profile)}
           </span>
           <div className="font-[family-name:var(--font-display)] text-lg font-medium">{phase.label}</div>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">{phase.focus}</p>

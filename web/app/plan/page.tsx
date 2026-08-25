@@ -14,7 +14,7 @@ import {
   regeneratePlanNowAction,
   removeWorkoutFromWatchAction,
 } from "@/lib/actions";
-import { currentCycleWeek, getExtendedPlan, getPlanAdherence, planRefreshNeed, planVersuchLage } from "@/lib/plan";
+import { zyklusAnzeige, getExtendedPlan, getPlanAdherence, planRefreshNeed, planVersuchLage } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import type { PlanDay } from "@/lib/planner";
@@ -361,7 +361,7 @@ export default async function PlanPage({
           <div>
             <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
               {sportLabel(profile.sport)}
-              {profile.planPhaseLabel ? "" : ` · Zyklus-Woche ${currentCycleWeek(profile)}/4`}
+              {zyklusAnzeige(profile)}
             </span>
             <div className="text-lg font-semibold">{phase.label}</div>
           </div>

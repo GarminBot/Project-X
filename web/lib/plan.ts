@@ -174,6 +174,35 @@ export function currentCycleWeek(profile: Pick<AthleteProfile, "memberSince">, t
   return derivedMesocycleWeek(profile.memberSince, today);
 }
 
+/**
+ * Der Zusatz hinter der Sportart auf Dashboard und /plan.
+ *
+ * ── WARUM NICHT EINFACH DIE ZYKLUS-WOCHE ───────────────────────────────────
+ *
+ * In der Deloadwoche stand dort verlaesslich "Zyklus-Woche 1/4" — und das ist
+ * nicht nur unpassend, sondern das Gegenteil der Wahrheit: Woche 1 ist die
+ * HIT-Blockwoche. Der Athlet las also "Reizsetzung", waehrend der Plan das
+ * Volumen um ein Drittel senkte.
+ *
+ * Ursache ist die dokumentierte Divergenz zweier Zaehler (derivedMesocycleWeek
+ * gegen zyklusLage). Angleichen wuerde Deload- und Testtermine lebender
+ * Konten verschieben — siehe die Begruendung an istBlockwoche in
+ * lib/zyklus.ts. Also die Ausgabe korrigieren, nicht die Zaehler: in der
+ * Deloadwoche gewinnt ihr Name, sonst bleibt alles wie bisher.
+ *
+ * An EINER Stelle, weil beide Seiten denselben Zusatz zeigen — zwei Kopien
+ * derselben Regel driften auseinander.
+ */
+export function zyklusAnzeige(
+  profile: Pick<AthleteProfile, "memberSince" | "level" | "planPhaseLabel">,
+  today = todayIsoZurich(),
+): string {
+  // Hat der Coach selbst eine Phase bestimmt, ist die Rotation bedeutungslos.
+  if (profile.planPhaseLabel) return "";
+  if (zyklusLage(profile.memberSince, today, profile.level).testwoche) return " · Deloadwoche";
+  return ` · Zyklus-Woche ${currentCycleWeek(profile, today)}/4`;
+}
+
 
 // Die aktuelle Phase kommt vom Coach selbst (aus der letzten erfolgreichen
 // Plan-Regenerierung, siehe generatePlanFromKnowledge), NICHT mehr aus der
