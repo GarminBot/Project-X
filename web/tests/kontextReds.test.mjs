@@ -46,7 +46,6 @@ function profil(zusatz = {}) {
     preferences: null,
     methodologyPreference: null,
     memberSince: new Date("2026-01-05T00:00:00Z"),
-    mesocycleWeek: 1,
     coachIntroCompleted: true,
     performanceSettings: null,
     nutritionTargets: null,

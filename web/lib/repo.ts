@@ -78,22 +78,19 @@ export type AthleteProfile = {
   raceCandidates: RaceCandidateRow[] | null;
   /** Uhr-Eintraege, deren Loeschung bei Garmin nicht bestaetigt wurde. */
   watchOrphans: { workoutId: string | null; scheduleId: string | null }[] | null;
-  weeklyGoalKm: number;
   /** Wochenbudget in Stunden — null heisst: der Coach bestimmt es selbst. */
   weeklyGoalHours: number | null;
   sport: Sport;
   /** Hybrid-Training: weitere Sportarten neben der Hauptsportart. */
   secondarySports: Sport[];
   level: Level;
-  mesocycleWeek: 1 | 2 | 3 | 4;
-  // Anmeldedatum — Anker für die Zyklus-Woche des Fallback-Plans. Die Spalte
-  // mesocycle_week wird NIRGENDS fortgeschrieben und steht deshalb für immer
-  // auf 1; daraus abgeleitet bekam jeder Nicht-Einsteiger dauerhaft die
-  // härteste Blockwoche vorgeschlagen. Aus einem Datum berechnet kann die
-  // Woche dagegen nicht steckenbleiben (siehe lib/plan.ts).
+  // Anmeldedatum — Anker für die Zyklus-Woche des Fallback-Plans. Es gab
+  // dafür einmal eine Spalte (mesocycle_week), die NIRGENDS fortgeschrieben
+  // wurde und deshalb für immer auf 1 stand: jeder Nicht-Einsteiger bekam
+  // dauerhaft die härteste Blockwoche vorgeschlagen. Aus einem Datum
+  // berechnet kann sie dagegen nicht steckenbleiben (siehe lib/plan.ts).
   memberSince: Date;
   onboardingCompleted: boolean;
-  trainingHistoryNotes: string;
   methodologyPreference: string;
   coachIntroCompleted: boolean;
   morningBriefingEnabled: boolean;
@@ -116,9 +113,6 @@ export type AthleteProfile = {
   planPhaseLabel: string | null;
   planPhaseFocus: string | null;
   planMacroOutlook: { weekOffset: number; label: string; focus: string }[] | null;
-  coachBrain: string | null;
-  coachBrainUpdatedAt: Date | null;
-  coachBrainSourceHash: string | null;
   nutritionTargets: NutritionTargets | null;
   lastBackgroundCheckAt: Date | null;
   wakeState: WakeState | null;
@@ -178,15 +172,12 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     trainingAgeYears: profile.trainingAgeYears ?? null,
     raceCandidates: (profile.raceCandidates ?? null) as RaceCandidateRow[] | null,
     watchOrphans: (profile.watchOrphans ?? null) as { workoutId: string | null; scheduleId: string | null }[] | null,
-    weeklyGoalKm: profile.weeklyGoalKm,
     weeklyGoalHours: profile.weeklyGoalHours ?? null,
     sport: profile.sport as Sport,
     secondarySports: (profile.secondarySports ?? []) as Sport[],
     level: profile.level as Level,
-    mesocycleWeek: (profile.mesocycleWeek as 1 | 2 | 3 | 4) || 1,
     memberSince: user.createdAt,
     onboardingCompleted: profile.onboardingCompleted,
-    trainingHistoryNotes: profile.trainingHistoryNotes,
     methodologyPreference: profile.methodologyPreference,
     coachIntroCompleted: profile.coachIntroCompleted,
     morningBriefingEnabled: profile.morningBriefingEnabled,
@@ -203,9 +194,6 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     planPhaseLabel: profile.planPhaseLabel,
     planPhaseFocus: profile.planPhaseFocus,
     planMacroOutlook: profile.planMacroOutlook ?? null,
-    coachBrain: profile.coachBrain ?? null,
-    coachBrainUpdatedAt: profile.coachBrainUpdatedAt ?? null,
-    coachBrainSourceHash: profile.coachBrainSourceHash ?? null,
     nutritionTargets: profile.nutritionTargets ?? null,
     lastBackgroundCheckAt: profile.lastBackgroundCheckAt ?? null,
     wakeState: profile.wakeState ?? null,
@@ -237,13 +225,11 @@ export async function updateAthleteProfile(
     heightCm: number | null;
     sex: string | null;
     trainingAgeYears: number | null;
-    weeklyGoalKm: number;
     weeklyGoalHours: number | null;
     secondarySports: string[];
     sport: Sport;
     level: Level;
     onboardingCompleted: boolean;
-    trainingHistoryNotes: string;
     methodologyPreference: string;
     coachIntroCompleted: boolean;
     morningBriefingEnabled: boolean;
@@ -256,9 +242,6 @@ export async function updateAthleteProfile(
     planPhaseLabel: string | null;
     planPhaseFocus: string | null;
     planMacroOutlook: { weekOffset: number; label: string; focus: string }[] | null;
-    coachBrain: string | null;
-    coachBrainUpdatedAt: Date | null;
-    coachBrainSourceHash: string | null;
     nutritionTargets: NutritionTargets | null;
     lastBackgroundCheckAt: Date | null;
     wakeState: WakeState | null;
@@ -2247,10 +2230,8 @@ export async function setPlannedWorkout(
     note?: string | null;
   },
 ) {
-  const today = todayIsoZurich();
   const pinned = values.vereinbart === true;
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
-  const status = date === today ? "heute" : "geplant";
   const watchPlan = values.watchPlan ?? null;
   // PRO SLOT suchen, nicht pro Tag: sonst ueberschriebe das Setzen der
   // Abendeinheit die Morgeneinheit desselben Tages (8.4).
@@ -2277,7 +2258,6 @@ export async function setPlannedWorkout(
         day: values.day,
         title: values.title,
         detail: values.detail,
-        status,
         slot,
         sessionTyp: values.sessionTyp ?? null,
         durationMin: values.durationMin ?? null,
@@ -2334,7 +2314,6 @@ export async function setPlannedWorkout(
       day: values.day,
       title: values.title,
       detail: values.detail,
-      status,
       slot,
       sessionTyp: values.sessionTyp ?? null,
       durationMin: values.durationMin ?? null,
@@ -2360,7 +2339,6 @@ export async function replacePlannedWorkouts(
     day: string;
     title: string;
     detail: string;
-    status: string;
     note?: string;
     watchEligible?: boolean;
     watchPlan?: WatchPlan | null;
@@ -2438,7 +2416,6 @@ export async function saeeStandardZeilen(
     day: string;
     title: string;
     detail: string;
-    status: string;
     slot?: string;
     sessionTyp?: string | null;
     durationMin?: number | null;
@@ -2478,7 +2455,6 @@ export async function saeeStandardZeilen(
       day: w.day,
       title: w.title,
       detail: w.detail,
-      status: w.status,
       slot: w.slot ?? "ganztags",
       sessionTyp: w.sessionTyp ?? null,
       durationMin: w.durationMin ?? null,
@@ -3645,18 +3621,11 @@ export async function resetCoachKnowledge(userId: string) {
       experience: "",
       constraints: "",
       preferences: "",
-      trainingHistoryNotes: "",
       methodologyPreference: "",
       coachIntroCompleted: false,
       planPhaseLabel: null,
       planPhaseFocus: null,
       planMacroOutlook: null,
-      // Das verdichtete Bot-Gehirn (lib/brain.ts) ist abgeleitetes Wissen —
-      // beim "von vorne beginnen" muss es mit weg, sonst kennt der Coach den
-      // Athleten weiter, obwohl die Quelle gelöscht wurde.
-      coachBrain: null,
-      coachBrainUpdatedAt: null,
-      coachBrainSourceHash: null,
       // Die verdichtete Vorgeschichte (lib/chatSummary.ts) ist ebenfalls
       // abgeleitetes Wissen — und sie ueberlebte diesen Reset. Der Chatverlauf
       // wurde geloescht, seine Zusammenfassung blieb: der Coach kannte danach

@@ -362,24 +362,6 @@ export default async function ProfilPage({
           </details>
         )}
 
-        {profile.coachBrain && (
-          <details className="mb-4 rounded-xl border border-surface-border bg-background">
-            <summary className="cursor-pointer select-none px-3 py-2 text-sm text-zinc-600 marker:text-zinc-400 dark:text-zinc-400">
-              Kurzprofil ansehen, das der Coach im Chat nutzt
-            </summary>
-            <div className="border-t border-surface-border p-3">
-              <p className="mb-2 text-[11px] text-zinc-400">
-                Aus deinen Angaben und Notizen verdichtet
-                {profile.coachBrainUpdatedAt
-                  ? ` · Stand ${new Date(profile.coachBrainUpdatedAt).toLocaleDateString("de-CH")}`
-                  : ""}
-                . Wird automatisch neu erstellt, sobald sich oben etwas ändert.
-              </p>
-              <p className="whitespace-pre-wrap text-xs text-zinc-600 dark:text-zinc-400">{profile.coachBrain}</p>
-            </div>
-          </details>
-        )}
-
         <form action={submitAthleteKnowledgeAction} className="space-y-3">
           <input type="hidden" name="returnTo" value="/profil" />
           <div>

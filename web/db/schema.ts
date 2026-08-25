@@ -94,10 +94,6 @@ export const athleteProfiles = pgTable("athlete_profiles", {
    * nicht hat. null = nie gefragt; der Coach fragt dann im Kennenlernen danach.
    */
   trainingAgeYears: integer("training_age_years"),
-  // ALTLAST: Wochenziel war in km — auf Nutzerwunsch durch Stunden ersetzt
-  // (weeklyGoalHours unten). Spalte bleibt stehen (Migrations-Lektion:
-  // nie im selben Schritt droppen), wird aber nirgends mehr angezeigt.
-  weeklyGoalKm: integer("weekly_goal_km").notNull().default(20),
   // Wochenbudget in STUNDEN. null = bewusst offen gelassen — dann bestimmt
   // der Coach das Volumen selbst aus Ziel, Level und Verlauf.
   weeklyGoalHours: real("weekly_goal_hours"),
@@ -107,15 +103,14 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Fallback-Plan; die KI-Planung mischt die Einheiten über alle Sportarten.
   secondarySports: jsonb("secondary_sports").$type<string[]>(),
   level: text("level").notNull().default("einsteiger"),
-  mesocycleWeek: integer("mesocycle_week").notNull().default(1),
   onboardingCompleted: boolean("onboarding_completed").notNull().default(false),
-  // Kennenlernphase: bisherige Trainingshistorie (Freitext und/oder aus
-  // hochgeladenem PDF extrahiert, siehe lib/trainingHistory.ts) und bevorzugte
-  // Trainingsmethodik. Erst danach generiert der Coach echte Trainingsinhalte
-  // (siehe app/page.tsx, app/plan/page.tsx) — vorher würde er raten statt
-  // wissen. Wird über /kennenlernen einmalig gesetzt, danach jederzeit über
-  // /profil ergänzbar (neue Einträge werden angehängt, nichts geht verloren).
-  trainingHistoryNotes: text("training_history_notes").notNull().default(""),
+  // Anweisungen an den Coach — wie eine Projekt-Anweisung bei Claude:
+  // Methodik, feste Termine, Kommunikationsstil.
+  //
+  // Die bisherige Trainingshistorie stand frueher daneben in einer eigenen
+  // Spalte (training_history_notes). Sie wurde in Session 4 durch
+  // memory_entries abgeloest, blieb aber als Altlast stehen und war seither
+  // bei jedem Konto leer.
   methodologyPreference: text("methodology_preference").notNull().default(""),
   coachIntroCompleted: boolean("coach_intro_completed").notNull().default(false),
   // Proaktives Morgen-Briefing (KONZEPT.md §2.2 "Proaktivität") — geschickt
@@ -229,8 +224,8 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Die aktuelle Trainingsphase/der Block wird vom Coach selbst als Teil der
   // Plan-Erstellung bestimmt (lib/phasePlan.ts generatePlanFromKnowledge),
   // NICHT mehr aus der starren 4-Wochen-Rotation (mesocyclePhase) gelesen —
-  // die passte nie zum tatsächlich generierten Plan, weil mesocycleWeek
-  // nirgends automatisch fortgeschrieben wird. null, solange noch nie ein
+  // die passte nie zum tatsächlich generierten Plan: sie sass auf einer
+  // Spalte, die nirgends fortgeschrieben wurde und für immer auf 1 stand. null, solange noch nie ein
   // individueller Plan erstellt wurde (siehe lib/plan.ts getActivePlan) —
   // dann gilt weiterhin die statische Rotation als ehrlicher Fallback.
   planPhaseLabel: text("plan_phase_label"),
@@ -244,22 +239,6 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Dedup für die proaktive Nährstoff-Check-Nachricht (app/api/cron/nutrition-check),
   // gleiches Muster wie morningBriefingLastSentDate.
   nutritionCheckLastSentDate: text("nutrition_check_last_sent_date"),
-  // ── Kompaktes "Bot-Gehirn" (lib/brain.ts) ──────────────────────────────
-  // Verdichtetes Athletenwissen NUR für den Chat-Kontext. Hintergrund: der
-  // volle Gedächtnis-Block (memory_entries, v.a. vollständig eingelesene
-  // PDFs) machte gemessen ~70% des Kontexts jeder einzelnen Chat-Nachricht
-  // aus — bei einem echten Konto 25'000 Input-Tokens pro Nachricht, was bei
-  // 15 Nachrichten/Tag rund $34/Monat allein für den Chat bedeutet hätte.
-  // Das Gehirn destilliert dasselbe Wissen einmalig auf ~1'000 Tokens und
-  // wird nur neu erzeugt, wenn sich das zugrundeliegende Wissen ändert
-  // (Hash-Vergleich) — die vollständigen Einträge bleiben unangetastet auf
-  // /profil sichtbar und fliessen weiterhin ungekürzt in die (seltene)
-  // Plan-Erstellung ein.
-  coachBrain: text("coach_brain"),
-  coachBrainUpdatedAt: timestamp("coach_brain_updated_at", { withTimezone: true }),
-  // Hash der Quelldaten (Profil + Gedächtnis), aus denen das Gehirn gebaut
-  // wurde — verhindert unnötige (kostenpflichtige) Neuerzeugung.
-  coachBrainSourceHash: text("coach_brain_source_hash"),
   // ── Ernährungsziele (lib/nutritionStore.ts) ────────────────────────────
   // Tagesziele für den Ernährungsspeicher auf /ernaehrung. Vom Coach aus
   // Sportart/Ziel/Trainingslast abgeleitet (kein erfundener Formel-Standard,
@@ -1556,12 +1535,12 @@ export const races = pgTable(
   (t) => [unique("races_source_event_unique").on(t.userId, t.sourceCalendarId, t.sourceEventId)],
 );
 
-// status: "heute" | "geplant" — reiner PLANUNGS-Zustand, gesetzt beim
-// Schreiben (lib/repo.ts setPlannedWorkout, lib/plan.ts replacePlannedWorkouts).
-// Der Kommentar nannte hier früher auch "erledigt" und "angepasst"; beide
-// wurden nirgends je geschrieben. Was tatsächlich passiert ist, steht in
-// outcome (s.u.) bzw. wird sonst zur Lesezeit aus den Aktivitäten abgeleitet
-// (lib/plan.ts comparePlanToActual).
+// Es gab hier einmal eine Spalte `status` ("heute" | "geplant"). Sie wurde
+// bei jedem Schreiben gesetzt und beim Lesen nie benutzt: die Aufloesung
+// (lib/plan.ts ladePlanSicht) leitet den Wert ohnehin aus dem Datum ab, denn
+// eine gespeicherte Angabe ist am Tag darauf falsch. Was tatsaechlich
+// passiert ist, steht in outcome (s.u.) bzw. wird zur Lesezeit aus den
+// Aktivitaeten abgeleitet (lib/plan.ts comparePlanToActual).
 //
 // Wenn hier für die nächsten 7 Tage Zeilen existieren, zeigen Dashboard/Plan
 // diese statt des generierten Standardplans (siehe lib/plan.ts getActivePlan)
@@ -1603,7 +1582,6 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   slot: text("slot").notNull().default("ganztags"),
   title: text("title").notNull(),
   detail: text("detail").notNull().default(""),
-  status: text("status").notNull(),
   note: text("note"),
   /**
    * Woher stammt diese Zeile?

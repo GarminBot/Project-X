@@ -18,6 +18,7 @@ import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
+import { planStatus } from "./planRender";
 import {
   getActivities,
   getAthleteProfile,
@@ -65,7 +66,6 @@ type PhaseProfileFields = Pick<
   AthleteProfile,
   | "sport"
   | "level"
-  | "mesocycleWeek"
   | "memberSince"
   | "planPhaseLabel"
   | "planPhaseFocus"
@@ -248,7 +248,8 @@ export function phasenAnzeige(
 // Die aktuelle Phase kommt vom Coach selbst (aus der letzten erfolgreichen
 // Plan-Regenerierung, siehe generatePlanFromKnowledge), NICHT mehr aus der
 // starren 4-Wochen-Rotation — die driftete permanent vom tatsächlich
-// generierten Plan weg, weil mesocycleWeek nirgends fortgeschrieben wird.
+// generierten Plan weg: sie sass auf einer Spalte, die nirgends
+// fortgeschrieben wurde und deshalb fuer immer auf 1 stand.
 // Fallback auf die deterministische Rotation nur, solange noch nie ein
 // individueller Plan erstellt wurde (planPhaseLabel ist dann null).
 export function resolveCurrentPhase(profile: PhaseProfileFields, today = todayIsoZurich()): PlanPhase {
@@ -337,7 +338,6 @@ async function saeeStandardplan(
         day: t.day,
         title: t.title,
         detail: t.detail,
-        status: "geplant",
         sessionTyp: t.sessionTyp ?? null,
         // generateWeekPlan traegt die Dauer nur im Fliesstext. Beim Schreiben
         // aufgeloest, damit die Zeile vollstaendig ist — sonst muesste jeder
@@ -445,7 +445,7 @@ export async function getActivePlan(
       day: w.day,
       title: w.title,
       detail: w.detail,
-      status: w.date === today ? "heute" : "geplant",
+      status: planStatus(w.date, today),
       id: w.id,
       watchEligible: w.watchEligible,
       watchStatus: w.watchStatus as PlanDay["watchStatus"],
@@ -1127,7 +1127,7 @@ export async function getExtendedPlan(
           day: w.day,
           title: w.title,
           detail: w.detail,
-          status: "geplant" as const,
+          status: planStatus(w.date, today),
           slot: w.slot,
           // Uhr-Felder MITGEBEN. Sie fehlten hier — und damit konnte /plan fuer
           // die zweite Woche gar nichts anzeigen, auch nachdem die Sektion die
@@ -1894,7 +1894,6 @@ export async function wendePlanAn(
         day: weekdayShortZurich(w.date),
         title: w.title,
         detail: w.detail,
-        status: w.date === today ? "heute" : "geplant",
         note: source,
         watchEligible: w.watchEligible,
         // Nur die Trainingsart, noch KEINE Schritte: die entstehen erst beim

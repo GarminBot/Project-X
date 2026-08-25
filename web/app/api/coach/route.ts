@@ -51,7 +51,7 @@ export const maxDuration = 300;
 // Anhänge werden NICHT in der DB gespeichert (keine Bild-/PDF-Bytes im
 // coach_messages-Verlauf) — Fotos werden nur für diese eine Antwort an Claude
 // geschickt (siehe imageAttachments unten), PDFs werden einmalig
-// zusammengefasst und dauerhaft in trainingHistoryNotes abgelegt (siehe
+// zusammengefasst und dauerhaft als Gedaechtnis-Eintrag abgelegt (siehe
 // lib/trainingHistory.ts), damit das Wissen über dieses Gespräch hinaus
 // erhalten bleibt. Grössenlimits halten die Anfrage unter Vercels
 // Function-Payload-Grenze (~4.5 MB) — grössere Dateien laufen über /profil

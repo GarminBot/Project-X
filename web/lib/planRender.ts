@@ -19,6 +19,19 @@
 
 import type { SessionTyp } from "./gating";
 import { slotLabel } from "@/db/schema";
+import { todayIsoZurich } from "./time";
+
+/**
+ * "heute" oder "geplant" — ABGELEITET aus dem Datum, nie gespeichert.
+ *
+ * Bis Phase 8 stand das als Spalte in planned_workouts. Sie wurde bei jedem
+ * Schreiben gesetzt und beim Lesen NIE benutzt: die Aufloesung rechnete den
+ * Wert ohnehin neu, denn eine gespeicherte Angabe ist am Tag darauf falsch.
+ * Eine Spalte, die nur altern kann, ist keine Wahrheit.
+ */
+export function planStatus(date: string, today = todayIsoZurich()): "heute" | "geplant" {
+  return date === today ? "heute" : "geplant";
+}
 
 /**
  * Umgangssprachliche Bezeichnung eines Session-Typs.
@@ -81,7 +94,6 @@ export type PlanZeileEingabe = {
   day: string;
   title: string;
   detail?: string;
-  status?: string;
   slot?: string | null;
   durationMin?: number | null;
   sessionTyp?: string | null;
@@ -131,7 +143,7 @@ export function planZeileText(p: PlanZeileEingabe, kurz: boolean): string {
   const kopf = `- ${p.date} (${p.day}) ${zeit}: ${p.title}${kennzahlenText(p)}`;
   const zeile = kurz
     ? `${kopf}${uhrText(p)}${wettkampfText(p)}`
-    : `${kopf} [${p.status ?? "geplant"}]${uhrText(p)} — ${p.detail ?? ""}${wettkampfText(p)}`;
+    : `${kopf} [${planStatus(p.date)}]${uhrText(p)} — ${p.detail ?? ""}${wettkampfText(p)}`;
   // Ohne Tagesabschnitt entstuende "(Mo) :" — bei einer Einheit pro Tag bleibt
   // die Zeile damit Zeichen fuer Zeichen die bisherige.
   return zeile.replace(") :", "):");
