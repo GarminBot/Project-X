@@ -1,0 +1,1 @@
+ALTER TABLE "planned_workouts" ADD COLUMN "herkunft" text DEFAULT 'coach' NOT NULL;

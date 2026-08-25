@@ -1572,6 +1572,34 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   detail: text("detail").notNull().default(""),
   status: text("status").notNull(),
   note: text("note"),
+  /**
+   * Woher stammt diese Zeile?
+   *
+   * "coach"    — vom Coach geplant, vom Athleten vereinbart oder aus einem
+   *              hochgeladenen Dokument. Eine Entscheidung. Wird nie
+   *              automatisch verworfen.
+   * "standard" — aus dem deterministischen Rhythmus gesaet (lib/planner.ts
+   *              generateWeekPlan), weil noch nichts Besseres da war.
+   *
+   * WARUM ES DIESE SPALTE BRAUCHT. Bis Phase 1 wurde der Standardplan bei
+   * JEDEM Seitenaufruf und JEDEM Kontextaufbau neu gerechnet und nie
+   * gespeichert. Der Coach nannte damit Einheiten, zu denen es keine Zeile
+   * gab — und `edit_planned_workouts` konnte sie nicht anfassen, weil es
+   * nichts zum Anfassen gab. Jetzt wird gesaet; die Herkunft unterscheidet
+   * die Saat von einer echten Abmachung.
+   *
+   * Daran haengen zwei Dinge:
+   *   - isCustom (lib/plan.ts) heisst jetzt "mindestens eine Zeile im Fenster
+   *     ist KEINE Saat" statt "es gibt ueberhaupt Zeilen".
+   *   - Aendert sich Sportart, Level oder Wochenskelett, werden Saat-Zeilen
+   *     verworfen und neu gesaet. Eine "coach"-Zeile ueberlebt das.
+   *
+   * Default "coach": Bestandszeilen stammen alle aus der KI-Planung oder vom
+   * Athleten. Der sichere Fehler waere, eine Abmachung faelschlich als Saat
+   * zu behandeln — deshalb ist "standard" der Wert, der ausdruecklich gesetzt
+   * werden muss.
+   */
+  herkunft: text("herkunft").notNull().default("coach"),
   // Ausdrückliche Rückmeldung des Athleten zu einem VERGANGENEN Tag, gesetzt
   // über mark_workout_outcome (lib/planEditTool.ts). Überstimmt die
   // Ableitung aus den Aktivitäten: die matcht nur über das Datum, also gilt

@@ -23,8 +23,17 @@ const anfrage = (query = "") => new Request(`https://beispiel.invalid/api/cron/a
 
 test("die Antwort kommt sofort, nicht nach der Arbeit", async (t) => {
   let gelaufen = false;
+  // ARBEIT UND GRENZE WEIT AUSEINANDER. Vorher waren es 300 ms Arbeit gegen
+  // eine 150-ms-Grenze — unter Last (der Testlauf faehrt Dateien parallel, und
+  // die Datenbanktests belegen den Eventloop) rutschte die reine Rueckgabe auf
+  // ueber 270 ms und der Test kippte, ohne dass sich am Verhalten etwas
+  // geaendert haette. Ein Test, der bei jedem zweiten Lauf rot ist, sagt
+  // nichts mehr. Die Aussage bleibt dieselbe: die Antwort haengt NICHT an der
+  // Dauer der Arbeit — nur der Abstand ist jetzt gross genug, dass
+  // Systemlast ihn nicht schliessen kann.
+  const ARBEIT_MS = 3000;
   const langsam = async () => {
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, ARBEIT_MS));
     gelaufen = true;
     return { checked: 4 };
   };
@@ -35,8 +44,11 @@ test("die Antwort kommt sofort, nicht nach der Arbeit", async (t) => {
 
   await t.test("in Millisekunden, nicht Sekunden", () => {
     // 30 s sind die Grenze des Dienstes. Was hier zaehlt: die Antwort haengt
-    // NICHT an der Dauer der Arbeit.
-    assert.ok(dauer < 150, `${dauer} ms — die Antwort wartet auf die Arbeit`);
+    // NICHT an der Dauer der Arbeit — sie kommt um ein Vielfaches frueher.
+    assert.ok(
+      dauer < ARBEIT_MS / 3,
+      `${dauer} ms bei ${ARBEIT_MS} ms Arbeit — die Antwort wartet auf die Arbeit`,
+    );
   });
 
   await t.test("und die Arbeit lief dafuer noch gar nicht", () => {

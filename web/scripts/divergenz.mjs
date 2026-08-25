@@ -95,8 +95,14 @@ for (const u of users) {
   }
 
   // ── Plan-Horizont: was die Essensanalyse sieht vs. alle anderen Kanaele ───
-  const aktiv = await getActivePlan(u.id, profile);
-  const erweitert = await getExtendedPlan(u.id, profile);
+  //
+  // Die Planzeilen werden ausdruecklich VORGELADEN und uebergeben. Seit Phase 1
+  // saet getActivePlan den Standardplan, wenn keiner steht — mit `preloaded`
+  // unterbleibt das. Ohne diese Zeile wuerde dieses Skript gegen Produktion
+  // schreiben, obwohl oben "LIEST NUR" steht.
+  const planZeilen = await repo.getPlannedWorkouts(u.id);
+  const aktiv = await getActivePlan(u.id, profile, planZeilen);
+  const erweitert = await getExtendedPlan(u.id, profile, planZeilen);
   pruefe(kurz, "Plan-Horizont", "Essensanalyse", aktiv.plan.length, "Chat/Telegram", erweitert.plan.length + (erweitert.roughPlan?.length ?? 0), "Tage");
 
   // ── Readiness: zwei Formeln, beide heissen so ─────────────────────────────

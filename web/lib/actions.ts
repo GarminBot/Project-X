@@ -12,7 +12,7 @@ import { LEVELS, SPORTS, istSport, type Level, type Sport } from "./framework";
 import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
-import { deferPlanRegeneration } from "./plan";
+import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { verschiebeQuelle } from "./sourcePriority";
 import { trenneVerbindung } from "./verbindungTrennen";
 import { todayIsoZurich } from "./time";
@@ -89,6 +89,11 @@ export async function updateProfile(formData: FormData) {
     preferences: formData.get("preferences")?.toString().trim() ?? "",
     onboardingCompleted: true,
   });
+
+  // Sportart und Level bestimmen den gesamten Standardrhythmus. Eine daraus
+  // gesaete Zeile ist danach falsch — sie wird verworfen und beim naechsten
+  // Lesen neu gesaet. Zeilen vom Coach bleiben stehen.
+  await verwerfeVeralteteSaat(user.sub);
 
   revalidatePath("/");
   revalidatePath("/plan");
@@ -954,6 +959,9 @@ export async function refreshDailyNutritionTargetAction() {
 export async function clearTrainingSkeleton() {
   const user = await requireUser();
   await updateAthleteProfile(user.sub, { trainingSkeleton: null });
+  // Das Skelett geht in den Standardrhythmus ein (R-35) — die alte Saat traegt
+  // also noch die aufgehobene Struktur.
+  await verwerfeVeralteteSaat(user.sub);
   // Der Plan folgt dem Skelett — hebt man es auf, muss er neu entstehen,
   // sonst bleibt die alte Struktur stehen und niemand versteht warum.
   deferPlanRegeneration(user.sub, "Wochenskelett aufgehoben", true);

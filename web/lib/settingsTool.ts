@@ -15,7 +15,7 @@ import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
-import { deferPlanRegeneration } from "./plan";
+import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { pruefeAbschluss } from "./onboardingAbschluss";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
@@ -602,6 +602,13 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     // Frueher stand hier auch dann "nichts angegeben", wenn sehr wohl etwas
     // angegeben (und verworfen) wurde — die Meldung widersprach sich selbst.
     return abgelehnt.length > 0 ? ablehnungText : "Keine konkreten Einstellungen angegeben — nichts geändert.";
+  }
+
+  // Genau die drei Felder, aus denen der deterministische Standardrhythmus
+  // entsteht — nicht jedes planrelevante Feld. Ein geaendertes Saisonziel
+  // aendert den Rhythmus nicht, eine geaenderte Sportart schon.
+  if (patch.sport !== undefined || patch.level !== undefined || patch.trainingSkeleton !== undefined) {
+    await verwerfeVeralteteSaat(userId);
   }
 
   if (needsReplan) {

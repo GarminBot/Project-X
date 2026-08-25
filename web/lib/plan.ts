@@ -37,6 +37,8 @@ import {
   getLatestGarminSnapshot,
   beanspruchePlanNeuplanung,
   gibPlanNeuplanungFrei,
+  saeeStandardZeilen,
+  verwerfeStandardZeilen,
 } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
@@ -69,6 +71,9 @@ type PhaseProfileFields = Pick<
   | "planMacroOutlook"
   | "planLastRegeneratedAt"
   | "trainingSkeleton"
+  // Fuer die Saat (Phase 1): solange das Kennenlernen laeuft, stehen Sportart
+  // und Level noch nicht fest — ein daraus gesaeter Plan waere sofort veraltet.
+  | "coachIntroCompleted"
 >;
 
 /**
@@ -252,6 +257,149 @@ export function resolveCurrentPhase(profile: PhaseProfileFields, today = todayIs
   return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), profile.level);
 }
 
+/** Wie weit die Saat reicht — dieselben 14 Tage, die getExtendedPlan zeigt. */
+const SAAT_TAGE = 14;
+
+/**
+ * Legt den Standardplan als echte Zeilen an, statt ihn bei jedem Lesen neu zu
+ * rechnen. Gibt zurueck, ob geschrieben wurde.
+ *
+ * DAS PROBLEM, DAS SIE LOEST. generateWeekPlan lief bei jedem Seitenaufruf und
+ * jedem Kontextaufbau neu und wurde nie gespeichert. Ein Athlet ohne
+ * individuellen Plan sah damit Einheiten, zu denen es keine Zeile gab: der
+ * Coach konnte sie nennen, aber nicht aendern (`edit_planned_workouts` braucht
+ * eine id), nicht auf die Uhr schieben und nicht als erledigt markieren.
+ *
+ * DREI GRENZEN, jede aus einem eigenen Grund:
+ *
+ * 1. NICHT WAEHREND DES KENNENLERNENS. Sportart und Level bestimmen den
+ *    gesamten Rhythmus und stehen dort noch nicht fest — die Saat waere
+ *    veraltet, bevor der Athlet sie sieht.
+ *
+ * 2. NIE UEBER ETWAS HINWEG. Gesaet wird auf jeden Tag im Fenster, der KEINE
+ *    Zeile hat; belegte Tage bleiben unangetastet (saeeStandardZeilen prueft
+ *    das nochmals selbst).
+ *
+ *    Der erste Entwurf war hier vorsichtiger und saete nur nach hinten, aus
+ *    Sorge, eine Luecke koennte ein bewusst frei gelassener Tag sein. Beim
+ *    Testen zeigte sich, dass diese Sorge ins Leere greift: ein bewusst
+ *    freier Tag ist in diesem Projekt keine Luecke, sondern eine Zeile —
+ *    normalisierePlan ergaenzt Ruhetage, und `clear` im Chat legt einen
+ *    Ruhetag-Eintrag an, statt die Zeile zu loeschen. Eine echte Luecke
+ *    heisst also "hier wurde nie geplant". Die vorsichtige Variante liess
+ *    dafuer nach jedem Verwerfen der Saat die ersten Tage leer, was der
+ *    Athlet direkt zu sehen bekommen haette.
+ *
+ * 3. NUR EINER GLEICHZEITIG. Ohne Reservierung saeen fuenf parallele
+ *    Seitenaufrufe fuenf Plaene. Es ist bewusst DIESELBE Reservierung wie fuer
+ *    die KI-Neuplanung: laeuft die gerade, soll hier nichts entstehen, das sie
+ *    Sekunden spaeter ohnehin ersetzt.
+ */
+async function saeeStandardplan(
+  userId: string,
+  profile: PhaseProfileFields,
+  vorhandene: Awaited<ReturnType<typeof getPlannedWorkouts>>,
+  today: string,
+): Promise<boolean> {
+  if (!profile.coachIntroCompleted) return false;
+
+  const zielEnde = shiftDateStr(today, SAAT_TAGE - 1);
+  const belegt = new Set(vorhandene.filter((w) => w.date >= today && w.date <= zielEnde).map((w) => w.date));
+  if (belegt.size >= SAAT_TAGE) return false;
+
+  // Erst hier die Datenbankrunde: die Entscheidung oben braucht keine, und
+  // eine Reservierung bei JEDEM Seitenaufruf waere ein Schreibzugriff fuer
+  // nichts.
+  if (!(await beanspruchePlanNeuplanung(userId))) return false;
+  try {
+    // Zwei Wochen, jede mit ihrer eigenen Zyklus-Lage — genau wie der fruehere
+    // Rueckfall es tat (getActivePlan fuer Woche 1, getExtendedPlan fuer 2).
+    const wochen: PlanDay[] = [];
+    for (const versatz of [0, 7]) {
+      const start = shiftDateStr(today, versatz);
+      wochen.push(
+        ...generateWeekPlan(
+          profile.sport,
+          profile.level,
+          derivedMesocycleWeek(profile.memberSince, start),
+          start,
+          profile.trainingSkeleton,
+          zyklusLage(profile.memberSince, start, profile.level).testwoche,
+        ),
+      );
+    }
+
+    const zuSaeen = wochen
+      .filter((t) => t.date >= today && t.date <= zielEnde && !belegt.has(t.date))
+      .map((t) => ({
+        date: t.date,
+        day: t.day,
+        title: t.title,
+        detail: t.detail,
+        status: "geplant",
+        sessionTyp: t.sessionTyp ?? null,
+        // generateWeekPlan traegt die Dauer nur im Fliesstext. Beim Schreiben
+        // aufgeloest, damit die Zeile vollstaendig ist — sonst muesste jeder
+        // Lesepfad sie erneut aus dem Text raten, und die Wochensummen
+        // zaehlten Ruhetage als volle Einheiten.
+        durationMin: t.durationMin ?? dauerAusText(t.detail, t.title),
+      }));
+
+    if (zuSaeen.length === 0) return false;
+    // Die Belegt-Pruefung steht bewusst zweimal: hier auf dem Stand, der schon
+    // geladen war, und in saeeStandardZeilen frisch aus der Datenbank. Zwischen
+    // beiden liegt der Modell- bzw. Netzwerkweg, auf dem eine Zeile entstanden
+    // sein kann.
+    const geschrieben = await saeeStandardZeilen(userId, zuSaeen);
+    return geschrieben > 0;
+  } catch (err) {
+    // Eine misslungene Saat darf keine Seite abschiessen: der Rueckfall unten
+    // liefert denselben Plan wie vorher, nur eben ohne ids.
+    console.error(`saeeStandardplan(${userId}):`, err);
+    return false;
+  } finally {
+    await gibPlanNeuplanungFrei(userId);
+  }
+}
+
+/**
+ * Wirft die Saat weg, weil sich ihre Grundlage geaendert hat.
+ *
+ * Aufzurufen, wenn Sportart, Level oder Wochenskelett geschrieben wurden. Bis
+ * Phase 1 erledigte sich das von selbst — der Standardplan wurde bei jedem
+ * Lesen neu gerechnet und war damit automatisch aktuell. Jetzt steht er fest:
+ * ohne diesen Aufruf trainiert ein Athlet, der von Laufsport auf Rad wechselt,
+ * weiter nach Laufplan, bis irgendwann eine Neuplanung durchkommt.
+ *
+ * Beim naechsten Lesen wird neu gesaet. Zeilen vom Coach bleiben unberuehrt —
+ * sie sind eine Entscheidung und nicht aus der Sportart abgeleitet.
+ */
+export async function verwerfeVeralteteSaat(userId: string): Promise<void> {
+  try {
+    await verwerfeStandardZeilen(userId, todayIsoZurich());
+  } catch (err) {
+    // Eine misslungene Bereinigung darf das Speichern des Profils nicht
+    // kippen: der Athlet hat seine Aenderung gemacht, sie ist gesichert, und
+    // die naechste Neuplanung raeumt die Saat ohnehin ab.
+    console.error(`verwerfeVeralteteSaat(${userId}):`, err);
+  }
+}
+
+/**
+ * Laedt die Planzeilen — und saet den Standardplan, falls noch keiner steht.
+ *
+ * Der einzige Ort, an dem gesaet wird. getActivePlan und getExtendedPlan rufen
+ * ihn, wenn ihnen kein `preloaded` uebergeben wurde; wer vorlaedt, hat die
+ * Entscheidung schon getroffen (die Planungs-Pfade schreiben gleich selbst).
+ */
+async function ladePlanzeilen(userId: string, profile: PhaseProfileFields, today: string) {
+  const zeilen = await getPlannedWorkouts(userId);
+  if (await saeeStandardplan(userId, profile, zeilen, today)) {
+    return getPlannedWorkouts(userId);
+  }
+  return zeilen;
+}
+
 // preloaded: bereits geladene planned_workouts weiterreichen statt erneut zu
 // fragen. In der Planungs-Invocation wurde dieselbe Abfrage sonst dreimal
 // hintereinander gestellt (hier, in getExtendedPlan und beim Aufrufer) —
@@ -270,7 +418,7 @@ export async function getActivePlan(
   const endIso = shiftDateStr(today, 6);
   const currentPhase = resolveCurrentPhase(profile, today);
 
-  const custom = preloaded ?? (await getPlannedWorkouts(userId));
+  const custom = preloaded ?? (await ladePlanzeilen(userId, profile, today));
   const relevant = custom.filter((w) => w.date >= today && w.date <= endIso);
 
   if (relevant.length > 0) {
@@ -304,13 +452,34 @@ export async function getActivePlan(
     }));
     return {
       plan,
-      isCustom: true,
-      source: sorted[0]?.note ?? null,
+      // ── isCustom HEISST JETZT ETWAS ANDERES ────────────────────────────────
+      //
+      // Vorher: "es gibt ueberhaupt Zeilen". Das reichte, solange der
+      // Standardplan nie gespeichert wurde — Zeilen konnten nur vom Coach
+      // stammen. Seit der Saat (Phase 1) hat JEDER Athlet Zeilen, und die
+      // Frage ist eine andere geworden: steht hier eine Entscheidung, oder
+      // nur der Rhythmus?
+      //
+      // Daran haengen unter anderem der "Zurueck zum Standard-Plan"-Knopf,
+      // planRefreshNeed und die Herkunftszeile im Coach-Kontext. Wuerde eine
+      // Saat als individueller Plan gelten, wuerde der Coach behaupten, der
+      // Plan sei fuer den Athleten gemacht — und die Neuplanung bliebe aus.
+      isCustom: relevant.some((w) => w.herkunft !== "standard"),
+      source: sorted.find((w) => w.herkunft !== "standard")?.note ?? null,
       currentPhase,
       customCoverageUntil: zusammenhaengendGeplantBis(custom, today),
     };
   }
 
+  // ── NOTFALL, NICHT NORMALFALL ─────────────────────────────────────────────
+  //
+  // Seit Phase 1 wird der Standardplan gesaet, dieser Zweig ist also nur noch
+  // fuer die Faelle da, in denen das nicht ging: waehrend des Kennenlernens
+  // (Sportart steht noch nicht fest), waehrend eine Neuplanung laeuft, oder
+  // wenn das Schreiben fehlgeschlagen ist.
+  //
+  // Er liefert denselben Plan wie die Saat — nur ohne ids. Der Coach kann ihn
+  // also nennen, aber nicht anfassen. Genau deshalb ist er der Notfall.
   return {
     // `today` MUSS mit: ohne Startdatum nimmt generateWeekPlan die Uhr des
     // Servers (auf Vercel UTC). Zwischen 00:00 und 02:00 Zuerich begann der
@@ -814,8 +983,11 @@ export async function getExtendedPlan(
   preloaded?: Awaited<ReturnType<typeof getPlannedWorkouts>>,
 ): Promise<ExtendedPlan> {
   const today = todayIsoZurich();
-  // Einmal laden, zweimal benutzt (hier und in getActivePlan).
-  const custom = preloaded ?? (await getPlannedWorkouts(userId));
+  // Einmal laden, zweimal benutzt (hier und in getActivePlan) — und an genau
+  // dieser Stelle wird ggf. gesaet, damit beide Horizonte denselben Stand
+  // sehen. Wuerde getActivePlan selbst saeen, haette es die frischen Zeilen
+  // und wir hier noch die alten.
+  const custom = preloaded ?? (await ladePlanzeilen(userId, profile, today));
   const precise = await getActivePlan(userId, profile, custom);
 
   const roughStart = shiftDateStr(today, 7);
@@ -832,9 +1004,18 @@ export async function getExtendedPlan(
   const letzterEintrag = custom.reduce((m, w) => (w.date > m ? w.date : m), shiftDateStr(today, 13));
   const roughEnd = letzterEintrag;
   const roughCustom = custom.filter((w) => w.date >= roughStart && w.date <= roughEnd);
-  const roughIsCustom = roughCustom.length > 0;
+  // ── ZWEI FRAGEN, DIE VORHER EINE WAREN ────────────────────────────────────
+  //
+  // "Gibt es Zeilen?" steuert die AUSWAHL (Datenbank oder Formel-Rueckfall).
+  // "Sind sie eine Entscheidung?" steuert die AUSSAGE im Kontext und auf
+  // /plan. Bis zur Saat fielen beide zusammen, weil es Zeilen nur vom Coach
+  // gab. Jetzt nicht mehr: eine gesaete zweite Woche IST in der Datenbank,
+  // ist aber nicht "vom Coach geplant" — und wuerde man beide Fragen weiter
+  // gleich beantworten, ignorierte der Rueckfall die gerade gesaeten Zeilen.
+  const roughVorhanden = roughCustom.length > 0;
+  const roughIsCustom = roughCustom.some((w) => w.herkunft !== "standard");
 
-  const roughPlan: PlanDay[] = roughIsCustom
+  const roughPlan: PlanDay[] = roughVorhanden
     ? [...roughCustom]
         .sort((a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot))
         .map((w) => ({

@@ -1,0 +1,374 @@
+// Phase 1 aus AUFTRAG-DATENBANK-ALS-ZENTRUM.md: der Standardplan existierte
+// nur im Arbeitsspeicher.
+//
+// generateWeekPlan lief bei JEDEM Seitenaufruf und JEDEM Kontextaufbau neu und
+// wurde nie gespeichert. Solange kein individueller Plan existierte, nannte der
+// Coach also Einheiten, zu denen es keine Zeile gab — und edit_planned_workouts
+// konnte sie nicht anfassen, weil es nichts zum Anfassen gab.
+//
+// Dieser Test haelt ZUERST fest, was gleich bleiben MUSS: derselbe Plan, dieselbe
+// Reihenfolge, dieselbe isCustom-Aussage. Der Umbau darf die Herkunft der Zeilen
+// aendern, nicht ihren Inhalt. (Arbeitsregel 6 des Auftragsdokuments.)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+// Nachweislich lokale Datenbank — dieser Test legt Zeilen an.
+const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+for (const zeile of ENV.split(String.fromCharCode(10))) {
+  if (zeile.startsWith("DATABASE_URL=")) {
+    process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
+  }
+}
+const ZIEL = process.env.DATABASE_URL ?? "";
+if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
+  throw new Error("Dieser Test legt Zeilen an — er laeuft nur gegen eine lokale Datenbank.");
+}
+
+const { eq } = await import("drizzle-orm");
+const { db } = await import("../db/index.ts");
+const { athleteProfiles, users, plannedWorkouts } = await import("../db/schema.ts");
+const { getActivePlan, getExtendedPlan } = await import("../lib/plan.ts");
+const { generateWeekPlan } = await import("../lib/planner.ts");
+const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+
+const HEUTE = todayIsoZurich();
+
+async function testkonto(felder = {}) {
+  const [u] = await db
+    .insert(users)
+    .values({ email: `saat-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, passwordHash: "x", name: "Saat" })
+    .returning({ id: users.id });
+  await db.insert(athleteProfiles).values({
+    userId: u.id,
+    sport: "laufsport",
+    level: "amateur",
+    // memberSince bestimmt die Zyklus-Woche und damit den Inhalt des
+    // Standardplans. Fest gesetzt, damit der Test nicht davon abhaengt, wann
+    // er laeuft.
+    memberSince: new Date("2026-08-03T00:00:00Z"),
+    ...felder,
+  });
+  return u.id;
+}
+
+const profilVon = async (userId) =>
+  (await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, userId)))[0];
+
+const zeilen = async (userId) =>
+  db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, userId));
+
+test("Standardplan: der Inhalt bleibt, die Herkunft aendert sich", async (t) => {
+  const userId = await testkonto();
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+
+  // Was generateWeekPlan fuer dieses Konto liefert — die Messlatte. Genau so
+  // ruft lib/plan.ts es heute auf.
+  const { derivedMesocycleWeek, zyklusLage } = await import("../lib/zyklus.ts");
+  const erwartet = generateWeekPlan(
+    profile.sport,
+    profile.level,
+    derivedMesocycleWeek(profile.memberSince, HEUTE),
+    HEUTE,
+    profile.trainingSkeleton,
+    zyklusLage(profile.memberSince, HEUTE, profile.level).testwoche,
+  );
+
+  await t.test("ohne eigene Zeilen kommt der Standardplan, 7 Tage", async () => {
+    const { plan, isCustom } = await getActivePlan(userId, profile);
+    assert.equal(plan.length, 7);
+    assert.equal(isCustom, false, "ein Standardplan ist kein individueller Plan");
+    assert.deepEqual(
+      plan.map((p) => `${p.date} ${p.title}`),
+      erwartet.map((p) => `${p.date} ${p.title}`),
+      "Inhalt und Reihenfolge muessen exakt dem entsprechen, was generateWeekPlan liefert",
+    );
+  });
+
+  await t.test("der erste Tag ist heute, nicht gestern", async () => {
+    // Auf Vercel laeuft der Server in UTC. Ohne uebergebenes Startdatum begann
+    // der Plan zwischen 00:00 und 02:00 Zurich GESTERN — und das Dashboard
+    // sucht die heutige Einheit ueber das Datum, faende also keine.
+    const { plan } = await getActivePlan(userId, profile);
+    assert.equal(plan[0].date, HEUTE);
+    assert.equal(plan[0].status, "heute");
+  });
+
+  await t.test("die zweite Woche schliesst luecklos an", async () => {
+    const { plan, roughPlan } = await getExtendedPlan(userId, profile);
+    assert.equal(plan.length, 7);
+    assert.equal(roughPlan.length, 7);
+    assert.equal(roughPlan[0].date, shiftIsoDate(HEUTE, 7), "Tag 8 folgt direkt auf Tag 7");
+    const alle = [...plan, ...roughPlan].map((p) => p.date);
+    assert.equal(new Set(alle).size, 14, "14 verschiedene Tage, kein Tag doppelt");
+  });
+});
+
+test("Waehrend des Kennenlernens wird NICHT gesaet", async (t) => {
+  // Sportart und Level stehen dort noch nicht fest — eine Saat waere veraltet,
+  // bevor der Athlet sie sieht. Es gilt der Notfall-Pfad, wie vor Phase 1.
+  const userId = await testkonto({ coachIntroCompleted: false });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+
+  const { plan, isCustom } = await getActivePlan(userId, profile);
+  assert.equal(plan.length, 7, "der Plan wird trotzdem angezeigt");
+  assert.equal(isCustom, false);
+  assert.equal((await zeilen(userId)).length, 0, "aber es entsteht keine Zeile");
+  assert.equal(plan[0].id, undefined, "und damit auch keine id zum Anfassen");
+});
+
+test("Nach dem Kennenlernen steht der Standardplan in der Datenbank", async (t) => {
+  const userId = await testkonto({ coachIntroCompleted: true });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+
+  await t.test("der erste Aufruf saet 14 Tage", async () => {
+    assert.equal((await zeilen(userId)).length, 0, "vorher ist nichts da");
+    await getActivePlan(userId, profile);
+    const nachher = await zeilen(userId);
+    assert.equal(nachher.length, 14, "zwei volle Wochen, so weit wie /plan zeigt");
+    assert.ok(
+      nachher.every((z) => z.herkunft === "standard"),
+      "alles Saat, keine Abmachung",
+    );
+  });
+
+  await t.test("jede angezeigte Einheit hat jetzt eine id — der Kern von Phase 1", async () => {
+    const { plan, roughPlan } = await getExtendedPlan(userId, profile);
+    for (const p of [...plan, ...roughPlan]) {
+      assert.ok(p.id, `${p.date} hat keine id — der Coach koennte sie nicht aendern`);
+    }
+  });
+
+  await t.test("eine Saat ist trotzdem kein individueller Plan", async () => {
+    const { isCustom, roughIsCustom } = await getExtendedPlan(userId, profile);
+    assert.equal(isCustom, false, "sonst behauptet der Coach, der Plan sei fuer ihn gemacht");
+    assert.equal(roughIsCustom, false);
+  });
+
+  await t.test("der Inhalt ist derselbe wie vorher", async () => {
+    const { derivedMesocycleWeek, zyklusLage } = await import("../lib/zyklus.ts");
+    const erwartet = generateWeekPlan(
+      profile.sport,
+      profile.level,
+      derivedMesocycleWeek(profile.memberSince, HEUTE),
+      HEUTE,
+      profile.trainingSkeleton,
+      zyklusLage(profile.memberSince, HEUTE, profile.level).testwoche,
+    );
+    const { plan } = await getActivePlan(userId, profile);
+    assert.deepEqual(
+      plan.map((p) => `${p.date} ${p.title}`),
+      erwartet.map((p) => `${p.date} ${p.title}`),
+      "die Saat darf den Plan nicht veraendern, nur festhalten",
+    );
+  });
+
+  await t.test("ein zweiter Aufruf saet nicht nochmal", async () => {
+    await getActivePlan(userId, profile);
+    await getExtendedPlan(userId, profile);
+    assert.equal((await zeilen(userId)).length, 14, "sonst waechst der Plan bei jedem Seitenaufruf");
+  });
+});
+
+test("Fuenf gleichzeitige Aufrufe saeen genau einen Plan", async (t) => {
+  // Der eigentliche Fall: mehrere Vercel-Invocations, jede mit eigenem
+  // Prozessspeicher. Ohne Reservierung entstehen fuenf Plaene uebereinander.
+  const userId = await testkonto({ coachIntroCompleted: true });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+
+  await Promise.all(Array.from({ length: 5 }, () => getActivePlan(userId, profile)));
+
+  const alle = await zeilen(userId);
+  assert.equal(alle.length, 14, `${alle.length} Zeilen statt 14 — die Reservierung greift nicht`);
+  const proTag = new Map();
+  for (const z of alle) proTag.set(z.date, (proTag.get(z.date) ?? 0) + 1);
+  assert.ok([...proTag.values()].every((n) => n === 1), "kein Tag doppelt");
+});
+
+test("Die Saat fuellt leere Tage und laesst belegte in Ruhe", async (t) => {
+  const userId = await testkonto({ coachIntroCompleted: true });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+
+  // Ein Plan, der heute beginnt, aber nach vier Tagen aufhoert — und einen
+  // bewusst freien Tag in der Mitte hat.
+  const geplant = [0, 1, 3, 4].map((v) => shiftIsoDate(HEUTE, v));
+  await db.insert(plannedWorkouts).values(
+    geplant.map((d) => ({
+      userId,
+      date: d,
+      day: "X",
+      title: "Vom Coach",
+      detail: "60 Min locker.",
+      status: "geplant",
+      sessionTyp: "z1z2",
+      durationMin: 60,
+    })),
+  );
+
+  await getExtendedPlan(userId, profile);
+  const alle = await zeilen(userId);
+  const luecke = shiftIsoDate(HEUTE, 2);
+
+  await t.test("das Fenster ist danach lueckenlos", () => {
+    // Ein ungeplanter Tag ist in diesem Projekt keine Entscheidung: ein
+    // bewusst freier Tag ist eine Ruhetag-ZEILE (normalisierePlan ergaenzt
+    // sie, `clear` im Chat legt sie an). Eine echte Luecke heisst "hier wurde
+    // nie geplant" — und genau die soll die Saat schliessen.
+    assert.equal(alle.length, 14, "14 Tage, keiner offen");
+    assert.equal(alle.filter((z) => z.date === luecke).length, 1, "auch der Tag zwischen den Plantagen");
+    assert.equal(alle.find((z) => z.date === luecke).herkunft, "standard");
+  });
+
+  await t.test("die Zeilen des Coachs bleiben unveraendert", () => {
+    for (const d of geplant) {
+      const z = alle.find((x) => x.date === d);
+      assert.equal(z.title, "Vom Coach");
+      assert.equal(z.herkunft, "coach");
+    }
+  });
+
+  await t.test("und der Plan gilt weiterhin als individuell", async () => {
+    const { isCustom } = await getActivePlan(userId, profile);
+    assert.equal(isCustom, true, "eine Saat daneben macht ihn nicht zum Standardplan");
+  });
+});
+
+test("Ein Sportartwechsel wirft die Saat weg, nicht die Abmachungen", async (t) => {
+  const userId = await testkonto({ coachIntroCompleted: true });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const { verwerfeVeralteteSaat } = await import("../lib/plan.ts");
+
+  const profile = await profilVon(userId);
+  await getActivePlan(userId, profile);
+
+  // Eine Abmachung mitten in der gesaeten Strecke.
+  const abmachung = shiftIsoDate(HEUTE, 3);
+  const vorher = await zeilen(userId);
+  assert.equal(vorher.length, 14, "Voraussetzung: es wurde gesaet");
+  const eine = vorher.find((z) => z.date === abmachung);
+  await db.update(plannedWorkouts).set({ herkunft: "coach", title: "Abgemacht" }).where(eq(plannedWorkouts.id, eine.id));
+
+  await verwerfeVeralteteSaat(userId);
+  const nachher = await zeilen(userId);
+
+  assert.equal(nachher.length, 1, "alle Saat-Zeilen ab heute sind weg");
+  assert.equal(nachher[0].title, "Abgemacht", "die Abmachung ueberlebt");
+
+  // Und beim naechsten Lesen entsteht die Saat neu — jetzt fuer die neue Lage.
+  await getActivePlan(userId, profile);
+  const wieder = await zeilen(userId);
+  assert.ok(wieder.length > 1, "es wird neu gesaet");
+  assert.equal(
+    wieder.find((z) => z.date === abmachung).title,
+    "Abgemacht",
+    "und die Abmachung wird dabei nicht ueberschrieben",
+  );
+});
+
+test("Aendert der Coach eine gesaete Einheit, ist sie danach seine", async (t) => {
+  // Der Kern von Phase 1, an dem echten Werkzeug-Pfad: vorher gab es keine
+  // Zeile, die der Coach haette anfassen koennen.
+  const userId = await testkonto({ coachIntroCompleted: true });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+
+  await getActivePlan(userId, profile);
+  const ziel = shiftIsoDate(HEUTE, 2);
+  const vorher = (await zeilen(userId)).find((z) => z.date === ziel);
+  assert.equal(vorher.herkunft, "standard", "Voraussetzung: der Tag ist Saat");
+
+  await executePlanEditTool(userId, {
+    operations: [{ action: "set", date: ziel, title: "Longrun", detail: "90 Min ruhig.", sessionTyp: "z1z2", durationMin: 90 }],
+  });
+
+  const alle = await zeilen(userId);
+  const nachher = alle.filter((z) => z.date === ziel);
+
+  await t.test("dieselbe Zeile wird geaendert, keine zweite angelegt", () => {
+    assert.equal(nachher.length, 1);
+    assert.equal(nachher[0].id, vorher.id, "die id muss dieselbe bleiben");
+    assert.equal(nachher[0].title, "Longrun");
+    assert.equal(alle.length, 14, "der Plan waechst nicht");
+  });
+
+  await t.test("und sie zaehlt ab jetzt als Entscheidung, nicht als Saat", () => {
+    // Sonst wuerfe der naechste Sportart- oder Skelettwechsel genau diese
+    // Aenderung weg — und der Plan gaelte weiter als blosser Rhythmus.
+    assert.equal(nachher[0].herkunft, "coach");
+  });
+
+  await t.test("der Plan gilt damit als individuell", async () => {
+    const { isCustom } = await getActivePlan(userId, profile);
+    assert.equal(isCustom, true);
+  });
+
+  await t.test("und ueberlebt das Verwerfen der Saat", async () => {
+    const { verwerfeVeralteteSaat } = await import("../lib/plan.ts");
+    await verwerfeVeralteteSaat(userId);
+    const uebrig = await zeilen(userId);
+    assert.equal(uebrig.length, 1);
+    assert.equal(uebrig[0].title, "Longrun");
+  });
+});
+
+test("Ein individueller Plan wird vom Standardplan nicht angetastet", async (t) => {
+  const userId = await testkonto();
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+
+  // Genau EIN Tag, mitten im Fenster: so sieht es aus, wenn der Coach im
+  // Gespraech etwas gesetzt hat.
+  const derTag = shiftIsoDate(HEUTE, 2);
+  await db.insert(plannedWorkouts).values({
+    userId,
+    date: derTag,
+    day: "Mi",
+    title: "Vereinstraining",
+    detail: "Fix, 90 Min.",
+    status: "geplant",
+    sessionTyp: "fix",
+    durationMin: 90,
+    pinned: true,
+  });
+
+  await t.test("die vereinbarte Einheit ueberlebt und behaelt ihre id", async () => {
+    const vorher = (await zeilen(userId)).find((z) => z.date === derTag);
+    const { plan } = await getActivePlan(userId, profile);
+    const nachher = (await zeilen(userId)).find((z) => z.date === derTag);
+
+    assert.equal(nachher.id, vorher.id, "die Zeile darf nicht ersetzt werden");
+    assert.equal(nachher.title, "Vereinstraining");
+    assert.equal(nachher.pinned, true, "ein Pin ist eine Abmachung, kein Zwischenstand");
+
+    const imPlan = plan.find((p) => p.date === derTag);
+    assert.ok(imPlan, "der vereinbarte Tag muss im Plan auftauchen");
+    assert.equal(imPlan.title, "Vereinstraining");
+  });
+
+  await t.test("und der Plan gilt als individuell", async () => {
+    const { isCustom } = await getActivePlan(userId, profile);
+    assert.equal(isCustom, true);
+  });
+});

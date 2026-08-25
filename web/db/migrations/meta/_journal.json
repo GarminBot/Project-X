@@ -498,6 +498,13 @@
       "when": 1787394463262,
       "tag": "0070_flashy_overlord",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1787656881217,
+      "tag": "0071_cool_starfox",
+      "breakpoints": true
     }
   ]
 }

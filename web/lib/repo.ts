@@ -2287,6 +2287,14 @@ export async function setPlannedWorkout(
         // also weiterhin ein Dokument als Quelle, obwohl der Inhalt inzwischen
         // aus dem Gespraech stammt.
         note: "vom Coach direkt angepasst",
+        // ── AUS SAAT WIRD ENTSCHEIDUNG ────────────────────────────────────
+        //
+        // Wer diese Funktion aufruft, hat den Tag bewusst gesetzt. Bliebe die
+        // Zeile als "standard" stehen, haette das zwei Folgen, die beide der
+        // Athlet zu spueren bekommt: der Plan gaelte weiter als blosser
+        // Rhythmus (isCustom bleibt false), und der naechste Sportart- oder
+        // Skelettwechsel wuerde die Aenderung als veraltete Saat wegwerfen.
+        herkunft: "coach",
         // Uhr-tauglich schon dann, wenn die Sportart feststeht — die
         // Schrittfolge darf leer sein und entsteht beim Push.
         watchEligible: watchPlan != null,
@@ -2403,6 +2411,99 @@ export async function replacePlannedWorkouts(
   if (einzufuegen.length > 0) {
     await db.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...w })));
   }
+}
+
+/**
+ * Saet Standardplan-Zeilen — und zwar NUR auf Tage, die noch leer sind.
+ *
+ * Phase 1: bis hierhin existierte der Standardplan ausschliesslich im
+ * Arbeitsspeicher. generateWeekPlan lief bei jedem Seitenaufruf neu, wurde nie
+ * gespeichert, und der Coach nannte damit Einheiten ohne Zeile — nicht
+ * aenderbar, nicht auf die Uhr schiebbar, fuer `edit_planned_workouts`
+ * unsichtbar.
+ *
+ * WARUM NUR LEERE TAGE. Ein belegter Tag traegt eine Entscheidung: eine
+ * Abmachung aus dem Gespraech, einen fixen Vereinstermin, einen bewusst
+ * gesetzten Ruhetag. Die Saat verlaengert den Plan nach hinten und fuellt
+ * Randluecken, sie schreibt nie ueber etwas hinweg. Der Aufrufer darf sich
+ * also nicht darauf verlassen, dass alle uebergebenen Tage ankommen — was
+ * belegt ist, bleibt belegt.
+ *
+ * Gibt zurueck, wie viele Zeilen tatsaechlich entstanden sind.
+ */
+export async function saeeStandardZeilen(
+  userId: string,
+  workouts: {
+    date: string;
+    day: string;
+    title: string;
+    detail: string;
+    status: string;
+    slot?: string;
+    sessionTyp?: string | null;
+    durationMin?: number | null;
+  }[],
+): Promise<number> {
+  if (workouts.length === 0) return 0;
+
+  // Belegt ist belegt — pro (Datum, Slot), nicht pro Tag: an einem Tag mit
+  // Morgeneinheit darf abends noch etwas dazukommen (8.4).
+  const von = workouts.reduce((m, w) => (w.date < m ? w.date : m), workouts[0].date);
+  const bis = workouts.reduce((m, w) => (w.date > m ? w.date : m), workouts[0].date);
+  const vorhanden = await db
+    .select({ date: plannedWorkouts.date, slot: plannedWorkouts.slot })
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, von), lte(plannedWorkouts.date, bis)));
+  // Ein belegter Tag sperrt den GANZEN Tag, nicht nur seinen Slot: sonst
+  // saet eine "ganztags"-Zeile neben eine bestehende "am"-Zeile und der Tag
+  // haette zwei widersprechende Plaene.
+  const belegteTage = new Set(vorhanden.map((v) => v.date));
+
+  const einzufuegen = workouts.filter((w) => !belegteTage.has(w.date));
+  if (einzufuegen.length === 0) return 0;
+
+  await db.insert(plannedWorkouts).values(
+    einzufuegen.map((w) => ({
+      userId,
+      date: w.date,
+      day: w.day,
+      title: w.title,
+      detail: w.detail,
+      status: w.status,
+      slot: w.slot ?? "ganztags",
+      sessionTyp: w.sessionTyp ?? null,
+      durationMin: w.durationMin ?? null,
+      // Der Punkt der ganzen Uebung: diese Zeile ist Saat, keine Abmachung.
+      herkunft: "standard",
+    })),
+  );
+  return einzufuegen.length;
+}
+
+/**
+ * Wirft die Saat weg — alles ab `fromDate`, was aus dem Standardrhythmus kam.
+ *
+ * Gebraucht, wenn sich die Grundlage aendert, aus der die Saat entstanden ist:
+ * Sportart, Level oder Wochenskelett. Bis Phase 1 loeste sich das von selbst,
+ * weil der Standardplan bei jedem Aufruf neu gerechnet wurde; jetzt steht er
+ * fest und muss aktiv verworfen werden, sonst trainiert der Athlet nach seiner
+ * alten Sportart weiter.
+ *
+ * Eine "coach"-Zeile bleibt unberuehrt — sie ist eine Entscheidung und nicht
+ * aus der Sportart abgeleitet.
+ */
+export async function verwerfeStandardZeilen(userId: string, fromDate: string): Promise<number> {
+  const weg = await db
+    .delete(plannedWorkouts)
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        gte(plannedWorkouts.date, fromDate),
+        eq(plannedWorkouts.herkunft, "standard"),
+      ),
+    )
+    .returning({ id: plannedWorkouts.id });
+  return weg.length;
 }
 
 /**
