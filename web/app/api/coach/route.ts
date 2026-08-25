@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser, sitzungIstAktuell } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
@@ -350,7 +351,11 @@ async function beantworteAnfrage(req: Request) {
   // Der Athletenkontext wird VOR dem fluechtigen Teil gebaut, weil er den
   // Ernaehrungs-Block dorthin durchreicht (siehe ernaehrungFluechtig).
   const ernaehrungOut = { text: "" };
-  const athletenKontext = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
+  // In einer Variablen, weil das Zug-Protokoll den TEXT beschreibt, den das
+  // Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen er
+  // entstanden ist. Das waere eine Behauptung darueber.
+  const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
+  const athletenKontextText = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
@@ -377,7 +382,7 @@ ${ernaehrungOut.text}</jetzt>` },
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
-      content: `<athlete_context>\n${athletenKontext}\n</athlete_context>`,
+      content: `<athlete_context>\n${athletenKontextText}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -468,6 +473,13 @@ ${ernaehrungOut.text}</jetzt>` },
     closingUsed: false,
     replyChars: 0,
     error: null,
+    // WAS DER COACH GESEHEN HAT — als Struktur, nicht als Inhalt.
+    //
+    // Ohne diese Zeile war bei "der Bot hat X behauptet" nicht zu
+    // unterscheiden, ob X im Kontext stand oder erfunden war. Gespeichert
+    // werden Abschnittsnamen und Laengen, keine Gesundheitsdaten; und immer
+    // nur der letzte Zug, also ohne Historie.
+    kontext: beschreibeKontext(athletenKontextText, planTageImKontext),
   };
 
   const readable = new ReadableStream({

@@ -460,6 +460,39 @@ export type CoachTurnLog = {
   cacheRead?: number;
   cacheWrite?: number;
   outputTokens?: number;
+  /**
+   * Was der Coach in diesem Zug gesehen hat — als STRUKTUR, nicht als Inhalt.
+   *
+   * Bis Phase 7 protokollierte dieses Feld Runden, Werkzeuge, Tokens und
+   * Fehler, aber nicht den Kontext. Bei "der Bot hat X behauptet" liess sich
+   * damit nicht unterscheiden, ob X im Kontext stand oder erfunden war — die
+   * Frage, um die sich mehrere Fehlersuchen gedreht haben.
+   *
+   * WARUM NUR DIE STRUKTUR. Gemessen an echten Konten ist der volle Kontext
+   * 17'700 bis 19'400 Zeichen, die Struktur rund 850 — Faktor 20. Wichtiger
+   * als die Groesse: der Kontext enthaelt Gesundheitsdaten. Abschnittsnamen
+   * und Laengen beantworten die eigentliche Frage ("war der Trainingsplan
+   * drin, und wie lang?") ohne sie zu speichern.
+   *
+   * Aufbewahrung: es steht immer nur der LETZTE Zug hier, wie beim Rest
+   * dieses Feldes. Es entsteht keine Historie.
+   */
+  kontext?: {
+    /** Gesamtlaenge des Athletenkontexts in Zeichen. */
+    zeichen: number;
+    /** Ein Eintrag je "## Abschnitt", in der Reihenfolge des Kontexts. */
+    abschnitte: { name: string; zeichen: number }[];
+    /** Zahl der Plan-Tage, die im Kontext standen. */
+    planTage?: number;
+    /**
+     * Stand die heutige Einheit als aufgezeichnet drin?
+     *
+     * Genau diese Zeile war der Kern einer Beschwerde: der Coach sagte
+     * dreimal, die Einheit sei "noch nicht vorgeladen", waehrend sie mit
+     * Dauer und Puls im Kontext stand.
+     */
+    heuteAufgezeichnet?: boolean;
+  };
 };
 
 export type NutritionTargets = {

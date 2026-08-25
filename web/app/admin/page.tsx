@@ -429,6 +429,12 @@ export default async function AdminPage({
       puls: await lesePuls(`lauf-${r}` as never),
     })),
   );
+  // Stravas Auslastung. Sie gehoert NEBEN die Lauf-Zahlen, weil beide zusammen
+  // die Frage "vertraegt der Takt mehr Athleten?" beantworten und einzeln
+  // nicht: die Lauf-Zahlen zeigen, ob WIR es zeitlich schaffen, diese Zeile
+  // zeigt, ob STRAVA es zulaesst. Das Kontingent gilt fuer die ganze
+  // Anwendung, nicht pro Athlet — es waechst also mit jedem Konto.
+  const stravaKontingent = await lesePuls("kontingent-strava");
   const taktAlterMin = alterMinuten(taktPuls);
   const taktLage =
     taktAlterMin === null
@@ -513,6 +519,26 @@ export default async function AdminPage({
               )}
               {v.art === "session-pooler" && (
                 <> Für Fan-out zu wenig: dafür bräuchte es den Transaction-Pooler (Port 6543).</>
+              )}
+            </p>
+          );
+        })()}
+        {/* Die zweite Decke. Zeit ist nicht die einzige Grenze — Stravas
+            Kontingent gilt fuer die GANZE Anwendung und waechst mit jedem
+            Konto mit. Wer nur auf "vertagt=0" schaut, uebersieht sie. */}
+        {(() => {
+          const prozent = Number(stravaKontingent?.note?.match(/\((\d+) %\)/)?.[1] ?? NaN);
+          const ton = !Number.isFinite(prozent) ? undefined : prozent >= 80 ? "schlecht" : prozent >= 60 ? "warn" : undefined;
+          return (
+            <p className={`mb-3 text-xs ${tonKlasse(ton)}`}>
+              Strava-Kontingent:{" "}
+              {stravaKontingent?.note ? (
+                <>
+                  {stravaKontingent.note} — gemessen {alterText(alterInMinuten(stravaKontingent.at))}. Gilt für
+                  die ganze Anwendung, nicht pro Athlet.
+                </>
+              ) : (
+                <>noch nicht gemessen (es lief seit dem Deploy kein Strava-Abruf).</>
               )}
             </p>
           );
@@ -1273,6 +1299,44 @@ export default async function AdminPage({
                 <Zeile k="Antwort" v={`${t.replyChars} Zeichen, ${t.outputTokens ?? "?"} Tokens`} />
                 {t.stopReason && <Zeile k="Ende" v={t.stopReason} ton={t.stopReason === "max_tokens" ? "schlecht" : undefined} />}
                 {t.error && <Zeile k="Fehler" v={t.error} ton="schlecht" />}
+                {/* WAS DER COACH GESEHEN HAT.
+                    Ohne diese Zeilen war bei "der Bot hat X behauptet" nicht zu
+                    unterscheiden, ob X im Kontext stand oder erfunden war.
+                    Bewusst nur Struktur — Abschnittsnamen und Längen, keine
+                    Gesundheitsdaten. */}
+                {t.kontext && (
+                  <>
+                    <Zeile
+                      k="Kontext"
+                      v={`${t.kontext.zeichen.toLocaleString("de-CH")} Zeichen in ${t.kontext.abschnitte.length} Abschnitten${
+                        t.kontext.planTage != null ? `, ${t.kontext.planTage} Plan-Tage` : ""
+                      }`}
+                    />
+                    <Zeile
+                      k="Heutige Einheit im Kontext"
+                      v={
+                        t.kontext.heuteAufgezeichnet
+                          ? "ja — sie stand als aufgezeichnet drin"
+                          : "nein — der Kontext sagte, es sei noch keine aufgezeichnet"
+                      }
+                      ton={t.kontext.heuteAufgezeichnet ? "gut" : undefined}
+                    />
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-xs text-zinc-500">
+                        Abschnitte im Einzelnen
+                      </summary>
+                      <ul className="mt-1 space-y-0.5 text-xs text-zinc-500">
+                        {[...t.kontext.abschnitte]
+                          .sort((a, b) => b.zeichen - a.zeichen)
+                          .map((a) => (
+                            <li key={a.name}>
+                              {a.name} — {a.zeichen.toLocaleString("de-CH")} Zeichen
+                            </li>
+                          ))}
+                      </ul>
+                    </details>
+                  </>
+                )}
               </>
             );
           })()

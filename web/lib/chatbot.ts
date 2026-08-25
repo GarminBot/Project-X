@@ -12,6 +12,7 @@ import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
+import { beschreibeKontext } from "./kontextBausteine";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
 import { protokolliereNutzung } from "./usage";
@@ -233,6 +234,11 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // Nimmt den fluechtigen Ernaehrungs-Teil entgegen (siehe ernaehrungFluechtig)
   // — er gehoert hinter die Cache-Grenze, nicht in den gecachten Kontext.
   const ernaehrungOut = { text: "" };
+  // In einer Variablen statt inline: das Zug-Protokoll beschreibt den TEXT,
+  // den das Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen
+  // er entstanden ist. Das waere eine Behauptung darueber.
+  const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
+  const athletenKontextText = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
@@ -253,7 +259,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
       //
       // Jetzt haengt sie im fluechtigen Teil ganz unten: sie kostet dort ihre
       // paar hundert Tokens frisch, entwertet aber nichts mehr.
-      content: `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut })}\n</athlete_context>`,
+      content: `<athlete_context>\n${athletenKontextText}\n</athlete_context>`,
     },
     {
       role: "assistant",
@@ -355,6 +361,13 @@ ${ernaehrungOut.text}</jetzt>` },
     closingUsed: false,
     replyChars: 0,
     error: null,
+    // WAS DER COACH GESEHEN HAT — als Struktur, nicht als Inhalt.
+    //
+    // Ohne diese Zeile war bei "der Bot hat X behauptet" nicht zu
+    // unterscheiden, ob X im Kontext stand oder erfunden war. Gespeichert
+    // werden Abschnittsnamen und Laengen, keine Gesundheitsdaten; und immer
+    // nur der letzte Zug, also ohne Historie.
+    kontext: beschreibeKontext(athletenKontextText, planTageImKontext),
   };
 
   for (let i = 0; i < MAX_TOOL_ITERATIONS + extraRunden; i++) {
