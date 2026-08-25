@@ -1072,19 +1072,20 @@ async function neuplanungAusfuehren(
   // hat.
   const planRouting = await routeFuerAthlet(userId, "plan", budgetEntscheid.budget);
   const result = await generatePlanFromKnowledge(context, today, budgetEndetUm, userId, planRouting.model);
-  // Der direkte Weg protokollierte bisher gar nicht — nur der Batch tat es.
-  // Damit fehlte ausgerechnet der teuerste Einzelaufruf in der Kostenuebersicht
-  // und im Budget-Waechter.
-  if (result.ok && result.usage) {
-    void import("./usage")
-      .then((m) =>
-        // "5m", weil der Plan-Request keinen cache_control-Breakpoint mehr
-        // traegt (siehe lib/phasePlan.ts) — und selbst als er einen hatte, war
-        // es ein 5-Minuten-Breakpoint, kein 1h.
-        m.protokolliereNutzung({ userId, model: planRouting.model, label: "plan", usage: result.usage, cacheTtl: "5m" }),
-      )
-      .catch(() => {});
-  }
+  // HIER WIRD NICHT PROTOKOLLIERT — das tut die LLM-Schicht.
+  //
+  // Frueher stimmte das Gegenteil ("nur der Batch protokollierte"), und diese
+  // Stelle war die Korrektur dazu. Seit generatePlanFromKnowledge ueber
+  // strukturierterAufruf laeuft (lib/llm/strukturiert.ts), schreibt die
+  // Schicht die Zeile selbst — mit Anbieter und Dauer, die es hier gar nicht
+  // gibt. Beides zusammen ergab ZWEI Zeilen fuer einen Aufruf: identische
+  // Tokenzahlen, Sekundenbruchteile auseinander, die zweite mit
+  // provider=null. In Produktion 8.3 % zu hohe Plan-Kosten — und der
+  // Budget-Waechter sah sie ebenso.
+  //
+  // Der Batch-Weg (lib/planBatch.ts) protokolliert weiterhin selbst: er
+  // umgeht die Schicht und reicht seine Requests direkt bei der Batches-API
+  // ein, dort gibt es also nichts, was fuer ihn buchen koennte.
   if (!result.ok) {
     // JEDER Versuch (Erfolg oder Misserfolg) wird hier festgehalten, sichtbar
     // auf /plan — vorher hing die Sichtbarkeit eines Fehlschlags komplett
