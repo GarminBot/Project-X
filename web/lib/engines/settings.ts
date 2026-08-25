@@ -77,6 +77,17 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   // Betrifft ohnehin nur Anthropic-Modelle: bei OpenRouter ist Nachladen hart
   // aus, weil das Such-Werkzeug ein SERVER-Werkzeug von Anthropic ist.
   werkzeugeNachladen: 0,
+
+  // 0 = aus der Datenbankverbindung ableiten (lib/fanout.ts).
+  //
+  // Bewusst KEINE feste Zahl als Vorgabe: die Obergrenze haengt daran, welcher
+  // Pooler produktiv laeuft, und das steht in einer Umgebungsvariable, die
+  // niemand hier sieht. Ein eingetragener Wert waere genau dann falsch, wenn
+  // er weh tut — naemlich nach einem Wechsel auf den kleineren Pooler.
+  //
+  // Ein gesetzter Wert darf nur SENKEN. So ist die Einstellung eine Bremse und
+  // kann nie zum Ausfallgrund werden.
+  fanoutMax: 0,
 };
 
 /** Kurzbeschreibung je Stellschraube — wird auf /admin angezeigt. */
@@ -197,6 +208,12 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
     hilfe: "1 = nur die drei täglich gebrauchten Werkzeuge gehen immer mit, den Rest holt sich der Coach über die Suche (spart rund 4'000 Tokens pro Nachricht). 0 = alle Definitionen immer mitschicken, falls der Coach ein Werkzeug nicht findet.",
     einheit: "1/0",
   },
+  fanoutMax: {
+    label: "Athleten gleichzeitig bearbeiten",
+    hilfe:
+      "0 = aus der Datenbankverbindung ableiten (empfohlen). 1 = sequenziell wie früher, der Rückweg wenn etwas klemmt. Höhere Werte bremsen nur, sie können die Ableitung nicht überschreiten.",
+    einheit: "Bahnen",
+  },
 };
 
 /**
@@ -244,6 +261,7 @@ export const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   wakeMorgenEndeStunde: [8, 18],
   wakeLetzteChanceMinuten: [15, 240],
   werkzeugeNachladen: [0, 1],
+  fanoutMax: [0, 16],
 };
 
 // Kurzer Zwischenspeicher im Prozess — bewusst, und mit zwei Sicherungen.

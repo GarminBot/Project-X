@@ -21,7 +21,13 @@ const ERSATZ = {
   // der eingebaute Stripper nicht kann — und zieht ausserdem next/headers,
   // das Garmin-SDK und die Datenbank mit. Die Render-Funktionen in
   // garminMetrics.ts sind reine Textformatierung und rufen nichts davon auf.
-  "/lib/garminConnect.ts": "export async function garminRawGetAny(){return null} export async function garminRawGet(){return null} export async function restoreGarminSession(){return {error:'stub'}}",
+  // syncGarminForUser gehoert dazu, seit lib/sync.ts es importiert: ohne den
+  // Export scheitert schon der IMPORT von sync.ts (und damit alles, was den
+  // Hintergrund-Takt prueft) mit einem SyntaxError, lange bevor ein Test
+  // laeuft. Ein Stub muss vollstaendig sein, sonst verschiebt er den Fehler
+  // nur an eine unverstaendlichere Stelle.
+  "/lib/garminConnect.ts":
+    "export async function garminRawGetAny(){return null} export async function garminRawGet(){return null} export async function restoreGarminSession(){return {error:'stub'}} export async function syncGarminForUser(){}",
 };
 
 // Next.js-Laufzeitmodule, die es ausserhalb eines Requests nicht gibt. Der

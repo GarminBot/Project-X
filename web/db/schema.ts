@@ -1318,6 +1318,8 @@ export type EngineSettings = {
   // Wie kurz vor Fensterende ohne vollstaendige Schlafdaten gesendet wird.
   wakeLetzteChanceMinuten?: number;
   werkzeugeNachladen?: number;
+  /** Bahnen im Hintergrund-Takt. 0 = aus der DB-Verbindung ableiten (lib/fanout.ts). */
+  fanoutMax?: number;
 };
 
 // Jede ungefragt verschickte Nachricht wird hier EINMAL beansprucht.

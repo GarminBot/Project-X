@@ -65,7 +65,13 @@ export type PulsId =
   | "lauf-morning-briefing"
   | "lauf-nutrition-check"
   | "lauf-plan-review"
-  | "kontingent-strava";
+  | "kontingent-strava"
+  // Anwendungsweite Pause nach einem 429. Anwendungsweit ist hier richtig und
+  // steht so im Code: ein Strava-429 heisst nicht "bei diesem Athleten stimmt
+  // etwas nicht", sondern "alle warten bis zum naechsten Fenster"
+  // (lib/strava.ts StravaLimitError). Bewusst KEINE Analogie zu Garmin — dort
+  // ist die Sperre an den Athleten gebunden, weil dort das KONTO gesperrt wird.
+  | "sperre-strava";
 export type Puls = { at: Date; note: string | null };
 
 export async function merkePuls(id: PulsId, note?: string): Promise<void> {
@@ -129,6 +135,12 @@ export async function merkeLauf(
     errors?: number;
     dauerMs?: number;
     reserveMs?: number;
+    /** Angestossen, aber ohne Antwort — der dritte Zustand des Fan-outs. */
+    offen?: number;
+    /** Arbeiter-Route hat abgewiesen (401/404/400), im Verteiler nachgeholt. */
+    abgelehnt?: number;
+    /** Wie viele Bahnen gleichzeitig liefen. 1 = sequenziell wie frueher. */
+    bahnen?: number;
     /** Startmarke: der Lauf hat begonnen, das Ergebnis steht noch aus. */
     laeuft?: boolean;
   },
@@ -145,8 +157,13 @@ export async function merkeLauf(
     zahlen.checked !== undefined ? `angesehen=${zahlen.checked}` : null,
     zahlen.deferred !== undefined ? `vertagt=${zahlen.deferred}` : null,
     zahlen.errors !== undefined ? `fehler=${zahlen.errors}` : null,
+    // Nur zeigen, wenn es sie gibt: eine Zeile voller Nullen liest sich
+    // schlechter als eine kurze, und drei der vier Routen kennen sie gar nicht.
+    zahlen.offen ? `offen=${zahlen.offen}` : null,
+    zahlen.abgelehnt ? `abgelehnt=${zahlen.abgelehnt}` : null,
     zahlen.dauerMs !== undefined ? `dauer=${Math.round(zahlen.dauerMs / 1000)}s` : null,
     zahlen.reserveMs !== undefined ? `reserve=${Math.round(zahlen.reserveMs / 1000)}s` : null,
+    zahlen.bahnen !== undefined ? `bahnen=${zahlen.bahnen}` : null,
   ].filter(Boolean);
   await merkePuls(`lauf-${route}` as PulsId, teile.join(" "));
 }

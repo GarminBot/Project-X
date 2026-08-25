@@ -61,14 +61,42 @@ test("das Budget wird durchgereicht", async (t) => {
     assert.ok(/budgetMs: budgetEndetUm - Date\.now\(\)/.test(code), "budgetMs wird nicht in die Spur gesetzt");
   });
 
-  await t.test("alle drei Cron-Routen geben es mit", () => {
-    for (const r of ["activity-check", "morning-briefing", "nutrition-check"]) {
+  await t.test("die beiden direkt aufrufenden Cron-Routen geben es mit", () => {
+    for (const r of ["morning-briefing", "nutrition-check"]) {
       const code = ohne(`../app/api/cron/${r}/route.ts`);
       assert.ok(
         /runDueProactiveWork\([^)]*budget\.endetUm\(\)\)/.test(code),
         `${r} ruft weiterhin ohne Zeitbudget auf`,
       );
     }
+  });
+
+  await t.test("activity-check reicht es ueber athletenTick durch — beide Glieder", () => {
+    // Die Route ruft runDueProactiveWork seit dem Fan-out nicht mehr selbst:
+    // der Schleifenkoerper liegt in lib/athletenTick.ts, damit Verteiler und
+    // Arbeiter garantiert dasselbe tun. Die Kette muss trotzdem geschlossen
+    // sein, sonst nimmt ein Modellaufruf seine volle Basisfrist, obwohl kaum
+    // noch Zeit ist — und Vercel schneidet ihn hart ab.
+    const route = ohne("../app/api/cron/activity-check/route.ts");
+    assert.ok(
+      /athletenTick\(userId, budget\.endetUm\(\)/.test(route),
+      "activity-check gibt das Zeitbudget nicht an athletenTick weiter",
+    );
+    const tick = ohne("../lib/athletenTick.ts");
+    assert.ok(
+      /runDueProactiveWork\(userId, budgetEndetUm\)/.test(tick),
+      "athletenTick gibt das Zeitbudget nicht an runDueProactiveWork weiter",
+    );
+  });
+
+  await t.test("und die Arbeiter-Route hat ihre EIGENE Uhr", () => {
+    // Sie laeuft in einer eigenen Invocation — die Uhr des Verteilers waere
+    // dort falsch, sie zaehlt fremde Zeit mit.
+    const code = ohne("../app/api/internal/athlete-tick/route.ts");
+    assert.ok(
+      /athletenTick\(body\.userId, startedAt \+ maxDuration \* 1000/.test(code),
+      "der Arbeiter rechnet nicht mit seiner eigenen Invocation",
+    );
   });
 
   await t.test("die interne Route ebenfalls", () => {

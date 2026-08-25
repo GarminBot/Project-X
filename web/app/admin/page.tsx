@@ -12,6 +12,7 @@ import Link from "next/link";
 import TelegramSichern from "@/components/admin/TelegramSichern";
 import { TAKT_GRENZE_MIN, alterMinuten, lesePuls } from "@/lib/heartbeat";
 import { verbindungsArt } from "@/db";
+import { kontingentProzent } from "@/lib/fanout";
 import { webhookIstGesichert } from "@/lib/telegramWebhook";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import { einladungNoetig, listeEinladungen } from "@/lib/invites";
@@ -527,8 +528,11 @@ export default async function AdminPage({
             Kontingent gilt fuer die GANZE Anwendung und waechst mit jedem
             Konto mit. Wer nur auf "vertagt=0" schaut, uebersieht sie. */}
         {(() => {
-          const prozent = Number(stravaKontingent?.note?.match(/\((\d+) %\)/)?.[1] ?? NaN);
-          const ton = !Number.isFinite(prozent) ? undefined : prozent >= 80 ? "schlecht" : prozent >= 60 ? "warn" : undefined;
+          // Dieselbe Funktion wie die Bremse im Verteiler (lib/fanout.ts).
+          // Zwei Kopien derselben Regex waeren genau die Art Drift, bei der
+          // die Anzeige gruen bleibt, waehrend die Bremse laengst greift.
+          const prozent = kontingentProzent(stravaKontingent?.note);
+          const ton = prozent == null ? undefined : prozent >= 80 ? "schlecht" : prozent >= 60 ? "warn" : undefined;
           return (
             <p className={`mb-3 text-xs ${tonKlasse(ton)}`}>
               Strava-Kontingent:{" "}

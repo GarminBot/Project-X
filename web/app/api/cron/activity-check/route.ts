@@ -35,15 +35,62 @@
 
 import { runDueProactiveWork } from "@/lib/proactive";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
-import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, updateAthleteProfile } from "@/lib/repo";
-import { syncAllProviders } from "@/lib/sync";
+import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, type ConnectionProvider } from "@/lib/repo";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN, merkeLauf } from "@/lib/heartbeat";
 import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
 import { sofortAnnehmen } from "@/lib/cronAntwort";
+import { athletenTick, fehlerAus, type TickErgebnis } from "@/lib/athletenTick";
+import { gleichzeitigkeit, kontingentProzent, stravaDeckel, verteile, WORKER_FRIST_MS } from "@/lib/fanout";
+import { ladeEngineSettings } from "@/lib/engines/settings";
+import { publicAppUrl } from "@/lib/appUrl";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+/** Wie lange eine anwendungsweite Strava-Pause nach einem 429 gilt. */
+const STRAVA_SPERRE_MIN = 20;
+
+type Ausgang =
+  | { art: "fertig"; ergebnis: TickErgebnis }
+  /** 401/404/400 — der Handler lief NIE. Nur hier ist ein Rueckfall sicher. */
+  | { art: "abgelehnt"; grund: string }
+  /** Angestossen, keine Antwort. Der Arbeiter laeuft sehr wahrscheinlich weiter. */
+  | { art: "offen"; grund: string };
+
+/**
+ * Einen Athleten an eine eigene Invocation geben.
+ *
+ * Die drei Ausgaenge sind der Kern: sie zu vermischen war der schwerste Fehler
+ * des ersten Entwurfs. "abgelehnt" und "offen" sehen fuer den Aufrufer gleich
+ * aus (kein Ergebnis), verlangen aber das Gegenteil — beim einen ist ein
+ * Rueckfall richtig, beim anderen waere er ein doppelter Sync.
+ */
+async function ruftArbeiter(
+  userId: string,
+  ueberspringe: ConnectionProvider[],
+  endetUm: number,
+): Promise<Ausgang> {
+  const frist = Math.max(5_000, Math.min(WORKER_FRIST_MS, endetUm - Date.now() - 2_000));
+  try {
+    const res = await fetch(`${publicAppUrl()}/api/internal/athlete-tick`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${process.env.CRON_SECRET ?? ""}`,
+      },
+      body: JSON.stringify({ userId, ueberspringe }),
+      signal: AbortSignal.timeout(frist),
+    });
+    if (res.status === 401 || res.status === 404 || res.status === 400) {
+      return { art: "abgelehnt", grund: `HTTP ${res.status}` };
+    }
+    if (!res.ok) return { art: "offen", grund: `HTTP ${res.status}` };
+    return { art: "fertig", ergebnis: (await res.json()) as TickErgebnis };
+  } catch (err) {
+    return { art: "offen", grund: err instanceof Error ? err.message : String(err) };
+  }
+}
 
 // Sicherheitsabstand zum Vercel-Limit (analog morning-briefing): lieber ein
 // Nutzer beim nächsten Tick als eine hart abgeschnittene Function.
@@ -86,58 +133,100 @@ async function lauf(anfrageUrl: string) {
   let deferred = 0;
   let alerted = 0;
   const errors: string[] = [];
-  // Zaehlt Athleten, bei denen in DIESEM Durchgang etwas schiefging — Grundlage
-  // fuer die Totalausfall-Meldung unten.
+  // Zaehlt Athleten, bei denen in DIESEM Durchgang etwas schiefging.
   let gescheitert = 0;
+  // Athleten, die nachweislich durchgelaufen sind — Grundlage fuer die
+  // Totalausfall-Meldung unten. Bewusst eigen gezaehlt statt aus checked minus
+  // gescheitert gerechnet: dazwischen liegen die Unbeantworteten.
+  let erfolgreich = 0;
 
-  for (const userId of userIds) {
-    // Fragt "reicht die Zeit fuer einen KOMPLETTEN Durchgang?", nicht "ist noch
-    // Zeit uebrig?" — sonst startet jemand bei 49.9 s und wird von Vercel mitten
-    // in der Arbeit abgeschnitten (siehe lib/cronBudget.ts).
-    if (!budget.reichtNoch()) {
-      deferred++;
-      continue;
+  // ── WIE VIELE BAHNEN ─────────────────────────────────────────────────────
+  //
+  // Vercels eigener Tages-Cron (Pfad "-daily") laeuft bewusst SEQUENZIELL. Er
+  // ist nur das Netz unter dem externen Dienst, und seine Zeit ist um bis zu
+  // 59 Minuten gestreut — zwei Verteiler gleichzeitig waeren doppelt so viele
+  // Invocations fuer nichts. Damit entfaellt der Ueberlappungsfall vollstaendig,
+  // ohne dass es dafuer neuen Zustand braucht.
+  const einstellungen = await ladeEngineSettings();
+  const { k, grund: kGrund } = vercelTick
+    ? { k: 1, grund: "Vercel-Tagescron: sequenziell" }
+    : gleichzeitigkeit(einstellungen.fanoutMax);
+
+  // ── WER BEKOMMT IN DIESEM TICK STRAVA ────────────────────────────────────
+  //
+  // Stravas Kontingent gehoert der GANZEN Anwendung. Fan-out verdoppelt den
+  // Verbrauch sofort, weil aus halbem Durchsatz voller wird — gemessen am
+  // 25.08.: 164/2000 im Tag bei vier Athleten und halbem Durchsatz.
+  //
+  // Begrenzt wird deshalb, wie viele Athleten pro Tick ueberhaupt einen
+  // Strava-Sync bekommen. Weil die Athletenliste nach lastBackgroundCheckAt
+  // rotiert, verteilt sich das von selbst gleichmaessig. Bei den heutigen vier
+  // Athleten greift die Grenze gar nicht (4 <= 20).
+  const stand = await lesePuls("kontingent-strava");
+  const sperre = await lesePuls("sperre-strava");
+  const stravaGesperrt = sperre != null && (alterMinuten(sperre) ?? 999) < STRAVA_SPERRE_MIN;
+  const stravaBudget = stravaDeckel(kontingentProzent(stand?.note), stravaGesperrt);
+  let stravaVergeben = 0;
+
+  /** Was dieser Athlet auslaesst. Nur Strava, und nur wenn das Budget aus ist. */
+  const auslassen = (): ConnectionProvider[] =>
+    stravaVergeben++ < stravaBudget ? [] : ["strava"];
+
+  const ergebnisse: TickErgebnis[] = [];
+  let offen = 0;
+  let abgelehnt = 0;
+
+  if (k === 1) {
+    // Der Rueckweg: exakt das bisherige Verhalten, inklusive der
+    // pessimistischen Maximum-Regel von cronBudget. Hier laeuft die Arbeit im
+    // Verteiler selbst, ein zu optimistischer Start kostet also den Rest des
+    // Laufs — genau der Fall, fuer den die Regel gebaut ist.
+    for (const userId of userIds) {
+      if (!budget.reichtNoch()) {
+        deferred++;
+        continue;
+      }
+      await budget.miss(async () => {
+        ergebnisse.push(await athletenTick(userId, budget.endetUm(), { ueberspringe: auslassen() }));
+      });
     }
-    checked++;
-    await budget.miss(async () => {
-      const fehlerVorher = errors.length;
-      try {
-        const result = await syncAllProviders(userId, { force: false });
-        for (const e of result.errors) errors.push(`${userId}: ${e}`);
-      } catch (err) {
-        errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
+  } else {
+    const { ergebnisse: r, lage } = await verteile(userIds, k, budget.endetUm(), async (userId) => {
+      const ueberspringe = auslassen();
+      const ausgang = await ruftArbeiter(userId, ueberspringe, budget.endetUm());
+      if (ausgang.art === "fertig") return ausgang.ergebnis;
+      if (ausgang.art === "abgelehnt") {
+        // 401/404/400 beweisen, dass der Handler NIE lief — hier ist der
+        // Rueckfall sicher und richtig. Ein Transportfehler beweist das nicht
+        // (ein nie zustande gekommener und ein mitten in der Antwort
+        // abgerissener Aufruf sind fuer fetch dieselbe Fehlerklasse), und ein
+        // Rueckfall waere dort ein doppelter Sync.
+        abgelehnt++;
+        errors.push(`${userId}: Arbeiter abgewiesen (${ausgang.grund}) — im Verteiler nachgeholt`);
+        return await athletenTick(userId, budget.endetUm(), { ueberspringe });
       }
-
-      // SOFORT nach dem Sync, nicht erst am Schleifenende.
-      //
-      // Warum das ein echter Fehler war: runDueProactiveWork() unten prueft, ob
-      // der letzte Hintergrund-Lauf laenger als 25 Minuten her ist, und synct
-      // dann selbst nach. Wurde der Zeitstempel erst DANACH gesetzt, war die
-      // Bedingung beim ersten Tick nach jeder Cron-Luecke immer erfuellt — jeder
-      // Athlet wurde also ZWEIMAL synchronisiert, direkt vor dem Modellaufruf,
-      // in derselben 60-Sekunden-Invocation. Ausgerechnet nach einem Ausfall,
-      // wenn man aufholen will, war der Lauf damit am teuersten und brach am
-      // ehesten ab.
-      try {
-        await updateAthleteProfile(userId, { lastBackgroundCheckAt: new Date() });
-      } catch {
-        // Reine Anzeige-Information — darf den Sync nie scheitern lassen.
-      }
-
-      // Alarmprüfung NICHT mehr direkt hier — sie läuft über
-      // runDueProactiveWork (lib/proactive.ts), damit sie derselben
-      // Aufwach-Schranke unterliegt wie der Morgengruss. Genau das fehlte:
-      // der Alarm hatte gar keine Zeitprüfung und ging um 05:04 Uhr raus,
-      // während der Athlet noch schlief und Garmin erst einen Teil der Nacht
-      // geschrieben hatte ("nur 3 Stunden Schlaf" — endgültig waren es 4.6).
-      try {
-        const r = await runDueProactiveWork(userId, budget.endetUm());
-        if (r.alarm === "gesendet") alerted++;
-      } catch (err) {
-        errors.push(`${userId}: Proaktiv-Lauf: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      if (errors.length > fehlerVorher) gescheitert++;
+      // "offen": angestossen, keine Antwort. Der Arbeiter laeuft sehr
+      // wahrscheinlich weiter — das ist keine Fehlermeldung, sondern fehlende
+      // Buchhaltung. NICHT als Fehler zaehlen, sonst alarmiert ein langsamer
+      // Athlet den Betreiber.
+      offen++;
+      return null;
     });
+    ergebnisse.push(...(r.filter(Boolean) as TickErgebnis[]));
+    deferred += lage.vertagt;
+  }
+
+  // Unbeantwortete zaehlen als ANGESEHEN (sie wurden angestossen), aber weder
+  // als erfolgreich noch als gescheitert — genau der dritte Zustand, fuer den
+  // meldeLaufLage umgebaut wurde. Deshalb wird "erfolgreich" hier gezaehlt und
+  // nicht aus checked minus gescheitert gerechnet.
+  checked = ergebnisse.length + offen;
+  for (const e of ergebnisse) {
+    const eigene = fehlerAus(e);
+    if (eigene.length > 0) gescheitert++;
+    else erfolgreich++;
+    errors.push(...eigene);
+    if (e.proaktiv?.alarm === "gesendet") alerted++;
   }
 
   // ── GEGENSEITIGE UEBERWACHUNG ────────────────────────────────────────────
@@ -194,12 +283,26 @@ async function lauf(anfrageUrl: string) {
     }
   }
 
-  await meldeLaufLage("activity-check", checked, checked - gescheitert, errors);
+  // Als EINZIGE der vier Routen mit dem eigenen Zaehler statt checked minus
+  // gescheitert: nur hier gibt es den dritten Zustand (angestossen, keine
+  // Antwort), und der ist weder das eine noch das andere.
+  await meldeLaufLage("activity-check", checked, erfolgreich, errors);
 
   // Die Zahlen persistieren, BEVOR sie zurueckgegeben werden: der externe
   // Cron-Dienst wirft den Antwortkoerper weg. Ohne das bleibt "werden
   // Athleten vertagt?" eine Meinung. Siehe lib/heartbeat.ts merkeLauf.
-  await merkeLauf("activity-check", { checked, deferred, errors: errors.length, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs() });
+  await merkeLauf("activity-check", {
+    checked,
+    deferred,
+    errors: errors.length,
+    dauerMs: budget.verbrauchtMs(),
+    // Die Reserve stammt aus budget.miss() und ist nur im sequenziellen Weg
+    // gemessen — bei k > 1 misst der Verteiler Wartezeit, nicht Arbeit.
+    reserveMs: k === 1 ? budget.reserveMs() : undefined,
+    offen,
+    abgelehnt,
+    bahnen: k,
+  });
 
   return {
     // Ehrlich statt dekorativ: Dienste mit Schluesselwort-Ueberwachung koennen
@@ -207,7 +310,15 @@ async function lauf(anfrageUrl: string) {
     // lib/opsAlarm.ts (meldeLaufLage).
     ok: errors.length === 0,
     checked,
+    erfolgreich,
     deferred,
+    // Angestossen, keine Antwort. Kein Fehler, aber auch kein Erfolg — und der
+    // Grund, warum die Alarm-Bedingung auf "erfolgreich" umgestellt wurde.
+    offen,
+    abgelehnt,
+    bahnen: k,
+    bahnenGrund: kGrund,
+    stravaBudget,
     alerted,
     // Fuer die Diagnose: reissen wir das Budget regelmaessig, steht hier eine
     // hohe Reserve neben einem hohen deferred — dann ist ein Durchgang zu

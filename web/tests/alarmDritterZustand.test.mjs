@@ -80,14 +80,23 @@ test("die Untergrenze bleibt", async (t) => {
 });
 
 test("alle vier Routen geben den Erfolg weiter, nicht den Fehlschlag", async (t) => {
-  for (const r of ["activity-check", "morning-briefing", "nutrition-check", "plan-review"]) {
-    await t.test(r, () => {
+  for (const r of ["morning-briefing", "nutrition-check", "plan-review"]) {
+    await t.test(`${r} — sequenziell, also checked minus gescheitert`, () => {
       const s = readFileSync(new URL(`../app/api/cron/${r}/route.ts`, import.meta.url), "utf8");
-      // checked - gescheitert ist sequenziell exakt die Zahl der Athleten, die
-      // ohne Fehler durchgelaufen sind.
+      // Diese drei kennen nur zwei Ausgaenge: checked - gescheitert ist dort
+      // exakt die Zahl der Athleten, die ohne Fehler durchgelaufen sind.
       assert.match(s, new RegExp(`meldeLaufLage\\("${r}", checked, checked - gescheitert, errors\\)`));
     });
   }
+
+  await t.test("activity-check — eigener Zaehler, weil es dort drei Ausgaenge gibt", () => {
+    // Als EINZIGE Route verteilt sie an eigene Invocations. Dazwischen liegt
+    // "angestossen, keine Antwort" — weder erfolgreich noch gescheitert.
+    // checked - gescheitert waere dort schlicht falsch.
+    const s = readFileSync(new URL("../app/api/cron/activity-check/route.ts", import.meta.url), "utf8");
+    assert.match(s, /meldeLaufLage\("activity-check", checked, erfolgreich, errors\)/);
+    assert.match(s, /checked = ergebnisse\.length \+ offen;/);
+  });
 });
 
 test("der Watchdog sieht den neuen Ausfall — Tick lebt, Athleten nicht", async (t) => {

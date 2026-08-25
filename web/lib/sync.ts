@@ -54,7 +54,8 @@ import {
 import { TOKEN_FRIST_MS } from "./anbieterFetch";
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich } from "./time";
-import { fetchStravaActivities, refreshStravaToken } from "./strava";
+import { fetchStravaActivities, refreshStravaToken, StravaLimitError } from "./strava";
+import { merkePuls } from "./heartbeat";
 import { fetchStravaSegments, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
 import { renderEinheitUrteil } from "./garminActivityDetail";
 import { autonomKonsistenz, berechneExecution, efBaseline } from "./execution";
@@ -664,7 +665,10 @@ export async function mitSyncSperre(
   }
 }
 
-export async function syncAllProviders(userId: string, opts: { force?: boolean } = {}): Promise<SyncAllResult> {
+export async function syncAllProviders(
+  userId: string,
+  opts: { force?: boolean; ueberspringe?: readonly ConnectionProvider[] } = {},
+): Promise<SyncAllResult> {
   const connections = await getConnections(userId);
   const synced: string[] = [];
   const errors: string[] = [];
@@ -678,6 +682,16 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
   for (const conn of connections) {
     const syncer = SYNCERS[conn.provider as ConnectionProvider];
     if (!syncer) continue; // apple_health, telegram, whatsapp — kein periodischer Pull-Sync
+    // Vom Aufrufer ausgelassen.
+    //
+    // Gebraucht fuer Kontingente, die der GANZEN Anwendung gehoeren statt dem
+    // einzelnen Athleten: Strava zaehlt alle Konten gegen dasselbe Tagesbudget
+    // (lib/strava.ts StravaLimitError — "alle warten bis zum naechsten
+    // Fenster"). Es laesst sich also nur begrenzen, indem pro Tick entschieden
+    // wird, WER drankommt — nicht, wie oft der einzelne Athlet darf.
+    //
+    // Vorgabe leer: ohne Angabe verhaelt sich alles wie bisher.
+    if (opts.ueberspringe?.includes(conn.provider as ConnectionProvider)) continue;
     // Die Faelligkeit ist jetzt TEIL der Reservierung: beanspruecheSync prueft
     // last_synced_at in derselben Anweisung, mit der es reserviert. Vorher
     // wurde hier entschieden und der Zeitstempel erst am Ende des Syncers
@@ -705,6 +719,21 @@ export async function syncAllProviders(userId: string, opts: { force?: boolean }
       attemptedAny = true;
       const text = err instanceof Error ? err.message : String(err);
       errors.push(`${conn.provider}: ${text}`);
+      // ── STRAVAS KONTINGENT IST ERSCHOEPFT ────────────────────────────────
+      //
+      // Bis hierher wurde StravaLimitError NIRGENDS erkannt (die Klasse gibt es
+      // seit jeher, aber kein einziges catch prueft darauf). Die Folge: jeder
+      // weitere Athlet dieses Ticks laeuft in denselben 429, und der naechste
+      // Tick zehn Minuten spaeter wieder.
+      //
+      // Anwendungsweit vermerkt, weil das Kontingent anwendungsweit gilt —
+      // "alle warten bis zum naechsten Fenster", nicht "bei diesem Athleten
+      // stimmt etwas nicht". Der Verteiler liest die Zeile und laesst Strava
+      // dann ganz aus. Abgelehnte 429-Antworten zaehlen bei Strava NICHT gegen
+      // das Kontingent, ein Wiederversuch nach der Pause ist also unbedenklich.
+      if (err instanceof StravaLimitError) {
+        await merkePuls("sperre-strava", text.slice(0, 200));
+      }
       // Ein Fehlschlag MUSS eine Spur hinterlassen — auch (und gerade) wenn
       // der Anbieter eine eigene schreibt, denn wirft er, bevor er dazu kommt,
       // gaebe es sonst gar keine. `last_synced_at` taugt als Beleg nicht: es
