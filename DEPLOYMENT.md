@@ -62,7 +62,13 @@ Projekt anlegen und den Connection-String kopieren
 (`postgresql://user:pass@host/db?sslmode=require`). Dort gibt es keine
 Pooler-Unterscheidung — derselbe String funktioniert für App und Migrationen.
 
-Vor dem Umstellen prüfen, ob die Verbindung taugt:
+Vor dem Umstellen prüfen, ob die Verbindung taugt. `.env.supabase` ist dabei
+eine **Wegwerf-Datei nur für den Umzug** — sie enthält den String des ZIELS,
+solange die App noch auf der alten Datenbank läuft. **Nach dem Umzug löschen:**
+danach ist das Ziel die Produktion, steht in `.env.production.local`, und eine
+zweite Datei mit denselben Zugangsdaten veraltet unbemerkt. (Genau das ist
+passiert — nach dem Supabase-Umzug lag sie mit altem Passwort UND altem Port
+noch monatelang herum.)
 
 ```bash
 cd web && npm run db:check -- .env.supabase
