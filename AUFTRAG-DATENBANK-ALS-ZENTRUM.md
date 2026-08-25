@@ -207,6 +207,18 @@ Migration `0071` (`planned_workouts.herkunft`, additiv) lokal und produktiv. 25 
 
 **Risiko:** hoch. Grösste Phase, rein mechanisch, aber ein Verhalten kann sich still ändern. Deshalb folgt Phase 3 unmittelbar.
 
+#### Erledigt am 25.08.2026 (`5df95e6`)
+
+`ladePlanSicht` (lib/plan.ts) ist die eine Auflösung; alle vierzehn Aufrufer sind umgestellt. Kein Aufrufer ausserhalb von `lib/plan.ts` ruft noch `getActivePlan` oder `getExtendedPlan`.
+
+**Die gemessene Divergenz fällt von 11 auf 7 von 20 Prüfungen.** Der Plan-Horizont ist bei allen vier echten Konten identisch — die Essensanalyse sah als einzige 7 statt 14 Tage. Die verbleibenden sieben sind Wochen-km und Readiness-Benennung, beides Phase 5.
+
+Ein Detail, das vorher jeder Renderer selbst entschied: bei einem AM/PM-Doppeltag trägt nur **ein** Slot den Wettkampf. `/plan` löste das über `plan[i-1]`, der Coach-Kontext gar nicht. Jetzt entscheidet es die Auflösung, über beide Horizonte hinweg.
+
+11 neue Prüfungen gegen die echte Datenbank, darunter die Zusage von Weg A (keine Kopie in `planned_workouts`) und der Doppeltag.
+
+**Nebenbei belegt: Phase 1 arbeitet in Produktion.** Ein Konto hatte einen Coach-Plan bis zum 06.09., das Fenster reicht bis zum 07.09. — genau dieser eine leere Tag wurde gesät, die 13 Coach-Zeilen blieben unberührt.
+
 ---
 
 ### Phase 3 — Ein Renderer, ein Nachweis
