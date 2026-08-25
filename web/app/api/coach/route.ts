@@ -14,7 +14,7 @@ import { chatAufruf, textAus } from "@/lib/llm/chatAufruf";
 import { schluesselVorhanden } from "@/lib/llm/aufruf";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
-import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
+import { ladePlanSicht, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
@@ -182,7 +182,7 @@ async function beantworteAnfrage(req: Request) {
   const todayRange = todayRangeZurich();
   const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mealsToday, garminRow] = await Promise.all([
     getMemoryEntries(user.sub),
-    getExtendedPlan(user.sub, profile),
+    ladePlanSicht(user.sub, profile, races),
     getMealsForDay(user.sub, todayRange.start, todayRange.end),
     getLatestGarminSnapshot(user.sub),
   ]);

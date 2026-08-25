@@ -22,7 +22,7 @@ import { ladeEngineSettings } from "./engines/settings";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { SONNET } from "./llm/modelle";
 import { strukturierterAufruf } from "./llm/strukturiert";
-import { getExtendedPlan } from "./plan";
+import { ladePlanSicht } from "./plan";
 import { einheitenAmTag, einheitenText } from "./planner";
 import {
   getActivities,
@@ -81,7 +81,7 @@ function add(a: NutritionTotals, m: { calories: number; carbs: number; protein: 
 export async function describeTrainingToday(userId: string): Promise<{ text: string; key: string }> {
   const today = todayIsoZurich();
   const profile = await getAthleteProfile(userId);
-  const [activities, { plan }] = await Promise.all([getActivities(userId, 30), getExtendedPlan(userId, profile)]);
+  const [activities, { plan }] = await Promise.all([getActivities(userId, 30), ladePlanSicht(userId, profile)]);
 
   const done = activities.filter((a) => a.date === today);
   // ALLE Einheiten des Tages (8.4): der Tagesbedarf ist die Summe. Mit nur
@@ -236,7 +236,7 @@ export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | Tdee
     getActivities(userId, 40),
     getLatestWeight(userId),
   ]);
-  const { plan } = await getExtendedPlan(userId, profile);
+  const { plan } = await ladePlanSicht(userId, profile);
 
   // Gewicht: der jüngste vorhandene Wert, nicht zwingend der von heute — eine
   // Waage wird nicht täglich benutzt, und das Gewicht ändert sich langsam.
@@ -360,7 +360,7 @@ async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string
     getRaces(userId),
     getMemoryEntries(userId),
   ]);
-  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase } = await getExtendedPlan(userId, profile);
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase } = await ladePlanSicht(userId, profile);
   return buildAthleteContext({
     profile,
     memory,

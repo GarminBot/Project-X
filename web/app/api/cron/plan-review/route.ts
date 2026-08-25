@@ -24,7 +24,7 @@
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
-import { getActivePlan, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
+import { ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
 import { rollePlanWeiter } from "@/lib/planRoll";
 import { entscheideLaufAktion } from "@/lib/planRollTage";
@@ -172,7 +172,7 @@ async function lauf() {
       }
 
       const profile = await getAthleteProfile(userId);
-      const { customCoverageUntil } = await getActivePlan(userId, profile);
+      const { customCoverageUntil } = await ladePlanSicht(userId, profile);
       // Überlastung ist ein eigenständiger Auslöser, unabhängig vom Alter des
       // Plans: erkennt die Prüfung nach Abschnitt 5, dass zurückgeschraubt
       // werden muss, hilft es nichts, wenn der Plan erst in vier Tagen

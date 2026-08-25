@@ -32,7 +32,7 @@ for (const zeile of readFileSync(envDatei, "utf8").split(/\r?\n/)) {
 const { db } = await import("../db/index.ts");
 const schema = await import("../db/schema.ts");
 const repo = await import("../lib/repo.ts");
-const { getActivePlan, getExtendedPlan } = await import("../lib/plan.ts");
+const { ladePlanSicht } = await import("../lib/plan.ts");
 const { computeReadiness } = await import("../lib/readiness.ts");
 const { computeTrainingReadiness } = await import("../lib/analyticsReadiness.ts");
 const { mergeDuplicateActivities } = await import("../lib/analyticsShaping.ts");
@@ -96,13 +96,20 @@ for (const u of users) {
 
   // ── Plan-Horizont: was die Essensanalyse sieht vs. alle anderen Kanaele ───
   //
-  // Die Planzeilen werden ausdruecklich VORGELADEN und uebergeben. Seit Phase 1
-  // saet getActivePlan den Standardplan, wenn keiner steht — mit `preloaded`
+  // Seit Phase 2 gibt es nur noch EINE Auflösung (ladePlanSicht), die alle
+  // Kanaele rufen — die Essensanalyse war vorher die einzige mit 7 statt 14
+  // Tagen. Gemessen wird deshalb, was die beiden Aufrufer TATSAECHLICH
+  // bekommen, nicht mehr, was zwei verschiedene Funktionen liefern wuerden.
+  //
+  // Die Planzeilen werden ausdruecklich VORGELADEN und uebergeben: seit Phase 1
+  // saet die Auflösung den Standardplan, wenn keiner steht — mit `preloaded`
   // unterbleibt das. Ohne diese Zeile wuerde dieses Skript gegen Produktion
   // schreiben, obwohl oben "LIEST NUR" steht.
   const planZeilen = await repo.getPlannedWorkouts(u.id);
-  const aktiv = await getActivePlan(u.id, profile, planZeilen);
-  const erweitert = await getExtendedPlan(u.id, profile, planZeilen);
+  const wieEssensanalyse = await ladePlanSicht(u.id, profile, undefined, planZeilen);
+  const wieChat = await ladePlanSicht(u.id, profile, undefined, planZeilen);
+  const aktiv = { plan: wieEssensanalyse.tage };
+  const erweitert = { plan: wieChat.plan, roughPlan: wieChat.roughPlan };
   pruefe(kurz, "Plan-Horizont", "Essensanalyse", aktiv.plan.length, "Chat/Telegram", erweitert.plan.length + (erweitert.roughPlan?.length ?? 0), "Tage");
 
   // ── Readiness: zwei Formeln, beide heissen so ─────────────────────────────
@@ -123,7 +130,7 @@ for (const u of users) {
   console.log(`   Quelle laut Priorität: ${primaerQuelle ?? "—"}`);
   console.log(`   Aktivitäten je Tiefe:  ${Object.entries(tiefen).map(([n, v]) => `${n}→${v}`).join("  ")}`);
   console.log(`   Roh ${rohAkt.length} → nach Duplikat-Merge ${coachAkt.length}`);
-  console.log(`   Plan: aktiv ${aktiv.plan.length} Tage · erweitert ${erweitert.plan.length}+${erweitert.roughPlan?.length ?? 0} Tage · individuell: ${aktiv.isCustom ? "ja" : "nein"}`);
+  console.log(`   Plan: ${wieChat.tage.length} Tage (${wieChat.plan.length} genau + ${wieChat.roughPlan.length} grob) · individuell: ${wieChat.isCustom ? "ja" : "nein"}`);
   console.log(`   Readiness: Tagesform ${zahl(r1.score, 0)} · /analytics ${zahl(r2.score, 0)} (${r2.status})\n`);
 }
 

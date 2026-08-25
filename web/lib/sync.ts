@@ -17,7 +17,7 @@ import type { InferSelectModel } from "drizzle-orm";
 import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
 import { groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { einheitenAmTag, einheitenText, type PlanDay } from "./planner";
-import { getExtendedPlan, getPlanAdherence } from "./plan";
+import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics, refreshOuraToken } from "./oura";
 import { bestimmeSchwellen, ergaenzeSchwellen } from "./thresholds";
@@ -1109,7 +1109,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness) —
   // als jsonb abgelegt, deshalb hier einmal typisiert.
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await ladePlanSicht(userId, profile, races);
   const adherence = await getPlanAdherence(userId, activities);
   const weather = weatherToText(await getWeather(profile.city));
 

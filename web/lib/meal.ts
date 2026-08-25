@@ -18,7 +18,7 @@ import { strukturierterAufruf } from "./llm/strukturiert";
 import { leseVerbrauch } from "./pricing";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { nutritionSections } from "./frameworkDoc";
-import { getActivePlan } from "./plan";
+import { ladePlanSicht } from "./plan";
 import { ladeEngineSettings } from "./engines/settings";
 import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces,
   getLatestGarminSnapshot,
@@ -97,7 +97,17 @@ export async function analyzeMealPhoto(
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-  const { plan, isCustom, source, currentPhase, customCoverageUntil } = await getActivePlan(userId, profile);
+  // ── DIESELBE SICHT WIE ALLE ANDEREN KANAELE ──────────────────────────────
+  //
+  // Hier stand als einzige Stelle getActivePlan (7 Tage), waehrend Chat,
+  // Telegram, Morgengruss und Naehrstoff-Check 14 sehen. An allen vier echten
+  // Konten gemessen: 7 gegen 14 bis 16 Tage. Fuer die Beurteilung eines Essens
+  // zaehlt vor allem der morgige Tag — der lag noch im Fenster —, aber es gab
+  // keinen Grund fuer den Unterschied ausser dem, dass ihn niemand bemerkt hat.
+  const { plan, roughPlan, isCustom, source, currentPhase, customCoverageUntil } = await ladePlanSicht(
+    userId,
+    profile,
+  );
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl schon Mahlzeiten vorliegen — ausgerechnet bei der Foto-Analyse,
   // die das nächste Essen des Tages beurteilen soll.
@@ -171,7 +181,7 @@ export async function analyzeMealPhoto(
       {
         art: "text",
         text:
-          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday })}\n</athlete_context>`,
+          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday })}\n</athlete_context>`,
       },
     ],
   });

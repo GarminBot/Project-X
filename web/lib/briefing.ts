@@ -22,7 +22,7 @@ import { frageModell, schluesselVorhanden } from "./llm/aufruf";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokenSpur } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
 import { tdeeFuerHeute } from "./nutritionStore";
-import { getExtendedPlan, getPlanAdherence } from "./plan";
+import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { ladeEngineSettings } from "./engines/settings";
 import { entscheideTageslage } from "./engines/decision";
@@ -248,7 +248,7 @@ export async function sendMorningBriefing(
     races: Awaited<ReturnType<typeof getRaces>>;
     memory: Awaited<ReturnType<typeof getMemoryEntries>>;
     garmin: GarminSnapshot | null;
-    erweiterterPlan: Awaited<ReturnType<typeof getExtendedPlan>>;
+    erweiterterPlan: Awaited<ReturnType<typeof ladePlanSicht>>;
     adherence: Awaited<ReturnType<typeof getPlanAdherence>>;
     mealsToday: Awaited<ReturnType<typeof getMealsForDay>>;
     weather: string;
@@ -263,7 +263,7 @@ export async function sendMorningBriefing(
       getMemoryEntries(userId),
       getLatestGarminSnapshot(userId),
     ]);
-    const erweiterterPlan = await getExtendedPlan(userId, profile);
+    const erweiterterPlan = await ladePlanSicht(userId, profile, races);
     const adherence = await getPlanAdherence(userId, activities);
     // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
     // obwohl Mahlzeiten vorliegen — im Morgen-Briefing meist harmlos, aber es

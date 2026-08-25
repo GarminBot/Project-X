@@ -33,7 +33,7 @@ import type { GarminSnapshot } from "./garminMetrics";
 import { frageModell } from "./llm/aufruf";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { planSystemRahmen } from "./phasePlan";
-import { getExtendedPlan } from "./plan";
+import { ladePlanSicht } from "./plan";
 import { ergaenzeFixenTermin } from "./planEditTool";
 import { pruefePlan } from "./planSanity";
 import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
@@ -170,7 +170,7 @@ export async function rollePlanWeiter(
   }
 
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-  const ext = await getExtendedPlan(userId, profile, workouts);
+  const ext = await ladePlanSicht(userId, profile, undefined, workouts);
   const kontext = buildAthleteContext({
     profile,
     garmin,

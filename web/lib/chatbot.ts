@@ -20,7 +20,7 @@ import { schluesselVorhanden } from "./llm/aufruf";
 import { mitSpur, spurAbschluss, MESSENGER_BUDGET_MS } from "./llm/kontext";
 import { athletenFehlertext } from "./llm/rueckfall";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
-import { getExtendedPlan, getPlanAdherence } from "./plan";
+import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
@@ -201,7 +201,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const unanswered = normalized[normalized.length - 1]?.role === "user" ? normalized.pop()!.content : "";
   const history = normalized;
   const newestUserText = unanswered ? `${unanswered}\n\n${userText}` : userText;
-  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await ladePlanSicht(userId, profile, races);
   const adherence = await getPlanAdherence(userId, activities);
   const kalenderKontext = await ladeKalenderFuerKontext(userId, profile.timezone);
 

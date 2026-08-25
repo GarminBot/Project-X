@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import KontoPanel from "@/components/KontoPanel";
-import { getActivePlan, phasenAnzeige, zyklusAnzeige } from "@/lib/plan";
+import { ladePlanSicht, phasenAnzeige, zyklusAnzeige } from "@/lib/plan";
 import { getAthleteProfile, getConnections, getMemoryEntries, getRaces } from "@/lib/repo";
 import {
   clearCustomPlanAction,
@@ -63,7 +63,7 @@ export default async function ProfilPage({
     getMemoryEntries(user.sub),
   ]);
   const { error, saved } = await searchParams;
-  const { isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await getActivePlan(user.sub, profile);
+  const { isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await ladePlanSicht(user.sub, profile);
   // Anzeige-Phase: in der Deloadwoche gilt dieselbe Regel wie im Prompt,
   // sonst stuende "Deloadwoche" direkt ueber "70-80 % Volumen".
   const anzeigePhase = phasenAnzeige(profile, phase);

@@ -23,7 +23,7 @@ import { strukturierterAufruf } from "./llm/strukturiert";
 import { leseVerbrauch } from "./pricing";
 import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
-import { getExtendedPlan } from "./plan";
+import { ladePlanSicht } from "./plan";
 import {
   addCoachMessage,
   getActivities,
@@ -117,7 +117,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await getExtendedPlan(userId, profile);
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await ladePlanSicht(userId, profile, races);
 
   // An einem Tag mit externer Tagesbilanz (Cronometer ueber Apple Health)
   // duerfen die per Foto/Chat GESCHAETZTEN Einzelmahlzeiten nicht zusaetzlich

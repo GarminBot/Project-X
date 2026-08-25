@@ -15,7 +15,7 @@ import { buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, jetztBlock
 import { COACH_TOOLS, coachTools } from "@/lib/coachTools";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
-import { getExtendedPlan, getPlanAdherence } from "@/lib/plan";
+import { ladePlanSicht, getPlanAdherence } from "@/lib/plan";
 import { bauePlanRequest } from "@/lib/phasePlan";
 import {
   getActivities,
@@ -50,7 +50,7 @@ export async function GET(req: Request) {
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const r = todayRangeZurich();
   const mealsToday = await getMealsForDay(userId, r.start, r.end);
-  const ext = await getExtendedPlan(userId, profile);
+  const ext = await ladePlanSicht(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
   const cfg = await ladeEngineSettings();
   // Die Tiefe haengt am Modell dieses Athleten — sonst misst die Route eine

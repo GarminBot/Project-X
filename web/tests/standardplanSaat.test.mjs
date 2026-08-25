@@ -28,7 +28,11 @@ if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
 const { athleteProfiles, users, plannedWorkouts } = await import("../db/schema.ts");
-const { getActivePlan, getExtendedPlan } = await import("../lib/plan.ts");
+// Der oeffentliche Weg seit Phase 2 — dieselbe Funktion, die auch Seiten und
+// Kanaele benutzen. getActivePlan/getExtendedPlan sind seither intern.
+const { ladePlanSicht } = await import("../lib/plan.ts");
+const getActivePlan = ladePlanSicht;
+const getExtendedPlan = ladePlanSicht;
 const { generateWeekPlan } = await import("../lib/planner.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 

@@ -452,6 +452,9 @@ export async function getActivePlan(
       watchPushError: w.watchPushError,
       watchSport: w.watchPlan?.sport ?? null,
       pinned: w.pinned,
+      // Damit die Auflösung (ladePlanSicht) Saat von Entscheidung
+      // unterscheiden kann, ohne die Zeilen ein zweites Mal zu laden.
+      herkunft: w.herkunft,
       // Gespeicherter Typ gewinnt; nur fuer Zeilen aus der Zeit vor der Spalte
       // wird er aus Titel und Detail abgeleitet (16.1).
       sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
@@ -975,6 +978,97 @@ export type ExtendedPlan = ActivePlan & {
   macroOutlook: MacroWeekOutlook[];
 };
 
+/**
+ * Ein Wettkampf oder Trainingslager, das auf einen Plantag faellt.
+ *
+ * WEG A — AUFGELOEST, NICHT DUPLIZIERT. `races` bleibt die Quelle; hier steht
+ * nur, was an diesem Tag zusaetzlich gilt. Eine Kopie in `planned_workouts`
+ * waere eine zweite Wahrheit, die auseinanderlaufen kann — an genau so einer
+ * Duplizierung sind schon einmal vierzehn doppelte Fussballmatches entstanden.
+ *
+ * `raceId` geht mit, damit der Coach weiss, womit er es aendern kann: ein
+ * Wettkampf gehoert `manage_races`, nicht `edit_planned_workouts`.
+ */
+export type PlantagWettkampf = {
+  raceId: string;
+  name: string;
+  priority: string;
+  kind: string | null;
+};
+
+export type PlanSichtTag = PlanDay & {
+  /** "coach" (Entscheidung) oder "standard" (Saat) — siehe planned_workouts.herkunft. */
+  herkunft: string;
+  /**
+   * Wettkaempfe an diesem Tag — NUR am ersten Slot, sonst stuende der Match
+   * bei einem AM/PM-Paar zweimal da.
+   */
+  wettkaempfe: PlantagWettkampf[];
+  /** Gehoert dieser Tag zum genauen Horizont (0-6) oder zur groben Vorschau? */
+  grob: boolean;
+};
+
+export type PlanSicht = Omit<ExtendedPlan, "plan" | "roughPlan"> & {
+  /** Genauer Horizont und grobe Vorschau in EINER Liste, chronologisch. */
+  tage: PlanSichtTag[];
+  /** Getrennt, solange Aufrufer die alte Aufteilung brauchen. */
+  plan: PlanSichtTag[];
+  roughPlan: PlanSichtTag[];
+};
+
+/**
+ * DIE Auflösung: aus Datenbankzeilen wird ein Plan — an genau einer Stelle.
+ *
+ * Vorher baute jeder Aufrufer seine eigene Sicht zusammen, und die Overlays
+ * lagen zweimal unabhaengig im Code: `/plan` filterte `races` beim Rendern,
+ * `buildAthleteContext` baute dieselbe Zuordnung nochmal als Map. Zwei
+ * Rechenwege fuer dieselbe Frage sind zwei Antworten, sobald einer sich
+ * aendert — und niemand merkt es, weil nirgends ein Fehler auftritt.
+ *
+ * Wer eine Plansicht braucht, ruft ab jetzt diese Funktion. Wer `races` fuer
+ * etwas anderes braucht (Taper, Saisonlage), laedt sie weiterhin selbst — das
+ * ist eine andere Frage als "was steht an diesem Tag an".
+ */
+export async function ladePlanSicht(
+  userId: string,
+  profile: PhaseProfileFields,
+  /** Bereits geladene Wettkaempfe weiterreichen, statt erneut zu fragen. */
+  races?: { id: string; name: string; date: string; priority: string; kind?: string | null }[],
+  preloaded?: Awaited<ReturnType<typeof getPlannedWorkouts>>,
+): Promise<PlanSicht> {
+  const [ext, wettkaempfe] = await Promise.all([
+    getExtendedPlan(userId, profile, preloaded),
+    races ? Promise.resolve(races) : getRaces(userId),
+  ]);
+
+  const amTag = new Map<string, PlantagWettkampf[]>();
+  for (const r of wettkaempfe) {
+    const liste = amTag.get(r.date) ?? [];
+    liste.push({ raceId: r.id, name: r.name, priority: r.priority, kind: r.kind ?? null });
+    amTag.set(r.date, liste);
+  }
+
+  // Der erste Slot eines Tages traegt den Wettkampf. Ueber die ganze Liste
+  // gerechnet, nicht je Horizont: sonst bekaeme ein Tag, der genau an der
+  // Grenze zwischen "genau" und "grob" liegt, den Eintrag zweimal.
+  const gesehen = new Set<string>();
+  const auflösen = (tage: PlanDay[], grob: boolean): PlanSichtTag[] =>
+    tage.map((p) => {
+      const erster = !gesehen.has(p.date);
+      gesehen.add(p.date);
+      return {
+        ...p,
+        herkunft: (p as PlanDay & { herkunft?: string }).herkunft ?? "coach",
+        wettkaempfe: erster ? (amTag.get(p.date) ?? []) : [],
+        grob,
+      };
+    });
+
+  const plan = auflösen(ext.plan, false);
+  const roughPlan = auflösen(ext.roughPlan, true);
+  return { ...ext, plan, roughPlan, tage: [...plan, ...roughPlan] };
+}
+
 // Erweitert getActivePlan() um zwei weitere Horizonte — genutzt von /plan
 // und buildAthleteContext (lib/coach.ts), damit Dashboard, Trainingsplan-
 // Seite UND Coach-Chat exakt dieselben drei Zeiträume sehen:
@@ -1045,6 +1139,10 @@ export async function getExtendedPlan(
           watchStatus: w.watchStatus as PlanDay["watchStatus"],
           watchPushError: w.watchPushError,
           watchSport: w.watchPlan?.sport ?? null,
+          // Wie oben: die Auflösung braucht sie, um Saat von Entscheidung zu
+          // unterscheiden. Genau dieses Mapping hat schon zweimal ein Feld
+          // verloren, weil optionale Felder beim Typecheck nicht auffallen.
+          herkunft: w.herkunft,
           // ── DIESELBEN ZWEI FELDER WIE OBEN IN getActivePlan ──────────────
           //
           // Sie fehlten hier, und weil beide optional sind, fiel es weder beim

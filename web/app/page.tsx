@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
-import { zyklusAnzeige, getActivePlan, phasenAnzeige } from "@/lib/plan";
+import { zyklusAnzeige, ladePlanSicht, phasenAnzeige } from "@/lib/plan";
 import { computeReadiness } from "@/lib/readiness";
 import {
   getActivities,
@@ -104,7 +104,7 @@ export default async function Dashboard({
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
-  const { plan, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await getActivePlan(user.sub, profile);
+  const { plan, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await ladePlanSicht(user.sub, profile);
   // Anzeige-Phase: in der Deloadwoche gilt dieselbe Regel wie im Prompt,
   // sonst stuende "Deloadwoche" direkt ueber "70-80 % Volumen".
   const anzeigePhase = phasenAnzeige(profile, phase);

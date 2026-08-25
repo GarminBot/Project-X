@@ -14,7 +14,7 @@ import {
   regeneratePlanNowAction,
   removeWorkoutFromWatchAction,
 } from "@/lib/actions";
-import { zyklusAnzeige, getExtendedPlan, getPlanAdherence, planRefreshNeed, planVersuchLage, phasenAnzeige } from "@/lib/plan";
+import { zyklusAnzeige, ladePlanSicht, getPlanAdherence, planRefreshNeed, planVersuchLage, phasenAnzeige } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import type { PlanDay } from "@/lib/planner";
@@ -112,7 +112,11 @@ export default async function PlanPage({
     roughIsCustom,
     currentPhase: phase,
     customCoverageUntil,
-  } = await getExtendedPlan(user.sub, profile);
+    // Die Auflösung liefert die Wettkämpfe pro Tag fertig mit — dieselbe
+    // Zuordnung, die auch der Coach-Kontext bekommt. Vorher filterte diese
+    // Seite `races` beim Rendern selbst, und lib/coach.ts baute dieselbe
+    // Zuordnung nochmal als Map: zwei Rechenwege für eine Frage.
+  } = await ladePlanSicht(user.sub, profile, races);
   // Anzeige-Phase: in der Deloadwoche gilt dieselbe Regel wie im Prompt,
   // sonst stuende "Deloadwoche" direkt ueber "70-80 % Volumen".
   const anzeigePhase = phasenAnzeige(profile, phase);
@@ -414,23 +418,22 @@ export default async function PlanPage({
                     Er steht in `races`, der Plan in `planned_workouts` — zwei
                     getrennte Tabellen, und bisher sah man auf dieser Seite nur
                     die eine. Am 15.08. stand deshalb "Radfahren locker", waehrend
-                    ein Match war, und am 29.08. "Ruhetag". Bewusst nur eine
-                    ANZEIGE aus der bestehenden Tabelle: eine Kopie in
-                    planned_workouts waere eine zweite Wahrheit, die auseinander-
-                    laufen kann. Nur bei der ersten Einheit des Tages, sonst
-                    stuende der Match bei einem AM/PM-Paar doppelt da. */}
-                {plan[i - 1]?.date !== w.date
-                  ? races
-                      .filter((r) => r.date === w.date)
-                      .map((r) => (
-                        <p key={r.id} className="mt-1 text-sm font-medium text-amber-700 dark:text-amber-500">
-                          🏁 {r.name}
-                          <span className="ml-1 font-normal text-zinc-500">
-                            {r.kind === "trainingslager" ? "· Trainingslager" : `· Wettkampf, Prio ${r.priority}`}
-                          </span>
-                        </p>
-                      ))
-                  : null}
+                    ein Match war, und am 29.08. "Ruhetag".
+
+                    Die Zuordnung kommt jetzt fertig aus ladePlanSicht, nicht
+                    mehr aus einem Filter hier: derselbe Rechenweg, den auch der
+                    Coach-Kontext benutzt. Weg A — aufgelöst, nicht dupliziert:
+                    eine Kopie in planned_workouts wäre eine zweite Wahrheit.
+                    Welcher Slot eines Doppeltags den Eintrag trägt, entscheidet
+                    ebenfalls die Auflösung, sonst stünde er zweimal da. */}
+                {w.wettkaempfe.map((r) => (
+                  <p key={r.raceId} className="mt-1 text-sm font-medium text-amber-700 dark:text-amber-500">
+                    🏁 {r.name}
+                    <span className="ml-1 font-normal text-zinc-500">
+                      {r.kind === "trainingslager" ? "· Trainingslager" : `· Wettkampf, Prio ${r.priority}`}
+                    </span>
+                  </p>
+                ))}
 
                 <UhrZeile w={w} garmin={garmin} />
               </div>

@@ -27,6 +27,13 @@ export type PlanDay = {
   watchPushError?: string | null;
   /** Session-Typ nach 16.1 — steuert, wie stark diese Einheit gegatet wird. */
   sessionTyp?: SessionTyp;
+  /**
+   * Woher die Zeile stammt: "coach" (Entscheidung) oder "standard" (Saat).
+   *
+   * Fehlt bei Tagen aus dem Formel-Rueckfall — die haben gar keine Zeile.
+   * Siehe planned_workouts.herkunft.
+   */
+  herkunft?: string;
   /** Geplante Dauer in Minuten. 0 = Ruhetag, null = nicht angegeben. */
   durationMin?: number | null;
   /**

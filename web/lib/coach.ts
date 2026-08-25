@@ -1529,9 +1529,17 @@ export function buildAthleteContext(params: {
   // bisherige — der Normalfall darf sich nicht veraendern.
   const zeit = (p: PlanDay) => (slotLabel(p.slot) ? `${slotLabel(p.slot)} ` : "");
   // WETTKAMPF AM SELBEN TAG. Er steht in `races`, der Plan in
-  // `planned_workouts` — der Plan-Block zeigte ihn deshalb nie. Auf /plan sah
-  // der Athlet "Radfahren locker" an einem Match-Tag, und der Coach haette
-  // dasselbe gesagt. Beide lesen jetzt dieselbe Zusatzzeile.
+  // `planned_workouts` — der Plan-Block zeigte ihn deshalb lange gar nicht.
+  //
+  // Die Zuordnung wird NICHT mehr hier gerechnet: sie kommt fertig aus
+  // ladePlanSicht (lib/plan.ts), genau wie bei /plan. Vorher stand dieselbe
+  // Rechnung zweimal unabhaengig im Code — hier als Map, dort als Filter beim
+  // Rendern. Zwei Rechenwege fuer dieselbe Frage sind zwei Antworten, sobald
+  // einer sich aendert, und niemand merkt es, weil nirgends ein Fehler
+  // auftritt.
+  //
+  // Der Rueckfall auf `races` bleibt fuer Aufrufer, die noch die alte
+  // PlanDay-Form uebergeben (etwa der Formel-Notfall ohne Zeilen).
   const wettkampfAm = new Map<string, string[]>();
   for (const r of races ?? []) {
     const l = wettkampfAm.get(r.date) ?? [];
@@ -1539,6 +1547,17 @@ export function buildAthleteContext(params: {
     wettkampfAm.set(r.date, l);
   }
   const wk = (p: PlanDay) => {
+    // Aufgeloest mitgeliefert? Dann gilt das — auch die Entscheidung, welcher
+    // Slot eines Doppeltags den Eintrag traegt.
+    const ausSicht = (p as PlanDay & { wettkaempfe?: { name: string; priority: string; kind: string | null }[] })
+      .wettkaempfe;
+    if (ausSicht) {
+      return ausSicht.length > 0
+        ? ` ⚑ WETTKAMPF an diesem Tag: ${ausSicht
+            .map((r) => `${r.name}${r.kind === "trainingslager" ? " (Trainingslager)" : ` (Prio ${r.priority})`}`)
+            .join(", ")}`
+        : "";
+    }
     const l = wettkampfAm.get(p.date);
     return l ? ` ⚑ WETTKAMPF an diesem Tag: ${l.join(", ")}` : "";
   };

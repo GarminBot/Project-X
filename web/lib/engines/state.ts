@@ -17,7 +17,7 @@
 
 import { mergeDuplicateActivities } from "../analyticsShaping";
 import { HEALTH_CONTEXT_DAYS } from "../coach";
-import { getExtendedPlan, getPlanAdherence, type PlanAdherenceDay } from "../plan";
+import { ladePlanSicht, getPlanAdherence, type PlanAdherenceDay } from "../plan";
 import type { PlanDay } from "../planner";
 import {
   getActivities,
@@ -124,7 +124,7 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
 
-  const ext = await getExtendedPlan(userId, profile);
+  const ext = await ladePlanSicht(userId, profile);
   const adherence = await getPlanAdherence(userId, activities, today);
 
   // ── Lastberechnung (Banister) ────────────────────────────────────────────
