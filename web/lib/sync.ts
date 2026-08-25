@@ -158,7 +158,20 @@ export async function syncStravaForUser(userId: string): Promise<void> {
     }
   }
 
-  const afterUnix = Math.floor(Date.now() / 1000) - STRAVA_SYNC_LOOKBACK_DAYS * 86_400;
+  // ── TIEF NUR BEIM ERSTEN MAL ────────────────────────────────────────────
+  //
+  // Dasselbe Muster wie bei WHOOP und Suunto, und aus demselben Grund: die
+  // Trainingslast braucht beim Verbinden Historie (CTL rechnet ueber 42 Tage),
+  // danach reicht ein schmales Fenster — der Webhook meldet jede neue Einheit
+  // sofort, der Cron laeuft alle 10 Minuten.
+  //
+  // Strava deckelt eine Seite auf 50 Eintraege. Bei sechs Einheiten pro Woche
+  // sind 90 Tage rund 77 Aktivitaeten, also ZWEI Seitenabrufe bei jedem Tick —
+  // und das Kontingent gilt fuer die ganze Anwendung, nicht pro Athlet (siehe
+  // StravaLimitError in lib/strava.ts). 14 Tage passen in eine Seite.
+  const erstSync = !(await hasActivitiesFromSource(userId, "Strava"));
+  const rueckblickTage = erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14;
+  const afterUnix = Math.floor(Date.now() / 1000) - rueckblickTage * 86_400;
   const items = await fetchStravaActivities(accessToken, afterUnix);
   await upsertActivities(userId, items);
   await markConnectionSynced(userId, "strava");
