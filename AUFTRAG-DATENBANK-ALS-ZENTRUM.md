@@ -288,6 +288,23 @@ Der alte Block bleibt deshalb stehen und wird **überschrieben statt gelöscht**
 **Abnahme:** das Prüfskript aus Phase 0 zeigt für jede Zeile "identisch".
 **Risiko:** mittel. Die Tiefe wirkt auf CTL/ATL — Vorher/Nachher-Werte vergleichen und im Commit dokumentieren.
 
+#### Erledigt am 25.08.2026 (`f3578b2`) — **Abnahme erfüllt: 0 von 16 Abweichungen**
+
+**Dashboard und Coach rechneten verschieden.** 30 Zeilen gefiltert auf eine Quelle gegen 500 Zeilen über alle Quellen mit zusammengeführten Duplikaten — an echten Daten 88 km auseinander. Der Quellenfilter war die Lösung von damals für ein echtes Problem (dieselbe Einheit doppelt); `mergeDuplicateActivities` löst dasselbe besser und behält, was nur in einer Quelle steht. Der Umschalter bleibt mit besserer Bedeutung: er entscheidet nicht mehr, *welche* Einheiten sichtbar sind, sondern welche Quelle die Messwerte führt.
+
+**Die Datentiefe war nicht nur Unordnung.** `/plan` rechnet die Trainingsrealität über **acht Wochen**, bekam aber 100 Rohzeilen — nach dem Zusammenführen blieben bei zwei von vier Konten nur 42 bzw. **31 Tage** übrig. Der Vergleich prüfte also gegen einen deutlich kürzeren Zeitraum, als er behauptet.
+
+| Konto | Zeitraum vorher | nachher | reichte für 8 Wochen? |
+|---|---|---|---|
+| erich | 63 d | 114 d | ja → ja |
+| noe | 42 d | 111 d | **nein** → ja |
+| fynn | 93 d | 100 d | ja → ja |
+| auktion.mail | **31 d** | 98 d | **nein** → ja |
+
+**Readiness: die Zahlen sollen abweichen, die Namen nicht.** Es sind zwei verschiedene Grössen; sie gleichzumachen wäre falsch. Der Coach-Kontext nennt sie jetzt „Tagesform (aus Schlaf/HRV/Ruhepuls der letzten Nächte)". Im Messskript stand dafür ein Zahlenvergleich, der zuverlässig eine Abweichung meldete — und das Falsche mass; die Benennung prüft jetzt ein Test gegen den echten Kontext.
+
+**Im Browser belegt:** ein Konto mit derselben Einheit in zwei Quellen plus einer Nur-Strava-Fahrt zeigt auf dem Dashboard **50.0 km** (10 + 40) — die zuvor unsichtbare Fahrt ist da, ohne Doppelzählung (die wären 60).
+
 ---
 
 ### Phase 6 — Zustand aus dem Arbeitsspeicher in die Datenbank
