@@ -356,6 +356,18 @@ Der Kontext wird **nicht** als Kopie in der Datenbank abgelegt, aus der dann gel
 
 **Risiko:** niedrig. Migration nötig. **Datenschutz beachten** — der Kontext enthält Gesundheitsdaten; Aufbewahrungsdauer begrenzen.
 
+#### Erledigt am 25.08.2026 (`b3b9363`) — **ohne Migration**
+
+Beide Befunde wurden vorher am Code bestätigt (nach Phase 6 nicht mehr übernommen, sondern geprüft). D2 hat sich dabei präzisiert: von acht Aufrufern liess jeder andere Bausteine weg, aber **nicht jede Auslassung war ein Fehler** — der Kalender fehlt im Chat mit gutem Grund (er kommt über `jetztBlock` in den flüchtigen Teil, weil er fremde Handlungen spiegelt). Echte Fehler waren `mealsToday` bei den proaktiven Kanälen und der Kalender bei der Plan-Erstellung.
+
+**Die offene Entscheidung ist gemessen beantwortet: Struktur statt Inhalt.** An echten Konten ist der volle Kontext 17'747 bzw. 19'382 Zeichen, die Struktur 841 bzw. 859 — Faktor 20. Wichtiger als die Grösse: der Kontext enthält Gesundheitsdaten, Abschnittsnamen beantworten die Frage („war der Trainingsplan drin, und wie lang?") ohne sie zu speichern.
+
+**Und damit auch die Aufbewahrungsfrage:** es steht immer nur der letzte Zug im Feld, wie beim Rest von `coach_last_turn`. Es entsteht keine Historie — deshalb **keine Migration und keine Frist nötig**.
+
+Mit dabei ist ausdrücklich, ob die heutige Einheit als aufgezeichnet drinstand: genau diese Zeile war der Kern einer Beschwerde, bei der der Coach dreimal sagte, die Einheit sei „noch nicht vorgeladen", während sie mit Dauer und Puls im Kontext stand.
+
+13 Prüfungen, darunter beide Gegenproben: eine Mahlzeit von heute landet im Kontext statt geleugnet zu werden, und ein entfernter Abschnitt fällt in der Beschreibung auf.
+
 ---
 
 ### Phase 8 — Aufräumen und absichern
@@ -504,7 +516,7 @@ Grob, als Arbeitsgrundlage — die genaue Liste entsteht in der Phase am jeweili
 | Phase | Frage |
 |---|---|
 | 6 | Einstellungs-Cache ganz entfernen oder behalten und die Verzögerung ehrlich anzeigen? Entscheidung nach gemessener Abfragedauer. |
-| 7 | Kontext im Protokoll vollständig, gekürzt oder als Hash? Entscheidung nach gemessenem Speicherbedarf. Aufbewahrungsdauer festlegen. |
+| ~~7~~ | ~~Kontext im Protokoll vollständig, gekürzt oder als Hash?~~ **Entschieden am 25.08.2026:** Struktur statt Inhalt (Faktor 20 kleiner, keine Gesundheitsdaten). Aufbewahrung erledigt sich selbst — es steht nur der letzte Zug im Feld. |
 | 9 | GPX über Telegram — bauen oder beim Browser-Upload bleiben? Entscheidung, sobald die anderen drei Lücken zu sind. |
 | 10 | ~~Viele einzelne Werkzeuge oder eines je Anbieter?~~ **Entschieden am 25.08.2026:** dazwischen, Korridor 15-20 zusätzliche Werkzeuge, thematisch geschnitten. Erhöhbar, sobald das Signal im Code dafür spricht. |
 
