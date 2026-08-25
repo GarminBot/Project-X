@@ -16,6 +16,7 @@ import { getUserIdsForBackgroundWork } from "@/lib/repo";
 import { starteZeitbudget, BEDARF_MODELLNACHRICHT_MS } from "@/lib/cronBudget";
 import { meldeLaufLage } from "@/lib/opsAlarm";
 import { sofortAnnehmen } from "@/lib/cronAntwort";
+import { merkeLauf } from "@/lib/heartbeat";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -81,6 +82,11 @@ async function lauf() {
   }
 
   await meldeLaufLage("nutrition-check", checked, gescheitert, errors);
+
+  // Die Zahlen persistieren, BEVOR sie zurueckgegeben werden: der externe
+  // Cron-Dienst wirft den Antwortkoerper weg. Ohne das bleibt "werden
+  // Athleten vertagt?" eine Meinung. Siehe lib/heartbeat.ts merkeLauf.
+  await merkeLauf("nutrition-check", { checked, deferred, errors: errors.length, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs() });
 
   return {
     // Ehrlich statt dekorativ. Statuscode bleibt bewusst 200 — Begruendung in

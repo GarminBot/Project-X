@@ -38,7 +38,7 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, updateAthleteProfile } from "@/lib/repo";
 import { syncAllProviders } from "@/lib/sync";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
-import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN } from "@/lib/heartbeat";
+import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN, merkeLauf } from "@/lib/heartbeat";
 import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
 import { sofortAnnehmen } from "@/lib/cronAntwort";
 
@@ -195,6 +195,11 @@ async function lauf(anfrageUrl: string) {
   }
 
   await meldeLaufLage("activity-check", checked, gescheitert, errors);
+
+  // Die Zahlen persistieren, BEVOR sie zurueckgegeben werden: der externe
+  // Cron-Dienst wirft den Antwortkoerper weg. Ohne das bleibt "werden
+  // Athleten vertagt?" eine Meinung. Siehe lib/heartbeat.ts merkeLauf.
+  await merkeLauf("activity-check", { checked, deferred, errors: errors.length, dauerMs: budget.verbrauchtMs(), reserveMs: budget.reserveMs() });
 
   return {
     // Ehrlich statt dekorativ: Dienste mit Schluesselwort-Ueberwachung koennen

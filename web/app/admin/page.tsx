@@ -420,6 +420,14 @@ export default async function AdminPage({
   // an der es noch steht. Berechnet ausserhalb des Renderns, weil Date.now()
   // dort unrein ist.
   const taktPuls = await lesePuls("tick-extern");
+  // Die Zahlen des letzten Laufs je Route — seit merkeLauf persistiert, vorher
+  // standen sie nur im Antwortkoerper, den der Cron-Dienst wegwirft.
+  const laeufe = await Promise.all(
+    (["activity-check", "morning-briefing", "nutrition-check", "plan-review"] as const).map(async (r) => ({
+      route: r,
+      puls: await lesePuls(`lauf-${r}` as never),
+    })),
+  );
   const taktAlterMin = alterMinuten(taktPuls);
   const taktLage =
     taktAlterMin === null
@@ -484,6 +492,43 @@ export default async function AdminPage({
           )}
         </div>
       )}
+
+      <Karte
+        titel="Hintergrund-Läufe"
+        unter="Die Zahlen des jeweils LETZTEN Laufs. Werden Athleten vertagt, reicht ein Tick nicht mehr — dann ist Fan-out fällig, nicht vorher."
+      >
+        <ul className="space-y-1 text-sm">
+          {laeufe.map(({ route, puls }) => {
+            const alt = alterInMinuten(puls?.at);
+            // Ist das ENDE deutlich aelter als der ANFANG, hat Vercel die
+            // Function bei maxDuration hart beendet — das umgeht jedes catch,
+            // es gibt keinen anderen Weg, es zu sehen.
+            const startAlt = alterInMinuten(taktPuls?.at);
+            const abgeschnitten =
+              route === "activity-check" && alt != null && startAlt != null && alt - startAlt > 15;
+            return (
+              <li key={route} className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-medium">{route}</span>
+                {puls ? (
+                  <>
+                    <span className={tonKlasse(abgeschnitten ? "schlecht" : undefined)}>
+                      {alterText(alt)}
+                    </span>
+                    <span className="text-xs text-zinc-500">{puls.note ?? "ohne Zahlen"}</span>
+                    {abgeschnitten && (
+                      <span className="text-xs text-rose-600 dark:text-rose-400">
+                        ⚠️ Lauf wurde abgeschnitten (Ende viel älter als der Tick)
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-xs text-zinc-500">noch nie abgeschlossen</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </Karte>
 
       <Karte
         titel="Läuft es? — alle Athleten"

@@ -25,7 +25,32 @@ import { systemPulse } from "@/db/schema";
 // erste, falsche ops-Alarm, keine zwoelf Stunden nach dem Deploy der Tabelle.
 // Bewusst eine EIGENE Zeile: in die Watchdog-Zeile zu schreiben wuerde einen
 // Lauf vortaeuschen, den es nie gab, und damit einen echten Ausfall verdecken.
-export type PulsId = "tick-extern" | "tick-vercel" | "watchdog" | "watchdog-erwartet-seit";
+// "lauf-*" ist das ENDE eines Cron-Laufs mit seinen Zahlen — das Gegenstueck
+// zu "tick-*", das den ANFANG festhaelt. Zusammen beantworten sie zwei Fragen,
+// die einzeln nicht zu beantworten waren:
+//
+//   1. "Werden Athleten vertagt?" — checked und deferred standen bisher NUR im
+//      HTTP-Antwortkoerper, und den wirft der externe Cron-Dienst weg. Damit war
+//      "reicht die Schleife noch?" eine Meinung, keine Messung.
+//   2. "Wurde der Lauf abgeschnitten?" — ist der lauf-Eintrag deutlich AELTER
+//      als der zugehoerige tick-Eintrag, hat Vercel die Function bei maxDuration
+//      hart beendet. Das umgeht jedes catch und jedes finally, es gibt also
+//      keinen anderen Weg, es zu sehen.
+//
+// EHRLICHE GRENZE: das ist der LETZTE Lauf, kein Maximum und kein Verlauf. Eine
+// gelegentliche Vertagung bleibt damit unsichtbar; eine systematische nicht,
+// denn bei sechs Ticks pro Stunde trifft man sie fast immer an. Fuer die Frage,
+// die hier ansteht ("traegt die Schleife noch?"), reicht das — fuer eine
+// Kapazitaetsplanung braeuchte es einen Verlauf.
+export type PulsId =
+  | "tick-extern"
+  | "tick-vercel"
+  | "watchdog"
+  | "watchdog-erwartet-seit"
+  | "lauf-activity-check"
+  | "lauf-morning-briefing"
+  | "lauf-nutrition-check"
+  | "lauf-plan-review";
 export type Puls = { at: Date; note: string | null };
 
 export async function merkePuls(id: PulsId, note?: string): Promise<void> {
@@ -70,4 +95,25 @@ export const WATCHDOG_GRENZE_MIN = 36 * 60;
 
 export function alterMinuten(puls: Puls | null, jetzt = Date.now()): number | null {
   return puls ? Math.round((jetzt - puls.at.getTime()) / 60_000) : null;
+}
+
+/**
+ * Die Zahlen eines abgeschlossenen Cron-Laufs festhalten.
+ *
+ * Bewusst als kurzer Text in `note` statt als eigene Tabelle: die Spalte gibt
+ * es, es braucht keine Migration, und mehr als den letzten Lauf will hier
+ * niemand lesen. Wirft nie — dieselbe Regel wie bei merkePuls.
+ */
+export async function merkeLauf(
+  route: "activity-check" | "morning-briefing" | "nutrition-check" | "plan-review",
+  zahlen: { checked?: number; deferred?: number; errors?: number; dauerMs?: number; reserveMs?: number },
+): Promise<void> {
+  const teile = [
+    zahlen.checked !== undefined ? `angesehen=${zahlen.checked}` : null,
+    zahlen.deferred !== undefined ? `vertagt=${zahlen.deferred}` : null,
+    zahlen.errors !== undefined ? `fehler=${zahlen.errors}` : null,
+    zahlen.dauerMs !== undefined ? `dauer=${Math.round(zahlen.dauerMs / 1000)}s` : null,
+    zahlen.reserveMs !== undefined ? `reserve=${Math.round(zahlen.reserveMs / 1000)}s` : null,
+  ].filter(Boolean);
+  await merkePuls(`lauf-${route}` as PulsId, teile.join(" "));
 }
