@@ -1259,7 +1259,9 @@ async function schreibeRuhepulsReihe(
     userId: string,
     source: string,
     items: { date: string; restingHr?: number | null; restingHrMethod?: string | null }[],
-  ) => Promise<void>,
+    // Der Rueckgabewert (verworfene unplausible Felder) interessiert hier
+    // nicht — geloggt wird er in upsertHealthMetrics selbst.
+  ) => Promise<unknown>,
 ): Promise<void> {
   if (reihe.length === 0) {
     // NICHT lautlos: an dieser Reihe haengt die gesamte Heilung des

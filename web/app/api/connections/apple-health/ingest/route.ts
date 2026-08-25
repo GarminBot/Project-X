@@ -131,7 +131,12 @@ export async function GET(req: Request) {
 
   const hatMesswert =
     item.sleepHours != null || item.restingHr != null || item.hrv != null || item.bodyBattery != null;
-  if (hatMesswert) await upsertHealthMetrics(userId, "Apple Health", [item]);
+  // Unplausible Felder verwirft upsertHealthMetrics einzeln (lib/healthLimits.ts)
+  // und meldet sie zurueck. Sie gehoeren in die Antwort: die Metrik-Bezeichner
+  // der Export-Apps sind nicht verbindlich dokumentiert, und eine Schlafdauer,
+  // die als 444 statt 7.4 ankommt, ist genau der Fall, den der Einrichtende
+  // sehen muss — sonst sieht "ok: true" nach Erfolg aus.
+  const verworfen = hatMesswert ? await upsertHealthMetrics(userId, "Apple Health", [item]) : [];
   await merkeAppleHealthEingang(userId, {
     at: new Date().toISOString(),
     ergebnis: hatMesswert || nutritionSaved ? "gespeichert" : "ohne werte",
@@ -142,6 +147,9 @@ export async function GET(req: Request) {
     saved: (hatMesswert ? 1 : 0) + (nutritionSaved ? 1 : 0),
     date,
     gespeichert: item,
+    ...(verworfen.length > 0
+      ? { verworfen: verworfen.map((v) => `${v.feld}=${v.wert} (erwartet ${v.grenze})`) }
+      : {}),
     ...(nutritionSaved ? { ernaehrung: nutrition } : {}),
   });
 }
@@ -385,12 +393,19 @@ export async function POST(req: Request) {
   const messwerte = items.filter(
     (i) => i.sleepHours != null || i.restingHr != null || i.hrv != null || i.bodyBattery != null,
   );
-  if (messwerte.length > 0) await upsertHealthMetrics(userId, "Apple Health", messwerte);
+  const verworfen = messwerte.length > 0 ? await upsertHealthMetrics(userId, "Apple Health", messwerte) : [];
 
   let bilanzen = 0;
   for (const i of items) {
     if (await speichereTagesbilanz(userId, i.date, i)) bilanzen++;
   }
 
-  return Response.json({ ok: true, saved: messwerte.length + bilanzen, empfangen: items });
+  return Response.json({
+    ok: true,
+    saved: messwerte.length + bilanzen,
+    empfangen: items,
+    ...(verworfen.length > 0
+      ? { verworfen: verworfen.map((v) => `${v.feld}=${v.wert} (erwartet ${v.grenze})`) }
+      : {}),
+  });
 }

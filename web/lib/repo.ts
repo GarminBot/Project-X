@@ -46,6 +46,7 @@ import {
   fuehreGesundheitsTageZusammen,
   type HealthTag as MergeHealthTag,
 } from "./healthMerge";
+import { filtereUnplausible, type VerworfenerWert } from "./healthLimits";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL } from "./restingHrMethod";
 import {
   MANUAL_SOURCE,
@@ -1511,9 +1512,26 @@ export async function upsertHealthMetrics(
     /** Subjektiver Stress 1-10 (5.2) — kommt nur vom Athleten, nie vom Geraet. */
     stressScore?: number | null;
   }[],
-) {
-  if (items.length === 0) return;
-  for (const item of items) {
+): Promise<VerworfenerWert[]> {
+  if (items.length === 0) return [];
+  const verworfenGesamt: VerworfenerWert[] = [];
+  for (const roh of items) {
+    // ── PLAUSIBILITAET, FUER JEDE QUELLE ────────────────────────────────────
+    //
+    // Hier und nicht im Aufrufer, aus demselben Grund wie die Ruhepuls-Regel
+    // darunter: es gibt sechs Sync-Wege (Garmin, WHOOP, Polar, Suunto, Oura,
+    // Apple Health) plus zwei Ingest-Pfade, und geprueft wurde bisher nur der
+    // Chat (lib/healthLogTool.ts) — also ausgerechnet der Weg, bei dem ein
+    // Mensch mitliest. Ein kuenftiger siebter Sync erbt die Pruefung hier
+    // automatisch.
+    const { item, verworfen } = filtereUnplausible(roh);
+    if (verworfen.length > 0) {
+      verworfenGesamt.push(...verworfen);
+      console.warn(
+        `upsertHealthMetrics(${source}, ${roh.date}): unplausible Werte verworfen —`,
+        verworfen.map((v) => `${v.feld}=${v.wert} (erwartet ${v.grenze})`).join(", "),
+      );
+    }
     // Eine SCHAETZUNG darf einen bereits gespeicherten GERAETEWERT nie
     // ueberschreiben. Das ist keine Feinheit, sondern der Kern des Fehlers,
     // wegen dem die Trainingsbereitschaft auf 8/100 fiel:
@@ -1558,6 +1576,7 @@ export async function upsertHealthMetrics(
         },
       });
   }
+  return verworfenGesamt;
 }
 
 export async function deleteHealthMetricsBySource(userId: string, source: string) {

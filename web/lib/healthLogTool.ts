@@ -16,6 +16,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
+import { grenzeText, istPlausibel } from "./healthLimits";
 import { addManualHealthMetric, deleteManualHealthMetric } from "./repo";
 import { todayIsoZurich } from "./time";
 
@@ -53,18 +54,12 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
   },
 };
 
-// Grobe Plausibilitätsgrenzen — sie sollen Tippfehler und Einheiten-
-// Verwechslungen abfangen (Minuten statt Stunden), nicht Medizin betreiben.
-const LIMITS = {
-  sleepHours: { min: 0, max: 24, unit: "Stunden" },
-  restingHr: { min: 25, max: 120, unit: "bpm" },
-  hrv: { min: 5, max: 250, unit: "ms" },
-  weightKg: { min: 25, max: 300, unit: "kg" },
-  // 5.2: "Subjektiver Stress-Score (1-10, analog Session-RPE)". Die Grenze ist
-  // hier nicht Plausibilitaet, sondern Skalentreue: eine 40 waere Garmins
-  // 0-100-Wert, und der ist eine andere Groesse (siehe db/schema.ts).
-  stressScore: { min: 1, max: 10, unit: "Punkte" },
-} as const;
+// Die Grenzen standen hier — und NUR hier, also ausgerechnet auf dem Weg mit
+// der geringsten Fehlerquote (im Chat liest ein Mensch mit). Seit sie in
+// lib/healthLimits.ts liegen, gelten sie auch fuer jeden Sync und beide
+// Apple-Health-Ingest-Pfade. Der Unterschied hier: das Werkzeug LEHNT AB und
+// fragt zurueck, statt das Feld still zu verwerfen — im Gespraech ist die
+// Rueckfrage moeglich, bei einem Ingest ist sie es nicht.
 
 export async function executeHealthLogTool(userId: string, input: HealthLogToolInput): Promise<string> {
   const date = input.date ?? todayIsoZurich();
@@ -88,14 +83,13 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     weightKg: input.weightKg,
     stressScore: input.stressScore,
   };
-  const gesetzt = Object.entries(fields).filter(([, v]) => v != null) as [keyof typeof LIMITS, number][];
+  const gesetzt = Object.entries(fields).filter(([, v]) => v != null) as [keyof typeof fields, number][];
   if (gesetzt.length === 0) {
     return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht oder Stress) gibt es nichts einzutragen.";
   }
   for (const [key, value] of gesetzt) {
-    const { min, max, unit } = LIMITS[key];
-    if (value < min || value > max) {
-      return `${value} ${unit} für ${key} ist unplausibel (erwartet ${min}–${max}). Frag nochmal nach, bevor ich das eintrage.`;
+    if (!istPlausibel(key, value)) {
+      return `${value} für ${key} ist unplausibel (erwartet ${grenzeText(key)}). Frag nochmal nach, bevor ich das eintrage.`;
     }
   }
 
@@ -103,7 +97,7 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   revalidatePath("/");
   revalidatePath("/analytics");
 
-  const LABELS: Record<keyof typeof LIMITS, (v: number) => string> = {
+  const LABELS: Record<keyof typeof fields, (v: number) => string> = {
     sleepHours: (v) => `${v} h Schlaf`,
     restingHr: (v) => `Ruhepuls ${v}`,
     weightKg: (v) => `${v} kg`,
