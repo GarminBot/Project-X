@@ -19,7 +19,7 @@
 
 import { createHash } from "node:crypto";
 import { slotLabel, slotReihenfolge } from "@/db/schema";
-import { caldavLoeschen, caldavSchreiben } from "./caldav";
+import { caldavLoeschen, caldavSchreiben, caldavTermine } from "./caldav";
 import { caldavZugang } from "./sync";
 import { getPlannedWorkouts, getWriteTargetCalendar } from "../repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "../time";
@@ -169,5 +169,91 @@ export async function entferneGeschriebeneTermine(userId: string): Promise<void>
   } catch (err) {
     // Best effort — beim Trennen ist das Token gleich ohnehin weg.
     console.error(`Kalender-Aufräumen für ${userId} fehlgeschlagen:`, err);
+  }
+}
+
+// ── EIGENE TERMINE DES COACHS (Phase 9.2) ──────────────────────────────────
+//
+// Der Spiegel oben schreibt AUSSCHLIESSLICH Trainings und leitet seine
+// Kennung aus dem Datum ab. Ein Termin, den der Coach im Gespraech anlegt
+// ("Physio am Donnerstag um 17 Uhr"), braucht deshalb einen eigenen
+// Namensraum — sonst loescht ihn der naechste Spiegellauf, weil an dem Tag
+// kein Training steht.
+//
+// `aicoach-t-` kann mit terminKennung nie kollidieren: die erzeugt
+// `aicoach-` gefolgt von HEX, und Hex enthaelt kein "t".
+export const COACH_TERMIN_PRAEFIX = "aicoach-t-";
+
+/** Ist das ein Termin, den wir angelegt haben — und duerfen wir ihn anfassen? */
+export function istCoachTermin(uid: string): boolean {
+  return uid.startsWith(COACH_TERMIN_PRAEFIX);
+}
+
+export type KalenderZiel = {
+  zugang: Awaited<ReturnType<typeof caldavZugang>>;
+  kalenderUrl: string;
+  name: string;
+};
+
+/**
+ * Das Schreibziel aufloesen — oder sagen, warum es keins gibt.
+ *
+ * Drei Grenzen stecken hier drin, und keine davon ist verhandelbar: es gibt
+ * hoechstens EIN Schreibziel, der Athlet setzt es selbst, und schreiben
+ * koennen nur die CalDAV-Anbieter. Ein Kalender ist oft geteilt — ein Bot,
+ * der in einen Firmenkalender schreibt, ist ein Risiko, das bewusst
+ * freigeschaltet gehoert.
+ */
+export async function schreibZiel(userId: string): Promise<KalenderZiel | { fehler: string }> {
+  const ziel = await getWriteTargetCalendar(userId);
+  if (!ziel) {
+    return {
+      fehler:
+        "Es ist kein Schreibkalender gesetzt. Der Athlet waehlt ihn selbst auf /verbindungen aus — ohne diese Freigabe schreibe ich in keinen Kalender.",
+    };
+  }
+  if (ziel.provider !== "apple_calendar" && ziel.provider !== "caldav") {
+    return {
+      fehler: `In ${ziel.name} kann ich nicht schreiben — das geht derzeit ueber Apple/iCloud und CalDAV. Bei Google und Microsoft haben wir bewusst nur Leserecht.`,
+    };
+  }
+  return { zugang: await caldavZugang(userId, ziel.provider), kalenderUrl: ziel.externalId, name: ziel.name };
+}
+
+/** Unsere eigenen Termine in einem Zeitraum — die einzigen, die wir anfassen. */
+export async function coachTermine(
+  ziel: KalenderZiel,
+  vonIso: string,
+  bisIso: string,
+): Promise<{ uid: string; titel: string; start: string }[]> {
+  const roh = await caldavTermine(ziel.zugang, ziel.kalenderUrl, vonIso, bisIso);
+  return roh
+    .filter((t) => istCoachTermin(t.externalId))
+    .map((t) => ({
+      uid: t.externalId,
+      titel: t.title ?? "(ohne Titel)",
+      start: "date" in t.start ? t.start.date : t.start.dateTime,
+    }));
+}
+
+/**
+ * Alle vom Coach angelegten Termine entfernen.
+ *
+ * Beim Trennen oder Abwaehlen des Schreibkalenders: die Trainings raeumt
+ * entferneGeschriebeneTermine ueber ihre abgeleiteten Kennungen ab, aber die
+ * frei angelegten Termine haben keine berechenbare Kennung — sie muessen
+ * gelesen werden. Ohne das bliebe nach dem Trennen ein Rest im Kalender
+ * stehen, den niemand mehr zuordnen kann.
+ */
+export async function entferneCoachTermine(userId: string): Promise<void> {
+  const ziel = await schreibZiel(userId);
+  if ("fehler" in ziel) return;
+  try {
+    const profil = await getAthleteProfile(userId);
+    const heute = todayIsoIn(zeitzoneOderZurich(profil.timezone));
+    const meine = await coachTermine(ziel, shiftIsoDate(heute, -365), shiftIsoDate(heute, 365));
+    for (const t of meine) await caldavLoeschen(ziel.zugang, ziel.kalenderUrl, t.uid);
+  } catch (err) {
+    console.error(`Coach-Termine aufräumen für ${userId} fehlgeschlagen:`, err);
   }
 }

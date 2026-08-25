@@ -6,7 +6,7 @@ import { requireUser } from "./auth";
 import { fetchIcsFeed, feedName, IcsFeedError, normalisiereFeedUrl } from "./calendar/icsFeed";
 import { CALDAV_VORLAGEN, CalDavError, caldavVerbinden } from "./calendar/caldav";
 import { syncCalendarForUser } from "./calendar/sync";
-import { entferneGeschriebeneTermine, schreibePlanInKalender } from "./calendar/write";
+import { entferneCoachTermine, entferneGeschriebeneTermine, schreibePlanInKalender } from "./calendar/write";
 import {
   deleteCalendarsForProvider,
   getConnection,
@@ -164,6 +164,10 @@ export async function disconnectCalendarAction(_prev: unknown, formData: FormDat
   // Zuerst aufraeumen, DANN trennen: nach deleteConnection ist der Zugang
   // weg und die von uns geschriebenen Termine blieben fuer immer stehen.
   await entferneGeschriebeneTermine(user.sub);
+  // Die frei angelegten Termine (manage_calendar) haben keine berechenbare
+  // Kennung — sie muessen gelesen werden, sonst bliebe nach dem Trennen ein
+  // Rest stehen, den niemand mehr zuordnen kann.
+  await entferneCoachTermine(user.sub);
   await deleteCalendarsForProvider(user.sub, provider as CalendarProvider);
   const { deleteConnection } = await import("./repo");
   await deleteConnection(user.sub, provider);

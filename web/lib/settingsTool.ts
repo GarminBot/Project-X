@@ -10,7 +10,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { zeitzoneOderZurich } from "./time";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
-import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, vergleichswert } from "./repo";
+import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, normalisiereSkelett } from "./skeleton";
@@ -59,6 +59,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       sport: { type: "string", enum: SPORT_IDS, description: "Erst im Chat bestaetigen lassen." },
       level: { type: "string", enum: LEVEL_IDS, description: "Erst im Chat bestaetigen lassen." },
       goal: { type: "string", description: "Saisonziel." },
+      name: { type: "string", description: "Anzeigename — nur wenn er ausdruecklich anders angesprochen werden will." },
       city: { type: "string", description: "Wohnort (fuer das Wetter)." },
       timezone: { type: "string", description: "IANA-Zone, z.B. Europe/Zurich. Setzen, wenn er verreist ist oder Uhrzeiten nicht stimmen." },
       wettkampfKalender: {
@@ -179,6 +180,7 @@ export type SettingsToolInput = {
   goal?: string;
   city?: string;
   timezone?: string;
+  name?: string;
   birthYear?: number;
   heightCm?: number;
   sex?: string;
@@ -343,6 +345,17 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   if (input.city != null) {
     patch.city = input.city;
     changed.push(`Wohnort → ${input.city}`);
+  }
+  if (input.name != null) {
+    // Der Name liegt in `users`, nicht im Profil — deshalb ein eigener
+    // Schreibweg. Grenzen gegen Unsinn und gegen einen Namen, der die
+    // Anrede sprengt.
+    const neuerName = input.name.trim();
+    if (neuerName.length < 1 || neuerName.length > 60) {
+      return `"${input.name}" nehme ich nicht als Namen — nichts geändert.`;
+    }
+    await updateUserName(userId, neuerName);
+    changed.push(`Name → ${neuerName}`);
   }
   if (input.timezone != null) {
     const zone = zeitzoneOderZurich(input.timezone);

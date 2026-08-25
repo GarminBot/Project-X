@@ -27,6 +27,7 @@ import { TRAINING_LOG_TOOL, executeTrainingLogTool, type TrainingLogToolInput } 
 import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTool";
 import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "./healthLogTool";
 import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
+import { CALENDAR_TOOL, executeCalendarTool, type CalendarToolInput } from "./calendarTool";
 
 // ── Werkzeug-Kosten: die grösste Einzelposition pro Nachricht ───────────────
 //
@@ -53,7 +54,7 @@ const IMMER_GELADEN = new Set(["edit_planned_workouts"]);
 
 // ── Wie viele Werkzeuge? Bewusst begrenzt, jederzeit erhöhbar ───────────────
 //
-// Stand: 14 Werkzeuge. Vorgesehener Ausbau: bis zu 15-20 zusätzliche
+// Stand: 15 Werkzeuge. Vorgesehener Ausbau: bis zu 15-20 zusätzliche
 // LIVE-Werkzeuge für die verbundenen Apps (Strava, Whoop, Oura, Polar,
 // Suunto, Kalender) — siehe AUFTRAG-DATENBANK-ALS-ZENTRUM.md, Phase 10.
 //
@@ -101,6 +102,7 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   MEMORY_TOOL,
   HEALTH_LOG_TOOL,
   NUTRITION_TOOL,
+  CALENDAR_TOOL,
 ];
 
 /** Alle Definitionen, ungekürzt — für die Kostenmessung und als Rückfallebene. */
@@ -164,9 +166,12 @@ const SUCHBEGRIFFE: Record<string, string> = {
   log_training:
     "Training nachtragen, Einheit erfassen, Aktivität, Aktivitaet, gestern trainiert, Fussball gespielt, war laufen, RPE, Anstrengung, Empfinden, Belastungsempfinden, wie es sich anfühlte, anfuehlte, Training löschen, loeschen, workout, activity, session, effort, perceived exertion",
   manage_memory:
-    "Gedächtnis, Gedaechtnis, merken, merk dir, merke, gemerkt, vergessen, vergiss, erinnern an Fakten, notieren, Notiz, Vorliebe, Abneigung, Unverträglichkeit, Unvertraeglichkeit, memory, remember, forget, note, preference",
+    "Gedächtnis, Gedaechtnis, merken, merk dir, merke, gemerkt, vergessen, vergiss, erinnern an Fakten, notieren, Notiz, Vorliebe, Abneigung, Unverträglichkeit, Unvertraeglichkeit, memory, remember, forget, note, preference, " +
+    "Chatverlauf, Verlauf, Chat löschen, loeschen, Nachricht löschen, Nachrichten, Unterhaltung, Gespräch, Gespraech, Wortwechsel, letzte Nachrichten, chat history, delete messages, conversation",
   log_health_metric:
     "Schlaf, geschlafen, Schlafdauer, Ruhepuls, RHR, HRV, Herzfrequenzvariabilität, Herzfrequenzvariabilitaet, Gewicht, Körpergewicht, Koerpergewicht, kg, gewogen, Stress, Stresslevel, Gesundheitswert nachtragen, sleep, resting heart rate, weight, stress",
+  manage_calendar:
+    "Kalender, Kalendertermin, Termin eintragen, Termin anlegen, Termin loeschen, Termin verschieben, Kalendereintrag, Verabredung, Arzttermin, Physiotermin, Sitzung, Meeting, blocken, absagen, calendar, appointment, event",
   manage_nutrition_targets:
     "Ernährungsziel, Ernaehrungsziel, Ernährungsziele, Kalorienbedarf, Kalorienziel, Kalorien, kcal, Makros, Kohlenhydrate, Protein, Eiweiss, Fett, Tagesbedarf, wie viel soll ich essen, nutrition targets, calories, macros, daily needs",
 };
@@ -325,6 +330,9 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === NUTRITION_TOOL.name) {
       return await executeNutritionTool(userId, toolUse.input as NutritionToolInput);
+    }
+    if (toolUse.name === CALENDAR_TOOL.name) {
+      return await executeCalendarTool(userId, toolUse.input as CalendarToolInput);
     }
     return `Unbekanntes Tool "${toolUse.name}" — nichts unternommen.`;
   } catch (err) {

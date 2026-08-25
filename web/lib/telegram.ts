@@ -30,6 +30,7 @@ import {
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
 import { bildTypFuer, dokumentArt, type TgBildTyp, type TgMediaType } from "./telegramDatei";
+import { verarbeiteGpxAnhang } from "./gpxAnhang";
 import { anbieterFetch } from "./anbieterFetch";
 
 function token(): string {
@@ -214,7 +215,7 @@ async function handleDocument(
   doc: { file_id: string; file_name?: string; mime_type?: string; file_size?: number },
   caption: string,
 ) {
-  const art = dokumentArt(doc.mime_type);
+  const art = dokumentArt(doc.mime_type, doc.file_name);
   const name = doc.file_name ?? "Dokument";
 
   // Ein Foto, das jemand ohne Kompression schickt, ist immer noch ein Foto.
@@ -222,10 +223,33 @@ async function handleDocument(
     await handlePhoto(userId, chatId, doc.file_id, caption, bildTypFuer(doc.mime_type));
     return;
   }
+  // Streckendatei: der Server laedt sie selbst herunter, Vercels
+  // Payload-Grenze greift hier also gar nicht (anders als im Web-Chat).
+  if (art === "gpx") {
+    if ((doc.file_size ?? 0) > MAX_DOKUMENT_BYTES) {
+      await sendMessage(chatId, `${name} ist zu gross (max. 10 MB). Nimm eine vereinfachte Streckendatei.`);
+      return;
+    }
+    try {
+      await mitTippanzeige(chatId, async () => {
+        // Der mediaType interessiert hier nicht — er steht nur im Rueckgabewert
+        // und geht an Anthropic. Gebraucht wird allein der Inhalt, und GPX ist
+        // Text.
+        const { data } = await downloadTelegramFile(doc.file_id, "application/pdf");
+        const roh = Buffer.from(data, "base64").toString("utf8");
+        const ergebnis = await verarbeiteGpxAnhang(userId, name, roh, caption);
+        await sendMessage(chatId, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text);
+      });
+    } catch (err) {
+      console.error(`Telegram-GPX: Verarbeitung fehlgeschlagen fuer User ${userId}:`, err);
+      await sendMessage(chatId, `${name} konnte ich gerade nicht verarbeiten — versuch es nochmal.`);
+    }
+    return;
+  }
   if (art !== "pdf") {
     await sendMessage(
       chatId,
-      `${name} kann ich nicht lesen — ich verstehe PDFs und Fotos. Text schreibst du mir am besten direkt hier rein.`,
+      `${name} kann ich nicht lesen — ich verstehe PDFs, Fotos und GPX-Streckendateien. Text schreibst du mir am besten direkt hier rein.`,
     );
     return;
   }

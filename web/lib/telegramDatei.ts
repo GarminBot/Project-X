@@ -25,8 +25,18 @@ export type TgBildTyp = Extract<TgMediaType, "image/jpeg" | "image/png" | "image
 const normalisiert = (mimeType: string | undefined): string =>
   (mimeType ?? "").toLowerCase().split(";")[0].trim();
 
-export function dokumentArt(mimeType: string | undefined): "bild" | "pdf" | "unbekannt" {
+/**
+ * Was ist das fuer eine Datei?
+ *
+ * DER DATEINAME ENTSCHEIDET BEI GPX, nicht der Mime-Typ. Streckendateien
+ * kommen je nach Quelle als application/gpx+xml, als text/xml oder — am
+ * haeufigsten — als application/octet-stream an. Nur die Endung ist
+ * verlaesslich, und wer sie ignoriert, weist eine gueltige Strecke als
+ * "unbekannt" ab.
+ */
+export function dokumentArt(mimeType: string | undefined, dateiname?: string): "bild" | "pdf" | "gpx" | "unbekannt" {
   const t = normalisiert(mimeType);
+  if ((dateiname ?? "").toLowerCase().trim().endsWith(".gpx") || t.includes("gpx")) return "gpx";
   if (t === "image/jpeg" || t === "image/jpg" || t === "image/png" || t === "image/webp") return "bild";
   if (t === "application/pdf") return "pdf";
   return "unbekannt";

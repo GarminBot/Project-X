@@ -3613,8 +3613,58 @@ export async function getCoachMessages(userId: string, sinceDays = 4, maxMessage
   return rows.reverse();
 }
 
+/**
+ * Anzeigename aendern.
+ *
+ * NUR der Name. E-Mail und Passwort-Hash liegen in derselben Tabelle, sind
+ * aber Zugangsmittel — sie haben in einem Werkzeug nichts verloren, das aus
+ * Modellausgabe gespeist wird.
+ */
+export async function updateUserName(userId: string, name: string): Promise<void> {
+  await db.update(users).set({ name }).where(eq(users.id, userId));
+}
+
 export async function addCoachMessage(userId: string, role: "user" | "assistant", content: string) {
   await db.insert(coachMessages).values({ userId, role, content });
+}
+
+/**
+ * Nachrichten eines Zeitraums — mit id, damit sie einzeln loeschbar sind.
+ *
+ * Bewusst getrennt von getCoachMessages: das liefert den Verlauf FUER DAS
+ * MODELL (gekuerzt, in Leserichtung, ohne ids). Hier geht es ums Aufraeumen,
+ * und dafuer braucht es genau die ids und die Zeitstempel.
+ */
+export async function getCoachMessageRows(userId: string, seit: Date) {
+  return db
+    .select({
+      id: coachMessages.id,
+      role: coachMessages.role,
+      content: coachMessages.content,
+      createdAt: coachMessages.createdAt,
+    })
+    .from(coachMessages)
+    .where(and(eq(coachMessages.userId, userId), gte(coachMessages.createdAt, seit)))
+    .orderBy(asc(coachMessages.createdAt));
+}
+
+/**
+ * Loescht Nachrichten anhand ihrer ids — nur die des eigenen Athleten.
+ *
+ * Die userId-Bedingung ist hier keine Formsache: die ids kommen aus einem
+ * Werkzeug-Aufruf, also aus Modellausgabe. Ohne sie koennte eine
+ * halluzinierte oder eingeschleuste id fremde Nachrichten treffen.
+ *
+ * Gibt zurueck, wie viele Zeilen wirklich verschwunden sind — der Coach soll
+ * die tatsaechliche Zahl nennen, nicht die erhoffte.
+ */
+export async function deleteCoachMessagesByIds(userId: string, ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const weg = await db
+    .delete(coachMessages)
+    .where(and(eq(coachMessages.userId, userId), inArray(coachMessages.id, ids)))
+    .returning({ id: coachMessages.id });
+  return weg.length;
 }
 
 /**
