@@ -373,6 +373,11 @@ const AKTIVITAETS_IDS: Record<number, string> = {
   99: "Gravel",
 };
 
+// Reiner LOG-ENTPRELLER, kein fachlicher Zustand: ohne ihn schreibt jeder
+// Sync dieselbe Warnung erneut ins Log. Prozess-lokal ist hier genau richtig
+// — auf Vercel warnt eine neue Invocation eben einmal, und das ist der Zweck
+// der Meldung (AKTIVITAETS_IDS ergaenzen). Nichts davon beeinflusst, was der Athlet
+// sieht oder was gespeichert wird.
 const unbekannteIds = new Set<number>();
 
 function sportart(w: Record<string, unknown>): string {

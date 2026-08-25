@@ -114,6 +114,10 @@ export const MODELL_SETTINGS_ID = "modelle";
 // nach jedem Schreiben macht es fuer die eigene Instanz sofort sichtbar.
 const CACHE_MS = 60_000;
 let globalCache: { at: number; wahl: ModellWahl } | null = null;
+// Dieselbe Frist und derselbe Grund wie beim globalCache darueber: ein
+// Modellaufruf soll nicht auf eine Datenbankrunde warten, und leereWahlCache()
+// nach jedem Schreiben macht eine Aenderung fuer die eigene Instanz sofort
+// sichtbar.
 const athletCache = new Map<string, { at: number; wahl: ModellWahl }>();
 
 export function leereWahlCache(): void {

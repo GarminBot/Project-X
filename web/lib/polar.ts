@@ -355,6 +355,11 @@ const SPORT_STICHWORTE: { stichwort: string; typ: string }[] = [
   { stichwort: "SNOWBOARD", typ: "Ski" },
 ];
 
+// Reiner LOG-ENTPRELLER, kein fachlicher Zustand: ohne ihn schreibt jeder
+// Sync dieselbe Warnung erneut ins Log. Prozess-lokal ist hier genau richtig
+// — auf Vercel warnt eine neue Invocation eben einmal, und das ist der Zweck
+// der Meldung (SPORT_STICHWORTE ergaenzen). Nichts davon beeinflusst, was der Athlet
+// sieht oder was gespeichert wird.
 const unbekannteSportarten = new Set<string>();
 
 /**

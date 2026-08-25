@@ -246,6 +246,16 @@ export const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   werkzeugeNachladen: [0, 1],
 };
 
+// Kurzer Zwischenspeicher im Prozess — bewusst, und mit zwei Sicherungen.
+//
+// Die Engines fragen diese Werte mehrfach pro Lauf ab; ohne Cache waere das
+// eine Datenbankrunde je Frage. Auf Vercel hat jede Invocation ihren eigenen
+// Speicher, ein veralteter Stand lebt also hoechstens 60 Sekunden und nur in
+// einer Instanz. Und wer auf /admin schreibt, ruft leereEngineSettings() —
+// fuer die eigene Instanz wirkt eine Aenderung damit sofort.
+//
+// Faellt die Abfrage aus, gelten die Code-Vorgaben statt eines Absturzes: die
+// Engines duerfen nie daran scheitern, dass eine Einstellung nicht lesbar war.
 let cache: { at: number; werte: Required<EngineSettings> } | null = null;
 const CACHE_MS = 60_000;
 
