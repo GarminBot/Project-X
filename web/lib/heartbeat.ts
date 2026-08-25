@@ -172,15 +172,29 @@ export async function merkeLauf(
  * Wie voll das Kontingent eines Anbieters ist.
  *
  * Gedrosselt, weil der Aufrufer bei JEDER HTTP-Antwort des Anbieters
- * vorbeikommt: ein Cron-Lauf synchronisiert mehrere Athleten, und ohne Drossel
- * waere das ein Schreibvorgang pro externem Request. 15 Sekunden ergeben in
- * der Praxis ein bis zwei Schreibvorgaenge pro Invocation — der Wert waechst
- * innerhalb eines Fensters ohnehin monoton, der letzte ist der interessante.
+ * vorbeikommt: ein Sync macht mehrere externe Requests, und ohne Drossel waere
+ * das ein Schreibvorgang pro Request.
  *
- * Die Drossel liegt im PROZESSSPEICHER und ist damit pro Invocation. Das ist
- * hier richtig und nicht nachlaessig: sie soll Schreibvorgaenge INNERHALB
- * eines Laufs buendeln, nicht ueber Laeufe hinweg — jeder neue Lauf soll seinen
- * Stand hinterlassen.
+ * Die Drossel liegt im PROZESSSPEICHER und ist damit pro Invocation.
+ *
+ * ── WAS DER FAN-OUT DARAN GEAENDERT HAT ────────────────────────────────────
+ *
+ * Frueher lief die ganze Athleten-Schleife in EINER Invocation — die Drossel
+ * buendelte also ueber alle Athleten hinweg, und es blieben ein bis zwei
+ * Schreibvorgaenge pro Tick. Seit dem Fan-out ist jeder Athlet ein eigener
+ * Prozess: die Buendelung wirkt nur noch INNERHALB eines Athleten, und k
+ * Arbeiter schreiben dieselbe Zeile in unbestimmter Reihenfolge.
+ *
+ * Das ist hingenommen, nicht uebersehen. Der Wert waechst innerhalb eines
+ * Kontingent-Fensters monoton, die Zeile traegt also ohnehin ungefaehr den
+ * hoechsten Stand — und genau darauf kommt es an, weil sie eine BREMSE speist
+ * (lib/fanout.ts stravaDeckel), keine Abrechnung. Ein zu niedrig gelesener
+ * Stand bremst spaeter, nie frueher; die harte Obergrenze pro Tick wirkt
+ * unabhaengig davon.
+ *
+ * Die Alternative waere eine bedingte Schreiboperation ("nur wenn groesser"),
+ * also eine neue Reservierungsfunktion fuer einen Wert, den niemand exakt
+ * braucht. Der Preis waere hoeher als der Gewinn.
  */
 const KONTINGENT_DROSSEL_MS = 15_000;
 const zuletztGemerkt = new Map<string, number>();

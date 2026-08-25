@@ -1,18 +1,26 @@
-// Ein Cron-Lauf, der JEDES Mal abbricht, sah aus wie eine Route, die es noch
-// nie gab.
+// Ein Cron-Lauf, der abbricht, saehe aus wie eine Route, die es nie gab.
 //
 // merkeLauf steht am ENDE jeder Route. Beendet Vercel die Function vorher hart
 // (maxDuration), gibt es keine Zeile — und das umgeht jedes catch und jedes
 // finally, es gibt also keinen anderen Weg, es zu bemerken.
 //
-// Am 25.08. in Produktion angetroffen: von vier Routen hatte nur
-// activity-check je eine Zeile. plan-review arbeitet aber nachweislich — an
-// dem Tag wurden 25 Plaene gerollt, und "plan-roll" wird ausschliesslich dort
-// beansprucht (app/api/cron/plan-review/route.ts). Die Route lief also und
-// erreichte ihr Ende nie.
-//
 // Die Startmarke macht daraus drei unterscheidbare Zustaende statt zwei:
 // laeuft gerade / abgebrochen / sauber durchgelaufen.
+//
+// ── EIN FEHLSCHLUSS, DER HIERHER GEHOERT ───────────────────────────────────
+//
+// Ausloeser war der Befund "von vier Routen hat nur activity-check je eine
+// Zeile, obwohl plan-review nachweislich arbeitet". Daraus wurde geschlossen,
+// die Route sterbe vor ihrem Ende. Das war FALSCH: merkeLauf("plan-review")
+// wurde am selben Tag um 14:14 erst hinzugefuegt, der beobachtete Lauf war um
+// 05:53 — Stunden davor. Der erste Lauf danach zog sauber durch
+// (angesehen=4 fehler=0 dauer=42s).
+//
+// Die Lehre steht in CLAUDE.md und ist allgemeiner als dieser Test: eine
+// FEHLENDE Messung ist kein Beleg fuer einen Ausfall. Bevor daraus ein Defekt
+// wird, gehoert geprueft, seit wann die Messstelle ueberhaupt existiert
+// (git log -S). Die Startmarke bleibt trotzdem richtig — sie macht einen
+// KUENFTIGEN Abbruch sichtbar, statt ihn erneut erschliessen zu muessen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -33,12 +41,30 @@ const { eq } = await import("drizzle-orm");
 const { merkeLauf, lesePuls } = await import("../lib/heartbeat.ts");
 const { sofortAnnehmen } = await import("../lib/cronAntwort.ts");
 
-const ZEILE = "lauf-plan-review";
+// ── EINE ZEILE GEHOERT EINER TESTDATEI ─────────────────────────────────────
+//
+// system_pulse hat EINE Zeile je Kennung, und der Test-Runner faehrt die
+// Dateien PARALLEL gegen dieselbe lokale Datenbank. Zwei Dateien, die sich
+// dieselbe Kennung teilen, loeschen sich gegenseitig die Zeile unter den
+// Fuessen — der Fehlschlag haengt dann an der Ausfuehrungsreihenfolge und
+// taucht nur manchmal auf. Genau das ist hier passiert: diese Datei benutzte
+// zuerst "lauf-plan-review", das tests/laufSpur.test.mjs bereits besitzt.
+//
+// Belegung (bitte beim Anlegen neuer Tests fortschreiben):
+//   lauf-activity-check   tests/laufSpur.test.mjs
+//   lauf-plan-review      tests/laufSpur.test.mjs
+//   lauf-nutrition-check  DIESE Datei
+//   kontingent-strava     tests/stravaKontingent.test.mjs
+//
+// Ein flatternder Test ist schlimmer als keiner: er bringt Leuten bei, Rot zu
+// uebersehen.
+const ZEILE = "lauf-nutrition-check";
+const ROUTE_NAME = "nutrition-check";
 const weg = () => db.delete(systemPulse).where(eq(systemPulse.id, ZEILE));
 
 test("der Lauf meldet sich schon beim Start", async (t) => {
   await weg();
-  await merkeLauf("plan-review", { laeuft: true });
+  await merkeLauf(ROUTE_NAME, { laeuft: true });
   const p = await lesePuls(ZEILE);
 
   await t.test("es gibt eine Zeile, bevor die Arbeit fertig ist", () => {
@@ -50,7 +76,7 @@ test("der Lauf meldet sich schon beim Start", async (t) => {
 });
 
 test("das Ende ersetzt die Marke durch die Zahlen", async (t) => {
-  await merkeLauf("plan-review", { checked: 4, errors: 0, dauerMs: 12_300 });
+  await merkeLauf(ROUTE_NAME, { checked: 4, errors: 0, dauerMs: 12_300 });
   const p = await lesePuls(ZEILE);
 
   await t.test("die Marke ist weg", () => {
@@ -71,7 +97,7 @@ test("die Startmarke ueberschreibt alte Zahlen — das ist der Kern", async (t) 
   const vorher = await lesePuls(ZEILE);
   assert.match(vorher.note, /angesehen=4/, "Vorbedingung: es stehen Zahlen da");
 
-  await merkeLauf("plan-review", { laeuft: true });
+  await merkeLauf(ROUTE_NAME, { laeuft: true });
   const nachher = await lesePuls(ZEILE);
 
   await t.test("die alten Zahlen sind fort", () => {
@@ -89,8 +115,8 @@ test("sofortAnnehmen setzt die Marke auf beiden Wegen", async (t) => {
 
   await t.test("im synchronen Weg — und zwar wirklich, nicht nur im Quelltext", async () => {
     await weg();
-    const req = new Request("https://beispiel.invalid/api/cron/plan-review?warten=1");
-    await sofortAnnehmen(req, { name: "plan-review" }, async () => ({ checked: 0 }));
+    const req = new Request("https://beispiel.invalid/api/cron/nutrition-check?warten=1");
+    await sofortAnnehmen(req, { name: ROUTE_NAME }, async () => ({ checked: 0 }));
     const p = await lesePuls(ZEILE);
     assert.ok(p, "der synchrone Weg hat keine Marke gesetzt");
     assert.match(p.note, /^laeuft seit/);
