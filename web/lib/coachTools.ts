@@ -28,67 +28,7 @@ import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTo
 import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "./healthLogTool";
 import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
 import { CALENDAR_TOOL, executeCalendarTool, type CalendarToolInput } from "./calendarTool";
-import { LIVE_TOOLS, LIVE_SUCHBEGRIFFE, fuehreLiveWerkzeugAus } from "./live";
-
-// ── Werkzeug-Kosten: die grösste Einzelposition pro Nachricht ───────────────
-//
-// Gemessen an einem echten Konto: die 13 Werkzeug-Definitionen zusammen sind
-// ~7'800 Tokens und damit 55 % von allem, was bei JEDER Chat-Nachricht
-// mitgeht — mehr als System-Prompt und Athletenkontext zusammen. Sie kommen
-// mit, ob der Coach ein Werkzeug braucht oder nicht.
-//
-// Deshalb sind nur die drei täglich gebrauchten immer geladen. Der Rest ist
-// `defer_loading`: dem Modell bekannt, aber erst im Kontext, wenn es sie über
-// das Such-Werkzeug tatsächlich anfordert (Anthropic Tool Search).
-//
-// WARUM NUR DIESES EINE: Plan-Änderungen sind das, was der Athlet am
-// häufigsten auslöst UND was am zuverlässigsten funktionieren muss (die
-// Sessions 25-29 drehten sich genau darum). Alles andere — Mahlzeit
-// erfassen, Training nachtragen, Einstellungen, Wettkämpfe, Schwellen,
-// Gedächtnis, Uhr — verträgt einen zusätzlichen Suchschritt.
-//
-// RISIKO, offen benannt: greift das Modell nicht zur Suche, bleiben die zehn
-// ungenutzt. Genau diese Klasse Problem hat dieses Projekt mehrfach
-// beschäftigt. Deshalb ist es über /admin abschaltbar
-// (`werkzeugeNachladen`) — dann gehen wieder alle Definitionen mit.
-const IMMER_GELADEN = new Set(["edit_planned_workouts"]);
-
-// ── Wie viele Werkzeuge? Bewusst begrenzt, jederzeit erhöhbar ───────────────
-//
-// Stand: 15 Werkzeuge. Vorgesehener Ausbau: bis zu 15-20 zusätzliche
-// LIVE-Werkzeuge für die verbundenen Apps (Strava, Whoop, Oura, Polar,
-// Suunto, Kalender) — siehe AUFTRAG-DATENBANK-ALS-ZENTRUM.md, Phase 10.
-//
-// DIE GRENZE IST NICHT MEHR DER PREIS. Die Notiz oben stammt aus der Zeit vor
-// Tool Search: damals ging jede Definition bei jeder Nachricht mit (~430
-// Tokens pro Werkzeug). Mit `defer_loading` schliesst die API zurückgehaltene
-// Werkzeuge aus dem Prompt-Prefix AUS — gemessen 5'586 -> 613 Tokens. Ein
-// Werkzeug, das niemand anfordert, kostet im Ruhezustand nichts.
-//
-// Was die Zahl trotzdem begrenzt:
-//   1. Anthropic nennt als Faustregel, dass die Treffsicherheit bei der
-//      Werkzeug-Auswahl ab 30-50 Werkzeugen leidet. Mit Suche entschärft,
-//      nicht aufgehoben.
-//   2. Jedes Schema muss gepflegt werden — und geratene Feldnamen sind in
-//      diesem Projekt schon mehrfach still danebengegangen.
-//   3. Rate-Limits. Garmin ist eine inoffizielle Schnittstelle und hat nach
-//      zwei Versuchen dichtgemacht. Mehr Werkzeuge = mehr Abrufe pro Zug.
-//
-// WORAN MAN MERKT, DASS ES ZU WENIGE SIND — nicht am Gefühl, sondern an
-// `athlete_profiles.coach_last_turn` (sichtbar auf /admin):
-//   - `suchen` > 0, aber `tools` leer: das Modell hat gesucht und nichts
-//     Passendes gefunden. Häuft sich das, fehlt ein Werkzeug.
-//   - Der Athlet fragt nach etwas, das eine verbundene App hergäbe, und der
-//     Coach kann es weder aus dem Kontext noch über ein Werkzeug beantworten.
-//
-// ERHÖHEN geht jederzeit und ohne Umbau: Werkzeug-Modul anlegen (Muster:
-// lib/liveGarminTool.ts), in ALLE_WERKZEUGE eintragen, im Dispatch weiter
-// unten ergänzen — und die Suchbegriffe in die BESCHREIBUNG schreiben, mit
-// denen ein Athlet danach fragen würde. Zurückgehaltene Werkzeuge findet das
-// Modell nur über Name und Beschreibung; in Session 43 waren 12 von 24
-// Kategorien unauffindbar, weil dort nur der Singular stand.
-
-const LIVE_NAMEN = new Set(LIVE_TOOLS.map((t) => t.name));
+import { LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
@@ -114,108 +54,49 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
 /** Alle Definitionen, ungekürzt — für die Kostenmessung und als Rückfallebene. */
 export const COACH_TOOLS: Anthropic.Tool[] = ALLE_WERKZEUGE;
 
-// Das Such-Werkzeug selbst darf NIE deferred sein, und mindestens ein
-// normales Werkzeug muss geladen bleiben — sonst lehnt die API die Anfrage
-// mit 400 ab ("All tools have defer_loading set").
-const TOOL_SEARCH: Anthropic.ToolUnion = {
-  type: "tool_search_tool_regex_20251119",
-  name: "tool_search_tool_regex",
-} as Anthropic.ToolUnion;
-
 /**
- * Suchbegriffe je zurückgehaltenem Werkzeug.
- *
- * ── WARUM DAS NÖTIG IST ─────────────────────────────────────────────────────
- * Mit `defer_loading` sieht das Modell die 13 Werkzeuge nicht — es muss sie
- * über eine REGEX-SUCHE über Name und Beschreibung finden. Die Suche formuliert
- * es aus dem, was der Athlet geschrieben hat.
- *
- * Gemessen an den echten Beschreibungen war das reihenweise unmöglich:
- *   "Wettkämpfe"  -> 0 Treffer (drin steht nur der Singular "Wettkampf")
- *   "gedächtnis"  -> 0 Treffer (drin steht "Gedaechtnis", transliteriert)
- *   "weight"      -> 0 Treffer
- *   "sleep"       -> 0 Treffer
- *   "reminder"    -> 0 Treffer
- * Ein Werkzeug, das die Suche nicht findet, ist für den Athleten dasselbe wie
- * ein Werkzeug, das es nicht gibt — genau das Gefühl "der Bot hat zu wenig
- * Funktionen".
- *
- * ── WARUM DAS NICHTS KOSTET ────────────────────────────────────────────────
- * Zurückgehaltene Werkzeuge werden aus dem Prompt-Prefix AUSGESCHLOSSEN. Ihre
- * Beschreibungen zählen erst dann als Input-Tokens, wenn die Suche sie
- * tatsächlich expandiert. Die Kürzung dieser Beschreibungen sparte also nichts
- * und verschlechterte nur die Trefferquote — hier ist Ausführlichkeit gratis.
- *
- * Aufgenommen wird jeweils: Umlaut- UND transliterierte Schreibweise, Singular
- * und Plural, der englische Begriff, plus die Formulierungen, mit denen ein
- * Athlet sein Anliegen tatsächlich äussert.
+ * Die Werkzeugliste fuer einen Chat-Aufruf: ALLE Werkzeuge, immer.
  */
-const SUCHBEGRIFFE: Record<string, string> = {
-  // Die Live-Werkzeuge bringen ihre Begriffe selbst mit (lib/live/) — dort
-  // stehen sie neben der Definition und werden beim Ergaenzen nicht vergessen.
-  ...LIVE_SUCHBEGRIFFE,
-  update_training_plan:
-    "Trainingsplan komplett neu erstellen, Plan neu generieren, umplanen, Wochenplan, Trainingsplanung, training plan, replan, regenerate",
-  update_performance_settings:
-    "Schwellenwerte, Schwelle, FTP, LTHR, Laktatschwelle, Schwellenpace, Zonen, Trainingszonen, Watt, Leistung, Leistungsdiagnostik, threshold, power, zones, pace",
-  push_workout_to_watch:
-    "Uhr, Garmin-Uhr, Watch, auf die Uhr laden, pushen, hochladen, Training auf die Uhr, Uhr aufräumen, aufraeumen, Doppel löschen, loeschen, watch, upload, sync to watch",
-  update_athlete_settings:
-    "Einstellungen, Profil, Wohnort, Stadt, Zeitzone, Sportart, Level, Ziel, Saisonziel, Wochenstunden, Wochenbudget, Trainingsalter, Grösse, Groesse, Gewicht angeben, Geburtsjahr, Morgennachricht, Morgengruss, Anweisungen an den Coach, settings, profile, city, timezone, goal",
-  schedule_message:
-    "Erinnerung, erinnere mich, Erinnerungen, erinner, melde dich, sag mir später, spaeter, Nachricht planen, Wecker, Hinweis vorher, reminder, remind me, notification, schedule",
-  get_live_garmin_data:
-    "Garmin, live, aktuell abfragen, gerade eben, Uhr auslesen, Schlafphasen, Tiefschlaf, REM, HRV, Body Battery, Trainingsstatus, VO2max, Race Predictor, Wettkampfprognose, Erholung, Readiness, Stress, Schritte, Intervalle nachschauen, Runden, Splits, Zonen der Einheit, garmin, live data, sleep stages",
-  log_meal:
-    "Mahlzeit, Essen, gegessen, gefrühstückt, gefruehstueckt, Frühstück, Fruehstueck, Mittagessen, Abendessen, Znacht, Zmittag, Snack, Kalorien gegessen, Nährwerte, Naehrwerte, Ernährung erfassen, Ernaehrung, meal, food, ate, calories, nutrition log",
-  consult_framework:
-    "Trainingswissenschaft, Trainingsdokument, Wissenschaftsdokument, Framework, Referenzdokument, Regelwerk, Theorie, warum, Begründung, Begruendung, nachschlagen, Periodisierung, Tapering, RED-S, Übertraining, Uebertraining, science, document, reference",
-  manage_races:
-    "Wettkampf, Wettkämpfe, Wettkaempfe, Rennen, Wettkampfkalender, Saisonkalender, Startnummer, Marathon, Halbmarathon, Lauf am, Termin eintragen, Trainingslager, Lager, Höhentraining, Hoehentraining, race, races, competition, event, training camp",
-  log_training:
-    "Training nachtragen, Einheit erfassen, Aktivität, Aktivitaet, gestern trainiert, Fussball gespielt, war laufen, RPE, Anstrengung, Empfinden, Belastungsempfinden, wie es sich anfühlte, anfuehlte, Training löschen, loeschen, workout, activity, session, effort, perceived exertion",
-  manage_memory:
-    "Gedächtnis, Gedaechtnis, merken, merk dir, merke, gemerkt, vergessen, vergiss, erinnern an Fakten, notieren, Notiz, Vorliebe, Abneigung, Unverträglichkeit, Unvertraeglichkeit, memory, remember, forget, note, preference, " +
-    "Chatverlauf, Verlauf, Chat löschen, loeschen, Nachricht löschen, Nachrichten, Unterhaltung, Gespräch, Gespraech, Wortwechsel, letzte Nachrichten, chat history, delete messages, conversation",
-  log_health_metric:
-    "Schlaf, geschlafen, Schlafdauer, Ruhepuls, RHR, HRV, Herzfrequenzvariabilität, Herzfrequenzvariabilitaet, Gewicht, Körpergewicht, Koerpergewicht, kg, gewogen, Stress, Stresslevel, Gesundheitswert nachtragen, sleep, resting heart rate, weight, stress",
-  manage_calendar:
-    "Kalender, Kalendertermin, Termin eintragen, Termin anlegen, Termin loeschen, Termin verschieben, Kalendereintrag, Verabredung, Arzttermin, Physiotermin, Sitzung, Meeting, blocken, absagen, calendar, appointment, event",
-  manage_nutrition_targets:
-    "Ernährungsziel, Ernaehrungsziel, Ernährungsziele, Kalorienbedarf, Kalorienziel, Kalorien, kcal, Makros, Kohlenhydrate, Protein, Eiweiss, Fett, Tagesbedarf, wie viel soll ich essen, nutrition targets, calories, macros, daily needs",
-};
-
-/**
- * Die Werkzeugliste für einen Chat-Aufruf.
- * `nachladen: false` schickt alles mit (Verhalten wie vorher).
- */
-export function coachTools(nachladen = true): Anthropic.ToolUnion[] {
-  // ── OHNE NACHLADEN: NUR DIE KERNWERKZEUGE ────────────────────────────────
+export function coachTools(): Anthropic.ToolUnion[] {
+  // ── ALLE WERKZEUGE, IMMER ────────────────────────────────────────────────
   //
-  // Dieser Zweig ist der Notausgang, falls das Modell die Suche nicht nutzt —
-  // dann gehen ALLE Definitionen bei JEDER Nachricht mit. Mit den 13
-  // Live-Werkzeugen aus Phase 10 waeren das gemessen 32449 statt 27792
-  // Zeichen, also fast doppelt so teuer wie vorher.
+  // Hier stand bis zum 26.08. ein zweigeteilter Aufbau: entweder Tool Search
+  // mit `defer_loading` (nur edit_planned_workouts sofort geladen, der Rest
+  // per Regex-Suche auffindbar), oder — bei `werkzeugeNachladen = 0` auf
+  // /admin — alle Werkzeuge AUSSER den Live-Werkzeugen.
   //
-  // Deshalb bleiben die Live-Werkzeuge hier draussen: sie sind die Zugabe,
-  // nicht das Notwendige. Der Notausgang stellt damit genau den Zustand vor
-  // Phase 10 her — und behaelt die Bedeutung, die er hatte.
-  if (!nachladen) return ALLE_WERKZEUGE.filter((t) => !LIVE_NAMEN.has(t.name));
-  return [
-    TOOL_SEARCH,
-    ...ALLE_WERKZEUGE.map((t) => {
-      if (IMMER_GELADEN.has(t.name)) return t;
-      const begriffe = SUCHBEGRIFFE[t.name];
-      return {
-        ...t,
-        // Die Suchbegriffe hinten an die Beschreibung, damit die eigentliche
-        // Anleitung vorn steht: expandiert die Suche das Werkzeug, liest das
-        // Modell zuerst, WAS es tut, und erst danach die Stichwortliste.
-        description: begriffe ? `${t.description ?? ""}\nSuchbegriffe: ${begriffe}` : t.description,
-        defer_loading: true,
-      } as Anthropic.ToolUnion;
-    }),
-  ];
+  // Beide Zweige hatten dasselbe Loch, und es ist in Produktion aufgetreten:
+  // der Athlet fragte nach seinen Strava-Segmenten, und der Coach konnte
+  // nicht antworten.
+  //
+  //   - `werkzeugeNachladen` steht in STANDARD_ENGINE_SETTINGS auf 0, war also
+  //     der Normalfall. Der Zweig filterte die 13 Live-Werkzeuge gezielt
+  //     heraus — get_strava_segment war in Produktion NIE im Aufruf.
+  //   - Und selbst mit Nachladen greift es nur, wenn das Modell tatsaechlich
+  //     sucht. Bei einem Fremdmodell (OpenRouter) ist Tool Search gar nicht
+  //     verfuegbar, dort war der Wert ohnehin immer false.
+  //
+  // Ein Werkzeug, das der Coach nicht sieht, ist fuer den Athleten dasselbe
+  // wie eines, das es nicht gibt. Das ist der teuerste denkbare Fehler bei
+  // einem Assistenten, und er kostete rund 7'000 Tokens pro Nachricht
+  // einzusparen — bei den heutigen Preisen ein Bruchteil eines Rappens.
+  //
+  // Deshalb jetzt: keine Suche, keine Zurueckhaltung, kein Schalter. Der
+  // Katalog in lib/werkzeugKatalog.ts sagt dem Coach zusaetzlich im
+  // System-Prompt, WANN er welches nimmt — die Definitionen allein sind eine
+  // Referenz, keine Anleitung.
+  //
+  // WAS DAS KOSTET, damit die Entscheidung nachvollziehbar bleibt: rund 9'000
+  // Tokens im Prompt-Prefix statt rund 960. Der Prefix liegt hinter einem
+  // Cache-Breakpoint mit 1h-Frist und wird ueber alle Athleten und Kanaele
+  // geteilt, ein Treffer kostet also 10 %.
+  //
+  // WORAN MAN MERKT, DASS ES ZU VIELE WERDEN: Anthropic nennt als Faustregel,
+  // dass die Treffsicherheit ab 30-50 Werkzeugen leidet. Wir liegen bei 28.
+  // Steigt die Zahl deutlich, ist die Antwort NICHT wieder Zurueckhaltung,
+  // sondern Zusammenlegen — nach dem Muster von get_live_garmin_data, das 24
+  // Abrufe hinter EINER `category` buendelt.
+  return ALLE_WERKZEUGE;
 }
 
 // Bittet um die Schlussantwort, NACHDEM Werkzeuge gelaufen sind.

@@ -12,7 +12,7 @@
 //   memoryBudgetZeichen  600 statt 2000
 //   memoryBasisAnzahl      6 statt 10
 //   memoryMaxZeichen     200 statt 400
-//   werkzeugeNachladen     1 statt 0
+//   werkzeugeNachladen     1 statt 0  (Einstellung inzwischen entfernt)
 //
 // Die ersten drei sind das Gedaechtnis-Budget des Coachs — jemand hat es im
 // Code spaeter angehoben, und es wirkte nie. (Praktisch gedaempft dadurch,

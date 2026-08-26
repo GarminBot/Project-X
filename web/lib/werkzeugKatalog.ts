@@ -1,0 +1,367 @@
+// Was der Coach mit seinen Werkzeugen anfangen kann — in seiner Sprache.
+//
+// ── WARUM DAS NEBEN DEN DEFINITIONEN NOETIG IST ────────────────────────────
+//
+// Die Werkzeug-Definitionen sind eine REFERENZ: Name, Schema, eine knappe
+// Beschreibung. Sie beantworten "was nimmt dieses Werkzeug entgegen", aber
+// nicht "wann greife ich danach". Genau daran ist es in Produktion
+// gescheitert — der Athlet fragte nach seinen Strava-Segmenten, und der Coach
+// sagte nichts.
+//
+// Die unmittelbare Ursache war eine andere (die Live-Werkzeuge wurden gar
+// nicht mitgeschickt, siehe lib/coachTools.ts), aber sie legte die zweite
+// offen: 28 Definitionen ohne Ordnung sind eine Liste, keine Anleitung.
+//
+// Dieser Katalog geht deshalb in den System-Prompt — gruppiert nach Anlass,
+// je Werkzeug ein Satz "wofuer" und ein Satz "wann", und die Grenzen dort, wo
+// sie sonst zu einem falschen Versprechen fuehren.
+//
+// ── ER DARF NICHT VERALTEN ─────────────────────────────────────────────────
+//
+// tests/werkzeugKatalog.test.mjs prueft gegen COACH_TOOLS: jedes Werkzeug
+// braucht einen Eintrag, und jeder Eintrag ein Werkzeug. Wer eines ergaenzt
+// und den Katalog vergisst, faellt dort auf — nicht erst beim Athleten.
+//
+// Der Inhalt stammt aus den echten input_schema, nicht aus den Beschreibungen:
+// wo beides auseinanderging, gilt das Schema.
+
+export type WerkzeugGruppe =
+  | "Plan"
+  | "Profil"
+  | "Erfassen"
+  | "Termine"
+  | "Nachschlagen"
+  | "Live-Abruf";
+
+export type WerkzeugEintrag = {
+  gruppe: WerkzeugGruppe;
+  name: string;
+  /** Ein Satz: was es tut. */
+  wofuer: string;
+  /** Ein Satz: bei welcher Aeusserung des Athleten greift man dazu. */
+  wann: string;
+  /** Nur wenn es eine Grenze gibt, die sonst zu einem falschen Versprechen fuehrt. */
+  achtung?: string;
+};
+
+export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
+  {
+    gruppe: "Plan",
+    name: "edit_planned_workouts",
+    wofuer:
+      "Schreibt einzelne Tage im Trainingsplan sofort in die Datenbank. Vier Aktionen pro Operation: set (Tag belegen), clear (Tag leeren), mark (einen Tag als erledigt/ausgefallen/teilweise/offen bewerten), unpin (eine frühere Vereinbarung wieder freigeben). Beliebig viele Operationen in einem Aufruf.",
+    wann:
+      "Der Athlet ändert bestimmte Tage: \"verschieb den Longrun auf Sonntag\", \"Dienstag habe ich ein Match\", \"streich das Training morgen\", \"jeden Mittwoch Social Ride\", oder er meldet nachträglich \"den Lauf gestern habe ich nicht gemacht\".",
+    achtung:
+      "set/clear sind für Tage VOR heute gesperrt, mark für Tage NACH heute. 'set' braucht title und detail, sonst wird die Operation übersprungen. Eine Wiederholung gilt nur mit jedeWoche=true dauerhaft, sonst ist sie nach dem Planungsfenster weg. 'vereinbart' nur setzen, wenn der Athlet genau diesen Tag ausdrücklich so wollte — der Tag ist danach gegen Neuplanung geschützt. Für die Uhr reicht watchEligible plus watchSport; eine Schrittfolge lässt sich hier NICHT mitgeben, sie entsteht beim Push.",
+  },
+  {
+    gruppe: "Plan",
+    name: "update_training_plan",
+    wofuer:
+      "Speichert die genannte Information als Gedächtnis-Eintrag und stösst danach eine komplette Neuerstellung des Plans aus dem vollen Athletenkontext an, die im Hintergrund läuft. Einziges Feld: instruction (Pflicht).",
+    wann:
+      "Etwas wirft den ganzen Plan um statt einzelner Tage: \"ich bin sechs Wochen verletzt\", \"ich will ab jetzt auf einen Marathon hinarbeiten\", \"bau den Plan komplett neu\".",
+    achtung:
+      "Letzte Wahl — für normale Änderungen edit_planned_workouts nehmen. Das Ergebnis steht bei der Antwort noch nicht fest und kann unbemerkt scheitern, also nie \"ist erledigt\" behaupten, sondern auf /plan verweisen. Die Instruktion soll 1-3 Sätze sein und wird bei Überlänge gekürzt.",
+  },
+  {
+    gruppe: "Plan",
+    name: "push_workout_to_watch",
+    wofuer:
+      "Vier Aktionen an Garmin-Uhr und Garmin-Kalender: push (geplante Einheit auf die Uhr legen), remove (sie wieder herunternehmen), cleanup_date (an einem Tag alle Kalendereinträge wegnehmen, die zu keinem Plan gehören), remove_by_id (ein einzelnes Garmin-Workout über seine id löschen).",
+    wann:
+      "\"Lad mir das Training von morgen auf die Uhr\", \"nimm das wieder runter\", \"am Freitag stehen vier Trainings drin, lösch die falschen\", oder der Athlet nennt eine Workout-id.",
+    achtung:
+      "Braucht eine verbundene Garmin-Uhr. push wird abgelehnt, wenn die Einheit nicht watchEligible ist (Ruhetag, fixer externer Termin) — dafür erst per edit_planned_workouts umsetzen. cleanup_date ohne confirm zeigt nur die Liste und ändert nichts; mit confirm=true wird geräumt (direkt nehmen, wenn der Athlet schon zugestimmt hat). remove_by_id braucht die id aus get_live_garmin_data, Kategorie garmin_plan. Stehen an einem Tag zwei Einheiten, wird immer die erste genommen — das Schema kennt kein Feld, um am/pm zu wählen.",
+  },
+  {
+    gruppe: "Profil",
+    name: "update_athlete_settings",
+    wofuer:
+      "Schreibt Stammdaten und Einstellungen: Sportart, Level, Saisonziel, Anzeigename, Wohnort, Zeitzone, Geburtsjahr/Grösse/Geschlecht, Trainingsalter, Wochenbudget in Stunden, Hybrid-Sportarten, Rahmenbedingungen, Vorlieben, dauerhafte Anweisungen, Wochenskelett samt Intensitäts-Ausschlüssen, Morgen-Briefing, Uhr-Auto-Push, Zeigefinger-Referenzmass, Quellen-Reihenfolge, Kalender-Freigaben (lesen/titel/aktiv/Priorität) und das Abschluss-Flag der Kennenlernphase. Trennt ausserdem eine Verbindung.",
+    wann:
+      "Der Athlet nennt oder ändert etwas Grundsätzliches: \"ich trainiere neu Triathlon\", \"ich hab nur 6 Stunden pro Woche\", \"dienstags ist immer Vereinstraining\", \"freitags nie was Hartes\", \"ich bin 1996 geboren, 178 cm\", \"ich bin diese Woche in New York\", \"trenn Strava\", \"du darfst meine Kalendertermine sehen\".",
+    achtung:
+      "reasoning ist Pflicht und wird als Gedächtnis-Eintrag gespeichert. Sportart und Level erst im Chat bestätigen lassen, Geschlecht nie annehmen. Verbindungen lassen sich nur TRENNEN, nie verbinden — trennbar sind strava, garmin, whoop, oura, polar, suunto, apple_health, telegram, whatsapp; ein Kalender NICHT. Trennen löscht Aktivitäten und Gesundheitswerte dieser Quelle, vorher ausdrücklich bestätigen lassen. weeklyGoalHours 0 heisst \"offen, der Coach bestimmt\". methodologyPreference ERSETZT den bisherigen Text vollständig; das Skelett wird gemergt, nur genannte Tage angeben. Planungsrelevante Änderungen stossen eine Neuplanung im Hintergrund an.",
+  },
+  {
+    gruppe: "Profil",
+    name: "update_performance_settings",
+    wofuer:
+      "Setzt Leistungsschwellen: FTP, Schwellenpuls Rad und Lauf, Stryd-CP, Schwellenpace, eigene Zonen-Obergrenzen in bpm je Sportart (ride/run, z1Max bis z4Max), und den Schalter, ob Uhr-Workouts nach Watt statt Puls/Pace geplant werden.",
+    wann:
+      "Ein Testergebnis (\"260 Watt im 20-Minuten-Test\", \"Laktattest ergab 168\"), ein belegter Formtrend, eine eigene Zonengrenze (\"meine Zone 2 geht bis 155\") oder der Wunsch nach Watt-Zielen auf der Uhr.",
+    achtung:
+      "reasoning ist Pflicht und wird als Gedächtnis-Eintrag gespeichert. Immer den ROHWERT plus testProtokoll melden — die Umrechnung passiert im Werkzeug; selbst umgerechnet wird der Faktor zweimal angewandt. Ist das Protokoll unbekannt, vorher fragen. Unplausible Werte werden abgelehnt statt gespeichert. Es werden nur die genannten Felder geändert, Zonen verschachtelt gemergt.",
+  },
+  {
+    gruppe: "Profil",
+    name: "manage_memory",
+    wofuer:
+      "Zwei getrennte Speicher: Gedächtnis (add = Fakt merken, delete = Überholtes entfernen, list = auflisten) und Chatverlauf (list_chat, delete_chat).",
+    wann:
+      "Ein dauerhaft gültiger Fakt (\"ich vertrage keine Gels\", \"ab September arbeite ich Schicht\"), eine Korrektur (\"das Knie ist wieder gut, vergiss das\"), die Frage was gemerkt ist — oder die ausdrückliche Bitte, Nachrichten zu löschen.",
+    achtung:
+      "action ist Pflicht. Einträge und Nachrichten lassen sich nur löschen, nie ändern. Beim Löschen reicht ein Textstück (match) oder die id; passt match auf mehrere, kommt eine Liste zurück — dann nachfragen, nicht raten. delete_chat braucht 'letzte' oder 'von'/'bis', gelöscht wird immer der ganze Wortwechsel, höchstens 50 pro Aufruf und nur aus den letzten 30 Tagen. Gedächtnis und Chatverlauf sind unabhängig.",
+  },
+  {
+    gruppe: "Erfassen",
+    name: "log_training",
+    wofuer:
+      "Vier Aktionen: add (Training anlegen, das keine Uhr aufgezeichnet hat), rate (RPE 1-10 und Empfinden an eine bestehende Einheit hängen, mit clearFeedback auch wieder leeren), update (falsch aufgezeichnete Distanz, Dauer oder Puls korrigieren), delete (Einheit endgültig löschen).",
+    wann:
+      "\"Ich hatte gestern Fussballmatch\", \"war brutal hart, RPE 8\", \"Strava zeigt 12 km, es waren 14\", \"diese Aktivität ist Quatsch, lösch sie\".",
+    achtung:
+      "'add' verlangt title und durationMin über 0; ein gleichnamiger Eintrag am selben Tag wird nicht doppelt angelegt. 'rate' braucht eine aufgezeichnete Einheit — für Fussball, Kraft oder Yoga ohne Uhr gibt es keine, dort 'add' mit rpe und feeling in EINEM Aufruf. 'delete' braucht die activityId und ist unwiderruflich; ein Grabstein verhindert, dass der Sync die Einheit zurückbringt. Der korrigierte Wert aus 'update' überlebt den nächsten Sync.",
+  },
+  {
+    gruppe: "Erfassen",
+    name: "log_health_metric",
+    wofuer:
+      "Trägt für einen Tag Schlafdauer, Ruhepuls, HRV, Körpergewicht oder subjektiven Stress (1-10) von Hand nach (add) oder entfernt die selbst eingetragenen Werte eines Tages (delete).",
+    wann:
+      "\"Hab miserabel geschlafen, vielleicht fünf Stunden\", \"ich wiege jetzt 72 kg\", oder der Athlet erzählt von Prüfungsdruck und einer harten Arbeitswoche.",
+    achtung:
+      "Ergänzt die Gerätequelle feldweise statt sie zu ersetzen — gemessene Werte desselben Tages bleiben. 'delete' entfernt ausschliesslich selbst Eingetragenes, Gerätewerte sind nicht löschbar. Unplausible Werte werden abgelehnt und zurückgemeldet, dann nachfragen. Schlaf gehört auf den Tag des Aufwachens.",
+  },
+  {
+    gruppe: "Erfassen",
+    name: "log_meal",
+    wofuer:
+      "Schreibt im Gespräch erwähnte Mahlzeiten in den Ernährungsspeicher: add, update, delete — mehrere Operationen in einem Aufruf.",
+    wann:
+      "\"Ich hab zwei Teller Spaghetti gegessen\", \"die Portion war kleiner als du gerechnet hast\", \"das Mittagessen war doppelt drin\".",
+    achtung:
+      "Bei 'add' die Mahlzeit in Zutaten zerlegen (Gramm plus englischer Suchbegriff), damit die USDA-Datenbank rechnet; die geschätzten Nährwerte sind der Rückfall. Bleiben alle vier Werte 0, wird NICHTS gespeichert und der Aufruf muss mit Schätzung wiederholt werden. update und delete brauchen die id aus dem Ernährungs-Block. hoursAgo wird auf 24 Stunden gedeckelt.",
+  },
+  {
+    gruppe: "Erfassen",
+    name: "manage_nutrition_targets",
+    wofuer:
+      "Setzt die Ernährungs-Basiswerte für einen ruhigen Tag (Kalorien, Kohlenhydrate, Protein, Fett) mit 'set', oder leitet Basis- und Tagesbedarf mit 'refresh' neu ab.",
+    wann:
+      "\"Mein Ernährungsberater hat mir 2800 kcal vorgegeben\", oder \"wie viel sollte ich heute essen?\" und im Kontext steht noch kein Bedarf.",
+    achtung:
+      "'set' verlangt mindestens die Kalorien und verwirft dabei den bisherigen Tagesbedarf, der danach neu abgeleitet wird. Ziele lassen sich nur setzen oder neu berechnen, nicht löschen.",
+  },
+  {
+    gruppe: "Termine",
+    name: "manage_races",
+    wofuer:
+      "Trägt einen Wettkampf (steuert das Tapering) oder ein Trainingslager (steuert das Volumen) in den Saisonkalender ein, ändert oder löscht ihn; clear_course entfernt ein hinterlegtes Streckenprofil. Felder: name, date, priority A/B/C, sport, note, kind, endDate, vorbereitung (hoehe/hitze_kurz/hitze_lang).",
+    wann:
+      "Ein Renntermin, ein Trainingslager, eine Zielzeit oder eine Änderung daran: \"ich laufe am 12.10. den Marathon\", \"das Rennen fällt aus\", \"im Mai bin ich zwei Wochen im Camp\".",
+    achtung:
+      "update, delete und clear_course brauchen die id aus dem Saisonkalender. Ein Trainingslager ohne endDate wird abgelehnt. Der Höhen-/Hitzeblock gehört an den Wettkampf, nie an das Lager, und ist für Einsteiger gesperrt. Ein GPX hochladen geht nur über /plan, hier lässt es sich nur entfernen.",
+  },
+  {
+    gruppe: "Termine",
+    name: "manage_calendar",
+    wofuer:
+      "Legt einen Termin im Schreibkalender an, ändert oder löscht ihn und listet mit 'list' die selbst angelegten Termine auf (tage voraus, Vorgabe 14).",
+    wann:
+      "Ein Eintrag ausserhalb des Trainings: \"trag mir den Physio am Donnerstag um 17 Uhr ein\", \"blocke Samstagvormittag\", \"sag den Termin wieder ab\".",
+    achtung:
+      "Funktioniert nur mit einem CalDAV-Schreibziel, das der Athlet auf /verbindungen gesetzt hat (Google und Microsoft sind reine Lesezugänge). Geändert und gelöscht wird ausschliesslich, was der Coach selbst angelegt hat — eine fremde Kennung wird abgelehnt. Ohne 'von' wird der Termin ganztägig, ohne 'bis' eine Stunde lang. Trainings landen automatisch im Kalender und gehören nicht hierher. Für update/delete zuerst 'list'.",
+  },
+  {
+    gruppe: "Termine",
+    name: "schedule_message",
+    wofuer:
+      "Legt eine fertig formulierte Nachricht auf einen späteren Zeitpunkt (plan), listet die offenen auf (liste) oder nimmt eine zurück (storno).",
+    wann:
+      "\"Erinnere mich Freitag um 17 Uhr ans Dehnen\", \"meld dich eine Stunde vor dem Start\", \"frag mich heute Abend, wie das Knie war\".",
+    achtung:
+      "Der Text wird beim Senden NICHT neu geschrieben — keine Behauptungen über Plan oder Messwerte hineinschreiben, die sich bis dahin ändern, sondern eine Frage oder Erinnerung, höchstens 700 Zeichen, kein Markdown. Der Zeitpunkt ist Ortszeit als YYYY-MM-DDTHH:MM und muss aus relativen Angaben selbst umgerechnet werden. Mindestens 5 Minuten, höchstens 180 Tage Vorlauf. Zwischen 22 und 6 Uhr wird abgelehnt, ausser nachtsErlaubt ist gesetzt. Die Zahl offener Nachrichten ist begrenzt.",
+  },
+  {
+    gruppe: "Nachschlagen",
+    name: "consult_framework",
+    wofuer:
+      "Liefert einen Abschnitt des sportwissenschaftlichen Referenzdokuments im Volltext, mit Tabellen, Schwellenwerten und Zahlen.",
+    wann:
+      "Eine Frage, für die konkrete Zahlen nötig sind — Tapering, Wiedereinstieg, Wettkampf-Fueling, RED-S, Hydration, Makrozyklus, A-B-C-Wettkämpfe, KPI-Tests — und die Antwort soll nicht aus dem Gedächtnis kommen.",
+    achtung:
+      "Nimmt nur die Abschnittsnummer aus dem Inhaltsverzeichnis in der Werkzeugbeschreibung entgegen, keine Stichwortsuche. Abschnitt 5 (tägliche Belastungssteuerung) steht ohnehin im Kontext.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_live_garmin_data",
+    wofuer:
+      "Liest rein lesend direkt bei Garmin, gesteuert über genau eine category: training_status (Garmins Urteil, VO2max, akute Last), readiness, race_predictions, thresholds, records, sleep (Dauer und Phasen), hrv, resting_heart_rate (mit days der Verlauf statt eines Tageswerts), stress, body_battery, activity_zones (Minuten je Pulszone), activity_splits (Runden mit Pace und Puls), activity_stream (verdichteter Verlauf innerhalb einer Einheit), activity_extra (Runden nach Typ, benutzte Ausrüstung), recent_activities, day_detail, progress, history (blätternd, reicht hinter das 90-Tage-Sync-Fenster), nutrition_log, blood_pressure, garmin_plan, profile_settings, all (Status, Readiness, Prognosen, Schwellen, Rekorde zusammen). Weitere Felder: date, days, activityId, start, objectId.",
+    wann:
+      "Eine Frage nach etwas Aktuellem oder Detailliertem von der Uhr, das nicht im Kontext steht: \"wie war mein Schlaf heute Nacht\", \"was sagt Garmin zu meiner Readiness\", \"hab ich die 6x800m getroffen\", \"was liegt am Freitag auf meiner Uhr\", \"wie lief mein Aufbau letztes Jahr\".",
+    achtung:
+      "Rein lesend — schreibt bei Garmin nichts, dafür ist push_workout_to_watch da. Braucht eine verbundene Garmin-Uhr. Nicht routinemässig aufrufen, jeder Abruf geht gegen Garmins Rate-Limit. Die Kennzahl-Kategorien lesen einen Schnappschuss, 'all' holt frisch. Bei den activity_*-Kategorien wird ohne activityId die letzte Einheit genommen. 'history' blättert in Zwanzigerschritten über start. garmin_plan braucht date für \"was steht am Freitag\" — ohne date kommt nur die Workout-Bibliothek ohne Termine. Fehlt ein Wert, liegt das oft am Gerät und nicht an einem Fehler.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_strava_gear",
+    wofuer:
+      "Die in Strava hinterlegte Ausrüstung mit Kilometerstand — Laufschuhe und Räder; Schuhe ab 600 km werden markiert.",
+    wann:
+      "\"Wann muss ich meine Laufschuhe wechseln?\", \"wie viele Kilometer sind auf dem Rad?\"",
+    achtung:
+      "Braucht eine Strava-Verbindung. Keine Parameter, es kommt immer die ganze Liste. Die 600 km sind ein Richtwert, kein Messwert.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_strava_zones",
+    wofuer:
+      "Die Puls- und Wattzonen, die der Athlet IN STRAVA eingestellt hat.",
+    wann:
+      "Der Athlet sagt, seine Strava-Auswertung zeige andere Zonen oder eine andere Intensität als der Coach.",
+    achtung:
+      "Reine Auskunft zum Abgleich — es wird nichts übernommen. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_strava_segment",
+    wofuer:
+      "Ohne id die markierten Segmente (höchstens 30). Mit id ein einzelnes Segment samt eigener Bestzeit, Versuchszahl, Länge, Steigung und Höhenmetern.",
+    wann:
+      "Frage nach der Bestzeit auf einem Anstieg oder einer bestimmten Strecke, oder welche Segmente markiert sind.",
+    achtung:
+      "Die id muss rein numerisch sein und stammt aus dem vorherigen Listenaufruf. Keine freie Suche nach Namen.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_whoop_recovery",
+    wofuer:
+      "WHOOP-Erholung der letzten Tage mit ihren Bestandteilen: Recovery-Score, HRV, Ruhepuls, Sauerstoffsättigung, Hauttemperatur.",
+    wann:
+      "Der Athlet fühlt sich krank oder angeschlagen, oder fragt, warum sein Erholungswert niedrig ist.",
+    achtung:
+      "Score und HRV stehen schon im Kontext — der Mehrwert sind SpO2 und Hauttemperatur. Nur gewertete Tage der letzten 7, höchstens 5 Einträge. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_whoop_strain",
+    wofuer:
+      "WHOOPs Tages-Strain (0-21) samt Durchschnitts- und Maximalpuls und Energieumsatz in kcal.",
+    wann:
+      "Frage, wie belastend ein Tag insgesamt war, oder warum sich der Athlet trotz leichtem Training platt fühlt.",
+    achtung:
+      "Das ist die Belastung des GANZEN Tages inklusive Arbeit und Stress, nicht unsere aus den Einheiten gerechnete Trainingslast — beides nie unter dasselbe Etikett stellen. Nur gewertete Tage der letzten 7, höchstens 5. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_oura_readiness",
+    wofuer:
+      "Ouras Readiness der letzten Tage samt Temperaturabweichung und den vier schwächsten Bestandteilen (Körpertemperatur, HRV-Balance, Erholungsindex, Vortagsbelastung).",
+    wann:
+      "Der Athlet fragt, WARUM seine Readiness niedrig ist, nicht nur wie hoch sie ist.",
+    achtung:
+      "Der blosse Score steht bereits im Kontext, der Abruf lohnt nur für die Begründung. Höchstens 5 Tage aus den letzten 7. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_oura_activity",
+    wofuer:
+      "Ouras Tagesaktivität: Schritte, aktive Kalorien, Zeit in hoher Aktivität, Sitzzeit.",
+    wann:
+      "Frage nach Schritten oder Alltagsbewegung, oder ob ein Ruhetag wirklich einer war.",
+    achtung:
+      "Nur für Oura-Nutzer — im Kontext gibt es Schritte sonst ausschliesslich von Garmin. Höchstens 5 Tage aus den letzten 7. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_oura_sessions",
+    wofuer:
+      "Nickerchen, Meditations- und Atemsitzungen sowie eigene Notizen (Tags) aus Oura der letzten 7 Tage.",
+    wann:
+      "Der Athlet erwähnt einen Mittagsschlaf oder eine ungewöhnliche Nacht, deren Ursache aus den gespeicherten Werten nicht hervorgeht.",
+    achtung:
+      "Diese Daten stehen nirgends in der Datenbank. Schlägt einer der beiden Abrufe fehl, fehlt dieser Teil stillschweigend. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_polar_recharge",
+    wofuer:
+      "Polars Nightly Recharge im Detail: Status 1-6 im Klartext, ANS-Ladung, nächtlicher Puls, HRV, Atemfrequenz.",
+    wann:
+      "Frage nach der nächtlichen Erholung oder dem Nervensystem-Zustand laut Polar.",
+    achtung:
+      "Schlaf und HRV stehen schon im Kontext — der Mehrwert sind ANS-Ladung und Atemfrequenz. Höchstens 5 Nächte. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_polar_thresholds",
+    wofuer:
+      "Die Werte, die POLAR für den Athleten führt: VO2max, Maximalpuls, aerobe und anaerobe Schwelle, Profil-Ruhepuls, Gewicht.",
+    wann:
+      "Frage, welche Schwellen oder welchen VO2max Polar führt, oder ob die mit unseren übereinstimmen.",
+    achtung:
+      "Reine Auskunft — es wird nichts übernommen; soll ein Wert gelten, muss er über update_performance_settings eingetragen werden. Der Ruhepuls ist ein Profilwert, kein Tageswert. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_polar_cardio_load",
+    wofuer:
+      "Polars eigenes Lasturteil: Cardio Load, Strain, Tolerance, Verhältnis und Status der letzten Tage.",
+    wann:
+      "Der Athlet beruft sich auf das, was Polar ihm zur Belastung anzeigt, oder will eine zweite Meinung zu unserer Trainingslast.",
+    achtung:
+      "Immer ausdrücklich als POLARS Urteil benennen, nie als unseres — sonst stehen zwei verschiedene Zahlen unter demselben Etikett. Höchstens 5 Tage. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_suunto_workouts",
+    wofuer:
+      "Die zuletzt in Suunto aufgezeichneten Trainings mit Dauer, Distanz, Höhenmetern und Durchschnittspuls.",
+    wann:
+      "Eine Suunto-Einheit fehlt im Kontext, oder es geht um Höhenmeter und Energieverbrauch einer Aufzeichnung.",
+    achtung:
+      "Suunto hat keine Selbstregistrierung, sondern verlangt eine Partnerfreigabe mit ausgeschlossener Privatnutzung — der Athlet kann sich unter Umständen gar nicht verbinden. Höchstens 8 Einträge. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_calendar_events",
+    wofuer:
+      "Termine aus den freigegebenen Kalendern für einen wählbaren Zeitraum (von, bis), auch weiter voraus als die 21 Tage im Kontext.",
+    wann:
+      "Frage nach Ferien, einer Reise oder der Verfügbarkeit in einigen Wochen oder Monaten.",
+    achtung:
+      "Nur freigegebene Kalender werden abgerufen; ohne Titel-Freigabe steht dort nur \"belegt\" statt des Namens. Höchstens 4 Kalender, 40 Termine und 365 Tage ab dem Startdatum; Vorgabe ist heute bis 60 Tage voraus. Es wird nichts gespeichert.",
+  },
+];
+
+const GRUPPEN_HINWEIS: Record<WerkzeugGruppe, string> = {
+  "Plan": "Alles, was im Trainingsplan steht oder auf die Uhr geht.",
+  "Profil": "Wer der Athlet ist, wie er trainieren will, was du dir merkst.",
+  "Erfassen": "Was passiert ist, aber keine Uhr aufgezeichnet hat.",
+  "Termine": "Wettkaempfe, Kalender, und Nachrichten mit Zeitpunkt.",
+  "Nachschlagen": "Die Trainingswissenschaft im Wortlaut.",
+  "Live-Abruf": "Direkt bei der verbundenen App nachsehen, wenn der Kontext es nicht hergibt."
+};
+
+/**
+ * Der Katalog als Prompt-Abschnitt.
+ *
+ * Bewusst KEINE Kuerzung: der Abschnitt liegt im gemeinsamen System-Block
+ * hinter dem 1h-Cache-Breakpoint und wird ueber alle Athleten und Kanaele
+ * geteilt. Ein Treffer kostet 10 % — ein Werkzeug, das der Coach nicht findet,
+ * kostet den Athleten eine Antwort.
+ */
+export function werkzeugKatalogText(): string {
+  const zeilen: string[] = [
+    "## Deine Werkzeuge",
+    "",
+    "Alle unten aufgefuehrten Werkzeuge stehen dir bei JEDER Nachricht zur Verfuegung — du musst nichts anfordern oder suchen. Nimm sie, sobald der Anlass da ist, auch ohne dass der Athlet ausdruecklich darum bittet.",
+    "",
+    "Zwei Regeln, die ueber allen stehen:",
+    "- Erst der Kontext, dann ein Live-Abruf. Steht die Antwort schon oben, frag nicht nochmal bei der App nach.",
+    "- Sag nie \"ist eingetragen\" oder \"notiert\", ohne das Werkzeug wirklich aufgerufen zu haben. Ohne Aufruf ist nichts passiert.",
+  ];
+  let gruppe: WerkzeugGruppe | null = null;
+  for (const e of WERKZEUG_KATALOG) {
+    if (e.gruppe !== gruppe) {
+      gruppe = e.gruppe;
+      zeilen.push("", `### ${gruppe} — ${GRUPPEN_HINWEIS[gruppe]}`);
+    }
+    zeilen.push("", `**${e.name}**`, `Wofuer: ${e.wofuer}`, `Wann: ${e.wann}`);
+    if (e.achtung) zeilen.push(`Achtung: ${e.achtung}`);
+  }
+  return zeilen.join("\n");
+}

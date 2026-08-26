@@ -303,7 +303,7 @@ export async function routeFuerAthlet(
   userId: string | undefined,
   aufgabe: TaskTyp,
   budget?: BudgetLage,
-  opts: { werkzeugeNachladen?: boolean; fremdErlaubt?: boolean } = {},
+  opts: { fremdErlaubt?: boolean } = {},
 ): Promise<Routing> {
   const { wahl, herkunft } = await loeseWahlAuf(userId);
   // ── GESAMTGRENZE DER INSTALLATION ────────────────────────────────────────

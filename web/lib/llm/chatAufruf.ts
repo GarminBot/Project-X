@@ -103,12 +103,15 @@ type OaiNachricht =
 /**
  * Werkzeuge uebersetzen.
  *
- * ZWEI Dinge fallen dabei weg, beide Anthropic-eigen:
+ * ZWEI Dinge fallen dabei weg, beide Anthropic-eigen. Seit dem 26.08.
+ * schickt coachTools() weder das eine noch das andere — die Filter bleiben
+ * trotzdem stehen, denn sie kosten nichts und faengen den Tag ab, an dem
+ * jemand Tool Search wieder einschaltet:
  *  - das Such-Werkzeug (`tool_search_tool_regex_*`) ist ein SERVER-Werkzeug,
- *    das nur Anthropic ausfuehrt. lib/modelRouting.ts schaltet `nachladen`
- *    fuer fremde Modelle ohnehin ab; der Filter hier ist die zweite Sperre.
- *  - `defer_loading` hat bei OpenRouter keine Entsprechung. Ohne Nachladen
- *    gehen alle Definitionen mit, das ist bei DeepSeeks Preisen verkraftbar.
+ *    das nur Anthropic ausfuehrt. Bei OpenRouter gaebe es nichts, was es
+ *    ausfuehrt.
+ *  - `defer_loading` hat bei OpenRouter keine Entsprechung. Ein so markiertes
+ *    Werkzeug waere dort schlicht unerreichbar.
  */
 function werkzeugeNachOpenAi(tools: Anthropic.ToolUnion[] | undefined) {
   if (!tools?.length) return undefined;

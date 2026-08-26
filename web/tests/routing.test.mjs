@@ -102,7 +102,6 @@ test("Bild-Sperre gilt auf JEDER Budgetstufe", async (t) => {
 test('task_type "chat" behält sein Modell — keine Heuristik hebt es an', async (t) => {
   const faelle = [
     ["kurze Nachricht", {}, undefined],
-    ["Werkzeuge nötig", { werkzeugeNachladen: false }, undefined],
     ["Budget ab 60 % (gedrosselt)", {}, { kurzfassen: true }],
     ["Budget über 80 % (Sonnet gesperrt)", {}, { sonnetGesperrt: true }],
   ];

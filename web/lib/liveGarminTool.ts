@@ -26,10 +26,11 @@ import { shiftIsoDate, todayIsoZurich } from "./time";
 export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   name: "get_live_garmin_data",
   // KURZ HALTEN. Diese Beschreibung geht bei jeder Nachricht mit, in der das
-  // Werkzeug geladen ist — und im Rueckfallmodus (werkzeugeNachladen = 0 auf
-  // /admin) gehen zusaetzlich die vollen 2'500 Zeichen Schema mit. Sie ist
-  // Suchtext fuer die Werkzeug-Auswahl, kein Handbuch: was die einzelnen
-  // Kategorien liefern, steht im enum-Feld darunter.
+  // Werkzeug geladen ist — und seit dem 26.08. sind das ALLE Nachrichten,
+  // samt der vollen ~2'500 Zeichen Schema. Sie ist Etikett fuer die
+  // Werkzeug-Auswahl, kein Handbuch: was die einzelnen Kategorien liefern,
+  // steht im enum-Feld darunter, und wann man sie nimmt, im Katalog
+  // (lib/werkzeugKatalog.ts).
   description:
     "Live von Garmin lesen (nichts schreiben): Trainingsstatus, VO2max, Readiness, Prognosen, Schwellen, Schlaf, HRV, Ruhepuls, Stress, Body Battery, Zonen und Runden einer Einheit, aeltere Historie, Ausruestung, Garmins eigene Plaene.",
   input_schema: {

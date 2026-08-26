@@ -170,7 +170,6 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const routing = await routeFuerAthlet(userId, images.length > 0 ? "vision" : "chat", entscheid.budget, {
     fremdErlaubt: true,
     // Siehe app/api/coach/route.ts: im Kennenlernen alle Werkzeuge laden.
-    werkzeugeNachladen: profile.coachIntroCompleted ? cfgEngines.werkzeugeNachladen !== 0 : false,
   });
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -387,7 +386,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // MUSS ohne defer_loading gearbeitet werden, sonst faellt der
         // gecachte Prefix unter Haikus 4'096-Token-Mindestgroesse und es wird
         // still gar nicht gecacht (siehe lib/modelRouting.ts).
-        tools: coachTools(routing.werkzeugeNachladen),
+        tools: coachTools(),
         messages: currentMessages,
       });
       await protokolliereNutzung({ userId, model: msg.model, label: "chat", usage: msg.usage, fallbackFrom: msg.rueckfall ? routing.model : null, fallbackGrund: msg.rueckfallGrund ?? null, provider: msg.provider, durationMs: msg.dauerMs, ...(msg.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
@@ -492,7 +491,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // Cache und schreibt eine zweite, nie gelesene Linie). tool_choice
         // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
         // eine Textantwort.
-        tools: coachTools(routing.werkzeugeNachladen),
+        tools: coachTools(),
         toolChoice: { type: "none" as const },
         system: systemBlocks,
         messages: chatMessages,
@@ -540,7 +539,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // Cache und schreibt eine zweite, nie gelesene Linie). tool_choice
         // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
         // eine Textantwort.
-        tools: coachTools(routing.werkzeugeNachladen),
+        tools: coachTools(),
         toolChoice: { type: "none" as const },
         system: systemBlocks,
         messages: withClosingRequest(currentMessages),

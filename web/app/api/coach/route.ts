@@ -284,7 +284,6 @@ async function beantworteAnfrage(req: Request) {
   // liess das Foto im Chat-Zweig landen, wo genau diese Pruefung fehlt.
   const routing = await routeFuerAthlet(user.sub, imageAttachments.length > 0 ? "vision" : "chat", entscheid.budget, {
     fremdErlaubt: true,
-    werkzeugeNachladen: imKennenlernen ? false : cfgEngines.werkzeugeNachladen !== 0,
   });
 
   // Geprueft wird der Schluessel, den das GEWAEHLTE Modell braucht — nicht
@@ -527,7 +526,7 @@ ${ernaehrungOut.text}</jetzt>` },
               reasoning: routing.reasoning,
               userId: user.sub,
               system: coachSystemBlocks(systemSuffix),
-              tools: coachTools(routing.werkzeugeNachladen),
+              tools: coachTools(),
               messages: currentMessages,
             });
             // Der Text kommt aus den fertigen Bloecken statt aus Stream-Deltas.
@@ -657,7 +656,7 @@ ${ernaehrungOut.text}</jetzt>` },
             // Cache-Linie schreibt. tool_choice "none" entwertet dagegen nur
             // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
             // erzwingen.
-            tools: coachTools(routing.werkzeugeNachladen),
+            tools: coachTools(),
             toolChoice: { type: "none" as const },
             system: coachSystemBlocks(systemSuffix),
             messages: chatMessages,
@@ -697,7 +696,7 @@ ${ernaehrungOut.text}</jetzt>` },
               // Cache-Linie schreibt. tool_choice "none" entwertet dagegen nur
               // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
               // erzwingen.
-              tools: coachTools(routing.werkzeugeNachladen),
+              tools: coachTools(),
               toolChoice: { type: "none" as const },
               system: coachSystemBlocks(systemSuffix),
               messages: withClosingRequest(currentMessages),

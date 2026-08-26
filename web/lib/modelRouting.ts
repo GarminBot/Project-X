@@ -40,7 +40,8 @@ export { HAIKU, SONNET };
  * geschrieben, `defer_loading` muesse auf Haiku auch deshalb aus, weil der
  * Prefix sonst unter 4'096 faellt. Das stimmt nicht (siehe Messung oben);
  * die Zahl aus Session 39 galt fuer einen deutlich kleineren Kontext. Der
- * einzige tragende Grund ist der zweite in `werkzeugeNachladenAufHaiku`.
+ * einzige tragende Grund war der zweite: Tool Search laeuft serverseitig
+ * und wird als ZWEITE Inferenz abgerechnet.
  *
  * Der Wert bleibt trotzdem hier: sobald jemand den Kontext weiter kuerzt
  * (das war zwei Sessions lang das erklaerte Ziel), wird die Grenze wieder
@@ -185,8 +186,6 @@ export type Routing = {
    * `tiefe`.
    */
   kontextVoll: boolean;
-  /** Werkzeug-Definitionen nachladen (`defer_loading`)? Siehe Kommentar oben. */
-  werkzeugeNachladen: boolean;
   /**
    * Denk-Aufwand fuer OpenRouter-Modelle (`reasoning.effort`).
    *
@@ -321,16 +320,7 @@ function entscheidungAus(taskTyp: TaskTyp, w: Gewaehlt, grund: string): ModelEnt
 export function route(
   aufgabe: Aufgabe,
   budget?: BudgetLage,
-  /**
-   * Aus den Engine-Einstellungen (/admin, `werkzeugeNachladen`).
-   *
-   * Wichtig: dieser Schalter existierte in der Oberflaeche laengst und stand
-   * auf 1 — gelesen hat ihn aber nur die Mess-Route, nie das Routing. Der
-   * Knopf tat also nichts. Ohne Angabe gilt jetzt der Default aus
-   * lib/engines/settings.ts.
-   */
   opts: {
-    werkzeugeNachladen?: boolean;
     /**
      * Aufgeloeste Modellwahl (Athlet, sonst global). Siehe lib/llm/modellWahl.ts.
      * Ohne Angabe gilt ueberall die Wahl aus dem Code — dann verhaelt sich
@@ -387,7 +377,6 @@ export function route(
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
       reasoning: istFremdesModell(w.model) ? "medium" : undefined,
-      werkzeugeNachladen: false,
       batch: false,
       grund: `Rollender Plantag: ${modellKurz(w.model)}` + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Rollender Plantag"),
@@ -409,7 +398,6 @@ export function route(
       thinking: w.model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
-      werkzeugeNachladen: false,
       // Nur Anthropic hat eine Batch API. Ein fremdes Modell muss synchron
       // laufen — sonst wanderte es in einen Batch-Pfad, den es nicht gibt.
       batch: anbieterVon(w.model) === "anthropic",
@@ -449,7 +437,6 @@ export function route(
       thinking: denkenFuer(w.model, HAIKU_THINKING_TOKENS),
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
-      werkzeugeNachladen: false,
       batch: false,
       grund:
         (sonnetErlaubt
@@ -481,7 +468,6 @@ export function route(
       thinking: denkenFuer(w.model, THINKING_MINIMUM),
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
-      werkzeugeNachladen: false,
       batch: false,
       grund: `Kurze proaktive Nachricht: ${modellKurz(w.model)}` + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Kurze proaktive Nachricht"),
@@ -503,7 +489,6 @@ export function route(
       thinking: denkenFuer(w.model, THINKING_MINIMUM),
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
-      werkzeugeNachladen: false,
       batch: false,
       grund: (sonnetErlaubt ? "Proaktiv: Sonnet" : "Proaktiv: Budget ueber 80 % — Haiku") + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, sonnetErlaubt ? "Morgengruss" : "Morgengruss, Budget ueber 80 %"),
@@ -529,7 +514,6 @@ export function route(
       thinking: { type: "disabled" },
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
-      werkzeugeNachladen: false,
       batch: false,
       grund: `Interne Umformung: ${modellKurz(w.model)} ohne Denken` + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Interne Ableitung"),
@@ -583,20 +567,13 @@ export function route(
     // mehrere Tester aktiv sind, bleibt der gemeinsame Kopf ohnehin warm und
     // Nachladen lohnt sich nicht mehr.
     //
-    // Gesteuert wird das jetzt ueber /admin (werkzeugeNachladen), ohne Deploy.
     // NUR hier: der normale Chat ist der einzige Zweig, den die Stufe betrifft.
     kurz: gedrosselt,
     // Denken nur bei fremden Modellen — Anthropic steuert das ueber `thinking`.
     // Bei Drosselung aus: Denk-Tokens sind der teuerste Posten pro Nachricht,
     // und die Stufe soll ja sparen.
     reasoning: istFremdesModell(model) ? (gedrosselt ? false : chatReasoning()) : undefined,
-    // Fremde Modelle NIE mit Nachladen: das Such-Werkzeug ist ein
-    // SERVER-Werkzeug von Anthropic. Bei OpenRouter gaebe es nichts, was es
-    // ausfuehrt — die uebrigen Definitionen blieben als `defer_loading`
-    // markiert liegen und waeren fuer das Modell unerreichbar. Genau die
-    // stille Sorte Ausfall, gegen die dieser ganze Umbau gebaut ist.
     kontextVoll: kontextVollFuer(model),
-    werkzeugeNachladen: istFremdesModell(model) ? false : istHaiku ? (opts.werkzeugeNachladen ?? true) : true,
     batch: false,
     grund: (gedrosselt ? `Chat: ${modellKurz(model)}, gedrosselt (Budget ueber 85 %)` : `Chat: ${modellKurz(model)}`) + wChat.hinweis,
     // DIE ZENTRALE REGEL DIESES UMBAUS: task_type "chat" benutzt das
@@ -629,8 +606,11 @@ export function route(
  * gehen. Nachladen spart davon etwa die Haelfte. Bei mehreren aktiven Testern
  * bleibt der gemeinsame Kopf ohnehin warm und der Vorteil verschwindet wieder.
  *
- * Deshalb steht hier kein fester Wert mehr, sondern die Einstellung
- * `werkzeugeNachladen` auf /admin — siehe route().
+ * Seit dem 26.08. ist das entschieden: es gehen IMMER alle Werkzeuge mit.
+ * Der Grund steht in lib/coachTools.ts — ein Werkzeug, das der Coach nicht
+ * sieht, ist fuer den Athleten dasselbe wie eines, das es nicht gibt, und
+ * genau das ist in Produktion passiert (Strava-Segmente). Der Schalter dafuer
+ * ist entfernt; Zurueckhaltung waere hier am falschen Ende gespart.
  */
 
 /** Nur fuer die Anzeige: kurzer Modellname. */

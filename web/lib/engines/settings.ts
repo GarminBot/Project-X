@@ -66,18 +66,6 @@ export const STANDARD_ENGINE_SETTINGS: Required<EngineSettings> = {
   wakeFensterStunden: 4,
   wakeMorgenEndeStunde: 12,
   wakeLetzteChanceMinuten: 60,
-  // 1 = Werkzeuge erst bei Bedarf laden, 0 = alle Definitionen mitschicken.
-  //
-  // UMGESTELLT am 18.08.2026 von 1 auf 0. Nachladen spart gemessen rund 4'000
-  // Tokens pro Nachricht — auf DeepSeek Flash sind das 0.0003 $. Dagegen steht
-  // ein struktureller Nachteil: ein Werkzeug, das die Suche nicht findet,
-  // existiert fuer das Modell nicht, und ob es sucht, ist nicht garantiert.
-  // Fuer einen Drittelrappen ist das der falsche Handel.
-  //
-  // Betrifft ohnehin nur Anthropic-Modelle: bei OpenRouter ist Nachladen hart
-  // aus, weil das Such-Werkzeug ein SERVER-Werkzeug von Anthropic ist.
-  werkzeugeNachladen: 0,
-
   // 0 = aus der Datenbankverbindung ableiten (lib/fanout.ts).
   //
   // Bewusst KEINE feste Zahl als Vorgabe: die Obergrenze haengt daran, welcher
@@ -203,11 +191,6 @@ export const EINSTELLUNGS_TEXTE: Record<keyof EngineSettings, { label: string; h
   // 18.08. abgeschaltet, der Prompt behauptete aber weiter, nur
   // edit_planned_workouts sei geladen und alles andere muesse gesucht werden
   // — ueber ein Werkzeug, das gar nicht mehr mitgeschickt wurde.
-  werkzeugeNachladen: {
-    label: "Werkzeuge erst bei Bedarf laden",
-    hilfe: "1 = nur die drei täglich gebrauchten Werkzeuge gehen immer mit, den Rest holt sich der Coach über die Suche (spart rund 4'000 Tokens pro Nachricht). 0 = alle Definitionen immer mitschicken, falls der Coach ein Werkzeug nicht findet.",
-    einheit: "1/0",
-  },
   fanoutMax: {
     label: "Athleten gleichzeitig bearbeiten",
     hilfe:
@@ -260,7 +243,6 @@ export const GRENZEN: Record<keyof EngineSettings, [number, number]> = {
   wakeFensterStunden: [1, 12],
   wakeMorgenEndeStunde: [8, 18],
   wakeLetzteChanceMinuten: [15, 240],
-  werkzeugeNachladen: [0, 1],
   fanoutMax: [0, 16],
 };
 
@@ -322,7 +304,7 @@ export async function ladeEngineSettings(): Promise<Required<EngineSettings>> {
  * unsichtbar. In Produktion ist genau das passiert: die Zeile vom 08.08.
  * trug 27 Schluessel, und vier spaeter im Code angehobene Werte
  * (memoryBudgetZeichen 600 statt 2000, memoryBasisAnzahl 6 statt 10,
- * memoryMaxZeichen 200 statt 400, werkzeugeNachladen 1 statt 0) wirkten nie.
+ * memoryMaxZeichen 200 statt 400) wirkten nie.
  *
  * Jetzt bleibt in der Zeile nur, was der Betreiber tatsaechlich anders will.
  * Alles andere folgt weiterhin dem Code — so, wie es die Oberflaeche mit

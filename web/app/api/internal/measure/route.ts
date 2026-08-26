@@ -57,7 +57,6 @@ export async function GET(req: Request) {
   // Kontextgroesse, die so nie an ein Modell geht.
   const routing = await routeFuerAthlet(userId, "chat", undefined, {
     fremdErlaubt: true,
-    werkzeugeNachladen: cfg.werkzeugeNachladen !== 0,
   });
 
   const kontext = buildAthleteContext({
@@ -88,17 +87,10 @@ export async function GET(req: Request) {
   }
 
   const system = coachSystemBlocks().map((b) => b.text).join("\n");
-  const cfgNachladen = cfg.werkzeugeNachladen !== 0;
-  // Bei defer_loading geht das Schema NICHT in den Kontext — nur Name und
-  // Beschreibung, damit das Modell das Werkzeug über die Suche findet. Die
-  // reine JSON-Länge würde hier also das Gegenteil messen.
-  const toolsGezaehlt = coachTools(cfgNachladen)
-    .map((t) => {
-      const r = t as unknown as Record<string, unknown>;
-      if (r.defer_loading === true) return JSON.stringify({ name: r.name, description: r.description });
-      return JSON.stringify(t);
-    })
-    .join("");
+  // Seit dem 26.08. gehen alle Werkzeuge immer voll mit — die frühere
+  // Sonderbehandlung für `defer_loading` (nur Name und Beschreibung zählen)
+  // ist damit hinfällig. Gemessen wird jetzt, was tatsächlich im Prefix steht.
+  const toolsGezaehlt = coachTools().map((t) => JSON.stringify(t)).join("");
   const tools = toolsGezaehlt;
   const toolsVoll = JSON.stringify(COACH_TOOLS);
 
