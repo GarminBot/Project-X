@@ -19,8 +19,8 @@ import { db } from "@/db";
 import { systemPulse } from "@/db/schema";
 
 // "watchdog-erwartet-seit" ist KEIN Lebenszeichen, sondern der Startpunkt der
-// 36-Stunden-Uhr: der externe Tick setzt ihn einmalig, wenn es noch gar keine
-// Watchdog-Zeile gibt. Ohne ihn waere "nie gelaufen" von "die Tabelle ist neu"
+// Verfallsuhr (WATCHDOG_GRENZE_MIN): der externe Tick setzt sie einmalig, wenn
+// es noch gar keine Watchdog-Zeile gibt. Ohne sie waere "nie gelaufen" von "die Tabelle ist neu"
 // nicht zu unterscheiden — und genau daraus entstand am 19.08. um 09:21 der
 // erste, falsche ops-Alarm, keine zwoelf Stunden nach dem Deploy der Tabelle.
 // Bewusst eine EIGENE Zeile: in die Watchdog-Zeile zu schreiben wuerde einen
@@ -108,11 +108,39 @@ export const TAKT_GRENZE_MIN = 60;
 /**
  * Ab wann der Watchdog selbst als tot gilt (geprueft vom externen Tick).
  *
- * Er laeuft einmal taeglich ueber Vercel Cron, und Vercel streut den Zeitpunkt
- * um bis zu 59 Minuten. 36 Stunden lassen einen ausgelassenen Tageslauf zu,
- * ohne dass die Streuung selbst schon Alarm ausloest.
+ * ── DIE ALTE SCHWELLE WAR ARITHMETISCH UNMOEGLICH ──────────────────────────
+ *
+ * Hier standen 36 Stunden, mit der Begruendung, das lasse "einen ausgelassenen
+ * Tageslauf zu". Das kann nicht stimmen. Bei einem TAEGLICHEN Lauf mit bis zu
+ * 59 Minuten Streuung sind die groessten zulaessigen Luecken:
+ *
+ *   kein Lauf ausgelassen  ->  bis  25 h
+ *   EIN Lauf ausgelassen   ->  bis  49 h     <- 36 h liegt darunter
+ *   zwei ausgelassen       ->  bis  73 h
+ *
+ * Ein einziger verpasster Lauf erzeugt also eine Luecke von bis zu 49 Stunden,
+ * und der Alarm faellt bei 36 — rund zwoelf Stunden BEVOR der naechste Lauf
+ * ueberhaupt faellig waere. Die Schwelle tolerierte damit gar nichts.
+ *
+ * Belegt: drei Alarme in acht Tagen (19.08., 21.08. 02:41, 26.08. 02:20),
+ * jeder exakt 36 h nach dem letzten Lauf um 14:14 — und jedes Mal war der
+ * 10-Minuten-Takt nachweislich gesund. Ein Alarm, der alle paar Tage ohne
+ * Handlungsbedarf eintrifft, bringt einem bei, Alarme zu ignorieren; damit
+ * beschaedigt er genau den einen, auf den es ankommt.
+ *
+ * ── DIE NEUE ─────────────────────────────────────────────────────────────
+ *
+ * 52 Stunden: ueber der 49-Stunden-Linie (ein ausgelassener Tag wird
+ * toleriert) und deutlich unter 73 (zwei ausgelassene Tage melden). Zusammen
+ * mit dem zweiten taeglichen Anlauf (vercel.json watchdog-2) heisst ein Alarm
+ * jetzt: seit ueber zwei Tagen ist KEINER von vier Versuchen durchgekommen —
+ * das ist ein Befund, kein Rauschen.
+ *
+ * WENN DER ZEITPLAN GEAENDERT WIRD, MUSS DIESE ZAHL MIT. Die Regel lautet:
+ * Schwelle > (tolerierte ausgelassene Tage + 1) × 24 h + 1 h Streuung.
+ * tests/watchdogSchwelle.test.mjs haelt das fest.
  */
-export const WATCHDOG_GRENZE_MIN = 36 * 60;
+export const WATCHDOG_GRENZE_MIN = 52 * 60;
 
 export function alterMinuten(puls: Puls | null, jetzt = Date.now()): number | null {
   return puls ? Math.round((jetzt - puls.at.getTime()) / 60_000) : null;

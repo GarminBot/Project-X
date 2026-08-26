@@ -267,7 +267,8 @@ async function lauf(anfrageUrl: string) {
       // Watchdog hat fuer genau diese Lage eine Fehlalarm-Bremse (zweiter,
       // unabhaengiger Beleg), diese Gegenrichtung hatte keine.
       //
-      // Statt zu alarmieren wird die 36-Stunden-Uhr gestartet: bleibt der
+      // Statt zu alarmieren wird die Verfallsuhr gestartet
+      // (WATCHDOG_GRENZE_MIN): bleibt der
       // Watchdog danach wirklich aus, feuert der Alarm ab dem Startpunkt
       // gemessen — nur eben mit einem Beleg statt mit einer Leerstelle. Die
       // Marke wird NIE aufgefrischt, sonst liefe die Uhr nie ab.

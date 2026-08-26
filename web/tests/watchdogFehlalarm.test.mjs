@@ -48,7 +48,7 @@ test("Watchdog-Gegenprobe", async (t) => {
     // Tabelle frisch, Watchdog noch nie gelaufen, keine Marke.
     const e = entscheide({ watchdog: null, erwartetSeit: null }, JETZT);
     assert.equal(e.alarm, false, "meldet den Watchdog weiterhin als tot");
-    assert.equal(e.uhrGestartet, true, "die 36-Stunden-Uhr wurde nicht gestartet");
+    assert.equal(e.uhrGestartet, true, "die Verfallsuhr wurde nicht gestartet");
   });
 
   await t.test("die Uhr wird nur EINMAL gestartet, danach laeuft sie", () => {
@@ -64,13 +64,27 @@ test("Watchdog-Gegenprobe", async (t) => {
     const knappDrunter = entscheide({ watchdog: null, erwartetSeit: vor(WATCHDOG_GRENZE_MIN) }, JETZT);
     assert.equal(knappDrunter.alarm, false, "die Grenze selbst darf noch nicht ausloesen");
     const drueber = entscheide({ watchdog: null, erwartetSeit: vor(WATCHDOG_GRENZE_MIN + 1) }, JETZT);
-    assert.equal(drueber.alarm, true, "nach 36 h ohne Watchdog fehlt der Alarm");
+    assert.equal(drueber.alarm, true, "ueber der Schwelle fehlt der Alarm");
+  });
+
+  await t.test("EIN ausgelassener Tageslauf alarmiert nicht", () => {
+    // Hier stand frueher 40 h als "echter Ausfall" — bei einer Schwelle von
+    // 36 h. Das war die eigentliche Fehlannahme: bei einem TAEGLICHEN Lauf mit
+    // bis zu 59 Minuten Streuung erzeugt ein einziger verpasster Lauf eine
+    // Luecke von bis zu 49 Stunden. 40 h sind also der NORMALFALL nach einem
+    // Aussetzer, kein Ausfall.
+    //
+    // In Produktion hat genau das dreimal in acht Tagen alarmiert (19.08.,
+    // 21.08. 02:41, 26.08. 02:20) — jedes Mal, waehrend der 10-Minuten-Takt
+    // nachweislich lief.
+    const e = entscheide({ watchdog: vor(40 * 60), erwartetSeit: null }, JETZT);
+    assert.equal(e.alarm, false, "ein einzelner verpasster Tageslauf alarmiert immer noch");
   });
 
   await t.test("ein echter Ausfall wird weiterhin gemeldet (Regression)", () => {
-    // 40 Stunden seit dem letzten Lauf — das ist der Fall, fuer den es den
-    // Alarm gibt.
-    const e = entscheide({ watchdog: vor(40 * 60), erwartetSeit: null }, JETZT);
+    // 55 Stunden: das ist mehr, als ein einzelner ausgelassener Lauf erklaeren
+    // kann (max. 49 h) — hier ist wirklich etwas kaputt.
+    const e = entscheide({ watchdog: vor(55 * 60), erwartetSeit: null }, JETZT);
     assert.equal(e.alarm, true);
     assert.equal(e.uhrGestartet, false, "bei vorhandener Watchdog-Zeile wird keine Marke gesetzt");
   });
@@ -83,7 +97,7 @@ test("Watchdog-Gegenprobe", async (t) => {
   });
 
   await t.test("laeuft der Watchdog nach der Marke doch noch, gewinnt sein Puls", () => {
-    // Sonst haette die alte Marke Vorrang und wuerde nach 36 h alarmieren,
+    // Sonst haette die alte Marke Vorrang und wuerde nach Ablauf der Schwelle alarmieren,
     // obwohl der Watchdog gerade eben gelaufen ist.
     const e = entscheide({ watchdog: vor(30), erwartetSeit: vor(50 * 60) }, JETZT);
     assert.equal(e.alarm, false);
@@ -110,7 +124,7 @@ test("die Route selbst", async (t) => {
     assert.ok(/alter !== null && alter > WATCHDOG_GRENZE_MIN/.test(code), "die neue Bedingung fehlt");
   });
 
-  await t.test("startet stattdessen die 36-Stunden-Uhr", () => {
+  await t.test("startet stattdessen die Verfallsuhr", () => {
     assert.ok(code.includes('lesePuls("watchdog-erwartet-seit")'), "die Marke wird nicht gelesen");
     assert.ok(code.includes('merkePuls("watchdog-erwartet-seit"'), "die Marke wird nicht gesetzt");
   });
