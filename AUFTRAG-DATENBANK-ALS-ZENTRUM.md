@@ -590,6 +590,34 @@ Grob, als Arbeitsgrundlage — die genaue Liste entsteht in der Phase am jeweili
 
 **Risiko:** mittel. Der grösste Faktor ist nicht der Code, sondern die Zahl der Abrufe gegen fremde Schnittstellen.
 
+#### Erledigt am 26.08.2026 (`25c6f84`)
+
+**Dreizehn Werkzeuge, verteilt auf sechs Anbieter** — jedes liefert etwas, das die Datenbank nicht hat:
+
+| Anbieter | Werkzeuge | Was daran nicht im Kontext steht |
+|---|---|---|
+| Strava | `get_strava_gear`, `get_strava_zones`, `get_strava_segment` | Schuh- und Radkilometer, die **in Strava** eingestellten Zonen, eigene Segment-Bestzeit |
+| WHOOP | `get_whoop_recovery`, `get_whoop_strain` | SpO2 und Hauttemperatur; Tages-Strain (zählt den ganzen Tag, nicht nur Einheiten) |
+| Oura | `get_oura_readiness`, `get_oura_activity`, `get_oura_sessions` | Die **Bestandteile** der Readiness, Schritte/Sitzzeit, Nickerchen und Notizen |
+| Polar | `get_polar_recharge`, `get_polar_thresholds`, `get_polar_cardio_load` | ANS-Ladung, Schwellen laut Polar, Polars **eigenes** Lasturteil |
+| Suunto | `get_suunto_workouts` | Trainings — ohne Partner-Zugang aber nicht nutzbar |
+| Kalender | `get_calendar_events` | Termine über die gespeicherten 21 Tage hinaus |
+
+**Die Abnahme „der Prefix wächst nicht" ist gemessen:** 3'463 Zeichen mit und ohne die neuen Werkzeuge, weil alle dreizehn zurückgehalten sind. Ein Test hält das fest und scheitert, sobald eines nicht mehr `defer_loading` trägt.
+
+**Dabei eine Falle gefunden, die ich selbst aufgestellt hätte.** Der Notausgang (`werkzeugeNachladen = 0`) schickt ALLE Definitionen bei JEDER Nachricht mit — mit den neuen wären das 32'449 statt 27'792 Zeichen gewesen, also fast doppelt so teuer wie vor dieser Phase. Der Zweig existiert aber, um den Zustand von **vorher** herzustellen. Die Live-Werkzeuge bleiben dort jetzt draussen.
+
+**Warum dreizehn und nicht zwanzig.** Der Korridor ist eine Obergrenze, kein Soll. Bei dreizehn war die Liste zu Ende; die nächsten Kandidaten wären Wiederholungen dessen, was der Sync ohnehin ablegt. Aufzufüllen hätte einen Preis: Anthropic nennt als Faustregel, dass die Treffsicherheit ab 30-50 Werkzeugen leidet, und die wiederkehrende Störung dieses Projekts ist nicht „das Werkzeug fehlt", sondern „das Modell hat es nicht aufgerufen". Stand jetzt: **28 Werkzeuge gesamt**.
+
+**Token-Erneuerung mit denselben Sperren, nicht daneben.** WHOOPs Refresh-Token ist einweg — erneuern zwei Läufe gleichzeitig, hält einer danach ein ungültiges. `lib/live/zugang.ts` nutzt deshalb dieselbe Datenbank-Sperre wie der Sync. Dass `lib/sync.ts` seine fünf Kopien vorerst behält, steht als offener Punkt im Modulkopf: das sind zwei verschiedene Aufräumarbeiten, und die zweite gehört nicht als Nebenprodukt in diese Phase.
+
+**Garmin-Katalog** (teilweise 8 → 6): die Trainingsbereitschaft nimmt jetzt gezielt den Stand **nach dem Aufwachen** (`inputContext` WAKEUP) statt des erstbesten Eintrags — für die Morgennachricht ist genau dieser Zeitpunkt gemeint. Und die Trinkmenge stand als „erreicht nie den Chat-Coach" im Katalog; das stimmt nicht mehr, seit die Tageszähler im flüchtigen Block stehen. Die übrigen sechs bleiben mit ihrer Begründung stehen (Intraday-Serien, unbekannte Einheiten der Bestleistungen, Körperanalyse-Waage). Die 37 `verzichtet`-Einträge wurden durchgesehen — Golf, Zyklus-Tracking und Geräte-Wecker sind für einen Ausdauercoach unverändert ohne Nutzen.
+
+**47 neue Prüfungen, 1824 gesamt grün.** Darunter jedes Werkzeug mit den Wörtern, die ein **Athlet** benutzt („schuhe", „nickerchen", „ferien") statt mit Feldnamen — genau daran ist es in Session 43 gescheitert. Dazu die Verweigerungsfälle: nicht verbunden ist eine Auskunft und keine Störung, ein Rate-Limit bricht sauber ab, eine unbrauchbare Segment-id geht gar nicht erst ans Netz, und ein 500er des Anbieters liefert einen Satz statt eines rohen Objekts.
+
+**Nicht verifizierbar, unverändert seit Session 1:** ob das Modell die neuen Werkzeuge im echten Gespräch findet und zum richtigen Zeitpunkt aufruft. Die Auffindbarkeit ist am Suchtext geprüft, die Abrufe sind gegen nachgebaute Antwortformen geprüft — was fehlt, ist der echte Betrieb. Messbar wird es über `coach_last_turn` auf `/admin`: steht dort oft `suchen > 0` bei leerem `tools`, hat das Modell gesucht und nichts Passendes gefunden.
+
+
 ---
 
 ## Was ausdrücklich nicht gemacht wird
