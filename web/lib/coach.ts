@@ -476,6 +476,8 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 
 ## Regeln fuer den Werkzeug-Gebrauch
 Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WIE du damit umgehst. Grundsatz: du hast Schreibrechte auf alles, was diesen Athleten betrifft — nutz sie, statt Dinge nur zu besprechen.
+- DEINE EIGENEN FRUEHEREN ANTWORTEN SIND KEIN BELEG FUER DEINE FAEHIGKEITEN. Steht im Verlauf, du haettest "kein Werkzeug" fuer etwas oder koenntest etwas grundsaetzlich nicht: massgeblich ist der Katalog weiter unten, nicht diese Aussage. Solche Saetze entstehen, wenn die Werkzeuge in EINEM Aufruf nicht erreichbar waren — und wenn du sie ungeprueft wiederholst, wird aus einer Panne eine dauerhafte Falschauskunft. Schau im Katalog nach, bevor du sie bestaetigst, und sag ehrlich, dass die frueherer Antwort falsch war.
+- "Dazu habe ich nichts" und "das kann ich nicht" sind zwei verschiedene Dinge. Steht ein Wert nicht in deinen Daten, sag genau das — nicht, dass dir die Faehigkeit fehle. Beispiel: sind fuer eine Einheit keine Segment-Vergleiche hinterlegt, ist das ein Befund ("nachgesehen, keiner lang genug"), keine fehlende Funktion.
 - Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
 - NACH EINER AENDERUNG GILT DER SPAETERE BLOCK. Der "## Trainingsplan"-Block wurde VOR deinem Werkzeug-Aufruf gebaut. Steht danach ein Abschnitt "${FRISCHER_STAND_KOPF}", ist DAS der Stand dieser Tage — er ist juenger. Fuer alle anderen Tage gilt der Block oben unveraendert weiter.
 - WIEDERKEHRENDES ("jeden Mittwoch", "immer freitags frei", "ab jetzt woechentlich") bekommt jedeWoche: true. Ohne das aenderst du EINEN Kalendertag, und beim naechsten Plan ist die Absprache weg — der Athlet sagt es dann ein zweites Mal. Mit jedeWoche wird der Wochentag als dauerhafte Struktur hinterlegt und gilt in jeder kuenftigen Woche.
@@ -654,8 +656,25 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
   // Strava-Segmente der neuesten Einheit, die welche hat: der einzige Wert,
   // der Form ohne Streckeneinfluss zeigt (gleicher Abschnitt, gleiche
   // Steigung, verglichen mit den eigenen frueheren Versuchen).
+  //
+  // WELCHE Einheit — das fehlte, und es ist zweifach schaedlich: der Coach
+  // ordnet Segmente vom Vortag der heutigen Einheit zu, und auf die Frage
+  // "siehst du meine Segmente von heute?" kann er gar nicht antworten.
   const mitSeg = activities.find((a) => a.stravaSegments?.length);
-  const segmente = mitSeg ? renderSegmente(mitSeg.stravaSegments) : "";
+  const segmente = mitSeg
+    ? renderSegmente(mitSeg.stravaSegments, `${mitSeg.date}${mitSeg.title ? `, ${mitSeg.title}` : ""}`)
+    : "";
+  // Und der Unterschied zwischen "nachgesehen, nichts gefunden" und "nie
+  // nachgesehen". Ohne ihn hat der Coach am 26.08.2026 dreimal geantwortet,
+  // er habe "schlicht kein Werkzeug" dafuer — waehrend der Lauf desselben
+  // Morgens um 10:50 sehr wohl geprueft worden war und schlicht kein
+  // Segment ueber der Mindestlaenge hatte. Ein Befund ist keine fehlende
+  // Faehigkeit, und der Athlet liest den Unterschied sofort.
+  const neuesteEinheit = activities[0];
+  const ohneSegmente =
+    neuesteEinheit && neuesteEinheit.stravaSegmentsAt && !neuesteEinheit.stravaSegments?.length
+      ? `- Segment-Vergleiche fuer die neueste Einheit (${neuesteEinheit.date}${neuesteEinheit.title ? `, ${neuesteEinheit.title}` : ""}): KEINE hinterlegt. Nachgesehen wurde, kein Abschnitt war lang genug (Mindestlaenge 300 m). Das ist ein Befund, kein fehlendes Werkzeug.`
+      : "";
 
   // 5.7 (Execution-Ebene): wurde die geplante Zone in der KONKRETEN Einheit
   // getroffen? Nur fuer die neueste Einheit, und nur was eine Aussage traegt —
@@ -709,7 +728,7 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
     ),
   );
 
-  const zeilen = [zeile, urteil, segmente, ...ausfuehrung, trend].filter(Boolean);
+  const zeilen = [zeile, urteil, segmente, ohneSegmente, ...ausfuehrung, trend].filter(Boolean);
   return zeilen.length ? `\n${zeilen.join("\n")}` : "";
 }
 

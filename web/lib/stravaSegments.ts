@@ -136,7 +136,7 @@ function zeit(sek: number): string {
  * Anstiege. Ein Segment ohne Rang und ohne Steigung ist für die Beurteilung
  * einer Einheit belanglos und kostet nur Tokens.
  */
-export function renderSegmente(segmente: StravaSegmentErgebnis[] | null | undefined): string {
+export function renderSegmente(segmente: StravaSegmentErgebnis[] | null | undefined, herkunft?: string): string {
   if (!segmente?.length) return "";
   const bemerkenswert = segmente.filter((s) => s.prRang != null || (s.steigungProzent ?? 0) >= 3);
   if (bemerkenswert.length === 0) return "";
@@ -156,5 +156,6 @@ export function renderSegmente(segmente: StravaSegmentErgebnis[] | null | undefi
   });
   // Die Einordnung des Rangs MUSS dabeistehen: er ist eine Momentaufnahme vom
   // Upload-Zeitpunkt, kein Live-Rang (siehe StravaSegmentErgebnis in schema.ts).
-  return `- Segment-Vergleiche (gleiche Abschnitte wie frueher): ${teile.join(" | ")} (Rang jeweils gegen die eigenen früheren Versuche, Stand Upload)`;
+  const woher = herkunft ? ` aus der Einheit ${herkunft}` : "";
+  return `- Segment-Vergleiche${woher} (gleiche Abschnitte wie frueher): ${teile.join(" | ")} (Rang jeweils gegen die eigenen früheren Versuche, Stand Upload)`;
 }
