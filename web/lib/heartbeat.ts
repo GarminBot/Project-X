@@ -57,6 +57,8 @@ import { systemPulse } from "@/db/schema";
 // Athleten, nicht bei 100. Diese Zeile macht die Zahl laufend sichtbar,
 // statt sie einmal von Hand zu holen.
 export type PulsId =
+  // Welcher Commit gerade bedient — geschrieben bei jedem Hintergrund-Lauf.
+  | "version"
   | "tick-extern"
   | "tick-vercel"
   | "watchdog"
@@ -83,6 +85,38 @@ export async function merkePuls(id: PulsId, note?: string): Promise<void> {
   } catch (err) {
     console.error(`merkePuls(${id}) fehlgeschlagen:`, err);
   }
+}
+
+/**
+ * Festhalten, welcher Commit gerade bedient.
+ *
+ * ── WOFUER, UND WARUM ES DAS BRAUCHT ───────────────────────────────────────
+ *
+ * Von aussen war nicht feststellbar, welche Code-Version live ist. Fuer die
+ * meisten Aenderungen ist das folgenlos; fuer eine geht es nicht ohne.
+ *
+ * Beim ENTFERNEN einer Spalte ist die Reihenfolge zwingend: erst den Code
+ * deployen, der sie nicht mehr kennt, DANN droppen. Laeuft beim Drop noch der
+ * alte Code, faellt jede Seite mit 42703 aus — er selektiert eine Spalte, die
+ * es nicht mehr gibt. Ohne Versionsangabe bleibt nur Warten und Hoffen, und
+ * genau das ist am 26.08. schiefgegangen: die drei chat_summary-Spalten
+ * wurden rund 15 Minuten nach dem Push gedroppt, fuenf Minuten spaeter
+ * scheiterte der plan-review-Lauf fuer alle vier Athleten, und der Drop
+ * musste zurueckgerollt werden.
+ *
+ * Vercel setzt VERCEL_GIT_COMMIT_SHA in jeder Bereitstellung. Diese Zeile
+ * macht daraus eine Frage, die sich mit einer Abfrage beantworten laesst:
+ * bedient die Bereitstellung schon den Commit, der die Spalte nicht mehr
+ * kennt? Erst dann darf gedroppt werden.
+ *
+ * Lokal ist die Variable leer — dann wird nichts geschrieben, statt "unknown"
+ * einzutragen und die Zeile wertlos zu machen.
+ */
+export async function merkeVersion(): Promise<void> {
+  const sha = process.env.VERCEL_GIT_COMMIT_SHA;
+  if (!sha) return;
+  const zweig = process.env.VERCEL_GIT_COMMIT_REF ?? "?";
+  await merkePuls("version", `${sha.slice(0, 7)} (${zweig})`);
 }
 
 export async function lesePuls(id: PulsId): Promise<Puls | null> {
@@ -188,6 +222,10 @@ export async function merkeLauf(
   // wuerde einen Dauerausfall als gesunden Betrieb ausweisen.
   if (zahlen.laeuft) {
     await merkePuls(`lauf-${route}` as PulsId, "laeuft seit gerade eben");
+    // Am START festhalten, welcher Commit bedient — nicht am Ende. Bricht der
+    // Lauf ab, ist die Version trotzdem bekannt, und genau dann braucht man
+    // sie.
+    await merkeVersion();
     return;
   }
   const teile = [

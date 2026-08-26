@@ -436,6 +436,12 @@ export default async function AdminPage({
   // zeigt, ob STRAVA es zulaesst. Das Kontingent gilt fuer die ganze
   // Anwendung, nicht pro Athlet — es waechst also mit jedem Konto.
   const stravaKontingent = await lesePuls("kontingent-strava");
+  // WELCHER COMMIT BEDIENT GERADE. Steht hier, weil es eine Frage gibt, die
+  // sich ohne diese Angabe nicht beantworten laesst: darf eine Spalte schon
+  // gedroppt werden? Beim Entfernen muss der Code ZUERST live sein — laeuft
+  // beim Drop noch der alte, faellt jede Seite mit 42703 aus. Am 26.08. ist
+  // genau das passiert und musste zurueckgerollt werden.
+  const version = await lesePuls("version");
   const taktAlterMin = alterMinuten(taktPuls);
   const taktLage =
     taktAlterMin === null
@@ -547,6 +553,17 @@ export default async function AdminPage({
             </p>
           );
         })()}
+        <p className="mb-3 text-xs text-zinc-500">
+          Live-Stand:{" "}
+          {version?.note ? (
+            <>
+              <code>{version.note}</code> — gemeldet {alterText(alterInMinuten(version.at))}. Vor dem Entfernen
+              einer Datenbank-Spalte muss hier der Commit stehen, der sie nicht mehr kennt.
+            </>
+          ) : (
+            <>noch nicht gemeldet (seit dem Deploy lief kein Hintergrund-Lauf).</>
+          )}
+        </p>
         <ul className="space-y-1 text-sm">
           {laeufe.map(({ route, puls }) => {
             const alt = alterInMinuten(puls?.at);
