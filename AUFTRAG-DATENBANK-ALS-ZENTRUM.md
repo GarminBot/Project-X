@@ -530,7 +530,9 @@ Das Dokument sprach von 24; es sind **25** (`db/schema.ts`, `pgTable`-Aufrufe ge
 | `system_pulse` | — | — | Betriebsüberwachung. |
 | `verarbeitete_updates` | — | — | Entprellung eingehender Webhooks. |
 
-**Beim Zusammenstellen aufgefallen, nicht behoben:** `chat_summary`, `chat_summary_upto` und `chat_summary_at` auf `athlete_profiles` sind seit dem Wegfall von `lib/chatSummary.ts` tot — weder geschrieben noch gelesen. Sie gehören in dieselbe Kategorie wie die in Phase 8 entfernten Spalten und brauchen denselben zweistufigen Ablauf (Code deployen, dann droppen). Bewusst nicht in dieser Phase, um sie nicht mit den Schreibrechten zu vermengen.
+**Beim Zusammenstellen aufgefallen — nachgeholt am 26.08.2026 (`3a98b3c`):** `chat_summary`, `chat_summary_upto` und `chat_summary_at` auf `athlete_profiles` waren seit dem Wegfall von `lib/chatSummary.ts` tot. Entfernt im zweistufigen Ablauf (Code zuerst, Drop nach dem Deploy).
+
+Dabei kam heraus, dass sie **nicht leer** waren: bei drei von vier Konten standen dort 369 bis 810 Zeichen alte Gesprächs-Zusammenfassungen. Abgeleitet und von niemandem gelesen — aber Inhalt des Athleten, und deshalb vor dem Drop nach `Dokumente/AI-Coach-Sicherung/` gesichert. **Tot hiess hier: der Code kennt sie nicht mehr — nicht: da steht nichts.**
 
 
 ---
@@ -613,7 +615,9 @@ Grob, als Arbeitsgrundlage — die genaue Liste entsteht in der Phase am jeweili
 
 **Warum dreizehn und nicht zwanzig.** Der Korridor ist eine Obergrenze, kein Soll. Bei dreizehn war die Liste zu Ende; die nächsten Kandidaten wären Wiederholungen dessen, was der Sync ohnehin ablegt. Aufzufüllen hätte einen Preis: Anthropic nennt als Faustregel, dass die Treffsicherheit ab 30-50 Werkzeugen leidet, und die wiederkehrende Störung dieses Projekts ist nicht „das Werkzeug fehlt", sondern „das Modell hat es nicht aufgerufen". Stand jetzt: **28 Werkzeuge gesamt**.
 
-**Token-Erneuerung mit denselben Sperren, nicht daneben.** WHOOPs Refresh-Token ist einweg — erneuern zwei Läufe gleichzeitig, hält einer danach ein ungültiges. `lib/live/zugang.ts` nutzt deshalb dieselbe Datenbank-Sperre wie der Sync. Dass `lib/sync.ts` seine fünf Kopien vorerst behält, steht als offener Punkt im Modulkopf: das sind zwei verschiedene Aufräumarbeiten, und die zweite gehört nicht als Nebenprodukt in diese Phase.
+**Token-Erneuerung mit denselben Sperren, nicht daneben.** WHOOPs Refresh-Token ist einweg — erneuern zwei Läufe gleichzeitig, hält einer danach ein ungültiges. Die Live-Werkzeuge nutzen deshalb dieselbe Datenbank-Sperre wie der Sync.
+
+**Nachgeholt am 26.08.2026 (`3a98b3c`):** die fünf Kopien in `lib/sync.ts` sind zusammengelegt, alles läuft jetzt über `lib/anbieterZugang.ts`. Beim Zusammenlegen zeigte sich, dass die Kopien **bereits auseinandergelaufen** waren — die Live-Fassung wartete 15 Sekunden im 500-ms-Takt auf einen fremden Refresh, `sync.ts` 30 Sekunden im 250-ms-Takt, und der Kommentar dort erklärt warum. Genau die Sorte Fehler, die man in einer von sechs Kopien korrigiert.
 
 **Garmin-Katalog** (teilweise 8 → 6): die Trainingsbereitschaft nimmt jetzt gezielt den Stand **nach dem Aufwachen** (`inputContext` WAKEUP) statt des erstbesten Eintrags — für die Morgennachricht ist genau dieser Zeitpunkt gemeint. Und die Trinkmenge stand als „erreicht nie den Chat-Coach" im Katalog; das stimmt nicht mehr, seit die Tageszähler im flüchtigen Block stehen. Die übrigen sechs bleiben mit ihrer Begründung stehen (Intraday-Serien, unbekannte Einheiten der Bestleistungen, Körperanalyse-Waage). Die 37 `verzichtet`-Einträge wurden durchgesehen — Golf, Zyklus-Tracking und Geräte-Wecker sind für einen Ausdauercoach unverändert ohne Nutzen.
 
