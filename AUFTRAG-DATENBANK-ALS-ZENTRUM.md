@@ -1,6 +1,10 @@
 # Auftrag: Die Datenbank ist das Zentrum
 
-Stand: 2026-08-25 · Entscheidung Wettkämpfe: **Weg A** (eine Auflösung, keine Duplikat-Zeilen)
+Stand: **abgearbeitet am 26.08.2026**, Phasen 0-10 · Entscheidung Wettkämpfe: **Weg A** (eine Auflösung, keine Duplikat-Zeilen)
+
+> **Ergebnis in einer Zeile:** die gemessenen Abweichungen zwischen App und Coach sind von 11 auf 0 gefallen — dasselbe Skript, dieselben Konten, Phase 0 gegen Phase 5. Was daraus dauerhaft gilt, steht in [CLAUDE.md](CLAUDE.md) im Abschnitt zur Datenbank als Zentrum.
+
+> Die Phasen bleiben hier stehen, samt der Befunde, die sich als **falsch** herausgestellt haben (Gruppe C, vollständig zurückgezogen). Ein Auftragsdokument, aus dem die Irrtümer herausgeputzt werden, lehrt die nächste Runde nichts.
 
 ---
 
