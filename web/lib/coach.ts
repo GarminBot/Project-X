@@ -339,6 +339,24 @@ export const HEALTH_CONTEXT_DAYS = 60;
 // Wiedereinstieg, Fueling) gibt es consult_framework, das den passenden
 // Abschnitt bei Bedarf im Volltext nachschlaegt. Gemessen: 1'700 Tokens weniger
 // bei JEDER Nachricht, ohne dass fachlich etwas verloren geht.
+/**
+ * Nur fuer den werkzeuglosen Rueckfall (tool_choice: "none").
+ *
+ * WARUM DAS NOETIG IST: am 26.08.2026 riss die Werkzeug-Runde die Frist, der
+ * Rueckfall lief mit abgeschalteten Werkzeugen, und der Coach antwortete auf
+ * die Frage nach Strava-Segmenten woertlich "Ich habe schlicht kein Werkzeug,
+ * um in deine Strava-Segmente zu schauen". Fuer diesen einen Aufruf stimmte
+ * das; als Aussage ueber seine Faehigkeiten war es falsch, und der Athlet hat
+ * es als "gibt es nicht" gelesen und genau so gemeldet. Ohne diesen Hinweis
+ * kann das Modell den Unterschied gar nicht kennen — es sieht nur, dass es
+ * nichts aufrufen kann.
+ */
+export const WERKZEUG_AUSFALL_HINWEIS =
+  "NUR FUER DIESE EINE ANTWORT: deine Werkzeuge sind gerade nicht erreichbar (Zeitueberschreitung beim Anbieter). " +
+  "Sie EXISTIEREN und funktionieren normalerweise — du kannst sie nur in diesem einen Aufruf nicht ausloesen. " +
+  "Sag deshalb NIE, du haettest kein Werkzeug fuer etwas oder koenntest etwas grundsaetzlich nicht. " +
+  "Sag stattdessen, dass du gerade nicht darauf zugreifen kannst, und biete an, es gleich nochmal zu versuchen.";
+
 export function coachSystemBlocks(
   suffix = "",
 ): { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } }[] {

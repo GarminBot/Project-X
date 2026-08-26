@@ -89,8 +89,32 @@ export const OPENROUTER_URL = `${OPENROUTER_BASIS}/chat/completions`;
  * Minute braucht, ist im Chat auch dann schlecht, wenn es nicht mehr
  * abgeschnitten wird. Die eigentliche Antwort auf 33 % Abbruchquote ist die
  * Modellwahl, nicht die Frist.
+ *
+ * VON 60 AUF 90 SEKUNDEN (26.08.) — die dritte Anhebung, und der Absatz
+ * darueber behaelt recht. Auf ausdrueckliche Entscheidung des Betreibers
+ * ("chat auf deepseek lassen, werkzeuge immer alle mitschicken ... wenn es
+ * nicht geht, frist erhoehen"). Was dazu bekannt ist, damit die naechste
+ * Anhebung nicht wieder blind passiert:
+ *
+ *   - Die Abbruchquote haengt fast linear an der EINGABEGROESSE, nicht an
+ *     der Frist. Gemessen ueber acht Tage: 16k Tokens -> 3 %, 21k -> 6 %,
+ *     23k -> 11-44 %, 30k -> 29-60 %. Am 26.08. kam der Werkzeug-Katalog
+ *     dazu (+11'500 Tokens), die Eingabe stieg auf 33-43k, und die Quote
+ *     sprang von 6 % auf 43 %.
+ *   - Erfolgreiche Aufrufe brauchten 6.3-33.5 s. Ein Aufruf, der nach 60 s
+ *     kein einziges Token geliefert hat, haengt — er ist nicht langsam.
+ *     Diese 30 Sekunden mehr kaufen also wenig. Was wirklich hilft, ist die
+ *     Wiederholung MIT Werkzeugen im catch-Block der Werkzeug-Schleife
+ *     (lib/chatbot.ts, app/api/coach/route.ts): in ALLEN DREI gemessenen
+ *     Faellen gelang der unmittelbar folgende Aufruf.
+ *   - Der Preis ist Wartezeit: haengen beide Versuche, wartet der Athlet im
+ *     Messenger bis zu drei Minuten auf eine Antwort.
+ *
+ * Wer hier weiter dreht, sollte stattdessen den Kontext verkleinern oder das
+ * Modell wechseln. Ueber OPENROUTER_FRIST_MS ist der Wert ohne Deploy
+ * aenderbar.
  */
-export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "60000");
+export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "90000");
 
 /**
  * Frist fuer einen gestreamten Anthropic-Chat-Aufruf.
@@ -100,7 +124,7 @@ export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "60
  * 300 s — der Athlet sah bis dahin "Coach denkt nach…" und konnte nicht
  * abbrechen.
  *
- * DEUTLICH HOEHER ALS OPENROUTER_FRIST_MS (60 s), und das mit Absicht:
+ * DEUTLICH HOEHER ALS OPENROUTER_FRIST_MS (90 s), und das mit Absicht:
  * dieser Pfad faehrt Reasoning, und dafuer sind in Produktion 32-55 s
  * gemessen (siehe app/api/coach/route.ts). Eine Frist in der
  * OpenRouter-Groessenordnung wuerde hier Aufrufe abschneiden, die
@@ -109,7 +133,7 @@ export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "60
  * fristMs() kuerzt den Wert zusaetzlich auf den Anteil am Restbudget, der
  * Deckel ist also eine Obergrenze und keine Zusage.
  */
-export const ANTHROPIC_FRIST_MS = Number(process.env.ANTHROPIC_FRIST_MS || "120000");
+export const ANTHROPIC_FRIST_MS = Number(process.env.ANTHROPIC_FRIST_MS || "180000");
 
 // ttl ist optional: OHNE Angabe gilt Anthropics Standard von 5 Minuten, MIT
 // "1h" die lange Frist. Beide Varianten kommen im Projekt vor und meinen

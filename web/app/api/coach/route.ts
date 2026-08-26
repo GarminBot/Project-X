@@ -3,7 +3,7 @@ import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { revalidatePath } from "next/cache";
 import { requireUser, sitzungIstAktuell } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
-import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "@/lib/coach";
+import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS, WERKZEUG_AUSFALL_HINWEIS } from "@/lib/coach";
 import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
@@ -37,6 +37,7 @@ import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "@/lib/dokumentWerte";
 import { getWeather, weatherToText } from "@/lib/weather";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
+import { istZeitueberschreitung } from "@/lib/llm/rueckfall";
 
 export const runtime = "nodejs";
 // VON 60 AUF 300 (18.08.). Die 60 waren selbst gesetzt, nicht erzwungen: mit
@@ -499,6 +500,8 @@ ${ernaehrungOut.text}</jetzt>` },
         }
         let currentMessages = chatMessages;
         let toolLoopFailed = false;
+        // Siehe den catch-Block der Werkzeug-Schleife: genau eine Wiederholung.
+        let werkzeugWiederholt = false;
         // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt
         // — dann fehlt die eigentliche Antwort an den Athleten noch.
         let toolsPending = false;
@@ -549,6 +552,34 @@ ${ernaehrungOut.text}</jetzt>` },
               ...(final.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}),
             });
           } catch (toolErr) {
+            // ── EINE WIEDERHOLUNG MIT WERKZEUGEN ─────────────────────────
+            //
+            // Eine Zeitueberschreitung ist ein TRANSPORTfehler, kein
+            // Modellfehler — der Aufruf kam gar nicht erst zurueck. Frueher
+            // fiel der Coach hier sofort auf die werkzeuglose Antwort, und
+            // damit war der ganze Zug ohne Werkzeuge, obwohl an ihnen nichts
+            // fehlte.
+            //
+            // Am 26.08.2026 an echten Daten gemessen: in ALLEN DREI Faellen,
+            // in denen Runde 1 die Frist riss, gelang der unmittelbar
+            // folgende Aufruf (6.3 s, 33.5 s, 14.6 s). Eine Wiederholung ist
+            // also nicht Hoffnung, sondern die belegt wahrscheinlichere
+            // Variante — und sie behaelt die Werkzeuge.
+            //
+            // GENAU EINMAL, und nie bei ZeitbudgetErschoepft: dort ist die
+            // Zeit der Invocation aufgebraucht, ein weiterer Versuch koennte
+            // gar nicht mehr starten.
+            const fristGerissen =
+              istZeitueberschreitung(toolErr) &&
+              !(toolErr instanceof Error && toolErr.name === "ZeitbudgetErschoepft");
+            if (fristGerissen && !werkzeugWiederholt) {
+              werkzeugWiederholt = true;
+              turnLog.werkzeugWiederholung = true;
+              extraRunden += 1;
+              console.warn("Frist gerissen — eine Wiederholung MIT Werkzeugen:", toolErr);
+              continue;
+            }
+
             // Tool-Use ist "best effort": schlägt eine Anfrage mit aktiven
             // Tools fehl (z.B. ein Zwischenschritt, den die API ablehnt),
             // fällt der Coach unten auf eine normale Antwort ohne Tools
@@ -658,7 +689,10 @@ ${ernaehrungOut.text}</jetzt>` },
             // erzwingen.
             tools: coachTools(),
             toolChoice: { type: "none" as const },
-            system: coachSystemBlocks(systemSuffix),
+            // Der Hinweis kommt NACH den gecachten Bloecken — der Prefix
+            // bleibt unveraendert, und das Modell weiss, dass seine Werkzeuge
+            // existieren und nur gerade nicht erreichbar sind.
+            system: [...coachSystemBlocks(systemSuffix), { type: "text" as const, text: WERKZEUG_AUSFALL_HINWEIS }],
             messages: chatMessages,
             onText: (delta) => {
               fullReply += delta;

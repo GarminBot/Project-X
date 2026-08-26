@@ -1,0 +1,11 @@
+# Im Repo liegt alles mit LF, aber core.autocrlf=true schreibt auf Windows
+# beim Auschecken CRLF in den Arbeitsbaum. Dieses Projekt hat Dutzende Tests,
+# die den QUELLTEXT lesen und auf exakte Zeichenketten mit "\n" pruefen — ein
+# einziges `git checkout -- <datei>` liess am 26.08.2026 zwei davon scheitern
+# mit der Meldung "der zweite Verbraucher wurde mitveraendert", obwohl sich
+# kein einziges Zeichen geaendert hatte. Genau die Sorte Fehlalarm, die eine
+# Fehlersuche in die falsche Richtung schickt.
+#
+# eol=lf aendert NICHTS am gespeicherten Inhalt (der ist bereits LF) — es
+# sorgt nur dafuer, dass der Arbeitsbaum dem Commit entspricht.
+* text=auto eol=lf

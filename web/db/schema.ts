@@ -419,6 +419,13 @@ export type CoachTurnLog = {
    * Zeilen ihn noch tragen — neu geschrieben wird er nicht mehr.
    */
   suchen?: number;
+  /**
+   * Musste die Werkzeug-Runde nach einer Zeitueberschreitung wiederholt
+   * werden? Steht das haeufig hier, ist der Anbieter am Limit — dann ist
+   * nicht die Frist zu kurz, sondern der Kontext zu gross (die Abbruchquote
+   * haengt bei DeepSeek/DeepInfra fast linear an der Eingabegroesse).
+   */
+  werkzeugWiederholung?: boolean;
   // Wie viele Anthropic-Anfragen diese EINE Athletennachricht tatsaechlich
   // ausgeloest hat, samt Token-Bilanz. Ohne das war von aussen nur die Zahl
   // der Schleifen-Runden sichtbar — der Athlet sah in der Anthropic-Console

@@ -19,12 +19,13 @@ import { protokolliereNutzung } from "./usage";
 import { chatAufruf } from "./llm/chatAufruf";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { mitSpur, spurAbschluss, MESSENGER_BUDGET_MS } from "./llm/kontext";
-import { athletenFehlertext } from "./llm/rueckfall";
+import { athletenFehlertext, istZeitueberschreitung } from "./llm/rueckfall";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
+import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
 import {
   addCoachMessage,
   getActivities,
@@ -338,6 +339,8 @@ ${ernaehrungOut.text}</jetzt>` },
   // Uebernommen wird er nur, wenn die Schleife mit einer Endantwort endet.
   let rundenText = "";
   let toolLoopFailed = false;
+  // Siehe den catch-Block der Werkzeug-Schleife: genau eine Wiederholung.
+  let werkzeugWiederholt = false;
   // true, wenn die letzte erlaubte Runde NOCH einen Tool-Aufruf enthielt —
   // dann fehlt die eigentliche Antwort an den Athleten noch.
   let toolsPending = false;
@@ -393,6 +396,34 @@ ${ernaehrungOut.text}</jetzt>` },
       turnLog.stopReason = msg.stop_reason;
       merkeVerbrauch(turnLog, msg.usage);
     } catch (toolErr) {
+      // ── EINE WIEDERHOLUNG MIT WERKZEUGEN ─────────────────────────
+      //
+      // Eine Zeitueberschreitung ist ein TRANSPORTfehler, kein
+      // Modellfehler — der Aufruf kam gar nicht erst zurueck. Frueher
+      // fiel der Coach hier sofort auf die werkzeuglose Antwort, und
+      // damit war der ganze Zug ohne Werkzeuge, obwohl an ihnen nichts
+      // fehlte.
+      //
+      // Am 26.08.2026 an echten Daten gemessen: in ALLEN DREI Faellen,
+      // in denen Runde 1 die Frist riss, gelang der unmittelbar
+      // folgende Aufruf (6.3 s, 33.5 s, 14.6 s). Eine Wiederholung ist
+      // also nicht Hoffnung, sondern die belegt wahrscheinlichere
+      // Variante — und sie behaelt die Werkzeuge.
+      //
+      // GENAU EINMAL, und nie bei ZeitbudgetErschoepft: dort ist die
+      // Zeit der Invocation aufgebraucht, ein weiterer Versuch koennte
+      // gar nicht mehr starten.
+      const fristGerissen =
+        istZeitueberschreitung(toolErr) &&
+        !(toolErr instanceof Error && toolErr.name === "ZeitbudgetErschoepft");
+      if (fristGerissen && !werkzeugWiederholt) {
+        werkzeugWiederholt = true;
+        turnLog.werkzeugWiederholung = true;
+        extraRunden += 1;
+        console.warn("Frist gerissen — eine Wiederholung MIT Werkzeugen:", toolErr);
+        continue;
+      }
+
       // Tool-Use ist "best effort" — siehe app/api/coach/route.ts für die
       // ausführliche Begründung des Fallbacks unten.
       console.error("Coach-Tool-Use fehlgeschlagen, falle auf Antwort ohne Tools zurück:", toolErr);
@@ -493,7 +524,10 @@ ${ernaehrungOut.text}</jetzt>` },
         // eine Textantwort.
         tools: coachTools(),
         toolChoice: { type: "none" as const },
-        system: systemBlocks,
+        // Der Hinweis kommt NACH den gecachten Bloecken — der Prefix bleibt
+        // unveraendert, und das Modell weiss, dass seine Werkzeuge
+        // existieren und nur gerade nicht erreichbar sind.
+        system: [...systemBlocks, { type: "text" as const, text: WERKZEUG_AUSFALL_HINWEIS }],
         messages: chatMessages,
       });
       merkeVerbrauch(turnLog, fallback.usage);
