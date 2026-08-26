@@ -7,8 +7,7 @@
 // gekannt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import type { ConnectionProvider } from "../repo";
-import { NichtVerbundenError, frischesToken } from "./zugang";
+import { NichtVerbundenError, frischesToken, type ZugangProvider } from "../anbieterZugang";
 
 /**
  * Ein Live-Werkzeug: Definition, Suchbegriffe und Ausfuehrung an einem Ort.
@@ -23,17 +22,19 @@ export type LiveWerkzeug = {
   definition: Anthropic.Tool;
   suchbegriffe: string;
   ausfuehren: (userId: string, token: string, input: Record<string, unknown>) => Promise<string>;
-  provider: ConnectionProvider;
+} & (
+  | { provider: ZugangProvider; ohneToken?: undefined }
   /**
-   * Kein Anbieter-Token noetig.
+   * Kein Anbieter-Token noetig — und deshalb auch KEIN provider.
    *
    * Der Kalender haengt nicht an EINER Verbindung: ein Athlet kann ein
-   * ICS-Abo, einen CalDAV- und einen Google-Kalender gleichzeitig haben. Ein
-   * Token vorab zu holen wuerde genau dann scheitern, wenn der eine
-   * Anbieter fehlt, den `provider` zufaellig nennt.
+   * ICS-Abo, einen CalDAV- und einen Google-Kalender gleichzeitig haben. Hier
+   * einen Anbieter zu nennen, nur damit der Typ passt, waere eine Behauptung
+   * ueber etwas, das gar nicht abgefragt wird — das Werkzeug holt seine
+   * Zugaenge selbst, pro Kalender.
    */
-  ohneToken?: true;
-};
+  | { provider?: undefined; ohneToken: true }
+);
 
 /**
  * Ein Werkzeug bauen — mit Token-Beschaffung und Fehleruebersetzung drumherum.
@@ -49,19 +50,21 @@ export async function mitZugang(
   input: Record<string, unknown>,
 ): Promise<string> {
   let token = "";
-  try {
-    if (!werkzeug.ohneToken) token = await frischesToken(userId, werkzeug.provider);
-  } catch (err) {
-    if (err instanceof NichtVerbundenError) {
-      return `${werkzeug.provider} ist nicht verbunden — der Athlet kann das auf /verbindungen nachholen. Bis dahin gilt, was in deinem Kontext steht.`;
+  if (werkzeug.provider) {
+    try {
+      token = await frischesToken(userId, werkzeug.provider);
+    } catch (err) {
+      if (err instanceof NichtVerbundenError) {
+        return `${err.message} Der Athlet kann das auf /verbindungen nachholen — bis dahin gilt, was in deinem Kontext steht.`;
+      }
+      return err instanceof Error ? err.message : `Zugang zu ${werkzeug.provider} nicht moeglich.`;
     }
-    return `Zugang zu ${werkzeug.provider} nicht moeglich: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;
   }
   try {
     return await werkzeug.ausfuehren(userId, token, input);
   } catch (err) {
     const text = err instanceof Error ? err.message : "unbekannter Fehler";
-    return `${werkzeug.provider} hat den Abruf abgelehnt: ${text}`;
+    return `${werkzeug.provider ?? "Der Anbieter"} hat den Abruf abgelehnt: ${text}`;
   }
 }
 

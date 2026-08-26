@@ -1,0 +1,163 @@
+// Ein gueltiges Zugriffs-Token — die EINZIGE Stelle, an der das passiert.
+//
+// Genutzt vom Sync (lib/sync.ts) UND von den Live-Werkzeugen (lib/live/).
+// Deshalb liegt die Datei hier und nicht unter lib/live/: sie gehoert
+// keinem der beiden allein.
+//
+// ── WAS HIER ZUSAMMENGELEGT WURDE ──────────────────────────────────────────
+//
+// Der Tanz "Token entschluesseln, Ablauf pruefen, notfalls erneuern, dabei
+// nicht mit einem zweiten Lauf kollidieren" stand fuenfmal fast wortgleich in
+// lib/sync.ts, einmal je Anbieter, und ein sechstes Mal hier fuer die
+// Live-Werkzeuge. Sechs Kopien heisst: ein Fehler wird fuenfmal nicht
+// mitkorrigiert.
+//
+// Genau das war schon passiert. Diese Datei wartete 15 Sekunden im
+// 500-ms-Takt auf einen fremden Refresh; sync.ts wartet 30 Sekunden im
+// 250-ms-Takt — und der Kommentar dort erklaert, warum: mit einer zu kurzen
+// Frist erschien auf /verbindungen ein roter Eintrag, obwohl nichts kaputt
+// war und der andere Lauf gerade das Token beschaffte, das gebraucht wurde.
+// Die gemeinsame Fassung uebernimmt die belegte Variante.
+//
+// ── WARUM ES UEBERHAUPT EINE SPERRE BRAUCHT ────────────────────────────────
+//
+// WHOOPs Refresh-Token ist einweg. Erneuern zwei Laeufe gleichzeitig, gewinnt
+// einer und der andere haelt danach ein ungueltiges — der Athlet muesste neu
+// verbinden. Die Sperre liegt in der DATENBANK, nicht im Arbeitsspeicher: auf
+// Vercel hat jede Invocation ihren eigenen.
+
+import { TOKEN_FRIST_MS } from "./anbieterFetch";
+import {
+  beanspruecheTokenRefresh,
+  getConnection,
+  gibTokenRefreshFrei,
+  upsertConnection,
+} from "./repo";
+
+/** Anbieter mit OAuth-Token. Kalender und Messenger laufen anders. */
+export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto";
+
+/** Der Athlet hat den Anbieter nicht (mehr) verbunden. */
+export class NichtVerbundenError extends Error {}
+
+/**
+ * Wie der Anbieter im Klartext heisst.
+ *
+ * Diese Meldungen landen in der Sync-Spur auf /verbindungen, also vor den
+ * Augen des Athleten. "whoop ist nicht verbunden" liest sich wie ein
+ * Programmierfehler, "WHOOP ist nicht verbunden" wie eine Auskunft.
+ */
+const NAME: Record<ZugangProvider, string> = {
+  strava: "Strava",
+  whoop: "WHOOP",
+  oura: "Oura",
+  polar: "Polar",
+  suunto: "Suunto",
+};
+
+/** Zwischen zwei Pruefungen, waehrend ein anderer Lauf erneuert. */
+const REFRESH_POLL_MS = 250;
+
+type Erneuerung = { access: string; refresh?: string; gueltigBis: Date };
+
+/**
+ * Anbieter-spezifische Erneuerung.
+ *
+ * Als Tabelle und nicht als switch: wer einen Anbieter ergaenzt, traegt hier
+ * eine Zeile ein — und sieht dabei sofort, dass Polar fehlt und warum.
+ */
+const ERNEUERN: Partial<Record<ZugangProvider, (refreshToken: string) => Promise<Erneuerung>>> = {
+  strava: async (rt) => {
+    const { refreshStravaToken } = await import("./strava");
+    const r = await refreshStravaToken(rt);
+    // Strava nennt einen absoluten Unix-Zeitpunkt, keine Restlaufzeit.
+    return { access: r.access_token, refresh: r.refresh_token, gueltigBis: new Date(r.expires_at * 1000) };
+  },
+  whoop: async (rt) => {
+    const { refreshWhoopToken } = await import("./whoop");
+    const r = await refreshWhoopToken(rt);
+    return { access: r.access_token, refresh: r.refresh_token, gueltigBis: new Date(Date.now() + r.expires_in * 1000) };
+  },
+  oura: async (rt) => {
+    const { refreshOuraToken } = await import("./oura");
+    const r = await refreshOuraToken(rt);
+    return { access: r.access_token, refresh: r.refresh_token, gueltigBis: new Date(Date.now() + r.expires_in * 1000) };
+  },
+  suunto: async (rt) => {
+    const { refreshSuuntoToken } = await import("./suunto");
+    const r = await refreshSuuntoToken(rt);
+    return {
+      access: r.access_token,
+      // Nur uebernehmen, wenn Suunto eines mitschickt — sonst bleibt das alte
+      // gueltig. Bei Einweg-Tokens (wie bei WHOOP) waere die Verbindung sonst
+      // beim uebernaechsten Ablauf tot.
+      refresh: r.refresh_token,
+      gueltigBis: new Date(Date.now() + (r.expires_in ?? 86_400) * 1000),
+    };
+  },
+  // POLAR HAT KEINE ERNEUERUNG. Die AccessLink-Tokens laufen laut
+  // Spezifikation nicht ab, und ein refresh_token gibt es gar nicht. Ein
+  // Eintrag hier waere eine Erfindung.
+};
+
+/**
+ * Gueltiges Zugriffs-Token fuer einen Anbieter.
+ *
+ * VERBUNDEN heisst: es liegt ein Zugriffs-Token vor. Ob es erneuert werden
+ * kann, ist erst dann eine Frage, wenn es abgelaufen IST — vorher ist ein
+ * fehlendes Erneuerungs-Token folgenlos. (Bis hierhin verlangten Strava,
+ * WHOOP und Oura es schon beim Einstieg und meldeten sonst "nicht verbunden",
+ * obwohl das Token noch tagelang gueltig war. Suunto machte es bereits so.)
+ *
+ * Wirft `NichtVerbundenError`, wenn gar nichts hinterlegt ist — das ist keine
+ * Stoerung, sondern eine Auskunft, und der Aufrufer soll sie so weitergeben.
+ */
+export async function frischesToken(userId: string, provider: ZugangProvider): Promise<string> {
+  const { decrypt, encrypt } = await import("./vault");
+  const conn = await getConnection(userId, provider);
+  if (!conn?.accessTokenEnc) throw new NichtVerbundenError(`${NAME[provider]} ist nicht verbunden.`);
+
+  const gueltigBis = conn.expiresAt ? new Date(conn.expiresAt).getTime() : 0;
+  // Kein Ablauf hinterlegt (Polar) oder noch eine Minute Luft: so lassen.
+  if (gueltigBis === 0 || gueltigBis > Date.now() + 60_000) return decrypt(conn.accessTokenEnc);
+
+  const erneuern = ERNEUERN[provider];
+  // Abgelaufen, aber der Anbieter kennt keine Erneuerung: mehr als das alte
+  // Token gibt es nicht. Der Abruf laeuft dann in einen 401 mit der
+  // anbietereigenen Meldung — ehrlicher als ein erfundener Fehler hier.
+  if (!erneuern) return decrypt(conn.accessTokenEnc);
+
+  if (!conn.refreshTokenEnc) {
+    throw new Error(
+      `${NAME[provider]}-Zugriff ist abgelaufen und es liegt kein Erneuerungs-Token vor — bitte unter Verbindungen neu verbinden.`,
+    );
+  }
+
+  if (!(await beanspruecheTokenRefresh(userId, provider))) {
+    // Ein anderer Lauf ist dran. Warten statt selbst erneuern — sonst
+    // entwertet der zweite Refresh den ersten. Gedeckelt auf dieselbe Frist,
+    // die der Gewinner fuer seinen Token-Aufruf hat.
+    const bis = Date.now() + TOKEN_FRIST_MS;
+    while (Date.now() < bis) {
+      await new Promise((r) => setTimeout(r, REFRESH_POLL_MS));
+      const frisch = await getConnection(userId, provider);
+      const neuBis = frisch?.expiresAt ? new Date(frisch.expiresAt).getTime() : 0;
+      if (frisch?.accessTokenEnc && neuBis >= Date.now()) return decrypt(frisch.accessTokenEnc);
+    }
+    throw new Error(
+      `${NAME[provider]}: ein anderer Lauf erneuert gerade den Zugang — beim naechsten Durchgang klappt es wieder.`,
+    );
+  }
+
+  try {
+    const r = await erneuern(decrypt(conn.refreshTokenEnc));
+    await upsertConnection(userId, provider, {
+      accessTokenEnc: encrypt(r.access),
+      ...(r.refresh ? { refreshTokenEnc: encrypt(r.refresh) } : {}),
+      expiresAt: r.gueltigBis,
+    });
+    return r.access;
+  } finally {
+    await gibTokenRefreshFrei(userId, provider);
+  }
+}

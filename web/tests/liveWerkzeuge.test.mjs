@@ -1,19 +1,30 @@
 // Phase 10 aus AUFTRAG-DATENBANK-ALS-ZENTRUM.md: Live-Zugriff auf jede
 // verbundene App.
 //
-// Bis hierhin endete der Blick des Coachs bei sechs von sieben abrufbaren
+// Bis dahin endete der Blick des Coachs bei sechs von sieben abrufbaren
 // Anbietern am letzten Sync — nur Garmin hatte ein Live-Werkzeug.
 //
 // DREI DINGE SIND HIER WICHTIGER ALS DIE ABRUFE SELBST:
 //
-// 1. DER PROMPT-PREFIX DARF NICHT WACHSEN. Zurueckgehaltene Werkzeuge
-//    (defer_loading) schliesst die API aus dem Prefix aus. Waere auch nur
-//    eines nicht zurueckgehalten, kostete es bei JEDER Nachricht.
-// 2. AUFFINDBARKEIT. Ein zurueckgehaltenes Werkzeug findet das Modell
+// 1. JEDES WERKZEUG MUSS BEIM COACH ANKOMMEN. WIE, ist eine Kostenfrage und
+//    hat sich schon einmal geaendert: erst per Tool Search zurueckgehalten
+//    (billiger Prefix, dafuer nur auffindbar, wenn das Modell sucht), dann
+//    wieder alle Definitionen mit. Dieser Test prueft deshalb das ERGEBNIS —
+//    kein Live-Werkzeug faellt unterwegs heraus — und nicht den Mechanismus.
+//
+//    Der Anlass ist ein echter Vorfall: der Notausgang filterte die 13
+//    Live-Werkzeuge heraus, und weil die Einstellung zum Nachladen in den
+//    Standardwerten auf 0 steht, war genau das der NORMALFALL. Ein Athlet
+//    fragte nach seinen Strava-Segmenten, und der Coach konnte nicht
+//    antworten. Ein Werkzeug, das er nicht sieht, ist fuer den Athleten
+//    dasselbe wie eines, das es nicht gibt.
+//
+// 2. AUFFINDBARKEIT. Wird zurueckgehalten, findet das Modell ein Werkzeug
 //    ausschliesslich ueber Name und Beschreibung. In Session 43 waren 12 von
 //    24 Kategorien unauffindbar, weil dort nur der Singular stand — geprueft
 //    wird deshalb mit den Woertern, die ein ATHLET benutzt, nicht mit
 //    Feldnamen.
+//
 // 3. NICHT VERBUNDEN IST KEINE STOERUNG. Der Coach soll das sagen koennen,
 //    ohne dass die Antwort kippt.
 import { test } from "node:test";
@@ -44,47 +55,56 @@ const { LIVE_TOOLS, LIVE_SUCHBEGRIFFE, fuehreLiveWerkzeugAus } = await import(".
 const LIVE_NAMEN = new Set(LIVE_TOOLS.map((t) => t.name));
 const groesse = (arr) => arr.reduce((s, t) => s + JSON.stringify(t).length, 0);
 
-test("Der Prompt-Prefix waechst nicht", async (t) => {
-  const geladen = coachTools(true);
-  const imPrefix = geladen.filter((t) => !t.defer_loading);
+/**
+ * Alle Aufrufformen von coachTools.
+ *
+ * Die Funktion nahm frueher einen Schalter (nachladen) und nimmt heute
+ * keinen. Beide Formen zu pruefen heisst: dieser Test ueberlebt eine
+ * Umstellung, statt sie zu erzwingen.
+ */
+const VARIANTEN = [coachTools(), coachTools(true), coachTools(false)];
 
-  await t.test("kein Live-Werkzeug steht im Prefix", () => {
-    const drin = imPrefix.filter((t) => LIVE_NAMEN.has(t.name)).map((t) => t.name);
-    assert.deepEqual(drin, [], "ein Live-Werkzeug ist nicht zurueckgehalten und kostet damit bei jeder Nachricht");
-  });
-
-  await t.test("der Prefix ist mit und ohne Live-Werkzeuge gleich gross", () => {
-    const ohneLive = imPrefix.filter((t) => !LIVE_NAMEN.has(t.name));
-    assert.equal(groesse(imPrefix), groesse(ohneLive));
-  });
-
-  await t.test("und es sind wirklich welche zurueckgehalten — sonst prueft der Test nichts", () => {
-    const zurueck = geladen.filter((t) => t.defer_loading && LIVE_NAMEN.has(t.name));
-    assert.equal(zurueck.length, LIVE_TOOLS.length);
+test("Kein Live-Werkzeug faellt unterwegs heraus", async (t) => {
+  await t.test("es gibt ueberhaupt welche — sonst prueft der Test nichts", () => {
     assert.ok(LIVE_TOOLS.length >= 10, `nur ${LIVE_TOOLS.length} Live-Werkzeuge`);
   });
 
-  await t.test("der Notausgang bleibt auf den Kernwerkzeugen", () => {
-    // Ohne Nachladen gehen ALLE Definitionen bei jeder Nachricht mit. Waeren
-    // die Live-Werkzeuge dabei, waere dieser Zweig fast doppelt so teuer wie
-    // vor Phase 10 — er soll aber genau den Zustand von vorher herstellen.
-    const ohne = coachTools(false);
-    assert.equal(
-      ohne.some((t) => LIVE_NAMEN.has(t.name)),
-      false,
-      "der Notausgang schickt jetzt auch die Live-Werkzeuge mit",
-    );
-    assert.ok(groesse(ohne) < groesse(coachTools(false).concat(LIVE_TOOLS)));
+  await t.test("jede Aufrufform enthaelt alle", () => {
+    for (const [i, v] of VARIANTEN.entries()) {
+      const fehlen = [...LIVE_NAMEN].filter((n) => !v.some((x) => x.name === n));
+      assert.deepEqual(fehlen, [], `Variante ${i}: ${fehlen.join(", ")} kommt beim Coach nie an`);
+    }
+  });
+
+  await t.test("und der Dispatch kennt jedes davon", async () => {
+    // Eine Definition ohne Ausfuehrung waere dasselbe Loch, nur eine Ebene
+    // tiefer: das Modell ruft auf, und es passiert nichts.
+    for (const name of LIVE_NAMEN) {
+      const antwort = await fuehreLiveWerkzeugAus("00000000-0000-0000-0000-000000000000", name, {});
+      assert.notEqual(antwort, null, `${name} hat keine Ausfuehrung`);
+    }
+  });
+
+  await t.test("was zurueckgehalten wird, ist auch auffindbar", () => {
+    // Nur wirksam, solange ueberhaupt zurueckgehalten wird. Wird es das nicht,
+    // ist die Menge leer — und der Test bleibt trotzdem gueltig.
+    const zurueck = coachTools().filter((x) => x.defer_loading && LIVE_NAMEN.has(x.name));
+    for (const x of zurueck) {
+      assert.ok((x.description ?? "").includes(","), `${x.name} ist zurueckgehalten, aber ohne Suchbegriffe`);
+    }
+    assert.ok(groesse(coachTools()) > 0);
   });
 });
 
 test("Jedes Live-Werkzeug ist mit Athletenworten auffindbar", async (t) => {
-  const geladen = coachTools(true);
-  // Was die Suche sieht: Name plus die (gekuerzte) Beschreibung mit den
-  // Suchbegriffen. Genau danach sucht das Modell.
+  const geladen = coachTools();
+  // Was die Suche sieht: Name, Beschreibung und die hinterlegten
+  // Suchbegriffe. Letztere gehen nur dann IN die Beschreibung ein, wenn
+  // zurueckgehalten wird — geprueft wird deshalb die Quelle, nicht die
+  // jeweilige Verpackung.
   const suchtext = (name) => {
-    const t = geladen.find((x) => x.name === name);
-    return `${name} ${t?.description ?? ""}`.toLowerCase();
+    const x = geladen.find((y) => y.name === name);
+    return `${name} ${x?.description ?? ""} ${LIVE_SUCHBEGRIFFE[name] ?? ""}`.toLowerCase();
   };
 
   const FRAGEN = {
@@ -115,7 +135,7 @@ test("Jedes Live-Werkzeug ist mit Athletenworten auffindbar", async (t) => {
     await t.test(`${name} findet man ueber ${woerter[0]}`, () => {
       const text = suchtext(name);
       for (const w of woerter) {
-        assert.ok(text.includes(w.toLowerCase()), `"${w}" steht weder im Namen noch in der Beschreibung`);
+        assert.ok(text.includes(w.toLowerCase()), `"${w}" steht weder im Namen noch in Beschreibung oder Suchbegriffen`);
       }
     });
   }

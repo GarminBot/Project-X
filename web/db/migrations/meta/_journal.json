@@ -519,6 +519,13 @@
       "when": 1787674110071,
       "tag": "0073_daffy_luminals",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1787771481485,
+      "tag": "0074_omniscient_chat",
+      "breakpoints": true
     }
   ]
 }

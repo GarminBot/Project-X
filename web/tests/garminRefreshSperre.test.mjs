@@ -109,11 +109,30 @@ test("die Verdrahtung stimmt", async (t) => {
   });
 
   await t.test("das Warten auf einen fremden Refresh pollt, statt einmal fest zu warten", () => {
-    const code = ohneKommentare("../lib/sync.ts");
+    // Die Wartelogik liegt seit dem Zusammenlegen in lib/anbieterZugang.ts.
+    // Der Grund fuer die lange Frist steht dort: mit 2.5 Sekunden erschien auf
+    // /verbindungen ein roter Eintrag, obwohl nichts kaputt war und der andere
+    // Lauf gerade das Token beschaffte, das gebraucht wurde.
+    const code = ohneKommentare("../lib/anbieterZugang.ts");
     assert.ok(!/FREMDER_REFRESH_WARTE_MS/.test(code), "die feste Wartezeit ist zurueck");
-    const ab = code.indexOf("async function warteAufFremdenRefresh");
-    const abschnitt = code.slice(ab, ab + 800);
+    const ab = code.indexOf("export async function frischesToken");
+    const abschnitt = code.slice(ab);
     assert.ok(/while \(Date\.now\(\) < bis\)/.test(abschnitt), "es wird nicht gepollt");
     assert.ok(/TOKEN_FRIST_MS/.test(abschnitt), "die Obergrenze ist nicht an die Frist des Gewinners gebunden");
+  });
+
+  await t.test("und es gibt sie nur EINMAL", () => {
+    // Der eigentliche Punkt des Zusammenlegens. Die Beschaffung stand fuenfmal
+    // fast wortgleich in sync.ts und ein sechstes Mal fuer die
+    // Live-Werkzeuge — und die Kopien waren bereits auseinandergelaufen (15 s
+    // im 500-ms-Takt gegen 30 s im 250-ms-Takt). Wer sie erneut kopiert,
+    // faellt hier auf.
+    for (const datei of ["../lib/sync.ts", "../lib/live/hilfe.ts"]) {
+      const code = ohneKommentare(datei);
+      assert.ok(
+        !/beanspruecheTokenRefresh|warteAufFremdenRefresh/.test(code),
+        `${datei} beschafft wieder selbst ein Token — das gehoert in lib/anbieterZugang.ts`,
+      );
+    }
   });
 });

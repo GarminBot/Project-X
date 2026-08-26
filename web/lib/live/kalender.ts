@@ -24,11 +24,8 @@ const MAX_KALENDER = 4;
 const MAX_TERMINE = 40;
 
 const TERMINE: LiveWerkzeug = {
-  // Der Kalender haengt nicht an EINER Verbindung — deshalb wird das Token
-  // hier nicht ueber frischesToken geholt, sondern pro Kalender im
-  // Sync-Helfer. `provider` ist trotzdem gesetzt, weil das Geruest es
-  // verlangt; die Zugangspruefung macht der Aufruf selbst.
-  provider: "google_calendar",
+  // Kein `provider`: der Kalender haengt nicht an EINER Verbindung. Die
+  // Zugaenge holt der Aufruf selbst, pro Kalender ueber den Sync-Helfer.
   ohneToken: true,
   suchbegriffe:
     "Kalender, Termine, Terminkalender, was steht an, wann habe ich Zeit, Ferien, Urlaub, Reise, abwesend, naechster Monat, in drei Wochen, Kalendereintrag, calendar, events, schedule, vacation",

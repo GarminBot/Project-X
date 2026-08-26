@@ -125,10 +125,6 @@ export type AthleteProfile = {
   sourcePriority: string[];
   /** R-35: dauerhaftes Wochenskelett, oder null wenn nie vereinbart. */
   trainingSkeleton: TrainingSkeleton | null;
-  /** Verdichteter Chatverlauf (lib/chatSummary.ts). */
-  chatSummary?: string | null;
-  chatSummaryUpto?: Date | null;
-  chatSummaryAt?: Date | null;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -203,9 +199,6 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     // Hand in der DB landen, und getAthleteProfile laeuft auf praktisch jeder
     // angemeldeten Seite. Ein kaputtes JSON darf hier nichts umwerfen.
     trainingSkeleton: normalisiereSkelett(profile.trainingSkeleton),
-    chatSummary: profile.chatSummary,
-    chatSummaryUpto: profile.chatSummaryUpto,
-    chatSummaryAt: profile.chatSummaryAt,
   };
 }
 
@@ -250,9 +243,6 @@ export async function updateAthleteProfile(
     sourcePriority: string[] | null;
     /** R-35. null = Skelett aufheben. */
     trainingSkeleton: TrainingSkeleton | null;
-    chatSummary: string | null;
-    chatSummaryUpto: Date | null;
-    chatSummaryAt: Date | null;
     raceCandidates: RaceCandidateRow[] | null;
     watchOrphans: { workoutId: string | null; scheduleId: string | null }[] | null;
   }>,
@@ -3713,15 +3703,6 @@ export async function resetCoachKnowledge(userId: string) {
       planPhaseLabel: null,
       planPhaseFocus: null,
       planMacroOutlook: null,
-      // Die verdichtete Vorgeschichte (lib/chatSummary.ts) ist ebenfalls
-      // abgeleitetes Wissen — und sie ueberlebte diesen Reset. Der Chatverlauf
-      // wurde geloescht, seine Zusammenfassung blieb: der Coach kannte danach
-      // weiterhin Gespraeche, die es nicht mehr gibt, und konnte sie auch nie
-      // wieder loswerden (neu verdichtet wird nur, wenn Wortwechsel aus dem
-      // Fenster fallen — bei leerem Verlauf passiert das nie).
-      chatSummary: null,
-      chatSummaryUpto: null,
-      chatSummaryAt: null,
     })
     .where(eq(athleteProfiles.userId, userId));
 }

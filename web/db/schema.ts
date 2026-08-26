@@ -276,22 +276,14 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // ein Profilfeld ueberlebt replacePlannedWorkouts per Konstruktion, was
   // genau die geforderte Dauerhaftigkeit ist.
   trainingSkeleton: jsonb("training_skeleton").$type<TrainingSkeleton>(),
-  // --- ALTLAST: verdichteter Chatverlauf ------------------------------------
-  //
-  // Wird seit dem Wegfall von lib/chatSummary.ts WEDER GESCHRIEBEN NOCH
-  // GELESEN. Aeltere Wortwechsel wurden hier einmalig zu einer Kurzfassung
-  // paraphrasiert, statt im Original mitzugehen — eine reine Sparmassnahme aus
-  // der Zeit, als jeder Aufruf bei Anthropic lag. Sie kostete einen zweiten
-  // Modellaufruf mitten im Nachrichtenpfad und warf dabei rund 50 von 51 Teilen
-  // des Gespraechs weg. Jetzt geht der volle 4-Tage-Verlauf direkt mit (siehe
-  // begrenzeVerlauf in lib/conversation.ts).
-  //
-  // Die Spalten bleiben stehen — dieses Projekt droppt keine Spalten (siehe
-  // training_history_notes, weekly_goal_km, mesocycle_week). Der Inhalt ist
-  // abgeleitet und wertlos; er wird schlicht nicht mehr angefasst.
-  chatSummary: text("chat_summary"),
-  chatSummaryUpto: timestamp("chat_summary_upto", { withTimezone: true }),
-  chatSummaryAt: timestamp("chat_summary_at", { withTimezone: true }),
+  // Hier standen einmal drei Spalten fuer einen verdichteten Chatverlauf
+  // (chat_summary, _upto, _at). Aeltere Wortwechsel wurden zu einer
+  // Kurzfassung paraphrasiert, statt im Original mitzugehen — eine
+  // Sparmassnahme aus der Zeit, als jeder Aufruf bei Anthropic lag. Sie
+  // kostete einen zweiten Modellaufruf mitten im Nachrichtenpfad und warf
+  // dabei rund 50 von 51 Teilen des Gespraechs weg. Jetzt geht der volle
+  // 4-Tage-Verlauf direkt mit (begrenzeVerlauf in lib/conversation.ts), und
+  // die Spalten sind weg.
   /**
    * Laufender Batch-Job der Plan-Erstellung (lib/planBatch.ts).
    *
@@ -421,11 +413,10 @@ export type CoachTurnLog = {
   /**
    * Wie oft das Modell in diesem Zug das Werkzeug-Suchwerkzeug benutzt hat.
    *
-   * Gebraucht, weil sich das Nachladen (`werkzeugeNachladen` auf /admin) ohne
-   * gueltigen Schluessel nicht live testen liess: mit Nachladen sind 13 der 14
-   * Werkzeuge nur ueber die Suche erreichbar. Steht hier dauerhaft 0, waehrend
-   * `tools` leer bleibt, findet das Modell seine Werkzeuge nicht — dann gehoert
-   * die Einstellung zurueck auf aus.
+   * ALTLAST seit dem 26.08.: das Nachladen ist entfernt, es gehen wieder alle
+   * Werkzeuge mit, und ein Suchwerkzeug wird gar nicht mehr mitgeschickt. Der
+   * Zaehler steht ab jetzt dauerhaft auf 0. Er bleibt im Typ, weil aeltere
+   * Zeilen ihn noch tragen — neu geschrieben wird er nicht mehr.
    */
   suchen?: number;
   // Wie viele Anthropic-Anfragen diese EINE Athletennachricht tatsaechlich
@@ -1317,7 +1308,6 @@ export type EngineSettings = {
   wakeMorgenEndeStunde?: number;
   // Wie kurz vor Fensterende ohne vollstaendige Schlafdaten gesendet wird.
   wakeLetzteChanceMinuten?: number;
-  werkzeugeNachladen?: number;
   /** Bahnen im Hintergrund-Takt. 0 = aus der DB-Verbindung ableiten (lib/fanout.ts). */
   fanoutMax?: number;
 };
