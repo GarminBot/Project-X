@@ -7,7 +7,7 @@ AI-Trainingsbegleiter für Ausdauer- und Fitness-Sportarten (Arbeitstitel "AI-Co
 
 Es gibt genau **eine** Datenbank und keinen zweiten Speicher. Das war nie das Problem. Das Problem sass eine Ebene höher: *was der Athlet sieht*, wurde bei jedem Aufruf neu zusammengesetzt — an über einem Dutzend Stellen, die es unterschiedlich taten. Sobald zwei davon anders rechneten, widersprachen sich App und Coach, ohne dass irgendwo ein Fehler auftrat. Das war die Ursache hinter fast allen "der Bot sagt etwas anderes als die App"-Meldungen.
 
-Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md) hat das aufgelöst (Phasen 0-8; gemessen gegen Produktion: 11 Abweichungen → 0 von 16). **Seither gilt:**
+Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md) hat das aufgelöst (Phasen 0-10, abgeschlossen am 26.08.2026; gemessen gegen Produktion: 11 Abweichungen → 0 von 16). **Seither gilt:**
 
 1. **Jede angezeigte Einheit hat eine Zeile** in `planned_workouts` — auch die des Standardplans. Sie wird gesät (`saeeStandardplan`, `herkunft: "standard"`), nicht bei jedem Aufruf neu gerechnet. Damit hat jede Einheit eine `id`, die der Coach anfassen kann.
 2. **`ladePlanSicht` (`web/lib/plan.ts`) ist die einzige Auflösung.** Seiten, Kanäle, Cron und Coach rufen nur diese. Wer `getPlannedWorkouts` roh benutzt, HANDELT auf den Zeilen (Uhr, Kalender, Aufräumen) und zeigt nichts an.
@@ -16,6 +16,9 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
 5. **Nach einer Änderung sieht der Coach den neuen Stand im selben Zug** (`FRISCHER_STAND_KOPF` in planRender, gesetzt von `planEditTool`). Der Kontext wird dafür NICHT neu gebaut — das kostete rund 16 000 Token-Äquivalente pro Zug, der frische Block kostet 96-331.
 6. **Zustand ausserhalb der Datenbank braucht eine Begründung im Code.** Auf Vercel hat jede Invocation ihren eigenen Speicher.
 7. **Die Bausteine des Athletenkontexts kommen von einer Stelle** (`web/lib/kontextBausteine.ts`), und was der Coach gesehen hat, steht hinterher in `coach_last_turn.kontext` (Struktur, keine Gesundheitsdaten).
+
+8. **Der Coach ändert, was dem Athleten gehört** (Phase 9): Plan, Trainings, Gesundheitswerte, Mahlzeiten, Wettkämpfe, Gedächtnis, Einstellungen, Kalendertermine, Chatverlauf. Die Vollständigkeits-Tabelle über alle 25 Tabellen steht im Auftragsdokument — dort steht für jede Grenze auch, warum sie bleibt. Kurz: Zugangsmittel, Betreiber-Einstellungen und Betriebsprotokolle nie.
+9. **Was nicht in der Datenbank steht, holt er live** (Phase 10): 13 Werkzeuge für Strava, WHOOP, Oura, Polar, Suunto und den Kalender, dazu `get_live_garmin_data`. Regel dabei: erst der Kontext, dann live — ein Abruf ist für das, was der Sync gar nicht ablegt (Schuhkilometer, Readiness-Bestandteile, Termine über 21 Tage hinaus), nicht für das, was ohnehin dasteht.
 
 **Vier Guard-Tests halten das fest** — sie scheitern, sobald jemand daneben eine zweite Auflösung baut: `tests/planAufloesung.test.mjs`, `tests/planGleichheit.test.mjs`, `tests/planFrische.test.mjs`, `tests/modulzustand.test.mjs`. Wer den Plan anders lesen will als über `ladePlanSicht`, fällt dort auf. Das ist Absicht.
 
