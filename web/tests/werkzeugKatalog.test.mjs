@@ -79,6 +79,31 @@ test("der Katalog nennt jedes Werkzeug mit Zweck und Anlass", () => {
   assert.equal(new Set(namen).size, namen.length, "doppelter Name im Katalog");
 });
 
+test("die Beschreibung kommt vom Werkzeug, nicht doppelt aus dem Katalog", () => {
+  // Seit dem 26.08. rendert der Katalog `wofuer` NICHT mehr: es sagte
+  // fast wortgleich dasselbe wie die description des Werkzeugs, und die
+  // geht ohnehin mit (gemessen 2'524 gegen 3'494 Tokens). Damit das Modell
+  // trotzdem immer erfaehrt, WAS ein Werkzeug tut, muss jede description
+  // da sein — sonst faellt mit wofuer die letzte Beschreibung weg.
+  const ohne = coachTools()
+    .filter((t) => !t.description || t.description.trim().length < 20)
+    .map((t) => t.name);
+  assert.deepEqual(ohne, [], `Werkzeug(e) ohne brauchbare description: ${ohne.join(", ")}`);
+
+  const text = werkzeugKatalogText();
+  // Und der Katalog darf die Dopplung nicht wieder einfuehren.
+  assert.ok(!text.includes("Wofuer:"), "wofuer wird wieder gerendert — das ist die Dopplung, die entfernt wurde");
+
+  // Was er stattdessen tragen MUSS: den Anlass und die Fallstricke.
+  const mitAchtung = WERKZEUG_KATALOG.filter((e) => e.achtung);
+  assert.ok(mitAchtung.length > 10, "kaum noch Fallstricke im Katalog");
+  for (const e of mitAchtung) {
+    assert.ok(text.includes(e.achtung), `Achtung fehlt im gerenderten Katalog: ${e.name}`);
+  }
+  for (const e of WERKZEUG_KATALOG) {
+    assert.ok(text.includes(e.wann), `der Anlass fehlt im gerenderten Katalog: ${e.name}`);
+  }
+});
 test("der gerenderte Text nennt jedes Werkzeug und sagt, dass alle geladen sind", () => {
   const text = werkzeugKatalogText();
   for (const e of WERKZEUG_KATALOG) {

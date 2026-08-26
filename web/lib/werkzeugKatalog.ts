@@ -344,11 +344,32 @@ const GRUPPEN_HINWEIS: Record<WerkzeugGruppe, string> = {
  * geteilt. Ein Treffer kostet 10 % — ein Werkzeug, das der Coach nicht findet,
  * kostet den Athleten eine Antwort.
  */
+/**
+ * Der Katalog, wie er im System-Prompt landet.
+ *
+ * ── WAS HIER STEHT UND WAS NICHT ───────────────────────────────────────────
+ * Das Feld `wofuer` wird BEWUSST NICHT gerendert. Es sagt fast wortgleich
+ * dasselbe wie die `description` des Werkzeugs, und die geht ohnehin bei
+ * jeder Nachricht mit — gemessen am 26.08.2026: wofuer 2'524 Tokens gegen
+ * description 3'494 Tokens, inhaltlich deckungsgleich. Zweimal dasselbe zu
+ * schicken kostet nur, und die Eingabegroesse ist in diesem Projekt kein
+ * Schoenheitsproblem: die Abbruchquote des Chat-Modells haengt fast linear an
+ * ihr (siehe OPENROUTER_FRIST_MS in lib/llm/aufruf.ts).
+ *
+ * Im Prompt bleibt deshalb genau das, was die Werkzeug-Definition NICHT
+ * hergibt: WANN man danach greift, und WORAN man scheitert. `wofuer` bleibt
+ * im Datensatz, weil es die Datei fuer Menschen lesbar haelt — ein Werkzeug
+ * ohne Zweckbeschreibung waere hier nicht wartbar.
+ *
+ * Der Zusammenhang wird von tests/werkzeugKatalog.test.mjs gehalten: JEDES
+ * Werkzeug braucht eine nicht-leere description, sonst faellt mit `wofuer`
+ * auch die letzte Beschreibung weg, die das Modell sieht.
+ */
 export function werkzeugKatalogText(): string {
   const zeilen: string[] = [
     "## Deine Werkzeuge",
     "",
-    "Alle unten aufgefuehrten Werkzeuge stehen dir bei JEDER Nachricht zur Verfuegung — du musst nichts anfordern oder suchen. Nimm sie, sobald der Anlass da ist, auch ohne dass der Athlet ausdruecklich darum bittet.",
+    "Alle hier aufgefuehrten Werkzeuge stehen dir bei JEDER Nachricht zur Verfuegung — du musst nichts anfordern oder suchen. Nimm sie, sobald der Anlass da ist, auch ohne dass der Athlet ausdruecklich darum bittet. WAS ein Werkzeug tut, steht in seiner eigenen Beschreibung; hier steht, WANN du danach greifst und woran es scheitert.",
     "",
     "Zwei Regeln, die ueber allen stehen:",
     "- Erst der Kontext, dann ein Live-Abruf. Steht die Antwort schon oben, frag nicht nochmal bei der App nach.",
@@ -360,8 +381,11 @@ export function werkzeugKatalogText(): string {
       gruppe = e.gruppe;
       zeilen.push("", `### ${gruppe} — ${GRUPPEN_HINWEIS[gruppe]}`);
     }
-    zeilen.push("", `**${e.name}**`, `Wofuer: ${e.wofuer}`, `Wann: ${e.wann}`);
-    if (e.achtung) zeilen.push(`Achtung: ${e.achtung}`);
+    // Eine Zeile je Werkzeug statt eines Blocks aus drei beschrifteten
+    // Zeilen: das laesst sich ueberfliegen, und der Anlass steht direkt
+    // neben dem Namen.
+    zeilen.push(`- **${e.name}** — ${e.wann}`);
+    if (e.achtung) zeilen.push(`  Achtung: ${e.achtung}`);
   }
   return zeilen.join("\n");
 }
