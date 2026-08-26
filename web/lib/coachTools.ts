@@ -28,6 +28,7 @@ import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTo
 import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "./healthLogTool";
 import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
 import { CALENDAR_TOOL, executeCalendarTool, type CalendarToolInput } from "./calendarTool";
+import { LIVE_TOOLS, LIVE_SUCHBEGRIFFE, fuehreLiveWerkzeugAus } from "./live";
 
 // ── Werkzeug-Kosten: die grösste Einzelposition pro Nachricht ───────────────
 //
@@ -87,6 +88,8 @@ const IMMER_GELADEN = new Set(["edit_planned_workouts"]);
 // Modell nur über Name und Beschreibung; in Session 43 waren 12 von 24
 // Kategorien unauffindbar, weil dort nur der Singular stand.
 
+const LIVE_NAMEN = new Set(LIVE_TOOLS.map((t) => t.name));
+
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
   PLAN_TOOL,
@@ -103,6 +106,9 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   HEALTH_LOG_TOOL,
   NUTRITION_TOOL,
   CALENDAR_TOOL,
+  // Phase 10: Live-Abrufe bei den verbundenen Apps. Definition, Suchbegriffe
+  // und Ausfuehrung liegen je Werkzeug beieinander (lib/live/).
+  ...LIVE_TOOLS,
 ];
 
 /** Alle Definitionen, ungekürzt — für die Kostenmessung und als Rückfallebene. */
@@ -145,6 +151,9 @@ const TOOL_SEARCH: Anthropic.ToolUnion = {
  * Athlet sein Anliegen tatsächlich äussert.
  */
 const SUCHBEGRIFFE: Record<string, string> = {
+  // Die Live-Werkzeuge bringen ihre Begriffe selbst mit (lib/live/) — dort
+  // stehen sie neben der Definition und werden beim Ergaenzen nicht vergessen.
+  ...LIVE_SUCHBEGRIFFE,
   update_training_plan:
     "Trainingsplan komplett neu erstellen, Plan neu generieren, umplanen, Wochenplan, Trainingsplanung, training plan, replan, regenerate",
   update_performance_settings:
@@ -181,7 +190,17 @@ const SUCHBEGRIFFE: Record<string, string> = {
  * `nachladen: false` schickt alles mit (Verhalten wie vorher).
  */
 export function coachTools(nachladen = true): Anthropic.ToolUnion[] {
-  if (!nachladen) return ALLE_WERKZEUGE;
+  // ── OHNE NACHLADEN: NUR DIE KERNWERKZEUGE ────────────────────────────────
+  //
+  // Dieser Zweig ist der Notausgang, falls das Modell die Suche nicht nutzt —
+  // dann gehen ALLE Definitionen bei JEDER Nachricht mit. Mit den 13
+  // Live-Werkzeugen aus Phase 10 waeren das gemessen 32449 statt 27792
+  // Zeichen, also fast doppelt so teuer wie vorher.
+  //
+  // Deshalb bleiben die Live-Werkzeuge hier draussen: sie sind die Zugabe,
+  // nicht das Notwendige. Der Notausgang stellt damit genau den Zustand vor
+  // Phase 10 her — und behaelt die Bedeutung, die er hatte.
+  if (!nachladen) return ALLE_WERKZEUGE.filter((t) => !LIVE_NAMEN.has(t.name));
   return [
     TOOL_SEARCH,
     ...ALLE_WERKZEUGE.map((t) => {
@@ -334,6 +353,8 @@ export async function dispatchCoachTool(
     if (toolUse.name === CALENDAR_TOOL.name) {
       return await executeCalendarTool(userId, toolUse.input as CalendarToolInput);
     }
+    const live = await fuehreLiveWerkzeugAus(userId, toolUse.name, toolUse.input);
+    if (live !== null) return live;
     return `Unbekanntes Tool "${toolUse.name}" — nichts unternommen.`;
   } catch (err) {
     // Ein einzelnes fehlschlagendes Tool darf die anderen (falls mehrere in

@@ -148,3 +148,8 @@ export async function fetchOuraDailyMetrics(accessToken: string, sinceIso: strin
     };
   });
 }
+
+/** Roher Abruf fuer die Live-Werkzeuge (Phase 10) — ueber denselben Helfer wie der Sync. */
+export async function ouraRawGet<T>(pfad: string, accessToken: string): Promise<T> {
+  return ouraGet<T>(pfad, accessToken);
+}

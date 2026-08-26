@@ -657,7 +657,23 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
 
     // --- Training Readiness (Antwort ist eine LISTE) ---
     const readiness = await hole("Training Readiness", `/metrics-service/metrics/trainingreadiness/${date}`);
-    const rEintrag = Array.isArray(readiness) ? readiness[0] : readiness;
+    // ── DEN MORGEN-STAND NEHMEN, NICHT DEN ERSTBESTEN ────────────────────
+    //
+    // Garmin liefert fuer einen Tag MEHRERE Readiness-Eintraege; sie
+    // unterscheiden sich im inputContext. Der Wert direkt nach dem Aufwachen
+    // (AFTER_WAKEUP_RESET) ist der aussagekraeftige — danach schieben
+    // Tagesstress und Bewegung ihn wieder. Fuer die Morgennachricht ist genau
+    // dieser Zeitpunkt gemeint.
+    //
+    // Bisher wurde der erste Eintrag der Liste genommen, ohne hinzusehen.
+    // Kommt kein Morgen-Eintrag, bleibt es dabei — das ist derselbe Rueckfall
+    // wie vorher, nur eben als Rueckfall und nicht als Regel.
+    const rListe = Array.isArray(readiness) ? readiness : readiness ? [readiness] : [];
+    const rMorgen = rListe.find(
+      (e) => typeof (e as Record<string, unknown>)?.inputContext === "string" &&
+        /WAKEUP/i.test(String((e as Record<string, unknown>).inputContext)),
+    );
+    const rEintrag = rMorgen ?? rListe[0];
     if (rEintrag) {
       snap.readinessScore = findeZahl(rEintrag, ["score"]);
       snap.readinessLevel = findeText(rEintrag, ["level"]);

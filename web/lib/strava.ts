@@ -300,3 +300,22 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
     };
   });
 }
+
+/**
+ * Roher Abruf fuer die Live-Werkzeuge (Phase 10).
+ *
+ * Geht durch DIESELBE Kontingent-Buchhaltung wie der Sync — das ist der Punkt:
+ * Stravas Kontingent gehoert der ganzen Anwendung, nicht einem Aufrufer. Ein
+ * Live-Abruf, der daran vorbeigeht, waere im Kontingentstand auf /admin
+ * unsichtbar und wuerde die Drossel des Syncs untergraben.
+ */
+export async function stravaRawGet<T>(pfad: string, accessToken: string, wo: string): Promise<T | null> {
+  const res = await anbieterFetch(`https://www.strava.com/api/v3${pfad}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  await protokolliereLimit(res, wo);
+  pruefeLimit(res, wo);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Strava-Abruf "${wo}" fehlgeschlagen: ${res.status}`);
+  return (await res.json()) as T;
+}

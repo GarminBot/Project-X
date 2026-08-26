@@ -678,3 +678,8 @@ export async function fetchSuuntoSleep(
 // TRAININGS AUF DIE UHR SCHIEBEN: Suuntos API kennt Routen (GPX) und
 // SuuntoPlus-Guides, aber nichts, was Garmins Workout-Kalender entspraeche.
 // Der "Auf die Uhr"-Knopf auf /plan bleibt deshalb Garmin-only.
+
+/** Roher Abruf fuer die Live-Werkzeuge (Phase 10) — inklusive Subscription-Key-Header. */
+export async function suuntoRawGet<T>(pfad: string, accessToken: string): Promise<T | null> {
+  return suuntoGet<T>(pfad, accessToken);
+}

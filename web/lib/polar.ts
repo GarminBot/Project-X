@@ -728,3 +728,8 @@ export async function fetchPolarWeightKg(accessToken: string): Promise<number | 
 //   Datenmodell heute aufnehmen kann.
 // - Die TRANSAKTIONALEN Endpunkte: in der Spezifikation als deprecated
 //   markiert, siehe Kopf dieser Datei.
+
+/** Roher Abruf fuer die Live-Werkzeuge (Phase 10) — 204/404 kommen als null zurueck. */
+export async function polarRawGet<T>(pfad: string, accessToken: string): Promise<T | null> {
+  return polarGet<T>(pfad, accessToken);
+}

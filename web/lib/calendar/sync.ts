@@ -111,7 +111,15 @@ export async function caldavZugang(
   }
 }
 
-async function holeRohTermine(
+/**
+ * Rohe Termine eines Kalenders holen.
+ *
+ * EXPORTIERT fuer das Live-Werkzeug (Phase 10). Es fragt ueber den
+ * gespeicherten 21-Tage-Rahmen hinaus — und muss dabei denselben Weg nehmen
+ * wie der Sync, sonst gaebe es einen zweiten Kalender-Leser mit eigenen
+ * Eigenheiten je Anbieter.
+ */
+export async function holeRohTermine(
   userId: string,
   kalender: KalenderZeile,
   vonIso: string,

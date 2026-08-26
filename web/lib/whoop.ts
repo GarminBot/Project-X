@@ -379,3 +379,8 @@ export async function fetchWhoopWorkouts(accessToken: string, sinceIso: string) 
     })
     .filter((w) => w.durationMin > 0);
 }
+
+/** Roher Abruf fuer die Live-Werkzeuge (Phase 10) — ueber denselben Helfer wie der Sync. */
+export async function whoopRawGet<T>(pfad: string, accessToken: string): Promise<T> {
+  return whoopGet<T>(pfad, accessToken);
+}

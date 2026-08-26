@@ -521,11 +521,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/metrics-service/metrics/trainingreadiness/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    status: "teilweise",
+    status: "eingebunden",
     verwendetIn:
-      "Identischer Endpunkt wie get_training_readiness — das MCP-Tool ruft dieselbe Bibliotheksmethode auf und filtert nur clientseitig (gc.py:1811). Bei uns: lib/garminMetrics.ts:308-318 -> garmin_metrics.payload; Coach-Kontext lib/garminMetrics.ts:678-681 (Jetzt-Block); Live-Kategorie readiness; Oberfläche components/GarminPanel.tsx:176",
-    luecke:
-      "Wir nehmen den ersten Eintrag der Liste (lib/garminMetrics.ts:309), nicht gezielt den Morgen-Schnappschuss (inputContext = AFTER_WAKEUP_RESET). Der MCP tut bei fehlendem inputContext genau dasselbe (gc.py:1805-1808, Fallback auf den ersten Eintrag) — es fehlt also nur der Filter, nicht der Abruf. Für das Morgen-Briefing wäre die Filterung trotzdem die genauere Wahl.",
+      "Identischer Endpunkt wie get_training_readiness — das MCP-Tool ruft dieselbe Bibliotheksmethode auf und filtert nur clientseitig (gc.py:1811). Bei uns: lib/garminMetrics.ts fetchGarminSnapshot -> garmin_metrics.payload; Coach-Kontext (Jetzt-Block); Live-Kategorie readiness; Oberfläche components/GarminPanel.tsx",
+    luecke: null,
   },
   {
     id: "get_race_predictions",
@@ -1222,12 +1221,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/usersummary-service/usersummary/hydration/daily/{cdate}",
     http: "GET",
     parameter: ["cdate"],
-    // "teilweise" und nicht "eingebunden": der Wert erreicht nur die
-    // Nebenpfade (Plan-Erstellung, Ernaehrungspruefung), nie den Chat-Coach —
-    // und genau so ist "teilweise" oben definiert. Er wird abgerufen und
-    // gespeichert, aber im Kompaktmodus faellt die ganze Tageszaehler-Gruppe
-    // weg, und eine eigene Live-Kategorie gibt es nicht.
-    status: "teilweise",
+    // War "teilweise", solange die Tageszaehler im Kompaktmodus ganz
+    // wegfielen. Seit sie im FLUECHTIGEN Block stehen (renderGarminAktuell,
+    // hinter allen Cache-Grenzen), erreicht die Trinkmenge auch den
+    // Chat-Coach — sie war nie weg, sie stand nur an der falschen Stelle.
+    status: "eingebunden",
     verwendetIn:
       "lib/garminMetrics.ts fetchGarminSnapshot (Tages-Schnappschuss, max. alle 20 Min) -> garmin_metrics.payload.hydrationMl / hydrationZielMl; Coach-Kontext lib/garminMetrics.ts renderGarminSnapshot (Tageszaehler-Gruppe, faellt im Chat weg); /analytics und /admin",
     luecke:
