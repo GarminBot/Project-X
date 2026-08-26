@@ -28,6 +28,7 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
 
 - **Spalte HINZUFÜGEN:** Migration ZUERST gegen Produktion, dann Code pushen. Sonst selektiert der neue Code eine Spalte, die es noch nicht gibt (Session 3 und 18: Live-Seite komplett down).
 - **Spalte ENTFERNEN: genau umgekehrt.** Erst den Code deployen, der sie nicht mehr kennt, dann droppen. Und wenn sie NOT NULL ohne Default ist, braucht es drei Schritte (nullable → Deploy → Drop): sonst gibt es keinen Zeitpunkt, an dem sich Drop und Deploy gefahrlos treffen.
+- **Und „deployt" heisst nachgesehen, nicht abgewartet.** Auf `/admin` steht unter den Hintergrund-Läufen der **Live-Stand**: der Commit, den die laufende Bereitstellung bedient (`system_pulse.version`, geschrieben bei jedem Cron-Lauf aus `VERCEL_GIT_COMMIT_SHA`). Vor einem Drop muss dort der Commit stehen, der die Spalte nicht mehr kennt. Am 26.08.2026 wurde nach 15 Minuten Wartezeit gedroppt, ohne das prüfen zu können — fünf Minuten später scheiterte der plan-review-Lauf für alle vier Athleten, und der Drop musste zurückgerollt werden.
 
 ## Getroffene Entscheidungen (nicht neu aufrollen)
 - Web-App zuerst; Mobile App später über dieselbe API
