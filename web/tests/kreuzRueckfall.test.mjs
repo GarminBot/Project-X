@@ -192,3 +192,176 @@ test("Quelltext-Guards: kein Haiku-Rueckfall mehr, Frist 120 s", () => {
   const strukt = readFileSync(new URL("../lib/llm/strukturiert.ts", import.meta.url), "utf8");
   assert.match(strukt, /a\.signal\?\.aborted/, "die Plan-Frist muss den Gegenversuch unterbinden");
 });
+
+// ── Runde 2 der Phase 4: die VIERTE Rueckfall-Kette (mitSparModell) ─────────
+//
+// Der Review-Befund: mitSparModell setzte an drei Aufrufstellen `stark:
+// SONNET` fest — jeder Fehlschlag ODER unplausible Erstversuch landete damit
+// automatisch und am Budget-Waechter vorbei bei Anthropic. Diese Faelle
+// pruefen die Kette UEBER mitSparModell mit exakt der Verdrahtung, die die
+// Aufrufer seit dem Fix benutzen (stark = rueckfallModellFuer(guenstig)).
+const { mitSparModell } = await import("../lib/coach.ts");
+
+test("mitSparModell: unplausibles GLM-Ergebnis wiederholt mit FLASH — nie mit Anthropic", async () => {
+  const r = await mitSparModell(
+    { guenstig: GLM, stark: rueckfallModellFuer(GLM) ?? GLM },
+    (model) =>
+      strukturierterAufruf({
+        label: "spar-test",
+        model,
+        maxTokens: 200,
+        system: "x",
+        schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false },
+        inhalt: [{ art: "text", text: "y" }],
+      }),
+    // Nur das FLASH-Ergebnis gilt als brauchbar — erzwingt den Zweitversuch.
+    (ergebnis) => ergebnis.model === FLASH,
+    "spar-test",
+  );
+  assert.equal(r.model, FLASH);
+  assert.deepEqual(
+    aufrufe.map((a) => a.model),
+    [GLM, FLASH],
+  );
+  assert.ok(aufrufe.every((a) => !a.url.includes("anthropic")), "mitSparModell rief Anthropic");
+});
+
+test("mitSparModell: faellt GLM aus, kreuzt schon der Transport — stark wird gar nicht gebraucht", async () => {
+  kaputt.add(GLM);
+  const r = await mitSparModell(
+    { guenstig: GLM, stark: rueckfallModellFuer(GLM) ?? GLM },
+    (model) =>
+      strukturierterAufruf({
+        label: "spar-test2",
+        model,
+        maxTokens: 200,
+        system: "x",
+        inhalt: [{ art: "text", text: "y" }],
+      }),
+    () => true,
+    "spar-test2",
+  );
+  assert.equal(r.model, FLASH);
+  assert.deepEqual(
+    aufrufe.map((a) => a.model),
+    [GLM, FLASH],
+  );
+});
+
+test("mitSparModell mit Anthropic-Routing (Not-Schalter): kollabiert zu EINEM Aufruf", async () => {
+  // rueckfallModellFuer liefert fuer Anthropic null -> guenstig === stark.
+  let n = 0;
+  const r = await mitSparModell(
+    { guenstig: SONNET, stark: rueckfallModellFuer(SONNET) ?? SONNET },
+    async () => {
+      n++;
+      return { wert: 42 };
+    },
+    () => false, // selbst unplausibel darf KEINEN zweiten Aufruf ausloesen
+    "spar-test3",
+  );
+  assert.equal(n, 1, "bei g === stark darf es nur einen Aufruf geben");
+  assert.equal(r.wert, 42);
+});
+
+test("Verdrahtung: kein stark:SONNET mehr, Guards am gewaehlten Modell", () => {
+  for (const datei of ["../lib/watchStepGen.ts", "../lib/nutritionStore.ts"]) {
+    const s = readFileSync(new URL(datei, import.meta.url), "utf8");
+    assert.equal(/stark: SONNET/.test(s), false, `${datei}: stark ist wieder hart SONNET`);
+    assert.match(s, /stark: rueckfallModellFuer\(routing\.model\) \?\? routing\.model/, `${datei}: Gegenmodell-Verdrahtung fehlt`);
+    assert.match(s, /schluesselVorhanden\(routing\.model\)/, `${datei}: Guard haengt nicht am gewaehlten Modell`);
+    assert.equal(/process\.env\.ANTHROPIC_API_KEY/.test(s), false, `${datei}: pauschaler Key-Guard ist zurueck`);
+  }
+  // Dieselbe Klasse in den zwei proaktiven Pfaden (Naehrstoff, Post-Workout):
+  // der pauschale Kopf-Guard haette sie still abgeschaltet, sobald der
+  // Anthropic-Schluessel faellt — obwohl beide laengst auf GLM laufen.
+  for (const datei of ["../lib/nutrition.ts", "../lib/sync.ts"]) {
+    const s = readFileSync(new URL(datei, import.meta.url), "utf8");
+    assert.equal(/if \(!process\.env\.ANTHROPIC_API_KEY\) return/.test(s), false, `${datei}: pauschaler Key-Guard ist zurueck`);
+    assert.match(s, /schluesselVorhanden\(routing\.model\)/, `${datei}: kein modellbewusster Guard`);
+  }
+});
+
+test("strukturiert bucht den ECHTEN Rueckfall-Grund (timeout vs. provider_fehler)", () => {
+  // Review-Befund: der Kreuz-Gegenversuch buchte fest "provider_fehler" —
+  // ein Fristablauf war in api_usage nicht mehr von einem 5xx unterscheidbar,
+  // und genau an dieser Spalte haengt die Frist-Kalibrierung (Spec Punkt 5).
+  const s = readFileSync(new URL("../lib/llm/strukturiert.ts", import.meta.url), "utf8");
+  assert.match(s, /istZeitueberschreitung\(err\) \? "timeout" : "provider_fehler"/);
+  assert.match(s, /a\.rueckfallGrund \?\? "provider_fehler"/);
+  assert.match(s, /rueckfallVon: a\.rueckfallVon, rueckfallGrund: a\.rueckfallGrund/, "der Kreuz ist in der Turn-Spur unsichtbar");
+});
+
+test("Streaming-Neustart: Fragment wird gemeldet, bevor der naechste Versuch streamt", async () => {
+  // Review-Befund: brach ein Stream nach den ersten Tokens ab, klebte der
+  // Halbsatz vor der Vollantwort des naechsten Versuchs — und wurde so
+  // persistiert. onNeustart meldet jeden neuen Versuch, wenn schon Text floss.
+  // pull() statt start(): controller.error() VERWIRFT die Queue sofort —
+  // in start() enqueued Fragmente kaemen also nie beim Reader an, und der
+  // Test prueft dann gar nicht den Fall "Text floss, DANN brach es ab".
+  const sseAntwort = (stuecke, { abbruch = false, fertig = false } = {}) => {
+    const enc = new TextEncoder();
+    let i = 0;
+    return new Response(
+      new ReadableStream({
+        pull(c) {
+          if (i < stuecke.length) {
+            c.enqueue(enc.encode(`data: {"choices":[{"delta":{"content":"${stuecke[i]}"}}]}\n\n`));
+            i++;
+          } else if (abbruch) {
+            c.error(new TypeError("fetch failed"));
+          } else if (fertig) {
+            c.enqueue(
+              enc.encode(
+                `data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3},"model":"egal","provider":"TestProvider"}\n\n`,
+              ),
+            );
+            c.enqueue(enc.encode("data: [DONE]\n\n"));
+            c.close();
+          } else c.close();
+        },
+      }),
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    );
+  };
+
+  let glmVersuche = 0;
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init?.body ?? "{}");
+    aufrufe.push({ url: String(url), model: body.model });
+    if (body.model === GLM) {
+      glmVersuche++;
+      // Beide GLM-Versuche (Erstversuch + mitWiederholung) brechen NACH den
+      // ersten Tokens ab — "fetch failed" gilt als voruebergehend.
+      return sseAntwort(["Hal", "lo-Fragment "], { abbruch: true });
+    }
+    return sseAntwort(["Volle ", "Antwort."], { fertig: true });
+  };
+
+  const ereignisse = [];
+  const r = await chatAufruf({
+    model: GLM,
+    maxTokens: 200,
+    system: "x",
+    messages: [{ role: "user", content: "Hallo" }],
+    onText: (t) => ereignisse.push(`text:${t}`),
+    onNeustart: () => ereignisse.push("NEUSTART"),
+  });
+  assert.equal(r.model, FLASH);
+  assert.equal(r.rueckfall, true);
+  assert.equal(glmVersuche, 2, "mitWiederholung muss den transienten Fehler einmal wiederholen");
+  // Zwei Neustarts: vor dem GLM-Zweitversuch und vor dem Kreuz auf Flash —
+  // jeweils NACHDEM Text floss. Der Aufrufer kann sein Fragment verwerfen.
+  assert.deepEqual(ereignisse, [
+    "text:Hal",
+    "text:lo-Fragment ",
+    "NEUSTART",
+    "text:Hal",
+    "text:lo-Fragment ",
+    "NEUSTART",
+    "text:Volle ",
+    "text:Antwort.",
+  ]);
+  const text = r.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+  assert.equal(text, "Volle Antwort.", "die Antwort selbst darf kein Fragment tragen");
+});

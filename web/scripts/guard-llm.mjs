@@ -68,6 +68,20 @@ const REGELN = [
     hinweis: "Der Anbieter wird in lib/llm/ am Modellnamen bestimmt, nicht am Aufrufort.",
   },
   {
+    name: "Importierte Anthropic-Modellkonstante ausserhalb des Routings",
+    // Review-Befund Phase 4 (mitSparModell): `stark: SONNET` an drei
+    // Aufrufstellen war eine ZWEITE Routing-Stelle neben route() — jeder
+    // Fehlschlag landete automatisch und am Budget-Waechter vorbei bei
+    // Anthropic. Die Regel "Hartkodierte Modell-ID" unten prueft nur
+    // String-Literale; eine importierte Konstante ging durch. Ausnahme:
+    // lib/phasePlan.ts (HAIKU fuer die budget_tokens-Denk-Form des
+    // Batch-Requests, SONNET als PLAN_MODELL-Default des Anthropic-only-
+    // Batch-Wegs — genutzt von measure-Route und Tests).
+    muster: /import\s*\{[^}]*\b(SONNET|HAIKU|PRO)\b[^}]*\}\s*from\s*["'][^"']*llm\/modelle["']/,
+    erlaubt: (p) => p.startsWith(PROVIDER_SCHICHT) || p === join("lib", "modelRouting.ts") || p === join("lib", "phasePlan.ts"),
+    hinweis: "Das Modell kommt aus route()/routeFuerAthlet(); ein Rueckfall-Ziel aus rueckfallModellFuer().",
+  },
+  {
     name: "Hartkodierte Modell-ID",
     // Unsere echten IDs, nicht jedes Wort mit "claude" darin. Die Liste der
     // Praefixe ist eine POSITIVLISTE und veraltet still, wenn ein Modell einer

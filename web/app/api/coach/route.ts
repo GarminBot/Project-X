@@ -698,6 +698,15 @@ ${ernaehrungOut.text}</jetzt>` },
               fullReply += delta;
               controller.enqueue(encoder.encode(delta));
             },
+            // Bricht der Stream nach den ersten Tokens ab und ein neuer Versuch
+            // startet (Wiederholung oder Kreuz-Rueckfall), waere der Halbsatz
+            // sonst Teil der persistierten Antwort (Review-Befund Phase 4).
+            // Gesendetes laesst sich nicht zuruecknehmen — der Marker macht das
+            // Fragment als Abbruch erkennbar, und der Puffer startet leer.
+            onNeustart: () => {
+              fullReply = "";
+              controller.enqueue(encoder.encode("\n\n(Der erste Anlauf brach ab — neuer Versuch:)\n\n"));
+            },
           });
           merkeVerbrauch(turnLog, fallbackFinal.usage);
           await protokolliereNutzung({ userId: user.sub, model: fallbackFinal.model, label: "chat", usage: fallbackFinal.usage, fallbackFrom: fallbackFinal.rueckfall ? routing.model : null, fallbackGrund: fallbackFinal.rueckfallGrund ?? null, provider: fallbackFinal.provider, durationMs: fallbackFinal.dauerMs, ...(fallbackFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
@@ -737,6 +746,11 @@ ${ernaehrungOut.text}</jetzt>` },
               onText: (delta) => {
                 fullReply += delta;
                 controller.enqueue(encoder.encode(delta));
+              },
+              // Siehe den Rueckfall-Zweig oben — gleicher Review-Befund.
+              onNeustart: () => {
+                fullReply = "";
+                controller.enqueue(encoder.encode("\n\n(Der erste Anlauf brach ab — neuer Versuch:)\n\n"));
               },
             });
             merkeVerbrauch(turnLog, closingFinal.usage);

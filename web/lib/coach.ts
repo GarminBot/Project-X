@@ -90,23 +90,24 @@ import { arztBlock } from "./dokumentWerte";
 export { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL };
 
 /**
- * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das teure.
+ * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
  *
- * WARUM ES DIESEN UMWEG BRAUCHT: Haiku 4.5 ist rund ein Drittel so teuer wie
- * Sonnet 5, hat aber laut Fremdmessung einen deutlich niedrigeren
- * Intelligenz-Index. Ihn einfach ueberall einzusetzen hiesse, Qualitaet gegen
- * Geld zu tauschen — und genau das hat der Nutzer bei den proaktiven
- * Nachrichten schon einmal gemerkt und zurueckgedreht (Session 33).
+ * WARUM ES DIESEN UMWEG BRAUCHT: fuer schema-gebundene Aufgaben
+ * (Uhr-Schrittfolge, Naehrwertziele) ist ein Fehlgriff MASCHINELL ERKENNBAR —
+ * faellt die Pruefung durch (oder wirft der erste Aufruf), wiederholt dieser
+ * Helfer denselben Aufruf mit dem zweiten Modell. Der Athlet bekommt im
+ * schlechtesten Fall dasselbe Ergebnis etwas spaeter.
  *
- * Deshalb die Regel: Haiku nur dort, wo ein Fehlgriff MASCHINELL ERKENNBAR ist.
- * Fuer schema-gebundene Aufgaben (Uhr-Schrittfolge, Naehrwertziele) laesst sich
- * pruefen, ob das Ergebnis brauchbar ist; faellt die Pruefung durch, wiederholt
- * dieser Helfer denselben Aufruf mit dem starken Modell. Der Athlet bekommt
- * damit im schlechtesten Fall dieselbe Qualitaet wie vorher, nur mit etwas
- * Verzoegerung — und im Normalfall ein Drittel der Kosten.
+ * SEIT PHASE 4 DES GLM-UMBAUS ist `stark` bei den Aufrufern das OpenRouter-
+ * GEGENMODELL (rueckfallModellFuer), nicht mehr hart SONNET: dieser Helfer war
+ * die vierte Rueckfall-Kette, die bei jedem Fehlschlag automatisch und am
+ * Budget-Waechter vorbei bei Anthropic landete — Review-Befund der
+ * Phase-4-Runde. Bei einem Anthropic-Routing (manueller Not-Schalter) liefert
+ * rueckfallModellFuer null, guenstig === stark, und der Helfer kollabiert zu
+ * einem einzigen Aufruf.
  *
  * Fuer freien Text (Morgengruss, Rueckmeldung nach dem Training) gibt es keine
- * solche Pruefung. Dort bleibt Sonnet, siehe COACH_PROACTIVE_MODEL.
+ * solche Pruefung — dort entscheidet route() direkt.
  */
 export async function mitSparModell<T>(
   /**

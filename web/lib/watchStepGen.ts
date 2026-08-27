@@ -27,7 +27,8 @@
 import type { WatchPlan, WatchSport, WatchStep } from "@/db/schema";
 import { mitSparModell } from "./coach";
 import { routeFuerAthlet } from "./llm/modellWahl";
-import { SONNET } from "./llm/modelle";
+import { rueckfallModellFuer } from "./llm/modelle";
+import { schluesselVorhanden } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
@@ -74,7 +75,6 @@ export async function generateWatchSteps(params: {
   /** Kurzfassung der Leistungsschwellen, damit Zielbereiche real sind statt geraten. */
   thresholds: string;
 }): Promise<WatchStepGenResult> {
-  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
 
   // Guenstiges Modell mit Netz: aus einem fertigen detail-Text eine
   // Schrittfolge machen ist Umformen nach festem Schema, kein Abwaegen — genau
@@ -88,8 +88,17 @@ export async function generateWatchSteps(params: {
   // Athleten durchzureichen haette die Signatur von vier Aufrufern geaendert,
   // ohne dass jemand pro Athlet etwas anderes wollen wuerde.
   const routing = await routeFuerAthlet(undefined, "profile_update", undefined, { fremdErlaubt: true });
+  // Am GEWAEHLTEN Modell statt pauschal ANTHROPIC_API_KEY (Review-Befund
+  // Phase 4): der alte Kopf-Guard haette diesen Pfad still stillgelegt,
+  // sobald der Anthropic-Schluessel faellt — obwohl er laengst auf GLM laeuft.
+  if (!schluesselVorhanden(routing.model)) return { ok: false, error: `Kein Schluessel fuer ${routing.model} konfiguriert.` };
   return mitSparModell(
-    { guenstig: routing.model, stark: SONNET },
+    // stark = das OpenRouter-GEGENMODELL, nicht mehr SONNET (Review-Befund
+    // Phase 4): mitSparModell war die vierte Rueckfall-Kette, die bei jedem
+    // Fehlschlag automatisch bei Anthropic landete — am Budget-Waechter
+    // vorbei. Bei einem Anthropic-Routing (Not-Schalter) ist das Gegenmodell
+    // null, guenstig === stark, und es bleibt bei EINEM Aufruf.
+    { guenstig: routing.model, stark: rueckfallModellFuer(routing.model) ?? routing.model },
     // MAX_TOKENS bleibt als Untergrenze (Muster aus lib/meal.ts): faellt das
     // geroutete Budget je unter den erprobten Wert, gewinnt der erprobte.
     (model) => generateWatchStepsMitModell(params, model, Math.max(routing.maxTokens, MAX_TOKENS)),

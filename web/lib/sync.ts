@@ -947,7 +947,6 @@ export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
 }
 
 async function postWorkoutRueckmeldung(userId: string): Promise<void> {
-  if (!process.env.ANTHROPIC_API_KEY) return;
 
   const { currentTimeIn } = await import("./time");
   const { getAthleteProfile } = await import("./repo");
@@ -985,6 +984,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // ausfuehren. Ob er das SOLL, ist eine Frage der Modellwahl, nicht des
   // Aufraeumens — deshalb bleibt es hier vorerst beim starken Modell.
   const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget, { fremdErlaubt: true });
+  // Siehe lib/nutrition.ts — gleicher Review-Befund: Guard am gewaehlten Modell.
+  const { schluesselVorhanden } = await import("./llm/aufruf");
+  if (!schluesselVorhanden(routing.model)) return;
 
   const [
     { buildAthleteContext, coachSystemBlocks },

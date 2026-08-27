@@ -33,7 +33,7 @@ import { openrouterGrundgeruest } from "./openrouterBody";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, fristMs, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
-import { sicherungOffen, meldeErfolg, meldeFehlschlag } from "./rueckfall";
+import { sicherungOffen, meldeErfolg, meldeFehlschlag, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import type { SystemBlock } from "./aufruf";
 
 /** Ein Teil der Nutzernachricht. */
@@ -99,6 +99,8 @@ export type StrukturAnfrage = {
   onText?: (stueck: string) => void;
   /** NUR intern vom Kreuz-Rueckfall gesetzt: das urspruenglich gewaehlte Modell, fuer fallback_from in der Kostenzeile. */
   rueckfallVon?: string;
+  /** NUR intern: warum gekreuzt wurde — sonst stuende in api_usage bei jedem Timeout "provider_fehler". */
+  rueckfallGrund?: RueckfallGrund;
 };
 
 export type StrukturAntwort = {
@@ -308,9 +310,9 @@ async function ueberOpenRouterMitRueckfall(a: StrukturAnfrage): Promise<Struktur
     if (bild && !kannBilder(gegen)) return null;
     return gegen;
   };
-  const gegenversuch = async (gegen: string): Promise<StrukturAntwort> => {
+  const gegenversuch = async (gegen: string, grund: RueckfallGrund): Promise<StrukturAntwort> => {
     try {
-      const r = await ueberOpenRouter({ ...a, model: gegen, rueckfallVon: a.model });
+      const r = await ueberOpenRouter({ ...a, model: gegen, rueckfallVon: a.model, rueckfallGrund: grund });
       meldeErfolg(gegen);
       return r;
     } catch (err) {
@@ -328,7 +330,7 @@ async function ueberOpenRouterMitRueckfall(a: StrukturAnfrage): Promise<Struktur
       throw e;
     }
     console.error(`[llm] ${a.label}: Sicherung fuer ${a.model} offen, Kreuz-Rueckfall auf ${gegen}`);
-    return gegenversuch(gegen);
+    return gegenversuch(gegen, "provider_fehler");
   }
   try {
     const r = await ueberOpenRouter(a);
@@ -345,7 +347,10 @@ async function ueberOpenRouterMitRueckfall(a: StrukturAnfrage): Promise<Struktur
     console.error(
       `[llm] ${a.label}: ${a.model} fehlgeschlagen, Kreuz-Rueckfall auf ${gegen}: ${String(err).slice(0, 200)}`,
     );
-    return gegenversuch(gegen);
+    // Dieselbe Ableitung wie aufruf.ts/chatAufruf — ein Fristablauf darf in
+    // api_usage nicht als Anbieterfehler erscheinen (Spec Punkt 5: an dieser
+    // Spalte haengt die Frist-Kalibrierung).
+    return gegenversuch(gegen, istZeitueberschreitung(err) ? "timeout" : "provider_fehler");
   }
 }
 
@@ -440,9 +445,9 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
     const anbieter = gemeldeterAnbieter ?? anbieterListeFuer(a.model)[0] ?? "openrouter";
 
     if (a.userId) {
-      await protokolliereNutzung({ userId: a.userId, model: a.model, label: a.label, usage, provider: anbieter, durationMs: Date.now() - t0, fallbackFrom: a.rueckfallVon ?? null, fallbackGrund: a.rueckfallVon ? "provider_fehler" : null });
+      await protokolliereNutzung({ userId: a.userId, model: a.model, label: a.label, usage, provider: anbieter, durationMs: Date.now() - t0, fallbackFrom: a.rueckfallVon ?? null, fallbackGrund: a.rueckfallVon ? (a.rueckfallGrund ?? "provider_fehler") : null });
     }
-    spurLoggen({ label: a.label, model: a.model, provider: anbieter, dauerMs: Date.now() - t0, stopReason, herkunft: a.herkunft });
+    spurLoggen({ label: a.label, model: a.model, provider: anbieter, dauerMs: Date.now() - t0, stopReason, herkunft: a.herkunft, rueckfallVon: a.rueckfallVon, rueckfallGrund: a.rueckfallGrund });
 
     return { text: text.trim(), stopReason, usage: usage as Anthropic.Usage, model: a.model, dauerMs: Date.now() - t0 };
   } catch (err) {

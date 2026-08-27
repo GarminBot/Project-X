@@ -20,7 +20,8 @@ import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS, type Kontexttiefe } from "./coach";
 import { ladeEngineSettings } from "./engines/settings";
 import { routeFuerAthlet } from "./llm/modellWahl";
-import { SONNET } from "./llm/modelle";
+import { rueckfallModellFuer } from "./llm/modelle";
+import { schluesselVorhanden } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { ladePlanSicht } from "./plan";
 import { einheitenAmTag, einheitenText } from "./planner";
@@ -408,12 +409,13 @@ function sindNaehrwerteplausibel(w: { calories: number; carbs: number; protein: 
 // Erstberechnung: Basiswert für einen ruhigen Tag UND der Bedarf für heute,
 // in einem einzigen Aufruf.
 export async function deriveNutritionTargets(userId: string): Promise<NutritionTargets | null> {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
 
   try {
     // Das Routing zuerst: buildContext braucht die Tiefe, und die haengt am
     // gewaehlten Modell.
     const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
+    // Am gewaehlten Modell statt pauschal ANTHROPIC_API_KEY — siehe watchStepGen.
+    if (!schluesselVorhanden(routing.model)) return null;
     const [context, training, tdee] = await Promise.all([
       buildContext(userId, routing.kontextVoll ? "voll" : "knapp"),
       describeTrainingToday(userId),
@@ -424,7 +426,8 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
     // durch, laeuft derselbe Aufruf mit dem starken Modell — der Athlet sieht
     // also nie schlechtere Werte, nur seltener teurere.
     const response = await mitSparModell(
-      { guenstig: routing.model, stark: SONNET },
+      // stark = Gegenmodell statt SONNET — siehe lib/watchStepGen.ts, gleicher Review-Befund.
+      { guenstig: routing.model, stark: rueckfallModellFuer(routing.model) ?? routing.model },
       (model) =>
         strukturierterAufruf({
           userId,
@@ -493,7 +496,6 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
 // Tages geändert hat (neue Einheit absolviert, Plan angepasst) oder ein neuer
 // Tag begonnen hat. Deutlich billiger als die Erstberechnung.
 export async function refreshDailyNutritionTarget(userId: string): Promise<NutritionDayTarget | null> {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
 
   const profile = await getAthleteProfile(userId);
   const base = profile.nutritionTargets;
@@ -503,6 +505,7 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
 
   try {
     const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
+    if (!schluesselVorhanden(routing.model)) return null;
     const [context, training] = await Promise.all([
       buildContext(userId, routing.kontextVoll ? "voll" : "knapp"),
       describeTrainingToday(userId),
@@ -513,7 +516,8 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
     const tdee = await tdeeFuerHeute(userId);
 
     const response = await mitSparModell(
-      { guenstig: routing.model, stark: SONNET },
+      // stark = Gegenmodell statt SONNET — siehe lib/watchStepGen.ts, gleicher Review-Befund.
+      { guenstig: routing.model, stark: rueckfallModellFuer(routing.model) ?? routing.model },
       (model) =>
         strukturierterAufruf({
           userId,

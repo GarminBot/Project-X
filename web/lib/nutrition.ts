@@ -13,6 +13,7 @@
 
 import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
 import { routeFuerAthlet } from "./llm/modellWahl";
+import { schluesselVorhanden } from "./llm/aufruf";
 import { darfProaktiv } from "./budget";
 import { zustellen, zustellwege } from "./deliver";
 import type { GarminSnapshot } from "./garminMetrics";
@@ -83,7 +84,6 @@ const SUFFICIENCY_SCHEMA = {
 export type NutritionCheckResult = { gesendet: boolean; grund: string; bezahlt: boolean };
 
 export async function checkNutritionSufficiency(userId: string): Promise<NutritionCheckResult> {
-  if (!process.env.ANTHROPIC_API_KEY) return { gesendet: false, grund: "Kein ANTHROPIC_API_KEY", bezahlt: false };
 
   const { start, end } = todayRangeZurich();
   const meals = await getMealsForDay(userId, start, end);
@@ -105,6 +105,10 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   if (!entscheid.erlaubt) return { gesendet: false, grund: entscheid.nachricht ?? "Monatsbudget erreicht", bezahlt: false };
   // OHNE fremdErlaubt: direktes SDK mit erzwungenem Schema.
   const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget, { fremdErlaubt: true });
+  // Am gewaehlten Modell statt pauschal ANTHROPIC_API_KEY (Review-Befund
+  // Phase 4): der Kopf-Guard haette den Naehrstoff-Hinweis still abgeschaltet,
+  // sobald der Anthropic-Schluessel faellt — der Pfad laeuft laengst auf GLM.
+  if (!schluesselVorhanden(routing.model)) return { gesendet: false, grund: `Kein Schluessel fuer ${routing.model}`, bezahlt: false };
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),

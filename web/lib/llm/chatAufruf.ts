@@ -75,6 +75,12 @@ export type ChatAnfrage = {
    * sobald ein Werkzeug im Spiel war — gestreamt bekaeme man ihn nicht zurueck.
    */
   onText?: (stueck: string) => void;
+  /**
+   * Wird gerufen, wenn ein NEUER Stream-Versuch startet, obwohl ueber onText
+   * bereits Text floss — der Aufrufer soll sein Fragment verwerfen (der
+   * naechste Versuch liefert die volle Antwort). Ohne onText nie gerufen.
+   */
+  onNeustart?: () => void;
 };
 
 export type ChatAntwort = {
@@ -513,6 +519,33 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   };
   if (!istOpenRouter(a.model)) return fertig(await ueberAnthropic(a, a.model, false));
 
+  // ── JEDER NEUE STREAM-VERSUCH MELDET SICH (Review-Befund Phase 4) ────────
+  //
+  // Bricht ein Stream NACH den ersten Tokens ab (Fristablauf, Netzabbruch),
+  // hat der Aufrufer den Teiltext schon gesehen — und der naechste Versuch
+  // (mitWiederholung ODER Kreuz-Rueckfall) streamt eine VOLLE zweite Antwort
+  // hinterher. Ohne dieses Signal klebte der Halbsatz vor der Vollantwort und
+  // wurde so auch PERSISTIERT. Der Wrapper merkt sich, ob Text floss; jeder
+  // Versuch laeuft durch `versuch()`, das vor einem Neustart onNeustart ruft —
+  // EINE Stelle fuer beide Wiederholungswege.
+  let textFloss = false;
+  const mitNeustart: ChatAnfrage = a.onText
+    ? {
+        ...a,
+        onText: (stueck: string) => {
+          textFloss = true;
+          a.onText!(stueck);
+        },
+      }
+    : a;
+  const versuch = (model: string): Promise<ChatAntwort> => {
+    if (textFloss) {
+      a.onNeustart?.();
+      textFloss = false;
+    }
+    return ueberOpenRouter(model === a.model ? mitNeustart : { ...mitNeustart, model });
+  };
+
   // ── KREUZ-RUECKFALL (Phase 4 des GLM-Umbaus, 28.08.) ─────────────────────
   //
   // Faellt das gewaehlte OpenRouter-Modell aus, uebernimmt das GEGENMODELL
@@ -535,7 +568,7 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
     }
     console.error(`[llm] ${a.model} fehlgeschlagen (${grund}), Kreuz-Rueckfall auf ${gegen}`);
     try {
-      const r = await mitWiederholung(() => ueberOpenRouter({ ...a, model: gegen }), { label, model: gegen });
+      const r = await mitWiederholung(() => versuch(gegen), { label, model: gegen });
       meldeErfolg(gegen);
       r.rueckfall = true;
       return fertig(r, grund);
@@ -556,7 +589,7 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   try {
     // GENAU EIN Wiederholungsversuch bei einem voruebergehenden Fehler
     // (429, 5xx, Netz). Bei 401/400 waere er nur doppelte Wartezeit.
-    const r = fertig(await mitWiederholung(() => ueberOpenRouter(a), { label, model: a.model }));
+    const r = fertig(await mitWiederholung(() => versuch(a.model), { label, model: a.model }));
     meldeErfolg(a.model);
     return r;
   } catch (err) {
