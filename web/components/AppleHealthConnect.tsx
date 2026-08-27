@@ -93,9 +93,12 @@ function EingangsStatus({ eingang }: { eingang: Eingang }) {
       {ignoriert?.length ? (
         <p>
           Nicht verwertet: {ignoriert.slice(0, 8).join(", ")}
-          {ignoriert.length > 8 ? ` und ${ignoriert.length - 8} weitere` : ""}. Wir nutzen Schlaf,
-          Ruhepuls, HRV, Gewicht und Nährwerte — die gehören in der App unter &bdquo;Select Health
-          Metrics&ldquo; ausgewählt.
+          {ignoriert.length > 8 ? ` und ${ignoriert.length - 8} weitere` : ""}. Die Verbindung
+          funktioniert also — es sind nur die falschen Metriken ausgewählt. In der App die
+          Automatisierung öffnen → &bdquo;Select Health Metrics&ldquo; → genau diese anhaken:{" "}
+          <strong>Sleep Analysis, Resting Heart Rate, Heart Rate Variability, Weight/Body Mass</strong>
+          {" "}(für Ernährung zusätzlich Dietary Energy, Carbohydrates, Protein, Total Fat) — danach
+          einmal manuell exportieren, dann wird diese Zeile grün.
         </p>
       ) : null}
       {jeErkannt?.length ? <p>Bisher erkannt: {jeErkannt.slice(0, 8).join(", ")}.</p> : null}
