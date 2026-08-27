@@ -28,6 +28,17 @@ test("planRoll benutzt das geroutete maxTokens an beiden Aufrufen", () => {
   assert.equal(/maxTokens: \d/.test(s), false, "kein Zahlenliteral mehr am Modellaufruf");
 });
 
+test("planRoll prueft stopReason an BEIDEN Aufrufen, bevor es parst", () => {
+  // Review-Befund Phase 2 (Runde 1 Erstaufruf, Runde 2 Zweitversuch): ein am
+  // Token-Limit abgeschnittenes JSON hiess sonst "kein JSON" bzw.
+  // "SyntaxError" — und die Fehlersuche haette am Schema angesetzt statt am
+  // Budget. Bei einem Pflicht-Reasoning-Modell (Denk-Tokens zaehlen gegen
+  // max_tokens) ist das der wahrscheinlichste Abschneide-Grund.
+  const s = lies("../lib/planRoll.ts");
+  assert.match(s, /if \(stop === "max_tokens"\)/, "Erstaufruf ohne stopReason-Pruefung");
+  assert.match(s, /zweite\.stopReason === "max_tokens"/, "Zweitversuch ohne stopReason-Pruefung");
+});
+
 test("planRoll reicht den gerouteten Reasoning-Effort durch", () => {
   // Ohne diese Zeile kaeme der im Routing gesetzte Effort ("medium") nie an
   // und ein Pflicht-Reasoning-Modell liefe still auf dem Default "low".

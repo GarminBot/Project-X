@@ -473,6 +473,18 @@ export async function rollePlanWeiter(
         schema: ROLL_SCHEMA,
         schemaName: "rollende_tage",
       });
+      // Dieselbe Unterscheidung wie am Erstaufruf (Review-Befund Phase 2,
+      // Runde 2): der Zweitversuch hat dieselbe Ausgangslage — gleiches
+      // maxTokens, gleiches Schema, Pflicht-Reasoning gegen dieselbe Grenze.
+      // Ohne die Pruefung landete ein abgeschnittenes JSON im Sammel-catch
+      // als "SyntaxError" und saehe aus wie ein Formatfehler statt eines
+      // Budgetproblems. Der Wurf laeuft bewusst in den bestehenden catch
+      // (gescheitert = true, Tag bleibt stehen) — nur das Etikett stimmt jetzt.
+      if (zweite.stopReason === "max_tokens") {
+        throw new Error(
+          `Zweitversuch am Token-Limit abgeschnitten (${zweite.text.length} Zeichen bei max_tokens ${routing.maxTokens}) — kein vollstaendiges JSON.`,
+        );
+      }
       const k = JSON.parse(zweite.text) as { workouts?: Record<string, unknown>[] };
       for (const w of k.workouts ?? []) {
         const d = String(w.date ?? "");
