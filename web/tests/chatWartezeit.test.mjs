@@ -56,7 +56,13 @@ test("der Anthropic-Pfad hat eine eigene Frist", async (t) => {
     const anthropic = Number(/ANTHROPIC_FRIST_MS = Number\(process\.env\.ANTHROPIC_FRIST_MS \|\| "(\d+)"\)/.exec(a)?.[1]);
     const openrouter = Number(/OPENROUTER_FRIST_MS = Number\(process\.env\.OPENROUTER_FRIST_MS \|\| "(\d+)"\)/.exec(a)?.[1]);
     assert.ok(anthropic > 0 && openrouter > 0, "eine der beiden Fristen ist nicht mehr lesbar");
-    assert.ok(anthropic >= openrouter * 2, `Anthropic-Frist ${anthropic} ist zu knapp gegenueber ${openrouter}`);
+    // Faktor 1.5 statt 2 (Phase 4): die OpenRouter-Frist stieg auf 120 s
+    // (Betreiber-Entscheid "lieber warten als teuer") — die Anthropic-Frist
+    // blieb bei 180 s, weil sich ihre gemessene Grundlage (Reasoning 32-55 s)
+    // nicht geaendert hat. Sie kuenstlich auf 240 s zu heben, nur um eine
+    // alte Ratio zu halten, wuerde den Abstand zu Vercels maxDuration
+    // verbrennen, den der Test darunter einfordert.
+    assert.ok(anthropic >= openrouter * 1.5, `Anthropic-Frist ${anthropic} ist zu knapp gegenueber ${openrouter}`);
   });
 
   await t.test("und kleiner als maxDuration der Chat-Route", () => {

@@ -267,6 +267,30 @@ export const kannBilder = (id: string): boolean => NACH_ID.get(id)?.bilder ?? fa
 export const brauchtReasoning = (id: string): boolean => NACH_ID.get(id)?.reasoning === "pflicht";
 
 /**
+ * Das Gegenmodell fuer den Rueckfall — Phase 4 des GLM-Umbaus (28.08.2026).
+ *
+ * Der alte Rueckfall ging auf Haiku bei Anthropic. Gemessen ueber 14 Tage
+ * Produktion: ~100 von ~370 Chat-Aufrufen liefen so auf Haiku und kosteten
+ * $2.25 — MEHR als alle 272 Flash-Aufrufe zusammen. Dabei deckt ein
+ * OpenRouter-Modell aus einem ANDEREN Labor mit ANDEREN Anbietern denselben
+ * Ausfall ab (DeepInfra-429 trifft GLM und Flash nicht gleichzeitig), zu
+ * einem Zehntel des Preises.
+ *
+ * GLM faellt auf Flash, alles andere (Flash, Pro, kuenftige) auf GLM —
+ * GLM ist das staerkste und vielseitigste der Liste (Bilder, Werkzeuge,
+ * Schemata). Fuer Anthropic-Modelle gibt es KEIN Gegenmodell: sie sind der
+ * manuelle Not-Schalter und laufen direkt.
+ *
+ * ACHTUNG Faehigkeiten: der Aufrufer muss pruefen, ob das Gegenmodell den
+ * Inhalt tragen kann (Bild an Flash geht nicht — kannBilder). Diese Funktion
+ * beantwortet nur WOHIN, nicht OB.
+ */
+export const rueckfallModellFuer = (id: string): string | null => {
+  if (anbieterVon(id) !== "openrouter") return null;
+  return id === GLM ? FLASH : GLM;
+};
+
+/**
  * Ist der zweite Anbieter ueberhaupt scharfgeschaltet?
  *
  * Schritt 8 des Auftrags verlangt dieses Flag, und es gehoert hierher statt

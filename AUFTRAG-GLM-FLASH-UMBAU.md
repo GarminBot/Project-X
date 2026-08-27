@@ -234,6 +234,21 @@ weder Anthropic noch teuer sein:
    Erfolgskriterium nach einer Woche: Haiku-Anteil in api_usage = 0, Rueckfall-
    Anteil (GLM unter label chat) unter ~10 %.
 
+**Stand nach der Umsetzung (28.08.2026):** alle fuenf Punkte gebaut.
+`rueckfallModellFuer` (modelle.ts) liefert das Gegenmodell (GLM<->Flash,
+Pro->GLM, Anthropic->null); frageModell, chatAufruf UND strukturierterAufruf
+kreuzen — chatAufruf mit Bild-Gate (ein Foto faellt nie auf Flash),
+strukturiert zusaetzlich mit Respekt vor der Plan-Frist (signal.aborted ->
+kein Gegenversuch). Frist 120 s. Kein automatischer Anthropic-Aufruf mehr —
+belegt per fetch-Mock-Messung (tests/kreuzRueckfall.test.mjs, 8 Faelle) UND
+live: eine ungueltige Modell-ID kreuzte in allen drei Transporten echt auf
+GLM, die Kostenzeilen tragen model + fallback_from + fallback_grund.
+schluesselVorhanden verlangt fuer OpenRouter-Modelle jetzt den eigenen
+Schluessel (die alte ODER-Logik haette nach der Reservierung scheitern
+lassen). **Not-Schalter-Frist: der ANTHROPIC_API_KEY bleibt bis 11.09.2026
+in Vercel** (zwei Wochen ab Umbau); Rueckweg ohne Deploy jederzeit ueber
+/admin -> Modellwahl bzw. COACH_CHAT_MODEL.
+
 **STOPP nach Phase 4.**
 
 ---

@@ -26,7 +26,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop, type SystemBlock } from "./aufruf";
-import { anbieterListeFuer, brauchtReasoning, maxTokensFuer } from "./modelle";
+import { anbieterListeFuer, brauchtReasoning, kannBilder, maxTokensFuer, rueckfallModellFuer } from "./modelle";
 import { protokolliereNutzung } from "../usage";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, AnbieterNichtErreichbar, type RueckfallGrund } from "./rueckfall";
 
@@ -513,11 +513,44 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   };
   if (!istOpenRouter(a.model)) return fertig(await ueberAnthropic(a, a.model, false));
 
+  // ── KREUZ-RUECKFALL (Phase 4 des GLM-Umbaus, 28.08.) ─────────────────────
+  //
+  // Faellt das gewaehlte OpenRouter-Modell aus, uebernimmt das GEGENMODELL
+  // (Flash<->GLM, rueckfallModellFuer) — anderes Labor, andere Anbieter,
+  // gleichwertig stark. Das ersetzt den Wurf vom 18.08.: dessen Begruendung
+  // ("der Athlet bekam eine Antwort mit kleinerem Modell, ohne Denken, und
+  // hielt den Coach fuer duemmer geworden") traf den Haiku-Rueckfall — auf
+  // GLM/Flash trifft sie nicht, beide liegen im AA-Index UEBER Sonnet.
+  // Automatisch auf Anthropic geht weiterhin NICHTS (Betreiber-Entscheid:
+  // Haiku ist extrem teuer; Anthropic bleibt der manuelle Not-Schalter).
+  //
+  // Mit Bild nur, wenn das Gegenmodell Bilder kann: ein Foto an Flash
+  // (bilder: false) waere die erfundene Analyse ueber ein Bild, das nie
+  // ankam. Dann lieber der ehrliche Fehler.
+  const kreuzOderFehler = async (grund: RueckfallGrund, urspruenglich?: unknown): Promise<ChatAntwort> => {
+    const gegen = rueckfallModellFuer(a.model);
+    const mitBild = hatBilder(a.messages);
+    if (!gegen || sicherungOffen(gegen) || (mitBild && !kannBilder(gegen))) {
+      throw new AnbieterNichtErreichbar(a.model, grund, urspruenglich ? { cause: urspruenglich } : undefined);
+    }
+    console.error(`[llm] ${a.model} fehlgeschlagen (${grund}), Kreuz-Rueckfall auf ${gegen}`);
+    try {
+      const r = await mitWiederholung(() => ueberOpenRouter({ ...a, model: gegen }), { label, model: gegen });
+      meldeErfolg(gegen);
+      r.rueckfall = true;
+      return fertig(r, grund);
+    } catch (err2) {
+      if (!(err2 instanceof Error && err2.name === "ZeitbudgetErschoepft")) meldeFehlschlag(gegen);
+      spurFehler(label, `${a.model} -> ${gegen}`, err2);
+      throw new AnbieterNichtErreichbar(a.model, grund, { cause: err2 });
+    }
+  };
+
   // Sicherung: laeuft der Anbieter gerade durchgehend ins Leere, wird gar
-  // nicht erst die Frist abgewartet.
+  // nicht erst die Frist abgewartet — direkt zum Gegenmodell.
   if (sicherungOffen(a.model)) {
     spurFehler(label, a.model, "Sicherung offen (Anbieter faellt gerade durchgehend aus)");
-    throw new AnbieterNichtErreichbar(a.model, "provider_fehler");
+    return kreuzOderFehler("provider_fehler");
   }
 
   try {
@@ -559,22 +592,23 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
       }).catch(() => {});
     }
 
-    // KEIN Rueckfall auf Claude mehr (18.08.). OpenRouter faengt den
-    // Anbieter-Ausfall bereits selbst ab (`allow_fallbacks: true` mit einer
-    // geprueften `only`-Liste), und die Frist haengt jetzt am Zeitbudget der
-    // Function statt an einer festen Konstante — ein Timeout heisst also, dass
-    // ohnehin keine Zeit mehr fuer einen zweiten Aufruf ist. Was der stille
-    // Wechsel dagegen kostete: der Athlet bekam eine Antwort mit kleinerem
-    // Modell, ohne Denken, und hielt den Coach fuer duemmer geworden — genau
-    // die gemeldete Beschwerde. Im Chat sitzt er davor und kann es erneut
-    // versuchen; eine ehrliche Fehlermeldung ist dort das bessere Ergebnis.
-    //
-    // Die proaktiven Pfade (lib/llm/aufruf.ts) BEHALTEN ihren Rueckfall: dort
-    // ist niemand da, der es erneut versuchen koennte, und "gar keine
-    // Nachricht" waere die schlechtere Option.
-    throw new AnbieterNichtErreichbar(a.model, grund, { cause: err });
+    // Eigenes Zeitbudget erschoepft: dann hat auch das Gegenmodell keine
+    // Zeit — ehrlicher Fehler statt eines zweiten Versuchs, der garantiert
+    // in dieselbe Grenze laeuft.
+    if (eigenesBudget) throw new AnbieterNichtErreichbar(a.model, grund, { cause: err });
+    // Sonst: Kreuz-Rueckfall auf das Gegenmodell (siehe kreuzOderFehler
+    // oben). KEIN automatischer Anthropic-Aufruf — bleibt der manuelle
+    // Not-Schalter (Modellwahl auf /admin, COACH_CHAT_MODEL).
+    return kreuzOderFehler(grund, err);
   }
 }
+
+/**
+ * Traegt der Verlauf irgendwo ein Bild? Entscheidet, ob der Kreuz-Rueckfall
+ * ueberhaupt versucht werden darf — das Gegenmodell muss es tragen koennen.
+ */
+const hatBilder = (messages: Anthropic.MessageParam[]): boolean =>
+  messages.some((m) => Array.isArray(m.content) && m.content.some((b) => (b as { type?: string }).type === "image"));
 
 /** Text aus Anthropic-Bloecken — leere Bloecke fallen weg. */
 export const textAus = (bloecke: Anthropic.ContentBlock[]): string =>

@@ -22,8 +22,7 @@
 // falsch setzen — er waehlt ein Modell, der Rest folgt daraus.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { HAIKU } from "../modelRouting";
-import { anbieterListeFuer, maxTokensFuer } from "./modelle";
+import { anbieterListeFuer, maxTokensFuer, rueckfallModellFuer } from "./modelle";
 import { openrouterGrundgeruest } from "./openrouterBody";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import { leseVerbrauch, type Verbrauch } from "../pricing";
@@ -113,8 +112,15 @@ export const OPENROUTER_URL = `${OPENROUTER_BASIS}/chat/completions`;
  * Wer hier weiter dreht, sollte stattdessen den Kontext verkleinern oder das
  * Modell wechseln. Ueber OPENROUTER_FRIST_MS ist der Wert ohne Deploy
  * aenderbar.
+ *
+ * VON 90 AUF 120 SEKUNDEN (Phase 4 des GLM-Umbaus, 28.08.) — die vierte
+ * Anhebung, ausdruecklicher Betreiber-Entscheid: "dann muessen wir halt
+ * laenger auf eine antwort warten, das ist ja kein problem, aber haiku ist
+ * extrem teuer." Der Rueckfall geht seit Phase 4 nicht mehr auf Haiku,
+ * sondern auf das OpenRouter-Gegenmodell (rueckfallModellFuer) — laenger
+ * warten ist damit die bewusst gewaehlte Waehrung, nicht mehr Geld.
  */
-export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "90000");
+export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "120000");
 
 /**
  * Frist fuer einen gestreamten Anthropic-Chat-Aufruf.
@@ -124,7 +130,7 @@ export const OPENROUTER_FRIST_MS = Number(process.env.OPENROUTER_FRIST_MS || "90
  * 300 s — der Athlet sah bis dahin "Coach denkt nach…" und konnte nicht
  * abbrechen.
  *
- * DEUTLICH HOEHER ALS OPENROUTER_FRIST_MS (90 s), und das mit Absicht:
+ * DEUTLICH HOEHER ALS OPENROUTER_FRIST_MS (120 s), und das mit Absicht:
  * dieser Pfad faehrt Reasoning, und dafuer sind in Produktion 32-55 s
  * gemessen (siehe app/api/coach/route.ts). Eine Frist in der
  * OpenRouter-Groessenordnung wuerde hier Aufrufe abschneiden, die
@@ -234,13 +240,18 @@ const istOpenRouter = (model: string) => model.includes("/");
  * Die Aufrufer hatten diese Pruefung als `if (!process.env.ANTHROPIC_API_KEY)`
  * fest verdrahtet — richtig, solange es nur einen Anbieter gab. Mit einem
  * OpenRouter-Modell waere der Pfad dann still ausgefallen, obwohl der noetige
- * Schluessel vorliegt: kein Fehler, keine Nachricht, keine Spur. Ein
- * OpenRouter-Modell braucht ENTWEDER seinen eigenen Schluessel ODER den von
- * Anthropic (dorthin faellt frageModell zurueck).
+ * Schluessel vorliegt: kein Fehler, keine Nachricht, keine Spur.
+ *
+ * SEIT PHASE 4 braucht ein OpenRouter-Modell seinen EIGENEN Schluessel:
+ * der automatische Anthropic-Rueckfall ist abgebaut (Kreuz-Rueckfall
+ * GLM<->Flash laeuft ueber denselben OPENROUTER_API_KEY). Die alte
+ * ODER-Logik haette "Schluessel vorhanden" gemeldet und den Aufruf danach
+ * an beiden Versuchen mit "OPENROUTER_API_KEY fehlt" scheitern lassen —
+ * bei den proaktiven Pfaden NACH der Tages-Reservierung.
  */
 export function schluesselVorhanden(model: string): boolean {
   return istOpenRouter(model)
-    ? Boolean(process.env.OPENROUTER_API_KEY || process.env.ANTHROPIC_API_KEY)
+    ? Boolean(process.env.OPENROUTER_API_KEY)
     : Boolean(process.env.ANTHROPIC_API_KEY);
 }
 
@@ -381,22 +392,63 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
         r = await mitWiederholung(() => ueberOpenRouter(a), { label: a.label, model: a.model });
         meldeErfolg(a.model);
       } catch (err) {
-        // Siehe chatAufruf.ts: das eigene Zeitbudget zaehlt nicht gegen den
-        // Anbieter, sonst sperrt die Sicherung ihn fuer alle.
-        if (!(err instanceof Error && err.name === "ZeitbudgetErschoepft")) meldeFehlschlag(a.model);
+        // Das eigene Zeitbudget ist weder die Schuld des Anbieters (es darf
+        // die Sicherung nicht oeffnen) noch ein Fall fuer das Gegenmodell:
+        // wenn keine Zeit mehr da ist, hat auch der zweite Versuch keine.
+        if (err instanceof Error && err.name === "ZeitbudgetErschoepft") {
+          spurFehler(a.label, a.model, err);
+          throw err;
+        }
+        meldeFehlschlag(a.model);
         grund = istZeitueberschreitung(err) ? "timeout" : "provider_fehler";
-        console.warn(`[llm] ${a.model} fehlgeschlagen (${grund}), Rueckfall auf ${HAIKU}: ${String(err).slice(0, 200)}`);
+        // console.error, nicht warn (Phase 4, Spec Punkt 5): der Rueckfall
+        // ist das Signal, an dem sich die Frist-Kalibrierung und die
+        // Anbieter-Gesundheit ablesen lassen.
+        console.error(
+          `[llm] ${a.model} fehlgeschlagen (${grund}), Kreuz-Rueckfall auf ${rueckfallModellFuer(a.model)}: ${String(err).slice(0, 200)}`,
+        );
         rueckfall = true;
       }
     }
+    // ── KREUZ-RUECKFALL (Phase 4 des GLM-Umbaus, 28.08.) ───────────────────
+    //
+    // Auf das OpenRouter-GEGENMODELL (GLM<->Flash, siehe rueckfallModellFuer)
+    // statt wie bisher auf Haiku bei Anthropic. Gemessen: der Haiku-Rueckfall
+    // kostete in 14 Tagen $2.25 — mehr als alle Flash-Aufrufe zusammen — und
+    // deckte denselben Ausfall schlechter ab (gleiches Problem, wenn der
+    // GETEILTE OpenRouter-Schluessel klemmt, waere auch bei Anthropic ein
+    // eigener Ausfallgrund). Faellt auch das Gegenmodell, gibt es einen
+    // EHRLICHEN Fehler: die proaktiven Aufrufer duerfen scheitern (der
+    // naechste Tick wiederholt, die Reservierungen geben frei — bestehendes
+    // Muster), und Anthropic bleibt der MANUELLE Not-Schalter
+    // (Modellwahl auf /admin bzw. COACH_CHAT_MODEL, ohne Deploy).
+    if (!r && rueckfall) {
+      const gegen = rueckfallModellFuer(a.model);
+      if (!gegen || sicherungOffen(gegen)) {
+        const e = new Error(
+          `${a.label}: ${a.model} nicht erreichbar (${grund}), Gegenmodell ${gegen ?? "-"} ${gegen ? "gesperrt (Sicherung offen)" : "nicht definiert"}.`,
+        );
+        spurFehler(a.label, a.model, e);
+        throw e;
+      }
+      try {
+        r = await mitWiederholung(() => ueberOpenRouter({ ...a, model: gegen }), { label: a.label, model: gegen });
+        meldeErfolg(gegen);
+      } catch (err) {
+        if (!(err instanceof Error && err.name === "ZeitbudgetErschoepft")) meldeFehlschlag(gegen);
+        spurFehler(a.label, `${a.model} -> ${gegen}`, err);
+        throw err;
+      }
+    }
   }
-  // Beim Rueckfall MUSS das Modell getauscht werden: a.model ist dann eine
-  // OpenRouter-ID, die Anthropic nicht kennt.
   if (!r) {
+    // Nur noch echte Anthropic-Modelle landen hier — der manuelle
+    // Not-Schalter. Ein OpenRouter-Modell erreicht diesen Zweig seit
+    // Phase 4 nie mehr (Erfolg, Kreuz-Erfolg oder geworfener Fehler).
     try {
-      r = await ueberAnthropic(a, rueckfall ? HAIKU : a.model);
+      r = await ueberAnthropic(a, a.model);
     } catch (err) {
-      spurFehler(a.label, rueckfall ? `${a.model} -> ${HAIKU}` : a.model, err);
+      spurFehler(a.label, a.model, err);
       throw err;
     }
   }

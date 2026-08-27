@@ -28,11 +28,12 @@
 // Hintergrund-Job.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { anbieterVon, anbieterListeFuer, kannBilder, maxTokensFuer, modellLabel } from "./modelle";
+import { anbieterVon, anbieterListeFuer, kannBilder, maxTokensFuer, modellLabel, rueckfallModellFuer } from "./modelle";
 import { openrouterGrundgeruest } from "./openrouterBody";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, fristMs, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
+import { sicherungOffen, meldeErfolg, meldeFehlschlag } from "./rueckfall";
 import type { SystemBlock } from "./aufruf";
 
 /** Ein Teil der Nutzernachricht. */
@@ -96,6 +97,8 @@ export type StrukturAnfrage = {
    */
   stream?: boolean;
   onText?: (stueck: string) => void;
+  /** NUR intern vom Kreuz-Rueckfall gesetzt: das urspruenglich gewaehlte Modell, fuer fallback_from in der Kostenzeile. */
+  rueckfallVon?: string;
 };
 
 export type StrukturAntwort = {
@@ -153,7 +156,7 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
   if (!budgetPruefen(a.label, a.notwendig !== false)) {
     throw new BudgetUeberschritten(a.label, 0, 0);
   }
-  if (anbieterVon(a.model) !== "anthropic") return ueberOpenRouter(a);
+  if (anbieterVon(a.model) !== "anthropic") return ueberOpenRouterMitRueckfall(a);
   const t0 = Date.now();
   const client = new Anthropic();
   // Eigene Frist, wenn der Aufrufer keine mitgibt. Ohne sie lief dieser
@@ -280,6 +283,72 @@ async function leseStrom(res: Response, onText?: (t: string) => void) {
 /** Leerzeile als Trenner zwischen den Textteilen. */
 const TRENNER = String.fromCharCode(10, 10);
 
+/**
+ * KREUZ-RUECKFALL (Phase 4 des GLM-Umbaus, 28.08.): faellt das gewaehlte
+ * OpenRouter-Modell aus, uebernimmt das Gegenmodell (GLM<->Flash) — sofern
+ * es die Anhaenge tragen kann (Bild an Flash geht nicht; ein Dokument geht,
+ * der file-parser liest es modellunabhaengig). Schemata koennen beide (die
+ * gepinnten Anbieter beider Modelle sind struct-faehig, siehe modelle.ts).
+ *
+ * KEIN automatischer Anthropic-Aufruf — Betreiber-Entscheid Phase 4; die
+ * proaktiven Aufrufer duerfen scheitern (der naechste Tick wiederholt, die
+ * Reservierungen geben frei), und die Plan-Erstellung hat ihre eigene
+ * Wiederholungslogik obendrauf.
+ *
+ * BEWUSST OHNE mitWiederholung auf dem Primaermodell: ein transienter 429
+ * heilt hier schneller durch den Wechsel des Labors als durch Backoff auf
+ * dasselbe Modell — und der Aufrufer mit eigener Frist (Plan) verliert
+ * keine Wartezeit an einen Backoff, der in seine Frist frisst.
+ */
+async function ueberOpenRouterMitRueckfall(a: StrukturAnfrage): Promise<StrukturAntwort> {
+  const gegenFuer = (): string | null => {
+    const gegen = rueckfallModellFuer(a.model);
+    if (!gegen || sicherungOffen(gegen)) return null;
+    const bild = a.inhalt.some((t) => t.art === "bild");
+    if (bild && !kannBilder(gegen)) return null;
+    return gegen;
+  };
+  const gegenversuch = async (gegen: string): Promise<StrukturAntwort> => {
+    try {
+      const r = await ueberOpenRouter({ ...a, model: gegen, rueckfallVon: a.model });
+      meldeErfolg(gegen);
+      return r;
+    } catch (err) {
+      if (!(err instanceof Error && err.name === "ZeitbudgetErschoepft")) meldeFehlschlag(gegen);
+      spurFehler(a.label, `${a.model} -> ${gegen}`, err);
+      throw err;
+    }
+  };
+
+  if (sicherungOffen(a.model)) {
+    const gegen = gegenFuer();
+    if (!gegen) {
+      const e = new Error(`${a.label}: ${a.model} nicht erreichbar (Sicherung offen), kein taugliches Gegenmodell.`);
+      spurFehler(a.label, a.model, e);
+      throw e;
+    }
+    console.error(`[llm] ${a.label}: Sicherung fuer ${a.model} offen, Kreuz-Rueckfall auf ${gegen}`);
+    return gegenversuch(gegen);
+  }
+  try {
+    const r = await ueberOpenRouter(a);
+    meldeErfolg(a.model);
+    return r;
+  } catch (err) {
+    // Die EIGENE Frist des Aufrufers (Plan) oder das erschoepfte Zeitbudget:
+    // dann hat auch das Gegenmodell keine Zeit — Fehler durchreichen, die
+    // Wiederholungslogik des Aufrufers entscheidet.
+    if (a.signal?.aborted || (err instanceof Error && err.name === "ZeitbudgetErschoepft")) throw err;
+    meldeFehlschlag(a.model);
+    const gegen = gegenFuer();
+    if (!gegen) throw err;
+    console.error(
+      `[llm] ${a.label}: ${a.model} fehlgeschlagen, Kreuz-Rueckfall auf ${gegen}: ${String(err).slice(0, 200)}`,
+    );
+    return gegenversuch(gegen);
+  }
+}
+
 async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
   const t0 = Date.now();
   const schluessel = process.env.OPENROUTER_API_KEY;
@@ -371,7 +440,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
     const anbieter = gemeldeterAnbieter ?? anbieterListeFuer(a.model)[0] ?? "openrouter";
 
     if (a.userId) {
-      await protokolliereNutzung({ userId: a.userId, model: a.model, label: a.label, usage, provider: anbieter, durationMs: Date.now() - t0 });
+      await protokolliereNutzung({ userId: a.userId, model: a.model, label: a.label, usage, provider: anbieter, durationMs: Date.now() - t0, fallbackFrom: a.rueckfallVon ?? null, fallbackGrund: a.rueckfallVon ? "provider_fehler" : null });
     }
     spurLoggen({ label: a.label, model: a.model, provider: anbieter, dauerMs: Date.now() - t0, stopReason, herkunft: a.herkunft });
 
