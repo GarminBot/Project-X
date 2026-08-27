@@ -365,3 +365,57 @@ test("Streaming-Neustart: Fragment wird gemeldet, bevor der naechste Versuch str
   const text = r.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   assert.equal(text, "Volle Antwort.", "die Antwort selbst darf kein Fragment tragen");
 });
+
+test("die Aufrufer-Frist im Gegenversuch oeffnet die Sicherung NICHT (Runde 2)", async () => {
+  // Review-Befund: der Gegenversuch prufte nur ZeitbudgetErschoepft, nicht
+  // a.signal?.aborted — die ablaufende Plan-Frist haette meldeFehlschlag
+  // gegen ein Modell gebucht, das nie ausgefallen ist, und drei solche
+  // Ereignisse sperren es prozessweit fuer ALLE Pfade. Der bestehende
+  // Regex-Guard konnte das nicht sehen (das Vorkommen im Primaerpfad reicht
+  // ihm). Deshalb hier VERHALTEN: dreimal derselbe Ablauf, danach muss die
+  // Sicherung des Gegenmodells zu bleiben.
+  const { sicherungOffen } = await import("../lib/llm/rueckfall.ts");
+  for (let i = 0; i < 3; i++) {
+    const controller = new AbortController();
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init?.body ?? "{}");
+      aufrufe.push({ url: String(url), model: body.model });
+      // Primaermodell: echter Anbieterfehler OHNE Fristbezug.
+      if (body.model === GLM) return new Response('{"error":"kaputt"}', { status: 500 });
+      // Gegenmodell haengt — und waehrenddessen laeuft die Aufrufer-Frist ab.
+      controller.abort();
+      return new Promise((_, reject) =>
+        init?.signal?.aborted
+          ? reject(new DOMException("The operation was aborted.", "AbortError"))
+          : init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError"))),
+      );
+    };
+    await assert.rejects(
+      strukturierterAufruf({
+        label: "frist-test",
+        model: GLM,
+        maxTokens: 200,
+        system: "x",
+        inhalt: [{ art: "text", text: "y" }],
+        signal: controller.signal,
+      }),
+      /aborted/i,
+    );
+  }
+  assert.equal(sicherungOffen(FLASH), false, "die eigene Frist hat die Sicherung des Gegenmodells geoeffnet");
+
+  // GEGENPROBE: ohne Aufrufer-Signal ist ein echter Fehler des Gegenmodells
+  // sehr wohl dessen Schuld — drei Durchlaeufe muessen die Sicherung oeffnen.
+  _sicherungZuruecksetzen();
+  for (let i = 0; i < 3; i++) {
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init?.body ?? "{}");
+      aufrufe.push({ url: String(url), model: body.model });
+      return new Response('{"error":"kaputt"}', { status: 500 });
+    };
+    await assert.rejects(
+      strukturierterAufruf({ label: "frist-test2", model: GLM, maxTokens: 200, system: "x", inhalt: [{ art: "text", text: "y" }] }),
+    );
+  }
+  assert.equal(sicherungOffen(FLASH), true, "echte Gegenmodell-Fehler muessen weiterhin zaehlen");
+});

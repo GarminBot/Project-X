@@ -120,7 +120,7 @@ export function meldeFehlschlag(model: string): void {
     z.offenBis = Date.now() + SPERRE_MS;
     console.warn(
       `[llm] Sicherung fuer ${model} ausgeloest: ${z.fehler} Fehlschlaege in Folge, ` +
-        `naechste ${Math.round(SPERRE_MS / 1000)} s direkt ueber Claude.`,
+        `naechste ${Math.round(SPERRE_MS / 1000)} s wird der Umweg uebersprungen — der Aufrufer entscheidet ueber den Ersatz (Kreuz-Rueckfall oder Fehler).`,
     );
   }
   zustand.set(model, z);
@@ -138,10 +138,12 @@ export function _sicherungZuruecksetzen(): void {
 /**
  * Der Anbieter hat keine Antwort geliefert — und es gibt keinen Ersatz.
  *
- * Bewusst eine eigene Klasse: der Chat faellt seit dem 18.08. NICHT mehr
- * still auf ein anderes Modell zurueck, also muss der Aufrufer den Fall
- * erkennen koennen, um dem Athleten etwas Ehrliches zu sagen. Ein roher
- * fetch-Fehler waere dafuer zu unspezifisch.
+ * Bewusst eine eigene Klasse: seit Phase 4 kreuzt der Chat zwar automatisch
+ * auf das OpenRouter-Gegenmodell — aber NIE auf Anthropic, und diese Klasse
+ * fliegt genau dann, wenn auch das Gegenmodell nicht geht (Ausfall, Sicherung
+ * offen, Bild-Gate). Der Aufrufer muss den Fall erkennen koennen, um dem
+ * Athleten etwas Ehrliches zu sagen; ein roher fetch-Fehler waere dafuer zu
+ * unspezifisch.
  */
 export class AnbieterNichtErreichbar extends Error {
   model: string;

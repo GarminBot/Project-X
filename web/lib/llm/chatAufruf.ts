@@ -19,9 +19,11 @@
 // schreiben, egal welcher Anbieter geantwortet hat.
 //
 // ── EINE ANGENEHME FOLGE ────────────────────────────────────────────────────
-// Weil der Verlauf Anthropic-nativ bleibt, ist ein Rueckfall auf Claude mitten
-// in einer laufenden Werkzeug-Schleife problemlos: Claude versteht die bereits
-// gesammelten tool_use- und tool_result-Bloecke ohne Umweg.
+// Weil der Verlauf Anthropic-nativ bleibt, ist der MANUELLE Not-Schalter auf
+// Claude (Modellwahl auf /admin, COACH_CHAT_MODEL) mitten in einer laufenden
+// Werkzeug-Schleife problemlos: Claude versteht die bereits gesammelten
+// tool_use- und tool_result-Bloecke ohne Umweg. Automatisch kreuzt der
+// Rueckfall seit Phase 4 nur noch INNERHALB von OpenRouter (GLM<->Flash).
 
 import Anthropic from "@anthropic-ai/sdk";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
@@ -488,10 +490,12 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
 /**
  * Ein Chat-Aufruf. Antwortet IMMER in Anthropics Block-Form.
  *
- * Bei Fehler oder Fristueberschreitung auf einem fremden Modell wird auf Haiku
- * zurueckgefallen — der Verlauf ist Anthropic-nativ, das geht ohne Umbau. Der
- * Aufrufer sieht es an `rueckfall` und `model` und sollte MIT DIESEN Werten
- * abrechnen, nicht mit dem urspruenglich gewaehlten.
+ * Bei Fehler oder Fristueberschreitung auf einem fremden Modell uebernimmt das
+ * OpenRouter-Gegenmodell (rueckfallModellFuer, Phase 4) — mit Bild nur, wenn es
+ * Bilder kann. Gibt es kein taugliches Gegenmodell oder faellt auch das aus,
+ * fliegt AnbieterNichtErreichbar; automatisch auf Anthropic geht nichts mehr.
+ * Der Aufrufer sieht den Wechsel an `rueckfall` und `model` und sollte MIT
+ * DIESEN Werten abrechnen, nicht mit dem urspruenglich gewaehlten.
  */
 export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   const label = a.label ?? "chat";

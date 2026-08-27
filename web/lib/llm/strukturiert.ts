@@ -303,6 +303,16 @@ const TRENNER = String.fromCharCode(10, 10);
  * keine Wartezeit an einen Backoff, der in seine Frist frisst.
  */
 async function ueberOpenRouterMitRueckfall(a: StrukturAnfrage): Promise<StrukturAntwort> {
+  // UNSERE eigene Zeit ist nie die Schuld des Anbieters (Invariante aus
+  // chatAufruf.ts): weder die Frist des Aufrufers (a.signal — der
+  // Gegenversuch laeuft unter DERSELBEN, siehe `a.signal ?? eigener.signal`
+  // unten) noch das erschoepfte Zeitbudget der Invocation. EIN Praedikat
+  // fuer beide Stellen — Review-Befund Phase 4, Runde 2: der Gegenversuch
+  // prufte nur die halbe Bedingung und haette bei ablaufender Plan-Frist
+  // meldeFehlschlag(gegen) gebucht; drei solche Ereignisse sperren das
+  // Gegenmodell prozessweit fuer ALLE Pfade, obwohl es nie ausgefallen ist.
+  const eigeneZeit = (err: unknown): boolean =>
+    Boolean(a.signal?.aborted) || (err instanceof Error && err.name === "ZeitbudgetErschoepft");
   const gegenFuer = (): string | null => {
     const gegen = rueckfallModellFuer(a.model);
     if (!gegen || sicherungOffen(gegen)) return null;
@@ -316,7 +326,7 @@ async function ueberOpenRouterMitRueckfall(a: StrukturAnfrage): Promise<Struktur
       meldeErfolg(gegen);
       return r;
     } catch (err) {
-      if (!(err instanceof Error && err.name === "ZeitbudgetErschoepft")) meldeFehlschlag(gegen);
+      if (!eigeneZeit(err)) meldeFehlschlag(gegen);
       spurFehler(a.label, `${a.model} -> ${gegen}`, err);
       throw err;
     }
@@ -340,7 +350,7 @@ async function ueberOpenRouterMitRueckfall(a: StrukturAnfrage): Promise<Struktur
     // Die EIGENE Frist des Aufrufers (Plan) oder das erschoepfte Zeitbudget:
     // dann hat auch das Gegenmodell keine Zeit — Fehler durchreichen, die
     // Wiederholungslogik des Aufrufers entscheidet.
-    if (a.signal?.aborted || (err instanceof Error && err.name === "ZeitbudgetErschoepft")) throw err;
+    if (eigeneZeit(err)) throw err;
     meldeFehlschlag(a.model);
     const gegen = gegenFuer();
     if (!gegen) throw err;

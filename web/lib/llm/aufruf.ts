@@ -223,7 +223,7 @@ export type ModellAntwort = {
   provider: string;
   dauerMs: number;
   stopReason: string | null;
-  /** Wurde wegen Fehler oder Frist auf Claude zurueckgefallen? */
+  /** Wurde wegen Fehler oder Frist auf das Gegenmodell (rueckfallModellFuer) gekreuzt? */
   rueckfall: boolean;
   /**
    * Normalisierte Token-Zahlen — damit der Aufrufer die /admin-Spur fuellen
@@ -352,17 +352,6 @@ async function ueberAnthropic(a: ModellAufruf, model: string): Promise<RohAntwor
 }
 
 /**
- * Fragt ein Modell und protokolliert den Aufruf.
- *
- * Das Protokollieren passiert HIER und nicht beim Aufrufer — damit sitzt die
- * Latenzmessung an einer Stelle statt an elf, und ein neuer Aufrufer kann sie
- * nicht vergessen.
- *
- * Scheitert OpenRouter (Fehler, Frist, fehlender Schluessel), faellt der Aufruf
- * auf Claude Haiku zurueck. Der Athlet bekommt dann eine Antwort statt eines
- * Fehlers; dass es teurer war, steht in api_usage.
- */
-/**
  * OpenAIs finish_reason in Anthropics Vokabular.
  *
  * Die Aufrufer pruefen durchgehend auf Anthropics Namen ("max_tokens",
@@ -373,6 +362,19 @@ async function ueberAnthropic(a: ModellAufruf, model: string): Promise<RohAntwor
 export const uebersetzeStop = (f: string | null | undefined): string | null =>
   f === "length" ? "max_tokens" : f === "stop" ? "end_turn" : f === "tool_calls" ? "tool_use" : (f ?? null);
 
+/**
+ * Fragt ein Modell und protokolliert den Aufruf.
+ *
+ * Das Protokollieren passiert HIER und nicht beim Aufrufer — damit sitzt die
+ * Latenzmessung an einer Stelle statt an elf, und ein neuer Aufrufer kann sie
+ * nicht vergessen.
+ *
+ * Scheitert das gewaehlte OpenRouter-Modell (Fehler, Frist), uebernimmt das
+ * OpenRouter-GEGENMODELL aus rueckfallModellFuer (GLM<->Flash) — Phase 4.
+ * Faellt auch das aus oder ist seine Sicherung offen, WIRFT der Aufruf:
+ * Anthropic wird nur noch bei ausdruecklicher Modellwahl erreicht (manueller
+ * Not-Schalter). Der Wechsel steht in api_usage (fallback_from/-grund).
+ */
 export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
   // Zaehlt VOR dem Absenden: eine fehlgeschlagene Anfrage kostet Zeit und
   // taucht beim Anbieter auf, sie gehoert also mitgezaehlt.
