@@ -1443,13 +1443,13 @@ export default async function AdminPage({
           </div>
         </div>
         <p className="mb-3 text-xs text-zinc-500">
-          Ein Modell von einem anderen Anbieter wirkt bei Chat, ungefragten Nachrichten und internen
-          Ableitungen. <strong>Bilder bleiben immer bei Claude</strong> — DeepSeek hat kein Bildverständnis, die
-          Sperre greift auch dann, wenn man es einträgt. Der <strong>Trainingsplan</strong> ist hier bewusst
-          nicht mehr wählbar: der tägliche rollende Plantag läuft fest auf DeepSeek V4 Pro, der seltene
-          vollständige Neuaufbau auf Sonnet über die Batch-API (halber Preis, und der Schutz gegen den
-          Zeitdeckel — die gibt es nur bei Anthropic). In der Tabelle darüber steht pro Aufgabe, was
-          tatsächlich gilt.
+          Ein Modell von einem anderen Anbieter wirkt bei Chat, Trainingsplan, ungefragten Nachrichten und
+          internen Ableitungen. Modelle ohne Bildverständnis (DeepSeek) sind für das Bild-Feld gesperrt — die
+          Sperre greift auch dann, wenn man sie einträgt. Die <strong>Plan-Neuerstellung</strong> läuft als
+          Vorgabe auf GLM 5.3 Flash: direkt, in Sekunden. Wählt man dort ein Anthropic-Modell, geht sie
+          automatisch wieder über die Batch-Warteschlange (günstiger als dessen Direktpreis, dafür Minuten).
+          Der <strong>tägliche rollende Plantag</strong> ist hier nicht wählbar und läuft fest auf DeepSeek V4
+          Pro. In der Tabelle darüber steht pro Aufgabe, was tatsächlich gilt.
         </p>
 
         <form action={saveModelChoiceAction} className="space-y-3">

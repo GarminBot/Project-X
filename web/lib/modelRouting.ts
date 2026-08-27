@@ -351,18 +351,12 @@ export function route(
   if (aufgabe === "plan-roll") {
     // Vorgabe Pro, nicht Sonnet: siehe die Rechnung am Typ oben.
     //
-    // KEINE ATHLETENWAHL. Der Satz hier lautete frueher "das Athleten-Feld
-    // heisst weiterhin  — wer dort etwas eingetragen hat, meint seine
-    // Planung", mit fehlendem Bezeichner mitten im Satz. Er war ausserdem
-    // inhaltlich falsch: lib/llm/modellWahl.ts hat "plan" bewusst aus den
-    // waehlbaren Feldern genommen, mit ausfuehrlicher Begruendung — die
-    // Aufteilung rollend/vollstaendig haengt an der ARCHITEKTUR (Batch gibt
-    // es nur bei Anthropic, Pro lohnt nur wegen des kleinen Outputs beim
-    // Rollen), da hat eine Athletenwahl nichts zu entscheiden.
-    //
-    // In Produktion stand bei einem Konto tatsaechlich Flash in dieser Spalte
-    // — sein vollstaendiger 14-Tage-Neuaufbau lief also auf dem schwaechsten
-    // Modell, unsichtbar in der Oberflaeche (es gibt dort kein Feld dafuer).
+    // KEINE ATHLETENWAHL — NOCH. Seit Phase 1 des GLM-Umbaus ist "plan"
+    // wieder ein waehlbares Feld (lib/llm/modellWahl.ts), es steuert aber nur
+    // den vollstaendigen Neuaufbau; FELD_AUFGABEN.plan fuehrt plan-roll erst,
+    // wenn Phase 2 diesen Zweig umstellt. Bis dahin darf die Wahl hier nichts
+    // aendern, sonst widerspricht die /admin-Anzeige dem Verhalten
+    // (tests/planModellWahl.test.mjs haelt beides aneinander fest).
     // Pro NUR, wenn der Aufrufer fremde Modelle zulaesst UND OpenRouter
     // ueberhaupt eingeschaltet ist. Ohne das waere die Vorgabe ein Modell,
     // das dieser Aufruf gar nicht erreichen kann — und der rollende Tag

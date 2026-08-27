@@ -33,9 +33,15 @@ if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
 // Nur damit der Aufruf ueberhaupt bis zur frueheren Rueckkehr kommt — er
 // erreicht Anthropic in diesen Faellen nie.
 process.env.ANTHROPIC_API_KEY ??= "sk-test-nur-fuer-die-fruehe-rueckkehr";
+// Die PRODUKTIONS-Lage seit Phase 1: OpenRouter aktiv, Plan-Vorgabe GLM.
+// Ohne diese Zeile prueft der Test dauerhaft die Sonnet-Lage — und wuerde
+// eine erneute Umkehr der Pruef-Reihenfolge in startePlanBatch (laufender
+// Batch NACH dem Routing) nicht mehr melden, weil die Sonnet-Lage sie nie
+// erreicht.
+process.env.ENABLE_OPENROUTER = "1";
 
 const { db } = await import("../db/index.ts");
-const { athleteProfiles, users } = await import("../db/schema.ts");
+const { athleteProfiles, userModelSettings, users } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 const { startePlanBatch, BATCH_GEDULD_MS } = await import("../lib/planBatch.ts");
 
@@ -55,7 +61,11 @@ const leseBatch = async (id) => {
   return r?.planBatch ?? null;
 };
 
-test("ein laufender Batch wird nicht ueberschrieben", async (t) => {
+test("ein laufender Batch wird nicht ueberschrieben — auch in der GLM-Lage", async (t) => {
+  // BEWUSST OHNE Sonnet-Wahl: das Routing liefert hier batch:false (GLM).
+  // Genau deshalb muss die Laufend-Pruefung VOR dem Routing stehen — sonst
+  // liefe der Direktweg parallel zum laufenden, bereits bezahlten Job
+  // (Review-Befund Phase 1).
   const userId = await testkonto();
   try {
     const laufend = { batchId: "msgbatch_LAEUFT", gestartetUm: Date.now() - 3 * 60_000, todayIso: "2026-08-24" };
@@ -80,8 +90,26 @@ test("ein laufender Batch wird nicht ueberschrieben", async (t) => {
   }
 });
 
-test("ein abgelaufener Batch blockiert nicht", async (t) => {
+test("ohne laufenden Batch nimmt die GLM-Lage den Direktweg (null)", async () => {
+  // Kein Batch-Zustand, keine Wahl -> Routing GLM -> batch:false -> null.
+  // Der Aufrufer (lib/plan.ts) rechnet dann direkt — ohne je Anthropic
+  // anzufassen.
   const userId = await testkonto();
+  try {
+    assert.equal(await startePlanBatch(userId, "Kontext", "2026-08-24"), null);
+  } finally {
+    await aufraeumen(userId);
+  }
+});
+
+test("ein abgelaufener Batch blockiert nicht", async (t) => {
+  // Dieser Fall braucht die BATCH-Lage: der Athlet hat Sonnet als
+  // Plan-Modell gewaehlt, das Routing liefert batch:true, und der Aufruf
+  // laeuft ueber die Laufend-Pruefung hinaus bis zum echten
+  // Anthropic-Request (der am Testschluessel scheitert).
+  const userId = await testkonto();
+  // updatedBy ist eine UUID-Spalte (Verweis auf users) — das Testkonto selbst.
+  await db.insert(userModelSettings).values({ userId, planModel: "claude-sonnet-5", updatedBy: userId });
   try {
     // Aelter als die Geduld: dieser Job gilt als aufgegeben, ein neuer darf
     // ihn ersetzen.

@@ -13,6 +13,7 @@ import { schluesselVorhanden, type SystemBlock } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import type { WatchSport } from "@/db/schema";
 import { fullFrameworkDoc } from "./frameworkDoc";
+import { leseVerbrauch } from "./pricing";
 import { SESSION_TYPEN, type SessionTyp } from "./gating";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA_NULLABLE } from "./watchStepSchema";
 
@@ -437,6 +438,11 @@ export async function generatePlanFromKnowledge(
   // (refusal, Plan ohne Tage, Parse-Fehler) wird nicht auf Verdacht erneut
   // bezahlt.
 
+  // EINMAL festgehalten, damit Stream-Weiche und Abbruch-Diagnose garantiert
+  // nicht auseinanderlaufen: nur der gestreamte Anthropic-Weg MISST, wieviel
+  // schon ankam — auf dem OpenRouter-Weg kommt die Antwort in einem Stueck.
+  const gestreamt = anbieterVon(model) === "anthropic";
+
   const einVersuch = async (fristMs: number): Promise<{ ergebnis: PhasePlanResult; wiederholbar: boolean }> => {
     // Eigener Controller statt AbortSignal.timeout(): nur so laesst sich im
     // catch ZWEIFELSFREI feststellen, ob unsere Frist abgelaufen ist
@@ -482,7 +488,7 @@ export async function generatePlanFromKnowledge(
       // Abbruch-Nutzen noch echte Fortschritts-Diagnose, kostet aber einen
       // zweiten Parser-Pfad. Ohne Stream ist die Antwort ein JSON-Rutsch,
       // und die eigene Frist (AbortController) greift unveraendert.
-      stream: anbieterVon(req.model) === "anthropic",
+      stream: gestreamt,
       // Eigene Frist statt Vercels hartem Beil: laeuft sie ab, bekommen wir
       // einen fangbaren Fehler und koennen ihn auf /plan anzeigen.
       signal: controller.signal,
@@ -496,10 +502,15 @@ export async function generatePlanFromKnowledge(
     // Damit der naechste Fehlschlag NICHT wieder Rateraten wird: die Zahlen,
     // an denen sich sofort ablesen laesst, wo die Zeit geblieben ist.
     // cache_read > 0 heisst, das Referenzdokument kam aus dem Cache.
+    // Ueber leseVerbrauch normalisiert statt roher Anthropic-Feldnamen: der
+    // GLM-Weg liefert die OpenAI-Form (prompt_/completion_tokens), und die
+    // rohe Zeile druckte dort `in=undefined out=undefined` — ausgerechnet auf
+    // dem neuen Standardweg. `denken` ist bei Pflicht-Reasoning die
+    // interessanteste Zahl fuer "wo ist die Zeit geblieben".
+    const v = leseVerbrauch(response.usage);
     console.log(
       `generatePlanFromKnowledge: ${Date.now() - versuchStart}ms, stop=${response.stopReason}, ` +
-        `in=${response.usage.input_tokens} cache_read=${response.usage.cache_read_input_tokens ?? 0} ` +
-        `cache_write=${response.usage.cache_creation_input_tokens ?? 0} out=${response.usage.output_tokens}`,
+        `in=${v.ein} cache_read=${v.cacheGelesen} cache_write=${v.cacheGeschrieben} out=${v.aus} denken=${v.denken ?? 0}`,
     );
 
     if (response.stopReason === "refusal") {
@@ -507,6 +518,24 @@ export async function generatePlanFromKnowledge(
     }
 
     const raw = response.text;
+
+    // Am Token-Deckel abgeschnitten, bevor ueberhaupt Text entstand: das ist
+    // KEIN Anbieter-Aussetzer, sondern ein systematisch zu knappes Budget
+    // (das ganze max_tokens ging ins Denken) — ein zweiter Anlauf mit
+    // identischem Modell, Effort und Deckel wuerde dieselbe Ursache erneut
+    // voll bezahlen. Dieselbe Pruefung und Meldung wie im Batch-Weg
+    // (werteAus in lib/planBatch.ts, dort von tests/planTokenDeckel.test.mjs
+    // erzwungen).
+    if (response.stopReason === "max_tokens" && !raw.trim()) {
+      return {
+        ergebnis: {
+          ok: false,
+          error:
+            "Die Antwort wurde am Token-Limit abgeschnitten, bevor der Plan geschrieben war (das Modell hat das ganze Budget zum Nachdenken gebraucht).",
+        },
+        wiederholbar: false,
+      };
+    }
     let parsed: { workouts?: ExtractedWorkout[]; currentPhase?: PlanPhase; macroOutlook?: MacroOutlookWeek[] } | null = null;
     try {
       parsed = raw
@@ -557,12 +586,15 @@ export async function generatePlanFromKnowledge(
     // "Request was aborted." des SDK waere fuer den Athleten nichtssagend.
     // Am Signal statt am Fehlernamen erkannt (siehe oben beim Controller).
     if (controller.signal.aborted) {
-      // Die Zeichenzahl gehoert MIT in die Meldung: 0 heisst, die Zeit ging
-      // fuer den Kontext drauf (Prefill) — dann hilft ein kuerzerer Plan
-      // nicht, sondern nur ein kleinerer Kontext. Eine hohe Zahl heisst, das
-      // Modell war beim Schreiben — dann ist der Plan wirklich zu umfangreich.
-      const wo =
-        empfangeneZeichen === 0
+      // Die Zeichenzahl gehoert MIT in die Meldung — aber NUR, wo sie
+      // gemessen wird: auf dem gestreamten Anthropic-Weg heisst 0 "die Zeit
+      // ging fuer den Kontext drauf (Prefill)" und eine hohe Zahl "das
+      // Modell war beim Schreiben". Auf dem OpenRouter-Weg kommt die Antwort
+      // in einem Stueck am Ende; empfangeneZeichen bleibt dort naturgemaess
+      // 0, und die Prefill-Behauptung waere eine erfundene Messung.
+      const wo = !gestreamt
+        ? "Wo die Zeit verging, ist hier nicht messbar — dieser Anbieter liefert die Antwort erst am Stück."
+        : empfangeneZeichen === 0
           ? "Es kam noch keine einzige Zeile an — die Zeit ging für die Vorbereitung drauf, nicht fürs Schreiben."
           : `Bis dahin waren ${empfangeneZeichen} Zeichen geschrieben.`;
       return {

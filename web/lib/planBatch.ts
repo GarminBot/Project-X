@@ -133,16 +133,8 @@ export async function startePlanBatch(
 ): Promise<string | null> {
   if (!process.env.ANTHROPIC_API_KEY) return null;
   const budget = await leseBudget(userId);
-  // MIT fremdErlaubt (Phase 1): das Routing muss dasselbe Modell sehen wie
-  // der Direktweg in lib/plan.ts — sonst hielte dieser Pfad die Vorgabe fuer
-  // Sonnet, wuerde einen Batch anlegen und die GLM-Wahl des Kontos still
-  // uebergehen. Faellt die Wahl auf ein fremdes Modell, ist r.batch false und
-  // wir geben null zurueck: der Aufrufer nimmt den Direktweg, der fremde
-  // Modelle ausfuehren kann. Einen Batch gibt es nur bei Anthropic.
-  const r = await routeFuerAthlet(userId, "plan", budget, { fremdErlaubt: true });
-  if (!r.batch) return null;
 
-  // ── LAEUFT SCHON EINER? ──────────────────────────────────────────────────
+  // ── LAEUFT SCHON EINER? — VOR dem Routing (Review-Befund Phase 1) ────────
   //
   // Ohne diese Pruefung legte jeder Ausloeser einen weiteren Batch an, obwohl
   // fuer denselben Athleten schon einer unterwegs war — jeder davon bezahlt.
@@ -152,6 +144,12 @@ export async function startePlanBatch(
   // seinen Plan" und ist fertig. Bei null faellt er dagegen auf den DIREKTEN
   // Weg zurueck — also einen vollen, sofort bezahlten Aufruf, waehrend der
   // Batch weiterlaeuft. Das waere schlimmer als das Problem.
+  //
+  // Die Reihenfolge ist seit Phase 1 tragend: mit der GLM-Vorgabe gibt das
+  // Routing `batch: false` zurueck, und stuende die Pruefung DANACH, wuerde
+  // ein noch laufender Batch (z.B. aus einer vorherigen Sonnet-Wahl oder von
+  // vor dem Deploy) nie mehr erkannt — der Direktweg zahlte parallel zum
+  // laufenden, bereits bezahlten Job.
   const [zeile] = await db
     .select({ planBatch: athleteProfiles.planBatch })
     .from(athleteProfiles)
@@ -164,6 +162,15 @@ export async function startePlanBatch(
     );
     return laufend.batchId;
   }
+
+  // MIT fremdErlaubt (Phase 1): das Routing muss dasselbe Modell sehen wie
+  // der Direktweg in lib/plan.ts — sonst hielte dieser Pfad die Vorgabe fuer
+  // Sonnet, wuerde einen Batch anlegen und die GLM-Wahl des Kontos still
+  // uebergehen. Faellt die Wahl auf ein fremdes Modell, ist r.batch false und
+  // wir geben null zurueck: der Aufrufer nimmt den Direktweg, der fremde
+  // Modelle ausfuehren kann. Einen Batch gibt es nur bei Anthropic.
+  const r = await routeFuerAthlet(userId, "plan", budget, { fremdErlaubt: true });
+  if (!r.batch) return null;
 
   try {
     const batchId = await starteBatch([
