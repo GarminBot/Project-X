@@ -77,6 +77,8 @@ export type NormalisierungsBericht = {
   tageKorrigiert: string[];
   /** Tage, an denen AM/PM nach 8.4 getauscht wurde (Prioritaets-Einheit zuerst). */
   reihenfolgeGetauscht: string[];
+  /** Einzel-Einheiten, deren Tagesabschnitt (am/pm) auf ganztags bereinigt wurde. */
+  slotBereinigt: string[];
 };
 
 /**
@@ -151,6 +153,7 @@ export function normalisierePlan(
     fixErgaenzt: [],
     reihenfolgeGetauscht: [],
     tageKorrigiert: [],
+    slotBereinigt: [],
   };
   // ── AUF DAS FENSTER BESCHNEIDEN ──────────────────────────────────────────
   //
@@ -194,6 +197,24 @@ export function normalisierePlan(
         w.day = tag;
         bericht.tageKorrigiert.push(datum);
       }
+    }
+
+    // ── Regel 0b: eine EINZELNE Einheit traegt keinen Tagesabschnitt ──────
+    //
+    // GLM-5.3-Flash fuellt das nullable Pflichtfeld `slot` in 2 von 2
+    // Plan-Livetests (27.08.2026) mit "am" — auch an Tagen mit genau einer
+    // Einheit, entgegen der Schema-Beschreibung ("NUR setzen, wenn zwei
+    // Einheiten"). Ein einzelner "AM"-Eintrag wuerde auf /plan als halber
+    // Doppeltag angezeigt und koennte die 8.4-Invariante (ein Tag hat EINE
+    // Einheit oder ein AM/PM-Paar) an anderen Stellen verwirren. Das Datum
+    // ist die Wahrheit, der Slot einer Einzel-Einheit reine Fiktion.
+    //
+    // VOR Regel 2 mit Absicht: ergaenzt die einen fixen Abend-Termin, setzt
+    // sie die bestehende Einheit ohnehin wieder auf "am" — dann ist das Paar
+    // echt und der Slot verdient.
+    if (amTag.length === 1 && (amTag[0].slot === "am" || amTag[0].slot === "pm")) {
+      amTag[0].slot = "ganztags";
+      bericht.slotBereinigt.push(datum);
     }
 
     // ── Regel 2: fixer Termin fehlt? ──────────────────────────────────────

@@ -1451,8 +1451,12 @@ async function neuplanungAusfuehren(
   // Der Budget-Stand kommt aus der Notbremse oben statt aus einer zweiten
   // Abfrage — und ist damit garantiert derselbe, der die Entscheidung getragen
   // hat.
-  const planRouting = await routeFuerAthlet(userId, "plan", budgetEntscheid.budget);
-  const result = await generatePlanFromKnowledge(context, today, budgetEndetUm, userId, planRouting.model);
+  // fremdErlaubt: der Direktweg laeuft ueber strukturierterAufruf (Text +
+  // Schema, kein Anhang) — der kann fremde Modelle ausfuehren. Ohne diese
+  // Zusage bliebe die GLM-Vorgabe aus Phase 1 wirkungslos und das Routing
+  // lieferte weiter Sonnet.
+  const planRouting = await routeFuerAthlet(userId, "plan", budgetEntscheid.budget, { fremdErlaubt: true });
+  const result = await generatePlanFromKnowledge(context, today, budgetEndetUm, userId, planRouting.model, planRouting.reasoning || undefined);
   // HIER WIRD NICHT PROTOKOLLIERT — das tut die LLM-Schicht.
   //
   // Frueher stimmte das Gegenteil ("nur der Batch protokollierte"), und diese

@@ -20,37 +20,29 @@ import { route, type TaskTyp, type Routing } from "../modelRouting";
 import { gesamtbudgetUeberschritten, NEUTRALE_BUDGETLAGE, type BudgetLage } from "../budget";
 
 /** Wofuer ein eigenes Modell gewaehlt werden kann. */
-// "plan" ist hier bewusst NICHT dabei — siehe die Begruendung an
-// MODELL_FELDER. Der Compiler findet damit jeden kuenftigen Leser, der die
-// Plan-Wahl doch wieder anschliessen will.
-export type ModellFeld = "chat" | "bild" | "proaktiv" | "intern";
+export type ModellFeld = "chat" | "bild" | "plan" | "proaktiv" | "intern";
 
 /**
  * Wofuer auf /admin ein eigenes Modell gewaehlt werden kann.
  *
- * "plan" steht BEWUSST nicht mehr drin (18.08.2026). Die Planung laeuft
- * seither fest auf dem im Code hinterlegten Modell: der rollende Tageslauf
- * auf DeepSeek V4 Pro, der seltene vollstaendige Neuaufbau auf Sonnet ueber
- * die Batch-API. Beides sind Entscheidungen, die an der ARCHITEKTUR haengen
- * (Batch gibt es nur bei Anthropic; Pro lohnt nur, weil der rollende Lauf
- * wenig Output erzeugt und den Rahmen aus dem Cache liest) — eine
- * Athletenwahl haette dort nichts zu entscheiden, sondern koennte sie nur
- * kaputtmachen.
+ * "plan" ist seit dem 27.08.2026 WIEDER dabei (GLM-Umbau, Phase 1). Es war
+ * am 18.08. bewusst entfernt worden, mit dem Argument, die Plan-Architektur
+ * (Batch nur bei Anthropic, Pro nur wegen des kleinen Roll-Outputs bezahlbar)
+ * lasse einer Athletenwahl nichts zu entscheiden. Dieses Argument traegt
+ * nicht mehr: mit GLM als Vorgabe gibt es keinen Batch-Zwang (der Direktweg
+ * laeuft in Sekunden), und die Wahl entscheidet etwas Echtes — GLM (direkt,
+ * schnell, guenstig) gegen Sonnet (ueber die Batch-API, teurer, das alte
+ * Verhalten). `batch` ergibt sich in route() aus dem GEWAEHLTEN Modell, die
+ * Architektur-Kopplung ist also im Code abgebildet statt durch das Fehlen
+ * des Feldes erzwungen.
  *
- * Die Spalte plan_model bleibt bestehen und wird weder gelesen noch
- * geschrieben: sie zu droppen waere eine Migration ohne Gegenwert, und der
- * gespeicherte Wert ist eine nuetzliche Spur, falls jemand die Entscheidung
- * spaeter nachvollziehen will.
- *
- * "Weder gelesen noch geschrieben" war lange nur die halbe Wahrheit. Bis zur
- * Korrektur galt: lib/modelRouting.ts LAS das Feld an beiden Plan-Pfaden
- * weiter, und speichereAthletenWahl schrieb bei JEDEM Speichern
- * `wahl.plan ?? null` — also NULL, weil kein Aufrufer das Feld je setzt.
- * Ergebnis: eine Einstellung, die wirkte, in der Oberflaeche nicht vorkam und
- * bei der naechsten unabhaengigen Aenderung lautlos verschwand. In Produktion
- * stand bei einem Konto Flash darin.
+ * Die Geschichte davor als Warnung: die Spalte plan_model wurde zeitweise
+ * gelesen, aber nirgends angezeigt und beim Speichern genullt — eine
+ * Einstellung, die wirkte, in der Oberflaeche nicht vorkam und lautlos
+ * verschwand. Genau deshalb haengt das Feld jetzt wieder an ALLEN Stellen
+ * (Typ, Laden, Speichern, Uebersicht, /admin-Karte), nicht nur an einer.
  */
-export const MODELL_FELDER: ModellFeld[] = ["chat", "bild", "proaktiv", "intern"];
+export const MODELL_FELDER: ModellFeld[] = ["chat", "bild", "plan", "proaktiv", "intern"];
 
 export type ModellWahl = Partial<Record<ModellFeld, string | null>>;
 
@@ -77,6 +69,9 @@ export type AufgeloesteWahl = {
 export const FELD_AUFGABEN: Record<ModellFeld, TaskTyp[]> = {
   chat: ["chat"],
   bild: ["vision"],
+  // Phase 1 des GLM-Umbaus: erst die Neuerstellung. Der rollende Tageslauf
+  // ("plan-roll") kommt in Phase 2 dazu — bis dahin steuert ihn der Code.
+  plan: ["plan"],
   proaktiv: ["proaktiv", "proaktiv-kurz"],
   intern: ["profile_update"],
 };
@@ -89,6 +84,11 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
   bild: {
     label: "Bilder",
     hilfe: "Essensfoto und Foto im Chat. Nur Modelle, die Bilder verstehen.",
+  },
+  plan: {
+    label: "Plan-Neuerstellung",
+    hilfe:
+      "Der vollstaendige 14-Tage-Neuaufbau. GLM laeuft direkt und ist in Sekunden fertig; ein Anthropic-Modell laeuft ueber die Batch-Warteschlange (guenstiger als sein Direktpreis, dafuer Minuten).",
   },
   intern: {
     label: "Interne Ableitungen",
@@ -161,6 +161,7 @@ export async function ladeAthletenWahl(userId: string): Promise<ModellWahl> {
       wahl = saeubere({
         chat: row.chatModel,
         bild: row.bildModel,
+        plan: row.planModel,
         proaktiv: row.proaktivModel,
         intern: row.internModel,
       });
@@ -222,11 +223,10 @@ export function pruefeWahl(wahl: ModellWahl): { ok: true } | { ok: false; fehler
 }
 
 export async function speichereAthletenWahl(userId: string, wahl: ModellWahl, updatedBy: string): Promise<void> {
-  // planModel steht bewusst NICHT in der Menge: der gespeicherte Wert ist eine
-  // Spur und soll ein Speichern ueberleben.
   const werte = {
     chatModel: wahl.chat ?? null,
     bildModel: wahl.bild ?? null,
+    planModel: wahl.plan ?? null,
     proaktivModel: wahl.proaktiv ?? null,
     internModel: wahl.intern ?? null,
   };
@@ -275,9 +275,11 @@ export async function alleAthletenWahlen(): Promise<Map<string, ModellWahl>> {
   const raus = new Map<string, ModellWahl>();
   try {
     for (const row of await db.select().from(userModelSettings)) {
+      // Alle FUENF Felder — intern fehlte hier lange (die Uebersicht zeigte
+      // einen intern-Override schlicht nicht an), plan kam mit Phase 1 dazu.
       raus.set(
         row.userId,
-        saeubere({ chat: row.chatModel, bild: row.bildModel, proaktiv: row.proaktivModel }),
+        saeubere({ chat: row.chatModel, bild: row.bildModel, plan: row.planModel, proaktiv: row.proaktivModel, intern: row.internModel }),
       );
     }
   } catch {

@@ -51,6 +51,9 @@ export function openrouterGrundgeruest(
       // Together/Cloudflare gar nicht erst probiert wurden.
       allow_fallbacks: true,
       data_collection: "deny",
+      // KEIN provider.sort — siehe den Kommentar in modelle.ts: die
+      // Sortierung konzentriert alle Aufrufe auf EINEN Anbieter und nimmt
+      // dem zweiten Plan-Versuch (lib/phasePlan.ts) die Anbieter-Streuung.
     },
     // ⚠️ DIE WICHTIGSTE ZEILE HIER — UND SIE HAENGT SEIT DEM 27.08. AM MODELL.
     //

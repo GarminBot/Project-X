@@ -15,7 +15,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_CHAT_MODEL, COACH_MAX_TOKENS } from "./coach";
 import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
-import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, HAIKU, PRO, SONNET } from "./llm/modelle";
+import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, PRO, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
 // Die IDs selbst stehen in lib/llm/modelle.ts — hier nur weitergereicht, damit
@@ -337,7 +337,7 @@ export function route(
      */
     fremdErlaubt?: boolean;
     /** Welche Stufe je Feld gewonnen hat — siehe lib/llm/modellWahl.ts. */
-    wahlHerkunft?: Partial<Record<"chat" | "bild" | "proaktiv" | "intern", "user_override" | "global_default">>;
+    wahlHerkunft?: Partial<Record<"chat" | "bild" | "plan" | "proaktiv" | "intern", "user_override" | "global_default">>;
   } = {},
 ): Routing {
   // Eine ausdrueckliche Umgebungsvariable gewinnt immer: sie ist der
@@ -391,26 +391,44 @@ export function route(
   }
 
   if (aufgabe === "plan") {
-    // Plaene laufen ueber die Batch API (halber Preis) und sind der eine
-    // Fall, wo Sonnet den Aufpreis wert ist: ein schlechter 14-Tage-Plan
-    // kostet den Athleten zwei Wochen, eine schlechte Chat-Antwort eine Zeile.
-    // Ebenfalls ohne Athletenwahl — siehe die Begruendung bei plan-roll.
-    const w = waehleModell(sonnetErlaubt ? SONNET : HAIKU, undefined, fremd, undefined);
+    // VORGABE GLM (27.08.2026, Phase 1 des GLM-Umbaus, ausdrueckliche
+    // Entscheidung des Betreibers): Artificial-Analysis-Index 57 gegen 53-55
+    // bei Sonnet, im Live-Test 3.7-5.1 s und $0.012-0.017 je Lauf statt
+    // ~$0.14 — der teuerste Einzelposten des Systems faellt damit um ~90 %.
+    // Der Batch-Umweg (gebaut, weil Sonnet-Plaene an Vercels 60-Sekunden-
+    // Deckel starben) ist fuer GLM unnoetig: der Direktweg ist schneller, als
+    // der Batch-Banner ueberhaupt erscheinen kann.
+    //
+    // Die Athletenwahl ist WIEDER angeschlossen (sie war entfernt, als es nur
+    // Sonnet-ueber-Batch gab): wer auf /admin ein Anthropic-Modell waehlt,
+    // bekommt automatisch wieder den Batch-Weg — `batch` haengt am
+    // gewaehlten Modell, nicht an der Aufgabe.
+    const planVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : sonnetErlaubt ? SONNET : HAIKU;
+    const w = waehleModell(planVorgabe, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
     return {
       model: w.model,
       maxTokens: 16000,
-      // BEWUSST NICHT denkenFuer(): Sonnet denkt hier NICHT. Ohne
+      // BEWUSST NICHT denkenFuer(): Sonnet denkt hier NICHT (ohne
       // thinking-Feld denkt Sonnet 5 adaptiv, und die Denk-Tokens haben in
-      // Session 31 die eigene 38-Sekunden-Frist gerissen.
+      // Session 31 die eigene 38-Sekunden-Frist gerissen). Fuer fremde
+      // Modelle ist das Feld wirkungslos — bei GLM gilt stattdessen das
+      // Pflicht-Reasoning ueber `reasoning` unten.
       thinking: w.model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
+      // "medium" statt des Grundgeruest-Defaults "low": der Plan ist die eine
+      // Aufgabe, bei der Qualitaet vor Tempo geht — gemessen kostet medium
+      // 1.4 s mehr und keinen Cent (5.1 statt 3.7 s im Live-Test).
+      reasoning: istFremdesModell(w.model) ? "medium" : undefined,
       // Nur Anthropic hat eine Batch API. Ein fremdes Modell muss synchron
       // laufen — sonst wanderte es in einen Batch-Pfad, den es nicht gibt.
       batch: anbieterVon(w.model) === "anthropic",
       grund:
-        (sonnetErlaubt ? "Plan: Sonnet ueber Batch (halber Preis)" : "Plan: Budget ueber 80 % — vereinfachte Version auf Haiku") +
-        w.hinweis,
+        (anbieterVon(w.model) !== "anthropic"
+          ? `Plan: ${modellKurz(w.model)} direkt (Sekunden statt Batch)`
+          : sonnetErlaubt
+            ? "Plan: Sonnet ueber Batch (halber Preis)"
+            : "Plan: Budget ueber 80 % — vereinfachte Version auf Haiku") + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Plan"),
     };
   }
@@ -628,6 +646,10 @@ export function route(
 
 /** Nur fuer die Anzeige: kurzer Modellname. */
 export function modellKurz(model: string): string {
+  // Registrierte Modelle tragen ihr Label selbst — die Liste darunter bleibt
+  // nur fuer IDs, die (noch) nicht in MODELLE stehen.
+  const label = modellLabel(model);
+  if (label !== model) return label;
   if (model.includes("haiku")) return "Haiku 4.5";
   if (model.includes("sonnet")) return "Sonnet 5";
   if (model.includes("opus")) return "Opus";

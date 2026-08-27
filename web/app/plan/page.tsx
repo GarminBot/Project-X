@@ -319,8 +319,9 @@ export default async function PlanPage({
         </div>
         <p className="mt-1 text-[11px] text-zinc-400">
           Erstellt den Plan komplett neu aus allem, was der Coach über dich weiss (Profil, Gedächtnis, Trainings,
-          Gesundheitsdaten, Wettkämpfe) — läuft im Hintergrund und dauert in der Regel ein paar Minuten. Ergebnis
-          erscheint hier oben, sobald fertig (Seite neu laden).
+          Gesundheitsdaten, Wettkämpfe) — läuft im Hintergrund, meist in unter einer Minute. Nur wenn als
+          Plan-Modell ein Anthropic-Modell gewählt ist, geht es über die Batch-Warteschlange und dauert ein paar
+          Minuten. Ergebnis erscheint hier oben, sobald fertig (Seite neu laden).
         </p>
 
         {/* Macht JEDEN Regenerierungs-Versuch sichtbar (aus /profil oder dem

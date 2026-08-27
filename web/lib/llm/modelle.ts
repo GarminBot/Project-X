@@ -108,6 +108,13 @@ export type Modell = {
    * Einstellung ergeben.
    */
   anbieterListe?: string[];
+  // BEWUSST KEIN anbieterSort-Feld ("throughput" o.ae.). Es war am
+  // 27.08.2026 fuer eine Stunde drin und wurde nach eigener Messung wieder
+  // entfernt: die Sortierung konzentriert ALLE Aufrufe auf den global
+  // schnellsten Anbieter — der fuer GLM am Messtag gerade der ueberlastete
+  // war (26.7 s gegen 3.7 s beim zufaellig verteilten Zug am Morgen). Die
+  // gleichmaessige Verteilung von OpenRouter ist zugleich das, was einem
+  // ZWEITEN Versuch (lib/phasePlan.ts) einen anderen Anbieter verschafft.
   /**
    * Wie das Modell mit Reasoning umgeht — NUR fuer OpenRouter-Modelle relevant
    * (Anthropic steuert Denken ueber `thinking`, siehe denkenFuer im Routing).
@@ -311,8 +318,7 @@ export function anbieterListeFuer(id: string): string[] {
   const erzwungen = (process.env.OPENROUTER_PROVIDER || "").split(",").map((x) => x.trim()).filter(Boolean);
   if (erzwungen.length > 0) return erzwungen;
   return NACH_ID.get(id)?.anbieterListe ?? ["deepinfra"];
-}
-// ── AUSGABE-GRENZE ──────────────────────────────────────────────────────────
+}// ── AUSGABE-GRENZE ──────────────────────────────────────────────────────────
 
 /**
  * Obergrenze fuer `max_tokens` bei einem NICHT gestreamten Anthropic-Aufruf.

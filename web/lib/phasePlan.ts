@@ -8,8 +8,8 @@
 // orientiert am sportwissenschaftlichen Framework.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { SONNET } from "./llm/modelle";
-import type { SystemBlock } from "./llm/aufruf";
+import { anbieterVon, SONNET } from "./llm/modelle";
+import { schluesselVorhanden, type SystemBlock } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import type { WatchSport } from "@/db/schema";
 import { fullFrameworkDoc } from "./frameworkDoc";
@@ -388,37 +388,73 @@ export async function generatePlanFromKnowledge(
    * Batch-Weg (lib/planBatch.ts) hat es von Anfang an durchgereicht.
    */
   model = PLAN_MODELL,
+  /**
+   * Denk-Aufwand fuer Modelle mit Reasoning-Pflicht (GLM) — kommt aus dem
+   * Routing (route("plan").reasoning = "medium"), damit die Stufe an EINER
+   * Stelle entschieden wird. Fuer Anthropic-Modelle ohne Wirkung.
+   */
+  reasoningEffort?: "low" | "medium" | "high",
 ): Promise<PhasePlanResult> {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return { ok: false, error: "Kein ANTHROPIC_API_KEY konfiguriert." };
+  // Am MODELL gemessen, nicht hart am Anthropic-Schluessel: mit der
+  // GLM-Vorgabe braucht dieser Pfad den OPENROUTER_API_KEY — der alte Check
+  // haette einen funktionsfaehigen GLM-Lauf abgewiesen, sobald der
+  // Anthropic-Schluessel faellt ("weg von Anthropic" ist das erklaerte Ziel).
+  if (!schluesselVorhanden(model)) {
+    return { ok: false, error: `Kein API-Schluessel fuer ${model} konfiguriert.` };
   }
 
-  // Eigener Controller statt AbortSignal.timeout(): nur so laesst sich im catch
-  // ZWEIFELSFREI feststellen, ob unsere Frist abgelaufen ist (signal.aborted)
-  // statt auf den Namen der SDK-Fehlerklasse zu tippen. Genau daran ist die
-  // erste Fassung gescheitert — das SDK wirft APIUserAbortError, nicht
-  // AbortError/TimeoutError, also griff der freundliche Text nicht und der
-  // Athlet las das rohe englische "Request was aborted." auf /plan.
-  const controller = new AbortController();
   const startedAt = Date.now();
   // Restzeit der Invocation minus dem, was danach noch zu tun ist. Ohne
   // Budget-Angabe bleibt es bei der alten festen Frist.
-  const fristMs = budgetEndetUm ? budgetEndetUm - startedAt - RESERVE_NACH_AUFRUF_MS : PLAN_CALL_DEADLINE_MS;
-  if (fristMs < MIN_FRIST_MS) {
+  const gesamtFrist = budgetEndetUm ? budgetEndetUm - startedAt - RESERVE_NACH_AUFRUF_MS : PLAN_CALL_DEADLINE_MS;
+  if (gesamtFrist < MIN_FRIST_MS) {
     const restSek = Math.round((budgetEndetUm! - startedAt) / 1000);
     return {
       ok: false,
       error: `Zu wenig Zeit übrig (${restSek} s) — die Vorbereitung hat das Budget dieser Runde fast aufgebraucht. Der nächste Durchgang startet mit voller Zeit.`,
     };
   }
-  const deadline = setTimeout(() => controller.abort(), fristMs);
-  // Wieviel das Modell bis zum Abbruch schon geliefert hat. Ohne diese Zahl
-  // ist nach einem Abbruch nicht zu unterscheiden, ob die Zeit im Prefill
-  // (nichts angekommen) oder in der Ausgabe (schon halb fertig) verging — und
-  // genau daran hing bisher jede Entscheidung über den nächsten Schritt.
-  let empfangeneZeichen = 0;
 
-  try {
+  // ── ZWEITER ANLAUF NUR NACH SCHNELLEM SCHEITERN (27.08.2026) ─────────────
+  //
+  // Die GLM-Anbieter streuen am Tag 1 nach Release enorm: morgens 3.7 s,
+  // nachmittags 26.7 s fuer denselben Request, dazwischen live beobachtete
+  // Aussetzer (Stream endete nach 13 s ohne ein einziges Zeichen). Zwei
+  // Entwuerfe wurden verworfen, beide an eigener Messung gescheitert:
+  //   - provider.sort "throughput" konzentrierte alle Aufrufe auf den global
+  //     schnellsten Anbieter — der fuer GLM gerade der ueberlastete war.
+  //   - Ein GEDECKELTER Erstversuch (25 s) plus Rest fuer den zweiten verlor
+  //     genau die Laeufe, die mit vollem Budget durchgekommen waeren (26.7 s
+  //     Bedarf gegen 25 s Deckel).
+  // Deshalb: Versuch 1 bekommt IMMER das volle Restbudget — nie schlechter
+  // als der alte Einzelversuch. Ein zweiter Anlauf passiert nur, wenn der
+  // erste SCHNELL gescheitert ist (Anbieter-Fehler, leere Antwort) und danach
+  // noch mindestens MIN_FRIST_MS uebrig sind; ein voller Fristablauf laesst
+  // naturgemaess nichts uebrig und beendet die Schleife von selbst.
+  //
+  // Wiederholt werden nur GEWORFENE Fehler, Fristablaeufe und LEERE
+  // Antworten — eine inhaltlich unbrauchbare, aber bezahlte Antwort
+  // (refusal, Plan ohne Tage, Parse-Fehler) wird nicht auf Verdacht erneut
+  // bezahlt.
+
+  const einVersuch = async (fristMs: number): Promise<{ ergebnis: PhasePlanResult; wiederholbar: boolean }> => {
+    // Eigener Controller statt AbortSignal.timeout(): nur so laesst sich im
+    // catch ZWEIFELSFREI feststellen, ob unsere Frist abgelaufen ist
+    // (signal.aborted) statt auf den Namen der SDK-Fehlerklasse zu tippen.
+    // Genau daran ist die erste Fassung gescheitert — das SDK wirft
+    // APIUserAbortError, nicht AbortError/TimeoutError, also griff der
+    // freundliche Text nicht und der Athlet las das rohe englische
+    // "Request was aborted." auf /plan.
+    const controller = new AbortController();
+    const versuchStart = Date.now();
+    const deadline = setTimeout(() => controller.abort(), fristMs);
+    // Wieviel das Modell bis zum Abbruch schon geliefert hat. Ohne diese Zahl
+    // ist nach einem Abbruch nicht zu unterscheiden, ob die Zeit im Prefill
+    // (nichts angekommen) oder in der Ausgabe (schon halb fertig) verging —
+    // und genau daran hing bisher jede Entscheidung über den nächsten Schritt.
+    let empfangeneZeichen = 0;
+
+    try {
     // Der Prompt kommt weiterhin aus bauePlanRequest — EINE Quelle fuer
     // Batch- und Direktweg, sonst laufen die beiden Praefixe auseinander und
     // der Cache-Vergleich (ein BYTE-Vergleich) trifft nie.
@@ -434,10 +470,19 @@ export async function generatePlanFromKnowledge(
       model: req.model,
       maxTokens: req.max_tokens,
       thinking: req.thinking,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       system: req.system as SystemBlock[],
       schema: PLAN_SCHEMA,
       inhalt: [{ art: "text", text: req.messages[0].content as string }],
-      stream: true,
+      // Streaming NUR bei Anthropic: dort raet das SDK bei grossem max_tokens
+      // selbst dazu (vermeidet SDK-Timeouts). Bei den GLM-Anbietern ist der
+      // "Stream" einer schema-erzwungenen Antwort gemessen (27.08.2026,
+      // Together) ein einziger Block am ENDE der Generierung — erstes
+      // Content-Byte bei 26.7 von 26.7 s. Er liefert also weder frueheren
+      // Abbruch-Nutzen noch echte Fortschritts-Diagnose, kostet aber einen
+      // zweiten Parser-Pfad. Ohne Stream ist die Antwort ein JSON-Rutsch,
+      // und die eigene Frist (AbortController) greift unveraendert.
+      stream: anbieterVon(req.model) === "anthropic",
       // Eigene Frist statt Vercels hartem Beil: laeuft sie ab, bekommen wir
       // einen fangbaren Fehler und koennen ihn auf /plan anzeigen.
       signal: controller.signal,
@@ -452,13 +497,13 @@ export async function generatePlanFromKnowledge(
     // an denen sich sofort ablesen laesst, wo die Zeit geblieben ist.
     // cache_read > 0 heisst, das Referenzdokument kam aus dem Cache.
     console.log(
-      `generatePlanFromKnowledge: ${Date.now() - startedAt}ms, stop=${response.stopReason}, ` +
+      `generatePlanFromKnowledge: ${Date.now() - versuchStart}ms, stop=${response.stopReason}, ` +
         `in=${response.usage.input_tokens} cache_read=${response.usage.cache_read_input_tokens ?? 0} ` +
         `cache_write=${response.usage.cache_creation_input_tokens ?? 0} out=${response.usage.output_tokens}`,
     );
 
     if (response.stopReason === "refusal") {
-      return { ok: false, error: "Die Verarbeitung wurde abgelehnt." };
+      return { ergebnis: { ok: false, error: "Die Verarbeitung wurde abgelehnt." }, wiederholbar: false };
     }
 
     const raw = response.text;
@@ -478,8 +523,11 @@ export async function generatePlanFromKnowledge(
         raw.slice(-500),
       );
       return {
-        ok: false,
-        error: `Antwort konnte nicht als JSON gelesen werden (stop_reason=${response.stopReason}): ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
+        ergebnis: {
+          ok: false,
+          error: `Antwort konnte nicht als JSON gelesen werden (stop_reason=${response.stopReason}): ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
+        },
+        wiederholbar: false,
       };
     }
     const workouts = parsed?.workouts ?? [];
@@ -487,15 +535,23 @@ export async function generatePlanFromKnowledge(
     const macroOutlook = parsed?.macroOutlook ?? [];
 
     if (workouts.length === 0 || !currentPhase) {
-      return { ok: false, error: "Es konnte kein Trainingsplan erstellt werden." };
+      // Eine LEERE Antwort ist ein Anbieter-Aussetzer (live beobachtet am
+      // 27.08.: Stream endete nach 13 s ohne ein einziges Delta) und einen
+      // zweiten Anlauf wert. Eine NICHT-leere Antwort ohne Plan ist dagegen
+      // eine inhaltliche Ablehnung — die wird nicht auf Verdacht erneut
+      // bezahlt.
+      return {
+        ergebnis: { ok: false, error: "Es konnte kein Trainingsplan erstellt werden." },
+        wiederholbar: raw.trim().length === 0,
+      };
     }
     // Verbrauch mit zurueckgeben, damit der Aufrufer ihn protokollieren kann.
     // Ohne das lief ausgerechnet der teuerste Einzelaufruf des Projekts an der
     // Kostenerfassung vorbei — nur der Batch-Weg meldete sich (planBatch.ts),
     // der direkte nicht. Damit war auch der Budget-Waechter blind dafuer.
-    return { ok: true, workouts, currentPhase, macroOutlook, usage: response.usage };
+    return { ergebnis: { ok: true, workouts, currentPhase, macroOutlook, usage: response.usage }, wiederholbar: false };
   } catch (err) {
-    const elapsed = Date.now() - startedAt;
+    const elapsed = Date.now() - versuchStart;
     console.error(`generatePlanFromKnowledge fehlgeschlagen nach ${elapsed}ms:`, err);
     // Den Abbruch durch die eigene Frist beim Namen nennen — das rohe
     // "Request was aborted." des SDK waere fuer den Athleten nichtssagend.
@@ -510,14 +566,40 @@ export async function generatePlanFromKnowledge(
           ? "Es kam noch keine einzige Zeile an — die Zeit ging für die Vorbereitung drauf, nicht fürs Schreiben."
           : `Bis dahin waren ${empfangeneZeichen} Zeichen geschrieben.`;
       return {
-        ok: false,
-        error: `Die Planerstellung hat länger als ${Math.round(fristMs / 1000)} Sekunden gebraucht und wurde abgebrochen. ${wo} Versuch es nochmal.`,
+        ergebnis: {
+          ok: false,
+          error: `Die Planerstellung hat länger als ${Math.round(fristMs / 1000)} Sekunden gebraucht und wurde abgebrochen. ${wo} Versuch es nochmal.`,
+        },
+        wiederholbar: true,
       };
     }
-    return { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler bei der Planerstellung." };
+    return {
+      ergebnis: { ok: false, error: err instanceof Error ? err.message : "Unbekannter Fehler bei der Planerstellung." },
+      wiederholbar: true,
+    };
   } finally {
     // Sonst haelt der Timer die Function offen, nachdem die Arbeit laengst
     // fertig ist.
     clearTimeout(deadline);
   }
+  };
+
+  let letztes: PhasePlanResult = { ok: false, error: "Kein Versuch gestartet." };
+  for (let nr = 1; nr <= 2; nr++) {
+    // Verbleibende Zeit FRISCH rechnen — nach einem schnellen Scheitern ist
+    // noch viel da, nach einem Fristablauf praktisch nichts.
+    const verbleibend = budgetEndetUm
+      ? budgetEndetUm - Date.now() - RESERVE_NACH_AUFRUF_MS
+      : gesamtFrist - (Date.now() - startedAt);
+    if (verbleibend < MIN_FRIST_MS) break;
+    const { ergebnis, wiederholbar } = await einVersuch(verbleibend);
+    if (ergebnis.ok || !wiederholbar) return ergebnis;
+    letztes = ergebnis;
+    if (nr === 1) {
+      console.warn(
+        `generatePlanFromKnowledge: Versuch 1 fehlgeschlagen — pruefe zweiten Anlauf (${ergebnis.error.slice(0, 140)})`,
+      );
+    }
+  }
+  return letztes;
 }

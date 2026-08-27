@@ -133,12 +133,13 @@ export async function startePlanBatch(
 ): Promise<string | null> {
   if (!process.env.ANTHROPIC_API_KEY) return null;
   const budget = await leseBudget(userId);
-  // OHNE fremdErlaubt: der Batch-Weg ist Anthropic-eigen. Waehlt jemand fuer
-  // den Plan ein fremdes Modell, faellt r.batch auf false und der Aufrufer
-  // nimmt den Direktweg — dort greift die Wahl dann ebenfalls nicht, weil auch
-  // lib/phasePlan.ts das SDK direkt ruft. Das ist ehrlicher als ein Batch-Job,
-  // den es fuer diesen Anbieter gar nicht gibt.
-  const r = await routeFuerAthlet(userId, "plan", budget);
+  // MIT fremdErlaubt (Phase 1): das Routing muss dasselbe Modell sehen wie
+  // der Direktweg in lib/plan.ts — sonst hielte dieser Pfad die Vorgabe fuer
+  // Sonnet, wuerde einen Batch anlegen und die GLM-Wahl des Kontos still
+  // uebergehen. Faellt die Wahl auf ein fremdes Modell, ist r.batch false und
+  // wir geben null zurueck: der Aufrufer nimmt den Direktweg, der fremde
+  // Modelle ausfuehren kann. Einen Batch gibt es nur bei Anthropic.
+  const r = await routeFuerAthlet(userId, "plan", budget, { fremdErlaubt: true });
   if (!r.batch) return null;
 
   // ── LAEUFT SCHON EINER? ──────────────────────────────────────────────────

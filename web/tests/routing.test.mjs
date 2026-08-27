@@ -10,6 +10,7 @@ const FLASH = "deepseek/deepseek-v4-flash-0731";
 const PRO = "deepseek/deepseek-v4-pro-0813";
 const HAIKU = "claude-haiku-4-5";
 const SONNET = "claude-sonnet-5";
+const GLM = "z-ai/glm-5.3-flash";
 
 test("Auflösungsreihenfolge: Athlet vor global vor Code", async (t) => {
   await t.test("ohne Einstellung gilt die Code-Vorgabe", () => {
@@ -156,7 +157,7 @@ test("die eingestellte Modellwahl gilt", async (t) => {
     proaktiv: PRO, // Morgengruss
     "proaktiv-kurz": PRO, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis
     "plan-roll": PRO, // die taegliche Fortschreibung
-    plan: SONNET, // der 14-Tage-Neuaufbau, ueber die Batch API
+    plan: GLM, // der 14-Tage-Neuaufbau — seit Phase 1 direkt auf GLM, ohne Batch
     vision: SONNET, // Bilder — DeepSeek kann keine
     profile_update: FLASH,
   };
@@ -166,11 +167,16 @@ test("die eingestellte Modellwahl gilt", async (t) => {
     });
   }
 
-  await t.test("der 14-Tage-Plan geht ueber die Batch API, sonst nichts", () => {
+  await t.test("standardmaessig geht KEIN Task ueber die Batch API — erst eine Anthropic-Plan-Wahl schaltet sie ein", () => {
+    // Bis Phase 1 war der Plan der eine Batch-Fall (Sonnet-Vorgabe). Mit der
+    // GLM-Vorgabe laeuft er direkt; der Batch-Weg haengt jetzt am GEWAEHLTEN
+    // Modell und kommt zurueck, sobald jemand auf /admin Sonnet waehlt.
     for (const typ of ALLE_TASK_TYPEN) {
       const r = route(typ, undefined, { fremdErlaubt: true });
-      assert.equal(r.batch, typ === "plan", `${typ}: batch=${r.batch}`);
+      assert.equal(r.batch, false, `${typ}: batch=${r.batch}`);
     }
+    const sonnetWahl = route("plan", undefined, { fremdErlaubt: true, wahl: { plan: SONNET } });
+    assert.equal(sonnetWahl.batch, true, "die Sonnet-Wahl muss den Batch-Weg wieder einschalten");
   });
 
   await t.test("jede Aufgabe bekommt den vollen Kontext", () => {
