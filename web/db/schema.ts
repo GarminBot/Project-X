@@ -426,9 +426,9 @@ export type CoachTurnLog = {
    * haengt bei DeepSeek/DeepInfra fast linear an der Eingabegroesse).
    */
   werkzeugWiederholung?: boolean;
-  // Wie viele Anthropic-Anfragen diese EINE Athletennachricht tatsaechlich
+  // Wie viele Modell-Anfragen diese EINE Athletennachricht tatsaechlich
   // ausgeloest hat, samt Token-Bilanz. Ohne das war von aussen nur die Zahl
-  // der Schleifen-Runden sichtbar — der Athlet sah in der Anthropic-Console
+  // der Schleifen-Runden sichtbar — der Athlet sah in der Abrechnung des Anbieters
   // aber drei Aufrufe, wo das Protokoll zwei Runden meldete, und die Differenz
   // liess sich nicht zuordnen. cacheRead/cacheWrite belegen ausserdem, ob das
   // Prompt-Caching in Produktion wirklich greift (Cache-Lesen kostet 10%).

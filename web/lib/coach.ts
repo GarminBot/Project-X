@@ -69,8 +69,9 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
 // Datei ist der Prompt- und Kontext-Bau; dass sie nebenbei drei Modell-Vorgaben
 // definierte, war genau die Verteilung, die der Guard jetzt verhindert.
 //
-// Weiterhin von hier re-exportiert, damit die Aufrufer sich nicht aendern
-// mussten — die WAHRHEIT steht in lib/llm/modelle.ts.
+// Die drei fruehen Re-Exports COACH_CHAT/PROACTIVE/BACKGROUND_MODEL sind in
+// Phase 5 ersatzlos entfallen (kein Wert-Nutzer mehr) — der Not-Schalter
+// liest process.env.COACH_CHAT_MODEL direkt in lib/modelRouting.ts.
 //
 // WO DAS GUENSTIGE MODELL EINGESETZT WIRD: ausschliesslich ueber
 // mitSparModell() unten, also nur dort, wo ein Fehlgriff MASCHINELL ERKENNBAR

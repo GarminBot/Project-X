@@ -117,7 +117,7 @@ export function appendUserNote(messages: Anthropic.MessageParam[], note: string)
 }
 
 /**
- * Jeden tatsaechlichen Anthropic-Aufruf einer Athletennachricht mitzaehlen.
+ * Jeden tatsaechlichen Modell-Aufruf einer Athletennachricht mitzaehlen.
  *
  * WARUM: Das Protokoll meldete bisher nur die Zahl der Schleifen-RUNDEN. Der
  * Athlet sah in der Anthropic-Console drei Aufrufe fuer eine Frage, waehrend
@@ -133,7 +133,7 @@ export function appendUserNote(messages: Anthropic.MessageParam[], note: string)
  */
 export function zaehleAufruf(log: { calls?: number }): void {
   // Zaehlt den VERSUCH, nicht den Erfolg: eine fehlgeschlagene Anfrage taucht
-  // in der Anthropic-Console genauso auf und ist Teil dessen, was der Athlet
+  // in der Abrechnung des Anbieters genauso auf und ist Teil dessen, was der Athlet
   // dort sieht.
   log.calls = (log.calls ?? 0) + 1;
 }

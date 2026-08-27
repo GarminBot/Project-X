@@ -163,7 +163,7 @@ export type NutzungsReport = {
    * Steht hier eine hohe Zahl, laeuft etwas dauerhaft schief — und man sieht
    * es, ohne in Logs zu suchen.
    */
-  rueckfaelle: { von: string; grund: string; anzahl: number; usd: number }[];
+  rueckfaelle: { von: string; nach: string; grund: string; anzahl: number; usd: number }[];
   letzte: { at: Date; model: string; label: string; usd: number; ein: number; cacheR: number; cacheW: number; aus: number }[];
 };
 
@@ -182,7 +182,7 @@ export async function leseNutzungsReport(userId: string): Promise<NutzungsReport
   let gelesen = 0;
   let cachefaehig = 0;
   let tokens = 0;
-  const rueck = new Map<string, { von: string; grund: string; anzahl: number; usd: number }>();
+  const rueck = new Map<string, { von: string; nach: string; grund: string; anzahl: number; usd: number }>();
   for (const z of zeilen) {
     monatUsd += z.costUsd;
     if (z.createdAt >= start) tagUsd += z.costUsd;
@@ -198,8 +198,13 @@ export async function leseNutzungsReport(userId: string): Promise<NutzungsReport
     cachefaehig += z.cacheReadTokens + z.inputTokens + z.cacheWriteTokens;
     tokens += z.inputTokens + z.cacheReadTokens + z.cacheWriteTokens + z.outputTokens;
     if (z.fallbackFrom) {
-      const k = `${z.fallbackFrom}|${z.fallbackGrund ?? "?"}`;
-      const v = rueck.get(k) ?? { von: z.fallbackFrom, grund: z.fallbackGrund ?? "?", anzahl: 0, usd: 0 };
+      // Das ZIEL kommt aus der Zeile selbst (z.model), nicht aus der heutigen
+      // Rueckfall-Regel — im selben Monatsfenster liegen Altzeilen mit echten
+      // Claude-Rueckfaellen NEBEN neuen Kreuz-Rueckfaellen (Phase 4), und das
+      // Ziel gehoert deshalb auch in den Schluessel, sonst mischen sie sich
+      // unter einer Zeile (Review-Befund Phase 5).
+      const k = `${z.fallbackFrom}|${z.model}|${z.fallbackGrund ?? "?"}`;
+      const v = rueck.get(k) ?? { von: z.fallbackFrom, nach: z.model, grund: z.fallbackGrund ?? "?", anzahl: 0, usd: 0 };
       rueck.set(k, { ...v, anzahl: v.anzahl + 1, usd: v.usd + z.costUsd });
     }
   }

@@ -14,7 +14,8 @@ Server) funktionieren genauso; nur die Verbindungsstrings sehen anders aus.
 |---|---|---|
 | Postgres-Hosting ([Supabase](https://supabase.com) oder [Neon](https://neon.tech)) | Nutzerdaten, Trainings, Verbindungen | Kostenlos für den Start |
 | Vercel-Account | App hosten | Kostenlos für den Start |
-| Claude API-Key | Coach-Chat & Essens-Analyse | Nutzungsbasiert (~1–3 CHF/Nutzer/Monat laut KONZEPT.md) |
+| OpenRouter-Account | Alle Modell-Aufrufe (Chat: DeepSeek V4 Flash, alles andere: GLM 5.3 Flash) | Nutzungsbasiert (~$4–6/Monat gesamt, siehe 12d) |
+| Claude API-Key | Nur noch der manuelle Not-Schalter (siehe 12d) | Optional, bis 11.09.2026 |
 | Strava-App | Trainingsdaten-Import | Kostenlos, sofort |
 | Telegram-Bot | Coach-Chat per Messenger | Kostenlos, sofort |
 | Garmin-Entwickler-Zugang | Gesundheitsdaten | Kostenlos, aber Bewerbung + Prüfung durch Garmin (Vorlauf einplanen) |
@@ -427,6 +428,7 @@ bleibt **pro Konto und pro Aufgabe** einstellbar unter `/admin` → "Modellwahl"
 | `OPENROUTER_API_KEY` | Pflicht. Ohne ihn laufen die OpenRouter-Vorgaben ins Leere. |
 | `ENABLE_OPENROUTER` | **`1` = Pflicht im Normalbetrieb.** Ohne die Variable fallen alle Aufgaben auf die Anthropic-Vorgaben zurück (Chat Haiku, Plan Sonnet über Batch) — das ist der eingebaute Rückweg, kein Fehler. |
 | `OPENROUTER_FRIST_MS` | Optional, Vorgabe 120000 (Betreiber-Entscheid: lieber warten als teuer). |
+| `OPENROUTER_PROVIDER` | Optional, normalerweise **leer lassen**. Überstimmt die je Modell gepinnte Anbieterliste **global** (Komma-Liste) — Notausgang, wenn ein Anbieter dauerhaft schlecht liefert, ohne zu fehlschlagen (langsam, gepufferte Streams); bei echten Fehlern weicht `allow_fallbacks` innerhalb der Liste schon selbst aus. **Achtung:** gilt für ALLE Modelle gleichzeitig — nur Anbieter eintragen, die das Chat-Modell UND GLM führen (Schnittmenge heute: `deepinfra`) und structured_outputs+tools können, sonst brechen die Schema-Pfade bzw. springt der Kreuz-Rückfall-Anteil auf ~100 % und macht den Messwert der Beobachtungswoche unbrauchbar. Die gepinnten Listen je Modell stehen in `web/lib/llm/modelle.ts` (`anbieterListe`). |
 
 **Rückfall-Verhalten (Phase 4):** Fällt ein OpenRouter-Modell aus (Fehler, Frist),
 übernimmt automatisch das **Gegenmodell** (GLM ↔ Flash) — anderes Labor, andere
@@ -439,7 +441,11 @@ Bildverständnis) — dann lieber der Fehler als eine erfundene Analyse.
 Aufgabe auf ein Claude-Modell stellen (für den Chat zusätzlich per
 `COACH_CHAT_MODEL`-Umgebungsvariable). Dafür muss `ANTHROPIC_API_KEY` gesetzt
 sein — er bleibt bis **11.09.2026** in Vercel und kann danach entfernt werden,
-wenn die Beobachtungswoche ohne Rückgriff verlief.
+wenn die Beobachtungswoche ohne Rückgriff verlief. Es gibt damit **zwei
+verschiedene Notausgänge**: das *Modell* tauschen (dieser Absatz — braucht den
+Anthropic-Schlüssel) und den *Anbieter* tauschen (`OPENROUTER_PROVIDER`, siehe
+Tabelle — funktioniert auch nach dem 11.09. ohne Anthropic-Schlüssel); beide
+wirken ohne Deploy, die Env-Varianten nach einem Redeploy der Variablen.
 
 **Beobachtungswoche (nach dem Umbau):** täglich `/admin` → "Kosten und
 Modellverteilung" (Erwartung ~$0.15-0.25/Tag gesamt statt ~$0.95; Haiku-Anteil 0)

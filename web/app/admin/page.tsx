@@ -1167,7 +1167,7 @@ export default async function AdminPage({
                     {lage.erschoepft
                       ? "Budget aufgebraucht: nur noch eine Antwort pro Tag."
                       : lage.sonnetGesperrt
-                        ? "über 80%: Sonnet gesperrt — betrifft nur Anthropic-Pfade (Not-Schalter/Wahl), die auf Haiku fallen; die OpenRouter-Vorgaben laufen unverändert."
+                        ? "über 80%: Sonnet gesperrt — betrifft nur die CODE-VORGABE der Pfade, die gerade nicht über OpenRouter laufen (dort Haiku statt Sonnet). Eine ausdrückliche Modellwahl und COACH_CHAT_MODEL bleiben unberührt, ebenso die OpenRouter-Vorgaben."
                         : lage.kurzfassen
                           ? "über 60%: Antworten werden gekürzt."
                           : "im normalen Bereich."}
@@ -1233,9 +1233,13 @@ export default async function AdminPage({
                       Rückfälle auf einen anderen Anbieter ({nutzung.rueckfaelle.reduce((a, r) => a + r.anzahl, 0)} diesen Monat)
                     </p>
                     {nutzung.rueckfaelle.map((r) => (
-                      <p key={`${r.von}|${r.grund}`} className="text-amber-700 dark:text-amber-400">
-                        {modellLabel(r.von)} → Claude · {r.grund === "timeout" ? "Frist abgelaufen" : r.grund === "sperre" ? "Sperre (Bild)" : "Anbieter-Fehler"} ·{" "}
-                        {r.anzahl}× · {r.usd.toFixed(4)} $
+                      <p key={`${r.von}|${r.nach}|${r.grund}`} className="text-amber-700 dark:text-amber-400">
+                        {/* Das Ziel kommt GEMESSEN aus der Zeile (z.model), nicht aus der
+                            heutigen Regel — Altzeilen mit Claude-Rueckfall und neue
+                            Kreuz-Rueckfaelle liegen im selben Monatsfenster. */}
+                        {modellLabel(r.von)} → {modellLabel(r.nach)} ·{" "}
+                        {r.grund === "timeout" ? "Frist abgelaufen" : r.grund === "sperre" ? "Sperre (Bild)" : "Anbieter-Fehler"} · {r.anzahl}× ·{" "}
+                        {r.usd.toFixed(4)} $
                       </p>
                     ))}
                   </div>
@@ -1296,7 +1300,7 @@ export default async function AdminPage({
                 <Zeile k="Zeitpunkt" v={new Date(t.at).toLocaleString("de-CH", { timeZone: "Europe/Zurich" })} />
                 <Zeile k="Kanal" v={t.channel === "web" ? "Web-Chat" : "Messenger"} />
                 <Zeile
-                  k="Anthropic-Aufrufe"
+                  k="Modell-Aufrufe"
                   v={`${t.calls ?? "?"}${t.closingUsed ? " (inkl. Abschluss ohne Werkzeuge)" : ""}`}
                   ton={t.calls == null ? undefined : t.calls > 2 ? "warn" : "gut"}
                 />

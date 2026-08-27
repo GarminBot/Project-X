@@ -1,16 +1,23 @@
-// Wer beantwortet was: Haiku 4.5 als Standard, Sonnet 5 nur wo es zaehlt.
+// Wer beantwortet was — seit dem GLM-Umbau (Phasen 0-5, 28.08.2026):
+// im Normalbetrieb (ENABLE_OPENROUTER=1) laeuft der CHAT auf DeepSeek V4
+// Flash und ALLES ANDERE auf GLM 5.3 Flash. Anthropic (Haiku/Sonnet) ist nur
+// noch der Rueckfall OHNE OpenRouter und der manuelle Not-Schalter — der
+// Guard-Test in tests/routing.test.mjs nagelt fest, dass bei aktivem
+// OpenRouter KEIN Task-Default auf ein Anthropic-Modell zeigt.
 //
-// AUSGANGSLAGE (echte Messung aus Produktion, 09.08.): ein einziger
-// Wortwechsel kostete auf Sonnet 5 rund 0.076 $ — 4'951 frische, 26'866
-// gelesene und 13'433 geschriebene Input-Tokens plus 670 Output ueber zwei
-// Aufrufe. Bei 20 Nachrichten am Tag waeren das ueber 45 $ im Monat.
+// AUSGANGSLAGE der Kostenarbeit (echte Messung, 09.08.): ein Wortwechsel
+// kostete auf Sonnet 5 rund 0.076 $ — bei 20 Nachrichten am Tag ueber 45 $
+// im Monat. Die Stationen: erst Haiku als Chat-Standard (12.08.), dann
+// DeepSeek Flash (22.08., ~0.001 $/Nachricht), dann GLM fuer alles andere
+// (27./28.08., Prognose ~4-6 $/Monat gesamt statt ~28).
 //
 // DREI HEBEL, in der Reihenfolge ihrer Wirkung:
-//   1. Modell   — Haiku kostet ein Drittel von Sonnet (regulaer), die Haelfte
-//                 des Einfuehrungspreises.
-//   2. Cache    — ein Treffer kostet 10 % des Inputs. Siehe die Warnung unten
-//                 zur Mindestgroesse, die auf Haiku ANDERS ist.
-//   3. Batch    — halber Preis, aber asynchron: nur fuer Plaene.
+//   1. Modell   — GLM/Flash kosten rund ein Fuenfzehntel von Sonnet.
+//   2. Cache    — ein Treffer kostet 10 % des Inputs (Anthropic; GLM cached
+//                 implizit). Siehe die Warnung unten zur Mindestgroesse,
+//                 die auf Haiku ANDERS ist.
+//   3. Batch    — halber Preis, aber asynchron: nur fuer Plaene, und nur
+//                 auf dem Anthropic-Weg (eine bewusste Sonnet-Wahl).
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_MAX_TOKENS } from "./coach";
