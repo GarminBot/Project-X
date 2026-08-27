@@ -457,8 +457,8 @@ export function route(
   // nicht ueber das Verlassen des Zweigs.
   if (aufgabe === "vision") {
     // VORGABE GLM (Phase 3 des GLM-Umbaus, 27.08.2026): GLM versteht Bilder
-    // (input_modalities live geprueft; Essensfoto im Live-Test korrekt
-    // zerlegt) — bei einem Fuenfzehntel des Sonnet-Preises. brauchtBilder
+    // (input_modalities live geprueft; im E2E ein erzeugtes PNG per Schema
+    // korrekt beschrieben — ein ECHTES Essensfoto ist noch offen) — bei einem Fuenfzehntel des Sonnet-Preises. brauchtBilder
     // bleibt die harte Sperre: hier faellt DeepSeek durch, auch wenn jemand
     // es eintraegt. Ohne fremdErlaubt/OpenRouter wie bisher Sonnet bzw.
     // Haiku ab 80 % Budget.
@@ -564,6 +564,11 @@ export function route(
       thinking: { type: "disabled" },
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
+      // Explizit statt Grundgeruest-Default (Review-Befund Phase 3): der
+      // Wert ist derselbe ("low"), aber so hat die reasoningEffort-
+      // Durchreichung der Aufrufer (trainingHistory) einen echten Leser —
+      // und eine kuenftige Aenderung wirkt an EINER Stelle.
+      reasoning: istFremdesModell(w.model) ? "low" : undefined,
       batch: false,
       grund: `Interne Umformung: ${modellKurz(w.model)} ohne Denken` + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Interne Ableitung"),

@@ -95,6 +95,76 @@ export type PdfExtractionResult =
   | { ok: false; error: string };
 
 /**
+ * Das Antwortschema — STRICT-KONFORM (Review-Befund Phase 3).
+ *
+ * Seit dieser Pfad ueber das Routing an OpenRouter gehen kann, verpackt
+ * openrouterBody.ts das Schema mit `strict: true` — und dessen Regeln
+ * (OpenAIs Fassung) verlangen: JEDE Eigenschaft in `required`,
+ * `additionalProperties: false` auf jeder Objektebene, "optional" gibt es
+ * nicht, nur nullable. Die alte Fassung ("lass ein Feld weg") war der
+ * EINZIGE nicht-konforme Ausreisser im Projekt: je nach servierendem
+ * Anbieter ein 400 — und der waere dem Athleten als "Datei liess sich
+ * nicht oeffnen" gemeldet worden, also als Fehler seiner Datei.
+ * Exportiert, damit tests/multimodalOpenrouter.test.mjs die Konformitaet
+ * rekursiv festnageln kann (der F-04-Guard in kleineBefunde.test.mjs
+ * deckt nur Plan- und Roll-Schema ab).
+ */
+export const PDF_SCHEMA = {
+  type: "object",
+  properties: {
+    text: {
+      type: "string",
+      description:
+        "Der vollstaendige, strukturierte Inhalt des Dokuments fuer das Gedaechtnis des Coaches. Wie bisher: nicht kuerzen, Vollstaendigkeit vor Kuerze.",
+    },
+    werte: {
+      // Nullable statt optional: unter strict muss das Feld in required
+      // stehen — "im Dokument standen keine Zahlen" bleibt als null
+      // ausdrueckbar. bereinigeWerte faengt null bereits ab (!w vor dem
+      // typeof-Check, weil typeof null === "object").
+      type: ["object", "null"],
+      description:
+        "Konkrete Zahlen, die WOERTLICH im Dokument stehen — oder null, wenn keine dastehen. Setze ein Feld auf null, wenn die Zahl nicht dasteht — NICHT schaetzen, nicht aus anderen Werten herleiten.",
+      properties: {
+        lthrRun: { type: ["number", "null"], description: "Schwellenpuls Laufen in bpm, sonst null." },
+        lthrRide: { type: ["number", "null"], description: "Schwellenpuls Rad in bpm, sonst null." },
+        ftpWatts: { type: ["number", "null"], description: "FTP in Watt, sonst null." },
+        thresholdPaceMinPerKm: {
+          type: ["number", "null"],
+          description: "Schwellenpace in Minuten pro km als Dezimalzahl (4:12 min/km ist 4.2), sonst null.",
+        },
+        strydCpWatts: { type: ["number", "null"], description: "Critical Power Laufen in Watt (Stryd), sonst null." },
+        gewichtKg: { type: ["number", "null"], description: "Koerpergewicht in kg, sonst null." },
+        quelleDatum: {
+          type: ["string", "null"],
+          description:
+            "Datum des Tests oder Befunds im Format YYYY-MM-DD, falls im Dokument genannt, sonst null. Entscheidet bei widersprechenden Quellen, welche gilt.",
+        },
+        aerztlicheEinschraenkungen: {
+          type: ["array", "null"],
+          items: { type: "string" },
+          description:
+            "Aerztliche oder physiotherapeutische Einschraenkungen, Verbote und Auflagen — WOERTLICH uebernehmen, nicht zusammenfassen. Nur was tatsaechlich dasteht; eine Trainingsempfehlung ohne medizinischen Absender gehoert NICHT hierher. Sonst null.",
+        },
+      },
+      required: [
+        "lthrRun",
+        "lthrRide",
+        "ftpWatts",
+        "thresholdPaceMinPerKm",
+        "strydCpWatts",
+        "gewichtKg",
+        "quelleDatum",
+        "aerztlicheEinschraenkungen",
+      ],
+      additionalProperties: false,
+    },
+  },
+  required: ["text", "werte"],
+  additionalProperties: false,
+} as const;
+
+/**
  * Warum es nicht geklappt hat — in einem Satz, den der Athlet lesen kann.
  *
  * Der Fehler landet seit dem 18.08. DIREKT im Chat (vorher sah der Athlet gar
@@ -158,12 +228,15 @@ export async function extractTrainingHistoryFromPdf(
       // beim Umsortieren bricht.
       notwendig: true,
       model: routing.model,
-      // Das Denken kommt aus dem Routing (profile_update: fuer beide
-      // Anbieter abgeschaltet — reine Umformung nach festem Schema).
-      // Vorher lief Sonnet hier OHNE thinking-Feld, also ADAPTIV denkend,
-      // und die alte 16000er-Begruendung kompensierte genau das: Denk-Tokens
-      // frassen das Budget. Mit abgeschaltetem Denken gehoert die Grenze
-      // vollstaendig dem Dokument.
+      // Das Denken kommt aus dem Routing — mit einer Genauigkeit, die der
+      // erste Kommentar hier falsch hatte (Review-Befund Phase 3):
+      // `thinking` erreicht NUR den Anthropic-Zweig (vorher dachte Sonnet
+      // hier adaptiv, die alte 16000er-Begruendung kompensierte das). Fuer
+      // GLM — die Vorgabe dieses Pfades — ist Reasoning PFLICHT und laeuft
+      // ueber `reasoningEffort` (gemessen 40-1700 Denk-Tokens gegen
+      // DIESELBE max_tokens-Grenze). Die 20000 gehoeren also NICHT allein
+      // dem Dokument; deshalb prueft der Parse-Pfad unten stopReason,
+      // bevor er ein abgeschnittenes Fragment als "gelesen" meldet.
       thinking: routing.thinking,
       ...(routing.reasoning ? { reasoningEffort: routing.reasoning } : {}),
       // 16000 statt 8192: der Prompt fordert ausdruecklich Vollstaendigkeit
@@ -176,43 +249,9 @@ export async function extractTrainingHistoryFromPdf(
       // Phase 0 (tests/maxTokensLeser.test.mjs) — das Routing traegt 4000,
       // dieses Dokument braucht mehr.
       maxTokens: Math.max(routing.maxTokens, 20000),
-      schema: {
-        type: "object",
-        properties: {
-          text: {
-            type: "string",
-            description:
-              "Der vollstaendige, strukturierte Inhalt des Dokuments fuer das Gedaechtnis des Coaches. Wie bisher: nicht kuerzen, Vollstaendigkeit vor Kuerze.",
-          },
-          werte: {
-            type: "object",
-            description:
-              "Konkrete Zahlen, die WOERTLICH im Dokument stehen. Lass ein Feld weg, wenn die Zahl nicht dasteht — NICHT schaetzen, nicht aus anderen Werten herleiten.",
-            properties: {
-              lthrRun: { type: "number", description: "Schwellenpuls Laufen in bpm." },
-              lthrRide: { type: "number", description: "Schwellenpuls Rad in bpm." },
-              ftpWatts: { type: "number", description: "FTP in Watt." },
-              thresholdPaceMinPerKm: { type: "number", description: "Schwellenpace in Minuten pro km als Dezimalzahl (4:12 min/km ist 4.2)." },
-              strydCpWatts: { type: "number", description: "Critical Power Laufen in Watt (Stryd)." },
-              gewichtKg: { type: "number", description: "Koerpergewicht in kg." },
-              quelleDatum: {
-                type: "string",
-                description:
-                  "Datum des Tests oder Befunds im Format YYYY-MM-DD, falls im Dokument genannt. Entscheidet bei widersprechenden Quellen, welche gilt.",
-              },
-              aerztlicheEinschraenkungen: {
-                type: "array",
-                items: { type: "string" },
-                description:
-                  "Aerztliche oder physiotherapeutische Einschraenkungen, Verbote und Auflagen — WOERTLICH uebernehmen, nicht zusammenfassen. Nur was tatsaechlich dasteht; eine Trainingsempfehlung ohne medizinischen Absender gehoert NICHT hierher.",
-              },
-            },
-          },
-        },
-        required: ["text"],
-      },
+      schema: PDF_SCHEMA,
       system:
-        "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch, eine Übergabe von einem früheren Coach). Gib die für einen Trainingscoach relevanten Inhalte so VOLLSTÄNDIG und KONKRET wie möglich auf Deutsch wieder — Trainingsstruktur/-methodik, wiederkehrende feste Termine (z.B. Vereinstraining an bestimmten Wochentagen), Umfänge/Intensitäten je Phase, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen, Ziele, Zeitrahmen. Kürze NICHT künstlich zusammen, um Platz zu sparen — Vollständigkeit hat Vorrang vor Kürze, dieser Text ist das dauerhafte Gedächtnis des Coaches über den Athleten. Gliedere strukturiert (Abschnitte/Stichpunkte). Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus. Trag zusätzlich unter \"werte\" die konkreten Zahlen ein, die WÖRTLICH im Dokument stehen (Testergebnisse, Schwellen, Gewicht) — lass jedes Feld weg, dessen Zahl nicht dasteht, und leite nichts her. Ärztliche Einschränkungen gehören wörtlich in das dafür vorgesehene Feld, weil sie bindend sind.",
+        "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch, eine Übergabe von einem früheren Coach). Gib die für einen Trainingscoach relevanten Inhalte so VOLLSTÄNDIG und KONKRET wie möglich auf Deutsch wieder — Trainingsstruktur/-methodik, wiederkehrende feste Termine (z.B. Vereinstraining an bestimmten Wochentagen), Umfänge/Intensitäten je Phase, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen, Ziele, Zeitrahmen. Kürze NICHT künstlich zusammen, um Platz zu sparen — Vollständigkeit hat Vorrang vor Kürze, dieser Text ist das dauerhafte Gedächtnis des Coaches über den Athleten. Gliedere strukturiert (Abschnitte/Stichpunkte). Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus. Trag zusätzlich unter \"werte\" die konkreten Zahlen ein, die WÖRTLICH im Dokument stehen (Testergebnisse, Schwellen, Gewicht) — setze jedes Feld auf null, dessen Zahl nicht dasteht, und leite nichts her. Ärztliche Einschränkungen gehören wörtlich in das dafür vorgesehene Feld, weil sie bindend sind.",
       inhalt: [
         { art: "dokument", mediaType: "application/pdf", base64: base64Pdf },
         { art: "text", text: "Gib den Inhalt dieses Dokuments vollständig und strukturiert für den Trainingscoach wieder." },
@@ -229,6 +268,23 @@ export async function extractTrainingHistoryFromPdf(
       if (typeof p.text === "string" && p.text.trim()) summary = p.text.trim();
       werte = bereinigeWerte(p.werte);
     } catch {
+      // Review-Befund Phase 3: der Rohtext-Rueckfall ist fuer den Fall
+      // gebaut, dass das Modell NICHT in JSON antwortet — NICHT fuer ein am
+      // Token-Limit abgeschnittenes JSON. Ohne diese Unterscheidung wuerde
+      // das abgeschnittene Fragment als ok:true zurueckgehen, der Aufrufer
+      // legte es als DAUERHAFTEN Gedaechtnis-Eintrag ab und meldete dem
+      // Athleten "gelesen" fuer ein Dokument, dessen Rest fehlt. Dieselbe
+      // Bauart wie in lib/planRoll.ts (beide Aufrufe dort).
+      if (response.stopReason === "max_tokens") {
+        console.error(
+          `PDF-Auswertung: Antwort am Token-Limit abgeschnitten (${summary.length} Zeichen) — kein vollstaendiges JSON.`,
+        );
+        return {
+          ok: false,
+          error:
+            "Das Dokument war zu lang fuer eine vollstaendige Auswertung. Schick mir nur die relevanten Seiten, dann lese ich sie ganz.",
+        };
+      }
       console.warn("PDF-Auswertung: Antwort war kein JSON — nutze den Rohtext.");
     }
     if (summary) return { ok: true, summary, werte };

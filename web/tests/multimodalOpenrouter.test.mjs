@@ -71,6 +71,29 @@ test("meal.ts: Foto-Analyse folgt dem Routing statt einem Schluessel-Pauschal-Gu
   );
 });
 
+test("PDF_SCHEMA ist strict-konform — auf JEDER Objektebene", async () => {
+  // Review-Befund Phase 3: dieses Schema war der EINZIGE nicht-konforme
+  // Ausreisser im Projekt, seit der Pfad ueber strict:true an OpenRouter
+  // geht. Der F-04-Guard in kleineBefunde.test.mjs deckt nur Plan- und
+  // Roll-Schema — hier dieselbe Regel rekursiv: unter
+  // additionalProperties:false muss JEDE Eigenschaft in required stehen,
+  // und jedes Objekt muss additionalProperties:false tragen. "Optional"
+  // gibt es unter strict nicht, nur nullable.
+  const { PDF_SCHEMA } = await import("../lib/trainingHistory.ts");
+  const pruefe = (schema, pfad) => {
+    const typen = Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (!typen.includes("object")) return;
+    assert.equal(schema.additionalProperties, false, `${pfad}: additionalProperties fehlt`);
+    const props = Object.keys(schema.properties ?? {});
+    assert.deepEqual([...(schema.required ?? [])].sort(), [...props].sort(), `${pfad}: required unvollstaendig`);
+    for (const [k, v] of Object.entries(schema.properties ?? {})) pruefe(v, `${pfad}.${k}`);
+  };
+  pruefe(PDF_SCHEMA, "PDF_SCHEMA");
+  // Und werte muss nullable bleiben — sonst waere "keine Zahlen im Dokument"
+  // nicht mehr ausdrueckbar.
+  assert.deepEqual(PDF_SCHEMA.properties.werte.type, ["object", "null"]);
+});
+
 test("trainingHistory.ts: PDF-Auswertung laeuft ueber das Routing (profile_update)", () => {
   const s = lies("../lib/trainingHistory.ts");
   assert.match(s, /routeFuerAthlet\(userId, "profile_update"/, "die Athletenwahl (intern-Feld) muss den Pfad steuern");

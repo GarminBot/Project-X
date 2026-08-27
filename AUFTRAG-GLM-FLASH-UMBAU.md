@@ -177,6 +177,27 @@ zeigt auf GLM).
    Proben getestet, aber nicht mit echten Fotos/PDFs — DAS ist der eigentliche
    Restest dieser Phase.
 
+   **Stand nach der Umsetzung (28.08.2026), ehrlich getrennt:**
+   - BELEGT (E2E gegen die echte API, echte App-Pfade): ein MEHRSEITIGES
+     Trainingsplan-PDF (3 Seiten) — der Inhalt der letzten Seite steht im
+     Extrakt, werte exakt (165/240), serviert von Together; ein PDF OHNE
+     JEDE TEXTEBENE (Blockschrift als Vektor-Rechtecke) — mistral-ocr las
+     "LTHR 172" korrekt, womit die Engine-Wahl belegt ist (pdf-text faende
+     dort nichts); eine gerenderte Teller-Komposition durch den ECHTEN
+     analyzeMealPhoto-Pfad — GLM zerlegte in 3 Zutaten mit Gramm
+     ("Nudeln 220 g, Tomatensauce 100 g, Erbsen 40 g"), meals-Zeile
+     geschrieben, DeepInfra. Drei verschiedene Anbieter in einem Lauf —
+     das strict-konforme PDF-Schema ist damit auf Together, Modal UND
+     (Bild) DeepInfra/Cloudflare durch.
+   - OFFEN, nur vom Nutzer erledigbar: ein ECHTES Tellerfoto (JPEG von der
+     Kamera) und ein echtes Fremdplan-PDF. Autonom geht das nicht ohne
+     Grenzueberschreitung (private Fotos gehoeren nicht ungefragt an einen
+     Drittdienst, ein Download braeuchte eine Freigabe). Beim naechsten
+     echten Essensfoto/PDF-Upload nach dem Deploy pruefen: Zutatenliste
+     plausibel, Extrakt vollstaendig — die USDA-Suchbegriffe sind nur mit
+     gesetztem USDA_API_KEY beurteilbar (lokal fehlt er, alles lief als
+     "geschaetzt").
+
 **STOPP nach Phase 3.**
 
 ---

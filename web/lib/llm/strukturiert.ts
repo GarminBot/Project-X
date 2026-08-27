@@ -113,8 +113,8 @@ export type StrukturAntwort = {
  * gegen jedes fremde Modell — zu grob, ein erzwungenes JSON-Schema koennen die
  * OpenRouter-Anbieter unserer Liste ebenfalls. Dann blieb "Bilder und
  * Dokumente nur Anthropic" — auch das traegt seit GLM nicht mehr (Phase 3):
- * GLM versteht Bilder (input_modalities live geprueft, Essensfoto im Live-Test
- * korrekt zerlegt), und PDFs liest bei OpenRouter der file-parser (mistral-ocr)
+ * GLM versteht Bilder (input_modalities live geprueft; im E2E ein erzeugtes
+ * PNG per Schema korrekt beschrieben — ein ECHTES Essensfoto ist noch offen), und PDFs liest bei OpenRouter der file-parser (mistral-ocr)
  * VOR dem Modell — das funktioniert damit fuer jedes OpenRouter-Modell.
  *
  * Was bleibt, ist die BILD-Sperre pro Modell: DeepSeek hat kein
