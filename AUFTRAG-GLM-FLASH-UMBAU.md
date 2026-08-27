@@ -267,6 +267,21 @@ in Vercel** (zwei Wochen ab Umbau); Rueckweg ohne Deploy jederzeit ueber
    Namens-/Rechtschreib-Wackler pruefen (Befund 3). Bei Qualitaetsproblemen
    einzelne Aufgaben per /admin zurueckstellen — ohne Deploy.
 
+**Stand nach der Umsetzung (28.08.2026):** Punkt 1 gebaut (neuer Test in
+routing.test.mjs: kein Task-Default zeigt bei aktivem OpenRouter auf Anthropic,
+ueber ALLE_TASK_TYPEN; der trainingHistory-Punkt war seit Phase 3 erledigt und
+ist durch multimodalOpenrouter.test.mjs festgenagelt; guard-llm prueft seit
+Phase 4 zusaetzlich importierte Anthropic-Konstanten, ganzdatei-weise). Punkt 2
+gebaut (CLAUDE.md-Session-Eintrag, DEPLOYMENT.md 12d komplett neu inkl.
+Not-Schalter-Anleitung und Beobachtungswoche, /admin-Texte inkl. der veralteten
+"alles laeuft auf Haiku"-Budgetzeile). Vestigial aufgeraeumt: die tote
+Konstanten-Kette COACH_CHAT/PROACTIVE/BACKGROUND_MODEL ist raus
+(merkeTokens-model ist Pflicht — der alte Sonnet-Default haette GLM-Aufrufe zum
+Sonnet-Preis gebucht), "(Einfuehrungspreis)" bei Sonnet gestrichen
+(Preiserhoehung abgesagt), die Sonnet-Prosa in Routing/Briefing/Coach sagt den
+heutigen Stand. Punkt 3 (Beobachtungswoche) liegt beim Betreiber — die
+Messpunkte stehen in DEPLOYMENT.md 12d.
+
 ---
 
 ## Risiken, offen benannt

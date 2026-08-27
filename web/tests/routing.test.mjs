@@ -191,3 +191,21 @@ test("die eingestellte Modellwahl gilt", async (t) => {
     }
   });
 });
+
+test("Phase-5-Guard: KEIN Task-Default zeigt bei aktivem OpenRouter auf ein Anthropic-Modell", async () => {
+  // Spec Phase 5, Punkt 1: Anthropic ist der manuelle Not-Schalter (Wahl auf
+  // /admin bzw. COACH_CHAT_MODEL), nie eine Code-Vorgabe. Der Loop laeuft
+  // ueber ALLE_TASK_TYPEN — ein kuenftiger Aufgabentyp, der dort registriert
+  // wird, faellt hier automatisch durch, wenn seine Vorgabe Anthropic ist.
+  // (Ohne fremdErlaubt/OpenRouter gilt weiter der bewusste Anthropic-
+  // Rueckfall — den prueft "Regression: ohne jede Einstellung" oben.)
+  const { anbieterVon } = await import("../lib/llm/modelle.ts");
+  for (const typ of ALLE_TASK_TYPEN) {
+    const r = route(typ, undefined, { fremdErlaubt: true });
+    assert.notEqual(
+      anbieterVon(r.model),
+      "anthropic",
+      `${typ}: die Vorgabe zeigt auf ${r.model} — Anthropic darf nur noch bewusste Wahl sein`,
+    );
+  }
+});

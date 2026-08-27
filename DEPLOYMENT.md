@@ -126,7 +126,9 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `APP_URL` | Deine Vercel-Domain, z.B. `https://mein-coach.vercel.app` (nach dem ersten Deploy bekannt — danach eintragen und neu deployen) |
 | `SESSION_SECRET` | Neu generieren: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `ENCRYPTION_KEY` | Gleich generieren wie `SESSION_SECRET`, aber **anderer** Wert |
-| `ANTHROPIC_API_KEY` | Dein Claude API-Key |
+| `OPENROUTER_API_KEY` | Schlüssel von openrouter.ai — seit dem GLM-Umbau (28.08.2026) läuft **alles** darüber (Chat auf DeepSeek Flash, alles andere auf GLM 5.3 Flash), siehe Schritt 12d |
+| `ENABLE_OPENROUTER` | **`1` = Pflicht im Normalbetrieb.** Ohne die Variable fallen alle Aufgaben auf die Anthropic-Not-Schalter-Vorgaben zurück |
+| `ANTHROPIC_API_KEY` | Nur noch der manuelle **Not-Schalter** (bis 11.09.2026 in Vercel belassen, danach entfernbar) — automatisch wird Anthropic nie mehr gerufen |
 | `USDA_API_KEY` | Nährwert-Datenbank für die Essensfoto-Analyse (optional, kostenlos — siehe Schritt 12b) |
 
 Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Polar/Suunto/Kalender/Telegram/WhatsApp) folgen in
@@ -411,41 +413,47 @@ Subscriptions laufen ab und müssten erneuert werden — Google schreibt selbst,
 es gebe keinen automatischen Weg dafür. Eine ausgefallene Erneuerung wäre
 unsichtbar, und der Kalender veraltete still.
 
-## 12d. Zweiter Modell-Anbieter: DeepSeek über OpenRouter (optional)
+## 12d. Modell-Betrieb über OpenRouter (Normalbetrieb seit 28.08.2026)
 
-Der Coach kann statt Claude auch DeepSeek V4 Flash benutzen — rund ein Zehntel des
-Preises. Die Wahl ist **pro Konto und pro Aufgabe** einstellbar unter `/admin` →
-Karte "Modellwahl".
+Seit dem GLM-Umbau (Phasen 0-5, AUFTRAG-GLM-FLASH-UMBAU.md) läuft **alles** über
+OpenRouter: der **Chat auf DeepSeek V4 Flash**, **alles andere** (Trainingsplan,
+rollender Plantag, Morgengruss, Post-Workout, Gesundheitsalarm, Nährstoff-Hinweis,
+Bilder, PDF-Auswertung, interne Ableitungen) auf **GLM 5.3 Flash** — gemessen rund
+ein Fünfzehntel des Sonnet-Preises bei höherem AA-Index (57 gegen 53-55). Die Wahl
+bleibt **pro Konto und pro Aufgabe** einstellbar unter `/admin` → "Modellwahl".
 
 | Variable | Bedeutung |
 | --- | --- |
-| `OPENROUTER_API_KEY` | Schlüssel von openrouter.ai. Ohne ihn bleibt alles bei Claude. |
-| `ENABLE_OPENROUTER` | **`1` = scharf.** Ohne diese Variable wird jede gespeicherte DeepSeek-Wahl ignoriert — die Einstellung bleibt erhalten, sie wirkt nur nicht. |
-| `OPENROUTER_PROVIDER` | Optional, Vorgabe `deepinfra`. Bestimmt, welcher der 28 Anbieter das Modell serviert — und damit den Preis. |
-| `OPENROUTER_FRIST_MS` | Optional, Vorgabe 20000. Danach Rückfall auf Claude. |
+| `OPENROUTER_API_KEY` | Pflicht. Ohne ihn laufen die OpenRouter-Vorgaben ins Leere. |
+| `ENABLE_OPENROUTER` | **`1` = Pflicht im Normalbetrieb.** Ohne die Variable fallen alle Aufgaben auf die Anthropic-Vorgaben zurück (Chat Haiku, Plan Sonnet über Batch) — das ist der eingebaute Rückweg, kein Fehler. |
+| `OPENROUTER_FRIST_MS` | Optional, Vorgabe 120000 (Betreiber-Entscheid: lieber warten als teuer). |
 
-**Warum das Flag getrennt ist:** ein einziger Klick auf `/admin` kann sonst echte
-Nutzer auf einen anderen Anbieter schieben. Die Vorgabe ist AUS, und Scharfschalten
-ist bewusst ein Deployment.
+**Rückfall-Verhalten (Phase 4):** Fällt ein OpenRouter-Modell aus (Fehler, Frist),
+übernimmt automatisch das **Gegenmodell** (GLM ↔ Flash) — anderes Labor, andere
+Anbieter, gleichwertig stark. Auf **Anthropic wird nie automatisch gewechselt**;
+fällt auch das Gegenmodell, gibt es einen ehrlichen Fehler (im Chat sichtbar,
+proaktiv wiederholt der nächste Tick). Ein Foto fällt nie auf Flash (kein
+Bildverständnis) — dann lieber der Fehler als eine erfundene Analyse.
 
-**Was heute tatsächlich umgestellt werden kann** (Stand Schritt 4):
+**Not-Schalter (manuell, ohne Deploy):** `/admin` → "Modellwahl" → betroffene
+Aufgabe auf ein Claude-Modell stellen (für den Chat zusätzlich per
+`COACH_CHAT_MODEL`-Umgebungsvariable). Dafür muss `ANTHROPIC_API_KEY` gesetzt
+sein — er bleibt bis **11.09.2026** in Vercel und kann danach entfernt werden,
+wenn die Beobachtungswoche ohne Rückgriff verlief.
 
-- **Ungefragte Nachrichten** — Morgengruss und Gesundheitsalarm laufen über die
-  Anbieter-Abstraktion und können auf DeepSeek. Rückmeldung nach dem Training und
-  Nährstoff-Hinweis noch NICHT: sie rufen Anthropic direkt.
-- **Chat, Trainingsplan, Bilder** — noch nicht. Diese Pfade brauchen Werkzeuge,
-  Streaming bzw. die Batch-API und rufen das Anthropic-SDK direkt. Eine gesetzte
-  DeepSeek-Wahl wird dort sichtbar ignoriert (der Grund steht in der Karte), statt
-  still zu scheitern.
-- **Bilder gehen NIE auf DeepSeek.** Das Modell versteht keine Bilder — live
-  geprüft über OpenRouters Modell-Endpunkt, `input_modalities` ist dort nur Text.
-  Die Auswahl bietet es für Bilder gar nicht erst an.
+**Beobachtungswoche (nach dem Umbau):** täglich `/admin` → "Kosten und
+Modellverteilung" (Erwartung ~$0.15-0.25/Tag gesamt statt ~$0.95; Haiku-Anteil 0)
+und "Letzter Hintergrund-Lauf"; Morgennachrichten auf Namens-/Rechtschreib-Wackler
+prüfen. Rückfall-Anteil ablesbar in `api_usage` an `fallback_from` (Erwartung:
+unter ~10 % der Chat-Zeilen). Beim ersten echten **Essensfoto** und
+**Fremdplan-PDF** nach dem Deploy die Qualität prüfen — beides konnte autonom nur
+mit synthetischen Proben getestet werden.
 
 **Prüfen, ob es wirkt:** `/admin` → "Kosten und Modellverteilung". Steht dort nach
-dem nächsten Morgengruss weiterhin `claude-sonnet-5`, fehlt `ENABLE_OPENROUTER=1`.
+dem nächsten Morgengruss ein `claude-*`-Modell, fehlt `ENABLE_OPENROUTER=1`.
 
-**Notausgang:** `/admin` → "Alle zurück auf die Code-Vorgabe" setzt sämtliche
-Konten und die globale Vorgabe in einem Schritt zurück.
+**Notausgang für Einstellungen:** `/admin` → "Alle zurück auf die Code-Vorgabe"
+setzt sämtliche Konten und die globale Vorgabe in einem Schritt zurück.
 
 ---
 

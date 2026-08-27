@@ -84,10 +84,8 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
 // faellt nur dem Athleten auf. Genau diese Nachrichten liefen einmal auf dem
 // guenstigen Modell und wurden als "noch nie eine gute" gemeldet. Diese Grenze
 // bitte nicht ohne neue Messung verschieben.
-import { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL } from "./llm/modelle";
 import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
 import { arztBlock } from "./dokumentWerte";
-export { COACH_CHAT_MODEL, COACH_PROACTIVE_MODEL, COACH_BACKGROUND_MODEL };
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
@@ -167,10 +165,10 @@ export async function mitSparModell<T>(
 export const COACH_MAX_TOKENS = 20_000;
 
 // Budget fuer die proaktiven Nachrichten (Briefing, Alarm, Post-Workout,
-// Naehrstoff-Hinweis). WARUM SO GROSS fuer 3-6 Saetze: COACH_PROACTIVE_MODEL
-// ist Sonnet 5, und ein Request OHNE thinking-Feld laeuft dort mit ADAPTIVEM
-// DENKEN — die Denk-Tokens zaehlen gegen dasselbe max_tokens wie der sichtbare
-// Text. Die alten Budgets (500-700, aus der Haiku-Zeit, Haiku denkt nicht)
+// Naehrstoff-Hinweis). WARUM SO GROSS fuer 3-6 Saetze: Denk-/Reasoning-Tokens
+// zaehlen gegen dasselbe max_tokens wie der sichtbare Text — bei GLM (die
+// Vorgabe seit Phase 2) das Pflicht-Reasoning, beim manuellen Anthropic-
+// Not-Schalter Sonnets adaptives Denken (ohne thinking-Feld). Die alten Budgets (500-700, aus der Haiku-Zeit, Haiku denkt nicht)
 // liessen dem Text nach dem Denken mal zu wenig, mal GAR NICHTS uebrig: das
 // erzeugte die live gemeldeten mitten im Satz abgeschnittenen Nachrichten UND
 // die Tage, an denen "Leere Antwort vom Modell" das Briefing komplett
@@ -207,8 +205,8 @@ export function merkeTokens(
   userId: string,
   etikett: string,
   usage: unknown,
-  /** Welches Modell den Aufruf bedient hat — bestimmt den Preis. */
-  model: string = COACH_PROACTIVE_MODEL,
+  /** Welches Modell den Aufruf bedient hat — bestimmt den Preis. Pflicht seit Phase 5: der alte Sonnet-Default haette einen GLM-Aufruf zum Sonnet-Preis gebucht. */
+  model: string,
 ): void {
   // DAUERHAFT protokollieren, nicht nur im Prozessspeicher.
   //

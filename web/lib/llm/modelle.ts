@@ -66,26 +66,6 @@ export const GLM = "z-ai/glm-5.3-flash";
  */
 export const FLASH = "deepseek/deepseek-v4-flash-0731";
 
-/**
- * Chat-Modell, wenn nichts anderes gewaehlt ist.
- *
- * Notausgang ueber die Umgebung: Haiku war mit Werkzeug-Nutzung schon einmal
- * unzuverlaessig, und der Wechsel soll dann eine Variable sein, kein Deploy.
- */
-export const COACH_CHAT_MODEL = process.env.COACH_CHAT_MODEL || SONNET;
-
-/**
- * Ungefragte Nachrichten (Morgengruss und Co.).
- *
- * Sie liefen einmal auf dem guenstigen Modell und wurden als "noch nie eine
- * gute Morgen-Nachricht bekommen" gemeldet — das ist der Grund fuer die
- * teurere Vorgabe hier, nicht Bequemlichkeit.
- */
-export const COACH_PROACTIVE_MODEL = process.env.COACH_PROACTIVE_MODEL || SONNET;
-
-/** Das guenstige Modell — rund ein Drittel des Sonnet-Preises. */
-export const COACH_BACKGROUND_MODEL = process.env.COACH_BACKGROUND_MODEL || HAIKU;
-
 export type Modell = {
   id: string;
   /** Kurzname fuer die Oberflaeche. */
@@ -168,7 +148,7 @@ export const MODELLE: Modell[] = [
     anbieter: "anthropic",
     bilder: true,
     werkzeuge: true,
-    hinweis: "Stark, teuer. 2.00/10.00 $ je Mio. (Einfuehrungspreis)",
+    hinweis: "Stark, teuer. 2.00/10.00 $ je Mio.",
   },
   {
     id: "deepseek/deepseek-v4-flash-0731",

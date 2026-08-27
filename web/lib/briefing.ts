@@ -10,9 +10,10 @@
 // ohne Fehlermeldung (dieselbe Fehlerklasse wie bei der Plan-Regenerierung,
 // siehe lib/plan.ts). Ein Briefing braucht keine Tools: es ist eine einzige
 // Textgenerierung aus vorhandenen Daten. Genau das macht diese Datei — ohne
-// Tools, mit kompaktem Kontext — aber bewusst auf dem starken Modell
-// (COACH_PROACTIVE_MODEL): das ist die eine Nachricht, die der Athlet jeden
-// Tag ungefragt bekommt.
+// Tools, mit kompaktem Kontext — auf dem Modell der proaktiv-Route (seit
+// Phase 2 GLM; davor Sonnet, und "noch nie eine gute Morgen-Nachricht" war
+// der Grund, dort nie am Modell zu sparen): das ist die eine Nachricht, die
+// der Athlet jeden Tag ungefragt bekommt.
 
 import type { GarminSnapshot } from "./garminMetrics";
 import { routeFuerAthlet } from "./llm/modellWahl";

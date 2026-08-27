@@ -1167,7 +1167,7 @@ export default async function AdminPage({
                     {lage.erschoepft
                       ? "Budget aufgebraucht: nur noch eine Antwort pro Tag."
                       : lage.sonnetGesperrt
-                        ? "über 80%: Sonnet gesperrt, alles läuft auf Haiku."
+                        ? "über 80%: Sonnet gesperrt — betrifft nur Anthropic-Pfade (Not-Schalter/Wahl), die auf Haiku fallen; die OpenRouter-Vorgaben laufen unverändert."
                         : lage.kurzfassen
                           ? "über 60%: Antworten werden gekürzt."
                           : "im normalen Bereich."}
@@ -1451,7 +1451,10 @@ export default async function AdminPage({
           automatisch wieder über die Batch-Warteschlange (günstiger als dessen Direktpreis, dafür Minuten).
           Die Trainingsplan-Wahl steuert <strong>beide</strong> Plan-Aufgaben — den vollständigen Neuaufbau
           und den täglichen rollenden Plantag; der rollende Tag läuft dabei immer direkt, nie über die
-          Warteschlange. In der Tabelle darüber steht pro Aufgabe, was tatsächlich gilt.
+          Warteschlange. Fällt ein OpenRouter-Modell aus, übernimmt automatisch das Gegenmodell
+          (GLM&nbsp;↔&nbsp;Flash) — auf Anthropic wird <strong>nie</strong> automatisch gewechselt, das
+          bleibt der manuelle Not-Schalter über diese Auswahl. In der Tabelle darüber steht pro Aufgabe,
+          was tatsächlich gilt.
         </p>
 
         <form action={saveModelChoiceAction} className="space-y-3">

@@ -13,7 +13,7 @@
 //   3. Batch    — halber Preis, aber asynchron: nur fuer Plaene.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { COACH_CHAT_MODEL, COACH_MAX_TOKENS } from "./coach";
+import { COACH_MAX_TOKENS } from "./coach";
 import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
 import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
@@ -99,16 +99,16 @@ export type TaskTyp =
    *
    * WARUM GETRENNT VOM MORGENGRUSS: alle drei bekommen seit Session 35 einen
    * fertig GERECHNETEN Faktenblock (Vergleich zum eigenen Schnitt, Plan-Soll,
-   * Form, Ueberlastungsurteil) — das Modell formuliert ihn nur noch. Das ist
-   * deutlich weniger anspruchsvoll als frei aus Rohdaten zu komponieren, und
-   * genau dafuer reicht Haiku.
+   * Form, Ueberlastungsurteil) — das Modell formuliert ihn nur noch, waehrend
+   * der Morgengruss frei komponiert und die Nachricht ist, an der der Athlet
+   * die Qualitaet misst ("bis jetzt habe ich noch nie eine gute
+   * Morgen-Nachricht bekommen", Session 33).
    *
-   * Der Morgengruss bleibt bewusst auf Sonnet: er ist die Nachricht, an der
-   * der Athlet die Qualitaet misst ("bis jetzt habe ich noch nie eine gute
-   * Morgen-Nachricht bekommen", Session 33 — daraufhin wurde er ueberhaupt
-   * erst auf Sonnet gehoben).
-   *
-   * Gemessen am 11.08.: Post-Workout kostete 0.064 $ pro Nachricht auf Sonnet.
+   * SEIT PHASE 2 DES GLM-UMBAUS laufen BEIDE Aufgaben auf GLM (AA-Index 57,
+   * ueber Sonnet) — die Trennung bleibt, weil sie verschiedene /admin-Felder
+   * und Budgets tragen koennen, nicht wegen einer Modell-Hierarchie.
+   * Historisch: Haiku fuer kurz / Sonnet fuer den Morgengruss; Post-Workout
+   * kostete am 11.08. 0.064 $ pro Nachricht auf Sonnet, auf GLM ~0.003 $.
    */
   | "proaktiv-kurz"
   /**
@@ -676,4 +676,3 @@ export function modellKurz(model: string): string {
   return model;
 }
 
-export { COACH_CHAT_MODEL };
