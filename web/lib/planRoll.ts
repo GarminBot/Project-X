@@ -249,6 +249,7 @@ export async function rollePlanWeiter(
 
   const routing = await routeFuerAthlet(userId, "plan-roll", entscheid.budget, { fremdErlaubt: true });
   let roh: string;
+  let stop: string | null = null;
   try {
     const antwort = await frageModell({
       userId,
@@ -259,10 +260,10 @@ export async function rollePlanWeiter(
       // sonst trifft der Cache nicht.
       // KEIN cache_control, mit derselben Rechnung wie in lib/phasePlan.ts.
       //
-      // plan-roll wird auf DeepSeek Pro geroutet, und der OpenRouter-Pfad
+      // plan-roll laeuft als Vorgabe auf GLM (OpenRouter), und der OpenRouter-Pfad
       // wirft die Bloecke samt cache_control weg (lib/llm/aufruf.ts, alsText).
       // Der Anthropic-Block greift also nur im Rueckfall — und dort kann der
-      // Eintrag nie zurueckkommen, weil der naechste Aufruf wieder an Pro
+      // Eintrag nie zurueckkommen, weil der naechste Aufruf wieder an GLM
       // geht. In Produktion gemessen (20.08. 03:53, Haiku-Rueckfall):
       // cache_write 55'771, cache_read 0, davon 0.1115 $ allein fuers
       // Schreiben — 82 % der Aufrufkosten ohne jeden Gegenwert. Mit ttl 1h
@@ -286,6 +287,7 @@ export async function rollePlanWeiter(
       schemaName: "rollende_tage",
     });
     roh = antwort.text;
+    stop = antwort.stopReason ?? null;
   } catch (err) {
     return { ok: false, error: `Modellaufruf fehlgeschlagen: ${String(err).slice(0, 200)}` };
   }
@@ -294,6 +296,18 @@ export async function rollePlanWeiter(
   try {
     geparst = JSON.parse(roh) as { workouts?: unknown };
   } catch {
+    // Review-Befund Phase 2: ohne diese Unterscheidung sah ein am Token-
+    // Limit abgeschnittenes JSON aus wie eine Format-Laune des Modells
+    // ("kein JSON") — und die naechste Fehlersuche haette am Schema
+    // angesetzt statt am Budget. stopReason ist ueber beide Anbieter
+    // normalisiert (lib/llm/aufruf.ts: OpenRouters "length" wird zu
+    // "max_tokens").
+    if (stop === "max_tokens") {
+      return {
+        ok: false,
+        error: `Antwort am Token-Limit abgeschnitten (${roh.length} Zeichen bei max_tokens ${routing.maxTokens}) — kein vollstaendiges JSON.`,
+      };
+    }
     return { ok: false, error: `Antwort war kein JSON (${roh.length} Zeichen).` };
   }
   const liste = Array.isArray(geparst.workouts) ? (geparst.workouts as Record<string, unknown>[]) : [];
@@ -438,10 +452,10 @@ export async function rollePlanWeiter(
         herkunft: routing.grund,
         // KEIN cache_control, mit derselben Rechnung wie in lib/phasePlan.ts.
       //
-      // plan-roll wird auf DeepSeek Pro geroutet, und der OpenRouter-Pfad
+      // plan-roll laeuft als Vorgabe auf GLM (OpenRouter), und der OpenRouter-Pfad
       // wirft die Bloecke samt cache_control weg (lib/llm/aufruf.ts, alsText).
       // Der Anthropic-Block greift also nur im Rueckfall — und dort kann der
-      // Eintrag nie zurueckkommen, weil der naechste Aufruf wieder an Pro
+      // Eintrag nie zurueckkommen, weil der naechste Aufruf wieder an GLM
       // geht. In Produktion gemessen (20.08. 03:53, Haiku-Rueckfall):
       // cache_write 55'771, cache_read 0, davon 0.1115 $ allein fuers
       // Schreiben — 82 % der Aufrufkosten ohne jeden Gegenwert. Mit ttl 1h

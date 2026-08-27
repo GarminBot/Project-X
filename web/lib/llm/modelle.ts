@@ -38,7 +38,12 @@ export type Anbieter = "anthropic" | "openrouter";
 
 export const HAIKU = "claude-haiku-4-5";
 export const SONNET = "claude-sonnet-5";
-/** DeepSeek V4 Pro — Vorgabe fuer den rollenden Plantag und die ungefragten Nachrichten. */
+/**
+ * DeepSeek V4 Pro — seit Phase 2 des GLM-Umbaus (27.08.2026) NIRGENDS mehr
+ * Vorgabe (rollender Plantag und ungefragte Nachrichten laufen auf GLM).
+ * Bleibt im Register, damit eine bestehende Athletenwahl auf Pro weiter
+ * aufloest, statt lautlos zu verschwinden.
+ */
 export const PRO = "deepseek/deepseek-v4-pro-0813";
 /**
  * GLM-5.3-Flash (Z.ai, 26.08.2026) — der Kandidat fuer alles ausser Chat.

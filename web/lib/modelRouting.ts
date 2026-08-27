@@ -379,7 +379,12 @@ export function route(
       // heutigen Modelle aendert die Anhebung nichts — abgerechnet wird, was
       // entsteht, nicht die Obergrenze.
       maxTokens: 8000,
-      thinking: denkenFuer(w.model, HAIKU_THINKING_TOKENS),
+      // Dieselbe Form wie im plan-Zweig unten, aus demselben Grund (Review-
+      // Befund Phase 2): denkenFuer() gaebe Sonnet {type:"adaptive"} — und
+      // seit die Plan-Wahl auch diesen Zweig steuert, ist Sonnet hier
+      // erreichbar. Adaptives Denken zaehlt gegen dieselben 8000 Tokens wie
+      // die JSON-Antwort (Session 31/37), und planRoll streamt nicht.
+      thinking: w.model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
       reasoning: istFremdesModell(w.model) ? "medium" : undefined,

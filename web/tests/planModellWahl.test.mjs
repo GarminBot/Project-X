@@ -96,6 +96,13 @@ test("Plan-Modell ist wieder eine Athletenwahl — vollstaendig verdrahtet", asy
     assert.equal(mit.model, SONNET, "die Plan-Wahl muss auch den rollenden Tag steuern");
     assert.equal(mit.batch, false, "der rollende Tag laeuft IMMER direkt — Batch gehoert nur dem Neuaufbau");
     assert.equal(mit.entscheidung.herkunft, "user_override");
+    // Review-Befund Phase 2: denkenFuer() gab Sonnet hier {type:"adaptive"} —
+    // adaptives Denken zaehlt gegen dieselben 8000 Tokens wie die JSON-Antwort
+    // (Session 31/37), waehrend der plan-Zweig es fuer Sonnet bewusst
+    // abschaltet. Beide Plan-Zweige muessen dieselbe Denk-Form fahren.
+    assert.deepEqual(mit.thinking, { type: "disabled" }, "Sonnet darf am rollenden Tag nicht adaptiv denken");
+    const mitHaiku = route("plan-roll", undefined, { fremdErlaubt: true, wahl: { plan: "claude-haiku-4-5" } });
+    assert.equal(mitHaiku.thinking?.type, "enabled", "Haiku braucht seine budget_tokens-Form (pre-adaptiv)");
   });
 
   await t.test("die anderen Felder wirken unveraendert (Regression)", () => {

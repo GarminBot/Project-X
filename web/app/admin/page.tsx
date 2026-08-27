@@ -1448,8 +1448,9 @@ export default async function AdminPage({
           Sperre greift auch dann, wenn man sie einträgt. Die <strong>Plan-Neuerstellung</strong> läuft als
           Vorgabe auf GLM 5.3 Flash: direkt, in Sekunden. Wählt man dort ein Anthropic-Modell, geht sie
           automatisch wieder über die Batch-Warteschlange (günstiger als dessen Direktpreis, dafür Minuten).
-          Der <strong>tägliche rollende Plantag</strong> ist hier nicht wählbar und läuft fest auf DeepSeek V4
-          Pro. In der Tabelle darüber steht pro Aufgabe, was tatsächlich gilt.
+          Die Trainingsplan-Wahl steuert <strong>beide</strong> Plan-Aufgaben — den vollständigen Neuaufbau
+          und den täglichen rollenden Plantag; der rollende Tag läuft dabei immer direkt, nie über die
+          Warteschlange. In der Tabelle darüber steht pro Aufgabe, was tatsächlich gilt.
         </p>
 
         <form action={saveModelChoiceAction} className="space-y-3">

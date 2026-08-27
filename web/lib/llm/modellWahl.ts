@@ -87,9 +87,9 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
     hilfe: "Essensfoto und Foto im Chat. Nur Modelle, die Bilder verstehen.",
   },
   plan: {
-    label: "Plan-Neuerstellung",
+    label: "Trainingsplan",
     hilfe:
-      "Der vollstaendige 14-Tage-Neuaufbau. GLM laeuft direkt und ist in Sekunden fertig; ein Anthropic-Modell laeuft ueber die Batch-Warteschlange (guenstiger als sein Direktpreis, dafuer Minuten).",
+      "Der vollstaendige 14-Tage-Neuaufbau UND der taegliche rollende Plantag. GLM laeuft direkt und ist in Sekunden fertig; ein Anthropic-Modell laeuft beim Neuaufbau ueber die Batch-Warteschlange (guenstiger als sein Direktpreis, dafuer Minuten) — der rollende Tag laeuft immer direkt.",
   },
   intern: {
     label: "Interne Ableitungen",

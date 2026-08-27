@@ -56,10 +56,17 @@ import { gleicheRhrMethode } from "./restingHrMethod";
 // "gestriges Training einordnen") erzeugten genau das Gegenteil: eine
 // Wiederholung dessen, was die Rueckmeldung nach dem Training am Vorabend
 // schon gesagt hatte, ohne Anrede und ohne einen Grund zu antworten.
-const BRIEFING_INSTRUCTION = `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
+// Als Funktion statt Konstante (Review-Befund Phase 2): die Namens-Regel
+// traegt den ECHTEN Vornamen des Athleten woertlich in der Anweisung — die
+// erste Fassung hatte "Fynn" als hartkodiertes Beispiel, das unveraendert an
+// JEDEN Athleten ging: fuer alle anderen war die Massnahme wirkungslos (sie
+// mussten den Namen weiter aus dem Kontext uebernehmen — genau der Weg, auf
+// dem der "Finn"-Wackler entstand), und im schlechtesten Fall haette das
+// Modell den fremden Beispielnamen als Anrede aufgegriffen.
+const briefingInstruction = (vorname: string | null) => `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
 
 So baust du sie:
-1. Kurzer Gruss mit seinem Vornamen aus dem Athletenprofil — BUCHSTABE FUER BUCHSTABE so geschrieben, wie er dort steht, nie nach Gehoer (aus "Fynn" darf nie "Finn" werden; im Zweifel den Namen aus dem Profil kopieren statt tippen). Passend zur UHRZEIT unten: ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
+1. Kurzer Gruss mit seinem Vornamen${vorname ? ` — er heisst exakt »${vorname}«, uebernimm diese Schreibweise Buchstabe fuer Buchstabe, nie nach Gehoer` : " aus dem Athletenprofil — Buchstabe fuer Buchstabe so geschrieben, wie er dort steht, nie nach Gehoer"}. Passend zur UHRZEIT unten: ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
 2. Die Nacht: JEDEN Rohwert nennen, der unter "Morgenzahlen" steht — Schlafdauer, Schlafscore, Ruhepuls und HRV, jeweils MIT der Abweichung von seiner Norm, wenn sie dort angegeben ist. Das ist R-50 (Abschnitt 5.8) und keine Stilfrage: der Athlet soll sehen, WORAUF sich deine Einschaetzung stuetzt, nicht nur das Ergebnis. Erst danach dein Urteil in einem Satz ("9.1 h, zwei ueber deiner Norm — das sieht gut aus"). Liegt ein Wert nicht vor, lass GENAU IHN weg; liegt gar nichts vor, lass den ganzen Punkt weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
 3. Was heute ansteht, konkret aus dem Trainingsplan-Block: Name der Einheit, Dauer oder Distanz, Intensitaet/Zone. Nicht "eine lockere Einheit", sondern was wirklich dort steht. Ist heute Ruhetag, sag das klar und ohne Fuellsel.
 4. Genau EIN praktischer Hinweis, der heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Verpflegung vor/nach der Einheit, Uhrzeit-Empfehlung, oder ein Erholungshinweis.
@@ -465,7 +472,10 @@ export async function sendMorningBriefing(
       // VOR der Anweisung, nicht danach: der Vorbehalt soll die Zahl schon
       // beim Formulieren entwerten, nicht als Nachsatz angehaengt werden.
       (schlafVorbehalt ? `<achtung_schlafwert>\n${schlafVorbehalt}\n</achtung_schlafwert>\n\n` : "") +
-      BRIEFING_INSTRUCTION +
+      // Der ERSTE Wortteil von users.name — die Anrede ist der Vorname, und
+      // ein voller "Vorname Nachname" in der Gruss-Regel laese sich als
+      // Aufforderung, beide zu verwenden.
+      briefingInstruction((profile.name ?? "").trim().split(/\s+/)[0] || null) +
       zusatz;
 
     const aufruf = async (maxTokens: number, zusatz = "") => {
