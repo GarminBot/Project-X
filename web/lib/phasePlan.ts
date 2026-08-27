@@ -8,7 +8,7 @@
 // orientiert am sportwissenschaftlichen Framework.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { anbieterVon, SONNET } from "./llm/modelle";
+import { anbieterVon, HAIKU, SONNET } from "./llm/modelle";
 import { schluesselVorhanden, type SystemBlock } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import type { WatchSport } from "@/db/schema";
@@ -315,7 +315,20 @@ export function bauePlanRequest(
     // Im Batch denkt das Modell jetzt wieder; auf dem Direktweg — der
     // Rueckfall, wenn der Batch zu lange braucht — bleibt es aus, weil dort
     // Ankommen mehr zaehlt als Tiefe.
-    thinking: denken ? { type: "adaptive" } : { type: "disabled" },
+    //
+    // MODELLABHAENGIG (Review-Befund Phase 1, Runde 2): Haiku 4.5 ist ein
+    // Modell VOR der adaptiven Umstellung — `{type: "adaptive"}` lehnt es
+    // mit 400 ab, es braucht `budget_tokens`. Seit die Plan-Wahl offen ist,
+    // kann Haiku hier ankommen (Athletenwahl -> Batch-Weg mit denken=true);
+    // die modellblinde Form haette JEDEN solchen Batch-Request scheitern
+    // lassen. 4096 liegt ueber Anthropics Minimum (1024) und weit unter
+    // max_tokens. Fuer fremde Modelle ist das Feld wirkungslos (nur der
+    // Anthropic-Zweig liest thinking).
+    thinking: denken
+      ? model === HAIKU
+        ? { type: "enabled", budget_tokens: 4096 }
+        : { type: "adaptive" }
+      : { type: "disabled" },
     // ZWEI Bloecke statt eines Strings, damit der grosse, fuer ALLE
     // Athleten und alle Aufrufe identische Teil gecacht werden kann. Vorher
     // gab es hier gar kein Caching: rund 36'000 Input-Tokens wurden bei

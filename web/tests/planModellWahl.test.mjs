@@ -68,6 +68,23 @@ test("Plan-Modell ist wieder eine Athletenwahl — vollstaendig verdrahtet", asy
     assert.equal(r.batch, false);
   });
 
+  await t.test("eine Haiku-Wahl geht ueber Batch — und der Request traegt Haikus Denk-Form", async () => {
+    // Review-Befund: der Batch-Weg baute mit denken=true modellblind
+    // `{type:"adaptive"}` — das lehnt Haiku 4.5 ab (braucht budget_tokens).
+    // Jeder Batch-Request der Haiku-Wahl waere gescheitert.
+    const HAIKU = "claude-haiku-4-5";
+    const r = route("plan", undefined, { fremdErlaubt: true, wahl: { plan: HAIKU } });
+    assert.equal(r.model, HAIKU);
+    assert.equal(r.batch, true, "Haiku ist Anthropic — Batch-Weg");
+    const { bauePlanRequest } = await import("../lib/phasePlan.ts");
+    const haikuReq = bauePlanRequest("K", "2026-08-27", HAIKU, true);
+    assert.deepEqual(haikuReq.thinking, { type: "enabled", budget_tokens: 4096 });
+    const sonnetReq = bauePlanRequest("K", "2026-08-27", SONNET, true);
+    assert.deepEqual(sonnetReq.thinking, { type: "adaptive" });
+    const ohneDenken = bauePlanRequest("K", "2026-08-27", HAIKU, false);
+    assert.deepEqual(ohneDenken.thinking, { type: "disabled" });
+  });
+
   await t.test("der rollende Plantag ignoriert die Plan-Wahl WEITERHIN (bis Phase 2)", () => {
     // Phase 1 verdrahtet nur den Neuaufbau. FELD_AUFGABEN.plan fuehrt
     // plan-roll erst, wenn Phase 2 die Route umstellt — bis dahin darf die
