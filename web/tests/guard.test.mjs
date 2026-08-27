@@ -70,6 +70,22 @@ test("eine hartkodierte Modell-ID faellt durch", () => {
   });
 });
 
+test("JEDE registrierte Modell-ID faellt als Schmuggelware durch", async () => {
+  // Das Guard-Muster ist eine Positivliste bekannter Praefixe — und die
+  // veraltet still: als GLM (z-ai/...) in die Registry kam, kannte der Guard
+  // die Familie nicht, und die neue ID haette ausserhalb von lib/llm/
+  // unbemerkt hartkodiert werden koennen (Review-Befund 27.08.2026). Diese
+  // Schleife haelt das Muster gegen die Registry selbst: ein kuenftiges
+  // Modell einer unbekannten Familie bricht hier, nicht erst in Produktion.
+  const { MODELLE } = await import("../lib/llm/modelle.ts");
+  for (const { id } of MODELLE) {
+    imWegwerfBaum(`export const M = "${id}";\n`, (r) => {
+      assert.equal(r.code, 1, `der Guard laesst die registrierte ID "${id}" durch — Muster in scripts/guard-llm.mjs ergaenzen`);
+      assert.match(r.ausgabe, /Hartkodierte Modell-ID/);
+    });
+  }
+});
+
 test("das Projektverzeichnis bleibt dabei unberuehrt", () => {
   // Frueher hiess dieser Test "nach dem Aufraeumen ist der Guard wieder gruen"
   // und war noetig, weil der Schmuggel echte Dateien anfasste. Er bleibt als

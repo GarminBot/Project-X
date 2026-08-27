@@ -33,6 +33,9 @@ import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
 // gedeckelt, damit auch ein langer Kraft-Zirkel vollständig durchkommt.
+// Seit dem 27.08. nur noch die UNTERGRENZE — das tatsaechliche Budget kommt
+// aus dem Routing (siehe generateWatchSteps), damit ein Pflicht-Reasoning-
+// Modell (GLM) Luft fuer seine Denk-Tokens hat.
 const MAX_TOKENS = 2000;
 // Deutlich unter dem 60-Sekunden-Deckel: hier laufen ggf. mehrere Workouts
 // nacheinander, und danach kommen noch die Garmin-Requests.
@@ -87,7 +90,9 @@ export async function generateWatchSteps(params: {
   const routing = await routeFuerAthlet(undefined, "profile_update", undefined, { fremdErlaubt: true });
   return mitSparModell(
     { guenstig: routing.model, stark: SONNET },
-    (model) => generateWatchStepsMitModell(params, model),
+    // MAX_TOKENS bleibt als Untergrenze (Muster aus lib/meal.ts): faellt das
+    // geroutete Budget je unter den erprobten Wert, gewinnt der erprobte.
+    (model) => generateWatchStepsMitModell(params, model, Math.max(routing.maxTokens, MAX_TOKENS)),
     (r) => r.ok && istBrauchbareSchritte(r.steps),
     `generateWatchSteps("${params.title}")`,
   );
@@ -120,6 +125,13 @@ function istBrauchbareSchritte(steps: WatchStep[]): boolean {
 async function generateWatchStepsMitModell(
   params: { title: string; detail: string; sport: WatchSport; thresholds: string },
   model: string,
+  // Aus dem Routing (Review-Befund 27.08.): die Anhebung der intern-Route auf
+  // 4000 stand sonst nur in modelRouting.ts, waehrend hier fest MAX_TOKENS
+  // rausgingen — bei GLM (Pflicht-Reasoning zaehlt gegen dieselbe Grenze)
+  // haette das die Schrittfolge abschneiden koennen. mitSparModell ruft
+  // diesen Callback fuer BEIDE Modelle auf; fuer den Sonnet-Rueckfall ist der
+  // hoehere Wert unschaedlich (abgerechnet wird, was entsteht).
+  maxTokens: number,
 ): Promise<WatchStepGenResult> {
 
   // Eigener Controller statt AbortSignal.timeout(), damit der Abbruch im catch
@@ -135,13 +147,16 @@ async function generateWatchStepsMitModell(
         signal: controller.signal,
         label: "uhr-schritte",
         model,
-        maxTokens: MAX_TOKENS,
+        maxTokens,
         // Ohne dieses Feld denkt Sonnet 5 adaptiv — und Denk-Tokens zaehlen
-        // gegen max_tokens. Bei den hier knappen 2000 Tokens haette das die
+        // gegen max_tokens. Beim hier knappen Budget haette das die
         // Schrittfolge abschneiden koennen (stop_reason "max_tokens", danach
         // scheitert JSON.parse), noch bevor die Frist ueberhaupt greift.
         // Denken ist hier auch sachlich entbehrlich: aus einem fertigen
         // detail-Text eine Schrittfolge machen ist Umformen, kein Abwaegen.
+        // Fuer GLM greift das Feld nicht (nur Anthropic liest thinking) —
+        // dort gilt das Pflicht-Reasoning mit effort low, und genau dafuer
+        // ist das geroutete maxTokens die Luft.
         thinking: { type: "disabled" },
         system: [
           {

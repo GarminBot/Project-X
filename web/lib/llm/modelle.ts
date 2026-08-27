@@ -184,10 +184,12 @@ export const MODELLE: Modell[] = [
     // Pro-Wahl in "no allowed providers" — die Einstellung waere speicherbar
     // und wirkungslos.
     //
-    // Der guenstigste Anbieter (DeepSeek selbst, 0.66/1.98) faellt bewusst
-    // raus: er kann KEINE erzwungenen Schemata, und er sitzt in China. Die
-    // vier hier koennen Werkzeuge UND Schemata und kosten einheitlich
-    // 1.32/3.96 — live bei OpenRouter geprueft, nicht angenommen.
+    // Der guenstigste Anbieter (DeepSeek selbst) faellt bewusst raus: er kann
+    // KEINE erzwungenen Schemata, und er sitzt in China. Die vier hier koennen
+    // Werkzeuge UND Schemata. Preise erneut live geprueft am 27.08.2026:
+    // Fireworks/Together/Cloudflare weiterhin 1.32/3.96, Phala inzwischen
+    // 1.45/4.36 — Anbieterpreise driften, `usage.cost` faengt die Abrechnung
+    // ab, die Tabelle in lib/pricing.ts traegt den Mehrheitswert.
     anbieterListe: ["fireworks", "together", "phala", "cloudflare"],
     reasoning: "aus",
     hinweis: "Staerker als Flash. 1.32/3.96 $ je Mio. — rund 16x Flash, aber guenstiger als Sonnet. KEINE Bilder.",

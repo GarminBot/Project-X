@@ -19,7 +19,10 @@ ueber DeepSeek V4 Flash (50–52). Z.ai, erschienen 26.08.2026, MIT-Lizenz,
 320B MoE / 18B aktiv, 1M+ Kontext, multimodal (Text + Bild).
 
 **Preis:** $0.15 / $0.50 je Mio (struct-faehige Anbieter). Zum Vergleich:
-Sonnet 5 $2/$10, DeepSeek Pro real $1.74/$3.48 bei den gepinnten Anbietern.
+Sonnet 5 $2/$10, DeepSeek Pro $1.32/$3.96 bei den gepinnten Anbietern.
+(KORRIGIERT 27.08.: hier stand "$1.74/$3.48" aus der Recherche — die eigene
+Live-Pruefung der Endpoints ergab, dass Fireworks/Together/Cloudflare
+weiterhin 1.32/3.96 verlangen; nur Phala ist auf 1.45/4.36 gedriftet.)
 
 **Live-Test vom 27.08.2026** (Skripte im Session-Scratchpad, echter System-Prompt
 und echtes PLAN_SCHEMA aus dem Repo extrahiert, realistischer ~70k-Token-Kontext):
@@ -87,8 +90,10 @@ Ohne diese Phase bricht jeder GLM-Aufruf (Befund 1). Alles Weitere baut darauf.
 3. **`lib/pricing.ts`:** GLM 0.15/0.50 eintragen (Cache-Multiplikatoren 1.0 —
    ob OpenRouter fuer GLM implizites Caching weitergibt, ist nicht erhoben;
    `usage.cost` gewinnt ohnehin). Sonnet-Korrektur (Erhoehung gestrichen,
-   Quelle in den Kommentar). DeepSeek-Pro-Drift dokumentieren (gepinnte
-   Anbieter verlangen live 1.74/3.48, nicht 1.32/3.96).
+   Quelle in den Kommentar). DeepSeek-Pro-Preise dokumentieren (KORRIGIERT
+   27.08. nach eigener Live-Pruefung: Fireworks/Together/Cloudflare weiterhin
+   1.32/3.96, nur Phala auf 1.45/4.36 gedriftet — die urspruenglich hier
+   notierte Recherche-Behauptung "1.74/3.48" war falsch).
 4. **max_tokens-Puffer pruefen:** Denk-Tokens zaehlen gegen `max_tokens` —
    exakt die Fehlerklasse aus Session 37/45. Jede Route, die auf GLM wechselt,
    braucht Luft (Test: 21–1729 Denk-Tokens bei effort low). plan-roll heute

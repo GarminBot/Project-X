@@ -433,7 +433,10 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
           // Schema-gebundene Ausgabe: abgeschnitten heisst unparsbar, nicht
           // "etwas kuerzer". Der Sonnet-Rueckfall in mitSparModell denkt
           // ausserdem adaptiv, und Denk-Tokens zaehlen gegen dasselbe Budget.
-          maxTokens: 3000,
+          // Aus dem Routing mit 3000 als Untergrenze (Review-Befund 27.08.:
+          // das geroutete Budget hatte hier keinen Leser — bei GLM zaehlt
+          // das Pflicht-Reasoning gegen dieselbe Grenze).
+          maxTokens: Math.max(routing.maxTokens, 3000),
           system: SYSTEM,
           schema: TARGETS_SCHEMA,
           inhalt: [
@@ -517,7 +520,7 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
           label: "ernaehrungsziele",
           model,
           // siehe oben — schema-gebunden, Sonnet-Rueckfall denkt mit.
-          maxTokens: 3000,
+          maxTokens: Math.max(routing.maxTokens, 3000),
           system: SYSTEM,
           schema: DAY_ONLY_SCHEMA,
           inhalt: [

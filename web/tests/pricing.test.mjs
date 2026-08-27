@@ -27,11 +27,12 @@ const PLAN = { ein: 84_500, cacheGelesen: 0, cacheGeschrieben: 0, aus: 2900 };
 const HEUTE = new Date("2026-08-17");
 const NACH_ALTEM_STICHTAG = new Date("2026-09-15");
 
-test("der Pro-Preis ist der, den wir tatsächlich zahlen", () => {
+test("der Pro-Tabellenwert entspricht der Mehrheit der gepinnten Anbieter", () => {
   // Gepinnt sind Fireworks/Together/Phala/Cloudflare (lib/llm/modelle.ts) —
-  // die einzigen, die erzwungene Schemata koennen. Alle vier: 1.32/3.96.
-  // DeepSeeks eigener Endpunkt waere mit 0.66/1.98 guenstiger, kann aber keine
-  // Schemata und faellt deshalb raus.
+  // die einzigen, die erzwungene Schemata koennen. Live 27.08.2026:
+  // Fireworks/Together/Cloudflare 1.32/3.96, Phala auf 1.45/4.36 gedriftet.
+  // Der Tabellenwert ist der RUECKFALL (usage.cost gewinnt bei OpenRouter),
+  // nicht die Zusicherung eines abgerechneten Preises.
   const p = preisFuer(PRO, HEUTE);
   assert.equal(p.ein, 1.32);
   assert.equal(p.aus, 3.96);

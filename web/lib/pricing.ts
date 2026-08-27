@@ -83,6 +83,15 @@ export const PREISE: Record<string, Eintrag> = {
   // Folge des alten Werts: der Budget-Waechter (lib/budget.ts) haette bei
   // einer Pro-Wahl zu spaet gedrosselt, und jede Hochrechnung auf /admin war
   // zu guenstig. Wer die Anbieterliste in modelle.ts aendert, aendert HIER mit.
+  //
+  // ERNEUT LIVE GEPRUEFT am 27.08.2026 (/models/<id>/endpoints): Fireworks,
+  // Together und Cloudflare verlangen weiterhin 1.32/3.96 — der Tabellenwert
+  // haelt. Phala ist inzwischen auf 1.45/4.36 gedriftet (der teuerste der
+  // vier gepinnten). Die Tabelle bleibt beim Wert der Mehrheit: sie ist nur
+  // der RUECKFALL, kosten() bevorzugt bei OpenRouter ohnehin `usage.cost`
+  // (den tatsaechlich abgerechneten Betrag). Wer diese Zahlen als
+  // Entscheidungsgrundlage liest, prueft sie zuerst live nach — Anbieter-
+  // preise bewegen sich, wie Phala zeigt.
   "deepseek/deepseek-v4-pro-0813": {
     ein: 1.32,
     aus: 3.96,

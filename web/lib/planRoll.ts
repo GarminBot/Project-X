@@ -269,8 +269,19 @@ export async function rollePlanWeiter(
       // ist der Aufschlag 2.0-fach; Break-even waeren drei Lesevorgaenge.
       system: [{ type: "text", text: planSystemRahmen() }],
       frage,
-      maxTokens: 4000,
+      // Aus dem Routing statt als Literal (Review-Befund 27.08.): die
+      // Anhebung auf 8000 fuer Pflicht-Reasoning-Modelle (GLM) stand sonst
+      // nur in modelRouting.ts, waehrend hier weiter 4000 rausgingen — der
+      // Puffer existierte als Zahl ohne Leser. tests/maxTokensLeser.test.mjs
+      // haelt das jetzt fest.
+      maxTokens: routing.maxTokens,
       thinking: routing.thinking,
+      // Ebenfalls aus dem Routing: ohne diese Zeile kaeme der dort gesetzte
+      // Effort ("medium") nie an und GLM liefe auf dem Default "low".
+      // false heisst "ausdruecklich aus" und wird zu undefined — die Form
+      // kennt nur die drei Stufen, und "aus" regelt openrouterGrundgeruest
+      // am Modell.
+      ...(routing.reasoning ? { reasoningEffort: routing.reasoning } : {}),
       schema: ROLL_SCHEMA,
       schemaName: "rollende_tage",
     });
@@ -441,8 +452,10 @@ export async function rollePlanWeiter(
           `\n\nDEIN ERSTER VORSCHLAG PASST NICHT ZUR WOCHE. Die Pruefung meldet:\n${befund}\n\n` +
           `Erzeuge dieselben Tage noch einmal so, dass die Woche stimmt: Wochenvolumen hoechstens 10 % ueber der Vorwoche, ` +
           `keine zwei langen oder harten Einheiten an aufeinanderfolgenden Tagen, und die vom Zyklus vorgesehene harte Einheit muss vorkommen.`,
-        maxTokens: 4000,
+        // Wie beim Erstlauf: aus dem Routing, nicht als Literal.
+        maxTokens: routing.maxTokens,
         thinking: routing.thinking,
+        ...(routing.reasoning ? { reasoningEffort: routing.reasoning } : {}),
         schema: ROLL_SCHEMA,
         schemaName: "rollende_tage",
       });
