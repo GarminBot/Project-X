@@ -372,7 +372,14 @@ export function route(
     const w = waehleModell(rollVorgabe, undefined, fremd, undefined);
     return {
       model: w.model,
-      maxTokens: 4000,
+      // 8000 statt 4000 (27.08.2026): Vorbereitung auf GLM, dessen Reasoning
+      // sich nicht abschalten laesst — die Denk-Tokens zaehlen gegen dasselbe
+      // max_tokens wie die Antwort (im Plan-Test 1'100-1'700 bei effort low).
+      // Bei 4000 haette ein nachdenklicher Lauf die eigentliche Ausgabe
+      // abgeschnitten: exakt die Fehlerklasse aus Session 37. Fuer die
+      // heutigen Modelle aendert die Anhebung nichts — abgerechnet wird, was
+      // entsteht, nicht die Obergrenze.
+      maxTokens: 8000,
       thinking: denkenFuer(w.model, HAIKU_THINKING_TOKENS),
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),

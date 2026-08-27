@@ -7,12 +7,12 @@
 //
 // STAND 08/2026, aus der offiziellen Preisliste:
 //   Haiku 4.5  $1 / $5   pro Mio. Tokens (ein/aus)
-//   Sonnet 5   $3 / $15  regulaer — $2 / $10 Einfuehrungspreis bis 31.08.2026
+//   Sonnet 5   $2 / $10  — Dauerpreis, siehe den Kommentar am Eintrag
 //
-// Der Einfuehrungspreis ist BEWUSST mit Ablaufdatum hinterlegt und nicht als
-// feste Zahl: waere er hart eingetragen, wuerde die App ab dem 01.09.2026
-// dauerhaft zu niedrige Kosten anzeigen und das Budget zu spaet greifen —
-// ein stiller Fehler, den niemand bemerkt, bis die Rechnung kommt.
+// Der Mechanismus `bis`/`danach` (Preiswechsel mit Ablaufdatum) bleibt im
+// Code: waere ein befristeter Preis hart eingetragen, wuerde die App nach dem
+// Stichtag dauerhaft zu niedrige Kosten anzeigen und das Budget zu spaet
+// greifen — ein stiller Fehler, den niemand bemerkt, bis die Rechnung kommt.
 
 /** Was ein Modell pro EINER Million Tokens kostet. */
 export type Preis = {
@@ -42,7 +42,13 @@ type Eintrag = Preis & {
 
 export const PREISE: Record<string, Eintrag> = {
   "claude-haiku-4-5": { ein: 1.0, aus: 5.0 },
-  "claude-sonnet-5": { ein: 2.0, aus: 10.0, bis: "2026-08-31", danach: { ein: 3.0, aus: 15.0 } },
+  // KORRIGIERT am 27.08.2026: hier stand der Einfuehrungspreis mit Ablauf
+  // 31.08.2026 und danach 3.0/15.0. Die Erhoehung wurde laut mehreren Quellen
+  // (cloudzero.com/blog/claude-pricing, Artificial Analysis, beide Aug 2026)
+  // GESTRICHEN — $2/$10 ist Dauerpreis; auch Anthropics eigene Preistabelle
+  // (Stand 06/2026) fuehrt ihn ohne Befristung. Sollte die Erhoehung doch
+  // kommen: `bis`/`danach` wieder eintragen, der Mechanismus ist geblieben.
+  "claude-sonnet-5": { ein: 2.0, aus: 10.0 },
   "claude-sonnet-4-6": { ein: 3.0, aus: 15.0 },
   "claude-opus-5": { ein: 5.0, aus: 25.0 },
   "claude-opus-4-8": { ein: 5.0, aus: 25.0 },
@@ -84,10 +90,26 @@ export const PREISE: Record<string, Eintrag> = {
     cacheSchreiben5m: 1.0, // DeepSeek kennt keinen Schreibaufschlag
     cacheSchreiben1h: 1.0,
   },
+  // GLM-5.3-Flash: die fuenf gepinnten Anbieter (DeepInfra, Modal, Parasail,
+  // Together, Cloudflare — lib/llm/modelle.ts) verlangen einheitlich
+  // 0.15/0.50, live geprueft am 27.08.2026. Die billigeren Endpoints (0.075)
+  // koennen kein structured_outputs und stehen deshalb nicht in der Liste.
+  //
+  // Cache-Multiplikatoren BEWUSST auf 1.0 (= kein Rabatt angenommen): ob
+  // OpenRouter fuer GLM implizites Caching weitergibt, ist nicht erhoben.
+  // Konservativ heisst hier ZU TEUER geschaetzt, nie zu billig — dieselbe
+  // Richtung wie der Notfallsatz unten. `usage.cost` gewinnt ohnehin.
+  "z-ai/glm-5.3-flash": {
+    ein: 0.15,
+    aus: 0.5,
+    cacheLesen: 1.0,
+    cacheSchreiben5m: 1.0,
+    cacheSchreiben1h: 1.0,
+  },
   // Claude ueber OpenRouters Anthropic Skin: identische Listenpreise, aber
   // eigener Schluessel, damit die Auswertung beide Wege auseinanderhalten kann.
   "anthropic/claude-haiku-4.5": { ein: 1.0, aus: 5.0 },
-  "anthropic/claude-sonnet-5": { ein: 2.0, aus: 10.0, bis: "2026-08-31", danach: { ein: 3.0, aus: 15.0 } },
+  "anthropic/claude-sonnet-5": { ein: 2.0, aus: 10.0 },
 };
 
 /**

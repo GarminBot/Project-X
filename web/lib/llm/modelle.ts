@@ -41,6 +41,17 @@ export const SONNET = "claude-sonnet-5";
 /** DeepSeek V4 Pro — Vorgabe fuer den rollenden Plantag und die ungefragten Nachrichten. */
 export const PRO = "deepseek/deepseek-v4-pro-0813";
 /**
+ * GLM-5.3-Flash (Z.ai, 26.08.2026) — der Kandidat fuer alles ausser Chat.
+ *
+ * Warum dieses Modell (Recherche + Live-Test 27.08.2026, siehe
+ * AUFTRAG-GLM-FLASH-UMBAU.md): Artificial-Analysis-Index 57 — UEBER Sonnet 5
+ * (53-55) und DeepSeek Pro (53) — bei $0.15/$0.50 je Mio., also rund einem
+ * Fuenfzehntel des Sonnet-Preises. Im Live-Test: Plan-Neuerstellung mit
+ * strict-Schema in 3.7 s fehlerfrei, Werkzeug-Aufrufe korrekt, Bild und PDF
+ * (via file-parser-Plugin) bestanden.
+ */
+export const GLM = "z-ai/glm-5.3-flash";
+/**
  * DeepSeek V4 Flash — Vorgabe fuer den Chat.
  *
  * Gemessen ueber 30 Tage an den erfolgreichen Aufrufen: Median 12'952 ms,
@@ -98,6 +109,23 @@ export type Modell = {
    */
   anbieterListe?: string[];
   /**
+   * Wie das Modell mit Reasoning umgeht — NUR fuer OpenRouter-Modelle relevant
+   * (Anthropic steuert Denken ueber `thinking`, siehe denkenFuer im Routing).
+   *
+   *   "aus"     -> der Aufruf schickt `reasoning: {enabled: false}`. Fuer die
+   *                DeepSeek-Modelle die wichtigste Zeile ueberhaupt: ohne sie
+   *                frisst das Denken bei knappem max_tokens die ganze Ausgabe
+   *                (gemessen 2 von 4 Laeufen mit finish "length", null Zeichen).
+   *   "pflicht" -> das Modell LEHNT `enabled: false` mit 400 ab ("Reasoning is
+   *                mandatory for this endpoint") — live gemessen am 27.08.2026
+   *                an GLM-5.3-Flash. Der Aufruf schickt dann `reasoning:
+   *                {effort}` (Vorgabe "low"), und max_tokens braucht Luft fuer
+   *                die Denk-Tokens (im Plan-Test 1'100-1'700 bei effort low).
+   *
+   * Fehlt das Feld, gilt "aus" — das bisherige Verhalten, byte-gleich.
+   */
+  reasoning?: "aus" | "pflicht";
+  /**
    * Grobe Einordnung fuer die Oberflaeche — nicht fuer Entscheidungen im Code.
    * Zahlen aus lib/pricing.ts, hier nur als Orientierung fuer den Betreiber.
    */
@@ -142,6 +170,7 @@ export const MODELLE: Modell[] = [
     // den USA. Die Ausweichanbieter koennen dasselbe, kosten aber mehr —
     // deshalb nur als Notnagel, wenn DeepInfra ausfaellt.
     anbieterListe: ["deepinfra", "openinference", "sail-research"],
+    reasoning: "aus",
     hinweis: "Guenstig. 0.08/0.18 $ je Mio. ueber DeepInfra. Kann Werkzeuge und Schemata. KEINE Bilder.",
   },
   {
@@ -160,7 +189,32 @@ export const MODELLE: Modell[] = [
     // vier hier koennen Werkzeuge UND Schemata und kosten einheitlich
     // 1.32/3.96 — live bei OpenRouter geprueft, nicht angenommen.
     anbieterListe: ["fireworks", "together", "phala", "cloudflare"],
+    reasoning: "aus",
     hinweis: "Staerker als Flash. 1.32/3.96 $ je Mio. — rund 16x Flash, aber guenstiger als Sonnet. KEINE Bilder.",
+  },
+  {
+    id: GLM,
+    label: "GLM 5.3 Flash",
+    // Konservativ: die gepinnten Anbieter erlauben live 943k-1.18M Ausgabe,
+    // aber der Notausgang OPENROUTER_PROVIDER kann auf einen Anbieter mit
+    // 131k zeigen (Venice, BaseTen) — und ein max_tokens UEBER der Grenze ist
+    // ein 400 auf JEDER Anfrage. Kein Pfad verlangt heute mehr als 32k.
+    maxOutput: 131072,
+    anbieter: "openrouter",
+    // Beides im Live-Test vom 27.08.2026 gegen die gepinnten Anbieter belegt:
+    // Bild (PNG korrekt beschrieben) und Werkzeuge (edit_planned_workouts mit
+    // drei Operationen in einem Aufruf, alle Felder korrekt).
+    bilder: true,
+    werkzeuge: true,
+    // Die fuenf Anbieter mit structured_outputs UND tools, alle $0.15/$0.50
+    // (live geprueft 27.08.2026). Die billigeren Endpoints ($0.075: Z.AI =
+    // China, Novita, GMICloud) koennen KEIN structured_outputs — ein
+    // strict-Schema-Request wuerde dort scheitern. Sie duerfen NIE in diese
+    // Liste. DeepInfra war am Testtag zeitweise ueberlastet (429, Tag-1-
+    // Ansturm) — allow_fallbacks innerhalb dieser Liste hat das getragen.
+    anbieterListe: ["deepinfra", "modal", "parasail", "together", "cloudflare"],
+    reasoning: "pflicht",
+    hinweis: "Stark und guenstig (AA-Index 57, ueber Sonnet 5). 0.15/0.50 $ je Mio. Kann Bilder, Werkzeuge, Schemata. Reasoning ist PFLICHT.",
   },
 ];
 
@@ -188,6 +242,15 @@ export const istBekannt = (id: string): boolean => NACH_ID.has(id);
 
 /** Versteht das Modell Bilder? Unbekannte Modelle gelten als "nein". */
 export const kannBilder = (id: string): boolean => NACH_ID.get(id)?.bilder ?? false;
+
+/**
+ * Verlangt das Modell Reasoning (kann es also NICHT abschalten)?
+ *
+ * Unbekannte Modelle gelten als "nein" — das ist das bisherige Verhalten
+ * (`reasoning: {enabled: false}`) und fuer alle DeepSeek-Modelle weiterhin
+ * richtig. Siehe das `reasoning`-Feld am Modell-Typ.
+ */
+export const brauchtReasoning = (id: string): boolean => NACH_ID.get(id)?.reasoning === "pflicht";
 
 /**
  * Ist der zweite Anbieter ueberhaupt scharfgeschaltet?

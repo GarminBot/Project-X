@@ -203,6 +203,11 @@ export type ModellAufruf = {
   schema?: Record<string, unknown>;
   /** Name des Schemas — OpenRouter verlangt einen. */
   schemaName?: string;
+  /**
+   * Denk-Aufwand fuer Modelle mit Reasoning-Pflicht (GLM). Bei Modellen mit
+   * abschaltbarem Reasoning ohne Wirkung — siehe openrouterGrundgeruest.
+   */
+  reasoningEffort?: "low" | "medium" | "high";
 };
 
 export type ModellAntwort = {
@@ -262,7 +267,7 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
       },
       body: JSON.stringify({
         model: a.model,
-        ...openrouterGrundgeruest(a.model, { schema: a.schema, schemaName: a.schemaName }),
+        ...openrouterGrundgeruest(a.model, { schema: a.schema, schemaName: a.schemaName, reasoningEffort: a.reasoningEffort }),
         messages: [
           { role: "system", content: alsText(a.system) },
           { role: "user", content: a.frage },

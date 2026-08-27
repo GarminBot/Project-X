@@ -70,6 +70,40 @@ test("mit Schema wird es erzwungen, nicht vorgeschlagen", async (t) => {
   });
 });
 
+test("GLM-5.3-Flash: Reasoning ist Pflicht und wird nie abgeschaltet", async (t) => {
+  // Live gemessen am 27.08.2026: `reasoning: {enabled: false}` beantwortet
+  // GLM mit 400 "Reasoning is mandatory for this endpoint and cannot be
+  // disabled". Die Abschalt-Zeile, die fuer DeepSeek die wichtigste ist,
+  // waere hier also ein Totalausfall JEDES Aufrufs.
+  const GLM = "z-ai/glm-5.3-flash";
+
+  await t.test("Vorgabe: effort low, kein enabled:false", () => {
+    const b = openrouterGrundgeruest(GLM);
+    assert.deepEqual(b.reasoning, { effort: "low" });
+  });
+
+  await t.test("der Aufrufer kann den Effort anheben (Plan: medium)", () => {
+    const b = openrouterGrundgeruest(GLM, { reasoningEffort: "medium" });
+    assert.deepEqual(b.reasoning, { effort: "medium" });
+  });
+
+  await t.test("alle uebrigen Optionen bleiben identisch zu den anderen Modellen", () => {
+    const b = openrouterGrundgeruest(GLM);
+    assert.deepEqual(b.usage, { include: true });
+    assert.equal(b.provider.data_collection, "deny");
+    assert.equal(b.provider.allow_fallbacks, true);
+    assert.ok(b.provider.only.includes("deepinfra"));
+  });
+
+  await t.test("bei DeepSeek ist reasoningEffort wirkungslos — Denken bleibt aus", () => {
+    // Ein versehentlich durchgereichter Effort darf das Abschalt-Verhalten
+    // der DeepSeek-Modelle nicht kippen (deren Fehlerklasse: Denk-Tokens
+    // fressen bei knappem max_tokens die ganze Ausgabe).
+    const b = openrouterGrundgeruest("deepseek/deepseek-v4-flash-0731", { reasoningEffort: "high" });
+    assert.deepEqual(b.reasoning, { enabled: false });
+  });
+});
+
 test("beide Aufrufer nutzen dasselbe Grundgeruest", async (t) => {
   const aufruf = readFileSync(new URL("../lib/llm/aufruf.ts", import.meta.url), "utf8");
   const struk = readFileSync(new URL("../lib/llm/strukturiert.ts", import.meta.url), "utf8");

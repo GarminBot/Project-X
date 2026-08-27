@@ -24,16 +24,19 @@
 // gefuehrt (zuletzt zwei Antwort-Schemata, die sich in `required`
 // unterschieden). Was hier steht, gilt damit fuer beide Wege.
 
-import { anbieterListeFuer } from "./modelle";
+import { anbieterListeFuer, brauchtReasoning } from "./modelle";
 
 /**
  * @param schema     JSON-Schema der Antwort, falls eine erzwungen wird.
  * @param schemaName Name im response_format — nur fuer die Fehlermeldung des
  *                   Anbieters, nicht fachlich relevant.
+ * @param reasoningEffort Denk-Aufwand fuer Modelle mit Reasoning-PFLICHT
+ *                   (siehe unten). Bei Modellen mit abschaltbarem Reasoning
+ *                   wird er ignoriert — dort bleibt das Denken aus.
  */
 export function openrouterGrundgeruest(
   model: string,
-  opt: { schema?: unknown; schemaName?: string } = {},
+  opt: { schema?: unknown; schemaName?: string; reasoningEffort?: "low" | "medium" | "high" } = {},
 ): Record<string, unknown> {
   return {
     provider: {
@@ -49,16 +52,22 @@ export function openrouterGrundgeruest(
       allow_fallbacks: true,
       data_collection: "deny",
     },
-    // ⚠️ DIE WICHTIGSTE ZEILE HIER.
+    // ⚠️ DIE WICHTIGSTE ZEILE HIER — UND SIE HAENGT SEIT DEM 27.08. AM MODELL.
     //
-    // Ohne sie denkt Flash von sich aus und verbraucht bei knappem max_tokens
-    // die GESAMTE Ausgabe fuers Denken: gemessen 2 von 4 Laeufen mit
-    // `finish_reason: "length"` und null Zeichen Text. Mit ausdruecklich
-    // abgeschaltetem Reasoning: 0 von 8 Fehlschlaegen.
+    // Fuer die DeepSeek-Modelle ("aus"): ohne die Abschaltung denkt Flash von
+    // sich aus und verbraucht bei knappem max_tokens die GESAMTE Ausgabe fuers
+    // Denken: gemessen 2 von 4 Laeufen mit `finish_reason: "length"` und null
+    // Zeichen Text. Mit ausdruecklich abgeschaltetem Reasoning: 0 von 8
+    // Fehlschlaegen. Dieselbe Fehlerklasse wie in Session 37 — dort hat sie
+    // tagelang Morgennachrichten verschluckt.
     //
-    // Dieselbe Fehlerklasse wie in Session 37, nur bei einem anderen Modell —
-    // und dort hat sie tagelang Morgennachrichten verschluckt.
-    reasoning: { enabled: false },
+    // Fuer GLM-5.3-Flash ("pflicht") ist GENAU DIESE ZEILE ein 400: "Reasoning
+    // is mandatory for this endpoint and cannot be disabled" (live gemessen,
+    // 27.08.2026). Dort geht stattdessen `{effort}` raus — Vorgabe "low", vom
+    // Aufrufer anhebbar (der Plan faehrt "medium"). Die Denk-Tokens zaehlen
+    // gegen max_tokens; wer ein Pflicht-Reasoning-Modell einsetzt, gibt dem
+    // Aufruf Luft (siehe das reasoning-Feld in lib/llm/modelle.ts).
+    reasoning: brauchtReasoning(model) ? { effort: opt.reasoningEffort ?? "low" } : { enabled: false },
     // Liefert usage.cost mit — den tatsaechlich abgerechneten Betrag, den
     // lib/pricing.ts unserer eigenen Tabelle vorzieht. Ohne das waeren die
     // Zahlen auf /admin und die Grundlage des Budget-Waechters eine

@@ -72,6 +72,12 @@ export type StrukturAnfrage = {
   /** Erzwungenes Antwort-Schema. Ohne Angabe kommt freier Text zurueck. */
   schema?: Record<string, unknown>;
   /**
+   * Denk-Aufwand fuer Modelle mit Reasoning-Pflicht (GLM). Bei Modellen mit
+   * abschaltbarem Reasoning ohne Wirkung — siehe openrouterGrundgeruest.
+   * Anthropic-Denken laeuft weiterhin ueber `thinking`.
+   */
+  reasoningEffort?: "low" | "medium" | "high";
+  /**
    * Eigene Frist. Der AUFRUFER haelt den Controller, damit er im catch am
    * `signal.aborted` zweifelsfrei erkennt, dass SEINE Frist abgelaufen ist —
    * das SDK wirft APIUserAbortError, und auf den Namen der Fehlerklasse zu
@@ -297,7 +303,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
       body: JSON.stringify({
         model: a.model,
         max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: Boolean(a.stream) }),
-        ...openrouterGrundgeruest(a.model, { schema: a.schema }),
+        ...openrouterGrundgeruest(a.model, { schema: a.schema, reasoningEffort: a.reasoningEffort }),
         ...(a.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
         messages: [
           { role: "system", content: system },
