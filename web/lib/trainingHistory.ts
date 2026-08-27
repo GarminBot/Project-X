@@ -13,11 +13,13 @@
 // Limit) darf nicht den ganzen Upload-Vorgang abbrechen und andere, bereits
 // erfolgreich verarbeitete Angaben mitreissen (siehe lib/actions.ts).
 
-// Das Modell kommt aus der Registry statt als Literal — hier bewusst weiterhin
-// das starke: die Auswertung laeuft EINMAL pro Dokument, und was hier verloren
-// geht, merkt niemand (es fehlt einfach der Rest). Eine eigene Aufgabe im
-// Routing bekommt dieser Pfad in Phase 3, wenn die task_type-Liste steht.
-import { SONNET } from "./llm/modelle";
+// Das Modell kommt seit Phase 3 des GLM-Umbaus aus dem Routing (Aufgabe
+// "profile_update", /admin-Feld "intern") statt hart aus der Registry —
+// vorher stand hier SONNET als Literal, und jede Modellwahl lief an diesem
+// Pfad vorbei.
+import { schluesselVorhanden } from "./llm/aufruf";
+import { routeFuerAthlet } from "./llm/modellWahl";
+import { route } from "./modelRouting";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { schwelleIstPlausibel } from "./thresholds";
 
@@ -121,11 +123,21 @@ function lesbarerFehler(err: unknown): string {
 
 export async function extractTrainingHistoryFromPdf(
   base64Pdf: string,
-  /** Nur fuer die Kostenzeile. Ohne ihn laeuft der Aufruf wie bisher, nur ohne Protokoll. */
+  /** Fuer Kostenzeile UND Modellwahl des Athleten. Ohne ihn: Code-Vorgabe, kein Protokoll. */
   userId?: string,
 ): Promise<PdfExtractionResult> {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.error("PDF-Auswertung: ANTHROPIC_API_KEY fehlt.");
+  // Ueber das Routing statt hart SONNET (Phase 3 des GLM-Umbaus): die
+  // Aufgabe "profile_update" nennt die Auswertung eines Dokuments seit jeher
+  // in ihrer Beschreibung — verdrahtet war sie nie, dieser Pfad brachte sein
+  // Modell selbst mit und ignorierte damit jede /admin-Einstellung. Das PDF
+  // liest bei OpenRouter der file-parser (mistral-ocr) vor dem Modell.
+  // Ohne userId (theoretischer Altpfad — alle echten Aufrufer geben eine mit)
+  // entscheidet die Code-Vorgabe ohne Athletenwahl.
+  const routing = userId
+    ? await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true })
+    : route("profile_update", undefined, { fremdErlaubt: true });
+  if (!schluesselVorhanden(routing.model)) {
+    console.error(`PDF-Auswertung: Schluessel fuer ${routing.model} fehlt.`);
     return { ok: false, error: "Bei mir fehlt gerade der Zugang zum Modell — das liegt an mir, nicht an deiner Datei." };
   }
 
@@ -145,15 +157,25 @@ export async function extractTrainingHistoryFromPdf(
       // verlassen ist aber genau die Sorte stiller Annahme, die spaeter jemand
       // beim Umsortieren bricht.
       notwendig: true,
-      model: SONNET,
+      model: routing.model,
+      // Das Denken kommt aus dem Routing (profile_update: fuer beide
+      // Anbieter abgeschaltet — reine Umformung nach festem Schema).
+      // Vorher lief Sonnet hier OHNE thinking-Feld, also ADAPTIV denkend,
+      // und die alte 16000er-Begruendung kompensierte genau das: Denk-Tokens
+      // frassen das Budget. Mit abgeschaltetem Denken gehoert die Grenze
+      // vollstaendig dem Dokument.
+      thinking: routing.thinking,
+      ...(routing.reasoning ? { reasoningEffort: routing.reasoning } : {}),
       // 16000 statt 8192: der Prompt fordert ausdruecklich Vollstaendigkeit
-      // statt Zusammenfassung (auf Nutzerwunsch, kein Zeichenlimit), und auf
-      // Sonnet 5 zaehlen die Denk-Tokens gegen dasselbe Budget. Ein
+      // statt Zusammenfassung (auf Nutzerwunsch, kein Zeichenlimit). Ein
       // abgeschnittenes Dokument faellt niemandem auf — es fehlt einfach der
-      // Rest. Sonnet erlaubt bis 128k; abgerechnet wird nur das Erzeugte.
+      // Rest. Abgerechnet wird nur das Erzeugte.
       // 20000 statt 16000: der Fliesstext steckt jetzt in einem JSON-Feld und
-      // traegt dessen Escaping mit. Abgerechnet wird nur das Erzeugte.
-      maxTokens: 20000,
+      // traegt dessen Escaping mit.
+      // Math.max statt Literal: dieselbe Leser-Regel wie ueberall seit
+      // Phase 0 (tests/maxTokensLeser.test.mjs) — das Routing traegt 4000,
+      // dieses Dokument braucht mehr.
+      maxTokens: Math.max(routing.maxTokens, 20000),
       schema: {
         type: "object",
         properties: {

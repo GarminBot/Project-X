@@ -14,17 +14,21 @@
 // drei koennen BEIDE Anbieter bedienen, aber in unterschiedlicher Form.
 //
 // Anthropic: output_config.format.json_schema, Bild-/Dokument-Bloecke im
-// Content-Array. OpenRouter: response_format.json_schema, Text als String.
+// Content-Array. OpenRouter: response_format.json_schema, Bilder als
+// image_url-Data-URLs, PDFs als file-Teil mit file-parser-Plugin.
 // Beides steht unten, die Weiche ist eine Zeile.
 //
-// WAS NUR ANTHROPIC KANN: Bilder und Dokumente. DeepSeek hat gar kein
-// Bildverstaendnis (input_modalities: ["text"], live geprueft), und eine
-// PDF-Auswertung gibt es dort nicht. pruefeFaehigkeit unten wirft deshalb
-// laut, wenn ein Anhang bei einem fremden Modell ankommt — ohne diese Pruefung
-// waere es ein stiller Ausfall in einem Hintergrund-Job.
+// FAEHIGKEITEN SEIT PHASE 3 DES GLM-UMBAUS (27.08.2026): Bilder kann jedes
+// Modell, dessen Registereintrag `bilder: true` traegt (GLM ja, DeepSeek
+// nein — input_modalities live geprueft). Dokumente kann JEDES
+// OpenRouter-Modell: der file-parser (mistral-ocr) extrahiert den Inhalt
+// VOR dem Modell, das Ergebnis ist Text. pruefeFaehigkeit unten wirft
+// weiterhin laut, wenn ein Bild bei einem Modell ohne Bildverstaendnis
+// ankommt — ohne diese Pruefung waere es ein stiller Ausfall in einem
+// Hintergrund-Job.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { anbieterVon, anbieterListeFuer, maxTokensFuer, modellLabel } from "./modelle";
+import { anbieterVon, anbieterListeFuer, kannBilder, maxTokensFuer, modellLabel } from "./modelle";
 import { openrouterGrundgeruest } from "./openrouterBody";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
@@ -103,23 +107,28 @@ export type StrukturAntwort = {
 };
 
 /**
- * Was NUR Anthropic kann — und was inzwischen beide koennen.
+ * Was das gewaehlte Modell mit den Anhaengen anfangen kann.
  *
- * Frueher stand hier eine pauschale Sperre gegen jedes fremde Modell. Das war
- * zu grob: ein erzwungenes JSON-Schema koennen die OpenRouter-Anbieter unserer
- * Liste ebenfalls (live geprueft, response_format json_schema). Nur Bilder und
- * Dokumente bleiben Anthropic vorbehalten — DeepSeek hat gar kein
- * Bildverstaendnis (input_modalities: ["text"]), und eine PDF-Auswertung gibt
- * es dort nicht.
+ * Die Geschichte in zwei Lockerungen: zuerst stand hier eine pauschale Sperre
+ * gegen jedes fremde Modell — zu grob, ein erzwungenes JSON-Schema koennen die
+ * OpenRouter-Anbieter unserer Liste ebenfalls. Dann blieb "Bilder und
+ * Dokumente nur Anthropic" — auch das traegt seit GLM nicht mehr (Phase 3):
+ * GLM versteht Bilder (input_modalities live geprueft, Essensfoto im Live-Test
+ * korrekt zerlegt), und PDFs liest bei OpenRouter der file-parser (mistral-ocr)
+ * VOR dem Modell — das funktioniert damit fuer jedes OpenRouter-Modell.
+ *
+ * Was bleibt, ist die BILD-Sperre pro Modell: DeepSeek hat kein
+ * Bildverstaendnis, ein Foto dorthin ergaebe eine erfundene Analyse.
  */
 function pruefeFaehigkeit(model: string, label: string, inhalt: InhaltsTeil[]): void {
   if (anbieterVon(model) === "anthropic") return;
-  const anhang = inhalt.find((t) => t.art !== "text");
-  if (!anhang) return;
-  throw new Error(
-    `${label}: ${modellLabel(model)} kann ${anhang.art === "bild" ? "keine Bilder" : "keine Dokumente"} lesen. ` +
-      "Das Routing haette das verhindern muessen — siehe brauchtBilder in lib/llm/modelle.ts.",
-  );
+  const bild = inhalt.find((t) => t.art === "bild");
+  if (bild && !kannBilder(model)) {
+    throw new Error(
+      `${label}: ${modellLabel(model)} kann keine Bilder lesen. ` +
+        "Das Routing haette das verhindern muessen — siehe brauchtBilder in lib/llm/modelle.ts.",
+    );
+  }
 }
 
 function nachAnthropic(teile: InhaltsTeil[]): Anthropic.ContentBlockParam[] {
@@ -276,8 +285,28 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
   const schluessel = process.env.OPENROUTER_API_KEY;
   if (!schluessel) throw new Error(`${a.label}: OPENROUTER_API_KEY fehlt.`);
 
-  // Nur Text — Bilder und Dokumente hat pruefeFaehigkeit schon abgewiesen.
-  const inhalt = a.inhalt.map((t) => (t.art === "text" ? t.text : "")).join(TRENNER);
+  // Reiner Text geht wie bisher als EIN String (byte-identisch zur Fassung
+  // vor Phase 3 — kein Grund, funktionierende Requests umzuformen). Sobald
+  // ein Bild oder Dokument dabei ist, wird es ein Content-Array in OpenAIs
+  // Form: Bilder als image_url-Data-URL, PDFs als file-Teil. Fuer PDFs geht
+  // zusaetzlich das file-parser-Plugin mit (mistral-ocr, ~2 $ je 1000
+  // Seiten): es liest auch reine Bild-Scans, waehrend die kostenlose
+  // pdf-text-Engine nur eine vorhandene Textebene extrahiert — und ein
+  // gescannter Trainingsplan ist genau der Fall, den der Athlet schickt.
+  const nurText = a.inhalt.every((t) => t.art === "text");
+  const hatDokument = a.inhalt.some((t) => t.art === "dokument");
+  const inhalt = nurText
+    ? a.inhalt.map((t) => (t.art === "text" ? t.text : "")).join(TRENNER)
+    : a.inhalt.map((t) =>
+        t.art === "text"
+          ? { type: "text" as const, text: t.text }
+          : t.art === "bild"
+            ? { type: "image_url" as const, image_url: { url: `data:${t.mediaType};base64,${t.base64}` } }
+            : {
+                type: "file" as const,
+                file: { filename: "dokument.pdf", file_data: `data:${t.mediaType};base64,${t.base64}` },
+              },
+      );
   const system = typeof a.system === "string" ? a.system : a.system.map((b) => b.text).join(TRENNER);
 
   // Eigene Frist statt endlosem Warten. Ein uebergebenes Signal (Plan-Frist)
@@ -304,6 +333,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
         model: a.model,
         max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: Boolean(a.stream) }),
         ...openrouterGrundgeruest(a.model, { schema: a.schema, reasoningEffort: a.reasoningEffort }),
+        ...(hatDokument ? { plugins: [{ id: "file-parser", pdf: { engine: "mistral-ocr" } }] } : {}),
         ...(a.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
         messages: [
           { role: "system", content: system },

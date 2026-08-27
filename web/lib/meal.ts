@@ -12,6 +12,7 @@
 
 import type { GarminSnapshot } from "./garminMetrics";
 import { routeFuerAthlet } from "./llm/modellWahl";
+import { schluesselVorhanden } from "./llm/aufruf";
 import { leseBudget } from "./budget";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
 import { strukturierterAufruf } from "./llm/strukturiert";
@@ -81,7 +82,11 @@ export async function analyzeMealPhoto(
   mediaType: "image/jpeg" | "image/png" | "image/webp",
   opts: { calibrationCm?: number } = {},
 ): Promise<MealAnalysis> {
-  if (!process.env.ANTHROPIC_API_KEY) return MOCK_MEAL_ANALYSIS;
+  // Der Demo-Modus-Guard steht NICHT mehr hier oben: welcher Schluessel
+  // gebraucht wird, haengt am gewaehlten Modell, und das steht erst nach dem
+  // Routing fest (schluesselVorhanden, unten). Mit dem alten pauschalen
+  // ANTHROPIC_API_KEY-Check waere eine GLM-Wahl trotz vorhandenem
+  // OPENROUTER_API_KEY im Demo-Modus gelandet.
 
   const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
     getAthleteProfile(userId),
@@ -120,26 +125,28 @@ export async function analyzeMealPhoto(
 
   // Modellwahl nach Budgetstand — aber OHNE Sperre. Das Foto hat der Athlet
   // gerade selbst hochgeladen; ihn mit einer Budgetmeldung abzuweisen waere
-  // die schlechteste Variante. Ab 80 % faellt der Aufruf auf Haiku zurueck,
-  // die Analyse kommt aber in jedem Fall.
+  // die schlechteste Variante. Die Analyse kommt in jedem Fall.
   //
-  // Kategorie "vision": Bildverstehen ist laut modelRouting.ts genau der
-  // Fall, in dem Haiku spuerbar abfaellt — solange das Budget es hergibt,
-  // bleibt es deshalb bei Sonnet.
-  // OHNE fremdErlaubt: direktes SDK. Die Bild-Sperre in modelRouting greift
-  // hier zusaetzlich — ein Modell ohne Bildverstaendnis kaeme gar nicht durch.
-  const routing = await routeFuerAthlet(userId, "vision", await leseBudget(userId).catch(() => undefined));
+  // fremdErlaubt (Phase 3 des GLM-Umbaus): der Aufruf laeuft ueber
+  // strukturierterAufruf, das Bilder seit Phase 3 auch an OpenRouter
+  // uebersetzt (image_url-Data-URL). Die Bild-Sperre in modelRouting greift
+  // weiterhin — ein Modell ohne Bildverstaendnis kaeme gar nicht durch.
+  const routing = await routeFuerAthlet(userId, "vision", await leseBudget(userId).catch(() => undefined), {
+    fremdErlaubt: true,
+  });
+  if (!schluesselVorhanden(routing.model)) return MOCK_MEAL_ANALYSIS;
   // Die vier Gedaechtnis-Regler von /admin. Ohne Durchreichen greifen die
   // Funktionsvorgaben aus lib/engines/memory.ts, und der Betreiber verstellt
   // eine Einstellung, die dieser Pfad gar nicht liest.
   const cfg = await ladeEngineSettings();
 
-  // UNTERGRENZE FUER max_tokens — hier ausnahmsweise gegen das Routing.
+  // UNTERGRENZE FUER max_tokens — heute nur noch ein Netz.
   //
-  // Der vision-Zweig gibt ab 80 % Budget 1500 Tokens zurueck. Bei einer
-  // Prosa-Antwort reicht das; hier ist die Antwort ein JSON-Schema-Objekt
-  // mit Zutatenliste — abgeschnitten laesst es JSON.parse werfen, und der
-  // Athlet bekaeme auf sein Foto gar nichts. Lieber der erprobte Wert.
+  // Der vision-Zweig gab ab 80 % Budget 1500 Tokens zurueck; seit Phase 3
+  // liefert er durchgehend COACH_MAX_TOKENS (das Literal ist dort begruendet
+  // entfernt). Die Untergrenze bleibt trotzdem: die Antwort ist ein
+  // JSON-Schema-Objekt mit Zutatenliste — abgeschnitten laesst es JSON.parse
+  // werfen, und der Athlet bekaeme auf sein Foto gar nichts.
   //
   // Bis zum Fix war die Lage schaerfer: der vision-Zweig wurde ab 80 %
   // uebersprungen, die Anfrage landete im Chat-Zweig mit 400 Tokens. Diese
@@ -152,6 +159,8 @@ export async function analyzeMealPhoto(
     model: routing.model,
     maxTokens,
     thinking: routing.thinking,
+    // Der geroutete Effort — ohne die Zeile liefe GLM auf dem Grundgeruest-Default.
+    ...(routing.reasoning ? { reasoningEffort: routing.reasoning } : {}),
     // Als Array statt Plain-String, damit dieser (über alle Nutzer und
     // Foto-Uploads hinweg identische) System-Prompt cachebar ist — die
     // Bild-Bytes im User-Content selbst können nicht sinnvoll gecacht

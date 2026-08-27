@@ -1443,9 +1443,10 @@ export default async function AdminPage({
           </div>
         </div>
         <p className="mb-3 text-xs text-zinc-500">
-          Ein Modell von einem anderen Anbieter wirkt bei Chat, Trainingsplan, ungefragten Nachrichten und
-          internen Ableitungen. Modelle ohne Bildverständnis (DeepSeek) sind für das Bild-Feld gesperrt — die
-          Sperre greift auch dann, wenn man sie einträgt. Die <strong>Plan-Neuerstellung</strong> läuft als
+          Ein Modell von einem anderen Anbieter wirkt bei allen fünf Feldern — seit Phase 3 auch bei Bildern
+          und der PDF-Auswertung (GLM versteht Bilder; PDFs liest bei OpenRouter ein Parser vor dem Modell).
+          Modelle ohne Bildverständnis (DeepSeek) sind für das Bild-Feld gesperrt — die Sperre greift auch
+          dann, wenn man sie einträgt. Die <strong>Plan-Neuerstellung</strong> läuft als
           Vorgabe auf GLM 5.3 Flash: direkt, in Sekunden. Wählt man dort ein Anthropic-Modell, geht sie
           automatisch wieder über die Batch-Warteschlange (günstiger als dessen Direktpreis, dafür Minuten).
           Die Trainingsplan-Wahl steuert <strong>beide</strong> Plan-Aufgaben — den vollständigen Neuaufbau

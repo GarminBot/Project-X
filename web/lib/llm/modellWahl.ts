@@ -84,7 +84,7 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
   },
   bild: {
     label: "Bilder",
-    hilfe: "Essensfoto und Foto im Chat. Nur Modelle, die Bilder verstehen.",
+    hilfe: "Essensfoto und Foto im Chat. Nur Modelle, die Bilder verstehen (GLM ja, DeepSeek nein).",
   },
   plan: {
     label: "Trainingsplan",
@@ -93,7 +93,8 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
   },
   intern: {
     label: "Interne Ableitungen",
-    hilfe: "Uhr-Schrittfolge und Naehrwertziele. Sieht der Athlet nie als Text — ein Fehlgriff wird maschinell erkannt und mit dem starken Modell wiederholt.",
+    hilfe:
+      "Uhr-Schrittfolge, Naehrwertziele und die Auswertung hochgeladener Dokumente (PDF). Bei Schrittfolge und Zielen wird ein Fehlgriff maschinell erkannt und mit dem starken Modell wiederholt.",
   },
   proaktiv: {
     label: "Ungefragte Nachrichten",

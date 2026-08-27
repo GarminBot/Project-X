@@ -87,15 +87,19 @@ test("Bild-Sperre gilt auf JEDER Budgetstufe", async (t) => {
       assert.equal(e.herkunft, "capability_lock", `${name}: nicht als Sperre protokolliert`);
     });
 
-    await t.test(`${name}: gespart wird INNERHALB des Zweigs`, () => {
-      // Kein Bild-Feld gesetzt — es zaehlt allein die Code-Vorgabe. Ab 80 %
-      // faellt sie von Sonnet auf Haiku; beide verstehen Bilder. Der Zweig
-      // wird also nicht verlassen, sondern nur guenstiger bedient.
+    await t.test(`${name}: die Vorgabe haengt nicht am Budget, der Zweig wird nie verlassen`, () => {
+      // Kein Bild-Feld gesetzt — es zaehlt allein die Code-Vorgabe. Seit
+      // Phase 3 ist das GLM auf JEDER Budgetstufe (billiger als jede
+      // Anthropic-Sparstufe); ohne fremdErlaubt greift weiter der alte
+      // Anthropic-Rueckfall Sonnet -> Haiku ab 80 %.
       const r = route("vision", budget, { fremdErlaubt: true });
-      assert.equal(r.model, budget?.sonnetGesperrt ? HAIKU : SONNET, `${name}: falsches Modell`);
-      // Und die Antwort darf nicht auf die 400 Tokens des Chat-Zweigs fallen:
-      // die Foto-Analyse gibt ein JSON-Objekt zurueck, abgeschnitten wirft es.
-      assert.ok(r.maxTokens >= 1500, `${name}: nur ${r.maxTokens} Tokens`);
+      assert.equal(r.model, GLM, `${name}: falsches Modell`);
+      // Und die Antwort darf nicht auf ein Drossel-Literal fallen: die
+      // Foto-Analyse gibt ein JSON-Objekt zurueck, und bei GLM zaehlt das
+      // Pflicht-Reasoning gegen dieselbe Grenze — abgeschnitten wirft es.
+      assert.ok(r.maxTokens >= 3000, `${name}: nur ${r.maxTokens} Tokens`);
+      const alt = route("vision", budget, {});
+      assert.equal(alt.model, budget?.sonnetGesperrt ? HAIKU : SONNET, `${name}: Anthropic-Rueckfall verschoben`);
     });
   }
 });
@@ -158,7 +162,7 @@ test("die eingestellte Modellwahl gilt", async (t) => {
     "proaktiv-kurz": GLM, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis — seit Phase 2
     "plan-roll": GLM, // die taegliche Fortschreibung — seit Phase 2
     plan: GLM, // der 14-Tage-Neuaufbau — seit Phase 1 direkt auf GLM, ohne Batch
-    vision: SONNET, // Bilder — bis Phase 3
+    vision: GLM, // Bilder — seit Phase 3 (GLM versteht Bilder, DeepSeek bleibt gesperrt)
     profile_update: GLM, // interne Umformungen — seit Phase 2
   };
   for (const [typ, modell] of Object.entries(erwartet)) {

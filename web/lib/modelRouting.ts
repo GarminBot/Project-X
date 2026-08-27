@@ -456,29 +456,38 @@ export function route(
   // Modell INNERHALB des Zweigs (Sonnet -> Haiku, beide koennen Bilder),
   // nicht ueber das Verlassen des Zweigs.
   if (aufgabe === "vision") {
-    // brauchtBilder: hier faellt DeepSeek durch, auch wenn jemand es einträgt.
-    const w = waehleModell(
-      sonnetErlaubt ? SONNET : HAIKU,
-      opts.wahl?.bild,
-      { ...fremd, brauchtBilder: true },
-      opts.wahlHerkunft?.bild,
-    );
+    // VORGABE GLM (Phase 3 des GLM-Umbaus, 27.08.2026): GLM versteht Bilder
+    // (input_modalities live geprueft; Essensfoto im Live-Test korrekt
+    // zerlegt) — bei einem Fuenfzehntel des Sonnet-Preises. brauchtBilder
+    // bleibt die harte Sperre: hier faellt DeepSeek durch, auch wenn jemand
+    // es eintraegt. Ohne fremdErlaubt/OpenRouter wie bisher Sonnet bzw.
+    // Haiku ab 80 % Budget.
+    const visionVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : sonnetErlaubt ? SONNET : HAIKU;
+    const w = waehleModell(visionVorgabe, opts.wahl?.bild, { ...fremd, brauchtBilder: true }, opts.wahlHerkunft?.bild);
     return {
       model: w.model,
-      maxTokens: gedrosselt ? 1500 : COACH_MAX_TOKENS,
+      // KEIN `gedrosselt ? 1500` mehr (Phase 3): bei GLM zaehlt das
+      // Pflicht-Reasoning gegen dieselbe Grenze wie die Antwort — 1500
+      // haette das Schema-JSON der Foto-Analyse abgeschnitten, und
+      // max_tokens ist laut lib/budget.ts ohnehin kein Sparhebel
+      // (abgerechnet wird, was entsteht, nicht die Obergrenze). meal.ts
+      // hat sich bisher mit einer eigenen Untergrenze dagegen gewehrt;
+      // die bleibt als Netz, noetig ist sie nicht mehr.
+      maxTokens: COACH_MAX_TOKENS,
       thinking: denkenFuer(w.model, HAIKU_THINKING_TOKENS),
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
+      reasoning: istFremdesModell(w.model) ? "low" : undefined,
       batch: false,
+      // Am TATSAECHLICHEN Modell formuliert statt an sonnetErlaubt — mit der
+      // GLM-Vorgabe entscheidet das Budget hier im Normalfall gar nichts
+      // mehr, und "Sonnet" neben der Modellspalte "GLM" waere die
+      // widerspruechliche Diagnose aus der Runde-3-Notiz des Plan-Zweigs.
       grund:
-        (sonnetErlaubt
-          ? "Bild im Chat: Sonnet (Bildverstehen)"
-          : "Bild im Chat: Budget ueber 80 % — Haiku, Bildverstehen bleibt Pflicht") + w.hinweis,
-      entscheidung: entscheidungAus(
-        aufgabe,
-        w,
-        sonnetErlaubt ? "Bild: Modell muss Bilder verstehen" : "Bild: Modell muss Bilder verstehen, Budget ueber 80 %",
-      ),
+        `Bild im Chat: ${modellKurz(w.model)} (Bildverstehen)` +
+        (!sonnetErlaubt && !istFremdesModell(w.model) ? " — Budget ueber 80 %" : "") +
+        w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Bild: Modell muss Bilder verstehen"),
     };
   }
 
