@@ -46,6 +46,18 @@ test("die Bild-Sperre haengt am Modell, nicht am Anbieter", async (t) => {
   });
 });
 
+test("chatAufruf uebersetzt Bilder nach image_url — der tragende Pfad fuer Chat-Fotos", () => {
+  // Review-Befund Phase 3 (Runde 2): seit die vision-Vorgabe GLM ist, laeuft
+  // JEDES Chat-Foto durch diese Uebersetzung. Sie sah aber weiterhin aus wie
+  // eine unerreichbare Vorsichtsmassnahme — wer ihr das glaubt und den Block
+  // entfernt, schickt ein Foto OHNE Bildteil an GLM, und der Athlet bekommt
+  // eine erfundene Analyse ueber ein Bild, das nie ankam. Der Kommentar ist
+  // korrigiert; dieser Test faengt die Entfernung, nicht nur der Kommentar.
+  const s = lies("../lib/llm/chatAufruf.ts");
+  assert.match(s, /image_url.*data:\$\{q\.media_type\};base64,\$\{q\.data\}/, "base64-Bilder muessen als Data-URL rausgehen");
+  assert.match(s, /q\.type === "url"/, "auch URL-Quellen muessen uebersetzt werden");
+});
+
 test("der OpenRouter-Request traegt Bild, Datei und Parser-Plugin (Quelltext)", () => {
   // Der Body entsteht inline im fetch von ueberOpenRouter — ohne laufendes
   // Netz ist der Quelltext die pruefbare Ebene (dieselbe Bauart wie

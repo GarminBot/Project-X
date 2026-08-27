@@ -159,10 +159,16 @@ function nachrichtenNachOpenAi(system: string, messages: Anthropic.MessageParam[
       if (b.type === "text") {
         if (b.text.trim()) textTeile.push({ type: "text", text: b.text });
       } else if (b.type === "image") {
-        // Bilder: DeepSeek kann keine (siehe lib/llm/modelle.ts), und das
-        // Routing laesst sie deshalb gar nicht erst auf ein fremdes Modell.
-        // Die Uebersetzung steht hier trotzdem — sonst waere ein spaeter
-        // ergaenztes bildfaehiges Modell still kaputt.
+        // Seit Phase 3 der TRAGENDE Pfad fuer jedes Chat-Foto — nicht mehr
+        // die Vorsichtsmassnahme, als die dieser Block gebaut wurde: die
+        // vision-Route liefert mit fremdErlaubt+ENABLE_OPENROUTER GLM
+        // (bilder: true in lib/llm/modelle.ts), und beide Chat-Pfade routen
+        // ein Bild genau dorthin. Die harte Sperre ist NICHT dieser Block,
+        // sondern brauchtBilder im Routing: ein Modell ohne Bildverstaendnis
+        // (DeepSeek) kommt hier nie an. Wer diesen Block entfernt, schickt
+        // ein Foto OHNE Bildteil an GLM — die "erfundene Analyse ueber ein
+        // Bild, das nie ankam". tests/multimodalOpenrouter.test.mjs nagelt
+        // ihn deshalb am Quelltext fest.
         const q = b.source;
         if (q.type === "base64") {
           textTeile.push({ type: "image_url", image_url: { url: `data:${q.media_type};base64,${q.data}` } });

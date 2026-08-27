@@ -203,6 +203,14 @@ export async function extractTrainingHistoryFromPdf(
   // liest bei OpenRouter der file-parser (mistral-ocr) vor dem Modell.
   // Ohne userId (theoretischer Altpfad — alle echten Aufrufer geben eine mit)
   // entscheidet die Code-Vorgabe ohne Athletenwahl.
+  //
+  // BEWUSST: ohne ENABLE_OPENROUTER faellt der Zweig auf HAIKU zurueck (die
+  // Zweig-Vorgabe seit jeher), nicht auf das alte Sonnet — ein Sonnet-
+  // Sonderweg hier waere genau der Task-Default auf Anthropic, den Phase 4/5
+  // abbaut. Wer das starke Modell fuer Dokumente will, stellt es ohne Deploy
+  // auf /admin -> Modellwahl -> "Interne Ableitungen". Zu wissen dabei:
+  // dieser Aufrufer ist der einzige des Zweigs OHNE maschinelle
+  // Gegenpruefung (mitSparModell) — was hier verloren geht, merkt niemand.
   const routing = userId
     ? await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true })
     : route("profile_update", undefined, { fremdErlaubt: true });
