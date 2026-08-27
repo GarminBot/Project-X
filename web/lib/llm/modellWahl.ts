@@ -69,9 +69,10 @@ export type AufgeloesteWahl = {
 export const FELD_AUFGABEN: Record<ModellFeld, TaskTyp[]> = {
   chat: ["chat"],
   bild: ["vision"],
-  // Phase 1 des GLM-Umbaus: erst die Neuerstellung. Der rollende Tageslauf
-  // ("plan-roll") kommt in Phase 2 dazu — bis dahin steuert ihn der Code.
-  plan: ["plan"],
+  // Seit Phase 2 des GLM-Umbaus steuert das Feld BEIDE Plan-Aufgaben —
+  // Neuaufbau und rollender Tag sind dieselbe fachliche Entscheidung, zwei
+  // getrennte Felder waeren zwei Stellen, an denen sie auseinanderlaeuft.
+  plan: ["plan", "plan-roll"],
   proaktiv: ["proaktiv", "proaktiv-kurz"],
   intern: ["profile_update"],
 };

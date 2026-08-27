@@ -1247,7 +1247,10 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       let response = await chatAufruf({
         model: routing.model,
         thinking: routing.thinking,
-        maxTokens: COACH_PROACTIVE_MAX_TOKENS + 1500,
+        // Geroutetes Budget mit erprobter Untergrenze (Muster lib/meal.ts) —
+        // GLMs Pflicht-Reasoning zaehlt gegen dieselbe Grenze wie Text und
+        // Werkzeug-Aufruf.
+        maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500,
         system,
         tools: [PLAN_EDIT_TOOL],
         messages,
@@ -1271,7 +1274,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         response = await chatAufruf({
           model: routing.model,
           thinking: routing.thinking,
-          maxTokens: COACH_PROACTIVE_MAX_TOKENS,
+          maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS),
           system,
           messages: withClosingRequest(messages),
         });

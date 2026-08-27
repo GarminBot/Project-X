@@ -47,3 +47,27 @@ test("nutritionStore benutzt das geroutete maxTokens an beiden Aufrufen", () => 
   const treffer = s.match(/maxTokens: Math\.max\(routing\.maxTokens, 3000\)/g) ?? [];
   assert.equal(treffer.length, 2);
 });
+
+test("die vier proaktiven Pfade benutzen das geroutete maxTokens (seit Phase 2)", () => {
+  // Dieselbe Fehlerklasse wie oben, von der Runde-2-Verifikation der Phase 0
+  // benannt: die Pfade sendeten fest COACH_PROACTIVE_MAX_TOKENS, der
+  // Routing-Wert hatte dort keinen Leser. Mit GLM als proaktiv-Vorgabe
+  // (Pflicht-Reasoning) gehoert die Luft aus dem Routing an den Request —
+  // die erprobte Konstante bleibt als Untergrenze.
+  const erwartung = /Math\.max\(routing\.maxTokens, COACH_PROACTIVE_MAX_TOKENS\)/g;
+  for (const [datei, anzahl] of [
+    ["../lib/briefing.ts", 2],
+    ["../lib/healthAlert.ts", 1],
+    ["../lib/nutrition.ts", 1],
+    ["../lib/sync.ts", 2],
+  ]) {
+    const s = lies(datei);
+    const treffer = s.match(erwartung) ?? [];
+    assert.equal(treffer.length, anzahl, `${datei}: ${treffer.length} statt ${anzahl} Leser`);
+    assert.equal(
+      /maxTokens: COACH_PROACTIVE_MAX_TOKENS\b/.test(s),
+      false,
+      `${datei}: die Konstante steht noch nackt am Aufruf`,
+    );
+  }
+});

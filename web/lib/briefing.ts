@@ -59,7 +59,7 @@ import { gleicheRhrMethode } from "./restingHrMethod";
 const BRIEFING_INSTRUCTION = `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
 
 So baust du sie:
-1. Kurzer Gruss mit seinem Vornamen aus dem Athletenprofil, passend zur UHRZEIT unten. Ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
+1. Kurzer Gruss mit seinem Vornamen aus dem Athletenprofil — BUCHSTABE FUER BUCHSTABE so geschrieben, wie er dort steht, nie nach Gehoer (aus "Fynn" darf nie "Finn" werden; im Zweifel den Namen aus dem Profil kopieren statt tippen). Passend zur UHRZEIT unten: ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
 2. Die Nacht: JEDEN Rohwert nennen, der unter "Morgenzahlen" steht — Schlafdauer, Schlafscore, Ruhepuls und HRV, jeweils MIT der Abweichung von seiner Norm, wenn sie dort angegeben ist. Das ist R-50 (Abschnitt 5.8) und keine Stilfrage: der Athlet soll sehen, WORAUF sich deine Einschaetzung stuetzt, nicht nur das Ergebnis. Erst danach dein Urteil in einem Satz ("9.1 h, zwei ueber deiner Norm — das sieht gut aus"). Liegt ein Wert nicht vor, lass GENAU IHN weg; liegt gar nichts vor, lass den ganzen Punkt weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
 3. Was heute ansteht, konkret aus dem Trainingsplan-Block: Name der Einheit, Dauer oder Distanz, Intensitaet/Zone. Nicht "eine lockere Einheit", sondern was wirklich dort steht. Ist heute Ruhetag, sag das klar und ohne Fuellsel.
 4. Genau EIN praktischer Hinweis, der heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Verpflegung vor/nach der Einheit, Uhrzeit-Empfehlung, oder ein Erholungshinweis.
@@ -493,7 +493,10 @@ export async function sendMorningBriefing(
       return r;
     };
 
-    let antwort = await aufruf(COACH_PROACTIVE_MAX_TOKENS);
+    // Das geroutete Budget mit dem erprobten Wert als Untergrenze (dasselbe
+    // Muster wie lib/meal.ts): bei GLM zaehlt das Pflicht-Reasoning gegen
+    // dieselbe Grenze, und der Routing-Wert traegt die noetige Luft.
+    let antwort = await aufruf(Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS));
     text = antwort.text;
 
     // Abgeschnitten oder leer trotz grossem Budget? EIN Versuch mit noch mehr
@@ -503,7 +506,7 @@ export async function sendMorningBriefing(
       console.warn(
         `Morgen-Briefing ${userId}: stop_reason=${antwort.stopReason}, ${text.length} Zeichen — zweiter Versuch.`,
       );
-      antwort = await aufruf(COACH_PROACTIVE_MAX_TOKENS + 1500, "\n\nWICHTIG: Hoechstens 5 kurze Saetze.");
+      antwort = await aufruf(Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500, "\n\nWICHTIG: Hoechstens 5 kurze Saetze.");
       text = antwort.text;
       if (antwort.stopReason === "max_tokens" && text) text = kappeAmSatzende(text);
     }

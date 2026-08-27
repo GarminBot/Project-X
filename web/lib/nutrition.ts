@@ -207,8 +207,9 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
     // und anders als bei Prosa ist die Ausgabe hier schema-gebunden —
     // abgeschnitten heisst unparsbar, der Tag ist verbraucht und es kommt
     // nichts. lib/coach.ts nennt den Naehrstoff-Hinweis ausdruecklich als
-    // einen der Pfade, fuer die 2500 gelten.
-    maxTokens: COACH_PROACTIVE_MAX_TOKENS,
+    // einen der Pfade, fuer die 2500 gelten. Seit Phase 2 mit dem gerouteten
+    // Budget als Obergrenze-Kandidat (GLMs Pflicht-Reasoning braucht Luft).
+    maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS),
     system: [
       {
         type: "text",

@@ -85,16 +85,17 @@ test("Plan-Modell ist wieder eine Athletenwahl — vollstaendig verdrahtet", asy
     assert.deepEqual(ohneDenken.thinking, { type: "disabled" });
   });
 
-  await t.test("der rollende Plantag ignoriert die Plan-Wahl WEITERHIN (bis Phase 2)", () => {
-    // Phase 1 verdrahtet nur den Neuaufbau. FELD_AUFGABEN.plan fuehrt
-    // plan-roll erst, wenn Phase 2 die Route umstellt — bis dahin darf die
-    // Wahl dort nichts aendern, sonst widerspricht die /admin-Anzeige dem
-    // tatsaechlichen Verhalten.
-    assert.ok(!FELD_AUFGABEN.plan.includes("plan-roll"), "plan-roll haengt schon am Feld — dann muss route() die Wahl dort auch lesen");
-    const wahl = { plan: SONNET };
+  await t.test("der rollende Plantag folgt der Plan-Wahl (seit Phase 2)", () => {
+    // Neuaufbau und rollender Tag sind dieselbe fachliche Entscheidung und
+    // teilen sich das Feld — /admin-Anzeige (FELD_AUFGABEN) und Verhalten
+    // (route) muessen dabei dasselbe sagen.
+    assert.ok(FELD_AUFGABEN.plan.includes("plan-roll"), "plan-roll haengt nicht mehr am Feld");
     const ohne = route("plan-roll", undefined, { fremdErlaubt: true });
-    const mit = route("plan-roll", undefined, { fremdErlaubt: true, wahl, wahlHerkunft: { plan: "user_override" } });
-    assert.equal(mit.model, ohne.model);
+    assert.equal(ohne.model, GLM, "Vorgabe seit Phase 2: GLM");
+    const mit = route("plan-roll", undefined, { fremdErlaubt: true, wahl: { plan: SONNET }, wahlHerkunft: { plan: "user_override" } });
+    assert.equal(mit.model, SONNET, "die Plan-Wahl muss auch den rollenden Tag steuern");
+    assert.equal(mit.batch, false, "der rollende Tag laeuft IMMER direkt — Batch gehoert nur dem Neuaufbau");
+    assert.equal(mit.entscheidung.herkunft, "user_override");
   });
 
   await t.test("die anderen Felder wirken unveraendert (Regression)", () => {

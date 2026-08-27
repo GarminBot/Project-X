@@ -15,7 +15,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_CHAT_MODEL, COACH_MAX_TOKENS } from "./coach";
 import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
-import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, PRO, SONNET } from "./llm/modelle";
+import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
 // Die IDs selbst stehen in lib/llm/modelle.ts — hier nur weitergereicht, damit
@@ -89,10 +89,11 @@ export type TaskTyp =
    * Rollender Tageslauf: haengt einen Tag an und baut einen aus.
    *
    * Eigene Aufgabe statt der vollstaendigen Planung, weil die Rechnung eine
-   * andere ist. Gemessen am 18.08.: der Output faellt von 3'453 auf ~650
-   * (77 % davon sind das Referenzdokument). Damit wird DeepSeek V4 Pro hier
-   * bezahlbar — 1.85 $/Monat gegen 4.02 $ heute — und Pro ist das staerkste
-   * verfuegbare Modell fuer genau diese Aufgabe.
+   * andere ist (Output ~650 statt ~3'400 Tokens, gemessen am 18.08.). Die
+   * Begruendung "damit wird Pro bezahlbar" ist seit Phase 2 des GLM-Umbaus
+   * Geschichte — beide Plan-Aufgaben laufen auf GLM und teilen sich das
+   * /admin-Feld "plan"; getrennt bleiben sie wegen der unterschiedlichen
+   * Budgets (maxTokens, Batch-Frage) und Ausloeser.
    */
   | "plan-roll"
   /** Der Morgengruss — die eine Nachricht, die der Athlet jeden Tag liest. */
@@ -349,21 +350,25 @@ export function route(
   const fremd = { fremdErlaubt: opts.fremdErlaubt };
 
   if (aufgabe === "plan-roll") {
-    // Vorgabe Pro, nicht Sonnet: siehe die Rechnung am Typ oben.
+    // VORGABE GLM (Phase 2 des GLM-Umbaus, 27.08.2026): dieselbe Rechnung
+    // wie beim vollstaendigen Neuaufbau — Index 57 gegen Pros 53 bei rund
+    // einem Neuntel des Preises, und der Live-Test hat Schema-Treue und
+    // Werkzeug-Zuverlaessigkeit belegt. Pro entfaellt damit als Vorgabe
+    // (es war nur +1 Indexpunkt gegenueber Flash zum zehnfachen Preis).
     //
-    // KEINE ATHLETENWAHL — NOCH. Seit Phase 1 des GLM-Umbaus ist "plan"
-    // wieder ein waehlbares Feld (lib/llm/modellWahl.ts), es steuert aber nur
-    // den vollstaendigen Neuaufbau; FELD_AUFGABEN.plan fuehrt plan-roll erst,
-    // wenn Phase 2 diesen Zweig umstellt. Bis dahin darf die Wahl hier nichts
-    // aendern, sonst widerspricht die /admin-Anzeige dem Verhalten
-    // (tests/planModellWahl.test.mjs haelt beides aneinander fest).
-    // Pro NUR, wenn der Aufrufer fremde Modelle zulaesst UND OpenRouter
+    // MIT ATHLETENWAHL: das Feld "plan" steuert seit Phase 2 BEIDE
+    // Plan-Aufgaben (FELD_AUFGABEN.plan) — Neuaufbau und rollender Tag sind
+    // dieselbe fachliche Entscheidung, zwei getrennte Felder waeren zwei
+    // Stellen, an denen sie auseinanderlaufen kann. Eine Anthropic-Wahl
+    // laeuft hier DIREKT (der rollende Tag hat mit ~650 Output-Tokens kein
+    // Zeitdeckel-Problem — der Batch-Umweg gehoert nur dem Neuaufbau).
+    // GLM NUR, wenn der Aufrufer fremde Modelle zulaesst UND OpenRouter
     // ueberhaupt eingeschaltet ist. Ohne das waere die Vorgabe ein Modell,
     // das dieser Aufruf gar nicht erreichen kann — und der rollende Tag
     // fiele lautlos aus, statt auf das bisherige Verhalten zurueckzufallen.
     const rollVorgabe =
-      opts.fremdErlaubt && openrouterAktiv() ? PRO : sonnetErlaubt ? SONNET : HAIKU;
-    const w = waehleModell(rollVorgabe, undefined, fremd, undefined);
+      opts.fremdErlaubt && openrouterAktiv() ? GLM : sonnetErlaubt ? SONNET : HAIKU;
+    const w = waehleModell(rollVorgabe, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
     return {
       model: w.model,
       // 8000 statt 4000 (27.08.2026): Vorbereitung auf GLM, dessen Reasoning
@@ -417,12 +422,15 @@ export function route(
       // Nur Anthropic hat eine Batch API. Ein fremdes Modell muss synchron
       // laufen — sonst wanderte es in einen Batch-Pfad, den es nicht gibt.
       batch: anbieterVon(w.model) === "anthropic",
+      // Am TATSAECHLICH aufgeloesten Modell formuliert, nicht an der Lage:
+      // mit offener Wahl kann hier auch Haiku stehen, und "Sonnet ueber
+      // Batch" neben der Modellspalte "Haiku 4.5" waere genau die
+      // widerspruechliche Diagnose, an der dieses Projekt schon Zeit
+      // verloren hat (Runde-3-Notiz des Reviews).
       grund:
         (anbieterVon(w.model) !== "anthropic"
           ? `Plan: ${modellKurz(w.model)} direkt (Sekunden statt Batch)`
-          : sonnetErlaubt
-            ? "Plan: Sonnet ueber Batch (halber Preis)"
-            : "Plan: Budget ueber 80 % — vereinfachte Version auf Haiku") + w.hinweis,
+          : `Plan: ${modellKurz(w.model)} ueber Batch (halber Preis)${sonnetErlaubt ? "" : " — Budget ueber 80 %"}`) + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Plan"),
     };
   }
@@ -473,13 +481,13 @@ export function route(
     // Ueber COACH_PROAKTIV_KURZ_MODEL umstellbar, falls die Qualitaet im
     // Alltag doch abfaellt — der Wechsel ist dann eine Umgebungsvariable,
     // kein Code-Umbau.
-    // MIT AUF PRO (22.08.2026). Der Betreiber hat den Morgengruss benannt;
-    // hier haengen Post-Workout-Rueckmeldung, Gesundheitsalarm und
-    // Naehrstoff-Hinweis dran — dieselbe Sorte ungefragter Nachricht an
-    // denselben Athleten. Sie auf einem anderen Modell laufen zu lassen waere
-    // eine Inkonsistenz, die niemand beabsichtigt hat.
+    // AUF GLM (Phase 2 des GLM-Umbaus, 27.08.2026), wie der Morgengruss —
+    // dieselbe Sorte ungefragter Nachricht an denselben Athleten, dasselbe
+    // Modell. Die Prosa-Probe des Live-Tests (Briefing-Faktenblock) war gut;
+    // der beobachtete Namens-Wackler ist per Prompt adressiert
+    // (lib/briefing.ts, Name woertlich vorgegeben).
     const kurzVorgabe =
-      process.env.COACH_PROAKTIV_KURZ_MODEL || (opts.fremdErlaubt && openrouterAktiv() ? PRO : HAIKU);
+      process.env.COACH_PROAKTIV_KURZ_MODEL || (opts.fremdErlaubt && openrouterAktiv() ? GLM : HAIKU);
     const w = waehleModell(kurzVorgabe, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
@@ -495,12 +503,12 @@ export function route(
 
   if (aufgabe === "proaktiv") {
     // Proaktive Nachrichten sind das Aushaengeschild (Session 33: "noch nie
-    // eine gute Morgen-Nachricht bekommen") — aber sie sind auch selten.
-    // Sonnet bleibt hier, solange das Budget es hergibt.
-    // VORGABE PRO (22.08.2026). Der Morgengruss ist die Nachricht, an der der
-    // Betreiber die Qualitaet misst — und Pro ist im Median dreimal schneller
-    // als Flash (4'676 gegen 12'952 ms), bei deutlich hoeherer Modellstufe.
-    const proaktivVorgabe = opts.fremdErlaubt && openrouterAktiv() ? PRO : sonnetErlaubt ? SONNET : HAIKU;
+    // eine gute Morgen-Nachricht bekommen").
+    // VORGABE GLM (Phase 2 des GLM-Umbaus, 27.08.2026): Index 57 liegt UEBER
+    // Pro (53) und Sonnet (53-55) — der Wechsel ist hier kein Sparkompromiss,
+    // sondern die staerkere Stufe zum niedrigeren Preis. Der Namens-Wackler
+    // aus der Prosa-Probe ist per Prompt adressiert (lib/briefing.ts).
+    const proaktivVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : sonnetErlaubt ? SONNET : HAIKU;
     const w = waehleModell(proaktivVorgabe, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
@@ -509,7 +517,9 @@ export function route(
       kurz: false,
       kontextVoll: kontextVollFuer(w.model),
       batch: false,
-      grund: (sonnetErlaubt ? "Proaktiv: Sonnet" : "Proaktiv: Budget ueber 80 % — Haiku") + w.hinweis,
+      // Am aufgeloesten Modell formuliert, nicht an der Lage — der alte Text
+      // ("Proaktiv: Sonnet") stand nach dem GLM-Wechsel neben model=GLM.
+      grund: `Proaktiv: ${modellKurz(w.model)}${sonnetErlaubt ? "" : " (Budget ueber 80 %)"}` + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, sonnetErlaubt ? "Morgengruss" : "Morgengruss, Budget ueber 80 %"),
     };
   }
@@ -518,10 +528,11 @@ export function route(
     // Seit strukturiert.ts auch OpenRouter kann, ist dieser Pfad waehlbar —
     // vorher stand hier hart HAIKU, und eine Einstellung auf /admin hatte
     // keine Wirkung.
-    // Flash reicht: das sind schema-gebundene Umformungen, deren Ergebnis
-    // maschinell geprueft wird (mitSparModell) — ein Fehlgriff faellt im Code
-    // auf, nicht erst dem Athleten.
-    const internVorgabe = opts.fremdErlaubt && openrouterAktiv() ? FLASH : HAIKU;
+    // AUF GLM (Phase 2 des GLM-Umbaus, 27.08.2026): schema-gebundene
+    // Umformungen mit maschineller Pruefung (mitSparModell) — GLM traf im
+    // Werkzeug-Livetest die Schemata exakt, und je seltener die Pruefung
+    // durchfaellt, desto seltener zahlt der teure Sonnet-Zweitversuch.
+    const internVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : HAIKU;
     const w = waehleModell(internVorgabe, opts.wahl?.intern, fremd, opts.wahlHerkunft?.intern);
     return {
       model: w.model,

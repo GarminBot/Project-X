@@ -112,7 +112,9 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       userId,
       label: "alarm",
       model: routing.model,
-      maxTokens: COACH_PROACTIVE_MAX_TOKENS,
+      // Geroutetes Budget mit erprobter Untergrenze (Muster lib/meal.ts) —
+      // GLMs Pflicht-Reasoning zaehlt gegen dieselbe Grenze.
+      maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS),
       thinking: routing.thinking,
       // Bloecke, nicht String: der Breakpoint auf dem gemeinsamen Teil ist
       // der Grund, warum sich alle proaktiven Pfade einen Cache-Eintrag teilen.

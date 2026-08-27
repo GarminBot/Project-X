@@ -153,13 +153,13 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
 // Normalbetrieb.
 test("die eingestellte Modellwahl gilt", async (t) => {
   const erwartet = {
-    chat: FLASH,
-    proaktiv: PRO, // Morgengruss
-    "proaktiv-kurz": PRO, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis
-    "plan-roll": PRO, // die taegliche Fortschreibung
+    chat: FLASH, // die EINE Aufgabe, die laut Betreiber-Entscheid auf DeepSeek bleibt
+    proaktiv: GLM, // Morgengruss — seit Phase 2
+    "proaktiv-kurz": GLM, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis — seit Phase 2
+    "plan-roll": GLM, // die taegliche Fortschreibung — seit Phase 2
     plan: GLM, // der 14-Tage-Neuaufbau — seit Phase 1 direkt auf GLM, ohne Batch
-    vision: SONNET, // Bilder — DeepSeek kann keine
-    profile_update: FLASH,
+    vision: SONNET, // Bilder — bis Phase 3
+    profile_update: GLM, // interne Umformungen — seit Phase 2
   };
   for (const [typ, modell] of Object.entries(erwartet)) {
     await t.test(`${typ} laeuft auf ${modell}`, () => {
