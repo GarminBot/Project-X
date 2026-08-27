@@ -513,7 +513,13 @@ export function route(
     const w = waehleModell(internVorgabe, opts.wahl?.intern, fremd, opts.wahlHerkunft?.intern);
     return {
       model: w.model,
-      maxTokens: 2000,
+      // 4000 statt 2000 (27.08.2026): GLM ist ab Phase 0 als intern-Modell
+      // waehlbar, und sein Pflicht-Reasoning zaehlt gegen max_tokens (im
+      // Werkzeug-Test 40, im Plan-Test bis 1'700 Denk-Tokens). Bei 2000
+      // haette eine nachdenkliche Uhr-Schrittfolge das Schema-JSON
+      // abgeschnitten — und ein abgeschnittenes JSON wirft beim Parsen,
+      // nicht beim Modell. Kostenfrei: abgerechnet wird, was entsteht.
+      maxTokens: 4000,
       // Reine Umformung nach festem Schema — Denken bringt hier nichts und
       // wuerde nur das knappe max_tokens auffressen.
       // Reine Umformung nach festem Schema — Denken bringt nichts und wuerde

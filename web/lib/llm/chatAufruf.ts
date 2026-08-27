@@ -26,7 +26,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop, type SystemBlock } from "./aufruf";
-import { anbieterListeFuer, maxTokensFuer } from "./modelle";
+import { anbieterListeFuer, brauchtReasoning, maxTokensFuer } from "./modelle";
 import { protokolliereNutzung } from "../usage";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, AnbieterNichtErreichbar, type RueckfallGrund } from "./rueckfall";
 
@@ -395,7 +395,19 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
         // dasselbe max_tokens wie der sichtbare Text. Mit 20'000 statt 8192
         // ist dieser Engpass weg, deshalb ist Denken jetzt eine Entscheidung
         // des Routings statt eine feste Sperre.
-        reasoning: a.reasoning ? { effort: a.reasoning } : { enabled: false },
+        //
+        // AUSNAHME wie in openrouterBody.ts: ein Modell mit Reasoning-PFLICHT
+        // (GLM) beantwortet `enabled: false` mit 400 — live gemessen am
+        // 27.08.2026. Liefert das Routing keinen Effort (vision) oder
+        // ausdruecklich false (Drosselung), faellt so ein Modell auf "low"
+        // statt auf die Abschaltung, die es nicht kennt. Ohne diese Zeile
+        // waere GLM als Bild-Modell auf /admin waehlbar UND jeder Aufruf ein
+        // Totalausfall.
+        reasoning: a.reasoning
+          ? { effort: a.reasoning }
+          : brauchtReasoning(a.model)
+            ? { effort: "low" }
+            : { enabled: false },
         provider: {
           only: anbieterListeFuer(a.model),
           // allow_fallbacks: TRUE, und das ist der Kern des Phase-4-Fixes.
