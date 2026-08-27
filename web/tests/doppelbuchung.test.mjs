@@ -110,16 +110,21 @@ test("die Chat-Pfade duerfen weiterhin selbst buchen", async (t) => {
   // Aufrufer die cache_control-Frist kennt und die Schicht nicht. Wer die
   // Regel oben zu weit fasst, entfernt hier die einzige Buchung.
   const schicht = readFileSync(join(WURZEL, "lib/llm/chatAufruf.ts"), "utf8");
-  await t.test("chatAufruf bucht nur den Fehlversuch", () => {
-    // Die Aufrufstelle, nicht die import-Zeile.
-    const i = schicht.indexOf("protokolliereNutzung({");
-    assert.ok(i > 0, "chatAufruf protokolliert gar nicht mehr?");
-    assert.match(schicht.slice(i, i + 300), /usage: \{\}/);
-    assert.equal(
-      schicht.split("protokolliereNutzung({").length - 1,
-      1,
-      "chatAufruf bucht an mehr als einer Stelle — dann stimmt die Arbeitsteilung mit den Aufrufern nicht mehr",
-    );
+  await t.test("chatAufruf bucht nur Fehlversuche — an beiden Stellen als Nullzeile", () => {
+    // Seit Phase 4 (Runde 3) sind es ZWEI Stellen: die Fehlzeile des
+    // Primaerversuchs und die des gescheiterten Kreuz-Versuchs (vorher
+    // verschwand der zweite, bis zu 120 s lange Request spurlos aus
+    // api_usage). Die Arbeitsteilung bleibt: der ERFOLG bucht beim Aufrufer
+    // — deshalb muss JEDE Stelle hier eine usage:{}-Nullzeile sein.
+    const stellen = [...schicht.matchAll(/protokolliereNutzung\(\{/g)];
+    assert.equal(stellen.length, 2, "chatAufruf bucht an einer unerwarteten Zahl von Stellen");
+    for (const m of stellen) {
+      assert.match(
+        schicht.slice(m.index, m.index + 400),
+        /usage: \{\}/,
+        "eine chatAufruf-Buchung traegt echte Tokens — dann bucht der Erfolg doppelt (Aufrufer + Schicht)",
+      );
+    }
   });
 
   await t.test("und die Aufrufer buchen den Erfolg", () => {

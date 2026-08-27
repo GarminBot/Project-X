@@ -571,14 +571,37 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
       throw new AnbieterNichtErreichbar(a.model, grund, urspruenglich ? { cause: urspruenglich } : undefined);
     }
     console.error(`[llm] ${a.model} fehlgeschlagen (${grund}), Kreuz-Rueckfall auf ${gegen}`);
+    // Ab HIER messen, nicht ab t0 — sonst truege die Fehlzeile unten die
+    // Primaerdauer noch einmal, und die Frist-Kalibrierung misst genau das
+    // Falsche, worum es ihr geht (Review-Befund Phase 4, Runde 3).
+    const t1 = Date.now();
     try {
       const r = await mitWiederholung(() => versuch(gegen), { label, model: gegen });
       meldeErfolg(gegen);
       r.rueckfall = true;
       return fertig(r, grund);
     } catch (err2) {
-      if (!(err2 instanceof Error && err2.name === "ZeitbudgetErschoepft")) meldeFehlschlag(gegen);
+      const eigenesBudget2 = err2 instanceof Error && err2.name === "ZeitbudgetErschoepft";
+      if (!eigenesBudget2) meldeFehlschlag(gegen);
       spurFehler(label, `${a.model} -> ${gegen}`, err2);
+      // Dieselbe Nullzeile wie fuer den Primaerversuch (Begruendung dort):
+      // ein bis zu 120 s langer, moeglicherweise abgerechneter Request darf
+      // nicht spurlos aus api_usage verschwinden. fallbackFrom unterscheidet
+      // die beiden 0-Token-Zeilen desselben Zuges (die Primaerzeile laesst es
+      // null). Bei ZeitbudgetErschoepft keine Zeile: fristMs wirft VOR dem
+      // fetch, es wurde nichts abgesetzt.
+      if (a.userId && !eigenesBudget2) {
+        await protokolliereNutzung({
+          userId: a.userId,
+          model: gegen,
+          label,
+          usage: {},
+          provider: anbieterListeFuer(gegen)[0] ?? "openrouter",
+          durationMs: Date.now() - t1,
+          fallbackFrom: a.model,
+          fallbackGrund: istZeitueberschreitung(err2) ? "timeout" : "provider_fehler",
+        }).catch(() => {});
+      }
       throw new AnbieterNichtErreichbar(a.model, grund, { cause: err2 });
     }
   };

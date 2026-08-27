@@ -18,10 +18,6 @@ import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
 import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
-// Die IDs selbst stehen in lib/llm/modelle.ts — hier nur weitergereicht, damit
-// die bisherigen Importeure sich nicht aendern mussten.
-export { HAIKU, SONNET };
-
 /**
  * ⚠️ MINDESTGROESSE DES GECACHTEN PREFIX — auf Haiku 4.5 ANDERS ALS AUF SONNET.
  *

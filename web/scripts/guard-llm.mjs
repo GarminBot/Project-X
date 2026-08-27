@@ -77,7 +77,15 @@ const REGELN = [
     // lib/phasePlan.ts (HAIKU fuer die budget_tokens-Denk-Form des
     // Batch-Requests, SONNET als PLAN_MODELL-Default des Anthropic-only-
     // Batch-Wegs — genutzt von measure-Route und Tests).
-    muster: /import\s*\{[^}]*\b(SONNET|HAIKU|PRO)\b[^}]*\}\s*from\s*["'][^"']*llm\/modelle["']/,
+    // OHNE Herkunfts-Anker (Runde 3): mit `from ".../llm/modelle"` im Muster
+    // liess sich die Regel ueber einen Re-Export umgehen — der tote
+    // `export { HAIKU, SONNET }` in modelRouting.ts ist deshalb entfernt,
+    // und die Regel prueft den NAMEN, egal woher er kommt. Bei diesen drei
+    // Namen ist eine zufaellige Kollision unwahrscheinlich genug.
+    // `ganzeDatei`: ein mehrzeiliger Import wuerde der zeilenweisen Pruefung
+    // entgehen — diese Regel laeuft deshalb gegen den Dateiinhalt am Stueck.
+    muster: /import\s*\{[^}]*\b(SONNET|HAIKU|PRO)\b[^}]*\}\s*from/,
+    ganzeDatei: true,
     erlaubt: (p) => p.startsWith(PROVIDER_SCHICHT) || p === join("lib", "modelRouting.ts") || p === join("lib", "phasePlan.ts"),
     hinweis: "Das Modell kommt aus route()/routeFuerAthlet(); ein Rueckfall-Ziel aus rueckfallModellFuer().",
   },
@@ -116,15 +124,30 @@ for (const voll of dateien(WURZEL)) {
   const pfad = relative(WURZEL, voll);
   // Der Guard selbst nennt die Muster naturgemaess.
   if (pfad === join("scripts", "guard-llm.mjs")) continue;
-  const zeilen = readFileSync(voll, "utf8").split("\n");
+  const inhalt = readFileSync(voll, "utf8");
+  const zeilen = inhalt.split("\n");
   zeilen.forEach((zeile, i) => {
     if (istKommentar(zeile)) return;
     for (const regel of REGELN) {
+      if (regel.ganzeDatei) continue;
       if (regel.muster.test(zeile) && !regel.erlaubt(pfad)) {
         funde.push({ pfad, zeile: i + 1, regel: regel.name, hinweis: regel.hinweis, text: zeile.trim().slice(0, 110) });
       }
     }
   });
+  // ganzeDatei-Regeln laufen gegen den Inhalt am Stueck (mehrzeilige
+  // Importe!), die Zeilennummer kommt aus dem Match-Index. Die zeilenweise
+  // Kommentar-Ausnahme greift hier bewusst nicht — ein Import steht nicht in
+  // einem Kommentar, und wer das Muster in Prosa nennt, schreibt es ohne
+  // `from` dahinter.
+  for (const regel of REGELN) {
+    if (!regel.ganzeDatei || regel.erlaubt(pfad)) continue;
+    const m = regel.muster.exec(inhalt);
+    if (m) {
+      const zeile = inhalt.slice(0, m.index).split("\n").length;
+      funde.push({ pfad, zeile, regel: regel.name, hinweis: regel.hinweis, text: m[0].replace(/\s+/g, " ").slice(0, 110) });
+    }
+  }
 }
 
 if (funde.length === 0) {

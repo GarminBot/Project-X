@@ -138,7 +138,7 @@ async function generateWatchStepsMitModell(
   // 4000 stand sonst nur in modelRouting.ts, waehrend hier fest MAX_TOKENS
   // rausgingen — bei GLM (Pflicht-Reasoning zaehlt gegen dieselbe Grenze)
   // haette das die Schrittfolge abschneiden koennen. mitSparModell ruft
-  // diesen Callback fuer BEIDE Modelle auf; fuer den Sonnet-Rueckfall ist der
+  // diesen Callback fuer BEIDE Modelle auf; fuer das Gegenmodell ist der
   // hoehere Wert unschaedlich (abgerechnet wird, was entsteht).
   maxTokens: number,
 ): Promise<WatchStepGenResult> {

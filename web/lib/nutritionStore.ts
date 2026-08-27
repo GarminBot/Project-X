@@ -434,8 +434,10 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
           label: "ernaehrungsziele",
           model,
           // Schema-gebundene Ausgabe: abgeschnitten heisst unparsbar, nicht
-          // "etwas kuerzer". Der Sonnet-Rueckfall in mitSparModell denkt
-          // ausserdem adaptiv, und Denk-Tokens zaehlen gegen dasselbe Budget.
+          // "etwas kuerzer". Reasoning-/Denk-Tokens zaehlen gegen dasselbe
+          // Budget: bei GLM das Pflicht-Reasoning, und bei einem manuellen
+          // Anthropic-Not-Schalter denkt Sonnet 5 hier adaptiv, weil dieser
+          // Aufruf — anders als watchStepGen — kein thinking-Feld setzt.
           // Aus dem Routing mit 3000 als Untergrenze (Review-Befund 27.08.:
           // das geroutete Budget hatte hier keinen Leser — bei GLM zaehlt
           // das Pflicht-Reasoning gegen dieselbe Grenze).
@@ -523,7 +525,7 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
           userId,
           label: "ernaehrungsziele",
           model,
-          // siehe oben — schema-gebunden, Sonnet-Rueckfall denkt mit.
+          // siehe oben — schema-gebunden, Reasoning zaehlt mit.
           maxTokens: Math.max(routing.maxTokens, 3000),
           system: SYSTEM,
           schema: DAY_ONLY_SCHEMA,

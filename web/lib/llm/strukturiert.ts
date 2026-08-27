@@ -462,9 +462,12 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
     return { text: text.trim(), stopReason, usage: usage as Anthropic.Usage, model: a.model, dauerMs: Date.now() - t0 };
   } catch (err) {
     spurFehler(a.label, a.model, err);
-    // KEIN stiller Rueckfall auf Claude: der Aufrufer hat ein Schema erwartet
-    // und faengt den Fehler selbst ab (mitSparModell wiederholt mit dem
-    // starken Modell). Ein Rueckfall hier wuerde diese Entscheidung verstecken.
+    // KEIN Rueckfall auf Anthropic (rueckfallModellFuer liefert fuer
+    // Anthropic-Modelle null, gekreuzt wird nur GLM<->Flash) — und KEIN
+    // zusaetzlicher Rueckfall an DIESER Stelle: der Kreuz-Rueckfall sitzt eine
+    // Ebene hoeher in ueberOpenRouterMitRueckfall, und dieser throw ist genau
+    // das Signal, an dem er entscheidet. Erst wenn auch das Gegenmodell
+    // ausfaellt (oder keins taugt), erreicht der Fehler den Aufrufer.
     throw err;
   } finally {
     clearTimeout(timer);

@@ -70,6 +70,26 @@ test("eine hartkodierte Modell-ID faellt durch", () => {
   });
 });
 
+test("eine importierte Anthropic-Konstante faellt durch — auch mehrzeilig und ueber Umwege", () => {
+  // Runde-3-Befund: die Regel band an den Importpfad llm/modelle und liess
+  // sich ueber einen Re-Export umgehen (der tote in modelRouting.ts ist
+  // entfernt); und die zeilenweise Pruefung haette einen MEHRZEILIGEN Import
+  // nie gesehen. Ohne diese Gegenproben waere ausserdem nie belegt, dass die
+  // Regel ueberhaupt ausloest.
+  imWegwerfBaum('import { SONNET } from "./llm/modelle";\nexport const stark = SONNET;\n', (r) => {
+    assert.equal(r.code, 1, "der Guard hat den einzeiligen Import durchgelassen");
+    assert.match(r.ausgabe, /Importierte Anthropic-Modellkonstante/);
+  });
+  imWegwerfBaum('import {\n  SONNET,\n} from "./llm/modelle";\nexport const stark = SONNET;\n', (r) => {
+    assert.equal(r.code, 1, "der Guard hat den MEHRZEILIGEN Import durchgelassen");
+    assert.match(r.ausgabe, /Importierte Anthropic-Modellkonstante/);
+  });
+  imWegwerfBaum('import { HAIKU } from "./irgendein/reexport";\nexport const stark = HAIKU;\n', (r) => {
+    assert.equal(r.code, 1, "der Guard hat den Re-Export-Umweg durchgelassen");
+    assert.match(r.ausgabe, /Importierte Anthropic-Modellkonstante/);
+  });
+});
+
 test("JEDE registrierte Modell-ID faellt als Schmuggelware durch", async () => {
   // Das Guard-Muster ist eine Positivliste bekannter Praefixe — und die
   // veraltet still: als GLM (z-ai/...) in die Registry kam, kannte der Guard
