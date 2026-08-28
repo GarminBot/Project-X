@@ -1253,6 +1253,16 @@ export const healthMetrics = pgTable(
     // Volumenkuerzung bei Schwelle/HIT, 7-8 deutlich, 9-10 HIT streichen —
     // Z1/Z2 bleibt in JEDER Stufe unangetastet).
     stressScore: integer("stress_score"),
+    // Schritte des Tages. Bisher kamen sie nur aus dem Garmin-Schnappschuss
+    // (garmin_metrics.payload.schritte) — fuer reine Apple-Health-Athleten
+    // fehlte damit die Alltagsaktivitaet, und der Tagesenergiebedarf
+    // (lib/tdee.ts, PAL-Stufe) rechnete mit dem mittleren Richtwert.
+    steps: integer("steps"),
+    // VO2max-SCHAETZUNG des Geraets (Apple: "Cardio Fitness", ml/kg/min).
+    // Garmins Wert liegt weiterhin in garmin_metrics — diese Spalte fuellt
+    // ausschliesslich der Apple-Health-Ingest, damit auch Athleten ohne
+    // Garmin eine VO2max im Coach-Kontext haben.
+    vo2max: real("vo2max"),
   },
   (t) => [unique("health_metrics_user_date_source_unique").on(t.userId, t.date, t.source)],
 );

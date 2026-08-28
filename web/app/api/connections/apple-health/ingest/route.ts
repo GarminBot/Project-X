@@ -89,9 +89,28 @@ export async function GET(req: Request) {
     return Response.json({ error: "date muss YYYY-MM-DD sein." }, { status: 400 });
   }
 
+  // Schlafphasen in STUNDEN, wie sleepHours (der Kurzbefehl rechnet per
+  // "Masseinheit umwandeln" ohnehin in Stunden). Gespeichert werden Minuten,
+  // in denselben Feldnamen wie bei Garmin/Polar/WHOOP (lib/garminSleep.ts) —
+  // damit rendert lib/coach.ts sie ohne Sonderfall. Apples "Kernschlaf"
+  // entspricht dem Leichtschlaf der anderen Anbieter.
+  const phaseMin = (name: string): number | null => {
+    const h = numberParam(url, name);
+    return h == null || h < 0 || h > 24 ? null : Math.round(h * 60);
+  };
+  const phasen = {
+    tiefMin: phaseMin("sleepDeepHours"),
+    remMin: phaseMin("sleepRemHours"),
+    leichtMin: phaseMin("sleepCoreHours"),
+    wachMin: phaseMin("sleepAwakeHours"),
+  };
+  const hatPhasen = Object.values(phasen).some((v) => v != null);
+
+  const stepsRoh = numberParam(url, "steps");
   const item = {
     date,
     sleepHours: numberParam(url, "sleepHours"),
+    ...(hatPhasen ? { sleepDetail: phasen } : {}),
     restingHr: numberParam(url, "restingHr"),
     hrv: numberParam(url, "hrv"),
     bodyBattery: numberParam(url, "bodyBattery"),
@@ -99,6 +118,10 @@ export async function GET(req: Request) {
     // App-Payload-Route nimmt es laengst an, nur die GET-Variante kannte es
     // nicht: der Wert waere kommentarlos verworfen worden.
     weightKg: numberParam(url, "weightKg"),
+    // Schritte fuer die Alltagsaktivitaet im Tagesenergiebedarf (lib/tdee.ts),
+    // VO2max als Apples "Cardio Fitness"-Schaetzung fuer den Coach-Kontext.
+    steps: stepsRoh == null ? null : Math.round(stepsRoh),
+    vo2max: numberParam(url, "vo2max"),
   };
   const nutrition = {
     calories: numberParam(url, "calories"),
@@ -114,6 +137,9 @@ export async function GET(req: Request) {
     item.hrv == null &&
     item.bodyBattery == null &&
     item.weightKg == null &&
+    item.steps == null &&
+    item.vo2max == null &&
+    !hatPhasen &&
     !nutritionSaved
   ) {
     // BEWUSST kein Fehler: genau so sieht der erste Testlauf aus, wenn die
@@ -139,7 +165,10 @@ export async function GET(req: Request) {
     item.restingHr != null ||
     item.hrv != null ||
     item.bodyBattery != null ||
-    item.weightKg != null;
+    item.weightKg != null ||
+    item.steps != null ||
+    item.vo2max != null ||
+    hatPhasen;
   // Unplausible Felder verwirft upsertHealthMetrics einzeln (lib/healthLimits.ts)
   // und meldet sie zurueck. Sie gehoeren in die Antwort: die Metrik-Bezeichner
   // der Export-Apps sind nicht verbindlich dokumentiert, und eine Schlafdauer,
@@ -184,7 +213,14 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
   const { tage, workouts, erkannt, ignoriert } = parseAppleHealthPayload(body);
 
   const messwerte = tage.filter(
-    (t) => t.sleepHours != null || t.restingHr != null || t.hrv != null || t.weightKg != null,
+    (t) =>
+      t.sleepHours != null ||
+      t.sleepDetail != null ||
+      t.restingHr != null ||
+      t.hrv != null ||
+      t.weightKg != null ||
+      t.steps != null ||
+      t.vo2max != null,
   );
   // Auch hier die verworfenen Felder melden — und zwar besonders hier: das ist
   // der Weg der Export-App, also der BEVORZUGTE. Sein Rohwert-Verhalten war
@@ -201,9 +237,12 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
             date: t.date,
             sleepHours: t.sleepHours,
             sleepEndAt: t.sleepEndAt,
+            sleepDetail: t.sleepDetail,
             restingHr: t.restingHr,
             hrv: t.hrv,
             weightKg: t.weightKg,
+            steps: t.steps,
+            vo2max: t.vo2max,
           })),
         )
       : [];
@@ -336,6 +375,9 @@ export async function POST(req: Request) {
       restingHr: toNumber(form.get("restingHr")),
       hrv: toNumber(form.get("hrv")),
       bodyBattery: toNumber(form.get("bodyBattery")),
+      weightKg: toNumber(form.get("weightKg")),
+      steps: toNumber(form.get("steps")),
+      vo2max: toNumber(form.get("vo2max")),
       calories: toNumber(form.get("calories")),
       carbs: toNumber(form.get("carbs")),
       protein: toNumber(form.get("protein")),
@@ -371,6 +413,7 @@ export async function POST(req: Request) {
       const date = typeof x.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.date.trim())
         ? x.date.trim()
         : todayIsoZurich();
+      const steps = toNumber(x.steps);
       return {
         date,
         // Werte tolerant lesen: Kurzbefehle schickt Zahlen je nach Aktion als
@@ -379,6 +422,9 @@ export async function POST(req: Request) {
         restingHr: toNumber(x.restingHr),
         hrv: toNumber(x.hrv),
         bodyBattery: toNumber(x.bodyBattery),
+        weightKg: toNumber(x.weightKg),
+        steps: steps == null ? null : Math.round(steps),
+        vo2max: toNumber(x.vo2max),
         calories: toNumber(x.calories),
         carbs: toNumber(x.carbs),
         protein: toNumber(x.protein),
@@ -391,6 +437,9 @@ export async function POST(req: Request) {
         i.restingHr != null ||
         i.hrv != null ||
         i.bodyBattery != null ||
+        i.weightKg != null ||
+        i.steps != null ||
+        i.vo2max != null ||
         i.calories != null ||
         i.carbs != null ||
         i.protein != null ||
@@ -410,7 +459,14 @@ export async function POST(req: Request) {
   // Messwerte und Tagesbilanz getrennt speichern: die Naehrwerte gehoeren in
   // die meals-Tabelle (als EIN Tageseintrag), nicht zu den Gesundheitsdaten.
   const messwerte = items.filter(
-    (i) => i.sleepHours != null || i.restingHr != null || i.hrv != null || i.bodyBattery != null,
+    (i) =>
+      i.sleepHours != null ||
+      i.restingHr != null ||
+      i.hrv != null ||
+      i.bodyBattery != null ||
+      i.weightKg != null ||
+      i.steps != null ||
+      i.vo2max != null,
   );
   const verworfen = messwerte.length > 0 ? await upsertHealthMetrics(userId, "Apple Health", messwerte) : [];
 

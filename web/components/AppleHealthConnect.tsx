@@ -293,6 +293,8 @@ export default function AppleHealthConnect({
               <code className="rounded bg-surface px-1">RUHEPULS</code>,{" "}
               <code className="rounded bg-surface px-1">HRV</code>,{" "}
               <code className="rounded bg-surface px-1">GEWICHT</code>,{" "}
+              <code className="rounded bg-surface px-1">SCHRITTE</code>,{" "}
+              <code className="rounded bg-surface px-1">VO2MAX</code>,{" "}
               <code className="rounded bg-surface px-1">KALORIEN</code>,{" "}
               <code className="rounded bg-surface px-1">KOHLENHYDRATE</code>,{" "}
               <code className="rounded bg-surface px-1">PROTEIN</code>,{" "}

@@ -35,6 +35,12 @@ export const HEALTH_LIMITS = {
   // Garmins Body Battery und WHOOPs Recovery-Score teilen sich diese Spalte,
   // beide 0-100 (siehe lib/whoop.ts).
   bodyBattery: { min: 0, max: 100, unit: "Punkte" },
+  // Obergrenze grosszuegig: 100k Schritte ist ein Ultramarsch, alles darueber
+  // ein Einheiten- oder Doppelzaehlfehler (iPhone+Watch summiert).
+  steps: { min: 0, max: 100000, unit: "Schritte" },
+  // Apple "Cardio Fitness" bzw. Geraeteschaetzung in ml/kg/min. Unter 15 ist
+  // klinisch, ueber 95 uebermenschlich — beides waere ein anderes Feld.
+  vo2max: { min: 15, max: 95, unit: "ml/kg/min" },
 } as const;
 
 export type HealthLimitFeld = keyof typeof HEALTH_LIMITS;

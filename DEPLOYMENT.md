@@ -421,6 +421,32 @@ der Abendlauf liefert die volle Tagessumme, und der Nährstoff-Check bekommt den
 frischen Eingang, den seine 150-Minuten-Sperre verlangt. **Erst erweitern, dann
 teilen** — der iCloud-Link ist ein Schnappschuss.
 
+**Erweiterung: Schritte, VO2max und Schlafphasen (kostenlos, seit 28.08.2026).**
+Drei weitere Werte mit echtem Abnehmer in der Engine — Schritte wählen die
+Alltagsaktivität im Tagesenergiebedarf (lib/tdee.ts, PAL-Stufe; vorher nur aus
+Garmin), VO2max erscheint im Coach-Kontext, die Phasen unter dem Schlaf wie bei
+Garmin/Polar/WHOOP:
+
+- **Schritte:** "Healthwerte suchen" Typ **Step Count**, *Startdatum ist heute*,
+  kein Limit → **Summe** → Text: `&steps=…`. ACHTUNG Doppelzählung: iPhone UND
+  Watch schreiben Schritte — mit Watch einen Quelle-Filter setzen (Quelle ist
+  die Watch), sonst zählt beides zusammen. Gehört in die ABEND-Automation
+  (morgens wäre der Tagesstand fast null; ein späterer Push überschreibt den
+  früheren desselben Tages).
+- **VO2max:** Typ **VO2 Max** (bzw. "Cardio Fitness"), *letzte 90 Tage*,
+  Neueste zuerst, Limit 1 → Text: `&vo2max=…`. Einheit ml/kg·min.
+- **Schlafphasen** (nur sinnvoll mit Watch): drei weitere Schlaf-Suchen wie die
+  bestehende, aber Filter *Wert ist "Tiefschlaf"* / *"REM-Schlaf"* /
+  *"Kernschlaf"* → je **Summe** (Stunden) → Text: `&sleepDeepHours=…`
+  `&sleepRemHours=…` `&sleepCoreHours=…` (optional `&sleepAwakeHours=…` mit
+  *Wert ist "Wach"*). Der Server speichert Minuten unter denselben Feldnamen
+  wie Garmin — Apples Kernschlaf zählt als Leichtschlaf.
+
+Der App-Weg (Health Auto Export) liefert alle drei automatisch mit, sobald in
+"Select Health Metrics" zusätzlich **Step Count** und **VO2 Max** angehakt sind
+(die Phasen stecken in Sleep Analysis). Unplausibles wird sichtbar verworfen
+(`verworfen` in der Antwort): Schritte 0–100'000, VO2max 15–95.
+
 **Trainings der Apple Watch gehen NICHT per Kurzbefehl** — "Health-Messungen suchen"
 liest Messwerte, aber keine Trainings-Objekte (genau wegen dieser Apple-Lücke gibt es
 einen Markt an Zusatz-Apps dafür). Zwei echte Wege: mit der **Strava-App auf der

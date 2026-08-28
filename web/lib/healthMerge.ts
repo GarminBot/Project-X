@@ -11,7 +11,16 @@
 import { MANUAL_SOURCE, sortiereNachQuelle } from "./sourcePriority";
 
 /** Die Felder, die pro Tag einzeln aus einer anderen Quelle stammen können. */
-export type HealthFeld = "sleepHours" | "sleepEndAt" | "restingHr" | "hrv" | "bodyBattery" | "weightKg" | "stressScore";
+export type HealthFeld =
+  | "sleepHours"
+  | "sleepEndAt"
+  | "restingHr"
+  | "hrv"
+  | "bodyBattery"
+  | "weightKg"
+  | "stressScore"
+  | "steps"
+  | "vo2max";
 
 export type FeldHerkunft = {
   /** Aus welcher Quelle dieser eine Wert stammt. */
@@ -67,6 +76,10 @@ export type GesundheitsZeile = {
   weightKg: number | null;
   /** Subjektiver Stress 1-10 (5.2). Kommt ausschliesslich vom Athleten. */
   stressScore: number | null;
+  /** Schritte des Tages (Apple-Health-Ingest). Absolut — kein Vergleichsfeld. */
+  steps: number | null;
+  /** Geraeteschaetzung in ml/kg/min (Apple "Cardio Fitness"). Absolut. */
+  vo2max: number | null;
 };
 
 export type HealthTag<T extends GesundheitsZeile = GesundheitsZeile> = T & {
@@ -207,6 +220,8 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
     const bbRow = ersteMit(zeilen, "bodyBattery");
     const weightRow = ersteMit(zeilen, "weightKg");
     const stressRow = ersteMit(zeilen, "stressScore");
+    const stepsRow = ersteMit(zeilen, "steps");
+    const vo2Row = ersteMit(zeilen, "vo2max");
     // Ein von Hand getippter Schlafwert ist per Definition endgültig und hat
     // keine Phasenaufteilung — beides gehört dann nicht in die Zeile.
     const schlafVomGeraet = sleepRow && sleepRow.source !== MANUAL_SOURCE ? sleepRow : undefined;
@@ -229,6 +244,8 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
       bodyBattery: bbRow?.bodyBattery ?? null,
       weightKg: weightRow?.weightKg ?? null,
       stressScore: stressRow?.stressScore ?? null,
+      steps: stepsRow?.steps ?? null,
+      vo2max: vo2Row?.vo2max ?? null,
       herkunft: {
         sleepHours: herkunftVon(sleepRow, primaerquelle),
         sleepEndAt: herkunftVon(endRow, primaerquelle),
@@ -237,6 +254,8 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
         bodyBattery: herkunftVon(bbRow, primaerquelle),
         weightKg: herkunftVon(weightRow, primaerquelle),
         stressScore: herkunftVon(stressRow, primaerquelle),
+        steps: herkunftVon(stepsRow, primaerquelle),
+        vo2max: herkunftVon(vo2Row, primaerquelle),
       },
     });
   }

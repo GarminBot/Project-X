@@ -1491,6 +1491,10 @@ export async function upsertHealthMetrics(
     weightKg?: number | null;
     /** Subjektiver Stress 1-10 (5.2) — kommt nur vom Athleten, nie vom Geraet. */
     stressScore?: number | null;
+    /** Schritte des Tages — Apple-Health-Ingest; Garmin haelt sie im Schnappschuss. */
+    steps?: number | null;
+    /** Geraeteschaetzung (Apple "Cardio Fitness"), ml/kg/min. */
+    vo2max?: number | null;
   }[],
 ): Promise<VerworfenerWert[]> {
   if (items.length === 0) return [];
@@ -1553,6 +1557,11 @@ export async function upsertHealthMetrics(
           bodyBattery: sql`coalesce(${item.bodyBattery ?? null}, ${healthMetrics.bodyBattery})`,
           weightKg: sql`coalesce(${item.weightKg ?? null}, ${healthMetrics.weightKg})`,
           stressScore: sql`coalesce(${item.stressScore ?? null}, ${healthMetrics.stressScore})`,
+          // Schritte wachsen ueber den Tag: ein neuer Wert ueberschreibt den
+          // Morgenstand (coalesce nimmt zuerst den gelieferten), ein fehlender
+          // loescht wie ueberall nichts.
+          steps: sql`coalesce(${item.steps ?? null}, ${healthMetrics.steps})`,
+          vo2max: sql`coalesce(${item.vo2max ?? null}, ${healthMetrics.vo2max})`,
         },
       });
   }

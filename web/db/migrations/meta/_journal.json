@@ -533,6 +533,13 @@
       "when": 1787904408642,
       "tag": "0075_rls_riegel",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1787912468961,
+      "tag": "0076_simple_gladiator",
+      "breakpoints": true
     }
   ]
 }

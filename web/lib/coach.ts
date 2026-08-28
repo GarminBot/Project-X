@@ -805,6 +805,24 @@ function gewichtsZeile(healthDays: HealthMetric[]): string {
 }
 
 /**
+ * VO2max-Schaetzung des Geraets aus health_metrics — heute fuellt die Spalte
+ * ausschliesslich der Apple-Health-Ingest ("Cardio Fitness"). Garmins VO2max
+ * steht getrennt davon unter "## Kennzahlen deiner Uhr" (garmin_metrics);
+ * kommen beide vor, benennt die Quelle in der Klammer den Unterschied. Ohne
+ * diese Zeile haette ein Apple-Athlet gar keine VO2max im Kontext, obwohl
+ * sein iPhone sie liefert.
+ */
+function vo2maxZeile(healthDays: HealthMetric[]): string {
+  const treffer = healthDays.find((h) => h.vo2max != null);
+  if (!treffer) return "";
+  const alter = healthDays.indexOf(treffer);
+  const zusatz = [`Schätzung ${treffer.herkunft?.vo2max?.quelle ?? treffer.source}`, alter > 0 ? `Stand ${treffer.date}` : null]
+    .filter(Boolean)
+    .join(", ");
+  return `\nVO2max ${treffer.vo2max} ml/kg/min (${zusatz})`;
+}
+
+/**
  * Die vier Tageswerte einer Zeile — MIT Herkunft, wo sie etwas aendert.
  *
  * Seit die Gesundheitsdaten pro FELD auf die naechste Quelle zurueckfallen
@@ -888,7 +906,7 @@ function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp"
     avg("HRV", "", (h) => h.hrv),
   ].filter(Boolean);
   const schnittZeile = schnitte.length > 0 ? `\n(Schnitt: ${schnitte.join(", ")})` : "";
-  return `${detail}${schnittZeile}${gewichtsZeile(healthDays)}`;
+  return `${detail}${schnittZeile}${gewichtsZeile(healthDays)}${vo2maxZeile(healthDays)}`;
 }
 
 // Der Chat sah bisher NUR den Tagesbedarf (`day`) — und den ohne jede
@@ -1551,7 +1569,7 @@ export function buildAthleteContext(params: {
       ? healthDays
           .slice(0, HEALTH_RENDER_DAYS)
           .map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h))
-          .join("\n") + gewichtsZeile(healthDays)
+          .join("\n") + gewichtsZeile(healthDays) + vo2maxZeile(healthDays)
       : "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
 
   // Im Chat: die nächsten zwei Tage mit voller Ausführung, der Rest der Woche

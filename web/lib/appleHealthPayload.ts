@@ -28,6 +28,9 @@ export type AppleHealthTag = {
   date: string;
   sleepHours: number | null;
   sleepEndAt: Date | null;
+  /** Schlafphasen in Minuten, Feldnamen wie lib/garminSleep.ts (Apples
+   *  "Kernschlaf" zaehlt als Leichtschlaf). Null, wenn keine Phase dabei war. */
+  sleepDetail: { tiefMin: number | null; leichtMin: number | null; remMin: number | null; wachMin: number | null } | null;
   restingHr: number | null;
   hrv: number | null;
   calories: number | null;
@@ -35,6 +38,9 @@ export type AppleHealthTag = {
   protein: number | null;
   fat: number | null;
   weightKg: number | null;
+  steps: number | null;
+  /** Apples "Cardio Fitness" (VO2max-Schaetzung, ml/kg/min). */
+  vo2max: number | null;
 };
 
 export type AppleHealthWorkout = {
@@ -69,7 +75,7 @@ function normalisiere(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-type Ziel = "sleep" | "restingHr" | "hrv" | "calories" | "carbs" | "protein" | "fat" | "weight";
+type Ziel = "sleep" | "restingHr" | "hrv" | "calories" | "carbs" | "protein" | "fat" | "weight" | "steps" | "vo2max";
 
 // Praefixe statt exakter Gleichheit, weil manche Apps die Einheit anhaengen
 // ("sleep_analysis_hr" -> "sleepanalysishr"). Zusaetzlich gewinnt immer der
@@ -94,6 +100,13 @@ const ALIASE: Array<{ ziel: Ziel; praefix: string }> = [
   { ziel: "fat", praefix: "dietaryfat" },
   { ziel: "weight", praefix: "weightbodymass" },
   { ziel: "weight", praefix: "bodymass" },
+  // Am 27.08.2026 erstmals in Produktion belegt: die App schickt "step_count".
+  // Bis zur Schritte-Auswertung (TDEE-Alltagsanteil) war das bewusst ignoriert.
+  { ziel: "steps", praefix: "stepcount" },
+  { ziel: "steps", praefix: "steps" },
+  // Apples "Cardio Fitness" — je nach App-Version vo2_max / vo2max / cardio_fitness.
+  { ziel: "vo2max", praefix: "vo2" },
+  { ziel: "vo2max", praefix: "cardiofitness" },
 ];
 
 // Namen, die trotz passendem Praefix NICHT gemeint sind.
@@ -192,6 +205,11 @@ function inKg(wert: number, units: string): number {
 type Sammler = {
   sleep: number[];
   sleepEnd: Date[];
+  /** Schlafphasen in Stunden (Rohform der App), erst am Ende in Minuten. */
+  tief: number[];
+  leicht: number[];
+  rem: number[];
+  wach: number[];
   restingHr: number[];
   hrv: number[];
   calories: number[];
@@ -199,10 +217,28 @@ type Sammler = {
   protein: number[];
   fat: number[];
   weight: number[];
+  steps: number[];
+  vo2: number[];
 };
 
 function leererSammler(): Sammler {
-  return { sleep: [], sleepEnd: [], restingHr: [], hrv: [], calories: [], carbs: [], protein: [], fat: [], weight: [] };
+  return {
+    sleep: [],
+    sleepEnd: [],
+    tief: [],
+    leicht: [],
+    rem: [],
+    wach: [],
+    restingHr: [],
+    hrv: [],
+    calories: [],
+    carbs: [],
+    protein: [],
+    fat: [],
+    weight: [],
+    steps: [],
+    vo2: [],
+  };
 }
 
 const summe = (v: number[]): number | null => (v.length ? v.reduce((a, b) => a + b, 0) : null);
@@ -260,6 +296,22 @@ export function parseAppleHealthPayload(body: unknown): AppleHealthPayload {
           s.sleep.push(inStunden(v, units));
           benutzt = true;
         }
+        // Schlafphasen, sofern die App sie aufschluesselt (Apple Watch liefert
+        // Kern/Tief/REM). "core" ist Apples Leichtschlaf; "light" schicken
+        // manche Apps stattdessen.
+        const phasen: Array<[keyof Sammler, string[]]> = [
+          ["tief", ["deep", "deepSleep"]],
+          ["leicht", ["core", "light", "lightSleep"]],
+          ["rem", ["rem", "remSleep"]],
+          ["wach", ["awake", "wake"]],
+        ];
+        for (const [sammelfeld, keys] of phasen) {
+          const p = ersteZahl(rec, keys);
+          if (p != null && p >= 0) {
+            (s[sammelfeld] as number[]).push(inStunden(p, units));
+            benutzt = true;
+          }
+        }
         // Nachtende: braucht die Aufwach-Erkennung des Morgengrusses
         // (lib/engines/wake.ts) — ohne das faellt sie auf die aeltere
         // Stabilitaets-Heuristik zurueck.
@@ -289,6 +341,8 @@ export function parseAppleHealthPayload(body: unknown): AppleHealthPayload {
       else if (ziel === "protein") s.protein.push(v);
       else if (ziel === "fat") s.fat.push(v);
       else if (ziel === "weight") s.weight.push(inKg(v, units));
+      else if (ziel === "steps") s.steps.push(v);
+      else if (ziel === "vo2max") s.vo2.push(v);
     }
 
     if (benutzt) erkannt.add(name);
@@ -296,20 +350,38 @@ export function parseAppleHealthPayload(body: unknown): AppleHealthPayload {
   }
 
   const tage: AppleHealthTag[] = [...proTag.entries()]
-    .map(([date, s]) => ({
-      date,
-      // Schlaf und Naehrwerte summieren (mehrere Abschnitte bzw. Mahlzeiten
-      // pro Tag), Messwerte mitteln (mehrere Messungen desselben Werts).
-      sleepHours: runde(summe(s.sleep), 2),
-      sleepEndAt: s.sleepEnd.length ? new Date(Math.max(...s.sleepEnd.map((d) => d.getTime()))) : null,
-      restingHr: runde(mittel(s.restingHr), 0),
-      hrv: runde(mittel(s.hrv), 1),
-      calories: runde(summe(s.calories), 0),
-      carbs: runde(summe(s.carbs), 0),
-      protein: runde(summe(s.protein), 0),
-      fat: runde(summe(s.fat), 0),
-      weightKg: runde(mittel(s.weight), 1),
-    }))
+    .map(([date, s]) => {
+      // Phasen (Stunden) -> Minuten, nur wenn ueberhaupt eine dabei war —
+      // ein leeres Detail-Objekt wuerde in der DB ein vorhandenes per
+      // coalesce zwar nicht loeschen, saehe aber wie eine Aussage aus.
+      const phaseMin = (v: number[]): number | null => (v.length ? Math.round(summe(v)! * 60) : null);
+      const detail = {
+        tiefMin: phaseMin(s.tief),
+        leichtMin: phaseMin(s.leicht),
+        remMin: phaseMin(s.rem),
+        wachMin: phaseMin(s.wach),
+      };
+      const hatPhasen = Object.values(detail).some((v) => v != null);
+      return {
+        date,
+        // Schlaf und Naehrwerte summieren (mehrere Abschnitte bzw. Mahlzeiten
+        // pro Tag), Messwerte mitteln (mehrere Messungen desselben Werts).
+        sleepHours: runde(summe(s.sleep), 2),
+        sleepEndAt: s.sleepEnd.length ? new Date(Math.max(...s.sleepEnd.map((d) => d.getTime()))) : null,
+        sleepDetail: hatPhasen ? detail : null,
+        restingHr: runde(mittel(s.restingHr), 0),
+        hrv: runde(mittel(s.hrv), 1),
+        calories: runde(summe(s.calories), 0),
+        carbs: runde(summe(s.carbs), 0),
+        protein: runde(summe(s.protein), 0),
+        fat: runde(summe(s.fat), 0),
+        weightKg: runde(mittel(s.weight), 1),
+        // Schritte summieren (Intraday-Scheiben derselben Zaehlung), VO2max
+        // mitteln — es ist eine Schaetzung, keine Tagessumme.
+        steps: runde(summe(s.steps), 0),
+        vo2max: runde(mittel(s.vo2), 1),
+      };
+    })
     .sort((a, b) => a.date.localeCompare(b.date));
 
   return { tage, workouts: parseWorkouts(data.workouts), erkannt: [...erkannt], ignoriert: [...ignoriert] };
