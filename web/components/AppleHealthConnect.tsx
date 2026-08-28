@@ -235,13 +235,34 @@ export default function AppleHealthConnect({
             ) : null}
           </>
         ) : (
-          <p className="mt-1 rounded-lg bg-amber-500/10 p-2 text-amber-700 dark:text-amber-500">
-            Der fertige &bdquo;{APPLE_SHORTCUT_NAME}&ldquo;-Kurzbefehl ist auf diesem Server noch
-            nicht hinterlegt. Sobald der Betreiber ihn einmal erstellt und den iCloud-Link als{" "}
-            <code className="rounded bg-surface px-1">APPLE_HEALTH_SHORTCUT_URL</code> einträgt
-            (DEPLOYMENT.md Schritt 11), wird dieser Weg zum Zwei-Tipp-Weg. Bis dahin geht er nur von
-            Hand — Anleitung direkt darunter.
-          </p>
+          <>
+            <p className="mt-1 rounded-lg bg-amber-500/10 p-2 text-amber-700 dark:text-amber-500">
+              Der fertige &bdquo;{APPLE_SHORTCUT_NAME}&ldquo;-Kurzbefehl ist auf diesem Server noch
+              nicht hinterlegt. Sobald der Betreiber ihn einmal erstellt und den iCloud-Link als{" "}
+              <code className="rounded bg-surface px-1">APPLE_HEALTH_SHORTCUT_URL</code> einträgt
+              (DEPLOYMENT.md Schritt 11), steht hier der Hinzufügen-Knopf für alle.
+            </p>
+            {/* Der Verbinden-Knopf braucht den iCloud-Link NICHT — er ruft den
+                Kurzbefehl nur ueber seinen Namen auf. Ihn hinter der
+                Betreiber-Variable zu verstecken war ein Henne-Ei-Fehler: genau
+                beim EINMALIGEN BAUEN (DEPLOYMENT.md Schritt 11, Testen) muss
+                man den Kurzbefehl mit dem Konto verbinden, BEVOR es den
+                iCloud-Link gibt. */}
+            <p className="mt-2">
+              Hast du den Kurzbefehl &bdquo;{APPLE_SHORTCUT_NAME}&ldquo; bereits auf deinem iPhone
+              (selbst gebaut oder hinzugefügt), verbindet ihn dieser Knopf mit deinem Konto — er
+              übergibt deine persönliche Adresse, nichts abtippen:
+            </p>
+            {istApple ? (
+              <a href={einrichtenLink} className={`${KNOPF_VOLL} w-fit`}>
+                Verbinden (1 Tipp)
+              </a>
+            ) : (
+              <button type="button" onClick={() => copy(einrichtenLink, "sc-setup")} className={KNOPF_RAND}>
+                {copiedLink === "sc-setup" ? "Kopiert ✓" : "Verbinden-Link kopieren (am iPhone öffnen)"}
+              </button>
+            )}
+          </>
         )}
         <details className="mt-3">
           <summary className="cursor-pointer font-medium">

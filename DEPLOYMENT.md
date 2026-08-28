@@ -354,34 +354,49 @@ Auf einem iPhone in der Kurzbefehle-App einen neuen Kurzbefehl anlegen. **Name e
 `AI-Coach Sync`** — der Verbinden-Knopf auf `/verbindungen` findet ihn ausschliesslich
 über diesen Namen (`web/lib/appleShortcutLink.ts`). Aktionen in dieser Reihenfolge:
 
+Zwei Namens-Fallen vorweg (beide auf echten Geräten aufgeschlagen): die Health-App
+heisst auch auf Deutsch **"Health"** — die Lese-Aktion findet man deshalb nur mit dem
+Suchbegriff `Health` und sie heisst **"Healthwerte suchen"** (nicht "Gesundheitsdaten
+…"; "Healthwert protokollieren" ist die falsche, die schreibt). Und "Datei abrufen"
+wurde von Apple aufgeteilt — die richtige Aktion heisst **"Datei aus Ordner abrufen"**.
+Health-Aktionen gibt es nur auf dem iPhone (nicht am Mac, iPad nur mit neuerem iPadOS).
+
 1. **Wenn** — Eingabe: *Kurzbefehl-Eingabe*, Bedingung: *hat einen Wert*.
 2. **Im Wenn-Zweig** (läuft nur beim Verbinden-Knopf): **Datei sichern** — Inhalt:
-   *Kurzbefehl-Eingabe*, "Beim Sichern fragen" AUS, Zielpfad `/AI-Coach/adresse.txt`,
-   "Überschreiben, falls Datei vorhanden" EIN. Danach **Benachrichtigung anzeigen**
-   ("AI-Coach verbunden ✓").
+   *Kurzbefehl-Eingabe*, "Beim Sichern fragen" AUS, Zielpfad `AI-Coach/adresse.txt`
+   (ohne führenden Schrägstrich), "Überschreiben, falls Datei vorhanden" EIN. Danach
+   **Benachrichtigung anzeigen** ("AI-Coach verbunden ✓").
 3. **Im Sonst-Zweig** (der tägliche Lauf):
-   1. **Datei abrufen** — Pfad `/AI-Coach/adresse.txt`. (Scheitert der Lauf genau hier,
-      wurde der Verbinden-Knopf nie angetippt — das gehört so.)
-   2. **Gesundheitsdaten suchen**: Typ **Ruheherzfrequenz**, sortiert nach Startdatum,
+   1. **Datei aus Ordner abrufen** — Ordner: **Shortcuts** (der Standard; genau dorthin
+      schreibt auch "Datei sichern"), Dateipfad `AI-Coach/adresse.txt` — Zeichen für
+      Zeichen derselbe wie beim Sichern. (Scheitert der Lauf genau hier, wurde der
+      Verbinden-Knopf nie angetippt — das gehört so.)
+   2. **Healthwerte suchen**: Typ **Ruheherzfrequenz**, sortiert nach Startdatum,
       neueste zuerst, Limit 1.
-   3. Dasselbe für **Herzfrequenzvariabilität** und **Körpergewicht**.
-   4. **Gesundheitsdaten suchen**: Typ **Schlafanalyse**, Filter *Wert ist "Im Schlaf"*,
-      Startdatum *in den letzten 18 Stunden* → **Statistik berechnen: Summe**, Einheit
-      **Stunden**. (Das ist die einzige heikle Stelle: ohne den Wert-Filter zählen
-      "Im Bett"-Segmente doppelt. Beim Test unten auf Plausibilität prüfen — der Server
-      verwirft Unmögliches sichtbar unter `verworfen`, aber 9.5 statt 7.4 h sähe er
-      nicht.)
+   3. Dasselbe für **Herzfrequenzvariabilität** und **Gewicht/Körpermasse**.
+   4. **Healthwerte suchen**: Typ **Schlafanalyse**, Filtermodus "Alle Filter" mit drei
+      Bedingungen: *Wert ist nicht "Im Bett"*, *Wert ist nicht "Wach"*, *Startdatum in
+      den letzten 18 Stunden*; kein Limit → danach **Statistik berechnen: Summe**.
+      (Bewusst "ist nicht" statt *Wert ist "Im Schlaf"*: die Apple Watch schreibt
+      Kernschlaf/Tiefschlaf/REM als einzelne Werte — ein "Im Schlaf"-Filter fände bei
+      ihr NICHTS, und ganz ohne Filter zählen "Im Bett"-Segmente doppelt. Beim Test
+      unten die Stundenzahl auf Plausibilität prüfen; kommt sie als Minuten oder als
+      "7 Std. 24 Min.", eine Aktion **Masseinheit umwandeln → Stunden** dahintersetzen.)
    5. **Text**-Aktion:
-      `[Datei]&sleepHours=[Schlaf]&restingHr=[Ruhepuls]&hrv=[HRV]&weightKg=[Gewicht]`
-      — die vier Variablen aus den Schritten davor einsetzen; `[Datei]` ist die
-      gespeicherte Adresse. Eine leere Variable ist harmlos (der Server liest leere
-      Parameter als "kein Wert").
+      `[Datei]&sleepHours=[Statistik]&restingHr=[Ruhepuls]&hrv=[HRV]&weightKg=[Gewicht]`
+      — alles per "Variable auswählen" einsetzen; `[Datei]` ist die gespeicherte
+      Adresse, und beim Schlaf gehört das STATISTIK-Ergebnis hinein, nicht die rohe
+      Schlaf-Suche. Tipp gegen Verwechslung (vier gleich aussehende
+      "Healthwerte"-Bausteine): die eingesetzten Bausteine antippen → "Umbenennen"
+      (RUHEPULS, HRV, GEWICHT, SCHLAF). Eine leere Variable ist harmlos (der Server
+      liest leere Parameter als "kein Wert").
    6. **Inhalte von URL abrufen** mit diesem Text (Methode GET, nichts weiter). Beim
-      ersten Test ein **Übersicht anzeigen** dahintersetzen, um die Antwort zu sehen
+      ersten Test ein **Ergebnis anzeigen** dahintersetzen, um die Antwort zu sehen
       (`"ok": true`, `gespeichert`, ggf. `verworfen`) — danach kann diese Anzeige weg.
-4. **Testen:** auf `/verbindungen` "Verbinden" → im Kurzbefehl-Weg Schritt 2 antippen →
-   Benachrichtigung "verbunden" → den Kurzbefehl einmal von Hand ausführen → auf
-   `/verbindungen` erscheint "Letzter Eingang … gespeichert".
+4. **Testen:** auf `/verbindungen` "Verbinden" → den Knopf "Verbinden (1 Tipp)" antippen
+   (er steht auch schon, BEVOR `APPLE_HEALTH_SHORTCUT_URL` gesetzt ist — genau für
+   diesen Test) → Benachrichtigung "verbunden" → den Kurzbefehl einmal von Hand
+   ausführen → auf `/verbindungen` erscheint "Letzter Eingang … gespeichert".
 5. **Teilen:** Kurzbefehl gedrückt halten → **Teilen** → **iCloud-Link kopieren** → den
    Link in Vercel als `APPLE_HEALTH_SHORTCUT_URL` eintragen, neu deployen. Der Link ist
    ein SCHNAPPSCHUSS: nach jeder Änderung am Kurzbefehl einen neuen Link erzeugen und
