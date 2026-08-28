@@ -156,6 +156,54 @@ PowerShell: `$env:DATABASE_URL="..."; npm run db:migrate`).
 Das legt alle Tabellen in der gehosteten DB an — danach kannst du dich auf der
 gehosteten App registrieren.
 
+## 4b. Zugriffsriegel gegen die Data API (Supabase) — läuft mit der Migration mit
+
+Supabase stellt jedes Projekt automatisch über eine öffentliche HTTP-Schnittstelle
+bereit (die **Data API**, PostgREST). Sie ist im Internet erreichbar und wartet nur
+auf den **anon key** — und der ist per Design ein *öffentlicher* Schlüssel, den man
+normalerweise in ein Frontend einbaut. Diese App benutzt ihn nirgends, aber der Weg
+steht trotzdem offen.
+
+**Row Level Security allein genügt dort nicht.** Am 28.08.2026 gegen die Produktion
+gemessen: RLS war auf allen 25 Tabellen aktiv — und die Rolle `anon` konnte trotzdem
+jede davon per `TRUNCATE` komplett leeren. RLS filtert `SELECT/INSERT/UPDATE/DELETE`;
+**`TRUNCATE` läuft an der RLS-Prüfung vorbei**, solange die Rolle noch Tabellenrechte
+hat. Supabase vergibt die per Voreinstellung an jede neue Tabelle.
+
+Migration `0075_rls_riegel` schliesst das: RLS auf allen Tabellen, alle Rechte für
+`anon` und `authenticated` entzogen, und die Voreinstellung so geändert, dass auch
+**künftige** Tabellen nichts mehr bekommen. Du musst dafür nichts tun — Schritt 4
+wendet sie mit an.
+
+**Prüfen kannst du es jederzeit:**
+
+```bash
+npm run db:check .env.production.local
+```
+
+Erwartet werden diese drei Zeilen:
+
+```
+OK  RLS auf allen Tabellen in public aktiv
+OK  anon/authenticated haben keinerlei Rechte auf public
+OK  Neue Tabellen in public geben anon/authenticated nichts
+```
+
+Steht dort stattdessen ein **FEHLER** mit „Tabellenrechte für anon/authenticated
+offen", hat ein Eingriff über das Supabase-Dashboard die Rechte neu vergeben. Dann
+genügt ein erneutes `npm run db:migrate -- .env.production.local`.
+
+**Empfohlen zusätzlich (1 Minute, Dashboard):** die Data API ganz abschalten, weil
+diese App sie nicht braucht — Supabase → *Project Settings* → *Data API* → bei
+*Exposed schemas* `public` entfernen. Das nimmt den Weg weg, statt ihn nur zu
+verriegeln. Der Riegel in der Datenbank bleibt trotzdem sinnvoll: er gilt auch dann
+noch, wenn die Einstellung jemand zurückdreht.
+
+> Die App selbst ist davon nicht betroffen. Sie spricht die Datenbank ausschliesslich
+> serverseitig als `postgres` an (die Rolle umgeht RLS), und wer was sehen darf,
+> entscheidet weiterhin der Anwendungscode über `requireUser()` und den
+> `userId`-Filter in jeder Repo-Funktion.
+
 ## 5. Strava verbinden
 
 1. [strava.com/settings/api](https://www.strava.com/settings/api) → App anlegen.

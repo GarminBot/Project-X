@@ -131,6 +131,55 @@ async function main() {
     } catch {
       if (tabellen > 0) achtung("Kein drizzle-Migrationsstand gefunden — Schema von Hand angelegt?");
     }
+
+    // --- Zugriffsriegel gegen die Data API ---------------------------------
+    // Auf Supabase ist "public" ueber PostgREST oeffentlich erreichbar. RLS
+    // allein genuegt dort NICHT: TRUNCATE laeuft an der RLS-Pruefung vorbei,
+    // solange anon/authenticated noch Tabellenrechte haben (Migration 0075).
+    if (tabellen > 0) {
+      const ohneRls = (
+        await c.query(
+          `select c.relname from pg_class c
+            where c.relnamespace = 'public'::regnamespace
+              and c.relkind in ('r','p') and not c.relrowsecurity order by 1`,
+        )
+      ).rows.map((r) => String(r.relname));
+      if (ohneRls.length === 0) gut("RLS auf allen Tabellen in public aktiv");
+      else schlecht(`Ohne RLS: ${ohneRls.join(", ")} — npm run db:migrate -- ${pfad}`);
+
+      const offen = (
+        await c.query(
+          `select table_name, grantee, string_agg(distinct privilege_type, ',' order by privilege_type) rechte
+             from information_schema.role_table_grants
+            where table_schema = 'public' and grantee in ('anon','authenticated','PUBLIC')
+            group by 1, 2 order by 2, 1`,
+        )
+      ).rows;
+      if (offen.length === 0) {
+        gut("anon/authenticated haben keinerlei Rechte auf public");
+      } else {
+        const mitTruncate = offen.filter((r) => String(r.rechte).includes("TRUNCATE")).length;
+        schlecht(
+          `${offen.length} Tabellenrechte fuer anon/authenticated offen` +
+            (mitTruncate > 0 ? `, davon ${mitTruncate} mit TRUNCATE (RLS schuetzt davor NICHT)` : "") +
+            ` — npm run db:migrate -- ${pfad}`,
+        );
+      }
+
+      const defaults = (
+        await c.query(
+          `select pg_get_userbyid(defaclrole) fuer, defaclacl::text acl
+             from pg_default_acl where defaclnamespace = 'public'::regnamespace`,
+        )
+      ).rows.filter((r) => /(^|,)(anon|authenticated)=/.test(String(r.acl)));
+      if (defaults.length === 0) gut("Neue Tabellen in public geben anon/authenticated nichts");
+      else
+        achtung(
+          `Default-Privilegien von ${defaults.map((r) => r.fuer).join(", ")} geben NEUEN Objekten ` +
+            `wieder Rechte an anon/authenticated. Nach einem Supabase-Eingriff erneut migrieren.`,
+        );
+    }
+
   } finally {
     await c.end().catch(() => {});
   }
