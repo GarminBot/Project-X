@@ -30,6 +30,7 @@ import {
   getRaces,
   recordCoachTurn,
   getLatestGarminSnapshot,
+  getVerbundeneApps,
 } from "@/lib/repo";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "@/lib/time";
@@ -182,11 +183,15 @@ async function beantworteAnfrage(req: Request) {
   }
 
   const todayRange = todayRangeZurich();
-  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mealsToday, garminRow] = await Promise.all([
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mealsToday, garminRow, verbundeneApps] = await Promise.all([
     getMemoryEntries(user.sub),
     ladePlanSicht(user.sub, profile, races),
     getMealsForDay(user.sub, todayRange.start, todayRange.end),
     getLatestGarminSnapshot(user.sub),
+    // Welche Apps verbunden sind — steuert, welche Werkzeuge ueberhaupt
+    // mitgeschickt werden (lib/coachTools.ts) und steht im Kontext, damit der
+    // Coach den Grund nennen kann statt nur ein fehlendes Werkzeug.
+    getVerbundeneApps(user.sub),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -355,7 +360,7 @@ async function beantworteAnfrage(req: Request) {
   // Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen er
   // entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
@@ -529,7 +534,7 @@ ${ernaehrungOut.text}</jetzt>` },
               reasoning: routing.reasoning,
               userId: user.sub,
               system: coachSystemBlocks(systemSuffix),
-              tools: coachTools(),
+              tools: coachTools(verbundeneApps),
               messages: currentMessages,
             });
             // Der Text kommt aus den fertigen Bloecken statt aus Stream-Deltas.
@@ -687,7 +692,7 @@ ${ernaehrungOut.text}</jetzt>` },
             // Cache-Linie schreibt. tool_choice "none" entwertet dagegen nur
             // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
             // erzwingen.
-            tools: coachTools(),
+            tools: coachTools(verbundeneApps),
             toolChoice: { type: "none" as const },
             // Der Hinweis kommt NACH den gecachten Bloecken — der Prefix
             // bleibt unveraendert, und das Modell weiss, dass seine Werkzeuge
@@ -739,7 +744,7 @@ ${ernaehrungOut.text}</jetzt>` },
               // Cache-Linie schreibt. tool_choice "none" entwertet dagegen nur
               // den Nachrichten-Cache und erreicht denselben Zweck: Textantwort
               // erzwingen.
-              tools: coachTools(),
+              tools: coachTools(verbundeneApps),
               toolChoice: { type: "none" as const },
               system: coachSystemBlocks(systemSuffix),
               messages: withClosingRequest(currentMessages),

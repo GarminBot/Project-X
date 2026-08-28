@@ -102,7 +102,10 @@ test("der Rueckfall schaltet Werkzeuge ab, entfernt sie aber nicht", async (t) =
       const i = s.indexOf('toolChoice: { type: "none" as const }');
       assert.ok(i > 0, "kein tool_choice none im Rueckfall");
       const block = s.slice(Math.max(0, i - 400), i);
-      assert.match(block, /tools: coachTools\(\)/, "die Werkzeuge werden weggelassen statt abgeschaltet");
+      // Der Aufruf traegt seit dem 28.08. ein Argument (die verbundenen Apps,
+      // siehe lib/coachTools.ts) — geprueft wird deshalb, DASS tools mitgeht,
+      // nicht mit welchem Wortlaut.
+      assert.match(block, /tools: coachTools\(/, "die Werkzeuge werden weggelassen statt abgeschaltet");
     });
   }
 });

@@ -40,6 +40,7 @@ import {
   type ConnectionProvider,
   upsertConnection,
   getLatestGarminSnapshot,
+  getVerbundeneApps,
 } from "./repo";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "./time";
@@ -142,7 +143,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // ladeEngineSettings cached 60 Sekunden, der fruehere Aufruf kostet nichts.
   const cfgEngines = await ladeEngineSettings();
 
-  const [profile, activities, healthDays, races, rawHistory, memory, garminRow] = await Promise.all([
+  const [profile, activities, healthDays, races, rawHistory, memory, garminRow, verbundeneApps] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -160,6 +161,9 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
     getCoachMessages(userId, 4, 80),
     getMemoryEntries(userId),
     getLatestGarminSnapshot(userId),
+    // Welche Apps verbunden sind — steuert die Werkzeug-Auswahl (coachTools)
+    // und steht im Kontext, damit der Coach den Grund nennen kann.
+    getVerbundeneApps(userId),
   ]);
 
   // fremdErlaubt: beide Chat-Pfade laufen jetzt ueber lib/llm/chatAufruf.ts,
@@ -238,7 +242,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // den das Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen
   // er entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",
@@ -389,7 +393,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // MUSS ohne defer_loading gearbeitet werden, sonst faellt der
         // gecachte Prefix unter Haikus 4'096-Token-Mindestgroesse und es wird
         // still gar nicht gecacht (siehe lib/modelRouting.ts).
-        tools: coachTools(),
+        tools: coachTools(verbundeneApps),
         messages: currentMessages,
       });
       await protokolliereNutzung({ userId, model: msg.model, label: "chat", usage: msg.usage, fallbackFrom: msg.rueckfall ? routing.model : null, fallbackGrund: msg.rueckfallGrund ?? null, provider: msg.provider, durationMs: msg.dauerMs, ...(msg.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
@@ -522,7 +526,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // Cache und schreibt eine zweite, nie gelesene Linie). tool_choice
         // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
         // eine Textantwort.
-        tools: coachTools(),
+        tools: coachTools(verbundeneApps),
         toolChoice: { type: "none" as const },
         // Der Hinweis kommt NACH den gecachten Bloecken — der Prefix bleibt
         // unveraendert, und das Modell weiss, dass seine Werkzeuge
@@ -573,7 +577,7 @@ ${ernaehrungOut.text}</jetzt>` },
         // Cache und schreibt eine zweite, nie gelesene Linie). tool_choice
         // "none" entwertet nur den Nachrichten-Cache, erzwingt aber genauso
         // eine Textantwort.
-        tools: coachTools(),
+        tools: coachTools(verbundeneApps),
         toolChoice: { type: "none" as const },
         system: systemBlocks,
         messages: withClosingRequest(currentMessages),

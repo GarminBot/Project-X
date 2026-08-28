@@ -52,7 +52,7 @@ import {
   type Zyklusphase,
 } from "./gating";
 import { wochenVolumenSprung } from "./trainingLoad";
-import { istVorlaeufigerSchlaf } from "./repo";
+import { CALENDAR_PROVIDERS, istVorlaeufigerSchlaf } from "./repo";
 import { MARKER_ANLEITUNG } from "./chatMarker";
 import { werkzeugKatalogText } from "./werkzeugKatalog";
 
@@ -1286,6 +1286,52 @@ function koerperZeile(profile: {
     .join(", ");
   return `Körper: ${da || "nichts hinterlegt"} — für den Kalorienbedarf fehlt noch: ${fehlt.join(", ")}`;
 }
+/** Anzeigenamen der Datenquellen — nur die, die Werkzeuge oder Daten liefern. */
+const APP_NAMEN: Record<string, string> = {
+  garmin: "Garmin",
+  strava: "Strava",
+  whoop: "WHOOP",
+  oura: "Oura",
+  polar: "Polar",
+  suunto: "Suunto",
+  apple_health: "Apple Health",
+};
+
+/**
+ * Welche Apps verbunden sind — und welche nicht.
+ *
+ * WARUM DAS IN DEN KONTEXT GEHOERT: coachTools() schickt Werkzeuge fuer nicht
+ * verbundene Apps gar nicht erst mit (das spart Tokens und verbessert die
+ * Treffsicherheit). Ohne diese Zeile haette der Coach dann schlicht kein
+ * Werkzeug und muesste raten, warum — er wuerde "dazu habe ich kein Werkzeug"
+ * sagen statt "du hast WHOOP nicht verbunden, das kannst du auf /verbindungen
+ * nachholen". Der Unterschied ist fuer den Athleten der zwischen einem Defekt
+ * und einer Einstellung.
+ *
+ * Kalender getrennt gezaehlt: es koennen mehrere sein (Abo, CalDAV, Google),
+ * und der Name eines einzelnen sagt dem Coach nichts.
+ */
+function renderVerbundeneApps(verbunden: ReadonlySet<string>): string {
+  const kalender = CALENDAR_PROVIDERS.filter((p) => verbunden.has(p)).length;
+  const aktiv = Object.entries(APP_NAMEN)
+    .filter(([p]) => verbunden.has(p))
+    .map(([, n]) => n);
+  if (kalender > 0) aktiv.push(kalender === 1 ? "Kalender" : `Kalender (${kalender})`);
+
+  const fehlt = Object.entries(APP_NAMEN)
+    .filter(([p]) => !verbunden.has(p))
+    .map(([, n]) => n);
+
+  const zeilen = [aktiv.length ? aktiv.join(", ") : "keine"];
+  if (fehlt.length) {
+    zeilen.push(
+      `Nicht verbunden: ${fehlt.join(", ")}. Dafuer hast du deshalb keine Werkzeuge — das ist kein Fehler. ` +
+        `Fragt er nach solchen Daten, nenn den Grund und verweis auf /verbindungen.`,
+    );
+  }
+  return zeilen.join("\n");
+}
+
 export function buildAthleteContext(params: {
   profile: AthleteProfile;
   memory: MemoryEntry[];
@@ -1405,6 +1451,16 @@ export function buildAthleteContext(params: {
   kalender?: KalenderFuerKontext | null;
   ohneJetzt?: boolean;
   /**
+   * Die verbundenen Apps. Optional — fehlt sie, entfaellt der Block.
+   *
+   * WARUM SIE IN DEN KONTEXT GEHOERT: coachTools() schickt Werkzeuge fuer
+   * nicht verbundene Apps gar nicht erst mit. Ohne diese Zeile wuesste der
+   * Coach dann nicht, WARUM er WHOOP nicht abrufen kann — er haette schlicht
+   * kein Werkzeug und muesste raten. Mit ihr kann er den Grund nennen und auf
+   * /verbindungen verweisen.
+   */
+  verbundeneApps?: ReadonlySet<string> | null;
+  /**
    * Nimmt den fluechtigen Ernaehrungs-Teil entgegen, wenn ohneJetzt gesetzt ist.
    * Der Aufrufer haengt ihn hinter die Cache-Grenze (siehe ernaehrungFluechtig).
    * Bewusst ein Ausgabe-Objekt statt eines zweiten Rueckgabewerts: sonst muesste
@@ -1437,6 +1493,7 @@ export function buildAthleteContext(params: {
     kalender,
     ohneJetzt,
     engineSettings,
+    verbundeneApps,
   } = params;
 
   // ── MEMORY ENGINE ────────────────────────────────────────────────────────
@@ -2419,7 +2476,10 @@ ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
       NIRGENDS beim Coach an. */
 ""}${renderGarminSnapshot(garmin, { ohneTageszaehler: ohneJetzt, nurStabil: ohneJetzt })}
 ` : ""}
-## Leistungsschwellen
+${verbundeneApps ? `
+## Verbundene Apps
+${renderVerbundeneApps(verbundeneApps)}
+` : ""}## Leistungsschwellen
 ${
   // Nur gesetzte Werte — "nicht gesetzt" sechsmal zu wiederholen kostet bei
   // JEDER Nachricht, ohne dem Coach etwas zu sagen, was er nicht auch am

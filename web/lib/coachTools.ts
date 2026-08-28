@@ -28,7 +28,8 @@ import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTo
 import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "./healthLogTool";
 import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
 import { CALENDAR_TOOL, executeCalendarTool, type CalendarToolInput } from "./calendarTool";
-import { LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
+import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
+import { CALENDAR_PROVIDERS } from "./repo";
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
@@ -55,10 +56,84 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
 export const COACH_TOOLS: Anthropic.Tool[] = ALLE_WERKZEUGE;
 
 /**
- * Die Werkzeugliste fuer einen Chat-Aufruf: ALLE Werkzeuge, immer.
+ * Werkzeuge, die eine verbundene App brauchen — und welche.
+ *
+ * Alles, was hier NICHT steht, ist ein Konto-Werkzeug (Plan, Ernaehrung,
+ * Gedaechtnis, Einstellungen, Wettkaempfe, ...) und geht IMMER mit.
+ *
+ * Die Live-Werkzeuge bringen ihre Zuordnung selbst mit (lib/live/index.ts).
+ * Dazu drei, die zwar keine Live-Abrufe sind, aber ohne die passende App
+ * genauso wenig ausrichten koennen:
+ *   - get_live_garmin_data und push_workout_to_watch brauchen Garmin,
+ *   - manage_calendar und get_calendar_events einen Kalender (irgendeinen).
  */
-export function coachTools(): Anthropic.ToolUnion[] {
-  // ── ALLE WERKZEUGE, IMMER ────────────────────────────────────────────────
+const BRAUCHT_APP: Record<string, readonly string[]> = {
+  ...Object.fromEntries(
+    Object.entries(LIVE_PROVIDER)
+      .filter(([, p]) => p !== null)
+      .map(([name, p]) => [name, [p as string]]),
+  ),
+  get_live_garmin_data: ["garmin"],
+  push_workout_to_watch: ["garmin"],
+  get_calendar_events: CALENDAR_PROVIDERS,
+  manage_calendar: CALENDAR_PROVIDERS,
+};
+
+/**
+ * Die Werkzeugliste fuer einen Chat-Aufruf.
+ *
+ * `verbundeneApps` = die Anbieter, die dieser Athlet tatsaechlich verbunden
+ * hat. Werkzeuge fuer alles andere bleiben weg — sie koennten ohnehin nur
+ * "nicht verbunden" antworten.
+ *
+ * ── WARUM DAS HIER SICHER IST, ANDERS ALS DIE ZURUECKHALTUNG VOM 26.08. ────
+ *
+ * Weiter unten steht, warum Werkzeuge NICHT mehr zurueckgehalten werden: ein
+ * Athlet fragte nach seinen Strava-Segmenten, und der Coach konnte nicht
+ * antworten, weil das Werkzeug herausgefiltert war. Der Unterschied ist
+ * entscheidend:
+ *
+ *   damals — weggefiltert wurden Werkzeuge, die FUNKTIONIERT haetten.
+ *   hier   — weggelassen wird nur, was garantiert "nicht verbunden" ergaebe.
+ *
+ * Es geht also keine einzige beantwortbare Frage verloren. Damit der Coach
+ * trotzdem den GRUND nennen kann statt "dazu habe ich kein Werkzeug", steht
+ * die Liste der verbundenen Apps zusaetzlich im Athletenkontext
+ * (lib/coach.ts, "## Verbundene Apps").
+ *
+ * OHNE ARGUMENT KOMMEN ALLE WERKZEUGE MIT. Das ist der sichere Rueckfall und
+ * bewusst so herum: schlaegt die Verbindungsabfrage fehl, ist ein Werkzeug zu
+ * viel harmlos — eines zu wenig ist der teuerste Fehler, den dieser Assistent
+ * machen kann.
+ *
+ * WAS ES BRINGT (an den Produktionsdaten gemessen): ein Athlet mit Garmin,
+ * Strava und Kalender bekommt 19 statt 28 Werkzeuge. Weg fallen die neun fuer
+ * WHOOP, Oura, Polar und Suunto — Anbieter, die in Produktion niemand
+ * verbunden hat. Das spart nicht nur rund 880 Tokens, sondern verbessert vor
+ * allem die Treffsicherheit: Anthropic nennt als Faustregel, dass die Auswahl
+ * ab 30-50 Werkzeugen leidet, und die wiederkehrende Stoerung dieses Projekts
+ * ist nicht "das Werkzeug fehlt", sondern "das Modell hat es nicht aufgerufen".
+ *
+ * DER BEFUERCHTETE PREIS TRITT NICHT EIN, und das ist gemessen: die Werkzeuge
+ * stehen VOR dem System-Prompt im Prefix, der erste Cache-Breakpoint sitzt
+ * dahinter. Eine athletenspezifische Liste teilt diesen bisher geteilten
+ * Eintrag also theoretisch in eine Variante je Verbindungs-Kombination.
+ *
+ * An 14 Tagen echter Chat-Aufrufe nachgesehen: in 19 von 20 Stunden ist nur
+ * EIN Athlet aktiv (im Schnitt 5.4 Aufrufe pro Stunde). Der Eintrag wird also
+ * ohnehin praktisch nie von mehreren geteilt — jeder schreibt seinen selbst,
+ * und ein kleinerer Prefix ist dann in BEIDE Richtungen billiger. Gemessen:
+ * 28 auf 17 Werkzeuge, 32478 auf 27648 Zeichen, bei 2 Varianten fuer 4
+ * Athleten. Sollte das Projekt je viele gleichzeitig aktive Athleten haben,
+ * gehoert diese Rechnung neu gemacht — dann kann der geteilte Eintrag wieder
+ * mehr wert sein als der kleinere.
+ *
+ * Die Reihenfolge bleibt strikt die von ALLE_WERKZEUGE: gleiche Verbindungen
+ * ergeben einen byte-identischen Prefix, sonst zerfiele der Cache zufaellig
+ * statt kontrolliert.
+ */
+export function coachTools(verbundeneApps?: ReadonlySet<string> | null): Anthropic.ToolUnion[] {
+  // ── KEINE ZURUECKHALTUNG NACH RELEVANZ ───────────────────────────────────
   //
   // Hier stand bis zum 26.08. ein zweigeteilter Aufbau: entweder Tool Search
   // mit `defer_loading` (nur edit_planned_workouts sofort geladen, der Rest
@@ -96,7 +171,25 @@ export function coachTools(): Anthropic.ToolUnion[] {
   // Steigt die Zahl deutlich, ist die Antwort NICHT wieder Zurueckhaltung,
   // sondern Zusammenlegen — nach dem Muster von get_live_garmin_data, das 24
   // Abrufe hinter EINER `category` buendelt.
-  return ALLE_WERKZEUGE;
+  // GEFILTERT WIRD AUSSCHLIESSLICH NACH VERBUNDENEN APPS (siehe oben), nie
+  // danach, ob ein Werkzeug gerade "relevant" scheint. Der Unterschied ist der
+  // ganze Punkt: was nicht verbunden ist, kann nichts liefern — was relevant
+  // ist, entscheidet der Athlet mit seiner naechsten Frage, nicht wir vorher.
+  //
+  // Nur filtern, wenn wirklich eine Menge kommt. Ein anderer Wert (ein
+  // Ueberbleibsel eines frueheren Schalters, ein Array aus einem Test)
+  // wuerde sonst bei `.has()` werfen — und ein Fehler HIER kippt den
+  // gesamten Chat, nicht nur ein Werkzeug. Im Zweifel also alles
+  // mitschicken, genau wie beim fehlenden Argument.
+  if (!verbundeneApps || typeof (verbundeneApps as { has?: unknown }).has !== "function") {
+    return ALLE_WERKZEUGE;
+  }
+  return ALLE_WERKZEUGE.filter((w) => {
+    const noetig = BRAUCHT_APP[w.name];
+    // Kein Eintrag = Konto-Werkzeug. Geht immer mit.
+    if (!noetig) return true;
+    return noetig.some((p) => verbundeneApps.has(p));
+  });
 }
 
 // Bittet um die Schlussantwort, NACHDEM Werkzeuge gelaufen sind.

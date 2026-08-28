@@ -2814,6 +2814,25 @@ export type CalendarProvider = (typeof CALENDAR_PROVIDERS)[number];
 export const istKalenderProvider = (p: string): p is CalendarProvider =>
   (CALENDAR_PROVIDERS as readonly string[]).includes(p);
 
+/**
+ * Die Anbieter, die dieser Athlet verbunden hat — als Menge.
+ *
+ * Zwei Verbraucher, beide brauchen dasselbe:
+ *   - coachTools() laesst Werkzeuge fuer nicht verbundene Apps weg,
+ *   - der Athletenkontext nennt die Liste, damit der Coach den GRUND kennt
+ *     ("du hast WHOOP nicht verbunden") statt nur ein fehlendes Werkzeug.
+ *
+ * Nur die Spalte, nicht die ganzen Zeilen: hier haengen verschluesselte
+ * Tokens dran, und die haben in einer Werkzeug-Auswahl nichts zu suchen.
+ */
+export async function getVerbundeneApps(userId: string): Promise<Set<string>> {
+  const rows = await db
+    .selectDistinct({ provider: connectionsTable.provider })
+    .from(connectionsTable)
+    .where(eq(connectionsTable.userId, userId));
+  return new Set(rows.map((r) => r.provider));
+}
+
 export async function getConnections(userId: string) {
   return db.select().from(connectionsTable).where(eq(connectionsTable.userId, userId));
 }

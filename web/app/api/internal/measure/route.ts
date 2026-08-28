@@ -24,8 +24,7 @@ import {
   getMealsForDay,
   getMemoryEntries,
   getRaces,
-  getLatestGarminSnapshot,
-} from "@/lib/repo";
+  getLatestGarminSnapshot, getVerbundeneApps } from "@/lib/repo";
 import { todayIsoZurich, todayRangeZurich } from "@/lib/time";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 
@@ -87,10 +86,15 @@ export async function GET(req: Request) {
   }
 
   const system = coachSystemBlocks().map((b) => b.text).join("\n");
-  // Seit dem 26.08. gehen alle Werkzeuge immer voll mit — die frühere
-  // Sonderbehandlung für `defer_loading` (nur Name und Beschreibung zählen)
-  // ist damit hinfällig. Gemessen wird jetzt, was tatsächlich im Prefix steht.
-  const toolsGezaehlt = coachTools().map((t) => JSON.stringify(t)).join("");
+  // Seit dem 26.08. gehen alle Werkzeuge voll mit — die frühere
+  // Sonderbehandlung für `defer_loading` ist damit hinfällig.
+  //
+  // MIT DEN VERBINDUNGEN DIESES ATHLETEN, nicht der Gesamtliste: seit dem
+  // 28.08. lässt coachTools() Werkzeuge für nicht verbundene Apps weg. Die
+  // Gesamtliste zu messen würde einen Prefix ausweisen, den kein Athlet
+  // bekommt — und genau das soll diese Route ja verhindern.
+  const verbundeneApps = await getVerbundeneApps(userId);
+  const toolsGezaehlt = coachTools(verbundeneApps).map((t) => JSON.stringify(t)).join("");
   const tools = toolsGezaehlt;
   const toolsVoll = JSON.stringify(COACH_TOOLS);
 

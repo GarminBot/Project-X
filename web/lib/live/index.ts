@@ -43,6 +43,20 @@ const NACH_NAME = new Map(ALLE.map((w) => [w.definition.name, w]));
 /** Die Definitionen — werden in ALLE_WERKZEUGE (lib/coachTools.ts) gespreadet. */
 export const LIVE_TOOLS: Anthropic.Tool[] = ALLE.map((w) => w.definition);
 
+/**
+ * Welcher Anbieter muss verbunden sein, damit das Werkzeug etwas liefern kann?
+ *
+ * `null` heisst: haengt an keiner EINZELNEN Verbindung. Der Kalender ist der
+ * Fall — ein Athlet kann ein ICS-Abo, einen CalDAV- und einen Google-Kalender
+ * gleichzeitig haben, das Werkzeug holt seine Zugaenge selbst.
+ *
+ * Genutzt von coachTools(), um Werkzeuge fuer nicht verbundene Apps gar nicht
+ * erst mitzuschicken.
+ */
+export const LIVE_PROVIDER: Record<string, string | null> = Object.fromEntries(
+  ALLE.map((w) => [w.definition.name, w.provider ?? null]),
+);
+
 /** Suchbegriffe je Werkzeugname, fuer das Nachladen ueber die Tool-Suche. */
 export const LIVE_SUCHBEGRIFFE: Record<string, string> = Object.fromEntries(
   ALLE.map((w) => [w.definition.name, w.suchbegriffe]),

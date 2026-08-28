@@ -58,11 +58,17 @@ const groesse = (arr) => arr.reduce((s, t) => s + JSON.stringify(t).length, 0);
 /**
  * Alle Aufrufformen von coachTools.
  *
- * Die Funktion nahm frueher einen Schalter (nachladen) und nimmt heute
- * keinen. Beide Formen zu pruefen heisst: dieser Test ueberlebt eine
- * Umstellung, statt sie zu erzwingen.
+ * Die Funktion nahm frueher einen Schalter (nachladen) und nimmt seit dem
+ * 28.08. die verbundenen Apps entgegen: Werkzeuge fuer nicht verbundene
+ * Anbieter gehen gar nicht erst mit.
+ *
+ * Geprueft werden deshalb die beiden Formen, in denen ALLE Live-Werkzeuge
+ * erwartet werden — der sichere Rueckfall ohne Argument und ein Athlet, der
+ * tatsaechlich alles verbunden hat. Dass sie bei fehlender Verbindung
+ * WEGFALLEN, ist Absicht und steht in tests/werkzeugAuswahl.test.mjs.
  */
-const VARIANTEN = [coachTools(), coachTools(true), coachTools(false)];
+const ALLE_ANBIETER = new Set(["garmin", "strava", "whoop", "oura", "polar", "suunto", "caldav"]);
+const VARIANTEN = [coachTools(), coachTools(ALLE_ANBIETER)];
 
 test("Kein Live-Werkzeug faellt unterwegs heraus", async (t) => {
   await t.test("es gibt ueberhaupt welche — sonst prueft der Test nichts", () => {
