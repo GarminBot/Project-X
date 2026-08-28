@@ -13,6 +13,7 @@ import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
 import { istBlockwoche, lagerLage, rampUrteil, testLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
+import { schritteHeute, vo2maxAusMetrics } from "./geraeteWerte";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick } from "./overload";
@@ -813,13 +814,12 @@ function gewichtsZeile(healthDays: HealthMetric[]): string {
  * sein iPhone sie liefert.
  */
 function vo2maxZeile(healthDays: HealthMetric[]): string {
-  const treffer = healthDays.find((h) => h.vo2max != null);
-  if (!treffer) return "";
-  const alter = healthDays.indexOf(treffer);
-  const zusatz = [`Schätzung ${treffer.herkunft?.vo2max?.quelle ?? treffer.source}`, alter > 0 ? `Stand ${treffer.date}` : null]
+  const v = vo2maxAusMetrics(healthDays);
+  if (!v) return "";
+  const zusatz = [`Schätzung ${v.quelle}`, v.datum !== healthDays[0]?.date ? `Stand ${v.datum}` : null]
     .filter(Boolean)
     .join(", ");
-  return `\nVO2max ${treffer.vo2max} ml/kg/min (${zusatz})`;
+  return `\nVO2max ${v.wert} ml/kg/min (${zusatz})`;
 }
 
 /**
@@ -1118,16 +1118,28 @@ export function jetztBlock(
   races?: { date: string }[] | null,
   /** Fuer die "heute bereits aufgezeichnet"-Zeile, siehe heuteAufgezeichnet. */
   activities?: Activity[] | null,
+  /** Fuer den Schritte-Rueckfall ohne Garmin (lib/geraeteWerte.ts). */
+  healthDays?: HealthMetric[] | null,
 ): string {
   // Readiness/Erholungszeit/akute Last holt der Sync alle 20 Minuten neu, und
   // die Erholungszeit zaehlt herunter — im gecachten Block waeren sie ein
   // stiller Cache-Killer (siehe renderGarminAktuell).
   // Mit dem heutigen Datum: ein Schnappschuss von gestern soll nicht als
   // "gerade" ausgegeben werden, und seine Tageszaehler gar nicht erst.
-  const garminJetzt = renderGarminAktuell(garmin ?? null, { heute: todayIsoIn(zeitzoneOderZurich(profile.timezone)) });
+  const heuteIso = todayIsoIn(zeitzoneOderZurich(profile.timezone));
+  const garminJetzt = renderGarminAktuell(garmin ?? null, { heute: heuteIso });
+  // Ohne Garmin-Schnappschuss von heute: Schritte aus health_metrics (Apple
+  // Health). Sie stehen bewusst NICHT im gecachten Prefix (sie wachsen ueber
+  // den Tag) — hier im fluechtigen Block kosten sie nichts. Genau die Frage
+  // "wieviele Schritte habe ich heute?" konnte der Coach fuer Nicht-Garmin-
+  // Athleten sonst wieder nicht beantworten.
+  const schritteAlternativ = !garminJetzt ? schritteHeute(null, heuteIso, healthDays ?? null) : null;
+  const schritteZeile = schritteAlternativ
+    ? `\nHeute laut ${schritteAlternativ.quelle}: ${schritteAlternativ.wert.toLocaleString("de-CH")} Schritte (Stand des letzten Uploads)`
+    : "";
   const zeit = `## Heute
 Jetzt: ${jetztText(profile.timezone)}
-${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${garminJetzt}` : ""}
+${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${garminJetzt}` : ""}${schritteZeile}
 ${heuteAufgezeichnet(activities, profile.timezone)}`;
 
   // Kalender ebenfalls hier und nicht im gecachten Block: er spiegelt FREMDE
@@ -2663,7 +2675,7 @@ ${(() => {
   );
 })()}
 
-${ohneJetzt ? "" : jetztBlock(profile, weather, undefined, undefined, kalender, undefined, undefined, activities)}`;
+${ohneJetzt ? "" : jetztBlock(profile, weather, undefined, undefined, kalender, undefined, undefined, activities, healthDays)}`;
 }
 
 function uhrzeitIn(d: Date, tz: string | null | undefined): string {

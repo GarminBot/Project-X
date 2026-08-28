@@ -17,6 +17,7 @@
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { formatBestleistung, formatDauer } from "@/lib/garminMetrics";
 import { SCHUH_WARNSCHWELLE_KM, istSchuh } from "@/lib/garminWeekly";
+import type { GeraeteWert, Vo2Aktuell } from "@/lib/geraeteWerte";
 
 function uhrzeit(wert: Date | string | null | undefined, zeitzone: string | null | undefined): string | null {
   if (!wert) return null;
@@ -115,6 +116,14 @@ export type GarminPanelProps = {
   ohneReadiness?: boolean;
   /** true = nur die drei wichtigsten Zeilen (Dashboard). */
   kompakt?: boolean;
+  /**
+   * Geraete-Werte aus health_metrics (lib/geraeteWerte.ts) — heute fuellt sie
+   * der Apple-Health-Ingest. Damit rendert die Karte auch OHNE Garmin: vorher
+   * verschwand sie komplett, obwohl VO2max und Schritte laengst in der
+   * Datenbank standen. Mit Garmin-Schnappschuss ergaenzen sie nur, was der
+   * Schnappschuss selbst nicht traegt, und die Quelle steht immer dabei.
+   */
+  alternativ?: { vo2max?: Vo2Aktuell | null; schritte?: GeraeteWert | null } | null;
 };
 
 export default function GarminPanel({
@@ -125,8 +134,40 @@ export default function GarminPanel({
   pruefhinweis = null,
   ohneReadiness = false,
   kompakt = false,
+  alternativ = null,
 }: GarminPanelProps) {
-  if (!snapshot) return null;
+  const altVo2 = alternativ?.vo2max ?? null;
+  const altSchritte = alternativ?.schritte ?? null;
+
+  // Ohne Garmin, aber mit Geraete-Werten aus health_metrics: die Karte
+  // erscheint trotzdem — reduziert und mit ehrlicher Quelle in der
+  // Ueberschrift. Vorher verschwand sie komplett, und ein Apple-Athlet sah
+  // seine VO2max nirgends, obwohl sie in der Datenbank stand.
+  if (!snapshot) {
+    if (!altVo2 && !altSchritte) return null;
+    const quelle = altVo2?.quelle ?? altSchritte?.quelle ?? "deinem Gerät";
+    const hinweisAlt = altVo2 ? alterHinweis(altVo2.datum, heute) : null;
+    return (
+      <section className="rounded-2xl border border-surface-border bg-surface p-4">
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">Laut {quelle}</h2>
+          <span className="text-[11px] text-zinc-400">{hinweisAlt ?? "heute"}</span>
+        </div>
+        {altVo2 ? <Wert k="VO2max" v={`${altVo2.wert} ml/kg/min`} /> : null}
+        {altSchritte ? (
+          // ZWISCHENSTAND: der Zaehler waechst ueber den Tag, und der Wert ist
+          // so frisch wie der letzte Upload vom iPhone — nicht wie bei Garmin
+          // alle 20 Minuten geholt.
+          <Wert k="Schritte heute" v={`${altSchritte.wert.toLocaleString("de-CH")} (Stand des letzten Uploads)`} />
+        ) : null}
+        {!kompakt && (
+          <p className="mt-2 text-[11px] text-zinc-400">
+            Vom Gerät gemeldet. Fitness, Ermüdung und Form daneben rechnen wir selbst aus deinen Einheiten.
+          </p>
+        )}
+      </section>
+    );
+  }
   const s = snapshot;
   const standUhrzeit = uhrzeit(stand, zeitzone);
 
@@ -164,6 +205,9 @@ export default function GarminPanel({
     s.vo2maxCycling != null ? `Rad ${s.vo2maxCycling}` : null,
   ].filter(Boolean);
   if (vo2.length) zeilen.push(<Wert key="vo2" k="VO2max" v={vo2.join(" · ")} />);
+  // Garmin ohne eigene VO2max, aber ein zweites Geraet liefert eine (Apple
+  // "Cardio Fitness"): zeigen, mit Quelle — nie unter dem Garmin-Etikett.
+  else if (altVo2) zeilen.push(<Wert key="vo2-alt" k={`VO2max (${altVo2.quelle})`} v={`${altVo2.wert} ml/kg/min`} />);
   if (pruefhinweis) {
     zeilen.push(
       <p key="vo2-pruef" className="col-span-full text-xs text-amber-700 dark:text-amber-400">

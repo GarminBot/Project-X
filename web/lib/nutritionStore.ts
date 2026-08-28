@@ -37,6 +37,7 @@ import {
   updateAthleteProfile,
 } from "./repo";
 import { dauerAusText } from "./nutritionRules";
+import { schritteHeute } from "./geraeteWerte";
 import {
   berechneTdee,
   pruefeKonsistenz,
@@ -261,13 +262,11 @@ export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | Tdee
   const snap = (snapRow?.payload ?? null) as { steps?: number | null; date?: string } | null;
   // Schritte nur vom HEUTIGEN Tag — ein gestriger Zähler würde eine
   // Alltagsaktivität behaupten, die heute so nicht stattgefunden hat.
-  // Rückfall auf health_metrics.steps (Apple-Health-Ingest): für einen
-  // Athleten ohne Garmin war die PAL-Stufe sonst immer der mittlere
-  // Richtwert, obwohl sein iPhone die Schritte liefert.
+  // Quellen-agnostisch über lib/geraeteWerte.ts (Garmin-Schnappschuss, sonst
+  // health_metrics/Apple): für einen Athleten ohne Garmin war die PAL-Stufe
+  // sonst immer der mittlere Richtwert, obwohl sein iPhone Schritte liefert.
   const schritte =
-    (snapRow?.date === heute ? snap?.steps ?? null : null) ??
-    healthDays.find((h) => h.date === heute)?.steps ??
-    null;
+    schritteHeute(snapRow ? { date: snapRow.date, steps: snap?.steps ?? null } : null, heute, healthDays)?.wert ?? null;
 
   // Absolvierte Einheiten von heute plus alles, was laut Plan noch aussteht.
   // Doppelt gezählt wird nichts: eine bereits absolvierte Einheit taucht im

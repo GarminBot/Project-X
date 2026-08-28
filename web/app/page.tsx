@@ -32,6 +32,7 @@ import SubmitButton from "@/components/SubmitButton";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
 import GarminPanel from "@/components/GarminPanel";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
+import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 
 export default async function Dashboard({
   searchParams,
@@ -486,17 +487,19 @@ export default async function Dashboard({
         <MiniBars title="HRV-Trend" unit="ms" dates={last7Dates} valueByDate={hrvByDate} />
       </section>
 
-      {/* Garmins EIGENES Urteil neben unserer Rechnung, nicht statt ihr —
-          Begruendung in components/GarminPanel.tsx. Faellt weg, wenn kein
-          Garmin verbunden ist. Die Readiness laesst das Panel aus, wenn sie
-          oben schon als Hauptkarte steht — zweimal dieselbe Zahl auf einer
-          Seite ist genau die Doppelung, die hier behoben wird. */}
+      {/* Das EIGENE Urteil des Geraets neben unserer Rechnung, nicht statt
+          ihr — Begruendung in components/GarminPanel.tsx. Rendert seit dem
+          Quellen-Umbau auch OHNE Garmin, sobald health_metrics Geraete-Werte
+          traegt (VO2max/Schritte aus Apple Health) — vorher verschwand die
+          Karte komplett. Die Readiness laesst das Panel aus, wenn sie oben
+          schon als Hauptkarte steht. */}
       <GarminPanel
         snapshot={garmin}
         heute={todayIso}
         stand={garminRow?.fetchedAt ?? null}
         ohneReadiness={garminReadiness != null}
         kompakt
+        alternativ={{ vo2max: vo2maxAusMetrics(healthDays), schritte: schritteHeute(null, todayIso, healthDays) }}
       />
 
       {/* Heutiges Training */}

@@ -28,6 +28,7 @@ import {
 } from "@/lib/analyticsShaping";
 import GarminPanel from "@/components/GarminPanel";
 import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
+import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
 import TodayAnalyticsPanel from "@/components/analytics/TodayAnalyticsPanel";
@@ -303,6 +304,7 @@ export default async function AnalyticsPage() {
             stand={garminRow?.fetchedAt ?? null}
             zeitzone={profile.timezone}
             pruefhinweis={vo2Pruefhinweis}
+            alternativ={{ vo2max: vo2maxAusMetrics(healthDays), schritte: schritteHeute(null, todayIso, healthDays) }}
           />
 
           <TodayAnalyticsPanel readiness={readiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} sportSplit={sportSplit} />
