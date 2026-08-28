@@ -408,6 +408,26 @@ Hinweis zur Verlässlichkeit: iOS führt Tageszeit-Automationen nur bei entsperr
 kürzlich benutztem Gerät pünktlich aus — der genaue Zeitpunkt schwankt, und ein
 verpasster Lauf holt am Folgetag nach (der Ingest nimmt jeden Tag einzeln entgegen).
 
+**Erweiterung im selben Kurzbefehl: Cronometer-Ernährung (kostenlos).** Cronometer
+schreibt seine Tagessummen nach Apple Health; der Kurzbefehl liest sie dort wie den
+Ruhepuls. Vier weitere "Health-Messungen suchen" + je "Summe berechnen": Typen
+**Dietary Energy** (Einheit zwingend **kcal** — der Kurzbefehl-Weg rechnet kJ NICHT um,
+anders als der App-Weg), **Carbohydrates**, **Protein**, **Total Fat** (je **g**);
+Filter jeweils *Startdatum ist heute*, kein Limit. Die Text-Aktion um
+`&calories=…&carbs=…&protein=…&fat=…` ergänzen. Dazu eine **zweite Automation am
+Abend** (z.B. 21:30, gleicher Kurzbefehl): morgens ist der Ess-Tag noch leer — der
+Morgenlauf schickt leere Ernährungsfelder (harmlos, es entsteht keine Null-Bilanz),
+der Abendlauf liefert die volle Tagessumme, und der Nährstoff-Check bekommt den
+frischen Eingang, den seine 150-Minuten-Sperre verlangt. **Erst erweitern, dann
+teilen** — der iCloud-Link ist ein Schnappschuss.
+
+**Trainings der Apple Watch gehen NICHT per Kurzbefehl** — "Health-Messungen suchen"
+liest Messwerte, aber keine Trainings-Objekte (genau wegen dieser Apple-Lücke gibt es
+einen Markt an Zusatz-Apps dafür). Zwei echte Wege: mit der **Strava-App auf der
+Watch** aufzeichnen (kostenlos — läuft über den bestehenden Strava-Weg inkl.
+Sofort-Webhook und voller Auswertung), oder **Health Auto Export** mit der
+Workouts-Automation (24.99 $ einmalig — der Parser verarbeitet die Trainings längst).
+
 **Cronometer:** dort einmalig **Mehr → Apps & Geräte verbinden → Apple Health**
 aktivieren. Cronometer schreibt seine Tagessummen dann nach Apple Health und sie kommen
 über denselben Weg hier an — als *eine* Tagesbilanz (Quelle `Cronometer`), die die
