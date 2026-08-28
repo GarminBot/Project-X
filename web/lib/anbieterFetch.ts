@@ -62,6 +62,26 @@ export class AnbieterTimeoutError extends Error {}
  * ein Haenger in `garminRawGetAny` (das 404/204 bewusst auf `null` abbildet)
  * nicht mehr von "Garmin hat fuer diesen Tag nichts" zu unterscheiden.
  */
+/**
+ * Basis-URL und Pfad zusammensetzen — mit genau einem Schraegstrich dazwischen.
+ *
+ * WARUM ES DIESE FUNKTION GIBT: Vier Anbieter-Module verketteten roh
+ * (Basis + Pfad, ohne Pruefung), und in lib/live/suunto.ts fehlte dem Pfad der
+ * fuehrende Schraegstrich. Daraus wurde `https://cloudapi.suunto.comv3/workouts`
+ * — ein Host, den es nicht gibt (per DNS bestaetigt: ENOTFOUND).
+ *
+ * Das Tueckische daran: `new URL()` wirft dabei NICHT. Der Hostname wird still
+ * ein anderer, und der Athlet sah nur "suunto hat den Abruf abgelehnt". Das
+ * einzige Suunto-Werkzeug konnte deshalb per Konstruktion nie funktionieren,
+ * auch mit gueltigem Zugang.
+ *
+ * Ein Test haette den Fehler nur GEMELDET. Diese Funktion macht ihn unmoeglich:
+ * wer sie benutzt, kann den Schraegstrich weder vergessen noch verdoppeln.
+ */
+export function apiUrl(basis: string, pfad: string): string {
+  return `${basis.replace(/\/+$/, "")}/${pfad.replace(/^\/+/, "")}`;
+}
+
 export async function anbieterFetch(
   url: string | URL,
   init: RequestInit = {},

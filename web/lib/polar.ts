@@ -33,7 +33,7 @@
 
 import { publicAppUrl } from "./appUrl";
 import { RHR_POLAR_NIGHTLY } from "./restingHrMethod";
-import { anbieterFetch, tokenFetch } from "./anbieterFetch";
+import { anbieterFetch, tokenFetch, apiUrl } from "./anbieterFetch";
 
 const AUTHORIZE_URL = "https://flow.polar.com/oauth2/authorization";
 const TOKEN_URL = "https://polarremote.com/v2/oauth2/token";
@@ -121,7 +121,7 @@ export async function exchangePolarCode(code: string): Promise<PolarTokenRespons
  * weil diese Meldungen auf /verbindungen direkt sichtbar werden.
  */
 async function polarGet<T>(path: string, accessToken: string): Promise<T | null> {
-  const res = await anbieterFetch(`${API_BASE}${path}`, {
+  const res = await anbieterFetch(apiUrl(API_BASE, path), {
     headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
   });
 

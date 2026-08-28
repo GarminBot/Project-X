@@ -49,7 +49,7 @@ const ERHOLUNG: LiveWerkzeug = {
   },
   async ausfuehren(_userId, token) {
     const antwort = await whoopRawGet<{ records?: Recovery[] }>(
-      `/v2/recovery?limit=10&start=${vorTagen(TAGE)}T00:00:00.000Z`,
+      `/recovery?limit=10&start=${vorTagen(TAGE)}T00:00:00.000Z`,
       token,
     );
     const records = (antwort.records ?? []).filter((r) => r.score_state === "SCORED");
@@ -77,7 +77,7 @@ const BELASTUNG: LiveWerkzeug = {
   },
   async ausfuehren(_userId, token) {
     const antwort = await whoopRawGet<{ records?: Cycle[] }>(
-      `/v2/cycle?limit=10&start=${vorTagen(TAGE)}T00:00:00.000Z`,
+      `/cycle?limit=10&start=${vorTagen(TAGE)}T00:00:00.000Z`,
       token,
     );
     const records = (antwort.records ?? []).filter((c) => c.score_state === "SCORED");

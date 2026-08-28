@@ -10,7 +10,7 @@
 // Modellversion v2 auswählen.
 
 import { publicAppUrl } from "./appUrl";
-import { anbieterFetch, tokenFetch } from "./anbieterFetch";
+import { anbieterFetch, tokenFetch, apiUrl } from "./anbieterFetch";
 
 const AUTHORIZE_URL = "https://api.prod.whoop.com/oauth/oauth2/auth";
 const TOKEN_URL = "https://api.prod.whoop.com/oauth/oauth2/token";
@@ -95,7 +95,7 @@ export async function refreshWhoopToken(refreshToken: string): Promise<WhoopToke
 }
 
 async function whoopGet<T>(path: string, accessToken: string): Promise<T> {
-  const res = await anbieterFetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const res = await anbieterFetch(apiUrl(API_BASE, path), { headers: { Authorization: `Bearer ${accessToken}` } });
   if (!res.ok) {
     throw new WhoopApiError(
       res.status === 401

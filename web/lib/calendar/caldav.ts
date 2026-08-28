@@ -17,6 +17,7 @@
 import { encrypt } from "../vault";
 import { gleicherAnbieter, pruefeZiel, sicherFetch, ZielVerbotenError } from "../sicherFetch";
 import type { RohTermin } from "./normalize";
+import { parseIcsEvents } from "./icsFeed";
 
 export class CalDavError extends Error {}
 
@@ -216,28 +217,11 @@ export async function caldavVerbinden(z: Zugang): Promise<{ kalender: { external
   return { kalender, tokenEnc: encrypt(JSON.stringify(z)) };
 }
 
-const ICS_ZEIT = /^(\d{8})(?:T(\d{6})Z?)?$/;
-
-/** DTSTART/DTEND aus einem VEVENT lesen. */
-function icsZeit(zeile: string): { date: string } | { dateTime: string } | null {
-  const [kopf, wert] = zeile.split(":");
-  if (!wert) return null;
-  const m = wert.trim().match(ICS_ZEIT);
-  if (!m) return null;
-  const d = `${m[1].slice(0, 4)}-${m[1].slice(4, 6)}-${m[1].slice(6, 8)}`;
-  if (!m[2] || /VALUE=DATE(?!-)/i.test(kopf)) return { date: d };
-  const t = `${m[2].slice(0, 2)}:${m[2].slice(2, 4)}:${m[2].slice(4, 6)}`;
-  // Ohne Z ist es Ortszeit des Servers — als UTC zu lesen waere falsch, aber
-  // die TZID-Aufloesung braeuchte eine Zeitzonen-Datenbank. Der Zeitpunkt wird
-  // deshalb als lokal behandelt und in normalize gegen die Athleten-Zone
-  // gerechnet; bei gleicher Zone (Normalfall) stimmt das exakt.
-  return { dateTime: `${d}T${t}${wert.trim().endsWith("Z") ? "Z" : ""}` };
-}
-
-function feld(vevent: string, name: string): string | null {
-  const m = vevent.match(new RegExp(`^${name}(?:;[^:\\r\\n]*)?:(.*)$`, "im"));
-  return m ? m[1].trim().replace(/\\,/g, ",").replace(/\\n/gi, " ") : null;
-}
+// icsZeit() und feld() standen hier, solange CalDAV die VEVENTs selbst per
+// Regex las. Seit der Umstellung auf parseIcsEvents sind sie verwaist —
+// und ihr Wegfall behebt nebenbei einen dokumentierten Mangel: icsZeit
+// konnte TZID nicht aufloesen ("braeuchte eine Zeitzonen-Datenbank") und
+// behandelte eine Ortszeit ohne Z als lokal. ical.js loest sie korrekt auf.
 
 /** Termine im Zeitraum. Ein REPORT, danach lokal auswerten. */
 export async function caldavTermine(z: Zugang, kalenderUrl: string, vonIso: string, bisIso: string): Promise<RohTermin[]> {
@@ -255,37 +239,32 @@ export async function caldavTermine(z: Zugang, kalenderUrl: string, vonIso: stri
   );
   if (res.status >= 400) throw new CalDavError(`Der Kalender antwortete mit Fehler ${res.status}.`);
 
+  // ── WIEDERHOLUNGEN AUFLOESEN, MIT DEM ICS-PARSER ──────────────────────────
+  //
+  // Hier stand eine eigene Regex-Schleife, die DTSTART roh las. Eine RRULE
+  // wurde damit NICHT ausgerollt: ein woechentliches Vereinstraining lieferte
+  // genau EINE Zeile mit dem Ursprungsdatum, die Vorkommen im Planungsfenster
+  // gab es nirgends. Ausgerechnet der planungsrelevanteste Kalenderinhalt
+  // fehlte also — waehrend Google (singleEvents=true), Microsoft
+  // (calendarView) und das ICS-Abo (ical.js) laengst auflösten.
+  //
+  // Sichtbar war das an Terminen mit Datum 2019 und 2022 in der
+  // Produktionsdatenbank: jaehrliche Gedenk- und Geburtstage, deren
+  // Serien-Kopf mit dem Ursprungsdatum gespeichert wurde.
+  //
+  // Statt einer ZWEITEN Auflösung nutzt CalDAV jetzt dieselbe Funktion wie das
+  // ICS-Abo. CalDAV liefert in <calendar-data> vollstaendige VCALENDAR-Bloecke,
+  // also genau das, was parseIcsEvents erwartet — inklusive CANCELLED,
+  // TRANSP/busy, Ganztags und der UID-Ersatzbildung. Eine eigene Kopie waere
+  // die naechste Stelle gewesen, an der die beiden auseinanderlaufen.
   const out: RohTermin[] = [];
   for (const daten of tagWerte(res.text, "calendar-data")) {
-    const ics = entschaerfe(daten);
-    for (const m of ics.matchAll(/BEGIN:VEVENT([\s\S]*?)END:VEVENT/g)) {
-      const ev = m[1];
-      if (/^STATUS:CANCELLED/im.test(ev)) continue;
-      const startZeile = ev.match(/^DTSTART[^\r\n]*/im)?.[0];
-      const endZeile = ev.match(/^DTEND[^\r\n]*/im)?.[0];
-      if (!startZeile) continue;
-      const start = icsZeit(startZeile);
-      const ende = endZeile ? icsZeit(endZeile) : start;
-      if (!start || !ende) continue;
-      out.push({
-        // RECURRENCE-ID muss mit rein: eine vom Server ausgerollte
-        // Wiederholungsserie liefert MEHRERE VEVENTs mit derselben UID, die
-        // sich nur darin unterscheiden. Ohne den Zusatz kollidieren sie im
-        // Unique-Key (calendarId, externalId) — und weil die Termine in einem
-        // Rutsch geschrieben werden, haette EIN wiederkehrender Termin den
-        // gesamten Kalender scheitern lassen.
-        externalId: `${feld(ev, "UID") ?? `${kalenderUrl}#${out.length}`}${
-          feld(ev, "RECURRENCE-ID") ? `-${feld(ev, "RECURRENCE-ID")}` : ""
-        }`,
-        title: feld(ev, "SUMMARY"),
-        location: feld(ev, "LOCATION"),
-        start,
-        end: ende,
-        busy: (feld(ev, "TRANSP") ?? "OPAQUE").toUpperCase() !== "TRANSPARENT",
-        // Bei CalDAV gehoert der Kalender dem Athleten — anders als bei einem
-        // oeffentlichen Abo ist er hier tatsaechlich der Ersteller.
-        vomAthleten: true,
-      });
+    try {
+      out.push(...parseIcsEvents(entschaerfe(daten), vonIso, bisIso));
+    } catch {
+      // Ein unlesbarer Eintrag darf nicht den ganzen Kalender kosten — dieselbe
+      // Haltung wie im ICS-Pfad.
+      continue;
     }
   }
   return out;

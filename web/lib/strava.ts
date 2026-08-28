@@ -15,7 +15,17 @@ export function stravaAuthorizeUrl(state: string): string {
     redirect_uri: `${appUrl()}/api/connections/strava/callback`,
     response_type: "code",
     approval_prompt: "auto",
-    scope: "read,activity:read_all",
+    // profile:read_all ist Pflicht fuer /athlete/zones ("Requires profile:read_all",
+    // Strava-Doku) und fuer die DETAILLIERTE Athletenansicht, in der ueberhaupt
+    // erst "shoes"/"bikes" stehen ("Tokens with profile:read_all scope will
+    // receive a detailed athlete representation; all others will receive a
+    // summary representation"). Ohne ihn konnten get_strava_zones und
+    // get_strava_gear nie etwas liefern — get_strava_gear meldete sogar "keine
+    // Ausruestung hinterlegt", was wie ein legitimer Leerzustand aussah.
+    //
+    // ACHTUNG: Strava schreibt den Scope beim Verbinden fest. Wer bereits
+    // verbunden ist, behaelt den alten und muss EINMAL neu verbinden.
+    scope: "read,activity:read_all,profile:read_all",
     state,
   });
   return `https://www.strava.com/oauth/authorize?${params.toString()}`;
@@ -309,6 +319,9 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
  * Live-Abruf, der daran vorbeigeht, waere im Kontingentstand auf /admin
  * unsichtbar und wuerde die Drossel des Syncs untergraben.
  */
+/** Fehlende Strava-Freigabe — behebbar nur durch erneutes Verbinden, nicht durch Warten. */
+export class StravaScopeError extends Error {}
+
 export async function stravaRawGet<T>(pfad: string, accessToken: string, wo: string): Promise<T | null> {
   const res = await anbieterFetch(`https://www.strava.com/api/v3${pfad}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -316,6 +329,15 @@ export async function stravaRawGet<T>(pfad: string, accessToken: string, wo: str
   await protokolliereLimit(res, wo);
   pruefeLimit(res, wo);
   if (res.status === 404) return null;
+  // 401/403 heisst hier fast immer: das Token wurde vor der Scope-Erweiterung
+  // erteilt. Die rohe Statuszahl half dem Coach nicht weiter — er soll dem
+  // Athleten sagen koennen, was zu tun ist.
+  if (res.status === 401 || res.status === 403) {
+    throw new StravaScopeError(
+      `Fuer "${wo}" fehlt die Profil-Freigabe in Strava. Der Athlet muss Strava auf /verbindungen einmal neu ` +
+        "verbinden — eine bestehende Freigabe laesst sich nicht nachtraeglich erweitern.",
+    );
+  }
   if (!res.ok) throw new Error(`Strava-Abruf "${wo}" fehlgeschlagen: ${res.status}`);
   return (await res.json()) as T;
 }

@@ -133,9 +133,16 @@ export function parseIcsEvents(ics: string, vonIso: string, bisIso: string): Roh
     // (Wiederholungen sind davon nicht betroffen, sie tragen unten ohnehin
     // schon das Vorkommensdatum als Zusatz.)
     const ersatzId = `ohne-uid-${(titel ?? "").slice(0, 40)}-${ev.startDate?.toString() ?? ""}`.replace(/\s+/g, "_");
+    // EIN AUSGEROLLTES VORKOMMEN traegt dieselbe UID wie die Serie und
+    // unterscheidet sich nur durch RECURRENCE-ID. CalDAV-Server (iCloud) rollen
+    // Ausnahmen so aus. Ohne diesen Zusatz bekaemen zwei Vorkommen dieselbe
+    // externalId — und weil die Termine in EINEM Rutsch geschrieben werden,
+    // liesse ein einziger wiederkehrender Termin den GANZEN Kalender scheitern.
+    const wiederholungsId = roh.getFirstPropertyValue("recurrence-id");
+    const ausgerollt = wiederholungsId ? `-${String(wiederholungsId).slice(0, 19)}` : "";
     const anhaengen = (start: ICAL.Time, ende: ICAL.Time, suffix = "") => {
       out.push({
-        externalId: `${ev.uid ?? ersatzId}${suffix}`,
+        externalId: `${ev.uid ?? ersatzId}${ausgerollt}${suffix}`,
         title: titel,
         location: ort,
         start: ganztags ? { date: start.toString().slice(0, 10) } : { dateTime: zuIso(start) },

@@ -41,7 +41,7 @@ const TRAININGS: LiveWerkzeug = {
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   async ausfuehren(_userId, token) {
-    const a = await suuntoRawGet<{ payload?: Workout[] }>("v3/workouts?limit=10", token);
+    const a = await suuntoRawGet<{ payload?: Workout[] }>("/v3/workouts?limit=10", token);
     const liste = a?.payload ?? [];
     if (liste.length === 0) return "Suunto hat gerade keine Trainings.";
     return block(

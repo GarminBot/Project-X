@@ -211,6 +211,27 @@ noch, wenn die Einstellung jemand zurückdreht.
 3. `Client ID` und `Client Secret` als `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` in Vercel eintragen, neu deployen.
 4. Auf `/verbindungen` funktioniert "Verbinden" jetzt für jeden registrierten Nutzer.
 
+### Bestehende Verbindungen einmal erneuern (seit 28.08.2026)
+
+Die App fragt Strava seit dem 28.08. zusätzlich um `profile:read_all`. Ohne
+diesen Scope können zwei Coach-Werkzeuge nichts liefern:
+
+- **`get_strava_gear`** (Schuhkilometer, Materialverschleiss) — `bikes`/`shoes`
+  stehen nur in der *detaillierten* Athletenansicht, und die gibt es laut
+  Strava-Doku nur mit diesem Scope.
+- **`get_strava_zones`** (die in Strava eingestellten Puls- und Wattzonen) —
+  `/athlete/zones` verlangt ihn ausdrücklich („Requires `profile:read_all`").
+
+**Strava schreibt den Scope beim Verbinden fest.** Eine bestehende Freigabe
+lässt sich nicht nachträglich erweitern — wer schon verbunden ist, muss auf
+`/verbindungen` **einmal auf „Verbinden" klicken** (Trennen ist nicht nötig,
+die neue Freigabe ersetzt die alte). Bis dahin melden die beiden Werkzeuge
+jetzt im Klartext, dass die Profil-Freigabe fehlt — vorher sah das aus wie
+„keine Ausrüstung hinterlegt", also wie ein normaler Leerzustand.
+
+Alles andere (Aktivitäts-Sync, Segmente, Webhook) läuft unverändert weiter,
+auch ohne Erneuerung.
+
 ## 6. Telegram verbinden
 
 1. In Telegram `@BotFather` öffnen, `/newbot` senden, Namen wählen.

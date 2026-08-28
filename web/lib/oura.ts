@@ -15,14 +15,36 @@ const TOKEN_URL = "https://api.ouraring.com/oauth/token";
 const API_BASE = "https://api.ouraring.com/v2";
 
 import { todayIsoZurich } from "./time";
-import { anbieterFetch, tokenFetch } from "./anbieterFetch";
+import { anbieterFetch, tokenFetch, apiUrl } from "./anbieterFetch";
 
 export function ouraAuthorizeUrl(state: string): string {
   const params = new URLSearchParams({
     client_id: process.env.OURA_CLIENT_ID ?? "",
     redirect_uri: `${appUrl()}/api/connections/oura/callback`,
     response_type: "code",
-    scope: "daily heartrate",
+    // Die Scope-Namen stammen aus Ouras OpenAPI-Spec (components.securitySchemes),
+    // nicht aus der Prosa-Doku: daily, heartrate, personal, workout, session, tag,
+    // spo2Daily, email.
+    //
+    // Vorher stand hier nur "daily heartrate" — und damit waren zwei Dinge
+    // strukturell tot, ohne dass es auffiel:
+    //   * /usercollection/personal_info braucht "personal". Das Gewicht konnte
+    //     also nie ankommen, und das .catch() beim Abruf machte den 403
+    //     unsichtbar. Grösse, Alter und Geschlecht speisen die
+    //     Kalorienrechnung (lib/tdee.ts) — der Coach musste sie erfragen.
+    //   * get_oura_sessions ruft /session und /enhanced_tag. Ohne "session"
+    //     und "tag" konnte das Werkzeug nur "keine Sitzungen oder Notizen"
+    //     antworten — von einem echten Leerbefund nicht zu unterscheiden.
+    //
+    // "workout" ist Vorrat: Oura ist die einzige Quelle ohne Aktivitäts-Sync,
+    // und ein nachträglich ergänzter Scope würde JEDEN verbundenen Athleten
+    // zur Neu-Autorisierung zwingen. Heute ist niemand verbunden — das ist der
+    // einzige Zeitpunkt, an dem das nichts kostet.
+    //
+    // Bewusst NICHT dabei: "email" (brauchen wir nicht) und "spo2Daily"
+    // (kein Leser im Code — ein Scope ohne Verwendung vergrössert nur den
+    // Zustimmungsbildschirm).
+    scope: "daily heartrate personal session tag workout",
     state,
   });
   return `${AUTHORIZE_URL}?${params.toString()}`;
@@ -85,7 +107,7 @@ type OuraSleepDoc = {
 type OuraPersonalInfo = { weight?: number };
 
 async function ouraGet<T>(path: string, accessToken: string): Promise<T> {
-  const res = await anbieterFetch(`${API_BASE}${path}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const res = await anbieterFetch(apiUrl(API_BASE, path), { headers: { Authorization: `Bearer ${accessToken}` } });
   if (!res.ok) throw new Error(`Oura-Abruf fehlgeschlagen (${path}): ${res.status}`);
   return res.json();
 }
