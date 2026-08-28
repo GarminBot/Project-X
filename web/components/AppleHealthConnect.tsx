@@ -3,6 +3,7 @@
 import { useActionState, useState, useSyncExternalStore } from "react";
 import { connectAppleHealthAction } from "@/lib/actions";
 import { HAE_AUTOMATIONEN, haeDeepLink } from "@/lib/healthAutoExportLink";
+import { APPLE_SHORTCUT_NAME, shortcutEinrichtenLink } from "@/lib/appleShortcutLink";
 
 // Apple/HealthKit bietet KEINE Web-OAuth-Schnittstelle und keinen
 // serverseitigen Zugriff (developer.apple.com/documentation/healthkit):
@@ -10,13 +11,24 @@ import { HAE_AUTOMATIONEN, haeDeepLink } from "@/lib/healthAutoExportLink";
 // GERAET sie verschickt. Ein "Verbinden"-Button, der wie bei Strava einen
 // Server-zu-Server-Zugang herstellt, ist deshalb prinzipiell unmoeglich.
 //
-// WAS ABER GEHT — und was diese Datei jetzt nutzt: "Health Auto Export" kennt
-// ein Deep-Link-Schema, das eine fertige REST-API-Automatisierung ANLEGT
-// (lib/healthAutoExportLink.ts, Quelle dort). Damit wird der Ein-Tipp-Weg doch
-// moeglich: App installieren, zweimal tippen, fertig. Das war die Beschwerde —
-// die Anleitung war zu vage, und ein Button waere "viel besser".
+// ZWEI WEGE aufs iPhone, beide so weit vorgebaut, wie Apple es zulaesst:
 //
-// AUF DEM RECHNER TUT DER LINK NICHTS. Ein iOS-Schema laesst sich am Desktop
+// - KURZBEFEHL (kostenlos, fuer immer): der Betreiber erstellt den Kurzbefehl
+//   EINMAL und teilt ihn als iCloud-Link (APPLE_HEALTH_SHORTCUT_URL,
+//   DEPLOYMENT.md Schritt 11). Der Athlet tippt "Hinzufuegen", dann
+//   "Verbinden" (shortcuts://run-shortcut uebergibt die persoenliche Adresse
+//   als Eingabe — nichts abtippen), und legt zuletzt die taegliche Automation
+//   an. Der letzte Schritt bleibt Handarbeit: Automationen lassen sich weder
+//   teilen noch programmatisch anlegen (Apple-Grenze, lib/appleShortcutLink.ts).
+//
+// - HEALTH AUTO EXPORT (bequemer, aber kostenpflichtig): das Deep-Link-Schema
+//   der App legt die REST-Automatisierung fertig an
+//   (lib/healthAutoExportLink.ts). Die REST-Funktion ist dort Premium — nach
+//   7 Tagen Test einmalig 24.99 $ (kein Abo). Das steht ehrlich dabei, weil
+//   die Uebertragung nach Ablauf des Tests KOMMENTARLOS aufhoert und das von
+//   aussen wie ein Defekt aussieht.
+//
+// AUF DEM RECHNER TUN DIE LINKS NICHTS. Ein iOS-Schema laesst sich am Desktop
 // nicht oeffnen, und ein Button, der wortlos nichts macht, ist schlimmer als
 // keiner. Deshalb wird das Geraet erkannt und am Desktop stattdessen der Weg
 // aufs iPhone gezeigt.
@@ -106,6 +118,10 @@ function EingangsStatus({ eingang }: { eingang: Eingang }) {
   );
 }
 
+const KNOPF_VOLL =
+  "mt-2 block rounded-full bg-brand px-4 py-2 text-center text-sm font-medium text-brand-foreground hover:opacity-90";
+const KNOPF_RAND = "mt-1 mr-1 rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10";
+
 export default function AppleHealthConnect({
   connected,
   eingang = null,
@@ -150,13 +166,141 @@ export default function AppleHealthConnect({
   }
 
   if (result) {
-    // Für die Export-App genügt Adresse + Token — sie schickt die Werte selbst
-    // im Body mit. Die Platzhalter der Kurzbefehl-Variante stören dort nur.
+    // Für die Export-App und den fertigen Kurzbefehl genügt Adresse + Token —
+    // beide schicken die Werte selbst mit. Die Platzhalter der
+    // Selbstbau-Variante stören dort nur.
     const appUrl = `${result.ingestUrl}?token=${result.readyUrl.split("token=")[1]?.split("&")[0] ?? ""}`;
+    const einrichtenLink = shortcutEinrichtenLink(appUrl);
+    // Ohne den einmal vom Betreiber geteilten Kurzbefehl gibt es keinen
+    // Ein-Tipp-Weg — dann steht die Export-App vorn und der Kurzbefehl ehrlich
+    // als "noch nicht hinterlegt" dahinter, statt eine tote Anleitung zu zeigen.
+    const kurzbefehlBereit = Boolean(result.shortcutUrl);
 
-    return (
-      <div className="mt-3 rounded-xl border border-brand/30 bg-brand/5 p-3 text-xs">
-        <p className="font-medium text-brand">In zwei Schritten fertig</p>
+    const kurzbefehlWeg = (
+      <section className="mt-3 rounded-lg border border-brand/20 p-2.5">
+        <p className="font-medium">
+          {kurzbefehlBereit ? "Weg A" : "Weg B"} · Per Kurzbefehl — kostenlos, ohne Zusatz-App
+        </p>
+        {kurzbefehlBereit ? (
+          <>
+            <ol className="ml-4 mt-2 list-decimal space-y-3">
+              <li>
+                <strong>Kurzbefehl hinzufügen</strong> — öffnet Apples Kurzbefehle-App, dort einmal{" "}
+                <strong>&bdquo;Kurzbefehl hinzufügen&ldquo;</strong> antippen. Fertig gebaut, nichts
+                einzustellen.
+                {istApple ? (
+                  <a href={result.shortcutUrl ?? "#"} className={`${KNOPF_VOLL} w-fit`}>
+                    &bdquo;{APPLE_SHORTCUT_NAME}&ldquo; hinzufügen
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => copy(result.shortcutUrl ?? "", "sc-add")}
+                    className={KNOPF_RAND}
+                  >
+                    {copiedLink === "sc-add" ? "Kopiert ✓" : "Link zum Kurzbefehl kopieren"}
+                  </button>
+                )}
+              </li>
+              <li>
+                <strong>Mit deinem Konto verbinden</strong> — führt den Kurzbefehl einmal aus und
+                übergibt ihm deine persönliche Adresse. Nichts abtippen; er meldet sich mit
+                &bdquo;verbunden&ldquo;.
+                {istApple ? (
+                  <a href={einrichtenLink} className={`${KNOPF_VOLL} w-fit`}>
+                    Verbinden (1 Tipp)
+                  </a>
+                ) : (
+                  <button type="button" onClick={() => copy(einrichtenLink, "sc-setup")} className={KNOPF_RAND}>
+                    {copiedLink === "sc-setup" ? "Kopiert ✓" : "Verbinden-Link kopieren"}
+                  </button>
+                )}
+              </li>
+              <li>
+                <strong>Täglich automatisch:</strong> Kurzbefehle-App → Tab{" "}
+                <strong>Automation</strong> → <strong>+</strong> → <strong>Tageszeit</strong> (z.B.
+                08:00, täglich) → <strong>&bdquo;Sofort ausführen&ldquo;</strong> → Kurzbefehl
+                &bdquo;{APPLE_SHORTCUT_NAME}&ldquo; wählen.{" "}
+                <span className="text-zinc-500">
+                  Dieser eine Schritt (~30 Sekunden) bleibt Handarbeit — Apple lässt Automationen
+                  weder teilen noch per Link anlegen.
+                </span>
+              </li>
+            </ol>
+            {!istApple ? (
+              <p className="mt-2 rounded-lg bg-surface p-2 text-amber-700 dark:text-amber-500">
+                Du bist gerade am Rechner. Die Knöpfe wirken nur auf dem iPhone — öffne diese Seite
+                dort, oder kopiere die zwei Links und schick sie dir selbst.
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <p className="mt-1 rounded-lg bg-amber-500/10 p-2 text-amber-700 dark:text-amber-500">
+            Der fertige &bdquo;{APPLE_SHORTCUT_NAME}&ldquo;-Kurzbefehl ist auf diesem Server noch
+            nicht hinterlegt. Sobald der Betreiber ihn einmal erstellt und den iCloud-Link als{" "}
+            <code className="rounded bg-surface px-1">APPLE_HEALTH_SHORTCUT_URL</code> einträgt
+            (DEPLOYMENT.md Schritt 11), wird dieser Weg zum Zwei-Tipp-Weg. Bis dahin geht er nur von
+            Hand — Anleitung direkt darunter.
+          </p>
+        )}
+        <details className="mt-3">
+          <summary className="cursor-pointer font-medium">
+            Selbst bauen (ohne den fertigen Kurzbefehl)
+          </summary>
+          <p className="mt-1">Deine Adresse, mit Platzhaltern zum Ersetzen:</p>
+          <code className="mt-1 block overflow-x-auto rounded-lg bg-surface px-2 py-1.5 font-mono break-all">
+            {result.readyUrl}
+          </code>
+          <button type="button" onClick={() => copy(result.readyUrl, "kurz")} className={KNOPF_RAND}>
+            {copied ? "Kopiert ✓" : "Adresse kopieren"}
+          </button>
+          <ol className="ml-4 mt-2 list-decimal space-y-1">
+            <li>
+              Kurzbefehle-App → neuer Kurzbefehl → Aktion{" "}
+              <strong>&quot;Inhalte von URL abrufen&quot;</strong>, Adresse einsetzen und{" "}
+              <strong>ohne Änderung ausführen</strong>. Es muss{" "}
+              <code className="rounded bg-surface px-1">&quot;ok&quot;: true</code> zurückkommen.
+            </li>
+            <li>
+              Dann pro Wert eine Aktion <strong>&quot;Gesundheitsdaten suchen&quot;</strong> davorsetzen
+              (Typ wählen, Zeitraum &quot;heute&quot;) plus{" "}
+              <strong>&quot;Statistik berechnen&quot;</strong> (Summe für Schlaf und Nährwerte,
+              Durchschnitt für Ruhepuls/HRV).
+            </li>
+            <li>
+              Die Platzhalter <code className="rounded bg-surface px-1">SCHLAF</code>,{" "}
+              <code className="rounded bg-surface px-1">RUHEPULS</code>,{" "}
+              <code className="rounded bg-surface px-1">HRV</code>,{" "}
+              <code className="rounded bg-surface px-1">GEWICHT</code>,{" "}
+              <code className="rounded bg-surface px-1">KALORIEN</code>,{" "}
+              <code className="rounded bg-surface px-1">KOHLENHYDRATE</code>,{" "}
+              <code className="rounded bg-surface px-1">PROTEIN</code>,{" "}
+              <code className="rounded bg-surface px-1">FETT</code> durch die jeweilige Variable
+              ersetzen. Nicht benötigte einfach löschen.
+            </li>
+            <li>Unter Automation → &quot;Tageszeit&quot; einplanen, ohne Nachfrage ausführen.</li>
+          </ol>
+          <p className="mt-2 text-amber-700 dark:text-amber-500">
+            Meldet der Kurzbefehl <em>&quot;keine Variable ausgewählt&quot;</em>, liegt es nicht an der
+            Adresse: eine Gesundheits-Aktion hat dann noch keinen Datentyp gesetzt.
+          </p>
+        </details>
+      </section>
+    );
+
+    const exportAppWeg = (
+      <section className="mt-3 rounded-lg border border-brand/20 p-2.5">
+        <p className="font-medium">
+          {kurzbefehlBereit ? "Weg B" : "Weg A"} · Per Export-App — bequemer, aber kostenpflichtig
+        </p>
+        {/* Ehrlich, weil die Uebertragung nach dem Testzeitraum KOMMENTARLOS
+            aufhoert — von aussen sieht das wie ein Defekt aus. Preisstand
+            27.08.2026, help.healthyapps.dev/en/health-auto-export/faq. */}
+        <p className="mt-1 text-zinc-500">
+          Die REST-Übertragung ist in &bdquo;Health Auto Export&ldquo; eine Premium-Funktion: 7 Tage
+          kostenlos testen, danach einmalig 24.99&nbsp;$ (Lifetime, kein Abo). Nach Ablauf des Tests
+          hört die Übertragung kommentarlos auf — der Kurzbefehl-Weg ist davon unabhängig.
+        </p>
         <ol className="ml-4 mt-2 list-decimal space-y-3">
           <li>
             <strong>Health Auto Export</strong> aus dem App Store laden und beim ersten Start den Zugriff
@@ -177,11 +321,7 @@ export default function AppleHealthConnect({
             {istApple ? (
               <div className="mt-2 space-y-2">
                 {HAE_AUTOMATIONEN.map((a) => (
-                  <a
-                    key={a.datatype}
-                    href={haeDeepLink(appUrl, a)}
-                    className="block rounded-full bg-brand px-4 py-2 text-center text-sm font-medium text-brand-foreground hover:opacity-90"
-                  >
+                  <a key={a.datatype} href={haeDeepLink(appUrl, a)} className={KNOPF_VOLL}>
                     {a.datatype === "healthMetrics"
                       ? "1 · Gesundheitsdaten einrichten"
                       : "2 · Trainings einrichten"}
@@ -215,7 +355,7 @@ export default function AppleHealthConnect({
                     key={a.datatype}
                     type="button"
                     onClick={() => copy(haeDeepLink(appUrl, a), a.datatype)}
-                    className="mt-1 mr-1 rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10"
+                    className={KNOPF_RAND}
                   >
                     {copiedLink === a.datatype
                       ? "Kopiert ✓"
@@ -235,10 +375,6 @@ export default function AppleHealthConnect({
           Verbindung — die Antwort listet unter <em>erkannt</em> auf, welche Werte angekommen sind, und
           unter <em>ignoriert</em>, was die App zwar schickt, wir aber nicht verwenden.
         </p>
-        <p className="mt-1 text-zinc-500">
-          iOS lässt solche Übertragungen nur laufen, wenn das iPhone entsperrt ist — der genaue Zeitpunkt
-          schwankt daher etwas.
-        </p>
 
         <details className="mt-3">
           <summary className="cursor-pointer font-medium">Von Hand einrichten, falls die Knöpfe nichts tun</summary>
@@ -246,11 +382,7 @@ export default function AppleHealthConnect({
           <code className="mt-1 block overflow-x-auto rounded-lg bg-surface px-2 py-1.5 font-mono break-all">
             {appUrl}
           </code>
-          <button
-            type="button"
-            onClick={() => copy(appUrl, "app")}
-            className="mt-2 rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10"
-          >
+          <button type="button" onClick={() => copy(appUrl, "app")} className={KNOPF_RAND}>
             {copiedApp ? "Kopiert ✓" : "Adresse kopieren"}
           </button>
           <ol className="ml-4 mt-2 list-decimal space-y-1">
@@ -280,6 +412,25 @@ export default function AppleHealthConnect({
             </li>
           </ol>
         </details>
+      </section>
+    );
+
+    return (
+      <div className="mt-3 rounded-xl border border-brand/30 bg-brand/5 p-3 text-xs">
+        <p className="font-medium text-brand">Verbunden — jetzt den Weg aufs iPhone wählen</p>
+        {/* Reihenfolge nach Verfuegbarkeit: der kostenlose Zwei-Tipp-Weg
+            zuerst, sobald der geteilte Kurzbefehl hinterlegt ist. */}
+        {kurzbefehlBereit ? (
+          <>
+            {kurzbefehlWeg}
+            {exportAppWeg}
+          </>
+        ) : (
+          <>
+            {exportAppWeg}
+            {kurzbefehlWeg}
+          </>
+        )}
 
         <p className="mt-3 font-medium">Ernährung aus Cronometer</p>
         <p className="mt-1">
@@ -293,50 +444,6 @@ export default function AppleHealthConnect({
           Kommen Werte aus Cronometer, gelten für diesen Tag NUR sie — deine Essensfotos werden dann
           nicht zusätzlich gezählt, sonst stünde alles doppelt in der Bilanz.
         </p>
-
-        <details className="mt-3">
-          <summary className="cursor-pointer font-medium">Ganz ohne Zusatz-App: per Kurzbefehl</summary>
-          <p className="mt-1">Dieselbe Adresse, aber mit Platzhaltern zum Ersetzen:</p>
-          <code className="mt-1 block overflow-x-auto rounded-lg bg-surface px-2 py-1.5 font-mono break-all">
-            {result.readyUrl}
-          </code>
-          <button
-            type="button"
-            onClick={() => copy(result.readyUrl, "kurz")}
-            className="mt-1 rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10"
-          >
-            {copied ? "Kopiert ✓" : "Adresse kopieren"}
-          </button>
-          <ol className="ml-4 mt-2 list-decimal space-y-1">
-            <li>
-              Kurzbefehle-App → neuer Kurzbefehl → Aktion{" "}
-              <strong>&quot;Inhalte von URL abrufen&quot;</strong>, Adresse einsetzen und{" "}
-              <strong>ohne Änderung ausführen</strong>. Es muss{" "}
-              <code className="rounded bg-surface px-1">&quot;ok&quot;: true</code> zurückkommen.
-            </li>
-            <li>
-              Dann pro Wert eine Aktion <strong>&quot;Gesundheitsdaten suchen&quot;</strong> davorsetzen
-              (Typ wählen, Zeitraum &quot;heute&quot;) plus{" "}
-              <strong>&quot;Statistik berechnen&quot;</strong> (Summe für Schlaf und Nährwerte,
-              Durchschnitt für Ruhepuls/HRV).
-            </li>
-            <li>
-              Die Platzhalter <code className="rounded bg-surface px-1">SCHLAF</code>,{" "}
-              <code className="rounded bg-surface px-1">RUHEPULS</code>,{" "}
-              <code className="rounded bg-surface px-1">HRV</code>,{" "}
-              <code className="rounded bg-surface px-1">KALORIEN</code>,{" "}
-              <code className="rounded bg-surface px-1">KOHLENHYDRATE</code>,{" "}
-              <code className="rounded bg-surface px-1">PROTEIN</code>,{" "}
-              <code className="rounded bg-surface px-1">FETT</code> durch die jeweilige Variable
-              ersetzen. Nicht benötigte einfach löschen.
-            </li>
-            <li>Unter Automation → &quot;Tageszeit&quot; einplanen, ohne Nachfrage ausführen.</li>
-          </ol>
-          <p className="mt-2 text-amber-700 dark:text-amber-500">
-            Meldet der Kurzbefehl <em>&quot;keine Variable ausgewählt&quot;</em>, liegt es nicht an der
-            Adresse: eine Gesundheits-Aktion hat dann noch keinen Datentyp gesetzt.
-          </p>
-        </details>
 
         <p className="mt-3 text-zinc-500">
           Wer Garmin, Polar oder Whoop verbunden hat, braucht das hier meist gar nicht — die liefern

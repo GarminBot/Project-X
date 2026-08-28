@@ -95,6 +95,10 @@ export async function GET(req: Request) {
     restingHr: numberParam(url, "restingHr"),
     hrv: numberParam(url, "hrv"),
     bodyBattery: numberParam(url, "bodyBattery"),
+    // Der fertige "AI-Coach Sync"-Kurzbefehl schickt auch das Gewicht — die
+    // App-Payload-Route nimmt es laengst an, nur die GET-Variante kannte es
+    // nicht: der Wert waere kommentarlos verworfen worden.
+    weightKg: numberParam(url, "weightKg"),
   };
   const nutrition = {
     calories: numberParam(url, "calories"),
@@ -109,6 +113,7 @@ export async function GET(req: Request) {
     item.restingHr == null &&
     item.hrv == null &&
     item.bodyBattery == null &&
+    item.weightKg == null &&
     !nutritionSaved
   ) {
     // BEWUSST kein Fehler: genau so sieht der erste Testlauf aus, wenn die
@@ -130,7 +135,11 @@ export async function GET(req: Request) {
   }
 
   const hatMesswert =
-    item.sleepHours != null || item.restingHr != null || item.hrv != null || item.bodyBattery != null;
+    item.sleepHours != null ||
+    item.restingHr != null ||
+    item.hrv != null ||
+    item.bodyBattery != null ||
+    item.weightKg != null;
   // Unplausible Felder verwirft upsertHealthMetrics einzeln (lib/healthLimits.ts)
   // und meldet sie zurueck. Sie gehoeren in die Antwort: die Metrik-Bezeichner
   // der Export-Apps sind nicht verbindlich dokumentiert, und eine Schlafdauer,

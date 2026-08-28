@@ -308,7 +308,27 @@ Gesundheitsdaten verlassen das iPhone ausschliesslich, wenn eine App **auf dem G
 sie verschickt. Ein serverseitiger Login ist damit prinzipiell unmöglich — unabhängig
 von jedem Schlüssel.
 
-**Der Weg ohne Kurzbefehl (empfohlen):**
+**Zwei Wege, beide auf `/verbindungen` fertig verdrahtet:**
+
+**Weg A — der fertige Kurzbefehl (kostenlos, für immer).** Der Betreiber erstellt ihn
+EINMAL (Anleitung unten) und teilt ihn als iCloud-Link. Danach ist es für jeden
+Athleten: Kurzbefehl hinzufügen (1 Tipp) → "Verbinden" (1 Tipp — der Knopf führt den
+Kurzbefehl über Apples `shortcuts://run-shortcut`-Schema einmal aus und übergibt die
+persönliche Adresse als Eingabe, nichts wird abgetippt) → tägliche Automation anlegen
+(~30 Sekunden von Hand). **Weiter lässt es sich prinzipiell nicht automatisieren:**
+unsignierte Kurzbefehl-Dateien importiert iOS seit Version 15 gar nicht mehr (signieren
+kann nur `shortcuts sign` auf einem Mac), und persönliche Automationen lassen sich
+weder teilen noch exportieren noch programmatisch anlegen — das ist Apples Grenze,
+keine unsere.
+
+**Weg B — Health Auto Export (bequemer, aber kostenpflichtig).** Die REST-Übertragung
+ist dort eine Premium-Funktion: 7 Tage Test, danach einmalig 24.99 $ (Lifetime, kein
+Abo — help.healthyapps.dev/en/health-auto-export/faq). Nach Ablauf des Tests hört die
+Übertragung KOMMENTARLOS auf; auf `/verbindungen` sieht man das nur an "Letzter Eingang
+… seither ist nichts mehr gekommen". Eine dauerhaft kostenlose App für genau diese
+Funktion existiert nicht (geprüft am 28.08.2026: auch HealthSave und Health Export Pro
+verkaufen den Hintergrund-Push, jeweils ~25 $ einmalig; Open Wearables ist nur ein
+SDK). Einrichtung:
 
 1. Auf `/verbindungen` bei Apple Health auf "Verbinden" klicken → die persönliche
    Adresse erscheint (enthält das Token, wird nur einmal angezeigt).
@@ -328,6 +348,51 @@ von jedem Schlüssel.
    listet unter `erkannt` auf, welche Werte tatsächlich ankamen, und unter `ignoriert`,
    was mitgeschickt, aber nicht verwertet wurde.
 
+### Den "AI-Coach Sync"-Kurzbefehl einmalig erstellen (Betreiber, ~15 Minuten)
+
+Auf einem iPhone in der Kurzbefehle-App einen neuen Kurzbefehl anlegen. **Name exakt
+`AI-Coach Sync`** — der Verbinden-Knopf auf `/verbindungen` findet ihn ausschliesslich
+über diesen Namen (`web/lib/appleShortcutLink.ts`). Aktionen in dieser Reihenfolge:
+
+1. **Wenn** — Eingabe: *Kurzbefehl-Eingabe*, Bedingung: *hat einen Wert*.
+2. **Im Wenn-Zweig** (läuft nur beim Verbinden-Knopf): **Datei sichern** — Inhalt:
+   *Kurzbefehl-Eingabe*, "Beim Sichern fragen" AUS, Zielpfad `/AI-Coach/adresse.txt`,
+   "Überschreiben, falls Datei vorhanden" EIN. Danach **Benachrichtigung anzeigen**
+   ("AI-Coach verbunden ✓").
+3. **Im Sonst-Zweig** (der tägliche Lauf):
+   1. **Datei abrufen** — Pfad `/AI-Coach/adresse.txt`. (Scheitert der Lauf genau hier,
+      wurde der Verbinden-Knopf nie angetippt — das gehört so.)
+   2. **Gesundheitsdaten suchen**: Typ **Ruheherzfrequenz**, sortiert nach Startdatum,
+      neueste zuerst, Limit 1.
+   3. Dasselbe für **Herzfrequenzvariabilität** und **Körpergewicht**.
+   4. **Gesundheitsdaten suchen**: Typ **Schlafanalyse**, Filter *Wert ist "Im Schlaf"*,
+      Startdatum *in den letzten 18 Stunden* → **Statistik berechnen: Summe**, Einheit
+      **Stunden**. (Das ist die einzige heikle Stelle: ohne den Wert-Filter zählen
+      "Im Bett"-Segmente doppelt. Beim Test unten auf Plausibilität prüfen — der Server
+      verwirft Unmögliches sichtbar unter `verworfen`, aber 9.5 statt 7.4 h sähe er
+      nicht.)
+   5. **Text**-Aktion:
+      `[Datei]&sleepHours=[Schlaf]&restingHr=[Ruhepuls]&hrv=[HRV]&weightKg=[Gewicht]`
+      — die vier Variablen aus den Schritten davor einsetzen; `[Datei]` ist die
+      gespeicherte Adresse. Eine leere Variable ist harmlos (der Server liest leere
+      Parameter als "kein Wert").
+   6. **Inhalte von URL abrufen** mit diesem Text (Methode GET, nichts weiter). Beim
+      ersten Test ein **Übersicht anzeigen** dahintersetzen, um die Antwort zu sehen
+      (`"ok": true`, `gespeichert`, ggf. `verworfen`) — danach kann diese Anzeige weg.
+4. **Testen:** auf `/verbindungen` "Verbinden" → im Kurzbefehl-Weg Schritt 2 antippen →
+   Benachrichtigung "verbunden" → den Kurzbefehl einmal von Hand ausführen → auf
+   `/verbindungen` erscheint "Letzter Eingang … gespeichert".
+5. **Teilen:** Kurzbefehl gedrückt halten → **Teilen** → **iCloud-Link kopieren** → den
+   Link in Vercel als `APPLE_HEALTH_SHORTCUT_URL` eintragen, neu deployen. Der Link ist
+   ein SCHNAPPSCHUSS: nach jeder Änderung am Kurzbefehl einen neuen Link erzeugen und
+   die Variable aktualisieren — der alte Link verteilt sonst die alte Fassung weiter.
+
+Die Athleten-Automation (Kurzbefehle → Automation → + → Tageszeit, täglich, "Sofort
+ausführen", Kurzbefehl "AI-Coach Sync") steht als Schritt 3 direkt auf `/verbindungen`.
+Hinweis zur Verlässlichkeit: iOS führt Tageszeit-Automationen nur bei entsperrtem bzw.
+kürzlich benutztem Gerät pünktlich aus — der genaue Zeitpunkt schwankt, und ein
+verpasster Lauf holt am Folgetag nach (der Ingest nimmt jeden Tag einzeln entgegen).
+
 **Cronometer:** dort einmalig **Mehr → Apps & Geräte verbinden → Apple Health**
 aktivieren. Cronometer schreibt seine Tagessummen dann nach Apple Health und sie kommen
 über denselben Weg hier an — als *eine* Tagesbilanz (Quelle `Cronometer`), die die
@@ -336,9 +401,9 @@ ihnen zu addieren.
 
 Der Parser (`web/lib/appleHealthPayload.ts`) liest bewusst tolerant (Namens-Präfixe,
 Einheiten-Umrechnung kJ→kcal / lb→kg / min→h) und funktioniert deshalb auch mit den
-konkurrierenden Export-Apps (Health Export Pro, Health Data Export). Der alte
-Kurzbefehl-Weg bleibt als kostenlose Rückfallebene bestehen und ist auf
-`/verbindungen` aufklappbar beschrieben.
+konkurrierenden Export-Apps (Health Export Pro, Health Data Export). Wer den fertigen
+Kurzbefehl nicht nutzen will, findet auf `/verbindungen` zusätzlich die
+Selbstbau-Variante (Platzhalter-Adresse) aufklappbar beschrieben.
 
 ## 12. Proaktives Morgen-Briefing einrichten
 

@@ -357,11 +357,14 @@ export async function connectAppleHealthAction(
     // KALORIEN/KH/PROTEIN/FETT sind der Cronometer-Weg: Cronometer schreibt
     // seine Tageswerte nach Apple Health, der Kurzbefehl liest sie dort und
     // schickt sie mit. Wer keine Ernaehrungs-App nutzt, loescht sie einfach.
-    readyUrl: `${ingestUrl}?token=${token}&sleepHours=SCHLAF&restingHr=RUHEPULS&hrv=HRV&calories=KALORIEN&carbs=KOHLENHYDRATE&protein=PROTEIN&fat=FETT`,
-    // Optional: ein einmalig von Hand erstellter und als iCloud-Link
-    // veröffentlichter Kurzbefehl. Ist er hinterlegt, wird daraus ein echter
-    // Ein-Tipp-Button. Apple bietet keine API, um Kurzbefehle programmatisch
-    // zu erzeugen — mehr als dieser vorbereitete Link ist nicht möglich.
+    readyUrl: `${ingestUrl}?token=${token}&sleepHours=SCHLAF&restingHr=RUHEPULS&hrv=HRV&weightKg=GEWICHT&calories=KALORIEN&carbs=KOHLENHYDRATE&protein=PROTEIN&fat=FETT`,
+    // Der iCloud-Link des EINMAL vom Betreiber erstellten "AI-Coach Sync"-
+    // Kurzbefehls (DEPLOYMENT.md Schritt 11). Ist er hinterlegt, wird der
+    // kostenlose Kurzbefehl-Weg zum Ein-Tipp-Weg und rueckt auf /verbindungen
+    // nach vorn. Apple bietet keine API, um Kurzbefehle programmatisch zu
+    // erzeugen oder zu installieren (Signaturpflicht seit iOS 15) — mehr als
+    // dieser vorbereitete Link ist prinzipiell nicht moeglich, siehe
+    // lib/appleShortcutLink.ts.
     shortcutUrl: process.env.APPLE_HEALTH_SHORTCUT_URL ?? null,
   };
 }
