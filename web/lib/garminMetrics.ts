@@ -62,13 +62,55 @@ export type GarminBestleistung = {
   datum: string | null;
   wert: number;
   /**
-   * Wofuer `wert` steht. "unbestaetigt" ist der ehrliche Regelfall, solange
-   * die Zuordnung typeId -> Rekordart nicht aus echten Daten belegt ist;
-   * `bestleistungenRoh` im Schnappschuss liefert dafuer beim naechsten Sync
-   * die Vorlage (typeId, Sportart und Rohwert nebeneinander).
+   * Wofuer `wert` steht. "unbestaetigt" bleibt der Rueckfall fuer typeIds,
+   * die REKORD_ARTEN nicht kennt — dort landet der Rohwert statt einer
+   * geratenen Formatierung.
    */
-  einheit: "sekunden" | "meter" | "watt" | "unbestaetigt";
+  einheit: "sekunden" | "meter" | "hoehenmeter" | "watt" | "schritte" | "tage" | "unbestaetigt";
 };
+
+/**
+ * Zuordnung typeId -> Rekordart, BELEGT an den Rohwerten eines echten Kontos
+ * (bestleistungenRoh vom 30.08.2026) im Abgleich mit dessen Aktivitaeten —
+ * nicht geraten (die "Verhaeltnis 29.00"-Lehre):
+ *  - 8 (cycling) = 114'940.9, datiert 30.08. — die an DIESEM Tag gefahrene
+ *    Runde hatte exakt 114.94 km: laengste Fahrt in METERN. Damit ist die
+ *    Meter-Familie belegt (7 = laengster Lauf, 12.62 km, konsistent mit dem
+ *    Konto, dessen laengster neuerer Lauf 11.64 km ist).
+ *  - 3 (running) = 1'286.6, datiert auf den Tag des Testlaufs (17.08.):
+ *    21:27 fuer 5 km passt zu dessen harten Abschnitten — Zeit in SEKUNDEN
+ *    (1 = 1 km, 2 = 1 Meile, 4 = 10 km, 5/6 = HM/Marathon, 11 = 40 km Rad).
+ *  - 9 (cycling) = 1'490, datiert auf die Livigno-Bergausfahrt: Hoehenmeter
+ *    einer Fahrt.
+ *  - 10 (cycling) = 201.3 bei FTP 200, Fahrt mit NP 174 / max 1'159 W:
+ *    beste 20-Minuten-Leistung in WATT.
+ *  - 12/13/14 (ohne Sportart) = 47'263 / 102'071 / 359'599: meiste Schritte
+ *    Tag/Woche/Monat; 15 = 6: laengste Serie mit erreichtem Schrittziel.
+ * Ein unbekannter typeId faellt weiter auf "unbestaetigt" — lieber der
+ * Rohwert als eine falsche Einheit.
+ */
+const REKORD_ARTEN: Record<number, { label: string; einheit: GarminBestleistung["einheit"] }> = {
+  1: { label: "Schnellster Kilometer", einheit: "sekunden" },
+  2: { label: "Schnellste Meile", einheit: "sekunden" },
+  3: { label: "Schnellste 5 km", einheit: "sekunden" },
+  4: { label: "Schnellste 10 km", einheit: "sekunden" },
+  5: { label: "Schnellster Halbmarathon", einheit: "sekunden" },
+  6: { label: "Schnellster Marathon", einheit: "sekunden" },
+  7: { label: "Laengster Lauf", einheit: "meter" },
+  8: { label: "Laengste Fahrt", einheit: "meter" },
+  9: { label: "Meiste Hoehenmeter in einer Fahrt", einheit: "hoehenmeter" },
+  10: { label: "Beste 20-Minuten-Leistung", einheit: "watt" },
+  11: { label: "Schnellste 40 km", einheit: "sekunden" },
+  12: { label: "Meiste Schritte an einem Tag", einheit: "schritte" },
+  13: { label: "Meiste Schritte in einer Woche", einheit: "schritte" },
+  14: { label: "Meiste Schritte in einem Monat", einheit: "schritte" },
+  15: { label: "Laengste Schrittziel-Serie", einheit: "tage" },
+};
+
+/** Fuer Tests und Katalog: die belegte Rekordart zu einer typeId. */
+export function rekordArt(typeId: number | null | undefined): { label: string; einheit: GarminBestleistung["einheit"] } | null {
+  return typeId != null ? (REKORD_ARTEN[typeId] ?? null) : null;
+}
 
 /** Was Garmin an fertiger Trainingsanalyse liefert. Alles optional. */
 export type GarminSnapshot = {
@@ -652,6 +694,14 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       snap.loadRatio = verhaeltnis != null && verhaeltnis >= 0.2 && verhaeltnis <= 3 ? verhaeltnis : null;
       // Garmin liefert die Laktatschwelle im selben Block mit.
       snap.lactateThresholdHr ??= findeZahl(status, ["lactateThresholdHeartRate", "lactateThresholdHeartRateInBpm"]);
+      // Fitnessalter aus DERSELBEN Antwort (mostRecentVO2Max.generic.fitnessAge):
+      // der eigene /fitnessage-Endpunkt fuehrt bei aelteren Uhren NUR das
+      // Kalenderalter und die Bausteine — belegt am echten Konto (30.08.), wo
+      // hier die VO2max 52.2 gelesen wird, waehrend /fitnessage-service nur
+      // chronologicalAge + components kennt und das Fitnessalter dauerhaft
+      // null blieb. Dieselbe Plausibilitaetsgrenze wie unten.
+      const alterAusStatus = findeZahl(status, ["fitnessAge"]);
+      if (alterAusStatus != null && alterAusStatus >= 18 && alterAusStatus <= 95) snap.fitnessAge = Math.round(alterAusStatus);
       pruefe("Trainingsstatus", status, [snap.trainingStatus, snap.acuteLoad, snap.loadRatio]);
     }
 
@@ -744,7 +794,11 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
       const alter = findeZahl(fitness, ["fitnessAge"]);
       // Plausibilitaetsgrenze plus Rundung — ein Fitnessalter ist eine ganze
       // Zahl zwischen 20 und 90, alles andere ist ein anderes Feld.
-      snap.fitnessAge = alter != null && alter >= 18 && alter <= 95 ? Math.round(alter) : null;
+      // NICHT auf null zuruecksetzen: liefert dieser Endpunkt nichts (aeltere
+      // Uhren fuehren hier nur chronologicalAge), bleibt der Wert aus der
+      // Trainingsstatus-Antwort stehen — sonst wuerde die spaetere Abfrage
+      // den frueheren Fund wieder loeschen.
+      if (alter != null && alter >= 18 && alter <= 95) snap.fitnessAge = Math.round(alter);
       pruefe("Fitnessalter", fitness, [snap.fitnessAge]);
     }
 
@@ -914,21 +968,16 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
           // keinem. Deshalb war die Liste immer leer.
           const typeId = findeZahl(pr, ["typeId"], 0);
           const sportart = lesAktivitaetsTyp(pr);
+          // Die Zuordnung ist seit dem 30.08. an echten Rohwerten belegt —
+          // siehe REKORD_ARTEN. Unbekannte typeIds bleiben "unbestaetigt".
+          const art = rekordArt(typeId);
           snap.bestleistungen.push({
             typeId,
-            label: findeText(pr, ["typeLabel", "prTypeLabel", "recordTypeLabel"], 1),
+            label: art?.label ?? findeText(pr, ["typeLabel", "prTypeLabel", "recordTypeLabel"], 1),
             aktivitaetsTyp: sportart,
             datum: isoDatum(pr, ["activityStartDateTimeLocal", "activityStartDateTimeInGMT", "prStartTimeGmt"]),
             wert,
-            // BEWUSST immer "unbestaetigt": welche typeId eine ZEIT, eine
-            // DISTANZ oder eine LEISTUNG bezeichnet, laesst sich aus den
-            // vorliegenden Daten nicht belegen — die Diagnose kennt bisher nur
-            // die Feldnamen, nicht die Werte. Eine Zuordnung aus dem Bauch
-            // waere dieselbe Fehlerklasse wie "Verhaeltnis 29.00". Sobald
-            // `bestleistungenRoh` beim naechsten Sync typeId, Sportart und
-            // Rohwert nebeneinander zeigt, ist die Zuordnung belegbar und
-            // gehoert genau hier hinein.
-            einheit: "unbestaetigt",
+            einheit: art?.einheit ?? "unbestaetigt",
           });
           roh.push(`${typeId ?? "?"}=${wert}${sportart ? ` (${sportart})` : ""}`);
         }
@@ -976,9 +1025,13 @@ export function formatDauer(sekunden: number | null): string | null {
 export function formatBestleistung(pr: GarminBestleistung): string {
   const nummer = pr.typeId != null ? `Rekord ${pr.typeId}` : "Rekord";
   const name = pr.label ?? (pr.aktivitaetsTyp ? `${nummer} (${pr.aktivitaetsTyp})` : nummer);
-  if (pr.einheit === "sekunden") return `${name}: ${formatDauer(pr.wert) ?? pr.wert}`;
-  if (pr.einheit === "meter") return `${name}: ${(pr.wert / 1000).toFixed(2)} km`;
-  if (pr.einheit === "watt") return `${name}: ${Math.round(pr.wert)} W`;
+  const datum = pr.datum ? ` (${pr.datum})` : "";
+  if (pr.einheit === "sekunden") return `${name}: ${formatDauer(pr.wert) ?? pr.wert}${datum}`;
+  if (pr.einheit === "meter") return `${name}: ${(pr.wert / 1000).toFixed(2)} km${datum}`;
+  if (pr.einheit === "hoehenmeter") return `${name}: ${Math.round(pr.wert)} Hm${datum}`;
+  if (pr.einheit === "watt") return `${name}: ${Math.round(pr.wert)} W${datum}`;
+  if (pr.einheit === "schritte") return `${name}: ${Math.round(pr.wert)}${datum}`;
+  if (pr.einheit === "tage") return `${name}: ${Math.round(pr.wert)} Tage${datum}`;
   return `${name}: ${pr.wert} (Einheit unbestaetigt)`;
 }
 
@@ -1063,6 +1116,19 @@ export function renderGarminSnapshot(
   // hoechstens einmal taeglich und ist damit cache-vertraeglich.
   const schuhe = renderSchuhWarnung(snap.wochenblock);
   if (schuhe) zeilen.push(schuhe);
+
+  // Bestleistungen — seit die typeId-Zuordnung an echten Daten belegt ist
+  // (REKORD_ARTEN). Nur die TRAININGS-relevanten (Zeiten, Distanzen,
+  // Hoehenmeter, Leistung): daran erkennt der Coach einen neuen Rekord und
+  // kann Formfragen beantworten ("was ist meine 5k-Bestzeit?"), ohne das
+  // Live-Werkzeug zu bemuehen. Schritte-Rekorde sind Motivation, keine
+  // Trainingssteuerung — die bleiben im Live-Werkzeug. Cache-vertraeglich:
+  // ein Rekord aendert sich selten, und wenn, ist die eine Neuschreibung
+  // genau richtig (neuer Rekord = neuer Fakt).
+  const rekorde = snap.bestleistungen
+    .filter((b) => b.einheit === "sekunden" || b.einheit === "meter" || b.einheit === "hoehenmeter" || b.einheit === "watt")
+    .map(formatBestleistung);
+  if (rekorde.length) zeilen.push(`- Bestleistungen: ${rekorde.join(" | ")}`);
 
   // Atemfrequenz und SpO2 der NACHT — bewusst hier im stabilen Block und
   // nicht mehr unten bei den Tageszaehlern. Zwei Gruende:

@@ -645,7 +645,7 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     verwendetIn:
       "lib/garminMetrics.ts:345-351 -> garmin_metrics.payload; Coach-Kontext lib/garminMetrics.ts:476; Live-Kategorie training_status; Oberfläche components/GarminPanel.tsx:119",
     luecke:
-      "Achtung, hier lag ein Fehler: bis vor kurzem wurde das KALENDERALTER ausgelesen, weil chronologicalAge in der Feldsuche vorne stand. Der Feldname stimmt inzwischen — belegt dadurch, dass derselbe Code beim zweiten echten Konto ein Fitnessalter liefert und beim ersten nicht (dort rechnet Garmin schlicht keines). Die übrigen Bausteine der Antwort (components: Ruhepuls-, Aktivitäts- und Körperfett-Beitrag) bleiben bewusst ungenutzt: dort stehen die BEITRÄGE, und ein Griff hinein würde irgendeinen davon als 'Fitnessalter' in den Prompt schreiben.",
+      "Achtung, hier lag zweimal ein Fehler: zuerst wurde das KALENDERALTER ausgelesen (chronologicalAge stand in der Feldsuche vorne). Danach hiess es, beim ersten echten Konto rechne Garmin schlicht kein Fitnessalter — auch das war falsch: dieser Endpunkt fuehrt bei aelteren Uhren nur chronologicalAge + components, das echte Fitnessalter liegt dort in der TRAININGSSTATUS-Antwort (mostRecentVO2Max.generic.fitnessAge, dieselbe Antwort wie die VO2max). Seit dem 30.08. wird es von beiden Stellen gelesen; dieser Endpunkt ueberschreibt nur noch, wenn er selbst einen Wert traegt. Die components (Ruhepuls-, Aktivitaets-, BMI-Beitrag) bleiben bewusst ungenutzt: dort stehen die BEITRAEGE, kein Alter.",
   },
   {
     id: "get_cycling_ftp",
@@ -670,11 +670,11 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/personalrecord-service/personalrecord/prs/{displayName}",
     http: "GET",
     parameter: ["displayName"],
-    status: "teilweise",
+    status: "eingebunden",
     verwendetIn:
-      "lib/garminMetrics.ts fetchGarminSnapshot -> garmin_metrics.payload.bestleistungen (+ bestleistungenRoh fuer die Diagnose); Live-Kategorie records (lib/liveGarminTool.ts); Oberfläche components/GarminPanel.tsx",
+      "lib/garminMetrics.ts fetchGarminSnapshot -> garmin_metrics.payload.bestleistungen (+ bestleistungenRoh fuer die Diagnose); Coach-Kontext (renderGarminSnapshot, nur die trainings-relevanten Rekorde); Live-Kategorie records (lib/liveGarminTool.ts); Oberfläche components/GarminPanel.tsx",
     luecke:
-      "Gelesen wird jetzt ueber typeId statt typeLabel — das Label fehlt bei beiden echten Konten, weshalb die Liste vorher IMMER leer war (13 bzw. 11 echte Rekorde, davon 0 gespeichert). Offen bleibt die EINHEIT: welche typeId eine Zeit (Sekunden), eine Distanz (Meter) oder eine Leistung (Watt) bezeichnet, ist aus den bisher vorliegenden Diagnosedaten nicht belegbar. Deshalb fuehrt jeder Rekord seine Einheit als 'unbestaetigt' mit und wird als Rohwert gezeigt, statt wie frueher blind als Uhrzeit formatiert zu werden (63873.69 Meter erschienen als '17:44:33'). Die Zuordnung laesst sich mit dem naechsten Sync belegen: /admin zeigt unter 'Bestleistungen roh' typeId, Sportart und Wert nebeneinander.",
+      "Die typeId-Zuordnung ist seit dem 30.08. an echten Rohwerten BELEGT (REKORD_ARTEN in lib/garminMetrics.ts): die laengste Fahrt (typeId 8, 114'940 m) datierte exakt auf die an dem Tag gefahrene 114.94-km-Runde, die schnellsten 5 km (typeId 3) auf den Testlauf vom 17.08., die 20-Minuten-Leistung (typeId 10, 201 W) auf eine Fahrt mit NP 174/max 1'159 W bei FTP 200, die Hoehenmeter (typeId 9, 1'490) auf die Livigno-Bergausfahrt. Eine UNBEKANNTE typeId faellt weiterhin auf 'unbestaetigt' und wird als Rohwert gezeigt statt falsch formatiert (frueher erschienen 63'873 Meter als '17:44:33'). Schritte-Rekorde (12-15) stehen bewusst nur im Live-Werkzeug, nicht im Coach-Kontext — Motivation, keine Trainingssteuerung.",
   },
   {
     id: "get_progress_summary_between_dates",
