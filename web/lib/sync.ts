@@ -56,7 +56,7 @@ import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { merkePuls } from "./heartbeat";
 import { fehlerText } from "./fehlerText";
 import { fetchStravaSegments, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
-import { renderEinheitUrteil } from "./garminActivityDetail";
+import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomKonsistenz, berechneExecution, efBaseline } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
 import { activityLoad, LAST_ZEILEN } from "./trainingLoad";
@@ -788,6 +788,10 @@ function describeCompletedWorkout(
   if (urteil) lines.push(urteil);
   const segmente = renderSegmente(activity.stravaSegments);
   if (segmente) lines.push(segmente);
+  // Die Runden DIESER Einheit — der Soll-Ist-Abgleich eines Intervalltrainings
+  // gehoert in die Bewertung, nicht nur in die Datenbank (siehe renderRunden).
+  const runden = renderRunden(activity.garminDetail, activity.type);
+  if (runden) lines.push(runden);
 
   const dayHealth = healthDays.find((h) => h.date === activity.date);
   if (dayHealth) {

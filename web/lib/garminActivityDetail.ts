@@ -40,6 +40,7 @@ import type {
   GarminWetter,
   GarminZonenMinuten,
 } from "@/db/schema";
+import { formatTempo } from "./analyticsShaping";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { getActivitiesOhneDetail, setActivityGarminDetail } from "./repo";
 
@@ -700,4 +701,49 @@ export function renderEinheitUrteil(detail: GarminActivityDetail | null | undefi
   const t = detail.wetter?.tempC;
   if (t != null && (t >= 25 || t <= 2)) teile.push(`${t}°C`);
   return teile.length ? `- Urteil der Uhr zur letzten Einheit: ${teile.join(", ")}` : "";
+}
+
+/**
+ * Die Runden einer Einheit als EINE Prompt-Zeile — fuer die Bewertung nach
+ * dem Training.
+ *
+ * Genau dafuer werden die Runden geholt ("der Soll-Ist-Abgleich einer
+ * Intervall-Einheit", siehe fetchGarminActivityDetail), aber sie erreichten
+ * bis zum 30.08. keinen einzigen Prompt: der Coach bewertete ein
+ * Intervalltraining, ohne die Intervalle je zu sehen — ob die 6x800 getroffen
+ * wurden, stand nur in der Datenbank.
+ *
+ * Tempo ueber formatTempo, weil die Einheit an der Sportart haengt (die
+ * 55-km/h-Lehre: eine Rad-Pace in min/km liest niemand richtig). Eine
+ * einzelne Runde traegt nichts (das ist die Gesamtzeit), und ueber dem Deckel
+ * wird gekappt statt geflutet — ein Marathon mit Autolap hat 42 Runden.
+ */
+const RUNDEN_MAX_IM_PROMPT = 16;
+
+export function renderRunden(detail: GarminActivityDetail | null | undefined, typ?: string | null): string {
+  const runden = detail?.runden ?? [];
+  if (runden.length < 2) return "";
+  const mmss = (s: number) => {
+    const r = Math.round(s);
+    const h = Math.floor(r / 3600);
+    const m = Math.floor((r % 3600) / 60);
+    const rest = String(r % 60).padStart(2, "0");
+    return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`;
+  };
+  const teile = runden.slice(0, RUNDEN_MAX_IM_PROMPT).map((r, i) => {
+    const stueck: string[] = [];
+    // Ab ~950 m als Kilometer: "1.00 km" liest sich besser als "1003 m",
+    // waehrend ein 400er-Intervall als "400 m" stehen bleibt.
+    if (r.distanzM != null && r.distanzM > 0)
+      stueck.push(r.distanzM >= 950 ? `${(r.distanzM / 1000).toFixed(2)} km` : `${Math.round(r.distanzM)} m`);
+    if (r.sekunden != null && r.sekunden > 0) stueck.push(mmss(r.sekunden));
+    if (r.paceMinProKm != null && r.paceMinProKm > 0) {
+      const tempo = formatTempo(r.paceMinProKm, typ ?? "");
+      if (tempo) stueck.push(tempo);
+    }
+    if (r.puls != null && r.puls > 0) stueck.push(`${Math.round(r.puls)} bpm`);
+    return `${i + 1}. ${stueck.join(", ")}`;
+  });
+  const rest = runden.length > RUNDEN_MAX_IM_PROMPT ? ` (+${runden.length - RUNDEN_MAX_IM_PROMPT} weitere)` : "";
+  return `- Runden: ${teile.join(" | ")}${rest}`;
 }
