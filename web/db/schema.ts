@@ -276,6 +276,20 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // ein Profilfeld ueberlebt replacePlannedWorkouts per Konstruktion, was
   // genau die geforderte Dauerhaftigkeit ist.
   trainingSkeleton: jsonb("training_skeleton").$type<TrainingSkeleton>(),
+  // ── KI-Zweitmeinung zur Belastung (lib/zweitmeinung.ts) ─────────────────
+  //
+  // Einmal taeglich analysiert ein guenstiges Modell die ROHE 60-Tage-Serie
+  // (Schlaf, Ruhepuls, HRV, Stress, RPE, Einheiten) und sucht Muster, die die
+  // Schwellenregeln in lib/overload.ts nicht kodieren — schleichende Trends,
+  // ungewoehnliche Signal-Kombinationen. Sie ERSETZT die gerechneten Urteile
+  // ausdruecklich nicht (Reproduzierbarkeit, Tests, Sicherheitsgrenzen — die
+  // Engines waren nie eine Kostenfrage), sie steht daneben: der Coach sieht
+  // beides, und fuer harte Einheiten gilt die strengere Einschaetzung.
+  //
+  // Als Profilfeld statt eigener Tabelle, wie trainingSkeleton: gebraucht wird
+  // immer nur der NEUESTE Stand, und buildAthleteContext hat das Profil
+  // ohnehin — die Zweitmeinung kostet damit keine zusaetzliche Abfrage.
+  kiZweitmeinung: jsonb("ki_zweitmeinung").$type<KiZweitmeinung>(),
   // Hier standen einmal drei Spalten fuer einen verdichteten Chatverlauf
   // (chat_summary, _upto, _at). Aeltere Wortwechsel wurden zu einer
   // Kurzfassung paraphrasiert, statt im Original mitzugehen — eine
@@ -389,6 +403,31 @@ export type ProactiveRunLog = {
   alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
   ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet" | "fehler";
   ernaehrungGrund?: string;
+  /** KI-Zweitmeinung zur Belastung — was der Lauf damit getan hat und warum. */
+  zweitmeinung?: string;
+};
+
+/**
+ * KI-Zweitmeinung zur Belastung (athleteProfiles.kiZweitmeinung).
+ *
+ * `risiko` benutzt DIESELBEN Stufen wie OverloadVerdict.level — Anzeige und
+ * Vergleich brauchen so keine Uebersetzung. `einverstanden` sagt, ob die
+ * Analyse das gerechnete Urteil teilt; bei false steht die Abweichung
+ * ausdruecklich im Kontext, und fuer harte Einheiten gilt die strengere der
+ * beiden Einschaetzungen (das gerechnete Gate bleibt in jedem Fall
+ * verbindlich — lib/gating.ts kennt diese Meinung gar nicht).
+ */
+export type KiZweitmeinung = {
+  /** Ortsdatum des Athleten, fuer das die Analyse gilt (Tages-Dedup). */
+  date: string;
+  einverstanden: boolean;
+  risiko: "ok" | "beobachten" | "reduzieren";
+  /** Hoechstens 4 — mehr ist Zahlensalat, nicht Analyse. */
+  befunde: { titel: string; begruendung: string }[];
+  /** 1-2 Saetze fuer Kontext und Morgengruss. */
+  kurztext: string;
+  modell: string;
+  erstelltAm: string;
 };
 
 // Diagnose-Protokoll eines Chat-Durchlaufs (athleteProfiles.coachLastTurn).

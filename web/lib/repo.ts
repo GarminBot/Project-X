@@ -33,6 +33,7 @@ import type {
   PerformanceSettings,
   WakeState,
   TrainingSkeleton,
+  KiZweitmeinung,
   WatchPlan,
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
@@ -125,6 +126,8 @@ export type AthleteProfile = {
   sourcePriority: string[];
   /** R-35: dauerhaftes Wochenskelett, oder null wenn nie vereinbart. */
   trainingSkeleton: TrainingSkeleton | null;
+  /** Tages-Analyse der rohen 60-Tage-Serie (lib/zweitmeinung.ts), oder null. */
+  kiZweitmeinung: KiZweitmeinung | null;
 };
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -199,6 +202,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     // Hand in der DB landen, und getAthleteProfile laeuft auf praktisch jeder
     // angemeldeten Seite. Ein kaputtes JSON darf hier nichts umwerfen.
     trainingSkeleton: normalisiereSkelett(profile.trainingSkeleton),
+    kiZweitmeinung: profile.kiZweitmeinung ?? null,
   };
 }
 
@@ -243,6 +247,8 @@ export async function updateAthleteProfile(
     sourcePriority: string[] | null;
     /** R-35. null = Skelett aufheben. */
     trainingSkeleton: TrainingSkeleton | null;
+    /** Tages-Analyse aus lib/zweitmeinung.ts — wird taeglich ueberschrieben. */
+    kiZweitmeinung: KiZweitmeinung | null;
     raceCandidates: RaceCandidateRow[] | null;
     watchOrphans: { workoutId: string | null; scheduleId: string | null }[] | null;
   }>,

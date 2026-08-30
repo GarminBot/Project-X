@@ -1,0 +1,1 @@
+ALTER TABLE "athlete_profiles" ADD COLUMN "ki_zweitmeinung" jsonb;

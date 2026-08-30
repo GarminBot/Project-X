@@ -136,6 +136,8 @@ export type ProactiveOutcome = {
   korrektur?: "gesendet" | "schon-gesendet" | "fehler";
   /** Warum keine Korrektur kam — im Klartext, sichtbar auf /admin. */
   korrekturGrund?: string;
+  /** KI-Zweitmeinung zur Belastung (lib/zweitmeinung.ts): Status dieses Laufs. */
+  zweitmeinung?: string;
 };
 
 /**
@@ -384,6 +386,24 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       }
     } else {
       out.korrektur = "schon-gesendet";
+    }
+  }
+
+  // ── KI-Zweitmeinung zur Belastung ────────────────────────────────────────
+  // NACH der Aufwach-Pruefung: eine Analyse ueber eine halb geschriebene Nacht
+  // waere dieselbe Fehlerklasse wie der 05:04-Alarm (AUTO_TENTATIVE). Und VOR
+  // dem Morgengruss: der laedt sein Profil selbst frisch (lib/briefing.ts)
+  // und traegt die eben gespeicherte Analyse damit im selben Lauf im Kontext.
+  // `notwendig: false` im Aufruf sorgt dafuer, dass bei knappem Budget die
+  // Zweitmeinung faellt, nie der Morgengruss.
+  if (state && (wake.bereit || wake.fensterZu === true)) {
+    try {
+      const { pruefeZweitmeinung } = await import("./zweitmeinung");
+      const z = await pruefeZweitmeinung(userId, state);
+      out.zweitmeinung = z.grund ? `${z.status} (${z.grund})` : z.status;
+    } catch (err) {
+      out.zweitmeinung = "fehler";
+      console.error(`KI-Zweitmeinung fuer ${userId} fehlgeschlagen:`, err);
     }
   }
 

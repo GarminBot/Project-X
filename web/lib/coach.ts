@@ -16,7 +16,7 @@ import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "
 import { schritteHeute, vo2maxAusMetrics } from "./geraeteWerte";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
-import { detectOverload, flagWochenRueckblick } from "./overload";
+import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
 import { renderReds, screenEnergieverfuegbarkeit } from "./reds";
 import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
@@ -1311,6 +1311,37 @@ const APP_NAMEN: Record<string, string> = {
  * Kalender getrennt gezaehlt: es koennen mehrere sein (Abo, CalDAV, Google),
  * und der Name eines einzelnen sagt dem Coach nichts.
  */
+/**
+ * Die taegliche KI-Zweitmeinung (lib/zweitmeinung.ts) NEBEN dem gerechneten
+ * Urteil — nie statt ihm. Sie traegt, was die Schwellenregeln prinzipiell
+ * nicht sehen (Muster in der rohen 60-Tage-Serie); das Gate bleibt der harte
+ * Boden und kennt diese Meinung gar nicht.
+ */
+function renderZweitmeinung(
+  z: AthleteProfile["kiZweitmeinung"],
+  today: string,
+  gerechnet: OverloadVerdict["level"],
+): string {
+  if (!z?.kurztext) return "";
+  // Nur frisch (heute oder gestern): eine aeltere Meinung beurteilt eine
+  // Datenlage, die es nicht mehr gibt — kein Block ist ehrlicher als ein alter.
+  if (z.date !== today && z.date !== shiftIsoDate(today, -1)) return "";
+  // Live gegen das AKTUELLE gerechnete Urteil verglichen, nicht gegen den
+  // gespeicherten einverstanden-Stand: das Urteil kann im Tagesverlauf kippen,
+  // sobald neue Werte eintreffen — dann muss die Abweichung sofort sichtbar
+  // sein, nicht erst mit der morgigen Analyse.
+  const deckt = z.risiko === gerechnet;
+  const befunde = z.befunde.map((b) => `- ${b.titel}: ${b.begruendung}`).join("\n");
+  return `## KI-Zweitmeinung zur Belastung (Musteranalyse der rohen 60-Tage-Daten, ${z.date})
+${z.risiko.toUpperCase()}${
+    deckt
+      ? " — deckt sich mit dem gerechneten Urteil."
+      : ` — WEICHT vom gerechneten Urteil (${gerechnet.toUpperCase()}) ab. Fuer harte Einheiten gilt die strengere der beiden Einschaetzungen; der Gate-Block bleibt verbindlich.`
+  }
+${z.kurztext}${befunde ? `\n${befunde}` : ""}
+`;
+}
+
 function renderVerbundeneApps(verbunden: ReadonlySet<string>): string {
   const kalender = CALENDAR_PROVIDERS.filter((p) => verbunden.has(p)).length;
   const aktiv = Object.entries(APP_NAMEN)
@@ -2602,7 +2633,7 @@ ${
         .map((x) => `- ${x.label}: ${x.detail}`)
         .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}`
 }
-
+${renderZweitmeinung(profile.kiZweitmeinung, today, overload.level)}
 ${renderReds(reds)}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}

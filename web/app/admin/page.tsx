@@ -1037,6 +1037,17 @@ export default async function AdminPage({
                   ton={l.ernaehrung === "gesendet" || l.ernaehrung === "schon-gesendet" ? "gut" : "warn"}
                 />
                 {l.ernaehrungGrund && <Zeile k="→ Grund" v={l.ernaehrungGrund} />}
+                {/* Die taegliche Musteranalyse der rohen 60-Tage-Serie
+                    (lib/zweitmeinung.ts). "erstellt"/"schon-da" ist der
+                    Normalfall; ein dauerhaftes "fehler" oder "budget" heisst,
+                    der Coach arbeitet ohne die Analyse — sichtbar statt still. */}
+                {l.zweitmeinung && (
+                  <Zeile
+                    k="KI-Zweitmeinung"
+                    v={l.zweitmeinung}
+                    ton={l.zweitmeinung.startsWith("erstellt") || l.zweitmeinung.startsWith("schon-da") ? "gut" : "warn"}
+                  />
+                )}
                 <Zeile k="Nachhol-Sync gelaufen" v={l.synced ? "ja" : "nein (war aktuell genug)"} />
                 {/* Token-Verbrauch je proaktivem Pfad. WOZU: bis hierher war
                     "diese Pfade lesen nie aus dem Cache" eine RECHNUNG, keine
