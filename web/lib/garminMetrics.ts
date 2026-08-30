@@ -88,6 +88,10 @@ export type GarminBestleistung = {
  *    Tag/Woche/Monat; 15 = 6: laengste Serie mit erreichtem Schrittziel.
  * Ein unbekannter typeId faellt weiter auf "unbestaetigt" — lieber der
  * Rohwert als eine falsche Einheit.
+ *
+ * ZUSAETZLICH BESTAETIGT: der Athlet hat die formatierte Liste am 30.08.2026
+ * gegen die Bestleistungen-Ansicht seiner Garmin-App gehalten — "stimmen".
+ * Damit ist die Zuordnung doppelt belegt (Daten-Abgleich + Sichtpruefung).
  */
 const REKORD_ARTEN: Record<number, { label: string; einheit: GarminBestleistung["einheit"] }> = {
   1: { label: "Schnellster Kilometer", einheit: "sekunden" },
