@@ -1,7 +1,7 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
 import type { activities, healthMetrics, EngineSettings, PerformanceSettings } from "@/db/schema";
 import { leseVerbrauch, type Verbrauch } from "./pricing";
-import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
+import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Sport, type TaperPhase } from "./framework";
 import { istMxEinheit, istVorbereitungstyp } from "./mx";
@@ -1194,6 +1194,8 @@ export function ernaehrungFluechtig(p: {
   mahlzeiten: { id?: string; dish: string; calories: number; carbs: number; protein: number; fat: number; createdAt?: Date | null }[];
   hinweise: ErnaehrungsHinweis[];
   timezone?: string | null;
+  /** Satz zur verworfenen Cronometer-Teilbilanz (lib/mahlzeitenBilanz.ts), sonst null. */
+  bilanzHinweis?: string | null;
 }): string {
   const liste =
     p.mahlzeiten.length > 0
@@ -1206,7 +1208,8 @@ export function ernaehrungFluechtig(p: {
 Summe: ${p.mahlzeiten.reduce((s, m) => s + m.calories, 0)} kcal / ${p.mahlzeiten.reduce((s, m) => s + m.carbs, 0)} KH / ${p.mahlzeiten.reduce((s, m) => s + m.protein, 0)} P / ${p.mahlzeiten.reduce((s, m) => s + m.fat, 0)} F`
       : "Nichts erfasst (heisst nicht, dass er nichts gegessen hat).";
   const regeln = renderErnaehrungsregeln(p.hinweise);
-  return `## Ernährung heute\n${liste}${regeln ? `\n${regeln}` : ""}`;
+  const bilanz = p.bilanzHinweis ? `\n${p.bilanzHinweis}` : "";
+  return `## Ernährung heute\n${liste}${bilanz}${regeln ? `\n${regeln}` : ""}`;
 }
 
 
@@ -1457,7 +1460,7 @@ export function buildAthleteContext(params: {
     protein: number;
     fat: number;
     createdAt?: Date | null;
-    /** Für die Doppelzählungs-Regel (EXTERNE_TAGESBILANZ_QUELLEN). */
+    /** Für die Doppelzählungs-Regel (lib/mahlzeitenBilanz.ts). */
     source?: string;
   }[];
   // Die zuletzt gestellte Frage. Steuert die Memory Engine: welche
@@ -1641,17 +1644,14 @@ export function buildAthleteContext(params: {
       });
 
   // Liegt fuer heute eine TAGESBILANZ aus einer externen Ernaehrungs-App vor
-  // (Cronometer ueber Apple Health), gilt ausschliesslich sie — die per Foto
-  // oder Chat geschaetzten Einzeleintraege desselben Tages kaemen sonst
-  // zusaetzlich dazu. /ernaehrung rechnet seit jeher so, der Coach-Kontext
-  // nicht: die Seite zeigte 2'800 kcal, der Coach sagte im selben Moment
-  // 4'100 und der abendliche Naehrstoff-Check urteilte auf derselben
-  // ueberhoehten Grundlage.
-  const alleMahlzeiten = mealsToday ?? [];
-  const hatTagesbilanz = alleMahlzeiten.some((m) => m.source && EXTERNE_TAGESBILANZ_QUELLEN.has(m.source));
-  const mahlzeitenOhneDoppelung = hatTagesbilanz
-    ? alleMahlzeiten.filter((m) => m.source && EXTERNE_TAGESBILANZ_QUELLEN.has(m.source))
-    : alleMahlzeiten;
+  // (Cronometer ueber Apple Health), ersetzt sie die per Foto/Chat
+  // geschaetzten Einzeleintraege — ABER nur, wenn sie plausibel der ganze Tag
+  // ist. Die Regel und der Vorfall dahinter (29.08.: eine 594-kcal-Teilbilanz
+  // blendete ~2'900 real geloggte kcal aus, der Naehrstoff-Check schrieb
+  // "iss mehr") stehen in lib/mahlzeitenBilanz.ts — der EINEN Aufloesung, die
+  // auch /ernaehrung und der Naehrstoff-Check benutzen.
+  const mahlzeitenAufloesung = wirksameTagesMahlzeiten(mealsToday ?? []);
+  const mahlzeitenOhneDoppelung = mahlzeitenAufloesung.wirksam;
 
   const acts = compact
     ? compactActivities(einheiten, tiefe, schwellen)
@@ -2130,6 +2130,11 @@ export function buildAthleteContext(params: {
     mahlzeiten: mahlzeitenOhneDoppelung,
     hinweise: ernaehrungsHinweise,
     timezone: profile.timezone,
+    // Eine verworfene Teilbilanz MUSS der Coach sehen: ohne den Satz erklaert
+    // er die Differenz zwischen App-Anzeige und seinen Eintraegen frei
+    // erfunden (live passiert am 29.08., "waren intern schon angelegt, nur in
+    // der App-Ansicht noch nicht sichtbar").
+    bilanzHinweis: bilanzHinweis(mahlzeitenAufloesung),
   });
   if (ohneJetzt && params.fluechtigOut) {
     params.fluechtigOut.text = ernaehrungText + planBefundeFluechtig(plan, einheiten, schwellen, profile);

@@ -16,7 +16,7 @@
 
 import { createHash } from "node:crypto";
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
-import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
+import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS, type Kontexttiefe } from "./coach";
 import { ladeEngineSettings } from "./engines/settings";
 import { routeFuerAthlet } from "./llm/modellWahl";
@@ -64,6 +64,13 @@ export type NutritionSummary = {
   // anderen Trainingstag gehört — dann lohnt eine Neuberechnung.
   todayTargetStale: boolean;
   remainingToday: { calories: number; carbs: number; protein: number; fat: number } | null;
+  /**
+   * Nur gesetzt, wenn heute eine Cronometer-Teilbilanz verworfen wurde
+   * (lib/mahlzeitenBilanz.ts) — die Seite MUSS das sagen, sonst sieht der
+   * Athlet eine Summe, die zur App-Historie nicht passt, und haelt das Loggen
+   * fuer kaputt (genau der gemeldete Fall vom 29.08.).
+   */
+  bilanzHinweisHeute: string | null;
 };
 
 const EMPTY: NutritionTotals = { calories: 0, carbs: 0, protein: 0, fat: 0, entries: 0 };
@@ -122,22 +129,32 @@ export async function getNutritionSummary(userId: string): Promise<NutritionSumm
     describeTrainingToday(userId),
   ]);
 
-  // DOPPELZAEHLUNG VERHINDERN — siehe EXTERNE_TAGESBILANZ_QUELLEN.
-  const externeQuellen = EXTERNE_TAGESBILANZ_QUELLEN;
-  const tageMitTagesbilanz = new Set(
-    meals.filter((m) => externeQuellen.has(m.source)).map((m) => zurichDayKey(new Date(m.createdAt))),
-  );
-
-  const byDay = new Map<string, NutritionTotals>(dayKeys.map((d) => [d, { ...EMPTY }]));
-  let week = { ...EMPTY };
+  // DOPPELZAEHLUNG VERHINDERN — pro Tag aufgeloest ueber die EINE Regel in
+  // lib/mahlzeitenBilanz.ts: eine externe Tagesbilanz (Cronometer) ersetzt die
+  // Einzeleintraege nur, wenn sie plausibel der ganze Tag ist. Eine Teilbilanz
+  // (594 kcal neben ~2'900 einzeln erfassten, 29.08.) verdraengte hier vorher
+  // alles — die Seite zeigte 594 kcal, der Athlet hielt das Loggen fuer kaputt,
+  // und der Coach trug dieselben Mahlzeiten mehrfach neu ein.
+  const proTag = new Map<string, typeof meals>();
   for (const m of meals) {
     const day = zurichDayKey(new Date(m.createdAt));
-    if (tageMitTagesbilanz.has(day) && !externeQuellen.has(m.source)) continue;
-    byDay.set(day, add(byDay.get(day) ?? { ...EMPTY }, m));
-    week = add(week, m);
+    const liste = proTag.get(day) ?? [];
+    liste.push(m);
+    proTag.set(day, liste);
   }
 
   const todayKey = dayKeys[dayKeys.length - 1];
+  const byDay = new Map<string, NutritionTotals>(dayKeys.map((d) => [d, { ...EMPTY }]));
+  let week = { ...EMPTY };
+  let bilanzHinweisHeute: string | null = null;
+  for (const [day, liste] of proTag) {
+    const aufloesung = wirksameTagesMahlzeiten(liste);
+    if (day === todayKey) bilanzHinweisHeute = bilanzHinweis(aufloesung);
+    for (const m of aufloesung.wirksam) {
+      byDay.set(day, add(byDay.get(day) ?? { ...EMPTY }, m));
+      week = add(week, m);
+    }
+  }
   const today = byDay.get(todayKey) ?? { ...EMPTY };
   const baseTargets = profile.nutritionTargets ?? null;
   const storedDay = baseTargets?.day ?? null;
@@ -159,6 +176,7 @@ export async function getNutritionSummary(userId: string): Promise<NutritionSumm
           fat: Math.round(todayTarget.fat - today.fat),
         }
       : null,
+    bilanzHinweisHeute,
   };
 }
 

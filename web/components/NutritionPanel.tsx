@@ -220,6 +220,15 @@ function StoreTab({ summary }: { summary: NutritionSummary }) {
         </RangeButton>
       </div>
 
+      {/* Ohne diesen Satz sieht der Athlet eine Summe, die zu seinen eigenen
+          Eintraegen nicht passt, und haelt das Loggen fuer kaputt — genau der
+          gemeldete Fall vom 29.08. (594-kcal-Teilbilanz aus Cronometer). */}
+      {summary.bilanzHinweisHeute && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+          {summary.bilanzHinweisHeute}
+        </div>
+      )}
+
       {totals.entries === 0 ? (
         <div className="rounded-2xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700">
           {range === "tag"

@@ -11,7 +11,7 @@
 // (Plan, Framework-Fueling-Abschnitte, bisherige Trainingslast) — dieselbe
 // Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
 
-import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
+import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { darfProaktiv } from "./budget";
@@ -126,13 +126,15 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // An einem Tag mit externer Tagesbilanz (Cronometer ueber Apple Health)
   // duerfen die per Foto/Chat GESCHAETZTEN Einzelmahlzeiten nicht zusaetzlich
   // gezaehlt werden — sonst urteilt die Regel auf einer ueberhoehten Summe und
-  // schweigt, obwohl eine echte Luecke besteht. lib/nutritionStore.ts und
-  // lib/coach.ts wenden diese Regel schon an; hier fehlte sie, wodurch
-  // dieselbe Anfrage zwei widersprechende Summen enthielt.
-  const hatTagesbilanz = meals.some((m) => EXTERNE_TAGESBILANZ_QUELLEN.has(m.source ?? ""));
-  const gezaehlt = hatTagesbilanz
-    ? meals.filter((m) => EXTERNE_TAGESBILANZ_QUELLEN.has(m.source ?? ""))
-    : meals;
+  // schweigt, obwohl eine echte Luecke besteht. Die Aufloesung ist seit dem
+  // 30.08. GETEILT (lib/mahlzeitenBilanz.ts) und kennt den Gegenfall: eine
+  // Bilanz, die deutlich UNTER dem einzeln Erfassten liegt, ist beweisbar
+  // unvollstaendig und ersetzt nichts. Genau daran ist dieser Check am 29.08.
+  // gescheitert — er schrieb "nur ~594 kcal, iss mehr" ueber einen Tag mit
+  // ~2'900 real geloggten kcal, weil die Teilbilanz alles verdraengte.
+  const aufloesung = wirksameTagesMahlzeiten(meals);
+  const hatTagesbilanz = aufloesung.bilanzGilt;
+  const gezaehlt = aufloesung.wirksam;
 
   // EXTERNE TAGESBILANZ IST KEIN BELEG FÜR "BIS JETZT GEGESSEN".
   //
@@ -241,7 +243,12 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
             text:
               (hatTagesbilanz
                 ? `Heute bisher erfasst (Tagesbilanz aus Cronometer, laufend exportiert — der Stand ist so aktuell wie der letzte Export): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`
-                : `Heute bisher per Foto geloggte Mahlzeiten (${meals.length}): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`) +
+                : `Heute bisher erfasste Mahlzeiten (${gezaehlt.length}, Foto/Chat): insgesamt ~${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett.\n`) +
+              // Die verworfene Teilbilanz gehoert benannt: sonst sieht das
+              // Modell in <athlete_context> denselben Hinweis und im
+              // Nutzertext eine Summe ohne Erklaerung — zwei Angaben, die es
+              // selbst zusammenreimen muesste.
+              (bilanzHinweis(aufloesung) ? `${bilanzHinweis(aufloesung)}\n` : "") +
               (dayTarget
                 ? `Bedarf für HEUTE (aus dem Training dieses Tages abgeleitet): ${dayTarget.calories} kcal, ${dayTarget.carbs} g Kohlenhydrate, ${dayTarget.protein} g Protein, ${dayTarget.fat} g Fett.\n` +
                   `Grundlage: ${dayTarget.trainingSummary.replace(/\n/g, " ")}\n`

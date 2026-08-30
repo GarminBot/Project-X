@@ -14,6 +14,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
+import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { addMeal, deleteMeal, getMealsForDay, updateMeal } from "./repo";
 import { todayRangeZurich } from "./time";
 
@@ -152,6 +153,11 @@ export async function executeMealTool(userId: string, input: MealToolInput): Pro
         fat: werte.fat,
         verdict: op.note?.trim() || "Aus dem Gespräch erfasst.",
         tip: op.assumption?.trim() || "Schätzung aus deiner Beschreibung — sag Bescheid, wenn die Portion anders war.",
+        // Ohne diese Angabe griff der Spalten-Default "Foto": im Log vom
+        // 29.08. war dadurch nicht unterscheidbar, welche Eintraege aus dem
+        // Gespraech und welche vom Foto-Upload stammten — genau die Frage,
+        // an der die Duplikat-Diagnose haengt.
+        source: "Chat",
       },
       createdAt,
     );
@@ -162,9 +168,15 @@ export async function executeMealTool(userId: string, input: MealToolInput): Pro
 
   // Tagessumme nach der Änderung mitgeben: so kann der Coach in derselben
   // Antwort sagen, wo der Athlet jetzt steht, ohne raten zu müssen.
+  //
+  // Über die GETEILTE Auflösung (lib/mahlzeitenBilanz.ts), nicht roh summiert:
+  // vorher zählte diese Summe eine Cronometer-Tagesbilanz ZUSÄTZLICH zu den
+  // Einzeleinträgen — eine dritte, von /ernaehrung und dem Nährstoff-Check
+  // abweichende Zahl in derselben App.
   const { start, end } = todayRangeZurich();
   const meals = await getMealsForDay(userId, start, end);
-  const totals = meals.reduce(
+  const aufloesung = wirksameTagesMahlzeiten(meals);
+  const totals = aufloesung.wirksam.reduce(
     (acc, m) => ({
       calories: acc.calories + m.calories,
       carbs: acc.carbs + m.carbs,
@@ -176,8 +188,10 @@ export async function executeMealTool(userId: string, input: MealToolInput): Pro
 
   revalidatePath("/ernaehrung");
 
+  const hinweis = bilanzHinweis(aufloesung);
   return (
     `${results.join(" ")}\n` +
-    `Stand heute nach dieser Änderung: ${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett aus ${meals.length} Einträgen.`
+    `Stand heute nach dieser Änderung: ${totals.calories} kcal, ${totals.carbs} g Kohlenhydrate, ${totals.protein} g Protein, ${totals.fat} g Fett aus ${aufloesung.wirksam.length} Einträgen.` +
+    (hinweis ? `\n${hinweis}` : "")
   );
 }
