@@ -7,13 +7,17 @@
 // AI-Bot-Nachricht auslöst, damit wir Token sparen können".
 
 import { routeFuerAthlet } from "./llm/modellWahl";
-import { frageModell, schluesselVorhanden } from "./llm/aufruf";
+import { schluesselVorhanden } from "./llm/aufruf";
 import { darfProaktiv } from "./budget";
 import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
-import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
-import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
+import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
+import type { GarminSnapshot } from "./garminMetrics";
+import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
+import { ladeKalenderFuerKontext } from "./calendar/kontext";
+import { getWeather, weatherToText } from "./weather";
+import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, getLatestGarminSnapshot, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
 
 export type AlertResult =
@@ -108,14 +112,39 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     // statt der Einstellung.
     const cfg = await ladeEngineSettings();
 
-    const antwort = await frageModell({
+    // Kontext-Paritaet mit Morgengruss und Post-Workout: Garmin-Kennzahlen,
+    // heutige Mahlzeiten (aus dem bereits geladenen Zustand), Wetter und
+    // Kalender fehlten hier — der Alarm urteilte ueber die Nacht, ohne die
+    // Kennzahlen der Uhr zu sehen. Wetter und Kalender sind entbehrlich und
+    // duerfen einzeln scheitern.
+    const garminRow = await getLatestGarminSnapshot(userId).catch(() => null);
+    const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
+    let weather: string | undefined;
+    try {
+      weather = weatherToText(await getWeather(profile.city));
+    } catch {
+      /* entbehrlich */
+    }
+    let kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>> = null;
+    try {
+      kalender = await ladeKalenderFuerKontext(userId, profile.timezone);
+    } catch {
+      /* entbehrlich */
+    }
+
+    // Seit dem 30.08. mit der EINEN Werkzeug-Runde (lib/proaktivRunde.ts):
+    // ausgerechnet der Kanal, der wegen auffaelliger Erholungswerte feuert,
+    // konnte bisher nur schreiben — die Massnahme aus der Ueberlastungs-
+    // Pruefung musste er dem Athleten zum Selbermachen ueberlassen.
+    const ergebnis = await proaktiveWerkzeugRunde({
       userId,
       label: "alarm",
       model: routing.model,
       // Geroutetes Budget mit erprobter Untergrenze (Muster lib/meal.ts) —
       // GLMs Pflicht-Reasoning zaehlt gegen dieselbe Grenze.
-      maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS),
+      maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500,
       thinking: routing.thinking,
+      ...(routing.reasoning !== undefined ? { reasoning: routing.reasoning } : {}),
       // Bloecke, nicht String: der Breakpoint auf dem gemeinsamen Teil ist
       // der Grund, warum sich alle proaktiven Pfade einen Cache-Eintrag teilen.
       system: coachSystemBlocks(
@@ -125,37 +154,48 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       // ein Aufruf pro Lauf, der naechste fruehestens am naechsten Tag, also
       // lange nach Ablauf jeder Cache-Frist. Der Block wuerde mit Aufschlag
       // geschrieben und nie gelesen.
-      frage:
-        `<athlete_context>\n${buildAthleteContext({
-          profile,
-          memory,
-          activities,
-          healthDays,
-          races,
-          plan: ext.plan,
-          roughPlan: ext.roughPlan,
-          macroOutlook: ext.macroOutlook,
-          planIsCustom: ext.isCustom,
-          planSource: ext.source,
-          planRoughIsCustom: ext.roughIsCustom,
-          planCoverageUntil: ext.customCoverageUntil,
-          currentPhase: ext.currentPhase,
-          adherence,
-          compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg,
-        })}\n</athlete_context>\n\n` +
-        `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme
-          .map((a) => `- ${a.titel}: ${a.detail}`)
-          .join("\n")}\n\n` +
-        "Melde dich kurz von dir aus. Zwei bis vier Sätze: was auffällt, was das für das heute geplante Training bedeutet (Plan-Block im Kontext), und was er jetzt konkret tun soll. " +
-        "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt. " +
-        "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß. " +
-        "Kommen mehrere Anzeichen zusammen oder hält es an, empfiehl ärztliche Abklärung.",
+      messages: [
+        {
+          role: "user",
+          content:
+            `<athlete_context>\n${buildAthleteContext({
+              profile,
+              memory,
+              garmin,
+              activities,
+              healthDays,
+              races,
+              plan: ext.plan,
+              roughPlan: ext.roughPlan,
+              macroOutlook: ext.macroOutlook,
+              planIsCustom: ext.isCustom,
+              planSource: ext.source,
+              planRoughIsCustom: ext.roughIsCustom,
+              planCoverageUntil: ext.customCoverageUntil,
+              currentPhase: ext.currentPhase,
+              adherence,
+              weather,
+              kalender,
+              mealsToday: s.mealsToday,
+              compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg,
+            })}\n</athlete_context>\n\n` +
+            `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme
+              .map((a) => `- ${a.titel}: ${a.detail}`)
+              .join("\n")}\n\n` +
+            "Melde dich kurz von dir aus. Zwei bis vier Sätze: was auffällt, was das für das heute geplante Training bedeutet (Plan-Block im Kontext), und was er jetzt konkret tun soll. " +
+            "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt. " +
+            `${PROAKTIV_WERKZEUG_HINWEIS} ` +
+            "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß. " +
+            "Kommen mehrere Anzeichen zusammen oder hält es an, empfiehl ärztliche Abklärung.",
+        },
+      ],
     });
 
-    // frageModell hat die Kostenzeile bereits geschrieben (inkl. Anbieter und
-    // Latenz) — hier nur noch die /admin-Momentaufnahme, sonst staende die
-    // Zeile doppelt in api_usage.
-    merkeTokenSpur(userId, "alarm", antwort.verbrauch);
+    // Anders als frageModell schreibt die Werkzeug-Runde keine Kostenzeile
+    // selbst (chatAufruf bucht nur den Fehlversuch) — merkeTokens uebernimmt
+    // DB-Zeile UND /admin-Momentaufnahme, je tatsaechlichem Aufruf.
+    for (const a of ergebnis.aufrufe) merkeTokens(userId, "alarm", a.usage, a.model);
+    const antwort = { text: ergebnis.text, stopReason: ergebnis.stopReason };
 
     let text = antwort.text;
     // Nie einen halben Satz verschicken (stop_reason max_tokens).

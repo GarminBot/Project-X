@@ -24,7 +24,7 @@ import { strukturierterAufruf } from "./llm/strukturiert";
 import { leseVerbrauch } from "./pricing";
 import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
-import { ladePlanSicht } from "./plan";
+import { getPlanAdherence, ladePlanSicht } from "./plan";
 import {
   addCoachMessage,
   getActivities,
@@ -202,7 +202,25 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // nichts erfasst", während dieselbe Anfrage weiter unten die Mahlzeiten-
   // Summe im Nutzertext mitschickte — ausgerechnet der Aufruf, der über
   // Ernährung urteilt, bekam zwei widersprüchliche Angaben.
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals });
+  // Kontext-Paritaet mit den anderen proaktiven Pfaden (30.08.): Soll-Ist,
+  // Wetter und Kalender fehlten nur hier. Beide Zusatzabrufe sind entbehrlich
+  // und duerfen einzeln scheitern, ohne den Check zu kippen.
+  const adherence = await getPlanAdherence(userId, activities).catch(() => undefined);
+  let weather: string | undefined;
+  try {
+    const { getWeather, weatherToText } = await import("./weather");
+    weather = weatherToText(await getWeather(profile.city));
+  } catch {
+    /* entbehrlich */
+  }
+  let kalender: Awaited<ReturnType<typeof import("./calendar/kontext").ladeKalenderFuerKontext>> = null;
+  try {
+    const { ladeKalenderFuerKontext } = await import("./calendar/kontext");
+    kalender = await ladeKalenderFuerKontext(userId, profile.timezone);
+  } catch {
+    /* entbehrlich */
+  }
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

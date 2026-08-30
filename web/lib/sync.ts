@@ -63,10 +63,8 @@ import { activityLoad, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
-import { dispatchCoachTool, withClosingRequest } from "./coachTools";
-import { chatAufruf } from "./llm/chatAufruf";
+import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
-import { PLAN_EDIT_TOOL } from "./planEditTool";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
@@ -1017,6 +1015,16 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await ladePlanSicht(userId, profile, races);
   const adherence = await getPlanAdherence(userId, activities);
   const weather = weatherToText(await getWeather(profile.city));
+  // Kalender wie im Morgengruss — Kontext-Paritaet der proaktiven Pfade:
+  // "heute Abend passt ein lockerer Lauf" ist eine andere Aussage, wenn dort
+  // ein Termin steht. Entbehrlich, deshalb darf der Abruf einzeln scheitern.
+  let kalender: Awaited<ReturnType<typeof import("./calendar/kontext").ladeKalenderFuerKontext>> = null;
+  try {
+    const { ladeKalenderFuerKontext } = await import("./calendar/kontext");
+    kalender = await ladeKalenderFuerKontext(userId, profile.timezone);
+  } catch (err) {
+    console.error(`Post-Workout: Kalender fuer ${userId} nicht ladbar:`, err);
+  }
 
   // Garmin lädt oft automatisch zu Strava hoch — dieselbe reale Einheit
   // landet dann als ZWEI Zeilen in activities (unterschiedliche Quelle).
@@ -1046,7 +1054,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // VOR dem Kontext-Bau geladen: die vier Gedaechtnis-Regler von /admin
   // gehen dort mit hinein.
   const engineCfg = await ladeEngineSettings();
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, kalender });
 
   // Zustand für die Decision Engine. Rein gerechnet, kein Modellaufruf —
   // einmal für alle Gruppen dieses Durchlaufs.
@@ -1233,7 +1241,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
                 "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. " +
-                "Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. Steht dort REDUZIEREN, führe die dort genannte Massnahme mit edit_planned_workouts wirklich aus, statt sie nur zu erwähnen — und schreib in einem Satz, was du geändert hast und warum. " +
+                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Kein Markdown, höchstens zwei Zahlen, und Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.",
             },
           ],
@@ -1244,49 +1252,33 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         "\n- Dies ist eine proaktive Nachricht nach dem Training, im Messenger: drei bis sechs Sätze, kein Markdown, keine Überschriften.",
       );
 
-      // Höchstens eine Werkzeug-Runde: reicht für "Plan anpassen und darüber
-      // schreiben" und hält einen Hintergrund-Job zuverlässig kurz.
-      let response = await chatAufruf({
+      // Höchstens eine Werkzeug-Runde — seit dem 30.08. über die GETEILTE
+      // Runde (lib/proaktivRunde.ts), die auch Morgengruss und Alarm benutzen.
+      // Werkzeuge: edit_planned_workouts wie bisher, NEU schedule_message
+      // (der Coach kann sich fuer spaeter am Tag selbst eine Nachricht
+      // einplanen, z.B. am Abend nach dem Empfinden fragen).
+      const ergebnis = await proaktiveWerkzeugRunde({
+        userId,
+        label: "post-workout",
         model: routing.model,
         thinking: routing.thinking,
+        ...(routing.reasoning !== undefined ? { reasoning: routing.reasoning } : {}),
         // Geroutetes Budget mit erprobter Untergrenze (Muster lib/meal.ts) —
         // GLMs Pflicht-Reasoning zaehlt gegen dieselbe Grenze wie Text und
         // Werkzeug-Aufruf.
         maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500,
         system,
-        tools: [PLAN_EDIT_TOOL],
         messages,
       });
       // Der EINZIGE proaktive Pfad, der seinen cache_control-Breakpoint BEHAELT:
       // er laeuft in einer Schleife ueber alle unkommentierten Aktivitaeten,
       // derselbe Athletenkontext kommt also mehrfach in derselben Minute vor.
       // Genau hier muss cache_read > 0 stehen — sonst waere die Annahme falsch.
-      merkeTokens(userId, "post-workout", response.usage, response.model);
+      for (const a of ergebnis.aufrufe) merkeTokens(userId, "post-workout", a.usage, a.model);
 
-      const toolUses = response.content.filter((b): b is AnthropicTypes.ToolUseBlock => b.type === "tool_use");
-      if (toolUses.length > 0) {
-        const results: AnthropicTypes.ToolResultBlockParam[] = [];
-        for (const t of toolUses) {
-          results.push({ type: "tool_result", tool_use_id: t.id, content: await dispatchCoachTool(userId, t) });
-        }
-        messages.push(
-          { role: "assistant", content: response.content.filter((b) => b.type !== "text" || b.text.trim().length > 0) },
-          { role: "user", content: results },
-        );
-        response = await chatAufruf({
-          model: routing.model,
-          thinking: routing.thinking,
-          maxTokens: Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS),
-          system,
-          messages: withClosingRequest(messages),
-        });
-        merkeTokens(userId, "post-workout", response.usage, response.model);
-      }
-
-      const block = response.content.find((b) => b.type === "text");
-      feedback = block && block.type === "text" ? block.text.trim() : "";
+      feedback = ergebnis.text;
       // Nie einen halben Satz verschicken (stop_reason max_tokens).
-      if (response.stop_reason === "max_tokens" && feedback) {
+      if (ergebnis.stopReason === "max_tokens" && feedback) {
         console.warn(`Post-Workout ${primary.id}: abgeschnitten — am Satzende gekappt.`);
         feedback = kappeAmSatzende(feedback);
       }

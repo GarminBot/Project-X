@@ -8,19 +8,25 @@
 // nacheinander. Live beobachtet: der erste Nutzer bekam sein Briefing, der
 // zweite nicht — dessen Durchlauf wurde vom Vercel-Timeout hart abgebrochen,
 // ohne Fehlermeldung (dieselbe Fehlerklasse wie bei der Plan-Regenerierung,
-// siehe lib/plan.ts). Ein Briefing braucht keine Tools: es ist eine einzige
-// Textgenerierung aus vorhandenen Daten. Genau das macht diese Datei — ohne
-// Tools, mit kompaktem Kontext — auf dem Modell der proaktiv-Route (seit
-// Phase 2 GLM; davor Sonnet, und "noch nie eine gute Morgen-Nachricht" war
-// der Grund, dort nie am Modell zu sparen): das ist die eine Nachricht, die
-// der Athlet jeden Tag ungefragt bekommt.
+// siehe lib/plan.ts). Deshalb ein eigener, schlanker Pfad — auf dem Modell
+// der proaktiv-Route (seit Phase 2 GLM; davor Sonnet, und "noch nie eine gute
+// Morgen-Nachricht" war der Grund, dort nie am Modell zu sparen): das ist die
+// eine Nachricht, die der Athlet jeden Tag ungefragt bekommt.
+//
+// "Ein Briefing braucht keine Tools" stand hier bis zum 30.08. — und stimmte
+// nicht mehr, seit die Ueberlastungs-Pruefung im Kontext steht: der Morgengruss
+// konnte REDUZIEREN feststellen und musste zusehen. Jetzt hat er die EINE
+// Werkzeug-Runde aus lib/proaktivRunde.ts (edit_planned_workouts,
+// schedule_message) — dieselbe wie die Nachricht nach dem Training, nicht die
+// volle Chat-Schleife.
 
 import type { GarminSnapshot } from "./garminMetrics";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv } from "./budget";
 import { einheitenText } from "./planner";
-import { frageModell, schluesselVorhanden } from "./llm/aufruf";
-import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokenSpur } from "./coach";
+import { schluesselVorhanden } from "./llm/aufruf";
+import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
+import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
 import { tdeeFuerHeute } from "./nutritionStore";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
@@ -80,7 +86,8 @@ So baust du sie:
 Regeln:
 - Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich den Longrun vorziehen?"). Frag mit, ob er die Laufschuhe dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
 - Unter [zahlen] steht der "Tagesstatus" (GRUEN/GELB/ROT), im Kontext darunter der Block "Gate fuer die naechsten Einheiten" mit der Empfehlung fuer heute. Beides ist bereits fertig gerechnet. Uebernimm die Aussage, aber in Alltagssprache: sag nicht "Status GELB", sondern was es fuer ihn heisst. Steht dort ein Downgrade, sprich es an und biete es an, statt es zu verordnen.
-- Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Steht dort REDUZIEREN, oder faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
+- Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
+- ${PROAKTIV_WERKZEUG_HINWEIS}
 - Eine lockere Grundlageneinheit — auch ein langer Longrun — nimmst du NIE allein wegen der Form zurueck (Abschnitt 16.1). Negative Form ist im Aufbau der Normalfall; entscheidend ist die Richtung ueber mehrere Tage, und die steht im Trainingslast-Block.
 - Wiederhol nicht, was du ihm gestern nach dem Training schon geschrieben hast (steht unten unter "Zuletzt von dir"). Gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6). Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten" — nie den Herstellernamen, egal woher die Daten stammen.
@@ -218,8 +225,8 @@ export async function sendMorningBriefing(
   if (!entscheid.erlaubt) {
     return { ok: false, error: entscheid.nachricht ?? "Monatsbudget erreicht." };
   }
-  // fremdErlaubt: dieser Pfad laeuft ueber frageModell und kann deshalb auch
-  // ein Nicht-Anthropic-Modell ausfuehren.
+  // fremdErlaubt: dieser Pfad laeuft ueber die Werkzeug-Runde (chatAufruf)
+  // und kann deshalb auch ein Nicht-Anthropic-Modell ausfuehren.
   const routing = await routeFuerAthlet(userId, "proaktiv", entscheid.budget, { fremdErlaubt: true });
   // Die vier Gedaechtnis-Regler von /admin. Ohne Durchreichen greifen die
   // Funktionsvorgaben aus lib/engines/memory.ts, und der Betreiber verstellt
@@ -479,13 +486,18 @@ export async function sendMorningBriefing(
       briefingInstruction((profile.name ?? "").trim().split(/\s+/)[0] || null) +
       zusatz;
 
-    const aufruf = async (maxTokens: number, zusatz = "") => {
-      const r = await frageModell({
+    // Seit dem 30.08. mit einer Werkzeug-Runde (lib/proaktivRunde.ts) statt
+    // frageModell: der Morgengruss konnte eine Ueberlastung feststellen und
+    // musste zusehen — dieselbe Luecke, die Session 30 fuer die Nachricht
+    // nach dem Training geschlossen hat. Dazu schedule_message, damit der
+    // Coach selbst eine spaetere Nachricht einplanen kann ("melde mich nach
+    // dem Training um 17:00 nochmal").
+    const aufruf = async (maxTokens: number, zusatz = "", tools?: []) => {
+      const r = await proaktiveWerkzeugRunde({
         userId,
         label: "briefing",
-        // Normalfall Sonnet (das ist die Nachricht, an der der Athlet den
-        // Coach misst). Ab 80 % Monatsbudget faellt das Routing auf Haiku
-        // zurueck — eine einfachere Nachricht ist besser als keine.
+        // Normalfall das geroutete Modell; ab 80 % Monatsbudget faellt das
+        // Routing zurueck — eine einfachere Nachricht ist besser als keine.
         model: routing.model,
         // Sonnet 5 denkt ohne thinking-Feld adaptiv, und die Denk-Tokens
         // zählen gegen max_tokens — das alte Budget von 700 erzeugte deshalb
@@ -494,30 +506,38 @@ export async function sendMorningBriefing(
         // des thinking-Felds eine andere; das Routing liefert die richtige.
         maxTokens,
         thinking: routing.thinking,
+        ...(routing.reasoning !== undefined ? { reasoning: routing.reasoning } : {}),
         system: coachSystemBlocks("\n- Dies ist eine proaktive Morgennachricht im Messenger: kein Markdown, keine Ueberschriften."),
-        frage: frage(zusatz),
+        messages: [{ role: "user", content: frage(zusatz) }],
+        ...(tools ? { tools } : {}),
       });
-      // frageModell hat die Kostenzeile schon geschrieben (inkl. Anbieter und
-      // Latenz) — hier nur noch die /admin-Momentaufnahme, sonst staende die
-      // Zeile doppelt in api_usage. Zwei Aufrufe (Retry) werden summiert.
-      merkeTokenSpur(userId, "briefing", r.verbrauch);
+      // Anders als bei frageModell schreibt die Werkzeug-Runde KEINE
+      // Kostenzeile selbst (chatAufruf bucht nur den Fehlversuch) — deshalb
+      // hier merkeTokens (DB + /admin-Momentaufnahme) je Aufruf.
+      for (const a of r.aufrufe) merkeTokens(userId, "briefing", a.usage, a.model);
       return r;
     };
 
     // Das geroutete Budget mit dem erprobten Wert als Untergrenze (dasselbe
     // Muster wie lib/meal.ts): bei GLM zaehlt das Pflicht-Reasoning gegen
     // dieselbe Grenze, und der Routing-Wert traegt die noetige Luft.
-    let antwort = await aufruf(Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS));
+    let antwort = await aufruf(Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500);
     text = antwort.text;
 
     // Abgeschnitten oder leer trotz grossem Budget? EIN Versuch mit noch mehr
     // Raum und der expliziten Ansage, sich kurz zu fassen — nie stillschweigend
-    // einen halben Satz verschicken.
+    // einen halben Satz verschicken. OHNE Werkzeuge, wenn im ersten Versuch
+    // schon welche gelaufen sind: eine Planaenderung ist idempotent, aber ein
+    // zweites schedule_message wuerde die Nachricht doppelt einplanen.
     if (antwort.stopReason === "max_tokens" || !text) {
       console.warn(
         `Morgen-Briefing ${userId}: stop_reason=${antwort.stopReason}, ${text.length} Zeichen — zweiter Versuch.`,
       );
-      antwort = await aufruf(Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500, "\n\nWICHTIG: Hoechstens 5 kurze Saetze.");
+      antwort = await aufruf(
+        Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 3000,
+        "\n\nWICHTIG: Hoechstens 5 kurze Saetze.",
+        antwort.benutzteWerkzeuge.length > 0 ? [] : undefined,
+      );
       text = antwort.text;
       if (antwort.stopReason === "max_tokens" && text) text = kappeAmSatzende(text);
     }

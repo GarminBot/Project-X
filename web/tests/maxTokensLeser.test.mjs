@@ -70,7 +70,10 @@ test("die vier proaktiven Pfade benutzen das geroutete maxTokens (seit Phase 2)"
     ["../lib/briefing.ts", 2],
     ["../lib/healthAlert.ts", 1],
     ["../lib/nutrition.ts", 1],
-    ["../lib/sync.ts", 2],
+    // Seit der geteilten Werkzeug-Runde (lib/proaktivRunde.ts, 30.08.) gibt es
+    // in sync.ts nur noch EINE Budget-Stelle: die Runde traegt dasselbe
+    // maxTokens fuer Erst- und Abschluss-Aufruf.
+    ["../lib/sync.ts", 1],
   ]) {
     const s = lies(datei);
     const treffer = s.match(erwartung) ?? [];
