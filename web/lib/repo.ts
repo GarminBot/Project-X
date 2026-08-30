@@ -1131,11 +1131,19 @@ export async function setActivityGarminDetail(
     avgHr?: number | null;
     /** Leistung aus derselben Übersichts-Antwort — siehe DetailErgebnis. */
     watt?: { avg: number | null; norm: number | null; max: number | null };
+    /** Selbsteinschaetzung von der Uhr (RPE 1-10, Gefuehl) — siehe DetailErgebnis. */
+    selbst?: { rpe: number | null; gefuehl: string | null };
   } = {},
 ): Promise<boolean> {
   const patch: Record<string, unknown> = { garminDetail: detail };
   if (opts.erledigt !== false) patch.garminDetailAt = new Date();
   if (opts.avgHr != null) patch.avgHr = sql`coalesce(${activitiesTable.avgHr}, ${opts.avgHr})`;
+  // BESTEHENDES gewinnt (coalesce mit der Spalte zuerst): hat der Athlet sein
+  // RPE schon im Chat genannt (log_training 'rate'), ueberschreibt die Uhr es
+  // nicht — eine bewusste Antwort schlaegt die beilaeufige Eingabe. Umgekehrt
+  // kann 'rate' den Uhr-Wert weiterhin jederzeit korrigieren (echtes UPDATE).
+  if (opts.selbst?.rpe != null) patch.rpe = sql`coalesce(${activitiesTable.rpe}, ${opts.selbst.rpe})`;
+  if (opts.selbst?.gefuehl) patch.feeling = sql`coalesce(${activitiesTable.feeling}, ${opts.selbst.gefuehl})`;
   if (opts.watt) {
     const { avg, norm, max } = opts.watt;
     if (avg != null) patch.avgWatts = sql`coalesce(${activitiesTable.avgWatts}, ${avg})`;

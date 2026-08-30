@@ -213,13 +213,13 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     titel: "Eine Einheit im Überblick",
     kategorie: "Einheit im Detail",
     bedeutung:
-      "Die Zusammenfassung einer einzelnen Einheit: Durchschnitts- und Maximalpuls, Kalorien, Höhenmeter, Trittfrequenz, Trainingseffekt. Erst damit lässt sich beurteilen, wie hart eine Einheit wirklich war — die Liste allein zeigt nur Distanz und Dauer.",
+      "Die Zusammenfassung einer einzelnen Einheit: Durchschnitts- und Maximalpuls, Kalorien, Höhenmeter, Trittfrequenz, Trainingseffekt — und die Selbsteinschätzung, die der Athlet nach der Einheit auf der Uhr eingibt (Anstrengung 1-10, Gefühl). Erst damit lässt sich beurteilen, wie hart eine Einheit wirklich war — die Liste allein zeigt nur Distanz und Dauer.",
     pfad: "/activity-service/activity/{activity_id}",
     http: "GET",
     parameter: ["activity_id"],
     status: "eingebunden",
     verwendetIn:
-      "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Einheit-Uebersicht\": Maximalpuls, Kalorien, Hoehenmeter, Trittfrequenz, Trainingseffekt, genaue Startzeit); ausserdem lib/garminConnect.ts syncGarminActivities fuer den fehlenden OE-Puls der 5 neuesten Einheiten",
+      "lib/garminActivityDetail.ts fetchGarminActivityDetail (einmalig pro Einheit) -> activities.garminDetail (Feld \"Einheit-Uebersicht\": Maximalpuls, Kalorien, Hoehenmeter, Trittfrequenz, Trainingseffekt, genaue Startzeit); die Selbsteinschaetzung von der Uhr (directWorkoutRpe/directWorkoutFeel, seit 30.08.) -> activities.rpe/feeling und damit RPE-Trend in lib/overload.ts, Decision Engine und Post-Workout-Nachricht (fragt dann nicht erneut nach dem Empfinden); ausserdem lib/garminConnect.ts syncGarminActivities fuer den fehlenden OE-Puls der 5 neuesten Einheiten",
     luecke:
       "Wird GENAU EINMAL pro Einheit geholt und danach nie wieder (activities.garminDetailAt merkt sich den Versuch) — die Werte aendern sich nach dem Training nicht mehr. Im Chat-Kontext steht davon bewusst nur die Zonen-Zeile; alles Uebrige liegt in der Datenbank und im Live-Werkzeug.",
   },

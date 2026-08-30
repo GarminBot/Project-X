@@ -168,6 +168,51 @@ function kraftGewichtKg(wert: number | null): number | null {
   return wert > 500 ? Math.round((wert / 1000) * 10) / 10 : Math.round(wert * 10) / 10;
 }
 
+/**
+ * Selbsteinschaetzung von der Uhr — als reine Funktion, damit sie ohne
+ * Garmin-Sitzung testbar ist.
+ *
+ * Nach einer Einheit fragt die Uhr optional "Wie war die Anstrengung?"
+ * (Skala 1-10) und "Wie fuehltest du dich?" (fuenf Smileys). Beides landet in
+ * der Vollansicht, die wir ohnehin abrufen — wurde aber bis zum 30.08. nie
+ * gelesen: RPE und Empfinden kamen ausschliesslich aus dem Chat
+ * (log_training 'rate'). Dabei ist genau dieser Wert das dritte
+ * Injury-Risk-Kriterium (Abschnitt 5.3) und speist den RPE-Trend in
+ * lib/overload.ts.
+ *
+ * FELDNAMEN UND SKALEN, tolerant gelesen wie alles hier: `directWorkoutRpe`
+ * kommt als 10-100 (angezeigte Skala x 10), `directWorkoutFeel` als
+ * 0/25/50/75/100 fuer die fuenf Smileys. Ein Wert im Band 1-10 wird
+ * unveraendert uebernommen (falls Garmin die Skala je direkt liefert).
+ * Fehlt die Eingabe, bleiben beide null — der Normalfall, keine Diagnose
+ * noetig.
+ */
+const GEFUEHL_LABELS: [number, string][] = [
+  [88, "sehr stark"],
+  [63, "stark"],
+  [38, "normal"],
+  [13, "schwach"],
+  [0, "sehr schwach"],
+];
+
+export function leseSelbstEinschaetzung(uebersicht: unknown): { rpe: number | null; gefuehl: string | null } {
+  if (!istObj(uebersicht)) return { rpe: null, gefuehl: null };
+  const rpeRoh = zahl(uebersicht, ["directWorkoutRpe", "perceivedExertion"]);
+  let rpe: number | null = null;
+  if (rpeRoh != null) {
+    // 0 heisst "keine Angabe"; ueber 10 ist die x10-Skala. Was danach nicht
+    // in 1-10 liegt, ist ein fremdes Feld — lieber kein Wert als ein falscher.
+    const skaliert = rpeRoh > 10 ? rpeRoh / 10 : rpeRoh;
+    if (skaliert >= 1 && skaliert <= 10) rpe = Math.round(skaliert);
+  }
+  const feelRoh = zahl(uebersicht, ["directWorkoutFeel"]);
+  let gefuehl: string | null = null;
+  if (feelRoh != null && feelRoh >= 0 && feelRoh <= 100) {
+    gefuehl = GEFUEHL_LABELS.find(([min]) => feelRoh >= min)?.[1] ?? null;
+  }
+  return { rpe, gefuehl };
+}
+
 /** Ergebnis eines Detailabrufs samt Diagnose, wie beim Tages-Schnappschuss. */
 export type DetailErgebnis = {
   detail: GarminActivityDetail | null;
@@ -196,6 +241,13 @@ export type DetailErgebnis = {
    * Wert da ist.
    */
   watt: { avg: number | null; norm: number | null; max: number | null };
+  /**
+   * Selbsteinschaetzung von der Uhr (RPE 1-10, Gefuehl) — aus DERSELBEN
+   * Uebersichts-Antwort. Gehoert wie der Puls in die Spalten
+   * activities.rpe/feeling (Ueberlastungs-Erkennung, Decision Engine,
+   * Kontext), nicht ins Detail-jsonb.
+   */
+  selbst: { rpe: number | null; gefuehl: string | null };
   erfolgreich: string[];
   fehlgeschlagen: string[];
   leer: string[];
@@ -244,6 +296,7 @@ export async function fetchGarminActivityDetail(
   const detail: GarminActivityDetail = {};
   let avgHr: number | null = null;
   const watt: { avg: number | null; norm: number | null; max: number | null } = { avg: null, norm: null, max: null };
+  let selbst: { rpe: number | null; gefuehl: string | null } = { rpe: null, gefuehl: null };
 
   // --- 1) Uebersicht: Maximalpuls, Kalorien, Hoehenmeter, Trittfrequenz, Trainingseffekt ---
   const uebersicht = await hole("Einheit-Uebersicht", `/activity-service/activity/${aktivitaetsId}`);
@@ -295,6 +348,9 @@ export async function fetchGarminActivityDetail(
     watt.avg = w(["avgPower", "averagePower"]);
     watt.norm = w(["normPower", "normalizedPower"]);
     watt.max = w(["maxPower", "maximumPower"]);
+
+    // Selbsteinschaetzung von der Uhr — siehe leseSelbstEinschaetzung.
+    selbst = leseSelbstEinschaetzung(uebersicht);
   }
 
   // --- 2) Zeit je Herzfrequenzzone (Garmins Geraeteeinteilung) ---
@@ -337,7 +393,7 @@ export async function fetchGarminActivityDetail(
   }
 
   const hatInhalt = Object.keys(detail).length > 0;
-  return { detail: hatInhalt ? detail : null, avgHr, watt, erfolgreich, fehlgeschlagen, leer };
+  return { detail: hatInhalt ? detail : null, avgHr, watt, selbst, erfolgreich, fehlgeschlagen, leer };
 }
 
 /**
@@ -514,7 +570,7 @@ export async function verarbeiteOffeneAktivitaeten(
       continue;
     }
     try {
-      const { detail, avgHr, watt, erfolgreich, leer, fehlgeschlagen } = await fetchGarminActivityDetail(userId, id, {
+      const { detail, avgHr, watt, selbst, erfolgreich, leer, fehlgeschlagen } = await fetchGarminActivityDetail(userId, id, {
         typ: aktivitaet.type,
         ftpBekannt: opts.ftpBekannt,
       });
@@ -523,7 +579,7 @@ export async function verarbeiteOffeneAktivitaeten(
       // Versuch aendern wuerde.
       const geantwortet = erfolgreich.length > 0 || leer.length > 0;
       if (geantwortet) {
-        await setActivityGarminDetail(userId, externalId, detail, { avgHr, watt });
+        await setActivityGarminDetail(userId, externalId, detail, { avgHr, watt, selbst });
         ergebnis.bearbeitet += 1;
         if (detail) ergebnis.gespeichert += 1;
       } else {

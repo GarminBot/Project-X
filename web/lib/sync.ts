@@ -745,6 +745,8 @@ function describeCompletedWorkout(
     durationMin: number;
     avgHr: number | null;
     avgPaceMinPerKm: number | null;
+    rpe?: number | null;
+    feeling?: string | null;
     stravaSegments?: StravaSegmentErgebnis[] | null;
     garminDetail?: GarminActivityDetail | null;
   },
@@ -760,6 +762,11 @@ function describeCompletedWorkout(
   if (activity.distanceKm > 0) lines.push(`- Distanz: ${activity.distanceKm} km`);
   if (activity.durationMin > 0) lines.push(`- Dauer: ${activity.durationMin} Min`);
   if (activity.avgHr) lines.push(`- Ø Puls: ${activity.avgHr} bpm`);
+  // Selbsteinschaetzung von der Uhr (seit 30.08. aus der Vollansicht gelesen):
+  // steht sie hier, ist die RPE-Frage am Ende der Nachricht schon beantwortet
+  // — der Prompt sagt dem Modell dann, sie aufzugreifen statt erneut zu fragen.
+  if (activity.rpe != null)
+    lines.push(`- Selbsteinschaetzung auf der Uhr: RPE ${activity.rpe}/10${activity.feeling ? `, Gefuehl "${activity.feeling}"` : ""}`);
 
   // Pace notfalls selbst ausrechnen: Garmin-Aktivitäten liefern sie beim
   // Sync bewusst nicht mit (siehe garminConnect.ts), sie ist aber genau die
@@ -1240,7 +1247,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // "Berichte mit ca. 2/3 Ernährungsinhalt und nur 1/3
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
-                "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. " +
+                "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. AUSNAHME: steht oben schon eine Selbsteinschätzung von der Uhr, frag NICHT erneut — greif sie in einem Halbsatz auf ('7 von 10, das passt zum Bild'). " +
                 `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Kein Markdown, höchstens zwei Zahlen, und Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.",
             },
