@@ -637,7 +637,12 @@ export default async function AdminPage({
                       </Link>
                       {a.planFehler && (
                         <div className="mt-0.5 text-xs text-rose-600 dark:text-rose-400">
-                          Plan: {a.planFehler.slice(0, 60)}
+                          {/* MIT Versuchsdatum: der Fehler betrifft den vollstaendigen
+                              NEUAUFBAU — der rollende Tag kann den Plan derweil
+                              laengst aktuell halten. Ohne Datum war ein tagealter
+                              Fehler nicht von einem akuten zu unterscheiden und
+                              die Zeile las sich als "die Planung geht nicht". */}
+                          Plan-Neuaufbau{a.planVersuchAm ? ` (Versuch ${a.planVersuchAm.slice(5, 10).split("-").reverse().join(".")}.)` : ""}: {a.planFehler.slice(0, 60)}
                         </div>
                       )}
                     </td>

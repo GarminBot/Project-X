@@ -35,7 +35,15 @@ import { sofortAnnehmen } from "@/lib/cronAntwort";
 import { merkeLauf } from "@/lib/heartbeat";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
+// 300 statt 60 (30.08.2026) — dieselbe Fluid-compute-Entdeckung wie in
+// app/api/coach/route.ts und jetzt auch app/api/internal/plan-regenerate:
+// bei 60 blieben dem vollstaendigen Neuaufbau nach Vorlauf und Reserve nur
+// ~47 s Frist, und GLMs Latenz-Schwanz riss durch — in Produktion scheiterte
+// der Neuaufbau tagelang bei allen vier Athleten, waehrend nur der rollende
+// Tag die Plaene trug. Die Frist des Neuaufbaus leitet sich aus maxDuration
+// ab (Zeile ~215) und waechst automatisch mit; das Roll-Budget bleibt eigene
+// Schranke (ROLL_BUDGET_MS).
 
 // GENAU EINE Neuplanung pro Aufruf.
 //

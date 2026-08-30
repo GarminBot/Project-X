@@ -35,7 +35,17 @@ import { regeneratePlanFromFullContext, syncPlanToWatch } from "@/lib/plan";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// 300 statt 60 (30.08.2026): dieselbe Entdeckung wie in app/api/coach/route.ts
+// — mit Fluid compute erlaubt auch der Hobby-Tarif bis zu 300 s. Bei 60 blieb
+// der Frist-Arithmetik unten (Budget minus Vorlauf minus Reserve) je nach
+// Ausloeser nur 18-49 s fuer den Modellaufruf, und GLMs gemessener
+// Latenz-Schwanz (21/33/48 s bei langsamen Anbietern, die schema-gebundene
+// Antworten am Stueck liefern) riss da durch: in Produktion scheiterte der
+// vollstaendige Neuaufbau bei ALLEN vier Athleten tagelang reihum mit
+// "laenger als N Sekunden gebraucht", waehrend nur der rollende Tag die
+// Plaene am Leben hielt. Die Frist skaliert automatisch mit (budgetEndetUm
+// leitet sich aus maxDuration ab).
+export const maxDuration = 300;
 
 export async function POST(req: Request) {
   // Eigene Spur: die Neuplanung laeuft als eigene Invocation, angestossen aus

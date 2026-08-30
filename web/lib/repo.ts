@@ -3019,6 +3019,11 @@ export type BackendUeberblick = {
   letzterLauf: ProactiveRunLog | null;
   letzterTurn: CoachTurnLog | null;
   planFehler: string | null;
+  /** Wann der gescheiterte Neuaufbau-VERSUCH war — ohne Datum ist ein alter
+   *  Fehler nicht von einem akuten zu unterscheiden (der rollende Tag haelt
+   *  den Plan derweil aktuell, die rote Zeile sah trotzdem nach Totalausfall
+   *  aus). */
+  planVersuchAm: string | null;
   /** Nur pull-synchronisierte Quellen — Telegram/Apple Health haben keinen Sync. */
   quellen: number;
   /** Älteste Sync-Zeit über alle Pull-Quellen (die schwächste Stelle). */
@@ -3048,6 +3053,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       lauf: athleteProfiles.proactiveLastRun,
       turn: athleteProfiles.coachLastTurn,
       planFehler: athleteProfiles.planLastRegenerationError,
+      planVersuchAm: athleteProfiles.planLastAttemptAt,
       zeitzone: athleteProfiles.timezone,
     })
     .from(users)
@@ -3091,6 +3097,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       letzterLauf: p.lauf ?? null,
       letzterTurn: p.turn ?? null,
       planFehler: p.planFehler ?? null,
+      planVersuchAm: p.planVersuchAm ? p.planVersuchAm.toISOString() : null,
       quellen: liste.length,
       aeltesterSync: schwaechste?.lastSyncedAt ? schwaechste.lastSyncedAt.toISOString() : null,
       aelteste: schwaechste?.provider ?? null,
