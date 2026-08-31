@@ -6,7 +6,7 @@
   SPORTS,
   type RacePriority,
 } from "@/lib/framework";
-import { COACH_STIL_ANZEIGE, REPLY_LENGTH_ANZEIGE } from "@/lib/coachStil";
+import { COACH_STIL_ANZEIGE, REPLY_LENGTH_ANZEIGE, TRAINING_APPROACH_ANZEIGE } from "@/lib/coachStil";
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import KontoPanel from "@/components/KontoPanel";
@@ -314,7 +314,44 @@ export default async function ProfilPage({
             </div>
             <p className="mt-2 text-xs text-zinc-500">
               Gilt auch für die Nachrichten, die der Coach von sich aus schickt. Du kannst es ihm
-              jederzeit im Chat sagen — „fass dich kürzer" reicht.
+              jederzeit im Chat sagen — „fass dich kürzer“ reicht.
+            </p>
+          </fieldset>
+
+          {/* Die vierte Achse, und die einzige, die das Training berührt.
+              Sie steht bewusst UNTER den beiden Ton-Reglern und mit eigener
+              Erklärung: wer sie neben „wie der Coach redet" liest, hält sie
+              sonst für dasselbe. */}
+          <fieldset>
+            <legend className="mb-1 text-xs text-zinc-500">Wie hart du trainieren willst</legend>
+            <div className="flex flex-wrap gap-2">
+              {TRAINING_APPROACH_ANZEIGE.map((a) => (
+                <label
+                  key={a.id}
+                  className="flex cursor-pointer flex-col gap-0.5 rounded-xl border border-zinc-200 px-4 py-2 text-sm has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50 dark:border-zinc-800 dark:has-[:checked]:bg-emerald-950/40"
+                >
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="trainingApproach"
+                      value={a.id}
+                      defaultChecked={a.id === profile.trainingApproach}
+                      className="accent-emerald-600"
+                    />
+                    <span className="font-medium">{a.name}</span>
+                  </span>
+                  <span className="text-xs text-zinc-500">{a.beschreibung}</span>
+                </label>
+              ))}
+            </div>
+            {/* Das Gegenstück zum Satz bei den Charakteren — hier ist die
+                Aussage aber die umgekehrte: es ändert sehr wohl etwas, nur
+                eben nicht die Sicherheitsgrenzen. Ohne diese Zeile liest sich
+                „Maximal" als Schalter, der die Überlastungserkennung abstellt. */}
+            <p className="mt-2 text-xs text-zinc-500">
+              Das verschiebt, wo im möglichen Bereich dein Training liegt — nicht die Grenzen
+              selbst. Zeigen deine Werte Überlastung, wird auch auf „Maximal“ reduziert. Dein Plan
+              zieht beim nächsten Aufbau nach; sag es dem Coach im Chat, wenn es sofort gelten soll.
             </p>
           </fieldset>
         </fieldset>

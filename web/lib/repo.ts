@@ -300,7 +300,12 @@ export async function updateAthleteProfile(
   // Gemessen am 18.08.: 16 Neuaufbauten in drei Tagen, 1.67 $, obwohl
   // PLAN_MAX_AGE_DAYS auf 21 steht. Ein Vergleich kostet eine Leseabfrage auf
   // Profil-Schreibwegen; ein unnoetiger Neuaufbau kostet 0.12 $.
-  const PLAN_RELEVANT = ["sport", "level", "secondarySports", "weeklyGoalHours", "goal"] as const;
+  //
+  // trainingApproach gehoert dazu (Phase 5): er verschiebt die Position
+  // innerhalb der Baender und wirkt damit auf den naechsten Plan. Ueber das
+  // Werkzeug loest er sofort eine Neuplanung aus; ueber das Formular greift
+  // der Zeitstempel, und plan-review holt es beim naechsten Lauf nach.
+  const PLAN_RELEVANT = ["sport", "level", "secondarySports", "weeklyGoalHours", "goal", "trainingApproach"] as const;
   // `undefined` zaehlt nicht: Drizzle laesst solche Felder beim Schreiben weg,
   // es kann sich also nichts aendern.
   const kandidaten = PLAN_RELEVANT.filter((f) => f in patch && patch[f] !== undefined);
@@ -314,6 +319,7 @@ export async function updateAthleteProfile(
         secondarySports: athleteProfiles.secondarySports,
         weeklyGoalHours: athleteProfiles.weeklyGoalHours,
         goal: athleteProfiles.goal,
+        trainingApproach: athleteProfiles.trainingApproach,
       })
       .from(athleteProfiles)
       .where(eq(athleteProfiles.userId, userId))

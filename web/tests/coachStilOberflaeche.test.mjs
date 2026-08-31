@@ -13,7 +13,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COACH_STYLES, REPLY_LENGTHS, COACH_STIL_ANZEIGE, REPLY_LENGTH_ANZEIGE } from "../lib/coachStil.ts";
+import {
+  COACH_STYLES,
+  REPLY_LENGTHS,
+  TRAINING_APPROACHES,
+  COACH_STIL_ANZEIGE,
+  REPLY_LENGTH_ANZEIGE,
+  TRAINING_APPROACH_ANZEIGE,
+} from "../lib/coachStil.ts";
 
 const seite = readFileSync(new URL("../app/profil/page.tsx", import.meta.url), "utf8");
 
@@ -26,8 +33,10 @@ test("die Auswahl steht im Formular, das sie auch speichert", () => {
   const ende = seite.indexOf("</form>", start);
   const stil = seite.indexOf('name="coachStyle"');
   const laenge = seite.indexOf('name="replyLength"');
+  const ansatz = seite.indexOf('name="trainingApproach"');
   assert.ok(stil > start && stil < ende, "die Charakter-Auswahl liegt AUSSERHALB von updateProfile — sie wuerde nicht gespeichert");
   assert.ok(laenge > start && laenge < ende, "die Laengen-Auswahl liegt AUSSERHALB von updateProfile");
+  assert.ok(ansatz > start && ansatz < ende, "die Ansatz-Auswahl liegt AUSSERHALB von updateProfile");
 
   // Gegenprobe: NICHT im Wissens-Formular. Das loest eine Neuplanung aus.
   const wissen = seite.indexOf("<form action={submitAthleteKnowledgeAction}");
@@ -41,6 +50,7 @@ test("die Server Action liest beide Felder und faellt weich zurueck", () => {
   const block = actions.slice(actions.indexOf("export async function updateProfile"), actions.indexOf("export async function generateLinkCode"));
   assert.match(block, /loeseCoachStyle\(formData\.get\("coachStyle"\)/);
   assert.match(block, /loeseReplyLength\(formData\.get\("replyLength"\)/);
+  assert.match(block, /loeseTrainingApproach\(formData\.get\("trainingApproach"\)/);
   // Aufloesen, nicht werfen: ein manipuliertes Formular darf das Speichern der
   // uebrigen Felder nicht mitreissen — anders als bei sport/level, wo eine
   // falsche Angabe eine echte Fehlermeldung verdient.
@@ -56,6 +66,33 @@ test("jeder Wert hat einen Anzeigenamen — sonst fehlt eine Karte", () => {
     assert.ok(e.name.length > 1 && e.beschreibung.length > 20, `${id}: Name oder Beschreibung zu duenn`);
   }
   for (const id of REPLY_LENGTHS) assert.ok(REPLY_LENGTH_ANZEIGE.find((x) => x.id === id), `kein Anzeigename fuer ${id}`);
+  assert.equal(TRAINING_APPROACH_ANZEIGE.length, TRAINING_APPROACHES.length);
+  for (const id of TRAINING_APPROACHES) assert.ok(TRAINING_APPROACH_ANZEIGE.find((x) => x.id === id), `kein Anzeigename fuer ${id}`);
+});
+
+test("der Trainingsansatz sagt das GEGENTEIL — er aendert etwas, nur nicht die Grenzen", () => {
+  // Bei den Charakteren steht "das aendert nur den Ton". Hier waere derselbe
+  // Satz falsch: der Ansatz aendert sehr wohl den Plan. Ohne diese Zeile liest
+  // sich "Maximal" als Schalter, der die Ueberlastungserkennung abstellt.
+  assert.match(seite, /nicht die Grenzen/);
+  assert.match(seite, /auch auf .Maximal. reduziert/);
+  // Und ehrlich ueber den Zeitpunkt: ueber das Formular greift die Neuplanung
+  // erst beim naechsten Aufbau, nicht sofort wie ueber das Werkzeug.
+  assert.match(seite, /beim nächsten Aufbau/);
+});
+
+test("der Ansatz ist planungsrelevant — sonst merkt der Plan nichts davon", () => {
+  // repo.ts setzt settingsChangedAt nur fuer Felder aus PLAN_RELEVANT, und
+  // plan-review liest genau diesen Zeitstempel. Fehlt der Ansatz dort, wirkt
+  // der Regler auf /profil bis zum Turnus-Ablauf gar nicht — das Formular
+  // haette dann einen Knopf ohne Wirkung.
+  const repo = readFileSync(new URL("../lib/repo.ts", import.meta.url), "utf8");
+  const i = repo.indexOf("const PLAN_RELEVANT");
+  assert.ok(i > 0, "PLAN_RELEVANT nicht gefunden");
+  assert.match(repo.slice(i, i + 220), /"trainingApproach"/, "trainingApproach fehlt in PLAN_RELEVANT");
+  // Und die Vergleichsabfrage muss die Spalte auch lesen, sonst ist der
+  // Vergleich immer wahr und jede Profil-Speicherung kostet einen Neuaufbau.
+  assert.match(repo, /trainingApproach: athleteProfiles\.trainingApproach/);
 });
 
 test("KEINE Trainingsaggressivitaet in der Auswahl", () => {

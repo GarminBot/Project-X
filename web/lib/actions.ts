@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
-import { loeseCoachStyle, loeseReplyLength } from "./coachStil";
+import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
@@ -77,6 +77,7 @@ export async function updateProfile(formData: FormData) {
     // Angabe eine echte Fehlermeldung verdient.
     coachStyle: loeseCoachStyle(formData.get("coachStyle")?.toString()),
     replyLength: loeseReplyLength(formData.get("replyLength")?.toString()),
+    trainingApproach: loeseTrainingApproach(formData.get("trainingApproach")?.toString()),
     goal: formData.get("goal")?.toString().trim() ?? "",
     city: formData.get("city")?.toString().trim() || "Zürich",
     // Ungültige Eingaben werden still auf Europe/Zurich normalisiert
