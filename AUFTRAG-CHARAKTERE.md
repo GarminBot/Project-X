@@ -236,7 +236,7 @@ Suffix.
 **Verifikation:** im Browser mit Testkonto alle drei Charaktere durchschalten,
 Auswahl wird gespeichert und im Kontext sichtbar.
 
-## Phase 5 — Trainingsansatz (eigene Runde, nach Phase 4)
+## Phase 5 — Trainingsansatz ✅ ERLEDIGT (31.08.2026)
 
 - Die Präferenz geht als **Datum** in den Planungskontext ("er will am oberen
   Ende des Bandes fahren"), nicht als Formel.
@@ -247,7 +247,7 @@ Auswahl wird gespeichert und im Kontext sichtbar.
 **Verifikation:** identische Daten, vier Ansätze → das Gate-Urteil ist in allen
 vier Fällen identisch.
 
-## Phase 6 — Guards
+## Phase 6 — Guards ✅ ERLEDIGT (31.08.2026)
 
 1. **Basisblock byte-identisch** über alle Kombinationen. Fällt der Test, ist
    der geteilte Cache tot und es wird teuer.
@@ -270,3 +270,51 @@ Prompt-Anweisung.
 - Anzeigenamen der drei Charaktere (Phase 4).
 - Ob der Charakter in der Chat-Oberfläche sichtbar wird (Monogramm o. Ä.) oder
   nur auf `/profil` — Designfrage, gehört zur laufenden Design-Arbeit.
+
+
+---
+
+## Stand 31.08.2026: alle sechs Phasen erledigt
+
+| Phase | Commit |
+|---|---|
+| 0 Datenmodell | `c87d9f3` |
+| 1 Ton im Chat | `4b42748`, `2dc3d52` |
+| 2 proaktive Kanaele | `1548eb5` |
+| 3 Umstellen im Gespraech | `aedba3d` |
+| 4 Auswahl auf /profil | `7cfdf82`, `ec155f8` |
+| 5 Trainingsansatz | `5e0d63c`, `c0266e1` |
+| 6 Guards | `ceb3d42` |
+
+**71 Pruefungen**, jeder Kernwaechter mit bewiesener Gegenprobe.
+
+### Was aus dem Auftrag bewusst ANDERS umgesetzt wurde
+
+1. **"Wer entscheidet" ist KEINE Charakter-Achse** (Korrektur 31.08., siehe
+   oben). Der Suffix regelt ausschliesslich Waerme, Direktheit, Zahlendichte
+   und Laenge.
+2. **Der Trainingsansatz ist keine Formel, sondern ein Datum.** Er steht im
+   "## Athlet"-Block, nicht im Stil-Suffix — er beschreibt den Athleten, nicht
+   die Redeweise. Keine Zahl in den Texten; ein Waechter haelt das fest.
+3. **maxTokens wird nicht gestaffelt** (Entscheid des Betreibers, siehe
+   Fallstrick 7).
+4. **Der Ansatz loest als einziges der drei Stil-Felder eine Neuplanung aus** —
+   die anderen zwei sind Ton, ein Neuaufbau dafuer waere absurd.
+
+### Offen
+
+- **Die Anzeigenamen der drei Charaktere.** Es stehen die Rollenbezeichnungen
+  (Director / Partner / Companion). Der Wechsel ist eine Zeile je Charakter in
+  `COACH_STIL_ANZEIGE` (lib/coachStil.ts), ohne Migration — in der Datenbank
+  stehen nur die Kennungen. Kriterien und Kandidatensets siehe Abschnitt 3.
+- **Ob der Charakter in der Chat-Oberflaeche sichtbar wird** (Monogramm o. AE.)
+  — Designfrage, gehoert zur laufenden Design-Arbeit.
+
+### Was NICHT mechanisch beweisbar ist
+
+Geprueft ist, dass die **Eingabe** ueber alle Charaktere identisch ist:
+derselbe Athletenkontext (byte-genau ueber alle neun Kombinationen), dieselben
+Werkzeuge, dasselbe gerechnete Gate-Urteil, und keine Trainingsregel im
+charakterabhaengigen Text. Dass das Modell daraus dieselbe **Entscheidung**
+ableitet, traegt die Prompt-Anweisung (`PFLICHT_UNBERUEHRT`), nicht ein Test.
+Das steht so auch im Kopf von tests/coachStilGleichheit.test.mjs.
