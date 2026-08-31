@@ -16,7 +16,22 @@ function secretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export type SessionPayload = { sub: string; email: string; name: string; ver?: number };
+export type SessionPayload = {
+  sub: string;
+  email: string;
+  name: string;
+  ver?: number;
+  /**
+   * Woher diese Sitzung stammt.
+   *
+   * Waehrend der Umstellung laufen beide Wege nebeneinander: wer sich vor der
+   * Umstellung angemeldet hat, traegt weiter das alte Cookie, neue Anmeldungen
+   * bekommen eine Supabase-Sitzung. Der Unterschied ist an genau einer Stelle
+   * wichtig — der Widerrufs-Pruefung in requireExistingUser: `token_version`
+   * gibt es nur beim alten Weg.
+   */
+  quelle?: "cookie" | "supabase";
+};
 
 // Weiterhin von hier importierbar — die Umstellung soll keinen Aufrufer
 // anfassen muessen. Die Umsetzung liegt in lib/passwort.ts, das ohne
@@ -67,12 +82,58 @@ export async function clearSessionCookie() {
   store.delete(SESSION_COOKIE);
 }
 
+/**
+ * Die Supabase-Sitzung, falls eine vorliegt.
+ *
+ * `getClaims()` und NICHT `getSession()`: die Supabase-Doku ist an dieser
+ * Stelle ausdruecklich — "Never trust supabase.auth.getSession() inside server
+ * code such as Proxy. It isn't guaranteed to revalidate the Auth token."
+ * `getClaims()` prueft die Signatur; solange das Projekt asymmetrisch signiert
+ * (gemessen in Phase 0: ES256), passiert das lokal ohne Netzaufruf.
+ *
+ * Gelesen werden ausschliesslich `sub` und `email`. `user_metadata` ist vom
+ * Athleten selbst beschreibbar und taugt deshalb NIE als Grundlage einer
+ * Berechtigung — der Name daraus geht nur in die Menue-Anzeige. Die
+ * Admin-Rolle kommt weiterhin aus `athlete_profiles`, siehe requireAdmin.
+ */
+async function supabaseSitzung(): Promise<SessionPayload | null> {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    return null;
+  }
+  try {
+    const { supabaseServer } = await import("./supabase/server");
+    const supabase = await supabaseServer();
+    const { data } = await supabase.auth.getClaims();
+    const claims = data?.claims;
+    if (!claims?.sub) return null;
+    const metadaten = (claims.user_metadata ?? {}) as Record<string, unknown>;
+    return {
+      sub: String(claims.sub),
+      email: typeof claims.email === "string" ? claims.email : "",
+      name: typeof metadaten.name === "string" ? metadaten.name : "",
+      quelle: "supabase",
+    };
+  } catch {
+    // Kein gueltiges Token, abgelaufen, oder die Bibliothek konnte die
+    // Signatur nicht pruefen. In allen Faellen: keine Sitzung — der Rueckfall
+    // auf das alte Cookie entscheidet dann.
+    return null;
+  }
+}
+
 // In Server Components, Route Handlers und Server Functions nutzbar (nur lesend).
 export async function getCurrentUser(): Promise<SessionPayload | null> {
+  // Reihenfolge ist Absicht: der neue Weg gewinnt. Meldet sich jemand neu an,
+  // gilt sofort die Supabase-Sitzung, auch wenn daneben noch ein altes Cookie
+  // liegt.
+  const ausSupabase = await supabaseSitzung();
+  if (ausSupabase) return ausSupabase;
+
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  return verifySessionToken(token);
+  const alt = await verifySessionToken(token);
+  return alt ? { ...alt, quelle: "cookie" } : null;
 }
 
 // Wirft, wenn niemand eingeloggt ist — für Routen/Server Functions, die
@@ -148,7 +209,14 @@ export async function requireExistingUser(): Promise<SessionPayload> {
   // eine Spalte dazu. Ein Cookie von VOR dieser Aenderung traegt kein `ver`
   // und gilt damit als 0 — genau der Ausgangswert in der Datenbank, bestehende
   // Sitzungen fliegen also nicht auf einen Schlag.
-  if (row && (user.ver ?? 0) !== row.ver) {
+  //
+  // Bei einer SUPABASE-Sitzung gibt es kein `token_version`-Gegenstueck: dort
+  // widerruft man ueber die Sitzungen selbst (signOut), nicht ueber einen
+  // Zaehler in unserer Tabelle. Die Pruefung gilt deshalb nur fuer den alten
+  // Weg — sonst wuerde jede Supabase-Sitzung sofort abgemeldet, weil `ver`
+  // fehlt und 0 gegen einen erhoehten Stand in der Datenbank steht.
+  // Die EXISTENZ-Pruefung darunter gilt weiterhin fuer beide.
+  if (row && user.quelle !== "supabase" && (user.ver ?? 0) !== row.ver) {
     redirect("/api/auth/logout");
   }
   if (!row) {
@@ -179,6 +247,10 @@ export async function sitzungIstAktuell(user: SessionPayload): Promise<boolean> 
     .where(eq(users.id, user.sub))
     .limit(1);
   if (!row) return false;
+  // Wie in requireExistingUser: der Widerrufs-Zaehler gehoert zum alten Weg.
+  // Eine Supabase-Sitzung ist gueltig, solange das Konto existiert — ihr
+  // Widerruf laeuft ueber signOut, nicht ueber diesen Zaehler.
+  if (user.quelle === "supabase") return true;
   return (user.ver ?? 0) === row.ver;
 }
 
