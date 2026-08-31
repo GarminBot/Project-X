@@ -19,6 +19,7 @@ import { einladungNoetig, listeEinladungen } from "@/lib/invites";
 import { requireAdmin } from "@/lib/auth";
 import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
 import { leseBudget } from "@/lib/budget";
+import { GELTUNG_TAGE, leseCacheUebersicht } from "@/lib/rechercheCache";
 import { MODELLE, modellLabel, openrouterAktiv } from "@/lib/llm/modelle";
 import {
   FELD_TEXTE,
@@ -436,6 +437,7 @@ export default async function AdminPage({
   // zeigt, ob STRAVA es zulaesst. Das Kontingent gilt fuer die ganze
   // Anwendung, nicht pro Athlet — es waechst also mit jedem Konto.
   const stravaKontingent = await lesePuls("kontingent-strava");
+  const recherche = await leseCacheUebersicht();
   // WELCHER COMMIT BEDIENT GERADE. Steht hier, weil es eine Frage gibt, die
   // sich ohne diese Angabe nicht beantworten laesst: darf eine Spalte schon
   // gedroppt werden? Beim Entfernen muss der Code ZUERST live sein — laeuft
@@ -1300,6 +1302,42 @@ export default async function AdminPage({
           })()}
         </Karte>
       )}
+
+      <Karte
+        titel="Recherche-Speicher"
+        unter={`Was der Coach online nachgeschlagen hat. Ergebnisse gelten ${GELTUNG_TAGE.wissenschaft} Tage (Fachliteratur) bzw. ${GELTUNG_TAGE.sache} Tag (Sachfragen); Fehlschlaege und persoenliche Fragen kommen gar nicht erst hinein.`}
+      >
+        {recherche.eintraege === 0 ? (
+          <p className="text-sm text-zinc-500">
+            Noch nichts nachgeschlagen. Der Speicher fuellt sich, sobald der Coach das erste Mal
+            <code className="mx-1 rounded bg-zinc-100 px-1 dark:bg-zinc-800">consult_framework</code>
+            mit einer Frage statt einer Abschnittsnummer aufruft.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm">
+              <strong>{recherche.eintraege}</strong> {recherche.eintraege === 1 ? "Eintrag" : "Eintraege"},{" "}
+              <strong>{recherche.treffer}</strong>× wiederverwendet
+              {recherche.treffer === 0 && (
+                <span className="text-zinc-500"> — noch keine Ersparnis, jede Frage kam bisher nur einmal</span>
+              )}
+              .
+            </p>
+            <ul className="space-y-1 text-sm">
+              {recherche.zeilen.map((z, i) => (
+                <li key={i} className="flex flex-wrap items-baseline gap-x-2 border-b border-zinc-100 pb-1 dark:border-zinc-800">
+                  <span className="font-mono text-xs text-zinc-500">{z.art === "wissenschaft" ? "Lit." : "Web"}</span>
+                  <span className="flex-1">{z.suchbegriff}</span>
+                  <span className="text-xs text-zinc-500">
+                    {z.treffer > 0 ? `${z.treffer}× genutzt` : "noch nicht wiederverwendet"}
+                    {z.alterTage > 0 && `, ${z.alterTage} T alt`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Karte>
 
       <Karte titel="Letzter Wortwechsel" unter="Was die letzte Nachricht dieses Athleten an Aufrufen und Tokens gekostet hat.">
         {!letzterTurn ? (

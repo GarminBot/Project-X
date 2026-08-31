@@ -16,6 +16,7 @@ import {
   frameworkTableOfContents,
 } from "./frameworkDoc";
 import { recherchiere, renderRecherche } from "./recherche";
+import { belegFuer, renderBeleg, renderBelegListe } from "./regelEvidenz";
 
 export const FRAMEWORK_TOOL: Anthropic.Tool = {
   name: "consult_framework",
@@ -23,7 +24,7 @@ export const FRAMEWORK_TOOL: Anthropic.Tool = {
     // Die Themenliste stand hier frueher ausgeschrieben — sie steht aber
     // ohnehin gleich darunter im Inhaltsverzeichnis. Doppelt kostete das rund
     // 500 Tokens bei jeder Nachricht.
-    "Nachschlagen. ZWEI Wege: (1) `abschnitt` — ein Abschnitt des eigenen Referenzdokuments im Volltext, mit Tabellen und Schwellenwerten. (2) `frage` + `suchbegriff` — ONLINE recherchieren, wenn das Dokument die Frage NICHT hergibt. Nimm immer erst (1), wenn das Thema im Verzeichnis unten steht. Abschnitt 5 (taegliche Belastungssteuerung) steht schon in deinem Kontext.\n\n" +
+    "Nachschlagen. DREI Wege: (1) `abschnitt` — ein Abschnitt des eigenen Referenzdokuments im Volltext, mit Tabellen und Schwellenwerten. (2) `frage` + `suchbegriff` — ONLINE recherchieren, wenn das Dokument die Frage NICHT hergibt. (3) `regel` — die Quelle hinter einer Steuerungsregel samt DOI und ihrer Grenze; das ist der Weg fuer \"warum gilt diese Zahl\". Nimm immer erst (1), wenn das Thema im Verzeichnis unten steht. Abschnitt 5 (taegliche Belastungssteuerung) steht schon in deinem Kontext.\n\n" +
     "Online-Recherche (Weg 2): Gesundheits-, Ernaehrungs- und Trainingsfragen laufen ueber die Fachliteratur (Europe PMC) — dafuer MUSS der `suchbegriff` ENGLISCH sein, dort ist nichts auf Deutsch indexiert. Sachfragen (Ausruestung, Veranstaltungen, Vereine, Hersteller) laufen ueber eine Websuche, dort ist die Sprache der Frage richtig. Das Ergebnis ist ausdruecklich RECHERCHIERT — gib es mit Quelle weiter, nie als gerechnete oder im Dokument belegte Aussage.\n\n" +
     // KEINE Suchbegriff-Zeile hier. Die trugen die Werkzeuge, solange sie per
     // `defer_loading` nur ueber eine Regex-Suche auffindbar waren — seit dem
@@ -64,6 +65,11 @@ export const FRAMEWORK_TOOL: Anthropic.Tool = {
         description:
           "Weg 2, optional. wissenschaft = Fachliteratur (Vorgabe fuer alles Gesundheitsnahe). sache = Ausruestung, Termine, Veranstaltungen. Im Zweifel weglassen — beruehrt die Frage Gesundheit, wird ohnehin die Fachliteratur genommen.",
       },
+      regel: {
+        type: "string",
+        description:
+          "Weg 3: Regelnummer (z.B. 'R-14'). Liefert die Quelle hinter einer Steuerungsregel samt DOI UND der Angabe, wo sie die Regel nicht deckt. Nimm das, wenn er wissen will, warum eine Grenze so lautet oder worauf sie beruht. Ohne Nummer bekommst du die Liste.",
+      },
     },
   },
 };
@@ -74,12 +80,20 @@ export type FrameworkToolInput = {
   frage?: string;
   suchbegriff?: string;
   art?: string;
+  regel?: string;
 };
 
 export async function executeFrameworkTool(userId: string, input: FrameworkToolInput): Promise<string> {
-  // Weg 2 hat Vorrang, sobald eine Frage dasteht: wer recherchieren will,
-  // gibt eine Frage mit — ein zusaetzlich gesetzter `abschnitt` waere dann
-  // ein Ueberbleibsel, kein Wunsch.
+  // Weg 3 zuerst: eine Regelnummer ist die eindeutigste Angabe von allen.
+  const regel = input.regel?.trim();
+  if (regel) {
+    const beleg = belegFuer(regel);
+    return beleg ? renderBeleg(beleg) : `Zu ${regel} ist keine Quelle hinterlegt.\n\n${renderBelegListe()}`;
+  }
+
+  // Weg 2 hat Vorrang vor Weg 1, sobald eine Frage dasteht: wer recherchieren
+  // will, gibt eine Frage mit — ein zusaetzlich gesetzter `abschnitt` waere
+  // dann ein Ueberbleibsel, kein Wunsch.
   const frage = input.frage?.trim();
   if (frage) {
     const suchbegriff = input.suchbegriff?.trim() || frage;

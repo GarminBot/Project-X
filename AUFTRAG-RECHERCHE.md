@@ -309,4 +309,104 @@ Typecheck, Lint und `next build` (inklusive `guard-llm.mjs`, der SDK-Clients und
 
 **Nicht verifizierbar:** ob der Coach das Werkzeug im echten Gespräch zum richtigen Zeitpunkt aufruft und einen brauchbaren englischen Suchbegriff bildet. Die Trefferqualität hängt spürbar am Suchbegriff — das ist die eigentliche offene Frage dieser Phase.
 
-### Phasen 3–5 — offen
+### Phase 3 — erledigt am 31.08.2026
+
+Neue Tabelle `recherche_cache` (Migration `0082`, lokal **und** produktiv angewendet), neues `web/lib/rechercheCache.ts`, Karte auf `/admin`.
+
+**Ehrlich zum Nutzen, vorab gemessen:** über 333 Athleten-Nachrichten im August (vier Athleten) gab es **eine** Frage, die eine Recherche ausgelöst hätte — gegen **sechs** Fragen der Art „warum hast du X entschieden". Der Speicher spart bei diesem Volumen Rappen. Ich habe das vorgelegt und empfohlen, Phase 4 vorzuziehen; die Entscheidung war „erst 3, dann 4". Der Speicher wird interessant, wenn mehr Tester dazukommen — dann greift vor allem die zweite Zusage.
+
+**Zwei Ebenen, weil sie Verschiedenes sparen:**
+
+* **A — der Europe-PMC-Abruf.** Braucht keine Tabelle: eine Zeile `next: { revalidate: 7 Tage }` am `fetch`, exakt nach dem Vorbild von `lib/foodDb.ts`. Spart einen HTTP-Abruf und schont ein fremdes Kontingent.
+* **B — die ausgewertete Antwort.** Das ist das Geld *und* die Konsistenz. Dafür die Tabelle.
+
+**Global, ohne `user_id`** — die Antwort ist per Konstruktion athletenunabhängig (der Rechercheaufruf bekommt keinen Athletenkontext). Nur so ist die Zusage „zwei Athleten bekommen dieselbe Antwort" überhaupt erfüllbar. Daraus folgt zweierlei: die Tabelle gehört **nicht** in `EXPORT_TABELLEN` (der Test dort prüft beide Richtungen), und Personenbezogenes darf gar nicht erst hinein — dafür sorgt ein Aufnahmefilter, nicht die Tabelle.
+
+#### Die Normalisierung ist der Kern, und sie tut bewusst wenig
+
+Der teuerste denkbare Fehler dieses Moduls: zwei verschiedene Fragen auf denselben Schlüssel abbilden. Der Athlet bekäme eine mit DOI belegte Antwort auf eine Frage, die er nie gestellt hat — und nichts daran sähe falsch aus. Ein *verpasster* Treffer kostet dagegen Bruchteile eines Rappens. Diese Asymmetrie bestimmt jede Entscheidung.
+
+**Angewendet:** Unicode-Normalform, Kleinschreibung, Mehrfach-Leerzeichen, Randsatzzeichen, Umlaut-Faltung (das Projekt führt selbst beide Schreibweisen nebeneinander).
+
+**Bewusst NICHT angewendet**, mit je einem Gegenbeispiel aus genau diesem Fachgebiet:
+
+| Naheliegend | Warum es hier falsch wäre |
+|---|---|
+| Wortreihenfolge sortieren | *„niedriger Ruhepuls bei hoher HRV"* und *„niedrige HRV bei hohem Ruhepuls"* sind als Wortmenge identisch — fachlich das Gegenteil. Das erste ist gute Erholung, das zweite die Signatur, auf die `lib/overload.ts` reagiert. Der Speicher würde einer Warnfrage die Entwarnung ausliefern. |
+| Stoppwörter entfernen | Killt die Negation: *„unbedenklich"* vs. *„nicht unbedenklich"*. |
+| Zahlen normalisieren | *„bei 60 kg"* und *„bei 90 kg"* sind verschiedene Fragen. |
+| Stemming, Synonyme, Ähnlichkeit | Erhöht die Trefferquote und genau damit das Risiko oben. |
+
+**Ehrlich:** *„Wie viel Tiefschlaf ist normal?"* und *„Wieviel Tiefschlaf braucht man?"* trifft diese Funktion **nicht** zusammen. Das ist der bewusst gezahlte Preis.
+
+#### Vier weitere Schutzregeln
+
+1. **Klartext-Gegenprobe.** Der Schlüssel ist ein Hash, aber bei einem Treffer werden Frage, Suchbegriff und Art zusätzlich byteweise verglichen. Praktisch unwahrscheinlich, im Schadensfall aber genau die Sorte Fehler, die niemand bemerkt.
+2. **Ein „nichts gefunden" wird NIE gespeichert.** Das kann an einem schlechten Suchbegriff, einem Netzfehler oder einem Anbieterausfall liegen — 90 Tage festgeschrieben hiesse, eine beantwortbare Frage dauerhaft als unbeantwortbar zu markieren.
+3. **`REGEL_VERSION` steckt im Schlüssel.** Ändern sich Anweisungen, Schema oder Deckelungsregeln, entwertet der Deploy den Bestand von selbst — sonst lieferte der Speicher wochenlang Antworten nach der alten Regel, ein Fehler, der sich selbst versteckt.
+4. **Alter im Ergebnis.** Kam die Antwort aus dem Speicher, steht ihr Alter im Kopf: bei einer Sachfrage ist „gestern nachgeschlagen" eine andere Aussage als „gerade eben".
+
+#### Ein Zwischenfall bei der Migration, der Schaden verhindert hat
+
+`npm run db:generate` erzeugte **nicht nur** meine Tabelle, sondern zusätzlich:
+
+```sql
+ALTER TABLE "users" DROP COLUMN "password_hash";
+ALTER TABLE "users" DROP COLUMN "token_version";
+```
+
+Das ist die Arbeit der parallel laufenden Supabase-Auth-Sitzung, die ihren Drop **bewusst nicht** als Migration führt, sondern in `db/nach-deploy/` — weil er erst nach bewiesenem Deploy laufen darf (die Drei-Schritt-Regel aus CLAUDE.md, bezahlt mit zwei Ausfällen). Ein automatisch erzeugter Drop hätte genau das ausgehebelt.
+
+Behoben: die Migration ist **von Hand geschrieben** und enthält nur `CREATE TABLE`, `CREATE INDEX` und `ENABLE ROW LEVEL SECURITY`. Der Snapshot ist „Stand 0081 **plus** meine Tabelle" — `password_hash` bleibt darin, damit die andere Sitzung ihren Drop später sauber generieren kann. Nachgeprüft: in beiden Datenbanken ist die Spalte unversehrt.
+
+**RLS musste von Hand hinein.** Migration `0075` lief einmalig über die damals vorhandenen Tabellen; eine neue erbt über `ALTER DEFAULT PRIVILEGES` nur den Rechte-Entzug, **nicht** das RLS-Flag. `tests/rlsRiegel.test.mjs` („jede Tabelle in public hat RLS aktiv") wäre sonst gefallen. Nach 0075 legt keine Migration mehr eine Tabelle an — es gab keinen Präzedenzfall im Repo. In Produktion gegengeprüft: RLS aktiv, **0 offene anon-Rechte**.
+
+#### Ein falsches Grün, das fast durchgegangen wäre
+
+Die Speicher-Tests waren beim ersten Lauf grün — ohne irgendetwas zu prüfen. Die Testumgebung hatte keine `DATABASE_URL`, und `liesAusCache` schluckt Datenbankfehler bewusst und meldet still „kein Treffer". Damit ist *jede* Erwartung „hier ist noch nichts" trivial erfüllt. Aufgefallen ist es nur, weil ein Test direkt in die Tabelle schreibt und deshalb laut wurde.
+
+Ursache war ein **statischer** Import: er wird gehoistet und lief vor dem Setzen der Variable. Behoben mit durchgehend dynamischen Projekt-Importen (das Muster von `tests/kontoExport.test.mjs`) **plus** einem eigenen Test „die Datenbank ist wirklich erreichbar", der genau diese Klasse künftig fängt.
+
+#### Geprüft
+
+20 Prüfungen, davon 10 gegen die echte lokale Datenbank über die tatsächlichen Schreibpfade: schreiben und wiederfinden, eine andere Frage trifft nicht, dieselbe Frage als andere Art trifft nicht, zweimal schreiben legt nichts doppelt an, ein Fehlschlag wird nicht gespeichert, Persönliches wird nicht abgelegt — und eine künstlich erzeugte Kollision wird nachweislich erkannt und verworfen (die Meldung erschien im Lauf). Lint und Kodierung sauber.
+
+**`npm run build` konnte nicht durchlaufen**, und zwar aus fremdem Grund: `lib/sync.ts` ruft `syncWahooForUser`, und `lib/wahoo.ts` ist eine noch untracked, in Arbeit befindliche Datei der Parallel-Session. Mein Code ist davon nicht betroffen (er erscheint in keiner Fehlermeldung), aber der Build ist bis dahin blockiert.
+
+### Phase 4 — erledigt am 31.08.2026
+
+Neues `web/lib/regelEvidenz.ts`, dritter Zweig an `consult_framework`, ein Satz im System-Prompt. **Keine Migration, kein Dienst.**
+
+Für jede der **zehn Regeln, die im Code tatsächlich Entscheidungen treffen** (R-07, R-11 bis R-16, R-23, R-41, R-43) wurde die Primärquelle gesucht — und anschliessend von einem zweiten, adversarischen Durchgang gegen Crossref geprüft: existiert die DOI, und trägt die Arbeit die Regel wirklich oder nur das Thema?
+
+#### Das Ergebnis ist ernüchternd, und genau deshalb wertvoll
+
+| | |
+|---|---|
+| DOIs geprüft, alle existieren (**keine erfunden**) | **10 von 10** |
+| Quellen, die die Regel **wirklich tragen** | **3** — R-07, R-13, R-16 (Beleglage *mittel*) |
+| Quellen, die nur das **Thema** berühren | **7** (Beleglage *dünn*) |
+| Regeln mit **guter** Beleglage | **0** |
+
+**Die konkreten Schwellen der Trainingssteuerung — „1,5 SD", „zwei Tage in Folge", „drei Wochen", „50–70 %" — sind überwiegend Konvention und Praxiserfahrung, keine gemessenen Werte.** Das Referenzdokument sagt das für Fussball, MX und Hyrox bereits selbst („als Best Practice statt wissenschaftlich belegt kennzeichnen"); für die Kernregeln der täglichen Steuerung war es bis hierher unbekannt.
+
+Das ist kein Mangel des Frameworks. Es ist die ehrliche Antwort auf die Frage, die dein Athlet im Juli gestellt hat: *„warum passieren diese Fehler? stützt du dich nicht auf das hinterlegte Framework?"*
+
+#### Zwei inhaltliche Funde, die über diese Phase hinausgehen
+
+1. **R-12 wird von der gefundenen Arbeit teilweise widerlegt.** Bellenger et al. (2016, Meta-Analyse über 27 Studien, DOI `10.1007/s40279-016-0484-2`) finden, dass ein HRV-Anstieg sowohl bei positiver Anpassung *als auch* bei Overreaching auftritt — und dass die Ruhe-HRV bei Overreaching „largely unaffected" bleibt. **Abschnitt 5.2 des Referenzdokuments unterstellt die andere Richtung** (HRV fällt unter die Baseline). Die Zwei-Signal-Bedingung der Regel ist dadurch vernünftiger, als sie begründet war — belegt ist sie trotzdem nicht.
+2. **Abschnitt 18 enthält keine einzige Quelle zum HRV-Monitoring.** Weder Buchheit noch Plews noch Kiviniemi noch die HRV-gesteuerten Studien. Mehrere Kernregeln (R-11, R-12, R-13, R-14) beruhen darauf. Die Quellenbasis deckt das Thema, auf dem die tägliche Steuerung steht, schlicht nicht ab.
+
+Beides gehört ins Referenzdokument — das ist deine Entscheidung, nicht meine, und deshalb hier nur benannt.
+
+#### Wie der Coach es nutzt
+
+* **Ein Satz im System-Prompt** (`EVIDENZ_HINWEIS`) nennt die Gesamtlage: Schwellen sind überwiegend Konvention, die Regeln gelten trotzdem, aber bei einer Warum-Frage wird ehrlich gesagt, worauf die Zahl beruht. Er steht dort, weil er für *jede* Warum-Frage gilt.
+* **Die Einzelbelege kosten nichts im Prefix.** Sie kommen über `consult_framework` mit einer Regelnummer — mit DOI **und** mit der Angabe, wo die Quelle die Regel *nicht* deckt. Dieses Feld ist das wertvollste der ganzen Datei, und ein Test erzwingt, dass es nie leer ist.
+* **Bewusst nur die zehn wirkenden Regeln**, nicht alle 52. Die übrigen sind Prosa ohne Code-Wirkung; sie zu belegen wäre Fleissarbeit ohne Nutzen — und jede Zeile ist Text, den jemand pflegen muss.
+
+#### Geprüft
+
+11 Prüfungen, darunter: jede DOI hat die Form `10.xxxx/...`, eine Beleglage besser als „keine" ohne Quellenangabe ist unmöglich, die Grenze muss mitgehen, die Einstufung wird im Text ausgeschrieben statt geschönt — und die Regression, dass die beiden bestehenden Wege des Werkzeugs unverändert funktionieren. Lint und Kodierung sauber.
+
+### Phase 5 — offen
