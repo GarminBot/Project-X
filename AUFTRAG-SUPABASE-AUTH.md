@@ -636,6 +636,68 @@ Dazu am laufenden Server: `/admin` ohne Faktor → **307 auf
 
 ---
 
+## 6g. Phase 4c — Google-Login (31.08.2026)
+
+### Das eigentliche Problem war nicht der Login, sondern die Schranke
+
+Bei der Anmeldung mit Passwort steht der Einladungscode vor dem Anlegen, in
+unserer eigenen Route. **Bei OAuth legt Supabase den `auth.users`-Eintrag an,
+sobald Google zurückmeldet — an unserem Code vorbei.** Ohne Gegenmassnahme
+könnte sich jeder mit einem Google-Konto registrieren, und die
+Einladungscodes wären wertlos.
+
+Gelöst über eine Weiche im Rückruf: die **Sitzung** entsteht dort, das **Konto**
+erst danach und nur gegen einen gültigen Code. Bis dahin ist die Sitzung
+wertlos — es gibt keine Zeile in `public.users`, also lässt `requireExistingUser`
+niemanden durch.
+
+### Was mit abgebrochenen Versuchen passiert
+
+Wer sich per Google anmeldet und keinen Code hat, hinterlässt einen Eintrag in
+`auth.users` ohne Gegenstück. **Bewusst kein Fehler:** er kann nichts, und beim
+nächsten Anlauf mit Code wird derselbe Eintrag weiterverwendet. Sofort zu
+löschen wäre die schlechtere Wahl — der zweite Anlauf begänne mit einer neuen
+UUID.
+
+### Bewiesen, ohne echten Google-Zugang
+
+Der Google-Flow selbst lässt sich hier nicht durchspielen. Aber der **Zustand
+danach** ist identisch, egal ob die Sitzung von Google oder aus einem
+Admin-Aufruf stammt: gültige Supabase-Sitzung, keine Zeile in `public.users`.
+Genau den stellt `scripts/phase4-oauth.mjs` her:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Mit Sitzung, ohne Konto auf eine normale Seite | abgewiesen, **zur Schranke geführt** (nicht abgemeldet) |
+| `/willkommen` | zeigt die Code-Abfrage, nennt die angemeldete Adresse |
+| Ohne gültigen Code | **kein Konto entsteht** |
+| Erfundener Code / gültiger Code / derselbe zweimal | abgelehnt / angenommen / verbraucht |
+| `/api/auth/google` ohne eingerichteten Anbieter | sauberer Hinweis statt Fehlerseite |
+
+**Eine Verbesserung, die erst der verschärfte Test brachte:** anfangs wurde ein
+OAuth-Neuling, der auf einen anderen Link klickte, *abgemeldet* — er hätte den
+ganzen Weg über Google erneut gehen müssen. Jetzt führt der Weg zur Schranke.
+
+### Zwei Randfälle im Entwurf
+
+- Das OAuth-Konto bekommt `passwordHash: "oauth:google"` — bewusst **kein
+  gültiger bcrypt-Hash**, damit es auf dem alten Weg gegen nichts passt.
+- `/willkommen` ruft **nicht** `requireExistingUser` — das wäre dort eine
+  Endlosschleife, weil es ja noch kein Konto gibt.
+
+### Was du tun musst, damit der Knopf erscheint
+
+1. **Google Cloud Console** → OAuth-Client (Web) anlegen, kostenlos.
+   Autorisierte Weiterleitungs-URI: `https://<projekt-ref>.supabase.co/auth/v1/callback`
+2. **Supabase-Dashboard** → Authentication → Providers → Google: Client-ID und
+   Secret eintragen, aktivieren.
+3. **Vercel** → `NEXT_PUBLIC_GOOGLE_LOGIN=1` setzen.
+
+Ohne Schritt 3 bleibt der Knopf unsichtbar, und ein direkter Aufruf von
+`/api/auth/google` führt zu einem Hinweis statt in eine Sackgasse.
+
+---
+
 ## 7. Was du selbst tun musst
 
 Nichts davon kann ich von hier aus erledigen:

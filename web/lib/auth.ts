@@ -255,6 +255,17 @@ export async function requireExistingUser(): Promise<SessionPayload> {
   }
 
   if (!row) {
+    // ── SUPABASE-SITZUNG OHNE KONTO = OAUTH-NEULING ────────────────────────
+    //
+    // Nach einer Google-Anmeldung besteht eine gueltige Sitzung, aber es gibt
+    // noch keine Zeile bei uns — der Einladungscode fehlt. Diese Person
+    // abzumelden waere die falsche Antwort: sie muesste den ganzen Weg ueber
+    // Google erneut gehen, nur weil sie auf einen anderen Link geklickt hat.
+    //
+    // Ein GELOESCHTES Konto landet hier nicht: loescheKontoUeberall raeumt
+    // beide Seiten ab, danach gibt es auch keine Supabase-Sitzung mehr.
+    if (user.quelle === "supabase") redirect("/willkommen");
+
     // NICHT clearSessionCookie() hier: das laeuft in einer Server Component,
     // und dort verbietet Next.js jede Cookie-Aenderung — der Aufruf warf, und
     // aus der sauberen Abmeldung wurde eine 500-Fehlerseite auf JEDER Seite.

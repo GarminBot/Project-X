@@ -33,6 +33,10 @@ const PUBLIC_PREFIXES = [
   // ohne diese Ausnahme leitet der Proxy ihn auf /login um, und der Link ist
   // wertlos. Der Zugang ist das Token in der Adresse (eine Stunde, einmalig).
   "/passwort-neu",
+  // Der Rueckweg aus einer Google-Anmeldung: dort besteht eine Sitzung, aber
+  // noch kein Konto bei uns. Ohne diese Ausnahme fuehrte der Weg auf /login,
+  // und die Einladungsschranke waere nie erreichbar.
+  "/willkommen",
   "/api/telegram/webhook",
   "/api/whatsapp/webhook",
   // Beide haben eine EIGENE, vom Session-Cookie unabhängige Auth (Bearer-

@@ -245,6 +245,29 @@ export default function LoginPage() {
             )}
           </form>
 
+          {/* Nur sichtbar, wenn Google im Supabase-Dashboard eingerichtet ist —
+              sonst waere der Klick eine Sackgasse mit "provider is not enabled". */}
+          {process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "1" && (
+            <>
+              <div className="my-4 flex items-center gap-3 text-xs text-zinc-400">
+                <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" />
+                oder
+                <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" />
+              </div>
+              <a
+                href="/api/auth/google"
+                className="flex w-full items-center justify-center gap-2 rounded-full border border-zinc-300 px-4 py-2.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              >
+                Mit Google anmelden
+              </a>
+              {mode === "signup" && (
+                <p className="mt-2 text-center text-xs text-zinc-500">
+                  Auch hier brauchst du einen Einladungscode — er wird nach der Google-Anmeldung abgefragt.
+                </p>
+              )}
+            </>
+          )}
+
           <button
             onClick={() => {
               setMode(mode === "login" ? "signup" : "login");

@@ -131,10 +131,14 @@ test("Berechtigungen kommen nie aus vom Athleten beschreibbaren Feldern", async 
     // Schreiben ist erlaubt (der Anzeigename beim Anlegen), Lesen nur fuer die
     // Anzeige. Was NIE passieren darf, prueft der naechste Fall: eine
     // Berechtigung daraus ableiten.
+    // Erlaubt sind genau drei: auth.ts liest den Anzeigenamen, konto.ts
+    // schreibt ihn beim Anlegen, oauth.ts liest ihn aus dem, was Google
+    // mitschickt. Keine davon leitet daraus eine Berechtigung ab — das prueft
+    // der naechste Fall.
     const stellen = QUELLEN.filter((q) => q.text.includes("user_metadata")).map((q) => q.datei);
     assert.deepEqual(
       stellen.sort(),
-      ["lib/auth.ts", "lib/supabase/konto.ts"],
+      ["lib/auth.ts", "lib/supabase/konto.ts", "lib/supabase/oauth.ts"],
       `user_metadata auch in: ${stellen.join(", ")}`,
     );
   });
@@ -390,6 +394,71 @@ test("der zweite Faktor ist kein Selbstzweck und keine Falle", async (t) => {
     assert.ok(
       !auth.text.includes('notFound()') || auth.text.indexOf("mfa=pflicht") > 0,
       "Der Admin darf nicht in einen 404 laufen, sondern auf die Einrichtungsseite",
+    );
+  });
+});
+
+test("die Einladungsschranke gilt auch fuer Google", async (t) => {
+  // ── DER GRUND ────────────────────────────────────────────────────────────
+  // Bei der Anmeldung mit Passwort steht der Code vor dem Anlegen, in unserer
+  // eigenen Route. Bei OAuth legt SUPABASE den auth.users-Eintrag an, sobald
+  // Google zurueckmeldet — an unserem Code vorbei. Ohne die Weiche im
+  // Rueckruf koennte sich jeder mit einem Google-Konto registrieren, und die
+  // Einladungscodes waeren wertlos.
+  const rueckruf = QUELLEN.find((q) => q.datei === "app/api/auth/callback/route.ts");
+  const action = QUELLEN.find((q) => q.datei === "lib/willkommenAction.ts");
+  const auth = QUELLEN.find((q) => q.datei === "lib/auth.ts");
+
+  await t.test("der Rueckruf legt selbst KEIN Konto an", () => {
+    assert.ok(rueckruf, "app/api/auth/callback/route.ts fehlt");
+    assert.ok(
+      !/db\.insert\(/.test(rueckruf.text),
+      "Im Rueckruf darf kein Konto entstehen — dort ist der Code noch nicht geprueft",
+    );
+    assert.match(rueckruf.text, /willkommen/, "Neue Konten muessen zur Einladungsschranke");
+  });
+
+  await t.test("das Konto entsteht nur nach geprueftem Code", () => {
+    assert.ok(action, "lib/willkommenAction.ts fehlt");
+    const iCode = action.text.indexOf("loeseEinladungEin(");
+    const iKonto = action.text.indexOf("db.insert(users)");
+    assert.ok(iCode > 0 && iKonto > iCode, "Der Code muss VOR dem Anlegen geprueft werden");
+  });
+
+  await t.test("und die Drossel greift auch hier", () => {
+    // Sonst waere der OAuth-Weg die Luecke, durch die sich Codes beliebig oft
+    // raten lassen.
+    assert.match(action.text, /pruefeUndZaehle\("signup"/);
+  });
+
+  await t.test("das OAuth-Konto bekommt kein brauchbares Passwort", () => {
+    // Es meldet sich ueber Google an. Der Platzhalter darf gegen NICHTS
+    // passen — ein leerer String oder ein echter Hash waere ein zweiter
+    // Anmeldeweg, den niemand eingerichtet hat.
+    assert.match(action.text, /passwordHash: "oauth:google"/);
+  });
+
+  await t.test("eine Sitzung ohne Konto fuehrt zur Schranke, nicht zur Abmeldung", () => {
+    // Sonst muesste ein OAuth-Neuling den ganzen Weg ueber Google erneut
+    // gehen, nur weil er auf einen anderen Link geklickt hat.
+    assert.match(auth.text, /if \(user\.quelle === "supabase"\) redirect\("\/willkommen"\)/);
+  });
+
+  await t.test("/willkommen ist erreichbar, ohne dass ein Konto existiert", () => {
+    const proxy = QUELLEN.find((q) => q.datei === "proxy.ts");
+    assert.ok(proxy.text.includes('"/willkommen"'), "sonst waere die Schranke selbst nie erreichbar");
+    const seite = QUELLEN.find((q) => q.datei === "app/willkommen/page.tsx");
+    assert.ok(seite, "app/willkommen/page.tsx fehlt");
+    // Kommentare zaehlen nicht: die Begruendung, warum die Funktion hier NICHT
+    // benutzt wird, steht im Code — ein reiner Textvergleich meldete sie als
+    // Verstoss.
+    const code = seite.text
+      .split("\n")
+      .filter((z) => !z.trim().startsWith("//") && !z.trim().startsWith("*"))
+      .join("\n");
+    assert.ok(
+      !code.includes("requireExistingUser"),
+      "requireExistingUser waere hier eine Endlosschleife — es gibt ja noch kein Konto",
     );
   });
 });
