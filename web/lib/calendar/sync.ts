@@ -149,7 +149,7 @@ export async function holeRohTermine(
   }
 }
 
-export async function syncCalendarForUser(userId: string, provider: CalendarProvider): Promise<void> {
+export async function syncCalendarForUser(userId: string, provider: CalendarProvider): Promise<number> {
   const profil = await getAthleteProfile(userId);
   const zeitzone = zeitzoneOderZurich(profil.timezone);
   const heute = todayIsoIn(zeitzone);
@@ -164,7 +164,7 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
     await merkeSyncSpur(userId, provider, [
       { name: "Kalender", ergebnis: "keiner freigegeben — nichts abgerufen" },
     ]);
-    return;
+    return 0;
   }
 
   const dran = meine.filter(faellig).slice(0, MAX_KALENDER_PRO_LAUF);
@@ -172,11 +172,16 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
     await merkeSyncSpur(userId, provider, [
       { name: "Kalender", ergebnis: `aktuell (${meine.length} freigegeben, nächster Abruf in Kürze)` },
     ]);
-    return;
+    return 0;
   }
 
   const tokenCache: { google?: string; microsoft?: string; msAdresse?: string | null } = {};
   const spur: { name: string; ergebnis: string; fehler?: boolean }[] = [];
+  // Wieviel dieser Lauf gespeichert hat — Grundlage fuer meta.letzteLieferung.
+  // Bewusst die Zahl der TERMINE, nicht der Kalender: ein Abruf, der drei
+  // Kalender erreicht und null Termine schreibt, ist genau der Zustand, den
+  // der Ausfall vom 13.-25.08. hatte.
+  let gespeichert = 0;
   const kandidaten: WettkampfKandidat[] = [];
   const wettkampfSpur: string[] = [];
   let planNeu = false;
@@ -201,6 +206,7 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
           .filter((t): t is NonNullable<typeof t> => t != null);
         const termine = alle.filter((t) => t.startDate <= bis);
         await replaceCalendarEvents(userId, k.id, heute, bis, termine.map((t) => ({ ...t, ownedByUs: false })));
+        gespeichert += termine.length;
 
         // WETTKAMPFKALENDER: hier wird nichts erkannt, hier wird uebernommen.
         // Der Athlet hat diesen Kalender ausdruecklich als Wettkampfquelle
@@ -295,11 +301,12 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
   // auf einmal.
   if (planNeu) await deferPlanRegeneration(userId, "Wettkampfkalender aktualisiert");
 
-  await merkeSyncSpur(userId, provider, spur);
+  await merkeSyncSpur(userId, provider, spur, gespeichert);
   // Ein einzelner kaputter Kalender darf die anderen nicht mitreissen — aber
   // sichtbar bleiben muss er. Deshalb Spur schreiben UND werfen.
   const kaputt = spur.filter((s) => s.fehler);
   if (kaputt.length > 0 && kaputt.length === spur.length) {
     throw new Error(kaputt.map((s) => `${s.name}: ${s.ergebnis}`).join(" · "));
   }
+  return gespeichert;
 }

@@ -182,7 +182,7 @@ async function afterSync(userId: string): Promise<void> {
  */
 async function syncEinzeln(
   provider: ConnectionProvider,
-  lauf: (userId: string) => Promise<void>,
+  lauf: (userId: string) => Promise<unknown>,
   eigeneSpur = false,
 ): Promise<void> {
   const user = await requireUser();
@@ -193,8 +193,22 @@ async function syncEinzeln(
     // ein stilles Ueberspringen ein sichtbarer Rueckschritt — der Knopf taete
     // dann nichts. Der Mindestabstand gilt hier bewusst NICHT (0): ein
     // ausdruecklicher Klick soll auch nach zwei Minuten wirken.
-    await mitSyncSperre(user.sub, provider, () => lauf(user.sub), { warten: true });
-    if (!eigeneSpur) await merkeSyncSpur(user.sub, provider, [{ name: "Abruf", ergebnis: "erfolgreich" }]);
+    // Wieviel ankam, statt nur "hat nicht geworfen" — dieselbe Aenderung wie
+    // in syncAllProviders, und aus demselben Grund: sonst sieht ein Anbieter,
+    // der seit Tagen nichts liefert, hier gruen aus.
+    let gespeichert = 0;
+    await mitSyncSperre(user.sub, provider, async () => {
+      const n = await lauf(user.sub);
+      if (typeof n === "number") gespeichert = n;
+    }, { warten: true });
+    if (!eigeneSpur) {
+      await merkeSyncSpur(
+        user.sub,
+        provider,
+        [{ name: "Abruf", ergebnis: gespeichert > 0 ? `${gespeichert} Datensätze` : "keine neuen Daten" }],
+        gespeichert,
+      );
+    }
   } catch (err) {
     // fehlerText statt err.message: bei einem Datenbankfehler ist message reiner
     // SQL-Rumpf von Drizzle, und die Spur behaelt nur 200 Zeichen. Genau daran

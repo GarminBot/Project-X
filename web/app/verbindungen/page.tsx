@@ -29,6 +29,7 @@ import {
   getConnections,
   getGarminAutoPush,
   getHealthMetricSources,
+  leseLieferung,
   leseSyncSpur,
   type ConnectionProvider,
 } from "@/lib/repo";
@@ -304,6 +305,44 @@ function syncSpur(meta: Record<string, unknown> | null) {
   return {
     wann: min < 1 ? "gerade eben" : min < 60 ? `vor ${min} Min` : `vor ${Math.round(min / 60)} Std`,
     teile: s.teile,
+  };
+}
+
+/**
+ * Ab wann eine Quelle als auffaellig still gilt.
+ *
+ * Bewusst grosszuegig: eine Woche ohne Training ist normal, und ein Kalender
+ * ohne Termine ebenso. Die Anzeige faellt deshalb kein Urteil ("kaputt"),
+ * sondern nennt die Tatsache und ueberlaesst die Einordnung dem Athleten —
+ * er weiss, ob er in der Zeit trainiert hat.
+ */
+const STILL_AB_TAGEN = 10;
+
+/**
+ * Wann diese Quelle zuletzt wirklich etwas geliefert hat.
+ *
+ * Getrennt von `syncSpur`, weil beide verschiedene Fragen beantworten: die
+ * Spur zeigt den JUENGSTEN Lauf (und sah beim Kalender-Ausfall vom 13.-25.08.
+ * zwoelf Tage lang frisch aus), dieser Wert zeigt die letzte tatsaechliche
+ * Lieferung.
+ */
+function lieferung(meta: Record<string, unknown> | null) {
+  const l = leseLieferung(meta);
+  if (!l) return null;
+  const tage = Math.floor((Date.now() - Date.parse(l.at)) / 86_400_000);
+  const min = Math.round((Date.now() - Date.parse(l.at)) / 60000);
+  return {
+    wann:
+      min < 60
+        ? `vor ${Math.max(1, min)} Min`
+        : tage < 1
+          ? `vor ${Math.round(min / 60)} Std`
+          : tage === 1
+            ? "gestern"
+            : `vor ${tage} Tagen`,
+    anzahl: l.anzahl,
+    still: tage >= STILL_AB_TAGEN,
+    tage,
   };
 }
 
@@ -706,23 +745,50 @@ export default async function VerbindungenPage({
             {connection &&
               (() => {
                 const spur = syncSpur(connection.meta as Record<string, unknown> | null);
-                if (!spur) return null;
+                const lief = lieferung(connection.meta as Record<string, unknown> | null);
+                if (!spur && !lief) return null;
                 return (
                   <div className="border-t border-surface-border pt-3 text-xs">
+                    {/* Zuerst die Lieferung, dann der Abruf: "seit wann kommt
+                        nichts mehr" ist die Frage, die einen stillen Ausfall
+                        aufdeckt — "wie lief der letzte Versuch" sah beim
+                        Kalender-Ausfall zwoelf Tage lang gut aus. */}
+                    {lief && (
+                      <p
+                        className={
+                          lief.still
+                            ? "mb-2 rounded-md bg-amber-50 px-2 py-1 font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
+                            : "mb-2 font-medium text-emerald-700 dark:text-emerald-400"
+                        }
+                      >
+                        {lief.still ? "⚠️ " : "✓ "}
+                        Zuletzt Daten {lief.wann} ({lief.anzahl})
+                        {lief.still && " — falls du in der Zeit trainiert hast, stimmt hier etwas nicht."}
+                      </p>
+                    )}
+                    {!lief && (
+                      <p className="mb-2 rounded-md bg-amber-50 px-2 py-1 font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+                        ⚠️ Diese Quelle hat noch nie Daten geliefert.
+                      </p>
+                    )}
+                    {spur && (
                     <p className="font-medium text-zinc-600 dark:text-zinc-400">
                       Letzter Abruf {spur.wann}:
                     </p>
-                    <ul className="mt-1 space-y-0.5">
-                      {spur.teile.map((t) => (
-                        <li
-                          key={t.name}
-                          className={t.fehler ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}
-                        >
-                          {t.fehler ? "⚠️ " : "· "}
-                          {t.name}: {t.ergebnis}
-                        </li>
-                      ))}
-                    </ul>
+                    )}
+                    {spur && (
+                      <ul className="mt-1 space-y-0.5">
+                        {spur.teile.map((t) => (
+                          <li
+                            key={t.name}
+                            className={t.fehler ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}
+                          >
+                            {t.fehler ? "⚠️ " : "· "}
+                            {t.name}: {t.ergebnis}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 );
               })()}

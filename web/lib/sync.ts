@@ -63,6 +63,7 @@ import { activityLoad, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
+import { stilFuer, stilSuffix, satzzahlFuer } from "./coachStil";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { FORMAT_KURZ } from "./textFormat";
@@ -109,7 +110,7 @@ const MIN_AUTO_SYNC_INTERVAL_MS = 4 * 60 * 1000;
 // gleichzeitige Erneuerungen. Sie war fuenfmal fast wortgleich in dieser
 // Datei, einmal je Anbieter, und ein sechstes Mal fuer die Live-Werkzeuge.
 
-export async function syncStravaForUser(userId: string): Promise<void> {
+export async function syncStravaForUser(userId: string): Promise<number> {
   const accessToken = await frischesToken(userId, "strava");
 
   // ── TIEF NUR BEIM ERSTEN MAL ────────────────────────────────────────────
@@ -138,6 +139,7 @@ export async function syncStravaForUser(userId: string): Promise<void> {
   } catch (err) {
     console.warn(`Strava-Segmente für ${userId} nicht abrufbar:`, err);
   }
+  return items.length;
 }
 
 /**
@@ -168,7 +170,7 @@ async function holeOffeneStravaSegmente(userId: string, accessToken: string): Pr
   }
 }
 
-export async function syncWhoopForUser(userId: string): Promise<void> {
+export async function syncWhoopForUser(userId: string): Promise<number> {
   // WHOOP-Refresh-Tokens sind Einweg — die Sperre gegen zwei gleichzeitige
   // Erneuerungen steckt in frischesToken.
   const accessToken = await frischesToken(userId, "whoop");
@@ -219,9 +221,10 @@ export async function syncWhoopForUser(userId: string): Promise<void> {
   }
   await upsertHealthMetrics(userId, "Whoop", items);
   await markConnectionSynced(userId, "whoop");
+  return workouts.length + items.length;
 }
 
-export async function syncOuraForUser(userId: string): Promise<void> {
+export async function syncOuraForUser(userId: string): Promise<number> {
   const accessToken = await frischesToken(userId, "oura");
 
   const since = new Date();
@@ -229,6 +232,7 @@ export async function syncOuraForUser(userId: string): Promise<void> {
   const items = await fetchOuraDailyMetrics(accessToken, since.toISOString().slice(0, 10));
   await upsertHealthMetrics(userId, "Oura", items);
   await markConnectionSynced(userId, "oura");
+  return items.length;
 }
 
 /**
@@ -252,7 +256,7 @@ export async function syncOuraForUser(userId: string): Promise<void> {
  * Ein Fehler hier kann keinen anderen Anbieter mitreissen: syncAllProviders
  * fängt pro Verbindung einzeln ab (siehe Schleife unten).
  */
-export async function syncPolarForUser(userId: string): Promise<void> {
+export async function syncPolarForUser(userId: string): Promise<number> {
   const { fetchPolarDailyMetrics, fetchPolarExercises, fetchPolarWeightKg, registerPolarUser, POLAR_SOURCE } =
     await import("./polar");
 
@@ -299,10 +303,14 @@ export async function syncPolarForUser(userId: string): Promise<void> {
   // unterscheiden: markConnectionSynced() unten läuft in BEIDEN Fällen, und
   // ein im Hintergrund geworfener Fehler landet nur in Server-Logs.
   const spur: SyncSpur["teile"] = [];
+  // Wieviel dieser Lauf tatsaechlich gespeichert hat — Grundlage fuer
+  // meta.letzteLieferung (siehe lib/repo.ts SyncLieferung).
+  let gespeichert = 0;
 
   try {
     const exercises = await fetchPolarExercises(accessToken);
     if (exercises.length > 0) await upsertActivities(userId, exercises);
+    gespeichert += exercises.length;
     spur.push({
       name: "Trainings",
       ergebnis:
@@ -359,12 +367,14 @@ export async function syncPolarForUser(userId: string): Promise<void> {
   }
 
   if (items.length > 0) await upsertHealthMetrics(userId, POLAR_SOURCE, items);
+  gespeichert += items.length;
   await markConnectionSynced(userId, "polar");
   // VOR dem Werfen: sonst fehlt die Spur ausgerechnet dann, wenn sie gebraucht
   // wird. merkeSyncSpur schluckt eigene Fehler.
-  await merkeSyncSpur(userId, "polar", spur);
+  await merkeSyncSpur(userId, "polar", spur, gespeichert);
 
   if (fehler.length > 0) throw new Error(`Polar — ${fehler.join(" | ")}`);
+  return gespeichert;
 }
 
 /**
@@ -375,7 +385,7 @@ export async function syncPolarForUser(userId: string): Promise<void> {
  * Garmin, wo ein Gesundheitsdaten-Teilfehler die Rueckmeldung nach dem
  * Training verschluckt hat).
  */
-export async function syncSuuntoForUser(userId: string): Promise<void> {
+export async function syncSuuntoForUser(userId: string): Promise<number> {
   const { fetchSuuntoWorkouts, fetchSuuntoSleep, SUUNTO_SOURCE } = await import("./suunto");
 
   // Suunto-Tokens leben 24 Stunden — ohne Erneuerung waere die Verbindung
@@ -384,6 +394,9 @@ export async function syncSuuntoForUser(userId: string): Promise<void> {
   const accessToken = await frischesToken(userId, "suunto");
 
   const spur: SyncSpur["teile"] = [];
+  // Wieviel dieser Lauf tatsaechlich gespeichert hat — Grundlage fuer
+  // meta.letzteLieferung (siehe lib/repo.ts SyncLieferung).
+  let gespeichert = 0;
 
   // Erst-Sync tief (die Trainingslast braucht Historie), danach schmal — der
   // 10-Minuten-Cron haelt es aktuell, und Suuntos Entwickler-Kontingent ist
@@ -397,6 +410,7 @@ export async function syncSuuntoForUser(userId: string): Promise<void> {
   try {
     const workouts = await fetchSuuntoWorkouts(accessToken, seit.getTime());
     if (workouts.length > 0) await upsertActivities(userId, workouts);
+    gespeichert += workouts.length;
     spur.push({
       name: "Trainings",
       ergebnis:
@@ -423,6 +437,7 @@ export async function syncSuuntoForUser(userId: string): Promise<void> {
     const vonMs = Math.max(von.getTime(), Date.now() - maxSpanneMs);
     const naechte = await fetchSuuntoSleep(accessToken, vonMs, Date.now());
     if (naechte.length > 0) await upsertHealthMetrics(userId, SUUNTO_SOURCE, naechte);
+    gespeichert += naechte.length;
     spur.push({
       name: "Schlaf",
       ergebnis: naechte.length > 0 ? `${naechte.length} Nächte` : "keine Nächte im Zeitraum",
@@ -440,12 +455,16 @@ export async function syncSuuntoForUser(userId: string): Promise<void> {
   // EINMAL schreiben und VOR dem Werfen — sonst fehlt die Spur ausgerechnet
   // dann, wenn sie gebraucht wird (ein Hintergrund-Sync wirft den Fehler nur
   // ins Server-Log, das der Athlet nicht sieht).
-  await merkeSyncSpur(userId, "suunto", spur);
+  await merkeSyncSpur(userId, "suunto", spur, gespeichert);
 
   if (fehler.length > 0) throw new Error(`Suunto — ${fehler.join(" | ")}`);
+  return gespeichert;
 }
 
-const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<void>>> = {
+// Ein Syncer meldet zurueck, WIEVIEL er gespeichert hat — nicht nur, dass er
+// nicht geworfen hat. Daran haengt meta.letzteLieferung und damit die einzige
+// Anzeige, die einen stillen Ausfall von einem ruhigen Tag unterscheidet.
+const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<number>>> = {
   strava: syncStravaForUser,
   whoop: syncWhoopForUser,
   oura: syncOuraForUser,
@@ -518,7 +537,10 @@ const SYNC_POLL_MS = 500;
 export async function mitSyncSperre(
   userId: string,
   provider: ConnectionProvider,
-  lauf: () => Promise<void>,
+  // Promise<unknown> statt Promise<void>: die Syncer melden jetzt zurueck,
+  // wieviel sie gespeichert haben. Die Sperre selbst interessiert das nicht —
+  // sie soll den Wert nur nicht verbieten.
+  lauf: () => Promise<unknown>,
   opts: { minAbstandMs?: number; warten?: boolean } = {},
 ): Promise<boolean> {
   let selbst = await beanspruecheSync(userId, provider, opts.minAbstandMs ?? 0);
@@ -571,19 +593,38 @@ export async function syncAllProviders(
     // geschrieben — zwei gleichzeitige Laeufe sahen beide "veraltet".
     const provider = conn.provider as ConnectionProvider;
     try {
-      const gelaufen = await mitSyncSperre(userId, provider, () => syncer(userId), {
-        minAbstandMs: opts.force ? 0 : MIN_AUTO_SYNC_INTERVAL_MS,
-      });
+      // Ueber eine Closure statt ueber den Rueckgabewert von mitSyncSperre:
+      // die Sperre wird von fuenf weiteren Stellen benutzt (Webhooks, die
+      // Einzel-Buttons auf /verbindungen), die alle nur "lief es" wissen
+      // wollen. Ihre Signatur dafuer aufzubohren waere fuenf Aenderungen fuer
+      // einen Wert, den nur diese eine Stelle braucht.
+      let gespeichert = 0;
+      const gelaufen = await mitSyncSperre(userId, provider, async () => {
+        gespeichert = await syncer(userId);
+      }, { minAbstandMs: opts.force ? 0 : MIN_AUTO_SYNC_INTERVAL_MS });
       if (!gelaufen) continue;
       attemptedAny = true;
       synced.push(conn.provider);
       // Erfolg NUR dann selbst protokollieren, wenn der Anbieter keine eigene,
       // feinere Spur schreibt (Polar und Suunto melden pro Teilabruf, wieviel
       // ankam). Sonst wuerde die grobe Zeile die genaue ueberschreiben.
+      //
+      // WAS HIER FRUEHER STAND: `{ name: "Abruf", ergebnis: "erfolgreich" }`,
+      // unabhaengig davon, ob eine einzige Zeile ankam. "Erfolgreich" hiess
+      // also nur "hat nicht geworfen" — und damit war ein Anbieter, der seit
+      // Tagen nichts mehr liefert, von einem gesunden nicht zu unterscheiden.
+      // Genau so blieb ein Kalender-Ausfall zwoelf Tage unbemerkt.
+      //
+      // Die Zahl kommt jetzt vom Syncer selbst. Sie geht zusaetzlich an
+      // merkeSyncSpur, das daraus meta.letzteLieferung fortschreibt — den
+      // einzigen Wert, der "seit wann kommt nichts mehr" beantworten kann.
       if (!EIGENE_SYNC_SPUR.has(conn.provider as ConnectionProvider)) {
-        await merkeSyncSpur(userId, conn.provider as ConnectionProvider, [
-          { name: "Abruf", ergebnis: "erfolgreich" },
-        ]);
+        await merkeSyncSpur(
+          userId,
+          conn.provider as ConnectionProvider,
+          [{ name: "Abruf", ergebnis: gespeichert > 0 ? `${gespeichert} Datensätze` : "keine neuen Daten" }],
+          gespeichert,
+        );
       }
     } catch (err) {
       // Auch ein geworfener Durchgang ZAEHLT als Versuch: Garmin wirft z.B. bei
@@ -1254,14 +1295,21 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
                 "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. AUSNAHME: steht oben schon eine Selbsteinschätzung von der Uhr, frag NICHT erneut — greif sie in einem Halbsatz auf ('7 von 10, das passt zum Bild'). " +
                 `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_WERKZEUG_HINWEIS} ` +
-                `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Höchstens zwei Zahlen, und Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
+                `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
           ],
         },
       ];
 
+      // Kanal-Hinweis samt Satzzahl zuerst, dann das Auftreten — dieselbe
+      // Rangfolge wie in den Chat-Pfaden (RANGFOLGE im Basisblock,
+      // lib/coach.ts). Die Satzzahl haengt jetzt an der Laenge, die der Athlet
+      // eingestellt hat; die Spanne bleibt enger als beim Morgengruss, weil
+      // das hier eine Push-Nachricht kurz nach dem Training ist.
+      const stil = stilFuer(profile);
       const system: AnthropicTypes.MessageCreateParams["system"] = coachSystemBlocks(
-        `\n- Dies ist eine proaktive Nachricht nach dem Training, im Messenger: drei bis sechs Sätze. ${FORMAT_KURZ}`,
+        `\n- Dies ist eine proaktive Nachricht nach dem Training, im Messenger: ${satzzahlFuer(stil.length, "kurznachricht")}. ${FORMAT_KURZ}` +
+          stilSuffix(stil),
       );
 
       // Höchstens eine Werkzeug-Runde — seit dem 30.08. über die GETEILTE

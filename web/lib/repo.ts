@@ -3991,7 +3991,16 @@ export async function merkeAppleHealthEingang(userId: string, eingang: AppleHeal
       letzteEingaenge: [eingang, ...altListe].slice(0, EINGANG_HISTORIE),
       jeErkannt: [...new Set([...altErkannt, ...(eingang.erkannt ?? [])])].sort(),
     };
-    await upsertConnection(userId, "apple_health", { meta: { ...meta, ...spur } });
+    // Dieselbe Kennzahl wie bei den Pull-Anbietern, damit /verbindungen EINE
+    // Regel fuer alle hat statt einer Sonderbehandlung fuer Apple Health.
+    // Apple Health laeuft nicht ueber SYNCERS (es schickt zu uns, wir holen
+    // nicht ab) — ohne das hier waere es die einzige Quelle ohne den Wert.
+    const weiter: Record<string, unknown> = { ...meta, ...spur };
+    const anzahl = eingang.gespeichert ?? 0;
+    if (eingang.ergebnis === "gespeichert" && anzahl > 0) {
+      weiter.letzteLieferung = { at: eingang.at, anzahl } satisfies SyncLieferung;
+    }
+    await upsertConnection(userId, "apple_health", { meta: weiter });
   } catch (err) {
     // Eine Diagnose-Notiz darf den Eingang nie kippen — die Nutzdaten sind zu
     // diesem Zeitpunkt bereits gespeichert.
@@ -4032,20 +4041,54 @@ export type SyncSpur = {
   teile: { name: string; ergebnis: string; fehler?: boolean }[];
 };
 
+/**
+ * Wann diese Quelle ZULETZT etwas geliefert hat — und wieviel.
+ *
+ * ── WARUM DAS NEBEN DER SPUR NOETIG IST ────────────────────────────────────
+ *
+ * `letzterSync` wird bei JEDEM Lauf ueberschrieben. Damit beantwortet es
+ * "wie lief der letzte Abruf", aber nicht "seit wann kommt nichts mehr" — und
+ * genau die zweite Frage ist die, an der ein stiller Ausfall haengt.
+ *
+ * Belegt am eigenen Betrieb: der Apple-Kalender "Privat" schrieb vom 13.08.
+ * bis 25.08. keinen Termin mehr (Unique-Key-Verstoss), zwoelf Tage lang.
+ * Gefunden wurde das zufaellig bei einer ganz anderen Pruefung. Die Spur
+ * existierte da bereits — sie zeigte nur immer den JUENGSTEN Lauf, und der sah
+ * jedes Mal frisch aus.
+ *
+ * Verschaerfend kam dazu, dass Strava, WHOOP, Oura und Garmin pauschal
+ * `{ name: "Abruf", ergebnis: "erfolgreich" }` bekamen, unabhaengig davon, ob
+ * ueberhaupt eine Zeile ankam. "Erfolgreich" hiess also nur "hat nicht
+ * geworfen".
+ *
+ * ── WARUM NUR BEI ANZAHL > 0 GESCHRIEBEN WIRD ──────────────────────────────
+ *
+ * Ein Lauf ohne neue Daten ist der Normalfall (der Athlet hat nicht
+ * trainiert). Wuerde er den Zeitstempel auffrischen, waere der Wert wertlos —
+ * er zeigte dann dasselbe wie `lastSyncedAt`, naemlich den Versuch. Der
+ * Zeitstempel bleibt deshalb stehen, bis wirklich etwas gespeichert wurde.
+ */
+export type SyncLieferung = { at: string; anzahl: number };
+
 export async function merkeSyncSpur(
   userId: string,
   provider: ConnectionProvider,
   teile: SyncSpur["teile"],
+  gespeichert?: number,
 ): Promise<void> {
   try {
     const conn = await getConnection(userId, provider);
     // Read-Merge-Write: connections.meta traegt je nach Anbieter weitere
     // Schluessel (chatId bei Telegram, autoPushWorkouts bei Garmin) — ein
     // vollstaendiges Ersetzen wuerde sie stillschweigend loeschen.
-    const meta = {
+    const jetzt = new Date().toISOString();
+    const meta: Record<string, unknown> = {
       ...((conn?.meta as Record<string, unknown> | null) ?? {}),
-      letzterSync: { at: new Date().toISOString(), teile } satisfies SyncSpur,
+      letzterSync: { at: jetzt, teile } satisfies SyncSpur,
     };
+    if (typeof gespeichert === "number" && gespeichert > 0) {
+      meta.letzteLieferung = { at: jetzt, anzahl: gespeichert } satisfies SyncLieferung;
+    }
     await upsertConnection(userId, provider, { meta });
   } catch (err) {
     // Eine Diagnose-Notiz darf niemals den Sync selbst zum Scheitern bringen.
@@ -4056,6 +4099,11 @@ export async function merkeSyncSpur(
 export function leseSyncSpur(meta: Record<string, unknown> | null | undefined): SyncSpur | null {
   const s = meta?.letzterSync as SyncSpur | undefined;
   return s?.at && Array.isArray(s.teile) ? s : null;
+}
+
+export function leseLieferung(meta: Record<string, unknown> | null | undefined): SyncLieferung | null {
+  const l = meta?.letzteLieferung as SyncLieferung | undefined;
+  return l?.at && typeof l.anzahl === "number" ? l : null;
 }
 
 // ── Geplante Nachrichten (Coach-Werkzeug schedule_message) ─────────────────

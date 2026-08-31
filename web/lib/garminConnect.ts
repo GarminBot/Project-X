@@ -451,12 +451,12 @@ function paceFrom(distanceMeters: number | null | undefined, durationSeconds: nu
 // der Strava-Webhook nur die Trainings braucht: dort ist Tempo wichtig und
 // jeder zusätzliche Garmin-Zugriff (Schlaf/HRV/Stress, Tag für Tag) wäre
 // unnötige Last auf einer inoffiziellen Schnittstelle.
-export async function syncGarminActivitiesForUser(userId: string): Promise<void> {
+export async function syncGarminActivitiesForUser(userId: string): Promise<number> {
   const restoredSession = await restoreGarminSession(userId);
   if ("error" in restoredSession) {
     throw new Error(restoredSession.error);
   }
-  await syncGarminActivities(userId, restoredSession.sdk);
+  const gespeichert = await syncGarminActivities(userId, restoredSession.sdk);
 
   // Direkt hier das Detail der NEUEN Einheit nachziehen, statt bis zum
   // nächsten regulären Sync zu warten. Zwei Gründe:
@@ -477,9 +477,10 @@ export async function syncGarminActivitiesForUser(userId: string): Promise<void>
   } catch (err) {
     console.warn(`syncGarminActivitiesForUser: Detail der neuen Einheit nicht abrufbar für User ${userId}:`, err);
   }
+  return gespeichert;
 }
 
-async function syncGarminActivities(userId: string, sdk: GarminConnectSDK): Promise<void> {
+async function syncGarminActivities(userId: string, sdk: GarminConnectSDK): Promise<number> {
   const since = new Date();
   since.setDate(since.getDate() - ACTIVITY_SYNC_LOOKBACK_DAYS);
   const activities = await sdk.activities.listAll({ startDate: since, endDate: new Date() });
@@ -529,16 +530,17 @@ async function syncGarminActivities(userId: string, sdk: GarminConnectSDK): Prom
     userId,
     mapped.map(({ activityId: _activityId, ...rest }) => rest),
   );
+  return mapped.length;
 }
 
-export async function syncGarminForUser(userId: string): Promise<void> {
+export async function syncGarminForUser(userId: string): Promise<number> {
   const restoredSession = await restoreGarminSession(userId);
   if ("error" in restoredSession) {
     throw new Error(restoredSession.error);
   }
   const { sdk } = restoredSession;
 
-  await syncGarminActivities(userId, sdk);
+  let gespeichert = await syncGarminActivities(userId, sdk);
 
   // Pro Einheit GENAU EINMAL: Maximalpuls, Kalorien, Hoehenmeter, Trittfrequenz,
   // Zonen-Minuten, Runden, Wetter, Kraftsaetze. Diese Werte aendern sich nach
@@ -888,11 +890,9 @@ export async function syncGarminForUser(userId: string): Promise<void> {
     else byDate.set(snapshot.date, { weightKg: snapshot.weightKg });
   }
 
-  await upsertHealthMetrics(
-    userId,
-    "Garmin",
-    Array.from(byDate.entries()).map(([date, v]) => ({ date, ...v })),
-  );
+  const gesundheitsZeilen = Array.from(byDate.entries()).map(([date, v]) => ({ date, ...v }));
+  await upsertHealthMetrics(userId, "Garmin", gesundheitsZeilen);
+  gespeichert += gesundheitsZeilen.length;
 
   await markConnectionSynced(userId, "garmin");
 
@@ -902,4 +902,5 @@ export async function syncGarminForUser(userId: string): Promise<void> {
   if (healthErrors.length > 0) {
     throw new Error(`Aktivitäten synchronisiert, aber Gesundheitsdaten teilweise fehlgeschlagen: ${healthErrors.join(" | ")}`);
   }
+  return gespeichert;
 }
