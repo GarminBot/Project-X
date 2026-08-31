@@ -10,6 +10,7 @@
  */
 import { Client } from "pg";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 const ERWARTETE_TABELLEN = 18;
 
@@ -125,9 +126,53 @@ async function main() {
     }
 
     // --- Migrationsstand ----------------------------------------------------
+    //
+    // Die ZAHL allein sagt wenig — sie muss gegen das Repo stehen. Genau dieser
+    // Vergleich fehlte: die lokale Datenbank fuehrte 83 angewendete
+    // Migrationen bei 82 Dateien, und db:check meldete beides Mal ein
+    // freundliches OK. Die ueberzaehlige Zeile stammte von einer Migration,
+    // die lokal erzeugt, angewendet und vor dem Commit verworfen wurde,
+    // waehrend die Nummer neu vergeben wurde.
+    //
+    // Verglichen wird ueber den HASH jeder Datei, nicht ueber die Anzahl: eine
+    // fehlende und eine ueberzaehlige Migration heben sich in der Zahl sonst
+    // gegenseitig auf.
     try {
-      const n = Number((await c.query(`select count(*)::int n from drizzle.__drizzle_migrations`)).rows[0].n);
-      gut(`${n} Migrationen angewendet`);
+      const zeilen = (await c.query(`select hash from drizzle.__drizzle_migrations`)).rows as { hash: string }[];
+      const angewendet = new Set(zeilen.map((r) => r.hash));
+
+      let journal: { entries: { tag: string }[] } | null = null;
+      try {
+        journal = JSON.parse(readFileSync("db/migrations/meta/_journal.json", "utf8"));
+      } catch {
+        // Aufruf ausserhalb von web/ — dann bleibt es bei der reinen Zahl.
+      }
+
+      if (!journal) {
+        gut(`${zeilen.length} Migrationen angewendet (kein Journal gefunden, nicht abgeglichen)`);
+      } else {
+        const imRepo = new Map<string, string>();
+        for (const e of journal.entries) {
+          const sql = readFileSync(`db/migrations/${e.tag}.sql`, "utf8");
+          imRepo.set(createHash("sha256").update(sql).digest("hex"), e.tag);
+        }
+        const fehlend = [...imRepo].filter(([h]) => !angewendet.has(h)).map(([, t]) => t);
+        const ueberzaehlig = zeilen.filter((r) => !imRepo.has(r.hash)).length;
+
+        if (fehlend.length > 0) {
+          // Der gefaehrliche Fall: der Code kennt eine Spalte, die es hier
+          // nicht gibt. Auf Produktion heisst das 42703 auf jeder Seite.
+          schlecht(`${fehlend.length} Migration(en) NICHT angewendet: ${fehlend.join(", ")} — npm run db:migrate -- ${pfad}`);
+        } else if (ueberzaehlig > 0) {
+          achtung(
+            `${zeilen.length} Migrationen angewendet, aber nur ${imRepo.size} Dateien im Repo — ` +
+              `${ueberzaehlig} Zeile(n) gehoeren zu keiner Datei. Meist eine lokal erzeugte und vor dem ` +
+              "Commit verworfene Migration. Schadet dem Schema nicht, macht die Datenbank aber unreproduzierbar.",
+          );
+        } else {
+          gut(`${zeilen.length} Migrationen angewendet, deckungsgleich mit dem Repo`);
+        }
+      }
     } catch {
       if (tabellen > 0) achtung("Kein drizzle-Migrationsstand gefunden — Schema von Hand angelegt?");
     }
