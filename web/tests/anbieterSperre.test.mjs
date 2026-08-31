@@ -44,7 +44,7 @@ const { merkeAnbieterSperre, leseAnbieterSperre, getConnection, upsertConnection
 
 async function konto() {
   const email = `sperre-${randomUUID()}@example.invalid`;
-  const [u] = await db.insert(users).values({ email, passwordHash: "x", name: "Sperre" }).returning({ id: users.id });
+  const [u] = await db.insert(users).values({ email, name: "Sperre" }).returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
   await db.insert(connections).values({ userId: u.id, provider: "garmin", externalId: "test@example.invalid" });
   return u.id;

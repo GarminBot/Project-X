@@ -96,7 +96,7 @@ function stelleNetzWiederHer() {
 async function konto({ provider = "caldav", mitZiel = true } = {}) {
   const [u] = await db
     .insert(users)
-    .values({ email: `kal-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, passwordHash: "x", name: "Kal" })
+    .values({ email: `kal-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, name: "Kal" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   const [conn] = await db

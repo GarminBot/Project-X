@@ -80,7 +80,7 @@ const { setActivityGarminDetail, upsertActivities } = await import("../lib/repo.
 test("Uhr-RPE fuellt eine leere Zeile — ueberschreibt aber NIE die Chat-Antwort", async () => {
   const [user] = await db
     .insert(users)
-    .values({ email: `selbst-${randomUUID()}@test.local`, name: "Test", passwordHash: "x" })
+    .values({ email: `selbst-${randomUUID()}@test.local`, name: "Test" })
     .returning();
   try {
     await upsertActivities(user.id, [

@@ -47,7 +47,7 @@ const { startePlanBatch, BATCH_GEDULD_MS } = await import("../lib/planBatch.ts")
 
 async function testkonto() {
   const email = `batchtest-${randomUUID()}@example.invalid`;
-  const [u] = await db.insert(users).values({ email, passwordHash: "x", name: "Batch-Test" }).returning({ id: users.id });
+  const [u] = await db.insert(users).values({ email, name: "Batch-Test" }).returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
   return u.id;
 }

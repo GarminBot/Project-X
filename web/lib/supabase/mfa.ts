@@ -67,7 +67,13 @@ export async function mfaLage(): Promise<MfaLage> {
       faktorId: bestaetigte[0]?.id ?? null,
       anzahl: bestaetigte.length,
     };
-  } catch {
+  } catch (err) {
+    // Framework-Ausnahmen zuerst durchreichen: supabaseServer() liest
+    // cookies(), und beim Vorab-Rendern wirft das einen Bailout, der die Seite
+    // als dynamisch markiert. Verschluckt man ihn, bricht der Build ab (so
+    // geschehen bei /admin nach der Umstellung).
+    const { unstable_rethrow } = await import("next/navigation");
+    unstable_rethrow(err);
     // Keine Sitzung, kein Supabase — in beiden Faellen ist nichts zu pruefen.
     return LEER;
   }
@@ -90,7 +96,9 @@ export async function fehltDerCode(): Promise<boolean> {
     const supabase = await supabaseServer();
     const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     return data?.nextLevel === "aal2" && data?.currentLevel !== "aal2";
-  } catch {
+  } catch (err) {
+    const { unstable_rethrow } = await import("next/navigation");
+    unstable_rethrow(err);
     return false;
   }
 }

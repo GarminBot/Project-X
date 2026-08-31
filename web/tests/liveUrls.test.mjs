@@ -63,7 +63,7 @@ const echtesFetch = globalThis.fetch;
 async function konto(provider) {
   const [u] = await db
     .insert(users)
-    .values({ email: `urls-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, passwordHash: "x", name: "A" })
+    .values({ email: `urls-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, name: "A" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   await db.insert(connections).values({

@@ -19,7 +19,7 @@ export async function schliesseRegistrierungAb(
   formData: FormData,
 ): Promise<WillkommenState> {
   const user = await getCurrentUser();
-  if (!user || user.quelle !== "supabase") {
+  if (!user) {
     return { fehler: "Die Anmeldung ist abgelaufen. Bitte melde dich noch einmal an." };
   }
 
@@ -58,10 +58,6 @@ export async function schliesseRegistrierungAb(
       id: user.sub,
       email: user.email,
       name: user.name || user.email.split("@")[0],
-      // Kein Passwort: dieses Konto meldet sich ueber Google an. Der Platz-
-      // halter ist bewusst kein gueltiger bcrypt-Hash, damit er auf dem alten
-      // Weg gegen NICHTS passt.
-      passwordHash: "oauth:google",
     });
     await db.insert(athleteProfiles).values({ userId: user.sub });
     if (eingeloest) await merkeEinloeser(eingeloest, user.sub);

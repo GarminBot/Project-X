@@ -5,25 +5,16 @@
 // den Proxy-Matcher (siehe Next-Doku) — sicherheitskritische Server Functions
 // prüfen zusätzlich selbst mit requireUser() aus lib/auth.ts.
 //
-// ── ZWEI ANMELDEWEGE NEBENEINANDER ─────────────────────────────────────────
-// Waehrend der Umstellung auf Supabase Auth gilt beides: eine Supabase-Sitzung
-// (neu) oder das alte, selbst signierte Cookie. Wer angemeldet ist, bleibt es
-// also — die Umstellung wirft niemanden hinaus. Faellt der alte Weg spaeter
-// weg, verschwindet hier ein Block, sonst nichts.
-//
 // Der Proxy laeuft in Next 16 in der Node.js-Runtime (die `runtime`-Option ist
-// hier nicht setzbar), deshalb sind beide Wege ohne Edge-Einschraenkungen
-// nutzbar.
+// hier nicht setzbar).
 //
 // Er macht bewusst nur die schnelle Vorabsicht. Die Next-Doku dazu: Proxy
 // "should not be used as a full session management or authorization solution".
 // Die eigentliche Pruefung steht in den 127 requireExistingUser()-Aufrufen.
 
 import { createServerClient } from "@supabase/ssr";
-import { jwtVerify } from "jose";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { SESSION_COOKIE } from "@/lib/auth";
 import { COOKIE_EINSTELLUNGEN } from "@/lib/supabase/cookies";
 
 const PUBLIC_PREFIXES = [
@@ -63,20 +54,6 @@ const PUBLIC_PREFIXES = [
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
-}
-
-/** Der alte, selbst signierte Weg. Faellt mit Phase 5 weg. */
-async function hasValidSession(request: NextRequest): Promise<boolean> {
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
-  if (!token) return false;
-  const secret = process.env.SESSION_SECRET;
-  if (!secret) return false;
-  try {
-    await jwtVerify(token, new TextEncoder().encode(secret));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export default async function proxy(request: NextRequest) {
@@ -127,9 +104,6 @@ export default async function proxy(request: NextRequest) {
 
     if (data?.claims) return response;
   }
-
-  // Rueckfall auf den alten Weg, solange es ihn gibt.
-  if (await hasValidSession(request)) return NextResponse.next();
 
   const loginUrl = new URL("/login", request.url);
   return NextResponse.redirect(loginUrl);

@@ -31,7 +31,7 @@ const { baueKontoExport, EXPORT_TABELLEN } = await import("../lib/kontoExport.ts
 
 async function konto(name) {
   const email = `export-${randomUUID()}@example.invalid`;
-  const [u] = await db.insert(users).values({ email, passwordHash: `hash-${name}`, name }).returning({ id: users.id });
+  const [u] = await db.insert(users).values({ email, name }).returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", goal: `Ziel von ${name}` });
   await db.insert(memoryEntries).values({ userId: u.id, content: `Geheimnis von ${name}`, source: "manual" });
   return { id: u.id, email };
@@ -115,8 +115,11 @@ test("Zugangsmittel gehen NICHT mit", async (t) => {
     });
 
     await t.test("kein Passwort-Hash", () => {
-      assert.equal(/hash-Athlet Token/.test(alles), false);
+      // Seit der Umstellung auf Supabase Auth fuehrt public.users gar keinen
+      // Hash mehr — der Waechter bleibt trotzdem: er faellt auf, falls die
+      // Spalte je wieder ins Schema kaeme.
       assert.equal("password_hash" in (exp.konto ?? {}), false);
+      assert.equal(/\$2[aby]\$/.test(alles), false, "irgendwo steht ein bcrypt-Hash im Export");
     });
 
     await t.test("aber die Verbindung selbst ist sichtbar", () => {

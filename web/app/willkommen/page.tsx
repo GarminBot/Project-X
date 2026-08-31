@@ -16,7 +16,7 @@ export const metadata = { title: "Fast geschafft — AI-Coach" };
 
 export default async function WillkommenPage() {
   const user = await getCurrentUser();
-  if (!user || user.quelle !== "supabase") redirect("/login");
+  if (!user) redirect("/login");
 
   // Wer hier landet, obwohl das Konto laengst existiert (offener Tab, zweiter
   // Anlauf), gehoert nicht auf diese Seite.

@@ -42,7 +42,7 @@ const { merkeSyncSpur, leseSyncSpur, leseLieferung, getConnection, upsertConnect
 
 async function konto() {
   const email = `lieferung-${randomUUID()}@example.invalid`;
-  const [u] = await db.insert(users).values({ email, passwordHash: "x", name: "Lieferung" }).returning({ id: users.id });
+  const [u] = await db.insert(users).values({ email, name: "Lieferung" }).returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
   return u.id;
 }

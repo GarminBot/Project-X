@@ -32,7 +32,7 @@ const { replaceCalendarEvents } = await import("../lib/repo.ts");
 
 async function aufbau() {
   const id = randomUUID();
-  await db.insert(users).values({ id, email: `kal-${id}@test.invalid`, passwordHash: "x", name: "Kal-Test" });
+  await db.insert(users).values({ id, email: `kal-${id}@test.invalid`, name: "Kal-Test" });
   await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level: "amateur" });
   const conn = randomUUID();
   await db.insert(connections).values({ id: conn, userId: id, provider: "apple_calendar" });

@@ -30,7 +30,7 @@ const { hasActivitiesFromSource, upsertActivities } = await import("../lib/repo.
 
 test("hasActivitiesFromSource unterscheidet Erst-Sync von Folge-Sync", async (t) => {
   const email = `strava-${randomUUID()}@example.invalid`;
-  const [u] = await db.insert(users).values({ email, passwordHash: "x", name: "Strava-Test" }).returning({ id: users.id });
+  const [u] = await db.insert(users).values({ email, name: "Strava-Test" }).returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
 
   try {
@@ -64,7 +64,7 @@ test("hasActivitiesFromSource unterscheidet Erst-Sync von Folge-Sync", async (t)
 
     await t.test("und ein anderer Athlet auch nicht", async () => {
       const zweite = `strava2-${randomUUID()}@example.invalid`;
-      const [u2] = await db.insert(users).values({ email: zweite, passwordHash: "x", name: "Zweiter" }).returning({ id: users.id });
+      const [u2] = await db.insert(users).values({ email: zweite, name: "Zweiter" }).returning({ id: users.id });
       try {
         assert.equal(await hasActivitiesFromSource(u2.id, "Strava"), false);
       } finally {

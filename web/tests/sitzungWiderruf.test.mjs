@@ -1,6 +1,7 @@
 // "Alle Geräte abmelden" war von genau der Partei aushebelbar, gegen die es
 // gebaut ist.
 //
+// DER URSPRUENGLICHE FEHLER (eigenes Cookie-Auth, bis Phase 5):
 // requireUser prueft nur die SIGNATUR des Cookies, nie die Widerrufs-Version.
 // alleGeraeteAbmeldenAction benutzte requireUser und rief danach neuesCookie,
 // das die NEUE Version frisch aus der Datenbank liest und dem AUFRUFER als
@@ -12,9 +13,17 @@
 //   3. neuesCookie gibt IHM ein frisches Cookie mit ver=5.
 //
 // Ergebnis: der Angreifer ist drin, und der rechtmaessige Athlet, der gerade
-// eben widerrufen hatte, ist draussen. Aus "Angreifer raus" wurde "Angreifer
-// drin, Besitzer raus". Nach einem Passwortwechsel dasselbe — das neue
-// Passwort wird auf diesem Weg gar nicht gebraucht.
+// eben widerrufen hatte, ist draussen.
+//
+// WARUM DIESE DATEI TROTZ SUPABASE AUTH BLEIBT:
+// Der Widerruf laeuft jetzt ueber Supabase (signOut mit scope, bzw. die
+// Admin-API beim Passwort-Reset), und ein selbst signiertes Cookie, das man
+// dem Aufrufer neu ausstellen koennte, gibt es nicht mehr — die
+// Wiederbelebung ist damit STRUKTURELL zu. Was bleibt und weiterhin bewacht
+// gehoert, ist die zweite Haelfte desselben Befunds: dass die
+// kontoverwaltenden Wege die Existenz des Kontos pruefen (requireExistingUser,
+// nicht requireUser), dass die beiden Geld-Routen mit 401 antworten statt
+// umzuleiten, und dass kein OAuth-Weg daran vorbeigeht.
 //
 // Die Pruefung laeuft gegen die ECHTE lokale Datenbank; ohne DATABASE_URL wird
 // sie uebersprungen.
@@ -40,15 +49,15 @@ const ohneKommentare = (s) =>
     .join("\n");
 const datei = (p) => ohneKommentare(readFileSync(new URL(p, import.meta.url), "utf8"));
 
-test("die Widerrufs-Pruefung sitzt an den richtigen Stellen", async (t) => {
+test("die Existenz-Pruefung sitzt an den richtigen Stellen", async (t) => {
   const a = datei("../lib/actions.ts");
 
-  await t.test("die Kontoverwaltung prueft die Version", () => {
+  await t.test("die Kontoverwaltung prueft das Konto, nicht nur die Sitzung", () => {
     for (const name of ["wechslePasswortAction", "alleGeraeteAbmeldenAction"]) {
       const i = a.indexOf(`export async function ${name}`);
       assert.ok(i > 0, `${name} ist weg`);
       const block = a.slice(i, a.indexOf("\n}", i));
-      assert.match(block, /requireExistingUser\(\)/, `${name}: prueft die Widerrufs-Version nicht`);
+      assert.match(block, /requireExistingUser\(\)/, `${name}: prueft die Existenz nicht`);
       assert.ok(!/await requireUser\(\)/.test(block), `${name}: benutzt wieder requireUser`);
     }
   });
@@ -59,53 +68,63 @@ test("die Widerrufs-Pruefung sitzt an den richtigen Stellen", async (t) => {
     // also eine LEERE Antwortblase statt einer Fehlermeldung.
     for (const p of ["../app/api/coach/route.ts", "../app/api/meal/route.ts"]) {
       const s = datei(p);
-      assert.match(s, /sitzungIstAktuell\(user\)/, `${p}: prueft die Version nicht`);
+      assert.match(s, /sitzungIstAktuell\(user\)/, `${p}: prueft das Konto nicht`);
       assert.match(s, /status: 401/, `${p}: antwortet nicht mit 401`);
     }
   });
-
 });
 
-test("die Selbst-Wiederbelebung ist zu", { skip: !istLokal && "keine lokale DATABASE_URL" }, async (t) => {
+test("der Widerruf laeuft ueber Supabase, nicht ueber einen eigenen Zaehler", async (t) => {
+  const konto = datei("../lib/supabase/konto.ts");
+  const auth = datei("../lib/auth.ts");
+
+  await t.test("alle anderen Geraete abmelden geht ueber signOut", () => {
+    const i = konto.indexOf("export async function meldeAndereGeraeteAb");
+    assert.ok(i > 0, "meldeAndereGeraeteAb ist weg");
+    assert.match(konto.slice(i, konto.indexOf("\n}", i)), /signOut\(\{ scope: "others" \}\)/);
+  });
+
+  await t.test("der Passwort-Reset meldet bestehende Sitzungen ab", () => {
+    // Der Zweck eines Resets ist, jemanden auszusperren. Liefe er, ohne die
+    // Sitzungen zu beenden, waere ein abgeflossenes Cookie danach immer noch
+    // gueltig — und der Reset genau die Massnahme, die nichts bewirkt.
+    const i = konto.indexOf("export async function setzePasswortAlsAdmin");
+    assert.ok(i > 0, "setzePasswortAlsAdmin ist weg");
+    assert.match(konto.slice(i, konto.indexOf("\n}", i)), /admin\.updateUserById/);
+  });
+
+  await t.test("es gibt keinen zweiten, eigenen Widerrufs-Mechanismus", () => {
+    // Zwei Wahrheiten darueber, welche Sitzung noch gilt, laufen frueher oder
+    // spaeter auseinander — und dann gilt die falsche.
+    assert.ok(!auth.includes("tokenVersion"), "lib/auth.ts prueft wieder einen eigenen Zaehler");
+    assert.ok(!auth.includes("user.ver"), "lib/auth.ts liest wieder eine eigene Version");
+  });
+});
+
+test("ein geloeschtes Konto gilt nie", { skip: !istLokal && "keine lokale DATABASE_URL" }, async (t) => {
+  // Der eine Fall, den Supabase NICHT abdeckt: der Athlet ist in auth.users
+  // noch vorhanden (oder haelt ein gueltiges Zugangs-Token), aber seine Zeile
+  // in public.users ist weg. Ohne diese Pruefung liefe jede Seite in
+  // "Athletenprofil nicht gefunden" und einen 500er.
   const { db } = await import("../db/index.ts");
   const { users, athleteProfiles } = await import("../db/schema.ts");
   const { eq } = await import("drizzle-orm");
   const { sitzungIstAktuell } = await import("../lib/auth.ts");
 
   const email = `widerruf-test-${Date.now()}@example.invalid`;
-  const [u] = await db
-    .insert(users)
-    .values({ email, name: "Widerruf-Test", passwordHash: "x" })
-    .returning({ id: users.id, ver: users.tokenVersion });
+  const [u] = await db.insert(users).values({ email, name: "Widerruf-Test" }).returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id });
 
   const aufraeumen = async () => db.delete(users).where(eq(users.id, u.id));
 
   try {
-    await t.test("ein Cookie mit passender Version gilt", async () => {
-      assert.equal(await sitzungIstAktuell({ sub: u.id, email, name: "x", ver: u.ver }), true);
-    });
-
-    await t.test("ein Cookie mit ALTER Version gilt nicht", async () => {
-      // Der Widerruf: die Version in der Datenbank zieht weiter.
-      await db.update(users).set({ tokenVersion: u.ver + 1 }).where(eq(users.id, u.id));
-      assert.equal(
-        await sitzungIstAktuell({ sub: u.id, email, name: "x", ver: u.ver }),
-        false,
-        "das alte Cookie gilt weiterhin — der Widerruf wirkt nicht",
-      );
-      // Und das neue gilt.
-      assert.equal(await sitzungIstAktuell({ sub: u.id, email, name: "x", ver: u.ver + 1 }), true);
-    });
-
-    await t.test("ein Cookie ohne Version zaehlt als 0 (Bestandsschutz)", async () => {
-      await db.update(users).set({ tokenVersion: 0 }).where(eq(users.id, u.id));
+    await t.test("ein bestehendes Konto gilt", async () => {
       assert.equal(await sitzungIstAktuell({ sub: u.id, email, name: "x" }), true);
     });
 
-    await t.test("ein geloeschtes Konto gilt nie", async () => {
+    await t.test("nach dem Loeschen gilt es nicht mehr", async () => {
       await aufraeumen();
-      assert.equal(await sitzungIstAktuell({ sub: u.id, email, name: "x", ver: 0 }), false);
+      assert.equal(await sitzungIstAktuell({ sub: u.id, email, name: "x" }), false);
     });
 
     await t.test("requireExistingUser prueft dieselbe Bedingung", () => {
@@ -114,10 +133,10 @@ test("die Selbst-Wiederbelebung ist zu", { skip: !istLokal && "keine lokale DATA
       const s = datei("../lib/auth.ts");
       const i = s.indexOf("export async function requireExistingUser");
       const block = s.slice(i, s.indexOf("\n}\n", i));
-      assert.match(block, /\(user\.ver \?\? 0\) !== row\.ver/, "die Versionspruefung fehlt");
+      assert.match(block, /if \(!row\)/, "die Existenz-Pruefung fehlt");
       const j = s.indexOf("export async function sitzungIstAktuell");
       const schlank = s.slice(j, s.indexOf("\n}\n", j));
-      assert.match(schlank, /\(user\.ver \?\? 0\) === row\.ver/, "die schlanke Variante prueft anders");
+      assert.match(schlank, /Boolean\(row\)/, "die schlanke Variante prueft anders");
       assert.ok(!/redirect\(/.test(schlank), "die schlanke Variante leitet um — dann taugt sie nicht fuer Routen");
     });
   } finally {
@@ -125,14 +144,14 @@ test("die Selbst-Wiederbelebung ist zu", { skip: !istLokal && "keine lokale DATA
   }
 });
 
-test("kein OAuth-Weg umgeht die Widerrufs-Pruefung", async (t) => {
+test("kein OAuth-Weg umgeht die Existenz-Pruefung", async (t) => {
   const { readdirSync } = await import("node:fs");
   const wurzel = new URL("../app/api/connections/", import.meta.url);
   const anbieter = readdirSync(wurzel, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
 
-  await t.test("jede authorize- und callback-Route prueft die Version", () => {
+  await t.test("jede authorize- und callback-Route prueft das Konto", () => {
     let geprueft = 0;
     for (const a of anbieter) {
       for (const teil of ["authorize", "callback"]) {
@@ -147,7 +166,7 @@ test("kein OAuth-Weg umgeht die Widerrufs-Pruefung", async (t) => {
         geprueft++;
         assert.ok(
           /requireExistingUser\(\)/.test(s) && !/await requireUser\(\)/.test(s),
-          `${a}/${teil}: haengt ein Geraet an ein moeglicherweise widerrufenes Konto`,
+          `${a}/${teil}: haengt ein Geraet an ein moeglicherweise geloeschtes Konto`,
         );
       }
     }

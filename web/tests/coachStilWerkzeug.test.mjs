@@ -35,7 +35,7 @@ const { executeSettingsTool, SETTINGS_TOOL } = await import("../lib/settingsTool
 async function neuerNutzer() {
   const [u] = await db
     .insert(users)
-    .values({ email: `stilwerkzeug-${randomUUID()}@test.local`, passwordHash: "x", name: "Werkzeugtest" })
+    .values({ email: `stilwerkzeug-${randomUUID()}@test.local`, name: "Werkzeugtest" })
     .returning();
   await getAthleteProfile(u.id); // legt das Profil an
   return u.id;

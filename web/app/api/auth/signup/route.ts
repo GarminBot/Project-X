@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { db } from "@/db";
 import { athleteProfiles, users } from "@/db/schema";
-import { createSessionToken, findUserByEmail, hashPassword, setSessionCookie } from "@/lib/auth";
+import { findUserByEmail } from "@/lib/auth";
 import { einladungNoetig, gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "@/lib/invites";
 import { SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
-import { legeKontoAn, loescheKontoUeberall, meldeAn, supabaseAktiv } from "@/lib/supabase/konto";
+import { legeKontoAn, loescheKontoUeberall, meldeAn } from "@/lib/supabase/konto";
 
 export const runtime = "nodejs";
 
@@ -60,8 +60,6 @@ export async function POST(req: Request) {
       return Response.json({ error: "Diese E-Mail-Adresse ist bereits registriert." }, { status: 409 });
     }
 
-    const passwordHash = await hashPassword(password);
-
     // ── DAS KONTO ENTSTEHT BEI SUPABASE ZUERST ──────────────────────────
     //
     // Grund fuer die Reihenfolge: die UUID kommt von dort und wird hier
@@ -73,41 +71,27 @@ export async function POST(req: Request) {
     // Registrierung ist im Dashboard abgeschaltet, weil der oeffentliche
     // Schluessel im Browser liegt und `POST /auth/v1/signup` sonst von
     // ueberall erreichbar waere — an der Einladungsschranke vorbei.
-    let userId: string | null = null;
-    if (supabaseAktiv()) {
-      const angelegt = await legeKontoAn({ email, passwort: password, name });
-      if (!angelegt.ok) {
-        if (eingeloest) await gibEinladungZurueck(eingeloest);
-        return Response.json({ error: angelegt.fehler }, { status: 500 });
-      }
-      userId = angelegt.id;
+    const angelegt = await legeKontoAn({ email, passwort: password, name });
+    if (!angelegt.ok) {
+      if (eingeloest) await gibEinladungZurueck(eingeloest);
+      return Response.json({ error: angelegt.fehler }, { status: 500 });
     }
+    const userId = angelegt.id;
 
     let user;
     try {
-      [user] = await db
-        .insert(users)
-        .values(userId ? { id: userId, name, email, passwordHash } : { name, email, passwordHash })
-        .returning();
+      // Kein Passwort-Hash: die Zugangsdaten liegen bei Supabase, diese Zeile
+      // beschreibt nur, WER der Athlet ist. Die id ist dieselbe UUID wie dort.
+      [user] = await db.insert(users).values({ id: userId, name, email }).returning();
       await db.insert(athleteProfiles).values({ userId: user.id });
     } catch (err) {
       // Sonst bliebe ein anmeldefaehiges Konto ohne jede Zuordnung zurueck.
-      if (userId) await loescheKontoUeberall(userId).catch(() => {});
+      await loescheKontoUeberall(userId).catch(() => {});
       throw err;
     }
     if (eingeloest) await merkeEinloeser(eingeloest, user.id);
 
-    if (userId) {
-      await meldeAn(email, password);
-    } else {
-      const token = await createSessionToken({
-        sub: user.id,
-        email: user.email,
-        name: user.name,
-        ver: user.tokenVersion,
-      });
-      await setSessionCookie(token);
-    }
+    await meldeAn(email, password);
 
     // Der Client bleibt nach dem Anlegen auf /login und zeigt Schritt 2
     // (Koerperdaten) an; von dort geht es nach /coach. Das redirect-Feld ist

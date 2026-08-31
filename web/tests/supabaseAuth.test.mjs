@@ -305,7 +305,7 @@ test("alle Zugangs-Pfade laufen ueber die gemeinsame Schicht", async (t) => {
     // Drossel gaebe es gar keine Decke.
     const login = QUELLEN.find((q) => q.datei === "app/api/auth/login/route.ts");
     const iDrossel = login.text.indexOf('pruefeUndZaehle("login"');
-    const iSupabase = login.text.indexOf("meldeAnMitUebernahme(");
+    const iSupabase = login.text.indexOf("meldeAn(");
     assert.ok(iDrossel > 0, "LOGIN_REGEL fehlt");
     assert.ok(iSupabase > iDrossel, "Die Drossel muss vor der Anmeldung stehen");
   });
@@ -431,17 +431,18 @@ test("die Einladungsschranke gilt auch fuer Google", async (t) => {
     assert.match(action.text, /pruefeUndZaehle\("signup"/);
   });
 
-  await t.test("das OAuth-Konto bekommt kein brauchbares Passwort", () => {
-    // Es meldet sich ueber Google an. Der Platzhalter darf gegen NICHTS
-    // passen — ein leerer String oder ein echter Hash waere ein zweiter
-    // Anmeldeweg, den niemand eingerichtet hat.
-    assert.match(action.text, /passwordHash: "oauth:google"/);
+  await t.test("das OAuth-Konto bekommt gar kein Passwort bei uns", () => {
+    // Seit Phase 5 fuehrt public.users keine Zugangsdaten mehr. Ein Hash hier
+    // waere ein zweiter Anmeldeweg, den niemand eingerichtet hat — und eine
+    // zweite Wahrheit ueber ein Passwort, das bei Supabase liegt.
+    assert.ok(!action.text.includes("passwordHash"), "die Konto-Zeile traegt wieder ein Passwort");
+    assert.match(action.text, /db\.insert\(users\)/, "das Konto wird gar nicht mehr angelegt");
   });
 
   await t.test("eine Sitzung ohne Konto fuehrt zur Schranke, nicht zur Abmeldung", () => {
     // Sonst muesste ein OAuth-Neuling den ganzen Weg ueber Google erneut
     // gehen, nur weil er auf einen anderen Link geklickt hat.
-    assert.match(auth.text, /if \(user\.quelle === "supabase"\) redirect\("\/willkommen"\)/);
+    assert.match(auth.text, /redirect\("\/willkommen"\)/);
   });
 
   await t.test("/willkommen ist erreichbar, ohne dass ein Konto existiert", () => {
@@ -463,18 +464,116 @@ test("die Einladungsschranke gilt auch fuer Google", async (t) => {
   });
 });
 
-test("beide Anmeldewege gelten waehrend der Umstellung", async (t) => {
+test("es gibt nur noch EINEN Anmeldeweg", async (t) => {
+  // ── PHASE 5 ──────────────────────────────────────────────────────────────
+  // Der alte, selbst signierte Weg ist entfernt. Diese Pruefungen halten fest,
+  // dass er nicht zurueckkehrt — weder als Rueckfall im Proxy noch als
+  // zweiter Ort fuer Zugangsdaten. Ein zweiter Weg waere nicht nur toter Code:
+  // er waere eine zweite Angriffsflaeche, die niemand mehr pflegt.
   const auth = QUELLEN.find((q) => q.datei === "lib/auth.ts");
   const proxy = QUELLEN.find((q) => q.datei === "proxy.ts");
 
-  await t.test("getCurrentUser prueft zuerst Supabase, dann das alte Cookie", () => {
-    const iSupabase = auth.text.indexOf("const ausSupabase = await supabaseSitzung()");
-    const iAlt = auth.text.indexOf("store.get(SESSION_COOKIE)");
-    assert.ok(iSupabase > 0 && iAlt > iSupabase, "Reihenfolge: neue Sitzung gewinnt");
+  await t.test("niemand signiert mehr eigene Sitzungs-Token", () => {
+    for (const { datei, text } of QUELLEN) {
+      assert.ok(!text.includes("SignJWT"), `${datei} erzeugt ein eigenes Sitzungs-Token`);
+      assert.ok(!text.includes("jwtVerify"), `${datei} prueft ein eigenes Sitzungs-Token`);
+    }
   });
 
-  await t.test("der Proxy akzeptiert weiterhin das alte Cookie", () => {
-    assert.match(proxy.text, /if \(await hasValidSession\(request\)\) return NextResponse\.next\(\)/);
+  await t.test("der Proxy kennt nur noch die Supabase-Sitzung", () => {
+    assert.ok(!proxy.text.includes("hasValidSession"), "Der Rueckfall auf das alte Cookie muss weg sein");
+    assert.match(proxy.text, /supabase\.auth\.getClaims\(\)/);
+  });
+
+  await t.test("das Schema fuehrt die Zugangsdaten nicht mehr", () => {
+    // Der Grund ist nicht Ordnungsliebe: db.select() ohne Spaltenliste
+    // selektiert JEDE Schema-Spalte. Stuende sie hier noch, wenn der Drop
+    // laeuft, antwortete die Datenbank mit 42703 — auf jeder Seite, die ein
+    // Profil laedt. Genau der Ausfall aus Session 3 und 18.
+    const schema = readFileSync(path.join(WURZEL, "db/schema.ts"), "utf8");
+    const i = schema.indexOf('pgTable("users"');
+    const block = schema.slice(i, schema.indexOf("});", i));
+    assert.ok(!block.includes("password_hash"), "users fuehrt wieder einen Passwort-Hash");
+    assert.ok(!block.includes("token_version"), "users fuehrt wieder den Widerrufs-Zaehler");
+  });
+
+  await t.test("kein Code schreibt mehr Zugangsdaten in unsere Tabelle", () => {
+    // Zwei Orte fuer dasselbe Passwort laufen frueher oder spaeter
+    // auseinander — und dann gilt das falsche.
+    for (const { datei, text } of QUELLEN) {
+      const code = text
+        .split("\n")
+        .filter((z) => {
+          const t = z.trim();
+          return t && !t.startsWith("//") && !t.startsWith("*") && !t.startsWith("/*");
+        })
+        .join("\n");
+      assert.ok(!/passwordHash/.test(code), `${datei} schreibt noch einen Passwort-Hash`);
+      assert.ok(!/tokenVersion/.test(code), `${datei} schreibt noch den Widerrufs-Zaehler`);
+    }
+  });
+
+  await t.test("bcryptjs und jose sind nicht mehr eingebunden", () => {
+    const paket = JSON.parse(readFileSync(path.join(WURZEL, "package.json"), "utf8"));
+    const alle = { ...paket.dependencies, ...paket.devDependencies };
+    for (const tot of ["bcryptjs", "jose", "@types/bcryptjs"]) {
+      assert.ok(!alle[tot], `${tot} haengt noch in package.json`);
+    }
+  });
+
+  await t.test("SESSION_SECRET wird NICHT mit entfernt", () => {
+    // Aus ihr wird das Telegram-Webhook-Geheimnis abgeleitet. Wer sie mit dem
+    // alten Anmeldeweg zusammen aufraeumt, legt Telegram still lahm — und das
+    // faellt erst auf, wenn tagelang keine Nachricht mehr ankommt.
+    const telegram = QUELLEN.find((q) => q.datei === "lib/telegramWebhook.ts");
+    assert.ok(telegram, "lib/telegramWebhook.ts fehlt");
+    assert.match(telegram.text, /SESSION_SECRET/, "Das Webhook-Geheimnis haengt daran");
+    const vorlage = readFileSync(path.join(WURZEL, ".env.example"), "utf8");
+    assert.match(vorlage, /SESSION_SECRET=/, "SESSION_SECRET muss in der Vorlage bleiben");
+  });
+
+  await t.test("der Drop wartet ausserhalb von db/migrations/", () => {
+    // Eine Migrationsdatei laeuft beim naechsten db:migrate — auch als
+    // Nebenwirkung einer ganz anderen Aenderung. Ein Drop, der auf einen
+    // Deploy warten muss, darf dort nicht liegen.
+    const wartet = path.join(WURZEL, "db/nach-deploy/zugangsdaten-bei-supabase.sql");
+    assert.ok(readFileSync(wartet, "utf8").includes("DROP COLUMN"), "Der vorbereitete Drop fehlt");
+    const migrationen = readdirSync(path.join(WURZEL, "db/migrations")).filter((f) => f.endsWith(".sql"));
+    for (const datei of migrationen) {
+      const inhalt = readFileSync(path.join(WURZEL, "db/migrations", datei), "utf8");
+      assert.ok(
+        !/DROP COLUMN[^;]*(password_hash|token_version)/i.test(inhalt),
+        `${datei} droppt Zugangsdaten — das gehoert nach db/nach-deploy/`,
+      );
+    }
+  });
+
+  await t.test("kein catch verschluckt die Bailout-Ausnahme des Frameworks", () => {
+    // GEFUNDEN BEIM ERSTEN BUILD NACH DER UMSTELLUNG: supabaseServer() liest
+    // cookies(). Beim Vorab-Rendern wirft das eine framework-eigene Ausnahme,
+    // die die Seite als dynamisch markiert. Wer sie in einem try/catch
+    // schluckt, bekommt statt dessen "keine Sitzung" — die Seite gilt als
+    // statisch, requireUser wirft, und der BUILD bricht ab (/admin).
+    //
+    // Dasselbe gilt fuer redirect() und notFound(). Die Next-Doku nennt
+    // unstable_rethrow ausdruecklich fuer genau diesen Fall.
+    for (const { datei, text } of QUELLEN) {
+      if (!/supabaseServer\(\)/.test(text)) continue;
+      // Nur Dateien, die den Aufruf ueberhaupt einfangen.
+      const bloecke = text.split(/\}\s*catch\s*(?:\([^)]*\))?\s*\{/).slice(1);
+      if (!bloecke.length) continue;
+      for (const block of bloecke) {
+        const koerper = block.slice(0, block.indexOf("\n  }"));
+        // Ein catch, das nur weiterwirft oder protokolliert und danach selbst
+        // wirft, ist unbedenklich — gefaehrlich ist nur das stille Schlucken
+        // mit Rueckgabe.
+        if (!/return|=>/.test(koerper)) continue;
+        assert.ok(
+          /unstable_rethrow/.test(koerper) || /store\.set|cookiesToSet/.test(koerper),
+          `${datei}: ein catch schluckt moeglicherweise den Prerender-Bailout — unstable_rethrow(err) an den Anfang`,
+        );
+      }
+    }
   });
 
   await t.test("getSession wird nirgends im Serverpfad benutzt", () => {
@@ -495,10 +594,13 @@ test("beide Anmeldewege gelten waehrend der Umstellung", async (t) => {
     }
   });
 
-  await t.test("der Widerrufs-Zaehler gilt nur fuer den alten Weg", () => {
-    // token_version existiert nur in unserer Tabelle. Wuerde die Pruefung auch
-    // fuer Supabase-Sitzungen laufen, waere jede davon sofort abgemeldet,
-    // sobald ein Athlet einmal "alle Geraete abmelden" gedrueckt hat.
-    assert.match(auth.text, /user\.quelle !== "supabase" && \(user\.ver \?\? 0\) !== row\.ver/);
+  await t.test("abmelden geht ueber Supabase, nicht ueber einen eigenen Zaehler", () => {
+    // "Auf allen Geraeten abmelden" laeuft jetzt ueber signOut({scope}) bzw.
+    // die Admin-API. Ein eigener Zaehler daneben waere eine zweite Wahrheit
+    // darueber, welche Sitzung noch gilt — und die beiden koennten sich
+    // widersprechen, ohne dass es jemandem auffaellt.
+    const konto = QUELLEN.find((q) => q.datei === "lib/supabase/konto.ts");
+    assert.match(konto.text, /scope: "others"/);
+    assert.ok(!auth.text.includes("tokenVersion"), "lib/auth.ts prueft noch einen eigenen Zaehler");
   });
 });

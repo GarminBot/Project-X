@@ -10,26 +10,25 @@ import { boolean, date, index, integer, jsonb, pgTable, real, text, timestamp, u
 // holt den Typ) bleibt gpx.ts abhaengigkeitsfrei; umgekehrt waere es das nicht.
 import type { Streckenprofil } from "@/lib/gpx";
 
+/**
+ * Wer der Athlet ist — aber NICHT, wie er sich ausweist.
+ *
+ * Die Zugangsdaten liegen seit der Umstellung auf Supabase Auth in auth.users:
+ * Passwort-Hash, Sitzungen, zweiter Faktor, Widerruf. Die `id` hier ist
+ * dieselbe UUID wie dort, beide Seiten fuehren also denselben Schluessel.
+ *
+ * Die Spalten `password_hash` und `token_version` stehen in der Datenbank noch,
+ * werden aber bewusst nicht mehr gefuehrt — sie fallen mit
+ * db/nach-deploy/zugangsdaten-bei-supabase.sql, sobald DIESER Code live ist.
+ * Sie hier stehen zu lassen waere nicht nur unordentlich: `db.select()` ohne
+ * Spaltenliste selektiert jede Schema-Spalte, und der Drop wuerde damit jede
+ * Seite mit einem 42703 abschiessen.
+ */
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: text("email").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
   name: text("name").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  /**
-   * Zaehler, der ALLE bestehenden Sitzungen entwertet.
-   *
-   * Das Session-Cookie ist ein signiertes JWT mit 30 Tagen Laufzeit, und es gab
-   * keinerlei Weg, es vorzeitig ungueltig zu machen: kein Passwortwechsel, kein
-   * "von allen Geraeten abmelden", kein Widerruf. Wer einmal ein Cookie hatte,
-   * kam einen Monat lang hinein — auch nach einem Passwortwechsel.
-   *
-   * Das Token traegt den Stand mit; stimmt er nicht mehr mit dem hier
-   * ueberein, gilt die Sitzung als beendet. Erhoeht wird er bei einem
-   * Passwortwechsel, einem Reset und beim ausdruecklichen Abmelden aller
-   * Geraete.
-   */
-  tokenVersion: integer("token_version").notNull().default(0),
 });
 
 export const athleteProfiles = pgTable("athlete_profiles", {

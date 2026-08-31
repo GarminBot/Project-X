@@ -26,12 +26,6 @@ export type MfaState = {
 
 export async function starteMfaAction(_prev: MfaState, _formData: FormData): Promise<MfaState> {
   const user = await requireExistingUser();
-  if (user.quelle !== "supabase") {
-    return {
-      ok: false,
-      text: "Für den zweiten Faktor musst du dich einmal neu anmelden. Melde dich ab und wieder an, dann geht es.",
-    };
-  }
   const erg = await starteEinrichtung(user.name || user.email);
   if (!erg.ok) return { ok: false, text: erg.fehler };
   return { qr: erg.qr, geheimnis: erg.geheimnis, faktorId: erg.faktorId };

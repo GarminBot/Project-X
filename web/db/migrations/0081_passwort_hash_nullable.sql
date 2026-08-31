@@ -1,0 +1,19 @@
+-- Der ERSTE von drei Schritten beim Entfernen der Zugangsdaten aus unserer
+-- Tabelle. Die anderen beiden stehen in db/nach-deploy/.
+--
+-- WARUM DREI SCHRITTE: password_hash ist NOT NULL ohne Default. Nimmt der Code
+-- die Spalte aus dem Schema, schreibt er sie nicht mehr — und jeder INSERT
+-- scheitert, solange die Bedingung steht. Droppt man sie stattdessen zuerst,
+-- selektiert die noch laufende Bereitstellung eine Spalte, die es nicht mehr
+-- gibt. Es gibt also keinen Zeitpunkt, an dem sich Drop und Deploy gefahrlos
+-- treffen — ausser man macht die Spalte vorher nullable (CLAUDE.md, bezahlt
+-- mit zwei Ausfaellen).
+--
+-- DIESER SCHRITT IST GEFAHRLOS und darf sofort laufen: der aktuell laufende
+-- Code fuellt die Spalte weiterhin, ihm nimmt die gelockerte Bedingung nichts.
+--
+-- Reihenfolge:
+--   1. diese Migration                          (jetzt, vor dem Deploy)
+--   2. Deploy des Codes ohne die Spalten        (Schema-Zeilen sind entfernt)
+--   3. db/nach-deploy/zugangsdaten-bei-supabase.sql  (nach BEWIESENEM Deploy)
+ALTER TABLE "users" ALTER COLUMN "password_hash" DROP NOT NULL;

@@ -38,7 +38,7 @@ const { SYNC_CLAIM_TTL_MS, beanspruecheSync, gibSyncFrei, laeuftSync } = await i
 async function testkonto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `syncsperre-${Date.now()}@example.invalid`, passwordHash: "x", name: "Syncsperre" })
+    .values({ email: `syncsperre-${Date.now()}@example.invalid`, name: "Syncsperre" })
     .returning({ id: users.id });
   await db.insert(connections).values({ userId: u.id, provider: "strava", accessTokenEnc: "x" });
   await db.insert(connections).values({ userId: u.id, provider: "whoop", accessTokenEnc: "x" });

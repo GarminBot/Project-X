@@ -45,7 +45,7 @@ const { getAthleteProfile, updateAthleteProfile } = await import("../lib/repo.ts
 async function neuerNutzer() {
   const [u] = await db
     .insert(users)
-    .values({ email: `coachstil-${randomUUID()}@test.local`, passwordHash: "x", name: "Stiltest" })
+    .values({ email: `coachstil-${randomUUID()}@test.local`, name: "Stiltest" })
     .returning();
   return u.id;
 }

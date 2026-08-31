@@ -53,7 +53,7 @@ function stubbe(anfragen) {
 async function konto(provider, token) {
   const [u] = await db
     .insert(users)
-    .values({ email: `syncz-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, passwordHash: "x", name: "S" })
+    .values({ email: `syncz-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, name: "S" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   await db.insert(connections).values({
@@ -104,7 +104,7 @@ for (const [provider, funktion, host] of FAELLE) {
 test("Ohne Verbindung bricht der Sync mit einer lesbaren Meldung ab", async (t) => {
   const [u] = await db
     .insert(users)
-    .values({ email: `syncz2-${Date.now()}@example.invalid`, passwordHash: "x", name: "S" })
+    .values({ email: `syncz2-${Date.now()}@example.invalid`, name: "S" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   const anfragen = [];

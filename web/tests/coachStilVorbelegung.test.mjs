@@ -37,7 +37,7 @@ const { executeSettingsTool } = await import("../lib/settingsTool.ts");
 async function neuerNutzer(start) {
   const [u] = await db
     .insert(users)
-    .values({ email: `vorbelegung-${randomUUID()}@test.local`, passwordHash: "x", name: "Vorbelegungstest" })
+    .values({ email: `vorbelegung-${randomUUID()}@test.local`, name: "Vorbelegungstest" })
     .returning();
   await getAthleteProfile(u.id);
   if (start) await updateAthleteProfile(u.id, start);

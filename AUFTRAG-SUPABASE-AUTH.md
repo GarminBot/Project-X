@@ -698,6 +698,98 @@ Ohne Schritt 3 bleibt der Knopf unsichtbar, und ein direkter Aufruf von
 
 ---
 
+## 6h. Phase 5 — der alte Weg ist weg (31.08.2026)
+
+**Ausgangslage, gemessen statt angenommen:** alle vier Produktionskonten waren
+bereits übertragen (`scripts/cutover.mjs`) — Hashes byte-identisch, Identitäten
+vorhanden, kein Konto ohne Gegenstück in `auth.users`. Erst danach durfte der
+alte Weg fallen; andersherum hätte der Drop drei Menschen ausgesperrt.
+
+**Entfernt:** das selbst signierte Sitzungs-JWT samt Cookie, der Übernahme-Weg
+beim Login (`meldeAnMitUebernahme`), der Widerrufs-Zähler `token_version`, die
+bcrypt-Prüfung, `lib/passwort.ts`, sowie `bcryptjs`, `jose` und
+`@types/bcryptjs` aus `package.json`. Der Proxy kennt nur noch die
+Supabase-Sitzung, `lib/auth.ts` nur noch `getClaims()`.
+
+**Ausdrücklich NICHT entfernt: `SESSION_SECRET`.** Aus ihr wird das
+Telegram-Webhook-Geheimnis abgeleitet (`lib/telegramWebhook.ts`). Wer sie mit
+dem alten Anmeldeweg zusammen aufräumt, legt Telegram still lahm — und das
+fällt erst auf, wenn tagelang keine Nachricht mehr ankommt. Ein Wächter hält
+das fest.
+
+### Zwei echte Funde, die erst beim Aufräumen sichtbar wurden
+
+**1. Der Drop hätte die Seite abgeschossen — dieselbe Klasse wie Session 3 und 18.**
+Die nach-deploy-SQL stand bereit, aber `db/schema.ts` führte `password_hash`
+und `token_version` weiterhin. `db.select()` ohne Spaltenliste selektiert JEDE
+Schema-Spalte, und `getAthleteProfile` läuft auf praktisch jeder Seite — der
+Drop hätte also jede authentifizierte Ansicht mit einem `42703` beendet.
+Aufgefallen ist es nicht beim Lesen, sondern weil ein Test einen Nutzer ohne
+`passwordHash` anlegen wollte und an `NOT NULL` scheiterte.
+
+Daraus folgt die Drei-Schritt-Kette, die CLAUDE.md für genau diesen Fall
+vorschreibt (NOT NULL ohne Default):
+
+1. `db/migrations/0081_passwort_hash_nullable.sql` — `DROP NOT NULL`.
+   Gefahrlos und sofort anwendbar, weil der noch laufende Code die Spalte
+   ohnehin füllt. **Lokal UND produktiv angewendet (82/82), vor dem Push.**
+2. Dieser Commit: die Spalten fallen aus dem Schema, die Platzhalter
+   (`"supabase"`, `"oauth:google"`) aus den beiden INSERT-Pfaden.
+3. Nach bewiesenem Deploy: `db/nach-deploy/zugangsdaten-bei-supabase.sql`.
+
+**2. Ein `catch` verschluckte den Prerender-Bailout — der Build brach ab.**
+`getCurrentUser` fängt jeden Fehler und meldet "keine Sitzung". Das ist für ein
+abgelaufenes Token richtig, für den framework-eigenen Bailout von `cookies()`
+aber falsch: die Seite gilt dann als statisch, `requireUser` wirft "Nicht
+angemeldet.", und `next build` bricht bei `/admin` ab. Die Next-Doku nennt
+`unstable_rethrow` ausdrücklich für diesen Fall ("at the top of the catch
+block") und listet `cookies()` neben `redirect()` und `notFound()`. Behoben in
+`lib/auth.ts` und beiden MFA-Funktionen; `/admin` rendert jetzt korrekt als
+dynamisch (ƒ).
+
+Beides ist als Wächter festgehalten, beide mit **bewiesener Gegenprobe**: den
+Fix kurz zurückgedreht, der Test wurde rot, danach wieder grün.
+
+### Die Wächter halten jetzt den neuen Zustand fest
+
+Acht Prüfungen bewachten die Parallel-Phase (`user.quelle`, `hasValidSession`,
+`meldeAnMitUebernahme`, `token_version`). Sie einfach zu löschen hätte die
+Regeln mitgenommen, die dahinter standen — deshalb sind sie umgeschrieben:
+
+- **niemand signiert mehr eigene Sitzungs-Token** (`SignJWT`/`jwtVerify` in
+  keiner Quelldatei)
+- **der Proxy kennt nur noch die Supabase-Sitzung** (kein Rückfall auf das
+  alte Cookie)
+- **das Schema führt die Zugangsdaten nicht mehr** — der Wächter, der Fund 1
+  künftig abfängt
+- **kein Code schreibt Zugangsdaten in unsere Tabelle**
+- **`bcryptjs`/`jose` sind nicht mehr eingebunden**
+- **`SESSION_SECRET` bleibt** (Telegram)
+- **der Drop wartet ausserhalb von `db/migrations/`** — eine Migrationsdatei
+  liefe beim nächsten `db:migrate` von selbst, auch als Nebenwirkung einer ganz
+  anderen Änderung
+- **kein `catch` verschluckt die Bailout-Ausnahme** — der Wächter zu Fund 2
+
+`tests/sitzungWiderruf.test.mjs` bleibt bestehen, weil die Hälfte seiner
+Aussagen weiter gilt (`requireExistingUser` statt `requireUser` in der
+Kontoverwaltung und auf allen OAuth-Routen, 401 statt Umleitung auf den beiden
+Geld-Routen). Der `token_version`-Teil ist ersetzt durch: der Widerruf läuft
+über `signOut({ scope: "others" })` und die Admin-API, und es gibt keinen
+zweiten, eigenen Mechanismus daneben.
+
+**Nachweis:** 2367 Prüfungen grün, Typecheck sauber, Lint 0 Fehler (39
+vorbestehende Warnungen), Build erfolgreich mit `/admin` als dynamischer Route.
+
+### Was jetzt noch offen ist
+
+- **Nach dem Deploy** (Live-Stand auf `/admin` gegen den Commit prüfen, nicht
+  abwarten): `db/nach-deploy/zugangsdaten-bei-supabase.sql` ausführen.
+- **E-Mail-Bestätigung**: gebaut, aber ausgeschaltet — sie braucht den
+  Mailversand über die eigene Domain.
+- **Apple-Login**: zurückgestellt.
+
+---
+
 ## 7. Was du selbst tun musst
 
 Nichts davon kann ich von hier aus erledigen:

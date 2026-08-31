@@ -53,7 +53,7 @@ const inTagen = (n) => {
 async function konto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `gpx-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, passwordHash: "x", name: "Gpx" })
+    .values({ email: `gpx-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, name: "Gpx" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   return u.id;

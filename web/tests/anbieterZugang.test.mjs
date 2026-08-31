@@ -59,7 +59,7 @@ function stubbeTokenEndpunkt() {
 async function konto(provider, { access = "alt", refresh = "refresh-alt", abgelaufen = false, ohneRefresh = false } = {}) {
   const [u] = await db
     .insert(users)
-    .values({ email: `zug-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, passwordHash: "x", name: "Z" })
+    .values({ email: `zug-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, name: "Z" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   await db.insert(connections).values({
@@ -159,7 +159,7 @@ test("Polar hat keine Erneuerung — und braucht auch keine", async (t) => {
 test("Nicht verbunden ist ein eigener Fehlertyp mit lesbarem Namen", async (t) => {
   const [u] = await db
     .insert(users)
-    .values({ email: `zug2-${Date.now()}@example.invalid`, passwordHash: "x", name: "Z" })
+    .values({ email: `zug2-${Date.now()}@example.invalid`, name: "Z" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   t.after(async () => {

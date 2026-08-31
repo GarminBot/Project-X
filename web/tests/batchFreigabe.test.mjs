@@ -51,7 +51,7 @@ async function freigeben(userId, batchId) {
 async function testkonto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `batchtest-${Date.now()}@example.invalid`, passwordHash: "x", name: "Batchtest" })
+    .values({ email: `batchtest-${Date.now()}@example.invalid`, name: "Batchtest" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id });
   return u.id;

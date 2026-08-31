@@ -18,10 +18,12 @@
 // Deshalb geht jeder dieser Vorgaenge durch dieses Modul, und jeder haelt
 // BEIDE Seiten synchron.
 //
-// ── WARUM public.users.password_hash WEITER GESCHRIEBEN WIRD ───────────────
-// Nicht aus Bequemlichkeit, sondern als Rueckweg: solange dort ein gueltiger
-// Hash steht, ist ein `git revert` auf den alten Anmeldeweg folgenlos. Erst
-// Phase 5 gibt diesen Rueckweg auf — und zwar bewusst und mit Abstand.
+// ── public.users TRAEGT KEINE ZUGANGSDATEN MEHR ────────────────────────────
+// Waehrend der Umstellung wurden password_hash und token_version parallel
+// mitgeschrieben, damit ein revert auf den alten Anmeldeweg folgenlos bleibt.
+// Alle vier Konten sind uebertragen (gemessen: die Hashes waren
+// byte-identisch), also ist dieser Rueckweg nicht mehr noetig — die Spalten
+// verschwinden mit der naechsten Migration.
 //
 // ── WIDERRUF OHNE PRO-PLAN ─────────────────────────────────────────────────
 // `users.token_version` hat bei Supabase kein Gegenstueck, und die
@@ -39,10 +41,6 @@
 // benannt; das Cookie traegt weiterhin maxAge 30 Tage, was den Normalfall
 // (verlorenes Geraet, fremder Browser) abdeckt, aber keinen Angreifer, der den
 // Wert kopiert hat.
-import { eq, sql } from "drizzle-orm";
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { hashPassword } from "../passwort";
 import { supabaseAdmin } from "./admin";
 import { supabaseServer } from "./server";
 
@@ -75,65 +73,6 @@ export async function meldeAn(email: string, passwort: string): Promise<KontoErg
     return { ok: false, fehler: "E-Mail oder Passwort ist falsch." };
   }
   return { ok: true };
-}
-
-/**
- * Meldet an und uebernimmt ein Bestandskonto dabei, falls es noch nicht bei
- * Supabase liegt.
- *
- * ── WARUM DAS BESSER IST ALS EIN STICHTAG ─────────────────────────────────
- * Die Alternative waere, alle Konten an einem Tag in einem Rutsch zu
- * uebertragen. Das hat zwei Nachteile: es gibt einen Zeitpunkt, an dem etwas
- * schiefgehen kann und ALLE betroffen sind, und jeder muss sich danach neu
- * anmelden.
- *
- * Hier wandert stattdessen jeder Athlet bei seiner naechsten Anmeldung von
- * selbst hinueber — mit seiner bestehenden UUID (die 19 Fremdschluessel
- * bleiben unberuehrt) und seinem bestehenden bcrypt-Hash (er merkt nichts).
- * Faellt die Uebernahme fuer einen Athleten aus, bleibt genau der auf dem
- * alten Weg und kommt trotzdem hinein.
- *
- * Der Hash wird UNVERAENDERT weitergereicht, nie das Klartext-Passwort neu
- * gehasht: in Phase 0 gemessen, dass Supabase `$2b$` uebernimmt, ohne neu zu
- * hashen.
- */
-export async function meldeAnMitUebernahme(
-  email: string,
-  passwort: string,
-  konto: { id: string; email: string; name: string; passwordHash: string },
-): Promise<KontoErgebnis> {
-  const erst = await meldeAn(email, passwort);
-  if (erst.ok) return erst;
-
-  // Kein Konto bei Supabase? Dann uebernehmen — aber nur, wenn das Passwort
-  // gegen unseren Bestand stimmt. Sonst waere das hier ein Weg, die
-  // Supabase-Pruefung zu umgehen.
-  const { verifyPassword } = await import("../passwort");
-  if (!(await verifyPassword(passwort, konto.passwordHash))) {
-    return { ok: false, fehler: "E-Mail oder Passwort ist falsch." };
-  }
-
-  const admin = supabaseAdmin();
-  const { error } = await admin.auth.admin.createUser({
-    id: konto.id,
-    email: konto.email,
-    password_hash: konto.passwordHash,
-    email_confirm: true,
-    user_metadata: { name: konto.name },
-  });
-  // Ein bereits vorhandenes Konto ist kein Fehlschlag: dann lag die Ursache
-  // des ersten Versuchs woanders (z.B. Passwoerter auseinandergelaufen), und
-  // der zweite Anlauf unten klaert das.
-  if (error && !/already|exists|registered|duplicate/i.test(error.message)) {
-    console.error("Supabase: Uebernahme fehlgeschlagen:", error.message);
-    return { ok: false, fehler: "Anmeldung fehlgeschlagen. Bitte später erneut versuchen." };
-  }
-
-  const zweit = await meldeAn(email, passwort);
-  if (!zweit.ok) {
-    console.error(`Supabase: Uebernahme von ${konto.id} lief durch, Anmeldung danach nicht.`);
-  }
-  return zweit;
 }
 
 /**
@@ -188,10 +127,7 @@ export async function meldeAb(): Promise<void> {
 /**
  * Meldet alle ANDEREN Geraete ab, das eigene bleibt angemeldet.
  *
- * Gemessen: `scope: "others"` tut genau das. Der frueher dafuer genutzte
- * Zaehler `token_version` wird weiterhin mit erhoeht, solange der alte
- * Anmeldeweg als Rueckfall existiert — sonst blieben Sitzungen aus der Zeit
- * davor gueltig.
+ * Gemessen: `scope: "others"` tut genau das.
  */
 export async function meldeAndereGeraeteAb(userId: string): Promise<void> {
   if (supabaseAktiv()) {
@@ -202,10 +138,6 @@ export async function meldeAndereGeraeteAb(userId: string): Promise<void> {
       console.error("Supabase: signOut(others) fehlgeschlagen:", err);
     }
   }
-  await db
-    .update(users)
-    .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
-    .where(eq(users.id, userId));
 }
 
 /**
@@ -225,12 +157,6 @@ export async function setzePasswortAlsAdmin(userId: string, neuesPasswort: strin
       return { ok: false, fehler: "Das Passwort konnte nicht gesetzt werden. Bitte später erneut versuchen." };
     }
   }
-  // Der Rueckweg: solange hier ein gueltiger Hash steht, ist ein revert auf
-  // den alten Anmeldeweg folgenlos.
-  await db
-    .update(users)
-    .set({ passwordHash: await hashPassword(neuesPasswort), tokenVersion: sql`${users.tokenVersion} + 1` })
-    .where(eq(users.id, userId));
   return { ok: true };
 }
 
@@ -266,11 +192,32 @@ export async function wechsleEigenesPasswort(userId: string, neuesPasswort: stri
       return { ok: true };
     }
   }
-  await db
-    .update(users)
-    .set({ passwordHash: await hashPassword(neuesPasswort), tokenVersion: sql`${users.tokenVersion} + 1` })
-    .where(eq(users.id, userId));
   return { ok: true };
+}
+
+/**
+ * Stimmt dieses Passwort fuer das angemeldete Konto?
+ *
+ * Gebraucht vor unwiderruflichen Schritten (Konto loeschen, Passwortwechsel).
+ * Frueher lief das gegen `public.users.password_hash`; seit die Passwoerter
+ * bei Supabase liegen, ist der ehrliche Weg, sie dort pruefen zu lassen.
+ *
+ * ── WARUM DAS DIE SITZUNG NICHT STOERT ────────────────────────────────────
+ * Geprueft wird mit einem EIGENEN, sitzungslosen Client: `signInWithPassword`
+ * auf dem normalen Server-Client wuerde die Cookies neu schreiben und damit
+ * die laufende Sitzung ersetzen — bei einem falschen Passwort saehe der
+ * Athlet sich unvermittelt abgemeldet, obwohl er nur einen Tippfehler hatte.
+ */
+export async function passwortStimmt(email: string, passwort: string): Promise<boolean> {
+  if (!supabaseAktiv()) return false;
+  const { createClient } = await import("@supabase/supabase-js");
+  const pruefer = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL as string,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY as string,
+    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
+  );
+  const { error } = await pruefer.auth.signInWithPassword({ email, password: passwort });
+  return !error;
 }
 
 /**

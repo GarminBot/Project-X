@@ -41,7 +41,7 @@ const { beanspruecheTokenRefresh, gibTokenRefreshFrei } = await import("../lib/r
 async function testkonto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `garmin-${Date.now()}@example.invalid`, passwordHash: "x", name: "Garmintest" })
+    .values({ email: `garmin-${Date.now()}@example.invalid`, name: "Garmintest" })
     .returning({ id: users.id });
   await db.insert(connections).values({ userId: u.id, provider: "garmin", accessTokenEnc: "x" });
   return u.id;

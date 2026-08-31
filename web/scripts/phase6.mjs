@@ -11,7 +11,6 @@
 
 import { Pool } from "pg";
 import { readFileSync } from "node:fs";
-import { SignJWT } from "jose";
 // Aus der Registry, nicht abgetippt: aendert jemand das Modell, folgt der Nachweis.
 import { MODELLE } from "../lib/llm/modelle.ts";
 
@@ -51,12 +50,30 @@ async function konto(email, wahl) {
       [u.id, wahl],
     );
   }
-  const token = await new SignJWT({ email, name: "Nachweis" })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(u.id)
-    .setExpirationTime("1h")
-    .sign(new TextEncoder().encode(env.SESSION_SECRET));
-  return { id: u.id, cookie: `aicoach_session=${token}` };
+  // Seit der Umstellung auf Supabase Auth gibt es kein eigenes Sitzungs-Cookie
+  // mehr, das sich hier selbst signieren liesse. Die Sitzung kommt jetzt von
+  // dort — die Registrierung oben hat das Konto bereits angelegt.
+  const anmeldung = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: { apikey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "TestPass!2345" }),
+  });
+  const sitzung = await anmeldung.json();
+  if (!sitzung.access_token) {
+    throw new Error(`Anmeldung fehlgeschlagen: ${JSON.stringify(sitzung).slice(0, 160)}`);
+  }
+  const ref = new URL(env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
+  const wert = Buffer.from(
+    JSON.stringify({
+      access_token: sitzung.access_token,
+      refresh_token: sitzung.refresh_token,
+      expires_at: Math.floor(Date.now() / 1000) + sitzung.expires_in,
+      expires_in: sitzung.expires_in,
+      token_type: "bearer",
+      user: sitzung.user,
+    }),
+  ).toString("base64url");
+  return { id: u.id, cookie: `sb-${ref}-auth-token=base64-${wert}` };
 }
 
 async function nachricht(k, text, anhaenge = []) {

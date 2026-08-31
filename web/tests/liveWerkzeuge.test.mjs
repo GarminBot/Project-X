@@ -160,7 +160,7 @@ test("Jedes Live-Werkzeug ist mit Athletenworten auffindbar", async (t) => {
 test("Nicht verbunden ist eine Auskunft, keine Stoerung", async (t) => {
   const [u] = await db
     .insert(users)
-    .values({ email: `live-${Date.now()}@example.invalid`, passwordHash: "x", name: "Live" })
+    .values({ email: `live-${Date.now()}@example.invalid`, name: "Live" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   t.after(async () => {
@@ -196,7 +196,7 @@ test("Nicht verbunden ist eine Auskunft, keine Stoerung", async (t) => {
 test("Ein Anbieter-Fehler kippt die Antwort nicht", async (t) => {
   const [u] = await db
     .insert(users)
-    .values({ email: `live2-${Date.now()}@example.invalid`, passwordHash: "x", name: "Live2" })
+    .values({ email: `live2-${Date.now()}@example.invalid`, name: "Live2" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   // Verbunden, aber der Anbieter antwortet gleich mit einem Fehler.

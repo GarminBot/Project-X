@@ -36,7 +36,7 @@ const { trenneVerbindung } = await import("../lib/verbindungTrennen.ts");
 
 async function konto() {
   const id = randomUUID();
-  await db.insert(users).values({ id, email: `indoor-${id}@test.local`, passwordHash: "x", name: "Indoor-Test" });
+  await db.insert(users).values({ id, email: `indoor-${id}@test.local`, name: "Indoor-Test" });
   await db.insert(athleteProfiles).values({ userId: id, sport: "rad", level: "amateur" });
   return id;
 }

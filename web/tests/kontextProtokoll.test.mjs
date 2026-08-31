@@ -42,7 +42,7 @@ const HEUTE = todayIsoZurich();
 async function testkonto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `ktx-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, passwordHash: "x", name: "Ktx" })
+    .values({ email: `ktx-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, name: "Ktx" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({
     userId: u.id,

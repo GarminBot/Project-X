@@ -36,7 +36,7 @@ const { beanspruchePlanNeuplanung, gibPlanNeuplanungFrei } = await import("../li
 async function testkonto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `plansperre-${Date.now()}@example.invalid`, passwordHash: "x", name: "Plansperre" })
+    .values({ email: `plansperre-${Date.now()}@example.invalid`, name: "Plansperre" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id });
   return u.id;

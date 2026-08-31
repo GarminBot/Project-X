@@ -131,7 +131,7 @@ test("verworfen wird feldweise, nicht der ganze Datensatz", async (t) => {
 
 test("kein Sync-Weg kann die Pruefung umgehen", async (t) => {
   const email = `grenzen-${randomUUID()}@example.invalid`;
-  const [u] = await db.insert(users).values({ email, passwordHash: "x", name: "Grenzen-Test" }).returning({ id: users.id });
+  const [u] = await db.insert(users).values({ email, name: "Grenzen-Test" }).returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
   const lies = async (quelle) => {
     const [r] = await db

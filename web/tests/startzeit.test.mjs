@@ -44,7 +44,7 @@ const { and, eq } = await import("drizzle-orm");
 async function konto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `startzeit-${crypto.randomUUID()}@example.invalid`, passwordHash: "x", name: "Startzeit" })
+    .values({ email: `startzeit-${crypto.randomUUID()}@example.invalid`, name: "Startzeit" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
   return u.id;

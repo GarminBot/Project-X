@@ -36,7 +36,7 @@ const { lastDaysZurich } = await import("../lib/time.ts");
 async function konto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `zufuhr-${randomUUID()}@example.invalid`, passwordHash: "x", name: "Zufuhr" })
+    .values({ email: `zufuhr-${randomUUID()}@example.invalid`, name: "Zufuhr" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
   // Ohne Koerperdaten kann berechneTdee nichts — dann bleibt der Bedarf null

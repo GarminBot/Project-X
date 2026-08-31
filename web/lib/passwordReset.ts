@@ -17,7 +17,6 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { passwordResetTokens, users } from "@/db/schema";
-import { hashPassword, verifyPassword } from "./passwort";
 
 /**
  * Eine Stunde. Kurz genug, dass ein liegengebliebener Link nicht monatelang
@@ -79,7 +78,6 @@ export async function loeseResetEin(token: string, neuesPasswort: string): Promi
   const ungueltig = { ok: false as const, fehler: "Dieser Link ist ungültig oder abgelaufen. Lass dir einen neuen geben." };
   if (!zeile || zeile.usedAt || zeile.expiresAt.getTime() < Date.now()) return ungueltig;
 
-  const hash = await hashPassword(neuesPasswort);
   // Das Verbrauchen ist die Bedingung: zwei gleichzeitige Einloesungen
   // desselben Links duerfen nicht beide das Passwort setzen.
   const verbraucht = await db
@@ -133,8 +131,14 @@ export async function wechslePasswort(
   if (altesPasswort === neuesPasswort) {
     return { ok: false, fehler: "Das neue Passwort ist dasselbe wie das alte." };
   }
-  const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  if (!u || !(await verifyPassword(altesPasswort, u.passwordHash))) {
+  // Das alte Passwort wird gegen SUPABASE geprueft — dort liegen die
+  // Zugangsdaten. Diese Pruefung bleibt bewusst bestehen, obwohl Supabase
+  // einen Wechsel innerhalb von 24 Stunden nach der Anmeldung auch ohne
+  // Nachweis zuliesse: wer ein fremdes offenes Geraet erwischt, soll das Konto
+  // nicht uebernehmen koennen, ohne das Passwort zu kennen.
+  const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  const { passwortStimmt } = await import("./supabase/konto");
+  if (!u || !(await passwortStimmt(u.email, altesPasswort))) {
     return { ok: false, fehler: "Das aktuelle Passwort stimmt nicht." };
   }
   // Der Schreibvorgang liegt in lib/supabase/konto.ts, damit auth.users und
@@ -154,13 +158,10 @@ export async function wechslePasswort(
  * Sitzung sofort ein frisches Cookie geben kann — sonst wuerde sich der Athlet
  * mit diesem Knopf als Erstes selbst hinauswerfen.
  */
-export async function meldeAlleGeraeteAb(userId: string): Promise<number> {
-  // Der Zaehler allein wuerde bei einer Supabase-Sitzung nichts bewirken —
-  // ein Knopf, der bestaetigt und nichts tut. meldeAndereGeraeteAb erledigt
-  // beides: signOut mit scope "others" (gemessen: anderes Geraet weg, eigenes
-  // bleibt) und den Zaehler fuer den alten Weg.
+export async function meldeAlleGeraeteAb(userId: string): Promise<void> {
+  // signOut mit scope "others": gemessen meldet das die anderen Geraete ab und
+  // laesst dieses angemeldet. Der frueher genutzte Zaehler users.token_version
+  // hat bei einer Supabase-Sitzung keine Wirkung und ist entfallen.
   const { meldeAndereGeraeteAb } = await import("./supabase/konto");
   await meldeAndereGeraeteAb(userId);
-  const [u] = await db.select({ v: users.tokenVersion }).from(users).where(eq(users.id, userId)).limit(1);
-  return u?.v ?? 0;
 }

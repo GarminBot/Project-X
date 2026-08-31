@@ -38,7 +38,7 @@ const { toAlternatingMessages } = await import("../lib/conversation.ts");
 async function testkonto(name = "Chat") {
   const [u] = await db
     .insert(users)
-    .values({ email: `chat-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, passwordHash: "x", name })
+    .values({ email: `chat-${Date.now()}-${Math.floor(performance.now() * 1000)}@example.invalid`, name })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur", coachIntroCompleted: true });
   return u.id;

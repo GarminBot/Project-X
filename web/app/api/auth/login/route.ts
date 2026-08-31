@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { createSessionToken, findUserByEmail, setSessionCookie, verifyPassword } from "@/lib/auth";
+import { findUserByEmail } from "@/lib/auth";
 import { LOGIN_REGEL, ipAus, limitZuruecksetzen, pruefeUndZaehle } from "@/lib/rateLimit";
-import { meldeAnMitUebernahme, supabaseAktiv } from "@/lib/supabase/konto";
+import { meldeAn } from "@/lib/supabase/konto";
 
 export const runtime = "nodejs";
 
@@ -48,45 +48,24 @@ export async function POST(req: Request) {
       return Response.json({ error: "E-Mail oder Passwort ist falsch." }, { status: 401 });
     }
 
-    // ── ANMELDUNG UEBER SUPABASE, MIT UEBERNAHME ────────────────────────
-    //
-    // Liegt das Konto dort noch nicht (jeder Bestandsathlet bis zu seiner
-    // naechsten Anmeldung), wird es bei dieser Gelegenheit uebernommen —
-    // gleiche UUID, gleicher bcrypt-Hash, niemand braucht ein neues Passwort.
-    // Scheitert dieser Weg als Ganzes, greift darunter der alte.
-    if (supabaseAktiv()) {
-      const ergebnis = await meldeAnMitUebernahme(email, password, {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        passwordHash: user.passwordHash,
-      });
-      if (ergebnis.ok) {
-        await limitZuruecksetzen("login", email);
-        // ── ZWEITER FAKTOR ────────────────────────────────────────────
-        // Die Sitzung besteht jetzt, ist aber nur aal1. Hat der Athlet einen
-        // bestaetigten Faktor, fehlt noch der Code — der Client zeigt dann
-        // den zweiten Schritt statt weiterzuleiten. Bis der Code stimmt,
-        // haelt das Gate in requireExistingUser jede Seite zurueck.
-        const { fehltDerCode } = await import("@/lib/supabase/mfa");
-        if (await fehltDerCode()) {
-          return Response.json({ ok: true, mfa: true });
-        }
-        return Response.json({ ok: true, redirect: "/" });
-      }
+    // Die Uebernahme von Bestandskonten ist entfallen: alle Konten sind
+    // uebertragen (gemessen, die Hashes waren byte-identisch). Bliebe sie
+    // stehen, wuerde sie public.users.password_hash lesen — genau die Spalte,
+    // die jetzt verschwindet.
+    const ergebnis = await meldeAn(email, password);
+    if (!ergebnis.ok) {
       return Response.json({ error: ergebnis.fehler }, { status: 401 });
     }
-
-    if (!(await verifyPassword(password, user.passwordHash))) {
-      return Response.json({ error: "E-Mail oder Passwort ist falsch." }, { status: 401 });
-    }
-    // Geschafft — der Zaehler faengt wieder bei null an, damit ein paar
-    // Vertipper von gestern niemanden morgen aussperren.
     await limitZuruecksetzen("login", email);
 
-    const token = await createSessionToken({ sub: user.id, email: user.email, name: user.name, ver: user.tokenVersion });
-    await setSessionCookie(token);
-
+    // ── ZWEITER FAKTOR ────────────────────────────────────────────────
+    // Die Sitzung besteht jetzt, ist aber nur aal1. Hat der Athlet einen
+    // bestaetigten Faktor, fehlt noch der Code — der Client zeigt dann den
+    // zweiten Schritt statt weiterzuleiten.
+    const { fehltDerCode } = await import("@/lib/supabase/mfa");
+    if (await fehltDerCode()) {
+      return Response.json({ ok: true, mfa: true });
+    }
     return Response.json({ ok: true, redirect: "/" });
   } catch (err) {
     console.error("Login fehlgeschlagen:", err);

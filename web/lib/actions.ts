@@ -1153,10 +1153,9 @@ export async function wechslePasswortAction(_prev: KontoState, formData: FormDat
   const { wechslePasswort } = await import("./passwordReset");
   const r = await wechslePasswort(user.sub, alt, neu);
   if (!r.ok) return { ok: false, text: r.fehler };
-  // Der Wechsel entwertet ALLE Sitzungen — auch diese. Deshalb sofort ein
-  // frisches Cookie mit dem neuen Stand, sonst wirft sich der Athlet mit dem
-  // eigenen Passwortwechsel als Erstes selbst hinaus.
-  await neuesCookie(user.sub);
+  // Kein frisches Cookie noetig: gemessen (scripts/phase2-widerruf.mjs) meldet
+  // ein Wechsel ueber die eigene Sitzung die ANDEREN Geraete ab und laesst
+  // dieses angemeldet. Der frueher noetige Neuausstellung entfaellt damit.
   return { ok: true, text: "Passwort geändert. Alle anderen Geräte wurden abgemeldet." };
 }
 
@@ -1187,24 +1186,9 @@ export async function alleGeraeteAbmeldenAction(_prev: KontoState, _formData: Fo
   const user = await requireExistingUser();
   const { meldeAlleGeraeteAb } = await import("./passwordReset");
   await meldeAlleGeraeteAb(user.sub);
-  // Nur der alte Weg braucht ein frisches Cookie: dort ist die eigene Sitzung
-  // durch den erhoehten Zaehler mit entwertet worden. Bei einer
-  // Supabase-Sitzung bleibt das eigene Geraet ohnehin angemeldet
-  // (scope "others"), und ein zusaetzlich gesetztes Alt-Cookie waere ein
-  // zweiter, ueberfluessiger Zugang.
-  if (user.quelle !== "supabase") await neuesCookie(user.sub);
+  // Kein frisches Cookie noetig: signOut mit scope "others" laesst das eigene
+  // Geraet angemeldet, und ein eigenes Sitzungs-Cookie gibt es nicht mehr.
   return { ok: true, text: "Alle anderen Geräte sind abgemeldet. Dieses hier bleibt angemeldet." };
-}
-
-/** Holt den aktuellen Widerrufs-Stand und setzt ein passendes Cookie. */
-async function neuesCookie(userId: string): Promise<void> {
-  const { createSessionToken, setSessionCookie } = await import("./auth");
-  const { db } = await import("@/db");
-  const { users } = await import("@/db/schema");
-  const { eq } = await import("drizzle-orm");
-  const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  if (!u) return;
-  await setSessionCookie(await createSessionToken({ sub: u.id, email: u.email, name: u.name, ver: u.tokenVersion }));
 }
 
 /**
@@ -1227,12 +1211,10 @@ export async function loescheEigenesKontoAction(_prev: KontoState, formData: For
   if (bestaetigung !== user.email.toLowerCase()) {
     return { ok: false, text: "Zum Bestätigen bitte die eigene E-Mail-Adresse eintippen." };
   }
-  const { verifyPassword } = await import("./auth");
-  const { db } = await import("@/db");
-  const { users } = await import("@/db/schema");
-  const { eq } = await import("drizzle-orm");
-  const [u] = await db.select().from(users).where(eq(users.id, user.sub)).limit(1);
-  if (!u || !(await verifyPassword(passwort, u.passwordHash))) {
+  // Geprueft wird gegen Supabase — dort liegen die Zugangsdaten.
+  // public.users.password_hash traegt nur noch einen Platzhalter.
+  const { passwortStimmt } = await import("./supabase/konto");
+  if (!(await passwortStimmt(user.email, passwort))) {
     return { ok: false, text: "Das Passwort stimmt nicht." };
   }
   // BEIDE Seiten. Bliebe die auth.users-Zeile stehen, koennte sich die

@@ -32,7 +32,7 @@ const ROUTE = readFileSync(new URL("../app/api/cron/activity-check/route.ts", im
 
 async function testkonto() {
   const id = randomUUID();
-  await db.insert(users).values({ id, email: `tick-${id}@test.invalid`, passwordHash: "x", name: "Tick-Test" });
+  await db.insert(users).values({ id, email: `tick-${id}@test.invalid`, name: "Tick-Test" });
   await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level: "amateur" });
   return id;
 }

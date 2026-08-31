@@ -37,7 +37,7 @@ const { setzeZyklusEinwilligung, upsertHealthMetrics } = await import("../lib/re
 async function konto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `art9-${randomUUID()}@example.invalid`, passwordHash: "x", name: "Art9" })
+    .values({ email: `art9-${randomUUID()}@example.invalid`, name: "Art9" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
   return u.id;
