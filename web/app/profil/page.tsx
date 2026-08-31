@@ -268,7 +268,7 @@ export default async function ProfilPage({
               Radios statt Knöpfe: funktioniert ohne Client-JavaScript und
               speichert mit demselben Absenden wie der Rest des Formulars. */}
           <fieldset>
-            <legend className="mb-1 text-xs text-zinc-500">Wie der Coach mit dir redet</legend>
+            <legend className="mb-1 text-xs text-zinc-500">Wer dich begleitet</legend>
             <div className="grid gap-2 sm:grid-cols-3">
               {COACH_STIL_ANZEIGE.map((s) => (
                 <label

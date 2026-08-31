@@ -17,7 +17,7 @@ import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { pruefeAbschluss } from "./onboardingAbschluss";
-import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil } from "./coachStil";
+import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil, NAMEN_ZUORDNUNG } from "./coachStil";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
@@ -110,7 +110,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         type: "string",
         enum: [...COACH_STYLES],
         description:
-          "Wie du auftrittst: director = direkt und knapp, partner = warm und ausgewogen, companion = ohne Druck. NUR setzen, wenn er es ausdruecklich sagt ('sei direkter', 'nimm den Druck raus') — NIE aus seinem Schreibstil ableiten. Wirkt ab der NAECHSTEN Nachricht: sag zu, statt zu behaupten, du schreibst schon anders.",
+          `Wie du auftrittst: director = direkt und knapp, partner = warm und ausgewogen, companion = ohne Druck. Nennt er einen NAMEN, ist das dasselbe (${NAMEN_ZUORDNUNG}). NUR setzen, wenn er es ausdruecklich sagt ('sei direkter', 'nimm den Druck raus') — NIE aus seinem Schreibstil ableiten. Wirkt ab der NAECHSTEN Nachricht: sag zu, statt zu behaupten, du schreibst schon anders.`,
       },
       replyLength: {
         type: "string",

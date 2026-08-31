@@ -267,5 +267,14 @@ test("der Stil kostet wenig — die Zahl steht hier, damit ein Zuwachs auffaellt
     REPLY_LENGTHS.map((length) => stilSuffix({ style, length, approach: "balanced" }).length),
   );
   const max = Math.max(...groessen);
-  assert.ok(max < 800, `der groesste Stil-Suffix hat ${max} Zeichen (~${Math.round(max / 3.6)} Tokens) — das ist mehr als geplant`);
+  // 800 -> 900 am 31.08., als die Namen dazukamen: der Suffix traegt jetzt
+  // "Du heisst Kai — sag das, wenn er dich fragt ...". Das sind rund 30
+  // Tokens pro Nachricht, und sie sind der Preis dafuer, dass der Coach
+  // ueberhaupt einen Namen hat.
+  //
+  // Die Grenze wandert nur mit einer Begruendung. Wer sie das naechste Mal
+  // anhebt, soll erst nachsehen, ob der Zuwachs wirklich noetig ist — der
+  // Suffix geht bei JEDER Nachricht mit und liegt hinter allen Cache-Grenzen,
+  // wird also nie gecacht.
+  assert.ok(max < 900, `der groesste Stil-Suffix hat ${max} Zeichen (~${Math.round(max / 3.6)} Tokens) — das ist mehr als geplant`);
 });

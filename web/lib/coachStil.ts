@@ -235,9 +235,23 @@ export const PFLICHT_UNBERUEHRT = `Das aendert nur das WIE. Was du entscheidest,
  * Schutz, der heute schon greift.
  */
 export function stilSuffix(stil: CoachStil): string {
+  // DER NAME STEHT IM SUFFIX, DIE ERSTE-PERSON-REGEL IM BASISBLOCK.
+  //
+  // Der Name ist pro Charakter verschieden und gehoert deshalb hierher; die
+  // Regel dagegen gilt fuer jeden und wuerde den geteilten Cache zersplittern,
+  // stuende sie hier. Sie ist im Basisblock ausdruecklich auf diesen Fall
+  // geschrieben ("nie ueber dich selbst in der dritten Person, auch dann
+  // nicht, wenn du einen Namen traegst") und wird mit dem Namen erst scharf:
+  // Sprachmodelle rutschen bei gegebenem Namen gern in die dritte Person
+  // ("Kai hat den Longrun verschoben"), und der Betreiber hat ausdruecklich
+  // die Ich-Form verlangt.
+  //
+  // Der Zusatz "sonst spielt er keine Rolle" ist wichtiger, als er aussieht:
+  // ohne ihn baut ein Modell den Namen gern in jede zweite Antwort ein.
   return `
 
 ## Wie du auftrittst
+Du heisst ${nameFuerStil(stil.style)} — sag das, wenn er dich fragt oder du dich vorstellst; sonst spielt der Name keine Rolle.
 ${STIL_TEXTE[stil.style]}
 ${LAENGEN_TEXTE[stil.length]}
 ${PFLICHT_UNBERUEHRT}`;
@@ -305,10 +319,30 @@ export function ansatzZeile(approach: TrainingApproach): string {
  * zurueckgewiesen.
  */
 export const COACH_STIL_ANZEIGE: { id: CoachStyle; name: string; beschreibung: string }[] = [
-  { id: "director", name: "Director", beschreibung: "Sagt dir klar, was er empfiehlt, und benennt Risiken zuerst. Knapp, ohne Umschweife." },
-  { id: "partner", name: "Partner", beschreibung: "Warm und ausgewogen. Ordnet ein, feiert Fortschritte, bleibt sachlich." },
-  { id: "companion", name: "Companion", beschreibung: "Ohne Druck. Ermutigend, und ein Rückschlag ist nie ein Vorwurf." },
+  { id: "director", name: "Kai", beschreibung: "Sagt dir klar, was er empfiehlt, und benennt Risiken zuerst. Knapp, ohne Umschweife." },
+  { id: "partner", name: "Ruben", beschreibung: "Warm und ausgewogen. Ordnet ein, feiert Fortschritte, bleibt sachlich." },
+  { id: "companion", name: "Mila", beschreibung: "Ohne Druck. Ermutigend, und ein Rückschlag ist nie ein Vorwurf." },
 ];
+
+/**
+ * Der Name, den der Coach traegt — DIESELBE Quelle wie die Auswahl auf
+ * /profil. Wer den Namen dort aendert, aendert ihn auch im Prompt; zwei
+ * Listen koennten auseinanderlaufen, und der Coach hiesse dann in der
+ * Oberflaeche anders als in seiner eigenen Vorstellung.
+ */
+export function nameFuerStil(style: CoachStyle): string {
+  return COACH_STIL_ANZEIGE.find((s) => s.id === style)?.name ?? "";
+}
+
+/**
+ * Damit der Coach versteht, was der Athlet meint, wenn er einen NAMEN nennt.
+ *
+ * In der Datenbank stehen nur die Kennungen. Sagt jemand "ich haette lieber
+ * Mila", muss das Werkzeug `companion` setzen — ohne diese Zuordnung in der
+ * Werkzeug-Beschreibung kann der Coach den Wunsch nicht umsetzen und wuerde
+ * den Namen fuer einen Tippfehler halten.
+ */
+export const NAMEN_ZUORDNUNG = COACH_STIL_ANZEIGE.map((s) => `${s.name} = ${s.id}`).join(", ");
 
 /** Dasselbe fuer die Antwortlaenge. */
 export const REPLY_LENGTH_ANZEIGE: { id: ReplyLength; name: string }[] = [

@@ -119,6 +119,40 @@ test("die Karte sagt dem Athleten, was NICHT passiert", () => {
   assert.match(seite, /Vorrang vor dem eingestellten Auftreten/);
 });
 
+test("die Namen stehen an EINER Stelle und speisen auch den Prompt", async () => {
+  // Vier Stellen, nicht drei: die Auswahl auf /profil, der Prompt-Suffix
+  // ("Du heisst Kai"), die Werkzeug-Beschreibung (damit "ich haette lieber
+  // Mila" verstanden wird) und der Werkzeug-Katalog (damit der Coach das
+  // Werkzeug ueberhaupt findet). Alle vier lesen aus COACH_STIL_ANZEIGE —
+  // zwei Listen wuerden auseinanderlaufen, und der Coach hiesse in der
+  // Oberflaeche anders als in seiner eigenen Vorstellung.
+  const { nameFuerStil, stilSuffix, NAMEN_ZUORDNUNG } = await import("../lib/coachStil.ts");
+  for (const e of COACH_STIL_ANZEIGE) {
+    assert.equal(nameFuerStil(e.id), e.name);
+    const suffix = stilSuffix({ style: e.id, length: "mittel", approach: "balanced" });
+    assert.ok(suffix.includes(`Du heisst ${e.name}`), `der Suffix nennt den Namen ${e.name} nicht`);
+    assert.ok(NAMEN_ZUORDNUNG.includes(`${e.name} = ${e.id}`), `die Zuordnung kennt ${e.name} nicht`);
+  }
+  // Das Werkzeug muss die Zuordnung ausgeben, sonst haelt der Coach einen
+  // genannten Namen fuer einen Tippfehler.
+  const w = readFileSync(new URL("../lib/settingsTool.ts", import.meta.url), "utf8");
+  assert.match(w, /NAMEN_ZUORDNUNG/, "die Werkzeug-Beschreibung nennt die Namen nicht");
+});
+
+test("die Erste-Person-Regel steht im BASISBLOCK, nicht im Suffix", async () => {
+  // Sie gilt fuer jeden Charakter — im Suffix wuerde sie den geteilten Cache
+  // zersplittern. Und sie wird mit den Namen erst scharf: ein Modell mit
+  // gegebenem Namen rutscht gern in die dritte Person ("Kai hat den Longrun
+  // verschoben"), und die Ich-Form war eine ausdrueckliche Vorgabe.
+  const c = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
+  assert.match(c, /ersten Person von dir/, "die Regel fehlt im Basisblock");
+  assert.match(c, /wenn du einen Namen traegst/, "die Regel deckt den Namensfall nicht ab");
+
+  const { stilSuffix } = await import("../lib/coachStil.ts");
+  const suffix = stilSuffix({ style: "director", length: "mittel", approach: "balanced" });
+  assert.ok(!/ersten Person/.test(suffix), "die Regel steht doppelt — im Suffix kostet sie bei jeder Nachricht Tokens");
+});
+
 test("die Anzeigenamen tragen echte Umlaute", () => {
   // Die Prompt-Texte bleiben bewusst transliteriert (sie gehen ans Modell);
   // was der Athlet LIEST, darf das nicht. "Rueckschlag" stand hier schon.
