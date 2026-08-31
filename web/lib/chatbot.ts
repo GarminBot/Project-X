@@ -27,6 +27,7 @@ import { FORMAT_KURZ } from "./textFormat";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
+import { stilFuer, stilSuffix } from "./coachStil";
 import {
   addCoachMessage,
   getActivities,
@@ -331,6 +332,14 @@ ${ernaehrungOut.text}</jetzt>` },
     // lib/telegram.ts uebersetzt, ist die Auszeichnung im Messenger echt; nur
     // Ueberschriften und Tabellen bleiben verboten (siehe FORMAT_KURZ).
     `\n- Du schreibst per Messenger: kurze Nachrichten. ${FORMAT_KURZ}` +
+      // Der Stil steht NACH dem Messenger-Hinweis und VOR der Budget-Drossel
+      // — dieselbe Rangfolge wie im Web-Chat, nur mit einem Glied mehr:
+      // Kanal-Eigenschaft, dann Auftreten, dann Kostenbremse. Die Position
+      // allein entscheidet das aber nicht (darauf zu bauen waere Raten): die
+      // Rangfolge steht ausgeschrieben im Basisblock, siehe RANGFOLGE in
+      // lib/coach.ts. Eine Push-Nachricht auf dem Sperrbildschirm bleibt auch
+      // bei "lang" eine kurze Nachricht.
+      stilSuffix(stilFuer(profile)) +
       // Kennenlernphase: solange der Coach den Athleten nicht kennt, führt er
       // das Onboarding im Gespräch (Fragenkatalog, trägt Antworten per
       // Werkzeug ein) — auch über Telegram/WhatsApp.

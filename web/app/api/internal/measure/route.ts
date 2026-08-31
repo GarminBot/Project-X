@@ -13,6 +13,7 @@ import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { requireAdmin } from "@/lib/auth";
 import { buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, jetztBlock } from "@/lib/coach";
 import { COACH_TOOLS, coachTools } from "@/lib/coachTools";
+import { stilFuer, stilSuffix } from "@/lib/coachStil";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { ladePlanSicht, getPlanAdherence } from "@/lib/plan";
@@ -85,7 +86,13 @@ export async function GET(req: Request) {
     );
   }
 
-  const system = coachSystemBlocks().map((b) => b.text).join("\n");
+  // MIT dem Stil-Suffix dieses Athleten, aus demselben Grund wie gleich
+  // darunter bei den Werkzeugen: ohne ihn wiese die Messung einen Prefix aus,
+  // den kein Athlet bekommt — und diese Route ist genau das Werkzeug, mit dem
+  // man solche Abweichungen finden will.
+  const system = coachSystemBlocks(stilSuffix(stilFuer(profile)))
+    .map((b) => b.text)
+    .join("\n");
   // Seit dem 26.08. gehen alle Werkzeuge voll mit — die frühere
   // Sonderbehandlung für `defer_loading` ist damit hinfällig.
   //

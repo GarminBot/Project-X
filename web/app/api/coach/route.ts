@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser, sitzungIstAktuell } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS, WERKZEUG_AUSFALL_HINWEIS } from "@/lib/coach";
+import { stilFuer, stilSuffix } from "@/lib/coachStil";
 import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
@@ -423,8 +424,13 @@ ${ernaehrungOut.text}</jetzt>` },
   // KURZFASSEN_SUFFIX ab 85 % Budget: DAS ist der Teil, der spart. Eine
   // niedrigere Obergrenze allein schneidet nur ab — bezahlt werden die
   // erzeugten Tokens, nicht die Grenze.
+  // Der Stil-Teil steht VOR der Budget-Drossel: sie muss ihn stechen koennen.
+  // Ein Athlet, der "lang" eingestellt hat, bekommt am Monatsende trotzdem
+  // kurze Antworten — sonst hebelt eine Stileinstellung die Kostenbremse aus.
   const systemSuffix =
-    (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX) + (routing.kurz ? KURZFASSEN_SUFFIX : "");
+    stilSuffix(stilFuer(profile)) +
+    (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX) +
+    (routing.kurz ? KURZFASSEN_SUFFIX : "");
   // WARUM DREI. Bis zum 18.08. stand hier 1, und das war eine Kostenmassnahme:
   // jede Runde schickt den vollen Kontext erneut. Die Rechnung dahinter galt
   // fuer Haiku (0.0317 $ je Nachricht). Auf DeepSeek Flash kostet dieselbe
