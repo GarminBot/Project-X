@@ -113,6 +113,35 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // bei jedem Konto leer.
   methodologyPreference: text("methodology_preference").notNull().default(""),
   coachIntroCompleted: boolean("coach_intro_completed").notNull().default(false),
+
+  // ── Wie der Coach redet (lib/coachStil.ts, AUFTRAG-CHARAKTERE.md) ─────────
+  //
+  // Der Athlet waehlt einen Charakter. Der bestimmt den TON — nicht, was der
+  // Coach entscheidet: zwei Athleten mit identischen Daten bekommen dieselbe
+  // Trainingsentscheidung, unabhaengig vom gewaehlten Tonfall.
+  //
+  // Steht hier bewusst neben methodologyPreference: das ist dieselbe fachliche
+  // Familie ("Anweisungen an den Coach ... Kommunikationsstil"). Bei einem
+  // Widerspruch gewinnt der Freitext des Athleten — die konkrete Anweisung
+  // sticht die allgemeine Voreinstellung.
+  //
+  // Die erlaubten Werte und die Aufloesung stehen in lib/coachStil.ts; die
+  // Defaults hier sind deshalb eine zweite Wahrheit und werden von
+  // tests/coachStil.test.mjs gegen jene Datei geprueft. Als Literal und nicht
+  // als Import, weil db/schema.ts bewusst nichts aus lib/ zieht.
+  //
+  // NOT NULL MIT DEFAULT ist Pflicht, nicht Geschmack: getAthleteProfile legt
+  // ein fehlendes Profil per `insert(...).values({ userId })` selbst an. Ohne
+  // DB-Default wirft dieser Insert — und er laeuft auf praktisch jeder
+  // angemeldeten Seite.
+  coachStyle: text("coach_style").notNull().default("partner"),
+  replyLength: text("reply_length").notNull().default("mittel"),
+  // Wirkt noch nirgends: die Verdrahtung ist Phase 5 und bewusst die letzte,
+  // weil sie als einzige der drei Achsen die Trainingswissenschaft beruehrt.
+  // Sie verschiebt dann nur die Position INNERHALB der Baender, die das
+  // Referenzdokument ohnehin vorgibt — Gates und Grenzwerte bleiben.
+  trainingApproach: text("training_approach").notNull().default("balanced"),
+
   // Proaktives Morgen-Briefing (KONZEPT.md §2.2 "Proaktivität") — geschickt
   // per Telegram/WhatsApp durch app/api/cron/morning-briefing, ohne dass der
   // Nutzer die Website öffnen muss. morningBriefingLastSentDate verhindert

@@ -1,0 +1,250 @@
+# Auftrag: Coach-Charaktere — Tonfall wählbar, Trainingsentscheidung unberührt
+
+Stand: 29.08.2026. Entscheid des Betreibers: Der Athlet wählt einen **Charakter**,
+der bestimmt, WIE der Coach mit ihm redet und motiviert. Was der Coach
+entscheidet, ändert sich dadurch nicht. Vorbild ist die Dreiteilung aus dem
+gezeigten Screenshot: COACHING STYLE, REPLY LENGTH, TRAINING APPROACH.
+
+Arbeitsweise wie üblich: Phase für Phase, nach jeder Phase Zusammenfassung und
+STOPP. Kleine, einzeln revertierbare Commits. Jede Phase endet mit grünem
+Typecheck, Lint, Build und den genannten Verifikationen.
+
+---
+
+## 0. Die drei Achsen — und die Grenze dazwischen
+
+| Achse | Werte | Wirkt auf | Wirkt NIE auf |
+|---|---|---|---|
+| **Charakter** | `director`, `partner`, `companion` | Tonfall, Direktheit, Motivationsart, Zahlendichte | Trainingsinhalt, Werkzeuge, Sicherheitsregeln |
+| **Antwortlänge** | `kurz`, `mittel`, `lang` | Prompt-Anweisung + `maxTokens` | Werkzeug-Aufrufe — die bleiben immer vollständig |
+| **Trainingsansatz** | `easy`, `balanced`, `hard`, `aggressiv` | Position innerhalb der wissenschaftlichen Bänder | Gates, Grenzwerte, Sicherheitsregeln |
+
+**Alle Charaktere behalten alle Werkzeuge.** Dafür ist nichts zu tun:
+`coachTools()` filtert ausschliesslich nach verbundenen Apps.
+
+### Warum der Charakter die Trainingsentscheidung nicht anfassen darf
+
+Nicht weil "Code entscheidet und das Modell nur formuliert" — der Coach
+entscheidet sehr wohl. Die Trennlinie verläuft zwischen **Daten und
+Modellwissen**: seine Entscheidung muss aus den Daten dieses Athleten folgen.
+Daraus folgt die Regel, die diesen Auftrag trägt:
+
+> **Zwei Athleten mit identischen Daten bekommen dieselbe Trainingsentscheidung,
+> unabhängig vom gewählten Tonfall.** Der Charakter ändert, wie das Ergebnis
+> klingt — nicht, was der Coach abwägt.
+
+### Warum der Trainingsansatz trotzdem eine legitime eigene Achse ist
+
+Das Referenzdokument gibt **Bänder** vor, keine Punkte:
+
+- `lib/framework.ts:697` — "max. **+10 %** Umfang/Woche" ist eine Obergrenze.
+  4 % sind genauso regelkonform wie 10 %.
+- `lib/zyklus.ts:246` — "**3–5** CTL-Punkte pro Woche" ist eine Spanne.
+- Ebenso: Testfrequenz, Anteil harter Einheiten in der Blockwoche, Wochenbudget.
+
+Innerhalb dieser Bänder ist die Wahl **Risikopräferenz**, nicht Wissenschaft —
+und die gehört dem Athleten. Unverhandelbar bleiben die harten Gates: R-14,
+Überlastung (`lib/overload.ts`), NFOR-Eskalation, Taper, Nachtruhe, RED-S.
+Ein "aggressiver" Athlet bekommt bei TSB −58 dieselbe Ansage wie ein
+vorsichtiger, nur anders formuliert.
+
+**Wichtig für Phase 5:** Der Trainingsansatz wird NICHT als Formel gerechnet.
+Code hält die Bandgrenzen und die Gates; die Position im Band ist eine
+Entscheidung des Coachs, informiert durch die Präferenz des Athleten als Datum.
+Eine feste Progressionsformel wäre vier Wochen vor einem A-Rennen falsch, egal
+welche Zahl darin steht.
+
+---
+
+## 1. Der kritische technische Punkt: der geteilte Cache
+
+`coachSystemBlocks()` (lib/coach.ts:361) baut zwei Blöcke:
+
+- **Basisblock** — System-Prompt + Werkzeug-Katalog + Marker-Anleitung, mit
+  `cache_control` 1h. Dieser Eintrag wird von **allen Kanälen und allen
+  Athleten gemeinsam** gelesen. Das war eine bewusste Optimierung: vorher
+  schrieb jeder Kanal seinen eigenen 1300-Token-Eintrag.
+- **Suffix** — eigener, ungecachter Block. Heute: Onboarding, Messenger-Hinweis,
+  Kurzfassen bei Budgetdruck.
+
+**Wandert der Charakter-Ton in den Basisblock, zersplittert der geteilte Cache
+in 3 × 3 = 9 Varianten (mit Phase 5: 36).** Das ist der teuerste Fehler, der
+hier möglich ist.
+
+Der Ton gehört daher in den **Suffix**. Dafür muss der heutige `## Ton`-Abschnitt
+aufgeteilt werden:
+
+| bleibt im Basisblock (für jeden Charakter gleich) | wandert in den Suffix (variabel) |
+|---|---|
+| Hochdeutsch, kein Dialekt, "ss" statt Eszett | Wärme vs. Direktheit |
+| Ehrlichkeit, keine erfundenen Fakten | Motivationsart |
+| Zahlen belegen, Grenzen | Länge, Zahlendichte |
+| **Erste Person** (siehe unten) | Wer entscheidet, wer vorschlägt |
+| Übertraining klar ansprechen | Der Name des Charakters |
+
+---
+
+## 2. Fallstricke, die vorab bekannt sind
+
+1. **Erste Person.** Steht im Suffix "Du heisst Ada", ist "Ada hat den Longrun
+   verschoben" ein realistisches Modellverhalten — Sprachmodelle rutschen bei
+   gegebenem Namen gern in die dritte Person. Der Coach spricht IMMER in der
+   ersten Person ("ich habe dir den Longrun verschoben"). Die Regel gehört in
+   den **Basisblock** (universal), der Name in den **Suffix**.
+2. **Der Name lebt im Text, nicht im Rahmen.** In Telegram ist der Bot-Name fest
+   und für alle Nutzer gleich; eine Absenderzeile pro Charakter gibt es dort
+   nicht. Der Name erscheint in der Auswahl auf `/profil` und wenn der Coach
+   sich vorstellt.
+3. **`briefing.ts:91` hat eine eigene Längenregel** ("Sechs bis zehn Sätze")
+   direkt in der Instruktion, nicht im Suffix. Ohne Anpassung wirkt der
+   Längen-Regler dort nicht.
+4. **`nutrition.ts:217` und `meal.ts:169` benutzen `coachSystemBlocks` gar
+   nicht** — eigener System-Prompt, schema-gebundene Ausgabe. Der Nährstoff-
+   Hinweis braucht den Ton als **zusätzlichen** Block (nur das `message`-Feld
+   ist Prosa). Die Foto-Analyse bleibt aussen vor: sie liefert Nährwerte, kein
+   Gespräch.
+5. **Budget-Drossel gewinnt.** `KURZFASSEN_SUFFIX` (lib/budget.ts:169) greift ab
+   85 % Monatsbudget und kollidiert mit "lang". Die Drossel sticht — sonst
+   hebelt eine Stileinstellung die Kostenbremse aus.
+6. **`methodologyPreference` gewinnt über den Charakter.** Wer dort "erklär mir
+   immer das Warum" stehen hat, bekommt das auch als Director. Die spezifischere
+   Anweisung des Athleten sticht die allgemeine Voreinstellung. Gerendert wird
+   sie als "## Anweisungen des Athleten" (lib/coach.ts:2411).
+7. **Antwortlänge braucht beides:** Prompt-Anweisung UND `maxTokens`. Die reine
+   Obergrenze spart nichts und schneidet nur ab — genau der Fehler, den
+   `kurzfassen` schon einmal hatte (dokumentiert in lib/budget.ts:165).
+8. **Der Stilwechsel greift ab der NÄCHSTEN Nachricht.** Der System-Prompt steht
+   beim Aufruf bereits fest. In der laufenden Antwort bestätigt der Coach nur.
+   Das gehört in die Werkzeug-Beschreibung, sonst sagt er "ab jetzt kürzer" und
+   schreibt drei Absätze.
+9. **Migrationsrichtung.** Spalten HINZUFÜGEN heisst: Migration ZUERST gegen
+   Produktion, dann Code pushen.
+
+---
+
+## 3. Entschieden
+
+- **Standard für neue Nutzer:** `partner` / `mittel` / `balanced`. Ein neuer
+  Athlet kennt sich noch nicht, und Director ist die Einstellung, die man
+  wählt — nicht die, in die man geworfen wird.
+- **Regler unabhängig, aber vom Charakter vorbelegt.** Jeder Charakter bringt
+  Werte für Länge (und später Trainingsansatz) mit. Verstellt der Nutzer einen
+  Regler, **bleibt der Charakter stehen** — es entsteht kein anonymer
+  "Custom"-Zustand, der die Auswahl unlesbar macht.
+- **Adaption nur auf ausdrückliche Äusserung.** "Fass dich kürzer" → der Coach
+  stellt um und sagt es dazu. **Keine stille Ableitung aus dem Verhalten**, auch
+  nicht als Rückfrage: dass jemand kurz schreibt, heisst nicht, dass er kurz
+  lesen will. Eine ausgesprochene Bitte ist ein Datum, ein Schreibstil eine
+  Vermutung.
+- **Jede Änderung ist sichtbar** auf `/profil`. Ein Coach, der still an seinen
+  eigenen Reglern dreht, wäre unheimlich.
+- **Namen:** noch offen. Intern gelten `director` / `partner` / `companion`;
+  die Anzeigenamen kommen in Phase 4 und sind bis dahin ohne Migration
+  änderbar. Kriterien: echte Vornamen, international lesbar (nicht nur DACH),
+  sympathisch, kein generischer KI-Namensraum (Aria, Nova, Luna, Iris, Sage).
+  Kandidatensets: `Ada · Sam · Nora`, `Kai · Robin · Mara`, `Vera · Jonas · Milo`.
+
+---
+
+## Phase 0 — Datenmodell und eine Auflösung
+
+- Drei Spalten auf `athlete_profiles`: `coach_style`, `reply_length`,
+  `training_approach`. Defaults `partner` / `mittel` / `balanced`.
+  Migration zuerst gegen Produktion, dann Code.
+- Neues `lib/coachStil.ts` mit **einer** Auflösung `stilFuer(profile)`, die alle
+  Kanäle benutzen. Kein zweiter Ort, an dem Ton entsteht — die Lektion aus
+  `ladePlanSicht`.
+- Kaputte oder unbekannte Werte in der Spalte fallen auf den Default zurück
+  statt zu werfen (Muster: `getCocktail`, `resolveSourceOrder`).
+
+**Wirkung: keine.** Der Coach verhält sich exakt wie heute.
+**Verifikation:** Migration in beiden Datenbanken bestätigt; `stilFuer` liefert
+für ein unverändertes Profil dieselben Texte, die heute im Prompt stehen.
+
+## Phase 1 — Ton im Chat
+
+- `## Ton` aufteilen wie in Abschnitt 1; die Erste-Person-Regel neu in den
+  Basisblock.
+- Drei Charakter-Texte und drei Längen-Texte, zusammengesetzt im **Suffix**.
+- Verdrahtet in Web-Chat (app/api/coach/route.ts, alle drei Aufrufstellen) und
+  Telegram/WhatsApp (lib/chatbot.ts).
+- Vorrangregeln umsetzen: Budget-Drossel > Länge; `methodologyPreference` >
+  Charakter.
+- `maxTokens` je Länge, aber nur als Sicherung — der Hebel ist die Anweisung.
+
+**Verifikation:** Der Basisblock ist über alle 9 Kombinationen **byte-identisch**
+(dieser Test ist der wichtigste des Auftrags). Kein Charakter-Text enthält eine
+Trainingsregel. Alle drei Längen erzeugen unterschiedliche Suffixe.
+
+## Phase 2 — alle proaktiven Kanäle
+
+Sonst ist der Coach im Chat "Companion" und die Morgennachricht klingt weiter
+wie Director.
+
+- Morgengruss (lib/briefing.ts) — **inklusive der eigenen Längenregel Z. 91**.
+- Post-Workout (lib/sync.ts).
+- Nährstoff-Hinweis (lib/nutrition.ts) — Ton als zusätzlicher Block, siehe
+  Fallstrick 4.
+- **Gesundheitsalarm bleibt ausgenommen:** eine Warnung wird nicht
+  weichgespült. Der Ton darf wirken, die Substanz nicht.
+
+**Verifikation:** je Kanal ein Aufruf pro Charakter, Suffix enthält den
+erwarteten Ton; die Faktenblöcke (R-50-Morgenzahlen, Post-Workout-Fakten)
+bleiben unverändert.
+
+## Phase 3 — Umstellen im Gespräch
+
+- Drei Felder in `update_athlete_settings` — **kein 15. Werkzeug**,
+  Definitionen kosten bei jeder Nachricht Tokens.
+- Werkzeug-Beschreibung: nur auf ausdrückliche Bitte; niemals aus dem
+  Schreibverhalten ableiten; der neue Stil greift ab der nächsten Nachricht.
+
+**Verifikation:** End-to-end gegen die echte lokale Datenbank über den
+tatsächlichen Werkzeug-Pfad; Änderung landet in der Spalte und im nächsten
+Suffix.
+
+## Phase 4 — Sichtbare Auswahl
+
+- Karte auf `/profil` nach dem Vorbild des Screenshots: drei Charakter-Karten,
+  zwei Segment-Regler. Native Elemente, kein Client-JavaScript nötig —
+  `/profil` arbeitet bereits mit `<details>` und Formularen.
+- Anzeigenamen und Beschreibungen festlegen (siehe Abschnitt 3).
+- Eine Frage im Kennenlern-Katalog (lib/coach.ts `ONBOARDING_SUFFIX`).
+
+**Verifikation:** im Browser mit Testkonto alle drei Charaktere durchschalten,
+Auswahl wird gespeichert und im Kontext sichtbar.
+
+## Phase 5 — Trainingsansatz (eigene Runde, nach Phase 4)
+
+- Die Präferenz geht als **Datum** in den Planungskontext ("er will am oberen
+  Ende des Bandes fahren"), nicht als Formel.
+- Bandgrenzen bleiben Code, Gates bleiben unantastbar.
+- `planSanity.ts` prüft das Ergebnis wie bisher gegen die reale
+  Trainingshistorie.
+
+**Verifikation:** identische Daten, vier Ansätze → das Gate-Urteil ist in allen
+vier Fällen identisch.
+
+## Phase 6 — Guards
+
+1. **Basisblock byte-identisch** über alle Kombinationen. Fällt der Test, ist
+   der geteilte Cache tot und es wird teuer.
+2. Jeder Charakter bekommt alle Werkzeuge (bei gleichen verbundenen Apps).
+3. Das gerechnete Gate-Urteil ist über alle Charaktere identisch.
+4. Kein charakterabhängiger Text enthält eine Trainingsregel oder einen
+   Grenzwert.
+5. Jeder Suffix enthält die harten Sicherheitsregeln.
+
+**Ehrliche Grenze:** Prüfbar ist, dass die **Eingabe** identisch ist — gleicher
+Befund, gleiche Daten, gleiche Werkzeuge — und dass keine Trainingsregel im
+charakterabhängigen Teil steht. Dass die **Entscheidung** über alle Charaktere
+in der Substanz gleich bleibt, ist nicht mechanisch beweisbar; das trägt die
+Prompt-Anweisung.
+
+---
+
+## Offen
+
+- Anzeigenamen der drei Charaktere (Phase 4).
+- Ob der Charakter in der Chat-Oberfläche sichtbar wird (Monogramm o. Ä.) oder
+  nur auf `/profil` — Designfrage, gehört zur laufenden Design-Arbeit.

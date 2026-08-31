@@ -24,6 +24,8 @@ import {
   users,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
+import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
+import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 import type {
   CoachTurnLog,
   ProactiveRunLog,
@@ -94,6 +96,10 @@ export type AthleteProfile = {
   onboardingCompleted: boolean;
   methodologyPreference: string;
   coachIntroCompleted: boolean;
+  /** Wie der Coach redet — Ton, nicht Trainingsentscheidung (lib/coachStil.ts). */
+  coachStyle: CoachStyle;
+  replyLength: ReplyLength;
+  trainingApproach: TrainingApproach;
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
   morningBriefingLastSentDate: string | null;
@@ -202,6 +208,14 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     // Hand in der DB landen, und getAthleteProfile laeuft auf praktisch jeder
     // angemeldeten Seite. Ein kaputtes JSON darf hier nichts umwerfen.
     trainingSkeleton: normalisiereSkelett(profile.trainingSkeleton),
+    // Aufloesen statt casten: NOT NULL schuetzt gegen NULL, nicht gegen einen
+    // falschen Wert. `coach_style = 'kumpel'` (Korrektur von Hand, Altbestand,
+    // oder ein Modell, das "balanciert" statt "balanced" schreibt) kaeme sonst
+    // als Union-Typ durch, ohne einer zu sein — dieselbe Vorsicht wie zwei
+    // Zeilen darueber und bei sourcePriority.
+    coachStyle: loeseCoachStyle(profile.coachStyle),
+    replyLength: loeseReplyLength(profile.replyLength),
+    trainingApproach: loeseTrainingApproach(profile.trainingApproach),
     kiZweitmeinung: profile.kiZweitmeinung ?? null,
   };
 }
@@ -229,6 +243,9 @@ export async function updateAthleteProfile(
     onboardingCompleted: boolean;
     methodologyPreference: string;
     coachIntroCompleted: boolean;
+    coachStyle: CoachStyle;
+    replyLength: ReplyLength;
+    trainingApproach: TrainingApproach;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     performanceSettings: PerformanceSettings;
