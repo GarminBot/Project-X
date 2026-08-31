@@ -582,15 +582,19 @@ export const ZYKLUS_AUSBLEIBEND_TAGE = 45;
 export const ZYKLUS_WIEDERHOLT_TAGE = 90;
 
 /**
- * Wie viele frueher erfasste Blutungen es braucht, bevor ueberhaupt geurteilt
- * wird.
+ * Wie viele erfasste BLUTUNGSTAGE es braucht, bevor ueberhaupt geurteilt wird.
  *
- * EINE reichte nicht: wer die Erfassung gerade erst eingeschaltet hat, haette
- * nach 35 Tagen ein Flag bekommen, obwohl nur die Historie fehlt. Zwei
- * Episoden belegen, dass der Athlet wirklich mitfuehrt — und erst dann sagt
- * ihr Ausbleiben etwas.
+ * EINER reichte nicht: wer die Erfassung gerade erst eingeschaltet hat, haette
+ * nach 45 Tagen ein Flag bekommen, obwohl nur die Historie fehlt. Zwei Tage
+ * belegen, dass wirklich mitgefuehrt wird — und erst dann sagt ihr Ausbleiben
+ * etwas.
+ *
+ * Der Name hiess ZYKLUS_MIN_BLUTUNGSTAGE und der Kommentar sprach von Episoden,
+ * gezaehlt wurden aber immer TAGE. Bei der Bereichsform (start..end) sind das
+ * fuer eine einzige Periode schon fuenf — die Schwelle ist also niedriger, als
+ * der alte Name sie aussehen liess.
  */
-const ZYKLUS_MIN_EPISODEN = 2;
+const ZYKLUS_MIN_BLUTUNGSTAGE = 2;
 
 function signalZyklus(e: RedsEingabe): RedsSignal {
   const basis = {
@@ -610,10 +614,19 @@ function signalZyklus(e: RedsEingabe): RedsSignal {
     return { ...basis, beurteilbar: false, active: false, wiederholt: false, detail: "Keine Zyklusdaten hinterlegt." };
   }
 
-  // Nur echte Blutungstage zaehlen. "keine" und "unbekannt" sind Eintraege
-  // OHNE Blutung — sie belegen, dass mitgefuehrt wird, aber keine Episode.
-  const blutungen = tage.filter((t) => t.fluss === "leicht" || t.fluss === "mittel" || t.fluss === "stark");
-  if (blutungen.length < ZYKLUS_MIN_EPISODEN) {
+  // Nur echte Blutungstage zaehlen. "keine" ist ein Eintrag OHNE Blutung — er
+  // belegt, dass mitgefuehrt wird, aber keine Episode.
+  //
+  // "unbekannt" zaehlt MIT, und das ist eine Korrektur: HealthKits
+  // `unspecified` heisst nicht "wir wissen nicht, ob eine Blutung war",
+  // sondern "Blutung erfasst, Staerke offen" — es ist der Vorgabewert, wenn
+  // jemand den Tag markiert, ohne die Staerke zu waehlen. Als Nicht-Blutung
+  // gezaehlt ergab eine vollstaendig erfasste Periode gemessen "Erst 0
+  // erfasste Blutungstage", und das Signal konnte nie urteilen.
+  const blutungen = tage.filter(
+    (t) => t.fluss === "leicht" || t.fluss === "mittel" || t.fluss === "stark" || t.fluss === "unbekannt",
+  );
+  if (blutungen.length < ZYKLUS_MIN_BLUTUNGSTAGE) {
     return {
       ...basis,
       beurteilbar: false,

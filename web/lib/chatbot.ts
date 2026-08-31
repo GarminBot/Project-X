@@ -34,6 +34,7 @@ import {
   getAthleteProfile,
   getCoachMessages,
   getHealthMetrics,
+  getZyklusTage,
   getMealsForDay,
   getMemoryEntries,
   getRaces,
@@ -146,11 +147,14 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // ladeEngineSettings cached 60 Sekunden, der fruehere Aufruf kostet nichts.
   const cfgEngines = await ladeEngineSettings();
 
-  const [profile, activities, healthDays, races, rawHistory, memory, garminRow, verbundeneApps] = await Promise.all([
+  const [profile, activities, healthDays, zyklusTage, races, rawHistory, memory, garminRow, verbundeneApps] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
+    // Eigenes, laengeres Fenster: das RED-S-Zyklussignal urteilt ueber 45 und
+    // 90 Tage, HEALTH_CONTEXT_DAYS deckt nur 60 ab (siehe getZyklusTage).
+    getZyklusTage(userId),
     getRaces(userId),
     // Nur der aktuelle Gesprächsfaden — der volle 4-Tage-Verlauf war der
     // zweitgrösste Kostenfaktor (siehe repo.ts getCoachMessages). Grosszügig
@@ -244,7 +248,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // den das Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen
   // er entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, mahlzeitenFenster, fluechtigOut: ernaehrungOut });
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, mahlzeitenFenster, fluechtigOut: ernaehrungOut });
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",

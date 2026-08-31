@@ -1367,6 +1367,60 @@ export async function getLatestWeight(
   return { weightKg: row.weightKg, date: row.date, tageAlt };
 }
 
+/**
+ * Nur die Zyklus-Eintraege, ueber ein LAENGERES Fenster als der Athletenkontext.
+ *
+ * ── WARUM EINE EIGENE ABFRAGE ──────────────────────────────────────────────
+ *
+ * Der Kontext laedt Gesundheitsdaten ueber HEALTH_CONTEXT_DAYS = 60 Tage, und
+ * die Zyklus-Liste wurde bisher daraus abgeleitet. Das RED-S-Signal urteilt
+ * aber ueber laengere Abstaende: ZYKLUS_AUSBLEIBEND_TAGE = 45 und
+ * ZYKLUS_WIEDERHOLT_TAGE = 90.
+ *
+ * Mit einem 60-Tage-Fenster konnte "wiederholt" NIE feuern, und "ausbleibend"
+ * nur im schmalen Band 46-60 Tage — also genau bis knapp vor den Abstand, ab
+ * dem eine ausbleibende Menstruation klinisch interessant wird. Das Signal war
+ * damit fuer den Fall, fuer den es gebaut wurde, blind.
+ *
+ * Das Fenster einfach zu verbreitern waere der falsche Weg: HEALTH_CONTEXT_DAYS
+ * bestimmt, wieviel im gecachten Prompt-Prefix landet. Diese Abfrage holt
+ * stattdessen NUR Datum und Fluss, ueber alle Quellen — duenne Zeilen, und die
+ * allermeisten Athleten haben gar keine (dann ist das Ergebnis leer und kostet
+ * einen Indexzugriff).
+ *
+ * Ohne Einwilligung ist die Spalte ueberall null, die Liste also leer — und
+ * "leer" heisst im Signal ausdruecklich "wir wissen nichts", nicht "keine
+ * Periode".
+ */
+export async function getZyklusTage(
+  userId: string,
+  tage = 150,
+): Promise<{ date: string; fluss: string | null }[]> {
+  const ab = shiftIsoDate(todayIsoZurich(), -tage);
+  const rows = await db
+    .select({ date: healthMetrics.date, fluss: healthMetrics.menstrualFlow })
+    .from(healthMetrics)
+    .where(
+      and(
+        eq(healthMetrics.userId, userId),
+        isNotNull(healthMetrics.menstrualFlow),
+        gte(healthMetrics.date, ab),
+      ),
+    )
+    .orderBy(desc(healthMetrics.date));
+  // Mehrere Quellen koennen denselben Tag tragen. Der erste Treffer gewinnt —
+  // die Reihenfolge ist ueber das Datum stabil, und der FLUSS ist derselbe
+  // Wert, egal welche App ihn geliefert hat.
+  const gesehen = new Set<string>();
+  const out: { date: string; fluss: string | null }[] = [];
+  for (const r of rows) {
+    if (gesehen.has(r.date)) continue;
+    gesehen.add(r.date);
+    out.push({ date: r.date, fluss: r.fluss });
+  }
+  return out;
+}
+
 export async function getHealthMetrics(
   userId: string,
   days = 7,
@@ -1696,12 +1750,31 @@ export async function upsertHealthMetrics(
           // loescht wie ueberall nichts.
           steps: sql`coalesce(${item.steps ?? null}, ${healthMetrics.steps})`,
           vo2max: sql`coalesce(${item.vo2max ?? null}, ${healthMetrics.vo2max})`,
-          // Kein coalesce: hier gewinnt der neue Wert IMMER, auch null.
-          // Ueberall sonst schuetzt coalesce einen bestehenden Wert davor,
-          // von einer Quelle ohne Angabe geloescht zu werden. Bei Art.-9-Daten
-          // ist das falsch herum — wer den Eintrag im Zyklus-Tracker
+          // ── DIE EINZIGE STELLE, DIE ZWISCHEN undefined UND null UNTERSCHEIDET
+          //
+          // Ueberall sonst schuetzt coalesce einen bestehenden Wert davor, von
+          // einer Lieferung ohne Angabe geloescht zu werden. Bei Art.-9-Daten
+          // waere das falsch herum: wer den Eintrag im Zyklus-Tracker
           // korrigiert oder entfernt, muss ihn auch hier los werden.
-          menstrualFlow: item.menstrualFlow ?? null,
+          //
+          // Die erste Fassung zog daraus den Schluss "kein coalesce, der neue
+          // Wert gewinnt immer". Das war zu grob und hat den Eintrag TAEGLICH
+          // geloescht: der GET-Kurzbefehl und jeder Geraete-Sync bauen ihr
+          // `item` OHNE dieses Feld, und `undefined ?? null` ist null. Ein
+          // Athletin haette die Einwilligung erteilt, den Wert eingetragen —
+          // und am naechsten Morgen waere er weg gewesen, ohne Meldung.
+          //
+          // Die Unterscheidung, die beides erfuellt:
+          //   undefined -> "diese Lieferung fuehrt das Feld nicht" -> behalten
+          //   null      -> "ausdruecklich entfernt"                -> loeschen
+          //
+          // Der Widerruf (setzeZyklusEinwilligung) laeuft nicht hier durch, er
+          // loescht direkt per UPDATE ueber ART9_HEALTH_FELDER — er ist von
+          // dieser Zeile unberuehrt.
+          menstrualFlow:
+            item.menstrualFlow === undefined
+              ? sql`coalesce(${null}, ${healthMetrics.menstrualFlow})`
+              : item.menstrualFlow,
         },
       });
   }

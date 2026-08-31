@@ -27,6 +27,7 @@ import {
   getActivities,
   getAthleteProfile,
   getHealthMetrics,
+  getZyklusTage,
   getLatestGarminSnapshot,
   getMealsForDay,
   getMemoryEntries,
@@ -48,6 +49,14 @@ export type KontextBausteine = {
   mealsToday: Awaited<ReturnType<typeof getMealsForDay>>;
   kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>> | null;
   sicht: Awaited<ReturnType<typeof ladePlanSicht>>;
+  /**
+   * Zyklus-Eintraege ueber ein LAENGERES Fenster als healthDays.
+   *
+   * Eigene Abfrage, weil das RED-S-Signal ueber 45 und 90 Tage urteilt, der
+   * Kontext aber nur 60 Tage laedt — "wiederholt" konnte damit nie feuern.
+   * Ohne Einwilligung ist die Liste leer.
+   */
+  zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;
 };
 
 export type BausteinOptionen = {
@@ -76,7 +85,7 @@ export async function ladeKontextBausteine(
   const profile = opts.profile ?? (await getAthleteProfile(userId));
   const mahlzeitFenster = todayRangeZurich();
 
-  const [activities, healthDays, races, memory, garminRow, mealsToday, planZeilen] = await Promise.all([
+  const [activities, healthDays, races, memory, garminRow, mealsToday, planZeilen, zyklusTage] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
@@ -84,6 +93,7 @@ export async function ladeKontextBausteine(
     getLatestGarminSnapshot(userId),
     getMealsForDay(userId, mahlzeitFenster.start, mahlzeitFenster.end),
     getPlannedWorkouts(userId),
+    getZyklusTage(userId),
   ]);
 
   // NACH den Wettkaempfen: die Auflösung braucht sie, und sie hier
@@ -101,6 +111,7 @@ export async function ladeKontextBausteine(
     mealsToday,
     kalender,
     sicht,
+    zyklusTage,
   };
 }
 

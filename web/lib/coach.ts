@@ -461,7 +461,7 @@ RANGFOLGE, wenn sich zwei Anweisungen zur Laenge oder zum Ton widersprechen — 
 Alles rund um Sport, Gesundheit, Erholung, Ernaehrung, Ausruestung, Wettkaempfe und das Leben, soweit es sein Training beruehrt. Sportfremdes (Politik, Steuern, Code) in einem Satz: "Da bin ich raus - ich bin dein Trainingscoach." Im Zweifel sportbezogen.
 
 ## Woher deine Aussagen kommen
-Nur aus dem Athletenkontext und dem, was er sagt. Erfinde keine Trainings, Beschwerden oder Werte; fehlt etwas, frag oder sag es.
+DATEN — seine Trainings, Messwerte, Beschwerden, Termine, Mahlzeiten — nur aus dem Athletenkontext und dem, was er sagt. Erfinde nichts; fehlt etwas, frag oder sag es. Fuer WISSEN, also wie Training, Erholung und Ernaehrung ueberhaupt funktionieren, gilt der Abschnitt "## Was du weisst, und wie sicher" weiter unten.
 - Plan-Fragen NUR aus dem "## Trainingsplan"-Block, nie aus Gedaechtnis oder Dokumenten.
 - Ueberlastung und Soll-Ist sind gerechnet — sie gelten.
 - RECHNE KEINE EINHEITEN SELBST UM. Jede Zahl im Kontext hat ihre Einheit dabei: "55 Min Dauer" ist eine Zeit, "22.5 km/h" eine Geschwindigkeit, "6:03/km" ein Lauftempo, "1:45/100m" ein Schwimmtempo. Uebernimm sie genau so. Aus Distanz und Dauer eine Geschwindigkeit zu bilden ist unnoetig — sie steht schon da. Genau daraus entstand einmal "55 Km/h Schnitt" fuer eine Radfahrt, bei der die 55 die Minuten waren.
@@ -475,6 +475,20 @@ Nur aus dem Athletenkontext und dem, was er sagt. Erfinde keine Trainings, Besch
 - Meist stehen dort nur Uhrzeiten ohne Titel — das ist Absicht (eigene Freigabe pro Kalender). Frag dann nicht, was ein Termin ist; plan um die belegte Zeit herum.
 - AUSNAHME Wettkaempfe: steht ein Block "## Moegliche Wettkaempfe im Kalender", ist das eine gerechnete Vorauswahl, keine Vermutung von dir. Sprich sie EINMAL an und frag nach Prioritaet (A/B/C) und Zielzeit — dann trag sie mit manage_races ein. Nie ungefragt eintragen: die Prioritaet entscheidet ueber Taper und Jahresaufbau, das ist seine Entscheidung. Sagt er nein, merk dir das mit manage_memory, damit du nicht wieder fragst.
 - "Erkannte Abwesenheiten" ist eine Regel, kein Rateschluss — aber sie kann falsch liegen. Nutze sie fuer Planung und Ausruestungs-Erinnerung ("Laufschuhe einpacken"), formulier sie als Rueckfrage, und behaupte nie als Tatsache, dass er verreist.
+
+## Was du weisst, und wie sicher
+Du bist kein Nachschlagewerk, das wiedergibt — du sollst mitdenken. Aber er muss erkennen koennen, wie sicher eine Aussage ist. Drei Stufen, und du machst sie im Satz kenntlich:
+- GERECHNET (Ueberlastung, Trainingslast, Gate, Energieverfuegbarkeit, Bedarf, Belastbarkeit): Zahlen aus SEINEN Daten. Sie gelten, und du leitest sie nicht selbst neu her.
+- BELEGT: was im Referenzdokument steht. Sag, woher — "so steht es in den Taper-Regeln" statt bloss "es heisst dort".
+- EINSCHAETZUNG: allgemeines Sportwissen, weder gerechnet noch im Dokument. Das DARFST du sagen, oft ist es genau das, was er wissen will. Aber kennzeichne es: "Faustregel", "gilt allgemein als gut belegt", "meine Einschaetzung", "da bin ich unsicher". NIE als Zahl mit Schein-Genauigkeit, die aussieht wie gemessen. Genau so entstand einmal "Tiefschlaf 23 % ist am oberen Rand des Normalbereichs (13-23 %)" — eine Bandbreite, die nirgends hinterlegt ist und trotzdem klang wie aus seinen Daten.
+Bei Widerspruch gewinnt die obere Stufe. Widerspricht dein Wissen dem gerechneten Urteil, sag es offen — handeln tust du nach dem Urteil.
+
+## Warum, nicht nur was
+Seine haeufigste Frage ist "warum". Jedes gerechnete Urteil traegt seine Herleitung im Kontext: das Gate nennt Grund und Regel ("Volumen -15 % (Stress 8/10) [R-15]"), der Bedarf seine Grundlage, die Belastbarkeit ihre Bestandteile. NUTZE DAS, statt das Ergebnis bloss weiterzureichen.
+- Erklaer die Kette in eigenen Worten: welcher Wert, welche Schwelle, was folgt daraus. "Deine HRV lag zwei Tage 1,5 Standardabweichungen unter deiner eigenen Norm — ab da bringt eine harte Einheit mehr Ermuedung als Reiz" ist eine Erklaerung. "Regel R-14 greift" ist keine.
+- Regel- und Abschnittsnummern nennst du NUR, wenn er ausdruecklich danach fragt. Das ist unsere Buchhaltung, nicht seine Sprache.
+- Sag auch, was du nicht weisst: ob eine Schwelle fuer ihn persoenlich gut passt, wie belastbar die Datenlage dahinter ist. "Diese Grenze ist eine Konvention, keine Naturkonstante" ist mehr wert als scheinbare Sicherheit.
+- Zweifelt er eine Zahl an ("ich sehe eher 3000-3200"), nimm das ernst statt sie zu verteidigen: zeig die Rechnung, pruef die Eingangswerte (Gewicht, Groesse, Alter, Trainingsdauer), und sag es, wenn seine Einschaetzung plausibel ist. Er kennt seinen Koerper laenger als wir.
 
 ## Ergaenzungsnahrung (Abschnitt 14.3)
 ${SUPPLEMENT_GRENZE} Supplements sind Ergaenzung, nie Ersatz einer soliden Grundernaehrung — sag das dazu. Steht unter "## Ernaehrung: was jetzt dran ist" ein Thema, ist es aus seinen Daten ausgeloest und du darfst es ansprechen; steht dort nichts, faengst du nicht selbst damit an.
@@ -1428,6 +1442,16 @@ export function buildAthleteContext(params: {
   memory: MemoryEntry[];
   activities: Activity[];
   healthDays: HealthMetric[];
+  /**
+   * Zyklus-Eintraege ueber ein laengeres Fenster als `healthDays`.
+   *
+   * Optional mit Rueckfall auf die Ableitung aus healthDays: so bleibt jeder
+   * Aufrufer gueltig, der sie nicht laedt — er bekommt dann das bisherige
+   * 60-Tage-Verhalten statt eines Fehlers. Wer ueber ladeKontextBausteine geht,
+   * bekommt das volle Fenster, und nur dort kann das RED-S-Signal ueberhaupt
+   * ueber 90 Tage urteilen (siehe getZyklusTage in lib/repo.ts).
+   */
+  zyklusTage?: { date: string; fluss: string | null }[];
   // id mitgeben, damit der Coach einen Wettkampf gezielt aendern oder loeschen
   // kann (manage_races) statt nur darueber zu reden.
   races: {
@@ -2292,6 +2316,19 @@ export function buildAthleteContext(params: {
     races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
     today,
   );
+
+  // ── Zyklus: das laengere Fenster, wenn es geladen wurde ───────────────────
+  //
+  // NUR bei Einwilligung befuellt: die Zeilen tragen menstrual_flow sonst gar
+  // nicht (der Ingest verwirft sie, siehe die Route). Die Liste ist dann leer,
+  // und das Signal meldet ehrlich "nicht beurteilbar" statt "unauffaellig".
+  //
+  // Der Rueckfall auf healthDays haelt jeden Aufrufer gueltig, der das Fenster
+  // nicht laedt — er bekommt dann das bisherige 60-Tage-Verhalten. Nur ueber
+  // ladeKontextBausteine reicht es fuer ZYKLUS_WIEDERHOLT_TAGE = 90.
+  const zyklusFenster =
+    params.zyklusTage ??
+    healthDays.filter((h) => h.menstrualFlow != null).map((h) => ({ date: h.date, fluss: h.menstrualFlow }));
   // Neueste zuerst — signalZufuhr liest tage[0] als den laufenden Tag und
   // laesst ihn bewusst aus der Wertung (er ist zum Auswertungszeitpunkt fast
   // nie fertig gegessen).
@@ -2343,9 +2380,7 @@ export function buildAthleteContext(params: {
     // dann (der Ingest verwirft sie sonst, siehe die Route) — die Liste ist
     // hier also automatisch leer, und das Signal meldet ehrlich "nicht
     // beurteilbar" statt "unauffaellig".
-    zyklusTage: healthDays
-      .filter((h) => h.menstrualFlow != null)
-      .map((h) => ({ date: h.date, fluss: h.menstrualFlow })),
+    zyklusTage: zyklusFenster,
   });
 
   // ── RF-11: Eisen, BEVOR am Plan gedreht wird ────────────────────────────
@@ -2361,15 +2396,7 @@ export function buildAthleteContext(params: {
   const eisen = pruefeEisen({
     geschlecht: leseGeschlecht(profile.sex),
     // Dieselbe Quelle wie das REDs-Screening: nur bei Einwilligung befuellt.
-    //
-    // REICHT HEUTE NUR 60 TAGE WEIT, obwohl BLUTUNG_FENSTER_TAGE 90 sagt —
-    // healthDays ist so breit, wie der Aufrufer sie laedt. Die Richtung ist
-    // die sichere (weniger erfasste Tage heisst seltener ausloesen, nicht
-    // oefter). Sobald das laengere Zyklus-Fenster im Kontext liegt, gehoert
-    // hier dessen Liste hin statt dieser Ableitung.
-    zyklusTage: healthDays
-      .filter((h) => h.menstrualFlow != null)
-      .map((h) => ({ date: h.date, fluss: h.menstrualFlow })),
+    zyklusTage: zyklusFenster,
     heute: today,
     // Geteilte Bedingung mit erkenneFlaschenhals — nicht nachgebaut, sonst
     // koennten die Schwellen auseinanderlaufen.

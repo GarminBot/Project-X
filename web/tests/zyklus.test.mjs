@@ -469,3 +469,147 @@ test("DER CLUE-WEG: ein flacher symptoms-Eintrag darf nicht still verschwinden",
   const zahl = { data: { symptoms: [{ name: "menstrual_flow", date: "2026-08-30 00:00:00 +0200", value: 2 }] } };
   assert.equal(parseAppleHealthPayload(zahl).tage[0]?.menstrualFlow ?? null, null);
 });
+
+// ── DIE VIER WEITEREN BRUECHE ──────────────────────────────────────────────
+//
+// Der symptoms-Fix weiter oben war nur der erste von fuenf. Die uebrigen vier
+// wurden bei einer gezielten Durchsicht des Clue-Wegs gefunden, drei davon
+// still. Zusammen konnte das RED-S-Zyklussignal nachweislich nie urteilen.
+
+test("cycleTracking ist die DOKUMENTIERTE Form — sie wurde gar nicht gelesen", async () => {
+  const { istAppleHealthPayload, parseAppleHealthPayload } = await import("../lib/appleHealthPayload.ts");
+  // Health Auto Export dokumentiert diesen Container fuer Menstrual Flow.
+  // Er kam im ganzen Repo nicht vor: allein geschickt gab es HTTP 400, neben
+  // metrics kam er als ok:true durch und der Wert war weg.
+  const doku = {
+    data: {
+      cycleTracking: [
+        { start: "2026-02-01 00:00:00 +0100", end: "2026-02-01 23:59:59 +0100", name: "Menstrual Flow", value: "Medium" },
+      ],
+    },
+  };
+  assert.equal(istAppleHealthPayload(doku), true, "allein geschickt faellt es in den Legacy-Pfad (HTTP 400)");
+  assert.equal(parseAppleHealthPayload(doku).tage[0]?.menstrualFlow, "mittel");
+});
+
+test("ein Zeitraum wird zu Tagen — sonst wird aus fuenf Blutungstagen einer", async () => {
+  const { parseAppleHealthPayload } = await import("../lib/appleHealthPayload.ts");
+  // Das ist nicht kosmetisch: das RED-S-Signal verlangt mindestens zwei
+  // Blutungstage, bevor es ueberhaupt urteilt. Mit der Bereichsform und nur
+  // dem Starttag konnte es NIE feuern.
+  const bereich = {
+    data: {
+      cycleTracking: [
+        { start: "2026-02-01 00:00:00 +0100", end: "2026-02-05 23:59:59 +0100", name: "Menstrual Flow", value: "Medium" },
+      ],
+    },
+  };
+  const tage = parseAppleHealthPayload(bereich).tage.filter((t) => t.menstrualFlow);
+  assert.deepEqual(
+    tage.map((t) => t.date),
+    ["2026-02-01", "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05"],
+  );
+
+  // Notbremse gegen eine kaputte Nutzlast: ein Datumsfehler im Feed wuerde
+  // sonst Monate fuellen.
+  const kaputt = {
+    data: { cycleTracking: [{ start: "2026-02-01 00:00:00 +0100", end: "2026-12-31 00:00:00 +0100", value: "Light", name: "Menstrual Flow" }] },
+  };
+  assert.equal(parseAppleHealthPayload(kaputt).tage.filter((t) => t.menstrualFlow).length, 10);
+
+  // Ein Eintrag ohne Ende bleibt ein Tag (Regression).
+  const einTag = { data: { cycleTracking: [{ start: "2026-02-01 00:00:00 +0100", value: "Heavy", name: "Menstrual Flow" }] } };
+  assert.equal(parseAppleHealthPayload(einTag).tage.filter((t) => t.menstrualFlow).length, 1);
+});
+
+/** Die Pflichtfelder von RedsEingabe, alle leer — nur das Zyklussignal wird hier geprueft. */
+function leereRedsEingabe() {
+  return {
+    tsbSeries: [],
+    belastungProTag: new Map(),
+    today: "2026-08-30",
+    schlafTage: [],
+    tage: [],
+    oekonomie: { richtung: "stabil", aenderungPct: 0, anzahl: 0, vonDatum: "", bisDatum: "" },
+    efDetailAnteil: 0,
+    adhaerenz: null,
+    bewerteteTage: 0,
+    geplanteReduktion: { aktiv: false, grund: "" },
+    bedarfFehlt: [],
+  };
+}
+
+test("HealthKits 'unspecified' ist eine erfasste Blutung, keine Nicht-Blutung", async () => {
+  const { screenEnergieverfuegbarkeit } = await import("../lib/reds.ts");
+  // `unspecified` ist der Vorgabewert, wenn jemand den Tag markiert, ohne die
+  // Staerke zu waehlen. Als Nicht-Blutung gezaehlt ergab eine vollstaendig
+  // erfasste Periode gemessen "Erst 0 erfasste Blutungstage".
+  const tage = ["2026-08-01", "2026-08-02", "2026-08-03"].map((date) => ({ date, fluss: "unbekannt" }));
+  const r = screenEnergieverfuegbarkeit({ heute: "2026-08-30", ...leereRedsEingabe(), zyklusTage: tage });
+  const sig = r.signals.find((s) => s.key === "zyklus-ausbleibend");
+  assert.ok(sig, "das Signal fehlt ganz");
+  assert.equal(sig.beurteilbar, true, `nicht beurteilbar: ${sig.detail}`);
+
+  // Gegenprobe: "keine" ist weiterhin KEINE Blutung.
+  const ohne = screenEnergieverfuegbarkeit({
+    heute: "2026-08-30",
+    ...leereRedsEingabe(), 
+    zyklusTage: ["2026-08-01", "2026-08-02"].map((date) => ({ date, fluss: "keine" })),
+  });
+  assert.equal(ohne.signals.find((s) => s.key === "zyklus-ausbleibend")?.beurteilbar, false);
+});
+
+test("der taegliche Sync loescht den Zykluseintrag nicht mehr", async () => {
+  // Der Bruch, der alles andere zunichte gemacht haette: der GET-Kurzbefehl und
+  // jeder Geraete-Sync bauen ihr `item` OHNE menstrualFlow. Die erste Fassung
+  // schrieb `item.menstrualFlow ?? null` — also null — und loeschte den Wert
+  // jeden Morgen. Die Athletin haette ihn eingetragen und am naechsten Tag
+  // waere er weg gewesen, ohne Meldung.
+  const { upsertHealthMetrics, getHealthMetrics, setzeZyklusEinwilligung } = await import("../lib/repo.ts");
+  const userId = await konto();
+  try {
+    await setzeZyklusEinwilligung(userId, true);
+    await upsertHealthMetrics(userId, "Apple Health", [{ date: "2026-08-30", menstrualFlow: "mittel" }]);
+    // Ein gewoehnlicher Sync am naechsten Morgen: Schlaf, kein Zyklusfeld.
+    await upsertHealthMetrics(userId, "Apple Health", [{ date: "2026-08-30", sleepHours: 7.4 }]);
+    const [tag] = await getHealthMetrics(userId, 7);
+    assert.equal(tag?.menstrualFlow, "mittel", "der Eintrag wurde vom Sync geloescht");
+    assert.equal(tag?.sleepHours, 7.4);
+
+    // Und die Gegenrichtung, die absichtlich so ist: ein AUSDRUECKLICHES null
+    // entfernt den Wert — wer den Eintrag im Tracker korrigiert, muss ihn auch
+    // hier los werden.
+    await upsertHealthMetrics(userId, "Apple Health", [{ date: "2026-08-30", menstrualFlow: null }]);
+    const [danach] = await getHealthMetrics(userId, 7);
+    assert.equal(danach?.menstrualFlow ?? null, null, "ein ausdrueckliches null muss loeschen");
+  } finally {
+    await weg(userId);
+  }
+});
+
+test("das Zyklus-Fenster reicht ueber die 60 Tage des Kontexts hinaus", async () => {
+  // ZYKLUS_WIEDERHOLT_TAGE = 90, HEALTH_CONTEXT_DAYS = 60. Aus healthDays
+  // abgeleitet konnte "wiederholt" nie feuern, und "ausbleibend" nur im Band
+  // 46-60 Tage — also genau bis knapp vor den Abstand, ab dem eine
+  // ausbleibende Menstruation klinisch interessant wird.
+  const { upsertHealthMetrics, getZyklusTage, setzeZyklusEinwilligung } = await import("../lib/repo.ts");
+  const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+  const userId = await konto();
+  try {
+    await setzeZyklusEinwilligung(userId, true);
+    const heute = todayIsoZurich();
+    await upsertHealthMetrics(userId, "Apple Health", [
+      { date: shiftIsoDate(heute, -100), menstrualFlow: "mittel" },
+      { date: shiftIsoDate(heute, -99), menstrualFlow: "mittel" },
+      { date: shiftIsoDate(heute, -10), sleepHours: 7 },
+    ]);
+    const tage = await getZyklusTage(userId);
+    assert.equal(tage.length, 2, "die 100 Tage alten Eintraege fehlen");
+    assert.ok(
+      tage.every((t) => t.fluss === "mittel"),
+      "es kommen Zeilen ohne Zyklusangabe mit",
+    );
+  } finally {
+    await weg(userId);
+  }
+});

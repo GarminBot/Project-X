@@ -78,10 +78,20 @@ export function istAppleHealthPayload(body: unknown): boolean {
   const data = (body as { data?: unknown })?.data;
   if (!data || typeof data !== "object") return false;
   const d = data as Record<string, unknown>;
-  // "symptoms" ist der datatype, unter dem Health Auto Export Cycle Tracking
-  // liefert. Ohne ihn hier faellt ein Zyklus-Payload in den Legacy-Pfad, der
-  // ihn verwirft — der Athlet richtet alles korrekt ein und bekommt HTTP 400.
-  return Array.isArray(d.metrics) || Array.isArray(d.workouts) || Array.isArray(d.symptoms);
+  // Zyklusdaten kommen je nach App-Version unter "cycleTracking" (so
+  // dokumentiert Health Auto Export es) oder unter "symptoms". Fehlt einer der
+  // beiden hier, faellt ein reiner Zyklus-Payload in den Legacy-Pfad, der ihn
+  // verwirft — der Athlet richtet alles korrekt ein und bekommt HTTP 400.
+  //
+  // "cycleTracking" fehlte, obwohl es die DOKUMENTIERTE Form ist. Allein
+  // geschickt gab es 400, neben metrics kam es als ok:true durch und der Wert
+  // war still weg.
+  return (
+    Array.isArray(d.metrics) ||
+    Array.isArray(d.workouts) ||
+    Array.isArray(d.symptoms) ||
+    Array.isArray(d.cycleTracking)
+  );
 }
 
 // Namen vergleichbar machen: "Resting Heart Rate", "resting_heart_rate" und
@@ -476,9 +486,35 @@ function istZyklusName(name: string): boolean {
  * Beide Wege zu lesen kostet nichts und erspart, dass eine korrekt
  * eingerichtete App stillschweigend nichts liefert.
  */
+/**
+ * Alle Kalendertage von `von` bis `bis` (einschliesslich).
+ *
+ * Reine Datums-Arithmetik ueber Date.UTC, nicht ueber Millisekunden-Addition:
+ * an den zwei Zeitumstellungen im Jahr ist ein Tag 23 bzw. 25 Stunden lang, und
+ * "plus 24 Stunden" ergibt dort einen doppelten oder fehlenden Tag. Genau
+ * dieser Fehler steckte schon einmal im Wochenfenster des Ernaehrungsspeichers.
+ */
+function tageVon(von: string, bis: string | null, maxTage: number): string[] {
+  if (!bis || bis <= von) return [von];
+  const [jv, mv, tv] = von.split("-").map(Number);
+  const [jb, mb, tb] = bis.split("-").map(Number);
+  const start = Date.UTC(jv, mv - 1, tv);
+  const ende = Date.UTC(jb, mb - 1, tb);
+  if (!Number.isFinite(start) || !Number.isFinite(ende)) return [von];
+  const out: string[] = [];
+  for (let t = start; t <= ende && out.length < maxTage; t += 86_400_000) {
+    out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out.length > 0 ? out : [von];
+}
+
 function parseZyklus(data: Record<string, unknown>, erkannt: Set<string>): Map<string, string> {
   const raus = new Map<string, string>();
-  const quellen = [data.symptoms, data.metrics].filter(Array.isArray) as unknown[][];
+  // cycleTracking ZUERST: das ist die dokumentierte Form. symptoms und metrics
+  // bleiben, weil die konkurrierenden Apps denselben Wert dort ablegen — alle
+  // drei zu lesen kostet nichts und erspart, dass eine korrekt eingerichtete
+  // App stillschweigend nichts liefert.
+  const quellen = [data.cycleTracking, data.symptoms, data.metrics].filter(Array.isArray) as unknown[][];
   for (const liste of quellen) {
     for (const roh of liste) {
       if (!roh || typeof roh !== "object") continue;
@@ -505,7 +541,24 @@ function parseZyklus(data: Record<string, unknown>, erkannt: Set<string>): Map<s
         if (!datum) continue;
         const fluss = flussAus(rec.value ?? rec.qty ?? rec.flow ?? rec.severity);
         if (!fluss) continue;
-        raus.set(datum, fluss);
+        // ── EIN EINTRAG KANN EINEN ZEITRAUM MEINEN ──────────────────────────
+        //
+        // Die dokumentierte Form spannt Start bis Ende:
+        //   { start: "2026-02-01 …", end: "2026-02-05 …", value: "Medium" }
+        //
+        // Die erste Fassung nahm nur `start`. Aus fuenf Blutungstagen wurde
+        // einer — und das ist nicht kosmetisch: das RED-S-Signal verlangt
+        // mindestens zwei Blutungstage, bevor es ueberhaupt urteilt. Mit der
+        // Bereichsform konnte es also NIE feuern, egal wieviel die Athletin
+        // eintrug.
+        //
+        // Der Deckel ist eine Notbremse gegen eine kaputte Nutzlast, kein
+        // fachlicher Wert: eine Blutung ueber mehr als zehn Tage waere selbst
+        // ein Befund, aber ein Datumsfehler im Feed wuerde sonst Monate
+        // fuellen.
+        for (const tag of tageVon(datum, datumTeil(rec, ["end", "endDate"]), 10)) {
+          raus.set(tag, fluss);
+        }
         erkannt.add(name);
       }
     }

@@ -43,6 +43,7 @@ import {
   getAthleteProfile,
   getCoachMessages,
   getHealthMetrics,
+  getZyklusTage,
   getMealsForDay,
   getMemoryEntries,
   getRaces,
@@ -263,6 +264,7 @@ export async function sendMorningBriefing(
   let daten: {
     activities: Awaited<ReturnType<typeof getActivities>>;
     healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
+    zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;
     races: Awaited<ReturnType<typeof getRaces>>;
     memory: Awaited<ReturnType<typeof getMemoryEntries>>;
     garmin: GarminSnapshot | null;
@@ -275,9 +277,11 @@ export async function sendMorningBriefing(
     lastCoachLines: string;
   };
   try {
-    const [activities, healthDays, races, memory, garminRow] = await Promise.all([
+    const [activities, healthDays, zyklusTage, races, memory, garminRow] = await Promise.all([
       getActivities(userId, LAST_ZEILEN),
       getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
+      // Laengeres Fenster fuer das RED-S-Zyklussignal (siehe getZyklusTage).
+      getZyklusTage(userId),
       getRaces(userId),
       getMemoryEntries(userId),
       getLatestGarminSnapshot(userId),
@@ -322,6 +326,7 @@ export async function sendMorningBriefing(
     daten = {
       activities,
       healthDays,
+      zyklusTage,
       races,
       memory,
       // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
@@ -343,7 +348,7 @@ export async function sendMorningBriefing(
     };
   }
 
-  const { activities, healthDays, races, memory, garmin, adherence, mealsToday, mahlzeitenFenster, weather, kalender, lastCoachLines } = daten;
+  const { activities, healthDays, zyklusTage, races, memory, garmin, adherence, mealsToday, mahlzeitenFenster, weather, kalender, lastCoachLines } = daten;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } =
     daten.erweiterterPlan;
 
@@ -470,7 +475,7 @@ export async function sendMorningBriefing(
     // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
     // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
     const frage = (zusatz: string) =>
-      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
+      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
       // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
       // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
       // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte
