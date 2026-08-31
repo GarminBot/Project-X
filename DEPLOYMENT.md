@@ -487,6 +487,63 @@ konkurrierenden Export-Apps (Health Export Pro, Health Data Export). Wer den fer
 Kurzbefehl nicht nutzen will, findet auf `/verbindungen` zusätzlich die
 Selbstbau-Variante (Platzhalter-Adresse) aufklappbar beschrieben.
 
+### 11b. Android — was fehlt wirklich, und was heute schon geht
+
+**Zuerst die häufigste Fehlannahme, auch meine:** Android-Athleten sind *nicht*
+abgeschnitten. Garmin, Strava, WHOOP, Oura, Polar, Suunto und die Kalender sind alles
+**serverseitige Abrufe** (`SYNCERS` in `web/lib/sync.ts`) — sie laufen über OAuth bzw.
+Login und wissen gar nicht, welches Telefon der Athlet hat. Ein Garmin-Nutzer auf
+Android bekommt Schlaf, Ruhepuls und HRV exakt wie auf dem iPhone.
+
+Die Android-Lücke ist deshalb schmal und betrifft nur Daten, die **ausschliesslich im
+Telefon** liegen: Samsung Health / Galaxy Watch, Zepp/Amazfit, Fitbit bzw. Google
+Health, Huawei, die Schrittzahl des Telefons — und **Cronometer** (das auf iOS über
+Apple Health läuft und auf Android nach Health Connect schreibt).
+
+**Der Endpunkt braucht dafür keinen neuen Parser.** `/api/connections/apple-health/ingest`
+nimmt neben dem Health-Auto-Export-Format auch eine **flache, anbieterneutrale Form**
+entgegen — ein Objekt oder `{"items": [...]}`:
+
+```json
+{ "date": "2026-08-31", "sleepHours": 7.4, "restingHr": 48, "hrv": 62,
+  "weightKg": 72.5, "steps": 9843,
+  "calories": 2400, "carbs": 300, "protein": 140, "fat": 80 }
+```
+
+Dieselben Werte gehen auch als Query-Parameter (`?token=…&date=…&sleepHours=…`).
+Ein Android-Tester kann damit **heute schon** liefern, etwa über Tasker mit dem
+`TaskerHealthConnect`-Plugin — ohne dass an dieser App eine Zeile geändert wird.
+
+**Eine fertige Export-App gibt es auch** — geprüft am 31.08.2026: *HC Webhook*
+(`com.hcwebhook.app`, Play Store, regional CHF 3.70 bis 14.99 $; der FOSS-APK auf
+GitHub ist gratis, das `LICENSE.ADDENDUM` behält die Store-Verbreitung aber dem Autor
+vor). Sie liest Health Connect, postet an eine frei wählbare URL und erlaubt eigene
+HTTP-Header, also ein Bearer-Token.
+
+**Sie ist trotzdem bewusst NICHT angebunden**, aus vier Gründen:
+
+1. **Ihr Format ist nicht unseres.** Sie schickt Record-Arrays über ein rollendes
+   48-Stunden-Fenster, inkrementell ab dem letzten Sync — `health_metrics` ist dagegen
+   *eine Zeile pro (Athlet, Tag, Quelle)* mit Skalarwerten. Schritte kämen als
+   **Deltas**: zwei Batches am selben Tag ergäben 5'000 statt 9'000. Das ist kein
+   zweiter Parser-Zweig, das ist Aggregation, die der iOS-Weg nie brauchte.
+2. **Ihre Ausfälle sind lautlos.** Issue #40 des Projekts beschreibt genau das: 47
+   Syncs in 24 h, und die Nutzlast enthält dauerhaft nur noch einen einzigen Record.
+   Bei uns sähe das aus wie „Daten kommen ja an". Genau diese Fehlerklasse hat hier
+   schon einmal wochenlang gekostet.
+3. **Ihre Vorgabe verpasst den Morgengruss.** Der geplante Modus läuft 08:00 und 21:00.
+   Wer um 09:00 aufsteht, dessen Schlafdaten kämen um 21:00 — das Morgenfenster
+   (`wakeMorgenEndeStunde`, 12:00) ist dann längst zu.
+4. **Es gibt heute keinen Athleten, der sie bräuchte.** Alle vier Produktionskonten
+   haben Garmin.
+
+**Falls ein Android-Tester mit passendem Gerät dazukommt**, in dieser Reihenfolge:
+zuerst in der Health-Connect-App unter *Daten und Zugriff* nachsehen, ob überhaupt
+etwas drinsteht (bei einem Garmin-Nutzer lohnt der Weg nicht); dann HC Webhook aus dem
+Play Store; **Intervall-Modus 15–30 Min statt der 08:00/21:00-Vorgabe**; Parser mit
+Aggregation statt Überschreiben; und eine Eingangs-Spur wie bei Apple Health plus eine
+Warnung, wenn ein Tag plötzlich nur noch einen Record liefert.
+
 ## 12. Proaktives Morgen-Briefing einrichten
 
 1. Zufallswert erzeugen (z.B. `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`) und als `CRON_SECRET` in Vercel eintragen, neu deployen.

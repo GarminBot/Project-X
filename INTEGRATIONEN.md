@@ -333,15 +333,38 @@ Grösster Hebel im ganzen Dokument, null Aufwand:
 2. **Ist ein Passwort-Login gegen einen Dienst akzeptabel, dessen ToS es verbietet?**
    Bei Zwift ist das Verbot ausdrücklich, und die Sperre träfe den Athleten in seinem
    bezahlten Abo.
-3. **Gibt es Android-Tester?** Dann hat Health Connect Vorrang vor allem anderen —
-   heute hat ein Athlet ohne iPhone gar keinen Weg für Schlaf, Ruhepuls und HRV.
+3. **Gibt es Android-Tester mit einem Gerät, das NUR ins Telefon schreibt?**
+   (Samsung Health, Zepp/Amazfit, Fitbit, Huawei, Cronometer.) Nur dann lohnt Health
+   Connect — Details in DEPLOYMENT §11b.
 
-## 7. Offene Fragen, ehrlich benannt
+## 7. Korrektur: die Android-Lücke ist viel kleiner als hier zuerst behauptet
+
+In der ersten Fassung dieses Dokuments stand, ein Athlet ohne iPhone habe „keinen
+einzigen Weg für Schlaf, Ruhepuls und HRV". **Das war falsch.** Die Recherche vom
+31.08.2026 hat es widerlegt, und der Beleg steht im eigenen Code: `SYNCERS` in
+`lib/sync.ts` führt Strava, WHOOP, Oura, **Garmin**, Polar, Suunto und fünf Kalender —
+das sind alles **serverseitige Abrufe**. Sie laufen über OAuth bzw. Login und wissen
+gar nicht, welches Telefon der Athlet hat. Ein Garmin-Nutzer auf Android bekommt
+Schlaf, Ruhepuls und HRV exakt wie auf dem iPhone.
+
+Apple Health ist die **einzige** gerätegebundene Anbindung — und sie existiert nur,
+weil HealthKit keine Web-Schnittstelle hat.
+
+Die echte Lücke betrifft nur Daten, die ausschliesslich im Telefon liegen: Samsung
+Health, Zepp/Amazfit, Fitbit/Google Health, Huawei, die Schrittzahl des Telefons und
+Cronometer. **Kein einziges der vier Produktionskonten hat ein Gerät in dieser Lücke** —
+alle vier haben Garmin.
+
+Eine passende Export-App existiert (*HC Webhook*), ist aber bewusst nicht angebunden:
+ihr Format sind Record-Arrays über ein rollendes 48-Stunden-Fenster (Schritte kämen als
+Deltas), ihre dokumentierten Ausfälle sind lautlos, und ihre Vorgabe von 08:00/21:00
+verpasst das Morgenfenster. Vollständige Begründung und der Weg, der **heute schon
+ohne eine Zeile Code** funktioniert (flache Nutzlast über Tasker), in DEPLOYMENT §11b.
+
+## 8. Offene Fragen, ehrlich benannt
 
 - **Kein einziger Anbieter wurde mit echten Zugangsdaten getestet.** Alle
   Live-Prüfungen waren Erreichbarkeits- und Fehlerpfad-Tests (401/403/405).
-- **Health Connect ist eine Hypothese.** Ob es eine Export-App gibt, die wie Health
-  Auto Export an eine frei wählbare URL postet, ist nicht recherchiert.
 - **Die Bruchrate inoffizieller Anbindungen** ("alle 12–24 Monate") stammt aus fünf
   Fällen, die alle gefunden wurden, *weil* sie gebrochen sind. Es gibt keinen Nenner.
 - **Der Widerspruch bei Terras Gratis-Tarif** (Integrationsseite verspricht einen,
