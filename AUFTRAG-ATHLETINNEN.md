@@ -1,6 +1,23 @@
 # Auftrag: Athletinnen-Framework (RF-01 bis RF-16)
 
-**Stand:** 2026-08-31 · **Status:** Plan, noch nichts davon gebaut.
+**Stand:** 2026-08-31 · **Status:** Phase 0 und Phase 2 gebaut und committet.
+
+| Phase | Stand |
+|---|---|
+| 0 Boden sichern | ✅ `23b160f` — vier Fehler behoben, Dokument im Repo |
+| 1 Zielgruppe erfassen | ⏸ wartet: die Migration und die Erfassungsfelder kollidieren mit der laufenden Flo-Anbindung in einer anderen Session |
+| 2 RF-01.3/01.4 | ✅ `049cf7c` — kein Downgrade aus HRV/Ruhepuls allein, zwei Sprachregeln |
+| 3 Zufuhr-Signal + RF-08(a) | offen — beruehrt `lib/reds.ts` |
+| 4 Phasenmodell | 🚪 Tor: mindestens eine Athletin mit ≥3 erfassten Zyklen |
+| 5 RF-02/06/07/08(b)(c) | offen — braucht Phase 1 (Symptom-Feld) und Phase 4 |
+| 6 RF-09/10/11/12 | offen |
+| 7 RF-03/04/05/13 | offen — alle vier setzen die geschaetzte Phase aus Phase 4 voraus |
+| 8 RF-14/15 | 🚪 Tor: Athletin in einer Pivot-Sportart bzw. ≥45 Jahre |
+
+**Reihenfolge geaendert gegenueber dem urspruenglichen Plan:** Phase 2 wurde vor
+Phase 1 gebaut. Grund: Phase 1 braucht eine Migration auf `health_metrics` und `athlete_profiles` und fasst genau die Dateien an, in denen parallel die
+Anbindung von Flo entsteht. Phase 2 braucht keine Migration und ist zugleich die
+Haelfte von RF-01, die OHNE Zyklusdaten wirkt.
 
 **Arbeitsweise:** Phasen einzeln liefern, nach jedem Block Stopp und Rückmeldung.
 Zwei Phasen (4 und 8) haben eine ausdrückliche **Torbedingung** — sie werden erst
