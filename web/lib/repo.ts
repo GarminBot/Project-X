@@ -3691,6 +3691,36 @@ export async function countCalendarEvents(calendarId: string): Promise<number> {
   return row?.n ?? 0;
 }
 
+/**
+ * Die Termine EINES Kalenders — fuer die Anzeige auf /verbindungen.
+ *
+ * Bis hierher stand dort nur eine Zahl. Was der Coach tatsaechlich sieht, war
+ * damit nirgends nachpruefbar: weder ob die Titel-Freigabe wirkt (ohne sie
+ * steht "belegt" statt des Termins), noch ob ein Kalender die richtigen
+ * Termine liefert. Bei einer Einstellung, die entscheidet, welche privaten
+ * Termine ein Sprachmodell zu sehen bekommt, ist das die wichtigere Haelfte.
+ *
+ * Bewusst DIESELBE Abfrage-Form wie getCalendarEvents: gezeigt wird, was auch
+ * gelesen wird — kein zweiter Weg, der auseinanderlaufen koennte.
+ */
+export async function listCalendarEvents(
+  calendarId: string,
+  limit = 25,
+): Promise<{ title: string | null; startDate: string; startTime: string | null; allDay: boolean; location: string | null }[]> {
+  return db
+    .select({
+      title: calendarEventsTable.title,
+      startDate: calendarEventsTable.startDate,
+      startTime: calendarEventsTable.startTime,
+      allDay: calendarEventsTable.allDay,
+      location: calendarEventsTable.location,
+    })
+    .from(calendarEventsTable)
+    .where(eq(calendarEventsTable.calendarId, calendarId))
+    .orderBy(calendarEventsTable.startDate, calendarEventsTable.startTime)
+    .limit(limit);
+}
+
 export async function markCalendarError(calendarId: string, fehler: string): Promise<void> {
   await db
     .update(calendarsTable)

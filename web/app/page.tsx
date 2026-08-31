@@ -473,6 +473,20 @@ export default async function Dashboard({
             healthStale && today?.bodyBattery != null && healthStand,
           )}
         />
+        {/* SUBJEKTIVER STRESS — nur wenn erfasst, und das ist bewusst so.
+            Der Wert kommt vom Athleten selbst (1-10, ueber den Chat), nicht
+            vom Geraet, und ist NICHT Garmins Stress-Score aus der HRV. Er ist
+            das vierte, unabhaengige Signal des Tages-Gates (R-16.3) und
+            entschied bisher unsichtbar mit: gespeichert, im Coach-Kontext,
+            auf keiner Seite. Eine Dauerkachel mit Gedankenstrich waere hier
+            falsch — sie wuerde eine Messung suggerieren, die es nicht gibt. */}
+        {today?.stressScore != null && (
+          <Stat
+            label="Stress"
+            value={String(today.stressScore)}
+            sub={zusatz("von 10, selbst eingeschätzt", healthStale && healthStand)}
+          />
+        )}
       </section>
 
       {/* Erholung + Trends */}
@@ -550,7 +564,7 @@ export default async function Dashboard({
 
       {/* Belastung + Letzte Aktivitäten — anklickbar für Details & Rückfragen */}
       <div className="grid gap-3 md:grid-cols-3">
-        <ActivitiesPanel activities={activities} last7Dates={last7Dates} />
+        <ActivitiesPanel activities={activities} last7Dates={last7Dates} performanceSettings={profile.performanceSettings} />
       </div>
       {activities.length === 0 && (
         <p className="text-sm text-zinc-500">

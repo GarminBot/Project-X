@@ -3,7 +3,32 @@
 import { useState, type ReactNode } from "react";
 import { BarChart, Bar, LineChart, Line, AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceArea } from "recharts";
 
-type WellnessDay = { date: string; hrv: number | null; sleepHours: number | null; bodyBattery: number | null };
+type WellnessDay = {
+  date: string;
+  hrv: number | null;
+  sleepHours: number | null;
+  bodyBattery: number | null;
+  /** Phasen in Stunden — siehe app/analytics/page.tsx, warum "wach" fehlt. */
+  tiefH?: number | null;
+  remH?: number | null;
+  leichtH?: number | null;
+  restH?: number | null;
+  wachMin?: number | null;
+  schlafScore?: number | null;
+};
+
+/**
+ * Farben der Schlafphasen. Von tief (dunkel, gesaettigt) nach leicht (blass) —
+ * die Reihenfolge im Balken ist damit auch ohne Legende ablesbar. "Ohne
+ * Aufteilung" bleibt bewusst neutralgrau: es ist keine Phase, sondern der Rest,
+ * den das Geraet nicht aufgeschluesselt hat.
+ */
+const PHASEN = [
+  { key: "tiefH", label: "Tief", farbe: "#6d28d9" },
+  { key: "remH", label: "REM", farbe: "#a855f7" },
+  { key: "leichtH", label: "Leicht", farbe: "#c4b5fd" },
+  { key: "restH", label: "ohne Aufteilung", farbe: "#d4d4d8" },
+] as const;
 type ReadinessPoint = { date: string; score: number | null };
 
 function formatDateShort(iso: ReactNode): string {
@@ -43,6 +68,13 @@ export default function RecoveryPanel({
 
   const hasHrv = wellnessTrend.some((d) => d.hrv != null);
   const hasSleep = wellnessTrend.some((d) => d.sleepHours != null);
+  // Nur aufteilen, wenn wirklich Phasen vorliegen. Sonst waere jeder Balken
+  // ein einziges graues "ohne Aufteilung" — schlechter als der schlichte
+  // Balken davor, und ein Geraet ohne Phasenmessung saehe defekt aus.
+  const hatPhasen = wellnessTrend.some((d) => d.tiefH != null || d.remH != null || d.leichtH != null);
+  // Der Reihe nach: wellnessTrend ist aufsteigend sortiert, die letzte Nacht
+  // steht also am Ende.
+  const letzteNacht = wellnessTrend.length > 0 ? wellnessTrend[wellnessTrend.length - 1] : null;
   const hasReadiness = readinessSeries.some((d) => d.score != null);
 
   // Die Norm-Abweichung rechnet aus HRV, Ruhepuls und Schlaf — sie hat keine
@@ -98,9 +130,22 @@ export default function RecoveryPanel({
                 <Tooltip
                   contentStyle={{ background: "var(--surface)", border: "1px solid var(--surface-border)", borderRadius: 8, fontSize: 12 }}
                   labelFormatter={formatDateShort}
-                  formatter={(v) => (typeof v === "number" ? `${v}h` : "—")}
+                  formatter={(v, name) => [typeof v === "number" ? `${v} h` : "—", String(name)]}
                 />
-                <Bar dataKey="sleepHours" fill="#a855f7" radius={[2, 2, 0, 0]} />
+                {hatPhasen ? (
+                  PHASEN.map((p, i) => (
+                    <Bar
+                      key={p.key}
+                      dataKey={p.key}
+                      name={p.label}
+                      stackId="schlaf"
+                      fill={p.farbe}
+                      radius={i === PHASEN.length - 1 ? [2, 2, 0, 0] : undefined}
+                    />
+                  ))
+                ) : (
+                  <Bar dataKey="sleepHours" name="Schlaf" fill="#a855f7" radius={[2, 2, 0, 0]} />
+                )}
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -122,6 +167,21 @@ export default function RecoveryPanel({
             <EmptyState label="Readiness" />
           ))}
         </div>
+        {tab === "sleep" && hatPhasen && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500">
+            {PHASEN.map((p) => (
+              <span key={p.key} className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-sm" style={{ background: p.farbe }} />
+                {p.label}
+              </span>
+            ))}
+            {/* Wachzeit steht daneben statt im Balken: sie ist Zeit im Bett,
+                nicht Schlafzeit — gestapelt waere der Balken hoeher als die
+                Stundenzahl auf dem Dashboard. */}
+            {letzteNacht?.wachMin != null && <span>· wach {Math.round(letzteNacht.wachMin)} Min</span>}
+            {letzteNacht?.schlafScore != null && <span>· Score {letzteNacht.schlafScore}</span>}
+          </div>
+        )}
         {/* Unterdrückte Tage sind KEINE Messlücke: die Werte liegen vor, sie
             stammen nur aus einer anderen Messung als die Reihe und werden
             deshalb nicht mitgerechnet (lib/healthMerge.ts). Ohne diesen Satz

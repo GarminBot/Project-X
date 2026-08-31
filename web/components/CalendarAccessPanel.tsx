@@ -22,9 +22,43 @@ export type KalenderAnzeige = {
   /** Sportart der Termine dieses Kalenders, null = Hauptsportart. */
   raceSport: string | null;
   termine: number;
+  /** Was der Coach von diesem Kalender liest — siehe Kommentar bei Termine(). */
+  eintraege: { title: string | null; startDate: string; startTime: string | null; allDay: boolean; location: string | null }[];
   zuletzt: string | null;
   fehler: string | null;
 };
+
+/**
+ * Die Termine dieses Kalenders, wie der Coach sie bekommt.
+ *
+ * Der Sinn ist NICHT, einen zweiten Kalender zu bauen — dafuer hat der Athlet
+ * seine App. Es geht um Nachpruefbarkeit: die Freigaben darunter entscheiden,
+ * welche privaten Termine ein Sprachmodell zu sehen bekommt, und bis hierher
+ * stand daneben nur eine Zahl. Ein Termin ohne Titel erscheint hier genauso
+ * als "belegt" wie im Kontext — damit ist der Titel-Schalter nachpruefbar
+ * statt Vertrauenssache.
+ */
+function Termine({ eintraege }: { eintraege: KalenderAnzeige["eintraege"] }) {
+  const tag = (iso: string) =>
+    new Date(iso + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short", day: "2-digit", month: "2-digit" });
+  return (
+    <details className="mt-2">
+      <summary className="cursor-pointer text-xs text-brand hover:underline">Termine anzeigen</summary>
+      <ul className="mt-2 space-y-1 text-xs">
+        {eintraege.map((e, i) => (
+          <li key={i} className="flex gap-2">
+            <span className="w-24 shrink-0 tabular-nums text-zinc-500">{tag(e.startDate)}</span>
+            <span className="w-12 shrink-0 tabular-nums text-zinc-500">{e.allDay ? "ganzt." : (e.startTime ?? "")}</span>
+            <span className="min-w-0 flex-1">
+              {e.title ?? <span className="text-zinc-400">belegt (Titel nicht freigegeben)</span>}
+              {e.location ? <span className="text-zinc-400"> · {e.location}</span> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 const ANBIETER_NAME: Record<string, string> = {
   google_calendar: "Google Kalender",
@@ -263,6 +297,7 @@ export default function CalendarAccessPanel({
                 {k.fehler ? (
                   <p className="mt-1 text-xs text-amber-700 dark:text-amber-500">⚠️ {k.fehler}</p>
                 ) : null}
+                {k.eintraege.length > 0 && <Termine eintraege={k.eintraege} />}
                 <div className="mt-2 space-y-2">
                   <Schalter
                     calendarId={k.id}

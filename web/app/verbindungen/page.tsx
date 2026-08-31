@@ -30,6 +30,7 @@ import {
   getAthleteProfile,
   getAllCalendars,
   countCalendarEvents,
+  listCalendarEvents,
   getConnections,
   getGarminAutoPush,
   getHealthMetricSources,
@@ -100,6 +101,10 @@ async function ladeKalenderAnzeige(userId: string): Promise<KalenderAnzeige[]> {
         // Nur zaehlen, was auch gelesen werden darf — sonst stuende bei einem
         // gesperrten Kalender eine Terminzahl, obwohl nichts gespeichert ist.
         termine: k.readEnabled ? await countCalendarEvents(k.id) : 0,
+        // Was der Coach von diesem Kalender tatsaechlich zu sehen bekommt —
+        // inklusive der Frage, ob ein Termin nur als belegte Zeit ankommt.
+        // Ohne Lesefreigabe ist die Tabelle leer, die Liste also ebenfalls.
+        eintraege: k.readEnabled ? await listCalendarEvents(k.id) : [],
         zuletzt:
           min == null ? null : min < 1 ? "gerade abgerufen" : min < 60 ? `vor ${min} Min` : `vor ${Math.round(min / 60)} Std`,
         fehler: k.lastError,

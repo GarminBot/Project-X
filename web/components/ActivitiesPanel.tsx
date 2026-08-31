@@ -2,10 +2,26 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { GarminActivityDetail, PerformanceSettings, StravaSegmentErgebnis } from "@/db/schema";
 import { formatTempo } from "@/lib/analyticsShaping";
+import { berechneExecution } from "@/lib/execution";
+import { ortszeitAusStempel } from "@/lib/time";
 import { classifySport } from "@/lib/trainingLoad";
 import FormatierterText from "@/components/FormatierterText";
 
+/**
+ * Was zu EINER Einheit gespeichert ist — und ab jetzt auch angezeigt wird.
+ *
+ * Die zweite Haelfte dieser Felder lag seit Monaten in der Datenbank und war
+ * auf keiner Seite sichtbar: Startzeit (445 von 808 Zeilen), Leistung samt
+ * Normalized Power (396), Garmins Detailansicht mit Zonenminuten und Runden
+ * (411), Strava-Segmente (246), RPE und Empfinden (11, und die nur auf
+ * /admin). Der Coach hat sie im Kontext, der Athlet sah sechs Felder.
+ *
+ * Alles davon ist optional, und das ist keine Nachlaessigkeit: was vorliegt,
+ * haengt an Quelle, Geraet und Sportart. Fehlt ein Wert, faellt genau seine
+ * Zeile weg — nie ein ganzer Block mit einem Platzhalter darin.
+ */
 type Activity = {
   id: string;
   date: string;
@@ -17,6 +33,16 @@ type Activity = {
   avgPaceMinPerKm: number | null;
   source: string;
   coachNote: string | null;
+  startedAt?: string | null;
+  avgWatts?: number | null;
+  maxWatts?: number | null;
+  normalizedWatts?: number | null;
+  deviceWatts?: boolean | null;
+  rpe?: number | null;
+  feeling?: string | null;
+  manualFields?: string[] | null;
+  garminDetail?: GarminActivityDetail | null;
+  stravaSegments?: StravaSegmentErgebnis[] | null;
 };
 
 function weekdayShort(iso: string): string {
@@ -51,9 +77,11 @@ function tempoText(a: Activity): string | null {
 export default function ActivitiesPanel({
   activities,
   last7Dates,
+  performanceSettings = null,
 }: {
   activities: Activity[];
   last7Dates: string[];
+  performanceSettings?: PerformanceSettings | null;
 }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [detailActivity, setDetailActivity] = useState<Activity | null>(null);
@@ -155,6 +183,7 @@ export default function ActivitiesPanel({
       {detailActivity && (
         <ActivityDetailModal
           activity={detailActivity}
+          settings={performanceSettings}
           onClose={() => {
             setDetailActivity(null);
             setSelectedDate(null);
@@ -173,7 +202,7 @@ function ModalShell({ title, onClose, children }: { title: string; onClose: () =
       role="presentation"
     >
       <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900"
+        className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -224,7 +253,83 @@ function DayModal({
   );
 }
 
-function ActivityDetailModal({ activity, onClose }: { activity: Activity; onClose: () => void }) {
+/** Startuhrzeit fuer die Anzeige — die Zeitzonen-Falle steckt in lib/time.ts. */
+function startZeitText(a: Activity): string | null {
+  const zeit = ortszeitAusStempel(a.startedAt ?? a.garminDetail?.startZeit ?? null);
+  return zeit ? `${zeit} Uhr` : null;
+}
+
+/** Sekunden lesbar: unter einer Stunde "2:48", darueber "1:04:12". */
+function dauerText(sek: number): string {
+  const s = Math.round(sek);
+  const h = Math.floor(s / 3600);
+  const min = Math.floor((s % 3600) / 60);
+  const rest = s % 60;
+  const zwei = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${zwei(min)}:${zwei(rest)}` : `${min}:${zwei(rest)}`;
+}
+
+function Zeile({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <>
+      <dt className="text-zinc-500">{label}</dt>
+      <dd className="tabular-nums">{children}</dd>
+    </>
+  );
+}
+
+function Block({ titel, children }: { titel: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-4 border-t border-surface-border pt-3">
+      <h4 className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-500">{titel}</h4>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Zeit je Zone als Balken.
+ *
+ * DIE GRENZEN STEHEN DABEI, wo sie vorliegen. Eine nackte Zonennummer sagt
+ * nur, wie das Geraet des Athleten eingeteilt ist — mit "Z2 · 120-140 bpm"
+ * kann er sie gegen seine eigene Schwelle halten. Die Einheit ist Pflicht:
+ * dieselbe Struktur traegt Puls- UND Leistungszonen.
+ */
+function Zonen({ zonen, einheitLabel }: { zonen: NonNullable<GarminActivityDetail["zonenMinuten"]>; einheitLabel: string }) {
+  const gesamt = zonen.reduce((s, z) => s + (z.minuten || 0), 0);
+  const max = Math.max(...zonen.map((z) => z.minuten || 0), 1);
+  return (
+    <div className="space-y-1.5">
+      {zonen.map((z) => {
+        const anteil = gesamt > 0 ? Math.round((z.minuten / gesamt) * 100) : 0;
+        const grenzen = z.von != null && z.bis != null ? `${z.von}–${z.bis} ${z.einheit ?? ""}`.trim() : null;
+        return (
+          <div key={z.zone} className="flex items-center gap-2 text-xs">
+            <span className="w-6 shrink-0 font-medium">Z{z.zone}</span>
+            <div className="h-3 flex-1 overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800">
+              <div className="h-full rounded bg-brand/70" style={{ width: `${Math.max(2, (z.minuten / max) * 100)}%` }} />
+            </div>
+            <span className="w-24 shrink-0 text-right tabular-nums text-zinc-600 dark:text-zinc-400">
+              {Math.round(z.minuten)} Min · {anteil}%
+            </span>
+            {grenzen && <span className="hidden w-24 shrink-0 text-right tabular-nums text-zinc-400 sm:block">{grenzen}</span>}
+          </div>
+        );
+      })}
+      <p className="pt-1 text-[11px] text-zinc-400">Zonen nach der Einteilung deines Geräts ({einheitLabel}).</p>
+    </div>
+  );
+}
+
+function ActivityDetailModal({
+  activity,
+  settings,
+  onClose,
+}: {
+  activity: Activity;
+  settings: PerformanceSettings | null;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const [question, setQuestion] = useState("");
 
@@ -235,32 +340,238 @@ function ActivityDetailModal({ activity, onClose }: { activity: Activity; onClos
     router.push(`/coach?prefill=${encodeURIComponent(prefill)}`);
   }
 
+  const d = activity.garminDetail ?? null;
+  const segmente = activity.stravaSegments ?? [];
+  const runden = d?.runden ?? [];
+  const kraft = d?.kraftSaetze ?? [];
+  const zonen = d?.zonenMinuten?.filter((z) => z.minuten > 0) ?? [];
+  const leistungsZonen = d?.leistungsZonenMinuten?.filter((z) => z.minuten > 0) ?? [];
+  const start = startZeitText(activity);
+  // Von Hand korrigierte Werte sind gegen den Sync geschuetzt (activities.
+  // manualFields) — und muessen genau deshalb beschriftet sein: sonst sieht
+  // ein bewusst ueberschriebener Wert aus wie eine Messung des Geraets, und
+  // beim naechsten Blick fragt sich der Athlet, warum die Uhr etwas anderes
+  // sagt als die App.
+  const korrigiert = (feld: string) =>
+    activity.manualFields?.includes(feld) ? <span className="ml-1 text-xs text-zinc-500">(korrigiert)</span> : null;
+  const exec = berechneExecution(
+    {
+      type: activity.type,
+      durationMin: activity.durationMin,
+      distanceKm: activity.distanceKm,
+      avgHr: activity.avgHr,
+      avgWatts: activity.avgWatts ?? null,
+      normalizedWatts: activity.normalizedWatts ?? null,
+      garminDetail: d,
+    },
+    settings,
+  );
+  const hatAusfuehrung =
+    exec.intensityFactor != null || exec.variabilityIndex != null || exec.decouplingPct != null || exec.efficiencyFactor != null;
+  const wetter = d?.wetter;
+  const wetterText = wetter
+    ? [
+        wetter.tempC != null ? `${Math.round(wetter.tempC)} °C` : null,
+        wetter.gefuehltC != null && wetter.tempC != null && Math.round(wetter.gefuehltC) !== Math.round(wetter.tempC)
+          ? `gefühlt ${Math.round(wetter.gefuehltC)} °C`
+          : null,
+        wetter.wind || null,
+        wetter.feuchte != null ? `${Math.round(wetter.feuchte)} % Luftfeuchte` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+
   return (
     <ModalShell title={activity.title} onClose={onClose}>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-        <dt className="text-zinc-500">Datum</dt>
-        <dd>{activity.date}</dd>
-        <dt className="text-zinc-500">Typ</dt>
-        <dd>{activity.type}</dd>
-        <dt className="text-zinc-500">Distanz</dt>
-        <dd>{activity.distanceKm} km</dd>
-        <dt className="text-zinc-500">Dauer</dt>
-        <dd>{activity.durationMin} Min</dd>
+        <Zeile label="Datum">
+          {activity.date}
+          {start ? ` · ${start}` : ""}
+        </Zeile>
+        <Zeile label="Typ">{activity.type}</Zeile>
+        <Zeile label="Distanz">
+          {activity.distanceKm} km
+          {korrigiert("distanceKm")}
+        </Zeile>
+        <Zeile label="Dauer">
+          {activity.durationMin} Min
+          {korrigiert("durationMin")}
+        </Zeile>
         {activity.avgHr != null && (
-          <>
-            <dt className="text-zinc-500">Ø Puls</dt>
-            <dd>{activity.avgHr} bpm</dd>
-          </>
+          <Zeile label="Ø Puls">
+            {activity.avgHr} bpm
+            {korrigiert("avgHr")}
+          </Zeile>
         )}
+        {d?.maxHr != null && <Zeile label="Max. Puls">{d.maxHr} bpm</Zeile>}
         {tempoText(activity) && (
-          <>
-            <dt className="text-zinc-500">{classifySport(activity.type) === "ride" ? "Ø Tempo" : "Ø Pace"}</dt>
-            <dd>{tempoText(activity)}</dd>
-          </>
+          <Zeile label={classifySport(activity.type) === "ride" ? "Ø Tempo" : "Ø Pace"}>{tempoText(activity)}</Zeile>
         )}
-        <dt className="text-zinc-500">Quelle</dt>
-        <dd>{activity.source}</dd>
+        {activity.avgWatts != null && (
+          <Zeile label="Ø Leistung">
+            {activity.avgWatts} W
+            {/* Geschaetzte Watt sind eine Modellrechnung aus Tempo, Steigung und
+                Gewicht — sie gehoeren beschriftet, sonst liest sie der Athlet
+                wie einen Messwert. Fehlt das Feld ganz, wird nichts behauptet. */}
+            {activity.deviceWatts === false && <span className="ml-1 text-xs text-zinc-500">(geschätzt)</span>}
+            {activity.deviceWatts === true && <span className="ml-1 text-xs text-zinc-500">(gemessen)</span>}
+          </Zeile>
+        )}
+        {activity.normalizedWatts != null && <Zeile label="Normalisiert">{activity.normalizedWatts} W</Zeile>}
+        {activity.maxWatts != null && <Zeile label="Max. Leistung">{activity.maxWatts} W</Zeile>}
+        {d?.hoehenmeter != null && <Zeile label="Höhenmeter">{Math.round(d.hoehenmeter)} m</Zeile>}
+        {d?.trittfrequenz != null && <Zeile label="Ø Trittfrequenz">{Math.round(d.trittfrequenz)} /min</Zeile>}
+        {d?.kalorien != null && <Zeile label="Kalorien">{Math.round(d.kalorien)} kcal</Zeile>}
+        {(d?.trainingseffektAerob != null || d?.trainingseffektAnaerob != null) && (
+          <Zeile label="Trainingseffekt">
+            {[
+              d.trainingseffektAerob != null ? `aerob ${d.trainingseffektAerob.toFixed(1)}` : null,
+              d.trainingseffektAnaerob != null ? `anaerob ${d.trainingseffektAnaerob.toFixed(1)}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Zeile>
+        )}
+        {wetterText && <Zeile label="Wetter">{wetterText}</Zeile>}
+        <Zeile label="Quelle">{activity.source}</Zeile>
       </dl>
+
+      {(activity.rpe != null || activity.feeling) && (
+        <Block titel="Deine Einschätzung">
+          {activity.rpe != null && (
+            <p className="text-sm">
+              <span className="font-medium tabular-nums">RPE {activity.rpe}/10</span>
+              <span className="ml-2 text-zinc-500">
+                {activity.rpe <= 3 ? "sehr locker" : activity.rpe <= 5 ? "locker" : activity.rpe <= 7 ? "fordernd" : "hart"}
+              </span>
+            </p>
+          )}
+          {activity.feeling && <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{activity.feeling}</p>}
+        </Block>
+      )}
+
+      {hatAusfuehrung && (
+        <Block titel="Ausführung">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            {exec.intensityFactor != null && <Zeile label="Intensität (IF)">{exec.intensityFactor.toFixed(2)}</Zeile>}
+            {exec.variabilityIndex != null && <Zeile label="Gleichmässigkeit (VI)">{exec.variabilityIndex.toFixed(2)}</Zeile>}
+            {exec.efficiencyFactor != null && (
+              <Zeile label="Effizienz (EF)">
+                {exec.efBasis === "watt" ? `${exec.efficiencyFactor.toFixed(2)} W/Schlag` : exec.efficiencyFactor.toFixed(5)}
+              </Zeile>
+            )}
+            {exec.decouplingPct != null && <Zeile label="Aerobe Drift">{exec.decouplingPct.toFixed(1)} %</Zeile>}
+          </dl>
+          {exec.hinweise.length > 0 && (
+            <ul className="mt-2 space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+              {exec.hinweise.map((h) => (
+                <li key={h}>· {h}</li>
+              ))}
+            </ul>
+          )}
+        </Block>
+      )}
+
+      {zonen.length > 0 && (
+        <Block titel="Zeit in den Pulszonen">
+          <Zonen zonen={zonen} einheitLabel="Puls" />
+        </Block>
+      )}
+
+      {leistungsZonen.length > 0 && (
+        <Block titel="Zeit in den Leistungszonen">
+          <Zonen zonen={leistungsZonen} einheitLabel="Watt" />
+        </Block>
+      )}
+
+      {runden.length > 1 && (
+        <Block titel={`Runden (${runden.length})`}>
+          <details>
+            <summary className="cursor-pointer text-xs text-brand hover:underline">Runden anzeigen</summary>
+            <table className="mt-2 w-full text-xs tabular-nums">
+              <thead className="text-zinc-500">
+                <tr>
+                  <th className="py-1 text-left font-medium">#</th>
+                  <th className="py-1 text-right font-medium">Distanz</th>
+                  <th className="py-1 text-right font-medium">Zeit</th>
+                  <th className="py-1 text-right font-medium">Tempo</th>
+                  <th className="py-1 text-right font-medium">Puls</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runden.map((r, i) => (
+                  <tr key={i} className="border-t border-surface-border">
+                    <td className="py-1">{i + 1}</td>
+                    <td className="py-1 text-right">{r.distanzM != null ? `${(r.distanzM / 1000).toFixed(2)} km` : "—"}</td>
+                    <td className="py-1 text-right">{r.sekunden != null ? dauerText(r.sekunden) : "—"}</td>
+                    <td className="py-1 text-right">
+                      {r.paceMinProKm != null ? formatTempo(r.paceMinProKm, activity.type) : "—"}
+                    </td>
+                    <td className="py-1 text-right">{r.puls != null ? `${r.puls}` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        </Block>
+      )}
+
+      {segmente.length > 0 && (
+        <Block titel={`Strava-Segmente (${segmente.length})`}>
+          <details>
+            <summary className="cursor-pointer text-xs text-brand hover:underline">Segmente anzeigen</summary>
+            <ul className="mt-2 space-y-2 text-xs">
+              {segmente.map((s, i) => (
+                <li key={`${s.name}-${i}`} className="border-t border-surface-border pt-2 first:border-0 first:pt-0">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">{s.name}</span>
+                    {s.prRang != null && s.prRang <= 3 && (
+                      <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-medium text-brand">
+                        {s.prRang === 1 ? "Bestzeit" : `${s.prRang}. beste`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="tabular-nums text-zinc-600 dark:text-zinc-400">
+                    {(s.distanzM / 1000).toFixed(2)} km · {dauerText(s.sekunden)}
+                    {s.steigungProzent != null ? ` · ${s.steigungProzent.toFixed(1)} %` : ""}
+                    {s.puls != null ? ` · ${s.puls} bpm` : ""}
+                    {s.watt != null ? ` · ${s.watt} W` : ""}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {/* Der Rang ist eine Momentaufnahme vom Upload, kein Live-Rang —
+                Strava schreibt ihn beim Hochladen fest. Das gehoert dazu, sonst
+                liest der Athlet "Bestzeit" als "ist es heute noch". */}
+            <p className="mt-2 text-[11px] text-zinc-400">Rang von Strava beim Hochladen berechnet.</p>
+          </details>
+        </Block>
+      )}
+
+      {kraft.length > 0 && (
+        <Block titel={`Sätze (${kraft.length})`}>
+          <details>
+            <summary className="cursor-pointer text-xs text-brand hover:underline">Sätze anzeigen</summary>
+            <ul className="mt-2 space-y-1 text-xs tabular-nums">
+              {kraft.map((s, i) => (
+                <li key={i} className="flex justify-between gap-2">
+                  <span>{s.uebung ?? `Satz ${i + 1}`}</span>
+                  <span className="text-zinc-600 dark:text-zinc-400">
+                    {[
+                      s.wiederholungen != null ? `${s.wiederholungen}×` : null,
+                      s.gewichtKg != null ? `${s.gewichtKg} kg` : null,
+                      s.dauerSek != null ? dauerText(s.dauerSek) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "—"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </Block>
+      )}
 
       {activity.coachNote && (
         <div className="mt-4 rounded-xl border border-brand/20 bg-brand/5 p-3 text-sm">

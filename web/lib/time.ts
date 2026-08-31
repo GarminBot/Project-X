@@ -180,3 +180,21 @@ export function dayRangeZurich(iso: string): { start: Date; end: Date } {
   const end = new Date(start.getTime() + 24 * 3600_000);
   return { start, end };
 }
+
+/**
+ * Die Uhrzeit aus einem Zeitstempel — TEXTLICH, bewusst ohne `new Date()`.
+ *
+ * Alle Schreiber von activities.startedAt legen die ORTSZEIT ab: Garmin
+ * `startTimeLocal` ("2026-08-30 07:42:11"), Strava `start_date_local` — und
+ * Stravas Fassung traegt ein "Z" am Ende, obwohl es keine UTC-Zeit ist. Wer
+ * das durch `new Date()` schickt und formatiert, verschiebt jede Strava-Zeile
+ * um den Zonenversatz: aus einem Lauf um 07:42 wird einer um 09:42.
+ *
+ * Die Ziffern in der Zeichenkette SIND die Ortszeit, also werden genau sie
+ * gelesen. Passt nichts, gibt es keine Uhrzeit — nie eine geratene.
+ */
+export function ortszeitAusStempel(roh: string | null | undefined): string | null {
+  if (!roh) return null;
+  const m = /\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(roh);
+  return m ? `${m[1]}:${m[2]}` : null;
+}

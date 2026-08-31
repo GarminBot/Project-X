@@ -41,6 +41,7 @@ import PaceSpeedTrend from "@/components/analytics/PaceSpeedTrend";
 import AerobicEfficiency from "@/components/analytics/AerobicEfficiency";
 import SportDistribution from "@/components/analytics/SportDistribution";
 import PowerProfile from "@/components/analytics/PowerProfile";
+import { leseSchlafDetail } from "@/lib/garminSleep";
 import RecoveryPanel from "@/components/analytics/RecoveryPanel";
 import WeightNutritionPanel from "@/components/analytics/WeightNutritionPanel";
 import ActivityLogPanel from "@/components/analytics/ActivityLogPanel";
@@ -216,9 +217,42 @@ export default async function AnalyticsPage() {
       ? `Letztes Training ${relativeTime(activities[0].date)}`
       : null;
 
+  // SCHLAFPHASEN GEHOEREN IN DEN BALKEN, DER OHNEHIN DA IST.
+  //
+  // tiefMin/leichtMin/remMin lagen in 129 Zeilen und waren auf keiner Seite
+  // sichtbar — nur der Coach-Kontext las sie. Statt einer neuen Karte teilt
+  // der bestehende Schlaf-Balken sich jetzt auf: gleiche Hoehe, gleiche
+  // Aussage, plus die Zusammensetzung.
+  //
+  // WACH wird bewusst NICHT gestapelt. Garmins sleepHours ist die Schlafzeit
+  // OHNE Wachphasen; wach obendrauf machte den Balken hoeher als den Wert,
+  // den die Kachel daneben nennt — zwei Zahlen fuer dieselbe Nacht. Bleibt
+  // nach Tief+REM+Leicht ein Rest (Phasen unvollstaendig oder gar nicht
+  // geliefert), faellt er in "ohne Aufteilung" statt still zu fehlen.
   const wellnessTrend = healthDays
     .slice(0, DISPLAY_WINDOW_DAYS)
-    .map((h) => ({ date: h.date, hrv: h.hrv, sleepHours: h.sleepHours, bodyBattery: h.bodyBattery }))
+    .map((h) => {
+      const d = leseSchlafDetail(h.sleepDetail ?? null);
+      const std = (min: number | null | undefined) => (min != null && min > 0 ? Math.round((min / 60) * 100) / 100 : null);
+      const tiefH = std(d?.tiefMin);
+      const remH = std(d?.remMin);
+      const leichtH = std(d?.leichtMin);
+      const summe = (tiefH ?? 0) + (remH ?? 0) + (leichtH ?? 0);
+      const restH =
+        h.sleepHours != null && h.sleepHours - summe > 0.05 ? Math.round((h.sleepHours - summe) * 100) / 100 : null;
+      return {
+        date: h.date,
+        hrv: h.hrv,
+        sleepHours: h.sleepHours,
+        bodyBattery: h.bodyBattery,
+        tiefH,
+        remH,
+        leichtH,
+        restH,
+        wachMin: d?.wachMin ?? null,
+        schlafScore: d?.score ?? null,
+      };
+    })
     .reverse();
 
   // EHRLICHE BESCHRIFTUNG PRO KURVE statt EINEM Quellennamen für die ganze

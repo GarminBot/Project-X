@@ -132,3 +132,38 @@ export function renderSchlafDetail(d: SchlafDetail | null): string {
   if (d.unruhigeMomente != null) teile.push(`${d.unruhigeMomente} unruhige Momente`);
   return teile.join(", ");
 }
+
+/**
+ * Den GESPEICHERTEN Wert aus health_metrics.sleepDetail lesen.
+ *
+ * Nicht zu verwechseln mit parseSchlafDetail: das liest Garmins ROHE Antwort.
+ * Hier steht schon eine SchlafDetail-Struktur in der jsonb-Spalte — geschrieben
+ * von Garmin, WHOOP, Polar und Apple Health, alle mit denselben Feldnamen.
+ *
+ * Trotzdem geprueft statt gecastet: in einer jsonb-Spalte kann alles stehen,
+ * auch Altbestand aus einer frueheren Fassung. Ein einzelnes unerwartetes Feld
+ * darf hoechstens sich selbst kosten, nie die ganze Nacht — dieselbe Regel wie
+ * beim Parser darueber.
+ */
+export function leseSchlafDetail(gespeichert: unknown): SchlafDetail | null {
+  if (!istObj(gespeichert)) return null;
+  const z = (k: string): number | null => {
+    const v = gespeichert[k];
+    return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+  };
+  const d: SchlafDetail = {
+    tiefMin: z("tiefMin"),
+    leichtMin: z("leichtMin"),
+    remMin: z("remMin"),
+    wachMin: z("wachMin"),
+    score: z("score"),
+    scoreLabel: typeof gespeichert.scoreLabel === "string" ? gespeichert.scoreLabel : null,
+    atmungProMin: z("atmungProMin"),
+    spo2Prozent: z("spo2Prozent"),
+    stressSchnitt: z("stressSchnitt"),
+    unruhigeMomente: z("unruhigeMomente"),
+  };
+  // Ein Objekt, in dem KEIN einziges Feld lesbar war, ist kein Detail — sonst
+  // stuende in der Anzeige eine Zeile mit lauter Gedankenstrichen.
+  return Object.values(d).some((v) => v != null) ? d : null;
+}

@@ -178,6 +178,9 @@ function Macro({ label, value }: { label: string; value: number }) {
 function StoreTab({ summary }: { summary: NutritionSummary }) {
   const [range, setRange] = useState<"tag" | "woche">("tag");
   const totals = range === "tag" ? summary.today : summary.week;
+  // summary.days ist aufsteigend ueber die letzten 7 Tage sortiert — heute ist
+  // der letzte Eintrag.
+  const heuteEintraege = summary.days.length > 0 ? summary.days[summary.days.length - 1].eintraege : [];
   // Für heute gilt der tagesgenaue Bedarf, für die Wochenansicht der
   // Basiswert × 7 — ein exaktes Wochenziel gäbe es nur, wenn man für jeden
   // einzelnen Tag rechnen würde, und das wäre für eine Rückschau erfunden.
@@ -282,6 +285,14 @@ function StoreTab({ summary }: { summary: NutritionSummary }) {
         </form>
       )}
 
+      {/* WAS erfasst wurde, nicht nur WIE VIEL. Bis hierher stand hier eine
+          Zahl ("3 Mahlzeiten") und vier Balken — welche Portion wie geschaetzt
+          wurde, war nirgends zu sehen, und damit auch kein Fehlgriff des
+          Coachs zu erkennen. Genau das ist die haeufigste Ungenauigkeit dieser
+          Kette. */}
+      {range === "tag" && heuteEintraege.length > 0 && (
+        <EintragsListe titel="Heute erfasst" eintraege={heuteEintraege} />
+      )}
       {range === "woche" && summary.week.entries > 0 && <WeekDays days={summary.days} />}
     </div>
   );
@@ -343,24 +354,72 @@ function Remaining({ summary }: { summary: NutritionSummary }) {
   );
 }
 
+/**
+ * Die einzelnen Eintraege eines Tages.
+ *
+ * Die Quelle steht dabei, weil sie erklaert, wie genau die Zahl ist: "Foto"
+ * und "Chat" sind Schaetzungen des Coachs aus Bild bzw. Beschreibung,
+ * "Cronometer" ist eine gewogene Tagessumme. Ohne diesen Unterschied wirken
+ * alle drei gleich verbindlich.
+ */
+function EintragsListe({ titel, eintraege }: { titel: string; eintraege: NutritionSummary["days"][number]["eintraege"] }) {
+  return (
+    <div className="space-y-2 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+      <p className="text-sm font-medium">{titel}</p>
+      <ul className="divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+        {eintraege.map((e) => (
+          <li key={e.id} className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0">
+            <div className="min-w-0">
+              <span className="tabular-nums text-zinc-500">{e.zeit}</span>{" "}
+              <span className="font-medium">{e.gericht}</span>
+              <span className="ml-2 text-[11px] uppercase tracking-wide text-zinc-400">{e.quelle}</span>
+              <div className="text-xs tabular-nums text-zinc-500">
+                {e.carbs} g KH · {e.protein} g Protein · {e.fat} g Fett
+              </div>
+            </div>
+            <span className="shrink-0 tabular-nums font-medium">{e.calories} kcal</span>
+          </li>
+        ))}
+      </ul>
+      <p className="pt-1 text-[11px] text-zinc-400">
+        Stimmt etwas nicht? Sag es dem Coach im Chat — er kann den Eintrag korrigieren oder löschen.
+      </p>
+    </div>
+  );
+}
+
 function WeekDays({ days }: { days: NutritionSummary["days"] }) {
   const max = Math.max(1, ...days.map((d) => d.totals.calories));
   return (
     <div className="space-y-2 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
       <p className="text-sm font-medium">Pro Tag</p>
       {days.map((d) => (
-        <div key={d.date} className="flex items-center gap-3 text-xs">
-          <span className="w-16 shrink-0 text-zinc-500">{formatDay(d.date)}</span>
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-            <div
-              className="h-full rounded-full bg-emerald-500"
-              style={{ width: `${(d.totals.calories / max) * 100}%` }}
-            />
-          </div>
-          <span className="w-20 shrink-0 text-right text-zinc-500">
-            {d.totals.entries === 0 ? "—" : `${d.totals.calories} kcal`}
-          </span>
-        </div>
+        <details key={d.date} className="group">
+          <summary className={`flex list-none items-center gap-3 text-xs ${d.totals.entries > 0 ? "cursor-pointer" : "cursor-default"}`}>
+            <span className="w-16 shrink-0 text-zinc-500">{formatDay(d.date)}</span>
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+              <div
+                className="h-full rounded-full bg-emerald-500"
+                style={{ width: `${(d.totals.calories / max) * 100}%` }}
+              />
+            </div>
+            <span className="w-20 shrink-0 text-right text-zinc-500">
+              {d.totals.entries === 0 ? "—" : `${d.totals.calories} kcal`}
+            </span>
+          </summary>
+          {d.eintraege.length > 0 && (
+            <ul className="mt-1 space-y-1 pl-16 text-xs text-zinc-500">
+              {d.eintraege.map((e) => (
+                <li key={e.id} className="flex justify-between gap-2 tabular-nums">
+                  <span className="truncate">
+                    {e.zeit} {e.gericht}
+                  </span>
+                  <span className="shrink-0">{e.calories} kcal</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
       ))}
     </div>
   );

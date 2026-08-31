@@ -46,12 +46,35 @@ import {
   type TdeeErgebnis,
   type TdeeNichtBerechenbar,
 } from "./tdee";
-import { lastDaysZurich, todayIsoZurich, zurichDayKey } from "./time";
+import { lastDaysZurich, todayIsoZurich, zonenTeile, zurichDayKey } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
 export type NutritionTotals = { calories: number; carbs: number; protein: number; fat: number; entries: number };
-export type DayTotals = { date: string; totals: NutritionTotals };
+/**
+ * Ein einzelner Eintrag, wie er im Speicher sichtbar wird.
+ *
+ * Bis hierher zeigte /ernaehrung nur "3 Mahlzeiten, 2625 kcal" — WAS erfasst
+ * wurde, stand nirgends. Damit konnte der Athlet eine falsch geschaetzte
+ * Portion gar nicht erkennen, und genau das ist der haeufigste Fehler dieser
+ * Kette: der Coach schaetzt aus einer Beschreibung, und niemand sieht die
+ * Schaetzung. Die Uhrzeit gehoert dazu — ohne sie ist "Spaghetti 1240 kcal"
+ * nicht zuzuordnen, und bei zwei aehnlichen Eintraegen sieht es aus wie ein
+ * Doppel.
+ */
+export type MahlzeitEintrag = {
+  id: string;
+  /** Ortszeit als "HH:MM", nicht als Zeitstempel — die Seite zeigt einen Tag. */
+  zeit: string;
+  gericht: string;
+  quelle: string;
+  calories: number;
+  carbs: number;
+  protein: number;
+  fat: number;
+};
+
+export type DayTotals = { date: string; totals: NutritionTotals; eintraege: MahlzeitEintrag[] };
 
 export type NutritionSummary = {
   today: NutritionTotals;
@@ -121,6 +144,12 @@ export async function describeTrainingToday(userId: string): Promise<{ text: str
   };
 }
 
+/** "HH:MM" in Zurich — dieselbe Zone, in der die Tage geschnitten werden. */
+function uhrzeit(d: Date): string {
+  const t = zonenTeile(d, null);
+  return `${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`;
+}
+
 export async function getNutritionSummary(userId: string): Promise<NutritionSummary> {
   const { days: dayKeys, start, end } = lastDaysZurich(7);
 
@@ -146,6 +175,11 @@ export async function getNutritionSummary(userId: string): Promise<NutritionSumm
 
   const todayKey = dayKeys[dayKeys.length - 1];
   const byDay = new Map<string, NutritionTotals>(dayKeys.map((d) => [d, { ...EMPTY }]));
+  // Dieselbe Aufloesung wie die Summe, damit Liste und Summe nicht auseinander
+  // laufen koennen: gezeigt wird genau das, was auch gezaehlt wurde. An einem
+  // Tag mit gueltiger Cronometer-Tagesbilanz steht deshalb EIN Eintrag, nicht
+  // die verdraengten Einzelfotos.
+  const eintraegeProTag = new Map<string, MahlzeitEintrag[]>(dayKeys.map((d) => [d, []]));
   let week = { ...EMPTY };
   let bilanzHinweisHeute: string | null = null;
   for (const [day, liste] of proTag) {
@@ -154,6 +188,19 @@ export async function getNutritionSummary(userId: string): Promise<NutritionSumm
     for (const m of aufloesung.wirksam) {
       byDay.set(day, add(byDay.get(day) ?? { ...EMPTY }, m));
       week = add(week, m);
+      const liste2 = eintraegeProTag.get(day);
+      if (liste2) {
+        liste2.push({
+          id: m.id,
+          zeit: uhrzeit(new Date(m.createdAt)),
+          gericht: m.dish,
+          quelle: m.source,
+          calories: m.calories,
+          carbs: m.carbs,
+          protein: m.protein,
+          fat: m.fat,
+        });
+      }
     }
   }
   const today = byDay.get(todayKey) ?? { ...EMPTY };
@@ -165,7 +212,13 @@ export async function getNutritionSummary(userId: string): Promise<NutritionSumm
   return {
     today,
     week,
-    days: [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, totals]) => ({ date, totals })),
+    days: [...byDay.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, totals]) => ({
+        date,
+        totals,
+        eintraege: (eintraegeProTag.get(date) ?? []).sort((x, y) => x.zeit.localeCompare(y.zeit)),
+      })),
     baseTargets,
     todayTarget,
     todayTargetStale: Boolean(baseTargets) && !dayIsCurrent,
