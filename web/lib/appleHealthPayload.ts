@@ -485,7 +485,19 @@ function parseZyklus(data: Record<string, unknown>, erkannt: Set<string>): Map<s
       const m = roh as Record<string, unknown>;
       const name = typeof m.name === "string" ? m.name : "";
       if (!name || !istZyklusName(name)) continue;
-      const records = Array.isArray(m.data) ? m.data : [];
+      // ZWEI FORMEN, und die erste Fassung las nur eine.
+      //
+      //   metrics:  { name, units, data: [ { date, qty|value } ] }   verschachtelt
+      //   symptoms: { name, date, value }                            FLACH
+      //
+      // Der Eintrag wurde angenommen (istAppleHealthPayload kennt "symptoms"),
+      // fand dann aber kein `data`-Array und lieferte nichts. Ergebnis: HTTP
+      // 200, "ok", und der Wert war weg — die schlimmste Variante, weil sie von
+      // "die App hat nichts geschickt" nicht zu unterscheiden ist.
+      //
+      // Aufgefallen beim Nachpruefen des Clue-Wegs, nicht durch einen Test: der
+      // Test von gestern benutzte die metrics-Form, also genau die, die ging.
+      const records = Array.isArray(m.data) ? m.data : [m];
       for (const r of records) {
         if (!r || typeof r !== "object") continue;
         const rec = r as Record<string, unknown>;

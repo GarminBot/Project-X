@@ -42,7 +42,7 @@ const { anbieterBlock } = await import("../lib/llm/openrouterBody.ts");
 async function konto() {
   const [u] = await db
     .insert(users)
-    .values({ email: `zyklus-${randomUUID()}@example.invalid`, passwordHash: "x", name: "Zyklus" })
+    .values({ email: `zyklus-${randomUUID()}@example.invalid`, name: "Zyklus" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
   return u.id;
@@ -424,4 +424,48 @@ test("addManualHealthMetric fuehrt das Feld im TYP", () => {
   const repo = readFileSync(new URL("../lib/repo.ts", import.meta.url), "utf8");
   const block = repo.slice(repo.indexOf("export async function addManualHealthMetric"));
   assert.match(block.slice(0, 1200), /menstrualFlow\?: string \| null;/);
+});
+
+test("DER CLUE-WEG: ein flacher symptoms-Eintrag darf nicht still verschwinden", async () => {
+  // Health Auto Export liefert Zyklusdaten als eigenen datatype, und dort ist
+  // jeder Eintrag FLACH:
+  //     symptoms: { name, date, value }
+  // waehrend metrics verschachtelt ist:
+  //     metrics:  { name, units, data: [ { date, qty } ] }
+  //
+  // Die erste Fassung verlangte immer die Verschachtelung. Der Eintrag wurde
+  // angenommen (istAppleHealthPayload kennt "symptoms"), fand kein data-Array
+  // und lieferte NICHTS — HTTP 200, "ok", Wert weg. Von "die App hat nichts
+  // geschickt" war das nicht zu unterscheiden.
+  //
+  // Der Test von gestern hat das nicht gefangen, weil er die metrics-Form
+  // benutzte, also genau die, die funktionierte.
+  const { istAppleHealthPayload, parseAppleHealthPayload } = await import("../lib/appleHealthPayload.ts");
+
+  const flach = { data: { symptoms: [{ name: "menstrual_flow", date: "2026-08-30 00:00:00 +0200", value: "medium" }] } };
+  assert.equal(istAppleHealthPayload(flach), true);
+  assert.equal(parseAppleHealthPayload(flach).tage[0]?.menstrualFlow, "mittel");
+
+  // Regression: die verschachtelte Form muss weiter gehen.
+  const tief = {
+    data: { metrics: [{ name: "menstrual_flow", units: "", data: [{ date: "2026-08-30 00:00:00 +0200", value: "heavy" }] }] },
+  };
+  assert.equal(parseAppleHealthPayload(tief).tage[0]?.menstrualFlow, "stark");
+
+  // Und beides zusammen in einem Payload — der realistische Fall, wenn die App
+  // Schlaf und Zyklus in derselben Automatisierung schickt.
+  const gemischt = {
+    data: {
+      metrics: [{ name: "sleep_analysis", units: "hr", data: [{ date: "2026-08-30 07:00:00 +0200", qty: 7.4 }] }],
+      symptoms: [{ name: "menstrual_flow", date: "2026-08-30 00:00:00 +0200", value: "light" }],
+    },
+  };
+  const tag = parseAppleHealthPayload(gemischt).tage[0];
+  assert.equal(tag?.menstrualFlow, "leicht", "der Zyklus faellt neben dem Schlaf raus");
+  assert.equal(tag?.sleepHours, 7.4, "der Schlaf faellt neben dem Zyklus raus");
+
+  // Zahlen bleiben ungedeutet — HealthKit und Health Connect widersprechen sich
+  // in der Bedeutung, eine "2" zu deuten hiesse raten.
+  const zahl = { data: { symptoms: [{ name: "menstrual_flow", date: "2026-08-30 00:00:00 +0200", value: 2 }] } };
+  assert.equal(parseAppleHealthPayload(zahl).tage[0]?.menstrualFlow ?? null, null);
 });
