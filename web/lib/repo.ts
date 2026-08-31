@@ -2974,7 +2974,11 @@ export async function getConnections(userId: string) {
 // mindestens einer Quelle, die überhaupt periodisch pull-gesynct wird
 // (siehe SYNCERS in lib/sync.ts; telegram/whatsapp/apple_health fallen raus,
 // die haben keinen Pull-Sync bzw. liefern selbst aktiv).
-const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto"] as const;
+// Exportiert, damit die Anzeige auf /verbindungen dieselbe Liste benutzt statt
+// einer eigenen: dort stand sie als Literal und OHNE Suunto, weshalb ein
+// Suunto-Athlet die Hintergrund-Takt-Diagnose nie zu sehen bekam — also
+// ausgerechnet die Anzeige, die einen stillen Cron-Ausfall sichtbar macht.
+export const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto"] as const;
 export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
   const rows = await db
     .selectDistinct({ userId: connectionsTable.userId })

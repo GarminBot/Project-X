@@ -31,25 +31,35 @@ import {
   getHealthMetricSources,
   leseLieferung,
   leseSyncSpur,
+  SYNCABLE_PROVIDERS,
   type ConnectionProvider,
 } from "@/lib/repo";
 import { DEFAULT_SOURCE_PRIORITY } from "@/lib/sourcePriority";
+import { SOURCE_BY_PROVIDER } from "@/lib/verbindungTrennen";
 import ScrollZuAnbieter from "@/components/ScrollZuAnbieter";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
 import { kanalVerbindbar } from "@/lib/messengerKanaele";
 
-// Welcher Quellenname zu welcher Verbindung gehört — dieselbe Zuordnung wie
-// SOURCE_BY_PROVIDER in lib/actions.ts, hier nur fürs Anzeigen. Telegram und
-// WhatsApp fehlen bewusst: sie liefern keine Messdaten, stehen also in keiner
-// Prioritätenliste.
-const QUELLE_ZU_PROVIDER: Record<string, ConnectionProvider> = {
-  Strava: "strava",
-  Garmin: "garmin",
-  Whoop: "whoop",
-  Oura: "oura",
-  Polar: "polar",
-  "Apple Health": "apple_health",
-};
+// Welcher Quellenname zu welcher Verbindung gehört — UMGEDREHT aus
+// SOURCE_BY_PROVIDER (lib/verbindungTrennen.ts) statt hier noch einmal von
+// Hand geführt.
+//
+// Vorher stand die Zuordnung hier als eigene Tabelle, mit dem Kommentar
+// "dieselbe Zuordnung wie SOURCE_BY_PROVIDER". Sie war es nicht: SUUNTO
+// FEHLTE. Die Folge war keine leere Zeile, sondern eine falsche Aussage —
+// SourcePriorityPanel zeigt "nicht mehr verbunden" bei
+// `!verbunden.has(q) && mitDaten.has(q)`, und genau diese Kombination entstand
+// für ein aktiv verbundenes Suunto, das schon Daten geliefert hatte. Hatte es
+// noch keine, verschwand die Zeile ganz; war es die zweite Quelle, verschwand
+// die ganze Karte (`sichtbar.length < 2`).
+//
+// Umdrehen statt ergänzen, weil "Suunto nachtragen" den nächsten Anbieter
+// wieder derselben Falle überlässt. Telegram und WhatsApp fehlen weiterhin —
+// jetzt aber strukturell statt aus Disziplin: sie liefern keine Messdaten und
+// stehen deshalb schon in SOURCE_BY_PROVIDER nicht.
+const QUELLE_ZU_PROVIDER: Record<string, ConnectionProvider> = Object.fromEntries(
+  Object.entries(SOURCE_BY_PROVIDER).map(([provider, quelle]) => [quelle, provider as ConnectionProvider]),
+);
 
 function garminMfaMethodLabel(method: string): string {
   if (method === "email") return "per E-Mail";
@@ -390,8 +400,11 @@ export default async function VerbindungenPage({
     }),
   );
   const quellenMitDaten = new Set([...activitySources, ...healthSources].filter((q) => q !== "Manuell"));
+  // Aus der exportierten Liste statt aus einem Literal. Das Literal hier hatte
+  // Suunto nicht — ein Suunto-Athlet sah damit die Hintergrund-Takt-Diagnose
+  // nie, also genau die Anzeige, die einen stillen Cron-Ausfall aufdeckt.
   const hasSyncableConnection = connections.some((c) =>
-    ["strava", "garmin", "whoop", "oura", "polar"].includes(c.provider),
+    (SYNCABLE_PROVIDERS as readonly string[]).includes(c.provider),
   );
 
   const botUsername = linked === "telegram" ? process.env.TELEGRAM_BOT_USERNAME : undefined;

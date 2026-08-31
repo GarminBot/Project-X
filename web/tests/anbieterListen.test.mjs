@@ -53,6 +53,10 @@ const QUELLEN = {
   prio: lies("lib/sourcePriority.ts"),
   trennen: lies("lib/verbindungTrennen.ts"),
   seite: lies("app/verbindungen/page.tsx"),
+  coach: lies("lib/coach.ts"),
+  dashboard: lies("app/page.tsx"),
+  settings: lies("lib/settingsTool.ts"),
+  katalog: lies("lib/werkzeugKatalog.ts"),
 };
 
 /**
@@ -154,6 +158,85 @@ test("GEGENPROBE: die Pruefung schlaegt an, wenn eine Liste einen Anbieter verli
       `Die Pruefung haette den Verlust in ${name} melden muessen, meldete aber: ${out.join(" | ") || "nichts"}`,
     );
   }
+});
+
+test("der Coach kennt jeden Geraete-Anbieter beim Namen", () => {
+  // APP_NAMEN speist den Kontextblock "Verbundene Apps". Fehlt ein Anbieter
+  // dort, sagt der Coach nicht "du hast X nicht verbunden", sondern "dazu habe
+  // ich kein Werkzeug" — der Athlet erfaehrt also einen Defekt statt einer
+  // Einstellung. Und DEVICE_LABEL auf dem Dashboard faellt ohne Eintrag auf den
+  // rohen Schluessel zurueck ("suunto" statt "Suunto").
+  const l = listen(QUELLEN);
+  const geraete = l.syncers.filter((p) => !l.kalender.includes(p));
+
+  const appNamen = alle(block(QUELLEN.coach, "const APP_NAMEN", "};"), /^ {2}([a-z_]+):/gm);
+  const deviceLabel = alle(block(QUELLEN.dashboard, "const DEVICE_LABEL", "};"), /^ {2}([a-z_]+):/gm);
+  assert.ok(appNamen.length >= 5 && deviceLabel.length >= 5, "Extraktion leer — wurde umbenannt?");
+
+  assert.deepEqual(
+    geraete.filter((p) => !appNamen.includes(p)),
+    [],
+    "fehlt in APP_NAMEN (lib/coach.ts): der Coach nennt den Anbieter weder verbunden noch fehlend",
+  );
+  assert.deepEqual(
+    geraete.filter((p) => !deviceLabel.includes(p)),
+    [],
+    "fehlt in DEVICE_LABEL (app/page.tsx): das Dashboard zeigt den rohen Schluessel",
+  );
+});
+
+test("die Trennen-Liste des Werkzeugs und ihre Beschreibung laufen nicht auseinander", () => {
+  // Zwei Stellen, EINE Aussage: das enum entscheidet, was das Werkzeug annimmt,
+  // der Freitext sagt dem Modell, was es anbieten darf. Driften sie, bietet der
+  // Coach etwas an, das die Validierung ablehnt — oder umgekehrt, er verschweigt
+  // eine Moeglichkeit, die es gibt. Beides faellt niemandem auf, weil beide
+  // Dateien fuer sich stimmig aussehen.
+  const enumListe = alle(block(QUELLEN.settings, "const TRENNBARE_PROVIDER", "] as const"), /"([a-z_]+)"/g);
+  const satz = QUELLEN.katalog.match(/trennbar sind ([a-z_, ]+);/);
+  assert.ok(satz, "Der Satz 'trennbar sind …;' fehlt in lib/werkzeugKatalog.ts");
+  const textListe = satz[1].split(",").map((s) => s.trim()).filter(Boolean);
+
+  assert.ok(enumListe.length >= 7, `TRENNBARE_PROVIDER: nur ${enumListe.length} gelesen`);
+  assert.deepEqual(textListe, enumListe, "Beschreibung und enum nennen verschiedene Anbieter");
+
+  const l = listen(QUELLEN);
+  const geraete = l.syncers.filter((p) => !l.kalender.includes(p));
+  assert.deepEqual(
+    geraete.filter((p) => !enumListe.includes(p)),
+    [],
+    "fehlt in TRENNBARE_PROVIDER: der Coach kann die Verbindung im Chat nicht trennen",
+  );
+});
+
+test("die Anzeige-Listen auf /verbindungen sind abgeleitet, nicht abgeschrieben", () => {
+  // Zwei behobene Fehler, hier festgenagelt. Beide waren KEINE leere Zeile,
+  // sondern eine falsche Aussage bzw. eine fehlende Diagnose:
+  //
+  //  - QUELLE_ZU_PROVIDER hatte Suunto nicht. SourcePriorityPanel zeigt
+  //    "nicht mehr verbunden" bei `!verbunden.has(q) && mitDaten.has(q)` —
+  //    genau die Lage eines aktiv verbundenen Suunto mit Daten.
+  //  - hasSyncableConnection hatte Suunto nicht. Ein Suunto-Athlet sah damit
+  //    die Hintergrund-Takt-Diagnose nie, also die Anzeige, die einen stillen
+  //    Cron-Ausfall ueberhaupt erst sichtbar macht.
+  //
+  // Geprueft wird die HERKUNFT, nicht der Inhalt: eine abgeleitete Liste kann
+  // gar nicht erst unvollstaendig werden, und der naechste Anbieter erbt das,
+  // ohne davon zu wissen.
+  assert.match(
+    QUELLEN.seite,
+    /const QUELLE_ZU_PROVIDER[^=]*=\s*Object\.fromEntries\(\s*Object\.entries\(SOURCE_BY_PROVIDER\)/,
+    "QUELLE_ZU_PROVIDER muss aus SOURCE_BY_PROVIDER abgeleitet sein, nicht von Hand gefuehrt",
+  );
+  assert.match(
+    QUELLEN.seite,
+    /hasSyncableConnection[\s\S]{0,200}SYNCABLE_PROVIDERS/,
+    "hasSyncableConnection muss SYNCABLE_PROVIDERS benutzen, kein eigenes Literal",
+  );
+  // Und die Gegenrichtung: kein zurueckgelassenes Literal daneben.
+  assert.ok(
+    !/hasSyncableConnection[\s\S]{0,200}\["strava"/.test(QUELLEN.seite),
+    "neben hasSyncableConnection steht wieder ein Anbieter-Literal",
+  );
 });
 
 test("keine Geisterquelle: was in DEFAULT_SOURCE_PRIORITY steht, wird auch geschrieben", () => {
