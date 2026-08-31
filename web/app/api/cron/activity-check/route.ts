@@ -36,6 +36,7 @@
 import { runDueProactiveWork } from "@/lib/proactive";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, type ConnectionProvider } from "@/lib/repo";
+import { raeumeRechercheCache } from "@/lib/rechercheCache";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN, merkeLauf } from "@/lib/heartbeat";
 import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
@@ -126,6 +127,10 @@ async function lauf(anfrageUrl: string) {
   // Hier statt bei jedem eingehenden Update: das waere ein Schreibvorgang pro
   // Nachricht fuer eine Aufgabe, die einmal am Tag genuegt.
   await raeumeVerarbeiteteUpdates();
+  // Recherche-Ergebnisse, die laenger nicht mehr gebraucht wurden. Dieselbe
+  // Ueberlegung: einmal am Tag genuegt, und der Speicher soll nicht endlos
+  // wachsen.
+  await raeumeRechercheCache();
 
   const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000);
   const userIds = await getUserIdsForBackgroundWork();

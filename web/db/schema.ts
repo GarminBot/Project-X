@@ -2294,3 +2294,80 @@ export const verarbeiteteUpdates = pgTable(
     unique("verarbeitete_updates_quelle_id").on(t.quelle, t.updateId),
   ],
 );
+
+/**
+ * Recherche-Speicher: was einmal nachgeschlagen wurde, bleibt.
+ *
+ * ── WARUM ──────────────────────────────────────────────────────────────────
+ * Phase 3 des Recherche-Auftrags. Zwei Zwecke, und der zweite wiegt schwerer:
+ *   1. Dieselbe Frage kostet einmal statt jedes Mal.
+ *   2. ZWEI ATHLETEN BEKOMMEN DIESELBE ANTWORT. Ohne Speicher fragt jeder
+ *      neu, und das Modell formuliert jedes Mal anders — genau die Sorte
+ *      "der Bot sagt heute etwas anderes als gestern", gegen die dieses
+ *      Projekt seine Engines gebaut hat.
+ *
+ * EHRLICH ZUM NUTZEN HEUTE: an den echten Daten gemessen (333 Athleten-
+ * Nachrichten im August, vier Athleten) gab es EINE Frage, die eine Recherche
+ * ausgeloest haette. Der Speicher spart bei diesem Volumen Rappen. Er wird
+ * interessant, wenn mehr Tester dazukommen — dann greift vor allem Zusage 2.
+ *
+ * ── GLOBAL, OHNE user_id ───────────────────────────────────────────────────
+ * Die Antwort ist per Konstruktion athletenunabhaengig: der Rechercheaufruf
+ * bekommt KEINEN Athletenkontext, nur Frage und Suchbegriff. Eine Zeile pro
+ * Athlet waere dieselbe Antwort mehrfach bezahlt — und Zusage 2 waere gar
+ * nicht erfuellbar.
+ *
+ * Daraus folgt zweierlei:
+ *   - Die Tabelle gehoert NICHT in EXPORT_TABELLEN (lib/kontoExport.ts). Der
+ *     Test dort prueft beide Richtungen; ohne user_id waere ein Eintrag falsch.
+ *   - Personenbezogenes darf gar nicht erst hinein. Das stellt der
+ *     Aufnahmefilter in lib/rechercheCache.ts sicher, nicht diese Tabelle.
+ *
+ * ── WARUM FRAGE UND SUCHBEGRIFF IM KLARTEXT ────────────────────────────────
+ * Der Schluessel ist ein Hash — aber bei einem Treffer wird zusaetzlich
+ * byteweise gegengeprueft. Ein reiner Hash-Vergleich liesse eine Kollision
+ * unbemerkt durch, und der Schaden waere eine gut belegte Antwort auf die
+ * FALSCHE Gesundheitsfrage. Praktisch unwahrscheinlich, im Schadensfall aber
+ * genau die Sorte Fehler, die niemand bemerkt.
+ *
+ * ── KEINE ABLAUFSPALTE ─────────────────────────────────────────────────────
+ * Die Geltungsdauer haengt an `art` und steht als Konstante im Code
+ * (Studienlage lange, Termine kurz). Als Spalte muesste eine Fristaenderung
+ * den Bestand nachziehen; als Konstante wirkt sie sofort auf alles.
+ */
+export const rechercheCache = pgTable(
+  "recherche_cache",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** sha256 ueber regelVersion, art, norm(suchbegriff) und norm(frage). */
+    schluessel: text("schluessel").notNull(),
+    /** Normalisiert gespeichert — Grundlage der Gegenprobe bei einem Treffer. */
+    frage: text("frage").notNull(),
+    suchbegriff: text("suchbegriff").notNull(),
+    /** "wissenschaft" | "sache" — das GERECHNETE Ergebnis, nicht der Vorschlag des Modells. */
+    art: text("art").notNull(),
+    /**
+     * Version von Anweisungen, Schema und Deckelungsregeln der Recherche.
+     * Steckt im Hash, damit ein Deploy den Bestand von selbst entwertet statt
+     * wochenlang nach der alten Regel zu antworten. Als Spalte zusaetzlich,
+     * damit sich alte Zeilen gezielt loeschen lassen.
+     */
+    regelVersion: integer("regel_version").notNull(),
+    /**
+     * Das fertige Rechercheergebnis NACH allen Regeln — nie die rohe
+     * Modellantwort. Bewusst als Record und nicht als importierter Typ: der
+     * fachliche Typ lebt in lib/recherche.ts, und ein Import von dort zoege
+     * das halbe LLM-Modul ins Schema.
+     */
+    ergebnis: jsonb("ergebnis").notNull().$type<Record<string, unknown>>(),
+    /** Wie oft wiederverwendet. Ohne diese Zahl ist auf /admin nicht zu sehen, ob sich der Speicher lohnt. */
+    treffer: integer("treffer").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastHitAt: timestamp("last_hit_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("recherche_cache_schluessel_unique").on(t.schluessel),
+    // Fuer das Aufraeumen alter Zeilen.
+    index("recherche_cache_created_idx").on(t.createdAt),
+  ],
+);

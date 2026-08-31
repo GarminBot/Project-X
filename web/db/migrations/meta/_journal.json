@@ -575,6 +575,13 @@
       "when": 1788197042602,
       "tag": "0081_passwort_hash_nullable",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1788208316519,
+      "tag": "0082_recherche_cache",
+      "breakpoints": true
     }
   ]
 }

@@ -40,6 +40,7 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { anbieterVon } from "./llm/modelle";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { leseVerbrauch } from "./pricing";
+import { liesAusCache, schreibeInCache } from "./rechercheCache";
 
 /** Wie tief eine Recherche gehen darf. */
 export type RechercheArt = "wissenschaft" | "sache";
@@ -64,6 +65,14 @@ export type Rechercheergebnis = {
   belastbarkeit: "hoch" | "mittel" | "niedrig";
   /** Klartext, wenn nichts gefunden wurde — der Coach soll das weitergeben. */
   hinweis: string | null;
+  /**
+   * Alter in Tagen, wenn die Antwort aus dem Speicher kam.
+   *
+   * Der Coach muss das sagen koennen: bei einer Sachfrage ("wann startet das
+   * Rennen?") ist "gestern nachgeschlagen" eine andere Aussage als "gerade
+   * eben". Fehlt das Feld, ist die Antwort frisch.
+   */
+  ausSpeicherTage?: number;
 };
 
 /**
@@ -113,6 +122,8 @@ const PMC_TREFFER = 6;
 /** Wie viel Abstract je Treffer mitgeht. Voll sind es ~2'000 Zeichen. */
 const ABSTRACT_MAX = 700;
 const PMC_FRIST_MS = 12_000;
+/** Wie lange dieselbe Trefferliste wiederverwendet wird (Ebene A, siehe unten). */
+const PMC_CACHE_SEKUNDEN = 60 * 60 * 24 * 7;
 
 type PmcTreffer = Fundstelle & { abstract: string };
 
@@ -135,7 +146,15 @@ export async function europePmcSuche(begriff: string, holen: typeof fetch = fetc
   const abbruch = new AbortController();
   const timer = setTimeout(() => abbruch.abort(), PMC_FRIST_MS);
   try {
-    const r = await holen(url, { signal: abbruch.signal });
+    // EBENE A des Recherche-Speichers: Next.js' fetch-Cache, wie in
+    // lib/foodDb.ts. Eine Studienliste zu einem Fachbegriff aendert sich nicht
+    // von Stunde zu Stunde — das spart den Abruf und schont ein fremdes
+    // Kontingent. Fuer die AUSGEWERTETE Antwort reicht das nicht (das ist der
+    // teure Teil und braucht einen Schluessel ueber die Frage), dafuer gibt es
+    // lib/rechercheCache.ts.
+    //
+    // Bei einem gestubbten fetch aus den Tests wird die Option ignoriert.
+    const r = await holen(url, { signal: abbruch.signal, next: { revalidate: PMC_CACHE_SEKUNDEN } } as RequestInit);
     if (!r.ok) return [];
     const j = (await r.json()) as { resultList?: { result?: unknown[] } };
     const roh = Array.isArray(j?.resultList?.result) ? j.resultList.result : [];
@@ -263,6 +282,16 @@ export type RechercheAnfrage = {
  */
 export async function recherchiere(a: RechercheAnfrage): Promise<Rechercheergebnis> {
   const art = bestimmeArt(a.art, a.frage, a.suchbegriff);
+
+  // EBENE B des Speichers: schon einmal beantwortet? Der Blick kostet eine
+  // Abfrage und spart einen Modellaufruf — vor allem aber bekommen zwei
+  // Athleten damit dieselbe Antwort statt zweier Formulierungen derselben
+  // Sache. Faellt bei jedem Datenbankfehler still auf "kein Treffer".
+  const gespeichert = await liesAusCache(art, a.suchbegriff, a.frage);
+  if (gespeichert) {
+    return { ...(gespeichert.ergebnis as unknown as Rechercheergebnis), ausSpeicherTage: gespeichert.alterTage };
+  }
+
   // fremdErlaubt: dieser Weg KANN ein Nicht-Anthropic-Modell ausfuehren — ohne
   // das Flag kaeme garantiert Anthropic zurueck (die Sperre aus Session 45),
   // und damit gaebe es die Websuche gar nicht.
@@ -271,8 +300,10 @@ export async function recherchiere(a: RechercheAnfrage): Promise<Rechercheergebn
     return leer(art, "Fuer das eingestellte Modell fehlt der API-Schluessel.");
   }
 
-  if (art === "wissenschaft") return ueberLiteratur(a, wahl);
-  return ueberWeb(a, wahl);
+  const ergebnis = art === "wissenschaft" ? await ueberLiteratur(a, wahl) : await ueberWeb(a, wahl);
+  // Nur Erfolge, und nur Unpersoenliches — beides prueft schreibeInCache selbst.
+  await schreibeInCache(art, a.suchbegriff, a.frage, ergebnis as unknown as Record<string, unknown>);
+  return ergebnis;
 }
 
 type Wahl = Awaited<ReturnType<typeof routeFuerAthlet>>;
@@ -478,8 +509,16 @@ function leer(art: RechercheArt, hinweis: string): Rechercheergebnis {
  */
 export function renderRecherche(r: Rechercheergebnis): string {
   if (!r.ok) return `Recherche ohne Ergebnis. ${r.hinweis ?? ""}`.trim();
+  // Das Alter gehoert in den Kopf, nicht in eine Fussnote: bei einer
+  // Sachfrage entscheidet es ueber die Gueltigkeit der Aussage.
+  const alter =
+    r.ausSpeicherTage == null
+      ? ""
+      : r.ausSpeicherTage === 0
+        ? " Heute nachgeschlagen."
+        : ` Nachgeschlagen vor ${r.ausSpeicherTage} Tag${r.ausSpeicherTage === 1 ? "" : "en"} — sag das dazu, wenn es zeitkritisch ist.`;
   const zeilen = [
-    `RECHERCHIERT (${r.art === "wissenschaft" ? "Fachliteratur" : "Web"}, Belastbarkeit ${r.belastbarkeit}) — das ist weder gerechnet noch aus dem Referenzdokument. Sag dem Athleten, woher es kommt.`,
+    `RECHERCHIERT (${r.art === "wissenschaft" ? "Fachliteratur" : "Web"}, Belastbarkeit ${r.belastbarkeit}) — das ist weder gerechnet noch aus dem Referenzdokument. Sag dem Athleten, woher es kommt.${alter}`,
     "",
     r.antwort,
   ];
