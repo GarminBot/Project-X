@@ -1,0 +1,285 @@
+// Zyklusdaten — besondere Kategorie nach Art. 9 DSGVO.
+//
+// Drei Zusagen werden hier festgehalten, und alle drei sind Zusagen, die man
+// nicht "meistens" einhalten kann:
+//
+//   1. Ohne ausdrueckliche Einwilligung werden Zyklusdaten VERWORFEN, nicht
+//      gespeichert-und-ausgeblendet.
+//   2. Der Widerruf LOESCHT sie — und zwar VOR dem Entfernen der Einwilligung,
+//      damit es kein Fenster gibt, in dem Daten ohne Rechtsgrundlage
+//      dastehen und das Anbieter-Pinning schon abgeschaltet ist.
+//   3. Mit Einwilligung laeuft JEDER Modellaufruf dieses Athleten auf EINEM
+//      festen Anbieter — durchgesetzt im Transport, damit keine Aufrufstelle
+//      es vergessen kann.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+
+const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+for (const zeile of ENV.split(String.fromCharCode(10))) {
+  if (zeile.startsWith("DATABASE_URL=")) {
+    process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
+  }
+}
+if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
+  throw new Error("Dieser Test legt Zeilen an — nur gegen eine lokale Datenbank.");
+}
+process.env.ENCRYPTION_KEY ??= "0".repeat(64);
+
+const { db } = await import("../db/index.ts");
+const { users, athleteProfiles, healthMetrics } = await import("../db/schema.ts");
+const { and, eq } = await import("drizzle-orm");
+const {
+  setzeZyklusEinwilligung,
+  hatZyklusEinwilligung,
+  upsertHealthMetrics,
+  getAthleteProfile,
+} = await import("../lib/repo.ts");
+const { flussAus, istAppleHealthPayload, parseAppleHealthPayload } = await import("../lib/appleHealthPayload.ts");
+const { anbieterBlock } = await import("../lib/llm/openrouterBody.ts");
+
+async function konto() {
+  const [u] = await db
+    .insert(users)
+    .values({ email: `zyklus-${randomUUID()}@example.invalid`, passwordHash: "x", name: "Zyklus" })
+    .returning({ id: users.id });
+  await db.insert(athleteProfiles).values({ userId: u.id, sport: "laufsport", level: "amateur" });
+  return u.id;
+}
+const weg = (userId) => db.delete(users).where(eq(users.id, userId));
+
+const zeilen = (userId) =>
+  db
+    .select({ date: healthMetrics.date, flow: healthMetrics.menstrualFlow })
+    .from(healthMetrics)
+    .where(eq(healthMetrics.userId, userId));
+
+// ── 1. Einwilligung und Widerruf ───────────────────────────────────────────
+
+test("der Widerruf LOESCHT die Daten, er blendet sie nicht aus", async () => {
+  const userId = await konto();
+  try {
+    await setzeZyklusEinwilligung(userId, true);
+    assert.equal(await hatZyklusEinwilligung(userId), true);
+    const p = await getAthleteProfile(userId);
+    assert.ok(p.cycleConsentAt instanceof Date, "der Zeitpunkt muss nachweisbar sein (Art. 7 Abs. 1)");
+
+    await upsertHealthMetrics(userId, "Apple Health", [
+      { date: "2026-08-20", menstrualFlow: "mittel" },
+      { date: "2026-08-21", menstrualFlow: "leicht" },
+      // Ein gewoehnlicher Messwert am selben Tag — er darf den Widerruf ueberleben.
+      { date: "2026-08-22", sleepHours: 7.5 },
+    ]);
+    assert.equal((await zeilen(userId)).filter((z) => z.flow != null).length, 2);
+
+    await setzeZyklusEinwilligung(userId, false);
+    const nachher = await zeilen(userId);
+    assert.equal(nachher.filter((z) => z.flow != null).length, 0, "nach dem Widerruf darf kein Fluss mehr dastehen");
+    assert.equal(await hatZyklusEinwilligung(userId), false);
+
+    // Und der Schlafwert ist NICHT mitgelöscht worden — der Widerruf betrifft
+    // die besondere Kategorie, nicht die Trainingsdaten.
+    const [schlaf] = await db
+      .select({ h: healthMetrics.sleepHours })
+      .from(healthMetrics)
+      .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.date, "2026-08-22")));
+    assert.equal(schlaf.h, 7.5);
+  } finally {
+    await weg(userId);
+  }
+});
+
+test("ein neuer Wert ueberschreibt den alten — auch mit null", async () => {
+  // Ueberall sonst schuetzt coalesce einen bestehenden Wert. Hier waere das
+  // falsch herum: wer den Eintrag in seinem Tracker korrigiert oder loescht,
+  // muss ihn auch bei uns los werden.
+  const userId = await konto();
+  try {
+    await setzeZyklusEinwilligung(userId, true);
+    await upsertHealthMetrics(userId, "Apple Health", [{ date: "2026-08-20", menstrualFlow: "stark" }]);
+    await upsertHealthMetrics(userId, "Apple Health", [{ date: "2026-08-20", menstrualFlow: null, sleepHours: 8 }]);
+    const [z] = await zeilen(userId);
+    assert.equal(z.flow, null, "eine Korrektur im Tracker muss hier ankommen");
+  } finally {
+    await weg(userId);
+  }
+});
+
+// ── 2. Der Parser ──────────────────────────────────────────────────────────
+
+test("flussAus deutet Text, aber NIEMALS Zahlen", () => {
+  assert.equal(flussAus("none"), "keine");
+  assert.equal(flussAus("light"), "leicht");
+  assert.equal(flussAus("Medium"), "mittel");
+  assert.equal(flussAus("heavy"), "stark");
+  assert.equal(flussAus("stark"), "stark");
+  assert.equal(flussAus("unspecified"), "unbekannt");
+  // DER WICHTIGE FALL: HealthKit zaehlt unspecified(1) light(2) medium(3)
+  // heavy(4) none(5), Health Connect UNKNOWN(0) LIGHT(1) MEDIUM(2) HEAVY(3).
+  // Die beiden Skalen widersprechen sich — eine "2" zu deuten hiesse raten.
+  assert.equal(flussAus(2), null, "Zahlen dürfen nicht als Blutungsstärke gedeutet werden");
+  assert.equal(flussAus(null), null);
+  assert.equal(flussAus(""), null);
+});
+
+test("ein Zyklus-Payload wird als solcher erkannt und gelesen", () => {
+  // Vorher fiel er durch istAppleHealthPayload (verlangte metrics ODER
+  // workouts), landete im Legacy-Pfad und ergab HTTP 400 — der Athlet richtet
+  // alles korrekt ein und bekommt einen roten Fehler.
+  const payload = {
+    data: { symptoms: [{ name: "menstrual_flow", data: [{ date: "2026-08-20 00:00:00 +0200", value: "medium" }] }] },
+  };
+  assert.equal(istAppleHealthPayload(payload), true, "Cycle Tracking ist ein eigener datatype");
+  const { tage } = parseAppleHealthPayload(payload);
+  assert.equal(tage.length, 1);
+  assert.equal(tage[0].date, "2026-08-20");
+  assert.equal(tage[0].menstrualFlow, "mittel");
+});
+
+test("Zyklus und Messwerte desselben Tages landen in EINER Zeile", () => {
+  const payload = {
+    data: {
+      metrics: [{ name: "resting_heart_rate", units: "bpm", data: [{ date: "2026-08-20 07:00:00 +0200", qty: 48 }] }],
+      symptoms: [{ name: "menstrual_flow", data: [{ date: "2026-08-20 08:00:00 +0200", value: "light" }] }],
+    },
+  };
+  const { tage } = parseAppleHealthPayload(payload);
+  assert.equal(tage.length, 1, "kein doppelter Tag");
+  assert.equal(tage[0].restingHr, 48);
+  assert.equal(tage[0].menstrualFlow, "leicht");
+});
+
+test("ohne Zyklus-Eintrag bleibt alles wie vorher", () => {
+  // REGRESSION: der Normalfall darf von der ganzen Erweiterung nichts merken.
+  const payload = {
+    data: { metrics: [{ name: "step_count", units: "count", data: [{ date: "2026-08-20 00:00:00 +0200", qty: 9843 }] }] },
+  };
+  const { tage } = parseAppleHealthPayload(payload);
+  assert.equal(tage.length, 1);
+  assert.equal(tage[0].steps, 9843);
+  assert.equal(tage[0].menstrualFlow, null);
+});
+
+// ── 3. Das Anbieter-Pinning ────────────────────────────────────────────────
+
+test("gepinnt heisst: EIN Anbieter und kein Ausweichen", () => {
+  const offen = anbieterBlock("z-ai/glm-5.3-flash", false);
+  const gepinnt = anbieterBlock("z-ai/glm-5.3-flash", true);
+
+  assert.equal(offen.allow_fallbacks, true, "der Normalfall weicht aus — das hob 3/5 auf 5/5");
+  assert.equal(gepinnt.allow_fallbacks, false);
+  assert.equal(gepinnt.only.length, 1, "genau ein Anbieter, sonst ist der Empfänger nicht bestimmbar");
+  assert.equal(gepinnt.only[0], offen.only[0], "und zwar derselbe, den allow_fallbacks zuerst genommen hätte");
+  // Die Trainingsdaten-Zusage gilt in BEIDEN Faellen unveraendert.
+  assert.equal(offen.data_collection, "deny");
+  assert.equal(gepinnt.data_collection, "deny");
+});
+
+test("das Pinning wird im TRANSPORT durchgesetzt, nicht an den Aufrufstellen", () => {
+  // Es gibt ueber ein Dutzend Aufrufstellen. Eine vergessene hiesse: Art.-9-
+  // Daten gehen doch an einen beliebigen Anbieter — ohne Fehler, ohne Meldung.
+  // Deshalb fragt jeder der drei Transporte selbst.
+  for (const datei of ["../lib/llm/aufruf.ts", "../lib/llm/strukturiert.ts", "../lib/llm/chatAufruf.ts"]) {
+    const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
+    assert.match(
+      quelle,
+      /const gepinnt = await brauchtAnbieterPinning\(a\.userId\)/,
+      `${datei} muss das Pinning selbst bestimmen`,
+    );
+  }
+  // Und es gibt nur EINEN provider-Block — drei Kopien waeren drei Stellen,
+  // an denen das Pinning fehlen kann.
+  const chat = readFileSync(new URL("../lib/llm/chatAufruf.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(chat, /allow_fallbacks:/, "chatAufruf darf den Block nicht selbst bauen");
+});
+
+test("bei einem Datenbankfehler wird vorsorglich GEPINNT, nicht freigegeben", () => {
+  // Die einzige Stelle des Projekts, an der ein Fehler bewusst die STRENGERE
+  // Variante waehlt: im Zweifel lieber ein Aufruf, der seltener durchkommt,
+  // als besondere Kategorien an einen unbestimmten Empfaenger.
+  const quelle = readFileSync(new URL("../lib/llm/zyklusSchutz.ts", import.meta.url), "utf8");
+  assert.match(quelle, /catch[\s\S]{0,400}return true;/, "der Fehlerpfad muss true liefern");
+});
+
+// ── 4. Das RED-S-Signal ────────────────────────────────────────────────────
+
+const { screenEnergieverfuegbarkeit } = await import("../lib/reds.ts");
+
+/** Minimale Eingabe — alle anderen Signale bleiben unbeurteilbar. */
+const basis = (zyklusTage) => ({
+  tsbSeries: [],
+  belastungProTag: new Map(),
+  today: "2026-08-31",
+  schlafTage: [],
+  tage: [],
+  oekonomie: null,
+  efDetailAnteil: 0,
+  adhaerenz: null,
+  bewerteteTage: 0,
+  geplanteReduktion: { aktiv: false, grund: "" },
+  bedarfFehlt: [],
+  zyklusTage,
+});
+
+const zyklusSignal = (eingabe) => screenEnergieverfuegbarkeit(eingabe).signals.find((s) => s.key === "zyklus-ausbleibend");
+
+test("ohne Zyklusdaten gibt es das Signal GAR NICHT", () => {
+  // Nicht "nicht beurteilbar", sondern nicht anwendbar. Der Renderer schreibt
+  // "X von N Signalen beurteilbar" — ein Athlet ohne Zyklusdaten laese sonst
+  // fuer immer "3 von 5" statt "3 von 4" und haette den Eindruck, dem
+  // Screening fehle dauerhaft etwas. Fuer einen maennlichen Athleten waere das
+  // unsinnig, fuer eine Athletin ohne Einwilligung eine stille Aufforderung.
+  const alle = screenEnergieverfuegbarkeit(basis([])).signals;
+  assert.equal(alle.length, 4, "die vier Standardsignale, kein fuenftes");
+  assert.equal(zyklusSignal(basis([])), undefined);
+});
+
+test("mit Daten kommt es dazu", () => {
+  const alle = screenEnergieverfuegbarkeit(basis([{ date: "2026-08-20", fluss: "mittel" }])).signals;
+  assert.equal(alle.length, 5);
+});
+
+test("frisch eingeschaltet gibt es noch kein Urteil", () => {
+  // Wer die Erfassung gerade erst aktiviert hat, bekaeme nach 35 Tagen sonst
+  // ein Flag, obwohl nur die Historie fehlt.
+  const s = zyklusSignal(basis([{ date: "2026-08-01", fluss: "mittel" }]));
+  assert.equal(s.beurteilbar, false, "eine einzelne Episode trägt keine Aussage");
+});
+
+test("ausbleibende Blutung nach belegter Historie schlaegt an", () => {
+  const s = zyklusSignal(
+    basis([
+      { date: "2026-06-02", fluss: "mittel" },
+      { date: "2026-06-30", fluss: "leicht" },
+    ]),
+  );
+  assert.equal(s.beurteilbar, true);
+  assert.equal(s.active, true, "62 Tage sind weit über den normalen 21-35");
+  assert.equal(s.domaene, "energie", "der IOC-Konsens führt sie als Energie-Signal");
+  assert.match(s.detail, /62 Tagen/);
+});
+
+test("ein normaler Zyklus schlaegt NICHT an", () => {
+  const s = zyklusSignal(
+    basis([
+      { date: "2026-07-05", fluss: "mittel" },
+      { date: "2026-08-04", fluss: "mittel" },
+    ]),
+  );
+  assert.equal(s.beurteilbar, true);
+  assert.equal(s.active, false, "27 Tage sind im normalen Bereich");
+});
+
+test("Tage OHNE Blutung zaehlen nicht als Episode", () => {
+  // "keine" belegt, dass mitgefuehrt wird — aber es ist keine Blutung. Sonst
+  // waere jeder Tag ohne Periode ein Beleg fuer eine Periode.
+  const s = zyklusSignal(
+    basis([
+      { date: "2026-08-20", fluss: "keine" },
+      { date: "2026-08-21", fluss: "keine" },
+      { date: "2026-08-22", fluss: "unbekannt" },
+    ]),
+  );
+  assert.equal(s.beurteilbar, false);
+});

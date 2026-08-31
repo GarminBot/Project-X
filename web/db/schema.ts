@@ -48,6 +48,34 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // geht nicht sauber: Garmin liefert keine Zone, WHOOP nur einen Offset
   // ("+02:00"), und ein Offset ist keine Zone (Sommerzeit).
   timezone: text("timezone").notNull().default("Europe/Zurich"),
+  /**
+   * WANN der Athlet eingewilligt hat, Zyklusdaten zu teilen — oder null.
+   *
+   * ── WARUM EIN ZEITSTEMPEL UND KEIN BOOLEAN ────────────────────────────────
+   *
+   * Art. 7(1) DSGVO: der Verantwortliche muss NACHWEISEN koennen, dass eine
+   * Einwilligung vorlag. Ein `true` belegt nur den Zustand jetzt, ein
+   * Zeitstempel auch den Zeitpunkt. Kostet dieselbe eine Spalte.
+   *
+   * ── WAS DARAN HAENGT ─────────────────────────────────────────────────────
+   *
+   * 1. Ohne diesen Wert nimmt der Ingest-Endpunkt KEINE Zyklusdaten an —
+   *    nicht "er speichert sie und zeigt sie nicht", sondern er verwirft sie.
+   * 2. Ohne ihn rendert der Athletenkontext nichts davon.
+   * 3. MIT ihm laufen ALLE Modellaufrufe dieses Athleten auf EINEM festen
+   *    Anbieter (allow_fallbacks: false). Sonst gingen besondere Kategorien
+   *    an einen im Voraus nicht bestimmbaren Satz von Drittland-Anbietern —
+   *    in dieser Installation belegt: drei verschiedene in EINEM Lauf.
+   *
+   * Punkt 3 kostet Zuverlaessigkeit (gemessen 3/5 statt 5/5 erfolgreiche
+   * Aufrufe, wenn der erste Anbieter gerade drosselt) und gilt deshalb
+   * bewusst nur fuer Athleten, die tatsaechlich eingewilligt haben.
+   *
+   * Der Widerruf setzt das Feld auf null UND loescht health_metrics.
+   * menstrual_flow — eine Einwilligung zurueckzuziehen muss die Daten
+   * entfernen, nicht nur die Anzeige.
+   */
+  cycleConsentAt: timestamp("cycle_consent_at", { withTimezone: true }),
   // ── Koerperdaten fuer den Grundumsatz (Abschnitt 6.5, R-36) ───────────────
   //
   // Mifflin-St Jeor braucht Gewicht, GROESSE, ALTER und GESCHLECHT. Das
@@ -1360,6 +1388,40 @@ export const healthMetrics = pgTable(
     // ausschliesslich der Apple-Health-Ingest, damit auch Athleten ohne
     // Garmin eine VO2max im Coach-Kontext haben.
     vo2max: real("vo2max"),
+    /**
+     * Menstruationsfluss des Tages — BESONDERE KATEGORIE nach Art. 9 DSGVO.
+     *
+     * Werte: "keine" | "leicht" | "mittel" | "stark" | "unbekannt". Bewusst
+     * kategorial statt numerisch, weil die Quelle es so liefert (Health
+     * Connect / HealthKit fuehren menstrual flow als Enum) — eine Zahl
+     * daraus zu machen waere erfundene Praezision.
+     *
+     * ── WARUM HIER UND NICHT IN EINER EIGENEN TABELLE ──────────────────────
+     *
+     * Dieselbe Koernung: eine Zeile pro (Athlet, Tag, Quelle). Und der
+     * Widerruf ist damit EIN UPDATE auf diese Spalte statt eines zweiten
+     * Loeschpfads, den jemand vergessen kann. Bei Art.-9-Daten ist "es gibt
+     * genau eine Stelle, an der sie stehen" der wichtigere Wert als ein
+     * saubereres Datenmodell.
+     *
+     * ── WOFUER SIE UEBERHAUPT ERHOBEN WIRD ─────────────────────────────────
+     *
+     * AUSSCHLIESSLICH als Signal fuer das RED-S-Screening (Abschnitt 6.1/6.2
+     * des Referenzdokuments). Dieses zitiert den IOC-Konsens (Mountjoy et al.)
+     * und LEAF-Q, und beide stellen die Menstruationsfunktion ins Zentrum —
+     * eine ausbleibende oder unregelmaessige Periode ist DAS kanonische
+     * Zeichen niedriger Energieverfuegbarkeit.
+     *
+     * Ausdruecklich NICHT fuer zyklusbasierte Periodisierung. Dazu steht im
+     * Referenzdokument nichts, und die Studienlage ist umstritten — eine
+     * Trainingsregel daraus abzuleiten waere Modellwissen. Genau das ist in
+     * diesem Projekt die Grenze (siehe CLAUDE.md: "Trainingslogik ist NICHT
+     * Modellwissen, sondern hergeleitet aus TRAININGSWISSENSCHAFT.md").
+     *
+     * Ohne athlete_profiles.cycleConsentAt wird nichts gespeichert und nichts
+     * gerendert.
+     */
+    menstrualFlow: text("menstrual_flow"),
   },
   (t) => [unique("health_metrics_user_date_source_unique").on(t.userId, t.date, t.source)],
 );

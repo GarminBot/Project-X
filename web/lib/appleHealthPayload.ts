@@ -41,6 +41,18 @@ export type AppleHealthTag = {
   steps: number | null;
   /** Apples "Cardio Fitness" (VO2max-Schaetzung, ml/kg/min). */
   vo2max: number | null;
+  /**
+   * Menstruationsfluss — BESONDERE KATEGORIE (Art. 9 DSGVO).
+   *
+   * Kategorial, weil die Quelle es so fuehrt: HealthKit und Health Connect
+   * kennen "none/light/medium/heavy/unspecified", keine Zahl. Eine daraus
+   * abzuleiten waere erfundene Praezision.
+   *
+   * Der Parser fuellt das Feld IMMER, wenn es im Payload steht — die
+   * Einwilligung prueft der Aufrufer (die Route), nicht der Parser. Ein
+   * Parser, der je nach Kontostand anders liest, waere schwer zu pruefen.
+   */
+  menstrualFlow: string | null;
 };
 
 export type AppleHealthWorkout = {
@@ -66,7 +78,10 @@ export function istAppleHealthPayload(body: unknown): boolean {
   const data = (body as { data?: unknown })?.data;
   if (!data || typeof data !== "object") return false;
   const d = data as Record<string, unknown>;
-  return Array.isArray(d.metrics) || Array.isArray(d.workouts);
+  // "symptoms" ist der datatype, unter dem Health Auto Export Cycle Tracking
+  // liefert. Ohne ihn hier faellt ein Zyklus-Payload in den Legacy-Pfad, der
+  // ihn verwirft — der Athlet richtet alles korrekt ein und bekommt HTTP 400.
+  return Array.isArray(d.metrics) || Array.isArray(d.workouts) || Array.isArray(d.symptoms);
 }
 
 // Namen vergleichbar machen: "Resting Heart Rate", "resting_heart_rate" und
@@ -380,11 +395,110 @@ export function parseAppleHealthPayload(body: unknown): AppleHealthPayload {
         // mitteln — es ist eine Schaetzung, keine Tagessumme.
         steps: runde(summe(s.steps), 0),
         vo2max: runde(mittel(s.vo2), 1),
+        menstrualFlow: null,
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 
+  // Zyklus zuletzt: er kommt aus einem EIGENEN datatype ("symptoms") und
+  // erzeugt Tage, die in den Metriken gar nicht vorkommen — an einem Tag ohne
+  // Schlaf- oder Pulsmessung gibt es trotzdem einen Fluss-Eintrag.
+  const zyklus = parseZyklus(data, erkannt);
+  for (const [datum, fluss] of zyklus) {
+    const vorhanden = tage.find((t) => t.date === datum);
+    if (vorhanden) vorhanden.menstrualFlow = fluss;
+    else tage.push(leererTag(datum, fluss));
+  }
+  if (zyklus.size > 0) tage.sort((a, b) => a.date.localeCompare(b.date));
+
   return { tage, workouts: parseWorkouts(data.workouts), erkannt: [...erkannt], ignoriert: [...ignoriert] };
+}
+
+/** Ein Tag, an dem NUR ein Zyklus-Eintrag steht — sonst nichts. */
+function leererTag(date: string, menstrualFlow: string | null): AppleHealthTag {
+  return {
+    date,
+    sleepHours: null,
+    sleepEndAt: null,
+    sleepDetail: null,
+    restingHr: null,
+    hrv: null,
+    calories: null,
+    carbs: null,
+    protein: null,
+    fat: null,
+    weightKg: null,
+    steps: null,
+    vo2max: null,
+    menstrualFlow,
+  };
+}
+
+/**
+ * Menstruationsfluss aus dem, was die App liefert.
+ *
+ * ── WARUM SO TOLERANT ──────────────────────────────────────────────────────
+ *
+ * Die genaue Nutzlast von Health Auto Export fuer Cycle Tracking ist NICHT
+ * dokumentiert (nur die Kategorie als eigener datatype). Belegbar ist nur, was
+ * die Plattformen selbst fuehren:
+ *   HealthKit       HKCategoryValueMenstrualFlow: unspecified(1) light(2)
+ *                   medium(3) heavy(4) none(5)
+ *   Health Connect  MenstruationFlow: UNKNOWN(0) LIGHT(1) MEDIUM(2) HEAVY(3)
+ *
+ * Die beiden Zahlenskalen widersprechen sich also — deshalb werden Zahlen
+ * bewusst NICHT gedeutet. Nur Text wird zugeordnet; alles andere wird zu
+ * "unbekannt", statt eine Blutungsstaerke zu raten.
+ */
+export function flussAus(wert: unknown): string | null {
+  const roh = typeof wert === "string" ? wert : typeof wert === "object" && wert ? String((wert as Record<string, unknown>).value ?? "") : "";
+  const n = roh.toLowerCase().replace(/[^a-z]/g, "");
+  if (!n) return null;
+  if (n.startsWith("none") || n.startsWith("keine") || n.startsWith("kein")) return "keine";
+  if (n.startsWith("light") || n.startsWith("leicht") || n.startsWith("schwach")) return "leicht";
+  if (n.startsWith("medium") || n.startsWith("moderate") || n.startsWith("mittel")) return "mittel";
+  if (n.startsWith("heavy") || n.startsWith("stark") || n.startsWith("schwer")) return "stark";
+  if (n.startsWith("unspecified") || n.startsWith("unknown") || n.startsWith("unbekannt")) return "unbekannt";
+  return "unbekannt";
+}
+
+/** Erkennt einen Zyklus-Eintrag am Namen — in beiden Sprachen und Schreibweisen. */
+function istZyklusName(name: string): boolean {
+  const n = name.toLowerCase().replace(/[^a-z]/g, "");
+  return n.startsWith("menstrual") || n.startsWith("menstruation") || n.startsWith("periodflow") || n.startsWith("zyklus");
+}
+
+/**
+ * Zyklus-Eintraege aus der Nutzlast — aus BEIDEN moeglichen Stellen.
+ *
+ * Health Auto Export fuehrt Cycle Tracking als eigenen datatype ("symptoms"),
+ * aber die konkurrierenden Apps legen denselben Wert teils unter "metrics" ab.
+ * Beide Wege zu lesen kostet nichts und erspart, dass eine korrekt
+ * eingerichtete App stillschweigend nichts liefert.
+ */
+function parseZyklus(data: Record<string, unknown>, erkannt: Set<string>): Map<string, string> {
+  const raus = new Map<string, string>();
+  const quellen = [data.symptoms, data.metrics].filter(Array.isArray) as unknown[][];
+  for (const liste of quellen) {
+    for (const roh of liste) {
+      if (!roh || typeof roh !== "object") continue;
+      const m = roh as Record<string, unknown>;
+      const name = typeof m.name === "string" ? m.name : "";
+      if (!name || !istZyklusName(name)) continue;
+      const records = Array.isArray(m.data) ? m.data : [];
+      for (const r of records) {
+        if (!r || typeof r !== "object") continue;
+        const rec = r as Record<string, unknown>;
+        const datum = datumTeil(rec);
+        if (!datum) continue;
+        const fluss = flussAus(rec.value ?? rec.qty ?? rec.flow ?? rec.severity);
+        if (!fluss) continue;
+        raus.set(datum, fluss);
+        erkannt.add(name);
+      }
+    }
+  }
+  return raus;
 }
 
 // Trainings aus Apple Health (Apple Watch). Streng gefiltert: ohne

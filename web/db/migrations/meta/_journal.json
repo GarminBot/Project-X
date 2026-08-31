@@ -561,6 +561,13 @@
       "when": 1788176164704,
       "tag": "0079_many_texas_twister",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1788179768668,
+      "tag": "0080_equal_pandemic",
+      "breakpoints": true
     }
   ]
 }

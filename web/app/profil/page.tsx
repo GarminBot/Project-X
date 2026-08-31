@@ -18,6 +18,7 @@ import {
   resetCoachKnowledgeAction,
   submitAthleteKnowledgeAction,
   updateMorningBriefingAction,
+  updateZyklusEinwilligungAction,
   clearTrainingSkeleton,
   updateProfile,
 } from "@/lib/actions";
@@ -595,6 +596,60 @@ export default async function ProfilPage({
             )}
           </div>
         </form>
+
+        {/* ── ZYKLUSDATEN: EIGENE, AUSDRUECKLICHE EINWILLIGUNG ──────────────
+            Art. 9 DSGVO. Eine besondere Kategorie darf nicht in einer
+            allgemeinen Zustimmung mitlaufen und nicht als Nebenwirkung einer
+            anderen Einstellung entstehen — deshalb ein eigener Schalter mit
+            eigenem Text, statt einer Zeile im grossen Profil-Formular.
+
+            Der Text sagt ausdruecklich, WOFUER die Daten verwendet werden und
+            wofuer NICHT. "Wir speichern das mal" ohne benannten Zweck waere
+            weder zulaessig noch ehrlich. */}
+        <div className="mt-6 rounded-xl border border-surface-border p-4">
+          <h3 className="text-sm font-medium">Zyklusdaten</h3>
+          <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+            Eine ausbleibende Periode ist das bekannteste Warnzeichen für zu geringe
+            Energieverfügbarkeit (RED-S) — der IOC-Konsens, auf dem unser Ernährungs-Screening
+            beruht, stellt sie ins Zentrum. Wenn du magst, beziehe ich sie als <em>eines</em> von
+            mehreren Signalen mit ein.
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+            <strong>Was ich damit NICHT mache:</strong> dein Training nach Zyklusphase steuern. Dazu
+            steht in unserem Trainingswissenschafts-Dokument nichts, und die Studienlage ist
+            umstritten — ich würde mir die Regel also ausdenken. Das tue ich hier nicht.
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+            Das sind besonders geschützte Gesundheitsdaten. Solange du hier nicht zustimmst, werden
+            sie <strong>verworfen</strong> statt gespeichert — auch wenn deine App sie schickt. Mit
+            deiner Zustimmung laufen alle deine Coach-Anfragen zusätzlich über <strong>einen
+            festen</strong> KI-Anbieter statt über eine wechselnde Liste; das kostet gelegentlich
+            einen Versuch mehr, macht den Empfänger dafür vorhersehbar. Ein Widerruf{" "}
+            <strong>löscht</strong> die Daten, er blendet sie nicht nur aus.
+          </p>
+          <form action={updateZyklusEinwilligungAction} className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="cycleConsent"
+                defaultChecked={Boolean(profile.cycleConsentAt)}
+                className="accent-brand"
+              />
+              Zyklusdaten einbeziehen
+            </label>
+            <button
+              type="submit"
+              className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90"
+            >
+              Speichern
+            </button>
+            {profile.cycleConsentAt && (
+              <span className="text-xs text-zinc-400">
+                Erteilt am {new Date(profile.cycleConsentAt).toLocaleDateString("de-CH")}
+              </span>
+            )}
+          </form>
+        </div>
         {/* ── DER ZUSTAND, NICHT NUR DIE EINSTELLUNG ────────────────────────
             Diesen Abschnitt gab es nur als Formular: Schalter, Uhrzeit,
             Speichern. Ob die Nachricht heute tatsaechlich kam — und wenn

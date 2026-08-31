@@ -22,6 +22,7 @@
 // falsch setzen — er waehlt ein Modell, der Rest folgt daraus.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { brauchtAnbieterPinning } from "./zyklusSchutz";
 import { anbieterListeFuer, maxTokensFuer, rueckfallModellFuer } from "./modelle";
 import { openrouterGrundgeruest } from "./openrouterBody";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
@@ -267,6 +268,10 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
   const abbruch = new AbortController();
   const timer = setTimeout(() => abbruch.abort(), fristMs(OPENROUTER_FRIST_MS));
   try {
+    // Art.-9-Schutz: bei eingewilligten Zyklusdaten wird auf EINEN Anbieter
+    // gepinnt. Hier statt an den Aufrufstellen, damit es keine geben kann, die
+    // ihn vergisst (lib/llm/zyklusSchutz.ts erklaert es ausfuehrlich).
+    const gepinnt = await brauchtAnbieterPinning(a.userId);
     const res = await fetch(OPENROUTER_URL, {
       method: "POST",
       headers: {
@@ -278,7 +283,14 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
       },
       body: JSON.stringify({
         model: a.model,
-        ...openrouterGrundgeruest(a.model, { schema: a.schema, schemaName: a.schemaName, reasoningEffort: a.reasoningEffort }),
+        ...openrouterGrundgeruest(a.model, {
+          schema: a.schema,
+          schemaName: a.schemaName,
+          reasoningEffort: a.reasoningEffort,
+          // Art.-9-Schutz, HIER und nicht an den Aufrufstellen — siehe
+          // lib/llm/zyklusSchutz.ts. Kein Aufrufer kann ihn vergessen.
+          nurEinAnbieter: gepinnt,
+        }),
         messages: [
           { role: "system", content: alsText(a.system) },
           { role: "user", content: a.frage },

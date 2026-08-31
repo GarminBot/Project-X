@@ -71,6 +71,12 @@ export type AthleteProfile = {
   // IANA-Zeitzone (Standard Europe/Zurich) — bestimmt die "Jetzt"-Uhrzeit des
   // Coachs und die Faelligkeit der Morgennachricht.
   timezone: string;
+  /**
+   * Wann in die Erhebung von Zyklusdaten eingewilligt wurde — null = nie/widerrufen.
+   * Steuert drei Dinge: Annahme im Ingest, Anzeige im Kontext und das
+   * Anbieter-Pinning (siehe db/schema.ts und lib/llm/zyklusSchutz.ts).
+   */
+  cycleConsentAt: Date | null;
   /** Koerperdaten fuer den Grundumsatz (6.5). Optional — ohne sie wird nicht gerechnet. */
   birthYear: number | null;
   heightCm: number | null;
@@ -171,6 +177,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     preferences: profile.preferences,
     city: profile.city,
     timezone: profile.timezone,
+    cycleConsentAt: profile.cycleConsentAt ?? null,
     birthYear: profile.birthYear ?? null,
     heightCm: profile.heightCm ?? null,
     sex: profile.sex ?? null,
@@ -1276,6 +1283,52 @@ export type HealthTag = MergeHealthTag<typeof healthMetrics.$inferSelect>;
  * die Rechnung beruht, statt einen halbjahresalten Wert als aktuell
  * auszugeben.
  */
+/**
+ * Einwilligung in die Erhebung von Zyklusdaten erteilen oder widerrufen.
+ *
+ * ── DIE REIHENFOLGE IST DER GANZE PUNKT ────────────────────────────────────
+ *
+ * Beim WIDERRUF werden ZUERST die Daten geloescht und DANN die Einwilligung
+ * entfernt. Andersherum entstuende ein Fenster, in dem Art.-9-Daten in der
+ * Datenbank stehen, waehrend das Anbieter-Pinning bereits abgeschaltet ist —
+ * genau die Kombination, die es nie geben darf.
+ *
+ * Und "widerrufen" heisst hier wirklich LOESCHEN, nicht ausblenden. Eine
+ * zurueckgezogene Einwilligung, nach der die Daten liegen bleiben, ist keine.
+ *
+ * Der Cache in lib/llm/zyklusSchutz.ts wird vom Aufrufer geleert (dort, wo
+ * auch revalidatePath laeuft) — diese Datei kennt die LLM-Schicht nicht.
+ */
+export async function setzeZyklusEinwilligung(userId: string, erteilt: boolean): Promise<void> {
+  if (erteilt) {
+    await db
+      .update(athleteProfiles)
+      .set({ cycleConsentAt: new Date() })
+      .where(eq(athleteProfiles.userId, userId));
+    return;
+  }
+  // 1. Daten weg …
+  await db
+    .update(healthMetrics)
+    .set({ menstrualFlow: null })
+    .where(and(eq(healthMetrics.userId, userId), isNotNull(healthMetrics.menstrualFlow)));
+  // 2. … dann erst die Einwilligung.
+  await db
+    .update(athleteProfiles)
+    .set({ cycleConsentAt: null })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
+/** Hat der Athlet eingewilligt? Ohne das wird nichts gespeichert und nichts gezeigt. */
+export async function hatZyklusEinwilligung(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ at: athleteProfiles.cycleConsentAt })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  return Boolean(row?.at);
+}
+
 export async function getLatestWeight(
   userId: string,
 ): Promise<{ weightKg: number; date: string; tageAlt: number } | null> {
@@ -1535,6 +1588,16 @@ export async function upsertHealthMetrics(
     steps?: number | null;
     /** Geraeteschaetzung (Apple "Cardio Fitness"), ml/kg/min. */
     vo2max?: number | null;
+    /**
+     * Menstruationsfluss — BESONDERE KATEGORIE (Art. 9 DSGVO).
+     *
+     * Wird NUR gesetzt, wenn der Aufrufer die Einwilligung geprueft hat
+     * (hatZyklusEinwilligung). Diese Funktion prueft sie NICHT selbst: sie ist
+     * der gemeinsame Schreibpfad aller Quellen, und eine Pruefung hier waere
+     * eine zusaetzliche Datenbankabfrage bei JEDEM Gesundheits-Sync — fuer
+     * einen Fall, den genau ein Aufrufer erzeugt.
+     */
+    menstrualFlow?: string | null;
   }[],
 ): Promise<VerworfenerWert[]> {
   if (items.length === 0) return [];
@@ -1602,6 +1665,12 @@ export async function upsertHealthMetrics(
           // loescht wie ueberall nichts.
           steps: sql`coalesce(${item.steps ?? null}, ${healthMetrics.steps})`,
           vo2max: sql`coalesce(${item.vo2max ?? null}, ${healthMetrics.vo2max})`,
+          // Kein coalesce: hier gewinnt der neue Wert IMMER, auch null.
+          // Ueberall sonst schuetzt coalesce einen bestehenden Wert davor,
+          // von einer Quelle ohne Angabe geloescht zu werden. Bei Art.-9-Daten
+          // ist das falsch herum — wer den Eintrag im Zyklus-Tracker
+          // korrigiert oder entfernt, muss ihn auch hier los werden.
+          menstrualFlow: item.menstrualFlow ?? null,
         },
       });
   }

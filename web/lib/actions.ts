@@ -16,6 +16,7 @@ import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { verschiebeQuelle } from "./sourcePriority";
+import { vergissZyklusEinwilligung } from "./llm/zyklusSchutz";
 import { trenneVerbindung } from "./verbindungTrennen";
 import { todayIsoZurich } from "./time";
 import {
@@ -35,6 +36,7 @@ import {
   replacePlannedWorkouts,
   resetCoachKnowledge,
   setGarminAutoPush,
+  setzeZyklusEinwilligung,
   updateAthleteProfile,
   upsertConnection,
   vergleichswert,
@@ -848,6 +850,31 @@ export async function updateMorningBriefingAction(formData: FormData) {
   revalidatePath("/verbindungen");
 }
 
+/**
+ * Einwilligung in Zyklusdaten erteilen oder widerrufen.
+ *
+ * ── WARUM DAS EIN EIGENES FORMULAR IST ─────────────────────────────────────
+ *
+ * Art. 9 DSGVO verlangt eine AUSDRUECKLICHE Einwilligung fuer besondere
+ * Kategorien — sie darf nicht in einer allgemeinen Zustimmung mitlaufen und
+ * nicht als Nebenwirkung einer anderen Einstellung entstehen. Ein eigener
+ * Schalter mit eigenem Text ist die einfachste Form, die das erfuellt.
+ *
+ * Der Widerruf LOESCHT die Daten (setzeZyklusEinwilligung, dort die Reihenfolge
+ * beachten) — eine zurueckgezogene Einwilligung, nach der die Daten liegen
+ * bleiben, ist keine.
+ */
+export async function updateZyklusEinwilligungAction(formData: FormData) {
+  const user = await requireUser();
+  const erteilt = formData.get("cycleConsent") === "on";
+  await setzeZyklusEinwilligung(user.sub, erteilt);
+  // Sofort wirksam statt erst nach 60 Sekunden — beim ERTEILEN, damit der
+  // naechste Aufruf schon gepinnt laeuft, und beim WIDERRUF, damit die
+  // Drosselung nicht laenger als noetig anliegt.
+  vergissZyklusEinwilligung(user.sub);
+  revalidatePath("/profil");
+}
+
 // Speist lib/trainingLoad.ts (CTL/ATL/TSB, Zonen) — leere Felder werden zu
 // undefined statt 0, damit die Engine sauber auf "nicht gesetzt" statt auf
 // einen (falschen) Nullwert zurückfällt.
@@ -1077,7 +1104,12 @@ export async function alleGeraeteAbmeldenAction(_prev: KontoState, _formData: Fo
   const user = await requireExistingUser();
   const { meldeAlleGeraeteAb } = await import("./passwordReset");
   await meldeAlleGeraeteAb(user.sub);
-  await neuesCookie(user.sub);
+  // Nur der alte Weg braucht ein frisches Cookie: dort ist die eigene Sitzung
+  // durch den erhoehten Zaehler mit entwertet worden. Bei einer
+  // Supabase-Sitzung bleibt das eigene Geraet ohnehin angemeldet
+  // (scope "others"), und ein zusaetzlich gesetztes Alt-Cookie waere ein
+  // zweiter, ueberfluessiger Zugang.
+  if (user.quelle !== "supabase") await neuesCookie(user.sub);
   return { ok: true, text: "Alle anderen Geräte sind abgemeldet. Dieses hier bleibt angemeldet." };
 }
 
@@ -1120,8 +1152,12 @@ export async function loescheEigenesKontoAction(_prev: KontoState, formData: For
   if (!u || !(await verifyPassword(passwort, u.passwordHash))) {
     return { ok: false, text: "Das Passwort stimmt nicht." };
   }
-  const { deleteUserCompletely } = await import("./repo");
-  await deleteUserCompletely(user.sub);
+  // BEIDE Seiten. Bliebe die auth.users-Zeile stehen, koennte sich die
+  // Person weiterhin anmelden — mit gueltigem Token, am Proxy vorbei, nur
+  // ohne Daten. Ein geloeschtes Konto, das sich noch anmelden kann, ist
+  // schlimmer als gar keine Loeschung, weil es wie erledigt aussieht.
+  const { loescheKontoUeberall } = await import("./supabase/konto");
+  await loescheKontoUeberall(user.sub);
   redirect("/api/auth/logout");
 }
 

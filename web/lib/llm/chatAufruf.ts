@@ -26,9 +26,11 @@
 // Rueckfall seit Phase 4 nur noch INNERHALB von OpenRouter (GLM<->Flash).
 
 import Anthropic from "@anthropic-ai/sdk";
+import { brauchtAnbieterPinning } from "./zyklusSchutz";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop, type SystemBlock } from "./aufruf";
 import { anbieterListeFuer, brauchtReasoning, kannBilder, maxTokensFuer, rueckfallModellFuer } from "./modelle";
+import { anbieterBlock } from "./openrouterBody";
 import { protokolliereNutzung } from "../usage";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, AnbieterNichtErreichbar, type RueckfallGrund } from "./rueckfall";
 
@@ -53,6 +55,18 @@ export type ChatAnfrage = {
    * 400 erzeugt, sobald der falsche Anbieter drankommt.
    */
   reasoning?: "low" | "medium" | "high" | false;
+  /**
+   * Kein Ausweichen auf einen anderen Anbieter.
+   *
+   * Gesetzt fuer Athleten, die Zyklusdaten teilen — besondere Kategorie nach
+   * Art. 9 DSGVO. Der Empfaenger muss dann im Voraus bestimmbar sein, sonst
+   * laesst sich weder ein Verarbeitungsverzeichnis fuehren noch eine
+   * Transfer-Folgenabschaetzung machen.
+   *
+   * Kostet Zuverlaessigkeit (gemessen 3/5 statt 5/5, wenn der erste Anbieter
+   * drosselt) — deshalb nur fuer die betroffenen Athleten.
+   */
+  nurEinAnbieter?: boolean;
   /** Woher die Modellwahl kam — nur fuers Log (siehe modelRouting.ts). */
   herkunft?: string;
   /**
@@ -390,6 +404,10 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
   const abbruch = new AbortController();
   const timer = setTimeout(() => abbruch.abort(), fristMs(OPENROUTER_FRIST_MS));
   try {
+    // Art.-9-Schutz: bei eingewilligten Zyklusdaten wird auf EINEN Anbieter
+    // gepinnt. Hier statt an den Aufrufstellen, damit es keine geben kann, die
+    // ihn vergisst (lib/llm/zyklusSchutz.ts erklaert es ausfuehrlich).
+    const gepinnt = await brauchtAnbieterPinning(a.userId);
     const res = await fetch(OPENROUTER_URL, {
       method: "POST",
       headers: {
@@ -422,19 +440,11 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
           : brauchtReasoning(a.model)
             ? { effort: "low" }
             : { enabled: false },
-        provider: {
-          only: anbieterListeFuer(a.model),
-          // allow_fallbacks: TRUE, und das ist der Kern des Phase-4-Fixes.
-          //
-          // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren
-          // Anbieter") erledigt bereits `only`: in der Liste stehen nur
-          // Anbieter, die wir ausdruecklich wollen, und sie kosten dasselbe
-          // (Flash 0.08-0.09, Pro alle 1.32). Mit false blieb es beim ERSTEN
-          // Eintrag — gemessen: 3/5 statt 5/5, weil Fireworks rate-limitiert
-          // war und Together/Cloudflare gar nicht erst probiert wurden.
-          allow_fallbacks: true,
-          data_collection: "deny",
-        },
+        // Der Block lag hier als dritte Kopie. Jetzt aus openrouterBody.ts —
+        // dieselbe Stelle, die auch das Anbieter-Pinning fuer Art.-9-Daten
+        // durchsetzt. Eine vergessene Kopie hiesse: Zyklusdaten gehen doch an
+        // einen beliebigen Anbieter, und zwar ohne Fehlermeldung.
+        provider: anbieterBlock(a.model, a.nurEinAnbieter || gepinnt),
         usage: { include: true },
         // Nur streamen, wenn der Aufrufer den Text auch live weiterreicht.
         // Sonst waere es nur zusaetzliche Bruchstelle ohne Gewinn.

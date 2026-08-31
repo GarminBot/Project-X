@@ -20,7 +20,7 @@
 import { after } from "next/server";
 import { createHash } from "node:crypto";
 import { istAppleHealthPayload, parseAppleHealthPayload } from "@/lib/appleHealthPayload";
-import { getUserIdByExternalId, merkeAppleHealthEingang, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
+import { hatZyklusEinwilligung, getUserIdByExternalId, merkeAppleHealthEingang, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
 // Zurich statt UTC: der iOS-Kurzbefehl laeuft oft frueh morgens. Zwischen
 // Mitternacht und 02 Uhr Sommerzeit lieferte das UTC-Datum den VORTAG — der
 // Schlafwert landete dann auf dem falschen Tag, und genau davon haengt die
@@ -212,8 +212,29 @@ function toNumber(value: unknown): number | null {
 async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Response> {
   const { tage, workouts, erkannt, ignoriert } = parseAppleHealthPayload(body);
 
+  // ── ART.-9-RIEGEL ────────────────────────────────────────────────────────
+  //
+  // Ohne ausdrueckliche Einwilligung werden Zyklusdaten VERWORFEN, nicht
+  // gespeichert-und-ausgeblendet. Der Unterschied ist der ganze Punkt: eine
+  // besondere Kategorie ohne Rechtsgrundlage zu speichern ist der Verstoss,
+  // sie nicht anzuzeigen aendert daran nichts.
+  //
+  // Der Parser liest sie trotzdem — er soll nicht je nach Kontostand anders
+  // arbeiten (schwer zu pruefen). Verworfen wird HIER, an genau einer Stelle.
+  const zyklusErlaubt = await hatZyklusEinwilligung(userId);
+  let zyklusVerworfen = 0;
+  if (!zyklusErlaubt) {
+    for (const t of tage) {
+      if (t.menstrualFlow != null) {
+        t.menstrualFlow = null;
+        zyklusVerworfen++;
+      }
+    }
+  }
+
   const messwerte = tage.filter(
     (t) =>
+      t.menstrualFlow != null ||
       t.sleepHours != null ||
       t.sleepDetail != null ||
       t.restingHr != null ||
@@ -243,6 +264,7 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
             weightKg: t.weightKg,
             steps: t.steps,
             vo2max: t.vo2max,
+            menstrualFlow: t.menstrualFlow,
           })),
         )
       : [];
@@ -339,6 +361,17 @@ async function verarbeiteAppPayload(userId: string, body: unknown): Promise<Resp
     ignoriert: ignoriert.slice(0, 40),
     ...(verworfen.length > 0
       ? { verworfen: verworfen.map((v) => `${v.feld}=${v.wert} (erwartet ${v.grenze})`) }
+      : {}),
+    // Ausdruecklich melden statt still zu schlucken: der Athlet hat die
+    // Zyklus-Automatisierung in der App eingerichtet und wuesste sonst nie,
+    // warum nichts ankommt. Ohne diesen Satz sieht ein wirksamer Riegel genau
+    // aus wie ein kaputter Parser.
+    ...(zyklusVerworfen > 0
+      ? {
+          zyklusVerworfen,
+          zyklusHinweis:
+            "Zyklusdaten kamen an, wurden aber NICHT gespeichert — dafür fehlt deine ausdrückliche Einwilligung. Du kannst sie auf /profil erteilen.",
+        }
       : {}),
     ...(messwerte.length === 0 && bilanzen === 0 && workouts.length === 0
       ? {

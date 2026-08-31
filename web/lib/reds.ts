@@ -164,7 +164,30 @@ export type RedsTag = {
   exportNachTagesende?: boolean;
 };
 
-export type RedsSignalKey = "tsb-nicht-erholt" | "leistung-sinkt" | "zufuhr-unter-bedarf" | "schlaf-unter-norm";
+export type RedsSignalKey =
+  | "tsb-nicht-erholt"
+  | "leistung-sinkt"
+  | "zufuhr-unter-bedarf"
+  | "schlaf-unter-norm"
+  /**
+   * Ausbleibende Menstruation — nur bei ausdruecklicher Einwilligung.
+   *
+   * ── WARUM DIESES SIGNAL UEBERHAUPT EXISTIERT ─────────────────────────────
+   *
+   * Abschnitt 6 zitiert den IOC-Konsens (Mountjoy et al.) und LEAF-Q — "Low
+   * Energy Availability in FEMALES Questionnaire". Beide stellen die
+   * Menstruationsfunktion ins Zentrum: eine ausbleibende Periode ist das
+   * kanonische Zeichen niedriger Energieverfuegbarkeit. Das Dokument nennt
+   * unter 6.1 ausdruecklich den "Hormonhaushalt" als betroffenes System.
+   *
+   * ── UND WARUM NUR DIESES ─────────────────────────────────────────────────
+   *
+   * Zyklusbasierte PERIODISIERUNG (Training nach Zyklusphase) steht NICHT im
+   * Referenzdokument, und die Studienlage dazu ist umstritten. Sie hier
+   * abzuleiten waere Modellwissen — genau die Grenze, die dieses Projekt
+   * bewusst zieht. Erhoben wird deshalb ein Signal, nicht eine Trainingsregel.
+   */
+  | "zyklus-ausbleibend";
 
 export type RedsSignal = {
   key: RedsSignalKey;
@@ -247,6 +270,14 @@ export type RedsEingabe = {
   taperPhase?: TaperPhase;
   /** Welche Stammdaten fuer den Bedarf fehlen (aus berechneTdee). */
   bedarfFehlt: string[];
+  /**
+   * Zyklus-Eintraege, neuester Tag zuerst — NUR bei Einwilligung befuellt.
+   *
+   * Leer heisst deshalb ausdruecklich NICHT "keine Periode", sondern "wir
+   * wissen nichts". Das Signal urteilt entsprechend nur, wenn ueberhaupt
+   * etwas da ist (siehe signalZyklus).
+   */
+  zyklusTage?: { date: string; fluss: string | null }[];
 };
 
 // ── Hilfen ─────────────────────────────────────────────────────────────────
@@ -502,6 +533,82 @@ function signalZufuhr(e: RedsEingabe): RedsSignal {
   };
 }
 
+// ── Signal 5: ausbleibende Menstruation ────────────────────────────────────
+//
+// Nur aktiv, wenn der Athlet eingewilligt hat UND tatsaechlich Eintraege
+// vorliegen. Alles andere waere in beide Richtungen falsch: ohne Daten ist
+// "keine Periode erfasst" keine Aussage ueber den Koerper, sondern eine ueber
+// die App.
+
+/**
+ * Ab wann eine ausbleibende Blutung auffaellig ist.
+ *
+ * Ein normaler Zyklus dauert 21-35 Tage. 35 ist damit die OBERGRENZE des
+ * Normalen — erst danach beginnt der Bereich, den die Sportmedizin als
+ * Oligomenorrhoe fuehrt. Bewusst am oberen Ende: ein Fehlalarm loest hier ein
+ * Gespraech ueber ein sehr persoenliches Thema aus.
+ */
+export const ZYKLUS_AUSBLEIBEND_TAGE = 35;
+
+/**
+ * Wie viele frueher erfasste Blutungen es braucht, bevor ueberhaupt geurteilt
+ * wird.
+ *
+ * EINE reichte nicht: wer die Erfassung gerade erst eingeschaltet hat, haette
+ * nach 35 Tagen ein Flag bekommen, obwohl nur die Historie fehlt. Zwei
+ * Episoden belegen, dass der Athlet wirklich mitfuehrt — und erst dann sagt
+ * ihr Ausbleiben etwas.
+ */
+const ZYKLUS_MIN_EPISODEN = 2;
+
+function signalZyklus(e: RedsEingabe): RedsSignal {
+  const basis = {
+    key: "zyklus-ausbleibend" as const,
+    // ENERGIE, nicht Training: der IOC-Konsens fuehrt die Menstruationsfunktion
+    // als Folge niedriger Energieverfuegbarkeit. Damit zaehlt sie fuer die
+    // Zwei-Domaenen-Regel richtig mit — ein Trainingssignal daraus zu machen
+    // waere die Zyklus-Periodisierung, die hier ausdruecklich NICHT gebaut wird.
+    domaene: "energie" as const,
+    label: "Menstruation bleibt aus",
+  };
+  const tage = e.zyklusTage ?? [];
+  // Ohne Einwilligung ist die Liste leer — und "leer" heisst hier NICHT
+  // "keine Periode", sondern "wir wissen nichts". Genau diese Unterscheidung
+  // ist der Grund, warum es den Zustand "nicht beurteilbar" ueberhaupt gibt.
+  if (tage.length === 0) {
+    return { ...basis, beurteilbar: false, active: false, wiederholt: false, detail: "Keine Zyklusdaten hinterlegt." };
+  }
+
+  // Nur echte Blutungstage zaehlen. "keine" und "unbekannt" sind Eintraege
+  // OHNE Blutung — sie belegen, dass mitgefuehrt wird, aber keine Episode.
+  const blutungen = tage.filter((t) => t.fluss === "leicht" || t.fluss === "mittel" || t.fluss === "stark");
+  if (blutungen.length < ZYKLUS_MIN_EPISODEN) {
+    return {
+      ...basis,
+      beurteilbar: false,
+      active: false,
+      wiederholt: false,
+      detail: `Erst ${blutungen.length} erfasste Blutungstage — für eine Aussage braucht es mehr Historie.`,
+    };
+  }
+
+  // Neuester Tag zuerst (wie ueberall in dieser Datei).
+  const letzte = blutungen.map((t) => t.date).sort().at(-1) as string;
+  const abstand = Math.floor((Date.parse(`${e.today}T00:00:00Z`) - Date.parse(`${letzte}T00:00:00Z`)) / 86_400_000);
+  const active = abstand > ZYKLUS_AUSBLEIBEND_TAGE;
+  return {
+    ...basis,
+    beurteilbar: true,
+    active,
+    // Doppelt so lang wie die Obergrenze — dann ist es kein einzelner
+    // verschobener Zyklus mehr.
+    wiederholt: abstand > ZYKLUS_AUSBLEIBEND_TAGE * 2,
+    detail: active
+      ? `Letzte erfasste Blutung vor ${abstand} Tagen (normal sind 21-35).`
+      : `Letzte erfasste Blutung vor ${abstand} Tagen — im normalen Bereich.`,
+  };
+}
+
 // ── Signal 4: Schlaf unter der eigenen Norm ────────────────────────────────
 
 function signalSchlaf(e: RedsEingabe): RedsSignal {
@@ -645,6 +752,18 @@ function baueAction(aktiv: RedsSignal[], level: RedsVerdict["level"], fachverwei
  */
 export function screenEnergieverfuegbarkeit(e: RedsEingabe, adhaerenzSchwelle = 0.85): RedsVerdict {
   const signals = [signalTsb(e), signalLeistung(e, adhaerenzSchwelle), signalZufuhr(e), signalSchlaf(e)];
+  // Das Zyklus-Signal kommt NUR dazu, wenn es ueberhaupt Daten gibt.
+  //
+  // Es dauerhaft mitzuzaehlen waere in zwei Richtungen falsch. Der Renderer
+  // schreibt "X von N Signalen beurteilbar" — ein Athlet ohne Zyklusdaten
+  // laese dann fuer immer "3 von 5" statt "3 von 4" und haette den Eindruck,
+  // dem Screening fehle dauerhaft etwas. Fuer einen maennlichen Athleten waere
+  // das schlicht unsinnig, und fuer eine Athletin ohne Einwilligung eine
+  // stille Aufforderung.
+  //
+  // "Nicht anwendbar" und "noch nicht beurteilbar" sind eben nicht dasselbe —
+  // und dieses Modul unterscheidet solche Faelle sonst ueberall sorgfaeltig.
+  if ((e.zyklusTage ?? []).length > 0) signals.push(signalZyklus(e));
 
   const aktiv = signals.filter((s) => s.active);
   const beurteilbareSignale = signals.filter((s) => s.beurteilbar).length;

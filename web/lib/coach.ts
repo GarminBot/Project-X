@@ -2232,6 +2232,13 @@ export function buildAthleteContext(params: {
         : { aktiv: false, grund: "" },
     taperPhase,
     bedarfFehlt,
+    // NUR bei Einwilligung befuellt. Die Zeilen tragen menstrual_flow nur
+    // dann (der Ingest verwirft sie sonst, siehe die Route) — die Liste ist
+    // hier also automatisch leer, und das Signal meldet ehrlich "nicht
+    // beurteilbar" statt "unauffaellig".
+    zyklusTage: healthDays
+      .filter((h) => h.menstrualFlow != null)
+      .map((h) => ({ date: h.date, fluss: h.menstrualFlow })),
   });
 
   const flaschenhals = erkenneFlaschenhals({

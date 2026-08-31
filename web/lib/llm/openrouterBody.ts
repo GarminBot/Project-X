@@ -34,27 +34,58 @@ import { anbieterListeFuer, brauchtReasoning } from "./modelle";
  *                   (siehe unten). Bei Modellen mit abschaltbarem Reasoning
  *                   wird er ignoriert — dort bleibt das Denken aus.
  */
+/**
+ * Der `provider`-Block — fuer ALLE drei OpenRouter-Wege an einer Stelle.
+ *
+ * Er stand dreimal fast wortgleich da (aufruf.ts, strukturiert.ts und
+ * chatAufruf.ts, letzterer inline). Genau die Doppelung, vor der der Kopf
+ * dieser Datei warnt — und mit dem Anbieter-Pinning waere sie gefaehrlich
+ * geworden: eine vergessene Kopie hiesse, dass Art.-9-Daten doch an einen
+ * beliebigen Anbieter gehen, ohne dass irgendwo ein Fehler auftritt.
+ *
+ * @param nurEinAnbieter Kein Ausweichen. Gesetzt fuer Athleten, die
+ *   Zyklusdaten teilen (besondere Kategorie nach Art. 9 DSGVO): der Empfaenger
+ *   muss im Voraus bestimmbar sein, sonst laesst sich weder ein
+ *   Verarbeitungsverzeichnis fuehren noch eine Transfer-Folgenabschaetzung
+ *   machen. PREIS: gemessen 3/5 statt 5/5 erfolgreiche Aufrufe, wenn der erste
+ *   Anbieter gerade drosselt — deshalb NUR fuer die betroffenen Athleten,
+ *   nicht als Vorgabe fuer alle.
+ */
+export function anbieterBlock(model: string, nurEinAnbieter = false): Record<string, unknown> {
+  const liste = anbieterListeFuer(model);
+  return {
+    // Beim Pinning bleibt genau der ERSTE Eintrag uebrig. Das ist derselbe,
+    // den allow_fallbacks:false ohnehin angesteuert haette — nur steht er
+    // jetzt sichtbar in der Anfrage, statt sich aus einer Reihenfolge zu
+    // ergeben, die niemand liest.
+    only: nurEinAnbieter ? liste.slice(0, 1) : liste,
+    // allow_fallbacks: TRUE im Normalfall, und das ist Absicht.
+    //
+    // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren
+    // Anbieter") erledigt bereits `only`: in der Liste stehen nur Anbieter,
+    // die wir ausdruecklich wollen, und sie kosten dasselbe (Flash
+    // 0.08-0.09, Pro alle 1.32). Mit false blieb es beim ERSTEN Eintrag —
+    // gemessen 3/5 statt 5/5, weil Fireworks rate-limitiert war und
+    // Together/Cloudflare gar nicht erst probiert wurden.
+    allow_fallbacks: !nurEinAnbieter,
+    data_collection: "deny",
+    // KEIN provider.sort — siehe den Kommentar in modelle.ts: die
+    // Sortierung konzentriert alle Aufrufe auf EINEN Anbieter und nimmt
+    // dem zweiten Plan-Versuch (lib/phasePlan.ts) die Anbieter-Streuung.
+  };
+}
+
 export function openrouterGrundgeruest(
   model: string,
-  opt: { schema?: unknown; schemaName?: string; reasoningEffort?: "low" | "medium" | "high" } = {},
+  opt: {
+    schema?: unknown;
+    schemaName?: string;
+    reasoningEffort?: "low" | "medium" | "high";
+    nurEinAnbieter?: boolean;
+  } = {},
 ): Record<string, unknown> {
   return {
-    provider: {
-      only: anbieterListeFuer(model),
-      // allow_fallbacks: TRUE, und das ist Absicht.
-      //
-      // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren
-      // Anbieter") erledigt bereits `only`: in der Liste stehen nur Anbieter,
-      // die wir ausdruecklich wollen, und sie kosten dasselbe (Flash
-      // 0.08-0.09, Pro alle 1.32). Mit false blieb es beim ERSTEN Eintrag —
-      // gemessen 3/5 statt 5/5, weil Fireworks rate-limitiert war und
-      // Together/Cloudflare gar nicht erst probiert wurden.
-      allow_fallbacks: true,
-      data_collection: "deny",
-      // KEIN provider.sort — siehe den Kommentar in modelle.ts: die
-      // Sortierung konzentriert alle Aufrufe auf EINEN Anbieter und nimmt
-      // dem zweiten Plan-Versuch (lib/phasePlan.ts) die Anbieter-Streuung.
-    },
+    provider: anbieterBlock(model, opt.nurEinAnbieter),
     // ⚠️ DIE WICHTIGSTE ZEILE HIER — UND SIE HAENGT SEIT DEM 27.08. AM MODELL.
     //
     // Fuer die DeepSeek-Modelle ("aus"): ohne die Abschaltung denkt Flash von

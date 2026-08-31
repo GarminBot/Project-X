@@ -28,6 +28,7 @@
 // Hintergrund-Job.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { brauchtAnbieterPinning } from "./zyklusSchutz";
 import { anbieterVon, anbieterListeFuer, kannBilder, maxTokensFuer, modellLabel, rueckfallModellFuer } from "./modelle";
 import { openrouterGrundgeruest } from "./openrouterBody";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
@@ -409,6 +410,10 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
   // mitSparModell macht bei durchgefallener Pruefung einen ZWEITEN Aufruf.
   const timer = setTimeout(() => eigener.abort(), fristMs(OPENROUTER_FRIST_MS));
   try {
+    // Art.-9-Schutz: bei eingewilligten Zyklusdaten wird auf EINEN Anbieter
+    // gepinnt. Hier statt an den Aufrufstellen, damit es keine geben kann, die
+    // ihn vergisst (lib/llm/zyklusSchutz.ts erklaert es ausfuehrlich).
+    const gepinnt = await brauchtAnbieterPinning(a.userId);
     const res = await fetch(OPENROUTER_URL, {
       method: "POST",
       headers: { authorization: `Bearer ${schluessel}`, "content-type": "application/json" },
@@ -416,7 +421,12 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
       body: JSON.stringify({
         model: a.model,
         max_tokens: maxTokensFuer(a.model, a.maxTokens, { streaming: Boolean(a.stream) }),
-        ...openrouterGrundgeruest(a.model, { schema: a.schema, reasoningEffort: a.reasoningEffort }),
+        ...openrouterGrundgeruest(a.model, {
+          schema: a.schema,
+          reasoningEffort: a.reasoningEffort,
+          // Art.-9-Schutz — siehe lib/llm/zyklusSchutz.ts.
+          nurEinAnbieter: gepinnt,
+        }),
         ...(hatDokument ? { plugins: [{ id: "file-parser", pdf: { engine: "mistral-ocr" } }] } : {}),
         ...(a.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
         messages: [
