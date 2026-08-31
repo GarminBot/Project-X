@@ -207,6 +207,35 @@ ${PFLICHT_UNBERUEHRT}`;
 }
 
 /**
+ * Was der Athlet auf /profil sieht — Name und Beschreibung an EINER Stelle.
+ *
+ * DIE NAMEN SIND VORLAEUFIG. Es stehen die Rollenbezeichnungen aus der
+ * Vorlage; welche echten Vornamen die drei bekommen, ist noch offen. Genau
+ * deshalb liegen sie hier und nicht verstreut in der Oberflaeche: der Wechsel
+ * ist spaeter eine Zeile je Charakter, ohne Migration — in der Datenbank
+ * stehen die Kennungen (director/partner/companion), nie der Anzeigename.
+ *
+ * BEWUSST OHNE die "AGGRESSIVE PUSH / BALANCED PUSH / EASY PUSH"-Zeile aus der
+ * Bildvorlage. Dort haengt die Trainingsaggressivitaet am Charakter; bei uns
+ * ist sie eine eigene Achse (training_approach, Phase 5). Die Zeile hier
+ * anzuzeigen wuerde etwas versprechen, das der Charakter nicht tut — und
+ * genau diese Vermischung hat die Pruefung am 31.08. als kritischen Befund
+ * zurueckgewiesen.
+ */
+export const COACH_STIL_ANZEIGE: { id: CoachStyle; name: string; beschreibung: string }[] = [
+  { id: "director", name: "Director", beschreibung: "Sagt dir klar, was er empfiehlt, und benennt Risiken zuerst. Knapp, ohne Umschweife." },
+  { id: "partner", name: "Partner", beschreibung: "Warm und ausgewogen. Ordnet ein, feiert Fortschritte, bleibt sachlich." },
+  { id: "companion", name: "Companion", beschreibung: "Ohne Druck. Ermutigend, und ein Rückschlag ist nie ein Vorwurf." },
+];
+
+/** Dasselbe fuer die Antwortlaenge. */
+export const REPLY_LENGTH_ANZEIGE: { id: ReplyLength; name: string }[] = [
+  { id: "kurz", name: "Kurz" },
+  { id: "mittel", name: "Mittel" },
+  { id: "lang", name: "Ausführlich" },
+];
+
+/**
  * Wie viele Saetze eine proaktive Nachricht haben soll.
  *
  * Warum eine eigene Funktion statt LAENGEN_TEXTE: eine ungefragte Nachricht

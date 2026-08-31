@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
+import { loeseCoachStyle, loeseReplyLength } from "./coachStil";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
@@ -68,6 +69,12 @@ export async function updateProfile(formData: FormData) {
   await updateAthleteProfile(user.sub, {
     sport: sport as Sport,
     level: level as Level,
+    // Ton, nicht Training. Ein unbekannter Wert (manipuliertes Formular,
+    // altes Feld) faellt still auf den Standard zurueck statt das ganze
+    // Speichern zu werfen — anders als bei sport/level, wo eine falsche
+    // Angabe eine echte Fehlermeldung verdient.
+    coachStyle: loeseCoachStyle(formData.get("coachStyle")?.toString()),
+    replyLength: loeseReplyLength(formData.get("replyLength")?.toString()),
     goal: formData.get("goal")?.toString().trim() ?? "",
     city: formData.get("city")?.toString().trim() || "Zürich",
     // Ungültige Eingaben werden still auf Europe/Zurich normalisiert

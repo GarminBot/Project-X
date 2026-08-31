@@ -6,6 +6,7 @@
   SPORTS,
   type RacePriority,
 } from "@/lib/framework";
+import { COACH_STIL_ANZEIGE, REPLY_LENGTH_ANZEIGE } from "@/lib/coachStil";
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import KontoPanel from "@/components/KontoPanel";
@@ -257,6 +258,64 @@ export default async function ProfilPage({
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
             />
           </div>
+          {/* Wie der Coach auftritt — Ton, nicht Training.
+              Radios statt Knöpfe: funktioniert ohne Client-JavaScript und
+              speichert mit demselben Absenden wie der Rest des Formulars. */}
+          <fieldset>
+            <legend className="mb-1 text-xs text-zinc-500">Wie der Coach mit dir redet</legend>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {COACH_STIL_ANZEIGE.map((s) => (
+                <label
+                  key={s.id}
+                  className="flex cursor-pointer flex-col gap-1 rounded-xl border border-zinc-200 p-3 text-sm has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50 dark:border-zinc-800 dark:has-[:checked]:bg-emerald-950/40"
+                >
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="coachStyle"
+                      value={s.id}
+                      defaultChecked={s.id === profile.coachStyle}
+                      className="accent-emerald-600"
+                    />
+                    <span className="font-medium">{s.name}</span>
+                  </span>
+                  <span className="text-xs text-zinc-500">{s.beschreibung}</span>
+                </label>
+              ))}
+            </div>
+            {/* Die wichtigste Zeile der ganzen Karte: sie sagt, was NICHT
+                passiert. Ohne sie liest sich die Auswahl wie eine
+                Trainingseinstellung — und genau das ist sie nicht. */}
+            <p className="mt-2 text-xs text-zinc-500">
+              Das ändert nur den Ton. Dein Trainingsplan und alles, was der Coach entscheidet, bleibt
+              gleich — bei denselben Daten bekommst du dieselbe Empfehlung.
+            </p>
+          </fieldset>
+
+          <fieldset>
+            <legend className="mb-1 text-xs text-zinc-500">Wie ausführlich</legend>
+            <div className="flex flex-wrap gap-2">
+              {REPLY_LENGTH_ANZEIGE.map((l) => (
+                <label
+                  key={l.id}
+                  className="cursor-pointer rounded-full border border-zinc-200 px-4 py-1.5 text-sm has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50 dark:border-zinc-800 dark:has-[:checked]:bg-emerald-950/40"
+                >
+                  <input
+                    type="radio"
+                    name="replyLength"
+                    value={l.id}
+                    defaultChecked={l.id === profile.replyLength}
+                    className="mr-2 accent-emerald-600"
+                  />
+                  {l.name}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-zinc-500">
+              Gilt auch für die Nachrichten, die der Coach von sich aus schickt. Du kannst es ihm
+              jederzeit im Chat sagen — „fass dich kürzer" reicht.
+            </p>
+          </fieldset>
         </fieldset>
 
         <button
@@ -395,7 +454,11 @@ export default async function ProfilPage({
               placeholder="z.B. Am liebsten polarisiert, dazu 1-2x/Woche Velo statt zusätzlichem Laufen. Dienstags/donnerstags Fussballtraining."
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
             />
+            <p className="mt-1 text-xs text-zinc-500">
+              Was hier steht, hat Vorrang vor dem eingestellten Auftreten — es ist die konkretere Anweisung.
+            </p>
           </div>
+
           <SubmitButton
             pendingText="Wird gespeichert…"
             className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"

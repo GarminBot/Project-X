@@ -1,0 +1,100 @@
+// Phase 4: die Auswahl auf /profil.
+//
+// Der erste Test hier hat einen echten Fehler gefangen, den weder Typecheck
+// noch Lint sehen konnten: die Karte lag im FALSCHEN Formular. /profil hat
+// zwei — updateProfile (Stammdaten) und submitAthleteKnowledgeAction
+// (Wissen und Anweisungen). Die Karte stand im zweiten, das Speichern war im
+// ersten: das Formular liess sich absenden, meldete Erfolg, und die Auswahl
+// war weg. Aufgefallen ist es erst beim Klicken im Browser.
+//
+// Zweitens waere das falsche Formular auch inhaltlich falsch gewesen:
+// submitAthleteKnowledgeAction stoesst eine PLAN-NEUPLANUNG an. Eine
+// Tonaenderung haette damit zwei Wochen Trainingsinhalt neu schreiben lassen.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { COACH_STYLES, REPLY_LENGTHS, COACH_STIL_ANZEIGE, REPLY_LENGTH_ANZEIGE } from "../lib/coachStil.ts";
+
+const seite = readFileSync(new URL("../app/profil/page.tsx", import.meta.url), "utf8");
+
+test("die Auswahl steht im Formular, das sie auch speichert", () => {
+  // updateProfile ist das einzige Formular, dessen Server Action die beiden
+  // Felder liest. Geprueft ueber die Position: die Radios muessen zwischen
+  // <form action={updateProfile}> und dessen </form> liegen.
+  const start = seite.indexOf("<form action={updateProfile}");
+  assert.ok(start > 0, "das Profil-Formular wurde nicht gefunden");
+  const ende = seite.indexOf("</form>", start);
+  const stil = seite.indexOf('name="coachStyle"');
+  const laenge = seite.indexOf('name="replyLength"');
+  assert.ok(stil > start && stil < ende, "die Charakter-Auswahl liegt AUSSERHALB von updateProfile — sie wuerde nicht gespeichert");
+  assert.ok(laenge > start && laenge < ende, "die Laengen-Auswahl liegt AUSSERHALB von updateProfile");
+
+  // Gegenprobe: NICHT im Wissens-Formular. Das loest eine Neuplanung aus.
+  const wissen = seite.indexOf("<form action={submitAthleteKnowledgeAction}");
+  if (wissen > 0) {
+    assert.ok(stil < wissen, "die Auswahl liegt im Wissens-Formular — dessen Action stoesst eine Neuplanung an");
+  }
+});
+
+test("die Server Action liest beide Felder und faellt weich zurueck", () => {
+  const actions = readFileSync(new URL("../lib/actions.ts", import.meta.url), "utf8");
+  const block = actions.slice(actions.indexOf("export async function updateProfile"), actions.indexOf("export async function generateLinkCode"));
+  assert.match(block, /loeseCoachStyle\(formData\.get\("coachStyle"\)/);
+  assert.match(block, /loeseReplyLength\(formData\.get\("replyLength"\)/);
+  // Aufloesen, nicht werfen: ein manipuliertes Formular darf das Speichern der
+  // uebrigen Felder nicht mitreissen — anders als bei sport/level, wo eine
+  // falsche Angabe eine echte Fehlermeldung verdient.
+  assert.ok(!/coachStyle[\s\S]{0,120}throw new Error/.test(block));
+});
+
+test("jeder Wert hat einen Anzeigenamen — sonst fehlt eine Karte", () => {
+  assert.equal(COACH_STIL_ANZEIGE.length, COACH_STYLES.length);
+  assert.equal(REPLY_LENGTH_ANZEIGE.length, REPLY_LENGTHS.length);
+  for (const id of COACH_STYLES) {
+    const e = COACH_STIL_ANZEIGE.find((x) => x.id === id);
+    assert.ok(e, `kein Anzeigename fuer ${id}`);
+    assert.ok(e.name.length > 1 && e.beschreibung.length > 20, `${id}: Name oder Beschreibung zu duenn`);
+  }
+  for (const id of REPLY_LENGTHS) assert.ok(REPLY_LENGTH_ANZEIGE.find((x) => x.id === id), `kein Anzeigename fuer ${id}`);
+});
+
+test("KEINE Trainingsaggressivitaet in der Auswahl", () => {
+  // Die Bildvorlage koppelt "AGGRESSIVE / BALANCED / EASY PUSH" an den
+  // Charakter. Bei uns ist das eine eigene Achse (training_approach). Die
+  // Zeile hier anzuzeigen wuerde etwas versprechen, das der Charakter nicht
+  // tut — genau die Vermischung, die die Pruefung am 31.08. als kritischen
+  // Befund zurueckgewiesen hat.
+  for (const e of COACH_STIL_ANZEIGE) {
+    assert.ok(
+      !/push|aggressiv|intensit|volumen|hart|locker/i.test(e.beschreibung),
+      `"${e.id}" verspricht eine Trainingswirkung: ${e.beschreibung}`,
+    );
+  }
+  assert.ok(!/AGGRESSIVE PUSH|BALANCED PUSH|EASY PUSH/i.test(seite));
+});
+
+test("die Karte sagt dem Athleten, was NICHT passiert", () => {
+  // Ohne diesen Satz liest sich die Auswahl wie eine Trainingseinstellung.
+  assert.match(seite, /Das ändert nur den Ton/);
+  assert.match(seite, /bei denselben Daten bekommst du dieselbe Empfehlung/);
+  // Und der Vorrang des Freitexts, damit die beiden Felder sich nicht
+  // stumm widersprechen.
+  assert.match(seite, /Vorrang vor dem eingestellten Auftreten/);
+});
+
+test("die Anzeigenamen tragen echte Umlaute", () => {
+  // Die Prompt-Texte bleiben bewusst transliteriert (sie gehen ans Modell);
+  // was der Athlet LIEST, darf das nicht. "Rueckschlag" stand hier schon.
+  // Bewusst eine Liste konkreter Formen statt eines cleveren Musters: "ue"
+  // steckt auch in "Umschweife" und "neu", ein allgemeines Muster waere
+  // dauernd falsch-positiv und wuerde beim ersten Fehlschlag entschaerft
+  // statt befolgt.
+  const transliteriert = /Rueck|ueber|fuer|koenn|waer|maess|schlaege|aendert|naechst|zusaetz|Uebung|taeg/;
+  for (const e of COACH_STIL_ANZEIGE) {
+    assert.ok(!transliteriert.test(e.beschreibung), `${e.id}: transliterierter Umlaut im Anzeigetext — "${e.beschreibung}"`);
+    assert.ok(!transliteriert.test(e.name), `${e.id}: transliterierter Umlaut im Namen`);
+  }
+  for (const e of REPLY_LENGTH_ANZEIGE) {
+    assert.ok(!transliteriert.test(e.name), `${e.id}: transliterierter Umlaut im Namen`);
+  }
+});
