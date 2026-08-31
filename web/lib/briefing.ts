@@ -57,6 +57,7 @@ import { LAST_ZEILEN } from "./trainingLoad";
 import { schlafScoreAus } from "./garminSleep";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { FORMAT_KURZ } from "./textFormat";
+import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -71,7 +72,7 @@ import { FORMAT_KURZ } from "./textFormat";
 // mussten den Namen weiter aus dem Kontext uebernehmen — genau der Weg, auf
 // dem der "Finn"-Wackler entstand), und im schlechtesten Fall haette das
 // Modell den fremden Beispielnamen als Anrede aufgegriffen.
-const briefingInstruction = (vorname: string | null) => `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
+const briefingInstruction = (vorname: string | null, laenge: ReplyLength) => `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
 
 So baust du sie:
 1. Kurzer Gruss mit seinem Vornamen${vorname ? ` — er heisst exakt »${vorname}«, uebernimm diese Schreibweise Buchstabe fuer Buchstabe, nie nach Gehoer` : " aus dem Athletenprofil — Buchstabe fuer Buchstabe so geschrieben, wie er dort steht, nie nach Gehoer"}. Passend zur UHRZEIT unten: ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
@@ -96,7 +97,7 @@ Regeln:
 - KEINE Zahlengrenze mehr fuer die Morgenzahlen. Hier stand "nenn hoechstens zwei Zahlen", und das machte R-50 unmoeglich: die Regel verlangt vier bis sechs Rohwerte (Schlafdauer, Score, Ruhepuls, HRV, je mit Abweichung). Die Zwei-Zahlen-Regel gilt weiterhin im CHAT (lib/coach.ts) — dort beantwortet der Coach eine Frage, hier legt er seine Datenbasis offen. Fuer alles AUSSERHALB der Morgenzahlen (Trainingslast, Plan, Ernaehrung) bleibt sie auch hier sinnvoll: ordne ein, statt aufzuzaehlen.
 - ${FORMAT_KURZ} Keine Aufzaehlungszeichen — das laeuft im Messenger und liest sich als Fliesstext.
 - Schreib wie ein Mensch, der ihn kennt — aber in korrektem Deutsch: richtige Gross- und Kleinschreibung ("Guten Morgen", nicht "guten morgen"), Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur "ss" statt "ß". Locker im Ton heisst nicht schlampig in der Form.
-- Sechs bis zehn Saetze — der Essensvorschlag braucht Platz, der Rest bleibt knapp.`;
+- ${satzzahlFuer(laenge)} — der Essensvorschlag braucht Platz, der Rest bleibt knapp.`;
 
 export type BriefingResult =
   | { ok: true; sent: boolean; kanal?: "messenger" | "web" }
@@ -484,7 +485,7 @@ export async function sendMorningBriefing(
       // Der ERSTE Wortteil von users.name — die Anrede ist der Vorname, und
       // ein voller "Vorname Nachname" in der Gruss-Regel laese sich als
       // Aufforderung, beide zu verwenden.
-      briefingInstruction((profile.name ?? "").trim().split(/\s+/)[0] || null) +
+      briefingInstruction((profile.name ?? "").trim().split(/\s+/)[0] || null, stilFuer(profile).length) +
       zusatz;
 
     // Seit dem 30.08. mit einer Werkzeug-Runde (lib/proaktivRunde.ts) statt
@@ -508,8 +509,14 @@ export async function sendMorningBriefing(
         maxTokens,
         thinking: routing.thinking,
         ...(routing.reasoning !== undefined ? { reasoning: routing.reasoning } : {}),
+        // Kanal-Hinweis zuerst, dann das Auftreten — dieselbe Rangfolge wie in
+        // den Chat-Pfaden, ausgeschrieben im Basisblock (RANGFOLGE in
+        // lib/coach.ts). Die Satzzahl haengt schon oben in der Anweisung an
+        // der Laenge; hier kommt der TON dazu, den der Morgengruss sonst als
+        // einziger taeglicher Kanal nicht kennen wuerde.
         system: coachSystemBlocks(
-          `\n- Dies ist eine proaktive Morgennachricht im Messenger. ${FORMAT_KURZ}`,
+          `\n- Dies ist eine proaktive Morgennachricht im Messenger. ${FORMAT_KURZ}` +
+            stilSuffix(stilFuer(profile)),
         ),
         messages: [{ role: "user", content: frage(zusatz) }],
         ...(tools ? { tools } : {}),

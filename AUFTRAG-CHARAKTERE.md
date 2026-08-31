@@ -16,7 +16,7 @@ Typecheck, Lint, Build und den genannten Verifikationen.
 | Achse | Werte | Wirkt auf | Wirkt NIE auf |
 |---|---|---|---|
 | **Charakter** | `director`, `partner`, `companion` | Tonfall, Direktheit, Motivationsart, Zahlendichte | Trainingsinhalt, Werkzeuge, Sicherheitsregeln |
-| **Antwortlänge** | `kurz`, `mittel`, `lang` | Prompt-Anweisung + `maxTokens` | Werkzeug-Aufrufe — die bleiben immer vollständig |
+| **Antwortlänge** | `kurz`, `mittel`, `lang` | die Prompt-Anweisung (NICHT `maxTokens`, siehe Fallstrick 7) | Werkzeug-Aufrufe — die bleiben immer vollständig |
 | **Trainingsansatz** | `easy`, `balanced`, `hard`, `aggressiv` | Position innerhalb der wissenschaftlichen Bänder | Gates, Grenzwerte, Sicherheitsregeln |
 
 **Alle Charaktere behalten alle Werkzeuge.** Dafür ist nichts zu tun:
@@ -79,8 +79,22 @@ aufgeteilt werden:
 | Hochdeutsch, kein Dialekt, "ss" statt Eszett | Wärme vs. Direktheit |
 | Ehrlichkeit, keine erfundenen Fakten | Motivationsart |
 | Zahlen belegen, Grenzen | Länge, Zahlendichte |
-| **Erste Person** (siehe unten) | Wer entscheidet, wer vorschlägt |
+| **Erste Person** (siehe unten) | ~~Wer entscheidet, wer vorschlägt~~ **FALSCH, gestrichen 31.08.** |
 | Übertraining klar ansprechen | Der Name des Charakters |
+
+⚠️ **Korrektur vom 31.08.2026 (adversarische Prüfung, kritischer Befund).** Die Zeile
+"wer entscheidet, wer vorschlägt" war falsch: das ist eine **Entscheidungs**-Achse,
+keine Ton-Achse. Der Basisblock verlangt bei Überlastungsurteil REDUZIEREN die
+AUSFÜHRUNG per `edit_planned_workouts`; ein Charakter, der stattdessen "die Wahl
+lässt", ändert damit die Zeile in `planned_workouts` — die Trainingsentscheidung
+hinge am Tonfall, bei einem Sicherheitsbefund. Der Suffix regelt AUSSCHLIESSLICH
+Wärme, Direktheit, Zahlendichte und Länge. Durchgesetzt von `PFLICHT_UNBERUEHRT`
+(in jedem Suffix) und einem Wächter in `tests/coachStilTexte.test.mjs`.
+
+**Ebenfalls korrigiert:** der Standard-Ton bleibt im Basisblock und wird vom Suffix
+ausdrücklich ERSETZT, statt entfernt zu werden. Die erste Fassung hatte ihn
+herausgenommen — für die drei proaktiven Kanäle, die keinen Suffix bekommen, wäre
+er damit ersatzlos gelöscht gewesen.
 
 ---
 
@@ -95,13 +109,15 @@ aufgeteilt werden:
    und für alle Nutzer gleich; eine Absenderzeile pro Charakter gibt es dort
    nicht. Der Name erscheint in der Auswahl auf `/profil` und wenn der Coach
    sich vorstellt.
-3. **`briefing.ts:91` hat eine eigene Längenregel** ("Sechs bis zehn Sätze")
+3. **`briefing.ts` hat ZWEI eigene Längenregeln** ("Sechs bis zehn Sätze" und
+   "Höchstens 5 kurze Sätze" im Wiederholungsversuch nach abgeschnittener Antwort)
    direkt in der Instruktion, nicht im Suffix. Ohne Anpassung wirkt der
    Längen-Regler dort nicht.
-4. **`nutrition.ts:217` und `meal.ts:169` benutzen `coachSystemBlocks` gar
-   nicht** — eigener System-Prompt, schema-gebundene Ausgabe. Der Nährstoff-
-   Hinweis braucht den Ton als **zusätzlichen** Block (nur das `message`-Feld
-   ist Prosa). Die Foto-Analyse bleibt aussen vor: sie liefert Nährwerte, kein
+4. **`nutrition.ts` und `meal.ts` benutzen `coachSystemBlocks` gar nicht** —
+   eigener System-Prompt, schema-gebundene Ausgabe. Den Athleten-Freitext
+   bekommen sie sehr wohl (über `buildAthleteContext`); was fehlt, ist der
+   System-TON. Der Nährstoff-Hinweis braucht ihn als **zusätzlichen** Block
+   (nur das `message`-Feld ist Prosa). Die Foto-Analyse bleibt aussen vor: sie liefert Nährwerte, kein
    Gespräch.
 5. **Budget-Drossel gewinnt.** `KURZFASSEN_SUFFIX` (lib/budget.ts:169) greift ab
    85 % Monatsbudget und kollidiert mit "lang". Die Drossel sticht — sonst
@@ -110,9 +126,15 @@ aufgeteilt werden:
    immer das Warum" stehen hat, bekommt das auch als Director. Die spezifischere
    Anweisung des Athleten sticht die allgemeine Voreinstellung. Gerendert wird
    sie als "## Anweisungen des Athleten" (lib/coach.ts:2411).
-7. **Antwortlänge braucht beides:** Prompt-Anweisung UND `maxTokens`. Die reine
-   Obergrenze spart nichts und schneidet nur ab — genau der Fehler, den
-   `kurzfassen` schon einmal hatte (dokumentiert in lib/budget.ts:165).
+7. **Antwortlänge wirkt NUR über die Anweisung, nicht über `maxTokens`.**
+   *(Korrigiert am 31.08.2026 auf Entscheid des Betreibers — die erste Fassung
+   verlangte hier zusätzlich eine Obergrenze je Länge.)* Drei Gründe: bezahlt
+   werden die erzeugten Tokens und nicht die Grenze, eine Staffelung spart also
+   nichts; eine niedrigere Grenze schneidet einen laufenden Werkzeug-Aufruf
+   mitten im JSON ab (Session 29 — es kam weder Text noch eine Änderung an);
+   und `lib/budget.ts:165` hält bereits fest, dass eine Obergrenze allein nur
+   abschneidet. Die pauschale Notbremse (`COACH_MAX_TOKENS`) bleibt unberührt —
+   die Anthropic-API verlangt das Feld ohnehin.
 8. **Der Stilwechsel greift ab der NÄCHSTEN Nachricht.** Der System-Prompt steht
    beim Aufruf bereits fest. In der laufenden Antwort bestätigt der Coach nur.
    Das gehört in die Werkzeug-Beschreibung, sonst sagt er "ab jetzt kürzer" und
@@ -170,7 +192,7 @@ für ein unverändertes Profil dieselben Texte, die heute im Prompt stehen.
   Telegram/WhatsApp (lib/chatbot.ts).
 - Vorrangregeln umsetzen: Budget-Drossel > Länge; `methodologyPreference` >
   Charakter.
-- `maxTokens` je Länge, aber nur als Sicherung — der Hebel ist die Anweisung.
+- KEINE Staffelung von `maxTokens` je Länge (Fallstrick 7). Die pauschale Notbremse bleibt.
 
 **Verifikation:** Der Basisblock ist über alle 9 Kombinationen **byte-identisch**
 (dieser Test ist der wichtigste des Auftrags). Kein Charakter-Text enthält eine

@@ -206,6 +206,34 @@ ${LAENGEN_TEXTE[stil.length]}
 ${PFLICHT_UNBERUEHRT}`;
 }
 
+/**
+ * Wie viele Saetze eine proaktive Nachricht haben soll.
+ *
+ * Warum eine eigene Funktion statt LAENGEN_TEXTE: eine ungefragte Nachricht
+ * hat Pflichtinhalte, die eine reine "fass dich kurz"-Anweisung wegkuerzen
+ * wuerde. Der Morgengruss muss nach R-50 JEDEN vorliegenden Morgenwert nennen
+ * (Schlaf, Score, Ruhepuls, HRV, je mit Abweichung von der Norm) — deshalb
+ * eine UNTERGRENZE und nicht nur eine Obergrenze.
+ *
+ * "mittel" ist woertlich die Vorgabe, die bis Phase 2 fest im Briefing-Prompt
+ * stand. Bestandskonten stehen alle auf mittel und merken damit nichts.
+ */
+export function satzzahlFuer(
+  length: ReplyLength,
+  art: "morgengruss" | "kurznachricht" = "morgengruss",
+): string {
+  if (art === "kurznachricht") {
+    // Nach dem Training: eine Push-Nachricht, die auf den Sperrbildschirm
+    // passen soll. Die Spanne ist deshalb enger als beim Morgengruss.
+    if (length === "kurz") return "zwei bis vier Saetze";
+    if (length === "lang") return "sechs bis neun Saetze";
+    return "drei bis sechs Saetze";
+  }
+  if (length === "kurz") return "Vier bis sechs Saetze — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
+  if (length === "lang") return "Zehn bis vierzehn Saetze";
+  return "Sechs bis zehn Saetze";
+}
+
 /** Der aufgeloeste Stil eines Athleten. */
 export type CoachStil = {
   style: CoachStyle;

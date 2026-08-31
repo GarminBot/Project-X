@@ -39,6 +39,7 @@ import {
 import { currentTimeIn, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { FORMAT_KURZ } from "./textFormat";
+import { stilFuer, stilSuffix } from "./coachStil";
 
 /**
  * Wie frisch ein Apple-Health-Eingang sein muss, damit eine externe
@@ -251,6 +252,15 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
           // ging ins Leere, weil diese nie im Kontext standen.
           `Verbindliche Grundlage (aus dem Referenzdokument des Projekts):\n${nutritionSections()}`,
         cache_control: { type: "ephemeral" },
+      },
+      // Das Auftreten als EIGENER Block, damit der Breakpoint oben weiter für
+      // alle Athleten gilt — stünde der Stil im Block darüber, hätte jede
+      // Kombination ihren eigenen Eintrag. Hier wirkt er nur auf das
+      // `message`-Feld des Schemas; alles andere an dieser Antwort ist
+      // strukturiert und vom Ton unberührt.
+      {
+        type: "text",
+        text: stilSuffix(stilFuer(profile)),
       },
     ],
     schema: SUFFICIENCY_SCHEMA,
