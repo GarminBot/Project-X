@@ -19,7 +19,7 @@ import { useRouter } from "next/navigation";
 const FELD =
   "w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900";
 
-type Schritt = "zugang" | "koerper";
+type Schritt = "zugang" | "koerper" | "code";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -42,6 +42,7 @@ export default function LoginPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
 
   async function zugangAbsenden(e: React.FormEvent) {
     e.preventDefault();
@@ -61,6 +62,31 @@ export default function LoginPage() {
         setBusy(false);
         return;
       }
+      if (data.mfa) {
+        setSchritt("code");
+        setBusy(false);
+        return;
+      }
+      router.push(data.redirect ?? "/");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unbekannter Fehler");
+      setBusy(false);
+    }
+  }
+
+  async function codeAbsenden(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/mfa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Der Code stimmt nicht.");
       router.push(data.redirect ?? "/");
       router.refresh();
     } catch (err) {
@@ -107,18 +133,51 @@ export default function LoginPage() {
           AI
         </span>
         <h1 className="text-xl font-semibold">
-          {schritt === "koerper" ? "Kurz zu dir" : mode === "login" ? "Willkommen zurück" : "Konto erstellen"}
+          {schritt === "code"
+            ? "Code aus deiner App"
+            : schritt === "koerper"
+              ? "Kurz zu dir"
+              : mode === "login"
+                ? "Willkommen zurück"
+                : "Konto erstellen"}
         </h1>
         <p className="mt-1 text-sm text-zinc-500">
-          {schritt === "koerper"
-            ? "Damit dein Coach deinen Kalorienbedarf rechnen kann statt ihn zu schätzen. Alles freiwillig — du kannst es ihm auch später im Chat sagen."
-            : mode === "login"
-              ? "Melde dich bei deinem AI-Coach an."
-              : "Leg los mit deinem persönlichen AI-Coach."}
+          {schritt === "code"
+            ? "Dein Konto ist mit einem zweiten Faktor geschützt. Gib den sechsstelligen Code aus deiner Authenticator-App ein."
+            : schritt === "koerper"
+              ? "Damit dein Coach deinen Kalorienbedarf rechnen kann statt ihn zu schätzen. Alles freiwillig — du kannst es ihm auch später im Chat sagen."
+              : mode === "login"
+                ? "Melde dich bei deinem AI-Coach an."
+                : "Leg los mit deinem persönlichen AI-Coach."}
         </p>
       </div>
 
-      {schritt === "zugang" ? (
+      {schritt === "code" ? (
+        <form onSubmit={codeAbsenden} className="space-y-3">
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+            placeholder="123456"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            required
+            className="w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-center text-2xl tracking-[0.4em] outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+          />
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <button
+            type="submit"
+            disabled={busy || code.length < 6}
+            className="w-full rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {busy ? "Wird geprüft …" : "Bestätigen"}
+          </button>
+          <p className="text-xs text-zinc-500">
+            Kein Zugriff mehr auf deine App? Dann kann nur der Betreiber den zweiten Faktor zurücksetzen — es gibt
+            bewusst keine Wiederherstellungs-Codes.
+          </p>
+        </form>
+      ) : schritt === "zugang" ? (
         <>
           <form onSubmit={zugangAbsenden} className="space-y-3">
             {mode === "signup" && (

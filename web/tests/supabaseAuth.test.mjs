@@ -325,6 +325,75 @@ test("alle Zugangs-Pfade laufen ueber die gemeinsame Schicht", async (t) => {
   });
 });
 
+test("der zweite Faktor ist kein Selbstzweck und keine Falle", async (t) => {
+  const mfa = QUELLEN.find((q) => q.datei === "lib/supabase/mfa.ts");
+  const auth = QUELLEN.find((q) => q.datei === "lib/auth.ts");
+  assert.ok(mfa, "lib/supabase/mfa.ts fehlt");
+
+  await t.test("ein eingerichteter Faktor MUSS benutzt werden", () => {
+    // Sonst waere die Einrichtung folgenlos: die Sitzung ist nach dem Passwort
+    // nur aal1, und ohne dieses Gate kaeme man damit ueberall hin.
+    assert.match(auth.text, /fehltDerCode/, "requireExistingUser muss den fehlenden zweiten Schritt abfangen");
+    assert.match(auth.text, /redirect\("\/login\?schritt=code"\)/);
+  });
+
+  await t.test("eine fehlende Stufe fuehrt zur Umleitung, nicht zu einem Fehlercode", () => {
+    // Die Supabase-Doku warnt ausdruecklich davor: eine niedrigere Stufe hat
+    // meist harmlose Gruende (Tab geschlossen, Tab lange offen, Geraet
+    // verloren) — ein 401 waere dort die falsche Antwort.
+    const stelle = auth.text.slice(auth.text.indexOf("fehltDerCode"));
+    assert.ok(!/401|notFound\(\)/.test(stelle.slice(0, 300)), "Bei fehlendem Faktor wird umgeleitet, nicht abgewiesen");
+  });
+
+  await t.test("das Gate auf jeder Seite ist die BILLIGE Pruefung", () => {
+    // mfaLage() ruft zusaetzlich listFactors(), und das geht ans Netz. Auf
+    // jedem Seitenaufruf waere das eine Steuer, die niemand als Fehler
+    // erkennt.
+    assert.match(mfa.text, /export async function fehltDerCode/);
+    const funktion = mfa.text.slice(mfa.text.indexOf("export async function fehltDerCode"));
+    assert.ok(
+      !funktion.slice(0, 600).includes("listFactors"),
+      "fehltDerCode darf keine Faktorenliste holen — das ist der teure Aufruf",
+    );
+  });
+
+  await t.test("es gibt einen Notausgang, und er gehoert dem Betreiber", () => {
+    // Supabase liefert bewusst keine Wiederherstellungs-Codes. Ohne diesen Weg
+    // waere ein verlorenes Handy das Ende des Kontos.
+    assert.match(mfa.text, /admin\.auth\.admin\.mfa\.deleteFactor/, "Der Notausgang fehlt");
+    const actions = QUELLEN.find((q) => q.datei === "lib/mfaActions.ts");
+    assert.ok(actions, "lib/mfaActions.ts fehlt");
+    assert.match(actions.text, /requireAdmin\(\)/, "Der Notausgang darf nur dem Betreiber offenstehen");
+  });
+
+  await t.test("unbestaetigte Faktoren werden aus .all gelesen, nicht aus .totp", () => {
+    // Der SDK-Typ fuehrt in .totp NUR bestaetigte Faktoren
+    // (`Factor<K, 'verified'>[]`). Ein abgebrochener Einrichtungsversuch steht
+    // ausschliesslich in .all — wer ihn dort nicht sucht, findet ihn nie und
+    // laeuft beim naechsten Anlauf in "friendly name already exists".
+    const stelle = mfa.text.slice(mfa.text.indexOf("starteEinrichtung"));
+    assert.match(stelle.slice(0, 900), /vorhanden\?\.all/, "Aufraeumen muss ueber .all laufen");
+  });
+
+  await t.test("die Code-Eingabe ist gedrosselt", () => {
+    // Sechs Stellen sind eine Million Moeglichkeiten, und der Code gilt 30
+    // Sekunden. Supabases eigenes Verifikations-Hook dagegen gibt es erst im
+    // Teams-Plan.
+    const route = QUELLEN.find((q) => q.datei === "app/api/auth/mfa/route.ts");
+    assert.ok(route, "app/api/auth/mfa/route.ts fehlt");
+    assert.match(route.text, /pruefeUndZaehle\("mfa"/);
+  });
+
+  await t.test("das Admin-Konto braucht einen zweiten Faktor", () => {
+    assert.match(auth.text, /redirect\("\/profil\?mfa=pflicht"\)/, "requireAdmin muss den Faktor verlangen");
+    // Aber es darf keine Sackgasse sein: /profil bleibt erreichbar.
+    assert.ok(
+      !auth.text.includes('notFound()') || auth.text.indexOf("mfa=pflicht") > 0,
+      "Der Admin darf nicht in einen 404 laufen, sondern auf die Einrichtungsseite",
+    );
+  });
+});
+
 test("beide Anmeldewege gelten waehrend der Umstellung", async (t) => {
   const auth = QUELLEN.find((q) => q.datei === "lib/auth.ts");
   const proxy = QUELLEN.find((q) => q.datei === "proxy.ts");

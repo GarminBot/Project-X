@@ -175,6 +175,24 @@ export async function requireAdmin(): Promise<SessionPayload> {
     const { notFound } = await import("next/navigation");
     notFound();
   }
+
+  // ── ADMIN BRAUCHT EINEN ZWEITEN FAKTOR ──────────────────────────────────
+  //
+  // Dieses Konto steuert die Engines ALLER Athleten und kann jedes Konto
+  // loeschen. Ein Passwort allein ist dafuer zu wenig.
+  //
+  // requireExistingUser hat oben bereits geprueft, ob ein VORHANDENER Faktor
+  // auch benutzt wurde. Hier geht es um den anderen Fall: gar keiner
+  // eingerichtet. Dann fuehrt der Weg auf /profil — mit Erklaerung, nicht in
+  // eine Sackgasse. Sperrt niemanden aus: /profil bleibt erreichbar, und die
+  // Einrichtung dauert zwei Minuten.
+  //
+  // Wer sich trotzdem aussperrt (Geraet verloren): DEPLOYMENT.md beschreibt
+  // den Weg ueber den geheimen Schluessel, den nur der Betreiber hat.
+  if (user.quelle === "supabase") {
+    const { mfaLage } = await import("./supabase/mfa");
+    if (!(await mfaLage()).aktiv) redirect("/profil?mfa=pflicht");
+  }
   return user;
 }
 
@@ -219,6 +237,23 @@ export async function requireExistingUser(): Promise<SessionPayload> {
   if (row && user.quelle !== "supabase" && (user.ver ?? 0) !== row.ver) {
     redirect("/api/auth/logout");
   }
+  // ── ZWEITER FAKTOR ────────────────────────────────────────────────────
+  //
+  // Wer einen bestaetigten Faktor eingerichtet hat, muss ihn auch benutzen —
+  // sonst waere die Einrichtung folgenlos. Nach dem Passwort ist die Sitzung
+  // zunaechst nur aal1; hier faengt jede Seite den fehlenden zweiten Schritt
+  // ab und schickt zur Code-Eingabe.
+  //
+  // BEWUSST EINE UMLEITUNG, KEIN 401: die Supabase-Doku weist ausdruecklich
+  // darauf hin, dass eine niedrigere Stufe auf dem Server meist harmlose
+  // Gruende hat (Tab beim MFA-Schritt geschlossen, Tab lange offen gelassen,
+  // Geraet verloren und ratlos) — ein Fehlercode waere dort die falsche
+  // Antwort.
+  if (user.quelle === "supabase") {
+    const { fehltDerCode } = await import("./supabase/mfa");
+    if (await fehltDerCode()) redirect("/login?schritt=code");
+  }
+
   if (!row) {
     // NICHT clearSessionCookie() hier: das laeuft in einer Server Component,
     // und dort verbietet Next.js jede Cookie-Aenderung — der Aufruf warf, und

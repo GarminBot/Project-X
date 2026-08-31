@@ -562,6 +562,80 @@ Phase 0 — die Diagnose misst das Falsche.
 
 ---
 
+## 6f. Phase 4a — zweiter Faktor (31.08.2026)
+
+**TOTP ist bei Supabase kostenlos und in jedem Projekt vorhanden** (belegt:
+„free to use and is enabled on all Supabase projects by default"). Phone-MFA
+wäre ein 75-$-Add-on und ist bewusst nicht vorgesehen.
+
+### Es gibt keine Wiederherstellungs-Codes — und das bestimmt den Entwurf
+
+Supabase liefert bewusst keine: *„Recovery codes are not supported but users
+can enroll multiple factors."* Der vorgesehene Ersatz ist ein **zweiter Faktor
+auf einem anderen Gerät**. Daraus folgen zwei Auswege, beide gebaut:
+
+1. **`entferneFaktorAlsAdmin`** — der Betreiber kann den Faktor eines
+   ausgesperrten Athleten löschen. Läuft über den geheimen Schlüssel, den nur
+   er hat; ein ausgesperrter Athlet ist damit nie ein Deadlock.
+2. **Für den Betreiber selbst**: derselbe Aufruf per Skript. In der Oberfläche
+   ginge es nicht — dort wäre er ja gerade ausgesperrt.
+
+Die Karte auf `/profil` weist ausserdem darauf hin, sobald nur *ein* Faktor
+eingerichtet ist.
+
+### Zwei Entwurfsentscheide
+
+**Das Gate ist die billige Prüfung.** `mfaLage()` ruft zusätzlich
+`listFactors()`, und das geht ans Netz. Auf jedem Seitenaufruf wäre das eine
+Steuer, die niemand als Fehler erkennt — deshalb prüft `fehltDerCode()` nur
+die Stufe, die laut Doku „microseconds" kostet und aus der Sitzung kommt.
+
+**Eine fehlende Stufe führt zur Umleitung, nicht zu einem Fehlercode.** Die
+Supabase-Doku warnt ausdrücklich davor: eine niedrigere Stufe hat meist
+harmlose Gründe (Tab beim MFA-Schritt geschlossen, Tab lange offen gelassen,
+Gerät verloren und ratlos).
+
+### Bewiesen mit einem selbst gerechneten TOTP-Code
+
+`scripts/phase4-mfa.mjs` rechnet TOTP nach RFC 6238 selbst (rund 20 Zeilen mit
+`node:crypto`). Ohne das liesse sich der Ablauf nur bis zum QR-Code testen und
+nicht bis zu der Frage, auf die es ankommt:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Einrichtung mit selbst gerechnetem Code | bestätigt, Stufe steigt auf `aal2` |
+| Anmeldung danach mit Passwort allein | nur `aal1` — der zweite Schritt fehlt |
+| Die App mit dieser halben Sitzung | **leitet zur Code-Eingabe**, zeigt keine Seite |
+| Falscher Code | abgelehnt (422) |
+| Richtiger Code | hebt auf `aal2`, die Seite kommt |
+| Notausgang des Betreibers | Faktor weg, Athlet kommt wieder mit dem Passwort hinein |
+
+Dazu am laufenden Server: `/admin` ohne Faktor → **307 auf
+`/profil?mfa=pflicht`** (kein 404, keine Sackgasse), `/plan` weiterhin 200.
+2269 Tests grün (39 Wächter), Typecheck sauber.
+
+### Zwei Funde, die ohne den Typcheck durchgegangen wären
+
+- **`listFactors().totp` führt nur BESTÄTIGTE Faktoren** (`Factor<K,
+  'verified'>[]` im SDK-Typ). Unbestätigte stehen ausschliesslich in `.all` —
+  mein Aufräum-Code hätte einen abgebrochenen Einrichtungsversuch nie
+  gefunden, und der nächste Anlauf wäre an „friendly name already exists"
+  gescheitert.
+- Ein 404 auf **alle** API-Routen entpuppte sich als der in eurer CLAUDE.md
+  dokumentierte `.next`-Cache-Fehler, ausgelöst durch die neu angelegte Route.
+  Nach `rm -rf .next` sofort in Ordnung.
+
+### Noch offen in Phase 4
+
+- **4c Google-Login** — braucht einen OAuth-Client in der Google Cloud Console
+  (deine Vorleistung, ~10 Minuten). Die Einladungsschranke muss dabei auch für
+  OAuth greifen, sonst käme jeder mit einem Google-Konto vorbei.
+- **4e E-Mail-Bestätigung** — bleibt aus, bis der Mailversand steht.
+- **4b Passwortregeln** — von dir gesetzt (Mindestlänge 8). Der Leak-Abgleich
+  ist Pro-Plan und damit nicht verfügbar.
+
+---
+
 ## 7. Was du selbst tun musst
 
 Nichts davon kann ich von hier aus erledigen:

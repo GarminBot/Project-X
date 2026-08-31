@@ -10,6 +10,7 @@ import { COACH_STIL_ANZEIGE, REPLY_LENGTH_ANZEIGE, TRAINING_APPROACH_ANZEIGE } f
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import KontoPanel from "@/components/KontoPanel";
+import MfaPanel from "@/components/MfaPanel";
 import { ladePlanSicht, phasenAnzeige, zyklusAnzeige } from "@/lib/plan";
 import { getAthleteProfile, getConnections, getMemoryEntries, getRaces } from "@/lib/repo";
 import {
@@ -58,11 +59,15 @@ export default async function ProfilPage({
   searchParams: Promise<{ error?: string; saved?: string }>;
 }) {
   const user = await requireExistingUser();
-  const [profile, races, connections, memory] = await Promise.all([
+  const [profile, races, connections, memory, mfa] = await Promise.all([
     getAthleteProfile(user.sub),
     getRaces(user.sub),
     getConnections(user.sub),
     getMemoryEntries(user.sub),
+    // Der zweite Faktor: hier bewusst die vollstaendige Lage (inkl.
+    // Faktorenliste), nicht die billige Gate-Pruefung — die Karte muss zeigen
+    // koennen, wie viele Faktoren es gibt.
+    (await import("@/lib/supabase/mfa")).mfaLage(),
   ]);
   const { error, saved } = await searchParams;
   const { isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await ladePlanSicht(user.sub, profile);
@@ -516,6 +521,8 @@ export default async function ProfilPage({
       {/* Passwort wechseln, andere Geraete abmelden, Konto loeschen — alle drei
           gab es bis hierher nicht. Bewusst NACH dem Coach-Zuruecksetzen: das
           hier sind Kontosachen, keine Trainingssachen. */}
+      <MfaPanel lage={mfa} pflicht={profile.role === "admin"} />
+
       <KontoPanel email={user.email} />
 
       <details className="rounded-2xl border border-surface-border bg-surface p-5">

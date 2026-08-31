@@ -63,6 +63,15 @@ export async function POST(req: Request) {
       });
       if (ergebnis.ok) {
         await limitZuruecksetzen("login", email);
+        // ── ZWEITER FAKTOR ────────────────────────────────────────────
+        // Die Sitzung besteht jetzt, ist aber nur aal1. Hat der Athlet einen
+        // bestaetigten Faktor, fehlt noch der Code — der Client zeigt dann
+        // den zweiten Schritt statt weiterzuleiten. Bis der Code stimmt,
+        // haelt das Gate in requireExistingUser jede Seite zurueck.
+        const { fehltDerCode } = await import("@/lib/supabase/mfa");
+        if (await fehltDerCode()) {
+          return Response.json({ ok: true, mfa: true });
+        }
         return Response.json({ ok: true, redirect: "/" });
       }
       return Response.json({ error: ergebnis.fehler }, { status: 401 });
