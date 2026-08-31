@@ -284,6 +284,65 @@ export async function syncGarminAction() {
   await syncEinzeln("garmin", syncGarminForUser);
 }
 
+export async function syncZwiftAction() {
+  await syncEinzeln("zwift", async (u) => (await import("./zwift")).syncZwiftForUser(u));
+}
+
+export async function syncMyWhooshAction() {
+  await syncEinzeln("mywhoosh", async (u) => (await import("./mywhoosh")).syncMyWhooshForUser(u));
+}
+
+// ── Indoor-Plattformen: derselbe Ablauf wie bei Garmin, ohne 2FA ───────────
+//
+// Zwift und MyWhoosh kennen keinen zweiten Faktor, es entfaellt also der
+// gesamte Zwischenzustand (Pending-Cookie, zweite Server Action, zweiter
+// Formularzweig). Uebrig bleibt: Passwort entgegennehmen, einmal an den
+// Anbieter geben, das zurueckkommende Token speichern.
+//
+// DAS PASSWORT LEBT NUR IN DIESER FUNKTION. Es darf nicht in eine
+// Redirect-Adresse, nicht in eine Fehlermeldung und nicht in ein Log geraten —
+// der letzte Punkt ist der wahrscheinlichste Fehler, weil man im Fehlerfall
+// gern den ganzen Request protokolliert.
+function indoorZiel(formData: FormData, provider: "zwift" | "mywhoosh") {
+  const roh = formData.get("zurueck")?.toString();
+  const zurueck = istErlaubterRueckweg(roh) ? roh : null;
+  const anhang = zurueck ? `&zurueck=${encodeURIComponent(zurueck)}` : "";
+  return {
+    bleib: (params: string) => `/verbindungen?${params}${anhang}`,
+    fertig: zurueck ? `${zurueck}?connected=${provider}` : `/verbindungen?connected=${provider}`,
+  };
+}
+
+async function verbindeIndoor(
+  formData: FormData,
+  provider: "zwift" | "mywhoosh",
+  verbinde: (userId: string, email: string, password: string) => Promise<{ ok: true } | { ok: false; error: string }>,
+) {
+  const user = await requireUser();
+  const ziel = indoorZiel(formData, provider);
+  const email = formData.get("email")?.toString().trim() ?? "";
+  const password = formData.get("password")?.toString() ?? "";
+  if (!email || !password) {
+    redirect(ziel.bleib("error=Bitte E-Mail und Passwort angeben."));
+  }
+  const result = await verbinde(user.sub, email, password);
+  if (!result.ok) {
+    redirect(ziel.bleib(`error=${encodeURIComponent(result.error)}`));
+  }
+  revalidatePath("/verbindungen");
+  redirect(ziel.fertig);
+}
+
+export async function connectZwiftAction(formData: FormData) {
+  const { connectZwiftForUser } = await import("./zwift");
+  await verbindeIndoor(formData, "zwift", connectZwiftForUser);
+}
+
+export async function connectMyWhooshAction(formData: FormData) {
+  const { connectMyWhooshForUser } = await import("./mywhoosh");
+  await verbindeIndoor(formData, "mywhoosh", connectMyWhooshForUser);
+}
+
 // Garmin läuft (anders als Strava/Whoop/Oura) nicht über einen OAuth-
 // Redirect, sondern über eine unoffizielle Login-Anbindung mit
 // Benutzername/Passwort (lib/garminConnect.ts) — das Formular postet direkt

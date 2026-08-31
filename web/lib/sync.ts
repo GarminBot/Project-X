@@ -472,6 +472,13 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<nu
   garmin: syncGarminForUser,
   polar: syncPolarForUser,
   suunto: syncSuuntoForUser,
+  // Indoor-Plattformen. Beide sind ZUSATZ_QUELLEN: sie liefern nur
+  // Rollentrainer-Fahrten und werden nie Primaerquelle (lib/sourcePriority.ts).
+  // Dynamisch importiert wie die Kalender — die Module ziehen ihren
+  // Anbieter-Zugang mit, und der wird nur gebraucht, wenn wirklich jemand
+  // verbunden ist.
+  zwift: async (u) => (await import("./zwift")).syncZwiftForUser(u),
+  mywhoosh: async (u) => (await import("./mywhoosh")).syncMyWhooshForUser(u),
   // Kalender: derselbe Ablauf fuer alle Anbieter, unterschieden nur durch den
   // Provider-Namen. Hier eingehaengt statt als eigener Cron — damit erben sie
   // die Drossel und ALLE Ausloeser (Dashboard, /coach, Telegram-Nachricht,
@@ -951,7 +958,12 @@ async function postWorkoutZusatz(p: {
       detail,
       datum: primary.date,
       city: profile.city,
-      indoor: /indoor|rolle|laufband|treadmill|halle|virtual/i.test(primary.type + " " + primary.title),
+      // "zwift" und "whoosh" ergaenzt: die Plattformnamen stehen im Titel
+      // ("Zwift - 34_26-4"), die bisherigen Woerter aber nicht. Eine
+      // Rollentrainer-Fahrt waere sonst als Aussenfahrt behandelt worden — und
+      // beim Fluessigkeitsbedarf ist das genau der falsche Weg herum: drinnen
+      // fehlt der Fahrtwind, der Schweissverlust ist HOEHER.
+      indoor: /indoor|rolle|laufband|treadmill|halle|virtual|zwift|whoosh/i.test(primary.type + " " + primary.title),
     });
     const reh = renderRehydration(primary.durationMin, bedingung);
     if (reh) zusatz.push(reh);

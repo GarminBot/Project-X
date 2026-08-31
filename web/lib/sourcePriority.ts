@@ -17,6 +17,95 @@
 export const MANUAL_SOURCE = "Manuell";
 
 /**
+ * Quellen, die nur einen AUSSCHNITT des Trainings kennen.
+ *
+ * ── DAS PROBLEM, DAS SIE LOESEN ────────────────────────────────────────────
+ *
+ * Das Prioritaetsmodell unten setzt stillschweigend voraus, dass eine Quelle
+ * ALLES abdeckt: es waehlt genau eine aus und `getActivities` filtert hart auf
+ * sie. Fuer eine Uhr stimmt das — sie zeichnet Laufen, Radfahren und Kraft
+ * gleichermassen auf. Fuer eine Indoor-Plattform stimmt es nicht: Zwift und
+ * MyWhoosh kennen ausschliesslich Rollentrainer-Fahrten.
+ *
+ * Eine solche Quelle darf deshalb NIE die Primaerquelle sein. Gewinnt sie,
+ * fuehrt sie das Zusammenfuehren der Duplikate an (app/page.tsx) und steht im
+ * Umschalter als die geltende Quelle — obwohl sie von Laufen und Aussenfahrten
+ * nichts weiss.
+ *
+ * ── EINE PRAEZISIERUNG, DIE BEIM NACHPRUEFEN HERAUSKAM ─────────────────────
+ *
+ * Die naheliegende Sorge waere: `getActivities(userId, limit, source)` filtert
+ * hart auf die Primaerquelle, also waeren die Zeilen einer Quelle, die nie
+ * gewinnt, komplett unsichtbar. Das WAR einmal so und ist es heute nicht mehr:
+ * kein einziger Aufrufer uebergibt noch eine Quelle (nachgezaehlt: 20
+ * Aufrufstellen, alle mit zwei Argumenten). Dashboard und /analytics wurden
+ * bewusst umgestellt, weil der Filter an echten Daten Einheiten verschluckte
+ * — 176 km gegen 264 km beim selben Athleten.
+ *
+ * Der Filter bleibt trotzdem korrekt versorgt (IMMER_MITLESEN unten): ein
+ * toter Zweig, der bei seiner Wiederbelebung falsch waere, ist eine Falle mit
+ * Zeitzuender.
+ *
+ * ── WARUM DIESELBE LOESUNG WIE BEI "MANUELL" ───────────────────────────────
+ *
+ * "Manuell" hatte exakt dieses Problem und exakt diese Ursache: eine von Hand
+ * nachgetragene Einheit war auf Dashboard und /analytics unsichtbar, obwohl
+ * das Werkzeug dem Athleten woertlich zusagte, sie zaehle in der Trainingslast
+ * mit. Die Loesung war, sie NIE als Primaerquelle zu behandeln und statt
+ * dessen IMMER zusaetzlich einzubeziehen.
+ *
+ * Genau das gilt hier, mit einem Unterschied: "Manuell" schlaegt jede Messung
+ * (der Athlet weiss es besser), eine Zusatzquelle ist eine gewoehnliche
+ * Messung und hat keinen Vorrang. Sie ist nur nicht wegzudenken.
+ *
+ * ── WAS GEGEN DOPPELZAEHLUNG SCHUETZT ──────────────────────────────────────
+ *
+ * Nichts an dieser Stelle — sondern `groupLikelyDuplicateActivities`
+ * (lib/analyticsShaping.ts). Beide Plattformen laden dieselbe Fahrt auch zu
+ * Strava und Garmin hoch, es liegen also zwei bis drei Zeilen derselben realen
+ * Einheit vor. Die Gruppierung fuehrt sie zusammen, und das ist an echten
+ * Daten belegt: 42 von 42 Indoor-Paaren, Distanzabweichung 0.0 %, weil beide
+ * Seiten aus DERSELBEN FIT-Datei stammen.
+ *
+ * Ihre harte Vorbedingung ist `a.date === b.date`. Deshalb muss jede
+ * Zusatzquelle ihr Datum in der Zeitzone des Athleten bilden, nicht ueber
+ * `toISOString()` — eine Fahrt um 23:40 Ortszeit faellt sonst auf den
+ * Folgetag, und die Gruppierung ist ohne Chance. Diese Fehlerklasse hat in
+ * diesem Projekt bereits viermal zugeschlagen.
+ */
+export const ZUSATZ_QUELLEN: readonly string[] = ["Zwift", "MyWhoosh"];
+
+/** Deckt diese Quelle nur einen Ausschnitt ab? */
+export function istZusatzQuelle(quelle: string): boolean {
+  return ZUSATZ_QUELLEN.includes(quelle);
+}
+
+/**
+ * Die Quellen, die in `getActivities` IMMER mitgelesen werden — zusaetzlich
+ * zur gewaehlten Geraetequelle.
+ *
+ * An einer Stelle, damit der naechste Verbraucher nicht "Manuell" nimmt und
+ * die Zusatzquellen vergisst. Genau so ist der urspruengliche "Manuell"-Fehler
+ * entstanden: die Liste stand dort einzeln im Code.
+ *
+ * Heute laeuft kein Aufrufer mehr durch diesen Zweig (siehe oben) — die
+ * Konstante ist die Absicherung fuer den Tag, an dem doch wieder jemand nach
+ * Quelle filtert.
+ */
+export const IMMER_MITLESEN: readonly string[] = [MANUAL_SOURCE, ...ZUSATZ_QUELLEN];
+
+/**
+ * Quellen, die der Athlet im Umschalter waehlen kann.
+ *
+ * Weder "Manuell" noch eine Zusatzquelle gehoeren hinein: sie zaehlen ohnehin
+ * immer mit. Als waehlbare Option suggerieren sie eine Trennung, die es nicht
+ * gibt — und eine Zusatzquelle auszuwaehlen hiesse, alles andere auszublenden.
+ */
+export function waehlbareQuellen(vorhanden: string[]): string[] {
+  return vorhanden.filter((q) => q !== MANUAL_SOURCE && !istZusatzQuelle(q));
+}
+
+/**
  * Werkseinstellung: Geraete, die selbst am Handgelenk/Finger messen, zuerst —
  * Portale wie Strava sind bei den meisten Athleten nur die Weiterleitung
  * genau so einer Aufzeichnung, keine eigene Messung.
@@ -36,6 +125,20 @@ export const DEFAULT_SOURCE_PRIORITY: string[] = [
   "Suunto",
   "Whoop",
   "Oura",
+  // Die Indoor-Plattformen. Sie stehen hier NICHT, um Primaerquelle werden zu
+  // koennen — das schliesst waehlePrimaerquelle aus —, sondern weil eine
+  // Quelle, die hier fehlt, von resolveSourceOrder ausgeworfen wird und in
+  // sortiereNachQuelle den Rang MAX_SAFE_INTEGER bekaeme. Sie sortierte dann
+  // beim Zusammenfuehren eines Duplikats immer ans Ende, auch wenn sie die
+  // einzige Zeile mit Wattwerten ist.
+  //
+  // Ueber Apple Health und Strava, weil sie die QUELLE der Fahrt sind: der
+  // Rollentrainer spricht mit Zwift, und Strava wie Apple Health bekommen
+  // dieselbe Aufzeichnung nur weitergereicht. Unter den Uhren, weil die den
+  // Puls vom Brustgurt messen und die Plattform nur den weitergereichten Wert
+  // kennt.
+  "Zwift",
+  "MyWhoosh",
   "Apple Health",
   "Strava",
 ];
@@ -174,7 +277,15 @@ export function sortiereNachQuelle<T>(items: T[], quelleVon: (item: T) => string
  * werden stattdessen ueberall feldweise ergaenzt (siehe lib/repo.ts).
  */
 export function waehlePrimaerquelle(vorhanden: string[], reihenfolge: string[]): string | undefined {
-  const geraete = vorhanden.filter((q) => q !== MANUAL_SOURCE);
-  if (geraete.length === 0) return vorhanden[0];
-  return sortiereNachQuelle(geraete, (q) => q, reihenfolge)[0];
+  // Zusatzquellen sind hier aus demselben Grund draussen wie "Manuell", nur
+  // schaerfer: eine Indoor-Plattform als Primaerquelle wuerde saemtliche
+  // Laeufe und Aussenfahrten ausblenden (siehe ZUSATZ_QUELLEN oben).
+  const geraete = vorhanden.filter((q) => q !== MANUAL_SOURCE && !istZusatzQuelle(q));
+  if (geraete.length > 0) return sortiereNachQuelle(geraete, (q) => q, reihenfolge)[0];
+  // Nur Zusatz- und/oder manuelle Quellen vorhanden. Dann gewinnt die
+  // Zusatzquelle vor "Manuell" — nicht aus Rangfolge, sondern damit das
+  // Ergebnis nicht von der Eingabereihenfolge abhaengt (der Prompt-Cache
+  // haengt an byte-gleichen Antworten). Sichtbar sind ohnehin beide, weil
+  // IMMER_MITLESEN sie in getActivities zusammenfuehrt.
+  return vorhanden.find((q) => q !== MANUAL_SOURCE) ?? vorhanden[0];
 }

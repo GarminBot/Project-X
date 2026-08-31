@@ -317,6 +317,44 @@ auch ohne Erneuerung.
 8. **Hinweis:** `web/lib/suunto.ts` ist gegen Suuntos eigene Dokumentation gebaut, aber ohne Partner-Zugang **nicht live getestet**. Die Feldnamen (`workoutKey`, `startTime` in Millisekunden, `totalTime` in Sekunden, `totalDistance` in Metern; beim Schlaf `DeepSleepDuration`/`LightSleepDuration`/`REMSleepDuration` in Sekunden, `HRMin`, `AvgHRV`) werden deshalb tolerant gelesen, und unbekannte Sportart-IDs landen sichtbar als "Training" im Log statt geraten zu werden.
 9. **Nicht gebaut, aber möglich:** Erholung (`/247samples/recovery` — erst sinnvoll, wenn die Wertebereiche von `Balance`/`StressState` bekannt sind), Tagesaktivität (`/247samples/activity`, Schritte/Kalorien — hat im Projekt keinen Leser), Suunto-Webhooks (HMAC-SHA256-signiert, sofortige Meldung statt 10-Minuten-Takt) und der FIT-Datei-Download für Rundenzeiten.
 
+## 10d. Zwift und MyWhoosh (Indoor-Plattformen)
+
+**Keine Vercel-Konfiguration nötig** — kein API-Schlüssel, kein Partnerprogramm. Beide
+laufen über E-Mail und Passwort, wie Garmin. Der Athlet trägt sie auf `/verbindungen`
+selbst ein; das Passwort wird **nicht gespeichert**, nur das zurückkommende Token
+(verschlüsselt im Vault).
+
+**Bevor du das anbietest, drei Dinge, die belegt sind:**
+
+1. **Die meisten Athleten brauchen es nicht.** Beide Plattformen laden jede Fahrt
+   automatisch zu Strava hoch — mit Watt, normalisierter Leistung, Maximalwatt und
+   Ø-Puls. An echten Produktionsdaten gemessen wurden **42 von 42** Indoor-Paaren
+   korrekt zusammengeführt. Wer Strava oder Garmin verbunden hat, sieht seine
+   Zwift-Fahrten längst.
+2. **Zwifts Nutzungsbedingungen verlangen eine vorherige schriftliche Genehmigung**
+   für Anwendungen, die mit der Plattform sprechen. Es gibt dafür eine dokumentierte
+   Adresse: `five-o@zwift.com`, laut Zwifts eigener ToS-FAQ fallweise erteilt. Für
+   Athleten in der Schweiz, dem UK und dem EWR gilt die mildere Europa-Fassung
+   (Sperre nur bei „materially or repeatedly", höchstens 90 Tage, **keine
+   Abo-Belastung während der Sperre**). Eine Sperre träfe das **Konto des Athleten**,
+   nicht den Betreiber — deshalb steht die Aufklärung dazu über dem Passwortfeld.
+3. **MyWhoosh hat keine Token-Erneuerung.** Der Login gibt zwar ein `RefreshToken`
+   zurück, aber es gibt keinen Endpunkt, um es einzulösen. Läuft der Zugang ab,
+   verbindet der Athlet einmal neu. Die Lebensdauer wird aus dem JWT gelesen, nicht
+   geschätzt — sie steht nach dem ersten Verbinden in `connections.expires_at`.
+
+**Was beide in der App sind:** *Zusatzquellen* (`ZUSATZ_QUELLEN` in
+`lib/sourcePriority.ts`). Sie decken nur Rollentrainer-Fahrten ab und werden deshalb
+**nie** die geltende Quelle — sonst verschwänden alle Läufe und Aussenfahrten. Sie
+zählen statt dessen immer zusätzlich mit, und die Duplikat-Erkennung führt sie mit der
+Strava-Kopie zusammen. Im Quellen-Umschalter erscheinen sie bewusst nicht.
+
+**Wenn nach dem Verbinden nichts ankommt:** auf `/verbindungen` steht unter der Karte
+die Sync-Spur mit dem Grund im Klartext. Ändert ein Anbieter seine Feldnamen, meldet
+das Log die **tatsächlichen** Schlüssel der Antwort (`kein Feld lesbar. Schluessel:
+…`) — dann ist die Korrektur eine Zeile in der Kandidatenliste in `lib/zwift.ts` bzw.
+`lib/mywhoosh.ts` und keine Rateaufgabe.
+
 ## 11. Apple Health verbinden (inkl. Cronometer-Ernährung)
 
 **Keine Vercel-Konfiguration nötig**, kein API-Schlüssel — läuft rein über `APP_URL`,

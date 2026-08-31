@@ -35,7 +35,7 @@ import {
 } from "./repo";
 
 /** Anbieter mit OAuth-Token. Kalender und Messenger laufen anders. */
-export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto";
+export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto" | "zwift";
 
 /** Der Athlet hat den Anbieter nicht (mehr) verbunden. */
 export class NichtVerbundenError extends Error {}
@@ -53,6 +53,7 @@ const NAME: Record<ZugangProvider, string> = {
   oura: "Oura",
   polar: "Polar",
   suunto: "Suunto",
+  zwift: "Zwift",
 };
 
 /** Zwischen zwei Pruefungen, waehrend ein anderer Lauf erneuert. */
@@ -95,9 +96,26 @@ const ERNEUERN: Partial<Record<ZugangProvider, (refreshToken: string) => Promise
       gueltigBis: new Date(Date.now() + (r.expires_in ?? 86_400) * 1000),
     };
   },
+  zwift: async (rt) => {
+    const { refreshZwiftToken } = await import("./zwift");
+    const r = await refreshZwiftToken(rt);
+    // Ob Zwifts Keycloak-Realm Refresh-Tokens rotiert, ist UNBELEGT. Deshalb
+    // wird das mitgelieferte immer uebernommen — dieselbe Vorsicht wie bei
+    // WHOOP, wo es nachweislich einweg ist. Ein rotiertes und nicht
+    // gespeichertes Token hiesse: die Verbindung ist beim uebernaechsten
+    // Ablauf tot, und der Athlet muesste neu verbinden, ohne zu wissen warum.
+    return { access: r.access_token, refresh: r.refresh_token, gueltigBis: new Date(Date.now() + r.expires_in * 1000) };
+  },
   // POLAR HAT KEINE ERNEUERUNG. Die AccessLink-Tokens laufen laut
   // Spezifikation nicht ab, und ein refresh_token gibt es gar nicht. Ein
   // Eintrag hier waere eine Erfindung.
+  //
+  // MYWHOOSH EBENSO WENIG, aber aus einem anderen Grund: der Login GIBT ein
+  // RefreshToken zurueck, nur ist nirgends ein Endpunkt dokumentiert oder
+  // implementiert, um es einzuloesen (zwei unabhaengige Implementierungen
+  // melden sich statt dessen mit Passwort neu an — was wir nicht tun, weil das
+  // ein dauerhaft gespeichertes Passwort hiesse). Deshalb steht MyWhoosh gar
+  // nicht erst in ZugangProvider; siehe lib/mywhoosh.ts.
 };
 
 /**

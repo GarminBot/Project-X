@@ -9,13 +9,17 @@ import {
   cancelGarminMfaAction,
   confirmGarminMfaAction,
   connectGarminAction,
+  connectMyWhooshAction,
+  connectZwiftAction,
   disconnectProviderAction,
   generateLinkCode,
   syncGarminAction,
+  syncMyWhooshAction,
   syncOuraAction,
   syncPolarAction,
   syncSuuntoAction,
   syncStravaAction,
+  syncZwiftAction,
   syncWhoopAction,
   updateGarminAutoPushAction,
 } from "@/lib/actions";
@@ -110,7 +114,7 @@ type Provider = {
   id: ConnectionProvider;
   name: string;
   description: string;
-  kind: "oauth" | "garmin-credentials" | "link-code" | "apple-health";
+  kind: "oauth" | "garmin-credentials" | "indoor-credentials" | "link-code" | "apple-health";
   envReady: boolean;
   authorizeHref?: string;
   setupNote: string;
@@ -175,6 +179,31 @@ const PROVIDERS: Provider[] = [
     authorizeHref: "/api/connections/suunto/authorize",
     setupNote:
       "Suunto verlangt eine Bewerbung: Partnerprogramm-Formular auf suunto.com ausfüllen (Antwort laut Suunto innert zwei Wochen, PRIVATNUTZUNG ausgeschlossen). Nach der Freigabe auf apizone.suunto.com die Development API abonnieren → SUUNTO_CLIENT_ID/SECRET plus SUUNTO_SUBSCRIPTION_KEY (Profil → Subscriptions) in .env.local. Redirect-URI dort <APP_URL>/api/connections/suunto/callback eintragen.",
+  },
+  // ── Indoor-Plattformen ──────────────────────────────────────────────────
+  //
+  // Beide sind ZUSATZ_QUELLEN (lib/sourcePriority.ts): sie kennen nur
+  // Rollentrainer-Fahrten und werden deshalb nie die geltende Quelle, sondern
+  // immer zusaetzlich mitgelesen. Beide sind inoffiziell angebunden; die
+  // Abwaegung dazu steht im Kopf von lib/zwift.ts und lib/mywhoosh.ts, die
+  // Aufklaerung fuer den Athleten im Formular unten.
+  {
+    id: "zwift",
+    name: "Zwift",
+    description: "Indoor-Fahrten mit Watt direkt vom Rollentrainer",
+    kind: "indoor-credentials",
+    envReady: true, // kein API-Schluessel noetig — Login ueber E-Mail/Passwort
+    setupNote:
+      "Login mit deinen normalen Zwift-Zugangsdaten. Zwift lädt jede Fahrt ohnehin zu Strava und Garmin Connect hoch — diese Verbindung lohnt vor allem, wenn du keines von beiden nutzt.",
+  },
+  {
+    id: "mywhoosh",
+    name: "MyWhoosh",
+    description: "Indoor-Fahrten mit Watt direkt vom Rollentrainer",
+    kind: "indoor-credentials",
+    envReady: true,
+    setupNote:
+      "Login mit deinen normalen MyWhoosh-Zugangsdaten. MyWhoosh bietet keine automatische Erneuerung an — läuft der Zugang ab, meldet sich die App hier und du verbindest einmal neu.",
   },
   {
     id: "apple_health",
@@ -673,6 +702,20 @@ export default async function VerbindungenPage({
                       </button>
                     </form>
                   )}
+                  {p.id === "zwift" && (
+                    <form action={syncZwiftAction}>
+                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
+                        Jetzt synchronisieren
+                      </button>
+                    </form>
+                  )}
+                  {p.id === "mywhoosh" && (
+                    <form action={syncMyWhooshAction}>
+                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
+                        Jetzt synchronisieren
+                      </button>
+                    </form>
+                  )}
                   {p.id === "garmin" && (
                     <form action={syncGarminAction}>
                       <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
@@ -952,6 +995,78 @@ export default async function VerbindungenPage({
                 >
                   Verbinden
                 </button>
+                </form>
+              </>
+            )}
+
+            {p.kind === "indoor-credentials" && !connection && (
+              <>
+                {/* Dieselbe Aufklaerung wie bei Garmin, und aus demselben
+                    Grund: hier wird ein ECHTES Passwort fuer eine inoffizielle
+                    Anbindung abgefragt. Der wichtigste Satz steht zuerst — bei
+                    beiden Plattformen kommen die Fahrten ohnehin ueber Strava
+                    an, die Verbindung ist also eine Ergaenzung und keine
+                    Voraussetzung. */}
+                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  <p className="font-medium">Bevor du dein Passwort einträgst:</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    <li>
+                      <strong>Du brauchst das vermutlich nicht.</strong> {p.name} lädt jede Fahrt automatisch zu
+                      Strava hoch — mit Watt, normalisierter Leistung und Puls. Wenn Strava oder Garmin verbunden
+                      ist, sind deine Fahrten längst hier.
+                    </li>
+                    <li>
+                      <strong>Dein Passwort wird nicht gespeichert.</strong> Es geht einmalig an {p.name};
+                      gespeichert wird nur das Token, das zurückkommt — verschlüsselt, wie bei Strava und Whoop.
+                    </li>
+                    <li>
+                      {p.name} hat <strong>keine offizielle Schnittstelle</strong> dafür freigegeben. Zwifts
+                      Nutzungsbedingungen verbieten Anwendungen, die ohne schriftliche Genehmigung mit der Plattform
+                      sprechen. Eine Sperre träfe <strong>dein</strong> Konto, nicht diese App.
+                    </li>
+                    <li>
+                      Widerrufen kannst du den Zugang nur hier über „Trennen“ — oder indem du dein {p.name}-Passwort
+                      änderst.
+                    </li>
+                  </ul>
+                </div>
+                <form
+                  action={p.id === "zwift" ? connectZwiftAction : connectMyWhooshAction}
+                  className="flex flex-wrap items-end gap-2"
+                >
+                  {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
+                  <div className="flex-1 min-w-[180px]">
+                    <label className="mb-1 block text-xs text-zinc-500" htmlFor={`${p.id}Email`}>
+                      {p.name}-E-Mail
+                    </label>
+                    <input
+                      id={`${p.id}Email`}
+                      name="email"
+                      type="email"
+                      required
+                      autoComplete="username"
+                      className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-[180px]">
+                    <label className="mb-1 block text-xs text-zinc-500" htmlFor={`${p.id}Password`}>
+                      Passwort
+                    </label>
+                    <input
+                      id={`${p.id}Password`}
+                      name="password"
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90"
+                  >
+                    Verbinden
+                  </button>
                 </form>
               </>
             )}

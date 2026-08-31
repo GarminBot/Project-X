@@ -188,3 +188,23 @@ test("ein falsches Argument kippt nicht den Chat", () => {
   // aushebeln.
   assert.ok(coachTools(new Set(["garmin"])).length < COACH_TOOLS.length);
 });
+
+test("Indoor-Plattformen: verbunden wird genannt, fehlend NICHT", () => {
+  // Die Zeile "Nicht verbunden" hat einen engen Zweck: coachTools() laesst
+  // Werkzeuge fuer nicht verbundene Apps weg, und ohne den Hinweis saehe der
+  // Coach nur ein fehlendes Werkzeug ("dazu habe ich kein Werkzeug" statt "du
+  // hast X nicht verbunden").
+  //
+  // Zwift und MyWhoosh haben GAR KEIN Werkzeug — nur einen Sync. Sie als
+  // fehlend zu melden hiesse, in jedem gecachten Athletenkontext zwei
+  // Plattformen aufzuzaehlen, die die allermeisten nie nutzen. Verbunden sind
+  // sie dagegen eine Tatsache ueber diesen Athleten und gehoeren genannt.
+  const ohne = kontext(new Set(["garmin"]));
+  assert.equal(/Nicht verbunden:.*Zwift/.test(ohne), false, "Zwift wird als fehlend gemeldet");
+  assert.equal(/Nicht verbunden:.*MyWhoosh/.test(ohne), false, "MyWhoosh wird als fehlend gemeldet");
+  // Gegenprobe: die Zeile gibt es weiterhin, nur ohne die beiden.
+  assert.match(ohne, /Nicht verbunden:.*WHOOP/);
+
+  const mit = kontext(new Set(["garmin", "zwift"]));
+  assert.match(mit, /Zwift/, "eine verbundene Indoor-Plattform gehoert in den Kontext");
+});

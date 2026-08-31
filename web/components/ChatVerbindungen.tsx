@@ -47,6 +47,11 @@ const MIT_UMWEG = [
   { id: "garmin", name: "Garmin Connect", was: "Trainings, Schlaf, HRV, Body Battery — und Trainings auf die Uhr" },
   { id: "apple_health", name: "Apple Health", was: "Schlaf, Puls, Gewicht, Cronometer-Nährwerte" },
   { id: "apple_calendar", name: "iCloud Kalender", was: "Termine" },
+  // Indoor-Plattformen: Passwort-Login, deshalb hier und nicht bei den
+  // OAuth-Anbietern. Der Zusatz sagt, was der Athlet wissen muss, BEVOR er
+  // klickt — beide Plattformen laden ohnehin zu Strava hoch.
+  { id: "zwift", name: "Zwift", was: "Indoor-Fahrten mit Watt (kommen meist schon ueber Strava)" },
+  { id: "mywhoosh", name: "MyWhoosh", was: "Indoor-Fahrten mit Watt (kommen meist schon ueber Strava)" },
 ] as const;
 
 const MESSENGER = [

@@ -1320,6 +1320,8 @@ const APP_NAMEN: Record<string, string> = {
   oura: "Oura",
   polar: "Polar",
   suunto: "Suunto",
+  zwift: "Zwift",
+  mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",
 };
 
@@ -1368,6 +1370,14 @@ ${z.kurztext}${befunde ? `\n${befunde}` : ""}
 `;
 }
 
+/**
+ * Anbieter, die zwar Daten liefern, aber KEIN Werkzeug haben.
+ *
+ * Sie werden genannt, wenn sie verbunden sind, aber nie als fehlend gemeldet —
+ * die Begruendung steht unten bei `fehlt`.
+ */
+const ZUSATZ_APPS: ReadonlySet<string> = new Set(["zwift", "mywhoosh"]);
+
 function renderVerbundeneApps(verbunden: ReadonlySet<string>): string {
   const kalender = CALENDAR_PROVIDERS.filter((p) => verbunden.has(p)).length;
   const aktiv = Object.entries(APP_NAMEN)
@@ -1375,8 +1385,24 @@ function renderVerbundeneApps(verbunden: ReadonlySet<string>): string {
     .map(([, n]) => n);
   if (kalender > 0) aktiv.push(kalender === 1 ? "Kalender" : `Kalender (${kalender})`);
 
+  // ── WAS ALS FEHLEND GEMELDET WIRD, UND WAS NICHT ──────────────────────────
+  //
+  // Der Zweck dieser Zeile ist eng: coachTools() laesst Werkzeuge fuer nicht
+  // verbundene Apps weg, und ohne diesen Hinweis saehe der Coach nur ein
+  // fehlendes Werkzeug — er sagte "dazu habe ich kein Werkzeug" statt "du hast
+  // X nicht verbunden". Der Athlet erfuehre einen Defekt statt einer
+  // Einstellung.
+  //
+  // Fuer einen Anbieter OHNE Werkzeug gibt es also nichts zu erklaeren. Zwift
+  // und MyWhoosh sind genau das: sie haben keinen Live-Abruf und keinen
+  // Uhr-Push, nur einen Sync. Sie hier zu melden hiesse, in JEDEM gecachten
+  // Athletenkontext zwei Plattformen als fehlend auszuweisen, die die
+  // allermeisten nie nutzen werden — Rauschen, das dauerhaft Tokens kostet.
+  //
+  // VERBUNDEN werden sie sehr wohl genannt (oben): dann ist es eine Tatsache
+  // ueber diesen Athleten und keine Aufzaehlung von Abwesenheiten.
   const fehlt = Object.entries(APP_NAMEN)
-    .filter(([p]) => !verbunden.has(p))
+    .filter(([p]) => !verbunden.has(p) && !ZUSATZ_APPS.has(p))
     .map(([, n]) => n);
 
   const zeilen = [aktiv.length ? aktiv.join(", ") : "keine"];

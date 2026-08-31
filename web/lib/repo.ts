@@ -53,6 +53,7 @@ import {
 import { filtereUnplausible, type VerworfenerWert } from "./healthLimits";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL } from "./restingHrMethod";
 import {
+  IMMER_MITLESEN,
   MANUAL_SOURCE,
   mitManuell,
   resolveSourceOrder,
@@ -654,17 +655,23 @@ export async function getSourceOrder(userId: string): Promise<string[]> {
 // inklusive Wochen-km, Belastungsgrafik, CTL/ATL/TSB und Injury Risk.
 // log_training verspricht dem Athleten aber wörtlich "zählt ab jetzt in der
 // Trainingslast mit"; das hat der Code bis hier nicht eingelöst.
+// Seit den Indoor-Plattformen gilt dasselbe fuer ZUSATZ_QUELLEN (Zwift,
+// MyWhoosh): sie decken nur Rollentrainer-Fahrten ab und koennen deshalb nie
+// Primaerquelle sein — wuerden hier also weggefiltert.
+//
+// EHRLICH DAZU: dieser Zweig ist heute unerreichbar. Kein Aufrufer uebergibt
+// noch eine Quelle; Dashboard und /analytics wurden bewusst umgestellt, weil
+// der Filter an echten Daten Einheiten verschluckte. Die Zeile bleibt
+// trotzdem richtig — ein toter Zweig, der bei seiner Wiederbelebung falsch
+// waere, ist eine Falle mit Zeitzuender. Die Liste steht in
+// lib/sourcePriority.ts, damit der naechste Verbraucher nicht wieder nur
+// "Manuell" nimmt und die Zusatzquellen vergisst.
 export async function getActivities(userId: string, limit = 20, source?: string) {
+  const mit = source && !IMMER_MITLESEN.includes(source) ? [source, ...IMMER_MITLESEN] : [...IMMER_MITLESEN];
   return db
     .select()
     .from(activitiesTable)
-    .where(
-      source && source !== MANUAL_SOURCE
-        ? and(eq(activitiesTable.userId, userId), inArray(activitiesTable.source, [source, MANUAL_SOURCE]))
-        : source
-          ? and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, MANUAL_SOURCE))
-          : eq(activitiesTable.userId, userId),
-    )
+    .where(source ? and(eq(activitiesTable.userId, userId), inArray(activitiesTable.source, mit)) : eq(activitiesTable.userId, userId))
     // Zweitschluessel ist Pflicht, nicht Kosmetik: "date" hat nur Tages-
     // aufloesung, und ohne stabilen Tiebreaker darf Postgres bei Gleichstand
     // jede Reihenfolge liefern. Der Athletenkontext saehe dann zwischen zwei
@@ -2921,6 +2928,12 @@ export type ConnectionProvider =
   | "oura"
   | "polar"
   | "suunto"
+  // Indoor-Plattformen. Sie liefern AUSSCHLIESSLICH Rollentrainer-Fahrten und
+  // sind deshalb Zusatzquellen, nie Primaerquelle — siehe ZUSATZ_QUELLEN in
+  // lib/sourcePriority.ts. Beide sind inoffiziell angebunden (Passwort-Login),
+  // die Abwaegung dazu steht im Kopf von lib/zwift.ts und lib/mywhoosh.ts.
+  | "zwift"
+  | "mywhoosh"
   | "apple_health"
   | "telegram"
   | "whatsapp"
@@ -2978,7 +2991,7 @@ export async function getConnections(userId: string) {
 // einer eigenen: dort stand sie als Literal und OHNE Suunto, weshalb ein
 // Suunto-Athlet die Hintergrund-Takt-Diagnose nie zu sehen bekam — also
 // ausgerechnet die Anzeige, die einen stillen Cron-Ausfall sichtbar macht.
-export const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto"] as const;
+export const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto", "zwift", "mywhoosh"] as const;
 export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
   const rows = await db
     .selectDistinct({ userId: connectionsTable.userId })

@@ -26,7 +26,7 @@ import { syncAllProvidersAction } from "@/lib/actions";
 import { currentHourZurich, lastDaysZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { getWeather } from "@/lib/weather";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
-import { resolveSourceOrder } from "@/lib/sourcePriority";
+import { resolveSourceOrder, waehlbareQuellen } from "@/lib/sourcePriority";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import SubmitButton from "@/components/SubmitButton";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
@@ -258,8 +258,13 @@ export default async function Dashboard({
   // gewaehlten Geraetequelle (lib/repo.ts getActivities/getHealthMetrics
   // fuehren sie zusaetzlich bzw. feldweise zusammen). Als waehlbare Option
   // suggeriert es eine Trennung, die es nicht gibt.
-  const waehlbareAktivitaetsQuellen = activitySources.filter((s) => s !== "Manuell");
-  const waehlbareGesundheitsQuellen = healthSources.filter((s) => s !== "Manuell");
+  //
+  // Dasselbe gilt seit den Indoor-Plattformen fuer ZUSATZ_QUELLEN (Zwift,
+  // MyWhoosh): sie decken nur Rollentrainer-Fahrten ab. Waehlbar zu sein
+  // hiesse hier "alles andere ausblenden" — genau das, was sie nicht tun
+  // sollen. Deshalb der gemeinsame Filter statt zweimal `!== "Manuell"`.
+  const waehlbareAktivitaetsQuellen = waehlbareQuellen(activitySources);
+  const waehlbareGesundheitsQuellen = waehlbareQuellen(healthSources);
 
   // "Guten Morgen" stand hier fest im Code — auch um 17 Uhr. Ein Coach, der
   // die Tageszeit nicht kennt, wirkt wie ein Automat.
@@ -567,6 +572,8 @@ const DEVICE_LABEL: Record<string, string> = {
   oura: "Oura",
   polar: "Polar",
   suunto: "Suunto",
+  zwift: "Zwift",
+  mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",
 };
 

@@ -65,19 +65,59 @@ hat den Apple-Health-Sync **selbst entfernt** und schreibt Menstruationsdaten
 ausdrücklich nicht mehr dorthin. Die Nutzungsbedingungen (7.2.7) verbieten, die App
 zu nutzen, um Daten für ein konkurrierendes oder verwertbares Produkt zu sammeln.
 
-### Rechtlich nicht vertretbar
+### Rechtlich heikel — zwei davon trotzdem gebaut
 
-**Zwift.** Der inoffizielle Weg lebt (Keycloak-Realm listet `password` in
-`grant_types_supported`, API-Host antwortet mit 200, Sauce4Zwift nutzt die Kette noch
-am 10.08.2026). **Aber:** die Clients spoofen bewusst den Spiel-Client (Header
-`Platform: OSX`, `Source: Game Client`, gefälschter User-Agent), und Zwifts
-Nutzungsbedingungen verbieten ausdrücklich Anwendungen, die die Kommunikations-
-protokolle der Plattform emulieren. Zwift hat 2018 die inoffizielle API mit Frist
-abgeschaltet — Durchsetzungswille ist dokumentiert.
-Entscheidend: **eine Sperre trifft nicht den Betreiber, sondern den Athleten in
-seinem bezahlten Abo.** Und Zwift leitet abgeschlossene Einheiten offiziell an
-Strava, Garmin Connect und TrainingPeaks weiter — die Einheit kommt heute schon
-binnen Minuten an. Der Zugewinn wäre die Zwift-Kennzeichnung und die Leistungskurve.
+*Die Überschrift hiess in der ersten Fassung „Rechtlich nicht vertretbar". Das war
+eine Bewertung, keine Feststellung, und sie hat die Entscheidung vorweggenommen, die
+dem Betreiber zusteht. Die Befunde darunter bleiben unverändert gültig; was sich
+geändert hat, ist die Trennung zwischen dem, was belegt ist, und dem, was daraus
+folgt.*
+
+**Zwift.** *(Am 31.08.2026 gebaut — auf ausdrückliche Entscheidung des Betreibers,
+nach Vorlage der Befunde unten. Siehe `web/lib/zwift.ts`.)*
+
+Der inoffizielle Weg lebt: der Keycloak-Realm nimmt den Password-Grant an, live
+geprobt am 31.08.2026 mit erfundenen Zugangsdaten. Eine gültige `client_id` gibt
+`400 invalid_grant`, eine erfundene `401 invalid_client` — Client und Grant sind also
+in Ordnung, nur die Zugangsdaten waren falsch. Der Aktivitäts-Endpunkt hat acht Jahre
+gehalten (derselbe Pfad in einem Client von 2018 und einem von 2026).
+
+**Zwei Aussagen in der ersten Fassung dieses Absatzes waren falsch und sind hiermit
+korrigiert:**
+
+- „Der Zugewinn wäre die Zwift-Kennzeichnung" — die gibt es längst. Strava bildet
+  `VirtualRide` auf „Rad" ab (`lib/strava.ts:103`), und der Titel trägt „Zwift - …".
+- „…und die Leistungskurve" — **die Zwift-API hat keine.** Die Vergleichstabelle des
+  Bibliotheks-Autors führt „Critical-power curve" für die API ausdrücklich als ❌.
+  Ebenso fehlt Normalized Power; die rechnet Strava, und wir speichern sie bereits.
+
+**Was der offizielle Weg wirklich liefert:** Zwift lädt dieselbe FIT-Datei automatisch
+zu Strava *und* zu Garmin Connect hoch. Runden, Streams und Zonen gehen also nicht
+verloren. An echten Produktionsdaten gemessen: **42 von 42 Indoor-Paaren** korrekt
+zusammengeführt, Distanzabweichung 0,0 %, mit `device_watts=true`, Normalized Power,
+Maximalwatt und Ø-Puls.
+
+**Netto neue Felder gegenüber Strava/Garmin: eines** — `profileFtp`, die zum
+Fahrzeitpunkt gültige FTP. Das ist ein echtes Loch, aber kein Zwift-spezifisches:
+`activityLoad` skaliert *jede* Einheit gegen die heutige Schwelle. An allen vier
+Produktionskonten gemessen verschiebt eine Schwellenänderung von 5 % die Trainingslast
+von 60 Tagen um ∓10 %. Eine Schwellen-Historie löst das für alle Quellen; sie ist
+offen.
+
+**Rechtslage, präziser als in der ersten Fassung:** für Athleten in der Schweiz, dem
+UK und dem EWR gilt eine **andere** ToS („Terms of Service for Users in Europe").
+Die Emulations-Klausel ist dort wortgleich — Anwendungen, die ohne vorherige
+schriftliche Genehmigung mit der Plattform sprechen, sind untersagt. Die Sperrklausel
+ist aber deutlich milder: „materially or repeatedly" statt „sole discretion, for any
+reason", höchstens 90 Tage Untersuchung, und **keine Abo-Belastung während der
+Sperre**. Es gibt einen dokumentierten Weg zur Genehmigung im Einzelfall:
+`five-o@zwift.com`, laut Zwifts eigener ToS-FAQ fallweise erteilt. Ein dokumentierter
+Bann wegen eines *lesenden* Drittanbieter-Clients war nicht auffindbar; der eine gut
+belegte Sperrfall (2022) betraf die Veröffentlichung eines Exploits und wurde binnen
+Stunden zurückgenommen.
+
+Die Asymmetrie bleibt und steht so auch im Kopf des Moduls: **eine Sperre trifft nicht
+den Betreiber, sondern den Athleten in seinem bezahlten Konto.**
 
 **Eight Sleep.** Technisch der stabilste inoffizielle Weg der Gruppe — mit einem
 Haken, der ihn schlechter macht als Garmin: **es gibt keinen Refresh-Token.** Die
@@ -144,7 +184,21 @@ nicht als Plan. Damit daraus ein Fremdplan wird, müssten sie nach `planned_work
 in Produktion schon einmal 17 von 20 Zeilen eingefroren hat. Das ist eine
 Architekturentscheidung, keine Kleinigkeit.
 
-**MyWhoosh.** Technisch der sauberste inoffizielle Weg: echtes versioniertes REST
+**MyWhoosh.** *(Am 31.08.2026 gebaut, siehe `web/lib/mywhoosh.ts`.)*
+Zwei unabhängige Reimplementierungen stimmen in Host, Pfaden und Antwortform überein —
+die beste Belegdichte der ganzen Gruppe. **Der Haken, der die Bauweise bestimmt:** der
+Login gibt ein `RefreshToken` zurück, aber **nirgends ist ein Endpunkt dokumentiert
+oder implementiert, um es einzulösen**; beide Bibliotheken melden sich statt dessen mit
+Passwort neu an. Das tun wir ausdrücklich nicht — es wäre ein dauerhaft gespeichertes
+Passwort, genau der Ausschlussgrund, an dem Eight Sleep gescheitert ist. Folge: läuft
+das Token ab, verbindet der Athlet einmal neu. Die Lebensdauer steht im JWT (`exp`) und
+wird beim Verbinden **gelesen**, nicht geschätzt.
+Nutzen gegenüber Strava: gemessen an denselben Kriterien wie bei Zwift praktisch keiner
+— ausser der unbeschädigten Rundenstruktur (Strava verstümmelt bei MyWhoosh-Uploads
+laut einem gelösten intervals.icu-Fall die Runden). Runden lesen wir allerdings ohnehin
+nicht.
+
+Der ursprüngliche Befund im Wortlaut: technisch der sauberste inoffizielle Weg: echtes versioniertes REST
 (`/v2/...`), Bearer-Token mit Refresh, kein Captcha, FIT-Download über vorsignierte
 S3-URL, Bibliothek zwei Tage vor der Recherche gepusht. ToS am mildesten der Gruppe.
 Warnzeichen im Code selbst: ein Kommentar "handle new API structure", eine Schleife,
@@ -158,12 +212,12 @@ und Garmin hat MyWhoosh eine Partnerschaft ausdrücklich verweigert.
 | Anbieter | Eigene Anbindung | Bester Weg | ToS/Recht |
 |---|---|---|---|
 | TrainerRoad | **ja, ICS-Feed** | offizieller ICS | ohne Risiko |
-| MyWhoosh | ja, inoffiziell | Bearer-API oder Strava | mittel |
+| MyWhoosh | **gebaut** (31.08.2026) | Strava; kein Refresh, Ablauf = neu verbinden | mittel |
 | Clue | über Apple Health | 3. Automatisierung + Migration | Art. 9 |
 | Zepp | nein | Apple Health / Strava | ohne Risiko |
 | Eight Sleep | **nein** (Vault) | Apple Health | – |
 | Peloton | **unmöglich** (403) | Peloton→Garmin (offiziell) | ohne Risiko |
-| Zwift | abgeraten | Strava (offiziell) | **verboten** |
+| Zwift | **gebaut** (31.08.2026) | Strava (offiziell) — die Anbindung ergänzt nur `profileFtp` | ToS: Genehmigung nötig (five-o@zwift.com) |
 | Rouvy | abgeraten | Strava / Anfrage an Rouvy | hoch |
 | MyFitnessPal | **unmöglich** (Cloudflare) | CSV-Upload | **verboten** |
 | Flo | **existiert nicht** | – | hoch + Art. 9 |
