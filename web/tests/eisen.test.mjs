@@ -14,8 +14,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { pruefeEisen, BLUTUNG_STARK_TAGE, BLUTUNG_FENSTER_TAGE, FERRITIN_HOEHE_MIN, HOEHE_VORLAUF_MIN_TAGE, HOEHE_VORLAUF_MAX_TAGE } =
-  await import("../lib/eisen.ts");
+const {
+  pruefeEisen,
+  BLUTUNG_STARK_EPISODEN,
+  EPISODEN_ABSTAND_TAGE,
+  BLUTUNG_FENSTER_TAGE,
+  FERRITIN_HOEHE_MIN,
+  HOEHE_VORLAUF_MIN_TAGE,
+  HOEHE_VORLAUF_MAX_TAGE,
+} = await import("../lib/eisen.ts");
 
 const HEUTE = "2026-08-31";
 
@@ -34,13 +41,21 @@ function eingabe(ueber = {}) {
     heute: HEUTE,
     stagnationTrotzAdhaerenz: false,
     vorbereitung: null,
-    tageBisWettkampf: null,
+    tageBisLagerBeginn: null,
     ...ueber,
   };
 }
 
-const starkeTage = (n, abstand = 3) =>
-  Array.from({ length: n }, (_, i) => ({ date: vorTagen(1 + i * abstand), fluss: "stark" }));
+/**
+ * n BLUTUNGSEPISODEN mit je zwei starken Tagen, 28 Tage auseinander (normale
+ * Zykluslaenge). Die zwei Tage einer Episode liegen bewusst direkt
+ * nebeneinander — genau die Konstellation, die frueher schon ausgeloest hat.
+ */
+const starkeEpisoden = (n, ab = 1) =>
+  Array.from({ length: n }, (_, i) => [
+    { date: vorTagen(ab + i * 28), fluss: "stark" },
+    { date: vorTagen(ab + i * 28 + 1), fluss: "stark" },
+  ]).flat();
 
 // ── Nichts anliegt: nichts kommt ──────────────────────────────────────────
 
@@ -60,7 +75,7 @@ test("normale Blutungen sind kein Anlass", () => {
 // ── RF-16: kein Ableiten aus einem fehlenden Wert ─────────────────────────
 
 test("fuer Maenner aendert sich nichts — auch bei identischer Datenlage", () => {
-  const lage = { zyklusTage: starkeTage(3), stagnationTrotzAdhaerenz: true };
+  const lage = { zyklusTage: starkeEpisoden(3), stagnationTrotzAdhaerenz: true };
   assert.deepEqual(pruefeEisen(eingabe({ ...lage, geschlecht: "m" })).anlaesse, []);
 });
 
@@ -71,32 +86,62 @@ test("unbekanntes Geschlecht zaehlt wie nein, nicht wie vielleicht", () => {
 
 // ── Auslöser 1: starke Blutung ────────────────────────────────────────────
 
-test("ein einzelner starker Tag reicht NICHT", () => {
-  assert.equal(BLUTUNG_STARK_TAGE, 2);
-  assert.deepEqual(pruefeEisen(eingabe({ zyklusTage: starkeTage(1) })).anlaesse, []);
+test("EINE starke Periode reicht NICHT — auch nicht mit mehreren Tagen", () => {
+  assert.equal(BLUTUNG_STARK_EPISODEN, 2);
+  // Das ist der Kern der Korrektur: die erste Fassung zaehlte TAGE, und zwei
+  // aufeinanderfolgende starke Tage hat eine ganz normale Periode. Die Regel
+  // haette damit fast jede Athletin getroffen statt des Drittels, das das
+  // Dokument meint.
+  assert.deepEqual(pruefeEisen(eingabe({ zyklusTage: starkeEpisoden(1) })).anlaesse, []);
+  // Auch eine lange starke Periode ist EINE Episode.
+  const langePeriode = [0, 1, 2, 3, 4].map((i) => ({ date: vorTagen(1 + i), fluss: "stark" }));
+  assert.deepEqual(pruefeEisen(eingabe({ zyklusTage: langePeriode })).anlaesse, []);
 });
 
-test("zwei starke Tage im Fenster loesen aus", () => {
-  const r = pruefeEisen(eingabe({ zyklusTage: starkeTage(2) }));
+test("zwei getrennte Episoden loesen aus", () => {
+  const r = pruefeEisen(eingabe({ zyklusTage: starkeEpisoden(2) }));
   assert.deepEqual(r.anlaesse, ["starke-blutung"]);
   assert.match(r.text, /Ferritin/);
   assert.match(r.text, /Haemoglobin/);
   assert.match(r.text, /CRP/);
 });
 
-test("starke Tage ausserhalb des Fensters zaehlen nicht mehr", () => {
+test("Episoden ausserhalb des Fensters zaehlen nicht mehr", () => {
   const alt = [
     { date: vorTagen(BLUTUNG_FENSTER_TAGE + 1), fluss: "stark" },
     { date: vorTagen(BLUTUNG_FENSTER_TAGE + 30), fluss: "stark" },
   ];
   assert.deepEqual(pruefeEisen(eingabe({ zyklusTage: alt })).anlaesse, []);
-  // Genau an der Grenze zaehlt er noch — sonst waere die Konstante eine Zahl
-  // ohne definiertes Verhalten an ihrem eigenen Rand.
+  // Genau an der Grenze zaehlt die Episode noch — sonst waere die Konstante
+  // eine Zahl ohne definiertes Verhalten an ihrem eigenen Rand.
   const rand = [
     { date: vorTagen(BLUTUNG_FENSTER_TAGE), fluss: "stark" },
-    { date: vorTagen(BLUTUNG_FENSTER_TAGE - 1), fluss: "stark" },
+    { date: vorTagen(BLUTUNG_FENSTER_TAGE - 28), fluss: "stark" },
   ];
   assert.deepEqual(pruefeEisen(eingabe({ zyklusTage: rand })).anlaesse, ["starke-blutung"]);
+});
+
+test("der Episoden-Abstand trennt Perioden, nicht Tage derselben Periode", () => {
+  const zwei = (abstand) => [
+    { date: vorTagen(1), fluss: "stark" },
+    { date: vorTagen(1 + abstand), fluss: "stark" },
+  ];
+  assert.deepEqual(
+    pruefeEisen(eingabe({ zyklusTage: zwei(EPISODEN_ABSTAND_TAGE - 1) })).anlaesse,
+    [],
+    "knapp darunter ist noch dieselbe Periode",
+  );
+  assert.deepEqual(pruefeEisen(eingabe({ zyklusTage: zwei(EPISODEN_ABSTAND_TAGE) })).anlaesse, ["starke-blutung"]);
+});
+
+test("die Schreibweise des Fluss-Werts darf nicht entscheiden", () => {
+  // Der Wert kommt aus mehreren Quellen (Tracker, Coach-Werkzeug, Athletin).
+  // Ein exakter Vergleich haette " Stark " lautlos verworfen.
+  const gemischt = [
+    { date: vorTagen(1), fluss: " Stark " },
+    { date: vorTagen(29), fluss: "STARK" },
+  ];
+  assert.deepEqual(pruefeEisen(eingabe({ zyklusTage: gemischt })).anlaesse, ["starke-blutung"]);
 });
 
 // ── Auslöser 2: Stagnation trotz Adhaerenz ────────────────────────────────
@@ -107,15 +152,23 @@ test("Stagnation nennt die Reihenfolge ausdruecklich", () => {
   assert.match(r.text, /VOR einer Planaenderung/, "RF-11 verlangt: erst Eisen, dann Plan");
 });
 
-test("ohne Stagnation steht der Planaenderungs-Satz NICHT da", () => {
-  const r = pruefeEisen(eingabe({ zyklusTage: starkeTage(2) }));
+test("auch die starke Blutung kommt VOR der Planaenderung", () => {
+  // RF-11 nennt die Reihenfolge fuer beide leistungsrelevanten Anlaesse, nicht
+  // nur fuer die Stagnation.
+  const r = pruefeEisen(eingabe({ zyklusTage: starkeEpisoden(2) }));
+  assert.match(r.text, /VOR einer Planaenderung/);
+});
+
+test("beim reinen Hoehen-Anlass steht der Planaenderungs-Satz NICHT da", () => {
+  // Dort steht keine Planaenderung zur Debatte — der Satz waere ein Reflex.
+  const r = pruefeEisen(eingabe({ vorbereitung: "hoehe", tageBisLagerBeginn: 42 }));
   assert.doesNotMatch(r.text, /VOR einer Planaenderung/);
 });
 
 // ── Auslöser 3: Hoehenlager ───────────────────────────────────────────────
 
 test("das Hoehenfenster hat beide Raender", () => {
-  const hoehe = (t) => pruefeEisen(eingabe({ vorbereitung: "hoehe", tageBisWettkampf: t })).anlaesse;
+  const hoehe = (t) => pruefeEisen(eingabe({ vorbereitung: "hoehe", tageBisLagerBeginn: t })).anlaesse;
   assert.deepEqual(hoehe(HOEHE_VORLAUF_MIN_TAGE - 1), [], "zu spaet — keine Zeit mehr, den Wert zu heben");
   assert.deepEqual(hoehe(HOEHE_VORLAUF_MIN_TAGE), ["hoehenlager"]);
   assert.deepEqual(hoehe(HOEHE_VORLAUF_MAX_TAGE), ["hoehenlager"]);
@@ -123,12 +176,12 @@ test("das Hoehenfenster hat beide Raender", () => {
 });
 
 test("nur Hoehe, nicht Hitze", () => {
-  const r = pruefeEisen(eingabe({ vorbereitung: "hitze", tageBisWettkampf: 42 }));
+  const r = pruefeEisen(eingabe({ vorbereitung: "hitze", tageBisLagerBeginn: 42 }));
   assert.deepEqual(r.anlaesse, []);
 });
 
 test("die Hoehen-Untergrenze steht mit Zahl im Text", () => {
-  const r = pruefeEisen(eingabe({ vorbereitung: "hoehe", tageBisWettkampf: 42 }));
+  const r = pruefeEisen(eingabe({ vorbereitung: "hoehe", tageBisLagerBeginn: 42 }));
   assert.match(r.text, new RegExp(String(FERRITIN_HOEHE_MIN)));
   assert.match(r.text, /42 Tagen/);
 });
@@ -138,10 +191,10 @@ test("die Hoehen-Untergrenze steht mit Zahl im Text", () => {
 test("drei Anlaesse ergeben drei Zeilen in einem Block", () => {
   const r = pruefeEisen(
     eingabe({
-      zyklusTage: starkeTage(2),
+      zyklusTage: starkeEpisoden(2),
       stagnationTrotzAdhaerenz: true,
       vorbereitung: "hoehe",
-      tageBisWettkampf: 42,
+      tageBisLagerBeginn: 42,
     }),
   );
   assert.deepEqual(r.anlaesse, ["starke-blutung", "stagnation", "hoehenlager"]);
@@ -153,9 +206,9 @@ test("drei Anlaesse ergeben drei Zeilen in einem Block", () => {
 
 test("kein Text nennt je eine Dosis, ein Praeparat oder eine Diagnose", () => {
   const faelle = [
-    eingabe({ zyklusTage: starkeTage(2) }),
+    eingabe({ zyklusTage: starkeEpisoden(2) }),
     eingabe({ stagnationTrotzAdhaerenz: true }),
-    eingabe({ vorbereitung: "hoehe", tageBisWettkampf: 42 }),
+    eingabe({ vorbereitung: "hoehe", tageBisLagerBeginn: 42 }),
   ];
   for (const f of faelle) {
     const t = pruefeEisen(f).text;

@@ -59,7 +59,10 @@ test("jede Stelle, die die Lastreihe rechnet, fuehrt Duplikate zusammen", async 
     const r = datei("../app/api/cron/plan-review/route.ts");
     // NICHT /loadOverloadVerdict\([^)]*profile\.sourcePriority/ — das `[^)]*`
     // bricht am schliessenden `)` von todayIsoZurich() ab und findet nichts.
-    const aufruf = /loadOverloadVerdict\((.*)\);/.exec(r)?.[1] ?? "";
+    // Und /(.*)/ trifft keine Zeilenumbrueche: als der Aufruf um einen
+    // Parameter wuchs und mehrzeilig wurde, meldete der Waechter eine
+    // Luecke, die es nicht gab. Dieselbe Falle, eine Ebene tiefer.
+    const aufruf = /loadOverloadVerdict\(([\s\S]*?)\);/.exec(r)?.[1] ?? "";
     assert.match(aufruf, /profile\.sourcePriority/, "der Cron reicht sie nicht durch");
   });
 });

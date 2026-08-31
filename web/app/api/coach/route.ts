@@ -26,6 +26,7 @@ import {
   getCoachMessages,
   getAthleteProfile,
   getHealthMetrics,
+  getZyklusTage,
   getMealsForDay,
   getMemoryEntries,
   getRaces,
@@ -109,12 +110,19 @@ async function beantworteAnfrage(req: Request) {
     }
   }
 
-  const [profile, activities, healthDays, races] = await Promise.all([
+  const [profile, activities, healthDays, zyklusTage, races] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivities(user.sub, LAST_ZEILEN),
     // 14 statt Default 7 — der Coach soll für die Planung mind. 14 Tage
     // Gesundheitsdaten (Schlaf/RHR/HRV/Body Battery) sehen, nicht nur eine Woche.
     getHealthMetrics(user.sub, HEALTH_CONTEXT_DAYS),
+    // Eigenes, laengeres Fenster: das RED-S-Zyklussignal urteilt ueber 45 und
+    // 90 Tage, HEALTH_CONTEXT_DAYS deckt nur 60 ab (siehe getZyklusTage).
+    // Der Messenger-Zwilling in lib/chatbot.ts holt es laengst — hier fehlte
+    // es, und damit sah derselbe Athlet im Web ein anderes Zyklusfenster als
+    // ueber Telegram. Genau diese Asymmetrie zwischen den beiden Chat-Pfaden
+    // hat dieses Projekt schon einmal beschaeftigt (Gespraechs-Kurzfassung).
+    getZyklusTage(user.sub),
     getRaces(user.sub),
   ]);
 
@@ -363,7 +371,7 @@ async function beantworteAnfrage(req: Request) {
   // Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen er
   // entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut });
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage

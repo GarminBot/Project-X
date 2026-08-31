@@ -215,6 +215,17 @@ export type VorbereitungsLage = {
  * Amateure mit entsprechender Wettkampfrelevanz — "fuer Einsteiger ohne
  * Mehrwert und nicht empfehlenswert".
  */
+/**
+ * Wie viele Tage vor dem Wettkampf das Hoehenlager BEGINNT (16.3: Woche -7).
+ *
+ * Als Konstante und exportiert, weil zwei Module dieselbe Zeitschiene brauchen:
+ * die Phasenlage hier und der Eisen-Hinweis (RF-11, lib/eisen.ts), der VOR dem
+ * Lager kommen muss. Stuende die 49 zweimal im Code, koennte der Hinweis
+ * irgendwann mitten im Lager stehen und "steht an" sagen — genau das war er,
+ * bevor diese Konstante existierte.
+ */
+export const HOEHE_LAGER_AB_TAGE = 49;
+
 export function vorbereitungsLage(a: {
   typ: Vorbereitungstyp | null | undefined;
   daysUntilRace: number;
@@ -226,7 +237,7 @@ export function vorbereitungsLage(a: {
   if (t < 0) return null;
 
   if (a.typ === "hoehe") {
-    if (t > 49) return null; // vor Woche -7: noch normaler Zyklus
+    if (t > HOEHE_LAGER_AB_TAGE) return null; // vor Woche -7: noch normaler Zyklus
     if (t > 28)
       return {
         typ: a.typ,

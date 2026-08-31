@@ -30,15 +30,34 @@
 import type { Geschlecht } from "./geschlecht";
 
 /**
- * Wie viele als "stark" erfasste Blutungstage eine relevante Menorrhagie
+ * Wie viele BLUTUNGSEPISODEN mit starkem Fluss eine relevante Menorrhagie
  * belegen.
  *
- * ZWEI, nicht einer: ein einzelner Eintrag kann ein Vertipper sein oder ein
- * einmalig starker Tag, den fast jede Athletin kennt. Bruinvels et al. (2016)
- * berichten starke Blutung bei rund einem Drittel der Sportlerinnen — die
- * Regel soll dieses Drittel finden, nicht jede.
+ * ── WARUM EPISODEN UND NICHT TAGE ──────────────────────────────────────────
+ *
+ * Die erste Fassung zaehlte Tage im Fenster und verlangte zwei. Das klingt
+ * streng und ist es nicht: eine einzige normale Periode hat leicht zwei starke
+ * Tage hintereinander. Die Regel haette damit fast jede Athletin getroffen —
+ * und genau das sollte sie nicht: Bruinvels et al. (2016) berichten starke
+ * Blutung bei rund einem DRITTEL der Sportlerinnen, und das Dokument nennt sie
+ * unter "dokumentiert stark" als wiederkehrendes Muster.
+ *
+ * Zwei getrennte Episoden im Fenster sind ein Muster, zwei aufeinanderfolgende
+ * Tage sind eine Periode. Ausserdem verschwaende die Tagesregel die
+ * Unterscheidung, die das Dokument zwischen RF-10 (Routine im Turnus) und
+ * RF-11 (aktiver Vorschlag aus konkretem Anlass) macht.
  */
-export const BLUTUNG_STARK_TAGE = 2;
+export const BLUTUNG_STARK_EPISODEN = 2;
+
+/**
+ * Ab welchem Abstand zwei starke Tage zu verschiedenen Episoden gehoeren.
+ *
+ * Eine Periode dauert 2-7 Tage; zehn Tage Abstand liegen sicher darueber und
+ * sicher unter der kuerzesten normalen Zykluslaenge (21 Tage, so auch in
+ * lib/reds.ts). Der Wert muss beides trennen, ohne eine lange Blutung
+ * kuenstlich in zwei Episoden zu zerlegen.
+ */
+export const EPISODEN_ABSTAND_TAGE = 10;
 
 /** Fenster, in dem die Blutungstage gezaehlt werden. */
 export const BLUTUNG_FENSTER_TAGE = 90;
@@ -88,14 +107,47 @@ export type EisenEingabe = {
   stagnationTrotzAdhaerenz: boolean;
   /** Vorbereitungstyp des naechsten Wettkampfs (races.vorbereitung). */
   vorbereitung: string | null;
-  /** Tage bis zu diesem Wettkampf, null wenn keiner ansteht. */
-  tageBisWettkampf: number | null;
+  /**
+   * Tage bis zum BEGINN des Hoehenblocks — nicht bis zum Wettkampf.
+   *
+   * Die erste Fassung nahm die Tage bis zum Wettkampf, und weil das Lager
+   * 16.3 zufolge sieben Wochen davor beginnt, feuerte der Hinweis an 22 von
+   * 57 Fenstertagen MITTEN im Lager und sagte trotzdem "steht an" und "jetzt
+   * bleibt noch Zeit". Das Dokument verlangt ausdruecklich "VOR Hoehenlagern".
+   * Der Aufrufer rechnet die Verschiebung mit HOEHE_LAGER_AB_TAGE (lib/mx.ts).
+   */
+  tageBisLagerBeginn: number | null;
 };
 
-/** Zaehlt die als "stark" erfassten Blutungstage im Fenster. */
-function starkeTage(e: EisenEingabe): number {
+/**
+ * Vergleicht den Fluss-Wert unempfindlich gegen Schreibweise.
+ *
+ * Der Wert kommt aus mehreren Quellen (Zyklus-Tracker ueber Apple Health, der
+ * Coach ueber log_health_metric, der Athlet selbst) — ein exakter Vergleich
+ * gegen "stark" laesst "Stark" oder " stark " durchfallen, und zwar lautlos.
+ */
+function istStark(fluss: string | null): boolean {
+  return (fluss ?? "").trim().toLowerCase() === "stark";
+}
+
+/**
+ * Zaehlt die BLUTUNGSEPISODEN mit starkem Fluss im Fenster.
+ *
+ * Aufeinanderfolgende starke Tage derselben Periode zaehlen als EINE Episode —
+ * siehe EPISODEN_ABSTAND_TAGE.
+ */
+function starkeEpisoden(e: EisenEingabe): number {
   const grenze = Date.parse(`${e.heute}T00:00:00Z`) - BLUTUNG_FENSTER_TAGE * 86_400_000;
-  return e.zyklusTage.filter((t) => t.fluss === "stark" && Date.parse(`${t.date}T00:00:00Z`) >= grenze).length;
+  const tage = e.zyklusTage
+    .filter((t) => istStark(t.fluss) && Date.parse(`${t.date}T00:00:00Z`) >= grenze)
+    .map((t) => Date.parse(`${t.date}T00:00:00Z`))
+    .sort((a, b) => a - b);
+  if (tage.length === 0) return 0;
+  let episoden = 1;
+  for (let i = 1; i < tage.length; i++) {
+    if ((tage[i] - tage[i - 1]) / 86_400_000 >= EPISODEN_ABSTAND_TAGE) episoden++;
+  }
+  return episoden;
 }
 
 export function pruefeEisen(e: EisenEingabe): EisenHinweis {
@@ -104,15 +156,15 @@ export function pruefeEisen(e: EisenEingabe): EisenHinweis {
   // "unbekannt" ist deshalb wie "nein" zu behandeln, nicht wie "vielleicht".
   if (e.geschlecht !== "w") return LEER;
 
-  const stark = starkeTage(e);
+  const episoden = starkeEpisoden(e);
   const anlaesse: EisenAnlass[] = [];
   const zeilen: string[] = [];
 
-  if (stark >= BLUTUNG_STARK_TAGE) {
+  if (episoden >= BLUTUNG_STARK_EPISODEN) {
     anlaesse.push("starke-blutung");
     zeilen.push(
-      `Sie hat in den letzten ${BLUTUNG_FENSTER_TAGE} Tagen ${stark} Tage mit starker Blutung erfasst. ` +
-        `Starke Menstruationsblutung ist der haeufigste Grund fuer einen niedrigen Eisenspeicher bei Athletinnen.`,
+      `Sie hat in den letzten ${BLUTUNG_FENSTER_TAGE} Tagen bei ${episoden} Perioden starke Blutung erfasst. ` +
+        `Wiederkehrend starke Menstruationsblutung ist der haeufigste Grund fuer einen niedrigen Eisenspeicher bei Athletinnen.`,
     );
   }
 
@@ -125,7 +177,7 @@ export function pruefeEisen(e: EisenEingabe): EisenHinweis {
     );
   }
 
-  const t = e.tageBisWettkampf;
+  const t = e.tageBisLagerBeginn;
   if (
     e.vorbereitung === "hoehe" &&
     t != null &&
@@ -134,8 +186,8 @@ export function pruefeEisen(e: EisenEingabe): EisenHinweis {
   ) {
     anlaesse.push("hoehenlager");
     zeilen.push(
-      `In ${t} Tagen steht ein Hoehenaufenthalt an. Die Hoehenadaptation ist eisenabhaengig — ` +
-        `der Speicher sollte vorher ausreichend gefuellt sein (Review-Empfehlung: Ferritin mindestens ` +
+      `In ${t} Tagen beginnt ihr Hoehenblock. Die Hoehenadaptation ist eisenabhaengig — ` +
+        `der Speicher sollte VORHER ausreichend gefuellt sein (Review-Empfehlung: Ferritin mindestens ` +
         `${FERRITIN_HOEHE_MIN} Mikrogramm pro Liter). Jetzt bleibt noch Zeit, einen niedrigen Wert zu heben.`,
     );
   }
@@ -149,7 +201,7 @@ export function pruefeEisen(e: EisenEingabe): EisenHinweis {
       zeilen.map((z) => `- ${z}`).join("\n") +
       `\nSprich an, dass sie Ferritin, Haemoglobin und CRP aerztlich bestimmen lassen soll, und sag den Grund dazu: ` +
       `ein Eisenmangel kostet gemessen 3-4 % Ausdauerleistung, und das merkt man im Training als "es geht einfach nicht vorwaerts". ` +
-      (anlaesse.includes("stagnation")
+      (anlaesse.includes("stagnation") || anlaesse.includes("starke-blutung")
         ? `Das kommt VOR einer Planaenderung — ein Plan, der wegen fehlendem Eisen nicht wirkt, wird durch einen anderen Plan nicht besser.\n`
         : `\n`) +
       `GRENZE: du empfiehlst die MESSUNG. Keine Dosis, kein Praeparat, keine Diagnose — ` +

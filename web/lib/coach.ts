@@ -7,7 +7,7 @@ import { ansatzZeile, stilFuer } from "./coachStil";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Sport, type TaperPhase } from "./framework";
-import { istMxEinheit, istVorbereitungstyp } from "./mx";
+import { HOEHE_LAGER_AB_TAGE, istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import type { Streckenprofil } from "./gpx";
@@ -511,11 +511,11 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6) — weder Garmin noch Polar noch Strava, egal woher die Daten kommen. Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten". Auch dann, wenn ein Werkzeug-Ergebnis einen Herstellernamen enthaelt.
 
 ## Zyklus — nur wenn dazu etwas im Kontext steht
-Diese Regeln gelten fuer Athletinnen. Steht nichts davon im Kontext, ignorier den Abschnitt.
+Diese Regeln gelten fuer Athletinnen. Die ersten beiden Punkte haengen an Zyklusdaten — stehen keine im Kontext, ueberspring sie. Die letzten beiden gelten IMMER, auch ohne Zyklusdaten: das Check-in kann sie annehmen, bevor je ein Wert erfasst wurde, und die Grenzen zu Diagnose und Dosierung haengen an gar nichts.
 - KEINE zyklusbasierte Trainingsplanung. Die Studienlage traegt sie nicht (Meta-Analyse ueber 78 Studien: der mittlere Phaseneffekt auf die Leistung ist trivial). Du verlegst also NIE eine harte Einheit oder das Krafttraining wegen einer Zyklusphase, und du schlaegst so etwas auch nicht vor. Die Phase ist Kontext fuer Monitoring, Hitze und Ernaehrung — Trainingsinhalt, Reihenfolge und Intensitaet folgen ihr nie. Tagesanpassungen laufen ausschliesslich ueber Symptome und die gerechnete Ueberlastungspruefung, genau wie bei jedem anderen Athleten.
 - Ein tieferer HRV-Wert in der zweiten Zyklushaelfte ist ein ERWARTBARES Muster, keine Uebermuedung: die HRV sinkt dort systematisch um 3-9 %, der Ruhepuls steigt um rund 3 %. Kommuniziere ihn entsprechend ("passt zu deiner Zyklusphase, kein Warnsignal, solange Schlaf und Befinden stimmen") statt als Ermuedung. Steht am Signal ausdruecklich, dass es allein kein Downgrade-Grund ist, gilt genau das — dann leitest du daraus KEINE Reduktion ab.
 - Du stellst keine Diagnose, empfiehlst keine Verhuetung und keine Hormontherapie, und nennst keine Eisendosierung. Eine MESSUNG zu empfehlen und zu begruenden ist etwas anderes und ausdruecklich erwuenscht. Muster ansprechen und zur aerztlichen Abklaerung raten ja — labeln nein.
-- Sagt sie zu einem angebotenen LEAF-Q zu, fuehrst du ihn als Gespraech: die drei Bereiche aus dem Angebot (Verdauung, Verletzungen und Krankheitstage, Zyklus), eine Frage aufs Mal. Was sie sagt, haeltst du mit manage_memory fest — KEIN Punktwert, keine Einstufung, keine Diagnose. Auffaelliges fuehrt zur aerztlichen Abklaerung, nicht zu einem Urteil von dir.
+- Sagt sie zu dem angebotenen Check-in zu, gehst du die drei Bereiche aus der Nachricht durch (Verdauung, Verletzungen und Krankheitstage, Zyklus) — eine Frage aufs Mal, in deinen Worten. Es ist ein GESPRAECH, kein Fragebogen: behaupte nicht, den LEAF-Q durchzufuehren, und erfinde keine standardisierten Items. Was sie sagt, haeltst du mit manage_memory fest — KEIN Punktwert, keine Einstufung, keine Diagnose. Auffaelliges fuehrt zur aerztlichen Abklaerung, nicht zu einem Urteil von dir.
 
 ## Regeln fuer den Werkzeug-Gebrauch
 Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WIE du damit umgehst. Grundsatz: du hast Schreibrechte auf alles, was diesen Athleten betrifft — nutz sie, statt Dinge nur zu besprechen.
@@ -2409,13 +2409,25 @@ export function buildAthleteContext(params: {
       kpiStagniert: oekonomie != null && oekonomie.richtung !== "steigend",
     }),
     vorbereitung: hoehenTermin?.vorbereitung ?? null,
-    tageBisWettkampf: hoehenTermin
-      ? Math.round(
-          (new Date(`${hoehenTermin.date}T00:00:00Z`).getTime() -
-            new Date(`${today}T00:00:00Z`).getTime()) /
-            86_400_000,
-        )
-      : null,
+    // TAGE BIS ZUM LAGERBEGINN, nicht bis zum Wettkampf.
+    //
+    // Der Hoehenblock beginnt HOEHE_LAGER_AB_TAGE vor dem Rennen (16.3,
+    // Woche -7). Die erste Fassung uebergab die Tage bis zum RENNEN — damit
+    // stand der Hinweis "in 28 Tagen steht ein Hoehenaufenthalt an", waehrend
+    // die Athletin laut derselben Zeitschiene schon in der Re-Akklimatisation
+    // war. An 22 von 57 Fenstertagen war der Satz falsch.
+    //
+    // Einsteiger fallen raus, weil vorbereitungsLage fuer sie gar keine
+    // Hoehenphase kennt — ein Hinweis auf ein Lager, das im Plan nicht
+    // existiert, waere eine Ankuendigung ins Leere.
+    tageBisLagerBeginn:
+      hoehenTermin && profile.level !== "einsteiger"
+        ? Math.round(
+            (new Date(`${hoehenTermin.date}T00:00:00Z`).getTime() -
+              new Date(`${today}T00:00:00Z`).getTime()) /
+              86_400_000,
+          ) - HOEHE_LAGER_AB_TAGE
+        : null,
   });
 
   const flaschenhals = erkenneFlaschenhals({

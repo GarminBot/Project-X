@@ -11,8 +11,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { pruefeScreeningAngebote, LEAFQ_TAKT_WOCHEN, LEAFQ_ERST_AB_WOCHEN, AUSDAUER_SPORTARTEN } =
-  await import("../lib/screeningAngebote.ts");
+const {
+  pruefeScreeningAngebote,
+  LEAFQ_TAKT_WOCHEN,
+  LEAFQ_ERST_AB_WOCHEN,
+  AUSDAUER_SPORTARTEN,
+  EISEN_INTERVALL_WOCHEN,
+  EISEN_INTERVALL_AUSDAUER_WOCHEN,
+} = await import("../lib/screeningAngebote.ts");
 
 const HEUTE = "2026-08-31"; // ein Montag im August -> zweite Jahreshaelfte
 
@@ -30,6 +36,7 @@ function eingabe(wochen, ueber = {}) {
     level: "amateur",
     sport: "laufsport",
     zweitsportarten: [],
+    zyklusEinwilligung: true,
     ...ueber,
   };
 }
@@ -37,9 +44,10 @@ function eingabe(wochen, ueber = {}) {
 const arten = (e) => pruefeScreeningAngebote(e).map((a) => a.art);
 const nimm = (e, art) => pruefeScreeningAngebote(e).find((a) => a.art === art);
 
-// Bei Amateur liegt die Testwoche alle 12 Wochen, jeweils in der letzten
-// (Woche 11, 23, 35 …). Das ist die Verankerung von RF-10.
-const TESTWOCHE = 11;
+// Anker ist testLage, nicht die Deload-Woche: bei Amateur alle 5 Wochen,
+// faellig in der letzten (Woche 4, 9, 14 …). Woche 9 ist der Fall, in dem
+// BEIDE Angebote zusammenfallen — der LEAF-Q ist ab Woche 2 im Fenster 0.
+const TESTWOCHE = 9;
 const NORMALWOCHE = 10;
 
 // ── Wer gar nichts bekommt ────────────────────────────────────────────────
@@ -114,26 +122,53 @@ test("Ausdauerfokus bekommt einen Halbjahres-, sonst einen Jahresschluessel", ()
   assert.ok(!AUSDAUER_SPORTARTEN.has("fussball"));
   const ausdauer = nimm(eingabe(TESTWOCHE, { sport: "laufsport" }), "eisen").dedupKey;
   const jaehrlich = nimm(eingabe(TESTWOCHE, { sport: "fussball" }), "eisen").dedupKey;
-  assert.match(ausdauer, /^eisen-2026-H2$/, "August liegt in der zweiten Jahreshaelfte");
-  assert.match(jaehrlich, /^eisen-2026$/);
+  assert.match(ausdauer, new RegExp("^eisen-" + EISEN_INTERVALL_AUSDAUER_WOCHEN + "-"));
+  assert.match(jaehrlich, new RegExp("^eisen-" + EISEN_INTERVALL_WOCHEN + "-"));
   assert.notEqual(ausdauer, jaehrlich);
 });
 
 test("eine Zweitsportart mit Ausdauerfokus zaehlt mit", () => {
   const k = nimm(eingabe(TESTWOCHE, { sport: "fussball", zweitsportarten: ["radsport"] }), "eisen").dedupKey;
-  assert.match(k, /H2$/, "Hybrid-Athletinnen trainieren die Ausdauer ebenso");
+  assert.match(k, new RegExp("^eisen-" + EISEN_INTERVALL_AUSDAUER_WOCHEN + "-"), "Hybrid-Athletinnen trainieren die Ausdauer ebenso");
 });
 
-test("der Jahresschluessel wechselt zum Jahreswechsel", () => {
-  const jetzt = nimm(eingabe(TESTWOCHE, { sport: "fussball" }), "eisen").dedupKey;
-  const spaeter = pruefeScreeningAngebote({
-    ...eingabe(TESTWOCHE, { sport: "fussball" }),
-    heute: "2027-03-01",
-    // Anmeldedatum so, dass 2027-03-01 wieder in eine Testwoche faellt.
-    memberSince: new Date(Date.parse("2027-03-01T12:00:00Z") - TESTWOCHE * 7 * 86_400_000),
-  }).find((a) => a.art === "eisen");
-  assert.equal(spaeter?.dedupKey, "eisen-2027");
-  assert.notEqual(jetzt, spaeter?.dedupKey);
+test("der Turnus-Schluessel kommt aus dem Intervall, nicht aus dem Kalender", () => {
+  // Ein Kalenderschluessel aus dem Sendetag hat zwei Fehler: faellt eine
+  // Testwoche ueber den Jahres- oder Halbjahreswechsel, wechselt er MITTEN im
+  // Faelligkeitsfenster und die Nachricht geht zweimal raus; und
+  // "halbjaehrlich" wird zu "irgendwann in dieser Kalenderhaelfte".
+  const key = (wochen, sport) => {
+    const e = { ...eingabe(wochen, { sport }), heute: HEUTE };
+    return pruefeScreeningAngebote(e).find((a) => a.art === "eisen")?.dedupKey;
+  };
+  // Der Schluessel darf das Datum nicht enthalten.
+  assert.doesNotMatch(key(TESTWOCHE, "laufsport"), /2026|2027/);
+
+  // Ueber drei Jahre: wie oft wechselt er? Ausdauer haelbjaehrlich, sonst
+  // jaehrlich — gemessen an den tatsaechlichen Wechseln, nicht behauptet.
+  const wechsel = (sport) => {
+    const gesehen = new Set();
+    for (let w = 0; w <= 156; w++) {
+      const k = key(w, sport);
+      if (k) gesehen.add(k);
+    }
+    return gesehen.size;
+  };
+  const ausdauer = wechsel("laufsport");
+  const jaehrlich = wechsel("fussball");
+  assert.ok(ausdauer > jaehrlich, `Ausdauer muss oefter dran sein (${ausdauer} gegen ${jaehrlich})`);
+  assert.equal(EISEN_INTERVALL_AUSDAUER_WOCHEN * 2, EISEN_INTERVALL_WOCHEN, "halbjaehrlich ist die Haelfte von jaehrlich");
+});
+
+test("innerhalb eines Turnus bleibt der Schluessel stabil", () => {
+  // Zwei Testwochen im selben Halbjahres-Intervall duerfen NICHT zwei
+  // Nachrichten ergeben.
+  const keys = new Set();
+  for (let w = 4; w < EISEN_INTERVALL_AUSDAUER_WOCHEN; w += 5) {
+    const k = pruefeScreeningAngebote(eingabe(w)).find((a) => a.art === "eisen")?.dedupKey;
+    if (k) keys.add(k);
+  }
+  assert.equal(keys.size, 1, `im ersten Intervall gab es ${keys.size} verschiedene Schluessel`);
 });
 
 // ── Reihenfolge und Inhalt ────────────────────────────────────────────────
@@ -147,7 +182,13 @@ test("faellt beides zusammen, kommt Eisen zuerst", () => {
 
 test("der LEAF-Q wird angeboten, nicht verordnet — und ohne Punktwert", () => {
   const t = nimm(eingabe(LEAFQ_ERST_AB_WOCHEN), "leafq").text;
-  assert.match(t, /LEAF-Q/);
+  // ANGELEHNT AN, nicht "das ist der LEAF-Q": die Items des Instruments stehen
+  // in keinem der beiden Dokumente, der Coach kann ihn also gar nicht
+  // durchfuehren. Ihn trotzdem so zu nennen waere eine Behauptung ueber eine
+  // Grundlage, die fehlt.
+  assert.match(t, /angelehnt an den LEAF-Q/);
+  assert.doesNotMatch(t, /Es gibt einen Fragebogen (LEAF-Q)/);
+  for (const bereich of ["Verdauung", "Verletzungen", "Zyklus"]) assert.match(t, new RegExp(bereich));
   assert.match(t, /kein Punktwert/i, "RF-09 ist ein Screening, keine Diagnostik");
   assert.match(t, /keine Diagnose/i);
   assert.match(t, /auch gut/i, "Ablehnen muss ausdruecklich in Ordnung sein");
@@ -194,4 +235,54 @@ test("ist nichts faellig, wird gar nicht reserviert", async () => {
   });
   assert.equal(r, null);
   assert.equal(aufrufe, 0);
+});
+
+// ── RF-16: das Check-in fragt nach dem Zyklus, also braucht es Einwilligung ─
+
+test("ohne Zyklus-Einwilligung wird der Check-in NICHT angeboten", () => {
+  // RF-16 fuehrt in der Trigger-Spalte "Alle RF-Regeln" und verlangt opt-in
+  // nach Art. 9. Das Angebot nennt den Zyklus ausdruecklich als einen der drei
+  // Bereiche — die Frage selbst ist also schon die Erhebung.
+  const ohne = arten(eingabe(LEAFQ_ERST_AB_WOCHEN, { zyklusEinwilligung: false }));
+  assert.ok(!ohne.includes("leafq"));
+  // Gegenprobe: mit Einwilligung kommt er.
+  assert.ok(arten(eingabe(LEAFQ_ERST_AB_WOCHEN, { zyklusEinwilligung: true })).includes("leafq"));
+});
+
+test("der Eisen-Vorschlag braucht sie NICHT", () => {
+  // Ferritin ist ein Blutwert, keine Zyklusangabe. Ihn an die
+  // Zyklus-Einwilligung zu haengen waere eine Grenze, die das Dokument nicht
+  // zieht — und wuerde RF-10 fuer die meisten Athletinnen abschalten.
+  const ohne = arten(eingabe(TESTWOCHE, { zyklusEinwilligung: false }));
+  assert.deepEqual(ohne, ["eisen"]);
+});
+
+// ── Wann ueberhaupt gesendet werden darf ──────────────────────────────────
+
+test("in der Nachtruhe geht kein Angebot raus", async () => {
+  const { darfScreeningRaus } = await import("../lib/screeningAngebote.ts");
+  const bei = (stunde, schonGesendet = false) =>
+    darfScreeningRaus({ stunde, ruheAbStunde: 22, ruheBisStunde: 6, schonGesendet });
+
+  // Der reale Fall: der Turnus-Schluessel wechselt zur Ortsmitternacht, und
+  // der erste Tick danach ist zwangslaeufig "still geblieben".
+  assert.equal(bei(0).erlaubt, false, "00:0x war der systematische Fall, nicht der Randfall");
+  assert.match(bei(0).grund, /Nachtruhe/);
+  assert.equal(bei(5).erlaubt, false);
+  assert.equal(bei(22).erlaubt, false);
+  assert.equal(bei(23).erlaubt, false);
+
+  // Und die Gegenprobe: tagsueber geht es.
+  assert.equal(bei(6).erlaubt, true, "genau an der Untergrenze schon");
+  assert.equal(bei(14).erlaubt, true);
+  assert.equal(bei(21).erlaubt, true, "genau vor der Obergrenze noch");
+});
+
+test("kam heute schon eine Nachricht, wartet das Angebot", () => {
+  // Es geht nichts verloren: der Turnus-Schluessel bleibt offen.
+  return import("../lib/screeningAngebote.ts").then(({ darfScreeningRaus }) => {
+    const r = darfScreeningRaus({ stunde: 14, ruheAbStunde: 22, ruheBisStunde: 6, schonGesendet: true });
+    assert.equal(r.erlaubt, false);
+    assert.match(r.grund, /schon eine Nachricht/);
+  });
 });

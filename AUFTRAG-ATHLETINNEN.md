@@ -6,7 +6,7 @@
 |---|---|
 | 0 Boden sichern | ✅ `23b160f` — vier Fehler behoben, Dokument im Repo |
 | 1 Zielgruppe erfassen | ⏸ wartet: die Migration und die Erfassungsfelder kollidieren mit der laufenden Flo-Anbindung in einer anderen Session |
-| 2 RF-01.3/01.4 | ✅ `049cf7c` — kein Downgrade aus HRV/Ruhepuls allein, zwei Sprachregeln |
+| 2 RF-01.3/01.4 | ✅ `049cf7c`, nachgezogen im Audit: vier weitere Aufrufer setzten `zweitsignalPflicht` nicht — RF-01.3 galt im Chat und nicht in der Planung |
 | 3 Zufuhr-Signal + RF-08(a) | ✅ `8a70d38` (Zufuhr) + `3076e75` (RF-08a Schwellen und Sprache). Offen bleibt die Ausschlusspruefung (Verhuetung, Schwangerschaft) — sie braucht Felder aus Phase 1 |
 | 4 Phasenmodell | 🚪 Tor: mindestens eine Athletin mit ≥3 erfassten Zyklen |
 | 5 RF-02/06/07/08(b)(c) | offen — braucht Phase 1 (Symptom-Feld) und Phase 4 |
@@ -470,9 +470,10 @@ Der Höhen-Anker ist ein **eigener** — der nächste Termin mit `vorbereitung =
 
 **3. Ein Fehler in meiner eigenen Verdrahtung, gefunden beim Schreiben des Tests.** Der proaktive Lauf nahm blind `faellig[0]` und reservierte nur diesen. Fallen beide Angebote in dieselbe Woche, hätte die Reservierung des **ersten** das zweite mitblockiert, obwohl dessen eigener Turnusschlüssel offen ist — beim Eisen-Angebot heisst das Monate. Die Auswahl liegt jetzt als `waehleAngebot` neben der Regel und ist geprüft; die Reihenfolge ist nach **Seltenheit** sortiert (Eisen vor LEAF-Q), damit im Konflikt der seltenere Termin gewinnt.
 
-### Ein benannter Folgepunkt
+### Ein benannter Folgepunkt — inzwischen halb erledigt
 
-`BLUTUNG_FENSTER_TAGE` ist 90, `healthDays` reicht im Kontext aber nur 60 Tage zurück — RF-11s Blutungszählung sieht heute also weniger, als sie soll. Die Richtung ist die sichere (weniger erfasste Tage heisst seltener auslösen, nie öfter), und das steht so im Code. Eine parallele Sitzung baut gerade ein längeres Zyklus-Fenster für den Kontext (`getZyklusTage`, 90 Tage); sobald das committet ist, gehört dessen Liste in `pruefeEisen` statt der Ableitung aus `healthDays`. Bewusst NICHT vorweggenommen: mein Commit hätte sonst an ihrer noch uncommitteten Variable gehangen und wäre für sich nicht baubar gewesen.
+`BLUTUNG_FENSTER_TAGE` ist 90, `healthDays` reicht im Kontext aber nur 60 Tage zurück. Eine parallele Sitzung hat inzwischen `getZyklusTage` (90 Tage) und einen optionalen `zyklusTage`-Parameter an `buildAthleteContext` gebaut und **auch `pruefeEisen` schon darauf umgestellt** — sobald ein Aufrufer die längere Liste übergibt, gilt sie hier automatisch mit.
+**Offen bleibt genau das:** `ladeKontextBausteine` hat weiterhin keinen einzigen Aufrufer (repo-weit geprüft). Bis das verdrahtet ist, sehen RF-08(a) *und* RF-11 unverändert 60 Tage. Die Richtung ist bei beiden die sichere — weniger erfasste Tage heisst seltener auslösen —, aber RF-08(a) urteilt gegen eine 90-Tage-Schwelle, die es damit nie erreichen kann.
 
 ### Verifikation (37 Prüfungen, alle grün)
 
@@ -482,6 +483,41 @@ Schwerpunkt liegt auf dem **Nicht**-Auslösen: Regression Mann und `unbekannt` b
 **Gegenprobe durchgeführt:** jeder der fünf Fixes einzeln neutralisiert, jedes Mal fielen **genau** die dafür gebauten Tests (Geschlechtssperre, Prioritätsreihenfolge, Auswahl-Schleife, präzisierte `SUPPLEMENT_GRENZE`, Verdrahtung in den Kontext). Ohne diesen Schritt wäre nicht belegt, dass die Wächter messen, was sie behaupten.
 
 **Nicht verifizierbar (unverändert):** es gibt weiterhin keine Athletin in Produktion — vier Konten, `sex` = m/m/null/null, null Einwilligungen, null `menstrual_flow`-Zeilen. Alles hier Gebaute ist gegen Fixtures und die lokale Datenbank geprüft, nicht gegen einen echten Menschen.
+
+---
+
+## Audit gegen Plan und Wissenschaftsdokument (31.08.2026)
+
+Auf die Frage "alles laut Plan und Wissenschaftsdokument gebaut?" — sechs Prüfer über sechs Dimensionen, jeder Befund danach von einem eigenen Skeptiker gegengelesen, der ihn widerlegen sollte. 12 Agenten, keine Ausfälle. **28 Rohbefunde, 25 hielten stand, 3 fielen.** Kein einziger kritischer.
+
+Die ehrliche Antwort war **nein**: RF-09, RF-10 und RF-11 waren gebaut, aber an mehreren Stellen nicht so, wie die Dokumente es verlangen — und ein Teil der Abweichungen stammt aus derselben Arbeit, die sie einführte.
+
+### Was daraufhin korrigiert wurde
+
+**RF-01.3 galt im Chat und nicht in der Planung** (eigener Commit). `zweitsignalPflicht` war in `detectOverload` eingebaut und von den beiden Kontext-Aufrufern gesetzt — **vier** weitere Stellen bekamen ihn nicht, darunter `flagWochenRueckblick` (speist die NFOR-Eskalation) und `loadOverloadVerdict` (der Pfad, auf dem der Plan tatsächlich zurückgenommen wird). Ohne den Durchgriff entstand die Eskalation zum Fachverweis bei einer Athletin aus genau dem Muster, das RF-01 als *erwartbar* beschreibt.
+
+**Der Höhen-Hinweis stand mitten im Lager.** `tageBisWettkampf` ist per Konstruktion immer ein Wettkampf; der Höhenblock beginnt laut 16.3 sieben Wochen davor. An 22 von 57 Fenstertagen sagte der Hinweis "steht an, jetzt bleibt noch Zeit", während die Athletin laut derselben Zeitschiene schon im Lager oder in der Re-Akklimatisation war. Der Vorlauf ist jetzt eine geteilte Konstante (`HOEHE_LAGER_AB_TAGE` in `lib/mx.ts`), und Einsteiger fallen raus — für sie kennt `vorbereitungsLage` gar keine Höhenphase.
+
+**Das Check-in fragte nach dem Zyklus, ohne Einwilligung.** RF-16 führt in der Trigger-Spalte wörtlich *"Alle RF-Regeln"* und verlangt Opt-in nach Art. 9. Gegated war ausschliesslich das Geschlecht — und das ist seit der TDEE-Runde ein eigenes Feld für die Kalorienrechnung, das eine Athletin gesetzt haben kann, ohne je in Zyklustracking eingewilligt zu haben. Jetzt braucht der Check-in `cycleConsentAt`; der Eisen-Vorschlag bewusst nicht, Ferritin ist ein Blutwert.
+
+**Der Anker von RF-10 war die Deload-Woche, nicht der Testtermin.** `zyklusLage().testwoche` rechnet über `ZYKLEN_BIS_DELOAD`; der KPI-Test aus 3.2 liegt seit der Entkopplung woanders. Gegen den echten Code gerechnet fielen die beiden bei einem Amateur in 13 Ankern nur **zweimal** zusammen — der Eröffnungssatz "diese Woche steht dein Leistungstest an" war fast immer falsch. Jetzt `testLage`.
+
+**Der Turnus-Schlüssel kam aus dem Kalender.** Eine Testwoche über den Jahres- oder Halbjahreswechsel liess den Schlüssel mitten im Fälligkeitsfenster wechseln (zwei Nachrichten), und "halbjährlich" wurde zu "irgendwann in dieser Kalenderhälfte". Jetzt ein Intervall ab Mitgliedschaft.
+
+**Die Menorrhagie-Schwelle war zu weit, nicht zu eng.** Sie zählte *Tage* und verlangte zwei — das hat eine ganz normale Periode. Die Regel hätte damit fast jede Athletin getroffen statt des Drittels, das Bruinvels et al. meinen. Jetzt zwei getrennte **Episoden**; dazu ein toleranter Vergleich des Fluss-Werts (er kommt aus drei verschiedenen Quellen, ein exakter Vergleich verwarf " Stark " lautlos).
+
+**Der LEAF-Q heisst nicht mehr LEAF-Q.** Seine Items stehen in **keinem** der beiden Dokumente — eine Volltextsuche trifft nur Erwähnungen, `consult_framework` kann sie also nicht nachliefern, und sie hineinzukopieren ist eine Lizenzfrage. Die erste Fassung sagte der Athletin trotzdem "es gibt einen Fragebogen (LEAF-Q), magst du ihn durchgehen?" und wies den Coach an, ihn zu *führen* — was tatsächlich gefragt wurde, war damit freie Modellerfindung unter dem Namen eines validierten Instruments. Genau das, was dieses Projekt sonst vermeidet. Jetzt: ein **Check-in, angelehnt an den LEAF-Q**, mit den drei Domänen als feste Konstante, und die ausdrückliche Anweisung, keine standardisierten Items zu erfinden.
+
+**Nachtruhe.** Der Screening-Block war der einzige proaktive Pfad ohne Zeittor — und traf die Nacht systematisch statt gelegentlich: der Turnus-Schlüssel wechselt zur Ortsmitternacht, und der erste Tick danach ist zwangsläufig "still geblieben". Ein Angebot ohne jede Dringlichkeit ging regelmässig gegen 00:0x raus.
+
+**Die Prompt-Überschrift schaltete die eigene Anleitung ab.** *"Steht nichts davon im Kontext, ignorier den Abschnitt"* — eine Athletin, die einwilligt und noch keinen Wert erfasst hat, hätte damit ein Check-in angeboten bekommen, dessen Durchführungsanweisung der Coach überspringt. Die Überschrift trennt jetzt, welche Punkte an Zyklusdaten hängen und welche immer gelten.
+
+### Was bewusst offen bleibt
+
+- **Das lange Zyklus-Fenster ist erst bei 3 von 12 Kontext-Aufrufern verdrahtet.** Die Parallelsitzung hat `getZyklusTage` (150 Tage) gebaut und in Messenger und Morgennachricht eingehängt; den Web-Chat habe ich nachgezogen, weil er sonst ein anderes Urteil gefällt hätte als sein Telegram-Zwilling — dieselbe Asymmetrie, die dieses Projekt schon einmal Wochen gekostet hat. Die übrigen neun (Post-Workout, Alarm, Ernährung, Plan-Erstellung, Messroute) sehen weiterhin 60 Tage, und dort ist die 90-Tage-Schwelle von RF-08(a) unerreichbar. `tests/zyklusFensterParitaet.test.mjs` hält den Stand fest und verhindert, dass die Liste WÄCHST.
+- **RF-08(a) ohne Ausschlussprüfung** (Schwangerschaft, zyklusunterdrückende Verhütung). Braucht die Felder aus Phase 1; solange sie fehlen, *fragt* der Coach nach der Ursache, statt sie anzunehmen — das war die bewusste Entscheidung aus Phase 3 und bleibt.
+- **Der Widerruf löscht nur `health_metrics`.** Zyklusangaben, die der Coach nach dem Check-in in `memory_entries` festhält, sind nicht erfasst. Das ist eine echte Lücke und braucht eine Entscheidung darüber, *wie* solche Einträge erkennbar gemacht werden — nicht nur eine Zeile Code.
+- **RF-12** unverändert verschoben, siehe oben.
 
 ---
 

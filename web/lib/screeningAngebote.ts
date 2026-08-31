@@ -22,7 +22,7 @@
 
 import type { Level } from "./framework";
 import type { Geschlecht } from "./geschlecht";
-import { zyklusLage } from "./zyklus";
+import { testLage } from "./zyklus";
 
 /**
  * Takt des LEAF-Q-Angebots in Wochen.
@@ -55,6 +55,11 @@ export const LEAFQ_ERST_AB_WOCHEN = 2;
  * ausdruecklich fuer Langlauf, und aus einer mehrdeutigen Angabe einen
  * engeren Turnus abzuleiten waere geraten.
  */
+/** RF-10: "einmal jaehrlich" — als Intervall ab Mitgliedschaft, nicht als Kalenderjahr. */
+export const EISEN_INTERVALL_WOCHEN = 52;
+/** RF-10: "bei Ausdauerfokus halbjaehrlich". */
+export const EISEN_INTERVALL_AUSDAUER_WOCHEN = 26;
+
 export const AUSDAUER_SPORTARTEN = new Set(["laufsport", "radsport", "mtb", "triathlon", "hyrox"]);
 
 export type AngebotArt = "leafq" | "eisen";
@@ -78,6 +83,21 @@ export type ScreeningEingabe = {
   level: Level;
   sport: string;
   zweitsportarten: string[];
+  /**
+   * Liegt eine Einwilligung in die Zyklus-Erfassung vor
+   * (athlete_profiles.cycleConsentAt)?
+   *
+   * RF-16 fuehrt in der Trigger-Spalte woertlich "Alle RF-Regeln" und verlangt
+   * "nur opt-in, DSGVO Art. 9". Das Check-in fragt ausdruecklich nach dem
+   * Zyklus — ohne Einwilligung darf es also gar nicht erst angeboten werden.
+   * Die erste Fassung pruefte nur das Geschlecht, und das ist seit der
+   * TDEE-Runde ein eigenes Feld fuer die Kalorienrechnung: eine Athletin kann
+   * es gesetzt haben, ohne je in Zyklustracking eingewilligt zu haben.
+   *
+   * Der Eisen-Vorschlag braucht sie NICHT — Ferritin ist ein Blutwert, keine
+   * Zyklusangabe.
+   */
+  zyklusEinwilligung: boolean;
 };
 
 // ── EINE UNTERDRUECKUNG, DIE ES BEWUSST NICHT GIBT ────────────────────────
@@ -101,12 +121,42 @@ function wochenSeit(memberSince: Date, heute: string): number {
   return Number.isFinite(w) && w >= 0 ? w : 0;
 }
 
+/**
+ * Die drei Bereiche des Check-ins.
+ *
+ * ── WARUM HIER UND NICHT "DER LEAF-Q" ──────────────────────────────────────
+ *
+ * RF-09 verweist auf ein benanntes, validiertes Instrument (Melin et al.).
+ * Dessen Items stehen in KEINEM der beiden Dokumente — eine Volltextsuche nach
+ * "LEAF" trifft nur Erwaehnungen. consult_framework kann sie also auch nicht
+ * nachliefern, und sie hineinzukopieren ist eine Lizenzfrage, keine
+ * Fleissarbeit.
+ *
+ * Die erste Fassung sagte der Athletin trotzdem "Es gibt einen Fragebogen
+ * (LEAF-Q) ... magst du ihn durchgehen?" und wies den Coach an, ihn zu
+ * "fuehren". Was tatsaechlich gefragt wurde, war damit freie Modellerfindung —
+ * bei jeder Athletin anders, unter dem Namen eines validierten Instruments.
+ * Das widerspricht dem Kernprinzip des Projekts: Trainingslogik ist nicht
+ * Modellwissen.
+ *
+ * Deshalb: die drei DOMAENEN stehen hier fest (sie stammen aus der
+ * Beschreibung des Instruments, nicht aus seinen Items), das Gespraech heisst
+ * ehrlich Check-in, und der Bezug zum LEAF-Q wird als "angelehnt an" genannt
+ * statt als Durchfuehrung behauptet.
+ */
+export const CHECKIN_BEREICHE = [
+  "Verdauung — Beschwerden, Voellegefuehl, Unregelmaessigkeiten",
+  "Verletzungen und Krankheitstage der letzten Wochen",
+  "Zyklus — Regelmaessigkeit, Veraenderungen, Ausbleiben",
+] as const;
+
 const LEAFQ_TEXT =
-  "Kurzer Check-in, den ich alle paar Wochen anbiete: Es gibt einen Fragebogen (LEAF-Q), " +
-  "der drei Bereiche abfragt — Verdauung, Verletzungen und Krankheitstage, und den Zyklus. " +
-  "Er hilft frueh zu erkennen, wenn die Energiezufuhr ueber laengere Zeit zu knapp ist, " +
-  "und das ist der haeufigste Grund, warum Training irgendwann nicht mehr anschlaegt.\n\n" +
-  "Magst du ihn durchgehen? Wir machen das hier im Gespraech, ein paar Fragen, " +
+  "Kurzer Check-in, den ich alle paar Wochen anbiete — angelehnt an den LEAF-Q, " +
+  "einen Fragebogen aus der Sportmedizin. Es geht um drei Bereiche:\n" +
+  CHECKIN_BEREICHE.map((b) => "• " + b).join("\n") +
+  "\n\nZusammen zeigen die frueh, wenn die Energiezufuhr ueber laengere Zeit zu knapp " +
+  "ist — der haeufigste Grund, warum Training irgendwann nicht mehr anschlaegt.\n\n" +
+  "Magst du das durchgehen? Wir machen es hier im Gespraech, ein paar Fragen, " +
   "kein Punktwert und keine Diagnose — ich halte nur fest, was du sagst. " +
   "Wenn du gerade keine Lust hast: auch gut, ich frage in ein paar Wochen wieder.";
 
@@ -141,7 +191,7 @@ export function pruefeScreeningAngebote(e: ScreeningEingabe): ScreeningAngebot[]
   const raus: ScreeningAngebot[] = [];
 
   // ── RF-09: LEAF-Q im Takt ────────────────────────────────────────────────
-  if (wochen >= LEAFQ_ERST_AB_WOCHEN) {
+  if (e.zyklusEinwilligung && wochen >= LEAFQ_ERST_AB_WOCHEN) {
     const fenster = Math.floor(wochen / LEAFQ_TAKT_WOCHEN);
     raus.push({ art: "leafq", kind: "leafq", dedupKey: `leafq-${fenster}`, text: LEAFQ_TEXT });
   }
@@ -154,13 +204,28 @@ export function pruefeScreeningAngebote(e: ScreeningEingabe): ScreeningAngebot[]
   // Start. Und weil pro Jahr mehrere Testwochen liegen, kostet eine verpasste
   // Woche nicht den ganzen Turnus — der Schluessel bleibt offen, bis eine
   // davon trifft.
-  const lage = zyklusLage(e.memberSince, e.heute, e.level);
-  if (lage.testwoche) {
+  //
+  // ANKER IST testLage, NICHT zyklusLage().testwoche. Die zweite Groesse ist
+  // die DELOAD-Woche (plan.ts rendert sie so), und seit der Entkopplung von
+  // Test und Deload liegt der KPI-Test bei Amateur und Einsteiger woanders:
+  // gegen den echten Code gerechnet fielen die beiden bei einem Amateur in 13
+  // Ankern nur ZWEIMAL zusammen. Der Eroeffnungssatz "diese Woche steht dein
+  // Leistungstest an" war damit fast immer falsch.
+  const test = testLage(e.level, e.memberSince, e.heute);
+  if (test.faellig) {
     const ausdauer =
       AUSDAUER_SPORTARTEN.has(e.sport) || e.zweitsportarten.some((s) => AUSDAUER_SPORTARTEN.has(s));
-    const jahr = e.heute.slice(0, 4);
-    const monat = Number(e.heute.slice(5, 7));
-    const key = ausdauer ? `eisen-${jahr}-H${monat <= 6 ? 1 : 2}` : `eisen-${jahr}`;
+    // SCHLUESSEL AUS DEM INTERVALL, NICHT AUS DEM KALENDER.
+    //
+    // Ein Jahres- bzw. Halbjahresschluessel aus dem Sendetag hat zwei Fehler:
+    // faellt eine Testwoche ueber den Jahres- oder Halbjahreswechsel, wechselt
+    // der Schluessel mitten im Faelligkeitsfenster und die Nachricht geht
+    // zweimal raus; und "halbjaehrlich" wird zu "irgendwann in dieser
+    // Kalenderhaelfte", was zwischen zwei Hinweisen bis zu ein paar Monate
+    // Abstand oder fast keinen bedeuten kann. Ein Intervall ab Mitgliedschaft
+    // ist beides nicht.
+    const intervall = ausdauer ? EISEN_INTERVALL_AUSDAUER_WOCHEN : EISEN_INTERVALL_WOCHEN;
+    const key = `eisen-${intervall}-${Math.floor(wochen / intervall)}`;
     raus.push({ art: "eisen", kind: "eisen", dedupKey: key, text: eisenText(ausdauer) });
   }
 
@@ -170,6 +235,42 @@ export function pruefeScreeningAngebote(e: ScreeningEingabe): ScreeningAngebot[]
   // verpasst, wartet Monate; wer den haeufigen verpasst, wenige Wochen.
   const PRIO: Record<AngebotArt, number> = { eisen: 0, leafq: 1 };
   return raus.sort((a, b) => PRIO[a.art] - PRIO[b.art]);
+}
+
+/**
+ * Darf in diesem Lauf ueberhaupt ein Angebot raus?
+ *
+ * Zwei Gruende dagegen, beide aus derselben Ueberlegung: ein Screening-Angebot
+ * ist ohne jede Dringlichkeit und darf nie mit einer Nachricht konkurrieren,
+ * die etwas ueber HEUTE sagt.
+ *
+ * ── DIE NACHTRUHE IST HIER KEIN RANDFALL ──────────────────────────────────
+ *
+ * Der Block hatte anfangs gar kein Zeittor, und er traf die Nacht nicht
+ * gelegentlich, sondern systematisch: der Turnus-Schluessel wechselt zur
+ * Ortsmitternacht, und der erste Tick danach ist zwangslaeufig "still
+ * geblieben" — Morgengruss und Alarm haengen am Nachtschutz, die
+ * Schlaf-Korrektur setzt einen bereits gesendeten Morgengruss voraus, und der
+ * Naehrstoff-Hinweis kommt erst ab 18 Uhr. Das Angebot ging damit regelmaessig
+ * gegen 00:0x raus.
+ *
+ * Als eigene Funktion, weil dieselbe Klasse Fehler hier schon einmal auftrat
+ * (waehleAngebot) und weil sie sonst nur ueber den ganzen proaktiven Lauf
+ * pruefbar waere.
+ */
+export function darfScreeningRaus(e: {
+  /** Stunde in der Ortszeit des Athleten. */
+  stunde: number;
+  ruheAbStunde: number;
+  ruheBisStunde: number;
+  /** Ging in DIESEM Lauf schon eine ungefragte Nachricht raus? */
+  schonGesendet: boolean;
+}): { erlaubt: boolean; grund: string } {
+  if (e.stunde >= e.ruheAbStunde || e.stunde < e.ruheBisStunde) {
+    return { erlaubt: false, grund: "verschoben (Nachtruhe)" };
+  }
+  if (e.schonGesendet) return { erlaubt: false, grund: "verschoben (heute kam schon eine Nachricht)" };
+  return { erlaubt: true, grund: "" };
 }
 
 /**

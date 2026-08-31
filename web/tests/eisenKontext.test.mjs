@@ -49,12 +49,21 @@ const weg = (userId) => db.delete(users).where(eq(users.id, userId));
  * Ingest: geprueft wird hier die Kontext-Ausgabe, nicht das Einwilligungstor
  * (das haben tests/zyklusMerge und tests/art9Felder).
  */
-function healthDays(starkeTage) {
-  return TAGE.slice(-10).map((date, i) => ({
+function healthDays(episoden) {
+  // ZWEI GETRENNTE PERIODEN, nicht zwei Tage. Die erste Fassung dieses
+  // Fixtures markierte zwei aufeinanderfolgende Tage — genau die
+  // Konstellation, die eine ganz normale Periode hat und die deshalb bewusst
+  // nicht mehr ausloest (siehe BLUTUNG_STARK_EPISODEN).
+  const stark = new Set();
+  for (let e = 0; e < episoden; e++) {
+    stark.add(TAGE.length - 1 - e * 28);
+    stark.add(TAGE.length - 2 - e * 28);
+  }
+  return TAGE.map((date, i) => ({
     date,
     source: "Manuell",
     sleepHours: 7.5,
-    menstrualFlow: i < starkeTage ? "stark" : null,
+    menstrualFlow: stark.has(i) ? "stark" : null,
   }));
 }
 
@@ -72,7 +81,7 @@ async function kontext(userId, tage) {
   });
 }
 
-test("zwei starke Blutungstage bringen den Eisen-Block in den Kontext", async () => {
+test("zwei starke Perioden bringen den Eisen-Block in den Kontext", async () => {
   const userId = await konto("w");
   try {
     const text = await kontext(userId, healthDays(2));
@@ -112,4 +121,52 @@ test("die Dosierungs-Grenze steht im System-Prompt praeziser da als vorher", asy
   assert.match(SUPPLEMENT_GRENZE, /KEIN Praeparat und KEINE Dosis/);
   assert.match(SUPPLEMENT_GRENZE, /MESSUNG/);
   assert.match(SUPPLEMENT_GRENZE, /RF-11/);
+});
+
+// ── Der Hoehen-Hinweis muss VOR dem Lager stehen, nicht darin ─────────────
+
+test("der Hinweis nennt den Lagerbeginn und schweigt, sobald sie im Lager ist", async () => {
+  const { HOEHE_LAGER_AB_TAGE } = await import("../lib/mx.ts");
+  const userId = await konto("w");
+  try {
+    const profile = await getAthleteProfile(userId);
+    const inTagen = (n) =>
+      new Date(Date.parse(`${HEUTE}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+    const mitRennen = (tageBisRennen) =>
+      buildAthleteContext({
+        profile,
+        memory: [],
+        activities: [],
+        healthDays: healthDays(0),
+        races: [
+          {
+            id: "r1",
+            date: inTagen(tageBisRennen),
+            name: "Hoehenrennen",
+            priority: "A",
+            vorbereitung: "hoehe",
+            sport: "laufsport",
+          },
+        ],
+        plan: [],
+        compact: true,
+        mahlzeitenFenster: [],
+      });
+
+    // Das Lager beginnt HOEHE_LAGER_AB_TAGE vor dem Rennen. 42 Tage davor ist
+    // der Hinweis faellig — und er muss die 42 nennen, nicht die 91.
+    const frueh = mitRennen(HOEHE_LAGER_AB_TAGE + 42);
+    assert.ok(frueh.includes("## Eisen"), "der Hinweis fehlt, obwohl er faellig ist");
+    assert.match(frueh, /In 42 Tagen beginnt/);
+    assert.doesNotMatch(frueh, new RegExp("In " + (HOEHE_LAGER_AB_TAGE + 42) + " Tagen"));
+
+    // Genau das war der Fehler: 40 Tage vor dem RENNEN ist sie laut derselben
+    // Zeitschiene mitten im Lager. Vorher stand dort "steht an … jetzt bleibt
+    // noch Zeit".
+    const imLager = mitRennen(40);
+    assert.ok(!imLager.includes("## Eisen"), "im laufenden Lager darf kein 'beginnt bald' mehr kommen");
+  } finally {
+    await weg(userId);
+  }
 });

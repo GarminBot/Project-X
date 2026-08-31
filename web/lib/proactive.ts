@@ -23,7 +23,8 @@ import { KEIN_KANAL, zustellen, zustellwege } from "./deliver";
 import { dispatchWatchSync } from "./plan";
 import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
-import { pruefeScreeningAngebote, waehleAngebot } from "./screeningAngebote";
+import { darfScreeningRaus, pruefeScreeningAngebote, waehleAngebot } from "./screeningAngebote";
+import { RUHE_AB_STUNDE, RUHE_BIS_STUNDE } from "./scheduleTool";
 import { leseGeschlecht } from "./geschlecht";
 import { pruefeAufwachen } from "./engines/wake";
 import { schlafNorm } from "./engines/schlafGuete";
@@ -545,13 +546,18 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // etwas ueber heute sagt. Ging in diesem Lauf schon etwas raus, wartet das
   // Angebot auf den naechsten Tick; sein Turnus-Schluessel bleibt so lange
   // offen, es geht also nichts verloren.
-  const stillGeblieben =
-    out.briefing !== "gesendet" &&
-    out.alarm !== "gesendet" &&
-    out.korrektur !== "gesendet" &&
-    out.ernaehrung !== "gesendet";
-  if (!stillGeblieben) {
-    out.screening = "verschoben (heute kam schon eine Nachricht)";
+  const darf = darfScreeningRaus({
+    stunde: aktuelleStunde,
+    ruheAbStunde: RUHE_AB_STUNDE,
+    ruheBisStunde: RUHE_BIS_STUNDE,
+    schonGesendet:
+      out.briefing === "gesendet" ||
+      out.alarm === "gesendet" ||
+      out.korrektur === "gesendet" ||
+      out.ernaehrung === "gesendet",
+  });
+  if (!darf.erlaubt) {
+    out.screening = darf.grund;
   } else {
     const faellig = pruefeScreeningAngebote({
       geschlecht: leseGeschlecht(profile.sex),
@@ -561,6 +567,11 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       level: (profile.level ?? "amateur") as Parameters<typeof pruefeScreeningAngebote>[0]["level"],
       sport: profile.sport ?? "",
       zweitsportarten: Array.isArray(profile.secondarySports) ? profile.secondarySports : [],
+      // RF-16 gilt fuer ALLE RF-Regeln: das Check-in fragt ausdruecklich nach
+      // dem Zyklus, also braucht es die Einwilligung. Das Geschlecht allein
+      // reicht nicht — es ist seit der TDEE-Runde ein eigenes Feld fuer die
+      // Kalorienrechnung und sagt nichts ueber eine Einwilligung.
+      zyklusEinwilligung: profile.cycleConsentAt != null,
     });
     // Hoechstens EINES pro Lauf — und zwar das erste, dessen Turnus-Schluessel
     // noch frei ist (siehe waehleAngebot; die Auswahl steht dort, damit sie
