@@ -20,6 +20,7 @@
 import type { PerformanceSettings } from "@/db/schema";
 import { HEALTH_CONTEXT_DAYS } from "./coach";
 import { getActivities, getHealthMetrics } from "./repo";
+import { istAthletin } from "./geschlecht";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { activityLoad, computeAcwr, computeLoadSeries, LAST_ZEILEN, lastZeilenWarnung, wochenVolumenSprung, type LoadActivity } from "./trainingLoad";
 import { mergeDuplicateActivities } from "./analyticsShaping";
@@ -450,10 +451,12 @@ export function flagWochenRueckblick(params: {
    */
   activities: LoadActivity[];
   today: string;
+  /** RF-01.3: bei Athletinnen brauchen HRV und Ruhepuls ein Zweitsignal. */
+  zweitsignalPflicht?: boolean;
   /** Wie viele Vorwochen geprueft werden. 12.2 verlangt drei Wochen insgesamt. */
   wochen?: number;
 }): number {
-  const { days, dailyLoadByDate, activities, today, wochen = NFOR_WOCHEN - 1 } = params;
+  const { days, dailyLoadByDate, activities, today, zweitsignalPflicht, wochen = NFOR_WOCHEN - 1 } = params;
   const tagVersatz = (iso: string, tage: number): string => {
     const d = new Date(`${iso}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + tage);
@@ -478,6 +481,20 @@ export function flagWochenRueckblick(params: {
       acwr: computeAcwr(dailyLoadByDate, anker),
       tsbSeries: tsbBisAnker,
       weeklyVolumeJumpPct: wochenVolumenSprung(activities, anker),
+      // RF-01.3 GILT AUCH RUECKWIRKEND — und hier haerter als in der Gegenwart.
+      //
+      // Ohne diesen Durchgriff entsteht die NFOR-Eskalation bei einer Athletin
+      // aus genau dem Muster, das RF-01 als ERWARTBAR beschreibt: HRV faellt in
+      // der Lutealphase um 3-9 %, der Ruhepuls steigt um rund 3 %. Beides
+      // zusammen ergibt "reduzieren", Woche fuer Woche — und drei solche Wochen
+      // in Folge sind der Weg in den Fachverweis.
+      //
+      // Dass RPE und Stress hier bewusst fehlen (siehe oben), macht die Sache
+      // strenger, nicht kaputt: als Zweitsignal bleibt der Schlaf, der in
+      // `days` steht. Eine Athletin, deren Schlaf in Ordnung ist, kann damit
+      // allein ueber HRV und Ruhepuls keine Eskalation mehr ausloesen. Genau
+      // das ist der Zweck.
+      zweitsignalPflicht,
       // RPE und Stress bleiben hier bewusst weg: beide sind zeitpunktbezogene
       // Selbstauskuenfte, die wir rueckwirkend nicht sauber dem richtigen Tag
       // zuordnen koennen. Die Rueckrechnung ist damit eher zu vorsichtig als
@@ -519,6 +536,16 @@ export async function loadOverloadVerdict(
   performanceSettings: PerformanceSettings | null,
   today: string,
   sourcePriority: string[] | null | undefined,
+  /**
+   * Geschlecht des Athleten, fuer RF-01.3.
+   *
+   * Als Parameter und nicht selbst geladen: der einzige Aufrufer
+   * (app/api/cron/plan-review) hat das Profil ohnehin in der Hand, und eine
+   * zusaetzliche Abfrage in einem Cron-Lauf mit knappem Zeitbudget waere
+   * Verschwendung. Fehlt der Wert, gilt das bisherige Verhalten — RF-16
+   * verbietet, aus einem fehlenden Geschlecht etwas abzuleiten.
+   */
+  sex?: string | null,
 ): Promise<OverloadVerdict> {
   const [rohAktivitaeten, healthDays] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
@@ -551,6 +578,7 @@ export async function loadOverloadVerdict(
     restingHrMethod: h.restingHrMethod,
     sleepHours: h.sleepHours,
   }));
+  const zweitsignalPflicht = istAthletin(sex);
   return detectOverload({
     days: overloadTage,
     acwr: computeAcwr(dailyLoadByDate, today),
@@ -558,6 +586,13 @@ export async function loadOverloadVerdict(
     weeklyVolumeJumpPct: wochenVolumenSprung(activities, today),
     recentRpe,
     stressWerte: healthDays.map((h) => h.stressScore),
-    flagWochenInFolge: flagWochenRueckblick({ days: overloadTage, dailyLoadByDate, activities, today }),
+    zweitsignalPflicht,
+    flagWochenInFolge: flagWochenRueckblick({
+      days: overloadTage,
+      dailyLoadByDate,
+      activities,
+      today,
+      zweitsignalPflicht,
+    }),
   });
 }

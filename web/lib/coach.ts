@@ -2061,6 +2061,9 @@ export function buildAthleteContext(params: {
       dailyLoadByDate,
       activities: einheiten,
       today,
+      // RF-01.3 gilt auch fuer die Rueckrechnung: sonst entstuende die
+      // NFOR-Eskalation bei einer Athletin aus dem Lutealmuster allein.
+      zweitsignalPflicht: istAthletin(profile.sex),
     }),
   });
 

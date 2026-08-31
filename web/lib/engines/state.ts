@@ -177,6 +177,8 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
       dailyLoadByDate: dailyLoad,
       activities,
       today,
+      // RF-01.3 gilt auch fuer die Rueckrechnung.
+      zweitsignalPflicht: istAthletin(profile.sex),
     }),
   });
 
