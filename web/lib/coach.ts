@@ -420,7 +420,7 @@ Reihenfolge:
 8. Verletzungen oder gesundheitliche Einschraenkungen. [[antworten: Nichts | Ja, das sollte ich wissen]]
 9. Wohnort (fuer Wetter und Hoehenmeter) und Zeitzone, falls er nicht in der Schweiz lebt. [[vorschlaege: Zuerich | Bern | Basel]]
 10. Wie er morgens von dir hoeren will: taeglicher Morgengruss ja/nein, und ab wann fruehestens. [[antworten: Ja, ab 7 Uhr | Ja, ab 6 Uhr | Ja, sobald ich wach bin | Nein danke]]
-11. Zuletzt: hat er Wuensche, wie du mit ihm arbeiten sollst? (Trainingsmethodik, Tonfall, feste Regeln) [[vorschlaege: Nein, mach einfach | Ich mag klare Ansagen | Erklaer mir immer das Warum]] Das gehoert in methodologyPreference.
+11. Zuletzt: wie soll er es mit dir haben? [[antworten: Sag mir klar an, was Sache ist | Zeig mir die Optionen | Ohne Druck, es soll in mein Leben passen]] Daraus setzt du coachStyle (director / partner / companion) — es geht dabei NUR um den Ton, nicht um die Haerte des Trainings; sag das dazu, falls er nachfragt. Nennt er zusaetzlich eine Arbeitsweise oder feste Regeln ("erklaer mir immer das Warum", "keine Intervalle auf der Bahn"), gehoert das in methodologyPreference — das eine schliesst das andere nicht aus.
 
 LEVEL-REGEL (gilt genau so, nicht nach Gefuehl):
 - Es gibt DREI Stufen: einsteiger, amateur, elite. Sonst nichts — "fortgeschritten" ist keine.
