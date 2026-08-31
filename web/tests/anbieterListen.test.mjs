@@ -136,8 +136,13 @@ test("jeder Geraete-Syncer steht in allen Listen, die ihn brauchen", () => {
 test("GEGENPROBE: die Pruefung schlaegt an, wenn eine Liste einen Anbieter verliert", () => {
   // Ohne diesen Test waere nicht unterscheidbar, ob oben die Listen stimmen
   // oder die Regex einfach nichts findet.
+  // Beschaedigt wird ein Anbieter aus der MITTE, nicht der letzte: die
+  // Listen wachsen, und ein Muster, das am Listenende ansetzt, hoert beim
+  // naechsten Eintrag still auf zu greifen. Genau das ist beim Ergaenzen von
+  // Zwift und MyWhoosh passiert — die Gegenprobe wurde gruen, weil sie nichts
+  // mehr beschaedigte.
   const faelle = [
-    ["SYNCABLE_PROVIDERS", { ...QUELLEN, repo: QUELLEN.repo.replace('"suunto"] as const', "] as const") }, /SYNCABLE/],
+    ["SYNCABLE_PROVIDERS", { ...QUELLEN, repo: QUELLEN.repo.replace('"suunto", "zwift"', '"zwift"') }, /SYNCABLE/],
     [
       "SOURCE_BY_PROVIDER",
       { ...QUELLEN, trennen: QUELLEN.trennen.replace('suunto: "Suunto",', "") },
