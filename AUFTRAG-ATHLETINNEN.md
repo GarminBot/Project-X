@@ -7,7 +7,7 @@
 | 0 Boden sichern | ✅ `23b160f` — vier Fehler behoben, Dokument im Repo |
 | 1 Zielgruppe erfassen | ⏸ wartet: die Migration und die Erfassungsfelder kollidieren mit der laufenden Flo-Anbindung in einer anderen Session |
 | 2 RF-01.3/01.4 | ✅ `049cf7c` — kein Downgrade aus HRV/Ruhepuls allein, zwei Sprachregeln |
-| 3 Zufuhr-Signal + RF-08(a) | offen — beruehrt `lib/reds.ts` |
+| 3 Zufuhr-Signal + RF-08(a) | ✅ `8a70d38` (Zufuhr) + `3076e75` (RF-08a Schwellen und Sprache). Offen bleibt die Ausschlusspruefung (Verhuetung, Schwangerschaft) — sie braucht Felder aus Phase 1 |
 | 4 Phasenmodell | 🚪 Tor: mindestens eine Athletin mit ≥3 erfassten Zyklen |
 | 5 RF-02/06/07/08(b)(c) | offen — braucht Phase 1 (Symptom-Feld) und Phase 4 |
 | 6 RF-09/10/11/12 | offen |
@@ -18,6 +18,19 @@
 Phase 1 gebaut. Grund: Phase 1 braucht eine Migration auf `health_metrics` und `athlete_profiles` und fasst genau die Dateien an, in denen parallel die
 Anbindung von Flo entsteht. Phase 2 braucht keine Migration und ist zugleich die
 Haelfte von RF-01, die OHNE Zyklusdaten wirkt.
+
+**Zwei Befunde aus der Umsetzung, die den Plan aendern:**
+
+- `lib/kontextBausteine.ts` ist **toter Code**. Das Modul wurde gebaut, damit die
+  Bausteine des Athletenkontexts von einer Stelle kommen — `ladeKontextBausteine`
+  und `planFelder` haben repo-weit null Referenzen. Die Drift, die es verhindern
+  sollte, besteht unveraendert. Wer dort etwas ergaenzt, ergaenzt totem Code ein Feld.
+  Die neue Ladefunktion liegt deshalb in `lib/mahlzeitenFenster.ts`.
+- Die Energie-Domaene des REDs-Screenings war **blind**: `lib/coach.ts` uebergab
+  dauerhaft `tage: []`. Von vier Signalen war eines strukturell tot, und zwar das,
+  das dem Namen des Screenings entspricht. Das ist die Vorbedingung fuer RF-08 —
+  ohne sie waere die Menstruationsfunktion bei einer Athletin das einzige Signal
+  ihrer Domaene, das feuern kann.
 
 **Arbeitsweise:** Phasen einzeln liefern, nach jedem Block Stopp und Rückmeldung.
 Zwei Phasen (4 und 8) haben eine ausdrückliche **Torbedingung** — sie werden erst
