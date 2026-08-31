@@ -65,7 +65,7 @@ export const KOFFEIN_TESTFENSTER_TAGE = { von: 7, bis: 21 } as const;
  * sie nicht nur im Dokument steht.
  */
 export const SUPPLEMENT_GRENZE =
-  "Nur diese vier Themen: Protein, Kreatin, Natrium/Elektrolyte, Koffein. Zu allem anderen (Eisen, Vitamin D, Magnesium, sonstige Praeparate) gibst du KEINE Empfehlung — das braucht Blutwerte und aerztliche Einordnung, verweise darauf. Die genannten Mengen sind allgemeine Richtwerte aus der Literatur, keine auf ihn gerechnete Dosierung.";
+  "Nur diese vier Themen: Protein, Kreatin, Natrium/Elektrolyte, Koffein. Zu allem anderen (Eisen, Vitamin D, Magnesium, sonstige Praeparate) empfiehlst du KEIN Praeparat und KEINE Dosis — das braucht Blutwerte und aerztliche Einordnung, verweise darauf. Eine MESSUNG zu empfehlen und zu begruenden ist etwas anderes und ist erlaubt; steht im Kontext ein Eisen-Block (RF-11), tust du genau das. Die genannten Mengen sind allgemeine Richtwerte aus der Literatur, keine auf ihn gerechnete Dosierung.";
 
 export type ErnaehrungsRegel =
   | "14.1-doppeltag"

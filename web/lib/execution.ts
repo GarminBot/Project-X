@@ -333,6 +333,26 @@ export function efTrend(
  */
 export const ADHAERENZ_SCHWELLE = 0.85;
 
+/**
+ * "Haelt sich an den Plan, wird trotzdem nicht besser" — die drei Bedingungen
+ * von Abschnitt 6.4, OHNE die Ursachen-Bedingung.
+ *
+ * Eigene Funktion, weil dieselbe Lage zwei Auswertungen speist: den
+ * Flaschenhals-Hinweis unten (Ursache Schlaf oder Ernaehrung) und RF-11
+ * (Ursache Eisen, lib/eisen.ts). Stuende sie zweimal im Code, koennten die
+ * Schwellen auseinanderlaufen und der Athlet bekaeme zwei widersprechende
+ * Aussagen ueber dieselbe Datenlage.
+ */
+export function stagniertTrotzAdhaerenz(e: {
+  adhaerenz: number | null;
+  geplanteTage: number;
+  kpiStagniert: boolean;
+}): boolean {
+  if (e.adhaerenz == null || e.geplanteTage < 6) return false;
+  if (e.adhaerenz < ADHAERENZ_SCHWELLE) return false;
+  return e.kpiStagniert;
+}
+
 export function erkenneFlaschenhals(e: {
   /** Anteil absolvierter geplanter Einheiten, 0-1. */
   adhaerenz: number | null;
@@ -344,16 +364,18 @@ export function erkenneFlaschenhals(e: {
   schlafAuffaellig: boolean;
   ernaehrungAuffaellig: boolean;
 }): string {
-  if (e.adhaerenz == null || e.geplanteTage < 6) return "";
-  if (e.adhaerenz < ADHAERENZ_SCHWELLE) return "";
-  if (!e.kpiStagniert) return "";
+  if (!stagniertTrotzAdhaerenz(e)) return "";
   if (!e.schlafAuffaellig && !e.ernaehrungAuffaellig) return "";
 
   const ursachen = [e.schlafAuffaellig ? "Schlaf" : null, e.ernaehrungAuffaellig ? "Ernaehrung" : null]
     .filter(Boolean)
     .join(" und ");
+  // stagniertTrotzAdhaerenz hat den null-Fall bereits ausgeschlossen; der
+  // Compiler sieht das durch den Funktionsaufruf hindurch nicht. Ein zweites
+  // if waere ein Zweig, den nie jemand erreicht — der Ersatzwert ist ehrlicher.
+  const quote = e.adhaerenz ?? 0;
   return (
-    `Der Plan wird eingehalten (${Math.round(e.adhaerenz * 100)} % der Einheiten), die Werte verbessern sich trotzdem nicht. ` +
+    `Der Plan wird eingehalten (${Math.round(quote * 100)} % der Einheiten), die Werte verbessern sich trotzdem nicht. ` +
     `Auffaellig ist im selben Zeitraum ${ursachen} — sehr wahrscheinlich liegt der limitierende Faktor DORT, nicht im Training. ` +
     `Sprich das an und schlag NICHT als Erstes eine Planaenderung vor.`
   );

@@ -462,6 +462,8 @@ export type ProactiveRunLog = {
   ernaehrungGrund?: string;
   /** KI-Zweitmeinung zur Belastung — was der Lauf damit getan hat und warum. */
   zweitmeinung?: string;
+  /** Screening-Angebot (RF-09 LEAF-Q, RF-10 Eisen): was dieser Lauf getan hat. */
+  screening?: string;
 };
 
 /**

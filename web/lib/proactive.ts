@@ -23,6 +23,8 @@ import { KEIN_KANAL, zustellen, zustellwege } from "./deliver";
 import { dispatchWatchSync } from "./plan";
 import { checkHealthAlerts } from "./healthAlert";
 import { checkNutritionSufficiency } from "./nutrition";
+import { pruefeScreeningAngebote, waehleAngebot } from "./screeningAngebote";
+import { leseGeschlecht } from "./geschlecht";
 import { pruefeAufwachen } from "./engines/wake";
 import { schlafNorm } from "./engines/schlafGuete";
 import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
@@ -138,6 +140,8 @@ export type ProactiveOutcome = {
   korrekturGrund?: string;
   /** KI-Zweitmeinung zur Belastung (lib/zweitmeinung.ts): Status dieses Laufs. */
   zweitmeinung?: string;
+  /** Screening-Angebot (RF-09 LEAF-Q, RF-10 Eisen): was dieser Lauf getan hat. */
+  screening?: string;
 };
 
 /**
@@ -532,6 +536,57 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     // Grund)", weil der letzte Lauf um 17:21 lag. Der Unterschied zwischen
     // "noch nicht dran" und "geprüft" muss ablesbar sein.
     out.ernaehrungGrund = `Erst ab ${NUTRITION_CHECK_HOUR} Uhr (Ortszeit) — jetzt ist es ${aktuelleStunde} Uhr.`;
+  }
+
+  // ── Screening-Angebote: LEAF-Q (RF-09) und Eisen (RF-10) ─────────────────
+  //
+  // Ganz zum Schluss und hoechstens EINES pro Lauf. Beides sind Angebote ohne
+  // Dringlichkeit — sie duerfen nie mit einer Nachricht konkurrieren, die
+  // etwas ueber heute sagt. Ging in diesem Lauf schon etwas raus, wartet das
+  // Angebot auf den naechsten Tick; sein Turnus-Schluessel bleibt so lange
+  // offen, es geht also nichts verloren.
+  const stillGeblieben =
+    out.briefing !== "gesendet" &&
+    out.alarm !== "gesendet" &&
+    out.korrektur !== "gesendet" &&
+    out.ernaehrung !== "gesendet";
+  if (!stillGeblieben) {
+    out.screening = "verschoben (heute kam schon eine Nachricht)";
+  } else {
+    const faellig = pruefeScreeningAngebote({
+      geschlecht: leseGeschlecht(profile.sex),
+      introAbgeschlossen: profile.coachIntroCompleted === true,
+      memberSince: profile.memberSince ?? null,
+      heute: todayIso,
+      level: (profile.level ?? "amateur") as Parameters<typeof pruefeScreeningAngebote>[0]["level"],
+      sport: profile.sport ?? "",
+      zweitsportarten: Array.isArray(profile.secondarySports) ? profile.secondarySports : [],
+    });
+    // Hoechstens EINES pro Lauf — und zwar das erste, dessen Turnus-Schluessel
+    // noch frei ist (siehe waehleAngebot; die Auswahl steht dort, damit sie
+    // pruefbar ist).
+    const a = await waehleAngebot(faellig, (kind, key) => claimNotification(userId, kind, key));
+    if (!a) {
+      out.screening = faellig.length === 0 ? "nichts faellig" : "schon-gesendet";
+    } else {
+      try {
+        const wege = await zustellwege(userId);
+        const r = await zustellen(wege, a.text, `Screening: ${a.art}`);
+        if (r.ok) {
+          await confirmNotification(userId, a.kind, a.dedupKey);
+          const { addCoachMessage } = await import("./repo");
+          await addCoachMessage(userId, "assistant", a.text).catch(() => {});
+          out.screening = `gesendet (${a.art})`;
+        } else {
+          await releaseNotification(userId, a.kind, a.dedupKey);
+          out.screening = `fehler: ${r.fehler ?? "Zustellung fehlgeschlagen"}`;
+        }
+      } catch (err) {
+        await releaseNotification(userId, a.kind, a.dedupKey).catch(() => {});
+        out.screening = "fehler";
+        console.error(`Screening-Angebot für ${userId} fehlgeschlagen:`, err);
+      }
+    }
   }
 
   // ── SPUR: was dieser Lauf getan hat ──────────────────────────────────────

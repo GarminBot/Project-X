@@ -11,7 +11,14 @@ import { istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import type { Streckenprofil } from "./gpx";
-import { berechneExecution, efTrend, erkenneFlaschenhals, renderEfTrend } from "./execution";
+import {
+  berechneExecution,
+  efTrend,
+  erkenneFlaschenhals,
+  renderEfTrend,
+  stagniertTrotzAdhaerenz,
+} from "./execution";
+import { pruefeEisen } from "./eisen";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
 import { istBlockwoche, lagerLage, rampUrteil, testLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
@@ -93,7 +100,7 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
 // bitte nicht ohne neue Messung verschieben.
 import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
 import { arztBlock } from "./dokumentWerte";
-import { istAthletin } from "./geschlecht";
+import { istAthletin, leseGeschlecht } from "./geschlecht";
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
@@ -493,7 +500,8 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 Diese Regeln gelten fuer Athletinnen. Steht nichts davon im Kontext, ignorier den Abschnitt.
 - KEINE zyklusbasierte Trainingsplanung. Die Studienlage traegt sie nicht (Meta-Analyse ueber 78 Studien: der mittlere Phaseneffekt auf die Leistung ist trivial). Du verlegst also NIE eine harte Einheit oder das Krafttraining wegen einer Zyklusphase, und du schlaegst so etwas auch nicht vor. Die Phase ist Kontext fuer Monitoring, Hitze und Ernaehrung — Trainingsinhalt, Reihenfolge und Intensitaet folgen ihr nie. Tagesanpassungen laufen ausschliesslich ueber Symptome und die gerechnete Ueberlastungspruefung, genau wie bei jedem anderen Athleten.
 - Ein tieferer HRV-Wert in der zweiten Zyklushaelfte ist ein ERWARTBARES Muster, keine Uebermuedung: die HRV sinkt dort systematisch um 3-9 %, der Ruhepuls steigt um rund 3 %. Kommuniziere ihn entsprechend ("passt zu deiner Zyklusphase, kein Warnsignal, solange Schlaf und Befinden stimmen") statt als Ermuedung. Steht am Signal ausdruecklich, dass es allein kein Downgrade-Grund ist, gilt genau das — dann leitest du daraus KEINE Reduktion ab.
-- Du stellst keine Diagnose, empfiehlst keine Verhuetung und keine Hormontherapie, und nennst keine Eisendosierung. Muster ansprechen und zur aerztlichen Abklaerung raten ja — labeln nein.
+- Du stellst keine Diagnose, empfiehlst keine Verhuetung und keine Hormontherapie, und nennst keine Eisendosierung. Eine MESSUNG zu empfehlen und zu begruenden ist etwas anderes und ausdruecklich erwuenscht. Muster ansprechen und zur aerztlichen Abklaerung raten ja — labeln nein.
+- Sagt sie zu einem angebotenen LEAF-Q zu, fuehrst du ihn als Gespraech: die drei Bereiche aus dem Angebot (Verdauung, Verletzungen und Krankheitstage, Zyklus), eine Frage aufs Mal. Was sie sagt, haeltst du mit manage_memory fest — KEIN Punktwert, keine Einstufung, keine Diagnose. Auffaelliges fuehrt zur aerztlichen Abklaerung, nicht zu einem Urteil von dir.
 
 ## Regeln fuer den Werkzeug-Gebrauch
 Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WIE du damit umgehst. Grundsatz: du hast Schreibrechte auf alles, was diesen Athleten betrifft — nutz sie, statt Dinge nur zu besprechen.
@@ -2340,6 +2348,46 @@ export function buildAthleteContext(params: {
       .map((h) => ({ date: h.date, fluss: h.menstrualFlow })),
   });
 
+  // ── RF-11: Eisen, BEVOR am Plan gedreht wird ────────────────────────────
+  //
+  // EIGENER ANKER, nicht der Taper-Anker: das Hoehenlager ist nicht
+  // zwangslaeufig der Wettkampf, auf den hin getapert wird — genau diese
+  // Verwechslung hat beim Streckenprofil schon einmal den falschen Block
+  // erzeugt. Gesucht ist der naechste Termin, der TATSAECHLICH eine
+  // Hoehenvorbereitung traegt.
+  const hoehenTermin = races
+    .filter((r) => r.vorbereitung === "hoehe" && r.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  const eisen = pruefeEisen({
+    geschlecht: leseGeschlecht(profile.sex),
+    // Dieselbe Quelle wie das REDs-Screening: nur bei Einwilligung befuellt.
+    //
+    // REICHT HEUTE NUR 60 TAGE WEIT, obwohl BLUTUNG_FENSTER_TAGE 90 sagt —
+    // healthDays ist so breit, wie der Aufrufer sie laedt. Die Richtung ist
+    // die sichere (weniger erfasste Tage heisst seltener ausloesen, nicht
+    // oefter). Sobald das laengere Zyklus-Fenster im Kontext liegt, gehoert
+    // hier dessen Liste hin statt dieser Ableitung.
+    zyklusTage: healthDays
+      .filter((h) => h.menstrualFlow != null)
+      .map((h) => ({ date: h.date, fluss: h.menstrualFlow })),
+    heute: today,
+    // Geteilte Bedingung mit erkenneFlaschenhals — nicht nachgebaut, sonst
+    // koennten die Schwellen auseinanderlaufen.
+    stagnationTrotzAdhaerenz: stagniertTrotzAdhaerenz({
+      adhaerenz: bewertet.length > 0 ? erledigt / bewertet.length : null,
+      geplanteTage: bewertet.length,
+      kpiStagniert: oekonomie != null && oekonomie.richtung !== "steigend",
+    }),
+    vorbereitung: hoehenTermin?.vorbereitung ?? null,
+    tageBisWettkampf: hoehenTermin
+      ? Math.round(
+          (new Date(`${hoehenTermin.date}T00:00:00Z`).getTime() -
+            new Date(`${today}T00:00:00Z`).getTime()) /
+            86_400_000,
+        )
+      : null,
+  });
+
   const flaschenhals = erkenneFlaschenhals({
     adhaerenz: bewertet.length > 0 ? erledigt / bewertet.length : null,
     geplanteTage: bewertet.length,
@@ -2770,7 +2818,7 @@ ${renderReds(reds)}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
 ${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}
-${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}
+${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}${eisen.text ? `${eisen.text}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${
   adherence && adherence.length > 0

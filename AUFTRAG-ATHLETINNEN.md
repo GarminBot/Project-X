@@ -10,7 +10,7 @@
 | 3 Zufuhr-Signal + RF-08(a) | ✅ `8a70d38` (Zufuhr) + `3076e75` (RF-08a Schwellen und Sprache). Offen bleibt die Ausschlusspruefung (Verhuetung, Schwangerschaft) — sie braucht Felder aus Phase 1 |
 | 4 Phasenmodell | 🚪 Tor: mindestens eine Athletin mit ≥3 erfassten Zyklen |
 | 5 RF-02/06/07/08(b)(c) | offen — braucht Phase 1 (Symptom-Feld) und Phase 4 |
-| 6 RF-09/10/11/12 | offen |
+| 6 RF-09/10/11/12 | ✅ **teilweise** — RF-09, RF-10, RF-11 gebaut und geprüft. RF-12 verschoben: sein Ausstieg braucht `koerperkomposition_geklaert_am`, also eine Migration aus Phase 1 |
 | 7 RF-03/04/05/13 | offen — alle vier setzen die geschaetzte Phase aus Phase 4 voraus |
 | 8 RF-14/15 | 🚪 Tor: Athletin in einer Pivot-Sportart bzw. ≥45 Jahre |
 
@@ -452,6 +452,36 @@ Dazu: Punkt 6 der Morgengruss-Anleitung warnt vor einer "Pflichtfrage jeden Morg
 **RF-12 (E4)** — Gewichtsanzeige ausblenden (Dashboard, `WeightNutritionPanel`, `GarminPanel`, `gewichtsZeile`), Verarbeitung unangetastet, Ausstieg über `koerperkomposition_geklaert_am`. `/analytics` lädt das RED-S-Urteil heute gar nicht (es entsteht nur in `buildAthleteContext`) — es braucht dort einen eigenen Aufruf.
 
 **Verifikation:** `tests/reds.test.mjs` erweitern; Ausschlussprüfung je Verhütungstyp; Regression Mann/Athletin ohne Tracking; RF-12 in beide Richtungen (ausgeblendet, nach Klärung wieder sichtbar, TDEE durchgehend unverändert).
+
+### Was gebaut wurde
+
+**RF-11** (`lib/eisen.ts`, im Kontext als eigener Block): drei Auslöser — zwei als `stark` erfasste Blutungstage in 90 Tagen, Stagnation trotz Adhärenz, und ein Höhenlager in 28-84 Tagen. Die Stagnations-Bedingung ist mit `erkenneFlaschenhals` **geteilt** (`stagniertTrotzAdhaerenz`, aus `lib/execution.ts` exportiert) statt nachgebaut: zweimal dieselbe Schwelle im Code hätte auseinanderlaufen und der Athletin zwei widersprechende Aussagen über dieselbe Datenlage geliefert.
+Der Höhen-Anker ist ein **eigener** — der nächste Termin mit `vorbereitung = "hoehe"`, nicht der Taper-Anker. Dieselbe Verwechslung hat beim Streckenprofil schon einmal den falschen Block erzeugt.
+
+**RF-09 und RF-10** (`lib/screeningAngebote.ts`, proaktiv über `sent_notifications`): LEAF-Q im 10-Wochen-Takt ab Woche 2, Eisen an der Testwoche mit Jahres- bzw. Halbjahresschlüssel je nach Ausdauerfokus (Zweitsportarten zählen mit). Beide **ohne Modellaufruf** — die Texte stehen inhaltlich fest, und ein Modellaufruf bräuchte für zwei Sätze den vollen Athletenkontext. Höchstens ein Angebot pro Lauf, und keines, wenn in diesem Lauf schon eine Nachricht rausging.
+
+**Der Prompt-Konflikt ist gelöst, wie geplant:** `SUPPLEMENT_GRENZE` verbietet jetzt "KEIN Praeparat und KEINE Dosis" statt "KEINE Empfehlung" und erlaubt die Messung ausdrücklich. Das deckt sich mit der Selbstbeschränkung des Dokuments (Zeile 234: *"Es nennt keine Eisendosierung – nur die Empfehlung zur Messung"*).
+
+### Drei Entscheidungen, die vom Entwurf abweichen
+
+**1. Die `redsVerdacht`-Unterdrückung des LEAF-Q ist gestrichen.** Sie stand nicht im Dokument, sondern war meine Ergänzung ("wer im Verdachtsweg steht, braucht keinen Fragebogen mehr"). Fachlich ist sie falsch herum — der LEAF-Q **ist** das Screening-Instrument für genau diese Lage (6.1). Technisch wäre sie teuer: der Verdacht ist nirgends gespeichert, er entsteht in `screenEnergieverfuegbarkeit` aus zwölf Eingaben. Ihn im proaktiven Lauf nachzubauen wäre eine zweite Auflösung derselben Beurteilung — genau das, was dieses Projekt nicht mehr tut.
+
+**2. RF-12 ist verschoben, nicht übergangen.** Das Ausblenden selbst wäre in einer Stunde gebaut; der **Ausstieg** braucht `koerperkomposition_geklaert_am`, und das ist eine Migration. Im Baum liegt seit dieser Woche eine offene fremde Migration (`0081`) aus der Supabase-Sitzung — eine zweite daneben zu erzeugen riskiert eine Nummernkollision, und eine Ausblendung ohne Ausstieg wäre entweder dauerhaft oder verschwände unbemerkt wieder. RF-12 gehört damit ins Phase-1-Bündel.
+
+**3. Ein Fehler in meiner eigenen Verdrahtung, gefunden beim Schreiben des Tests.** Der proaktive Lauf nahm blind `faellig[0]` und reservierte nur diesen. Fallen beide Angebote in dieselbe Woche, hätte die Reservierung des **ersten** das zweite mitblockiert, obwohl dessen eigener Turnusschlüssel offen ist — beim Eisen-Angebot heisst das Monate. Die Auswahl liegt jetzt als `waehleAngebot` neben der Regel und ist geprüft; die Reihenfolge ist nach **Seltenheit** sortiert (Eisen vor LEAF-Q), damit im Konflikt der seltenere Termin gewinnt.
+
+### Ein benannter Folgepunkt
+
+`BLUTUNG_FENSTER_TAGE` ist 90, `healthDays` reicht im Kontext aber nur 60 Tage zurück — RF-11s Blutungszählung sieht heute also weniger, als sie soll. Die Richtung ist die sichere (weniger erfasste Tage heisst seltener auslösen, nie öfter), und das steht so im Code. Eine parallele Sitzung baut gerade ein längeres Zyklus-Fenster für den Kontext (`getZyklusTage`, 90 Tage); sobald das committet ist, gehört dessen Liste in `pruefeEisen` statt der Ableitung aus `healthDays`. Bewusst NICHT vorweggenommen: mein Commit hätte sonst an ihrer noch uncommitteten Variable gehangen und wäre für sich nicht baubar gewesen.
+
+### Verifikation (37 Prüfungen, alle grün)
+
+`tests/eisen.test.mjs` (14), `tests/screeningAngebote.test.mjs` (18), `tests/eisenKontext.test.mjs` (4, gegen die echte lokale Datenbank über `buildAthleteContext` — denselben Weg wie der Chat), plus die Trennlinie im Prompt.
+Schwerpunkt liegt auf dem **Nicht**-Auslösen: Regression Mann und `unbekannt` bei identischer Datenlage, ein einzelner starker Tag reicht nicht, Blutungen ausserhalb des Fensters zählen nicht, beide Ränder des Höhenfensters, kein Text nennt je eine Dosis. Ein Eisen-Hinweis ohne Anlass wäre eine unbelegte Unterstellung über ihren Körper — dieselbe Fehlerklasse wie die "du isst zu wenig"-Nachricht an jemanden, der das Foto-Feature nur nicht nutzt.
+
+**Gegenprobe durchgeführt:** jeder der fünf Fixes einzeln neutralisiert, jedes Mal fielen **genau** die dafür gebauten Tests (Geschlechtssperre, Prioritätsreihenfolge, Auswahl-Schleife, präzisierte `SUPPLEMENT_GRENZE`, Verdrahtung in den Kontext). Ohne diesen Schritt wäre nicht belegt, dass die Wächter messen, was sie behaupten.
+
+**Nicht verifizierbar (unverändert):** es gibt weiterhin keine Athletin in Produktion — vier Konten, `sex` = m/m/null/null, null Einwilligungen, null `menstrual_flow`-Zeilen. Alles hier Gebaute ist gegen Fixtures und die lokale Datenbank geprüft, nicht gegen einen echten Menschen.
 
 ---
 
