@@ -986,6 +986,35 @@ export const activities = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     date: text("date").notNull(), // ISO YYYY-MM-DD
+    /**
+     * Wann die Einheit begonnen hat — als ORTSZEIT des Athleten.
+     *
+     * ── WARUM TEXT UND NICHT timestamptz ───────────────────────────────────
+     *
+     * Was hier steht, ist eine Wanduhrzeit ohne Zone: Garmin liefert
+     * "2026-08-30T08:28:54.0", Strava "…Z" — und beide MEINEN die Ortszeit am
+     * Trainingsort. Als timestamptz wuerde Postgres den einen Wert als
+     * Serverzeit und den anderen als UTC deuten und beide umrechnen. Genau
+     * dieselbe Einheit laege danach je nach Quelle Stunden auseinander.
+     *
+     * Als Text bleibt die Wanduhrzeit erhalten, und der einzige Leser
+     * (planStunde in lib/plan.ts) liest die Stunde aus der ZEICHENKETTE statt
+     * ueber new Date().getHours() — damit haengt die Zuordnung nicht mehr an
+     * der Zeitzone des Servers.
+     *
+     * ── WER SIE FUELLEN DARF ───────────────────────────────────────────────
+     *
+     * NUR Quellen, die eine Ortszeit liefern: Garmin (startTimeLocal) und
+     * Strava (start_date_local). WHOOP, Polar und Apple Health liefern
+     * ABSOLUTE Zeitstempel — die gehoeren hier nur hinein, wenn sie vorher in
+     * die Zone des Athleten umgerechnet wurden. Bis dahin bleibt das Feld dort
+     * bewusst leer: ein falscher Wert waere schlimmer als keiner, denn er
+     * kippt die AM/PM-Zuordnung lautlos.
+     *
+     * Manuell erfasste Einheiten haben keine — der Tag faellt dann wie bisher
+     * auf "Zuordnung unsicher" zurueck, statt zu raten.
+     */
+    startedAt: text("started_at"),
     title: text("title").notNull(),
     type: text("type").notNull(), // "Lauf" | "Rad" | "Kraft" | ...
     distanceKm: real("distance_km").notNull().default(0),

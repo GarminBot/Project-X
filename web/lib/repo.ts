@@ -832,6 +832,8 @@ export async function upsertActivities(
     durationMin: number;
     avgHr: number | null;
     avgPaceMinPerKm: number | null;
+    /** Ortszeit-Zeichenkette; nur Garmin und Strava liefern eine (siehe db/schema.ts). */
+    startedAt?: string | null;
     // Optional, weil nicht jede Quelle Leistung liefert (Oura, Apple Health)
     // und die meisten Sportarten ohnehin keine hat.
     avgWatts?: number | null;
@@ -906,6 +908,13 @@ export async function upsertActivities(
           // eigene nachliefert.
           avgHr: sql`case when coalesce(${activitiesTable.manualFields}, '[]'::jsonb) ? 'avgHr' then ${activitiesTable.avgHr} else coalesce(${item.avgHr ?? null}, ${activitiesTable.avgHr}) end`,
           avgPaceMinPerKm: sql`coalesce(${item.avgPaceMinPerKm ?? null}, ${activitiesTable.avgPaceMinPerKm})`,
+          // Ebenfalls coalesce, und hier ist es besonders wichtig: dieselbe
+          // Zeile wird von mehreren Quellen angefasst, und nur Garmin und
+          // Strava liefern eine Ortszeit. Ohne coalesce wuerde der naechste
+          // Sync eines Anbieters ohne Startzeit sie loeschen — und die
+          // AM/PM-Zuordnung fiele fuer den ganzen Tag auf "unsicher" zurueck,
+          // ohne dass irgendwo ein Fehler auftritt.
+          startedAt: sql`coalesce(${item.startedAt ?? null}, ${activitiesTable.startedAt})`,
           // Dieselbe Absicherung für die Leistungswerte: Garmin liefert sie im
           // Detailabruf, Strava in der Übersicht — wer gerade nichts hat, darf
           // den Wert der anderen Quelle nicht wegputzen.

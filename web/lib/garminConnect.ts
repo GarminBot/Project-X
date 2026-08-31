@@ -493,6 +493,11 @@ async function syncGarminActivities(userId: string, sdk: GarminConnectSDK): Prom
         activityId: a.activityId,
         externalId: `garmin-${a.activityId}`,
         date,
+        // Aus DERSELBEN Zeichenkette wie das Datum. Bisher kam die Startzeit
+        // nur ueber den Detail-Abruf (garmin_detail.startZeit), und der ist
+        // auf wenige Einheiten pro Lauf gedeckelt — eine frische Einheit hatte
+        // also stundenlang keine, obwohl der Wert in der Liste stand.
+        startedAt: a.startTimeLocal ? String(a.startTimeLocal) : null,
         title: a.activityName ?? "Garmin-Aktivität",
         type: a.activityType?.typeKey ?? "other",
         distanceKm: a.distance ? Math.round((a.distance / 1000) * 100) / 100 : 0,

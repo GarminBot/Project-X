@@ -294,6 +294,11 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
     return {
       externalId: String(a.id),
       date: a.start_date_local.slice(0, 10),
+      // Dieselbe Zeichenkette, aus der schon das Datum kommt — Stravas
+      // start_date_local ist die ORTSZEIT des Athleten (das angehaengte "Z"
+      // ist eine bekannte Eigenheit von Strava und bedeutet hier NICHT UTC).
+      // Genau das ist die Semantik, die activities.started_at verlangt.
+      startedAt: a.start_date_local,
       title: a.name,
       type: TYPE_MAP[a.type] ?? "Sonstiges",
       distanceKm: Math.round(distanceKm * 100) / 100,

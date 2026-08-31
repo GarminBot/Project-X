@@ -819,15 +819,43 @@ function ordneZu<A extends { startZeit?: string | null }>(
   if (geplantAmTag.length < 2 || slot === "ganztags" || !slot) {
     return { eigene: done, zuordnungSicher: true };
   }
-  const mitZeit = done.filter((a) => a.startZeit);
-  if (mitZeit.length !== done.length || done.length === 0) {
+  const mitZeit = done.map((a) => stundeAus(a.startZeit));
+  if (mitZeit.some((s) => s == null) || done.length === 0) {
     return { eigene: done, zuordnungSicher: false };
   }
-  const stunde = (a: A) => new Date(a.startZeit as string).getHours();
   return {
-    eigene: done.filter((a) => (slot === "am" ? stunde(a) < 12 : stunde(a) >= 12)),
+    eigene: done.filter((_, i) => (slot === "am" ? (mitZeit[i] as number) < 12 : (mitZeit[i] as number) >= 12)),
     zuordnungSicher: true,
   };
+}
+
+/**
+ * Die Stunde aus einer Ortszeit-Zeichenkette — ohne new Date().
+ *
+ * ── WARUM NICHT new Date(...).getHours() ───────────────────────────────────
+ *
+ * Hier stand `new Date(a.startZeit).getHours()`, und das ist von der Zeitzone
+ * des SERVERS abhaengig. Die beiden Quellen schreiben ihre Ortszeit naemlich
+ * unterschiedlich:
+ *
+ *   Garmin: "2026-08-30T08:28:54.0"   (ohne Zonenangabe -> als Serverzeit gedeutet)
+ *   Strava: "2026-08-30T08:28:54Z"    (mit Z -> als UTC gedeutet)
+ *
+ * Auf Vercel laeuft der Server in UTC, dort liefern beide zufaellig 8. Auf
+ * einem Entwicklungsrechner in Zuerich liefert der eine 8 und der andere 10 —
+ * dieselbe Einheit landet also je nach Quelle vormittags oder nachmittags.
+ * Ein Fehler, der in Produktion nicht auftritt und im Test zuschlaegt, ist
+ * die unangenehmste Sorte.
+ *
+ * Beide Formate MEINEN dieselbe Wanduhrzeit, und die steht in beiden an
+ * derselben Stelle der Zeichenkette. Also wird sie dort gelesen.
+ */
+export function stundeAus(wert: string | null | undefined): number | null {
+  if (!wert) return null;
+  const treffer = /^\d{4}-\d{2}-\d{2}[T ](\d{2}):/.exec(wert);
+  if (!treffer) return null;
+  const stunde = Number(treffer[1]);
+  return stunde >= 0 && stunde <= 23 ? stunde : null;
 }
 
 export function comparePlanToActual(
@@ -951,6 +979,7 @@ export async function getPlanAdherence(
     title: string;
     distanceKm: number;
     durationMin: number;
+    startedAt?: string | null;
     garminDetail?: { startZeit?: string } | null;
   }[],
   today = todayIsoZurich(),
@@ -958,11 +987,19 @@ export async function getPlanAdherence(
   const from = shiftDateStr(today, -ADHERENCE_DAYS);
   const to = shiftDateStr(today, -1);
   const past = await getPastPlannedWorkouts(userId, from, to);
-  // Die Startzeit steckt im Garmin-Detail und ist der einzige belastbare Weg,
-  // eine Aktivitaet der Morgen- oder der Abendeinheit zuzuordnen (8.4).
+  // Die Startzeit ist der einzige belastbare Weg, eine Aktivitaet der Morgen-
+  // oder der Abendeinheit zuzuordnen (8.4).
+  //
+  // Sie kommt aus activities.started_at — EINE Spalte fuer alle Quellen. Vorher
+  // stand sie nur im Garmin-Detail-jsonb, und das hatte zwei Folgen: Strava
+  // hatte GAR KEINE (391 von 391 Zeilen leer, gemessen), und selbst bei Garmin
+  // kam sie erst mit dem Detail-Abruf, der auf wenige Einheiten pro Lauf
+  // gedeckelt ist. Der Bestand wurde in Migration 0079 uebernommen, ein
+  // Rueckfall auf das jsonb-Feld ist deshalb nicht noetig — und waere ein
+  // zweiter Leser fuer denselben Fakt.
   return comparePlanToActual(
     past,
-    activities.map((a) => ({ ...a, startZeit: a.garminDetail?.startZeit ?? null })),
+    activities.map((a) => ({ ...a, startZeit: a.startedAt ?? null })),
   );
 }
 
