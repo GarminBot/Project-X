@@ -48,6 +48,7 @@ import {
 } from "./tdee";
 import { lastDaysZurich, todayIsoZurich, zurichDayKey } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
 export type NutritionTotals = { calories: number; carbs: number; protein: number; fat: number; entries: number };
 export type DayTotals = { date: string; totals: NutritionTotals };
@@ -385,7 +386,11 @@ async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string
     getMemoryEntries(userId),
   ]);
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase } = await ladePlanSicht(userId, profile);
+  const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
   return buildAthleteContext({
+    // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
+    // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
+    mahlzeitenFenster,
     profile,
     memory,
     activities,

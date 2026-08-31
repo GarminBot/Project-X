@@ -26,6 +26,7 @@ import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsFo
 } from "./repo";
 import { todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
 export type MealAnalysis = {
   dish: string;
@@ -116,8 +117,7 @@ export async function analyzeMealPhoto(
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl schon Mahlzeiten vorliegen — ausgerechnet bei der Foto-Analyse,
   // die das nächste Essen des Tages beurteilen soll.
-  const mealRange = todayRangeZurich();
-  const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
+  const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
 
   const scaleHint = opts.calibrationCm
     ? ` Auf dem Foto ist zur Grössenabschätzung der Zeigefinger des Athleten zu sehen (${opts.calibrationCm} cm lang, von der Spitze bis zum untersten Fingerknick) — nutze das als Referenzmass für die Portionsgrössen.`
@@ -190,7 +190,7 @@ export async function analyzeMealPhoto(
       {
         art: "text",
         text:
-          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday })}\n</athlete_context>`,
+          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster })}\n</athlete_context>`,
       },
     ],
   });

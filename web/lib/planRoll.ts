@@ -54,6 +54,7 @@ import { SESSION_TYPEN } from "./gating";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { darfProaktiv } from "./budget";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
+import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
 /**
  * Der Uhr-Plan aus einem Modell-Vorschlag — oder null.
@@ -171,7 +172,11 @@ export async function rollePlanWeiter(
 
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const ext = await ladePlanSicht(userId, profile, undefined, workouts);
+  const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
   const kontext = buildAthleteContext({
+    // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
+    // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
+    mahlzeitenFenster,
     profile,
     garmin,
     memory,

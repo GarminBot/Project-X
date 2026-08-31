@@ -28,6 +28,7 @@ import {
   getLatestGarminSnapshot, getVerbundeneApps } from "@/lib/repo";
 import { todayIsoZurich, todayRangeZurich } from "@/lib/time";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
+import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -48,8 +49,11 @@ export async function GET(req: Request) {
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-  const r = todayRangeZurich();
-  const mealsToday = await getMealsForDay(userId, r.start, r.end);
+  // Ueber denselben Weg wie die echten Chat-Pfade — sonst misst die Route
+  // einen Kontext, den kein Athlet bekommt (in diesem Projekt schon einmal
+  // passiert: measure sah nur den Prefix und "bewies" damit, dass Schritte
+  // fehlen).
+  const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
   const ext = await ladePlanSicht(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
   const cfg = await ladeEngineSettings();
@@ -60,6 +64,11 @@ export async function GET(req: Request) {
   });
 
   const kontext = buildAthleteContext({
+    // Muss der Chat-Pfad Zeichen fuer Zeichen sein: misst die Route einen
+    // anderen Kontext als den, den ein Athlet bekommt, belegt sie das Falsche.
+    // In diesem Projekt schon einmal passiert — measure sah nur den Prefix und
+    // "bewies" damit, dass Schritte fehlen.
+    mahlzeitenFenster,
     profile,
     garmin, memory, activities, healthDays, races,
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
@@ -119,6 +128,7 @@ export async function GET(req: Request) {
   // Denselben Kontext noch einmal in der Fassung, die die Plan-Erstellung
   // bekommt (compact=false) — plus die beiden System-Bloecke des Plan-Requests.
   const planKontext = buildAthleteContext({
+    mahlzeitenFenster,
     profile,
     garmin, memory, activities, healthDays, races,
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,

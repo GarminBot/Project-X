@@ -48,6 +48,7 @@ import type { CoachTurnLog } from "@/db/schema";
 import { todayRangeZurich } from "./time";
 import { getWeather, weatherToText } from "./weather";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
 export async function tryLinkCode(
   channel: Extract<ConnectionProvider, "telegram" | "whatsapp">,
@@ -229,8 +230,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // Gedaechtnis mitgeht.
   // Heute erfasste Mahlzeiten: sonst könnte der Coach per Telegram weder
   // sagen, was schon im Speicher steht, noch eine Angabe gezielt korrigieren.
-  const todayRange = todayRangeZurich();
-  const mealsToday = await getMealsForDay(userId, todayRange.start, todayRange.end);
+  const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
 
   // Zweiter Cache-Breakpoint auf der letzten Verlaufsnachricht: ohne ihn
   // wächst der ungecachte Anteil mit jeder Nachricht weiter, siehe
@@ -244,7 +244,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // den das Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen
   // er entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, mahlzeitenFenster, fluechtigOut: ernaehrungOut });
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",

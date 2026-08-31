@@ -58,6 +58,7 @@ import { schlafScoreAus } from "./garminSleep";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
+import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenster";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -267,7 +268,8 @@ export async function sendMorningBriefing(
     garmin: GarminSnapshot | null;
     erweiterterPlan: Awaited<ReturnType<typeof ladePlanSicht>>;
     adherence: Awaited<ReturnType<typeof getPlanAdherence>>;
-    mealsToday: Awaited<ReturnType<typeof getMealsForDay>>;
+    mealsToday: MahlzeitenFenster["heute"];
+    mahlzeitenFenster: MahlzeitenFenster["fenster"];
     weather: string;
     kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>>;
     lastCoachLines: string;
@@ -285,8 +287,7 @@ export async function sendMorningBriefing(
     // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
     // obwohl Mahlzeiten vorliegen — im Morgen-Briefing meist harmlos, aber es
     // soll nicht falsch dastehen.
-    const mealRange = todayRangeZurich();
-    const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
+    const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
     // Wetter ist der wackligste Aufruf hier (fremder Dienst, kein Vertrag mit
     // uns) und zugleich der entbehrlichste — er darf die Nachricht nie
     // verhindern.
@@ -329,6 +330,7 @@ export async function sendMorningBriefing(
       erweiterterPlan,
       adherence,
       mealsToday,
+      mahlzeitenFenster,
       weather,
       kalender,
       lastCoachLines,
@@ -341,7 +343,7 @@ export async function sendMorningBriefing(
     };
   }
 
-  const { activities, healthDays, races, memory, garmin, adherence, mealsToday, weather, kalender, lastCoachLines } = daten;
+  const { activities, healthDays, races, memory, garmin, adherence, mealsToday, mahlzeitenFenster, weather, kalender, lastCoachLines } = daten;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } =
     daten.erweiterterPlan;
 
@@ -468,7 +470,7 @@ export async function sendMorningBriefing(
     // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
     // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
     const frage = (zusatz: string) =>
-      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, kalender })}\n</athlete_context>\n\n` +
+      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
       // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
       // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
       // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte

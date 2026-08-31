@@ -40,6 +40,7 @@ import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "@/lib/d
 import { getWeather, weatherToText } from "@/lib/weather";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { istZeitueberschreitung } from "@/lib/llm/rueckfall";
+import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
 
 export const runtime = "nodejs";
 // VON 60 AUF 300 (18.08.). Die 60 waren selbst gesetzt, nicht erzwungen: mit
@@ -184,10 +185,10 @@ async function beantworteAnfrage(req: Request) {
   }
 
   const todayRange = todayRangeZurich();
-  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mealsToday, garminRow, verbundeneApps] = await Promise.all([
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mahlzeiten, garminRow, verbundeneApps] = await Promise.all([
     getMemoryEntries(user.sub),
     ladePlanSicht(user.sub, profile, races),
-    getMealsForDay(user.sub, todayRange.start, todayRange.end),
+    ladeMahlzeitenFenster(user.sub),
     getLatestGarminSnapshot(user.sub),
     // Welche Apps verbunden sind — steuert, welche Werkzeuge ueberhaupt
     // mitgeschickt werden (lib/coachTools.ts) und steht im Kontext, damit der
@@ -197,6 +198,7 @@ async function beantworteAnfrage(req: Request) {
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
+  const mealsToday = mahlzeiten.heute;
   const adherence = await getPlanAdherence(user.sub, activities);
   // Kalender: nur freigegebene, nur Struktur. Landet im FLUECHTIGEN Teil des
   // Kontexts, damit eine fremde Terminaenderung nicht den Cache entwertet.
@@ -361,7 +363,7 @@ async function beantworteAnfrage(req: Request) {
   // Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen er
   // entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, fluechtigOut: ernaehrungOut });
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage

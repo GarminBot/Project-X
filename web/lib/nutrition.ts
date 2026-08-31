@@ -40,6 +40,7 @@ import { currentTimeIn, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix } from "./coachStil";
+import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
 /**
  * Wie frisch ein Apple-Health-Eingang sein muss, damit eine externe
@@ -87,8 +88,7 @@ export type NutritionCheckResult = { gesendet: boolean; grund: string; bezahlt: 
 
 export async function checkNutritionSufficiency(userId: string): Promise<NutritionCheckResult> {
 
-  const { start, end } = todayRangeZurich();
-  const meals = await getMealsForDay(userId, start, end);
+  const { fenster: mahlzeitenFenster, heute: meals } = await ladeMahlzeitenFenster(userId);
   // Ohne geloggte Mahlzeiten gibt es nichts zu vergleichen — das heisst NICHT
   // "nichts gegessen", sondern nur "nichts fotografiert". Ein Athlet, der das
   // Foto-Feature (noch) nicht nutzt, soll deshalb NIE eine "zu wenig
@@ -222,7 +222,7 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   } catch {
     /* entbehrlich */
   }
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

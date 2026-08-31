@@ -178,6 +178,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               weather,
               kalender,
               mealsToday: s.mealsToday,
+              mahlzeitenFenster: s.mahlzeitenFenster,
               compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg,
             })}\n</athlete_context>\n\n` +
             `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme

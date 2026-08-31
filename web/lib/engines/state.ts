@@ -48,6 +48,8 @@ import { detectHealthAlerts, type HealthAlert } from "../alerts";
 import { ladeEngineSettings } from "./settings";
 import type { EngineSettings } from "@/db/schema";
 import { istAthletin } from "../geschlecht";
+import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
+import type { MahlzeitenFenster } from "../mahlzeitenFenster";
 
 // Wie weit die Lastberechnung zurückschaut. 120 Tage, damit CTL (42-Tage-EWMA)
 // am ersten betrachteten Tag bereits eingeschwungen ist.
@@ -63,7 +65,9 @@ export type AthleteState = {
   healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
   races: Awaited<ReturnType<typeof getRaces>>;
   memory: MemoryEntry[];
-  mealsToday: Awaited<ReturnType<typeof getMealsForDay>>;
+  mealsToday: MahlzeitenFenster["heute"];
+  /** Das Screening-Fenster (Abschnitt 6.1) — siehe lib/mahlzeitenFenster.ts. */
+  mahlzeitenFenster: MahlzeitenFenster["fenster"];
 
   plan: PlanDay[];
   roughPlan: PlanDay[];
@@ -108,19 +112,18 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   const today = todayIsoZurich();
   const profile = await getAthleteProfile(userId);
 
-  const mealRange = todayRangeZurich();
   // Die Quellen-Reihenfolge des Athleten zuerst: sie bestimmt sowohl, welche
   // Gesundheitsquelle pro Feld führt, als auch welche Zeile bei einer doppelt
   // gelieferten Einheit die Basis bildet. Beides muss aus DERSELBEN Liste
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mealsToday, cfg] = await Promise.all([
+  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
     getMemoryEntries(userId),
-    getMealsForDay(userId, mealRange.start, mealRange.end),
+    ladeMahlzeitenFenster(userId),
     ladeEngineSettings(),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
@@ -202,7 +205,8 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
     healthDays,
     races,
     memory,
-    mealsToday,
+    mealsToday: mahlzeiten.heute,
+    mahlzeitenFenster: mahlzeiten.fenster,
     plan: ext.plan,
     roughPlan: ext.roughPlan ?? [],
     macroOutlook: ext.macroOutlook ?? [],

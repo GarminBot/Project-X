@@ -20,7 +20,8 @@ import { schritteHeute, vo2maxAusMetrics } from "./geraeteWerte";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
-import { renderReds, screenEnergieverfuegbarkeit } from "./reds";
+import { renderReds, screenEnergieverfuegbarkeit, ZUFUHR_FENSTER_TAGE } from "./reds";
+import { baueZufuhrTage } from "./redsZufuhr";
 import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { selectRelevantMemory } from "./engines/memory";
@@ -1485,6 +1486,23 @@ export function buildAthleteContext(params: {
     /** Für die Doppelzählungs-Regel (lib/mahlzeitenBilanz.ts). */
     source?: string;
   }[];
+  /**
+   * Mahlzeiten der letzten 15 Tage — fuer das Energieverfuegbarkeits-Screening.
+   *
+   * Ohne sie bekommt signalZufuhr eine leere Reihe und meldet dauerhaft "nicht
+   * beurteilbar": die Domaene "energie" ist dann blind, und bei einer Athletin
+   * waere die Menstruationsfunktion das einzige Signal darin, das feuern kann.
+   * Genau deshalb kommt dieser Schritt vor RF-08.
+   *
+   * Optional, weil nicht jeder Aufrufer sie braucht (die Plan-Erstellung etwa
+   * rendert den REDs-Block gar nicht). Fehlt sie, verhaelt sich alles wie
+   * vorher — das Signal sagt ehrlich, dass es nichts weiss.
+   */
+  mahlzeitenFenster?: {
+    createdAt: Date | string;
+    calories: number;
+    source?: string | null;
+  }[];
   // Die zuletzt gestellte Frage. Steuert die Memory Engine: welche
   // Gedächtnis-Einträge für GENAU diese Anfrage relevant sind
   // (lib/engines/memory.ts). Leer lassen bei proaktiven Nachrichten.
@@ -1544,6 +1562,7 @@ export function buildAthleteContext(params: {
     compact,
     tiefe = "knapp",
     mealsToday,
+    mahlzeitenFenster,
     frage,
     garmin,
     kalender,
@@ -2239,15 +2258,42 @@ export function buildAthleteContext(params: {
     races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
     today,
   );
+  // Neueste zuerst — signalZufuhr liest tage[0] als den laufenden Tag und
+  // laesst ihn bewusst aus der Wertung (er ist zum Auswertungszeitpunkt fast
+  // nie fertig gegessen).
+  const zufuhrTage =
+    mahlzeitenFenster && mahlzeitenFenster.length >= 0
+      ? baueZufuhrTage({
+          tage: Array.from({ length: 1 + 2 * ZUFUHR_FENSTER_TAGE }, (_, i) => shiftIsoDate(today, -i)),
+          mahlzeiten: mahlzeitenFenster,
+          einheiten: einheiten.map((a) => ({
+            date: a.date,
+            title: a.title,
+            type: a.type,
+            durationMin: a.durationMin,
+            distanceKm: a.distanceKm,
+            avgPaceMinPerKm: a.avgPaceMinPerKm,
+          })),
+          koerper: {
+            gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null,
+            groesseCm: profile.heightCm ?? null,
+            geburtsjahr: profile.birthYear ?? null,
+            geschlecht: profile.sex ?? null,
+          },
+          schritteProTag: new Map(healthDays.map((h) => [h.date, h.steps ?? null])),
+        })
+      : [];
+
   const reds = screenEnergieverfuegbarkeit({
     tsbSeries: loadSeries.map((d) => d.tsb),
     belastungProTag: minutenProTag,
     today,
     schlafTage: healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours })),
-    // Die Zufuhr-Reihe braucht Mahlzeiten UND einen tagesgenau gerechneten
-    // Bedarf. Beides ist ein eigener Schritt; bis dahin meldet das Signal
-    // ehrlich, was fehlt, statt "unauffaellig" zu behaupten.
-    tage: [],
+    // Die Zufuhr-Reihe: Mahlzeiten pro Tag gegen den fuer DIESEN Tag
+    // gerechneten Bedarf (6.5). Fehlt das Fenster oder eine Koerperangabe,
+    // bleibt der Bedarf null und das Signal meldet ehrlich, was fehlt, statt
+    // "unauffaellig" zu behaupten.
+    tage: zufuhrTage,
     oekonomie,
     efDetailAnteil,
     adhaerenz: bewertet.length > 0 ? erledigt / bewertet.length : null,

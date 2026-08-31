@@ -67,6 +67,7 @@ import { stilFuer, stilSuffix, satzzahlFuer } from "./coachStil";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { FORMAT_KURZ } from "./textFormat";
+import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
@@ -1106,12 +1107,11 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl Mahlzeiten vorliegen — in genau den proaktiven Kanaelen, die ueber
   // Essen und Erholung reden.
-  const mealRange = todayRangeZurich();
-  const mealsToday = await getMealsForDay(userId, mealRange.start, mealRange.end);
+  const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
   // VOR dem Kontext-Bau geladen: die vier Gedaechtnis-Regler von /admin
   // gehen dort mit hinein.
   const engineCfg = await ladeEngineSettings();
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, kalender });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, mahlzeitenFenster, kalender });
 
   // Zustand für die Decision Engine. Rein gerechnet, kein Modellaufruf —
   // einmal für alle Gruppen dieses Durchlaufs.

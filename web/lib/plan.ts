@@ -47,6 +47,7 @@ import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
 export type PlanPhase = { label: string; focus: string };
 export type ActivePlan = {
@@ -1381,7 +1382,11 @@ async function neuplanungAusfuehren(
     // oldWorkouts ist dieselbe Abfrage — weiterreichen statt dreimal stellen.
   } = await getExtendedPlan(userId, profile, oldWorkouts);
 
+  const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
   const basisKontext = buildAthleteContext({
+    // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
+    // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
+    mahlzeitenFenster,
     profile,
     garmin,
     memory,
