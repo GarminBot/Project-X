@@ -911,8 +911,12 @@ async function postWorkoutZusatz(p: {
 
   // ── R-40 / 5.7.2: Morgensignal und Puls-Verhalten gegeneinander ───────────
   const morgen = state.healthDays.find((h) => h.date === primary.date);
-  const hrvSignal = state.overload.signals.find((s) => s.key === "hrv")?.active ?? false;
-  const rhrSignal = state.overload.signals.find((s) => s.key === "rhr")?.active ?? false;
+  // bestaetigt statt active: R-40 meldet ein KONVERGENTES Ermuedungssignal
+  // ("spricht fuer die heutige Reduktion"). Bei einer Athletin ohne
+  // Zweitsignal gab es keine Reduktion, und RF-01.4 untersagt ausdruecklich,
+  // einen lutealen HRV-Abfall als Uebermuedung zu kommunizieren.
+  const hrvSignal = state.overload.signals.find((s) => s.key === "hrv")?.bestaetigt ?? false;
+  const rhrSignal = state.overload.signals.find((s) => s.key === "rhr")?.bestaetigt ?? false;
   if (morgen && hrvSignal && rhrSignal) {
     const efVon = (a: { type: string; distanceKm: number; durationMin: number; avgHr: number | null; date: string }) =>
       berechneExecution(

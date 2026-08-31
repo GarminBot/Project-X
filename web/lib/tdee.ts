@@ -21,6 +21,7 @@
 // herleiten soll, leitet es irgendwann falsch her.
 
 import type { Level, Sport } from "./framework";
+import { leseGeschlecht } from "./geschlecht";
 
 /** Mifflin-St Jeor liegt laut Quelle bei ±10 % gegenueber indirekter Kalorimetrie. */
 export const MIFFLIN_UNSICHERHEIT = 0.1;
@@ -218,9 +219,12 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
 
   // ── 1. Grundumsatz (Mifflin-St Jeor) ─────────────────────────────────────
   const basis = 10 * kg + 6.25 * cm - 5 * alter;
-  const g = (e.geschlecht ?? "").trim().toLowerCase();
-  const istMann = g === "m" || g === "mann" || g === "male" || g === "maennlich" || g === "männlich";
-  const istFrau = g === "w" || g === "f" || g === "frau" || g === "female" || g === "weiblich";
+  // Ueber lib/geschlecht.ts statt zweier lokaler Listen: dieselbe Lesart
+  // entscheidet seit RF-01 auch ueber Trainingsregeln, und zwei Lesarten
+  // haetten aus denselben Daten zwei Antworten gemacht.
+  const gLese = leseGeschlecht(e.geschlecht);
+  const istMann = gLese === "m";
+  const istFrau = gLese === "w";
   const annahmen: string[] = [];
   let bmr: number;
   let geschlechtUnsicherheit = 0;

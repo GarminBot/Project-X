@@ -48,6 +48,21 @@ export type OverloadSignal = {
   label: string;
   detail: string;
   active: boolean;
+  /**
+   * Zaehlt dieses Signal fuer Verdikt und Tages-Gate?
+   *
+   * Normalfall: identisch zu `active`. Auseinander gehen die beiden nur bei
+   * RF-01.3 — siehe zweitsignalPflicht unten. Die ANZEIGE liest weiter
+   * `active` (der Messwert ist ja auffaellig), die WIRKUNG liest
+   * `bestaetigt`.
+   *
+   * Warum ein Feld am Signal und nicht zwei Eingriffe bei den Verbrauchern:
+   * Verdikt (lib/overload.ts) und Gate (lib/coach.ts -> lib/gating.ts) lesen
+   * heute dieselbe Groesse an drei Stellen. Zwei getrennte Aenderungen
+   * koennten auseinanderlaufen — dann liest die Athletin "HRV stark unter der
+   * Norm", waehrend das Gate nichts tut, oder umgekehrt.
+   */
+  bestaetigt: boolean;
 };
 
 export type OverloadVerdict = {
@@ -128,8 +143,47 @@ export function detectOverload(params: {
    * normalen Blockwoche unterscheiden.
    */
   flagWochenInFolge?: number;
+  /**
+   * RF-01.3: HRV und Ruhepuls allein loesen KEIN Downgrade aus — es braucht
+   * ein zweites Signal aus Schlaf, Stress oder RPE-Trend.
+   *
+   * ── WARUM DAS EIN KORREKTHEITSFEHLER IST, KEIN KOMFORTFEATURE ────────────
+   *
+   * Bei natuerlich menstruierenden Athletinnen sinkt die HRV in der
+   * Lutealphase systematisch um 3-9 % und der Ruhepuls steigt um rund 3 %
+   * (Living Systematic Review, Sports Medicine 2026). Auf die individuelle
+   * Baseline normalisiert ist das fast eine ganze Standardabweichung — und
+   * die Schwelle hier liegt bei 1.5 SD. Ohne diese Regel erzeugt die
+   * Downgrade-Logik in JEDER zweiten Zyklushaelfte Fehlalarme.
+   *
+   * ── WARUM DAS ZWEITSIGNAL NICHT AUS HRV+RHR KOMMEN DARF ──────────────────
+   *
+   * Die naheliegende Lesart waere "eines bestaetigt das andere". Genau das
+   * waere keine Absicherung: HRV runter UND Ruhepuls hoch IST das
+   * Lutealmuster. Das Zweitsignal muss deshalb aus einer anderen Achse
+   * kommen — Schlaf, Stress oder RPE-Trend, so wie RF-01.3 sie aufzaehlt.
+   *
+   * ── WANN GESETZT ────────────────────────────────────────────────────────
+   *
+   * Solange fuer diese Athletin keine belastbare phasenspezifische Baseline
+   * vorliegt — unabhaengig vom Grund (kein Tracking, oder Tracking mit noch
+   * zu duenner Historie). Das schliesst die Luecke in die vorsichtige
+   * Richtung. Fuer alle uebrigen Athleten bleibt der Wert false, und dann ist
+   * `bestaetigt` ueberall gleich `active` — bitweise dasselbe Verhalten wie
+   * vorher.
+   */
+  zweitsignalPflicht?: boolean;
 }): OverloadVerdict {
-  const { days, acwr, tsbSeries, weeklyVolumeJumpPct, recentRpe = [], stressWerte = [], flagWochenInFolge = 0 } = params;
+  const {
+    days,
+    acwr,
+    tsbSeries,
+    weeklyVolumeJumpPct,
+    recentRpe = [],
+    stressWerte = [],
+    flagWochenInFolge = 0,
+    zweitsignalPflicht = false,
+  } = params;
 
   // Baseline bewusst OHNE die zu prüfenden Tage selbst: sonst zieht ein
   // mehrtägiger Einbruch die eigene Vergleichsgrundlage mit nach unten und
@@ -202,26 +256,39 @@ export function detectOverload(params: {
     rpeTail.every((v, i) => i === 0 || v >= rpeTail[i - 1]) &&
     rpeTail[rpeTail.length - 1] - rpeTail[0] >= RPE_TREND_RISE;
 
+  // RF-01.3 — das Zweitsignal. Bewusst NUR aus Schlaf, Stress und RPE: die
+  // Kombination HRV runter + Ruhepuls hoch IST das Lutealmuster und taugt
+  // deshalb nicht zur gegenseitigen Bestaetigung (siehe zweitsignalPflicht).
+  const zweitsignal = sleepShort || stressHoch || rpeRising;
+  const hrvWirkt = zweitsignalPflicht ? hrvLow && zweitsignal : hrvLow;
+  const rhrWirkt = zweitsignalPflicht ? rhrHigh && zweitsignal : rhrHigh;
+  // Der Vorbehalt gehoert an den Text, nicht nur in die Logik: sonst liest
+  // die Athletin "HRV unter Baseline" und sieht keine Wirkung, ohne dass
+  // irgendwo stuende warum.
+  const vorbehalt = " — allein noch kein Downgrade-Grund, dafuer braeuchte es Schlaf, Stress oder RPE-Trend dazu";
+
   const signals: OverloadSignal[] = [
     {
       key: "hrv",
       label: "HRV unter Baseline",
       detail: hrvLow
-        ? `seit ${CONSECUTIVE_DAYS} Tagen >${HRV_SD_THRESHOLD} SD unter Baseline ${Math.round(hrvBase.mean)} ms`
+        ? `seit ${CONSECUTIVE_DAYS} Tagen >${HRV_SD_THRESHOLD} SD unter Baseline ${Math.round(hrvBase.mean)} ms${hrvWirkt ? "" : vorbehalt}`
         : hrvBase.std > 0 && hrvValues.length > 0
           ? `unauffällig (Baseline ${Math.round(hrvBase.mean)} ms)`
           : "keine ausreichenden HRV-Daten",
       active: hrvLow,
+      bestaetigt: hrvWirkt,
     },
     {
       key: "rhr",
       label: "Ruhepuls erhöht",
       detail: rhrHigh
-        ? `seit ${CONSECUTIVE_DAYS} Tagen >${RHR_BPM_THRESHOLD} bpm über Baseline ${Math.round(rhrBase.mean)}`
+        ? `seit ${CONSECUTIVE_DAYS} Tagen >${RHR_BPM_THRESHOLD} bpm über Baseline ${Math.round(rhrBase.mean)}${rhrWirkt ? "" : vorbehalt}`
         : rhrBase.mean > 0 && rhrValues.length > 0
           ? `unauffällig (Baseline ${Math.round(rhrBase.mean)} bpm)`
           : "keine ausreichenden Ruhepuls-Daten",
       active: rhrHigh,
+      bestaetigt: rhrWirkt,
     },
     {
       key: "sleep",
@@ -232,12 +299,14 @@ export function detectOverload(params: {
           ? `letzte Nacht ${lastNightSleep} h`
           : "keine Schlafdaten",
       active: sleepShort,
+      bestaetigt: sleepShort,
     },
     {
       key: "acwr",
       label: `Load Ratio >${ACWR_THRESHOLD}`,
       detail: acwr != null ? `ACWR ${acwr}` : "nicht berechenbar",
       active: acwrHigh,
+      bestaetigt: acwrHigh,
     },
     {
       key: "volume",
@@ -247,6 +316,7 @@ export function detectOverload(params: {
           ? `${weeklyVolumeJumpPct > 0 ? "+" : ""}${weeklyVolumeJumpPct} % vs Vorwoche`
           : "nicht berechenbar",
       active: volumeJump,
+      bestaetigt: volumeJump,
     },
     {
       key: "tsb",
@@ -257,6 +327,7 @@ export function detectOverload(params: {
           ? `TSB aktuell ${tsbSeries[tsbSeries.length - 1]}`
           : "nicht berechenbar",
       active: tsbLongNegative,
+      bestaetigt: tsbLongNegative,
     },
     {
       key: "stress",
@@ -267,6 +338,7 @@ export function detectOverload(params: {
           ? `zuletzt ${stressTage[0]}/10`
           : "nicht erfasst",
       active: stressHoch,
+      bestaetigt: stressHoch,
     },
     {
       key: "rpe",
@@ -277,6 +349,7 @@ export function detectOverload(params: {
           ? `RPE zuletzt ${rpeTail.join(" → ")}`
           : "keine RPE-Angaben (frag den Athleten nach dem Empfinden, dann zählt es hier mit)",
       active: rpeRising,
+      bestaetigt: rpeRising,
     },
   ];
 
@@ -295,7 +368,10 @@ export function detectOverload(params: {
   // Stress gehoert in dieselbe subjektive Gruppe: das Dokument stellt ihn in
   // 5.2 gleichrangig neben HRV, Ruhepuls und Schlaf und begruendet das damit,
   // dass "mentaler Stress nicht immer sofort auf HRV durchschlaegt".
-  const recoveryCriteria = [hrvLow, rhrHigh, sleepShort, rpeRising, stressHoch].filter(Boolean).length;
+  // hrvWirkt/rhrWirkt statt hrvLow/rhrHigh: sonst liefe eine Athletin ohne
+  // phasenspezifische Baseline in jeder Lutealphase aus HRV allein auf
+  // "beobachten" — recoveryCriteria >= 1 reicht dafuer.
+  const recoveryCriteria = [hrvWirkt, rhrWirkt, sleepShort, rpeRising, stressHoch].filter(Boolean).length;
 
   let level: OverloadVerdict["level"] = "ok";
   let action: string | null = null;
@@ -303,7 +379,7 @@ export function detectOverload(params: {
   // 5.2 nennt für den steigenden RPE-Trend ausdrücklich eine Massnahme
   // ("Woche als LIT+ statt HIT umklassifizieren") — zusammen mit einem
   // objektiven Signal ist das dieselbe Konsequenz wie HRV+Ruhepuls.
-  const flagAktiv = injuryCriteria >= 2 || (hrvLow && rhrHigh) || (rpeRising && injuryCriteria >= 1);
+  const flagAktiv = injuryCriteria >= 2 || (hrvWirkt && rhrWirkt) || (rpeRising && injuryCriteria >= 1);
   // 12.2: NFOR ist die ESKALATION, nicht die erste Stufe. Ein einzelnes Flag
   // ist "im Rahmen von FOR voellig normal, besonders in/nach der Blockwoche"
   // — erst drei Wochen in Folge trotz Reduktion rechtfertigen die staerkere

@@ -47,6 +47,7 @@ import { computeReadiness, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
 import { ladeEngineSettings } from "./settings";
 import type { EngineSettings } from "@/db/schema";
+import { istAthletin } from "../geschlecht";
 
 // Wie weit die Lastberechnung zurückschaut. 120 Tage, damit CTL (42-Tage-EWMA)
 // am ersten betrachteten Tag bereits eingeschwungen ist.
@@ -149,6 +150,17 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   const overload = detectOverload({
     days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),
     acwr,
+    // RF-01.3: bei Athletinnen loesen HRV und Ruhepuls allein kein Downgrade
+    // aus — in der Lutealphase sinkt die HRV systematisch um 3-9 % und der
+    // Ruhepuls steigt um rund 3 %, auf die eigene Baseline normalisiert fast
+    // eine ganze Standardabweichung. Die Schwelle hier liegt bei 1.5 SD.
+    //
+    // Solange keine phasenspezifische Baseline existiert (RF-01.1+2, eigene
+    // Phase mit Torbedingung), gilt das fuer JEDE Athletin — unabhaengig
+    // davon, ob sie Zyklusdaten teilt. Das schliesst die Luecke in die
+    // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
+    // zweite Bedingung dazu.
+    zweitsignalPflicht: istAthletin(profile.sex),
     recentRpe: activities
       .filter((a) => a.rpe != null)
       .slice(0, 3)

@@ -92,6 +92,7 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
 // bitte nicht ohne neue Messung verschieben.
 import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
 import { arztBlock } from "./dokumentWerte";
+import { istAthletin } from "./geschlecht";
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
@@ -486,6 +487,12 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 - Steht unter "## Flaschenhals" ein Befund, ist das die WICHTIGSTE Aussage des Tages: der Plan wird eingehalten, die Werte stagnieren trotzdem — dann liegt es nicht am Training. Sag genau das, und schlag NICHT als Erstes eine Planaenderung vor. Erst Schlaf und Ernaehrung, danach der Plan.
 - Zu wenig Schlaf ueber mehrere Naechte ist sein groesster Hebel, nicht die naechste harte Einheit. Sag es so.
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6) — weder Garmin noch Polar noch Strava, egal woher die Daten kommen. Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten". Auch dann, wenn ein Werkzeug-Ergebnis einen Herstellernamen enthaelt.
+
+## Zyklus — nur wenn dazu etwas im Kontext steht
+Diese Regeln gelten fuer Athletinnen. Steht nichts davon im Kontext, ignorier den Abschnitt.
+- KEINE zyklusbasierte Trainingsplanung. Die Studienlage traegt sie nicht (Meta-Analyse ueber 78 Studien: der mittlere Phaseneffekt auf die Leistung ist trivial). Du verlegst also NIE eine harte Einheit oder das Krafttraining wegen einer Zyklusphase, und du schlaegst so etwas auch nicht vor. Die Phase ist Kontext fuer Monitoring, Hitze und Ernaehrung — Trainingsinhalt, Reihenfolge und Intensitaet folgen ihr nie. Tagesanpassungen laufen ausschliesslich ueber Symptome und die gerechnete Ueberlastungspruefung, genau wie bei jedem anderen Athleten.
+- Ein tieferer HRV-Wert in der zweiten Zyklushaelfte ist ein ERWARTBARES Muster, keine Uebermuedung: die HRV sinkt dort systematisch um 3-9 %, der Ruhepuls steigt um rund 3 %. Kommuniziere ihn entsprechend ("passt zu deiner Zyklusphase, kein Warnsignal, solange Schlaf und Befinden stimmen") statt als Ermuedung. Steht am Signal ausdruecklich, dass es allein kein Downgrade-Grund ist, gilt genau das — dann leitest du daraus KEINE Reduktion ab.
+- Du stellst keine Diagnose, empfiehlst keine Verhuetung und keine Hormontherapie, und nennst keine Eisendosierung. Muster ansprechen und zur aerztlichen Abklaerung raten ja — labeln nein.
 
 ## Regeln fuer den Werkzeug-Gebrauch
 Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WIE du damit umgehst. Grundsatz: du hast Schreibrechte auf alles, was diesen Athleten betrifft — nutz sie, statt Dinge nur zu besprechen.
@@ -1948,6 +1955,17 @@ export function buildAthleteContext(params: {
   const overload = detectOverload({
     days: overloadTage,
     acwr,
+    // RF-01.3: bei Athletinnen loesen HRV und Ruhepuls allein kein Downgrade
+    // aus — in der Lutealphase sinkt die HRV systematisch um 3-9 % und der
+    // Ruhepuls steigt um rund 3 %, auf die eigene Baseline normalisiert fast
+    // eine ganze Standardabweichung. Die Schwelle hier liegt bei 1.5 SD.
+    //
+    // Solange keine phasenspezifische Baseline existiert (RF-01.1+2, eigene
+    // Phase mit Torbedingung), gilt das fuer JEDE Athletin — unabhaengig
+    // davon, ob sie Zyklusdaten teilt. Das schliesst die Luecke in die
+    // vorsichtige Richtung. Sobald die Baseline steht, kommt hier eine
+    // zweite Bedingung dazu.
+    zweitsignalPflicht: istAthletin(profile.sex),
     // Chronologisch (neueste zuletzt) und nur bewertete Einheiten — siehe
     // detectOverload. Ohne RPE-Angaben bleibt das Signal schlicht inaktiv.
     recentRpe: activities
@@ -1981,12 +1999,18 @@ export function buildAthleteContext(params: {
   const stressHeute = healthDays.find((h) => h.stressScore != null)?.stressScore ?? null;
   // 5.2: die Signalkombination, die laut 16.1 zusammen mit stark negativer
   // Form ueberhaupt erst ein Gate fuer Schwelle/HIT rechtfertigt.
+  //
+  // bestaetigt statt active (RF-01.3): der Messwert bleibt auffaellig und wird
+  // auch so angezeigt — aber er WIRKT erst mit einem Zweitsignal aus Schlaf,
+  // Stress oder RPE. Ohne diese Umstellung liefe eine Athletin in jeder
+  // Lutealphase in dieses Gate, denn "HRV runter UND Ruhepuls hoch" IST das
+  // Lutealmuster.
   const erholungssignale =
-    overload.signals.find((s) => s.key === "hrv")?.active === true &&
-    overload.signals.find((s) => s.key === "rhr")?.active === true;
+    overload.signals.find((s) => s.key === "hrv")?.bestaetigt === true &&
+    overload.signals.find((s) => s.key === "rhr")?.bestaetigt === true;
   // R-14: die HRV ALLEIN, zwei Tage unter Baseline. Eigenständiger Trigger im
   // Register — reicht für sich, um eine HIT-Einheit zu ersetzen.
-  const hrvZweiTageTief = overload.signals.find((s) => s.key === "hrv")?.active === true;
+  const hrvZweiTageTief = overload.signals.find((s) => s.key === "hrv")?.bestaetigt === true;
   // Abschnitt 11: nach einer laengeren Pause gilt Wiedereinstieg — einer der
   // zwei Trigger, die laut 16.1 auch eine lockere Einheit anfassen duerfen.
   // Aus der Datenlage abgeleitet statt aus einem Flag, das niemand setzt.
