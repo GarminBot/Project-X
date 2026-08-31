@@ -274,7 +274,7 @@ Prompt-Anweisung.
 
 ---
 
-## Stand 31.08.2026: alle sechs Phasen erledigt
+## Stand 31.08.2026: sechs Phasen gebaut — EIN entschiedener Punkt fehlt
 
 | Phase | Commit |
 |---|---|
@@ -303,10 +303,41 @@ Prompt-Anweisung.
 
 ### Offen
 
+- **DIE VORBELEGUNG FEHLT** (Vorgabe (f), oben unter "Entschieden" versprochen).
+  Ein Wechsel `partner -> director` schreibt heute ausschliesslich
+  `coach_style`; Laenge und Ansatz bleiben stehen. Belegt: keine einzige
+  Stelle im Code beruehrt beim Setzen von `coachStyle` eine der anderen zwei
+  Achsen (die drei Treffer einer gemeinsamen Suche sind Typdeklarationen und
+  Beschreibungstexte). Gefunden von der Abschlusspruefung am 31.08.; sie ist
+  zwischen "Entschieden" und den Phasen durchgefallen, ohne dass jemand
+  dagegen entschieden haette.
+  **Sichtbare Folge:** wer "Director" waehlt (Karte: "Knapp, ohne Umschweife"),
+  behaelt ein zuvor gesetztes `lang` — der Coach widerspricht seiner eigenen
+  Karte. Heute trifft das niemanden, weil alle Bestandskonten auf
+  partner/mittel/balanced stehen.
+  **Braucht zuerst eine Entscheidung des Betreibers:** welche Laenge bringt
+  welcher Charakter mit?
+  **Und eine Korrektur am Satz oben:** "(und spaeter Trainingsansatz)" gilt
+  NICHT mehr. Der Ansatz loest eine Neuplanung aus (settingsTool.ts) — ein
+  "sei direkter mit mir" kostete sonst einen Plan-Neuaufbau. Ausserdem ist die
+  Vermischung von Ton und Trainingshaerte genau der kritische Befund vom
+  31.08. Vorbelegt wird die LAENGE, nicht der Ansatz.
+
+- **Frage 11 wird im vorgezeichneten Ablauf oft nicht erreicht** (vorbestehend,
+  nicht von dieser Arbeit eingefuehrt). Die Abschlussregel sagt "Nach Frage 6
+  ... introCompleted=true"; danach faellt der ganze Katalog aus dem Prompt
+  (`profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX`). Die Charakterfrage
+  ist Nummer 11. In Produktion ist genau das dokumentiert (CLAUDE.md, Session
+  44: "stand um 09:29, nach Frage 3 von 11").
+
 - **Die Anzeigenamen der drei Charaktere.** Es stehen die Rollenbezeichnungen
   (Director / Partner / Companion). Der Wechsel ist eine Zeile je Charakter in
   `COACH_STIL_ANZEIGE` (lib/coachStil.ts), ohne Migration — in der Datenbank
   stehen nur die Kennungen. Kriterien und Kandidatensets siehe Abschnitt 3.
+  **Achtung: es sind vier Stellen, nicht drei.** Fallstrick 1 verlangt den
+  Namen auch im Suffix ("Du heisst ..."), und dafuer gibt es heute keinen Pfad.
+  Die Erste-Person-Regel (Vorgabe g) steht bereits im Basisblock und wird erst
+  mit den Namen scharf.
 - **Ob der Charakter in der Chat-Oberflaeche sichtbar wird** (Monogramm o. AE.)
   — Designfrage, gehoert zur laufenden Design-Arbeit.
 
