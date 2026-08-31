@@ -421,7 +421,7 @@ ${ernaehrungOut.text}</jetzt>` },
   // zusätzlichen Durchgang.
   // Kennenlernphase: solange der Coach den Athleten nicht kennt, fuehrt er
   // das Onboarding im Chat (Fragenkatalog, traegt Antworten per Werkzeug ein).
-  // KURZFASSEN_SUFFIX ab 85 % Budget: DAS ist der Teil, der spart. Eine
+  // KURZFASSEN_SUFFIX bei greifender Drossel: DAS ist der Teil, der spart. Eine
   // niedrigere Obergrenze allein schneidet nur ab — bezahlt werden die
   // erzeugten Tokens, nicht die Grenze.
   // Der Stil-Teil steht VOR der Budget-Drossel: sie muss ihn stechen koennen.

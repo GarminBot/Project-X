@@ -344,7 +344,7 @@ ${ernaehrungOut.text}</jetzt>` },
       // das Onboarding im Gespräch (Fragenkatalog, trägt Antworten per
       // Werkzeug ein) — auch über Telegram/WhatsApp.
       (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX) +
-      // Ab 85 % Budget: siehe KURZFASSEN_SUFFIX in lib/budget.ts. Ohne diese
+      // Bei greifender Drossel: siehe KURZFASSEN_SUFFIX in lib/budget.ts. Ohne diese
       // Anweisung spart die Stufe nichts, sie schneidet nur ab.
       (routing.kurz ? KURZFASSEN_SUFFIX : ""),
   );

@@ -17,6 +17,8 @@ import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { pruefeAbschluss } from "./onboardingAbschluss";
+import { COACH_STYLES, REPLY_LENGTHS, istCoachStyle, istReplyLength } from "./coachStil";
+import type { CoachStyle, ReplyLength } from "./coachStil";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
 const LEVEL_IDS = LEVELS.map((l) => l.id);
@@ -103,6 +105,18 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         type: "string",
         description:
           "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen.",
+      },
+      coachStyle: {
+        type: "string",
+        enum: [...COACH_STYLES],
+        description:
+          "Wie du auftrittst: director = direkt und knapp, partner = warm und ausgewogen, companion = ohne Druck. NUR setzen, wenn er es ausdruecklich sagt ('sei direkter', 'nimm den Druck raus') — NIE aus seinem Schreibstil ableiten. Wirkt ab der NAECHSTEN Nachricht: sag zu, statt zu behaupten, du schreibst schon anders.",
+      },
+      replyLength: {
+        type: "string",
+        enum: [...REPLY_LENGTHS],
+        description:
+          "Wie ausfuehrlich du antwortest. Gilt fuer Chat UND die ungefragten Nachrichten. Dieselbe Regel: nur auf ausdrueckliche Bitte ('fass dich kuerzer', 'erklaer mehr'), nie weil er selbst kurz schreibt. Wirkt ab der naechsten Nachricht.",
       },
       trainingSkeleton: {
         type: "array",
@@ -191,6 +205,8 @@ export type SettingsToolInput = {
   constraints?: string;
   preferences?: string;
   methodologyPreference?: string;
+  coachStyle?: string;
+  replyLength?: string;
   morningBriefingEnabled?: boolean;
   morningBriefingTime?: string;
   trainingSkeleton?: unknown[];
@@ -295,6 +311,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     constraints: string;
     preferences: string;
     methodologyPreference: string;
+    coachStyle: CoachStyle;
+    replyLength: ReplyLength;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     indexFingerCm: number | null;
@@ -334,6 +352,29 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     } else {
       abgelehnt.push(
         `"${input.level}" ist kein gültiges Level — NICHT gespeichert. Erlaubt: ${LEVEL_IDS.join(", ")}. Frag nach und setz es erneut.`,
+      );
+    }
+  }
+  // Ton, keine Trainingsentscheidung — deshalb KEIN needsReplan. Ein
+  // Neuaufbau des Plans, weil jemand kuerzere Antworten will, waere ~0.12 $
+  // fuer nichts.
+  if (input.coachStyle != null) {
+    if (istCoachStyle(input.coachStyle)) {
+      patch.coachStyle = input.coachStyle;
+      changed.push(`Auftreten → ${input.coachStyle}`);
+    } else {
+      abgelehnt.push(
+        `"${input.coachStyle}" kenne ich nicht — NICHT gespeichert. Moeglich: ${COACH_STYLES.join(", ")}.`,
+      );
+    }
+  }
+  if (input.replyLength != null) {
+    if (istReplyLength(input.replyLength)) {
+      patch.replyLength = input.replyLength;
+      changed.push(`Antwortlaenge → ${input.replyLength}`);
+    } else {
+      abgelehnt.push(
+        `"${input.replyLength}" kenne ich nicht — NICHT gespeichert. Moeglich: ${REPLY_LENGTHS.join(", ")}.`,
       );
     }
   }

@@ -2453,7 +2453,7 @@ ${
       : "Noch nichts hinterlegt."
 }
 
-${profile.methodologyPreference ? `## Anweisungen des Athleten\n${profile.methodologyPreference}\n` : ""}
+${`## Anweisungen des Athleten\n${profile.methodologyPreference || "(Er hat dir noch keine gegeben. Frag im Gespraech danach, wenn es sich anbietet — nicht als Formularaufgabe.)"}\n`}
 ## Letzte Trainings
 ${acts}
 

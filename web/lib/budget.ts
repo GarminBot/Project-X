@@ -101,30 +101,19 @@ export async function gesamtlage(): Promise<{ ausgegebenUsd: number; grenzeUsd: 
   };
 }
 
-// ANGEHOBEN am 18.08.2026 von 0.6. Die Stufe kuerzt die Antworten (siehe
-// KURZFASSEN_SUFFIX) und ist damit eine bewusste Qualitaetseinbusse. Bei 0.6
-// setzte sie schon bei 3 $ von 5 $ ein — also mitten im Normalbetrieb, und
-// zwar dauerhaft bis zum Monatsende. Gemessen an den echten Zeilen vom
-// 18.08.: eine Chat-Nachricht auf DeepSeek Flash kostet 0.0022 $, auf Haiku
-// 0.0317 $ — ein Athlet auf Flash erreicht 3 $ praktisch nie, einer auf
-// Haiku schon, und genau der wuerde dann zusaetzlich gekuerzte Antworten
-// bekommen.
+// ENTFERNT AM 31.08.2026 auf Entscheid des Betreibers. Hier standen drei
+// Sparstufen (0.8 / 0.85 / 1.0), die seit dem 22.08. ausser Betrieb waren und
+// die niemand mehr gelesen hat. Der Grund fuer ihre Abschaltung ist inzwischen
+// entfallen: sie waren eine Antwort auf Anthropic-Preise, und der Betrieb
+// laeuft laengst ueber OpenRouter. Sie "fuer ein Zurueckholen in einem Zug"
+// stehen zu lassen war eine Wette auf eine Rueckkehr, die nicht kommt — und
+// toter Code, der wie lebender aussieht, ist genau die Sorte Behauptung, die
+// in diesem Projekt sonst nirgends stehen bleibt.
 //
-// IN DER REIHENFOLGE, IN DER SIE GREIFEN. Sie standen hier als 0.85 / 0.8 /
-// 1.0 und lasen sich damit wie eine aufsteigende Leiter — wer eine Stufe
-// ergaenzt, setzt sie dann an die falsche Stelle, und das faellt erst auf,
-// wenn ein Athlet ins Budget laeuft. Das Verhalten war korrekt (jede Stufe
-// wird unabhaengig mit >= verglichen), die Darstellung nicht.
-//
-// Der alte Begruendungssatz sprach zudem von "den letzten 15 % als Puffer" —
-// tatsaechlich wird bei 80 % bereits Sonnet gesperrt, der Puffer ist also
-// 20 % und der Normalbetrieb wird schon vorher angefasst.
-// AUSSER BETRIEB (22.08.2026). Die Konstanten bleiben, damit die Stufen
-// dokumentiert und in einem Zug wieder scharf zu schalten sind — `bewerte()`
-// wertet sie nicht mehr aus. Wer sie zurueckholt, aendert dort EINE Zeile.
-export const STUFE_KEIN_SONNET = 0.8;
-export const STUFE_KURZ = 0.85;
-export const STUFE_VOLL = 1.0;
+// WAS BLEIBT UND WARUM: `kurzfassen` und `sonnetGesperrt` sind NICHT tot. Die
+// installationsweite Notbremse setzt beide (lib/llm/modellWahl.ts, ausgeloest
+// von COACH_GESAMT_BUDGET_USD), und dort sind sie der erprobte Hebel. Weg ist
+// nur der ATHLETENBEZOGENE Ausloeser.
 
 /**
  * Ab dem Wievielfachen des Monatsbudgets die Notbremse greift.
@@ -140,7 +129,9 @@ export const STUFE_VOLL = 1.0;
 export const NOTBREMSE_FAKTOR = Number(process.env.COACH_NOTBREMSE_FAKTOR || "10");
 
 /**
- * max_tokens fuer Haiku ab 85 % Budgetverbrauch.
+ * max_tokens fuer Haiku, wenn die Drossel greift (installationsweite
+ * Notbremse, lib/llm/modellWahl.ts). Die frueher hier genannte 85-%-Stufe je
+ * Athlet gibt es seit dem 31.08.2026 nicht mehr.
  *
  * WAR 400 UND HAT DAMIT DAS GEGENTEIL BEWIRKT. An den echten Chat-Aufrufen der
  * letzten sieben Tage gemessen: Median 615 Output-Tokens, p90 1358, Maximum
@@ -194,7 +185,7 @@ export type BudgetLage = {
   monatUsd: number;
   tagUsd: number;
   chatHeute: number;
-  /** Antworten kuerzen (ab 85 %). */
+  /** Antworten kuerzen. Gesetzt NUR von der installationsweiten Notbremse. */
   kurzfassen: boolean;
   /** Sonnet gesperrt, alles laeuft auf Haiku (ab 80 %). */
   sonnetGesperrt: boolean;
