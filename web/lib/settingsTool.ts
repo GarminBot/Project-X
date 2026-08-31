@@ -17,8 +17,8 @@ import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { pruefeAbschluss } from "./onboardingAbschluss";
-import { COACH_STYLES, REPLY_LENGTHS, istCoachStyle, istReplyLength } from "./coachStil";
-import type { CoachStyle, ReplyLength } from "./coachStil";
+import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach } from "./coachStil";
+import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
 const LEVEL_IDS = LEVELS.map((l) => l.id);
@@ -118,6 +118,12 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         description:
           "Wie ausfuehrlich du antwortest. Gilt fuer Chat UND die ungefragten Nachrichten. Dieselbe Regel: nur auf ausdrueckliche Bitte ('fass dich kuerzer', 'erklaer mehr'), nie weil er selbst kurz schreibt. Wirkt ab der naechsten Nachricht.",
       },
+      trainingApproach: {
+        type: "string",
+        enum: [...TRAINING_APPROACHES],
+        description:
+          "Wie hart er trainieren WILL: easy = im Zweifel vorsichtiger, balanced = Mitte, hard = im Zweifel anspruchsvoller, aggressiv = so viel Reiz wie die Werte hergeben. Verschiebt NUR die Position innerhalb dessen, was Framework und Daten zulassen — Gates, Deload, Taper und Warnsignale bleiben unveraendert; sag das dazu, wenn er auf aggressiv geht. Loest eine Neuplanung aus, anders als coachStyle und replyLength.",
+      },
       trainingSkeleton: {
         type: "array",
         description:
@@ -207,6 +213,7 @@ export type SettingsToolInput = {
   methodologyPreference?: string;
   coachStyle?: string;
   replyLength?: string;
+  trainingApproach?: string;
   morningBriefingEnabled?: boolean;
   morningBriefingTime?: string;
   trainingSkeleton?: unknown[];
@@ -313,6 +320,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     methodologyPreference: string;
     coachStyle: CoachStyle;
     replyLength: ReplyLength;
+    trainingApproach: TrainingApproach;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     indexFingerCm: number | null;
@@ -375,6 +383,20 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     } else {
       abgelehnt.push(
         `"${input.replyLength}" kenne ich nicht — NICHT gespeichert. Moeglich: ${REPLY_LENGTHS.join(", ")}.`,
+      );
+    }
+  }
+  // ANDERS ALS DIE ZWEI DARUEBER: das hier beruehrt das Training. Ohne
+  // Neuplanung bliebe die Umstellung bis zum naechsten Turnus unsichtbar, und
+  // der Athlet haette den Regler umsonst bewegt.
+  if (input.trainingApproach != null) {
+    if (istTrainingApproach(input.trainingApproach)) {
+      patch.trainingApproach = input.trainingApproach;
+      changed.push(`Trainingsansatz → ${input.trainingApproach}`);
+      needsReplan = true;
+    } else {
+      abgelehnt.push(
+        `"${input.trainingApproach}" kenne ich nicht — NICHT gespeichert. Moeglich: ${TRAINING_APPROACHES.join(", ")}.`,
       );
     }
   }
@@ -690,6 +712,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
  */
 const NEUPLANUNG_FELDER = [
   "sport",
+  "trainingApproach",
   "level",
   "goal",
   "weeklyGoalHours",

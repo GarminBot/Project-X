@@ -206,6 +206,51 @@ ${LAENGEN_TEXTE[stil.length]}
 ${PFLICHT_UNBERUEHRT}`;
 }
 
+// ── DER TRAININGSANSATZ (Phase 5) ────────────────────────────────────────────
+//
+// Die vierte Achse, und die einzige der vier, die das TRAINING beruehrt statt
+// nur den Ton. Deshalb liegt sie NICHT im Stil-Suffix, sondern als Datum im
+// "## Athlet"-Block — dort, wo Wochenbudget, Ziel und Vorlieben stehen.
+//
+// WARUM KEINE FORMEL. Der naheliegende Weg waere eine Zahl gewesen: easy +5 %,
+// hard +15 % Wochenprogression. Das waere aus zwei Gruenden falsch. Erstens
+// ist die richtige Steigerung datenabhaengig — vier Wochen vor einem A-Rennen
+// ist JEDE Progressionszahl falsch, weil dort getapert wird. Zweitens
+// entscheidet in diesem Projekt der Coach anhand der Daten; Code haelt die
+// Grenzen, nicht die Position darin. Eine Formel haette die Entscheidung an
+// eine Konstante gehaengt, die den Kontext nicht kennt.
+//
+// Die Texte enthalten deshalb bewusst KEINE Zahl, keinen Prozentwert und
+// keinen Grenzwert. Ein Waechter in tests/coachStilAnsatz.test.mjs prueft das
+// — er ist der Grund, warum hier "das obere Ende" steht und nicht "+15 %".
+export const ANSATZ_TEXTE: Record<TrainingApproach, string> = {
+  easy: `Er will behutsam aufbauen. Wo Framework und Daten eine Spanne zulassen, nimmst du das untere Ende: lieber eine Einheit weniger als eine zu viel, lieber langsamer steigern als schneller. Im Zweifel entscheidest du konservativ. Die Schluesseleinheiten fallen deswegen nicht weg — ohne Reiz gibt es keine Anpassung; sie fallen moderater aus.`,
+  balanced: `Kein besonderer Wunsch — du planst in der Mitte dessen, was Framework und Daten hergeben.`,
+  hard: `Er will gefordert werden. Wo Framework und Daten eine Spanne zulassen, nimmst du das obere Ende: Schluesseleinheiten mit Anspruch, zuegige Steigerung, Erholungstage nach Bedarf statt nach Gewohnheit.`,
+  aggressiv: `Er will so viel Trainingsreiz wie moeglich. Wo Framework und Daten eine Spanne zulassen, gehst du konsequent an das obere Ende und nutzt jeden Tag, an dem die Werte es hergeben.`,
+};
+
+/**
+ * Der Satz, der aus einem Wunsch keine Erlaubnis macht.
+ *
+ * Ohne ihn ist "so viel Reiz wie moeglich" eine Einladung, das gerechnete
+ * Ueberlastungsurteil zu uebergehen — und genau das ist der einzige Weg, auf
+ * dem diese Achse jemandem schaden koennte. Er geht bei jedem Ansatz ausser
+ * balanced mit (dort wird nichts verschoben, also gibt es nichts zu begrenzen).
+ */
+export const ANSATZ_GRENZEN = `Das verschiebt NUR die Position innerhalb dessen, was Framework und Daten ohnehin zulassen — die Grenzen selbst bleiben, wo sie sind. Das gerechnete Ueberlastungs- und Gate-Urteil, die Deloadwoche, der Taper, der Wiedereinstieg nach einer Pause und jedes Warnsignal gelten unveraendert; bei einem Befund reduzierst du genauso wie bei jedem anderen Athleten. Der Ansatz ist ein Wunsch, keine Erlaubnis.`;
+
+/**
+ * Die Zeile fuer den "## Athlet"-Block. Immer vorhanden, auch bei balanced:
+ * sonst kann der Coach nicht sehen, wo der Athlet gerade steht, und eine Bitte
+ * wie "mach es haerter" haette keinen Bezugspunkt.
+ */
+export function ansatzZeile(approach: TrainingApproach): string {
+  const kopf = `Trainingsansatz: ${TRAINING_APPROACH_ANZEIGE.find((a) => a.id === approach)!.name.toLowerCase()}`;
+  if (approach === "balanced") return `${kopf} — ${ANSATZ_TEXTE.balanced}`;
+  return `${kopf}\n${ANSATZ_TEXTE[approach]} ${ANSATZ_GRENZEN}`;
+}
+
 /**
  * Was der Athlet auf /profil sieht — Name und Beschreibung an EINER Stelle.
  *
@@ -233,6 +278,20 @@ export const REPLY_LENGTH_ANZEIGE: { id: ReplyLength; name: string }[] = [
   { id: "kurz", name: "Kurz" },
   { id: "mittel", name: "Mittel" },
   { id: "lang", name: "Ausführlich" },
+];
+
+/**
+ * Und fuer den Trainingsansatz.
+ *
+ * Die Beschreibungen sagen bewusst NICHT "mehr Volumen" oder "haertere
+ * Einheiten" — das waere ein Versprechen ueber das Ergebnis, und das Ergebnis
+ * haengt an den Daten. Sie sagen, wie im Zweifel entschieden wird.
+ */
+export const TRAINING_APPROACH_ANZEIGE: { id: TrainingApproach; name: string; beschreibung: string }[] = [
+  { id: "easy", name: "Behutsam", beschreibung: "Im Zweifel die vorsichtigere Variante." },
+  { id: "balanced", name: "Ausgewogen", beschreibung: "Die Mitte dessen, was deine Daten hergeben." },
+  { id: "hard", name: "Fordernd", beschreibung: "Im Zweifel die anspruchsvollere Variante." },
+  { id: "aggressiv", name: "Maximal", beschreibung: "So viel Reiz, wie deine Werte an dem Tag zulassen." },
 ];
 
 /**

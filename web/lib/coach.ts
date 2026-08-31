@@ -1,6 +1,9 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
 import type { activities, healthMetrics, EngineSettings, PerformanceSettings } from "@/db/schema";
 import { leseVerbrauch, type Verbrauch } from "./pricing";
+// Phase 5: der Trainingsansatz als Datum im Athleten-Block. coachStil ist
+// bewusst importfrei, es kann also kein Zyklus entstehen.
+import { ansatzZeile, stilFuer } from "./coachStil";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Sport, type TaperPhase } from "./framework";
@@ -2417,6 +2420,15 @@ ${[
   // Die Spalte selbst bleibt (Migrations-Lektion: nie im selben Schritt droppen).
   profile.constraints && `Rahmen: ${profile.constraints}`,
   profile.preferences && `Vorlieben: ${profile.preferences}`,
+  // Phase 5: die vierte Stil-Achse — und die einzige, die nicht nur den Ton
+  // betrifft. Sie steht hier statt im Stil-Suffix, weil sie ein DATUM ueber
+  // den Athleten ist wie Wochenbudget oder Vorlieben, keine Anweisung, wie
+  // geredet wird. Damit gilt sie auch dort, wo es gar keinen Suffix gibt.
+  //
+  // Die Zeile steht auch bei "ausgewogen" da: sonst hat eine Bitte wie "mach
+  // es haerter" keinen Bezugspunkt, und der Coach kann nicht sagen, wo der
+  // Athlet gerade steht.
+  ansatzZeile(stilFuer(profile).approach),
 ]
   .filter(Boolean)
   .join("\n")}
