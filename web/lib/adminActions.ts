@@ -117,7 +117,18 @@ export async function resetEngineSettingsAction() {
  *    delete_activity gegen das echte Konto des Athleten wäre nicht
  *    rückgängig zu machen.
  *
- * 2. EIN AUFRUF PRO KLICK. Es gibt bewusst kein "alle abrufen". Garmins
+ * 2. STATUS "verzichtet" WIRD EBENFALLS ABGELEHNT. Der Katalog fuehrt 37
+ *    Eintraege, die wir bewusst nicht anbinden — darunter drei zum
+ *    Menstruationszyklus und zur Schwangerschaft. Die haben einen belegten
+ *    Pfad, waren also bis hierher fuer JEDEN Athleten einen Admin-Klick
+ *    entfernt, ohne dass er je in die Erhebung besonderer Datenkategorien
+ *    eingewilligt haette (Art. 9 DSGVO, RF-16 des Athletinnen-Dokuments).
+ *
+ *    Geprueft wird gegen den STATUS, nicht gegen eine Namensliste: dann ist
+ *    ein kuenftiger "verzichtet"-Eintrag automatisch mitgeschuetzt, statt
+ *    dass jemand daran denken muss, ihn nachzutragen.
+ *
+ * 3. EIN AUFRUF PRO KLICK. Es gibt bewusst kein "alle abrufen". Garmins
  *    Anti-Bot-System hat in diesem Projekt schon nach zwei schnellen
  *    Versuchen zugeschlagen (siehe CLAUDE.md, Session 9); 126 Abfragen am
  *    Stück wären der sicherste Weg, das Konto zu sperren.
@@ -140,6 +151,14 @@ export async function probeGarminAction(_prev: GarminProbeState, formData: FormD
   if (!eintrag) return { id, ok: false, text: `Unbekannte Abfrage: ${id}` };
   if (eintrag.status === "mutierend") {
     return { id, ok: false, text: "Diese Abfrage verändert Daten und wird hier grundsätzlich nicht ausgeführt." };
+  }
+  if (eintrag.status === "verzichtet") {
+    // Kein Netzaufruf. Siehe Regel 2 im Kopf dieser Datei.
+    return {
+      id,
+      ok: false,
+      text: "Diese Abfrage ist bewusst nicht angebunden und wird auch von hier nicht ausgeführt — bei Zyklus- und Schwangerschaftsdaten wäre das eine Erhebung besonderer Kategorien ohne Einwilligung.",
+    };
   }
   if (!eintrag.pfad) {
     return { id, ok: false, text: "Für diese Abfrage ist kein belegter Pfad hinterlegt — sie lässt sich von hier nicht aufrufen." };

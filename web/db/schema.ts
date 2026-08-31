@@ -1426,6 +1426,33 @@ export const healthMetrics = pgTable(
   (t) => [unique("health_metrics_user_date_source_unique").on(t.userId, t.date, t.source)],
 );
 
+/**
+ * Spalten mit Daten der BESONDEREN KATEGORIE nach Art. 9 DSGVO.
+ *
+ * ── WARUM EINE LISTE UND NICHT EIN AUFZAEHLEN AN DER LOESCHSTELLE ──────────
+ *
+ * Ein Widerruf muss die Daten ENTFERNEN, nicht nur die Anzeige abschalten.
+ * Solange es genau ein Feld gab, war das eine Zeile in setzeZyklusEinwilligung
+ * — und genau so entsteht die Luecke: das zweite Feld kommt dazu, und niemand
+ * denkt an die Loeschung. Dieses Projekt hat diese Fehlerklasse mehrfach
+ * bezahlt (zuletzt: eine neue Quelle muss in VIER handgepflegten Listen
+ * stehen).
+ *
+ * Deshalb steht die Liste hier, neben den Spalten selbst, und wird von zwei
+ * Stellen gelesen: dem Loeschpfad (lib/repo.ts setzeZyklusEinwilligung) und
+ * einem Waechter-Test, der nach dem Widerruf JEDES Feld dieser Liste auf null
+ * prueft. Wer eine Spalte ergaenzt, ohne sie hier einzutragen, faellt im Test
+ * auf.
+ *
+ * NICHT hier stehen die Profil-Felder (cycleConsentAt selbst und spaeter
+ * Verhuetung/Menopause) — die haengen an athlete_profiles und werden im
+ * selben Zug behandelt, aber ueber eine eigene Liste, weil sie eine andere
+ * Tabelle betreffen.
+ */
+export const ART9_HEALTH_FELDER = ["menstrualFlow"] as const;
+export type Art9HealthFeld = (typeof ART9_HEALTH_FELDER)[number];
+
+
 // Die Stellschrauben der Engines — genau die Zahlen, die entscheiden, WANN
 // das Modell überhaupt gerufen wird. Eine einzige Zeile für die ganze
 // Installation (id = "global"), von Admins unter /admin bearbeitbar.

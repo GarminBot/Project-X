@@ -20,7 +20,16 @@ export type HealthFeld =
   | "weightKg"
   | "stressScore"
   | "steps"
-  | "vo2max";
+  | "vo2max"
+  // Menstruationsfluss — BESONDERE KATEGORIE (Art. 9 DSGVO), kategorial.
+  //
+  // WARUM ER HIER STEHEN MUSS: ohne ihn ueberlebt der Wert nur ueber den
+  // `...leit`-Spread der Leitzeile. Apple Health steht in
+  // DEFAULT_SOURCE_PRIORITY an sechster Stelle — bei jeder Athletin mit
+  // Garmin fuehrt eine Garmin-Zeile den Tag, und der Zykluswert verschwand
+  // lautlos. Das RED-S-Signal meldete dann korrekt "nicht beurteilbar", und
+  // von aussen war das von "nichts erfasst" nicht zu unterscheiden.
+  | "menstrualFlow";
 
 export type FeldHerkunft = {
   /** Aus welcher Quelle dieser eine Wert stammt. */
@@ -80,6 +89,12 @@ export type GesundheitsZeile = {
   steps: number | null;
   /** Geraeteschaetzung in ml/kg/min (Apple "Cardio Fitness"). Absolut. */
   vo2max: number | null;
+  /**
+   * Menstruationsfluss: "keine" | "leicht" | "mittel" | "stark" | "unbekannt".
+   * Einziges nicht-numerisches Messfeld hier — deshalb nirgends in einer
+   * Z-Wert-Reihe und bewusst NICHT in VERGLEICHSFELDER.
+   */
+  menstrualFlow: string | null;
 };
 
 export type HealthTag<T extends GesundheitsZeile = GesundheitsZeile> = T & {
@@ -222,6 +237,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
     const stressRow = ersteMit(zeilen, "stressScore");
     const stepsRow = ersteMit(zeilen, "steps");
     const vo2Row = ersteMit(zeilen, "vo2max");
+    const flussRow = ersteMit(zeilen, "menstrualFlow");
     // Ein von Hand getippter Schlafwert ist per Definition endgültig und hat
     // keine Phasenaufteilung — beides gehört dann nicht in die Zeile.
     const schlafVomGeraet = sleepRow && sleepRow.source !== MANUAL_SOURCE ? sleepRow : undefined;
@@ -246,6 +262,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
       stressScore: stressRow?.stressScore ?? null,
       steps: stepsRow?.steps ?? null,
       vo2max: vo2Row?.vo2max ?? null,
+      menstrualFlow: flussRow?.menstrualFlow ?? null,
       herkunft: {
         sleepHours: herkunftVon(sleepRow, primaerquelle),
         sleepEndAt: herkunftVon(endRow, primaerquelle),
@@ -256,6 +273,19 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
         stressScore: herkunftVon(stressRow, primaerquelle),
         steps: herkunftVon(stepsRow, primaerquelle),
         vo2max: herkunftVon(vo2Row, primaerquelle),
+        // menstrualFlow BEWUSST OHNE HERKUNFT.
+        //
+        // Die Herkunft traegt den Quellennamen, und der geht bei jedem
+        // anderen Feld woertlich in den Prompt (lib/coach.ts, messwerte:
+        // `if (q?.abweichend) zusaetze.push(q.quelle)`). Fuer alle uebrigen
+        // Felder ist das der bewusst gewaehlte Ehrlichkeitsmechanismus; hier
+        // waere es eine Geraetemarke neben einer besonderen Datenkategorie —
+        // untersagt durch RF-16 und Abschnitt 3 des Athletinnen-Dokuments,
+        // und durch die Sprachregel R-26 ohnehin.
+        //
+        // Weggelassen statt beim Rendern gefiltert: was nicht existiert, kann
+        // keine spaetere Zeile versehentlich ausgeben. `herkunft` ist ein
+        // Partial, das Feld darf fehlen.
       },
     });
   }

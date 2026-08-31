@@ -5,6 +5,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notIn
 import { schlafGuete } from "./engines/schlafGuete";
 import { db } from "@/db";
 import {
+  ART9_HEALTH_FELDER,
   activities as activitiesTable,
   athleteProfiles,
   calendarEvents as calendarEventsTable,
@@ -1314,10 +1315,17 @@ export async function setzeZyklusEinwilligung(userId: string, erteilt: boolean):
     return;
   }
   // 1. Daten weg …
+  //
+  // Ueber ART9_HEALTH_FELDER (db/schema.ts) statt Feld fuer Feld: solange hier
+  // ein Name stand, war die naechste Art.-9-Spalte eine vergessene Zeile vom
+  // Widerruf entfernt. Ein Waechter-Test prueft nach dem Widerruf JEDES Feld
+  // dieser Liste — wer eine Spalte ergaenzt, ohne sie einzutragen, faellt auf.
+  const leeren = Object.fromEntries(ART9_HEALTH_FELDER.map((f) => [f, null]));
+  const gesetzt = ART9_HEALTH_FELDER.map((f) => isNotNull(healthMetrics[f]));
   await db
     .update(healthMetrics)
-    .set({ menstrualFlow: null })
-    .where(and(eq(healthMetrics.userId, userId), isNotNull(healthMetrics.menstrualFlow)));
+    .set(leeren)
+    .where(and(eq(healthMetrics.userId, userId), gesetzt.length === 1 ? gesetzt[0] : or(...gesetzt)));
   // 2. … dann erst die Einwilligung.
   await db
     .update(athleteProfiles)

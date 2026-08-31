@@ -31,18 +31,37 @@ import path from "node:path";
 // die Datei auf Vercel nicht neben dem Code).
 const DOC_PATH = path.join(process.cwd(), "docs", "TRAININGSWISSENSCHAFT.md");
 
-function loadDoc(): string {
+/**
+ * Das Athletinnen-Begleitdokument (RF-01 bis RF-16).
+ *
+ * ── WARUM EIN ZWEITES DOKUMENT UND KEINE ANHAENGUNG ────────────────────────
+ *
+ * Beide Dokumente nummerieren ihre Abschnitte ab 0 und haben mehrere Nummern
+ * doppelt (0, 6, 8). splitSections schneidet hart auf "## <n>." — aneinander
+ * gehaengt wuerden Abschnitt 6 "Ernaehrungs-Screening" und Abschnitt 6
+ * "Energieverfuegbarkeit, REDs und Eisen" zu EINEM Eintrag verschmelzen, und
+ * frameworkSection(6) gaebe je nach Reihenfolge das eine oder das andere
+ * zurueck. Ein Aufrufer wie nutritionSections() haette das nicht bemerkt.
+ *
+ * Das Dokument ersetzt nichts: alle Regeln R-01 bis R-52 gelten fuer
+ * Athletinnen unveraendert, sofern dort kein Delta definiert ist (Abschnitt 0
+ * des Begleitdokuments, Vererbungsprinzip).
+ */
+const DOC_ATHLETINNEN_PATH = path.join(process.cwd(), "docs", "TRAININGSWISSENSCHAFT-ATHLETINNEN.md");
+
+function loadDoc(pfad: string = DOC_PATH): string {
   try {
-    return readFileSync(DOC_PATH, "utf8");
+    return readFileSync(pfad, "utf8");
   } catch (err) {
     // Nie werfen: fehlt das Dokument, arbeitet der Coach wie bisher mit der
     // Zusammenfassung weiter, statt dass der ganze Chat ausfällt.
-    console.error("Trainingswissenschafts-Dokument nicht lesbar:", err);
+    console.error("Trainingswissenschafts-Dokument nicht lesbar:", pfad, err);
     return "";
   }
 }
 
 const DOC = loadDoc();
+const DOC_ATHLETINNEN = loadDoc(DOC_ATHLETINNEN_PATH);
 
 export type FrameworkSection = { nummer: number; titel: string; inhalt: string };
 
@@ -147,4 +166,38 @@ export function tagesGateRegeln(): string {
 
 export function fullFrameworkDoc(): string {
   return DOC;
+}
+
+// ── Athletinnen-Begleitdokument ────────────────────────────────────────────
+//
+// Bewusst eigene Funktionen statt eines Parameters an den bestehenden: die
+// Aufrufer oben (adaptiveControlSection, nutritionSections, tagesGateRegeln)
+// meinen ALLE das Hauptdokument, und ein optionaler Parameter waere die Sorte
+// stille Falle, die in diesem Projekt schon mehrfach zugeschlagen hat — wer
+// ihn vergisst, bekommt kommentarlos das falsche Dokument.
+
+const SECTIONS_ATHLETINNEN = splitSections(DOC_ATHLETINNEN);
+
+export function athletinnenSections(): FrameworkSection[] {
+  return SECTIONS_ATHLETINNEN;
+}
+
+export function athletinnenSection(nummer: number): FrameworkSection | null {
+  return SECTIONS_ATHLETINNEN.find((s) => s.nummer === nummer) ?? null;
+}
+
+export function athletinnenTableOfContents(): string {
+  return SECTIONS_ATHLETINNEN.map((s) => `${s.nummer}. ${s.titel}`).join("\n");
+}
+
+/**
+ * Abschnitt 10 "Regel-Register-Ergaenzung" — die Tabelle RF-01 bis RF-16.
+ *
+ * Das Gegenstueck zu tagesGateRegeln() fuer das Hauptdokument: das Register
+ * ist die kompakte Trigger-Aktion-Referenz, waehrend die Abschnitte 1 bis 9
+ * die Begruendung tragen. Ob es dauerhaft in den Kontext gehoert, entscheidet
+ * die jeweilige Phase — dieser Zugriff macht es nur moeglich.
+ */
+export function athletinnenRegelRegister(): string {
+  return athletinnenSection(10)?.inhalt ?? "";
 }

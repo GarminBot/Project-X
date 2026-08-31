@@ -1282,13 +1282,16 @@ type PlanDayLike = { date: string; durationMin?: number | null; sessionTyp?: str
  * St-Jeor). Fehlt eines, kann lib/tdee.ts nichts rechnen, und ohne diese
  * Zeile wusste der Coach nicht einmal, dass etwas fehlt.
  */
-function koerperZeile(profile: {
-  birthDate?: Date | string | null;
-  heightCm?: number | null;
-  sex?: string | null;
-}): string {
-  const jahr = profile.birthDate ? new Date(profile.birthDate).getUTCFullYear() : null;
-  const alter = jahr && Number.isFinite(jahr) ? new Date().getUTCFullYear() - jahr : null;
+function koerperZeile(profile: Pick<AthleteProfile, "birthYear" | "heightCm" | "sex">): string {
+  // WARUM Pick<AthleteProfile> und kein eigener Struktur-Typ: bis hierher stand
+  // hier `birthDate?: Date | string | null`. getAthleteProfile liefert aber ein
+  // explizites Objektliteral OHNE birthDate (lib/repo.ts) — das Feld existiert
+  // dort nur im Patch-Typ von updateAthleteProfile. Weil der lokale Parameter
+  // optional war, schwieg TypeScript, und die Zeile meldete bei JEDEM Athleten
+  // "Geburtsjahr fehlt" — auch bei gesetztem Geburtsdatum, Groesse und
+  // Geschlecht. Mit dem echten Typ bricht der Compiler beim naechsten Feld,
+  // statt still das Falsche zu lesen.
+  const alter = profile.birthYear != null ? new Date().getUTCFullYear() - profile.birthYear : null;
   const fehlt: string[] = [];
   if (alter == null) fehlt.push("Geburtsjahr");
   if (!profile.heightCm) fehlt.push("Grösse");
