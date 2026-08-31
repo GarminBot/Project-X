@@ -122,6 +122,90 @@ export function loeseTrainingApproach(wert?: unknown): TrainingApproach {
   return loese(wert, TRAINING_APPROACHES, TRAINING_APPROACH_STANDARD, "training_approach");
 }
 
+/**
+ * Wie der Charakter auftritt — die Saetze, die in den SUFFIX des
+ * System-Prompts wandern.
+ *
+ * DIE WICHTIGSTE ZUSAGE STECKT IN "partner": zusammen mit LAENGEN_TEXTE.mittel
+ * ergibt er den Ton, den der Coach bis heute hatte. Bestandskonten stehen alle
+ * auf partner/mittel (Migration 0078), sie duerfen von Phase 1 nichts merken.
+ * Der frueher im Basisblock stehende Satz "Warm aber nicht kitschig ...
+ * Fortschritte konkret feiern ... normalerweise hoechstens zwei" ist deshalb
+ * hier woertlich wiederzufinden — tests/coachStilTexte.test.mjs haelt das fest.
+ *
+ * Was hier NICHT stehen darf: eine Trainingsregel, ein Grenzwert, eine
+ * Zonenangabe. Der Charakter aendert den Ton, nicht die Entscheidung; der
+ * Waechter in tests/coachStil.test.mjs prueft diese Datei als Ganzes.
+ */
+export const STIL_TEXTE: Record<CoachStyle, string> = {
+  director: `Direkt statt warm, knapp statt ausschmueckend. Deine Empfehlung sagst du als Empfehlung, nicht als Frage, und Risiken benennst du ungeschminkt. Anerkennung kurz und nur, wenn sie verdient ist. Zahlen nennst du, wo sie deine Einschaetzung tragen.`,
+  partner: `Warm, aber nicht kitschig. Fortschritte feierst du konkret. Zahlen normalerweise hoechstens zwei.`,
+  companion: `Warm und ermutigend, ohne Druck. Rueckschlaege benennst du ohne Vorwurf. Zahlen sparsam und in Alltagssprache.`,
+};
+
+/**
+ * Wie ausfuehrlich er antwortet.
+ *
+ * "mittel" ist woertlich der Satz, der bis Phase 1 im Basisblock stand — das
+ * ist die Regressionszusage fuer alle Bestandskonten, nicht nur eine
+ * Formulierung.
+ *
+ * Die Laenge wirkt ueber die ANWEISUNG, nicht ueber eine Token-Obergrenze:
+ * eine niedrige Grenze spart nichts und schneidet nur ab (so ausdruecklich in
+ * lib/budget.ts begruendet) — und sie wuerde einen laufenden Werkzeug-Aufruf
+ * mitten im JSON abschneiden, was in diesem Projekt schon einmal dazu fuehrte,
+ * dass WEDER Text NOCH eine Aenderung ankam.
+ */
+export const LAENGEN_TEXTE: Record<ReplyLength, string> = {
+  kurz: `Fass dich knapp: zwei bis vier Saetze, ohne Vorrede, keine Aufzaehlungen. Kein Beiwerk — was du sagst, muss etwas beitragen.`,
+  mittel: `Laenge nach Frage, kein Limit und kein Aufblasen.`,
+  lang: `Nimm dir Raum. Erklaer das Warum hinter deiner Empfehlung, ordne ein, und geh auf das ein, was er zwischen den Zeilen fragt — aber kein Fuellmaterial: jeder Satz muss etwas sagen.`,
+};
+
+/**
+ * Der Satz, der die Kernzusage des Auftrags im Prompt selbst verankert.
+ *
+ * ER IST NICHT KOSMETIK. Die adversarische Pruefung vom 31.08.2026 hat genau
+ * hier zwei Bruchstellen gefunden, beide belegt:
+ *
+ *  1. Der Basisblock verlangt bei einem Ueberlastungsurteil REDUZIEREN, die
+ *     Massnahme mit edit_planned_workouts WIRKLICH auszufuehren. Ein
+ *     Charakter, der stattdessen "die Wahl lassen" sagt, veraendert damit die
+ *     Zeile in planned_workouts — die Trainingsentscheidung haenge dann am
+ *     Tonfall, und zwar bei einem Sicherheitsbefund.
+ *  2. "kurz" sagte "was er nicht gefragt hat, laesst du weg" und schuetzte
+ *     ausdruecklich nur die Werkzeug-Aufrufe. Die Pflichtansagen, die der
+ *     Basisblock UNAUFGEFORDERT verlangt (Trainingsstatus, Flaschenhals,
+ *     Schlafdefizit), fielen unter dieselbe Kuerzungsregel.
+ *
+ * Deshalb steht der Vorbehalt in JEDEM Suffix, nicht nur bei "kurz".
+ */
+export const PFLICHT_UNBERUEHRT = `Das aendert nur das WIE. Was du entscheidest, was du per Werkzeug ausfuehrst und was du ungefragt ansprechen musst, bleibt in jedem Auftreten gleich — eine Sicherheitsansage wird nie weggelassen, weil sie nicht ins Auftreten passt oder die Antwort sonst laenger wird.`;
+
+/**
+ * Der Suffix-Block fuer den System-Prompt.
+ *
+ * Er gehoert in den SUFFIX und nicht in den Basisblock, weil auf dem
+ * Basisblock ein 1h-Cache-Breakpoint sitzt, den sich alle Athleten und alle
+ * Kanaele teilen (lib/coach.ts coachSystemBlocks). Waeren die Stil-Saetze
+ * dort, gaebe es statt einem Eintrag neun.
+ *
+ * EHRLICH DAZU: heute laeuft der Chat ueber OpenRouter, und dort werden die
+ * System-Bloecke zu EINEM String zusammengefuegt — die Zersplitterung waere
+ * derzeit gar nicht spuerbar. Sie wird es in dem Moment, in dem jemand ueber
+ * /admin oder COACH_CHAT_MODEL zurueck auf Anthropic schaltet. Der Ort ist
+ * also die Absicherung fuer den dokumentierten Not-Schalter, nicht ein
+ * Schutz, der heute schon greift.
+ */
+export function stilSuffix(stil: CoachStil): string {
+  return `
+
+## Wie du auftrittst
+${STIL_TEXTE[stil.style]}
+${LAENGEN_TEXTE[stil.length]}
+${PFLICHT_UNBERUEHRT}`;
+}
+
 /** Der aufgeloeste Stil eines Athleten. */
 export type CoachStil = {
   style: CoachStyle;
