@@ -274,7 +274,7 @@ Prompt-Anweisung.
 
 ---
 
-## Stand 31.08.2026: sechs Phasen gebaut — EIN entschiedener Punkt fehlt
+## Stand 31.08.2026: vollstaendig, bis auf die Namen
 
 | Phase | Commit |
 |---|---|
@@ -285,8 +285,34 @@ Prompt-Anweisung.
 | 4 Auswahl auf /profil | `7cfdf82`, `ec155f8` |
 | 5 Trainingsansatz | `5e0d63c`, `c0266e1` |
 | 6 Guards | `ceb3d42` |
+| Vorbelegung (Nachtrag) | `40d2bcd` |
 
 **71 Pruefungen**, jeder Kernwaechter mit bewiesener Gegenprobe.
+
+### Die Vorbelegung — nachgetragen am 31.08.
+
+Sie war in allen sechs Phasen durchgefallen und wurde erst von der
+Abschlusspruefung gefunden. Zuordnung (vom Betreiber bestaetigt):
+**director -> kurz, partner -> mittel, companion -> mittel**. Companion
+bewusst nicht "lang": ohne Druck heisst nicht laenger.
+
+Der schwierige Teil ist das NICHT-Vorbelegen. Wer die Laenge selbst gesetzt
+hat, darf sie beim naechsten Charakterwechsel nicht verlieren — und das
+Formular schickt bei jedem Speichern alle drei Felder mit. Im Werkzeug ist die
+Bedingung "der Coach hat sie nicht genannt", im Formular "der Charakter
+wechselt UND die Laenge bleibt gleich".
+
+**Der Trainingsansatz wird NICHT vorbelegt** — das korrigiert den Klammersatz
+"(und spaeter Trainingsansatz)" unter "Entschieden". Er loest eine Neuplanung
+aus, und Ton an Trainingshaerte zu koppeln ist genau der kritische Befund vom
+31.08.
+
+Dazu: die Charakterfrage ist von Nummer 11 auf 7 gerueckt. Sie stand hinter
+der Abschlussregel ("nach Frage 6"), und mit `introCompleted=true` faellt der
+Katalog aus dem Prompt — sie war im vorgezeichneten Ablauf unerreichbar. Ein
+Netz in `pruefeAbschluss` meldet sie, falls sie doch uebersprungen wird
+(in `offen`, nicht in `fehlt`: der Ton darf die Freischaltung von Dashboard
+und Plan nicht blockieren).
 
 ### Was aus dem Auftrag bewusst ANDERS umgesetzt wurde
 
@@ -302,33 +328,6 @@ Prompt-Anweisung.
    die anderen zwei sind Ton, ein Neuaufbau dafuer waere absurd.
 
 ### Offen
-
-- **DIE VORBELEGUNG FEHLT** (Vorgabe (f), oben unter "Entschieden" versprochen).
-  Ein Wechsel `partner -> director` schreibt heute ausschliesslich
-  `coach_style`; Laenge und Ansatz bleiben stehen. Belegt: keine einzige
-  Stelle im Code beruehrt beim Setzen von `coachStyle` eine der anderen zwei
-  Achsen (die drei Treffer einer gemeinsamen Suche sind Typdeklarationen und
-  Beschreibungstexte). Gefunden von der Abschlusspruefung am 31.08.; sie ist
-  zwischen "Entschieden" und den Phasen durchgefallen, ohne dass jemand
-  dagegen entschieden haette.
-  **Sichtbare Folge:** wer "Director" waehlt (Karte: "Knapp, ohne Umschweife"),
-  behaelt ein zuvor gesetztes `lang` — der Coach widerspricht seiner eigenen
-  Karte. Heute trifft das niemanden, weil alle Bestandskonten auf
-  partner/mittel/balanced stehen.
-  **Braucht zuerst eine Entscheidung des Betreibers:** welche Laenge bringt
-  welcher Charakter mit?
-  **Und eine Korrektur am Satz oben:** "(und spaeter Trainingsansatz)" gilt
-  NICHT mehr. Der Ansatz loest eine Neuplanung aus (settingsTool.ts) — ein
-  "sei direkter mit mir" kostete sonst einen Plan-Neuaufbau. Ausserdem ist die
-  Vermischung von Ton und Trainingshaerte genau der kritische Befund vom
-  31.08. Vorbelegt wird die LAENGE, nicht der Ansatz.
-
-- **Frage 11 wird im vorgezeichneten Ablauf oft nicht erreicht** (vorbestehend,
-  nicht von dieser Arbeit eingefuehrt). Die Abschlussregel sagt "Nach Frage 6
-  ... introCompleted=true"; danach faellt der ganze Katalog aus dem Prompt
-  (`profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX`). Die Charakterfrage
-  ist Nummer 11. In Produktion ist genau das dokumentiert (CLAUDE.md, Session
-  44: "stand um 09:29, nach Frage 3 von 11").
 
 - **Die Anzeigenamen der drei Charaktere.** Es stehen die Rollenbezeichnungen
   (Director / Partner / Companion). Der Wechsel ist eine Zeile je Charakter in
