@@ -274,7 +274,7 @@ Prompt-Anweisung.
 
 ---
 
-## Stand 31.08.2026: vollstaendig, bis auf die Namen
+## Stand 31.08.2026: vollstaendig
 
 | Phase | Commit |
 |---|---|
@@ -286,6 +286,7 @@ Prompt-Anweisung.
 | 5 Trainingsansatz | `5e0d63c`, `c0266e1` |
 | 6 Guards | `ceb3d42` |
 | Vorbelegung (Nachtrag) | `40d2bcd` |
+| Namen | `f2245a5` |
 
 **71 Pruefungen**, jeder Kernwaechter mit bewiesener Gegenprobe.
 
@@ -314,6 +315,18 @@ Netz in `pruefeAbschluss` meldet sie, falls sie doch uebersprungen wird
 (in `offen`, nicht in `fehlt`: der Ton darf die Freischaltung von Dashboard
 und Plan nicht blockieren).
 
+### Die Namen: Kai, Ruben, Mila
+
+Gewaehlt am 31.08. Kai fuer director, Ruben fuer partner, Mila fuer companion.
+Es waren VIER Stellen, nicht drei: die Auswahl auf /profil, der Prompt-Suffix
+("Du heisst Kai"), die Werkzeug-Beschreibung (damit "ich haette lieber Mila"
+verstanden wird) und der Werkzeug-Katalog. Alle vier lesen aus
+`COACH_STIL_ANZEIGE` — ein Namenswechsel bleibt damit eine Zeile je Charakter,
+ohne Migration.
+
+Mit den Namen wird die Erste-Person-Regel im Basisblock scharf; sie bleibt
+dort und nicht im Suffix, sonst zersplittert der geteilte Cache.
+
 ### Was aus dem Auftrag bewusst ANDERS umgesetzt wurde
 
 1. **"Wer entscheidet" ist KEINE Charakter-Achse** (Korrektur 31.08., siehe
@@ -329,14 +342,6 @@ und Plan nicht blockieren).
 
 ### Offen
 
-- **Die Anzeigenamen der drei Charaktere.** Es stehen die Rollenbezeichnungen
-  (Director / Partner / Companion). Der Wechsel ist eine Zeile je Charakter in
-  `COACH_STIL_ANZEIGE` (lib/coachStil.ts), ohne Migration — in der Datenbank
-  stehen nur die Kennungen. Kriterien und Kandidatensets siehe Abschnitt 3.
-  **Achtung: es sind vier Stellen, nicht drei.** Fallstrick 1 verlangt den
-  Namen auch im Suffix ("Du heisst ..."), und dafuer gibt es heute keinen Pfad.
-  Die Erste-Person-Regel (Vorgabe g) steht bereits im Basisblock und wird erst
-  mit den Namen scharf.
 - **Ob der Charakter in der Chat-Oberflaeche sichtbar wird** (Monogramm o. AE.)
   — Designfrage, gehoert zur laufenden Design-Arbeit.
 
