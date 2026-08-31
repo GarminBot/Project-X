@@ -54,6 +54,7 @@ import {
 import { wochenVolumenSprung } from "./trainingLoad";
 import { CALENDAR_PROVIDERS, istVorlaeufigerSchlaf } from "./repo";
 import { MARKER_ANLEITUNG } from "./chatMarker";
+import { FORMAT_ANLEITUNG } from "./textFormat";
 import { werkzeugKatalogText } from "./werkzeugKatalog";
 
 type Activity = InferSelectModel<typeof activities>;
@@ -380,7 +381,11 @@ export function coachSystemBlocks(
     // Werkzeug-Definitionen eine Referenz sind, keine Anleitung — in
     // Produktion konnte der Coach nicht nach Strava-Segmenten schauen, obwohl
     // das Werkzeug existierte.
-    text: `${coachSystemPrompt}\n\n${werkzeugKatalogText()}\n\n${MARKER_ANLEITUNG}`,
+    // Die Format-Anleitung steht aus demselben Grund hier: sie gilt fuer
+    // JEDEN Kanal (der Coach schreibt ueberall dieselben Marker, uebersetzt
+    // wird erst am Transport, siehe lib/textFormat.ts) und wird damit einmal
+    // geschrieben und von allen gelesen.
+    text: `${coachSystemPrompt}\n\n${werkzeugKatalogText()}\n\n${FORMAT_ANLEITUNG}\n\n${MARKER_ANLEITUNG}`,
     // Ein Breakpoint hier deckt Werkzeuge + System-Prompt ab (beides wird VOR
     // den Nachrichten gerendert). ttl "1h" statt 5 Minuten: der Schreibpreis
     // ist 2x statt 1.25x, aber der Eintrag gilt workspace-weit ueber alle

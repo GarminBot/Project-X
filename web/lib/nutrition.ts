@@ -38,6 +38,7 @@ import {
 } from "./repo";
 import { currentTimeIn, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
+import { FORMAT_KURZ } from "./textFormat";
 
 /**
  * Wie frisch ein Apple-Health-Eingang sein muss, damit eine externe
@@ -238,6 +239,13 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
       {
         type: "text",
         text:
+          // FORMAT_KURZ auch hier. Das ist der EINZIGE proaktive Prosa-Kanal,
+          // der sein System-Array selbst baut statt über coachSystemBlocks zu
+          // gehen — ohne diese Zeile kennt das Modell die Schreibweise nicht,
+          // die lib/textFormat.ts übersetzt, und schreibt Markdown, das roh
+          // beim Athleten ankäme. Der Block bleibt für alle Athleten
+          // byte-identisch, der Cache-Breakpoint gilt also unverändert.
+          `${FORMAT_KURZ}\n\n` +
           "Du bist Sporternährungsberater. Beurteile, ob die bisher HEUTE geloggten Mahlzeiten für das heutige Training des Athleten ausreichen (Kohlenhydrate/Protein/Fett/Kalorien gesamt). Sei grosszügig: setze sufficient=false NUR bei einer klaren, relevanten Lücke (z.B. hartes/langes Training heute, aber kaum Kohlenhydrate geloggt) — nicht bei jeder kleinen Abweichung. Der Athlet hat womöglich noch nicht jede Mahlzeit fotografiert, das ist kein Grund zur Sorge.\n\n" +
           // Siehe lib/meal.ts: der frühere Verweis auf Framework-Abschnitte
           // ging ins Leere, weil diese nie im Kontext standen.

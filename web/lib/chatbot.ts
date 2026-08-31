@@ -23,6 +23,7 @@ import { athletenFehlertext, istZeitueberschreitung } from "./llm/rueckfall";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
+import { FORMAT_KURZ } from "./textFormat";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
@@ -325,7 +326,11 @@ ${ernaehrungOut.text}</jetzt>` },
   // weil sie sparen soll. Ueber COACH_TOOL_RUNDEN anpassbar.
   const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "3") + (profile.coachIntroCompleted ? 0 : 1);
   const systemBlocks = coachSystemBlocks(
-    "\n- Du schreibst per Messenger: kurze Nachrichten, kein Markdown, keine Tabellen." +
+    // Frueher stand hier "kein Markdown" — das war richtig, solange Telegram
+    // ohne parse_mode sendete und "**8.4 h**" woertlich ankam. Seit
+    // lib/telegram.ts uebersetzt, ist die Auszeichnung im Messenger echt; nur
+    // Ueberschriften und Tabellen bleiben verboten (siehe FORMAT_KURZ).
+    `\n- Du schreibst per Messenger: kurze Nachrichten. ${FORMAT_KURZ}` +
       // Kennenlernphase: solange der Coach den Athleten nicht kennt, führt er
       // das Onboarding im Gespräch (Fragenkatalog, trägt Antworten per
       // Werkzeug ein) — auch über Telegram/WhatsApp.

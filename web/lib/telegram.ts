@@ -29,6 +29,7 @@ import {
 } from "./repo";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
+import { entferneFormat, teileText, zuTelegramHtml } from "./textFormat";
 import { bildTypFuer, dokumentArt, type TgBildTyp, type TgMediaType } from "./telegramDatei";
 import { verarbeiteGpxAnhang } from "./gpxAnhang";
 import { anbieterFetch } from "./anbieterFetch";
@@ -39,6 +40,31 @@ function token(): string {
   return t;
 }
 
+/**
+ * Eine Ablehnung DURCH TELEGRAM (die Antwort kam an, sie lautet nur nein) —
+ * im Unterschied zu einem Netzfehler oder einer Zeitueberschreitung, bei
+ * denen wir gar nicht wissen, ob die Nachricht angekommen ist.
+ *
+ * Diese Unterscheidung ist der Grund fuer die Klasse: nur bei einem 400
+ * steht fest, dass NICHTS zugestellt wurde — und nur dann darf sendeStueck
+ * einen zweiten Versuch machen, ohne eine Doppelnachricht zu riskieren.
+ */
+export class TelegramApiError extends Error {
+  // Felder ausgeschrieben statt als Parameter-Properties: Nodes
+  // Strip-Only-Modus (--experimental-strip-types, die Testumgebung) kann sie
+  // nicht und bricht schon beim IMPORT ab. Genau daran scheitert das
+  // Garmin-SDK, weshalb tests/hook.mjs es ersetzen muss — dieselbe Falle.
+  readonly status: number;
+  readonly description: string;
+
+  constructor(message: string, status: number, description: string) {
+    super(message);
+    this.name = "TelegramApiError";
+    this.status = status;
+    this.description = description;
+  }
+}
+
 async function tg(method: string, params?: Record<string, unknown>) {
   const res = await anbieterFetch(`https://api.telegram.org/bot${token()}/${method}`, {
     method: "POST",
@@ -46,8 +72,58 @@ async function tg(method: string, params?: Record<string, unknown>) {
     body: params ? JSON.stringify(params) : undefined,
   });
   const data = (await res.json()) as { ok: boolean; result?: unknown; description?: string };
-  if (!data.ok) throw new Error(`Telegram ${method}: ${data.description}`);
+  if (!data.ok) throw new TelegramApiError(`Telegram ${method}: ${data.description}`, res.status, data.description ?? "");
   return data.result;
+}
+
+/**
+ * Wie gross ein ROHES Stueck sein darf, bevor es uebersetzt wird.
+ *
+ * Telegrams Grenze liegt bei 4096 Zeichen — gemeint ist die FERTIGE
+ * Nachricht, also nach dem HTML-Escaping. Aus einem "&" werden fuenf Zeichen,
+ * aus "<" vier. Der Abstand nach unten ist der Puffer dafuer; reicht er im
+ * Ausnahmefall nicht, greift die Laengenpruefung in sendeStueck().
+ */
+const TELEGRAM_ROH_MAX = 3000;
+
+/**
+ * Ein einzelnes Stueck — formatiert, mit einem eng begrenzten Rueckfall.
+ *
+ * DER RUECKFALL: eine von Telegram abgelehnte Nachricht kommt GAR NICHT an.
+ * Sollte die Uebersetzung wider Erwarten Markup erzeugen, das Telegram nicht
+ * annimmt, geht der Text ohne parse_mode und ohne Auszeichnung raus — der
+ * Athlet verliert dann die Formatierung, nicht die Nachricht.
+ *
+ * ER GILT AUSSCHLIESSLICH FUER EINEN 400. Das ist der Kern, und ein Rueckfall
+ * "bei jedem Fehler" waere schlechter als gar keiner: bei einer
+ * Zeitueberschreitung (anbieterFetch bricht nach 15 s ab) kann Telegram die
+ * Nachricht laengst zugestellt haben — der zweite Versuch schickt sie dann
+ * ein ZWEITES Mal. Reproduziert: der Athlet bekam denselben Text einmal
+ * formatiert und einmal unformatiert. Bei einem 400 dagegen steht fest, dass
+ * nichts zugestellt wurde. 429 und 5xx gehoeren ebenfalls nicht hierher: sie
+ * wuerden die Last verdoppeln, ohne etwas retten zu koennen — die
+ * Wiederholung liegt in lib/deliver.ts.
+ */
+async function sendeStueck(chatId: number, roh: string) {
+  const klartext = entferneFormat(roh);
+  // Ein leeres Stueck lehnt Telegram mit 400 ab. Frueher lief die Schleife
+  // fuer einen leeren Text gar nicht erst — ohne diese Zeile wuerden daraus
+  // zwei sichere Fehlschlaege.
+  if (!klartext.trim()) return;
+
+  const html = zuTelegramHtml(roh);
+  // Gibt es gar nichts zu uebersetzen (kein Marker, nichts zu maskieren),
+  // dann waere ein Rueckfall wortgleich — also gleich schlicht senden.
+  if (html !== klartext) {
+    try {
+      await tg("sendMessage", { chat_id: chatId, text: html, parse_mode: "HTML" });
+      return;
+    } catch (err) {
+      if (!(err instanceof TelegramApiError) || err.status !== 400) throw err;
+      console.error("Telegram: formatierte Nachricht abgelehnt (400), sende sie unformatiert:", err.description);
+    }
+  }
+  await tg("sendMessage", { chat_id: chatId, text: klartext });
 }
 
 export async function sendMessage(chatId: number, rohtext: string) {
@@ -60,9 +136,15 @@ export async function sendMessage(chatId: number, rohtext: string) {
   // Antworten des eingehenden Webhooks), und ein einzelner vergessener wäre
   // sofort beim Athleten sichtbar. Diese Funktion ist die Stelle, an der ALLE
   // zusammenlaufen — deshalb steht die Regel hier.
+  //
+  // Aus demselben Grund steht auch die Formatierung hier: **fett**, __kursiv__
+  // und ~~unterstrichen~~ werden nach Telegram-HTML uebersetzt (lib/textFormat.ts).
+  // Geteilt wird der ROHE Text und erst danach uebersetzt — ein Schnitt im
+  // fertigen HTML koennte mitten in einem <b> landen, und unbalanciertes
+  // Markup lehnt Telegram komplett ab.
   const text = strippeMarker(rohtext);
-  for (let i = 0; i < text.length; i += 4000) {
-    await tg("sendMessage", { chat_id: chatId, text: text.slice(i, i + 4000) });
+  for (const stueck of teileText(text, TELEGRAM_ROH_MAX)) {
+    await sendeStueck(chatId, stueck);
   }
 }
 

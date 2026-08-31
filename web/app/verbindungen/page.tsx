@@ -35,6 +35,7 @@ import {
 import { DEFAULT_SOURCE_PRIORITY } from "@/lib/sourcePriority";
 import ScrollZuAnbieter from "@/components/ScrollZuAnbieter";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
+import { kanalVerbindbar } from "@/lib/messengerKanaele";
 
 // Welcher Quellenname zu welcher Verbindung gehört — dieselbe Zuordnung wie
 // SOURCE_BY_PROVIDER in lib/actions.ts, hier nur fürs Anzeigen. Telegram und
@@ -201,14 +202,23 @@ const PROVIDERS: Provider[] = [
     envReady: Boolean(process.env.TELEGRAM_BOT_TOKEN),
     setupNote: "Bot via @BotFather anlegen → TELEGRAM_BOT_TOKEN (+ TELEGRAM_BOT_USERNAME für den Ein-Klick-Link) in .env.local",
   },
+  // WHATSAPP IST VORERST NICHT VERBINDBAR — bewusst, aus Kostengründen.
+  //
+  // Der Eintrag bleibt hier stehen, damit ein BESTEHENDER Zugang weiterhin
+  // sichtbar ist und getrennt werden kann (siehe sichtbareProvider unten): ihn
+  // ganz zu entfernen hiesse, eine verknüpfte Nummer wäre nicht mehr lösbar.
+  // Der gesamte Code dahinter (Webhook, Versand, lib/deliver.ts) bleibt
+  // unangetastet — wieder anschaltbar ist das mit einer Zeile.
   {
     id: "whatsapp",
     name: "WhatsApp",
     description: "Mit deinem Coach per WhatsApp schreiben",
     kind: "link-code",
-    envReady: Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+    // Fest auf false, nicht aus der Umgebung: auch mit gesetzten Zugangsdaten
+    // soll sich niemand neu verbinden können.
+    envReady: false,
     setupNote:
-      "Meta-App mit WhatsApp Cloud API → WHATSAPP_TOKEN/PHONE_NUMBER_ID/VERIFY_TOKEN. Für den Ein-Klick-Link zusätzlich WHATSAPP_DISPLAY_NUMBER (die öffentliche Nummer im Format 41791234567) in .env.local",
+      "Vorerst abgeschaltet (Meta stellt WhatsApp-Konversationen pro Stück in Rechnung). Der Code bleibt vollständig erhalten — zum Wiederanschalten WHATSAPP_VERBINDEN_AUS in lib/messengerKanaele.ts auf false setzen und envReady hier auf die WHATSAPP_*-Variablen zurückstellen.",
   },
 ];
 
@@ -348,6 +358,27 @@ export default async function VerbindungenPage({
   const botUsername = linked === "telegram" ? process.env.TELEGRAM_BOT_USERNAME : undefined;
   const whatsappNumber = linked === "whatsapp" ? process.env.WHATSAPP_DISPLAY_NUMBER : undefined;
 
+  // BETREIBER-HINWEISE NUR FÜR DEN ADMIN.
+  //
+  // Die orangen Kästen auf dieser Seite sind zu zwei verschiedenen Zwecken
+  // entstanden, sahen aber gleich aus: die einen sagen dem BETREIBER, welche
+  // Umgebungsvariable fehlt oder warum der Hintergrund-Takt nicht läuft — der
+  // Athlet kann daran nichts ändern und liest nur Rauschen über Dinge, die er
+  // nicht kennt. Die anderen sagen dem ATHLETEN etwas, das er wissen muss
+  // (Garmin-Passwort, ein fehlgeschlagener Abruf, eine laufende Pause) — die
+  // bleiben für alle sichtbar.
+  const istAdmin = profile.role === "admin";
+
+  // Ein abgeschalteter Messenger verschwindet für alle, die ihn nicht bereits
+  // verbunden haben — wer verbunden ist, behält die Karte samt "Trennen".
+  // Derselbe Schalter wie in der Chat-Karte und in generateLinkCode.
+  const sichtbareProvider = PROVIDERS.filter(
+    (p) =>
+      (p.id !== "telegram" && p.id !== "whatsapp") ||
+      kanalVerbindbar(p.id) ||
+      byProvider.has(p.id),
+  );
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       {/* Aus dem Chat hierher gesprungen: ein sichtbarer Weg zurück. Ohne den
@@ -397,7 +428,11 @@ export default async function VerbindungenPage({
         </div>
       )}
 
-      {hasSyncableConnection && (
+      {/* Betriebsdiagnose: nennt CRON_SECRET, GitHub Actions und einen
+          Endpunkt zum Selbstaufrufen — nichts davon kann ein Athlet
+          beeinflussen, und "läuft seit 40 Minuten nicht" liest sich für ihn
+          wie ein Defekt seiner Verbindung. Deshalb nur für den Betreiber. */}
+      {hasSyncableConnection && istAdmin && (
         <BackgroundCheckStatus
           lastCheckAtIso={profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).toISOString() : null}
         />
@@ -438,10 +473,12 @@ export default async function VerbindungenPage({
                 <>
                   <p className="mt-1">Öffne den Bot in Telegram und schick ihm:</p>
                   <code className="mt-1 block rounded-lg bg-surface px-3 py-2 font-mono text-sm">/link {code}</code>
-                  <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-                    Tipp fürs nächste Mal: Trage TELEGRAM_BOT_USERNAME in .env.local ein, dann
-                    erscheint hier ein Ein-Klick-Link statt des manuellen Codes.
-                  </p>
+                  {istAdmin && (
+                    <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                      Tipp fürs nächste Mal: Trage TELEGRAM_BOT_USERNAME in .env.local ein, dann
+                      erscheint hier ein Ein-Klick-Link statt des manuellen Codes.
+                    </p>
+                  )}
                 </>
               )}
             </>
@@ -465,10 +502,12 @@ export default async function VerbindungenPage({
                 <>
                   <p className="mt-1">Schick deiner AI-Coach-WhatsApp-Nummer folgende Nachricht:</p>
                   <code className="mt-1 block rounded-lg bg-surface px-3 py-2 font-mono text-sm">LINK {code}</code>
-                  <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-                    Tipp fürs nächste Mal: Trage WHATSAPP_DISPLAY_NUMBER (öffentliche Nummer, z.B.
-                    41791234567) in .env.local ein, dann erscheint hier ein Ein-Klick-Link.
-                  </p>
+                  {istAdmin && (
+                    <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                      Tipp fürs nächste Mal: Trage WHATSAPP_DISPLAY_NUMBER (öffentliche Nummer, z.B.
+                      41791234567) in .env.local ein, dann erscheint hier ein Ein-Klick-Link.
+                    </p>
+                  )}
                 </>
               )}
             </>
@@ -478,7 +517,7 @@ export default async function VerbindungenPage({
       )}
 
       <ul className="space-y-3">
-        {PROVIDERS.map((p) => {
+        {sichtbareProvider.map((p) => {
           const connection = byProvider.get(p.id);
           const meta = (connection?.meta as Record<string, unknown> | null) ?? null;
           const metaLabel = meta && typeof meta.name === "string" ? meta.name : undefined;
@@ -508,9 +547,30 @@ export default async function VerbindungenPage({
                     seit {new Date(connection.connectedAt).toLocaleDateString("de-CH")}
                   </p>
                 )}
-                {(!p.envReady || p.kind === "garmin-credentials") && !connection && !(p.id === "garmin" && garminMfaPending) && (
-                  <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{p.setupNote}</p>
+                {/* Zwei Sorten Hinweis, die bisher gleich aussahen.
+
+                    Garmin: `setupNote` erklaert dem ATHLETEN den Login und die
+                    Zwei-Faktor-Abfrage — bleibt fuer alle, aber in neutralem
+                    Grau statt Orange. Es ist eine Erklaerung, keine Warnung.
+
+                    Alle anderen: `setupNote` nennt Umgebungsvariablen und
+                    Entwicklerportale. Daran kann nur der Betreiber etwas
+                    aendern; der Athlet sieht stattdessen einen Satz, der sagt,
+                    woran er ist. */}
+                {p.kind === "garmin-credentials" && !connection && !(p.id === "garmin" && garminMfaPending) && (
+                  <p className="mt-1 text-xs text-zinc-500">{p.setupNote}</p>
                 )}
+                {!p.envReady &&
+                  !connection &&
+                  (istAdmin ? (
+                    <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{p.setupNote}</p>
+                  ) : (
+                    <p className="mt-1 text-xs text-zinc-500">
+                      {p.id === "whatsapp"
+                        ? "Vorerst nicht verfügbar."
+                        : "Noch nicht freigeschaltet — sobald es so weit ist, kannst du hier verbinden."}
+                    </p>
+                  ))}
                 {p.id === "strava" && (
                   // Pflicht-Attribution laut Strava Brand Guidelines — bewusst
                   // getrennt von unserem eigenen Logo/Branding gehalten.
@@ -522,6 +582,7 @@ export default async function VerbindungenPage({
                 <AppleHealthConnect
                   connected={Boolean(connection)}
                   eingang={appleHealthEingang(connection?.meta as Record<string, unknown> | null)}
+                  istAdmin={istAdmin}
                 />
               ) : connection ? (
                 <div className="flex shrink-0 items-center gap-2">
@@ -613,7 +674,12 @@ export default async function VerbindungenPage({
               )}
             </div>
 
-            {p.id === "strava" && connection && <StravaPushSetup />}
+            {/* Betrieb, nicht Einstellung: die Strava-Anmeldung gilt für die
+                GANZE Anwendung und ersetzt beim Aktivieren eine bestehende.
+                Sie stand hier für jeden Athleten mit Strava-Verbindung — die
+                Server Actions prüfen die Rolle seit heute zusätzlich selbst
+                (lib/actions.ts), das hier ist die Anzeige dazu. */}
+            {p.id === "strava" && connection && istAdmin && <StravaPushSetup />}
 
             {/* Ehrlicher Hinweis statt einer Überraschung: Polar liefert
                 grundsätzlich NUR Daten, die nach dem Verbinden hochgeladen
@@ -684,12 +750,21 @@ export default async function VerbindungenPage({
               </p>
             )}
 
+            {/* Geteilt: die Zustimmungen im Polar-Konto muss der ATHLET
+                erteilen — das gehört ihm gesagt, in neutralem Grau. Dass die
+                Anbindung noch nie gegen ein echtes Konto lief, ist eine
+                Betriebs-Einschätzung und bleibt beim Admin. */}
             {p.id === "polar" && !connection && p.envReady && (
-              <p className="border-t border-surface-border pt-3 text-xs text-amber-600 dark:text-amber-400">
-                Neu und noch nicht mit einem echten Polar-Konto getestet: gebaut gegen Polars offizielle
-                Schnittstellen-Beschreibung. Falls nach dem Verbinden Werte fehlen oder komisch aussehen, bitte
-                melden. Polar verlangt ausserdem, dass du im Polar-Konto alle Zustimmungen erteilt hast — sonst
-                erscheint hier eine entsprechende Fehlermeldung.
+              <p className="border-t border-surface-border pt-3 text-xs text-zinc-500">
+                Polar verlangt, dass du im Polar-Konto alle Zustimmungen erteilt hast — sonst erscheint
+                nach dem Verbinden hier eine entsprechende Fehlermeldung.
+              </p>
+            )}
+            {p.id === "polar" && !connection && p.envReady && istAdmin && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                Noch nicht mit einem echten Polar-Konto getestet: gebaut gegen Polars offizielle
+                Schnittstellen-Beschreibung. Falls nach dem Verbinden Werte fehlen oder komisch aussehen,
+                nachmessen.
               </p>
             )}
 

@@ -65,6 +65,7 @@ import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWho
 import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
+import { FORMAT_KURZ } from "./textFormat";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
@@ -1253,14 +1254,14 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
                 "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. AUSNAHME: steht oben schon eine Selbsteinschätzung von der Uhr, frag NICHT erneut — greif sie in einem Halbsatz auf ('7 von 10, das passt zum Bild'). " +
                 `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_WERKZEUG_HINWEIS} ` +
-                "Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. Kein Markdown, höchstens zwei Zahlen, und Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.",
+                `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Höchstens zwei Zahlen, und Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
           ],
         },
       ];
 
       const system: AnthropicTypes.MessageCreateParams["system"] = coachSystemBlocks(
-        "\n- Dies ist eine proaktive Nachricht nach dem Training, im Messenger: drei bis sechs Sätze, kein Markdown, keine Überschriften.",
+        `\n- Dies ist eine proaktive Nachricht nach dem Training, im Messenger: drei bis sechs Sätze. ${FORMAT_KURZ}`,
       );
 
       // Höchstens eine Werkzeug-Runde — seit dem 30.08. über die GETEILTE

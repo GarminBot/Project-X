@@ -125,9 +125,12 @@ const KNOPF_RAND = "mt-1 mr-1 rounded-full border border-brand/40 px-3 py-1 font
 export default function AppleHealthConnect({
   connected,
   eingang = null,
+  istAdmin = false,
 }: {
   connected: boolean;
   eingang?: Eingang;
+  /** Nur der Betreiber sieht, WELCHE Variable fehlt — siehe /verbindungen. */
+  istAdmin?: boolean;
 }) {
   const [result, formAction, pending] = useActionState(connectAppleHealthAction, null);
   const [copied, setCopied] = useState(false);
@@ -236,12 +239,21 @@ export default function AppleHealthConnect({
           </>
         ) : (
           <>
-            <p className="mt-1 rounded-lg bg-amber-500/10 p-2 text-amber-700 dark:text-amber-500">
-              Der fertige &bdquo;{APPLE_SHORTCUT_NAME}&ldquo;-Kurzbefehl ist auf diesem Server noch
-              nicht hinterlegt. Sobald der Betreiber ihn einmal erstellt und den iCloud-Link als{" "}
-              <code className="rounded bg-surface px-1">APPLE_HEALTH_SHORTCUT_URL</code> einträgt
-              (DEPLOYMENT.md Schritt 11), steht hier der Hinzufügen-Knopf für alle.
-            </p>
+            {istAdmin ? (
+              <p className="mt-1 rounded-lg bg-amber-500/10 p-2 text-amber-700 dark:text-amber-500">
+                Der fertige &bdquo;{APPLE_SHORTCUT_NAME}&ldquo;-Kurzbefehl ist auf diesem Server noch
+                nicht hinterlegt. Sobald du ihn einmal erstellst und den iCloud-Link als{" "}
+                <code className="rounded bg-surface px-1">APPLE_HEALTH_SHORTCUT_URL</code> einträgst
+                (DEPLOYMENT.md Schritt 11), steht hier der Hinzufügen-Knopf für alle.
+              </p>
+            ) : (
+              // Fuer den Athleten zaehlt nur, WAS er tun kann — nicht, welche
+              // Umgebungsvariable dem Betreiber fehlt.
+              <p className="mt-1 rounded-lg bg-surface p-2 text-zinc-600 dark:text-zinc-400">
+                Der fertige Kurzbefehl steht hier noch nicht bereit. Bau ihn dir unten in ein paar
+                Minuten selbst — oder nimm die Export-App.
+              </p>
+            )}
             {/* Der Verbinden-Knopf braucht den iCloud-Link NICHT — er ruft den
                 Kurzbefehl nur ueber seinen Namen auf. Ihn hinter der
                 Betreiber-Variable zu verstecken war ein Henne-Ei-Fehler: genau

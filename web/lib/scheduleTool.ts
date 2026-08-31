@@ -64,7 +64,7 @@ export const SCHEDULE_TOOL: Anthropic.Tool = {
       text: {
         type: "string",
         description:
-          "Bei plan: die fertige Nachricht. Sie wird beim Senden NICHT neu geschrieben — also keine Behauptungen ueber Dinge, die sich bis dahin aendern (Plan, Messwerte), sondern eine Frage oder Erinnerung. Kein Markdown.",
+          "Bei plan: die fertige Nachricht. Sie wird beim Senden NICHT neu geschrieben — also keine Behauptungen ueber Dinge, die sich bis dahin aendern (Plan, Messwerte), sondern eine Frage oder Erinnerung. Auszeichnung wie ueberall (**fett**, __kursiv__, ~~unterstrichen~~), sparsam.",
       },
       anlass: { type: "string", description: "Bei plan: 2-4 Woerter, wofuer sie ist." },
       nachtsErlaubt: {

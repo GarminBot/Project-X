@@ -173,7 +173,7 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     wann:
       "\"Erinnere mich Freitag um 17 Uhr ans Dehnen\", \"meld dich eine Stunde vor dem Start\", \"frag mich heute Abend, wie das Knie war\".",
     achtung:
-      "Der Text wird beim Senden NICHT neu geschrieben — keine Behauptungen über Plan oder Messwerte hineinschreiben, die sich bis dahin ändern, sondern eine Frage oder Erinnerung, höchstens 700 Zeichen, kein Markdown. Der Zeitpunkt ist Ortszeit als YYYY-MM-DDTHH:MM und muss aus relativen Angaben selbst umgerechnet werden. Mindestens 5 Minuten, höchstens 180 Tage Vorlauf. Zwischen 22 und 6 Uhr wird abgelehnt, ausser nachtsErlaubt ist gesetzt. Die Zahl offener Nachrichten ist begrenzt.",
+      "Der Text wird beim Senden NICHT neu geschrieben — keine Behauptungen über Plan oder Messwerte hineinschreiben, die sich bis dahin ändern, sondern eine Frage oder Erinnerung, höchstens 700 Zeichen. Auszeichnung wie überall (**fett**, __kursiv__, ~~unterstrichen~~), sparsam. Der Zeitpunkt ist Ortszeit als YYYY-MM-DDTHH:MM und muss aus relativen Angaben selbst umgerechnet werden. Mindestens 5 Minuten, höchstens 180 Tage Vorlauf. Zwischen 22 und 6 Uhr wird abgelehnt, ausser nachtsErlaubt ist gesetzt. Die Zahl offener Nachrichten ist begrenzt.",
   },
   {
     gruppe: "Nachschlagen",

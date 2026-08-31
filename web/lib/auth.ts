@@ -92,6 +92,18 @@ export async function requireUser(): Promise<SessionPayload> {
  * anpassen. Alle anderen Konten sehen die Seite gar nicht — weder im Menü
  * noch über die direkte Adresse.
  */
+/**
+ * Wie requireAdmin, aber ohne 404 — fuer Server Actions, die eine saubere
+ * Meldung zurueckgeben statt in eine Fehlerseite zu laufen.
+ *
+ * Wirft NICHT bei fehlender Rolle: der Aufrufer entscheidet, was er meldet.
+ */
+export async function istAdmin(): Promise<boolean> {
+  const user = await requireExistingUser();
+  const { getAthleteProfile } = await import("./repo");
+  return (await getAthleteProfile(user.sub)).role === "admin";
+}
+
 export async function requireAdmin(): Promise<SessionPayload> {
   const user = await requireExistingUser();
   const { getAthleteProfile } = await import("./repo");

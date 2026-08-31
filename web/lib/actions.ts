@@ -4,7 +4,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
-import { requireExistingUser, requireUser } from "./auth";
+import { istAdmin, requireExistingUser, requireUser } from "./auth";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
@@ -50,6 +50,7 @@ import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } f
 import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { istErlaubterRueckweg } from "./oauthReturn";
+import { kanalVerbindbar } from "./messengerKanaele";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
 import type { DokumentWerte } from "./trainingHistory";
 
@@ -111,6 +112,17 @@ export async function updateProfile(formData: FormData) {
 // lib/oauthReturn.ts, deshalb dieselbe Funktion).
 export async function generateLinkCode(channel: "telegram" | "whatsapp", zurueck?: string) {
   const user = await requireUser();
+  // DER EIGENTLICHE RIEGEL. Die Oberflaeche zeigt den Knopf nicht mehr, aber
+  // ein abgeschickter Formular-POST kommt auch ohne sichtbaren Knopf an — und
+  // ein Code, der hier entsteht, laesst sich im Messenger einloesen.
+  if (!kanalVerbindbar(channel)) {
+    const zielAus = istErlaubterRueckweg(zurueck) ? zurueck : "/verbindungen";
+    redirect(
+      `${zielAus}?error=${encodeURIComponent(
+        "WhatsApp ist vorerst abgeschaltet. Nimm Telegram — der Coach kann dort alles, was er über WhatsApp auch könnte.",
+      )}`,
+    );
+  }
   const code = randomBytes(4).toString("hex").toUpperCase();
   const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
   await db.insert(linkCodes).values({ userId: user.sub, channel, code, expiresAt });
@@ -897,8 +909,22 @@ export async function savePerformanceSettingsAction(formData: FormData) {
 // aus, statt dass die App nachfragen muss.
 export type StravaPushState = { ok: boolean; message: string } | null;
 
+/**
+ * DIESE ZWEI AKTIONEN GELTEN FUER DIE GANZE ANWENDUNG, nicht fuer ein Konto.
+ *
+ * Eine Strava-Anmeldung gibt es pro App genau einmal; `ensureStravaSubscription`
+ * loescht dabei eine bestehende Anmeldung auf eine andere Adresse. Bisher
+ * genuegte dafuer `requireUser()` — jeder Athlet mit Strava-Verbindung konnte
+ * die Sofort-Benachrichtigung fuer ALLE anderen abschalten oder umhaengen.
+ * Das ist keine Einstellung, das ist Betrieb.
+ */
+const NUR_ADMIN: StravaPushState = {
+  ok: false,
+  message: "Das richtet der Betreiber der App einmal für alle ein.",
+};
+
 export async function enableStravaPushAction(_prev: StravaPushState, _formData: FormData): Promise<StravaPushState> {
-  await requireUser();
+  if (!(await istAdmin())) return NUR_ADMIN;
   try {
     const { ensureStravaSubscription } = await import("./stravaWebhook");
     const { id, callbackUrl, recreated } = await ensureStravaSubscription();
@@ -914,7 +940,7 @@ export async function enableStravaPushAction(_prev: StravaPushState, _formData: 
 }
 
 export async function checkStravaPushAction(_prev: StravaPushState, _formData: FormData): Promise<StravaPushState> {
-  await requireUser();
+  if (!(await istAdmin())) return NUR_ADMIN;
   try {
     const { listStravaSubscriptions, stravaCallbackUrl } = await import("./stravaWebhook");
     const subs = await listStravaSubscriptions();

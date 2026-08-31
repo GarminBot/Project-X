@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { leseMarker } from "@/lib/chatMarker";
 import ChatVerbindungen, { type VerbindungsStatus } from "@/components/ChatVerbindungen";
+import FormatierterText from "@/components/FormatierterText";
 
 type AttachmentMeta = { name: string; mediaType: string };
 type Attachment = AttachmentMeta & { dataBase64: string };
@@ -296,10 +297,18 @@ export default function CoachChat({
                   ))}
                 </div>
               )}
-              {sichtbarerText(m, i === messages.length - 1 && busy) ||
-                (m.role === "assistant" && i === messages.length - 1 && busy ? (
-                  <span className="animate-pulse text-zinc-400">Coach denkt nach…</span>
-                ) : null)}
+              {(() => {
+                const sichtbar = sichtbarerText(m, i === messages.length - 1 && busy);
+                if (!sichtbar) {
+                  return m.role === "assistant" && i === messages.length - 1 && busy ? (
+                    <span className="animate-pulse text-zinc-400">Coach denkt nach…</span>
+                  ) : null;
+                }
+                // Nur die Antworten des Coachs werden ausgezeichnet. Was der
+                // Athlet selbst tippt, bleibt woertlich stehen — schreibt er
+                // "**", meint er Sternchen.
+                return m.role === "assistant" ? <FormatierterText text={sichtbar} /> : sichtbar;
+              })()}
             </div>
           </div>
         ))}

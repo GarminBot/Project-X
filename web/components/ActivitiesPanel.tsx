@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatTempo } from "@/lib/analyticsShaping";
 import { classifySport } from "@/lib/trainingLoad";
+import FormatierterText from "@/components/FormatierterText";
 
 type Activity = {
   id: string;
@@ -264,7 +265,9 @@ function ActivityDetailModal({ activity, onClose }: { activity: Activity; onClos
       {activity.coachNote && (
         <div className="mt-4 rounded-xl border border-brand/20 bg-brand/5 p-3 text-sm">
           <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-brand">Rückmeldung vom Coach</p>
-          <p className="whitespace-pre-wrap">{activity.coachNote}</p>
+          <p className="whitespace-pre-wrap">
+            <FormatierterText text={activity.coachNote} />
+          </p>
         </div>
       )}
 

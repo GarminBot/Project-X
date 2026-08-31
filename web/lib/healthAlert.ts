@@ -19,6 +19,7 @@ import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getWeather, weatherToText } from "./weather";
 import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, getLatestGarminSnapshot, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
+import { FORMAT_KURZ } from "./textFormat";
 
 export type AlertResult =
   | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" }
@@ -148,7 +149,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       // Bloecke, nicht String: der Breakpoint auf dem gemeinsamen Teil ist
       // der Grund, warum sich alle proaktiven Pfade einen Cache-Eintrag teilen.
       system: coachSystemBlocks(
-        "\n- Dies ist eine kurze Warnmeldung im Messenger: kein Markdown, keine Ueberschriften.",
+        `\n- Dies ist eine kurze Warnmeldung im Messenger. ${FORMAT_KURZ}`,
       ),
       // Kein eigener Breakpoint auf dem Athletenkontext — siehe lib/briefing.ts:
       // ein Aufruf pro Lauf, der naechste fruehestens am naechsten Tag, also

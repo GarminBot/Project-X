@@ -9,6 +9,7 @@
 import { askCoach, tryLinkCode } from "./chatbot";
 import { getUserIdByExternalId } from "./repo";
 import { strippeMarker } from "./chatMarker";
+import { teileText, zuWhatsApp } from "./textFormat";
 import { anbieterFetch } from "./anbieterFetch";
 
 const GRAPH_VERSION = "v21.0";
@@ -25,11 +26,18 @@ function accessToken(): string {
   return t;
 }
 
-export async function sendWhatsAppMessage(to: string, rohtext: string) {
-  // Marker hier entfernen, aus demselben Grund wie in lib/telegram.ts
-  // sendMessage(): das ist der einzige Ausgang zu WhatsApp, und ein
-  // vergessener Aufrufer wäre für den Athleten sofort sichtbar.
-  const text = strippeMarker(rohtext);
+/** WhatsApps Textgrenze. Geteilt wird der ROHE Text (siehe teileText). */
+const WHATSAPP_ROH_MAX = 3900;
+
+async function sendeStueck(to: string, roh: string) {
+  // WhatsApp nimmt dieselben drei Auszeichnungen wie Telegram entgegen, nur
+  // mit je EINEM Zeichen (*fett*, _kursiv_, ~…~). Die Uebersetzung steht in
+  // lib/textFormat.ts, samt der ehrlichen Einschraenkung, dass ~ dort
+  // durchgestrichen und nicht unterstrichen bedeutet.
+  const text = zuWhatsApp(roh);
+  // Ein leeres Stueck lehnt Meta ab — und frueher lief die Schleife fuer
+  // einen leeren Text gar nicht erst (dieselbe Regel wie in lib/telegram.ts).
+  if (!text.trim()) return;
   const res = await anbieterFetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId()}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken()}`, "Content-Type": "application/json" },
@@ -38,6 +46,20 @@ export async function sendWhatsAppMessage(to: string, rohtext: string) {
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`WhatsApp-Sendefehler ${res.status}: ${body}`);
+  }
+}
+
+export async function sendWhatsAppMessage(to: string, rohtext: string) {
+  // Marker hier entfernen, aus demselben Grund wie in lib/telegram.ts
+  // sendMessage(): das ist der einzige Ausgang zu WhatsApp, und ein
+  // vergessener Aufrufer wäre für den Athleten sofort sichtbar.
+  //
+  // Ein zu langer Text wurde hier bisher stillschweigend bei 4096 Zeichen
+  // ABGESCHNITTEN — jetzt wird er wie bei Telegram in mehrere Nachrichten
+  // geteilt, bevorzugt an einem Zeilenumbruch.
+  const text = strippeMarker(rohtext);
+  for (const stueck of teileText(text, WHATSAPP_ROH_MAX)) {
+    await sendeStueck(to, stueck);
   }
 }
 

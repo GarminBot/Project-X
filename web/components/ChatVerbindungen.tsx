@@ -25,6 +25,7 @@
 
 import Link from "next/link";
 import { generateLinkCode } from "@/lib/actions";
+import { kanalVerbindbar } from "@/lib/messengerKanaele";
 
 type Status = { verbunden: boolean; konfiguriert: boolean };
 
@@ -130,11 +131,17 @@ export default function ChatVerbindungen({
         </Zeile>
       ))}
 
-      {MESSENGER.map((p) => {
+      {/* Ein abgeschalteter Kanal verschwindet, ausser er ist schon verknüpft
+          — dann bleibt er sichtbar, damit der Athlet weiss, woher seine
+          Nachrichten kommen. Der eigentliche Riegel sitzt in der Server
+          Action (lib/actions.ts generateLinkCode), nicht hier. */}
+      {MESSENGER.filter((p) => kanalVerbindbar(p.id) || st(p.id).verbunden).map((p) => {
         const { verbunden, konfiguriert } = st(p.id);
         return (
           <Zeile key={p.id} name={p.name} was={p.was} verbunden={verbunden}>
-            {!konfiguriert ? (
+            {!kanalVerbindbar(p.id) ? (
+              <span className="text-[11px] text-zinc-400">vorerst nicht verfügbar</span>
+            ) : !konfiguriert ? (
               <span className="text-[11px] text-zinc-400">nicht eingerichtet</span>
             ) : (
               <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", "/coach")}>
