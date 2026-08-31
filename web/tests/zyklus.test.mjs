@@ -194,12 +194,41 @@ test("das Pinning wird im TRANSPORT durchgesetzt, nicht an den Aufrufstellen", (
   assert.doesNotMatch(chat, /allow_fallbacks:/, "chatAufruf darf den Block nicht selbst bauen");
 });
 
-test("bei einem Datenbankfehler wird vorsorglich GEPINNT, nicht freigegeben", () => {
-  // Die einzige Stelle des Projekts, an der ein Fehler bewusst die STRENGERE
-  // Variante waehlt: im Zweifel lieber ein Aufruf, der seltener durchkommt,
-  // als besondere Kategorien an einen unbestimmten Empfaenger.
+test("MIT Einwilligung wird gepinnt, ohne nicht", async () => {
+  const { brauchtAnbieterPinning, vergissZyklusEinwilligung } = await import("../lib/llm/zyklusSchutz.ts");
+  const userId = await konto();
+  try {
+    assert.equal(await brauchtAnbieterPinning(userId), false);
+    await setzeZyklusEinwilligung(userId, true);
+    vergissZyklusEinwilligung(userId); // sonst gilt bis zu 60 s der alte Stand
+    assert.equal(await brauchtAnbieterPinning(userId), true);
+    await setzeZyklusEinwilligung(userId, false);
+    vergissZyklusEinwilligung(userId);
+    assert.equal(await brauchtAnbieterPinning(userId), false, "der Widerruf hebt es auf");
+  } finally {
+    await weg(userId);
+  }
+});
+
+test("ohne erreichbare Datenbank wird NICHT gepinnt — dort gibt es nichts zu schuetzen", async () => {
+  // KORREKTUR EINER EIGENEN ENTSCHEIDUNG. Die erste Fassung pinnte bei einem
+  // Datenbankfehler vorsorglich ("im Zweifel die strengere Variante"). Das
+  // klingt richtig und ist es nicht: der Athletenkontext kommt aus DERSELBEN
+  // Datenbank — ist sie weg, enthaelt die Nutzlast gar keine Art.-9-Daten.
+  // Dafuer haette jeder kurze Aussetzer JEDEN Athleten auf einen einzigen
+  // Anbieter gezwungen (gemessen 3/5 statt 5/5 erfolgreiche Aufrufe). Sicherer
+  // Schaden gegen hypothetischen Nutzen.
+  //
+  // Aufgefallen ist es, weil neun Testdateien kippten: sie ruehren die
+  // Transporte an, ohne eine Datenbank zu brauchen, und bekamen ploetzlich ein
+  // anderes Verhalten. Ein Verhalten, das niemand bestellt hat.
   const quelle = readFileSync(new URL("../lib/llm/zyklusSchutz.ts", import.meta.url), "utf8");
-  assert.match(quelle, /catch[\s\S]{0,400}return true;/, "der Fehlerpfad muss true liefern");
+  const catchBlock = quelle.slice(quelle.indexOf("} catch (err)"));
+  assert.match(catchBlock.slice(0, 600), /return treffer\.ja;/, "der letzte bekannte Stand gilt weiter");
+  assert.match(catchBlock.slice(0, 600), /return false;/, "sonst wird nicht gepinnt");
+
+  const { brauchtAnbieterPinning } = await import("../lib/llm/zyklusSchutz.ts");
+  assert.equal(await brauchtAnbieterPinning(undefined), false, "ohne Athlet gibt es nichts zu pinnen");
 });
 
 // ── 4. Das RED-S-Signal ────────────────────────────────────────────────────
@@ -282,4 +311,117 @@ test("Tage OHNE Blutung zaehlen nicht als Episode", () => {
     ]),
   );
   assert.equal(s.beurteilbar, false);
+});
+
+// ── 5. Die drei Eingabewege des Kurzbefehl-Nutzers ─────────────────────────
+//
+// Der App-Payload-Weg (Health Auto Export) war zuerst der einzige verdrahtete.
+// Wer mit dem Kurzbefehl arbeitet, benutzt aber GET oder den flachen POST —
+// dort waeren Zyklusdaten kommentarlos verschwunden.
+
+const { GET, POST } = await import("../app/api/connections/apple-health/ingest/route.ts");
+const { createHash } = await import("node:crypto");
+const { connections } = await import("../db/schema.ts");
+
+async function kontoMitToken() {
+  const userId = await konto();
+  const token = "t-" + randomUUID();
+  await db.insert(connections).values({
+    userId,
+    provider: "apple_health",
+    externalId: createHash("sha256").update(token).digest("hex"),
+  });
+  return { userId, token };
+}
+
+test("GET LEHNT Zyklusdaten ab — sie gehoeren nicht in eine URL", async () => {
+  // Dieser Weg traegt Werte UND Token im Query-String. Fuer Trainingsdaten ein
+  // bewusster Handel gegen eine einfache Einrichtung; fuer Art.-9-Daten falsch,
+  // weil Query-Strings in Server-Protokollen und Zwischenstationen landen.
+  const { userId, token } = await kontoMitToken();
+  try {
+    await setzeZyklusEinwilligung(userId, true); // selbst MIT Einwilligung nicht
+    const r = await GET(new Request(`http://x/ingest?token=${token}&date=2026-08-20&menstrualFlow=mittel`));
+    assert.equal(r.status, 400, "abgelehnt, nicht still ignoriert");
+    const j = await r.json();
+    assert.match(j.error, /Zyklusdaten/, "und mit einem Satz, der den richtigen Weg nennt");
+    assert.match(j.error, /POST|Chat/, "der Ausweg muss drinstehen");
+    assert.equal((await zeilen(userId)).filter((z) => z.flow != null).length, 0);
+  } finally {
+    await weg(userId);
+  }
+});
+
+test("GET bleibt fuer alles andere unveraendert", async () => {
+  // REGRESSION: der bestehende Kurzbefehl darf von der Ablehnung nichts merken.
+  const { userId, token } = await kontoMitToken();
+  try {
+    const r = await GET(new Request(`http://x/ingest?token=${token}&date=2026-08-20&sleepHours=7,4&restingHr=48`));
+    assert.equal(r.status, 200);
+    const [z] = await db
+      .select({ s: healthMetrics.sleepHours, r: healthMetrics.restingHr })
+      .from(healthMetrics)
+      .where(eq(healthMetrics.userId, userId));
+    assert.equal(z.s, 7.4, "Komma-Dezimalzahl wie bisher");
+    assert.equal(z.r, 48);
+  } finally {
+    await weg(userId);
+  }
+});
+
+test("flacher POST nimmt sie an — mit demselben Riegel", async () => {
+  const { userId, token } = await kontoMitToken();
+  const senden = () =>
+    POST(
+      new Request("http://x/ingest", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token, date: "2026-08-20", menstrualFlow: "Heavy", restingHr: 48 }),
+      }),
+    );
+  try {
+    // Ohne Einwilligung: verworfen und gemeldet, der Ruhepuls kommt trotzdem an.
+    let j = await (await senden()).json();
+    assert.equal(j.zyklusVerworfen, 1);
+    let z = (await zeilen(userId))[0];
+    assert.equal(z.flow, null);
+
+    // Mit Einwilligung: gespeichert, und "Heavy" wird zu "stark".
+    await setzeZyklusEinwilligung(userId, true);
+    j = await (await senden()).json();
+    assert.equal(j.zyklusVerworfen, undefined);
+    z = (await zeilen(userId))[0];
+    assert.equal(z.flow, "stark", "der englische Kategoriewert des Kurzbefehls wird übersetzt");
+  } finally {
+    await weg(userId);
+  }
+});
+
+test("der Chat-Weg speichert — und ohne Einwilligung NICHT", async () => {
+  // Fuer Zyklusdaten der natuerlichste Weg: ein Eintrag im Monat, kein
+  // taeglicher Messwert. Dafuer braucht es keinen Kurzbefehl.
+  const { executeHealthLogTool } = await import("../lib/healthLogTool.ts");
+  const userId = await konto();
+  try {
+    const ohne = await executeHealthLogTool(userId, { action: "add", date: "2026-08-20", menstrualFlow: "mittel" });
+    assert.match(ohne, /Einwilligung/, "ohne Zustimmung wird abgelehnt, mit einem weitergebbaren Satz");
+    assert.equal((await zeilen(userId)).filter((z) => z.flow != null).length, 0);
+
+    await setzeZyklusEinwilligung(userId, true);
+    const mit = await executeHealthLogTool(userId, { action: "add", date: "2026-08-20", menstrualFlow: "mittel" });
+    assert.match(mit, /eingetragen/);
+    const [z] = await zeilen(userId);
+    assert.equal(z.flow, "mittel");
+  } finally {
+    await weg(userId);
+  }
+});
+
+test("addManualHealthMetric fuehrt das Feld im TYP", () => {
+  // Es lief zuerst per Spread mit — und ein Spread umgeht TypeScripts Pruefung
+  // auf ueberzaehlige Eigenschaften. Der Wert waere stillschweigend nicht
+  // gespeichert worden, ohne Fehler und ohne Meldung.
+  const repo = readFileSync(new URL("../lib/repo.ts", import.meta.url), "utf8");
+  const block = repo.slice(repo.indexOf("export async function addManualHealthMetric"));
+  assert.match(block.slice(0, 1200), /menstrualFlow\?: string \| null;/);
 });

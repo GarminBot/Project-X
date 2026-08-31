@@ -1413,6 +1413,16 @@ export async function addManualHealthMetric(
     hrv?: number | null;
     weightKg?: number | null;
     stressScore?: number | null;
+    /**
+     * Menstruationsfluss — besondere Kategorie (Art. 9 DSGVO).
+     *
+     * Der Aufrufer MUSS die Einwilligung geprueft haben (log_health_metric
+     * tut das). Das Feld steht hier ausdruecklich im Typ, statt per Spread
+     * mitzulaufen: ein Spread umgeht TypeScripts Pruefung auf ueberzaehlige
+     * Eigenschaften, der Wert waere also stillschweigend nicht gespeichert
+     * worden — genau einmal passiert, bevor diese Zeile entstand.
+     */
+    menstrualFlow?: string | null;
   },
 ) {
   // Der Ruhepuls bekommt eine eigene Methode (siehe lib/restingHrMethod.ts):

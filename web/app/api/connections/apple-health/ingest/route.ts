@@ -19,7 +19,7 @@
 
 import { after } from "next/server";
 import { createHash } from "node:crypto";
-import { istAppleHealthPayload, parseAppleHealthPayload } from "@/lib/appleHealthPayload";
+import { flussAus, istAppleHealthPayload, parseAppleHealthPayload } from "@/lib/appleHealthPayload";
 import { hatZyklusEinwilligung, getUserIdByExternalId, merkeAppleHealthEingang, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
 // Zurich statt UTC: der iOS-Kurzbefehl laeuft oft frueh morgens. Zwischen
 // Mitternacht und 02 Uhr Sommerzeit lieferte das UTC-Datum den VORTAG — der
@@ -123,6 +123,28 @@ export async function GET(req: Request) {
     steps: stepsRoh == null ? null : Math.round(stepsRoh),
     vo2max: numberParam(url, "vo2max"),
   };
+  // ── ZYKLUSDATEN GEHOEREN NICHT IN EINE URL ───────────────────────────────
+  //
+  // Dieser Weg traegt ALLES im Query-String — die Werte UND das Token. Das ist
+  // fuer Trainingsdaten ein bewusster Handel gegen eine einfache Einrichtung
+  // (der Kurzbefehl braucht damit eine einzige Aktion). Fuer eine besondere
+  // Kategorie nach Art. 9 DSGVO ist er falsch: Query-Strings landen in
+  // Vercels Zugriffsprotokollen, in jedem Zwischenproxy und in Referrern —
+  // und das Token daneben hat weder Ablauf noch Rotationsweg.
+  //
+  // Deshalb hier ausdruecklich ABGELEHNT statt still ignoriert. Der Athlet
+  // erfaehrt, welcher Weg stattdessen gilt; ein kommentarlos verschluckter
+  // Wert waere von einem kaputten Parser nicht zu unterscheiden.
+  if (url.searchParams.get("menstrualFlow") || url.searchParams.get("zyklus")) {
+    return Response.json(
+      {
+        error:
+          "Zyklusdaten nehmen wir über diesen Weg nicht an — im Adressfeld stehen sie in Server-Protokollen und Zwischenstationen. Schick sie stattdessen als POST mit JSON-Text ({\"token\":\"…\",\"date\":\"…\",\"menstrualFlow\":\"mittel\"}), oder sag es dem Coach einfach im Chat.",
+      },
+      { status: 400 },
+    );
+  }
+
   const nutrition = {
     calories: numberParam(url, "calories"),
     carbs: numberParam(url, "carbs"),
@@ -458,6 +480,10 @@ export async function POST(req: Request) {
         weightKg: toNumber(x.weightKg),
         steps: steps == null ? null : Math.round(steps),
         vo2max: toNumber(x.vo2max),
+        // Kategorial, nicht numerisch: der Kurzbefehl liefert "Light"/"Medium"/
+        // "Heavy" aus der Zyklus-Kategorie. flussAus deutet Text und verwirft
+        // Zahlen — HealthKit und Health Connect zaehlen gegensaetzlich.
+        menstrualFlow: flussAus(x.menstrualFlow ?? x.zyklus),
         calories: toNumber(x.calories),
         carbs: toNumber(x.carbs),
         protein: toNumber(x.protein),
@@ -473,6 +499,7 @@ export async function POST(req: Request) {
         i.weightKg != null ||
         i.steps != null ||
         i.vo2max != null ||
+        i.menstrualFlow != null ||
         i.calories != null ||
         i.carbs != null ||
         i.protein != null ||
@@ -491,6 +518,21 @@ export async function POST(req: Request) {
 
   // Messwerte und Tagesbilanz getrennt speichern: die Naehrwerte gehoeren in
   // die meals-Tabelle (als EIN Tageseintrag), nicht zu den Gesundheitsdaten.
+  // Derselbe Art.-9-Riegel wie im App-Payload-Pfad. Er MUSS hier stehen und
+  // nicht nur dort: ein zweiter Schreibweg ohne Pruefung waere ein Loch neben
+  // der verriegelten Tuer — und genau diese Sorte vergessener Zweitpfad ist in
+  // diesem Projekt schon mehrfach teuer geworden.
+  const zyklusErlaubt = await hatZyklusEinwilligung(userId);
+  let zyklusVerworfen = 0;
+  if (!zyklusErlaubt) {
+    for (const i of items) {
+      if (i.menstrualFlow != null) {
+        i.menstrualFlow = null;
+        zyklusVerworfen++;
+      }
+    }
+  }
+
   const messwerte = items.filter(
     (i) =>
       i.sleepHours != null ||
@@ -499,7 +541,8 @@ export async function POST(req: Request) {
       i.bodyBattery != null ||
       i.weightKg != null ||
       i.steps != null ||
-      i.vo2max != null,
+      i.vo2max != null ||
+      i.menstrualFlow != null,
   );
   const verworfen = messwerte.length > 0 ? await upsertHealthMetrics(userId, "Apple Health", messwerte) : [];
 
@@ -514,6 +557,13 @@ export async function POST(req: Request) {
     empfangen: items,
     ...(verworfen.length > 0
       ? { verworfen: verworfen.map((v) => `${v.feld}=${v.wert} (erwartet ${v.grenze})`) }
+      : {}),
+    ...(zyklusVerworfen > 0
+      ? {
+          zyklusVerworfen,
+          zyklusHinweis:
+            "Zyklusdaten kamen an, wurden aber NICHT gespeichert — dafür fehlt deine ausdrückliche Einwilligung. Du kannst sie auf /profil erteilen.",
+        }
       : {}),
   });
 }

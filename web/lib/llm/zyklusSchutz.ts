@@ -67,10 +67,35 @@ const cache = new Map<string, { at: number; ja: boolean }>();
 /**
  * Muss fuer diesen Athleten auf EINEN Anbieter gepinnt werden?
  *
- * Bei einem Datenbankfehler wird `true` zurueckgegeben, nicht `false`: im
- * Zweifel lieber ein Aufruf, der etwas seltener durchkommt, als besondere
- * Kategorien an einen unbestimmten Empfaenger. Das ist die einzige Stelle
- * dieses Projekts, an der ein Fehler bewusst die STRENGERE Variante waehlt.
+ * ── WAS BEI EINEM DATENBANKFEHLER GILT — UND WARUM ICH DAS GEAENDERT HABE ──
+ *
+ * Erste Fassung: bei einem Fehler VORSORGLICH pinnen ("im Zweifel die
+ * strengere Variante"). Das klingt richtig und ist es nicht, aus zwei
+ * Gruenden.
+ *
+ * 1. ES GIBT DANN NICHTS ZU SCHUETZEN. Der Athletenkontext wird aus DERSELBEN
+ *    Datenbank gebaut. Ist sie nicht erreichbar, konnte auch kein Kontext
+ *    entstehen — eine Nutzlast ohne Art.-9-Daten braucht keinen bestimmbaren
+ *    Empfaenger. Der Rest, der ohne Kontext noch rausgeht (Systemtext, die
+ *    Frage des Athleten), enthaelt keine besonderen Kategorien.
+ *
+ * 2. DER SCHADEN WAERE SICHER UND BREIT, der Nutzen hypothetisch und schmal.
+ *    Jeder kurze Datenbank-Aussetzer haette JEDEN Athleten auf einen einzigen
+ *    Anbieter gezwungen — gemessen 3/5 statt 5/5 erfolgreiche Aufrufe. Fuer
+ *    einen Schutz, den heute niemand braucht. Aufgefallen ist es, weil neun
+ *    Testdateien kippten: sie ruehren die Transporte an, ohne eine Datenbank
+ *    zu brauchen, und bekamen ploetzlich ein anderes Verhalten.
+ *
+ * Bleibt ein echter Restfall: Kontext gebaut, danach faellt die Datenbank aus,
+ * bevor der Transport fragt. Dagegen hilft der Cache — er behaelt die letzte
+ * bekannte Antwort und liefert sie auch dann, wenn die Abfrage gerade nicht
+ * geht. Genau in diesem Fenster ist die Antwort bekannt, denn derselbe Lauf
+ * hat den Kontext ja gerade gelesen.
+ *
+ * Und die Zusage bleibt trotzdem hart: OHNE erreichbare Datenbank kommen keine
+ * Zyklusdaten in den Kontext, und MIT erreichbarer Datenbank wird korrekt
+ * gepinnt. Der Fehlerpfad ist der einzige, in dem "nicht pinnen" gilt — und
+ * dort gibt es nichts zu pinnen.
  */
 export async function brauchtAnbieterPinning(userId: string | undefined): Promise<boolean> {
   if (!userId) return false;
@@ -85,8 +110,12 @@ export async function brauchtAnbieterPinning(userId: string | undefined): Promis
       .limit(1);
     ja = Boolean(row);
   } catch (err) {
-    console.warn(`Zyklus-Einwilligung fuer ${userId} nicht lesbar — pinne vorsorglich:`, err);
-    return true; // NICHT cachen: der naechste Aufruf soll es erneut versuchen.
+    // Der letzte bekannte Stand, falls es einen gibt — siehe oben, das ist der
+    // Fall "Kontext gebaut, dann Datenbank weg". Sonst nicht pinnen: ohne
+    // Datenbank gibt es keinen Kontext und damit nichts zu schuetzen.
+    if (treffer) return treffer.ja;
+    console.warn(`Zyklus-Einwilligung fuer ${userId} nicht lesbar (ohne Datenbank auch kein Kontext):`, err);
+    return false; // NICHT cachen: der naechste Aufruf soll es erneut versuchen.
   }
   cache.set(userId, { at: Date.now(), ja });
   return ja;

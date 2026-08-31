@@ -15,6 +15,7 @@
 // gilt, gemessene HRV und Ruhepuls desselben Tages bleiben erhalten.
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { hatZyklusEinwilligung } from "./repo";
 import { revalidatePath } from "next/cache";
 import { grenzeText, istPlausibel } from "./healthLimits";
 import { addManualHealthMetric, deleteManualHealthMetric } from "./repo";
@@ -28,6 +29,8 @@ export type HealthLogToolInput = {
   hrv?: number;
   weightKg?: number;
   stressScore?: number;
+  /** Kategorial: keine | leicht | mittel | stark. Nur mit Einwilligung. */
+  menstrualFlow?: string;
 };
 
 export const HEALTH_LOG_TOOL: Anthropic.Tool = {
@@ -43,6 +46,12 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
       restingHr: { type: "integer", description: "Ruhepuls in Schlägen pro Minute." },
       hrv: { type: "integer", description: "Herzratenvariabilität in Millisekunden." },
       weightKg: { type: "number", description: "Körpergewicht in kg, z.B. 72.4. Auch beiläufig erwähnt eintragen — daran haengen Ernaehrungsbedarf und RED-S-Screening." },
+      menstrualFlow: {
+        type: "string",
+        enum: ["keine", "leicht", "mittel", "stark"],
+        description:
+          "Menstruationsfluss des Tages. NUR eintragen, wenn der Athlet es von sich aus erzaehlt — niemals danach fragen. Das ist eine besondere Kategorie personenbezogener Daten; ohne erteilte Einwilligung auf /profil wird der Eintrag abgelehnt, und du sagst das dann so. Gebraucht wird er fuer EIN Ding: eine ausbleibende Periode ist das bekannteste Zeichen zu geringer Energieverfuegbarkeit (RED-S, Abschnitt 6). NICHT fuer Trainingssteuerung nach Zyklusphase — dazu steht im Referenzdokument nichts.",
+      },
       stressScore: {
         type: "integer",
         description:
@@ -76,6 +85,14 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
       : `Für ${date} gibt es keinen selbst eingetragenen Wert — nichts entfernt. (Gemessene Gerätewerte kann ich nicht löschen.)`;
   }
 
+  // Art.-9-Riegel, wie im Ingest: ohne Einwilligung wird NICHT gespeichert.
+  // Und der Coach bekommt einen Satz, den er weitergeben kann — ein still
+  // verschluckter Wert waere fuer den Athleten von einem Fehler nicht zu
+  // unterscheiden.
+  if (input.menstrualFlow && !(await hatZyklusEinwilligung(userId))) {
+    return "Zyklusdaten darf ich ohne ausdrückliche Einwilligung nicht speichern. Sag ihm, dass er sie auf /profil im Abschnitt „Zyklusdaten“ erteilen kann — bis dahin trage ich nichts ein.";
+  }
+
   const fields = {
     sleepHours: input.sleepHours,
     restingHr: input.restingHr,
@@ -84,8 +101,11 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     stressScore: input.stressScore,
   };
   const gesetzt = Object.entries(fields).filter(([, v]) => v != null) as [keyof typeof fields, number][];
-  if (gesetzt.length === 0) {
-    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht oder Stress) gibt es nichts einzutragen.";
+  // Der Fluss ist KATEGORIAL und laeuft deshalb an der Zahlen-Pruefung vorbei —
+  // sonst fiele er durch istPlausibel, das Grenzen fuer Zahlen kennt.
+  const fluss = input.menstrualFlow?.trim() || null;
+  if (gesetzt.length === 0 && !fluss) {
+    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht, Stress oder Zyklus) gibt es nichts einzutragen.";
   }
   for (const [key, value] of gesetzt) {
     if (!istPlausibel(key, value)) {
@@ -93,7 +113,7 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     }
   }
 
-  await addManualHealthMetric(userId, { date, ...fields });
+  await addManualHealthMetric(userId, { date, ...fields, ...(fluss ? { menstrualFlow: fluss } : {}) });
   revalidatePath("/");
   revalidatePath("/analytics");
 
@@ -104,6 +124,7 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     hrv: (v) => `HRV ${v} ms`,
     stressScore: (v) => `Stress ${v}/10`,
   };
-  const beschreibung = gesetzt.map(([key, value]) => LABELS[key](value)).join(", ");
-  return `Für ${date} eingetragen: ${beschreibung}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.`;
+  const teile = gesetzt.map(([key, value]) => LABELS[key](value));
+  if (fluss) teile.push(`Zyklus: ${fluss}`);
+  return `Für ${date} eingetragen: ${teile.join(", ")}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.`;
 }

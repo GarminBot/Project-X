@@ -487,6 +487,52 @@ konkurrierenden Export-Apps (Health Export Pro, Health Data Export). Wer den fer
 Kurzbefehl nicht nutzen will, findet auf `/verbindungen` zusätzlich die
 Selbstbau-Variante (Platzhalter-Adresse) aufklappbar beschrieben.
 
+### 11a. Zyklusdaten (optional, ausdrückliche Einwilligung nötig)
+
+Zuerst auf `/profil` im Abschnitt **Zyklusdaten** zustimmen. Ohne das werden die
+Werte **verworfen**, nicht gespeichert — egal auf welchem Weg sie ankommen. Der
+Grund und was dafür/dagegen spricht steht dort im Klartext.
+
+**Der einfachste Weg braucht gar keinen Kurzbefehl:** es dem Coach im Chat
+sagen („Periode hat heute angefangen"). Er trägt es über `log_health_metric`
+ein. Für Zyklusdaten ist das ohnehin passender als eine tägliche
+Automatisierung — es ist ein Eintrag im Monat, kein Messwert.
+
+**Über den Kurzbefehl geht es auch, aber nur per POST.** Der bestehende
+GET-Weg (alles im Adressfeld) nimmt sie ausdrücklich **nicht** an und antwortet
+mit einer Erklärung. Das ist Absicht: dort stünden besonders geschützte Daten
+neben dem Token in Server-Protokollen, Zwischenstationen und Referrern — für
+Trainingsdaten ein bewusster Handel gegen eine einfache Einrichtung, für
+Art.-9-Daten nicht vertretbar.
+
+Wer es trotzdem automatisieren will, legt eine **eigene** Automatisierung an
+(nicht die bestehende umbauen):
+
+1. Aktion **„Healthwerte suchen"** → Kategorie *Menstruation* bzw. *Menstrual
+   Flow*. Kurzbefehle kann diese Kategorie lesen; nur die *Symptome* fehlen dort.
+2. Aktion **„Inhalt von URL abrufen"** auf `<APP_URL>/api/connections/apple-health/ingest`,
+   Methode **POST**, Anfragetext **JSON**:
+
+   ```json
+   { "token": "DEIN-TOKEN", "date": "2026-08-31", "menstrualFlow": "mittel" }
+   ```
+
+Der Wert darf deutsch oder englisch sein (`leicht`/`light`, `mittel`/`medium`,
+`stark`/`heavy`, `keine`/`none`). **Zahlen werden bewusst nicht gedeutet:**
+HealthKit zählt `unspecified(1) … none(5)`, Health Connect
+`UNKNOWN(0) … HEAVY(3)` — die Skalen widersprechen sich, eine „2" zu deuten
+hiesse raten.
+
+**Wofür es verwendet wird:** ausschliesslich als *ein* Signal im
+RED-S-Screening (Abschnitt 6) — eine ausbleibende Periode ist das bekannteste
+Zeichen zu geringer Energieverfügbarkeit. **Nicht** für Trainingssteuerung nach
+Zyklusphase; dazu steht im Referenzdokument nichts.
+
+Mit erteilter Einwilligung laufen alle Coach-Anfragen dieses Athleten
+zusätzlich über **einen festen** KI-Anbieter statt über eine wechselnde Liste.
+Das kostet gelegentlich einen Versuch mehr (gemessen 3/5 statt 5/5, wenn dieser
+Anbieter gerade drosselt), macht den Empfänger dafür vorhersehbar.
+
 ### 11b. Android — was fehlt wirklich, und was heute schon geht
 
 **Zuerst die häufigste Fehlannahme, auch meine:** Android-Athleten sind *nicht*
