@@ -548,7 +548,38 @@ function signalZufuhr(e: RedsEingabe): RedsSignal {
  * Oligomenorrhoe fuehrt. Bewusst am oberen Ende: ein Fehlalarm loest hier ein
  * Gespraech ueber ein sehr persoenliches Thema aus.
  */
-export const ZYKLUS_AUSBLEIBEND_TAGE = 35;
+/**
+ * Ab wann eine ausbleibende Blutung ueberhaupt auffaellt (RF-08a).
+ *
+ * ── WARUM 45 UND NICHT 35 ─────────────────────────────────────────────────
+ *
+ * 35 Tage sind die OBERGRENZE des normalen Zyklus — bei 36 Tagen ist die
+ * Periode also einen Tag ueberfaellig, und daraus einen Hinweis auf ein
+ * Energiedefizit zu machen waere Ueberanschuldigung. Das Athletinnen-Dokument
+ * nennt fuer den Verdachtsweg ausdruecklich 45 Tage; die 35 gehoeren dort zu
+ * einer ANDEREN Groesse (wiederholte Zykluslaengen ueber 35 Tage, RF-08b —
+ * die braucht eine Gruppierung in Zyklen und kommt spaeter).
+ */
+export const ZYKLUS_AUSBLEIBEND_TAGE = 45;
+
+/**
+ * Ab wann daraus eine wiederholte, eskalierende Auffaelligkeit wird.
+ *
+ * ── WARUM EINE EIGENE KONSTANTE ───────────────────────────────────────────
+ *
+ * Vorher stand hier `ZYKLUS_AUSBLEIBEND_TAGE * 2`. Damit steuerte EINE Zahl
+ * zwei Groessen: 35 -> auffaellig, 70 -> wiederholt. Die Obergrenze von 35 auf
+ * 45 zu heben haette die Eskalation still von 70 auf 90 mitverschoben — eine
+ * Aenderung an der Stelle, die ueber `energieWiederholt` direkt in den
+ * Fachverweis laeuft, ohne dass jemand sie beschlossen haette.
+ *
+ * ── WARUM 90 ──────────────────────────────────────────────────────────────
+ *
+ * Drei Monate ist die gaengige klinische Grenze fuer eine sekundaere
+ * Amenorrhoe. Der Wert ist damit an etwas verankert und nicht das Doppelte
+ * einer anderen Zahl.
+ */
+export const ZYKLUS_WIEDERHOLT_TAGE = 90;
 
 /**
  * Wie viele frueher erfasste Blutungen es braucht, bevor ueberhaupt geurteilt
@@ -600,11 +631,9 @@ function signalZyklus(e: RedsEingabe): RedsSignal {
     ...basis,
     beurteilbar: true,
     active,
-    // Doppelt so lang wie die Obergrenze — dann ist es kein einzelner
-    // verschobener Zyklus mehr.
-    wiederholt: abstand > ZYKLUS_AUSBLEIBEND_TAGE * 2,
+    wiederholt: abstand > ZYKLUS_WIEDERHOLT_TAGE,
     detail: active
-      ? `Letzte erfasste Blutung vor ${abstand} Tagen (normal sind 21-35).`
+      ? `Letzte erfasste Blutung vor ${abstand} Tagen (normal sind 21-35, auffaellig ab ${ZYKLUS_AUSBLEIBEND_TAGE}).`
       : `Letzte erfasste Blutung vor ${abstand} Tagen — im normalen Bereich.`,
   };
 }
@@ -711,6 +740,28 @@ function baueAction(aktiv: RedsSignal[], level: RedsVerdict["level"], fachverwei
       teile.push(
         `Sag ihm sinngemaess: dein Schlaf lag ${s.detail} Das ist aktuell dein groesster Hebel fuer Fortschritt — ` +
           "wichtiger als die naechste harte Einheit. Priorisiere heute frueher ins Bett statt eine zusaetzliche Einheit.",
+      );
+    }
+    if (hat("zyklus-ausbleibend")) {
+      // RF-08: das Muster loest den Verdachtsweg aus — Progression pausieren
+      // und zur Abklaerung raten. Der Wortlaut folgt der Sprachregel des
+      // Athletinnen-Dokuments: ohne Alarmismus, aber ohne Verharmlosung.
+      //
+      // WICHTIG — die Ausschluesse werden GEFRAGT, nicht angenommen. RF-08a
+      // nennt zwei bekannte Ursachen (Schwangerschaft, Verhuetungstyp), fuer
+      // die es im Datenmodell noch keine Felder gibt. Solange sie fehlen, darf
+      // der Coach nicht von einem Energiedefizit ausgehen — er spricht das
+      // Muster an und laesst die Athletin einordnen. Eine unbegruendete
+      // Energiemangel-Vermutung ist genau dort am schaedlichsten, wo sie am
+      // wenigsten hingehoert.
+      const s = aktiv.find((x) => x.key === "zyklus-ausbleibend")!;
+      teile.push(
+        `Sag ihr sinngemaess: ${s.detail} Eine ausbleibende Periode haengt haeufig mit zu geringer ` +
+          "Energieverfuegbarkeit zusammen, und das ist gut behandelbar — es kann aber auch andere Gruende haben. " +
+          "Frag zuerst offen nach, ob es eine bekannte Ursache gibt (Verhuetung, Schwangerschaft, eine " +
+          "aerztliche Behandlung), BEVOR du ueber Ernaehrung sprichst. Gibt es keine, empfiehl eine " +
+          "gynaekologische oder sportmedizinische Abklaerung. Du stellst KEINE Diagnose und nennst keine " +
+          "Ursache als Tatsache.",
       );
     }
     if (hat("leistung-sinkt")) {
