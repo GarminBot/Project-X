@@ -103,25 +103,73 @@ test("ein unbekannter Wert wird sprechend abgelehnt statt still gespeichert", as
   }
 });
 
-test("KEINE Neuplanung: eine Stilaenderung ist keine Trainingsaenderung", () => {
+test("der Trainingsansatz landet wirklich in der Spalte", async () => {
+  // Phase 5 end-to-end ueber den echten Werkzeug-Pfad. Wichtig ist nicht nur,
+  // DASS er ankommt, sondern dass ein Unfug-Wert den Bestand nicht kippt: die
+  // Spalte steuert die Planung, ein still gespeichertes "sehr hart" waere ein
+  // Wert, den keine Aufloesung kennt und der auf balanced zurueckfaellt —
+  // sichtbar waere davon nichts.
+  const userId = await neuerNutzer();
+  try {
+    await executeSettingsTool(userId, {
+      reasoning: "Er hat gesagt, er will deutlich fordernder trainieren.",
+      trainingApproach: "aggressiv",
+    });
+    assert.equal((await getAthleteProfile(userId)).trainingApproach, "aggressiv");
+
+    const r = await executeSettingsTool(userId, { reasoning: "Test", trainingApproach: "sehr hart" });
+    assert.equal(
+      (await getAthleteProfile(userId)).trainingApproach,
+      "aggressiv",
+      "ein unbekannter Wert hat den Bestand ueberschrieben",
+    );
+    assert.match(r, /sehr hart/);
+    assert.match(r, /balanced/);
+  } finally {
+    await db.delete(users).where(eq(users.id, userId));
+  }
+});
+
+test("KEINE Neuplanung fuer den TON — wohl aber fuer den Trainingsansatz", () => {
   // Ein Neuaufbau kostet ~0.12 $ und schreibt zwei Wochen Trainingsinhalt neu.
   // Fuer jemanden, der kuerzere Antworten wollte, waere das absurd — und es
   // waere zugleich ein Bruch der Kernzusage: der Ton beruehrt die
   // Trainingsentscheidung nicht.
+  //
+  // Beim Trainingsansatz ist es genau umgekehrt: er IST eine
+  // Trainingsaenderung, und ohne Neuplanung bliebe sie bis zum naechsten
+  // Turnus unsichtbar. Die Grenze zwischen beiden ist der Kern dieser Phase,
+  // deshalb prueft der Test sie in BEIDE Richtungen.
   const q = readFileSync(new URL("../lib/settingsTool.ts", import.meta.url), "utf8");
-  const block = q.slice(q.indexOf("if (input.coachStyle != null)"), q.indexOf("if (input.goal != null)"));
-  assert.ok(block.length > 100, "der Stil-Block wurde nicht gefunden");
+
+  const ton = q.slice(q.indexOf("if (input.coachStyle != null)"), q.indexOf("if (input.trainingApproach != null)"));
+  assert.ok(ton.length > 100, "der Ton-Block wurde nicht gefunden");
   assert.ok(
-    !block.includes("needsReplan"),
-    "eine Stilaenderung stoesst eine Neuplanung an — das ist eine Trainingsaenderung fuer einen Tonwunsch",
+    !ton.includes("needsReplan"),
+    "eine Ton-Aenderung stoesst eine Neuplanung an — ein Neuaufbau fuer einen Tonwunsch",
   );
+
+  const ansatz = q.slice(q.indexOf("if (input.trainingApproach != null)"), q.indexOf("if (input.goal != null)"));
+  assert.ok(ansatz.length > 100, "der Ansatz-Block wurde nicht gefunden");
+  assert.ok(
+    ansatz.includes("needsReplan = true"),
+    "der Trainingsansatz loest KEINE Neuplanung aus — die Umstellung bliebe bis zum naechsten Turnus unsichtbar",
+  );
+  // Und er muss in der Vergleichsliste stehen, sonst feuert die Neuplanung
+  // auch dann, wenn der Wert unveraendert bestaetigt wird.
+  const felder = q.slice(q.indexOf("const NEUPLANUNG_FELDER"));
+  assert.match(felder, /"trainingApproach"/, "trainingApproach fehlt in NEUPLANUNG_FELDER — ein bestaetigter Wert kostet dann einen Neuaufbau");
 });
 
 test("der Werkzeug-Katalog nennt die Felder — sonst findet der Coach sie nicht", () => {
   // Die Werkzeuge werden ueber den Katalog gesucht; was dort nicht steht, ist
   // von aussen nicht von einem fehlenden Werkzeug zu unterscheiden.
   const q = readFileSync(new URL("../lib/werkzeugKatalog.ts", import.meta.url), "utf8");
-  assert.match(q, /Auftreten und Antwortlänge/);
+  assert.match(q, /Auftreten, Antwortlänge und Trainingsansatz/);
+  // Der Ansatz braucht die Suchwoerter genauso — und den Hinweis, dass er
+  // die Grenzen NICHT verschiebt, sonst liest der Coach ihn als Freibrief.
+  assert.match(q, /trainingApproach/);
+  assert.match(q, /nie die Grenzen/);
   assert.match(q, /fass dich kürzer/);
   assert.match(q, /nie aus dem Schreibstil des Athleten ableiten/);
 });

@@ -32,6 +32,9 @@ import {
   loeseReplyLength,
   loeseTrainingApproach,
   stilFuer,
+  STIL_TEXTE,
+  LAENGEN_TEXTE,
+  PFLICHT_UNBERUEHRT,
 } from "../lib/coachStil.ts";
 
 /** Faengt console.warn ab, damit der Testlauf sauber bleibt UND die Warnung pruefbar wird. */
@@ -145,17 +148,24 @@ test("ZWEITE WAHRHEIT: die Defaults in db/schema.ts stimmen mit lib/coachStil.ts
   }
 });
 
-test("KERNZUSAGE: im Stil-Modul steht keine Trainingsregel", () => {
-  // Der Charakter aendert den Ton, nicht die Entscheidung. Geprueft wird der
-  // CODE ohne Kommentare — die Kommentare erklaeren die Abgrenzung und nennen
-  // dabei zwangslaeufig Trainingsbegriffe ("max. +10 % Umfang/Woche",
-  // "TSB -58"). Genau diese Begriffe duerfen im Code nichts zu suchen haben.
-  const roh = readFileSync(new URL("../lib/coachStil.ts", import.meta.url), "utf8");
-  const code = roh
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
-    .map((z) => z.replace(/\/\/.*$/, ""))
-    .join("\n");
+test("KERNZUSAGE: in den TON-Texten steht keine Trainingsregel", () => {
+  // Der Charakter aendert den Ton, nicht die Entscheidung.
+  //
+  // GEPRUEFT WERDEN DIE TON-TEXTE, NICHT DIE GANZE DATEI. Die erste Fassung
+  // las den gesamten Code, und das war zu grob: seit Phase 5 liegt in
+  // derselben Datei der Grenzsatz zum Trainingsansatz, und der NENNT Taper
+  // und Deloadwoche — nicht um eine Regel zu setzen, sondern um sie vor dem
+  // Ansatz zu schuetzen ("gelten unveraendert"). Ein Waechter, der beides
+  // nicht unterscheidet, meldet einen Schutz als Verstoss.
+  //
+  // Der Trainingsansatz hat seinen eigenen, passenderen Waechter in
+  // tests/coachStilAnsatz.test.mjs: dort ist keine ZAHL erlaubt — genau eine
+  // Zahl waere die Formel, die diese Achse nicht sein soll.
+  const code = [
+    ...Object.values(STIL_TEXTE),
+    ...Object.values(LAENGEN_TEXTE),
+    PFLICHT_UNBERUEHRT,
+  ].join("\n");
 
   const verboten = [
     "tsb", "ctl", "atl", "acwr", "hrv", "vo2",
