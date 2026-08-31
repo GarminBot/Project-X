@@ -27,7 +27,13 @@ const ERSATZ = {
   // laeuft. Ein Stub muss vollstaendig sein, sonst verschiebt er den Fehler
   // nur an eine unverstaendlichere Stelle.
   "/lib/garminConnect.ts":
-    "export async function garminRawGetAny(){return null} export async function garminRawGet(){return null} export async function restoreGarminSession(){return {error:'stub'}} export async function syncGarminForUser(){}",
+    "export async function garminRawGetAny(){return null} export async function garminRawGet(){return null} export async function restoreGarminSession(){return {error:'stub'}} export async function syncGarminForUser(){}" +
+    // Die MFA- und Verbindungs-Funktionen kamen dazu, weil lib/actions.ts sie
+    // importiert. Ohne sie scheitert JEDER Test, der actions.ts laedt, an
+    // einem SyntaxError beim Instanziieren des Moduls — und zwar mit einer
+    // Meldung, die nach einem Fehler im eigenen Code aussieht.
+    "export async function clearPendingGarminMfa(){} export async function getPendingGarminMfa(){return null} export async function setPendingGarminMfa(){}" +
+    "export async function connectGarminForUser(){return {error:'stub'}} export async function confirmGarminMfaForUser(){return {error:'stub'}}",
 };
 
 // Next.js-Laufzeitmodule, die es ausserhalb eines Requests nicht gibt. Der
