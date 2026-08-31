@@ -55,13 +55,28 @@ test("der geheime Schluessel kann nicht im Browser landen", async (t) => {
     }
   });
 
-  await t.test("SUPABASE_SECRET_KEY wird nur in lib/supabase/admin.ts gelesen", () => {
+  await t.test("der WERT des geheimen Schluessels wird nur in admin.ts benutzt", () => {
+    // Eine reine Existenzpruefung (`Boolean(process.env.SUPABASE_SECRET_KEY)`)
+    // ist harmlos und darf ueberall stehen. Gefaehrlich ist, den Wert
+    // weiterzureichen — deshalb prueft dieser Fall die Verwendung, nicht die
+    // Erwaehnung.
     const stellen = QUELLEN.filter((q) => q.text.includes("SUPABASE_SECRET_KEY")).map((q) => q.datei);
     assert.deepEqual(
-      stellen,
-      ["lib/supabase/admin.ts"],
-      `Der geheime Schluessel darf nur an einer Stelle gelesen werden, gefunden in: ${stellen.join(", ")}`,
+      stellen.sort(),
+      ["lib/supabase/admin.ts", "lib/supabase/konto.ts"],
+      `Der geheime Schluessel taucht auch auf in: ${stellen.join(", ")}`,
     );
+    const konto = QUELLEN.find((q) => q.datei === "lib/supabase/konto.ts");
+    const zeilen = konto.text
+      .split("\n")
+      .filter((z) => z.includes("SUPABASE_SECRET_KEY") && !z.trim().startsWith("//"));
+    for (const z of zeilen) {
+      assert.match(
+        z,
+        /process\.env\.SUPABASE_SECRET_KEY\s*(&&|\)|,|$)/,
+        `In konto.ts darf der Schluessel nur auf Vorhandensein geprueft werden: ${z.trim()}`,
+      );
+    }
   });
 
   await t.test("admin.ts liegt nicht in einer Client-Komponente", () => {
@@ -112,9 +127,16 @@ test("Berechtigungen kommen nie aus vom Athleten beschreibbaren Feldern", async 
   //
   // Erlaubt ist genau eine Verwendung: der Anzeigename im Menue.
 
-  await t.test("user_metadata wird nur in lib/auth.ts gelesen", () => {
+  await t.test("user_metadata wird nur an zwei Stellen ueberhaupt angefasst", () => {
+    // Schreiben ist erlaubt (der Anzeigename beim Anlegen), Lesen nur fuer die
+    // Anzeige. Was NIE passieren darf, prueft der naechste Fall: eine
+    // Berechtigung daraus ableiten.
     const stellen = QUELLEN.filter((q) => q.text.includes("user_metadata")).map((q) => q.datei);
-    assert.deepEqual(stellen, ["lib/auth.ts"], `user_metadata auch in: ${stellen.join(", ")}`);
+    assert.deepEqual(
+      stellen.sort(),
+      ["lib/auth.ts", "lib/supabase/konto.ts"],
+      `user_metadata auch in: ${stellen.join(", ")}`,
+    );
   });
 
   await t.test("und dort nicht fuer die Rolle", () => {
@@ -225,6 +247,81 @@ test("der Proxy laesst die oeffentlichen Pfade unveraendert durch", async (t) =>
     // Sonst koennte ein CDN eine Antwort mit Auth-Cookie zwischenspeichern und
     // die Sitzung des einen an den naechsten ausliefern.
     assert.match(proxy.text, /Object\.entries\(headers\)/, "setAll muss die mitgelieferten Header setzen");
+  });
+});
+
+test("alle Zugangs-Pfade laufen ueber die gemeinsame Schicht", async (t) => {
+  // ── DER BEFUND, DER DIESE PRUEFUNGEN AUSGELOEST HAT ──────────────────────
+  // Die Umstellung ist kein Auth-Wechsel, sondern ein Wechsel des Ortes, an
+  // dem Passwoerter liegen. Bleibt einer der vier Pfade auf public.users
+  // stehen, meldet die Oberflaeche weiter "erledigt", waehrend nichts mehr
+  // stimmt: das alte Passwort gilt weiter, "alle Geraete abmelden" tut nichts,
+  // und ein geloeschtes Konto kann sich noch anmelden.
+
+  await t.test("Passwortwechsel und Reset schreiben nicht mehr direkt", () => {
+    const reset = QUELLEN.find((q) => q.datei === "lib/passwordReset.ts");
+    assert.ok(reset, "lib/passwordReset.ts fehlt");
+    const code = reset.text
+      .split("\n")
+      .filter((z) => !z.trim().startsWith("//") && !z.trim().startsWith("*"))
+      .join("\n");
+    assert.ok(
+      !/\.set\(\{[^}]*passwordHash/s.test(code),
+      "passwordReset.ts schreibt passwordHash direkt — dann laufen auth.users und public.users auseinander",
+    );
+    assert.match(code, /wechsleEigenesPasswort/, "Wechsel muss ueber lib/supabase/konto.ts laufen");
+    assert.match(code, /setzePasswortAlsAdmin/, "Reset muss ueber lib/supabase/konto.ts laufen");
+  });
+
+  await t.test('"alle Geraete abmelden" widerruft auch die Supabase-Sitzungen', () => {
+    const reset = QUELLEN.find((q) => q.datei === "lib/passwordReset.ts");
+    assert.match(
+      reset.text,
+      /meldeAndereGeraeteAb/,
+      "Der Zaehler allein bewirkt bei einer Supabase-Sitzung nichts — ein Knopf, der bestaetigt und nichts tut",
+    );
+  });
+
+  await t.test("Konten werden auf BEIDEN Seiten geloescht", () => {
+    // Bliebe die auth.users-Zeile stehen, koennte sich die Person weiterhin
+    // anmelden: gueltiges Token, am Proxy vorbei, nur ohne Daten.
+    const direkt = QUELLEN.filter(
+      (q) => q.datei !== "lib/supabase/konto.ts" && /await deleteUserCompletely\(/.test(q.text),
+    ).map((q) => q.datei);
+    assert.deepEqual(direkt, [], `loescht nur eine Seite: ${direkt.join(", ")}`);
+    for (const datei of ["lib/actions.ts", "lib/adminActions.ts"]) {
+      const q = QUELLEN.find((x) => x.datei === datei);
+      assert.match(q.text, /loescheKontoUeberall/, `${datei} muss beide Seiten loeschen`);
+    }
+  });
+
+  await t.test("die Fehlversuchs-Drossel steht VOR dem Supabase-Aufruf", () => {
+    // Supabase dokumentiert kein Limit fuer Anmeldeversuche pro Konto, und auf
+    // Vercel teilen sich alle Athleten dieselbe ausgehende IP. Ohne die eigene
+    // Drossel gaebe es gar keine Decke.
+    const login = QUELLEN.find((q) => q.datei === "app/api/auth/login/route.ts");
+    const iDrossel = login.text.indexOf('pruefeUndZaehle("login"');
+    const iSupabase = login.text.indexOf("meldeAnMitUebernahme(");
+    assert.ok(iDrossel > 0, "LOGIN_REGEL fehlt");
+    assert.ok(iSupabase > iDrossel, "Die Drossel muss vor der Anmeldung stehen");
+  });
+
+  await t.test("die Registrierung laeuft ueber die Admin-API, nicht ueber signUp", () => {
+    // Die offene Registrierung ist im Dashboard abgeschaltet, weil der
+    // oeffentliche Schluessel im Browser liegt. Ueber signUp kaeme ein Konto
+    // an der Einladungsschranke vorbei.
+    const signup = QUELLEN.find((q) => q.datei === "app/api/auth/signup/route.ts");
+    assert.ok(!/auth\.signUp\(/.test(signup.text), "signUp umgeht die Einladungsschranke");
+    assert.match(signup.text, /legeKontoAn\(/);
+    const iCode = signup.text.indexOf("loeseEinladungEin(");
+    const iKonto = signup.text.indexOf("legeKontoAn(");
+    assert.ok(iCode > 0 && iKonto > iCode, "Der Einladungscode muss VOR dem Anlegen geprueft werden");
+  });
+
+  await t.test("das Abmelden beendet beide Wege", () => {
+    const logout = QUELLEN.find((q) => q.datei === "app/api/auth/logout/route.ts");
+    assert.match(logout.text, /meldeAb\(\)/, "Supabase-Sitzung muss serverseitig beendet werden");
+    assert.match(logout.text, /clearSessionCookie\(\)/, "das alte Cookie muss weiterhin geloescht werden");
   });
 });
 

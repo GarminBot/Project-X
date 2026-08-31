@@ -1,8 +1,10 @@
 import { clearSessionCookie } from "@/lib/auth";
+import { meldeAb } from "@/lib/supabase/konto";
 
 export const runtime = "nodejs";
 
 export async function POST() {
+  await meldeAb();
   await clearSessionCookie();
   return Response.json({ ok: true });
 }
@@ -19,6 +21,7 @@ export async function POST() {
  * das Cookie von Hand zu entfernen.
  */
 export async function GET(req: Request) {
+  await meldeAb();
   await clearSessionCookie();
   return Response.redirect(new URL("/login", req.url), 303);
 }

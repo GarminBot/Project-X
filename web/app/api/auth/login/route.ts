@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createSessionToken, findUserByEmail, setSessionCookie, verifyPassword } from "@/lib/auth";
 import { LOGIN_REGEL, ipAus, limitZuruecksetzen, pruefeUndZaehle } from "@/lib/rateLimit";
+import { meldeAnMitUebernahme, supabaseAktiv } from "@/lib/supabase/konto";
 
 export const runtime = "nodejs";
 
@@ -43,7 +44,31 @@ export async function POST(req: Request) {
     }
 
     const user = await findUserByEmail(email);
-    if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    if (!user) {
+      return Response.json({ error: "E-Mail oder Passwort ist falsch." }, { status: 401 });
+    }
+
+    // ── ANMELDUNG UEBER SUPABASE, MIT UEBERNAHME ────────────────────────
+    //
+    // Liegt das Konto dort noch nicht (jeder Bestandsathlet bis zu seiner
+    // naechsten Anmeldung), wird es bei dieser Gelegenheit uebernommen —
+    // gleiche UUID, gleicher bcrypt-Hash, niemand braucht ein neues Passwort.
+    // Scheitert dieser Weg als Ganzes, greift darunter der alte.
+    if (supabaseAktiv()) {
+      const ergebnis = await meldeAnMitUebernahme(email, password, {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        passwordHash: user.passwordHash,
+      });
+      if (ergebnis.ok) {
+        await limitZuruecksetzen("login", email);
+        return Response.json({ ok: true, redirect: "/" });
+      }
+      return Response.json({ error: ergebnis.fehler }, { status: 401 });
+    }
+
+    if (!(await verifyPassword(password, user.passwordHash))) {
       return Response.json({ error: "E-Mail oder Passwort ist falsch." }, { status: 401 });
     }
     // Geschafft — der Zaehler faengt wieder bei null an, damit ein paar

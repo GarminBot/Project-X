@@ -89,10 +89,12 @@ export async function loeseResetEin(token: string, neuesPasswort: string): Promi
     .returning({ h: passwordResetTokens.tokenHash });
   if (verbraucht.length === 0) return ungueltig;
 
-  await db
-    .update(users)
-    .set({ passwordHash: hash, tokenVersion: sql`${users.tokenVersion} + 1` })
-    .where(eq(users.id, zeile.userId));
+  // Ueber die Admin-API, weil hier keine Sitzung des Athleten vorliegt.
+  // Gemessen: dieser Weg meldet bestehende Sitzungen ab — genau das muss ein
+  // Reset leisten, sein Zweck ist ja, jemanden auszusperren.
+  const { setzePasswortAlsAdmin } = await import("./supabase/konto");
+  const geschrieben = await setzePasswortAlsAdmin(zeile.userId, neuesPasswort);
+  if (!geschrieben.ok) return { ok: false, fehler: geschrieben.fehler };
   return { ok: true };
 }
 
@@ -135,10 +137,13 @@ export async function wechslePasswort(
   if (!u || !(await verifyPassword(altesPasswort, u.passwordHash))) {
     return { ok: false, fehler: "Das aktuelle Passwort stimmt nicht." };
   }
-  await db
-    .update(users)
-    .set({ passwordHash: await hashPassword(neuesPasswort), tokenVersion: sql`${users.tokenVersion} + 1` })
-    .where(eq(users.id, userId));
+  // Der Schreibvorgang liegt in lib/supabase/konto.ts, damit auth.users und
+  // public.users nie auseinanderlaufen. Wuerde hier nur public.users
+  // beschrieben, gaelte nach der Umstellung weiterhin das ALTE Passwort und
+  // das neue nie — die Oberflaeche meldete trotzdem Erfolg.
+  const { wechsleEigenesPasswort } = await import("./supabase/konto");
+  const geschrieben = await wechsleEigenesPasswort(userId, neuesPasswort);
+  if (!geschrieben.ok) return { ok: false, fehler: geschrieben.fehler };
   return { ok: true };
 }
 
@@ -150,10 +155,12 @@ export async function wechslePasswort(
  * mit diesem Knopf als Erstes selbst hinauswerfen.
  */
 export async function meldeAlleGeraeteAb(userId: string): Promise<number> {
-  const [u] = await db
-    .update(users)
-    .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
-    .where(eq(users.id, userId))
-    .returning({ v: users.tokenVersion });
+  // Der Zaehler allein wuerde bei einer Supabase-Sitzung nichts bewirken —
+  // ein Knopf, der bestaetigt und nichts tut. meldeAndereGeraeteAb erledigt
+  // beides: signOut mit scope "others" (gemessen: anderes Geraet weg, eigenes
+  // bleibt) und den Zaehler fuer den alten Weg.
+  const { meldeAndereGeraeteAb } = await import("./supabase/konto");
+  await meldeAndereGeraeteAb(userId);
+  const [u] = await db.select({ v: users.tokenVersion }).from(users).where(eq(users.id, userId)).limit(1);
   return u?.v ?? 0;
 }

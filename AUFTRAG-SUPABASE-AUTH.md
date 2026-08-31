@@ -487,6 +487,81 @@ das Gegenteil: die Anmeldung hatte funktioniert, sonst wäre die Umleitung nach
 
 ---
 
+## 6e. Phase 2 — abgeschlossen (31.08.2026)
+
+### Der Entwurfsentscheid, der Phase 3 überflüssig macht
+
+Statt eines Stichtags-Cut-overs wandert **jeder Athlet bei seiner nächsten
+Anmeldung von selbst hinüber** (`meldeAnMitUebernahme`): mit seiner
+bestehenden UUID und seinem bestehenden bcrypt-Hash. Er merkt nichts, braucht
+kein neues Passwort, und es gibt keinen Zeitpunkt, an dem etwas für **alle**
+schiefgehen kann. Fällt die Übernahme für einen aus, bleibt genau der auf dem
+alten Weg und kommt trotzdem hinein.
+
+Damit schrumpft Phase 3 von „Cut-over aller Konten" auf „nachsehen, wer sich
+lange nicht angemeldet hat".
+
+### Alle Zugangs-Pfade laufen jetzt über eine Stelle
+
+`lib/supabase/konto.ts` hält beide Seiten synchron — Anmelden, Registrieren,
+Abmelden, Passwortwechsel, Reset, Geräte abmelden, Konto löschen.
+`public.users.password_hash` wird **weiterhin mitgeschrieben**, nicht aus
+Bequemlichkeit, sondern als Rückweg: solange dort ein gültiger Hash steht, ist
+ein `git revert` folgenlos.
+
+### Der Widerruf ohne Pro-Plan — gemessen, nicht gehofft
+
+Du hast bestätigt, dass die Refresh-Token-Rotation Pro verlangt. Deshalb
+gemessen, was **ohne** sie widerruft (`scripts/phase2-widerruf.mjs`):
+
+| Vorgang | Wirkung auf andere Geräte |
+|---|---|
+| Passwortwechsel über die eigene Sitzung | **abgemeldet** |
+| Passwortwechsel über die Admin-API (Reset) | **abgemeldet** |
+| `logout?scope=others` | andere weg, eigenes bleibt |
+| `auth.sessions` per Datenbank leeren | alles weg (Notnagel) |
+
+**Damit ist `users.token_version` vollständig ersetzt.** Was bleibt: findet
+*nie* ein Passwortwechsel statt, ist ein abgeflossenes Refresh-Token
+unbegrenzt gültig — das alte JWT lief nach 30 Tagen von selbst ab. Das Cookie
+trägt weiterhin 30 Tage, was den Normalfall (verlorenes Gerät, fremder
+Browser) abdeckt, aber keinen Angreifer, der den Wert kopiert hat. Ehrlich
+benannt statt weggerechnet.
+
+### Bewiesen gegen den laufenden Server (`scripts/phase2-beweis.mjs`)
+
+| Prüfung | Ergebnis |
+|---|---|
+| Registrierung | Konto in beiden, **dieselbe UUID**, Athletenprofil angelegt |
+| Bestandskonto meldet sich an | wandert von selbst hinüber, UUID unverändert, Seite lädt |
+| Passwortwechsel | neues Passwort gilt, **altes nicht mehr**, `public.users` mitgeschrieben, anderes Gerät abgemeldet |
+| Geräte abmelden | Widerrufs-Zähler steigt, alter Weg bleibt gedeckt |
+| Konto löschen | **beide Seiten leer**, Anmeldung nicht mehr möglich |
+| Aufräumen | keine Reste auf beiden Seiten |
+
+Dazu 2232 Tests grün (31 Wächter), Typecheck und Build sauber.
+Die temporäre Prüf-Route wurde restlos entfernt.
+
+### Ein Randfall, den erst das Durchsehen fand
+
+`wechsleEigenesPasswort` ruft `updateUser` — das braucht eine **Supabase**-
+Sitzung. Ein Athlet, der noch auf dem alten Cookie unterwegs ist, hat keine:
+sein Passwortwechsel wäre mit einem irreführenden „bitte später erneut
+versuchen" gescheitert. Genau die Athleten, die noch nicht migriert sind.
+Behoben durch einen Ausweich auf den Admin-Weg, der ohne Sitzung funktioniert.
+
+### Vier Fehlmessungen in dieser Phase, offen benannt
+
+Der Beweis meldete nacheinander: fehlenden Einladungscode (im Dev-Server, der
+eine eigene Umgebung liest), einen SSL-Fehler (`process.env` war im Skript
+nicht gesetzt, also verband sich Drizzle woandershin), ein „Seite lädt nicht"
+(mein Cookie-Filter warf das gechunkte Supabase-Cookie weg) und ein
+gescheiterter Passwortwechsel (die Prüf-Route bekam die Sitzungs-Cookies nicht
+mit). **Keiner davon war ein Fehler im Anwendungscode.** Dieselbe Klasse wie in
+Phase 0 — die Diagnose misst das Falsche.
+
+---
+
 ## 7. Was du selbst tun musst
 
 Nichts davon kann ich von hier aus erledigen:
