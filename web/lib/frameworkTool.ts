@@ -15,6 +15,7 @@ import {
   frameworkSection,
   frameworkTableOfContents,
 } from "./frameworkDoc";
+import { recherchiere, renderRecherche } from "./recherche";
 
 export const FRAMEWORK_TOOL: Anthropic.Tool = {
   name: "consult_framework",
@@ -22,7 +23,14 @@ export const FRAMEWORK_TOOL: Anthropic.Tool = {
     // Die Themenliste stand hier frueher ausgeschrieben — sie steht aber
     // ohnehin gleich darunter im Inhaltsverzeichnis. Doppelt kostete das rund
     // 500 Tokens bei jeder Nachricht.
-    "Abschnitt des Referenzdokuments im Volltext nachschlagen (Tabellen, Schwellenwerte, Zahlen). Nutze das, BEVOR du zu einem dieser Themen konkret wirst, statt aus dem Gedaechtnis zu antworten. Abschnitt 5 (taegliche Belastungssteuerung) steht schon in deinem Kontext.\n\nAbschnitte:\n" +
+    "Nachschlagen. ZWEI Wege: (1) `abschnitt` — ein Abschnitt des eigenen Referenzdokuments im Volltext, mit Tabellen und Schwellenwerten. (2) `frage` + `suchbegriff` — ONLINE recherchieren, wenn das Dokument die Frage NICHT hergibt. Nimm immer erst (1), wenn das Thema im Verzeichnis unten steht. Abschnitt 5 (taegliche Belastungssteuerung) steht schon in deinem Kontext.\n\n" +
+    "Online-Recherche (Weg 2): Gesundheits-, Ernaehrungs- und Trainingsfragen laufen ueber die Fachliteratur (Europe PMC) — dafuer MUSS der `suchbegriff` ENGLISCH sein, dort ist nichts auf Deutsch indexiert. Sachfragen (Ausruestung, Veranstaltungen, Vereine, Hersteller) laufen ueber eine Websuche, dort ist die Sprache der Frage richtig. Das Ergebnis ist ausdruecklich RECHERCHIERT — gib es mit Quelle weiter, nie als gerechnete oder im Dokument belegte Aussage.\n\n" +
+    // KEINE Suchbegriff-Zeile hier. Die trugen die Werkzeuge, solange sie per
+    // `defer_loading` nur ueber eine Regex-Suche auffindbar waren — seit dem
+    // 26.08. gehen alle Werkzeuge bei jeder Nachricht mit (siehe den Kopf von
+    // coachTools), es sucht also niemand mehr danach. Sie waere reiner Ballast
+    // im gecachten Prefix.
+    "\nAbschnitte:\n" +
     frameworkTableOfContents() +
     // Das zweite Inhaltsverzeichnis steht BEWUSST NICHT hier: es ginge bei
     // jeder Nachricht JEDES Athleten mit, obwohl es nur eine Athletin
@@ -34,21 +42,55 @@ export const FRAMEWORK_TOOL: Anthropic.Tool = {
     properties: {
       abschnitt: {
         type: "integer",
-        description: "Nummer des Abschnitts aus der Liste oben.",
+        description: "Weg 1: Nummer des Abschnitts aus der Liste oben.",
       },
       dokument: {
         type: "string",
         enum: ["haupt", "athletinnen"],
         description: "Vorgabe haupt. Ohne Abschnitt liefert athletinnen sein Inhaltsverzeichnis.",
       },
+      frage: {
+        type: "string",
+        description: "Weg 2: die Frage in einem Satz, auf Deutsch. Loest die Online-Recherche aus.",
+      },
+      suchbegriff: {
+        type: "string",
+        description:
+          "Weg 2: Suchbegriff. Bei Gesundheit/Training/Ernaehrung ENGLISCH und fachlich (z.B. 'deep sleep percentage healthy adults'), sonst in der Sprache der Frage.",
+      },
+      art: {
+        type: "string",
+        enum: ["wissenschaft", "sache"],
+        description:
+          "Weg 2, optional. wissenschaft = Fachliteratur (Vorgabe fuer alles Gesundheitsnahe). sache = Ausruestung, Termine, Veranstaltungen. Im Zweifel weglassen — beruehrt die Frage Gesundheit, wird ohnehin die Fachliteratur genommen.",
+      },
     },
-    required: ["abschnitt"],
   },
 };
 
-export type FrameworkToolInput = { abschnitt?: number; dokument?: string };
+export type FrameworkToolInput = {
+  abschnitt?: number;
+  dokument?: string;
+  frage?: string;
+  suchbegriff?: string;
+  art?: string;
+};
 
-export async function executeFrameworkTool(_userId: string, input: FrameworkToolInput): Promise<string> {
+export async function executeFrameworkTool(userId: string, input: FrameworkToolInput): Promise<string> {
+  // Weg 2 hat Vorrang, sobald eine Frage dasteht: wer recherchieren will,
+  // gibt eine Frage mit — ein zusaetzlich gesetzter `abschnitt` waere dann
+  // ein Ueberbleibsel, kein Wunsch.
+  const frage = input.frage?.trim();
+  if (frage) {
+    const suchbegriff = input.suchbegriff?.trim() || frage;
+    const art = input.art === "wissenschaft" || input.art === "sache" ? input.art : undefined;
+    const ergebnis = await recherchiere({ userId, frage, suchbegriff, art });
+    return renderRecherche(ergebnis);
+  }
+  return abschnittNachschlagen(input);
+}
+
+async function abschnittNachschlagen(input: FrameworkToolInput): Promise<string> {
   // Das Begleitdokument nummeriert ab 0 wie das Hauptdokument und hat mehrere
   // Nummern doppelt (0, 6, 8) — deshalb entscheidet ausschliesslich dieser
   // Schalter, welches Verzeichnis gilt. Ein Rueckfall "erst hier, dann dort"

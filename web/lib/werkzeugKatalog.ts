@@ -179,11 +179,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Nachschlagen",
     name: "consult_framework",
     wofuer:
-      "Liefert einen Abschnitt des sportwissenschaftlichen Referenzdokuments im Volltext, mit Tabellen, Schwellenwerten und Zahlen.",
+      "Zwei Wege: einen Abschnitt des Referenzdokuments im Volltext (Tabellen, Schwellenwerte, Zahlen) — oder ONLINE recherchieren, wenn das Dokument die Frage nicht hergibt.",
     wann:
-      "Eine Frage, für die konkrete Zahlen nötig sind — Tapering, Wiedereinstieg, Wettkampf-Fueling, RED-S, Hydration, Makrozyklus, A-B-C-Wettkämpfe, KPI-Tests — und die Antwort soll nicht aus dem Gedächtnis kommen.",
+      "Eine Frage, für die konkrete Zahlen nötig sind (Tapering, Wiedereinstieg, Wettkampf-Fueling, RED-S, Hydration, Makrozyklus, KPI-Tests) → Abschnitt. Eine Frage, die im Dokument gar nicht vorkommt, oder bei der der Athlet ausdrücklich nach der Studienlage fragt → Recherche mit `frage` und `suchbegriff`.",
     achtung:
-      "Nimmt nur die Abschnittsnummer aus dem Inhaltsverzeichnis in der Werkzeugbeschreibung entgegen, keine Stichwortsuche. Abschnitt 5 (tägliche Belastungssteuerung) steht ohnehin im Kontext.",
+      "Der Abschnitts-Weg nimmt nur Nummern aus dem Inhaltsverzeichnis, keine Stichwortsuche. Abschnitt 5 steht ohnehin im Kontext. Bei der Recherche muss der Suchbegriff für Gesundheits- und Trainingsthemen ENGLISCH sein — die Fachliteratur ist nicht auf Deutsch indexiert. Das Ergebnis ist RECHERCHIERT, nicht gerechnet und nicht im Dokument belegt: gib es mit Quelle weiter.",
   },
   {
     gruppe: "Live-Abruf",

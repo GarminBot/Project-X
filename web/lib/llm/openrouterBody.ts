@@ -75,6 +75,32 @@ export function anbieterBlock(model: string, nurEinAnbieter = false): Record<str
   };
 }
 
+/**
+ * Domains, auf die eine Websuche zu Gesundheitsthemen begrenzt wird.
+ *
+ * NICHT kosmetisch. Live gemessen am 31.08.2026 mit derselben Frage ("wie viel
+ * Tiefschlaf ist normal?"): ohne Filter kamen barmer.de, focus.de, dak.de und
+ * brain-effect.com — Letzteres ein Nahrungsergaenzungs-SHOP. Mit Filter kamen
+ * pmc.ncbi.nlm.nih.gov, pubmed.ncbi.nlm.nih.gov und ncbi.nlm.nih.gov.
+ *
+ * Ein Coach, der ueber Supplemente spricht, darf einen Verkaeufer nicht als
+ * Beleg zitieren. Der Regelweg fuer Gesundheitsfragen ist ohnehin Europe PMC
+ * (lib/recherche.ts) — diese Liste ist der Riegel fuer den Fall, dass jemand
+ * die Websuche fuer ein Gesundheitsthema anstoesst.
+ */
+export const FACHDOMAINS = [
+  "pubmed.ncbi.nlm.nih.gov",
+  "pmc.ncbi.nlm.nih.gov",
+  "ncbi.nlm.nih.gov",
+  "europepmc.org",
+  "cochranelibrary.com",
+  "who.int",
+  "efsa.europa.eu",
+  "acsm.org",
+  "olympics.com",
+  "worldathletics.org",
+];
+
 export function openrouterGrundgeruest(
   model: string,
   opt: {
@@ -82,10 +108,41 @@ export function openrouterGrundgeruest(
     schemaName?: string;
     reasoningEffort?: "low" | "medium" | "high";
     nurEinAnbieter?: boolean;
+    /**
+     * Websuche fuer DIESEN Aufruf zuschalten.
+     *
+     * BEWUSST PRO AUFRUF und nicht global ueber den Modell-Slug (`:online`):
+     * das Plugin sucht sonst bei JEDER Anfrage, also auch bei "wie war mein
+     * Lauf" — gemessen 0.005-0.007 $ pro Suche, das waere bei ~21 Chat-
+     * Nachrichten am Tag ein Vielfaches der heutigen Gesamtkosten fuer
+     * Ergebnisse, die niemand braucht. Recherche muss eine Entscheidung sein.
+     *
+     * `nurFachdomains` begrenzt auf FACHDOMAINS (siehe oben).
+     */
+    webSuche?: { treffer?: number; nurFachdomains?: boolean };
+    /** PDF-Auswertung (liest auch reine Bild-Scans). */
+    dokument?: boolean;
   } = {},
 ): Record<string, unknown> {
+  // EINE Liste fuer beide Plugins. Sie standen kurzzeitig an zwei Stellen —
+  // `plugins` in strukturiert.ts fuer den PDF-Parser und hier fuer die
+  // Websuche —, und zwei Spreads mit demselben Schluessel heben sich
+  // gegenseitig auf: ein PDF MIT Websuche haette lautlos eines von beidem
+  // verloren. Kein Fehler, nur ein anderes Ergebnis — genau die Sorte
+  // Doppelung, vor der der Kopf dieser Datei warnt.
+  const plugins: Record<string, unknown>[] = [];
+  if (opt.dokument) plugins.push({ id: "file-parser", pdf: { engine: "mistral-ocr" } });
+  if (opt.webSuche) {
+    plugins.push({
+      id: "web",
+      max_results: opt.webSuche.treffer ?? 4,
+      ...(opt.webSuche.nurFachdomains ? { include_domains: FACHDOMAINS } : {}),
+    });
+  }
+
   return {
     provider: anbieterBlock(model, opt.nurEinAnbieter),
+    ...(plugins.length > 0 ? { plugins } : {}),
     // ⚠️ DIE WICHTIGSTE ZEILE HIER — UND SIE HAENGT SEIT DEM 27.08. AM MODELL.
     //
     // Fuer die DeepSeek-Modelle ("aus"): ohne die Abschaltung denkt Flash von

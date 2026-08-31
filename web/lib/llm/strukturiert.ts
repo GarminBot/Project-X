@@ -84,6 +84,16 @@ export type StrukturAnfrage = {
    */
   reasoningEffort?: "low" | "medium" | "high";
   /**
+   * Websuche fuer DIESEN Aufruf zuschalten (nur OpenRouter).
+   *
+   * Der Aufruf bleibt dabei quarantaeniert: dieser Weg kennt keine Werkzeuge,
+   * das Modell liest den fremden Text also, ohne etwas ausloesen zu koennen,
+   * und gibt nur eine schemagebundene Zusammenfassung zurueck. Genutzt von
+   * lib/recherche.ts — siehe dort, warum Gesundheitsfragen NICHT hierueber,
+   * sondern ueber Europe PMC laufen.
+   */
+  webSuche?: { treffer?: number; nurFachdomains?: boolean };
+  /**
    * Eigene Frist. Der AUFRUFER haelt den Controller, damit er im catch am
    * `signal.aborted` zweifelsfrei erkennt, dass SEINE Frist abgelaufen ist —
    * das SDK wirft APIUserAbortError, und auf den Namen der Fehlerklasse zu
@@ -426,8 +436,11 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
           reasoningEffort: a.reasoningEffort,
           // Art.-9-Schutz — siehe lib/llm/zyklusSchutz.ts.
           nurEinAnbieter: gepinnt,
+          // Beide Plugins bauen dort EINE Liste. Stuenden sie hier als
+          // zweiter `plugins`-Spread, wuerde einer den anderen ueberschreiben.
+          dokument: hatDokument,
+          webSuche: a.webSuche,
         }),
-        ...(hatDokument ? { plugins: [{ id: "file-parser", pdf: { engine: "mistral-ocr" } }] } : {}),
         ...(a.stream ? { stream: true, stream_options: { include_usage: true } } : {}),
         messages: [
           { role: "system", content: system },

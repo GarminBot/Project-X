@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { route } from "../lib/modelRouting.ts";
 import { GLM, FLASH } from "../lib/llm/modelle.ts";
 import { strukturierterAufruf } from "../lib/llm/strukturiert.ts";
+import { openrouterGrundgeruest } from "../lib/llm/openrouterBody.ts";
 
 process.env.ENABLE_OPENROUTER = "1";
 
@@ -65,11 +66,30 @@ test("der OpenRouter-Request traegt Bild, Datei und Parser-Plugin (Quelltext)", 
   const s = lies("../lib/llm/strukturiert.ts");
   assert.match(s, /image_url.*data:\$\{t\.mediaType\};base64/, "Bilder muessen als image_url-Data-URL rausgehen");
   assert.match(s, /type: "file" as const/, "PDFs muessen als file-Teil rausgehen");
-  assert.match(s, /file-parser.*pdf.*mistral-ocr/s, "ohne file-parser-Plugin liest ein Bild-Scan-PDF niemand");
-  assert.match(s, /hatDokument \? \{ plugins:/, "das Plugin darf NUR bei einem Dokument mitgehen");
+  assert.match(s, /dokument: hatDokument/, "der Parser muss am Dokument haengen, nicht pauschal mitgehen");
   // Reiner Text bleibt der alte, byte-identische String-Pfad — kein Grund,
   // funktionierende Requests umzuformen.
   assert.match(s, /const nurText = a\.inhalt\.every/);
+});
+
+test("der file-parser haengt am Dokument und teilt sich die Liste mit der Websuche", () => {
+  // Stand bis zum 31.08.2026 als Quelltext-Pruefung (`hatDokument ? { plugins:`)
+  // in strukturiert.ts. Seit die Websuche dazugekommen ist, bauen BEIDE Plugins
+  // eine gemeinsame Liste in openrouterGrundgeruest — zwei getrennte
+  // `plugins`-Spreads haetten einander lautlos ueberschrieben.
+  //
+  // Die Zusage ist dieselbe geblieben, sie wird nur eine Ebene tiefer und
+  // funktional statt ueber den Quelltext geprueft: das ist die staerkere Form,
+  // weil sie den tatsaechlich erzeugten Rumpf sieht.
+  const ohne = openrouterGrundgeruest(GLM, {});
+  assert.ok(!("plugins" in ohne), "ohne Dokument darf gar kein Plugin mitgehen");
+
+  const mit = openrouterGrundgeruest(GLM, { dokument: true });
+  assert.deepEqual(
+    mit.plugins,
+    [{ id: "file-parser", pdf: { engine: "mistral-ocr" } }],
+    "ohne file-parser-Plugin liest ein Bild-Scan-PDF niemand",
+  );
 });
 
 test("meal.ts: Foto-Analyse folgt dem Routing statt einem Schluessel-Pauschal-Guard", () => {

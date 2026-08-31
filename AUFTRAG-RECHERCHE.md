@@ -251,4 +251,62 @@ Drei Eingriffe:
 
 **Lehre für parallele Sitzungen in diesem Repo:** getrennte Worktrees nutzen, oder beim Committen die eigenen Dateien einzeln nennen. Ein `git add` auf ein ganzes Verzeichnis nimmt die halbfertige Arbeit der anderen Sitzung mit.
 
-### Phasen 2–5 — offen
+### Phase 2 — erledigt am 31.08.2026
+
+Neues `web/lib/recherche.ts`, zweiter Zweig an `consult_framework`, Erweiterung der Provider-Schicht um `webSuche`. **Keine Migration, keine neue Abhängigkeit, kein zusätzlicher API-Schlüssel.**
+
+**Zwei Wege, und der Unterschied ist nicht kosmetisch.** Live gemessen mit derselben Frage („wie viel Tiefschlaf ist normal?"):
+
+| | Quellen |
+|---|---|
+| freie Websuche | barmer.de, focus.de, dak.de, **brain-effect.com** (ein Nahrungsergänzungs-Shop) |
+| mit Fachdomain-Filter | pmc.ncbi.nlm.nih.gov, pubmed.ncbi.nlm.nih.gov, ncbi.nlm.nih.gov |
+
+Ein Coach, der über Supplemente spricht, darf keinen Verkäufer als Beleg zitieren. Deine E2-Entscheidung war damit nicht Vorsicht, sondern Notwendigkeit. Daraus die Aufteilung:
+
+* **Wissenschaft** (alles Gesundheitsnahe) → Europe PMC, kostenlos und ohne Schlüssel. Findet sich dort nichts, folgt eine Websuche **ausschliesslich auf Fachdomains** (PubMed, PMC, Cochrane, WHO, EFSA, ACSM, World Athletics).
+* **Sache** (Ausrüstung, Termine, Veranstaltungen) → freie Websuche.
+
+**Wer die Art wählt, ist die wichtigste Sicherung:** nicht das Modell allein. Es schlägt eine Art vor, aber eine Regel stuft auf Wissenschaft **hoch**, sobald Gesundheitsbegriffe in Frage oder Suchbegriff vorkommen. Herunterstufen kann es nie. Ohne das könnte es die Positivliste umgehen, indem es „sache" wählt — und genau dann käme der Supplement-Shop zurück.
+
+**Quarantäne gegen eingebettete Anweisungen:** der Abruf läuft über `strukturierterAufruf`, und der kennt keine Werkzeuge. Das Modell, das den fremden Text liest, kann also nichts auslösen und gibt nur eine schemagebundene Zusammenfassung zurück. Der Coach mit seinen ~30 Schreiboperationen sieht die Rohseite nie. Das ist das Dual-LLM-Muster — der einzige Schutz, der strukturell wirkt statt auf Wohlverhalten zu hoffen.
+
+**Keine erfundenen Studien:** bei Wissenschaft kommen die Fundstellen aus **unserem** Europe-PMC-Abruf. Das Modell nennt nur die Nummern der Treffer, die es benutzt hat; eine Nummer ausserhalb der Liste fällt weg. Titel, Jahr und DOI kann es damit nicht erfinden — höchstens die falsche von sechs echten wählen.
+
+#### Fünf Funde, die es nur gab, weil vor dem Bauen live geprüft wurde
+
+1. **Sortierung nach Zitationen ist unbrauchbar.** `sort=CITED desc` liefert für eine Schlaf-Frage die „Heart Disease and Stroke Statistics" — hoch zitiert, thematisch komplett daneben. Die Standardsortierung trifft das Thema. Ohne diesen Test hätte der Coach themenfremde Studien zitiert.
+2. **Der `PUB_TYPE:"Review"`-Filter greift über diesen Endpunkt gar nicht** — die Treffer bleiben identisch. Ihn mitzuschicken hätte vorgetäuscht, dass nur Reviews kommen.
+3. **Die Plugin-Kollision.** PDF-Auswertung und Websuche sind beide OpenRouter-`plugins`. Sie standen kurzzeitig als zwei getrennte Spreads da — und zwei Spreads mit demselben Schlüssel löschen einander lautlos. Ein PDF *mit* Websuche hätte eines von beidem verloren, ohne Fehler. Jetzt bauen beide **eine** Liste an einer Stelle.
+4. **„Belastbarkeit hoch" bei null Fundstellen.** Im ersten Live-Lauf antwortete das Modell völlig korrekt „die Fundstellen enthalten dazu keine Angaben" — und stufte sich im selben Atemzug auf *hoch* ein. Der Text war ehrlich, das Etikett daneben. Die Einstufung gehört deshalb nicht dem Modell: keine benutzte Fundstelle, kein Ergebnis.
+5. **Europe PMC beantwortet Referenzbereiche systematisch nicht.** „Wie viel Tiefschlaf ist normal" ist Lehrbuch- und Leitlinienwissen, keine Studienaussage. Ohne den Fachdomain-Rückfall hätte ausgerechnet die Frage nichts geliefert, die diesen Auftrag ausgelöst hat.
+
+#### Der Beleg, dass es das ursprüngliche Problem löst
+
+Die erfundene Zahl aus Lücke B, jetzt durch den echten Werkzeug-Pfad:
+
+> „Nach einem NCBI-Lehrbuch entfällt auf Stage 3 ca. 3–8 % und auf Stage 4 ca. 10–15 %, zusammen also etwa **13–23 %** Slow-Wave-Sleep … Metaanalyse mit 169 Studien und 5273 Teilnehmenden … nimmt mit dem Alter um etwa 2 Prozentpunkte pro Lebensdekade ab … als grobe Orientierung, mit hoher individueller Streuung."
+
+Die Zahl war also richtig — der Coach hatte sie nur aus dem Bauch. Jetzt hat er sie mit Quelle, mit Altersabhängigkeit und ehrlich als Orientierung gekennzeichnet.
+
+#### Kosten und Latenz, gemessen
+
+| | Kosten je Recherche | Dauer |
+|---|---|---|
+| Wissenschaft, Treffer in Europe PMC | ~$0.0006 (Suche gratis) | 4–10 s |
+| Wissenschaft mit Fachdomain-Rückfall | ~$0.008 | bis 25 s |
+| Sache (freie Websuche) | ~$0.0075 | ~5 s |
+
+Bei ~75 Recherchen im Monat liegt das **unter $0.50** — gegen rund $12/Monat Gesamtkosten. Der spürbare Preis ist die Latenz, nicht das Geld: mit Rückfall wartet der Athlet bis zu 25 s statt der üblichen 21 s für eine Chat-Antwort.
+
+**Warum das Plugin pro Aufruf zugeschaltet wird und nicht global über `:online`:** es sucht sonst bei *jeder* Anfrage, also auch bei „wie war mein Lauf". Bei ~21 Chat-Nachrichten am Tag wäre das ein Vielfaches der heutigen Gesamtkosten für Ergebnisse, die niemand braucht.
+
+#### Geprüft
+
+Typecheck, Lint und `next build` (inklusive `guard-llm.mjs`, der SDK-Clients und hartkodierte Modell-IDs ausserhalb der Provider-Schicht verbietet) sauber. 13 Unit-Prüfungen, darunter die Regression, dass eine reine PDF-Auswertung sich exakt wie vorher verhält. Ende-zu-Ende über den **echten** Werkzeug-Pfad gegen die echte Literaturdatenbank und das echte Modell, fünf Fälle: Studienlage, Referenzbereich, Hochstufung trotz „sache", freie Websuche, und der unveränderte Abschnitts-Weg. Kein Import-Zyklus (im Projekt schon einmal zur Laufzeit `undefined` geworden).
+
+**Ein eigener Fehler unterwegs:** ich hatte Backticks in den System-Prompt geschrieben — und der Prompt *ist* ein Template-String. Das hat ihn vorzeitig beendet. Vom Test gefangen, nicht vom Typecheck, weil ich nach dem Edit nicht erneut geprüft hatte.
+
+**Nicht verifizierbar:** ob der Coach das Werkzeug im echten Gespräch zum richtigen Zeitpunkt aufruft und einen brauchbaren englischen Suchbegriff bildet. Die Trefferqualität hängt spürbar am Suchbegriff — das ist die eigentliche offene Frage dieser Phase.
+
+### Phasen 3–5 — offen
