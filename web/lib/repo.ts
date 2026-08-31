@@ -3001,6 +3001,10 @@ export type ConnectionProvider =
   | "oura"
   | "polar"
   | "suunto"
+  // Wahoo (ELEMNT, KICKR) — Trainingsanbieter, kein Gesundheitsanbieter:
+  // die Cloud API liefert Einheiten samt Normalized Power, aber weder Schlaf
+  // noch HRV. Siehe lib/wahoo.ts.
+  | "wahoo"
   // Indoor-Plattformen. Sie liefern AUSSCHLIESSLICH Rollentrainer-Fahrten und
   // sind deshalb Zusatzquellen, nie Primaerquelle — siehe ZUSATZ_QUELLEN in
   // lib/sourcePriority.ts. Beide sind inoffiziell angebunden (Passwort-Login),
@@ -3064,7 +3068,7 @@ export async function getConnections(userId: string) {
 // einer eigenen: dort stand sie als Literal und OHNE Suunto, weshalb ein
 // Suunto-Athlet die Hintergrund-Takt-Diagnose nie zu sehen bekam — also
 // ausgerechnet die Anzeige, die einen stillen Cron-Ausfall sichtbar macht.
-export const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto", "zwift", "mywhoosh"] as const;
+export const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto", "zwift", "mywhoosh", "wahoo"] as const;
 export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
   const rows = await db
     .selectDistinct({ userId: connectionsTable.userId })

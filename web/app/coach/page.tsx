@@ -55,6 +55,7 @@ export default async function CoachPage({
     oura: { verbunden: verbunden.has("oura"), konfiguriert: gesetzt("OURA_CLIENT_ID", "OURA_CLIENT_SECRET") },
     polar: { verbunden: verbunden.has("polar"), konfiguriert: gesetzt("POLAR_CLIENT_ID", "POLAR_CLIENT_SECRET") },
     suunto: { verbunden: verbunden.has("suunto"), konfiguriert: gesetzt("SUUNTO_CLIENT_ID", "SUUNTO_CLIENT_SECRET") },
+    wahoo: { verbunden: verbunden.has("wahoo"), konfiguriert: gesetzt("WAHOO_CLIENT_ID", "WAHOO_CLIENT_SECRET") },
     google_calendar: { verbunden: verbunden.has("google_calendar"), konfiguriert: gesetzt("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET") },
     microsoft_calendar: { verbunden: verbunden.has("microsoft_calendar"), konfiguriert: gesetzt("MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET") },
     garmin: { verbunden: verbunden.has("garmin"), konfiguriert: true },

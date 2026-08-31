@@ -37,6 +37,7 @@ export const SOURCE_BY_PROVIDER: Partial<Record<ConnectionProvider, string>> = {
   oura: "Oura",
   polar: "Polar",
   suunto: "Suunto",
+  wahoo: "Wahoo",
   zwift: "Zwift",
   mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",

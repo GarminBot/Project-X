@@ -123,6 +123,11 @@ export const DEFAULT_SOURCE_PRIORITY: string[] = [
   "Garmin",
   "Polar",
   "Suunto",
+  // Wahoo steht bei den Radcomputern und nicht weiter unten, weil ein ELEMNT
+  // oder eine KICKR die AUFZEICHNENDE Stelle ist: Strava und Apple Health
+  // bekommen dieselbe Fahrt nur weitergereicht. Und Wahoo liefert Normalized
+  // Power direkt mit, die auf dem Umweg ueber Strava ohne Premium-Konto fehlt.
+  "Wahoo",
   "Whoop",
   "Oura",
   // Die Indoor-Plattformen. Sie stehen hier NICHT, um Primaerquelle werden zu

@@ -355,6 +355,21 @@ das Log die **tatsächlichen** Schlüssel der Antwort (`kein Feld lesbar. Schlue
 …`) — dann ist die Korrektur eine Zeile in der Kandidatenliste in `lib/zwift.ts` bzw.
 `lib/mywhoosh.ts` und keine Rateaufgabe.
 
+## 10d. Wahoo verbinden
+
+**Wie Suunto: keine Selbstregistrierung.** Wahoos Dokumentation verlangt ein Konto im Developer-Portal, und produktive Apps *"will have to go through a review process with Wahoo Fitness"*.
+
+1. Konto auf [developers.wahooligan.com](https://developers.wahooligan.com) anlegen, App eintragen, Freigabe abwarten.
+2. Redirect-URI eintragen: `<APP_URL>/api/connections/wahoo/callback`.
+3. `WAHOO_CLIENT_ID` und `WAHOO_CLIENT_SECRET` setzen. Fehlt einer der beiden, blockiert die App das Verbinden vorher, statt eine tote Verbindung anzulegen.
+4. **Wahoo ist ein Trainings-, kein Gesundheitsanbieter.** Die Cloud API liefert abgeschlossene Einheiten mit ihrer Zusammenfassung — kein Schlaf, keine HRV, keinen Ruhepuls, keine Rundenliste. Deshalb schreibt der Sync nur in `activities` und nichts in `health_metrics`.
+5. **Der eigentliche Gewinn ist Normalized Power.** Wahoo liefert sie bei Rad-Einheiten direkt mit (`power_bike_np_last`); über den Umweg Strava fehlt sie ohne Premium-Konto. Wer sein ELEMNT ohnehin zu Strava oder Garmin hochlädt, bekommt sonst keine neuen Felder — dieselbe Einheit kommt dann über zwei Wege, und die Duplikat-Zusammenführung räumt das auf.
+6. **Der Zugriff läuft nach zwei Stunden ab.** Die Erneuerung ist deshalb Pflicht und passiert automatisch; sie hängt am Scope `offline_data`. Stellt Wahoo beim Verbinden kein Erneuerungs-Token aus, legt die App die Verbindung **gar nicht erst an** und sagt warum — sonst hörte sie am selben Nachmittag auf zu liefern, ohne dass jemand etwas falsch gemacht hätte.
+7. **Webhook (optional, empfohlen):** im Portal `<APP_URL>/api/webhooks/wahoo` eintragen und denselben Token wie in `WAHOO_WEBHOOK_TOKEN` hinterlegen. Dann kommt die Einordnung sofort nach dem Training statt im 10-Minuten-Takt. **Sicherheitlich schwächer als bei WHOOP, und das gehört gesagt:** Wahoo signiert seine Events nicht, der Token im Rumpf ist der einzige Schutz. Deshalb liest die Route die Nutzlast ausschliesslich als Auslöser — was gespeichert wird, holt der anschliessende Sync mit dem eigenen Athleten-Token. Selbst mit geleaktem Token lässt sich damit kein erfundenes Training einschleusen.
+8. **Was ohne Zugang trotzdem gemessen wurde** (alle Aufrufe unauthentifiziert bzw. mit erfundenen Zugangsdaten, also ohne Wirkung): `GET /v1/workouts` und `GET /v1/user` antworten mit **401 `Invalid access token`** — die Adressen existieren; ein frei erfundener Pfad antwortet dagegen mit 404, die Gegenprobe trägt also. Und der Token-Endpunkt liest die Zugangsdaten nachweislich aus dem **Rumpf**, obwohl Wahoos Beispiele sie als Query zeigen: ohne `redirect_uri` kommt `400 invalid_request "Missing required parameter: redirect_uri."`, mit ihm `401 invalid_client`, und der Erneuerungs-Rumpf ergibt `400 invalid_grant` statt einer Parameter-Beschwerde. Beide Grant-Typen sind damit vollständig. Genau diese Messung hätte bei Suunto einen toten Host (`cloudapi.suunto.comv3`) sofort aufgedeckt.
+9. **Hinweis:** `web/lib/wahoo.ts` ist im Übrigen gegen Wahoos eigene Dokumentation gebaut, aber ohne Freigabe **nicht live getestet** — es gab nie eine echte Antwort mit Daten. Drei Eigenheiten sind deshalb ausdrücklich abgesichert und geprüft (`web/tests/wahoo.test.mjs`): alle Dezimalwerte kommen als Zeichenkette (ein stumpfer Cast machte aus einem fehlenden Wert eine gemessene Null), `starts` ist UTC während die Zeitzone in der Zusammenfassung steht (sonst rutscht jede Abendeinheit auf den Folgetag), und die Liste hat keinen Datumsfilter — der Abruf verlässt sich auf Wahoos Zusage, immer absteigend nach `starts` zu sortieren.
+10. **Nicht gebaut, aber möglich:** der FIT-Datei-Download (`workout_summary.file.url`) für Runden und Zeitreihen, Wahoos eigene Trainingslast `power_bike_tss_last`, und Trainingspläne (Scope `workouts_write` — diese Anbindung liest bewusst nur).
+
 ## 11. Apple Health verbinden (inkl. Cronometer-Ernährung)
 
 **Keine Vercel-Konfiguration nötig**, kein API-Schlüssel — läuft rein über `APP_URL`,

@@ -185,6 +185,16 @@ const PROVIDERS: Provider[] = [
     setupNote:
       "Suunto verlangt eine Bewerbung: Partnerprogramm-Formular auf suunto.com ausfüllen (Antwort laut Suunto innert zwei Wochen, PRIVATNUTZUNG ausgeschlossen). Nach der Freigabe auf apizone.suunto.com die Development API abonnieren → SUUNTO_CLIENT_ID/SECRET plus SUUNTO_SUBSCRIPTION_KEY (Profil → Subscriptions) in .env.local. Redirect-URI dort <APP_URL>/api/connections/suunto/callback eintragen.",
   },
+  {
+    id: "wahoo",
+    name: "Wahoo",
+    description: "Trainings von ELEMNT und KICKR, inkl. Normalized Power",
+    kind: "oauth",
+    envReady: Boolean(process.env.WAHOO_CLIENT_ID && process.env.WAHOO_CLIENT_SECRET),
+    authorizeHref: "/api/connections/wahoo/authorize",
+    setupNote:
+      "Wahoo verlangt eine Freigabe: Konto auf developers.wahooligan.com anlegen und App eintragen; produktive Apps durchlaufen laut Wahoo einen Review-Prozess. Danach WAHOO_CLIENT_ID/SECRET in .env.local, Redirect-URI dort <APP_URL>/api/connections/wahoo/callback eintragen.",
+  },
   // ── Indoor-Plattformen ──────────────────────────────────────────────────
   //
   // Beide sind ZUSATZ_QUELLEN (lib/sourcePriority.ts): sie kennen nur

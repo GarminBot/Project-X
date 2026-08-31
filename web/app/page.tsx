@@ -586,6 +586,7 @@ const DEVICE_LABEL: Record<string, string> = {
   oura: "Oura",
   polar: "Polar",
   suunto: "Suunto",
+  wahoo: "Wahoo",
   zwift: "Zwift",
   mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",

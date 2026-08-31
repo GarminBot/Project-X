@@ -472,6 +472,10 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<nu
   garmin: syncGarminForUser,
   polar: syncPolarForUser,
   suunto: syncSuuntoForUser,
+  // Wahoo. Dynamisch importiert wie die Indoor-Plattformen: das Modul zieht
+  // seinen Anbieter-Zugang mit, und der wird nur gebraucht, wenn wirklich
+  // jemand verbunden ist.
+  wahoo: async (u) => (await import("./wahoo")).syncWahooForUser(u),
   // Indoor-Plattformen. Beide sind ZUSATZ_QUELLEN: sie liefern nur
   // Rollentrainer-Fahrten und werden nie Primaerquelle (lib/sourcePriority.ts).
   // Dynamisch importiert wie die Kalender — die Module ziehen ihren

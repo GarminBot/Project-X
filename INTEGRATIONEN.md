@@ -217,6 +217,7 @@ und Garmin hat MyWhoosh eine Partnerschaft ausdrücklich verweigert.
 | Zepp | nein | Apple Health / Strava | ohne Risiko |
 | Eight Sleep | **nein** (Vault) | Apple Health | – |
 | Peloton | **unmöglich** (403) | Peloton→Garmin (offiziell) | ohne Risiko |
+| Wahoo | **gebaut** (31.08.2026) | Strava/Garmin (offiziell) — die Anbindung ergänzt Normalized Power | Freigabe nötig (developers.wahooligan.com, Review-Prozess) |
 | Zwift | **gebaut** (31.08.2026) | Strava (offiziell) — die Anbindung ergänzt nur `profileFtp` | ToS: Genehmigung nötig (five-o@zwift.com) |
 | Rouvy | abgeraten | Strava / Anfrage an Rouvy | hoch |
 | MyFitnessPal | **unmöglich** (Cloudflare) | CSV-Upload | **verboten** |

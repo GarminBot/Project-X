@@ -35,7 +35,7 @@ import {
 } from "./repo";
 
 /** Anbieter mit OAuth-Token. Kalender und Messenger laufen anders. */
-export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto" | "zwift";
+export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto" | "wahoo" | "zwift";
 
 /** Der Athlet hat den Anbieter nicht (mehr) verbunden. */
 export class NichtVerbundenError extends Error {}
@@ -53,6 +53,7 @@ const NAME: Record<ZugangProvider, string> = {
   oura: "Oura",
   polar: "Polar",
   suunto: "Suunto",
+  wahoo: "Wahoo",
   zwift: "Zwift",
 };
 
@@ -95,6 +96,16 @@ const ERNEUERN: Partial<Record<ZugangProvider, (refreshToken: string) => Promise
       refresh: r.refresh_token,
       gueltigBis: new Date(Date.now() + (r.expires_in ?? 86_400) * 1000),
     };
+  },
+  wahoo: async (rt) => {
+    const { refreshWahooToken, wahooGueltigBis } = await import("./wahoo");
+    const r = await refreshWahooToken(rt);
+    // ZWEI STUNDEN Lebensdauer — bei dieser Kuerze ist die Erneuerung Pflicht,
+    // nicht Kuer: ohne sie waere die Verbindung zwoelfmal am Tag tot. Das
+    // mitgelieferte Erneuerungs-Token wird immer uebernommen; ob Wahoos
+    // Doorkeeper es rotiert, ist nicht dokumentiert, und ein rotiertes,
+    // nicht gespeichertes Token hiesse: beim uebernaechsten Ablauf ist Schluss.
+    return { access: r.access_token, refresh: r.refresh_token, gueltigBis: wahooGueltigBis(r) };
   },
   zwift: async (rt) => {
     const { refreshZwiftToken } = await import("./zwift");

@@ -50,6 +50,9 @@ const PUBLIC_PREFIXES = [
   // WHOOP-Events sind mit HMAC über den Client-Secret signiert — die Route
   // prüft jede Signatur selbst (lib/whoopWebhook.ts), kein offener Endpoint.
   "/api/webhooks/whoop",
+  // Wahoo: keine Signatur, nur ein Token im Rumpf — die Route prueft ihn
+  // selbst und weist ohne ihn ab (siehe Kopf der Route).
+  "/api/webhooks/wahoo",
 ];
 
 function isPublic(pathname: string): boolean {
