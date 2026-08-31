@@ -66,6 +66,43 @@ export const COACH_STYLE_STANDARD: CoachStyle = "partner";
 export const REPLY_LENGTH_STANDARD: ReplyLength = "mittel";
 export const TRAINING_APPROACH_STANDARD: TrainingApproach = "balanced";
 
+// ── WELCHE LAENGE EIN CHARAKTER MITBRINGT ────────────────────────────────────
+//
+// Die Achsen sind unabhaengig — der Athlet kann jede Kombination haben. Aber
+// wer "Director" waehlt (Karte: "Knapp, ohne Umschweife") und danach weiter
+// ausfuehrliche Antworten bekommt, erlebt einen Coach, der seiner eigenen
+// Beschreibung widerspricht. Deshalb bringt jeder Charakter eine Laenge mit.
+//
+// WICHTIG, WAS HIER NICHT STEHT: der Trainingsansatz. Zwei Gruende, beide
+// belegt. Er loest eine Neuplanung aus (settingsTool.ts) — ein "sei direkter
+// mit mir" kostete sonst einen Plan-Neuaufbau. Und Ton an Trainingshaerte zu
+// koppeln ist genau die Vermischung, die die Pruefung am 31.08. als kritischen
+// Befund zurueckgewiesen hat: zwei Athleten mit identischen Daten bekaemen
+// unterschiedliche Trainingsentscheidungen, weil sie einen anderen Tonfall
+// gewaehlt haben.
+//
+// "companion" bewusst auf mittel und nicht auf lang: ohne Druck heisst nicht
+// laenger, und lange Texte sind fuer jemanden, der es leicht haben will, eher
+// abschreckend. (Bestaetigt vom Betreiber am 31.08.)
+export const LAENGE_ZU_STIL: Record<CoachStyle, ReplyLength> = {
+  director: "kurz",
+  partner: "mittel",
+  companion: "mittel",
+};
+
+/**
+ * Die Laenge, die zu einem Charakter gehoert — wenn der Athlet keine eigene
+ * genannt hat.
+ *
+ * Der Aufrufer entscheidet, ob "keine eigene genannt" zutrifft. Im Werkzeug
+ * heisst das `input.replyLength == null`; im Formular, dass sich die Laenge
+ * gegenueber dem Bestand NICHT geaendert hat. Beide Male gilt: wer beides in
+ * einem Zug angibt, meint beides — dann wird nichts vorbelegt.
+ */
+export function laengeFuerStil(style: CoachStyle): ReplyLength {
+  return LAENGE_ZU_STIL[style] ?? REPLY_LENGTH_STANDARD;
+}
+
 export function istCoachStyle(v: unknown): v is CoachStyle {
   return typeof v === "string" && (COACH_STYLES as readonly string[]).includes(v);
 }

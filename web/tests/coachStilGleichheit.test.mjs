@@ -143,6 +143,13 @@ test("NUR die bekannten Stellen lesen den Stil", () => {
     "lib/actions.ts", // das Formular auf /profil
     "lib/repo.ts", // Aufloesung beim Lesen des Profils
     "lib/werkzeugKatalog.ts", // Suchwoerter, damit der Coach die Felder findet
+    // Das Netz fuer die uebersprungene Charakterfrage. Die Frage, die dieser
+    // Waechter stellt, ist hier beantwortet: es haengt KEINE
+    // Trainingsentscheidung am Ton. coachStyle steht dort in `offen`, nicht in
+    // `fehlt` — es meldet nur, blockiert den Abschluss nicht, und damit auch
+    // nicht die Freischaltung von Dashboard und Plan. Festgehalten in
+    // tests/coachStilVorbelegung.test.mjs ("das Netz: ... wird gemeldet").
+    "lib/onboardingAbschluss.ts",
     "app/api/coach/route.ts", // Web-Chat
     "app/profil/page.tsx", // die Auswahl
     "app/api/internal/measure/route.ts", // Messroute

@@ -24,6 +24,8 @@ export type AbschlussEingabe = {
     trainingAgeYears?: unknown;
     constraints?: unknown;
     methodologyPreference?: unknown;
+    /** Steht er noch auf dem Standard, wurde nie danach gefragt. */
+    coachStyle?: unknown;
   };
   /** Nur was DIESER Aufruf gesetzt hat. */
   patch: { sport?: unknown; level?: unknown; city?: unknown };
@@ -70,5 +72,18 @@ export function pruefeAbschluss({ nach, patch, abgelehnt }: AbschlussEingabe): A
   if (nach.trainingAgeYears == null) offen.push("Trainingsalter");
   if (!nach.constraints) offen.push("feste Termine");
   if (!nach.methodologyPreference) offen.push("Anweisungen an dich");
+  // DAS NETZ FUER DIE CHARAKTERFRAGE. Sie steht im Katalog vor dem Abschluss,
+  // aber der Katalog faellt mit introCompleted=true aus dem Prompt — wird sie
+  // uebersprungen, gibt es danach keinen Anlass mehr, sie zu stellen. In
+  // Produktion ist genau das passiert: das Flag stand nach Frage 3 von 11.
+  //
+  // Bewusst in `offen` und nicht in `fehlt`: der Ton ist nicht planungs-
+  // kritisch, und wer nicht antworten will, soll nicht am Abschluss haengen.
+  // Der Standardwert ist hier kein "nie gefragt"-Beweis — jemand kann
+  // "partner" bewusst gewaehlt haben. Ein Hinweis zu viel ist aber billiger
+  // als eine Einstellung, von der der Athlet nie erfaehrt.
+  if (nach.coachStyle == null || nach.coachStyle === "partner") {
+    offen.push("wie du auftreten sollst (coachStyle) — bringt die Antwortlaenge gleich mit");
+  }
   return { fehlt: [], offen };
 }

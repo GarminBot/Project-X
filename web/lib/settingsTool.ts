@@ -17,7 +17,7 @@ import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { pruefeAbschluss } from "./onboardingAbschluss";
-import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach } from "./coachStil";
+import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil } from "./coachStil";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
@@ -370,6 +370,21 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     if (istCoachStyle(input.coachStyle)) {
       patch.coachStyle = input.coachStyle;
       changed.push(`Auftreten → ${input.coachStyle}`);
+      // VORBELEGUNG (Vorgabe des Betreibers): der Charakter bringt eine Laenge
+      // mit. Aber nur, wenn er im selben Zug KEINE genannt hat — wer beides
+      // sagt, meint beides. Die Bedingung steht hier und nicht in
+      // laengeFuerStil, damit die Funktion rein bleibt und ohne Datenbank
+      // pruefbar ist.
+      //
+      // Der Eintrag in `changed` ist Pflicht, nicht Kosmetik: das Werkzeug-
+      // Ergebnis ist die einzige Stelle, an der der Coach erfaehrt, dass er
+      // die Laenge mit umgestellt hat. Ohne ihn aendert er sie still — und
+      // "jede Aenderung ist sichtbar" war eine ausdrueckliche Zusage.
+      if (input.replyLength == null) {
+        const mit = laengeFuerStil(input.coachStyle);
+        patch.replyLength = mit;
+        changed.push(`Antwortlaenge → ${mit} (kommt mit dem Auftreten; sag es ihm, er kann sie getrennt aendern)`);
+      }
     } else {
       abgelehnt.push(
         `"${input.coachStyle}" kenne ich nicht — NICHT gespeichert. Moeglich: ${COACH_STYLES.join(", ")}.`,

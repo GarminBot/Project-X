@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
-import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
+import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach, laengeFuerStil } from "./coachStil";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
@@ -68,6 +68,29 @@ export async function updateProfile(formData: FormData) {
     throw new Error("Ungültige Sportart oder Level.");
   }
 
+  // ── VORBELEGUNG DER LAENGE DURCH DEN CHARAKTER ────────────────────────────
+  //
+  // Im Werkzeug ist die Bedingung einfach: der Coach hat die Laenge nicht
+  // genannt. Im Formular gibt es die nicht — es schickt bei JEDEM Speichern
+  // alle drei Felder mit, auch die unveraenderten. Ohne Vergleich mit dem
+  // Bestand wuerde eine bewusst gesetzte Laenge bei jedem Absenden wieder
+  // ueberschrieben.
+  //
+  // Also wird verglichen: nur wenn sich der CHARAKTER aendert und die LAENGE
+  // gleich bleibt, hat der Athlet erkennbar nur den Charakter angefasst. Wer
+  // beides verstellt, meint beides — dieselbe Regel wie im Werkzeug, nur
+  // anders festgestellt.
+  //
+  // Die Leseabfrage kostet einen Roundtrip pro Profil-Speicherung. Das ist
+  // eine seltene Handlung, und ohne sie waere die Vorbelegung entweder gar
+  // nicht da oder zerstoerend.
+  const alt = await getAthleteProfile(user.sub).catch(() => null);
+  const neuerStil = loeseCoachStyle(formData.get("coachStyle")?.toString());
+  const gewaehlteLaenge = loeseReplyLength(formData.get("replyLength")?.toString());
+  const stilGewechselt = alt != null && alt.coachStyle !== neuerStil;
+  const laengeUnberuehrt = alt != null && alt.replyLength === gewaehlteLaenge;
+  const laenge = stilGewechselt && laengeUnberuehrt ? laengeFuerStil(neuerStil) : gewaehlteLaenge;
+
   await updateAthleteProfile(user.sub, {
     sport: sport as Sport,
     level: level as Level,
@@ -75,8 +98,8 @@ export async function updateProfile(formData: FormData) {
     // altes Feld) faellt still auf den Standard zurueck statt das ganze
     // Speichern zu werfen — anders als bei sport/level, wo eine falsche
     // Angabe eine echte Fehlermeldung verdient.
-    coachStyle: loeseCoachStyle(formData.get("coachStyle")?.toString()),
-    replyLength: loeseReplyLength(formData.get("replyLength")?.toString()),
+    coachStyle: neuerStil,
+    replyLength: laenge,
     trainingApproach: loeseTrainingApproach(formData.get("trainingApproach")?.toString()),
     goal: formData.get("goal")?.toString().trim() ?? "",
     city: formData.get("city")?.toString().trim() || "Zürich",

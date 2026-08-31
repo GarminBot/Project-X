@@ -545,7 +545,17 @@ export async function sendMorningBriefing(
       );
       antwort = await aufruf(
         Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 3000,
-        "\n\nWICHTIG: Hoechstens 5 kurze Saetze.",
+        // Die feste 5 UEBERSTIMMT hier bewusst die eingestellte Laenge, auch
+        // "lang" (zehn bis vierzehn Saetze). Das ist kein vergessener Ort:
+        // dieser zweite Versuch laeuft nur, wenn der erste ABGESCHNITTEN wurde
+        // — dann ist eine vollstaendige kurze Nachricht besser als ein zweiter
+        // halber Satz. Die Praeferenz gilt fuer den Normalfall, die Notbremse
+        // fuer den Fehlerfall.
+        //
+        // Der Zusatz zu den Morgenzahlen ist dagegen Pflicht: R-50 verlangt
+        // JEDEN vorliegenden Wert, und ohne ihn kuerzt das Modell beim zweiten
+        // Versuch genau das weg, was die Nachricht traegt.
+        "\n\nWICHTIG: Hoechstens 5 kurze Saetze — die Morgenzahlen (Schlaf, Score, Ruhepuls, HRV) gehoeren trotzdem vollstaendig hinein.",
         antwort.benutzteWerkzeuge.length > 0 ? [] : undefined,
       );
       text = antwort.text;
