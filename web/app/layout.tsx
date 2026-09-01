@@ -47,7 +47,7 @@ export default async function RootLayout({
       <body className="flex min-h-full flex-col pb-16 sm:pb-0">
         <Nav user={user ? { name: user.name, email: user.email } : null} isAdmin={admin} />
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">{children}</main>
-        <footer className="border-t border-surface-border py-4 text-center text-xs text-zinc-500 dark:text-zinc-500">
+        <footer className="border-t border-surface-border py-4 text-center text-xs text-muted">
           AI-Coach — keine medizinische Beratung, keine Diagnose. Bei Schmerzen oder Symptomen: Arzt konsultieren.
         </footer>
       </body>

@@ -81,7 +81,7 @@ function Wert({ k, v, ton }: { k: string; v: string; ton?: "gut" | "warn" | "sch
           : "";
   return (
     <div className="flex items-baseline justify-between gap-3 border-b border-surface-border py-1.5 text-sm last:border-0">
-      <span className="text-zinc-500">{k}</span>
+      <span className="text-muted">{k}</span>
       <span className={`text-right font-medium ${farbe}`}>{v}</span>
     </div>
   );
@@ -150,8 +150,8 @@ export default function GarminPanel({
     return (
       <section className="rounded-2xl border border-surface-border bg-surface p-4">
         <div className="mb-2 flex items-baseline justify-between gap-3">
-          <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">Laut {quelle}</h2>
-          <span className="text-[11px] text-zinc-400">{hinweisAlt ?? "heute"}</span>
+          <h2 className="text-xs font-medium uppercase tracking-wide text-muted">Laut {quelle}</h2>
+          <span className="text-[11px] text-faint">{hinweisAlt ?? "heute"}</span>
         </div>
         {altVo2 ? <Wert k="VO2max" v={`${altVo2.wert} ml/kg/min`} /> : null}
         {altSchritte ? (
@@ -161,7 +161,7 @@ export default function GarminPanel({
           <Wert k="Schritte heute" v={`${altSchritte.wert.toLocaleString("de-CH")} (Stand des letzten Uploads)`} />
         ) : null}
         {!kompakt && (
-          <p className="mt-2 text-[11px] text-zinc-400">
+          <p className="mt-2 text-[11px] text-faint">
             Vom Gerät gemeldet. Fitness, Ermüdung und Form daneben rechnen wir selbst aus deinen Einheiten.
           </p>
         )}
@@ -349,15 +349,15 @@ export default function GarminPanel({
   return (
     <section className="rounded-2xl border border-surface-border bg-surface p-4">
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500">Laut Garmin</h2>
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted">Laut Garmin</h2>
         {/* Das Datum ist wichtig genug fuer die Ueberschrift: der Schnappschuss
             haelt pro Tag einen Stand, und ohne getragene Uhr ist der neueste
             Stand aelter als heute. Ohne diesen Hinweis laese sich ein zwei Tage
             alter Trainingsstatus wie das Urteil von heute. */}
-        <span className="text-[11px] text-zinc-400">{hinweis ?? "heute"}</span>
+        <span className="text-[11px] text-faint">{hinweis ?? "heute"}</span>
       </div>
       {zeilen.length === 0 ? (
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-muted">
           Garmin hat für diesen Tag keine eigenen Kennzahlen geliefert
           {s.fehlgeschlagen.length > 0 ? ` (${s.fehlgeschlagen.length} Abfragen fehlgeschlagen)` : ""}.
         </p>
@@ -370,10 +370,10 @@ export default function GarminPanel({
               uebersetzen hiesse raten, also wird er nur angezeigt, wenn Garmin
               wirklich Fliesstext liefert. */}
           {!kompakt && s.readinessFeedback && istFliesstext(s.readinessFeedback) && (
-            <p className="mt-2 text-xs text-zinc-500">Garmin dazu: {s.readinessFeedback}</p>
+            <p className="mt-2 text-xs text-muted">Garmin dazu: {s.readinessFeedback}</p>
           )}
           {!kompakt && (
-            <p className="mt-2 text-[11px] text-zinc-400">
+            <p className="mt-2 text-[11px] text-faint">
               Direkt von der Uhr gemessen. Fitness, Ermüdung und Form daneben rechnen wir selbst aus deinen Einheiten —
               andere Skala, deshalb bewusst getrennt.
             </p>

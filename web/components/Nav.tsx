@@ -99,7 +99,7 @@ export default function Nav({
           )}
           {user && (
             <div className="relative ml-auto flex shrink-0 items-center gap-2 pl-2 text-sm">
-              <span className="hidden text-zinc-500 2xl:inline">{user.name}</span>
+              <span className="hidden text-muted 2xl:inline">{user.name}</span>
               {/* BEWUSST OHNE responsive Klasse: dieser Knopf darf bei keiner
                   Fensterbreite, keinem Zoomfaktor und auch bei kaputtem CSS
                   verschwinden. Er ist die Garantie, dass man immer von jeder
@@ -166,7 +166,7 @@ export default function Nav({
                   href={l.href}
                   onClick={() => setMoreOpen(false)}
                   className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${
-                    active ? "text-brand dark:text-emerald-400" : "text-zinc-500"
+                    active ? "text-brand dark:text-emerald-400" : "text-muted"
                   }`}
                 >
                   <l.icon active={active} />
@@ -179,7 +179,7 @@ export default function Nav({
               className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${
                 moreOpen || moreLinks.some((l) => isActive(pathname, l.href))
                   ? "text-brand dark:text-emerald-400"
-                  : "text-zinc-500"
+                  : "text-muted"
               }`}
             >
               <IconMore active={moreOpen} />

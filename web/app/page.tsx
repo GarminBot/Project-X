@@ -33,8 +33,10 @@ import ActivitiesPanel from "@/components/ActivitiesPanel";
 import GarminPanel from "@/components/GarminPanel";
 import TagesAchse from "@/components/dashboard/TagesAchse";
 import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
-import { baueAchse } from "@/lib/tagesachse";
-import { getCalendarEvents } from "@/lib/repo";
+import { baueAchse, bestimmeUrteil } from "@/lib/tagesachse";
+import { baueProtokoll } from "@/lib/protokoll";
+import Protokoll from "@/components/dashboard/Protokoll";
+import { getCalendarEvents, getCoachMessages } from "@/lib/repo";
 import { zonenTeile } from "@/lib/time";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
@@ -320,9 +322,45 @@ export default async function Dashboard({
   // jemand das Dashboard oeffnet: was mache ich heute. Nicht eine Kennzahl,
   // nicht eine Begruessung — die Entscheidung. Alles darunter belegt sie.
   const gemachtHeute = achse.bloecke.filter((b) => b.art === "gemacht");
-  const urteilTitel = todayWorkout ? todayWorkout.title : "Ruhetag";
-  const urteilDauer =
-    todayWorkout?.durationMin && todayWorkout.durationMin > 0 ? `${todayWorkout.durationMin} Minuten` : null;
+
+  // Die Schlagzeile ist das FENSTER, nicht der Trainingstitel: die Frage, mit
+  // der jemand das Dashboard oeffnet, lautet "wann habe ich heute Platz". Der
+  // Titel steht daneben in der Rufkarte auf der Achse.
+  const urteil = bestimmeUrteil(achse, todayWorkout == null || (todayWorkout.durationMin ?? 0) <= 0);
+
+  // Die naechste offene Einheit traegt die Rufkarte. Ob sie auf der Uhr liegt,
+  // ist die eine Angabe, die der Athlet dort wirklich braucht.
+  const naechste = achse.bloecke.filter((b) => b.art === "geplant").sort((a, b) => a.von - b.von)[0] ?? null;
+  const karte = naechste
+    ? {
+        von: naechste.von,
+        titel: naechste.titel,
+        marke:
+          todayWorkout?.watchStatus === "pushed"
+            ? "Liegt auf der Uhr"
+            : todayWorkout?.watchStatus === "push_failed"
+              ? "Uhr-Push fehlgeschlagen"
+              : todayWorkout?.watchStatus === "pending_approval"
+                ? "Bereit für die Uhr"
+                : null,
+        zeile:
+          naechste.bis > naechste.von
+            ? `${Math.round((naechste.bis - naechste.von) * 60)} Minuten${naechste.detail ? ` — ${naechste.detail}` : ""}`
+            : naechste.detail,
+      }
+    : null;
+
+  // Das stehende Protokoll: derselbe Tag, plus das, was der Coach heute
+  // gesagt hat. Nur HEUTE — ein Verlauf ueber mehrere Tage waere kein
+  // Tagesprotokoll mehr, und den ganzen Faden gibt es im Chat.
+  const nachrichtenHeute = (await getCoachMessages(user.sub, 1, 60).catch(() => []))
+    .filter((m) => m.content.trim().length > 0)
+    .map((m) => {
+      const t = zonenTeile(m.createdAt, profile.timezone);
+      return { rolle: m.role, text: m.content.trim(), std: t.hour + t.minute / 60, iso: t.iso };
+    })
+    .filter((m) => m.iso === todayIso);
+  const protokoll = baueProtokoll(achse, nachrichtenHeute);
 
   // Signale, aus denen die Tagesform entstanden ist — nur die, die es
   // wirklich gibt. "Ruhepuls, HRV und Schlaf tragen das" waere sonst eine
@@ -335,26 +373,6 @@ export default async function Dashboard({
   ].filter(Boolean) as string[];
 
   const belege: BelegZelle[] = [
-    {
-      label: "Woche",
-      wert: weekHours.toFixed(1),
-      einheit: "h",
-      notiz:
-        profile.weeklyGoalHours != null
-          ? `von ${profile.weeklyGoalHours} h · ${weekKm.toFixed(1)} km`
-          : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`,
-    },
-    {
-      label: "Schlaf",
-      wert: today?.sleepHours != null ? String(today.sleepHours) : null,
-      einheit: "h",
-      leerGrund: "Keine Daten von der Uhr",
-      notiz: zusatz(
-        healthStale ? `Stand ${healthStand}` : "letzte Nacht",
-        fremdQuelle("sleepHours") && `von ${fremdQuelle("sleepHours")}`,
-        unterdrueckt("sleepHours"),
-      ),
-    },
     {
       label: "Ruhepuls",
       wert: today?.restingHr != null ? String(today.restingHr) : null,
@@ -379,6 +397,17 @@ export default async function Dashboard({
       ),
     },
     {
+      label: "Schlaf",
+      wert: today?.sleepHours != null ? String(today.sleepHours) : null,
+      einheit: "h",
+      leerGrund: "Keine Daten von der Uhr",
+      notiz: zusatz(
+        healthStale ? `Stand ${healthStand}` : "letzte Nacht",
+        fremdQuelle("sleepHours") && `von ${fremdQuelle("sleepHours")}`,
+        unterdrueckt("sleepHours"),
+      ),
+    },
+    {
       label: bodyBatteryQuelle === "Whoop" ? "Recovery" : "Body Battery",
       wert: today?.bodyBattery != null ? String(today.bodyBattery) : null,
       einheit: "von 100",
@@ -388,6 +417,15 @@ export default async function Dashboard({
         unterdrueckt("bodyBattery"),
         healthStale && today?.bodyBattery != null && healthStand,
       ),
+    },
+    {
+      label: "Woche",
+      wert: weekHours.toFixed(1),
+      einheit: "h",
+      notiz:
+        profile.weeklyGoalHours != null
+          ? `von ${profile.weeklyGoalHours} h · ${weekKm.toFixed(1)} km`
+          : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`,
     },
   ];
   // Der subjektive Stress ist KEINE Dauerkachel: er kommt vom Athleten selbst
@@ -404,6 +442,18 @@ export default async function Dashboard({
 
   return (
     <div className="space-y-8 sm:space-y-10">
+      {/* ══ DER SCREEN ═══════════════════════════════════════════════════
+          Zwei Geometrien nebeneinander: links der Tag liegend als Achse,
+          rechts derselbe Tag stehend als Protokoll. Sie zeigen dieselben drei
+          Arten von Zeit — die Achse beantwortet "wann habe ich Platz", das
+          Protokoll "wer hat wann gehandelt".
+
+          Unter lg stehen sie untereinander. Die Achse wird dort selbst zur
+          senkrechten Schiene, weshalb das Protokoll auf dem Handy nur noch
+          das Gespraech zeigt: derselbe Tag zweimal untereinander waere eine
+          Wiederholung, keine zweite Sicht. */}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-9 xl:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-7">
       {/* ── KOPF UND URTEIL ─────────────────────────────────────────────── */}
       <header className="rise rise-1">
         <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -416,9 +466,17 @@ export default async function Dashboard({
           </p>
         </div>
 
-        <h1 className="font-[family-name:var(--font-display)] text-[34px] font-medium leading-[1.05] tracking-[-0.02em] sm:text-[44px]">
-          <span className="text-brand">{urteilTitel}</span>
-          {urteilDauer ? <span className="text-ink">, {urteilDauer}</span> : null}
+        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[42px] lg:text-[48px]">
+          <span
+            className={
+              urteil.ton === "brand"
+                ? "text-brand [text-decoration-color:color-mix(in_srgb,var(--brand)_45%,transparent)] [text-decoration-line:underline] [text-decoration-style:dotted] [text-decoration-thickness:2px] [text-underline-offset:7px]"
+                : "text-ink"
+            }
+          >
+            {urteil.kopf}
+          </span>
+          {urteil.rest ? <> {urteil.rest}</> : null}
         </h1>
 
         {/* Zwei Einheiten am selben Tag (8.4) bekommen ihren Tagesabschnitt
@@ -452,22 +510,6 @@ export default async function Dashboard({
             : `Wetter: ${weather.tempC}°C, ${weather.description}${weather.isMock ? " (Demo)" : ""}.`}
         </p>
 
-        {/* Sportart und Phase — die Leitplanke, unter der alles andere steht.
-            Und woher der Plan stammt: ein vom Coach erstellter Plan ist etwas
-            anderes als der Formel-Rueckfall, und das darf man sehen. */}
-        <p className="mt-4 text-[13px] text-faint">
-          {sportLabel(profile.sport)}
-          {zyklusAnzeige(profile)} · <span className="text-muted">{anzeigePhase.label}</span> —{" "}
-          {anzeigePhase.focus}
-          {hasCustomPlan ? (
-            <>
-              {" · "}
-              <span className="text-muted">
-                Eigener Plan{customPlanSource ? ` aus ${customPlanSource}` : ""}
-              </span>
-            </>
-          ) : null}
-        </p>
       </header>
 
       {/* ── TAGESFORM ───────────────────────────────────────────────────── */}
@@ -477,7 +519,7 @@ export default async function Dashboard({
       <section aria-label="Tagesform" className="rise rise-1">
         {garminReadiness ? (
           <Skala
-            titel="Training Readiness"
+            titel="Bereitschaft"
             wert={garminReadiness.score}
             min={0}
             max={100}
@@ -495,7 +537,7 @@ export default async function Dashboard({
           />
         ) : (
           <Skala
-            titel="Tagesform, berechnet"
+            titel="Bereitschaft"
             wert={readiness.hasData ? readiness.score : null}
             min={0}
             max={100}
@@ -529,10 +571,37 @@ export default async function Dashboard({
         bloecke={achse.bloecke}
         stille={achse.stille}
         nachtBis={achse.nachtBis}
+        fenster={urteil.fenster}
+        karte={karte}
       />
 
       {/* ── WORAUS DAS ENTSTEHT ─────────────────────────────────────────── */}
-      <BelegZeile titel="Woraus das entsteht" zellen={belege} />
+      <BelegZeile titel="Woraus dieses Urteil entsteht" zellen={belege} />
+
+      {/* Sportart und Phase — die Leitplanke, unter der die Zahlen darueber
+          zu lesen sind. Und woher der Plan stammt: ein vom Coach erstellter
+          Plan ist etwas anderes als der Formel-Rueckfall. */}
+      <p className="text-[12.5px] text-faint">
+        {sportLabel(profile.sport)}
+        {zyklusAnzeige(profile)} · <span className="text-muted">{anzeigePhase.label}</span> —{" "}
+        {anzeigePhase.focus}
+        {hasCustomPlan ? (
+          <>
+            {" · "}
+            <span className="text-muted">
+              Eigener Plan{customPlanSource ? ` aus ${customPlanSource}` : ""}
+            </span>
+          </>
+        ) : null}
+      </p>
+        </div>
+
+        {/* Der Tag stehend. Auf dem Handy trennt ihn eine Haarlinie vom
+            Vorherigen, auf dem Desktop die Spaltenkante. */}
+        <div className="min-w-0 border-t border-hairline pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+          <Protokoll eintraege={protokoll} verbunden={connectedDeviceNames} />
+        </div>
+      </div>
 
       {/* ── HINWEISE ────────────────────────────────────────────────────── */}
       {(syncError ||
@@ -727,7 +796,7 @@ function SourceToggle({
 }) {
   return (
     <div className="flex items-center gap-1.5">
-      <span className="text-zinc-500">{label}:</span>
+      <span className="text-muted">{label}:</span>
       {!erzwungen && (
         <span className="rounded-full bg-brand/15 px-2.5 py-1 font-medium text-brand" title={`Reihenfolge gilt, fehlende Werte kommen vom nächsten Gerät${current ? ` — führend: ${current}` : ""}`}>
           Automatisch
@@ -744,7 +813,7 @@ function SourceToggle({
             href={`?${params.toString()}`}
             title={wirkung}
             className={`rounded-full px-2.5 py-1 font-medium ${
-              active ? "bg-brand text-brand-foreground" : "bg-zinc-900/5 text-zinc-600 dark:bg-white/5 dark:text-zinc-400"
+              active ? "bg-brand text-brand-foreground" : "bg-surface-2 text-muted"
             }`}
           >
             {opt}

@@ -10,7 +10,7 @@
  */
 
 import type { AchsenBlock, AchsenStille } from "@/components/dashboard/TagesAchse";
-import { dauerText } from "@/components/dashboard/TagesAchse";
+import { dauerText, uhrzeit } from "@/components/dashboard/TagesAchse";
 
 /**
  * Liest die Uhrzeit aus einem Zeitstempel, OHNE Zeitzonen umzurechnen.
@@ -162,7 +162,10 @@ export function baueAchse(e: AchsenEingabe): Achse {
   }
 
   const luecken: { von: number; bis: number }[] = [];
-  let cursor = von;
+  // Die Stille beginnt NACH der Nacht. Schlaf ist keine ruhige Stunde, in der
+  // man haette trainieren koennen — ohne diese Grenze stand "3 Std ruhig"
+  // ueber einer Zeit, in der der Athlet geschlafen hat.
+  let cursor = Math.max(von, e.nachtBisStd ?? von);
   for (const b of verschmolzen) {
     if (b.von > cursor) luecken.push({ von: cursor, bis: b.von });
     cursor = Math.max(cursor, b.bis);
@@ -194,4 +197,123 @@ function fasseZusammen(bloecke: AchsenBlock[], stille: AchsenStille[]): string {
   if (belegt) teile.push(belegt === 1 ? "ein Termin im Kalender" : `${belegt} Termine im Kalender`);
   if (stille.length) teile.push(`${stille.map((s) => s.label).join(" und ")}`);
   return teile.length ? `Heute: ${teile.join(", ")}.` : "Heute ist bisher nichts eingetragen.";
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   DAS URTEIL
+   ═══════════════════════════════════════════════════════════════════════════
+
+   Die Schlagzeile des Entwurfs ist NICHT der Trainingstitel, sondern die
+   Antwort auf die Frage, mit der jemand das Dashboard oeffnet: wann habe ich
+   heute Platz. "Gruenes Fenster ab 17 Uhr." Das Fenster ist eine gerechnete
+   Groesse — die laengste freie Strecke zwischen jetzt und der naechsten
+   geplanten Einheit, an den Kalenderterminen vorbei.
+
+   Der Ton ist Teil der Aussage: gruen heisst "du hast Platz". Ein "kein
+   Fenster" gruen zu setzen waere eine Luege in der Farbe.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+export type Fenster = { von: number; bis: number };
+
+export type Urteil = {
+  /** Der hervorgehobene Teil der Schlagzeile. */
+  kopf: string;
+  /** Der Rest, inklusive Punkt. Leer, wenn der Kopf allein steht. */
+  rest: string;
+  /** brand = du hast Platz. ink = neutral bis eng. */
+  ton: "brand" | "ink";
+  /** Das freie Fenster — die Achse tont genau diese Strecke ein. */
+  fenster: Fenster | null;
+};
+
+/** Kuerzeste freie Strecke, die fuer ein Training ueberhaupt reicht. */
+const MIN_FENSTER_STD = 0.75;
+
+/**
+ * "17 Uhr" statt "16:42": ein Fensterbeginn wird auf die naechste halbe
+ * Stunde aufgerundet — aber nur, wenn danach noch genug Zeit bleibt.
+ */
+function rundeBeginn(von: number, bis: number): number {
+  const auf = Math.ceil(von * 2 - 1e-9) / 2;
+  return bis - auf >= MIN_FENSTER_STD ? auf : von;
+}
+
+function zeitWort(std: number): string {
+  const h = Math.floor(std);
+  const m = Math.round((std - h) * 60);
+  return m === 0 ? `${h} Uhr` : `${uhrzeit(std)} Uhr`;
+}
+
+/**
+ * Die laengste freie Strecke zwischen `ab` und `bisSpaetestens`, an allen
+ * belegten und bereits absolvierten Bloecken vorbei.
+ */
+export function freiesFenster(bloecke: AchsenBlock[], ab: number, bisSpaetestens: number): Fenster | null {
+  const sperren = bloecke
+    .filter((b) => b.art === "belegt" || b.art === "gemacht")
+    .map((b) => ({ von: b.von, bis: b.bis }))
+    .sort((a, b) => a.von - b.von);
+
+  const luecken: Fenster[] = [];
+  let cursor = ab;
+  for (const s of sperren) {
+    if (s.bis <= cursor) continue;
+    if (s.von >= bisSpaetestens) break;
+    if (s.von > cursor) luecken.push({ von: cursor, bis: Math.min(s.von, bisSpaetestens) });
+    cursor = Math.max(cursor, s.bis);
+    if (cursor >= bisSpaetestens) break;
+  }
+  if (cursor < bisSpaetestens) luecken.push({ von: cursor, bis: bisSpaetestens });
+
+  const beste = luecken
+    .filter((l) => l.bis - l.von >= MIN_FENSTER_STD)
+    .sort((a, b) => b.bis - b.von - (a.bis - a.von))[0];
+  return beste ?? null;
+}
+
+export function bestimmeUrteil(achse: Achse, ruhetag: boolean): Urteil {
+  const jetzt = achse.jetzt ?? achse.von;
+  const geplant = achse.bloecke.filter((b) => b.art === "geplant").sort((a, b) => a.von - b.von)[0] ?? null;
+  const gemacht = achse.bloecke.filter((b) => b.art === "gemacht").sort((a, b) => a.von - b.von);
+
+  // Laeuft gerade etwas? Dann ist das die Antwort, nicht das naechste Fenster.
+  const laeuft = achse.bloecke.find((b) => !b.unscharf && b.von <= jetzt && b.bis > jetzt && b.art !== "belegt");
+  if (laeuft) {
+    return { kopf: `${laeuft.titel} läuft`, rest: `seit ${uhrzeit(laeuft.von)}.`, ton: "brand", fenster: null };
+  }
+
+  if (!geplant) {
+    if (gemacht.length > 0) {
+      const letzte = gemacht[gemacht.length - 1];
+      return { kopf: `${letzte.titel} erledigt`, rest: `seit ${uhrzeit(letzte.von)}.`, ton: "brand", fenster: null };
+    }
+    if (ruhetag) return { kopf: "Ruhetag", rest: "", ton: "brand", fenster: null };
+    return { kopf: "Nichts geplant", rest: "für heute.", ton: "ink", fenster: null };
+  }
+
+  // Eine Einheit ohne feste Uhrzeit gibt kein Ziel vor — dann zaehlt der
+  // ganze Rest des Tages als moeglicher Zeitraum.
+  const ziel = geplant.unscharf ? achse.bis : geplant.von;
+  const roh = freiesFenster(achse.bloecke, jetzt, ziel);
+
+  if (!roh) {
+    return {
+      kopf: "Kein freies Fenster",
+      rest: geplant.unscharf ? "mehr heute." : `vor ${uhrzeit(geplant.von)}.`,
+      ton: "ink",
+      fenster: null,
+    };
+  }
+
+  const beginn = rundeBeginn(roh.von, roh.bis);
+  const fenster = { von: beginn, bis: roh.bis };
+  // "jetzt" heisst: das Fenster steht bereits offen, nicht erst in einer
+  // Viertelstunde.
+  const offen = beginn <= jetzt + 1 / 60;
+  return {
+    kopf: "Grünes Fenster",
+    rest: offen ? `bis ${uhrzeit(fenster.bis)}.` : `ab ${zeitWort(beginn)}.`,
+    ton: "brand",
+    fenster,
+  };
 }
