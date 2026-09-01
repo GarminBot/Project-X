@@ -108,12 +108,12 @@ export default function ActivitiesPanel({
 
   return (
     <>
-      <div className="rounded-2xl border border-surface-border bg-surface p-4">
+      <div>
         <div className="flex items-baseline justify-between">
-          <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Belastung · Trainingsdauer</span>
-          <span className="text-sm font-semibold">{latest ? `${Math.round(latest)} Min` : "—"}</span>
+          <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Belastung · Trainingsdauer</span>
+          <span className="tnum font-mono text-[12px] text-muted">{latest ? `${Math.round(latest)} Min` : "—"}</span>
         </div>
-        <div className="mt-3 flex h-14 items-end gap-0.5">
+        <div className="mt-3 flex h-16 items-end gap-1">
           {last7Dates.map((d, i) => {
             const v = values[i];
             return (
@@ -126,25 +126,25 @@ export default function ActivitiesPanel({
                 className="flex h-full flex-1 items-end disabled:cursor-default"
               >
                 <div
-                  className={`w-full rounded-t ${i === last7Dates.length - 1 ? "bg-brand" : "bg-brand/40"} ${v > 0 ? "hover:opacity-70" : ""}`}
+                  className={`w-full rounded-[2px] ${i === last7Dates.length - 1 ? "bg-brand" : "bg-brand/30"} ${v > 0 ? "hover:opacity-70" : ""}`}
                   style={{ height: v === 0 ? "2px" : `${15 + 85 * ((v - min) / span)}%` }}
                 />
               </button>
             );
           })}
         </div>
-        <div className="mt-1 flex gap-0.5">
+        <div className="flex gap-1 border-t border-rule pt-1">
           {last7Dates.map((d) => (
-            <span key={d} className="flex-1 text-center text-[10px] text-zinc-400">
+            <span key={d} className="tnum flex-1 text-center font-mono text-[10px] text-faint">
               {weekdayShort(d)}
             </span>
           ))}
         </div>
       </div>
 
-      <section className="rounded-2xl border border-surface-border bg-surface p-5 md:col-span-2">
+      <section className="md:col-span-2">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Letzte Aktivitäten</h2>
+          <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Letzte Aktivitäten</h2>
           {activities.length > 3 && (
             <button type="button" onClick={() => setShowAll((s) => !s)} className="text-xs text-brand hover:underline">
               {showAll ? "Weniger anzeigen" : `Alle anzeigen (${activities.length})`}
@@ -158,9 +158,9 @@ export default function ActivitiesPanel({
                 <button type="button" onClick={() => setDetailActivity(a)} className="w-full text-left">
                   <div className="flex items-baseline justify-between">
                     <span className="font-medium hover:text-brand">{a.title}</span>
-                    <span className="text-xs text-zinc-500">{a.source}</span>
+                    <span className="text-xs text-faint">{a.source}</span>
                   </div>
-                  <div className="text-sm text-zinc-600 dark:text-zinc-400">
+                  <div className="text-sm text-muted">
                     {a.date} · {a.distanceKm} km · {a.durationMin} Min{a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
                   </div>
                 </button>
@@ -168,7 +168,7 @@ export default function ActivitiesPanel({
             ))}
           </ul>
         ) : (
-          <div className="text-sm text-zinc-500">Noch keine Trainings erfasst.</div>
+          <div className="text-sm text-faint">Noch keine Trainings erfasst.</div>
         )}
       </section>
 
@@ -207,7 +207,7 @@ function ModalShell({ title, onClose, children }: { title: string; onClose: () =
       >
         <div className="mb-3 flex items-center justify-between">
           <h3 className="font-[family-name:var(--font-display)] text-lg font-medium">{title}</h3>
-          <button type="button" onClick={onClose} className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" aria-label="Schliessen">
+          <button type="button" onClick={onClose} className="text-faint hover:text-ink" aria-label="Schliessen">
             ✕
           </button>
         </div>
@@ -240,9 +240,9 @@ function DayModal({
             >
               <div className="flex items-baseline justify-between">
                 <span className="font-medium">{a.title}</span>
-                <span className="text-xs text-zinc-500">{a.source}</span>
+                <span className="text-xs text-faint">{a.source}</span>
               </div>
-              <div className="text-zinc-600 dark:text-zinc-400">
+              <div className="text-muted">
                 {a.distanceKm} km · {a.durationMin} Min{a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
               </div>
             </button>
@@ -272,7 +272,7 @@ function dauerText(sek: number): string {
 function Zeile({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
-      <dt className="text-zinc-500">{label}</dt>
+      <dt className="text-faint">{label}</dt>
       <dd className="tabular-nums">{children}</dd>
     </>
   );
@@ -281,7 +281,7 @@ function Zeile({ label, children }: { label: string; children: React.ReactNode }
 function Block({ titel, children }: { titel: string; children: React.ReactNode }) {
   return (
     <section className="mt-4 border-t border-surface-border pt-3">
-      <h4 className="mb-2 text-[11px] font-medium uppercase tracking-wide text-zinc-500">{titel}</h4>
+      <h4 className="mb-2 text-[11px] font-medium uppercase tracking-wide text-faint">{titel}</h4>
       {children}
     </section>
   );
@@ -309,14 +309,14 @@ function Zonen({ zonen, einheitLabel }: { zonen: NonNullable<GarminActivityDetai
             <div className="h-3 flex-1 overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800">
               <div className="h-full rounded bg-brand/70" style={{ width: `${Math.max(2, (z.minuten / max) * 100)}%` }} />
             </div>
-            <span className="w-24 shrink-0 text-right tabular-nums text-zinc-600 dark:text-zinc-400">
+            <span className="w-24 shrink-0 text-right tabular-nums text-muted">
               {Math.round(z.minuten)} Min · {anteil}%
             </span>
-            {grenzen && <span className="hidden w-24 shrink-0 text-right tabular-nums text-zinc-400 sm:block">{grenzen}</span>}
+            {grenzen && <span className="hidden w-24 shrink-0 text-right tabular-nums text-faint sm:block">{grenzen}</span>}
           </div>
         );
       })}
-      <p className="pt-1 text-[11px] text-zinc-400">Zonen nach der Einteilung deines Geräts ({einheitLabel}).</p>
+      <p className="pt-1 text-[11px] text-faint">Zonen nach der Einteilung deines Geräts ({einheitLabel}).</p>
     </div>
   );
 }
@@ -353,7 +353,7 @@ function ActivityDetailModal({
   // beim naechsten Blick fragt sich der Athlet, warum die Uhr etwas anderes
   // sagt als die App.
   const korrigiert = (feld: string) =>
-    activity.manualFields?.includes(feld) ? <span className="ml-1 text-xs text-zinc-500">(korrigiert)</span> : null;
+    activity.manualFields?.includes(feld) ? <span className="ml-1 text-xs text-faint">(korrigiert)</span> : null;
   const exec = berechneExecution(
     {
       type: activity.type,
@@ -414,8 +414,8 @@ function ActivityDetailModal({
             {/* Geschaetzte Watt sind eine Modellrechnung aus Tempo, Steigung und
                 Gewicht — sie gehoeren beschriftet, sonst liest sie der Athlet
                 wie einen Messwert. Fehlt das Feld ganz, wird nichts behauptet. */}
-            {activity.deviceWatts === false && <span className="ml-1 text-xs text-zinc-500">(geschätzt)</span>}
-            {activity.deviceWatts === true && <span className="ml-1 text-xs text-zinc-500">(gemessen)</span>}
+            {activity.deviceWatts === false && <span className="ml-1 text-xs text-faint">(geschätzt)</span>}
+            {activity.deviceWatts === true && <span className="ml-1 text-xs text-faint">(gemessen)</span>}
           </Zeile>
         )}
         {activity.normalizedWatts != null && <Zeile label="Normalisiert">{activity.normalizedWatts} W</Zeile>}
@@ -442,12 +442,12 @@ function ActivityDetailModal({
           {activity.rpe != null && (
             <p className="text-sm">
               <span className="font-medium tabular-nums">RPE {activity.rpe}/10</span>
-              <span className="ml-2 text-zinc-500">
+              <span className="ml-2 text-faint">
                 {activity.rpe <= 3 ? "sehr locker" : activity.rpe <= 5 ? "locker" : activity.rpe <= 7 ? "fordernd" : "hart"}
               </span>
             </p>
           )}
-          {activity.feeling && <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{activity.feeling}</p>}
+          {activity.feeling && <p className="mt-1 text-sm text-muted">{activity.feeling}</p>}
         </Block>
       )}
 
@@ -464,7 +464,7 @@ function ActivityDetailModal({
             {exec.decouplingPct != null && <Zeile label="Aerobe Drift">{exec.decouplingPct.toFixed(1)} %</Zeile>}
           </dl>
           {exec.hinweise.length > 0 && (
-            <ul className="mt-2 space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+            <ul className="mt-2 space-y-1 text-xs text-muted">
               {exec.hinweise.map((h) => (
                 <li key={h}>· {h}</li>
               ))}
@@ -490,7 +490,7 @@ function ActivityDetailModal({
           <details>
             <summary className="cursor-pointer text-xs text-brand hover:underline">Runden anzeigen</summary>
             <table className="mt-2 w-full text-xs tabular-nums">
-              <thead className="text-zinc-500">
+              <thead className="text-faint">
                 <tr>
                   <th className="py-1 text-left font-medium">#</th>
                   <th className="py-1 text-right font-medium">Distanz</th>
@@ -532,7 +532,7 @@ function ActivityDetailModal({
                       </span>
                     )}
                   </div>
-                  <div className="tabular-nums text-zinc-600 dark:text-zinc-400">
+                  <div className="tabular-nums text-muted">
                     {(s.distanzM / 1000).toFixed(2)} km · {dauerText(s.sekunden)}
                     {s.steigungProzent != null ? ` · ${s.steigungProzent.toFixed(1)} %` : ""}
                     {s.puls != null ? ` · ${s.puls} bpm` : ""}
@@ -544,7 +544,7 @@ function ActivityDetailModal({
             {/* Der Rang ist eine Momentaufnahme vom Upload, kein Live-Rang —
                 Strava schreibt ihn beim Hochladen fest. Das gehoert dazu, sonst
                 liest der Athlet "Bestzeit" als "ist es heute noch". */}
-            <p className="mt-2 text-[11px] text-zinc-400">Rang von Strava beim Hochladen berechnet.</p>
+            <p className="mt-2 text-[11px] text-faint">Rang von Strava beim Hochladen berechnet.</p>
           </details>
         </Block>
       )}
@@ -557,7 +557,7 @@ function ActivityDetailModal({
               {kraft.map((s, i) => (
                 <li key={i} className="flex justify-between gap-2">
                   <span>{s.uebung ?? `Satz ${i + 1}`}</span>
-                  <span className="text-zinc-600 dark:text-zinc-400">
+                  <span className="text-muted">
                     {[
                       s.wiederholungen != null ? `${s.wiederholungen}×` : null,
                       s.gewichtKg != null ? `${s.gewichtKg} kg` : null,
@@ -583,7 +583,7 @@ function ActivityDetailModal({
       )}
 
       <div className="mt-4 border-t border-surface-border pt-4">
-        <label className="mb-1 block text-xs text-zinc-500">Frage zu dieser Einheit an den Coach</label>
+        <label className="mb-1 block text-xs text-faint">Frage zu dieser Einheit an den Coach</label>
         <div className="flex gap-2">
           <input
             value={question}

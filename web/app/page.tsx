@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { einheitenAmTag, einheitenText } from "@/lib/planner";
+import { einheitenAmTag } from "@/lib/planner";
 import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -31,6 +31,11 @@ import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import SubmitButton from "@/components/SubmitButton";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
 import GarminPanel from "@/components/GarminPanel";
+import TagesAchse from "@/components/dashboard/TagesAchse";
+import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
+import { baueAchse } from "@/lib/tagesachse";
+import { getCalendarEvents } from "@/lib/repo";
+import { zonenTeile } from "@/lib/time";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 
@@ -247,9 +252,13 @@ export default async function Dashboard({
   // das Label muss der Quelle des WERTES folgen, nicht der Zeile.
   const bodyBatteryQuelle = today?.herkunft?.bodyBattery?.quelle ?? resolvedHealthSource;
   const latestActivity = activities[0];
+  // AUSSCHLUSSLISTE UMGEDREHT: vorher galt alles ausser Telegram und WhatsApp
+  // als "Geraet". Damit stand unter "Verbunden" auch "ics" — ein Kalender ist
+  // aber keine Messquelle, und der rohe Anbietername ist ohnehin kein Wort,
+  // das jemand lesen will. Jetzt zaehlt nur, was DEVICE_LABEL kennt.
   const connectedDeviceNames = connections
-    .filter((c) => c.provider !== "telegram" && c.provider !== "whatsapp")
-    .map((c) => DEVICE_LABEL[c.provider] ?? c.provider);
+    .map((c) => DEVICE_LABEL[c.provider])
+    .filter((n): n is string => Boolean(n));
 
   const hot = weather.maxTempC >= 27;
 
@@ -271,6 +280,32 @@ export default async function Dashboard({
   const stunde = currentHourZurich();
   const tagesgruss = stunde < 11 ? "Guten Morgen" : stunde < 18 ? "Hallo" : "Guten Abend";
 
+  // ── DIE TAGESACHSE ────────────────────────────────────────────────────
+  //
+  // Der Tag als eine Messung: belegt, ruhig, geplant. Die Termine kommen aus
+  // den freigegebenen Kalendern — ohne Freigabe ist die Liste leer, und die
+  // Achse zeigt dann eben nur Training und Stille. Kein Kalender heisst keine
+  // Behauptung ueber fremde Zeit.
+  const termineHeute = await getCalendarEvents(user.sub, todayIso, todayIso).catch(() => []);
+  const jetztOrt = zonenTeile(new Date(), profile.timezone);
+  const achse = baueAchse({
+    aktivitaeten: activities
+      .filter((a) => a.date === todayIso)
+      .map((a) => ({ title: a.title, startedAt: a.startedAt, durationMin: a.durationMin, type: a.type })),
+    geplant: todayAll.map((w) => ({ title: w.title, detail: w.detail, slot: w.slot, durationMin: w.durationMin })),
+    termine: termineHeute.map((t) => ({
+      title: t.title,
+      startTime: t.startTime,
+      endTime: t.endTime,
+      allDay: t.allDay,
+      busy: t.busy,
+    })),
+    jetzt: jetztOrt.hour + jetztOrt.minute / 60,
+    // Ortszeit, nicht UTC: sleep_end_at ist ein timestamp, und die rohe
+    // UTC-Stunde daraus laege in der Schweiz ein bis zwei Stunden daneben.
+    nachtBisStd: today?.sleepEndAt ? zonenTeile(today.sleepEndAt, profile.timezone).minuten / 60 : null,
+  });
+
   // Mini-Trends: letzte 7 Tage, ältester zuerst — dieselbe Quellenauswahl wie
   // oben (activitySource/healthSource), damit "Umschalten" auch die Grafiken
   // aktualisiert.
@@ -279,239 +314,312 @@ export default async function Dashboard({
   for (const a of activities) kmByDate.set(a.date, (kmByDate.get(a.date) ?? 0) + a.distanceKm);
   const hrvByDate = new Map(healthDays.map((h) => [h.date, h.hrv]));
 
-  return (
-    <div className="space-y-6">
-      {/* Quellen-Umschalter — nur zeigen, wenn es überhaupt eine Wahl gibt.
-          Ganz oben, damit man vor allen anderen Zahlen sieht/ändert, welches
-          Gerät gerade angezeigt wird (Dashboard zeigt immer genau EINE
-          Quelle, siehe getPrimaryActivitySource/getPrimaryHealthSource). */}
-      {(waehlbareAktivitaetsQuellen.length > 1 || waehlbareGesundheitsQuellen.length > 1) && (
-        <section className="flex flex-wrap items-center justify-end gap-4 text-xs">
-          {waehlbareAktivitaetsQuellen.length > 1 && (
-            <SourceToggle
-              label="Aktivitäten"
-              param="activitySource"
-              current={resolvedActivitySource}
-              options={waehlbareAktivitaetsQuellen}
-              otherParam="healthSource"
-              otherValue={healthSource}
-              erzwungen={activitySource != null}
-              wirkung="Alle Einheiten bleiben sichtbar — diese Quelle liefert bevorzugt die Messwerte, wenn eine Einheit in mehreren steht."
-            />
-          )}
-          {waehlbareGesundheitsQuellen.length > 1 && (
-            <SourceToggle
-              label="Erholungsdaten"
-              param="healthSource"
-              current={resolvedHealthSource}
-              options={waehlbareGesundheitsQuellen}
-              otherParam="activitySource"
-              otherValue={activitySource}
-              erzwungen={healthSource != null}
-              wirkung="Nur die Werte dieser Quelle, ohne Rückfall auf ein anderes Gerät."
-            />
-          )}
-          {/* Ohne Klick gilt die Reihenfolge aus /verbindungen, und einzelne
-              fehlende Erholungswerte werden von der nächsten Quelle ergänzt.
-              Ein Klick erzwingt genau eine Quelle — ohne diesen Hinweis wäre
-              nicht erkennbar, dass die Ansicht überhaupt zwei Modi hat. */}
-          <Link href="/verbindungen" className="text-zinc-500 hover:text-brand">
-            Reihenfolge ändern →
-          </Link>
-        </section>
-      )}
+  // ── DAS URTEIL ─────────────────────────────────────────────────────────
+  //
+  // Das groesste Element der Seite ist die Antwort auf die eine Frage, mit der
+  // jemand das Dashboard oeffnet: was mache ich heute. Nicht eine Kennzahl,
+  // nicht eine Begruessung — die Entscheidung. Alles darunter belegt sie.
+  const gemachtHeute = achse.bloecke.filter((b) => b.art === "gemacht");
+  const urteilTitel = todayWorkout ? todayWorkout.title : "Ruhetag";
+  const urteilDauer =
+    todayWorkout?.durationMin && todayWorkout.durationMin > 0 ? `${todayWorkout.durationMin} Minuten` : null;
 
-      {/* Tägliches Briefing */}
-      <section className="brand-glow rounded-2xl border border-brand/20 p-5">
-        <div className="mb-1 flex items-center justify-between text-xs font-medium uppercase tracking-wide text-brand">
-          <span>Dein Briefing für heute</span>
-          <span>
-            {weather.tempC}°C · {weather.description}
-            {weather.isMock ? " (Demo)" : ""}
-          </span>
+  // Signale, aus denen die Tagesform entstanden ist — nur die, die es
+  // wirklich gibt. "Ruhepuls, HRV und Schlaf tragen das" waere sonst eine
+  // Behauptung ueber Messungen, die fehlen.
+  const getragenVon = [
+    today?.restingHr != null && "Ruhepuls",
+    today?.hrv != null && "HRV",
+    today?.sleepHours != null && "Schlaf",
+    today?.bodyBattery != null && (bodyBatteryQuelle === "Whoop" ? "Recovery" : "Body Battery"),
+  ].filter(Boolean) as string[];
+
+  const belege: BelegZelle[] = [
+    {
+      label: "Woche",
+      wert: weekHours.toFixed(1),
+      einheit: "h",
+      notiz:
+        profile.weeklyGoalHours != null
+          ? `von ${profile.weeklyGoalHours} h · ${weekKm.toFixed(1)} km`
+          : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`,
+    },
+    {
+      label: "Schlaf",
+      wert: today?.sleepHours != null ? String(today.sleepHours) : null,
+      einheit: "h",
+      leerGrund: "Keine Daten von der Uhr",
+      notiz: zusatz(
+        healthStale ? `Stand ${healthStand}` : "letzte Nacht",
+        fremdQuelle("sleepHours") && `von ${fremdQuelle("sleepHours")}`,
+        unterdrueckt("sleepHours"),
+      ),
+    },
+    {
+      label: "Ruhepuls",
+      wert: today?.restingHr != null ? String(today.restingHr) : null,
+      einheit: "bpm",
+      leerGrund: "Keine Daten von der Uhr",
+      notiz: zusatz(
+        rhrHerkunft,
+        fremdQuelle("restingHr") && `von ${fremdQuelle("restingHr")}`,
+        unterdrueckt("restingHr"),
+        healthStale && healthStand,
+      ),
+    },
+    {
+      label: "HRV",
+      wert: today?.hrv != null ? String(Math.round(today.hrv)) : null,
+      einheit: "ms",
+      leerGrund: "Dein Gerät misst keine",
+      notiz: zusatz(
+        fremdQuelle("hrv") && `von ${fremdQuelle("hrv")}`,
+        unterdrueckt("hrv"),
+        healthStale && today?.hrv != null && healthStand,
+      ),
+    },
+    {
+      label: bodyBatteryQuelle === "Whoop" ? "Recovery" : "Body Battery",
+      wert: today?.bodyBattery != null ? String(today.bodyBattery) : null,
+      einheit: "von 100",
+      leerGrund: "Keine Daten von der Uhr",
+      notiz: zusatz(
+        fremdQuelle("bodyBattery") && `von ${fremdQuelle("bodyBattery")}`,
+        unterdrueckt("bodyBattery"),
+        healthStale && today?.bodyBattery != null && healthStand,
+      ),
+    },
+  ];
+  // Der subjektive Stress ist KEINE Dauerkachel: er kommt vom Athleten selbst
+  // (1-10, ueber den Chat), nicht vom Geraet. Ein Strich an dieser Stelle
+  // wuerde eine Messung suggerieren, die es gar nicht geben kann.
+  if (today?.stressScore != null) {
+    belege.push({
+      label: "Stress",
+      wert: String(today.stressScore),
+      einheit: "von 10",
+      notiz: zusatz("selbst eingeschätzt", healthStale && healthStand),
+    });
+  }
+
+  return (
+    <div className="space-y-8 sm:space-y-10">
+      {/* ── KOPF UND URTEIL ─────────────────────────────────────────────── */}
+      <header className="rise rise-1">
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <p className="text-[15px] text-muted">
+            {tagesgruss}, {profile.name}.
+          </p>
+          <p className="tnum font-mono text-[12px] text-faint">
+            {datumLang(todayIso)} · {String(jetztOrt.hour).padStart(2, "0")}:
+            {String(jetztOrt.minute).padStart(2, "0")}
+          </p>
         </div>
-        <h1 className="mb-2 font-[family-name:var(--font-display)] text-2xl font-medium">
-          {tagesgruss}, {profile.name}! 👋
+
+        <h1 className="font-[family-name:var(--font-display)] text-[34px] font-medium leading-[1.05] tracking-[-0.02em] sm:text-[44px]">
+          <span className="text-brand">{urteilTitel}</span>
+          {urteilDauer ? <span className="text-ink">, {urteilDauer}</span> : null}
         </h1>
-        <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-          {latestActivity
-            ? // Distanz nur nennen, wenn es eine gibt: "Fussballmatch (0 km)"
-              // las sich wie ein abgebrochenes Training.
-              `Letztes Training: ${latestActivity.title} (${
-                latestActivity.distanceKm > 0 ? `${latestActivity.distanceKm} km` : `${latestActivity.durationMin} Min`
-              }) ${relativerTag(latestActivity.date, todayIso)}. `
-            : "Noch keine Trainings erfasst — verbinde Strava oder Garmin, damit ich deine Trainings sehe. "}
-          {todayAll.length > 0 ? `Heute: ${einheitenText(plan, todayIso)}. ` : "Heute steht nichts im Plan. "}
+
+        {/* Zwei Einheiten am selben Tag (8.4) bekommen ihren Tagesabschnitt
+            dazu — sonst stuende die zweite nur als Randnotiz da, obwohl die
+            Reihenfolge zwischen ihnen der ganze Punkt ist. */}
+        {todayAll.length > 1 && (
+          <p className="mt-2 text-[15px] text-ink">
+            Dazu {slotLabel(todayAll[1].slot)?.toLowerCase() ?? "später"}: {todayAll[1].title}
+            {todayAll[1].durationMin ? `, ${todayAll[1].durationMin} Minuten` : ""}
+          </p>
+        )}
+
+        <p className="mt-3 max-w-[52ch] text-[15px] leading-relaxed text-muted">
+          {/* Der Plan-Text endet oft ohne Satzzeichen ("flach halten"). Ohne
+              den ergaenzten Punkt lief er in den naechsten Satz hinein. */}
+          {todayWorkout?.detail ? `${todayWorkout.detail.replace(/[.;,]?\s*$/, "")}. ` : ""}
+          {gemachtHeute.length > 0
+            ? `Heute ist bereits aufgezeichnet: ${gemachtHeute.map((b) => b.titel).join(", ")}.`
+            : latestActivity
+              ? // Ohne Aufzeichnung von heute ist die letzte Einheit der
+                // naechstbeste Anhaltspunkt. Distanz nur, wenn es eine gibt:
+                // "Fussballmatch (0 km)" las sich wie ein Abbruch.
+                `Zuletzt ${relativerTag(latestActivity.date, todayIso)}: ${latestActivity.title} (${
+                  latestActivity.distanceKm > 0
+                    ? `${latestActivity.distanceKm} km`
+                    : `${latestActivity.durationMin} Min`
+                }).`
+              : "Noch keine Trainings erfasst."}{" "}
           {hot
-            ? `Es wird heiss (bis ${weather.maxTempC}°C): Training eher auf den Abend legen und über den Tag verteilt viel trinken.`
-            : `Bei ${weather.maxTempC}°C Höchsttemperatur ist das Wetter kein Thema.`}
+            ? `Es wird heiss, bis ${weather.maxTempC}°C: eher auf den Abend legen und über den Tag verteilt trinken.`
+            : `Wetter: ${weather.tempC}°C, ${weather.description}${weather.isMock ? " (Demo)" : ""}.`}
         </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Link
-            href="/coach"
-            className="inline-block rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground hover:opacity-90"
-          >
-            Mit dem Coach sprechen →
-          </Link>
-          {connectedDeviceNames.length > 0 ? (
+
+        {/* Sportart und Phase — die Leitplanke, unter der alles andere steht.
+            Und woher der Plan stammt: ein vom Coach erstellter Plan ist etwas
+            anderes als der Formel-Rueckfall, und das darf man sehen. */}
+        <p className="mt-4 text-[13px] text-faint">
+          {sportLabel(profile.sport)}
+          {zyklusAnzeige(profile)} · <span className="text-muted">{anzeigePhase.label}</span> —{" "}
+          {anzeigePhase.focus}
+          {hasCustomPlan ? (
             <>
-              <span className="text-xs text-zinc-500">Verbunden: {connectedDeviceNames.join(", ")}</span>
-              <form action={syncAllProvidersAction}>
-                <SubmitButton
-                  pendingText="Aktualisiert…"
-                  className="rounded-full border border-surface-border px-3 py-1.5 text-xs text-zinc-600 hover:border-brand hover:text-brand disabled:opacity-60 dark:text-zinc-400"
-                >
-                  Alle Aktivitäten aktualisieren
-                </SubmitButton>
-              </form>
+              {" · "}
+              <span className="text-muted">
+                Eigener Plan{customPlanSource ? ` aus ${customPlanSource}` : ""}
+              </span>
             </>
-          ) : (
-            <Link href="/verbindungen" className="text-xs text-brand hover:underline">
-              Noch kein Gerät verbunden — jetzt verbinden →
-            </Link>
-          )}
-        </div>
-        {syncError && (
-          <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
-            {/* Kein zweiter Decode — siehe app/verbindungen/page.tsx. */}
-            ⚠️ Aktualisierung teilweise fehlgeschlagen: {syncError}
+          ) : null}
+        </p>
+      </header>
+
+      {/* ── TAGESFORM ───────────────────────────────────────────────────── */}
+      {/* Die Ueberschrift ist der Titel der Skala selbst — eine zusaetzliche
+          sr-only-Zeile haette Vorlesern "Tagesform" zweimal hintereinander
+          gesagt. */}
+      <section aria-label="Tagesform" className="rise rise-1">
+        {garminReadiness ? (
+          <Skala
+            titel="Training Readiness"
+            wert={garminReadiness.score}
+            min={0}
+            max={100}
+            linksLabel="0"
+            rechtsLabel="100"
+            hinweis={
+              <>
+                {garminReadiness.level ? `${garminReadiness.level}, ` : ""}von deiner Uhr gemessen
+                {garminReadiness.recoveryTimeHours != null
+                  ? ` · noch ${Math.round(garminReadiness.recoveryTimeHours)} h Erholung empfohlen`
+                  : ""}
+                {readiness.hasData ? ` · unsere Rechnung: ${readiness.score}` : ""}
+              </>
+            }
+          />
+        ) : (
+          <Skala
+            titel="Tagesform, berechnet"
+            wert={readiness.hasData ? readiness.score : null}
+            min={0}
+            max={100}
+            linksLabel="0"
+            rechtsLabel="100"
+            hinweis={
+              readiness.hasData
+                ? getragenVon.length > 0
+                  ? `${aufzaehlung(getragenVon)} tragen diesen Wert.`
+                  : readiness.label
+                : readinessQuelle === "veraltet"
+                  ? `Deine Uhr hat heute noch keinen Wert geliefert — letzter Stand ${garminStand}.`
+                  : readinessQuelle === "nie"
+                    ? "Deine Uhr misst selbst keine Readiness."
+                    : "Noch kein Gerät verbunden."
+            }
+          />
+        )}
+        {readiness.hasData && readiness.signale < 3 && (
+          <p className="mt-1 text-[12.5px] text-faint">
+            Gerechnet aus {readiness.signale} von 4 Signalen — das ist eine Tendenz, keine Messung.
           </p>
         )}
       </section>
 
-      {/* Sportart & Zyklus-Phase */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-surface-border bg-surface p-4">
-        <div>
-          <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">
-            {sportLabel(profile.sport)}
-            {zyklusAnzeige(profile)}
-          </span>
-          <div className="font-[family-name:var(--font-display)] text-lg font-medium">{anzeigePhase.label}</div>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">{anzeigePhase.focus}</p>
+      {/* ── DER TAG ─────────────────────────────────────────────────────── */}
+      <TagesAchse
+        von={achse.von}
+        bis={achse.bis}
+        jetzt={achse.jetzt}
+        bloecke={achse.bloecke}
+        stille={achse.stille}
+        nachtBis={achse.nachtBis}
+      />
+
+      {/* ── WORAUS DAS ENTSTEHT ─────────────────────────────────────────── */}
+      <BelegZeile titel="Woraus das entsteht" zellen={belege} />
+
+      {/* ── HINWEISE ────────────────────────────────────────────────────── */}
+      {(syncError ||
+        (upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner") ||
+        !profile.onboardingCompleted) && (
+        <div className="rise rise-4 space-y-3">
+          {upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner" && (
+            <Hinweis art="warnung">
+              <span className="font-medium text-ink">Taper, {upcoming.name}:</span> {upcomingTaper.taper.note}
+            </Hinweis>
+          )}
+          {!profile.onboardingCompleted && (
+            <Hinweis>
+              <span className="font-medium text-ink">Fast fertig:</span> Trag auf deinem{" "}
+              <Link href="/profil" className="text-brand underline underline-offset-2">
+                Profil
+              </Link>{" "}
+              dein Ziel ein und bestätige Sportart und Level, damit der Coach genauer planen kann.
+            </Hinweis>
+          )}
+          {syncError && (
+            <Hinweis art="gefahr">
+              <span className="font-medium text-ink">Aktualisierung teilweise fehlgeschlagen:</span> {syncError}
+            </Hinweis>
+          )}
         </div>
+      )}
+
+      {/* ── AKTIONEN ────────────────────────────────────────────────────── */}
+      <section aria-label="Aktionen" className="rise rise-4 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-hairline pt-5">
         <Link
-          href="/profil"
-          className="shrink-0 rounded-full border border-surface-border px-3 py-1.5 text-xs text-zinc-600 hover:border-brand hover:text-brand dark:text-zinc-400"
+          href="/coach"
+          className="rounded-full bg-brand px-4 py-2 text-[13.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out active:scale-[0.97]"
         >
-          Profil ändern
+          Mit dem Coach sprechen
         </Link>
-      </section>
-
-      {upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner" && (
-        <section className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm dark:border-rose-900 dark:bg-rose-950/40">
-          <span className="font-semibold text-rose-800 dark:text-rose-400">Taper — {upcoming.name}:</span>{" "}
-          {upcomingTaper.taper.note}
-        </section>
-      )}
-
-      {!profile.onboardingCompleted && (
-        <section className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm dark:border-sky-900 dark:bg-sky-950/40">
-          <span className="font-semibold text-sky-800 dark:text-sky-400">Fast fertig:</span>{" "}
-          Schau kurz auf deinem <Link href="/profil" className="underline">Profil</Link> vorbei — trag dein Ziel
-          ein und bestätige Sportart & Level, damit der Coach optimal für dich planen kann.
-        </section>
-      )}
-
-      {/* Kennzahlen */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <Stat
-          label="Woche"
-          value={`${weekHours.toFixed(1)} h`}
-          sub={
-            profile.weeklyGoalHours != null
-              ? `Ziel: ${profile.weeklyGoalHours} h · ${weekKm.toFixed(1)} km`
-              : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`
-          }
-        />
-        {/* Alle vier Erholungs-Kacheln zeigen den NEUESTEN vorhandenen Tag.
-            Ist der nicht heute, steht das jetzt dabei — vorher las sich ein
-            zwei Tage alter Wert wie die letzte Nacht. */}
-        <Stat
-          label="Schlaf"
-          value={today?.sleepHours != null ? `${today.sleepHours} h` : "—"}
-          sub={zusatz(
-            healthStale ? `Stand ${healthStand}` : "letzte Nacht",
-            fremdQuelle("sleepHours") && `von ${fremdQuelle("sleepHours")}`,
-            unterdrueckt("sleepHours"),
-          )}
-        />
-        <Stat
-          label="Ruhepuls"
-          value={today?.restingHr != null ? `${today.restingHr}` : "—"}
-          // Ob der Wert von der Uhr kommt oder unsere Naeherung ist (Tagesminimum
-          // der Herzfrequenzkurve), macht an echten Daten 4-6 bpm aus. Genau
-          // diese Vermischung war die Ursache des gemeldeten Readiness-Absturzes,
-          // also gehoert sie sichtbar an den Wert.
-          sub={zusatz(
-            "bpm",
-            rhrHerkunft,
-            fremdQuelle("restingHr") && `von ${fremdQuelle("restingHr")}`,
-            unterdrueckt("restingHr"),
-            healthStale && healthStand,
-          )}
-        />
-        <Stat
-          label="HRV"
-          value={today?.hrv != null ? `${Math.round(today.hrv)}` : "—"}
-          sub={zusatz(
-            "ms",
-            fremdQuelle("hrv") && `von ${fremdQuelle("hrv")}`,
-            unterdrueckt("hrv"),
-            healthStale && today?.hrv != null && healthStand,
-          )}
-        />
-        {/* In der Spalte body_battery liegt bei WHOOP der Recovery-Score
-            (0-100) — das Label muss zur tatsächlichen Quelle passen, sonst
-            zeigt die App eine Garmin-Kennzahl, die keine ist. */}
-        <Stat
-          label={bodyBatteryQuelle === "Whoop" ? "Recovery" : "Body Battery"}
-          value={today?.bodyBattery != null ? `${today.bodyBattery}` : "—"}
-          sub={zusatz(
-            "von 100",
-            fremdQuelle("bodyBattery") && `von ${fremdQuelle("bodyBattery")}`,
-            unterdrueckt("bodyBattery"),
-            healthStale && today?.bodyBattery != null && healthStand,
-          )}
-        />
-        {/* SUBJEKTIVER STRESS — nur wenn erfasst, und das ist bewusst so.
-            Der Wert kommt vom Athleten selbst (1-10, ueber den Chat), nicht
-            vom Geraet, und ist NICHT Garmins Stress-Score aus der HRV. Er ist
-            das vierte, unabhaengige Signal des Tages-Gates (R-16.3) und
-            entschied bisher unsichtbar mit: gespeichert, im Coach-Kontext,
-            auf keiner Seite. Eine Dauerkachel mit Gedankenstrich waere hier
-            falsch — sie wuerde eine Messung suggerieren, die es nicht gibt. */}
-        {today?.stressScore != null && (
-          <Stat
-            label="Stress"
-            value={String(today.stressScore)}
-            sub={zusatz("von 10, selbst eingeschätzt", healthStale && healthStand)}
-          />
+        <Link href="/plan" className="text-[13.5px] text-muted underline-offset-4 hover:text-ink hover:underline">
+          Ganzen Plan ansehen
+        </Link>
+        {connectedDeviceNames.length > 0 ? (
+          <>
+            <form action={syncAllProvidersAction}>
+              <SubmitButton
+                pendingText="Aktualisiert…"
+                className="text-[13.5px] text-muted underline-offset-4 transition-transform duration-150 ease-out hover:text-ink hover:underline active:scale-[0.97] disabled:opacity-60"
+              >
+                Jetzt aktualisieren
+              </SubmitButton>
+            </form>
+            <span className="text-[12.5px] text-faint">Verbunden: {connectedDeviceNames.join(", ")}</span>
+          </>
+        ) : (
+          <Link href="/verbindungen" className="text-[13.5px] text-brand underline-offset-4 hover:underline">
+            Noch kein Gerät verbunden
+          </Link>
+        )}
+        {(waehlbareAktivitaetsQuellen.length > 1 || waehlbareGesundheitsQuellen.length > 1) && (
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] sm:ml-auto">
+            {waehlbareAktivitaetsQuellen.length > 1 && (
+              <SourceToggle
+                label="Aktivitäten"
+                param="activitySource"
+                current={resolvedActivitySource}
+                options={waehlbareAktivitaetsQuellen}
+                otherParam="healthSource"
+                otherValue={healthSource}
+                erzwungen={activitySource != null}
+                wirkung="Alle Einheiten bleiben sichtbar — diese Quelle liefert bevorzugt die Messwerte, wenn eine Einheit in mehreren steht."
+              />
+            )}
+            {waehlbareGesundheitsQuellen.length > 1 && (
+              <SourceToggle
+                label="Erholung"
+                param="healthSource"
+                current={resolvedHealthSource}
+                options={waehlbareGesundheitsQuellen}
+                otherParam="activitySource"
+                otherValue={activitySource}
+                erzwungen={healthSource != null}
+                wirkung="Diese Quelle gilt strikt — fehlende Werte werden dann nicht mehr von einem anderen Gerät ergänzt."
+              />
+            )}
+          </span>
         )}
       </section>
 
-      {/* Erholung + Trends */}
-      <section className="grid gap-3 md:grid-cols-2">
-        <div className="rounded-2xl border border-surface-border bg-surface p-4">
-          {/* UHR ZUERST: misst die Uhr selbst eine Readiness, steht SIE unter
-              diesem Namen und unsere Rechnung nur als Nebenwert. Kann sie es
-              nicht, heisst unsere Zahl nicht "Readiness", sondern "Tagesform
-              (berechnet)" — mit der Begruendung, warum es keinen Messwert gibt.
-              Genau diese Verwechslung war die gemeldete Beschwerde. */}
-          {garminReadiness ? (
-            <GarminReadinessCard readiness={garminReadiness} eigene={readiness} />
-          ) : (
-            <ReadinessCard readiness={readiness} quelle={readinessQuelle} garminStand={garminStand} />
-          )}
-        </div>
-        <MiniBars title="HRV-Trend" unit="ms" dates={last7Dates} valueByDate={hrvByDate} />
-      </section>
-
-      {/* Das EIGENE Urteil des Geraets neben unserer Rechnung, nicht statt
-          ihr — Begruendung in components/GarminPanel.tsx. Rendert seit dem
-          Quellen-Umbau auch OHNE Garmin, sobald health_metrics Geraete-Werte
-          traegt (VO2max/Schritte aus Apple Health) — vorher verschwand die
-          Karte komplett. Die Readiness laesst das Panel aus, wenn sie oben
-          schon als Hauptkarte steht. */}
+      {/* ── WAS DIE UHR SELBST RECHNET ──────────────────────────────────── */}
       <GarminPanel
         snapshot={garmin}
         heute={todayIso}
@@ -521,62 +629,48 @@ export default async function Dashboard({
         alternativ={{ vo2max: vo2maxAusMetrics(healthDays), schritte: schritteHeute(null, todayIso, healthDays) }}
       />
 
-      {/* Heutiges Training */}
-      <section className="rounded-2xl border border-surface-border bg-surface p-5">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Heutiges Training</h2>
-          {hasCustomPlan && (
-            <span
-              className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand"
-              title={customPlanSource ? `Aus ${customPlanSource}` : undefined}
-            >
-              Eigener Plan
-            </span>
-          )}
-        </div>
-        {/* Zwei Einheiten (8.4) untereinander, mit Tagesabschnitt davor. Bei
-            einer Einheit ist die Darstellung Zeichen fuer Zeichen die alte. */}
-        {todayAll.map((w, i) => (
-          <div key={w.id ?? i} className={i > 0 ? "mt-3 border-t border-surface-border pt-3" : undefined}>
-            <div className="font-[family-name:var(--font-display)] text-lg font-medium">
-              {slotLabel(w.slot) && (
-                <span className="mr-2 rounded-full bg-surface-2 px-2 py-0.5 align-middle text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                  {slotLabel(w.slot)}
-                </span>
-              )}
-              {w.title}
-            </div>
-            {w.detail ? <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{w.detail}</p> : null}
-          </div>
-        ))}
-        {todayAll.length === 0 ? (
-          <div className="font-[family-name:var(--font-display)] text-lg font-medium">Ruhetag</div>
-        ) : null}
-        {!todayWorkout ? (
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Für heute ist nichts eingeplant. Frag den Coach, wenn du trotzdem etwas machen willst.
-          </p>
-        ) : null}
-        <Link href="/plan" className="mt-3 inline-block text-sm font-medium text-brand hover:underline">
-          Ganzen Plan ansehen →
-        </Link>
-      </section>
+      {/* ── VERLAUF ─────────────────────────────────────────────────────── */}
+      <div className="grid gap-8 border-t border-hairline pt-6 md:grid-cols-2">
+        <MiniBars title="HRV-Trend" unit="ms" dates={last7Dates} valueByDate={hrvByDate} />
+        <MiniBars title="Kilometer je Tag" unit="km" dates={last7Dates} valueByDate={kmByDate} />
+      </div>
 
-      {/* Belastung + Letzte Aktivitäten — anklickbar für Details & Rückfragen */}
-      <div className="grid gap-3 md:grid-cols-3">
+      {/* ActivitiesPanel liefert ZWEI Geschwister (Belastungsbalken und Liste)
+          und erwartet dafuer ein dreispaltiges Raster — ohne das lagen beide
+          untereinander in voller Breite. */}
+      <div className="grid gap-8 border-t border-hairline pt-6 md:grid-cols-3">
         <ActivitiesPanel activities={activities} last7Dates={last7Dates} performanceSettings={profile.performanceSettings} />
       </div>
       {activities.length === 0 && (
-        <p className="text-sm text-zinc-500">
+        <p className="text-[13.5px] text-muted">
           Noch keine Trainings.{" "}
-          <Link href="/verbindungen" className="text-brand hover:underline">
+          <Link href="/verbindungen" className="text-brand underline underline-offset-2">
             Strava oder Garmin verbinden
           </Link>
-          , um deine Aktivitäten automatisch zu sehen.
+          , damit deine Einheiten automatisch hier landen.
         </p>
       )}
     </div>
   );
+}
+
+/** "Mittwoch, 27. August" — ausgeschrieben, damit der Tag lesbar ist. */
+function datumLang(iso: string): string {
+  const [j, m, t] = iso.split("-").map(Number);
+  const tage = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+  const monate = [
+    "Januar", "Februar", "März", "April", "Mai", "Juni",
+    "Juli", "August", "September", "Oktober", "November", "Dezember",
+  ];
+  const wt = tage[new Date(Date.UTC(j, m - 1, t)).getUTCDay()];
+  return `${wt}, ${t}. ${monate[m - 1]}`;
+}
+
+/** "Ruhepuls, HRV und Schlaf" — mit "und" vor dem letzten Glied. */
+function aufzaehlung(werte: string[]): string {
+  if (werte.length === 0) return "";
+  if (werte.length === 1) return werte[0];
+  return `${werte.slice(0, -1).join(", ")} und ${werte[werte.length - 1]}`;
 }
 
 const DEVICE_LABEL: Record<string, string> = {
@@ -660,122 +754,6 @@ function SourceToggle({
     </div>
   );
 }
-
-const readinessStyles = {
-  bereit: { chip: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400", bar: "bg-emerald-500" },
-  moderat: { chip: "bg-amber-500/15 text-amber-700 dark:text-amber-400", bar: "bg-amber-500" },
-  erholung: { chip: "bg-rose-500/15 text-rose-700 dark:text-rose-400", bar: "bg-rose-500" },
-} as const;
-
-/**
- * Garmins EIGENE Training Readiness — gemessen, nicht gerechnet.
- *
- * Steht unter dem Namen "Readiness", weil sie es tatsaechlich ist. Unsere
- * Rechnung laeuft weiter und steht als Nebenzeile darunter: beide sind
- * unterschiedlich kalibriert (Garmins Wert ist last-getrieben und faellt nach
- * einer harten Einheit auf 20-30, unserer bleibt bei guter Nacht bei ~70), und
- * genau deshalb duerfen sie nicht wortlos gegeneinander ausgetauscht werden.
- */
-function GarminReadinessCard({
-  readiness,
-  eigene,
-}: {
-  readiness: { score: number; level: string | null; recoveryTimeHours: number | null };
-  eigene: ReturnType<typeof computeReadiness>;
-}) {
-  const ton = readiness.score >= 70 ? "bereit" : readiness.score >= 40 ? "moderat" : "erholung";
-  const style = readinessStyles[ton];
-  return (
-    <div>
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Readiness · von der Uhr</span>
-        {readiness.level && (
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${style.chip}`}>{readiness.level}</span>
-        )}
-      </div>
-      <div className="mt-1 font-[family-name:var(--font-display)] text-2xl font-medium">
-        {readiness.score}
-        <span className="text-sm font-normal text-zinc-400"> / 100</span>
-      </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-        <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${readiness.score}%` }} />
-      </div>
-      <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-        Garmin misst das selbst auf der Uhr
-        {readiness.recoveryTimeHours ? ` — noch ${readiness.recoveryTimeHours} h Erholung angesetzt` : ""}.
-      </p>
-      {eigene.hasData && (
-        <p className="mt-1 text-[11px] text-zinc-400">
-          Unsere eigene Rechnung daneben: Tagesform {eigene.score}/100 ({eigene.label}) — andere Skala, deshalb nicht
-          identisch.
-        </p>
-      )}
-    </div>
-  );
-}
-
-function ReadinessCard({
-  readiness,
-  quelle,
-  garminStand,
-}: {
-  readiness: ReturnType<typeof computeReadiness>;
-  quelle: "veraltet" | "nie" | "keine";
-  garminStand: string | null;
-}) {
-  const style = readinessStyles[readiness.status];
-  return (
-    <div>
-      <div className="flex items-center justify-between">
-        {/*
-          Hiess "Readiness" — genau wie die Karte auf /analytics, obwohl beide
-          etwas anderes messen und an echten Daten 60 Punkte auseinanderlagen.
-          Diese hier ist das ABSOLUTE Erholungsniveau von heute (Schlaf gegen
-          8 h, Body Battery, gestrige Belastung), die dortige die ABWEICHUNG
-          von der eigenen Norm. Siehe lib/readiness.ts, Abgrenzungs-Block.
-
-          Der Zusatz "berechnet" ist kein Schmuck: solange kein Geraet einen
-          eigenen Score liefert, ist das eine SCHAETZUNG aus Schlaf und
-          Ruhepuls und darf nicht aussehen wie eine Messung.
-        */}
-        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Tagesform · berechnet</span>
-        {readiness.hasData && (
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${style.chip}`}>{readiness.label}</span>
-        )}
-      </div>
-      {readiness.hasData ? (
-        <>
-          <div className="mt-1 font-[family-name:var(--font-display)] text-2xl font-medium">
-            {readiness.score}
-            <span className="text-sm font-normal text-zinc-400"> / 100</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-            <div className={`h-full rounded-full ${style.bar}`} style={{ width: `${readiness.score}%` }} />
-          </div>
-        </>
-      ) : (
-        <div className="mt-1 text-lg font-semibold text-zinc-400">Keine Daten</div>
-      )}
-      <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{readiness.note}</p>
-      {/* Worauf der Wert NICHT beruht — und zwar nur das, was tatsaechlich
-          belegt ist. "Dein Geraet liefert keinen" steht ausschliesslich dann
-          da, wenn fuer HEUTE ein Garmin-Stand vorliegt und darin kein Score
-          war; ist der Stand aelter, sagen wir genau das. */}
-      {readiness.hasData && (
-        <p className="mt-1 text-[11px] text-zinc-400">
-          {quelle === "veraltet"
-            ? `Für heute liegt noch kein gemessener Readiness-Wert von Garmin vor${
-                garminStand ? ` (letzter Stand: ${garminStand})` : ""
-              }. Diese Zahl rechnen wir so lange selbst aus deinen Schlaf- und Pulsdaten.`
-            : quelle === "nie"
-              ? "Deine Uhr hat für heute keinen eigenen Readiness-Wert geliefert. Diese Zahl rechnen wir selbst aus deinen Schlaf- und Pulsdaten."
-              : "Aus deinen Schlaf- und Pulsdaten gerechnet — keine Messung eines Geräts."}
-        </p>
-      )}
-    </div>
-  );
-}
-
 function weekdayShort(iso: string): string {
   return new Date(iso + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short" }).slice(0, 2);
 }
@@ -803,22 +781,25 @@ function MiniBars({
   const latest = values[values.length - 1];
   const luecken = values.length - gemessen.length;
 
+  // Keine Karte mehr: eine Ueberschrift, die Balken, die Messkante darunter.
+  // Der Rahmen trug nichts bei ausser einer zweiten Gruppierung neben der,
+  // die das Raster ohnehin schon macht.
   return (
-    <div className="rounded-2xl border border-surface-border bg-surface p-4">
-      <div className="flex items-baseline justify-between">
-        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">{title}</span>
-        <span className="text-sm font-semibold">
+    <div>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">{title}</span>
+        <span className="tnum font-mono text-[12px] text-muted">
           {latest != null ? `${unit === "km" ? latest.toFixed(1) : Math.round(latest)} ${unit}` : "—"}
         </span>
       </div>
-      <div className="mt-3 flex h-14 items-end gap-0.5">
+      <div className="flex h-16 items-end gap-1">
         {dates.map((d, i) => {
           const v = values[i];
           return (
             <div key={d} title={v == null ? `${d}: keine Messung` : `${d}: ${v} ${unit}`} className="flex h-full flex-1 items-end">
               <div
-                className={`w-full rounded-t ${
-                  v == null ? "bg-zinc-200 dark:bg-zinc-700" : i === dates.length - 1 ? "bg-brand" : "bg-brand/40"
+                className={`w-full rounded-[2px] ${
+                  v == null ? "bg-hairline" : i === dates.length - 1 ? "bg-brand" : "bg-brand/30"
                 }`}
                 style={{ height: v == null || v === 0 ? "2px" : `${15 + 85 * ((v - min) / span)}%` }}
               />
@@ -826,31 +807,22 @@ function MiniBars({
           );
         })}
       </div>
-      {luecken > 0 && (
-        <p className="mt-1 text-[10px] text-zinc-400">
-          {luecken === 1 ? "1 Tag ohne Messung" : `${luecken} Tage ohne Messung`} (grau) — nicht als Null gerechnet.
-        </p>
-      )}
-      <div className="mt-1 flex gap-0.5">
+      <div className="flex gap-1 border-t border-rule pt-1">
         {dates.map((d) => (
-          <span key={d} className="flex-1 text-center text-[10px] text-zinc-400">
+          <span key={d} className="tnum flex-1 text-center font-mono text-[10px] text-faint">
             {weekdayShort(d)}
           </span>
         ))}
       </div>
+      {luecken > 0 && (
+        <p className="mt-1.5 text-[11px] text-faint">
+          {luecken === 1 ? "1 Tag ohne Messung" : `${luecken} Tage ohne Messung`} — nicht als Null gerechnet.
+        </p>
+      )}
     </div>
   );
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div className="rounded-2xl border border-surface-border bg-surface p-4">
-      <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">{label}</div>
-      <div className="mt-1 font-[family-name:var(--font-display)] text-2xl font-medium">{value}</div>
-      <div className="text-xs text-zinc-500">{sub}</div>
-    </div>
-  );
-}
 
 // "am 2026-07-26" liest sich wie ein Datenbankauszug. Ein Coach sagt
 // "gestern".
