@@ -18,6 +18,7 @@ import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
+import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { planStatus } from "./planRender";
 import {
   getActivities,
@@ -463,6 +464,9 @@ export async function getActivePlan(
       // wird sie aus dem Freitext gelesen (dauerAusText).
       durationMin: w.durationMin ?? dauerAusText(w.detail, w.title),
       slot: w.slot,
+      // Gesetzte Startzeit gewinnt; sonst wird sie aus dem Freitext gelesen.
+      // HIER, in der einen Aufloesung — nicht in den Verbrauchern.
+      startTime: startzeitText(w),
     }));
     return {
       plan,
@@ -798,7 +802,11 @@ export type PlanAdherenceDay = {
   note?: string | null;
 };
 
-const REST_TITLE = /ruhetag|ruhe|pause|regeneration ohne|frei\b/i;
+// Exportiert, weil das Dashboard dieselbe Frage stellt. Vorher stand dort eine
+// abgeschriebene Fassung ohne "regeneration ohne" — an einem Tag mit diesem
+// Titel sagte das Dashboard "kein Ruhetag" und der Rueckblick "Ruhetag,
+// trotzdem trainiert".
+export const REST_TITLE = /ruhetag|ruhe|pause|regeneration ohne|frei\b/i;
 
 /**
  * Ordnet die Aktivitaeten eines Tages den geplanten Einheiten zu (8.4).
@@ -1197,6 +1205,7 @@ export async function getExtendedPlan(
           // [...plan, ...roughPlan] aufgerufen wird.
           sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
           durationMin: w.durationMin ?? dauerAusText(w.detail, w.title),
+          startTime: startzeitText(w),
         }))
     // roughStart, nicht today: die Aussage gilt fuer die ZWEITE Woche.
     : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton, zyklusLage(profile.memberSince, roughStart, profile.level).testwoche);
@@ -1957,6 +1966,9 @@ export async function wendePlanAn(
         // statt die Gate-Matrix ohne Grundlage laufen zu lassen.
         sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
         durationMin: w.durationMin ?? null,
+        // Nur uebernehmen, wenn sie als "HH:MM" lesbar ist — ein freier Text
+        // in dieser Spalte waere schlimmer als gar keine Uhrzeit.
+        startTime: startzeitAusSpalte(w.startTime) != null ? w.startTime : null,
         // 8.4: nur wenn der Coach wirklich zwei Einheiten fuer den Tag geplant
         // hat. Ein einzelner am/pm-Eintrag ohne Partner waere unsinnig — dann
         // ist es schlicht die Einheit des Tages.

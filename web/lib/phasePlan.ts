@@ -25,6 +25,7 @@ export type ExtractedWorkout = {
   detail: string;
   /** Geplante Dauer in Minuten. 0 = Ruhetag. */
   durationMin?: number;
+  startTime?: string | null;
   // Watch-Push (lib/garminWorkouts.ts): der Coach entscheidet PRO EINHEIT,
   // ob sie aufs Handgelenk gehört — nie pauschal. Ein fest verankertes
   // Vereinstraining ("Fussballtraining (fix)") oder ein Ruhetag ist nie
@@ -107,6 +108,13 @@ export const PLAN_SCHEMA = {
             description:
               "NUR setzen, wenn an diesem Tag zwei Einheiten stehen (dann zwei Eintraege mit demselben date, einer mit am und einer mit pm). Der Normalfall ist EIN Eintrag pro Tag OHNE dieses Feld.",
           },
+          startTime: {
+            // Nullable und in required — unter strict: true gibt es kein
+            // optionales Feld. null heisst "keine feste Uhrzeit".
+            type: ["string", "null"],
+            description:
+              "Startzeit in Ortszeit als \"HH:MM\", NUR wenn sie wirklich feststeht: ein fixer Vereinstermin, ein Wettkampf mit Startzeit, eine mit dem Athleten vereinbarte Uhrzeit. Sonst null — dann steht die Einheit unter ihrem Tagesabschnitt und die App behauptet keine Genauigkeit, die es nicht gibt.",
+          },
           sessionTyp: {
             type: "string",
             enum: SESSION_TYPEN,
@@ -114,7 +122,7 @@ export const PLAN_SCHEMA = {
               "Trainingstyp dieser Einheit. z1z2 = lockere Grundlage/Regeneration, schwelle = Tempo/Schwelle, hit = Intervalle/VO2max, kraft = Krafttraining, wettkampf = Wettkampf, ruhe = Ruhetag, fix = fest verankerter externer Termin (Vereins-/Mannschaftstraining). Er steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen werden darf — locker praktisch nie, Intervalle am ehesten.",
           },
         },
-        required: ["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "slot", "sessionTyp"],
+        required: ["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "slot", "startTime", "sessionTyp"],
         additionalProperties: false,
       },
     },
@@ -220,6 +228,7 @@ ${fullFrameworkDoc()}
 Regeln:
 - RUHETAGE GEHOEREN IN DEN PLAN, sichtbar als eigener Eintrag mit title "Ruhetag" und sessionTyp "ruhe". Mindestens EIN echter Ruhetag pro Woche (ausser das Wochenskelett sagt ausdruecklich etwas anderes), und nach einem Wettkampf oder einer sehr harten Einheit ein weiterer. Ein Plan, der 14 Tage am Stueck trainiert, ist kein Plan — an einem echten Konto standen 23 Trainingstage in Folge. Der Athlet muss den freien Tag SEHEN, sonst haelt er ihn fuer vergessen.
 - WETTKAMPFTAGE: steht im Kontext an einem Datum ein Wettkampf (auch ein Mannschaftsspiel), plane an diesem Tag KEINE zusaetzliche Einheit — der Wettkampf IST die Belastung. Der Tag danach ist locker oder frei.
+- STARTZEIT: setze startTime NUR, wenn die Uhrzeit wirklich feststeht (fixer Vereinstermin, Wettkampf, ausdrueckliche Abmachung). Steht sie im Text ("Fester Vereinstermin 19:30-21:00 Uhr"), gehoert sie zusaetzlich in startTime — sonst landet die Einheit auf der Tagesachse in der Mitte ihres Tagesabschnitts statt an ihrer Stunde. Bei allem anderen null.
 - DAUER: jede Einheit braucht durationMin in Minuten (Ruhetag 0). Die Summe der Woche muss zum Wochenbudget im Athletenkontext passen — hoechstens 15 % darueber. Steht dort "offen", waehlst du das Volumen selbst und bleibst bei +10 % gegenueber der Vorwoche.
 - Setze die Periodisierung, die Sport-Cocktails der Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemaess, sondern mit den dortigen Umfaengen, Intensitaeten und Verhaeltnissen.
 - Nennt der Kontext feste, wiederkehrende Termine (z.B. "Dienstag und Donnerstag Vereinstraining") oder explizite Anweisungen, uebernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.

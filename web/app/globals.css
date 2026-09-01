@@ -50,7 +50,10 @@
    moosstichiges Fast-Schwarz statt #000, und das Gruen wird heller, weil
    #0e7a4b auf dunklem Grund unter 3:1 faellt und als Text unlesbar waere. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  /* :not([data-theme="light"]) — eine ausdrueckliche helle Wahl schlaegt die
+     dunkle Systemvorgabe. Ohne das koennte man im Dunkelmodus nicht auf hell
+     stellen. */
+  :root:not([data-theme="light"]) {
     --background: #0e1210;
     --background-alt: #161b18;
     --surface: #151a17;
@@ -71,6 +74,50 @@
     --hairline: #262c28;
     --rule: #323932;
     --tick: #616b63;
+  }
+}
+
+/* Dieselben Werte noch einmal fuer die AUSDRUECKLICHE Wahl — damit der
+   Umschalter in beide Richtungen gewinnt, auch auf einem hellen System. */
+:root[data-theme="dark"] {
+    --background: #0e1210;
+    --background-alt: #161b18;
+    --surface: #151a17;
+    --surface-2: #1b211d;
+    --surface-border: #262c28;
+
+    --foreground: #e9ede9;
+    --ink: #e9ede9;
+    --ink-soft: #ccd3cd;
+    --muted: #a3aca5;
+    --faint: #939c95;
+
+    --brand: #4dbe86;
+    --brand-foreground: #05130c;
+    --brand-tint: rgba(77, 190, 134, 0.13);
+    --brand-line: rgba(77, 190, 134, 0.34);
+
+    --hairline: #262c28;
+    --rule: #323932;
+    --tick: #616b63;
+  }
+
+/* ── DARK ALS ATTRIBUT-VARIANTE ───────────────────────────────────────────
+   Tailwind v4 haengt "dark:" von Haus aus an prefers-color-scheme. Im Projekt
+   stehen 473 solche Klassen in 41 Dateien — ohne diese Zeile wuerden die
+   Token beim Umschalten wechseln und alle dark:-Klassen NICHT. Das Ergebnis
+   waere ein halb umgeschaltetes Bild, schlimmer als gar kein Schalter.
+
+   Die Variante deckt BEIDE Zustaende ab: das gesetzte Attribut und, solange
+   keines gesetzt ist, die Systemvorgabe. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
   }
 }
 

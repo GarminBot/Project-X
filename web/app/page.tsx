@@ -6,7 +6,9 @@ import { after } from "next/server";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
-import { zyklusAnzeige, ladePlanSicht, phasenAnzeige } from "@/lib/plan";
+import { zyklusAnzeige, ladePlanSicht, phasenAnzeige, comparePlanToActual, REST_TITLE } from "@/lib/plan";
+import { urteileUeberlastung } from "@/lib/overload";
+import { lagerLage } from "@/lib/zyklus";
 import { computeReadiness } from "@/lib/readiness";
 import {
   getActivities,
@@ -33,7 +35,7 @@ import ActivitiesPanel from "@/components/ActivitiesPanel";
 import GarminPanel from "@/components/GarminPanel";
 import TagesAchse from "@/components/dashboard/TagesAchse";
 import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
-import { baueAchse, bestimmeUrteil } from "@/lib/tagesachse";
+import { baueAchse, bestimmeUrteil, type Tageslage } from "@/lib/tagesachse";
 import { baueProtokoll } from "@/lib/protokoll";
 import Protokoll from "@/components/dashboard/Protokoll";
 import { getCalendarEvents, getCoachMessages } from "@/lib/repo";
@@ -290,11 +292,63 @@ export default async function Dashboard({
   // Behauptung ueber fremde Zeit.
   const termineHeute = await getCalendarEvents(user.sub, todayIso, todayIso).catch(() => []);
   const jetztOrt = zonenTeile(new Date(), profile.timezone);
+  // Ruhetag heisst AUSDRUECKLICH Ruhe, nicht "Dauer fehlt". Vorher galt jede
+  // Einheit ohne durationMin als Ruhetag (null bedeutet laut PlanDay "nicht
+  // angegeben"), und die Schlagzeile sagte "Ruhetag", obwohl etwas geplant
+  // war. Und geprueft wird ueber ALLE Slots: bei einem AM/PM-Paar entschied
+  // vorher allein der erste.
+  // Dieselbe Regel wie comparePlanToActual (REST_TITLE aus lib/plan.ts) —
+  // zwei Schreibweisen derselben Sache liefen sonst auseinander: bei
+  // "Regeneration ohne Belastung" haette das Dashboard "kein Ruhetag" gesagt
+  // und der Rueckblick "Ruhetag, trotzdem trainiert".
+  //
+  // Und KEIN Plan ist kein Ruhetag: fehlt die Zeile ganz (Saat noch nicht
+  // gelaufen, Plan ausgelaufen), behauptete die Schlagzeile Ruhe, obwohl
+  // niemand etwas entschieden hat.
+  const keinPlanHeute = todayAll.length === 0;
+  const ruhetagHeute =
+    !keinPlanHeute && todayAll.every((w) => w.durationMin === 0 || REST_TITLE.test(w.title));
+
+  // Soll-Ist fuer HEUTE, ueber dieselbe Zuordnung wie der Rueckblick auf
+  // /plan (comparePlanToActual). Fuer heute heisst "ausgefallen" nur "steht
+  // noch aus" — der Tag laeuft ja noch; die Auswertung dieser Bedeutung
+  // passiert hier, die Zuordnung bleibt die eine bestehende.
+  const heuteSollIst = comparePlanToActual(
+    todayAll.map((w) => ({ date: todayIso, day: w.day, title: w.title, slot: w.slot, outcome: null })),
+    activities
+      .filter((a) => a.date === todayIso)
+      .map((a) => ({
+        date: a.date,
+        title: a.title,
+        distanceKm: a.distanceKm,
+        durationMin: a.durationMin,
+        startZeit: a.startedAt ?? null,
+      })),
+  );
+  // "teilweise" ist ausdruecklich die Aussage "wir wissen nicht, welche der
+  // beiden Einheiten gemacht wurde" (siehe comparePlanToActual). Sie als
+  // erledigt zu zaehlen wuerde eine offene Einheit von der Achse nehmen UND
+  // "Alles gemacht" behaupten.
+  const alleErledigt = heuteSollIst.length > 0 && heuteSollIst.every((t) => t.outcome === "gemacht");
+  const trotzdemTrainiert = heuteSollIst.some((t) => t.outcome === "trotzdem trainiert");
+
+  // Was bereits absolviert ist, gehoert NICHT zusaetzlich als geplanter Block
+  // auf die Achse: der Longrun stand sonst zweimal an derselben Stelle, einmal
+  // als Plan und einmal als Aufzeichnung. Gezeigt wird, was passiert ist.
+  // comparePlanToActual liefert in derselben Reihenfolge wie todayAll.
+  const nochOffen = todayAll.filter((_, i) => heuteSollIst[i]?.outcome !== "gemacht");
+
   const achse = baueAchse({
     aktivitaeten: activities
       .filter((a) => a.date === todayIso)
       .map((a) => ({ title: a.title, startedAt: a.startedAt, durationMin: a.durationMin, type: a.type })),
-    geplant: todayAll.map((w) => ({ title: w.title, detail: w.detail, slot: w.slot, durationMin: w.durationMin })),
+    geplant: nochOffen.map((w) => ({
+      title: w.title,
+      detail: w.detail,
+      slot: w.slot,
+      durationMin: w.durationMin,
+      startTime: w.startTime,
+    })),
     termine: termineHeute.map((t) => ({
       title: t.title,
       startTime: t.startTime,
@@ -316,6 +370,65 @@ export default async function Dashboard({
   for (const a of activities) kmByDate.set(a.date, (kmByDate.get(a.date) ?? 0) + a.distanceKm);
   const hrvByDate = new Map(healthDays.map((h) => [h.date, h.hrv]));
 
+  // ── DIE TAGESLAGE ────────────────────────────────────────────────────────
+  //
+  // Alles, was die Schlagzeile ausser der Achse braucht. Bewusst FERTIGE
+  // Urteile aus den bestehenden Modulen — hier wird nichts nachgerechnet.
+
+
+  // Wettkampf heute — die Liste haengt bereits an der Plansicht.
+  // kind pruefen: getRaces liefert auch Trainingslager, und raceTool setzt
+  // fuer sie die Prioritaet "C". Am ersten Lagertag stand sonst "Wettkampf
+  // heute (Prio C)" statt "Trainingslager, Tag 1".
+  const rennenHeute = races.find((r) => r.date === todayIso && r.kind !== "trainingslager") ?? null;
+
+  // Ueberlastung: dieselbe Rechnung wie im Coach-Kontext und im plan-review,
+  // aber mit den Daten, die hier ohnehin geladen sind (urteileUeberlastung
+  // statt loadOverloadVerdict — sonst zwei zusaetzliche Abfragen auf der
+  // meistbesuchten Seite).
+  const ueberlastung = urteileUeberlastung({
+    activities: activities.map((a) => ({
+      date: a.date,
+      type: a.type,
+      durationMin: a.durationMin,
+      avgHr: a.avgHr ?? null,
+      rpe: a.rpe ?? null,
+      title: a.title,
+    })),
+    healthDays,
+    performanceSettings: profile.performanceSettings,
+    today: todayIso,
+    sex: profile.sex,
+  });
+
+  const lager = lagerLage(
+    races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
+    todayIso,
+  );
+
+  const tageslage: Tageslage = {
+    ruhetag: ruhetagHeute,
+    erledigt: alleErledigt,
+    erledigtTitel: heuteSollIst.find((t) => t.actual)?.planned ?? null,
+    trotzdemTrainiert,
+    wettkampf: rennenHeute ? { name: rennenHeute.name, prio: rennenHeute.priority } : null,
+    ueberlastung: {
+      level: ueberlastung.level,
+      nfor: ueberlastung.nfor ?? false,
+      massnahme: ueberlastung.action ?? null,
+    },
+    taper:
+      upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner"
+        ? { rennen: upcoming.name, tageBis: upcomingTaper.days }
+        : null,
+    lager: lager.aktiv ? { tag: lager.tagImLager, von: lager.tageGesamt } : null,
+    offeneZeilen: nochOffen.length,
+    keinPlan: keinPlanHeute,
+    // Ein neues Konto ohne alles: dort ist eine Aussage ueber freie Zeit eine
+    // Aussage ohne jede Messung.
+    ohneDaten: activities.length === 0 && healthDays.length === 0 && connections.length === 0,
+  };
+
   // ── DAS URTEIL ─────────────────────────────────────────────────────────
   //
   // Das groesste Element der Seite ist die Antwort auf die eine Frage, mit der
@@ -326,7 +439,7 @@ export default async function Dashboard({
   // Die Schlagzeile ist das FENSTER, nicht der Trainingstitel: die Frage, mit
   // der jemand das Dashboard oeffnet, lautet "wann habe ich heute Platz". Der
   // Titel steht daneben in der Rufkarte auf der Achse.
-  const urteil = bestimmeUrteil(achse, todayWorkout == null || (todayWorkout.durationMin ?? 0) <= 0);
+  const urteil = bestimmeUrteil(achse, tageslage);
 
   // Die naechste offene Einheit traegt die Rufkarte. Ob sie auf der Uhr liegt,
   // ist die eine Angabe, die der Athlet dort wirklich braucht.
@@ -452,7 +565,11 @@ export default async function Dashboard({
           senkrechten Schiene, weshalb das Protokoll auf dem Handy nur noch
           das Gespraech zeigt: derselbe Tag zweimal untereinander waere eine
           Wiederholung, keine zweite Sicht. */}
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-9 xl:grid-cols-[minmax(0,1fr)_21rem]">
+      {/* Seit die Seite fensterbreit ist, waechst die linke Spalte auf einem
+          grossen Monitor ins Uferlose. Die rechte darf deshalb ab 1536px
+          mitwachsen, und ab 1920px begrenzt sich das Ganze — mehr als rund
+          2000px Textbreite liest niemand. */}
+      <div className="mx-auto grid w-full max-w-[112rem] gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-9 xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="min-w-0 space-y-7">
       {/* ── KOPF UND URTEIL ─────────────────────────────────────────────── */}
       <header className="rise rise-1">
@@ -556,7 +673,7 @@ export default async function Dashboard({
             }
           />
         )}
-        {readiness.hasData && readiness.signale < 3 && (
+        {!garminReadiness && readiness.hasData && readiness.signale < 3 && (
           <p className="mt-1 text-[12.5px] text-faint">
             Gerechnet aus {readiness.signale} von 4 Signalen — das ist eine Tendenz, keine Messung.
           </p>

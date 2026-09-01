@@ -10,7 +10,8 @@
  */
 
 import type { AchsenBlock, AchsenStille } from "@/components/dashboard/TagesAchse";
-import { dauerText, uhrzeit } from "@/components/dashboard/TagesAchse";
+import { dauerText, uhrzeit } from "@/lib/zeitformat";
+import { startzeitAusSpalte } from "@/lib/planStartzeit";
 
 /**
  * Liest die Uhrzeit aus einem Zeitstempel, OHNE Zeitzonen umzurechnen.
@@ -48,7 +49,17 @@ export type AchsenEingabe = {
   /** Aktivitaeten von HEUTE, mit Startzeit soweit vorhanden. */
   aktivitaeten: { title: string; startedAt?: string | null; durationMin: number; type?: string }[];
   /** Geplante Einheiten von heute. */
-  geplant: { title: string; detail?: string; slot?: string | null; durationMin?: number | null }[];
+  geplant: {
+    title: string;
+    detail?: string;
+    slot?: string | null;
+    durationMin?: number | null;
+    /**
+     * Aufgeloeste Startzeit "HH:MM" aus ladePlanSicht — gesetzt oder aus dem
+     * Freitext gelesen. null heisst: nur der Tagesabschnitt steht fest.
+     */
+    startTime?: string | null;
+  }[];
   /** Termine von heute aus verbundenen Kalendern. */
   termine: {
     title: string | null;
@@ -105,16 +116,24 @@ export function baueAchse(e: AchsenEingabe): Achse {
   for (const p of e.geplant) {
     const dauerMin = p.durationMin ?? 0;
     if (dauerMin <= 0) continue; // Ruhetag ist kein Block
-    const mitte = SLOT_MITTE[p.slot ?? "ganztags"] ?? 13;
     const dauer = dauerMin / 60;
-    const start = Math.max(0, mitte - dauer / 2);
+
+    // MIT Startzeit steht die Einheit an ihrer Stunde und ist scharf. OHNE
+    // wird der Tagesabschnitt mittig gesetzt und der Block gestrichelt — er
+    // behauptet dann nichts ueber den Zeitpunkt.
+    const genau = startzeitAusSpalte(p.startTime);
+    // Die Zeit selbst wird NIE gekappt — nur die gezeichnete Laenge endet am
+    // Tagesrand. Sonst nennt die Schlagzeile "23:30", waehrend die Spalte
+    // "23:45" sagt.
+    const start = genau != null ? genau : Math.max(0, (SLOT_MITTE[p.slot ?? "ganztags"] ?? 13) - dauer / 2);
+
     bloecke.push({
       art: "geplant",
       von: start,
       bis: Math.min(24, start + dauer),
       titel: p.title,
       detail: p.detail || null,
-      unscharf: true,
+      unscharf: genau == null,
     });
   }
 
@@ -271,38 +290,180 @@ export function freiesFenster(bloecke: AchsenBlock[], ab: number, bisSpaetestens
   return beste ?? null;
 }
 
-export function bestimmeUrteil(achse: Achse, ruhetag: boolean): Urteil {
+/**
+ * Was heute gilt — alles, was die Schlagzeile ausser der Achse braucht.
+ *
+ * Bewusst FERTIGE Urteile, keine Rohdaten: die Ueberlastung wird in
+ * lib/overload.ts gerechnet, das Gate in lib/gating.ts, der Taper in
+ * lib/framework.ts. Diese Funktion entscheidet nur, WELCHES davon die
+ * Schlagzeile traegt — sie rechnet nichts nach.
+ */
+export type Tageslage = {
+  /** Fuer heute ist ausdruecklich Ruhe geplant. */
+  ruhetag: boolean;
+  /**
+   * Alles, was fuer heute geplant war, ist absolviert.
+   *
+   * Kommt aus comparePlanToActual (lib/plan.ts) — derselben Zuordnung, die
+   * den Rueckblick auf /plan speist. KEINE zweite Rechnung: genau davor
+   * warnen die Waechter-Tests dieses Projekts.
+   */
+  erledigt: boolean;
+  /** Was absolviert wurde, fuer den Text. */
+  erledigtTitel?: string | null;
+  /** An einem Ruhetag wurde trainiert — das interessanteste Muster (5.4). */
+  trotzdemTrainiert?: boolean;
+  /** Heute ist Wettkampf. */
+  wettkampf?: { name: string; prio?: string | null } | null;
+  /** Urteil aus lib/overload.ts. */
+  ueberlastung?: { level: "ok" | "beobachten" | "reduzieren"; nfor?: boolean; massnahme?: string | null } | null;
+  /** Taper laeuft (lib/framework.ts raceStatus). */
+  taper?: { rennen: string; tageBis: number } | null;
+  /** Trainingslager laeuft (lib/zyklus.ts lagerLage). */
+  lager?: { tag: number; von: number } | null;
+  /** Weder Geraet noch Aktivitaet noch Messwert — es gibt schlicht nichts. */
+  ohneDaten?: boolean;
+  /**
+   * Wieviele Planzeilen fuer heute noch offen sind.
+   *
+   * Nicht dasselbe wie die Zahl der Bloecke: eine Zeile ohne Dauerangabe
+   * erzeugt keinen Block (lib/tagesachse.ts ueberspringt sie), steht aber
+   * sehr wohl im Plan. Ohne diese Zahl sagte die Schlagzeile "Nichts
+   * geplant", waehrend /plan die Einheit zeigte.
+   */
+  offeneZeilen?: number;
+  /** Fuer heute gibt es ueberhaupt keine Planzeile — nicht dasselbe wie Ruhe. */
+  keinPlan?: boolean;
+};
+
+/**
+ * Die Schlagzeile des Dashboards.
+ *
+ * RANGFOLGE: Fakt vor Prognose, Sicherheit vor Angebot. Ab Rang 2 wird
+ * `fenster` konsequent auf null gesetzt — ein gruenes Angebot darf nicht
+ * neben einem Wettkampf, einer Reduktions-Empfehlung oder einem erledigten
+ * Tag stehen.
+ *
+ * DER ANLASS FUER DIE RANGFOLGE (gemeldet, 01.09.2026): wenn alles gemacht
+ * war, stand dort "Kein freies Fenster mehr heute." — eine Aussage ueber
+ * fehlende Gelegenheit an einem Tag, an dem nichts mehr aussteht.
+ */
+export function bestimmeUrteil(achse: Achse, lage: Tageslage | boolean): Urteil {
+  // Rueckwaertskompatibel: frueher nahm die Funktion nur ein Ruhetag-Boolean.
+  const l: Tageslage = typeof lage === "boolean" ? { ruhetag: lage, erledigt: false } : lage;
+
   const jetzt = achse.jetzt ?? achse.von;
   const geplant = achse.bloecke.filter((b) => b.art === "geplant").sort((a, b) => a.von - b.von)[0] ?? null;
   const gemacht = achse.bloecke.filter((b) => b.art === "gemacht").sort((a, b) => a.von - b.von);
+  const ohne = (u: Omit<Urteil, "fenster">): Urteil => ({ ...u, fenster: null });
 
-  // Laeuft gerade etwas? Dann ist das die Antwort, nicht das naechste Fenster.
-  const laeuft = achse.bloecke.find((b) => !b.unscharf && b.von <= jetzt && b.bis > jetzt && b.art !== "belegt");
-  if (laeuft) {
-    return { kopf: `${laeuft.titel} läuft`, rest: `seit ${uhrzeit(laeuft.von)}.`, ton: "brand", fenster: null };
+  // ── 1. WAS GERADE PASSIERT ──────────────────────────────────────────────
+  // Beobachtete Gegenwart schlaegt jede Ableitung.
+  const laeuft = achse.bloecke.find((b) => b.art === "gemacht" && !b.unscharf && b.von <= jetzt && b.bis > jetzt);
+  if (laeuft) return ohne({ kopf: `${laeuft.titel} läuft`, rest: `seit ${uhrzeit(laeuft.von)}.`, ton: "brand" });
+
+  // ── 2. WETTKAMPF ────────────────────────────────────────────────────────
+  // Der Tag gehoert dem Rennen. Ein Trainingsfenster daneben waere falsch.
+  if (l.wettkampf) {
+    return ohne({
+      kopf: "Wettkampf heute",
+      rest: l.wettkampf.prio ? `${l.wettkampf.name} (Prio ${l.wettkampf.prio}).` : `${l.wettkampf.name}.`,
+      ton: "brand",
+    });
+  }
+
+  // ── 3. SICHERHEIT VOR ANGEBOT ───────────────────────────────────────────
+  // Ein gruenes Fenster neben "reduzieren" waere ein Widerspruch in der Farbe.
+  if (l.ueberlastung && (l.ueberlastung.level === "reduzieren" || l.ueberlastung.nfor)) {
+    return ohne({
+      kopf: l.ueberlastung.nfor ? "Entlastungswoche nötig" : "Heute zurückschrauben",
+      rest: kurz(l.ueberlastung.massnahme) ?? "Deine Erholungswerte tragen keine harte Einheit.",
+      ton: "ink",
+    });
+  }
+
+  // ── 4. WAS SCHON ERLEDIGT IST ───────────────────────────────────────────
+  if (l.trotzdemTrainiert) {
+    return ohne({
+      kopf: "Ruhetag, trotzdem trainiert",
+      rest: l.erledigtTitel ? `${l.erledigtTitel}.` : "",
+      ton: "ink",
+    });
+  }
+  if (l.erledigt) {
+    const letzte = gemacht[gemacht.length - 1];
+    return ohne({
+      kopf: "Alles gemacht heute",
+      rest:
+        gemacht.length > 1
+          ? `${gemacht.length} Einheiten, zuletzt ${uhrzeit(letzte.von)}.`
+          : // Titel UND Zeit aus derselben Zeile — sonst stand der Titel der
+            // Morgeneinheit neben der Uhrzeit der Abendeinheit.
+            letzte
+            ? `${letzte.titel} seit ${uhrzeit(letzte.von)}.`
+            : // Ohne Startzeit gibt es keinen Block. Die Tatsache bleibt
+              // trotzdem wahr — nur der Nebensatz entfaellt.
+              `${l.erledigtTitel ?? "Erledigt"}.`,
+      ton: "brand",
+    });
+  }
+
+  // ── 5. DER RAHMEN, IN DEM DER TAG STEHT ─────────────────────────────────
+  // Nur wenn nichts mehr aussteht — sonst gewinnt das Fenster weiter unten.
+  if (!geplant && !(l.offeneZeilen ?? 0)) {
+    if (l.lager) {
+      return ohne({ kopf: "Trainingslager", rest: `Tag ${l.lager.tag} von ${l.lager.von}.`, ton: "brand" });
+    }
+    if (gemacht.length > 0) {
+      const letzte = gemacht[gemacht.length - 1];
+      return ohne({ kopf: `${letzte.titel} erledigt`, rest: `seit ${uhrzeit(letzte.von)}.`, ton: "brand" });
+    }
+    if (l.taper) {
+      return ohne({
+        kopf: "Taper läuft",
+        rest: l.taper.tageBis === 1 ? `morgen ${l.taper.rennen}.` : `noch ${l.taper.tageBis} Tage bis ${l.taper.rennen}.`,
+        ton: "brand",
+      });
+    }
+    if (l.ruhetag && !l.keinPlan) return ohne({ kopf: "Ruhetag", rest: "", ton: "brand" });
+    if (l.ohneDaten) {
+      return ohne({ kopf: "Noch keine Daten", rest: "verbinde dein Gerät, dann plane ich mit.", ton: "ink" });
+    }
+    return ohne({ kopf: "Nichts geplant", rest: "für heute.", ton: "ink" });
   }
 
   if (!geplant) {
-    if (gemacht.length > 0) {
-      const letzte = gemacht[gemacht.length - 1];
-      return { kopf: `${letzte.titel} erledigt`, rest: `seit ${uhrzeit(letzte.von)}.`, ton: "brand", fenster: null };
-    }
-    if (ruhetag) return { kopf: "Ruhetag", rest: "", ton: "brand", fenster: null };
-    return { kopf: "Nichts geplant", rest: "für heute.", ton: "ink", fenster: null };
+    // Es gibt offene Planzeilen, aber keine mit Dauer — also kein Block, ueber
+    // den sich ein Fenster rechnen liesse.
+    return ohne({ kopf: "Heute steht noch etwas an", rest: "im Plan, ohne feste Dauer.", ton: "ink" });
   }
 
+  // ── 5b. DIE EINHEIT IST VORBEI ──────────────────────────────────────────
+  //
+  // Ein Fussballtraining um 19:30, um 23 Uhr aufgerufen: "Kein freies Fenster
+  // vor 19:30" ist dann formal richtig und trotzdem Unsinn — der Zeitpunkt
+  // liegt hinter uns. Ohne Aufzeichnung wissen wir nicht, ob es stattfand;
+  // die Schlagzeile sagt deshalb, was feststeht, und nicht mehr.
+  if (geplant.bis <= jetzt) {
+    return ohne({
+      kopf: geplant.titel,
+      rest: geplant.unscharf ? "stand für heute an." : `war für ${uhrzeit(geplant.von)} geplant.`,
+      ton: "ink",
+    });
+  }
+
+  // ── 6. DAS FENSTER ──────────────────────────────────────────────────────
   // Eine Einheit ohne feste Uhrzeit gibt kein Ziel vor — dann zaehlt der
   // ganze Rest des Tages als moeglicher Zeitraum.
   const ziel = geplant.unscharf ? achse.bis : geplant.von;
   const roh = freiesFenster(achse.bloecke, jetzt, ziel);
 
   if (!roh) {
-    return {
+    return ohne({
       kopf: "Kein freies Fenster",
       rest: geplant.unscharf ? "mehr heute." : `vor ${uhrzeit(geplant.von)}.`,
       ton: "ink",
-      fenster: null,
-    };
+    });
   }
 
   const beginn = rundeBeginn(roh.von, roh.bis);
@@ -316,4 +477,11 @@ export function bestimmeUrteil(achse: Achse, ruhetag: boolean): Urteil {
     ton: "brand",
     fenster,
   };
+}
+
+/** Der erste Satz einer Massnahme — die Schlagzeile traegt keinen Absatz. */
+function kurz(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const s = text.split(/(?<=[.!?])\s/)[0].trim();
+  return s.length > 90 ? s.slice(0, 87).replace(/\s+\S*$/, "") + "…" : s;
 }

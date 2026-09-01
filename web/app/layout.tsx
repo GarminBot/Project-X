@@ -44,9 +44,34 @@ export default async function RootLayout({
       lang="de"
       className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col pb-16 sm:pb-0">
+      <head>
+        {/*
+          GEGEN DAS AUFBLITZEN. Laeuft blockierend im <head>, also bevor der
+          erste Pixel faellt: ohne das saehe jemand mit dunkler Wahl auf einem
+          hellen System bei JEDEM Seitenaufruf kurz die helle Fassung.
+
+          Bewusst winzig und ohne Abhaengigkeit — was hier steht, verzoegert
+          jeden Seitenaufbau. Ein Fehler (gesperrte Seitendaten, privater
+          Modus) darf ihn nicht aufhalten, deshalb das try/catch.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}",
+          }}
+        />
+      </head>
+      {/* Kein pb-16 mehr: die untere Reiterleiste ist entfallen, es gibt nur
+          noch das eine Menue in der Kopfzeile. */}
+      <body className="flex min-h-full flex-col">
         <Nav user={user ? { name: user.name, email: user.email } : null} isAdmin={admin} />
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">{children}</main>
+        {/* VOLLE BREITE. Das fruehere max-w-5xl (1024px) liess auf jedem
+            groesseren Monitor links und rechts leeren Rand. Die Seiten, die
+            von einer schmalen Spalte leben (Chat, Formulare, Fliesstexte),
+            bringen ihre eigene Begrenzung mit und bleiben unveraendert — nur
+            Dashboard und Analytics werden wirklich breit. Das Polster waechst
+            mit, sonst klebt der Inhalt am Fensterrand. */}
+        <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
         <footer className="border-t border-surface-border py-4 text-center text-xs text-muted">
           AI-Coach — keine medizinische Beratung, keine Diagnose. Bei Schmerzen oder Symptomen: Arzt konsultieren.
         </footer>

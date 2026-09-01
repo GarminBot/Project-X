@@ -33,6 +33,7 @@ import { mergeSkelett, rolleAusSessionTyp } from "./skeleton";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
 import { fehlenderFixTermin } from "./planNormalize";
+import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import {
   deletePlannedWorkoutByDate,
@@ -97,6 +98,11 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             title: { type: "string", description: "Kurztitel, nur bei set." },
             detail: { type: "string", description: "Umfang und Intensitaet, nur bei set." },
             durationMin: { type: "integer", description: "Dauer in Minuten, nur bei set. Ruhetag = 0." },
+            startTime: {
+              type: "string",
+              description:
+                "Startzeit als \"HH:MM\" in Ortszeit, nur bei set — und NUR, wenn sie wirklich feststeht (fixer Vereinstermin, Wettkampf, ausdrueckliche Abmachung). Sonst weglassen: dann steht die Einheit unter ihrem Tagesabschnitt, und die App behauptet keine Genauigkeit, die es nicht gibt.",
+            },
             outcome: {
               type: "string",
               enum: ["erledigt", "ausgefallen", "teilweise", "offen"],
@@ -129,6 +135,7 @@ type Operation = {
   title?: string;
   detail?: string;
   durationMin?: number;
+  startTime?: string;
   outcome?: "erledigt" | "ausgefallen" | "teilweise" | "offen";
   outcomeNote?: string;
   watchEligible?: boolean;
@@ -350,6 +357,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         title: op.title.trim(),
         detail: op.detail.trim(),
         slot,
+        // Nur uebernehmen, wenn als "HH:MM" lesbar — ein freier Text in
+        // dieser Spalte waere schlimmer als gar keine Uhrzeit.
+        startTime: startzeitAusSpalte(op.startTime) != null ? op.startTime : null,
         watchPlan: eligible ? { sport: op.watchSport!, steps } : null,
         // 16.1: der Typ entscheidet, wie stark diese Einheit gegatet wird.
         // Ohne Angabe aus dem Text ableiten statt null zu speichern — sonst
@@ -569,6 +579,10 @@ export async function ergaenzeFixenTermin(
     title: fehlt.titel,
     detail: fehlt.detail,
     slot: frei,
+    // Die Uhrzeit steht im Skelett-Hinweis ("Fussballtraining 19:30-21:00").
+    // Sie hier zu lesen ist verlaesslicher, als sie spaeter aus dem erzeugten
+    // Fliesstext zurueckzugewinnen.
+    startTime: startzeitText({ title: fehlt.titel, detail: fehlt.detail, slot: frei, day: weekdayShortZurich(date) }),
     watchPlan: null,
     // Fixe Termine werden im Gating nie herabgestuft (16.1) und nie auf die
     // Uhr gepusht — der Verein plant sie, nicht wir.

@@ -13,7 +13,7 @@
  */
 
 import type { Achse } from "@/lib/tagesachse";
-import { dauerText, uhrzeit } from "@/components/dashboard/TagesAchse";
+import { dauerText, uhrzeit } from "@/lib/zeitformat";
 
 export type ProtokollEintrag =
   /** Eine nuechterne Systemzeile: was das Geraet oder der Sync getan hat. */

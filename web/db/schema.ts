@@ -1842,6 +1842,26 @@ export const plannedWorkouts = pgTable("planned_workouts", {
    * dauerAusText bleibt als Rueckfall fuer beides.
    */
   durationMin: integer("duration_min"),
+  /**
+   * Startzeit in Ortszeit, "HH:MM". null heisst "keine feste Uhrzeit".
+   *
+   * DER ANLASS (belegt, 01.09.2026): Fynns Zeile "Fussballtraining (fix)"
+   * trug im Freitext "Fester Vereinstermin 19:30-21:00 Uhr" und im slot
+   * "ganztags". Die Tagesachse setzte sie deshalb auf die Slot-Mitte, also
+   * 13 Uhr — ein Abendtermin stand mittags. In Produktion tragen 51 von 23
+   * sichtbaren Planzeilen eine Uhrzeit im Freitext; das ist kein Randfall,
+   * sondern der Normalfall bei fixen Terminen.
+   *
+   * WARUM EINE SPALTE UND NICHT NUR DAS PARSEN: was der Coach ausdruecklich
+   * setzt, muss den Freitext schlagen koennen. Das Lesen aus dem Text bleibt
+   * daneben bestehen (lib/startzeit.ts) — es rettet den Altbestand, ohne dass
+   * irgendjemand neu planen muss.
+   *
+   * SLOT BLEIBT. Er traegt die 8.4-Reihenfolge (am < ganztags < pm) und die
+   * Identitaet der zweiten Tageseinheit. Die Startzeit ist die feinere
+   * Angabe, nicht ihr Ersatz.
+   */
+  startTime: text("start_time"),
   // ── IM GESPRAECH VEREINBART — ueberlebt eine Neuplanung ──────────────────
   //
   // DER ANLASS (belegt, 11.08.2026): der Athlet vereinbarte um 19:04 im Chat,

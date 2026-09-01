@@ -2423,6 +2423,12 @@ export async function setPlannedWorkout(
     /** Geplante Dauer in Minuten. */
     durationMin?: number | null;
     /**
+     * Startzeit in Ortszeit, "HH:MM". null loescht sie, undefined laesst sie
+     * stehen — der Unterschied zaehlt: ein Aufruf, der die Uhrzeit gar nicht
+     * erwaehnt, darf sie nicht wegwerfen.
+     */
+    startTime?: string | null;
+    /**
      * NUR wenn der Athlet diesen einen Tag ausdruecklich so vereinbart hat.
      *
      * Vorher pinnte JEDER Aufruf. Da edit_planned_workouts seit Session 25 der
@@ -2473,6 +2479,8 @@ export async function setPlannedWorkout(
         slot,
         sessionTyp: values.sessionTyp ?? null,
         durationMin: values.durationMin ?? null,
+        // undefined = nicht erwaehnt, also stehen lassen.
+        ...(values.startTime === undefined ? {} : { startTime: values.startTime }),
         // Herkunft mitziehen: /plan zeigt sie als "Eigener Phasenplan aus …".
         // Ohne diese Zeile behielt eine im Chat geaenderte Einheit die
         // Herkunft der urspruenglichen Neuplanung — die Anzeige behauptete
@@ -2529,6 +2537,7 @@ export async function setPlannedWorkout(
       slot,
       sessionTyp: values.sessionTyp ?? null,
       durationMin: values.durationMin ?? null,
+      startTime: values.startTime ?? null,
       // Vorgabe bleibt der bisherige Text — nur wer eine eigene Herkunft
       // mitgibt (etwa der rollende Lauf), ueberschreibt sie.
       note: values.note ?? "vom Coach direkt angepasst",
@@ -2559,6 +2568,11 @@ export async function replacePlannedWorkouts(
     slot?: string;
     /** Session-Typ nach 16.1 — steuert die Gate-Staerke (lib/gating.ts). */
     sessionTyp?: string | null;
+    /** Geplante Dauer in Minuten. Stand bisher nicht im Typ, wurde aber
+        laengst uebergeben — das Insert reicht das ganze Objekt durch. */
+    durationMin?: number | null;
+    /** Startzeit "HH:MM", null wenn nur der Tagesabschnitt feststeht. */
+    startTime?: string | null;
   }[],
   fromDate: string,
 ) {

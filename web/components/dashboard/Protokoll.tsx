@@ -23,7 +23,19 @@ export default function Protokoll({
   verbunden: string[];
 }) {
   return (
-    <section aria-labelledby="protokoll-titel" className="rise rise-2 flex min-h-0 flex-col">
+    /* FESTE HOEHE, innen gescrollt. Vorher wuchs die Spalte mit dem Inhalt:
+       an einem gespraechigen Tag schob sie die ganze Seite auseinander, an
+       einem stillen stand sie fast leer da. Eine feste Hoehe macht beides
+       gleich — und der Rest der Seite bleibt, wo er ist.
+
+       Die Obergrenze haengt am Fenster (calc), damit auf einem flachen
+       Laptop-Bildschirm nicht unten etwas abgeschnitten wird; die feste Zahl
+       daneben verhindert, dass die Spalte auf einem hohen Monitor ins
+       Uferlose waechst. */
+    <section
+      aria-labelledby="protokoll-titel"
+      className="rise rise-2 flex h-[26rem] min-h-0 flex-col lg:h-[min(40rem,calc(100vh-8.5rem))]"
+    >
       <div className="border-l-2 border-brand pl-3">
         <h2 id="protokoll-titel" className="text-[14px] font-medium leading-tight text-ink">
           Dein Coach
@@ -34,11 +46,11 @@ export default function Protokoll({
       </div>
 
       {eintraege.length === 0 ? (
-        <p className="mt-5 text-[13px] text-muted">
+        <p className="mt-4 flex-1 text-[13px] text-muted">
           Heute war noch nichts. Sobald deine Uhr synchronisiert oder der Coach sich meldet, steht es hier.
         </p>
       ) : (
-        <ol className="relative mt-5 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        <ol className="relative mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
           {/* Die Zeitachse selbst. Sie traegt keine Auskunft — jede Uhrzeit
               steht als Text daneben. */}
           <li aria-hidden="true" className="pointer-events-none absolute bottom-1 left-[3.1rem] top-1 w-px bg-hairline" />

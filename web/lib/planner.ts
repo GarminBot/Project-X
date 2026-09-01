@@ -54,6 +54,17 @@ export type PlanDay = {
    * weder Wochenvolumen noch Alltag des Athleten gut genug dafuer.
    */
   slot?: string;
+  /**
+   * Startzeit in Ortszeit, "HH:MM" — oder null, wenn nur der Tagesabschnitt
+   * feststeht.
+   *
+   * BEWUSST PFLICHT, nicht optional. Genau an den zwei Mapping-Stellen in
+   * lib/plan.ts sind schon zweimal Felder stillschweigend verlorengegangen,
+   * weil optionale Felder beim Typecheck nicht auffallen (siehe die
+   * Kommentare dort). Ein Pflichtfeld bricht den Compiler, sobald ein
+   * Erzeuger es vergisst.
+   */
+  startTime: string | null;
 };
 
 /**
@@ -165,7 +176,8 @@ export function generateWeekPlan(
         sessionTyp = "ruhe";
     }
 
-    return { date, day, title, detail, sessionTyp, status: i === 0 ? "heute" : "geplant" };
+    // Der Formel-Rueckfall kennt keine Uhrzeiten — er hat nur den Rhythmus.
+    return { date, day, title, detail, sessionTyp, startTime: null, status: i === 0 ? "heute" : "geplant" };
   });
 
   return skelett ? wendeSkelettAn(tage, skelett, { level, isBlockWeek, cocktail, strength }) : tage;

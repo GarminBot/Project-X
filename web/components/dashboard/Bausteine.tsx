@@ -2,9 +2,9 @@
  * Die wiederkehrenden Bauteile der Klartext-Sprache.
  *
  * Zwei Regeln halten sie zusammen:
- *  1. Eine Messung sieht IMMER gleich aus — Ziffern gleicher Breite, Skala mit
- *     beschrifteten Enden, Marke auf der Messkante. Wer eine Zahl sieht, weiss
- *     sofort, woran sie gemessen ist.
+ *  1. Eine Messung sieht IMMER gleich aus — Ziffern gleicher Breite, ein
+ *     Balken mit beschrifteten Enden, die Zahl gross daneben. Wer eine Zahl
+ *     sieht, weiss sofort, woran sie gemessen ist.
  *  2. Was fehlt, bleibt sichtbar leer und sagt WARUM. Ein geschaetzter Wert an
  *     der Stelle einer Messung waere die teuerste Luege, die diese App
  *     erzaehlen koennte.
@@ -13,7 +13,7 @@
 import type { ReactNode } from "react";
 
 /**
- * Eine waagrechte Messskala mit beschrifteten Enden und einer Marke.
+ * Ein waagrechter Messbalken mit beschrifteten Enden und der Zahl daneben.
  *
  * Nur die ENDEN tragen Zahlen. Ein voll beschriftetes Raster wuerde die eine
  * Zahl, um die es geht, in Rauschen ertraenken.
@@ -31,7 +31,7 @@ export function Skala({
   wert: number | null;
   min: number;
   max: number;
-  /** Was an der Marke steht. Ohne Angabe der gerundete Wert. */
+  /** Was als grosse Zahl links steht. Ohne Angabe der gerundete Wert. */
   anzeige?: string;
   linksLabel: string;
   rechtsLabel: string;
@@ -48,37 +48,72 @@ export function Skala({
         {hinweis ? <span className="text-[13px] text-muted">{hinweis}</span> : null}
       </div>
 
-      <div className="relative h-[2.6rem]">
-        {anteil != null && (
-          <span
-            style={{ left: `${anteil * 100}%` }}
-            className="tnum absolute top-0 -translate-x-1/2 whitespace-nowrap font-mono text-[13px] font-medium text-ink"
-          >
+      {/* ── DER BALKEN ────────────────────────────────────────────────────
+          Vorher stand hier nur eine Haarlinie mit einer 2px-Marke — richtig
+          fuer eine Messkante, aber zu leise fuer die Zahl, die die Seite
+          traegt. Jetzt eine Spur mit Fuellung: derselbe Messcharakter (die
+          Teilstriche bleiben, die Enden tragen weiterhin die einzigen Zahlen),
+          nur sichtbar.
+
+          Die Zahl steht LINKS und gross, nicht ueber der Marke: sie ist der
+          Wert, nicht eine Beschriftung der Position. */}
+      <div className="flex items-center gap-3">
+        {anteil != null ? (
+          <span className="tnum shrink-0 font-[family-name:var(--font-display)] text-[30px] font-medium leading-none text-ink">
             {anzeige ?? Math.round(wert as number)}
           </span>
+        ) : (
+          <span className="shrink-0 rounded-full border border-hairline px-2.5 py-1 text-[12px] text-muted">
+            Kein Wert
+          </span>
         )}
-        {/* Messkante */}
-        <div className="absolute left-0 right-0 top-[1.55rem] border-t border-rule">
-          {Array.from({ length: 21 }, (_, i) => (
-            <span
-              key={i}
-              style={{ left: `${(i / 20) * 100}%` }}
-              className={`absolute top-0 w-px ${i % 5 === 0 ? "h-[4px] bg-tick" : "h-[2px] bg-hairline"}`}
-            />
-          ))}
-          {anteil != null && (
-            <span
-              style={{ left: `${anteil * 100}%` }}
-              className="absolute -top-[11px] h-[15px] w-[2px] -translate-x-1/2 bg-brand"
-            />
-          )}
+
+        <div className="min-w-0 flex-1">
+          {/* Der Balken traegt seinen Wert auch fuer Vorleser — vorher stand
+              dort nur die nackte Zahl ohne Bezug zur Spanne. */}
+          <div
+            role={anteil == null ? undefined : "meter"}
+            aria-label={titel}
+            aria-valuenow={anteil == null ? undefined : Math.round(wert as number)}
+            aria-valuemin={min}
+            aria-valuemax={max}
+            aria-valuetext={anteil == null ? undefined : `${anzeige ?? Math.round(wert as number)} von ${max}`}
+            className="relative h-[0.7rem] overflow-hidden rounded-full bg-surface-2"
+          >
+            {anteil != null && (
+              // Keine Bewegung: Bausteine ist eine Server Component ohne
+              // Zustand, die Breite steht beim ersten Rendern fest — eine
+              // transition koennte hier nie feuern.
+              <span
+                style={{ width: `${Math.max(1.5, anteil * 100)}%` }}
+                className="absolute inset-y-0 left-0 rounded-full bg-brand"
+              />
+            )}
+            {/* Teilstriche AUF dem Balken. Innerhalb der Fuellung hell, davor
+                dunkel — sonst verschwaende die Skala im Akzent. */}
+            {Array.from({ length: 9 }, (_, i) => {
+              const p = ((i + 1) / 10) * 100;
+              const drin = anteil != null && p < anteil * 100 - 1;
+              return (
+                <span
+                  key={i}
+                  style={{ left: `${p}%` }}
+                  className={`absolute inset-y-0 w-px ${
+                    drin ? "bg-[color:var(--brand-foreground)] opacity-45" : "bg-tick"
+                  }`}
+                />
+              );
+            })}
+          </div>
+          <div className="mt-1 flex justify-between">
+            <span className="tnum font-mono text-[10px] text-faint">{linksLabel}</span>
+            <span className="tnum font-mono text-[10px] text-faint">{rechtsLabel}</span>
+          </div>
         </div>
-        <span className="tnum absolute left-0 top-[1.9rem] font-mono text-[10px] text-faint">{linksLabel}</span>
-        <span className="tnum absolute right-0 top-[1.9rem] font-mono text-[10px] text-faint">{rechtsLabel}</span>
       </div>
 
       {anteil == null && (
-        <p className="-mt-2 text-[13px] text-muted">Noch kein Wert — sobald Daten da sind, steht die Marke hier.</p>
+        <p className="mt-1 text-[13px] text-muted">Sobald ein Wert vorliegt, steht er hier.</p>
       )}
     </div>
   );

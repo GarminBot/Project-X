@@ -551,19 +551,49 @@ export async function loadOverloadVerdict(
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
   ]);
-  // Dieselbe Zusammenfuehrung wie in lib/coach.ts und app/analytics/page.tsx.
-  const activities = mergeDuplicateActivities(rohAktivitaeten, sourcePriority ?? undefined);
+  lastZeilenWarnung(rohAktivitaeten.length, "loadOverloadVerdict");
+  return urteileUeberlastung({
+    // Dieselbe Zusammenfuehrung wie in lib/coach.ts und app/analytics/page.tsx.
+    activities: mergeDuplicateActivities(rohAktivitaeten, sourcePriority ?? undefined),
+    healthDays,
+    performanceSettings,
+    today,
+    sex,
+  });
+}
 
+/**
+ * Dasselbe Urteil, aber mit BEREITS GELADENEN Daten.
+ *
+ * Herausgeloest, weil das Dashboard Aktivitaeten und Gesundheitsdaten ohnehin
+ * in der Hand hat: loadOverloadVerdict haette sie ein zweites Mal geholt, auf
+ * der meistbesuchten Seite der App. Reine Rechnung, keine Abfrage — und EINE
+ * Aufloesung fuer beide Aufrufer statt zweier, die auseinanderlaufen koennen.
+ */
+export function urteileUeberlastung(p: {
+  activities: LoadActivity[];
+  healthDays: {
+    date: string;
+    hrv: number | null;
+    restingHr: number | null;
+    restingHrMethod?: string | null;
+    sleepHours: number | null;
+    stressScore?: number | null;
+  }[];
+  performanceSettings: PerformanceSettings | null;
+  today: string;
+  sex?: string | null;
+}): OverloadVerdict {
+  const { activities, healthDays, performanceSettings, today, sex } = p;
   const dailyLoadByDate = new Map<string, number>();
   for (const a of activities) {
     dailyLoadByDate.set(a.date, (dailyLoadByDate.get(a.date) ?? 0) + activityLoad(a, performanceSettings));
   }
   const from = new Date(`${today}T00:00:00Z`);
   from.setUTCDate(from.getUTCDate() - 7);
-  lastZeilenWarnung(rohAktivitaeten.length, "loadOverloadVerdict");
   const loadSeries = computeLoadSeries(dailyLoadByDate, from.toISOString().slice(0, 10), today, "voll");
 
-  // getActivities liefert neueste zuerst — für den Trend brauchen wir sie
+  // getActivities liefert neueste zuerst — fuer den Trend brauchen wir sie
   // chronologisch, und nur die bewerteten Einheiten.
   const recentRpe = activities
     .filter((a) => a.rpe != null)
@@ -585,7 +615,7 @@ export async function loadOverloadVerdict(
     tsbSeries: loadSeries.map((d) => d.tsb),
     weeklyVolumeJumpPct: wochenVolumenSprung(activities, today),
     recentRpe,
-    stressWerte: healthDays.map((h) => h.stressScore),
+    stressWerte: healthDays.map((h) => h.stressScore ?? null),
     zweitsignalPflicht,
     flagWochenInFolge: flagWochenRueckblick({
       days: overloadTage,

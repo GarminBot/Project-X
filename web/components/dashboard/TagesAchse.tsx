@@ -40,22 +40,12 @@ export type AchsenStille = {
   label: string;
 };
 
-export function uhrzeit(std: number): string {
-  const h = Math.floor(std);
-  const m = Math.round((std - h) * 60);
-  if (m === 60) return `${String(h + 1).padStart(2, "0")}:00`;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
+import { uhrzeit, dauerText } from "@/lib/zeitformat";
 
-export function dauerText(minuten: number): string {
-  const m = Math.round(minuten);
-  if (m < 60) return `${m} Min`;
-  const h = Math.floor(m / 60);
-  const rest = m % 60;
-  // Die Restminuten brauchen ihre Einheit: "1 Std 4" liest sich wie ein
-  // abgeschnittener Satz, nicht wie eine Dauer.
-  return rest === 0 ? `${h} Std` : `${h} Std ${rest} Min`;
-}
+// Liegen in lib/zeitformat.ts — eine Bibliothek darf nicht von einer
+// Komponente abhaengen. Hier nur weitergereicht, damit bestehende Importe
+// unveraendert weiterlaufen.
+export { uhrzeit, dauerText } from "@/lib/zeitformat";
 
 const ART_WORT: Record<AchsenBlock["art"], string> = {
   gemacht: "absolviert",

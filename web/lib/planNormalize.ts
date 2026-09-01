@@ -34,6 +34,8 @@ export type NormalisierbarerTag = {
   sessionTyp?: string;
   /** Geplante Dauer in Minuten. 0 = Ruhetag. */
   durationMin?: number;
+  /** Startzeit "HH:MM", null wenn nur der Tagesabschnitt feststeht. */
+  startTime?: string | null;
   /**
    * Nur bei BESTEHENDEN Zeilen gesetzt (im Gespraech vereinbart, `pinned`).
    *
