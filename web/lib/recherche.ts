@@ -98,15 +98,54 @@ const GESUNDHEIT = [
 ];
 
 /**
+ * Woerter, die einen Gesundheitsbegriff als TEILSTRING enthalten, ohne
+ * gesundheitsnah zu sein. Sie werden vor der Pruefung entfernt.
+ *
+ * WARUM ES DIESE LISTE BRAUCHT: gemessen wurden 4 von 12 realistischen
+ * Sachfragen falsch hochgestuft — "Wir reisen nach Livigno" und "Wo gut
+ * speisen in Davos?" ueber das "eisen" in der Wortmitte, "Impuls-Trainer"
+ * ueber "puls", "Welchen Schlafsack?" ueber "schlaf". Die Folge ist nicht
+ * bloss ein Umweg: eine hochgestufte Frage laeuft ueber Europe PMC und
+ * danach ueber eine Websuche, die auf zehn Fachdomains begrenzt ist. Ueber
+ * Schlafsaecke findet sie dort garantiert nichts, und der Athlet bekaeme
+ * "dazu gibt die Literatur wenig her" auf eine Ausruestungsfrage.
+ *
+ * WARUM NICHT EINFACH EINE WORTGRENZE (`\bBEGRIFF`): gemessen bricht die
+ * genau die Komposita, wegen derer der Teilstring-Vergleich gewaehlt wurde —
+ * "Tiefschlaf", "Nachtschlaf", "Ruhepuls", "Maximalpuls", "Belastungspuls"
+ * und "Trainingspuls" faenden dann keinen Treffer mehr (6 Verluste), waehrend
+ * "Schlafsack" und "Eisenbahn" trotzdem durchfielen. Diese Liste ist der
+ * chirurgische Gegenentwurf: sie waechst mit belegten Faellen und kann per
+ * Konstruktion keinen echten Treffer verlieren, weil sie nur ganze Woerter
+ * entfernt, in denen der Begriff nachweislich etwas anderes bedeutet.
+ *
+ * Die Stammformen reichen: aus "reisen" wird nach dem Entfernen von "reise"
+ * ein "n", und "weise" deckt beweisen/hinweisen/verweisen mit ab.
+ */
+const HARMLOSE_TEILSTRINGE = [
+  "eisenbahn", // "Mit der Eisenbahn nach Zermatt"
+  "schlafsack", // Ausruestung, keine Schlaffrage
+  "impuls", // "Impuls-Trainer"
+  "reise", // reisen, abreisen, Anreise
+  "speise", // speisen, Speisekarte
+  "preise", // Preise, preisen — haeufig bei Startgeld-Fragen
+  "kreise",
+  "gleise",
+  "weise", // beweisen, hinweisen, verweisen
+];
+
+/**
  * Stuft eine Frage auf "wissenschaft" hoch, wenn sie Gesundheit beruehrt.
  *
  * Teilstring-Vergleich mit Absicht: deutsche Komposita ("Schlafqualitaet",
  * "Eisenmangel", "Muskelkater") wuerden an einer Wortgrenze scheitern. Genau
  * diese Falle hat in diesem Projekt schon die Wettkampf-Erkennung getroffen,
- * wo "Neujahrscup" an `\bcup\b` vorbeilief.
+ * wo "Neujahrscup" an `\bcup\b` vorbeilief. Die Kehrseite davon faengt
+ * HARMLOSE_TEILSTRINGE ab.
  */
 export function istGesundheitsnah(text: string): boolean {
-  const t = text.toLowerCase();
+  let t = text.toLowerCase();
+  for (const w of HARMLOSE_TEILSTRINGE) t = t.split(w).join(" ");
   return GESUNDHEIT.some((w) => t.includes(w));
 }
 
