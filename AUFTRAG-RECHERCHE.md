@@ -466,3 +466,27 @@ Suchmaschinen indexieren Wetterseiten, nicht deren Inhalt von heute. Das ist kei
 **Ein Fund beim Testen:** *„Zuerich"* fand nichts — Open-Meteo kennt nur *„Zürich"*. Der System-Prompt des Coachs ist durchgehend in ASCII-Umschreibung geschrieben, er wird also genau so schreiben. Ohne den ergänzten Umlaut-Rückfall wäre die grösste Stadt des Landes nicht abfragbar gewesen. Der zweite Versuch läuft nur, wenn der erste nichts fand, und darf danebenliegen — dann bleibt es bei der ehrlichen Fehlmeldung.
 
 **Bewusst ohne Mock-Rückfall:** `getWeather` fällt bei einem Fehler auf Platzhalterwerte zurück, weil es nur eine Kontextzeile füllt. Hier hat der Athlet ausdrücklich gefragt — eine erfundene Vorhersage für einen Wettkampfort wäre schlimmer als ein ehrliches „ging nicht".
+
+
+## Nachtrag: der Coach hat die Recherche nicht benutzt (01.09.2026)
+
+Aufgekommen durch die Rückfrage, ob der Coach denn nicht auch **ohne** eigenes Werkzeug recherchieren könne. Die Antwort ist **doch, technisch reicht das weit** — live geprüft mit zwei Fragen, für die es kein Werkzeug gibt: *„Wann findet der Zürich Marathon 2027 statt?"* (11. April 2027, Start 08:00 Quaibrücke) und *„Welche neuen Laufschuhe hat On 2026?"* (Cloudmonster 3, mit Preisen und Quelle). Der `sache`-Pfad ist eine freie Websuche **ohne** Domain-Filter; die Themengrenze im Prompt nennt „Ausruestung, Wettkaempfe und das Leben, soweit es sein Training beruehrt" und schliesst im Zweifel ein.
+
+**Das Problem war ein anderes: er hat sie nicht benutzt.** Am 01.09. um 13:13 fragte ein Athlet „Ich bin gerade in zug, wie ist das wetter?" — und bekam zwei Minuten später *„Da Zug nur ~15 km entfernt liegt, dürfte es dort praktisch identisch sein: 23–25°C"*. Extrapoliert statt recherchiert, mit erfundener Zahl. Der Recherche-Cache in Produktion zeigte für den ganzen Zeitraum **genau einen** Eintrag, und das war eine Wissensfrage.
+
+**Reproduziert und behoben**, je drei Läufe gegen das echte Modell:
+
+| Zustand | Verhalten |
+|---|---|
+| ohne Regel, ohne Werkzeug *(der Vorfall)* | 3/3 geschätzt — Wohnort statt gefragtem Ort |
+| **mit Regel, ohne Werkzeug** | 3/3 `consult_framework`, `art: sache` |
+| mit Regel und Werkzeug | 3/3 `get_weather {"ort":"Zug, Schweiz"}` |
+
+Die mittlere Zeile ist die wichtigste: die neue Regel `SACHFRAGEN` wirkt **allein**, also auch für künftige Fragen ohne Werkzeug. Auslöser war nicht, dass der Coach die Recherche nicht kannte — bei einer Frage ohne jeden Kontextbezug (Startgeld) recherchierte er auch vorher schon, 3/3 —, sondern dass ein **ähnlicher Wert im Kontext stand** und naheliegender war als eine Suche.
+
+**Zweiter Fund derselben Prüfung** (55 Befunde, 17 nach adversarischer Gegenprobe bestätigt): `bestimmeArt` stufte 4 von 12 realistischen Sachfragen falsch auf den Wissenschaftsweg hoch, weil `eisen` in *reisen/speisen/preisen* steckt, `puls` in *Impuls*, `schlaf` in *Schlafsack*. Behoben mit einer Ausschlussliste — **nicht** mit einer Wortgrenze, die gemessen 6 echte Fälle gebrochen hätte (Tiefschlaf, Nachtschlaf, Ruhepuls, Maximalpuls, Belastungspuls, Trainingspuls) und dabei nur 4 der 6 Fehlalarme löste.
+
+**Benannt, aber bewusst nicht gebaut** (drei bestätigte Befunde derselben Prüfung):
+- Die Recherche läuft mit `notwendig: false` — bei erschöpftem Call-Budget fällt sie ersatzlos weg. Vertretbar: eine Antwort ohne Recherche ist besser als keine.
+- `MAX_TOKENS = 1500` deckelt Antwort **und** Denken. Reisst die Antwort mittendrin ab, ist das JSON kaputt, und der Coach bekommt „Die Websuche ist fehlgeschlagen" statt eines Teilergebnisses — ohne zweiten, kürzeren Versuch. Bei GLM mit `effort: low` ist der Denk-Anteil klein (gemessen 48–66 Tokens), das Risiko also gering.
+- Nur der Chat kann recherchieren; die proaktiven Nachrichten bekommen nur `edit_planned_workouts` und `schedule_message`. Bewusst so — sie leben im Zeitbudget eines Cron-Laufs.
