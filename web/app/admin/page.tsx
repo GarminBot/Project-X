@@ -1323,6 +1323,20 @@ export default async function AdminPage({
               )}
               .
             </p>
+            {/*
+              Das Messtor aus Phase 5 (siehe AUFTRAG-RECHERCHE.md): ungefragte
+              Recherche wurde geprueft und bewusst nicht gebaut, weil der
+              Bedarf fehlt. Diese Zeile ist die Bedingung, unter der die
+              Entscheidung neu zu treffen waere — sichtbar statt in einem
+              Dokument vergraben.
+            */}
+            {recherche.eintraege < 10 && (
+              <p className="text-xs text-zinc-500">
+                Ungefragte Recherche wurde geprüft und bewusst nicht gebaut (kein Bedarf, und sie würde das
+                Zeitbudget des Morgengrusses sprengen). Neu zu bewerten wäre das erst ab <strong>10 Einträgen</strong>{" "}
+                mit einer Trefferquote über 0 — also wenn Athleten wirklich regelmässig nachfragen.
+              </p>
+            )}
             <ul className="space-y-1 text-sm">
               {recherche.zeilen.map((z, i) => (
                 <li key={i} className="flex flex-wrap items-baseline gap-x-2 border-b border-zinc-100 pb-1 dark:border-zinc-800">

@@ -409,4 +409,40 @@ Beides gehört ins Referenzdokument — das ist deine Entscheidung, nicht meine,
 
 11 Prüfungen, darunter: jede DOI hat die Form `10.xxxx/...`, eine Beleglage besser als „keine" ohne Quellenangabe ist unmöglich, die Grenze muss mitgehen, die Einstufung wird im Text ausgeschrieben statt geschönt — und die Regression, dass die beiden bestehenden Wege des Werkzeugs unverändert funktionieren. Lint und Kodierung sauber.
 
-### Phase 5 — offen
+### Phase 5 — geprüft und bewusst NICHT gebaut (31.08./01.09.2026)
+
+Entworfen und von drei Skeptikern zerlegt (Lärm, Korrektheit, Ausführung). **Alle drei kamen auf „hält nicht stand" bzw. „nur mit Änderung", und der Entwurf selbst kam zum Schluss: es gibt keinen tragfähigen Auslöser.** Das ist das Ergebnis der Phase, nicht ihr Ausfall.
+
+#### Der Killer ist das Zeitbudget
+
+Die einzige Variante, die inhaltlich vertretbar schien — eine Zeile im Morgengruss, wenn der ohnehin rausgeht — liegt im proaktiven Lauf **vor** dem Morgengruss. Gemessen über 7 Tage in Produktion:
+
+| | |
+|---|---|
+| Garmin-Sync | 11–25 s |
+| Zweitmeinung | max 17.2 s |
+| **Recherche** | **~23 s** (zwei Aufrufe: Literatur → Fachweb) |
+| Morgengruss | max 23.1 s |
+| **Summe** | **~74 s bei `maxDuration = 60`** |
+
+Ein harter Vercel-Abbruch umgeht jedes `catch`. Die Variante würde also ausgerechnet den Morgengruss abwürgen — die Nachricht, an der die Qualität gemessen wird und die schon einmal wochenlang ausfiel.
+
+#### Drei weitere Befunde, jeder für sich ausreichend
+
+1. **Die scheinbar sicherste Variante ist die gefährlichste.** Einen personenbezogenen Befund („Ruhepuls seit 9 Tagen +4 bpm") und eine allgemeine Literaturaussage in **denselben Satz** zu stellen erzeugt eine Kausalaussage, die *keine der beiden Hälften enthält*. Genau die Klasse impliziter Fehlaussagen, die niemand bemerkt.
+2. **Dieselbe Recherche käme wiederholt.** `ki_zweitmeinung` ist ein einzelnes jsonb-Feld, das täglich überschrieben wird — es gibt keine Historie. Am Tag 15 bekommt das Modell praktisch dieselbe 60-Tage-Serie und dieselbe Anweisung und stellt dieselbe Frage. Der Cache macht die Wiederholung **gratis und damit unsichtbar**.
+3. **Der Bedarf existiert nicht.** Gemessen: 1 Recherche in 18 h Live-Betrieb, vom Athleten selbst ausgelöst. Ungefragt wären es ~7 Zweitmeinungs-Befunde pro Tag — das 120-Fache. Und heute bekommt ein Athlet bereits ~1.1 ungefragte Nachrichten täglich; eine weitere wäre **+90 % ungefragtes Volumen**.
+
+#### Was Phase 5 wollte, ist teilweise schon erfüllt
+
+Der Coach recherchiert **bereits von sich aus** — im Gespräch, wenn es angebracht ist. Belegt aus dem Live-Betrieb, 69 Sekunden nach der Frage eines Athleten:
+
+> „Gute Frage — und eine, bei der man schnell Scheinpräzision kriegt. Deshalb habe ich kurz in der Fachliteratur nachgesehen, statt dir eine Zahl aus dem Bauch zu nennen."
+
+Was Phase 5 zusätzlich brächte, ist Recherche *ohne* Anlass im Gespräch. Genau dort sitzt das Lärmrisiko, und genau dort ist der Nutzen null.
+
+#### Das Messtor, das die Entscheidung später trägt
+
+Ohne eine Zeile Code ablesbar auf `/admin` unter *Recherche-Speicher*: **erst wenn der reaktive Weg über 30 Tage ≥ 10 Aufrufe von echten Athleten zeigt und die Trefferquote über 0 liegt**, ist bewiesen, dass überhaupt Nachfrage besteht. Vorher ist jede proaktive Variante eine Wette.
+
+Kommt es später doch: das Zeitbudget muss zuerst gelöst sein (eigene Invocation statt im proaktiven Lauf), der Auslöser braucht eine Historie gegen Wiederholung, und Befund und Literaturaussage dürfen **nie** in denselben Satz.
