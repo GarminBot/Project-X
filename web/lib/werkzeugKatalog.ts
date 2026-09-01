@@ -177,6 +177,16 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
   },
   {
     gruppe: "Nachschlagen",
+    name: "get_weather",
+    wofuer:
+      "Wettervorhersage für einen beliebigen Ort, bis 16 Tage — echte Modelldaten (Open-Meteo), kein Suchergebnis.",
+    wann:
+      "Jede Frage nach Wetter, Hitze, Regen oder Wind an einem Ort, der NICHT sein Wohnort ist: Wettkampf auswärts, Trainingslager, Ferien. Auch für mehrere Tage am Wohnort — im Kontext steht nur das Wetter von heute.",
+    achtung:
+      "NICHT über consult_framework recherchieren: eine Websuche lieferte im Test eine vier Monate alte Vorhersage. Ab Tag 8 wird die Prognose unzuverlässig — als groben Trend weitergeben. Bei einem unbekannten Ortsnamen kommt eine ehrliche Fehlmeldung statt geratener Werte.",
+  },
+  {
+    gruppe: "Nachschlagen",
     name: "consult_framework",
     wofuer:
       "Zwei Wege: einen Abschnitt des Referenzdokuments im Volltext (Tabellen, Schwellenwerte, Zahlen) — oder ONLINE recherchieren, wenn das Dokument die Frage nicht hergibt.",

@@ -446,3 +446,23 @@ Was Phase 5 zusätzlich brächte, ist Recherche *ohne* Anlass im Gespräch. Gena
 Ohne eine Zeile Code ablesbar auf `/admin` unter *Recherche-Speicher*: **erst wenn der reaktive Weg über 30 Tage ≥ 10 Aufrufe von echten Athleten zeigt und die Trefferquote über 0 liegt**, ist bewiesen, dass überhaupt Nachfrage besteht. Vorher ist jede proaktive Variante eine Wette.
 
 Kommt es später doch: das Zeitbudget muss zuerst gelöst sein (eigene Invocation statt im proaktiven Lauf), der Auslöser braucht eine Historie gegen Wiederholung, und Befund und Literaturaussage dürfen **nie** in denselben Satz.
+
+---
+
+## Nachtrag: Wetter läuft NICHT über die Recherche (01.09.2026)
+
+Aufgekommen durch die Frage, ob der Coach das Wetter an einem anderen Ort nachsehen kann, ohne dass der Athlet ihn ins Profil einträgt. Antwort war: **nein** — und der Grund war nicht der fehlende Online-Zugriff, sondern eine unerreichbare Fähigkeit.
+
+`lib/weather.ts` konnte seit jeher **jeden** Ort geocodieren (Open-Meteo, kostenlos, kein Schlüssel). Aufgerufen wurde es aber an allen sieben Stellen ausschliesslich mit `profile.city`, es holte nur den **heutigen** Tag, und es gab **kein Werkzeug** dafür.
+
+**Der Live-Test zeigte, dass die Websuche hier nicht einspringen kann.** Über den echten Recherche-Weg mit *„Wetter Davos morgen"* kam zurück:
+
+> „Für den **11.05.2026** werden 90 % Niederschlagswahrscheinlichkeit angegeben" — bei einem Abruf am **01.09.** Daneben eine zweite Quelle mit „22 Grad", während die erste „4 bis 8 °C" nannte.
+
+Suchmaschinen indexieren Wetterseiten, nicht deren Inhalt von heute. Das ist kein Ausreisser, sondern die Bauart.
+
+**Gebaut:** `getForecast(ort, tage)` in `lib/weather.ts` (bis 16 Tage, mit Regen und Wind) und das Werkzeug `get_weather`. Es verweist in seiner Beschreibung ausdrücklich von `consult_framework` weg — sonst würde der Coach eine Wetterfrage recherchieren und veraltete Werte bekommen. Bewusst **kein** Sonderfall in `lib/recherche.ts`: die Recherche ist für Wissen gebaut (Quelle, Belastbarkeit, Fundstellen), das hier ist ein Messwert-Abruf; beides zu vermischen hätte dem Ergebnis eine Beleglage angeklebt, die es nicht hat.
+
+**Ein Fund beim Testen:** *„Zuerich"* fand nichts — Open-Meteo kennt nur *„Zürich"*. Der System-Prompt des Coachs ist durchgehend in ASCII-Umschreibung geschrieben, er wird also genau so schreiben. Ohne den ergänzten Umlaut-Rückfall wäre die grösste Stadt des Landes nicht abfragbar gewesen. Der zweite Versuch läuft nur, wenn der erste nichts fand, und darf danebenliegen — dann bleibt es bei der ehrlichen Fehlmeldung.
+
+**Bewusst ohne Mock-Rückfall:** `getWeather` fällt bei einem Fehler auf Platzhalterwerte zurück, weil es nur eine Kontextzeile füllt. Hier hat der Athlet ausdrücklich gefragt — eine erfundene Vorhersage für einen Wettkampfort wäre schlimmer als ein ehrliches „ging nicht".

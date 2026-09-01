@@ -22,6 +22,7 @@ import { SCHEDULE_TOOL, executeScheduleTool, type ScheduleToolInput } from "./sc
 import { LIVE_GARMIN_TOOL, executeLiveGarminTool, type LiveGarminToolInput } from "./liveGarminTool";
 import { MEAL_LOG_TOOL, executeMealTool, type MealToolInput } from "./mealTool";
 import { FRAMEWORK_TOOL, executeFrameworkTool, type FrameworkToolInput } from "./frameworkTool";
+import { WEATHER_TOOL, executeWeatherTool, type WeatherToolInput } from "./weatherTool";
 import { RACE_TOOL, executeRaceTool, type RaceToolInput } from "./raceTool";
 import { TRAINING_LOG_TOOL, executeTrainingLogTool, type TrainingLogToolInput } from "./trainingLogTool";
 import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTool";
@@ -41,6 +42,7 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   LIVE_GARMIN_TOOL,
   MEAL_LOG_TOOL,
   FRAMEWORK_TOOL,
+  WEATHER_TOOL,
   RACE_TOOL,
   TRAINING_LOG_TOOL,
   MEMORY_TOOL,
@@ -308,6 +310,9 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === FRAMEWORK_TOOL.name) {
       return await executeFrameworkTool(userId, toolUse.input as FrameworkToolInput);
+    }
+    if (toolUse.name === WEATHER_TOOL.name) {
+      return await executeWeatherTool(userId, toolUse.input as WeatherToolInput);
     }
     if (toolUse.name === RACE_TOOL.name) {
       return await executeRaceTool(userId, toolUse.input as RaceToolInput);
