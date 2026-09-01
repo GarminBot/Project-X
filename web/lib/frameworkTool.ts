@@ -25,7 +25,7 @@ export const FRAMEWORK_TOOL: Anthropic.Tool = {
     // ohnehin gleich darunter im Inhaltsverzeichnis. Doppelt kostete das rund
     // 500 Tokens bei jeder Nachricht.
     "Nachschlagen. DREI Wege: (1) `abschnitt` — ein Abschnitt des eigenen Referenzdokuments im Volltext, mit Tabellen und Schwellenwerten. (2) `frage` + `suchbegriff` — ONLINE recherchieren, wenn das Dokument die Frage NICHT hergibt. (3) `regel` — die Quelle hinter einer Steuerungsregel samt DOI und ihrer Grenze; das ist der Weg fuer \"warum gilt diese Zahl\". Nimm immer erst (1), wenn das Thema im Verzeichnis unten steht. Abschnitt 5 (taegliche Belastungssteuerung) steht schon in deinem Kontext.\n\n" +
-    "Online-Recherche (Weg 2): Gesundheits-, Ernaehrungs- und Trainingsfragen laufen ueber die Fachliteratur (Europe PMC) — dafuer MUSS der `suchbegriff` ENGLISCH sein, dort ist nichts auf Deutsch indexiert. Sachfragen (Ausruestung, Veranstaltungen, Vereine, Hersteller) laufen ueber eine Websuche, dort ist die Sprache der Frage richtig. Das Ergebnis ist ausdruecklich RECHERCHIERT — gib es mit Quelle weiter, nie als gerechnete oder im Dokument belegte Aussage.\n\n" +
+    "Online-Recherche (Weg 2): Gesundheits-, Ernaehrungs- und Trainingsfragen laufen ueber die Fachliteratur (Europe PMC) — dafuer MUSS der `suchbegriff` ENGLISCH sein, dort ist nichts auf Deutsch indexiert. Sachfragen laufen ueber eine freie Websuche, dort ist die Sprache der Frage richtig. Sachfrage heisst: alles Nachpruefbare, was nicht in seinem Kontext steht — Ausruestung, Veranstaltungen, Termine, Startgelder, Orte, Vereine, Hersteller. Die Liste ist NICHT abschliessend: im Zweifel such nach, statt zu schaetzen. Das Ergebnis ist ausdruecklich RECHERCHIERT — gib es mit Quelle weiter, nie als gerechnete oder im Dokument belegte Aussage.\n\n" +
     // KEINE Suchbegriff-Zeile hier. Die trugen die Werkzeuge, solange sie per
     // `defer_loading` nur ueber eine Regex-Suche auffindbar waren — seit dem
     // 26.08. gehen alle Werkzeuge bei jeder Nachricht mit (siehe den Kopf von
@@ -63,7 +63,7 @@ export const FRAMEWORK_TOOL: Anthropic.Tool = {
         type: "string",
         enum: ["wissenschaft", "sache"],
         description:
-          "Weg 2, optional. wissenschaft = Fachliteratur (Vorgabe fuer alles Gesundheitsnahe). sache = Ausruestung, Termine, Veranstaltungen. Im Zweifel weglassen — beruehrt die Frage Gesundheit, wird ohnehin die Fachliteratur genommen.",
+          "Weg 2, optional. wissenschaft = Fachliteratur (Vorgabe fuer alles Gesundheitsnahe). sache = Tatsachen ueber die Welt (Ausruestung, Termine, Veranstaltungen, Orte, Preise). Im Zweifel weglassen — beruehrt die Frage Gesundheit, wird ohnehin die Fachliteratur genommen.",
       },
       regel: {
         type: "string",
