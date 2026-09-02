@@ -72,20 +72,12 @@ export default function CoachChat({
   botUsername,
   whatsappNumber,
   coachName,
-  autoSenden,
 }: {
   initialMessages: Msg[];
   greeting: string;
   prefill?: string;
   /** Der Name, den der Coach traegt (Kai, Ruben, Mila — lib/coachStil.ts). */
   coachName?: string;
-  /**
-   * Den vorbelegten Text sofort abschicken. Gesetzt vom Antwortfeld des
-   * Dashboards: wer dort Enter drueckt, hat geschickt, nicht "vorbereitet".
-   * Aus der Aktivitaets-Detailansicht kommt der Text OHNE dieses Flag — dort
-   * soll er vor dem Senden noch sichtbar sein.
-   */
-  autoSenden?: boolean;
   /** Verbindungsstatus für die [[verbinden]]-Karte. Kommt aus /coach. */
   verbindungen?: VerbindungsStatus;
   linkCode?: string;
@@ -268,45 +260,6 @@ export default function CoachChat({
   const letzte = messages[messages.length - 1];
   const letzteMarker =
     letzte?.role === "assistant" ? leseMarker(letzte.content) : { text: "", chips: [], verbinden: false };
-
-  // Direktsenden vom Dashboard aus. Genau EINMAL (auch unter StrictMode), und
-  // die Parameter kommen sofort aus der Adresse — sonst ginge derselbe Text
-  // beim Neuladen ein zweites Mal raus. Verzoegert, nicht synchron: send()
-  // setzt Zustand, und das gehoert nicht in den Effekt-Rumpf.
-  //
-  // NUR MIT BELEG: der URL-Parameter allein reicht nicht. Sonst koennte ein
-  // fremder Link (/coach?prefill=…&senden=1) im Namen des Athleten eine
-  // Nachricht abschicken — und der Coach fuehrt Werkzeuge mit Schreibzugriff
-  // aus. Das Antwortfeld des Dashboards hinterlegt vor dem Absenden einen
-  // Wert im sessionStorage; eine fremde Seite kann das nicht.
-  const autoGesendet = useRef(false);
-  useEffect(() => {
-    if (autoGesendet.current) return;
-    // Den Beleg IMMER als Erstes lesen und loeschen — auch wenn danach nichts
-    // gesendet wird. Sonst bliebe er nach einem leeren Absenden liegen, und
-    // ein spaeterer fremder Link mit ?senden=1 faende ihn vor. Und er gilt nur
-    // 30 Sekunden: laenger braucht der Weg vom Dashboard hierher nie.
-    let beleg = false;
-    try {
-      const wert = sessionStorage.getItem("coach-direkt-senden");
-      sessionStorage.removeItem("coach-direkt-senden");
-      const seit = Number(wert);
-      beleg = Number.isFinite(seit) && seit > 0 && Date.now() - seit < 30_000;
-    } catch {
-      beleg = false;
-    }
-    if (!autoSenden || !prefill?.trim() || !beleg) return; // Text bleibt vorbelegt, der Athlet schickt selbst.
-    autoGesendet.current = true;
-    const url = new URL(window.location.href);
-    url.searchParams.delete("senden");
-    url.searchParams.delete("prefill");
-    window.history.replaceState(null, "", url.toString());
-    const id = setTimeout(() => void send(prefill), 0);
-    return () => clearTimeout(id);
-    // send haengt an Zustand, der sich bei jeder Nachricht aendert — hier soll
-    // nur der erste Aufruf zaehlen.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSenden, prefill]);
 
   const name = coachName ?? "Coach";
 

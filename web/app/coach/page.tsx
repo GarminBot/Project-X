@@ -10,21 +10,13 @@ export const metadata = { title: "Coach — AI-Coach" };
 export default async function CoachPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    prefill?: string;
-    senden?: string;
-    linked?: string;
-    code?: string;
-    error?: string;
-    connected?: string;
-    verbunden?: string;
-  }>;
+  searchParams: Promise<{ prefill?: string; linked?: string; code?: string; error?: string; connected?: string; verbunden?: string }>;
 }) {
   const user = await requireExistingUser();
   // Wie auf dem Dashboard: jeder Besuch holt einen liegengebliebenen
   // Hintergrund-Sync nach (eigene Invocation, blockiert das Rendern nicht).
   dispatchProactiveCheck(user.sub);
-  const [profile, history, verbindungen, { prefill, senden, linked, code, error, connected, verbunden: verbundenParam }] = await Promise.all([
+  const [profile, history, verbindungen, { prefill, linked, code, error, connected, verbunden: verbundenParam }] = await Promise.all([
     getAthleteProfile(user.sub),
     getCoachMessages(user.sub),
     getConnections(user.sub),
@@ -90,7 +82,6 @@ export default async function CoachPage({
       botUsername={process.env.TELEGRAM_BOT_USERNAME}
       whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
       coachName={nameFuerStil(profile.coachStyle)}
-      autoSenden={senden === "1"}
     />
   );
 }

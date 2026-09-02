@@ -1129,7 +1129,10 @@ export function renderGarminSnapshot(
   // Trainingssteuerung — die bleiben im Live-Werkzeug. Cache-vertraeglich:
   // ein Rekord aendert sich selten, und wenn, ist die eine Neuschreibung
   // genau richtig (neuer Rekord = neuer Fakt).
-  const rekorde = snap.bestleistungen
+  // `?? []` wie an allen anderen Lesestellen: der Schnappschuss ist jsonb,
+  // ein aelterer Stand ohne dieses Feld liess hier den GANZEN Chat mit einem
+  // 500er scheitern (und die Post-Workout-Nachricht gleich mit).
+  const rekorde = (snap.bestleistungen ?? [])
     .filter((b) => b.einheit === "sekunden" || b.einheit === "meter" || b.einheit === "hoehenmeter" || b.einheit === "watt")
     .map(formatBestleistung);
   if (rekorde.length) zeilen.push(`- Bestleistungen: ${rekorde.join(" | ")}`);

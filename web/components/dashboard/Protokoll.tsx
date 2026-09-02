@@ -8,20 +8,23 @@
  *
  * MASCHINENLESBAR: alles hier ist Text in einer geordneten Liste. Der einzige
  * grafische Anteil ist die Linie links, und die ist aria-hidden.
+ *
+ * Geschrieben und gelesen wird HIER (ProtokollChat): dieselbe API wie /coach,
+ * derselbe Verlauf — nur ohne Seitenwechsel.
  */
 
 import Link from "next/link";
 import type { ProtokollEintrag } from "@/lib/protokoll";
 import { uhrzeit } from "@/lib/zeitformat";
 import LiveUhr from "@/components/LiveUhr";
-import ProtokollListe from "./ProtokollListe";
-import ProtokollAntwort from "./ProtokollAntwort";
+import ProtokollChat from "./ProtokollChat";
 
 export default function Protokoll({
   eintraege,
   verbunden,
   coachName,
   zeitzone,
+  stand,
 }: {
   eintraege: ProtokollEintrag[];
   /** Welche Geraete den Tag beliefern — die zweite Kopfzeile. */
@@ -29,6 +32,8 @@ export default function Protokoll({
   /** Der Name, den der Coach traegt (Kai, Ruben, Mila — lib/coachStil.ts). */
   coachName: string;
   zeitzone?: string | null;
+  /** Serverstand dieses Renderns — siehe ProtokollChat. */
+  stand: string;
 }) {
   return (
     /* GENAU SO HOCH WIE DIE LINKE SPALTE. Auf dem Desktop fuellt die Sektion
@@ -48,53 +53,53 @@ export default function Protokoll({
         </p>
       </div>
 
-      {eintraege.length === 0 ? (
-        <p className="mt-4 flex-1 text-[13px] text-muted">
-          Heute war noch nichts. Sobald deine Uhr synchronisiert oder {coachName} sich meldet, steht es hier.
-        </p>
-      ) : (
-        <ProtokollListe>
-          {/* Die Zeitachse selbst. Sie traegt keine Auskunft — jede Uhrzeit
-              steht als Text daneben. */}
-          <li aria-hidden="true" className="pointer-events-none absolute bottom-1 left-[3.1rem] top-1 w-px bg-hairline" />
+      <ProtokollChat coachName={coachName} stand={stand} zeitzone={zeitzone}>
+        {eintraege.length === 0 ? (
+          <li className="text-[13px] text-muted">
+            Heute war noch nichts. Sobald deine Uhr synchronisiert oder {coachName} sich meldet, steht es hier.
+          </li>
+        ) : (
+          <>
+            {/* Die Zeitachse selbst. Sie traegt keine Auskunft — jede Uhrzeit
+                steht als Text daneben. */}
+            <li aria-hidden="true" className="pointer-events-none absolute bottom-1 left-[3.1rem] top-1 w-px bg-hairline" />
 
-          {eintraege.map((e, i) => {
-            const zeit =
-              e.typ === "jetzt" ? (
-                <span className="tnum block font-mono text-[10.5px] font-medium leading-tight text-ink">
-                  jetzt
-                  <br />
-                  <LiveUhr initial={uhrzeit(e.zeit)} zeitzone={zeitzone} />
-                </span>
-              ) : e.zeit == null || (e.typ === "einheit" && e.unscharf) ? (
-                <span aria-hidden="true" />
-              ) : (
-                <span className="tnum block font-mono text-[10.5px] leading-tight text-faint">{uhrzeit(e.zeit)}</span>
+            {eintraege.map((e, i) => {
+              const zeit =
+                e.typ === "jetzt" ? (
+                  <span className="tnum block font-mono text-[10.5px] font-medium leading-tight text-ink">
+                    jetzt
+                    <br />
+                    <LiveUhr initial={uhrzeit(e.zeit)} zeitzone={zeitzone} />
+                  </span>
+                ) : e.zeit == null || (e.typ === "einheit" && e.unscharf) ? (
+                  <span aria-hidden="true" />
+                ) : (
+                  <span className="tnum block font-mono text-[10.5px] leading-tight text-faint">{uhrzeit(e.zeit)}</span>
+                );
+
+              // Auf dem Handy steht der Tag direkt darueber schon als
+              // senkrechte Schiene. Alles, was ihn hier wiederholt, wird dort
+              // ausgeblendet — im DOM bleibt es, wer die Seite als Text liest,
+              // bekommt weiterhin alles.
+              const nurGross = e.typ !== "nachricht" && e.typ !== "jetzt";
+
+              return (
+                <li
+                  key={i}
+                  data-jetzt={e.typ === "jetzt" ? "" : undefined}
+                  className={`relative flex gap-3 ${nurGross ? "max-lg:hidden" : ""}`}
+                >
+                  <span className="w-[2.6rem] shrink-0 pt-[3px] text-right">{zeit}</span>
+                  <span className="min-w-0 flex-1 pl-2">
+                    <Inhalt e={e} coachName={coachName} />
+                  </span>
+                </li>
               );
-
-            // Auf dem Handy steht der Tag direkt darueber schon als
-            // senkrechte Schiene. Alles, was ihn hier wiederholt, wird dort
-            // ausgeblendet — im DOM bleibt es, wer die Seite als Text liest,
-            // bekommt weiterhin alles.
-            const nurGross = e.typ !== "nachricht" && e.typ !== "jetzt";
-
-            return (
-              <li
-                key={i}
-                data-jetzt={e.typ === "jetzt" ? "" : undefined}
-                className={`relative flex gap-3 ${nurGross ? "max-lg:hidden" : ""}`}
-              >
-                <span className="w-[2.6rem] shrink-0 pt-[3px] text-right">{zeit}</span>
-                <span className="min-w-0 flex-1 pl-2">
-                  <Inhalt e={e} coachName={coachName} />
-                </span>
-              </li>
-            );
-          })}
-        </ProtokollListe>
-      )}
-
-      <ProtokollAntwort coachName={coachName} />
+            })}
+          </>
+        )}
+      </ProtokollChat>
     </section>
   );
 }
@@ -133,7 +138,8 @@ function Inhalt({ e, coachName }: { e: ProtokollEintrag; coachName: string }) {
 
   // Nachrichten. Der volle Text bleibt im DOM — die Zeilenbegrenzung ist rein
   // optisch, damit ein Morgenbericht die Spalte nicht allein fuellt. Wer die
-  // Seite als Text liest, bekommt ihn ganz.
+  // Seite als Text liest, bekommt ihn ganz. Der Link fuehrt zum ganzen
+  // Verlauf ueber mehrere Tage.
   const eigen = e.von === "du";
   return (
     <Link

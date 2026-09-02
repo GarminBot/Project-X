@@ -78,4 +78,10 @@ test("Coach-Kontext: Trainings-Rekorde ja, Schritte-Rekorde nein", () => {
   // Ohne Rekorde keine Zeile.
   const leerText = renderGarminSnapshot({ ...snap, bestleistungen: [] });
   assert.ok(!leerText.includes("Bestleistungen"));
+  // Ein aelterer Stand OHNE das Feld (jsonb kennt kein Schema) darf nicht
+  // werfen — genau das hat am 02.09. den ganzen Chat mit einem 500er gestoppt.
+  const { bestleistungen: _weg, ...ohneFeld } = snap;
+  void _weg;
+  assert.doesNotThrow(() => renderGarminSnapshot(ohneFeld));
+  assert.ok(!renderGarminSnapshot(ohneFeld).includes("Bestleistungen"));
 });

@@ -78,10 +78,17 @@ export default function ActivitiesPanel({
   activities,
   last7Dates,
   performanceSettings = null,
+  nurListe = false,
 }: {
   activities: Activity[];
   last7Dates: string[];
   performanceSettings?: PerformanceSettings | null;
+  /**
+   * Nur die Liste, ohne die Belastungsbalken. Das Dashboard zeigt die Last
+   * seit dem Trainingsbogen als Wochenbalken dort — die Tagesbalken daneben
+   * waeren dieselbe Groesse ein zweites Mal.
+   */
+  nurListe?: boolean;
 }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [detailActivity, setDetailActivity] = useState<Activity | null>(null);
@@ -108,6 +115,7 @@ export default function ActivitiesPanel({
 
   return (
     <>
+      {!nurListe && (
       <div>
         <div className="flex items-baseline justify-between">
           <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Belastung · Trainingsdauer</span>
@@ -141,8 +149,9 @@ export default function ActivitiesPanel({
           ))}
         </div>
       </div>
+      )}
 
-      <section className="md:col-span-2">
+      <section className={nurListe ? "" : "md:col-span-2"}>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Letzte Aktivitäten</h2>
           {activities.length > 3 && (

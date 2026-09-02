@@ -24,7 +24,7 @@ import {
 } from "@/lib/repo";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
-import { currentHourZurich, lastDaysZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
+import { currentHourZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { getWeather } from "@/lib/weather";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { resolveSourceOrder } from "@/lib/sourcePriority";
@@ -44,6 +44,10 @@ import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import { nameFuerStil } from "@/lib/coachStil";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
+import { baueTrainingsbogen } from "@/lib/trainingsbogen";
+import { baueWochenvergleich } from "@/lib/wochenvergleich";
+import TrainingsBogen from "@/components/dashboard/TrainingsBogen";
+import WochenvergleichZeile from "@/components/dashboard/Wochenvergleich";
 
 export default async function Dashboard({
   searchParams,
@@ -161,7 +165,7 @@ export default async function Dashboard({
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
   );
-  const { plan, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await ladePlanSicht(user.sub, profile);
+  const { plan, tage: planTage, isCustom: hasCustomPlan, source: customPlanSource, currentPhase: phase } = await ladePlanSicht(user.sub, profile);
   // Anzeige-Phase: in der Deloadwoche gilt dieselbe Regel wie im Prompt,
   // sonst stuende "Deloadwoche" direkt ueber "70-80 % Volumen".
   const anzeigePhase = phasenAnzeige(profile, phase);
@@ -444,13 +448,39 @@ export default async function Dashboard({
     nachtBisStd: today?.sleepEndAt ? zonenTeile(today.sleepEndAt, profile.timezone).minuten / 60 : null,
   });
 
-  // Mini-Trends: letzte 7 Tage, ältester zuerst — dieselbe Quellenauswahl wie
-  // oben (activitySource/healthSource), damit "Umschalten" auch die Grafiken
-  // aktualisiert.
-  const last7Dates = lastDaysZurich(7).days;
-  const kmByDate = new Map<string, number>();
-  for (const a of activities) kmByDate.set(a.date, (kmByDate.get(a.date) ?? 0) + a.distanceKm);
-  const hrvByDate = new Map(healthDays.map((h) => [h.date, h.hrv]));
+  // ── DER TRAININGSBOGEN UND DIE LETZTEN SIEBEN TAGE ──────────────────────
+  //
+  // Dieselbe zusammengefuehrte Aktivitaetsliste wie ueberall, dieselbe
+  // Lastrechnung wie /analytics und Coach-Kontext (activityLoad in
+  // lib/trainingsbogen.ts). Der naechste A- oder B-Wettkampf gibt dem Bogen
+  // sein Ende und die Baender; ein C-Rennen steuert keinen Taper.
+  const bogen = baueTrainingsbogen({
+    einheiten: activities.map((a) => ({
+      date: a.date,
+      type: a.type,
+      durationMin: a.durationMin,
+      avgHr: a.avgHr ?? null,
+      rpe: a.rpe ?? null,
+      title: a.title,
+    })),
+    settings: profile.performanceSettings,
+    heute: todayIso,
+    plan: planTage.map((t) => ({ date: t.date, durationMin: t.durationMin ?? null, sessionTyp: t.sessionTyp ?? null })),
+    rennen:
+      upcoming && upcoming.priority !== "C" ? { name: upcoming.name, date: upcoming.date, priority: upcoming.priority } : null,
+    level: profile.level,
+  });
+  const vergleich = baueWochenvergleich(
+    activities.map((a) => ({
+      date: a.date,
+      durationMin: a.durationMin,
+      distanceKm: a.distanceKm,
+      avgHr: a.avgHr ?? null,
+      type: a.type,
+      title: a.title,
+    })),
+    todayIso,
+  );
 
   // ── DIE TAGESLAGE ────────────────────────────────────────────────────────
   //
@@ -621,6 +651,43 @@ export default async function Dashboard({
         healthStale && today?.bodyBattery != null && healthStand,
       ),
     },
+    // VO2max gehoert zu den Zahlen, nicht in eine eigene Karte darunter — dort
+    // sah sie aus wie ein Fremdkoerper. Je Sportart eine Zelle, sobald die
+    // Uhr eine liefert; ein zweites Geraet (Apple Health) kommt mit seiner
+    // Quelle dazu, nie unter dem Garmin-Etikett.
+    ...(garmin?.vo2maxRunning != null
+      ? [
+          {
+            label: "VO2max Laufen",
+            wert: String(garmin.vo2maxRunning),
+            einheit: "ml/kg/min",
+            notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
+          },
+        ]
+      : []),
+    ...(garmin?.vo2maxCycling != null
+      ? [
+          {
+            label: "VO2max Rad",
+            wert: String(garmin.vo2maxCycling),
+            einheit: "ml/kg/min",
+            notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
+          },
+        ]
+      : []),
+    ...(() => {
+      const alt = vo2maxAusMetrics(healthDays);
+      return alt && alt.quelle !== "Garmin"
+        ? [
+            {
+              label: "VO2max",
+              wert: String(alt.wert),
+              einheit: "ml/kg/min",
+              notiz: zusatz(`laut ${alt.quelle}`, alt.datum !== todayIso ? `Stand ${relativerTag(alt.datum, todayIso)}` : null),
+            },
+          ]
+        : [];
+    })(),
     {
       label: "Woche",
       wert: weekHours.toFixed(1),
@@ -805,6 +872,7 @@ export default async function Dashboard({
             verbunden={connectedDeviceNames}
             coachName={coachName}
             zeitzone={profile.timezone}
+            stand={new Date().toISOString()}
           />
         </div>
       </div>
@@ -816,33 +884,31 @@ export default async function Dashboard({
 
         {/* Die Leitplanke, unter der die Zahlen darueber zu lesen sind —
             jedes Glied sagt, was es ist: Sportart, Zyklus, Phase, Herkunft
-            des Plans. Vorher standen die Woerter nackt nebeneinander. */}
-        <dl className="flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-faint">
-          <div className="flex gap-1.5">
-            <dt>Sportart</dt>
-            <dd className="text-muted">{sportLabel(profile.sport)}</dd>
-          </div>
-          {zyklusAnzeige(profile) && (
-            <div className="flex gap-1.5">
-              <dt>Zyklus</dt>
-              <dd className="text-muted">{zyklusAnzeige(profile).replace(/^\s*·\s*/, "").replace("Zyklus-Woche ", "Woche ").replace("/4", " von 4")}</dd>
-            </div>
-          )}
-          <div className="flex gap-1.5">
-            <dt>Phase</dt>
-            <dd className="text-muted">
-              {anzeigePhase.label}
-              {anzeigePhase.focus ? ` — ${anzeigePhase.focus}` : ""}
-            </dd>
-          </div>
-          <div className="flex gap-1.5">
-            <dt>Plan</dt>
-            <dd className="text-muted">
-              {hasCustomPlan
-                ? `von ${coachName} erstellt${customPlanSource ? `, aus ${customPlanSource}` : ""}`
-                : "Standardplan nach Framework, noch nicht vom Coach angepasst"}
-            </dd>
-          </div>
+            des Plans. Als Tabelle mit Beschriftung links, nicht als ein
+            Fliesstext: der Phasen-Fokus des Coachs ist ein ganzer Absatz, und
+            in 12 px neben drei anderen Angaben war er nicht mehr lesbar. */}
+        <dl className="grid gap-x-6 gap-y-2 border-t border-hairline pt-4 text-[13.5px] leading-relaxed sm:grid-cols-[auto_minmax(0,1fr)]">
+          <dt className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint sm:pt-[3px]">Sportart</dt>
+          <dd className="text-ink">
+            {sportLabel(profile.sport)}
+            {zyklusAnzeige(profile) ? (
+              <span className="text-muted">
+                {" · "}
+                {zyklusAnzeige(profile).replace(/^\s*·\s*/, "").replace("Zyklus-Woche ", "Zyklus-Woche ").replace("/4", " von 4")}
+              </span>
+            ) : null}
+          </dd>
+          <dt className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint sm:pt-[3px]">Phase</dt>
+          <dd>
+            <span className="font-medium text-ink">{anzeigePhase.label}</span>
+            {anzeigePhase.focus ? <p className="mt-0.5 max-w-[80ch] text-muted">{anzeigePhase.focus}</p> : null}
+          </dd>
+          <dt className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint sm:pt-[3px]">Plan</dt>
+          <dd className="text-muted">
+            {hasCustomPlan
+              ? `Von ${coachName} erstellt${customPlanSource ? ` (${customPlanSource})` : ""}.`
+              : "Standardplan nach dem Framework — noch nicht vom Coach angepasst."}
+          </dd>
         </dl>
       </div>
 
@@ -878,28 +944,37 @@ export default async function Dashboard({
           nicht". Der Coach hat sein Feld rechts, der Plan sein Menue, der
           Sync laeuft von selbst, und die Quellen wechselt man auf /analytics. */}
 
+      {/* ── DER BOGEN ───────────────────────────────────────────────────────
+          Gemessene Fitness der letzten Wochen, Prognose aus dem Plan bis zum
+          naechsten Rennen. Ersetzt HRV-Trend und Kilometer je Tag — beides
+          steht in der Tiefe auf /analytics. */}
+      {bogen && (
+        <div className="mx-auto w-full max-w-[112rem]">
+          <TrainingsBogen bogen={bogen} />
+        </div>
+      )}
+
+      {/* ── LETZTE 7 TAGE UND LETZTE AKTIVITAETEN ───────────────────────── */}
+      <div className="mx-auto grid w-full max-w-[112rem] gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10">
+        <WochenvergleichZeile vergleich={vergleich} />
+        <div className="border-t border-hairline pt-4">
+          <ActivitiesPanel activities={activities} last7Dates={[]} performanceSettings={profile.performanceSettings} nurListe />
+        </div>
+      </div>
+
       {/* ── WAS DIE UHR SELBST RECHNET ──────────────────────────────────── */}
+      {/* Trainingsstatus und Readiness der Uhr, sofern sie welche liefert —
+          die VO2max steht oben bei den Zahlen. Liefert die Uhr sonst nichts,
+          entfaellt die Karte. */}
       <GarminPanel
         snapshot={garmin}
         heute={todayIso}
         stand={garminRow?.fetchedAt ?? null}
         ohneReadiness={garminReadiness != null}
+        ohneVo2max
         kompakt
-        alternativ={{ vo2max: vo2maxAusMetrics(healthDays), schritte: schritteHeute(null, todayIso, healthDays) }}
+        alternativ={{ vo2max: null, schritte: schritteHeute(null, todayIso, healthDays) }}
       />
-
-      {/* ── VERLAUF ─────────────────────────────────────────────────────── */}
-      <div className="grid gap-8 border-t border-hairline pt-6 md:grid-cols-2">
-        <MiniBars title="HRV-Trend" unit="ms" dates={last7Dates} valueByDate={hrvByDate} />
-        <MiniBars title="Kilometer je Tag" unit="km" dates={last7Dates} valueByDate={kmByDate} />
-      </div>
-
-      {/* ActivitiesPanel liefert ZWEI Geschwister (Belastungsbalken und Liste)
-          und erwartet dafuer ein dreispaltiges Raster — ohne das lagen beide
-          untereinander in voller Breite. */}
-      <div className="grid gap-8 border-t border-hairline pt-6 md:grid-cols-3">
-        <ActivitiesPanel activities={activities} last7Dates={last7Dates} performanceSettings={profile.performanceSettings} />
-      </div>
       {activities.length === 0 && (
         <p className="text-[13.5px] text-muted">
           Noch keine Trainings.{" "}
@@ -954,78 +1029,7 @@ const DEVICE_LABEL: Record<string, string> = {
   apple_health: "Apple Health",
 };
 
-function weekdayShort(iso: string): string {
-  return new Date(iso + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short" }).slice(0, 2);
-}
-
-function MiniBars({
-  title,
-  unit,
-  dates,
-  valueByDate,
-}: {
-  title: string;
-  unit: string;
-  dates: string[];
-  valueByDate: Map<string, number | null | undefined>;
-}) {
-  // Ein Tag OHNE Messung ist nicht dasselbe wie ein Tag mit dem Wert 0.
-  // Vorher wurde beides als Null-Balken gezeichnet — ein ausgefallener Sync
-  // sah damit optisch aus wie ein HRV-Einbruch. Jetzt: null = Luecke (grauer
-  // Strich), 0 = echte Null.
-  const values = dates.map((d) => valueByDate.get(d) ?? null);
-  const gemessen = values.filter((v): v is number => v != null);
-  const max = Math.max(...gemessen, 1);
-  const min = Math.min(...gemessen.filter((v) => v > 0), 0);
-  const span = max - min || 1;
-  const latest = values[values.length - 1];
-  const luecken = values.length - gemessen.length;
-
-  // Keine Karte mehr: eine Ueberschrift, die Balken, die Messkante darunter.
-  // Der Rahmen trug nichts bei ausser einer zweiten Gruppierung neben der,
-  // die das Raster ohnehin schon macht.
-  return (
-    <div>
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">{title}</span>
-        <span className="tnum font-mono text-[12px] text-muted">
-          {latest != null ? `${unit === "km" ? latest.toFixed(1) : Math.round(latest)} ${unit}` : "—"}
-        </span>
-      </div>
-      <div className="flex h-16 items-end gap-1">
-        {dates.map((d, i) => {
-          const v = values[i];
-          return (
-            <div key={d} title={v == null ? `${d}: keine Messung` : `${d}: ${v} ${unit}`} className="flex h-full flex-1 items-end">
-              <div
-                className={`w-full rounded-[2px] ${
-                  v == null ? "bg-hairline" : i === dates.length - 1 ? "bg-brand" : "bg-brand/30"
-                }`}
-                style={{ height: v == null || v === 0 ? "2px" : `${15 + 85 * ((v - min) / span)}%` }}
-              />
-            </div>
-          );
-        })}
-      </div>
-      <div className="flex gap-1 border-t border-rule pt-1">
-        {dates.map((d) => (
-          <span key={d} className="tnum flex-1 text-center font-mono text-[10px] text-faint">
-            {weekdayShort(d)}
-          </span>
-        ))}
-      </div>
-      {luecken > 0 && (
-        <p className="mt-1.5 text-[11px] text-faint">
-          {luecken === 1 ? "1 Tag ohne Messung" : `${luecken} Tage ohne Messung`} — nicht als Null gerechnet.
-        </p>
-      )}
-    </div>
-  );
-}
-
-
-// "am 2026-07-26" liest sich wie ein Datenbankauszug. Ein Coach sagt
-// "gestern".
+/** "heute", "gestern", "vorgestern" — sonst das Datum. */
 function relativerTag(datum: string, heute: string): string {
   if (datum === heute) return "heute";
   if (datum === shiftIsoDate(heute, -1)) return "gestern";

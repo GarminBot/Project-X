@@ -142,7 +142,11 @@ export function BelegZeile({ titel, zellen }: { titel: string; zellen: BelegZell
       <h2 id="belege-titel" className="mb-3 text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
         {titel}
       </h2>
-      <dl className="grid grid-cols-2 gap-x-5 gap-y-5 sm:grid-cols-3 lg:grid-cols-5 lg:gap-x-0">
+      {/* Ab lg fuellen die Zellen die Zeile gleichmaessig — es sind fuenf bis
+          acht (VO2max und Stress kommen dazu, wenn es sie gibt), und eine feste
+          Spaltenzahl liess sonst eine einzelne Zelle in eine zweite Zeile
+          rutschen. */}
+      <dl className="grid grid-cols-2 gap-x-5 gap-y-5 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] lg:gap-x-0">
         {zellen.map((z, i) => (
           <div
             key={z.label}

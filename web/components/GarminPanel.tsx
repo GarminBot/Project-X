@@ -114,6 +114,8 @@ export type GarminPanelProps = {
    */
   pruefhinweis?: string | null;
   ohneReadiness?: boolean;
+  /** Die VO2max steht auf dem Dashboard in der Belegzeile — hier dann weglassen. */
+  ohneVo2max?: boolean;
   /** true = nur die drei wichtigsten Zeilen (Dashboard). */
   kompakt?: boolean;
   /**
@@ -133,6 +135,7 @@ export default function GarminPanel({
   zeitzone,
   pruefhinweis = null,
   ohneReadiness = false,
+  ohneVo2max = false,
   kompakt = false,
   alternativ = null,
 }: GarminPanelProps) {
@@ -204,10 +207,15 @@ export default function GarminPanel({
     s.vo2maxRunning != null ? `Laufen ${s.vo2maxRunning}` : null,
     s.vo2maxCycling != null ? `Rad ${s.vo2maxCycling}` : null,
   ].filter(Boolean);
-  if (vo2.length) zeilen.push(<Wert key="vo2" k="VO2max" v={vo2.join(" · ")} />);
-  // Garmin ohne eigene VO2max, aber ein zweites Geraet liefert eine (Apple
-  // "Cardio Fitness"): zeigen, mit Quelle — nie unter dem Garmin-Etikett.
-  else if (altVo2) zeilen.push(<Wert key="vo2-alt" k={`VO2max (${altVo2.quelle})`} v={`${altVo2.wert} ml/kg/min`} />);
+  // Auf dem Dashboard steht die VO2max seit dem 02.09. in der Belegzeile
+  // neben Ruhepuls und HRV (ohneVo2max) — hier nur noch auf /analytics und
+  // /admin, wo die Karte die ganze Liste traegt.
+  if (!ohneVo2max) {
+    if (vo2.length) zeilen.push(<Wert key="vo2" k="VO2max" v={vo2.join(" · ")} />);
+    // Garmin ohne eigene VO2max, aber ein zweites Geraet liefert eine (Apple
+    // "Cardio Fitness"): zeigen, mit Quelle — nie unter dem Garmin-Etikett.
+    else if (altVo2) zeilen.push(<Wert key="vo2-alt" k={`VO2max (${altVo2.quelle})`} v={`${altVo2.wert} ml/kg/min`} />);
+  }
   if (pruefhinweis) {
     zeilen.push(
       <p key="vo2-pruef" className="col-span-full text-xs text-amber-700 dark:text-amber-400">
@@ -345,6 +353,12 @@ export default function GarminPanel({
   }
 
   const hinweis = alterHinweis(s.date, heute);
+
+  // Die kompakte Karte auf dem Dashboard zeigt nur, was sie hat. Bleibt
+  // nichts (aeltere Uhr ohne Trainingsstatus und Readiness, VO2max steht
+  // oben in der Belegzeile), entfaellt sie — eine leere Karte mit "Garmin
+  // hat nichts geliefert" sah aus wie ein Fehler, und war keiner.
+  if (kompakt && zeilen.length === 0) return null;
 
   return (
     <section className="rounded-2xl border border-surface-border bg-surface p-4">
