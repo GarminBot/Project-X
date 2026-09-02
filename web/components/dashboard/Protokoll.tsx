@@ -12,45 +12,48 @@
 
 import Link from "next/link";
 import type { ProtokollEintrag } from "@/lib/protokoll";
-import { uhrzeit } from "./TagesAchse";
+import { uhrzeit } from "@/lib/zeitformat";
+import LiveUhr from "@/components/LiveUhr";
+import ProtokollListe from "./ProtokollListe";
+import ProtokollAntwort from "./ProtokollAntwort";
 
 export default function Protokoll({
   eintraege,
   verbunden,
+  coachName,
+  zeitzone,
 }: {
   eintraege: ProtokollEintrag[];
   /** Welche Geraete den Tag beliefern — die zweite Kopfzeile. */
   verbunden: string[];
+  /** Der Name, den der Coach traegt (Kai, Ruben, Mila — lib/coachStil.ts). */
+  coachName: string;
+  zeitzone?: string | null;
 }) {
   return (
-    /* FESTE HOEHE, innen gescrollt. Vorher wuchs die Spalte mit dem Inhalt:
-       an einem gespraechigen Tag schob sie die ganze Seite auseinander, an
-       einem stillen stand sie fast leer da. Eine feste Hoehe macht beides
-       gleich — und der Rest der Seite bleibt, wo er ist.
-
-       Die Obergrenze haengt am Fenster (calc), damit auf einem flachen
-       Laptop-Bildschirm nicht unten etwas abgeschnitten wird; die feste Zahl
-       daneben verhindert, dass die Spalte auf einem hohen Monitor ins
-       Uferlose waechst. */
+    /* GENAU SO HOCH WIE DIE LINKE SPALTE. Auf dem Desktop fuellt die Sektion
+       ihre Rasterzelle absolut aus — die Zelle ist so hoch wie Urteil,
+       Bereitschaft und Achse zusammen, weil nur die linke Spalte die Zeile
+       traegt. Auf dem Handy eine feste Hoehe, innen gescrollt. */
     <section
       aria-labelledby="protokoll-titel"
-      className="rise rise-2 flex h-[26rem] min-h-0 flex-col lg:h-[min(40rem,calc(100vh-8.5rem))]"
+      className="flex h-[26rem] min-h-0 flex-col lg:absolute lg:inset-y-0 lg:left-8 lg:right-0 lg:h-auto"
     >
       <div className="border-l-2 border-brand pl-3">
         <h2 id="protokoll-titel" className="text-[14px] font-medium leading-tight text-ink">
-          Dein Coach
+          {coachName}
         </h2>
         <p className="text-[11.5px] leading-tight text-muted">
-          {verbunden.length > 0 ? `Verbunden mit ${verbunden.join(", ")}` : "Noch kein Gerät verbunden"}
+          Dein Coach{verbunden.length > 0 ? ` · verbunden mit ${verbunden.join(", ")}` : " · noch kein Gerät verbunden"}
         </p>
       </div>
 
       {eintraege.length === 0 ? (
         <p className="mt-4 flex-1 text-[13px] text-muted">
-          Heute war noch nichts. Sobald deine Uhr synchronisiert oder der Coach sich meldet, steht es hier.
+          Heute war noch nichts. Sobald deine Uhr synchronisiert oder {coachName} sich meldet, steht es hier.
         </p>
       ) : (
-        <ol className="relative mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pr-1">
+        <ProtokollListe>
           {/* Die Zeitachse selbst. Sie traegt keine Auskunft — jede Uhrzeit
               steht als Text daneben. */}
           <li aria-hidden="true" className="pointer-events-none absolute bottom-1 left-[3.1rem] top-1 w-px bg-hairline" />
@@ -61,7 +64,7 @@ export default function Protokoll({
                 <span className="tnum block font-mono text-[10.5px] font-medium leading-tight text-ink">
                   jetzt
                   <br />
-                  {uhrzeit(e.zeit)}
+                  <LiveUhr initial={uhrzeit(e.zeit)} zeitzone={zeitzone} />
                 </span>
               ) : e.zeit == null || (e.typ === "einheit" && e.unscharf) ? (
                 <span aria-hidden="true" />
@@ -76,43 +79,27 @@ export default function Protokoll({
             const nurGross = e.typ !== "nachricht" && e.typ !== "jetzt";
 
             return (
-              <li key={i} className={`relative flex gap-3 ${nurGross ? "max-lg:hidden" : ""}`}>
+              <li
+                key={i}
+                data-jetzt={e.typ === "jetzt" ? "" : undefined}
+                className={`relative flex gap-3 ${nurGross ? "max-lg:hidden" : ""}`}
+              >
                 <span className="w-[2.6rem] shrink-0 pt-[3px] text-right">{zeit}</span>
                 <span className="min-w-0 flex-1 pl-2">
-                  <Inhalt e={e} />
+                  <Inhalt e={e} coachName={coachName} />
                 </span>
               </li>
             );
           })}
-        </ol>
+        </ProtokollListe>
       )}
 
-      {/* Geschrieben wird im Chat, nicht hier: was hier steht, ginge sonst
-          durch ein zweites Eingabefeld, das denselben Verlauf anders fuehrt.
-          Das Feld traegt den Text als Entwurf hinueber. */}
-      <form action="/coach" method="get" className="mt-4 flex items-center gap-2 border-t border-hairline pt-4">
-        <label htmlFor="protokoll-antwort" className="sr-only">
-          Antwort an den Coach schreiben
-        </label>
-        <input
-          id="protokoll-antwort"
-          name="prefill"
-          placeholder="Antwort schreiben"
-          className="min-w-0 flex-1 rounded-full border border-hairline bg-surface px-3.5 py-2 text-[13px] text-ink placeholder:text-faint focus:border-brand focus:outline-none"
-        />
-        <button
-          type="submit"
-          aria-label="Zum Coach"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-[color:var(--background)] transition-transform duration-150 ease-out active:scale-[0.94]"
-        >
-          <span aria-hidden="true">↑</span>
-        </button>
-      </form>
+      <ProtokollAntwort coachName={coachName} />
     </section>
   );
 }
 
-function Inhalt({ e }: { e: ProtokollEintrag }) {
+function Inhalt({ e, coachName }: { e: ProtokollEintrag; coachName: string }) {
   if (e.typ === "jetzt") {
     return (
       <span className="flex items-center gap-2 pt-[3px]">
@@ -151,6 +138,7 @@ function Inhalt({ e }: { e: ProtokollEintrag }) {
   return (
     <Link
       href="/coach"
+      aria-label={`${eigen ? "Du" : coachName}: ${e.text}`}
       className={[
         "line-clamp-5 block rounded-[10px] px-3 py-2 text-[12.5px] leading-relaxed",
         eigen ? "bg-brand/12 text-ink" : "bg-surface-2 text-ink",

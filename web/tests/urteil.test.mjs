@@ -233,3 +233,24 @@ test("die Massnahme wird auf einen Satz gekuerzt, nicht auf einen Absatz", () =>
   });
   assert.equal(u.rest, "Heute nur locker in Zone 1.");
 });
+
+// ── Nachtraege aus der Pruefung vom 02.09. ────────────────────────────────
+import { stundeAusUhrzeit } from "../lib/tagesachse.ts";
+
+test("ganztaegig belegt (eigene Zeitangabe): kein Fenster, sondern 'Heute belegt'", () => {
+  const a = achse({
+    jetzt: 10,
+    bloecke: [{ art: "geplant", von: 18, bis: 19, titel: "Krafttraining", unscharf: false }],
+  });
+  const u = bestimmeUrteil(a, { ruhetag: false, erledigt: false, ganztagsBelegt: "Weg", offeneZeilen: 1 });
+  assert.equal(u.kopf, "Heute belegt");
+  assert.match(u.rest, /Weg, ganztägig/);
+  assert.equal(u.fenster, null);
+  assert.equal(u.ton, "ink");
+});
+
+test("stundeAusUhrzeit laesst 24:00 als Ende zu, sonst nichts ueber 23:59", () => {
+  assert.equal(stundeAusUhrzeit("24:00"), 24);
+  assert.equal(stundeAusUhrzeit("24:01"), null);
+  assert.equal(stundeAusUhrzeit("23:59"), 23 + 59 / 60);
+});

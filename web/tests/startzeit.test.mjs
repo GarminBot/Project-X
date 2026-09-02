@@ -121,10 +121,25 @@ test("AM/PM: mit Startzeit wird zugeordnet, ohne wird ehrlich unsicher", () => {
   assert.ok(pm.actual?.includes("Gym"), `Abendeinheit bekam: ${pm.actual}`);
   assert.ok(!am.actual?.includes("Gym"), "die Abendeinheit darf nicht der Morgeneinheit zugeschlagen werden");
 
-  // Fehlt bei EINER Zeile die Zeit, wird nicht geraten: beide bekommen
-  // dieselbe Liste. Das ist die dokumentierte Regel, und sie gilt weiter.
+  // Fehlt bei EINER Zeile die Zeit, entscheidet seit dem 02.09. die SPORTART
+  // (lib/sportFamilie.ts): "Gym" ist Kraft, "Lauf" ist Lauf — das Gym gehoert
+  // also auch ohne Uhrzeit zur Krafteinheit. Vorher bekamen beide dieselbe
+  // Liste, und das Dashboard sagte "Alles gemacht", obwohl das Krafttraining
+  // noch ausstand.
   const ohne = comparePlanToActual(geplant, [morgens, { ...abends, startZeit: null }]);
-  assert.equal(ohne[0].actual, ohne[1].actual, "ohne vollständige Zeiten wird nicht zugeordnet");
+  assert.ok(ohne.find((t) => t.planned === "Longrun")?.actual?.includes("Lauf"));
+  assert.ok(!ohne.find((t) => t.planned === "Longrun")?.actual?.includes("Gym"), "die Sportart trennt auch ohne Uhrzeit");
+  assert.ok(ohne.find((t) => t.planned === "Kraft")?.actual?.includes("Gym"));
+
+  // Die dokumentierte Regel gilt weiter, wo die Sportart NICHT trennt: zwei
+  // Laufeinheiten und ein Lauf ohne Zeit — dann wird nicht geraten, beide
+  // bekommen dieselbe Liste.
+  const zweiLaeufe = [
+    { date: "2026-08-30", day: "So", title: "Longrun", slot: "am" },
+    { date: "2026-08-30", day: "So", title: "Tempolauf", slot: "pm" },
+  ];
+  const unklar = comparePlanToActual(zweiLaeufe, [morgens, { ...morgens, title: "Lauf 2", startZeit: null }]);
+  assert.equal(unklar[0].actual, unklar[1].actual, "ohne vollständige Zeiten wird nicht zugeordnet");
 });
 
 test("ein normaler Tag mit EINER Einheit verhaelt sich unveraendert", () => {

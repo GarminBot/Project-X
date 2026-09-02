@@ -1,0 +1,11 @@
+-- RLS fuer die neue Tabelle, wie fuer jede Tabelle in public (Vorbild
+-- 0075_rls_riegel.sql). In Produktion setzt der Event-Trigger ensure_rls das
+-- ohnehin; hier steht es, damit eine frisch migrierte Datenbank denselben
+-- Stand hat und der Waechter (tests/rlsRiegel.test.mjs) nicht auf den
+-- Trigger angewiesen ist. Idempotent — ENABLE auf einer Tabelle, die RLS
+-- schon hat, ist ein No-op.
+--
+-- EIGENE Migration statt Nachtrag in 0084: die war bereits gegen Produktion
+-- und lokal angewendet, und eine angewandte Migration wird nicht mehr
+-- angefasst (CLAUDE.md, Abschnitt Migrationen).
+ALTER TABLE "tagesbloecke" ENABLE ROW LEVEL SECURITY;

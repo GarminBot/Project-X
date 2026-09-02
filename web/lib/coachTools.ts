@@ -29,6 +29,7 @@ import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTo
 import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "./healthLogTool";
 import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
 import { CALENDAR_TOOL, executeCalendarTool, type CalendarToolInput } from "./calendarTool";
+import { DAY_BLOCK_TOOL, executeDayBlockTool, type DayBlockToolInput } from "./tagesblockTool";
 import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
 import { CALENDAR_PROVIDERS } from "./repo";
 
@@ -49,6 +50,8 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   HEALTH_LOG_TOOL,
   NUTRITION_TOOL,
   CALENDAR_TOOL,
+  // Eigene Zeitangaben (Arbeit, Termine, wiederkehrend) — braucht keine App.
+  DAY_BLOCK_TOOL,
   // Phase 10: Live-Abrufe bei den verbundenen Apps. Definition, Suchbegriffe
   // und Ausfuehrung liegen je Werkzeug beieinander (lib/live/).
   ...LIVE_TOOLS,
@@ -331,6 +334,9 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === CALENDAR_TOOL.name) {
       return await executeCalendarTool(userId, toolUse.input as CalendarToolInput);
+    }
+    if (toolUse.name === DAY_BLOCK_TOOL.name) {
+      return await executeDayBlockTool(userId, toolUse.input as DayBlockToolInput);
     }
     const live = await fuehreLiveWerkzeugAus(userId, toolUse.name, toolUse.input);
     if (live !== null) return live;

@@ -22,6 +22,7 @@ import {
   sentNotifications,
   verarbeiteteUpdates,
   scheduledMessages,
+  tagesbloecke as tagesbloeckeTable,
   users,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
@@ -38,6 +39,7 @@ import type {
   TrainingSkeleton,
   KiZweitmeinung,
   WatchPlan,
+  Tagesblock,
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
@@ -61,6 +63,7 @@ import {
   waehlePrimaerquelle,
 } from "./sourcePriority";
 import { normalisiereSkelett } from "./skeleton";
+import { loeseZeitraum, type TagesblockAufgeloest } from "./tagesbloecke";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
 export type AthleteProfile = {
@@ -3593,6 +3596,132 @@ export async function setCalendarAccess(
     }
   });
   return { ok: true };
+}
+
+// ── EIGENE ZEITANGABEN (tagesbloecke) ───────────────────────────────────────
+//
+// Was der Athlet dem Coach ueber seinen Tag sagt ("bis 17 Uhr Arbeit", "jeden
+// Werktag"). Die Aufloesung auf einen Kalendertag liegt in lib/tagesbloecke.ts
+// — hier nur Lesen und Schreiben, damit Achse, Kontext und Planung dieselbe
+// Liste sehen.
+
+export type TagesblockWerte = {
+  title: string;
+  date?: string | null;
+  weekdays?: number[] | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  allDay?: boolean;
+  note?: string | null;
+  quelle?: string;
+};
+
+export async function getTagesbloecke(userId: string): Promise<Tagesblock[]> {
+  return db
+    .select()
+    .from(tagesbloeckeTable)
+    .where(eq(tagesbloeckeTable.userId, userId))
+    .orderBy(asc(tagesbloeckeTable.createdAt));
+}
+
+/** Was in einem Zeitraum gilt — ueber die EINE Aufloesung aus lib/tagesbloecke.ts. */
+export async function getTagesbloeckeAufgeloest(
+  userId: string,
+  vonIso: string,
+  bisIso: string,
+): Promise<TagesblockAufgeloest[]> {
+  const zeilen = await getTagesbloecke(userId);
+  return loeseZeitraum(zeilen, vonIso, bisIso);
+}
+
+export async function addTagesblock(userId: string, werte: TagesblockWerte): Promise<Tagesblock> {
+  const [row] = await db
+    .insert(tagesbloeckeTable)
+    .values({
+      userId,
+      title: werte.title,
+      date: werte.date ?? null,
+      weekdays: werte.weekdays ?? null,
+      startTime: werte.allDay ? null : (werte.startTime ?? null),
+      endTime: werte.allDay ? null : (werte.endTime ?? null),
+      allDay: werte.allDay ?? false,
+      note: werte.note ?? null,
+      quelle: werte.quelle ?? "chat",
+    })
+    .returning();
+  return row;
+}
+
+/** Felder, die NICHT uebergeben werden, bleiben stehen (undefined = nicht anfassen). */
+export async function updateTagesblock(
+  userId: string,
+  id: string,
+  werte: Partial<TagesblockWerte>,
+): Promise<Tagesblock | null> {
+  const [row] = await db
+    .update(tagesbloeckeTable)
+    .set({
+      ...(werte.title === undefined ? {} : { title: werte.title }),
+      ...(werte.startTime === undefined ? {} : { startTime: werte.startTime }),
+      ...(werte.endTime === undefined ? {} : { endTime: werte.endTime }),
+      ...(werte.allDay === undefined ? {} : { allDay: werte.allDay }),
+      ...(werte.weekdays === undefined ? {} : { weekdays: werte.weekdays }),
+      ...(werte.date === undefined ? {} : { date: werte.date }),
+      ...(werte.note === undefined ? {} : { note: werte.note }),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(tagesbloeckeTable.userId, userId), eq(tagesbloeckeTable.id, id)))
+    .returning();
+  return row ?? null;
+}
+
+/** true, wenn wirklich eine Zeile weg ist. Eine Regel nimmt ihre Ausnahmen mit (Cascade). */
+export async function deleteTagesblock(userId: string, id: string): Promise<boolean> {
+  const rows = await db
+    .delete(tagesbloeckeTable)
+    .where(and(eq(tagesbloeckeTable.userId, userId), eq(tagesbloeckeTable.id, id)))
+    .returning({ id: tagesbloeckeTable.id });
+  return rows.length > 0;
+}
+
+/**
+ * Ausnahme zu einer Regel an EINEM Tag: entfaellt, oder andere Zeiten/Titel.
+ *
+ * Ersetzt eine bestehende Ausnahme desselben Tages — zwei Ausnahmen fuer
+ * denselben Tag waeren zwei Wahrheiten. Nicht angegebene Felder erbt die
+ * Ausnahme von der Regel, damit "heute nur bis 15 Uhr" den Titel behaelt.
+ */
+export async function setzeTagesblockAusnahme(
+  userId: string,
+  regelId: string,
+  date: string,
+  werte: { entfaellt: true } | { entfaellt?: false; title?: string; startTime?: string | null; endTime?: string | null; allDay?: boolean },
+): Promise<Tagesblock | null> {
+  const [regel] = await db
+    .select()
+    .from(tagesbloeckeTable)
+    .where(and(eq(tagesbloeckeTable.userId, userId), eq(tagesbloeckeTable.id, regelId), isNull(tagesbloeckeTable.date)));
+  if (!regel || !regel.weekdays || regel.weekdays.length === 0) return null;
+  await db
+    .delete(tagesbloeckeTable)
+    .where(and(eq(tagesbloeckeTable.userId, userId), eq(tagesbloeckeTable.regelId, regelId), eq(tagesbloeckeTable.date, date)));
+  const entfaellt = werte.entfaellt === true;
+  const allDay = entfaellt ? regel.allDay : (werte.allDay ?? regel.allDay);
+  const [row] = await db
+    .insert(tagesbloeckeTable)
+    .values({
+      userId,
+      regelId,
+      date,
+      entfaellt,
+      title: entfaellt ? regel.title : werte.title || regel.title,
+      startTime: allDay ? null : entfaellt ? regel.startTime : (werte.startTime ?? regel.startTime),
+      endTime: allDay ? null : entfaellt ? regel.endTime : (werte.endTime ?? regel.endTime),
+      allDay,
+      quelle: regel.quelle,
+    })
+    .returning();
+  return row ?? null;
 }
 
 /**

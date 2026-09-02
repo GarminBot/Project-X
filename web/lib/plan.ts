@@ -19,6 +19,7 @@ import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
+import { passtZurEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { planStatus } from "./planRender";
 import {
   getActivities,
@@ -875,6 +876,9 @@ export function comparePlanToActual(
     slot?: string | null;
     outcome?: string | null;
     outcomeNote?: string | null;
+    /** Sportart der Uhr (watchPlan.sport) und Session-Typ — fuer die Sportart-Zuordnung. */
+    watchSport?: string | null;
+    sessionTyp?: string | null;
   }[],
   activities: {
     date: string;
@@ -883,6 +887,8 @@ export function comparePlanToActual(
     durationMin: number;
     /** ISO-Zeitstempel, falls die Quelle einen liefert (Garmin: garminDetail.startZeit). */
     startZeit?: string | null;
+    /** Typ der Quelle ("cycling", "Rad", "strength_training", …). */
+    type?: string | null;
   }[],
 ): PlanAdherenceDay[] {
   const byDate = new Map<string, typeof activities>();
@@ -899,9 +905,31 @@ export function comparePlanToActual(
     geplantProTag.set(p.date, list);
   }
 
+  // Sportart-Familie je Seite (lib/sportFamilie.ts). Ein Ruhetag oder eine
+  // Einheit ohne erkennbare Sportart hat null und passt zu allem — die
+  // bisherige Zuordnung bleibt dort unveraendert.
+  const familiePlan = (q: (typeof pastPlanned)[number]) =>
+    sportFamilie(q.title, watchSportHinweis(q.watchSport), q.sessionTyp === "kraft" ? "kraft" : null);
+  // Stravas generischer Typ "Workout" landet als "Kraft" in der Datenbank
+  // (lib/strava.ts TYPE_MAP) — auch fuer eine MX-Moto oder eine Ausfahrt,
+  // die jemand so hochgeladen hat. Traegt eine "Kraft"-Zeile Kilometer, ist
+  // der Typ nicht belastbar; dann entscheidet nur der Titel.
+  const familieAkt = (a: (typeof activities)[number]) =>
+    sportFamilie(a.title, a.distanceKm > 2 && /^kraft$/i.test(a.type ?? "") ? null : a.type);
+
   return pastPlanned.map((p) => {
-    const amTag = byDate.get(p.date) ?? [];
-    const geplantAmTag = geplantProTag.get(p.date) ?? [p];
+    // ── SPORTART ZUERST ─────────────────────────────────────────────────────
+    // Vorher zaehlte irgendeine Bewegung am Tag als "geplante Einheit
+    // gemacht": eine Radfahrt am Morgen erfuellte das Krafttraining am Abend,
+    // und das Dashboard sagte "Alles gemacht heute". Jetzt kommen nur
+    // Aktivitaeten in Frage, deren Sportart zur Einheit passt — und beim
+    // Zaehlen der geplanten Einheiten desselben Tages nur die, die dieselbe
+    // Aktivitaet ueberhaupt beanspruchen koennten. Sonst meldete ein Tag
+    // "Rad vormittags + Kraft abends" mit EINER Radfahrt weiterhin "teilweise"
+    // fuer beide, obwohl die Sportart die Zuordnung laengst entschieden hat.
+    const fp = familiePlan(p);
+    const amTag = (byDate.get(p.date) ?? []).filter((a) => passtZurEinheit(fp, familieAkt(a)));
+    const geplantAmTag = (geplantProTag.get(p.date) ?? [p]).filter((q) => q === p || passtZurEinheit(familiePlan(q), fp));
     const { eigene, zuordnungSicher } = ordneZu(geplantAmTag, amTag, p.slot);
     const done = eigene;
     const wasRestDay = REST_TITLE.test(p.title);
@@ -1007,7 +1035,7 @@ export async function getPlanAdherence(
   // Rueckfall auf das jsonb-Feld ist deshalb nicht noetig — und waere ein
   // zweiter Leser fuer denselben Fakt.
   return comparePlanToActual(
-    past,
+    past.map((p) => ({ ...p, watchSport: p.watchPlan?.sport ?? null })),
     activities.map((a) => ({ ...a, startZeit: a.startedAt ?? null })),
   );
 }

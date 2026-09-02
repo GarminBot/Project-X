@@ -24,13 +24,11 @@ import {
 } from "@/lib/repo";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
-import { syncAllProvidersAction } from "@/lib/actions";
 import { currentHourZurich, lastDaysZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { getWeather } from "@/lib/weather";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
-import { resolveSourceOrder, waehlbareQuellen } from "@/lib/sourcePriority";
+import { resolveSourceOrder } from "@/lib/sourcePriority";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
-import SubmitButton from "@/components/SubmitButton";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
 import GarminPanel from "@/components/GarminPanel";
 import TagesAchse from "@/components/dashboard/TagesAchse";
@@ -38,10 +36,14 @@ import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashbo
 import { baueAchse, bestimmeUrteil, type Tageslage } from "@/lib/tagesachse";
 import { baueProtokoll } from "@/lib/protokoll";
 import Protokoll from "@/components/dashboard/Protokoll";
-import { getCalendarEvents, getCoachMessages } from "@/lib/repo";
+import LiveUhr from "@/components/LiveUhr";
+import LiveAktualisierung from "@/components/LiveAktualisierung";
+import { getCalendarEvents, getCoachMessages, getTagesbloeckeAufgeloest } from "@/lib/repo";
 import { zonenTeile } from "@/lib/time";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
+import { nameFuerStil } from "@/lib/coachStil";
+import { tempoMitLabel } from "@/lib/analyticsShaping";
 
 export default async function Dashboard({
   searchParams,
@@ -76,13 +78,23 @@ export default async function Dashboard({
   // und bei einem hängenden Anbieter als Timeout. Die Seite zeigt jetzt
   // sofort den letzten bekannten Stand; der frische kommt beim nächsten
   // Aufruf oder über den Hintergrund-Cron.
-  after(async () => {
-    try {
-      await syncAllProviders(user.sub);
-    } catch (err) {
-      console.error("Auto-Sync beim Dashboard-Laden fehlgeschlagen:", err);
-    }
-  });
+  //
+  // NICHT BEI JEDEM RENDERN: die Seite laedt sich alle fuenf Minuten selbst
+  // neu (LiveAktualisierung), und die 4-Minuten-Drossel in lib/sync.ts haette
+  // jeden dieser Aufrufe durchgelassen — ein offener Tab haette die Anfragen
+  // an Garmins inoffizielle Schnittstelle verdoppelt. Gesynct wird nur, wenn
+  // der juengste Stand aelter als acht Minuten ist; beim ersten Oeffnen nach
+  // einer Pause also sofort, im Dauerbetrieb nicht oefter als der Cron.
+  const juengsterSync = Math.max(0, ...connections.map((c) => c.lastSyncedAt?.getTime() ?? 0));
+  if (Date.now() - juengsterSync > 8 * 60_000) {
+    after(async () => {
+      try {
+        await syncAllProviders(user.sub);
+      } catch (err) {
+        console.error("Auto-Sync beim Dashboard-Laden fehlgeschlagen:", err);
+      }
+    });
+  }
 
   // Sicherheitsnetz für die proaktiven Nachrichten: hängt nicht allein am
   // externen Cron (siehe lib/proactive.ts). Kostet nichts, wenn heute schon
@@ -266,18 +278,13 @@ export default async function Dashboard({
 
   const hot = weather.maxTempC >= 27;
 
-  // "Manuell" gehoert NICHT in den Umschalter: von Hand nachgetragene
-  // Einheiten und Werte zaehlen ohnehin IMMER mit, unabhaengig von der
-  // gewaehlten Geraetequelle (lib/repo.ts getActivities/getHealthMetrics
-  // fuehren sie zusaetzlich bzw. feldweise zusammen). Als waehlbare Option
-  // suggeriert es eine Trennung, die es nicht gibt.
-  //
-  // Dasselbe gilt seit den Indoor-Plattformen fuer ZUSATZ_QUELLEN (Zwift,
-  // MyWhoosh): sie decken nur Rollentrainer-Fahrten ab. Waehlbar zu sein
-  // hiesse hier "alles andere ausblenden" — genau das, was sie nicht tun
-  // sollen. Deshalb der gemeinsame Filter statt zweimal `!== "Manuell"`.
-  const waehlbareAktivitaetsQuellen = waehlbareQuellen(activitySources);
-  const waehlbareGesundheitsQuellen = waehlbareQuellen(healthSources);
+  // Der Quellen-Umschalter ist vom Dashboard verschwunden (auf Wunsch: "das
+  // braucht es dort nicht"). Die Parameter ?activitySource/?healthSource
+  // wirken weiterhin, wer sie setzt — etwa ueber /analytics — bekommt die
+  // gewaehlte Quelle. Die Listen selbst werden hier nur noch fuer die
+  // Prioritaets-Aufloesung oben gebraucht.
+  void activitySources;
+  void healthSources;
 
   // "Guten Morgen" stand hier fest im Code — auch um 17 Uhr. Ein Coach, der
   // die Tageszeit nicht kennt, wirkt wie ein Automat.
@@ -290,7 +297,13 @@ export default async function Dashboard({
   // den freigegebenen Kalendern — ohne Freigabe ist die Liste leer, und die
   // Achse zeigt dann eben nur Training und Stille. Kein Kalender heisst keine
   // Behauptung ueber fremde Zeit.
-  const termineHeute = await getCalendarEvents(user.sub, todayIso, todayIso).catch(() => []);
+  // Dazu die EIGENEN Zeitangaben des Athleten (tagesbloecke): was er dem
+  // Coach ueber seinen Tag gesagt hat — "Arbeit bis 17", "Termin um 18:30".
+  // Dieselbe Aufloesung wie im Coach-Kontext und in der Planung.
+  const [termineHeute, eigeneHeute] = await Promise.all([
+    getCalendarEvents(user.sub, todayIso, todayIso).catch(() => []),
+    getTagesbloeckeAufgeloest(user.sub, todayIso, todayIso).catch(() => []),
+  ]);
   const jetztOrt = zonenTeile(new Date(), profile.timezone);
   // Ruhetag heisst AUSDRUECKLICH Ruhe, nicht "Dauer fehlt". Vorher galt jede
   // Einheit ohne durationMin als Ruhetag (null bedeutet laut PlanDay "nicht
@@ -313,8 +326,19 @@ export default async function Dashboard({
   // /plan (comparePlanToActual). Fuer heute heisst "ausgefallen" nur "steht
   // noch aus" — der Tag laeuft ja noch; die Auswertung dieser Bedeutung
   // passiert hier, die Zuordnung bleibt die eine bestehende.
+  // MIT Sportart (lib/sportFamilie.ts): eine Radfahrt am Morgen erfuellt das
+  // Krafttraining am Abend nicht mehr — vorher stand deshalb "Alles gemacht
+  // heute", waehrend das Krafttraining noch ausstand.
   const heuteSollIst = comparePlanToActual(
-    todayAll.map((w) => ({ date: todayIso, day: w.day, title: w.title, slot: w.slot, outcome: null })),
+    todayAll.map((w) => ({
+      date: todayIso,
+      day: w.day,
+      title: w.title,
+      slot: w.slot,
+      outcome: null,
+      watchSport: w.watchSport ?? null,
+      sessionTyp: w.sessionTyp ?? null,
+    })),
     activities
       .filter((a) => a.date === todayIso)
       .map((a) => ({
@@ -323,6 +347,7 @@ export default async function Dashboard({
         distanceKm: a.distanceKm,
         durationMin: a.durationMin,
         startZeit: a.startedAt ?? null,
+        type: a.type,
       })),
   );
   // "teilweise" ist ausdruecklich die Aussage "wir wissen nicht, welche der
@@ -338,24 +363,81 @@ export default async function Dashboard({
   // comparePlanToActual liefert in derselben Reihenfolge wie todayAll.
   const nochOffen = todayAll.filter((_, i) => heuteSollIst[i]?.outcome !== "gemacht");
 
+  // Jeder Block traegt fertige Detailzeilen fuer die Karte beim Antippen —
+  // formuliert HIER, wo die Quelle bekannt ist. Die Achse rechnet nichts nach.
   const achse = baueAchse({
     aktivitaeten: activities
       .filter((a) => a.date === todayIso)
-      .map((a) => ({ title: a.title, startedAt: a.startedAt, durationMin: a.durationMin, type: a.type })),
+      .map((a) => ({
+        title: a.title,
+        startedAt: a.startedAt,
+        durationMin: a.durationMin,
+        type: a.type,
+        id: a.id,
+        zeilen: [
+          a.distanceKm > 0 ? `${a.distanceKm.toFixed(1)} km` : null,
+          `${a.durationMin} Min`,
+          a.distanceKm > 0 && a.durationMin > 0 ? tempoMitLabel(a.durationMin / a.distanceKm, a.type) || null : null,
+          a.avgHr ? `Ø Puls ${a.avgHr} bpm` : null,
+          `Quelle: ${a.source}`,
+          a.coachNote ? `${nameFuerStil(profile.coachStyle)}: ${kurz(a.coachNote, 160)}` : null,
+        ].filter((z): z is string => Boolean(z)),
+        link: { href: `/coach?prefill=${encodeURIComponent(`Wie war mein ${a.title} heute?`)}`, text: "Den Coach dazu fragen" },
+      })),
     geplant: nochOffen.map((w) => ({
       title: w.title,
       detail: w.detail,
       slot: w.slot,
       durationMin: w.durationMin,
       startTime: w.startTime,
+      id: w.id,
+      zeilen: [
+        w.durationMin ? `${w.durationMin} Min geplant` : null,
+        w.startTime ? `Start ${w.startTime} Uhr` : slotLabel(w.slot) ? `${slotLabel(w.slot)}, Uhrzeit offen` : null,
+        w.watchStatus === "pushed"
+          ? "Liegt auf der Uhr"
+          : w.watchStatus === "pending_approval"
+            ? "Bereit für die Uhr"
+            : w.watchStatus === "push_failed"
+              ? "Uhr-Push fehlgeschlagen"
+              : null,
+      ].filter((z): z is string => Boolean(z)),
+      link: { href: "/plan", text: "Im Trainingsplan" },
     })),
-    termine: termineHeute.map((t) => ({
-      title: t.title,
-      startTime: t.startTime,
-      endTime: t.endTime,
-      allDay: t.allDay,
-      busy: t.busy,
-    })),
+    termine: [
+      ...termineHeute.map((t) => ({
+        title: t.title,
+        startTime: t.startTime,
+        endTime: t.endTime,
+        allDay: t.allDay,
+        busy: t.busy,
+        quelle: "kalender" as const,
+        id: t.id,
+        zeilen: [t.kalenderName ? `Kalender: ${t.kalenderName}` : null, t.location ? `Ort: ${t.location}` : null].filter(
+          (z): z is string => Boolean(z),
+        ),
+      })),
+      ...eigeneHeute.map((b) => ({
+        title: b.title,
+        startTime: b.startTime,
+        endTime: b.endTime,
+        allDay: b.allDay,
+        busy: true,
+        quelle: "eigen" as const,
+        id: b.id,
+        loeschbar: true,
+        regelId: b.regelId,
+        datum: todayIso,
+        zeilen: [
+          b.wiederkehrend ? (b.ausnahme ? "Ausnahme von einer wöchentlichen Regel" : "Gilt jede Woche") : "Nur heute",
+          b.note ? b.note : null,
+        ].filter((z): z is string => Boolean(z)),
+        link: {
+          href: `/coach?prefill=${encodeURIComponent(`Ändere meinen Eintrag "${b.title}" heute: `)}`,
+          text: "Über den Coach ändern",
+        },
+      })),
+    ],
     jetzt: jetztOrt.hour + jetztOrt.minute / 60,
     // Ortszeit, nicht UTC: sleep_end_at ist ein timestamp, und die rohe
     // UTC-Stunde daraus laege in der Schweiz ein bis zwei Stunden daneben.
@@ -424,6 +506,10 @@ export default async function Dashboard({
     lager: lager.aktiv ? { tag: lager.tagImLager, von: lager.tageGesamt } : null,
     offeneZeilen: nochOffen.length,
     keinPlan: keinPlanHeute,
+    // Ein ganztaegig eingetragener eigener Block hat keinen Platz auf der
+    // Achse — die Schlagzeile muss ihn trotzdem kennen, sonst bietet sie ein
+    // Fenster an, das der Athlet ausdruecklich nicht hat.
+    ganztagsBelegt: eigeneHeute.find((b) => b.allDay)?.title ?? null,
     // Ein neues Konto ohne alles: dort ist eine Aussage ueber freie Zeit eine
     // Aussage ohne jede Messung.
     ohneDaten: activities.length === 0 && healthDays.length === 0 && connections.length === 0,
@@ -444,16 +530,20 @@ export default async function Dashboard({
   // Die naechste offene Einheit traegt die Rufkarte. Ob sie auf der Uhr liegt,
   // ist die eine Angabe, die der Athlet dort wirklich braucht.
   const naechste = achse.bloecke.filter((b) => b.art === "geplant").sort((a, b) => a.von - b.von)[0] ?? null;
+  // Der Uhr-Status der EIGENEN Einheit: bei zwei Einheiten am Tag stand hier
+  // der Status der ersten — die Karte sagte "Liegt auf der Uhr" ueber das
+  // Krafttraining, waehrend nur die Radfahrt gepusht war.
+  const naechsteZeile = naechste ? (nochOffen.find((w) => w.id === naechste.id) ?? null) : null;
   const karte = naechste
     ? {
         von: naechste.von,
         titel: naechste.titel,
         marke:
-          todayWorkout?.watchStatus === "pushed"
+          naechsteZeile?.watchStatus === "pushed"
             ? "Liegt auf der Uhr"
-            : todayWorkout?.watchStatus === "push_failed"
+            : naechsteZeile?.watchStatus === "push_failed"
               ? "Uhr-Push fehlgeschlagen"
-              : todayWorkout?.watchStatus === "pending_approval"
+              : naechsteZeile?.watchStatus === "pending_approval"
                 ? "Bereit für die Uhr"
                 : null,
         zeile:
@@ -553,13 +643,25 @@ export default async function Dashboard({
     });
   }
 
+  const coachName = nameFuerStil(profile.coachStyle);
+  const jetztText = `${String(jetztOrt.hour).padStart(2, "0")}:${String(jetztOrt.minute).padStart(2, "0")}`;
+
   return (
     <div className="space-y-8 sm:space-y-10">
+      {/* Die Uhr tickt im Browser (LiveUhr), die Rechnung dahinter kommt alle
+          fuenf Minuten frisch vom Server — solange der Tab sichtbar ist. */}
+      <LiveAktualisierung />
+
       {/* ══ DER SCREEN ═══════════════════════════════════════════════════
           Zwei Geometrien nebeneinander: links der Tag liegend als Achse,
           rechts derselbe Tag stehend als Protokoll. Sie zeigen dieselben drei
           Arten von Zeit — die Achse beantwortet "wann habe ich Platz", das
           Protokoll "wer hat wann gehandelt".
+
+          Das Protokoll ist GENAU SO HOCH wie die linke Spalte (Urteil,
+          Bereitschaft, Achse) — es fuellt seine Rasterzelle absolut, und nur
+          die linke Spalte traegt die Zeilenhoehe. Darunter, ueber die volle
+          Breite, die Zahlen.
 
           Unter lg stehen sie untereinander. Die Achse wird dort selbst zur
           senkrechten Schiene, weshalb das Protokoll auf dem Handy nur noch
@@ -578,8 +680,7 @@ export default async function Dashboard({
             {tagesgruss}, {profile.name}.
           </p>
           <p className="tnum font-mono text-[12px] text-faint">
-            {datumLang(todayIso)} · {String(jetztOrt.hour).padStart(2, "0")}:
-            {String(jetztOrt.minute).padStart(2, "0")}
+            {datumLang(todayIso)} · <LiveUhr initial={jetztText} zeitzone={profile.timezone} />
           </p>
         </div>
 
@@ -690,34 +791,59 @@ export default async function Dashboard({
         nachtBis={achse.nachtBis}
         fenster={urteil.fenster}
         karte={karte}
+        zeitzone={profile.timezone}
       />
-
-      {/* ── WORAUS DAS ENTSTEHT ─────────────────────────────────────────── */}
-      <BelegZeile titel="Woraus dieses Urteil entsteht" zellen={belege} />
-
-      {/* Sportart und Phase — die Leitplanke, unter der die Zahlen darueber
-          zu lesen sind. Und woher der Plan stammt: ein vom Coach erstellter
-          Plan ist etwas anderes als der Formel-Rueckfall. */}
-      <p className="text-[12.5px] text-faint">
-        {sportLabel(profile.sport)}
-        {zyklusAnzeige(profile)} · <span className="text-muted">{anzeigePhase.label}</span> —{" "}
-        {anzeigePhase.focus}
-        {hasCustomPlan ? (
-          <>
-            {" · "}
-            <span className="text-muted">
-              Eigener Plan{customPlanSource ? ` aus ${customPlanSource}` : ""}
-            </span>
-          </>
-        ) : null}
-      </p>
         </div>
 
         {/* Der Tag stehend. Auf dem Handy trennt ihn eine Haarlinie vom
-            Vorherigen, auf dem Desktop die Spaltenkante. */}
-        <div className="min-w-0 border-t border-hairline pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-          <Protokoll eintraege={protokoll} verbunden={connectedDeviceNames} />
+            Vorherigen, auf dem Desktop die Spaltenkante. Die Zelle ist
+            relativ und traegt selbst keine Hoehe — das Protokoll fuellt sie
+            absolut aus, so hoch wie die linke Spalte. */}
+        <div className="relative min-w-0 border-t border-hairline pt-6 lg:min-h-[28rem] lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+          <Protokoll
+            eintraege={protokoll}
+            verbunden={connectedDeviceNames}
+            coachName={coachName}
+            zeitzone={profile.timezone}
+          />
         </div>
+      </div>
+
+      {/* ── WORAUS DAS ENTSTEHT ─────────────────────────────────────────── */}
+      {/* Die Zahlen ueber die volle Breite, unter beiden Spalten. */}
+      <div className="mx-auto w-full max-w-[112rem] space-y-3">
+        <BelegZeile titel="Woraus dieses Urteil entsteht" zellen={belege} />
+
+        {/* Die Leitplanke, unter der die Zahlen darueber zu lesen sind —
+            jedes Glied sagt, was es ist: Sportart, Zyklus, Phase, Herkunft
+            des Plans. Vorher standen die Woerter nackt nebeneinander. */}
+        <dl className="flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-faint">
+          <div className="flex gap-1.5">
+            <dt>Sportart</dt>
+            <dd className="text-muted">{sportLabel(profile.sport)}</dd>
+          </div>
+          {zyklusAnzeige(profile) && (
+            <div className="flex gap-1.5">
+              <dt>Zyklus</dt>
+              <dd className="text-muted">{zyklusAnzeige(profile).replace(/^\s*·\s*/, "").replace("Zyklus-Woche ", "Woche ").replace("/4", " von 4")}</dd>
+            </div>
+          )}
+          <div className="flex gap-1.5">
+            <dt>Phase</dt>
+            <dd className="text-muted">
+              {anzeigePhase.label}
+              {anzeigePhase.focus ? ` — ${anzeigePhase.focus}` : ""}
+            </dd>
+          </div>
+          <div className="flex gap-1.5">
+            <dt>Plan</dt>
+            <dd className="text-muted">
+              {hasCustomPlan
+                ? `von ${coachName} erstellt${customPlanSource ? `, aus ${customPlanSource}` : ""}`
+                : "Standardplan nach Framework, noch nicht vom Coach angepasst"}
+            </dd>
+          </div>
+        </dl>
       </div>
 
       {/* ── HINWEISE ────────────────────────────────────────────────────── */}
@@ -747,63 +873,10 @@ export default async function Dashboard({
         </div>
       )}
 
-      {/* ── AKTIONEN ────────────────────────────────────────────────────── */}
-      <section aria-label="Aktionen" className="rise rise-4 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-hairline pt-5">
-        <Link
-          href="/coach"
-          className="rounded-full bg-brand px-4 py-2 text-[13.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out active:scale-[0.97]"
-        >
-          Mit dem Coach sprechen
-        </Link>
-        <Link href="/plan" className="text-[13.5px] text-muted underline-offset-4 hover:text-ink hover:underline">
-          Ganzen Plan ansehen
-        </Link>
-        {connectedDeviceNames.length > 0 ? (
-          <>
-            <form action={syncAllProvidersAction}>
-              <SubmitButton
-                pendingText="Aktualisiert…"
-                className="text-[13.5px] text-muted underline-offset-4 transition-transform duration-150 ease-out hover:text-ink hover:underline active:scale-[0.97] disabled:opacity-60"
-              >
-                Jetzt aktualisieren
-              </SubmitButton>
-            </form>
-            <span className="text-[12.5px] text-faint">Verbunden: {connectedDeviceNames.join(", ")}</span>
-          </>
-        ) : (
-          <Link href="/verbindungen" className="text-[13.5px] text-brand underline-offset-4 hover:underline">
-            Noch kein Gerät verbunden
-          </Link>
-        )}
-        {(waehlbareAktivitaetsQuellen.length > 1 || waehlbareGesundheitsQuellen.length > 1) && (
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] sm:ml-auto">
-            {waehlbareAktivitaetsQuellen.length > 1 && (
-              <SourceToggle
-                label="Aktivitäten"
-                param="activitySource"
-                current={resolvedActivitySource}
-                options={waehlbareAktivitaetsQuellen}
-                otherParam="healthSource"
-                otherValue={healthSource}
-                erzwungen={activitySource != null}
-                wirkung="Alle Einheiten bleiben sichtbar — diese Quelle liefert bevorzugt die Messwerte, wenn eine Einheit in mehreren steht."
-              />
-            )}
-            {waehlbareGesundheitsQuellen.length > 1 && (
-              <SourceToggle
-                label="Erholung"
-                param="healthSource"
-                current={resolvedHealthSource}
-                options={waehlbareGesundheitsQuellen}
-                otherParam="activitySource"
-                otherValue={activitySource}
-                erzwungen={healthSource != null}
-                wirkung="Diese Quelle gilt strikt — fehlende Werte werden dann nicht mehr von einem anderen Gerät ergänzt."
-              />
-            )}
-          </span>
-        )}
-      </section>
+      {/* Die Aktionszeile (Coach sprechen, Plan ansehen, Jetzt aktualisieren,
+          Quellen-Umschalter) ist weg — auf Wunsch: "das braucht es dort
+          nicht". Der Coach hat sein Feld rechts, der Plan sein Menue, der
+          Sync laeuft von selbst, und die Quellen wechselt man auf /analytics. */}
 
       {/* ── WAS DIE UHR SELBST RECHNET ──────────────────────────────────── */}
       <GarminPanel
@@ -852,6 +925,15 @@ function datumLang(iso: string): string {
   return `${wt}, ${t}. ${monate[m - 1]}`;
 }
 
+/** Auf eine Laenge kuerzen, am Wortende — fuer die Detailkarte. */
+function kurz(text: string, max: number): string {
+  const t = text.trim();
+  if (t.length <= max) return t;
+  const schnitt = t.slice(0, max);
+  const wort = schnitt.lastIndexOf(" ");
+  return `${(wort > max * 0.6 ? schnitt.slice(0, wort) : schnitt).trimEnd()}…`;
+}
+
 /** "Ruhepuls, HRV und Schlaf" — mit "und" vor dem letzten Glied. */
 function aufzaehlung(werte: string[]): string {
   if (werte.length === 0) return "";
@@ -872,74 +954,6 @@ const DEVICE_LABEL: Record<string, string> = {
   apple_health: "Apple Health",
 };
 
-function SourceToggle({
-  label,
-  param,
-  current,
-  options,
-  otherParam,
-  otherValue,
-  erzwungen,
-  wirkung,
-}: {
-  label: string;
-  param: "activitySource" | "healthSource";
-  current?: string;
-  options: string[];
-  otherParam?: "activitySource" | "healthSource";
-  otherValue?: string;
-  /**
-   * Was ein Klick auf eine Quelle bewirkt — je Umschalter verschieden.
-   *
-   * Bei den AKTIVITAETEN fuehrt die gewaehlte Quelle beim Zusammenfuehren:
-   * angezeigt werden alle Einheiten, die Messwerte kommen bevorzugt von dort.
-   * Bei den ERHOLUNGSDATEN gilt sie strikt. Ohne diesen Hinweis verspricht
-   * derselbe Knopf zwei verschiedene Dinge.
-   */
-  wirkung: string;
-  /**
-   * true, sobald der Athlet selbst geklickt hat.
-   *
-   * Ohne Klick ist KEINE Quelle erzwungen — dann führt zwar eine (die
-   * höchstpriorisierte mit Daten), aber einzelne fehlende Werte kommen vom
-   * nächsten Gerät. Vorher hob der Schalter in beiden Fällen dieselbe Quelle
-   * hervor: Der Athlet sah "Erholungsdaten: Garmin" markiert, während die HRV
-   * daneben von Polar stammte — und ein Klick auf die ohnehin markierte
-   * Quelle liess Werte VERSCHWINDEN (aus Rückfall wird Zwang), was wie ein
-   * Fehler wirkt. Deshalb ist "Automatisch" ein eigener, sichtbarer Zustand.
-   */
-  erzwungen: boolean;
-
-}) {
-  return (
-    <div className="flex items-center gap-1.5">
-      <span className="text-muted">{label}:</span>
-      {!erzwungen && (
-        <span className="rounded-full bg-brand/15 px-2.5 py-1 font-medium text-brand" title={`Reihenfolge gilt, fehlende Werte kommen vom nächsten Gerät${current ? ` — führend: ${current}` : ""}`}>
-          Automatisch
-        </span>
-      )}
-      {options.map((opt) => {
-        const active = erzwungen && current === opt;
-        const params = new URLSearchParams();
-        params.set(param, opt);
-        if (otherParam && otherValue) params.set(otherParam, otherValue);
-        return (
-          <Link
-            key={opt}
-            href={`?${params.toString()}`}
-            title={wirkung}
-            className={`rounded-full px-2.5 py-1 font-medium ${
-              active ? "bg-brand text-brand-foreground" : "bg-surface-2 text-muted"
-            }`}
-          >
-            {opt}
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
 function weekdayShort(iso: string): string {
   return new Date(iso + "T12:00:00").toLocaleDateString("de-CH", { weekday: "short" }).slice(0, 2);
 }

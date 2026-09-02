@@ -4,7 +4,20 @@
 // als ISO-Text ("YYYY-MM-DD") gespeichert, weil lib/framework.ts und
 // lib/readiness.ts genau mit diesem Format rechnen.
 
-import { boolean, date, index, integer, jsonb, pgTable, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  real,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
 // Nur der TYP, kein Laufzeit-Import: lib/gpx.ts laeuft absichtlich auch im
 // Browser und darf deshalb nie Drizzle mitziehen. In diese Richtung (Schema
 // holt den Typ) bleibt gpx.ts abhaengigkeitsfrei; umgekehrt waere es das nicht.
@@ -1613,6 +1626,76 @@ export const sentNotifications = pgTable(
  * Anzahl geplanter Nachrichten waechst. Was sich aendern KANN (der Plan), soll
  * der Coach deshalb nicht in den Text schreiben, sondern nachfragen.
  */
+/**
+ * Eigene Zeitangaben des Athleten — der Tag, wie er ihn dem Coach erzaehlt.
+ *
+ * "Ich arbeite heute bis 17 Uhr", "um 18:30 habe ich einen Termin", "jeden
+ * Werktag bis 17 Uhr": bis hierher konnte der Coach das nur zur Kenntnis
+ * nehmen. Es landete hoechstens als Gedaechtnis-Notiz, also als Prosa, die
+ * beim Planen nicht als belegte Zeit auftauchte — und auf der Tagesachse gar
+ * nicht. Jetzt hat es eine Zeile, wie alles andere, das der Coach anfasst
+ * ("Datenbank ist der zentrale Ort").
+ *
+ * EIGENE TABELLE, nicht calendar_events: dort steht, was ein ANBIETER
+ * geliefert hat, und der Abruf ist dort die Wahrheit (replaceCalendarEvents
+ * ersetzt den Bestand). Ein Eintrag des Athleten haette dort keinen Abruf,
+ * der ihn bestaetigt, und waere beim naechsten Sync entweder weg oder ein
+ * Fremdkoerper. Hier ist die Tabelle selbst die Wahrheit.
+ *
+ * DREI ZEILENARTEN, an zwei Spalten erkennbar:
+ *   - einmalig:   date gesetzt, weekdays null, regelId null
+ *   - Regel:      date null, weekdays gesetzt (ISO-Wochentage, 1 = Mo … 7 = So)
+ *   - Ausnahme:   date gesetzt UND regelId gesetzt — an diesem Tag gilt die
+ *                 Regel nicht (entfaellt) oder mit anderen Zeiten/Titel.
+ * Die Aufloesung fuer einen Tag steht in lib/tagesbloecke.ts (rein, testbar).
+ *
+ * Eine Regel hat bewusst KEINE Gueltigkeitsspanne: "jeden Werktag bis 17 Uhr"
+ * gilt, bis der Athlet etwas anderes sagt — dann wird sie geaendert oder
+ * geloescht. Eine einzelne Abweichung ("heute bis 19 Uhr") ist eine Ausnahme,
+ * kein Ende der Regel.
+ *
+ * Uhrzeiten als "HH:MM" in der ORTSZEIT des Athleten, ohne Zone — dieselbe
+ * Schreibweise wie planned_workouts.start_time und calendar_events.
+ */
+export const tagesbloecke = pgTable(
+  "tagesbloecke",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Einmaliger Block oder Ausnahme: der Kalendertag (YYYY-MM-DD). Regel: null. */
+    date: text("date"),
+    /** Regel: die Wochentage, an denen sie gilt (1 = Montag … 7 = Sonntag). Sonst null. */
+    weekdays: jsonb("weekdays").$type<number[]>(),
+    /**
+     * Ausnahme: die Regel, von der dieser Tag abweicht. Faellt die Regel,
+     * fallen ihre Ausnahmen mit — eine Ausnahme ohne Regel waere ein Block,
+     * der aus dem Nichts gilt.
+     */
+    regelId: uuid("regel_id").references((): AnyPgColumn => tagesbloecke.id, { onDelete: "cascade" }),
+    /** Ausnahme: an diesem Tag entfaellt die Regel ganz. */
+    entfaellt: boolean("entfaellt").notNull().default(false),
+    /** "HH:MM" Ortszeit. null nur bei allDay. */
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    allDay: boolean("all_day").notNull().default(false),
+    /** Was der Athlet gesagt hat: "Arbeit", "Zahnarzt", "Familie". */
+    title: text("title").notNull(),
+    /** Woher: "chat" (ueber den Coach) oder "dashboard". Nur Anzeige. */
+    quelle: text("quelle").notNull().default("chat"),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("tagesbloecke_user_date_idx").on(t.userId, t.date),
+    index("tagesbloecke_user_idx").on(t.userId),
+  ],
+);
+
+export type Tagesblock = typeof tagesbloecke.$inferSelect;
+
 export const scheduledMessages = pgTable(
   "scheduled_messages",
   {

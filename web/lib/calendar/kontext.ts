@@ -3,12 +3,20 @@
 // Eine Funktion, damit alle Aufrufer dieselbe Sicht bekommen — und damit die
 // Freigabe-Pruefung nirgends vergessen werden kann: `getCalendarEvents` liest
 // per Konstruktion nur aus freigegebenen Kalendern (Join auf readEnabled).
+//
+// SEIT DEN EIGENEN ZEITANGABEN (tagesbloecke) traegt dieselbe Sicht auch, was
+// der Athlet dem Coach ueber seinen Tag gesagt hat. Bewusst HIER und nicht
+// als eigener Parameter an jedem Aufrufer: Chat, Telegram, Morgengruss,
+// Gesundheitsalarm und die Planung rufen alle diese eine Funktion — ein
+// weiterer Parameter waere die naechste Stelle, an der ein Pfad vergessen
+// wird (die Kalender-Luecke in der Planung aus Session 44 war genau das).
 
-import { getAllCalendars, getCalendarEvents } from "../repo";
+import { getAllCalendars, getCalendarEvents, getTagesbloecke } from "../repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "../time";
 import { KALENDER_FENSTER_TAGE } from "./sync";
 import type { RenderTermin } from "./render";
 import { belastbar, erkenneAbwesenheiten, type Abwesenheit, type TerminEingabe } from "../engines/travel";
+import { loeseZeitraum, type TagesblockAufgeloest, type TagesblockZeile } from "../tagesbloecke";
 
 export type KalenderKontext = {
   termine: RenderTermin[];
@@ -18,6 +26,10 @@ export type KalenderKontext = {
   gesamt: number;
   /** Nur belastbare Funde — "unsicher" wird hier nicht weitergereicht. */
   abwesenheiten: Abwesenheit[];
+  /** Eigene Zeitangaben des Athleten, fuer den Zeitraum aufgeloest. */
+  eigene: TagesblockAufgeloest[];
+  /** Die Zeilen dahinter (Regeln mit id) — fuer manage_day_blocks im selben Zug. */
+  regeln: TagesblockZeile[];
 };
 
 /**
@@ -45,20 +57,21 @@ function alsTerminEingabe(t: RenderTermin): TerminEingabe {
 }
 
 /**
- * Gibt `null` zurueck, wenn der Athlet ueberhaupt keinen Kalender verbunden hat
- * — dann entsteht auch kein Block und es kostet keine Tokens.
+ * Gibt `null` zurueck, wenn der Athlet weder einen Kalender verbunden noch
+ * eigene Zeitangaben hat — dann entsteht auch kein Block und es kostet keine
+ * Tokens.
  */
 export async function ladeKalenderFuerKontext(
   userId: string,
   zeitzone?: string | null,
 ): Promise<KalenderKontext | null> {
-  const alle = await getAllCalendars(userId);
-  if (alle.length === 0) return null;
+  const [alle, zeilen] = await Promise.all([getAllCalendars(userId), getTagesbloecke(userId)]);
+  if (alle.length === 0 && zeilen.length === 0) return null;
 
   const tz = zeitzoneOderZurich(zeitzone);
   const heute = todayIsoIn(tz);
   const bis = shiftIsoDate(heute, KALENDER_FENSTER_TAGE);
-  const termine = await getCalendarEvents(userId, heute, bis);
+  const termine = alle.length > 0 ? await getCalendarEvents(userId, heute, bis) : [];
 
   const renderTermine: RenderTermin[] = termine.map((t) => ({
     startDate: t.startDate,
@@ -80,5 +93,7 @@ export async function ladeKalenderFuerKontext(
     // eine falsche Reise-Erinnerung ist teurer als eine ausgebliebene — sie
     // untergraebt das Vertrauen in alle folgenden.
     abwesenheiten: belastbar(erkenneAbwesenheiten(renderTermine.map(alsTerminEingabe), { zeitzone: tz })),
+    eigene: loeseZeitraum(zeilen, heute, bis),
+    regeln: zeilen,
   };
 }

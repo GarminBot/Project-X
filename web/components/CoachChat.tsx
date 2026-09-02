@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { leseMarker } from "@/lib/chatMarker";
 import ChatVerbindungen, { type VerbindungsStatus } from "@/components/ChatVerbindungen";
 import FormatierterText from "@/components/FormatierterText";
+import AutoTextarea from "@/components/AutoTextarea";
 
 type AttachmentMeta = { name: string; mediaType: string };
 type Attachment = AttachmentMeta & { dataBase64: string };
@@ -70,10 +71,21 @@ export default function CoachChat({
   verbundenMit,
   botUsername,
   whatsappNumber,
+  coachName,
+  autoSenden,
 }: {
   initialMessages: Msg[];
   greeting: string;
   prefill?: string;
+  /** Der Name, den der Coach traegt (Kai, Ruben, Mila — lib/coachStil.ts). */
+  coachName?: string;
+  /**
+   * Den vorbelegten Text sofort abschicken. Gesetzt vom Antwortfeld des
+   * Dashboards: wer dort Enter drueckt, hat geschickt, nicht "vorbereitet".
+   * Aus der Aktivitaets-Detailansicht kommt der Text OHNE dieses Flag — dort
+   * soll er vor dem Senden noch sichtbar sein.
+   */
+  autoSenden?: boolean;
   /** Verbindungsstatus für die [[verbinden]]-Karte. Kommt aus /coach. */
   verbindungen?: VerbindungsStatus;
   linkCode?: string;
@@ -257,8 +269,54 @@ export default function CoachChat({
   const letzteMarker =
     letzte?.role === "assistant" ? leseMarker(letzte.content) : { text: "", chips: [], verbinden: false };
 
+  // Direktsenden vom Dashboard aus. Genau EINMAL (auch unter StrictMode), und
+  // die Parameter kommen sofort aus der Adresse — sonst ginge derselbe Text
+  // beim Neuladen ein zweites Mal raus. Verzoegert, nicht synchron: send()
+  // setzt Zustand, und das gehoert nicht in den Effekt-Rumpf.
+  //
+  // NUR MIT BELEG: der URL-Parameter allein reicht nicht. Sonst koennte ein
+  // fremder Link (/coach?prefill=…&senden=1) im Namen des Athleten eine
+  // Nachricht abschicken — und der Coach fuehrt Werkzeuge mit Schreibzugriff
+  // aus. Das Antwortfeld des Dashboards hinterlegt vor dem Absenden einen
+  // Wert im sessionStorage; eine fremde Seite kann das nicht.
+  const autoGesendet = useRef(false);
+  useEffect(() => {
+    if (autoGesendet.current) return;
+    // Den Beleg IMMER als Erstes lesen und loeschen — auch wenn danach nichts
+    // gesendet wird. Sonst bliebe er nach einem leeren Absenden liegen, und
+    // ein spaeterer fremder Link mit ?senden=1 faende ihn vor. Und er gilt nur
+    // 30 Sekunden: laenger braucht der Weg vom Dashboard hierher nie.
+    let beleg = false;
+    try {
+      const wert = sessionStorage.getItem("coach-direkt-senden");
+      sessionStorage.removeItem("coach-direkt-senden");
+      const seit = Number(wert);
+      beleg = Number.isFinite(seit) && seit > 0 && Date.now() - seit < 30_000;
+    } catch {
+      beleg = false;
+    }
+    if (!autoSenden || !prefill?.trim() || !beleg) return; // Text bleibt vorbelegt, der Athlet schickt selbst.
+    autoGesendet.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("senden");
+    url.searchParams.delete("prefill");
+    window.history.replaceState(null, "", url.toString());
+    const id = setTimeout(() => void send(prefill), 0);
+    return () => clearTimeout(id);
+    // send haengt an Zustand, der sich bei jeder Nachricht aendert — hier soll
+    // nur der erste Aufruf zaehlen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSenden, prefill]);
+
+  const name = coachName ?? "Coach";
+
   return (
     <div className="mx-auto flex h-[calc(100vh-10rem)] max-w-2xl flex-col">
+      {coachName && (
+        <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.11em] text-zinc-500 dark:text-zinc-400">
+          {coachName} · dein Coach
+        </p>
+      )}
       {/* Rückmeldung vom OAuth-Rundlauf. Ohne das würde der Athlet, der aus
           der Verbindungs-Karte heraus abbricht oder in einen Anbieter-Fehler
           läuft, wortlos im Chat landen: der Fehlertext wird erzeugt und
@@ -301,7 +359,7 @@ export default function CoachChat({
                 const sichtbar = sichtbarerText(m, i === messages.length - 1 && busy);
                 if (!sichtbar) {
                   return m.role === "assistant" && i === messages.length - 1 && busy ? (
-                    <span className="animate-pulse text-zinc-400">Coach denkt nach…</span>
+                    <span className="animate-pulse text-zinc-400">{name} denkt nach…</span>
                   ) : null;
                 }
                 // Nur die Antworten des Coachs werden ausgezeichnet. Was der
@@ -404,7 +462,7 @@ export default function CoachChat({
           e.preventDefault();
           send(input);
         }}
-        className="flex gap-2"
+        className="flex items-end gap-2"
       >
         <input
           ref={fileInputRef}
@@ -427,12 +485,22 @@ export default function CoachChat({
         >
           📎
         </button>
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Schreib deinem Coach…"
-          className="flex-1 rounded-full border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
-        />
+        {/* Waechst mit dem Text bis fuenf Zeilen, dann scrollt es innen —
+            Enter schickt, Shift+Enter bricht um. Vorher verschwand ein langer
+            Satz im <input> nach links. */}
+        <div className="min-w-0 flex-1">
+          <AutoTextarea
+            value={input}
+            onChange={setInput}
+            onSubmit={() => {
+              if (!busy && (input.trim() || pendingAttachments.length > 0)) send(input);
+            }}
+            placeholder={`Schreib ${coachName ?? "deinem Coach"}…`}
+            maxRows={5}
+            ariaLabel={`Nachricht an ${name}`}
+            className="rounded-[22px] border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+          />
+        </div>
         <button
           type="submit"
           disabled={busy || (!input.trim() && pendingAttachments.length === 0)}

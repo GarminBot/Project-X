@@ -153,6 +153,12 @@ test("NUR die bekannten Stellen lesen den Stil", () => {
     "app/api/coach/route.ts", // Web-Chat
     "app/profil/page.tsx", // die Auswahl
     "app/api/internal/measure/route.ts", // Messroute
+    // Nur der NAME (nameFuerStil) fuer die Kopfzeile des Protokolls, die
+    // Detailkarten der Achse und die Plan-Herkunft ("von Ruben erstellt") —
+    // keine Entscheidung haengt daran. Dasselbe im Chat: Platzhalter und
+    // "denkt nach".
+    "app/page.tsx",
+    "app/coach/page.tsx",
   ]);
 
   const treffer = [];

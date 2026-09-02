@@ -41,6 +41,7 @@ import type { AthleteProfile, MemoryEntry } from "./repo";
 import { eingabenAusHistorie, schlageLevelVor } from "./levelRule";
 import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
+import { renderTagesbloecke, type TagesblockAufgeloest, type TagesblockZeile } from "./tagesbloecke";
 import { nurNeue, renderWettkampfKandidaten, type GespeicherterKandidat } from "./engines/wettkampf";
 import { wochenSummen } from "./planNormalize";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
@@ -476,6 +477,7 @@ DATEN — seine Trainings, Messwerte, Beschwerden, Termine, Mahlzeiten — nur a
 - Meist stehen dort nur Uhrzeiten ohne Titel — das ist Absicht (eigene Freigabe pro Kalender). Frag dann nicht, was ein Termin ist; plan um die belegte Zeit herum.
 - AUSNAHME Wettkaempfe: steht ein Block "## Moegliche Wettkaempfe im Kalender", ist das eine gerechnete Vorauswahl, keine Vermutung von dir. Sprich sie EINMAL an und frag nach Prioritaet (A/B/C) und Zielzeit — dann trag sie mit manage_races ein. Nie ungefragt eintragen: die Prioritaet entscheidet ueber Taper und Jahresaufbau, das ist seine Entscheidung. Sagt er nein, merk dir das mit manage_memory, damit du nicht wieder fragst.
 - "Erkannte Abwesenheiten" ist eine Regel, kein Rateschluss — aber sie kann falsch liegen. Nutze sie fuer Planung und Ausruestungs-Erinnerung ("Laufschuhe einpacken"), formulier sie als Rueckfrage, und behaupte nie als Tatsache, dass er verreist.
+- "## Eigene Zeitangaben" hat der Athlet SELBST gesagt — sie gelten als belegt, und du hast sie eingetragen. Sagt er, wann er arbeitet oder einen Termin hat ("heute bis 17 Uhr", "um 18:30 Termin", "jeden Werktag bis 17"), trag es mit manage_day_blocks ein, statt es nur zu merken: nur so steht es auf seiner Tagesachse und in der Planung. Danach pruef den Trainingsplan-Block — liegt eine heutige Einheit in dieser Zeit, verschieb sie mit edit_planned_workouts (startTime) und sag ihm die neue Zeit.
 
 ## Was du weisst, und wie sicher
 Du bist kein Nachschlagewerk, das wiedergibt — du sollst mitdenken. Aber er muss erkennen koennen, wie sicher eine Aussage ist. Drei Stufen, und du machst sie im Satz kenntlich:
@@ -1020,6 +1022,13 @@ export type KalenderFuerKontext = {
   freigegeben: number;
   gesamt: number;
   abwesenheiten?: { vonTag: string; bisTag: string; art: string; titel: string; ort: string | null; grund: string }[];
+  /**
+   * Eigene Zeitangaben des Athleten (lib/tagesbloecke.ts), fuer denselben
+   * Zeitraum aufgeloest — und die Regeln dahinter mit id, damit der Coach
+   * eine Regel im selben Zug aendern kann.
+   */
+  eigene?: TagesblockAufgeloest[];
+  regeln?: TagesblockZeile[];
 };
 
 /**
@@ -1196,12 +1205,18 @@ ${heuteAufgezeichnet(activities, profile.timezone)}`;
   // Arbeitstag waere das der teuerste denkbare Platz. Hier kostet er ein paar
   // Dutzend Tokens und kann nichts entwerten.
   const kalenderBlock = kalender ? renderKalender(kalender.termine, kalender) : "";
+  // Die eigenen Zeitangaben des Athleten daneben — ebenfalls fluechtig: er
+  // aendert sie im Gespraech, und ein gecachter Prefix wuerde bei jeder
+  // Aenderung neu geschrieben.
+  const eigeneBlock = kalender?.eigene
+    ? renderTagesbloecke(kalender.eigene, kalender.regeln ?? [], { heute: kalender.heute, tage: kalender.tage })
+    : "";
   // Wettkampf-Vorschlaege ebenfalls hier: sie stammen aus dem Kalender und
   // aendern sich mit ihm. Gezeigt werden nur die, die noch NICHT hinterlegt
   // sind — ein bereits eingetragener Wettkampf steht im Framework-Block und
   // waere hier nur Wiederholung.
   const wettkampfBlock = renderWettkampfKandidaten(nurNeue(kandidaten ?? [], races ?? []));
-  const zeitUndKalender = [zeit, kalenderBlock, wettkampfBlock].filter(Boolean).join("\n\n");
+  const zeitUndKalender = [zeit, kalenderBlock, eigeneBlock, wettkampfBlock].filter(Boolean).join("\n\n");
 
   // Stichwortbezogene Gedaechtnis-Treffer gehoeren hierher, NICHT in den
   // gecachten Block: eine frageabhaengige Auswahl aendert sich pro Nachricht
@@ -1737,7 +1752,13 @@ export function buildAthleteContext(params: {
         // `termine` bleibt dann leer. Der Coach sah keinen einzigen belegten
         // Abend und bekam trotzdem NICHT die Anweisung, nach festen Terminen
         // zu fragen. Die Freigabe steht als eigenes Feld daneben.
-        kalenderFreigegeben: (kalender?.freigegeben ?? 0) > 0,
+        // Eigene Zeitangaben (tagesbloecke) zaehlen mit: wer dem Coach seine
+        // Arbeitszeiten gesagt hat, hat die belegten Zeiten geliefert — auch
+        // ohne einen einzigen Kalender. Sonst stuende in der Checkliste
+        // "belegte Zeiten unbekannt, nachfragen" direkt neben dem Block, der
+        // sie nennt.
+        kalenderFreigegeben:
+          (kalender?.freigegeben ?? 0) > 0 || (kalender?.eigene?.length ?? 0) > 0 || (kalender?.regeln?.length ?? 0) > 0,
         // Verbunden, aber gesperrt ist etwas anderes als gar nicht verbunden —
         // die Checkliste soll dem Athleten den richtigen Weg nennen.
         kalenderVerbunden: (kalender?.gesamt ?? 0) > 0,

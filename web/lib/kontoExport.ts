@@ -51,6 +51,7 @@ export const EXPORT_TABELLEN = [
   "races",
   "scheduled_messages",
   "sent_notifications",
+  "tagesbloecke",
   "user_model_settings",
 ] as const;
 

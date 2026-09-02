@@ -1,10 +1,13 @@
+"use client";
+
 /**
  * Die Tagesachse aus dem Klartext-Entwurf, auf echte Daten gesetzt.
  *
  * DER KERNGEDANKE: ein Tag hat drei Arten von Zeit, und die dritte wird sonst
- * nirgends gezeigt. Belegt (fremde Termine), geplant/gemacht (Training) — und
- * RUHIG. Die Stille ist keine Luecke im Bild, sondern ein Messwert mit einer
- * Zahl. Genau das unterscheidet die Achse von einer Terminliste.
+ * nirgends gezeigt. Belegt (fremde Termine und eigene Zeitangaben),
+ * geplant/gemacht (Training) — und RUHIG. Die Stille ist keine Luecke im
+ * Bild, sondern ein Messwert mit einer Zahl. Genau das unterscheidet die
+ * Achse von einer Terminliste.
  *
  * ZWEI GEOMETRIEN, EINE WAHRHEIT: auf dem Desktop liegt der Tag waagrecht, auf
  * dem Handy steht er senkrecht. Es ist nicht zweimal etwas anderes, sondern
@@ -15,7 +18,19 @@
  * Vorleser und andere Programme (sm:sr-only). Die Grafik ist aria-hidden und
  * traegt keine Auskunft, die nicht auch als Text dasteht. Wer diese Seite
  * ohne Augen liest, verliert nichts.
+ *
+ * KLIENT, seit jeder Block anklickbar ist: ein Klick oeffnet die Karte mit
+ * dem, was zu diesem Block bekannt ist (Distanz, Puls, Ort, Quelle …). Die
+ * Zeilen darin kommen fertig vom Server — die Achse rechnet nichts nach.
+ * Und die Jetzt-Linie wandert mit der Uhr des Athleten weiter, statt beim
+ * Stand des Seitenaufrufs stehenzubleiben.
  */
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { uhrzeit, dauerText } from "@/lib/zeitformat";
+import { loescheTagesblockAction } from "@/lib/tagesblockActions";
+import { useOrtszeitMinuten } from "@/components/useOrtszeit";
 
 export type AchsenBlock = {
   art: "gemacht" | "geplant" | "belegt";
@@ -31,6 +46,17 @@ export type AchsenBlock = {
    * Achse keine Genauigkeit behauptet, die es nicht gibt.
    */
   unscharf?: boolean;
+  /** Woher der Block stammt — entscheidet ueber Beschriftung und Loeschbarkeit. */
+  quelle?: "aktivitaet" | "plan" | "kalender" | "eigen";
+  id?: string;
+  /** Fertige Detailzeilen fuer die Karte. */
+  info?: string[];
+  link?: { href: string; text: string } | null;
+  /** Vom Athleten selbst eingetragen — darf hier geloescht werden. */
+  loeschbar?: boolean;
+  /** Wiederkehrend: die Regel dahinter. Loeschen setzt dann nur eine Ausnahme fuer `datum`. */
+  regelId?: string | null;
+  datum?: string;
 };
 
 export type AchsenStille = {
@@ -39,8 +65,6 @@ export type AchsenStille = {
   /** kurz, fuer die Achse: "4 Std ruhig" */
   label: string;
 };
-
-import { uhrzeit, dauerText } from "@/lib/zeitformat";
 
 // Liegen in lib/zeitformat.ts — eine Bibliothek darf nicht von einer
 // Komponente abhaengen. Hier nur weitergereicht, damit bestehende Importe
@@ -51,6 +75,13 @@ const ART_WORT: Record<AchsenBlock["art"], string> = {
   gemacht: "absolviert",
   geplant: "geplant",
   belegt: "belegt",
+};
+
+const QUELLE_WORT: Record<NonNullable<AchsenBlock["quelle"]>, string> = {
+  aktivitaet: "Aufgezeichnet von deiner Uhr",
+  plan: "Aus deinem Trainingsplan",
+  kalender: "Aus deinem Kalender",
+  eigen: "Von dir eingetragen, über den Coach",
 };
 
 function tageszeitWort(std: number): string {
@@ -69,6 +100,7 @@ export default function TagesAchse({
   nachtBis,
   fenster,
   karte,
+  zeitzone,
 }: {
   von: number;
   bis: number;
@@ -85,12 +117,40 @@ export default function TagesAchse({
   fenster?: { von: number; bis: number } | null;
   /** Die Rufkarte ueber der naechsten Einheit. */
   karte?: { von: number; titel: string; marke?: string | null; zeile?: string | null } | null;
+  /** Zeitzone des Athleten — die Jetzt-Linie tickt darin weiter. */
+  zeitzone?: string | null;
 }) {
   const spanne = Math.max(1, bis - von);
   const pct = (h: number) => ((h - von) / spanne) * 100;
   const breite = (a: number, b: number) => ((b - a) / spanne) * 100;
 
+  // Die Uhr laeuft im Browser weiter. Bis zur Hydrierung gilt der Wert vom
+  // Server, danach die Minute jetzt — nur innerhalb des Fensters.
+  const liveMin = useOrtszeitMinuten(zeitzone);
+  const jetztLive =
+    liveMin == null ? jetzt : liveMin / 60 >= von && liveMin / 60 <= bis ? liveMin / 60 : null;
+
   const sortiert = [...bloecke].sort((a, b) => a.von - b.von);
+
+  // Welcher Block ist aufgeklappt — ueber einen SCHLUESSEL, nicht einen
+  // Index: nach "Von der Achse nehmen" ruecken die Bloecke nach, und ein
+  // Index zeigte dann die Karte des NAECHSTEN Blocks, samt dessen Loeschknopf.
+  // Fuer Liste und Band gemeinsam, damit beide Geometrien dasselbe zeigen.
+  const schluessel = (b: AchsenBlock) => `${b.quelle ?? b.art}:${b.id ?? `${b.von}-${b.titel}`}`;
+  const [offen, setOffen] = useState<string | null>(null);
+  useEffect(() => {
+    if (offen == null) return;
+    const zu = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOffen(null);
+    };
+    document.addEventListener("keydown", zu);
+    return () => document.removeEventListener("keydown", zu);
+  }, [offen]);
+  const umschalten = (b: AchsenBlock) => {
+    const k = schluessel(b);
+    setOffen((o) => (o === k ? null : k));
+  };
+  const istOffen = (b: AchsenBlock) => offen === schluessel(b);
 
   const stunden: number[] = [];
   for (let h = Math.ceil(von); h <= Math.floor(bis); h++) stunden.push(h);
@@ -112,26 +172,53 @@ export default function TagesAchse({
       .filter((b) => b.art === "belegt")
       .sort((a, b) => b.bis - b.von - (a.bis - a.von))[0] ?? null;
 
+  // ── ZEILEN UEBER DEM BAND ─────────────────────────────────────────────
+  // Jede absolvierte Einheit traegt ihren Namen und ihre Zeit darueber — so
+  // ist sie als Aufzeichnung erkennbar, nicht nur als gefuellter Block. Dazu
+  // der breiteste Termin. Was sich ueberlagern wuerde, faellt weg: die
+  // Beschriftungen stehen nach Position sortiert, und eine, die zu nah an der
+  // vorigen beginnt, wird nicht gezeichnet (im Text oben steht sie ohnehin).
+  const beschriftungen: { left: number; text: string; ton: "ink" | "muted" }[] = [];
+  const kandidaten = [
+    ...sortiert
+      .filter((b) => b.art === "gemacht")
+      .map((b) => ({ left: pct(b.von), text: `${b.titel}, ${uhrzeit(b.von)} bis ${uhrzeit(b.bis)}`, ton: "ink" as const })),
+    ...(termin ? [{ left: pct(termin.von), text: `${termin.titel}, ${uhrzeit(termin.von)} bis ${uhrzeit(termin.bis)}`, ton: "muted" as const }] : []),
+  ].sort((a, b) => a.left - b.left);
+  for (const k of kandidaten) {
+    const letzte = beschriftungen[beschriftungen.length - 1];
+    if (letzte && k.left - letzte.left < 16) continue;
+    beschriftungen.push(k);
+  }
+
   // Ein gemeinsamer, chronologischer Strom aus Bloecken und Stille — das ist
   // die Reihenfolge, in der ein Mensch (und ein Vorleser) den Tag liest.
   type Eintrag =
-    | { typ: "block"; von: number; bis: number; b: AchsenBlock }
+    | { typ: "block"; von: number; bis: number; b: AchsenBlock; i: number }
     | { typ: "stille"; von: number; bis: number; s: AchsenStille }
     | { typ: "jetzt"; von: number; bis: number };
 
   const strom: Eintrag[] = [
-    ...sortiert.map((b): Eintrag => ({ typ: "block", von: b.von, bis: b.bis, b })),
+    ...sortiert.map((b, i): Eintrag => ({ typ: "block", von: b.von, bis: b.bis, b, i })),
     ...stille.map((s): Eintrag => ({ typ: "stille", von: s.von, bis: s.bis, s })),
-    ...(jetzt != null ? [{ typ: "jetzt", von: jetzt, bis: jetzt } as Eintrag] : []),
+    ...(jetztLive != null ? [{ typ: "jetzt", von: jetztLive, bis: jetztLive } as Eintrag] : []),
   ].sort((a, b) => a.von - b.von || (a.typ === "jetzt" ? -1 : 1));
 
+  // Findet sich der Schluessel nicht mehr (Block geloescht, Seite neu
+  // geladen), ist keine Karte offen.
+  const offenerBlock = offen != null ? (sortiert.find((b) => schluessel(b) === offen) ?? null) : null;
+
   return (
-    <section aria-labelledby="tagesachse-titel" className="rise rise-2">
+    /* Die Einblend-Animation (rise) macht die Sektion zu einem eigenen
+       Stapelkontext — eine geoeffnete Karte mit z-20 blieb deshalb HINTER der
+       Belegzeile darunter, die spaeter im DOM steht. Solange eine Karte offen
+       ist, hebt sich die ganze Sektion an. */
+    <section aria-labelledby="tagesachse-titel" className={offen != null ? "rise rise-2 relative z-30" : "rise rise-2"}>
       <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="tagesachse-titel" className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
           Dein Tag, {uhrzeit(von)} bis {uhrzeit(bis)}
         </h2>
-        <p className="text-[11px] text-faint">Belegt, ruhig und geplant: drei Arten von Zeit</p>
+        <p className="text-[11px] text-faint">Belegt, ruhig und geplant: drei Arten von Zeit. Antippen für Details.</p>
       </div>
 
       {/* ── DER TAG ALS TEXT ────────────────────────────────────────────────
@@ -143,7 +230,11 @@ export default function TagesAchse({
             Für heute ist nichts eingetragen, weder ein Training noch ein Termin.
           </p>
         ) : (
-          <ol className="relative flex h-[22rem] flex-col sm:h-auto">
+          <ol className="relative flex min-h-[22rem] flex-col sm:h-auto">
+            {/* MINDEST-Hoehe, nicht feste: die Stille-Zeilen wachsen weiterhin
+                im Verhaeltnis ihrer Dauer in den freien Platz, aber eine
+                aufgeklappte Detailkarte darf die Liste verlaengern, statt in
+                das Protokoll darunter zu laufen. */}
             <li aria-hidden="true" className="pointer-events-none absolute bottom-1 left-[4.25rem] top-1 w-px bg-hairline" />
             {strom.map((e, i) => {
               const anteil = Math.max(0.05, e.bis - e.von);
@@ -176,6 +267,7 @@ export default function TagesAchse({
               }
 
               const b = e.b;
+              const auf = istOffen(b);
               return (
                 <li key={`b-${i}`} className="relative flex shrink-0 items-start gap-4 py-1">
                   {/* Ohne feste Uhrzeit bleibt die Spalte leer — das Wort
@@ -191,14 +283,25 @@ export default function TagesAchse({
                       b.art === "belegt" ? "bg-tick" : "bg-brand",
                     ].join(" ")}
                   />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-ink">{b.titel}</span>
-                    <span className="block text-xs text-muted">
-                      {b.unscharf ? `${tageszeitWort(b.von)}, ` : ""}
-                      {ART_WORT[b.art]}
-                      {b.bis > b.von ? `, ${dauerText((b.bis - b.von) * 60)}` : ""}
-                      {b.detail ? ` — ${b.detail}` : ""}
-                    </span>
+                  <span className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => umschalten(b)}
+                      aria-expanded={auf}
+                      className="block w-full text-left"
+                    >
+                      <span className="block text-sm font-medium text-ink">
+                        {b.art === "gemacht" ? <span aria-hidden="true" className="mr-1 text-brand">✓</span> : null}
+                        {b.titel}
+                      </span>
+                      <span className="block text-xs text-muted">
+                        {b.unscharf ? `${tageszeitWort(b.von)}, ` : ""}
+                        {ART_WORT[b.art]}
+                        {b.bis > b.von ? `, ${dauerText((b.bis - b.von) * 60)}` : ""}
+                        {b.detail ? ` — ${b.detail}` : ""}
+                      </span>
+                    </button>
+                    {auf && <BlockKarte b={b} inline />}
                   </span>
                 </li>
               );
@@ -216,8 +319,11 @@ export default function TagesAchse({
           Zeile darueber, die geplante Einheit ihre Karte oben. Ueberschneiden
           sich zwei Bloecke wirklich, deckt das Training den Termin teilweise
           ab und bleibt an beiden Seiten sichtbar. Genau das ist die Aussage. */}
-      <div aria-hidden="true" className="hidden sm:block">
-        <div className="relative h-[11.75rem]">
+      {/* Der Rahmen ist NICHT aria-hidden, nur das Band darin: die Detailkarte
+          (unten) steht als Geschwister neben dem Band, damit ihre Knoepfe fuer
+          Tastatur und Vorleser erreichbar bleiben. */}
+      <div className="relative hidden sm:block">
+        <div aria-hidden="true" className="relative h-[11.75rem]">
           {/* Stundenraster, hinter allem */}
           {stunden.map((h) => (
             <span
@@ -275,35 +381,48 @@ export default function TagesAchse({
           )}
 
           {/* ── ZEILEN UEBER DEM BAND ─────────────────────────────────────
-              Nur der breiteste Termin wird beschriftet. Zwei Zeilen
-              nebeneinander lagen sonst uebereinander, und im Text oben steht
-              ohnehin jeder einzelne. */}
+              Die Nacht links, jede Aufzeichnung mit Name und Zeit, der
+              breiteste Termin. Was sich ueberlagern wuerde, ist oben schon
+              aussortiert. */}
           {nachtBis != null && nachtBis > von && (
             <span className="absolute left-0 top-[4.5rem] whitespace-nowrap text-[11px] leading-tight text-faint">
               Nacht bis {uhrzeit(nachtBis)}
             </span>
           )}
-          {termin && (
+          {beschriftungen.map((z, i) => (
             <span
-              style={{ left: `${pct(termin.von)}%` }}
-              className="absolute top-[4.5rem] max-w-[45%] truncate whitespace-nowrap text-[11px] leading-tight text-muted"
+              key={`z${i}`}
+              style={{ left: `${z.left}%` }}
+              className={[
+                "absolute top-[4.5rem] max-w-[38%] truncate whitespace-nowrap text-[11px] leading-tight",
+                z.ton === "ink" ? "font-medium text-ink" : "text-muted",
+              ].join(" ")}
             >
-              {termin.titel}, {uhrzeit(termin.von)} bis {uhrzeit(termin.bis)}
+              {z.text}
             </span>
-          )}
+          ))}
 
           {/* ── DAS BAND ──────────────────────────────────────────────────
               Belegtes zuerst, Training darueber: bei einer echten
-              Ueberschneidung soll das Training oben liegen. */}
-          {sortiert
-            .filter((b) => b.art === "belegt")
-            .map((b, i) => (
-              <span
+              Ueberschneidung soll das Training oben liegen. Jeder Block ist
+              ein Knopf — ausserhalb der Tab-Reihenfolge, weil das Band
+              aria-hidden ist und die Liste oben dieselben Knoepfe traegt. */}
+          {sortiert.map((b, i) =>
+            b.art === "belegt" ? (
+              <button
                 key={`belegt${i}`}
+                type="button"
+                tabIndex={-1}
+                onClick={() => umschalten(b)}
                 style={{ left: `${pct(b.von)}%`, width: `${Math.max(0.6, breite(b.von, b.bis))}%` }}
-                className="absolute top-[5.95rem] h-[1.6rem] rounded-[2px] border border-hairline bg-[repeating-linear-gradient(45deg,var(--rule)_0_1px,transparent_1px_5px)]"
+                className={[
+                  "absolute top-[5.95rem] h-[1.6rem] rounded-[2px] border bg-[repeating-linear-gradient(45deg,var(--rule)_0_1px,transparent_1px_5px)] transition-[border-color] duration-150",
+                  istOffen(b) ? "border-ink" : "border-hairline hover:border-tick",
+                  b.quelle === "eigen" ? "bg-[repeating-linear-gradient(-45deg,var(--rule)_0_1px,transparent_1px_5px)]" : "",
+                ].join(" ")}
               />
-            ))}
+            ) : null,
+          )}
 
           {stille.map((s, i) => {
             const w = breite(s.von, s.bis);
@@ -320,40 +439,46 @@ export default function TagesAchse({
             );
           })}
 
-          {/* Training. Eine absolvierte Einheit traegt ihren Namen im Block,
-              eine geplante ihre Startzeit — der Name steht dann in der Karte.
-              Ohne feste Uhrzeit bleibt der Block gestrichelt und ungefuellt:
-              er behauptet dann nichts ueber den Zeitpunkt. */}
-          {sortiert
-            .filter((b) => b.art !== "belegt")
-            .map((b, i) => {
-              const w = Math.max(1.2, breite(b.von, b.bis));
-              return (
-                <span
-                  key={`t${i}`}
-                  style={{ left: `${pct(b.von)}%`, width: `${w}%` }}
-                  className={[
-                    "tnum absolute top-[5.85rem] flex h-[1.8rem] items-center justify-center overflow-hidden whitespace-nowrap rounded-[3px] px-1.5 text-[11px] font-medium",
-                    b.unscharf
-                      ? "border border-dashed border-brand bg-surface text-brand"
-                      : "bg-brand text-[color:var(--brand-foreground)]",
-                  ].join(" ")}
-                >
-                  {w < 5 ? "" : b.art === "geplant" ? (b.unscharf ? tageszeitWort(b.von) : uhrzeit(b.von)) : b.titel}
-                </span>
-              );
-            })}
-
-          {/* Die Jetzt-Linie trennt, was war, von dem, was kommt. */}
-          {jetzt != null && (
-            <>
-              <span style={{ left: `${pct(jetzt)}%` }} className="absolute top-[4.1rem] h-[4.5rem] w-[1.5px] bg-ink" />
-              <span style={{ left: `${pct(jetzt)}%` }} className="absolute top-[4.1rem] -ml-[3px] h-[7px] w-[7px] rounded-full bg-ink" />
-              <span
-                style={{ left: `${pct(jetzt)}%` }}
-                className="tnum absolute top-[3.15rem] -translate-x-full whitespace-nowrap pr-2 font-mono text-[11px] text-ink"
+          {/* Training. Eine absolvierte Einheit traegt ihren Namen im Block
+              (und ihre Zeile darueber), eine geplante ihre Startzeit — der
+              Name steht dann in der Karte. Ohne feste Uhrzeit bleibt der Block
+              gestrichelt und ungefuellt: er behauptet dann nichts ueber den
+              Zeitpunkt. */}
+          {sortiert.map((b, i) => {
+            if (b.art === "belegt") return null;
+            const w = Math.max(1.2, breite(b.von, b.bis));
+            return (
+              <button
+                key={`t${i}`}
+                type="button"
+                tabIndex={-1}
+                onClick={() => umschalten(b)}
+                style={{ left: `${pct(b.von)}%`, width: `${w}%` }}
+                className={[
+                  "tnum absolute top-[5.85rem] flex h-[1.8rem] items-center justify-center overflow-hidden whitespace-nowrap rounded-[3px] px-1.5 text-[11px] font-medium transition-transform duration-150 ease-out active:scale-[0.97]",
+                  b.unscharf
+                    ? "border border-dashed border-brand bg-surface text-brand"
+                    : "bg-brand text-[color:var(--brand-foreground)]",
+                  istOffen(b) ? "ring-2 ring-ink ring-offset-1 ring-offset-[color:var(--background)]" : "",
+                ].join(" ")}
               >
-                jetzt {uhrzeit(jetzt)}
+                {w < 5 ? "" : b.art === "geplant" ? (b.unscharf ? tageszeitWort(b.von) : uhrzeit(b.von)) : `✓ ${b.titel}`}
+              </button>
+            );
+          })}
+
+          {/* Die Jetzt-Linie trennt, was war, von dem, was kommt — und
+              wandert mit der Uhr. */}
+          {jetztLive != null && (
+            <>
+              <span style={{ left: `${pct(jetztLive)}%` }} className="absolute top-[4.1rem] h-[4.5rem] w-[1.5px] bg-ink" />
+              <span style={{ left: `${pct(jetztLive)}%` }} className="absolute top-[4.1rem] -ml-[3px] h-[7px] w-[7px] rounded-full bg-ink" />
+              <span
+                style={{ left: `${pct(jetztLive)}%` }}
+                className="tnum absolute top-[3.15rem] -translate-x-full whitespace-nowrap pr-2 font-mono text-[11px] text-ink"
+                suppressHydrationWarning
+              >
+                jetzt {uhrzeit(jetztLive)}
               </span>
             </>
           )}
@@ -376,8 +501,91 @@ export default function TagesAchse({
               </span>
             ))}
           </div>
+
         </div>
+
+        {/* ── DIE DETAILKARTE (Desktop) ───────────────────────────────────
+            Unter dem Band, am Block ausgerichtet, im Bild gehalten — und
+            AUSSERHALB des aria-hidden-Bands, damit Schliessen, Link und
+            Loeschknopf erreichbar sind. Escape schliesst sie. */}
+        {offenerBlock && (
+          <div
+            style={{ left: `min(${pct(offenerBlock.von)}%, calc(100% - 19rem))` }}
+            className="absolute top-[10.4rem] z-20 w-[19rem]"
+          >
+            <BlockKarte b={offenerBlock} schliessen={() => setOffen(null)} />
+          </div>
+        )}
       </div>
     </section>
+  );
+}
+
+/**
+ * Die Karte zu einem Block: was, wann, woher — und was man damit tun kann.
+ *
+ * Inline (Handy-Liste) oder schwebend (Desktop-Band), derselbe Inhalt.
+ */
+function BlockKarte({ b, inline, schliessen }: { b: AchsenBlock; inline?: boolean; schliessen?: () => void }) {
+  const zeit = b.unscharf
+    ? `${tageszeitWort(b.von)}, ${dauerText((b.bis - b.von) * 60)}`
+    : `${uhrzeit(b.von)} bis ${uhrzeit(b.bis)}${b.bis > b.von ? `, ${dauerText((b.bis - b.von) * 60)}` : ""}`;
+  return (
+    <div
+      role="group"
+      aria-label={`Details: ${b.titel}`}
+      className={[
+        "rounded-[6px] border border-hairline bg-surface px-3 py-2.5 text-[12.5px] leading-relaxed text-ink",
+        inline ? "mt-2" : "shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]",
+      ].join(" ")}
+    >
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">{b.titel}</p>
+          <p className="tnum text-muted">
+            {ART_WORT[b.art]}, {zeit}
+          </p>
+        </div>
+        {schliessen && (
+          <button
+            type="button"
+            onClick={schliessen}
+            aria-label="Schliessen"
+            className="-mr-1 -mt-1 grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        )}
+      </div>
+      {b.quelle && <p className="mt-1 text-[11.5px] text-faint">{QUELLE_WORT[b.quelle]}</p>}
+      {b.info && b.info.length > 0 && (
+        <ul className="mt-1.5 space-y-0.5 border-t border-hairline pt-1.5 text-muted">
+          {b.info.map((z, i) => (
+            <li key={i} className="tnum">
+              {z}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(b.link || (b.loeschbar && b.id)) && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+          {b.link && (
+            <Link href={b.link.href} className="text-brand underline underline-offset-2">
+              {b.link.text}
+            </Link>
+          )}
+          {b.loeschbar && b.id && (
+            <form action={loescheTagesblockAction.bind(null, { id: b.id, regelId: b.regelId ?? null, datum: b.datum })}>
+              {/* Bei einer Wochenregel ist das eine Ausnahme fuer heute — die
+                  Regel bleibt. Das Wort sagt es, damit niemand "nie mehr"
+                  erwartet oder befuerchtet. */}
+              <button type="submit" className="text-[12px] text-muted underline underline-offset-2 hover:text-ink">
+                {b.regelId ? "Heute nicht" : "Von der Achse nehmen"}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

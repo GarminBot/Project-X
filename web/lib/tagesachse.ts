@@ -38,6 +38,10 @@ export function stundeAusUhrzeit(wert: string | null | undefined): number | null
   if (!m) return null;
   const h = Number(m[1]);
   const min = Number(m[2]);
+  // "24:00" ist das erlaubte ENDE eines Blocks ("Schicht bis Mitternacht",
+  // manage_day_blocks laesst es zu). Ohne diese Zeile fiel der Block auf der
+  // Achse still weg, waehrend er im Coach-Kontext als belegt stand.
+  if (h === 24 && min === 0) return 24;
   if (h > 23 || min > 59) return null;
   return h + min / 60;
 }
@@ -45,11 +49,33 @@ export function stundeAusUhrzeit(wert: string | null | undefined): number | null
 /** Mittelpunkt des Tagesabschnitts — nur fuer die POSITION, nie als Uhrzeit. */
 const SLOT_MITTE: Record<string, number> = { am: 9, pm: 18, ganztags: 13 };
 
+/**
+ * Was ein Block beim Anklicken zeigt — fertige Zeilen, keine Rohdaten. Die
+ * Achse selbst rechnet nichts nach; wer den Block baut, kennt die Quelle und
+ * formuliert dort ("Ø Puls 132 bpm", "Ort: Praxis Meier").
+ */
+export type BlockInfo = {
+  id?: string;
+  zeilen?: string[];
+  /** Ein Link ins Detail (Aktivitaet, Plan). */
+  link?: { href: string; text: string } | null;
+  /** Vom Athleten selbst eingetragen — darf hier geloescht werden. */
+  loeschbar?: boolean;
+  /**
+   * Bei einem wiederkehrenden eigenen Block: die Regel dahinter. "Von der
+   * Achse nehmen" setzt dann nur eine Ausnahme fuer diesen Tag — die Regel
+   * (und ihre anderen Ausnahmen) bleibt. Ohne das loeschte ein Klick, der
+   * nach "heute nicht" aussieht, die ganze Wochenregel.
+   */
+  regelId?: string | null;
+  datum?: string;
+};
+
 export type AchsenEingabe = {
   /** Aktivitaeten von HEUTE, mit Startzeit soweit vorhanden. */
-  aktivitaeten: { title: string; startedAt?: string | null; durationMin: number; type?: string }[];
+  aktivitaeten: ({ title: string; startedAt?: string | null; durationMin: number; type?: string } & BlockInfo)[];
   /** Geplante Einheiten von heute. */
-  geplant: {
+  geplant: ({
     title: string;
     detail?: string;
     slot?: string | null;
@@ -59,15 +85,17 @@ export type AchsenEingabe = {
      * Freitext gelesen. null heisst: nur der Tagesabschnitt steht fest.
      */
     startTime?: string | null;
-  }[];
-  /** Termine von heute aus verbundenen Kalendern. */
-  termine: {
+  } & BlockInfo)[];
+  /** Termine von heute aus verbundenen Kalendern — und die eigenen Zeitangaben. */
+  termine: ({
     title: string | null;
     startTime: string | null;
     endTime: string | null;
     allDay: boolean;
     busy: boolean;
-  }[];
+    /** "kalender" (fremder Anbieter) oder "eigen" (vom Athleten ueber den Coach). */
+    quelle?: "kalender" | "eigen";
+  } & BlockInfo)[];
   /** Uhrzeit jetzt, in Dezimalstunden Ortszeit. */
   jetzt: number;
   /**
@@ -109,6 +137,10 @@ export function baueAchse(e: AchsenEingabe): Achse {
       bis: Math.min(24, start + dauer),
       titel: a.title,
       detail: a.type ?? null,
+      id: a.id,
+      quelle: "aktivitaet",
+      info: a.zeilen,
+      link: a.link ?? null,
     });
   }
 
@@ -134,6 +166,10 @@ export function baueAchse(e: AchsenEingabe): Achse {
       titel: p.title,
       detail: p.detail || null,
       unscharf: genau == null,
+      id: p.id,
+      quelle: "plan",
+      info: p.zeilen,
+      link: p.link ?? null,
     });
   }
 
@@ -151,6 +187,13 @@ export function baueAchse(e: AchsenEingabe): Achse {
       bis,
       // Ohne Titel-Freigabe steht hier bewusst nur, DASS die Zeit belegt ist.
       titel: t.title?.trim() || "Belegt",
+      id: t.id,
+      quelle: t.quelle ?? "kalender",
+      info: t.zeilen,
+      link: t.link ?? null,
+      loeschbar: t.loeschbar === true,
+      regelId: t.regelId ?? null,
+      datum: t.datum,
     });
   }
 
@@ -332,6 +375,13 @@ export type Tageslage = {
    * geplant", waehrend /plan die Einheit zeigte.
    */
   offeneZeilen?: number;
+  /**
+   * Der Athlet hat den GANZEN Tag als belegt eingetragen ("am Freitag bin ich
+   * weg", manage_day_blocks mit allDay). Ein solcher Block hat keine Uhrzeit
+   * und damit keinen Platz auf der Achse — ohne diese Angabe rechnete das
+   * Urteil trotzdem ein Fenster aus und bot ein Training an.
+   */
+  ganztagsBelegt?: string | null;
   /** Fuer heute gibt es ueberhaupt keine Planzeile — nicht dasselbe wie Ruhe. */
   keinPlan?: boolean;
 };
@@ -452,6 +502,14 @@ export function bestimmeUrteil(achse: Achse, lage: Tageslage | boolean): Urteil 
     });
   }
 
+  // ── 5c. DER GANZE TAG IST BELEGT ────────────────────────────────────────
+  // Der Athlet hat es selbst gesagt. Ein Fenster zu rechnen hiesse, seine
+  // Angabe zu ueberstimmen — die Einheit bleibt im Plan, aber die Schlagzeile
+  // bietet nichts an, was er nicht hat.
+  if (l.ganztagsBelegt) {
+    return ohne({ kopf: "Heute belegt", rest: `${l.ganztagsBelegt}, ganztägig.`, ton: "ink" });
+  }
+
   // ── 6. DAS FENSTER ──────────────────────────────────────────────────────
   // Eine Einheit ohne feste Uhrzeit gibt kein Ziel vor — dann zaehlt der
   // ganze Rest des Tages als moeglicher Zeitraum.
@@ -482,6 +540,13 @@ export function bestimmeUrteil(achse: Achse, lage: Tageslage | boolean): Urteil 
 /** Der erste Satz einer Massnahme — die Schlagzeile traegt keinen Absatz. */
 function kurz(text: string | null | undefined): string | null {
   if (!text) return null;
-  const s = text.split(/(?<=[.!?])\s/)[0].trim();
-  return s.length > 90 ? s.slice(0, 87).replace(/\s+\S*$/, "") + "…" : s;
+  // Erster Satz, davon der erste Halbsatz: eine Schlagzeile traegt EINE
+  // Anweisung. "Volumen um 10-20 % reduzieren und die naechste harte Einheit
+  // eine Stufe tiefer" lief ueber drei Zeilen — der zweite Teil steht im
+  // Kontext des Coachs und auf /plan, nicht hier.
+  const satz = text.split(/(?<=[.!?])\s/)[0].trim();
+  const halb = satz.split(/\s+(?:und|sowie|—)\s+|;\s*/)[0].trim();
+  const s = halb.length >= 20 ? halb : satz;
+  const mitPunkt = /[.!?…]$/.test(s) ? s : `${s}.`;
+  return mitPunkt.length > 72 ? mitPunkt.slice(0, 69).replace(/\s+\S*$/, "") + "…" : mitPunkt;
 }

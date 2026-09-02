@@ -167,6 +167,16 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
   },
   {
     gruppe: "Termine",
+    name: "manage_day_blocks",
+    wofuer:
+      "Speichert die eigenen Zeitangaben des Athleten als belegte Zeit: einmalig (date) oder als Regel (weekdays, z.B. jeden Werktag), mit Uhrzeiten oder ganztägig. update mit id ändert; bei einer Regel plus date weicht nur dieser Tag ab (Ausnahme); skip lässt eine Regel an einem Tag aussetzen; list zeigt alles mit id. Was hier steht, sehen Tagesachse, Kontext und Planung.",
+    wann:
+      "Er sagt, wann er nicht kann: \"ich arbeite heute bis 17 Uhr\", \"um 18:30 habe ich einen Termin\", \"jeden Werktag bis 17 Uhr\", \"am Freitag bin ich den ganzen Tag weg\", \"heute nur bis 15 Uhr\".",
+    achtung:
+      "Entweder date oder weekdays, nie beides. Ohne allDay sind startTime und endTime Pflicht — sagt er nur \"bis 17\", nach dem Beginn fragen oder eine Annahme nennen. Das Werkzeug ändert den Trainingsplan NICHT: kollidiert ein Block mit einer geplanten Einheit, die Einheit mit edit_planned_workouts (startTime) verschieben. Kein Ersatz für manage_calendar (das schreibt in einen fremden Kalender) — hier bleibt es in der App.",
+  },
+  {
+    gruppe: "Termine",
     name: "schedule_message",
     wofuer:
       "Legt eine fertig formulierte Nachricht auf einen späteren Zeitpunkt (plan), listet die offenen auf (liste) oder nimmt eine zurück (storno).",

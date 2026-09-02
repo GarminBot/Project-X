@@ -185,3 +185,26 @@ body {
   .rise { opacity: 0; transform: none; animation: nurEinblenden 200ms ease forwards; }
   @keyframes nurEinblenden { to { opacity: 1; } }
 }
+
+/* ── Protokoll: eine schmale, ruhige Bildlaufleiste ─────────────────────────
+   Die Standardleiste des Systems ist breit und grau und steht mitten in einer
+   Spalte, die sonst nur aus Haarlinien besteht. Schmal, mit der Farbe der
+   Teilstriche, und die Spur unsichtbar — Firefox ueber scrollbar-*, die
+   WebKit-Browser ueber die Pseudo-Elemente. */
+.protokoll-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--tick) transparent;
+}
+.protokoll-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.protokoll-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.protokoll-scroll::-webkit-scrollbar-thumb {
+  background: var(--tick);
+  border-radius: 999px;
+}
+.protokoll-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
