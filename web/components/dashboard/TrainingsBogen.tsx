@@ -114,10 +114,17 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
   for (let v = 0; v <= ctlMax; v += 15) yTicks.push(v);
 
   const diff = Math.round((bogen.ctlHeute - bogen.ctlStart) * 10) / 10;
-  const woche = aktiv ? (bogen.wochen.find((w) => w.start === aktiv) ?? null) : null;
-  // Der markierte Tag: der unter dem Zeiger, sonst der letzte bekannte der Woche.
+  // Ohne Zeiger zeigt der Bogen HEUTE und die laufende Woche — nicht die
+  // Spitze irgendwo naechste Woche, die aussah wie "ein anderer Wert".
+  const laufende = bogen.wochen.find((w) => w.art === "laufend") ?? bogen.wochen[bogen.wochen.length - 1] ?? null;
+  const woche = aktiv ? (bogen.wochen.find((w) => w.start === aktiv) ?? null) : laufende;
+  // Der markierte Tag: der unter dem Zeiger; sonst heute (ohne Zeiger) oder
+  // der letzte bekannte Tag der angetippten Woche.
   const tagDetail = woche
-    ? (woche.tageDetail.find((t) => t.date === tagUnterZeiger && t.ctl != null) ?? woche.tageDetail.find((t) => t.date === woche.bisTag) ?? null)
+    ? (woche.tageDetail.find((t) => t.date === tagUnterZeiger && t.ctl != null) ??
+      woche.tageDetail.find((t) => t.date === (aktiv ? woche.bisTag : bogen.heute)) ??
+      woche.tageDetail.find((t) => t.date === woche.bisTag) ??
+      null)
     : null;
 
   // Das Offene: alles nach `bis` bis zum Achsenende.
@@ -196,8 +203,8 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
             </g>
           ))}
 
-          {/* Die aktive Woche als Spalte, hinter allem anderen */}
-          {woche && (
+          {/* Die angetippte oder ueberfahrene Woche als Spalte, hinter allem anderen */}
+          {woche && aktiv && (
             <rect x={x(woche.start)} y={T} width={tagBreite * 7} height={plotH} style={{ fill: "color-mix(in srgb, var(--brand) 7%, transparent)" }} />
           )}
 
@@ -283,22 +290,6 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
                 style={{ fill: "var(--ink)", fontWeight: 600 }}
               >
                 WETTKAMPF · {kurzDatum(bogen.rennen.date).toUpperCase()}
-              </text>
-            </>
-          )}
-
-          {/* Spitze laut Plan */}
-          {bogen.spitze && !woche && (
-            <>
-              <circle cx={xm(bogen.spitze.date)} cy={y(bogen.spitze.ctl)} r={3.5} fill="none" style={{ stroke: "var(--brand)" }} strokeWidth={1.5} />
-              <text
-                x={xm(bogen.spitze.date)}
-                y={y(bogen.spitze.ctl) - 8}
-                textAnchor={xm(bogen.spitze.date) > W - 60 ? "end" : "middle"}
-                fontSize="10"
-                style={{ fill: "var(--brand)", fontWeight: 600 }}
-              >
-                {bogen.spitze.ctl.toFixed(1)}
               </text>
             </>
           )}
@@ -398,7 +389,7 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
           Tagesraster, nicht als schwebende Karte. */}
       <div aria-live="polite" className="mt-3 min-h-[3.4rem] border-t border-hairline pt-3 text-[12.5px] leading-relaxed">
         {woche ? (
-          <WochenAnsicht woche={woche} heute={bogen.heute} festgehalten={festgehalten === woche.start} markiert={tagDetail?.date ?? null} />
+          <WochenAnsicht woche={woche} heute={bogen.heute} festgehalten={festgehalten === woche.start} markiert={tagDetail?.date ?? null} hinweis={!aktiv} />
         ) : (
           <p className="text-faint">
             Eine Woche überfahren oder antippen: Tag für Tag die Einheiten, ihre Last, und was sie mit der Fitness gemacht haben.
@@ -450,12 +441,15 @@ function WochenAnsicht({
   heute,
   festgehalten,
   markiert,
+  hinweis,
 }: {
   woche: BogenWoche;
   heute: string;
   festgehalten: boolean;
   /** Der Tag, der gerade auf der Linie markiert ist — im Raster hervorgehoben. */
   markiert: string | null;
+  /** Ohne Zeiger: sagen, dass andere Wochen erreichbar sind. */
+  hinweis: boolean;
 }) {
   const artText =
     woche.art === "ist" ? "gemessen" : woche.art === "laufend" ? "laufende Woche — gemessen bis heute, danach Plan" : "geplant";
@@ -474,6 +468,7 @@ function WochenAnsicht({
           </span>
         )}
         {festgehalten && <span className="text-faint"> · festgehalten, nochmals antippen löst</span>}
+        {hinweis && <span className="text-faint"> · andere Wochen: überfahren oder antippen</span>}
       </p>
       <p className="tnum text-muted">
         Last <span className="text-ink">{woche.last}</span>

@@ -185,6 +185,42 @@ test("ohne jede Datengrundlage keine Aussage ueber freie Zeit", () => {
   assert.equal(u.fenster, null);
 });
 
+test("DER GEMELDETE FALL (03.09.): Lauf gemacht, abends das feste Training — kein Fenster, sondern 'erledigt' und was noch kommt", () => {
+  // Morgens 11:21 gelaufen, abends Fussballtraining um 19:30 (feste Zeit).
+  // Vorher stand "Gruenes Fenster ab 13 Uhr" — Platz fuer etwas, das
+  // laengst gemacht war.
+  const u = bestimmeUrteil(
+    achse({ jetzt: 12.97, bloecke: [gemacht(11.35, 12.05, "Künten - Lockere Grundlage"), geplant(19.5, 21, "Fussballtraining (fix)")] }),
+    LEER,
+  );
+  assert.equal(u.kopf, "Künten - Lockere Grundlage erledigt");
+  assert.equal(u.rest, "heute Abend noch Fussballtraining (fix), 19:30.");
+  assert.equal(u.ton, "brand");
+  assert.equal(u.fenster, null, "nichts mehr zu legen — kein Fenster");
+});
+
+test("REGRESSION: ist die offene Einheit ohne feste Zeit, bleibt das Fenster — auch wenn morgens schon etwas war", () => {
+  const u = bestimmeUrteil(
+    achse({ jetzt: 12.97, bloecke: [gemacht(7, 7.75, "Shakeout"), geplant(15, 16.5, "Krafttraining", true)] }),
+    LEER,
+  );
+  assert.equal(u.kopf, "Grünes Fenster", "das Krafttraining hat noch keinen Platz");
+  assert.ok(u.fenster);
+});
+
+test("REGRESSION: ohne absolvierte Einheit bleibt das Fenster vor dem festen Training", () => {
+  const u = bestimmeUrteil(achse({ jetzt: 12.97, bloecke: [geplant(19.5, 21, "Fussballtraining (fix)")] }), LEER);
+  assert.equal(u.kopf, "Grünes Fenster");
+  assert.match(u.rest, /ab 13 Uhr/);
+});
+
+test("der Tagesabschnitt richtet sich nach der Uhrzeit des festen Termins", () => {
+  const mittag = bestimmeUrteil(achse({ jetzt: 9, bloecke: [gemacht(7, 7.75, "Lauf"), geplant(12.5, 13.5, "Kraft")] }), LEER);
+  assert.match(mittag.rest, /^heute Mittag noch Kraft, 12:30\.$/);
+  const nachmittag = bestimmeUrteil(achse({ jetzt: 9, bloecke: [gemacht(7, 7.75, "Lauf"), geplant(15, 16, "Kraft")] }), LEER);
+  assert.match(nachmittag.rest, /^heute Nachmittag noch Kraft, 15:00\.$/);
+});
+
 test("die geplante Einheit ist vorbei — dann kein Fenster-Satz mehr", () => {
   // Genau der Fall im Test am 01.09.: Fussballtraining 19:30, aufgerufen um
   // 23:07. "Kein freies Fenster vor 19:30" war formal richtig und trotzdem

@@ -510,6 +510,25 @@ export function bestimmeUrteil(achse: Achse, lage: Tageslage | boolean): Urteil 
     return ohne({ kopf: "Heute belegt", rest: `${l.ganztagsBelegt}, ganztägig.`, ton: "ink" });
   }
 
+  // ── 5d. WAS NOCH AUSSTEHT, HAT SEINE ZEIT SCHON ─────────────────────────
+  //
+  // Der gemeldete Fall (03.09.2026): Lauf am Morgen gemacht, abends das
+  // Vereinstraining um 19:30 — und die Schlagzeile bot "Gruenes Fenster ab
+  // 13 Uhr" an. Ein Fenster ist Platz fuer etwas, das noch keinen Platz hat.
+  // Ist schon trainiert UND steht bei allem, was noch aussteht, die Uhrzeit
+  // fest, gibt es nichts zu legen: die Schlagzeile sagt dann, was erledigt
+  // ist und was noch kommt. Ohne absolvierte Einheit bleibt das Fenster der
+  // Normalfall — freie Zeit vor dem Vereinstraining ist eine Aussage.
+  const offenOhneZeit = achse.bloecke.some((b) => b.art === "geplant" && b.unscharf);
+  if (gemacht.length > 0 && !offenOhneZeit) {
+    const letzte = gemacht[gemacht.length - 1];
+    return ohne({
+      kopf: `${letzte.titel} erledigt`,
+      rest: `${tagesabschnitt(geplant.von)} ${geplant.titel}, ${uhrzeit(geplant.von)}.`,
+      ton: "brand",
+    });
+  }
+
   // ── 6. DAS FENSTER ──────────────────────────────────────────────────────
   // Eine Einheit ohne feste Uhrzeit gibt kein Ziel vor — dann zaehlt der
   // ganze Rest des Tages als moeglicher Zeitraum.
@@ -535,6 +554,14 @@ export function bestimmeUrteil(achse: Achse, lage: Tageslage | boolean): Urteil 
     ton: "brand",
     fenster,
   };
+}
+
+/** "heute Abend noch …" — der Tagesabschnitt einer Uhrzeit, wie man ihn sagt. */
+function tagesabschnitt(stunde: number): string {
+  if (stunde < 11) return "heute Morgen noch";
+  if (stunde < 14) return "heute Mittag noch";
+  if (stunde < 17.5) return "heute Nachmittag noch";
+  return "heute Abend noch";
 }
 
 /** Der erste Satz einer Massnahme — die Schlagzeile traegt keinen Absatz. */

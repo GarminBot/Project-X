@@ -771,7 +771,9 @@ export default async function Dashboard({
         {/* Zwei Einheiten am selben Tag (8.4) bekommen ihren Tagesabschnitt
             dazu — sonst stuende die zweite nur als Randnotiz da, obwohl die
             Reihenfolge zwischen ihnen der ganze Punkt ist. */}
-        {todayAll.length > 1 && (
+        {/* Nennt die Schlagzeile die zweite Einheit schon ("heute Abend noch
+            Fussballtraining, 19:30"), stuende sie hier ein zweites Mal. */}
+        {todayAll.length > 1 && !urteil.rest.includes(todayAll[1].title) && (
           <p className="mt-2 text-[15px] text-ink">
             Dazu {slotLabel(todayAll[1].slot)?.toLowerCase() ?? "später"}: {todayAll[1].title}
             {todayAll[1].durationMin ? `, ${todayAll[1].durationMin} Minuten` : ""}
@@ -781,9 +783,14 @@ export default async function Dashboard({
         <p className="mt-3 max-w-[52ch] text-[15px] leading-relaxed text-muted">
           {/* Der Plan-Text endet oft ohne Satzzeichen ("flach halten"). Ohne
               den ergaenzten Punkt lief er in den naechsten Satz hinein. */}
-          {todayWorkout?.detail ? `${todayWorkout.detail.replace(/[.;,]?\s*$/, "")}. ` : ""}
+          {/* Ist die Einheit schon gemacht, ist ihre Beschreibung kein
+              Auftrag mehr, sondern das, was geplant WAR — sonst liest sich
+              "45 Min locker, HF unter 155" nach dem Lauf wie eine Anweisung. */}
+          {todayWorkout?.detail
+            ? `${heuteSollIst[0]?.outcome === "gemacht" ? "Geplant war: " : ""}${todayWorkout.detail.replace(/[.;,]?\s*$/, "")}. `
+            : ""}
           {gemachtHeute.length > 0
-            ? `Heute ist bereits aufgezeichnet: ${gemachtHeute.map((b) => b.titel).join(", ")}.`
+            ? `Aufgezeichnet: ${gemachtHeute.map((b) => `${b.titel} (${Math.round((b.bis - b.von) * 60)} Min)`).join(", ")}.`
             : latestActivity
               ? // Ohne Aufzeichnung von heute ist die letzte Einheit der
                 // naechstbeste Anhaltspunkt. Distanz nur, wenn es eine gibt:
@@ -794,8 +801,13 @@ export default async function Dashboard({
                     : `${latestActivity.durationMin} Min`
                 }).`
               : "Noch keine Trainings erfasst."}{" "}
+          {/* "Eher auf den Abend legen" gilt nur, solange es etwas zu legen
+              gibt — nach dem Lauf, oder wenn abends das Vereinstraining
+              feststeht, bleibt vom Hitze-Hinweis nur das Trinken. */}
           {hot
-            ? `Es wird heiss, bis ${weather.maxTempC}°C: eher auf den Abend legen und über den Tag verteilt trinken.`
+            ? urteil.fenster
+              ? `Es wird heiss, bis ${weather.maxTempC}°C: eher auf den Abend legen und über den Tag verteilt trinken.`
+              : `Es wird heiss, bis ${weather.maxTempC}°C: über den Tag verteilt trinken.`
             : `Wetter: ${weather.tempC}°C, ${weather.description}${weather.isMock ? " (Demo)" : ""}.`}
         </p>
 
