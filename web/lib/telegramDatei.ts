@@ -18,7 +18,7 @@ import type { AudioFormat } from "./llm/strukturiert";
  * IMMER audio/ogg mit Opus darin; die anderen Typen kommen nur, wenn jemand
  * eine Audiodatei weiterleitet oder "als Datei" schickt.
  */
-export type TgAudioTyp = "audio/ogg" | "audio/mpeg" | "audio/mp4" | "audio/wav" | "audio/flac" | "audio/aac" | "audio/aiff";
+export type TgAudioTyp = "audio/ogg" | "audio/mpeg" | "audio/mp4" | "audio/wav" | "audio/flac" | "audio/aac" | "audio/aiff" | "audio/webm";
 
 /** Was wir aus Telegram herunterladen und weiterreichen koennen. */
 export type TgMediaType = "image/jpeg" | "image/png" | "image/webp" | "application/pdf" | TgAudioTyp;
@@ -90,6 +90,10 @@ export const ohneSprachMarker = (text: string): string => text.replace(/^\s*🎤
  * Format "OGG Vorbis", der Anbieter dekodiert aber auch Opus im Ogg-Container.
  * Der Dateiname entscheidet, wenn der Mime-Typ fehlt oder nichtssagend ist
  * (application/octet-stream bei weitergeleiteten Dateien).
+ *
+ * Seit dem Web-Chat auch fuer Browser-Aufnahmen (lib/sprachnachrichtWeb.ts):
+ * Chrome liefert audio/webm;codecs=opus, Safari audio/mp4 — beide live gegen
+ * Gemini belegt. Die Parameter hinter dem Strichpunkt nimmt `normalisiert` weg.
  */
 export function audioFormatAus(
   mimeType: string | undefined,
@@ -107,5 +111,6 @@ export function audioFormatAus(
   if (t === "audio/wav" || t === "audio/x-wav" || t === "audio/wave" || endung === "wav") return { mime: "audio/wav", format: "wav" };
   if (t === "audio/flac" || t === "audio/x-flac" || endung === "flac") return { mime: "audio/flac", format: "flac" };
   if (t === "audio/aiff" || t === "audio/x-aiff" || endung === "aiff" || endung === "aif") return { mime: "audio/aiff", format: "aiff" };
+  if (t === "audio/webm" || endung === "webm") return { mime: "audio/webm", format: "webm" };
   return null;
 }

@@ -5,6 +5,8 @@ import { leseMarker } from "@/lib/chatMarker";
 import ChatVerbindungen, { type VerbindungsStatus } from "@/components/ChatVerbindungen";
 import FormatierterText from "@/components/FormatierterText";
 import AutoTextarea from "@/components/AutoTextarea";
+import SprachAufnahme from "@/components/SprachAufnahme";
+import { SPRACH_MARKER } from "@/lib/telegramDatei";
 
 type AttachmentMeta = { name: string; mediaType: string };
 type Attachment = AttachmentMeta & { dataBase64: string };
@@ -438,6 +440,15 @@ export default function CoachChat({
         >
           📎
         </button>
+        {/* Sprachnachricht: tippen, sprechen, tippen — der Text geht wie
+            eine getippte Nachricht raus, mit dem Marker, den auch Telegram
+            setzt (der Coach weiss dann, dass es ein Transkript ist). */}
+        <SprachAufnahme
+          disabled={busy}
+          onText={(t) => send(`${SPRACH_MARKER}${t}`)}
+          onFehler={setAttachError}
+          className="shrink-0 rounded-full border border-zinc-300 px-3 py-2.5 text-sm text-zinc-500 hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-400"
+        />
         {/* Waechst mit dem Text bis fuenf Zeilen, dann scrollt es innen —
             Enter schickt, Shift+Enter bricht um. Vorher verschwand ein langer
             Satz im <input> nach links. */}

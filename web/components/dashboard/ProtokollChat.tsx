@@ -21,6 +21,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import AutoTextarea from "@/components/AutoTextarea";
+import SprachAufnahme from "@/components/SprachAufnahme";
+import { SPRACH_MARKER } from "@/lib/telegramDatei";
 import FormatierterText from "@/components/FormatierterText";
 import { leseMarker } from "@/lib/chatMarker";
 import { minutenAlsUhr, minutenJetzt } from "@/components/useOrtszeit";
@@ -64,8 +66,16 @@ export default function ProtokollChat({
     if (el) el.scrollTop = el.scrollHeight;
   };
 
-  async function senden() {
-    const text = eingabe.trim();
+  /** Eine Fehlerblase ohne eigene Nachricht davor — fuer die Sprachaufnahme. */
+  const zeigeFehler = (text: string) => {
+    const zeit = minutenAlsUhr(minutenJetzt(zeitzone || "Europe/Zurich"));
+    setLive((l) => [...l.filter((m) => m.stand !== FEHLER), { id: naechsteId.current++, von: "coach", text, zeit, stand: FEHLER }]);
+    requestAnimationFrame(nachUnten);
+  };
+
+  async function senden(vorgabe?: string) {
+    // `vorgabe` kommt von der Sprachaufnahme — der Text steht dann nie im Feld.
+    const text = (vorgabe ?? eingabe).trim();
     if (!text || busy) return;
     const zeit = minutenAlsUhr(minutenJetzt(zeitzone || "Europe/Zurich"));
     const meineId = naechsteId.current++;
@@ -182,6 +192,13 @@ export default function ProtokollChat({
           maxRows={5}
           disabled={busy}
           className="min-w-0 flex-1 rounded-[18px] border border-hairline bg-surface px-3.5 py-2 text-[13px] text-ink placeholder:text-faint focus:border-brand focus:outline-none disabled:opacity-60"
+        />
+        <SprachAufnahme
+          disabled={busy}
+          onText={(t) => void senden(`${SPRACH_MARKER}${t}`)}
+          onFehler={zeigeFehler}
+          kompakt
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-hairline text-[15px] text-faint transition-colors hover:border-brand hover:text-ink disabled:opacity-40"
         />
         <button
           type="submit"

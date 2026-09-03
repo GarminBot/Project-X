@@ -28,9 +28,12 @@
 import { strukturierterAufruf, type AudioFormat } from "./llm/strukturiert";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { TRANSKRIPTION, istBekannt, kannAudio, modellErlaubt } from "./llm/modelle";
+import { MAX_AUFNAHME_SEKUNDEN } from "./sprachAufnahme";
 
 /**
- * Laengste Aufnahme, die noch verarbeitet wird.
+ * Laengste Aufnahme, die noch verarbeitet wird — dieselbe Grenze wie im
+ * Browser (lib/sprachAufnahme.ts, dort definiert, weil das Modul importfrei
+ * ist und ins Client-Bundle darf).
  *
  * Fuenf Minuten sind rund 750 gesprochene Woerter — mehr ist kein Nachtrag
  * zum Training, sondern ein Vortrag, und die Verarbeitung (Download,
@@ -38,7 +41,7 @@ import { TRANSKRIPTION, istBekannt, kannAudio, modellErlaubt } from "./llm/model
  * Telegram selbst erlaubt laengere Aufnahmen; die Absage ist deshalb ehrlich
  * formuliert ("sag es mir in zwei Teilen").
  */
-export const MAX_SPRACH_SEKUNDEN = 5 * 60;
+export const MAX_SPRACH_SEKUNDEN = MAX_AUFNAHME_SEKUNDEN;
 
 /**
  * Groessengrenze fuer den Download. Telegrams getFile liefert ueber 20 MB
@@ -114,6 +117,21 @@ function saeubere(roh: string): string {
     .replace(/ß/g, "ss")
     .replace(/[ \t]+/g, " ")
     .trim();
+}
+
+/**
+ * Drei Gruende, drei Saetze — der Athlet soll wissen, ob es an ihm lag.
+ * Fuer Telegram UND den Web-Chat derselbe Wortlaut.
+ */
+export function sprachFehlerText(t: Extract<Transkript, { ok: false }>): string {
+  switch (t.grund) {
+    case "leer":
+      return "Ich habe nichts verstanden — war die Aufnahme leer oder sehr leise? Versuch es nochmal oder schreib es mir.";
+    case "nicht-verfuegbar":
+      return "Sprachnachrichten sind hier noch nicht eingeschaltet — schreib es mir bitte als Text.";
+    default:
+      return "Die Sprachnachricht konnte ich gerade nicht verarbeiten — schreib es mir kurz als Text.";
+  }
 }
 
 /**

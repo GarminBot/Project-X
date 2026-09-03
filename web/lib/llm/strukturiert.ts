@@ -43,7 +43,13 @@ import type { SystemBlock } from "./aufruf";
  * m4a, pcm16, pcm24). Telegram-Sprachnachrichten sind OGG/Opus — als "ogg"
  * live gegen Gemini belegt. Audio geht NUR eingebettet (base64), nie als URL.
  */
-export type AudioFormat = "ogg" | "mp3" | "wav" | "m4a" | "aac" | "flac" | "aiff";
+//
+// "webm" steht NICHT in OpenRouters Liste, ist aber live belegt (03.09.2026):
+// eine echte Chromium-MediaRecorder-Aufnahme (audio/webm;codecs=opus) kam
+// ueber google-vertex/eu UND AI Studio woertlich richtig zurueck. Das ist
+// das Format, das Chrome und Android liefern — ohne es braeuchte der
+// Web-Chat eine Umwandlung im Browser.
+export type AudioFormat = "ogg" | "mp3" | "wav" | "m4a" | "aac" | "flac" | "aiff" | "webm";
 
 /** Ein Teil der Nutzernachricht. */
 export type InhaltsTeil =

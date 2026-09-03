@@ -31,7 +31,7 @@ import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
 import { entferneFormat, teileText, zuTelegramHtml } from "./textFormat";
 import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER, type TgBildTyp, type TgMediaType } from "./telegramDatei";
-import { MAX_AUDIO_BYTES, MAX_SPRACH_SEKUNDEN, transkribiere, type Transkript } from "./transkription";
+import { MAX_AUDIO_BYTES, MAX_SPRACH_SEKUNDEN, sprachFehlerText, transkribiere } from "./transkription";
 import { verarbeiteGpxAnhang } from "./gpxAnhang";
 import { anbieterFetch } from "./anbieterFetch";
 
@@ -430,18 +430,6 @@ async function handleSprachnachricht(
   } catch (err) {
     console.error(`Telegram-Sprachnachricht: Verarbeitung fehlgeschlagen fuer User ${userId}:`, err);
     await sendMessage(chatId, "Die Sprachnachricht konnte ich gerade nicht verarbeiten — schreib es mir kurz als Text.");
-  }
-}
-
-/** Drei Gruende, drei Saetze — der Athlet soll wissen, ob es an ihm lag. */
-function sprachFehlerText(t: Extract<Transkript, { ok: false }>): string {
-  switch (t.grund) {
-    case "leer":
-      return "Ich habe nichts verstanden — war die Aufnahme leer oder sehr leise? Versuch es nochmal oder schreib es mir.";
-    case "nicht-verfuegbar":
-      return "Sprachnachrichten sind hier noch nicht eingeschaltet — schreib es mir bitte als Text.";
-    default:
-      return "Die Sprachnachricht konnte ich gerade nicht verarbeiten — schreib es mir kurz als Text.";
   }
 }
 
