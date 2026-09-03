@@ -2,9 +2,9 @@
  * Der Trainingsbogen: wo die Fitness herkommt, und wohin der Plan sie traegt.
  *
  * Links die gemessene Fitness (CTL) der letzten Wochen, rechts die Prognose
- * aus dem, was WIRKLICH geplant ist — und nur das. Dazu je Woche die Last als
- * Balken, mit den Einheiten dahinter, damit die Seite auf Nachfrage sagen
- * kann, woraus eine Woche besteht.
+ * aus dem, was WIRKLICH geplant ist — und nur das. Dazu je Kalenderwoche die
+ * Last als Balken, mit den Einheiten und Tagen dahinter, damit die Seite auf
+ * Nachfrage sagen kann, woraus eine Woche besteht und was sie bewirkt hat.
  *
  * DIESELBE RECHNUNG WIE UEBERALL: die Vergangenheit kommt aus
  * computeLoadSeries/activityLoad (lib/trainingLoad.ts), also aus genau der
@@ -13,9 +13,10 @@
  *
  * NUR VORHANDENE DATEN. Die erste Fassung schrieb den Plan ueber sein Ende
  * hinaus fort ("angenommen") — sechs Wochen identischer Balken, die aussahen
- * wie ein Plan und keiner waren. Jetzt endet der Bogen dort, wo der Plan
- * endet. Liegt das naechste Rennen dahinter, steht es als Satz da, nicht als
- * Linie in einem Bereich, ueber den nichts bekannt ist.
+ * wie ein Plan und keiner waren. Jetzt endet das Wissen dort, wo der Plan
+ * endet. Die Achse laeuft bis zum Ende dieser Kalenderwoche, damit keine
+ * halbe Woche wie eine leichte Woche aussieht: die Tage nach dem Planende
+ * sind ausdruecklich "offen", nicht null.
  *
  * Geplante Einheiten haben keinen Puls. Ihre Last ist eine Schaetzung ueber
  * Dauer und Session-Typ (IF je Typ, dieselbe hrTSS-Form wie activityLoad
@@ -42,19 +43,41 @@ export type BogenEinheit = {
   sessionTyp?: string | null;
 };
 
+export type BogenTagDetail = {
+  date: string;
+  /** gemessen = bis heute; geplant = im Plan; offen = nach dem Planende, nichts bekannt. */
+  art: "gemessen" | "geplant" | "offen";
+  einheiten: BogenEinheit[];
+  last: number;
+  /** Fitness am Ende des Tages; null, wenn nichts bekannt. */
+  ctl: number | null;
+  /** Veraenderung gegen den Vortag. */
+  deltaCtl: number | null;
+};
+
 export type BogenWoche = {
   /** Montag der Woche (ISO). */
   start: string;
+  /** ISO-Kalenderwoche und das Jahr, zu dem sie gehoert. */
+  kw: number;
+  jahr: number;
   last: number;
   /** ist = gemessen; laufend = diese Woche (gemessen + geplant); geplant = aus dem Plan. */
   art: "ist" | "laufend" | "geplant";
   /** Letzter Tag der Woche, ueber den etwas bekannt ist (Sonntag, oder das Planende). */
   bisTag: string;
-  /** Tage der Woche innerhalb des Bogens — unter 7 heisst angeschnitten. */
+  /** Tage der Woche, ueber die etwas bekannt ist — unter 7 heisst: der Plan endet in dieser Woche. */
   tage: number;
+  /** Tage nach dem Planende in dieser Woche — nicht null, sondern unbekannt. */
+  offeneTage: number;
   /** Geplante Einheiten ohne Dauer in dieser Woche. */
   geschaetzt: number;
   einheiten: BogenEinheit[];
+  /** Alle sieben Tage, auch die offenen — fuer die genaue Ansicht. */
+  tageDetail: BogenTagDetail[];
+  /** Fitness am Vorabend der Woche und an ihrem letzten bekannten Tag. */
+  ctlVon: number | null;
+  ctlBis: number | null;
   /** Deutlich leichter als die uebrigen vollen Planwochen — eine Entlastung. */
   erholung: boolean;
 };
@@ -63,14 +86,17 @@ export type BogenTag = { date: string; ctl: number; atl: number; tsb: number; la
 
 export type Trainingsbogen = {
   von: string;
+  /** Letzter Tag, ueber den etwas bekannt ist (heute, oder das Planende). */
   bis: string;
+  /** Ende der Achse: der Sonntag der Woche, in der `bis` liegt. */
+  bisAchse: string;
   heute: string;
   vergangen: BogenTag[];
   prognose: BogenTag[];
   wochen: BogenWoche[];
-  /** Ein Rennen INNERHALB des Bogens — nur dann ist es eine Linie. */
+  /** Der naechste Wettkampf, wenn er auf der Achse liegt — nur dann ist er eine Linie. */
   rennen: BogenRennen | null;
-  /** Das naechste Rennen NACH dem Planende — ein Satz, keine Linie. */
+  /** Der naechste Wettkampf HINTER der Achse — ein Satz, keine Linie. */
   rennenDanach: (BogenRennen & { tageNachPlan: number }) | null;
   ctlStart: number;
   ctlHeute: number;
@@ -116,6 +142,23 @@ function wochentag(iso: string): number {
 /** Montag der Woche, in der `iso` liegt. */
 export function wochenstart(iso: string): string {
   return shiftIsoDate(iso, -(wochentag(iso) - 1));
+}
+
+/**
+ * ISO-8601-Kalenderwoche: die Woche beginnt am Montag, KW 1 ist die Woche mit
+ * dem ersten Donnerstag des Jahres. Deshalb kann der 1. Januar noch zur
+ * KW 52/53 des Vorjahres gehoeren und der 30. Dezember schon zur KW 1 — das
+ * `jahr` sagt, zu welchem Jahr die Woche zaehlt.
+ */
+export function kalenderwoche(iso: string): { kw: number; jahr: number } {
+  const [j, m, t] = iso.split("-").map(Number);
+  const d = new Date(Date.UTC(j, m - 1, t));
+  const tag = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - tag); // der Donnerstag dieser Woche entscheidet
+  const jahr = d.getUTCFullYear();
+  const jahresanfang = Date.UTC(jahr, 0, 1);
+  const kw = Math.ceil(((d.getTime() - jahresanfang) / 86_400_000 + 1) / 7);
+  return { kw, jahr };
 }
 
 export function tageZwischen(von: string, bis: string): number {
@@ -191,13 +234,13 @@ export function baueTrainingsbogen(p: {
   const planTage = [...geplant.keys()].sort();
   const planBis = planTage.length ? planTage[planTage.length - 1] : null;
   const bis = planBis ?? heute;
+  const bisAchse = shiftIsoDate(wochenstart(bis), 6);
 
   const lastAm = (d: string) => (geplant.get(d) ?? []).reduce((s, e) => s + e.last, 0);
 
-  // Ein Rennen ist nur dann eine Linie, wenn es im Bogen liegt — also im
-  // Bereich, ueber den der Plan etwas sagt. Dahinter ist es ein Satz.
-  const rennen = p.rennen && p.rennen.date > heute && p.rennen.date <= bis ? p.rennen : null;
-  const rennenDanach = p.rennen && p.rennen.date > bis ? { ...p.rennen, tageNachPlan: tageZwischen(bis, p.rennen.date) } : null;
+  // Ein Wettkampf ist eine Linie, wenn er auf der Achse liegt; dahinter ein Satz.
+  const rennen = p.rennen && p.rennen.date > heute && p.rennen.date <= bisAchse ? p.rennen : null;
+  const rennenDanach = p.rennen && p.rennen.date > bisAchse ? { ...p.rennen, tageNachPlan: tageZwischen(bis, p.rennen.date) } : null;
 
   // ── Prognose: dieselbe Glaettung weitergefuehrt, bis zum Planende ──────
   const prognose: BogenTag[] = [];
@@ -214,6 +257,10 @@ export function baueTrainingsbogen(p: {
     if (r > spitze.ctl) spitze = { ctl: r, date: d };
   }
 
+  const ctlAm = new Map<string, number>();
+  for (const t of reihe) ctlAm.set(t.date, t.ctl);
+  for (const t of prognose) ctlAm.set(t.date, t.ctl);
+
   // ── Wochen ────────────────────────────────────────────────────────────
   const wochen: BogenWoche[] = [];
   for (let start = wochenstart(von); start <= bis; start = shiftIsoDate(start, 7)) {
@@ -222,21 +269,49 @@ export function baueTrainingsbogen(p: {
     let last = 0;
     let geschaetzt = 0;
     const einheiten: BogenEinheit[] = [];
-    for (let d = start; d <= bisTag; d = shiftIsoDate(d, 1)) {
-      if (d <= heute) {
-        last += daily.get(d) ?? 0;
-        einheiten.push(...(gemessen.get(d) ?? []));
-      } else {
-        const liste = geplant.get(d) ?? [];
-        for (const e of liste) {
-          last += e.last;
-          if (e.art === "geschaetzt") geschaetzt++;
-        }
-        einheiten.push(...liste);
+    const tageDetail: BogenTagDetail[] = [];
+    for (let i = 0; i < 7; i++) {
+      const d = shiftIsoDate(start, i);
+      if (d > bis) {
+        tageDetail.push({ date: d, art: "offen", einheiten: [], last: 0, ctl: null, deltaCtl: null });
+        continue;
       }
+      const istGeplant = d > heute;
+      const liste = istGeplant ? (geplant.get(d) ?? []) : (gemessen.get(d) ?? []);
+      const lastTag = istGeplant ? lastAm(d) : Math.round(daily.get(d) ?? 0);
+      last += lastTag;
+      einheiten.push(...liste);
+      if (istGeplant) for (const e of liste) if (e.art === "geschaetzt") geschaetzt++;
+      const ctlTag = ctlAm.get(d) ?? null;
+      const vortag = ctlAm.get(shiftIsoDate(d, -1)) ?? null;
+      tageDetail.push({
+        date: d,
+        art: istGeplant ? "geplant" : "gemessen",
+        einheiten: liste,
+        last: lastTag,
+        ctl: ctlTag,
+        deltaCtl: ctlTag != null && vortag != null ? Math.round((ctlTag - vortag) * 10) / 10 : null,
+      });
     }
     const art: BogenWoche["art"] = ende <= heute ? "ist" : start <= heute ? "laufend" : "geplant";
-    wochen.push({ start, last: Math.round(last), art, bisTag, tage: tageZwischen(start, bisTag) + 1, geschaetzt, einheiten, erholung: false });
+    const { kw, jahr } = kalenderwoche(start);
+    const tage = tageZwischen(start, bisTag) + 1;
+    wochen.push({
+      start,
+      kw,
+      jahr,
+      last: Math.round(last),
+      art,
+      bisTag,
+      tage,
+      offeneTage: 7 - tage,
+      geschaetzt,
+      einheiten,
+      tageDetail,
+      ctlVon: ctlAm.get(shiftIsoDate(start, -1)) ?? ctlAm.get(start) ?? null,
+      ctlBis: ctlAm.get(bisTag) ?? null,
+      erholung: false,
+    });
   }
   // Entlastung: eine VOLLE Planwoche deutlich unter dem Maximum der vollen
   // Planwochen. Eine angeschnittene Woche traegt naturgemaess weniger — die
@@ -248,6 +323,7 @@ export function baueTrainingsbogen(p: {
   return {
     von,
     bis,
+    bisAchse,
     heute,
     vergangen: reihe.map((d) => ({ date: d.date, ctl: d.ctl, atl: d.atl, tsb: d.tsb, last: Math.round(d.load) })),
     prognose,

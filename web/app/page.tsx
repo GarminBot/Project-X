@@ -4,7 +4,7 @@ import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
+import { nextRace, raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
 import { zyklusAnzeige, ladePlanSicht, phasenAnzeige, comparePlanToActual, REST_TITLE } from "@/lib/plan";
 import { urteileUeberlastung } from "@/lib/overload";
@@ -466,10 +466,13 @@ export default async function Dashboard({
     settings: profile.performanceSettings,
     heute: todayIso,
     plan: planTage.map((t) => ({ date: t.date, title: t.title, durationMin: t.durationMin ?? null, sessionTyp: t.sessionTyp ?? null })),
-    // Jedes Rennen zaehlt: im Plan als Linie, dahinter als Satz — auch ein
-    // C-Rennen ist ein Termin, nur steuert es keinen Taper (und Baender gibt
-    // es hier keine mehr).
-    rennen: upcoming ? { name: upcoming.name, date: upcoming.date, priority: upcoming.priority } : null,
+    // Der NAECHSTE Wettkampf, nicht der Taper-Anker: der Bogen zeigt, was als
+    // Naechstes kommt (auch ein Fussballmatch der Prioritaet C) — auf der
+    // Achse als Linie, dahinter als Satz mit Prioritaet.
+    rennen: (() => {
+      const n = nextRace(races, todayIso);
+      return n ? { name: n.name, date: n.date, priority: n.priority } : null;
+    })(),
   });
   const vergleich = baueWochenvergleich(
     activities.map((a) => ({

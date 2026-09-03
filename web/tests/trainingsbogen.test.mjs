@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baueTrainingsbogen, geplanteLast, wochenstart } from "../lib/trainingsbogen.ts";
+import { baueTrainingsbogen, geplanteLast, kalenderwoche, wochenstart } from "../lib/trainingsbogen.ts";
 import { activityLoad, computeLoadSeries } from "../lib/trainingLoad.ts";
 
 const heute = "2026-09-02"; // Mittwoch
@@ -191,4 +191,71 @@ test("Entlastungswoche: nur eine VOLLE Planwoche deutlich unter den anderen", ()
   assert.equal(angeschnitten.start, "2026-09-21");
   assert.equal(angeschnitten.tage, 3);
   assert.equal(angeschnitten.erholung, false, "angeschnitten ist keine Entlastung");
+});
+
+test("kalenderwoche nach ISO 8601: Montag beginnt, der Donnerstag entscheidet ueber das Jahr", () => {
+  assert.deepEqual(kalenderwoche("2026-09-07"), { kw: 37, jahr: 2026 });
+  assert.deepEqual(kalenderwoche("2026-09-13"), { kw: 37, jahr: 2026 }, "der Sonntag gehoert noch zu KW 37");
+  assert.deepEqual(kalenderwoche("2026-09-14"), { kw: 38, jahr: 2026 });
+  assert.deepEqual(kalenderwoche("2026-01-01"), { kw: 1, jahr: 2026 }, "1. Januar 2026 ist ein Donnerstag: KW 1");
+  assert.deepEqual(kalenderwoche("2027-01-01"), { kw: 53, jahr: 2026 }, "1. Januar 2027 ist ein Freitag: noch KW 53 von 2026");
+  assert.deepEqual(kalenderwoche("2024-12-30"), { kw: 1, jahr: 2025 }, "30. Dezember 2024 ist ein Montag: schon KW 1 von 2025");
+  assert.deepEqual(kalenderwoche("2026-12-28"), { kw: 53, jahr: 2026 });
+});
+
+test("die Achse laeuft bis zum Sonntag der Planende-Woche; die Tage danach sind offen, nicht null", () => {
+  const plan = planTage(14); // bis Mi 16.09.
+  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null });
+  assert.equal(bogen.bis, "2026-09-16");
+  assert.equal(bogen.bisAchse, "2026-09-20", "Sonntag der KW 38");
+  const letzte = bogen.wochen[bogen.wochen.length - 1];
+  assert.equal(letzte.kw, 38);
+  assert.equal(letzte.tage, 3);
+  assert.equal(letzte.offeneTage, 4, "Do bis So sind offen");
+  assert.equal(letzte.tageDetail.length, 7, "immer sieben Tage, auch die offenen");
+  assert.deepEqual(
+    letzte.tageDetail.map((t) => t.art),
+    ["geplant", "geplant", "geplant", "offen", "offen", "offen", "offen"],
+  );
+  const offen = letzte.tageDetail[3];
+  assert.equal(offen.ctl, null, "ueber einen offenen Tag ist nichts bekannt — auch keine Fitness");
+  assert.equal(offen.last, 0);
+  // Volle Wochen haben keine offenen Tage.
+  for (const w of bogen.wochen.slice(0, -1)) assert.equal(w.offeneTage, 0, `${w.start} ist vollstaendig`);
+});
+
+test("die genaue Ansicht: jeder Tag traegt seine Einheiten, seine Last und die Wirkung auf die Fitness", () => {
+  const plan = planTage(14, { durationMin: 120, sessionTyp: "hit" });
+  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null });
+  const laufend = bogen.wochen.find((w) => w.start === "2026-08-31");
+  assert.equal(laufend.kw, 36);
+  const mo = laufend.tageDetail[0];
+  assert.equal(mo.date, "2026-08-31");
+  assert.equal(mo.art, "gemessen");
+  assert.equal(mo.einheiten.length, 1, "Montag gemessen (jeder zweite Tag)");
+  assert.ok(mo.last > 0);
+  assert.ok(mo.ctl != null && mo.deltaCtl != null);
+  const di = laufend.tageDetail[1];
+  assert.equal(di.einheiten.length, 0, "Dienstag ohne Einheit");
+  assert.ok(di.deltaCtl < 0, "ein Tag ohne Last laesst die Fitness sinken");
+  const doTag = laufend.tageDetail[3];
+  assert.equal(doTag.art, "geplant");
+  assert.equal(doTag.last, geplanteLast(120, "hit"));
+  assert.ok(doTag.deltaCtl > 0, "eine harte Einheit hebt die Fitness");
+  // Die Wirkung der Woche: Fitness am Vorabend gegen den letzten bekannten Tag.
+  assert.equal(laufend.ctlBis, laufend.tageDetail[6].ctl);
+  const vortag = bogen.vergangen.find((t) => t.date === "2026-08-30");
+  assert.equal(laufend.ctlVon, vortag.ctl);
+  // Die erste Woche hat keinen Vorabend im Bogen und nimmt ihren Montag.
+  assert.equal(bogen.wochen[0].ctlVon, bogen.vergangen[0].ctl);
+});
+
+test("ein Wettkampf in den offenen Tagen der letzten Woche liegt noch auf der Achse", () => {
+  const plan = planTage(14); // bis Mi 16.09., Achse bis So 20.09.
+  const drin = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: { name: "Match", date: "2026-09-19", priority: "C" } });
+  assert.ok(drin.rennen, "der Samstag liegt auf der Achse");
+  assert.equal(drin.rennenDanach, null);
+  const danach = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: { name: "Match", date: "2026-09-21", priority: "C" } });
+  assert.equal(danach.rennen, null, "der Montag danach nicht mehr");
+  assert.equal(danach.rennenDanach.tageNachPlan, 5, "gerechnet ab dem Planende, nicht ab der Achse");
 });
