@@ -2,60 +2,83 @@
  * Der Trainingsbogen: wo die Fitness herkommt, und wohin der Plan sie traegt.
  *
  * Links die gemessene Fitness (CTL) der letzten Wochen, rechts die Prognose
- * aus dem, was geplant ist — bis zum naechsten Wettkampf, mit Aufbau, Peak
- * und Taper als Baender. Dazu je Woche die Last als Balken.
+ * aus dem, was WIRKLICH geplant ist — und nur das. Dazu je Woche die Last als
+ * Balken, mit den Einheiten dahinter, damit die Seite auf Nachfrage sagen
+ * kann, woraus eine Woche besteht.
  *
  * DIESELBE RECHNUNG WIE UEBERALL: die Vergangenheit kommt aus
  * computeLoadSeries/activityLoad (lib/trainingLoad.ts), also aus genau der
  * Reihe, die /analytics und der Coach-Kontext benutzen. Hier entsteht keine
  * zweite Fitness-Zahl.
  *
- * DIE ZUKUNFT IST EHRLICH BESCHRIFTET. Geplant ist nur, was in
- * planned_workouts steht (14 Tage). Alles danach ist eine ANNAHME — die
- * letzte geplante Woche wiederholt sich, im Taper reduziert — und wird so
- * genannt und gezeichnet (gestrichelt). Eine Prognose, die aussieht wie ein
- * Plan, waere die teuerste Luege dieser Seite.
+ * NUR VORHANDENE DATEN. Die erste Fassung schrieb den Plan ueber sein Ende
+ * hinaus fort ("angenommen") — sechs Wochen identischer Balken, die aussahen
+ * wie ein Plan und keiner waren. Jetzt endet der Bogen dort, wo der Plan
+ * endet. Liegt das naechste Rennen dahinter, steht es als Satz da, nicht als
+ * Linie in einem Bereich, ueber den nichts bekannt ist.
  *
- * Geplante Einheiten haben keinen Puls. Ihre Last ist deshalb eine
- * Schaetzung ueber den Session-Typ (IF je Typ, dieselbe hrTSS-Form wie
- * activityLoad ohne Messung) — dokumentiert, nicht versteckt.
+ * Geplante Einheiten haben keinen Puls. Ihre Last ist eine Schaetzung ueber
+ * Dauer und Session-Typ (IF je Typ, dieselbe hrTSS-Form wie activityLoad
+ * ohne Messung). Fehlt auch die Dauer (der Standardplan traegt keine), gilt
+ * die Last einer typischen gemessenen Einheit — und die Einheit wird als
+ * "geschaetzt" gefuehrt, sichtbar im Bild und im Text.
  */
 
 import type { PerformanceSettings } from "@/db/schema";
-import { computeTaper, taperFensterTage, type Level, type RacePriority } from "./framework";
+import type { RacePriority } from "./framework";
 import { shiftIsoDate } from "./time";
 import { activityLoad, computeLoadSeries, type LoadActivity } from "./trainingLoad";
 
-export type BogenPlanTag = { date: string; durationMin: number | null; sessionTyp?: string | null };
+export type BogenPlanTag = { date: string; title?: string | null; durationMin: number | null; sessionTyp?: string | null };
 export type BogenRennen = { name: string; date: string; priority: RacePriority };
+
+export type BogenEinheit = {
+  date: string;
+  titel: string;
+  dauerMin: number | null;
+  last: number;
+  /** gemessen = aus der Aktivitaet; geplant = Dauer x IF²; geschaetzt = geplant ohne Dauer. */
+  art: "gemessen" | "geplant" | "geschaetzt";
+  sessionTyp?: string | null;
+};
 
 export type BogenWoche = {
   /** Montag der Woche (ISO). */
   start: string;
   last: number;
-  /** ist = gemessen; laufend = diese Woche (gemessen + geplant); geplant = aus dem Plan; angenommen = fortgeschrieben. */
-  art: "ist" | "laufend" | "geplant" | "angenommen";
-  /** Deutlich leichter als die umliegenden Planwochen — eine Entlastung. */
+  /** ist = gemessen; laufend = diese Woche (gemessen + geplant); geplant = aus dem Plan. */
+  art: "ist" | "laufend" | "geplant";
+  /** Letzter Tag der Woche, ueber den etwas bekannt ist (Sonntag, oder das Planende). */
+  bisTag: string;
+  /** Tage der Woche innerhalb des Bogens — unter 7 heisst angeschnitten. */
+  tage: number;
+  /** Geplante Einheiten ohne Dauer in dieser Woche. */
+  geschaetzt: number;
+  einheiten: BogenEinheit[];
+  /** Deutlich leichter als die uebrigen vollen Planwochen — eine Entlastung. */
   erholung: boolean;
 };
 
-export type BogenBand = { art: "aufbau" | "peak" | "taper"; von: string; bis: string; label: string };
+export type BogenTag = { date: string; ctl: number; atl: number; tsb: number; last: number };
 
 export type Trainingsbogen = {
   von: string;
   bis: string;
   heute: string;
-  vergangen: { date: string; ctl: number }[];
-  prognose: { date: string; ctl: number }[];
+  vergangen: BogenTag[];
+  prognose: BogenTag[];
   wochen: BogenWoche[];
-  baender: BogenBand[];
+  /** Ein Rennen INNERHALB des Bogens — nur dann ist es eine Linie. */
   rennen: BogenRennen | null;
+  /** Das naechste Rennen NACH dem Planende — ein Satz, keine Linie. */
+  rennenDanach: (BogenRennen & { tageNachPlan: number }) | null;
   ctlStart: number;
   ctlHeute: number;
   rampProWoche: number;
+  /** Hoechste prognostizierte Fitness im Plan, wenn sie ueber heute liegt. */
   spitze: { ctl: number; date: string } | null;
-  /** Erster Tag, ab dem die Last nicht mehr geplant, sondern angenommen ist. */
-  annahmeAb: string | null;
+  /** Letzter geplanter Tag; null, wenn nichts geplant ist. */
+  planBis: string | null;
   /** Geplante Trainingstage ohne Dauerangabe — ihre Last ist die einer typischen Einheit. */
   unbeziffertTage: number;
 };
@@ -95,29 +118,14 @@ export function wochenstart(iso: string): string {
   return shiftIsoDate(iso, -(wochentag(iso) - 1));
 }
 
-function tageZwischen(von: string, bis: string): number {
+export function tageZwischen(von: string, bis: string): number {
   const [j1, m1, t1] = von.split("-").map(Number);
   const [j2, m2, t2] = bis.split("-").map(Number);
   return Math.round((Date.UTC(j2, m2 - 1, t2) - Date.UTC(j1, m1 - 1, t1)) / 86_400_000);
 }
 
-/** Wie stark die angenommene Last im Taper sinkt — pro Phase aus lib/framework.ts. */
-function taperFaktor(tag: string, rennen: BogenRennen | null, level: Level): number {
-  if (!rennen) return 1;
-  const tage = tageZwischen(tag, rennen.date);
-  if (tage < 0) return 0.5; // nach dem Rennen: Erholung
-  const phase = computeTaper(tage, rennen.priority, level).phase;
-  switch (phase) {
-    case "beginn":
-      return 0.8;
-    case "mitte":
-      return 0.65;
-    case "ende":
-      return 0.5;
-    default:
-      return 1;
-  }
-}
+const CTL_TAGE = 42;
+const ATL_TAGE = 7;
 
 export function baueTrainingsbogen(p: {
   einheiten: LoadActivity[];
@@ -125,20 +133,22 @@ export function baueTrainingsbogen(p: {
   heute: string;
   /** Geplante Tage ab heute (Plan + grobe Vorschau). */
   plan: BogenPlanTag[];
-  /** Der naechste A- oder B-Wettkampf, falls es einen gibt. */
+  /** Der naechste Wettkampf, falls es einen gibt. */
   rennen: BogenRennen | null;
-  level: Level;
   rueckblickWochen?: number;
-  vorschauWochen?: number;
 }): Trainingsbogen | null {
   const heute = p.heute;
   const rueck = p.rueckblickWochen ?? 6;
-  const vor = p.vorschauWochen ?? 8;
 
+  // ── Gemessen ──────────────────────────────────────────────────────────
   const daily = new Map<string, number>();
+  const gemessen = new Map<string, BogenEinheit[]>();
   for (const e of p.einheiten) {
     const l = activityLoad(e, p.settings);
     daily.set(e.date, (daily.get(e.date) ?? 0) + l);
+    const liste = gemessen.get(e.date) ?? [];
+    liste.push({ date: e.date, titel: e.title?.trim() || e.type, dauerMin: e.durationMin, last: Math.round(l), art: "gemessen" });
+    gemessen.set(e.date, liste);
   }
   if (daily.size === 0) return null;
 
@@ -147,33 +157,8 @@ export function baueTrainingsbogen(p: {
   if (reihe.length === 0) return null;
   const letzte = reihe[reihe.length - 1];
 
-  // Ein Rennen zaehlt nur, wenn es im Horizont liegt — sonst zeichnete sich
-  // ein Taper fuer einen Termin in einem halben Jahr.
-  const rennen = p.rennen && p.rennen.date > heute && tageZwischen(heute, p.rennen.date) <= vor * 7 ? p.rennen : null;
-  const bis = rennen ? rennen.date : shiftIsoDate(wochenstart(heute), vor * 7 + 6);
-
-  // ── Was geplant ist, und was angenommen wird ─────────────────────────
-  // Ein geplanter Trainingstag OHNE Dauer (der Standardplan traegt keine,
-  // und auch ein Coach-Eintrag kann sie auslassen) ist kein Tag mit Last
-  // null — sonst faellt die Prognose auf null, obwohl trainiert wird.
-  // Solche Tage bekommen die Last einer typischen gemessenen Einheit und
-  // werden gezaehlt, damit die Seite es sagen kann.
-  const geplant = new Map<string, number>();
-  const unbeziffert = new Set<string>();
-  for (const t of p.plan) {
-    if (t.date <= heute || t.date > bis) continue;
-    const bisher = geplant.get(t.date) ?? 0;
-    if (t.durationMin && t.durationMin > 0) {
-      geplant.set(t.date, bisher + geplanteLast(t.durationMin, t.sessionTyp));
-    } else {
-      geplant.set(t.date, bisher);
-      if ((t.sessionTyp ?? "") !== "ruhe") unbeziffert.add(t.date);
-    }
-  }
-  const planTage = [...geplant.keys()].sort();
-  const planBis = planTage.length ? planTage[planTage.length - 1] : null;
-
   // Die typische Einheit der letzten vier Wochen: Last je Trainingstag.
+  // Sie steht fuer geplante Einheiten ohne Dauer — als Schaetzung, nicht als Wissen.
   const ab = shiftIsoDate(heute, -27);
   let summe = 0;
   let trainingstage = 0;
@@ -183,39 +168,49 @@ export function baueTrainingsbogen(p: {
       trainingstage++;
     }
   }
-  const typischeEinheit = trainingstage > 0 ? summe / trainingstage : 0;
-  for (const d of unbeziffert) geplant.set(d, (geplant.get(d) ?? 0) + Math.round(typischeEinheit));
+  const typischeEinheit = trainingstage > 0 ? Math.round(summe / trainingstage) : 0;
 
-  // Grundlage der Annahme: der Tagesschnitt der geplanten Tage — sonst der
-  // Tagesschnitt der letzten vier gemessenen Wochen.
-  let basis: number;
-  const planSumme = [...geplant.values()].reduce((s, v) => s + v, 0);
-  if (planBis && planSumme > 0 && tageZwischen(heute, planBis) >= 5) {
-    basis = planSumme / tageZwischen(heute, planBis);
-  } else {
-    basis = summe / 28;
-  }
-
-  const zukunft = new Map<string, { last: number; art: "geplant" | "angenommen" }>();
-  let annahmeAb: string | null = null;
-  for (let d = shiftIsoDate(heute, 1); d <= bis; d = shiftIsoDate(d, 1)) {
-    if (planBis && d <= planBis) {
-      zukunft.set(d, { last: geplant.get(d) ?? 0, art: "geplant" });
+  // ── Geplant — und NUR geplant ─────────────────────────────────────────
+  const geplant = new Map<string, BogenEinheit[]>();
+  const unbeziffert = new Set<string>();
+  for (const t of p.plan) {
+    if (t.date <= heute) continue;
+    const typ = t.sessionTyp ?? null;
+    const titel = t.title?.trim() || (typ === "ruhe" ? "Ruhetag" : "Einheit");
+    const liste = geplant.get(t.date) ?? [];
+    if (t.durationMin && t.durationMin > 0) {
+      liste.push({ date: t.date, titel, dauerMin: t.durationMin, last: geplanteLast(t.durationMin, typ), art: "geplant", sessionTyp: typ });
+    } else if (typ === "ruhe") {
+      liste.push({ date: t.date, titel, dauerMin: null, last: 0, art: "geplant", sessionTyp: typ });
     } else {
-      annahmeAb ??= d;
-      zukunft.set(d, { last: Math.round(basis * taperFaktor(d, rennen, p.level)), art: "angenommen" });
+      liste.push({ date: t.date, titel, dauerMin: null, last: typischeEinheit, art: "geschaetzt", sessionTyp: typ });
+      unbeziffert.add(t.date);
     }
+    geplant.set(t.date, liste);
   }
+  const planTage = [...geplant.keys()].sort();
+  const planBis = planTage.length ? planTage[planTage.length - 1] : null;
+  const bis = planBis ?? heute;
 
-  // ── Prognose: dieselbe Glaettung weitergefuehrt ───────────────────────
-  const prognose: { date: string; ctl: number }[] = [];
+  const lastAm = (d: string) => (geplant.get(d) ?? []).reduce((s, e) => s + e.last, 0);
+
+  // Ein Rennen ist nur dann eine Linie, wenn es im Bogen liegt — also im
+  // Bereich, ueber den der Plan etwas sagt. Dahinter ist es ein Satz.
+  const rennen = p.rennen && p.rennen.date > heute && p.rennen.date <= bis ? p.rennen : null;
+  const rennenDanach = p.rennen && p.rennen.date > bis ? { ...p.rennen, tageNachPlan: tageZwischen(bis, p.rennen.date) } : null;
+
+  // ── Prognose: dieselbe Glaettung weitergefuehrt, bis zum Planende ──────
+  const prognose: BogenTag[] = [];
   let ctl = letzte.ctl;
+  let atl = letzte.atl;
   let spitze: { ctl: number; date: string } = { ctl: letzte.ctl, date: heute };
   for (let d = shiftIsoDate(heute, 1); d <= bis; d = shiftIsoDate(d, 1)) {
-    const last = zukunft.get(d)?.last ?? 0;
-    ctl = ctl + (last - ctl) / 42;
+    const last = lastAm(d);
+    ctl = ctl + (last - ctl) / CTL_TAGE;
+    atl = atl + (last - atl) / ATL_TAGE;
     const r = Math.round(ctl * 10) / 10;
-    prognose.push({ date: d, ctl: r });
+    const a = Math.round(atl * 10) / 10;
+    prognose.push({ date: d, ctl: r, atl: a, tsb: Math.round((r - a) * 10) / 10, last });
     if (r > spitze.ctl) spitze = { ctl: r, date: d };
   }
 
@@ -223,60 +218,47 @@ export function baueTrainingsbogen(p: {
   const wochen: BogenWoche[] = [];
   for (let start = wochenstart(von); start <= bis; start = shiftIsoDate(start, 7)) {
     const ende = shiftIsoDate(start, 6);
+    const bisTag = ende <= bis ? ende : bis;
     let last = 0;
-    let art: BogenWoche["art"];
-    if (ende <= heute) art = "ist";
-    else if (start <= heute) art = "laufend";
-    else art = "geplant";
-    for (let d = start; d <= ende && d <= bis; d = shiftIsoDate(d, 1)) {
-      if (d <= heute) last += daily.get(d) ?? 0;
-      else {
-        const z = zukunft.get(d);
-        last += z?.last ?? 0;
-        if (z?.art === "angenommen" && art !== "laufend") art = "angenommen";
+    let geschaetzt = 0;
+    const einheiten: BogenEinheit[] = [];
+    for (let d = start; d <= bisTag; d = shiftIsoDate(d, 1)) {
+      if (d <= heute) {
+        last += daily.get(d) ?? 0;
+        einheiten.push(...(gemessen.get(d) ?? []));
+      } else {
+        const liste = geplant.get(d) ?? [];
+        for (const e of liste) {
+          last += e.last;
+          if (e.art === "geschaetzt") geschaetzt++;
+        }
+        einheiten.push(...liste);
       }
     }
-    wochen.push({ start, last: Math.round(last), art, erholung: false });
+    const art: BogenWoche["art"] = ende <= heute ? "ist" : start <= heute ? "laufend" : "geplant";
+    wochen.push({ start, last: Math.round(last), art, bisTag, tage: tageZwischen(start, bisTag) + 1, geschaetzt, einheiten, erholung: false });
   }
-  // Entlastung: eine kuenftige Woche deutlich unter dem Maximum der
-  // kuenftigen Wochen. Nur fuer geplante/angenommene — die Vergangenheit
-  // braucht kein Etikett, sie ist gemessen.
-  const kuenftig = wochen.filter((w) => w.art === "geplant" || w.art === "angenommen");
-  const maxKuenftig = Math.max(0, ...kuenftig.map((w) => w.last));
-  for (const w of kuenftig) w.erholung = maxKuenftig > 0 && w.last > 0 && w.last < maxKuenftig * 0.7;
-
-  // ── Baender ──────────────────────────────────────────────────────────
-  // Nur A und B steuern einen Taper (lib/framework.ts computeTaper: C = "wird
-  // ins Training integriert") — ein C-Rennen steht als Linie, ohne Baender.
-  const baender: BogenBand[] = [];
-  if (rennen && rennen.priority !== "C") {
-    const taperTage = rennen.priority === "A" ? taperFensterTage(p.level) : 5;
-    const taperVon = shiftIsoDate(rennen.date, -taperTage);
-    const morgen = shiftIsoDate(heute, 1);
-    if (rennen.priority === "A") {
-      const peakVon = shiftIsoDate(taperVon, -14);
-      if (peakVon > morgen) baender.push({ art: "aufbau", von: morgen, bis: shiftIsoDate(peakVon, -1), label: "Aufbau" });
-      baender.push({ art: "peak", von: peakVon > morgen ? peakVon : morgen, bis: shiftIsoDate(taperVon, -1), label: "Peak" });
-    } else if (taperVon > morgen) {
-      baender.push({ art: "aufbau", von: morgen, bis: shiftIsoDate(taperVon, -1), label: "Aufbau" });
-    }
-    baender.push({ art: "taper", von: taperVon > morgen ? taperVon : morgen, bis: rennen.date, label: "Taper" });
-  }
+  // Entlastung: eine VOLLE Planwoche deutlich unter dem Maximum der vollen
+  // Planwochen. Eine angeschnittene Woche traegt naturgemaess weniger — die
+  // waere sonst immer eine "Entlastung".
+  const volle = wochen.filter((w) => w.art === "geplant" && w.tage === 7);
+  const maxVoll = Math.max(0, ...volle.map((w) => w.last));
+  for (const w of volle) w.erholung = maxVoll > 0 && w.last > 0 && w.last < maxVoll * 0.7;
 
   return {
     von,
     bis,
     heute,
-    vergangen: reihe.map((d) => ({ date: d.date, ctl: d.ctl })),
+    vergangen: reihe.map((d) => ({ date: d.date, ctl: d.ctl, atl: d.atl, tsb: d.tsb, last: Math.round(d.load) })),
     prognose,
     wochen,
-    baender: baender.filter((b) => b.von <= b.bis),
     rennen,
+    rennenDanach,
     ctlStart: reihe[0].ctl,
     ctlHeute: letzte.ctl,
     rampProWoche: Math.round(((letzte.ctl - reihe[0].ctl) / Math.max(1, tageZwischen(reihe[0].date, heute) / 7)) * 10) / 10,
-    spitze: prognose.length ? spitze : null,
-    annahmeAb,
+    spitze: prognose.length && spitze.date !== heute ? spitze : null,
+    planBis,
     unbeziffertTage: unbeziffert.size,
   };
 }

@@ -465,10 +465,11 @@ export default async function Dashboard({
     })),
     settings: profile.performanceSettings,
     heute: todayIso,
-    plan: planTage.map((t) => ({ date: t.date, durationMin: t.durationMin ?? null, sessionTyp: t.sessionTyp ?? null })),
-    rennen:
-      upcoming && upcoming.priority !== "C" ? { name: upcoming.name, date: upcoming.date, priority: upcoming.priority } : null,
-    level: profile.level,
+    plan: planTage.map((t) => ({ date: t.date, title: t.title, durationMin: t.durationMin ?? null, sessionTyp: t.sessionTyp ?? null })),
+    // Jedes Rennen zaehlt: im Plan als Linie, dahinter als Satz — auch ein
+    // C-Rennen ist ein Termin, nur steuert es keinen Taper (und Baender gibt
+    // es hier keine mehr).
+    rennen: upcoming ? { name: upcoming.name, date: upcoming.date, priority: upcoming.priority } : null,
   });
   const vergleich = baueWochenvergleich(
     activities.map((a) => ({

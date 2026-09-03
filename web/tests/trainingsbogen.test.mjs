@@ -1,11 +1,11 @@
 /**
  * Der Trainingsbogen (lib/trainingsbogen.ts): gemessene Fitness, Prognose
- * aus dem Plan, Wochenlast, Baender bis zum Rennen.
+ * aus dem Plan, Wochenlast mit den Einheiten dahinter.
  *
- * Geprueft wird vor allem die EHRLICHKEIT der Vorausschau: geplant heisst
- * aus dem Plan, angenommen heisst fortgeschrieben — und beides steht so an
- * der Woche. Und dass die Vergangenheit exakt die Reihe ist, die auch
- * /analytics rechnet.
+ * Geprueft wird vor allem, dass NUR VORHANDENE DATEN gezeichnet werden: der
+ * Bogen endet am Planende, es gibt keine fortgeschriebene Woche, eine
+ * geplante Einheit ohne Dauer ist als geschaetzt markiert — und dass die
+ * Vergangenheit exakt die Reihe ist, die auch /analytics rechnet.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,6 +24,15 @@ function einheiten(tage, dauer = 60) {
   return liste;
 }
 
+function planTage(anzahl, extra = {}) {
+  const plan = [];
+  for (let i = 1; i <= anzahl; i++) {
+    const d = new Date(Date.UTC(2026, 8, 2 + i)).toISOString().slice(0, 10);
+    plan.push({ date: d, title: `Einheit ${i}`, durationMin: 60, sessionTyp: "z1z2", ...extra });
+  }
+  return plan;
+}
+
 test("wochenstart ist der Montag, auch am Sonntag", () => {
   assert.equal(wochenstart("2026-09-02"), "2026-08-31");
   assert.equal(wochenstart("2026-09-06"), "2026-08-31");
@@ -39,99 +48,147 @@ test("geplanteLast: Stunden x IF² x 100, Ruhetag null, unbekannter Typ mittel",
   assert.equal(geplanteLast(60, undefined), 49);
 });
 
-test("die Vergangenheit ist exakt die Reihe aus computeLoadSeries", () => {
+test("die Vergangenheit ist exakt die Reihe aus computeLoadSeries — inklusive Ermuedung und Form", () => {
   const e = einheiten(70);
-  const bogen = baueTrainingsbogen({ einheiten: e, settings: null, heute, plan: [], rennen: null, level: "amateur" });
+  const bogen = baueTrainingsbogen({ einheiten: e, settings: null, heute, plan: [], rennen: null });
   assert.ok(bogen);
   const daily = new Map();
   for (const a of e) daily.set(a.date, (daily.get(a.date) ?? 0) + activityLoad(a, null));
   const reihe = computeLoadSeries(daily, bogen.von, heute, "voll");
   assert.deepEqual(
-    bogen.vergangen.map((p) => p.ctl),
-    reihe.map((d) => d.ctl),
+    bogen.vergangen.map((p) => [p.ctl, p.atl, p.tsb]),
+    reihe.map((d) => [d.ctl, d.atl, d.tsb]),
     "keine zweite Fitness-Rechnung",
   );
   assert.equal(bogen.ctlHeute, reihe[reihe.length - 1].ctl);
 });
 
 test("ohne Einheiten kein Bogen", () => {
-  assert.equal(baueTrainingsbogen({ einheiten: [], settings: null, heute, plan: [], rennen: null, level: "amateur" }), null);
+  assert.equal(baueTrainingsbogen({ einheiten: [], settings: null, heute, plan: [], rennen: null }), null);
 });
 
-test("geplant und angenommen sind getrennt beschriftet, die Annahme beginnt nach dem Plan", () => {
-  const plan = [];
-  for (let i = 1; i <= 14; i++) {
-    const d = new Date(Date.UTC(2026, 8, 2 + i)).toISOString().slice(0, 10);
-    plan.push({ date: d, durationMin: 60, sessionTyp: "z1z2" });
-  }
-  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null, level: "amateur" });
-  assert.ok(bogen);
-  assert.equal(bogen.annahmeAb, "2026-09-17", "erster Tag nach dem Plan");
-  const laufend = bogen.wochen.find((w) => w.start === "2026-08-31");
-  assert.equal(laufend?.art, "laufend");
-  const geplant = bogen.wochen.find((w) => w.start === "2026-09-07");
-  assert.equal(geplant?.art, "geplant");
-  const angenommen = bogen.wochen.find((w) => w.start === "2026-09-21");
-  assert.equal(angenommen?.art, "angenommen");
-  // Die Prognose laeuft bis zum Ende des Horizonts und knuepft an heute an.
+test("ohne Plan endet der Bogen heute: keine Prognose, keine Woche danach", () => {
+  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan: [], rennen: null });
+  assert.equal(bogen.bis, heute);
+  assert.equal(bogen.planBis, null);
+  assert.equal(bogen.prognose.length, 0);
+  assert.equal(bogen.spitze, null);
+  const letzte = bogen.wochen[bogen.wochen.length - 1];
+  assert.equal(letzte.start, "2026-08-31");
+  assert.equal(letzte.art, "laufend");
+  assert.equal(letzte.bisTag, heute, "die laufende Woche reicht nur bis heute");
+  assert.equal(letzte.tage, 3, "Mo, Di, Mi");
+});
+
+test("der Bogen endet am Planende — keine fortgeschriebene Woche mehr", () => {
+  const plan = planTage(14); // bis 16.09.
+  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null });
+  assert.equal(bogen.planBis, "2026-09-16");
+  assert.equal(bogen.bis, "2026-09-16");
   assert.equal(bogen.prognose[0].date, "2026-09-03");
-  assert.equal(bogen.prognose[bogen.prognose.length - 1].date, bogen.bis);
+  assert.equal(bogen.prognose[bogen.prognose.length - 1].date, "2026-09-16");
+  const arten = bogen.wochen.map((w) => w.art);
+  assert.ok(!arten.includes("angenommen"), "es gibt keine angenommene Woche");
+  const letzte = bogen.wochen[bogen.wochen.length - 1];
+  assert.equal(letzte.start, "2026-09-14");
+  assert.equal(letzte.art, "geplant");
+  assert.equal(letzte.tage, 3, "die letzte Planwoche ist angeschnitten: 14., 15., 16.");
+  assert.equal(letzte.bisTag, "2026-09-16");
+  assert.equal(letzte.erholung, false, "eine angeschnittene Woche ist keine Entlastung");
+  const voll = bogen.wochen.find((w) => w.start === "2026-09-07");
+  assert.equal(voll.art, "geplant");
+  assert.equal(voll.tage, 7);
 });
 
-test("mit A-Rennen im Horizont: Bogen endet am Rennen, Taper 14 Tage, Peak davor, Aufbau zuerst", () => {
-  const rennen = { name: "Marathon", date: "2026-10-18", priority: "A" };
-  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan: [], rennen, level: "amateur" });
-  assert.ok(bogen);
-  assert.equal(bogen.bis, "2026-10-18");
-  assert.deepEqual(
-    bogen.baender.map((b) => b.art),
-    ["aufbau", "peak", "taper"],
-  );
-  const taper = bogen.baender.find((b) => b.art === "taper");
-  assert.equal(taper.von, "2026-10-04");
-  assert.equal(taper.bis, "2026-10-18");
-  const peak = bogen.baender.find((b) => b.art === "peak");
-  assert.equal(peak.bis, "2026-10-03");
-  assert.equal(peak.von, "2026-09-20");
-  // Im Taper sinkt die angenommene Last — die letzte Woche traegt weniger als eine Aufbauwoche.
-  const aufbauWoche = bogen.wochen.find((w) => w.start === "2026-09-14");
-  const taperWoche = bogen.wochen.find((w) => w.start === "2026-10-12");
-  assert.ok(taperWoche.last < aufbauWoche.last, `Taper ${taperWoche.last} < Aufbau ${aufbauWoche.last}`);
+test("jede Woche traegt ihre Einheiten mit Dauer und Last — gemessen und geplant", () => {
+  const plan = planTage(14);
+  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null });
+  const laufend = bogen.wochen.find((w) => w.start === "2026-08-31");
+  assert.equal(laufend.art, "laufend");
+  const gemessen = laufend.einheiten.filter((e) => e.art === "gemessen");
+  const geplant = laufend.einheiten.filter((e) => e.art === "geplant");
+  assert.equal(gemessen.length, 2, "Mo und Mi gemessen (jeder zweite Tag)");
+  assert.equal(geplant.length, 4, "Do bis So geplant");
+  assert.equal(gemessen[0].titel, "Lauf");
+  assert.equal(gemessen[0].dauerMin, 60);
+  assert.ok(gemessen[0].last > 0);
+  assert.equal(geplant[0].titel, "Einheit 1");
+  assert.equal(geplant[0].last, geplanteLast(60, "z1z2"));
+  // Die Wochenlast ist die Summe ihrer Einheiten.
+  assert.equal(laufend.last, Math.round(laufend.einheiten.reduce((s, e) => s + e.last, 0)));
+  const voll = bogen.wochen.find((w) => w.start === "2026-09-07");
+  assert.equal(voll.einheiten.length, 7);
+  assert.equal(voll.last, 7 * geplanteLast(60, "z1z2"));
 });
 
-test("ein Rennen ausserhalb des Horizonts zeichnet keinen Taper", () => {
-  const rennen = { name: "Weit weg", date: "2027-03-01", priority: "A" };
-  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan: [], rennen, level: "amateur" });
-  assert.equal(bogen.rennen, null);
-  assert.equal(bogen.baender.length, 0);
+test("Ermuedung und Form laufen in der Prognose weiter; die Spitze liegt im Plan", () => {
+  const plan = planTage(14, { durationMin: 120 });
+  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null });
+  const erster = bogen.prognose[0];
+  assert.ok(erster.atl > 0 && typeof erster.tsb === "number");
+  assert.equal(erster.tsb, Math.round((erster.ctl - erster.atl) * 10) / 10);
+  assert.ok(bogen.spitze, "bei taeglich 120 Min steigt die Fitness");
+  assert.ok(bogen.spitze.ctl > bogen.ctlHeute);
+  assert.ok(bogen.spitze.date <= bogen.planBis, "die Spitze liegt nie hinter dem Plan");
 });
 
-test("ein C-Rennen gibt keine Baender (steuert keinen Taper)", () => {
-  const rennen = { name: "Volkslauf", date: "2026-09-20", priority: "C" };
-  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan: [], rennen, level: "amateur" });
-  assert.ok(bogen.rennen, "das Rennen selbst steht am Bogen");
-  assert.equal(bogen.baender.length, 0, "C steuert keinen Taper — keine Baender");
+test("Rennen im Plan ist eine Linie, Rennen danach ein Satz mit Abstand", () => {
+  const plan = planTage(14);
+  const drin = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: { name: "Stadtlauf", date: "2026-09-12", priority: "B" } });
+  assert.ok(drin.rennen, "im Plan: Linie");
+  assert.equal(drin.rennen.date, "2026-09-12");
+  assert.equal(drin.rennenDanach, null);
+  const danach = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: { name: "Marathon", date: "2026-10-31", priority: "A" } });
+  assert.equal(danach.rennen, null, "nach dem Planende: keine Linie in einem Bereich ohne Daten");
+  assert.ok(danach.rennenDanach);
+  assert.equal(danach.rennenDanach.tageNachPlan, 45, "16.09. bis 31.10.");
+  assert.equal(danach.bis, "2026-09-16", "der Bogen reicht NICHT bis zum Rennen");
+  // Ein Rennen in der Vergangenheit ist keins von beiden.
+  const vorbei = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: { name: "Alt", date: "2026-08-20", priority: "A" } });
+  assert.equal(vorbei.rennen, null);
+  assert.equal(vorbei.rennenDanach, null);
 });
 
-test("Plan ohne Dauerangaben (Standardplan): Trainingstage tragen die typische Einheit, keine Null-Prognose", () => {
-  const plan = [];
-  for (let i = 1; i <= 14; i++) {
-    const d = new Date(Date.UTC(2026, 8, 2 + i)).toISOString().slice(0, 10);
-    plan.push({ date: d, durationMin: null, sessionTyp: i % 7 === 0 ? "ruhe" : "z1z2" });
-  }
-  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null, level: "amateur" });
-  assert.ok(bogen);
+test("Plan ohne Dauerangaben (Standardplan): Einheiten sind als geschaetzt markiert, die Prognose faellt nicht auf null", () => {
+  const plan = planTage(14, { durationMin: null }).map((t, i) => ((i + 1) % 7 === 0 ? { ...t, sessionTyp: "ruhe", title: "Ruhetag" } : t));
+  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null });
   assert.equal(bogen.unbeziffertTage, 12, "zwei Ruhetage zaehlen nicht als unbeziffert");
-  const geplant = bogen.wochen.find((w) => w.start === "2026-09-07");
-  assert.ok(geplant.last > 0, `geplante Woche traegt Last, nicht null (${geplant.last})`);
-  const angenommen = bogen.wochen.find((w) => w.start === "2026-09-21");
-  assert.ok(angenommen.last > 0, "die Annahme baut auf der bezifferten Planwoche auf");
+  const voll = bogen.wochen.find((w) => w.start === "2026-09-07");
+  assert.equal(voll.geschaetzt, 6, "sechs Trainingstage ohne Dauer, ein Ruhetag");
+  assert.ok(voll.last > 0, `geplante Woche traegt Last, nicht null (${voll.last})`);
+  const geschaetzt = voll.einheiten.filter((e) => e.art === "geschaetzt");
+  assert.equal(geschaetzt.length, 6);
+  assert.equal(geschaetzt[0].dauerMin, null);
+  const ruhe = voll.einheiten.find((e) => e.sessionTyp === "ruhe");
+  assert.equal(ruhe.art, "geplant");
+  assert.equal(ruhe.last, 0);
   const ende = bogen.prognose[bogen.prognose.length - 1].ctl;
   assert.ok(ende > bogen.ctlHeute * 0.5, `die Prognose faellt nicht gegen null (${ende} vs heute ${bogen.ctlHeute})`);
 });
 
-test("Plan mit Dauerangaben zaehlt keinen Tag als unbeziffert", () => {
-  const plan = [{ date: "2026-09-03", durationMin: 60, sessionTyp: "z1z2" }, { date: "2026-09-04", durationMin: null, sessionTyp: "ruhe" }];
-  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null, level: "amateur" });
+test("Plan mit Dauerangaben zaehlt keinen Tag als unbeziffert; ein Ruhetag ohne Dauer auch nicht", () => {
+  const plan = [
+    { date: "2026-09-03", title: "Lauf", durationMin: 60, sessionTyp: "z1z2" },
+    { date: "2026-09-04", title: "Ruhetag", durationMin: null, sessionTyp: "ruhe" },
+  ];
+  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null });
   assert.equal(bogen.unbeziffertTage, 0);
+  assert.equal(bogen.wochen[bogen.wochen.length - 1].geschaetzt, 0);
+});
+
+test("Entlastungswoche: nur eine VOLLE Planwoche deutlich unter den anderen", () => {
+  const plan = [];
+  for (let i = 1; i <= 21; i++) {
+    const d = new Date(Date.UTC(2026, 8, 2 + i)).toISOString().slice(0, 10);
+    const woche2 = d >= "2026-09-14" && d <= "2026-09-20";
+    plan.push({ date: d, title: "Lauf", durationMin: woche2 ? 20 : 60, sessionTyp: "z1z2" });
+  }
+  const bogen = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: null });
+  const leicht = bogen.wochen.find((w) => w.start === "2026-09-14");
+  assert.equal(leicht.tage, 7);
+  assert.equal(leicht.erholung, true);
+  const angeschnitten = bogen.wochen[bogen.wochen.length - 1];
+  assert.equal(angeschnitten.start, "2026-09-21");
+  assert.equal(angeschnitten.tage, 3);
+  assert.equal(angeschnitten.erholung, false, "angeschnitten ist keine Entlastung");
 });
