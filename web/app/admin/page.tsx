@@ -1550,7 +1550,7 @@ export default async function AdminPage({
                     <option value="">
                       {wahlGlobal[feld] ? `Global: ${modellLabel(wahlGlobal[feld]!)}` : "Vorgabe aus dem Code"}
                     </option>
-                    {MODELLE.filter((m) => feld !== "bild" || m.bilder).map((m) => (
+                    {MODELLE.filter((m) => m.waehlbar !== false && (feld !== "bild" || m.bilder)).map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.label}
                       </option>
@@ -1614,7 +1614,7 @@ export default async function AdminPage({
                   className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
                 >
                   <option value="">Vorgabe aus dem Code</option>
-                  {MODELLE.filter((m) => feld !== "bild" || m.bilder).map((m) => (
+                  {MODELLE.filter((m) => m.waehlbar !== false && (feld !== "bild" || m.bilder)).map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.label}
                     </option>

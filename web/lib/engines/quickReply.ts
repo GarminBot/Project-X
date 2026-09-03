@@ -16,6 +16,7 @@
 // Ausweichen werden.
 
 import type { AthleteState } from "./state";
+import { ohneSprachMarker } from "../telegramDatei";
 
 export type QuickReply = {
   /** Fertiger Text an den Athleten. */
@@ -70,7 +71,10 @@ function formatiereTag(tag: { day: string; date: string; title: string; detail: 
  * genauer), falsch-negative dürfen es nicht geben.
  */
 export function istSchnellKandidat(text: string): boolean {
-  const roh = text.trim();
+  // Ein gesprochenes "acht" auf die Empfindens-Frage ist genauso ein RPE wie
+  // ein getipptes — der Marker der Sprachnachricht darf die Regel nicht
+  // aushebeln, sonst liefe jede gesprochene Zahl ins Modell.
+  const roh = ohneSprachMarker(text).trim();
   if (!roh) return false;
   const klein = roh.toLowerCase();
   if (["/hilfe", "/help", "/plan", "/status"].includes(klein)) return true;
@@ -91,7 +95,7 @@ export function schnellAntwort(
   state: AthleteState,
   letzteCoachNachricht = "",
 ): QuickReply | null {
-  const roh = text.trim();
+  const roh = ohneSprachMarker(text).trim();
   if (!roh) return null;
   const klein = roh.toLowerCase();
 
@@ -105,7 +109,7 @@ export function schnellAntwort(
         "/plan — was heute und morgen ansteht\n" +
         "/status — Form, Belastung und Erholung\n" +
         "/kalibrieren — Referenzmass für Essensfotos zurücksetzen\n\n" +
-        "Fotos gehen auch: Essen, ein abfotografierter Plan, ein Uhren-Display.",
+        "Fotos gehen auch: Essen, ein abfotografierter Plan, ein Uhren-Display. Und Sprachnachrichten — ich lese mit und antworte in Text.",
     };
   }
 

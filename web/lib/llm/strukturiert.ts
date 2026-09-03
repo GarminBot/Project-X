@@ -29,7 +29,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { brauchtAnbieterPinning } from "./zyklusSchutz";
-import { anbieterVon, anbieterListeFuer, kannBilder, maxTokensFuer, modellLabel, rueckfallModellFuer } from "./modelle";
+import { anbieterVon, anbieterListeFuer, kannAudio, kannBilder, maxTokensFuer, modellLabel, rueckfallModellFuer } from "./modelle";
 import { openrouterGrundgeruest } from "./openrouterBody";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
@@ -37,11 +37,20 @@ import { budgetPruefen, fristMs, spurLoggen, spurFehler, BudgetUeberschritten } 
 import { sicherungOffen, meldeErfolg, meldeFehlschlag, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import type { SystemBlock } from "./aufruf";
 
+/**
+ * Audio-Formate, wie OpenRouter sie im input_audio-Teil erwartet
+ * (Doku "Audio inputs", geprueft 03.09.2026: wav, mp3, aiff, aac, ogg, flac,
+ * m4a, pcm16, pcm24). Telegram-Sprachnachrichten sind OGG/Opus — als "ogg"
+ * live gegen Gemini belegt. Audio geht NUR eingebettet (base64), nie als URL.
+ */
+export type AudioFormat = "ogg" | "mp3" | "wav" | "m4a" | "aac" | "flac" | "aiff";
+
 /** Ein Teil der Nutzernachricht. */
 export type InhaltsTeil =
   | { art: "text"; text: string }
   | { art: "bild"; mediaType: "image/jpeg" | "image/png" | "image/webp"; base64: string }
-  | { art: "dokument"; mediaType: "application/pdf"; base64: string };
+  | { art: "dokument"; mediaType: "application/pdf"; base64: string }
+  | { art: "audio"; format: AudioFormat; base64: string };
 
 export type StrukturAnfrage = {
   /**
@@ -137,6 +146,15 @@ export type StrukturAntwort = {
  * Bildverstaendnis, ein Foto dorthin ergaebe eine erfundene Analyse.
  */
 function pruefeFaehigkeit(model: string, label: string, inhalt: InhaltsTeil[]): void {
+  // Audio VOR der Anthropic-Abkuerzung: kein Claude-Modell hoert, und ein
+  // Audio-Block wuerde dort mit einem 400 enden — oder, schlimmer, ohne
+  // Audio ankommen und eine erfundene Transkription liefern.
+  if (inhalt.some((t) => t.art === "audio") && !kannAudio(model)) {
+    throw new Error(
+      `${label}: ${modellLabel(model)} kann kein Audio hoeren. ` +
+        "Sprachnachrichten laufen ueber TRANSKRIPTION (lib/llm/modelle.ts, lib/transkription.ts).",
+    );
+  }
   if (anbieterVon(model) === "anthropic") return;
   const bild = inhalt.find((t) => t.art === "bild");
   if (bild && !kannBilder(model)) {
@@ -153,6 +171,10 @@ function nachAnthropic(teile: InhaltsTeil[]): Anthropic.ContentBlockParam[] {
     if (t.art === "bild") {
       return { type: "image" as const, source: { type: "base64" as const, media_type: t.mediaType, data: t.base64 } };
     }
+    // Unerreichbar — pruefeFaehigkeit weist Audio fuer Anthropic ab. Der
+    // Wurf bleibt, damit ein kuenftiger Aufrufer, der die Pruefung umgeht,
+    // laut scheitert statt einen Block ohne Ton zu schicken.
+    if (t.art === "audio") throw new Error("Anthropic-Modelle koennen kein Audio — siehe pruefeFaehigkeit.");
     return { type: "document" as const, source: { type: "base64" as const, media_type: t.mediaType, data: t.base64 } };
   });
 }
@@ -329,6 +351,11 @@ async function ueberOpenRouterMitRueckfall(a: StrukturAnfrage): Promise<Struktur
     if (!gegen || sicherungOffen(gegen)) return null;
     const bild = a.inhalt.some((t) => t.art === "bild");
     if (bild && !kannBilder(gegen)) return null;
+    // Audio: das Gegenmodell (GLM) hoert nicht — dann gibt es KEINEN
+    // Rueckfall, und der Aufrufer meldet dem Athleten ehrlich einen Fehler.
+    // Ein Kreuz-Versuch ohne Ton lieferte sonst eine erfundene Transkription.
+    const audio = a.inhalt.some((t) => t.art === "audio");
+    if (audio && !kannAudio(gegen)) return null;
     return gegen;
   };
   const gegenversuch = async (gegen: string, grund: RueckfallGrund): Promise<StrukturAntwort> => {
@@ -397,10 +424,15 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
           ? { type: "text" as const, text: t.text }
           : t.art === "bild"
             ? { type: "image_url" as const, image_url: { url: `data:${t.mediaType};base64,${t.base64}` } }
-            : {
-                type: "file" as const,
-                file: { filename: "dokument.pdf", file_data: `data:${t.mediaType};base64,${t.base64}` },
-              },
+            : t.art === "audio"
+              ? // OpenAIs Form fuer Audio: base64 plus Formatkennung, KEINE
+                // URL (OpenRouter nimmt Audio nur eingebettet). Live gegen
+                // Gemini belegt: wav und ogg (Opus, wie Telegram es liefert).
+                { type: "input_audio" as const, input_audio: { data: t.base64, format: t.format } }
+              : {
+                  type: "file" as const,
+                  file: { filename: "dokument.pdf", file_data: `data:${t.mediaType};base64,${t.base64}` },
+                },
       );
   const system = typeof a.system === "string" ? a.system : a.system.map((b) => b.text).join(TRENNER);
 

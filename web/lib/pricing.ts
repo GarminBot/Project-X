@@ -115,6 +115,23 @@ export const PREISE: Record<string, Eintrag> = {
     cacheSchreiben5m: 1.0,
     cacheSchreiben1h: 1.0,
   },
+  // Gemini 2.5 Flash-Lite — nur fuer Sprachnachrichten (lib/transkription.ts).
+  // Text 0.10/0.40 bei allen drei gepinnten Endpunkten (google-vertex/eu,
+  // AI Studio, Vertex — live 03.09.2026), Audio-Tokens 0.30 je Mio.
+  //
+  // `ein` steht BEWUSST auf dem AUDIO-Satz, nicht auf dem Textsatz: dieser
+  // Weg schickt fast nur Audio, und die Tabelle ist der Rueckfall fuer den
+  // Fall, dass `usage.cost` einmal fehlt — dann lieber zu teuer als zu
+  // billig, dieselbe Richtung wie beim Notfallsatz unten. Gegen den echten
+  // Aufruf geprueft: 439 Audio- + 93 Text-Tokens rein, 42 raus, gemeldet
+  // $0.000158; mit 0.30 gerechnet $0.000176, mit 0.10 nur $0.000070.
+  "google/gemini-2.5-flash-lite": {
+    ein: 0.3,
+    aus: 0.4,
+    cacheLesen: 0.25, // Geminis implizites Caching: 75 % Rabatt
+    cacheSchreiben5m: 1.0,
+    cacheSchreiben1h: 1.0,
+  },
   // Claude ueber OpenRouters Anthropic Skin: identische Listenpreise, aber
   // eigener Schluessel, damit die Auswertung beide Wege auseinanderhalten kann.
   "anthropic/claude-haiku-4.5": { ein: 1.0, aus: 5.0 },

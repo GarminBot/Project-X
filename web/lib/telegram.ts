@@ -30,7 +30,8 @@ import {
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
 import { entferneFormat, teileText, zuTelegramHtml } from "./textFormat";
-import { bildTypFuer, dokumentArt, type TgBildTyp, type TgMediaType } from "./telegramDatei";
+import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER, type TgBildTyp, type TgMediaType } from "./telegramDatei";
+import { MAX_AUDIO_BYTES, MAX_SPRACH_SEKUNDEN, transkribiere, type Transkript } from "./transkription";
 import { verarbeiteGpxAnhang } from "./gpxAnhang";
 import { anbieterFetch } from "./anbieterFetch";
 
@@ -203,6 +204,17 @@ export type TgUpdate = {
      * keine Antwort, kein Log, nichts. Das war der stillste Ausfall im System.
      */
     document?: { file_id: string; file_name?: string; mime_type?: string; file_size?: number };
+    /**
+     * Sprachnachricht (Mikrofon-Knopf). Telegram liefert sie IMMER als
+     * OGG/Opus mit mime_type "audio/ogg"; `duration` in Sekunden.
+     *
+     * FEHLTE bis zum 03.09.2026 komplett — der Handler endete mit
+     * `if (!text) return;`, eine Sprachnachricht verschwand ohne jede
+     * Antwort. Dieselbe Klasse wie das Dokument oben.
+     */
+    voice?: { file_id: string; duration: number; mime_type?: string; file_size?: number };
+    /** Eine Audiodatei (Player-Darstellung), z.B. ein weitergeleitetes Memo. */
+    audio?: { file_id: string; duration: number; mime_type?: string; file_size?: number; file_name?: string };
   };
 };
 
@@ -331,7 +343,7 @@ async function handleDocument(
   if (art !== "pdf") {
     await sendMessage(
       chatId,
-      `${name} kann ich nicht lesen — ich verstehe PDFs, Fotos und GPX-Streckendateien. Text schreibst du mir am besten direkt hier rein.`,
+      `${name} kann ich nicht lesen — ich verstehe PDFs, Fotos, GPX-Streckendateien und Sprachnachrichten. Text schreibst du mir am besten direkt hier rein.`,
     );
     return;
   }
@@ -363,6 +375,73 @@ ${ergebnis.summary}`, `pdf:${name}`);
   } catch (err) {
     console.error(`Telegram-Dokument: Verarbeitung fehlgeschlagen fuer User ${userId}:`, err);
     await sendMessage(chatId, `${name} konnte ich gerade nicht verarbeiten — versuch es nochmal.`);
+  }
+}
+
+/**
+ * Eine Sprachnachricht: herunterladen (derselbe getFile-Weg wie bei Fotos),
+ * transkribieren, und den TEXT wie eine getippte Nachricht an den Coach
+ * geben. Zurueck kommt eine normale Textantwort — keine Sprachausgabe, so
+ * gewuenscht (03.09.2026).
+ *
+ * Der Marker "🎤 " bleibt in der gespeicherten Nachricht: im Web-Chat sieht
+ * der Athlet damit, WAS verstanden wurde, und der System-Prompt sagt dem
+ * Coach, dass hinter dem Marker ein Transkript steht (siehe SPRACH_MARKER).
+ * Ein Echo des Transkripts in der Telegram-Antwort gibt es bewusst nicht —
+ * es wuerde jede Antwort verlaengern, um einen seltenen Hoerfehler sichtbar
+ * zu machen, der im Web-Chat ohnehin sichtbar ist.
+ */
+async function handleSprachnachricht(
+  userId: string,
+  chatId: number,
+  ton: { file_id: string; duration: number; mime_type?: string; file_size?: number },
+  dateiname?: string,
+) {
+  const format = audioFormatAus(ton.mime_type, dateiname);
+  if (!format) {
+    await sendMessage(
+      chatId,
+      `Dieses Audioformat (${ton.mime_type ?? "unbekannt"}) kann ich nicht lesen — eine normale Sprachnachricht über den Mikrofon-Knopf geht.`,
+    );
+    return;
+  }
+  if (ton.duration > MAX_SPRACH_SEKUNDEN) {
+    await sendMessage(
+      chatId,
+      `Die Aufnahme ist ${Math.round(ton.duration / 60)} Minuten lang — ich höre bis ${MAX_SPRACH_SEKUNDEN / 60} Minuten zu. Sag es mir in zwei Teilen.`,
+    );
+    return;
+  }
+  if ((ton.file_size ?? 0) > MAX_AUDIO_BYTES) {
+    await sendMessage(chatId, "Die Aufnahme ist zu gross. Nimm sie als normale Sprachnachricht auf, nicht als Audiodatei.");
+    return;
+  }
+  try {
+    await mitTippanzeige(chatId, async () => {
+      const { data } = await downloadTelegramFile(ton.file_id, format.mime);
+      const t = await transkribiere(userId, { base64: data, format: format.format, dauerSek: ton.duration });
+      if (!t.ok) {
+        await sendMessage(chatId, sprachFehlerText(t));
+        return;
+      }
+      const reply = await askCoach(userId, `${SPRACH_MARKER}${t.text}`);
+      await sendMessage(chatId, reply);
+    });
+  } catch (err) {
+    console.error(`Telegram-Sprachnachricht: Verarbeitung fehlgeschlagen fuer User ${userId}:`, err);
+    await sendMessage(chatId, "Die Sprachnachricht konnte ich gerade nicht verarbeiten — schreib es mir kurz als Text.");
+  }
+}
+
+/** Drei Gruende, drei Saetze — der Athlet soll wissen, ob es an ihm lag. */
+function sprachFehlerText(t: Extract<Transkript, { ok: false }>): string {
+  switch (t.grund) {
+    case "leer":
+      return "Ich habe nichts verstanden — war die Aufnahme leer oder sehr leise? Versuch es nochmal oder schreib es mir.";
+    case "nicht-verfuegbar":
+      return "Sprachnachrichten sind hier noch nicht eingeschaltet — schreib es mir bitte als Text.";
+    default:
+      return "Die Sprachnachricht konnte ich gerade nicht verarbeiten — schreib es mir kurz als Text.";
   }
 }
 
@@ -413,7 +492,7 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     }
   }
   if (!userId) {
-    if (text || (msg.photo && msg.photo.length > 0) || msg.document) {
+    if (text || (msg.photo && msg.photo.length > 0) || msg.document || msg.voice || msg.audio) {
       await sendMessage(
         chatId,
         "Dieser Chat ist noch nicht mit einem Konto verknüpft. Öffne dein Dashboard → Verbindungen → Telegram, um einen Code zu bekommen, und schick mir dann /link DEINCODE.",
@@ -438,6 +517,12 @@ export async function handleTelegramUpdate(update: TgUpdate) {
 
   if (msg.document) {
     await handleDocument(userId, chatId, msg.document, msg.caption ?? "");
+    return;
+  }
+
+  const ton = msg.voice ?? msg.audio;
+  if (ton) {
+    await handleSprachnachricht(userId, chatId, ton, msg.audio?.file_name);
     return;
   }
 

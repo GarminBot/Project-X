@@ -15,7 +15,7 @@
 import { db } from "@/db";
 import { engineSettings, userModelSettings } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { istBekannt, kannBilder, modellLabel } from "./modelle";
+import { istBekannt, istWaehlbar, kannBilder, modellLabel } from "./modelle";
 import { route, type TaskTyp, type Routing } from "../modelRouting";
 import { gesamtbudgetUeberschritten, istOhneLimit, NEUTRALE_BUDGETLAGE, type BudgetLage } from "../budget";
 
@@ -217,6 +217,9 @@ export function pruefeWahl(wahl: ModellWahl): { ok: true } | { ok: false; fehler
     const wert = wahl[feld];
     if (wert === null || wert === undefined) continue;
     if (!istBekannt(wert)) return { ok: false, fehler: `Unbekanntes Modell "${wert}"` };
+    if (!istWaehlbar(wert)) {
+      return { ok: false, fehler: `${modellLabel(wert)} ist nur fuer die Transkription vorgesehen und laesst sich nicht als ${feld}-Modell waehlen.` };
+    }
     if (feld === "bild" && !kannBilder(wert)) {
       return { ok: false, fehler: `${modellLabel(wert)} versteht keine Bilder und kann deshalb nicht als Bild-Modell dienen.` };
     }

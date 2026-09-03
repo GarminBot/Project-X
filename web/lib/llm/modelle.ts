@@ -65,6 +65,19 @@ export const GLM = "z-ai/glm-5.3-flash";
  * bestimmende Wert, nicht der Preis.
  */
 export const FLASH = "deepseek/deepseek-v4-flash-0731";
+/**
+ * Gemini 2.5 Flash-Lite — NUR fuer die Transkription von Sprachnachrichten
+ * (lib/transkription.ts).
+ *
+ * Warum ein fuenftes Modell: keines der vier oben versteht Audio. Live ueber
+ * OpenRouters Modell-Endpunkt am 03.09.2026: DeepSeek und GLM text/image,
+ * Claude text/image/file — dieses hier text/image/file/audio/video. Von den
+ * 46 audiofaehigen Modellen das guenstigste mit korrekter deutscher
+ * Transkription: ein 15-Sekunden-Satz (Windows-Sprachsynthese, de-DE) kam
+ * WOERTLICH richtig zurueck, 2.3 s, $0.00016. Gemini 3.1 Flash-Lite ebenso
+ * richtig bei 1.6x, Voxtral (Mistral) ebenso richtig bei 8x dem Preis.
+ */
+export const TRANSKRIPTION = "google/gemini-2.5-flash-lite";
 
 export type Modell = {
   id: string;
@@ -73,6 +86,21 @@ export type Modell = {
   anbieter: Anbieter;
   /** Versteht das Modell Bilder? Belegt ueber OpenRouters input_modalities. */
   bilder: boolean;
+  /**
+   * Versteht das Modell AUDIO (Sprachnachrichten)? Belegt ueber
+   * input_modalities, nicht angenommen — von den vier Modellen des Chats
+   * kann es keines. Fehlt das Feld, gilt "nein".
+   */
+  audio?: boolean;
+  /**
+   * Darf der Betreiber es auf /admin als Chat-/Bild-/Plan-Modell waehlen?
+   * Fehlt das Feld, gilt "ja". `false` fuer Modelle mit EINEM Zweck
+   * (Transkription): ein Gemini als Chat-Modell liesse sich speichern, ohne
+   * dass Werkzeug-Verhalten, Prompt-Cache oder Preis je dafuer geprueft
+   * wurden — genau die Sorte Einstellung, die dieses Projekt schon Stunden
+   * gekostet hat.
+   */
+  waehlbar?: boolean;
   /** Beherrscht es Werkzeug-Aufrufe? */
   werkzeuge: boolean;
   /**
@@ -210,6 +238,30 @@ export const MODELLE: Modell[] = [
     reasoning: "pflicht",
     hinweis: "Stark und guenstig (AA-Index 57, ueber Sonnet 5). 0.15/0.50 $ je Mio. Kann Bilder, Werkzeuge, Schemata. Reasoning ist PFLICHT.",
   },
+  {
+    id: TRANSKRIPTION,
+    label: "Gemini 2.5 Flash-Lite (Transkription)",
+    // OpenRouter: max_completion_tokens 65535 (live 03.09.2026).
+    maxOutput: 65535,
+    anbieter: "openrouter",
+    bilder: true,
+    audio: true,
+    werkzeuge: true,
+    // Nur ein Zweck. Siehe das Feld am Typ.
+    waehlbar: false,
+    // EU ZUERST: google-vertex/eu nimmt OpenRouter als Regionenkennung in
+    // provider.only an (live geprueft, Antwort "provider: Google"), zum
+    // selben Preis wie AI Studio (0.10/0.40, Audio 0.30 je Mio.). Eine
+    // Sprachaufnahme ist ein personenbezogenes Datum — wo der Preis gleich
+    // ist, gehoert die Verarbeitung nach Europa. AI Studio und Vertex global
+    // bleiben als Ausweich, wenn die EU-Region drosselt. Beim Art.-9-Pinning
+    // (nurEinAnbieter) bleibt damit genau der EU-Endpunkt uebrig.
+    anbieterListe: ["google-vertex/eu", "google-ai-studio", "google-vertex"],
+    // `reasoning: {enabled: false}` wird angenommen (live geprueft) — fuer
+    // eine Transkription ist Denken ohnehin verschwendet.
+    reasoning: "aus",
+    hinweis: "Nur Transkription. 0.10/0.40 $ je Mio., Audio 0.30 $ je Mio. Tokens (~32 je Sekunde). Nicht als Chat-/Plan-Modell waehlbar.",
+  },
 ];
 
 const NACH_ID = new Map(MODELLE.map((m) => [m.id, m]));
@@ -236,6 +288,12 @@ export const istBekannt = (id: string): boolean => NACH_ID.has(id);
 
 /** Versteht das Modell Bilder? Unbekannte Modelle gelten als "nein". */
 export const kannBilder = (id: string): boolean => NACH_ID.get(id)?.bilder ?? false;
+
+/** Versteht das Modell Audio? Unbekannte Modelle gelten als "nein". */
+export const kannAudio = (id: string): boolean => NACH_ID.get(id)?.audio ?? false;
+
+/** Darf es auf /admin als Chat-/Bild-/Plan-Modell gewaehlt werden? Fehlt die Angabe: ja. */
+export const istWaehlbar = (id: string): boolean => NACH_ID.get(id)?.waehlbar !== false;
 
 /**
  * Verlangt das Modell Reasoning (kann es also NICHT abschalten)?
