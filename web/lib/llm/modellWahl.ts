@@ -17,7 +17,7 @@ import { engineSettings, userModelSettings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { istBekannt, kannBilder, modellLabel } from "./modelle";
 import { route, type TaskTyp, type Routing } from "../modelRouting";
-import { gesamtbudgetUeberschritten, NEUTRALE_BUDGETLAGE, type BudgetLage } from "../budget";
+import { gesamtbudgetUeberschritten, istOhneLimit, NEUTRALE_BUDGETLAGE, type BudgetLage } from "../budget";
 
 /** Wofuer ein eigenes Modell gewaehlt werden kann. */
 export type ModellFeld = "chat" | "bild" | "plan" | "proaktiv" | "intern";
@@ -321,8 +321,15 @@ export async function routeFuerAthlet(
   // Und bewusst KEIN harter Stopp: der traefe genau die Athleten, die nichts
   // dafuer koennen. Wer wirklich abschalten will, sperrt die Registrierung und
   // setzt COACH_GESAMT_BUDGET_USD.
-  const gedeckelt = (await gesamtbudgetUeberschritten())
-    ? { ...(budget ?? NEUTRALE_BUDGETLAGE), sonnetGesperrt: true, kurzfassen: true }
-    : budget;
+  // Befreite Konten (athlete_profiles.ohne_budgetlimit) sind auch hiervon
+  // ausgenommen. Das ist eine bewusste Betreiber-Entscheidung mit einer
+  // Konsequenz, die dazugehoert: die Gesamtgrenze schuetzt dann nur noch die
+  // NICHT befreiten Konten. Bei vier Konten, von denen drei befreit sind, ist
+  // sie faktisch aufgehoben — der Schutz gegen ein Weglaufen bleibt allein die
+  // athletenbezogene Notbremse, und die ist fuer diese drei ebenfalls aus.
+  const gedeckelt =
+    (await gesamtbudgetUeberschritten()) && !(userId ? await istOhneLimit(userId) : false)
+      ? { ...(budget ?? NEUTRALE_BUDGETLAGE), sonnetGesperrt: true, kurzfassen: true }
+      : budget;
   return route(aufgabe, gedeckelt, { ...opts, wahl, wahlHerkunft: herkunft });
 }

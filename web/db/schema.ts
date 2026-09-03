@@ -321,6 +321,15 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Rollen: "user" | "admin". Admins sehen unter /admin, was die Engines
   // entscheiden, und können deren Regeln anpassen.
   role: text("role").notNull().default("user"),
+  // Keine budgetbedingte Einschraenkung fuer dieses Konto.
+  //
+  // Heute wirkungslos, und das ist Absicht: bewerte() in lib/budget.ts setzt
+  // Tageslimit, Kurzfassen und Sonnet-Sperre fest auf false, und die
+  // Notbremse greift erst beim Zehnfachen des Budgets (50 $ je Athlet und
+  // Monat) — gemessen am 03.09.2026 lag das teuerste Konto bei 0.196 $. Das
+  // Flag ist die Zusage fuer den Fall, dass jemand die Stufen wieder
+  // einschaltet oder die Notbremse senkt.
+  ohneBudgetlimit: boolean("ohne_budgetlimit").notNull().default(false),
   // Wunsch-Reihenfolge der Datenquellen ("Garmin" vor "Polar" vor "Strava"…).
   // null = die Werkseinstellung aus lib/sourcePriority.ts, also für alle
   // bestehenden Konten unverändertes Verhalten.

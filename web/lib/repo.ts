@@ -4983,3 +4983,21 @@ export async function leseAnbieterSperre(
     return null;
   }
 }
+
+/**
+ * Ist dieses Konto von budgetbedingten Einschraenkungen befreit?
+ *
+ * Liegt hier und NICHT in lib/usage.ts, obwohl lib/budget.ts sonst nur von
+ * dort liest: usage.ts wird im Test-Loader gestubbt (tests/hook.mjs), weil es
+ * die Datenbank anspricht. Eine Abfrage dort waere im Test eine Attrappe und
+ * damit nicht pruefbar — und genau die Zusage, die hier haengt, muss pruefbar
+ * sein. Ein Zyklus entsteht nicht: repo.ts importiert budget.ts nicht.
+ */
+export async function leseOhneBudgetlimit(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ ohne: athleteProfiles.ohneBudgetlimit })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  return row?.ohne ?? false;
+}

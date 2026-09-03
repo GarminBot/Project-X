@@ -1,0 +1,16 @@
+-- Konten, fuer die keine budgetbedingte Einschraenkung gilt.
+--
+-- WARUM ES DAS BRAUCHT, obwohl die Stufen heute aus sind: `bewerte` in
+-- lib/budget.ts setzt tageslimitErreicht, kurzfassen und sonnetGesperrt fest
+-- auf false, und die Notbremse greift erst beim Zehnfachen des Budgets (50 $
+-- je Athlet und Monat). Gemessen am 03.09.2026 lag das teuerste Konto bei
+-- 0.196 $ — Faktor 255 entfernt. Es gibt also derzeit nichts, was diese Konten
+-- einschraenkt.
+--
+-- Das Flag ist die ZUSAGE fuer den Fall, dass jemand die Stufen wieder
+-- einschaltet oder die Notbremse senkt. Ohne es waere die Ausnahme eine
+-- Absprache, die beim naechsten Umbau still verlorengeht.
+--
+-- Rein additiv mit Default false: bestehende Zeilen aendern ihr Verhalten
+-- nicht, und der Code vor diesem Deploy kennt die Spalte einfach nicht.
+alter table "athlete_profiles" add column if not exists "ohne_budgetlimit" boolean default false not null;

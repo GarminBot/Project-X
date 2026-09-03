@@ -29,6 +29,7 @@
 //
 // Der Gesundheitsalarm bleibt zusaetzlich geschuetzt (`istGeschuetzt`).
 
+import { leseOhneBudgetlimit } from "./repo";
 import { leseGesamtkosten, leseKostenlage, type Kostenlage } from "./usage";
 
 /** Monatsbudget pro Athlet in US-Dollar. Ueber Umgebungsvariable aenderbar. */
@@ -196,7 +197,44 @@ export type BudgetLage = {
 };
 
 export async function leseBudget(userId: string): Promise<BudgetLage> {
-  return bewerte(await leseKostenlage(userId));
+  const lage = bewerte(await leseKostenlage(userId));
+  return (await istOhneLimit(userId)) ? ohneEinschraenkung(lage) : lage;
+}
+
+/**
+ * Die Flags, die eine Einschraenkung bedeuten — alle aus.
+ *
+ * Bewusst als Teilobjekt und nicht als ganze Lage: anteil, monatUsd, tagUsd
+ * und chatHeute bleiben ECHT, damit /admin die Kosten weiterhin richtig
+ * anzeigt. Befreit wird von der WIRKUNG, nicht von der Messung.
+ */
+export function ohneEinschraenkung(lage: BudgetLage): BudgetLage {
+  return { ...lage, kurzfassen: false, sonnetGesperrt: false, erschoepft: false, tageslimitErreicht: false };
+}
+
+/**
+ * Gilt fuer dieses Konto keine budgetbedingte Einschraenkung?
+ *
+ * Zwischengespeichert wie die Engine-Einstellungen (60 s): die Frage kommt bei
+ * JEDER Chat-Nachricht und jedem proaktiven Lauf, und die Antwort aendert sich
+ * praktisch nie. Bei einem Datenbankfehler gilt bewusst FALSE — dann greifen
+ * die normalen Regeln, statt dass ein Fehler still alle Grenzen aufhebt.
+ */
+const limitCache = new Map<string, { wert: boolean; bis: number }>();
+const LIMIT_CACHE_MS = 60_000;
+
+export async function istOhneLimit(userId: string): Promise<boolean> {
+  const jetzt = Date.now();
+  const c = limitCache.get(userId);
+  if (c && c.bis > jetzt) return c.wert;
+  let wert = false;
+  try {
+    wert = await leseOhneBudgetlimit(userId);
+  } catch (err) {
+    console.error("[Kosten] ohne_budgetlimit nicht lesbar, normale Grenzen gelten:", err);
+  }
+  limitCache.set(userId, { wert, bis: jetzt + LIMIT_CACHE_MS });
+  return wert;
 }
 
 /**
