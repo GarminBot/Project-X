@@ -29,7 +29,7 @@
  * Trefferflaechen am Rechner sind trotzdem per Tastatur erreichbar.
  */
 
-import { useState } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { BogenEinheit, BogenTagDetail, BogenWoche, Trainingsbogen } from "@/lib/trainingsbogen";
 import { tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
@@ -61,6 +61,28 @@ function einheitText(e: BogenEinheit): string {
 
 function artText(w: BogenWoche): string {
   return w.art === "ist" ? "gemessen" : w.art === "laufend" ? "laufende Woche — gemessen bis heute, danach Plan" : "geplant";
+}
+
+/**
+ * Der Tag unter dem Finger oder Zeiger — aus der Bildschirmposition, nicht
+ * aus der getroffenen Flaeche: so folgt die Auswahl dem Finger auch ueber
+ * Wochengrenzen hinweg, waehrend die Trefferflaeche den Zeiger haelt.
+ */
+function tagAusClientX(
+  svg: SVGSVGElement | null,
+  clientX: number,
+  viewBoxBreite: number,
+  links: number,
+  tagBreite: number,
+  von: string,
+  tage: number,
+): string | null {
+  if (!svg) return null;
+  const box = svg.getBoundingClientRect();
+  if (box.width <= 0) return null;
+  const xs = ((clientX - box.left) / box.width) * viewBoxBreite;
+  const i = Math.max(0, Math.min(tage - 1, Math.floor((xs - links) / tagBreite)));
+  return shiftIsoDate(von, i);
 }
 
 export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
@@ -178,6 +200,9 @@ function BogenBreit({ bogen }: { bogen: Trainingsbogen }) {
   // am Wochenanfang der Montag, weiter rechts der Dienstag, und so fort.
   const [tagUnterZeiger, setTagUnterZeiger] = useState<string | null>(null);
   const aktiv = festgehalten ?? ueberfahren;
+  // Nach einem Finger-Tipp feuert der Browser zusaetzlich ein click — das
+  // wuerde die gerade gesetzte Woche gleich wieder loesen.
+  const letzterTouch = useRef(false);
 
   /** Welcher Tag der Woche liegt unter der Zeigerposition (0..1 der Trefferflaeche)? */
   const tagAus = (w: BogenWoche, e: { clientX: number; currentTarget: Element }): string => {
@@ -232,10 +257,23 @@ function BogenBreit({ bogen }: { bogen: Trainingsbogen }) {
   // liegen — sonst stehen zwei Woerter uebereinander.
   const rennenNahAnHeute = bogen.rennen ? Math.abs(xm(bogen.rennen.date) - xm(bogen.heute)) < 110 : false;
 
+  // Finger statt Maus: Tipp und Ziehen setzen Woche und Tag aus der
+  // Bildschirmposition — auch quer gehalten, wo diese Ansicht gilt.
+  const mitFinger = (e: ReactPointerEvent<SVGRectElement>) => {
+    const d = tagAusClientX(e.currentTarget.ownerSVGElement, e.clientX, W, L, tagBreite, bogen.von, tage);
+    if (!d) return;
+    const w = bogen.wochen.find((k) => d >= k.start && d <= shiftIsoDate(k.start, 6));
+    if (!w) return;
+    setFestgehalten(w.start);
+    setTagUnterZeiger(d);
+  };
+
   return (
     <>
       <div className="mt-3 overflow-x-auto overscroll-x-contain">
-        <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} className="block w-full min-w-[40rem]" style={{ fontFamily: "var(--font-mono)" }}>
+        {/* touch-action pan-y: senkrecht scrollt die Seite weiter, waagrecht
+            ueber dem Bild gehoert der Finger dem Bogen. */}
+        <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} className="block w-full min-w-[40rem]" style={{ fontFamily: "var(--font-mono)", touchAction: "pan-y" }}>
           <defs>
             <pattern id="bogen-offen" patternUnits="userSpaceOnUse" width="7" height="7">
               <path d="M0,7 L7,0" style={{ stroke: "var(--tick)" }} strokeWidth={0.8} />
@@ -384,7 +422,27 @@ function BogenBreit({ bogen }: { bogen: Trainingsbogen }) {
               }}
               onFocus={() => setUeberfahren(w.start)}
               onBlur={() => setUeberfahren(null)}
+              onPointerDown={(e) => {
+                if (e.pointerType === "mouse") return;
+                letzterTouch.current = true;
+                // Der Fang haelt den Finger auch ausserhalb der Flaeche; scheitert er
+                // (fremde Zeiger-Id, alter Browser), waehlt der Tipp trotzdem.
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  /* ohne Fang */
+                }
+                mitFinger(e);
+              }}
+              onPointerMove={(e) => {
+                if (e.pointerType === "mouse" || e.buttons === 0) return;
+                mitFinger(e);
+              }}
               onClick={(e) => {
+                if (letzterTouch.current) {
+                  letzterTouch.current = false;
+                  return;
+                }
                 setFestgehalten((f) => (f === w.start ? null : w.start));
                 setTagUnterZeiger(tagAus(w, e));
               }}
@@ -591,6 +649,9 @@ const MOBIL_RUECKBLICK_WOCHEN = 3;
 function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
   const laufende = bogen.wochen.find((w) => w.art === "laufend") ?? bogen.wochen[bogen.wochen.length - 1] ?? null;
   const [offen, setOffen] = useState<string | null>(laufende?.start ?? null);
+  // Der mit dem Finger gewaehlte Tag: Marker auf der Linie, Zeile in der
+  // Liste hervorgehoben. Ohne Auswahl ist heute markiert.
+  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
 
   const von = shiftIsoDate(wochenstart(bogen.heute), -MOBIL_RUECKBLICK_WOCHEN * 7);
   const wochen = bogen.wochen.filter((w) => w.start >= von);
@@ -632,9 +693,27 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
     }
   }
 
+  // Der gewaehlte Tag als Marker; die festen Werte in seiner Naehe weichen,
+  // sonst stuende seine Zahl auf einer anderen.
+  const ctlAm = new Map<string, number>();
+  for (const t of vergangen) ctlAm.set(t.date, t.ctl);
+  for (const t of bogen.prognose) ctlAm.set(t.date, t.ctl);
+  const marker = gewaehlt && gewaehlt !== bogen.heute && ctlAm.has(gewaehlt) ? { date: gewaehlt, ctl: ctlAm.get(gewaehlt)! } : null;
+  const sichtbareWerte = marker ? wertePunkte.filter((p) => Math.abs(xm(p.date) - xm(marker.date)) > 34) : wertePunkte;
+
+  const mitFinger = (e: ReactPointerEvent<SVGRectElement>) => {
+    const d = tagAusClientX(e.currentTarget.ownerSVGElement, e.clientX, MW, ML, tagBreite, von, tage);
+    if (!d) return;
+    const w = wochen.find((k) => d >= k.start && d <= shiftIsoDate(k.start, 6));
+    if (w) setOffen(w.start);
+    setGewaehlt(d);
+  };
+
   return (
     <>
-      <svg aria-hidden="true" viewBox={`0 0 ${MW} ${MH}`} className="mt-3 block w-full" style={{ fontFamily: "var(--font-mono)" }}>
+      {/* touch-action pan-y: senkrecht scrollt die Seite weiter, waagrecht
+          ueber dem Bild gehoert der Finger dem Bogen. */}
+      <svg aria-hidden="true" viewBox={`0 0 ${MW} ${MH}`} className="mt-3 block w-full" style={{ fontFamily: "var(--font-mono)", touchAction: "pan-y" }}>
         <defs>
           <pattern id="bogen-offen-m" patternUnits="userSpaceOnUse" width="6" height="6">
             <path d="M0,6 L6,0" style={{ stroke: "var(--tick)" }} strokeWidth={0.8} />
@@ -693,7 +772,7 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
         </text>
 
         {/* Die Werte an der Linie — so muss niemand druecken */}
-        {wertePunkte.map((p) => (
+        {sichtbareWerte.map((p) => (
           <g key={p.date}>
             <circle cx={xm(p.date)} cy={y(p.ctl)} r={p.heute ? 3.5 : 2.5} style={{ fill: p.heute ? "var(--brand)" : "var(--surface)", stroke: "var(--brand)" }} strokeWidth={1.5} />
             <text
@@ -707,6 +786,23 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
             </text>
           </g>
         ))}
+
+        {/* Der mit dem Finger gewaehlte Tag */}
+        {marker && (
+          <>
+            <line x1={xm(marker.date)} x2={xm(marker.date)} y1={y(marker.ctl)} y2={MT + plotH} style={{ stroke: "var(--brand)" }} strokeWidth={1} strokeDasharray="2 3" opacity={0.6} />
+            <circle cx={xm(marker.date)} cy={y(marker.ctl)} r={3.5} style={{ fill: "var(--surface)", stroke: "var(--brand)" }} strokeWidth={1.5} />
+            <text
+              x={xm(marker.date)}
+              y={y(marker.ctl) - 7}
+              textAnchor={xm(marker.date) > MW - 60 ? "end" : xm(marker.date) < ML + 60 ? "start" : "middle"}
+              fontSize="10"
+              style={{ fill: "var(--brand)", fontWeight: 600 }}
+            >
+              {wochentagKurz(marker.date)} {kurzDatum(marker.date)} · {marker.ctl.toFixed(1)}
+            </text>
+          </>
+        )}
 
         {bogen.rennen && (
           <>
@@ -733,6 +829,32 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
             </text>
           </g>
         ))}
+
+        {/* EINE Trefferflaeche ueber dem ganzen Bild: Tipp oder Ziehen mit
+            dem Finger (oder der Maus) waehlt den Tag darunter — genau, weil
+            aus der Position gerechnet, nicht aus getroffenen Kaestchen. */}
+        <rect
+          x={ML}
+          y={MT - 12}
+          width={plotW}
+          height={plotH + 12 + MB}
+          fill="transparent"
+          style={{ cursor: "pointer" }}
+          onPointerDown={(e) => {
+            // Der Fang haelt den Finger auch ausserhalb der Flaeche; scheitert er
+                // (fremde Zeiger-Id, alter Browser), waehlt der Tipp trotzdem.
+                try {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                } catch {
+                  /* ohne Fang */
+                }
+            mitFinger(e);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons === 0) return;
+            mitFinger(e);
+          }}
+        />
       </svg>
 
       <Legende kompakt />
@@ -776,7 +898,7 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
               {istOffen && (
                 <ol className="space-y-1.5 pb-3">
                   {w.tageDetail.map((t) => (
-                    <TagZeile key={t.date} tag={t} heute={bogen.heute} />
+                    <TagZeile key={t.date} tag={t} heute={bogen.heute} markiert={(gewaehlt ?? bogen.heute) === t.date} />
                   ))}
                 </ol>
               )}
@@ -788,12 +910,12 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
   );
 }
 
-function TagZeile({ tag, heute }: { tag: BogenTagDetail; heute: string }) {
+function TagZeile({ tag, heute, markiert }: { tag: BogenTagDetail; heute: string; markiert: boolean }) {
   const istHeute = tag.date === heute;
   const einheiten = tag.einheiten.filter((e) => e.sessionTyp !== "ruhe");
   const ruhetag = tag.einheiten.some((e) => e.sessionTyp === "ruhe");
   return (
-    <li className={["flex items-baseline gap-2 rounded-[6px] px-1.5 py-1 text-[12px] leading-snug", istHeute ? "bg-brand/8" : ""].join(" ")}>
+    <li className={["flex items-baseline gap-2 rounded-[6px] px-1.5 py-1 text-[12px] leading-snug transition-colors duration-150", markiert ? "bg-brand/8" : ""].join(" ")}>
       <span className={["tnum w-[4.6rem] shrink-0 font-mono text-[10px] uppercase tracking-[0.06em]", istHeute ? "text-ink" : "text-faint"].join(" ")}>
         {wochentagKurz(tag.date)} {kurzDatum(tag.date)}
       </span>
