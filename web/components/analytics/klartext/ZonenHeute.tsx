@@ -3,6 +3,11 @@
  * (%LTHR-Baender oder eigene Obergrenzen), Leistung aus der FTP (Coggan).
  * Feste Baender — sie aendern sich nicht mit der Tagesform, und das steht
  * dabei, damit niemand einen "angepassten" Wert vermutet.
+ *
+ * ALLE REIHEN TEILEN SICH DIESELBEN SPALTEN: Z1 steht ueber Z1, Z5 ueber Z5,
+ * egal ob die Reihe fuenf Zonen (Puls) oder sieben (Coggan) hat — die
+ * Pulsreihe laesst die letzten Spalten dann leer. Vorher hatte jede Reihe
+ * ihre eigene Spaltenbreite, und Z1 Laufen stand nicht ueber Z1 Rad.
  */
 
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
@@ -29,22 +34,39 @@ function herkunft(settings: PerformanceSettings | null, feld: "lthrRide" | "lthr
   return wert != null && ausGarmin === wert ? "von Garmin" : "selbst eingetragen";
 }
 
-function Reihe({ titel, meta, zellen }: { titel: string; meta: string; zellen: { z: string; name: string; bereich: string }[] }) {
+// Tailwind kennt nur Klassen, die woertlich im Code stehen — deshalb eine
+// feste Zuordnung statt eines gebauten Strings. Unter md vier Spalten (sieben
+// Zonen passen auf 390 px nicht nebeneinander); die Reihen bleiben auch dann
+// buendig, weil alle dieselbe Spaltenzahl haben.
+const SPALTEN: Record<number, string> = {
+  5: "grid-cols-4 md:grid-cols-5",
+  6: "grid-cols-4 md:grid-cols-6",
+  7: "grid-cols-4 md:grid-cols-7",
+};
+
+type Zelle = { z: string; name: string; bereich: string };
+
+function Reihe({ titel, meta, zellen, spalten }: { titel: string; meta: string; zellen: Zelle[]; spalten: number }) {
+  const leer = Math.max(0, spalten - zellen.length);
   return (
     <div>
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
         <span className="text-[12.5px] font-medium text-ink">{titel}</span>
         <span className="text-[11.5px] text-faint">{meta}</span>
       </div>
-      <ol className="grid grid-cols-5 gap-x-2 sm:gap-x-3" style={{ gridTemplateColumns: `repeat(${zellen.length}, minmax(0, 1fr))` }}>
+      <ol className={`grid gap-x-2 gap-y-2 sm:gap-x-3 ${SPALTEN[spalten] ?? SPALTEN[7]}`}>
         {zellen.map((c, i) => (
           <li key={c.z} className={i > 0 ? "border-l border-hairline pl-2 sm:pl-3" : ""}>
             <span className="tnum block font-mono text-[10.5px] uppercase tracking-[0.06em] text-faint">
               {c.z}
-              <span className="hidden sm:inline"> · {c.name}</span>
+              <span className="hidden lg:inline"> · {c.name}</span>
             </span>
             <span className="tnum block font-[family-name:var(--font-display)] text-[15px] font-medium leading-tight text-ink sm:text-[17px]">{c.bereich}</span>
           </li>
+        ))}
+        {Array.from({ length: leer }, (_, i) => (
+          // Leere Spalten, damit Z1 ueber Z1 steht — fuer Vorleser unsichtbar.
+          <li key={`leer${i}`} aria-hidden="true" className="hidden md:block" />
         ))}
       </ol>
     </div>
@@ -56,10 +78,10 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
   const lauf = hfZonen(settings?.lthrRun, settings?.customZones?.run);
   const ftp = settings?.ftpWatts;
 
-  const hfZellen = (z: { z1: number; z2: number; z3: number; z4: number }) =>
+  const hfZellen = (z: { z1: number; z2: number; z3: number; z4: number }): Zelle[] =>
     [`<${z.z1}`, `${z.z1}–${z.z2}`, `${z.z2}–${z.z3}`, `${z.z3}–${z.z4}`, `>${z.z4}`].map((bereich, i) => ({ z: `Z${i + 1}`, name: ZONEN_NAMEN[i], bereich }));
 
-  const leistungZellen = ftp
+  const leistungZellen: Zelle[] | null = ftp
     ? LEISTUNG_NAMEN.map((name, i) => {
         const unten = i === 0 ? null : Math.round(ftp * PCT_FTP[i - 1]) + 1;
         const oben = i === LEISTUNG_NAMEN.length - 1 ? null : Math.round(ftp * PCT_FTP[i]);
@@ -76,6 +98,8 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
     );
   }
 
+  const spalten = leistungZellen ? LEISTUNG_NAMEN.length : ZONEN_NAMEN.length;
+
   return (
     <div className="space-y-5">
       {rad ? (
@@ -83,6 +107,7 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
           titel="Herzfrequenz, Rad"
           meta={`Schwellenpuls ${settings?.lthrRide} bpm · ${herkunft(settings, "lthrRide")}${settings?.customZones?.ride?.z1Max ? " · eigene Grenzen" : ""}`}
           zellen={hfZellen(rad)}
+          spalten={spalten}
         />
       ) : null}
       {lauf ? (
@@ -90,10 +115,11 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
           titel="Herzfrequenz, Laufen"
           meta={`Schwellenpuls ${settings?.lthrRun} bpm · ${herkunft(settings, "lthrRun")}${settings?.customZones?.run?.z1Max ? " · eigene Grenzen" : ""}`}
           zellen={hfZellen(lauf)}
+          spalten={spalten}
         />
       ) : null}
-      {leistungZellen ? <Reihe titel="Leistung, Rad" meta={`FTP ${ftp} W · ${herkunft(settings, "ftpWatts")} · Zonen nach Coggan`} zellen={leistungZellen} /> : null}
-      <p className="text-[12px] text-faint">Feste Bänder um deine Schwellen — sie ändern sich nicht mit der Tagesform.</p>
+      {leistungZellen ? <Reihe titel="Leistung, Rad" meta={`FTP ${ftp} W · ${herkunft(settings, "ftpWatts")} · Zonen nach Coggan`} zellen={leistungZellen} spalten={spalten} /> : null}
+      <p className="text-[12px] text-faint">Feste Bänder um deine Schwellen — sie ändern sich nicht mit der Tagesform. Gleiche Zone, gleiche Spalte: Z1 steht über Z1.</p>
     </div>
   );
 }

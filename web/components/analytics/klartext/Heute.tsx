@@ -3,10 +3,18 @@
  * Skala gemessen — Abweichung von der eigenen Norm, Verletzungsrisiko,
  * Belastungs-Balance. Dieselben Bauteile wie auf dem Dashboard (Skala,
  * Kennzahlen), damit eine Messung ueberall gleich aussieht.
+ *
+ * DIE DREI SPALTEN TEILEN SICH IHRE ZEILEN. Ab md ist der Block EIN Raster
+ * mit vier Zeilen (Titel, Balken, Zahlen, Fussnote), und jede Spalte legt
+ * ihre Teile in dieselben Zeilen — so stehen die drei Balken auf einer Hoehe
+ * und die drei Zahlenreihen ebenso. Vorher war jede Spalte ein eigener
+ * Stapel, und die Balken lagen je nach Textlaenge darueber auf drei
+ * verschiedenen Hoehen. Unter md faellt das Raster auf `display: contents`
+ * zurueck: jede Spalte ist dann wieder ein Block, in Leserichtung.
  */
 
-import { Skala } from "@/components/dashboard/Bausteine";
-import type { InjuryRisk } from "@/lib/trainingLoad";
+import { SkalaBalken } from "@/components/dashboard/Bausteine";
+import { treiberText, type InjuryRisk } from "@/lib/trainingLoad";
 import type { TrainingReadiness } from "@/lib/analyticsReadiness";
 import { Kennzahlen, tonKlasse, type Ton } from "./Rahmen";
 
@@ -21,6 +29,23 @@ function minutenText(min: number): string {
   const h = Math.floor(min / 60);
   const m = min % 60;
   return h > 0 ? `${h} Std ${m} Min` : `${m} Min`;
+}
+
+function Titel({ titel, hinweis }: { titel: string; hinweis?: React.ReactNode }) {
+  return (
+    <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <span className="text-[13px] font-medium text-ink">{titel}</span>
+      {hinweis ? <span className="text-[13px] text-muted">{hinweis}</span> : null}
+    </div>
+  );
+}
+
+const SPALTE = ["md:col-start-1", "md:col-start-2", "md:col-start-3"];
+const ZEILE = ["md:row-start-1", "md:row-start-2", "md:row-start-3", "md:row-start-4"];
+
+/** Ein Teil einer Spalte in einer bestimmten Zeile des geteilten Rasters. */
+function Zelle({ s, z, children, className = "" }: { s: 0 | 1 | 2; z: 0 | 1 | 2 | 3; children: React.ReactNode; className?: string }) {
+  return <div className={`${SPALTE[s]} ${ZEILE[z]} ${className}`}>{children}</div>;
 }
 
 export default function Heute({
@@ -46,22 +71,20 @@ export default function Heute({
   const lastLage: Ton | null = acwr > 1.3 ? "schlecht" : acwr < 0.8 ? "warn" : "gut";
   const lastWort = acwr > 1.3 ? "zu viel auf einmal" : acwr < 0.8 ? "unter der Norm" : "im sicheren Bereich";
   const risikoTon: Ton = injuryRisk.score >= 60 ? "schlecht" : injuryRisk.score >= 30 ? "warn" : "gut";
+  const hatNorm = Boolean(readiness.asOfDate);
 
   return (
-    <div className="grid gap-8 md:grid-cols-3 md:gap-6">
-      {/* ── Abweichung von der Norm ────────────────────────────────────── */}
-      <div>
-        <Skala
-          titel="Abweichung von deiner Norm"
-          wert={readiness.asOfDate ? readiness.score : null}
-          min={0}
-          max={100}
-          linksLabel="0"
-          rechtsLabel="100"
-          hinweis={readiness.asOfDate ? `${STATUS_WORT[readiness.status]} · gerechnet aus deinen letzten 60 Tagen` : "noch keine Vergleichstage"}
-        />
-        {readiness.asOfDate ? (
-          <div className="mt-3">
+    <div className="grid gap-y-8 md:grid-cols-3 md:grid-rows-[auto_auto_auto_auto] md:gap-x-6 md:gap-y-0">
+      {/* ── Spalte 1: Abweichung von der Norm ─────────────────────────── */}
+      <div className="md:contents">
+        <Zelle s={0} z={0}>
+          <Titel titel="Abweichung von deiner Norm" hinweis={hatNorm ? `${STATUS_WORT[readiness.status]} · gerechnet aus deinen letzten 60 Tagen` : "noch keine Vergleichstage"} />
+        </Zelle>
+        <Zelle s={0} z={1}>
+          <SkalaBalken titel="Abweichung von deiner Norm" wert={hatNorm ? readiness.score : null} min={0} max={100} linksLabel="0" rechtsLabel="100" />
+        </Zelle>
+        <Zelle s={0} z={2} className="md:pt-3">
+          {hatNorm ? (
             <Kennzahlen
               klein
               zellen={[
@@ -89,85 +112,98 @@ export default function Heute({
                 },
               ]}
             />
-            {readiness.hinweis ? <p className="mt-2 text-[12px] text-faint">{readiness.hinweis}</p> : null}
-            {readiness.eingeschraenkt ? (
-              <p className="mt-1 text-[12px] text-amber-600 dark:text-amber-400">Ohne Vergleich zu deiner Norm beruht der Wert fast nur auf dem Schlaf.</p>
-            ) : null}
-          </div>
-        ) : null}
-        {garminReadiness ? (
-          <p className="mt-3 text-[12.5px] text-muted">
-            <span className="text-ink">Deine Uhr sagt {garminReadiness.score} von 100</span>
-            {garminReadiness.level ? ` (${garminReadiness.level})` : ""}
-            {garminReadiness.recoveryTimeHours != null ? ` · noch ${Math.round(garminReadiness.recoveryTimeHours)} h Erholung empfohlen` : ""}
-            {" — andere Skala, deshalb getrennt."}
-          </p>
-        ) : null}
-      </div>
-
-      {/* ── Verletzungsrisiko ──────────────────────────────────────────── */}
-      <div>
-        <Skala
-          titel="Verletzungsrisiko"
-          wert={injuryRisk.score}
-          min={0}
-          max={100}
-          linksLabel="0"
-          rechtsLabel="100"
-          hinweis={<span className={tonKlasse(risikoTon)}>{injuryRisk.label}</span>}
-        />
-        <p className="mt-2 text-[12px] text-faint">Aus Load Ratio und Rampe — eine transparente Heuristik, keine klinische Formel.</p>
-        {injuryRisk.drivers.length > 0 ? (
-          <ul className="mt-3 space-y-1.5">
-            {injuryRisk.drivers.map((d) => (
-              <li key={d.name} className="flex items-center gap-3 text-[12.5px]">
-                <span className="w-32 shrink-0 truncate text-muted">{d.name}</span>
-                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
-                  <span className="block h-full rounded-full bg-rose-500/80" style={{ width: `${Math.max(2, Math.min(100, d.severity))}%` }} />
-                </span>
-                <span className="tnum w-8 text-right font-mono text-[11px] text-faint">{Math.round(d.severity)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-3 text-[12.5px] text-muted">Kein Treiber auffällig.</p>
-        )}
-      </div>
-
-      {/* ── Belastungs-Balance ─────────────────────────────────────────── */}
-      <div>
-        <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <span className="text-[13px] font-medium text-ink">Belastungs-Balance</span>
-          <span className="text-[13px] text-muted">letzte 7 Tage gegen die letzten 28</span>
-        </div>
-        <Kennzahlen
-          klein
-          zellen={[
-            { label: "Load Ratio", wert: acwr.toFixed(2), ton: lastLage, notiz: `${lastWort} · 0.8–1.3 gilt als sicher` },
-            { label: "Rampe", wert: `${rampRate > 0 ? "+" : ""}${rampRate}`, einheit: "CTL/Wo", ton: rampRate > 6 ? "warn" : null, notiz: rampRate > 6 ? "über dem empfohlenen Maximum von 5–7" : "Fitness-Zuwachs je Woche" },
-            {
-              label: "Monotonie",
-              wert: monotony != null ? monotony.toFixed(2) : null,
-              leerGrund: "keine Streuung",
-              ton: monotony != null && monotony > 2 ? "warn" : null,
-              notiz: monotony != null ? (monotony > 2 ? "jeden Tag ähnlich viel — echte Ruhetage fehlen" : "Wechsel von Last und Ruhe (Foster)") : "braucht Tage mit und ohne Last",
-            },
-            { label: "Strain", wert: strain != null ? strain.toLocaleString("de-CH") : null, leerGrund: "kein Wert", notiz: "Wochenlast × Monotonie" },
-          ]}
-        />
-        {sportSplit ? (
-          <div className="mt-4">
-            <p className="mb-1 text-[12.5px] text-muted">Sport-Anteil, letzte 7 Tage</p>
-            <div className="flex h-2 overflow-hidden rounded-full" aria-hidden="true">
-              <span style={{ width: `${sportSplit.ridePct}%` }} className="bg-brand" />
-              <span style={{ width: `${sportSplit.runPct}%` }} className="bg-brand opacity-45" />
-            </div>
-            <p className="tnum mt-1 flex justify-between font-mono text-[10.5px] text-faint">
-              <span>Rad {sportSplit.ridePct} %</span>
-              <span>Laufen {sportSplit.runPct} %</span>
+          ) : (
+            <p className="text-[12.5px] text-muted">Sobald einige Nächte mit Ruhepuls oder HRV vorliegen, steht hier der Vergleich zu deiner Norm.</p>
+          )}
+        </Zelle>
+        <Zelle s={0} z={3} className="md:pt-3">
+          {readiness.hinweis ? <p className="text-[12px] text-faint">{readiness.hinweis}</p> : null}
+          {readiness.eingeschraenkt ? <p className="mt-1 text-[12px] text-amber-600 dark:text-amber-400">Ohne Vergleich zu deiner Norm beruht der Wert fast nur auf dem Schlaf.</p> : null}
+          {garminReadiness ? (
+            <p className="mt-1 text-[12.5px] text-muted">
+              <span className="text-ink">Deine Uhr sagt {garminReadiness.score} von 100</span>
+              {garminReadiness.level ? ` (${garminReadiness.level})` : ""}
+              {garminReadiness.recoveryTimeHours != null ? ` · noch ${Math.round(garminReadiness.recoveryTimeHours)} h Erholung empfohlen` : ""}
+              {" — andere Skala, deshalb getrennt."}
             </p>
-          </div>
-        ) : null}
+          ) : null}
+        </Zelle>
+      </div>
+
+      {/* ── Spalte 2: Verletzungsrisiko ────────────────────────────────── */}
+      <div className="md:contents">
+        <Zelle s={1} z={0}>
+          <Titel titel="Verletzungsrisiko" hinweis={<span className={tonKlasse(risikoTon)}>{injuryRisk.label}</span>} />
+        </Zelle>
+        <Zelle s={1} z={1}>
+          <SkalaBalken titel="Verletzungsrisiko" wert={injuryRisk.score} min={0} max={100} linksLabel="0" rechtsLabel="100" />
+        </Zelle>
+        <Zelle s={1} z={2} className="md:pt-3">
+          {injuryRisk.drivers.length > 0 ? (
+            <ul className="space-y-2">
+              {injuryRisk.drivers.map((d) => (
+                <li key={d.name} className="text-[12.5px]">
+                  <span className="mb-1 flex items-baseline justify-between gap-3">
+                    <span className="text-muted">{treiberText(d.name)}</span>
+                    <span className="tnum font-mono text-[11px] text-faint">{Math.round(d.severity)} von 100</span>
+                  </span>
+                  <span className="block h-1.5 overflow-hidden rounded-full bg-surface-2">
+                    <span className={`block h-full rounded-full ${d.severity >= 50 ? "bg-rose-500/80" : d.severity >= 25 ? "bg-amber-500/80" : "bg-brand"}`} style={{ width: `${Math.max(2, Math.min(100, d.severity))}%` }} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[12.5px] text-muted">Kein Treiber auffällig.</p>
+          )}
+        </Zelle>
+        <Zelle s={1} z={3} className="md:pt-3">
+          <p className="text-[12px] text-faint">Aus Load Ratio und Rampe — eine transparente Heuristik, keine klinische Formel.</p>
+        </Zelle>
+      </div>
+
+      {/* ── Spalte 3: Belastungs-Balance ───────────────────────────────── */}
+      <div className="md:contents">
+        <Zelle s={2} z={0}>
+          <Titel titel="Belastungs-Balance" hinweis={<span className={tonKlasse(lastLage)}>{lastWort}</span>} />
+        </Zelle>
+        <Zelle s={2} z={1}>
+          {/* Die Load Ratio auf derselben Skala wie die zwei Balken daneben:
+              0.5 bis 2.0, der sichere Bereich 0.8–1.3 steht als Hinweis. */}
+          <SkalaBalken titel="Load Ratio" wert={acwr} min={0.5} max={2} anzeige={acwr.toFixed(2)} linksLabel="0.5" rechtsLabel="2.0" />
+        </Zelle>
+        <Zelle s={2} z={2} className="md:pt-3">
+          <Kennzahlen
+            klein
+            zellen={[
+              { label: "Rampe", wert: `${rampRate > 0 ? "+" : ""}${rampRate}`, einheit: "CTL/Wo", ton: rampRate > 6 ? "warn" : null, notiz: rampRate > 6 ? "über dem Maximum von 5–7" : "Fitness-Zuwachs je Woche" },
+              {
+                label: "Monotonie",
+                wert: monotony != null ? monotony.toFixed(2) : null,
+                leerGrund: "keine Streuung",
+                ton: monotony != null && monotony > 2 ? "warn" : null,
+                notiz: monotony != null ? (monotony > 2 ? "jeden Tag ähnlich viel — Ruhetage fehlen" : "Wechsel von Last und Ruhe (Foster)") : "braucht Tage mit und ohne Last",
+              },
+              { label: "Strain", wert: strain != null ? strain.toLocaleString("de-CH") : null, leerGrund: "kein Wert", notiz: "Wochenlast × Monotonie" },
+            ]}
+          />
+        </Zelle>
+        <Zelle s={2} z={3} className="md:pt-3">
+          <p className="text-[12px] text-faint">Load Ratio: letzte 7 Tage gegen die letzten 28 — 0.8 bis 1.3 gilt als sicher.</p>
+          {sportSplit ? (
+            <div className="mt-2">
+              <p className="mb-1 text-[12px] text-muted">Sport-Anteil, letzte 7 Tage</p>
+              <div className="flex h-2 overflow-hidden rounded-full" aria-hidden="true">
+                <span style={{ width: `${sportSplit.ridePct}%` }} className="bg-brand" />
+                <span style={{ width: `${sportSplit.runPct}%` }} className="bg-brand opacity-45" />
+              </div>
+              <p className="tnum mt-1 flex justify-between font-mono text-[10.5px] text-faint">
+                <span>Rad {sportSplit.ridePct} %</span>
+                <span>Laufen {sportSplit.runPct} %</span>
+              </p>
+            </div>
+          ) : null}
+        </Zelle>
       </div>
     </div>
   );

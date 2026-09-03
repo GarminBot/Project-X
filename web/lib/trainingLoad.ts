@@ -462,6 +462,19 @@ export function computeMonotonyStrain(
 
 export type InjuryRisk = { score: number; label: string; drivers: { name: string; severity: number }[] };
 
+/**
+ * Die Treiber tragen englische Schluessel ("Acwr Very High", "Ramp Rate
+ * High") — auf der Seite heissen sie wie die Kennzahlen daneben.
+ */
+export function treiberText(name: string): string {
+  const n = name.toLowerCase();
+  if (n.startsWith("acwr")) {
+    return n.includes("very high") ? "Load Ratio sehr hoch" : n.includes("very low") ? "Load Ratio sehr tief" : "Load Ratio normal";
+  }
+  if (n.startsWith("ramp")) return n.includes("high") ? "Rampe hoch" : "Rampe normal";
+  return name;
+}
+
 // Eigene, transparent dokumentierte Komposition (keine klinisch validierte
 // Formel — wie computeReadiness in lib/readiness.ts ein nachvollziehbarer,
 // aber selbst gewählter Trainer-Heuristik-Score, kein medizinisches Urteil).

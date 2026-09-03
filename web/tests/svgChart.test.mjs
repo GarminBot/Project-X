@@ -81,3 +81,49 @@ test("Monotonie und Strain nach Foster: gleichmaessige Wochen hoch, Ruhetage sen
   assert.ok(computeMonotonyStrain(fastGleich, "2026-08-31").monotony > 50, "kaum Streuung = sehr hohe Monotonie");
   assert.deepEqual(computeMonotonyStrain(new Map(), "2026-08-31"), { monotony: null, strain: null, weekLoad: 0 });
 });
+
+// --- Werte im Bild: auseinanderschieben und stapeln ----------------------
+import { entzerre, stapleWerte } from "../lib/svgChart.ts";
+import { treiberText } from "../lib/trainingLoad.ts";
+
+test("entzerre laesst getrennte Werte stehen und schiebt nahe auseinander, Reihenfolge bleibt", () => {
+  assert.deepEqual(entzerre([10, 50, 90], 12, 0, 100), [10, 50, 90]);
+  // drei fast gleiche Werte: gleichmaessig auf Abstand, um den Mittelwert herum
+  const e = entzerre([50, 51, 52], 12, 0, 100);
+  assert.equal(e[1] - e[0], 12);
+  assert.equal(e[2] - e[1], 12);
+  // Rand: nichts darf unter min oder ueber max rutschen
+  const oben = entzerre([2, 3], 12, 0, 100);
+  assert.ok(oben[0] >= 0 && oben[1] - oben[0] === 12);
+  const unten = entzerre([98, 99], 12, 0, 100);
+  assert.ok(unten[1] <= 100 && unten[1] - unten[0] === 12);
+  // null bleibt null und stoert die anderen nicht
+  assert.deepEqual(entzerre([null, 40, null], 12, 0, 100), [null, 40, null]);
+  // Reihenfolge: wer unten war, bleibt unten
+  const r = entzerre([60, 59], 12, 0, 100);
+  assert.ok(r[0] > r[1]);
+});
+
+test("stapleWerte liefert die Basis jeder Schicht und die Tagessummen", () => {
+  const { basis, summen } = stapleWerte([
+    [1, 2, null],
+    [3, null, null],
+    [null, 4, null],
+  ]);
+  assert.deepEqual(basis, [
+    [0, 0, 0],
+    [1, 2, 0],
+    [4, 2, 0],
+  ]);
+  assert.deepEqual(summen, [4, 6, null]);
+  assert.deepEqual(stapleWerte([]), { basis: [], summen: [] });
+});
+
+test("treiberText uebersetzt die englischen Schluessel der Risiko-Treiber", () => {
+  assert.equal(treiberText("Acwr Very High"), "Load Ratio sehr hoch");
+  assert.equal(treiberText("Acwr Very Low"), "Load Ratio sehr tief");
+  assert.equal(treiberText("Acwr Normal"), "Load Ratio normal");
+  assert.equal(treiberText("Ramp Rate High"), "Rampe hoch");
+  assert.equal(treiberText("Ramp Rate Normal"), "Rampe normal");
+  assert.equal(treiberText("Sonstiges"), "Sonstiges");
+});

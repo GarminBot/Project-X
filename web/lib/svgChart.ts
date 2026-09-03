@@ -198,6 +198,57 @@ export function achsenTage(tage: string[], maxLabels = 7): { index: number; labe
   return out;
 }
 
+/**
+ * Beschriftungen auseinanderschieben: liegen zwei Werte im Bild naeher als
+ * `abstand` beieinander, ruecken sie auf Abstand — die Reihenfolge bleibt,
+ * und alles bleibt zwischen `min` und `max`. Fuer Marker-Werte und Linien-
+ * Enden, die sonst uebereinander stuenden (Fitness 44 auf Ermuedung 46).
+ */
+export function entzerre(ys: (number | null)[], abstand: number, min: number, max: number): (number | null)[] {
+  const idx = ys.map((y, i) => (y == null || !Number.isFinite(y) ? null : i)).filter((i): i is number => i != null);
+  if (idx.length === 0) return ys.slice();
+  const sortiert = idx.slice().sort((a, b) => (ys[a] as number) - (ys[b] as number));
+  const neu = sortiert.map((i) => ys[i] as number);
+  // Von oben nach unten schieben, dann von unten wieder hoch, falls der Rand
+  // reisst — zweimal reicht, weil die Reihenfolge fest ist.
+  for (let k = 1; k < neu.length; k++) neu[k] = Math.max(neu[k], neu[k - 1] + abstand);
+  const ueber = neu[neu.length - 1] - max;
+  if (ueber > 0) for (let k = 0; k < neu.length; k++) neu[k] -= ueber;
+  for (let k = neu.length - 2; k >= 0; k--) neu[k] = Math.min(neu[k], neu[k + 1] - abstand);
+  const unter = min - neu[0];
+  if (unter > 0) for (let k = 0; k < neu.length; k++) neu[k] += unter;
+  const out: (number | null)[] = ys.map(() => null);
+  sortiert.forEach((i, k) => {
+    out[i] = Math.round(neu[k] * 10) / 10;
+  });
+  return out;
+}
+
+/**
+ * Gestapelte Balken: je Reihe die Basis (Summe der Reihen darunter) und die
+ * Tagessummen — Luecken (null) zaehlen als 0, ein Tag ohne jeden Wert bleibt
+ * null. Reine Rechnung, damit das Bild nur noch zeichnet.
+ */
+export function stapleWerte(reihen: (number | null)[][]): { basis: number[][]; summen: (number | null)[] } {
+  const n = Math.max(0, ...reihen.map((r) => r.length));
+  const basis: number[][] = reihen.map(() => new Array(n).fill(0));
+  const summen: (number | null)[] = new Array(n).fill(null);
+  for (let i = 0; i < n; i++) {
+    let stand = 0;
+    let hat = false;
+    reihen.forEach((r, k) => {
+      basis[k][i] = stand;
+      const v = r[i];
+      if (v != null && Number.isFinite(v)) {
+        stand += v;
+        hat = true;
+      }
+    });
+    summen[i] = hat ? Math.round(stand * 1000) / 1000 : null;
+  }
+  return { basis, summen };
+}
+
 function r(n: number): number {
   return Math.round(n * 10) / 10;
 }

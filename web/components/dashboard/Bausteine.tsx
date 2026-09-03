@@ -38,15 +38,46 @@ export function Skala({
   titel: string;
   hinweis?: ReactNode;
 }) {
-  const spanne = Math.max(1e-9, max - min);
-  const anteil = wert == null ? null : Math.min(1, Math.max(0, (wert - min) / spanne));
-
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
         <span className="text-[13px] font-medium text-ink">{titel}</span>
         {hinweis ? <span className="text-[13px] text-muted">{hinweis}</span> : null}
       </div>
+      <SkalaBalken wert={wert} min={min} max={max} anzeige={anzeige} linksLabel={linksLabel} rechtsLabel={rechtsLabel} titel={titel} />
+    </div>
+  );
+}
+
+/**
+ * Der Balken der Skala OHNE Titelzeile — fuer Stellen, die Titel und Balken
+ * in getrennte Zeilen eines geteilten Rasters legen (die drei Urteile auf
+ * /analytics stehen so auf einer Hoehe). Skala oben ist nur Titel + dieser
+ * Balken; es gibt ihn genau einmal.
+ */
+export function SkalaBalken({
+  wert,
+  min,
+  max,
+  anzeige,
+  linksLabel,
+  rechtsLabel,
+  titel,
+}: {
+  wert: number | null;
+  min: number;
+  max: number;
+  anzeige?: string;
+  linksLabel: string;
+  rechtsLabel: string;
+  /** Fuer Vorleser (aria-label des Messbalkens). */
+  titel: string;
+}) {
+  const spanne = Math.max(1e-9, max - min);
+  const anteil = wert == null ? null : Math.min(1, Math.max(0, (wert - min) / spanne));
+
+  return (
+    <div>
 
       {/* ── DER BALKEN ────────────────────────────────────────────────────
           Vorher stand hier nur eine Haarlinie mit einer 2px-Marke — richtig

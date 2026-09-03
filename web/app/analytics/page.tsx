@@ -41,7 +41,7 @@ import {
   lastZeilenWarnung,
 } from "@/lib/trainingLoad";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
-import { computeConsistencyHeatmap, computePaceTrend, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
+import { computeConsistencyHeatmap, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
@@ -53,20 +53,17 @@ import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { urteileUeberlastung } from "@/lib/overload";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import { statusText } from "@/lib/garminStatus";
-import { baueWochenvergleich } from "@/lib/wochenvergleich";
 import { datumPunkt, formatWert, glaetten, trend } from "@/lib/svgChart";
 
 import GarminPanel from "@/components/GarminPanel";
 import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
 import ActivityLogPanel from "@/components/analytics/ActivityLogPanel";
-import WochenvergleichZeile from "@/components/dashboard/Wochenvergleich";
 import { Abschnitt, Kapitel, Kennzahlen, Legende, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import Zeitreihe from "@/components/analytics/klartext/Zeitreihe";
 import Reiter from "@/components/analytics/klartext/Reiter";
 import Heute from "@/components/analytics/klartext/Heute";
 import ZonenHeute, { hfZonen } from "@/components/analytics/klartext/ZonenHeute";
-import Heatmap from "@/components/analytics/klartext/Heatmap";
-import Wochenbalken, { type BalkenGruppe } from "@/components/analytics/klartext/Wochenbalken";
+import Wochenbalken, { type BalkenGruppe, type RasterWoche } from "@/components/analytics/klartext/Wochenbalken";
 import Zonenverteilung, { type ZonenGruppe } from "@/components/analytics/klartext/Zonenverteilung";
 import Streu from "@/components/analytics/klartext/Streu";
 import Leistungsprofil from "@/components/analytics/klartext/Leistungsprofil";
@@ -191,13 +188,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     (d) => `Fitness ${d.ctl.toFixed(1)} · Ermüdung ${d.atl.toFixed(1)} · Form ${d.tsb > 0 ? "+" : ""}${d.tsb.toFixed(1)}${d.load > 0 ? ` · Tageslast ${Math.round(d.load)}` : " · Ruhetag"}`,
   );
 
-  // ── Woche, Konsistenz, Volumen, Sport ────────────────────────────────────
-  const vergleich = baueWochenvergleich(
-    activities.map((a) => ({ date: a.date, type: a.type, title: a.title, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr ?? null, avgPaceMinPerKm: a.avgPaceMinPerKm ?? null })),
-    todayIso,
-  );
+  // ── Woche fuer Woche: Volumen oben, jeder Tag derselben Woche darunter ───
+  // Beide Rechnungen zaehlen Kalenderwochen ab Montag bis zur laufenden
+  // Woche — Spalte i der Heatmap ist dieselbe Woche wie Balken i.
   const wochenBalken = Math.min(wochen, 26);
   const heatmap = computeConsistencyHeatmap(imFenster, todayIso, wochenBalken);
+  const raster: RasterWoche[] = heatmap.map((woche) => ({ tage: woche.map((c) => ({ date: c.date, minutes: c.minutes, level: c.level })) }));
   const volumen = computeWeeklyVolume(imFenster, todayIso, wochenBalken);
   const gruppen = (f: (w: (typeof volumen)[number]) => { rad: number; lauf: number; andere: number }): BalkenGruppe[] =>
     volumen.map((w) => {
@@ -251,20 +247,25 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   });
 
   // ── Tempo und Oekonomie ──────────────────────────────────────────────────
-  const runPace = computePaceTrend(imFenster, "run");
-  const ridePace = computePaceTrend(imFenster, "ride");
-  const tempoReihe = (punkte: { date: string; paceMinPerKm: number }[], sport: "run" | "ride") => {
-    const werte = punkte.map((p) => (sport === "run" ? p.paceMinPerKm : Math.round((60 / p.paceMinPerKm) * 10) / 10));
+  // Jeder Punkt ist eine Einheit — mit ihrem Namen in der Erklaerungszeile,
+  // damit ein Ausreisser zuzuordnen ist ("das war der Longrun").
+  const tempoReihe = (sport: "run" | "ride") => {
+    const punkte = imFenster
+      .filter((a) => eimer(a.type) === sport && a.avgPaceMinPerKm != null && a.avgPaceMinPerKm > 0)
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const werte = punkte.map((p) => (sport === "run" ? (p.avgPaceMinPerKm as number) : Math.round((60 / (p.avgPaceMinPerKm as number)) * 10) / 10));
     const glatt = glaetten(werte, 5);
+    const fmt = (v: number | null) => (sport === "run" ? `${formatWert(v, "pace")} min/km` : `${formatWert(v, "eine")} km/h`);
     return {
       tage: punkte.map((p) => p.date),
       werte,
       glatt,
-      detail: punkte.map((p, i) => `${sport === "run" ? `${formatWert(werte[i], "pace")} min/km` : `${formatWert(werte[i], "eine")} km/h`} · Trend ${sport === "run" ? formatWert(glatt[i], "pace") : formatWert(glatt[i], "eine")}`),
+      detail: punkte.map((p, i) => `${p.title} · ${fmt(werte[i])}${p.avgHr != null ? ` bei ${p.avgHr} bpm` : ""} · Trend ${fmt(glatt[i])}`),
     };
   };
-  const lauf = tempoReihe(runPace, "run");
-  const rad = tempoReihe(ridePace, "ride");
+  const lauf = tempoReihe("run");
+  const rad = tempoReihe("ride");
   const streu = (sport: "run" | "ride") =>
     imFenster
       .filter((a) => eimer(a.type) === sport && a.avgHr != null && a.avgPaceMinPerKm != null && a.avgPaceMinPerKm > 0)
@@ -310,6 +311,20 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       .filter(Boolean)
       .join(" · ") || "kein Wert";
   });
+  // Die Nacht nach Phasen in Stunden, gestapelt gezeichnet — Naechte ohne
+  // Phasen (aeltere Zeilen, Geraete ohne Phasen) als ein Balken derselben
+  // Stapelgruppe, damit die Reihe nicht reisst.
+  const phasen: Record<"tief" | "rem" | "leicht" | "wach" | "ohne", (number | null)[]> = { tief: [], rem: [], leicht: [], wach: [], ohne: [] };
+  for (const h of gesundheit) {
+    const d = leseSchlafDetail(h.sleepDetail ?? null);
+    const hat = Boolean(d && (d.tiefMin != null || d.remMin != null || d.leichtMin != null));
+    const std = (m: number | null | undefined) => (m != null ? Math.round((m / 60) * 100) / 100 : 0);
+    phasen.tief.push(hat ? std(d?.tiefMin) : null);
+    phasen.rem.push(hat ? std(d?.remMin) : null);
+    phasen.leicht.push(hat ? std(d?.leichtMin) : null);
+    phasen.wach.push(hat ? std(d?.wachMin) : null);
+    phasen.ohne.push(hat ? null : h.sleepHours);
+  }
   const feldQuellen = (feld: "hrv" | "sleepHours" | "restingHr") => [
     ...new Set(gesundheit.map((h) => h.herkunft?.[feld]).filter((q) => q != null && !q.unterdrueckt).map((q) => q!.quelle)),
   ];
@@ -426,26 +441,31 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             meta={`${lastTage.length} Tage · Tageslast aus Puls und Dauer`}
             satz="Fitness ist die 42-Tage-Last, Ermüdung die 7-Tage-Last, Form die Differenz. Eine negative Form im Aufbau ist normal — entscheidend ist ihre Richtung über einige Tage, und im Taper wird sie zum Steuerwert."
           >
+            {/* Die Tageslast als Hintergrund mit eigenem Massstab (untere
+                Bildhaelfte), damit die drei Linien die volle Hoehe bekommen —
+                auf einer gemeinsamen Achse drueckten 230er-Tage die Linien in
+                das untere Drittel. Die Werte stehen an den Linienenden und
+                beim Zeiger neben den Markern direkt im Bild. */}
             <Zeitreihe
               tage={lastTage}
               serien={[
-                { name: "Tageslast", werte: loadSeries.map((d) => (d.load > 0 ? Math.round(d.load) : null)), art: "balken", farbe: "tick", achse: "links", format: "zahl" },
-                { name: "Fitness (CTL)", werte: loadSeries.map((d) => d.ctl), art: "linie", farbe: "brand", glatt: true, format: "eine" },
-                { name: "Ermüdung (ATL)", werte: loadSeries.map((d) => d.atl), art: "linie", farbe: "rose", glatt: true, format: "eine" },
-                { name: "Form (TSB)", werte: loadSeries.map((d) => d.tsb), art: "linie", farbe: "sky", format: "eine" },
+                { name: "Tageslast", werte: loadSeries.map((d) => (d.load > 0 ? Math.round(d.load) : null)), art: "balken", farbe: "tick", achse: "eigen", format: "zahl" },
+                { name: "Fitness (CTL)", kurz: "Fitness", werte: loadSeries.map((d) => d.ctl), art: "linie", farbe: "brand", glatt: true, format: "eine", endWert: true, markerWert: true },
+                { name: "Ermüdung (ATL)", kurz: "Ermüdung", werte: loadSeries.map((d) => d.atl), art: "linie", farbe: "rose", glatt: true, format: "eine", endWert: true, markerWert: true },
+                { name: "Form (TSB)", kurz: "Form", werte: loadSeries.map((d) => d.tsb), art: "linie", farbe: "sky", format: "eine", endWert: true, markerWert: true },
               ]}
               links={{ einheit: "Punkte" }}
-              linien={[{ wert: 0, label: "Form 0", farbe: "muted" }]}
+              linien={[{ wert: 0, farbe: "muted" }]}
               detail={lastDetail}
               beschreibung="Fitness, Ermüdung, Form und Tageslast je Tag"
-              hoehe={260}
+              hoehe={340}
             />
             <Legende
               eintraege={[
                 { farbe: "brand", label: "Fitness (CTL)" },
                 { farbe: "rose", label: "Ermüdung (ATL)" },
                 { farbe: "sky", label: "Form (TSB)" },
-                { farbe: "tick", label: "Tageslast", art: "balken" },
+                { farbe: "tick", label: "Tageslast (eigener Massstab, Wert in der Zeile)", art: "balken" },
               ]}
             />
             <details className="group mt-4 rounded-[6px] border border-hairline">
@@ -458,32 +478,28 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             </details>
           </Abschnitt>
 
-          {/* ── FITNESS UND LAST ───────────────────────────────────────── */}
-          <Kapitel titel="Fitness und Last" satz="Wie viel, wie regelmässig, in welcher Sportart und in welcher Zone." />
+          {/* ── UMFANG UND ZONEN ───────────────────────────────────────── */}
+          {/* Die letzten sieben Tage im Einzelnen stehen auf dem Dashboard —
+              hier bewusst nicht noch einmal. */}
+          <Kapitel titel="Umfang und Zonen" satz="Wie viel, wie regelmässig, in welcher Sportart und in welcher Zone." />
 
-          <WochenvergleichZeile vergleich={vergleich} />
-
-          <Abschnitt id="konsistenz-titel" titel="Konsistenz" meta={`${wochenBalken} Wochen · Minuten je Tag`} satz="Ein Feld je Tag, dunkler heisst länger trainiert. Ein Muster ohne Lücken ist mehr wert als eine einzelne grosse Woche.">
-            <Heatmap spalten={heatmap} heute={todayIso} />
+          <Abschnitt
+            id="wochen-titel"
+            titel="Woche für Woche"
+            meta={`${wochenBalken} Wochen · Volumen oben, jeder Tag darunter`}
+            satz="Oben das Volumen je Woche nach Sportart, darunter jeder Tag derselben Woche: dunkler heisst länger trainiert. Ein Muster ohne Lücken ist mehr wert als eine einzelne grosse Woche."
+          >
+            <Wochenbalken
+              ansichten={[
+                { name: "Zeit", einheit: "h", gruppen: gruppen((w) => ({ rad: w.rideHours, lauf: w.runHours, andere: w.otherHours })) },
+                { name: "Distanz", einheit: "km", gruppen: gruppen((w) => ({ rad: w.rideKm, lauf: w.runKm, andere: w.otherKm })) },
+                { name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen((w) => ({ rad: w.rideSessions, lauf: w.runSessions, andere: w.otherSessions })) },
+              ]}
+              raster={raster}
+              heute={todayIso}
+              beschreibung="Wochenvolumen je Sportart und Minuten je Tag"
+            />
           </Abschnitt>
-
-          <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
-            <Abschnitt id="volumen-titel" titel="Wochenvolumen" meta={`${wochenBalken} Wochen`}>
-              <Wochenbalken
-                ansichten={[
-                  { name: "Zeit", einheit: "h", gruppen: gruppen((w) => ({ rad: w.rideHours, lauf: w.runHours, andere: w.otherHours })) },
-                  { name: "Distanz", einheit: "km", gruppen: gruppen((w) => ({ rad: w.rideKm, lauf: w.runKm, andere: w.otherKm })) },
-                ]}
-                beschreibung="Wochenvolumen je Sportart"
-              />
-            </Abschnitt>
-            <Abschnitt id="sport-titel" titel="Einheiten je Woche" meta={`${wochenBalken} Wochen`}>
-              <Wochenbalken
-                ansichten={[{ name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen((w) => ({ rad: w.rideSessions, lauf: w.runSessions, andere: w.otherSessions })) }]}
-                beschreibung="Anzahl Einheiten je Woche und Sportart"
-              />
-            </Abschnitt>
-          </div>
 
           <Abschnitt id="zonenverteilung-titel" titel="Zeit in den Zonen" meta={zeitraumText} satz="Wo deine Minuten landen. Die Zonenminuten kommen von der Uhr je Einheit; wo die Uhr keine liefert, zählt die ganze Einheit in die Zone ihres Durchschnittspulses — als Schätzung gekennzeichnet.">
             <Zonenverteilung gruppen={zonenGruppen} />
@@ -503,7 +519,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                       <Zeitreihe
                         tage={lauf.tage}
                         serien={[
-                          { name: "Pace", werte: lauf.werte, art: "punkte", farbe: "brand", format: "pace" },
+                          { name: "Pace", werte: lauf.werte, art: "punkte", farbe: "brand", format: "pace", markerWert: true },
                           { name: "Trend", werte: lauf.glatt, art: "linie", farbe: "brand", glatt: true, format: "pace" },
                         ]}
                         links={{ format: "pace", einheit: "min/km" }}
@@ -520,7 +536,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                       <Zeitreihe
                         tage={rad.tage}
                         serien={[
-                          { name: "Geschwindigkeit", werte: rad.werte, art: "punkte", farbe: "brand", format: "eine" },
+                          { name: "Geschwindigkeit", werte: rad.werte, art: "punkte", farbe: "brand", format: "eine", markerWert: true },
                           { name: "Trend", werte: rad.glatt, art: "linie", farbe: "brand", glatt: true, format: "eine" },
                         ]}
                         links={{ format: "eine", einheit: "km/h" }}
@@ -539,8 +555,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               <Reiter
                 label="Sportart"
                 reiter={[
-                  { name: "Laufen", inhalt: <Streu punkte={streu("run")} xLabel="Ø Puls" yLabel="Pace" xFormat="zahl" yFormat="pace" yUmgekehrt beschreibung="Pace gegen Puls je Lauf" /> },
-                  { name: "Rad", inhalt: <Streu punkte={streu("ride")} xLabel="Ø Puls" yLabel="km/h" xFormat="zahl" yFormat="eine" beschreibung="Geschwindigkeit gegen Puls je Fahrt" /> },
+                  { name: "Laufen", inhalt: <Streu punkte={streu("run")} xLabel="Ø Puls" yLabel="Pace" xEinheit="bpm" yEinheit="min/km" xFormat="zahl" yFormat="pace" yUmgekehrt beschreibung="Pace gegen Puls je Lauf" /> },
+                  { name: "Rad", inhalt: <Streu punkte={streu("ride")} xLabel="Ø Puls" yLabel="km/h" xEinheit="bpm" yEinheit="km/h" xFormat="zahl" yFormat="eine" beschreibung="Geschwindigkeit gegen Puls je Fahrt" /> },
                 ]}
               />
               <p className="mt-2 text-[12px] text-faint">Wandern die Punkte mit der Zeit nach links oben (schneller bei weniger Puls), wird die Grundlage besser.</p>
@@ -554,7 +570,15 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               vonGarmin={garmin?.ftpWatts != null}
               einheiten={imFenster
                 .filter((a) => (a.normalizedWatts ?? a.avgWatts) != null)
-                .map((a) => ({ date: a.date, title: a.title, watts: (a.normalizedWatts ?? a.avgWatts) as number, gemessen: a.deviceWatts !== false }))}
+                .map((a) => ({
+                  date: a.date,
+                  title: a.title,
+                  watts: (a.normalizedWatts ?? a.avgWatts) as number,
+                  gemessen: a.deviceWatts !== false,
+                  durationMin: a.durationMin,
+                  distanceKm: a.distanceKm ?? null,
+                  avgHr: a.avgHr ?? null,
+                }))}
             />
           </Abschnitt>
 
@@ -588,19 +612,34 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                     name: "Schlaf",
                     hinweis: quellenText("sleepHours") || undefined,
                     inhalt: (
-                      <Zeitreihe
-                        tage={gTage}
-                        serien={[
-                          { name: "Schlaf", werte: schlaf, art: "balken", farbe: "brand", format: "stunden" },
-                          { name: "7-Tage-Schnitt", werte: glaetten(schlaf, 7), art: "linie", farbe: "ink", glatt: true, format: "stunden" },
-                        ]}
-                        links={{ min: 0, einheit: "h", format: "eine" }}
-                        linien={[{ wert: 7.5, label: "7.5 h", farbe: "muted" }]}
-                        detail={erholungDetail}
-                        beschreibung="Schlafdauer je Nacht"
-                        hoehe={220}
-                        leer="Noch keine Nacht aufgezeichnet."
-                      />
+                      <>
+                        <Zeitreihe
+                          tage={gTage}
+                          serien={[
+                            { name: "Tiefschlaf", werte: phasen.tief, art: "balken", farbe: "brand", stapel: "nacht", format: "eine" },
+                            { name: "REM", werte: phasen.rem, art: "balken", farbe: "sky", stapel: "nacht", format: "eine" },
+                            { name: "Leichtschlaf", werte: phasen.leicht, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine" },
+                            { name: "Wach", werte: phasen.wach, art: "balken", farbe: "tick", stapel: "nacht", format: "eine" },
+                            { name: "Schlaf ohne Phasen", werte: phasen.ohne, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine" },
+                            { name: "7-Tage-Schnitt", werte: glaetten(schlaf, 7), art: "linie", farbe: "ink", glatt: true, format: "stunden", markerWert: true },
+                          ]}
+                          links={{ min: 0, einheit: "h", format: "eine" }}
+                          linien={[{ wert: 7.5, label: "7.5 h", farbe: "muted" }]}
+                          detail={erholungDetail}
+                          beschreibung="Schlafdauer je Nacht, nach Phasen"
+                          hoehe={220}
+                          leer="Noch keine Nacht aufgezeichnet."
+                        />
+                        <Legende
+                          eintraege={[
+                            { farbe: "brand", label: "Tief", art: "balken" },
+                            { farbe: "sky", label: "REM", art: "balken" },
+                            { farbe: "brandLeicht", label: "Leicht", art: "balken" },
+                            { farbe: "tick", label: "Wach", art: "balken" },
+                            { farbe: "ink", label: "7-Tage-Schnitt" },
+                          ]}
+                        />
+                      </>
                     ),
                   },
                   {
