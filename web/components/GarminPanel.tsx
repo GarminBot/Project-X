@@ -56,19 +56,24 @@ function pace(minProKm: number): string {
   return `${Math.floor(minProKm)}:${String(Math.round((minProKm % 1) * 60)).padStart(2, "0")}`;
 }
 
-/** Eine kompakte Zelle: Beschriftung klein, Wert 15 px, Notiz darunter. */
+/**
+ * Eine dichte Zelle: Beschriftung klein, Wert in der Display-Schrift, Notiz
+ * darunter. Dichter als die Kennzahlen der Seite (bis sechs je Reihe, keine
+ * Trennlinien), aber gross genug zum Lesen — die erste kompakte Fassung mit
+ * 15 px war dem Nutzer "extrem klein".
+ */
 type Dicht = { label: string; wert: string; einheit?: string; notiz?: string | null; ton?: Ton | null };
 
 function DichtesRaster({ zellen }: { zellen: Dicht[] }) {
   return (
-    <dl className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8">
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
       {zellen.map((z) => (
         <div key={z.label} className="min-w-0">
-          <dt className="truncate text-[11px] text-muted">{z.label}</dt>
+          <dt className="truncate text-[12px] text-muted">{z.label}</dt>
           <dd className="leading-tight">
-            <span className={`tnum font-[family-name:var(--font-display)] text-[15px] font-medium ${tonKlasse(z.ton)}`}>{z.wert}</span>
-            {z.einheit ? <span className="ml-1 text-[11px] text-muted">{z.einheit}</span> : null}
-            {z.notiz ? <span className="block truncate text-[10.5px] text-faint">{z.notiz}</span> : null}
+            <span className={`tnum font-[family-name:var(--font-display)] text-[20px] font-medium ${tonKlasse(z.ton)}`}>{z.wert}</span>
+            {z.einheit ? <span className="ml-1 text-[12px] text-muted">{z.einheit}</span> : null}
+            {z.notiz ? <span className="mt-0.5 block truncate text-[11px] text-faint">{z.notiz}</span> : null}
           </dd>
         </div>
       ))}
@@ -258,6 +263,7 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
     .map(rekordZelle);
 
   const ausruestung = s.wochenblock?.schuhe ?? [];
+  const radMax = Math.max(1, ...ausruestung.filter((g) => !istSchuh(g)).map((g) => g.km ?? 0));
   const hinweis = alterHinweis(s.date, heute);
   const nichts = haupt.length === 0 && tag.length === 0 && rekorde.length === 0 && ausruestung.length === 0;
 
@@ -301,21 +307,31 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
           ) : null}
 
           {ausruestung.length > 0 ? (
-            <Block titel="Ausrüstung" meta={`Schuhe ab ${SCHUH_WARNSCHWELLE_KM} km rot`}>
-              <p className="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+            // Das Balkendiagramm bleibt — "das war top": jeder Schuh gegen die
+            // 600-km-Schwelle, jedes Rad relativ zum laengsten.
+            <Block titel="Ausrüstung" meta={`Schuhe gegen ${SCHUH_WARNSCHWELLE_KM} km`}>
+              <ul className="grid gap-x-10 gap-y-2 lg:grid-cols-2">
                 {ausruestung.map((g) => {
+                  const schuh = istSchuh(g);
                   // Ab rund 600 km verliert ein Laufschuh seine Daempfung —
-                  // deshalb rot. NUR fuer Schuhe: ein Rad mit 8'000 km ist kein
-                  // Warnzeichen, sondern ein gut gefahrenes Rad.
-                  const warn = istSchuh(g) && g.km != null && g.km >= SCHUH_WARNSCHWELLE_KM;
+                  // deshalb rot. Die Schwelle gilt NUR fuer Schuhe: ein Rad mit
+                  // 8'000 km ist kein Warnzeichen, sondern ein gut gefahrenes Rad.
+                  const warn = schuh && g.km != null && g.km >= SCHUH_WARNSCHWELLE_KM;
+                  const anteil = g.km == null ? 0 : schuh ? Math.min(1, g.km / SCHUH_WARNSCHWELLE_KM) : Math.min(1, g.km / radMax);
                   return (
-                    <span key={g.uuid ?? g.name} className="whitespace-nowrap">
-                      <span className="text-ink">{g.name}</span>{" "}
-                      <span className={`tnum font-mono text-[11px] ${warn ? "text-rose-600 dark:text-rose-400" : "text-muted"}`}>{g.km != null ? `${Math.round(g.km).toLocaleString("de-CH")} km` : "keine Angabe"}</span>
-                    </span>
+                    <li key={g.uuid ?? g.name} className="grid grid-cols-[minmax(0,1fr)_minmax(6rem,14rem)_4.5rem] items-center gap-x-3 text-[12.5px]">
+                      <span className="min-w-0">
+                        <span className="block truncate text-ink">{g.name}</span>
+                        <span className="block text-[11px] text-faint">{schuh ? "Schuh" : "Rad"}</span>
+                      </span>
+                      <span className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                        <span className={`block h-full rounded-full ${warn ? "bg-rose-500/80" : "bg-brand"}`} style={{ width: `${Math.max(g.km ? 2 : 0, Math.round(anteil * 100))}%` }} />
+                      </span>
+                      <span className={`tnum text-right font-mono text-[11px] ${warn ? "text-rose-600 dark:text-rose-400" : "text-muted"}`}>{g.km != null ? `${Math.round(g.km).toLocaleString("de-CH")} km` : "keine Angabe"}</span>
+                    </li>
                   );
                 })}
-              </p>
+              </ul>
             </Block>
           ) : null}
 

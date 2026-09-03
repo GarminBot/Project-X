@@ -142,7 +142,7 @@ export default function Leistungsprofil({
         <Zeitreihe
           tage={gemessen.map((e) => e.date)}
           serien={[
-            { name: "NP je Fahrt", werte, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
+            { name: "NP je Fahrt", werte, art: "punkte", farbe: "brand", format: "zahl", einheit: "W", markerWert: true },
             { name: "Trend", werte: glaetten(werte, 5), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
           ]}
           links={{ einheit: "W NP", min: 0, max: obere }}

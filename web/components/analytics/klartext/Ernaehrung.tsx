@@ -47,15 +47,15 @@ export default function Ernaehrung({ tage, ziel, gewichtKg }: { tage: Ernaehrung
       <Zeitreihe
         tage={tage.map((d) => d.date)}
         serien={[
-          { name: "Kalorien", werte: tage.map((d) => (d.entries > 0 ? d.calories : null)), art: "balken", farbe: "tick", format: "zahl" },
-          { name: "Protein", werte: tage.map((d) => (d.entries > 0 ? d.protein : null)), art: "linie", farbe: "brand", achse: "rechts", glatt: true, format: "zahl" },
+          { name: "Kalorien", werte: tage.map((d) => (d.entries > 0 ? d.calories : null)), art: "balken", farbe: "tick", format: "zahl", markerWert: true },
+          { name: "Protein", werte: tage.map((d) => (d.entries > 0 ? d.protein : null)), art: "linie", farbe: "brand", achse: "rechts", glatt: true, format: "zahl", markerWert: true },
         ]}
         links={{ min: 0, einheit: "kcal" }}
         rechts={{ min: 0, einheit: "g Protein" }}
         linien={ziel ? [{ wert: ziel.calories, label: `Ziel ${ziel.calories.toLocaleString("de-CH")} kcal`, farbe: "muted" }] : []}
         detail={detail}
         beschreibung="Kalorien und Protein je Tag"
-        hoehe={220}
+        hoehe={280}
       />
       <table className="w-full text-[12.5px]">
         <thead>

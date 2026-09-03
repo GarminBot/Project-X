@@ -461,9 +461,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               tage={lastTage}
               serien={[
                 { name: "Tageslast", werte: loadSeries.map((d) => (d.load > 0 ? Math.round(d.load) : null)), art: "balken", farbe: "tick", achse: "eigen", format: "zahl" },
-                { name: "Fitness (CTL)", kurz: "Fitness", werte: loadSeries.map((d) => d.ctl), art: "linie", farbe: "brand", glatt: true, format: "eine", endWert: true, markerWert: true },
-                { name: "Ermüdung (ATL)", kurz: "Ermüdung", werte: loadSeries.map((d) => d.atl), art: "linie", farbe: "rose", glatt: true, format: "eine", endWert: true, markerWert: true },
-                { name: "Form (TSB)", kurz: "Form", werte: loadSeries.map((d) => d.tsb), art: "linie", farbe: "sky", format: "eine", endWert: true, markerWert: true },
+                { name: "Fitness (CTL)", kurz: "Fitness", werte: loadSeries.map((d) => d.ctl), art: "linie", farbe: "brand", glatt: true, format: "eine", einheit: "", endWert: true, markerWert: true },
+                { name: "Ermüdung (ATL)", kurz: "Ermüdung", werte: loadSeries.map((d) => d.atl), art: "linie", farbe: "rose", glatt: true, format: "eine", einheit: "", endWert: true, markerWert: true },
+                { name: "Form (TSB)", kurz: "Form", werte: loadSeries.map((d) => d.tsb), art: "linie", farbe: "sky", format: "eine", einheit: "", endWert: true, markerWert: true },
               ]}
               links={{ einheit: "Punkte" }}
               linien={[{ wert: 0, farbe: "muted" }]}
@@ -612,7 +612,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                       <Zeitreihe
                         tage={gTage}
                         serien={[
-                          { name: "HRV", werte: hrv, art: "punkte", farbe: "brand", format: "zahl" },
+                          { name: "HRV", werte: hrv, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
                           { name: "7-Tage-Schnitt", werte: glaetten(hrv, 7), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
                         ]}
                         links={{ einheit: "ms" }}
@@ -631,12 +631,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                         <Zeitreihe
                           tage={gTage}
                           serien={[
-                            { name: "Tiefschlaf", werte: phasen.tief, art: "balken", farbe: "brand", stapel: "nacht", format: "eine" },
-                            { name: "REM", werte: phasen.rem, art: "balken", farbe: "sky", stapel: "nacht", format: "eine" },
-                            { name: "Leichtschlaf", werte: phasen.leicht, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine" },
-                            { name: "Wach", werte: phasen.wach, art: "balken", farbe: "tick", stapel: "nacht", format: "eine" },
-                            { name: "Schlaf ohne Phasen", werte: phasen.ohne, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine" },
-                            { name: "7-Tage-Schnitt", werte: glaetten(schlaf, 7), art: "linie", farbe: "ink", glatt: true, format: "stunden", markerWert: true },
+                            { name: "Tiefschlaf", kurz: "Tief", werte: phasen.tief, art: "balken", farbe: "brand", stapel: "nacht", format: "eine", markerWert: true },
+                            { name: "REM", werte: phasen.rem, art: "balken", farbe: "sky", stapel: "nacht", format: "eine", markerWert: true },
+                            { name: "Leichtschlaf", kurz: "Leicht", werte: phasen.leicht, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine", markerWert: true },
+                            { name: "Wach", werte: phasen.wach, art: "balken", farbe: "tick", stapel: "nacht", format: "eine", markerWert: true },
+                            { name: "Schlaf ohne Phasen", kurz: "Schlaf", werte: phasen.ohne, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine", markerWert: true },
+                            { name: "7-Tage-Schnitt", kurz: "Schnitt", werte: glaetten(schlaf, 7), art: "linie", farbe: "ink", glatt: true, format: "eine", markerWert: true },
                           ]}
                           links={{ min: 0, einheit: "h", format: "eine" }}
                           linien={[{ wert: 7.5, label: "7.5 h", farbe: "muted" }]}
@@ -664,7 +664,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                       <Zeitreihe
                         tage={gTage}
                         serien={[
-                          { name: "Ruhepuls", werte: ruhepuls, art: "punkte", farbe: "rose", format: "zahl" },
+                          { name: "Ruhepuls", werte: ruhepuls, art: "punkte", farbe: "rose", format: "zahl", markerWert: true },
                           { name: "7-Tage-Schnitt", werte: glaetten(ruhepuls, 7), art: "linie", farbe: "rose", glatt: true, format: "zahl" },
                         ]}
                         links={{ einheit: "bpm" }}
@@ -685,10 +685,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                   ...(hatUhrBereitschaft
                     ? [
                         { name: "Uhr", werte: uhrBereitschaft, art: "linie" as const, farbe: "brand" as const, format: "zahl" as const },
-                        { name: "Uhr (Punkte)", werte: uhrBereitschaft, art: "punkte" as const, farbe: "brand" as const, format: "zahl" as const },
+                        { name: "Uhr (Punkte)", kurz: "Uhr", werte: uhrBereitschaft, art: "punkte" as const, farbe: "brand" as const, format: "zahl" as const, markerWert: true },
                       ]
                     : []),
-                  { name: "Abweichung von der Norm", werte: eigeneBereitschaft, art: "linie", farbe: "ink", gestrichelt: true, glatt: true, format: "zahl" },
+                  { name: "Abweichung von der Norm", kurz: "Norm", werte: eigeneBereitschaft, art: "linie", farbe: "ink", gestrichelt: true, glatt: true, format: "zahl", markerWert: true },
                 ]}
                 links={{ min: 0, max: 100, einheit: "von 100" }}
                 baender={[
@@ -723,7 +723,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               <Zeitreihe
                 tage={gewichte.map((h) => h.date)}
                 serien={[
-                  { name: "Gewicht", werte: gewichtWerte, art: "punkte", farbe: "muted", format: "eine" },
+                  { name: "Gewicht", werte: gewichtWerte, art: "punkte", farbe: "muted", format: "eine", markerWert: true },
                   { name: "Trend", werte: gewichtTrend, art: "linie", farbe: "brand", glatt: true, format: "eine" },
                 ]}
                 links={{ einheit: "kg", format: "eine" }}

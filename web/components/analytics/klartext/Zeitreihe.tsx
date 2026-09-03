@@ -48,11 +48,20 @@ export type ZeitreiheSerie = {
   glatt?: boolean;
   /** Fuer die versteckte Tabelle und die Marker: wie der Wert gelesen wird. */
   format?: Format;
+  /**
+   * Einheit hinter dem Wert im Bild ("min/km", "bpm"). Ohne Angabe die
+   * Einheit der Achse, auf der die Reihe liegt; "" unterdrueckt sie.
+   */
+  einheit?: string;
   /** Balken mit demselben Schluessel stapeln sich, die erste Reihe unten. */
   stapel?: string;
   /** Den letzten Wert am Linienende ins Bild schreiben. */
   endWert?: boolean;
-  /** Beim Zeiger den Wert neben dem Marker zeigen. */
+  /**
+   * Beim Zeiger den Wert neben dem Marker zeigen — bei Linien und Punkten
+   * neben dem Kreis, bei Balken neben dem Balken (gestapelt: neben jeder
+   * Schicht, mit ihrem Namen).
+   */
   markerWert?: boolean;
 };
 
@@ -311,7 +320,17 @@ function Bild(
     plotT + 4,
     plotB - 2,
   );
-  const markerReihen = serien.filter((s) => s.markerWert && s.art !== "balken");
+  // Die Einheit hinter einem Wert im Bild: die der Reihe, sonst die der Achse.
+  const einheitVon = (s: ZeitreiheSerie): string => {
+    if (s.einheit != null) return s.einheit;
+    const a = achseVon(s);
+    return (a === "rechts" ? p.rechts?.einheit : a === "links" ? p.links?.einheit : "") ?? "";
+  };
+  const mitEinheit = (s: ZeitreiheSerie, v: number): string => {
+    const e = einheitVon(s);
+    return e ? `${formatWert(v, s.format)} ${e}` : formatWert(v, s.format);
+  };
+  const markerReihen = serien.filter((s) => s.markerWert);
   const markerInfo = markerReihen.map((s) => {
     const v = s.werte[p.aktiv];
     if (v == null || !Number.isFinite(v)) return null;
@@ -319,7 +338,17 @@ function Bild(
     // Linienende traegt, stuende dieselbe Zahl zweimal nebeneinander.
     const ende = endInfo.find((e) => e?.s === s);
     if (ende && ende.i === p.aktiv) return null;
-    return { s, v, y: yFuer(s)(v) };
+    if (s.art === "balken") {
+      // Gestapelt: in der Mitte der eigenen Schicht, mit Namen — sonst weiss
+      // niemand, welche der vier Zahlen der Tiefschlaf ist. Einzeln: am
+      // oberen Ende des Balkens.
+      const unten = s.stapel ? basisVon(s, p.aktiv) : Math.max(minFuer(s), 0);
+      const y = yFuer(s);
+      const mitte = s.stapel ? (y(unten) + y(unten + v)) / 2 : y(unten + v);
+      const text = s.stapel && gross ? `${s.kurz ?? s.name} ${mitEinheit(s, v)}` : mitEinheit(s, v);
+      return { s, v, y: mitte, text };
+    }
+    return { s, v, y: yFuer(s)(v), text: mitEinheit(s, v) };
   });
   const markerYs = entzerre(
     markerInfo.map((m) => m?.y ?? null),
@@ -349,8 +378,12 @@ function Bild(
         return (
           <g key={`band${i}`} className={farbKlasse(b.farbe)}>
             <rect x={plotL} y={y1} width={plotR - plotL} height={y2 - y1} fill="currentColor" opacity={0.09} />
-            {b.label && gross ? (
-              <text x={plotR - 3} y={y1 + 10} textAnchor="end" fontSize={9} fill="currentColor" opacity={0.9}>
+            {/* Am LINKEN Rand, in der Mitte des Bands: rechts steht ohne Zeiger
+                der Wert des letzten Tages ("71 von 100" lag genau auf "mittel"),
+                und am oberen Bandrand laege der Name auf einer Bezugslinie, die
+                im Band verlaeuft (die FTP im Schwellen-Band). */}
+            {b.label && gross && y2 - y1 >= 14 ? (
+              <text x={plotL + 4} y={(y1 + y2) / 2 + 3.5} textAnchor="start" fontSize={9} fill="currentColor" opacity={0.9}>
                 {b.label}
               </text>
             ) : null}
@@ -392,8 +425,11 @@ function Bild(
         return (
           <g key={`ref${i}`} className={farbKlasse(l.farbe ?? "muted")}>
             <line x1={plotL} x2={plotR} y1={y} y2={y} stroke="currentColor" strokeWidth={1} strokeDasharray="4 3" opacity={0.8} />
+            {/* Rechts, damit die Beschriftung nicht auf dem Band-Namen am
+                linken Rand liegt; die Werte am Linienende stehen ausserhalb
+                des Bilds und kommen ihr nicht in die Quere. */}
             {l.label && gross ? (
-              <text x={plotL + 4} y={y - 3} fontSize={9} fill="currentColor">
+              <text x={plotR - 4} y={y - 3} textAnchor="end" fontSize={9} fill="currentColor">
                 {l.label}
               </text>
             ) : null}
@@ -475,7 +511,7 @@ function Bild(
       {endInfo.map((e, k) => {
         if (!e) return null;
         const yy = endYs[k] ?? e.y;
-        const text = gross ? `${e.s.kurz ?? e.s.name} ${formatWert(e.v, e.s.format)}` : formatWert(e.v, e.s.format);
+        const text = gross ? `${e.s.kurz ?? e.s.name} ${mitEinheit(e.s, e.v)}` : mitEinheit(e.s, e.v);
         return (
           <g key={`e${k}`} className={farbKlasse(e.s.farbe)}>
             <line x1={x(e.i)} x2={plotR + 4} y1={e.y} y2={yy} stroke="currentColor" strokeWidth={0.8} opacity={0.5} />
@@ -509,7 +545,7 @@ function Bild(
       {markerInfo.map((m, k) => {
         if (!m) return null;
         const yy = markerYs[k] ?? m.y;
-        const text = formatWert(m.v, m.s.format);
+        const text = m.text;
         const bw = textBreite(text, schrift);
         const xr = markerRechts ? x(p.aktiv) + 8 : x(p.aktiv) - 8 - bw;
         return (
