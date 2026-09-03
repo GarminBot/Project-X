@@ -279,11 +279,21 @@ const CLOSING_REQUEST =
  * Antwort IST. Bei einer proaktiven Nachricht ist es umgekehrt — die
  * Einordnung ist die Aufgabe, ein Werkzeug-Aufruf nur Beiwerk.
  *
- * Am 03.09.2026 hat genau das zugeschlagen: nach einem Morgenlauf plante der
+ * Der Anlass war ein Vorfall am 03.09.2026: nach einem Morgenlauf plante der
  * Coach die vereinbarte Abend-Erinnerung ein und schrieb als GANZE Rueckmeldung
  * nur noch "RPE + Bein-Check kommt heute um 21:15 automatisch". Die Einordnung
  * des Laufs fiel weg, und weil die Erinnerung dem Fussballtraining am Abend
  * galt, las sich die Nachricht zum Lauf wie eine Nachricht zum Abendtraining.
+ *
+ * EHRLICHE EINSCHRAENKUNG: dass dieser Text die Ursache war, ist eine
+ * Hypothese und KEIN Messergebnis. Nachgestellt wurde die Lage in 14 Laeufen
+ * gegen das echte Modell — mit und ohne diese Aenderung, mit der echten
+ * Einstellung reply_length="kurz" und mit einer schon bestehenden Erinnerung.
+ * In allen 14 Faellen kam eine vollstaendige Einordnung; der Vorfall liess
+ * sich nicht reproduzieren. Die Unterscheidung bleibt trotzdem richtig — im
+ * Chat ist die Werkzeug-Bestaetigung die Antwort, in einer ungefragten
+ * Nachricht ist sie es nie —, aber wer hier kuerzt, kuerzt keine bewiesene
+ * Schutzmassnahme weg, sondern eine plausible.
  */
 const CLOSING_REQUEST_PROAKTIV =
   "Schreib jetzt die Nachricht. Der Anlass aus dem Auftrag oben ist der Inhalt — ein Werkzeug-Aufruf ersetzt ihn NICHT: eine eingeplante Erinnerung oder eine Planaenderung ist hoechstens ein Satz am Ende, nie die ganze Nachricht. Beziehst du dich auf eine Einheit, nenn sie beim Namen, damit klar ist, welche gemeint ist — an einem Tag mit zwei Einheiten sonst besonders verwirrend.";
