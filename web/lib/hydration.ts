@@ -136,14 +136,91 @@ export function trainingsZuschlag(
 }
 
 /**
+ * Wie viel des Schweissverlusts nach der Einheit noch offen ist.
+ *
+ * DER FEHLER, DEN DAS BEHEBT: bis zum 03.09.2026 gab renderRehydration den
+ * VOLLEN Schweissverlust als "nachtrinken" aus. Fuer eine 115-km-Radfahrt
+ * (4.85 h bei 26 Grad) stand damit woertlich "3650-6050 ml nachtrinken" im
+ * Post-Training-Prompt, fuer 6 h bei 33 Grad waeren es 15 Liter gewesen. Das
+ * ist doppelt falsch: der Schweissverlust ist ein Baustein des TAGESbedarfs
+ * (14.2.1 Punkt 3), und der Athlet hat waehrend der Einheit bereits getrunken.
+ * Abschnitt 14.2 warnt ausdruecklich davor — "Zu viel Trinken relativ zum
+ * tatsaechlichen Verlust ist ein reales Risiko (Hyponatriaemie) — die App
+ * sollte nicht pauschal 'mehr trinken' empfehlen".
+ *
+ * Offen bleibt nur das DEFIZIT: was nicht schon unterwegs getrunken wurde.
+ * ACSM nennt 0.4-0.8 l/h als realistische Aufnahme waehrend der Belastung,
+ * unsere Schweissraten-Stufen liegen bei 0.5-2.5 l/h — je heisser, desto
+ * groesser die Luecke. 20-40 % ist die konservative Mitte davon und
+ * ausdruecklich UNSERE Operationalisierung, keine Zahl aus dem Dokument.
+ */
+const DEFIZIT_ANTEIL = { min: 0.2, max: 0.4 } as const;
+
+/**
+ * Nachgetrunken wird MEHR als das Defizit — ein Teil geht als Urin verloren.
+ * 125-150 % ist der etablierte Bereich; wir nehmen die untere Kante, weil
+ * unser Defizit selbst schon geschaetzt ist und sich zwei Aufschlaege sonst
+ * multiplizieren.
+ */
+const NACHHOL_FAKTOR = 1.25;
+
+/**
+ * Die harte Schranke, und der eigentliche Schutz.
+ *
+ * Der Magen entleert hoechstens rund 1 l/h (15-20 ml/min), und das nur bei
+ * gefuelltem Magen. Was darueber hinaus empfohlen wird, kann der Koerper gar
+ * nicht aufnehmen — es erhoeht nur das Hyponatriaemie-Risiko. 800 ml/h ueber
+ * ein Erholungsfenster von 4 Stunden ist die konservative Auslegung davon.
+ *
+ * Die Grenze steht bewusst im CODE und nicht im Prompt: eine Zahl, die dem
+ * Athleten schaden kann, darf nicht davon abhaengen, ob das Modell eine Regel
+ * befolgt.
+ */
+export const MAX_NACHHOL_ML_PRO_STUNDE = 800;
+export const NACHHOL_FENSTER_STUNDEN = 4;
+const MAX_NACHHOL_ML = MAX_NACHHOL_ML_PRO_STUNDE * NACHHOL_FENSTER_STUNDEN;
+
+/** Ab dieser Nachholmenge lohnt der Hinweis auf Natrium (14.2). */
+const NATRIUM_AB_ML = 1000;
+
+/** Ab dieser Dauer ist Wiegen die bessere Grundlage als jede Schaetzung. */
+const WIEGEN_AB_MIN = 120;
+
+export type Nachholbedarf = Spanne & { gedeckelt: boolean; schweissMinMl: number; schweissMaxMl: number; label: string };
+
+/**
+ * Was nach der Einheit noch zu trinken ist — NICHT der Schweissverlust.
+ *
+ * Getrennt von renderRehydration, damit die Zahl testbar ist, ohne den Text
+ * zu parsen.
+ */
+export function nachholBedarf(dauerMin: number, bed: Trainingsbedingung): Nachholbedarf | null {
+  const z = trainingsZuschlag(dauerMin, bed);
+  if (!z) return null;
+  const roh = {
+    min: z.minMl * DEFIZIT_ANTEIL.min * NACHHOL_FAKTOR,
+    max: z.maxMl * DEFIZIT_ANTEIL.max * NACHHOL_FAKTOR,
+  };
+  const gedeckelt = roh.max > MAX_NACHHOL_ML;
+  return {
+    minMl: runde50(Math.min(roh.min, MAX_NACHHOL_ML)),
+    maxMl: runde50(Math.min(roh.max, MAX_NACHHOL_ML)),
+    gedeckelt,
+    schweissMinMl: z.minMl,
+    schweissMaxMl: z.maxMl,
+    label: z.label,
+  };
+}
+
+/**
  * Die Rehydrations-Zeile fuer den Post-Training-Bericht (5.12).
  *
  * Ausdruecklich fuer DIE ABGESCHLOSSENE EINHEIT, nicht aus einem pauschalen
  * Tageswert — das ist der Punkt, an dem 5.12 die Regel verschaerft.
  */
 export function renderRehydration(dauerMin: number, bed: Trainingsbedingung): string | null {
-  const z = trainingsZuschlag(dauerMin, bed);
-  if (!z) return null;
+  const n = nachholBedarf(dauerMin, bed);
+  if (!n) return null;
   const woher =
     bed.quelle === "session"
       ? `${bed.tempC} Grad bei der Einheit`
@@ -152,7 +229,22 @@ export function renderRehydration(dauerMin: number, bed: Trainingsbedingung): st
         : bed.indoor
           ? "drinnen, keine Wetterdaten"
           : "keine Wetterdaten — unterste Stufe angenommen";
-  return `Rehydration fuer diese Einheit: ${z.minMl}-${z.maxMl} ml nachtrinken (${woher}, ${z.label}). Spanne, keine Zielvorgabe.`;
+
+  const teile = [
+    `Rehydration fuer diese Einheit: ${n.minMl}-${n.maxMl} ml ueber die naechsten ${NACHHOL_FENSTER_STUNDEN} Stunden verteilt`,
+    `(${woher}, ${n.label}, geschaetzter Schweissverlust ${n.schweissMinMl}-${n.schweissMaxMl} ml, davon ist der Grossteil unterwegs schon getrunken).`,
+  ];
+  if (n.gedeckelt) {
+    teile.push(
+      `Gedeckelt auf ${MAX_NACHHOL_ML_PRO_STUNDE} ml/h — mehr nimmt der Koerper nicht auf, und zu viel auf einmal ist gefaehrlich (Hyponatriaemie).`,
+    );
+  }
+  if (n.maxMl >= NATRIUM_AB_ML) teile.push("Bei dieser Menge gehoert Natrium dazu, nicht nur Wasser.");
+  if (dauerMin >= WIEGEN_AB_MIN) {
+    teile.push("Genauer waere Wiegen vor und nach der Einheit: 1 kg Verlust entspricht rund 1 l Defizit.");
+  }
+  teile.push("Spanne, keine Zielvorgabe. NIE mehr empfehlen als hier steht.");
+  return teile.join(" ");
 }
 
 export type TagesBedarf = Spanne & { zeilen: string[] };
