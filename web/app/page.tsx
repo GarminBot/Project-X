@@ -31,6 +31,7 @@ import { resolveSourceOrder } from "@/lib/sourcePriority";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
 import { statusText } from "@/lib/garminStatus";
+import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import TagesAchse from "@/components/dashboard/TagesAchse";
 import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
 import { baueAchse, bestimmeUrteil, type Tageslage } from "@/lib/tagesachse";
@@ -700,24 +701,31 @@ export default async function Dashboard({
           ]
         : [];
     })(),
-    // Garmins Trainingsstatus ("Formerhalt", "produktiv") gehoert ebenfalls
-    // hierher, neben die VO2max: als eigene Karte unter den letzten sieben
-    // Tagen war er ein Rest des alten Layouts und stand als Letztes auf der
-    // Seite. Als Wort statt Zahl, in Garmins eigener Faerbung.
-    ...(garmin?.trainingStatus
-      ? (() => {
-          const st = statusText(garmin.trainingStatus);
-          return [
-            {
-              label: "Trainingsstatus",
-              wert: st.text,
-              art: "wort" as const,
-              ton: st.ton === "neutral" ? undefined : st.ton,
-              notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
-            },
-          ];
-        })()
-      : []),
+    // Der Trainingsstatus kommt aus UNSERER Trainingslast
+    // (lib/trainingsstatus.ts), damit er bei jedem Geraet dasteht — Garmins
+    // eigenes Urteil gibt es nur bei Garmin, es steht als Zusatz in der
+    // Notiz. Neben der VO2max, als Wort statt Zahl: als eigene Karte unter
+    // den letzten sieben Tagen war er ein Rest des alten Layouts.
+    (() => {
+      const st = bestimmeTrainingsstatus({
+        serie: bogen?.vergangen ?? [],
+        heute: todayIso,
+        ersteAktivitaet: activities.length ? activities[activities.length - 1].date : null,
+        letzteAktivitaet: activities[0]?.date ?? null,
+        ueberlastung: ueberlastung.level,
+        taper: Boolean(upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner"),
+      });
+      const garminUrteil = garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null;
+      return st.key === "zu-wenig-daten"
+        ? { label: "Trainingsstatus", wert: null, leerGrund: st.grund, notiz: garminUrteil }
+        : {
+            label: "Trainingsstatus",
+            wert: st.text,
+            art: "wort" as const,
+            ton: st.ton === "neutral" ? undefined : st.ton,
+            notiz: zusatz(st.kurz, garminUrteil),
+          };
+    })(),
     // Schritte des Tages, von welcher Quelle auch immer (lib/geraeteWerte.ts:
     // Garmin nur mit heutigem Stand, sonst die Uhr-Zeile in health_metrics,
     // etwa Apple Health). Ein Zwischenstand — deshalb die Abruf-Uhrzeit bzw.

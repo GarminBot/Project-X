@@ -116,13 +116,42 @@ export async function fetchOuraDailyMetrics(accessToken: string, sinceIso: strin
   // Zurich statt UTC: sonst fragt der Sync zwischen Mitternacht und 02 Uhr
   // Sommerzeit den Vortag als Endedatum ab und laesst den heutigen Tag aus.
   const todayIso = todayIsoZurich();
-  const [readiness, sleep, person] = await Promise.all([
+  // Best effort, aber NICHT stumm: ein 403 hiesse "Scope fehlt", und das
+  // gehoert ins Log — sonst sieht es aus wie ein Leerbefund (genau der
+  // Fehler, der das Gewicht hier monatelang unsichtbar gemacht hat).
+  const bestEffort = (was: string) => (err: unknown) => {
+    console.warn(`Oura: ${was} nicht abrufbar:`, err instanceof Error ? err.message : err);
+    return null;
+  };
+  const [readiness, sleep, person, aktivitaet, vo2] = await Promise.all([
     ouraGet<{ data: OuraReadinessDay[] }>(`/usercollection/daily_readiness?start_date=${sinceIso}&end_date=${todayIso}`, accessToken),
     ouraGet<{ data: OuraSleepDoc[] }>(`/usercollection/sleep?start_date=${sinceIso}&end_date=${todayIso}`, accessToken),
     // Gewicht ist eine Momentaufnahme, kein Tageswert — best effort, ein
     // Fehler hier darf Schlaf und Erholung nicht mitreissen.
-    ouraGet<OuraPersonalInfo>(`/usercollection/personal_info`, accessToken).catch(() => null),
+    ouraGet<OuraPersonalInfo>(`/usercollection/personal_info`, accessToken).catch(bestEffort("personal_info")),
+    // Schritte und VO2max, damit die Zahlenreihe auf dem Dashboard bei jedem
+    // Geraet dasselbe zeigt. Beide Routen liegen laut OpenAPI 1.37 unter dem
+    // Scope "daily" ("Daily summaries of sleep, activity and readiness"),
+    // den wir seit jeher anfordern — kein Athlet muss neu autorisieren.
+    // Feldnamen aus der Spezifikation: daily_activity.steps, vO2_max.vo2_max,
+    // beide mit `day`.
+    ouraGet<{ data: OuraDailyActivity[] }>(`/usercollection/daily_activity?start_date=${sinceIso}&end_date=${todayIso}`, accessToken).catch(
+      bestEffort("daily_activity"),
+    ),
+    ouraGet<{ data: OuraVo2Max[] }>(`/usercollection/vO2_max?start_date=${sinceIso}&end_date=${todayIso}`, accessToken).catch(bestEffort("vO2_max")),
   ]);
+
+  const stepsByDate = new Map<string, number>();
+  for (const a of aktivitaet?.data ?? []) {
+    if (typeof a?.day !== "string" || typeof a.steps !== "number" || !Number.isFinite(a.steps) || a.steps < 0) continue;
+    // Mehrere Dokumente an einem Tag: der hoechste Stand ist der spaeteste.
+    stepsByDate.set(a.day, Math.max(stepsByDate.get(a.day) ?? 0, Math.round(a.steps)));
+  }
+  const vo2ByDate = new Map<string, number>();
+  for (const v of vo2?.data ?? []) {
+    if (typeof v?.day !== "string" || typeof v.vo2_max !== "number" || !Number.isFinite(v.vo2_max) || v.vo2_max <= 0) continue;
+    vo2ByDate.set(v.day, Math.round(v.vo2_max * 10) / 10);
+  }
 
   // NUR die Nacht, nicht jedes Schlafdokument. Oura liefert pro Tag mehrere
   // (Nickerchen, kurze Ruhephasen); die alte Map liess schlicht den letzten
@@ -145,7 +174,9 @@ export async function fetchOuraDailyMetrics(accessToken: string, sinceIso: strin
   // Ruhepuls UND HRV dieses Tages ersatzlos verworfen — Daten, die Oura
   // geliefert hat und die in der Datenbank nie ankamen.
   const readinessByDate = new Map((readiness.data ?? []).map((r) => [r.day, r]));
-  const tage = [...new Set([...readinessByDate.keys(), ...sleepByDate.keys()])].sort();
+  // Auch Tage, die NUR Schritte oder eine VO2max tragen: heute hat meist
+  // noch keine fertige Nacht, aber schon einen Schrittzaehler.
+  const tage = [...new Set([...readinessByDate.keys(), ...sleepByDate.keys(), ...stepsByDate.keys(), ...vo2ByDate.keys()])].sort();
 
   const weightKg =
     person?.weight != null && person.weight > 20 && person.weight < 300
@@ -167,9 +198,14 @@ export async function fetchOuraDailyMetrics(accessToken: string, sinceIso: strin
       // Profilwert, nicht als Messreihe — es auf jeden Tag zu schreiben waere
       // eine erfundene Historie.
       weightKg: i === tage.length - 1 ? weightKg : null,
+      steps: stepsByDate.get(tag) ?? null,
+      vo2max: vo2ByDate.get(tag) ?? null,
     };
   });
 }
+
+type OuraDailyActivity = { day: string; steps?: number | null };
+type OuraVo2Max = { day: string; vo2_max?: number | null };
 
 /** Roher Abruf fuer die Live-Werkzeuge (Phase 10) — ueber denselben Helfer wie der Sync. */
 export async function ouraRawGet<T>(pfad: string, accessToken: string): Promise<T> {

@@ -34,6 +34,7 @@
 import { publicAppUrl } from "./appUrl";
 import { RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { anbieterFetch, tokenFetch, apiUrl } from "./anbieterFetch";
+import { shiftIsoDate, todayIsoZurich } from "./time";
 
 const AUTHORIZE_URL = "https://flow.polar.com/oauth2/authorization";
 const TOKEN_URL = "https://polarremote.com/v2/oauth2/token";
@@ -495,6 +496,10 @@ export type PolarDailyMetric = {
   restingHrMethod: string | null;
   hrv: number | null;
   bodyBattery: number | null;
+  /** Schritte des Tages (fetchPolarActivities) — vom Sync ergaenzt. */
+  steps?: number | null;
+  /** VO2max aus physical-info, nur auf dem heutigen Tag (Momentaufnahme). */
+  vo2max?: number | null;
 };
 
 const inMinuten = (sekunden: number | undefined): number | null =>
@@ -686,23 +691,80 @@ export async function fetchPolarDailyMetrics(accessToken: string): Promise<Polar
 type PolarPhysicalInfo = {
   weight?: number;
   weight_source?: string;
+  /** ml/kg/min — die Spezifikation fuehrt den Wert numerisch, OHNE Quellenangabe (nur das Gewicht hat eine). */
+  vo2_max?: number;
 };
 
+export type PolarPhysical = { weightKg: number | null; vo2max: number | null };
+
 /**
- * Aktuelles Koerpergewicht (kg) aus GET /v3/users/physical-info.
+ * Koerpergewicht und VO2max aus GET /v3/users/physical-info — EIN Abruf.
  *
- * NUR wenn Polar den Wert als gemessen oder vom Athleten selbst gesetzt
- * ausweist. Die uebrigen dokumentierten Quellen (SOURCE_DEFAULT,
+ * Gewicht NUR, wenn Polar den Wert als gemessen oder vom Athleten selbst
+ * gesetzt ausweist. Die uebrigen dokumentierten Quellen (SOURCE_DEFAULT,
  * SOURCE_ESTIMATE, SOURCE_KEEP) sind Polars eigene Annahmen — die als
  * Koerpergewicht zu speichern hiesse, eine Schaetzung als Messung
  * auszugeben, und der Wert geht in Ernaehrungsbedarf und RED-S-Screening ein.
+ *
+ * VO2max: hier gibt es keine Quellenangabe, also nur das Plausibilitaetsband
+ * (dieselben Grenzen wie lib/healthLimits.ts). Auf dem Dashboard steht der
+ * Wert mit "laut Polar" — als Geraetewert, nie als Schwelle in
+ * performanceSettings (das braeuchte die Herkunfts-Buchfuehrung des
+ * Garmin-Wegs).
  */
-export async function fetchPolarWeightKg(accessToken: string): Promise<number | null> {
+export async function fetchPolarPhysical(accessToken: string): Promise<PolarPhysical> {
   const info = await polarGet<PolarPhysicalInfo>("/v3/users/physical-info", accessToken);
+  return { weightKg: gewichtAus(info), vo2max: vo2Aus(info) };
+}
+
+function gewichtAus(info: PolarPhysicalInfo | null): number | null {
   if (!info || typeof info.weight !== "number" || !Number.isFinite(info.weight)) return null;
   if (info.weight_source !== "SOURCE_MEASURED" && info.weight_source !== "SOURCE_USER") return null;
   if (info.weight < 30 || info.weight > 250) return null;
   return Math.round(info.weight * 10) / 10;
+}
+
+function vo2Aus(info: PolarPhysicalInfo | null): number | null {
+  const v = info?.vo2_max;
+  if (typeof v !== "number" || !Number.isFinite(v)) return null;
+  if (v < 15 || v > 95) return null;
+  return Math.round(v * 10) / 10;
+}
+
+// ── Schritte ────────────────────────────────────────────────────────────────
+
+type PolarTagesaktivitaet = { start_time?: string; steps?: number };
+
+/** Fenster fuer die Tagesaktivitaet — wie die 28 Tage der Schlaf-Endpunkte. */
+export const POLAR_ACTIVITY_TAGE = 28;
+
+/**
+ * Schritte je Tag aus GET /v3/users/activities?from&to (NICHT-transaktional;
+ * die transaktionalen Activity-Endpunkte bleiben aussen vor, siehe Kopf).
+ *
+ * Laut Referenz eine Liste von Tagesobjekten mit `start_time` und `steps`;
+ * ein Datumsfeld gibt es nicht, der Tag ist der Datumsteil von start_time.
+ * Tolerant gelesen: kommt die Liste unter einem Schluessel oder fehlt
+ * `steps`, faellt nur dieser Tag weg — nie der Abruf.
+ */
+export async function fetchPolarActivities(accessToken: string): Promise<{ date: string; steps: number }[]> {
+  const bis = todayIsoZurich();
+  const von = shiftIsoDate(bis, -(POLAR_ACTIVITY_TAGE - 1));
+  const roh = await polarGet<unknown>(`/v3/users/activities?from=${von}&to=${bis}`, accessToken);
+  const liste: unknown[] = Array.isArray(roh)
+    ? roh
+    : roh && typeof roh === "object"
+      ? ((Object.values(roh as Record<string, unknown>).find(Array.isArray) as unknown[] | undefined) ?? [])
+      : [];
+  const byDate = new Map<string, number>();
+  for (const a of liste as PolarTagesaktivitaet[]) {
+    const date = typeof a?.start_time === "string" ? a.start_time.slice(0, 10) : null;
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    if (typeof a.steps !== "number" || !Number.isFinite(a.steps) || a.steps < 0) continue;
+    // Mehrere Eintraege an einem Tag: der hoechste Stand ist der spaeteste.
+    byDate.set(date, Math.max(byDate.get(date) ?? 0, Math.round(a.steps)));
+  }
+  return [...byDate].map(([date, steps]) => ({ date, steps })).sort((x, y) => x.date.localeCompare(y.date));
 }
 
 // ── BEWUSST NICHT GEBAUT ────────────────────────────────────────────────────
@@ -718,14 +780,17 @@ export async function fetchPolarWeightKg(accessToken: string): Promise<number | 
 //   das Gegenstueck zu Garmins Trainingsstatus, braucht aber eine eigene
 //   Ablage und eine saubere Trennung von unserer gerechneten Last — sonst
 //   stehen zwei verschiedene Urteile unter demselben Etikett.
-// - SCHWELLENWERTE aus physical-info (aerobic_threshold, anaerobic_threshold,
-//   vo2_max): die Uebernahme in performanceSettings braucht dieselbe
+// - SCHWELLENWERTE aus physical-info (aerobic_threshold, anaerobic_threshold):
+//   die Uebernahme in performanceSettings braucht dieselbe
 //   Herkunfts-Buchfuehrung wie beim Garmin-Weg ("nur fuellen was leer ist",
 //   Markierung welcher Wert von uns kam) — ohne die wuerde ein selbst
-//   gepflegter Wert ueberschrieben.
+//   gepflegter Wert ueberschrieben. (Die vo2_max daraus geht seit dem
+//   03.09. als GERAETEWERT nach health_metrics, siehe fetchPolarPhysical —
+//   nicht in die Schwellen.)
 // - TRAININGS-DETAILS (samples, zones, route), SleepWise, Elixir Biosensing,
-//   Continuous Heart Rate, Daily Activity: liefern nichts, was unser
-//   Datenmodell heute aufnehmen kann.
+//   Continuous Heart Rate: liefern nichts, was unser Datenmodell heute
+//   aufnehmen kann. (Daily Activity liefert seit dem 03.09. die Schritte,
+//   siehe fetchPolarActivities.)
 // - Die TRANSAKTIONALEN Endpunkte: in der Spezifikation als deprecated
 //   markiert, siehe Kopf dieser Datei.
 

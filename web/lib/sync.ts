@@ -258,7 +258,7 @@ export async function syncOuraForUser(userId: string): Promise<number> {
  * fängt pro Verbindung einzeln ab (siehe Schleife unten).
  */
 export async function syncPolarForUser(userId: string): Promise<number> {
-  const { fetchPolarDailyMetrics, fetchPolarExercises, fetchPolarWeightKg, registerPolarUser, POLAR_SOURCE } =
+  const { fetchPolarActivities, fetchPolarDailyMetrics, fetchPolarExercises, fetchPolarPhysical, registerPolarUser, POLAR_SOURCE } =
     await import("./polar");
 
   // Polar kennt keine Erneuerung (die AccessLink-Tokens laufen nicht ab) —
@@ -338,33 +338,53 @@ export async function syncPolarForUser(userId: string): Promise<number> {
     spur.push({ name: "Schlaf & Nightly Recharge", ergebnis: text, fehler: true });
   }
 
+  // Eine Zeile ohne Nacht — fuer Tage, die nur Schritte oder Koerperdaten tragen.
+  const leereZeile = (date: string) => ({
+    date,
+    sleepHours: null,
+    sleepStatus: null,
+    sleepDetail: null,
+    sleepEndAt: null,
+    restingHr: null,
+    restingHrMethod: null,
+    hrv: null,
+    bodyBattery: null,
+  });
+
+  // Schritte je Tag (GET /v3/users/activities, nicht-transaktional): die
+  // Zahlenreihe auf dem Dashboard soll bei jedem Geraet dasselbe zeigen —
+  // vorher gab es Schritte nur von Garmin und Apple Health.
   try {
-    const weightKg = await fetchPolarWeightKg(accessToken);
-    spur.push({ name: "Gewicht", ergebnis: weightKg != null ? `${weightKg} kg` : "nicht hinterlegt" });
-    if (weightKg != null) {
-      // Polar führt das Gewicht als Momentaufnahme ohne Datum — es gehört
-      // deshalb auf den heutigen Tag, wie beim WHOOP-Sync.
-      const heute = todayIsoZurich();
-      const zeile = items.find((i) => i.date === heute);
-      if (zeile) Object.assign(zeile, { weightKg });
-      else
-        items.push({
-          date: heute,
-          sleepHours: null,
-          sleepStatus: null,
-          sleepDetail: null,
-          sleepEndAt: null,
-          restingHr: null,
-          restingHrMethod: null,
-          hrv: null,
-          bodyBattery: null,
-          ...{ weightKg },
-        });
+    const schritte = await fetchPolarActivities(accessToken);
+    spur.push({ name: "Schritte", ergebnis: schritte.length > 0 ? `${schritte.length} Tage` : "keine Tagesaktivität im Fenster" });
+    for (const s of schritte) {
+      const zeile = items.find((i) => i.date === s.date);
+      if (zeile) zeile.steps = s.steps;
+      else items.push({ ...leereZeile(s.date), steps: s.steps });
     }
   } catch (err) {
     const text = fehlerText(err);
-    console.warn("Polar: Gewichts-Abruf fehlgeschlagen:", err);
-    spur.push({ name: "Gewicht", ergebnis: text, fehler: true });
+    console.warn("Polar: Schritte-Abruf fehlgeschlagen:", err);
+    spur.push({ name: "Schritte", ergebnis: text, fehler: true });
+  }
+
+  try {
+    const { weightKg, vo2max } = await fetchPolarPhysical(accessToken);
+    spur.push({ name: "Gewicht", ergebnis: weightKg != null ? `${weightKg} kg` : "nicht hinterlegt" });
+    spur.push({ name: "VO2max", ergebnis: vo2max != null ? `${vo2max} ml/kg/min` : "nicht hinterlegt" });
+    if (weightKg != null || vo2max != null) {
+      // Polar führt beides als Momentaufnahme ohne Datum — es gehört deshalb
+      // auf den heutigen Tag, wie beim WHOOP-Sync.
+      const heute = todayIsoZurich();
+      const werte = { ...(weightKg != null ? { weightKg } : {}), ...(vo2max != null ? { vo2max } : {}) };
+      const zeile = items.find((i) => i.date === heute);
+      if (zeile) Object.assign(zeile, werte);
+      else items.push({ ...leereZeile(heute), ...werte });
+    }
+  } catch (err) {
+    const text = fehlerText(err);
+    console.warn("Polar: Abruf der Körperdaten fehlgeschlagen:", err);
+    spur.push({ name: "Gewicht & VO2max", ergebnis: text, fehler: true });
   }
 
   if (items.length > 0) await upsertHealthMetrics(userId, POLAR_SOURCE, items);

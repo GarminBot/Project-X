@@ -285,6 +285,7 @@ auch ohne Erneuerung.
 2. Redirect-URI eintragen: `<APP_URL>/api/connections/oura/callback`.
 3. `Client ID`/`Client Secret` als `OURA_CLIENT_ID`/`OURA_CLIENT_SECRET` eintragen, neu deployen.
 4. Gleicher Hinweis wie bei Whoop: `web/lib/oura.ts` ist ungetestet — nach dem ersten Sync die Werte plausibilisieren.
+5. Synchronisiert werden: Schlaf (nur die Nacht, keine Nickerchen), Ruhepuls und HRV aus der Nacht, der Readiness-Score, das Gewicht aus dem Profil, die Schritte je Tag (`daily_activity`) und Ouras VO2max-Schätzung (`vO2_max`) — alles unter den Scopes `daily` und `personal`, die der Verbinden-Knopf ohnehin anfordert. Ein 403 auf einer dieser Routen steht im Server-Log ("Oura: … nicht abrufbar"), die übrigen Werte kommen trotzdem an.
 
 ## 10b. Polar verbinden
 
@@ -292,7 +293,7 @@ auch ohne Erneuerung.
 2. Redirect-URI eintragen: `<APP_URL>/api/connections/polar/callback`.
 3. `Client ID`/`Client Secret` als `POLAR_CLIENT_ID`/`POLAR_CLIENT_SECRET` eintragen, neu deployen.
 4. Der Athlet muss in seinem Polar-Konto ([account.polar.com](https://account.polar.com)) **alle Pflicht-Zustimmungen erteilt haben** — sonst antwortet Polar auf jeden Abruf mit einer Fehlermeldung, die auf `/verbindungen` im Klartext erscheint.
-5. Synchronisiert werden: Trainings (letzte 30 Tage), Schlaf inkl. Phasen und Schlafscore, Nightly Recharge (HRV als RMSSD, Nachtpuls, Atemfrequenz) sowie das Körpergewicht — Letzteres nur, wenn Polar es als gemessen oder selbst eingetragen ausweist, nicht bei einer Polar-Schätzung.
+5. Synchronisiert werden: Trainings (letzte 30 Tage), Schlaf inkl. Phasen und Schlafscore, Nightly Recharge (HRV als RMSSD, Nachtpuls, Atemfrequenz), die Schritte je Tag (`/v3/users/activities`, nicht-transaktional) sowie aus den Körperdaten das Gewicht und die VO2max — das Gewicht nur, wenn Polar es als gemessen oder selbst eingetragen ausweist, nicht bei einer Polar-Schätzung; die VO2max im plausiblen Band, auf dem Dashboard als "laut Polar".
 6. **Drei Dinge, die bei Polar anders sind als bei Garmin/WHOOP — beide auch in der App sichtbar:**
    - **Keine Historie.** Polar liefert ausschliesslich Daten, die **nach** dem Verbinden hochgeladen wurden. Die Trainingslast (CTL braucht 42 Tage) baut sich also erst ab dem Verbindungszeitpunkt auf. Eine anfangs leere Analyse ist kein Fehler.
    - **Kein Ruhepuls im üblichen Sinn.** Polars Nightly Recharge liefert den Durchschnittspuls über vier Stunden ab 30 Minuten nach dem Einschlafen. Der Wert wird mit eigener Methodenkennung gespeichert und deshalb **nie** gegen Garmin-Tage verglichen (sonst entstünde derselbe Messreihen-Bruch, der schon einmal eine Trainingsbereitschaft von 8/100 erzeugt hat). Polars `resting_heart_rate` aus dem Profil wird bewusst nicht verwendet — das ist eine Einstellung, kein Tagesmesswert.
