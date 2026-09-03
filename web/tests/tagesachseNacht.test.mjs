@@ -1,0 +1,42 @@
+// Die Nacht als vierte Zeitart auf der Tagesachse (lib/tagesachse.ts):
+// Ende und Dauer kommen durch, die Stille beginnt danach, und die
+// Zusammenfassung nennt sie — ohne Nachtende gibt es keinen Block.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { baueAchse } from "../lib/tagesachse.ts";
+
+const leer = { aktivitaeten: [], geplant: [], termine: [] };
+
+test("Nacht im Fenster: Ende und Dauer stehen an der Achse, die Zusammenfassung nennt sie", () => {
+  const a = baueAchse({ ...leer, jetzt: 11.5, nachtBisStd: 9.12, nachtDauerStd: 7.9 });
+  assert.equal(a.von, 6);
+  assert.equal(a.nachtBis, 9.12);
+  assert.equal(a.nachtDauerStd, 7.9);
+  assert.match(a.zusammenfassung, /Nacht bis 09:07 \(7 Std 54 Min\)/);
+  // Die Stille beginnt NACH der Nacht, nicht um 06:00.
+  assert.equal(a.stille.length, 1);
+  assert.equal(a.stille[0].von, 9.12);
+});
+
+test("ohne Nachtende gibt es weder Block noch Dauer, auch wenn eine Schlafdauer bekannt ist", () => {
+  const a = baueAchse({ ...leer, jetzt: 11.5, nachtBisStd: null, nachtDauerStd: 7.9 });
+  assert.equal(a.nachtBis, null);
+  assert.equal(a.nachtDauerStd, null);
+  assert.doesNotMatch(a.zusammenfassung, /Nacht/);
+});
+
+test("ein fruehes Nachtende weitet das Fenster: die Achse beginnt um 05:00 und die Nacht endet darin", () => {
+  const a = baueAchse({ ...leer, jetzt: 11.5, nachtBisStd: 5.5, nachtDauerStd: 7 });
+  assert.equal(a.von, 5);
+  assert.equal(a.nachtBis, 5.5);
+  assert.equal(a.nachtDauerStd, 7);
+});
+
+test("eine unplausible Dauer (0, negativ, NaN) faellt weg, das Nachtende bleibt", () => {
+  for (const d of [0, -1, Number.NaN]) {
+    const a = baueAchse({ ...leer, jetzt: 11.5, nachtBisStd: 8, nachtDauerStd: d });
+    assert.equal(a.nachtBis, 8);
+    assert.equal(a.nachtDauerStd, null);
+    assert.match(a.zusammenfassung, /Nacht bis 08:00[,.]/);
+  }
+});

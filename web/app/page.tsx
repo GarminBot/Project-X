@@ -454,7 +454,11 @@ export default async function Dashboard({
     jetzt: jetztOrt.hour + jetztOrt.minute / 60,
     // Ortszeit, nicht UTC: sleep_end_at ist ein timestamp, und die rohe
     // UTC-Stunde daraus laege in der Schweiz ein bis zwei Stunden daneben.
-    nachtBisStd: today?.sleepEndAt ? zonenTeile(today.sleepEndAt, profile.timezone).minuten / 60 : null,
+    // Und NUR aus dem heutigen Gesundheitstag: `today` ist der neueste
+    // vorhandene, und ein Nachtende von gestern als Block auf der heutigen
+    // Achse behauptete eine Nacht, die so nicht stattgefunden hat.
+    nachtBisStd: !healthStale && today?.sleepEndAt ? zonenTeile(today.sleepEndAt, profile.timezone).minuten / 60 : null,
+    nachtDauerStd: !healthStale ? (today?.sleepHours ?? null) : null,
   });
 
   // ── DER TRAININGSBOGEN UND DIE LETZTEN SIEBEN TAGE ──────────────────────
@@ -925,6 +929,7 @@ export default async function Dashboard({
         bloecke={achse.bloecke}
         stille={achse.stille}
         nachtBis={achse.nachtBis}
+        nachtDauerStd={achse.nachtDauerStd}
         fenster={urteil.fenster}
         karte={karte}
         zeitzone={profile.timezone}

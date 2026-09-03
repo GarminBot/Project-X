@@ -107,6 +107,8 @@ export type AchsenEingabe = {
    * des Athleten bekannt ist.
    */
   nachtBisStd?: number | null;
+  /** Schlafdauer der Nacht in Stunden (health_metrics.sleep_hours) — fuer die Beschriftung des Nachtblocks. */
+  nachtDauerStd?: number | null;
 };
 
 export type Achse = {
@@ -115,7 +117,15 @@ export type Achse = {
   jetzt: number | null;
   bloecke: AchsenBlock[];
   stille: AchsenStille[];
+  /**
+   * Ende der Nacht im Fenster. Die Nacht ist die VIERTE Art von Zeit auf der
+   * Achse: sie wird als Block vom linken Rand bis hierhin gezeichnet, nicht
+   * nur als Text darueber — "Nacht bis 09:07" ueber einem leeren Band las
+   * sich, als haette der Tag um 06:00 begonnen.
+   */
   nachtBis: number | null;
+  /** Schlafdauer in Stunden, nur wenn nachtBis gesetzt ist. */
+  nachtDauerStd: number | null;
   /** Ein Satz, der den Tag zusammenfasst — fuer Vorleser und als Fallback. */
   zusammenfassung: string;
 };
@@ -245,15 +255,27 @@ export function baueAchse(e: AchsenEingabe): Achse {
 
   const nachtRoh = e.nachtBisStd ?? null;
   const nachtBis = nachtRoh != null && nachtRoh > von && nachtRoh < bis ? nachtRoh : null;
+  const nachtDauerStd =
+    nachtBis != null && e.nachtDauerStd != null && Number.isFinite(e.nachtDauerStd) && e.nachtDauerStd > 0 ? e.nachtDauerStd : null;
 
-  return { von, bis, jetzt: e.jetzt >= von && e.jetzt <= bis ? e.jetzt : null, bloecke, stille, nachtBis, zusammenfassung: fasseZusammen(bloecke, stille) };
+  return {
+    von,
+    bis,
+    jetzt: e.jetzt >= von && e.jetzt <= bis ? e.jetzt : null,
+    bloecke,
+    stille,
+    nachtBis,
+    nachtDauerStd,
+    zusammenfassung: fasseZusammen(bloecke, stille, nachtBis, nachtDauerStd),
+  };
 }
 
-function fasseZusammen(bloecke: AchsenBlock[], stille: AchsenStille[]): string {
+function fasseZusammen(bloecke: AchsenBlock[], stille: AchsenStille[], nachtBis: number | null, nachtDauerStd: number | null): string {
   const gemacht = bloecke.filter((b) => b.art === "gemacht").length;
   const geplant = bloecke.filter((b) => b.art === "geplant").length;
   const belegt = bloecke.filter((b) => b.art === "belegt").length;
   const teile: string[] = [];
+  if (nachtBis != null) teile.push(`Nacht bis ${uhrzeit(nachtBis)}${nachtDauerStd != null ? ` (${dauerText(nachtDauerStd * 60)})` : ""}`);
   if (gemacht) teile.push(gemacht === 1 ? "eine Einheit absolviert" : `${gemacht} Einheiten absolviert`);
   if (geplant) teile.push(geplant === 1 ? "eine geplant" : `${geplant} geplant`);
   if (belegt) teile.push(belegt === 1 ? "ein Termin im Kalender" : `${belegt} Termine im Kalender`);

@@ -98,6 +98,7 @@ export default function TagesAchse({
   bloecke,
   stille,
   nachtBis,
+  nachtDauerStd,
   fenster,
   karte,
   zeitzone,
@@ -108,8 +109,10 @@ export default function TagesAchse({
   jetzt: number | null;
   bloecke: AchsenBlock[];
   stille: AchsenStille[];
-  /** Ende der Nacht laut Geraet, falls bekannt und im Fenster. */
+  /** Ende der Nacht laut Geraet, falls bekannt und im Fenster — gezeichnet als Block vom linken Rand. */
   nachtBis?: number | null;
+  /** Schlafdauer in Stunden, fuer die Beschriftung des Nachtblocks. */
+  nachtDauerStd?: number | null;
   /**
    * Die freie Strecke, von der die Schlagzeile spricht. Kommt von aussen,
    * damit Ueberschrift und Einfaerbung dieselbe Rechnung benutzen statt zwei.
@@ -196,9 +199,18 @@ export default function TagesAchse({
   type Eintrag =
     | { typ: "block"; von: number; bis: number; b: AchsenBlock; i: number }
     | { typ: "stille"; von: number; bis: number; s: AchsenStille }
+    | { typ: "nacht"; von: number; bis: number }
     | { typ: "jetzt"; von: number; bis: number };
 
+  // Die Nacht: vom Fensteranfang bis zum Aufwachen. Sie steht VOR allem
+  // anderen — der Tag beginnt nicht um 06:00, sondern wenn der Athlet wach ist.
+  const nacht = nachtBis != null && nachtBis > von ? { von, bis: nachtBis } : null;
+  const nachtText = nacht
+    ? `Nacht bis ${uhrzeit(nacht.bis)}${nachtDauerStd != null ? ` · ${dauerText(nachtDauerStd * 60)}` : ""}`
+    : "";
+
   const strom: Eintrag[] = [
+    ...(nacht ? [{ typ: "nacht", von: nacht.von, bis: nacht.bis } as Eintrag] : []),
     ...sortiert.map((b, i): Eintrag => ({ typ: "block", von: b.von, bis: b.bis, b, i })),
     ...stille.map((s): Eintrag => ({ typ: "stille", von: s.von, bis: s.bis, s })),
     ...(jetztLive != null ? [{ typ: "jetzt", von: jetztLive, bis: jetztLive } as Eintrag] : []),
@@ -218,7 +230,7 @@ export default function TagesAchse({
         <h2 id="tagesachse-titel" className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
           Dein Tag, {uhrzeit(von)} bis {uhrzeit(bis)}
         </h2>
-        <p className="text-[11px] text-faint">Belegt, ruhig und geplant: drei Arten von Zeit. Antippen für Details.</p>
+        <p className="text-[11px] text-faint">Nacht, belegt, ruhig und geplant: vier Arten von Zeit. Antippen für Details.</p>
       </div>
 
       {/* ── DER TAG ALS TEXT ────────────────────────────────────────────────
@@ -249,6 +261,24 @@ export default function TagesAchse({
                     </span>
                     <span aria-hidden="true" className="absolute left-[3.9rem] h-[7px] w-[7px] rounded-full bg-ink" />
                     <span className="text-sm text-muted">Hier stehst du gerade.</span>
+                  </li>
+                );
+              }
+
+              if (e.typ === "nacht") {
+                return (
+                  <li
+                    key={`nacht-${i}`}
+                    style={{ flexGrow: anteil }}
+                    className="relative flex min-h-[2.75rem] shrink items-center gap-4"
+                  >
+                    <span className="w-16 shrink-0" />
+                    {/* Gepunktet wie der Block auf dem Desktop — dieselbe Zeitart, dieselbe Schreibweise. */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-1 left-[4.25rem] top-1 w-[5px] -translate-x-[2px] bg-[radial-gradient(var(--tick)_1px,transparent_1.2px)] [background-size:5px_5px]"
+                    />
+                    <span className="tnum font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{nachtText}</span>
                   </li>
                 );
               }
@@ -380,15 +410,32 @@ export default function TagesAchse({
             </>
           )}
 
-          {/* ── ZEILEN UEBER DEM BAND ─────────────────────────────────────
-              Die Nacht links, jede Aufzeichnung mit Name und Zeit, der
-              breiteste Termin. Was sich ueberlagern wuerde, ist oben schon
-              aussortiert. */}
-          {nachtBis != null && nachtBis > von && (
-            <span className="absolute left-0 top-[4.5rem] whitespace-nowrap text-[11px] leading-tight text-faint">
-              Nacht bis {uhrzeit(nachtBis)}
-            </span>
+          {/* ── DIE NACHT ─────────────────────────────────────────────────
+              Ein Block im Band, vom linken Rand bis zum Aufwachen — gepunktet,
+              damit er sich von belegt (schraffiert) und ruhig (Linien)
+              unterscheidet. Die Beschriftung steht IM Block auf einem kleinen
+              Untergrund; ist er zu schmal dafuer, steht sie wie frueher
+              darueber. Vorher stand hier nur der Text, und das Band darunter
+              war leer, als haette der Tag um 06:00 begonnen. */}
+          {nacht && (
+            <>
+              <span
+                style={{ left: `${pct(nacht.von)}%`, width: `${breite(nacht.von, nacht.bis)}%` }}
+                className="absolute top-[5.95rem] flex h-[1.6rem] items-center overflow-hidden rounded-r-[2px] border-y border-r border-hairline bg-[radial-gradient(var(--tick)_1px,transparent_1.2px)] [background-size:6px_6px] px-1.5"
+              >
+                {breite(nacht.von, nacht.bis) >= 14 && (
+                  <span className="whitespace-nowrap rounded-[2px] bg-surface px-1 text-[11px] leading-tight text-muted">{nachtText}</span>
+                )}
+              </span>
+              {breite(nacht.von, nacht.bis) < 14 && (
+                <span className="absolute left-0 top-[4.5rem] whitespace-nowrap text-[11px] leading-tight text-faint">{nachtText}</span>
+              )}
+            </>
           )}
+
+          {/* ── ZEILEN UEBER DEM BAND ─────────────────────────────────────
+              Jede Aufzeichnung mit Name und Zeit, der breiteste Termin. Was
+              sich ueberlagern wuerde, ist oben schon aussortiert. */}
           {beschriftungen.map((z, i) => (
             <span
               key={`z${i}`}
