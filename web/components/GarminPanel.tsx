@@ -112,9 +112,9 @@ export default function GarminPanel({
     const quelle = altVo2?.quelle ?? altSchritte?.quelle ?? "deinem Gerät";
     const hinweisAlt = altVo2 ? alterHinweis(altVo2.datum, heute) : null;
     return (
-      <section className="rounded-2xl border border-surface-border bg-surface p-4">
+      <section className="border-t border-hairline pt-4">
         <div className="mb-2 flex items-baseline justify-between gap-3">
-          <h2 className="text-xs font-medium uppercase tracking-wide text-muted">Laut {quelle}</h2>
+          <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Laut {quelle}</h2>
           <span className="text-[11px] text-faint">{hinweisAlt ?? "heute"}</span>
         </div>
         {altVo2 ? <Wert k="VO2max" v={`${altVo2.wert} ml/kg/min`} /> : null}
@@ -307,9 +307,9 @@ export default function GarminPanel({
   const hinweis = alterHinweis(s.date, heute);
 
   return (
-    <section className="rounded-2xl border border-surface-border bg-surface p-4">
+    <section className="border-t border-hairline pt-4">
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-muted">Laut Garmin</h2>
+        <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Laut Garmin</h2>
         {/* Das Datum ist wichtig genug fuer die Ueberschrift: der Schnappschuss
             haelt pro Tag einen Stand, und ohne getragene Uhr ist der neueste
             Stand aelter als heute. Ohne diesen Hinweis laese sich ein zwei Tage

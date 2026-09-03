@@ -283,7 +283,21 @@ export function computeConsistencyHeatmap(activities: ShapingActivity[], todayIs
   return columns;
 }
 
-export type WeekVolume = { weekStart: string; label: string; rideHours: number; runHours: number; otherHours: number };
+export type WeekVolume = {
+  weekStart: string;
+  label: string;
+  rideHours: number;
+  runHours: number;
+  otherHours: number;
+  /** Kilometer je Sportart — fuer die Distanz-Ansicht des Wochenvolumens. */
+  rideKm: number;
+  runKm: number;
+  otherKm: number;
+  /** Anzahl Einheiten je Sportart — fuer die Sportverteilung. */
+  rideSessions: number;
+  runSessions: number;
+  otherSessions: number;
+};
 
 export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: string, weeks = 12): WeekVolume[] {
   const today = new Date(todayIso + "T00:00:00Z");
@@ -301,8 +315,16 @@ export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: str
     const endIso = end.toISOString().slice(0, 10);
 
     const inWeek = activities.filter((a) => a.date >= startIso && a.date <= endIso);
-    const hoursFor = (bucket: "ride" | "run" | "other") =>
-      Math.round((inWeek.filter((a) => classifySport(a.type) === bucket).reduce((s, a) => s + a.durationMin, 0) / 60) * 10) / 10;
+    // "swim" ist eine eigene Klasse von classifySport, gehoert hier aber zu
+    // "other" — vorher fiel eine Schwimmeinheit aus dem Wochenvolumen heraus,
+    // weil sie weder ride noch run noch wortgleich "other" war.
+    const eimer = (t: string): "ride" | "run" | "other" => {
+      const b = classifySport(t);
+      return b === "ride" || b === "run" ? b : "other";
+    };
+    const je = (bucket: "ride" | "run" | "other") => inWeek.filter((a) => eimer(a.type) === bucket);
+    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + a.durationMin, 0) / 60) * 10) / 10;
+    const kmFor = (bucket: "ride" | "run" | "other") => Math.round(je(bucket).reduce((s, a) => s + (a.distanceKm ?? 0), 0) * 10) / 10;
 
     result.push({
       weekStart: startIso,
@@ -310,6 +332,12 @@ export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: str
       rideHours: hoursFor("ride"),
       runHours: hoursFor("run"),
       otherHours: hoursFor("other"),
+      rideKm: kmFor("ride"),
+      runKm: kmFor("run"),
+      otherKm: kmFor("other"),
+      rideSessions: je("ride").length,
+      runSessions: je("run").length,
+      otherSessions: je("other").length,
     });
   }
   return result;

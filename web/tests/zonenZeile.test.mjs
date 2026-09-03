@@ -11,7 +11,7 @@
 //     Athleten. Gespeichert war davon nur die Nummer und die Minuten — die
 //     Grenzen standen NIRGENDS.
 //   - Unser eigenes Zonenmodell rechnet in Prozent der LTHR
-//     (components/analytics/TodaysZones.tsx, PCT_LTHR z2 = 0.89).
+//     (components/analytics/klartext/ZonenHeute.tsx, PCT_LTHR z2 = 0.89).
 //   - Die 80/20-Regel meint "unterhalb der ersten Schwelle". Ob Garmins
 //     Z2/Z3-Grenze dort liegt, weiss niemand.
 //

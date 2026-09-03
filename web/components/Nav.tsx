@@ -21,7 +21,7 @@ const LINKS = [
   { href: "/", label: "Dashboard" },
   { href: "/coach", label: "Coach" },
   { href: "/plan", label: "Trainingsplan" },
-  { href: "/analytics", label: "Analytics" },
+  { href: "/analytics", label: "Analyse" },
   { href: "/ernaehrung", label: "Ernährung" },
   { href: "/verbindungen", label: "Verbindungen" },
   { href: "/profil", label: "Profil" },

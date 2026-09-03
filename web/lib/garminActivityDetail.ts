@@ -360,7 +360,7 @@ export async function fetchGarminActivityDetail(
   // falsch. Garmin liefert Minuten je Zonennummer aus der Einteilung, die auf
   // dem GERAET des Athleten hinterlegt ist. Die 80/20-Regel meint dagegen
   // 'unterhalb der ersten Schwelle', und unser eigenes Zonenmodell rechnet in
-  // Prozent der LTHR (components/analytics/TodaysZones.tsx). Ob Garmins Grenze
+  // Prozent der LTHR (components/analytics/klartext/ZonenHeute.tsx). Ob Garmins Grenze
   // zwischen Z2 und Z3 dort liegt, weiss niemand — deshalb gehen die Grenzen
   // jetzt mit, und die Zeile nennt sie statt eines abgeleiteten Prozentwerts.
   const zonen = await hole("Herzfrequenzzonen", `/activity-service/activity/${aktivitaetsId}/hrTimeInZones`);

@@ -430,6 +430,36 @@ export function computeRampRate(series: DayLoad[]): number {
   return Math.round((today.ctl - weekAgo.ctl) * 10) / 10;
 }
 
+/**
+ * Monotonie und Strain der letzten sieben Tage nach Foster (1998).
+ *
+ * Monotonie = Mittelwert / Standardabweichung der Tageslast — ein Wert ueber
+ * ~2 heisst: jeden Tag gleich viel, keine echten Ruhetage. Strain =
+ * Wochenlast x Monotonie. Beides sind Ergaenzungen zur Load Ratio, keine
+ * eigenen Alarme: sie sagen, WIE eine Woche belastet hat, nicht ob zu viel.
+ * Ohne Streuung (alle Tage gleich, oder gar kein Training) gibt es keine
+ * Monotonie — null statt einer Division durch 0.
+ */
+export function computeMonotonyStrain(
+  dailyLoadByDate: Map<string, number>,
+  todayIso: string,
+): { monotony: number | null; strain: number | null; weekLoad: number } {
+  const today = new Date(todayIso + "T00:00:00Z");
+  const werte: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(today);
+    d.setUTCDate(d.getUTCDate() - i);
+    werte.push(dailyLoadByDate.get(d.toISOString().slice(0, 10)) ?? 0);
+  }
+  const weekLoad = Math.round(werte.reduce((s, v) => s + v, 0));
+  const mittel = weekLoad / 7;
+  const varianz = werte.reduce((s, v) => s + (v - mittel) ** 2, 0) / 7;
+  const sd = Math.sqrt(varianz);
+  if (weekLoad === 0 || sd === 0) return { monotony: null, strain: null, weekLoad };
+  const monotony = Math.round((mittel / sd) * 100) / 100;
+  return { monotony, strain: Math.round(weekLoad * monotony), weekLoad };
+}
+
 export type InjuryRisk = { score: number; label: string; drivers: { name: string; severity: number }[] };
 
 // Eigene, transparent dokumentierte Komposition (keine klinisch validierte

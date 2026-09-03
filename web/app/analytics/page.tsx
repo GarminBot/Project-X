@@ -1,337 +1,699 @@
-import { sichtbareSchwellen } from "@/lib/thresholds";
+/**
+ * /analytics — die Tiefe hinter dem Dashboard, in derselben Sprache.
+ *
+ * Aufbau von oben nach unten: erst die Zahlen von heute (Kennzahlen, drei
+ * Urteile, Zonen), dann die Trainingslast ueber den Zeitraum, dann Fitness
+ * und Last (Woche, Konsistenz, Volumen, Sport, Zonen), Leistung (Tempo,
+ * Oekonomie, Watt), Erholung (HRV, Schlaf, Ruhepuls, Bereitschaft der Uhr),
+ * Koerper und Ernaehrung, Garmins Kennzahlen, die Einheiten.
+ *
+ * Jedes Bild ist handgezeichnetes SVG in den Tokens der Seite, mit einer
+ * Erklaerungszeile fuer den Tag unter dem Zeiger und einer versteckten
+ * Tabelle fuer Vorleser — keine Diagramm-Bibliothek, keine Karten, keine
+ * Farben ohne Bedeutung. Gerechnet wird NICHTS hier neu: alle Zahlen kommen
+ * aus denselben Funktionen wie im Coach-Kontext und auf dem Dashboard.
+ */
+
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import {
   getActivities,
   getActivitySources,
   getAthleteProfile,
+  getGarminSnapshots,
   getHealthMetricSources,
   getHealthMetrics,
-  getGarminSnapshots,
   getLatestGarminSnapshot,
   getPrimaryActivitySource,
   getPrimaryHealthSource,
+  getRaces,
 } from "@/lib/repo";
-// classifySport statt einer zweiten, seitenlokalen Klassifizierung: die kannte
-// nur englische Begriffe, sodass bei deutscher Strava-Oberflaeche jede Einheit
-// in "other" fiel und im Sport Split gar nicht auftauchte.
-import { activityLoad, classifySport, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, LAST_ZEILEN, lastZeilenWarnung } from "@/lib/trainingLoad";
-import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
+import { sichtbareSchwellen } from "@/lib/thresholds";
 import {
-  computeAerobicEfficiency,
-  computeConsistencyHeatmap,
-  computePaceTrend,
-  computeWeeklyRolling,
-  computeWeeklyVolume,
-  groupLikelyDuplicateActivities,
-  mergeDuplicateActivities,
-} from "@/lib/analyticsShaping";
-import GarminPanel from "@/components/GarminPanel";
+  activityLoad,
+  classifySport,
+  computeAcwr,
+  computeInjuryRisk,
+  computeLoadSeries,
+  computeMonotonyStrain,
+  computeRampRate,
+  LAST_ZEILEN,
+  lastZeilenWarnung,
+} from "@/lib/trainingLoad";
+import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
+import { computeConsistencyHeatmap, computePaceTrend, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
-import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
-import TodayAnalyticsPanel from "@/components/analytics/TodayAnalyticsPanel";
-import TodaysZones from "@/components/analytics/TodaysZones";
-import PerformanceManagementChart from "@/components/analytics/PerformanceManagementChart";
-import WeeklyRollingView from "@/components/analytics/WeeklyRollingView";
-import ConsistencyHeatmap from "@/components/analytics/ConsistencyHeatmap";
-import TrainingVolumeChart from "@/components/analytics/TrainingVolumeChart";
-import PaceSpeedTrend from "@/components/analytics/PaceSpeedTrend";
-import AerobicEfficiency from "@/components/analytics/AerobicEfficiency";
-import SportDistribution from "@/components/analytics/SportDistribution";
-import PowerProfile from "@/components/analytics/PowerProfile";
+import type { GarminZonenMinuten } from "@/db/schema";
 import { leseSchlafDetail } from "@/lib/garminSleep";
-import RecoveryPanel from "@/components/analytics/RecoveryPanel";
-import WeightNutritionPanel from "@/components/analytics/WeightNutritionPanel";
-import ActivityLogPanel from "@/components/analytics/ActivityLogPanel";
 import { getNutritionSummary } from "@/lib/nutritionStore";
-import { todayIsoZurich } from "@/lib/time";
+import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
+import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
+import { urteileUeberlastung } from "@/lib/overload";
+import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
+import { statusText } from "@/lib/garminStatus";
+import { baueWochenvergleich } from "@/lib/wochenvergleich";
+import { datumPunkt, formatWert, glaetten, trend } from "@/lib/svgChart";
 
-export const metadata = { title: "Analytics — AI-Coach" };
+import GarminPanel from "@/components/GarminPanel";
+import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
+import ActivityLogPanel from "@/components/analytics/ActivityLogPanel";
+import WochenvergleichZeile from "@/components/dashboard/Wochenvergleich";
+import { Abschnitt, Kapitel, Kennzahlen, Legende, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
+import Zeitreihe from "@/components/analytics/klartext/Zeitreihe";
+import Reiter from "@/components/analytics/klartext/Reiter";
+import Heute from "@/components/analytics/klartext/Heute";
+import ZonenHeute, { hfZonen } from "@/components/analytics/klartext/ZonenHeute";
+import Heatmap from "@/components/analytics/klartext/Heatmap";
+import Wochenbalken, { type BalkenGruppe } from "@/components/analytics/klartext/Wochenbalken";
+import Zonenverteilung, { type ZonenGruppe } from "@/components/analytics/klartext/Zonenverteilung";
+import Streu from "@/components/analytics/klartext/Streu";
+import Leistungsprofil from "@/components/analytics/klartext/Leistungsprofil";
+import Ernaehrung from "@/components/analytics/klartext/Ernaehrung";
 
-const DISPLAY_WINDOW_DAYS = 90; // Fenster für Charts (Heatmap holt sich selbst 12 Wochen daraus)
-// LOAD_LOOKBACK_DAYS ist entfallen: die Lastreihe laeuft jetzt ab der
-// aeltesten vorliegenden Einheit (computeLoadSeries mit "voll"), ein eigenes
-// Anlauffenster braucht es dafuer nicht mehr.
+export const metadata = { title: "Analyse — AI-Coach" };
 
-export default async function AnalyticsPage() {
+const ZEITRAEUME = [
+  { wochen: 4, label: "4 Wochen" },
+  { wochen: 12, label: "12 Wochen" },
+  { wochen: 26, label: "6 Monate" },
+  { wochen: 52, label: "1 Jahr" },
+] as const;
+
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ wochen?: string }> }) {
   const user = await requireExistingUser();
+  const sp = await searchParams;
+  const wochen = ZEITRAEUME.some((z) => z.wochen === Number(sp.wochen)) ? Number(sp.wochen) : 12;
+  const fensterTage = wochen * 7;
+  const todayIso = todayIsoZurich();
+  const fensterStart = shiftIsoDate(todayIso, -(fensterTage - 1));
 
-  const [profile, activitySources, healthSources] = await Promise.all([
+  const [profile, activitySources, healthSources, races] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivitySources(user.sub),
     getHealthMetricSources(user.sub),
+    getRaces(user.sub),
   ]);
-
   const [primaryActivitySource, primaryHealthSource] = await Promise.all([
     getPrimaryActivitySource(user.sub, profile.sourcePriority),
     getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
-
   const [healthDays, allActivities, nutrition, garminRow, garminVerlauf] = await Promise.all([
-    // Bewusst OHNE feste Quelle: /analytics hat keinen Umschalter, hier soll
-    // also dieselbe feldweise Ergänzung greifen wie auf dem Dashboard ohne
-    // Klick. Vorher galt strikt eine Quelle — bei einer Uhr ohne HRV-Sensor
-    // blieben die Erholungs-Diagramme dadurch leer, obwohl ein zweites Gerät
-    // die Werte geliefert hätte.
-    getHealthMetrics(user.sub, 120, undefined, profile.sourcePriority),
+    // Ohne feste Quelle: dieselbe feldweise Ergaenzung wie auf dem Dashboard.
+    // Mindestens 120 Tage, damit die Normen (60 Tage) auch am Fensteranfang
+    // eine Grundlage haben.
+    getHealthMetrics(user.sub, Math.max(120, fensterTage + 60), undefined, profile.sourcePriority),
     getActivities(user.sub, LAST_ZEILEN),
-    // Ernährung kommt aus derselben Aggregation wie /ernaehrung — eine
-    // Wahrheit, zwei Anzeigen. Vorher hatte das Panel gar keine Anbindung.
     getNutritionSummary(user.sub),
-    // Garmins eigene Trainingsanalyse lag seit dem Sync in der Datenbank, war
-    // aber NUR im Coach-Kontext sichtbar — auf keiner einzigen Seite.
     getLatestGarminSnapshot(user.sub),
-    // 5.13: der VO2max-VERLAUF, nicht nur der letzte Wert — nur damit laesst
-    // sich der Geraete-Trend gegen den eigenen EF-Trend halten.
-    getGarminSnapshots(user.sub, 60),
+    getGarminSnapshots(user.sub, Math.max(60, fensterTage)),
   ]);
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-
-  // ALLE Quellen laden und die Doppel-Einträge zusammenführen, statt nur die
-  // höchstpriorisierte Quelle zu nehmen.
-  //
-  // Vorher: getActivities(..., primaryActivitySource) — bei einem echten Konto
-  // also nur Garmin. Garmins Listen-Endpunkt liefert aber weder Ø-Puls noch
-  // Pace, während die Strava-Kopie derselben Einheit beides hat. In der
-  // Produktions-Datenbank hatten dadurch 35 von 36 Garmin-Zeilen keine Pace,
-  // und die Seite zeigte "Keine Pace-Daten für Läufe" sowie "Keine Aktivitäten
-  // mit Puls UND Pace gleichzeitig" — obwohl alles vorlag, nur eben in der
-  // jeweils anderen Zeile. Das Zusammenführen dedupliziert weiterhin (jede
-  // reale Einheit zählt genau einmal) und rechnet fehlende Pace aus Distanz
-  // und Dauer.
   const activities = mergeDuplicateActivities(allActivities, profile.sourcePriority);
-
-  // Einmal gefiltert, ueberall benutzt — ausser im Formular. Ein unsinniger
-  // Schwellenwert verfaelscht sonst Trainingslast, Zonen und jede daraus
-  // abgeleitete Kurve; siehe sichtbareSchwellen in lib/thresholds.ts.
   const schwellen = sichtbareSchwellen(profile.performanceSettings);
+  lastZeilenWarnung(allActivities.length, "/analytics");
 
+  // ── Trainingslast ────────────────────────────────────────────────────────
+  const dailyLoadByDate = new Map<string, number>();
+  for (const a of activities) dailyLoadByDate.set(a.date, (dailyLoadByDate.get(a.date) ?? 0) + activityLoad(a, schwellen));
+  const loadSeries = computeLoadSeries(dailyLoadByDate, fensterStart, todayIso, "voll");
+  const heuteLast = loadSeries[loadSeries.length - 1] ?? null;
+  const acwr = computeAcwr(dailyLoadByDate, todayIso);
+  const rampRate = computeRampRate(loadSeries);
+  const injuryRisk = computeInjuryRisk(acwr, rampRate);
+  const { monotony, strain } = computeMonotonyStrain(dailyLoadByDate, todayIso);
 
-  // 5.13, zweite Haelfte: laufen Garmins VO2max und unsere eigene aerobe
-  // Oekonomie auseinander, ist das ein Pruefhinweis — KEINE Quellenwertung.
+  const readinessDays: ReadinessDay[] = healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours }));
+  const readiness = computeTrainingReadiness(readinessDays);
+  const garminReadiness =
+    garmin && garmin.date === todayIso && garmin.readinessScore != null
+      ? { score: garmin.readinessScore, level: garmin.readinessLevel, recoveryTimeHours: garmin.recoveryTimeHours }
+      : null;
+
+  const imFenster = activities.filter((a) => a.date >= fensterStart);
+  const letzte7 = activities.filter((a) => a.date > shiftIsoDate(todayIso, -7));
+  const eimer = (t: string) => {
+    const b = classifySport(t);
+    return b === "ride" || b === "run" ? b : "other";
+  };
+  const rideMin = letzte7.filter((a) => eimer(a.type) === "ride").reduce((s, a) => s + a.durationMin, 0);
+  const runMin = letzte7.filter((a) => eimer(a.type) === "run").reduce((s, a) => s + a.durationMin, 0);
+  const sportSplit = rideMin + runMin > 0 ? { ridePct: Math.round((rideMin / (rideMin + runMin)) * 100), runPct: Math.round((runMin / (rideMin + runMin)) * 100) } : null;
+
+  // Dieselbe Ueberlastungs-Rechnung und derselbe Status wie auf dem
+  // Dashboard — zwei Seiten, ein Urteil.
+  const ueberlastung = urteileUeberlastung({
+    activities: activities.map((a) => ({ date: a.date, type: a.type, durationMin: a.durationMin, avgHr: a.avgHr ?? null, rpe: a.rpe ?? null, title: a.title })),
+    healthDays,
+    performanceSettings: profile.performanceSettings,
+    today: todayIso,
+    sex: profile.sex,
+  });
+  const anker = taperAnkerRennen(races, profile.level, todayIso);
+  const taper = anker ? raceStatus(anker, profile.level, todayIso).taper.phase !== "keiner" : false;
+  const status = bestimmeTrainingsstatus({
+    serie: loadSeries.map((d) => ({ date: d.date, ctl: d.ctl, tsb: d.tsb })),
+    heute: todayIso,
+    ersteAktivitaet: activities.length ? activities[activities.length - 1].date : null,
+    letzteAktivitaet: activities[0]?.date ?? null,
+    ueberlastung: ueberlastung.level,
+    taper,
+  });
+
+  // ── Kennzahlen ───────────────────────────────────────────────────────────
+  const tsb = heuteLast?.tsb ?? null;
+  const formWort =
+    tsb == null ? null : tsb >= 15 ? "sehr frisch" : tsb >= 5 ? "frisch" : tsb >= -20 ? "im Aufbau normal" : tsb >= -30 ? "deutlich belastet" : "stark ermüdet";
+  const formTon = tsb == null ? null : tsb >= 5 ? "gut" : tsb >= -20 ? null : tsb >= -30 ? "warn" : "schlecht";
+  const woche7Std = Math.round((letzte7.reduce((s, a) => s + a.durationMin, 0) / 60) * 10) / 10;
+  const gewichtZeile = healthDays.find((h) => h.weightKg != null) ?? null;
+  const kennzahlen: Kennzahl[] = [
+    { label: "Fitness", wert: heuteLast ? heuteLast.ctl.toFixed(0) : null, einheit: "CTL", notiz: "42-Tage-Last", leerGrund: "noch keine Einheit" },
+    { label: "Ermüdung", wert: heuteLast ? heuteLast.atl.toFixed(0) : null, einheit: "ATL", notiz: "7-Tage-Last", leerGrund: "noch keine Einheit" },
+    { label: "Form", wert: tsb != null ? (tsb > 0 ? `+${tsb.toFixed(0)}` : tsb.toFixed(0)) : null, einheit: "TSB", ton: formTon, notiz: formWort, leerGrund: "noch keine Einheit" },
+    status.key === "zu-wenig-daten"
+      ? { label: "Trainingsstatus", wert: null, leerGrund: status.grund, notiz: garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null }
+      : { label: "Trainingsstatus", wert: status.text, art: "wort", ton: status.ton === "neutral" ? null : status.ton, notiz: [status.kurz, garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null].filter(Boolean).join(" · ") },
+    { label: "Volumen, 7 Tage", wert: woche7Std.toFixed(1), einheit: "h", notiz: `${letzte7.length} ${letzte7.length === 1 ? "Einheit" : "Einheiten"}` },
+    {
+      label: "Gewicht",
+      wert: gewichtZeile?.weightKg != null ? gewichtZeile.weightKg.toFixed(1) : null,
+      einheit: "kg",
+      leerGrund: "kein Wert",
+      notiz: gewichtZeile ? `${gewichtZeile.herkunft?.weightKg?.quelle ?? gewichtZeile.source} · ${gewichtZeile.date === todayIso ? "heute" : datumPunkt(gewichtZeile.date)}` : "Waage, Apple Health oder dem Coach sagen",
+    },
+  ];
+
+  // ── Trainingslast-Verlauf ────────────────────────────────────────────────
+  const lastTage = loadSeries.map((d) => d.date);
+  const lastDetail = loadSeries.map(
+    (d) => `Fitness ${d.ctl.toFixed(1)} · Ermüdung ${d.atl.toFixed(1)} · Form ${d.tsb > 0 ? "+" : ""}${d.tsb.toFixed(1)}${d.load > 0 ? ` · Tageslast ${Math.round(d.load)}` : " · Ruhetag"}`,
+  );
+
+  // ── Woche, Konsistenz, Volumen, Sport ────────────────────────────────────
+  const vergleich = baueWochenvergleich(
+    activities.map((a) => ({ date: a.date, type: a.type, title: a.title, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr ?? null, avgPaceMinPerKm: a.avgPaceMinPerKm ?? null })),
+    todayIso,
+  );
+  const wochenBalken = Math.min(wochen, 26);
+  const heatmap = computeConsistencyHeatmap(imFenster, todayIso, wochenBalken);
+  const volumen = computeWeeklyVolume(imFenster, todayIso, wochenBalken);
+  const gruppen = (f: (w: (typeof volumen)[number]) => { rad: number; lauf: number; andere: number }): BalkenGruppe[] =>
+    volumen.map((w) => {
+      const v = f(w);
+      return {
+        label: `Woche ab ${datumPunkt(w.weekStart)}`,
+        kurz: datumPunkt(w.weekStart),
+        segmente: [
+          { name: "Rad", wert: v.rad, farbe: "brand" },
+          { name: "Laufen", wert: v.lauf, farbe: "brandLeicht" },
+          { name: "Anderes", wert: v.andere, farbe: "tick" },
+        ],
+      };
+    });
+
+  // ── Zonenverteilung ──────────────────────────────────────────────────────
+  const zonenGruppen: ZonenGruppe[] = (["alle", "ride", "run"] as const).map((art) => {
+    const minuten = [0, 0, 0, 0, 0];
+    let gemessen = 0;
+    let geschaetzt = 0;
+    const lthr = art === "run" ? schwellen?.lthrRun : art === "ride" ? schwellen?.lthrRide : null;
+    const eigene = art === "run" ? schwellen?.customZones?.run : art === "ride" ? schwellen?.customZones?.ride : undefined;
+    for (const a of imFenster) {
+      const sport = eimer(a.type);
+      if (art !== "alle" && sport !== art) continue;
+      const detail = a.garminDetail as { zonenMinuten?: GarminZonenMinuten[] } | null | undefined;
+      const z = detail?.zonenMinuten?.filter((m) => m.einheit !== "watt");
+      if (z && z.length) {
+        gemessen++;
+        for (const m of z) if (m.zone >= 1 && m.zone <= 5) minuten[m.zone - 1] += m.minuten;
+        continue;
+      }
+      // Ohne Zonen der Uhr: die ganze Einheit in die Zone ihres Ø-Pulses —
+      // grob, aber ehrlich als Schaetzung gezaehlt.
+      const s = sport === "ride" ? schwellen?.lthrRide : schwellen?.lthrRun;
+      const e = sport === "ride" ? schwellen?.customZones?.ride : schwellen?.customZones?.run;
+      const zonen = hfZonen(s, e);
+      if (a.avgHr == null || !zonen) continue;
+      geschaetzt++;
+      const idx = a.avgHr < zonen.z1 ? 0 : a.avgHr < zonen.z2 ? 1 : a.avgHr < zonen.z3 ? 2 : a.avgHr < zonen.z4 ? 3 : 4;
+      minuten[idx] += a.durationMin;
+    }
+    const zonen = art === "alle" ? null : hfZonen(lthr ?? undefined, eigene);
+    return {
+      name: art === "alle" ? "Alle Einheiten" : art === "ride" ? "Rad" : "Laufen",
+      minuten: minuten.map((m) => Math.round(m)),
+      grenzen: zonen ? [`<${zonen.z1}`, `${zonen.z1}–${zonen.z2}`, `${zonen.z2}–${zonen.z3}`, `${zonen.z3}–${zonen.z4}`, `>${zonen.z4}`] : undefined,
+      gemessen,
+      geschaetzt,
+    };
+  });
+
+  // ── Tempo und Oekonomie ──────────────────────────────────────────────────
+  const runPace = computePaceTrend(imFenster, "run");
+  const ridePace = computePaceTrend(imFenster, "ride");
+  const tempoReihe = (punkte: { date: string; paceMinPerKm: number }[], sport: "run" | "ride") => {
+    const werte = punkte.map((p) => (sport === "run" ? p.paceMinPerKm : Math.round((60 / p.paceMinPerKm) * 10) / 10));
+    const glatt = glaetten(werte, 5);
+    return {
+      tage: punkte.map((p) => p.date),
+      werte,
+      glatt,
+      detail: punkte.map((p, i) => `${sport === "run" ? `${formatWert(werte[i], "pace")} min/km` : `${formatWert(werte[i], "eine")} km/h`} · Trend ${sport === "run" ? formatWert(glatt[i], "pace") : formatWert(glatt[i], "eine")}`),
+    };
+  };
+  const lauf = tempoReihe(runPace, "run");
+  const rad = tempoReihe(ridePace, "ride");
+  const streu = (sport: "run" | "ride") =>
+    imFenster
+      .filter((a) => eimer(a.type) === sport && a.avgHr != null && a.avgPaceMinPerKm != null && a.avgPaceMinPerKm > 0)
+      .map((a) => ({ date: a.date, titel: a.title, x: a.avgHr as number, y: sport === "run" ? (a.avgPaceMinPerKm as number) : Math.round((60 / (a.avgPaceMinPerKm as number)) * 10) / 10 }));
+
   const vo2Reihe = garminVerlauf.map((r) =>
-    profile.sport === "radsport" || profile.sport === "mtb"
-      ? (r.payload as GarminSnapshot | null)?.vo2maxCycling
-      : (r.payload as GarminSnapshot | null)?.vo2maxRunning,
+    profile.sport === "radsport" || profile.sport === "mtb" ? (r.payload as GarminSnapshot | null)?.vo2maxCycling : (r.payload as GarminSnapshot | null)?.vo2maxRunning,
   );
   const vo2Pruefhinweis = vo2VsEfDivergenz(
     vo2Reihe,
     efTrend(
       activities.map((a) => {
         const k = berechneExecution(
-          {
-            type: a.type,
-            durationMin: a.durationMin,
-            distanceKm: a.distanceKm,
-            avgHr: a.avgHr,
-            avgWatts: null,
-            normalizedWatts: null,
-            garminDetail: a.garminDetail ?? null,
-          },
+          { type: a.type, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr, avgWatts: null, normalizedWatts: null, garminDetail: a.garminDetail ?? null },
           schwellen,
         );
         return {
           date: a.date,
           efficiencyFactor: k.efficiencyFactor,
           efBasis: k.efBasis,
-          lockereEinheit:
-            (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 &&
-            !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
+          lockereEinheit: (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 && !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
         };
       }),
     ),
     profile.sport === "radsport" || profile.sport === "mtb" ? "Rad" : "Laufen",
   );
 
-  const todayIso = todayIsoZurich();
-  const windowStartIso = shiftDate(todayIso, -DISPLAY_WINDOW_DAYS);
-
-  const inDisplayWindow = activities.filter((a) => a.date >= windowStartIso);
-
-  // Trainingslast-Engine (lib/trainingLoad.ts)
-  const dailyLoadByDate = new Map<string, number>();
-  // ALLE Einheiten, nicht nur die im Anzeigefenster: computeLoadSeries
-  // filtert die AUSGABE selbst auf das Fenster, aber die Akkumulation muss
-  // frueher beginnen. Ein Vorfilter hier hat den Anlauf still begrenzt.
-  for (const a of activities) {
-    const load = activityLoad(a, schwellen);
-    dailyLoadByDate.set(a.date, (dailyLoadByDate.get(a.date) ?? 0) + load);
-  }
-  lastZeilenWarnung(allActivities.length, "/analytics");
-  const loadSeries = computeLoadSeries(dailyLoadByDate, windowStartIso, todayIso, "voll");
-  const acwr = computeAcwr(dailyLoadByDate, todayIso);
-  const rampRate = computeRampRate(loadSeries);
-  const injuryRisk = computeInjuryRisk(acwr, rampRate);
-
-  // Readiness (lib/analyticsReadiness.ts) — neuester Tag zuerst
-  const readinessDays: ReadinessDay[] = healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours }));
-  const readiness = computeTrainingReadiness(readinessDays);
-
-  // Sport-Split der letzten 7 Tage (für die "Load Balance"-Karte)
-  const last7 = inDisplayWindow.filter((a) => a.date >= shiftDate(todayIso, -7));
-  const rideMin = last7.filter((a) => classifySport(a.type) === "ride").reduce((s, a) => s + a.durationMin, 0);
-  const runMin = last7.filter((a) => classifySport(a.type) === "run").reduce((s, a) => s + a.durationMin, 0);
-  const totalMin = rideMin + runMin;
-  const sportSplit = totalMin > 0 ? { ridePct: Math.round((rideMin / totalMin) * 100), runPct: Math.round((runMin / totalMin) * 100) } : null;
-
-  // Panel-Daten
-  const weeklyRolling = computeWeeklyRolling(inDisplayWindow, todayIso);
-  const heatmap = computeConsistencyHeatmap(inDisplayWindow, todayIso, 12);
-  const weeklyVolume = computeWeeklyVolume(inDisplayWindow, todayIso, 12);
-  const runPace = computePaceTrend(inDisplayWindow, "run");
-  const ridePace = computePaceTrend(inDisplayWindow, "ride");
-  const runEfficiency = computeAerobicEfficiency(inDisplayWindow, "run");
-  const rideEfficiency = computeAerobicEfficiency(inDisplayWindow, "ride");
-  // Das Activity Log zeigte `group.activities[0]` — und das ist nur nach DATUM
-  // sortiert, nicht nach Quellen-Priorität. Bei einem Garmin/Strava-Duplikat
-  // konnte dort also die schwächere Zeile stehen (Garmins Listen-Endpunkt
-  // liefert weder Ø-Puls noch Pace), obwohl die andere Quelle beides hat.
-  // `mergeDuplicateActivities` macht pro Gruppe genau das Richtige: Basis nach
-  // Priorität, fehlende Felder aus der Zweitquelle ergänzt — dieselbe Regel,
-  // nach der auch die Diagramme oben rechnen.
-  // Ueber DENSELBEN Datensatz wie der Rest der Seite, nicht ueber die juengsten
-  // 60: die Diagramme rechnen ueber allActivities, das Log gruppierte ueber
-  // einen Ausschnitt davon. Ein Duplikat-Paar, dessen zweite Zeile jenseits
-  // der 60 lag, blieb dadurch ungruppiert stehen.
-  const duplicateGroups = groupLikelyDuplicateActivities(allActivities).map((g) => {
-    if (g.activities.length < 2) return g;
-    const zusammengefuehrt = mergeDuplicateActivities(g.activities, profile.sourcePriority)[0];
-    return { ...g, activities: [zusammengefuehrt, ...g.activities.filter((a) => a.id !== zusammengefuehrt.id)] };
+  // ── Erholung ─────────────────────────────────────────────────────────────
+  const gesundheit = healthDays.filter((h) => h.date >= fensterStart).slice().reverse();
+  const gTage = gesundheit.map((h) => h.date);
+  const hrv = gesundheit.map((h) => h.hrv);
+  const schlaf = gesundheit.map((h) => h.sleepHours);
+  const ruhepuls = gesundheit.map((h) => h.restingHr);
+  const erholungDetail = gesundheit.map((h) => {
+    const d = leseSchlafDetail(h.sleepDetail ?? null);
+    const phasen = d && (d.tiefMin || d.remMin) ? ` (Tief ${d.tiefMin ?? 0}, REM ${d.remMin ?? 0}, Leicht ${d.leichtMin ?? 0} Min)` : "";
+    return [
+      h.hrv != null ? `HRV ${h.hrv} ms` : null,
+      h.sleepHours != null ? `Schlaf ${formatWert(h.sleepHours, "eine")} h${phasen}` : null,
+      h.restingHr != null ? `Ruhepuls ${h.restingHr} bpm${h.herkunft?.restingHr?.unterdrueckt ? " (andere Messung)" : ""}` : null,
+      h.bodyBattery != null ? `Body Battery ${h.bodyBattery}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "kein Wert";
   });
-  // Gewichtsverlauf: älteste zuerst, nur Tage mit echtem Wert. Quelle ist
-  // dieselbe health_metrics-Tabelle wie Schlaf/HRV — eingetragen vom Coach
-  // (log_health_metric) oder über den Apple-Health-Kurzbefehl.
-  const weightPoints = healthDays
-    .filter((h) => h.weightKg != null)
-    .slice(0, 60)
-    .map((h) => ({ date: h.date, weightKg: h.weightKg as number }))
-    .reverse();
-  // Zwei verschiedene Dinge, die vorher beide "Synced" hiessen: wann zuletzt
-  // Daten von der Uhr geholt wurden (garmin_metrics.fetched_at) und wann
-  // zuletzt trainiert wurde. Der Sync-Zeitpunkt gewinnt, wenn es ihn gibt.
-  const lastSyncedLabel = garminRow?.fetchedAt
-    ? `Uhr-Daten ${relativeSince(garminRow.fetchedAt)}`
-    : activities[0]
-      ? `Letztes Training ${relativeTime(activities[0].date)}`
-      : null;
-
-  // SCHLAFPHASEN GEHOEREN IN DEN BALKEN, DER OHNEHIN DA IST.
-  //
-  // tiefMin/leichtMin/remMin lagen in 129 Zeilen und waren auf keiner Seite
-  // sichtbar — nur der Coach-Kontext las sie. Statt einer neuen Karte teilt
-  // der bestehende Schlaf-Balken sich jetzt auf: gleiche Hoehe, gleiche
-  // Aussage, plus die Zusammensetzung.
-  //
-  // WACH wird bewusst NICHT gestapelt. Garmins sleepHours ist die Schlafzeit
-  // OHNE Wachphasen; wach obendrauf machte den Balken hoeher als den Wert,
-  // den die Kachel daneben nennt — zwei Zahlen fuer dieselbe Nacht. Bleibt
-  // nach Tief+REM+Leicht ein Rest (Phasen unvollstaendig oder gar nicht
-  // geliefert), faellt er in "ohne Aufteilung" statt still zu fehlen.
-  const wellnessTrend = healthDays
-    .slice(0, DISPLAY_WINDOW_DAYS)
-    .map((h) => {
-      const d = leseSchlafDetail(h.sleepDetail ?? null);
-      const std = (min: number | null | undefined) => (min != null && min > 0 ? Math.round((min / 60) * 100) / 100 : null);
-      const tiefH = std(d?.tiefMin);
-      const remH = std(d?.remMin);
-      const leichtH = std(d?.leichtMin);
-      const summe = (tiefH ?? 0) + (remH ?? 0) + (leichtH ?? 0);
-      const restH =
-        h.sleepHours != null && h.sleepHours - summe > 0.05 ? Math.round((h.sleepHours - summe) * 100) / 100 : null;
-      return {
-        date: h.date,
-        hrv: h.hrv,
-        sleepHours: h.sleepHours,
-        bodyBattery: h.bodyBattery,
-        tiefH,
-        remH,
-        leichtH,
-        restH,
-        wachMin: d?.wachMin ?? null,
-        schlafScore: d?.score ?? null,
-      };
-    })
-    .reverse();
-
-  // EHRLICHE BESCHRIFTUNG PRO KURVE statt EINEM Quellennamen für die ganze
-  // Karte: seit die Gesundheitsdaten pro FELD auf die nächste Quelle
-  // zurückfallen (lib/repo.ts getHealthMetrics), können HRV, Schlaf und Body
-  // Battery aus drei verschiedenen Geräten stammen. Genau diese Seite nutzt
-  // den Rückfall am stärksten — sie hat keinen Umschalter — und schrieb
-  // trotzdem einen einzigen Namen über alles.
-  //
-  // Zusätzlich die unterdrückten Tage: das sind Werte, die es GIBT, die aber
-  // aus einer anderen Messung stammen als die Reihe (lib/healthMerge.ts).
-  // Ohne Hinweis wären sie eine unerklärte Lücke im Diagramm.
-  const sichtfenster = healthDays.slice(0, DISPLAY_WINDOW_DAYS);
-  const feldQuellen = (feld: "hrv" | "sleepHours" | "bodyBattery") => ({
-    quellen: [
-      ...new Set(
-        sichtfenster
-          .map((h) => h.herkunft?.[feld])
-          .filter((q) => q != null && !q.unterdrueckt)
-          .map((q) => q!.quelle),
-      ),
-    ],
-    unterdrueckt: sichtfenster.filter((h) => h.herkunft?.[feld]?.unterdrueckt).length,
-  });
-  const wellnessQuellen = {
-    hrv: feldQuellen("hrv"),
-    sleep: feldQuellen("sleepHours"),
-    bodyBattery: feldQuellen("bodyBattery"),
+  const feldQuellen = (feld: "hrv" | "sleepHours" | "restingHr") => [
+    ...new Set(gesundheit.map((h) => h.herkunft?.[feld]).filter((q) => q != null && !q.unterdrueckt).map((q) => q!.quelle)),
+  ];
+  const quellenText = (feld: "hrv" | "sleepHours" | "restingHr") => {
+    const q = feldQuellen(feld);
+    return q.length ? `von ${q.join(" und ")}` : "";
   };
 
-  // Tagesweise Readiness-Serie fürs "Garmin Recovery"-Bandchart — pro Tag
-  // mit der jeweils bis dahin bekannten Historie als Baseline (kein
-  // Blick in die Zukunft).
-  const readinessSeries = healthDays
-    .slice(0, DISPLAY_WINDOW_DAYS)
-    .map((_, i) => {
-      const window = healthDays.slice(i);
-      const r = computeTrainingReadiness(window.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })));
-      return { date: healthDays[i].date, score: r.asOfDate ? r.score : null };
-    })
-    .reverse();
+  const garminReadinessByDate = new Map<string, number>();
+  for (const r of garminVerlauf) {
+    const s = (r.payload as GarminSnapshot | null)?.readinessScore;
+    if (s != null) garminReadinessByDate.set(r.date, s);
+  }
+  const bereitschaftTage: string[] = [];
+  for (let d = fensterStart; d <= todayIso; d = shiftIsoDate(d, 1)) bereitschaftTage.push(d);
+  const uhrBereitschaft = bereitschaftTage.map((d) => garminReadinessByDate.get(d) ?? null);
+  const eigeneByDate = new Map<string, number>();
+  healthDays.forEach((_, i) => {
+    const r = computeTrainingReadiness(readinessDays.slice(i));
+    if (r.asOfDate) eigeneByDate.set(healthDays[i].date, r.score);
+  });
+  const eigeneBereitschaft = bereitschaftTage.map((d) => eigeneByDate.get(d) ?? null);
+  const hatUhrBereitschaft = uhrBereitschaft.some((v) => v != null);
+  const bereitschaftDetail = bereitschaftTage.map((d, i) =>
+    [uhrBereitschaft[i] != null ? `Uhr ${uhrBereitschaft[i]} von 100` : null, eigeneBereitschaft[i] != null ? `Abweichung von der Norm ${eigeneBereitschaft[i]}` : null].filter(Boolean).join(" · ") || "kein Wert",
+  );
+
+  // ── Gewicht ──────────────────────────────────────────────────────────────
+  const gewichte = healthDays.filter((h) => h.weightKg != null && h.date >= shiftIsoDate(todayIso, -Math.max(fensterTage, 90))).slice().reverse();
+  const gewichtWerte = gewichte.map((h) => h.weightKg as number);
+  const gewichtTrend = trend(gewichtWerte, 0.3);
+  const gewichtQuellen = [...new Set(gewichte.map((h) => h.herkunft?.weightKg?.quelle ?? h.source))];
+
+  const nutritionTage = nutrition.days.map((d) => ({ date: d.date, ...d.totals, quellen: [...new Set(d.eintraege.map((e) => e.quelle))] }));
+  const ziel = nutrition.todayTarget ?? (nutrition.baseTargets?.calories != null ? { calories: nutrition.baseTargets.calories, carbs: nutrition.baseTargets.carbs ?? 0, protein: nutrition.baseTargets.protein ?? 0, fat: nutrition.baseTargets.fat ?? 0 } : null);
+
+  const duplicateGroups = groupLikelyDuplicateActivities(allActivities).map((g) => {
+    if (g.activities.length < 2) return g;
+    const z = mergeDuplicateActivities(g.activities, profile.sourcePriority)[0];
+    return { ...g, activities: [z, ...g.activities.filter((a) => a.id !== z.id)] };
+  });
+
+  const standText = garminRow?.fetchedAt ? `Uhr-Daten ${relativSeit(garminRow.fetchedAt)}` : activities[0] ? `letztes Training ${relativTag(activities[0].date, todayIso)}` : "noch nicht synchronisiert";
+  const quellenZeile = [...new Set([...activitySources, ...healthSources])];
+  const zeitraumText = wochen === 52 ? "im letzten Jahr" : wochen === 26 ? "in den letzten 6 Monaten" : `in den letzten ${wochen} Wochen`;
+  const leerSeite = activities.length === 0 && healthDays.length === 0;
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-[family-name:var(--font-display)] text-xl font-medium">Analytics</h1>
-          <p className="text-xs uppercase tracking-wide text-zinc-500">
-            {profile.sport} · 12W · {lastSyncedLabel ?? "Noch nicht synchronisiert"}
+    <div className="mx-auto w-full max-w-[112rem] space-y-8">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          <p className="mb-2 text-[12.5px] text-muted">
+            {sportLabel(profile.sport)} · {standText}
+          </p>
+          <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[40px]">Analyse</h1>
+          <p className="mt-2 max-w-[70ch] text-[13.5px] text-muted">
+            Was deine Einheiten und Nächte {zeitraumText} sagen. Gerechnet aus {quellenZeile.length ? quellenZeile.join(", ") : "deinen Daten"} — dieselben Zahlen, die auch der Coach sieht.
+            {activitySources.length > 1 || healthSources.length > 1 ? (
+              <>
+                {" "}
+                Reihenfolge der Quellen: {primaryActivitySource ?? "—"}
+                {primaryHealthSource && primaryHealthSource !== primaryActivitySource ? ` / ${primaryHealthSource}` : ""} zuerst,{" "}
+                <Link href="/verbindungen" className="text-brand underline underline-offset-2">
+                  auf Verbindungen änderbar
+                </Link>
+                .
+              </>
+            ) : null}
           </p>
         </div>
-        {(activitySources.length > 1 || healthSources.length > 1) && (
-          <p className="text-xs text-zinc-500">
-            Quelle: {primaryActivitySource ?? "—"}
-            {primaryHealthSource && primaryHealthSource !== primaryActivitySource ? ` / ${primaryHealthSource}` : ""} ·{" "}
-            {/* Führt jetzt auf /verbindungen statt aufs Dashboard: dort wird
-                die Reihenfolge gesetzt, die diese Seite tatsächlich benutzt.
-                Der Dashboard-Umschalter wirkt nur dort. */}
-            <Link href="/verbindungen" className="text-brand hover:underline">
-              Reihenfolge ändern →
+        <nav aria-label="Zeitraum" className="inline-flex flex-wrap gap-1 rounded-full border border-hairline p-0.5">
+          {ZEITRAEUME.map((z) => (
+            <Link
+              key={z.wochen}
+              href={z.wochen === 12 ? "/analytics" : `/analytics?wochen=${z.wochen}`}
+              aria-current={z.wochen === wochen ? "page" : undefined}
+              className={["rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150", z.wochen === wochen ? "bg-ink text-[color:var(--background)]" : "text-muted hover:text-ink"].join(" ")}
+            >
+              {z.label}
             </Link>
-          </p>
-        )}
+          ))}
+        </nav>
       </header>
 
-      {activities.length === 0 && healthDays.length === 0 ? (
-        <div className="rounded-2xl border border-surface-border bg-surface p-6 text-center text-sm text-zinc-500">
+      {leerSeite ? (
+        <p className="rounded-[6px] border border-dashed border-hairline px-4 py-6 text-[13.5px] text-muted">
           Noch keine Trainings- oder Gesundheitsdaten.{" "}
-          <Link href="/verbindungen" className="text-brand hover:underline">
+          <Link href="/verbindungen" className="text-brand underline underline-offset-2">
             Gerät verbinden
           </Link>
-          , um Analytics zu füllen.
-        </div>
+          , dann füllt sich diese Seite von selbst.
+        </p>
       ) : (
         <>
-          {/* Garmins EIGENE Werte zuerst — was direkt gemessen ist, steht vor
-              dem, was wir aus den Einheiten rechnen. Bewusst als eigener Block
-              statt in die Kacheln gemischt: mehrere Kennzahlen heissen gleich
-              und sind anders skaliert (siehe components/GarminPanel.tsx). */}
+          {/* ── KENNZAHLEN ─────────────────────────────────────────────── */}
+          <Abschnitt id="kennzahlen-titel" titel="Wo du heute stehst" meta={`Stand ${datumPunkt(todayIso)}`}>
+            <Kennzahlen zellen={kennzahlen} />
+          </Abschnitt>
+
+          {/* ── HEUTE ──────────────────────────────────────────────────── */}
+          <Abschnitt id="heute-titel" titel="Heute" satz="Drei Urteile aus deinen Daten: wie weit du von deiner eigenen Norm entfernt bist, wie hoch das Verletzungsrisiko aus der Lastkurve ist, und ob die letzte Woche zur Grundlage passt.">
+            <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} />
+          </Abschnitt>
+
+          {/* ── ZONEN ──────────────────────────────────────────────────── */}
+          <Abschnitt id="zonen-titel" titel="Deine Zonen">
+            <ZonenHeute settings={schwellen} />
+          </Abschnitt>
+
+          {/* ── TRAININGSLAST ──────────────────────────────────────────── */}
+          <Abschnitt
+            id="last-titel"
+            titel="Trainingslast"
+            meta={`${lastTage.length} Tage · Tageslast aus Puls und Dauer`}
+            satz="Fitness ist die 42-Tage-Last, Ermüdung die 7-Tage-Last, Form die Differenz. Eine negative Form im Aufbau ist normal — entscheidend ist ihre Richtung über einige Tage, und im Taper wird sie zum Steuerwert."
+          >
+            <Zeitreihe
+              tage={lastTage}
+              serien={[
+                { name: "Tageslast", werte: loadSeries.map((d) => (d.load > 0 ? Math.round(d.load) : null)), art: "balken", farbe: "tick", achse: "links", format: "zahl" },
+                { name: "Fitness (CTL)", werte: loadSeries.map((d) => d.ctl), art: "linie", farbe: "brand", glatt: true, format: "eine" },
+                { name: "Ermüdung (ATL)", werte: loadSeries.map((d) => d.atl), art: "linie", farbe: "rose", glatt: true, format: "eine" },
+                { name: "Form (TSB)", werte: loadSeries.map((d) => d.tsb), art: "linie", farbe: "sky", format: "eine" },
+              ]}
+              links={{ einheit: "Punkte" }}
+              linien={[{ wert: 0, label: "Form 0", farbe: "muted" }]}
+              detail={lastDetail}
+              beschreibung="Fitness, Ermüdung, Form und Tageslast je Tag"
+              hoehe={260}
+            />
+            <Legende
+              eintraege={[
+                { farbe: "brand", label: "Fitness (CTL)" },
+                { farbe: "rose", label: "Ermüdung (ATL)" },
+                { farbe: "sky", label: "Form (TSB)" },
+                { farbe: "tick", label: "Tageslast", art: "balken" },
+              ]}
+            />
+            <details className="group mt-4 rounded-[6px] border border-hairline">
+              <summary className="cursor-pointer select-none px-3 py-2 text-[12.5px] text-muted marker:text-faint hover:text-ink">
+                Schwellenwerte anpassen — FTP, Schwellenpuls, Schwellentempo und eigene Zonen
+              </summary>
+              <div className="border-t border-hairline px-3 py-3">
+                <PerformanceThresholdsForm settings={profile.performanceSettings} />
+              </div>
+            </details>
+          </Abschnitt>
+
+          {/* ── FITNESS UND LAST ───────────────────────────────────────── */}
+          <Kapitel titel="Fitness und Last" satz="Wie viel, wie regelmässig, in welcher Sportart und in welcher Zone." />
+
+          <WochenvergleichZeile vergleich={vergleich} />
+
+          <Abschnitt id="konsistenz-titel" titel="Konsistenz" meta={`${wochenBalken} Wochen · Minuten je Tag`} satz="Ein Feld je Tag, dunkler heisst länger trainiert. Ein Muster ohne Lücken ist mehr wert als eine einzelne grosse Woche.">
+            <Heatmap spalten={heatmap} heute={todayIso} />
+          </Abschnitt>
+
+          <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+            <Abschnitt id="volumen-titel" titel="Wochenvolumen" meta={`${wochenBalken} Wochen`}>
+              <Wochenbalken
+                ansichten={[
+                  { name: "Zeit", einheit: "h", gruppen: gruppen((w) => ({ rad: w.rideHours, lauf: w.runHours, andere: w.otherHours })) },
+                  { name: "Distanz", einheit: "km", gruppen: gruppen((w) => ({ rad: w.rideKm, lauf: w.runKm, andere: w.otherKm })) },
+                ]}
+                beschreibung="Wochenvolumen je Sportart"
+              />
+            </Abschnitt>
+            <Abschnitt id="sport-titel" titel="Einheiten je Woche" meta={`${wochenBalken} Wochen`}>
+              <Wochenbalken
+                ansichten={[{ name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen((w) => ({ rad: w.rideSessions, lauf: w.runSessions, andere: w.otherSessions })) }]}
+                beschreibung="Anzahl Einheiten je Woche und Sportart"
+              />
+            </Abschnitt>
+          </div>
+
+          <Abschnitt id="zonenverteilung-titel" titel="Zeit in den Zonen" meta={zeitraumText} satz="Wo deine Minuten landen. Die Zonenminuten kommen von der Uhr je Einheit; wo die Uhr keine liefert, zählt die ganze Einheit in die Zone ihres Durchschnittspulses — als Schätzung gekennzeichnet.">
+            <Zonenverteilung gruppen={zonenGruppen} />
+          </Abschnitt>
+
+          {/* ── LEISTUNG ───────────────────────────────────────────────── */}
+          <Kapitel titel="Leistung" satz="Wird es schneller bei gleichem Puls? Das ist die Frage, die diese Bilder beantworten." />
+
+          <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+            <Abschnitt id="tempo-titel" titel="Tempo-Trend" meta={zeitraumText}>
+              <Reiter
+                label="Sportart"
+                reiter={[
+                  {
+                    name: "Laufen",
+                    inhalt: (
+                      <Zeitreihe
+                        tage={lauf.tage}
+                        serien={[
+                          { name: "Pace", werte: lauf.werte, art: "punkte", farbe: "brand", format: "pace" },
+                          { name: "Trend", werte: lauf.glatt, art: "linie", farbe: "brand", glatt: true, format: "pace" },
+                        ]}
+                        links={{ format: "pace", einheit: "min/km" }}
+                        detail={lauf.detail}
+                        beschreibung="Ø Pace je Lauf"
+                        hoehe={220}
+                        leer="Noch keine Läufe mit Tempo in diesem Zeitraum."
+                      />
+                    ),
+                  },
+                  {
+                    name: "Rad",
+                    inhalt: (
+                      <Zeitreihe
+                        tage={rad.tage}
+                        serien={[
+                          { name: "Geschwindigkeit", werte: rad.werte, art: "punkte", farbe: "brand", format: "eine" },
+                          { name: "Trend", werte: rad.glatt, art: "linie", farbe: "brand", glatt: true, format: "eine" },
+                        ]}
+                        links={{ format: "eine", einheit: "km/h" }}
+                        detail={rad.detail}
+                        beschreibung="Ø Geschwindigkeit je Fahrt"
+                        hoehe={220}
+                        leer="Noch keine Fahrten mit Tempo in diesem Zeitraum."
+                      />
+                    ),
+                  },
+                ]}
+              />
+              <p className="mt-2 text-[12px] text-faint">Jeder Punkt ist eine Einheit, die Linie ein gleitender Schnitt über fünf. Das Tempo allein sagt wenig — der Puls dazu steht rechts.</p>
+            </Abschnitt>
+            <Abschnitt id="oekonomie-titel" titel="Aerobe Ökonomie" meta={zeitraumText}>
+              <Reiter
+                label="Sportart"
+                reiter={[
+                  { name: "Laufen", inhalt: <Streu punkte={streu("run")} xLabel="Ø Puls" yLabel="Pace" xFormat="zahl" yFormat="pace" yUmgekehrt beschreibung="Pace gegen Puls je Lauf" /> },
+                  { name: "Rad", inhalt: <Streu punkte={streu("ride")} xLabel="Ø Puls" yLabel="km/h" xFormat="zahl" yFormat="eine" beschreibung="Geschwindigkeit gegen Puls je Fahrt" /> },
+                ]}
+              />
+              <p className="mt-2 text-[12px] text-faint">Wandern die Punkte mit der Zeit nach links oben (schneller bei weniger Puls), wird die Grundlage besser.</p>
+              {vo2Pruefhinweis ? <p className="mt-2 text-[12px] text-amber-600 dark:text-amber-400">{vo2Pruefhinweis}</p> : null}
+            </Abschnitt>
+          </div>
+
+          <Abschnitt id="leistung-titel" titel="Leistung auf dem Rad" meta={zeitraumText}>
+            <Leistungsprofil
+              ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null}
+              vonGarmin={garmin?.ftpWatts != null}
+              einheiten={imFenster
+                .filter((a) => (a.normalizedWatts ?? a.avgWatts) != null)
+                .map((a) => ({ date: a.date, title: a.title, watts: (a.normalizedWatts ?? a.avgWatts) as number, gemessen: a.deviceWatts !== false }))}
+            />
+          </Abschnitt>
+
+          {/* ── ERHOLUNG ───────────────────────────────────────────────── */}
+          <Kapitel titel="Erholung" satz="Die Nacht entscheidet, was der nächste Tag hergibt. Jede Kurve trägt ihre Quelle — bei mehreren Geräten kann sie je Feld eine andere sein." />
+
+          <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+            <Abschnitt id="wellness-titel" titel="Nacht für Nacht" meta={zeitraumText}>
+              <Reiter
+                label="Messwert"
+                reiter={[
+                  {
+                    name: "HRV",
+                    hinweis: quellenText("hrv") || undefined,
+                    inhalt: (
+                      <Zeitreihe
+                        tage={gTage}
+                        serien={[
+                          { name: "HRV", werte: hrv, art: "punkte", farbe: "brand", format: "zahl" },
+                          { name: "7-Tage-Schnitt", werte: glaetten(hrv, 7), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
+                        ]}
+                        links={{ einheit: "ms" }}
+                        detail={erholungDetail}
+                        beschreibung="HRV je Nacht"
+                        hoehe={220}
+                        leer="Dein Gerät liefert keine HRV."
+                      />
+                    ),
+                  },
+                  {
+                    name: "Schlaf",
+                    hinweis: quellenText("sleepHours") || undefined,
+                    inhalt: (
+                      <Zeitreihe
+                        tage={gTage}
+                        serien={[
+                          { name: "Schlaf", werte: schlaf, art: "balken", farbe: "brand", format: "stunden" },
+                          { name: "7-Tage-Schnitt", werte: glaetten(schlaf, 7), art: "linie", farbe: "ink", glatt: true, format: "stunden" },
+                        ]}
+                        links={{ min: 0, einheit: "h", format: "eine" }}
+                        linien={[{ wert: 7.5, label: "7.5 h", farbe: "muted" }]}
+                        detail={erholungDetail}
+                        beschreibung="Schlafdauer je Nacht"
+                        hoehe={220}
+                        leer="Noch keine Nacht aufgezeichnet."
+                      />
+                    ),
+                  },
+                  {
+                    name: "Ruhepuls",
+                    hinweis: quellenText("restingHr") || undefined,
+                    inhalt: (
+                      <Zeitreihe
+                        tage={gTage}
+                        serien={[
+                          { name: "Ruhepuls", werte: ruhepuls, art: "punkte", farbe: "rose", format: "zahl" },
+                          { name: "7-Tage-Schnitt", werte: glaetten(ruhepuls, 7), art: "linie", farbe: "rose", glatt: true, format: "zahl" },
+                        ]}
+                        links={{ einheit: "bpm" }}
+                        detail={erholungDetail}
+                        beschreibung="Ruhepuls je Tag"
+                        hoehe={220}
+                        leer="Noch kein Ruhepuls aufgezeichnet."
+                      />
+                    ),
+                  },
+                ]}
+              />
+            </Abschnitt>
+            <Abschnitt id="bereitschaft-titel" titel="Bereitschaft im Verlauf" meta={zeitraumText}>
+              <Zeitreihe
+                tage={bereitschaftTage}
+                serien={[
+                  ...(hatUhrBereitschaft
+                    ? [
+                        { name: "Uhr", werte: uhrBereitschaft, art: "linie" as const, farbe: "brand" as const, format: "zahl" as const },
+                        { name: "Uhr (Punkte)", werte: uhrBereitschaft, art: "punkte" as const, farbe: "brand" as const, format: "zahl" as const },
+                      ]
+                    : []),
+                  { name: "Abweichung von der Norm", werte: eigeneBereitschaft, art: "linie", farbe: "ink", gestrichelt: true, glatt: true, format: "zahl" },
+                ]}
+                links={{ min: 0, max: 100, einheit: "von 100" }}
+                baender={[
+                  { von: 70, bis: 100, farbe: "brand", label: "bereit" },
+                  { von: 40, bis: 70, farbe: "amber", label: "mittel" },
+                  { von: 0, bis: 40, farbe: "rose", label: "erholen" },
+                ]}
+                detail={bereitschaftDetail}
+                beschreibung="Trainingsbereitschaft je Tag"
+                hoehe={220}
+                leer="Noch kein Wert."
+              />
+              <Legende
+                eintraege={[
+                  ...(hatUhrBereitschaft ? [{ farbe: "brand" as const, label: "Training Readiness deiner Uhr" }] : []),
+                  { farbe: "ink", label: "Abweichung von deiner Norm (unsere Rechnung)", art: "gestrichelt" },
+                ]}
+              />
+              <p className="mt-2 text-[12px] text-faint">
+                {hatUhrBereitschaft
+                  ? "Zwei Skalen: die Uhr rechnet last-getrieben und fällt nach einer harten Einheit, unsere Rechnung misst die Abweichung von deiner Norm — deshalb nebeneinander, nicht übereinander."
+                  : "Deine Uhr liefert keine eigene Training Readiness; die Kurve ist unsere Rechnung aus HRV, Ruhepuls und Schlaf gegen deine Norm."}
+              </p>
+            </Abschnitt>
+          </div>
+
+          {/* ── KOERPER UND ERNAEHRUNG ─────────────────────────────────── */}
+          <Kapitel titel="Körper und Ernährung" />
+
+          <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+            <Abschnitt id="gewicht-titel" titel="Gewicht" meta={gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : undefined}>
+              <Zeitreihe
+                tage={gewichte.map((h) => h.date)}
+                serien={[
+                  { name: "Gewicht", werte: gewichtWerte, art: "punkte", farbe: "muted", format: "eine" },
+                  { name: "Trend", werte: gewichtTrend, art: "linie", farbe: "brand", glatt: true, format: "eine" },
+                ]}
+                links={{ einheit: "kg", format: "eine" }}
+                detail={gewichte.map((h, i) => `${formatWert(h.weightKg, "eine")} kg${gewichtTrend[i] != null ? ` · Trend ${formatWert(gewichtTrend[i], "eine")} kg` : ""} · ${h.herkunft?.weightKg?.quelle ?? h.source}`)}
+                beschreibung="Gewicht je Messung"
+                hoehe={200}
+                leer="Noch kein Gewicht. Eine Waage über Apple Health, Garmin, Oura oder Polar — oder dem Coach im Chat sagen."
+              />
+              {gewichtWerte.length >= 2 ? (
+                <p className="mt-2 text-[12px] text-muted">
+                  {(() => {
+                    const d = gewichtWerte[gewichtWerte.length - 1] - gewichtWerte[0];
+                    return `${d > 0 ? "+" : ""}${d.toFixed(1)} kg seit ${datumPunkt(gewichte[0].date)} · ${gewichtWerte.length} Messungen`;
+                  })()}
+                </p>
+              ) : null}
+            </Abschnitt>
+            <Abschnitt id="ernaehrung-titel" titel="Ernährung" meta="letzte 7 Tage · aus deinen Einträgen">
+              <Ernaehrung tage={nutritionTage} ziel={ziel} gewichtKg={gewichtZeile?.weightKg ?? null} />
+            </Abschnitt>
+          </div>
+
+          {/* ── GARMIN ─────────────────────────────────────────────────── */}
+          <Kapitel titel="Was deine Uhr selbst rechnet" satz="Garmins eigene Kennzahlen, unverändert. Sie sind anders skaliert als unsere — deshalb ein eigener Block." />
           <GarminPanel
             snapshot={garmin}
             heute={todayIso}
@@ -341,116 +703,29 @@ export default async function AnalyticsPage() {
             alternativ={{ vo2max: vo2maxAusMetrics(healthDays), schritte: schritteHeute(null, todayIso, healthDays) }}
           />
 
-          <TodayAnalyticsPanel readiness={readiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} sportSplit={sportSplit} />
-
-          {/* Zonen und Chart bekommen die GEFILTERTEN Werte: ein unsinniger
-              Schwellenwert erzeugt sonst Zonen, in denen jede Einheit hart
-              aussieht. Das FORMULAR darunter bekommt bewusst die rohen — dort
-              soll der Athlet ja genau den Wert sehen, der gespeichert ist, um
-              ihn korrigieren zu koennen. */}
-          <TodaysZones performanceSettings={schwellen} />
-
-          <PerformanceManagementChart series={loadSeries} thresholdPaceMinPerKm={schwellen?.thresholdPaceMinPerKm ?? null} />
-
-          <PerformanceThresholdsForm settings={profile.performanceSettings} />
-
-          <WeeklyRollingView stats={weeklyRolling} />
-
-          <ConsistencyHeatmap columns={heatmap} />
-
-          <TrainingVolumeChart weeks={weeklyVolume} />
-
-          <section>
-            <h2 className="mb-3 text-lg font-semibold font-[family-name:var(--font-display)]">Performance</h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              <PaceSpeedTrend runPoints={runPace} ridePoints={ridePace} />
-              <AerobicEfficiency runPoints={runEfficiency} ridePoints={rideEfficiency} />
-              <SportDistribution weeks={weeklyVolume} />
-              {/* Uhr zuerst, aber ehrlich beschriftet: der Wert kann von
-                  Garmin gemessen oder auf /analytics selbst eingetragen sein —
-                  "von Garmin gemessen" stand bisher pauschal darunter. */}
-              <PowerProfile
-                ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null}
-                vonGarmin={garmin?.ftpWatts != null}
-                einheiten={activities
-                  .filter((a) => (a.normalizedWatts ?? a.avgWatts) != null)
-                  .map((a) => ({
-                    date: a.date,
-                    title: a.title,
-                    watts: (a.normalizedWatts ?? a.avgWatts) as number,
-                    // null (Garmin) gilt als gemessen: Garmin liefert Watt nur
-                    // mit echtem Messer. Nur ein ausdrueckliches false (Strava
-                    // ohne Messer) ist eine Schaetzung.
-                    gemessen: a.deviceWatts !== false,
-                  }))}
-              />
-            </div>
-          </section>
-
-          <section>
-            <h2 className="mb-3 text-lg font-semibold font-[family-name:var(--font-display)]">Recovery</h2>
-            <RecoveryPanel
-              wellnessTrend={wellnessTrend}
-              readinessSeries={readinessSeries}
-              quellen={wellnessQuellen}
-            />
-          </section>
-
-          <section>
-            <h2 className="mb-3 text-lg font-semibold font-[family-name:var(--font-display)]">Nutrition &amp; Body</h2>
-            <WeightNutritionPanel
-              weights={weightPoints}
-              nutritionDays={nutrition.days.map((d) => ({ date: d.date, ...d.totals }))}
-              todayTarget={
-                nutrition.todayTarget ??
-                (nutrition.baseTargets?.calories != null
-                  ? {
-                      calories: nutrition.baseTargets.calories,
-                      carbs: nutrition.baseTargets.carbs ?? 0,
-                      protein: nutrition.baseTargets.protein ?? 0,
-                      fat: nutrition.baseTargets.fat ?? 0,
-                    }
-                  : null)
-              }
-            />
-          </section>
-
-          <section>
-            <h2 className="mb-3 text-lg font-semibold font-[family-name:var(--font-display)]">Activity Log</h2>
+          {/* ── EINHEITEN ──────────────────────────────────────────────── */}
+          <Abschnitt id="einheiten-titel" titel="Die Einheiten" meta={`${imFenster.length} ${zeitraumText}`} satz="Jede reale Einheit einmal — liefern zwei Geräte dieselbe, sind sie zusammengeführt und lassen sich hier trennen.">
             <ActivityLogPanel groups={duplicateGroups} />
-          </section>
+          </Abschnitt>
         </>
       )}
     </div>
   );
 }
 
-function shiftDate(iso: string, days: number): string {
-  const d = new Date(iso + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+function relativTag(dateIso: string, heute: string): string {
+  const tage = Math.round((Date.parse(`${heute}T12:00:00Z`) - Date.parse(`${dateIso}T12:00:00Z`)) / 86_400_000);
+  if (tage <= 0) return "heute";
+  if (tage === 1) return "gestern";
+  return `vor ${tage} Tagen`;
 }
 
-/** Kalendertage — fuer Datumsangaben ohne Uhrzeit (Aktivitaeten). */
-function relativeTime(dateIso: string): string {
-  const days = Math.floor((Date.now() - new Date(dateIso + "T12:00:00Z").getTime()) / 86_400_000);
-  if (days <= 0) return "heute";
-  if (days === 1) return "vor 1 Tag";
-  return `vor ${days} Tagen`;
-}
-
-/**
- * Echte Zeitspanne — fuer den SYNC-Zeitpunkt.
- *
- * Die Kopfzeile sagte "Synced vor 1 Tag" und nahm dafuer das Datum der
- * neuesten AKTIVITAET. Das ist nicht der Sync: an einem Ruhetag stuende dort
- * "vor 3 Tagen", obwohl gerade eben synchronisiert wurde.
- */
-function relativeSince(when: Date): string {
-  const min = Math.max(0, Math.floor((Date.now() - when.getTime()) / 60_000));
+function relativSeit(wann: Date): string {
+  const min = Math.max(0, Math.floor((Date.now() - wann.getTime()) / 60_000));
   if (min < 60) return min <= 1 ? "gerade eben" : `vor ${min} Min`;
   const std = Math.floor(min / 60);
   if (std < 24) return std === 1 ? "vor 1 Std" : `vor ${std} Std`;
   const tage = Math.floor(std / 24);
   return tage === 1 ? "vor 1 Tag" : `vor ${tage} Tagen`;
 }
+

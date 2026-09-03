@@ -1,100 +1,82 @@
 "use client";
 
+/**
+ * Die Einheiten des Zeitraums als Liste — Haarlinien statt Karten, die
+ * Quelle als Wort statt als Symbol. Ein Duplikat zweier Geraete steht als
+ * eine Zeile mit beiden Quellen und laesst sich trennen (nur Anzeige, kein
+ * Schreibzugriff).
+ */
+
 import { useState } from "react";
 import { formatTempo, type ActivityLogGroup } from "@/lib/analyticsShaping";
+import { datumPunkt } from "@/lib/svgChart";
 
-const SOURCE_ICON: Record<string, string> = {
-  Strava: "🟠",
-  Garmin: "🔵",
-  Whoop: "⚫",
-  Oura: "⚪",
-  "Apple Health": "🍎",
-  // Von Hand nachgetragen (log_training) — ohne Eintrag hier stand die Zeile
-  // ohne jedes Symbol da.
-  Manuell: "✍️",
-};
+const WOCHENTAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
-// Deutsch, wie der Rest der Oberflaeche — hier standen "Today"/"Yesterday"
-// und englische Wochentage mitten in einer deutschen Seite.
-function weekdayOrDate(iso: string): string {
-  const d = new Date(iso + "T12:00:00");
-  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
-  if (days <= 0) return "heute";
-  if (days === 1) return "gestern";
-  if (days < 7) return d.toLocaleDateString("de-CH", { weekday: "long" });
-  return d.toLocaleDateString("de-CH", { month: "short", day: "numeric" });
+function tagText(iso: string): string {
+  const d = new Date(iso + "T12:00:00Z");
+  return `${WOCHENTAG[d.getUTCDay()]} ${datumPunkt(iso)}`;
 }
 
-/** Tempo in der Einheit der Sportart — siehe components/ActivitiesPanel.tsx. */
-function tempoText(type: string, paceMinPerKm: number | null): string | null {
-  if (paceMinPerKm == null || paceMinPerKm <= 0) return null;
-  return formatTempo(paceMinPerKm, type);
+function tempoText(type: string, pace: number | null): string | null {
+  if (pace == null || pace <= 0) return null;
+  return formatTempo(pace, type);
 }
 
 export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[] }) {
-  const [splitIds, setSplitIds] = useState<Set<string>>(new Set());
-  const visible = groups.slice(0, 30);
+  const [getrennt, setGetrennt] = useState<Set<string>>(new Set());
+  const [alle, setAlle] = useState(false);
+  const sichtbar = alle ? groups : groups.slice(0, 20);
+
+  if (groups.length === 0) return <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">Noch keine Einheiten.</p>;
 
   return (
-    <section className="rounded-2xl border border-surface-border bg-surface p-5">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Recent Activities</h2>
-      </div>
-      <p className="mb-3 text-xs text-zinc-500">Provider-Duplikat entdeckt? Anklicken, um manuell zu trennen/zusammenzuführen.</p>
-
-      {visible.length === 0 ? (
-        <p className="py-8 text-center text-sm text-zinc-500">Noch keine Aktivitäten.</p>
-      ) : (
-        <ul className="max-h-[28rem] space-y-1 overflow-y-auto">
-          {visible.map((group) => {
-            const groupKey = group.activities.map((a) => a.id).join("-");
-            const merged = group.sources.length > 1 && !splitIds.has(groupKey);
-            const primary = group.activities[0];
-
-            return (
-              <li key={groupKey} className="flex items-center justify-between gap-3 border-b border-surface-border py-2.5 last:border-0">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium">{primary.title}</span>
-                    <span className="shrink-0 text-xs text-zinc-500">{weekdayOrDate(primary.date)}</span>
-                  </div>
-                  <div className="text-sm text-zinc-600 dark:text-zinc-400">
-                    {primary.durationMin} Min · {primary.distanceKm} km
-                    {primary.avgHr ? ` · ${primary.avgHr} bpm` : ""}
-                    {/* toFixed(2) machte aus 6:29/km ein "6.49/km" — als "6:49"
-                        lesbar und damit schlicht falsch. */}
-                    {tempoText(primary.type, primary.avgPaceMinPerKm) ? ` · ${tempoText(primary.type, primary.avgPaceMinPerKm)}` : ""}
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {(merged ? group.sources : [primary.source]).map((s) => (
-                    <span key={s} title={s} className="text-sm">
-                      {SOURCE_ICON[s] ?? "●"}
-                    </span>
-                  ))}
-                  {group.sources.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSplitIds((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(groupKey)) next.delete(groupKey);
-                          else next.add(groupKey);
-                          return next;
-                        })
-                      }
-                      title={merged ? "Als separate Aktivitäten anzeigen" : "Als eine Aktivität zusammenführen"}
-                      className="ml-1 rounded-full border border-surface-border px-2 py-0.5 text-[11px] text-zinc-500 hover:border-brand hover:text-brand"
-                    >
-                      {merged ? "Trennen" : "Merge"}
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    <div>
+      <ol>
+        {sichtbar.map((group) => {
+          const key = group.activities.map((a) => a.id).join("-");
+          const zusammen = group.sources.length > 1 && !getrennt.has(key);
+          const zeilen = zusammen ? [group.activities[0]] : group.activities;
+          return zeilen.map((a, i) => (
+            <li key={`${key}-${a.id}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-hairline py-2 first:border-t-0">
+              <span className="tnum font-mono text-[11px] text-faint">{i === 0 ? tagText(a.date) : ""}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-medium text-ink">{a.title}</span>
+                <span className="tnum block text-[12px] text-muted">
+                  {a.durationMin} Min
+                  {a.distanceKm > 0 ? ` · ${a.distanceKm.toFixed(1)} km` : ""}
+                  {a.avgHr ? ` · Ø ${a.avgHr} bpm` : ""}
+                  {tempoText(a.type, a.avgPaceMinPerKm) ? ` · ${tempoText(a.type, a.avgPaceMinPerKm)}` : ""}
+                </span>
+              </span>
+              <span className="flex items-center gap-2 text-[11px] text-faint">
+                <span className="whitespace-nowrap">{zusammen ? group.sources.join(" + ") : a.source}</span>
+                {group.sources.length > 1 && i === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGetrennt((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(key)) next.delete(key);
+                        else next.add(key);
+                        return next;
+                      })
+                    }
+                    className="rounded-full border border-hairline px-2 py-[2px] text-[10.5px] text-muted transition-colors hover:border-tick hover:text-ink"
+                  >
+                    {zusammen ? "trennen" : "zusammenführen"}
+                  </button>
+                ) : null}
+              </span>
+            </li>
+          ));
+        })}
+      </ol>
+      {groups.length > 20 ? (
+        <button type="button" onClick={() => setAlle((v) => !v)} className="mt-3 text-[12.5px] text-brand underline underline-offset-2">
+          {alle ? "Nur die letzten 20 zeigen" : `Alle ${groups.length} Einheiten zeigen`}
+        </button>
+      ) : null}
+    </div>
   );
 }

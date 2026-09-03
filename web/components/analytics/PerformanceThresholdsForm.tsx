@@ -19,7 +19,7 @@ function NumberField({
   const [min, max] = grenzen ? SCHWELLEN_GRENZEN[grenzen] : [undefined, undefined];
   return (
     <div>
-      <label className="mb-1 block text-[11px] uppercase tracking-wide text-zinc-500" htmlFor={name}>
+      <label className="mb-1 block text-[11px] uppercase tracking-[0.06em] text-faint" htmlFor={name}>
         {label}
       </label>
       <input
@@ -30,7 +30,7 @@ function NumberField({
         min={min}
         max={max}
         defaultValue={defaultValue ?? ""}
-        className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+        className="tnum w-full rounded-[6px] border border-hairline bg-surface px-3 py-2 text-[13px] text-ink outline-none focus:border-brand"
       />
     </div>
   );
@@ -42,13 +42,12 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
   );
 
   return (
-    <section className="rounded-2xl border border-surface-border bg-surface p-5">
-      <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-zinc-500">Leistungsschwellen</h2>
+    <div>
       {/* Der Athlet muss hier nichts mehr wissen: leere Felder werden beim
           nächsten Sync selbst gefüllt (lib/thresholds.ts — erst aus dem
           Garmin-Profil, sonst geschätzt aus den eigenen Trainings). Was hier
           steht, hat also entweder er selbst oder seine Uhr bestimmt. */}
-      <p className="mb-3 text-xs text-zinc-500">
+      <p className="mb-3 max-w-[80ch] text-[12.5px] text-muted">
         Kommen automatisch aus deinem Garmin-Profil — und wo Garmin nichts hergibt, aus deinen eigenen Trainings
         geschätzt. Du musst nichts eintragen, nur korrigieren, wenn du echte Testwerte hast. Watt-Felder bleiben
         leer, solange kein Leistungsmesser Daten liefert.
@@ -62,28 +61,24 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
           <NumberField name="thresholdPaceMinPerKm" label="Threshold pace (min/km) · Running" defaultValue={settings?.thresholdPaceMinPerKm} grenzen="thresholdPaceMinPerKm" />
         </div>
 
-        <label className="flex items-center gap-2 text-xs text-zinc-500">
+        <label className="flex items-center gap-2 text-[12.5px] text-muted">
           <input type="checkbox" name="preferPowerTargets" defaultChecked={settings?.preferPowerTargets ?? false} className="accent-brand" />
           Auf der Uhr wenn möglich nach Watt trainieren (Rad: FTP, Lauf: Stryd CP) statt Puls/Pace
         </label>
 
-        <button
-          type="button"
-          onClick={() => setShowCustomZones((v) => !v)}
-          className="text-xs font-medium text-brand hover:underline"
-        >
+        <button type="button" onClick={() => setShowCustomZones((v) => !v)} className="text-[12.5px] font-medium text-brand underline underline-offset-2">
           {showCustomZones ? "Eigene Zonen ausblenden" : "Eigene Zonen anzeigen"}
         </button>
 
         {showCustomZones && (
-          <div className="space-y-4 rounded-xl bg-zinc-900/[0.03] p-4 dark:bg-white/[0.03]">
-            <p className="text-xs leading-relaxed text-zinc-500">
+          <div className="space-y-4 rounded-[6px] bg-surface-2 p-4">
+            <p className="text-[12.5px] leading-relaxed text-muted">
               Trag die Zonen-Obergrenzen aus deinem Labor-Report ein (Z5 ist alles über der Z4-Obergrenze). Diese
               ersetzen die %LTHR-abgeleiteten Zonen überall — Zonen-Charts, Today&apos;s Zones und Workout-Ziele. Feld
               leer lassen, um für diese Sportart bei %LTHR-Zonen zu bleiben.
             </p>
             <div>
-              <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-brand">Ride Zonen (bpm-Obergrenzen)</div>
+              <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Ride Zonen (bpm-Obergrenzen)</div>
               <div className="grid grid-cols-4 gap-2">
                 <NumberField name="rideZ1Max" label="Z1 max" defaultValue={settings?.customZones?.ride?.z1Max} />
                 <NumberField name="rideZ2Max" label="Z2 max" defaultValue={settings?.customZones?.ride?.z2Max} />
@@ -92,7 +87,7 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
               </div>
             </div>
             <div>
-              <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-brand">Run Zonen (bpm-Obergrenzen)</div>
+              <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Run Zonen (bpm-Obergrenzen)</div>
               <div className="grid grid-cols-4 gap-2">
                 <NumberField name="runZ1Max" label="Z1 max" defaultValue={settings?.customZones?.run?.z1Max} />
                 <NumberField name="runZ2Max" label="Z2 max" defaultValue={settings?.customZones?.run?.z2Max} />
@@ -103,10 +98,10 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
           </div>
         )}
 
-        <SubmitButton pendingText="Speichert…" className="rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90">
+        <SubmitButton pendingText="Speichert…" className="rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-brand-foreground transition-transform duration-150 hover:opacity-90 active:scale-[0.97]">
           Speichern
         </SubmitButton>
       </form>
-    </section>
+    </div>
   );
 }
