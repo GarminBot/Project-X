@@ -203,10 +203,36 @@ export async function executeScheduleTool(userId: string, input: ScheduleToolInp
   if (offen.length >= GEPLANT_MAX_OFFEN) {
     return `Es sind schon ${offen.length} Nachrichten eingeplant — nimm erst eine zurueck ('storno'), bevor du eine neue anlegst.`;
   }
-  // Denselben Zeitpunkt nicht doppelt belegen: kommt derselbe Werkzeug-Aufruf
-  // in einer Tool-Runde zweimal, stuenden sonst zwei gleiche Erinnerungen.
-  const doppelt = offen.find((n) => Math.abs(n.sendAt.getTime() - wann.getTime()) < 60_000 && n.text === text);
-  if (doppelt) return `Steht schon so eingeplant (${formatiereOrtszeit(doppelt.sendAt, zone)}) — nichts doppelt angelegt.`;
+  // HOECHSTENS EINE GEPLANTE NACHRICHT PRO KALENDERTAG.
+  //
+  // Die Pruefung war frueher "gleicher Text UND weniger als 60 Sekunden
+  // Abstand". Das faengt nur den doppelten Aufruf innerhalb EINER Tool-Runde.
+  // In Produktion standen am 03.09.2026 fuer denselben Abend zwei Erinnerungen
+  // mit derselben Frage — 21:15 und 21:30, an verschiedenen Tagen angelegt.
+  //
+  // Ein Vergleich ueber `anlass` oder Text loest das NICHT, und das ist der
+  // Grund fuer die harte Regel: der Coach formuliert beides jedes Mal neu. Die
+  // beiden echten Zeilen hiessen "Fussballtraining RPE-Check" und
+  // "Trainingsempfinden Fussball" — dieselbe Absicht, kein gemeinsames Wort an
+  // derselben Stelle. Eine Aehnlichkeitsschwelle waere die naheliegende
+  // Antwort und die falsche: sie muesste hier so grob eingestellt sein, dass
+  // sie auch Unterschiedliches zusammenwirft (die Jaccard-Falle aus der
+  // Gedaechtnis-Auswahl, wo 18 verschiedene Eintraege zu einem wurden).
+  //
+  // Die Tagesgrenze ist ausserdem keine neue Regel, sondern die bestehende:
+  // PROAKTIV_WERKZEUG_HINWEIS sagt woertlich "sparsam, hoechstens eine pro
+  // Tag". Sie stand nur im Prompt und wurde nicht durchgesetzt.
+  const tagVon = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(d);
+  const zielTag = tagVon(wann);
+  const doppelt = offen.find((n) => tagVon(n.sendAt) === zielTag);
+  if (doppelt) {
+    return (
+      `Fuer diesen Tag steht schon eine Nachricht um ${formatiereOrtszeit(doppelt.sendAt, zone)}` +
+      `${doppelt.anlass ? ` (${doppelt.anlass})` : ""}: "${doppelt.text.slice(0, 80)}".` +
+      ` Es geht hoechstens eine pro Tag — passt der Inhalt nicht mehr, nimm sie mit 'storno' zurueck und plane neu.` +
+      ` Alles andere schreibst du in die Nachricht, die du gerade verfasst.`
+    );
+  }
 
   await planeNachricht(userId, wann, text, input.anlass?.trim() || null);
   const jetztOrt = currentTimeIn(zone);

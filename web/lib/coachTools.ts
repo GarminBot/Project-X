@@ -271,8 +271,25 @@ export function merkeVerbrauch(
 const CLOSING_REQUEST =
   "Antworte jetzt dem Athleten. Hast du etwas geändert, sag es kurz. Hast du etwas abgefragt, gib das Ergebnis konkret weiter — mit den Namen, Werten und Kennungen aus dem Werkzeug-Ergebnis, nicht als Zusammenfassung. Was du hier nicht nennst, ist danach weg.";
 
-export function withClosingRequest(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
-  return appendUserNote(messages, CLOSING_REQUEST);
+/**
+ * Derselbe Abschluss, aber fuer eine UNGEFRAGTE Nachricht.
+ *
+ * WARUM ES DEN ZWEITEN GIBT: der Text oben ist fuer den Chat geschrieben, wo
+ * die Frage des Athleten den Rahmen setzt und die Werkzeug-Bestaetigung die
+ * Antwort IST. Bei einer proaktiven Nachricht ist es umgekehrt — die
+ * Einordnung ist die Aufgabe, ein Werkzeug-Aufruf nur Beiwerk.
+ *
+ * Am 03.09.2026 hat genau das zugeschlagen: nach einem Morgenlauf plante der
+ * Coach die vereinbarte Abend-Erinnerung ein und schrieb als GANZE Rueckmeldung
+ * nur noch "RPE + Bein-Check kommt heute um 21:15 automatisch". Die Einordnung
+ * des Laufs fiel weg, und weil die Erinnerung dem Fussballtraining am Abend
+ * galt, las sich die Nachricht zum Lauf wie eine Nachricht zum Abendtraining.
+ */
+const CLOSING_REQUEST_PROAKTIV =
+  "Schreib jetzt die Nachricht. Der Anlass aus dem Auftrag oben ist der Inhalt — ein Werkzeug-Aufruf ersetzt ihn NICHT: eine eingeplante Erinnerung oder eine Planaenderung ist hoechstens ein Satz am Ende, nie die ganze Nachricht. Beziehst du dich auf eine Einheit, nenn sie beim Namen, damit klar ist, welche gemeint ist — an einem Tag mit zwei Einheiten sonst besonders verwirrend.";
+
+export function withClosingRequest(messages: Anthropic.MessageParam[], proaktiv = false): Anthropic.MessageParam[] {
+  return appendUserNote(messages, proaktiv ? CLOSING_REQUEST_PROAKTIV : CLOSING_REQUEST);
 }
 
 // Hinweis nach einer abgeschnittenen Antwort: der Werkzeug-Aufruf war zu

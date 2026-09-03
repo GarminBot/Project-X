@@ -113,7 +113,7 @@ export async function proaktiveWerkzeugRunde(p: {
     // Abschluss-Aufruf in lib/sync.ts liess beides weg — auf GLM toleriert
     // von OpenRouters Uebersetzung, mit einer Anthropic-Modellwahl ein 400er
     // in einem Hintergrund-Job, wo ihn niemand sieht.
-    response = await rufe({ ...basis, tools, toolChoice: { type: "none" }, messages: withClosingRequest(messages) });
+    response = await rufe({ ...basis, tools, toolChoice: { type: "none" }, messages: withClosingRequest(messages, true) });
     aufrufe.push({ usage: response.usage, model: response.model });
   }
 
