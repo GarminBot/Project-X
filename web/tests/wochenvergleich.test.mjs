@@ -58,6 +58,51 @@ test("Ø Puls dauergewichtet; tiefer ist gut, hoeher neutral", () => {
   assert.equal(puls.deltaTon, "gut");
 });
 
+test("Rhythmus: sieben Tage chronologisch, die Woche davor gleich ausgerichtet, Sportanteile absteigend", () => {
+  const v = baueWochenvergleich(
+    [
+      a("2026-09-02", { durationMin: 40 }), // Mi, heute
+      a("2026-08-31", { type: "cycling", title: "Rad", durationMin: 120, distanceKm: 45 }), // Mo
+      a("2026-08-31", { title: "Lauf abends", durationMin: 30 }), // Mo, zweite Einheit
+      a("2026-08-24", { durationMin: 50 }), // Mo der Woche davor
+    ],
+    heute,
+  );
+  assert.equal(v.tage.length, 7);
+  assert.equal(v.tage[0].date, "2026-08-27");
+  assert.equal(v.tage[6].date, "2026-09-02", "heute zuletzt");
+  assert.equal(v.vorherTage[0].date, "2026-08-20");
+  assert.equal(v.vorherTage[4].date, "2026-08-24", "gleicher Versatz: tage[4] ist Mo 31.08., vorherTage[4] Mo 24.08.");
+  assert.equal(v.tage[4].date, "2026-08-31");
+  assert.equal(v.tage[4].minuten, 150, "zwei Einheiten am Montag summiert");
+  assert.equal(v.tage[4].einheiten.length, 2);
+  assert.equal(v.vorherTage[4].minuten, 50);
+  assert.equal(v.tage[5].minuten, 0, "Dienstag leer");
+  assert.deepEqual(
+    v.sportAnteile.map((s) => [s.label, s.minuten, s.einheiten]),
+    [
+      ["Rad", 120, 1],
+      ["Laufen", 70, 2],
+    ],
+    "absteigend nach Minuten",
+  );
+  assert.deepEqual(v.sportAnteileVorher.map((s) => [s.label, s.minuten]), [["Laufen", 50]]);
+  assert.equal(v.trainingstage, 2, "Mo und Mi");
+  assert.equal(v.trainingstageVorher, 1);
+  assert.equal(v.laengste.titel, "Rad");
+  assert.equal(v.laengste.minuten, 120);
+  assert.equal(v.laengste.date, "2026-08-31");
+});
+
+test("ohne Einheiten: leere Tage, keine Anteile, keine laengste", () => {
+  const v = baueWochenvergleich([], heute);
+  assert.equal(v.tage.length, 7);
+  assert.ok(v.tage.every((t) => t.minuten === 0 && t.einheiten.length === 0));
+  assert.deepEqual(v.sportAnteile, []);
+  assert.equal(v.trainingstage, 0);
+  assert.equal(v.laengste, null);
+});
+
 test("ohne Vorwoche kein Delta, ohne Laeufe kein Tempo", () => {
   const v = baueWochenvergleich([a("2026-09-01", { type: "cycling", title: "Rad" })], heute);
   assert.equal(v.kennzahlen.find((k) => k.label === "Einheiten").delta, null);

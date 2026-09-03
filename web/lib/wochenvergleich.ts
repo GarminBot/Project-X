@@ -1,15 +1,17 @@
 /**
  * Die letzten sieben Tage gegen die sieben davor — fuenf Zahlen, je mit dem
- * Vorwert daneben. Keine Bewertung ausser dort, wo eine Richtung eindeutig
- * gut ist (schnelleres Tempo bei gleichem Einsatz, tieferer Puls): mehr oder
- * weniger Training ist fuer sich genommen weder das eine noch das andere.
+ * Vorwert daneben, dazu der Rhythmus der Woche Tag fuer Tag und die
+ * Verteilung auf die Sportarten. Keine Bewertung ausser dort, wo eine
+ * Richtung eindeutig gut ist (schnelleres Tempo bei gleichem Einsatz,
+ * tieferer Puls): mehr oder weniger Training ist fuer sich genommen weder
+ * das eine noch das andere.
  *
  * Rein, ohne Datenbank — die Aktivitaeten kommen bereits zusammengefuehrt
  * (mergeDuplicateActivities) aus app/page.tsx, sonst zaehlte Garmin + Strava
  * doppelt.
  */
 
-import { sportFamilie } from "./sportFamilie";
+import { sportFamilie, type SportFamilie } from "./sportFamilie";
 import { shiftIsoDate } from "./time";
 
 export type VergleichAktivitaet = {
@@ -32,11 +34,58 @@ export type WochenKennzahl = {
   deltaTon: "gut" | "neutral";
 };
 
+export type VergleichEinheit = {
+  titel: string;
+  familie: SportFamilie | null;
+  minuten: number;
+  km: number;
+  avgHr: number | null;
+};
+
+export type VergleichTag = {
+  date: string;
+  minuten: number;
+  einheiten: VergleichEinheit[];
+};
+
+export type SportAnteil = {
+  familie: SportFamilie | null;
+  label: string;
+  minuten: number;
+  einheiten: number;
+};
+
 export type Wochenvergleich = {
   von: string;
   bis: string;
   kennzahlen: WochenKennzahl[];
+  /** Die sieben Tage des Fensters, chronologisch — heute zuletzt. */
+  tage: VergleichTag[];
+  /** Die sieben Tage davor, gleich ausgerichtet: tage[i] und vorherTage[i] sind eine Woche auseinander. */
+  vorherTage: VergleichTag[];
+  /** Minuten je Sportart, absteigend — fuer beide Wochen. */
+  sportAnteile: SportAnteil[];
+  sportAnteileVorher: SportAnteil[];
+  /** Tage mit mindestens einer Einheit. */
+  trainingstage: number;
+  trainingstageVorher: number;
+  laengste: (VergleichEinheit & { date: string }) | null;
 };
+
+export const FAMILIE_LABEL: Record<string, string> = {
+  lauf: "Laufen",
+  rad: "Rad",
+  schwimmen: "Schwimmen",
+  kraft: "Kraft",
+  fussball: "Fussball",
+  ski: "Ski",
+  mx: "Motocross",
+  sonst: "Anderes",
+};
+
+export function familieLabel(f: SportFamilie | null): string {
+  return f ? (FAMILIE_LABEL[f] ?? f) : "Anderes";
+}
 
 function paceText(minProKm: number): string {
   const m = Math.floor(minProKm);
@@ -72,12 +121,45 @@ function prozent(neu: number, alt: number): string | null {
   return `${p > 0 ? "+" : "−"}${Math.abs(p)} %`;
 }
 
+function tageDesFensters(liste: VergleichAktivitaet[], von: string): VergleichTag[] {
+  const tage: VergleichTag[] = [];
+  for (let i = 0; i < 7; i++) {
+    const date = shiftIsoDate(von, i);
+    const einheiten = liste
+      .filter((a) => a.date === date && a.durationMin > 0)
+      .map((a) => ({
+        titel: a.title?.trim() || a.type?.trim() || "Einheit",
+        familie: sportFamilie(a.title, a.type),
+        minuten: Math.round(a.durationMin),
+        km: a.distanceKm,
+        avgHr: a.avgHr ?? null,
+      }));
+    tage.push({ date, minuten: einheiten.reduce((s, e) => s + e.minuten, 0), einheiten });
+  }
+  return tage;
+}
+
+function anteile(tage: VergleichTag[]): SportAnteil[] {
+  const map = new Map<string, SportAnteil>();
+  for (const t of tage)
+    for (const e of t.einheiten) {
+      const key = e.familie ?? "sonst";
+      const a = map.get(key) ?? { familie: e.familie, label: familieLabel(e.familie), minuten: 0, einheiten: 0 };
+      a.minuten += e.minuten;
+      a.einheiten += 1;
+      map.set(key, a);
+    }
+  return [...map.values()].sort((a, b) => b.minuten - a.minuten);
+}
+
 export function baueWochenvergleich(aktivitaeten: VergleichAktivitaet[], heute: string): Wochenvergleich {
   const von = shiftIsoDate(heute, -6);
   const vorherVon = shiftIsoDate(heute, -13);
   const vorherBis = shiftIsoDate(heute, -7);
-  const jetzt = summiere(aktivitaeten.filter((a) => a.date >= von && a.date <= heute));
-  const vorher = summiere(aktivitaeten.filter((a) => a.date >= vorherVon && a.date <= vorherBis));
+  const jetztListe = aktivitaeten.filter((a) => a.date >= von && a.date <= heute);
+  const vorherListe = aktivitaeten.filter((a) => a.date >= vorherVon && a.date <= vorherBis);
+  const jetzt = summiere(jetztListe);
+  const vorher = summiere(vorherListe);
 
   const pace = jetzt.laufKm > 0 ? jetzt.laufMin / jetzt.laufKm : null;
   const paceVorher = vorher.laufKm > 0 ? vorher.laufMin / vorher.laufKm : null;
@@ -135,5 +217,22 @@ export function baueWochenvergleich(aktivitaeten: VergleichAktivitaet[], heute: 
     },
   ];
 
-  return { von, bis: heute, kennzahlen };
+  const tage = tageDesFensters(jetztListe, von);
+  const vorherTage = tageDesFensters(vorherListe, vorherVon);
+  let laengste: Wochenvergleich["laengste"] = null;
+  for (const t of tage)
+    for (const e of t.einheiten) if (!laengste || e.minuten > laengste.minuten) laengste = { ...e, date: t.date };
+
+  return {
+    von,
+    bis: heute,
+    kennzahlen,
+    tage,
+    vorherTage,
+    sportAnteile: anteile(tage),
+    sportAnteileVorher: anteile(vorherTage),
+    trainingstage: tage.filter((t) => t.einheiten.length > 0).length,
+    trainingstageVorher: vorherTage.filter((t) => t.einheiten.length > 0).length,
+    laengste,
+  };
 }

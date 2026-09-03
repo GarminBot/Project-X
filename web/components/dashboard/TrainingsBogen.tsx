@@ -67,7 +67,18 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
   // Ueberfahren zeigt, Antippen haelt fest — ein zweiter Tipp loest wieder.
   const [ueberfahren, setUeberfahren] = useState<string | null>(null);
   const [festgehalten, setFestgehalten] = useState<string | null>(null);
+  // Der Tag unter dem Zeiger: der Marker auf der Linie folgt ihm tageweise —
+  // am Wochenanfang der Montag, weiter rechts der Dienstag, und so fort.
+  const [tagUnterZeiger, setTagUnterZeiger] = useState<string | null>(null);
   const aktiv = festgehalten ?? ueberfahren;
+
+  /** Welcher Tag der Woche liegt unter der Zeigerposition (0..1 der Trefferflaeche)? */
+  const tagAus = (w: BogenWoche, e: { clientX: number; currentTarget: Element }): string => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const anteil = box.width > 0 ? (e.clientX - box.left) / box.width : 0;
+    const i = Math.max(0, Math.min(6, Math.floor(anteil * 7)));
+    return w.tageDetail[i].date;
+  };
 
   // Auf dem Handy rollt das Bild in seinem Rahmen; beim Laden soll die
   // rechte Seite zu sehen sein — heute und der Plan, nicht KW 30. Kein
@@ -104,6 +115,10 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
 
   const diff = Math.round((bogen.ctlHeute - bogen.ctlStart) * 10) / 10;
   const woche = aktiv ? (bogen.wochen.find((w) => w.start === aktiv) ?? null) : null;
+  // Der markierte Tag: der unter dem Zeiger, sonst der letzte bekannte der Woche.
+  const tagDetail = woche
+    ? (woche.tageDetail.find((t) => t.date === tagUnterZeiger && t.ctl != null) ?? woche.tageDetail.find((t) => t.date === woche.bisTag) ?? null)
+    : null;
 
   // Das Offene: alles nach `bis` bis zum Achsenende.
   const offenVon = bogen.bis < bogen.bisAchse ? x(bogen.bis) + tagBreite : null;
@@ -238,18 +253,19 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
           </text>
           {anschluss && <circle cx={xm(anschluss.date)} cy={y(anschluss.ctl)} r={4} style={{ fill: "var(--brand)" }} />}
 
-          {/* Der Wert am Ende der aktiven Woche */}
-          {woche && woche.ctlBis != null && (
+          {/* Der markierte Tag: folgt dem Zeiger, sonst das Wochenende */}
+          {tagDetail && tagDetail.ctl != null && (
             <>
-              <circle cx={xm(woche.bisTag)} cy={y(woche.ctlBis)} r={3.5} style={{ fill: "var(--surface)", stroke: "var(--brand)" }} strokeWidth={1.5} />
+              <line x1={xm(tagDetail.date)} x2={xm(tagDetail.date)} y1={y(tagDetail.ctl)} y2={T + plotH} style={{ stroke: "var(--brand)" }} strokeWidth={1} strokeDasharray="2 3" opacity={0.6} />
+              <circle cx={xm(tagDetail.date)} cy={y(tagDetail.ctl)} r={3.5} style={{ fill: "var(--surface)", stroke: "var(--brand)" }} strokeWidth={1.5} />
               <text
-                x={xm(woche.bisTag)}
-                y={y(woche.ctlBis) - 8}
-                textAnchor={xm(woche.bisTag) > W - 60 ? "end" : "middle"}
+                x={xm(tagDetail.date)}
+                y={y(tagDetail.ctl) - 8}
+                textAnchor={xm(tagDetail.date) > W - 80 ? "end" : xm(tagDetail.date) < L + 80 ? "start" : "middle"}
                 fontSize="10"
                 style={{ fill: "var(--brand)", fontWeight: 600 }}
               >
-                {woche.ctlBis.toFixed(1)}
+                {wochentagKurz(tagDetail.date)} {kurzDatum(tagDetail.date)} · {tagDetail.ctl.toFixed(1)}
               </text>
             </>
           )}
@@ -314,15 +330,34 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
               aria-label={`KW ${w.kw}, ab ${kurzDatum(w.start)}`}
               aria-pressed={festgehalten === w.start}
               style={{ cursor: "pointer", outline: "none" }}
-              onMouseEnter={() => setUeberfahren(w.start)}
-              onMouseLeave={() => setUeberfahren(null)}
+              onMouseEnter={(e) => {
+                setUeberfahren(w.start);
+                setTagUnterZeiger(tagAus(w, e));
+              }}
+              onMouseMove={(e) => {
+                const d = tagAus(w, e);
+                setTagUnterZeiger((alt) => (alt === d ? alt : d));
+              }}
+              onMouseLeave={() => {
+                setUeberfahren(null);
+                setTagUnterZeiger(null);
+              }}
               onFocus={() => setUeberfahren(w.start)}
               onBlur={() => setUeberfahren(null)}
-              onClick={() => setFestgehalten((f) => (f === w.start ? null : w.start))}
+              onClick={(e) => {
+                setFestgehalten((f) => (f === w.start ? null : w.start));
+                setTagUnterZeiger(tagAus(w, e));
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
                   setFestgehalten((f) => (f === w.start ? null : w.start));
+                } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  // Pfeiltasten wandern tageweise durch die Woche.
+                  e.preventDefault();
+                  const i = w.tageDetail.findIndex((t) => t.date === tagUnterZeiger);
+                  const naechster = Math.max(0, Math.min(6, (i < 0 ? (e.key === "ArrowLeft" ? 7 : -1) : i) + (e.key === "ArrowLeft" ? -1 : 1)));
+                  setTagUnterZeiger(w.tageDetail[naechster].date);
                 }
               }}
             />
@@ -363,7 +398,7 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
           Tagesraster, nicht als schwebende Karte. */}
       <div aria-live="polite" className="mt-3 min-h-[3.4rem] border-t border-hairline pt-3 text-[12.5px] leading-relaxed">
         {woche ? (
-          <WochenAnsicht woche={woche} heute={bogen.heute} festgehalten={festgehalten === woche.start} />
+          <WochenAnsicht woche={woche} heute={bogen.heute} festgehalten={festgehalten === woche.start} markiert={tagDetail?.date ?? null} />
         ) : (
           <p className="text-faint">
             Eine Woche überfahren oder antippen: Tag für Tag die Einheiten, ihre Last, und was sie mit der Fitness gemacht haben.
@@ -410,7 +445,18 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
   );
 }
 
-function WochenAnsicht({ woche, heute, festgehalten }: { woche: BogenWoche; heute: string; festgehalten: boolean }) {
+function WochenAnsicht({
+  woche,
+  heute,
+  festgehalten,
+  markiert,
+}: {
+  woche: BogenWoche;
+  heute: string;
+  festgehalten: boolean;
+  /** Der Tag, der gerade auf der Linie markiert ist — im Raster hervorgehoben. */
+  markiert: string | null;
+}) {
   const artText =
     woche.art === "ist" ? "gemessen" : woche.art === "laufend" ? "laufende Woche — gemessen bis heute, danach Plan" : "geplant";
   const wirkung = woche.ctlVon != null && woche.ctlBis != null ? Math.round((woche.ctlBis - woche.ctlVon) * 10) / 10 : null;
@@ -456,7 +502,7 @@ function WochenAnsicht({ woche, heute, festgehalten }: { woche: BogenWoche; heut
       <div className="mt-2 overflow-x-auto overscroll-x-contain">
         <ol className="grid min-w-[40rem] grid-cols-7 gap-x-2 border-t border-hairline pt-2">
           {woche.tageDetail.map((t) => (
-            <TagZelle key={t.date} tag={t} heute={heute} />
+            <TagZelle key={t.date} tag={t} heute={heute} markiert={t.date === markiert} />
           ))}
         </ol>
       </div>
@@ -464,12 +510,14 @@ function WochenAnsicht({ woche, heute, festgehalten }: { woche: BogenWoche; heut
   );
 }
 
-function TagZelle({ tag, heute }: { tag: BogenTagDetail; heute: string }) {
+function TagZelle({ tag, heute, markiert }: { tag: BogenTagDetail; heute: string; markiert: boolean }) {
   const istHeute = tag.date === heute;
   const einheiten = tag.einheiten.filter((e) => e.sessionTyp !== "ruhe");
   const ruhetag = tag.einheiten.some((e) => e.sessionTyp === "ruhe");
   return (
-    <li className="min-w-0 text-[11.5px] leading-snug">
+    <li
+      className={["min-w-0 rounded-[6px] px-1.5 py-1 text-[11.5px] leading-snug transition-colors duration-150", markiert ? "bg-brand/8" : ""].join(" ")}
+    >
       <p className={["tnum font-mono text-[10px] uppercase tracking-[0.08em]", istHeute ? "text-ink" : "text-faint"].join(" ")}>
         {wochentagKurz(tag.date)} {kurzDatum(tag.date)}
         {istHeute ? " · heute" : ""}
