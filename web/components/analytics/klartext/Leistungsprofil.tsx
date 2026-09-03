@@ -1,17 +1,20 @@
 /**
- * Leistung auf dem Rad: FTP, normalisierte Leistung je Fahrt im Verlauf,
- * Intensitaet und Watt je Puls, die staerksten Fahrten. Ehrlich ohne
- * Bestwertkurve — die braeuchte die Watt-Zeitreihe jeder Fahrt, die wir
- * bewusst nicht abrufen.
+ * Leistung auf dem Rad: FTP und Watt je Kilo, der Verlauf der normalisierten
+ * Leistung je Fahrt gegen die FTP und die Coggan-Baender, Intensitaet und
+ * Last der letzten Woche — und wo die Radminuten in den Leistungszonen
+ * landen, sobald die Uhr Watt-Zonen liefert. Ehrlich ohne Bestwertkurve:
+ * die braeuchte die Watt-Zeitreihe jeder Fahrt, die wir bewusst nicht
+ * abrufen.
  *
- * Links die Zahlen und die Liste, rechts der Verlauf: NP jeder Fahrt als
- * Punkt, die FTP als Linie, ein gleitender Schnitt als Richtung. Vorher
- * standen drei Zellen ueber die ganze Breite verteilt — viel Luft, wenig
- * Aussage.
+ * Vorher: drei Zellen ueber die Breite verteilt und eine Liste der
+ * staerksten Fahrten — "nicht wirklich aufschlussreich", und die FTP-Linie
+ * lag ausserhalb der Achse. Jetzt bekommt das Bild die volle Breite, die
+ * Achse reicht sicher ueber die FTP hinaus, und die Baender zeigen, in
+ * welcher Zone eine Fahrt lag.
  */
 
-import { datumPunkt, formatWert, glaetten } from "@/lib/svgChart";
-import { Kennzahlen, Legende } from "./Rahmen";
+import { formatWert, glaetten } from "@/lib/svgChart";
+import { Kennzahlen, Legende, type Kennzahl } from "./Rahmen";
 import Zeitreihe from "./Zeitreihe";
 
 export type LeistungsEinheit = {
@@ -26,18 +29,43 @@ export type LeistungsEinheit = {
   avgHr: number | null;
 };
 
+/** Coggan-Leistungszonen als Anteil der FTP (Obergrenzen) — dieselben wie in ZonenHeute. */
+const PCT_FTP = [0.55, 0.75, 0.9, 1.05, 1.2, 1.5];
+const ZONEN_NAMEN = ["Erholung", "Grundlage", "Tempo", "Schwelle", "VO2max", "Anaerob", "Neuromuskulär"];
+const ZONEN_FARBE = ["bg-tick", "bg-brand opacity-55", "bg-brand", "bg-amber-500", "bg-rose-500", "bg-rose-600", "bg-ink"];
+
 function dauer(min: number): string {
   const h = Math.floor(min / 60);
   const m = Math.round(min % 60);
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")} h` : `${m} Min`;
+  return h > 0 ? `${h} h ${m} min` : `${m} min`;
 }
 
-export default function Leistungsprofil({ ftpWatts, vonGarmin, einheiten }: { ftpWatts: number | null; vonGarmin: boolean; einheiten: LeistungsEinheit[] }) {
+function tageZurueck(iso: string, tage: number): string {
+  const t = new Date(`${iso}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() - tage);
+  return t.toISOString().slice(0, 10);
+}
+
+export default function Leistungsprofil({
+  ftpWatts,
+  vonGarmin,
+  gewichtKg,
+  heute,
+  wattZonen,
+  wattZonenFahrten,
+  einheiten,
+}: {
+  ftpWatts: number | null;
+  vonGarmin: boolean;
+  gewichtKg: number | null;
+  heute: string;
+  /** Minuten je Coggan-Zone 1-7 aus den Watt-Zonen der Uhr, ueber den Zeitraum. */
+  wattZonen: number[];
+  wattZonenFahrten: number;
+  einheiten: LeistungsEinheit[];
+}) {
   const gemessen = einheiten.filter((e) => e.gemessen).slice().sort((a, b) => a.date.localeCompare(b.date));
   const geschaetzt = einheiten.length - gemessen.length;
-  const schnitt = gemessen.length ? Math.round(gemessen.reduce((s, e) => s + e.watts, 0) / gemessen.length) : null;
-  const beste = [...gemessen].sort((a, b) => b.watts - a.watts).slice(0, 6);
-  const max = beste[0]?.watts ?? null;
 
   if (ftpWatts == null && gemessen.length === 0) {
     return (
@@ -48,121 +76,134 @@ export default function Leistungsprofil({ ftpWatts, vonGarmin, einheiten }: { ft
     );
   }
 
-  // Intensitaet (IF = NP/FTP), Last (TSS = h × IF² × 100) und Watt je Puls —
-  // die Standardgroessen der Leistungsanalyse, alle aus dem, was der Sync
-  // ohnehin speichert.
+  // Intensitaet (IF = NP/FTP) und Last (TSS = h × IF² × 100) — die
+  // Standardgroessen der Leistungsanalyse, aus dem, was der Sync ohnehin hat.
   const intensitaet = (e: LeistungsEinheit) => (ftpWatts ? e.watts / ftpWatts : null);
   const last = (e: LeistungsEinheit) => {
     const i = intensitaet(e);
     return i != null ? Math.round((e.durationMin / 60) * i * i * 100) : null;
   };
-  const wattJePuls = (e: LeistungsEinheit) => (e.avgHr ? Math.round((e.watts / e.avgHr) * 100) / 100 : null);
+  const schnitt = gemessen.length ? Math.round(gemessen.reduce((s, e) => s + e.watts, 0) / gemessen.length) : null;
+  const beste = gemessen.reduce<LeistungsEinheit | null>((b, e) => (b == null || e.watts > b.watts ? e : b), null);
   const ifWerte = gemessen.map(intensitaet).filter((v): v is number => v != null);
   const ifSchnitt = ifWerte.length ? ifWerte.reduce((s, v) => s + v, 0) / ifWerte.length : null;
-  const wpWerte = gemessen.map(wattJePuls).filter((v): v is number => v != null);
-  const wpSchnitt = wpWerte.length ? wpWerte.reduce((s, v) => s + v, 0) / wpWerte.length : null;
+  const seit7 = tageZurueck(heute, 6);
+  const last7 = gemessen.filter((e) => e.date >= seit7).reduce((s, e) => s + (last(e) ?? 0), 0);
+  const fahrten7 = gemessen.filter((e) => e.date >= seit7).length;
+  const wKg = ftpWatts != null && gewichtKg != null && gewichtKg > 25 ? ftpWatts / gewichtKg : null;
+
+  const zellen: Kennzahl[] = [
+    { label: "FTP", wert: ftpWatts != null ? String(ftpWatts) : null, einheit: "W", leerGrund: "keine FTP", notiz: ftpWatts != null ? (vonGarmin ? "von Garmin" : "selbst eingetragen") : null },
+    { label: "Watt je Kilo", wert: wKg != null ? wKg.toFixed(2) : null, einheit: "W/kg", leerGrund: gewichtKg == null ? "kein Gewicht" : "keine FTP", notiz: wKg != null ? (wKg >= 4 ? "ambitioniert — ab 4.0" : wKg >= 3 ? "solide — 3.0 bis 4.0" : "Einstieg — unter 3.0") : null },
+    { label: "Beste Fahrt", wert: beste ? String(beste.watts) : null, einheit: "W NP", leerGrund: "keine Messung", notiz: beste && ftpWatts ? `${Math.round((beste.watts / ftpWatts) * 100)} % der FTP · ${beste.title}` : (beste?.title ?? null) },
+    { label: "Schnitt", wert: schnitt != null ? String(schnitt) : null, einheit: "W NP", leerGrund: "keine Messung", notiz: schnitt != null ? `${gemessen.length} ${gemessen.length === 1 ? "Fahrt" : "Fahrten"} mit Messer` : null },
+    {
+      label: "Ø Intensität",
+      wert: ifSchnitt != null ? ifSchnitt.toFixed(2) : null,
+      einheit: "IF",
+      leerGrund: ftpWatts ? "keine Messung" : "braucht die FTP",
+      notiz: ifSchnitt != null ? (ifSchnitt < 0.75 ? "Grundlage — unter 0.75" : ifSchnitt < 0.85 ? "Tempo — 0.75 bis 0.85" : "hart — ab 0.85 der FTP") : null,
+    },
+    { label: "Rad-Last, 7 Tage", wert: ftpWatts != null ? String(last7) : null, einheit: "TSS", leerGrund: "braucht die FTP", notiz: fahrten7 > 0 ? `${fahrten7} ${fahrten7 === 1 ? "Fahrt" : "Fahrten"} · h × IF² × 100` : "keine Fahrt mit Messer" },
+  ];
 
   const werte = gemessen.map((e) => e.watts);
   const detail = gemessen.map((e) => {
     const i = intensitaet(e);
     const l = last(e);
-    const wp = wattJePuls(e);
-    return [
-      e.title,
-      `NP ${e.watts} W`,
-      i != null ? `IF ${i.toFixed(2)}` : null,
-      dauer(e.durationMin),
-      e.distanceKm != null ? `${formatWert(e.distanceKm, "eine")} km` : null,
-      e.avgHr != null ? `Ø ${e.avgHr} bpm` : null,
-      wp != null ? `${wp.toFixed(2)} W/bpm` : null,
-      l != null ? `Last ${l}` : null,
-    ]
+    return [e.title, `NP ${e.watts} W`, i != null ? `IF ${i.toFixed(2)}` : null, dauer(e.durationMin), e.distanceKm != null ? `${formatWert(e.distanceKm, "eine")} km` : null, e.avgHr != null ? `Ø ${e.avgHr} bpm` : null, l != null ? `Last ${l}` : null]
       .filter(Boolean)
       .join(" · ");
   });
+  // Die Achse reicht sicher ueber die FTP hinaus — vorher lag die Linie
+  // oberhalb des Bildrands und fehlte, obwohl die Legende sie nannte.
+  const obere = Math.ceil(Math.max(ftpWatts != null ? ftpWatts * 1.25 : 0, ...werte.map((w) => w * 1.1), 100) / 25) * 25;
+  const baender = ftpWatts != null
+    ? [
+        { von: ftpWatts * 0.55, bis: ftpWatts * 0.75, farbe: "brand" as const, label: "Grundlage" },
+        { von: ftpWatts * 0.9, bis: ftpWatts * 1.05, farbe: "amber" as const, label: "Schwelle" },
+        { von: ftpWatts * 1.05, bis: obere, farbe: "rose" as const, label: "über der FTP" },
+      ]
+    : [];
+
+  const zonenSumme = wattZonen.reduce((s, m) => s + m, 0);
+  const zonenMax = Math.max(1, ...wattZonen);
+  const zonenGrenze = (i: number) => {
+    if (ftpWatts == null) return null;
+    const unten = i === 0 ? null : Math.round(ftpWatts * PCT_FTP[i - 1]) + 1;
+    const oben = i === ZONEN_NAMEN.length - 1 ? null : Math.round(ftpWatts * PCT_FTP[i]);
+    return unten == null ? `<${oben} W` : oben == null ? `>${unten} W` : `${unten}–${oben} W`;
+  };
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10">
-        <div className="space-y-5">
-          <Kennzahlen
-            klein
-            zellen={[
-              { label: "FTP", wert: ftpWatts != null ? String(ftpWatts) : null, einheit: "W", leerGrund: "keine FTP", notiz: ftpWatts != null ? (vonGarmin ? "von Garmin" : "selbst eingetragen") : null },
-              { label: "Beste Fahrt", wert: max != null ? String(max) : null, einheit: "W NP", leerGrund: "keine Messung", notiz: max != null && ftpWatts ? `${Math.round((max / ftpWatts) * 100)} % der FTP` : null },
-              { label: "Schnitt", wert: schnitt != null ? String(schnitt) : null, einheit: "W NP", leerGrund: "keine Messung", notiz: schnitt != null ? `${gemessen.length} ${gemessen.length === 1 ? "Fahrt" : "Fahrten"} mit Messer` : null },
-              {
-                label: "Ø Intensität",
-                wert: ifSchnitt != null ? ifSchnitt.toFixed(2) : null,
-                einheit: "IF",
-                leerGrund: ftpWatts ? "keine Messung" : "braucht die FTP",
-                notiz: ifSchnitt != null ? (ifSchnitt < 0.75 ? "Grundlage — unter 0.75" : ifSchnitt < 0.85 ? "Tempo — 0.75 bis 0.85" : "hart — ab 0.85 der FTP") : null,
-              },
-              { label: "Watt je Puls", wert: wpSchnitt != null ? wpSchnitt.toFixed(2) : null, einheit: "W/bpm", leerGrund: "kein Puls dazu", notiz: wpSchnitt != null ? "steigt, wenn die Grundlage besser wird" : null },
-            ]}
-          />
-          {beste.length > 0 ? (
-            <div>
-              <p className="mb-2 text-[12.5px] text-muted">Die stärksten Fahrten im Zeitraum, normalisierte Leistung</p>
-              <ol className="divide-y divide-hairline border-t border-hairline">
-                {beste.map((e, i) => {
-                  const iw = intensitaet(e);
-                  const l = last(e);
-                  return (
-                    <li key={`${e.date}-${i}`} className="grid grid-cols-[3.4rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2 text-[12.5px]">
-                      <span className="tnum font-mono text-[11px] text-faint">{datumPunkt(e.date)}</span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-ink">{e.title}</span>
-                        <span className="block text-[11.5px] text-muted">
-                          {dauer(e.durationMin)}
-                          {e.distanceKm != null ? ` · ${formatWert(e.distanceKm, "eine")} km` : ""}
-                          {e.avgHr != null ? ` · Ø ${e.avgHr} bpm` : ""}
-                          {l != null ? ` · Last ${l}` : ""}
-                        </span>
-                      </span>
-                      <span className="text-right">
-                        <span className="tnum block font-[family-name:var(--font-display)] text-[17px] font-medium leading-none text-ink">
-                          {e.watts} <span className="text-[11px] font-normal text-muted">W</span>
-                        </span>
-                        <span className="mt-1 flex items-center justify-end gap-1.5">
-                          <span className="h-1 w-16 overflow-hidden rounded-full bg-surface-2">
-                            <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.round((e.watts / (max ?? e.watts)) * 100)}%` }} />
-                          </span>
-                          <span className="tnum w-12 font-mono text-[10.5px] text-faint">{iw != null ? `IF ${iw.toFixed(2)}` : ""}</span>
-                        </span>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          ) : null}
-        </div>
-        <div>
-          <Zeitreihe
-            tage={gemessen.map((e) => e.date)}
-            serien={[
-              { name: "NP je Fahrt", werte, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
-              { name: "Trend", werte: glaetten(werte, 5), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
-            ]}
-            links={{ einheit: "W NP", min: 0 }}
-            linien={ftpWatts != null ? [{ wert: ftpWatts, label: `FTP ${ftpWatts} W`, farbe: "ink" }] : []}
-            detail={detail}
-            beschreibung="Normalisierte Leistung je Fahrt"
-            hoehe={260}
-            leer="Noch keine Fahrt mit Leistungsmesser in diesem Zeitraum."
-          />
-          <Legende
-            eintraege={[
-              { farbe: "brand", label: "NP je Fahrt", art: "punkt" },
-              { farbe: "brand", label: "Trend über fünf Fahrten" },
-              ...(ftpWatts != null ? [{ farbe: "ink" as const, label: "FTP", art: "gestrichelt" as const }] : []),
-            ]}
-          />
-        </div>
+    <div className="space-y-5">
+      <Kennzahlen zellen={zellen} />
+      <div>
+        <Zeitreihe
+          tage={gemessen.map((e) => e.date)}
+          serien={[
+            { name: "NP je Fahrt", werte, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
+            { name: "Trend", werte: glaetten(werte, 5), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
+          ]}
+          links={{ einheit: "W NP", min: 0, max: obere }}
+          baender={baender}
+          linien={ftpWatts != null ? [{ wert: ftpWatts, label: `FTP ${ftpWatts} W`, farbe: "ink" }] : []}
+          detail={detail}
+          beschreibung="Normalisierte Leistung je Fahrt"
+          hoehe={300}
+          leer="Noch keine Fahrt mit Leistungsmesser in diesem Zeitraum."
+        />
+        <Legende
+          eintraege={[
+            { farbe: "brand", label: "NP je Fahrt", art: "punkt" },
+            { farbe: "brand", label: "Trend über fünf Fahrten" },
+            ...(ftpWatts != null
+              ? [
+                  { farbe: "ink" as const, label: `FTP ${ftpWatts} W`, art: "gestrichelt" as const },
+                  { farbe: "brand" as const, label: "Band Grundlage (55–75 %)", art: "balken" as const },
+                  { farbe: "amber" as const, label: "Band Schwelle (90–105 %)", art: "balken" as const },
+                  { farbe: "rose" as const, label: "über der FTP", art: "balken" as const },
+                ]
+              : []),
+          ]}
+        />
       </div>
+
+      {zonenSumme > 0 ? (
+        <div>
+          <p className="mb-2 text-[12.5px] font-medium text-ink">
+            Zeit in den Leistungszonen{" "}
+            <span className="font-normal text-muted">
+              · {dauer(zonenSumme)} aus {wattZonenFahrten} {wattZonenFahrten === 1 ? "Fahrt" : "Fahrten"} mit Watt-Zonen der Uhr
+            </span>
+          </p>
+          <ol className="grid gap-x-10 gap-y-2 md:grid-cols-2">
+            {wattZonen.map((m, i) => {
+              const pct = Math.round((m / zonenSumme) * 100);
+              const grenze = zonenGrenze(i);
+              return (
+                <li key={i} className="flex items-center gap-3 text-[12px]">
+                  <span className="w-[8.5rem] shrink-0 leading-tight">
+                    <span className="tnum font-mono text-[10.5px] uppercase text-faint">Z{i + 1} </span>
+                    <span className="text-muted">{ZONEN_NAMEN[i]}</span>
+                    {grenze ? <span className="tnum block font-mono text-[10px] text-faint">{grenze}</span> : null}
+                  </span>
+                  <span className="h-3.5 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-surface-2">
+                    <span className={`block h-full rounded-[2px] ${ZONEN_FARBE[i]}`} style={{ width: `${Math.max(m > 0 ? 2 : 0, (m / zonenMax) * 100)}%` }} />
+                  </span>
+                  <span className="tnum w-[4.6rem] shrink-0 whitespace-nowrap text-right font-mono text-[11px] text-muted">
+                    {pct} %<span className="block text-[9.5px] text-faint">{dauer(m)}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      ) : null}
+
       <p className="text-[12px] text-faint">
         NP ist die normalisierte Leistung der ganzen Fahrt, IF ihr Anteil an der FTP, Last die daraus gerechnete Trainingslast (h × IF² × 100). Keine Bestwertkurve über 5 s bis 20 min — die bräuchte die Watt-Zeitreihe jeder Fahrt.
+        {zonenSumme === 0 ? " Zeit in den Leistungszonen erscheint, sobald die Uhr Watt-Zonen je Fahrt liefert." : ""}
         {geschaetzt > 0 ? ` ${geschaetzt} ${geschaetzt === 1 ? "Fahrt hat" : "Fahrten haben"} nur von Strava geschätzte Watt und zählt hier nicht.` : ""}
       </p>
     </div>

@@ -225,11 +225,13 @@ export default function Streu({
 
   return (
     <div>
+      {/* Ueber die volle Breite und hoeher — die kleinen Zahlen an den Achsen
+          waren in der halben Spalte kaum lesbar. */}
       <div className="hidden md:block">
-        <Bild W={1000} H={260} {...gemeinsam} />
+        <Bild W={1000} H={340} {...gemeinsam} />
       </div>
       <div className="md:hidden">
-        <Bild W={400} H={220} {...gemeinsam} />
+        <Bild W={400} H={240} {...gemeinsam} />
       </div>
       <p aria-live="polite" className="mt-2 min-h-[1.5rem] text-[12.5px] leading-snug text-muted">
         <span className="tnum font-mono text-[11px] text-ink">{datumPunkt(a.date)}</span>

@@ -113,7 +113,7 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     wann:
       "\"Ich hatte gestern Fussballmatch\", \"war brutal hart, RPE 8\", \"Strava zeigt 12 km, es waren 14\", \"diese Aktivität ist Quatsch, lösch sie\".",
     achtung:
-      "'add' verlangt title und durationMin über 0; ein gleichnamiger Eintrag am selben Tag wird nicht doppelt angelegt. 'rate' braucht eine aufgezeichnete Einheit — für Fussball, Kraft oder Yoga ohne Uhr gibt es keine, dort 'add' mit rpe und feeling in EINEM Aufruf. 'delete' braucht die activityId und ist unwiderruflich; ein Grabstein verhindert, dass der Sync die Einheit zurückbringt. Der korrigierte Wert aus 'update' überlebt den nächsten Sync.",
+      "'add' verlangt title und durationMin über 0; ein gleichnamiger Eintrag am selben Tag wird nicht doppelt angelegt. Nennt der Athlet eine Uhrzeit (\"von 19:30 bis 21:00\"), IMMER startTime mitgeben — ohne sie steht die Einheit nicht auf dem Zeitstrahl des Dashboards; nachtragbar mit update. 'rate' braucht eine aufgezeichnete Einheit — für Fussball, Kraft oder Yoga ohne Uhr gibt es keine, dort 'add' mit rpe und feeling in EINEM Aufruf. 'delete' braucht die activityId und ist unwiderruflich; ein Grabstein verhindert, dass der Sync die Einheit zurückbringt. Der korrigierte Wert aus 'update' überlebt den nächsten Sync.",
   },
   {
     gruppe: "Erfassen",

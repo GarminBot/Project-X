@@ -78,14 +78,16 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
   const lauf = hfZonen(settings?.lthrRun, settings?.customZones?.run);
   const ftp = settings?.ftpWatts;
 
+  // Jede Zelle traegt ihre Einheit — "149–164" allein liest sich in der
+  // Pulsreihe wie in der Wattreihe gleich, und genau das soll es nicht.
   const hfZellen = (z: { z1: number; z2: number; z3: number; z4: number }): Zelle[] =>
-    [`<${z.z1}`, `${z.z1}–${z.z2}`, `${z.z2}–${z.z3}`, `${z.z3}–${z.z4}`, `>${z.z4}`].map((bereich, i) => ({ z: `Z${i + 1}`, name: ZONEN_NAMEN[i], bereich }));
+    [`<${z.z1} bpm`, `${z.z1}–${z.z2} bpm`, `${z.z2}–${z.z3} bpm`, `${z.z3}–${z.z4} bpm`, `>${z.z4} bpm`].map((bereich, i) => ({ z: `Z${i + 1}`, name: ZONEN_NAMEN[i], bereich }));
 
   const leistungZellen: Zelle[] | null = ftp
     ? LEISTUNG_NAMEN.map((name, i) => {
         const unten = i === 0 ? null : Math.round(ftp * PCT_FTP[i - 1]) + 1;
         const oben = i === LEISTUNG_NAMEN.length - 1 ? null : Math.round(ftp * PCT_FTP[i]);
-        const bereich = unten == null ? `<${oben} W` : oben == null ? `>${unten} W` : `${unten}–${oben}`;
+        const bereich = unten == null ? `<${oben} W` : oben == null ? `>${unten} W` : `${unten}–${oben} W`;
         return { z: `Z${i + 1}`, name, bereich };
       })
     : null;

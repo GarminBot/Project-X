@@ -1802,6 +1802,13 @@ export async function addManualActivity(
     avgHr: number | null;
     rpe: number | null;
     feeling: string | null;
+    /**
+     * Ortszeit des Starts als "YYYY-MM-DD HH:MM:SS" (dieselbe Form wie Garmins
+     * startTimeLocal). Ohne sie hat die Einheit auf dem Zeitstrahl des
+     * Dashboards keinen Platz — "Fussballtraining 19:30 bis 21:00" stand
+     * sonst nur in der Liste, nicht an seiner Uhrzeit.
+     */
+    startedAt?: string | null;
   },
 ) {
   await db.insert(activitiesTable).values({
@@ -1816,7 +1823,18 @@ export async function addManualActivity(
     source: "Manuell",
     rpe: a.rpe,
     feeling: a.feeling,
+    startedAt: a.startedAt ?? null,
   });
+}
+
+/** Startzeit einer Einheit nachtragen (Ortszeit, "YYYY-MM-DD HH:MM:SS"). */
+export async function setActivityStartedAt(userId: string, id: string, startedAt: string): Promise<boolean> {
+  const r = await db
+    .update(activitiesTable)
+    .set({ startedAt })
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)))
+    .returning({ id: activitiesTable.id });
+  return r.length > 0;
 }
 
 // Im Gespraech nennt der Athlet "der Longrun gestern", keine UUID — deshalb

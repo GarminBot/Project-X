@@ -198,3 +198,18 @@ export function ortszeitAusStempel(roh: string | null | undefined): string | nul
   const m = /\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(roh);
   return m ? `${m[1]}:${m[2]}` : null;
 }
+
+/**
+ * "19:30" an einem Tag zu "YYYY-MM-DD 19:30:00" — die Ortszeit-Form, in der
+ * Garmin startTimeLocal liefert und die der Zeitstrahl (lib/tagesachse.ts,
+ * stundeAusZeitstempel) liest. Null bei allem, was keine Uhrzeit ist.
+ */
+export function startedAtAusUhrzeit(dateIso: string, uhrzeit: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return null;
+  const m = /^\s*(\d{1,2})[:.](\d{2})\s*(?:uhr)?\s*$/i.exec(uhrzeit);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return `${dateIso} ${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00`;
+}

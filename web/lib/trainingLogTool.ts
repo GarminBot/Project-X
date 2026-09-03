@@ -24,9 +24,10 @@ import {
   deleteActivity,
   getActivityByDateAndTitle,
   korrigiereAktivitaet,
+  setActivityStartedAt,
   updateActivityFeedback,
 } from "./repo";
-import { todayIsoZurich } from "./time";
+import { startedAtAusUhrzeit, todayIsoZurich } from "./time";
 
 export type TrainingLogToolInput = {
   action: "add" | "rate" | "update" | "delete";
@@ -34,6 +35,8 @@ export type TrainingLogToolInput = {
   title?: string;
   type?: string;
   durationMin?: number;
+  /** Uhrzeit des Starts, "HH:MM" in der Ortszeit des Athleten. */
+  startTime?: string;
   distanceKm?: number;
   avgHr?: number;
   rpe?: number;
@@ -66,6 +69,10 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
       title: { type: "string", description: "Kurztitel, z.B. 'Fussballmatch'." },
       type: { type: "string", description: "Lauf, Rad, Schwimmen, Kraft, Fussball, Yoga, Sonstiges." },
       durationMin: { type: "integer", description: "Minuten." },
+      startTime: {
+        type: "string",
+        description: "Startzeit HH:MM (Ortszeit), z.B. 19:30 — nennt der Athlet eine Uhrzeit oder einen Zeitraum, IMMER mitgeben: nur so steht die Einheit auf dem Zeitstrahl des Dashboards. Auch bei update nachtragbar.",
+      },
       distanceKm: { type: "number", description: "km. Bei Kraft/Yoga weglassen." },
       avgHr: { type: "integer" },
       rpe: { type: "integer", description: "Belastungsempfinden 1-10." },
@@ -118,6 +125,18 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     if (input.avgHr != null && (input.avgHr < 30 || input.avgHr > 230)) {
       return `${input.avgHr} bpm ist nicht plausibel — nichts geändert.`;
     }
+    // Die Startzeit nachtragen — die haeufigste Korrektur an einer von Hand
+    // erfassten Einheit: beim Anlegen oft nicht genannt, und ohne sie steht
+    // die Einheit nicht auf dem Zeitstrahl.
+    const startedAt = input.startTime != null ? startedAtAusUhrzeit(date, input.startTime) : null;
+    if (input.startTime != null && !startedAt) return `"${input.startTime}" ist keine Uhrzeit — erwartet wird HH:MM.`;
+    const nurStart = startedAt != null && input.distanceKm == null && input.durationMin == null && input.avgHr == null;
+    if (nurStart) {
+      const ok = await setActivityStartedAt(userId, id, startedAt);
+      if (!ok) return "Keine Aktivität mit dieser id gefunden — nichts geändert.";
+      revalidateAll();
+      return `Startzeit ${input.startTime} gesetzt — die Einheit steht jetzt auf dem Zeitstrahl.`;
+    }
     const r = await korrigiereAktivitaet(userId, id, {
       distanceKm: input.distanceKm,
       durationMin: input.durationMin,
@@ -125,12 +144,13 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     });
     if (!r.ok) {
       return r.felder.length === 0
-        ? "Kein Wert zum Korrigieren angegeben — nenne Distanz, Dauer oder Puls."
+        ? "Kein Wert zum Korrigieren angegeben — nenne Distanz, Dauer, Puls oder Startzeit."
         : "Keine Aktivität mit dieser id gefunden — nichts geändert.";
     }
+    if (startedAt) await setActivityStartedAt(userId, id, startedAt);
     revalidateAll();
     const label: Record<string, string> = { distanceKm: "Distanz", durationMin: "Dauer", avgHr: "Ø Puls" };
-    return `Korrigiert: ${r.felder.map((f) => label[f] ?? f).join(", ")}. Der Wert bleibt so — der nächste Sync überschreibt ihn nicht mehr.`;
+    return `Korrigiert: ${[...r.felder.map((f) => label[f] ?? f), ...(startedAt ? ["Startzeit"] : [])].join(", ")}. Der Wert bleibt so — der nächste Sync überschreibt ihn nicht mehr.`;
   }
 
   if (input.action === "rate") {
@@ -186,6 +206,8 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
 
   const existing = await getActivityByDateAndTitle(userId, date, input.title);
   if (existing) return `"${input.title}" ist für ${date} bereits erfasst (id ${existing.id}).`;
+  const startedAt = input.startTime != null ? startedAtAusUhrzeit(date, input.startTime) : null;
+  if (input.startTime != null && !startedAt) return `"${input.startTime}" ist keine Uhrzeit — erwartet wird HH:MM.`;
 
   await addManualActivity(userId, {
     date,
@@ -196,11 +218,13 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     avgHr: input.avgHr ?? null,
     rpe: input.rpe ?? null,
     feeling: input.feeling ?? null,
+    startedAt,
   });
   revalidateAll();
   return (
     `"${input.title}" am ${date} erfasst (${input.durationMin} Min` +
-    `${input.distanceKm ? `, ${input.distanceKm} km` : ""}${input.rpe != null ? `, RPE ${input.rpe}/10` : ""}). ` +
-    "Zählt ab jetzt in Trainingslast und Ernährungsbedarf mit."
+    `${input.startTime ? `, ab ${input.startTime}` : ""}${input.distanceKm ? `, ${input.distanceKm} km` : ""}${input.rpe != null ? `, RPE ${input.rpe}/10` : ""}). ` +
+    "Zählt ab jetzt in Trainingslast und Ernährungsbedarf mit." +
+    (startedAt ? "" : " Ohne Startzeit steht sie nicht auf dem Zeitstrahl — nenne sie mit startTime, wenn der Athlet eine Uhrzeit sagt.")
   );
 }

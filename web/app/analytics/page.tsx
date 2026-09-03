@@ -41,7 +41,7 @@ import {
   lastZeilenWarnung,
 } from "@/lib/trainingLoad";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
-import { computeConsistencyHeatmap, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
+import { computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
@@ -63,7 +63,7 @@ import Zeitreihe from "@/components/analytics/klartext/Zeitreihe";
 import Reiter from "@/components/analytics/klartext/Reiter";
 import Heute from "@/components/analytics/klartext/Heute";
 import ZonenHeute, { hfZonen } from "@/components/analytics/klartext/ZonenHeute";
-import Wochenbalken, { type BalkenGruppe, type RasterWoche } from "@/components/analytics/klartext/Wochenbalken";
+import Wochenbalken, { type BalkenGruppe } from "@/components/analytics/klartext/Wochenbalken";
 import Zonenverteilung, { type ZonenGruppe } from "@/components/analytics/klartext/Zonenverteilung";
 import Streu from "@/components/analytics/klartext/Streu";
 import Leistungsprofil from "@/components/analytics/klartext/Leistungsprofil";
@@ -188,12 +188,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     (d) => `Fitness ${d.ctl.toFixed(1)} · Ermüdung ${d.atl.toFixed(1)} · Form ${d.tsb > 0 ? "+" : ""}${d.tsb.toFixed(1)}${d.load > 0 ? ` · Tageslast ${Math.round(d.load)}` : " · Ruhetag"}`,
   );
 
-  // ── Woche fuer Woche: Volumen oben, jeder Tag derselben Woche darunter ───
-  // Beide Rechnungen zaehlen Kalenderwochen ab Montag bis zur laufenden
-  // Woche — Spalte i der Heatmap ist dieselbe Woche wie Balken i.
+  // ── Woche fuer Woche ─────────────────────────────────────────────────────
   const wochenBalken = Math.min(wochen, 26);
-  const heatmap = computeConsistencyHeatmap(imFenster, todayIso, wochenBalken);
-  const raster: RasterWoche[] = heatmap.map((woche) => ({ tage: woche.map((c) => ({ date: c.date, minutes: c.minutes, level: c.level })) }));
+  // Konsistenz als eine Zahl in der Kopfzeile: Tage mit Training im Fenster.
+  // Das Tagesraster unter den Balken war dem Nutzer zu unuebersichtlich.
+  const trainingsTage = new Set(imFenster.map((a) => a.date)).size;
   const volumen = computeWeeklyVolume(imFenster, todayIso, wochenBalken);
   const gruppen = (f: (w: (typeof volumen)[number]) => { rad: number; lauf: number; andere: number }): BalkenGruppe[] =>
     volumen.map((w) => {
@@ -245,6 +244,18 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       geschaetzt,
     };
   });
+
+  // ── Leistungszonen auf dem Rad (Coggan, aus den Watt-Zonenminuten der Uhr) ─
+  const wattZonen = [0, 0, 0, 0, 0, 0, 0];
+  let wattZonenFahrten = 0;
+  for (const a of imFenster) {
+    if (eimer(a.type) !== "ride") continue;
+    const detail = a.garminDetail as { zonenMinuten?: GarminZonenMinuten[] } | null | undefined;
+    const z = detail?.zonenMinuten?.filter((m) => m.einheit === "watt");
+    if (!z || z.length === 0) continue;
+    wattZonenFahrten++;
+    for (const m of z) if (m.zone >= 1 && m.zone <= 7) wattZonen[m.zone - 1] += m.minuten;
+  }
 
   // ── Tempo und Oekonomie ──────────────────────────────────────────────────
   // Jeder Punkt ist eine Einheit — mit ihrem Namen in der Erklaerungszeile,
@@ -486,8 +497,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <Abschnitt
             id="wochen-titel"
             titel="Woche für Woche"
-            meta={`${wochenBalken} Wochen · Volumen oben, jeder Tag darunter`}
-            satz="Oben das Volumen je Woche nach Sportart, darunter jeder Tag derselben Woche: dunkler heisst länger trainiert. Ein Muster ohne Lücken ist mehr wert als eine einzelne grosse Woche."
+            meta={`${wochenBalken} Wochen · ${trainingsTage} von ${fensterTage} Tagen mit Training`}
+            satz="Das Volumen je Woche nach Sportart — als Zeit, Distanz oder Anzahl Einheiten. Ein gleichmässiges Muster ist mehr wert als eine einzelne grosse Woche."
           >
             <Wochenbalken
               ansichten={[
@@ -495,9 +506,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 { name: "Distanz", einheit: "km", gruppen: gruppen((w) => ({ rad: w.rideKm, lauf: w.runKm, andere: w.otherKm })) },
                 { name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen((w) => ({ rad: w.rideSessions, lauf: w.runSessions, andere: w.otherSessions })) },
               ]}
-              raster={raster}
-              heute={todayIso}
-              beschreibung="Wochenvolumen je Sportart und Minuten je Tag"
+              beschreibung="Wochenvolumen je Sportart"
             />
           </Abschnitt>
 
@@ -508,7 +517,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           {/* ── LEISTUNG ───────────────────────────────────────────────── */}
           <Kapitel titel="Leistung" satz="Wird es schneller bei gleichem Puls? Das ist die Frage, die diese Bilder beantworten." />
 
-          <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+          {/* Untereinander statt nebeneinander — die Bilder brauchen die
+              Breite, damit die kleinen Zahlen lesbar sind. */}
+          <div className="space-y-8">
             <Abschnitt id="tempo-titel" titel="Tempo-Trend" meta={zeitraumText}>
               <Reiter
                 label="Sportart"
@@ -525,7 +536,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                         links={{ format: "pace", einheit: "min/km" }}
                         detail={lauf.detail}
                         beschreibung="Ø Pace je Lauf"
-                        hoehe={220}
+                        hoehe={300}
                         leer="Noch keine Läufe mit Tempo in diesem Zeitraum."
                       />
                     ),
@@ -542,7 +553,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                         links={{ format: "eine", einheit: "km/h" }}
                         detail={rad.detail}
                         beschreibung="Ø Geschwindigkeit je Fahrt"
-                        hoehe={220}
+                        hoehe={300}
                         leer="Noch keine Fahrten mit Tempo in diesem Zeitraum."
                       />
                     ),
@@ -568,6 +579,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <Leistungsprofil
               ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null}
               vonGarmin={garmin?.ftpWatts != null}
+              gewichtKg={gewichtZeile?.weightKg ?? null}
+              heute={todayIso}
+              wattZonen={wattZonen}
+              wattZonenFahrten={wattZonenFahrten}
               einheiten={imFenster
                 .filter((a) => (a.normalizedWatts ?? a.avgWatts) != null)
                 .map((a) => ({
@@ -585,7 +600,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           {/* ── ERHOLUNG ───────────────────────────────────────────────── */}
           <Kapitel titel="Erholung" satz="Die Nacht entscheidet, was der nächste Tag hergibt. Jede Kurve trägt ihre Quelle — bei mehreren Geräten kann sie je Feld eine andere sein." />
 
-          <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+          <div className="space-y-8">
             <Abschnitt id="wellness-titel" titel="Nacht für Nacht" meta={zeitraumText}>
               <Reiter
                 label="Messwert"
@@ -603,7 +618,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                         links={{ einheit: "ms" }}
                         detail={erholungDetail}
                         beschreibung="HRV je Nacht"
-                        hoehe={220}
+                        hoehe={300}
                         leer="Dein Gerät liefert keine HRV."
                       />
                     ),
@@ -627,7 +642,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                           linien={[{ wert: 7.5, label: "7.5 h", farbe: "muted" }]}
                           detail={erholungDetail}
                           beschreibung="Schlafdauer je Nacht, nach Phasen"
-                          hoehe={220}
+                          hoehe={300}
                           leer="Noch keine Nacht aufgezeichnet."
                         />
                         <Legende
@@ -655,7 +670,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                         links={{ einheit: "bpm" }}
                         detail={erholungDetail}
                         beschreibung="Ruhepuls je Tag"
-                        hoehe={220}
+                        hoehe={300}
                         leer="Noch kein Ruhepuls aufgezeichnet."
                       />
                     ),
@@ -683,7 +698,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 ]}
                 detail={bereitschaftDetail}
                 beschreibung="Trainingsbereitschaft je Tag"
-                hoehe={220}
+                hoehe={300}
                 leer="Noch kein Wert."
               />
               <Legende
@@ -703,7 +718,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           {/* ── KOERPER UND ERNAEHRUNG ─────────────────────────────────── */}
           <Kapitel titel="Körper und Ernährung" />
 
-          <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+          <div className="space-y-8">
             <Abschnitt id="gewicht-titel" titel="Gewicht" meta={gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : undefined}>
               <Zeitreihe
                 tage={gewichte.map((h) => h.date)}
@@ -714,7 +729,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 links={{ einheit: "kg", format: "eine" }}
                 detail={gewichte.map((h, i) => `${formatWert(h.weightKg, "eine")} kg${gewichtTrend[i] != null ? ` · Trend ${formatWert(gewichtTrend[i], "eine")} kg` : ""} · ${h.herkunft?.weightKg?.quelle ?? h.source}`)}
                 beschreibung="Gewicht je Messung"
-                hoehe={200}
+                hoehe={260}
                 leer="Noch kein Gewicht. Eine Waage über Apple Health, Garmin, Oura oder Polar — oder dem Coach im Chat sagen."
               />
               {gewichtWerte.length >= 2 ? (
