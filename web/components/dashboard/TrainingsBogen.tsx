@@ -9,34 +9,30 @@
  * ihrer Achse (Haarlinien, Teilstriche, eine Akzentfarbe), und die Farben
  * kommen aus den Tokens, damit hell und dunkel stimmen.
  *
- * JEDE WOCHE ERKLAERT SICH. Ueberfahren oder antippen zeigt darunter die
- * genaue Ansicht dieser Woche: Tag fuer Tag die Einheiten mit Dauer und
- * Last, und daneben, was sie mit der Fitness gemacht haben (+0.6, −0.4) —
- * damit man sieht, WARUM die Linie an einem Wochenende hochgeht. Bewusst
- * UNTER dem Bild statt als schwebende Karte: braucht keine Positionierung,
- * verdeckt nichts, funktioniert auf dem Handy per Tipp genauso wie am
- * Rechner per Maus. Das Bild selbst bleibt unveraendert — nichts wird
- * ausgeblendet, nur die Woche hervorgehoben.
+ * ZWEI ANSICHTEN, EIN DATENSATZ. Am Rechner (ab md) das breite Bild mit
+ * sechs Wochen Rueckblick; ueberfahren oder antippen zeigt darunter die
+ * genaue Ansicht der Woche, und der Marker auf der Linie folgt dem Zeiger
+ * tageweise. Auf dem Handy (unter md) ein Bild, das in die Breite passt —
+ * nur die letzten drei Wochen plus Plan, die Fitness-Werte direkt an der
+ * Linie beschriftet — und darunter die Wochen als Liste, die laufende mit
+ * ihren Tagen ausgeklappt. Nichts muss gewischt oder gedrueckt werden, um
+ * die Zahlen zu sehen; ein Tipp auf eine andere Woche klappt sie auf.
+ * Beide Ansichten stehen im Markup und werden per CSS umgeschaltet — kein
+ * Zustand, kein Flackern beim Hydrieren.
  *
  * NICHTS SIEHT AUS WIE NULL, WAS UNBEKANNT IST. Die Achse laeuft bis zum
  * Sonntag der Woche, in der der Plan endet; die Tage danach sind
  * schraffiert und heissen "noch nicht geplant".
  *
  * MASCHINENLESBAR: Kennzahlen stehen als Text ueber dem Bild, die Wochen als
- * versteckte Tabelle darunter. Das Bild selbst ist aria-hidden; die
- * Trefferflaechen sind trotzdem per Tastatur erreichbar.
+ * versteckte Tabelle darunter. Die Bilder selbst sind aria-hidden; die
+ * Trefferflaechen am Rechner sind trotzdem per Tastatur erreichbar.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { BogenEinheit, BogenTagDetail, BogenWoche, Trainingsbogen } from "@/lib/trainingsbogen";
-import { tageZwischen } from "@/lib/trainingsbogen";
-
-const W = 1000;
-const H = 300;
-const L = 38;
-const R = 14;
-const T = 30;
-const B = 34;
+import { tageZwischen, wochenstart } from "@/lib/trainingsbogen";
+import { shiftIsoDate } from "@/lib/time";
 
 function kurzDatum(iso: string): string {
   const [, m, t] = iso.split("-");
@@ -63,77 +59,12 @@ function einheitText(e: BogenEinheit): string {
   return `${wochentagKurz(e.date)} ${e.titel}, ${dauer}${last}`;
 }
 
+function artText(w: BogenWoche): string {
+  return w.art === "ist" ? "gemessen" : w.art === "laufend" ? "laufende Woche — gemessen bis heute, danach Plan" : "geplant";
+}
+
 export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
-  // Ueberfahren zeigt, Antippen haelt fest — ein zweiter Tipp loest wieder.
-  const [ueberfahren, setUeberfahren] = useState<string | null>(null);
-  const [festgehalten, setFestgehalten] = useState<string | null>(null);
-  // Der Tag unter dem Zeiger: der Marker auf der Linie folgt ihm tageweise —
-  // am Wochenanfang der Montag, weiter rechts der Dienstag, und so fort.
-  const [tagUnterZeiger, setTagUnterZeiger] = useState<string | null>(null);
-  const aktiv = festgehalten ?? ueberfahren;
-
-  /** Welcher Tag der Woche liegt unter der Zeigerposition (0..1 der Trefferflaeche)? */
-  const tagAus = (w: BogenWoche, e: { clientX: number; currentTarget: Element }): string => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const anteil = box.width > 0 ? (e.clientX - box.left) / box.width : 0;
-    const i = Math.max(0, Math.min(6, Math.floor(anteil * 7)));
-    return w.tageDetail[i].date;
-  };
-
-  // Auf dem Handy rollt das Bild in seinem Rahmen; beim Laden soll die
-  // rechte Seite zu sehen sein — heute und der Plan, nicht KW 30. Kein
-  // Zustand, nur eine Scroll-Position, deshalb ein Effekt ohne setState.
-  const rahmen = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = rahmen.current;
-    if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = el.scrollWidth;
-  }, []);
-
-  const tage = Math.max(1, tageZwischen(bogen.von, bogen.bisAchse) + 1);
-  const plotW = W - L - R;
-  const plotH = H - T - B;
-  const tagBreite = plotW / tage;
-  /** Linke Kante des Tages. */
-  const x = (iso: string) => L + tageZwischen(bogen.von, iso) * tagBreite;
-  /** Mitte des Tages — dort sitzen Linie, HEUTE und Wettkampf. */
-  const xm = (iso: string) => x(iso) + tagBreite / 2;
-
-  const alleCtl = [...bogen.vergangen, ...bogen.prognose].map((p) => p.ctl);
-  const ctlMax = Math.max(30, Math.ceil((Math.max(...alleCtl) * 1.15) / 15) * 15);
-  const y = (v: number) => T + plotH - (v / ctlMax) * plotH;
-  const lastMax = Math.max(1, ...bogen.wochen.map((w) => w.last));
-  const balkenH = (v: number) => (v / lastMax) * plotH * 0.42;
-
-  const pfad = (punkte: { date: string; ctl: number }[]) =>
-    punkte.map((p, i) => `${i === 0 ? "M" : "L"}${xm(p.date).toFixed(1)},${y(p.ctl).toFixed(1)}`).join(" ");
-
-  const anschluss = bogen.vergangen[bogen.vergangen.length - 1];
-  const prognosePfad = pfad(anschluss ? [anschluss, ...bogen.prognose] : bogen.prognose);
-
-  const yTicks: number[] = [];
-  for (let v = 0; v <= ctlMax; v += 15) yTicks.push(v);
-
   const diff = Math.round((bogen.ctlHeute - bogen.ctlStart) * 10) / 10;
-  // Ohne Zeiger zeigt der Bogen HEUTE und die laufende Woche — nicht die
-  // Spitze irgendwo naechste Woche, die aussah wie "ein anderer Wert".
-  const laufende = bogen.wochen.find((w) => w.art === "laufend") ?? bogen.wochen[bogen.wochen.length - 1] ?? null;
-  const woche = aktiv ? (bogen.wochen.find((w) => w.start === aktiv) ?? null) : laufende;
-  // Der markierte Tag: der unter dem Zeiger; sonst heute (ohne Zeiger) oder
-  // der letzte bekannte Tag der angetippten Woche.
-  const tagDetail = woche
-    ? (woche.tageDetail.find((t) => t.date === tagUnterZeiger && t.ctl != null) ??
-      woche.tageDetail.find((t) => t.date === (aktiv ? woche.bisTag : bogen.heute)) ??
-      woche.tageDetail.find((t) => t.date === woche.bisTag) ??
-      null)
-    : null;
-
-  // Das Offene: alles nach `bis` bis zum Achsenende.
-  const offenVon = bogen.bis < bogen.bisAchse ? x(bogen.bis) + tagBreite : null;
-  const offenBreite = offenVon != null ? x(bogen.bisAchse) + tagBreite - offenVon : 0;
-
-  // Die Wettkampf-Beschriftung weicht HEUTE aus, wenn beide nah beieinander
-  // liegen — sonst stehen zwei Woerter uebereinander.
-  const rennenNahAnHeute = bogen.rennen ? Math.abs(xm(bogen.rennen.date) - xm(bogen.heute)) < 110 : false;
 
   return (
     <section aria-labelledby="bogen-titel" className="rise rise-3 border-t border-hairline pt-5">
@@ -182,10 +113,128 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
         </p>
       )}
 
-      {/* Auf dem Handy rollt der Bogen in seinem eigenen Rahmen statt auf
-          eine Breite zu schrumpfen, in der HEUTE und Wochen nicht mehr
-          lesbar sind — die Seite selbst rollt nie seitlich. */}
-      <div ref={rahmen} className="mt-3 overflow-x-auto overscroll-x-contain">
+      <div className="hidden md:block">
+        <BogenBreit bogen={bogen} />
+      </div>
+      <div className="md:hidden">
+        <BogenMobil bogen={bogen} />
+      </div>
+
+      {/* Die Wochen als Text — fuer Vorleser und andere Programme. Das
+          sr-only sitzt auf einem div, nicht auf der Tabelle: eine Tabelle
+          haelt sich nicht an width:1px und schob die Seite auf dem Handy
+          um 2000px nach rechts, obwohl nichts davon sichtbar war. */}
+      <div className="sr-only">
+        <table>
+          <caption>Wochenlast und Fitness je Kalenderwoche</caption>
+          <thead>
+            <tr>
+              <th>Kalenderwoche</th>
+              <th>Woche ab</th>
+              <th>Last</th>
+              <th>Art</th>
+              <th>Fitness am Ende</th>
+              <th>Einheiten</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bogen.wochen.map((w) => (
+              <tr key={w.start}>
+                <td>KW {w.kw}</td>
+                <td>{w.start}</td>
+                <td>{w.last}</td>
+                <td>
+                  {w.art}
+                  {w.offeneTage > 0 ? `, ${w.offeneTage} Tage noch nicht geplant` : ""}
+                  {w.erholung ? ", Entlastung" : ""}
+                </td>
+                <td>{w.ctlBis != null ? w.ctlBis.toFixed(1) : ""}</td>
+                <td>{w.einheiten.map(einheitText).join("; ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   DAS BREITE BILD (ab md): sechs Wochen Rueckblick, Zeiger folgt dem Tag
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const W = 1000;
+const H = 300;
+const L = 38;
+const R = 14;
+const T = 30;
+const B = 34;
+
+function BogenBreit({ bogen }: { bogen: Trainingsbogen }) {
+  // Ueberfahren zeigt, Antippen haelt fest — ein zweiter Tipp loest wieder.
+  const [ueberfahren, setUeberfahren] = useState<string | null>(null);
+  const [festgehalten, setFestgehalten] = useState<string | null>(null);
+  // Der Tag unter dem Zeiger: der Marker auf der Linie folgt ihm tageweise —
+  // am Wochenanfang der Montag, weiter rechts der Dienstag, und so fort.
+  const [tagUnterZeiger, setTagUnterZeiger] = useState<string | null>(null);
+  const aktiv = festgehalten ?? ueberfahren;
+
+  /** Welcher Tag der Woche liegt unter der Zeigerposition (0..1 der Trefferflaeche)? */
+  const tagAus = (w: BogenWoche, e: { clientX: number; currentTarget: Element }): string => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const anteil = box.width > 0 ? (e.clientX - box.left) / box.width : 0;
+    const i = Math.max(0, Math.min(6, Math.floor(anteil * 7)));
+    return w.tageDetail[i].date;
+  };
+
+  const tage = Math.max(1, tageZwischen(bogen.von, bogen.bisAchse) + 1);
+  const plotW = W - L - R;
+  const plotH = H - T - B;
+  const tagBreite = plotW / tage;
+  /** Linke Kante des Tages. */
+  const x = (iso: string) => L + tageZwischen(bogen.von, iso) * tagBreite;
+  /** Mitte des Tages — dort sitzen Linie, HEUTE und Wettkampf. */
+  const xm = (iso: string) => x(iso) + tagBreite / 2;
+
+  const alleCtl = [...bogen.vergangen, ...bogen.prognose].map((p) => p.ctl);
+  const ctlMax = Math.max(30, Math.ceil((Math.max(...alleCtl) * 1.15) / 15) * 15);
+  const y = (v: number) => T + plotH - (v / ctlMax) * plotH;
+  const lastMax = Math.max(1, ...bogen.wochen.map((w) => w.last));
+  const balkenH = (v: number) => (v / lastMax) * plotH * 0.42;
+
+  const pfad = (punkte: { date: string; ctl: number }[]) =>
+    punkte.map((p, i) => `${i === 0 ? "M" : "L"}${xm(p.date).toFixed(1)},${y(p.ctl).toFixed(1)}`).join(" ");
+
+  const anschluss = bogen.vergangen[bogen.vergangen.length - 1];
+  const prognosePfad = pfad(anschluss ? [anschluss, ...bogen.prognose] : bogen.prognose);
+
+  const yTicks: number[] = [];
+  for (let v = 0; v <= ctlMax; v += 15) yTicks.push(v);
+
+  // Ohne Zeiger zeigt der Bogen HEUTE und die laufende Woche — nicht die
+  // Spitze irgendwo naechste Woche, die aussah wie "ein anderer Wert".
+  const laufende = bogen.wochen.find((w) => w.art === "laufend") ?? bogen.wochen[bogen.wochen.length - 1] ?? null;
+  const woche = aktiv ? (bogen.wochen.find((w) => w.start === aktiv) ?? null) : laufende;
+  // Der markierte Tag: der unter dem Zeiger; sonst heute (ohne Zeiger) oder
+  // der letzte bekannte Tag der angetippten Woche.
+  const tagDetail = woche
+    ? (woche.tageDetail.find((t) => t.date === tagUnterZeiger && t.ctl != null) ??
+      woche.tageDetail.find((t) => t.date === (aktiv ? woche.bisTag : bogen.heute)) ??
+      woche.tageDetail.find((t) => t.date === woche.bisTag) ??
+      null)
+    : null;
+
+  // Das Offene: alles nach `bis` bis zum Achsenende.
+  const offenVon = bogen.bis < bogen.bisAchse ? x(bogen.bis) + tagBreite : null;
+  const offenBreite = offenVon != null ? x(bogen.bisAchse) + tagBreite - offenVon : 0;
+
+  // Die Wettkampf-Beschriftung weicht HEUTE aus, wenn beide nah beieinander
+  // liegen — sonst stehen zwei Woerter uebereinander.
+  const rennenNahAnHeute = bogen.rennen ? Math.abs(xm(bogen.rennen.date) - xm(bogen.heute)) < 110 : false;
+
+  return (
+    <>
+      <div className="mt-3 overflow-x-auto overscroll-x-contain">
         <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} className="block w-full min-w-[40rem]" style={{ fontFamily: "var(--font-mono)" }}>
           <defs>
             <pattern id="bogen-offen" patternUnits="userSpaceOnUse" width="7" height="7">
@@ -260,7 +309,7 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
           </text>
           {anschluss && <circle cx={xm(anschluss.date)} cy={y(anschluss.ctl)} r={4} style={{ fill: "var(--brand)" }} />}
 
-          {/* Der markierte Tag: folgt dem Zeiger, sonst das Wochenende */}
+          {/* Der markierte Tag: folgt dem Zeiger, sonst heute bzw. das Wochenende */}
           {tagDetail && tagDetail.ctl != null && (
             <>
               <line x1={xm(tagDetail.date)} x2={xm(tagDetail.date)} y1={y(tagDetail.ctl)} y2={T + plotH} style={{ stroke: "var(--brand)" }} strokeWidth={1} strokeDasharray="2 3" opacity={0.6} />
@@ -356,34 +405,7 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
         </svg>
       </div>
 
-      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-faint">
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="inline-block h-[2px] w-4 bg-brand" /> Fitness bisher
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="inline-block h-[2px] w-4 border-t-2 border-dashed border-brand" /> laut Plan
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px] bg-tick opacity-60" /> Wochenlast gemessen
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px] bg-brand/40" /> geplant
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px] border border-dashed border-tick bg-brand/40" /> enthält Geschätztes (Einheit ohne Dauer)
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="inline-block h-2.5 w-2.5 rounded-[2px]"
-            style={{ backgroundImage: "repeating-linear-gradient(135deg, var(--tick) 0 1px, transparent 1px 3px)" }}
-          />{" "}
-          noch nicht geplant
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px] bg-hairline" /> Entlastungswoche
-        </span>
-      </div>
+      <Legende />
 
       {/* Die genaue Ansicht der Woche unter dem Zeiger — als Text und
           Tagesraster, nicht als schwebende Karte. */}
@@ -396,43 +418,42 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
           </p>
         )}
       </div>
+    </>
+  );
+}
 
-      {/* Die Wochen als Text — fuer Vorleser und andere Programme. Das
-          sr-only sitzt auf einem div, nicht auf der Tabelle: eine Tabelle
-          haelt sich nicht an width:1px und schob die Seite auf dem Handy
-          um 2000px nach rechts, obwohl nichts davon sichtbar war. */}
-      <div className="sr-only">
-        <table>
-          <caption>Wochenlast und Fitness je Kalenderwoche</caption>
-          <thead>
-            <tr>
-              <th>Kalenderwoche</th>
-              <th>Woche ab</th>
-              <th>Last</th>
-              <th>Art</th>
-              <th>Fitness am Ende</th>
-              <th>Einheiten</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bogen.wochen.map((w) => (
-              <tr key={w.start}>
-                <td>KW {w.kw}</td>
-                <td>{w.start}</td>
-                <td>{w.last}</td>
-                <td>
-                  {w.art}
-                  {w.offeneTage > 0 ? `, ${w.offeneTage} Tage noch nicht geplant` : ""}
-                  {w.erholung ? ", Entlastung" : ""}
-                </td>
-                <td>{w.ctlBis != null ? w.ctlBis.toFixed(1) : ""}</td>
-                <td>{w.einheiten.map(einheitText).join("; ")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+function Legende({ kompakt = false }: { kompakt?: boolean }) {
+  return (
+    <div className={["mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-faint", kompakt ? "gap-x-3" : ""].join(" ")}>
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden="true" className="inline-block h-[2px] w-4 bg-brand" /> Fitness bisher
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden="true" className="inline-block h-[2px] w-4 border-t-2 border-dashed border-brand" /> laut Plan
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px] bg-tick opacity-60" /> Wochenlast gemessen
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px] bg-brand/40" /> geplant
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px] border border-dashed border-tick bg-brand/40" /> enthält Geschätztes (Einheit ohne Dauer)
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className="inline-block h-2.5 w-2.5 rounded-[2px]"
+          style={{ backgroundImage: "repeating-linear-gradient(135deg, var(--tick) 0 1px, transparent 1px 3px)" }}
+        />{" "}
+        noch nicht geplant
+      </span>
+      {!kompakt && (
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-[2px] bg-hairline" /> Entlastungswoche
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -451,8 +472,6 @@ function WochenAnsicht({
   /** Ohne Zeiger: sagen, dass andere Wochen erreichbar sind. */
   hinweis: boolean;
 }) {
-  const artText =
-    woche.art === "ist" ? "gemessen" : woche.art === "laufend" ? "laufende Woche — gemessen bis heute, danach Plan" : "geplant";
   const wirkung = woche.ctlVon != null && woche.ctlBis != null ? Math.round((woche.ctlBis - woche.ctlVon) * 10) / 10 : null;
   return (
     <div>
@@ -460,7 +479,7 @@ function WochenAnsicht({
         <span className="font-medium">
           KW {woche.kw} · {kurzDatum(woche.start)} bis {kurzDatum(woche.tageDetail[6].date)}
         </span>{" "}
-        <span className="text-muted">· {artText}</span>
+        <span className="text-muted">· {artText(woche)}</span>
         {woche.offeneTage > 0 && (
           <span className="text-muted">
             {" "}
@@ -492,8 +511,7 @@ function WochenAnsicht({
         {woche.erholung && " · Entlastungswoche"}
       </p>
 
-      {/* Tag fuer Tag: was war, was es gebracht hat. Rollt auf dem Handy
-          im selben Rahmen wie das Bild. */}
+      {/* Tag fuer Tag: was war, was es gebracht hat. */}
       <div className="mt-2 overflow-x-auto overscroll-x-contain">
         <ol className="grid min-w-[40rem] grid-cols-7 gap-x-2 border-t border-hairline pt-2">
           {woche.tageDetail.map((t) => (
@@ -545,6 +563,263 @@ function TagZelle({ tag, heute, markiert }: { tag: BogenTagDetail; heute: string
             </p>
           )}
         </>
+      )}
+    </li>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   DAS HANDY (unter md): passt in die Breite, Werte stehen dran, Liste darunter
+   ═══════════════════════════════════════════════════════════════════════════
+
+   Kein Wischen, kein Druecken, um die Fitness zu sehen: das Bild zeigt nur die
+   letzten drei Wochen plus Plan — so ist eine Woche rund 60px breit statt 40
+   — und schreibt den Fitness-Wert an jedes Wochenende. Der viewBox ist so
+   breit wie das Bild auf dem Handy, damit 10px Schrift auch 10px bleibt und
+   nicht auf vier schrumpft, wie es die 1000er-Zeichnung des Rechners taete.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const MW = 400;
+const MH = 230;
+const ML = 30;
+const MR = 10;
+const MT = 26;
+const MB = 28;
+/** Wochen vor der laufenden, die das Handy-Bild zeigt. */
+const MOBIL_RUECKBLICK_WOCHEN = 3;
+
+function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
+  const laufende = bogen.wochen.find((w) => w.art === "laufend") ?? bogen.wochen[bogen.wochen.length - 1] ?? null;
+  const [offen, setOffen] = useState<string | null>(laufende?.start ?? null);
+
+  const von = shiftIsoDate(wochenstart(bogen.heute), -MOBIL_RUECKBLICK_WOCHEN * 7);
+  const wochen = bogen.wochen.filter((w) => w.start >= von);
+  const vergangen = bogen.vergangen.filter((t) => t.date >= von);
+  const tage = Math.max(1, tageZwischen(von, bogen.bisAchse) + 1);
+  const plotW = MW - ML - MR;
+  const plotH = MH - MT - MB;
+  const tagBreite = plotW / tage;
+  const x = (iso: string) => ML + tageZwischen(von, iso) * tagBreite;
+  const xm = (iso: string) => x(iso) + tagBreite / 2;
+
+  const alleCtl = [...vergangen, ...bogen.prognose].map((p) => p.ctl);
+  const ctlMax = Math.max(15, Math.ceil((Math.max(0, ...alleCtl) * 1.25) / 15) * 15);
+  const y = (v: number) => MT + plotH - (v / ctlMax) * plotH;
+  const lastMax = Math.max(1, ...wochen.map((w) => w.last));
+  const balkenH = (v: number) => (v / lastMax) * plotH * 0.4;
+
+  const pfad = (punkte: { date: string; ctl: number }[]) =>
+    punkte.map((p, i) => `${i === 0 ? "M" : "L"}${xm(p.date).toFixed(1)},${y(p.ctl).toFixed(1)}`).join(" ");
+  const anschluss = vergangen[vergangen.length - 1];
+  const prognosePfad = pfad(anschluss ? [anschluss, ...bogen.prognose] : bogen.prognose);
+
+  const offenVon = bogen.bis < bogen.bisAchse ? x(bogen.bis) + tagBreite : null;
+  const offenBreite = offenVon != null ? x(bogen.bisAchse) + tagBreite - offenVon : 0;
+  const rennenNahAnHeute = bogen.rennen ? Math.abs(xm(bogen.rennen.date) - xm(bogen.heute)) < 70 : false;
+
+  // Die Werte an der Linie: am Ende jeder Woche, und heute. Liegt das
+  // Wochenende der laufenden Woche zu nah an heute, faellt dessen Wert weg —
+  // zwei Zahlen uebereinander wuerde niemand lesen.
+  const wertePunkte: { date: string; ctl: number; heute: boolean }[] = [];
+  for (const w of wochen) {
+    if (w.ctlBis == null) continue;
+    if (w.art === "laufend") {
+      const h = bogen.vergangen.find((t) => t.date === bogen.heute);
+      if (h) wertePunkte.push({ date: h.date, ctl: h.ctl, heute: true });
+      if (w.bisTag !== bogen.heute && tageZwischen(bogen.heute, w.bisTag) >= 3) wertePunkte.push({ date: w.bisTag, ctl: w.ctlBis, heute: false });
+    } else {
+      wertePunkte.push({ date: w.bisTag, ctl: w.ctlBis, heute: false });
+    }
+  }
+
+  return (
+    <>
+      <svg aria-hidden="true" viewBox={`0 0 ${MW} ${MH}`} className="mt-3 block w-full" style={{ fontFamily: "var(--font-mono)" }}>
+        <defs>
+          <pattern id="bogen-offen-m" patternUnits="userSpaceOnUse" width="6" height="6">
+            <path d="M0,6 L6,0" style={{ stroke: "var(--tick)" }} strokeWidth={0.8} />
+          </pattern>
+        </defs>
+
+        {[0, ctlMax / 2, ctlMax].map((v) => (
+          <g key={v}>
+            <line x1={ML} x2={MW - MR} y1={y(v)} y2={y(v)} style={{ stroke: "var(--hairline)" }} strokeWidth={1} />
+            <text x={ML - 5} y={y(v) + 3.5} textAnchor="end" fontSize="9.5" style={{ fill: "var(--faint)" }}>
+              {Math.round(v)}
+            </text>
+          </g>
+        ))}
+
+        {offenVon != null && offenBreite > 0 && (
+          <>
+            <rect x={offenVon} y={MT} width={offenBreite} height={plotH} fill="url(#bogen-offen-m)" opacity={0.45} />
+            <line x1={offenVon} x2={offenVon} y1={MT} y2={MT + plotH} style={{ stroke: "var(--tick)" }} strokeWidth={1} strokeDasharray="2 3" />
+          </>
+        )}
+
+        {wochen.map((w) => {
+          const breite = tagBreite * w.tage;
+          const bx = x(w.start) + breite * 0.12;
+          const bw = breite * 0.76;
+          const bh = balkenH(w.last);
+          const gemessen = w.art === "ist" || w.art === "laufend";
+          return (
+            <rect
+              key={w.start}
+              x={bx}
+              y={MT + plotH - bh}
+              width={Math.max(2, bw)}
+              height={bh}
+              rx={2}
+              style={{
+                fill: gemessen ? "var(--tick)" : w.erholung ? "var(--hairline)" : "color-mix(in srgb, var(--brand) 38%, transparent)",
+                stroke: w.geschaetzt > 0 ? "var(--tick)" : "none",
+                strokeDasharray: w.geschaetzt > 0 ? "3 3" : undefined,
+                opacity: gemessen ? 0.55 : 0.9,
+              }}
+            />
+          );
+        })}
+
+        <path d={pfad(vergangen)} fill="none" style={{ stroke: "var(--brand)" }} strokeWidth={2} strokeLinejoin="round" />
+        {bogen.prognose.length > 0 && (
+          <path d={prognosePfad} fill="none" style={{ stroke: "var(--brand)" }} strokeWidth={1.8} strokeDasharray="4 3" strokeLinejoin="round" />
+        )}
+
+        {/* Heute */}
+        <line x1={xm(bogen.heute)} x2={xm(bogen.heute)} y1={MT - 4} y2={MT + plotH} style={{ stroke: "var(--ink)" }} strokeWidth={1.3} />
+        <text x={xm(bogen.heute)} y={MT - 8} textAnchor="middle" fontSize="9.5" style={{ fill: "var(--ink)", fontWeight: 600 }}>
+          HEUTE
+        </text>
+
+        {/* Die Werte an der Linie — so muss niemand druecken */}
+        {wertePunkte.map((p) => (
+          <g key={p.date}>
+            <circle cx={xm(p.date)} cy={y(p.ctl)} r={p.heute ? 3.5 : 2.5} style={{ fill: p.heute ? "var(--brand)" : "var(--surface)", stroke: "var(--brand)" }} strokeWidth={1.5} />
+            <text
+              x={xm(p.date)}
+              y={y(p.ctl) - 7}
+              textAnchor={xm(p.date) > MW - 30 ? "end" : xm(p.date) < ML + 20 ? "start" : "middle"}
+              fontSize="10"
+              style={{ fill: "var(--brand)", fontWeight: 600 }}
+            >
+              {p.ctl.toFixed(1)}
+            </text>
+          </g>
+        ))}
+
+        {bogen.rennen && (
+          <>
+            <line x1={xm(bogen.rennen.date)} x2={xm(bogen.rennen.date)} y1={MT - 4} y2={MT + plotH} style={{ stroke: "var(--ink)" }} strokeWidth={1.1} strokeDasharray="3 3" />
+            <text
+              x={rennenNahAnHeute ? xm(bogen.rennen.date) + (xm(bogen.rennen.date) >= xm(bogen.heute) ? 4 : -4) : xm(bogen.rennen.date)}
+              y={rennenNahAnHeute ? MT + 11 : MT - 8}
+              textAnchor={rennenNahAnHeute ? (xm(bogen.rennen.date) >= xm(bogen.heute) ? "start" : "end") : xm(bogen.rennen.date) > MW - 60 ? "end" : "middle"}
+              fontSize="9.5"
+              style={{ fill: "var(--ink)", fontWeight: 600 }}
+            >
+              WETTKAMPF
+            </text>
+          </>
+        )}
+
+        {/* x-Achse */}
+        <line x1={ML} x2={MW - MR} y1={MT + plotH} y2={MT + plotH} style={{ stroke: "var(--rule)" }} strokeWidth={1} />
+        {wochen.map((w) => (
+          <g key={`x${w.start}`}>
+            <line x1={x(w.start)} x2={x(w.start)} y1={MT + plotH} y2={MT + plotH + 4} style={{ stroke: "var(--tick)" }} strokeWidth={1} />
+            <text x={x(w.start) + (tagBreite * 7) / 2} y={MT + plotH + 16} textAnchor="middle" fontSize="9.5" style={{ fill: offen === w.start ? "var(--ink)" : "var(--faint)" }}>
+              KW {w.kw}
+            </text>
+          </g>
+        ))}
+      </svg>
+
+      <Legende kompakt />
+
+      {/* Die Wochen als Liste: die laufende ausgeklappt, jede andere ein Tipp. */}
+      <ol className="mt-3 divide-y divide-hairline border-t border-hairline">
+        {wochen.map((w) => {
+          const istOffen = offen === w.start;
+          const wirkung = w.ctlVon != null && w.ctlBis != null ? Math.round((w.ctlBis - w.ctlVon) * 10) / 10 : null;
+          return (
+            <li key={w.start}>
+              <button
+                type="button"
+                onClick={() => setOffen((o) => (o === w.start ? null : w.start))}
+                aria-expanded={istOffen}
+                className="flex w-full items-baseline justify-between gap-3 py-2.5 text-left active:opacity-70"
+              >
+                <span className="min-w-0 text-[12.5px]">
+                  <span className="font-medium text-ink">KW {w.kw}</span>{" "}
+                  <span className="text-muted">
+                    {kurzDatum(w.start)}–{kurzDatum(w.tageDetail[6].date)}
+                  </span>
+                  <span className="block text-[11px] text-faint">
+                    {w.art === "ist" ? "gemessen" : w.art === "laufend" ? "laufend" : "geplant"}
+                    {w.offeneTage > 0 ? `, ${w.offeneTage} Tage offen` : ""}
+                    {w.geschaetzt > 0 ? `, ${w.geschaetzt} geschätzt` : ""}
+                  </span>
+                </span>
+                <span className="tnum shrink-0 text-right text-[12.5px] text-muted">
+                  <span className="block">
+                    Last <span className="text-ink">{w.last}</span>
+                  </span>
+                  {w.ctlBis != null && (
+                    <span className="block text-[11px]">
+                      Fitness <span className="text-ink">{w.ctlBis.toFixed(1)}</span>
+                      {wirkung != null && <span className={wirkung > 0 ? " text-brand" : " text-faint"}> {vorzeichen(wirkung)}</span>}
+                    </span>
+                  )}
+                </span>
+              </button>
+              {istOffen && (
+                <ol className="space-y-1.5 pb-3">
+                  {w.tageDetail.map((t) => (
+                    <TagZeile key={t.date} tag={t} heute={bogen.heute} />
+                  ))}
+                </ol>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
+function TagZeile({ tag, heute }: { tag: BogenTagDetail; heute: string }) {
+  const istHeute = tag.date === heute;
+  const einheiten = tag.einheiten.filter((e) => e.sessionTyp !== "ruhe");
+  const ruhetag = tag.einheiten.some((e) => e.sessionTyp === "ruhe");
+  return (
+    <li className={["flex items-baseline gap-2 rounded-[6px] px-1.5 py-1 text-[12px] leading-snug", istHeute ? "bg-brand/8" : ""].join(" ")}>
+      <span className={["tnum w-[4.6rem] shrink-0 font-mono text-[10px] uppercase tracking-[0.06em]", istHeute ? "text-ink" : "text-faint"].join(" ")}>
+        {wochentagKurz(tag.date)} {kurzDatum(tag.date)}
+      </span>
+      <span className="min-w-0 flex-1">
+        {tag.art === "offen" ? (
+          <span className="text-faint">noch nicht geplant</span>
+        ) : einheiten.length === 0 ? (
+          <span className="text-faint">{ruhetag ? "Ruhetag" : tag.art === "gemessen" ? "keine Einheit" : "nichts geplant"}</span>
+        ) : (
+          einheiten.map((e, i) => (
+            <span key={i} className="block">
+              <span className="text-ink">{e.titel}</span>
+              <span className="tnum text-muted">
+                {" "}
+                · {e.dauerMin != null ? `${Math.round(e.dauerMin)} Min` : "Dauer offen"}
+                {e.last > 0 ? ` · ${e.last}${e.art === "geschaetzt" ? " gesch." : ""}` : ""}
+              </span>
+            </span>
+          ))
+        )}
+      </span>
+      {tag.ctl != null && (
+        <span className="tnum shrink-0 text-right text-muted">
+          <span className="text-ink">{tag.ctl.toFixed(1)}</span>
+          {tag.deltaCtl != null && <span className={tag.deltaCtl > 0 ? " text-brand" : " text-faint"}> {vorzeichen(tag.deltaCtl)}</span>}
+        </span>
       )}
     </li>
   );
