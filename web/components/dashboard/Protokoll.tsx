@@ -42,7 +42,10 @@ export default function Protokoll({
        traegt. Auf dem Handy eine feste Hoehe, innen gescrollt. */
     <section
       aria-labelledby="protokoll-titel"
-      className="flex h-[26rem] min-h-0 flex-col lg:absolute lg:inset-y-0 lg:left-8 lg:right-0 lg:h-auto"
+      // Unter lg waechst der Kasten mit dem Gespraech (bis 26rem, dann rollt
+      // er) statt fest 26rem hoch zu sein: mit einer einzigen Zeile stand auf
+      // dem Handy und Tablet ein 300px leerer Kasten ueber dem Eingabefeld.
+      className="flex max-h-[26rem] min-h-[12rem] flex-col lg:absolute lg:inset-y-0 lg:left-8 lg:right-0 lg:h-auto lg:max-h-none lg:min-h-0"
     >
       <div className="border-l-2 border-brand pl-3">
         <h2 id="protokoll-titel" className="text-[14px] font-medium leading-tight text-ink">

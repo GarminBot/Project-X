@@ -140,9 +140,13 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
       )}
 
       {/* Die Zahlen — wie in der Belegzeile, mit dem Vorwert daneben. */}
-      <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-5 border-t border-hairline pt-4 sm:grid-cols-3 lg:grid-cols-7 lg:gap-x-0">
+      {/* Sieben Spalten erst ab xl: bei 1024px (lg) sind es rund 65px je
+          Spalte, und "war 1" der Trainingstage stiess in die 92 Min der
+          laengsten Einheit. Darunter vier Spalten in zwei Zeilen, ohne
+          Trennlinien — eine Linie am Zeilenanfang saehe aus wie ein Fehler. */}
+      <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-5 border-t border-hairline pt-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 xl:gap-x-0">
         {vergleich.kennzahlen.map((k, i) => (
-          <div key={k.label} className={i > 0 ? "lg:border-l lg:border-hairline lg:pl-4" : "lg:pr-4"}>
+          <div key={k.label} className={i > 0 ? "xl:border-l xl:border-hairline xl:pl-4" : "xl:pr-4"}>
             <dt className="mb-1 text-[12px] text-muted">{k.label}</dt>
             <dd>
               {k.wert != null ? (
@@ -160,7 +164,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
             </dd>
           </div>
         ))}
-        <div className="lg:border-l lg:border-hairline lg:pl-4">
+        <div className="xl:border-l xl:border-hairline xl:pl-4">
           <dt className="mb-1 text-[12px] text-muted">Trainingstage</dt>
           <dd>
             <span className="flex items-baseline gap-1">
@@ -180,7 +184,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
             </span>
           </dd>
         </div>
-        <div className="col-span-2 sm:col-span-3 lg:col-span-1 lg:border-l lg:border-hairline lg:pl-4">
+        <div className="col-span-2 sm:col-span-3 lg:col-span-1 xl:border-l xl:border-hairline xl:pl-4">
           <dt className="mb-1 text-[12px] text-muted">Längste Einheit</dt>
           <dd>
             {vergleich.laengste ? (
