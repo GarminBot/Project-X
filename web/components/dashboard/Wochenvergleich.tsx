@@ -171,8 +171,11 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
               <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-medium leading-none text-ink">{vergleich.trainingstage}</span>
               <span className="text-[12px] text-muted">von 7</span>
             </span>
-            <span className="mt-1.5 flex items-center gap-2 text-[11.5px] text-muted">
-              <span className="flex gap-[3px]" aria-hidden="true">
+            {/* Umbruch ZWISCHEN Punkten und "war 6", nie mitten im Wort: bei
+                sieben Spalten auf 2000px brach "war 6" intern um ("war" /
+                "6"), weil der Text als Flex-Kind schrumpfen durfte. */}
+            <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-muted">
+              <span className="flex shrink-0 gap-[3px]" aria-hidden="true">
                 {vergleich.tage.map((t) => (
                   <span
                     key={t.date}
@@ -180,7 +183,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
                   />
                 ))}
               </span>
-              <span>war {vergleich.trainingstageVorher}</span>
+              <span className="whitespace-nowrap">war {vergleich.trainingstageVorher}</span>
             </span>
           </dd>
         </div>

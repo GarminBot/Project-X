@@ -30,7 +30,7 @@ import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { resolveSourceOrder } from "@/lib/sourcePriority";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
-import GarminPanel from "@/components/GarminPanel";
+import { statusText } from "@/lib/garminStatus";
 import TagesAchse from "@/components/dashboard/TagesAchse";
 import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
 import { baueAchse, bestimmeUrteil, type Tageslage } from "@/lib/tagesachse";
@@ -227,6 +227,14 @@ export default async function Dashboard({
   const readinessQuelle: "veraltet" | "nie" | "keine" =
     garmin == null ? "keine" : garmin.date !== todayIso ? "veraltet" : "nie";
   const garminStand = garmin ? relativerTag(garmin.date, todayIso) : null;
+  // Uhrzeit des letzten Garmin-Abrufs: die Schritte sind ein ZWISCHENSTAND
+  // des laufenden Tages, und ohne die Uhrzeit daneben laese sich "80
+  // Schritte" wie ein abgeschlossener Tag.
+  const garminAbruf = garminRow?.fetchedAt
+    ? new Intl.DateTimeFormat("de-CH", { hour: "2-digit", minute: "2-digit", timeZone: profile.timezone ?? "Europe/Zurich" }).format(
+        new Date(garminRow.fetchedAt),
+      )
+    : null;
   // Gesundheitsdaten sind der NEUESTE vorhandene Tag, nicht zwingend heute.
   // Faellt der Sync aus, stand ein zwei Tage alter Schlafwert kommentarlos
   // unter "letzte Nacht".
@@ -692,6 +700,43 @@ export default async function Dashboard({
           ]
         : [];
     })(),
+    // Garmins Trainingsstatus ("Formerhalt", "produktiv") gehoert ebenfalls
+    // hierher, neben die VO2max: als eigene Karte unter den letzten sieben
+    // Tagen war er ein Rest des alten Layouts und stand als Letztes auf der
+    // Seite. Als Wort statt Zahl, in Garmins eigener Faerbung.
+    ...(garmin?.trainingStatus
+      ? (() => {
+          const st = statusText(garmin.trainingStatus);
+          return [
+            {
+              label: "Trainingsstatus",
+              wert: st.text,
+              art: "wort" as const,
+              ton: st.ton === "neutral" ? undefined : st.ton,
+              notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
+            },
+          ];
+        })()
+      : []),
+    // Schritte des Tages, von welcher Quelle auch immer (lib/geraeteWerte.ts:
+    // Garmin nur mit heutigem Stand, sonst die Uhr-Zeile in health_metrics,
+    // etwa Apple Health). Ein Zwischenstand — deshalb die Abruf-Uhrzeit bzw.
+    // der Hinweis auf den letzten Upload.
+    ...(() => {
+      const st = schritteHeute(garmin, todayIso, healthDays);
+      return st
+        ? [
+            {
+              label: "Schritte heute",
+              wert: st.wert.toLocaleString("de-CH"),
+              notiz:
+                st.quelle === "Garmin"
+                  ? zusatz("laut Garmin", garminAbruf ? `Stand ${garminAbruf}` : "Zwischenstand")
+                  : `laut ${st.quelle} · Stand des letzten Uploads`,
+            },
+          ]
+        : [];
+    })(),
     {
       label: "Woche",
       wert: weekHours.toFixed(1),
@@ -978,19 +1023,6 @@ export default async function Dashboard({
         </div>
       </div>
 
-      {/* ── WAS DIE UHR SELBST RECHNET ──────────────────────────────────── */}
-      {/* Trainingsstatus und Readiness der Uhr, sofern sie welche liefert —
-          die VO2max steht oben bei den Zahlen. Liefert die Uhr sonst nichts,
-          entfaellt die Karte. */}
-      <GarminPanel
-        snapshot={garmin}
-        heute={todayIso}
-        stand={garminRow?.fetchedAt ?? null}
-        ohneReadiness={garminReadiness != null}
-        ohneVo2max
-        kompakt
-        alternativ={{ vo2max: null, schritte: schritteHeute(null, todayIso, healthDays) }}
-      />
       {activities.length === 0 && (
         <p className="text-[13.5px] text-muted">
           Noch keine Trainings.{" "}

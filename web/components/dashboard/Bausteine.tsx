@@ -128,6 +128,13 @@ export type BelegZelle = {
   notiz?: string | null;
   /** Steht statt des Werts, wenn er fehlt. Sagt WARUM, nicht nur DASS. */
   leerGrund?: string;
+  /**
+   * "wort": der Wert ist ein Wort, keine Zahl ("Formerhalt"). Er wird kleiner
+   * gesetzt — zehn Buchstaben in der Zahlen-Groesse sprengen die Zelle.
+   */
+  art?: "wort";
+  /** Faerbung fuer ein Urteil (Garmins Trainingsstatus) — nie fuer Messwerte. */
+  ton?: "gut" | "warn" | "schlecht";
 };
 
 /**
@@ -156,7 +163,19 @@ export function BelegZeile({ titel, zellen }: { titel: string; zellen: BelegZell
             <dd>
               {z.wert != null ? (
                 <span className="flex items-baseline gap-1">
-                  <span className="tnum font-[family-name:var(--font-display)] text-[26px] font-medium leading-none text-ink">
+                  <span
+                    className={[
+                      "font-[family-name:var(--font-display)] font-medium",
+                      z.art === "wort" ? "text-[19px] leading-tight" : "tnum text-[26px] leading-none",
+                      z.ton === "gut"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : z.ton === "warn"
+                          ? "text-amber-600 dark:text-amber-400"
+                          : z.ton === "schlecht"
+                            ? "text-rose-600 dark:text-rose-400"
+                            : "text-ink",
+                    ].join(" ")}
+                  >
                     {z.wert}
                   </span>
                   {z.einheit ? <span className="text-[12.5px] text-muted">{z.einheit}</span> : null}
