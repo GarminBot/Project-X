@@ -13,6 +13,23 @@
  * die Quelle bekannt (Garmin, Strava, manuell), hier wird nichts nachgerechnet.
  * Ein Tag ohne Aufzeichnung hat keine Karte — dann gibt es schlicht nichts zu
  * zeigen, und ein leeres Aufklappen waere schlechter als kein Klick.
+ *
+ * ── AUF DEM HANDY STEHT DAS DATUM UEBER DER ZEILE, NICHT DANEBEN ──────────
+ *
+ * Das dreispaltige Raster [Datum | Inhalt | Ergebnis] traegt am Rechner: die
+ * Daten stehen untereinander in einer Spalte, das Auge findet den Tag sofort.
+ * Bei 390 px kostet es dagegen 74 px fuer das Datum und bis zu 90 px fuer das
+ * Ergebniswort — dem Inhalt bleiben rund 150 px. Gemessen hiess das: die
+ * Aufzeichnungszeile brauchte drei Zeilen, die Einordnung des Coachs vier.
+ *
+ * Deshalb wandert das Datum dort ueber die Zeile und der Inhalt bekommt die
+ * volle Breite. Beide Fassungen stehen im Markup und werden per hidden/sm:
+ * umgeschaltet — kein Media-Query-Zustand, kein Flackern beim Hydrieren, und
+ * die aufgeklappte Karte ist fuer beide dieselbe.
+ *
+ * Und in BEIDEN faellt die Wiederholung weg: das Datum steht nur noch beim
+ * ersten Eintrag eines Tages. Drei Zeilen mit "Mi., 02.09." untereinander
+ * sagen nichts, was die erste nicht schon gesagt haette.
  */
 
 import { useState } from "react";
@@ -58,18 +75,41 @@ export default function Rueckblick({ zeilen }: { zeilen: RueckblickZeile[] }) {
         const wort = WORT[a.outcome] ?? { text: a.outcome, klasse: "text-muted" };
         const klickbar = a.einheiten.length > 0;
 
+        // Das Datum nur beim ersten Eintrag seines Tages — in beiden Fassungen.
+        const ersterDesTages = i === 0 || zeilen[i - 1].date !== a.date;
+        const titelKlasse = [
+          "text-[13.5px] leading-5",
+          a.outcome === "ausgefallen" ? "text-muted line-through decoration-hairline" : "text-ink",
+        ].join(" ");
+
         const inhalt = (
-          <span className="grid w-full grid-cols-[4.6rem_minmax(0,1fr)_auto] items-start gap-x-3 text-left">
-            <span className="tnum font-mono text-[11px] leading-5 text-faint">{a.datumLabel}</span>
-            <span className="min-w-0">
-              <span className={["block text-[13.5px] leading-5", a.outcome === "ausgefallen" ? "text-muted line-through decoration-hairline" : "text-ink"].join(" ")}>
-                {a.planned}
+          <>
+            {/* ── HANDY: Datum ueber der Zeile, Inhalt ueber die volle Breite ── */}
+            <span className="block w-full text-left sm:hidden">
+              {ersterDesTages ? (
+                <span className="tnum mb-1 block font-mono text-[11px] leading-4 text-faint">{a.datumLabel}</span>
+              ) : null}
+              <span className="flex items-baseline justify-between gap-3">
+                <span className={titelKlasse}>{a.planned}</span>
+                <span className={`shrink-0 text-[11.5px] leading-5 ${wort.klasse}`}>{wort.text}</span>
               </span>
-              {a.actual ? <span className="block text-[12.5px] text-muted">→ {a.actual}</span> : null}
-              {a.note ? <span className="block text-[12.5px] italic text-muted">„{a.note}“</span> : null}
+              {a.actual ? <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">→ {a.actual}</span> : null}
+              {a.note ? <span className="mt-0.5 block text-[12.5px] italic leading-snug text-muted">„{a.note}“</span> : null}
             </span>
-            <span className={`text-[11.5px] leading-5 ${wort.klasse}`}>{wort.text}</span>
-          </span>
+
+            {/* ── AB sm: das Raster, in dem die Daten eine Spalte bilden ────── */}
+            <span className="hidden w-full grid-cols-[4.6rem_minmax(0,1fr)_auto] items-start gap-x-3 text-left sm:grid">
+              <span className="tnum font-mono text-[11px] leading-5 text-faint">
+                {ersterDesTages ? a.datumLabel : ""}
+              </span>
+              <span className="min-w-0">
+                <span className={`block ${titelKlasse}`}>{a.planned}</span>
+                {a.actual ? <span className="block text-[12.5px] text-muted">→ {a.actual}</span> : null}
+                {a.note ? <span className="block text-[12.5px] italic text-muted">„{a.note}“</span> : null}
+              </span>
+              <span className={`text-[11.5px] leading-5 ${wort.klasse}`}>{wort.text}</span>
+            </span>
+          </>
         );
 
         return (
