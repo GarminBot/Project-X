@@ -144,9 +144,18 @@ function Woche({
               {/* Nur die Wettkaempfe OHNE eigene Einheit — die anderen stehen
                   im Block, statt als zweite Zeile daneben. */}
               {t.wettkaempfe.map((r) => (
-                <p key={r.raceId} className="flex items-start gap-1.5 text-[11.5px] font-medium leading-tight text-amber-700 dark:text-amber-400">
+                <p
+                  key={r.raceId}
+                  className={[
+                    "flex items-start gap-1.5 text-[11.5px] font-medium leading-tight",
+                    r.abgesagt ? "text-muted" : "text-amber-700 dark:text-amber-400",
+                  ].join(" ")}
+                >
                   <span aria-hidden="true" className="mt-[3px] inline-block h-2.5 w-[2px] shrink-0 rounded bg-current" />
-                  <span className="min-w-0 break-words">{strahlKurz(r.name, 36)}</span>
+                  <span className="min-w-0 break-words">
+                    <span className={r.abgesagt ? "line-through decoration-hairline" : ""}>{strahlKurz(r.name, 36)}</span>
+                    {r.abgesagt ? <span className="block text-[11px] font-normal text-rose-600 dark:text-rose-400">abgesagt</span> : null}
+                  </span>
                 </p>
               ))}
 

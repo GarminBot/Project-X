@@ -1494,6 +1494,15 @@ export function buildAthleteContext(params: {
     /** 16.3: Hoehen-/Hitzeblock in der Vorbereitung auf diesen Wettkampf. */
     vorbereitung?: string | null;
   }[];
+  /**
+   * ABGESAGTE Termine im Umfeld — reines Gedaechtnis, steuern nichts.
+   *
+   * Ohne sie greift der Coach ins Leere: er traegt eine Absage selbst ein und
+   * weiss zwei Tage spaeter nichts mehr davon, weil abgesagte Termine in
+   * getRaces (lib/repo.ts) herausgefiltert werden. Auf "was ist eigentlich
+   * mit dem Spiel?" kaeme dann "du hast an dem Tag keinen Wettkampf".
+   */
+  abgesagteRaces?: { name: string; date: string; kind?: string; cancelNote?: string | null }[];
   plan: PlanDay[];
   roughPlan?: PlanDay[];
   macroOutlook?: { weekOffset: number; label: string; focus: string }[];
@@ -1630,6 +1639,7 @@ export function buildAthleteContext(params: {
     activities,
     healthDays,
     races,
+    abgesagteRaces,
     plan,
     roughPlan,
     macroOutlook,
@@ -1942,6 +1952,18 @@ export function buildAthleteContext(params: {
           ? `\n(${kuenftig.length - kompakt.length} weitere spaeter im Jahr — frag nach, wenn es darum geht.)`
           : "")
       : "Keine kuenftigen Wettkaempfe hinterlegt. Nennt der Athlet einen Termin, trag ihn mit manage_races ein - ohne Eintrag findet kein Tapering statt.";
+
+  // Abgesagtes steht als eigene, kurze Zeile — nie in der Liste oben, sonst
+  // saehe es aus wie ein anstehender Termin.
+  const abgesagtZeile = (abgesagteRaces ?? []).length
+    ? // Die Regel "erwaehnt er einen Wettkampf, der nicht im Block steht, trag
+      // ihn ein" wuerde hier ein Duplikat anlegen: ein abgesagter Termin steht
+      // NICHT in der Liste darueber. Deshalb die Ausnahme direkt am Block.
+      "\n\nABGESAGT (findet nicht statt, zaehlt fuer nichts). Diese Termine sind bereits eingetragen - NIE neu anlegen. Erwaehne sie nur, wenn er danach fragt; soll einer doch stattfinden: manage_races mit action reinstate.\n" +
+      (abgesagteRaces ?? [])
+        .map((r) => `- ${r.date}: ${r.name}${r.cancelNote ? ` - ${r.cancelNote}` : ""}`)
+        .join("\n")
+    : "";
 
   const readiness = computeReadiness(
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
@@ -2906,7 +2928,7 @@ ${
   // Der Framework-Block darunter nennt NUR den naechsten Termin (nextRace).
   // Im Chat deshalb die gekuerzte Liste, bei der Plan-Erstellung die volle —
   // dort zaehlt jeder Termin und die Notizen (Zielzeit, Distanz) auch.
-  compact ? `## Wettkämpfe\n${raceListKompakt}\n` : `## Wettkämpfe\n${raceList}\n`
+  compact ? `## Wettkämpfe\n${raceListKompakt}${abgesagtZeile}\n` : `## Wettkämpfe\n${raceList}${abgesagtZeile}\n`
 }
 ${streckenBlock}
 ${buildFrameworkContext(

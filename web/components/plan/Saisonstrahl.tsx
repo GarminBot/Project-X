@@ -53,6 +53,12 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
           const von = x(m.taperVon);
           const breite = Math.max(2, x(m.x) - von);
           const aktiv = m.id === offen;
+          // Zwei A-Wettkaempfe eine Woche auseinander: das Band des zweiten
+          // reicht ueber den ersten hinweg, und "TAPER" laege mitten auf
+          // dessen Marke. Dann lieber gar keine Beschriftung — das Band ist
+          // auch ohne sie erkennbar, ein Wort auf einem Punkt nicht.
+          const mitte = von + breite / 2;
+          const belegt = strahl.marker.some((o) => o.id !== m.id && Math.abs(x(o.x) - mitte) < 28);
           return (
             <g
               key={`t-${m.id}`}
@@ -69,7 +75,7 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
               className="cursor-pointer outline-none"
             >
               <rect x={von} y={y - 8} width={breite} height={16} rx={3} className="fill-brand" opacity={aktiv ? 0.32 : 0.16} />
-              {breite > 46 ? (
+              {breite > 46 && !belegt ? (
                 <text x={von + breite / 2} y={y + 3.5} fontSize={9} textAnchor="middle" className="fill-ink" opacity={0.62} fontWeight={500} letterSpacing="0.08em">
                   TAPER
                 </text>
@@ -138,6 +144,9 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
           const px = x(m.x);
           const vorbei = m.tage < 0;
           const lager = m.kind === "trainingslager";
+          // Abgesagt: gedaempft und mit Kreuz statt gefuellter Marke — er
+          // steht weiterhin auf der Achse, aber er zaehlt nicht mehr.
+          const ab = m.abgesagt === true;
           const aktiv = m.id === offen;
           const ty = m.oben ? y - 22 : y + 24;
           return (
@@ -155,12 +164,18 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
                 }
               }}
               className="cursor-pointer outline-none [&:focus-visible>rect.ziel]:stroke-ink"
-              opacity={vorbei && !aktiv ? 0.45 : 1}
+              opacity={ab && !aktiv ? 0.4 : vorbei && !aktiv ? 0.45 : 1}
             >
               {/* Grosszuegige, unsichtbare Klickflaeche — ein 4-Punkt-Kreis ist kein Ziel. */}
               <rect className="ziel fill-transparent stroke-transparent" x={px - 13} y={y - 26} width={26} height={52} rx={4} strokeWidth={1.5} />
               {aktiv ? <line x1={px} x2={px} y1={y - 20} y2={y + 20} className="stroke-ink" strokeWidth={1} strokeDasharray="2 2" /> : null}
-              {lager ? (
+              {ab ? (
+                <g className="stroke-muted" strokeWidth={1.6} strokeLinecap="round">
+                  <circle cx={px} cy={y} r={5.5} fill="var(--background)" />
+                  <line x1={px - 3} x2={px + 3} y1={y - 3} y2={y + 3} />
+                  <line x1={px - 3} x2={px + 3} y1={y + 3} y2={y - 3} />
+                </g>
+              ) : lager ? (
                 <rect x={px - 5} y={y - 5} width={10} height={10} rx={2} className="fill-sky-500" />
               ) : m.priority === "A" ? (
                 <circle cx={px} cy={y} r={8} className="fill-brand" />
@@ -169,7 +184,7 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
               ) : (
                 <circle cx={px} cy={y} r={4} className={aktiv ? "fill-ink" : "fill-tick"} />
               )}
-              {m.priority === "A" && !lager ? (
+              {m.priority === "A" && !lager && !ab ? (
                 <text x={px} y={y + 3.5} fontSize={9.5} textAnchor="middle" fontWeight={600} className="fill-[color:var(--brand-foreground)]">
                   A
                 </text>
@@ -182,11 +197,14 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
                     fontSize={11}
                     textAnchor="middle"
                     fontWeight={m.priority === "A" || lager ? 500 : 400}
-                    className={m.priority === "A" || lager ? "fill-ink" : "fill-muted"}
+                    className={ab ? "fill-muted line-through" : m.priority === "A" || lager ? "fill-ink" : "fill-muted"}
+                    textDecoration={ab ? "line-through" : undefined}
                   >
                     {m.kurz}
                   </text>
-                  <text x={px} y={ty + (m.oben ? -12 : 11)} fontSize={9.5} textAnchor="middle" className="tnum fill-faint">
+                  {/* 14 statt 11: bei 11 lagen Name und Datum drei Pixel ineinander,
+                      sichtbar sobald zwei Termine untereinander stehen. */}
+                  <text x={px} y={ty + (m.oben ? -14 : 14)} fontSize={9.5} textAnchor="middle" className="tnum fill-faint">
                     {kurzDatum(m.date)}
                     {m.bisX != null && m.endDate ? `–${kurzDatum(m.endDate)}` : ""}
                   </text>
@@ -215,7 +233,9 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
                   aria-hidden="true"
                   className={[
                     "mt-[5px] inline-block shrink-0",
-                    lager
+                    m.abgesagt
+                      ? "h-2.5 w-2.5 rounded-full ring-1 ring-inset ring-muted"
+                      : lager
                       ? "h-2.5 w-2.5 rounded-[2px] bg-sky-500"
                       : m.priority === "A"
                         ? "h-3 w-3 rounded-full bg-brand"
@@ -225,11 +245,19 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
                   ].join(" ")}
                 />
                 <span className="min-w-0 flex-1">
-                  <span className={["block text-[13.5px] leading-5", m.tage < 0 ? "text-muted" : "text-ink"].join(" ")}>{m.name}</span>
+                  <span
+                    className={[
+                      "block text-[13.5px] leading-5",
+                      m.abgesagt ? "text-muted line-through decoration-hairline" : m.tage < 0 ? "text-muted" : "text-ink",
+                    ].join(" ")}
+                  >
+                    {m.name}
+                  </span>
                   <span className="tnum block text-[12px] text-faint">
                     {kurzDatum(m.date)}
                     {lager && m.endDate ? ` bis ${kurzDatum(m.endDate)}` : ""} · {tageText(m.tage)}
                     {lager ? " · Trainingslager" : ` · Prio ${m.priority}`}
+                    {m.abgesagt ? <span className="text-rose-600 dark:text-rose-400"> · abgesagt</span> : null}
                   </span>
                 </span>
               </button>
@@ -256,13 +284,28 @@ function Karte({ m, schliessen }: { m: StrahlMarker; schliessen: () => void }) {
     <div className="mt-2 rounded-[8px] border border-hairline bg-surface px-4 py-3">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h4 className="font-[family-name:var(--font-display)] text-[18px] font-medium leading-tight text-ink">{m.name}</h4>
+          <h4
+            className={[
+              "font-[family-name:var(--font-display)] text-[18px] font-medium leading-tight",
+              m.abgesagt ? "text-muted line-through decoration-1" : "text-ink",
+            ].join(" ")}
+          >
+            {m.name}
+          </h4>
           <p className="tnum mt-0.5 text-[12.5px] text-muted">
             {WOCHENTAG_LANG[wochentagIndex(m.date)]}, {kurzDatum(m.date)}
             {lager && m.endDate ? ` bis ${kurzDatum(m.endDate)}` : ""} · {tageText(m.tage)} ·{" "}
             {lager ? "Trainingslager" : (PRIO_TEXT[m.priority] ?? m.priority)}
             {m.sport ? ` · ${m.sport}` : ""}
           </p>
+          {m.abgesagt ? (
+            <p className="mt-1 text-[13px] font-medium text-rose-600 dark:text-rose-400">
+              Abgesagt{m.absageGrund ? ` — \u201E${m.absageGrund}\u201C` : ""}
+              <span className="mt-0.5 block text-[12.5px] font-normal text-faint">
+                Zählt nicht mehr für Tapering und Planung. Sag dem Coach Bescheid, wenn er doch stattfindet.
+              </span>
+            </p>
+          ) : null}
           {m.notiz ? <p className="mt-1 text-[12.5px] text-muted">{m.notiz}</p> : null}
         </div>
         <button

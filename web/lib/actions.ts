@@ -27,6 +27,7 @@ import {
   addRace,
   deleteMemoryEntry,
   deleteRace,
+  setRaceCancelled,
   getRaces,
   setRaceCourse,
   merkeSyncSpur,
@@ -745,6 +746,27 @@ export async function deleteRaceAction(raceId: string) {
   // (lib/raceTool.ts: `const ok = await deleteRace(...); if (!ok) return ...`).
   const ok = await deleteRace(user.sub, raceId);
   if (ok) deferPlanRegeneration(user.sub, "Wettkampf entfernt", true);
+  revalidatePath("/plan");
+}
+
+/**
+ * Einen Termin absagen oder die Absage zuruecknehmen.
+ *
+ * ABSAGEN STATT LOESCHEN ist der Normalfall, wenn ein Spiel ausfaellt: der
+ * Termin bleibt sichtbar und gekennzeichnet, faellt aber sofort aus Taper,
+ * Makrozyklus und Planung. "Entfernen" daneben bleibt fuer den anderen Fall —
+ * der Termin haette gar nicht dastehen sollen.
+ *
+ * Kommt er aus einem Wettkampfkalender, waere Loeschen ohnehin wirkungslos:
+ * der naechste Abgleich legte ihn Minuten spaeter wieder an.
+ */
+export async function setRaceCancelledAction(raceId: string, abgesagt: boolean, formData?: FormData) {
+  const user = await requireUser();
+  const grund = typeof formData?.get("grund") === "string" ? String(formData.get("grund")) : null;
+  // Wie bei deleteRaceAction: nur bei einer echten Aenderung neu planen. Ein
+  // Doppelklick oder eine veraltete Seite soll keinen Neuaufbau ausloesen.
+  const ok = await setRaceCancelled(user.sub, raceId, abgesagt, grund);
+  if (ok) deferPlanRegeneration(user.sub, abgesagt ? "Wettkampf abgesagt" : "Absage zurückgenommen", true);
   revalidatePath("/plan");
 }
 

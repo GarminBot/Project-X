@@ -33,9 +33,10 @@ import {
   getMemoryEntries,
   getPlannedWorkouts,
   getRaces,
+  getAbgesagteRaces,
   type AthleteProfile,
 } from "./repo";
-import { todayRangeZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import type { GarminSnapshot } from "./garminMetrics";
 
@@ -45,6 +46,8 @@ export type KontextBausteine = {
   activities: Awaited<ReturnType<typeof getActivities>>;
   healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
   races: Awaited<ReturnType<typeof getRaces>>;
+  /** Abgesagte Termine im Umfeld — reines Gedaechtnis, steuern nichts. */
+  abgesagteRaces: Awaited<ReturnType<typeof getAbgesagteRaces>>;
   garmin: GarminSnapshot | null;
   mealsToday: Awaited<ReturnType<typeof getMealsForDay>>;
   kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>> | null;
@@ -85,10 +88,15 @@ export async function ladeKontextBausteine(
   const profile = opts.profile ?? (await getAthleteProfile(userId));
   const mahlzeitFenster = todayRangeZurich();
 
-  const [activities, healthDays, races, memory, garminRow, mealsToday, planZeilen, zyklusTage] = await Promise.all([
+  const [activities, healthDays, races, abgesagteRaces, memory, garminRow, mealsToday, planZeilen, zyklusTage] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
+    // Reines Gedaechtnis, steuert nichts: abgesagte Termine fallen aus
+    // getRaces heraus, und ohne diese Zeile wuesste der Coach zwei Tage nach
+    // seiner eigenen Eintragung nichts mehr von der Absage. Fenster: eine
+    // Woche zurueck (worueber gerade gesprochen wird) bis vier Wochen voraus.
+    getAbgesagteRaces(userId, shiftIsoDate(todayIsoZurich(), -7), shiftIsoDate(todayIsoZurich(), 28)),
     getMemoryEntries(userId),
     getLatestGarminSnapshot(userId),
     getMealsForDay(userId, mahlzeitFenster.start, mahlzeitFenster.end),
@@ -107,6 +115,7 @@ export async function ladeKontextBausteine(
     activities,
     healthDays,
     races,
+    abgesagteRaces,
     garmin: (garminRow?.payload ?? null) as GarminSnapshot | null,
     mealsToday,
     kalender,

@@ -51,6 +51,17 @@ export type Race = {
    * Wettkampf erkennt, statt ihn als fremde Belegung neben die Einheit zu legen.
    */
   sourceCalendarId?: string | null;
+  /**
+   * Abgesagt — Zeitpunkt der Absage, null/fehlend = findet statt.
+   *
+   * Steht hier, damit die ANZEIGE ihn kennzeichnen kann. Gefiltert wird in
+   * getRaces (lib/repo.ts): wer Wettkaempfe normal liest, bekommt abgesagte
+   * gar nicht erst — Taper, Makrozyklus und Planung koennen die Absage
+   * deshalb nicht uebersehen.
+   */
+  cancelledAt?: Date | null;
+  /** Grund der Absage, wie der Athlet ihn genannt hat. */
+  cancelNote?: string | null;
   sourceEventId?: string | null;
   /** 16.3: Hoehen-/Hitzeblock in der Vorbereitung auf DIESEN Wettkampf. */
   vorbereitung?: Vorbereitungstyp | null;

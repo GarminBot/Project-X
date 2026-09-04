@@ -1072,6 +1072,13 @@ export type PlantagWettkampf = {
   name: string;
   priority: string;
   kind: string | null;
+  /**
+   * Abgesagt — nur gesetzt, wenn der Aufrufer abgesagte Termine ausdruecklich
+   * mitgibt (das tut allein /plan, wo sie gekennzeichnet sichtbar bleiben
+   * sollen). Alles andere liest Wettkaempfe ueber getRaces und bekommt sie
+   * gar nicht erst.
+   */
+  abgesagt?: boolean;
 };
 
 export type PlanSichtTag = PlanDay & {
@@ -1111,7 +1118,7 @@ export async function ladePlanSicht(
   userId: string,
   profile: PhaseProfileFields,
   /** Bereits geladene Wettkaempfe weiterreichen, statt erneut zu fragen. */
-  races?: { id: string; name: string; date: string; priority: string; kind?: string | null }[],
+  races?: { id: string; name: string; date: string; priority: string; kind?: string | null; cancelledAt?: Date | null }[],
   preloaded?: Awaited<ReturnType<typeof getPlannedWorkouts>>,
 ): Promise<PlanSicht> {
   const [ext, wettkaempfe] = await Promise.all([
@@ -1122,7 +1129,7 @@ export async function ladePlanSicht(
   const amTag = new Map<string, PlantagWettkampf[]>();
   for (const r of wettkaempfe) {
     const liste = amTag.get(r.date) ?? [];
-    liste.push({ raceId: r.id, name: r.name, priority: r.priority, kind: r.kind ?? null });
+    liste.push({ raceId: r.id, name: r.name, priority: r.priority, kind: r.kind ?? null, abgesagt: Boolean(r.cancelledAt) });
     amTag.set(r.date, liste);
   }
 

@@ -16,11 +16,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { SPORTS, type RacePriority, type Sport } from "./framework";
 import { istVorbereitungstyp, type Vorbereitungstyp } from "./mx";
-import { addRace, deleteRace, getAthleteProfile, getRaces, setRaceCourse, updateRace } from "./repo";
+import { addRace, deleteRace, getAthleteProfile, getRaces, setRaceCancelled, setRaceCourse, updateRace } from "./repo";
 import { deferPlanRegeneration } from "./plan";
 
 export type RaceToolInput = {
-  action: "add" | "update" | "delete" | "clear_course";
+  action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course";
   id?: string;
   name?: string;
   date?: string;
@@ -31,6 +31,8 @@ export type RaceToolInput = {
   endDate?: string;
   /** 16.3. Leerstring loescht den Block wieder. */
   vorbereitung?: Vorbereitungstyp | "";
+  /** Nur bei cancel: warum der Termin ausfaellt ("Platz gesperrt"). */
+  grund?: string;
 };
 
 export const RACE_TOOL: Anthropic.Tool = {
@@ -41,7 +43,7 @@ export const RACE_TOOL: Anthropic.Tool = {
   input_schema: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["add", "update", "delete", "clear_course"] },
+      action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course"] },
       id: { type: "string", description: "Bei update/delete: id aus dem Saisonkalender." },
       name: { type: "string" },
       date: { type: "string", description: "YYYY-MM-DD." },
@@ -54,6 +56,7 @@ export const RACE_TOOL: Anthropic.Tool = {
         description: "Default wettkampf. trainingslager = Volumen steigt 30-50 %, danach Abklingwoche. Braucht endDate.",
       },
       endDate: { type: "string", description: "Nur Trainingslager: letzter Tag." },
+      grund: { type: "string", description: "Nur bei cancel: warum er ausfaellt, in seinen Worten (\"Platz gesperrt\")." },
       vorbereitung: {
         type: "string",
         enum: ["hoehe", "hitze_kurz", "hitze_lang", ""],
@@ -110,6 +113,43 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
     return "Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter Trainingsplan hochladen.";
+  }
+
+  // ── ABSAGEN, NICHT LOESCHEN ──────────────────────────────────────────────
+  //
+  // Ein abgesagter Termin verschwindet NICHT: der Athlet will sehen, dass er
+  // abgesagt wurde, und stuende er weiterhin im Wettkampfkalender, legte ihn
+  // der naechste Abgleich ohnehin sofort wieder an. Die Wirkung kommt aus
+  // getRaces (lib/repo.ts) — dort faellt er aus allem heraus, was plant.
+  if (input.action === "cancel" || input.action === "reinstate") {
+    const absagen = input.action === "cancel";
+    if (!input.id) {
+      return `Zum ${absagen ? "Absagen" : "Zurücknehmen"} brauche ich die id des Wettkampfs aus dem Saisonkalender.`;
+    }
+    // Mit Abgesagten lesen: sonst faende reinstate den Termin nie, den es
+    // zuruecknehmen soll — und cancel meldete bei einem bereits abgesagten
+    // "nicht gefunden" statt "war schon abgesagt".
+    const bestand = (await getRaces(userId, { mitAbgesagten: true })).find((r) => r.id === input.id);
+    if (!bestand) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
+    const lager = (bestand.kind ?? "wettkampf") === "trainingslager";
+    const wort = lager ? "Das Trainingslager" : "Der Wettkampf";
+    if (absagen && bestand.cancelledAt) return `${wort} "${bestand.name}" ist bereits als abgesagt eingetragen.`;
+    if (!absagen && !bestand.cancelledAt) return `${wort} "${bestand.name}" ist gar nicht abgesagt — nichts geändert.`;
+
+    const ok = await setRaceCancelled(userId, input.id, absagen, input.grund);
+    if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
+    revalidatePath("/plan");
+    // Ein wegfallender oder zurueckkehrender Termin aendert die Blockplanung
+    // genauso wie ein geloeschter — dieselbe Begruendung wie bei delete.
+    deferPlanRegeneration(userId, absagen ? "Wettkampf abgesagt" : "Absage zurückgenommen", true);
+    if (absagen) {
+      return (
+        `${wort} "${bestand.name}" am ${bestand.date} ist jetzt als abgesagt gekennzeichnet${input.grund?.trim() ? ` (${input.grund.trim()})` : ""}. ` +
+        "Er steht weiterhin im Kalender, zählt aber nicht mehr für Tapering und Planung — der Plan wird im Hintergrund neu ausgerichtet. " +
+        "Die für diesen Tag geplante Einheit bleibt stehen: sag mir, was du stattdessen machst, dann trage ich sie um."
+      );
+    }
+    return `${wort} "${bestand.name}" am ${bestand.date} findet wieder statt. Tapering und Planung richten sich im Hintergrund wieder darauf aus.`;
   }
 
   if (input.action === "delete") {

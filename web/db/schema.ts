@@ -1852,6 +1852,30 @@ export const races = pgTable(
    * Verfeinerung, kein Ersatz.
    */
     course: jsonb("course").$type<Streckenprofil | null>(),
+  /**
+   * Der Wettkampf wurde abgesagt — Zeitpunkt der Absage, null = findet statt.
+   *
+   * ZEITSTEMPEL STATT SCHALTER, weil die Frage "seit wann weiss die Planung
+   * davon?" beantwortbar bleiben muss: ein Taper, der noch auf ein bereits
+   * abgesagtes Spiel hinlief, ist an diesem Datum erkennbar.
+   *
+   * NICHT GELOESCHT, und das ist der Kern: (a) der Athlet will SEHEN, dass
+   * der Termin abgesagt wurde, nicht dass er spurlos verschwindet; (b) steht
+   * er weiterhin im Wettkampfkalender, legte ihn der naechste Abgleich sofort
+   * wieder an — eine Absage waere damit nach Minuten weg; (c) ein abgesagtes
+   * Rennen bleibt Teil der Saisonhistorie.
+   *
+   * DIE WIRKUNG SITZT IN getRaces (lib/repo.ts): abgesagte Wettkaempfe werden
+   * dort standardmaessig NICHT geliefert. 21 Stellen lesen Wettkaempfe, und
+   * ein Feld, das jede davon einzeln pruefen muesste, waere genau die Sorte
+   * Regel, die irgendwo vergessen wird. So ist der vergessene Fall der
+   * harmlose: die Stelle sieht den Termin gar nicht, statt ihn faelschlich
+   * als anstehend zu behandeln. Sehen will ihn nur, wer ausdruecklich danach
+   * fragt (die Anzeige auf /plan).
+   */
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  /** Grund der Absage, wie der Athlet ihn genannt hat ("Platz gesperrt"). */
+  cancelNote: text("cancel_note"),
   },
   // Ein Kalender-Termin darf hoechstens EINEN Wettkampf erzeugen — sonst
   // legte jeder Abgleich denselben Match erneut an. Manuell gepflegte

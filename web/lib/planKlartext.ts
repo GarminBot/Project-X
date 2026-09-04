@@ -198,7 +198,15 @@ export function baueWochenband(input: {
       const r = rueck.get(date) ?? null;
       // Ein Wettkampf gehoert zu der Einheit, die ihn austraegt (Fixtermin
       // oder Wettkampf-Einheit) — der Rest bleibt als eigene Zeile am Tag.
-      const offeneWettkaempfe = [...(zeilen[0]?.wettkaempfe ?? [])];
+      //
+      // EIN ABGESAGTER NIE: die Zuordnung gilt, weil Wettkampf und Einheit
+      // dieselbe Verabredung sind. Faellt der Wettkampf aus und der Athlet
+      // macht stattdessen etwas anderes, sind es zwei verschiedene Dinge —
+      // der abgesagte Termin steht dann als eigene, durchgestrichene Zeile
+      // daneben, statt die Ersatz-Einheit zu vereinnahmen.
+      const alleAmTag = [...(zeilen[0]?.wettkaempfe ?? [])];
+      const offeneWettkaempfe = alleAmTag.filter((w) => !w.abgesagt);
+      const abgesagteAmTag = alleAmTag.filter((w) => w.abgesagt);
       const e = zeilen.map((z) => {
         const traegt = z.sessionTyp === "wettkampf" || z.sessionTyp === "fix";
         return bandEinheit(z, traegt ? (offeneWettkaempfe.shift() ?? null) : null);
@@ -225,7 +233,7 @@ export function baueWochenband(input: {
         vergangen,
         geplant: zeilen.length > 0,
         einheiten: e,
-        wettkaempfe: offeneWettkaempfe,
+        wettkaempfe: [...abgesagteAmTag, ...offeneWettkaempfe],
         rueckblick: vergangen ? (r?.outcome ?? null) : null,
         rueckblickText: vergangen && r ? (r.actual ?? r.planned) : null,
       });
@@ -382,6 +390,13 @@ export type StrahlEingabe = {
   taperNote?: string | null;
   vorbereitungText?: string | null;
   hatStrecke?: boolean;
+  /**
+   * Abgesagt — der Termin bleibt im Strahl sichtbar, aber gekennzeichnet und
+   * ohne Taper-Band: es gibt nichts, worauf hingefuehrt wuerde.
+   */
+  abgesagt?: boolean;
+  /** Grund der Absage, wie der Athlet ihn genannt hat. */
+  absageGrund?: string | null;
 };
 
 export type StrahlMarker = StrahlEingabe & {
@@ -462,10 +477,14 @@ export function baueSaisonstrahl(races: StrahlEingabe[], heute: string, taperTag
   for (const r of races.filter((r) => r.date >= von && r.date <= bis).sort((a, b) => a.date.localeCompare(b.date))) {
     const kind = r.kind ?? "wettkampf";
     const lager = kind === "trainingslager";
-    const istTaper = !lager && (r.priority === "A" || r.priority === "B");
+    // Ein abgesagter Termin bekommt KEIN Taper-Band: das Band zeigt eine
+    // Hinfuehrung, und es gibt nichts mehr, worauf hingefuehrt wuerde.
+    const istTaper = !lager && !r.abgesagt && (r.priority === "A" || r.priority === "B");
     const px = x(r.date);
     // Immer benannt: was den Jahresaufbau steuert. Sonst nur mit Abstand.
-    const pflicht = lager || r.priority === "A";
+    // Ein abgesagter A-Termin verliert diesen Vorrang — er steuert nichts mehr
+    // und soll einem stattfindenden Termin nicht den Platz nehmen.
+    const pflicht = !r.abgesagt && (lager || r.priority === "A");
     const zeigeName = pflicht || px - letzterName >= NAME_ABSTAND;
     if (zeigeName) {
       obenDran = px - letzterName >= NAME_ABSTAND ? true : !obenDran;

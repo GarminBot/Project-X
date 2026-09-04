@@ -23,7 +23,7 @@ import { slotLabel, type SkelettRolle } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
-import { addRaceAction, clearCustomPlanAction, deleteRaceAction, regeneratePlanNowAction } from "@/lib/actions";
+import { addRaceAction, clearCustomPlanAction, deleteRaceAction, regeneratePlanNowAction, setRaceCancelledAction } from "@/lib/actions";
 import { zyklusAnzeige, ladePlanSicht, getPlanAdherence, planRefreshNeed, planVersuchLage, phasenAnzeige } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
@@ -93,7 +93,12 @@ const knopfLeise = "text-[12.5px] text-muted underline decoration-hairline under
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ raceError?: string }> }) {
   const { raceError } = await searchParams;
   const user = await requireExistingUser();
-  const [profile, races] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub)]);
+  // MIT den abgesagten: diese Seite ist die eine Stelle, an der ein
+  // abgesagter Termin sichtbar bleiben SOLL — durchgestrichen und
+  // gekennzeichnet, statt spurlos zu verschwinden. Alles, was PLANT, bekommt
+  // gleich darunter nur die aktiven.
+  const [profile, alleRaces] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub, { mitAbgesagten: true })]);
+  const races = alleRaces.filter((r) => !r.cancelledAt);
 
   // Fuer JEDES Konto ohne abgeschlossenes Kennenlernen: das Onboarding laeuft
   // komplett im Chat, der Coach fragt Sportart/Level/Ziel selbst.
@@ -128,7 +133,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   if (batch) dispatchProactiveCheck(user.sub);
 
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase: phase, customCoverageUntil, tage } =
-    await ladePlanSicht(user.sub, profile, races);
+    // MIT den abgesagten: sie sollen im Band gekennzeichnet stehen bleiben.
+    // Die Auflösung verteilt Wettkaempfe nur auf Tage, sie plant nichts damit —
+    // die Absage wirkt ueber getRaces, wo alles Planende sie gar nicht sieht.
+    await ladePlanSicht(user.sub, profile, alleRaces);
   const anzeigePhase = phasenAnzeige(profile, phase);
 
   // LAST_ZEILEN: die Trainingsrealitaet rechnet ueber acht Wochen, und nach dem
@@ -197,7 +205,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // je Termin einmal bestimmt (lib/framework.ts, lib/mx.ts) und danach nur
   // noch angezeigt. Vorher rechnete die Liste sie beim Rendern selbst.
   const taperTage = taperFensterTage(profile.level);
-  const termine = races.map((r) => {
+  const termine = alleRaces.map((r) => {
+    const abgesagt = Boolean(r.cancelledAt);
+    // Ein abgesagter Termin bekommt KEINEN Taper und keine Vorbereitungslage:
+    // beide beschreiben eine Hinfuehrung auf etwas, das nicht stattfindet.
     const { days, taper } = raceStatus(r, profile.level, today);
     const v = vorbereitungsLage({ typ: r.vorbereitung, daysUntilRace: days, level: profile.level });
     const vorbereitungText = v
@@ -205,21 +216,22 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       : r.vorbereitung
         ? `${VORBEREITUNG_LABEL[r.vorbereitung]} hinterlegt — greift näher am Wettkampf.`
         : null;
-    const taperNote = taper.phase !== "keiner" ? taper.note : null;
+    const taperNote = !abgesagt && taper.phase !== "keiner" ? taper.note : null;
     // Fuer die KARTE immer eine Aussage: "Kein A-Wettkampf im Taper-Fenster"
     // beantwortet die Frage nicht, die ein Klick auf den Saisonhoehepunkt
     // stellt — wissen will man, WANN der Taper beginnt. Die Liste unten zeigt
     // weiterhin nur den laufenden Taper, sonst stuende bei sieben Vereins-
     // terminen siebenmal dieselbe Nicht-Aussage.
-    const taperText =
-      taperNote ??
-      (r.kind === "trainingslager"
-        ? null
-        : r.priority === "A" && days > taperTage
-          ? `Der Taper beginnt am ${kurzDatum(shiftIsoDate(r.date, -taperTage))}, ${taperTage} Tage vorher — dann −20–30 % Volumen bei gleicher Intensität.`
-          : r.priority === "B" && days > 5
-            ? `Mini-Taper ab ${kurzDatum(shiftIsoDate(r.date, -5))} — Volumen −20–30 %, Frequenz und Intensität bleiben.`
-            : taper.note);
+    const taperText = abgesagt
+      ? null
+      : (taperNote ??
+        (r.kind === "trainingslager"
+          ? null
+          : r.priority === "A" && days > taperTage
+            ? `Der Taper beginnt am ${kurzDatum(shiftIsoDate(r.date, -taperTage))}, ${taperTage} Tage vorher — dann −20–30 % Volumen bei gleicher Intensität.`
+            : r.priority === "B" && days > 5
+              ? `Mini-Taper ab ${kurzDatum(shiftIsoDate(r.date, -5))} — Volumen −20–30 %, Frequenz und Intensität bleiben.`
+              : taper.note));
     const strahl: StrahlEingabe = {
       id: r.id,
       name: r.name,
@@ -229,12 +241,14 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       kind: r.kind ?? null,
       sport: r.sport ? sportLabel(r.sport) : null,
       notiz: r.note ?? null,
-      taperPhase: taper.phase,
+      taperPhase: abgesagt ? "keiner" : taper.phase,
       taperNote: taperText,
-      vorbereitungText,
+      vorbereitungText: abgesagt ? null : vorbereitungText,
       hatStrecke: Boolean(r.course),
+      abgesagt,
+      absageGrund: r.cancelNote ?? null,
     };
-    return { r, days, taperNote, vorbereitungText, strahl };
+    return { r, days, taperNote, vorbereitungText: abgesagt ? null : vorbereitungText, strahl, abgesagt };
   });
   const strahl = baueSaisonstrahl(
     termine.map((t) => t.strahl),
@@ -347,12 +361,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </header>
 
           {/* ── DIE SAISON ───────────────────────────────────────────────── */}
-          {races.length > 0 || saison ? (
+          {alleRaces.length > 0 || saison ? (
             <div className="rise rise-2">
               <Abschnitt
                 id="saison"
                 titel="Die Saison"
-                meta={races.length ? `${kuenftige.length} ${kuenftige.length === 1 ? "Termin" : "Termine"} vor dir` : undefined}
+                meta={alleRaces.length ? `${kuenftige.length} ${kuenftige.length === 1 ? "Termin" : "Termine"} vor dir` : undefined}
               >
                 {saisonZellen ? <Kennzahlen klein zellen={saisonZellen} /> : null}
                 {!saison && macroOutlook.length > 0 ? (
@@ -366,7 +380,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     }))}
                   />
                 ) : null}
-                {races.length > 0 ? (
+                {alleRaces.length > 0 ? (
                   <div className="mt-4">
                     <Saisonstrahl strahl={strahl} />
                   </div>
@@ -514,9 +528,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <Abschnitt
             id="termine"
             titel="Wettkämpfe und Trainingslager"
-            meta={races.length ? `${races.length} insgesamt` : undefined}
+            meta={alleRaces.length ? `${alleRaces.length} insgesamt` : undefined}
             satz={
-              races.length === 0
+              alleRaces.length === 0
                 ? "Ohne Wettkampf gibt es kein Tapering und keinen Formaufbau — trag ihn hier ein oder sag es dem Coach im Chat."
                 : undefined
             }
@@ -717,16 +731,19 @@ function Termin({
 }) {
   const { r, days } = t;
   const lager = r.kind === "trainingslager";
+  const abgesagt = Boolean(r.cancelledAt);
   return (
     <li
       id={`termin-${r.id}`}
       className="grid scroll-mt-6 grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 py-3.5 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto] sm:gap-x-4"
     >
       <span
-        aria-label={lager ? "Trainingslager" : `Priorität ${r.priority}`}
+        aria-label={abgesagt ? "Abgesagt" : lager ? "Trainingslager" : `Priorität ${r.priority}`}
         className={[
           "font-[family-name:var(--font-display)] mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-medium",
-          lager
+          abgesagt
+            ? "border border-hairline text-faint"
+            : lager
             ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
             : r.priority === "A"
               ? "bg-brand text-[color:var(--brand-foreground)]"
@@ -735,10 +752,17 @@ function Termin({
                 : "border border-hairline text-muted",
         ].join(" ")}
       >
-        {lager ? "L" : r.priority}
+        {abgesagt ? "\u00d7" : lager ? "L" : r.priority}
       </span>
       <div className="min-w-0">
-        <p className="text-[15px] font-medium leading-snug text-ink">{r.name}</p>
+        <p
+          className={[
+            "text-[15px] font-medium leading-snug",
+            abgesagt ? "text-muted line-through decoration-hairline" : "text-ink",
+          ].join(" ")}
+        >
+          {r.name}
+        </p>
         <p className="tnum mt-0.5 text-[12.5px] text-muted">
           {WOCHENTAG_LANG[wochentagIndex(r.date)]}, {kurzDatum(r.date)}
           {lager && r.endDate ? ` bis ${kurzDatum(r.endDate)}` : ""} · {tageText(days)}
@@ -746,6 +770,12 @@ function Termin({
           {r.sport ? ` · ${sportLabel(r.sport)}` : ""}
           {r.note ? ` · ${r.note}` : ""}
         </p>
+        {abgesagt ? (
+          <p className="mt-1 text-[12.5px] text-rose-600 dark:text-rose-400">
+            Abgesagt{r.cancelNote ? ` \u2014 \u201E${r.cancelNote}\u201C` : ""}
+            <span className="text-faint"> · zählt nicht mehr für Tapering und Planung</span>
+          </p>
+        ) : null}
         {t.taperNote ? <p className="mt-1 text-[12.5px] text-amber-700 dark:text-amber-400">{t.taperNote}</p> : null}
         {t.vorbereitungText ? <p className="mt-1 text-[12.5px] text-sky-700 dark:text-sky-400">{t.vorbereitungText}</p> : null}
         {!lager && (r.priority !== "C" || r.course) ? (
@@ -754,11 +784,21 @@ function Termin({
           </div>
         ) : null}
       </div>
-      <form action={deleteRaceAction.bind(null, r.id)} className="col-start-2 sm:col-start-3 sm:self-start">
-        <button type="submit" className="text-[12px] text-faint underline decoration-hairline underline-offset-[3px] hover:text-rose-600">
-          Entfernen
-        </button>
-      </form>
+      <div className="col-start-2 flex flex-wrap items-center gap-x-4 gap-y-1 sm:col-start-3 sm:self-start">
+        {/* Absagen ist der haeufigere Fall und steht deshalb zuerst: ein Spiel
+            faellt aus, der Termin soll aber sichtbar bleiben. Entfernen ist
+            fuer den anderen Fall — er haette gar nicht dastehen sollen. */}
+        <form action={setRaceCancelledAction.bind(null, r.id, !abgesagt)}>
+          <button type="submit" className="text-[12px] text-faint underline decoration-hairline underline-offset-[3px] hover:text-ink">
+            {abgesagt ? "Findet doch statt" : "Absagen"}
+          </button>
+        </form>
+        <form action={deleteRaceAction.bind(null, r.id)}>
+          <button type="submit" className="text-[12px] text-faint underline decoration-hairline underline-offset-[3px] hover:text-rose-600">
+            Entfernen
+          </button>
+        </form>
+      </div>
     </li>
   );
 }

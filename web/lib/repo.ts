@@ -1969,10 +1969,26 @@ export async function deleteActivity(userId: string, id: string): Promise<boolea
  */
 export type RaceMitZeit = Race & { createdAt: Date; updatedAt: Date };
 
-export async function getRaces(userId: string): Promise<RaceMitZeit[]> {
+/**
+ * Die Wettkaempfe eines Athleten — ABGESAGTE STANDARDMAESSIG NICHT.
+ *
+ * 21 Stellen lesen Wettkaempfe: Taper, Makrozyklus, Planung, Tagesachse,
+ * Ernaehrung, Morgengruss, Coach-Kontext. Muesste jede davon selbst auf eine
+ * Absage pruefen, waere die vergessene Stelle die gefaehrliche — sie liesse
+ * den Aufbau weiter auf ein Spiel hinlaufen, das nicht stattfindet.
+ *
+ * Hier gefiltert ist der vergessene Fall der harmlose: die Stelle sieht den
+ * Termin gar nicht. Wer ihn SEHEN will, sagt es ausdruecklich — das ist genau
+ * eine Stelle, die Anzeige auf /plan, wo der Athlet die Kennzeichnung lesen
+ * soll ("steht weiterhin da, durchgestrichen").
+ */
+export async function getRaces(userId: string, opts?: { mitAbgesagten?: boolean }): Promise<RaceMitZeit[]> {
   const rows = await db.select().from(racesTable).where(eq(racesTable.userId, userId));
   return rows
+    .filter((r) => opts?.mitAbgesagten === true || r.cancelledAt == null)
     .map((r) => ({
+      cancelledAt: r.cancelledAt ?? null,
+      cancelNote: r.cancelNote ?? null,
       id: r.id,
       name: r.name,
       date: r.date,
@@ -2002,6 +2018,44 @@ export async function getRaces(userId: string): Promise<RaceMitZeit[]> {
       course: r.course ?? undefined,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Die ABGESAGTEN Termine eines Zeitfensters — bewusst eine eigene, schmale
+ * Abfrage statt getRages-mit-Option samt Nachfiltern.
+ *
+ * Der Coach braucht sie, damit er nicht ins Leere greift: sagt der Athlet
+ * "das Spiel am Freitag faellt aus", traegt der Coach es ein — und wuesste
+ * zwei Tage spaeter nichts mehr davon, weil abgesagte Termine aus dem
+ * normalen Wettkampf-Block herausfallen. Auf "was ist eigentlich mit dem
+ * Spiel?" kaeme dann "du hast an dem Tag keinen Wettkampf".
+ *
+ * Sie steuern nichts — kein Taper, kein Makrozyklus, keine Planung. Sie
+ * stehen im Kontext ausschliesslich als Gedaechtnis.
+ */
+export async function getAbgesagteRaces(
+  userId: string,
+  von: string,
+  bis: string,
+): Promise<{ id: string; name: string; date: string; kind: string; cancelNote: string | null }[]> {
+  const rows = await db
+    .select({
+      id: racesTable.id,
+      name: racesTable.name,
+      date: racesTable.date,
+      kind: racesTable.kind,
+      cancelNote: racesTable.cancelNote,
+    })
+    .from(racesTable)
+    .where(
+      and(
+        eq(racesTable.userId, userId),
+        isNotNull(racesTable.cancelledAt),
+        gte(racesTable.date, von),
+        lte(racesTable.date, bis),
+      ),
+    );
+  return rows.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /**
@@ -2199,9 +2253,19 @@ export async function uebernehmeKalenderWettkaempfe(
       // dagegen keine Neuplanung ausloesen: der Abruf laeuft mehrmals
       // taeglich, und ein Neuaufbau kostet 0.12 $.
       const verschoben = alt.date !== t.date || (alt.endDate ?? null) !== t.endDate;
+      // EINE VERSCHIEBUNG HEBT DIE ABSAGE AUF. Ein abgesagtes Spiel, das der
+      // Verein neu ansetzt, findet statt — bliebe die Absage stehen, waere der
+      // Termin dauerhaft als abgesagt markiert und fiele aus Taper und Planung,
+      // obwohl er im Kalender wieder steht. Eine reine Namenskorrektur laesst
+      // sie unberuehrt.
       await db
         .update(racesTable)
-        .set({ name: t.name, date: t.date, endDate: t.endDate, ...(verschoben ? { updatedAt: new Date() } : {}) })
+        .set({
+          name: t.name,
+          date: t.date,
+          endDate: t.endDate,
+          ...(verschoben ? { updatedAt: new Date(), cancelledAt: null, cancelNote: null } : {}),
+        })
         .where(eq(racesTable.id, alt.id));
       aktualisiert++;
       // Nur eine VERSCHIEBUNG betrifft den Plan; eine Namenskorrektur
@@ -2292,6 +2356,38 @@ export async function updateRace(userId: string, id: string, patch: Partial<Omit
     // Schreibweise im Namen denselben teuren Neuaufbau ausloesen wie ein um
     // drei Wochen verschobener A-Wettkampf.
     .set(planRelevant ? { ...patch, updatedAt: new Date() } : patch)
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
+    .returning({ id: racesTable.id });
+  return result.length > 0;
+}
+
+/**
+ * Einen Wettkampf absagen oder die Absage zuruecknehmen.
+ *
+ * EIGENE FUNKTION statt eines Felds in updateRace: die Absage ist die einzige
+ * Aenderung, die einen Termin aus Taper, Makrozyklus und Planung nimmt, ohne
+ * ihn zu loeschen. Sie soll deshalb absichtlich aufgerufen werden und nicht
+ * als Beifang einer gewoehnlichen Namenskorrektur mitlaufen — dasselbe
+ * Argument wie bei setRaceCourse eine Ebene hoeher.
+ *
+ * updatedAt wird IMMER mitgesetzt: der Termin verschwindet aus der Planung
+ * bzw. kommt zurueck, und genau das ist der Fall, fuer den planRefreshNeed
+ * gebaut wurde (ein Taper, der auf ein abgesagtes Spiel hinlaeuft, ist nicht
+ * nur alt, sondern falsch).
+ */
+export async function setRaceCancelled(
+  userId: string,
+  id: string,
+  abgesagt: boolean,
+  grund?: string | null,
+): Promise<boolean> {
+  const result = await db
+    .update(racesTable)
+    .set(
+      abgesagt
+        ? { cancelledAt: new Date(), cancelNote: grund?.trim() || null, updatedAt: new Date() }
+        : { cancelledAt: null, cancelNote: null, updatedAt: new Date() },
+    )
     .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
     .returning({ id: racesTable.id });
   return result.length > 0;
