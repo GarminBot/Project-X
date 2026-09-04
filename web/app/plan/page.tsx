@@ -31,7 +31,15 @@ import {
   regeneratePlanNowAction,
   setRaceCancelledAction,
 } from "@/lib/actions";
-import { zyklusAnzeige, ladePlanSicht, getPlanAdherence, planRefreshNeed, planVersuchLage, phasenAnzeige } from "@/lib/plan";
+import {
+  zyklusAnzeige,
+  ladePlanSicht,
+  getPlanAdherence,
+  getHeuteErledigt,
+  planRefreshNeed,
+  planVersuchLage,
+  phasenAnzeige,
+} from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces } from "@/lib/repo";
@@ -150,7 +158,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // LAST_ZEILEN: die Trainingsrealitaet rechnet ueber acht Wochen, und nach dem
   // Zusammenfuehren der Duplikate bleibt bei zwei Quellen gut die Haelfte.
   const einheiten = await getActivities(user.sub, LAST_ZEILEN);
-  const adherence = await getPlanAdherence(user.sub, einheiten, today);
+  const [adherence, heuteErledigt] = await Promise.all([
+    getPlanAdherence(user.sub, einheiten, today),
+    getHeuteErledigt(user.sub, einheiten, today),
+  ]);
   const refresh = planRefreshNeed(profile, customCoverageUntil, today);
 
   // §6: passen die Zahlen im Plan zu dem, was er wirklich trainiert? Zur
@@ -205,7 +216,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const showAutoPushHint = Boolean(garmin) && !autoPushOn && pendingWatchCount > 0;
 
   // ── Die Bausteine der Seite (reine Funktionen) ───────────────────────────
-  const band = baueWochenband({ tage, heute: today, budgetStunden: profile.weeklyGoalHours, rueckblick: adherence });
+  const band = baueWochenband({ tage, heute: today, budgetStunden: profile.weeklyGoalHours, rueckblick: adherence, heuteErledigt });
   const schlagzeile = planSchlagzeile(band, today, anzeigePhase.label);
   const bilanz = rueckblickBilanz(adherence);
 

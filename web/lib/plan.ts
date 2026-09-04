@@ -1044,6 +1044,41 @@ export async function getPlanAdherence(
   );
 }
 
+/**
+ * Was von HEUTE schon erledigt ist.
+ *
+ * ── WARUM DAS NICHT EINFACH getPlanAdherence MIT EINEM TAG MEHR IST ────────
+ *
+ * getPlanAdherence laeuft bis GESTERN, und das ist richtig: es beantwortet
+ * "wie gut hast du den Plan eingehalten", und diese Frage stellt sich fuer
+ * einen laufenden Tag nicht. Waere heute dabei, zaehlte die Bilanz jede noch
+ * nicht gemachte Einheit als ausgefallen — um 10 Uhr morgens.
+ *
+ * Hier geht es um etwas anderes: der Athlet hat die Radtour gemacht, und der
+ * Plan zeigt sie trotzdem, als muesste er sie noch machen. Deshalb dieselbe
+ * Zuordnung (comparePlanToActual, damit es keine zweite gibt), aber NUR die
+ * positiven Ergebnisse. "ausgefallen" und "ruhetag" sind fuer einen Tag, der
+ * noch laeuft, keine Aussage, sondern eine Vorverurteilung — sie entstehen
+ * hier zwangsläufig fuer alles, was am Abend noch ansteht.
+ *
+ * Fliesst NICHT in die Bilanz ein: die bleibt bei getPlanAdherence.
+ */
+export async function getHeuteErledigt(
+  userId: string,
+  activities: Parameters<typeof getPlanAdherence>[1],
+  today = todayIsoZurich(),
+): Promise<PlanAdherenceDay[]> {
+  const heutige = await getPastPlannedWorkouts(userId, today, today);
+  if (heutige.length === 0) return [];
+  const roh = comparePlanToActual(
+    heutige.map((p) => ({ ...p, watchSport: p.watchPlan?.sport ?? null })),
+    activities.map((a) => ({ ...a, startZeit: a.startedAt ?? null })),
+  );
+  return roh.filter(
+    (r) => r.outcome === "gemacht" || r.outcome === "teilweise" || r.outcome === "trotzdem trainiert",
+  );
+}
+
 export type MacroWeekOutlook = { weekOffset: number; label: string; focus: string };
 export type ExtendedPlan = ActivePlan & {
   roughPlan: PlanDay[];

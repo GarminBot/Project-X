@@ -65,6 +65,13 @@ export type BandEinheit = {
   vereinbart: boolean;
   /** Rueckmeldung des Athleten: "erledigt" | "ausgefallen" | "teilweise". */
   outcome: string | null;
+  /**
+   * HEUTE bereits erledigt — abgeleitet aus einer aufgezeichneten Aktivitaet,
+   * nicht aus einer Rueckmeldung. Steht nur an Einheiten des laufenden Tages:
+   * fuer vergangene Tage sagt es die Rueckblick-Zeile, fuer kuenftige gibt es
+   * nichts zu sagen.
+   */
+  erledigt?: { wort: string; aufzeichnung: string | null } | null;
   outcomeNote: string | null;
   /**
    * Der Wettkampf, den DIESE Einheit abbildet.
@@ -173,6 +180,12 @@ export function baueWochenband(input: {
   heute: string;
   budgetStunden: number | null;
   rueckblick: PlanAdherenceDay[];
+  /**
+   * Was von HEUTE schon erledigt ist (lib/plan.ts getHeuteErledigt) — pro
+   * Einheit, nicht pro Tag: morgens gefahren und abends Fussball geplant ist
+   * der Normalfall, und der Tag ist dann weder fertig noch offen.
+   */
+  heuteErledigt?: PlanAdherenceDay[];
 }): Wochenband {
   const proTag = new Map<string, PlanSichtTag[]>();
   for (const t of input.tage) {
@@ -181,6 +194,8 @@ export function baueWochenband(input: {
     proTag.set(t.date, liste);
   }
   const rueck = new Map(input.rueckblick.map((r) => [r.date, r]));
+  // Mehrere Eintraege je Tag sind moeglich (AM/PM), deshalb eine Liste.
+  const heuteFertig = [...(input.heuteErledigt ?? [])];
   const daten = [...proTag.keys()].sort();
   const planEnde = daten.length ? daten[daten.length - 1] : null;
   const start = wochenstart(input.heute);
@@ -217,7 +232,17 @@ export function baueWochenband(input: {
       const abgesagteAmTag = alleAmTag.filter((w) => w.abgesagt);
       const e = zeilen.map((z) => {
         const traegt = z.sessionTyp === "wettkampf" || z.sessionTyp === "fix";
-        return bandEinheit(z, traegt ? (offeneWettkaempfe.shift() ?? null) : null);
+        const b = bandEinheit(z, traegt ? (offeneWettkaempfe.shift() ?? null) : null);
+        // Zuordnung in derselben Reihenfolge wie die Zeilen des Tages —
+        // comparePlanToActual liefert sie so zurueck.
+        if (heute && !istRuhe(b)) {
+          const i = heuteFertig.findIndex((r) => r.planned === b.titel);
+          if (i >= 0) {
+            const [r] = heuteFertig.splice(i, 1);
+            b.erledigt = { wort: r.outcome, aufzeichnung: r.actual };
+          }
+        }
+        return b;
       });
       if (zeilen.length > 0) geplanteTage++;
       if (!vergangen) {

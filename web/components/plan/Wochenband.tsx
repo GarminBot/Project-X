@@ -207,14 +207,24 @@ function Woche({
       {/* ── AB md: das Band ──────────────────────────────────────────── */}
       <ol className="hidden gap-x-2 gap-y-1 md:grid md:grid-cols-7">
         {w.tage.map((t) => (
-          <li key={t.date} className="min-w-0">
+          // HEUTE traegt die ganze Spalte, nicht nur eine farbige Kopfzeile.
+          // Unter sieben gleich aussehenden Spalten faellt eine Unterstreichung
+          // nicht auf — gesucht wird der Tag aber als ERSTES. Dieselbe
+          // Hervorhebung wie in der Agenda auf dem Handy.
+          <li
+            key={t.date}
+            className={[
+              "min-w-0",
+              t.heute ? "-mx-1 rounded-[6px] bg-[color:var(--brand-tint)] px-1 pb-1 ring-1 ring-inset ring-[color:var(--brand-line)]" : "",
+            ].join(" ")}
+          >
             <div
               className={[
                 "mb-1 flex items-baseline gap-1.5 border-b pb-1 text-[11.5px] md:justify-between",
-                t.heute ? "border-brand text-brand" : "border-transparent text-faint",
+                t.heute ? "border-[color:var(--brand-line)] text-brand" : "border-transparent text-faint",
               ].join(" ")}
             >
-              <span className={t.heute ? "font-medium" : ""}>
+              <span className={t.heute ? "font-semibold" : ""}>
                 <span className="md:hidden">{WOCHENTAG_LANG[wochentagIndex(t.date)]}, </span>
                 <span className="hidden md:inline">{t.wochentag} </span>
                 {t.tagNr}
@@ -264,6 +274,7 @@ function Woche({
                   const hoehe = dauer > 0 ? Math.round(46 + (Math.min(1, dauer / band.maxMin) * 78)) : 58;
                   const aktiv = offen === key;
                   const abgesagt = e.outcome === "ausgefallen";
+                  const fertig = e.erledigt ?? null;
                   const m = muster(e);
                   const zeit = tageszeit(e);
                   return (
@@ -276,13 +287,20 @@ function Woche({
                       className={[
                         "relative block w-full overflow-hidden rounded-[5px] px-2 py-1.5 text-left transition-[transform,box-shadow] duration-150 ease-out active:scale-[0.985] md:min-h-[var(--h)]",
                         blockKlasse(e),
-                        abgesagt ? "opacity-[0.72]" : "",
+                        // Erledigt sieht aus wie erledigt: gedaempft, aber nicht
+                        // durchgestrichen — sie ist gemacht, nicht ausgefallen.
+                        abgesagt || fertig ? "opacity-[0.72]" : "",
                         aktiv ? "ring-2 ring-ink ring-offset-1 ring-offset-[color:var(--background)]" : "",
                       ].join(" ")}
                     >
                       {m ? <span aria-hidden="true" className={"pointer-events-none absolute inset-0 " + m} /> : null}
                       <span className="relative block">
-                        {e.wettkampf ? (
+                        {fertig ? (
+                          <span className="mb-0.5 flex items-center gap-1 text-[10.5px] font-medium uppercase tracking-[0.06em]">
+                            <span aria-hidden="true">✓</span>
+                            {fertig.wort}
+                          </span>
+                        ) : e.wettkampf ? (
                           <span className="mb-0.5 block text-[10.5px] font-medium uppercase tracking-[0.06em] text-amber-700 dark:text-amber-400">
                             {e.wettkampf.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}
                           </span>
@@ -293,7 +311,9 @@ function Woche({
                         <span className="mt-0.5 block text-[11px] leading-tight opacity-80">
                           {abgesagt
                             ? "abgesagt"
-                            : `${e.dauerMin != null && e.dauerMin > 0 ? dauerKurz(e.dauerMin) : "Dauer offen"}${e.typLabel && e.typLabel !== "Fixtermin" && e.typLabel !== "Ruhetag" ? " · " + e.typLabel : ""}`}
+                            : fertig?.aufzeichnung
+                              ? fertig.aufzeichnung
+                              : `${e.dauerMin != null && e.dauerMin > 0 ? dauerKurz(e.dauerMin) : "Dauer offen"}${e.typLabel && e.typLabel !== "Fixtermin" && e.typLabel !== "Ruhetag" ? " · " + e.typLabel : ""}`}
                         </span>
                         {e.vereinbart && !abgesagt ? <span className="mt-1 block text-[10.5px] uppercase tracking-[0.06em] opacity-70">vereinbart</span> : null}
                       </span>
@@ -433,6 +453,7 @@ function TagZeile({
 /** Eine geplante Einheit als Zeile — Titel links, Kennzahl rechts. */
 function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; waehle: () => void }) {
   const abgesagt = e.outcome === "ausgefallen";
+  const fertig = e.erledigt ?? null;
   const zeit = tageszeit(e);
   // RECHTS STEHT NUR, WAS ETWAS SAGT. "Dauer offen" stand an zehn von
   // vierzehn Einheiten des Standardplans — zehnmal dieselbe Nicht-Aussage.
@@ -444,7 +465,7 @@ function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; wa
   // "Schwelle". Fuenfmal untereinander liest sich das wie eine zweite Spalte
   // voller Wiederholungen. Den Typ traegt der farbige Streifen, und wo der
   // Titel ihn nicht ohnehin nennt, zeigt ihn der Klick.
-  const rechts = abgesagt ? "abgesagt" : e.dauerMin != null && e.dauerMin > 0 ? dauerKurz(e.dauerMin) : "";
+  const rechts = abgesagt ? "abgesagt" : fertig ? fertig.wort : e.dauerMin != null && e.dauerMin > 0 ? dauerKurz(e.dauerMin) : "";
   return (
     <button
       type="button"
@@ -465,7 +486,9 @@ function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; wa
       />
       <span className="min-w-0 flex-1">
         <span className={["block text-[13.5px] leading-snug", abgesagt ? "text-muted line-through decoration-1" : "text-ink"].join(" ")}>
-          {e.wettkampf ? (
+          {fertig ? (
+            <span aria-hidden="true" className="mr-1.5 text-brand">✓</span>
+          ) : e.wettkampf ? (
             <span className="mr-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-amber-700 dark:text-amber-400">
               {e.wettkampf.kind === "trainingslager" ? "Lager" : "Wettkampf"}
             </span>
@@ -485,7 +508,9 @@ function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; wa
             "block" hebt genau das wieder auf — dann laeuft die Beschreibung
             ueber drei Zeilen und der Effekt kehrt sich um. Der Rest steht in
             der Karte, die ein Tippen oeffnet. */}
-        {e.detail && !abgesagt ? (
+        {fertig?.aufzeichnung ? (
+          <span className="mt-0.5 line-clamp-1 text-[12px] leading-snug text-muted">{fertig.aufzeichnung}</span>
+        ) : e.detail && !abgesagt ? (
           <span className="mt-0.5 line-clamp-1 text-[12px] leading-snug text-muted">{e.detail}</span>
         ) : null}
         {e.vereinbart && !abgesagt ? (
