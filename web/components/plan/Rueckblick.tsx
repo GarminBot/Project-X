@@ -49,11 +49,29 @@ export type RueckblickEinheit = {
 export type RueckblickZeile = {
   date: string;
   datumLabel: string;
+  /** "Do 03" — nur fuer den Handy-Zweig, wie in der Plan-Agenda. */
+  datumKurz: string;
   planned: string;
   actual: string | null;
   note?: string | null;
   outcome: string;
   einheiten: RueckblickEinheit[];
+};
+
+/**
+ * Der Streifen sagt, wie der Tag ausging — dieselbe Rolle wie in der
+ * Plan-Agenda darueber, wo er sagt, wie hart die Einheit ist. Ein Ruhetag
+ * bekommt den ruhigen Ton der Rasterlinien; ein Ausfall bleibt gedaempft, er
+ * ist kein Ergebnis, sondern das Fehlen eines Ergebnisses.
+ *
+ * NUR fuer den Handy-Zweig: das Raster ab sm bleibt unveraendert.
+ */
+const STREIFEN: Record<string, string> = {
+  gemacht: "bg-brand",
+  ausgefallen: "bg-rule",
+  teilweise: "bg-amber-500",
+  "trotzdem trainiert": "bg-amber-500",
+  ruhetag: "bg-tick",
 };
 
 const WORT: Record<string, { text: string; klasse: string }> = {
@@ -84,17 +102,34 @@ export default function Rueckblick({ zeilen }: { zeilen: RueckblickZeile[] }) {
 
         const inhalt = (
           <>
-            {/* ── HANDY: Datum ueber der Zeile, Inhalt ueber die volle Breite ── */}
-            <span className="block w-full text-left sm:hidden">
-              {ersterDesTages ? (
-                <span className="tnum mb-1 block font-mono text-[11px] leading-4 text-faint">{a.datumLabel}</span>
-              ) : null}
-              <span className="flex items-baseline justify-between gap-3">
-                <span className={titelKlasse}>{a.planned}</span>
-                <span className={`shrink-0 text-[11.5px] leading-5 ${wort.klasse}`}>{wort.text}</span>
+            {/* ── HANDY: DIESELBE ZEILE WIE DIE PLAN-AGENDA DARUEBER ─────────
+                Beide Listen stehen auf derselben Seite untereinander und sagen
+                dasselbe: ein Tag, eine Einheit, ein Zustand. Sie sahen
+                trotzdem verschieden aus. Jetzt tragen beide dieselbe Zeile —
+                Datum links in einer schmalen Spalte, ein farbiger Streifen,
+                der Titel, darunter eine Zeile, rechts das Wort, das den
+                Zustand nennt. Im Plan ist das die Dauer, hier das Ergebnis.
+
+                Das Raster ab sm bleibt davon unberuehrt. */}
+            <span className="flex w-full items-start gap-3 text-left sm:hidden">
+              <span className="tnum w-[3.4rem] shrink-0 pt-[3px] font-mono text-[11px] leading-4 text-faint">
+                {ersterDesTages ? a.datumKurz : ""}
               </span>
-              {a.actual ? <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">→ {a.actual}</span> : null}
-              {a.note ? <span className="mt-0.5 block text-[12.5px] italic leading-snug text-muted">„{a.note}“</span> : null}
+              <span
+                aria-hidden="true"
+                className={`relative top-[4px] h-3.5 w-[3px] shrink-0 rounded-full ${STREIFEN[a.outcome] ?? "bg-tick"}`}
+              />
+              <span className="min-w-0 flex-1">
+                <span className={`block ${titelKlasse}`}>{a.planned}</span>
+                {a.actual ? <span className="mt-0.5 line-clamp-1 text-[12px] leading-snug text-muted">{a.actual}</span> : null}
+                {a.note ? <span className="mt-0.5 line-clamp-1 text-[12px] italic leading-snug text-muted">„{a.note}“</span> : null}
+              </span>
+              <span className={`shrink-0 pt-[2px] text-[11.5px] leading-4 ${wort.klasse}`}>{wort.text}</span>
+              {klickbar ? (
+                <span aria-hidden="true" className={`shrink-0 pt-[2px] text-[11px] text-faint transition-transform ${aktiv ? "rotate-90" : ""}`}>
+                  ›
+                </span>
+              ) : null}
             </span>
 
             {/* ── AB sm: das Raster, in dem die Daten eine Spalte bilden ────── */}

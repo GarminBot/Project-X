@@ -60,6 +60,7 @@ import {
   rueckblickBilanz,
   tageText,
   tagMitDatum,
+  WOCHENTAG_KURZ,
   WOCHENTAG_LANG,
   wochentagIndex,
   type StrahlEingabe,
@@ -328,6 +329,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     .map((a) => ({
       date: a.date,
       datumLabel: tagMitDatum(a.date),
+      // ZUSAETZLICH, nicht statt: der Handy-Zweig des Rueckblicks nutzt
+      // dieselbe schmale Datumsspalte wie die Plan-Agenda darueber ("Do 03").
+      // datumLabel bleibt, wie es ist — daran haengt die Laptop-Ansicht.
+      datumKurz: `${WOCHENTAG_KURZ[wochentagIndex(a.date)]} ${a.date.slice(8)}`,
       planned: a.planned,
       actual: a.actual,
       note: a.note ?? null,

@@ -451,7 +451,7 @@ function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; wa
       onClick={waehle}
       aria-expanded={aktiv}
       className={[
-        "flex w-full items-baseline gap-2 py-1.5 text-left transition-colors",
+        "flex w-full items-start gap-2 py-2 text-left transition-colors",
         aktiv ? "text-ink" : "",
       ].join(" ")}
     >
@@ -474,12 +474,26 @@ function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; wa
           ) : null}
           {e.titel}
         </span>
+        {/* ── EINE ZEILE BESCHREIBUNG ──────────────────────────────────
+            Sie steht laengst in den Daten und wurde auf dem Handy nur nicht
+            gezeigt. Sie sagt, was die Einheit IST ("6x800m mit 400m Trab",
+            "ruhig, Puls unter 145") — und gibt der Zeile die Hoehe, an der
+            man die Tage voneinander unterscheidet.
+
+            Genau eine Zeile: line-clamp-1 OHNE ein zusaetzliches "block".
+            line-clamp setzt display:-webkit-box, und ein danebenstehendes
+            "block" hebt genau das wieder auf — dann laeuft die Beschreibung
+            ueber drei Zeilen und der Effekt kehrt sich um. Der Rest steht in
+            der Karte, die ein Tippen oeffnet. */}
+        {e.detail && !abgesagt ? (
+          <span className="mt-0.5 line-clamp-1 text-[12px] leading-snug text-muted">{e.detail}</span>
+        ) : null}
         {e.vereinbart && !abgesagt ? (
           <span className="block text-[11px] uppercase tracking-[0.06em] text-faint">vereinbart</span>
         ) : null}
       </span>
-      <span className={["tnum shrink-0 text-[12px]", aktiv ? "text-ink" : "text-muted"].join(" ")}>{rechts}</span>
-      <span aria-hidden="true" className={`shrink-0 text-[11px] text-faint transition-transform ${aktiv ? "rotate-90" : ""}`}>
+      <span className={["tnum shrink-0 pt-[2px] text-[12px]", aktiv ? "text-ink" : "text-muted"].join(" ")}>{rechts}</span>
+      <span aria-hidden="true" className={`shrink-0 pt-[2px] text-[11px] text-faint transition-transform ${aktiv ? "rotate-90" : ""}`}>
         ›
       </span>
     </button>
