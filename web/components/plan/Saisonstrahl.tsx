@@ -39,31 +39,97 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
 
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="group" aria-label="Saison als Zeitstrahl">
-        {/* Taper-Fenster und Lager-Zeitraeume zuerst, damit die Marken darueber liegen. */}
-        {strahl.marker.map((m) =>
-          m.taperVon != null ? (
-            <rect key={`t-${m.id}`} x={x(m.taperVon)} y={y - 8} width={Math.max(2, x(m.x) - x(m.taperVon))} height={16} rx={3} className="fill-brand" opacity={0.16} />
-          ) : null,
-        )}
-        {strahl.marker.map((m) =>
-          m.bisX != null ? <rect key={`l-${m.id}`} x={x(m.x)} y={y - 8} width={Math.max(4, x(m.bisX) - x(m.x))} height={16} rx={3} className="fill-sky-500" opacity={0.2} /> : null,
-        )}
+      {/* Auf dem Handy KEIN geschrumpfter Strahl: bei 390 px waere die Schrift
+          unter 6 px, und ein Rollrahmen hiesse dreimal die Bildschirmbreite
+          wischen. Dieselben Termine stehen darunter als Liste — lesbar, mit
+          Abstand und Taper-Zeile, ohne Wischen. */}
+      <div className="hidden sm:block">
+        <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="group" aria-label="Saison als Zeitstrahl">
+        {/* Taper-Fenster und Lager-Zeitraeume zuerst, damit die Marken darueber
+            liegen — und selbst anklickbar: das Band IST die Taper-Phase, ein
+            Klick darauf soll dieselbe Karte oeffnen wie der Wettkampf. */}
+        {strahl.marker.map((m) => {
+          if (m.taperVon == null) return null;
+          const von = x(m.taperVon);
+          const breite = Math.max(2, x(m.x) - von);
+          const aktiv = m.id === offen;
+          return (
+            <g
+              key={`t-${m.id}`}
+              role="button"
+              tabIndex={0}
+              aria-label={`Taper vor ${m.name}`}
+              onClick={() => setOffen(aktiv ? null : m.id)}
+              onKeyDown={(ev) => {
+                if (ev.key === "Enter" || ev.key === " ") {
+                  ev.preventDefault();
+                  setOffen(aktiv ? null : m.id);
+                }
+              }}
+              className="cursor-pointer outline-none"
+            >
+              <rect x={von} y={y - 8} width={breite} height={16} rx={3} className="fill-brand" opacity={aktiv ? 0.32 : 0.16} />
+              {breite > 46 ? (
+                <text x={von + breite / 2} y={y + 3.5} fontSize={9} textAnchor="middle" className="fill-ink" opacity={0.62} fontWeight={500} letterSpacing="0.08em">
+                  TAPER
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+        {strahl.marker.map((m) => {
+          if (m.bisX == null) return null;
+          const breite = Math.max(4, x(m.bisX) - x(m.x));
+          const aktiv = m.id === offen;
+          return (
+            <g
+              key={`l-${m.id}`}
+              role="button"
+              tabIndex={0}
+              aria-label={`Zeitraum ${m.name}`}
+              onClick={() => setOffen(aktiv ? null : m.id)}
+              onKeyDown={(ev) => {
+                if (ev.key === "Enter" || ev.key === " ") {
+                  ev.preventDefault();
+                  setOffen(aktiv ? null : m.id);
+                }
+              }}
+              className="cursor-pointer outline-none"
+            >
+              <rect x={x(m.x)} y={y - 8} width={breite} height={16} rx={3} className="fill-sky-500" opacity={aktiv ? 0.34 : 0.2} />
+            </g>
+          );
+        })}
 
         {/* Achse mit Monatsgrenzen */}
         <line x1={L} x2={W - R} y1={y} y2={y} className="stroke-rule" strokeWidth={1.2} />
-        {strahl.monate.map((mo) => (
-          <g key={mo.label + mo.x}>
-            <line x1={x(mo.x)} x2={x(mo.x)} y1={y - 5} y2={y + 5} className="stroke-tick" strokeWidth={1} />
-            <text x={x(mo.x) + 4} y={H - 3} fontSize={10.5} className="fill-faint">
-              {mo.label}
-            </text>
-          </g>
-        ))}
+        {strahl.monate.map((mo) => {
+          // Die Monatsschrift beginnt rechts vom Strich, "heute" steht mittig
+          // ueber seiner Linie — ohne Abstandsregel lagen beide uebereinander.
+          const px = x(mo.x);
+          const kollidiert = Math.abs(px + 4 - x(strahl.heuteX)) < 44;
+          return (
+            <g key={mo.label + mo.x}>
+              <line x1={px} x2={px} y1={y - 5} y2={y + 5} className="stroke-tick" strokeWidth={1} />
+              {kollidiert ? null : (
+                <text x={px + 4} y={H - 3} fontSize={10.5} className="fill-faint">
+                  {mo.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
 
         {/* Heute */}
         <line x1={x(strahl.heuteX)} x2={x(strahl.heuteX)} y1={y - 14} y2={y + 14} className="stroke-ink" strokeWidth={1.5} />
-        <text x={x(strahl.heuteX)} y={H - 3} fontSize={10.5} textAnchor="middle" className="fill-ink" fontWeight={500}>
+        <text
+          x={Math.min(W - R - 16, Math.max(L + 16, x(strahl.heuteX)))}
+          y={H - 3}
+          fontSize={10.5}
+          textAnchor="middle"
+          className="fill-ink"
+          fontWeight={500}
+        >
           heute
         </text>
 
@@ -129,14 +195,56 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
             </g>
           );
         })}
-      </svg>
+        </svg>
+      </div>
 
-      <div aria-live="polite">
+      {/* Die Handy-Ansicht: dieselben Termine als Liste, chronologisch. */}
+      <ol className="divide-y divide-hairline border-t border-hairline sm:hidden">
+        {strahl.marker.map((m) => {
+          const lager = m.kind === "trainingslager";
+          const aktiv = m.id === offen;
+          return (
+            <li key={m.id}>
+              <button
+                type="button"
+                onClick={() => setOffen(aktiv ? null : m.id)}
+                aria-expanded={aktiv}
+                className="-mx-2 flex w-full items-start gap-3 rounded-[5px] px-2 py-2.5 text-left transition-colors hover:bg-surface-2"
+              >
+                <span
+                  aria-hidden="true"
+                  className={[
+                    "mt-[5px] inline-block shrink-0",
+                    lager
+                      ? "h-2.5 w-2.5 rounded-[2px] bg-sky-500"
+                      : m.priority === "A"
+                        ? "h-3 w-3 rounded-full bg-brand"
+                        : m.priority === "B"
+                          ? "h-2.5 w-2.5 rounded-full ring-2 ring-inset ring-brand"
+                          : "h-1.5 w-1.5 rounded-full bg-tick",
+                  ].join(" ")}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className={["block text-[13.5px] leading-5", m.tage < 0 ? "text-muted" : "text-ink"].join(" ")}>{m.name}</span>
+                  <span className="tnum block text-[12px] text-faint">
+                    {kurzDatum(m.date)}
+                    {lager && m.endDate ? ` bis ${kurzDatum(m.endDate)}` : ""} · {tageText(m.tage)}
+                    {lager ? " · Trainingslager" : ` · Prio ${m.priority}`}
+                  </span>
+                </span>
+              </button>
+              {aktiv ? <div className="mb-3">{<Karte m={m} schliessen={() => setOffen(null)} />}</div> : null}
+            </li>
+          );
+        })}
+      </ol>
+
+      <div aria-live="polite" className="hidden sm:block">
         {gewaehlt ? <Karte m={gewaehlt} schliessen={() => setOffen(null)} /> : null}
       </div>
 
       {!gewaehlt ? (
-        <p className="mt-1 text-[12px] text-faint">Antippen zeigt, was ein Termin für dein Training bedeutet.</p>
+        <p className="mt-1 hidden text-[12px] text-faint sm:block">Antippen zeigt, was ein Termin für dein Training bedeutet — auch das Taper-Band davor.</p>
       ) : null}
     </div>
   );

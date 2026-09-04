@@ -100,7 +100,9 @@ test("Wochenband: der Rueckblick haengt an vergangenen Tagen, Wettkaempfe am Tag
   assert.equal(mi.rueckblick, "gemacht");
   assert.equal(mi.rueckblickText, "Lauf 8 km");
   const sa = band.wochen[0].tage[5];
-  assert.equal(sa.wettkaempfe.length, 1);
+  // Der Wettkampf haengt an der Einheit, die ihn traegt — nicht daneben.
+  assert.equal(sa.wettkaempfe.length, 0);
+  assert.equal(sa.einheiten[0].wettkampf?.raceId, "r1");
   assert.equal(sa.rueckblick, null, "kuenftige Tage tragen keinen Rueckblick");
 });
 
@@ -267,4 +269,34 @@ test("Strahl-Kurzname: Klammern weg, Vereinspaare beidseitig gekuerzt statt hint
   assert.equal(strahlKurz("Gippingen Stauseelauf (Halbmarathon)"), "Gippingen Stauseela…");
   assert.equal(strahlKurz("Gippingen Stauseelauf (Halbmarathon)", 26), "Gippingen Stauseelauf", "ein A-Wettkampf steht meist allein und darf laenger sein");
   assert.equal(strahlKurz("Ein sehr langer Einzelname ohne Paar"), "Ein sehr langer Ein…");
+});
+
+test("Wochenband: der Wettkampf gehoert der Einheit, die ihn traegt — nicht zusaetzlich daneben", () => {
+  // Der gemeldete Fall: am 12.09. stand das Fussballspiel als Wettkampf-Zeile
+  // UND als Fix-Einheit im Block darunter. Zweimal dieselbe Verabredung.
+  const wk = { raceId: "r1", name: "FC Taegerig - FC Wohlen", priority: "C", kind: null };
+  const tage = [tag("2026-09-12", "Fussballspiel", { sessionTyp: "fix", wettkaempfe: [wk] })];
+  const band = baueWochenband({ tage, heute, budgetStunden: null, rueckblick: [] });
+  const t = band.wochen.flatMap((w) => w.tage).find((x) => x.date === "2026-09-12");
+  assert.equal(t.wettkaempfe.length, 0, "keine zweite Zeile daneben");
+  assert.equal(t.einheiten[0].wettkampf?.raceId, "r1", "der Block traegt ihn");
+});
+
+test("Wochenband: ein Wettkampf OHNE eigene Einheit bleibt am Tag stehen", () => {
+  const wk = { raceId: "r2", name: "Stadtlauf", priority: "B", kind: null };
+  const tage = [tag("2026-09-12", "Longrun", { sessionTyp: "z1z2", wettkaempfe: [wk] })];
+  const band = baueWochenband({ tage, heute, budgetStunden: null, rueckblick: [] });
+  const t = band.wochen.flatMap((w) => w.tage).find((x) => x.date === "2026-09-12");
+  assert.equal(t.wettkaempfe.length, 1, "ein Longrun traegt keinen Wettkampf");
+  assert.equal(t.einheiten[0].wettkampf, null);
+});
+
+test("Wochenband: eine abgesagte Einheit traegt ihren Grund mit", () => {
+  const tage = [tag("2026-09-04", "Fussballspiel", { sessionTyp: "fix" })];
+  tage[0].outcome = "ausgefallen";
+  tage[0].outcomeNote = "Spiel abgesagt";
+  const band = baueWochenband({ tage, heute, budgetStunden: null, rueckblick: [] });
+  const e = band.wochen.flatMap((w) => w.tage).find((x) => x.date === "2026-09-04").einheiten[0];
+  assert.equal(e.outcome, "ausgefallen");
+  assert.equal(e.outcomeNote, "Spiel abgesagt");
 });

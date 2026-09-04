@@ -40,12 +40,14 @@ import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { Abschnitt, Kennzahlen, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
+import Rueckblick, { type RueckblickZeile } from "@/components/plan/Rueckblick";
+import { tempoMitLabel } from "@/lib/analyticsShaping";
+import { nameFuerStil } from "@/lib/coachStil";
 import Wochenband from "@/components/plan/Wochenband";
 import Saisonstrahl from "@/components/plan/Saisonstrahl";
 import {
   baueSaisonstrahl,
   baueWochenband,
-  dauerKurz,
   kurzDatum,
   planSchlagzeile,
   rueckblickBilanz,
@@ -285,11 +287,44 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
   // Nur Einheiten, nicht jeder Ruhetag — sonst besteht die Liste aus Zeilen,
   // die nichts erzaehlen. Die Bilanz darueber zaehlt weiterhin alles.
-  const rueckblickZeilen = [...adherence].reverse().filter((a) => a.outcome !== "ruhetag").slice(0, RUECKBLICK_ZEILEN);
+  // Die Detailzeilen entstehen HIER, wo die Quelle bekannt ist — dieselbe
+  // Aufteilung wie beim Dashboard: die Karte rechnet nichts nach.
+  // Zugeordnet wird ueber das Datum: bei einer Einheit am Tag (dem Normalfall)
+  // ist das eindeutig, bei zweien stehen beide in der Karte, statt eine
+  // Zuordnung zu behaupten, die die Bilanz nicht kennt.
+  const rueckblickZeilen: RueckblickZeile[] = [...adherence]
+    .reverse()
+    .filter((a) => a.outcome !== "ruhetag")
+    .slice(0, RUECKBLICK_ZEILEN)
+    .map((a) => ({
+      date: a.date,
+      datumLabel: tagMitDatum(a.date),
+      planned: a.planned,
+      actual: a.actual,
+      note: a.note ?? null,
+      outcome: a.outcome,
+      einheiten: einheiten
+        .filter((x) => x.date === a.date)
+        .map((x) => ({
+          titel: x.title,
+          zeilen: [
+            x.distanceKm > 0 ? `${x.distanceKm.toFixed(1)} km` : null,
+            x.durationMin > 0 ? `${x.durationMin} Min` : null,
+            x.distanceKm > 0 && x.durationMin > 0 ? tempoMitLabel(x.durationMin / x.distanceKm, x.type) || null : null,
+            x.avgHr ? `Ø Puls ${x.avgHr} bpm` : null,
+            x.rpe ? `RPE ${x.rpe}` : null,
+            x.feeling ? `Empfinden: ${x.feeling}` : null,
+            `Quelle: ${x.source}`,
+          ].filter((z): z is string => Boolean(z)),
+          note: x.coachNote,
+          coachName: nameFuerStil(profile.coachStyle),
+          link: { href: `/coach?prefill=${encodeURIComponent(`Wie war mein ${x.title} am ${kurzDatum(a.date)}?`)}`, text: "Den Coach dazu fragen" },
+        })),
+    }));
 
   return (
     <div className="mx-auto w-full max-w-[112rem]">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div>
         <div className="min-w-0 space-y-9">
           {/* ── KOPF ─────────────────────────────────────────────────────── */}
           <header className="rise rise-1">
@@ -360,6 +395,75 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               ) : null}
               <Wochenband band={band} garminVerbunden={Boolean(garmin)} />
               <Legende />
+
+              {/* Stand und Abgleich stehen hier, nicht in einer eigenen Spalte:
+                  sie gehoeren zu diesem Plan, nicht neben die ganze Seite. */}
+              <div className="mt-6 border-t border-hairline pt-4">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <form action={regeneratePlanNowAction}>
+                    <SubmitButton pendingText="Wird angestossen…" className={knopfPrimaer}>
+                      Mit dem Coach abgleichen
+                    </SubmitButton>
+                  </form>
+                  {isCustom ? (
+                    <form action={clearCustomPlanAction}>
+                      <button type="submit" className={knopfLeise}>
+                        Zurück zum Standardplan
+                      </button>
+                    </form>
+                  ) : null}
+                  <p className="min-w-0 flex-1 text-[12px] leading-snug text-faint">
+                    Baut den Plan aus allem neu, was der Coach über dich weiss — Profil, Gedächtnis, Trainings, Nächte, Wettkämpfe. Läuft im Hintergrund, meist unter einer Minute.
+                  </p>
+                </div>
+                {standZeile.art !== "ok" || refresh.needed || befunde.length > 0 || showAutoPushHint ? (
+                  <div className="mt-3 space-y-3">
+                    {standZeile.art !== "ok" ? (
+                      <Hinweis art={standZeile.art === "fehler" ? "gefahr" : standZeile.art === "warnung" ? "warnung" : "info"}>{standZeile.text}</Hinweis>
+                    ) : null}
+                    {refresh.needed && isCustom ? (
+                      <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({refresh.reason}). Du kannst das oben auch sofort anstossen.</Hinweis>
+                    ) : null}
+                    {befunde.length > 0 ? (
+                      <details open={unvollstaendig}>
+                        <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                          <Hinweis art={unvollstaendig ? "gefahr" : "warnung"}>
+                            {unvollstaendig
+                              ? "Im Plan fehlt etwas fest Vereinbartes."
+                              : befunde.length === 1
+                                ? "Ein Wert im Plan passt nicht zu deinen bisherigen Trainings."
+                                : `${befunde.length} Werte im Plan passen nicht zu deinen bisherigen Trainings.`}{" "}
+                            <span className="text-faint">Aufklappen</span>
+                          </Hinweis>
+                        </summary>
+                        <ul className="mt-2 space-y-1.5 pl-3 text-[12.5px] leading-snug text-muted">
+                          {befunde.map((b, i) => (
+                            <li key={i} className={b.stufe === "fehler" ? "text-rose-600 dark:text-rose-400" : ""}>
+                              {b.text}
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-2 pl-3 text-[12px] text-faint">
+                          {unvollstaendig
+                            ? "Sag dem Coach im Chat Bescheid — der Termin ist vereinbart und gehört wieder in den Plan."
+                            : "Muss kein Fehler sein — frag den Coach, er passt die Einheit an oder erklärt, warum sie so gedacht ist."}
+                        </p>
+                      </details>
+                    ) : null}
+                    {showAutoPushHint ? (
+                      <Hinweis art="info">
+                        {pendingWatchCount === 1 ? "Eine Einheit wartet" : `${pendingWatchCount} Einheiten warten`} auf deine Freigabe für die Uhr. Einzeln im Plan pushen — oder unter{" "}
+                        <Link href="/verbindungen" className="text-ink underline underline-offset-2">
+                          Verbindungen
+                        </Link>{" "}
+                        einschalten, dass neue Einheiten automatisch auf die Garmin gehen.
+                      </Hinweis>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-[12.5px] text-muted">{standZeile.text}</p>
+                )}
+              </div>
             </Abschnitt>
           </div>
 
@@ -397,22 +501,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   <>
                     <p className="mb-1 mt-5 text-[11.5px] text-faint">
                       Die letzten {rueckblickZeilen.length} {rueckblickZeilen.length === 1 ? "Einheit" : "Einheiten"}
+                      {rueckblickZeilen.some((z) => z.einheiten.length > 0) ? " · antippen zeigt die Aufzeichnung und was der Coach dazu gesagt hat" : ""}
                     </p>
-                    <ol className="divide-y divide-hairline border-t border-hairline">
-                      {rueckblickZeilen.map((a, i) => (
-                        <li key={`${a.date}-${i}`} className="grid grid-cols-[4.6rem_minmax(0,1fr)_auto] items-start gap-x-3 py-2.5">
-                          <span className="tnum font-mono text-[11px] leading-5 text-faint">{tagMitDatum(a.date)}</span>
-                          <span className="min-w-0">
-                            <span className={["block text-[13.5px] leading-5", a.outcome === "ausgefallen" ? "text-muted line-through decoration-hairline" : "text-ink"].join(" ")}>
-                              {a.planned}
-                            </span>
-                            {a.actual ? <span className="block text-[12.5px] text-muted">→ {a.actual}</span> : null}
-                            {a.note ? <span className="block text-[12.5px] italic text-muted">„{a.note}“</span> : null}
-                          </span>
-                          <RueckblickWort outcome={a.outcome} />
-                        </li>
-                      ))}
-                    </ol>
+                    <Rueckblick zeilen={rueckblickZeilen} />
                   </>
                 ) : null}
               </Abschnitt>
@@ -566,115 +657,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         </div>
 
         {/* ── RECHTS: WAS DEN PLAN STEUERT ──────────────────────────────── */}
-        <aside className="rise rise-2 min-w-0 space-y-7 lg:sticky lg:top-6 lg:self-start">
-          <section aria-labelledby="stand" className="border-t border-hairline pt-4">
-            <h2 id="stand" className="mb-3 text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
-              Der Plan
-            </h2>
-            {standZeile.art === "ok" ? (
-              <p className="text-[13px] text-muted">{standZeile.text}</p>
-            ) : (
-              <Hinweis art={standZeile.art === "fehler" ? "gefahr" : standZeile.art === "warnung" ? "warnung" : "info"}>{standZeile.text}</Hinweis>
-            )}
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <form action={regeneratePlanNowAction}>
-                <SubmitButton pendingText="Wird angestossen…" className={knopfPrimaer}>
-                  Mit dem Coach abgleichen
-                </SubmitButton>
-              </form>
-              {isCustom ? (
-                <form action={clearCustomPlanAction}>
-                  <button type="submit" className={knopfLeise}>
-                    Zurück zum Standardplan
-                  </button>
-                </form>
-              ) : null}
-            </div>
-            <p className="mt-2 text-[11.5px] leading-snug text-faint">
-              Baut den Plan aus allem neu, was der Coach über dich weiss — Profil, Gedächtnis, Trainings, Nächte, Wettkämpfe. Läuft im Hintergrund, meist unter einer Minute.
-            </p>
-            {refresh.needed && isCustom ? (
-              <div className="mt-3">
-                <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({refresh.reason}). Du kannst das oben auch sofort anstossen.</Hinweis>
-              </div>
-            ) : null}
-          </section>
-
-          <section aria-labelledby="rahmen" className="border-t border-hairline pt-4">
-            <h2 id="rahmen" className="mb-3 text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
-              Rahmen
-            </h2>
-            <dl className="space-y-3 text-[13px]">
-              <div className="flex items-baseline justify-between gap-3">
-                <dt className="text-muted">Wochenbudget</dt>
-                <dd className="tnum text-right text-ink">{profile.weeklyGoalHours ? dauerKurz(profile.weeklyGoalHours * 60) : "offen"}</dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-3">
-                <dt className="text-muted">Phase</dt>
-                <dd className="text-right text-ink">{anzeigePhase.label}</dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-3">
-                <dt className="text-muted">Level</dt>
-                <dd className="text-right capitalize text-ink">{profile.level}</dd>
-              </div>
-              {skelett && skelett.eintraege.length > 0 ? (
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted">Feste Struktur</dt>
-                  <dd className="text-right">
-                    <a href="#struktur" className={knopfLeise}>
-                      {skelett.eintraege.length} {skelett.eintraege.length === 1 ? "Tag" : "Tage"}
-                    </a>
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
-          </section>
-
-          {(befunde.length > 0 || showAutoPushHint) && (
-            <section aria-labelledby="hinweise" className="border-t border-hairline pt-4">
-              <h2 id="hinweise" className="mb-3 text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
-                Hinweise
-              </h2>
-              <div className="space-y-3">
-                {befunde.length > 0 ? (
-                  <details open={unvollstaendig}>
-                    <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                      <Hinweis art={unvollstaendig ? "gefahr" : "warnung"}>
-                        {unvollstaendig
-                          ? "Im Plan fehlt etwas fest Vereinbartes."
-                          : befunde.length === 1
-                            ? "Ein Wert im Plan passt nicht zu deinen bisherigen Trainings."
-                            : `${befunde.length} Werte im Plan passen nicht zu deinen bisherigen Trainings.`}{" "}
-                        <span className="text-faint">Aufklappen</span>
-                      </Hinweis>
-                    </summary>
-                    <ul className="mt-2 space-y-1.5 pl-3 text-[12.5px] leading-snug text-muted">
-                      {befunde.map((b, i) => (
-                        <li key={i} className={b.stufe === "fehler" ? "text-rose-600 dark:text-rose-400" : ""}>
-                          {b.text}
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="mt-2 pl-3 text-[12px] text-faint">
-                      {unvollstaendig
-                        ? "Sag dem Coach im Chat Bescheid — der Termin ist vereinbart und gehört wieder in den Plan."
-                        : "Muss kein Fehler sein — frag den Coach, er passt die Einheit an oder erklärt, warum sie so gedacht ist."}
-                    </p>
-                  </details>
-                ) : null}
-                {showAutoPushHint ? (
-                  <Hinweis art="info">
-                    {pendingWatchCount === 1 ? "Eine Einheit wartet" : `${pendingWatchCount} Einheiten warten`} auf deine Freigabe für die Uhr. Einzeln im Plan pushen — oder unter{" "}
-                    <Link href="/verbindungen" className="text-ink underline underline-offset-2">
-                      Verbindungen
-                    </Link>{" "}
-                    einschalten, dass neue Einheiten automatisch auf die Garmin gehen.
-                  </Hinweis>
-                ) : null}
-              </div>
-            </section>
-          )}
-        </aside>
       </div>
     </div>
   );
@@ -698,11 +680,11 @@ function Legende() {
         Intervalle
       </span>
       <span className="flex items-center gap-1.5">
-        <span className={`${feld} bg-[repeating-linear-gradient(45deg,var(--brand)_0_3px,transparent_3px_8px)] ring-1 ring-inset ring-brand/40`} />
+        <span className={`${feld} bg-brand/12 bg-[repeating-linear-gradient(45deg,color-mix(in_oklab,var(--brand)_45%,transparent)_0_1.5px,transparent_1.5px_6px)] ring-1 ring-inset ring-brand/35`} />
         Kraft
       </span>
       <span className="flex items-center gap-1.5">
-        <span className={`${feld} bg-[repeating-linear-gradient(0deg,var(--rule)_0_1px,transparent_1px_5px)] ring-1 ring-inset ring-hairline`} />
+        <span className={`${feld} bg-surface-2 bg-[repeating-linear-gradient(0deg,color-mix(in_oklab,var(--tick)_60%,transparent)_0_1px,transparent_1px_5px)] ring-1 ring-inset ring-hairline`} />
         Fixtermin
       </span>
       <span className="flex items-center gap-1.5">
@@ -721,22 +703,6 @@ function Legende() {
   );
 }
 
-function RueckblickWort({ outcome }: { outcome: string }) {
-  const [klasse, punkt] =
-    outcome === "gemacht"
-      ? ["text-ink", "bg-brand"]
-      : outcome === "ruhetag"
-        ? ["text-faint", "bg-tick"]
-        : outcome === "ausgefallen"
-          ? ["text-rose-600 dark:text-rose-400", "bg-rose-500"]
-          : ["text-amber-700 dark:text-amber-400", "bg-amber-500"];
-  return (
-    <span className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] ${klasse}`}>
-      <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 rounded-full ${punkt}`} />
-      {outcome}
-    </span>
-  );
-}
 
 /** Ein Termin im Kalender — mit allem, was man daran aendern kann. */
 function Termin({

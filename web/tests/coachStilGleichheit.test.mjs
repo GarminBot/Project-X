@@ -159,6 +159,10 @@ test("NUR die bekannten Stellen lesen den Stil", () => {
     // "denkt nach".
     "app/page.tsx",
     "app/coach/page.tsx",
+    // Ebenfalls nur der NAME: er beschriftet die Einordnung des Coachs in den
+    // Rueckblick-Karten auf /plan ("Ruben: Sauber in Zone 2 geblieben"),
+    // dieselbe Karte wie auf dem Dashboard. Keine Entscheidung haengt daran.
+    "app/plan/page.tsx",
   ]);
 
   const treffer = [];

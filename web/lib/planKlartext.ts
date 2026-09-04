@@ -55,6 +55,20 @@ export type BandEinheit = {
   watchPushError: string | null;
   /** Vom Athleten vereinbart (edit_planned_workouts mit `vereinbart`). */
   vereinbart: boolean;
+  /** Rueckmeldung des Athleten: "erledigt" | "ausgefallen" | "teilweise". */
+  outcome: string | null;
+  outcomeNote: string | null;
+  /**
+   * Der Wettkampf, den DIESE Einheit abbildet.
+   *
+   * Ein Match steht in zwei Tabellen: als Termin in `races` und als feste
+   * Einheit in `planned_workouts`. Nebeneinander gezeigt liest es sich wie
+   * zwei Verpflichtungen am selben Tag — genau so gemeldet ("irgendwie doppelt
+   * oder komisch"). Deshalb traegt der Block den Wettkampf, statt dass eine
+   * zweite Zeile daneben steht. Dieselbe Regel wie auf der Tagesachse des
+   * Dashboards (lib/tagesachse.ts).
+   */
+  wettkampf: PlantagWettkampf | null;
   /** "coach" oder "standard" (gesaete Zeile des Standardrhythmus). */
   herkunft: string;
   /** Gehoert zur groben Vorschau (Tage 8-14). */
@@ -72,6 +86,7 @@ export type BandTag = {
   /** Gibt es fuer diesen Tag ueberhaupt eine Planzeile? Sonst: noch nicht geplant. */
   geplant: boolean;
   einheiten: BandEinheit[];
+  /** Nur die Wettkaempfe, die KEINE Einheit des Tages abbildet. */
   wettkaempfe: PlantagWettkampf[];
   /** Fuer vergangene Tage der laufenden Woche: was daraus wurde. */
   rueckblick: PlanAdherenceDay["outcome"] | null;
@@ -117,9 +132,12 @@ export function istRuhe(e: { typ?: string | null; sessionTyp?: string | null; da
   return dauer === 0 || (dauer == null && RUHE.test(titel));
 }
 
-function bandEinheit(p: PlanSichtTag): BandEinheit {
+function bandEinheit(p: PlanSichtTag, wettkampf: PlantagWettkampf | null): BandEinheit {
   const typ = p.sessionTyp ?? null;
   return {
+    outcome: p.outcome ?? null,
+    outcomeNote: p.outcomeNote ?? null,
+    wettkampf,
     id: p.id,
     titel: p.title,
     detail: p.detail ?? "",
@@ -178,7 +196,13 @@ export function baueWochenband(input: {
       const heute = date === input.heute;
       const vergangen = date < input.heute;
       const r = rueck.get(date) ?? null;
-      const e = zeilen.map(bandEinheit);
+      // Ein Wettkampf gehoert zu der Einheit, die ihn austraegt (Fixtermin
+      // oder Wettkampf-Einheit) — der Rest bleibt als eigene Zeile am Tag.
+      const offeneWettkaempfe = [...(zeilen[0]?.wettkaempfe ?? [])];
+      const e = zeilen.map((z) => {
+        const traegt = z.sessionTyp === "wettkampf" || z.sessionTyp === "fix";
+        return bandEinheit(z, traegt ? (offeneWettkaempfe.shift() ?? null) : null);
+      });
       if (zeilen.length > 0) geplanteTage++;
       if (!vergangen) {
         for (const x of e) {
@@ -201,7 +225,7 @@ export function baueWochenband(input: {
         vergangen,
         geplant: zeilen.length > 0,
         einheiten: e,
-        wettkaempfe: zeilen[0]?.wettkaempfe ?? [],
+        wettkaempfe: offeneWettkaempfe,
         rueckblick: vergangen ? (r?.outcome ?? null) : null,
         rueckblickText: vergangen && r ? (r.actual ?? r.planned) : null,
       });
@@ -252,6 +276,19 @@ export function planSchlagzeile(band: Wochenband, heute: string, phase: string |
     }
     for (const e of t.einheiten) {
       if (istRuhe(e)) continue;
+      // Traegt die Einheit einen Wettkampf, IST sie der Wettkampf — sonst
+      // stuende das Fussballspiel als Fixtermin ganz hinten in der Rangfolge
+      // und faende in der Schlagzeile keinen Platz mehr.
+      if (e.wettkampf) {
+        const w = e.wettkampf;
+        kandidaten.push({
+          rang: 0,
+          dauer: 999,
+          datum: t.date,
+          text: `${w.kind === "trainingslager" ? "Trainingslager" : w.name} ${tagWort}`,
+        });
+        continue;
+      }
       const rang = e.typ === "wettkampf" ? 0 : e.typ === "hit" ? 1 : e.typ === "schwelle" ? 2 : e.typ === "fix" ? 5 : 3;
       kandidaten.push({ rang, dauer: e.dauerMin ?? 0, datum: t.date, text: `${kurzTitel(e.titel)} ${tagWort}` });
     }

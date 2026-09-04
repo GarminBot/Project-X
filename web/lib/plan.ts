@@ -455,6 +455,10 @@ export async function getActivePlan(
       watchPushError: w.watchPushError,
       watchSport: w.watchPlan?.sport ?? null,
       pinned: w.pinned,
+      // Die Rueckmeldung des Athleten ("abgesagt", "teilweise") gehoert an die
+      // Zeile, damit das Band sie am selben Tag zeigen kann.
+      outcome: w.outcome,
+      outcomeNote: w.outcomeNote,
       // Damit die Auflösung (ladePlanSicht) Saat von Entscheidung
       // unterscheiden kann, ohne die Zeilen ein zweites Mal zu laden.
       herkunft: w.herkunft,
@@ -1217,6 +1221,9 @@ export async function getExtendedPlan(
           // unterscheiden. Genau dieses Mapping hat schon zweimal ein Feld
           // verloren, weil optionale Felder beim Typecheck nicht auffallen.
           herkunft: w.herkunft,
+          pinned: w.pinned,
+          outcome: w.outcome,
+          outcomeNote: w.outcomeNote,
           // ── DIESELBEN ZWEI FELDER WIE OBEN IN getActivePlan ──────────────
           //
           // Sie fehlten hier, und weil beide optional sind, fiel es weder beim

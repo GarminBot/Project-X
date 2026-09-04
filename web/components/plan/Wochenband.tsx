@@ -48,12 +48,24 @@ function blockKlasse(e: BandEinheit): string {
     case "schwelle":
       return "bg-brand/65 text-[color:var(--brand-foreground)]";
     case "kraft":
-      return "bg-[repeating-linear-gradient(45deg,var(--brand)_0_3px,transparent_3px_8px)] text-ink ring-1 ring-inset ring-brand/40";
+      return "bg-brand/12 text-ink ring-1 ring-inset ring-brand/35";
     case "fix":
-      return "bg-[repeating-linear-gradient(0deg,var(--rule)_0_1px,transparent_1px_5px)] text-ink ring-1 ring-inset ring-hairline";
+      return "bg-surface-2 text-ink ring-1 ring-inset ring-hairline";
     default:
       return "bg-brand/25 text-ink";
   }
+}
+
+/**
+ * Das Muster als eigene, gedaempfte Ebene — nicht als Hintergrund unter der
+ * Schrift. Ganzflaechig hinter dem Text war der Kraft-Block unlesbar
+ * ("kann man fast nicht lesen").
+ */
+function muster(e: BandEinheit): string | null {
+  if (e.dauerMin == null || e.dauerMin <= 0) return null;
+  if (e.typ === "kraft") return "bg-[repeating-linear-gradient(45deg,var(--brand)_0_1.5px,transparent_1.5px_10px)] opacity-[0.14]";
+  if (e.typ === "fix") return "bg-[repeating-linear-gradient(0deg,var(--tick)_0_1px,transparent_1px_8px)] opacity-[0.22]";
+  return null;
 }
 
 function kennzahlen(e: BandEinheit): string[] {
@@ -129,6 +141,8 @@ function Woche({
             </div>
 
             <div className="space-y-1">
+              {/* Nur die Wettkaempfe OHNE eigene Einheit — die anderen stehen
+                  im Block, statt als zweite Zeile daneben. */}
               {t.wettkaempfe.map((r) => (
                 <p key={r.raceId} className="flex items-start gap-1.5 text-[11.5px] font-medium leading-tight text-amber-700 dark:text-amber-400">
                   <span aria-hidden="true" className="mt-[3px] inline-block h-2.5 w-[2px] shrink-0 rounded bg-current" />
@@ -158,6 +172,8 @@ function Woche({
                   const dauer = e.dauerMin ?? 0;
                   const hoehe = dauer > 0 ? Math.round(46 + (Math.min(1, dauer / band.maxMin) * 78)) : 58;
                   const aktiv = offen === key;
+                  const abgesagt = e.outcome === "ausgefallen";
+                  const m = muster(e);
                   return (
                     <button
                       key={key}
@@ -166,17 +182,27 @@ function Woche({
                       aria-expanded={aktiv}
                       style={{ ["--h" as string]: `${hoehe}px` }}
                       className={[
-                        "block w-full rounded-[5px] px-2 py-1.5 text-left transition-[transform,box-shadow] duration-150 ease-out active:scale-[0.985] md:min-h-[var(--h)]",
+                        "relative block w-full overflow-hidden rounded-[5px] px-2 py-1.5 text-left transition-[transform,box-shadow] duration-150 ease-out active:scale-[0.985] md:min-h-[var(--h)]",
                         blockKlasse(e),
+                        abgesagt ? "opacity-[0.72]" : "",
                         aktiv ? "ring-2 ring-ink ring-offset-1 ring-offset-[color:var(--background)]" : "",
                       ].join(" ")}
                     >
-                      <span className="block text-[12.5px] font-medium leading-tight">{e.titel}</span>
-                      <span className="mt-0.5 block text-[11px] leading-tight opacity-80">
-                        {e.dauerMin != null && e.dauerMin > 0 ? dauerKurz(e.dauerMin) : "Dauer offen"}
-                        {e.typLabel && e.typLabel !== "Fixtermin" && e.typLabel !== "Ruhetag" ? ` · ${e.typLabel}` : ""}
+                      {m ? <span aria-hidden="true" className={"pointer-events-none absolute inset-0 " + m} /> : null}
+                      <span className="relative block">
+                        {e.wettkampf ? (
+                          <span className="mb-0.5 block text-[10.5px] font-medium uppercase tracking-[0.06em] text-amber-700 dark:text-amber-400">
+                            {e.wettkampf.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}
+                          </span>
+                        ) : null}
+                        <span className={["block text-[12.5px] font-medium leading-tight", abgesagt ? "line-through decoration-1" : ""].join(" ")}>{e.titel}</span>
+                        <span className="mt-0.5 block text-[11px] leading-tight opacity-80">
+                          {abgesagt
+                            ? "abgesagt"
+                            : `${e.dauerMin != null && e.dauerMin > 0 ? dauerKurz(e.dauerMin) : "Dauer offen"}${e.typLabel && e.typLabel !== "Fixtermin" && e.typLabel !== "Ruhetag" ? " · " + e.typLabel : ""}`}
+                        </span>
+                        {e.vereinbart && !abgesagt ? <span className="mt-1 block text-[10.5px] uppercase tracking-[0.06em] opacity-70">vereinbart</span> : null}
                       </span>
-                      {e.vereinbart ? <span className="mt-1 block text-[10.5px] uppercase tracking-[0.06em] opacity-70">vereinbart</span> : null}
                     </button>
                   );
                 })
@@ -246,7 +272,7 @@ function Karte({
             {tagMitDatum(t.date)}
             {t.heute ? " · heute" : ""}
           </p>
-          {t.wettkaempfe.map((r) => (
+          {[...(e.wettkampf ? [e.wettkampf] : []), ...t.wettkaempfe].map((r) => (
             <p key={r.raceId} className="mt-1 text-[13.5px] font-medium text-amber-700 dark:text-amber-400">
               {r.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}: {r.name}
               {r.kind === "trainingslager" ? "" : ` · Prio ${r.priority}`}
@@ -265,7 +291,21 @@ function Karte({
         </button>
       </div>
 
-      {e.detail ? <p className="mt-2 max-w-[75ch] text-[13.5px] leading-relaxed text-muted">{e.detail}</p> : null}
+      {e.outcome ? (
+        <p className="mt-2 text-[13.5px] text-ink">
+          <span className="font-medium">
+            {e.outcome === "ausgefallen" ? "Abgesagt" : e.outcome === "teilweise" ? "Teilweise gemacht" : "Erledigt"}
+          </span>
+          {e.outcomeNote ? ` \u2014 \u201E${e.outcomeNote}\u201C` : ""}
+          <span className="mt-0.5 block text-[12.5px] text-faint">So hat der Coach es festgehalten — sag ihm im Chat, wenn es anders war.</span>
+        </p>
+      ) : null}
+      {e.detail ? (
+        <p className="mt-2 max-w-[75ch] text-[13.5px] leading-relaxed text-muted">
+          {e.outcome === "ausgefallen" ? "Geplant war: " : ""}
+          {e.detail}
+        </p>
+      ) : null}
 
       <UhrZeile e={e} garminVerbunden={garminVerbunden} />
     </div>

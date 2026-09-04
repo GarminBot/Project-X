@@ -49,6 +49,15 @@ export type PlanDay = {
   /** Vom Athleten vereinbart (edit_planned_workouts mit `vereinbart`). */
   pinned?: boolean | null;
   /**
+   * Rueckmeldung des Athleten zu dieser Einheit ("erledigt", "ausgefallen",
+   * "teilweise") — gesetzt ueber edit_planned_workouts 'mark'.
+   *
+   * Gehoert in den Plan, nicht nur in den Rueckblick: eine am Morgen abgesagte
+   * Einheit steht sonst den ganzen Tag unveraendert im Band, als waere nichts.
+   */
+  outcome?: string | null;
+  outcomeNote?: string | null;
+  /**
    * Tagesabschnitt (8.4): "ganztags" (Normalfall), "am" oder "pm".
    * Der Formel-Fallback plant bewusst nie zwei Einheiten pro Tag — er kennt
    * weder Wochenvolumen noch Alltag des Athleten gut genug dafuer.
