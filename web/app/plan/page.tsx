@@ -263,10 +263,6 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     taperTage,
   );
   const kuenftige = termine.filter((t) => t.r.date >= today || (t.r.endDate && t.r.endDate >= today));
-  // Der eine Termin, der die Frage "was kommt als naechstes" beantwortet.
-  // Abgesagte zaehlen nicht: sie stehen weiter in der Liste, aber sie sind
-  // nichts, worauf man hinarbeitet.
-  const naechster = kuenftige.find((t) => !t.r.cancelledAt) ?? null;
   const vergangene = termine.filter((t) => !kuenftige.includes(t));
 
   const standZeile = (() => {
@@ -399,39 +395,33 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               >
                 {saisonZellen ? <Kennzahlen klein zellen={saisonZellen} /> : null}
 
-                {naechster ? (
-                  <p className={`text-[13.5px] leading-snug text-muted ${saisonZellen ? "mt-4" : ""}`}>
-                    <span className="text-ink">{naechster.r.name}</span>
-                    {" · "}
-                    {tagMitDatum(naechster.r.date)}
-                    {naechster.days > 0 ? ` · in ${naechster.days} ${naechster.days === 1 ? "Tag" : "Tagen"}` : naechster.days === 0 ? " · heute" : ""}
-                    {naechster.r.kind === "trainingslager" ? " · Trainingslager" : ` · Prio ${naechster.r.priority}`}
-                  </p>
+                {/* DER ZEITSTRAHL BLEIBT SICHTBAR. Er war kurzzeitig mit im
+                    Aufklapper — falsch: er IST die Uebersicht ueber die
+                    kommenden Wettkaempfe, also genau das, wofuer man diesen
+                    Abschnitt aufschlaegt. Weggeklappt gehoert der Ausblick auf
+                    die Folgewochen, den man selten braucht. */}
+                {alleRaces.length > 0 ? (
+                  <div className={saisonZellen ? "mt-4" : ""}>
+                    <Saisonstrahl strahl={strahl} />
+                  </div>
                 ) : null}
 
-                {(!saison && macroOutlook.length > 1) || alleRaces.length > 0 ? (
-                  <details className="group mt-3">
+                {!saison && macroOutlook.length > 1 ? (
+                  <details className="group mt-4">
                     <summary className="cursor-pointer list-none text-[12.5px] text-muted [&::-webkit-details-marker]:hidden hover:text-ink">
                       <span className="mr-1.5 inline-block w-3 text-faint transition-transform duration-150 group-open:rotate-90">›</span>
-                      Ausblick und Termine
+                      Ausblick auf die nächsten Wochen
                     </summary>
                     <div className="mt-3">
-                      {!saison && macroOutlook.length > 1 ? (
-                        <Kennzahlen
-                          klein
-                          zellen={macroOutlook.slice(1, 4).map((w) => ({
-                            label: `In ${w.weekOffset} ${w.weekOffset === 1 ? "Woche" : "Wochen"}`,
-                            wert: w.label,
-                            art: "wort" as const,
-                            notiz: w.focus,
-                          }))}
-                        />
-                      ) : null}
-                      {alleRaces.length > 0 ? (
-                        <div className={!saison && macroOutlook.length > 1 ? "mt-4" : ""}>
-                          <Saisonstrahl strahl={strahl} />
-                        </div>
-                      ) : null}
+                      <Kennzahlen
+                        klein
+                        zellen={macroOutlook.slice(1, 4).map((w) => ({
+                          label: `In ${w.weekOffset} ${w.weekOffset === 1 ? "Woche" : "Wochen"}`,
+                          wert: w.label,
+                          art: "wort" as const,
+                          notiz: w.focus,
+                        }))}
+                      />
                     </div>
                   </details>
                 ) : null}
