@@ -1,6 +1,6 @@
 # Auftrag: iOS-Sync-App (HealthKit → AI-Coach)
 
-**Stand:** 2026-09-04 · **Status:** Plan. Nichts gebaut, nichts angelegt — wartet auf die Entscheidungen in Abschnitt 2 und auf die Apple-Mitgliedschaft.
+**Stand:** 2026-09-04 · **Status:** Plan, Entscheidungen D1–D8 sind gefallen (Abschnitt 2). Nichts gebaut, nichts angelegt — Phase 1 wartet auf das Startzeichen, Phase 2–5 auf die Apple-Mitgliedschaft.
 
 **Ziel in einem Satz:** Eine kleine iOS-App, die auf dem iPhone des Athleten ALLE lesbaren Apple-Health-Daten einsammelt und an unseren Server schickt — beim Öffnen garantiert, im Hintergrund so oft, wie iOS es zulässt — und damit Health Auto Export und den Kurzbefehl ersetzt.
 
@@ -35,20 +35,52 @@ Recherche vom 04.09.2026 (drei Rechercheure, ein Skeptiker, Quellen in `~/.claud
 
 ---
 
-## 2. Entscheidungen, die du treffen musst (fragen statt wählen)
+## 2. Entscheidungen — gefallen am 04.09.2026
 
-| # | Frage | Meine Empfehlung | Warum |
+| # | Frage | Entscheidung |
+|---|---|---|
+| D1 | Wie viel roh speichern? | **Alles — mit Verfall.** Jeder Wert wird gespeichert; was nicht mehr gebraucht wird, verfällt nach einer festen Frist, aber nur so, dass die Qualität nicht sinkt. Das Konzept dazu steht in 2.1. |
+| D2 | Wo lebt der Code? | Ordner `ios-sync/` im bestehenden Repo, eigene `package.json`, vom Vercel-Build ausgeschlossen. |
+| D3 | Samples direkt verbundener Anbieter aus Health | Nicht ausdrücklich beantwortet — **Empfehlung übernommen:** speichern, in der Landetabelle markieren (`skipReason`), beim Abbilden überspringen. Wer widerspricht, sagt es vor Phase 1. |
+| D4 | Kopplung | **Token, zwei Wege:** QR-Code auf `/verbindungen` für den Fall mit Laptop, UND ein Knopf „Auf diesem iPhone koppeln", der die App direkt mit dem Token öffnet. Details in 2.2. |
+| D5 | Stiller Push vom Server als drittes Netz | Ja, aber erst in Phase 6 nach der Messung aus Phase 3. |
+| D6 | Mac im Haus? | Nein. Alles läuft über EAS in der Cloud; native Schleifen kosten 20–90 Minuten, deshalb so viel wie möglich in JavaScript und auf dem Server. |
+| D7 | Zweiter Zyklustracker | Keiner im Besonderen. Die App holt alles, was in Health steht; jeder Tracker, der nach Health schreibt (Clue, Natural Cycles, Apples Protokoll), kommt damit automatisch an. Flo bleibt beim Chat-Weg. |
+| D8 | Zeitzone der Samples | Beides: Zeitpunkte in UTC plus Zeitzonen-Offset des Geräts je Batch. |
+
+### 2.1 Aufbewahrung: alles, aber mit Verfall (D1 ausgearbeitet)
+
+Die Regel in einem Satz: **Roh bleibt, solange es jemand liest; danach bleibt die Verdichtung.** Nichts, was eine Engine heute liest, verfällt — die Verdichtung entsteht beim Empfang, nicht erst beim Löschen, deshalb kann der Verfall keine Lücke reissen.
+
+| Klasse | Beispiele | Roh | Danach |
 |---|---|---|---|
-| D1 | **Wie viel roh speichern?** Alles roh, oder Hochfrequenz-Reihen (Puls, Schritte, Energie, Distanz im Tagesverlauf) als Stundenwerte plus Verlauf je Workout? | **Hybrid.** Alles roh AUSSER den vier Hochfrequenz-Typen; die als Stundenwerte (min/avg/max/Summe) und als Verlauf je Workout an der Aktivität. | Eine Apple Watch schreibt grob 1'500–3'000 Puls-Samples pro Tag, plus 3'600 je Trainingsstunde. Roh sind das rund 1 MB pro Tag und Athlet, also ~350 MB pro Jahr — Supabase Free hat 500 MB gesamt. Stundenwerte sind 24 Zeilen am Tag und tragen alles, was die Engines heute lesen. Der Verlauf innerhalb einer Einheit (das, was fehlt) hängt an der Aktivität, nicht in der Tagestabelle. Zahlen sind Schätzungen; Phase 4 misst am echten Konto nach. |
-| D2 | **Wo lebt der Code?** Ordner `ios-sync/` im bestehenden Repo, oder eigenes Repo? | **Ordner im Repo**, eigene `package.json`, vom Vercel-Build ausgeschlossen. | Endpunkt-Schema und App müssen zusammen versioniert werden; ein zweites Repo ist genau die Stelle, an der sie auseinanderlaufen. Vercel baut nur `web/`. |
-| D3 | **Samples direkt verbundener Anbieter aus Health:** ignorieren oder speichern und nur beim Zusammenführen ausschliessen? | **Speichern, in der Landetabelle markieren, beim Abbilden überspringen.** | Speichern kostet wenig und ist die einzige Diagnose, wenn der direkte Sync einmal ausfällt. Überspringen beim Abbilden verhindert die Doppelzählung, die dieses Projekt bei Garmin/Strava schon einmal hatte. |
-| D4 | **Kopplung:** bestehendes Token per QR-Code/Code von `/verbindungen`, oder Login mit E-Mail/Passwort in der App? | **Token per QR-Code.** | Kein Login in der App heisst kein Passwort auf dem Gerät, keine Kontoerstellung, keine Kontolöschungs-Pflicht (5.1.1 v), kleinerer Review. Das Token-Verfahren existiert bereits (SHA-256-Hash in `connections.externalId`). |
-| D5 | **Server-Anstoss per stillem Push** (der 10-Minuten-Cron weckt die App), als drittes Netz neben Background Delivery und Aufgaben-Fenster? | **Erst in Phase 6, nach der Messung.** | iOS drosselt stille Pushes (in der Praxis wenige pro Stunde), und sie wirken nicht bei weggewischter App. Ob es nötig ist, zeigt Phase 3. Es braucht zusätzlich einen APNs-Schlüssel und Push-Infrastruktur auf dem Server. |
-| D6 | **Ist ein Mac im Haus?** | — | Ändert am Plan nichts Grundsätzliches (der Weg über EAS bleibt), aber mit Mac wären native Schleifen Minuten statt Stunden, und die Hintergrund-Messung hätte Xcode-Logs statt nur das App-Protokoll. |
-| D7 | **Welcher ist der zweite Zyklustracker?** | — | Clue schreibt (möglicherweise nur mit Clue+), Natural Cycles schreibt, Apples Protokoll ist die Health-App selbst. Femometer/Ovia: Felder unbelegt. |
-| D8 | **Zeitzone der Samples:** Zeitpunkte in UTC speichern und beim Abbilden in die Athleten-Zeitzone drehen (wie heute), oder die Gerätezeitzone mitspeichern? | **Beides:** UTC plus Zeitzonen-Offset des Geräts je Batch. | Ein Schlafende um 23:30 UTC ist lokal der Folgetag — genau die Fehlerklasse, die die Aufwach-Erkennung schon zweimal getroffen hat. Der Offset kostet ein Feld und macht das Abbilden nachprüfbar. |
+| Hochfrequenz | Puls, Schritte, aktive/basale Energie, Distanzen, Lauf-/Rad-Leistung, -Tempo, -Trittfrequenz, Lärm | **30 Tage** | Stundenwerte in `healthkit_series` (min/avg/max/Summe/Anzahl, je Stunde in der Athleten-Zeitzone) — unbegrenzt |
+| Tageswerte | Ruhepuls, HRV, VO2max, Schlaf, Atemfrequenz, SpO2, Handgelenktemperatur, Gewicht, Körperwerte, Nährstoffe, Wasser | unbegrenzt | — (ein Wert am Tag ist schon die Verdichtung) |
+| Category | Schlafphasen, Zyklus-Familie, Symptome, Achtsamkeit, Puls-Ereignisse | unbegrenzt | — |
+| Workouts | Einheit mit Statistik | unbegrenzt | — |
+| Verlauf innerhalb eines Workouts | Puls, Distanz, Leistung, Trittfrequenz je Zeitscheibe | **unbegrenzt, an der Aktivität** (jsonb) | — |
+| Charakteristika | Geburtsdatum, Geschlecht, Blutgruppe | einmalig | — |
 
-Ohne D1, D3 und D4 kann Phase 1 nicht beginnen. D2 und D8 sind Empfehlungen, die ich übernehme, wenn du nicht widersprichst.
+**Warum 30 Tage und nicht mehr:** Der einzige Leser, der Puls in Sekundenauflösung braucht, ist die Ausführungs-Engine (VI, Drift, EF) — und die liest ihn innerhalb eines Workouts, und der bleibt an der Aktivität. Ausserhalb von Workouts liest niemand den Rohpuls; Ruhepuls und HRV sind Tageswerte, Schlaf ist ein Category-Sample. Die 30 Tage sind das Diagnosefenster („warum stimmt der Wert von letzter Woche nicht?"), nicht eine fachliche Grösse. Sie stehen als eine Zahl in der Typen-Tabelle und lassen sich ändern.
+
+**Grössenordnung (Schätzung, Phase 4 misst nach):** Eine Apple Watch, die Tag und Nacht getragen wird, liefert roh grob 1 MB pro Tag und Athlet. Mit 30 Tagen Roh sind das rund 30 MB je Athlet als Obergrenze, die nicht weiter wächst; die Stundenwerte kosten 24 Zeilen am Tag und Typ, also unter 5 MB im Jahr. Supabase Free hat 500 MB — zehn Athleten passen, zwanzig knapp. Der Wert je Athlet erscheint auf `/admin`.
+
+**Was das technisch heisst:**
+
+- Jeder HealthKit-Typ steht in EINER Tabelle im Code (`ios-sync/typen.ts`, vom Server mitgelesen) mit Familie, Einheit, Klasse und Frist. Ein Wächter-Test verlangt für jeden angeforderten Typ einen Eintrag — ein Typ ohne Frist ist ein Fehler, kein Standardwert.
+- Die Stundenwerte entstehen **beim Empfang** aus den Rohwerten (Upsert je Stunde, Zeitzone aus D8). Der Verfall löscht nur Zeilen, deren Stunde bereits verdichtet ist; ein Wächter prüft, dass kein Reader Rohwerte älter als die Frist liest.
+- Der Verfall läuft als eigener Cron-Endpunkt `healthkit-compact` (täglich, cron-job.org wie die anderen, Antwort sofort über `sofortAnnehmen`), in Batches, mit Protokollzeile in `system_pulse` und Zählern je Typ auf `/admin`.
+- Ein Workout-Verlauf wird beim Empfang aus dem Zeitraum des Workouts geschnitten und an die Aktivität gehängt; er unterliegt keinem Verfall.
+- Löschungen aus Health (HKDeletedObject) entfernen die Rohzeile UND rechnen die betroffene Stunde neu — sonst überlebt ein gelöschter Ausreisser in der Verdichtung.
+
+### 2.2 Kopplung ohne Laptop (D4 ausgearbeitet)
+
+Auf `/verbindungen` gibt es nach dem Erzeugen des Tokens zwei Dinge nebeneinander:
+
+1. **QR-Code** (Token + Server-Adresse) — für den Fall, dass die Website am Laptop offen ist und das iPhone ihn scannt.
+2. **Knopf „Auf diesem iPhone koppeln"** — ein Link mit eigenem URL-Schema (`aicoach-sync://pair?token=…&url=…`). Tippt man ihn auf dem iPhone an, öffnet iOS die App direkt im Koppeln-Bildschirm, Token und Adresse sind schon drin. Ist die App nicht installiert, passiert nichts — deshalb steht der TestFlight-Link daneben, und die Seite erklärt die Reihenfolge (erst App installieren, dann Knopf).
+
+Das Token steht damit einmal im Link auf einer eingeloggten Seite und wird nur auf dem Gerät weitergereicht, nicht an einen Server. Das ist derselbe Handel wie beim bestehenden Kurzbefehl-Link. Ein Universal Link (öffnet die App über eine https-Adresse und braucht eine Datei auf der Domain plus ein Entitlement) ist die spätere, sauberere Form — nicht in der ersten Fassung, weil jede Entitlement-Änderung einen EAS-Build kostet.
 
 ---
 
@@ -138,7 +170,8 @@ Was in HealthKit NICHT steht und deshalb weiterhin nur über die Hersteller-Anbi
 - Migration: `healthkit_samples`, `healthkit_series`, `healthkit_sync_state`, Herkunfts-Spalte an `health_metrics`, Verlaufs-Spalte an `activities`; RLS-Riegel. Produktion zuerst.
 - Endpunkt `sync` v1: Token-Auth, Batch-Grenze, Idempotenz über UUID, Löschungen, Quellenfilter (D3), Einwilligungs-Gate, Typenliste in der Antwort, Protokoll-Annahme.
 - Abbildung: die Projektionen aus `appleHealthPayload.ts` in ein gemeinsames Modul, genutzt von Ingest UND Sync — sonst entstehen zwei Wahrheiten für dieselbe Zeile (die Fehlerklasse, die dieses Projekt am häufigsten bezahlt hat).
-- Kopplung: QR-Code auf `/verbindungen` (Token + URL, nur einmal sichtbar wie heute).
+- Kopplung: QR-Code UND „Auf diesem iPhone koppeln"-Link auf `/verbindungen` (2.2), Token nur einmal sichtbar wie heute.
+- Aufbewahrung (2.1): Typen-Tabelle mit Klasse und Frist, Stundenwerte beim Empfang, Cron-Endpunkt `healthkit-compact` mit Protokoll und Zählern auf `/admin`; Wächter-Tests „jeder Typ hat eine Frist" und „kein Reader liest Roh älter als die Frist".
 - Sichtbarkeit auf `/verbindungen` und `/admin`.
 - Tests: Idempotenz (derselbe Batch zweimal = einmal), Löschung, Quellenfilter, Einwilligung (Zyklus-Sample ohne Einwilligung wird verworfen und NICHT in der Landetabelle abgelegt), Batch-Grenze, Wächter für die Art.-9-Liste. Verifikation mit einem nachgebauten Batch per HTTP gegen die lokale DB, im Format, das die App in Phase 2 schickt.
 
@@ -147,7 +180,7 @@ Was in HealthKit NICHT steht und deshalb weiterhin nur über die Hersteller-Anbi
 ### Phase 2 — App-Gerüst und Vordergrund-Sync
 
 - `ios-sync/` mit Expo SDK 54, Kingstinct, Config-Plugin (Entitlements, Usage-Descriptions, Export-Compliance), EAS-Konfiguration (Profile `development`, `production`), Typen-Katalog (jeder Identifier mit Familie, Einheit, Aggregationsregel nach D1).
-- Koppeln-Bildschirm, Status-Bildschirm, Protokoll; Anker-Abfragen, Outbox, Upload, Ankerfortschritt nach Bestätigung.
+- Koppeln-Bildschirm (QR-Scan UND Empfang des `aicoach-sync://pair`-Links, 2.2), Status-Bildschirm, Protokoll; Anker-Abfragen, Outbox, Upload, Ankerfortschritt nach Bestätigung.
 - Erster Development Build über EAS auf dein iPhone (UDID über `eas device:create`). Du koppelst, erteilst die Berechtigungen, öffnest die App.
 - Verifikation: echte Samples in der Landetabelle, Schlaf/Ruhepuls/Schritte/Gewicht in `health_metrics`, Workouts in `activities`, der Coach-Kontext zeigt sie (`/api/internal/measure?roh=1`). Zweiter Lauf lädt nur Neues (Anker wirkt). Vergleich mit dem, was Health Auto Export am selben Tag geliefert hat.
 
@@ -168,7 +201,7 @@ Was in HealthKit NICHT steht und deshalb weiterhin nur über die Hersteller-Anbi
 - Alle Typ-Familien im Katalog, Workouts mit Verlauf (Puls, Distanz, Leistung, Trittfrequenz, Route optional), Korrelationen, Charakteristika einmalig, Gemütszustand falls die Bibliothek ihn liefert.
 - Löschungen ende-zu-ende (in Health löschen → Server-Zeile weg → Tageswert neu).
 - Zyklus-Typen nur nach Einwilligung; Widerruf löscht Landetabelle mit; Enum-Wechsel iOS 18 (`menstrualFlow` → `vaginalBleeding`, gleiche Rohwerte 1–5) abgedeckt.
-- Volumenmessung am echten Konto nach 7 Tagen: Zeilen und MB je Typ; D1 gegebenenfalls nachjustieren.
+- Volumenmessung am echten Konto nach 7 Tagen: Zeilen und MB je Typ, Hochrechnung auf die 30-Tage-Frist; die Frist gegebenenfalls anpassen (eine Zahl in der Typen-Tabelle).
 - Coach-Werkzeug `get_health_samples` (Typ, Zeitraum) für alles, was keine eigene Spalte hat — so kann der Coach „wie war meine Handgelenktemperatur diese Woche" beantworten, ohne dass jeder Typ eine Spalte braucht.
 
 **Stopp.**
@@ -198,7 +231,7 @@ Was in HealthKit NICHT steht und deshalb weiterhin nur über die Hersteller-Anbi
 | Apple-Anmeldung dauert Wochen | Phase 2–5 warten | Phase 1 läuft davon unabhängig; Anmeldung ist der erste Schritt von Phase 0 |
 | EAS-Warteschlange zu US-Bürozeiten | native Schleifen 1–2 Stunden | Builds morgens/abends CH-Zeit; JavaScript-Änderungen ohne Build |
 | Kingstinct-Update ändert Plugin oder Nitro-Version | Hintergrund-Hook fehlt wieder | Guard-Test auf die erzeugte AppDelegate, Versionen gepinnt (SDK 54, RN 0.81, Kingstinct 14.1.0) |
-| Speicher wächst schneller als geschätzt | Supabase-Grenze | D1 Hybrid, Volumenmessung in Phase 4, Aufbewahrung je Typ einstellbar |
+| Speicher wächst schneller als geschätzt | Supabase-Grenze | Verfall nach 2.1 (Roh 30 Tage, Verdichtung unbegrenzt), Volumenmessung in Phase 4, Frist je Typ eine Zahl |
 | Athlet wischt die App weg | stiller Ausfall | Status-Bildschirm erklärt es; `/verbindungen` rot ab 24 Stunden mit „App öffnen" |
 | TestFlight-Build läuft ab | stiller Ausfall bei allen Testern | Rebuild-Cron plus Wächter |
 | Erwartung „alle 5–10 Minuten" | Enttäuschung | Tabelle in 3.1 als Zusage; alles darüber hinaus ist Messung, nicht Versprechen |
