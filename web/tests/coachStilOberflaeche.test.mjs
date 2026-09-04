@@ -23,26 +23,26 @@ import {
 } from "../lib/coachStil.ts";
 
 const seite = readFileSync(new URL("../app/profil/page.tsx", import.meta.url), "utf8");
+const aktionen = readFileSync(new URL("../lib/actions.ts", import.meta.url), "utf8");
 
-test("die Auswahl steht im Formular, das sie auch speichert", () => {
-  // updateProfile ist das einzige Formular, dessen Server Action die beiden
-  // Felder liest. Geprueft ueber die Position: die Radios muessen zwischen
-  // <form action={updateProfile}> und dessen </form> liegen.
-  const start = seite.indexOf("<form action={updateProfile}");
-  assert.ok(start > 0, "das Profil-Formular wurde nicht gefunden");
-  const ende = seite.indexOf("</form>", start);
-  const stil = seite.indexOf('name="coachStyle"');
-  const laenge = seite.indexOf('name="replyLength"');
-  const ansatz = seite.indexOf('name="trainingApproach"');
-  assert.ok(stil > start && stil < ende, "die Charakter-Auswahl liegt AUSSERHALB von updateProfile — sie wuerde nicht gespeichert");
-  assert.ok(laenge > start && laenge < ende, "die Laengen-Auswahl liegt AUSSERHALB von updateProfile");
-  assert.ok(ansatz > start && ansatz < ende, "die Ansatz-Auswahl liegt AUSSERHALB von updateProfile");
-
-  // Gegenprobe: NICHT im Wissens-Formular. Das loest eine Neuplanung aus.
-  const wissen = seite.indexOf("<form action={submitAthleteKnowledgeAction}");
-  if (wissen > 0) {
-    assert.ok(stil < wissen, "die Auswahl liegt im Wissens-Formular — dessen Action stoesst eine Neuplanung an");
+test("die Auswahl wird auch wirklich geschrieben", () => {
+  // ── DIESELBE ZUSAGE, ANDERE MECHANIK ────────────────────────────────────
+  //
+  // Frueher lagen die Radios in <form action={updateProfile}>, und der Test
+  // pruefte ihre POSITION zwischen Formular-Anfang und -Ende. Seit dem
+  // 04.09.2026 gibt es dieses Formular nicht mehr: jede Aenderung ruft
+  // patchProfil mit dem Namen ihres Feldes. Die Zusage ist unveraendert —
+  // was hier steht, muss gespeichert werden —, nur haengt sie jetzt am
+  // Feldnamen statt an der Position.
+  for (const feld of ["coachStyle", "replyLength", "trainingApproach"]) {
+    assert.match(seite, new RegExp(`feld="${feld}"`), `${feld} steht nicht mehr auf der Seite`);
+    assert.match(aktionen, new RegExp(`case "${feld}"`), `patchProfil behandelt ${feld} nicht — es wuerde still nicht gespeichert`);
   }
+
+  // Und der Riegel dahinter: der default-Zweig zwingt den Compiler, jedes
+  // Feld der Union zu behandeln. Ohne ihn faellt ein vergessener Fall durch
+  // und meldet trotzdem Erfolg.
+  assert.match(aktionen, /const unbehandelt: never = feld;/, "die Vollstaendigkeitspruefung fehlt");
 });
 
 test("die Server Action liest beide Felder und faellt weich zurueck", () => {

@@ -23,7 +23,14 @@ import { slotLabel, type SkelettRolle } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
-import { addRaceAction, clearCustomPlanAction, deleteRaceAction, regeneratePlanNowAction, setRaceCancelledAction } from "@/lib/actions";
+import {
+  addRaceAction,
+  clearCustomPlanAction,
+  clearTrainingSkeleton,
+  deleteRaceAction,
+  regeneratePlanNowAction,
+  setRaceCancelledAction,
+} from "@/lib/actions";
 import { zyklusAnzeige, ladePlanSicht, getPlanAdherence, planRefreshNeed, planVersuchLage, phasenAnzeige } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
@@ -666,6 +673,18 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   </li>
                 ))}
               </ol>
+              {/* Der Knopf stand bis hierher auf /profil — also nicht dort, wo
+                  die Struktur steht. Geaendert wird sie weiterhin im Chat
+                  ("Do ist ab jetzt frei"); aufheben ist die eine Handlung, die
+                  kein Aushandeln braucht. */}
+              <form action={clearTrainingSkeleton} className="mt-3">
+                <SubmitButton
+                  className="text-[12.5px] text-muted underline decoration-hairline underline-offset-2 hover:text-ink disabled:opacity-60"
+                  pendingText="Wird aufgehoben…"
+                >
+                  Struktur aufheben
+                </SubmitButton>
+              </form>
             </Abschnitt>
           ) : null}
         </div>

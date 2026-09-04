@@ -10,10 +10,12 @@ import type { MfaLage } from "@/lib/supabase/mfa";
 import { bestaetigeMfaAction, entferneMfaAction, starteMfaAction } from "@/lib/mfaActions";
 import type { MfaState } from "@/lib/mfaActions";
 
+// Klartext-Sprache: Haarlinien statt Flaechen, eine gefuellte Farbe nur dort,
+// wo etwas angestossen wird.
 const KNOPF =
-  "rounded-full bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50";
+  "rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-brand-foreground hover:opacity-90 disabled:opacity-50";
 const KNOPF_GRAU =
-  "rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800";
+  "rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-50";
 
 export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: boolean }) {
   const [start, starteAction, startBusy] = useActionState<MfaState, FormData>(starteMfaAction, {});
@@ -26,11 +28,11 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
   const inEinrichtung = Boolean(start.qr) && !best.ok;
 
   return (
-    <section className="rounded-2xl border border-surface-border p-5">
-      <h2 className="font-display text-sm font-semibold uppercase tracking-wide">Zweiter Faktor</h2>
+    <section className="border-t border-hairline pt-4">
+      <h2 className="mb-3 text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Zweiter Faktor</h2>
 
       {pflicht && !aktiv && (
-        <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <p className="mb-3 border-l-2 border-amber-500 pl-3 text-[13px] text-amber-700 dark:text-amber-400">
           Dein Konto hat Administratorrechte — es steuert die Engines aller Athleten und kann Konten löschen. Dafür ist
           ein Passwort allein zu wenig. Richte hier einen zweiten Faktor ein, danach ist <code>/admin</code> wieder
           erreichbar.
@@ -39,11 +41,11 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
 
       {aktiv && !inEinrichtung ? (
         <>
-          <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">
+          <p className="text-[13.5px] text-emerald-600 dark:text-emerald-400">
             Aktiv. Bei der Anmeldung fragt der Coach nach einem Code aus deiner App.
           </p>
           {lage.anzahl < 2 && (
-            <p className="mt-2 text-xs text-zinc-500">
+            <p className="mt-1 text-[12px] text-faint">
               Es gibt bewusst keine Wiederherstellungs-Codes. Verlierst du dein Gerät, kann nur der Betreiber den
               Faktor zurücksetzen. Wer das vermeiden will, richtet einen zweiten Faktor auf einem anderen Gerät ein.
             </p>
@@ -56,11 +58,11 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
               </button>
             </form>
           )}
-          {weg.text && <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">{weg.text}</p>}
+          {weg.text && <p className="mt-2 text-[13.5px] text-muted">{weg.text}</p>}
         </>
       ) : inEinrichtung ? (
         <div className="mt-3 space-y-3">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="max-w-[80ch] text-[13.5px] text-muted">
             Scanne den Code mit einer Authenticator-App (Google Authenticator, Aegis, 1Password, …) und gib dann die
             sechs Ziffern ein, die sie anzeigt.
           </p>
@@ -70,9 +72,9 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
             // eslint-disable-next-line react/no-danger
             dangerouslySetInnerHTML={{ __html: start.qr ?? "" }}
           />
-          <details className="text-xs text-zinc-500">
+          <details className="text-[12px] text-faint">
             <summary className="cursor-pointer">Kein Scanner? Geheimnis von Hand eingeben</summary>
-            <code className="mt-1 block break-all rounded bg-zinc-100 p-2 dark:bg-zinc-800">{start.geheimnis}</code>
+            <code className="mt-1 block break-all rounded border border-hairline bg-surface-2 p-2">{start.geheimnis}</code>
           </details>
           <form action={bestAction} className="flex gap-2">
             <input type="hidden" name="faktorId" value={start.faktorId ?? ""} />
@@ -83,17 +85,17 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
               placeholder="123456"
               maxLength={6}
               required
-              className="w-32 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-center tracking-widest outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+              className="w-32 rounded-lg border border-hairline bg-surface px-3 py-2 text-center tracking-widest text-ink outline-none focus:border-brand"
             />
             <button type="submit" disabled={bestBusy} className={KNOPF}>
               {bestBusy ? "Wird geprüft …" : "Aktivieren"}
             </button>
           </form>
-          {best.text && !best.ok && <p className="text-sm text-red-600">{best.text}</p>}
+          {best.text && !best.ok && <p className="text-[13px] text-rose-600 dark:text-rose-400">{best.text}</p>}
         </div>
       ) : (
         <>
-          <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="mt-2 text-[13.5px] text-muted">
             Zusätzlich zum Passwort ein Code aus einer App auf deinem Handy. Wer dein Passwort kennt, kommt damit
             trotzdem nicht hinein.
           </p>
@@ -105,8 +107,8 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
         </>
       )}
 
-      {start.text && start.ok === false && <p className="mt-2 text-sm text-red-600">{start.text}</p>}
-      {best.ok && <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-400">{best.text}</p>}
+      {start.text && start.ok === false && <p className="mt-2 text-[13px] text-rose-600 dark:text-rose-400">{start.text}</p>}
+      {best.ok && <p className="text-[13.5px] text-emerald-600 dark:text-emerald-400">{best.text}</p>}
     </section>
   );
 }

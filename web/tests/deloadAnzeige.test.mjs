@@ -107,11 +107,19 @@ test("auch der Fokus auf dem Bildschirm gilt", async (t) => {
     assert.deepEqual(phasenAnzeige(mitPhase, roh, wocheNach(deload)), roh);
   });
 
-  await t.test("alle drei Seiten nutzen sie — keine rendert phase.focus roh", () => {
+  await t.test("wer die Phase zeigt, leitet sie ab — und keiner rendert sie roh", () => {
     // Genau hier war die Luecke: /profil rief nicht einmal zyklusAnzeige auf.
-    for (const datei of ["../app/page.tsx", "../app/plan/page.tsx", "../app/profil/page.tsx"]) {
+    // Seit dem Umbau vom 04.09.2026 zeigt /profil die Phase gar nicht mehr —
+    // sie steht auf dem Dashboard und auf /plan, und dieselbe Aussage an drei
+    // Stellen war ueberhaupt erst der Grund, warum sie auseinanderlaufen
+    // konnte. Der Waechter prueft deshalb beides: die zwei Seiten MIT Phase
+    // leiten sie ab, und KEINE Seite rendert sie roh.
+    for (const datei of ["../app/page.tsx", "../app/plan/page.tsx"]) {
       const s = readFileSync(new URL(datei, import.meta.url), "utf8");
       assert.match(s, /phasenAnzeige\(profile, phase\)/, `${datei} leitet die Phase nicht ab`);
+    }
+    for (const datei of ["../app/page.tsx", "../app/plan/page.tsx", "../app/profil/page.tsx"]) {
+      const s = readFileSync(new URL(datei, import.meta.url), "utf8");
       assert.equal(/\{phase\.focus\}/.test(s), false, `${datei} rendert phase.focus roh`);
       assert.equal(/\{phase\.label\}/.test(s), false, `${datei} rendert phase.label roh`);
     }

@@ -138,6 +138,203 @@ export async function updateProfile(formData: FormData) {
   revalidatePath("/profil");
 }
 
+/**
+ * EIN Feld des Profils setzen, ohne die anderen anzufassen.
+ *
+ * ── WARUM DAS NEBEN updateProfile STEHT ────────────────────────────────────
+ *
+ * updateProfile ist ein FORMULAR-Absenden: es schickt jedes Feld mit, auch
+ * die unberuehrten, und schreibt sie alle. Genau das ist der Grund, warum es
+ * einen "Uebernehmen"-Knopf brauchte — ohne ihn haette ein Teilformular alle
+ * uebrigen Felder geleert.
+ *
+ * Auf /profil speichert seit dem 04.09.2026 jede Aenderung von selbst. Dafuer
+ * darf nur ankommen, was der Athlet gerade angefasst hat. Deshalb hier eine
+ * ERLAUBNISLISTE statt eines durchgereichten Objekts: was nicht in dieser
+ * Datei steht, laesst sich ueber diesen Weg nicht schreiben — ein
+ * manipulierter Aufruf mit { role: "admin" } faellt still weg, statt zu
+ * wirken. Ein Client darf nie bestimmen, WELCHE Spalte geschrieben wird.
+ */
+export type ProfilFeld =
+  | "sport"
+  | "level"
+  | "goal"
+  | "city"
+  | "timezone"
+  | "weeklyGoalHours"
+  | "secondarySports"
+  | "constraints"
+  | "preferences"
+  | "methodologyPreference"
+  | "coachStyle"
+  | "replyLength"
+  | "trainingApproach"
+  | "birthYear"
+  | "heightCm"
+  | "sex"
+  | "trainingAgeYears";
+
+export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Promise<{ ok: boolean; text?: string }> {
+  const user = await requireUser();
+  const text = typeof wert === "string" ? wert.trim() : "";
+
+  switch (feld) {
+    // ── SPORTART UND LEVEL: die einzigen zwei, die eine falsche Angabe mit
+    //    einem Fehler quittieren. Sie bestimmen das gesamte Framework; sie
+    //    still auf einen Standard fallen zu lassen waere schlimmer als die
+    //    Absage.
+    case "sport": {
+      const sport = SPORTS.find((s) => s.id === text)?.id;
+      if (!sport) return { ok: false, text: "Unbekannte Sportart." };
+      const alt = await getAthleteProfile(user.sub).catch(() => null);
+      await updateAthleteProfile(user.sub, {
+        sport: sport as Sport,
+        // Die neue Hauptsportart darf nicht gleichzeitig Zweitsportart sein.
+        ...(alt?.secondarySports.includes(sport)
+          ? { secondarySports: alt.secondarySports.filter((id) => id !== sport) }
+          : {}),
+        onboardingCompleted: true,
+      });
+      await verwerfeVeralteteSaat(user.sub);
+      break;
+    }
+    case "level": {
+      const level = LEVELS.find((l) => l.id === text)?.id;
+      if (!level) return { ok: false, text: "Unbekanntes Level." };
+      await updateAthleteProfile(user.sub, { level: level as Level, onboardingCompleted: true });
+      await verwerfeVeralteteSaat(user.sub);
+      break;
+    }
+
+    // ── DER CHARAKTER ZIEHT DIE LAENGE MIT ──────────────────────────────
+    //
+    // Dieselbe Regel wie in updateProfile, nur einfacher festzustellen: hier
+    // KOMMT die Laenge gar nicht mit, wenn der Athlet sie nicht angefasst
+    // hat. Bleibt sie auf dem Wert, der zum bisherigen Charakter gehoert,
+    // war sie nie bewusst gesetzt und folgt dem neuen Charakter.
+    case "coachStyle": {
+      const neuerStil = loeseCoachStyle(text);
+      const alt = await getAthleteProfile(user.sub).catch(() => null);
+      const laengeUnberuehrt = alt != null && alt.replyLength === laengeFuerStil(alt.coachStyle);
+      await updateAthleteProfile(user.sub, {
+        coachStyle: neuerStil,
+        ...(laengeUnberuehrt ? { replyLength: laengeFuerStil(neuerStil) } : {}),
+      });
+      break;
+    }
+    case "replyLength":
+      await updateAthleteProfile(user.sub, { replyLength: loeseReplyLength(text) });
+      break;
+    case "trainingApproach":
+      await updateAthleteProfile(user.sub, { trainingApproach: loeseTrainingApproach(text) });
+      break;
+
+    case "secondarySports": {
+      const alt = await getAthleteProfile(user.sub).catch(() => null);
+      const gewaehlt = (Array.isArray(wert) ? wert : [])
+        .map(String)
+        .filter((id) => SPORTS.some((s) => s.id === id) && id !== alt?.sport);
+      await updateAthleteProfile(user.sub, { secondarySports: gewaehlt });
+      break;
+    }
+
+    case "weeklyGoalHours": {
+      const roh = text.replace(",", ".");
+      const h = Number(roh);
+      // Leer heisst ausdruecklich "offen, der Coach bestimmt" (0), nicht "nie
+      // gefragt" (null) — wer das Feld leert, hat die Frage gesehen.
+      await updateAthleteProfile(user.sub, {
+        weeklyGoalHours: roh && Number.isFinite(h) && h > 0 ? Math.min(h, 60) : 0,
+      });
+      break;
+    }
+
+    // ── KOERPERDATEN ────────────────────────────────────────────────────
+    //
+    // Sie standen bis hierher NUR im Chat und in der Registrierung, obwohl
+    // der gerechnete Tagesbedarf (Abschnitt 6.5) ohne sie gar nicht erst
+    // entsteht — er faellt dann still auf eine Schaetzung zurueck. Die
+    // Grenzen sind dieselben wie in lib/tdee.ts: was ausserhalb liegt, ist
+    // ein Tippfehler und wird als "nicht gesetzt" geschrieben, statt eine
+    // unmoegliche Zahl in die Rechnung zu tragen.
+    case "birthYear": {
+      const jahr = Number(text);
+      const heuer = new Date().getUTCFullYear();
+      await updateAthleteProfile(user.sub, {
+        birthYear: text && Number.isFinite(jahr) && jahr >= heuer - 100 && jahr <= heuer - 10 ? Math.round(jahr) : null,
+      });
+      break;
+    }
+    case "heightCm": {
+      const cm = Number(text.replace(",", "."));
+      await updateAthleteProfile(user.sub, {
+        heightCm: text && Number.isFinite(cm) && cm >= 100 && cm <= 250 ? Math.round(cm) : null,
+      });
+      break;
+    }
+    case "sex":
+      // Nie ableiten (RF-16): leer bleibt leer, und die Rechnung nimmt dann
+      // das Mittel beider Formeln, statt ein Geschlecht zu unterstellen.
+      await updateAthleteProfile(user.sub, { sex: text === "m" || text === "w" ? text : null });
+      break;
+    case "trainingAgeYears": {
+      const j = Number(text.replace(",", "."));
+      await updateAthleteProfile(user.sub, {
+        trainingAgeYears: text && Number.isFinite(j) && j >= 0 && j <= 60 ? j : null,
+      });
+      break;
+    }
+
+    case "city":
+      await updateAthleteProfile(user.sub, { city: text || "Zürich" });
+      break;
+    case "timezone":
+      // Ein Tippfehler darf nie jede Zeitrechnung der App brechen.
+      await updateAthleteProfile(user.sub, { timezone: zeitzoneOderZurich(text) });
+      break;
+
+    case "goal":
+      await updateAthleteProfile(user.sub, { goal: text });
+      break;
+    case "constraints":
+      await updateAthleteProfile(user.sub, { constraints: text });
+      break;
+    case "preferences":
+      await updateAthleteProfile(user.sub, { preferences: text });
+      break;
+
+    // Die Anweisungen sind die konkreteste Vorgabe, die der Athlet geben
+    // kann — sie aendern, wie geplant wird, also wird neu geplant. Nur bei
+    // echter Aenderung: das Feld wird bei jedem Verlassen gespeichert.
+    case "methodologyPreference": {
+      const alt = await getAthleteProfile(user.sub).catch(() => null);
+      if ((alt?.methodologyPreference ?? "") === text) return { ok: true };
+      await updateAthleteProfile(user.sub, { methodologyPreference: text });
+      deferPlanRegeneration(user.sub, "Anweisungen an den Coach geändert", false);
+      break;
+    }
+
+    // ── VOLLSTAENDIGKEIT, VOM COMPILER ERZWUNGEN ────────────────────────
+    //
+    // Ohne diesen Zweig waere ein Feld in der Union ohne eigenen Fall der
+    // teuerste denkbare Fehler dieser Seite: die Funktion faellt durch,
+    // meldet { ok: true }, die Oberflaeche schreibt "gespeichert" — und
+    // geschrieben wurde nichts. Genau die stille Falschaussage, gegen die
+    // das automatische Speichern seine Rueckmeldung hat. "never" bricht
+    // stattdessen den Typecheck, sobald jemand die Union erweitert.
+    default: {
+      const unbehandelt: never = feld;
+      console.error("patchProfil: unbehandeltes Feld", unbehandelt);
+      return { ok: false, text: "nicht gespeichert" };
+    }
+  }
+
+  revalidatePath("/");
+  revalidatePath("/plan");
+  revalidatePath("/profil");
+  return { ok: true };
+}
+
 // Generiert einen kurzlebigen Code, mit dem der Nutzer seinen Telegram- oder
 // WhatsApp-Chat mit seinem Account verknüpft (siehe lib/telegram.ts /
 // lib/whatsapp.ts für die Gegenseite).
