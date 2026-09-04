@@ -95,7 +95,23 @@ export type AchsenEingabe = {
     busy: boolean;
     /** "kalender" (fremder Anbieter) oder "eigen" (vom Athleten ueber den Coach). */
     quelle?: "kalender" | "eigen";
+    /**
+     * Dieser Termin IST ein Wettkampf aus dem Programm (races, ueber
+     * source_event_id an den Kalendertermin gebunden — oder gleicher Tag und
+     * gleicher Name). Er wird dann wie der Wettkampf gezeigt, nicht als
+     * "belegt": ein Match, das im Plan steht, ist keine fremde Verpflichtung,
+     * sondern die Belastung des Tages.
+     */
+    wettkampf?: { name: string; prio?: string | null } | null;
   } & BlockInfo)[];
+  /**
+   * Feste Einheiten von heute MIT Uhrzeit (sessionTyp "fix": Vereinstraining,
+   * Match) — auch die bereits absolvierten. Ein Kalendertermin, den so eine
+   * Einheit zeitlich abdeckt, ist dieselbe Verabredung und bekommt keinen
+   * zweiten Block. Bewusst NUR fix-Einheiten: ein normales Training zur Zeit
+   * eines Termins ist ein echter Konflikt, und der soll sichtbar bleiben.
+   */
+  festeEinheiten?: { startTime?: string | null; durationMin?: number | null }[];
   /** Uhrzeit jetzt, in Dezimalstunden Ortszeit. */
   jetzt: number;
   /**
@@ -186,11 +202,51 @@ export function baueAchse(e: AchsenEingabe): Achse {
   // ── Termine ────────────────────────────────────────────────────────────
   // Ganztaegige Termine bekommen keinen Block: sie wuerden die ganze Achse
   // schraffieren und damit alles andere unlesbar machen.
+  //
+  // Und EIN Block je Verabredung: das Fussballspiel stand als Kalendertermin
+  // (belegt, 20:00-22:00) UND als Fix-Einheit des Plans (20:00, 90 Min)
+  // uebereinander. Was eine feste Einheit zeitlich abdeckt, ist dieselbe
+  // Sache — der Termin faellt weg, das Training bleibt. Ein Wettkampf aus dem
+  // Programm ohne Einheit dazu wird selbst als Training gezeigt, nicht als
+  // fremde Belegung.
+  const feste = (e.festeEinheiten ?? [])
+    .map((f) => {
+      const start = startzeitAusSpalte(f.startTime);
+      const dauer = (f.durationMin ?? 0) / 60;
+      return start != null && dauer > 0 ? { von: start, bis: start + dauer } : null;
+    })
+    .filter((f): f is { von: number; bis: number } => f != null);
+  const ueberlappt = (a: { von: number; bis: number }, von: number, bis: number) => a.von < bis && a.bis > von;
+
   for (const t of e.termine) {
     if (t.allDay || !t.busy) continue;
     const von = stundeAusUhrzeit(t.startTime);
     const bis = stundeAusUhrzeit(t.endTime);
     if (von == null || bis == null || bis <= von) continue;
+
+    const durchFeste = feste.some((f) => ueberlappt(f, von, bis));
+    // Fuer einen Wettkampf zaehlt jeder scharfe Trainingsblock: die geplante
+    // Einheit dazu ODER die Aufzeichnung der Uhr. Ein unscharfer Block hat
+    // eine gesetzte, keine bekannte Position und deckt nichts.
+    const durchTraining =
+      t.wettkampf != null && bloecke.some((b) => (b.art === "geplant" || b.art === "gemacht") && !b.unscharf && ueberlappt(b, von, bis));
+    if (durchFeste || durchTraining) continue;
+
+    if (t.wettkampf) {
+      bloecke.push({
+        art: "geplant",
+        von,
+        bis,
+        titel: t.wettkampf.name,
+        detail: t.wettkampf.prio ? `Wettkampf, Prio ${t.wettkampf.prio}` : "Wettkampf",
+        id: t.id,
+        quelle: t.quelle ?? "kalender",
+        info: t.zeilen,
+        link: t.link ?? null,
+      });
+      continue;
+    }
+
     bloecke.push({
       art: "belegt",
       von,

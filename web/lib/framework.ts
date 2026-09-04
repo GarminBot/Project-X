@@ -45,6 +45,13 @@ export type Race = {
   kind?: string;
   /** Nur beim Trainingslager: letzter Tag. */
   endDate?: string | null;
+  /**
+   * Herkunft aus einem Wettkampfkalender (races.source_calendar_id /
+   * source_event_id) — damit die Tagesachse einen Kalendertermin als DIESEN
+   * Wettkampf erkennt, statt ihn als fremde Belegung neben die Einheit zu legen.
+   */
+  sourceCalendarId?: string | null;
+  sourceEventId?: string | null;
   /** 16.3: Hoehen-/Hitzeblock in der Vorbereitung auf DIESEN Wettkampf. */
   vorbereitung?: Vorbereitungstyp | null;
   /**

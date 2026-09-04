@@ -253,3 +253,26 @@ export function renderWettkampfKandidaten(kandidaten: GespeicherterKandidat[]): 
     .join("\n");
   return `## Moegliche Wettkaempfe im Kalender\nNoch NICHT als Wettkampf hinterlegt — deshalb wirken Taper und Jahresaufbau dafuer nicht:\n${zeilen}`;
 }
+
+/**
+ * Welcher Wettkampf des Tages IST dieser Kalendertermin?
+ *
+ * Zuerst ueber die Herkunft (races.source_event_id + source_calendar_id, vom
+ * Wettkampfkalender gesetzt), sonst ueber Tag und Name — fuer Wettkaempfe, die
+ * von Hand eingetragen wurden, waehrend derselbe Termin im Kalender steht.
+ * Ein Trainingslager ist kein Wettkampf und wird nie zugeordnet.
+ *
+ * Gebraucht von der Tagesachse: ein Termin, der ein Wettkampf aus dem
+ * Programm ist, wird dort wie der Wettkampf gezeigt und nicht als fremde
+ * Belegung neben die Einheit gelegt.
+ */
+export function wettkampfZuKalendertermin<
+  R extends { date: string; name: string; kind?: string | null; sourceCalendarId?: string | null; sourceEventId?: string | null },
+>(rennen: R[], termin: { calendarId: string; externalId: string; title: string | null }, datum: string): R | null {
+  const heute = rennen.filter((r) => r.date === datum && r.kind !== "trainingslager");
+  return (
+    heute.find((r) => r.sourceEventId != null && r.sourceEventId === termin.externalId && r.sourceCalendarId === termin.calendarId) ??
+    heute.find((r) => termin.title != null && wettkampfSchluessel(datum, r.name) === wettkampfSchluessel(datum, termin.title)) ??
+    null
+  );
+}

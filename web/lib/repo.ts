@@ -1973,6 +1973,8 @@ export async function getRaces(userId: string): Promise<RaceMitZeit[]> {
       note: r.note ?? undefined,
       kind: r.kind,
       endDate: r.endDate,
+      sourceCalendarId: r.sourceCalendarId ?? null,
+      sourceEventId: r.sourceEventId ?? null,
       // ── OHNE DIESE ZWEI ZEILEN IST DER WETTKAMPF-AUSLOESER TOTER CODE ────
       //
       // planRefreshNeed liest `r.updatedAt ?? r.createdAt`, um zu erkennen, ob

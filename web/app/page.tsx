@@ -35,6 +35,7 @@ import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import TagesAchse from "@/components/dashboard/TagesAchse";
 import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
 import { baueAchse, bestimmeUrteil, type Tageslage } from "@/lib/tagesachse";
+import { wettkampfZuKalendertermin } from "@/lib/engines/wettkampf";
 import { baueProtokoll } from "@/lib/protokoll";
 import Protokoll from "@/components/dashboard/Protokoll";
 import LiveUhr from "@/components/LiveUhr";
@@ -376,6 +377,13 @@ export default async function Dashboard({
   // comparePlanToActual liefert in derselben Reihenfolge wie todayAll.
   const nochOffen = todayAll.filter((_, i) => heuteSollIst[i]?.outcome !== "gemacht");
 
+  // Ein Kalendertermin, der ein Wettkampf aus dem Programm IST (Herkunft oder
+  // Tag+Name, lib/engines/wettkampf.ts): die Achse zeigt ihn wie den
+  // Wettkampf, nicht als fremde Belegung neben der Fix-Einheit des Plans.
+  // Vorher lagen "belegt 20:00-22:00" und "Fussballspiel 20:00" uebereinander.
+  const wettkampfZuTermin = (t: { calendarId: string; externalId: string; title: string | null }) =>
+    wettkampfZuKalendertermin(races, t, todayIso);
+
   // Jeder Block traegt fertige Detailzeilen fuer die Karte beim Antippen —
   // formuliert HIER, wo die Quelle bekannt ist. Die Achse rechnet nichts nach.
   const achse = baueAchse({
@@ -417,19 +425,32 @@ export default async function Dashboard({
       ].filter((z): z is string => Boolean(z)),
       link: { href: "/plan", text: "Im Trainingsplan" },
     })),
+    // Feste Einheiten (Vereinstraining, Match) mit Uhrzeit — AUCH die schon
+    // absolvierten: ein Kalendertermin, den so eine Einheit abdeckt, ist
+    // dieselbe Verabredung und bekommt keinen zweiten Block.
+    festeEinheiten: todayAll
+      .filter((w) => w.sessionTyp === "fix")
+      .map((w) => ({ startTime: w.startTime, durationMin: w.durationMin })),
     termine: [
-      ...termineHeute.map((t) => ({
-        title: t.title,
-        startTime: t.startTime,
-        endTime: t.endTime,
-        allDay: t.allDay,
-        busy: t.busy,
-        quelle: "kalender" as const,
-        id: t.id,
-        zeilen: [t.kalenderName ? `Kalender: ${t.kalenderName}` : null, t.location ? `Ort: ${t.location}` : null].filter(
-          (z): z is string => Boolean(z),
-        ),
-      })),
+      ...termineHeute.map((t) => {
+        const w = wettkampfZuTermin(t);
+        return {
+          title: t.title,
+          startTime: t.startTime,
+          endTime: t.endTime,
+          allDay: t.allDay,
+          busy: t.busy,
+          quelle: "kalender" as const,
+          id: t.id,
+          wettkampf: w ? { name: w.name, prio: w.priority } : null,
+          zeilen: [
+            w ? `Wettkampf im Programm, Prio ${w.priority}` : null,
+            t.kalenderName ? `Kalender: ${t.kalenderName}` : null,
+            t.location ? `Ort: ${t.location}` : null,
+          ].filter((z): z is string => Boolean(z)),
+          link: w ? { href: "/plan", text: "Im Trainingsplan" } : null,
+        };
+      }),
       ...eigeneHeute.map((b) => ({
         title: b.title,
         startTime: b.startTime,
