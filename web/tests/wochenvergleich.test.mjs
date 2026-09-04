@@ -24,7 +24,8 @@ test("Volumen, Distanz und Prozent", () => {
     heute,
   );
   const vol = v.kennzahlen.find((k) => k.label === "Volumen");
-  assert.equal(vol.wert, "1.5");
+  // Std/Min statt Dezimalstunde: "1.5" war die Angabe, die niemand im Kopf umrechnet.
+  assert.equal(vol.wert, "1 Std 30 Min");
   assert.equal(vol.delta, "+50 %");
   const dist = v.kennzahlen.find((k) => k.label === "Distanz");
   assert.equal(dist.wert, "15.0");

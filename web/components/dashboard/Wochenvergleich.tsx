@@ -14,6 +14,7 @@
  */
 
 import type { Wochenvergleich, VergleichTag } from "@/lib/wochenvergleich";
+import { dauerText } from "@/lib/zeitformat";
 
 function kurzDatum(iso: string): string {
   const [, m, t] = iso.split("-");
@@ -44,9 +45,8 @@ function familieFarbe(f: string | null): string {
   }
 }
 
-function stunden(min: number): string {
-  return (min / 60).toFixed(1);
-}
+// Std/Min statt Dezimalstunde: "1.9 h" rechnet niemand im Kopf um.
+const stunden = dauerText;
 
 function tagText(t: VergleichTag): string {
   if (t.einheiten.length === 0) return `${wochentagKurz(t.date)} ${kurzDatum(t.date)}: keine Einheit`;
@@ -115,7 +115,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
         <div className="mt-4">
           <div className="flex h-2 overflow-hidden rounded-full" aria-hidden="true">
             {vergleich.sportAnteile.map((a) => (
-              <div key={a.label} style={{ width: `${(a.minuten / gesamt) * 100}%`, background: familieFarbe(a.familie) }} title={`${a.label}: ${stunden(a.minuten)} h`} />
+              <div key={a.label} style={{ width: `${(a.minuten / gesamt) * 100}%`, background: familieFarbe(a.familie) }} title={`${a.label}: ${stunden(a.minuten)}`} />
             ))}
           </div>
           <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted">
@@ -126,9 +126,9 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
                   <span aria-hidden="true" className="inline-block h-2 w-2 rounded-[2px]" style={{ background: familieFarbe(a.familie) }} />
                   <span className="text-ink">{a.label}</span>
                   <span className="tnum">
-                    {stunden(a.minuten)} h · {a.einheiten}×
+                    {stunden(a.minuten)} · {a.einheiten}×
                   </span>
-                  <span className="tnum text-faint">{alt ? `war ${stunden(alt.minuten)} h` : gesamtVorher > 0 ? "neu" : ""}</span>
+                  <span className="tnum text-faint">{alt ? `war ${stunden(alt.minuten)}` : gesamtVorher > 0 ? "neu" : ""}</span>
                 </span>
               );
             })}
@@ -214,7 +214,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
         ))}
         {vergleich.sportAnteile.map((a) => (
           <li key={a.label}>
-            {a.label}: {stunden(a.minuten)} Stunden, {a.einheiten} Einheiten
+            {a.label}: {stunden(a.minuten)}, {a.einheiten} Einheiten
           </li>
         ))}
       </ul>

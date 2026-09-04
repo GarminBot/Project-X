@@ -49,6 +49,7 @@ import type { GarminZonenMinuten } from "@/db/schema";
 import { leseSchlafDetail } from "@/lib/garminSleep";
 import { getNutritionSummary } from "@/lib/nutritionStore";
 import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
+import { dauerText } from "@/lib/zeitformat";
 import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { urteileUeberlastung } from "@/lib/overload";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
@@ -163,7 +164,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const formWort =
     tsb == null ? null : tsb >= 15 ? "sehr frisch" : tsb >= 5 ? "frisch" : tsb >= -20 ? "im Aufbau normal" : tsb >= -30 ? "deutlich belastet" : "stark ermüdet";
   const formTon = tsb == null ? null : tsb >= 5 ? "gut" : tsb >= -20 ? null : tsb >= -30 ? "warn" : "schlecht";
-  const woche7Std = Math.round((letzte7.reduce((s, a) => s + a.durationMin, 0) / 60) * 10) / 10;
+  const woche7Min = letzte7.reduce((s, a) => s + a.durationMin, 0);
   const gewichtZeile = healthDays.find((h) => h.weightKg != null) ?? null;
   const kennzahlen: Kennzahl[] = [
     { label: "Fitness", wert: heuteLast ? heuteLast.ctl.toFixed(0) : null, einheit: "CTL", notiz: "42-Tage-Last", leerGrund: "noch keine Einheit" },
@@ -172,7 +173,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     status.key === "zu-wenig-daten"
       ? { label: "Trainingsstatus", wert: null, leerGrund: status.grund, notiz: garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null }
       : { label: "Trainingsstatus", wert: status.text, art: "wort", ton: status.ton === "neutral" ? null : status.ton, notiz: [status.kurz, garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null].filter(Boolean).join(" · ") },
-    { label: "Volumen, 7 Tage", wert: woche7Std.toFixed(1), einheit: "h", notiz: `${letzte7.length} ${letzte7.length === 1 ? "Einheit" : "Einheiten"}` },
+    // Als Std/Min statt "5.3 h": eine Dezimalstunde rechnet niemand im Kopf um.
+    { label: "Volumen, 7 Tage", wert: dauerText(woche7Min), art: "wort", notiz: `${letzte7.length} ${letzte7.length === 1 ? "Einheit" : "Einheiten"}` },
     {
       label: "Gewicht",
       wert: gewichtZeile?.weightKg != null ? gewichtZeile.weightKg.toFixed(1) : null,

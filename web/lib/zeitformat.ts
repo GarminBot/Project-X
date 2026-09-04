@@ -17,6 +17,19 @@ export function uhrzeit(std: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+/**
+ * Eine Dauer als Text: "45 Min", "1 Std 18 Min", "2 Std".
+ *
+ * NIE als Dezimalstunde. "1,3 h" stand an jedem Block des Wochenbandes und
+ * ist die Angabe, die niemand im Kopf umrechnet — 78 Minuten oder 90?
+ * Verwendet ueberall, wo eine einzelne Dauer oder eine Summe benannt wird:
+ * Tagesachse, Wochenband, Wochenkacheln, Wochenvergleich.
+ *
+ * AUSNAHME sind Diagramm-ACHSEN (Wochenvolumen auf /analytics): eine Achse
+ * braucht eine skalierbare Zahl, "1 Std 54 Min" als Achsenbeschriftung waere
+ * unlesbar. Dort bleibt die Dezimalstunde — und die Vorlese-Zeile spiegelt
+ * nur, was das Bild zeigt.
+ */
 export function dauerText(minuten: number): string {
   const m = Math.round(minuten);
   if (m < 60) return `${m} Min`;

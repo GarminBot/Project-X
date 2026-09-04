@@ -46,6 +46,7 @@ import { nurNeue, renderWettkampfKandidaten, type GespeicherterKandidat } from "
 import { wochenSummen } from "./planNormalize";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
@@ -1297,9 +1298,9 @@ function wochenUmfangText(
   if (wochen.length === 0 || wochen.every((w) => w.minuten === 0)) return "";
   const budgetMin = budgetStunden != null && budgetStunden > 0 ? budgetStunden * 60 : null;
   const zeilen = wochen.map((w) => {
-    const h = (w.minuten / 60).toFixed(1).replace(".", ",");
+    const h = dauerText(w.minuten);
     const offen = w.ohneDauer > 0 ? `, ${w.ohneDauer} ohne Dauerangabe` : "";
-    if (budgetMin == null) return `- Woche ab ${w.montag}: ${h} h in ${w.einheiten} Einheiten${offen}`;
+    if (budgetMin == null) return `- Woche ab ${w.montag}: ${h} in ${w.einheiten} Einheiten${offen}`;
     // ── KEINE WERTUNG UEBER EINE UNVOLLSTAENDIGE WOCHE ─────────────────────
     //
     // Das Plan-Fenster laeuft ab HEUTE, die Wochen laufen ab Montag: die erste
@@ -1311,11 +1312,11 @@ function wochenUmfangText(
     // dann nachweislich zu niedrig. Lieber die Zahl ohne Wertung nennen als
     // eine Wertung, die auf halben Daten beruht.
     if (w.tage < 7 || w.ohneDauer > 0) {
-      return `- Woche ab ${w.montag}: ${h} h in ${w.einheiten} Einheiten${offen} (nur ${w.tage} von 7 Tagen im Fenster — keine Budget-Wertung möglich)`;
+      return `- Woche ab ${w.montag}: ${h} in ${w.einheiten} Einheiten${offen} (nur ${w.tage} von 7 Tagen im Fenster — keine Budget-Wertung möglich)`;
     }
     const ab = Math.round(((w.minuten - budgetMin) / budgetMin) * 100);
     const wertung = Math.abs(ab) <= 15 ? "im Budget" : ab > 0 ? `${ab} % ÜBER dem Budget` : `${-ab} % unter dem Budget`;
-    return `- Woche ab ${w.montag}: ${h} h in ${w.einheiten} Einheiten${offen} — ${wertung}`;
+    return `- Woche ab ${w.montag}: ${h} in ${w.einheiten} Einheiten${offen} — ${wertung}`;
   });
   const budgetZeile =
     budgetMin == null

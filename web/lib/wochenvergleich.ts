@@ -12,6 +12,7 @@
  */
 
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { dauerText } from "./zeitformat";
 import { shiftIsoDate } from "./time";
 
 export type VergleichAktivitaet = {
@@ -176,9 +177,9 @@ export function baueWochenvergleich(aktivitaeten: VergleichAktivitaet[], heute: 
     },
     {
       label: "Volumen",
-      wert: (jetzt.minuten / 60).toFixed(1),
-      einheit: "h",
-      vorher: `war ${(vorher.minuten / 60).toFixed(1)} h`,
+      // Std/Min statt Dezimalstunde — dieselbe Schreibweise wie ueberall sonst.
+      wert: dauerText(jetzt.minuten),
+      vorher: `war ${dauerText(vorher.minuten)}`,
       delta: prozent(jetzt.minuten, vorher.minuten),
       deltaTon: "neutral",
     },

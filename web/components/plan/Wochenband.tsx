@@ -68,6 +68,24 @@ function muster(e: BandEinheit): string | null {
   return null;
 }
 
+/**
+ * Die Tageszeit ueber dem Block — nur wo sie etwas sagt.
+ *
+ * Bei einer Doppelbelastung (8.4) stehen zwei Bloecke untereinander, und die
+ * Reihenfolge ist zwar richtig (morgens vor ganztags vor abends, sortiert in
+ * der Datenbank), aber unbeschriftet: man sieht zwei Einheiten und weiss
+ * nicht, welche die erste ist. Genau danach wurde gefragt.
+ *
+ * Eine Uhrzeit ist die genauere Angabe und gewinnt. Bei einer einzelnen
+ * ganztags-Einheit ohne Uhrzeit steht nichts — "ganztags" waere Rauschen.
+ */
+function tageszeit(e: BandEinheit): string | null {
+  if (e.startTime) return e.startTime;
+  if (e.slot === "am") return "morgens";
+  if (e.slot === "pm") return "abends";
+  return null;
+}
+
 function kennzahlen(e: BandEinheit): string[] {
   return [
     e.slot === "am" ? "morgens" : e.slot === "pm" ? "abends" : null,
@@ -183,6 +201,7 @@ function Woche({
                   const aktiv = offen === key;
                   const abgesagt = e.outcome === "ausgefallen";
                   const m = muster(e);
+                  const zeit = tageszeit(e);
                   return (
                     <button
                       key={key}
@@ -203,6 +222,8 @@ function Woche({
                           <span className="mb-0.5 block text-[10.5px] font-medium uppercase tracking-[0.06em] text-amber-700 dark:text-amber-400">
                             {e.wettkampf.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}
                           </span>
+                        ) : zeit ? (
+                          <span className="mb-0.5 block text-[10.5px] font-medium uppercase tracking-[0.06em] opacity-70">{zeit}</span>
                         ) : null}
                         <span className={["block text-[12.5px] font-medium leading-tight", abgesagt ? "line-through decoration-1" : ""].join(" ")}>{e.titel}</span>
                         <span className="mt-0.5 block text-[11px] leading-tight opacity-80">

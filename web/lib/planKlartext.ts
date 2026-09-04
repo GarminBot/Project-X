@@ -12,6 +12,7 @@ import type { PlanAdherenceDay, PlanSichtTag, PlantagWettkampf } from "@/lib/pla
 import { kalenderwoche, tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
 import { SESSION_TYP_LABEL } from "@/lib/planRender";
+import { dauerText } from "@/lib/zeitformat";
 
 export const WOCHENTAG_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
 export const WOCHENTAG_LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"] as const;
@@ -32,11 +33,18 @@ export function tagMitDatum(iso: string): string {
   return `${WOCHENTAG_KURZ[wochentagIndex(iso)]}., ${kurzDatum(iso)}`;
 }
 
-export function dauerKurz(min: number): string {
-  if (min < 60) return `${Math.round(min)} Min`;
-  const h = min / 60;
-  return `${(Math.round(h * 10) / 10).toString().replace(".", ",")} h`;
-}
+/**
+ * Eine Dauer so, wie man sie sich vorstellen kann: "45 Min", "1 Std 18 Min".
+ *
+ * NIE als Dezimalstunde. "1,3 h" stand vorher an jedem Block des Bandes und
+ * ist genau die Angabe, die niemand im Kopf umrechnet — 78 Minuten oder 90?
+ *
+ * Und bewusst KEINE eigene Fassung: dieselbe Funktion formatiert schon die
+ * Tagesachse des Dashboards (lib/zeitformat.ts). Zwei Schreibweisen fuer
+ * dieselbe Groesse waeren genau die Drift, die dieses Projekt an anderer
+ * Stelle schon dreimal eingeholt hat.
+ */
+export { dauerText as dauerKurz };
 
 // ── DAS WOCHENBAND ─────────────────────────────────────────────────────────
 
@@ -312,7 +320,7 @@ export function planSchlagzeile(band: Wochenband, heute: string, phase: string |
   if (woche.einheiten === 0 && woche.geplanteTage === 0) {
     return { kopf: kopfPhase ?? wort, rest: kopfPhase ? `— ${kleinAnfang(wort)} ist noch nichts geplant.` : "ist noch nichts geplant." };
   }
-  const umfang = woche.minuten > 0 ? `${dauerKurz(woche.minuten)}${woche.ohneDauer > 0 ? " und mehr" : ""}` : woche.einheiten > 0 ? `${woche.einheiten} Einheiten` : "Erholung";
+  const umfang = woche.minuten > 0 ? `${dauerText(woche.minuten)}${woche.ohneDauer > 0 ? " und mehr" : ""}` : woche.einheiten > 0 ? `${woche.einheiten} Einheiten` : "Erholung";
   const kopf = kopfPhase ?? `${wort} ${umfang}`;
   const rest = kopfPhase
     ? `— ${kleinAnfang(wort)} ${umfang}${gewaehlt.length ? `: ${gewaehlt.join(", ")}.` : "."}`

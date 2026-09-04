@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   baueSaisonstrahl,
   baueWochenband,
+  dauerKurz,
   strahlKurz,
   istRuhe,
   kurzTitel,
@@ -126,7 +127,7 @@ test("Schlagzeile: Phase als Kopf, die zwei tragenden Einheiten im Rest — Wett
   const band = baueWochenband({ tage, heute, budgetStunden: 7, rueckblick: [] });
   const s = planSchlagzeile(band, heute, "Aufbau");
   assert.equal(s.kopf, "Aufbau");
-  assert.match(s.rest, /^— diese Woche 3,8 h: FC Taegerig - FC X am Samstag, Longrun Zone 1-2 am Sonntag\.$/);
+  assert.match(s.rest, /^— diese Woche 3 Std 50 Min: FC Taegerig - FC X am Samstag, Longrun Zone 1-2 am Sonntag\.$/);
 });
 
 test("Schlagzeile: ohne Phase traegt der Umfang den Kopf; bleiben weniger als zwei Tage, spricht sie ueber die naechste Woche", () => {
@@ -134,7 +135,7 @@ test("Schlagzeile: ohne Phase traegt der Umfang den Kopf; bleiben weniger als zw
   const tage = [tag(sonntag, "Ruhetag", { durationMin: 0, sessionTyp: "ruhe" }), tag("2026-09-08", "Intervalle 6x800", { sessionTyp: "hit", durationMin: 60 }), tag("2026-09-10", "Grundlage", { durationMin: 50 })];
   const band = baueWochenband({ tage, heute: sonntag, budgetStunden: null, rueckblick: [] });
   const s = planSchlagzeile(band, sonntag, null);
-  assert.equal(s.kopf, "Nächste Woche 1,8 h");
+  assert.equal(s.kopf, "Nächste Woche 1 Std 50 Min");
   assert.equal(s.rest, ": Intervalle 6x800 am Dienstag, Grundlage am Donnerstag.");
 });
 
@@ -299,4 +300,55 @@ test("Wochenband: eine abgesagte Einheit traegt ihren Grund mit", () => {
   const e = band.wochen.flatMap((w) => w.tage).find((x) => x.date === "2026-09-04").einheiten[0];
   assert.equal(e.outcome, "ausgefallen");
   assert.equal(e.outcomeNote, "Spiel abgesagt");
+});
+
+test("Dauer: nie als Dezimalstunde — 78 Min sind '1 Std 18 Min', nicht '1,3 h'", () => {
+  assert.equal(dauerKurz(45), "45 Min");
+  assert.equal(dauerKurz(59), "59 Min");
+  assert.equal(dauerKurz(60), "1 Std");
+  assert.equal(dauerKurz(78), "1 Std 18 Min");
+  assert.equal(dauerKurz(90), "1 Std 30 Min");
+  assert.equal(dauerKurz(120), "2 Std");
+  assert.equal(dauerKurz(228), "3 Std 48 Min");
+  assert.equal(dauerKurz(0), "0 Min");
+  // Keine Ausgabe enthaelt ein Komma — das war die eigentliche Beschwerde.
+  for (const m of [45, 78, 90, 120, 228, 355]) assert.ok(!dauerKurz(m).includes(","), `${m} ohne Komma`);
+});
+
+test("Doppelbelastung: die Reihenfolge ist morgens vor abends, und beide sind unterscheidbar", () => {
+  const zeile = (titel, slot, startTime = null) => ({
+    date: "2026-09-04",
+    day: "Fr",
+    title: titel,
+    detail: "",
+    status: "heute",
+    id: `id-${slot}`,
+    durationMin: 50,
+    sessionTyp: slot === "am" ? "z1z2" : "kraft",
+    slot,
+    startTime,
+    herkunft: "coach",
+    wettkaempfe: [],
+    grob: false,
+    pinned: false,
+    watchEligible: false,
+    watchStatus: "none",
+  });
+  // So kommen sie aus der Datenbank (slotSortSql: am=0, ganztags=1, pm=2).
+  const band = baueWochenband({
+    tage: [zeile("Longrun", "am"), zeile("Rumpf und Beine", "pm", "18:30")],
+    heute: "2026-09-04",
+    budgetStunden: null,
+    rueckblick: [],
+  });
+  const t = band.wochen.flatMap((w) => w.tage).find((x) => x.date === "2026-09-04");
+  assert.deepEqual(
+    t.einheiten.map((e) => [e.titel, e.slot, e.startTime]),
+    [
+      ["Longrun", "am", null],
+      ["Rumpf und Beine", "pm", "18:30"],
+    ],
+    "die Reihenfolge bleibt erhalten, und Slot wie Uhrzeit stehen fuer die Anzeige bereit",
+  );
+  assert.equal(t.einheiten.length, 2);
 });

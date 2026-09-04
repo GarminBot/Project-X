@@ -277,8 +277,14 @@ export function baueAchse(e: AchsenEingabe): Achse {
   // ── Stille ─────────────────────────────────────────────────────────────
   // Nur in der VERGANGENHEIT: was nach jetzt kommt, ist nicht ruhig, es ist
   // offen. Und nur ab einer Stunde — kuerzere Pausen sind keine Aussage.
+  //
+  // UNSCHARFE BLOECKE ZAEHLEN MIT. Sie waren hier ausgeschlossen, weil ihre
+  // Uhrzeit nicht feststeht — die Folge war aber schlimmer als die Unschaerfe:
+  // ueber einem Vormittag mit geplantem Longrun stand "7 Std ruhig", und die
+  // Beschriftung lag mitten auf dem Block. Der Zeitraum ist nicht ruhig, er
+  // ist verplant; nur die Stunde steht nicht fest.
   const belegt = bloecke
-    .filter((b) => !b.unscharf && b.von < e.jetzt)
+    .filter((b) => b.von < e.jetzt)
     .map((b) => ({ von: b.von, bis: Math.min(b.bis, e.jetzt) }))
     .sort((a, b) => a.von - b.von);
 
@@ -307,7 +313,15 @@ export function baueAchse(e: AchsenEingabe): Achse {
     .sort((a, b) => b.bis - b.von - (a.bis - a.von))
     .slice(0, 2)
     .sort((a, b) => a.von - b.von)
-    .map((l) => ({ von: l.von, bis: l.bis, label: `${dauerText((l.bis - l.von) * 60)} ruhig` }));
+    // Auf ganze Stunden gerundet, und das ist keine Ungenauigkeit, sondern
+    // die passende Aufloesung: die Stille ist die Luecke zwischen zwei
+    // Bloecken, "6 Std 30 Min ruhig" behauptet eine Minutengenauigkeit, die
+    // hier nichts bedeutet. Ausserdem passt die kurze Form neben die Bloecke —
+    // die lange stiess auf der Achse in den Nachbarn.
+    .map((l) => {
+      const std = Math.round(l.bis - l.von);
+      return { von: l.von, bis: l.bis, label: std >= 1 ? `${std} Std ruhig` : `${Math.round((l.bis - l.von) * 60)} Min ruhig` };
+    });
 
   const nachtRoh = e.nachtBisStd ?? null;
   const nachtBis = nachtRoh != null && nachtRoh > von && nachtRoh < bis ? nachtRoh : null;

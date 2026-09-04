@@ -40,3 +40,21 @@ test("eine unplausible Dauer (0, negativ, NaN) faellt weg, das Nachtende bleibt"
     assert.match(a.zusammenfassung, /Nacht bis 08:00[,.]/);
   }
 });
+
+test("Stille: ein unscharfer Block macht den Zeitraum nicht ruhig", () => {
+  // Der Fall aus der Sichtpruefung: ein geplanter Longrun ohne Uhrzeit
+  // (nur "vormittags"). Vorher stand "7 Std ruhig" quer darueber — der
+  // Vormittag ist aber verplant, nur die Stunde steht nicht fest.
+  const a = baueAchse({
+    jetzt: 16.5,
+    aktivitaeten: [],
+    geplant: [{ title: "Longrun", slot: "am", durationMin: 78, id: "p1", zeilen: [] }],
+    termine: [],
+    nachtBisStd: 7,
+  });
+  const block = a.bloecke.find((b) => b.titel === "Longrun");
+  assert.ok(block, "der Block ist da");
+  assert.equal(block.unscharf, true, "ohne Startzeit bleibt er unscharf");
+  const ueberlappt = a.stille.filter((s) => s.von < block.bis && s.bis > block.von);
+  assert.deepEqual(ueberlappt, [], "keine Stille ueber dem geplanten Vormittag");
+});

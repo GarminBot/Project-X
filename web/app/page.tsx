@@ -25,6 +25,7 @@ import {
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
 import { currentHourZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
+import { dauerText } from "@/lib/zeitformat";
 import { getWeather } from "@/lib/weather";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { resolveSourceOrder } from "@/lib/sourcePriority";
@@ -772,11 +773,11 @@ export default async function Dashboard({
     })(),
     {
       label: "Woche",
-      wert: weekHours.toFixed(1),
-      einheit: "h",
+      wert: dauerText(Math.round(weekHours * 60)),
+      art: "wort" as const,
       notiz:
         profile.weeklyGoalHours != null
-          ? `von ${profile.weeklyGoalHours} h · ${weekKm.toFixed(1)} km`
+          ? `von ${dauerText(profile.weeklyGoalHours * 60)} · ${weekKm.toFixed(1)} km`
           : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`,
     },
   ];
