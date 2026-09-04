@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   baueSaisonstrahl,
   baueWochenband,
+  strahlKurz,
   istRuhe,
   kurzTitel,
   planSchlagzeile,
@@ -161,17 +162,17 @@ test("Saisonstrahl: von vier Wochen zurueck bis eine Woche nach dem letzten Term
       { id: "a", name: "Marathon", date: "2026-11-15", priority: "A", kind: "wettkampf" },
       { id: "c", name: "Match", date: "2026-09-12", priority: "C", kind: "wettkampf" },
       { id: "l", name: "Lager", date: "2026-10-01", endDate: "2026-10-07", priority: "C", kind: "trainingslager" },
-      { id: "alt", name: "Vorbei", date: "2026-07-01", priority: "B", kind: "wettkampf" },
+      { id: "alt", name: "Vorbei", date: "2026-08-01", priority: "B", kind: "wettkampf" },
     ],
     heute,
-    "amateur",
+    14,
   );
-  assert.equal(s.von, "2026-08-07");
+  assert.equal(s.von, "2026-08-21");
   assert.equal(s.bis, "2026-11-22");
   assert.deepEqual(
     s.marker.map((m) => m.id),
     ["c", "l", "a"],
-    "der Termin vom Juli liegt vor dem Fenster und faellt weg",
+    "der Termin vom 01.08. liegt vor dem Fenster und faellt weg",
   );
   const a = s.marker.find((m) => m.id === "a");
   assert.ok(a.taperVon != null && a.taperVon < a.x, "A-Wettkampf hat ein Taper-Fenster davor");
@@ -183,7 +184,7 @@ test("Saisonstrahl: von vier Wochen zurueck bis eine Woche nach dem letzten Term
     ["Sep", "Okt", "Nov"],
   );
   // ohne Termin: acht Wochen
-  const leer = baueSaisonstrahl([], heute, "einsteiger");
+  const leer = baueSaisonstrahl([], heute, 7);
   assert.equal(leer.bis, "2026-10-30");
   assert.equal(leer.marker.length, 0);
 });
@@ -201,4 +202,69 @@ test("Kleinkram: istRuhe, kurzTitel, tageText", () => {
   assert.equal(tageText(5), "in 5 Tagen");
   assert.equal(tageText(21), "in 3 Wochen");
   assert.equal(tageText(-3), "vor 3 Tagen");
+});
+
+test("Saisonstrahl: nur was den Jahresaufbau steuert traegt immer einen Namen — der Rest nur mit Abstand", () => {
+  // Fuenf Vereinstermine im Wochenabstand plus ein A-Wettkampf: bei zwoelf
+  // Terminen lagen die Namen sonst uebereinander und keiner war lesbar.
+  const dicht = [];
+  for (let i = 0; i < 5; i++) {
+    const d = new Date(Date.UTC(2026, 8, 10 + i * 7)).toISOString().slice(0, 10);
+    dicht.push({ id: `c${i}`, name: `FC Taegerig 1a (4.) - Gegner ${i} (7.)`, date: d, priority: "C", kind: "wettkampf" });
+  }
+  dicht.push({ id: "a", name: "Zürich Marathon", date: "2026-11-15", priority: "A", kind: "wettkampf" });
+  dicht.push({ id: "l", name: "Trainingslager Tessin", date: "2026-10-01", endDate: "2026-10-07", priority: "C", kind: "trainingslager" });
+  const s = baueSaisonstrahl(dicht, heute, 14);
+  const a = s.marker.find((m) => m.id === "a");
+  const lager = s.marker.find((m) => m.id === "l");
+  assert.equal(a.zeigeName, true, "der A-Wettkampf traegt immer einen Namen");
+  assert.equal(lager.zeigeName, true, "das Lager auch");
+  assert.equal(lager.bisX > lager.x, true, "das Lager hat eine Ausdehnung auf der Achse");
+  // Von den fuenf dichten C-Terminen bekommt nicht jeder einen Namen.
+  const cMitName = s.marker.filter((m) => m.priority === "C" && m.kind === "wettkampf" && m.zeigeName).length;
+  assert.ok(cMitName < 5, `von fuenf dichten Terminen tragen ${cMitName} einen Namen`);
+  // Zwei benannte Nachbarn stehen nie auf derselben Seite der Achse.
+  const benannt = s.marker.filter((m) => m.zeigeName);
+  for (let i = 1; i < benannt.length; i++) {
+    if (benannt[i].x - benannt[i - 1].x < 0.115) {
+      assert.notEqual(benannt[i].oben, benannt[i - 1].oben, "zwei nahe Namen stehen auf derselben Seite");
+    }
+  }
+});
+
+test("Saisonstrahl: Taper und Vorbereitung kommen fertig gerechnet an und werden durchgereicht", () => {
+  const s = baueSaisonstrahl(
+    [
+      {
+        id: "a",
+        name: "Marathon",
+        date: "2026-09-18",
+        priority: "A",
+        kind: "wettkampf",
+        taperPhase: "beginn",
+        taperNote: "A-Wettkampf-Taper hat begonnen.",
+        vorbereitungText: "Hitzeblock läuft.",
+        notiz: "42.2 km",
+        sport: "Laufsport",
+        hatStrecke: true,
+      },
+    ],
+    heute,
+    14,
+  );
+  const m = s.marker[0];
+  assert.equal(m.taperNote, "A-Wettkampf-Taper hat begonnen.");
+  assert.equal(m.vorbereitungText, "Hitzeblock läuft.");
+  assert.equal(m.notiz, "42.2 km");
+  assert.equal(m.sport, "Laufsport");
+  assert.equal(m.hatStrecke, true);
+  assert.equal(m.tage, 14);
+});
+
+test("Strahl-Kurzname: Klammern weg, Vereinspaare beidseitig gekuerzt statt hinten abgeschnitten", () => {
+  assert.equal(strahlKurz("FC Tägerig 1a (4.) - FC Meisterschwanden 1b (4.)"), "FC Täge… – FC Meis…");
+  assert.equal(strahlKurz("Zürich Marathon"), "Zürich Marathon");
+  assert.equal(strahlKurz("Gippingen Stauseelauf (Halbmarathon)"), "Gippingen Stauseela…");
+  assert.equal(strahlKurz("Gippingen Stauseelauf (Halbmarathon)", 26), "Gippingen Stauseelauf", "ein A-Wettkampf steht meist allein und darf laenger sein");
+  assert.equal(strahlKurz("Ein sehr langer Einzelname ohne Paar"), "Ein sehr langer Ein…");
 });

@@ -1,11 +1,14 @@
 /**
  * Die Trainingsplan-Seite in der Klartext-Sprache des Dashboards.
  *
- * Aufbau: eine Schlagzeile, die sagt, was diese Woche traegt; das Wochenband
- * als Bild des Rhythmus; darunter Tag fuer Tag mit allem, was man tun kann
- * (Uhr, .fit); der Rueckblick "geplant gegen gemacht"; die Saison mit dem
- * Strahl und dem Kalender. Rechts, was den Plan steuert: Stand, Abgleich,
- * Budget, feste Struktur, Hinweise.
+ * REIHENFOLGE: erst die Saison als Zeitstrahl (wo stehe ich im Jahr), dann
+ * der Plan als Wochenband (was passiert in den naechsten zwei Wochen), dann
+ * der Rueckblick, dann die Verwaltung (Termine, feste Struktur). Rechts, was
+ * den Plan steuert: Stand, Abgleich, Rahmen, Hinweise.
+ *
+ * EINE EINHEIT ZEIGT SICH IM BAND, nicht in einer zweiten Liste darunter —
+ * ein Klick auf den Block klappt sie mit Beschreibung und Uhr-Bedienung auf.
+ * Die frueher darunter stehende Tagesliste war derselbe Plan ein zweites Mal.
  *
  * DIE DATEN KOMMEN VON EINER STELLE: ladePlanSicht (lib/plan.ts) — dieselbe
  * Aufloesung, die auch der Coach sieht. Die Seite rechnet nichts nach, sie
@@ -18,17 +21,10 @@ import { hartBudget } from "@/lib/skeleton";
 import Link from "next/link";
 import { slotLabel, type SkelettRolle } from "@/db/schema";
 import { redirect } from "next/navigation";
-import { raceStatus, sportLabel } from "@/lib/framework";
+import { raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
-import {
-  addRaceAction,
-  clearCustomPlanAction,
-  deleteRaceAction,
-  pushWorkoutToWatchAction,
-  regeneratePlanNowAction,
-  removeWorkoutFromWatchAction,
-} from "@/lib/actions";
-import { zyklusAnzeige, ladePlanSicht, getPlanAdherence, planRefreshNeed, planVersuchLage, phasenAnzeige, type PlanSichtTag } from "@/lib/plan";
+import { addRaceAction, clearCustomPlanAction, deleteRaceAction, regeneratePlanNowAction } from "@/lib/actions";
+import { zyklusAnzeige, ladePlanSicht, getPlanAdherence, planRefreshNeed, planVersuchLage, phasenAnzeige } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces } from "@/lib/repo";
@@ -42,7 +38,6 @@ import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
 import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
-import { planTagFakten } from "@/lib/planRender";
 import { Abschnitt, Kennzahlen, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import Wochenband from "@/components/plan/Wochenband";
@@ -51,7 +46,6 @@ import {
   baueSaisonstrahl,
   baueWochenband,
   dauerKurz,
-  istRuhe,
   kurzDatum,
   planSchlagzeile,
   rueckblickBilanz,
@@ -59,6 +53,7 @@ import {
   tagMitDatum,
   WOCHENTAG_LANG,
   wochentagIndex,
+  type StrahlEingabe,
 } from "@/lib/planKlartext";
 
 /** 16.3: Kurzlabel fuer einen hinterlegten, aber noch nicht aktiven Block. */
@@ -77,6 +72,10 @@ const ROLLE_LABEL: Record<SkelettRolle, string> = {
 };
 
 const PRIO_TEXT: Record<string, string> = { A: "A — Saisonhöhepunkt", B: "B — wichtig", C: "C — Trainingswettkampf" };
+const WOCHENTAG_INDEX: Record<string, number> = { Mo: 0, Di: 1, Mi: 2, Do: 3, Fr: 4, Sa: 5, So: 6 };
+
+/** Wieviele Einheiten der Rueckblick auflistet — mehr wird eine Tapete. */
+const RUECKBLICK_ZEILEN = 7;
 
 export const metadata = { title: "Trainingsplan — AI-Coach" };
 
@@ -191,17 +190,76 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const band = baueWochenband({ tage, heute: today, budgetStunden: profile.weeklyGoalHours, rueckblick: adherence });
   const schlagzeile = planSchlagzeile(band, today, anzeigePhase.label);
   const bilanz = rueckblickBilanz(adherence);
-  const strahl = baueSaisonstrahl(races, today, profile.level);
-  const kuenftigeRennen = races.filter((r) => r.date >= today || (r.endDate && r.endDate >= today));
-  const vergangeneRennen = races.filter((r) => !kuenftigeRennen.includes(r));
+
+  // EIN Rechenweg fuer Strahl UND Liste: Taper und Vorbereitungsblock werden
+  // je Termin einmal bestimmt (lib/framework.ts, lib/mx.ts) und danach nur
+  // noch angezeigt. Vorher rechnete die Liste sie beim Rendern selbst.
+  const taperTage = taperFensterTage(profile.level);
+  const termine = races.map((r) => {
+    const { days, taper } = raceStatus(r, profile.level, today);
+    const v = vorbereitungsLage({ typ: r.vorbereitung, daysUntilRace: days, level: profile.level });
+    const vorbereitungText = v
+      ? v.text
+      : r.vorbereitung
+        ? `${VORBEREITUNG_LABEL[r.vorbereitung]} hinterlegt — greift näher am Wettkampf.`
+        : null;
+    const taperNote = taper.phase !== "keiner" ? taper.note : null;
+    // Fuer die KARTE immer eine Aussage: "Kein A-Wettkampf im Taper-Fenster"
+    // beantwortet die Frage nicht, die ein Klick auf den Saisonhoehepunkt
+    // stellt — wissen will man, WANN der Taper beginnt. Die Liste unten zeigt
+    // weiterhin nur den laufenden Taper, sonst stuende bei sieben Vereins-
+    // terminen siebenmal dieselbe Nicht-Aussage.
+    const taperText =
+      taperNote ??
+      (r.kind === "trainingslager"
+        ? null
+        : r.priority === "A" && days > taperTage
+          ? `Der Taper beginnt am ${kurzDatum(shiftIsoDate(r.date, -taperTage))}, ${taperTage} Tage vorher — dann −20–30 % Volumen bei gleicher Intensität.`
+          : r.priority === "B" && days > 5
+            ? `Mini-Taper ab ${kurzDatum(shiftIsoDate(r.date, -5))} — Volumen −20–30 %, Frequenz und Intensität bleiben.`
+            : taper.note);
+    const strahl: StrahlEingabe = {
+      id: r.id,
+      name: r.name,
+      date: r.date,
+      endDate: r.endDate ?? null,
+      priority: r.priority,
+      kind: r.kind ?? null,
+      sport: r.sport ? sportLabel(r.sport) : null,
+      notiz: r.note ?? null,
+      taperPhase: taper.phase,
+      taperNote: taperText,
+      vorbereitungText,
+      hatStrecke: Boolean(r.course),
+    };
+    return { r, days, taperNote, vorbereitungText, strahl };
+  });
+  const strahl = baueSaisonstrahl(
+    termine.map((t) => t.strahl),
+    today,
+    taperTage,
+  );
+  const kuenftige = termine.filter((t) => t.r.date >= today || (t.r.endDate && t.r.endDate >= today));
+  const vergangene = termine.filter((t) => !kuenftige.includes(t));
 
   const standZeile = (() => {
-    if (batch) return { art: "laeuft" as const, text: `Der Coach erstellt gerade deinen Plan (seit ${batch.minuten} Min). Der Plan unten gilt, bis der neue da ist — Seite später neu laden.` };
+    if (batch)
+      return {
+        art: "laeuft" as const,
+        text: `Der Coach erstellt gerade deinen Plan (seit ${batch.minuten} Min). Der Plan unten gilt, bis der neue da ist — Seite später neu laden.`,
+      };
     if (profile.planLastRegenerationError)
-      return { art: "fehler" as const, text: `Letzter Versuch ${formatRelativeTime(profile.planLastAttemptAt ?? profile.planLastRegeneratedAt)} fehlgeschlagen: ${profile.planLastRegenerationError}` };
-    if (laeuftGerade) return { art: "laeuft" as const, text: `Der Coach arbeitet gerade am Plan (angestossen vor ${laeuftGerade} Min). Bis dahin gilt der Plan unten.` };
+      return {
+        art: "fehler" as const,
+        text: `Letzter Versuch ${formatRelativeTime(profile.planLastAttemptAt ?? profile.planLastRegeneratedAt)} fehlgeschlagen: ${profile.planLastRegenerationError}`,
+      };
+    if (laeuftGerade)
+      return { art: "laeuft" as const, text: `Der Coach arbeitet gerade am Plan (angestossen vor ${laeuftGerade} Min). Bis dahin gilt der Plan unten.` };
     if (angestossenOhneErgebnis)
-      return { art: "warnung" as const, text: `Eine Neuplanung wurde ${formatRelativeTime(profile.planLastAttemptAt)} angestossen und ist nicht zurückgekommen. Gezielte Änderungen macht der Coach im Chat direkt.` };
+      return {
+        art: "warnung" as const,
+        text: `Eine Neuplanung wurde ${formatRelativeTime(profile.planLastAttemptAt)} angestossen und ist nicht zurückgekommen. Gezielte Änderungen macht der Coach im Chat direkt.`,
+      };
     if (profile.planLastRegeneratedAt) return { art: "ok" as const, text: `Zuletzt vom Coach aktualisiert ${formatRelativeTime(profile.planLastRegeneratedAt)}.` };
     return { art: "ok" as const, text: "Noch nie vom Coach neu erstellt — es gilt der Standardplan." };
   })();
@@ -225,10 +283,14 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       ]
     : null;
 
+  // Nur Einheiten, nicht jeder Ruhetag — sonst besteht die Liste aus Zeilen,
+  // die nichts erzaehlen. Die Bilanz darueber zaehlt weiterhin alles.
+  const rueckblickZeilen = [...adherence].reverse().filter((a) => a.outcome !== "ruhetag").slice(0, RUECKBLICK_ZEILEN);
+
   return (
     <div className="mx-auto w-full max-w-[112rem]">
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-10 xl:grid-cols-[minmax(0,1fr)_21rem]">
-        <div className="min-w-0 space-y-8">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-9">
           {/* ── KOPF ─────────────────────────────────────────────────────── */}
           <header className="rise rise-1">
             <p className="mb-2 text-[12.5px] text-muted">
@@ -249,21 +311,43 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             </p>
           </header>
 
-          {/* ── DAS WOCHENBAND ───────────────────────────────────────────── */}
-          <div className="rise rise-2">
-            <Abschnitt
-              id="wochenband"
-              titel="Die nächsten zwei Wochen"
-              meta={band.planEnde ? `geplant bis ${tagMitDatum(band.planEnde)}` : "noch nichts geplant"}
-              satz="Ein Block je Einheit — so hoch, wie sie lang ist, so kräftig, wie sie hart ist. Überfahren oder antippen zeigt den Tag."
-            >
-              <Wochenband band={band} heute={today} />
-            </Abschnitt>
-          </div>
+          {/* ── DIE SAISON ───────────────────────────────────────────────── */}
+          {races.length > 0 || saison ? (
+            <div className="rise rise-2">
+              <Abschnitt
+                id="saison"
+                titel="Die Saison"
+                meta={races.length ? `${kuenftige.length} ${kuenftige.length === 1 ? "Termin" : "Termine"} vor dir` : undefined}
+              >
+                {saisonZellen ? <Kennzahlen klein zellen={saisonZellen} /> : null}
+                {!saison && macroOutlook.length > 0 ? (
+                  <Kennzahlen
+                    klein
+                    zellen={macroOutlook.slice(0, 4).map((w) => ({
+                      label: w.weekOffset === 0 ? "Diese Woche" : `In ${w.weekOffset} ${w.weekOffset === 1 ? "Woche" : "Wochen"}`,
+                      wert: w.label,
+                      art: "wort" as const,
+                      notiz: w.focus,
+                    }))}
+                  />
+                ) : null}
+                {races.length > 0 ? (
+                  <div className="mt-4">
+                    <Saisonstrahl strahl={strahl} />
+                  </div>
+                ) : null}
+              </Abschnitt>
+            </div>
+          ) : null}
 
-          {/* ── TAG FUER TAG ─────────────────────────────────────────────── */}
+          {/* ── DER PLAN ─────────────────────────────────────────────────── */}
           <div className="rise rise-3">
-            <Abschnitt id="tage" titel="Tag für Tag" meta={`${tage.filter((t) => t.date >= today && !istRuhe({ sessionTyp: t.sessionTyp, durationMin: t.durationMin, title: t.title })).length} Einheiten`}>
+            <Abschnitt
+              id="wochen"
+              titel="Dein Plan"
+              meta={band.planEnde ? `geplant bis ${tagMitDatum(band.planEnde)}` : "noch nichts geplant"}
+              satz="Ein Block je Einheit — so hoch, wie sie lang ist, so kräftig, wie sie hart ist. Ein Klick zeigt sie ganz."
+            >
               {isCustom && !roughIsCustom ? (
                 <p className="mb-3 text-[13px] text-muted">
                   Ab der zweiten Woche hat der Coach noch nichts geplant — dort steht der Standard-Rhythmus als Platzhalter. Mit „Mit dem Coach abgleichen“ verlängerst du den Plan.
@@ -274,85 +358,90 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   Der Plan reicht bis {tagMitDatum(customCoverageUntil)}. Was danach steht, sind einzelne vereinbarte Termine — die Tage dazwischen sind noch nicht geplant.
                 </p>
               ) : null}
-              <TagListe band={band} tage={tage} garmin={garmin ? { provider: garmin.provider } : undefined} />
+              <Wochenband band={band} garminVerbunden={Boolean(garmin)} />
+              <Legende />
             </Abschnitt>
           </div>
 
           {/* ── RUECKBLICK ───────────────────────────────────────────────── */}
           {adherence.length > 0 ? (
             <div className="rise rise-4">
-              <Abschnitt id="rueckblick" titel="Geplant gegen gemacht" meta={`${adherence.length} Tage zurück`} satz="Dieselbe Zuordnung, die der Coach im Gespräch sieht — ein Ruhetag mit Training zählt als „trotzdem trainiert“, nicht als gemacht.">
+              <Abschnitt
+                id="rueckblick"
+                titel="Geplant gegen gemacht"
+                meta={`Bilanz über ${adherence.length} Tage`}
+                satz="Dieselbe Zuordnung, die der Coach im Gespräch sieht — ein Ruhetag mit Training zählt als „trotzdem trainiert“, nicht als gemacht."
+              >
                 <Kennzahlen
                   klein
                   zellen={[
-                    { label: "Trefferquote", wert: bilanz.quote != null ? String(bilanz.quote) : null, einheit: "%", leerGrund: "keine Einheit geplant", notiz: bilanz.geplant ? `${bilanz.gemacht} von ${bilanz.geplant} Einheiten gemacht` : null, ton: bilanz.quote == null ? null : bilanz.quote >= 80 ? "gut" : bilanz.quote >= 50 ? "warn" : "schlecht" },
+                    {
+                      label: "Trefferquote",
+                      wert: bilanz.quote != null ? String(bilanz.quote) : null,
+                      einheit: "%",
+                      leerGrund: "keine Einheit geplant",
+                      notiz: bilanz.geplant ? `${bilanz.gemacht} von ${bilanz.geplant} Einheiten gemacht` : null,
+                      ton: bilanz.quote == null ? null : bilanz.quote >= 80 ? "gut" : bilanz.quote >= 50 ? "warn" : "schlecht",
+                    },
                     { label: "Ausgefallen", wert: String(bilanz.ausgefallen), einheit: bilanz.ausgefallen === 1 ? "Einheit" : "Einheiten" },
                     { label: "Teilweise", wert: String(bilanz.teilweise), einheit: bilanz.teilweise === 1 ? "Einheit" : "Einheiten" },
-                    { label: "Ruhetage", wert: String(bilanz.ruhetage), notiz: bilanz.trotzdem > 0 ? `davon ${bilanz.trotzdem} trotzdem trainiert` : null, ton: bilanz.trotzdem > 0 ? "warn" : null },
+                    {
+                      label: "Ruhetage",
+                      wert: String(bilanz.ruhetage),
+                      notiz: bilanz.trotzdem > 0 ? `davon ${bilanz.trotzdem} trotzdem trainiert` : null,
+                      ton: bilanz.trotzdem > 0 ? "warn" : null,
+                    },
                   ]}
                 />
-                <ol className="mt-5 divide-y divide-hairline border-t border-hairline">
-                  {/* Zwei Einheiten am selben Tag (8.4) teilen sich das Datum — der
-                      Schluessel braucht den Index dazu. */}
-                  {[...adherence].reverse().map((a, i) => (
-                    <li key={`${a.date}-${i}`} className="grid grid-cols-[3.4rem_minmax(0,1fr)_auto] items-start gap-x-3 py-2.5">
-                      <span className="tnum font-mono text-[11px] leading-5 text-faint">{tagMitDatum(a.date)}</span>
-                      <span className="min-w-0">
-                        <span className={["block text-[13.5px] leading-5", a.outcome === "ausgefallen" ? "text-muted line-through decoration-hairline" : "text-ink"].join(" ")}>{a.planned}</span>
-                        {a.actual ? <span className="block text-[12.5px] text-muted">→ {a.actual}</span> : null}
-                        {a.note ? <span className="block text-[12.5px] italic text-muted">„{a.note}“</span> : null}
-                      </span>
-                      <RueckblickWort outcome={a.outcome} />
-                    </li>
-                  ))}
-                </ol>
+                {rueckblickZeilen.length > 0 ? (
+                  <>
+                    <p className="mb-1 mt-5 text-[11.5px] text-faint">
+                      Die letzten {rueckblickZeilen.length} {rueckblickZeilen.length === 1 ? "Einheit" : "Einheiten"}
+                    </p>
+                    <ol className="divide-y divide-hairline border-t border-hairline">
+                      {rueckblickZeilen.map((a, i) => (
+                        <li key={`${a.date}-${i}`} className="grid grid-cols-[4.6rem_minmax(0,1fr)_auto] items-start gap-x-3 py-2.5">
+                          <span className="tnum font-mono text-[11px] leading-5 text-faint">{tagMitDatum(a.date)}</span>
+                          <span className="min-w-0">
+                            <span className={["block text-[13.5px] leading-5", a.outcome === "ausgefallen" ? "text-muted line-through decoration-hairline" : "text-ink"].join(" ")}>
+                              {a.planned}
+                            </span>
+                            {a.actual ? <span className="block text-[12.5px] text-muted">→ {a.actual}</span> : null}
+                            {a.note ? <span className="block text-[12.5px] italic text-muted">„{a.note}“</span> : null}
+                          </span>
+                          <RueckblickWort outcome={a.outcome} />
+                        </li>
+                      ))}
+                    </ol>
+                  </>
+                ) : null}
               </Abschnitt>
             </div>
           ) : null}
 
-          {/* ── SAISON ───────────────────────────────────────────────────── */}
+          {/* ── TERMINE ──────────────────────────────────────────────────── */}
           <Abschnitt
-            id="saison"
-            titel="Saison"
-            meta={kuenftigeRennen.length ? `${kuenftigeRennen.length} ${kuenftigeRennen.length === 1 ? "Termin" : "Termine"}` : "noch kein Termin"}
+            id="termine"
+            titel="Wettkämpfe und Trainingslager"
+            meta={races.length ? `${races.length} insgesamt` : undefined}
             satz={
-              saison
-                ? undefined
-                : "Ohne Wettkampf gibt es kein Tapering und keinen Formaufbau — trag ihn hier ein oder sag es dem Coach im Chat."
+              races.length === 0
+                ? "Ohne Wettkampf gibt es kein Tapering und keinen Formaufbau — trag ihn hier ein oder sag es dem Coach im Chat."
+                : undefined
             }
           >
-            {saisonZellen ? <Kennzahlen klein zellen={saisonZellen} /> : null}
-            {!saison && macroOutlook.length > 0 ? (
-              <Kennzahlen
-                klein
-                zellen={macroOutlook.slice(0, 4).map((w) => ({
-                  label: w.weekOffset === 0 ? "Diese Woche" : `In ${w.weekOffset} ${w.weekOffset === 1 ? "Woche" : "Wochen"}`,
-                  wert: w.label,
-                  art: "wort" as const,
-                  notiz: w.focus,
-                }))}
-              />
-            ) : null}
-
-            {races.length > 0 ? (
-              <div className="mt-5 hidden sm:block">
-                <Saisonstrahl strahl={strahl} />
-              </div>
-            ) : null}
-
-            {kuenftigeRennen.length > 0 ? (
-              <ol className="mt-4 divide-y divide-hairline border-t border-hairline">
-                {kuenftigeRennen.map((r) => (
-                  <Rennen key={r.id} r={r} level={profile.level} today={today} />
+            {kuenftige.length > 0 ? (
+              <ol className="divide-y divide-hairline border-t border-hairline">
+                {kuenftige.map((t) => (
+                  <Termin key={t.r.id} t={t} />
                 ))}
               </ol>
             ) : null}
 
-            {/* Eintragen */}
-            <details className="mt-5 group" open={races.length === 0 || Boolean(raceError)}>
-              <summary className="cursor-pointer list-none text-[13px] font-medium text-ink marker:hidden [&::-webkit-details-marker]:hidden">
+            <details className="group mt-5" open={races.length === 0 || Boolean(raceError)}>
+              <summary className="cursor-pointer list-none text-[13px] font-medium text-ink [&::-webkit-details-marker]:hidden">
                 <span className="mr-1.5 inline-block w-3 text-faint transition-transform duration-150 group-open:rotate-90">›</span>
-                Wettkampf oder Trainingslager eintragen
+                Termin eintragen
               </summary>
               {raceError ? (
                 <div className="mt-3">
@@ -422,25 +511,58 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               </form>
             </details>
 
-            {vergangeneRennen.length > 0 ? (
-              <details className="mt-4 group">
+            {vergangene.length > 0 ? (
+              <details className="group mt-4">
                 <summary className="cursor-pointer list-none text-[12.5px] text-muted [&::-webkit-details-marker]:hidden">
                   <span className="mr-1.5 inline-block w-3 text-faint transition-transform duration-150 group-open:rotate-90">›</span>
-                  {vergangeneRennen.length} vergangene {vergangeneRennen.length === 1 ? "Termin" : "Termine"}
+                  {vergangene.length} vergangene {vergangene.length === 1 ? "Termin" : "Termine"}
                 </summary>
                 <ol className="mt-2 divide-y divide-hairline border-t border-hairline">
-                  {[...vergangeneRennen].reverse().map((r) => (
-                    <li key={r.id} className="flex items-baseline justify-between gap-3 py-2 text-[13px] text-muted">
+                  {[...vergangene].reverse().map((t) => (
+                    <li key={t.r.id} className="flex items-baseline justify-between gap-3 py-2 text-[13px] text-muted">
                       <span>
-                        {r.name} <span className="text-faint">· {r.kind === "trainingslager" ? "Lager" : `Prio ${r.priority}`}</span>
+                        {t.r.name} <span className="text-faint">· {t.r.kind === "trainingslager" ? "Lager" : `Prio ${t.r.priority}`}</span>
                       </span>
-                      <span className="tnum font-mono text-[11px] text-faint">{kurzDatum(r.date)}</span>
+                      <span className="tnum font-mono text-[11px] text-faint">{kurzDatum(t.r.date)}</span>
                     </li>
                   ))}
                 </ol>
               </details>
             ) : null}
           </Abschnitt>
+
+          {/* ── FESTE STRUKTUR ───────────────────────────────────────────── */}
+          {skelett && (skelett.eintraege.length > 0 || (skelett.ausschluesse ?? []).length > 0) ? (
+            <Abschnitt
+              id="struktur"
+              titel="Deine feste Struktur"
+              meta="gilt jede Woche"
+              satz="Im Chat vereinbart — der Coach legt die Inhalte jede Woche in dieses Gerüst hinein, statt die Struktur neu zu erfinden."
+            >
+              <ol className="grid gap-x-8 sm:grid-cols-2">
+                {[...skelett.eintraege]
+                  .sort((a, b) => WOCHENTAG_INDEX[a.tag] - WOCHENTAG_INDEX[b.tag] || (a.slot === "am" ? -1 : 1))
+                  .map((e, i) => (
+                    <li key={`${e.tag}-${e.slot ?? "g"}-${i}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
+                      <span className="text-ink">
+                        {WOCHENTAG_LANG[WOCHENTAG_INDEX[e.tag]]}
+                        {e.slot ? ` ${slotLabel(e.slot)}` : ""}
+                      </span>
+                      <span className="text-right text-muted">
+                        {ROLLE_LABEL[e.rolle]}
+                        {(e as { hinweis?: string }).hinweis ? ` — ${(e as { hinweis?: string }).hinweis}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                {(skelett.ausschluesse ?? []).map((a, i) => (
+                  <li key={`aus-${i}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
+                    <span className="text-ink">{WOCHENTAG_LANG[WOCHENTAG_INDEX[a.tag]]}</span>
+                    <span className="text-right text-muted">keine harte Einheit</span>
+                  </li>
+                ))}
+              </ol>
+            </Abschnitt>
+          ) : null}
         </div>
 
         {/* ── RECHTS: WAS DEN PLAN STEUERT ──────────────────────────────── */}
@@ -469,7 +591,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               ) : null}
             </div>
             <p className="mt-2 text-[11.5px] leading-snug text-faint">
-              Baut den Plan aus allem neu, was der Coach über dich weiss — Profil, Gedächtnis, Trainings, Nächte, Wettkämpfe. Läuft im Hintergrund, meist unter einer Minute; über die Batch-Warteschlange ein paar Minuten.
+              Baut den Plan aus allem neu, was der Coach über dich weiss — Profil, Gedächtnis, Trainings, Nächte, Wettkämpfe. Läuft im Hintergrund, meist unter einer Minute.
             </p>
             {refresh.needed && isCustom ? (
               <div className="mt-3">
@@ -485,7 +607,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             <dl className="space-y-3 text-[13px]">
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-muted">Wochenbudget</dt>
-                <dd className="tnum text-right text-ink">{profile.weeklyGoalHours ? `${dauerKurz(profile.weeklyGoalHours * 60)}` : "offen — der Coach bestimmt"}</dd>
+                <dd className="tnum text-right text-ink">{profile.weeklyGoalHours ? dauerKurz(profile.weeklyGoalHours * 60) : "offen"}</dd>
               </div>
               <div className="flex items-baseline justify-between gap-3">
                 <dt className="text-muted">Phase</dt>
@@ -495,35 +617,17 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 <dt className="text-muted">Level</dt>
                 <dd className="text-right capitalize text-ink">{profile.level}</dd>
               </div>
+              {skelett && skelett.eintraege.length > 0 ? (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-muted">Feste Struktur</dt>
+                  <dd className="text-right">
+                    <a href="#struktur" className={knopfLeise}>
+                      {skelett.eintraege.length} {skelett.eintraege.length === 1 ? "Tag" : "Tage"}
+                    </a>
+                  </dd>
+                </div>
+              ) : null}
             </dl>
-            {skelett && skelett.eintraege.length > 0 ? (
-              <div className="mt-4">
-                <p className="mb-1.5 text-[11.5px] text-muted">Feste Struktur, jede Woche</p>
-                <ul className="divide-y divide-hairline border-t border-hairline text-[13px]">
-                  {[...skelett.eintraege]
-                    .sort((a, b) => WOCHENTAG_INDEX[a.tag] - WOCHENTAG_INDEX[b.tag] || (a.slot === "am" ? -1 : 1))
-                    .map((e, i) => (
-                      <li key={`${e.tag}-${e.slot ?? "g"}-${i}`} className="flex items-baseline justify-between gap-3 py-1.5">
-                        <span className="text-ink">
-                          {WOCHENTAG_LANG[WOCHENTAG_INDEX[e.tag]]}
-                          {e.slot ? ` ${slotLabel(e.slot)}` : ""}
-                        </span>
-                        <span className="text-right text-muted">
-                          {ROLLE_LABEL[e.rolle]}
-                          {(e as { hinweis?: string }).hinweis ? ` — ${(e as { hinweis?: string }).hinweis}` : ""}
-                        </span>
-                      </li>
-                    ))}
-                  {(skelett.ausschluesse ?? []).map((a, i) => (
-                    <li key={`aus-${i}`} className="flex items-baseline justify-between gap-3 py-1.5">
-                      <span className="text-ink">{WOCHENTAG_LANG[WOCHENTAG_INDEX[a.tag]]}</span>
-                      <span className="text-right text-muted">keine harte Einheit</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-1.5 text-[11.5px] text-faint">Vereinbart im Chat — der Coach legt die Inhalte jede Woche hinein.</p>
-              </div>
-            ) : null}
           </section>
 
           {(befunde.length > 0 || showAutoPushHint) && (
@@ -560,7 +664,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 ) : null}
                 {showAutoPushHint ? (
                   <Hinweis art="info">
-                    {pendingWatchCount === 1 ? "Eine Einheit wartet" : `${pendingWatchCount} Einheiten warten`} auf deine Freigabe für die Uhr. Einzeln unten pushen — oder unter{" "}
+                    {pendingWatchCount === 1 ? "Eine Einheit wartet" : `${pendingWatchCount} Einheiten warten`} auf deine Freigabe für die Uhr. Einzeln im Plan pushen — oder unter{" "}
                     <Link href="/verbindungen" className="text-ink underline underline-offset-2">
                       Verbindungen
                     </Link>{" "}
@@ -576,177 +680,44 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   );
 }
 
-const WOCHENTAG_INDEX: Record<string, number> = { Mo: 0, Di: 1, Mi: 2, Do: 3, Fr: 4, Sa: 5, So: 6 };
-
-// ── Tag fuer Tag ───────────────────────────────────────────────────────────
-
-function TagListe({
-  band,
-  tage,
-  garmin,
-}: {
-  band: ReturnType<typeof baueWochenband>;
-  tage: PlanSichtTag[];
-  garmin: { provider: string } | undefined;
-}) {
-  const proTag = new Map<string, PlanSichtTag[]>();
-  for (const t of tage) {
-    const l = proTag.get(t.date) ?? [];
-    l.push(t);
-    proTag.set(t.date, l);
-  }
+/** Was die Farben und Muster im Band bedeuten. */
+function Legende() {
+  const feld = "inline-block h-2.5 w-4 rounded-[2px]";
   return (
-    <div className="space-y-6">
-      {band.wochen.map((w) => {
-        const kuenftig = w.tage.filter((t) => !t.vergangen);
-        if (kuenftig.length === 0) return null;
-        return (
-          <div key={w.montag}>
-            <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h3 className="text-[13px] font-medium text-ink">
-                {w.label} <span className="font-normal text-faint">· KW {w.kw}</span>
-              </h3>
-              <p className="tnum text-[12px] text-muted">
-                {w.einheiten === 0 && w.geplanteTage === 0
-                  ? "noch nichts geplant"
-                  : w.einheiten === 0
-                    ? "Erholung"
-                    : `${w.minuten > 0 ? dauerKurz(w.minuten) : ""}${w.ohneDauer > 0 ? ` + ${w.ohneDauer} ohne Dauer` : ""}${band.budgetMin && w.minuten > 0 ? ` von ${dauerKurz(band.budgetMin)}` : ""} · ${w.einheiten} ${w.einheiten === 1 ? "Einheit" : "Einheiten"}`}
-                {w.standard ? " · Standard-Rhythmus" : w.grob ? " · grob geplant" : ""}
-              </p>
-            </div>
-            <ol className="divide-y divide-hairline border-t border-hairline">
-              {kuenftig.map((t) => {
-                const zeilen = proTag.get(t.date) ?? [];
-                return (
-                  <li
-                    key={t.date}
-                    className={[
-                      "grid grid-cols-[3.4rem_minmax(0,1fr)] gap-x-3 py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)] sm:gap-x-5",
-                      t.heute ? "-ml-3 border-l-2 border-brand pl-[0.625rem] sm:-ml-4 sm:pl-[0.875rem]" : "",
-                    ].join(" ")}
-                  >
-                    <div className="pt-0.5">
-                      <div className={["text-[11px] uppercase tracking-[0.06em]", t.heute ? "font-medium text-brand" : "text-faint"].join(" ")}>{t.heute ? "Heute" : t.wochentag}</div>
-                      <div className="tnum font-[family-name:var(--font-display)] text-[24px] font-medium leading-none text-ink">{t.tagNr}</div>
-                    </div>
-                    <div className="min-w-0 space-y-3">
-                      {zeilen.length === 0 ? (
-                        <p className="pt-1 text-[13.5px] text-faint">Noch nicht geplant.</p>
-                      ) : (
-                        zeilen.map((w, i) => <Einheit key={w.id ?? `${w.date}-${w.slot ?? "ganztags"}`} w={w} zeigeWettkampf={i === 0} garmin={garmin} />)
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function Einheit({ w, zeigeWettkampf, garmin }: { w: PlanSichtTag; zeigeWettkampf: boolean; garmin: { provider: string } | undefined }) {
-  const f = planTagFakten(w);
-  const ruhe = istRuhe({ sessionTyp: w.sessionTyp, durationMin: w.durationMin, title: w.title });
-  const kennzahlen = [
-    slotLabel(w.slot) || null,
-    w.startTime ? `${w.startTime} Uhr` : null,
-    f.dauerMin ? `${f.dauerMin} Min` : null,
-    f.typLabel && f.typLabel !== "Ruhetag" ? f.typLabel : null,
-    w.pinned ? "vereinbart" : null,
-    w.herkunft === "standard" ? "Standard" : null,
-  ].filter((x): x is string => Boolean(x));
-  return (
-    <div>
-      {zeigeWettkampf
-        ? w.wettkaempfe.map((r) => (
-            <p key={r.raceId} className="mb-1 flex items-center gap-1.5 text-[13.5px] font-medium text-amber-700 dark:text-amber-400">
-              <span aria-hidden="true" className="inline-block h-3 w-[2px] rounded bg-current" />
-              {r.kind === "trainingslager" ? `Trainingslager: ${r.name}` : `Wettkampf: ${r.name}`}
-              <span className="font-normal text-muted">{r.kind === "trainingslager" ? "" : ` · Prio ${r.priority}`}</span>
-            </p>
-          ))
-        : null}
-      <p className={["text-[15px] font-medium leading-snug", ruhe ? "text-muted" : "text-ink"].join(" ")}>{w.title}</p>
-      {kennzahlen.length > 0 ? <p className="tnum mt-0.5 text-[12.5px] text-muted">{kennzahlen.join(" · ")}</p> : null}
-      {w.detail ? <p className="mt-1 max-w-[70ch] text-[13.5px] leading-relaxed text-muted">{w.detail}</p> : null}
-      <UhrZeile w={w} garmin={garmin} />
-    </div>
-  );
-}
-
-/**
- * Uhr-Status und -Bedienung einer geplanten Einheit — fuer JEDE Woche gleich.
- * Seit die Schrittfolge erst beim Push entsteht (lib/watchStepGen.ts), ist
- * jede Einheit jederzeit pushbar; nur der Bulk-Push bleibt auf 7 Tage
- * begrenzt. "Auf der Uhr" steht nur, wenn der Push tatsaechlich gelungen ist.
- */
-function UhrZeile({ w, garmin }: { w: PlanSichtTag; garmin: { provider: string } | undefined }) {
-  if (!w.watchEligible) return null;
-  const punkt = (klasse: string) => <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 rounded-full ${klasse}`} />;
-  return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
-      {w.watchStatus === "pushed" ? (
-        <>
-          <span className="flex items-center gap-1.5 text-ink">
-            {punkt("bg-brand")}
-            Auf der Uhr
-          </span>
-          {w.watchPushError ? <span className="text-rose-600 dark:text-rose-400">Entfernen fehlgeschlagen: {w.watchPushError}</span> : null}
-          {w.id ? (
-            <>
-              <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
-                <button type="submit" className={knopfLeise}>
-                  Erneut pushen
-                </button>
-              </form>
-              <form action={removeWorkoutFromWatchAction.bind(null, w.id)}>
-                <button type="submit" className={knopfLeise}>
-                  Von der Uhr entfernen
-                </button>
-              </form>
-            </>
-          ) : null}
-        </>
-      ) : w.watchStatus === "push_failed" ? (
-        <>
-          <span className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
-            {punkt("bg-rose-500")}
-            Push fehlgeschlagen{w.watchPushError ? `: ${w.watchPushError}` : ""}
-          </span>
-          {w.id ? (
-            <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
-              <button type="submit" className={knopfLeise}>
-                Erneut versuchen
-              </button>
-            </form>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <span className="flex items-center gap-1.5 text-muted">
-            {punkt("bg-amber-500")}
-            Bereit für die Uhr
-          </span>
-          {w.id && garmin ? (
-            <form action={pushWorkoutToWatchAction.bind(null, w.id)}>
-              <button type="submit" className={knopfLeise}>
-                Jetzt auf die Uhr pushen
-              </button>
-            </form>
-          ) : null}
-        </>
-      )}
-      {/* 17.3: die Datei gibt es immer — der Weg auf Polar, Suunto, COROS, Wahoo. */}
-      {w.id ? (
-        <a href={`/api/workout/${w.id}/fit`} className={knopfLeise} download>
-          .fit laden
-        </a>
-      ) : null}
-    </div>
+    <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[11.5px] text-muted">
+      <span className="flex items-center gap-1.5">
+        <span className={`${feld} bg-brand/25`} />
+        Grundlage
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className={`${feld} bg-brand/65`} />
+        Schwelle
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className={`${feld} bg-brand`} />
+        Intervalle
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className={`${feld} bg-[repeating-linear-gradient(45deg,var(--brand)_0_3px,transparent_3px_8px)] ring-1 ring-inset ring-brand/40`} />
+        Kraft
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className={`${feld} bg-[repeating-linear-gradient(0deg,var(--rule)_0_1px,transparent_1px_5px)] ring-1 ring-inset ring-hairline`} />
+        Fixtermin
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className={`${feld} bg-amber-500`} />
+        Wettkampf
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className={`${feld} border border-dashed border-brand/70`} />
+        Dauer offen
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className={`${feld} bg-[repeating-linear-gradient(-45deg,var(--rule)_0_1px,transparent_1px_6px)]`} />
+        noch nicht geplant
+      </span>
+    </p>
   );
 }
 
@@ -767,27 +738,35 @@ function RueckblickWort({ outcome }: { outcome: string }) {
   );
 }
 
-// ── Saison ─────────────────────────────────────────────────────────────────
-
-function Rennen({
-  r,
-  level,
-  today,
+/** Ein Termin im Kalender — mit allem, was man daran aendern kann. */
+function Termin({
+  t,
 }: {
-  r: Awaited<ReturnType<typeof getRaces>>[number];
-  level: Parameters<typeof raceStatus>[1];
-  today: string;
+  t: {
+    r: Awaited<ReturnType<typeof getRaces>>[number];
+    days: number;
+    taperNote: string | null;
+    vorbereitungText: string | null;
+  };
 }) {
-  const { days, taper } = raceStatus(r, level, today);
+  const { r, days } = t;
   const lager = r.kind === "trainingslager";
-  const v = vorbereitungsLage({ typ: r.vorbereitung, daysUntilRace: days, level });
   return (
-    <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 py-3.5 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto] sm:gap-x-4">
+    <li
+      id={`termin-${r.id}`}
+      className="grid scroll-mt-6 grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 py-3.5 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto] sm:gap-x-4"
+    >
       <span
         aria-label={lager ? "Trainingslager" : `Priorität ${r.priority}`}
         className={[
           "font-[family-name:var(--font-display)] mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-medium",
-          lager ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : r.priority === "A" ? "bg-brand text-[color:var(--brand-foreground)]" : r.priority === "B" ? "border-2 border-brand text-brand" : "border border-hairline text-muted",
+          lager
+            ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+            : r.priority === "A"
+              ? "bg-brand text-[color:var(--brand-foreground)]"
+              : r.priority === "B"
+                ? "border-2 border-brand text-brand"
+                : "border border-hairline text-muted",
         ].join(" ")}
       >
         {lager ? "L" : r.priority}
@@ -801,13 +780,9 @@ function Rennen({
           {r.sport ? ` · ${sportLabel(r.sport)}` : ""}
           {r.note ? ` · ${r.note}` : ""}
         </p>
-        {taper.phase !== "keiner" ? <p className="mt-1 text-[12.5px] text-amber-700 dark:text-amber-400">{taper.note}</p> : null}
-        {v ? (
-          <p className="mt-1 text-[12.5px] text-sky-700 dark:text-sky-400">{v.text}</p>
-        ) : r.vorbereitung ? (
-          <p className="mt-1 text-[12.5px] text-faint">{VORBEREITUNG_LABEL[r.vorbereitung]} hinterlegt — greift näher am Wettkampf.</p>
-        ) : null}
-        {!lager ? (
+        {t.taperNote ? <p className="mt-1 text-[12.5px] text-amber-700 dark:text-amber-400">{t.taperNote}</p> : null}
+        {t.vorbereitungText ? <p className="mt-1 text-[12.5px] text-sky-700 dark:text-sky-400">{t.vorbereitungText}</p> : null}
+        {!lager && (r.priority !== "C" || r.course) ? (
           <div className="mt-1.5">
             <CourseUpload raceId={r.id} profil={r.course} />
           </div>
@@ -832,4 +807,3 @@ function formatRelativeTime(date: Date | null): string {
   const days = Math.floor(hours / 24);
   return `vor ${days} Tag${days > 1 ? "en" : ""}`;
 }
-

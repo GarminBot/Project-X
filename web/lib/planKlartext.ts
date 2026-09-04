@@ -12,7 +12,6 @@ import type { PlanAdherenceDay, PlanSichtTag, PlantagWettkampf } from "@/lib/pla
 import { kalenderwoche, tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
 import { SESSION_TYP_LABEL } from "@/lib/planRender";
-import { taperFensterTage, type Level, type RacePriority } from "@/lib/framework";
 
 export const WOCHENTAG_KURZ = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
 export const WOCHENTAG_LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"] as const;
@@ -328,12 +327,27 @@ export function rueckblickBilanz(tage: PlanAdherenceDay[]): RueckblickBilanz {
 
 // ── DER SAISONSTRAHL ───────────────────────────────────────────────────────
 
-export type StrahlMarker = {
+/**
+ * Was die Seite ueber einen Termin weiss — Taper und Vorbereitung sind
+ * BEREITS GERECHNET (lib/framework.ts, lib/mx.ts). Der Strahl rechnet nichts
+ * nach, er ordnet nur auf der Achse an.
+ */
+export type StrahlEingabe = {
   id: string;
   name: string;
   date: string;
-  endDate: string | null;
-  prio: RacePriority | string;
+  endDate?: string | null;
+  priority: string;
+  kind?: string | null;
+  sport?: string | null;
+  notiz?: string | null;
+  taperPhase?: string | null;
+  taperNote?: string | null;
+  vorbereitungText?: string | null;
+  hatStrecke?: boolean;
+};
+
+export type StrahlMarker = StrahlEingabe & {
   kind: string;
   /** Tage ab heute (negativ = vorbei). */
   tage: number;
@@ -341,6 +355,21 @@ export type StrahlMarker = {
   x: number;
   /** Anfang des Taper-Fensters als Anteil, nur A/B-Wettkaempfe. */
   taperVon: number | null;
+  /** Ende eines Trainingslagers als Anteil. */
+  bisX: number | null;
+  /** Kurzform fuer die Achse — der volle Name steht in der Karte. */
+  kurz: string;
+  /**
+   * Passt der Name auf die Achse, ohne den Nachbarn zu ueberschreiben?
+   *
+   * Bei zwoelf Vereinsterminen lagen sonst sechs Namen uebereinander und
+   * keiner war lesbar. A-Wettkaempfe und Lager bekommen ihn immer, der Rest
+   * nur mit genug Abstand — die anderen sind Punkte, und ein Klick sagt, wer
+   * dahintersteckt.
+   */
+  zeigeName: boolean;
+  /** Beschriftung ueber (true) oder unter der Achse. */
+  oben: boolean;
 };
 
 export type Saisonstrahl = {
@@ -355,42 +384,68 @@ export type Saisonstrahl = {
 
 const MONAT = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 
+/** "FC Tägerig 1a (4.) - FC Meisterschwanden 1b (4.)" -> "FC Tägerig – Meiste…" */
+export function strahlKurz(name: string, max = 20): string {
+  const ohneKlammern = name.replace(/\s*\([^)]*\)/g, "").replace(/\s{2,}/g, " ").trim();
+  if (ohneKlammern.length <= max) return ohneKlammern;
+  // Bei "A - B" die Vereinsnamen kuerzen statt hinten abzuschneiden: der
+  // Gegner ist die Information, "FC Tägerig 1a - FC Meisterschw…" nicht.
+  const paar = ohneKlammern.split(/\s+[-–]\s+/);
+  if (paar.length === 2) {
+    const je = Math.max(6, Math.floor((max - 3) / 2));
+    const links = paar[0].length > je ? `${paar[0].slice(0, je - 1).trimEnd()}…` : paar[0];
+    const rechts = paar[1].length > je ? `${paar[1].slice(0, je - 1).trimEnd()}…` : paar[1];
+    return `${links} – ${rechts}`;
+  }
+  return `${ohneKlammern.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** Mindestabstand zweier Namen auf der Achse, als Anteil der Gesamtbreite. */
+const NAME_ABSTAND = 0.115;
+
 /**
- * Die Saison von heute bis zum letzten Termin, mindestens acht Wochen weit.
- * Vergangene Termine der letzten vier Wochen bleiben links als Erinnerung.
+ * Die Saison von vier Wochen zurueck bis eine Woche nach dem letzten Termin,
+ * mindestens acht Wochen weit.
  */
-export function baueSaisonstrahl(
-  races: { id: string; name: string; date: string; endDate?: string | null; priority: string; kind?: string | null }[],
-  heute: string,
-  level: Level,
-): Saisonstrahl {
-  const von = shiftIsoDate(heute, -28);
-  const kuenftig = races.map((r) => r.endDate && r.endDate > r.date ? r.endDate : r.date).filter((d) => d >= heute).sort();
+export function baueSaisonstrahl(races: StrahlEingabe[], heute: string, taperTage: number): Saisonstrahl {
+  // Zwei Wochen Rueckblick reichen als Anlauf. Vier liessen bei einem vollen
+  // Kalender ein Viertel der Achse leer, waehrend sich vorne zehn Termine
+  // draengten — der Platz gehoert dem, was noch kommt.
+  const von = shiftIsoDate(heute, -14);
+  const kuenftig = races.map((r) => (r.endDate && r.endDate > r.date ? r.endDate : r.date)).filter((d) => d >= heute).sort();
   const spaetester = kuenftig.length ? kuenftig[kuenftig.length - 1] : null;
   const mindestens = shiftIsoDate(heute, 56);
   const bis = spaetester && spaetester > mindestens ? shiftIsoDate(spaetester, 7) : mindestens;
   const tageGesamt = Math.max(1, tageZwischen(von, bis));
   const x = (iso: string) => Math.min(1, Math.max(0, tageZwischen(von, iso) / tageGesamt));
-  const taper = taperFensterTage(level);
 
-  const marker: StrahlMarker[] = races
-    .filter((r) => r.date >= von && r.date <= bis)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((r) => {
-      const kind = r.kind ?? "wettkampf";
-      const istTaper = kind !== "trainingslager" && (r.priority === "A" || r.priority === "B");
-      return {
-        id: r.id,
-        name: r.name,
-        date: r.date,
-        endDate: r.endDate ?? null,
-        prio: r.priority,
-        kind,
-        tage: tageZwischen(heute, r.date),
-        x: x(r.date),
-        taperVon: istTaper ? x(shiftIsoDate(r.date, -taper)) : null,
-      };
+  const marker: StrahlMarker[] = [];
+  let letzterName = -Infinity;
+  let obenDran = true;
+  for (const r of races.filter((r) => r.date >= von && r.date <= bis).sort((a, b) => a.date.localeCompare(b.date))) {
+    const kind = r.kind ?? "wettkampf";
+    const lager = kind === "trainingslager";
+    const istTaper = !lager && (r.priority === "A" || r.priority === "B");
+    const px = x(r.date);
+    // Immer benannt: was den Jahresaufbau steuert. Sonst nur mit Abstand.
+    const pflicht = lager || r.priority === "A";
+    const zeigeName = pflicht || px - letzterName >= NAME_ABSTAND;
+    if (zeigeName) {
+      obenDran = px - letzterName >= NAME_ABSTAND ? true : !obenDran;
+      letzterName = px;
+    }
+    marker.push({
+      ...r,
+      kind,
+      tage: tageZwischen(heute, r.date),
+      x: px,
+      taperVon: istTaper ? x(shiftIsoDate(r.date, -taperTage)) : null,
+      bisX: lager && r.endDate ? x(r.endDate) : null,
+      kurz: strahlKurz(r.name, pflicht ? 26 : 20),
+      zeigeName,
+      oben: obenDran,
     });
+  }
 
   const monate: { x: number; label: string }[] = [];
   let cursor = von.slice(0, 7) + "-01";

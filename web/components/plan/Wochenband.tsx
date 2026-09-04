@@ -2,32 +2,31 @@
 
 /**
  * Das Wochenband: der Plan als Kalender, eine Zeile je Woche, ein Block je
- * Einheit — so hoch, wie die Einheit lang ist, so kraeftig, wie sie hart
- * ist. Der Rhythmus der Woche (locker, hart, locker, lang) ist damit auf
- * einen Blick sichtbar, bevor man einen einzigen Titel liest.
+ * Einheit — so hoch, wie die Einheit lang ist, so kraeftig, wie sie hart ist.
+ * Der Rhythmus der Woche (locker, hart, locker, lang) ist damit sichtbar,
+ * bevor man einen Titel liest.
  *
- * SVG von Hand, in der Sprache der Tagesachse und des Trainingsbogens:
- * Haarlinien, eine Akzentfarbe in drei Staerken (Grundlage, Schwelle,
- * Intervalle), Muster fuer Kraft und Fixtermine, Bernstein nur fuer den
- * Wettkampf. Farben ueber currentColor aus den Tokens, damit hell und
- * dunkel stimmen.
+ * ECHTES RASTER STATT SVG. Die erste Fassung zeichnete das Band als SVG mit
+ * 10-Punkt-Text in den Bloecken; auf 1600 px waren Titel abgeschnitten
+ * ("Longrun Zone 1…") und liefen in die Schraffur. Als HTML bricht der Titel
+ * um, jeder Block ist ein Knopf, und die Klickflaeche ist der Block selbst.
+ *
+ * EIN KLICK ZEIGT DIE EINHEIT — hier, nicht in einer zweiten Liste darunter.
+ * Vorher stand unter dem Band derselbe Plan nochmal als Liste; das war die
+ * eigentliche Unuebersichtlichkeit. Jetzt klappt die Karte unter der Woche
+ * auf, mit Beschreibung, Wettkampf und allem, was man mit der Einheit tun
+ * kann (Uhr, .fit).
  *
  * NICHTS SIEHT AUS WIE NULL, WAS UNBEKANNT IST: ein Tag ohne Planzeile ist
- * schraffiert und heisst "noch nicht geplant"; eine Einheit ohne Dauer ist
- * ein gestrichelter Block mit "Dauer offen", kein kleiner Balken. Vergangene
- * Tage der laufenden Woche zeigen, was daraus wurde (gemacht, ausgefallen,
- * trotzdem trainiert) — dieselbe Zuordnung wie der Rueckblick unten.
- *
- * ZWEI ANSICHTEN, EIN DATENSATZ: am Rechner das breite Band mit Titeln in
- * den Bloecken, auf dem Handy dasselbe Band schmaler, nur mit Dauern — beide
- * im Markup, per CSS umgeschaltet. Ueberfahren oder antippen waehlt einen
- * Tag; seine Einheiten stehen darunter als Satz. Ohne Zeiger ist heute
- * gewaehlt.
+ * schraffiert und heisst "noch offen"; eine Einheit ohne Dauer ist ein
+ * gestrichelter Block mit "Dauer offen", kein kleiner Balken. Vergangene Tage
+ * zeigen, was daraus wurde — dieselbe Zuordnung wie der Rueckblick.
  */
 
-import { useId, useRef, useState } from "react";
+import { useState } from "react";
+import { pushWorkoutToWatchAction, removeWorkoutFromWatchAction } from "@/lib/actions";
 import type { BandEinheit, BandTag, BandWoche, Wochenband as WochenbandDaten } from "@/lib/planKlartext";
-import { dauerKurz, istRuhe, kurzTitel, tagMitDatum } from "@/lib/planKlartext";
+import { dauerKurz, istRuhe, strahlKurz, tagMitDatum, WOCHENTAG_LANG, wochentagIndex } from "@/lib/planKlartext";
 
 const RUECKBLICK_WORT: Record<string, string> = {
   gemacht: "gemacht",
@@ -37,422 +36,311 @@ const RUECKBLICK_WORT: Record<string, string> = {
   "trotzdem trainiert": "trotzdem trainiert",
 };
 
-/** Deckkraft der Akzentfarbe je Intensitaet — die Haerte als Helligkeit. */
-function deckkraft(typ: string | null): number {
-  switch (typ) {
-    case "hit":
+/** Die Haerte als Flaeche: drei Staerken der Akzentfarbe, Muster fuer Kraft und Fixtermin. */
+function blockKlasse(e: BandEinheit): string {
+  const offen = e.dauerMin == null || e.dauerMin <= 0;
+  if (offen) return "border border-dashed border-brand/70 bg-brand/[0.06] text-ink";
+  switch (e.typ) {
     case "wettkampf":
-      return 1;
+      return "bg-amber-500 text-white dark:text-[#1a1200]";
+    case "hit":
+      return "bg-brand text-[color:var(--brand-foreground)]";
     case "schwelle":
-      return 0.68;
+      return "bg-brand/65 text-[color:var(--brand-foreground)]";
     case "kraft":
-      return 0.55;
+      return "bg-[repeating-linear-gradient(45deg,var(--brand)_0_3px,transparent_3px_8px)] text-ink ring-1 ring-inset ring-brand/40";
     case "fix":
-      return 0.45;
+      return "bg-[repeating-linear-gradient(0deg,var(--rule)_0_1px,transparent_1px_5px)] text-ink ring-1 ring-inset ring-hairline";
     default:
-      return 0.32;
+      return "bg-brand/25 text-ink";
   }
 }
 
-function einheitSatz(e: BandEinheit): string {
-  if (istRuhe(e)) return "Ruhetag";
-  const teile = [kurzTitel(e.titel)];
-  if (e.dauerMin != null && e.dauerMin > 0) teile.push(dauerKurz(e.dauerMin));
-  else teile.push("Dauer offen");
-  if (e.typLabel && e.typ !== "ruhe") teile.push(e.typLabel);
-  if (e.slot === "am") teile.push("morgens");
-  if (e.slot === "pm") teile.push("abends");
-  if (e.startTime) teile.push(`${e.startTime} Uhr`);
-  if (e.vereinbart) teile.push("vereinbart");
-  if (e.watchStatus === "pushed") teile.push("auf der Uhr");
-  else if (e.watchStatus === "pending_approval") teile.push("bereit für die Uhr");
-  else if (e.watchStatus === "push_failed") teile.push("Uhr-Push fehlgeschlagen");
-  return teile.join(" · ");
+function kennzahlen(e: BandEinheit): string[] {
+  return [
+    e.slot === "am" ? "morgens" : e.slot === "pm" ? "abends" : null,
+    e.startTime ? `${e.startTime} Uhr` : null,
+    e.dauerMin != null && e.dauerMin > 0 ? `${e.dauerMin} Min` : "Dauer offen",
+    e.typLabel && e.typLabel !== "Ruhetag" ? e.typLabel : null,
+    e.vereinbart ? "vereinbart" : null,
+    e.herkunft === "standard" ? "Standard-Rhythmus" : null,
+  ].filter((x): x is string => Boolean(x));
 }
 
-function tagSatz(t: BandTag): string {
-  const kopf = `${tagMitDatum(t.date)}${t.heute ? " (heute)" : ""}`;
-  if (t.vergangen) {
-    const wort = t.rueckblick ? RUECKBLICK_WORT[t.rueckblick] ?? t.rueckblick : null;
-    if (!wort) return `${kopf} — kein Plan an diesem Tag.`;
-    return `${kopf} — ${wort}${t.rueckblickText ? `: ${t.rueckblickText}` : ""}.`;
-  }
-  if (!t.geplant) return `${kopf} — noch nicht geplant.`;
-  const teile = [
-    ...t.wettkaempfe.map((w) => (w.kind === "trainingslager" ? `Trainingslager: ${w.name}` : `Wettkampf: ${w.name} (Prio ${w.priority})`)),
-    ...t.einheiten.map(einheitSatz),
-  ];
-  return `${kopf} — ${teile.join(" — ")}.`;
-}
-
-export default function Wochenband({ band, heute }: { band: WochenbandDaten; heute: string }) {
-  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
-  const [fest, setFest] = useState<string | null>(null);
-  const aktiv = fest ?? gewaehlt ?? heute;
-  const alleTage = band.wochen.flatMap((w) => w.tage);
-  const aktivTag = alleTage.find((t) => t.date === aktiv) ?? alleTage.find((t) => t.heute) ?? alleTage[0];
-  const detailId = useId();
-
-  const waehle = (date: string, halten: boolean) => {
-    if (halten) setFest((f) => (f === date ? null : date));
-    else setGewaehlt(date);
-  };
+export default function Wochenband({
+  band,
+  garminVerbunden,
+}: {
+  band: WochenbandDaten;
+  garminVerbunden: boolean;
+}) {
+  // Ein Schluessel "datum#index" — bei zwei Einheiten am selben Tag (8.4)
+  // waere das Datum allein nicht eindeutig.
+  const [offen, setOffen] = useState<string | null>(null);
 
   return (
-    <div>
-      <div className="hidden md:block">
-        <Bild band={band} aktiv={aktivTag?.date ?? heute} kompakt={false} waehle={waehle} loese={() => setGewaehlt(null)} fest={fest} />
-      </div>
-      <div className="md:hidden">
-        <Bild band={band} aktiv={aktivTag?.date ?? heute} kompakt waehle={waehle} loese={() => setGewaehlt(null)} fest={fest} />
-      </div>
-
-      {/* Der gewaehlte Tag als Satz — nicht als schwebende Karte: braucht
-          keine Positionierung, verdeckt nichts, funktioniert per Tipp. */}
-      <p id={detailId} aria-live="polite" className="mt-3 min-h-[1.5rem] text-[13px] leading-snug text-ink">
-        {aktivTag ? tagSatz(aktivTag) : ""}
-        {fest ? <span className="text-faint"> · festgehalten, nochmals antippen löst</span> : null}
-      </p>
-
-      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted" aria-hidden="true">
-        {[
-          ["Grundlage", 0.32],
-          ["Schwelle", 0.68],
-          ["Intervalle", 1],
-        ].map(([label, o]) => (
-          <span key={label as string} className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-4 rounded-[2px] bg-brand" style={{ opacity: o as number }} />
-            {label}
-          </span>
-        ))}
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-4 rounded-[2px] bg-[repeating-linear-gradient(45deg,var(--brand)_0_1.5px,transparent_1.5px_4px)] opacity-80" />
-          Kraft
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-4 rounded-[2px] bg-[repeating-linear-gradient(0deg,var(--tick)_0_1.5px,transparent_1.5px_4px)]" />
-          Fixtermin
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-4 rounded-[2px] bg-amber-500/80" />
-          Wettkampf
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-4 rounded-[2px] border border-dashed border-brand" />
-          Dauer offen
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-4 rounded-[2px] bg-[repeating-linear-gradient(-45deg,var(--rule)_0_1px,transparent_1px_4px)]" />
-          noch nicht geplant
-        </span>
-      </p>
-
-      {/* Fuer Vorleser: jede Woche als Liste, nichts geht verloren. */}
-      <div className="sr-only">
-        {band.wochen.map((w) => (
-          <ul key={w.montag} aria-label={`${w.label}, ab ${tagMitDatum(w.montag)}`}>
-            {w.tage.map((t) => (
-              <li key={t.date}>{tagSatz(t)}</li>
-            ))}
-          </ul>
-        ))}
-      </div>
+    <div className="space-y-8">
+      {band.wochen.map((w) => (
+        <Woche key={w.montag} w={w} band={band} offen={offen} setOffen={setOffen} garminVerbunden={garminVerbunden} />
+      ))}
     </div>
   );
 }
 
-function Bild({
+function Woche({
+  w,
   band,
-  aktiv,
-  kompakt,
-  waehle,
-  loese,
-  fest,
+  offen,
+  setOffen,
+  garminVerbunden,
 }: {
+  w: BandWoche;
   band: WochenbandDaten;
-  aktiv: string;
-  kompakt: boolean;
-  waehle: (date: string, halten: boolean) => void;
-  loese: () => void;
-  fest: string | null;
+  offen: string | null;
+  setOffen: (s: string | null) => void;
+  garminVerbunden: boolean;
 }) {
-  // Nach einem Finger-Tipp feuert der Browser zusaetzlich click — der haette
-  // die gerade gesetzte Woche gleich wieder geloest.
-  const letzterTouch = useRef(0);
-  const W = kompakt ? 400 : 1000;
-  const linksRand = kompakt ? 34 : 118;
-  const rechtsRand = kompakt ? 6 : 14;
-  const zeileH = kompakt ? 92 : 118;
-  const kopfH = kompakt ? 22 : 24;
-  const H = band.wochen.length * zeileH + 4;
-  const spalte = (W - linksRand - rechtsRand) / 7;
-  const blockMaxH = zeileH - kopfH - 14;
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const patternId = useId().replace(/:/g, "");
-
-  const tagAus = (e: { clientX: number; clientY: number }): string | null => {
-    const el = svgRef.current;
-    if (!el) return null;
-    const box = el.getBoundingClientRect();
-    const x = ((e.clientX - box.left) / box.width) * W;
-    const y = ((e.clientY - box.top) / box.height) * H;
-    const zeile = Math.floor(y / zeileH);
-    const sp = Math.floor((x - linksRand) / spalte);
-    const w = band.wochen[zeile];
-    if (!w || sp < 0 || sp > 6) return null;
-    return w.tage[sp].date;
-  };
-
+  const gewaehlt = w.tage.flatMap((t) => t.einheiten.map((e, i) => ({ t, e, key: `${t.date}#${i}` }))).find((x) => x.key === offen);
   return (
-    <svg
-      ref={svgRef}
-      viewBox={`0 0 ${W} ${H}`}
-      className="block w-full select-none"
-      style={{ touchAction: "pan-y" }}
-      aria-hidden="true"
-      onPointerMove={(e) => {
-        if (e.pointerType === "mouse" && fest) return;
-        const d = tagAus(e);
-        if (d) waehle(d, false);
-      }}
-      onPointerDown={(e) => {
-        if (e.pointerType === "mouse") return;
-        letzterTouch.current = Date.now();
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {}
-        const d = tagAus(e);
-        if (d) waehle(d, true);
-      }}
-      onPointerLeave={() => loese()}
-      onClick={(e) => {
-        if (Date.now() - letzterTouch.current < 700) return;
-        const d = tagAus(e);
-        if (d) waehle(d, true);
-      }}
-    >
-      <defs>
-        <pattern id={`${patternId}-kraft`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="1.6" height="4" className="fill-brand" />
-        </pattern>
-        <pattern id={`${patternId}-fix`} width="4" height="4" patternUnits="userSpaceOnUse">
-          <rect width="4" height="1.5" className="fill-tick" />
-        </pattern>
-        <pattern id={`${patternId}-offen`} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-          <rect width="1" height="5" className="fill-[color:var(--rule)]" />
-        </pattern>
-      </defs>
+    <section aria-label={`${w.label}, KW ${w.kw}`}>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-hairline pb-1.5">
+        <h3 className="text-[14px] font-medium text-ink">
+          {w.label}
+          {w.label.startsWith("KW") ? null : <span className="font-normal text-faint"> · KW {w.kw}</span>}
+        </h3>
+        <p className="tnum text-[12.5px] text-muted">{umfangText(w, band.budgetMin)}</p>
+      </div>
 
-      {band.wochen.map((w, wi) => {
-        const y0 = wi * zeileH;
-        const boden = y0 + zeileH - 10;
-        return (
-          <g key={w.montag}>
-            {/* Zeilenkopf: Woche, Umfang, Budget. */}
-            <line x1={0} x2={W} y1={y0 + 0.5} y2={y0 + 0.5} className="stroke-hairline" strokeWidth={1} />
-            {!kompakt ? (
-              <>
-                <text x={0} y={y0 + 18} fontSize={12} className="fill-ink" fontWeight={500}>
-                  {w.label}
-                </text>
-                <text x={0} y={y0 + 34} fontSize={10.5} className="fill-muted">
-                  KW {w.kw} · {kurz(w.montag)}–{kurz(w.sonntag)}
-                </text>
-                <text x={0} y={y0 + 52} fontSize={11} className="tnum fill-ink">
-                  {umfangText(w, band.budgetMin)}
-                </text>
-                {w.standard ? (
-                  <text x={0} y={y0 + 68} fontSize={10.5} className="fill-faint">
-                    Standard-Rhythmus
-                  </text>
-                ) : w.grob ? (
-                  <text x={0} y={y0 + 68} fontSize={10.5} className="fill-faint">
-                    grob geplant
-                  </text>
-                ) : null}
-              </>
-            ) : (
-              <text x={0} y={y0 + 14} fontSize={9.5} className="fill-muted" transform={`rotate(-90 ${8} ${y0 + zeileH / 2})`} textAnchor="middle">
-                {w.label === "Diese Woche" ? "diese" : w.label === "Nächste Woche" ? "nächste" : w.label}
-              </text>
-            )}
+      <ol className="grid grid-cols-1 gap-x-2 gap-y-1 md:grid-cols-7">
+        {w.tage.map((t) => (
+          <li key={t.date} className="min-w-0">
+            <div
+              className={[
+                "mb-1 flex items-baseline gap-1.5 border-b pb-1 text-[11.5px] md:justify-between",
+                t.heute ? "border-brand text-brand" : "border-transparent text-faint",
+              ].join(" ")}
+            >
+              <span className={t.heute ? "font-medium" : ""}>
+                <span className="md:hidden">{WOCHENTAG_LANG[wochentagIndex(t.date)]}, </span>
+                <span className="hidden md:inline">{t.wochentag} </span>
+                {t.tagNr}
+                {t.heute ? " · heute" : ""}
+              </span>
+            </div>
 
-            {w.tage.map((t, ti) => {
-              const x0 = linksRand + ti * spalte;
-              const istAktiv = t.date === aktiv;
-              const heute = t.heute;
-              return (
-                <g key={t.date}>
-                  {istAktiv ? (
-                    <rect x={x0} y={y0 + 2} width={spalte} height={zeileH - 3} rx={4} className="fill-[color:var(--background-alt)]" />
-                  ) : null}
-                  {heute ? <rect x={x0 + 1} y={y0 + 2} width={spalte - 2} height={zeileH - 3} rx={4} className="fill-brand" opacity={0.08} /> : null}
+            <div className="space-y-1">
+              {t.wettkaempfe.map((r) => (
+                <p key={r.raceId} className="flex items-start gap-1.5 text-[11.5px] font-medium leading-tight text-amber-700 dark:text-amber-400">
+                  <span aria-hidden="true" className="mt-[3px] inline-block h-2.5 w-[2px] shrink-0 rounded bg-current" />
+                  <span className="min-w-0 break-words">{strahlKurz(r.name, 36)}</span>
+                </p>
+              ))}
 
-                  {/* Tageskopf */}
-                  <text x={x0 + 6} y={y0 + kopfH - 8} fontSize={kompakt ? 9.5 : 11} className={heute ? "fill-brand" : t.vergangen ? "fill-faint" : "fill-muted"} fontWeight={heute ? 600 : 400}>
-                    {t.wochentag} {t.tagNr}
-                    {heute && !kompakt ? " · heute" : ""}
-                  </text>
+              {t.vergangen ? (
+                <Rueckblickmarke t={t} />
+              ) : !t.geplant ? (
+                <div className="flex min-h-[3.5rem] items-center justify-center rounded-[5px] bg-[repeating-linear-gradient(-45deg,var(--rule)_0_1px,transparent_1px_6px)] px-2 py-2 text-[11.5px] text-faint">
+                  noch offen
+                </div>
+              ) : (
+                t.einheiten.map((e, i) => {
+                  const key = `${t.date}#${i}`;
+                  const ruhe = istRuhe(e);
+                  if (ruhe) {
+                    return (
+                      <div key={key} className="flex items-center gap-2 py-2 text-[11.5px] text-faint">
+                        <span aria-hidden="true" className="h-px flex-1 bg-tick" />
+                        Ruhetag
+                        <span aria-hidden="true" className="h-px flex-1 bg-tick" />
+                      </div>
+                    );
+                  }
+                  const dauer = e.dauerMin ?? 0;
+                  const hoehe = dauer > 0 ? Math.round(46 + (Math.min(1, dauer / band.maxMin) * 78)) : 58;
+                  const aktiv = offen === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setOffen(aktiv ? null : key)}
+                      aria-expanded={aktiv}
+                      style={{ ["--h" as string]: `${hoehe}px` }}
+                      className={[
+                        "block w-full rounded-[5px] px-2 py-1.5 text-left transition-[transform,box-shadow] duration-150 ease-out active:scale-[0.985] md:min-h-[var(--h)]",
+                        blockKlasse(e),
+                        aktiv ? "ring-2 ring-ink ring-offset-1 ring-offset-[color:var(--background)]" : "",
+                      ].join(" ")}
+                    >
+                      <span className="block text-[12.5px] font-medium leading-tight">{e.titel}</span>
+                      <span className="mt-0.5 block text-[11px] leading-tight opacity-80">
+                        {e.dauerMin != null && e.dauerMin > 0 ? dauerKurz(e.dauerMin) : "Dauer offen"}
+                        {e.typLabel && e.typLabel !== "Fixtermin" && e.typLabel !== "Ruhetag" ? ` · ${e.typLabel}` : ""}
+                      </span>
+                      {e.vereinbart ? <span className="mt-1 block text-[10.5px] uppercase tracking-[0.06em] opacity-70">vereinbart</span> : null}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
 
-                  {t.vergangen ? (
-                    <Rueckblick t={t} x0={x0} spalte={spalte} y={boden} kompakt={kompakt} />
-                  ) : !t.geplant ? (
-                    <>
-                      <rect x={x0 + 4} y={y0 + kopfH} width={spalte - 8} height={blockMaxH + 6} rx={3} fill={`url(#${patternId}-offen)`} />
-                      {!kompakt ? (
-                        <text x={x0 + spalte / 2} y={y0 + kopfH + blockMaxH / 2 + 8} fontSize={10} textAnchor="middle" className="fill-faint">
-                          noch offen
-                        </text>
-                      ) : null}
-                    </>
-                  ) : (
-                    <Bloecke t={t} x0={x0} spalte={spalte} boden={boden} maxH={blockMaxH} maxMin={band.maxMin} kompakt={kompakt} patternId={patternId} />
-                  )}
-
-                  {t.wettkaempfe.length > 0 && !t.vergangen ? (
-                    <g transform={`translate(${x0 + spalte - (kompakt ? 12 : 16)} ${y0 + 5})`}>
-                      <path d="M0 0v13M0 0h8l-2 3 2 3H0" className="fill-amber-500 stroke-amber-500" strokeWidth={1.2} />
-                    </g>
-                  ) : null}
-                </g>
-              );
-            })}
-          </g>
-        );
-      })}
-    </svg>
+      {gewaehlt ? (
+        <Karte t={gewaehlt.t} e={gewaehlt.e} garminVerbunden={garminVerbunden} schliessen={() => setOffen(null)} />
+      ) : null}
+    </section>
   );
-}
-
-function kurz(iso: string): string {
-  const [, m, t] = iso.split("-");
-  return `${t}.${m}.`;
 }
 
 function umfangText(w: BandWoche, budgetMin: number | null): string {
-  if (w.einheiten === 0 && w.geplanteTage === 0) return "nichts geplant";
+  if (w.einheiten === 0 && w.geplanteTage === 0) return "noch nichts geplant";
   if (w.einheiten === 0) return "Erholung";
-  const basis = w.minuten > 0 ? dauerKurz(w.minuten) : `${w.einheiten} Einheiten`;
-  const offen = w.ohneDauer > 0 ? ` + ${w.ohneDauer} ohne Dauer` : "";
-  const budget = budgetMin ? ` von ${dauerKurz(budgetMin)}` : "";
-  return `${basis}${offen}${budget}`;
+  const teile: string[] = [];
+  if (w.minuten > 0) teile.push(`${dauerKurz(w.minuten)}${budgetMin ? ` von ${dauerKurz(budgetMin)}` : ""}`);
+  teile.push(`${w.einheiten} ${w.einheiten === 1 ? "Einheit" : "Einheiten"}${w.ohneDauer > 0 ? `, ${w.ohneDauer} ohne Dauer` : ""}`);
+  if (w.standard) teile.push("Standard-Rhythmus");
+  else if (w.grob) teile.push("grob geplant");
+  return teile.join(" · ");
 }
 
-function Rueckblick({ t, x0, spalte, y, kompakt }: { t: BandTag; x0: number; spalte: number; y: number; kompakt: boolean }) {
-  const cx = x0 + spalte / 2;
-  const cy = y - 10;
-  const r = kompakt ? 4.5 : 5.5;
-  switch (t.rueckblick) {
-    case "gemacht":
-      return (
-        <g>
-          <circle cx={cx} cy={cy} r={r} className="fill-brand" />
-          <path d={`M${cx - 2.6} ${cy}l1.8 1.8 3.4-3.6`} fill="none" strokeWidth={1.4} className="stroke-[color:var(--brand-foreground)]" />
-        </g>
-      );
-    case "teilweise":
-      return <circle cx={cx} cy={cy} r={r} className="fill-brand" opacity={0.45} />;
-    case "ausgefallen":
-      return <circle cx={cx} cy={cy} r={r} fill="none" strokeWidth={1.5} className="stroke-rose-500" />;
-    case "trotzdem trainiert":
-      return <circle cx={cx} cy={cy} r={r} className="fill-amber-500" />;
-    case "ruhetag":
-      return <line x1={cx - 5} x2={cx + 5} y1={cy} y2={cy} strokeWidth={1.5} className="stroke-tick" />;
-    default:
-      return <circle cx={cx} cy={cy} r={2} className="fill-[color:var(--rule)]" />;
-  }
-}
-
-function Bloecke({
-  t,
-  x0,
-  spalte,
-  boden,
-  maxH,
-  maxMin,
-  kompakt,
-  patternId,
-}: {
-  t: BandTag;
-  x0: number;
-  spalte: number;
-  boden: number;
-  maxH: number;
-  maxMin: number;
-  kompakt: boolean;
-  patternId: string;
-}) {
-  const trainings = t.einheiten.filter((e) => !istRuhe(e));
-  if (trainings.length === 0) {
-    return (
-      <g>
-        <line x1={x0 + 10} x2={x0 + spalte - 10} y1={boden - 6} y2={boden - 6} strokeWidth={1.5} className="stroke-tick" />
-        {!kompakt ? (
-          <text x={x0 + spalte / 2} y={boden - 12} fontSize={10} textAnchor="middle" className="fill-faint">
-            Ruhetag
-          </text>
-        ) : null}
-      </g>
-    );
-  }
-  // Zwei Einheiten am Tag stehen uebereinander, die erste unten — die
-  // Reihenfolge des Tages von unten nach oben, wie die Bloecke wachsen.
-  const luecke = 3;
-  const lagen: { e: BandEinheit; offen: boolean; h: number; yOben: number }[] = [];
-  for (const e of trainings) {
-    const offen = e.dauerMin == null || e.dauerMin <= 0;
-    const anteil = offen ? 0.45 : Math.min(1, e.dauerMin! / maxMin);
-    const h = Math.max(kompakt ? 8 : 12, (anteil * (maxH - (trainings.length - 1) * luecke)) / (trainings.length > 1 ? 1.6 : 1));
-    const vorige = lagen[lagen.length - 1];
-    const unten = vorige ? vorige.yOben - luecke : boden;
-    lagen.push({ e, offen, h, yOben: unten - h });
-  }
+function Rueckblickmarke({ t }: { t: BandTag }) {
+  const wort = t.rueckblick ? (RUECKBLICK_WORT[t.rueckblick] ?? t.rueckblick) : null;
+  if (!wort) return <div className="py-2 text-[11.5px] text-faint">—</div>;
+  const [punkt, farbe] =
+    t.rueckblick === "gemacht"
+      ? ["bg-brand", "text-muted"]
+      : t.rueckblick === "ausgefallen"
+        ? ["bg-rose-500", "text-rose-600 dark:text-rose-400"]
+        : t.rueckblick === "ruhetag"
+          ? ["bg-tick", "text-faint"]
+          : ["bg-amber-500", "text-amber-700 dark:text-amber-400"];
   return (
-    <g>
-      {lagen.map(({ e, offen, h, yOben }, i) => {
-        const breite = spalte - 8;
-        const fuellung =
-          e.typ === "kraft" ? `url(#${patternId}-kraft)` : e.typ === "fix" ? `url(#${patternId}-fix)` : e.typ === "wettkampf" ? "var(--wettkampf, #d97706)" : "currentColor";
-        const dashed = offen || e.grob;
-        const block = (
-          <g key={e.id ?? i} className="text-brand">
-            <rect
-              x={x0 + 4}
-              y={yOben}
-              width={breite}
-              height={h}
-              rx={3}
-              fill={offen ? "none" : fuellung}
-              opacity={offen ? 1 : e.typ === "kraft" || e.typ === "fix" ? 0.9 : deckkraft(e.typ)}
-              stroke={dashed ? "currentColor" : e.typ === "fix" ? "var(--tick)" : "none"}
-              strokeWidth={dashed ? 1.2 : 0}
-              strokeDasharray={dashed ? "3 3" : undefined}
-              className={e.typ === "wettkampf" ? "fill-amber-500" : ""}
-            />
-            {e.vereinbart ? <circle cx={x0 + breite - 2} cy={yOben + 6} r={2.2} className="fill-ink" /> : null}
-            {!kompakt && h >= 26 && breite >= 70 ? (
-              <>
-                <text x={x0 + 10} y={yOben + 15} fontSize={11} fontWeight={500} className={deckkraft(e.typ) >= 0.68 && !offen && e.typ !== "kraft" && e.typ !== "fix" ? "fill-[color:var(--brand-foreground)]" : "fill-ink"}>
-                  {kuerze(kurzTitel(e.titel), Math.floor((breite - 14) / 6.4))}
-                </text>
-                <text x={x0 + 10} y={yOben + 29} fontSize={10.5} className={deckkraft(e.typ) >= 0.68 && !offen && e.typ !== "kraft" && e.typ !== "fix" ? "fill-[color:var(--brand-foreground)] opacity-85" : "fill-muted"}>
-                  {offen ? "Dauer offen" : `${dauerKurz(e.dauerMin!)}${e.typLabel && e.typLabel !== "Fixtermin" ? ` · ${e.typLabel}` : ""}`}
-                </text>
-              </>
-            ) : h >= 14 ? (
-              <text x={x0 + spalte / 2} y={yOben + h / 2 + 3.5} fontSize={kompakt ? 9 : 10} textAnchor="middle" className={deckkraft(e.typ) >= 0.68 && !offen && e.typ !== "kraft" && e.typ !== "fix" ? "fill-[color:var(--brand-foreground)]" : "fill-ink"}>
-                {offen ? (kompakt ? "?" : "offen") : dauerKurz(e.dauerMin!).replace(" Min", "'")}
-              </text>
-            ) : null}
-          </g>
-        );
-        return block;
-      })}
-    </g>
+    <div className={`flex items-start gap-1.5 py-1.5 text-[11.5px] leading-tight ${farbe}`}>
+      <span aria-hidden="true" className={`mt-[5px] inline-block h-1.5 w-1.5 shrink-0 rounded-full ${punkt}`} />
+      <span className="min-w-0">
+        {wort}
+        {t.rueckblickText ? <span className="block text-faint">{t.rueckblickText}</span> : null}
+      </span>
+    </div>
   );
 }
 
-function kuerze(s: string, n: number): string {
-  if (n < 4) return "";
-  return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s;
+/** Die Einheit im Klartext — alles, was man ueber sie wissen und mit ihr tun kann. */
+function Karte({
+  t,
+  e,
+  garminVerbunden,
+  schliessen,
+}: {
+  t: BandTag;
+  e: BandEinheit;
+  garminVerbunden: boolean;
+  schliessen: () => void;
+}) {
+  return (
+    <div className="mt-3 rounded-[8px] border border-hairline bg-surface px-4 py-3.5">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[11.5px] uppercase tracking-[0.08em] text-faint">
+            {tagMitDatum(t.date)}
+            {t.heute ? " · heute" : ""}
+          </p>
+          {t.wettkaempfe.map((r) => (
+            <p key={r.raceId} className="mt-1 text-[13.5px] font-medium text-amber-700 dark:text-amber-400">
+              {r.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}: {r.name}
+              {r.kind === "trainingslager" ? "" : ` · Prio ${r.priority}`}
+            </p>
+          ))}
+          <h4 className="mt-1 font-[family-name:var(--font-display)] text-[20px] font-medium leading-tight text-ink">{e.titel}</h4>
+          <p className="tnum mt-1 text-[12.5px] text-muted">{kennzahlen(e).join(" · ")}</p>
+        </div>
+        <button
+          type="button"
+          onClick={schliessen}
+          aria-label="Schliessen"
+          className="-mr-1 -mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink"
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+
+      {e.detail ? <p className="mt-2 max-w-[75ch] text-[13.5px] leading-relaxed text-muted">{e.detail}</p> : null}
+
+      <UhrZeile e={e} garminVerbunden={garminVerbunden} />
+    </div>
+  );
+}
+
+/**
+ * Uhr-Status und -Bedienung. Seit die Schrittfolge erst beim Push entsteht
+ * (lib/watchStepGen.ts), ist jede Einheit jederzeit pushbar; nur der
+ * Bulk-Push bleibt auf sieben Tage begrenzt. "Auf der Uhr" steht nur, wenn
+ * der Push tatsaechlich gelungen ist.
+ */
+function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boolean }) {
+  if (!e.watchEligible) return null;
+  const knopf = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink hover:decoration-ink";
+  const punkt = (k: string) => <span aria-hidden="true" className={`inline-block h-1.5 w-1.5 rounded-full ${k}`} />;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-hairline pt-2.5 text-[12.5px]">
+      {e.watchStatus === "pushed" ? (
+        <>
+          <span className="flex items-center gap-1.5 text-ink">
+            {punkt("bg-brand")}
+            Auf der Uhr
+          </span>
+          {e.watchPushError ? <span className="text-rose-600 dark:text-rose-400">Entfernen fehlgeschlagen: {e.watchPushError}</span> : null}
+          {e.id ? (
+            <>
+              <form action={pushWorkoutToWatchAction.bind(null, e.id)}>
+                <button type="submit" className={knopf}>
+                  Erneut pushen
+                </button>
+              </form>
+              <form action={removeWorkoutFromWatchAction.bind(null, e.id)}>
+                <button type="submit" className={knopf}>
+                  Von der Uhr entfernen
+                </button>
+              </form>
+            </>
+          ) : null}
+        </>
+      ) : e.watchStatus === "push_failed" ? (
+        <>
+          <span className="flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
+            {punkt("bg-rose-500")}
+            Push fehlgeschlagen{e.watchPushError ? `: ${e.watchPushError}` : ""}
+          </span>
+          {e.id ? (
+            <form action={pushWorkoutToWatchAction.bind(null, e.id)}>
+              <button type="submit" className={knopf}>
+                Erneut versuchen
+              </button>
+            </form>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <span className="flex items-center gap-1.5 text-muted">
+            {punkt("bg-amber-500")}
+            Bereit für die Uhr
+          </span>
+          {e.id && garminVerbunden ? (
+            <form action={pushWorkoutToWatchAction.bind(null, e.id)}>
+              <button type="submit" className={knopf}>
+                Jetzt auf die Uhr pushen
+              </button>
+            </form>
+          ) : null}
+        </>
+      )}
+      {/* 17.3: die Datei gibt es immer — der Weg auf Polar, Suunto, COROS, Wahoo. */}
+      {e.id ? (
+        <a href={`/api/workout/${e.id}/fit`} className={knopf} download>
+          .fit laden
+        </a>
+      ) : null}
+    </div>
+  );
 }
