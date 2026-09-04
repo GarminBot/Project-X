@@ -848,6 +848,15 @@ und damit **kein Extra mehr, sondern Teil der Einrichtung**:
    durch dieselbe atomare Tagesreservierung wie bei den ungefragten Nachrichten.
    Ohne diesen Job bleibt es bei Vercels drei Tages-Ticks (03:30/11:30/19:30 UTC) — bei vier
    Konten reicht das, bei mehr Athleten trägt sich ein Rückstand an Neuaufbauten über Tage.
+7. **Dritter Cronjob für den Verfall der HealthKit-Rohwerte** (nur nötig, sobald jemand die
+   iOS-Sync-App nutzt), URL
+   `https://<deine-Domain>/api/cron/healthkit-compact?secret=<CRON_SECRET>`, Intervall
+   **einmal täglich** (z.B. 04:00). Er löscht Hochfrequenz-Rohwerte (Puls, Schritte, Energie,
+   Distanzen, Leistung) nach 30 Tagen — nachdem ihre Stunde als Stundenwert verdichtet ist —
+   und lässt Tageswerte, Schlaf, Zyklus und Workouts unangetastet
+   (`AUFTRAG-IOS-SYNC-APP.md`, Abschnitt 2.1). Ohne den Job wächst der Tresor um rund 1 MB
+   pro Tag und Athlet mit Apple Watch; es geht nichts kaputt, es wird nur voll. Das Ergebnis
+   steht auf `/admin` unter den Cron-Läufen.
 
 ## 13b. Wächter über den Takt (läuft von selbst)
 

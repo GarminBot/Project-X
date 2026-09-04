@@ -1,6 +1,6 @@
 # Auftrag: iOS-Sync-App (HealthKit → AI-Coach)
 
-**Stand:** 2026-09-04 · **Status:** Plan, Entscheidungen D1–D8 sind gefallen (Abschnitt 2). Nichts gebaut, nichts angelegt — Phase 1 wartet auf das Startzeichen, Phase 2–5 auf die Apple-Mitgliedschaft.
+**Stand:** 2026-09-04 · **Status:** Phase 1 (Server) gebaut, getestet, in Produktion (Migration `0087`). Phase 2–5 warten auf die Apple-Mitgliedschaft. Was Phase 1 konkret hinterlassen hat, steht unter „Phase 1 — Ergebnis" in Abschnitt 4.
 
 **Ziel in einem Satz:** Eine kleine iOS-App, die auf dem iPhone des Athleten ALLE lesbaren Apple-Health-Daten einsammelt und an unseren Server schickt — beim Öffnen garantiert, im Hintergrund so oft, wie iOS es zulässt — und damit Health Auto Export und den Kurzbefehl ersetzt.
 
@@ -9,7 +9,7 @@
 | Phase | Inhalt | Braucht Apple-Konto? | Stand |
 |---|---|---|---|
 | 0 | Voraussetzungen und Entscheidungen (du) | — | offen |
-| 1 | Server: Landetabelle, Sync-Endpunkt, Abbildung, Diagnose, Kopplung | nein | offen |
+| 1 | Server: Landetabelle, Sync-Endpunkt, Abbildung, Diagnose, Kopplung | nein | ✅ gebaut 04.09.2026 — 29 Tests, Migration `0087` lokal und produktiv |
 | 2 | App-Gerüst, Kopplung, Vordergrund-Sync, erster Dev-Build auf dein iPhone | ja | offen |
 | 3 | Hintergrund: Background Delivery, Aufgaben-Netz, Messung auf dem Gerät | ja | offen |
 | 4 | Vollständigkeit: alle Typen, Workouts mit Verlauf, Löschungen, Zyklus nach Einwilligung, Speicher-Entscheid | ja | offen |
@@ -99,7 +99,7 @@ Das Token steht damit einmal im Link auf einer eingeloggten Seite und wird nur a
 **Sync-Lauf (ein Ablauf für alle Auslöser):**
 
 1. Für jeden angeforderten Typ eine Anker-Abfrage (`queryQuantitySamplesWithAnchor` bzw. Category/Workout/Correlation). Der Anker steht pro Typ auf dem Gerät; die Antwort enthält neue UND gelöschte Samples.
-2. Hochfrequenz-Typen (D1) werden auf dem Gerät zu Stundenwerten verdichtet; für Workouts wird der Verlauf (Puls, Distanz, Leistung, Trittfrequenz je Zeitscheibe) aus dem Workout-Zeitraum gelesen und an das Workout gehängt.
+2. Hochfrequenz-Typen gehen ROH mit (D1: alles). Die Stundenwerte entstehen auf dem SERVER beim Empfang (2.1), nicht auf dem Gerät — eine Verdichtung an zwei Orten wären zwei Wahrheiten, und die App bleibt damit ein Transportweg ohne eigene Rechenregeln. Für Workouts liest die App den Verlauf (Puls, Distanz, Leistung, Trittfrequenz je Zeitscheibe) aus dem Workout-Zeitraum und hängt ihn an das Workout.
 3. Alles landet in der Outbox (Datei, vom Backup ausgeschlossen), in Batches unter 2 MB (Vercels Grenze für Anfragekörper ist 4.5 MB).
 4. Upload Batch für Batch; erst nach der Bestätigung des Servers wird der Anker des Typs fortgeschrieben. Scheitert der Upload, bleibt die Outbox liegen und der nächste Auslöser versucht es erneut. Der Server ist idempotent über die HealthKit-UUID, ein doppelter Upload ist harmlos.
 5. Completion-Handler der Background Delivery erst am Ende rufen (sonst stellt HealthKit nach drei Fehlversuchen die Zustellung ein).
@@ -176,6 +176,34 @@ Was in HealthKit NICHT steht und deshalb weiterhin nur über die Hersteller-Anbi
 - Tests: Idempotenz (derselbe Batch zweimal = einmal), Löschung, Quellenfilter, Einwilligung (Zyklus-Sample ohne Einwilligung wird verworfen und NICHT in der Landetabelle abgelegt), Batch-Grenze, Wächter für die Art.-9-Liste. Verifikation mit einem nachgebauten Batch per HTTP gegen die lokale DB, im Format, das die App in Phase 2 schickt.
 
 **Stopp.** Ergebnis: Der Server nimmt Batches an; der Kurzbefehl läuft unverändert weiter.
+
+#### Phase 1 — Ergebnis (04.09.2026)
+
+**Was jetzt existiert:**
+
+| Stück | Wo | Was es tut |
+|---|---|---|
+| Typen-Tabelle | `web/lib/healthkit/typen.ts` | 194 HealthKit-Typen (davon 18 Zyklus-Familie, 44 mit Verfall) mit Familie, Klasse, Einheit, Frist, Zyklus-Flag und Abbildung; `typenFuer(einwilligung)` ist die Liste, die der Server der App schickt. Abhängigkeitsfrei, damit die App sie in Phase 2 importieren kann. |
+| Batch-Parser | `web/lib/healthkit/batch.ts` | Format v1 prüfen; kaputtes Sample fällt einzeln mit Grund, kaputter Batch als Ganzes. |
+| Tresor | `web/lib/healthkit/tresor.ts` + Migration `0087` | `healthkit_samples` (Upsert über Apples UUID), `healthkit_series` (Stundenwerte, bei jedem Empfang aus den Rohzeilen NEU gerechnet — deshalb idempotent und löschsicher), `healthkit_sync_state`, Verfall, Widerruf, Übersicht. |
+| Abbildung | `web/lib/healthkit/abbildung.ts` | Aus dem Tresor (nicht aus dem Batch!) in `health_metrics` (Schlaf mit Phasen, Ruhepuls, HRV, VO2max, Schritte, Gewicht, Atmung, SpO2, Handgelenktemperatur, Zyklus), `activities` (Workouts mit Verlauf in `workout_series`) und `meals` (Tagesbilanz je Ernährungs-App). |
+| Ablauf | `web/lib/healthkit/verarbeite.ts` | Einwilligung → Quellenfilter (D3) → Speichern/Löschen/Zustand → Abbilden → Lauf-Notiz → proaktiver Anstoss. |
+| Endpunkt | `POST /api/connections/apple-health/sync` | Bearer-Token wie beim Kurzbefehl, antwortet mit `typesWanted`, `rejected` mit Grund, `consent`. |
+| Verfall | `GET /api/cron/healthkit-compact` | täglich, DEPLOYMENT §13 Punkt 7. |
+| Kopplung | `/verbindungen` | QR-Code (serverseitig als SVG) und Knopf „Auf diesem iPhone koppeln" (`aicoach-sync://pair?token=…&url=…`, `web/lib/syncAppLink.ts`). TestFlight-Link erscheint, sobald `SYNC_APP_TESTFLIGHT_URL` gesetzt ist (Phase 5). |
+| Sichtbarkeit | `/verbindungen`, `/admin` | Letzter Lauf mit Auslöser (grün bis 6 h, gelb bis 24 h, rot danach); auf `/admin` dazu Tresor-Umfang, Stundenwerte, Tabellengrösse in MB und „nie gesehene" Typen — die einzige Diagnose für eine verweigerte Leseberechtigung. |
+
+**Drei Entwurfsentscheidungen, die erst beim Bauen fielen:**
+
+1. **Abbildung aus dem Tresor, nicht aus dem Batch.** Ein Batch ist ein Ausschnitt; käme die Nacht in zwei Uploads, überschriebe der zweite den vollständigen Schlafwert mit einem kleineren. Der Batch bestimmt nur, WELCHE Tage neu zu rechnen sind — gerechnet wird aus allen Zeilen dieser Tage. Damit sind Wiederholung und Löschung derselbe Weg.
+2. **Stundenwerte werden neu gerechnet, nicht addiert.** Inkrementell hätte ein erneuter Upload derselben UUID doppelt gezählt. Und `sum` ist das Maximum der Summen je schreibender App, nicht die Summe über alle — iPhone und Watch zählen dieselben Schritte (im Test: 500 statt 980).
+3. **Stundenwerte entstehen auf dem Server, nicht auf dem Gerät** (Korrektur zu 3.1). Die App bleibt ein Transportweg ohne Rechenregeln; eine Verdichtung an zwei Orten wären zwei Wahrheiten.
+
+**Verifiziert:** 29 Tests — 22 ohne Datenbank (Typen-Wächter, Parser, Projektionen mit Zeitzonen-, Schlaf-, Schritte- und Ernährungsregeln) und 7 gegen die echte lokale Datenbank durch den tatsächlichen Verarbeitungspfad und den Route-Handler: derselbe Batch zweimal ist einmal; eine Löschung rechnet die Stunde neu und nimmt das Workout aus `activities`; Garmin-Samples werden gespeichert, markiert und weder abgebildet noch verdichtet; Zyklus-Samples ohne Einwilligung werden abgelehnt und liegen NICHT im Tresor, der Widerruf löscht die Rohzeilen; der Verfall verdichtet die Stunde, bevor er löscht, und lässt Category und junge Zeilen stehen; falsches Token 401, GET 405, kaputtes JSON 400; ein gelöschtes Konto lässt in keiner Tabelle etwas zurück. Migration `0087` lokal und produktiv, RLS auf allen drei Tabellen bestätigt.
+
+**Nebenbefund:** `drizzle-kit generate` wollte in derselben Migration `users.password_hash` und `users.token_version` DROPPEN (seit dem Supabase-Auth-Umbau nicht mehr im Schema, in der Datenbank aber noch da) und `ohne_budgetlimit` ein zweites Mal anlegen (Migration `0086` war von Hand geschrieben, der Snapshot kannte die Spalte nicht). Beide Statements sind aus `0087` entfernt; der Snapshot ist jetzt auf Stand, ein späteres `generate` erzeugt sie nicht mehr. Die beiden toten Spalten auf `users` sind ein eigener Schritt (erst Code, dann Drop — CLAUDE.md, Migrationen).
+
+**Was Phase 2 vom Server bekommt:** das Wire-Format in `batch.ts`, die Typenliste in der Antwort, `syncAppPairAus()` zum Zerlegen des Kopplungs-Links, und die Kennungen im Verlauf (`reihen.heartRate|distance|power|cadence`).
 
 ### Phase 2 — App-Gerüst und Vordergrund-Sync
 

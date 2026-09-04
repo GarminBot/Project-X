@@ -7,6 +7,7 @@
 import {
   boolean,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -1182,12 +1183,35 @@ export const activities = pgTable(
     // sind verschiedene Zustaende.
     stravaSegments: jsonb("strava_segments").$type<StravaSegmentErgebnis[]>(),
     stravaSegmentsAt: timestamp("strava_segments_at", { withTimezone: true }),
+    /**
+     * Verlauf INNERHALB der Einheit aus HealthKit (Puls, Distanz, Leistung,
+     * Trittfrequenz je Zeitscheibe) — nur bei Quelle "Apple Health".
+     *
+     * Haengt an der Aktivitaet und NICHT in healthkit_samples, weil er dort
+     * dem 30-Tage-Verfall unterlaege (AUFTRAG-IOS-SYNC-APP.md, 2.1): die
+     * Ausfuehrungs-Engine (lib/execution.ts — VI, Drift, EF) ist der einzige
+     * Leser, der Sekundenaufloesung braucht, und sie liest innerhalb eines
+     * Workouts. Also lebt der Verlauf so lange wie die Einheit selbst.
+     */
+    workoutSeries: jsonb("workout_series").$type<WorkoutVerlauf>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // NULL externalId (manuell erfasste Aktivitäten) kollidiert nie — Postgres
   // behandelt jedes NULL in einer Unique-Constraint als eigenständig.
   (t) => [unique("activities_user_external_unique").on(t.userId, t.externalId)],
 );
+
+/**
+ * Zeitreihen einer Einheit, wie die Sync-App sie aus HealthKit schneidet.
+ * `reihen` ist nach Kennung geordnet ("heartRate", "distance", "power",
+ * "cadence"); jede Reihe hat einen Eintrag je Zeitscheibe im Abstand
+ * `schrittSek` ab `startAt`, null = keine Messung in dieser Scheibe.
+ */
+export type WorkoutVerlauf = {
+  schrittSek: number;
+  startAt: string;
+  reihen: Record<string, (number | null)[]>;
+};
 
 // ── Strava-Segmente einer Einheit (activities.stravaSegments) ───────────────
 //
@@ -1445,6 +1469,19 @@ export const healthMetrics = pgTable(
      * gerendert.
      */
     menstrualFlow: text("menstrual_flow"),
+    /**
+     * Die App, die den Wert URSPRUENGLICH geschrieben hat — nur bei Quelle
+     * "Apple Health" gesetzt (z.B. "Apple Watch", "Oura", "Cronometer").
+     *
+     * `source` bleibt "Apple Health", weil daran Quellen-Prioritaet und
+     * Zusammenfuehrung haengen (lib/healthMerge.ts). Aber "laut Apple Health"
+     * sagt dem Athleten nichts: Apple Health misst nichts, es sammelt. Was er
+     * lesen will, ist "laut Apple Watch". Deshalb ein eigenes Feld statt
+     * eines neuen source-Werts — ein neuer source-Wert muesste in JEDER
+     * Prioritaetsliste stehen, und das ist genau die Liste, die dieses Projekt
+     * schon einmal vierfach von Hand gepflegt hat.
+     */
+    origin: text("origin"),
   },
   (t) => [unique("health_metrics_user_date_source_unique").on(t.userId, t.date, t.source)],
 );
@@ -2080,7 +2117,10 @@ export const coachMessages = pgTable("coach_messages", {
  * nur der Speicher die Regel: /ernaehrung zeigte 2'800 kcal, der Coach sagte im
  * selben Moment 4'100.
  */
-export const EXTERNE_TAGESBILANZ_QUELLEN: ReadonlySet<string> = new Set(["Cronometer"]);
+// MyFitnessPal und Yazio kommen ueber die Sync-App denselben Weg wie
+// Cronometer (Tagessumme aus HealthKit, lib/healthkit/abbildung.ts) und
+// gelten deshalb ebenso als Tagesbilanz.
+export const EXTERNE_TAGESBILANZ_QUELLEN: ReadonlySet<string> = new Set(["Cronometer", "MyFitnessPal", "Yazio"]);
 
 export const meals = pgTable("meals", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -2482,4 +2522,118 @@ export const rechercheCache = pgTable(
     // Fuer das Aufraeumen alter Zeilen.
     index("recherche_cache_created_idx").on(t.createdAt),
   ],
+);
+
+// ── HEALTHKIT-TRESOR (Sync-App, AUFTRAG-IOS-SYNC-APP.md Phase 1) ─────────────
+//
+// Die iOS-Sync-App schickt ALLES, was sie aus HealthKit lesen kann, hierher.
+// Drei Tabellen, drei Rollen:
+//
+//   healthkit_samples    der Tresor — jedes Sample als Zeile, Schluessel ist
+//                        Apples eigene UUID (Idempotenz ueber Uploads hinweg,
+//                        Loeschungen per HKDeletedObject). Hochfrequenz-Typen
+//                        verfallen nach ROH_FRIST_HOCHFREQUENZ_TAGE
+//                        (lib/healthkit/typen.ts), der Rest bleibt.
+//   healthkit_series     die Verdichtung — je Athlet, Typ und Stunde
+//                        min/avg/max/Summe/Anzahl. Entsteht BEIM EMPFANG,
+//                        nicht erst beim Loeschen: so kann der Verfall keine
+//                        Luecke reissen, die eine Engine spaeter vermisst.
+//   healthkit_sync_state je Athlet und Typ "zuletzt gesehen". Die einzige
+//                        Diagnose fuer eine VERWEIGERTE Leseberechtigung —
+//                        Apple verbirgt die vor der App, ein nie gesehener
+//                        Typ ist deshalb von aussen nicht von "keine Daten"
+//                        zu unterscheiden.
+//
+// Was NICHT hier landet: der Verlauf innerhalb eines Workouts (activities.
+// workoutSeries, unterliegt keinem Verfall) und die abgebildeten Tageswerte
+// (health_metrics, activities, meals — dieselben Projektionen wie beim
+// Kurzbefehl-Ingest, siehe lib/healthkit/abbildung.ts).
+
+export const healthkitSamples = pgTable(
+  "healthkit_samples",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Apples HKObject.uuid — stabil ueber Uploads, Grundlage fuer Upsert und Loeschung. */
+    hkUuid: text("hk_uuid").notNull(),
+    /** quantity | category | workout | correlation | characteristic */
+    family: text("family").notNull(),
+    /** Voller HealthKit-Identifier, z.B. HKQuantityTypeIdentifierStepCount. */
+    type: text("type").notNull(),
+    startAt: timestamp("start_at", { withTimezone: true }).notNull(),
+    endAt: timestamp("end_at", { withTimezone: true }).notNull(),
+    /**
+     * Zeitzonen-Versatz des Geraets in Minuten beim Upload (D8). Die
+     * Zeitpunkte selbst sind UTC; ohne den Versatz waere "welcher Tag" eine
+     * Rateaufgabe — ein Nachtende um 23:30 UTC ist lokal der Folgetag.
+     */
+    tzOffsetMin: integer("tz_offset_min"),
+    value: doublePrecision("value"),
+    unit: text("unit"),
+    /** Bei Category-Samples der Rohwert (z.B. sleepAnalysis 3 = asleepCore). */
+    categoryValue: integer("category_value"),
+    /** Bundle-ID der SCHREIBENDEN App (com.garmin.connect.mobile, com.apple.health…). */
+    sourceBundle: text("source_bundle"),
+    sourceName: text("source_name"),
+    device: text("device"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    /**
+     * Gesetzt, wenn die Zeile bewusst NICHT abgebildet wird — z.B.
+     * "garmin-direkt": der Anbieter ist direkt verbunden, der Wert kaeme
+     * doppelt (D3). Gespeichert wird trotzdem: es ist die einzige Diagnose,
+     * wenn der direkte Sync einmal ausfaellt.
+     */
+    skipReason: text("skip_reason"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("healthkit_samples_user_uuid_unique").on(t.userId, t.hkUuid),
+    index("healthkit_samples_user_type_end_idx").on(t.userId, t.type, t.endAt),
+    // Fuer den Verfall: er laeuft ueber alle Athleten nach Typ und Alter.
+    index("healthkit_samples_type_end_idx").on(t.type, t.endAt),
+  ],
+);
+
+export const healthkitSeries = pgTable(
+  "healthkit_series",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    /** Beginn der Stunde in der Zeitzone des Geraets, als UTC-Zeitpunkt. */
+    hourStart: timestamp("hour_start", { withTimezone: true }).notNull(),
+    min: doublePrecision("min"),
+    max: doublePrecision("max"),
+    avg: doublePrecision("avg"),
+    sum: doublePrecision("sum"),
+    count: integer("count").notNull().default(0),
+    unit: text("unit"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("healthkit_series_user_type_hour_unique").on(t.userId, t.type, t.hourStart),
+    index("healthkit_series_user_type_idx").on(t.userId, t.type),
+  ],
+);
+
+export const healthkitSyncState = pgTable(
+  "healthkit_sync_state",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    /** Juengster endAt, den wir fuer diesen Typ je gesehen haben. */
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    /** Wann der letzte Batch mit diesem Typ ankam (auch ohne neue Werte). */
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    lastTrigger: text("last_trigger"),
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [unique("healthkit_sync_state_user_type_unique").on(t.userId, t.type)],
 );

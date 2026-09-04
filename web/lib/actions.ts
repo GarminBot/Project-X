@@ -1,6 +1,8 @@
 "use server";
 
 import { randomBytes, createHash } from "node:crypto";
+import { syncAppPairLink, testflightLink } from "./syncAppLink";
+import { syncAppQrSvg } from "./syncAppQr";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
@@ -456,8 +458,8 @@ export async function syncAllProvidersAction() {
 // Providern) — das Klartext-Token wird nur einmal bei der Erzeugung gezeigt,
 // wie ein API-Key.
 export async function connectAppleHealthAction(
-  _prevState: { token: string; ingestUrl: string; readyUrl: string; shortcutUrl: string | null } | null,
-): Promise<{ token: string; ingestUrl: string; readyUrl: string; shortcutUrl: string | null }> {
+  _prevState: { token: string; ingestUrl: string; readyUrl: string; shortcutUrl: string | null; pairLink: string; qrSvg: string; testflightUrl: string | null } | null,
+): Promise<{ token: string; ingestUrl: string; readyUrl: string; shortcutUrl: string | null; pairLink: string; qrSvg: string; testflightUrl: string | null }> {
   const user = await requireUser();
   const token = randomBytes(24).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -466,6 +468,7 @@ export async function connectAppleHealthAction(
 
   const base = process.env.APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
   const ingestUrl = `${base}/api/connections/apple-health/ingest`;
+  const pairLink = syncAppPairLink(token, base);
   return {
     token,
     ingestUrl,
@@ -484,6 +487,12 @@ export async function connectAppleHealthAction(
     // dieser vorbereitete Link ist prinzipiell nicht moeglich, siehe
     // lib/appleShortcutLink.ts.
     shortcutUrl: process.env.APPLE_HEALTH_SHORTCUT_URL ?? null,
+    // Die iOS-Sync-App (AUFTRAG-IOS-SYNC-APP.md, 2.2): derselbe Token, aber
+    // als Kopplungs-Link fuer die App — als QR-Code fuer den Laptop und als
+    // Knopf fuer das iPhone. Der Server-Endpunkt dahinter ist ../sync.
+    pairLink,
+    qrSvg: await syncAppQrSvg(pairLink),
+    testflightUrl: testflightLink(),
   };
 }
 

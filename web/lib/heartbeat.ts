@@ -67,6 +67,7 @@ export type PulsId =
   | "lauf-morning-briefing"
   | "lauf-nutrition-check"
   | "lauf-plan-review"
+  | "lauf-healthkit-compact"
   | "kontingent-strava"
   // Anwendungsweite Pause nach einem 429. Anwendungsweit ist hier richtig und
   // steht so im Code: ein Strava-429 heisst nicht "bei diesem Athleten stimmt
@@ -187,7 +188,7 @@ export function alterMinuten(puls: Puls | null, jetzt = Date.now()): number | nu
  * es, es braucht keine Migration, und mehr als den letzten Lauf will hier
  * niemand lesen. Wirft nie — dieselbe Regel wie bei merkePuls.
  */
-export type CronRoute = "activity-check" | "morning-briefing" | "nutrition-check" | "plan-review";
+export type CronRoute = "activity-check" | "morning-briefing" | "nutrition-check" | "plan-review" | "healthkit-compact";
 
 export async function merkeLauf(
   route: CronRoute,

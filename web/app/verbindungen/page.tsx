@@ -288,6 +288,20 @@ const PLANNED_PROVIDERS: { name: string; description: string; requires: string }
 ];
 
 /**
+ * Letzter Lauf der iOS-Sync-App (connections.meta.syncApp), fertig fuer die
+ * Anzeige — Zeitspanne serverseitig gerechnet, aus demselben Grund wie beim
+ * Eingang darunter.
+ */
+function syncAppStand(meta: Record<string, unknown> | null) {
+  type Lauf = { at?: string; trigger?: string; samples?: number; app?: string };
+  const l = (meta?.syncApp as { letzterLauf?: Lauf } | undefined)?.letzterLauf;
+  if (!l?.at) return null;
+  const min = Math.round((Date.now() - Date.parse(l.at)) / 60000);
+  const text = min < 1 ? "gerade eben" : min < 60 ? `vor ${min} Min` : min < 1440 ? `vor ${Math.round(min / 60)} Std` : `vor ${Math.round(min / 1440)} Tagen`;
+  return { wann: text, trigger: l.trigger ?? "unbekannt", samples: l.samples ?? 0, app: l.app ?? "?", veraltetMin: min };
+}
+
+/**
  * Letzter Eingang am Apple-Health-Endpunkt, fertig fuer die Anzeige.
  *
  * Die Zeitspanne wird HIER gerechnet und nicht in der Client-Komponente:
@@ -678,6 +692,7 @@ export default async function VerbindungenPage({
                 <AppleHealthConnect
                   connected={Boolean(connection)}
                   eingang={appleHealthEingang(connection?.meta as Record<string, unknown> | null)}
+                  syncApp={syncAppStand(connection?.meta as Record<string, unknown> | null)}
                   istAdmin={istAdmin}
                 />
               ) : connection ? (

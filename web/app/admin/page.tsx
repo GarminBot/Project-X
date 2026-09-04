@@ -33,6 +33,9 @@ import {
   ladeWahl,
 } from "@/lib/llm/modellWahl";
 import { loadAthleteState } from "@/lib/engines/state";
+import { syncStateFuer, tresorUebersicht } from "@/lib/healthkit/tresor";
+import { getSyncAppSpur } from "@/lib/healthkit/verarbeite";
+import { hkTyp } from "@/lib/healthkit/typen";
 import { entscheideTageslage, entscheideNachTraining } from "@/lib/engines/decision";
 import { selectRelevantMemory } from "@/lib/engines/memory";
 import { schnellAntwort } from "@/lib/engines/quickReply";
@@ -316,6 +319,16 @@ export default async function AdminPage({
   }
 
   const state = await loadAthleteState(gewaehlt.userId);
+  // Der HealthKit-Tresor der Sync-App (AUFTRAG-IOS-SYNC-APP.md, Phase 1):
+  // Umfang, letzter Lauf, "zuletzt gesehen" je Typ. Letzteres ist die einzige
+  // Diagnose fuer eine verweigerte Leseberechtigung — Apple verbirgt die vor
+  // der App, ein nie gesehener Typ sieht von aussen aus wie "keine Daten".
+  const [tresor, syncApp, syncZustand] = await Promise.all([
+    tresorUebersicht(gewaehlt.userId).catch(() => null),
+    getSyncAppSpur(gewaehlt.userId).catch(() => null),
+    syncStateFuer(gewaehlt.userId).catch(() => []),
+  ]);
+  const syncAlterMin = syncApp?.alterMin ?? null;
   // Genau die Werte, mit denen dieser Zustand gerechnet wurde — nicht ein
   // zweiter Ladevorgang, der zwischendurch etwas anderes liefern könnte.
   const cfg = state.settings;
@@ -426,7 +439,7 @@ export default async function AdminPage({
   // Die Zahlen des letzten Laufs je Route — seit merkeLauf persistiert, vorher
   // standen sie nur im Antwortkoerper, den der Cron-Dienst wegwirft.
   const laeufe = await Promise.all(
-    (["activity-check", "morning-briefing", "nutrition-check", "plan-review"] as const).map(async (r) => ({
+    (["activity-check", "morning-briefing", "nutrition-check", "plan-review", "healthkit-compact"] as const).map(async (r) => ({
       route: r,
       puls: await lesePuls(`lauf-${r}` as never),
     })),
@@ -1084,6 +1097,90 @@ export default async function AdminPage({
               </>
             );
           })()
+        )}
+      </Karte>
+
+      {/* Der HealthKit-Tresor der iOS-Sync-App (AUFTRAG-IOS-SYNC-APP.md).
+          Drei Fragen, die sonst nur eine Datenbank-Abfrage beantwortet:
+          Liefert die App noch? Wie gross ist der Tresor? Welche Typen sieht
+          sie NIE — also wo fehlt vermutlich die Leseberechtigung? */}
+      <Karte
+        titel="Sync-App (HealthKit-Tresor)"
+        unter="Was die iOS-App zuletzt geliefert hat, wie viel im Tresor liegt und welche Typen nie ankommen."
+      >
+        {!syncApp && (!tresor || tresor.zeilen === 0) ? (
+          <p className="text-sm text-zinc-500">Noch nichts von der Sync-App — sie ist fuer dieses Konto nicht gekoppelt oder hat noch nie geliefert.</p>
+        ) : (
+          <>
+            {syncApp && syncAlterMin != null && (
+              <>
+                <Zeile
+                  k="Letzter Lauf"
+                  v={`${new Date(syncApp.letzterLauf.at).toLocaleString("de-CH", { timeZone: "Europe/Zurich" })} (vor ${syncAlterMin} Min, ${syncApp.letzterLauf.trigger})`}
+                  ton={syncAlterMin <= 360 ? "gut" : syncAlterMin <= 1440 ? "warn" : "schlecht"}
+                />
+                <Zeile
+                  k="Letzter Batch"
+                  v={`${syncApp.letzterLauf.samples} Werte · ${syncApp.letzterLauf.neu} neu, ${syncApp.letzterLauf.aktualisiert} aktualisiert, ${syncApp.letzterLauf.deleted} geloescht, ${syncApp.letzterLauf.rejected} abgelehnt · ${syncApp.letzterLauf.dauerMs} ms`}
+                  ton={syncApp.letzterLauf.rejected > 0 ? "warn" : undefined}
+                />
+                <Zeile k="App" v={`${syncApp.letzterLauf.app}${syncApp.letzterLauf.ios ? ` · iOS ${syncApp.letzterLauf.ios}` : ""}${syncApp.letzterLauf.geraet ? ` · ${syncApp.letzterLauf.geraet}` : ""}`} />
+              </>
+            )}
+            {tresor && (
+              <>
+                <Zeile
+                  k="Tresor"
+                  v={`${tresor.zeilen.toLocaleString("de-CH")} Zeilen · ${tresor.stunden.toLocaleString("de-CH")} Stundenwerte · ${tresor.typenGesehen} Typen gesehen${tresor.tabellenMb != null ? ` · ${tresor.tabellenMb} MB (alle Athleten)` : ""}`}
+                />
+                {Object.keys(tresor.jeKlasse).length > 0 && (
+                  <Zeile
+                    k="→ je Klasse"
+                    v={Object.entries(tresor.jeKlasse)
+                      .sort(([, a], [, b]) => b - a)
+                      .map(([k, n]) => `${k} ${n.toLocaleString("de-CH")}`)
+                      .join(" · ")}
+                  />
+                )}
+                {tresor.aeltestes && tresor.juengstes && (
+                  <Zeile
+                    k="→ Zeitraum"
+                    v={`${tresor.aeltestes.toLocaleDateString("de-CH", { timeZone: "Europe/Zurich" })} bis ${tresor.juengstes.toLocaleString("de-CH", { timeZone: "Europe/Zurich" })}`}
+                  />
+                )}
+              </>
+            )}
+            {syncZustand.length > 0 &&
+              (() => {
+                const nie = syncZustand.filter((z) => !z.lastSeenAt);
+                const gesehen = syncZustand.filter((z) => z.lastSeenAt);
+                const wichtig = ["HKCategoryTypeIdentifierSleepAnalysis", "HKQuantityTypeIdentifierRestingHeartRate", "HKQuantityTypeIdentifierHeartRateVariabilitySDNN", "HKQuantityTypeIdentifierStepCount", "HKQuantityTypeIdentifierHeartRate", "HKWorkoutTypeIdentifier"];
+                const kurz = (id: string) => id.replace(/^HK(Quantity|Category|Characteristic|Workout)TypeIdentifier/, "");
+                return (
+                  <>
+                    <Zeile k="Typen gesehen / nie gesehen" v={`${gesehen.length} / ${nie.length}`} ton={nie.some((z) => wichtig.includes(z.type)) ? "warn" : "gut"} />
+                    {wichtig
+                      .map((id) => syncZustand.find((z) => z.type === id))
+                      .filter((z): z is NonNullable<typeof z> => !!z)
+                      .map((z) => (
+                        <Zeile
+                          key={z.type}
+                          k={`→ ${kurz(z.type)}`}
+                          v={z.lastSeenAt ? `zuletzt ${z.lastSeenAt.toLocaleString("de-CH", { timeZone: "Europe/Zurich" })} · ${z.count} Werte` : "NIE gesehen — Leseberechtigung in Health pruefen"}
+                          ton={z.lastSeenAt ? "gut" : "warn"}
+                        />
+                      ))}
+                    {nie.length > 0 && (
+                      <p className="mt-2 text-xs text-zinc-500">
+                        Nie gesehen (Auszug): {nie.slice(0, 12).map((z) => kurz(z.type)).join(", ")}
+                        {nie.length > 12 ? ` und ${nie.length - 12} weitere` : ""}. Ein Typ, den das Geraet nicht misst, steht hier zu Recht — ein Typ wie Schlaf oder Ruhepuls nicht.
+                        {nie.some((z) => hkTyp(z.type)?.zyklus) ? " Zyklus-Typen erscheinen erst mit Einwilligung." : ""}
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
+          </>
         )}
       </Karte>
 

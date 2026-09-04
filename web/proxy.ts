@@ -34,7 +34,11 @@ const PUBLIC_PREFIXES = [
   // Token) für externe, nicht-eingeloggte Aufrufer (iOS-Kurzbefehl bzw.
   // Cron-Dienst) — ohne diese Ausnahme leitet der Proxy sie fälschlich auf
   // /login um, bevor die Route ihre eigene Prüfung überhaupt sieht.
-  "/api/connections/apple-health/ingest",
+  // Als Praefix, seit es neben dem Kurzbefehl-Ingest den Sync-Endpunkt der
+  // iOS-App gibt (…/sync): beide authentifizieren ueber das persoenliche
+  // Token, kein Cookie. Ein einzeln eingetragener Pfad waere beim naechsten
+  // Endpunkt darunter wieder die stille Umleitung auf /login.
+  "/api/connections/apple-health/",
   "/api/cron/",
   // Server-zu-Server-Aufrufe (Plan-Neuerstellung, Nachhol-Lauf für die
   // proaktiven Nachrichten) ohne Browser/Session dahinter. JEDE Route unter

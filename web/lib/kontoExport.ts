@@ -43,6 +43,11 @@ export const EXPORT_TABELLEN = [
   "deleted_activities",
   "garmin_metrics",
   "health_metrics",
+  // Der HealthKit-Tresor der iOS-Sync-App (AUFTRAG-IOS-SYNC-APP.md): Rohwerte,
+  // Stundenwerte, Sync-Zustand — alles je Athlet, alles gehoert ihm.
+  "healthkit_samples",
+  "healthkit_series",
+  "healthkit_sync_state",
   "link_codes",
   "meals",
   "memory_entries",

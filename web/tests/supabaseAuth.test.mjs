@@ -176,7 +176,10 @@ test("der Proxy laesst die oeffentlichen Pfade unveraendert durch", async (t) =>
     "/passwort-neu",
     "/api/telegram/webhook",
     "/api/whatsapp/webhook",
-    "/api/connections/apple-health/ingest",
+    // Seit der Sync-App als Praefix: darunter liegen der Kurzbefehl-Ingest
+    // (…/ingest) UND der Sync-Endpunkt der iOS-App (…/sync), beide mit
+    // eigenem Bearer-Token.
+    "/api/connections/apple-health/",
     "/api/cron/",
     "/api/internal/",
     "/api/webhooks/strava",
@@ -187,6 +190,17 @@ test("der Proxy laesst die oeffentlichen Pfade unveraendert durch", async (t) =>
     for (const p of PFLICHT) {
       assert.ok(proxy.text.includes(`"${p}"`), `oeffentlicher Praefix fehlt: ${p}`);
     }
+  });
+
+  await t.test("beide Apple-Health-Endpunkte fallen unter den Praefix — mit derselben Regel wie isPublic", () => {
+    // Dieselbe Pruefung wie in proxy.ts (pathname === p || pathname.startsWith(p)),
+    // angewendet auf die Liste, wie sie in der Datei steht.
+    const liste = [...proxy.text.matchAll(/^\s*"(\/[^"]*)",?\s*$/gm)].map((m) => m[1]);
+    const oeffentlich = (pfad) => liste.some((p) => pfad === p || pfad.startsWith(p));
+    assert.ok(oeffentlich("/api/connections/apple-health/ingest"), "Kurzbefehl-Ingest waere still hinter /login");
+    assert.ok(oeffentlich("/api/connections/apple-health/sync"), "Sync-Endpunkt der iOS-App waere still hinter /login");
+    assert.ok(!oeffentlich("/api/connections/strava/authorize"), "andere Verbindungs-Routen bleiben hinter der Sitzung");
+    assert.ok(!oeffentlich("/verbindungen"));
   });
 
   await t.test("die Pruefung steht VOR jeder Supabase-Arbeit", () => {

@@ -1,0 +1,47 @@
+// Kopplungs-Link der iOS-Sync-App (AUFTRAG-IOS-SYNC-APP.md, 2.2).
+//
+// Eigenes URL-Schema, kein Universal Link: ein Universal Link braucht eine
+// Datei auf der Domain UND ein Entitlement in der App, und jede
+// Entitlement-Aenderung kostet einen EAS-Build (20-90 Minuten ohne Mac).
+// Das Schema reicht fuer den ersten Weg; ist die App nicht installiert,
+// passiert beim Tippen nichts — deshalb steht der TestFlight-Link daneben.
+//
+// Abhaengigkeitsfrei, damit die App dieselbe Datei importieren und den Link
+// mit demselben Code wieder zerlegen kann (Phase 2).
+
+export const SYNC_APP_SCHEMA = "aicoach-sync";
+export const SYNC_APP_NAME = "AI-Coach Sync";
+
+/** Vom Betreiber hinterlegter TestFlight-Einladungslink (Phase 5), sonst null. */
+export function testflightLink(): string | null {
+  return process.env.SYNC_APP_TESTFLIGHT_URL?.trim() || null;
+}
+
+/**
+ * aicoach-sync://pair?token=…&url=…
+ *
+ * encodeURIComponent statt URLSearchParams: Letzteres kodiert Leerzeichen als
+ * "+", und ob iOS das in einem eigenen Schema als Leerzeichen liest, ist
+ * nirgends dokumentiert (dieselbe Vorsicht wie in lib/appleShortcutLink.ts).
+ */
+export function syncAppPairLink(token: string, serverUrl: string): string {
+  return `${SYNC_APP_SCHEMA}://pair?token=${encodeURIComponent(token)}&url=${encodeURIComponent(serverUrl)}`;
+}
+
+/** Zerlegt den Link wieder — die App braucht genau diese Umkehrung. */
+export function syncAppPairAus(link: string): { token: string; url: string } | null {
+  const m = link.match(/^aicoach-sync:\/\/pair\?(.*)$/);
+  if (!m) return null;
+  const p = new URLSearchParams(m[1]);
+  const token = p.get("token")?.trim();
+  const url = p.get("url")?.trim();
+  if (!token || !url || !/^https?:\/\//.test(url)) return null;
+  return { token, url };
+}
+
+/**
+ * Inhalt des QR-Codes: derselbe Link. Ein QR-Code mit https-Adresse waere
+ * am Laptop klickbar, oeffnete aber nicht die App — der Scanner der App
+ * versteht das Schema, Apples Kamera-App bietet es als Link an.
+ */
+export const syncAppQrInhalt = syncAppPairLink;

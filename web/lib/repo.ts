@@ -1336,6 +1336,14 @@ export async function setzeZyklusEinwilligung(userId: string, erteilt: boolean):
     .update(healthMetrics)
     .set(leeren)
     .where(and(eq(healthMetrics.userId, userId), gesetzt.length === 1 ? gesetzt[0] : or(...gesetzt)));
+  // 1b. Der Tresor der Sync-App haelt die Zyklus-Samples ROH (healthkit_samples,
+  // Typen aus HK_ZYKLUS_TYPEN). Ein Widerruf, der nur die abgebildete Spalte
+  // leert und die Rohzeilen liegen laesst, waere keiner — dieselbe Regel wie
+  // fuer die Liste oben, eine Tabelle weiter (tests/healthkitTresor.test.mjs).
+  // Dynamisch importiert, damit repo.ts keinen festen Import auf den Tresor
+  // traegt (der importiert lib/repo nicht, aber die Richtung soll klar bleiben).
+  const { loescheZyklusSamples } = await import("./healthkit/tresor");
+  await loescheZyklusSamples(userId);
   // 2. … dann erst die Einwilligung.
   await db
     .update(athleteProfiles)

@@ -4,6 +4,7 @@ import { useActionState, useState, useSyncExternalStore } from "react";
 import { connectAppleHealthAction } from "@/lib/actions";
 import { HAE_AUTOMATIONEN, haeDeepLink } from "@/lib/healthAutoExportLink";
 import { APPLE_SHORTCUT_NAME, shortcutEinrichtenLink } from "@/lib/appleShortcutLink";
+import { SYNC_APP_NAME } from "@/lib/syncAppLink";
 
 // Apple/HealthKit bietet KEINE Web-OAuth-Schnittstelle und keinen
 // serverseitigen Zugriff (developer.apple.com/documentation/healthkit):
@@ -57,14 +58,60 @@ type Eingang = {
 // Normalfall mindestens taeglich; zwei Tage Stille sind ein Signal.
 const VERALTET_MIN = 60 * 48;
 
-function EingangsStatus({ eingang }: { eingang: Eingang }) {
+/**
+ * Letzter Lauf der iOS-Sync-App (connections.meta.syncApp, lib/healthkit/
+ * verarbeite.ts). Getrennt vom Kurzbefehl-Eingang: die App schreibt ihre
+ * eigene Spur, und "nichts angekommen" darf nicht dastehen, wenn die App
+ * laengst liefert.
+ */
+type SyncAppStand = {
+  wann: string;
+  trigger: string;
+  samples: number;
+  app: string;
+  veraltetMin: number;
+} | null;
+
+/** Ab wann die Sync-App als abgerissen gilt — 6 h gelb, 24 h rot (AUFTRAG-IOS-SYNC-APP.md 3.2). */
+const SYNC_APP_GELB_MIN = 6 * 60;
+const SYNC_APP_ROT_MIN = 24 * 60;
+
+function SyncAppStatus({ syncApp }: { syncApp: SyncAppStand }) {
+  if (!syncApp) return null;
+  const ton =
+    syncApp.veraltetMin <= SYNC_APP_GELB_MIN
+      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+      : syncApp.veraltetMin <= SYNC_APP_ROT_MIN
+        ? "bg-amber-500/10 text-amber-700 dark:text-amber-500"
+        : "bg-rose-500/10 text-rose-700 dark:text-rose-400";
+  return (
+    <div className={`mt-2 rounded-lg p-2 text-xs ${ton}`}>
+      <p>
+        Sync-App: letzter Lauf <strong>{syncApp.wann}</strong> ({syncApp.trigger}), {syncApp.samples}{" "}
+        {syncApp.samples === 1 ? "Wert" : "Werte"} · Version {syncApp.app}
+        {syncApp.veraltetMin > SYNC_APP_ROT_MIN
+          ? " — seit über einem Tag nichts. Öffne die App einmal: wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder."
+          : syncApp.veraltetMin > SYNC_APP_GELB_MIN
+            ? " — schon eine Weile her; beim nächsten Entsperren oder Öffnen liefert sie nach."
+            : ""}
+      </p>
+    </div>
+  );
+}
+
+function EingangsStatus({ eingang, syncApp = null }: { eingang: Eingang; syncApp?: SyncAppStand }) {
   if (!eingang) {
     return (
-      <p className="mt-2 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-500">
-        Bisher ist hier noch <strong>nichts angekommen</strong>. Läuft die Automatisierung laut App
-        bereits, stimmt vermutlich das Token nicht — dann oben neu einrichten. Ein Aufruf mit falschem
-        Token lässt sich keinem Konto zuordnen und taucht deshalb auch hier nicht auf.
-      </p>
+      <>
+        <SyncAppStatus syncApp={syncApp} />
+        {!syncApp ? (
+          <p className="mt-2 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-500">
+            Bisher ist hier noch <strong>nichts angekommen</strong>. Läuft die Automatisierung laut App
+            bereits, stimmt vermutlich das Token nicht — dann oben neu einrichten. Ein Aufruf mit falschem
+            Token lässt sich keinem Konto zuordnen und taucht deshalb auch hier nicht auf.
+          </p>
+        ) : null}
+      </>
     );
   }
   // Die Zeitspanne kommt fertig vom Server: Date.now() waehrend des Renderns
@@ -73,6 +120,8 @@ function EingangsStatus({ eingang }: { eingang: Eingang }) {
   const frisch = (eingang.veraltetMin ?? 0) <= VERALTET_MIN;
   const gut = eingang.ergebnis === "gespeichert" && frisch;
   return (
+    <>
+    <SyncAppStatus syncApp={syncApp} />
     <div
       className={`mt-2 space-y-1 rounded-lg p-2 text-xs ${
         gut
@@ -115,6 +164,7 @@ function EingangsStatus({ eingang }: { eingang: Eingang }) {
       ) : null}
       {jeErkannt?.length ? <p>Bisher erkannt: {jeErkannt.slice(0, 8).join(", ")}.</p> : null}
     </div>
+    </>
   );
 }
 
@@ -125,10 +175,13 @@ const KNOPF_RAND = "mt-1 mr-1 rounded-full border border-brand/40 px-3 py-1 font
 export default function AppleHealthConnect({
   connected,
   eingang = null,
+  syncApp = null,
   istAdmin = false,
 }: {
   connected: boolean;
   eingang?: Eingang;
+  /** Letzter Lauf der iOS-Sync-App, vom Server fertig gerechnet. */
+  syncApp?: SyncAppStand;
   /** Nur der Betreiber sieht, WELCHE Variable fehlt — siehe /verbindungen. */
   istAdmin?: boolean;
 }) {
@@ -178,6 +231,69 @@ export default function AppleHealthConnect({
     // Ein-Tipp-Weg — dann steht die Export-App vorn und der Kurzbefehl ehrlich
     // als "noch nicht hinterlegt" dahinter, statt eine tote Anleitung zu zeigen.
     const kurzbefehlBereit = Boolean(result.shortcutUrl);
+
+    // Die iOS-Sync-App (AUFTRAG-IOS-SYNC-APP.md, 2.2) — zwei Wege zum selben
+    // Token: QR-Code fuer den Fall, dass die Seite am Laptop offen ist, und
+    // ein Knopf, der die App auf DIESEM iPhone direkt oeffnet. Der Knopf tut
+    // ohne installierte App nichts, deshalb steht die Reihenfolge dabei.
+    const syncAppWeg = (
+      <section className="mt-3 rounded-lg border border-brand/40 p-2.5">
+        <p className="font-medium">
+          Sync-App &bdquo;{SYNC_APP_NAME}&ldquo; — alles aus Apple Health, auch im Hintergrund
+        </p>
+        <p className="mt-1 text-zinc-500">
+          Liest alles, was in Apple Health steht (Apple Watch, Oura, Cronometer, Zyklus-Apps …), und
+          schickt es von selbst hierher: sofort bei neuen Daten, solange das iPhone entsperrt ist, und
+          sicher bei jedem Öffnen. Kein Kurzbefehl, keine Export-App.
+        </p>
+        <ol className="ml-4 mt-2 list-decimal space-y-2">
+          <li>
+            <strong>App installieren</strong>
+            {result.testflightUrl ? (
+              <a href={result.testflightUrl} className={`${KNOPF_VOLL} w-fit`}>
+                Über TestFlight installieren
+              </a>
+            ) : (
+              <span className="text-zinc-500"> — der TestFlight-Link folgt, sobald die App bereitsteht (Phase 5).</span>
+            )}
+          </li>
+          <li>
+            <strong>Koppeln</strong> — mit Token und Adresse, nichts abtippen.
+            {istApple ? (
+              <a href={result.pairLink} className={`${KNOPF_VOLL} w-fit`}>
+                Auf diesem iPhone koppeln
+              </a>
+            ) : (
+              <div className="mt-2 flex flex-wrap items-start gap-3">
+                <div
+                  className="shrink-0 rounded-lg bg-white p-1 [&>svg]:h-[140px] [&>svg]:w-[140px]"
+                  aria-label="QR-Code zum Koppeln der Sync-App"
+                  // Das SVG stammt aus unserer eigenen Erzeugung (lib/syncAppQr.ts),
+                  // nicht aus Nutzereingaben — kein fremdes Markup.
+                  dangerouslySetInnerHTML={{ __html: result.qrSvg }}
+                />
+                <p className="text-zinc-500">
+                  Mit der Kamera des iPhones scannen — die App öffnet sich gekoppelt. Oder den Link
+                  kopieren und am iPhone öffnen.
+                  <button type="button" onClick={() => copy(result.pairLink, "pair")} className={`${KNOPF_RAND} block`}>
+                    {copiedLink === "pair" ? "Kopiert ✓" : "Kopplungs-Link kopieren"}
+                  </button>
+                </p>
+              </div>
+            )}
+          </li>
+          <li>
+            In der App die Berechtigungen erteilen (<strong>Alle aktivieren</strong>). Danach zeigt die
+            App unter <strong>Status</strong>, wann sie zuletzt geliefert hat — und hier steht es unter
+            &bdquo;Letzter Eingang&ldquo;.
+          </li>
+        </ol>
+        <p className="mt-2 text-zinc-500">
+          Wischst du die App im App-Switcher weg, hört der Hintergrund-Sync auf, bis du sie wieder
+          öffnest — das ist eine Regel von iOS, keine der App.
+        </p>
+      </section>
+    );
 
     const kurzbefehlWeg = (
       <section className="mt-3 rounded-lg border border-brand/20 p-2.5">
@@ -453,8 +569,12 @@ export default function AppleHealthConnect({
     return (
       <div className="mt-3 rounded-xl border border-brand/30 bg-brand/5 p-3 text-xs">
         <p className="font-medium text-brand">Verbunden — jetzt den Weg aufs iPhone wählen</p>
-        {/* Reihenfolge nach Verfuegbarkeit: der kostenlose Zwei-Tipp-Weg
-            zuerst, sobald der geteilte Kurzbefehl hinterlegt ist. */}
+        {/* Die Sync-App zuerst: sie ist der Weg, der Kurzbefehl und Export-App
+            ersetzt (AUFTRAG-IOS-SYNC-APP.md). Die beiden anderen bleiben als
+            Rueckfall. Danach Reihenfolge nach Verfuegbarkeit: der kostenlose
+            Zwei-Tipp-Weg vor der Export-App, sobald der geteilte Kurzbefehl
+            hinterlegt ist. */}
+        {syncAppWeg}
         {kurzbefehlBereit ? (
           <>
             {kurzbefehlWeg}
@@ -491,7 +611,7 @@ export default function AppleHealthConnect({
 
   return (
     <div>
-      {connected && <EingangsStatus eingang={eingang} />}
+      {connected && <EingangsStatus eingang={eingang} syncApp={syncApp} />}
       <form action={formAction} className="mt-2">
       <button
         type="submit"
