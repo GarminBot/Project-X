@@ -43,6 +43,8 @@ export type ZufuhrEinheit = {
   durationMin: number;
   distanceKm?: number | null;
   avgPaceMinPerKm?: number | null;
+  /** Was die Uhr gemessen hat — schlaegt die MET-Schaetzung (siehe lib/tdee.ts). */
+  garminDetail?: { kalorien?: number } | null;
 };
 
 export type ZufuhrKoerper = {
@@ -99,6 +101,9 @@ export function baueZufuhrTage(p: {
       typ: a.type ?? null,
       paceMinProKm: a.avgPaceMinPerKm ?? null,
       distanzKm: a.distanceKm ?? null,
+      // Gemessen schlaegt geschaetzt — hier besonders wichtig, weil eine zu
+      // hohe Bedarfszahl das RED-S-Screening in die falsche Richtung zieht.
+      gemesseneKcal: a.garminDetail?.kalorien ?? null,
     });
     einheitenProTag.set(a.date, liste);
   }

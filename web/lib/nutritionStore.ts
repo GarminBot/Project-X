@@ -352,6 +352,9 @@ export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | Tdee
     typ: a.type,
     paceMinProKm: a.avgPaceMinPerKm,
     distanzKm: a.distanceKm,
+    // Was die Uhr gemessen hat, schlaegt jede MET-Schaetzung — an 25 echten
+    // Einheiten lag die Schaetzung im Mittel 34 % daneben (siehe lib/tdee.ts).
+    gemesseneKcal: a.garminDetail?.kalorien ?? null,
   }));
   if (heuteAktiv.length === 0) {
     for (const p of einheitenAmTag(plan, heute)) {

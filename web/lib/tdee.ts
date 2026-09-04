@@ -86,6 +86,13 @@ export type TdeeEinheit = {
   paceMinProKm?: number | null;
   /** Distanz in km, falls Tempo fehlt aber Distanz und Dauer da sind. */
   distanzKm?: number | null;
+  /**
+   * Was die Uhr fuer diese Einheit gemessen hat (Gesamtkalorien).
+   *
+   * Wenn vorhanden und plausibel, gewinnt dieser Wert gegen jede MET-Schaetzung
+   * — siehe die Messung im Kommentar an berechneTdee.
+   */
+  gemesseneKcal?: number | null;
 };
 
 export type TdeeErgebnis = {
@@ -185,6 +192,31 @@ export function metFuerEinheit(e: TdeeEinheit): { met: number; quelle: string } 
 }
 
 /**
+ * Ist eine geraeteseitige Kalorienangabe ueberhaupt brauchbar?
+ *
+ * Eine kaputte Zahl waere schlimmer als die Schaetzung, die sie ersetzt: sie
+ * traegt das Etikett "gemessen" und wird deshalb nicht hinterfragt. Die
+ * Grenzen sind bewusst weit — sie fangen Unsinn ab, keine Ausreisser.
+ *
+ * UNTEN gilt 2 MET, und die Zahl hat einen Grund: darunter liegt der Wert
+ * unter dem RUHEUMSATZ derselben Zeit (rund 1 MET). Nach dem Abzug des
+ * Grundumsatzes bliebe dann null — die Einheit haette also gar nichts
+ * gekostet, was fuer jede Bewegung falsch ist. Eine erste Fassung hatte hier
+ * 0.5 MET, und genau das ist passiert: 50 gemessene kcal fuer eine Stunde
+ * Laufen galten als plausibel und ergaben einen Trainingsanteil von 0.
+ * Selbst Yoga (3 MET) und Spazieren (2.5) liegen sicher darueber.
+ *
+ * OBEN 25 MET: mehr haelt niemand ueber eine ganze Einheit durch
+ * (Sprint-Weltklasse liegt kurzzeitig darueber, nie im Schnitt).
+ */
+function istPlausibleTrainingsKcal(kcal: number, minuten: number, kg: number): boolean {
+  if (!(minuten > 0) || !(kg > 0)) return false;
+  const stunden = minuten / 60;
+  const proStunde = kcal / stunden;
+  return proStunde >= 2 * kg && proStunde <= 25 * kg;
+}
+
+/**
  * Der Tagesbedarf.
  *
  * DOPPELZAEHLUNG AN ZWEI STELLEN VERMIEDEN, beide sind klassische Fehler:
@@ -248,16 +280,55 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
   if (!stufe) annahmen.push("Keine Schrittzahl vorhanden — Alltagsanteil mit dem mittleren Richtwert gerechnet");
   const alltag = bmr * (pal - 1);
 
-  // ── 3. Strukturierte Einheiten (MET, netto) ──────────────────────────────
+  // ── 3. Strukturierte Einheiten ───────────────────────────────────────────
+  //
+  // GEMESSEN SCHLAEGT GESCHAETZT. Die Uhr rechnet mit Herzfrequenz, Alter,
+  // Gewicht und einem kalibrierten Modell; eine MET-Tabelle kann das nicht
+  // einholen. An 25 echten Einheiten gemessen (03.09.2026) lag unsere
+  // Schaetzung im Mittel 34.4 % neben der Uhr, und zwar mit System:
+  //
+  //   Laufen   -2 bis -8 %   (die ACSM-Gleichung mit Pace trifft)
+  //   Rad     +26 bis +210 % (ohne Geschwindigkeit greift ein Richtwert, und
+  //                           eine lockere Fahrt sieht darin aus wie eine
+  //                           zuegige — 122 kcal gemessen, 378 geschaetzt)
+  //   Kraft   -33 bis -62 %  (der Richtwert kennt weder Satzzahl noch Pausen)
+  //
+  // WARUM DER GRUNDUMSATZ ABGEZOGEN WIRD: Garmin liefert die GESAMTkalorien
+  // der Einheit, also inklusive dessen, was der Koerper in dieser Zeit ohnehin
+  // verbraucht haette. Dieser Anteil steckt bereits im Grundumsatz oben — ihn
+  // stehen zu lassen waere genau die Doppelzaehlung, die der Kommentar an
+  // dieser Funktion fuer den MET-Weg beschreibt.
+  //
+  // Dass es Gesamt- und nicht Aktivkalorien sind, ist aus den Daten
+  // geschlossen und nicht dokumentiert: beim Laufen, wo die Schaetzung
+  // zuverlaessig ist, liegt sie systematisch rund 7 % unter der Uhr — genau
+  // die Groessenordnung des Grundumsatzanteils einer Trainingsstunde. Sollte
+  // Garmin doch schon aktive Kalorien liefern, unterschaetzen wir um eben
+  // diesen Anteil. Das ist die sichere Richtung: lieber etwas zu wenig
+  // empfehlen als zu viel.
   let training = 0;
   const teile: string[] = [];
   for (const einheit of e.einheiten) {
     if (!(einheit.minuten > 0)) continue;
-    const { met, quelle } = metFuerEinheit(einheit);
     const stunden = einheit.minuten / 60;
+    const gemessen = einheit.gemesseneKcal;
+    if (gemessen != null && gemessen > 0 && istPlausibleTrainingsKcal(gemessen, einheit.minuten, kg)) {
+      // Grundumsatz-Anteil der Trainingszeit herausrechnen (siehe oben).
+      const ruheAnteil = (bmr / 24) * stunden;
+      const netto = Math.max(0, gemessen - ruheAnteil);
+      training += netto;
+      teile.push(
+        `${einheit.titel} ${Math.round(einheit.minuten)} Min: ${Math.round(gemessen)} kcal laut Uhr, ` +
+          `abzueglich ${Math.round(ruheAnteil)} kcal Grundumsatz = ${Math.round(netto)} kcal`,
+      );
+      continue;
+    }
+    const { met, quelle } = metFuerEinheit(einheit);
     const kcal = Math.max(0, met - 1) * kg * stunden;
     training += kcal;
-    teile.push(`${einheit.titel} ${Math.round(einheit.minuten)} Min bei ${met.toFixed(1)} MET (${quelle}) = ${Math.round(kcal)} kcal`);
+    teile.push(
+      `${einheit.titel} ${Math.round(einheit.minuten)} Min bei ${met.toFixed(1)} MET (${quelle}, geschaetzt) = ${Math.round(kcal)} kcal`,
+    );
   }
 
   // ── 4. TEF ────────────────────────────────────────────────────────────────

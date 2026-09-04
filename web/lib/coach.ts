@@ -2400,6 +2400,9 @@ export function buildAthleteContext(params: {
             durationMin: a.durationMin,
             distanceKm: a.distanceKm,
             avgPaceMinPerKm: a.avgPaceMinPerKm,
+            // Die gemessene Kalorienzahl der Uhr — sie schlaegt die
+            // MET-Schaetzung, siehe den Kommentar an berechneTdee.
+            garminDetail: a.garminDetail ?? null,
           })),
           koerper: {
             gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null,
