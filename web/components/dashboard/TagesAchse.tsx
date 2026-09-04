@@ -46,6 +46,13 @@ export type AchsenBlock = {
    * Achse keine Genauigkeit behauptet, die es nicht gibt.
    */
   unscharf?: boolean;
+  /**
+   * Abgesagter Wettkampf: der Block bleibt stehen, wird aber durchgestrichen
+   * und gedaempft — dieselbe Regel wie im Wochenband und in der Terminliste.
+   * Ohne ihn stuende der Kalendertermin des Vereins weiter als "belegt" da,
+   * obwohl der Athlet gesagt hat, dass das Spiel ausfaellt.
+   */
+  abgesagt?: boolean;
   /** Woher der Block stammt — entscheidet ueber Beschriftung und Loeschbarkeit. */
   quelle?: "aktivitaet" | "plan" | "kalender" | "eigen";
   id?: string;
@@ -320,13 +327,18 @@ export default function TagesAchse({
                       aria-expanded={auf}
                       className="block w-full text-left"
                     >
-                      <span className="block text-sm font-medium text-ink">
+                      <span
+                        className={[
+                          "block text-sm font-medium",
+                          b.abgesagt ? "text-muted line-through decoration-hairline" : "text-ink",
+                        ].join(" ")}
+                      >
                         {b.art === "gemacht" ? <span aria-hidden="true" className="mr-1 text-brand">✓</span> : null}
                         {b.titel}
                       </span>
                       <span className="block text-xs text-muted">
                         {b.unscharf ? `${tageszeitWort(b.von)}, ` : ""}
-                        {ART_WORT[b.art]}
+                        {b.abgesagt ? "abgesagt" : ART_WORT[b.art]}
                         {b.bis > b.von ? `, ${dauerText((b.bis - b.von) * 60)}` : ""}
                         {b.detail ? ` — ${b.detail}` : ""}
                       </span>
@@ -503,13 +515,15 @@ export default function TagesAchse({
                 style={{ left: `${pct(b.von)}%`, width: `${w}%` }}
                 className={[
                   "tnum absolute top-[5.85rem] flex h-[1.8rem] items-center justify-center overflow-hidden whitespace-nowrap rounded-[3px] px-1.5 text-[11px] font-medium transition-transform duration-150 ease-out active:scale-[0.97]",
-                  b.unscharf
-                    ? "border border-dashed border-brand bg-surface text-brand"
-                    : "bg-brand text-[color:var(--brand-foreground)]",
+                  b.abgesagt
+                    ? "bg-surface-2 text-muted line-through decoration-1 ring-1 ring-inset ring-hairline"
+                    : b.unscharf
+                      ? "border border-dashed border-brand bg-surface text-brand"
+                      : "bg-brand text-[color:var(--brand-foreground)]",
                   istOffen(b) ? "ring-2 ring-ink ring-offset-1 ring-offset-[color:var(--background)]" : "",
                 ].join(" ")}
               >
-                {w < 5 ? "" : b.art === "geplant" ? (b.unscharf ? tageszeitWort(b.von) : uhrzeit(b.von)) : `✓ ${b.titel}`}
+                {w < 5 ? "" : b.abgesagt ? "abgesagt" : b.art === "geplant" ? (b.unscharf ? tageszeitWort(b.von) : uhrzeit(b.von)) : `✓ ${b.titel}`}
               </button>
             );
           })}
@@ -590,7 +604,7 @@ function BlockKarte({ b, inline, schliessen }: { b: AchsenBlock; inline?: boolea
         <div className="min-w-0 flex-1">
           <p className="font-medium">{b.titel}</p>
           <p className="tnum text-muted">
-            {ART_WORT[b.art]}, {zeit}
+            {b.abgesagt ? "abgesagt" : ART_WORT[b.art]}, {zeit}
           </p>
         </div>
         {schliessen && (

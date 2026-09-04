@@ -58,3 +58,30 @@ test("Stille: ein unscharfer Block macht den Zeitraum nicht ruhig", () => {
   const ueberlappt = a.stille.filter((s) => s.von < block.bis && s.bis > block.von);
   assert.deepEqual(ueberlappt, [], "keine Stille ueber dem geplanten Vormittag");
 });
+
+test("Doppeltag ohne Uhrzeit: die Bloecke liegen nebeneinander, nicht uebereinander", () => {
+  // Zwei Einheiten ohne gesetzten Tagesabschnitt wurden beide mittig gesetzt —
+  // die obere verdeckte die untere vollstaendig.
+  const a = baueAchse({
+    jetzt: 20,
+    aktivitaeten: [],
+    geplant: [
+      { title: "Radtour mit Papa", slot: "ganztags", durationMin: 75, id: "p1", zeilen: [] },
+      { title: "Longrun locker", slot: "ganztags", durationMin: 90, id: "p2", zeilen: [] },
+    ],
+    termine: [],
+  });
+  const [x, y] = a.bloecke.filter((b) => b.art === "geplant").sort((p, q) => p.von - q.von);
+  assert.ok(x && y, "beide Bloecke sind da");
+  assert.ok(x.bis <= y.von + 0.01, `keine Ueberlappung: ${x.titel} bis ${x.bis}, ${y.titel} ab ${y.von}`);
+
+  // Eine einzelne Einheit bleibt mittig — Regression.
+  const b = baueAchse({
+    jetzt: 20,
+    aktivitaeten: [],
+    geplant: [{ title: "Longrun", slot: "am", durationMin: 60, id: "p1", zeilen: [] }],
+    termine: [],
+  });
+  const nur = b.bloecke.find((x) => x.art === "geplant");
+  assert.equal(nur.von, 8.5, "9 Uhr Mitte minus eine halbe Stunde");
+});

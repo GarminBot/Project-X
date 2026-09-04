@@ -60,13 +60,18 @@ export default async function Dashboard({
   const user = await requireExistingUser();
   const { activitySource, healthSource, syncError } = await searchParams;
 
-  const [profile, activitySources, healthSources, races, connections] = await Promise.all([
+  const [profile, activitySources, healthSources, alleRaces, connections] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivitySources(user.sub),
     getHealthMetricSources(user.sub),
-    getRaces(user.sub),
+    getRaces(user.sub, { mitAbgesagten: true }),
     getConnections(user.sub),
   ]);
+
+  // Alles, was PLANT und ZEIGT, arbeitet mit den aktiven Terminen. Nur die
+  // Kalender-Zuordnung unten braucht auch die abgesagten, damit ein Termin
+  // des Vereins nicht als anonyme Belegung stehenbleibt.
+  const races = alleRaces.filter((r) => !r.cancelledAt);
 
   // Fuer JEDES Konto ohne abgeschlossenes Kennenlernen — nicht mehr nur nach
   // dem Profil-Formular: das Onboarding laeuft komplett im Chat, der Coach
@@ -382,8 +387,11 @@ export default async function Dashboard({
   // Tag+Name, lib/engines/wettkampf.ts): die Achse zeigt ihn wie den
   // Wettkampf, nicht als fremde Belegung neben der Fix-Einheit des Plans.
   // Vorher lagen "belegt 20:00-22:00" und "Fussballspiel 20:00" uebereinander.
+  // MIT den abgesagten: ein Kalendertermin, dessen Wettkampf abgesagt wurde,
+  // soll als abgesagt gekennzeichnet werden — nicht als anonyme Belegung
+  // stehenbleiben. Alles andere auf dieser Seite nutzt die gefilterte Liste.
   const wettkampfZuTermin = (t: { calendarId: string; externalId: string; title: string | null }) =>
-    wettkampfZuKalendertermin(races, t, todayIso);
+    wettkampfZuKalendertermin(alleRaces, t, todayIso);
 
   // Jeder Block traegt fertige Detailzeilen fuer die Karte beim Antippen —
   // formuliert HIER, wo die Quelle bekannt ist. Die Achse rechnet nichts nach.
@@ -443,9 +451,9 @@ export default async function Dashboard({
           busy: t.busy,
           quelle: "kalender" as const,
           id: t.id,
-          wettkampf: w ? { name: w.name, prio: w.priority } : null,
+          wettkampf: w ? { name: w.name, prio: w.priority, abgesagt: Boolean(w.cancelledAt) } : null,
           zeilen: [
-            w ? `Wettkampf im Programm, Prio ${w.priority}` : null,
+            w ? (w.cancelledAt ? `Wettkampf abgesagt${w.cancelNote ? ` — ${w.cancelNote}` : ""}` : `Wettkampf im Programm, Prio ${w.priority}`) : null,
             t.kalenderName ? `Kalender: ${t.kalenderName}` : null,
             t.location ? `Ort: ${t.location}` : null,
           ].filter((z): z is string => Boolean(z)),

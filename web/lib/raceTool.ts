@@ -38,13 +38,17 @@ export type RaceToolInput = {
 export const RACE_TOOL: Anthropic.Tool = {
   name: "manage_races",
   description:
-    "Wettkampf/Rennen (steuert Tapering) ODER Trainingslager (steuert Volumen) in den Saisonkalender eintragen, aendern, loeschen. " +
-    "clear_course entfernt ein hinterlegtes Streckenprofil (GPX) — hochladen geht nur ueber /plan, entfernen hier.",
+    "Wettkampf/Rennen (steuert Tapering) ODER Trainingslager (steuert Volumen) in den Saisonkalender eintragen, aendern, absagen, loeschen. " +
+    "cancel = faellt aus (Spiel abgesagt, er startet nicht, 'streich den Match'): der Termin BLEIBT sichtbar und wird als abgesagt gekennzeichnet, " +
+    "faellt aber sofort aus Tapering, Makrozyklus und Planung. Das ist der richtige Weg, wenn ein Termin nicht stattfindet — delete nur, wenn er gar nicht haette dastehen sollen. " +
+    "Die Einheit des Tages zu ersetzen reicht NICHT: Wettkampf und Einheit sind zwei getrennte Eintraege. reinstate nimmt die Absage zurueck. " +
+    "clear_course entfernt ein hinterlegtes Streckenprofil (GPX) — hochladen geht nur ueber /plan, entfernen hier. " +
+    "Suchwoerter: absagen, abgesagt, faellt aus, findet nicht statt, gestrichen, verschoben, Absage, Match, Spiel, Turnier, Rennen, Wettkampf, Trainingslager.",
   input_schema: {
     type: "object",
     properties: {
       action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course"] },
-      id: { type: "string", description: "Bei update/delete: id aus dem Saisonkalender." },
+      id: { type: "string", description: "Bei update, delete, cancel, reinstate und clear_course: id aus dem Saisonkalender (steht im Wettkampf-Block)." },
       name: { type: "string" },
       date: { type: "string", description: "YYYY-MM-DD." },
       priority: { type: "string", enum: ["A", "B", "C"], description: "A = Saisonhoehepunkt, B = wichtig, C = Trainingswettkampf." },

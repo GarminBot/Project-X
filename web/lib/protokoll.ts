@@ -46,13 +46,19 @@ export function baueProtokoll(achse: Achse, nachrichten: ProtokollNachricht[]): 
       });
       continue;
     }
-    const offen = b.art === "geplant";
+    // Ein abgesagter Termin ist nicht mehr offen — er steht im Protokoll, aber
+    // als das, was er ist. Ohne diese Zeile stand dort "2 Std, geplant."
+    // neben einem Block, der auf der Achse durchgestrichen ist.
+    const abgesagt = b.abgesagt === true;
+    const offen = b.art === "geplant" && !abgesagt;
     e.push({
       typ: "einheit",
       zeit: b.von,
       unscharf: b.unscharf === true,
       titel: b.titel,
-      zeile: offen
+      zeile: abgesagt
+        ? `${dauerText((b.bis - b.von) * 60)}, abgesagt.`
+        : offen
         ? // Wo der Plan nichts ueber die Uhrzeit sagt, sagt das Protokoll es
           // auch nicht. "Noch offen" ist ehrlicher als eine erfundene Zeit.
           b.unscharf

@@ -215,3 +215,35 @@ test("Wochenband: ein STATTFINDENDER Wettkampf wird weiterhin von seiner Einheit
   assert.equal(t.einheiten[0].wettkampf?.raceId, "r1", "Regression: die Zuordnung von gestern gilt weiter");
   assert.equal(t.wettkaempfe.length, 0);
 });
+
+test("Waechter: jede Aktion des Werkzeugs wird in der Beschreibung auch ERKLAERT", async () => {
+  // Der Fehler, den dieser Test verhindert: cancel und reinstate standen im
+  // enum, aber die Beschreibung erklaerte sie nicht — das Modell sah zwei
+  // Aktionen ohne Bedeutung. Aufgefallen ist es erst, als der Coach nach
+  // "streich den Match" die Einheit ersetzte und den Wettkampf stehen liess.
+  const { RACE_TOOL } = await import("../lib/raceTool.ts");
+  const text = String(RACE_TOOL.description).toLowerCase();
+  // Geprueft werden die Aktionen, deren Name NICHT fuer sich spricht. add,
+  // update und delete stehen als "eintragen, aendern, loeschen" da und
+  // brauchen ihren englischen Namen nicht; cancel, reinstate und clear_course
+  // muss die Beschreibung benennen, sonst sieht das Modell einen enum-Wert
+  // ohne Bedeutung.
+  for (const a of ["cancel", "reinstate", "clear_course"]) {
+    assert.ok(RACE_TOOL.input_schema.properties.action.enum.includes(a), `Aktion "${a}" fehlt im Schema`);
+    assert.ok(text.includes(a), `Aktion "${a}" kommt in der Beschreibung nicht vor`);
+  }
+  // Die Abgrenzung, an der der reale Fall gescheitert ist.
+  assert.ok(text.includes("delete nur"), "cancel gegen delete muss abgegrenzt sein");
+  assert.ok(text.includes("reicht nicht"), "dass die Einheit zu ersetzen nicht genuegt, muss dastehen");
+  // Die Woerter, mit denen ein Athlet eine Absage tatsaechlich ausdrueckt.
+  for (const w of ["absagen", "abgesagt", "faellt aus", "gestrichen", "match", "spiel"]) {
+    assert.ok(text.includes(w), `Suchwort "${w}" fehlt`);
+  }
+});
+
+test("Waechter: der System-Prompt verlangt cancel, wenn ein Termin ausfaellt", async () => {
+  const { coachSystemPrompt } = await import("../lib/coach.ts");
+  const p = String(coachSystemPrompt).toLowerCase();
+  assert.ok(p.includes("action cancel"), "die Regel muss das Werkzeug beim Namen nennen");
+  assert.ok(p.includes("reicht nicht"), "die Einheit zu ersetzen genuegt nicht — das muss dastehen");
+});

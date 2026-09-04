@@ -153,3 +153,54 @@ test("kein Wettkampf am anderen Tag, kein Trainingslager", () => {
   ];
   assert.equal(wettkampfZuKalendertermin(rennen, termin, heute), null);
 });
+
+test("ein ABGESAGTER Wettkampf am Kalendertermin: der Block bleibt, gekennzeichnet", () => {
+  // Der reale Fall: das Vereinsspiel steht weiter im Vereinskalender, der
+  // Athlet hat es abgesagt und faehrt stattdessen Rad. Ohne die Kennzeichnung
+  // stuende dort "20:00 bis 22:00 belegt" — als waere der Abend verplant.
+  const a = baueAchse({
+    jetzt: 16,
+    aktivitaeten: [],
+    geplant: [{ title: "Radtour mit Papa", slot: "ganztags", durationMin: 75, id: "p1", zeilen: [] }],
+    termine: [
+      {
+        title: "FC A - FC B",
+        startTime: "20:00",
+        endTime: "22:00",
+        allDay: false,
+        busy: true,
+        id: "t1",
+        wettkampf: { name: "FC A - FC B", prio: "C", abgesagt: true },
+        zeilen: [],
+      },
+    ],
+  });
+  const block = a.bloecke.find((b) => b.titel === "FC A - FC B");
+  assert.ok(block, "der Termin bleibt sichtbar");
+  assert.equal(block.abgesagt, true, "und ist als abgesagt gekennzeichnet");
+  assert.equal(block.detail, null, "kein zweites 201Eabgesagt201C — das Wort steht schon vorne");
+  assert.notEqual(block.art, "belegt", "nicht als anonyme Belegung");
+});
+
+test("Regression: ein STATTFINDENDER Wettkampf am Termin bleibt unveraendert", () => {
+  const a = baueAchse({
+    jetzt: 16,
+    aktivitaeten: [],
+    geplant: [],
+    termine: [
+      {
+        title: "FC A - FC B",
+        startTime: "20:00",
+        endTime: "22:00",
+        allDay: false,
+        busy: true,
+        id: "t1",
+        wettkampf: { name: "FC A - FC B", prio: "C" },
+        zeilen: [],
+      },
+    ],
+  });
+  const block = a.bloecke.find((b) => b.titel === "FC A - FC B");
+  assert.equal(block.abgesagt, false);
+  assert.equal(block.detail, "Wettkampf, Prio C");
+});

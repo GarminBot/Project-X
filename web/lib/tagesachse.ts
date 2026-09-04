@@ -102,7 +102,7 @@ export type AchsenEingabe = {
      * "belegt": ein Match, das im Plan steht, ist keine fremde Verpflichtung,
      * sondern die Belastung des Tages.
      */
-    wettkampf?: { name: string; prio?: string | null } | null;
+    wettkampf?: { name: string; prio?: string | null; abgesagt?: boolean } | null;
   } & BlockInfo)[];
   /**
    * Feste Einheiten von heute MIT Uhrzeit (sessionTyp "fix": Vereinstraining,
@@ -171,6 +171,21 @@ export function baueAchse(e: AchsenEingabe): Achse {
   }
 
   // ── Geplante Einheiten ─────────────────────────────────────────────────
+  //
+  // ZWEI EINHEITEN OHNE UHRZEIT IM SELBEN ABSCHNITT liegen sonst exakt
+  // uebereinander: beide werden mittig im Tagesabschnitt gesetzt, und die
+  // obere verdeckt die untere vollstaendig. Genau der Doppeltag-Fall (8.4),
+  // wenn kein am/pm gesetzt ist. Sie werden deshalb nebeneinander gelegt —
+  // die Reihenfolge bleibt, nur der Startpunkt rueckt.
+  const ohneZeit = new Map<string, number>();
+  for (const p of e.geplant) {
+    if (startzeitAusSpalte(p.startTime) != null) continue;
+    if ((p.durationMin ?? 0) <= 0) continue;
+    const k = p.slot ?? "ganztags";
+    ohneZeit.set(k, (ohneZeit.get(k) ?? 0) + 1);
+  }
+  const versatzZaehler = new Map<string, number>();
+
   for (const p of e.geplant) {
     const dauerMin = p.durationMin ?? 0;
     if (dauerMin <= 0) continue; // Ruhetag ist kein Block
@@ -183,7 +198,20 @@ export function baueAchse(e: AchsenEingabe): Achse {
     // Die Zeit selbst wird NIE gekappt — nur die gezeichnete Laenge endet am
     // Tagesrand. Sonst nennt die Schlagzeile "23:30", waehrend die Spalte
     // "23:45" sagt.
-    const start = genau != null ? genau : Math.max(0, (SLOT_MITTE[p.slot ?? "ganztags"] ?? 13) - dauer / 2);
+    const slot = p.slot ?? "ganztags";
+    // Bei mehreren unscharfen Bloecken desselben Abschnitts wird die Gruppe um
+    // ihre Mitte verteilt: der erste links, der zweite rechts davon.
+    let start: number;
+    if (genau != null) {
+      start = genau;
+    } else {
+      const anzahl = ohneZeit.get(slot) ?? 1;
+      const i = versatzZaehler.get(slot) ?? 0;
+      versatzZaehler.set(slot, i + 1);
+      const abstand = dauer + 0.25;
+      const mitte = (SLOT_MITTE[slot] ?? 13) + (i - (anzahl - 1) / 2) * abstand;
+      start = Math.max(0, mitte - dauer / 2);
+    }
 
     bloecke.push({
       art: "geplant",
@@ -233,12 +261,22 @@ export function baueAchse(e: AchsenEingabe): Achse {
     if (durchFeste || durchTraining) continue;
 
     if (t.wettkampf) {
+      // Ein ABGESAGTER Wettkampf verschwindet nicht, er wird gekennzeichnet —
+      // dieselbe Regel wie im Wochenband und in der Terminliste. Ohne sie
+      // stuende der Kalendertermin des Vereins weiter als "belegt" da, obwohl
+      // der Athlet ausdruecklich gesagt hat, dass das Spiel ausfaellt.
+      const ab = t.wettkampf.abgesagt === true;
       bloecke.push({
         art: "geplant",
         von,
         bis,
         titel: t.wettkampf.name,
-        detail: t.wettkampf.prio ? `Wettkampf, Prio ${t.wettkampf.prio}` : "Wettkampf",
+        abgesagt: ab,
+        detail: ab
+          ? null
+          : t.wettkampf.prio
+            ? `Wettkampf, Prio ${t.wettkampf.prio}`
+            : "Wettkampf",
         id: t.id,
         quelle: t.quelle ?? "kalender",
         info: t.zeilen,
@@ -449,7 +487,7 @@ export type Tageslage = {
   /** An einem Ruhetag wurde trainiert — das interessanteste Muster (5.4). */
   trotzdemTrainiert?: boolean;
   /** Heute ist Wettkampf. */
-  wettkampf?: { name: string; prio?: string | null } | null;
+  wettkampf?: { name: string; prio?: string | null; abgesagt?: boolean } | null;
   /** Urteil aus lib/overload.ts. */
   ueberlastung?: { level: "ok" | "beobachten" | "reduzieren"; nfor?: boolean; massnahme?: string | null } | null;
   /** Taper laeuft (lib/framework.ts raceStatus). */
