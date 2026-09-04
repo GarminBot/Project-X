@@ -21,6 +21,21 @@
  * schraffiert und heisst "noch offen"; eine Einheit ohne Dauer ist ein
  * gestrichelter Block mit "Dauer offen", kein kleiner Balken. Vergangene Tage
  * zeigen, was daraus wurde — dieselbe Zuordnung wie der Rueckblick.
+ *
+ * AUF DEM HANDY IST ES EINE AGENDA, KEIN BAND. Das Raster aus sieben Spalten
+ * wird dort zu sieben gestapelten Kacheln, und damit verliert die Hoehe ihren
+ * Sinn: man sieht die Tage nie nebeneinander, es gibt nichts zu vergleichen.
+ * Gemessen kostete das 72-87 px je Tag — davon 22 px fuer eine Zeile, auf der
+ * nur der Wochentag stand — also gut vier Bildschirme fuer drei Wochen. Und
+ * weil der Standardplan keine Dauern traegt, stand an zehn von vierzehn
+ * Einheiten "Dauer offen": dieselbe Nicht-Aussage, zehnmal untereinander.
+ *
+ * Die Handy-Fassung schreibt deshalb eine Zeile je Tag: Datum links, Einheit
+ * rechts, die Haerte als schmaler Streifen statt als Flaeche. Dasselbe
+ * Muster, das der Rueckblick weiter unten laengst benutzt. Beide Ansichten
+ * stehen im Markup und werden per hidden/md:hidden umgeschaltet — kein
+ * Media-Query-Zustand, kein Flackern beim Hydrieren, und die Karte mit den
+ * Einzelheiten ist fuer beide dieselbe.
  */
 
 import { useState } from "react";
@@ -53,6 +68,29 @@ function blockKlasse(e: BandEinheit): string {
       return "bg-surface-2 text-ink ring-1 ring-inset ring-hairline";
     default:
       return "bg-brand/25 text-ink";
+  }
+}
+
+/**
+ * Dieselbe Haerte als schmaler Streifen — fuer die Agenda auf dem Handy, wo
+ * eine vollflaechige Kachel je Tag den Bildschirm fuellen wuerde. Die Farbe
+ * ist dieselbe wie im Band, nur die Flaeche fehlt.
+ */
+function streifenKlasse(e: BandEinheit): string {
+  const offen = e.dauerMin == null || e.dauerMin <= 0;
+  switch (e.typ) {
+    case "wettkampf":
+      return "bg-amber-500";
+    case "hit":
+      return "bg-brand";
+    case "schwelle":
+      return "bg-brand/70";
+    case "kraft":
+      return offen ? "bg-brand/30" : "bg-brand/45";
+    case "fix":
+      return "bg-rule";
+    default:
+      return offen ? "bg-brand/30" : "bg-brand/40";
   }
 }
 
@@ -141,7 +179,33 @@ function Woche({
         <p className="tnum text-[12.5px] text-muted">{umfangText(w, band.budgetMin)}</p>
       </div>
 
-      <ol className="grid grid-cols-1 gap-x-2 gap-y-1 md:grid-cols-7">
+      {/* ── HANDY: eine Zeile je Tag ───────────────────────────────────
+          Siehe den Kopf der Datei: gestapelte Kacheln kosten hier gut vier
+          Bildschirme, und die Hoehe eines Blocks sagt nichts mehr, sobald die
+          Tage untereinander stehen. */}
+      <ol className="md:hidden">
+        {handyTage(w.tage).map((eintrag) =>
+          eintrag.art === "tag" ? (
+            <TagZeile key={eintrag.t.date} t={eintrag.t} offen={offen} setOffen={setOffen} />
+          ) : (
+            <li key={`offen-${eintrag.von.date}`} className="flex items-start gap-3 border-b border-hairline py-1 last:border-0">
+              <span className="tnum w-[3.4rem] shrink-0 pt-[7px] text-[12px] leading-none text-faint">
+                {kurzTag(eintrag.von)}–{kurzTag(eintrag.bis)}
+              </span>
+              <span className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-[12.5px] text-faint">
+                <span
+                  aria-hidden="true"
+                  className="h-3.5 w-[3px] shrink-0 rounded-full bg-[repeating-linear-gradient(0deg,var(--rule)_0_2px,transparent_2px_4px)]"
+                />
+                {eintrag.anzahl} Tage noch nicht geplant
+              </span>
+            </li>
+          ),
+        )}
+      </ol>
+
+      {/* ── AB md: das Band ──────────────────────────────────────────── */}
+      <ol className="hidden gap-x-2 gap-y-1 md:grid md:grid-cols-7">
         {w.tage.map((t) => (
           <li key={t.date} className="min-w-0">
             <div
@@ -246,6 +310,202 @@ function Woche({
         <Karte t={gewaehlt.t} e={gewaehlt.e} garminVerbunden={garminVerbunden} schliessen={() => setOffen(null)} />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * Ein Tag als Agenda-Zeile: Datum links in fester Spalte, Inhalt rechts, die
+ * Haerte als schmaler Streifen. Was fehlt, bleibt sichtbar leer und sagt
+ * warum — dieselbe Regel wie im Band, nur ohne Flaeche.
+ */
+/**
+ * Aufeinanderfolgende ungeplante Tage zu EINER Zeile buendeln.
+ *
+ * Am Ende des Plans stehen sonst drei bis sechs Zeilen "noch nicht geplant"
+ * untereinander — dieselbe Nicht-Aussage, einmal je Tag, und auf dem Handy
+ * jede davon eine eigene Zeile. Zusammengefasst sagt sie dasselbe in einer:
+ * "Fr 18–So 20 · 3 Tage noch nicht geplant".
+ *
+ * Ab zwei Tagen; ein einzelner offener Tag bleibt eine normale Zeile, sonst
+ * stuende dort "1 Tage" oder eine Spanne von einem Tag zu sich selbst.
+ */
+type HandyEintrag =
+  | { art: "tag"; t: BandTag }
+  | { art: "offen"; von: BandTag; bis: BandTag; anzahl: number };
+
+function handyTage(tage: BandTag[]): HandyEintrag[] {
+  const raus: HandyEintrag[] = [];
+  for (let i = 0; i < tage.length; i++) {
+    const t = tage[i];
+    // Nur wirklich ungeplante Tage buendeln — ein Ruhetag ist eine Aussage.
+    if (t.geplant || t.vergangen || t.wettkaempfe.length > 0) {
+      raus.push({ art: "tag", t });
+      continue;
+    }
+    let j = i;
+    while (j + 1 < tage.length && !tage[j + 1].geplant && !tage[j + 1].vergangen && tage[j + 1].wettkaempfe.length === 0) j++;
+    if (j > i) {
+      raus.push({ art: "offen", von: t, bis: tage[j], anzahl: j - i + 1 });
+      i = j;
+    } else {
+      raus.push({ art: "tag", t });
+    }
+  }
+  return raus;
+}
+
+/** "Fr 18" — dieselbe Schreibweise wie in der Tagesspalte. */
+function kurzTag(t: BandTag): string {
+  return `${t.wochentag} ${t.tagNr}`;
+}
+
+function TagZeile({
+  t,
+  offen,
+  setOffen,
+}: {
+  t: BandTag;
+  offen: string | null;
+  setOffen: (s: string | null) => void;
+}) {
+  // Wettkaempfe OHNE eigene Einheit stehen als eigene Zeile; die anderen
+  // traegt die Einheit selbst (dieselbe Regel wie im Band).
+  const zeilen: React.ReactNode[] = [];
+
+  if (t.vergangen) {
+    zeilen.push(<RueckblickZeile key="rueck" t={t} />);
+  } else if (!t.geplant) {
+    zeilen.push(
+      <span key="offen" className="flex items-center gap-2 py-1.5 text-[12.5px] text-faint">
+        <span aria-hidden="true" className="h-3.5 w-[3px] shrink-0 rounded-full bg-[repeating-linear-gradient(0deg,var(--rule)_0_2px,transparent_2px_4px)]" />
+        noch nicht geplant
+      </span>,
+    );
+  } else {
+    for (const [i, e] of t.einheiten.entries()) {
+      const key = `${t.date}#${i}`;
+      if (istRuhe(e)) {
+        zeilen.push(
+          <span key={key} className="flex items-center gap-2 py-1.5 text-[12.5px] text-faint">
+            <span aria-hidden="true" className="h-3.5 w-[3px] shrink-0 rounded-full bg-tick" />
+            Ruhetag
+          </span>,
+        );
+        continue;
+      }
+      zeilen.push(<EinheitZeile key={key} e={e} aktiv={offen === key} waehle={() => setOffen(offen === key ? null : key)} />);
+    }
+  }
+
+  for (const r of t.wettkaempfe) {
+    zeilen.push(
+      <span key={r.raceId} className="flex items-baseline gap-2 py-1.5 text-[13px]">
+        <span aria-hidden="true" className={`relative top-[3px] h-3.5 w-[3px] shrink-0 rounded-full ${r.abgesagt ? "bg-rule" : "bg-amber-500"}`} />
+        <span className="min-w-0">
+          <span className={r.abgesagt ? "text-muted line-through decoration-hairline" : "text-amber-700 dark:text-amber-400"}>{r.name}</span>
+          {r.abgesagt ? <span className="ml-1.5 text-[12px] text-rose-600 dark:text-rose-400">abgesagt</span> : null}
+        </span>
+      </span>,
+    );
+  }
+
+  return (
+    <li
+      className={[
+        "flex items-start gap-3 border-b border-hairline py-1 last:border-0",
+        t.heute ? "-mx-2 rounded-[5px] border-b-0 bg-[color:var(--brand-tint)] px-2" : "",
+      ].join(" ")}
+    >
+      <span
+        className={[
+          "tnum w-[3.4rem] shrink-0 pt-[7px] text-[12px] leading-none",
+          t.heute ? "font-medium text-brand" : "text-faint",
+        ].join(" ")}
+      >
+        {t.wochentag} {t.tagNr}
+        {t.heute ? <span className="mt-0.5 block text-[10.5px] uppercase tracking-[0.06em]">heute</span> : null}
+      </span>
+      <span className="min-w-0 flex-1">{zeilen}</span>
+    </li>
+  );
+}
+
+/** Eine geplante Einheit als Zeile — Titel links, Kennzahl rechts. */
+function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; waehle: () => void }) {
+  const abgesagt = e.outcome === "ausgefallen";
+  const zeit = tageszeit(e);
+  // RECHTS STEHT NUR, WAS ETWAS SAGT. "Dauer offen" stand an zehn von
+  // vierzehn Einheiten des Standardplans — zehnmal dieselbe Nicht-Aussage.
+  // Der gestrichelte Streifen sagt es weiterhin, ohne eine Spalte zu fuellen.
+  //
+  // Und das Typ-Label ist dort aus demselben Grund verschwunden: es stand
+  // neben einem Titel, der dasselbe sagt — "Lockere Einheit (LIT)" rechts
+  // "Grundlage", "Krafttraining" rechts "Kraft", "Schwelleneinheit" rechts
+  // "Schwelle". Fuenfmal untereinander liest sich das wie eine zweite Spalte
+  // voller Wiederholungen. Den Typ traegt der farbige Streifen, und wo der
+  // Titel ihn nicht ohnehin nennt, zeigt ihn der Klick.
+  const rechts = abgesagt ? "abgesagt" : e.dauerMin != null && e.dauerMin > 0 ? dauerKurz(e.dauerMin) : "";
+  return (
+    <button
+      type="button"
+      onClick={waehle}
+      aria-expanded={aktiv}
+      className={[
+        "flex w-full items-baseline gap-2 py-1.5 text-left transition-colors",
+        aktiv ? "text-ink" : "",
+      ].join(" ")}
+    >
+      <span
+        aria-hidden="true"
+        className={[
+          "relative top-[3px] h-3.5 w-[3px] shrink-0 rounded-full",
+          streifenKlasse(e),
+          e.dauerMin == null || e.dauerMin <= 0 ? "opacity-70" : "",
+        ].join(" ")}
+      />
+      <span className="min-w-0 flex-1">
+        <span className={["block text-[13.5px] leading-snug", abgesagt ? "text-muted line-through decoration-1" : "text-ink"].join(" ")}>
+          {e.wettkampf ? (
+            <span className="mr-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-amber-700 dark:text-amber-400">
+              {e.wettkampf.kind === "trainingslager" ? "Lager" : "Wettkampf"}
+            </span>
+          ) : zeit ? (
+            <span className="mr-1.5 text-[11.5px] text-faint">{zeit}</span>
+          ) : null}
+          {e.titel}
+        </span>
+        {e.vereinbart && !abgesagt ? (
+          <span className="block text-[11px] uppercase tracking-[0.06em] text-faint">vereinbart</span>
+        ) : null}
+      </span>
+      <span className={["tnum shrink-0 text-[12px]", aktiv ? "text-ink" : "text-muted"].join(" ")}>{rechts}</span>
+      <span aria-hidden="true" className={`shrink-0 text-[11px] text-faint transition-transform ${aktiv ? "rotate-90" : ""}`}>
+        ›
+      </span>
+    </button>
+  );
+}
+
+/** Was aus einem vergangenen Tag wurde — dieselben Woerter wie im Band. */
+function RueckblickZeile({ t }: { t: BandTag }) {
+  const wort = t.rueckblick ? (RUECKBLICK_WORT[t.rueckblick] ?? t.rueckblick) : null;
+  if (!wort) return <span className="block py-1.5 text-[12.5px] text-faint">—</span>;
+  const [streifen, farbe] =
+    t.rueckblick === "gemacht"
+      ? ["bg-brand", "text-muted"]
+      : t.rueckblick === "ausgefallen"
+        ? ["bg-rose-500", "text-rose-600 dark:text-rose-400"]
+        : t.rueckblick === "ruhetag"
+          ? ["bg-tick", "text-faint"]
+          : ["bg-amber-500", "text-amber-700 dark:text-amber-400"];
+  return (
+    <span className={`flex items-baseline gap-2 py-1.5 text-[12.5px] ${farbe}`}>
+      <span aria-hidden="true" className={`relative top-[3px] h-3.5 w-[3px] shrink-0 rounded-full ${streifen}`} />
+      <span className="min-w-0">
+        {wort}
+        {t.rueckblickText ? <span className="text-faint"> — {t.rueckblickText}</span> : null}
+      </span>
+    </span>
   );
 }
 

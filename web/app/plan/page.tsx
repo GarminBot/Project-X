@@ -263,6 +263,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     taperTage,
   );
   const kuenftige = termine.filter((t) => t.r.date >= today || (t.r.endDate && t.r.endDate >= today));
+  // Der eine Termin, der die Frage "was kommt als naechstes" beantwortet.
+  // Abgesagte zaehlen nicht: sie stehen weiter in der Liste, aber sie sind
+  // nichts, worauf man hinarbeitet.
+  const naechster = kuenftige.find((t) => !t.r.cancelledAt) ?? null;
   const vergangene = termine.filter((t) => !kuenftige.includes(t));
 
   const standZeile = (() => {
@@ -286,6 +290,14 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     if (profile.planLastRegeneratedAt) return { art: "ok" as const, text: `Zuletzt vom Coach aktualisiert ${formatRelativeTime(profile.planLastRegeneratedAt)}.` };
     return { art: "ok" as const, text: "Noch nie vom Coach neu erstellt — es gilt der Standardplan." };
   })();
+
+// Was den Plan in Frage stellt, steht sichtbar; der Rest klappt auf.
+  const dringend = standZeile.art === "fehler" || unvollstaendig;
+  const weitereHinweise =
+    (standZeile.art !== "ok" && standZeile.art !== "fehler" ? 1 : 0) +
+    (refresh.needed && isCustom ? 1 : 0) +
+    (befunde.length > 0 && !unvollstaendig ? 1 : 0) +
+    (showAutoPushHint ? 1 : 0);
 
   const saisonZellen: Kennzahl[] | null = saison
     ? [
@@ -367,7 +379,17 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             </p>
           </header>
 
-          {/* ── DIE SAISON ───────────────────────────────────────────────── */}
+          {/* ── DIE SAISON ───────────────────────────────────────────────────
+              KOMPAKT, WEIL DAS MEISTE SCHON OBEN STAND. Die Kachel "Diese
+              Woche" wiederholte den Seitenkopf woertlich — beide leiten aus
+              derselben Zyklus-Rotation ab, und der Kopf sagt es zuerst.
+              Uebrig bleibt sichtbar, was er NICHT sagt: der naechste Termin.
+              Der Ausblick auf die Folgewochen und der Strahl beantworten eine
+              Frage, die man selten stellt und nie beim ersten Blick — die
+              klappen auf.
+
+              Bei laufendem Taper bleiben die drei Kennzahlen stehen: dann ist
+              die Saison die Lage, nicht ein Ausblick. */}
           {alleRaces.length > 0 || saison ? (
             <div className="rise rise-2">
               <Abschnitt
@@ -376,21 +398,42 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 meta={alleRaces.length ? `${kuenftige.length} ${kuenftige.length === 1 ? "Termin" : "Termine"} vor dir` : undefined}
               >
                 {saisonZellen ? <Kennzahlen klein zellen={saisonZellen} /> : null}
-                {!saison && macroOutlook.length > 0 ? (
-                  <Kennzahlen
-                    klein
-                    zellen={macroOutlook.slice(0, 4).map((w) => ({
-                      label: w.weekOffset === 0 ? "Diese Woche" : `In ${w.weekOffset} ${w.weekOffset === 1 ? "Woche" : "Wochen"}`,
-                      wert: w.label,
-                      art: "wort" as const,
-                      notiz: w.focus,
-                    }))}
-                  />
+
+                {naechster ? (
+                  <p className={`text-[13.5px] leading-snug text-muted ${saisonZellen ? "mt-4" : ""}`}>
+                    <span className="text-ink">{naechster.r.name}</span>
+                    {" · "}
+                    {tagMitDatum(naechster.r.date)}
+                    {naechster.days > 0 ? ` · in ${naechster.days} ${naechster.days === 1 ? "Tag" : "Tagen"}` : naechster.days === 0 ? " · heute" : ""}
+                    {naechster.r.kind === "trainingslager" ? " · Trainingslager" : ` · Prio ${naechster.r.priority}`}
+                  </p>
                 ) : null}
-                {alleRaces.length > 0 ? (
-                  <div className="mt-4">
-                    <Saisonstrahl strahl={strahl} />
-                  </div>
+
+                {(!saison && macroOutlook.length > 1) || alleRaces.length > 0 ? (
+                  <details className="group mt-3">
+                    <summary className="cursor-pointer list-none text-[12.5px] text-muted [&::-webkit-details-marker]:hidden hover:text-ink">
+                      <span className="mr-1.5 inline-block w-3 text-faint transition-transform duration-150 group-open:rotate-90">›</span>
+                      Ausblick und Termine
+                    </summary>
+                    <div className="mt-3">
+                      {!saison && macroOutlook.length > 1 ? (
+                        <Kennzahlen
+                          klein
+                          zellen={macroOutlook.slice(1, 4).map((w) => ({
+                            label: `In ${w.weekOffset} ${w.weekOffset === 1 ? "Woche" : "Wochen"}`,
+                            wert: w.label,
+                            art: "wort" as const,
+                            notiz: w.focus,
+                          }))}
+                        />
+                      ) : null}
+                      {alleRaces.length > 0 ? (
+                        <div className={!saison && macroOutlook.length > 1 ? "mt-4" : ""}>
+                          <Saisonstrahl strahl={strahl} />
+                        </div>
+                      ) : null}
+                    </div>
+                  </details>
                 ) : null}
               </Abschnitt>
             </div>
@@ -402,7 +445,17 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               id="wochen"
               titel="Dein Plan"
               meta={band.planEnde ? `geplant bis ${tagMitDatum(band.planEnde)}` : "noch nichts geplant"}
-              satz="Ein Block je Einheit — so hoch, wie sie lang ist, so kräftig, wie sie hart ist. Ein Klick zeigt sie ganz."
+              satz={
+                // Auf dem Handy gibt es keine Bloecke mit Hoehe, sondern eine
+                // Zeile je Tag — der Satz beschriebe dort eine Ansicht, die
+                // gar nicht zu sehen ist.
+                <>
+                  <span className="sm:hidden">Eine Zeile je Tag, die Farbe zeigt, wie hart. Ein Tippen zeigt die Einheit ganz.</span>
+                  <span className="hidden sm:inline">
+                    Ein Block je Einheit — so hoch, wie sie lang ist, so kräftig, wie sie hart ist. Ein Klick zeigt sie ganz.
+                  </span>
+                </>
+              }
             >
               {isCustom && !roughIsCustom ? (
                 <p className="mb-3 text-[13px] text-muted">
@@ -416,6 +469,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               ) : null}
               <Wochenband band={band} garminVerbunden={Boolean(garmin)} />
               <Legende />
+              <div className="mt-4 hidden sm:block">
+                <LegendeFelder feld="inline-block h-2.5 w-4 rounded-[2px]" />
+              </div>
 
               {/* Stand und Abgleich stehen hier, nicht in einer eigenen Spalte:
                   sie gehoeren zu diesem Plan, nicht neben die ganze Seite. */}
@@ -437,48 +493,45 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     Baut den Plan aus allem neu, was der Coach über dich weiss — Profil, Gedächtnis, Trainings, Nächte, Wettkämpfe. Läuft im Hintergrund, meist unter einer Minute.
                   </p>
                 </div>
-                {standZeile.art !== "ok" || refresh.needed || befunde.length > 0 || showAutoPushHint ? (
+                {/* ── DRINGENDES STEHT DA, DER REST KLAPPT AUF ──────────────
+                    Vier Hinweiskaesten untereinander waren auf dem Handy mehr
+                    Text als der Plan darueber. Sichtbar bleibt, was den Plan
+                    in Frage stellt: ein fehlgeschlagener Aufbau und ein fest
+                    Vereinbartes, das fehlt. "Wird demnaechst erneuert" und
+                    "wartet auf deine Freigabe" sind Zustandsmeldungen — sie
+                    aendern nichts an dem, was unten steht. */}
+                {dringend || weitereHinweise > 0 ? (
                   <div className="mt-3 space-y-3">
-                    {standZeile.art !== "ok" ? (
-                      <Hinweis art={standZeile.art === "fehler" ? "gefahr" : standZeile.art === "warnung" ? "warnung" : "info"}>{standZeile.text}</Hinweis>
+                    {standZeile.art === "fehler" ? (
+                      <Hinweis art="gefahr">{standZeile.text}</Hinweis>
                     ) : null}
-                    {refresh.needed && isCustom ? (
-                      <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({refresh.reason}). Du kannst das oben auch sofort anstossen.</Hinweis>
-                    ) : null}
-                    {befunde.length > 0 ? (
-                      <details open={unvollstaendig}>
-                        <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                          <Hinweis art={unvollstaendig ? "gefahr" : "warnung"}>
-                            {unvollstaendig
-                              ? "Im Plan fehlt etwas fest Vereinbartes."
-                              : befunde.length === 1
-                                ? "Ein Wert im Plan passt nicht zu deinen bisherigen Trainings."
-                                : `${befunde.length} Werte im Plan passen nicht zu deinen bisherigen Trainings.`}{" "}
-                            <span className="text-faint">Aufklappen</span>
-                          </Hinweis>
+                    {unvollstaendig ? <Befunde befunde={befunde} unvollstaendig /> : null}
+
+                    {weitereHinweise > 0 ? (
+                      <details className="group">
+                        <summary className="cursor-pointer list-none text-[12.5px] text-muted [&::-webkit-details-marker]:hidden hover:text-ink">
+                          <span className="mr-1.5 inline-block w-3 text-faint transition-transform duration-150 group-open:rotate-90">›</span>
+                          {weitereHinweise === 1 ? "Ein weiterer Hinweis" : `${weitereHinweise} weitere Hinweise`}
                         </summary>
-                        <ul className="mt-2 space-y-1.5 pl-3 text-[12.5px] leading-snug text-muted">
-                          {befunde.map((b, i) => (
-                            <li key={i} className={b.stufe === "fehler" ? "text-rose-600 dark:text-rose-400" : ""}>
-                              {b.text}
-                            </li>
-                          ))}
-                        </ul>
-                        <p className="mt-2 pl-3 text-[12px] text-faint">
-                          {unvollstaendig
-                            ? "Sag dem Coach im Chat Bescheid — der Termin ist vereinbart und gehört wieder in den Plan."
-                            : "Muss kein Fehler sein — frag den Coach, er passt die Einheit an oder erklärt, warum sie so gedacht ist."}
-                        </p>
+                        <div className="mt-3 space-y-3">
+                          {standZeile.art !== "ok" && standZeile.art !== "fehler" ? (
+                            <Hinweis art={standZeile.art === "warnung" ? "warnung" : "info"}>{standZeile.text}</Hinweis>
+                          ) : null}
+                          {refresh.needed && isCustom ? (
+                            <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({refresh.reason}). Du kannst das oben auch sofort anstossen.</Hinweis>
+                          ) : null}
+                          {befunde.length > 0 && !unvollstaendig ? <Befunde befunde={befunde} unvollstaendig={false} /> : null}
+                          {showAutoPushHint ? (
+                            <Hinweis art="info">
+                              {pendingWatchCount === 1 ? "Eine Einheit wartet" : `${pendingWatchCount} Einheiten warten`} auf deine Freigabe für die Uhr. Einzeln im Plan pushen — oder unter{" "}
+                              <Link href="/verbindungen" className="text-ink underline underline-offset-2">
+                                Verbindungen
+                              </Link>{" "}
+                              einschalten, dass neue Einheiten automatisch auf die Garmin gehen.
+                            </Hinweis>
+                          ) : null}
+                        </div>
                       </details>
-                    ) : null}
-                    {showAutoPushHint ? (
-                      <Hinweis art="info">
-                        {pendingWatchCount === 1 ? "Eine Einheit wartet" : `${pendingWatchCount} Einheiten warten`} auf deine Freigabe für die Uhr. Einzeln im Plan pushen — oder unter{" "}
-                        <Link href="/verbindungen" className="text-ink underline underline-offset-2">
-                          Verbindungen
-                        </Link>{" "}
-                        einschalten, dass neue Einheiten automatisch auf die Garmin gehen.
-                      </Hinweis>
                     ) : null}
                   </div>
                 ) : (
@@ -695,11 +748,69 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   );
 }
 
-/** Was die Farben und Muster im Band bedeuten. */
+/**
+ * Was die Sanity-Pruefung am Plan gefunden hat.
+ *
+ * Als eigene Komponente, weil sie an zwei Stellen steht: fehlt etwas fest
+ * Vereinbartes, gehoert der Befund nach vorn — alles andere in die Liste der
+ * weiteren Hinweise. Zweimal derselbe Block waere zweimal derselbe Text, der
+ * beim naechsten Mal nur an einer Stelle nachgezogen wird.
+ */
+function Befunde({ befunde, unvollstaendig }: { befunde: { stufe: string; text: string }[]; unvollstaendig: boolean }) {
+  return (
+    <details open={unvollstaendig}>
+      <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <Hinweis art={unvollstaendig ? "gefahr" : "warnung"}>
+          {unvollstaendig
+            ? "Im Plan fehlt etwas fest Vereinbartes."
+            : befunde.length === 1
+              ? "Ein Wert im Plan passt nicht zu deinen bisherigen Trainings."
+              : `${befunde.length} Werte im Plan passen nicht zu deinen bisherigen Trainings.`}{" "}
+          <span className="text-faint">Aufklappen</span>
+        </Hinweis>
+      </summary>
+      <ul className="mt-2 space-y-1.5 pl-3 text-[12.5px] leading-snug text-muted">
+        {befunde.map((b, i) => (
+          <li key={i} className={b.stufe === "fehler" ? "text-rose-600 dark:text-rose-400" : ""}>
+            {b.text}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 pl-3 text-[12px] text-faint">
+        {unvollstaendig
+          ? "Sag dem Coach im Chat Bescheid — der Termin ist vereinbart und gehört wieder in den Plan."
+          : "Muss kein Fehler sein — frag den Coach, er passt die Einheit an oder erklärt, warum sie so gedacht ist."}
+      </p>
+    </details>
+  );
+}
+
+/**
+ * Was die Farben und Muster im Band bedeuten.
+ *
+ * AUF DEM HANDY AUFGEKLAPPT STATT AUSGEBREITET: acht Eintraege quer sind dort
+ * vier Zeilen, und sie erklaeren ein Band, das man gerade gar nicht sieht —
+ * die Agenda traegt die Haerte als schmalen Streifen. Wer wissen will, was
+ * die Farbe heisst, tippt einmal; sonst steht dort nichts.
+ */
 function Legende() {
   const feld = "inline-block h-2.5 w-4 rounded-[2px]";
   return (
-    <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[11.5px] text-muted">
+    <details className="group mt-4 sm:hidden">
+      <summary className="cursor-pointer list-none text-[12px] text-faint [&::-webkit-details-marker]:hidden hover:text-muted">
+        <span className="mr-1.5 inline-block w-3 transition-transform duration-150 group-open:rotate-90">›</span>
+        Was die Farben bedeuten
+      </summary>
+      <div className="mt-2">
+        <LegendeFelder feld={feld} />
+      </div>
+    </details>
+  );
+}
+
+function LegendeFelder({ feld }: { feld: string }) {
+  return (
+    <p className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11.5px] text-muted">
       <span className="flex items-center gap-1.5">
         <span className={`${feld} bg-brand/25`} />
         Grundlage
