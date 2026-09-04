@@ -28,6 +28,16 @@ const PRIO_TEXT: Record<string, string> = {
 
 export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
   const [offen, setOffen] = useState<string | null>(null);
+
+  // Sichtbar bleibt der naechste Termin, der noch kommt — danach ist gefragt,
+  // wer diesen Abschnitt aufschlaegt. Gibt es nur vergangene, bleibt der
+  // letzte davon stehen, damit die Liste nie leer aussieht.
+  const naechsterIndex = (() => {
+    const i = strahl.marker.findIndex((m) => m.tage >= 0);
+    return i >= 0 ? i : Math.max(0, strahl.marker.length - 1);
+  })();
+  const sichtbareMarker = strahl.marker.slice(naechsterIndex, naechsterIndex + 1);
+  const weitereMarker = strahl.marker.filter((_, i) => i !== naechsterIndex);
   const gewaehlt = strahl.marker.find((m) => m.id === offen) ?? null;
 
   const W = 1000;
@@ -216,56 +226,34 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
         </svg>
       </div>
 
-      {/* Die Handy-Ansicht: dieselben Termine als Liste, chronologisch. */}
-      <ol className="divide-y divide-hairline border-t border-hairline sm:hidden">
-        {strahl.marker.map((m) => {
-          const lager = m.kind === "trainingslager";
-          const aktiv = m.id === offen;
-          return (
-            <li key={m.id}>
-              <button
-                type="button"
-                onClick={() => setOffen(aktiv ? null : m.id)}
-                aria-expanded={aktiv}
-                className="-mx-2 flex w-full items-start gap-3 rounded-[5px] px-2 py-2.5 text-left transition-colors hover:bg-surface-2"
-              >
-                <span
-                  aria-hidden="true"
-                  className={[
-                    "mt-[5px] inline-block shrink-0",
-                    m.abgesagt
-                      ? "h-2.5 w-2.5 rounded-full ring-1 ring-inset ring-muted"
-                      : lager
-                      ? "h-2.5 w-2.5 rounded-[2px] bg-sky-500"
-                      : m.priority === "A"
-                        ? "h-3 w-3 rounded-full bg-brand"
-                        : m.priority === "B"
-                          ? "h-2.5 w-2.5 rounded-full ring-2 ring-inset ring-brand"
-                          : "h-1.5 w-1.5 rounded-full bg-tick",
-                  ].join(" ")}
-                />
-                <span className="min-w-0 flex-1">
-                  <span
-                    className={[
-                      "block text-[13.5px] leading-5",
-                      m.abgesagt ? "text-muted line-through decoration-hairline" : m.tage < 0 ? "text-muted" : "text-ink",
-                    ].join(" ")}
-                  >
-                    {m.name}
-                  </span>
-                  <span className="tnum block text-[12px] text-faint">
-                    {kurzDatum(m.date)}
-                    {lager && m.endDate ? ` bis ${kurzDatum(m.endDate)}` : ""} · {tageText(m.tage)}
-                    {lager ? " · Trainingslager" : ` · Prio ${m.priority}`}
-                    {m.abgesagt ? <span className="text-rose-600 dark:text-rose-400"> · abgesagt</span> : null}
-                  </span>
-                </span>
-              </button>
-              {aktiv ? <div className="mb-3">{<Karte m={m} schliessen={() => setOffen(null)} />}</div> : null}
-            </li>
-          );
-        })}
-      </ol>
+      {/* ── DIE HANDY-ANSICHT: DER NAECHSTE TERMIN, DER REST KLAPPT AUF ────
+          Dieselben Termine als Liste, chronologisch — aber nicht alle auf
+          einmal. Sieben Termine sind hier vierzehn Zeilen und gut 400 px,
+          und wer den Abschnitt aufschlaegt, will zuerst wissen, was als
+          NAECHSTES kommt. Der Rest ist Nachschlagen.
+
+          Nur hier: der Zeitstrahl ab sm zeigt weiterhin alle auf einen
+          Blick — dort kosten sie keine Hoehe, sondern Breite, die da ist. */}
+      <div className="sm:hidden">
+        <ol className="divide-y divide-hairline border-t border-hairline">
+          {sichtbareMarker.map((m) => (
+            <TerminZeile key={m.id} m={m} offen={offen} setOffen={setOffen} />
+          ))}
+        </ol>
+        {weitereMarker.length > 0 ? (
+          <details className="group">
+            <summary className="cursor-pointer list-none border-b border-hairline py-2.5 text-[12.5px] text-muted [&::-webkit-details-marker]:hidden hover:text-ink">
+              <span className="mr-1.5 inline-block w-3 text-faint transition-transform duration-150 group-open:rotate-90">›</span>
+              {weitereMarker.length === 1 ? "Ein weiterer Termin" : `${weitereMarker.length} weitere Termine`}
+            </summary>
+            <ol className="divide-y divide-hairline">
+              {weitereMarker.map((m) => (
+                <TerminZeile key={m.id} m={m} offen={offen} setOffen={setOffen} />
+              ))}
+            </ol>
+          </details>
+        ) : null}
+      </div>
 
       <div aria-live="polite" className="hidden sm:block">
         {gewaehlt ? <Karte m={gewaehlt} schliessen={() => setOffen(null)} /> : null}
@@ -275,6 +263,68 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
         <p className="mt-1 hidden text-[12px] text-faint sm:block">Antippen zeigt, was ein Termin für dein Training bedeutet — auch das Taper-Band davor.</p>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Ein Termin als Zeile — nur fuer die Handy-Ansicht. Als eigene Komponente,
+ * weil sie an zwei Stellen steht: der naechste Termin sichtbar, die uebrigen
+ * im Aufklapper. Zweimal derselbe Block waere zweimal derselbe Code, der beim
+ * naechsten Mal nur an einer Stelle nachgezogen wird.
+ */
+function TerminZeile({
+  m,
+  offen,
+  setOffen,
+}: {
+  m: StrahlMarker;
+  offen: string | null;
+  setOffen: (s: string | null) => void;
+}) {
+  const lager = m.kind === "trainingslager";
+  const aktiv = m.id === offen;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => setOffen(aktiv ? null : m.id)}
+        aria-expanded={aktiv}
+        className="-mx-2 flex w-full items-start gap-3 rounded-[5px] px-2 py-2.5 text-left transition-colors hover:bg-surface-2"
+      >
+        <span
+          aria-hidden="true"
+          className={[
+            "mt-[5px] inline-block shrink-0",
+            m.abgesagt
+              ? "h-2.5 w-2.5 rounded-full ring-1 ring-inset ring-muted"
+              : lager
+                ? "h-2.5 w-2.5 rounded-[2px] bg-sky-500"
+                : m.priority === "A"
+                  ? "h-3 w-3 rounded-full bg-brand"
+                  : m.priority === "B"
+                    ? "h-2.5 w-2.5 rounded-full ring-2 ring-inset ring-brand"
+                    : "h-1.5 w-1.5 rounded-full bg-tick",
+          ].join(" ")}
+        />
+        <span className="min-w-0 flex-1">
+          <span
+            className={[
+              "block text-[13.5px] leading-5",
+              m.abgesagt ? "text-muted line-through decoration-hairline" : m.tage < 0 ? "text-muted" : "text-ink",
+            ].join(" ")}
+          >
+            {m.name}
+          </span>
+          <span className="tnum block text-[12px] text-faint">
+            {kurzDatum(m.date)}
+            {lager && m.endDate ? ` bis ${kurzDatum(m.endDate)}` : ""} · {tageText(m.tage)}
+            {lager ? " · Trainingslager" : ` · Prio ${m.priority}`}
+            {m.abgesagt ? <span className="text-rose-600 dark:text-rose-400"> · abgesagt</span> : null}
+          </span>
+        </span>
+      </button>
+      {aktiv ? <div className="mb-3">{<Karte m={m} schliessen={() => setOffen(null)} />}</div> : null}
+    </li>
   );
 }
 
