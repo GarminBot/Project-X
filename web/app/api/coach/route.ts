@@ -3,7 +3,7 @@ import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { revalidatePath } from "next/cache";
 import { requireUser, sitzungIstAktuell } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
-import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS, WERKZEUG_AUSFALL_HINWEIS } from "@/lib/coach";
+import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS, WERKZEUG_AUSFALL_HINWEIS } from "@/lib/coach";
 import { stilFuer, stilSuffix } from "@/lib/coachStil";
 import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
@@ -171,11 +171,10 @@ async function beantworteAnfrage(req: Request) {
   }
   // FRÜHER wurde hier nach jedem erfolgreichen PDF-Upload automatisch
   // coachIntroCompleted=true gesetzt (Logik aus der Formular-Ära, als der
-  // PDF-Upload das Kennenlernen WAR). Mit dem Chat-Onboarding wäre das
-  // falsch: schickt der Athlet in Frage 3 seinen bisherigen Plan als PDF,
-  // würde das Kennenlernen abbrechen, bevor Stunden/Rahmen erfragt sind.
-  // Abschliessen tut jetzt ausschliesslich der Coach selbst — per
-  // update_athlete_settings mit introCompleted=true.
+  // PDF-Upload das Kennenlernen WAR). Das Flag setzt heute ausschliesslich
+  // der Abschluss der Einrichtung (/einrichten, Schritt 10 —
+  // lib/einrichtenActions.ts schliesseEinrichtungAb); ein Upload im Chat
+  // aendert daran nichts.
   if (pdfAttachments.length > pdfErrors.length) {
     revalidatePath("/profil");
     // ── EIN DOKUMENT AENDERT DEN PLAN, NICHT NUR DAS GEDAECHTNIS ───────────
@@ -278,21 +277,6 @@ async function beantworteAnfrage(req: Request) {
     });
   }
   // Bilder in der aktuellen Nachricht -> Sonnet (Bildverstehen), sonst Haiku.
-  // ── KENNENLERNPHASE: WERKZEUGE GELADEN, ZWEI RUNDEN ─────────────────────
-  //
-  // Im Dauerbetrieb sind die Werkzeuge deferred (die API laedt sie nur bei
-  // Bedarf nach) und es gibt EINE Runde — beides aus Kostengruenden, und
-  // beides richtig, solange der Coach seine Werkzeuge kennt.
-  //
-  // Im Kennenlernen ist es genau falsch: geladen ist nur
-  // edit_planned_workouts, das dort kaum gebraucht wird, waehrend
-  // update_athlete_settings, manage_races und manage_memory erst gesucht
-  // werden muessen. An einem echten Konto blieben dadurch Wohnort und
-  // Wochenstunden ungespeichert, und der Athlet hat sie selbst nachgetragen.
-  //
-  // Das Onboarding laeuft EINMAL pro Athlet. Die paar tausend zusaetzlichen
-  // Tokens sind gegen einen verlorenen ersten Eindruck kein Argument.
-  const imKennenlernen = !profile.coachIntroCompleted;
   // fremdErlaubt: beide Chat-Pfade laufen jetzt ueber lib/llm/chatAufruf.ts,
   // das Werkzeuge und Verlauf zwischen Anthropic- und OpenAI-Form uebersetzt.
   // Die Bild-Sperre greift weiterhin: mit Bild wird "vision" geroutet, und
@@ -439,7 +423,6 @@ ${ernaehrungOut.text}</jetzt>` },
   // kurze Antworten — sonst hebelt eine Stileinstellung die Kostenbremse aus.
   const systemSuffix =
     stilSuffix(stilFuer(profile)) +
-    (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX) +
     (routing.kurz ? KURZFASSEN_SUFFIX : "");
   // WARUM DREI. Bis zum 18.08. stand hier 1, und das war eine Kostenmassnahme:
   // jede Runde schickt den vollen Kontext erneut. Die Rechnung dahinter galt
@@ -456,7 +439,7 @@ ${ernaehrungOut.text}</jetzt>` },
   //
   // Die Grenze bleibt, weil sie eine Endlosschleife verhindern soll, nicht
   // weil sie sparen soll. Ueber COACH_TOOL_RUNDEN anpassbar.
-  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "3") + (imKennenlernen ? 1 : 0);
+  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "3");
   const encoder = new TextEncoder();
   /** Nur was das MODELL geliefert hat — siehe die Pruefungen weiter unten. */
   let fullReply = "";

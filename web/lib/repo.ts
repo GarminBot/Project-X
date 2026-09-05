@@ -3584,6 +3584,10 @@ export type BackendUeberblick = {
   zeitzone: string | null;
   /** Quelle, die zu diesem ältesten Sync gehört — sagt, wo man nachschauen muss. */
   aelteste: string | null;
+  /** Der Trichter: zuletzt erledigter Schritt der Einrichtung (null = nie begonnen). */
+  setupSchritt: string | null;
+  /** false = die Einrichtung ist noch offen — der Athlet sieht nur /einrichten. */
+  eingerichtet: boolean;
 };
 
 export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
@@ -3600,6 +3604,8 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       planFehler: athleteProfiles.planLastRegenerationError,
       planVersuchAm: athleteProfiles.planLastAttemptAt,
       zeitzone: athleteProfiles.timezone,
+      setupSchritt: athleteProfiles.setupSchritt,
+      eingerichtet: athleteProfiles.coachIntroCompleted,
     })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
@@ -3647,6 +3653,8 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       aeltesterSync: schwaechste?.lastSyncedAt ? schwaechste.lastSyncedAt.toISOString() : null,
       aelteste: schwaechste?.provider ?? null,
       zeitzone: p.zeitzone ?? null,
+      setupSchritt: p.setupSchritt ?? null,
+      eingerichtet: p.eingerichtet ?? false,
     };
   });
 }

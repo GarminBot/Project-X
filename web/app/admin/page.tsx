@@ -17,6 +17,7 @@ import { webhookIstGesichert } from "@/lib/telegramWebhook";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import { einladungNoetig, listeEinladungen } from "@/lib/invites";
 import { requireAdmin } from "@/lib/auth";
+import { einrichtungsStand } from "@/lib/einrichten";
 import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
 import { leseBudget } from "@/lib/budget";
 import { GELTUNG_TAGE, leseCacheUebersicht } from "@/lib/rechercheCache";
@@ -650,6 +651,15 @@ export default async function AdminPage({
                       <Link href={`/admin?u=${a.userId}`} className="hover:underline">
                         {a.name}
                       </Link>
+                      {!a.eingerichtet && (
+                        <div className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                          {/* Der Trichter: ein Konto, das hier haengt, bekommt weder
+                              Morgennachricht noch Plan — das ist kein Ausfall,
+                              sondern ein Athlet, der die Einrichtung nicht zu Ende
+                              gebracht hat. Die Zeile sagt, wo. */}
+                          Einrichtung offen — {einrichtungsStand(a.setupSchritt)}
+                        </div>
+                      )}
                       {a.planFehler && (
                         <div className="mt-0.5 text-xs text-rose-600 dark:text-rose-400">
                           {/* MIT Versuchsdatum: der Fehler betrifft den vollstaendigen

@@ -2,7 +2,7 @@
 //
 // Was die Chat-Schleife tatsaechlich macht:
 //   COACH_TOOL_RUNDEN (Vorgabe 3)  Werkzeug-Runden
-// + 1                              Extrarunde im Kennenlernen
+// + 1                              Reserve (frueher die Extrarunde im Kennenlernen)
 // + 1                              Nachfassen bei zugesagter Planaenderung
 // + 1                              Abschluss ODER Rueckfall
 //
@@ -33,11 +33,11 @@ import {
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 test("das Budget deckt ab, was die Schleife anlegen kann", async (t) => {
-  await t.test("mindestens Runden + Kennenlernen + Nachfassen + Abschluss", () => {
+  await t.test("mindestens Runden + Nachfassen + Abschluss + Reserve", () => {
     const runden = Number(process.env.COACH_TOOL_RUNDEN || "3");
     assert.ok(
       CALL_BUDGET >= runden + 3,
-      `Budget ${CALL_BUDGET} deckt ${runden} Runden plus Kennenlernen, Nachfassen und Abschluss nicht`,
+      `Budget ${CALL_BUDGET} deckt ${runden} Runden plus Nachfassen, Abschluss und Reserve nicht`,
     );
   });
 

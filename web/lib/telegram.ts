@@ -20,6 +20,12 @@
 
 import { askCoach, tryLinkCode } from "./chatbot";
 import { dispatchProactiveCheck } from "./proactive";
+import { publicAppUrl } from "./appUrl";
+
+/** Was ein verknuepfter, aber noch nicht eingerichteter Athlet per Messenger liest. */
+export function einrichtungHinweis(): string {
+  return `Bevor wir loslegen, richte dich kurz in der App ein — das dauert etwa fünf Minuten: ${publicAppUrl()}/einrichten\n\nDanach schreibe ich dir hier.`;
+}
 import {
   addMemoryEntry,
   clearPendingMealCalibration,
@@ -486,6 +492,19 @@ export async function handleTelegramUpdate(update: TgUpdate) {
         "Dieser Chat ist noch nicht mit einem Konto verknüpft. Öffne dein Dashboard → Verbindungen → Telegram, um einen Code zu bekommen, und schick mir dann /link DEINCODE.",
       );
     }
+    return;
+  }
+
+  // ── EINRICHTUNG NOCH OFFEN: KEIN COACH-GESPRAECH ─────────────────────
+  //
+  // Die Einrichtung laeuft in der App (/einrichten, AUFTRAG-ONBOARDING.md),
+  // nicht mehr im Chat. Bis sie abgeschlossen ist, kennt der Coach den
+  // Athleten nicht — eine Antwort, die so tut, als waere alles bereit, waere
+  // der erste Eindruck. Deshalb ein Hinweis mit dem Weg, und sonst nichts:
+  // kein Modellaufruf, keine Werkzeuge.
+  const stand = await getAthleteProfile(userId).catch(() => null);
+  if (stand && !stand.coachIntroCompleted) {
+    await sendMessage(chatId, einrichtungHinweis());
     return;
   }
 

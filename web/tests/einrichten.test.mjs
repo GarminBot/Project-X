@@ -225,3 +225,68 @@ test("Datenbank: Sperre und Grenze", async (t) => {
     await weg(id);
   }
 });
+
+// ── PHASE 4: DAS KENNENLERNEN IM CHAT IST WEG ────────────────────────────────
+//
+// Waechter gegen das Zurueckkommen: die Einrichtung laeuft auf /einrichten,
+// in Code. Ein Prompt-Katalog, ein Modell-Flag oder eine Extrarunde im Chat
+// waeren die zweite Aufloesung, die der Auftrag abgeschafft hat.
+test("Phase 4: kein Kennenlernen mehr im Chat", async (t) => {
+  const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+  await t.test("kein ONBOARDING_SUFFIX, kein Kennenlern-Block im Athletenkontext", () => {
+    const c = lies("../lib/coach.ts");
+    assert.ok(!/export const ONBOARDING_SUFFIX/.test(c), "der Fragenkatalog haengt wieder am System-Prompt");
+    assert.ok(!/Kennenlernphase \(JETZT AKTIV\)/.test(c));
+    assert.ok(!/## Kennenlernphase/.test(c), "der Kontext-Block ist zurueck");
+    assert.ok(!/renderLevelVorschlag/.test(c));
+  });
+
+  await t.test("beide Chat-Pfade: keine Extrarunde, kein Suffix", () => {
+    for (const p of ["../app/api/coach/route.ts", "../lib/chatbot.ts"]) {
+      const s = lies(p);
+      assert.ok(!/imKennenlernen/.test(s), `${p}: imKennenlernen`);
+      assert.ok(!/ONBOARDING_SUFFIX/.test(s), `${p}: ONBOARDING_SUFFIX`);
+      assert.match(s, /MAX_TOOL_ITERATIONS = Number\(process\.env\.COACH_TOOL_RUNDEN \|\| "3"\);/, `${p}: Rundenzahl`);
+    }
+  });
+
+  await t.test("update_athlete_settings kennt kein introCompleted mehr — das Flag setzt nur Schritt 10", () => {
+    const s = lies("../lib/settingsTool.ts");
+    assert.ok(!/introCompleted/.test(s));
+    assert.ok(!/pruefeAbschluss/.test(s));
+    assert.ok(!/coachIntroCompleted/.test(s), "das Werkzeug schreibt das Gate-Flag");
+    assert.ok(!/Abschluss-Flag der Kennenlernphase/.test(lies("../lib/werkzeugKatalog.ts")));
+    // Das Flag setzt genau die Abschluss-Aktion, zusammen mit dem Anker.
+    const a = lies("../lib/einrichtenActions.ts");
+    const block = a.slice(a.indexOf("export async function schliesseEinrichtungAb"));
+    assert.match(block, /coachIntroCompleted: true,\s*setupCompletedAt: new Date\(\)/, "beide Felder in EINEM Update");
+  });
+
+  await t.test("Telegram: vor dem Abschluss ein Hinweis, kein Coach-Aufruf", () => {
+    const s = lies("../lib/telegram.ts");
+    const gate = s.indexOf("!stand.coachIntroCompleted");
+    const coach = s.indexOf("askCoach(userId, text)");
+    assert.ok(gate > 0, "der Hinweis fehlt");
+    assert.ok(gate < coach, "der Hinweis steht NACH dem Coach-Aufruf");
+    assert.match(s, /einrichtungHinweis\(\)/);
+  });
+
+  await t.test("die Chat-Karte hat keinen 'Fertig'-Knopf mehr", () => {
+    assert.ok(!/onFertig/.test(lies("../components/CoachChat.tsx")));
+    assert.ok(!/onFertig|Fertig — weiter/.test(lies("../components/ChatVerbindungen.tsx")));
+  });
+
+  await t.test("der Trichter steht auf /admin", async () => {
+    const { einrichtungsStand } = await import("../lib/einrichten.ts");
+    assert.equal(einrichtungsStand(null), "noch nicht begonnen");
+    assert.equal(einrichtungsStand("koerper"), "Schritt 2 von 10 erledigt");
+    assert.equal(einrichtungsStand("abschluss"), "Schritt 10 von 10 erledigt");
+    assert.match(lies("../app/admin/page.tsx"), /einrichtungsStand\(a\.setupSchritt\)/);
+    assert.match(lies("../lib/repo.ts"), /eingerichtet: athleteProfiles\.coachIntroCompleted/);
+  });
+
+  await t.test("die alte Abschluss-Pruefung ist restlos weg", () => {
+    assert.throws(() => readFileSync(new URL("../lib/onboardingAbschluss.ts", import.meta.url)));
+  });
+});

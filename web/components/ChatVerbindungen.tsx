@@ -98,7 +98,6 @@ export default function ChatVerbindungen({
   codeKanal,
   botUsername,
   whatsappNumber,
-  onFertig,
   zurueck = "/coach",
 }: {
   status: VerbindungsStatus;
@@ -106,8 +105,6 @@ export default function ChatVerbindungen({
   codeKanal?: string;
   botUsername?: string;
   whatsappNumber?: string;
-  /** Verbinden abschliessen und im Gespraech weitermachen. */
-  onFertig?: () => void;
   /** Wohin es nach dem Verbinden zurueckgeht — der Chat oder die Einrichtung. */
   zurueck?: string;
 }) {
@@ -205,22 +202,6 @@ export default function ChatVerbindungen({
           )}
         </div>
       )}
-
-      {/* DER AUSGANG AUS DER KARTE.
-          Ohne ihn endete das Kennenlernen hier: die Karte steht da, der Athlet
-          hat verbunden — und muss selbst darauf kommen, etwas zu tippen, damit
-          es weitergeht. Genau das hat er gemeldet ("es braucht noch einen
-          Button, um diesen Prozess abzuschliessen und mit der nächsten Frage
-          weiterzumachen"). */}
-      {onFertig ? (
-        <button
-          type="button"
-          onClick={onFertig}
-          className="mt-3 w-full rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90"
-        >
-          Fertig — weiter geht&rsquo;s
-        </button>
-      ) : null}
 
       <p className="mt-3 text-[11px] leading-snug text-zinc-500">
         Du musst nichts davon verbinden — der Coach funktioniert auch ohne, du erzählst ihm dann einfach selbst von

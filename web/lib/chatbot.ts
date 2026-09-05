@@ -11,7 +11,7 @@ import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
-import { ONBOARDING_SUFFIX, buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
+import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { beschreibeKontext } from "./kontextBausteine";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
@@ -329,7 +329,7 @@ ${ernaehrungOut.text}</jetzt>` },
   //
   // Die Grenze bleibt, weil sie eine Endlosschleife verhindern soll, nicht
   // weil sie sparen soll. Ueber COACH_TOOL_RUNDEN anpassbar.
-  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "3") + (profile.coachIntroCompleted ? 0 : 1);
+  const MAX_TOOL_ITERATIONS = Number(process.env.COACH_TOOL_RUNDEN || "3");
   const systemBlocks = coachSystemBlocks(
     // Frueher stand hier "kein Markdown" — das war richtig, solange Telegram
     // ohne parse_mode sendete und "**8.4 h**" woertlich ankam. Seit
@@ -344,10 +344,6 @@ ${ernaehrungOut.text}</jetzt>` },
       // lib/coach.ts. Eine Push-Nachricht auf dem Sperrbildschirm bleibt auch
       // bei "lang" eine kurze Nachricht.
       stilSuffix(stilFuer(profile)) +
-      // Kennenlernphase: solange der Coach den Athleten nicht kennt, führt er
-      // das Onboarding im Gespräch (Fragenkatalog, trägt Antworten per
-      // Werkzeug ein) — auch über Telegram/WhatsApp.
-      (profile.coachIntroCompleted ? "" : ONBOARDING_SUFFIX) +
       // Bei greifender Drossel: siehe KURZFASSEN_SUFFIX in lib/budget.ts. Ohne diese
       // Anweisung spart die Stufe nichts, sie schneidet nur ab.
       (routing.kurz ? KURZFASSEN_SUFFIX : ""),

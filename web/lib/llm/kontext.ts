@@ -31,7 +31,8 @@ import { randomUUID } from "node:crypto";
  * Chat-Schleife tatsaechlich anlegen kann:
  *
  *   COACH_TOOL_RUNDEN (Vorgabe 3)   Werkzeug-Runden
- * + 1                               Extrarunde im Kennenlernen
+ * + 1                               Reserve (frueher die Extrarunde im Kennenlernen —
+ *                                   das laeuft seit AUFTRAG-ONBOARDING auf /einrichten)
  * + 1                               Nachfassen bei zugesagter Planaenderung
  * + 1                               Abschluss ODER Rueckfall
  * = 6

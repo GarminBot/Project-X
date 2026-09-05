@@ -339,11 +339,6 @@ export default function CoachChat({
             codeKanal={linkKanal}
             botUsername={botUsername}
             whatsappNumber={whatsappNumber}
-            // Der Knopf schickt eine ganz normale Nachricht — kein Sonderweg.
-            // Damit sieht der Coach im Verlauf, dass das Verbinden erledigt
-            // ist, und stellt seine nächste Frage, statt bei der Karte
-            // stehenzubleiben.
-            onFertig={() => void send("Fertig mit dem Verbinden.")}
           />
         )}
 

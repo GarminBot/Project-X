@@ -1,6 +1,8 @@
 # Auftrag: Onboarding — Einrichtung in Schritten statt Kennenlernen im Chat
 
-**Stand:** 2026-09-05 · **Status:** noch nichts gebaut. Entscheidungen E1–E5 getroffen (05.09.), D1–D5 offen.
+**Stand:** 2026-09-05 · **Status:** Phasen 1–4 gebaut und im Browser durchgespielt (Commits `3f3453e`, `e9244aa`, `18f0610` und der Rückbau). Entscheidungen E1–E5 und D1–D5 getroffen (05.09.): D1 a (eigene statische Website), D2 a (Probezeit ohne Karte), D3 a (nach 30 Tagen: Modellaufrufe aus, Sync 14 Tage weiter, Lesen bleibt), D4 a (Restlaufzeit ab Tag 23), D5 a (Gedächtnis-Quelle `onboarding`). Phase 5 wartet auf Infrastruktur Phase 4/5.
+
+**Was beim Bauen vom Plan abwich:** (1) Die Körperdaten sind Schritt 2 der Einrichtung, der eigene Schritt auf `/login` ist weg — Registrierung ist damit nur noch Name, E-Mail, Passwort. (2) Der mitgebrachte Plan (Schritt 9) läuft INLINE mit sichtbarem Fortschritt statt im Hintergrund; die Seite trägt `maxDuration = 300`. Ein Plan, den der Athlet gerade hochlädt, ist der Inhalt seines Schritts — ein Ergebnis, das niemand sieht, ist keins. Damit entfällt auch die Bedingung im Neuplanungs-Anstoss. (3) Die Willkommensnachricht entsteht ebenfalls inline (Frist 20 s), damit sie beim Sprung aufs Dashboard schon im Protokoll steht. (4) `router.refresh()` direkt nach `router.push()` liess die Navigation im Browser hängen — nur push. (5) Der Neustart über „Coach-Wissen löschen" setzt `setup_schritt` auf `koerper` (weiter ab Schritt 3) und lässt `setup_completed_at` stehen: der Probezeit-Anker startet nicht neu.
 
 **Ziel in einem Satz:** Ein neuer Athlet richtet sich in elf kurzen Schritten selbst ein — Geräte, Körper, Sport, Erfahrung, Ziel, Zeit, Coach, Gesundheit, mitgebrachter Plan — jeder Schritt speichert sofort und ist ohne Modell prüfbar; die KI kommt nur noch dort vor, wo Text zu deuten ist (Freitext ins Gedächtnis, mitgebrachter Plan) und wo Ton zählt (die erste Nachricht des Coachs).
 
@@ -9,10 +11,10 @@
 | Phase | Inhalt | Modellaufrufe | Stand |
 |---|---|---|---|
 | 0 | Entscheidungen | — | E1–E5 getroffen, D1–D5 offen |
-| 1 | Gerüst: Route, Schritt-Feld, Weiterleitungen, Sperre der proaktiven Nachrichten | 0 | offen |
-| 2 | Schritte 1–7: Geräte, Körper, Sport, Level, Ziel, Zeit, Coach | 0 | offen |
-| 3 | Schritte 8–10: Freitext ins Gedächtnis, mitgebrachter Plan, Abschluss mit Willkommensnachricht | 2 | offen |
-| 4 | Rückbau des Chat-Onboardings, Tests, Doku | 0 | offen |
+| 1 | Gerüst: Route, Schritt-Feld, Weiterleitungen, Sperre der proaktiven Nachrichten | 0 | erledigt (`3f3453e`, Migration `0090` lokal und produktiv) |
+| 2 | Schritte 1–7: Geräte, Körper, Sport, Level, Ziel, Zeit, Coach | 0 | erledigt (`e9244aa`) |
+| 3 | Schritte 8–10: Freitext ins Gedächtnis, mitgebrachter Plan, Abschluss mit Willkommensnachricht | 2 (+1 je Dokument) | erledigt (`18f0610`); gemessen 0.00015 $ für die Zerlegung, 0.002 $ für die Willkommensnachricht |
+| 4 | Rückbau des Chat-Onboardings, Tests, Doku | 0 | erledigt (siehe Abschnitt 6) |
 | 5 | Anschluss an die Bezahlschranke (Probezeit-Anker, Sperren) | 0 | 🚪 Tor: Infrastruktur Phase 4/5 |
 
 **Arbeitsweise:** Phasen einzeln, nach jedem Block Stopp und Rückmeldung. Höchstens ein Agent gleichzeitig. Migrationen ZUERST gegen Produktion, dann Code. Produktionsdaten nur lesend. Sichtprüfung mit einem Wegwerf-Konto auf 390 und 1600 px, hell und dunkel — die Handy-Ansicht ist die, die ein neuer Athlet zuerst sieht.
@@ -205,6 +207,8 @@ Der Neustart über "Coach-Wissen löschen" (setzt das Flag zurück) führt wiede
 **Bleibt:** das Gate-Flag `coachIntroCompleted` (alle Leser unverändert), `update_athlete_settings` für Änderungen nach dem Setup, die Chips, der PDF-Weg im Chat, `/profil` für alles, was man später ändert.
 
 **Bestandskonten** sind nicht betroffen: bei allen vier steht das Flag auf `true`, `setup_completed_at` wird in der Migration auf `created_at` des Kontos gesetzt, damit die Rückmeldungs-Regel aus Schritt 1 dort nichts ausschliesst.
+
+**Stand nach Phase 4 (05.09.):** alles unter „Weg" ist entfernt (`lib/onboardingAbschluss.ts` samt Test gelöscht, `update_athlete_settings` ohne `introCompleted`, beide Chat-Pfade ohne Extrarunde und Suffix, die Chat-Karte ohne „Fertig"-Knopf). Dazu, was der Plan nicht genannt hatte: ein verknüpfter, aber noch nicht eingerichteter Athlet bekommt per Telegram einen Hinweis mit dem Weg zu `/einrichten` statt einer Coach-Antwort (kein Modellaufruf), und `/admin` zeigt je Konto den Trichter („Einrichtung offen — Schritt 4 von 10 erledigt"). Wächter in `tests/einrichten.test.mjs` (Phase 4) halten das fest.
 
 ---
 

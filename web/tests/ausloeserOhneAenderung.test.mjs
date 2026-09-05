@@ -60,7 +60,11 @@ test("Einstellungen: eine Bestätigung im selben Wortlaut plant nicht neu", asyn
       "preferences",
       "methodologyPreference",
       "trainingSkeleton",
-      "coachIntroCompleted",
+      // coachIntroCompleted stand hier bis zum 05.09.2026: das Werkzeug setzte
+      // das Flag am Ende des Chat-Kennenlernens. Seit AUFTRAG-ONBOARDING setzt
+      // es nur noch der Abschluss der Einrichtung (lib/einrichtenActions.ts),
+      // und der stoesst die Planung selbst an — das Werkzeug kennt das Feld
+      // nicht mehr (Waechter in tests/einrichten.test.mjs, Phase 4).
     ]) {
       assert.match(s, new RegExp(`"${feld}"`), `${feld} fehlt in NEUPLANUNG_FELDER`);
     }

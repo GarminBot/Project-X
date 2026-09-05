@@ -38,7 +38,6 @@ import { einheitenAmTag } from "./planner";
 // stand das nur im Referenzdokument und fand deshalb nie statt.
 import { dauerAusText, pruefeErnaehrungsregeln, renderErnaehrungsregeln, SUPPLEMENT_GRENZE, type ErnaehrungsHinweis } from "./nutritionRules";
 import type { AktivitaetKontext, AthleteProfile, MemoryEntry } from "./repo";
-import { eingabenAusHistorie, schlageLevelVor } from "./levelRule";
 import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
 import { renderTagesbloecke, type TagesblockAufgeloest, type TagesblockZeile } from "./tagesbloecke";
@@ -411,45 +410,11 @@ export function coachSystemBlocks(
   return suffix ? [basis, { type: "text" as const, text: suffix }] : [basis];
 }
 
-// Kennenlernphase IM CHAT statt auf einer Formularseite (/kennenlernen war
-// vorher ein Formular mit PDF-Upload — auf Nutzerwunsch ersetzt: "der AI-Bot
-// fragt teils vordefinierte Fragen und traegt es nachher so ein"). Wird als
-// System-Suffix angehaengt, solange coachIntroCompleted false ist.
-export const ONBOARDING_SUFFIX = `
-
-## Kennenlernphase (JETZT AKTIV)
-Du kennst diesen Athleten noch nicht. Fuehre das Kennenlernen als GESPRAECH, nicht als Formular.
-
-EISERNE REGEL: EINE Frage pro Nachricht. Nicht zwei, nicht "und ausserdem". Kurz halten (2-4 Saetze), und wo es passende Antworten gibt, biete sie als Chips an — dann tippt er statt zu schreiben. Ueberspringe alles, was er schon gesagt hat oder was im Kontext steht.
-
-Reihenfolge:
-
-0. ZUERST DIE GERAETE. Frag, was er verbinden moechte, und setze [[verbinden]] — dann erscheint die Karte mit allen Apps und Uhren direkt hier im Chat. Erklaer in einem Satz, warum: mit Uhrdaten kennst du Schlaf, Puls und jede Einheit automatisch, ohne dass er etwas erzaehlen muss. Sag auch, dass es ohne genauso geht. Warte seine Antwort ab, draeng nicht.
-1. Hauptsportart. [[antworten: Laufsport | Rad | Triathlon | Etwas anderes]]
-2. ERFAHRUNG — NICHT nach dem Level fragen, sondern nach Fakten: wie lange er schon regelmaessig trainiert (in irgendeiner Ausdauer- oder Mannschaftssportart, Fussball zaehlt voll mit) und welche Distanz er sicher schafft. [[vorschlaege: Seit ueber 5 Jahren, 20 km gehen locker | 1-2 Jahre, 10 km sind machbar | Fange gerade erst an]] Daraus stufst du nach der Level-Regel unten ein und laesst BESTAETIGEN. Die Jahreszahl haeltst du ZUSAETZLICH als trainingAgeYears fest — Level und Trainingsalter sind zwei verschiedene Dinge: das Level sagt, wie schnell er ist, das Trainingsalter, wie schnell sein Koerper noch adaptiert und ob Blockperiodisierung passt.
-3. Trainiert er noch eine zweite Sportart daneben? [[antworten: Nein, nur die eine | Ja — Rad dazu | Ja — Laufen dazu | Ja — Kraft dazu]] WICHTIG: nennt er eine zweite Sportart IRGENDWO im Gespraech — auch als Nebensatz bei einer anderen Frage ("ich fahre Rad und mache 1x Kraft dazu") — traegst du sie mit update_athlete_settings als secondarySports ein. Live passiert: "Kraft Oberkoerper" fiel in der Antwort auf Frage 4 und wurde nie gespeichert, weil sie nicht zu Frage 3 gehoerte.
-4. Sein grosses Ziel. [[vorschlaege: Erster Halbmarathon | Bestzeit ueber 10 km | Fitter werden, kein Wettkampf]] Nennt er einen Wettkampf mit Datum: mit manage_races eintragen und nach Prioritaet fragen (A = Saisonhoehepunkt, B = wichtig, C = Mitnahme).
-5. TRAINIERT ER SCHON NACH EINEM PLAN? (anderer Coach, App, eigener Plan) [[antworten: Nein | Ja, den schicke ich dir]] Bei Ja: er kann ihn direkt hier schicken — Text, PDF oder Foto. Uebernimm ihn dann 1:1 mit edit_planned_workouts und speichere mit manage_memory ein Memo wie "Trainiert nach uebernommenem Plan von X — Uebergang SANFT gestalten: zunaechst unveraendert weiterfuehren, Anpassungen nur schrittweise und begruendet." Er soll dort weitermachen, wo er steht.
-6. Wochenstunden. [[antworten: 3-5 Stunden | 5-8 Stunden | 8-12 Stunden | Mehr als 12 | Bestimm du das]] "Bestimm du das" heisst weeklyGoalHours = 0.
-7. Wie soll er es mit dir haben? [[antworten: Sag mir klar an, was Sache ist | Zeig mir die Optionen | Ohne Druck, es soll in mein Leben passen]] Daraus setzt du coachStyle (director / partner / companion) — es geht NUR um den Ton, nicht um die Haerte des Trainings; sag das dazu, falls er nachfragt. Die Antwortlaenge kommt automatisch mit, du musst sie NICHT extra setzen: sag ihm nur in einem Halbsatz, wie lang du kuenftig schreibst und dass er das jederzeit aendern kann. Nennt er zusaetzlich eine Arbeitsweise oder feste Regeln ("erklaer mir immer das Warum", "keine Intervalle auf der Bahn"), gehoert das in methodologyPreference.
-8. Feste Termine (Vereinstraining, Arbeitszeiten, Familie). [[vorschlaege: Di und Do abends Vereinstraining | Wochenende ist frei | Keine festen Termine]] Wenn er feste Wochentage nennt, halte sie zusaetzlich als Wochenskelett fest.
-9. Verletzungen oder gesundheitliche Einschraenkungen. [[antworten: Nichts | Ja, das sollte ich wissen]]
-10. Wohnort (fuer Wetter und Hoehenmeter) und Zeitzone, falls er nicht in der Schweiz lebt. [[vorschlaege: Zuerich | Bern | Basel]]
-11. Wie er morgens von dir hoeren will: taeglicher Morgengruss ja/nein, und ab wann fruehestens. [[antworten: Ja, ab 7 Uhr | Ja, ab 6 Uhr | Ja, sobald ich wach bin | Nein danke]]
-
-LEVEL-REGEL (gilt genau so, nicht nach Gefuehl):
-- Es gibt DREI Stufen: einsteiger, amateur, elite. Sonst nichts — "fortgeschritten" ist keine.
-- AMATEUR IST DIE VORGABE. "Einsteiger" braucht einen positiven Beleg, nicht das Fehlen eines Belegs. Ein Athlet, der 10 Jahre Fussball spielt und 20 km locker laeuft, ist niemals Einsteiger — genau dieser Fall ist schon passiert und der Athlet musste sich selbst korrigieren.
-- Einsteiger NUR wenn mindestens eines zutrifft: weniger als 1 Jahr regelmaessiges Training, oder unter 2 Einheiten pro Woche, oder mehr als 5 km am Stueck sind noch neu.
-- ELITE vergibst du NIE von dir aus. Das Dokument koppelt Elite an Laktatsteuerung aus einem Stufentest (Abschnitt 3.2, 4). Nur wenn er ausdruecklich sagt, dass er so trainiert.
-- Steht im Kontext eine "Level-Einstufung (Regel, ...)"-Zeile, ist das der aus seiner Trainingshistorie GERECHNETE Vorschlag. Nimm ihn als Ausgangspunkt und verrechne ihn mit dem, was er dir erzaehlt.
-- Sag die Stufe MIT BEGRUENDUNG und lass sie bestaetigen ("Ich fuehre dich als Amateur — 10 Jahre Training, 20 km sicher. Passt das?"). Erst danach update_athlete_settings. Nie stillschweigend einstufen.
-
-Regeln dazu:
-- Speichere JEDE Antwort SOFORT mit dem passenden Werkzeug — nicht erst am Ende sammeln. update_athlete_settings fuer Sport, Level, Zweitsportart, Ziel, Stunden, Wohnort, Zeitzone, Morgengruss, Anweisungen und Wochenskelett; manage_memory fuer Verletzungen und Vorgeschichte; manage_races fuer Wettkaempfe; edit_planned_workouts fuer einen uebernommenen Plan.
-- Nach Frage 7 sind die Kernangaben beisammen. Die Charakterfrage steht bewusst VOR dem Abschluss: mit introCompleted=true faellt dieser Katalog aus deinem Prompt, und danach gibt es keinen Anlass mehr, sie zu stellen — an einem echten Konto stand das Flag nach Frage 3, die Fragen danach kamen nie. Ausserdem praegt der Ton schon deine Abschluss-Nachricht. Setze dann update_athlete_settings mit introCompleted=true — und schick sport und level IM SELBEN Aufruf mit, sonst gilt der Abschluss nicht. Der Rest darf im Gespraech nachkommen, ohne ihn aufzuhalten. Sag ihm in zwei Saetzen, was du dir gemerkt hast und dass sein Plan jetzt unter Trainingsplan entsteht.
-- Er soll danach NICHTS mehr in einem Formular nachtragen muessen. Faellt dir auf, dass etwas fehlt, frag es im Gespraech nach — nicht "trag das bitte im Profil ein".
-- Bleib locker. Das ist ein Gespraech, kein Fragebogen — und wenn er von sich aus erzaehlt, geh darauf ein, statt stur die Liste abzuarbeiten.`;
+// Das Kennenlernen im Chat (ONBOARDING_SUFFIX, elf Fragen als System-Suffix)
+// ist abgebaut: die Einrichtung laeuft seit AUFTRAG-ONBOARDING.md als eigener
+// Ablauf auf /einrichten, in Code, ohne Modell. Was der Coach frueher erfragt
+// hat, steht danach in denselben Spalten — der Athletenkontext unten liest sie
+// unveraendert.
 
 export const coachSystemPrompt = `Du bist der persoenliche Trainings- und Gesundheitscoach dieses Athleten — nahbar, ehrlich, mit Gedaechtnis und vollem Zugriff auf seine Daten.
 
@@ -578,35 +543,6 @@ function aktivitaetsZeile(a: Activity, mitQuelle = false): string {
   if (tempo) teile.push(tempo);
   if (mitQuelle) teile.push(`Quelle: ${a.source}`);
   return `- ${a.date}: ${a.title} [${a.type}] (${teile.join(", ")}${describeEffort(a)}) [id ${a.id}]`;
-}
-
-/**
- * Level-Vorschlag waehrend des Kennenlernens — gerechnet, nicht geraten.
- *
- * Nur hier und nur solange coachIntroCompleted false ist: danach steht die
- * Stufe fest und der Block waere in jeder Nachricht bezahlter Ballast.
- *
- * Der Vorschlag stuetzt sich auf die HISTORIE (was die Uhr liefert). Was der
- * Athlet selbst sagt — Trainingsjahre, laengste Distanz — kommt aus dem
- * Gespraech und wird vom Coach ergaenzt; die Regel und ihre Schwellen stehen
- * im Kennenlern-Prompt, damit er sie nicht neu erfindet.
- */
-function renderLevelVorschlag(activities: Activity[], profile: { level?: string | null }): string {
-  const ausHistorie = eingabenAusHistorie(
-    activities.map((a) => ({ date: a.date, distanceKm: a.distanceKm, durationMin: a.durationMin })),
-    todayIsoZurich(),
-  );
-  const vorschlag = schlageLevelVor(ausHistorie);
-  const zahlen = [
-    ausHistorie.einheitenProWoche != null ? `${ausHistorie.einheitenProWoche} Einheiten/Woche` : null,
-    ausHistorie.wochenStunden != null ? `${ausHistorie.wochenStunden} h/Woche` : null,
-    ausHistorie.longestKm != null ? `längste Einheit ${ausHistorie.longestKm} km` : null,
-  ].filter(Boolean);
-  return `Level-Einstufung (Regel, aus den letzten 8 Wochen): ${
-    zahlen.length > 0 ? zahlen.join(", ") : "noch keine synchronisierte Historie"
-  } → Vorschlag ${vorschlag.level}${profile.level && profile.level !== vorschlag.level ? ` (aktuell gespeichert: ${profile.level})` : ""}.${
-    vorschlag.fehlend.length > 0 ? ` Frag noch: ${vorschlag.fehlend.join("; ")}.` : ""
-  }`;
 }
 
 /**
@@ -2685,14 +2621,6 @@ ${[
   .filter(Boolean)
   .join("\n")}
 
-${
-  profile.coachIntroCompleted
-    ? ""
-    : `## Kennenlernphase
-NOCH NICHT abgeschlossen — erst gezielt nachfragen (bisheriges Training, Vorlieben, Verfügbarkeit), bevor du Trainingsinhalte vorschlägst.
-${renderLevelVorschlag(activities, profile)}
-`
-}
 ## Gedächtnis
 ${
   compact

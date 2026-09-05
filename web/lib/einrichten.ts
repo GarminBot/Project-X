@@ -143,6 +143,16 @@ export function neuerStand(gespeichert: string | null | undefined, erledigt: Sch
   return erledigt;
 }
 
+/**
+ * Der Trichter auf /admin: wie weit ein Konto in der Einrichtung gekommen ist.
+ * "Schritt 4 von 10 erledigt" — die Zahl, an der man vor dem Oeffnen der
+ * Registrierung sieht, wo Fremde aussteigen (AUFTRAG-ONBOARDING, Abschnitt 5).
+ */
+export function einrichtungsStand(gespeichert: string | null | undefined): string {
+  if (!istSchrittId(gespeichert)) return "noch nicht begonnen";
+  return `Schritt ${schrittIndex(gespeichert) + 1} von ${SCHRITTE.length} erledigt`;
+}
+
 /** Ist ein Schritt laut gespeichertem Stand schon erledigt? */
 export function schrittErledigt(gespeichert: string | null | undefined, id: SchrittId): boolean {
   return istSchrittId(gespeichert) && schrittIndex(gespeichert) >= schrittIndex(id);

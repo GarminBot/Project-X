@@ -16,7 +16,6 @@ import { WOCHENTAGE, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
-import { pruefeAbschluss } from "./onboardingAbschluss";
 import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil, NAMEN_ZUORDNUNG } from "./coachStil";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 
@@ -101,7 +100,6 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       },
       weeklyGoalHours: { type: "number", description: "Wochenbudget in STUNDEN. 0 = offen, der Coach bestimmt." },
       secondarySports: { type: "array", items: { type: "string", enum: SPORT_IDS }, description: "Hybrid: weitere Sportarten neben der Hauptsportart. Leer = kein Hybrid." },
-      introCompleted: { type: "boolean", description: "Nur am Ende der Kennenlernphase, wenn Sport/Level, Ziel und Stunden geklaert sind — schaltet Dashboard und Plan frei." },
       constraints: { type: "string", description: "Rahmenbedingungen, z.B. verfuegbare Tage." },
       preferences: { type: "string" },
       methodologyPreference: {
@@ -210,7 +208,6 @@ export type SettingsToolInput = {
   trainingAgeYears?: number;
   weeklyGoalHours?: number;
   secondarySports?: string[];
-  introCompleted?: boolean;
   constraints?: string;
   preferences?: string;
   methodologyPreference?: string;
@@ -243,8 +240,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
    * Werte, die das Modell geschickt hat und die NICHT uebernommen wurden.
    *
    * Getrennt von `changed`, damit die Rueckmeldung "abgelehnt" von "geaendert"
-   * unterscheiden kann — und damit ein abgelehnter Wert den Abschluss der
-   * Kennenlernphase blockiert, statt ihn stillschweigend passieren zu lassen.
+   * unterscheiden kann.
    */
   const abgelehnt: string[] = [];
 
@@ -317,7 +313,6 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     trainingAgeYears: number | null;
     weeklyGoalHours: number | null;
     secondarySports: string[];
-    coachIntroCompleted: boolean;
     constraints: string;
     preferences: string;
     methodologyPreference: string;
@@ -501,35 +496,6 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     patch.secondarySports = gueltig;
     changed.push(gueltig.length > 0 ? `Hybrid-Sportarten → ${gueltig.join(", ")}` : "Hybrid-Sportarten → keine");
     needsReplan = true;
-  }
-  if (input.introCompleted === true) {
-    // ── DAS FLAG IST EINE BEDINGUNG, KEINE MEINUNG ─────────────────────────
-    //
-    // Es war bisher eine freie Entscheidung des Modells. An einem echten Konto
-    // wurde es nach Frage 3 gesetzt — Wohnort, Wochenstunden, Morgengruss und
-    // Anweisungen (Fragen 6 und 9 bis 11) wurden nie gestellt, und mit dem Flag
-    // verschwindet der Fragenkatalog komplett aus dem Prompt. Der Athlet hat
-    // die Angaben danach selbst nachgetragen.
-    //
-    // Geprueft wird gegen den Stand INKLUSIVE dieses Aufrufs (patch gewinnt
-    // ueber das gespeicherte Profil), sonst scheitert ein Zug, der Ziel und
-    // Abschluss zusammen setzt.
-    const vorher = await getAthleteProfile(userId).catch(() => null);
-    const nach = { ...(vorher ?? {}), ...patch } as Record<string, unknown>;
-    const { fehlt, offen } = pruefeAbschluss({ nach, patch, abgelehnt });
-    if (fehlt.length > 0) {
-      changed.push(
-        `Kennenlernphase NOCH NICHT abgeschlossen — es fehlt: ${fehlt.join(", ")}. ` +
-          "Frag das nach und setz introCompleted danach erneut.",
-      );
-    } else {
-      if (offen.length > 0) {
-        changed.push(`Noch offen (blockiert den Abschluss nicht): ${offen.join(", ")} — frag danach, sobald es passt.`);
-      }
-      patch.coachIntroCompleted = true;
-      changed.push("Kennenlernphase abgeschlossen");
-      needsReplan = true;
-    }
   }
   if (input.constraints != null) {
     patch.constraints = input.constraints;
@@ -739,6 +705,5 @@ const NEUPLANUNG_FELDER = [
   "preferences",
   "methodologyPreference",
   "trainingSkeleton",
-  "coachIntroCompleted",
 ] as const;
 

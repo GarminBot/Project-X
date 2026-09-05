@@ -166,56 +166,11 @@ test("FORMULAR: die Bedingung vergleicht mit dem Bestand", () => {
   assert.match(block, /alt != null/, "ohne Profil koennte blind vorbelegt werden");
 });
 
-test("die Charakterfrage steht VOR dem Abschluss", () => {
-  // Sie war Nummer 11, der Abschluss stand nach Frage 6 — und mit
-  // introCompleted=true faellt der ganze Katalog aus dem Prompt. Die Frage war
-  // im vorgezeichneten Ablauf also unerreichbar. In Produktion ist genau das
-  // passiert (das Flag stand nach Frage 3 von 11).
-  const c = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
-  const frage = c.indexOf("Wie soll er es mit dir haben?");
-  assert.ok(frage > 0, "die Charakterfrage wurde nicht gefunden");
-
-  const nummer = c.slice(c.lastIndexOf("\n", frage) + 1, frage).match(/^(\d+)\./);
-  assert.ok(nummer, "die Charakterfrage traegt keine Nummer");
-  const fragennummer = Number(nummer[1]);
-
-  const regel = c.match(/- Nach Frage (\d+) sind die Kernangaben beisammen/);
-  assert.ok(regel, "die Abschlussregel wurde nicht gefunden");
-  const abschluss = Number(regel[1]);
-
-  assert.ok(
-    fragennummer <= abschluss,
-    `die Charakterfrage ist Nummer ${fragennummer}, der Abschluss steht nach Frage ${abschluss} — sie ist damit unerreichbar, sobald das Flag gesetzt ist`,
-  );
-});
-
-test("das Onboarding verlangt die Laenge NICHT mehr extra", () => {
-  // Sie kommt jetzt automatisch mit. Stuende die alte Anweisung noch da,
-  // wuerde das Modell sie zusaetzlich setzen — und damit ausgerechnet die
-  // Vorbelegung aushebeln, die den Zug einfacher machen sollte.
-  const c = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
-  const frage = c.slice(c.indexOf("Wie soll er es mit dir haben?"));
-  const zeile = frage.slice(0, frage.indexOf("\n"));
-  assert.match(zeile, /Antwortlaenge kommt automatisch mit/);
-  assert.ok(!/setze auch replyLength|replyLength mit/i.test(zeile));
-});
-
-test("das Netz: eine uebersprungene Charakterfrage wird beim Abschluss gemeldet", async () => {
-  const { pruefeAbschluss } = await import("../lib/onboardingAbschluss.ts");
-  const basis = {
-    nach: { goal: "Marathon", weeklyGoalHours: 8, city: "Bern", trainingAgeYears: 5, constraints: "Di", methodologyPreference: "x" },
-    patch: { sport: "laufsport", level: "amateur" },
-    abgelehnt: [],
-  };
-  // Nie gefragt (Standardwert) -> Hinweis, aber KEINE Blockade.
-  const ohne = pruefeAbschluss({ ...basis, nach: { ...basis.nach, coachStyle: "partner" } });
-  assert.deepEqual(ohne.fehlt, [], "der Ton blockiert den Abschluss — er ist nicht planungskritisch");
-  assert.ok(ohne.offen.some((o) => /coachStyle/.test(o)), "die uebersprungene Charakterfrage wird nicht gemeldet");
-
-  // Bewusst gesetzt -> kein Hinweis mehr.
-  const mit = pruefeAbschluss({ ...basis, nach: { ...basis.nach, coachStyle: "director" } });
-  assert.ok(!mit.offen.some((o) => /coachStyle/.test(o)), "es wird gemeldet, obwohl der Charakter gesetzt ist");
-});
+// Die drei Tests zum Chat-Kennenlernen (Charakterfrage vor dem Abschluss,
+// keine extra Laengen-Anweisung, das Netz fuer die uebersprungene Frage) sind
+// mit AUFTRAG-ONBOARDING weggefallen: die Charakterwahl ist Schritt 7 der
+// Einrichtung auf /einrichten und damit per Ablauf garantiert, nicht per
+// Prompt — siehe tests/einrichten.test.mjs.
 
 test("der Wiederholungsversuch des Morgengrusses rettet die Morgenzahlen", () => {
   // Die feste "Hoechstens 5 kurze Saetze" ueberstimmt dort bewusst die
