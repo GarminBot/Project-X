@@ -12,6 +12,7 @@
 // Verteidigung, wie ueberall unter app/api.
 
 import { requireUser, sitzungIstAktuell } from "@/lib/auth";
+import { CHAT_REGEL, pruefeUndZaehle, sperrText } from "@/lib/rateLimit";
 import { mitSpur } from "@/lib/llm/kontext";
 import { verarbeiteSprachnachricht } from "@/lib/sprachnachrichtWeb";
 
@@ -28,6 +29,14 @@ export async function POST(req: Request) {
   }
   if (!(await sitzungIstAktuell(user))) {
     return Response.json({ ok: false, grund: "auth", meldung: "Sitzung abgelaufen — bitte neu anmelden." }, { status: 401 });
+  }
+  // Eigener Zaehler: die Transkription kostet (Gemini), und der Text geht
+  // danach ohnehin durch die Chat-Drossel — ein gemeinsamer Zaehler wuerde
+  // jede Sprachnachricht doppelt zaehlen. Vor formData(): eine gesperrte
+  // Anfrage soll nicht erst 4 MB einlesen.
+  const drossel = await pruefeUndZaehle("transkription", user.sub, CHAT_REGEL);
+  if (!drossel.erlaubt) {
+    return Response.json({ ok: false, grund: "drossel", meldung: sperrText(drossel.sperreSekunden) }, { status: 429 });
   }
   const form = await req.formData().catch(() => null);
   if (!form) return Response.json({ ok: false, grund: "keine-datei", meldung: "Keine Aufnahme erhalten." }, { status: 400 });

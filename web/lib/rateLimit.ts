@@ -45,6 +45,41 @@ export const LOGIN_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 15, spe
  */
 export const SIGNUP_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 60, sperreMinuten: 60 };
 
+/**
+ * Nachrichten an den Coach — Web-Chat UND Messenger, EIN Zaehler je Athlet.
+ *
+ * Der Befund (05.09.2026): auf den vier Pfaden, die einen Modellaufruf
+ * ausloesen, gab es keinerlei Frequenzgrenze. Die einzige Bremse war die
+ * Notbremse bei 50 $ im Monat (lib/budget.ts) — bis dahin konnte ein Konto so
+ * viele Anfragen pro Minute schicken, wie es wollte, jede mit einem Text
+ * beliebiger Laenge. Ein Konto braucht zwar eine Einladung, aber ein Tester
+ * mit einem Skript oder ein gestohlenes Cookie reicht.
+ *
+ * 30 in 10 Minuten trifft niemanden, der tippt: gemessen sind 8.4 Nachrichten
+ * je Athlet und TAG. Es trifft ein Skript nach einer halben Minute. Sperre 10
+ * Minuten — lang genug, dass ein Flood nichts mehr kostet, kurz genug, dass ein
+ * echter Athlet nach einem Tippfehler nicht ausgesperrt bleibt.
+ */
+export const CHAT_REGEL: LimitRegel = { maxVersuche: 30, fensterMinuten: 10, sperreMinuten: 10 };
+
+/** Essensfoto — Bildverstehen ist der teuerste Einzelaufruf, deshalb enger. */
+export const MEAL_REGEL: LimitRegel = { maxVersuche: 20, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
+ * Obergrenze fuer den Text EINER Nachricht. Anhaenge waren laengst gedeckelt
+ * (3 x 4 MB), der Text nicht: 500'000 Zeichen sind rund 140'000 Tokens — auf
+ * dem Not-Schalter Claude etwa 30 Rappen je Nachricht, und ohne Frequenzgrenze
+ * beliebig oft. 8'000 Zeichen sind das Doppelte von Telegrams eigenem Limit
+ * und mehr, als jemand in ein Chatfeld tippt.
+ */
+export const MAX_NACHRICHT_ZEICHEN = 8_000;
+
+/** Einheitlicher Text fuer eine greifende Drossel — auf allen Pfaden derselbe. */
+export function sperrText(sekunden: number): string {
+  const min = Math.max(1, Math.ceil(sekunden / 60));
+  return `Kurze Pause: du hast in den letzten Minuten sehr viele Nachrichten geschickt. In ${min} Min geht es weiter — dein Plan und deine Daten sind unverändert da.`;
+}
+
 export type LimitStand = { erlaubt: boolean; sperreSekunden: number };
 
 /**

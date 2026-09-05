@@ -9,6 +9,7 @@ import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
+import { CHAT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, sperrText } from "@/lib/rateLimit";
 import { protokolliereNutzung } from "@/lib/usage";
 import { athletenFehlertext } from "@/lib/llm/rueckfall";
 import { deferPlanRegeneration } from "@/lib/plan";
@@ -98,6 +99,21 @@ async function beantworteAnfrage(req: Request) {
   // gilt eben die letzte Zeile daraus.
   const { messages: eingehend } = (await req.json()) as { messages: ChatMessage[] };
   const lastUserMessage = [...eingehend].reverse().find((m) => m.role === "user");
+  // ── DROSSEL UND LAENGE, VOR ALLEM ANDEREN ──────────────────────────────
+  // Vor dem Speichern (sonst fuellt ein Flood die Datenbank mit user-Zeilen),
+  // vor der Anhang-Verarbeitung (die PDF-Auswertung ist selbst ein
+  // Modellaufruf) und vor dem Kontext-Aufbau (elf Datenbankabfragen). Die
+  // Antwort ist Klartext mit 413/429 — der Client zeigt sie als Fehlerblase
+  // (components/CoachChat.tsx, components/dashboard/ProtokollChat.tsx).
+  // Bewusst NICHT im Verlauf gespeichert: eine unbeantwortete user-Zeile gibt
+  // es damit gar nicht erst.
+  if ((lastUserMessage?.content.length ?? 0) > MAX_NACHRICHT_ZEICHEN) {
+    return new Response(`Die Nachricht ist zu lang (max. ${MAX_NACHRICHT_ZEICHEN} Zeichen). Teil sie auf.`, { status: 413 });
+  }
+  const drossel = await pruefeUndZaehle("chat", user.sub, CHAT_REGEL);
+  if (!drossel.erlaubt) {
+    return new Response(sperrText(drossel.sperreSekunden), { status: 429 });
+  }
   const attachments = (lastUserMessage?.attachments ?? []).slice(0, MAX_ATTACHMENTS);
 
   for (const a of attachments) {

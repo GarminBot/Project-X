@@ -15,6 +15,7 @@ import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEA
 import { beschreibeKontext } from "./kontextBausteine";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
+import { CHAT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { protokolliereNutzung } from "./usage";
 import { chatAufruf } from "./llm/chatAufruf";
 import { schluesselVorhanden } from "./llm/aufruf";
@@ -141,6 +142,16 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // VOR dem Laden des Kontexts: waere er schon gebaut, haetten wir die
   // Datenbankarbeit umsonst gemacht — und bei einer gesperrten Nachricht
   // faellt sie komplett weg.
+  // Drossel und Laenge — VOR dem Budget, vor dem Kontext-Aufbau, vor dem
+  // Speichern. Derselbe Zaehler wie im Web-Chat ("chat" je Athlet): ein
+  // Athlet, eine Grenze, egal ueber welchen Kanal. Die Schnellantwort oben
+  // zaehlt nicht mit — sie kostet nichts. Die Absage geht als Text an den
+  // Messenger und wird nicht gespeichert, wie die Budget-Absage darunter.
+  if (userText.length > MAX_NACHRICHT_ZEICHEN) {
+    return `Die Nachricht ist zu lang (max. ${MAX_NACHRICHT_ZEICHEN} Zeichen). Schick sie mir in Teilen.`;
+  }
+  const drossel = await pruefeUndZaehle("chat", userId, CHAT_REGEL);
+  if (!drossel.erlaubt) return sperrText(drossel.sperreSekunden);
   const entscheid = await darfChatten(userId);
   if (!entscheid.erlaubt) return entscheid.nachricht;
   // Vorgezogen: das Routing braucht die Engine-Einstellung (Werkzeug-Nachladen).

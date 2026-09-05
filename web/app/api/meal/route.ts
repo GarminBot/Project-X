@@ -1,4 +1,5 @@
 import { requireUser, sitzungIstAktuell } from "@/lib/auth";
+import { MEAL_REGEL, pruefeUndZaehle, sperrText } from "@/lib/rateLimit";
 import { analyzeMealPhoto, type MealAnalysis } from "@/lib/meal";
 import { getAthleteProfile } from "@/lib/repo";
 
@@ -15,6 +16,12 @@ export async function POST(req: Request) {
   // Streams — also eine leere Antwortblase statt einer Fehlermeldung.
   if (!(await sitzungIstAktuell(user))) {
     return new Response("Sitzung abgelaufen — bitte neu anmelden.", { status: 401 });
+  }
+  // Vor req.json(): ein gesperrter Aufruf soll nicht erst das Bild einlesen.
+  // Enger als der Chat (MEAL_REGEL) — Bildverstehen ist der teuerste Einzelaufruf.
+  const drossel = await pruefeUndZaehle("meal", user.sub, MEAL_REGEL);
+  if (!drossel.erlaubt) {
+    return Response.json({ error: sperrText(drossel.sperreSekunden) }, { status: 429 });
   }
   const { image, mediaType } = (await req.json()) as {
     image: string; // base64 ohne data:-Prefix
