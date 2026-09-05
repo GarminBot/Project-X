@@ -29,7 +29,7 @@ import { dauerText } from "@/lib/zeitformat";
 import { getWeather } from "@/lib/weather";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { resolveSourceOrder } from "@/lib/sourcePriority";
-import { LAST_ZEILEN } from "@/lib/trainingLoad";
+import { LAST_ZEILEN, activityLoad, computeAcwr } from "@/lib/trainingLoad";
 import ActivitiesPanel from "@/components/ActivitiesPanel";
 import { statusText } from "@/lib/garminStatus";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
@@ -652,6 +652,24 @@ export default async function Dashboard({
     today?.bodyBattery != null && (bodyBatteryQuelle === "Whoop" ? "Recovery" : "Body Battery"),
   ].filter(Boolean) as string[];
 
+  // Load Ratio wie auf /analytics: die letzten 7 Tage gegen die letzten 28.
+  // Dieselbe Lastrechnung (activityLoad) und dieselbe zusammengefuehrte
+  // Liste wie der Trainingsbogen — keine zweite Wahrheit neben /analytics.
+  const dailyLoadByDate = new Map<string, number>();
+  for (const a of activities) {
+    dailyLoadByDate.set(
+      a.date,
+      (dailyLoadByDate.get(a.date) ?? 0) +
+        activityLoad(
+          { date: a.date, type: a.type, durationMin: a.durationMin, avgHr: a.avgHr ?? null, rpe: a.rpe ?? null, title: a.title },
+          profile.performanceSettings,
+        ),
+    );
+  }
+  const acwr = computeAcwr(dailyLoadByDate, todayIso);
+  const acwrLage = acwr > 1.3 ? "schlecht" : acwr < 0.8 ? "warn" : "gut";
+  const acwrWort = acwr > 1.3 ? "zu viel auf einmal" : acwr < 0.8 ? "unter der Norm" : "im sicheren Bereich";
+
   const belege: BelegZelle[] = [
     {
       label: "Ruhepuls",
@@ -687,16 +705,17 @@ export default async function Dashboard({
         unterdrueckt("sleepHours"),
       ),
     },
+    // Load Ratio statt Body Battery (05.09.2026): die Belastung der Woche
+    // gegen den Monat, mit derselben Einordnung und denselben Schwellen wie
+    // auf /analytics (0.8 bis 1.3 gilt als sicher, Gabbett 2016). Body
+    // Battery traegt die Tagesform weiterhin (getragenVon), steht hier nur
+    // nicht mehr als Zelle.
     {
-      label: bodyBatteryQuelle === "Whoop" ? "Recovery" : "Body Battery",
-      wert: today?.bodyBattery != null ? String(today.bodyBattery) : null,
-      einheit: "von 100",
-      leerGrund: "Keine Daten von der Uhr",
-      notiz: zusatz(
-        fremdQuelle("bodyBattery") && `von ${fremdQuelle("bodyBattery")}`,
-        unterdrueckt("bodyBattery"),
-        healthStale && today?.bodyBattery != null && healthStand,
-      ),
+      label: "Load Ratio",
+      wert: acwr > 0 ? acwr.toFixed(2) : null,
+      leerGrund: "Noch keine Trainingslast",
+      ton: acwr > 0 ? acwrLage : undefined,
+      notiz: acwr > 0 ? `letzte 7 gegen 28 Tage · ${acwrWort}` : "sobald Einheiten aufgezeichnet sind",
     },
     // VO2max gehoert zu den Zahlen, nicht in eine eigene Karte darunter — dort
     // sah sie aus wie ein Fremdkoerper. Je Sportart eine Zelle, sobald die

@@ -495,7 +495,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                       </button>
                     </form>
                   ) : null}
-                  <p className="min-w-0 flex-1 text-[12px] leading-snug text-faint">
+                  {/* Unter sm eine EIGENE Zeile unter den Knoepfen. Als flex-1
+                      neben ihnen bekam die Erklaerung bei 414-430 px genau die
+                      9 px, die die zwei Knoepfe uebrig liessen — ein Wort pro
+                      Zeile, und die Seite rollte seitlich. Ab sm wie zuvor. */}
+                  <p className="w-full min-w-0 text-[12px] leading-snug text-faint sm:w-auto sm:flex-1">
                     Baut den Plan aus allem neu, was der Coach über dich weiss — Profil, Gedächtnis, Trainings, Nächte, Wettkämpfe. Läuft im Hintergrund, meist unter einer Minute.
                   </p>
                 </div>

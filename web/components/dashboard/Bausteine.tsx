@@ -164,7 +164,11 @@ export type BelegZelle = {
    * gesetzt — zehn Buchstaben in der Zahlen-Groesse sprengen die Zelle.
    */
   art?: "wort";
-  /** Faerbung fuer ein Urteil (Garmins Trainingsstatus) — nie fuer Messwerte. */
+  /**
+   * Faerbung fuer ein URTEIL (Trainingsstatus, die Einordnung der Load Ratio)
+   * — nie fuer einen nackten Messwert wie Puls oder Schlaf: der hat kein
+   * Gut oder Schlecht, erst der Vergleich mit einer Norm hat eines.
+   */
   ton?: "gut" | "warn" | "schlecht";
 };
 

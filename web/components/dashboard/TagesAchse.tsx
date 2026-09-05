@@ -9,10 +9,13 @@
  * Bild, sondern ein Messwert mit einer Zahl. Genau das unterscheidet die
  * Achse von einer Terminliste.
  *
- * ZWEI GEOMETRIEN, EINE WAHRHEIT: auf dem Desktop liegt der Tag waagrecht, auf
- * dem Handy steht er senkrecht. Es ist nicht zweimal etwas anderes, sondern
- * dasselbe um 90 Grad gedreht — die Abstaende kommen in BEIDEN Richtungen aus
- * der tatsaechlichen Dauer.
+ * ZWEI GEOMETRIEN, EINE WAHRHEIT: auf dem Desktop liegt der Tag waagrecht, und
+ * dort kommen die Abstaende aus der tatsaechlichen Dauer. Auf dem Handy steht
+ * derselbe Tag als kompakte Liste — eine Zeile je Eintrag, in der Reihenfolge
+ * des Tages. Die Dauer der ruhigen Strecken steht als Zahl in der Zeile, nicht
+ * als Leerraum: bis zum 05.09.2026 wuchsen sie proportional, und "4 Std ruhig"
+ * war dann 200 px Nichts zwischen zwei Eintraegen. Das las sich nicht als
+ * Achse, sondern als Luecke.
  *
  * MASCHINENLESBAR: die Liste steht IMMER im DOM, auf dem Desktop nur fuer
  * Vorleser und andere Programme (sm:sr-only). Die Grafik ist aria-hidden und
@@ -249,15 +252,11 @@ export default function TagesAchse({
             Für heute ist nichts eingetragen, weder ein Training noch ein Termin.
           </p>
         ) : (
-          <ol className="relative flex min-h-[22rem] flex-col sm:h-auto">
-            {/* MINDEST-Hoehe, nicht feste: die Stille-Zeilen wachsen weiterhin
-                im Verhaeltnis ihrer Dauer in den freien Platz, aber eine
-                aufgeklappte Detailkarte darf die Liste verlaengern, statt in
-                das Protokoll darunter zu laufen. */}
+          <ol className="relative flex flex-col">
+            {/* Keine Mindesthoehe und kein Dehnen: die Liste ist so hoch wie
+                ihre Zeilen. Eine aufgeklappte Detailkarte verlaengert sie. */}
             <li aria-hidden="true" className="pointer-events-none absolute bottom-1 left-[4.25rem] top-1 w-px bg-hairline" />
             {strom.map((e, i) => {
-              const anteil = Math.max(0.05, e.bis - e.von);
-
               if (e.typ === "jetzt") {
                 return (
                   <li key={`jetzt-${i}`} className="relative flex shrink-0 items-center gap-4 py-1">
@@ -266,7 +265,10 @@ export default function TagesAchse({
                       <br />
                       {uhrzeit(e.von)}
                     </span>
-                    <span aria-hidden="true" className="absolute left-[3.9rem] h-[7px] w-[7px] rounded-full bg-ink" />
+                    {/* Mittig auf der Linie (4.25rem), und rechts der Uhrzeit
+                        (die endet bei 4rem) — bei 3.9rem lag der Punkt auf der
+                        letzten Ziffer. */}
+                    <span aria-hidden="true" className="absolute left-[4.03rem] h-[7px] w-[7px] rounded-full bg-ink" />
                     <span className="text-sm text-muted">Hier stehst du gerade.</span>
                   </li>
                 );
@@ -276,8 +278,7 @@ export default function TagesAchse({
                 return (
                   <li
                     key={`nacht-${i}`}
-                    style={{ flexGrow: anteil }}
-                    className="relative flex min-h-[2.75rem] shrink items-center gap-4"
+                    className="relative flex items-center gap-4 py-1.5"
                   >
                     <span className="w-16 shrink-0" />
                     {/* Gepunktet wie der Block auf dem Desktop — dieselbe Zeitart, dieselbe Schreibweise. */}
@@ -294,8 +295,7 @@ export default function TagesAchse({
                 return (
                   <li
                     key={`ruhig-${i}`}
-                    style={{ flexGrow: anteil }}
-                    className="relative flex min-h-[2.75rem] shrink items-center gap-4"
+                    className="relative flex items-center gap-4 py-1.5"
                   >
                     <span className="w-16 shrink-0" />
                     <span className="tnum font-mono text-[11px] uppercase tracking-[0.06em] text-faint">{e.s.label}</span>

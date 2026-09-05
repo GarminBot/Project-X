@@ -189,8 +189,13 @@ function Woche({
             <TagZeile key={eintrag.t.date} t={eintrag.t} offen={offen} setOffen={setOffen} />
           ) : (
             <li key={`offen-${eintrag.von.date}`} className="flex items-start gap-3 border-b border-hairline py-1 last:border-0">
-              <span className="tnum w-[3.4rem] shrink-0 pt-[7px] text-[12px] leading-none text-faint">
-                {kurzTag(eintrag.von)}–{kurzTag(eintrag.bis)}
+              {/* Zwei Zeilen, bewusst: "Sa 19–So 20" passt nicht in die
+                  Datumsspalte und brach sonst nach dem Wochentag ("Sa 19–So"
+                  / "20"). So steht der Anfang oben und das Ende darunter. */}
+              <span className="tnum w-[3.4rem] shrink-0 whitespace-nowrap pt-[5px] text-[12px] leading-[1.15] text-faint">
+                {kurzTag(eintrag.von)}
+                <br />
+                –{kurzTag(eintrag.bis)}
               </span>
               <span className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-[12.5px] text-faint">
                 <span

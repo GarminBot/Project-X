@@ -42,10 +42,11 @@ export default function Protokoll({
        traegt. Auf dem Handy eine feste Hoehe, innen gescrollt. */
     <section
       aria-labelledby="protokoll-titel"
-      // Unter lg waechst der Kasten mit dem Gespraech (bis 26rem, dann rollt
-      // er) statt fest 26rem hoch zu sein: mit einer einzigen Zeile stand auf
-      // dem Handy und Tablet ein 300px leerer Kasten ueber dem Eingabefeld.
-      className="flex max-h-[26rem] min-h-[12rem] flex-col lg:absolute lg:inset-y-0 lg:left-8 lg:right-0 lg:h-auto lg:max-h-none lg:min-h-0"
+      // Unter lg ist der Kasten so hoch wie das Gespraech (bis 26rem, dann
+      // rollt er) — OHNE Mindesthoehe. Die 12rem, die hier bis zum 05.09.2026
+      // standen, waren auf dem Handy an einem Tag ohne Nachrichten 190 px
+      // Leerraum zwischen Kopfzeile und Eingabefeld.
+      className="flex max-h-[26rem] flex-col lg:absolute lg:inset-y-0 lg:left-8 lg:right-0 lg:h-auto lg:max-h-none"
     >
       <div className="border-l-2 border-brand pl-3">
         <h2 id="protokoll-titel" className="text-[14px] font-medium leading-tight text-ink">
@@ -81,11 +82,12 @@ export default function Protokoll({
                   <span className="tnum block font-mono text-[10.5px] leading-tight text-faint">{uhrzeit(e.zeit)}</span>
                 );
 
-              // Auf dem Handy steht der Tag direkt darueber schon als
-              // senkrechte Schiene. Alles, was ihn hier wiederholt, wird dort
+              // Auf dem Handy steht der Tag direkt darueber schon als Liste,
+              // samt "jetzt". Alles, was ihn hier wiederholt, wird dort
               // ausgeblendet — im DOM bleibt es, wer die Seite als Text liest,
-              // bekommt weiterhin alles.
-              const nurGross = e.typ !== "nachricht" && e.typ !== "jetzt";
+              // bekommt weiterhin alles. Unter lg bleiben nur die Nachrichten:
+              // das hier ist dann der Chat, nicht das Protokoll.
+              const nurGross = e.typ !== "nachricht";
 
               return (
                 <li
