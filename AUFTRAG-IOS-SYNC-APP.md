@@ -1,6 +1,6 @@
 # Auftrag: iOS-Sync-App (HealthKit → AI-Coach)
 
-**Stand:** 2026-09-04 · **Status:** Phase 1 (Server) gebaut, getestet, in Produktion (Migration `0087`). Phase 2–5 warten auf die Apple-Mitgliedschaft. Was Phase 1 konkret hinterlassen hat, steht unter „Phase 1 — Ergebnis" in Abschnitt 4.
+**Stand:** 2026-09-05 · **Status:** Phase 1 (Server) in Produktion (Migration `0087`). Phase 2 (App) ist geschrieben und ohne iPhone geprüft — der erste EAS-Build wartet auf die Apple-Mitgliedschaft und ein Expo-Konto. Was die Phasen konkret hinterlassen haben, steht unter „Ergebnis" in Abschnitt 4.
 
 **Ziel in einem Satz:** Eine kleine iOS-App, die auf dem iPhone des Athleten ALLE lesbaren Apple-Health-Daten einsammelt und an unseren Server schickt — beim Öffnen garantiert, im Hintergrund so oft, wie iOS es zulässt — und damit Health Auto Export und den Kurzbefehl ersetzt.
 
@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 0 | Voraussetzungen und Entscheidungen (du) | — | offen |
 | 1 | Server: Landetabelle, Sync-Endpunkt, Abbildung, Diagnose, Kopplung | nein | ✅ gebaut 04.09.2026 — 29 Tests, Migration `0087` lokal und produktiv |
-| 2 | App-Gerüst, Kopplung, Vordergrund-Sync, erster Dev-Build auf dein iPhone | ja | offen |
+| 2 | App-Gerüst, Kopplung, Vordergrund-Sync, erster Dev-Build auf dein iPhone | ja | 🟡 Code fertig 05.09.2026 (26 Tests, Typecheck, Plugins per `expo config` belegt) — Dev-Build offen, braucht Apple-Konto |
 | 3 | Hintergrund: Background Delivery, Aufgaben-Netz, Messung auf dem Gerät | ja | offen |
 | 4 | Vollständigkeit: alle Typen, Workouts mit Verlauf, Löschungen, Zyklus nach Einwilligung, Speicher-Entscheid | ja | offen |
 | 5 | TestFlight, 90-Tage-Rebuild, Datenschutztext, Anleitung umschreiben | ja | offen |
@@ -213,6 +213,33 @@ Was in HealthKit NICHT steht und deshalb weiterhin nur über die Hersteller-Anbi
 - Verifikation: echte Samples in der Landetabelle, Schlaf/Ruhepuls/Schritte/Gewicht in `health_metrics`, Workouts in `activities`, der Coach-Kontext zeigt sie (`/api/internal/measure?roh=1`). Zweiter Lauf lädt nur Neues (Anker wirkt). Vergleich mit dem, was Health Auto Export am selben Tag geliefert hat.
 
 **Stopp.**
+
+#### Phase 2 — Ergebnis (Code, 05.09.2026)
+
+Gebaut ist alles, was ohne Apple-Konto geht: das App-Projekt, die Kopplung, der Vordergrund-Sync, die Oberfläche, das Config-Plugin. Der erste Build und die Verifikation auf dem iPhone sind der Rest dieser Phase und brauchen die Mitgliedschaft.
+
+| Teil | Datei | Was es tut |
+|---|---|---|
+| Projekt | `ios-sync/` (Expo **SDK 57**, nicht 54 — `create-expo-app` wählt die aktuelle; RN 0.86, React 19.2, TypeScript 6) | blank-typescript, ohne expo-router; `app.config.ts` statt `app.json`, `eas.json` mit `development`/`preview`/`production` |
+| Wire-Format | `src/wire.ts` | spiegelt `web/lib/healthkit/batch.ts` Feld für Feld — **ohne Import über die Ordnergrenze** (Abweichung von 3.1: kein Metro-watchFolder auf `web/`; ein Build hinge sonst an der Web-App). Was die App vom Server braucht, kommt mit jeder Antwort: `typesWanted` und neu `typeUnits` |
+| Kopplung | `src/kopplung.ts` | `aicoach-sync://pair?token=…&url=…` zerlegen; nur https (oder localhost für den Dev-Client) |
+| Umwandlung | `src/umwandlung.ts` | HealthKit-Sample → Wire; Verlauf als Mittelwert je 5-Sekunden-Scheibe (Distanz als Summe), `null` wo nichts gemessen |
+| Lauf | `src/lauf.ts` | Handshake (leerer Batch holt Typen), Freigabe, Abfragen mit Zeitbudget reihum, Merkmale täglich, Upload in Stücken, **Anker erst nach Bestätigung**. Adapter-Schnittstellen, deshalb ohne React Native testbar |
+| HealthKit | `src/hk.ts` | einziger Import der Bibliothek; Anker-Rückfall (fremder Anker → einmal ohne), Einheiten-Rückfall (lehnt HealthKit `typeUnits` ab → Geräte-Einheit), Verlauf-Reihen nach Sportart (Laufen: Puls/Leistung/Tempo/Distanz, Rad: plus Trittfrequenz, sonst nur Puls) |
+| Speicher | `src/speicher.ts` | Token im Schlüsselbund (`AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`, damit Phase 3 es lesen kann), Anker/Protokoll als JSON-Datei — **keine Outbox** (Abweichung von 3.1, siehe unten) |
+| Verdrahtung | `src/sync.ts` | fetch mit 60-s-Frist, Bearer-Token, eine Sperre gegen parallele Läufe, Hörer für die Oberfläche |
+| Oberfläche | `App.tsx` | Koppeln (Deep Link per `expo-linking` UND Einfügen), Status (letzter Lauf, bestätigt, gesamt, je Familie zuletzt, Warnungen), Protokoll; Vordergrund-Sync beim Öffnen und beim Zurückkehren nach 5 Minuten |
+| Plugin | `plugins/withHealthKitBackground.js`, `plugins/appDelegateHook.js` | AppDelegate-Hook (`setupBackgroundObservers()` in `didFinishLaunchingWithOptions`, Import `ReactNativeHealthkit`) und `UIBackgroundModes` fetch/processing. **Plain JS**, weil Expo lokale Plugins per `require` lädt und der Typ `ExpoConfig.plugins` nur Strings kennt |
+
+**Drei Entscheidungen, die vom Plan abweichen — mit Grund:**
+
+1. **Keine Outbox.** 3.1 sah eine Warteschlange auf der Platte vor. Mit der Anker-Regel ist sie überflüssig: ein nicht bestätigter Upload lässt den Anker stehen, der nächste Lauf liest dieselben Samples aus HealthKit, der Server erkennt sie an der UUID. Gewinn: Gesundheitsdaten liegen nie unverschlüsselt auf dem iPhone (5.1.3), und ein abgebrochener Lauf verliert nichts. Preis: ein erneutes Lesen.
+2. **Alles Native für Phase 3 steckt schon in diesem Build** — Plugin, `expo-background-task`, `expo-task-manager`, Entitlement Background Delivery, Hintergrund-Modi, BGTask-Kennung. Phase 3 wird damit reines JavaScript und kostet keinen der 15 EAS-Builds im Monat.
+3. **Kein Import aus `web/`.** Die Typenliste kommt vom Server (war so geplant), zusätzlich die Einheiten (`typeUnits`, neu in `web/lib/healthkit/typen.ts` `einheitenFuer` und `verarbeite.ts`) — ohne sie fragt HealthKit in der Landeseinheit des Geräts ab (lb, mi, degF), und der Server rechnet nur das Gewicht um.
+
+**Verifiziert ohne iPhone (26 Tests, `npm test` in `ios-sync/`):** Wire-Teilung nach Stückzahl und Grösse (ein Workout über 2 MB steht allein), Verlauf-Rasterung, Kopplungs-Link in beide Richtungen, Umwandlung aller drei Familien, **der Lauf gegen Attrappen** — Handshake, Freigabe für alles, Workouts zuerst, Anker bleibt bei Upload-Fehler stehen und der nächste Lauf liefert dieselben Samples, 401 sperrt bis zur Neukopplung, Erst-Sync liest innerhalb eines Typs weiter (4500 Samples in drei Abfragen, drei Uploads), Zeitbudget bricht ab und merkt sich den Typ, Lebenszeichen alle 6 Stunden, Merkmale einmal täglich, Protokoll bei 50. Der AppDelegate-Hook gegen die **echte SDK-57-Vorlage** (`tests/fixtures/AppDelegate.sdk57.swift` aus `node_modules/expo/template.tgz`): Import hinter `internal import Expo`, Aufruf als erste Zeile im Rumpf, idempotent, fremde Datei wird gemeldet statt halb bearbeitet. `npx expo config --type introspect` läuft alle Plugins und zeigt: Entitlements `healthkit` + `healthkit.background-delivery`, `UIBackgroundModes: [fetch, processing]`, `BGTaskSchedulerPermittedIdentifiers`, `NSHealthShareUsageDescription` (deutsch), KEIN Update-Text, Schema `aicoach-sync`, `ITSAppUsesNonExemptEncryption: false`. Typecheck (TS 6) sauber. Die Web-Suite (2794 Tests) bleibt mit `typeUnits` grün.
+
+**Offen, nur auf dem Gerät prüfbar:** ob die Kingstinct-Signaturen zur Laufzeit halten (die Feldnamen stammen aus den `.d.ts` des installierten Pakets, `hk.ts` liest tolerant); ob `import ReactNativeHealthkit` in der AppDelegate so heisst (steht als Rückfall im Plugin); ob die Kamera-App den QR-Code mit eigenem Schema anbietet (der Deep-Link-Knopf ist der Hauptweg); und die Bundle-ID `ch.aicoach.sync` — **vor dem ersten Build entscheiden**, danach ist es eine neue App. Bauanleitung: `ios-sync/README.md`.
 
 ### Phase 3 — Hintergrund, gemessen statt behauptet
 

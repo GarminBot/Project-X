@@ -1,0 +1,72 @@
+// Expo-Konfiguration der Sync-App. TypeScript statt app.json, damit die
+// Begruendungen neben den Werten stehen duerfen und die Bundle-ID aus der
+// Umgebung kommen kann.
+//
+// Alles Native, das Phase 3 (Hintergrund) braucht, ist ABSICHTLICH schon
+// drin: Entitlement Background Delivery, UIBackgroundModes, BGTask-Kennung,
+// der AppDelegate-Hook. Phase 3 wird damit reines JavaScript — sie kostet
+// keinen EAS-Build mehr (15 pro Monat, je 20-90 Minuten).
+
+import type { ExpoConfig } from "expo/config";
+
+// Bundle-ID: einmal gewaehlt, bleibt sie. EAS legt sie beim ersten Build im
+// Apple-Portal an, TestFlight kennt die App unter genau dieser Kennung.
+// Vor dem ERSTEN Build aendern ist gratis — danach waere es eine neue App.
+const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID ?? "ch.aicoach.sync";
+
+// Der Text im HealthKit-Freigabedialog. Bewusst konkret: die Freigabe deckt
+// ALLE Typen ab, und wer sie erteilt, soll wissen, wohin die Daten gehen.
+const HEALTH_HINWEIS =
+  "AI-Coach Sync liest deine Health-Daten (Training, Schlaf, Puls, Aktivitaet, Koerperwerte) " +
+  "und schickt sie an deinen eigenen AI-Coach-Server. Auf dem iPhone wird nichts davon gespeichert.";
+
+const config: ExpoConfig = {
+  name: "AI-Coach Sync",
+  slug: "ai-coach-sync",
+  version: "0.1.0",
+  orientation: "portrait",
+  icon: "./assets/icon.png",
+  scheme: "aicoach-sync",
+  userInterfaceStyle: "automatic",
+  // Kein newArchEnabled, kein splash-Feld: seit SDK 57 ist die neue
+  // Architektur immer an, und der Startbildschirm ist ein Plugin (unten).
+  ios: {
+    bundleIdentifier: BUNDLE_ID,
+    supportsTablet: false,
+    infoPlist: {
+      // Kein eigener Verschluesselungscode (nur TLS) — spart die Export-Frage
+      // bei jedem TestFlight-Upload.
+      ITSAppUsesNonExemptEncryption: false,
+    },
+  },
+  plugins: [
+    [
+      "@kingstinct/react-native-healthkit",
+      {
+        NSHealthShareUsageDescription: HEALTH_HINWEIS,
+        // Die App schreibt nie nach Health — kein Update-Text, kein Entitlement dafuer.
+        NSHealthUpdateUsageDescription: false,
+        background: true,
+      },
+    ],
+    "expo-secure-store",
+    // Kein expo-splash-screen-Plugin: das Paket ist keine direkte Abhaengigkeit
+    // und laesst sich als Plugin nicht aufloesen (expo config wirft). Der
+    // Standard-Startbildschirm reicht einer Sync-App; ein eigener kaeme mit
+    // `npx expo install expo-splash-screen` und einem Eintrag hier.
+    // Setzt UIBackgroundModes "processing" und die BGTask-Kennung — Phase 3.
+    "expo-background-task",
+    // Unser Hook: AppDelegate + "fetch" — NACH dem HealthKit-Plugin (Reihenfolge,
+    // siehe Datei). Als Pfad, weil Expo lokale Plugins per require laedt.
+    "./plugins/withHealthKitBackground",
+  ],
+  extra: {
+    eas: {
+      // Kommt von `eas init` (Expo-Konto noetig). Solange leer, baut nur
+      // `eas build` mit --non-interactive nicht — lokal stoert es nicht.
+      projectId: process.env.EAS_PROJECT_ID,
+    },
+  },
+};
+
+export default config;

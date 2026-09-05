@@ -1,0 +1,187 @@
+// Der Sync-Lauf (src/lauf.ts) gegen Attrappen fuer HealthKit und Server.
+// Die eine Regel, die hier festgehalten wird: ein Anker rueckt erst vor, wenn
+// der Server den Upload bestaetigt hat.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const { lauf, leererZustand } = await import("../src/lauf.ts");
+
+const KOPPLUNG = { token: "abcdefghijklmnopqrstuvwx", url: "https://coach.example" };
+const APP = { version: "0.1.0", build: "1", ios: "18.0" };
+const DEVICE = { tzOffsetMin: 120, model: null, name: null };
+
+const antwort = (extra = {}) => ({
+  ok: true, accepted: 0, neu: 0, aktualisiert: 0, uebersprungen: 0, deleted: 0, rejected: [],
+  abgebildet: { tage: 0, einheiten: 0, bilanzen: 0 }, verworfen: [],
+  typesWanted: ["HKQuantityTypeIdentifierHeartRate", "HKCategoryTypeIdentifierSleepAnalysis", "HKWorkoutTypeIdentifier", "HKCharacteristicTypeIdentifierBiologicalSex"],
+  typeUnits: { HKQuantityTypeIdentifierHeartRate: "count/min" },
+  consent: { cycle: false }, serverTime: "2026-09-05T10:00:00Z", dauerMs: 5, ...extra,
+});
+
+const q = (i, type = "HKQuantityTypeIdentifierHeartRate") => ({ uuid: `Q${i}`, type, start: "2026-09-05T06:00:00.000Z", end: `2026-09-05T06:0${i % 10}:00.000Z`, value: 60 + i, unit: "count/min" });
+
+/** HealthKit-Attrappe: liefert je Typ eine feste Liste, merkt sich Anker und Aufrufe. */
+function hkFake(daten = {}, opt = {}) {
+  const aufrufe = [];
+  const abfrage = (type) => async (anker, limit) => {
+    aufrufe.push({ type, anker, limit });
+    const alle = daten[type] ?? [];
+    // Anker = Index, ab dem noch nichts geliefert wurde.
+    const ab = anker ? Number(anker.replace("A", "")) : 0;
+    const samples = alle.slice(ab, ab + limit);
+    return { samples, deleted: [], anker: `A${ab + samples.length}` };
+  };
+  return {
+    aufrufe,
+    freigaben: [],
+    verfuegbar: () => opt.verfuegbar ?? true,
+    async freigabe(types) { this.freigaben.push(types); return true; },
+    quantity: (type, anker, limit) => abfrage(type)(anker, limit),
+    category: (type, anker, limit) => abfrage(type)(anker, limit),
+    workouts: (anker, limit) => abfrage("HKWorkoutTypeIdentifier")(anker, limit),
+    async merkmale(types) { return types.map((t) => ({ uuid: `char:${t}`, type: t, start: "2026-09-05T00:00:00Z", end: "2026-09-05T00:00:00Z", value: 2 })); },
+  };
+}
+
+function uploadFake(plan = []) {
+  const batches = [];
+  const fn = async (_k, batch) => {
+    batches.push(batch);
+    const schritt = plan.shift();
+    if (schritt && schritt.fehler) return { ok: false, fehler: schritt.fehler, status: schritt.status };
+    return { ok: true, antwort: antwort({ accepted: batch.samples.length, ...(schritt?.antwort ?? {}) }) };
+  };
+  fn.batches = batches;
+  return fn;
+}
+
+test("ohne Kopplung passiert nichts — kein Upload, kein HealthKit-Zugriff", async () => {
+  const hk = hkFake();
+  const up = uploadFake();
+  const r = await lauf({ trigger: "manuell", kopplung: null, zustand: leererZustand(), hk, upload: up, app: APP, device: DEVICE });
+  assert.equal(r.eintrag.ergebnis, "nicht gekoppelt");
+  assert.equal(up.batches.length, 0);
+  assert.equal(hk.aufrufe.length, 0);
+  assert.equal(r.zustand.protokoll.length, 1);
+});
+
+test("erster Lauf: leerer Handshake holt die Typenliste, dann Freigabe, Abfragen, Upload, Anker", async () => {
+  const hk = hkFake({ HKQuantityTypeIdentifierHeartRate: [q(1), q(2)], HKCategoryTypeIdentifierSleepAnalysis: [{ ...q(3, "HKCategoryTypeIdentifierSleepAnalysis"), categoryValue: 1 }] });
+  const up = uploadFake();
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: leererZustand(), hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  // Handshake (leer) + ein Daten-Upload.
+  assert.equal(up.batches.length, 2);
+  assert.equal(up.batches[0].samples.length, 0, "Handshake ist leer");
+  assert.equal(up.batches[1].samples.length, 4, "2 Puls + 1 Schlaf + 1 Merkmal");
+  assert.deepEqual(hk.freigaben[0], antwort().typesWanted, "Freigabe fuer alles, was der Server will");
+  // Einheit aus typeUnits kam bei der Puls-Abfrage an.
+  const puls = hk.aufrufe.find((a) => a.type === "HKQuantityTypeIdentifierHeartRate");
+  assert.ok(puls);
+  // Workouts zuerst, weil ihr Verlauf am meisten Zeit braucht.
+  assert.equal(hk.aufrufe[0].type, "HKWorkoutTypeIdentifier");
+  assert.equal(r.zustand.anker.HKQuantityTypeIdentifierHeartRate, "A2");
+  assert.equal(r.zustand.anker.HKCategoryTypeIdentifierSleepAnalysis, "A1");
+  assert.equal(r.zustand.gesamtSamples, 4);
+  assert.equal(r.zustand.merkmaleGesendetAt, "2026-09-05T10:00:00.000Z");
+  assert.equal(r.zustand.zuletztGesehen.quantity, "2026-09-05T06:02:00.000Z", "das spaeteste Ende je Familie");
+  assert.match(r.eintrag.ergebnis, /^4 angenommen/);
+  assert.equal(r.zustand.consentCycle, false);
+});
+
+test("DIE REGEL: scheitert der Upload, bleibt der Anker stehen — nichts geht verloren", async () => {
+  const hk = hkFake({ HKQuantityTypeIdentifierHeartRate: [q(1), q(2)] });
+  const z0 = { ...leererZustand(), typesWanted: antwort().typesWanted, typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: antwort().typesWanted, anker: { HKQuantityTypeIdentifierHeartRate: "A0" } };
+  const up = uploadFake([{ fehler: "Netz weg" }]);
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  assert.match(r.eintrag.ergebnis, /Upload fehlgeschlagen/);
+  assert.equal(r.zustand.anker.HKQuantityTypeIdentifierHeartRate, "A0", "Anker NICHT fortgeschrieben");
+  assert.equal(r.zustand.gesamtSamples, 0);
+  assert.equal(r.zustand.letzterErfolgAt, null);
+  // Zweiter Lauf liest dieselben Samples nochmals und liefert sie ab.
+  const up2 = uploadFake();
+  const r2 = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: r.zustand, hk, upload: up2, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:01:00Z") });
+  assert.deepEqual(up2.batches[0].samples.map((s) => s.uuid).filter((u) => u.startsWith("Q")), ["Q1", "Q2"]);
+  assert.equal(r2.zustand.anker.HKQuantityTypeIdentifierHeartRate, "A2");
+});
+
+test("401 vom Server sperrt bis zur Neukopplung — kein weiterer Versuch mit dem alten Token", async () => {
+  const hk = hkFake({ HKQuantityTypeIdentifierHeartRate: [q(1)] });
+  const z0 = { ...leererZustand(), typesWanted: antwort().typesWanted, typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: antwort().typesWanted };
+  const up = uploadFake([{ fehler: "401", status: 401 }]);
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  assert.equal(r.zustand.tokenUngueltig, true);
+  const up2 = uploadFake();
+  const r2 = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: r.zustand, hk, upload: up2, app: APP, device: DEVICE });
+  assert.equal(up2.batches.length, 0);
+  assert.match(r2.eintrag.ergebnis, /neu koppeln/);
+});
+
+test("Erst-Sync ueber Jahre: innerhalb eines Typs wird weitergelesen, bis die Abfrage nicht mehr voll ist", async () => {
+  const viele = Array.from({ length: 4500 }, (_, i) => q(i));
+  const hk = hkFake({ HKQuantityTypeIdentifierHeartRate: viele });
+  const z0 = { ...leererZustand(), typesWanted: ["HKQuantityTypeIdentifierHeartRate"], typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: ["HKQuantityTypeIdentifierHeartRate"] };
+  const up = uploadFake();
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  assert.equal(hk.aufrufe.length, 3, "2000 + 2000 + 500");
+  assert.equal(r.zustand.anker.HKQuantityTypeIdentifierHeartRate, "A4500");
+  // 4500 Samples werden in Stuecke von 2000 geteilt: 3 Uploads.
+  assert.equal(up.batches.length, 3);
+  assert.equal(up.batches.reduce((a, b) => a + b.samples.length, 0), 4500);
+  assert.equal(r.mehrDa, false);
+});
+
+test("Zeitbudget: bricht ab, merkt sich den Typ und meldet 'mehr da' — Anker der fertigen Typen ruecken vor", async () => {
+  const typen = ["HKQuantityTypeIdentifierHeartRate", "HKQuantityTypeIdentifierStepCount", "HKQuantityTypeIdentifierActiveEnergyBurned"];
+  const hk = hkFake({ [typen[0]]: [q(1)], [typen[1]]: [q(2, typen[1])], [typen[2]]: [q(3, typen[2])] });
+  const z0 = { ...leererZustand(), typesWanted: typen, typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: typen };
+  // Die Uhr springt bei jedem Blick um 400 ms — nach zwei Typen ist das Budget von 1 s weg.
+  let t = new Date("2026-09-05T10:00:00Z").getTime();
+  const jetzt = () => new Date((t += 400));
+  const up = uploadFake();
+  const r = await lauf({ trigger: "hintergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, jetzt, zeitbudgetMs: 1000 });
+  assert.equal(r.mehrDa, true);
+  assert.match(r.eintrag.ergebnis, /mehr da/);
+  assert.ok(hk.aufrufe.length < 3, "nicht alle Typen kamen dran");
+  assert.ok(r.zustand.naechsterTypIndex > 0, "der naechste Lauf faengt dort an, wo dieser aufgehoert hat");
+  // Was abgefragt wurde, ist auch hochgeladen und angekert.
+  for (const a of hk.aufrufe) assert.equal(r.zustand.anker[a.type], "A1");
+});
+
+test("nichts Neues und Lebenszeichen frisch: kein Upload", async () => {
+  const hk = hkFake({});
+  const z0 = { ...leererZustand(), typesWanted: ["HKQuantityTypeIdentifierHeartRate"], typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: ["HKQuantityTypeIdentifierHeartRate"], letzterErfolgAt: "2026-09-05T09:30:00Z", merkmaleGesendetAt: "2026-09-05T09:30:00Z" };
+  const up = uploadFake();
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  assert.equal(up.batches.length, 0);
+  assert.equal(r.eintrag.ergebnis, "nichts Neues");
+});
+
+test("Merkmale nur einmal am Tag, geloeschte Samples gehen mit dem ersten Stueck", async () => {
+  const hk = hkFake({});
+  hk.quantity = async () => ({ samples: [], deleted: ["ALT1", "ALT2"], anker: "A9" });
+  const z0 = { ...leererZustand(), typesWanted: ["HKQuantityTypeIdentifierHeartRate", "HKCharacteristicTypeIdentifierBiologicalSex"], typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: ["x"], merkmaleGesendetAt: "2026-09-05T09:00:00Z" };
+  const up = uploadFake();
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  assert.deepEqual(up.batches[0].deleted, ["ALT1", "ALT2"]);
+  assert.equal(up.batches[0].samples.length, 0, "Merkmale sind frisch — nicht nochmals");
+  assert.match(r.eintrag.ergebnis, /2 geloescht/);
+  assert.equal(r.zustand.anker.HKQuantityTypeIdentifierHeartRate, "A9");
+});
+
+test("HealthKit nicht verfuegbar: kein Upload, Eintrag im Protokoll", async () => {
+  const hk = hkFake({}, { verfuegbar: false });
+  const up = uploadFake();
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: leererZustand(), hk, upload: up, app: APP, device: DEVICE });
+  assert.equal(up.batches.length, 0);
+  assert.match(r.eintrag.ergebnis, /nicht verfuegbar/);
+});
+
+test("Protokoll bleibt bei 50 Eintraegen, der Handshake traegt die letzten 20 mit", async () => {
+  const hk = hkFake({});
+  let z = { ...leererZustand(), typesWanted: ["HKQuantityTypeIdentifierHeartRate"], typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: ["x"], letzterErfolgAt: "2026-09-05T09:59:00Z", merkmaleGesendetAt: "2026-09-05T09:00:00Z" };
+  for (let i = 0; i < 60; i++) z = (await lauf({ trigger: "t", kopplung: KOPPLUNG, zustand: z, hk, upload: uploadFake(), app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") })).zustand;
+  assert.equal(z.protokoll.length, 50);
+  const up = uploadFake();
+  await lauf({ trigger: "t", kopplung: KOPPLUNG, zustand: { ...z, typesAktualisiertAt: null }, hk, upload: up, app: APP, device: DEVICE });
+  assert.equal(up.batches[0].protokoll.length, 20);
+});

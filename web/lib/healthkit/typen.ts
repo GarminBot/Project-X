@@ -324,6 +324,25 @@ export function typenFuer(zyklusEinwilligung: boolean): string[] {
 }
 
 /**
+ * Einheit je Quantity-Typ, in der die App abfragen soll (Antwortfeld
+ * typeUnits). Ohne Vorgabe nimmt HealthKit die bevorzugte Einheit des
+ * Geraets — und die haengt an der Landeseinstellung (lb statt kg, mi statt m,
+ * degF statt degC). Der Server rechnet nur das Gewicht um; alles andere
+ * kaeme in einer Einheit an, die niemand erwartet. Die App faellt auf die
+ * Geraete-Einheit zurueck, wenn HealthKit eine Vorgabe ablehnt, und schickt
+ * die tatsaechliche Einheit ohnehin mit jedem Sample.
+ */
+export function einheitenFuer(zyklusEinwilligung: boolean): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const t of HK_TYPEN) {
+    if (t.familie !== "quantity" || !t.einheit) continue;
+    if (t.zyklus && !zyklusEinwilligung) continue;
+    out[t.id] = t.einheit;
+  }
+  return out;
+}
+
+/**
  * Bundle-IDs der Apps, deren Daten wir DIREKT synchronisieren (lib/sync.ts).
  * Kommt ein Sample von einer davon UND ist der Anbieter beim Athleten
  * verbunden, wird es gespeichert, aber nicht abgebildet (D3) — sonst zaehlt
