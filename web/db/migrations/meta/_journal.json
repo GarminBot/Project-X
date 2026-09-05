@@ -626,6 +626,13 @@
       "breakpoints": true
     },
     {
+      "idx": 89,
+      "version": "7",
+      "when": 1788621791711,
+      "tag": "0089_alte_passwortspalten",
+      "breakpoints": true
+    },
+    {
       "idx": 90,
       "version": "7",
       "when": 1788622315562,

@@ -31,12 +31,12 @@ import type { Streckenprofil } from "@/lib/gpx";
  * Passwort-Hash, Sitzungen, zweiter Faktor, Widerruf. Die `id` hier ist
  * dieselbe UUID wie dort, beide Seiten fuehren also denselben Schluessel.
  *
- * Die Spalten `password_hash` und `token_version` stehen in der Datenbank noch,
- * werden aber bewusst nicht mehr gefuehrt — sie fallen mit
- * db/nach-deploy/zugangsdaten-bei-supabase.sql, sobald DIESER Code live ist.
- * Sie hier stehen zu lassen waere nicht nur unordentlich: `db.select()` ohne
- * Spaltenliste selektiert jede Schema-Spalte, und der Drop wuerde damit jede
- * Seite mit einem 42703 abschiessen.
+ * Die Spalten `password_hash` und `token_version` sind seit Migration 0089
+ * (05.09.2026) gedroppt — lokal und produktiv, nachdem der Live-Stand den Code
+ * ohne diese Spalten bediente. Reihenfolge war Pflicht: `db.select()` ohne
+ * Spaltenliste selektiert jede Schema-Spalte, ein Drop VOR dem Deploy haette
+ * jede Seite mit einem 42703 abgeschossen. tests/altePasswortspalten.test.mjs
+ * haelt fest, dass sie nicht zurueckkommen.
  */
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),

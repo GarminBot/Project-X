@@ -64,7 +64,8 @@ export const EXPORT_TABELLEN = [
  * Spalten, die NICHT mitgehen.
  *
  * Verschluesselte Zugangs-Tokens (Strava, Garmin, WHOOP, Oura, Polar, Suunto)
- * und der Passwort-Hash. Sie sind ohne den Server-Schluessel wertlos, aber ein
+ * und Token-Hashes — der alte Passwort-Hash ist seit Migration 0089 keine
+ * Spalte mehr. Sie sind ohne den Server-Schluessel wertlos, aber ein
  * Export landet in einem Download-Ordner, geht per Mail weiter und liegt in
  * Sicherungen — Zugangsmittel gehoeren da nicht hinein. Wer die Verbindung
  * behalten will, verbindet neu; das ist ein Klick.
@@ -72,7 +73,6 @@ export const EXPORT_TABELLEN = [
 const GEHEIM = new Set([
   "access_token_enc",
   "refresh_token_enc",
-  "password_hash",
   "token_hash",
 ]);
 

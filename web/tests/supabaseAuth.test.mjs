@@ -7,7 +7,7 @@
 // behauptet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 const WURZEL = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -546,19 +546,30 @@ test("es gibt nur noch EINEN Anmeldeweg", async (t) => {
     assert.match(vorlage, /SESSION_SECRET=/, "SESSION_SECRET muss in der Vorlage bleiben");
   });
 
-  await t.test("der Drop wartet ausserhalb von db/migrations/", () => {
-    // Eine Migrationsdatei laeuft beim naechsten db:migrate — auch als
-    // Nebenwirkung einer ganz anderen Aenderung. Ein Drop, der auf einen
-    // Deploy warten muss, darf dort nicht liegen.
-    const wartet = path.join(WURZEL, "db/nach-deploy/zugangsdaten-bei-supabase.sql");
-    assert.ok(readFileSync(wartet, "utf8").includes("DROP COLUMN"), "Der vorbereitete Drop fehlt");
+  await t.test("der Drop ist angewendet — und die Wartedatei ist weg", () => {
+    // Bis zum 05.09.2026 hielt dieser Test das GEGENTEIL fest: der Drop lag
+    // in db/nach-deploy/ und wartete auf den Deploy des Codes, der die Spalten
+    // nicht mehr kennt (eine Migrationsdatei laeuft beim naechsten db:migrate,
+    // auch als Nebenwirkung von etwas ganz anderem). Die Bedingung war laengst
+    // erfuellt (Live-Stand cb1d334 fuehrte die Spalten nicht), also lief der
+    // Drop als Migration 0089 — lokal und produktiv, mit den vier bcrypt-
+    // Hashes, die bis dahin ohne jeden Nutzen in Produktion lagen.
     const migrationen = readdirSync(path.join(WURZEL, "db/migrations")).filter((f) => f.endsWith(".sql"));
+    const drop = migrationen.find((f) => /DROP COLUMN[^;]*password_hash/i.test(readFileSync(path.join(WURZEL, "db/migrations", f), "utf8")));
+    assert.ok(drop, "Migration 0089 (Drop von password_hash/token_version) fehlt");
+    assert.match(drop, /^0089_/, "der Drop gehoert in 0089, nicht in eine spaetere Kopie");
+
+    // Die Wartedatei darf es nicht mehr geben: sie haette zusaetzlich die
+    // Tabelle password_reset_tokens gedroppt — die lib/passwordReset.ts heute
+    // benutzt (eigene Reset-Tokens als Hash, Zustellung per Mail folgt). Wer
+    // sie "nachtraeglich" von Hand ausfuehrt, bricht den Passwort-Reset.
+    assert.ok(
+      !existsSync(path.join(WURZEL, "db/nach-deploy/zugangsdaten-bei-supabase.sql")),
+      "db/nach-deploy/zugangsdaten-bei-supabase.sql ist erledigt (0089) und wuerde password_reset_tokens droppen — loeschen",
+    );
     for (const datei of migrationen) {
       const inhalt = readFileSync(path.join(WURZEL, "db/migrations", datei), "utf8");
-      assert.ok(
-        !/DROP COLUMN[^;]*(password_hash|token_version)/i.test(inhalt),
-        `${datei} droppt Zugangsdaten — das gehoert nach db/nach-deploy/`,
-      );
+      assert.ok(!/DROP TABLE[^;]*password_reset_tokens/i.test(inhalt), `${datei} droppt password_reset_tokens — die Tabelle ist in Gebrauch`);
     }
   });
 
