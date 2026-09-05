@@ -32,7 +32,7 @@ type Activity = {
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
   source: string;
-  coachNote: string | null;
+  coachNote?: string | null;
   startedAt?: string | null;
   avgWatts?: number | null;
   maxWatts?: number | null;
@@ -93,6 +93,25 @@ export default function ActivitiesPanel({
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [detailActivity, setDetailActivity] = useState<Activity | null>(null);
   const [showAll, setShowAll] = useState(false);
+
+  // Die Liste kommt SCHLANK vom Server (getActivities in lib/repo.ts): Runden,
+  // Kraftsaetze, Segmente und die Coach-Einordnung tragen nur die neuesten
+  // Zeilen. Fuer jede andere holt die Karte die EINE Zeile beim Oeffnen nach —
+  // dieselbe Zeile aus derselben Tabelle, nur spaeter. `coachNote === undefined`
+  // heisst "nicht geladen", null heisst "geladen, keine Notiz"; der Unterschied
+  // ist der ganze Schalter. Bewusst im Klick statt in einem Effekt: ein
+  // setState im Effekt loest den Kaskaden-Render aus, den der Linter meldet.
+  function openDetail(a: Activity) {
+    setDetailActivity(a);
+    if (a.coachNote !== undefined) return;
+    fetch(`/api/activities/${a.id}`)
+      .then((r) => (r.ok ? (r.json() as Promise<Partial<Activity>>) : null))
+      .then((voll) => {
+        if (!voll) return;
+        setDetailActivity((cur) => (cur && cur.id === a.id ? { ...cur, ...voll } : cur));
+      })
+      .catch(() => {});
+  }
 
   // BELASTUNG IST DAUER, NICHT DISTANZ.
   //
@@ -164,7 +183,7 @@ export default function ActivitiesPanel({
           <ul className="max-h-96 space-y-3 overflow-y-auto">
             {visibleActivities.map((a) => (
               <li key={a.id} className="border-b border-surface-border pb-3 last:border-0 last:pb-0">
-                <button type="button" onClick={() => setDetailActivity(a)} className="w-full text-left">
+                <button type="button" onClick={() => openDetail(a)} className="w-full text-left">
                   <div className="flex items-baseline justify-between">
                     <span className="font-medium hover:text-brand">{a.title}</span>
                     <span className="text-xs text-faint">{a.source}</span>
@@ -186,7 +205,7 @@ export default function ActivitiesPanel({
           date={selectedDate}
           activities={activitiesForSelectedDate}
           onClose={() => setSelectedDate(null)}
-          onSelectActivity={setDetailActivity}
+          onSelectActivity={openDetail}
         />
       )}
       {detailActivity && (

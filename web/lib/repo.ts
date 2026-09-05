@@ -2,6 +2,7 @@
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import type { InferSelectModel } from "drizzle-orm";
 import { schlafGuete } from "./engines/schlafGuete";
 import { db } from "@/db";
 import {
@@ -669,10 +670,101 @@ export async function getSourceOrder(userId: string): Promise<string[]> {
 // waere, ist eine Falle mit Zeitzuender. Die Liste steht in
 // lib/sourcePriority.ts, damit der naechste Verbraucher nicht wieder nur
 // "Manuell" nimmt und die Zusatzquellen vergisst.
-export async function getActivities(userId: string, limit = 20, source?: string) {
+/**
+ * Wie viele der neuesten Zeilen die GROSSEN Spalten tragen (Runden,
+ * Kraftsaetze, Segmente, Coach-Einordnung). Der Rest kommt schlank.
+ *
+ * 20 deckt alles ab, was diese Spalten liest: die heutigen Einheiten
+ * (Coach-Einordnung), die neueste (Drift aus den Runden, Segment-Befund),
+ * und den Rueckblick der letzten sieben Einheiten — bei zwei Quellen sind
+ * das bis zu 14 Zeilen. Wer weiter hinten Details braucht, holt die EINE
+ * Zeile per id (getActivityById), wie die Karte im Dashboard.
+ */
+export const DETAIL_ZEILEN = 20;
+
+/**
+ * Die skalaren Felder aus garmin_detail plus die Zonen — alles, was ueber
+ * ALLE Zeilen gelesen wird (EF-Trend, Hitze, Zonen-Verteilung auf /analytics,
+ * Startzeit fuer das Soll-Ist). Was fehlt, sind die Listen, die nur die
+ * neueste Einheit und die Detailkarte brauchen: runden (51 % des Details),
+ * kraftSaetze, leistungsZonenMinuten, versuche. NULL bleibt NULL — der
+ * Kontext prueft `garminDetail != null`, ein leeres Objekt waere dort ein
+ * falsches "Detail vorhanden".
+ */
+const GARMIN_SKALAR = sql<GarminActivityDetail | null>`case when ${activitiesTable.garminDetail} is null then null else jsonb_build_object(
+  'maxHr', ${activitiesTable.garminDetail}->'maxHr',
+  'kalorien', ${activitiesTable.garminDetail}->'kalorien',
+  'hoehenmeter', ${activitiesTable.garminDetail}->'hoehenmeter',
+  'trittfrequenz', ${activitiesTable.garminDetail}->'trittfrequenz',
+  'trainingseffektAerob', ${activitiesTable.garminDetail}->'trainingseffektAerob',
+  'trainingseffektAnaerob', ${activitiesTable.garminDetail}->'trainingseffektAnaerob',
+  'startZeit', ${activitiesTable.garminDetail}->'startZeit',
+  'wetter', ${activitiesTable.garminDetail}->'wetter',
+  'zonenMinuten', ${activitiesTable.garminDetail}->'zonenMinuten'
+) end`;
+
+/** Die schlanke Zeile: alles, was Trainingslast, Trend und Anzeige-Listen brauchen. */
+const KONTEXT_SPALTEN = {
+  id: activitiesTable.id,
+  userId: activitiesTable.userId,
+  date: activitiesTable.date,
+  startedAt: activitiesTable.startedAt,
+  title: activitiesTable.title,
+  type: activitiesTable.type,
+  distanceKm: activitiesTable.distanceKm,
+  durationMin: activitiesTable.durationMin,
+  avgHr: activitiesTable.avgHr,
+  avgPaceMinPerKm: activitiesTable.avgPaceMinPerKm,
+  source: activitiesTable.source,
+  externalId: activitiesTable.externalId,
+  rpe: activitiesTable.rpe,
+  feeling: activitiesTable.feeling,
+  avgWatts: activitiesTable.avgWatts,
+  maxWatts: activitiesTable.maxWatts,
+  normalizedWatts: activitiesTable.normalizedWatts,
+  deviceWatts: activitiesTable.deviceWatts,
+  createdAt: activitiesTable.createdAt,
+  garminDetail: GARMIN_SKALAR,
+};
+
+type AktivitaetVoll = InferSelectModel<typeof activitiesTable>;
+type AktivitaetSchlank = { [K in keyof typeof KONTEXT_SPALTEN]: K extends keyof AktivitaetVoll ? AktivitaetVoll[K] : never };
+
+/**
+ * Eine Zeile aus getActivities.
+ *
+ * Die optionalen Felder sind NUR bei den DETAIL_ZEILEN neuesten gesetzt;
+ * `undefined` heisst "nicht geladen", `null` heisst "geladen, leer". Wer
+ * den Unterschied braucht (die Detailkarte), prueft auf undefined.
+ */
+export type AktivitaetKontext = AktivitaetSchlank &
+  Partial<
+    Pick<
+      AktivitaetVoll,
+      "coachNote" | "coachNoteClaimedAt" | "stravaSegments" | "stravaSegmentsAt" | "garminDetailAt" | "manualFields" | "workoutSeries"
+    >
+  >;
+
+/**
+ * Zwei Abfragen, eine Liste — und das ist der groesste Egress-Posten des
+ * ganzen Projekts gewesen.
+ *
+ * Gemessen an der Produktion (05.09.2026): diese Funktion lief 2091x pro Tag
+ * mit LAST_ZEILEN Zeilen zu je 936 Byte — davon 832 Byte in drei Spalten
+ * (garmin_detail, strava_segments, coach_note), die von 500 Zeilen ein bis
+ * drei lesen. 3.4 von 5 GB Monats-Egress fuer Daten, die nirgends ankamen.
+ *
+ * Jetzt kommt die Liste schlank (Zahlen + Skalare + Zonen), und die
+ * DETAIL_ZEILEN neuesten werden per id voll nachgeladen — in DERSELBEN
+ * Funktion, nicht beim Aufrufer: ein Dutzend Stellen laden diese Liste
+ * direkt, und "jeder holt sein Detail selbst" war genau das Muster, das
+ * lib/kontextBausteine.ts beseitigt hat. Dieselbe Tabelle, dieselben Zeilen,
+ * dieselbe Sortierung; nur der Ballast fehlt.
+ */
+export async function getActivities(userId: string, limit = 20, source?: string): Promise<AktivitaetKontext[]> {
   const mit = source && !IMMER_MITLESEN.includes(source) ? [source, ...IMMER_MITLESEN] : [...IMMER_MITLESEN];
-  return db
-    .select()
+  const schlank = await db
+    .select(KONTEXT_SPALTEN)
     .from(activitiesTable)
     .where(source ? and(eq(activitiesTable.userId, userId), inArray(activitiesTable.source, mit)) : eq(activitiesTable.userId, userId))
     // Zweitschluessel ist Pflicht, nicht Kosmetik: "date" hat nur Tages-
@@ -682,6 +774,14 @@ export async function getActivities(userId: string, limit = 20, source?: string)
     // Prompt-Cache (Byte-Prefix!) waere entwertet.
     .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
     .limit(limit);
+
+  const detailIds = schlank.slice(0, DETAIL_ZEILEN).map((r) => r.id);
+  if (detailIds.length === 0) return schlank;
+  const voll = await db.select().from(activitiesTable).where(inArray(activitiesTable.id, detailIds));
+  const vollNachId = new Map(voll.map((r) => [r.id, r]));
+  // Reihenfolge und Zeilenmenge bleiben die der schlanken Abfrage — die
+  // zweite liefert nur mehr Spalten fuer dieselben ids.
+  return schlank.map((r) => vollNachId.get(r.id) ?? r);
 }
 
 // Für das proaktive Post-Workout-Feedback (lib/postWorkoutFeedback.ts):

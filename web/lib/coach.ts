@@ -1,5 +1,5 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
-import type { activities, healthMetrics, EngineSettings, PerformanceSettings } from "@/db/schema";
+import type { healthMetrics, EngineSettings, PerformanceSettings } from "@/db/schema";
 import { leseVerbrauch, type Verbrauch } from "./pricing";
 // Phase 5: der Trainingsansatz als Datum im Athleten-Block. coachStil ist
 // bewusst importfrei, es kann also kein Zyklus entstehen.
@@ -37,7 +37,7 @@ import { einheitenAmTag } from "./planner";
 // Abschnitt 14 (Peri-Workout, Hydration, Supplements) als Regeln — bis jetzt
 // stand das nur im Referenzdokument und fand deshalb nie statt.
 import { dauerAusText, pruefeErnaehrungsregeln, renderErnaehrungsregeln, SUPPLEMENT_GRENZE, type ErnaehrungsHinweis } from "./nutritionRules";
-import type { AthleteProfile, MemoryEntry } from "./repo";
+import type { AktivitaetKontext, AthleteProfile, MemoryEntry } from "./repo";
 import { eingabenAusHistorie, schlageLevelVor } from "./levelRule";
 import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
@@ -70,7 +70,7 @@ import { MARKER_ANLEITUNG } from "./chatMarker";
 import { FORMAT_ANLEITUNG } from "./textFormat";
 import { werkzeugKatalogText } from "./werkzeugKatalog";
 
-type Activity = InferSelectModel<typeof activities>;
+type Activity = AktivitaetKontext;
 // Die Feld-Herkunft ist optional angehaengt, nicht Pflicht: alle Aufrufer
 // reichen inzwischen das Ergebnis von getHealthMetrics durch (das sie traegt),
 // aber ein roher Datenbanksatz bleibt damit weiterhin gueltig.

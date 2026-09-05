@@ -361,7 +361,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             x.feeling ? `Empfinden: ${x.feeling}` : null,
             `Quelle: ${x.source}`,
           ].filter((z): z is string => Boolean(z)),
-          note: x.coachNote,
+          note: x.coachNote ?? null,
           coachName: nameFuerStil(profile.coachStyle),
           link: { href: `/coach?prefill=${encodeURIComponent(`Wie war mein ${x.title} am ${kurzDatum(a.date)}?`)}`, text: "Den Coach dazu fragen" },
         })),

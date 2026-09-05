@@ -1,0 +1,23 @@
+// EINE Einheit mit allen Spalten — fuer die Detailkarte im Dashboard.
+//
+// Die Liste, die das Dashboard bekommt, ist seit dem Egress-Umbau schlank
+// (siehe getActivities in lib/repo.ts): Runden, Kraftsaetze, Segmente und die
+// Coach-Einordnung tragen nur die DETAIL_ZEILEN neuesten Zeilen. Klickt der
+// Athlet eine aeltere an, holt die Karte sie hier nach. Dieselbe Zeile aus
+// derselben Tabelle — der Tresor bleibt die eine Wahrheit, nur der Zeitpunkt
+// des Ladens ist ein anderer.
+//
+// Kein Eintrag in proxy.ts PUBLIC_PREFIXES: die Route haengt am Session-Cookie
+// wie jede Seite; ein fremder Aufruf landet auf /login.
+import { requireExistingUser } from "@/lib/auth";
+import { getActivityById } from "@/lib/repo";
+
+export const runtime = "nodejs";
+
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const user = await requireExistingUser();
+  const { id } = await params;
+  const row = await getActivityById(user.sub, id);
+  if (!row) return Response.json({ error: "Einheit nicht gefunden." }, { status: 404 });
+  return Response.json(row);
+}
