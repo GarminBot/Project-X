@@ -176,6 +176,45 @@ test("HealthKit nicht verfuegbar: kein Upload, Eintrag im Protokoll", async () =
   assert.match(r.eintrag.ergebnis, /nicht verfuegbar/);
 });
 
+test("Hintergrund-Budget: alte Typenliste wird NICHT aufgefrischt, Merkmale bleiben weg — genau ein Upload", async () => {
+  const hk = hkFake({ HKQuantityTypeIdentifierHeartRate: [q(1)] });
+  // Typenliste 3 Tage alt, Merkmale nie gesendet — im Vordergrund waeren das zwei zusaetzliche Uploads.
+  const z0 = { ...leererZustand(), typesWanted: ["HKQuantityTypeIdentifierHeartRate", "HKCharacteristicTypeIdentifierBiologicalSex"], typesAktualisiertAt: "2026-09-02T09:00:00Z", freigabeGefragt: ["x"] };
+  const up = uploadFake();
+  const r = await lauf({ trigger: "hintergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, typenAuffrischen: false, merkmale: false, jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  assert.equal(up.batches.length, 1, "kein Handshake, nur der Daten-Upload");
+  assert.deepEqual(up.batches[0].samples.map((s) => s.uuid), ["Q1"], "kein Merkmal dabei");
+  assert.equal(r.zustand.merkmaleGesendetAt, null);
+  // Die Antwort des Daten-Uploads traegt typesWanted mit — die Liste ist damit
+  // schon frisch. Der Vordergrund holt nur noch die Merkmale nach, ohne Handshake.
+  assert.equal(r.zustand.typesAktualisiertAt, "2026-09-05T10:00:00.000Z");
+  const up2 = uploadFake();
+  const r2 = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: r.zustand, hk, upload: up2, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:05:00Z") });
+  assert.equal(up2.batches.length, 1, "kein Handshake noetig, nur der Merkmal-Upload");
+  assert.ok(up2.batches[0].samples.some((s) => s.uuid.startsWith("char:")), "das Merkmal ist dabei");
+  assert.ok(r2.zustand.merkmaleGesendetAt);
+  // Ohne jede Typenliste wird sie auch im Hintergrund geholt — sonst gaebe es nichts zu lesen.
+  const up3 = uploadFake();
+  await lauf({ trigger: "hintergrund", kopplung: KOPPLUNG, zustand: leererZustand(), hk, upload: up3, app: APP, device: DEVICE, typenAuffrischen: false, merkmale: false });
+  assert.ok(up3.batches.length >= 1);
+  assert.equal(up3.batches[0].samples.length, 0, "der erste ist der Handshake");
+});
+
+test("Hintergrund: die Upload-Frist kommt beim Upload an, der Zusatz im Protokoll", async () => {
+  const hk = hkFake({ HKQuantityTypeIdentifierHeartRate: [q(1)] });
+  const z0 = { ...leererZustand(), typesWanted: ["HKQuantityTypeIdentifierHeartRate"], typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: ["x"], merkmaleGesendetAt: "2026-09-05T09:00:00Z" };
+  const fristen = [];
+  const up = async (_k, batch, frist) => {
+    fristen.push(frist);
+    return { ok: true, antwort: antwort({ accepted: batch.samples.length }) };
+  };
+  const r = await lauf({ trigger: "hintergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, uploadFristMs: 7000, zusatz: "Wecker nach 1.8 s Start, 12 Typen", jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  assert.deepEqual(fristen, [7000]);
+  assert.equal(r.eintrag.trigger, "hintergrund");
+  assert.match(r.eintrag.ergebnis, /^1 angenommen · Wecker nach 1\.8 s Start, 12 Typen$/);
+  assert.equal(r.zustand.hintergrundTypen.length, 0, "die Typenliste des Hintergrunds pflegt nicht der Lauf, sondern hintergrund.ts");
+});
+
 test("Protokoll bleibt bei 50 Eintraegen, der Handshake traegt die letzten 20 mit", async () => {
   const hk = hkFake({});
   let z = { ...leererZustand(), typesWanted: ["HKQuantityTypeIdentifierHeartRate"], typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: ["x"], letzterErfolgAt: "2026-09-05T09:59:00Z", merkmaleGesendetAt: "2026-09-05T09:00:00Z" };

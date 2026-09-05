@@ -1,20 +1,41 @@
 // Verdrahtung: der Lauf (lauf.ts) mit den echten Teilen — HealthKit (hk.ts),
 // Speicher (speicher.ts), Server (fetch). Dazu die eine Sperre, damit nie
-// zwei Laeufe gleichzeitig laufen: Vordergrund beim Oeffnen, der Knopf, und
-// ab Phase 3 der Hintergrund koennen sich sonst ueberholen und denselben
-// Anker doppelt lesen.
+// zwei Laeufe gleichzeitig laufen: Vordergrund beim Oeffnen, der Knopf, der
+// Hintergrund-Wecker und die Aufgabe koennen sich sonst ueberholen und
+// denselben Anker doppelt lesen.
 
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { hkAdapter } from "./hk";
 import { syncUrl, type Kopplung } from "./kopplung";
-import { lauf, type LaufErgebnis, type UploadErgebnis } from "./lauf";
+import { lauf, type LaufErgebnis, type UploadErgebnis, type Zustand } from "./lauf";
 import { ladeKopplung, ladeZustand, speichereZustand } from "./speicher";
 import { tzOffsetMin, type ServerAntwort, type WireBatch } from "./wire";
 
 export type Trigger = "vordergrund" | "manuell" | "hintergrund" | "aufgabe";
 
-const UPLOAD_FRIST_MS = 60_000;
+/**
+ * Budgets je Ausloeser. Der Hintergrund-Wecker hat nativ ein festes Fenster
+ * von 25 Sekunden ab dem Ereignis — davon gehen Hermes-Start und die
+ * Entprell-Wartezeit ab, bevor JS ueberhaupt dran ist.
+ *
+ * Die Summe zaehlt, nicht die Einzelposten: das Abfrage-Budget wird nur
+ * ZWISCHEN Abfragen geprueft, die Upload-Frist gilt JE STUECK. Deshalb im
+ * Hintergrund: kleine Abfragen (eine Abfrage kann das Budget hoechstens um
+ * ihre eigene Dauer reissen), hoechstens EIN Stueck (2000 Samples = die
+ * Teilungsgrenze), keine Typen-Auffrischung und keine Merkmale — beides
+ * kostet je einen weiteren Upload, und beides holt der Vordergrund nach.
+ * Worst case: ~7 s Abfragen + eine Abfrage + 6 s Upload ~ 15 s, plus 1.5 s
+ * Entprellen und den JS-Start. Was nicht passt, holt der naechste
+ * Vordergrund-Lauf oder die Aufgabe (lauf.ts meldet "mehr da").
+ */
+type Budget = { zeitbudgetMs: number; uploadFristMs: number; maxSamplesJeLauf: number; abfrageLimit: number; typenAuffrischen: boolean; merkmale: boolean };
+const BUDGET: Record<Trigger, Budget> = {
+  vordergrund: { zeitbudgetMs: 90_000, uploadFristMs: 60_000, maxSamplesJeLauf: 20_000, abfrageLimit: 2000, typenAuffrischen: true, merkmale: true },
+  manuell: { zeitbudgetMs: 90_000, uploadFristMs: 60_000, maxSamplesJeLauf: 20_000, abfrageLimit: 2000, typenAuffrischen: true, merkmale: true },
+  hintergrund: { zeitbudgetMs: 7_000, uploadFristMs: 6_000, maxSamplesJeLauf: 2_000, abfrageLimit: 500, typenAuffrischen: false, merkmale: false },
+  aufgabe: { zeitbudgetMs: 40_000, uploadFristMs: 30_000, maxSamplesJeLauf: 10_000, abfrageLimit: 2000, typenAuffrischen: false, merkmale: true },
+};
 
 /** Was die App ueber sich selbst mitschickt — der Server zeigt es auf /verbindungen. */
 export function appInfo(): WireBatch["app"] {
@@ -36,9 +57,9 @@ export function geraetInfo(): WireBatch["device"] {
 }
 
 /** Ein Upload: Bearer-Token, JSON, harte Frist. Antwortet immer mit einem Wert. */
-export async function upload(k: Kopplung, batch: WireBatch): Promise<UploadErgebnis> {
+export async function upload(k: Kopplung, batch: WireBatch, fristMs = 60_000): Promise<UploadErgebnis> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), UPLOAD_FRIST_MS);
+  const timer = setTimeout(() => ctrl.abort(), fristMs);
   try {
     const res = await fetch(syncUrl(k), {
       method: "POST",
@@ -69,7 +90,7 @@ export async function upload(k: Kopplung, batch: WireBatch): Promise<UploadErgeb
     return { ok: true, antwort };
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    return { ok: false, fehler: ctrl.signal.aborted ? `Zeitueberschreitung nach ${UPLOAD_FRIST_MS / 1000} s` : m.slice(0, 160) };
+    return { ok: false, fehler: ctrl.signal.aborted ? `Zeitueberschreitung nach ${Math.round(fristMs / 1000)} s` : m.slice(0, 160) };
   } finally {
     clearTimeout(timer);
   }
@@ -77,6 +98,7 @@ export async function upload(k: Kopplung, batch: WireBatch): Promise<UploadErgeb
 
 let laufend: Promise<LaufErgebnis> | null = null;
 const hoerer = new Set<(e: LaufErgebnis) => void>();
+let nachbereiter: ((z: Zustand) => Promise<Zustand>) | null = null;
 
 /** Benachrichtigung nach jedem Lauf — die Oberflaeche haengt sich hier ein. */
 export function nachLauf(fn: (e: LaufErgebnis) => void): () => void {
@@ -84,19 +106,41 @@ export function nachLauf(fn: (e: LaufErgebnis) => void): () => void {
   return () => hoerer.delete(fn);
 }
 
+/**
+ * Laeuft INNERHALB der Sperre, bevor der Zustand gespeichert wird — fuer
+ * Arbeit, die den Zustand aendert und mit dem naechsten Lauf nicht in ein
+ * Rennen geraten darf (hintergrund.ts gleicht dort die Typenliste ab).
+ */
+export function setzeNachbereiter(fn: ((z: Zustand) => Promise<Zustand>) | null): void {
+  nachbereiter = fn;
+}
+
 export function syncLaeuft(): boolean {
   return laufend !== null;
 }
+
+export type SyncOptionen = {
+  zeitbudgetMs?: number;
+  uploadFristMs?: number;
+  maxSamplesJeLauf?: number;
+  zusatz?: string;
+  /** Der Lauf kommt von einem Hintergrund-Wecker — zaehlt ihn. */
+  wecker?: boolean;
+};
 
 /**
  * Ein Lauf. Laeuft schon einer, bekommt der Aufrufer dessen Ergebnis —
  * kein zweiter startet daneben.
  */
-export function sync(trigger: Trigger, opt: { zeitbudgetMs?: number } = {}): Promise<LaufErgebnis> {
+export function sync(trigger: Trigger, opt: SyncOptionen = {}): Promise<LaufErgebnis> {
   if (laufend) return laufend;
   laufend = (async () => {
     try {
-      const [kopplung, zustand] = await Promise.all([ladeKopplung(), ladeZustand()]);
+      const [kopplung, geladen] = await Promise.all([ladeKopplung(), ladeZustand()]);
+      const zustand: Zustand = opt.wecker
+        ? { ...geladen, hintergrundWecker: geladen.hintergrundWecker + 1, letzterHintergrundAt: new Date().toISOString() }
+        : geladen;
+      const b = BUDGET[trigger];
       const ergebnis = await lauf({
         trigger,
         kopplung,
@@ -105,17 +149,32 @@ export function sync(trigger: Trigger, opt: { zeitbudgetMs?: number } = {}): Pro
         upload,
         app: appInfo(),
         device: geraetInfo(),
-        zeitbudgetMs: opt.zeitbudgetMs ?? (trigger === "hintergrund" || trigger === "aufgabe" ? 20_000 : 90_000),
+        zeitbudgetMs: opt.zeitbudgetMs ?? b.zeitbudgetMs,
+        uploadFristMs: opt.uploadFristMs ?? b.uploadFristMs,
+        maxSamplesJeLauf: opt.maxSamplesJeLauf ?? b.maxSamplesJeLauf,
+        abfrageLimit: b.abfrageLimit,
+        typenAuffrischen: b.typenAuffrischen,
+        merkmale: b.merkmale,
+        zusatz: opt.zusatz,
       });
-      await speichereZustand(ergebnis.zustand);
+      let z = ergebnis.zustand;
+      if (nachbereiter) {
+        try {
+          z = await nachbereiter(z);
+        } catch {
+          // Der Nachbereiter darf den Lauf nicht kippen; der Zustand bleibt der des Laufs.
+        }
+      }
+      await speichereZustand(z);
+      const fertig: LaufErgebnis = { ...ergebnis, zustand: z };
       for (const fn of hoerer) {
         try {
-          fn(ergebnis);
+          fn(fertig);
         } catch {
           // ein kaputter Hoerer darf den Lauf nicht kippen
         }
       }
-      return ergebnis;
+      return fertig;
     } finally {
       laufend = null;
     }

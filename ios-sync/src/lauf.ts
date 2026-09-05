@@ -33,6 +33,11 @@ export type Zustand = {
   protokoll: WireProtokoll[];
   /** Der Server hat das Token abgewiesen — neu koppeln. */
   tokenUngueltig: boolean;
+  /** Typen, fuer die Background Delivery nativ eingerichtet ist (hintergrund.ts). */
+  hintergrundTypen: string[];
+  /** Wie oft iOS die App wegen neuer Health-Daten geweckt hat. */
+  hintergrundWecker: number;
+  letzterHintergrundAt: string | null;
 };
 
 export function leererZustand(): Zustand {
@@ -50,6 +55,9 @@ export function leererZustand(): Zustand {
     zuletztGesehen: {},
     protokoll: [],
     tokenUngueltig: false,
+    hintergrundTypen: [],
+    hintergrundWecker: 0,
+    letzterHintergrundAt: null,
   };
 }
 
@@ -73,16 +81,28 @@ export type LaufOptionen = {
   kopplung: Kopplung | null;
   zustand: Zustand;
   hk: HkAdapter;
-  upload: (k: Kopplung, batch: WireBatch) => Promise<UploadErgebnis>;
+  upload: (k: Kopplung, batch: WireBatch, fristMs?: number) => Promise<UploadErgebnis>;
   app: WireBatch["app"];
   device: WireBatch["device"];
   jetzt?: () => Date;
   /** Wie lange der Lauf HealthKit abfragen darf, bevor er hochlaedt. */
   zeitbudgetMs?: number;
+  /** Frist je Upload — im 25-Sekunden-Hintergrundfenster deutlich kuerzer. */
+  uploadFristMs?: number;
   /** Samples je Abfrage — der Server nimmt 5000, die App teilt bei 2000. */
   abfrageLimit?: number;
   /** Obergrenze je Lauf, damit ein Erst-Sync ueber Jahre nicht den Speicher sprengt. */
   maxSamplesJeLauf?: number;
+  /**
+   * Eine veraltete Typenliste (> 24 h) vor dem Lesen auffrischen? Kostet einen
+   * Upload — im Hintergrundfenster zu teuer, dort false. Fehlt die Liste
+   * ganz, wird sie immer geholt (ohne sie gibt es nichts zu lesen).
+   */
+  typenAuffrischen?: boolean;
+  /** Merkmale (Geburtsdatum …) mitschicken, wenn faellig? Im Hintergrund false. */
+  merkmale?: boolean;
+  /** Wird ans Protokoll-Ergebnis gehaengt (z.B. "Wecker nach 1.8 s Start"). */
+  zusatz?: string;
 };
 
 export type LaufErgebnis = {
@@ -110,7 +130,8 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
   let z: Zustand = { ...o.zustand, zuletztGesehen: { ...o.zustand.zuletztGesehen }, anker: { ...o.zustand.anker } };
 
   const ende = (ergebnis: string, samples: number | null, mehrDa = false): LaufErgebnis => {
-    const eintrag: WireProtokoll = { at: start.toISOString(), trigger: o.trigger, dauerMs: jetzt().getTime() - start.getTime(), samples, ergebnis };
+    const text = o.zusatz ? `${ergebnis} · ${o.zusatz}` : ergebnis;
+    const eintrag: WireProtokoll = { at: start.toISOString(), trigger: o.trigger, dauerMs: jetzt().getTime() - start.getTime(), samples, ergebnis: text.slice(0, 200) };
     return { zustand: protokolliere(z, eintrag), eintrag, mehrDa };
   };
 
@@ -130,8 +151,8 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
   // 1) Typenliste vom Server, wenn sie fehlt oder alt ist. Der leere Batch
   //    ist zugleich das erste Lebenszeichen ("App gesehen").
   const typenAlt = !z.typesAktualisiertAt || start.getTime() - new Date(z.typesAktualisiertAt).getTime() > TYPEN_FRISCH_MS;
-  if (z.typesWanted.length === 0 || typenAlt) {
-    const r = await o.upload(o.kopplung, basis([], [], true));
+  if (z.typesWanted.length === 0 || (typenAlt && (o.typenAuffrischen ?? true))) {
+    const r = await o.upload(o.kopplung, basis([], [], true), o.uploadFristMs);
     if (!r.ok) {
       if (r.status === 401) z = { ...z, tokenUngueltig: true };
       return ende(`Server nicht erreichbar: ${r.fehler}`, null);
@@ -201,7 +222,7 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
   const merkmalTypen = z.typesWanted.filter((t) => familieAus(t) === "characteristic");
   const merkmaleAlt = !z.merkmaleGesendetAt || start.getTime() - new Date(z.merkmaleGesendetAt).getTime() > MERKMALE_FRISCH_MS;
   let merkmaleDabei = false;
-  if (merkmalTypen.length > 0 && merkmaleAlt) {
+  if (merkmalTypen.length > 0 && merkmaleAlt && (o.merkmale ?? true)) {
     const m = await o.hk.merkmale(merkmalTypen);
     if (m.length > 0) {
       samples.push(...m);
@@ -221,7 +242,7 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
   let abgelehnt = 0;
   let letzte: ServerAntwort | null = null;
   for (let k = 0; k < stuecke.length; k++) {
-    const r = await o.upload(o.kopplung, basis(stuecke[k], k === 0 ? deleted : [], k === 0));
+    const r = await o.upload(o.kopplung, basis(stuecke[k], k === 0 ? deleted : [], k === 0), o.uploadFristMs);
     if (!r.ok) {
       if (r.status === 401) z = { ...z, tokenUngueltig: true };
       // Was schon bestaetigt wurde, ist beim Server — aber der Anker bleibt

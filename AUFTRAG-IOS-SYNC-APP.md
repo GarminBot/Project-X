@@ -1,6 +1,6 @@
 # Auftrag: iOS-Sync-App (HealthKit → AI-Coach)
 
-**Stand:** 2026-09-05 · **Status:** Phase 1 (Server) in Produktion (Migration `0087`). Phase 2 (App) ist geschrieben und ohne iPhone geprüft — der erste EAS-Build wartet auf die Apple-Mitgliedschaft und ein Expo-Konto. Was die Phasen konkret hinterlassen haben, steht unter „Ergebnis" in Abschnitt 4.
+**Stand:** 2026-09-05 · **Status:** Phase 1 (Server) in Produktion (Migration `0087`). Phase 2 (App) und der JavaScript-Teil von Phase 3 (Hintergrund) sind geschrieben und ohne iPhone geprüft — der erste EAS-Build und die Messung auf dem Gerät warten auf die Apple-Mitgliedschaft und ein Expo-Konto. Was die Phasen konkret hinterlassen haben, steht unter „Ergebnis" in Abschnitt 4.
 
 **Ziel in einem Satz:** Eine kleine iOS-App, die auf dem iPhone des Athleten ALLE lesbaren Apple-Health-Daten einsammelt und an unseren Server schickt — beim Öffnen garantiert, im Hintergrund so oft, wie iOS es zulässt — und damit Health Auto Export und den Kurzbefehl ersetzt.
 
@@ -11,7 +11,7 @@
 | 0 | Voraussetzungen und Entscheidungen (du) | — | offen |
 | 1 | Server: Landetabelle, Sync-Endpunkt, Abbildung, Diagnose, Kopplung | nein | ✅ gebaut 04.09.2026 — 29 Tests, Migration `0087` lokal und produktiv |
 | 2 | App-Gerüst, Kopplung, Vordergrund-Sync, erster Dev-Build auf dein iPhone | ja | 🟡 Code fertig 05.09.2026 (26 Tests, Typecheck, Plugins per `expo config` belegt) — Dev-Build offen, braucht Apple-Konto |
-| 3 | Hintergrund: Background Delivery, Aufgaben-Netz, Messung auf dem Gerät | ja | offen |
+| 3 | Hintergrund: Background Delivery, Aufgaben-Netz, Messung auf dem Gerät | ja | 🟡 JS-Teil fertig 05.09.2026 (Entpreller, Abos, Aufgabe, Budgets; 38 Tests, Skeptiker-geprüft) — Messung auf dem Gerät offen |
 | 4 | Vollständigkeit: alle Typen, Workouts mit Verlauf, Löschungen, Zyklus nach Einwilligung, Speicher-Entscheid | ja | offen |
 | 5 | TestFlight, 90-Tage-Rebuild, Datenschutztext, Anleitung umschreiben | ja | offen |
 | 6 | optional: Server-Anstoss per Push, externe Tester, App-Store-Abwägung | ja | 🚪 Tor: Phase 3 hat gezeigt, dass der Hintergrund trägt |
@@ -251,7 +251,34 @@ Gebaut ist alles, was ohne Apple-Konto geht: das App-Projekt, die Kopplung, der 
 
 **Stopp.** Das Ergebnis dieser Phase entscheidet, ob Phase 6 gebraucht wird.
 
-### Phase 4 — Vollständigkeit
+#### Phase 3 — Ergebnis (JS-Teil, 05.09.2026)
+
+Der native Teil steckte schon in Phase 2 (Plugin, Entitlements, Hintergrund-Modi, `expo-background-task`). Phase 3 ist deshalb reines JavaScript — kein zusätzlicher EAS-Build — und besteht aus drei Dateien:
+
+| Teil | Datei | Was es tut |
+|---|---|---|
+| Entpreller | `src/anstoss.ts` | Das erste Ereignis stellt einen Timer (1.5 s), weitere ändern nichts; was während eines Laufs hereinfällt, ergibt höchstens EINEN Nachlauf, und nur wenn der Aufrufer es erlaubt. Reine Funktion, 5 Tests |
+| Verdrahtung | `src/hintergrund.ts` | Abonniert per `subscribeToChanges` die eingerichteten Typen (leert die native Warteschlange aus einem Kaltstart), gleicht nach jedem Lauf die Typenliste mit `configureBackgroundTypes` ab (nur bei Änderung), registriert die BGTask-Aufgabe, definiert sie im globalen Scope, und nimmt beim Entkoppeln die Weck-Erlaubnis bei HealthKit selbst zurück |
+| Budgets | `src/sync.ts`, `src/lauf.ts` | Je Auslöser: Hintergrund 7 s Abfragen / 6 s Upload / höchstens 2000 Samples (= ein Stück) / kleine Abfragen (500) / keine Typen-Auffrischung / keine Merkmale. Aufgabe 40 s / 30 s. Vordergrund 90 s / 60 s |
+
+**Wie der native Teil wirklich arbeitet — aus `BackgroundDeliveryManager.swift` gelesen, nicht angenommen:** `configureBackgroundTypes` persistiert die Liste in UserDefaults; der AppDelegate-Hook registriert daraus beim Kaltstart Observer, bevor JS läuft. Feuert einer, öffnet die Bibliothek ein festes 25-Sekunden-Fenster (`beginBackgroundTask`), ruft sofort den HealthKit-Completion-Handler und reicht das Ereignis an den per-Typ-JS-Callback weiter — oder legt es in `pendingEvents`, bis JS abonniert. Ein Zeitstempel des Ereignisses kommt NICHT mit; wann das Fenster nativ geöffnet wurde, weiss JS nicht.
+
+**Skeptiker-Prüfung (ein Agent, gegen Swift- und JS-Quellen der Bibliothek) — vier von fünf Behauptungen gekippt, alle behoben:**
+
+1. **Fensterstart falsch gemessen.** Der erste Callback nach dem Kaltstart überschrieb den Startzeitpunkt mit „jetzt" — der Hermes-Start davor fiel aus der Rechnung, und die Nachlauf-Grenze (12 s) war strukturell unerreichbar (ein Nachlauf braucht bis 14 s). Jetzt: Ereignisse binnen 3 s nach dem Modul-Laden gehören zum Fenster, das der Observer VOR dem JS-Start geöffnet hat; Nachlauf nur, wenn weniger als 5 s vergangen sind (also nur nach einem sehr schnellen ersten Lauf); ein Ereignis 25 s nach Fensterbeginn eröffnet ein neues Fenster (iOS setzt suspendierte Läufe später fort).
+2. **Das Budget war eine Summe von Einzelposten, die nicht passte.** Die Upload-Frist gilt je STÜCK, das Abfrage-Budget wird nur ZWISCHEN Abfragen geprüft, und dazu kamen ein möglicher Typen-Handshake und die Merkmale ausserhalb des Budgets — im Ungünstigen 29 s. Jetzt höchstens ein Stück, kleine Abfragen, kein Handshake und keine Merkmale im Hintergrund (der Vordergrund holt beides nach — getestet).
+3. **Nach einer Listenänderung waren die alten Abos still tot.** `configure()` reisst nativ alle Observer ab und löscht dabei die JS-Callbacks; `abonniere()` übersprang aber jeden schon bekannten Typ. Die alten Typen wären bis zum nächsten Kaltstart blind gewesen. Jetzt werden vor der Neukonfiguration alle Abos gekündigt und danach alle neu gesetzt; die Initial-Ereignisse der neuen Observer sind 5 s lang stumm.
+4. **Entkoppeln liess iOS weiter wecken.** `enableBackgroundDelivery` hält der HKHealthStore, und die Bibliothek nimmt es nirgends zurück — die App wäre nach dem Entkoppeln bei jedem neuen Wert gestartet worden, um nichts zu tun. Jetzt `disableAllBackgroundDelivery()` plus `clearBackgroundTypes()`.
+
+Dazu drei Nebenfunde des Skeptikers: das `gestartet`-Flag wurde vor der Kopplungsprüfung gesetzt (der zweite Aufruf nach dem Koppeln kehrte sofort zurück, die Aufgabe wäre erst beim nächsten Kaltstart registriert worden); Initial-Ereignisse beim Öffnen der App lösten einen „Wecker" mit Hintergrund-Budget aus (jetzt: ist die App sichtbar, ist es ein Vordergrund-Lauf, kein Wecker); und weicht die gespeicherte Typenliste von der nativen ab (Abbruch zwischen Konfigurieren und Speichern), wäre der Hintergrund bis zum nächsten Vordergrund-Lauf blind — deshalb abonniert der Start beide Listen.
+
+**Was der Skeptiker bestätigt hat:** die Kaltstart-Kette ist im Code geschlossen; kein Datenverlust bei Überschreitung des Fensters (die Anker rücken erst nach Bestätigung ALLER Stücke vor, ein suspendierter Lauf kostet Doppelarbeit, nie Daten); `defineTask` steht im globalen Scope, wie Expo es verlangt; ein werfender Nachbereiter kippt den Lauf nicht.
+
+**Verifiziert ohne iPhone:** 38 Tests (Entpreller: 190 Ereignisse = ein Lauf, genau ein Nachlauf, verbotener Nachlauf, werfender Lauf, Abbrechen; Lauf: Hintergrund-Budget ohne Handshake und ohne Merkmale, Vordergrund holt beides nach, Upload-Frist kommt an, Zusatz im Protokoll), Typecheck.
+
+**Offen, nur auf dem Gerät prüfbar (der Messplan oben, a–e):** ob Expos AppDelegate bei einem Start ohne Oberfläche den React-Host überhaupt hochfährt (sonst läuft `index.ts` nie — das wäre das Ende des Weges 1, Weg 2 bliebe); wie lang Hermes-Start plus Lauf real sind (die Protokollzeile „Wecker nach X s JS-Start" ist eine Untergrenze, den nativen Start davor sieht JS nicht — Ausgabe `os_log` der Bibliothek, lesbar nur mit Mac); ob `registerTaskAsync` bei jedem Start idempotent ist (try/catch, schlimmstenfalls stiller Fehlschlag). Der Zähler „Hintergrund: N× geweckt, zuletzt …" auf dem Status-Bildschirm ist die erste Messung, die man ohne Mac sieht.
+
+**Nicht gebaut, bewusst:** `protectedDataDidBecomeAvailable` (Entsperren bei lebendem Prozess) bräuchte eine native Brücke; den Fall deckt der Vordergrund-Lauf beim Öffnen ab.
 
 - Alle Typ-Familien im Katalog, Workouts mit Verlauf (Puls, Distanz, Leistung, Trittfrequenz, Route optional), Korrelationen, Charakteristika einmalig, Gemütszustand falls die Bibliothek ihn liefert.
 - Löschungen ende-zu-ende (in Health löschen → Server-Zeile weg → Tageswert neu).

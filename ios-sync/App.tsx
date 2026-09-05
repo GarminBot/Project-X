@@ -6,6 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import * as Linking from "expo-linking";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from "react-native";
+import { beendeHintergrund, starteHintergrund } from "./src/hintergrund";
 import { kopplungAus, kopplungKurz, type Kopplung } from "./src/kopplung";
 import { leererZustand, type Zustand } from "./src/lauf";
 import { entkoppeln, ladeKopplung, ladeZustand, speichereKopplung } from "./src/speicher";
@@ -116,6 +117,9 @@ export default function App() {
     setLinkEingabe("");
     setMeldung(null);
     await starte("manuell");
+    // Beim allerersten Koppeln lief starteHintergrund() ohne Kopplung ins
+    // Leere — jetzt Aufgabe registrieren (die Abos folgen mit dem Nachbereiter).
+    void starteHintergrund();
   }
 
   function entkoppelnFragen() {
@@ -125,11 +129,13 @@ export default function App() {
         text: "Entkoppeln",
         style: "destructive",
         onPress: () => {
-          void entkoppeln().then(() => {
-            setKopplung(null);
-            setZustand(leererZustand());
-            setMeldung(null);
-          });
+          void beendeHintergrund()
+            .then(() => entkoppeln())
+            .then(() => {
+              setKopplung(null);
+              setZustand(leererZustand());
+              setMeldung(null);
+            });
         },
       },
     ]);
@@ -192,6 +198,15 @@ export default function App() {
             <Zeile label="Zuletzt bestaetigt" wert={zeit(zustand.letzterErfolgAt)} c={c} />
             <Zeile label="Angenommen gesamt" wert={String(zustand.gesamtSamples)} c={c} />
             <Zeile label="Typen vom Server" wert={zustand.typesWanted.length ? `${zustand.typesWanted.length}${zustand.consentCycle ? " (inkl. Zyklus)" : ""}` : "noch keine"} c={c} />
+            <Zeile
+              label="Hintergrund"
+              wert={
+                zustand.hintergrundTypen.length === 0
+                  ? "wird nach dem ersten Lauf eingerichtet"
+                  : `${zustand.hintergrundTypen.length} Typen · ${zustand.hintergrundWecker}× geweckt${zustand.letzterHintergrundAt ? `, zuletzt ${zeit(zustand.letzterHintergrundAt)}` : ""}`
+              }
+              c={c}
+            />
 
             <Text style={[s.abschnitt, { color: c.leise }]}>Zuletzt gesehen</Text>
             {FAMILIEN.map((f) => (
@@ -208,7 +223,7 @@ export default function App() {
             <Knopf label={beschaeftigt ? "Synchronisiert …" : "Jetzt synchronisieren"} onPress={() => void starte("manuell")} farbe={c.brand} deaktiviert={beschaeftigt} />
             <Knopf label="Protokoll" onPress={() => setAnsicht("protokoll")} farbe={c.leise} leicht />
             <Knopf label="Entkoppeln" onPress={entkoppelnFragen} farbe={c.warn} leicht />
-            <Text style={[s.klein, { color: c.leise }]}>Die App liest beim Oeffnen, was seit dem letzten Lauf neu ist, und schickt es an deinen Server. Auf dem iPhone bleibt nichts davon.</Text>
+            <Text style={[s.klein, { color: c.leise }]}>Die App liest beim Oeffnen, was seit dem letzten Lauf neu ist, und schickt es an deinen Server. Im Hintergrund weckt iOS sie bei neuen Health-Daten — aber nur, solange das iPhone entsperrt war und die App nicht weggewischt wurde. Auf dem iPhone bleibt nichts davon.</Text>
           </View>
         )}
       </ScrollView>

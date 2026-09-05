@@ -12,7 +12,9 @@ Die Sync-App: liest Apple Health auf dem iPhone und schickt alles an den eigenen
 | `src/lauf.ts` | EIN Sync-Lauf: Handshake, Freigabe, Abfragen mit Zeitbudget, Upload in Stücken, **Anker erst nach Bestätigung** |
 | `src/hk.ts` | der einzige Import von `@kingstinct/react-native-healthkit` |
 | `src/speicher.ts` | Token im Schlüsselbund, Anker/Protokoll als Datei — keine Gesundheitsdaten |
-| `src/sync.ts` | Verdrahtung + Sperre gegen parallele Läufe |
+| `src/sync.ts` | Verdrahtung + Sperre gegen parallele Läufe, Budgets je Auslöser (Vordergrund / Hintergrund-Wecker / Aufgabe) |
+| `src/anstoss.ts` | Entpreller für Hintergrund-Ereignisse (ein Uhr-Sync weckt Dutzende Typen → ein Lauf) |
+| `src/hintergrund.ts` | Phase 3: Abos auf die eingerichteten Typen, Abgleich der Typenliste nach jedem Lauf, BGTask-Aufgabe, Abschalten beim Entkoppeln |
 | `App.tsx` | Koppeln · Status · Protokoll |
 | `plugins/` | Config-Plugin: AppDelegate-Hook für Background Delivery, `UIBackgroundModes` (plain JS, weil Expo lokale Plugins per `require` lädt) |
 | `tests/` | `node:test` ohne React Native — `npm test` |
@@ -41,8 +43,17 @@ Der Gratis-Tarif von EAS erlaubt **15 iOS-Builds pro Monat** (Warteschlange, 20�
 
 Auf dem iPhone `/verbindungen` öffnen → „Auf diesem iPhone koppeln". Der Link öffnet die App und wird im Schlüsselbund abgelegt. Am Laptop: QR-Code scannen oder den Link in die App einfügen.
 
+## Hintergrund (Phase 3)
+
+Zwei Wege, beide ohne Zutun des Athleten:
+
+1. **HealthKit Background Delivery.** Nach dem ersten Lauf richtet die App alle Typen nativ ein; iOS startet sie bei neuen Health-Daten für ein 25-Sekunden-Fenster — aber nur, solange das iPhone entsperrt war (Health-Daten sind gesperrt unlesbar) und die App nicht weggewischt wurde. Der Lauf im Fenster ist knapp budgetiert (7 s Abfragen, 6 s Upload, höchstens 2000 Samples); was nicht passt, holt der nächste Vordergrund-Lauf.
+2. **BGTaskScheduler** (`expo-background-task`) als Netz — iOS plant ihn selbst, oft nur nachts.
+
+Messen, ob es trägt: der Status-Bildschirm zählt „N× geweckt, zuletzt …", das Protokoll zeigt je Wecker „Wecker nach X s JS-Start, N Typen" (Untergrenze — den nativen Start davor sieht JS nicht). Der Messplan mit fünf Szenarien steht in [../AUFTRAG-IOS-SYNC-APP.md](../AUFTRAG-IOS-SYNC-APP.md), Phase 3.
+
 ## Was die App NICHT tut
 
 - nichts nach Health schreiben (kein Update-Entitlement)
 - Gesundheitsdaten zwischenspeichern — ein fehlgeschlagener Upload lässt den Anker stehen, der nächste Lauf liest dieselben Samples nochmals
-- im Hintergrund laufen — das ist Phase 3 (JavaScript-seitig; die nativen Teile sind drin)
+- bei gesperrtem iPhone lesen — das kann keine App; die Nacht kommt beim ersten Entsperren
