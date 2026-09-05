@@ -10,7 +10,11 @@
 //     ersten Besuch nur noch ueber HTTPS an, ein Downgrade-Versuch faellt weg.
 //     Zwei Jahre, mit Unterdomaenen. OHNE preload: das ist eine Verpflichtung
 //     in einer Browser-Liste, die man nur mit eigener Domain und nur einmal
-//     eingeht.
+//     eingeht. includeSubDomains ist auf *.vercel.app folgenlos (dort gibt es
+//     keine Unterdomaenen) — mit EIGENER Domain wird es eine Zwei-Jahres-
+//     Bindung fuer JEDE Unterdomaene: eine spaeter angelegte ohne gueltiges
+//     TLS ist fuer jeden Browser, der die App einmal gesehen hat, unerreichbar.
+//     Vor dem Domain-Umzug entscheiden (DEPLOYMENT.md, Abschnitt 13a).
 //
 //   X-Frame-Options — die App laesst sich nicht in einen fremden Rahmen laden
 //     (Clickjacking: eine fremde Seite legt unsere unsichtbar ueber ihre

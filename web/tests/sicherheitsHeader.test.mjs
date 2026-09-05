@@ -11,7 +11,10 @@ const { SICHERHEITS_HEADER } = await import("../lib/sicherheitsHeader.ts");
 const wert = (k) => SICHERHEITS_HEADER.find((h) => h.key.toLowerCase() === k.toLowerCase())?.value;
 
 test("die Header, die in Produktion gefehlt haben, sind gesetzt", () => {
-  assert.match(wert("Strict-Transport-Security"), /max-age=\d{7,}/, "HSTS mindestens ein Jahr");
+  // Den ZAHLENWERT pruefen, nicht die Stellenzahl: sieben Ziffern waren ab
+  // 1'000'000 s erfuellt, also ab 11.6 Tagen — die Meldung sagte "ein Jahr".
+  const hstsSekunden = Number(/max-age=(\d+)/.exec(wert("Strict-Transport-Security") ?? "")?.[1]);
+  assert.ok(hstsSekunden >= 31_536_000, `HSTS mindestens ein Jahr (31'536'000 s), ist ${hstsSekunden}`);
   assert.doesNotMatch(
     wert("Strict-Transport-Security"),
     /preload/,

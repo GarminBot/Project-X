@@ -5359,3 +5359,27 @@ export async function leseOhneBudgetlimit(userId: string): Promise<boolean> {
     .limit(1);
   return row?.ohne ?? false;
 }
+
+/**
+ * Reserviert einen Plan-Anstoss fuer diesen Athleten — atomar, ueber
+ * Vercel-Invocations hinweg (lib/plan.ts deferPlanRegeneration).
+ *
+ * Ein bedingtes UPDATE, wie claimMorningBriefing: nur wenn der letzte Versuch
+ * aelter als `mindestabstandMs` ist (oder es keinen gab), wird
+ * plan_last_attempt_at auf jetzt gesetzt und der letzte Fehler geloescht.
+ * true = dieser Lauf darf anstossen; false = ein anderer war schneller.
+ * Der Zeitstempel ist derselbe, den /plan als "laeuft gerade" liest und nach
+ * dem der plan-review-Cron rotiert — kein neues Feld, das auseinanderlaufen
+ * koennte.
+ */
+export async function beanspruchePlanAnstoss(userId: string, mindestabstandMs: number): Promise<boolean> {
+  const sekunden = Math.max(1, Math.round(mindestabstandMs / 1000));
+  const r = await db.execute(sql`
+    update athlete_profiles
+    set plan_last_attempt_at = now(), plan_last_regeneration_error = null
+    where user_id = ${userId}
+      and (plan_last_attempt_at is null or plan_last_attempt_at < now() - make_interval(secs => ${sekunden}))
+    returning user_id
+  `);
+  return (r.rows?.length ?? 0) > 0;
+}

@@ -9,7 +9,7 @@ import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
-import { CHAT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, sperrText } from "@/lib/rateLimit";
+import { CHAT_REGEL, DOKUMENT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, sperrText } from "@/lib/rateLimit";
 import { protokolliereNutzung } from "@/lib/usage";
 import { athletenFehlertext } from "@/lib/llm/rueckfall";
 import { deferPlanRegeneration } from "@/lib/plan";
@@ -160,6 +160,18 @@ async function beantworteAnfrage(req: Request) {
   // Solange die einzige Rueckmeldung die Modellantwort ist, sieht ein
   // erfolgreicher Import genauso aus wie gar nichts.
   const dateiMeldungen: string[] = [];
+  // Je PDF ein Treffer im "dokument"-Zaehler, und zwar ALLE vor der ersten
+  // Auswertung: die Nachrichten-Drossel oben zaehlt Nachrichten, eine
+  // Nachricht traegt aber bis zu drei PDFs mit je einem vollen Modellaufruf.
+  // Derselbe Bucket wie Telegram und /profil. Ein Nein bricht ab, bevor
+  // irgendetwas im Gedaechtnis landet — sonst staende PDF eins drin und PDF
+  // zwei nicht, ohne dass der Athlet den Grund saehe.
+  for (let i = 0; i < pdfAttachments.length; i++) {
+    const dokDrossel = await pruefeUndZaehle("dokument", user.sub, DOKUMENT_REGEL);
+    if (!dokDrossel.erlaubt) {
+      return new Response(sperrText(dokDrossel.sperreSekunden), { status: 429 });
+    }
+  }
   for (const pdf of pdfAttachments) {
     // userId MIT: ohne ihn schrieb dieser Aufruf keine Kostenzeile — in
     // api_usage stand null mal `pdf-auswertung`, obwohl es ein Sonnet-Aufruf

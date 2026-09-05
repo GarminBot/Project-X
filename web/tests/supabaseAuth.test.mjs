@@ -555,9 +555,9 @@ test("es gibt nur noch EINEN Anmeldeweg", async (t) => {
     // Drop als Migration 0089 — lokal und produktiv, mit den vier bcrypt-
     // Hashes, die bis dahin ohne jeden Nutzen in Produktion lagen.
     const migrationen = readdirSync(path.join(WURZEL, "db/migrations")).filter((f) => f.endsWith(".sql"));
-    const drop = migrationen.find((f) => /DROP COLUMN[^;]*password_hash/i.test(readFileSync(path.join(WURZEL, "db/migrations", f), "utf8")));
-    assert.ok(drop, "Migration 0089 (Drop von password_hash/token_version) fehlt");
-    assert.match(drop, /^0089_/, "der Drop gehoert in 0089, nicht in eine spaetere Kopie");
+    const drops = migrationen.filter((f) => /DROP COLUMN[^;]*password_hash/i.test(readFileSync(path.join(WURZEL, "db/migrations", f), "utf8")));
+    assert.equal(drops.length, 1, `genau EINE Migration droppt password_hash (0089) — gefunden: ${drops.join(", ") || "keine"}`);
+    assert.match(drops[0], /^0089_/, "der Drop gehoert in 0089, nicht in eine spaetere Kopie");
 
     // Die Wartedatei darf es nicht mehr geben: sie haette zusaetzlich die
     // Tabelle password_reset_tokens gedroppt — die lib/passwordReset.ts heute

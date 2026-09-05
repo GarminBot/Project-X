@@ -138,11 +138,17 @@ zeilen.push(
 );
 zeilen.push(
   await szenario("4. Trainingsplan-Anfrage (laeuft ueber die Batches-API)", "plan", "code_default", async () => {
+    // Dasselbe Geheimnis wie lib/internalAuth.ts: INTERNAL_SECRET, sonst
+    // CRON_SECRET. Und der Status wird geprueft — ein 401 verschwand vorher
+    // in .then(r => r.text()), und Szenario 4 stand still falsch im Nachweis.
     await fetch(`${APP}/api/internal/plan-regenerate`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${env.CRON_SECRET}` },
+      headers: { "content-type": "application/json", authorization: `Bearer ${env.INTERNAL_SECRET || env.CRON_SECRET}` },
       body: JSON.stringify({ userId: A.id, source: "nachweis" }),
-    }).then((r) => r.text());
+    }).then((r) => {
+      if (!r.ok) throw new Error(`plan-regenerate antwortete ${r.status} — INTERNAL_SECRET/CRON_SECRET in .env.local pruefen`);
+      return r.text();
+    });
   }),
 );
 zeilen.push(await szenario("5. Nachricht mit Werkzeug-Aufruf", "chat", "user_override", () => nachricht(A, "Trag bitte ein: Mittag Spaghetti."), ["werkzeug", "ok"], A.id));

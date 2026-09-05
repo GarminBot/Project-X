@@ -69,7 +69,7 @@ export async function GET(req: Request) {
   // VOR aller Arbeit, mit der ausdruecklichen Begruendung, dass er den
   // Eingang messen soll und nicht den Erfolg.
   //
-  // Antworten die Arbeiter danach nicht mehr (falscher CRON_SECRET, Route
+  // Antworten die Arbeiter danach nicht mehr (falsches INTERNAL_SECRET, Route
   // nicht deployt, Verbindungspool erschoepft), ist taktTot=false und der
   // Alarm bleibt stumm, waehrend seit Stunden kein Athlet mehr bearbeitet
   // wird. Das ist der einzige Punkt, an dem der Umbau das System schlechter
@@ -93,7 +93,7 @@ export async function GET(req: Request) {
         `Letzter Tick vor ${alterMin} Min — der externe Cron-Dienst arbeitet also.\n` +
         `Zuletzt bearbeiteter Athlet aber vor ${athletAlterMin} Min (erwartet: höchstens ${TAKT_GRENZE_MIN}).\n\n` +
         `Das trennt zwei Ursachen, die sonst gleich aussehen: der Takt ist NICHT das Problem. ` +
-        `Zu prüfen sind die Arbeiter — CRON_SECRET, ob /api/internal/athlete-tick deployt ist, ` +
+        `Zu prüfen sind die Arbeiter — INTERNAL_SECRET (bzw. CRON_SECRET, solange INTERNAL_SECRET fehlt), ob /api/internal/athlete-tick deployt ist, ` +
         `und die Datenbankverbindung.\n\n` +
         `Nachsehen: ${publicAppUrl()}/admin → Hintergrund-Läufe.`,
     );

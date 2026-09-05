@@ -19,6 +19,7 @@
 // Zahl nennt.
 
 import { askCoach, tryLinkCode } from "./chatbot";
+import { CHAT_REGEL, DOKUMENT_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { dispatchProactiveCheck } from "./proactive";
 import { publicAppUrl } from "./appUrl";
 
@@ -357,6 +358,15 @@ async function handleDocument(
     await sendMessage(chatId, `${name} ist zu gross (max. 10 MB). Schick mir die relevanten Seiten einzeln oder als Text.`);
     return;
   }
+  // Eigener Zaehler VOR dem Download: die PDF-Auswertung ist der teuerste
+  // Einzelaufruf des Projekts (bis 20'000 Tokens plus OCR) und lief bisher
+  // VOR der Chat-Drossel in askCoach — also ohne jede Grenze. Derselbe Bucket
+  // wie im Web-Chat und auf /profil (DOKUMENT_REGEL).
+  const dokDrossel = await pruefeUndZaehle("dokument", userId, DOKUMENT_REGEL);
+  if (!dokDrossel.erlaubt) {
+    await sendMessage(chatId, sperrText(dokDrossel.sperreSekunden));
+    return;
+  }
 
   try {
     await mitTippanzeige(chatId, async () => {
@@ -420,6 +430,15 @@ async function handleSprachnachricht(
   }
   if ((ton.file_size ?? 0) > MAX_AUDIO_BYTES) {
     await sendMessage(chatId, "Die Aufnahme ist zu gross. Nimm sie als normale Sprachnachricht auf, nicht als Audiodatei.");
+    return;
+  }
+  // Derselbe "transkription"-Zaehler wie die Web-Route: die Transkription
+  // (Gemini) lief bisher vor askCoach und damit vor der einzigen Drossel des
+  // Messenger-Pfads. Vor dem Download, damit eine gesperrte Anfrage nicht
+  // erst 15 MB holt.
+  const trDrossel = await pruefeUndZaehle("transkription", userId, CHAT_REGEL);
+  if (!trDrossel.erlaubt) {
+    await sendMessage(chatId, sperrText(trDrossel.sperreSekunden));
     return;
   }
   try {

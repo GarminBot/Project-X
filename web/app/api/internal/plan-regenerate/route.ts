@@ -23,11 +23,10 @@
 // eigenem, vollem 60s-Budget, unabhängig davon, wie viel Zeit die auslösende
 // Anfrage bereits verbraucht hatte.
 //
-// Auth wie bei den Cron-Routen: kein Nutzer-Session-Cookie (das ist ein
-// Server-zu-Server-Aufruf ohne Browser dahinter), sondern derselbe
-// CRON_SECRET als Bearer-Token — hier zweckentfremdet als allgemeines
-// "vertrauenswürdiger interner Aufrufer"-Geheimnis, um keine weitere
-// Umgebungsvariable einführen zu müssen.
+// Auth: kein Nutzer-Session-Cookie (das ist ein Server-zu-Server-Aufruf ohne
+// Browser dahinter), sondern INTERNAL_SECRET als Bearer-Token — seit dem
+// 05.09.2026 ein eigenes Geheimnis (lib/internalAuth.ts). Bis dahin war es
+// CRON_SECRET, zweckentfremdet — und das steht in Cron-URLs, also in Logs.
 
 import { schreibePlanInKalender } from "@/lib/calendar/write";
 import { revalidatePath } from "next/cache";

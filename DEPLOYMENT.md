@@ -131,6 +131,8 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `ENABLE_OPENROUTER` | **`1` = Pflicht im Normalbetrieb.** Ohne die Variable fallen alle Aufgaben auf die Anthropic-Not-Schalter-Vorgaben zurück |
 | `ANTHROPIC_API_KEY` | Nur noch der manuelle **Not-Schalter** (bis 11.09.2026 in Vercel belassen, danach entfernbar) — automatisch wird Anthropic nie mehr gerufen |
 | `USDA_API_KEY` | Nährwert-Datenbank für die Essensfoto-Analyse (optional, kostenlos — siehe Schritt 12b) |
+| `CRON_SECRET` | Zufallswert, schützt die Cron-Routen (`/api/cron/*`), die der externe Takt per URL aufruft — siehe Schritt 13 |
+| `INTERNAL_SECRET` | ZWEITER, anderer Zufallswert für die internen Routen (`/api/internal/*`), **für Production UND Preview** — siehe Schritt 12 |
 
 Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Polar/Suunto/Kalender/Telegram/WhatsApp) folgen in
 den Schritten weiter unten — ohne sie läuft die App bereits (Login,
@@ -647,7 +649,7 @@ Warnung, wenn ein Tag plötzlich nur noch einen Record liefert.
 ## 12. Proaktives Morgen-Briefing einrichten
 
 1. Zufallswert erzeugen (z.B. `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`) und als `CRON_SECRET` in Vercel eintragen, neu deployen.
-   **Dazu ein ZWEITER, anderer Zufallswert als `INTERNAL_SECRET`** — er sichert die internen Routen (`/api/internal/*`: Plan-Neuerstellung, proaktiver Lauf, Fan-out). Getrennt, weil `CRON_SECRET` in den Cron-URLs steht (also in Vercel- und cron-job.org-Logs), die internen Routen aber eine fremde `userId` annehmen. Solange `INTERNAL_SECRET` fehlt, gilt `CRON_SECRET` weiter; die Trennung wirkt erst mit der gesetzten Variable.
+   **Dazu ein ZWEITER, anderer Zufallswert als `INTERNAL_SECRET`** — er sichert die internen Routen (`/api/internal/*`: Plan-Neuerstellung, proaktiver Lauf, Fan-out). Getrennt, weil `CRON_SECRET` in den Cron-URLs steht (also in Vercel- und cron-job.org-Logs), die internen Routen aber eine fremde `userId` annehmen. Solange `INTERNAL_SECRET` fehlt, gilt `CRON_SECRET` weiter; die Trennung wirkt erst mit der gesetzten Variable. **In Vercel für Production UND Preview setzen** (gleicher Wert): Vorschau-Deployments rufen über `publicAppUrl()` die Produktion — fehlt die Variable dort, schicken sie den `CRON_SECRET`-Rückfall an eine Produktion, die `INTERNAL_SECRET` erwartet, und Plan-Anstoss wie Nachhol-Lauf scheitern still mit 401.
 2. **Der Takt kommt aus Abschnitt 13** — ein externer Cron-Dienst alle 10 Minuten auf
    `/api/cron/activity-check`. Das genügt für ALLES: diese eine Route synchronisiert zuerst und ruft
    danach `runDueProactiveWork()` auf, worin Morgengruss, Gesundheitsalarm, Nährstoff-Hinweis,
@@ -858,6 +860,12 @@ und damit **kein Extra mehr, sondern Teil der Einrichtung**:
    (`AUFTRAG-IOS-SYNC-APP.md`, Abschnitt 2.1). Ohne den Job wächst der Tresor um rund 1 MB
    pro Tag und Athlet mit Apple Watch; es geht nichts kaputt, es wird nur voll. Das Ergebnis
    steht auf `/admin` unter den Cron-Läufen.
+
+## 13a. Schutz gegen Missbrauch und Sicherheitsheader (seit 05.09.2026)
+
+**Drossel auf allen Wegen zum Modell** (`web/lib/rateLimit.ts`, gezählt in der Datenbank, je Athlet): Chat 30 Nachrichten in 10 Minuten (Web und Messenger zusammen), Essensfoto 20 in 10 Minuten, PDF-Auswertung 5 pro Stunde (Web-Anhang, Telegram und `/profil` teilen sich den Zähler; auf `/profil` höchstens 5 Dateien à 10 MB je Anfrage), Sprachnachricht 30 in 10 Minuten, Nährwert-Ableitung 5 in 10 Minuten, Plan-Neuerstellung einmal je 90 Sekunden (atomar in der Datenbank, über Vercel-Instanzen hinweg). Eine Nachricht hat höchstens 8'000 Zeichen. Wer eine Grenze reisst, liest „Kurze Pause …" und ist nach 10 Minuten (PDF: 60) wieder frei. Die Zahlen treffen niemanden, der tippt — gemessen sind 8.4 Nachrichten je Athlet und **Tag**. Meldet ein Tester diese Nachricht, ist das der Grund. Die Grenzen gelten auch für Konten ohne Budgetlimit: Missbrauchsschutz ist keine Sparstufe.
+
+**Sicherheitsheader** (`web/lib/sicherheitsHeader.ts`, auf jeder Antwort): HSTS zwei Jahre mit `includeSubDomains`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (nur Mikrofon, für die Sprachaufnahme). **Vor dem Umzug auf eine eigene Domain** entscheiden, ob alle künftigen Unterdomänen HTTPS können — `includeSubDomains` bindet jeden Browser, der die App einmal gesehen hat, zwei Jahre lang daran; sonst dort weglassen. **Nach jedem Deploy einmal messen** (Vercel setzt die Header über seine eigene Routing-Schicht, nicht über Nexts Server — offline nicht belegbar): `curl -sI https://<domain>/login`, `curl -sI https://<domain>/api/coach` (401) und ein `/_next/static/…`-Chunk müssen alle sechs Header tragen.
 
 ## 13b. Wächter über den Takt (läuft von selbst)
 

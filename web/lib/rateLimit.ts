@@ -59,11 +59,35 @@ export const SIGNUP_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 60, sp
  * je Athlet und TAG. Es trifft ein Skript nach einer halben Minute. Sperre 10
  * Minuten — lang genug, dass ein Flood nichts mehr kostet, kurz genug, dass ein
  * echter Athlet nach einem Tippfehler nicht ausgesperrt bleibt.
+ *
+ * Gilt auch fuer Konten OHNE Budgetlimit (lib/budget.ts, istOhneLimit): das
+ * hier ist Missbrauchsschutz, keine Sparstufe — ein gestohlenes Cookie eines
+ * befreiten Kontos waere sonst der teuerste Zugang ueberhaupt.
  */
 export const CHAT_REGEL: LimitRegel = { maxVersuche: 30, fensterMinuten: 10, sperreMinuten: 10 };
 
 /** Essensfoto — Bildverstehen ist der teuerste Einzelaufruf, deshalb enger. */
 export const MEAL_REGEL: LimitRegel = { maxVersuche: 20, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
+ * PDF-Auswertung — EIN Bucket fuer alle drei Wege (Web-Anhang, Telegram,
+ * /profil). Die Skeptiker-Runde vom 05.09.2026 fand, dass die Chat-Drossel
+ * Nachrichten zaehlt, eine Nachricht aber bis zu drei PDFs traegt, und dass
+ * Telegram-PDF und /profil-Upload VOR jeder Drossel liefen — bei einem Aufruf
+ * mit 20'000 Tokens plus OCR, dem teuersten des Projekts. Fuenf pro Stunde
+ * reichen fuer jedes Kennenlernen; Sperre eine Stunde.
+ */
+export const DOKUMENT_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 60, sperreMinuten: 60 };
+
+/** Naehrwert-Ziele ableiten — ein Klick, ein Modellaufruf, kein Frische-Kurzschluss. */
+export const ERNAEHRUNG_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
+ * Schnellantworten im Messenger ("ok", "danke", eine RPE-Zahl) kosten kein
+ * Modell, schreiben aber zwei Zeilen und laden den Zustand — ein Flood aus
+ * "ok" fuellt die Datenbank. Sehr weit, damit kein echter Athlet je hineinlaeuft.
+ */
+export const SCHNELL_REGEL: LimitRegel = { maxVersuche: 120, fensterMinuten: 10, sperreMinuten: 10 };
 
 /**
  * Obergrenze fuer den Text EINER Nachricht. Anhaenge waren laengst gedeckelt

@@ -127,7 +127,7 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
   return {
     exportiertAm: new Date().toISOString(),
     hinweis:
-      "Alle Daten dieses Kontos. Zugangs-Tokens und der Passwort-Hash sind bewusst NICHT enthalten — " +
+      "Alle Daten dieses Kontos. Zugangs-Tokens sind bewusst NICHT enthalten (einen Passwort-Hash gibt es seit Migration 0089 nicht mehr) — " +
       "sie sind ohne den Server-Schlüssel wertlos und gehören nicht in eine Datei, die weitergereicht wird.",
     konto: konto.rows[0] ?? null,
     tabellen,

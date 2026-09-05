@@ -44,6 +44,7 @@ import {
   saeeStandardZeilen,
   verwerfeStandardZeilen,
 } from "./repo";
+import { beanspruchePlanAnstoss } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { uhrSportFuerStandardplan } from "./watchStepSchema";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
@@ -1742,12 +1743,22 @@ export function deferPlanRegeneration(
       // wird daraus von selbst "angestossen, aber nicht zurueckgekommen" —
       // ohne dass jemand einen Fehler behaupten muesste, den es (noch) nicht
       // gibt.
-      await updateAthleteProfile(userId, {
-        planLastAttemptAt: new Date(),
-        planLastRegenerationError: null,
-      });
+      //
+      // ATOMAR statt blossem Zeitstempel. Der 90-Sekunden-Abstand oben lebt im
+      // Prozessspeicher — auf Vercel hat jede Invocation ihren eigenen, und
+      // sechs Athleten-Wege (Knopf, Wettkampf, Skelett, Anweisungen, Kalender)
+      // koennen ihn Ruecken an Ruecken oder auf verschiedenen Instanzen treffen
+      // (Skeptiker-Runde 05.09.2026). Das bedingte UPDATE auf
+      // plan_last_attempt_at gilt ueber Instanzen hinweg: verliert dieser Lauf,
+      // hat ein anderer in den letzten 90 s angestossen. Setzt zugleich den
+      // Versuchs-Zeitstempel und loescht den letzten Fehler — wie bisher.
+      const frei = await beanspruchePlanAnstoss(userId, ANSTOSS_MINDESTABSTAND_MS);
+      if (!frei) {
+        console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — laut Datenbank vor <90 s bereits angestossen.`);
+        return;
+      }
     } catch {
-      // Reine Buchführung — darf den Dispatch nie verhindern.
+      // Reine Buchfuehrung — darf den Dispatch nie verhindern.
     }
 
     await dispatchInternal(userId, { source, forcePush, direktErzwingen });

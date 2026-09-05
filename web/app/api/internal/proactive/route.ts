@@ -8,8 +8,8 @@
 // ein voller Sonnet-Aufruf mit grossem Kontext — das gehört nicht in das
 // Restbudget eines Dashboard-Renders.
 //
-// Auth wie bei den Cron- und den anderen internen Routen: CRON_SECRET als
-// Bearer-Token, kein Session-Cookie (Server-zu-Server ohne Browser).
+// Auth wie bei den anderen internen Routen: INTERNAL_SECRET als Bearer-Token
+// (lib/internalAuth.ts), kein Session-Cookie (Server-zu-Server ohne Browser).
 
 import { runDueProactiveWork } from "@/lib/proactive";
 import { istInternerAufruf } from "@/lib/internalAuth";

@@ -42,7 +42,7 @@ const PUBLIC_PREFIXES = [
   "/api/cron/",
   // Server-zu-Server-Aufrufe (Plan-Neuerstellung, Nachhol-Lauf für die
   // proaktiven Nachrichten) ohne Browser/Session dahinter. JEDE Route unter
-  // diesem Präfix prüft selbst den CRON_SECRET-Bearer — das ist kein offener
+  // diesem Präfix prüft selbst den INTERNAL_SECRET-Bearer (lib/internalAuth.ts) — das ist kein offener
   // Endpoint. Bewusst als Präfix statt einzeln: eine neu angelegte interne
   // Route wäre sonst still unerreichbar, weil der Proxy sie auf /login
   // umleitet, bevor ihre eigene Prüfung überhaupt läuft (genau so waren die

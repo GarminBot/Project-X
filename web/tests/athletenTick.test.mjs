@@ -184,6 +184,11 @@ test("der Arbeiter meldet einen Fehler als 200, nicht als 500", async (t) => {
     assert.equal(/status: 500/.test(teil), false);
   });
   await t.test("die Berechtigung wird VOR jeder Arbeit geprueft", () => {
-    assert.ok(s.indexOf("isAuthorizedCronCall") < s.indexOf("athletenTick("));
+    // Seit 05.09.2026 prueft die Route ueber istInternerAufruf (lib/internalAuth.ts).
+    // Der Index MUSS >= 0 sein: mit dem alten Namen lieferte indexOf -1, und
+    // "-1 < x" war immer wahr — der Test lief gruen und prueft nichts mehr.
+    const auth = s.indexOf("istInternerAufruf(");
+    assert.ok(auth >= 0, "die Route prueft nicht ueber istInternerAufruf");
+    assert.ok(auth < s.indexOf("athletenTick("), "Berechtigung muss VOR der Arbeit stehen");
   });
 });

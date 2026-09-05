@@ -55,6 +55,7 @@ import {
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
 import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
+import { DOKUMENT_REGEL, ERNAEHRUNG_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { istErlaubterRueckweg } from "./oauthReturn";
 import { kanalVerbindbar } from "./messengerKanaele";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
@@ -722,6 +723,16 @@ async function merkeDokumentWerte(userId: string, werte: DokumentWerte | undefin
   if (vorschlag) await addMemoryEntry(userId, vorschlag, QUELLE_VORSCHLAG);
 }
 
+/** Wie bei Telegram (lib/telegram.ts MAX_DOKUMENT_BYTES): mehr liest niemand sinnvoll. */
+const MAX_DOKUMENT_BYTES = 10 * 1024 * 1024;
+/**
+ * Deckel je Anfrage. Vorher liessen sich beliebig viele PDFs auf einmal
+ * schicken, jedes ein voller Modellaufruf (bis 20'000 Tokens plus OCR), ohne
+ * Drossel — der teuerste Weg zum Modell, den ein Konto hatte (Skeptiker-Runde
+ * 05.09.2026). Der 20-MB-Rumpf (next.config.ts) begrenzt nur die Summe.
+ */
+const MAX_DOKUMENTE_JE_ANFRAGE = 5;
+
 export async function submitAthleteKnowledgeAction(formData: FormData) {
   const user = await requireUser();
   const returnTo = formData.get("returnTo")?.toString() || "/profil";
@@ -732,12 +743,27 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
     await addMemoryEntry(user.sub, pastedText, "manual");
   }
 
-  const historyFiles = formData.getAll("historyFile").filter((f): f is File => f instanceof File && f.size > 0);
+  const alleHistoryFiles = formData.getAll("historyFile").filter((f): f is File => f instanceof File && f.size > 0);
+  if (alleHistoryFiles.length > MAX_DOKUMENTE_JE_ANFRAGE) {
+    errors.push(`Höchstens ${MAX_DOKUMENTE_JE_ANFRAGE} PDFs auf einmal — die ersten ${MAX_DOKUMENTE_JE_ANFRAGE} wurden gelesen.`);
+  }
+  const historyFiles = alleHistoryFiles.slice(0, MAX_DOKUMENTE_JE_ANFRAGE);
   let historySuccessCount = 0;
   for (const file of historyFiles) {
     if (file.type !== "application/pdf") {
       errors.push(`${file.name}: nur PDF wird unterstützt.`);
       continue;
+    }
+    if (file.size > MAX_DOKUMENT_BYTES) {
+      errors.push(`${file.name} ist zu gross (max. 10 MB).`);
+      continue;
+    }
+    // Derselbe "dokument"-Zaehler wie Web-Chat und Telegram — VOR dem Lesen
+    // der Datei, damit eine gesperrte Anfrage nicht erst 10 MB puffert.
+    const dokDrossel = await pruefeUndZaehle("dokument", user.sub, DOKUMENT_REGEL);
+    if (!dokDrossel.erlaubt) {
+      errors.push(sperrText(dokDrossel.sperreSekunden));
+      break;
     }
     const buffer = Buffer.from(await file.arrayBuffer());
     const result = await extractTrainingHistoryFromPdf(buffer.toString("base64"), user.sub);
@@ -761,8 +787,13 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
     if (phasePlanFile.type !== "application/pdf") {
       errors.push(`${phasePlanFile.name}: nur PDF wird unterstützt.`);
     } else {
-      const buffer = Buffer.from(await phasePlanFile.arrayBuffer());
-      const extraction = await extractTrainingHistoryFromPdf(buffer.toString("base64"), user.sub);
+      // Dieselbe Groesse und derselbe Zaehler wie bei den Gedaechtnis-PDFs oben.
+      const zuGross = phasePlanFile.size > MAX_DOKUMENT_BYTES;
+      const dokDrossel = zuGross ? { erlaubt: false, sperreSekunden: 0 } : await pruefeUndZaehle("dokument", user.sub, DOKUMENT_REGEL);
+      const buffer = dokDrossel.erlaubt ? Buffer.from(await phasePlanFile.arrayBuffer()) : null;
+      const extraction = buffer
+        ? await extractTrainingHistoryFromPdf(buffer.toString("base64"), user.sub)
+        : { ok: false as const, error: zuGross ? "zu gross (max. 10 MB)." : sperrText(dokDrossel.sperreSekunden) };
       if (extraction.ok) {
         await addMemoryEntry(user.sub, `${phasePlanFile.name}:\n${extraction.summary}`, `phaseplan:${phasePlanFile.name}`);
         await merkeDokumentWerte(user.sub, extraction.werte, phasePlanFile.name);
@@ -1326,6 +1357,15 @@ export async function checkStravaPushAction(_prev: StravaPushState, _formData: F
 // einen Modellaufruf auslöst.
 export async function deriveNutritionTargetsAction() {
   const user = await requireUser();
+  // Jeder Klick ist ein Modellaufruf (bei unplausibler Antwort zwei), und
+  // anders als der Tages-Refresh gibt es hier keinen Frische-Kurzschluss.
+  // Fuenf in zehn Minuten reichen fuer jedes Nachjustieren.
+  const drossel = await pruefeUndZaehle("ernaehrung", user.sub, ERNAEHRUNG_REGEL);
+  if (!drossel.erlaubt) {
+    console.warn(`Naehrwert-Ziele fuer ${user.sub}: gedrosselt (${drossel.sperreSekunden}s).`);
+    revalidatePath("/ernaehrung");
+    return;
+  }
   await deriveNutritionTargets(user.sub);
   revalidatePath("/ernaehrung");
 }

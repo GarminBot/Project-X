@@ -35,7 +35,9 @@ test("kein Code in lib/, app/ oder db/ liest oder schreibt die Spalten", () => {
         .split("\n")
         .forEach((zeile, i) => {
           // Zeilenkommentar weg, Blockkommentar-Zeilen (" * ...") ganz weg.
-          const code = zeile.replace(/\/\/.*$/, "").replace(/^\s*\*.*$/, "");
+          // Nur ein "//", das nicht auf ":" folgt — sonst schnitte "https://…"
+          // den Rest der Zeile ab, und ein Zugriff dahinter bliebe unsichtbar.
+          const code = zeile.replace(/(^|[^:])\/\/.*$/, "$1").replace(/^\s*\*.*$/, "");
           if (/password_hash|passwordHash|token_version|tokenVersion/.test(code)) {
             treffer.push(`${f.slice(WURZEL.length)}:${i + 1}`);
           }
@@ -65,6 +67,6 @@ test("in der Datenbank existieren die Spalten nicht mehr", async () => {
   assert.deepEqual(
     r.rows.map((x) => x.column_name),
     [],
-    "Migration 0089 ist lokal nicht angewendet — npm run db:migrate",
+    "Migration 0089 ist lokal nicht angewendet — npm run db:migrate. Aendert das nichts, wurde eine JUENGERE Migration vor 0089 angewendet (Drizzle prueft nur gegen die letzte Zeile): dann die zwei ALTERs von Hand ausfuehren und die Journal-Zeile einfuegen — npm run db:check zeigt es.",
   );
 });

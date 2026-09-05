@@ -91,3 +91,27 @@ test("Waechter: kein Aufrufer baut den Bearer-Header selbst aus CRON_SECRET", ()
     assert.match(src, /internerAuthHeader\(\)/, `${a}: ruft keine interne Route ueber internerAuthHeader()`);
   }
 });
+
+test("Waechter: auch Skripte bauen den Header nicht allein aus CRON_SECRET", () => {
+  // scripts/phase6.mjs (npm run nachweis) tat genau das — nach dem Setzen von
+  // INTERNAL_SECRET haette es still 401 bekommen. Ein Skript kann die Lib
+  // nicht immer importieren; erlaubt ist deshalb der Ausdruck
+  // `env.INTERNAL_SECRET || env.CRON_SECRET`, verboten allein `env.CRON_SECRET`.
+  const dir = join(WURZEL, "scripts");
+  for (const n of readdirSync(dir).filter((f) => /\.(mjs|ts)$/.test(f))) {
+    const src = readFileSync(join(dir, n), "utf8").replace(/\/\/.*$/gm, "");
+    assert.doesNotMatch(src, /Bearer \$\{(process\.)?env\.CRON_SECRET/, `scripts/${n}: Header allein aus CRON_SECRET — INTERNAL_SECRET || CRON_SECRET nehmen`);
+  }
+});
+
+test("Waechter: die Berechtigung steht VOR dem Lesen des Rumpfs", () => {
+  // Ein Index >= 0 ist Pflicht — ein hohler Vergleich mit -1 waere immer wahr
+  // (so ist der alte Waechter in athletenTick.test.mjs still verstummt).
+  for (const r of ["athlete-tick", "plan-regenerate", "proactive"]) {
+    const src = readFileSync(join(WURZEL, "app", "api", "internal", r, "route.ts"), "utf8").replace(/\/\/.*$/gm, "");
+    const auth = src.indexOf("istInternerAufruf(");
+    const rumpf = src.indexOf("req.json(");
+    assert.ok(auth >= 0, `${r}: keine Pruefung ueber istInternerAufruf`);
+    assert.ok(rumpf >= 0 && auth < rumpf, `${r}: der Rumpf wird vor der Berechtigung gelesen`);
+  }
+});

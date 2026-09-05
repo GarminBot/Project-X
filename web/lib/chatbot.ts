@@ -15,7 +15,7 @@ import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEA
 import { beschreibeKontext } from "./kontextBausteine";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
-import { CHAT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, sperrText } from "./rateLimit";
+import { CHAT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, SCHNELL_REGEL, sperrText } from "./rateLimit";
 import { protokolliereNutzung } from "./usage";
 import { chatAufruf } from "./llm/chatAufruf";
 import { schluesselVorhanden } from "./llm/aufruf";
@@ -134,6 +134,12 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // normale Frage nichts zusätzlich geladen wird. Bilder gehen immer ans
   // Modell — ein Foto ist nie trivial.
   if (images.length === 0 && istSchnellKandidat(userText)) {
+    // Kostet kein Modell, schreibt aber zwei Zeilen und laedt den Zustand —
+    // ein Flood aus "ok" fuellte die Datenbank ohne Grenze. SCHNELL_REGEL ist
+    // so weit, dass kein echter Athlet je hineinlaeuft; der chat-Zaehler unten
+    // bleibt davon unberuehrt.
+    const schnellDrossel = await pruefeUndZaehle("schnell", userId, SCHNELL_REGEL);
+    if (!schnellDrossel.erlaubt) return sperrText(schnellDrossel.sperreSekunden);
     const schnell = await beantworteOhneModell(userId, userText);
     if (schnell) return schnell;
   }

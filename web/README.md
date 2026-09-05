@@ -33,7 +33,8 @@ Alle Variablen sind in [`.env.example`](.env.example) dokumentiert. Minimum für
 | `OURA_CLIENT_ID`/`SECRET` | Oura-Anbindung (Schlaf/HRV/Readiness) | Nein |
 | `TELEGRAM_BOT_TOKEN` (+`_USERNAME`) | Coach per Telegram, Ein-Klick-Link | Nein |
 | `WHATSAPP_TOKEN`/`PHONE_NUMBER_ID`/`VERIFY_TOKEN` (+`_DISPLAY_NUMBER`) | Coach per WhatsApp, Ein-Klick-Link | Nein |
-| `CRON_SECRET` | Schützt das proaktive Morgen-Briefing | Nein — ohne Wert bleibt der Endpoint deaktiviert |
+| `CRON_SECRET` | Schützt die Cron-Routen (`/api/cron/*`), die ein externer Dienst per URL aufruft | Nein — ohne Wert bleiben die Endpunkte deaktiviert |
+| `INTERNAL_SECRET` | Eigenes Geheimnis der internen Routen (`/api/internal/*`); fehlt es, gilt `CRON_SECRET` weiter | Nein |
 
 Apple Health braucht keine Variablen — der Zugangstoken wird direkt in der App erzeugt.
 
