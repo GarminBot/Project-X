@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { SICHERHEITS_HEADER } from "./lib/sicherheitsHeader";
 
 const nextConfig: NextConfig = {
   // Das sportwissenschaftliche Referenzdokument wird zur Laufzeit gelesen
@@ -8,6 +9,14 @@ const nextConfig: NextConfig = {
   // Routen, die Pfade sind relativ zum Next-Projektordner (web/).
   outputFileTracingIncludes: {
     "/*": ["docs/**/*.md"],
+  },
+  // Kein "X-Powered-By: Next.js" — verraet die Technik, nuetzt niemandem.
+  poweredByHeader: false,
+  // Sicherheitsheader auf JEDER Antwort, auch API-Routen. Gemessen am
+  // 05.09.2026: die Produktion lieferte keinen einzigen. Begruendung je Header
+  // in lib/sicherheitsHeader.ts, Waechter in tests/sicherheitsHeader.test.mjs.
+  async headers() {
+    return [{ source: "/(.*)", headers: SICHERHEITS_HEADER }];
   },
   experimental: {
     // Erlaubt PDF-Uploads (bisherige Unterlagen + Phasenplan, mehrere pro
