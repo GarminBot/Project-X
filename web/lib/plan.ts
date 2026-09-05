@@ -8,6 +8,7 @@
 import { slotReihenfolge } from "@/db/schema";
 import type { GarminSnapshot } from "./garminMetrics";
 import { after } from "next/server";
+import { internerAuthHeader } from "./internalAuth";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
 import { istSessionTyp, sessionTypAusText } from "./gating";
@@ -1800,7 +1801,7 @@ function dispatchInternal(
     process.env.APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
   return fetch(`${appUrl}/api/internal/plan-regenerate`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CRON_SECRET}` },
+    headers: { "Content-Type": "application/json", ...internerAuthHeader() },
     body: JSON.stringify({ userId, ...payload }),
     cache: "no-store",
     signal: AbortSignal.timeout(timeoutMs),

@@ -25,14 +25,14 @@
 // Sofortantwort waere hier der Fehler, nicht die Loesung.
 import type { ConnectionProvider } from "@/lib/repo";
 import { athletenTick } from "@/lib/athletenTick";
-import { isAuthorizedCronCall } from "@/lib/cronAuth";
+import { istInternerAufruf } from "@/lib/internalAuth";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const startedAt = Date.now();
-  if (!isAuthorizedCronCall(req)) return new Response("Unauthorized", { status: 401 });
+  if (!istInternerAufruf(req)) return new Response("Unauthorized", { status: 401 });
 
   const body = (await req.json().catch(() => null)) as
     | { userId?: string; ueberspringe?: string[] }

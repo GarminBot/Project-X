@@ -35,6 +35,7 @@
 
 import { runDueProactiveWork } from "@/lib/proactive";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
+import { internerAuthHeader } from "@/lib/internalAuth";
 import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, type ConnectionProvider } from "@/lib/repo";
 import { raeumeRechercheCache } from "@/lib/rechercheCache";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
@@ -78,7 +79,7 @@ async function ruftArbeiter(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: `Bearer ${process.env.CRON_SECRET ?? ""}`,
+        ...internerAuthHeader(),
       },
       body: JSON.stringify({ userId, ueberspringe }),
       signal: AbortSignal.timeout(frist),

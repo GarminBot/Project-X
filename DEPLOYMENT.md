@@ -647,6 +647,7 @@ Warnung, wenn ein Tag plötzlich nur noch einen Record liefert.
 ## 12. Proaktives Morgen-Briefing einrichten
 
 1. Zufallswert erzeugen (z.B. `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"`) und als `CRON_SECRET` in Vercel eintragen, neu deployen.
+   **Dazu ein ZWEITER, anderer Zufallswert als `INTERNAL_SECRET`** — er sichert die internen Routen (`/api/internal/*`: Plan-Neuerstellung, proaktiver Lauf, Fan-out). Getrennt, weil `CRON_SECRET` in den Cron-URLs steht (also in Vercel- und cron-job.org-Logs), die internen Routen aber eine fremde `userId` annehmen. Solange `INTERNAL_SECRET` fehlt, gilt `CRON_SECRET` weiter; die Trennung wirkt erst mit der gesetzten Variable.
 2. **Der Takt kommt aus Abschnitt 13** — ein externer Cron-Dienst alle 10 Minuten auf
    `/api/cron/activity-check`. Das genügt für ALLES: diese eine Route synchronisiert zuerst und ruft
    danach `runDueProactiveWork()` auf, worin Morgengruss, Gesundheitsalarm, Nährstoff-Hinweis,

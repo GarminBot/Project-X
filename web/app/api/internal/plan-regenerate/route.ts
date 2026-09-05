@@ -33,6 +33,7 @@ import { schreibePlanInKalender } from "@/lib/calendar/write";
 import { revalidatePath } from "next/cache";
 import { regeneratePlanFromFullContext, syncPlanToWatch } from "@/lib/plan";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
+import { istInternerAufruf } from "@/lib/internalAuth";
 
 export const runtime = "nodejs";
 // 300 statt 60 (30.08.2026): dieselbe Entdeckung wie in app/api/coach/route.ts
@@ -66,9 +67,7 @@ async function planNeuErstellen(req: Request) {
   // Zeit richtet — vorher stand sie fest auf 38 Sekunden, unabhaengig davon,
   // wieviel der Kontext-Aufbau schon verbraucht hatte.
   const budgetEndetUm = Date.now() + maxDuration * 1000;
-  const authHeader = req.headers.get("authorization");
-  const expected = process.env.CRON_SECRET;
-  if (!expected || authHeader !== `Bearer ${expected}`) {
+  if (!istInternerAufruf(req)) {
     return new Response("Unauthorized", { status: 401 });
   }
 

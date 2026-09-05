@@ -17,6 +17,7 @@
 import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
+import { internerAuthHeader, internesGeheimnis } from "./internalAuth";
 import { sendMorningBriefing } from "./briefing";
 import { nimmTokenSpur } from "./coach";
 import { KEIN_KANAL, zustellen, zustellwege } from "./deliver";
@@ -719,7 +720,7 @@ async function sendeGeplanteNachrichten(userId: string): Promise<number> {
 const DISPATCH_MINDESTABSTAND_MS = 10 * 60 * 1000;
 
 export function dispatchProactiveCheck(userId: string): void {
-  if (!process.env.CRON_SECRET) return;
+  if (!internesGeheimnis()) return;
   after(async () => {
     try {
       // Drosselung INNERHALB von after(): die Abfrage kostet den
@@ -733,7 +734,7 @@ export function dispatchProactiveCheck(userId: string): void {
       }
       await fetch(`${publicAppUrl()}/api/internal/proactive`, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${process.env.CRON_SECRET}` },
+        headers: { "content-type": "application/json", ...internerAuthHeader() },
         body: JSON.stringify({ userId }),
         signal: AbortSignal.timeout(5_000),
       });

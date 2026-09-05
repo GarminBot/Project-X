@@ -12,14 +12,14 @@
 // Bearer-Token, kein Session-Cookie (Server-zu-Server ohne Browser).
 
 import { runDueProactiveWork } from "@/lib/proactive";
+import { istInternerAufruf } from "@/lib/internalAuth";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const startedAt = Date.now();
-  const expected = process.env.CRON_SECRET;
-  if (!expected || req.headers.get("authorization") !== `Bearer ${expected}`) {
+  if (!istInternerAufruf(req)) {
     return new Response("Unauthorized", { status: 401 });
   }
   const body = (await req.json().catch(() => null)) as { userId?: string } | null;
