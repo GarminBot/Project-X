@@ -4,9 +4,13 @@
 //
 // "Weiter" merkt den Schritt als abgeschlossen (Server-Aktion) und springt
 // zum naechsten. Die Angaben selbst sind da laengst gespeichert — jedes Feld
-// der Schritte speichert von selbst (components/profil/Auto.tsx). Der Knopf
-// ist deshalb kein "Speichern", sondern nur "ich bin mit diesem Schritt
-// fertig".
+// der Schritte speichert von selbst. Der Knopf ist deshalb kein "Speichern",
+// sondern nur "ich bin mit diesem Schritt fertig".
+//
+// `blockiert` ist der Grund, warum es noch nicht weitergeht ("Waehle zuerst
+// deine Hauptsportart."). Er steht sichtbar neben dem Knopf, statt dass der
+// Knopf stumm nichts tut — die Schritte entscheiden das selbst, weil nur sie
+// ihren Zustand kennen.
 //
 // "Zurueck" ist ein normaler Link auf den vorherigen Schritt: die Seite
 // erlaubt jeden bereits erledigten Schritt ueber ?schritt= (lib/einrichten.ts,
@@ -28,10 +32,13 @@ export default function Navigation({
   weiterText = "Weiter",
   /** Zweiter, leiser Knopf ("Später", "Nein, keinen"), tut dasselbe wie Weiter. */
   spaeterText,
+  /** Warum es noch nicht weitergeht — deaktiviert "Weiter" und zeigt den Grund. */
+  blockiert,
 }: {
   schritt: SchrittId;
   weiterText?: string;
   spaeterText?: string;
+  blockiert?: string | null;
 }) {
   const router = useRouter();
   const [laeuft, starte] = useTransition();
@@ -47,8 +54,12 @@ export default function Navigation({
           setFehler(r.text ?? "Das hat nicht geklappt.");
           return;
         }
+        // Nur push, KEIN router.refresh() dahinter: beides im selben Uebergang
+        // liess die Navigation im Browser haengen ("Einen Moment…" ohne Ende,
+        // obwohl der Server den naechsten Schritt laengst ausgeliefert hatte —
+        // im Log stand GET ?schritt=erfahrung 200 in 123 ms). Die Seite ist
+        // dynamisch, der naechste Schritt wird ohnehin frisch gerendert.
         router.push(`/einrichten?schritt=${r.naechster}`);
-        router.refresh();
       } catch {
         setFehler("Das hat nicht geklappt. Bitte nochmal.");
       }
@@ -65,13 +76,14 @@ export default function Navigation({
         ) : (
           <span />
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+          {blockiert ? <span className="text-[12px] text-faint">{blockiert}</span> : null}
           {spaeterText ? (
             <button type="button" onClick={weiter} disabled={laeuft} className={KNOPF_LEISE}>
               {spaeterText}
             </button>
           ) : null}
-          <button type="button" onClick={weiter} disabled={laeuft} className={KNOPF_PRIMAER}>
+          <button type="button" onClick={weiter} disabled={laeuft || Boolean(blockiert)} className={KNOPF_PRIMAER}>
             {laeuft ? "Einen Moment…" : weiterText}
           </button>
         </div>

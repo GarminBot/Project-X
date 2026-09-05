@@ -1,4 +1,5 @@
-// Die Einrichtung eines neuen Athleten — das Schritt-Modell.
+// Die Einrichtung eines neuen Athleten — das Schritt-Modell und die reinen
+// Bausteine der Schritte.
 //
 // ── WARUM EIN ABLAUF IN CODE UND KEIN GESPRAECH ────────────────────────────
 //
@@ -18,10 +19,16 @@
 //
 // ── WAS HIER STEHT ──────────────────────────────────────────────────────────
 //
-// Nur das Modell der Schritte: welche es gibt, in welcher Reihenfolge, und
-// wie aus dem gespeicherten Stand (athlete_profiles.setup_schritt) der
-// naechste folgt. Bewusst OHNE Importe, damit die Seite, die Server-Aktionen
-// und die Tests dasselbe lesen, ohne die Datenbank zu beruehren.
+// Das Modell der Schritte (welche, in welcher Reihenfolge, wie aus dem
+// gespeicherten Stand der naechste folgt) und die REINEN Teile der Schritte:
+// Antwortoptionen, die Uebersetzung des Wochenrasters ins Skelett, die
+// Pruefung einer Wettkampf-Eingabe, der Level-Satz. Bewusst OHNE Importe mit
+// Laufzeit-Anteil, damit Seite, Server-Aktionen, Client-Komponenten und Tests
+// dasselbe lesen, ohne die Datenbank zu beruehren.
+
+import type { SkelettEintrag, TrainingSkeleton, Wochentag } from "@/db/schema";
+import type { Level } from "./framework";
+import type { LevelEingaben } from "./levelRule";
 
 export const SCHRITTE = [
   {
@@ -134,4 +141,233 @@ export function aktuellerSchritt(gespeichert: string | null | undefined, gewuens
 export function neuerStand(gespeichert: string | null | undefined, erledigt: SchrittId): SchrittId {
   if (istSchrittId(gespeichert) && schrittIndex(gespeichert) >= schrittIndex(erledigt)) return gespeichert;
   return erledigt;
+}
+
+/** Ist ein Schritt laut gespeichertem Stand schon erledigt? */
+export function schrittErledigt(gespeichert: string | null | undefined, id: SchrittId): boolean {
+  return istSchrittId(gespeichert) && schrittIndex(gespeichert) >= schrittIndex(id);
+}
+
+// ── SCHRITT 4: ERFAHRUNG ─────────────────────────────────────────────────────
+//
+// Nicht nach dem Level fragen, sondern nach Fakten — und daraus rechnen
+// (lib/levelRule.ts). Die Optionen sind Bereiche, gespeichert wird ein
+// repraesentativer Wert: die Regel kennt Schwellen (unter 1 Jahr, unter 2
+// Einheiten, unter 5 km), keine exakten Zahlen.
+
+export const ERFAHRUNG_JAHRE = [
+  { id: "0", label: "Fange gerade erst an", jahre: 0 },
+  { id: "1", label: "Seit etwa einem Jahr", jahre: 1 },
+  { id: "3", label: "2 bis 4 Jahre", jahre: 3 },
+  { id: "7", label: "5 bis 10 Jahre", jahre: 7 },
+  { id: "12", label: "Über 10 Jahre", jahre: 12 },
+] as const;
+
+export const EINHEITEN_PRO_WOCHE = [
+  { id: "1", label: "Eine oder weniger", wert: 1 },
+  { id: "2", label: "Zwei", wert: 2 },
+  { id: "3.5", label: "Drei bis vier", wert: 3.5 },
+  { id: "5", label: "Fünf oder mehr", wert: 5 },
+] as const;
+
+/**
+ * Laengste Distanz, die sicher geht — sportabhaengig. Fuer Sportarten ohne
+ * Distanzbegriff (Motocross, Ski, Fitness) entfaellt die Frage; die Regel
+ * rechnet dann ohne longestKm.
+ */
+export function distanzOptionenFuer(sport: string | null | undefined): { id: string; label: string; km: number }[] {
+  if (sport === "radsport" || sport === "mtb") {
+    return [
+      { id: "15", label: "Bis 20 km", km: 15 },
+      { id: "40", label: "Etwa 40 km", km: 40 },
+      { id: "70", label: "60 bis 80 km", km: 70 },
+      { id: "100", label: "Um 100 km", km: 100 },
+      { id: "150", label: "Mehr als 120 km", km: 150 },
+    ];
+  }
+  if (sport === "laufsport" || sport === "triathlon" || sport === "hyrox" || sport === "fussball") {
+    return [
+      { id: "3", label: "Bis 3 km", km: 3 },
+      { id: "5", label: "Etwa 5 km", km: 5 },
+      { id: "10", label: "Etwa 10 km", km: 10 },
+      { id: "15", label: "12 bis 18 km", km: 15 },
+      { id: "21", label: "Halbmarathon", km: 21 },
+      { id: "30", label: "Mehr als 25 km", km: 30 },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Der Satz zur Einstufung, wie er dem Athleten angezeigt wird.
+ *
+ * lib/levelRule.ts liefert eine Begruendung fuer den COACH (erste Person,
+ * transliterierte Umlaute fuer den Prompt). Hier spricht die App, und sie
+ * sagt "wir" — die Einstufung ist eine Regel, kein Urteil einer Person.
+ */
+export function levelSatz(level: Level, e: LevelEingaben): string {
+  if (level === "elite") {
+    return "Wir führen dich als Elite — du trainierst nach Laktatwerten aus einem Stufentest. Das ist die Steuerung, die das Referenzdokument für diese Stufe vorsieht.";
+  }
+  if (level === "einsteiger") {
+    const gruende: string[] = [];
+    if (e.jahre != null && e.jahre < 1) gruende.push("du trainierst seit weniger als einem Jahr regelmässig");
+    if (e.einheitenProWoche != null && e.einheitenProWoche < 2) gruende.push("du kommst auf unter zwei Einheiten pro Woche");
+    if (e.longestKm != null && e.longestKm < 5) gruende.push("längere Strecken als 5 km sind noch neu für dich");
+    const weil = gruende.length > 0 ? `, weil ${gruende.join(" und ")}` : "";
+    return `Wir führen dich als Einsteiger${weil}. Das heisst: lineare Steigerung statt Blockzyklen, und Steuerung nach Gefühl statt nach Pace.`;
+  }
+  const belege: string[] = [];
+  if (e.jahre != null && e.jahre >= 1) belege.push(e.jahre >= 10 ? "über 10 Jahre regelmässiges Training" : `${e.jahre} Jahre regelmässiges Training`);
+  if (e.longestKm != null && e.longestKm >= 5) belege.push(`${e.longestKm} km schaffst du sicher`);
+  if (e.einheitenProWoche != null && e.einheitenProWoche >= 2) belege.push(`rund ${e.einheitenProWoche} Einheiten pro Woche`);
+  return belege.length > 0
+    ? `Wir führen dich als Amateur — ${belege.join(", ")}. Damit bekommst du Blockzyklen und Steuerung nach Puls und Pace statt nur nach Gefühl.`
+    : "Wir führen dich als Amateur. Das ist die Vorgabe, solange nichts für Einsteiger spricht.";
+}
+
+// ── SCHRITT 5: ZIEL ──────────────────────────────────────────────────────────
+
+export const ZIEL_ARTEN = [
+  { id: "wettkampf", label: "Ein Wettkampf", vorlage: "" },
+  { id: "bestzeit", label: "Eine Bestzeit", vorlage: "Bestzeit über 10 km" },
+  { id: "fitter", label: "Fitter werden", vorlage: "Fitter werden, kein Wettkampf" },
+  { id: "anderes", label: "Etwas anderes", vorlage: "" },
+] as const;
+
+export type WettkampfEingabe = { name: string; date: string; priority: string; note?: string };
+
+/**
+ * Prueft eine Wettkampf-Eingabe, bevor sie eine Zeile wird. Datum als
+ * ISO-Tag, nicht in der Vergangenheit — ein vergangener Termin steuert
+ * keinen Aufbau mehr, dafuer gibt es den Rueckblick.
+ */
+export function pruefeWettkampfEingabe(
+  e: WettkampfEingabe,
+  heute: string,
+): { ok: true; wert: { name: string; date: string; priority: "A" | "B" | "C"; note?: string } } | { ok: false; text: string } {
+  const name = e.name.trim();
+  if (name.length < 2) return { ok: false, text: "Wie heisst der Wettkampf?" };
+  if (name.length > 120) return { ok: false, text: "Der Name ist zu lang." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date) || Number.isNaN(Date.parse(`${e.date}T00:00:00Z`))) {
+    return { ok: false, text: "Wann findet er statt? Bitte ein Datum wählen." };
+  }
+  if (e.date < heute) return { ok: false, text: "Das Datum liegt in der Vergangenheit." };
+  const priority = (["A", "B", "C"] as const).find((p) => p === e.priority);
+  if (!priority) return { ok: false, text: "Wie wichtig ist er dir? A, B oder C." };
+  const note = e.note?.trim();
+  return { ok: true, wert: { name, date: e.date, priority, ...(note ? { note: note.slice(0, 300) } : {}) } };
+}
+
+// ── SCHRITT 6: ZEIT ──────────────────────────────────────────────────────────
+//
+// Die Wochenstunden sind Bereiche, gespeichert wird ein Wert aus der Mitte —
+// der Coach liest weeklyGoalHours als Budget, keine Kommastelle entscheidet
+// dort etwas. 0 heisst "der Coach bestimmt" (lib/repo.ts: null waere "nie
+// gefragt", und das kommt hier nicht vor).
+
+export const STUNDEN_OPTIONEN = [
+  { id: "4", label: "3 bis 5 Stunden" },
+  { id: "6.5", label: "5 bis 8 Stunden" },
+  { id: "10", label: "8 bis 12 Stunden" },
+  { id: "14", label: "Mehr als 12 Stunden" },
+  { id: "0", label: "Bestimm du das" },
+] as const;
+
+/** Welche Option zu einem gespeicherten Wert gehoert — fuer die Anzeige beim Zurueckkommen. */
+export function stundenOptionFuer(wert: number | null | undefined): string | null {
+  if (wert == null) return null;
+  if (wert <= 0) return "0";
+  let beste: (typeof STUNDEN_OPTIONEN)[number] = STUNDEN_OPTIONEN[0];
+  let abstand = Infinity;
+  for (const o of STUNDEN_OPTIONEN) {
+    const z = Number(o.id);
+    if (z <= 0) continue;
+    const d = Math.abs(z - wert);
+    if (d < abstand) {
+      abstand = d;
+      beste = o;
+    }
+  }
+  return beste.id;
+}
+
+/** Spiegel von WOCHENTAGE in db/schema.ts — ohne Laufzeit-Import, damit dieses Modul rein bleibt. */
+export const TAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
+export const TAG_NAMEN: Record<Wochentag, string> = {
+  Mo: "Montag",
+  Di: "Dienstag",
+  Mi: "Mittwoch",
+  Do: "Donnerstag",
+  Fr: "Freitag",
+  Sa: "Samstag",
+  So: "Sonntag",
+};
+
+/** Ein Tag im Raster des Schritts "Zeit". */
+export type RasterTag = { tag: Wochentag; art: "frei" | "ruhe" | "fix"; hinweis?: string };
+
+/**
+ * Das Raster aus einem bestehenden Skelett — nur Ruhetage und feste Termine
+ * sind hier bedienbar; was der Coach im Gespraech als Rolle gesetzt hat
+ * (Schluesseleinheit, Grundlage, Athletik), bleibt unangetastet und gilt als
+ * "frei" im Sinne dieses Rasters.
+ */
+export function rasterAusSkelett(s: TrainingSkeleton | null | undefined): RasterTag[] {
+  return TAGE.map((tag) => {
+    const e = s?.eintraege.find((x) => x.tag === tag && !x.slot && (x.rolle === "ruhe" || x.rolle === "fix"));
+    if (!e) return { tag, art: "frei" };
+    return { tag, art: e.rolle === "ruhe" ? "ruhe" : "fix", ...(e.hinweis ? { hinweis: e.hinweis } : {}) };
+  });
+}
+
+/**
+ * Was aus dem Raster ins Skelett geschrieben wird: Patch-Eintraege fuer
+ * Ruhetage und feste Termine, und die Tage, an denen ein frueherer Eintrag
+ * dieser beiden Rollen entfaellt. Andere Rollen bleiben, weil das Raster sie
+ * gar nicht kennt.
+ */
+export function skelettPatchAusRaster(
+  raster: RasterTag[],
+  alt: TrainingSkeleton | null | undefined,
+): { patch: SkelettEintrag[]; entfernen: { tag: Wochentag }[]; wortlaut: string } {
+  const patch: SkelettEintrag[] = [];
+  const entfernen: { tag: Wochentag }[] = [];
+  const saetze: string[] = [];
+  for (const r of raster) {
+    if (!TAGE.includes(r.tag)) continue;
+    const hinweis = r.hinweis?.trim().slice(0, 120);
+    if (r.art === "ruhe") {
+      patch.push({ tag: r.tag, rolle: "ruhe" });
+      saetze.push(`${TAG_NAMEN[r.tag]} Ruhetag`);
+    } else if (r.art === "fix") {
+      patch.push({ tag: r.tag, rolle: "fix", ...(hinweis ? { hinweis } : {}) });
+      saetze.push(`${TAG_NAMEN[r.tag]} fest${hinweis ? ` (${hinweis})` : ""}`);
+    } else {
+      const vorher = alt?.eintraege.find((x) => x.tag === r.tag && !x.slot && (x.rolle === "ruhe" || x.rolle === "fix"));
+      if (vorher) entfernen.push({ tag: r.tag });
+    }
+  }
+  return { patch, entfernen, wortlaut: saetze.join(", ") };
+}
+
+// ── SCHRITT 3: SPORT — VORBELEGUNG AUS DER HISTORIE ─────────────────────────
+
+/**
+ * Die haeufigste Sportart der Historie als Vorschlag — mit Anteil, damit die
+ * Seite sagen kann "laut deiner Uhr" statt stillschweigend vorzuwaehlen.
+ * Nur run/ride sind eindeutig; "swim" allein reicht nicht fuer Triathlon,
+ * "other" sagt nichts.
+ */
+export function sportVorschlag(buckets: string[]): { sport: "laufsport" | "radsport"; anteil: number; anzahl: number } | null {
+  if (buckets.length === 0) return null;
+  const zaehl = { run: 0, ride: 0 };
+  for (const b of buckets) {
+    if (b === "run") zaehl.run++;
+    else if (b === "ride") zaehl.ride++;
+  }
+  const beste = zaehl.run >= zaehl.ride ? ("laufsport" as const) : ("radsport" as const);
+  const anzahl = beste === "laufsport" ? zaehl.run : zaehl.ride;
+  if (anzahl < 3) return null;
+  return { sport: beste, anteil: Math.round((anzahl / buckets.length) * 100), anzahl };
 }

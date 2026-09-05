@@ -91,8 +91,12 @@ test("alle Wege fuehren nach /einrichten, keiner mehr ins Chat-Onboarding", asyn
   await t.test("/kennenlernen und die Registrierung zeigen auf /einrichten", () => {
     assert.ok(/redirect\("\/einrichten"\)/.test(ohne("../app/kennenlernen/page.tsx")));
     assert.ok(/redirect: "\/einrichten"/.test(ohne("../app/api/auth/signup/route.ts")));
-    assert.ok(/router\.push\("\/einrichten"\)/.test(ohne("../app/login/page.tsx")));
-    assert.ok(!/router\.push\("\/coach"\)/.test(ohne("../app/login/page.tsx")), "die Registrierung schickt noch in den Chat");
+    // Die Anmeldeseite folgt dem redirect-Feld des Servers; einen eigenen
+    // Koerperdaten-Schritt hat sie nicht mehr (der ist Schritt 2 auf /einrichten).
+    const login = ohne("../app/login/page.tsx");
+    assert.ok(/router\.push\(data\.redirect/.test(login), "die Anmeldeseite folgt nicht dem redirect des Servers");
+    assert.ok(!/router\.push\("\/coach"\)/.test(login), "die Registrierung schickt noch in den Chat");
+    assert.ok(!/koerperAbsenden|schritt === "koerper"/.test(login), "der Koerperdaten-Schritt steht noch auf der Anmeldeseite");
   });
 
   await t.test("die Sperre steht VOR allem, was Nachrichten erzeugt", () => {

@@ -318,10 +318,71 @@ export function ansatzZeile(approach: TrainingApproach): string {
  * genau diese Vermischung hat die Pruefung am 31.08. als kritischen Befund
  * zurueckgewiesen.
  */
-export const COACH_STIL_ANZEIGE: { id: CoachStyle; name: string; beschreibung: string }[] = [
-  { id: "director", name: "Kai", beschreibung: "Sagt dir klar, was er empfiehlt, und benennt Risiken zuerst. Knapp, ohne Umschweife." },
-  { id: "partner", name: "Ruben", beschreibung: "Warm und ausgewogen. Ordnet ein, feiert Fortschritte, bleibt sachlich." },
-  { id: "companion", name: "Mila", beschreibung: "Ohne Druck. Ermutigend, und ein Rückschlag ist nie ein Vorwurf." },
+/**
+ * Die zwei Situationen der Beispielnachrichten (Einrichtung, Schritt 7).
+ *
+ * DIESELBE ENTSCHEIDUNG IN DREI TONLAGEN — das ist die Regel, an der die
+ * Beispiele haengen. Situation A: kurze Nacht, Intervalle geplant; in allen
+ * drei Fassungen wird heute locker trainiert und die Intervalle wandern auf
+ * Donnerstag. Situation B: der Longrun von gestern ist ausgefallen; in allen
+ * drei steht er am Sonntag. Wuerde Kai kuerzen und Mila stehen lassen,
+ * suggerierte die Auswahl, der Charakter aendere das Training — Abschnitt 0
+ * verbietet genau das. tests/einrichtenSchritte.test.mjs prueft es.
+ */
+export const BEISPIEL_LAGEN = ["Kurze Nacht, Intervalle geplant", "Der Longrun von gestern ist ausgefallen"] as const;
+
+export const COACH_STIL_ANZEIGE: {
+  id: CoachStyle;
+  name: string;
+  beschreibung: string;
+  /** Feste Beispielnachrichten fuer die Charakterwahl — kein Modellaufruf. */
+  beispiele: { lage: (typeof BEISPIEL_LAGEN)[number]; text: string }[];
+}[] = [
+  {
+    id: "director",
+    name: "Kai",
+    beschreibung: "Sagt dir klar, was er empfiehlt, und benennt Risiken zuerst. Knapp, ohne Umschweife.",
+    beispiele: [
+      {
+        lage: BEISPIEL_LAGEN[0],
+        text: "5.8 Stunden Schlaf sind zu wenig für Intervalle. Heute 40 Minuten locker, die Intervalle am Donnerstag. Das ist der Preis der kurzen Nacht.",
+      },
+      {
+        lage: BEISPIEL_LAGEN[1],
+        text: "Der Longrun von gestern fehlt. Er steht jetzt am Sonntag, 80 Minuten. Diese Woche hängt daran.",
+      },
+    ],
+  },
+  {
+    id: "partner",
+    name: "Ruben",
+    beschreibung: "Warm und ausgewogen. Ordnet ein, feiert Fortschritte, bleibt sachlich.",
+    beispiele: [
+      {
+        lage: BEISPIEL_LAGEN[0],
+        text: "Die Nacht war mit 5.8 Stunden kurz, deshalb tausche ich: heute 40 Minuten locker, die Intervalle am Donnerstag. So bleibt die harte Einheit eine gute. Fühlst du dich trotzdem frisch, sag es mir.",
+      },
+      {
+        lage: BEISPIEL_LAGEN[1],
+        text: "Gestern ist der Longrun ausgefallen, das kommt vor. Ich habe ihn auf Sonntag gelegt, 80 Minuten, damit die Woche ihre Grundlage behält. Passt das mit deinen Plänen?",
+      },
+    ],
+  },
+  {
+    id: "companion",
+    name: "Mila",
+    beschreibung: "Ohne Druck. Ermutigend, und ein Rückschlag ist nie ein Vorwurf.",
+    beispiele: [
+      {
+        lage: BEISPIEL_LAGEN[0],
+        text: "Kurze Nacht, 5.8 Stunden. Ich habe dir für heute eine lockere Runde eingetragen und die Intervalle auf Donnerstag gelegt, dann bist du ausgeruhter. Kein Grund zur Sorge, das ist ganz normal.",
+      },
+      {
+        lage: BEISPIEL_LAGEN[1],
+        text: "Der Longrun hat gestern nicht geklappt, kein Vorwurf. Ich habe ihn auf Sonntag geschoben, 80 Minuten. Wird dir das zu viel, sag Bescheid, dann finden wir etwas Kürzeres.",
+      },
+    ],
+  },
 ];
 
 /**

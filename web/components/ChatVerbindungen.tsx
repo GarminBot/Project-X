@@ -99,6 +99,7 @@ export default function ChatVerbindungen({
   botUsername,
   whatsappNumber,
   onFertig,
+  zurueck = "/coach",
 }: {
   status: VerbindungsStatus;
   code?: string;
@@ -107,8 +108,13 @@ export default function ChatVerbindungen({
   whatsappNumber?: string;
   /** Verbinden abschliessen und im Gespraech weitermachen. */
   onFertig?: () => void;
+  /** Wohin es nach dem Verbinden zurueckgeht — der Chat oder die Einrichtung. */
+  zurueck?: string;
 }) {
   const st = (id: string): Status => status[id] ?? { verbunden: false, konfiguriert: true };
+  // generateLinkCode haengt seine Parameter mit "?" an — ein Rueckweg mit
+  // eigener Query wuerde dort zu "?a=b?linked=…". Deshalb nur der Pfad.
+  const zurueckOhneQuery = zurueck.split("?")[0] || "/coach";
 
   return (
     <div className="mt-2 rounded-2xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
@@ -121,7 +127,7 @@ export default function ChatVerbindungen({
             {!konfiguriert ? (
               <span className="text-[11px] text-zinc-400">nicht eingerichtet</span>
             ) : (
-              <a href={`/api/connections/${p.pfad}/authorize?zurueck=/coach`} className={KNOPF}>
+              <a href={`/api/connections/${p.pfad}/authorize?zurueck=${encodeURIComponent(zurueck)}`} className={KNOPF}>
                 {verbunden ? "Neu verbinden" : "Verbinden"}
               </a>
             )}
@@ -131,7 +137,7 @@ export default function ChatVerbindungen({
 
       {MIT_UMWEG.map((p) => (
         <Zeile key={p.id} name={p.name} was={p.was} verbunden={st(p.id).verbunden}>
-          <Link href={`/verbindungen?fokus=${p.id}&zurueck=/coach`} className={KNOPF}>
+          <Link href={`/verbindungen?fokus=${p.id}&zurueck=${encodeURIComponent(zurueck)}`} className={KNOPF}>
             {st(p.id).verbunden ? "Ändern" : "Einrichten"}
           </Link>
         </Zeile>
@@ -150,7 +156,7 @@ export default function ChatVerbindungen({
             ) : !konfiguriert ? (
               <span className="text-[11px] text-zinc-400">nicht eingerichtet</span>
             ) : (
-              <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", "/coach")}>
+              <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", zurueckOhneQuery)}>
                 <button type="submit" className={KNOPF}>
                   {verbunden ? "Neu verknüpfen" : "Verknüpfen"}
                 </button>

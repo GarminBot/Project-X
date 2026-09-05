@@ -21,7 +21,7 @@ import { useRouter } from "next/navigation";
 const FELD =
   "w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900";
 
-type Schritt = "zugang" | "koerper" | "code";
+type Schritt = "zugang" | "code";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -36,11 +36,6 @@ export default function LoginPage() {
   // sichtbar, aber nicht als Pflicht markiert: sonst haette ein offener
   // Betrieb ein Feld, das niemand ausfuellen kann.
   const [invite, setInvite] = useState("");
-
-  const [birthDate, setBirthDate] = useState("");
-  const [weight, setWeight] = useState("");
-  const [height, setHeight] = useState("");
-  const [sex, setSex] = useState<"m" | "w" | "">("");
 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,12 +53,8 @@ export default function LoginPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Etwas ist schiefgelaufen.");
-      if (mode === "signup") {
-        // Konto steht und die Sitzung laeuft — jetzt die Koerperdaten.
-        setSchritt("koerper");
-        setBusy(false);
-        return;
-      }
+      // Nach der Registrierung sagt der Server, wohin: /einrichten. Die
+      // Koerperdaten sind dort Schritt 2 — frueher ein eigener Schritt hier.
       if (data.mfa) {
         setSchritt("code");
         setBusy(false);
@@ -97,37 +88,6 @@ export default function LoginPage() {
     }
   }
 
-  async function koerperAbsenden(ueberspringen: boolean) {
-    setError(null);
-    setBusy(true);
-    try {
-      if (!ueberspringen) {
-        // Leere Felder werden weggelassen, nicht als 0 geschickt: der
-        // Endpunkt unterscheidet "nicht angegeben" von "angegeben".
-        const koerper: Record<string, unknown> = {};
-        if (birthDate) koerper.birthDate = birthDate;
-        if (weight.trim()) koerper.weightKg = Number(weight.replace(",", "."));
-        if (height.trim()) koerper.heightCm = Number(height.replace(",", "."));
-        if (sex) koerper.sex = sex;
-
-        if (Object.keys(koerper).length > 0) {
-          const res = await fetch("/api/auth/koerperdaten", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(koerper),
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.error ?? "Speichern fehlgeschlagen.");
-        }
-      }
-      router.push("/einrichten");
-      router.refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unbekannter Fehler");
-      setBusy(false);
-    }
-  }
-
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-sm flex-col justify-center">
       <div className="mb-6 text-center">
@@ -135,20 +95,12 @@ export default function LoginPage() {
           AI
         </span>
         <h1 className="text-xl font-semibold">
-          {schritt === "code"
-            ? "Code aus deiner App"
-            : schritt === "koerper"
-              ? "Kurz zu dir"
-              : mode === "login"
-                ? "Willkommen zurück"
-                : "Konto erstellen"}
+          {schritt === "code" ? "Code aus deiner App" : mode === "login" ? "Willkommen zurück" : "Konto erstellen"}
         </h1>
         <p className="mt-1 text-sm text-zinc-500">
           {schritt === "code"
             ? "Dein Konto ist mit einem zweiten Faktor geschützt. Gib den sechsstelligen Code aus deiner Authenticator-App ein."
-            : schritt === "koerper"
-              ? "Damit dein Coach deinen Kalorienbedarf rechnen kann statt ihn zu schätzen. Alles freiwillig — du kannst es ihm auch später im Chat sagen."
-              : mode === "login"
+            : mode === "login"
                 ? "Melde dich bei deinem AI-Coach an."
                 : "Leg los mit deinem persönlichen AI-Coach."}
         </p>
@@ -179,7 +131,7 @@ export default function LoginPage() {
             bewusst keine Wiederherstellungs-Codes.
           </p>
         </form>
-      ) : schritt === "zugang" ? (
+      ) : (
         <>
           <form onSubmit={zugangAbsenden} className="space-y-3">
             {mode === "signup" && (
@@ -278,105 +230,6 @@ export default function LoginPage() {
             className="mt-4 text-center text-sm text-zinc-500 hover:text-emerald-600 dark:hover:text-emerald-400"
           >
             {mode === "login" ? "Noch kein Konto? Registrieren" : "Schon ein Konto? Anmelden"}
-          </button>
-        </>
-      ) : (
-        <>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void koerperAbsenden(false);
-            }}
-            className="space-y-3"
-          >
-            <label className="block">
-              <span className="mb-1 block text-xs text-zinc-500">Geburtsdatum</span>
-              <input
-                value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
-                type="date"
-                max={new Date().toISOString().slice(0, 10)}
-                className={FELD}
-              />
-            </label>
-
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="mb-1 block text-xs text-zinc-500">Gewicht (kg)</span>
-                <input
-                  value={weight}
-                  onChange={(e) => setWeight(e.target.value)}
-                  type="number"
-                  inputMode="decimal"
-                  step="0.1"
-                  min={25}
-                  max={250}
-                  placeholder="72.5"
-                  className={FELD}
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-xs text-zinc-500">Grösse (cm)</span>
-                <input
-                  value={height}
-                  onChange={(e) => setHeight(e.target.value)}
-                  type="number"
-                  inputMode="numeric"
-                  min={100}
-                  max={250}
-                  placeholder="178"
-                  className={FELD}
-                />
-              </label>
-            </div>
-
-            <div>
-              <span className="mb-1 block text-xs text-zinc-500">Geschlecht</span>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    ["m", "Männlich"],
-                    ["w", "Weiblich"],
-                    ["", "Keine Angabe"],
-                  ] as const
-                ).map(([wert, label]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => setSex(wert)}
-                    className={`rounded-xl border px-2 py-2 text-xs ${
-                      sex === wert
-                        ? "border-emerald-500 bg-emerald-50 font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                        : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1.5 text-[11px] leading-snug text-zinc-500">
-                Geht nur in die Kalorienformel ein. Ohne Angabe rechnet der Coach den Mittelwert und gibt eine etwas
-                breitere Spanne aus.
-              </p>
-            </div>
-
-            {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {busy ? "Einen Moment…" : "Weiter zum Coach"}
-            </button>
-          </form>
-
-          <button
-            onClick={() => void koerperAbsenden(true)}
-            disabled={busy}
-            className="mt-4 text-center text-sm text-zinc-500 hover:text-emerald-600 disabled:opacity-50 dark:hover:text-emerald-400"
-          >
-            Überspringen — der Coach fragt später
           </button>
         </>
       )}
