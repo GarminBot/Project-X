@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
 import { schlafGuete } from "./engines/schlafGuete";
 import { db } from "@/db";
@@ -152,10 +152,38 @@ export type AthleteProfile = {
   kiZweitmeinung: KiZweitmeinung | null;
 };
 
+/**
+ * Spaltenliste OHNE das, was getAthleteProfile ohnehin nie ins Ergebnis nimmt.
+ *
+ * Die Funktion laeuft auf praktisch jeder Seite und in jedem Kontext-Aufbau
+ * — in Produktion tausende Male am Tag — und lud mit `select()` alle 55
+ * Spalten, Ø 6'800 Byte je Zeile. Sechs davon tauchen im Objektliteral unten
+ * gar nicht auf; die groesste ist coach_last_turn (Ø 896 Byte, ein
+ * Diagnose-Protokoll, das nur /admin und ein eigener Getter lesen).
+ *
+ * Der Schnitt ist bewusst NUR das Ungemappte. ki_zweitmeinung und
+ * nutrition_targets sind groesser, werden aber vom haeufigsten Aufrufer (dem
+ * Athletenkontext) gelesen — sie wegzulassen hiesse, den Coach blind zu
+ * machen, nicht Egress zu sparen.
+ */
+function ohneSpalten<T extends Record<string, unknown>, K extends keyof T>(spalten: T, weg: readonly K[]): Omit<T, K> {
+  const kopie: Record<string, unknown> = { ...spalten };
+  for (const k of weg) delete kopie[k as string];
+  return kopie as Omit<T, K>;
+}
+const PROFIL_SPALTEN = ohneSpalten(getTableColumns(athleteProfiles), [
+  "coachLastTurn",
+  "planRegenClaimedAt",
+  "nutritionCheckLastSentDate",
+  "ohneBudgetlimit",
+  "planBatch",
+  "birthDate",
+] as const);
+
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   let [profile] = await db
-    .select()
+    .select(PROFIL_SPALTEN)
     .from(athleteProfiles)
     .where(eq(athleteProfiles.userId, userId))
     .limit(1);
@@ -989,8 +1017,8 @@ export async function upsertActivities(
     deviceWatts?: boolean | null;
     source: string;
   }[],
-) {
-  if (items.length === 0) return;
+): Promise<number> {
+  if (items.length === 0) return 0;
 
   // Vom Athleten geloeschte Einheiten NICHT wieder anlegen.
   //
@@ -1015,63 +1043,90 @@ export async function upsertActivities(
         )
       : new Set<string>();
 
+  // ── EIN INSERT JE SYNC, GESCHRIEBEN NUR WAS SICH AENDERT ────────────────
+  //
+  // Gemessen an der Produktion (05.09.2026): 42'416 INSERTs am Tag fuer 846
+  // Aktivitaeten — jede Zeile wurde rund 50x taeglich neu geschrieben, obwohl
+  // sich fast nie etwas aenderte. Die Schleife hier machte je Einheit einen
+  // eigenen Round-Trip, und das DO UPDATE lief bedingungslos: eine Zeile mit
+  // identischem Inhalt bekam trotzdem eine neue Tupel-Version (WAL, tote
+  // Tupel, Autovacuum — die Tabelle war auf Platte doppelt so gross wie ihre
+  // Daten).
+  //
+  // Jetzt: alle Zeilen in EINEM Statement (in Bloecken von 200, weit unter
+  // dem Parameterlimit), die SET-Ausdruecke lesen `excluded` statt
+  // gebundener Werte, und `setWhere` laesst das Update nur zu, wenn
+  // mindestens ein geschriebenes Feld sich wirklich aendert. Die Bedingung
+  // spiegelt die SET-Regeln: ein von Hand korrigiertes Feld zaehlt nicht als
+  // Aenderung, ein NULL aus dem Anbieter ebenso wenig (das coalesce behielte
+  // ohnehin den alten Wert).
+  //
+  // Rueckgabe: wie viele Zeilen TATSAECHLICH geschrieben wurden. Ein Update,
+  // dessen WHERE nicht zutrifft, erscheint nicht im RETURNING — genau die
+  // Zahl, die "hat sich etwas geaendert?" beantwortet.
+  //
+  // Dedup ueber externalId ist Pflicht: zwei Zeilen mit demselben Schluessel
+  // in EINEM Insert lehnt Postgres ab ("cannot affect row a second time").
+  const nachId = new Map<string, (typeof items)[number]>();
   for (const item of items) {
     if (grabsteine.has(item.externalId)) continue;
-    await db
-      .insert(activitiesTable)
-      .values({ userId, ...item })
-      .onConflictDoUpdate({
-        target: [activitiesTable.userId, activitiesTable.externalId],
-        set: {
-          date: item.date,
-          title: item.title,
-          type: item.type,
-          // ── VON HAND KORRIGIERTE WERTE UEBERLEBEN DEN SYNC ──────────────
-          //
-          // Diese zwei Felder wurden bei jedem Abruf blind ueberschrieben —
-          // beim Geraetewert ist das richtig, bei einer Korrektur des Athleten
-          // nicht. Sagt er "Strava hat 12 km, es waren 14", stand Minuten
-          // spaeter wieder 12 da, und der Coach hatte etwas bestaetigt, das
-          // nicht mehr stimmt.
-          //
-          // Der jsonb-Operator `?` prueft, ob der Spaltenname im Array steht.
-          // coalesce, weil das Feld bei allen Bestandszeilen null ist.
-          distanceKm: sql`case when coalesce(${activitiesTable.manualFields}, '[]'::jsonb) ? 'distanceKm' then ${activitiesTable.distanceKm} else ${item.distanceKm} end`,
-          durationMin: sql`case when coalesce(${activitiesTable.manualFields}, '[]'::jsonb) ? 'durationMin' then ${activitiesTable.durationMin} else ${item.durationMin} end`,
-          // COALESCE statt blindem Überschreiben: ein Anbieter, der ein Feld
-          // gerade nicht liefert, darf einen bereits gespeicherten Wert NICHT
-          // löschen.
-          //
-          // Genau das ist passiert: Garmins Listen-Endpunkt liefert keinen
-          // Ø-Puls, deshalb lädt der Sync ihn für die neuesten Einheiten
-          // einzeln nach — überspringt das aber, wenn der Puls schon in der
-          // Datenbank steht. Das Objekt trug dann null, und dieses null
-          // überschrieb den gespeicherten Wert. Der Sync löschte also genau
-          // das, was er schützen sollte: in der Produktions-Datenbank hatte
-          // danach KEINE einzige von 75 Aktivitäten einen Puls, obwohl
-          // Stunden vorher noch welche drinstanden.
-          // Bei avgHr kommt der Korrektur-Schutz VOR das coalesce: eine von
-          // Hand gesetzte Herzfrequenz gilt, auch wenn das Geraet spaeter eine
-          // eigene nachliefert.
-          avgHr: sql`case when coalesce(${activitiesTable.manualFields}, '[]'::jsonb) ? 'avgHr' then ${activitiesTable.avgHr} else coalesce(${item.avgHr ?? null}, ${activitiesTable.avgHr}) end`,
-          avgPaceMinPerKm: sql`coalesce(${item.avgPaceMinPerKm ?? null}, ${activitiesTable.avgPaceMinPerKm})`,
-          // Ebenfalls coalesce, und hier ist es besonders wichtig: dieselbe
-          // Zeile wird von mehreren Quellen angefasst, und nur Garmin und
-          // Strava liefern eine Ortszeit. Ohne coalesce wuerde der naechste
-          // Sync eines Anbieters ohne Startzeit sie loeschen — und die
-          // AM/PM-Zuordnung fiele fuer den ganzen Tag auf "unsicher" zurueck,
-          // ohne dass irgendwo ein Fehler auftritt.
-          startedAt: sql`coalesce(${item.startedAt ?? null}, ${activitiesTable.startedAt})`,
-          // Dieselbe Absicherung für die Leistungswerte: Garmin liefert sie im
-          // Detailabruf, Strava in der Übersicht — wer gerade nichts hat, darf
-          // den Wert der anderen Quelle nicht wegputzen.
-          avgWatts: sql`coalesce(${item.avgWatts ?? null}, ${activitiesTable.avgWatts})`,
-          normalizedWatts: sql`coalesce(${item.normalizedWatts ?? null}, ${activitiesTable.normalizedWatts})`,
-          maxWatts: sql`coalesce(${item.maxWatts ?? null}, ${activitiesTable.maxWatts})`,
-          deviceWatts: sql`coalesce(${item.deviceWatts ?? null}, ${activitiesTable.deviceWatts})`,
-        },
-      });
+    nachId.set(item.externalId, item);
   }
+  const zeilen = [...nachId.values()];
+  if (zeilen.length === 0) return 0;
+
+  const t = activitiesTable;
+  const ex = (c: { name: string }) => sql`excluded.${sql.identifier(c.name)}`;
+  // Der jsonb-Operator `?` prueft, ob der Spaltenname im Array steht.
+  // coalesce, weil das Feld bei allen Bestandszeilen null ist.
+  const mf = sql`coalesce(${t.manualFields}, '[]'::jsonb)`;
+  const set = {
+    date: ex(t.date),
+    title: ex(t.title),
+    type: ex(t.type),
+    // ── VON HAND KORRIGIERTE WERTE UEBERLEBEN DEN SYNC ──────────────────
+    // Sagt der Athlet "Strava hat 12 km, es waren 14", stand vorher Minuten
+    // spaeter wieder 12 da (activities.manualFields, Session 47).
+    distanceKm: sql`case when ${mf} ? 'distanceKm' then ${t.distanceKm} else ${ex(t.distanceKm)} end`,
+    durationMin: sql`case when ${mf} ? 'durationMin' then ${t.durationMin} else ${ex(t.durationMin)} end`,
+    // COALESCE statt blindem Ueberschreiben: ein Anbieter, der ein Feld gerade
+    // nicht liefert, darf einen gespeicherten Wert NICHT loeschen (Garmins
+    // Listen-Endpunkt liefert keinen Puls — vorher loeschte der Sync alle 75).
+    // Der Korrektur-Schutz steht VOR dem coalesce.
+    avgHr: sql`case when ${mf} ? 'avgHr' then ${t.avgHr} else coalesce(${ex(t.avgHr)}, ${t.avgHr}) end`,
+    avgPaceMinPerKm: sql`coalesce(${ex(t.avgPaceMinPerKm)}, ${t.avgPaceMinPerKm})`,
+    // Nur Garmin und Strava liefern eine Ortszeit; ohne coalesce loeschte der
+    // naechste Sync eines anderen Anbieters sie, und die AM/PM-Zuordnung fiele
+    // fuer den ganzen Tag auf "unsicher".
+    startedAt: sql`coalesce(${ex(t.startedAt)}, ${t.startedAt})`,
+    avgWatts: sql`coalesce(${ex(t.avgWatts)}, ${t.avgWatts})`,
+    normalizedWatts: sql`coalesce(${ex(t.normalizedWatts)}, ${t.normalizedWatts})`,
+    maxWatts: sql`coalesce(${ex(t.maxWatts)}, ${t.maxWatts})`,
+    deviceWatts: sql`coalesce(${ex(t.deviceWatts)}, ${t.deviceWatts})`,
+  };
+  const setWhere = sql`${t.date} is distinct from ${ex(t.date)}
+    or ${t.title} is distinct from ${ex(t.title)}
+    or ${t.type} is distinct from ${ex(t.type)}
+    or (not (${mf} ? 'distanceKm') and ${t.distanceKm} is distinct from ${ex(t.distanceKm)})
+    or (not (${mf} ? 'durationMin') and ${t.durationMin} is distinct from ${ex(t.durationMin)})
+    or (not (${mf} ? 'avgHr') and ${ex(t.avgHr)} is not null and ${t.avgHr} is distinct from ${ex(t.avgHr)})
+    or (${ex(t.avgPaceMinPerKm)} is not null and ${t.avgPaceMinPerKm} is distinct from ${ex(t.avgPaceMinPerKm)})
+    or (${ex(t.startedAt)} is not null and ${t.startedAt} is distinct from ${ex(t.startedAt)})
+    or (${ex(t.avgWatts)} is not null and ${t.avgWatts} is distinct from ${ex(t.avgWatts)})
+    or (${ex(t.normalizedWatts)} is not null and ${t.normalizedWatts} is distinct from ${ex(t.normalizedWatts)})
+    or (${ex(t.maxWatts)} is not null and ${t.maxWatts} is distinct from ${ex(t.maxWatts)})
+    or (${ex(t.deviceWatts)} is not null and ${t.deviceWatts} is distinct from ${ex(t.deviceWatts)})`;
+
+  let geschrieben = 0;
+  for (let i = 0; i < zeilen.length; i += 200) {
+    const r = await db
+      .insert(t)
+      .values(zeilen.slice(i, i + 200).map((z) => ({ userId, ...z })))
+      .onConflictDoUpdate({ target: [t.userId, t.externalId], set, setWhere })
+      .returning({ id: t.id });
+    geschrieben += r.length;
+  }
+  return geschrieben;
 }
 
 // Für Provider-Webhooks, die Löschungen melden (z.B. WHOOP workout.deleted):
@@ -3592,6 +3647,26 @@ export async function getConnection(userId: string, provider: ConnectionProvider
   return row;
 }
 
+/**
+ * Dieselbe Zeile OHNE die zwei Token-Spalten.
+ *
+ * Gemessen an der Produktion (05.09.2026): connections wurde 195'516x in 24.5
+ * Tagen voll geladen, Ø 1'605 Byte — davon 1'046 Byte der verschluesselte
+ * Zugangs-Token. Die meisten Leser wollen aber nur `meta` (Auto-Push,
+ * Sync-Spur, Sperre, Chat-Kennung) oder `externalId`. Wer den Token braucht,
+ * ruft weiter getConnection; der Typ hier hat die Felder nicht, tsc faengt
+ * eine Verwechslung.
+ */
+const VERBINDUNG_OHNE_TOKEN = ohneSpalten(getTableColumns(connectionsTable), ["accessTokenEnc", "refreshTokenEnc"] as const);
+export async function getConnectionOhneToken(userId: string, provider: ConnectionProvider) {
+  const [row] = await db
+    .select(VERBINDUNG_OHNE_TOKEN)
+    .from(connectionsTable)
+    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)))
+    .limit(1);
+  return row;
+}
+
 export async function upsertConnection(
   userId: string,
   provider: ConnectionProvider,
@@ -3603,12 +3678,20 @@ export async function upsertConnection(
     meta?: Record<string, unknown> | null;
   },
 ) {
-  const existing = await getConnection(userId, provider);
-  if (existing) {
-    await db.update(connectionsTable).set(data).where(eq(connectionsTable.id, existing.id));
-  } else {
-    await db.insert(connectionsTable).values({ userId, provider, ...data });
+  // Vorher: erst die volle Zeile lesen (1'605 Byte, Token inklusive), dann
+  // schreiben. Zwei Round-Trips und ein Rennen zwischen zwei gleichzeitigen
+  // Aufrufern. Jetzt ein INSERT ... ON CONFLICT ueber den Unique-Key
+  // (user_id, provider): gesetzt wird genau, was uebergeben wurde — wie
+  // vorher bei `set(data)` —, und zwar aus `excluded`, nicht aus einem
+  // vorher gelesenen Stand.
+  const eintraege = Object.entries(data).filter(([, v]) => v !== undefined) as [keyof typeof data, unknown][];
+  const q = db.insert(connectionsTable).values({ userId, provider, ...Object.fromEntries(eintraege) });
+  if (eintraege.length === 0) {
+    await q.onConflictDoNothing({ target: [connectionsTable.userId, connectionsTable.provider] });
+    return;
   }
+  const set = Object.fromEntries(eintraege.map(([k]) => [k, sql`excluded.${sql.identifier(connectionsTable[k].name)}`]));
+  await q.onConflictDoUpdate({ target: [connectionsTable.userId, connectionsTable.provider], set });
 }
 
 // ── Kalender ────────────────────────────────────────────────────────────────
@@ -4179,13 +4262,13 @@ export async function hasPendingWatchWorkouts(userId: string): Promise<boolean> 
 }
 
 export async function getGarminAutoPush(userId: string): Promise<boolean> {
-  const conn = await getConnection(userId, "garmin");
+  const conn = await getConnectionOhneToken(userId, "garmin");
   const meta = (conn?.meta as Record<string, unknown> | null) ?? null;
   return meta?.autoPushWorkouts === true;
 }
 
 export async function setGarminAutoPush(userId: string, enabled: boolean): Promise<void> {
-  const conn = await getConnection(userId, "garmin");
+  const conn = await getConnectionOhneToken(userId, "garmin");
   const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}), autoPushWorkouts: enabled };
   await upsertConnection(userId, "garmin", { meta });
 }
@@ -4197,7 +4280,7 @@ export async function setGarminAutoPush(userId: string, enabled: boolean): Promi
 export type PendingMealCalibration = { fileId: string };
 
 export async function getPendingMealCalibration(userId: string): Promise<PendingMealCalibration | null> {
-  const conn = await getConnection(userId, "telegram");
+  const conn = await getConnectionOhneToken(userId, "telegram");
   const meta = (conn?.meta as Record<string, unknown> | null) ?? null;
   const pending = meta?.pendingMealCalibration;
   return pending && typeof pending === "object" && typeof (pending as PendingMealCalibration).fileId === "string"
@@ -4206,13 +4289,13 @@ export async function getPendingMealCalibration(userId: string): Promise<Pending
 }
 
 export async function setPendingMealCalibration(userId: string, fileId: string): Promise<void> {
-  const conn = await getConnection(userId, "telegram");
+  const conn = await getConnectionOhneToken(userId, "telegram");
   const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}), pendingMealCalibration: { fileId } };
   await upsertConnection(userId, "telegram", { meta });
 }
 
 export async function clearPendingMealCalibration(userId: string): Promise<void> {
-  const conn = await getConnection(userId, "telegram");
+  const conn = await getConnectionOhneToken(userId, "telegram");
   const meta = { ...((conn?.meta as Record<string, unknown> | null) ?? {}) };
   delete meta.pendingMealCalibration;
   await upsertConnection(userId, "telegram", { meta });
@@ -4591,7 +4674,7 @@ export type AppleHealthSpur = {
 
 export async function merkeAppleHealthEingang(userId: string, eingang: AppleHealthEingang): Promise<void> {
   try {
-    const conn = await getConnection(userId, "apple_health");
+    const conn = await getConnectionOhneToken(userId, "apple_health");
     const meta = (conn?.meta as Record<string, unknown> | null) ?? {};
     const alt = meta.letzterEingang as AppleHealthEingang | undefined;
     const altErfolg = meta.letzterErfolg as AppleHealthEingang | undefined;
@@ -4625,7 +4708,7 @@ export async function merkeAppleHealthEingang(userId: string, eingang: AppleHeal
 }
 
 export async function getAppleHealthSpur(userId: string): Promise<AppleHealthSpur | null> {
-  const conn = await getConnection(userId, "apple_health");
+  const conn = await getConnectionOhneToken(userId, "apple_health");
   const m = conn?.meta as Record<string, unknown> | null;
   const e = m?.letzterEingang as AppleHealthEingang | undefined;
   if (!e?.at) return null;
@@ -4693,19 +4776,21 @@ export async function merkeSyncSpur(
   gespeichert?: number,
 ): Promise<void> {
   try {
-    const conn = await getConnection(userId, provider);
-    // Read-Merge-Write: connections.meta traegt je nach Anbieter weitere
-    // Schluessel (chatId bei Telegram, autoPushWorkouts bei Garmin) — ein
-    // vollstaendiges Ersetzen wuerde sie stillschweigend loeschen.
     const jetzt = new Date().toISOString();
-    const meta: Record<string, unknown> = {
-      ...((conn?.meta as Record<string, unknown> | null) ?? {}),
-      letzterSync: { at: jetzt, teile } satisfies SyncSpur,
-    };
+    const patch: Record<string, unknown> = { letzterSync: { at: jetzt, teile } satisfies SyncSpur };
     if (typeof gespeichert === "number" && gespeichert > 0) {
-      meta.letzteLieferung = { at: jetzt, anzahl: gespeichert } satisfies SyncLieferung;
+      patch.letzteLieferung = { at: jetzt, anzahl: gespeichert } satisfies SyncLieferung;
     }
-    await upsertConnection(userId, provider, { meta });
+    // Atomar per `||` (flacher Merge der obersten Schluessel) statt Lesen-
+    // Mergen-Schreiben: dieselbe Semantik wie `{ ...meta, letzterSync }`,
+    // aber ohne die volle Zeile samt Token vorher zu laden — das waren rund
+    // 1'000 Lesungen am Tag nur fuer diesen Merge. Ein UPDATE, kein Upsert:
+    // fuer einen nicht verbundenen Anbieter entstand vorher eine Geisterzeile
+    // ohne Token, die auf /verbindungen wie eine Verbindung aussah.
+    await db
+      .update(connectionsTable)
+      .set({ meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` })
+      .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)));
   } catch (err) {
     // Eine Diagnose-Notiz darf niemals den Sync selbst zum Scheitern bringen.
     console.warn(`Sync-Spur fuer ${provider} konnte nicht gespeichert werden:`, err);
@@ -5215,7 +5300,7 @@ export async function leseAnbieterSperre(
   provider: ConnectionProvider,
 ): Promise<Date | null> {
   try {
-    const conn = await getConnection(userId, provider);
+    const conn = await getConnectionOhneToken(userId, provider);
     const roh = (conn?.meta as { gesperrtBis?: string } | null)?.gesperrtBis;
     if (!roh) return null;
     const bis = new Date(roh);

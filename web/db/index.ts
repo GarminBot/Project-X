@@ -43,7 +43,16 @@ const pool =
     max: lokal ? 10 : 3,
     // Verbindungen nicht ewig offen halten: eine Invocation, die fertig ist,
     // soll ihren Platz im Pooler freigeben statt ihn zu blockieren.
-    idleTimeoutMillis: 10_000,
+    // 30 s statt 10 s. Gemessen (05.09.2026): 4'712 Neuverbindungen am Tag
+    // (pgbouncer.get_auth), und die TLS-Zertifikatkette des Poolers ist
+    // 4'137 Byte — rund 0.6 GB Egress im Monat NUR fuer Handshakes. Ein
+    // Cron-Tick dauert 20-40 s (Sync, proaktiver Lauf, Uhr-Push in eigener
+    // Invocation); mit 10 s Leerlauf starb die Verbindung ZWISCHEN diesen
+    // Phasen und wurde auf derselben warmen Instanz neu aufgebaut. 30 s
+    // ueberbrueckt den Tick und gibt den Platz trotzdem lange vor dem
+    // naechsten (10 Min) frei. Nachmessen: get_auth-Aufrufe je Stunde in
+    // pg_stat_statements, vorher ~196.
+    idleTimeoutMillis: 30_000,
     // Kommt gar keine Verbindung zustande, lieber schnell mit einem klaren
     // Fehler scheitern, als das Zeitbudget der Function zu verbrauchen.
     connectionTimeoutMillis: 10_000,
