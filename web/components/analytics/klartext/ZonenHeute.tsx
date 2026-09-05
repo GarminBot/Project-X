@@ -12,7 +12,7 @@
 
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 
-const PCT_LTHR = { z1: 0.81, z2: 0.89, z3: 0.94, z4: 0.99 };
+export const PCT_LTHR = { z1: 0.81, z2: 0.89, z3: 0.94, z4: 0.99 };
 const ZONEN_NAMEN = ["Erholung", "Grundlage", "Tempo", "Schwelle", "VO2max"];
 /** Coggan-Leistungszonen als Anteil der FTP (Obergrenzen). */
 const PCT_FTP = [0.55, 0.75, 0.9, 1.05, 1.2, 1.5];

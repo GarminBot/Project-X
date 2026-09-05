@@ -1,66 +1,135 @@
-// Das Trainings-Wissenschafts-Referenzdokument, in der App lesbar.
+// Das Trainings-Wissenschafts-Referenzdokument, in der App lesbar — und
+// daneben das Athletinnen-Delta (RF-01 bis RF-16), das sonst nur der Coach
+// ueber consult_framework erreicht.
 //
-// Warum: /profil verlinkte darauf mit einer festen GitHub-URL
-// (github.com/GarminBot/Project-X/...). Das Repo ist privat — für jeden
-// Tester ausser dem Besitzer endet dieser Link auf einer 404- oder
-// Login-Seite. Genau die Stelle, an der die App erklärt, dass ihre
-// Trainingslogik nicht aus dem Bauch des Modells kommt, führte damit ins
-// Leere.
+// Warum in der App: /profil verlinkte frueher auf eine private GitHub-URL,
+// die fuer jeden Tester ausser dem Besitzer auf einer 404-Seite endete —
+// genau dort, wo die App erklaert, dass ihre Trainingslogik nicht aus dem
+// Bauch des Modells kommt. Der Text liegt als Modul im Code
+// (lib/frameworkDoc.ts, von dort speist sich auch der Coach-Kontext).
 //
-// Der Text liegt ohnehin als Modul im Code (lib/frameworkDoc.ts, von dort
-// speist sich auch der Coach-Kontext) — es braucht also keinen Dateizugriff
-// zur Laufzeit und nichts, was beim Hosten fehlen könnte.
+// Gerendert wird Markdown durch lib/markdownLeicht.ts: die Regel-Tabellen
+// (349 Zeilen im Hauptdokument) standen vorher als rohe Pipes in einem <pre>.
 
-import { frameworkSections } from "@/lib/frameworkDoc";
+import { athletinnenSections, frameworkSections, type FrameworkSection } from "@/lib/frameworkDoc";
+import MarkdownLeicht from "@/components/framework/MarkdownLeicht";
+import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 
 export const metadata = { title: "Trainingswissenschaft — AI-Coach" };
 
-export default function FrameworkPage() {
-  const sections = frameworkSections();
+type Dokument = "haupt" | "athletinnen";
+
+const DOKUMENTE: Record<
+  Dokument,
+  { label: string; eyebrow: string; sections: () => FrameworkSection[]; regel: RegExp; rest: string }
+> = {
+  haupt: {
+    label: "Hauptdokument",
+    eyebrow: "Trainingswissenschaft · Hauptdokument",
+    sections: frameworkSections,
+    regel: /^\|\s*(R-\d+)\s*\|/gm,
+    rest: " — Zonen, Periodisierung, Tapering, Erholung und Ernährung. Bei jeder Planung liest dein Coach genau diesen Text.",
+  },
+  athletinnen: {
+    label: "Athletinnen",
+    eyebrow: "Trainingswissenschaft · Athletinnen-Ergänzung",
+    sections: athletinnenSections,
+    regel: /^\|\s*(RF-\d+)\s*\|/gm,
+    rest: " — was für Athletinnen anders gilt: Zyklus, Energieverfügbarkeit, Verletzungsprävention. Ergänzt das Hauptdokument, ersetzt es nicht.",
+  },
+};
+
+/** Zaehlt die Regel-IDs im Register, jede genau einmal. */
+function regelAnzahl(sections: FrameworkSection[], muster: RegExp): number {
+  const ids = new Set<string>();
+  for (const s of sections) for (const m of s.inhalt.matchAll(muster)) ids.add(m[1]);
+  return ids.size;
+}
+
+const textlink = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
+
+export default async function FrameworkPage({ searchParams }: { searchParams: Promise<{ dokument?: string }> }) {
+  const { dokument } = await searchParams;
+  const aktiv: Dokument = dokument === "athletinnen" ? "athletinnen" : "haupt";
+  const doc = DOKUMENTE[aktiv];
+  const sections = doc.sections();
+  const regeln = regelAnzahl(sections, doc.regel);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <header>
-        <h1 className="text-xl font-semibold">Worauf dein Coach sich stützt</h1>
-        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-          Zonen, Periodisierung, Tapering, Erholung und Ernährung leitet dein Coach nicht aus
-          Bauchgefühl her, sondern aus diesem Referenzdokument. Es geht bei jeder Planung mit —
-          du liest hier also genau das, was auch er liest.
-        </p>
+    <div className="mx-auto w-full max-w-[64rem] space-y-9">
+      <header className="rise rise-1 space-y-4">
+        <p className="text-[12.5px] text-muted">{doc.eyebrow}</p>
+        <h1 className="max-w-[28ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:max-w-[36ch] sm:text-[40px]">
+          <span className="text-brand underline decoration-dotted decoration-[color:var(--brand-line)] underline-offset-[6px]">
+            {regeln} Regeln
+          </span>
+          <span className="text-muted">{doc.rest}</span>
+        </h1>
+        <nav aria-label="Dokument" className="flex flex-wrap gap-2 pt-1">
+          {(Object.keys(DOKUMENTE) as Dokument[]).map((k) => {
+            const ist = k === aktiv;
+            return (
+              <a
+                key={k}
+                href={k === "haupt" ? "/framework" : `/framework?dokument=${k}`}
+                aria-current={ist ? "page" : undefined}
+                className={[
+                  "inline-flex items-center rounded-full px-4 py-1.5 text-[13px] transition-transform duration-150 ease-out active:scale-[0.97]",
+                  ist
+                    ? "bg-brand text-[color:var(--brand-foreground)]"
+                    : "border border-hairline text-muted hover:border-rule hover:text-ink",
+                ].join(" ")}
+              >
+                {DOKUMENTE[k].label}
+              </a>
+            );
+          })}
+        </nav>
       </header>
 
-      <nav className="rounded-2xl border border-surface-border bg-surface p-4">
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Inhalt</h2>
-        <ol className="grid gap-1 text-sm sm:grid-cols-2">
-          {sections.map((s) => (
-            <li key={s.nummer}>
-              <a href={`#abschnitt-${s.nummer}`} className="text-brand hover:underline">
-                {s.nummer}. {s.titel}
+      <div className="rise rise-2">
+        <Abschnitt id="inhalt" titel="Inhalt" meta={`${sections.length} Abschnitte`}>
+          {/* Zwei Listen statt eines Rasters: so laeuft die Nummerierung spaltenweise
+              (0-9 links, 10-18 rechts) statt zeilenweise (0 links, 1 rechts). */}
+          <div className="grid gap-x-8 gap-y-1.5 sm:grid-cols-2">
+            {[sections.slice(0, Math.ceil(sections.length / 2)), sections.slice(Math.ceil(sections.length / 2))].map((spalte, k) => (
+              <ol key={k} className="space-y-1.5">
+                {spalte.map((s) => (
+                  <li key={s.nummer} className="flex gap-3 text-[13.5px] leading-snug">
+                    <span className="tnum w-6 shrink-0 text-faint">{s.nummer}.</span>
+                    <a href={`#abschnitt-${s.nummer}`} className="text-ink underline decoration-hairline underline-offset-[3px] hover:decoration-[color:var(--rule)]">
+                      {s.titel}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            ))}
+          </div>
+        </Abschnitt>
+      </div>
+
+      <div className="rise rise-3 space-y-9">
+        {sections.map((s) => (
+          <section key={s.nummer} id={`abschnitt-${s.nummer}`} className="scroll-mt-24 border-t border-hairline pt-6">
+            <p className="text-[12.5px] text-muted">Abschnitt {s.nummer}</p>
+            <h2 className="mt-1 max-w-[40ch] font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight tracking-[-0.01em] text-ink">
+              {s.titel}
+            </h2>
+            <div className="mt-4">
+              {/* Die eigene "## N. Titel"-Zeile raus, sonst steht die Ueberschrift doppelt. */}
+              <MarkdownLeicht text={s.inhalt.replace(/^\s*##\s.*\n/, "").trim()} />
+            </div>
+            <p className="mt-5">
+              <a href="#inhalt" className={textlink}>
+                ↑ Zum Inhalt
               </a>
-            </li>
-          ))}
-        </ol>
-      </nav>
+            </p>
+          </section>
+        ))}
+      </div>
 
-      {sections.map((s) => (
-        <section
-          key={s.nummer}
-          id={`abschnitt-${s.nummer}`}
-          className="scroll-mt-20 rounded-2xl border border-surface-border bg-surface p-4"
-        >
-          <h2 className="mb-2 font-semibold">
-            {s.nummer}. {s.titel}
-          </h2>
-          <pre className="overflow-x-auto whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-            {/* Die eigene "## N. Titel"-Zeile raus, sonst steht die Überschrift doppelt. */}
-            {s.inhalt.replace(/^\s*##\s.*\n/, "").trim()}
-          </pre>
-        </section>
-      ))}
-
-      <p className="text-xs text-zinc-500">
-        Keine medizinische Beratung. Bei Schmerzen oder Krankheitssymptomen gilt der Arztbesuch,
-        nicht dieser Text.
+      <p className="border-t border-hairline pt-5 text-[12.5px] text-faint">
+        Keine medizinische Beratung. Bei Schmerzen oder Krankheitssymptomen gilt der Arztbesuch, nicht dieser Text.
       </p>
     </div>
   );
