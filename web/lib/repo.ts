@@ -3261,9 +3261,15 @@ function normalizeForCompare(s: string): string {
 // über manage_memory und auf /profil.
 export const MEMO_SOURCE = "coach-memo";
 
-export async function addMemoryEntry(userId: string, content: string, source = "manual") {
+/**
+ * Liefert die id des Eintrags (bei einer ersetzten Beinahe-Dublette die des
+ * bestehenden) — die Einrichtung braucht sie, um den rohen Sammeleintrag nach
+ * der Zerlegung wieder zu entfernen (lib/einrichtenGesundheit.ts). Alle
+ * anderen Aufrufer ignorieren den Rueckgabewert wie bisher.
+ */
+export async function addMemoryEntry(userId: string, content: string, source = "manual"): Promise<string | null> {
   let trimmed = content.trim();
-  if (!trimmed) return;
+  if (!trimmed) return null;
 
   const isChat = source === "chat";
 
@@ -3288,11 +3294,11 @@ export async function addMemoryEntry(userId: string, content: string, source = "
         .update(memoryEntries)
         .set({ content: trimmed, createdAt: new Date() })
         .where(eq(memoryEntries.id, duplicate.id));
-      return;
+      return duplicate.id;
     }
   }
 
-  await db.insert(memoryEntries).values({ userId, content: trimmed, source });
+  const [neu] = await db.insert(memoryEntries).values({ userId, content: trimmed, source }).returning({ id: memoryEntries.id });
 
   if (isChat) {
     // Älteste Chat-Einträge über der Obergrenze entfernen. Dokumente und
@@ -3307,6 +3313,7 @@ export async function addMemoryEntry(userId: string, content: string, source = "
       await db.delete(memoryEntries).where(inArray(memoryEntries.id, excess));
     }
   }
+  return neu?.id ?? null;
 }
 
 export async function deleteMemoryEntry(userId: string, id: string) {
@@ -3373,6 +3380,12 @@ export async function getVerbundeneApps(userId: string): Promise<Set<string>> {
     .from(connectionsTable)
     .where(eq(connectionsTable.userId, userId));
   return new Set(rows.map((r) => r.provider));
+}
+
+/** Der Name aus users — fuer die Anrede in der Willkommensnachricht (lib/einrichtenAbschluss.ts). */
+export async function getUserName(userId: string): Promise<string | null> {
+  const [row] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
+  return row?.name?.trim() || null;
 }
 
 export async function getConnections(userId: string) {
@@ -4465,6 +4478,11 @@ export async function resetCoachKnowledge(userId: string) {
       preferences: "",
       methodologyPreference: "",
       coachIntroCompleted: false,
+      // Der Neustart fuehrt in die Einrichtung (/einrichten) — ab Schritt 3:
+      // Geraete und Koerperdaten bleiben, deshalb gilt "koerper" als erledigt.
+      // setup_completed_at bleibt bewusst stehen — es ist der Anker der
+      // Probezeit, und ein Neustart des Kennenlernens startet die nicht neu.
+      setupSchritt: "koerper",
       planPhaseLabel: null,
       planPhaseFocus: null,
       planMacroOutlook: null,

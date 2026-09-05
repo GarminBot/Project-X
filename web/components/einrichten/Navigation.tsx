@@ -34,11 +34,21 @@ export default function Navigation({
   spaeterText,
   /** Warum es noch nicht weitergeht — deaktiviert "Weiter" und zeigt den Grund. */
   blockiert,
+  /**
+   * Laeuft VOR dem Merken des Schritts — fuer Schritte, deren Arbeit erst beim
+   * Weiterklicken passiert (Schritt 8 zerlegt den Freitext). Ein { ok: false }
+   * haelt den Athleten hier, mit dem Grund.
+   */
+  vorWeiter,
+  /** Was der Knopf zeigt, waehrend vorWeiter laeuft ("Ich lese das gerade…"). */
+  wartetext,
 }: {
   schritt: SchrittId;
   weiterText?: string;
   spaeterText?: string;
   blockiert?: string | null;
+  vorWeiter?: () => Promise<{ ok: boolean; text?: string }>;
+  wartetext?: string;
 }) {
   const router = useRouter();
   const [laeuft, starte] = useTransition();
@@ -49,6 +59,13 @@ export default function Navigation({
     setFehler(null);
     starte(async () => {
       try {
+        if (vorWeiter) {
+          const v = await vorWeiter();
+          if (!v.ok) {
+            setFehler(v.text ?? "Das hat nicht geklappt.");
+            return;
+          }
+        }
         const r = await merkeSchritt(schritt);
         if (!r.ok) {
           setFehler(r.text ?? "Das hat nicht geklappt.");
@@ -84,7 +101,7 @@ export default function Navigation({
             </button>
           ) : null}
           <button type="button" onClick={weiter} disabled={laeuft || Boolean(blockiert)} className={KNOPF_PRIMAER}>
-            {laeuft ? "Einen Moment…" : weiterText}
+            {laeuft ? (wartetext ?? "Einen Moment…") : weiterText}
           </button>
         </div>
       </div>

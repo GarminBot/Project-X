@@ -10,8 +10,23 @@
 // Wochenraster. Alle drei schreiben ueber die bestehenden Funktionen in
 // lib/repo.ts und lib/skeleton.ts — keine zweite Wahrheit.
 
+import { revalidatePath } from "next/cache";
 import { requireUser } from "./auth";
-import { addRace, deleteRace, getAthleteProfile, getRaces, updateAthleteProfile } from "./repo";
+import {
+  addMemoryEntry,
+  addRace,
+  deleteMemoryEntry,
+  deleteRace,
+  getAthleteProfile,
+  getRaces,
+  MEMO_SOURCE,
+  updateAthleteProfile,
+} from "./repo";
+import { extractTrainingHistoryFromDokument, type DokumentTeil } from "./trainingHistory";
+import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
+import { deferPlanRegeneration } from "./plan";
+import { verarbeiteGesundheit, zerlegeFreitext, type GesundheitErgebnis } from "./einrichtenGesundheit";
+import { sendeWillkommen, type WillkommenErgebnis } from "./einrichtenAbschluss";
 import { mergeSkelett } from "./skeleton";
 import { istSport } from "./framework";
 import { todayIsoIn, zeitzoneOderZurich } from "./time";
@@ -110,4 +125,162 @@ export async function speichereSkelett(raster: RasterTag[]): Promise<{ ok: boole
   const neu = mergeSkelett(profil.trainingSkeleton, patch, entfernen, { quelle: "profil", wortlaut });
   await updateAthleteProfile(user.sub, { trainingSkeleton: neu });
   return { ok: true };
+}
+
+// ── SCHRITT 8: GESUNDHEIT UND SONSTIGES ──────────────────────────────────────
+
+/**
+ * Speichert den Freitext zuerst roh, zerlegt ihn dann in Eintraege
+ * (lib/einrichtenGesundheit.ts). Laeuft inline — der Athlet sieht "Ich lese
+ * das gerade"; scheitert die Zerlegung, bleibt der rohe Eintrag und es geht
+ * trotzdem weiter.
+ */
+export async function speichereGesundheit(text: string): Promise<({ ok: true } & GesundheitErgebnis) | { ok: false; text: string }> {
+  const user = await requireUser();
+  try {
+    const r = await verarbeiteGesundheit(text, {
+      speichere: (content, source) => addMemoryEntry(user.sub, content, source),
+      loesche: (id) => deleteMemoryEntry(user.sub, id),
+      zerlege: (t) => zerlegeFreitext(user.sub, t),
+      profil: async () => {
+        const p = await getAthleteProfile(user.sub);
+        return { methodologyPreference: p.methodologyPreference, constraints: p.constraints };
+      },
+      patchProfil: (patch) => updateAthleteProfile(user.sub, patch),
+    });
+    revalidatePath("/profil");
+    return { ok: true, ...r };
+  } catch (err) {
+    console.error(`speichereGesundheit(${user.sub}):`, err);
+    return { ok: false, text: "Speichern fehlgeschlagen. Bitte nochmal." };
+  }
+}
+
+/** Einen Gedaechtnis-Eintrag entfernen — Schritt 8 und die Zusammenfassung. */
+export async function loescheEintrag(id: string): Promise<{ ok: boolean; text?: string }> {
+  const user = await requireUser();
+  try {
+    await deleteMemoryEntry(user.sub, id);
+    revalidatePath("/profil");
+    return { ok: true };
+  } catch (err) {
+    console.error(`loescheEintrag(${user.sub}):`, err);
+    return { ok: false, text: "Löschen fehlgeschlagen." };
+  }
+}
+
+// ── SCHRITT 9: BESTEHENDER PLAN ──────────────────────────────────────────────
+
+/** 4 MB — dieselbe Grenze wie die Anhaenge im Chat (app/api/coach/route.ts). */
+const MAX_DOKUMENT_BYTES = 4 * 1024 * 1024;
+
+const FREMDPLAN_MEMO = (quelle: string) =>
+  `Trainiert nach einem mitgebrachten Plan (${quelle}) — Uebergang SANFT gestalten: zunaechst unveraendert weiterfuehren, Anpassungen nur schrittweise und begruendet.`;
+
+/**
+ * Nimmt einen mitgebrachten Plan als PDF oder Foto entgegen — derselbe Weg
+ * wie im Chat: auswerten, als Gedaechtnis-Eintrag "pdf:<name>" ablegen, dazu
+ * aerztliche Einschraenkungen und Testwerte wie dort. Die Fremdplan-Regel in
+ * lib/phasePlan.ts greift dann bei der Planerstellung.
+ *
+ * Laeuft INLINE (die Seite traegt maxDuration 300): ein Plan, den der Athlet
+ * gerade hochgeladen hat, ist der Inhalt seines Schritts — ein stiller
+ * Hintergrundlauf, dessen Ausgang niemand sieht, waere hier der schlimmste
+ * Fall (siehe die Begruendung in lib/trainingHistory.ts, notwendig: true).
+ */
+export async function ladePlanHoch(e: {
+  name: string;
+  mediaType: string;
+  base64: string;
+}): Promise<{ ok: true; zeichen: number; id: string | null; hinweis: string | null } | { ok: false; text: string }> {
+  const user = await requireUser();
+  const name = (e.name || "Plan").trim().slice(0, 120);
+  if ((e.base64.length * 3) / 4 > MAX_DOKUMENT_BYTES) return { ok: false, text: `${name} ist zu gross (max. 4 MB).` };
+  let teil: DokumentTeil;
+  if (e.mediaType === "application/pdf") teil = { art: "dokument", mediaType: "application/pdf", base64: e.base64 };
+  else if (e.mediaType === "image/jpeg" || e.mediaType === "image/png" || e.mediaType === "image/webp")
+    teil = { art: "bild", mediaType: e.mediaType, base64: e.base64 };
+  else return { ok: false, text: `${name}: nur PDF oder Foto (JPEG, PNG, WebP).` };
+
+  const result = await extractTrainingHistoryFromDokument(teil, user.sub);
+  if (!result.ok) return { ok: false, text: `${name}: ${result.error}` };
+
+  const id = await addMemoryEntry(user.sub, `${name}:\n${result.summary}`, `pdf:${name}`);
+  const arzt = arztText(result.werte, name);
+  if (arzt) await addMemoryEntry(user.sub, arzt, QUELLE_ARZT);
+  const vorschlag = vorschlagsText(result.werte, name);
+  if (vorschlag) await addMemoryEntry(user.sub, vorschlag, QUELLE_VORSCHLAG);
+  // Das Memo, das im Chat manage_memory schrieb: der Plan wird weitergefuehrt,
+  // nicht ersetzt. MEMO_SOURCE ersetzt eine Beinahe-Dublette statt zu stapeln.
+  await addMemoryEntry(user.sub, FREMDPLAN_MEMO(name), MEMO_SOURCE);
+  revalidatePath("/profil");
+  return {
+    ok: true,
+    zeichen: result.summary.length,
+    id,
+    hinweis:
+      [
+        vorschlag ? "Testwerte habe ich mir notiert — der Coach übernimmt sie erst nach Rücksprache." : "",
+        arzt ? "Die ärztliche Einschränkung gilt ab sofort." : "",
+      ]
+        .filter(Boolean)
+        .join(" ") || null,
+  };
+}
+
+/** Ein abgetippter oder eingefuegter Plan — ohne Modell, direkt ins Gedaechtnis. */
+export async function speicherePlanText(text: string): Promise<{ ok: true; id: string | null } | { ok: false; text: string }> {
+  const user = await requireUser();
+  const t = text.trim();
+  if (!t) return { ok: false, text: "Der Text ist leer." };
+  try {
+    const id = await addMemoryEntry(user.sub, `Mitgebrachter Plan (Text):\n${t.slice(0, 12_000)}`, "plan:text");
+    await addMemoryEntry(user.sub, FREMDPLAN_MEMO("Text"), MEMO_SOURCE);
+    revalidatePath("/profil");
+    return { ok: true, id };
+  } catch (err) {
+    console.error(`speicherePlanText(${user.sub}):`, err);
+    return { ok: false, text: "Speichern fehlgeschlagen. Bitte nochmal." };
+  }
+}
+
+// ── SCHRITT 10: ABSCHLUSS ────────────────────────────────────────────────────
+
+/**
+ * "Los geht's": setzt coachIntroCompleted UND setup_completed_at in EINEM
+ * Update, stoesst die Planung an und schreibt die Willkommensnachricht.
+ *
+ * Ein zweiter Aufruf (Doppelklick, zweiter Tab) ist harmlos: das Flag ist
+ * dann schon gesetzt, die Nachricht ist ueber sent_notifications genau einmal
+ * reserviert.
+ */
+export async function schliesseEinrichtungAb(): Promise<{ ok: boolean; text?: string; willkommen?: WillkommenErgebnis }> {
+  const user = await requireUser();
+  try {
+    const profil = await getAthleteProfile(user.sub);
+    if (!profil.coachIntroCompleted) {
+      await updateAthleteProfile(user.sub, {
+        coachIntroCompleted: true,
+        setupCompletedAt: new Date(),
+        setupSchritt: "abschluss",
+      });
+      // Der bestehende Weg — deferPlanRegeneration prueft das Flag frisch und
+      // sieht es jetzt gesetzt. Die Auto-Push-Einstellung der Uhr bleibt
+      // massgeblich (kein forcePush): das hier ist kein ausdruecklicher
+      // "jetzt auf die Uhr"-Moment.
+      deferPlanRegeneration(user.sub, "Einrichtung abgeschlossen");
+    }
+    // Inline, mit eigener Frist: der Athlet landet auf dem Dashboard und
+    // liest die Nachricht dort sofort — ein Hintergrundlauf haette sie erst
+    // beim naechsten Neuladen gezeigt.
+    const willkommen = await sendeWillkommen(user.sub, (user.name ?? "").trim().split(/\s+/)[0] ?? "");
+    revalidatePath("/");
+    revalidatePath("/plan");
+    revalidatePath("/coach");
+    revalidatePath("/profil");
+    return { ok: true, willkommen };
+  } catch (err) {
+    console.error(`schliesseEinrichtungAb(${user.sub}):`, err);
+    return { ok: false, text: "Der Abschluss hat nicht geklappt. Bitte nochmal." };
+  }
 }

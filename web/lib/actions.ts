@@ -1142,7 +1142,9 @@ export async function resetCoachKnowledgeAction() {
   revalidatePath("/plan");
   revalidatePath("/profil");
   revalidatePath("/coach");
-  redirect("/kennenlernen");
+  // Die Einrichtung uebernimmt ab Schritt 3 (resetCoachKnowledge setzt
+  // setup_schritt auf "koerper"); /kennenlernen leitet ohnehin nur noch dorthin.
+  redirect("/einrichten");
 }
 
 export async function updateMorningBriefingAction(formData: FormData) {

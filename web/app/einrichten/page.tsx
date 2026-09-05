@@ -46,8 +46,24 @@ import SchrittErfahrung from "@/components/einrichten/SchrittErfahrung";
 import SchrittZiel from "@/components/einrichten/SchrittZiel";
 import SchrittZeit from "@/components/einrichten/SchrittZeit";
 import SchrittCoach from "@/components/einrichten/SchrittCoach";
+import SchrittGesundheit from "@/components/einrichten/SchrittGesundheit";
+import SchrittPlan from "@/components/einrichten/SchrittPlan";
+import SchrittAbschluss, { type Zeile } from "@/components/einrichten/SchrittAbschluss";
+import { getMemoryEntries } from "@/lib/repo";
+import { QUELLE_ONBOARDING } from "@/lib/einrichtenGesundheit";
+import { LEVELS } from "@/lib/framework";
+import { nameFuerStil, stilFuer } from "@/lib/coachStil";
+import { STUNDEN_OPTIONEN } from "@/lib/einrichten";
 
 export const metadata = { title: "Einrichtung — AI-Coach" };
+// Die Server-Aktionen dieser Seite laufen unter DIESER Frist: Schritt 9 wertet
+// ein PDF oder Foto ueber das Modell aus (10-60 s), Schritt 10 laesst den
+// Coach die erste Nachricht schreiben. Dieselbe Begruendung wie bei
+// app/api/coach/route.ts — Fluid compute erlaubt 300 s auch im Hobby-Tarif.
+export const maxDuration = 300;
+
+/** Herkunft eines Dokuments im Gedaechtnis (Schritt 9). */
+const DOKUMENT_QUELLE = /^(pdf|phaseplan|plan):/;
 
 type Params = { schritt?: string; connected?: string; verbunden?: string; error?: string; linked?: string; code?: string };
 
@@ -255,15 +271,96 @@ async function Inhalt({
       );
     }
 
-    default:
-      // Gesundheit, Plan und Abschluss kommen in Phase 3 des Auftrags.
+    case "gesundheit": {
+      const memory = await getMemoryEntries(userId);
       return (
-        <div>
-          <div className="rounded-2xl border border-dashed border-hairline px-4 py-6 text-[13px] text-faint">
-            Dieser Schritt ({schritt}) wird gerade gebaut.
-          </div>
-          <Navigation schritt={schritt} />
-        </div>
+        <SchrittGesundheit
+          eintraege={memory.filter((m) => m.source === QUELLE_ONBOARDING).map((m) => ({ id: m.id, text: m.content }))}
+        />
       );
+    }
+
+    case "plan": {
+      const memory = await getMemoryEntries(userId);
+      return (
+        <SchrittPlan
+          dokumente={memory
+            .filter((m) => DOKUMENT_QUELLE.test(m.source))
+            .map((m) => ({ id: m.id, name: m.source.replace(DOKUMENT_QUELLE, "") === "text" ? "Abgetippter Plan" : m.source.replace(DOKUMENT_QUELLE, "") }))}
+        />
+      );
+    }
+
+    case "abschluss": {
+      const [status, races, memory, gewicht] = await Promise.all([
+        verbindungsStatusFuer(userId),
+        getRaces(userId),
+        getMemoryEntries(userId),
+        getLatestWeight(userId),
+      ]);
+      const quellen = verbundeneQuellen(status);
+      const sportName = (id: string) => SPORTS.find((s) => s.id === id)?.label ?? id;
+      const levelName = LEVELS.find((l) => l.id === profile.level)?.label ?? profile.level;
+      const rennen = races.filter((r) => r.kind !== "trainingslager" && r.date >= heute).sort((a, b) => a.date.localeCompare(b.date));
+      const stunden = STUNDEN_OPTIONEN.find((o) => o.id === stundenOptionFuer(profile.weeklyGoalHours))?.label;
+      const koerper = [
+        profile.birthYear ? `Jahrgang ${profile.birthYear}` : null,
+        profile.heightCm ? `${profile.heightCm} cm` : null,
+        gewicht?.weightKg != null ? `${gewicht.weightKg} kg` : null,
+        profile.sex === "m" ? "männlich" : profile.sex === "w" ? "weiblich" : null,
+      ].filter(Boolean);
+      const zeilen: Zeile[] = [
+        { schritt: "geraete", label: "Geräte", wert: quellen.length > 0 ? quellen.map((q) => ANBIETER_NAMEN[q] ?? q).join(", ") : "noch keins verbunden" },
+        { schritt: "koerper", label: "Über dich", wert: koerper.length > 0 ? koerper.join(" · ") : "keine Angaben" },
+        {
+          schritt: "sport",
+          label: "Sportarten",
+          wert: sportName(profile.sport) + (profile.secondarySports.length > 0 ? `, dazu ${profile.secondarySports.map(sportName).join(", ")}` : ""),
+        },
+        { schritt: "erfahrung", label: "Level", wert: levelName + (profile.trainingAgeYears != null ? ` · ${profile.trainingAgeYears} Jahre Training` : "") },
+        {
+          schritt: "ziel",
+          label: "Ziel",
+          // Ein Wettkampf, den der Zieltext schon nennt (Schritt 5 setzt ihn
+          // als Vorlage ein), steht nicht ein zweites Mal daneben.
+          wert:
+            (profile.goal.trim() || "—") +
+            (rennen.filter((r) => !profile.goal.includes(r.name)).length > 0
+              ? ` · ${rennen
+                  .filter((r) => !profile.goal.includes(r.name))
+                  .map((r) => `${r.name} (${r.date.split("-").reverse().join(".")}, Prio ${r.priority})`)
+                  .join("; ")}`
+              : ""),
+        },
+        {
+          schritt: "zeit",
+          label: "Zeit",
+          wert: (stunden ?? "nicht angegeben") + (profile.trainingSkeleton?.wortlaut ? ` · ${profile.trainingSkeleton.wortlaut}` : ""),
+        },
+        {
+          schritt: "coach",
+          label: "Coach",
+          wert:
+            nameFuerStil(stilFuer(profile).style) +
+            (profile.morningBriefingEnabled
+              ? ` · Morgengruss${profile.morningBriefingTime ? ` ab ${profile.morningBriefingTime}` : " nach dem Aufwachen"}`
+              : " · kein Morgengruss") +
+            (status.telegram?.verbunden ? " · Telegram" : ""),
+        },
+      ];
+      const eintraege = memory
+        .filter((m) => m.source === QUELLE_ONBOARDING || DOKUMENT_QUELLE.test(m.source) || m.source === "arzt")
+        .map((m) => ({
+          id: m.id,
+          text: DOKUMENT_QUELLE.test(m.source)
+            ? (m.source.replace(DOKUMENT_QUELLE, "") === "text" ? "Abgetippter Plan" : m.source.replace(DOKUMENT_QUELLE, ""))
+            : m.content,
+          art: DOKUMENT_QUELLE.test(m.source) ? ("dokument" as const) : ("gemerkt" as const),
+        }));
+      return <SchrittAbschluss zeilen={zeilen} eintraege={eintraege} coachName={nameFuerStil(stilFuer(profile).style)} />;
+    }
+
+    default:
+      return <Navigation schritt={schritt} />;
   }
 }

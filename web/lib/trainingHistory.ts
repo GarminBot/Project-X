@@ -191,8 +191,29 @@ function lesbarerFehler(err: unknown): string {
   return "Die Datei konnte ich nicht auswerten. Versuch es nochmal, oder schick mir den Inhalt als Text.";
 }
 
+/**
+ * Ein Dokument fuer die Auswertung: ein PDF oder ein FOTO (abfotografierter
+ * Plan, Screenshot einer App). Beide nehmen denselben Weg — das Modell liest
+ * das Bild direkt (GLM und Claude koennen das, DeepSeek nicht; die Sperre
+ * sitzt in lib/llm/strukturiert.ts). Ein Foto ist seit dem Chat-Onboarding
+ * ein normaler Fall: "Trainierst du schon nach einem Plan? Schick ihn mir —
+ * Text, PDF oder Foto." Die Einrichtung (/einrichten, Schritt 9) nimmt
+ * dieselbe Funktion.
+ */
+export type DokumentTeil =
+  | { art: "dokument"; mediaType: "application/pdf"; base64: string }
+  | { art: "bild"; mediaType: "image/jpeg" | "image/png" | "image/webp"; base64: string };
+
 export async function extractTrainingHistoryFromPdf(
   base64Pdf: string,
+  /** Fuer Kostenzeile UND Modellwahl des Athleten. Ohne ihn: Code-Vorgabe, kein Protokoll. */
+  userId?: string,
+): Promise<PdfExtractionResult> {
+  return extractTrainingHistoryFromDokument({ art: "dokument", mediaType: "application/pdf", base64: base64Pdf }, userId);
+}
+
+export async function extractTrainingHistoryFromDokument(
+  teil: DokumentTeil,
   /** Fuer Kostenzeile UND Modellwahl des Athleten. Ohne ihn: Code-Vorgabe, kein Protokoll. */
   userId?: string,
 ): Promise<PdfExtractionResult> {
@@ -261,8 +282,14 @@ export async function extractTrainingHistoryFromPdf(
       system:
         "Du liest ein Dokument mit Trainingsinformationen eines Athleten (z.B. ein bisheriger Trainingsplan, Coach-Anweisungen, Trainingstagebuch, eine Übergabe von einem früheren Coach). Gib die für einen Trainingscoach relevanten Inhalte so VOLLSTÄNDIG und KONKRET wie möglich auf Deutsch wieder — Trainingsstruktur/-methodik, wiederkehrende feste Termine (z.B. Vereinstraining an bestimmten Wochentagen), Umfänge/Intensitäten je Phase, Verfügbarkeit, explizit genannte Vorlieben oder Einschränkungen, Ziele, Zeitrahmen. Kürze NICHT künstlich zusammen, um Platz zu sparen — Vollständigkeit hat Vorrang vor Kürze, dieser Text ist das dauerhafte Gedächtnis des Coaches über den Athleten. Gliedere strukturiert (Abschnitte/Stichpunkte). Nenne nur, was tatsächlich im Dokument steht — erfinde nichts und interpretiere nicht über den Text hinaus. Trag zusätzlich unter \"werte\" die konkreten Zahlen ein, die WÖRTLICH im Dokument stehen (Testergebnisse, Schwellen, Gewicht) — setze jedes Feld auf null, dessen Zahl nicht dasteht, und leite nichts her. Ärztliche Einschränkungen gehören wörtlich in das dafür vorgesehene Feld, weil sie bindend sind.",
       inhalt: [
-        { art: "dokument", mediaType: "application/pdf", base64: base64Pdf },
-        { art: "text", text: "Gib den Inhalt dieses Dokuments vollständig und strukturiert für den Trainingscoach wieder." },
+        teil,
+        {
+          art: "text",
+          text:
+            teil.art === "bild"
+              ? "Das ist ein Foto oder Screenshot eines Trainingsplans bzw. von Trainingsunterlagen. Lies alles Lesbare vollständig und strukturiert für den Trainingscoach heraus — Wochentage, Einheiten, Umfänge, Intensitäten, Termine. Was nicht lesbar ist, lässt du weg, statt zu raten."
+              : "Gib den Inhalt dieses Dokuments vollständig und strukturiert für den Trainingscoach wieder.",
+        },
       ],
     });
 
