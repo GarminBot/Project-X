@@ -15,6 +15,10 @@ import { useEffect, useState } from "react";
 // aktuellen Uhrzeit ab und gehört damit nicht ins Server-Rendering (dort wäre
 // der Wert ab dem Moment des Ausslieferns veraltet — und die Uhr des Servers
 // ist nicht die des Betrachters).
+//
+// Klartext-Sprache: kein farbiger Kasten, sondern ein Steg links — grün,
+// solange der Takt hält, sonst in der Warnfarbe. Dieselbe Optik wie der
+// Hinweis-Baustein des Dashboards.
 export default function BackgroundCheckStatus({ lastCheckAtIso }: { lastCheckAtIso: string | null }) {
   const [minutesAgo, setMinutesAgo] = useState<number | null>(null);
 
@@ -27,44 +31,39 @@ export default function BackgroundCheckStatus({ lastCheckAtIso }: { lastCheckAtI
   }, [lastCheckAtIso]);
 
   const healthy = minutesAgo != null && minutesAgo <= 30;
+  const code = "rounded-[4px] border border-hairline px-1 font-mono text-[11.5px]";
 
   return (
-    <div
-      className={`rounded-2xl border p-4 text-sm ${
-        healthy ? "border-brand/30 bg-brand/5" : "border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40"
-      }`}
-    >
-      <p className="font-medium">Automatische Prüfung im Hintergrund</p>
+    <div className={`border-l-2 py-0.5 pl-3 text-[13.5px] leading-relaxed text-muted ${healthy ? "border-brand/60" : "border-amber-500/70"}`}>
+      <p className="font-medium text-ink">Automatische Prüfung im Hintergrund</p>
       {!lastCheckAtIso ? (
-        <p className="mt-1 text-zinc-700 dark:text-zinc-300">
-          Bisher noch nie gelaufen. Dadurch kommt eine Trainings-Rückmeldung nur, wenn du das
-          Dashboard selbst öffnest.
+        <p className="mt-1">
+          Bisher noch nie gelaufen. Dadurch kommt eine Trainings-Rückmeldung nur, wenn jemand das
+          Dashboard selbst öffnet.
           <br />
           <br />
-          <strong>So findest du die Ursache:</strong> öffne{" "}
-          <code className="rounded bg-surface px-1">/api/cron/activity-check?secret=DEIN_CRON_SECRET</code> im
-          Browser. Kommt eine JSON-Antwort mit <code className="rounded bg-surface px-1">ok: true</code>, sind
-          Endpunkt und Geheimnis in Ordnung — dann liegt es am Auslöser (GitHub → Actions →
-          &quot;Aktivitäts-Check&quot;: läuft der Zeitplan, sind die Läufe grün?). Kommt{" "}
-          <code className="rounded bg-surface px-1">Unauthorized</code>, stimmt{" "}
-          <code className="rounded bg-surface px-1">CRON_SECRET</code> auf Vercel nicht mit dem überein, das du
-          eingibst.
+          <strong className="text-ink">So findest du die Ursache:</strong> öffne{" "}
+          <code className={code}>/api/cron/activity-check?secret=DEIN_CRON_SECRET</code> im Browser. Kommt eine
+          JSON-Antwort mit <code className={code}>ok: true</code>, sind Endpunkt und Geheimnis in Ordnung — dann
+          liegt es am Auslöser (GitHub → Actions → &quot;Aktivitäts-Check&quot;: läuft der Zeitplan, sind die Läufe
+          grün?). Kommt <code className={code}>Unauthorized</code>, stimmt <code className={code}>CRON_SECRET</code>{" "}
+          auf Vercel nicht mit dem überein, das du eingibst.
         </p>
       ) : minutesAgo == null ? (
-        <p className="mt-1 text-zinc-500">Wird geprüft…</p>
+        <p className="mt-1 text-faint">Wird geprüft…</p>
       ) : healthy ? (
-        <p className="mt-1 text-zinc-700 dark:text-zinc-300">
+        <p className="mt-1">
           Läuft — zuletzt vor {minutesAgo < 1 ? "weniger als einer Minute" : `${minutesAgo} Minuten`}. Neue
           Trainings werden auch ohne Seitenaufruf erkannt.
         </p>
       ) : (
-        <p className="mt-1 text-zinc-700 dark:text-zinc-300">
-          Zuletzt vor {minutesAgo} Minuten — erwartet wären höchstens 10. Dein Besuch eben hat den
-          Sync bereits nachgeholt. Für einen garantierten Takt auch ganz ohne Besuche muss ein
-          externer Cron-Dienst (z.B. das kostenlose cron-job.org) alle 10 Minuten auf{" "}
-          <code className="rounded bg-surface px-1">/api/cron/activity-check?secret=…</code> zeigen —
-          Anleitung in DEPLOYMENT.md, Abschnitt &quot;Garantierter Hintergrund-Takt&quot;. Steht hier
-          dauerhaft ein grosser Wert, läuft dieser Dienst nicht.
+        <p className="mt-1">
+          Zuletzt vor {minutesAgo} Minuten — erwartet wären höchstens 10. Dein Besuch eben hat den Sync
+          bereits nachgeholt. Für einen garantierten Takt auch ganz ohne Besuche muss ein externer
+          Cron-Dienst (z.B. das kostenlose cron-job.org) alle 10 Minuten auf{" "}
+          <code className={code}>/api/cron/activity-check?secret=…</code> zeigen — Anleitung in DEPLOYMENT.md,
+          Abschnitt &quot;Garantierter Hintergrund-Takt&quot;. Steht hier dauerhaft ein grosser Wert, läuft dieser
+          Dienst nicht.
         </p>
       )}
     </div>

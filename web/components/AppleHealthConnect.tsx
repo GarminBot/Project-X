@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useState, useSyncExternalStore } from "react";
+import { useActionState, useState, useSyncExternalStore, type ReactNode } from "react";
 import { connectAppleHealthAction } from "@/lib/actions";
 import { HAE_AUTOMATIONEN, haeDeepLink } from "@/lib/healthAutoExportLink";
 import { APPLE_SHORTCUT_NAME, shortcutEinrichtenLink } from "@/lib/appleShortcutLink";
 import { SYNC_APP_NAME } from "@/lib/syncAppLink";
+import { Hinweis } from "@/components/dashboard/Bausteine";
+import { tonKlasse } from "@/components/analytics/klartext/Rahmen";
 
 // Apple/HealthKit bietet KEINE Web-OAuth-Schnittstelle und keinen
 // serverseitigen Zugriff (developer.apple.com/documentation/healthkit):
@@ -33,6 +35,14 @@ import { SYNC_APP_NAME } from "@/lib/syncAppLink";
 // nicht oeffnen, und ein Button, der wortlos nichts macht, ist schlimmer als
 // keiner. Deshalb wird das Geraet erkannt und am Desktop stattdessen der Weg
 // aufs iPhone gezeigt.
+//
+// ── ERSCHEINUNG: KLARTEXT ────────────────────────────────────────────────────
+// Dieselbe Sprache wie /profil und das Dashboard: Haarlinien statt Karten,
+// Beschriftungen in Kapitaelchen, Pillen-Knoepfe, Adressen in Mono mit
+// Haarlinien-Rahmen. Warnungen laufen ueber `Hinweis` (ein Steg links, keine
+// Farbflaeche), Erfolg ist nur eine Textfarbe (tonKlasse "gut"). Jede Zeile
+// aus Text und Aktion darf auf dem Handy umbrechen — nichts erzwingt ein
+// Nebeneinander.
 /**
  * Was zuletzt am Ingest-Endpunkt ankam (lib/repo.ts merkeAppleHealthEingang).
  * Ohne diese Anzeige liess sich "hat es funktioniert?" nur durch eine
@@ -76,25 +86,40 @@ type SyncAppStand = {
 const SYNC_APP_GELB_MIN = 6 * 60;
 const SYNC_APP_ROT_MIN = 24 * 60;
 
+// ── DIE BAUSTEINE DER ERSCHEINUNG ───────────────────────────────────────────
+const EYEBROW = "text-[11px] font-medium uppercase tracking-[0.11em] text-faint";
+const KNOPF_VOLL =
+  "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+const KNOPF_LEISE =
+  "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60";
+const CODE_INLINE = "rounded-[4px] border border-hairline px-1 py-px font-mono text-[11.5px] text-ink";
+const ADRESSE = "block break-all rounded-[6px] border border-hairline px-2.5 py-1.5 font-mono text-[12px] text-ink";
+const LISTE = "list-decimal pl-5 marker:text-faint";
+/** Eine Zeile aus Aktion(en) unter einem Text: die Knoepfe brechen auf dem Handy um, statt zu quetschen. */
+const AKTIONEN = "mt-2 flex flex-wrap items-center gap-x-3 gap-y-2";
+/** Ein Abschnitt unter dem vorigen — Haarlinie statt Karte. */
+const ABSCHNITT = "mt-4 border-t border-hairline pt-4";
+
 function SyncAppStatus({ syncApp }: { syncApp: SyncAppStand }) {
   if (!syncApp) return null;
-  const ton =
-    syncApp.veraltetMin <= SYNC_APP_GELB_MIN
-      ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-      : syncApp.veraltetMin <= SYNC_APP_ROT_MIN
-        ? "bg-amber-500/10 text-amber-700 dark:text-amber-500"
-        : "bg-rose-500/10 text-rose-700 dark:text-rose-400";
+  const text: ReactNode = (
+    <>
+      Sync-App: letzter Lauf <strong>{syncApp.wann}</strong> ({syncApp.trigger}), {syncApp.samples}{" "}
+      {syncApp.samples === 1 ? "Wert" : "Werte"} · Version {syncApp.app}
+      {syncApp.veraltetMin > SYNC_APP_ROT_MIN
+        ? " — seit über einem Tag nichts. Öffne die App einmal: wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder."
+        : syncApp.veraltetMin > SYNC_APP_GELB_MIN
+          ? " — schon eine Weile her; beim nächsten Entsperren oder Öffnen liefert sie nach."
+          : ""}
+    </>
+  );
+  // Frisch = nur eine Textfarbe. Erst wenn die Spur abreisst, kommt der Steg.
+  if (syncApp.veraltetMin <= SYNC_APP_GELB_MIN) {
+    return <p className={`mt-2 text-[13px] leading-snug ${tonKlasse("gut")}`}>{text}</p>;
+  }
   return (
-    <div className={`mt-2 rounded-lg p-2 text-xs ${ton}`}>
-      <p>
-        Sync-App: letzter Lauf <strong>{syncApp.wann}</strong> ({syncApp.trigger}), {syncApp.samples}{" "}
-        {syncApp.samples === 1 ? "Wert" : "Werte"} · Version {syncApp.app}
-        {syncApp.veraltetMin > SYNC_APP_ROT_MIN
-          ? " — seit über einem Tag nichts. Öffne die App einmal: wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder."
-          : syncApp.veraltetMin > SYNC_APP_GELB_MIN
-            ? " — schon eine Weile her; beim nächsten Entsperren oder Öffnen liefert sie nach."
-            : ""}
-      </p>
+    <div className="mt-2">
+      <Hinweis art={syncApp.veraltetMin <= SYNC_APP_ROT_MIN ? "warnung" : "gefahr"}>{text}</Hinweis>
     </div>
   );
 }
@@ -105,11 +130,13 @@ function EingangsStatus({ eingang, syncApp = null }: { eingang: Eingang; syncApp
       <>
         <SyncAppStatus syncApp={syncApp} />
         {!syncApp ? (
-          <p className="mt-2 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-500">
-            Bisher ist hier noch <strong>nichts angekommen</strong>. Läuft die Automatisierung laut App
-            bereits, stimmt vermutlich das Token nicht — dann oben neu einrichten. Ein Aufruf mit falschem
-            Token lässt sich keinem Konto zuordnen und taucht deshalb auch hier nicht auf.
-          </p>
+          <div className="mt-2">
+            <Hinweis art="warnung">
+              Bisher ist hier noch <strong>nichts angekommen</strong>. Läuft die Automatisierung laut App
+              bereits, stimmt vermutlich das Token nicht — dann oben neu einrichten. Ein Aufruf mit falschem
+              Token lässt sich keinem Konto zuordnen und taucht deshalb auch hier nicht auf.
+            </Hinweis>
+          </div>
         ) : null}
       </>
     );
@@ -119,40 +146,44 @@ function EingangsStatus({ eingang, syncApp = null }: { eingang: Eingang; syncApp
   const { wann, ignoriert, jeErkannt, erfolgWann, erfolgAnzahl } = eingang;
   const frisch = (eingang.veraltetMin ?? 0) <= VERALTET_MIN;
   const gut = eingang.ergebnis === "gespeichert" && frisch;
-  return (
+
+  const zeile: ReactNode = (
     <>
-    <SyncAppStatus syncApp={syncApp} />
-    <div
-      className={`mt-2 space-y-1 rounded-lg p-2 text-xs ${
-        gut
-          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-          : "bg-amber-500/10 text-amber-700 dark:text-amber-500"
-      }`}
-    >
-      <p>
-        Letzter Eingang <strong>{wann}</strong>:{" "}
-        {eingang.ergebnis === "gespeichert"
-          ? `${eingang.gespeichert ?? 0} ${eingang.gespeichert === 1 ? "Eintrag" : "Einträge"} gespeichert`
-          : eingang.ergebnis === "ohne werte"
-            ? "kam an, enthielt aber nichts, was wir auswerten"
-            : "kam an, war aber nicht lesbar"}
-        {!frisch ? " — seither ist nichts mehr gekommen." : ""}
-      </p>
-      {/* Der letzte ERFOLG getrennt vom letzten Eingang. Wer zwei
-          Automatisierungen hat (z.B. stündlich Schritte, täglich Ernährung),
-          sah vorher immer nur die häufige — und damit dauerhaft "ohne Werte",
-          obwohl die andere sauber lieferte. */}
-      {erfolgWann && eingang.ergebnis !== "gespeichert" ? (
-        <p>
+      Letzter Eingang <strong>{wann}</strong>:{" "}
+      {eingang.ergebnis === "gespeichert"
+        ? `${eingang.gespeichert ?? 0} ${eingang.gespeichert === 1 ? "Eintrag" : "Einträge"} gespeichert`
+        : eingang.ergebnis === "ohne werte"
+          ? "kam an, enthielt aber nichts, was wir auswerten"
+          : "kam an, war aber nicht lesbar"}
+      {!frisch ? " — seither ist nichts mehr gekommen." : ""}
+    </>
+  );
+
+  // Die Zusaetze unter der Hauptzeile — dieselben in beiden Stimmungen.
+  const zusaetze: { key: string; node: ReactNode }[] = [];
+  // Der letzte ERFOLG getrennt vom letzten Eingang. Wer zwei
+  // Automatisierungen hat (z.B. stuendlich Schritte, taeglich Ernaehrung),
+  // sah vorher immer nur die haeufige — und damit dauerhaft "ohne Werte",
+  // obwohl die andere sauber lieferte.
+  if (erfolgWann && eingang.ergebnis !== "gespeichert") {
+    zusaetze.push({
+      key: "erfolg",
+      node: (
+        <>
           Zuletzt wirklich gespeichert: <strong>{erfolgWann}</strong>
           {erfolgAnzahl != null ? ` (${erfolgAnzahl})` : ""}.
-        </p>
-      ) : null}
-      {/* Was ankam, aber ungenutzt blieb. Das ist meistens die Erklärung:
-          die Automatisierung schickt Schritte und Kalorien statt Schlaf,
-          Ruhepuls und HRV. */}
-      {ignoriert?.length ? (
-        <p>
+        </>
+      ),
+    });
+  }
+  // Was ankam, aber ungenutzt blieb. Das ist meistens die Erklaerung:
+  // die Automatisierung schickt Schritte und Kalorien statt Schlaf,
+  // Ruhepuls und HRV.
+  if (ignoriert?.length) {
+    zusaetze.push({
+      key: "ignoriert",
+      node: (
+        <>
           Nicht verwertet: {ignoriert.slice(0, 8).join(", ")}
           {ignoriert.length > 8 ? ` und ${ignoriert.length - 8} weitere` : ""}. Die Verbindung
           funktioniert also — es sind nur die falschen Metriken ausgewählt. In der App die
@@ -160,17 +191,45 @@ function EingangsStatus({ eingang, syncApp = null }: { eingang: Eingang; syncApp
           <strong>Sleep Analysis, Resting Heart Rate, Heart Rate Variability, Weight/Body Mass</strong>
           {" "}(für Ernährung zusätzlich Dietary Energy, Carbohydrates, Protein, Total Fat) — danach
           einmal manuell exportieren, dann wird diese Zeile grün.
-        </p>
-      ) : null}
-      {jeErkannt?.length ? <p>Bisher erkannt: {jeErkannt.slice(0, 8).join(", ")}.</p> : null}
-    </div>
+        </>
+      ),
+    });
+  }
+  if (jeErkannt?.length) {
+    zusaetze.push({ key: "erkannt", node: <>Bisher erkannt: {jeErkannt.slice(0, 8).join(", ")}.</> });
+  }
+
+  if (gut) {
+    return (
+      <>
+        <SyncAppStatus syncApp={syncApp} />
+        <div className="mt-2 space-y-1 text-[13px] leading-snug">
+          <p className={tonKlasse("gut")}>{zeile}</p>
+          {zusaetze.map((z) => (
+            <p key={z.key} className="text-muted">
+              {z.node}
+            </p>
+          ))}
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <SyncAppStatus syncApp={syncApp} />
+      <div className="mt-2">
+        <Hinweis art="warnung">
+          <span className="block">{zeile}</span>
+          {zusaetze.map((z) => (
+            <span key={z.key} className="mt-1 block">
+              {z.node}
+            </span>
+          ))}
+        </Hinweis>
+      </div>
     </>
   );
 }
-
-const KNOPF_VOLL =
-  "mt-2 block rounded-full bg-brand px-4 py-2 text-center text-sm font-medium text-brand-foreground hover:opacity-90";
-const KNOPF_RAND = "mt-1 mr-1 rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10";
 
 export default function AppleHealthConnect({
   connected,
@@ -237,48 +296,61 @@ export default function AppleHealthConnect({
     // ein Knopf, der die App auf DIESEM iPhone direkt oeffnet. Der Knopf tut
     // ohne installierte App nichts, deshalb steht die Reihenfolge dabei.
     const syncAppWeg = (
-      <section className="mt-3 rounded-lg border border-brand/40 p-2.5">
-        <p className="font-medium">
-          Sync-App &bdquo;{SYNC_APP_NAME}&ldquo; — alles aus Apple Health, auch im Hintergrund
+      <section className={ABSCHNITT}>
+        <p className={EYEBROW}>Sync-App</p>
+        <p className="mt-1 text-[13.5px] text-ink">
+          &bdquo;{SYNC_APP_NAME}&ldquo; — alles aus Apple Health, auch im Hintergrund
         </p>
-        <p className="mt-1 text-zinc-500">
+        <p className="mt-1 max-w-[80ch]">
           Liest alles, was in Apple Health steht (Apple Watch, Oura, Cronometer, Zyklus-Apps …), und
           schickt es von selbst hierher: sofort bei neuen Daten, solange das iPhone entsperrt ist, und
           sicher bei jedem Öffnen. Kein Kurzbefehl, keine Export-App.
         </p>
-        <ol className="ml-4 mt-2 list-decimal space-y-2">
+        <ol className={`mt-3 space-y-3 ${LISTE}`}>
           <li>
             <strong>App installieren</strong>
             {result.testflightUrl ? (
-              <a href={result.testflightUrl} className={`${KNOPF_VOLL} w-fit`}>
-                Über TestFlight installieren
-              </a>
+              <div className={AKTIONEN}>
+                <a href={result.testflightUrl} className={KNOPF_VOLL}>
+                  Über TestFlight installieren
+                </a>
+              </div>
             ) : (
-              <span className="text-zinc-500"> — der TestFlight-Link folgt, sobald die App bereitsteht (Phase 5).</span>
+              <span> — der TestFlight-Link folgt, sobald die App bereitsteht (Phase 5).</span>
             )}
           </li>
           <li>
             <strong>Koppeln</strong> — mit Token und Adresse, nichts abtippen.
             {istApple ? (
-              <a href={result.pairLink} className={`${KNOPF_VOLL} w-fit`}>
-                Auf diesem iPhone koppeln
-              </a>
+              <div className={AKTIONEN}>
+                <a href={result.pairLink} className={KNOPF_VOLL}>
+                  Auf diesem iPhone koppeln
+                </a>
+              </div>
             ) : (
-              <div className="mt-2 flex flex-wrap items-start gap-3">
+              <div className="mt-2 flex flex-wrap items-start gap-x-4 gap-y-3">
+                {/* Der QR-Code bringt seinen weissen Grund selbst mit
+                    (lib/syncAppQr.ts zeichnet ihn ins SVG) — kein Rahmen,
+                    keine Flaeche darum. */}
                 <div
-                  className="shrink-0 rounded-lg bg-white p-1 [&>svg]:h-[140px] [&>svg]:w-[140px]"
+                  role="img"
+                  className="shrink-0 [&>svg]:h-[140px] [&>svg]:w-[140px]"
                   aria-label="QR-Code zum Koppeln der Sync-App"
                   // Das SVG stammt aus unserer eigenen Erzeugung (lib/syncAppQr.ts),
                   // nicht aus Nutzereingaben — kein fremdes Markup.
                   dangerouslySetInnerHTML={{ __html: result.qrSvg }}
                 />
-                <p className="text-zinc-500">
-                  Mit der Kamera des iPhones scannen — die App öffnet sich gekoppelt. Oder den Link
-                  kopieren und am iPhone öffnen.
-                  <button type="button" onClick={() => copy(result.pairLink, "pair")} className={`${KNOPF_RAND} block`}>
-                    {copiedLink === "pair" ? "Kopiert ✓" : "Kopplungs-Link kopieren"}
-                  </button>
-                </p>
+                <div className="min-w-0 flex-1 basis-[14rem]">
+                  <p>
+                    Mit der Kamera des iPhones scannen — die App öffnet sich gekoppelt. Oder den Link
+                    kopieren und am iPhone öffnen.
+                  </p>
+                  <div className={AKTIONEN}>
+                    <button type="button" onClick={() => copy(result.pairLink, "pair")} className={KNOPF_LEISE}>
+                      {copiedLink === "pair" ? "Kopiert ✓" : "Kopplungs-Link kopieren"}
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </li>
@@ -288,7 +360,7 @@ export default function AppleHealthConnect({
             &bdquo;Letzter Eingang&ldquo;.
           </li>
         </ol>
-        <p className="mt-2 text-zinc-500">
+        <p className="mt-3 max-w-[80ch]">
           Wischst du die App im App-Switcher weg, hört der Hintergrund-Sync auf, bis du sie wieder
           öffnest — das ist eine Regel von iOS, keine der App.
         </p>
@@ -296,76 +368,83 @@ export default function AppleHealthConnect({
     );
 
     const kurzbefehlWeg = (
-      <section className="mt-3 rounded-lg border border-brand/20 p-2.5">
-        <p className="font-medium">
-          {kurzbefehlBereit ? "Weg A" : "Weg B"} · Per Kurzbefehl — kostenlos, ohne Zusatz-App
-        </p>
+      <section className={ABSCHNITT}>
+        <p className={EYEBROW}>{kurzbefehlBereit ? "Weg A" : "Weg B"} · Per Kurzbefehl</p>
+        <p className="mt-1 text-[13.5px] text-ink">Kostenlos, ohne Zusatz-App</p>
         {kurzbefehlBereit ? (
           <>
-            <ol className="ml-4 mt-2 list-decimal space-y-3">
+            <ol className={`mt-3 space-y-3 ${LISTE}`}>
               <li>
                 <strong>Kurzbefehl hinzufügen</strong> — öffnet Apples Kurzbefehle-App, dort einmal{" "}
                 <strong>&bdquo;Kurzbefehl hinzufügen&ldquo;</strong> antippen. Fertig gebaut, nichts
                 einzustellen.
-                {istApple ? (
-                  <a href={result.shortcutUrl ?? "#"} className={`${KNOPF_VOLL} w-fit`}>
-                    &bdquo;{APPLE_SHORTCUT_NAME}&ldquo; hinzufügen
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => copy(result.shortcutUrl ?? "", "sc-add")}
-                    className={KNOPF_RAND}
-                  >
-                    {copiedLink === "sc-add" ? "Kopiert ✓" : "Link zum Kurzbefehl kopieren"}
-                  </button>
-                )}
+                <div className={AKTIONEN}>
+                  {istApple ? (
+                    <a href={result.shortcutUrl ?? "#"} className={KNOPF_VOLL}>
+                      &bdquo;{APPLE_SHORTCUT_NAME}&ldquo; hinzufügen
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => copy(result.shortcutUrl ?? "", "sc-add")}
+                      className={KNOPF_LEISE}
+                    >
+                      {copiedLink === "sc-add" ? "Kopiert ✓" : "Link zum Kurzbefehl kopieren"}
+                    </button>
+                  )}
+                </div>
               </li>
               <li>
                 <strong>Mit deinem Konto verbinden</strong> — führt den Kurzbefehl einmal aus und
                 übergibt ihm deine persönliche Adresse. Nichts abtippen; er meldet sich mit
                 &bdquo;verbunden&ldquo;.
-                {istApple ? (
-                  <a href={einrichtenLink} className={`${KNOPF_VOLL} w-fit`}>
-                    Verbinden (1 Tipp)
-                  </a>
-                ) : (
-                  <button type="button" onClick={() => copy(einrichtenLink, "sc-setup")} className={KNOPF_RAND}>
-                    {copiedLink === "sc-setup" ? "Kopiert ✓" : "Verbinden-Link kopieren"}
-                  </button>
-                )}
+                <div className={AKTIONEN}>
+                  {istApple ? (
+                    <a href={einrichtenLink} className={KNOPF_VOLL}>
+                      Verbinden (1 Tipp)
+                    </a>
+                  ) : (
+                    <button type="button" onClick={() => copy(einrichtenLink, "sc-setup")} className={KNOPF_LEISE}>
+                      {copiedLink === "sc-setup" ? "Kopiert ✓" : "Verbinden-Link kopieren"}
+                    </button>
+                  )}
+                </div>
               </li>
               <li>
                 <strong>Täglich automatisch:</strong> Kurzbefehle-App → Tab{" "}
                 <strong>Automation</strong> → <strong>+</strong> → <strong>Tageszeit</strong> (z.B.
                 08:00, täglich) → <strong>&bdquo;Sofort ausführen&ldquo;</strong> → Kurzbefehl
                 &bdquo;{APPLE_SHORTCUT_NAME}&ldquo; wählen.{" "}
-                <span className="text-zinc-500">
+                <span className="text-faint">
                   Dieser eine Schritt (~30 Sekunden) bleibt Handarbeit — Apple lässt Automationen
                   weder teilen noch per Link anlegen.
                 </span>
               </li>
             </ol>
             {!istApple ? (
-              <p className="mt-2 rounded-lg bg-surface p-2 text-amber-700 dark:text-amber-500">
-                Du bist gerade am Rechner. Die Knöpfe wirken nur auf dem iPhone — öffne diese Seite
-                dort, oder kopiere die zwei Links und schick sie dir selbst.
-              </p>
+              <div className="mt-3">
+                <Hinweis art="warnung">
+                  Du bist gerade am Rechner. Die Knöpfe wirken nur auf dem iPhone — öffne diese Seite
+                  dort, oder kopiere die zwei Links und schick sie dir selbst.
+                </Hinweis>
+              </div>
             ) : null}
           </>
         ) : (
           <>
             {istAdmin ? (
-              <p className="mt-1 rounded-lg bg-amber-500/10 p-2 text-amber-700 dark:text-amber-500">
-                Der fertige &bdquo;{APPLE_SHORTCUT_NAME}&ldquo;-Kurzbefehl ist auf diesem Server noch
-                nicht hinterlegt. Sobald du ihn einmal erstellst und den iCloud-Link als{" "}
-                <code className="rounded bg-surface px-1">APPLE_HEALTH_SHORTCUT_URL</code> einträgst
-                (DEPLOYMENT.md Schritt 11), steht hier der Hinzufügen-Knopf für alle.
-              </p>
+              <div className="mt-2">
+                <Hinweis art="warnung">
+                  Der fertige &bdquo;{APPLE_SHORTCUT_NAME}&ldquo;-Kurzbefehl ist auf diesem Server noch
+                  nicht hinterlegt. Sobald du ihn einmal erstellst und den iCloud-Link als{" "}
+                  <code className={CODE_INLINE}>APPLE_HEALTH_SHORTCUT_URL</code> einträgst
+                  (DEPLOYMENT.md Schritt 11), steht hier der Hinzufügen-Knopf für alle.
+                </Hinweis>
+              </div>
             ) : (
               // Fuer den Athleten zaehlt nur, WAS er tun kann — nicht, welche
               // Umgebungsvariable dem Betreiber fehlt.
-              <p className="mt-1 rounded-lg bg-surface p-2 text-zinc-600 dark:text-zinc-400">
+              <p className="mt-2 max-w-[80ch]">
                 Der fertige Kurzbefehl steht hier noch nicht bereit. Bau ihn dir unten in ein paar
                 Minuten selbst — oder nimm die Export-App.
               </p>
@@ -376,39 +455,41 @@ export default function AppleHealthConnect({
                 beim EINMALIGEN BAUEN (DEPLOYMENT.md Schritt 11, Testen) muss
                 man den Kurzbefehl mit dem Konto verbinden, BEVOR es den
                 iCloud-Link gibt. */}
-            <p className="mt-2">
+            <p className="mt-2 max-w-[80ch]">
               Hast du den Kurzbefehl &bdquo;{APPLE_SHORTCUT_NAME}&ldquo; bereits auf deinem iPhone
               (selbst gebaut oder hinzugefügt), verbindet ihn dieser Knopf mit deinem Konto — er
               übergibt deine persönliche Adresse, nichts abtippen:
             </p>
-            {istApple ? (
-              <a href={einrichtenLink} className={`${KNOPF_VOLL} w-fit`}>
-                Verbinden (1 Tipp)
-              </a>
-            ) : (
-              <button type="button" onClick={() => copy(einrichtenLink, "sc-setup")} className={KNOPF_RAND}>
-                {copiedLink === "sc-setup" ? "Kopiert ✓" : "Verbinden-Link kopieren (am iPhone öffnen)"}
-              </button>
-            )}
+            <div className={AKTIONEN}>
+              {istApple ? (
+                <a href={einrichtenLink} className={KNOPF_VOLL}>
+                  Verbinden (1 Tipp)
+                </a>
+              ) : (
+                <button type="button" onClick={() => copy(einrichtenLink, "sc-setup")} className={KNOPF_LEISE}>
+                  {copiedLink === "sc-setup" ? "Kopiert ✓" : "Verbinden-Link kopieren (am iPhone öffnen)"}
+                </button>
+              )}
+            </div>
           </>
         )}
-        <details className="mt-3">
-          <summary className="cursor-pointer font-medium">
+        <details className="mt-3 border-t border-hairline pt-3">
+          <summary className="cursor-pointer text-[13px] font-medium text-ink">
             Selbst bauen (ohne den fertigen Kurzbefehl)
           </summary>
-          <p className="mt-1">Deine Adresse, mit Platzhaltern zum Ersetzen:</p>
-          <code className="mt-1 block overflow-x-auto rounded-lg bg-surface px-2 py-1.5 font-mono break-all">
-            {result.readyUrl}
-          </code>
-          <button type="button" onClick={() => copy(result.readyUrl, "kurz")} className={KNOPF_RAND}>
-            {copied ? "Kopiert ✓" : "Adresse kopieren"}
-          </button>
-          <ol className="ml-4 mt-2 list-decimal space-y-1">
+          <p className="mt-2">Deine Adresse, mit Platzhaltern zum Ersetzen:</p>
+          <code className={`mt-1 ${ADRESSE}`}>{result.readyUrl}</code>
+          <div className={AKTIONEN}>
+            <button type="button" onClick={() => copy(result.readyUrl, "kurz")} className={KNOPF_LEISE}>
+              {copied ? "Kopiert ✓" : "Adresse kopieren"}
+            </button>
+          </div>
+          <ol className={`mt-3 space-y-1.5 ${LISTE}`}>
             <li>
               Kurzbefehle-App → neuer Kurzbefehl → Aktion{" "}
               <strong>&quot;Inhalte von URL abrufen&quot;</strong>, Adresse einsetzen und{" "}
               <strong>ohne Änderung ausführen</strong>. Es muss{" "}
-              <code className="rounded bg-surface px-1">&quot;ok&quot;: true</code> zurückkommen.
+              <code className={CODE_INLINE}>&quot;ok&quot;: true</code> zurückkommen.
             </li>
             <li>
               Dann pro Wert eine Aktion <strong>&quot;Gesundheitsdaten suchen&quot;</strong> davorsetzen
@@ -417,126 +498,133 @@ export default function AppleHealthConnect({
               Durchschnitt für Ruhepuls/HRV).
             </li>
             <li>
-              Die Platzhalter <code className="rounded bg-surface px-1">SCHLAF</code>,{" "}
-              <code className="rounded bg-surface px-1">RUHEPULS</code>,{" "}
-              <code className="rounded bg-surface px-1">HRV</code>,{" "}
-              <code className="rounded bg-surface px-1">GEWICHT</code>,{" "}
-              <code className="rounded bg-surface px-1">SCHRITTE</code>,{" "}
-              <code className="rounded bg-surface px-1">VO2MAX</code>,{" "}
-              <code className="rounded bg-surface px-1">KALORIEN</code>,{" "}
-              <code className="rounded bg-surface px-1">KOHLENHYDRATE</code>,{" "}
-              <code className="rounded bg-surface px-1">PROTEIN</code>,{" "}
-              <code className="rounded bg-surface px-1">FETT</code> durch die jeweilige Variable
+              Die Platzhalter <code className={CODE_INLINE}>SCHLAF</code>,{" "}
+              <code className={CODE_INLINE}>RUHEPULS</code>,{" "}
+              <code className={CODE_INLINE}>HRV</code>,{" "}
+              <code className={CODE_INLINE}>GEWICHT</code>,{" "}
+              <code className={CODE_INLINE}>SCHRITTE</code>,{" "}
+              <code className={CODE_INLINE}>VO2MAX</code>,{" "}
+              <code className={CODE_INLINE}>KALORIEN</code>,{" "}
+              <code className={CODE_INLINE}>KOHLENHYDRATE</code>,{" "}
+              <code className={CODE_INLINE}>PROTEIN</code>,{" "}
+              <code className={CODE_INLINE}>FETT</code> durch die jeweilige Variable
               ersetzen. Nicht benötigte einfach löschen.
             </li>
             <li>Unter Automation → &quot;Tageszeit&quot; einplanen, ohne Nachfrage ausführen.</li>
           </ol>
-          <p className="mt-2 text-amber-700 dark:text-amber-500">
-            Meldet der Kurzbefehl <em>&quot;keine Variable ausgewählt&quot;</em>, liegt es nicht an der
-            Adresse: eine Gesundheits-Aktion hat dann noch keinen Datentyp gesetzt.
-          </p>
+          <div className="mt-2">
+            <Hinweis art="warnung">
+              Meldet der Kurzbefehl <em>&quot;keine Variable ausgewählt&quot;</em>, liegt es nicht an der
+              Adresse: eine Gesundheits-Aktion hat dann noch keinen Datentyp gesetzt.
+            </Hinweis>
+          </div>
         </details>
       </section>
     );
 
     const exportAppWeg = (
-      <section className="mt-3 rounded-lg border border-brand/20 p-2.5">
-        <p className="font-medium">
-          {kurzbefehlBereit ? "Weg B" : "Weg A"} · Per Export-App — bequemer, aber kostenpflichtig
-        </p>
+      <section className={ABSCHNITT}>
+        <p className={EYEBROW}>{kurzbefehlBereit ? "Weg B" : "Weg A"} · Per Export-App</p>
+        <p className="mt-1 text-[13.5px] text-ink">Bequemer, aber kostenpflichtig</p>
         {/* Ehrlich, weil die Uebertragung nach dem Testzeitraum KOMMENTARLOS
             aufhoert — von aussen sieht das wie ein Defekt aus. Preisstand
             27.08.2026, help.healthyapps.dev/en/health-auto-export/faq. */}
-        <p className="mt-1 text-zinc-500">
+        <p className="mt-1 max-w-[80ch]">
           Die REST-Übertragung ist in &bdquo;Health Auto Export&ldquo; eine Premium-Funktion: 7 Tage
           kostenlos testen, danach einmalig 24.99&nbsp;$ (Lifetime, kein Abo). Nach Ablauf des Tests
           hört die Übertragung kommentarlos auf — der Kurzbefehl-Weg ist davon unabhängig.
         </p>
-        <ol className="ml-4 mt-2 list-decimal space-y-3">
+        <ol className={`mt-3 space-y-3 ${LISTE}`}>
           <li>
             <strong>Health Auto Export</strong> aus dem App Store laden und beim ersten Start den Zugriff
             auf Apple Health erlauben (oben rechts <strong>&quot;Alle aktivieren&quot;</strong> — sonst
             kommen später einzelne Werte nicht an).
-            <a
-              href="https://apps.apple.com/app/id1115567069"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-1 block w-fit rounded-full border border-brand/40 px-3 py-1 font-medium text-brand hover:bg-brand/10"
-            >
-              Im App Store öffnen
-            </a>
+            <div className={AKTIONEN}>
+              <a
+                href="https://apps.apple.com/app/id1115567069"
+                target="_blank"
+                rel="noreferrer"
+                className={KNOPF_LEISE}
+              >
+                Im App Store öffnen
+              </a>
+            </div>
           </li>
           <li>
             Diese beiden Knöpfe antippen — sie legen die Automatisierungen fertig eingerichtet an, mit
             deiner Adresse und deinem Token. Du musst nichts abtippen.
             {istApple ? (
               <div className="mt-2 space-y-2">
-                {HAE_AUTOMATIONEN.map((a) => (
-                  <a key={a.datatype} href={haeDeepLink(appUrl, a)} className={KNOPF_VOLL}>
-                    {a.datatype === "healthMetrics"
-                      ? "1 · Gesundheitsdaten einrichten"
-                      : "2 · Trainings einrichten"}
-                  </a>
-                ))}
-                <p className="text-zinc-500">
-                  Öffnet sich nichts, ist die App noch nicht installiert — dann Schritt 1 zuerst.
-                </p>
+                <div className="flex flex-wrap gap-2">
+                  {HAE_AUTOMATIONEN.map((a) => (
+                    <a key={a.datatype} href={haeDeepLink(appUrl, a)} className={KNOPF_VOLL}>
+                      {a.datatype === "healthMetrics"
+                        ? "1 · Gesundheitsdaten einrichten"
+                        : "2 · Trainings einrichten"}
+                    </a>
+                  ))}
+                </div>
+                <p>Öffnet sich nichts, ist die App noch nicht installiert — dann Schritt 1 zuerst.</p>
                 {/* Der eigentliche Stolperstein, und bisher stand er nirgends:
                     die Automatisierung wird zwar fertig angelegt, welche
                     Metriken sie schickt, entscheidet aber die App-Auswahl. In
                     Produktion kamen dadurch monatelang nur Schritte und
                     Gehanalyse an — der Kanal lief, nur ohne alles, was ein
                     Trainingscoach braucht. */}
-                <p className="rounded-lg bg-surface p-2 text-zinc-500">
+                <Hinweis art="info">
                   Danach in der Automatisierung noch <strong>Select Health Metrics</strong> öffnen und{" "}
                   <strong>Sleep Analysis, Resting Heart Rate, Heart Rate Variability</strong> auswählen
                   (plus die Nährwerte, falls Cronometer nach Apple Health exportiert). Ohne das schickt
                   die App nur Schritte und Kalorien — die nutzen wir nicht. Was tatsächlich ankommt,
                   steht danach unten bei „Letzter Eingang“.
-                </p>
+                </Hinweis>
               </div>
             ) : (
-              <div className="mt-2 rounded-lg bg-surface p-2">
-                <p className="text-amber-700 dark:text-amber-500">
+              <div className="mt-2 space-y-2">
+                <Hinweis art="warnung">
                   Du bist gerade am Rechner. Die Knöpfe funktionieren nur auf dem iPhone — öffne diese
                   Seite dort, oder kopiere die zwei Links und schick sie dir selbst.
-                </p>
-                {HAE_AUTOMATIONEN.map((a) => (
-                  <button
-                    key={a.datatype}
-                    type="button"
-                    onClick={() => copy(haeDeepLink(appUrl, a), a.datatype)}
-                    className={KNOPF_RAND}
-                  >
-                    {copiedLink === a.datatype
-                      ? "Kopiert ✓"
-                      : a.datatype === "healthMetrics"
-                        ? "Link Gesundheitsdaten kopieren"
-                        : "Link Trainings kopieren"}
-                  </button>
-                ))}
+                </Hinweis>
+                <div className="flex flex-wrap gap-2">
+                  {HAE_AUTOMATIONEN.map((a) => (
+                    <button
+                      key={a.datatype}
+                      type="button"
+                      onClick={() => copy(haeDeepLink(appUrl, a), a.datatype)}
+                      className={KNOPF_LEISE}
+                    >
+                      {copiedLink === a.datatype
+                        ? "Kopiert ✓"
+                        : a.datatype === "healthMetrics"
+                          ? "Link Gesundheitsdaten kopieren"
+                          : "Link Trainings kopieren"}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </li>
         </ol>
 
-        <p className="mt-3">
+        <p className="mt-3 max-w-[80ch]">
           Danach in der App bei jeder Automatisierung einmal <strong>Run Now</strong> antippen. Kommt{" "}
-          <code className="rounded bg-surface px-1">&quot;ok&quot;: true</code> zurück, steht die
+          <code className={CODE_INLINE}>&quot;ok&quot;: true</code> zurück, steht die
           Verbindung — die Antwort listet unter <em>erkannt</em> auf, welche Werte angekommen sind, und
           unter <em>ignoriert</em>, was die App zwar schickt, wir aber nicht verwenden.
         </p>
 
-        <details className="mt-3">
-          <summary className="cursor-pointer font-medium">Von Hand einrichten, falls die Knöpfe nichts tun</summary>
-          <p className="mt-1 font-medium text-brand">Deine persönliche Adresse:</p>
-          <code className="mt-1 block overflow-x-auto rounded-lg bg-surface px-2 py-1.5 font-mono break-all">
-            {appUrl}
-          </code>
-          <button type="button" onClick={() => copy(appUrl, "app")} className={KNOPF_RAND}>
-            {copiedApp ? "Kopiert ✓" : "Adresse kopieren"}
-          </button>
-          <ol className="ml-4 mt-2 list-decimal space-y-1">
+        <details className="mt-3 border-t border-hairline pt-3">
+          <summary className="cursor-pointer text-[13px] font-medium text-ink">
+            Von Hand einrichten, falls die Knöpfe nichts tun
+          </summary>
+          <p className="mt-2 text-ink">Deine persönliche Adresse:</p>
+          <code className={`mt-1 ${ADRESSE}`}>{appUrl}</code>
+          <div className={AKTIONEN}>
+            <button type="button" onClick={() => copy(appUrl, "app")} className={KNOPF_LEISE}>
+              {copiedApp ? "Kopiert ✓" : "Adresse kopieren"}
+            </button>
+          </div>
+          <ol className={`mt-3 space-y-1.5 ${LISTE}`}>
             <li>
               In der App unten auf <strong>Automations</strong>, dann oben rechts auf das{" "}
               <strong>+</strong>.
@@ -567,8 +655,13 @@ export default function AppleHealthConnect({
     );
 
     return (
-      <div className="mt-3 rounded-xl border border-brand/30 bg-brand/5 p-3 text-xs">
-        <p className="font-medium text-brand">Verbunden — jetzt den Weg aufs iPhone wählen</p>
+      // min-w-0, damit die Mono-Adressen (break-all) den Kasten des
+      // Anbieters nicht sprengen; [&_strong] setzt die Hervorhebung einmal
+      // fuer alle Abschnitte, statt sie an jeder Stelle zu wiederholen.
+      <div className="mt-3 min-w-0 text-[13px] leading-snug text-muted [&_strong]:font-medium [&_strong]:text-ink">
+        <p className={`text-[13.5px] font-medium ${tonKlasse("gut")}`}>
+          Verbunden — jetzt den Weg aufs iPhone wählen
+        </p>
         {/* Die Sync-App zuerst: sie ist der Weg, der Kurzbefehl und Export-App
             ersetzt (AUFTRAG-IOS-SYNC-APP.md). Die beiden anderen bleiben als
             Rueckfall. Danach Reihenfolge nach Verfuegbarkeit: der kostenlose
@@ -587,20 +680,22 @@ export default function AppleHealthConnect({
           </>
         )}
 
-        <p className="mt-3 font-medium">Ernährung aus Cronometer</p>
-        <p className="mt-1">
-          Cronometer schreibt seine Tageswerte nach Apple Health und kommt darüber automatisch hier an —
-          du erfasst also nichts doppelt. In Cronometer:{" "}
-          <strong>Mehr → Apps &amp; Geräte verbinden → Apple Health</strong> aktivieren. Danach in Health
-          Auto Export zusätzlich <strong>Dietary Energy</strong>, <strong>Carbohydrates</strong>,{" "}
-          <strong>Protein</strong> und <strong>Total Fat</strong> auswählen.
-        </p>
-        <p className="mt-1 text-zinc-500">
-          Kommen Werte aus Cronometer, gelten für diesen Tag NUR sie — deine Essensfotos werden dann
-          nicht zusätzlich gezählt, sonst stünde alles doppelt in der Bilanz.
-        </p>
+        <section className={ABSCHNITT}>
+          <p className={EYEBROW}>Ernährung aus Cronometer</p>
+          <p className="mt-2 max-w-[80ch]">
+            Cronometer schreibt seine Tageswerte nach Apple Health und kommt darüber automatisch hier an —
+            du erfasst also nichts doppelt. In Cronometer:{" "}
+            <strong>Mehr → Apps &amp; Geräte verbinden → Apple Health</strong> aktivieren. Danach in Health
+            Auto Export zusätzlich <strong>Dietary Energy</strong>, <strong>Carbohydrates</strong>,{" "}
+            <strong>Protein</strong> und <strong>Total Fat</strong> auswählen.
+          </p>
+          <p className="mt-1 max-w-[80ch]">
+            Kommen Werte aus Cronometer, gelten für diesen Tag NUR sie — deine Essensfotos werden dann
+            nicht zusätzlich gezählt, sonst stünde alles doppelt in der Bilanz.
+          </p>
+        </section>
 
-        <p className="mt-3 text-zinc-500">
+        <p className={`${ABSCHNITT} max-w-[80ch] text-[12.5px] text-faint`}>
           Wer Garmin, Polar oder Whoop verbunden hat, braucht das hier meist gar nicht — die liefern
           Schlaf, Ruhepuls und HRV bereits. Die Adresse ist wie ein Passwort: nicht weitergeben.
           Verloren? Neu erzeugen, die alte wird dabei ungültig.
@@ -610,16 +705,17 @@ export default function AppleHealthConnect({
   }
 
   return (
-    <div>
+    // Ohne Verbindung steht hier nur der Knopf; min-w-0 erst, wenn Text dazu
+    // kommt (sonst duerfte der Kasten den Knopf selbst abschneiden).
+    <div className={connected ? "min-w-0" : undefined}>
       {connected && <EingangsStatus eingang={eingang} syncApp={syncApp} />}
       <form action={formAction} className="mt-2">
-      <button
-        type="submit"
-        disabled={pending}
-        className="shrink-0 rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground hover:opacity-90 disabled:opacity-50"
-      >
-        {pending ? "..." : connected ? "Neu einrichten" : "Verbinden"}
-      </button>
+        {/* "Verbinden" ist die eine Handlung, die es hier gibt — primaer.
+            "Neu einrichten" macht die alte Adresse ungueltig und ist der
+            seltene Fall: leise, damit der Knopf nicht dazu einlaedt. */}
+        <button type="submit" disabled={pending} className={connected ? KNOPF_LEISE : KNOPF_VOLL}>
+          {pending ? "..." : connected ? "Neu einrichten" : "Verbinden"}
+        </button>
       </form>
     </div>
   );

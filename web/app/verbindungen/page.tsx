@@ -42,6 +42,10 @@ import {
 import { DEFAULT_SOURCE_PRIORITY } from "@/lib/sourcePriority";
 import { SOURCE_BY_PROVIDER } from "@/lib/verbindungTrennen";
 import ScrollZuAnbieter from "@/components/ScrollZuAnbieter";
+import SubmitButton from "@/components/SubmitButton";
+import { Abschnitt, Leer, tonKlasse } from "@/components/analytics/klartext/Rahmen";
+import { Hinweis } from "@/components/dashboard/Bausteine";
+import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
 import { kanalVerbindbar } from "@/lib/messengerKanaele";
 
@@ -237,7 +241,7 @@ const PROVIDERS: Provider[] = [
     envReady: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
     authorizeHref: "/api/connections/google-calendar/authorize",
     setupNote:
-      "Projekt auf console.cloud.google.com anlegen, Calendar API aktivieren, OAuth-Client mit Redirect-URI <APP_URL>/api/connections/google-calendar/callback → GOOGLE_CLIENT_ID/SECRET in .env.local. WICHTIG: den Veröffentlichungsstatus auf „In production\" setzen — bleibt das Projekt im Testmodus, laufen die Zugänge nach 7 Tagen ab und jeder müsste wöchentlich neu verbinden. Ohne abgeschlossene Google-Prüfung erscheint zusätzlich ein Warnbildschirm („Erweitert“ → fortfahren) und es gilt ein Deckel von 100 Nutzern.",
+      "Projekt auf console.cloud.google.com anlegen, Calendar API aktivieren, OAuth-Client mit Redirect-URI <APP_URL>/api/connections/google-calendar/callback → GOOGLE_CLIENT_ID/SECRET in .env.local. WICHTIG: den Veröffentlichungsstatus auf „In production\“ setzen — bleibt das Projekt im Testmodus, laufen die Zugänge nach 7 Tagen ab und jeder müsste wöchentlich neu verbinden. Ohne abgeschlossene Google-Prüfung erscheint zusätzlich ein Warnbildschirm („Erweitert“ → fortfahren) und es gilt ein Deckel von 100 Nutzern.",
   },
   {
     id: "microsoft_calendar",
@@ -247,7 +251,7 @@ const PROVIDERS: Provider[] = [
     envReady: Boolean(process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET),
     authorizeHref: "/api/connections/microsoft-calendar/authorize",
     setupNote:
-      "App registrieren auf entra.microsoft.com (Azure) → Redirect-URI <APP_URL>/api/connections/microsoft-calendar/callback, Kontotyp „Beliebiges Organisations- UND persönliches Konto\", Berechtigung Calendars.Read (delegiert) → MICROSOFT_CLIENT_ID/SECRET in .env.local. Bei einem Firmenkonto kann die IT-Abteilung eine Freigabe verlangen — dann erscheint beim Verbinden ein Hinweis statt des Zustimmungsbildschirms.",
+      "App registrieren auf entra.microsoft.com (Azure) → Redirect-URI <APP_URL>/api/connections/microsoft-calendar/callback, Kontotyp „Beliebiges Organisations- UND persönliches Konto\“, Berechtigung Calendars.Read (delegiert) → MICROSOFT_CLIENT_ID/SECRET in .env.local. Bei einem Firmenkonto kann die IT-Abteilung eine Freigabe verlangen — dann erscheint beim Verbinden ein Hinweis statt des Zustimmungsbildschirms.",
   },
   {
     id: "telegram",
@@ -489,666 +493,621 @@ export default async function VerbindungenPage({
       byProvider.has(p.id),
   );
 
-  return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      {/* Aus dem Chat hierher gesprungen: ein sichtbarer Weg zurück. Ohne den
-          landet ein Tester mitten im Kennenlernen auf einer langen
-          Einstellungsseite und findet nicht ins Gespräch zurück — genau das
-          Auseinanderreissen, das der Rückweg bei den OAuth-Anbietern
-          verhindert. */}
-      {rueckweg && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-brand/40 bg-brand/5 px-4 py-3">
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">
-            Du kamst aus dem Gespräch mit deinem Coach. Richte hier ein, was du brauchst — danach geht es dort weiter.
-          </p>
-          <Link
-            href={rueckweg}
-            className="shrink-0 rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
-          >
-            Zurück zum Coach
-          </Link>
+  // ── KLARTEXT (05.09.2026) ───────────────────────────────────────────────
+  //
+  // Dieselbe Sprache wie Dashboard, /plan und /profil: eine Schlagzeile, die
+  // sagt, woran der Athlet ist; Haarlinien statt Karten; eine Zeile je
+  // Anbieter mit dem Wesentlichen (Name, Stand, eine Aktion); alles, was
+  // lang ist (Aufklaerung vor dem Passwortfeld, Login-Formulare, Geplantes),
+  // hinter einem Aufklapper. Verbundenes zuerst, dann der Rest.
+  //
+  // Zeilen statt Karten heisst auf dem Handy: Text und Aktion stehen in
+  // einer flex-wrap-Zeile, die Aktion bricht unter den Text, sobald es eng
+  // wird. Keine Klasse ohne Breakpoint erzwingt hier ein Nebeneinander.
+  const MESSENGER = new Set<ConnectionProvider>(["telegram", "whatsapp"]);
+  const verbundene = sichtbareProvider.filter((p) => byProvider.has(p.id));
+  const offene = sichtbareProvider.filter((p) => !byProvider.has(p.id));
+  const geraete = verbundene.filter((p) => !MESSENGER.has(p.id));
+  const kanaele = verbundene.filter((p) => MESSENGER.has(p.id));
+
+  // Das Urteil rechnet lib/verbindungenKlartext.ts — ohne Datenbank pruefbar.
+  const kopf = verbindungenSchlagzeile(
+    geraete.map((p) => {
+      const meta = (byProvider.get(p.id)?.meta as Record<string, unknown> | null) ?? null;
+      const lief = lieferung(meta);
+      const roh = leseLieferung(meta);
+      return {
+        name: p.name,
+        pauseBis: anbieterPause(meta)?.uhrzeit ?? null,
+        abrufFehler: Boolean(syncSpur(meta)?.teile.some((t) => t.fehler)),
+        lieferung: lief && roh ? { wann: lief.wann, still: lief.still, tage: lief.tage, at: roh.at } : null,
+      };
+    }),
+    kanaele.map((p) => p.name),
+  );
+  const eyebrow = `${verbundene.length} ${verbundene.length === 1 ? "Verbindung" : "Verbindungen"} · ${
+    kanaele.length > 0 ? `Coach per ${aufzaehlung(kanaele.map((p) => p.name))}` : "noch kein Messenger"
+  }`;
+
+  const knopfPrimaer =
+    "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  const knopfLeise = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60";
+  const knopfAus = "inline-flex cursor-not-allowed items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-faint";
+  const textlink = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
+  const eingabe =
+    "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+  const feldLabel = "mb-1 block text-[12px] text-muted";
+  // Sync-Aktionen an einer Stelle statt achtmal dasselbe Formular.
+  const SYNC_ACTION: Partial<Record<ConnectionProvider, typeof syncStravaAction>> = {
+    strava: syncStravaAction,
+    whoop: syncWhoopAction,
+    oura: syncOuraAction,
+    polar: syncPolarAction,
+    suunto: syncSuuntoAction,
+    zwift: syncZwiftAction,
+    mywhoosh: syncMyWhooshAction,
+    garmin: syncGarminAction,
+  };
+
+  const zeilenKlasse = (id: ConnectionProvider) =>
+    [
+      "py-4",
+      fokus === id ? "-mx-3 rounded-[6px] bg-[color:var(--brand-tint)] px-3 ring-1 ring-inset ring-[color:var(--brand-line)]" : "",
+    ].join(" ");
+
+  /** Kopf einer Anbieter-Zeile: Name, Datum, Beschreibung. */
+  const zeilenKopf = (p: Provider) => {
+    const connection = byProvider.get(p.id);
+    const meta = (connection?.meta as Record<string, unknown> | null) ?? null;
+    const metaLabel = meta && typeof meta.name === "string" ? meta.name : undefined;
+    return (
+      <>
+        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-[15px] font-medium text-ink">{p.name}</span>
+          {connection && (
+            <span className="text-[11.5px] text-faint">
+              {metaLabel ? `${metaLabel} · ` : ""}seit {new Date(connection.connectedAt).toLocaleDateString("de-CH")}
+            </span>
+          )}
+        </span>
+        <span className="block text-[13px] leading-snug text-muted">{p.description}</span>
+        {p.id === "strava" && (
+          // Pflicht-Attribution laut Strava Brand Guidelines — bewusst
+          // getrennt von unserem eigenen Logo/Branding gehalten.
+          <span className="mt-0.5 block text-[11px] text-faint">Powered by Strava</span>
+        )}
+      </>
+    );
+  };
+
+  /** Eine VERBUNDENE Quelle: Stand, Spur, Aktionen. */
+  const verbundeneZeile = (p: Provider) => {
+    const connection = byProvider.get(p.id)!;
+    const meta = (connection.meta as Record<string, unknown> | null) ?? null;
+    const pause = anbieterPause(meta);
+    const spur = syncSpur(meta);
+    const lief = lieferung(meta);
+    const sync = SYNC_ACTION[p.id];
+    const istKanal = MESSENGER.has(p.id);
+    return (
+      <li key={p.id} id={`anbieter-${p.id}`} className={zeilenKlasse(p.id)}>
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-[14rem]">
+            {zeilenKopf(p)}
+
+            {p.kind === "apple-health" ? null : istKanal ? (
+              <p className={`mt-1 text-[12px] ${tonKlasse("gut")}`}>Verbunden — der Coach erreicht dich hier.</p>
+            ) : (
+              <div className="mt-1.5 space-y-0.5 text-[12px]">
+                {/* Zuerst die Lieferung, dann der Abruf: "seit wann kommt
+                    nichts mehr" ist die Frage, die einen stillen Ausfall
+                    aufdeckt — "wie lief der letzte Versuch" sah beim
+                    Kalender-Ausfall zwoelf Tage lang gut aus. */}
+                {pause ? (
+                  <p className={tonKlasse("warn")}>
+                    Pausiert bis {pause.uhrzeit} Uhr (noch {pause.min} Min) — {p.name} hat zu viele Abrufe blockiert. Danach
+                    läuft es von selbst weiter, du musst nichts tun.
+                  </p>
+                ) : null}
+                {lief ? (
+                  <p className={lief.still ? tonKlasse("warn") : tonKlasse("gut")}>
+                    {lief.still
+                      ? `Seit ${lief.tage} Tagen nichts geliefert — falls du in der Zeit trainiert hast, stimmt hier etwas nicht.`
+                      : `Zuletzt Daten ${lief.wann} (${lief.anzahl})`}
+                  </p>
+                ) : spur ? (
+                  <p className={tonKlasse("warn")}>Noch nie Daten geliefert, obwohl abgerufen wurde.</p>
+                ) : (
+                  <p className="text-faint">Die ersten Daten kommen mit dem nächsten Abruf.</p>
+                )}
+                {spur && (
+                  <p className="text-faint">
+                    Letzter Abruf {spur.wann}:{" "}
+                    {spur.teile.map((t, i) => (
+                      <span key={t.name} className={t.fehler ? tonKlasse("warn") : ""}>
+                        {i > 0 ? " · " : ""}
+                        {t.name} {t.ergebnis}
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Zwei Eigenheiten, die sonst wie Defekte aussehen. */}
+            {p.id === "suunto" && (
+              <p className="mt-1.5 max-w-[80ch] text-[12px] leading-snug text-faint">
+                Suunto misst den Ruhepuls als Minimum während der Nacht — etwas anderes als Garmins Tageswert oder
+                Polars Nachtdurchschnitt. Er wird deshalb mit eigener Methodenkennung gespeichert und nie gegen
+                Garmin-Tage verglichen. Eine Entsprechung zu Body Battery hat Suunto nicht; das Feld bleibt leer.
+              </p>
+            )}
+            {p.id === "polar" && (
+              <p className="mt-1.5 max-w-[80ch] text-[12px] leading-snug text-faint">
+                Polar liefert nur, was nach dem Verbinden hochgeladen wurde — die Historie davor bleibt leer, die
+                Trainingslast baut sich erst auf. Der Ruhepuls ist Polars Nachtpuls (vier Stunden nach dem
+                Einschlafen) und wird getrennt von Garmin-Werten verglichen. Body Battery gibt es bei Polar nicht.
+              </p>
+            )}
+          </div>
+
+          {p.kind === "apple-health" ? (
+            <AppleHealthConnect connected eingang={appleHealthEingang(meta)} syncApp={syncAppStand(meta)} istAdmin={istAdmin} />
+          ) : (
+            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+              {sync && (
+                <form action={sync}>
+                  <SubmitButton pendingText="Rufe ab…" className={knopfLeise}>
+                    Jetzt abrufen
+                  </SubmitButton>
+                </form>
+              )}
+              <form action={disconnectProviderAction.bind(null, p.id)}>
+                <button type="submit" className={textlink}>
+                  Trennen
+                </button>
+              </form>
+            </div>
+          )}
         </div>
-      )}
+
+        {p.id === "garmin" && (
+          <form action={updateGarminAutoPushAction} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
+            <label className="flex items-center gap-2 text-[13px] text-ink">
+              <input type="checkbox" name="garminAutoPush" defaultChecked={garminAutoPush} className="accent-brand" />
+              Trainings automatisch auf die Uhr
+            </label>
+            <span className="text-[12px] text-faint">
+              {garminAutoPush ? "Aktiv: neue Einheiten landen direkt auf der Uhr." : "Aus: neue Einheiten warten auf /plan auf deine Freigabe."}
+            </span>
+            <SubmitButton pendingText="Speichere…" className={`${knopfLeise} ml-auto`}>
+              Speichern
+            </SubmitButton>
+          </form>
+        )}
+
+        {/* Betrieb, nicht Einstellung: die Strava-Anmeldung gilt für die
+            GANZE Anwendung und ersetzt beim Aktivieren eine bestehende. Nur
+            der Betreiber sieht sie; die Server Actions prüfen die Rolle
+            zusätzlich selbst (lib/actions.ts). */}
+        {p.id === "strava" && istAdmin && <StravaPushSetup />}
+      </li>
+    );
+  };
+
+  /** Eine NOCH NICHT verbundene Quelle: Verbinden-Weg je Art. */
+  const offeneZeile = (p: Provider) => {
+    const mfa = p.id === "garmin" && garminMfaPending;
+    // Garmin und die Indoor-Plattformen: Aufklaerung und Passwortfeld hinter
+    // einem Aufklapper. Der Aufklapper IST die Zeile — Kopf links, der
+    // Verbinden-Knopf rechts wie bei allen anderen, der Inhalt darunter ueber
+    // die volle Breite. Deshalb block-spans statt <p> im Kopf: sie stehen in
+    // einem <summary>. Aus dem Chat hierher gesprungen (fokus), steht er offen.
+    const mitAufklapper = (p.kind === "garmin-credentials" && !mfa) || p.kind === "indoor-credentials";
+    const Zeile = mitAufklapper ? "summary" : "div";
+    const zeileKlasse = [
+      "flex flex-wrap items-start justify-between gap-x-6 gap-y-3",
+      mitAufklapper ? "cursor-pointer list-none [&::-webkit-details-marker]:hidden" : "",
+    ].join(" ");
+    const inhalt = (
+      <>
+        <Zeile className={zeileKlasse}>
+          <span className="min-w-0 flex-1 basis-[14rem]">
+            {zeilenKopf(p)}
+            {/* Zwei Sorten Hinweis: Garmin erklaert dem ATHLETEN den Login,
+                das bleibt fuer alle. Alle anderen setupNotes nennen
+                Umgebungsvariablen und Entwicklerportale — daran kann nur der
+                Betreiber etwas aendern; der Athlet sieht einen Satz, der
+                sagt, woran er ist. */}
+            {p.kind === "garmin-credentials" && !mfa && (
+              <span className="mt-1 block max-w-[80ch] text-[12px] leading-snug text-faint">{p.setupNote}</span>
+            )}
+            {!p.envReady &&
+              (istAdmin ? (
+                <span className="mt-1 block max-w-[80ch] text-[12px] leading-snug text-amber-600 dark:text-amber-400">
+                  Betreiber: {p.setupNote}
+                </span>
+              ) : (
+                <span className="mt-1 block text-[12px] text-faint">
+                  {p.id === "whatsapp"
+                    ? "Vorerst nicht verfügbar."
+                    : "Noch nicht freigeschaltet — sobald es so weit ist, kannst du hier verbinden."}
+                </span>
+              ))}
+            {p.id === "polar" && p.envReady && (
+              <span className="mt-1 block text-[12px] text-faint">
+                Polar verlangt, dass du im Polar-Konto alle Zustimmungen erteilt hast — sonst erscheint nach dem
+                Verbinden hier eine Fehlermeldung.
+              </span>
+            )}
+            {p.id === "polar" && p.envReady && istAdmin && (
+              <span className="mt-1 block text-[12px] text-amber-600 dark:text-amber-400">
+                Betreiber: noch nicht mit einem echten Polar-Konto getestet — gebaut gegen Polars Schnittstellen-Beschreibung.
+              </span>
+            )}
+          </span>
+
+          {mitAufklapper ? (
+            <span className={knopfPrimaer}>
+              Verbinden
+              <span aria-hidden="true" className="ml-2 text-[11px] transition-transform group-open:rotate-90">
+                ›
+              </span>
+            </span>
+          ) : p.kind === "apple-health" ? (
+            <AppleHealthConnect connected={false} eingang={null} syncApp={null} istAdmin={istAdmin} />
+          ) : p.id === "strava" ? (
+            // Offizieller "Connect with Strava"-Button laut Brand Guidelines
+            // (developers.strava.com/guidelines): Markenfarbe #FC4C02, ca.
+            // 48 px hoch, verlinkt auf den Authorize-Flow.
+            p.envReady ? (
+              <a
+                href={p.authorizeHref}
+                style={{ backgroundColor: "#FC4C02" }}
+                className="inline-flex shrink-0 items-center rounded px-5 py-3 text-[13px] font-semibold tracking-wide text-white hover:opacity-90"
+              >
+                Connect with Strava
+              </a>
+            ) : (
+              <span className={knopfAus}>Connect with Strava</span>
+            )
+          ) : p.kind === "oauth" ? (
+            p.envReady ? (
+              <a href={p.authorizeHref} className={knopfPrimaer}>
+                Verbinden
+              </a>
+            ) : (
+              <span className={knopfAus}>Verbinden</span>
+            )
+          ) : p.kind === "link-code" ? (
+            <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", "/verbindungen")}>
+              <SubmitButton pendingText="Erzeuge Code…" disabled={!p.envReady} className={p.envReady ? knopfPrimaer : knopfAus}>
+                Verbinden
+              </SubmitButton>
+            </form>
+          ) : null}
+        </Zeile>
+      </>
+    );
+
+    return (
+      <li key={p.id} id={`anbieter-${p.id}`} className={zeilenKlasse(p.id)}>
+        {mitAufklapper ? (
+          <details open={fokus === p.id || undefined} className="group">
+            {inhalt}
+            <div className="mt-3 space-y-3 border-t border-hairline pt-3">
+              {/* AUFKLAERUNG VOR DEM PASSWORTFELD: hier wird ein ECHTES
+                  Passwort fuer eine inoffizielle Anbindung abgefragt. Der
+                  wichtigste Satz steht zuerst. */}
+              <Hinweis art="warnung">
+                <strong className="text-ink">Bevor du dein Passwort einträgst:</strong>{" "}
+                {p.kind === "indoor-credentials" ? (
+                  <>
+                    Du brauchst das vermutlich nicht — {p.name} lädt jede Fahrt automatisch zu Strava hoch, mit Watt und
+                    Puls; ist Strava oder Garmin verbunden, sind deine Fahrten längst hier. Dein Passwort wird nicht
+                    gespeichert, nur das Token, das zurückkommt (verschlüsselt). {p.name} hat dafür keine offizielle
+                    Schnittstelle freigegeben — eine Sperre träfe dein Konto, nicht diese App. Widerrufen kannst du den
+                    Zugang nur hier über „Trennen“ oder mit einem neuen {p.name}-Passwort.
+                  </>
+                ) : (
+                  <>
+                    Dein Passwort wird nicht gespeichert — es geht einmalig an Garmin, gespeichert wird nur das
+                    Sitzungs-Token, verschlüsselt wie bei Strava und Whoop. Garmin hat dafür keine offizielle
+                    Schnittstelle freigegeben; die Anbindung spricht dieselben Adressen wie die Garmin-App, funktioniert,
+                    ist aber nicht abgesegnet. Garmins Missbrauchsschutz kann bei mehreren Fehlversuchen zeitweise
+                    sperren — tipp das Passwort lieber einmal richtig als dreimal schnell. Widerrufen kannst du den
+                    Zugang nur hier über „Trennen“ oder mit einem neuen Garmin-Passwort.
+                  </>
+                )}
+              </Hinweis>
+              <form
+                action={p.id === "garmin" ? connectGarminAction : p.id === "zwift" ? connectZwiftAction : connectMyWhooshAction}
+                className="flex flex-wrap items-end gap-2"
+              >
+                {/* Der Rueckweg muss den zweistufigen Garmin-Login (Passwort,
+                    dann ggf. 2FA-Code) ueberleben — deshalb als verstecktes
+                    Feld statt nur im Seiten-Parameter. */}
+                {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
+                <div className="min-w-[11rem] flex-1">
+                  <label className={feldLabel} htmlFor={`${p.id}Email`}>
+                    {p.id === "garmin" ? "Garmin-Benutzername / E-Mail" : `${p.name}-E-Mail`}
+                  </label>
+                  <input
+                    id={`${p.id}Email`}
+                    name={p.id === "garmin" ? "garminEmail" : "email"}
+                    type={p.id === "garmin" ? "text" : "email"}
+                    required
+                    autoComplete="username"
+                    className={eingabe}
+                  />
+                </div>
+                <div className="min-w-[11rem] flex-1">
+                  <label className={feldLabel} htmlFor={`${p.id}Password`}>
+                    Passwort
+                  </label>
+                  <input
+                    id={`${p.id}Password`}
+                    name={p.id === "garmin" ? "garminPassword" : "password"}
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    className={eingabe}
+                  />
+                </div>
+                <SubmitButton pendingText="Verbinde…" className={knopfPrimaer}>
+                  Verbinden
+                </SubmitButton>
+              </form>
+            </div>
+          </details>
+        ) : (
+          inhalt
+        )}
+
+        {/* Garmin, zweiter Schritt: der Bestaetigungscode. */}
+        {mfa && (
+          <div className="mt-3 border-t border-hairline pt-3">
+            <p className="max-w-[80ch] text-[13px] leading-snug text-muted">
+              Garmin verlangt einen Bestätigungscode ({garminMfaMethodLabel(garminMfaPending!.mfaMethod)} für{" "}
+              {garminMfaPending!.email}) — auf garmin.com nachsehen und hier eingeben. Gültig für ca. 10 Minuten.
+            </p>
+            <form action={confirmGarminMfaAction} className="mt-2 flex flex-wrap items-end gap-2">
+              {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
+              <div className="min-w-[10rem] flex-1">
+                <label className={feldLabel} htmlFor="garminMfaCode">
+                  Code
+                </label>
+                <input
+                  id="garminMfaCode"
+                  name="garminMfaCode"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  required
+                  autoFocus
+                  className={eingabe}
+                />
+              </div>
+              <SubmitButton pendingText="Prüfe…" className={knopfPrimaer}>
+                Bestätigen
+              </SubmitButton>
+            </form>
+            <form action={cancelGarminMfaAction} className="mt-2">
+              <button type="submit" className={textlink}>
+                Abbrechen und von vorne beginnen
+              </button>
+            </form>
+          </div>
+        )}
+
+      </li>
+    );
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-[64rem] space-y-9">
       {fokus && <ScrollZuAnbieter id={`anbieter-${fokus}`} />}
-      <header>
-        <h1 className="font-[family-name:var(--font-display)] text-xl font-medium">Deine Verbindungen</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          Je mehr Datenquellen verbunden sind, desto besser kennt dich dein Coach. Tokens liegen
-          verschlüsselt in deinem persönlichen Vault und werden ausschliesslich für dein Coaching
-          verwendet.
+
+      {/* ── KOPF ─────────────────────────────────────────────────────────── */}
+      <header className="rise rise-1">
+        <p className="mb-2 text-[12.5px] text-muted">{eyebrow}</p>
+        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[40px]">
+          <span className="text-brand [text-decoration-color:color-mix(in_srgb,var(--brand)_45%,transparent)] [text-decoration-line:underline] [text-decoration-style:dotted] [text-decoration-thickness:2px] [text-underline-offset:7px]">
+            {kopf.kopf}
+          </span>{" "}
+          {kopf.rest}
+        </h1>
+        <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-muted">
+          Je mehr Quellen verbunden sind, desto besser kennt dich dein Coach. Zugangs-Tokens liegen verschlüsselt in
+          deinem persönlichen Vault und werden nur für dein Coaching verwendet.
         </p>
       </header>
 
+      {/* Aus dem Chat oder der Einrichtung hierher gesprungen: ein sichtbarer Weg zurueck. */}
+      {rueckweg && (
+        <div className="rise rise-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-2 border-brand/60 py-0.5 pl-3">
+          <p className="text-[13.5px] text-muted">
+            {rueckweg.startsWith("/einrichten")
+              ? "Du kamst aus der Einrichtung. Verbinde hier, was du brauchst — danach geht es dort weiter."
+              : "Du kamst aus dem Gespräch mit deinem Coach. Richte hier ein, was du brauchst — danach geht es dort weiter."}
+          </p>
+          <Link href={rueckweg} className={knopfLeise}>
+            {rueckweg.startsWith("/einrichten") ? "Zurück zur Einrichtung" : "Zurück zum Coach"}
+          </Link>
+        </div>
+      )}
+
       {error && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-400">
-          {/* KEIN decodeURIComponent: Next hat die searchParams bereits dekodiert.
-              Ein zweiter Durchgang wirft bei einem einzelnen Prozentzeichen im Text
-              einen URIError und liefert statt der Fehlermeldung eine 500-Seite. */}
-          {error}
+        <div className="rise rise-1">
+          {/* KEIN decodeURIComponent: Next hat die searchParams bereits
+              dekodiert. Ein zweiter Durchgang wirft bei einem einzelnen
+              Prozentzeichen einen URIError und liefert eine 500-Seite. */}
+          <Hinweis art="gefahr">{error}</Hinweis>
         </div>
       )}
       {connected === "garmin" && (
-        <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 text-sm text-brand">
+        <div className="rise rise-1">
           {/* connectGarminAction speichert NUR die Verbindung — es ruft keine
-              Sync-Funktion. Der alte Text ("erster Sync ist gelaufen") liess den
-              Athleten die leere Anzeige fuer einen Defekt halten und genau die
-              Fehlersuche starten, die die Sync-Spur vermeiden soll. */}
-          Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in
-          ein paar Minuten. Du kannst ihn unten auch von Hand auslösen.
+              Sync-Funktion. Der alte Text ("erster Sync ist gelaufen") liess
+              den Athleten die leere Anzeige fuer einen Defekt halten. */}
+          <Hinweis>
+            Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten. Du kannst ihn
+            unten auch von Hand auslösen.
+          </Hinweis>
         </div>
       )}
 
-      {/* Betriebsdiagnose: nennt CRON_SECRET, GitHub Actions und einen
-          Endpunkt zum Selbstaufrufen — nichts davon kann ein Athlet
-          beeinflussen, und "läuft seit 40 Minuten nicht" liest sich für ihn
-          wie ein Defekt seiner Verbindung. Deshalb nur für den Betreiber. */}
-      {hasSyncableConnection && istAdmin && (
-        <BackgroundCheckStatus
-          lastCheckAtIso={profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).toISOString() : null}
-        />
-      )}
-
-      {/* Erscheint erst, wenn es überhaupt etwas abzuwägen gibt (zwei Quellen
-          — verbunden oder mit Daten). Bei einem einzelnen Gerät wäre eine
-          Reihenfolge eine Einstellung ohne Wirkung. */}
-      <SourcePriorityPanel
-        reihenfolge={profile.sourcePriority}
-        verbunden={verbundeneQuellen}
-        mitDaten={quellenMitDaten}
-        angepasst={profile.sourcePriority.join(",") !== DEFAULT_SOURCE_PRIORITY.join(",")}
-      />
-
-
+      {/* ── MESSENGER VERKNUEPFEN (nur direkt nach "Verbinden") ───────────── */}
       {linked && code && (
-        <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4 text-sm">
-          {linked === "telegram" ? (
-            <>
-              <p className="font-medium text-brand">Telegram verknüpfen:</p>
-              {botUsername ? (
-                <>
-                  <p className="mt-1">Ein Klick öffnet den Bot und verbindet dich automatisch:</p>
+        <div className="rise rise-2">
+          <Abschnitt
+            id="verknuepfen"
+            titel={linked === "telegram" ? "Telegram verknüpfen" : "WhatsApp verknüpfen"}
+            meta="Der Code ist 15 Minuten gültig"
+          >
+            {linked === "telegram" ? (
+              botUsername ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <a
                     href={`https://t.me/${botUsername}?start=${code}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#26A5E4] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+                    style={{ backgroundColor: "#26A5E4" }}
+                    className="inline-flex items-center rounded-full px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
                   >
                     In Telegram öffnen →
                   </a>
-                  <p className="mt-2 text-xs text-zinc-500">
-                    Tippe im Chat unten auf &quot;Start&quot; — fertig, ohne etwas einzutippen.
+                  <p className="text-[13px] text-muted">Dann im Chat unten auf „Start“ tippen — fertig, ohne etwas einzutippen.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[13px] text-muted">Öffne den Bot in Telegram und schick ihm:</p>
+                  <code className="inline-block rounded-[6px] border border-hairline px-2.5 py-1.5 font-mono text-[13px] text-ink">/link {code}</code>
+                  {istAdmin && (
+                    <p className="text-[12px] text-amber-600 dark:text-amber-400">
+                      Betreiber: mit TELEGRAM_BOT_USERNAME in .env.local erscheint hier ein Ein-Klick-Link statt des Codes.
+                    </p>
+                  )}
+                </div>
+              )
+            ) : whatsappNumber ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <a
+                  href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`LINK ${code}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ backgroundColor: "#25D366" }}
+                  className="inline-flex items-center rounded-full px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
+                >
+                  In WhatsApp öffnen →
+                </a>
+                <p className="text-[13px] text-muted">Nur noch Senden tippen — fertig.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[13px] text-muted">Schick deiner AI-Coach-WhatsApp-Nummer folgende Nachricht:</p>
+                <code className="inline-block rounded-[6px] border border-hairline px-2.5 py-1.5 font-mono text-[13px] text-ink">LINK {code}</code>
+                {istAdmin && (
+                  <p className="text-[12px] text-amber-600 dark:text-amber-400">
+                    Betreiber: mit WHATSAPP_DISPLAY_NUMBER (öffentliche Nummer, z.B. 41791234567) in .env.local erscheint hier
+                    ein Ein-Klick-Link.
                   </p>
-                </>
-              ) : (
-                <>
-                  <p className="mt-1">Öffne den Bot in Telegram und schick ihm:</p>
-                  <code className="mt-1 block rounded-lg bg-surface px-3 py-2 font-mono text-sm">/link {code}</code>
-                  {istAdmin && (
-                    <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-                      Tipp fürs nächste Mal: Trage TELEGRAM_BOT_USERNAME in .env.local ein, dann
-                      erscheint hier ein Ein-Klick-Link statt des manuellen Codes.
-                    </p>
-                  )}
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="font-medium text-brand">WhatsApp verknüpfen:</p>
-              {whatsappNumber ? (
-                <>
-                  <p className="mt-1">Ein Klick öffnet WhatsApp mit der vorausgefüllten Nachricht:</p>
-                  <a
-                    href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`LINK ${code}`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#25D366] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
-                  >
-                    In WhatsApp öffnen →
-                  </a>
-                  <p className="mt-2 text-xs text-zinc-500">Nur noch Senden tippen — fertig.</p>
-                </>
-              ) : (
-                <>
-                  <p className="mt-1">Schick deiner AI-Coach-WhatsApp-Nummer folgende Nachricht:</p>
-                  <code className="mt-1 block rounded-lg bg-surface px-3 py-2 font-mono text-sm">LINK {code}</code>
-                  {istAdmin && (
-                    <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-                      Tipp fürs nächste Mal: Trage WHATSAPP_DISPLAY_NUMBER (öffentliche Nummer, z.B.
-                      41791234567) in .env.local ein, dann erscheint hier ein Ein-Klick-Link.
-                    </p>
-                  )}
-                </>
-              )}
-            </>
-          )}
-          <p className="mt-2 text-xs text-zinc-500">Der Code ist 15 Minuten gültig.</p>
+                )}
+              </div>
+            )}
+          </Abschnitt>
         </div>
       )}
 
-      <ul className="space-y-3">
-        {sichtbareProvider.map((p) => {
-          const connection = byProvider.get(p.id);
-          const meta = (connection?.meta as Record<string, unknown> | null) ?? null;
-          const metaLabel = meta && typeof meta.name === "string" ? meta.name : undefined;
+      {/* ── VERBUNDEN ────────────────────────────────────────────────────── */}
+      <div className="rise rise-2">
+        <Abschnitt
+          id="verbunden"
+          titel="Verbunden"
+          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"}` : undefined}
+          satz={
+            verbundene.length > 0
+              ? "Was deine Daten liefert und wann zuletzt. Ein Abruf läuft automatisch alle paar Minuten — „Jetzt abrufen“ holt ihn sofort."
+              : "Hier steht, was verbunden ist und wann es zuletzt Daten geliefert hat."
+          }
+        >
+          {verbundene.length > 0 ? (
+            <ul className="divide-y divide-hairline">{verbundene.map(verbundeneZeile)}</ul>
+          ) : (
+            <Leer text="Noch keine Verbindung. Deine Uhr ist der beste Anfang — darunter steht, was es dafür braucht." />
+          )}
+        </Abschnitt>
+      </div>
 
-          return (
-            <li
-              key={p.id}
-              id={`anbieter-${p.id}`}
-              className={`flex flex-col gap-3 rounded-2xl border bg-surface p-4 ${
-                fokus === p.id ? "border-brand ring-2 ring-brand/40" : "border-surface-border"
-              }`}
-            >
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-medium">{p.name}</span>
-                  {connection && (
-                    <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand">
-                      verbunden
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm text-zinc-600 dark:text-zinc-400">{p.description}</p>
-                {connection && (
-                  <p className="mt-0.5 text-xs text-zinc-400">
-                    {metaLabel ? `${metaLabel} · ` : ""}
-                    seit {new Date(connection.connectedAt).toLocaleDateString("de-CH")}
-                  </p>
-                )}
-                {/* Zwei Sorten Hinweis, die bisher gleich aussahen.
+      {/* Betriebsdiagnose: nennt CRON_SECRET, GitHub Actions und einen
+          Endpunkt zum Selbstaufrufen — nichts davon kann ein Athlet
+          beeinflussen. Deshalb nur fuer den Betreiber. */}
+      {hasSyncableConnection && istAdmin && (
+        <div className="rise rise-2">
+          <Abschnitt id="hintergrund" titel="Hintergrund-Takt" meta="Betreiber">
+            <BackgroundCheckStatus
+              lastCheckAtIso={profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).toISOString() : null}
+            />
+          </Abschnitt>
+        </div>
+      )}
 
-                    Garmin: `setupNote` erklaert dem ATHLETEN den Login und die
-                    Zwei-Faktor-Abfrage — bleibt fuer alle, aber in neutralem
-                    Grau statt Orange. Es ist eine Erklaerung, keine Warnung.
+      {/* Erscheint erst, wenn es ueberhaupt etwas abzuwaegen gibt (zwei
+          Quellen — verbunden oder mit Daten). Rendert sich sonst selbst weg. */}
+      <div className="rise rise-3">
+        <SourcePriorityPanel
+          reihenfolge={profile.sourcePriority}
+          verbunden={verbundeneQuellen}
+          mitDaten={quellenMitDaten}
+          angepasst={profile.sourcePriority.join(",") !== DEFAULT_SOURCE_PRIORITY.join(",")}
+        />
+      </div>
 
-                    Alle anderen: `setupNote` nennt Umgebungsvariablen und
-                    Entwicklerportale. Daran kann nur der Betreiber etwas
-                    aendern; der Athlet sieht stattdessen einen Satz, der sagt,
-                    woran er ist. */}
-                {p.kind === "garmin-credentials" && !connection && !(p.id === "garmin" && garminMfaPending) && (
-                  <p className="mt-1 text-xs text-zinc-500">{p.setupNote}</p>
-                )}
-                {!p.envReady &&
-                  !connection &&
-                  (istAdmin ? (
-                    <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{p.setupNote}</p>
-                  ) : (
-                    <p className="mt-1 text-xs text-zinc-500">
-                      {p.id === "whatsapp"
-                        ? "Vorerst nicht verfügbar."
-                        : "Noch nicht freigeschaltet — sobald es so weit ist, kannst du hier verbinden."}
-                    </p>
-                  ))}
-                {p.id === "strava" && (
-                  // Pflicht-Attribution laut Strava Brand Guidelines — bewusst
-                  // getrennt von unserem eigenen Logo/Branding gehalten.
-                  <p className="mt-1 text-[11px] text-zinc-400">Powered by Strava</p>
-                )}
-              </div>
+      {/* ── WEITERE GERAETE UND APPS ─────────────────────────────────────── */}
+      {offene.length > 0 && (
+        <div className="rise rise-3">
+          <Abschnitt
+            id="weitere"
+            titel="Weitere Geräte und Apps"
+            meta={`${offene.length} verfügbar`}
+            satz="Uhren und Ringe liefern Trainings und Nächte, Strava und die Indoor-Plattformen ergänzen, Telegram bringt den Coach aufs Handy."
+          >
+            <ul className="divide-y divide-hairline">{offene.map(offeneZeile)}</ul>
+          </Abschnitt>
+        </div>
+      )}
 
-              {p.kind === "apple-health" ? (
-                <AppleHealthConnect
-                  connected={Boolean(connection)}
-                  eingang={appleHealthEingang(connection?.meta as Record<string, unknown> | null)}
-                  syncApp={syncAppStand(connection?.meta as Record<string, unknown> | null)}
-                  istAdmin={istAdmin}
-                />
-              ) : connection ? (
-                <div className="flex shrink-0 items-center gap-2">
-                  {p.id === "strava" && (
-                    <form action={syncStravaAction}>
-                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
-                        Jetzt synchronisieren
-                      </button>
-                    </form>
-                  )}
-                  {p.id === "whoop" && (
-                    <form action={syncWhoopAction}>
-                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
-                        Jetzt synchronisieren
-                      </button>
-                    </form>
-                  )}
-                  {p.id === "oura" && (
-                    <form action={syncOuraAction}>
-                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
-                        Jetzt synchronisieren
-                      </button>
-                    </form>
-                  )}
-                  {p.id === "polar" && (
-                    <form action={syncPolarAction}>
-                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
-                        Jetzt synchronisieren
-                      </button>
-                    </form>
-                  )}
-                  {p.id === "suunto" && (
-                    <form action={syncSuuntoAction}>
-                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
-                        Jetzt synchronisieren
-                      </button>
-                    </form>
-                  )}
-                  {p.id === "zwift" && (
-                    <form action={syncZwiftAction}>
-                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
-                        Jetzt synchronisieren
-                      </button>
-                    </form>
-                  )}
-                  {p.id === "mywhoosh" && (
-                    <form action={syncMyWhooshAction}>
-                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
-                        Jetzt synchronisieren
-                      </button>
-                    </form>
-                  )}
-                  {p.id === "garmin" && (
-                    <form action={syncGarminAction}>
-                      <button type="submit" className="rounded-full bg-brand px-3 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90">
-                        Jetzt synchronisieren
-                      </button>
-                    </form>
-                  )}
-                  <form action={disconnectProviderAction.bind(null, p.id)}>
-                    <button
-                      type="submit"
-                      className="rounded-full border border-surface-border px-4 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-900/5 dark:text-zinc-400 dark:hover:bg-white/5"
-                    >
-                      Trennen
-                    </button>
-                  </form>
-                </div>
-              ) : p.id === "strava" ? (
-                // Offizieller "Connect with Strava"-Button laut Brand
-                // Guidelines (developers.strava.com/guidelines): Markenfarbe
-                // #FC4C02, ca. 48px Höhe, verlinkt auf den Autorize-Flow.
-                <a
-                  href={p.envReady ? p.authorizeHref : undefined}
-                  aria-disabled={!p.envReady}
-                  style={{ backgroundColor: p.envReady ? "#FC4C02" : undefined }}
-                  className={`shrink-0 rounded px-5 py-3 text-sm font-semibold tracking-wide text-white ${
-                    p.envReady ? "hover:opacity-90" : "cursor-not-allowed bg-zinc-300 dark:bg-zinc-700"
-                  }`}
-                >
-                  Connect with Strava
-                </a>
-              ) : p.kind === "garmin-credentials" ? null : p.kind === "oauth" ? (
-                <a
-                  href={p.envReady ? p.authorizeHref : undefined}
-                  aria-disabled={!p.envReady}
-                  className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium text-white ${
-                    p.envReady ? "bg-brand hover:opacity-90" : "cursor-not-allowed bg-zinc-300 dark:bg-zinc-700"
-                  }`}
-                >
-                  Verbinden
-                </a>
-              ) : (
-                <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", "/verbindungen")}>
-                  <button
-                    type="submit"
-                    disabled={!p.envReady}
-                    className="shrink-0 rounded-full bg-brand px-4 py-1.5 text-sm font-medium text-brand-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:bg-zinc-300 dark:disabled:bg-zinc-700"
-                  >
-                    Verbinden
-                  </button>
-                </form>
-              )}
-            </div>
+      {/* ── KALENDER ─────────────────────────────────────────────────────── */}
+      <div className="rise rise-3">
+        <CalendarAccessPanel kalender={kalenderAnzeige} sportarten={waehlbareSportarten} />
+      </div>
 
-            {/* Betrieb, nicht Einstellung: die Strava-Anmeldung gilt für die
-                GANZE Anwendung und ersetzt beim Aktivieren eine bestehende.
-                Sie stand hier für jeden Athleten mit Strava-Verbindung — die
-                Server Actions prüfen die Rolle seit heute zusätzlich selbst
-                (lib/actions.ts), das hier ist die Anzeige dazu. */}
-            {p.id === "strava" && connection && istAdmin && <StravaPushSetup />}
-
-            {/* Ehrlicher Hinweis statt einer Überraschung: Polar liefert
-                grundsätzlich NUR Daten, die nach dem Verbinden hochgeladen
-                wurden (steht so in Polars eigener Dokumentation) — die
-                Trainingslast startet also bei null und baut sich erst auf.
-                Ohne diesen Satz sieht eine leere Analyse wie ein Fehler aus.
-                Dazu die zwei Kennzahlen, die Polar anders misst als Garmin. */}
-            {/* Ergebnis des letzten Syncs. Gilt fuer jede Verbindung, die eine
-                Spur hinterlegt hat — bisher schreibt sie nur der Polar-Sync,
-                die Anzeige ist aber bewusst anbieter-unabhaengig. */}
-            {connection &&
-              (() => {
-                const pause = anbieterPause(connection.meta as Record<string, unknown> | null);
-                if (!pause) return null;
-                return (
-                  <p className="border-t border-surface-border pt-3 text-xs text-amber-600 dark:text-amber-400">
-                    ⏸️ Pausiert bis {pause.uhrzeit} Uhr (noch {pause.min} Min). {p.name} hat zu viele Abrufe
-                    blockiert — ich warte ab, damit dein Konto nicht gesperrt wird. Danach läuft es von selbst
-                    weiter, du musst nichts tun.
-                  </p>
-                );
-              })()}
-
-            {connection &&
-              (() => {
-                const spur = syncSpur(connection.meta as Record<string, unknown> | null);
-                const lief = lieferung(connection.meta as Record<string, unknown> | null);
-                if (!spur && !lief) return null;
-                return (
-                  <div className="border-t border-surface-border pt-3 text-xs">
-                    {/* Zuerst die Lieferung, dann der Abruf: "seit wann kommt
-                        nichts mehr" ist die Frage, die einen stillen Ausfall
-                        aufdeckt — "wie lief der letzte Versuch" sah beim
-                        Kalender-Ausfall zwoelf Tage lang gut aus. */}
-                    {lief && (
-                      <p
-                        className={
-                          lief.still
-                            ? "mb-2 rounded-md bg-amber-50 px-2 py-1 font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
-                            : "mb-2 font-medium text-emerald-700 dark:text-emerald-400"
-                        }
-                      >
-                        {lief.still ? "⚠️ " : "✓ "}
-                        Zuletzt Daten {lief.wann} ({lief.anzahl})
-                        {lief.still && " — falls du in der Zeit trainiert hast, stimmt hier etwas nicht."}
-                      </p>
-                    )}
-                    {!lief && (
-                      <p className="mb-2 rounded-md bg-amber-50 px-2 py-1 font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
-                        ⚠️ Diese Quelle hat noch nie Daten geliefert.
-                      </p>
-                    )}
-                    {spur && (
-                    <p className="font-medium text-zinc-600 dark:text-zinc-400">
-                      Letzter Abruf {spur.wann}:
-                    </p>
-                    )}
-                    {spur && (
-                      <ul className="mt-1 space-y-0.5">
-                        {spur.teile.map((t) => (
-                          <li
-                            key={t.name}
-                            className={t.fehler ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}
-                          >
-                            {t.fehler ? "⚠️ " : "· "}
-                            {t.name}: {t.ergebnis}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                );
-              })()}
-
-            {/* Zwei Eigenheiten, die sonst wie Defekte aussehen: der Ruhepuls
-                ist anders definiert als bei Garmin, und Body Battery fehlt. */}
-            {p.id === "suunto" && connection && (
-              <p className="border-t border-surface-border pt-3 text-xs text-zinc-500">
-                Suunto misst den Ruhepuls als <strong>Minimum während der Nacht</strong> — das ist etwas
-                anderes als Garmins Tageswert oder Polars Nacht-Durchschnitt. Der Wert wird deshalb mit
-                eigener Methodenkennung gespeichert und <strong>nie</strong> gegen Garmin-Tage verglichen
-                (sonst entstünde derselbe Messreihen-Bruch, der schon einmal eine Tagesform von 8/100 erzeugt
-                hat). Eine Entsprechung zu Body Battery hat Suunto nicht — das Feld bleibt leer, statt eine
-                erfundene Umrechnung anzuzeigen.
-              </p>
-            )}
-
-            {p.id === "polar" && connection && (
-              <p className="border-t border-surface-border pt-3 text-xs text-zinc-500">
-                Polar liefert nur Trainings und Nächte, die <strong>nach</strong> dem Verbinden zu Polar Flow
-                hochgeladen wurden — die Historie davor bleibt leer, und die Trainingslast baut sich erst über die
-                nächsten Wochen auf. Ausserdem: Polar meldet keinen Ruhepuls im Sinn deiner Uhr, sondern den
-                Nachtpuls über vier Stunden nach dem Einschlafen — er wird deshalb getrennt von Garmin-Werten
-                verglichen. Eine Entsprechung zu Body Battery gibt es bei Polar nicht.
-              </p>
-            )}
-
-            {/* Geteilt: die Zustimmungen im Polar-Konto muss der ATHLET
-                erteilen — das gehört ihm gesagt, in neutralem Grau. Dass die
-                Anbindung noch nie gegen ein echtes Konto lief, ist eine
-                Betriebs-Einschätzung und bleibt beim Admin. */}
-            {p.id === "polar" && !connection && p.envReady && (
-              <p className="border-t border-surface-border pt-3 text-xs text-zinc-500">
-                Polar verlangt, dass du im Polar-Konto alle Zustimmungen erteilt hast — sonst erscheint
-                nach dem Verbinden hier eine entsprechende Fehlermeldung.
-              </p>
-            )}
-            {p.id === "polar" && !connection && p.envReady && istAdmin && (
-              <p className="text-xs text-amber-600 dark:text-amber-400">
-                Noch nicht mit einem echten Polar-Konto getestet: gebaut gegen Polars offizielle
-                Schnittstellen-Beschreibung. Falls nach dem Verbinden Werte fehlen oder komisch aussehen,
-                nachmessen.
-              </p>
-            )}
-
-            {p.id === "garmin" && !connection && garminMfaPending && (
-              <div className="flex flex-col gap-2">
-                <p className="text-xs text-zinc-500">
-                  Garmin verlangt einen Bestätigungscode ({garminMfaMethodLabel(garminMfaPending.mfaMethod)} für {garminMfaPending.email}) —
-                  auf garmin.com nachsehen und hier eingeben. Gültig für ca. 10 Minuten.
-                </p>
-                <form action={confirmGarminMfaAction} className="flex flex-wrap items-end gap-2">
-                  {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
-                  <div className="flex-1 min-w-[140px]">
-                    <label className="mb-1 block text-xs text-zinc-500" htmlFor="garminMfaCode">
-                      Code
-                    </label>
-                    <input
-                      id="garminMfaCode"
-                      name="garminMfaCode"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      required
-                      autoFocus
-                      className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90"
-                  >
-                    Bestätigen
-                  </button>
-                </form>
-                <form action={cancelGarminMfaAction}>
-                  <button type="submit" className="text-left text-xs text-zinc-400 underline hover:text-zinc-600 dark:hover:text-zinc-300">
-                    Abbrechen und von vorne beginnen
-                  </button>
-                </form>
-              </div>
-            )}
-
-            {p.kind === "garmin-credentials" && !connection && !garminMfaPending && (
-              <>
-                {/* ── AUFKLAERUNG VOR DEM PASSWORTFELD ────────────────────────
-                    Hier wird das ECHTE Garmin-Passwort abgefragt, und zwar für
-                    eine inoffizielle, reverse-engineerte Anbindung — es stand
-                    aber kein Wort darüber da. Beim CalDAV-Formular gibt es
-                    genau diese Zusicherung längst; hier fehlte sie
-                    ausgerechnet an der heikelsten Stelle. */}
-                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                  <p className="font-medium">Bevor du dein Passwort einträgst:</p>
-                  <ul className="mt-1 list-disc space-y-1 pl-4">
-                    <li>
-                      <strong>Dein Passwort wird nicht gespeichert.</strong> Es geht einmalig an Garmin; gespeichert
-                      wird nur das Sitzungs-Token, das Garmin zurückgibt — verschlüsselt, wie bei Strava und Whoop.
-                    </li>
-                    <li>
-                      Garmin hat <strong>keine offizielle Schnittstelle</strong> dafür freigegeben. Diese Anbindung
-                      spricht dieselben Adressen wie die Garmin-App. Das funktioniert, ist aber nicht abgesegnet und
-                      kann jederzeit aufhören.
-                    </li>
-                    <li>
-                      Garmins Missbrauchsschutz kann bei mehreren Fehlversuchen <strong>zeitweise sperren</strong>.
-                      Tipp das Passwort lieber einmal richtig als dreimal schnell.
-                    </li>
-                    <li>
-                      Widerrufen kannst du den Zugang nicht bei Garmin, sondern nur hier über „Trennen“ — oder indem
-                      du dein Garmin-Passwort änderst.
-                    </li>
-                  </ul>
-                </div>
-                <form action={connectGarminAction} className="flex flex-wrap items-end gap-2">
-                {/* Der Rückweg muss den zweistufigen Garmin-Login (Passwort,
-                    dann ggf. 2FA-Code) überleben — deshalb als verstecktes
-                    Feld statt nur im Seiten-Parameter. */}
-                {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
-                <div className="flex-1 min-w-[180px]">
-                  <label className="mb-1 block text-xs text-zinc-500" htmlFor="garminEmail">
-                    Garmin-Benutzername/E-Mail
-                  </label>
-                  <input
-                    id="garminEmail"
-                    name="garminEmail"
-                    type="text"
-                    required
-                    autoComplete="username"
-                    className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
-                  />
-                </div>
-                <div className="flex-1 min-w-[180px]">
-                  <label className="mb-1 block text-xs text-zinc-500" htmlFor="garminPassword">
-                    Passwort
-                  </label>
-                  <input
-                    id="garminPassword"
-                    name="garminPassword"
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90"
-                >
-                  Verbinden
-                </button>
-                </form>
-              </>
-            )}
-
-            {p.kind === "indoor-credentials" && !connection && (
-              <>
-                {/* Dieselbe Aufklaerung wie bei Garmin, und aus demselben
-                    Grund: hier wird ein ECHTES Passwort fuer eine inoffizielle
-                    Anbindung abgefragt. Der wichtigste Satz steht zuerst — bei
-                    beiden Plattformen kommen die Fahrten ohnehin ueber Strava
-                    an, die Verbindung ist also eine Ergaenzung und keine
-                    Voraussetzung. */}
-                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                  <p className="font-medium">Bevor du dein Passwort einträgst:</p>
-                  <ul className="mt-1 list-disc space-y-1 pl-4">
-                    <li>
-                      <strong>Du brauchst das vermutlich nicht.</strong> {p.name} lädt jede Fahrt automatisch zu
-                      Strava hoch — mit Watt, normalisierter Leistung und Puls. Wenn Strava oder Garmin verbunden
-                      ist, sind deine Fahrten längst hier.
-                    </li>
-                    <li>
-                      <strong>Dein Passwort wird nicht gespeichert.</strong> Es geht einmalig an {p.name};
-                      gespeichert wird nur das Token, das zurückkommt — verschlüsselt, wie bei Strava und Whoop.
-                    </li>
-                    <li>
-                      {p.name} hat <strong>keine offizielle Schnittstelle</strong> dafür freigegeben. Zwifts
-                      Nutzungsbedingungen verbieten Anwendungen, die ohne schriftliche Genehmigung mit der Plattform
-                      sprechen. Eine Sperre träfe <strong>dein</strong> Konto, nicht diese App.
-                    </li>
-                    <li>
-                      Widerrufen kannst du den Zugang nur hier über „Trennen“ — oder indem du dein {p.name}-Passwort
-                      änderst.
-                    </li>
-                  </ul>
-                </div>
-                <form
-                  action={p.id === "zwift" ? connectZwiftAction : connectMyWhooshAction}
-                  className="flex flex-wrap items-end gap-2"
-                >
-                  {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
-                  <div className="flex-1 min-w-[180px]">
-                    <label className="mb-1 block text-xs text-zinc-500" htmlFor={`${p.id}Email`}>
-                      {p.name}-E-Mail
-                    </label>
-                    <input
-                      id={`${p.id}Email`}
-                      name="email"
-                      type="email"
-                      required
-                      autoComplete="username"
-                      className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-[180px]">
-                    <label className="mb-1 block text-xs text-zinc-500" htmlFor={`${p.id}Password`}>
-                      Passwort
-                    </label>
-                    <input
-                      id={`${p.id}Password`}
-                      name="password"
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      className="w-full rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="shrink-0 rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground hover:opacity-90"
-                  >
-                    Verbinden
-                  </button>
-                </form>
-              </>
-            )}
-
-            {p.id === "garmin" && connection && (
-              <form action={updateGarminAutoPushAction} className="flex flex-wrap items-center gap-2 border-t border-surface-border pt-3 text-xs text-zinc-500">
-                <label className="flex items-center gap-2">
-                  <input type="checkbox" name="garminAutoPush" defaultChecked={garminAutoPush} className="accent-brand" />
-                  Trainings automatisch auf die Uhr pushen
-                </label>
-                <span className="text-zinc-400">
-                  {garminAutoPush
-                    ? "Aktiv: neue Einheiten landen direkt auf der Uhr."
-                    : "Aus: neue Einheiten warten auf /plan auf deine Freigabe."}
-                </span>
-                <button
-                  type="submit"
-                  className="ml-auto rounded-full border border-surface-border px-3 py-1 font-medium text-zinc-600 hover:border-brand hover:text-brand dark:text-zinc-400"
-                >
-                  Speichern
-                </button>
-              </form>
-            )}
-            </li>
-          );
-        })}
-      </ul>
-
-      <CalendarAccessPanel kalender={kalenderAnzeige} sportarten={waehlbareSportarten} />
-
-      <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-500">
-          Weitere Anbindungen (geplant)
-        </h2>
-        <ul className="space-y-2">
-          {PLANNED_PROVIDERS.map((p) => (
-            <li
-              key={p.name}
-              className="flex items-center justify-between gap-4 rounded-2xl border border-dashed border-surface-border p-3 text-sm"
-            >
-              <div>
-                <div className="font-medium text-zinc-700 dark:text-zinc-300">{p.name}</div>
-                <p className="text-xs text-zinc-500">{p.description}</p>
-                <p className="mt-0.5 text-[11px] text-zinc-400">Braucht: {p.requires}</p>
-              </div>
-              <span className="shrink-0 rounded-full bg-zinc-500/10 px-2.5 py-1 text-[11px] font-medium text-zinc-500">
-                geplant
+      {/* ── GEPLANT ──────────────────────────────────────────────────────── */}
+      {/* Ehrlich als "geplant" — kein vorgetaeuschter Knopf ohne Funktion.
+          Und aufklappbar: fuenf Namen, die heute nichts tun, verdienen keine
+          fuenf Zeilen auf dem Handy. */}
+      <div className="rise rise-4">
+        <Abschnitt id="geplant" titel="Geplant" meta={`${PLANNED_PROVIDERS.length} Anbieter`}>
+          <details className="group">
+            <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+              <span aria-hidden="true" className="mr-1.5 inline-block text-[11px] text-faint transition-transform group-open:rotate-90">
+                ›
               </span>
-            </li>
-          ))}
-        </ul>
-      </section>
+              {aufzaehlung(PLANNED_PROVIDERS.map((p) => p.name))} — noch nicht angebunden
+            </summary>
+            <ul className="mt-2 divide-y divide-hairline">
+              {PLANNED_PROVIDERS.map((p) => (
+                <li key={p.name} className="py-2">
+                  <p className="text-[13.5px] text-ink">
+                    {p.name} <span className="text-muted">— {p.description}</span>
+                  </p>
+                  <p className="text-[12px] text-faint">Braucht: {p.requires}</p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </Abschnitt>
+      </div>
     </div>
   );
 }
