@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import CoachChat from "@/components/CoachChat";
 import type { VerbindungsStatus } from "@/components/ChatVerbindungen";
 import { requireExistingUser } from "@/lib/auth";
@@ -23,15 +24,18 @@ export default async function CoachPage({
     searchParams,
   ]);
 
+  // Ohne abgeschlossene Einrichtung gibt es hier nichts zu besprechen: der
+  // Coach kennt weder Sportart noch Ziel noch Charakter. Das Kennenlernen lief
+  // frueher in diesem Chat (Fragenkatalog im System-Prompt) und ist seit
+  // AUFTRAG-ONBOARDING.md ein eigener Ablauf in Code — /einrichten.
+  if (!profile.coachIntroCompleted) redirect("/einrichten");
+
   // Begrüssung ist reine Anzeige (nicht gespeichert, kein Modellaufruf) —
   // deshalb darf sie ruhig konkret sein. Ein blosses "Was liegt dir auf dem
   // Herzen?" ist das Erste, was zehn neue Tester vom Coach sehen, und sagt
   // ihnen weder, dass er sie kennt, noch was sie hier fragen können.
-  const greeting = !profile.coachIntroCompleted
-    ? `Hey ${profile.name}! Ich bin dein Coach — schön, dass du da bist.\n\n` +
-      `Ich lerne dich in ein paar kurzen Fragen kennen, eine nach der anderen. Keine Formulare: was du mir sagst, trage ich selbst ein.\n\n` +
-      `Fangen wir mit deinen Geräten an. Wenn du eine Uhr oder App verbindest, kenne ich deine Einheiten, deinen Schlaf und deinen Puls automatisch — du musst mir dann nichts mehr erzählen. Ohne geht es aber genauso gut.\n[[verbinden]]`
-    : history.length === 0
+  const greeting =
+    history.length === 0
         ? `Hey ${profile.name}! Schön, dass du da bist.\n\n` +
           (profile.goal
             ? `Dein Ziel habe ich: ${profile.goal}. Deinen Plan dafür findest du unter Trainingsplan — sag mir einfach, wenn etwas nicht passt, dann ändere ich ihn direkt.\n\n`

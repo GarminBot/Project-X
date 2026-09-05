@@ -121,6 +121,9 @@ function zeitAus(value: string | null | undefined): { stunde: number; minute: nu
   return { stunde, minute: Number.isFinite(minute) && minute >= 0 && minute <= 59 ? minute : 0 };
 }
 
+/** Grund-Text, wenn ein Konto die Einrichtung (/einrichten) noch nicht abgeschlossen hat. */
+export const EINRICHTUNG_LAEUFT = "Einrichtung noch nicht abgeschlossen — keine Nachrichten, bis der Athlet fertig ist.";
+
 export type ProactiveOutcome = {
   synced: boolean;
   briefing: "gesendet" | "wartet" | "verpasst" | "schon-gesendet" | "aus" | "fehler";
@@ -287,6 +290,27 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     }
   } catch (err) {
     console.error(`Uhr-Aufhol-Netz fuer ${userId} fehlgeschlagen:`, err);
+  }
+
+  // ── Einrichtung laeuft: keine einzige Nachricht ─────────────────────────
+  //
+  // Bis hierher lief nur, was Daten holt (Sync, Plan-Batch, Uhr-Aufraeumen).
+  // Ab hier entstehen Nachrichten — und die haben waehrend der Einrichtung
+  // nichts verloren. Live belegt (17.08.): ein Athlet bekam waehrend der
+  // Fragen vier Trainings-Rueckmeldungen und einen Morgengruss, und auf seine
+  // Antwort "1971" kam eine davon zurueck. Der Morgengruss braucht ausserdem
+  // ein Profil, das es noch gar nicht gibt (Charakter, Uhrzeit, Ziel).
+  //
+  // Die Rueckmeldung nach dem Training hat dieselbe Sperre in lib/sync.ts,
+  // weil sie nicht durch diesen Lauf geht.
+  if (!profile.coachIntroCompleted) {
+    out.briefing = "aus";
+    out.briefingGrund = EINRICHTUNG_LAEUFT;
+    out.alarm = "uebersprungen";
+    out.ernaehrung = "nicht-faellig";
+    out.ernaehrungGrund = EINRICHTUNG_LAEUFT;
+    await recordProactiveRun(userId, { at: new Date().toISOString(), ...out, tokens: nimmTokenSpur(userId) });
+    return out;
   }
 
   // ── Tresor-Zustand: EINMAL laden, an alle weiterreichen ──────────────────

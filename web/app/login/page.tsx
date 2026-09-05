@@ -14,7 +14,9 @@ import { useRouter } from "next/navigation";
 // Gespraech gefragt; die Werkzeuge dafuer gibt es (update_athlete_settings,
 // log_health_metric).
 //
-// Nach Schritt 2 geht es direkt zu /coach — dort laeuft das Kennenlernen.
+// Nach Schritt 2 geht es nach /einrichten — dort laeuft die Einrichtung
+// (AUFTRAG-ONBOARDING.md). Schritt 2 dieser Seite wandert mit Phase 2 des
+// Auftrags ebenfalls dorthin.
 
 const FELD =
   "w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900";
@@ -118,7 +120,7 @@ export default function LoginPage() {
           if (!res.ok) throw new Error(data.error ?? "Speichern fehlgeschlagen.");
         }
       }
-      router.push("/coach");
+      router.push("/einrichten");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unbekannter Fehler");

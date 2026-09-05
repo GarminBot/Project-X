@@ -73,11 +73,11 @@ export default async function Dashboard({
   // des Vereins nicht als anonyme Belegung stehenbleibt.
   const races = alleRaces.filter((r) => !r.cancelledAt);
 
-  // Fuer JEDES Konto ohne abgeschlossenes Kennenlernen — nicht mehr nur nach
-  // dem Profil-Formular: das Onboarding laeuft komplett im Chat, der Coach
-  // fragt Sportart/Level/Ziel selbst und traegt sie per Werkzeug ein.
+  // Fuer JEDES Konto ohne abgeschlossene Einrichtung: sie laeuft als eigener
+  // Ablauf auf /einrichten (AUFTRAG-ONBOARDING.md) — vorher im Chat, davor
+  // im Profil-Formular. Das Flag bleibt dasselbe.
   if (!profile.coachIntroCompleted) {
-    redirect("/coach");
+    redirect("/einrichten");
   }
 
   // Automatischer Sync beim Öffnen des Dashboards (max. alle 4 Minuten,

@@ -93,14 +93,14 @@ export async function POST(req: Request) {
 
     await meldeAn(email, password);
 
-    // Der Client bleibt nach dem Anlegen auf /login und zeigt Schritt 2
-    // (Koerperdaten) an; von dort geht es nach /coach. Das redirect-Feld ist
-    // nur noch der Rueckfall, falls jemand diesen Endpunkt direkt aufruft.
+    // Nach dem Anlegen geht es in die Einrichtung (/einrichten, siehe
+    // AUFTRAG-ONBOARDING.md) — dort werden Geraete, Koerperdaten, Sportart,
+    // Ziel und Coach Schritt fuer Schritt erfasst. Das redirect-Feld ist der
+    // Rueckfall, falls jemand diesen Endpunkt direkt aufruft; der Client
+    // springt selbst dorthin.
     //
-    // Frueher stand hier "/profil" — das war die Ursache dafuer, dass eine
-    // Neuregistrierung nie beim Coach landete, obwohl das Kennenlernen
-    // laengst im Chat stattfindet.
-    return Response.json({ ok: true, redirect: "/coach" });
+    // Frueher stand hier "/profil", danach "/coach" (Kennenlernen im Chat).
+    return Response.json({ ok: true, redirect: "/einrichten" });
   } catch (err) {
     // Volle Details landen in den Server-Logs (z.B. Vercel -> Deployment ->
     // Runtime Logs), dem Client geben wir nur eine sichere, generische Meldung.

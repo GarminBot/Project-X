@@ -116,10 +116,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const [profile, alleRaces] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub, { mitAbgesagten: true })]);
   const races = alleRaces.filter((r) => !r.cancelledAt);
 
-  // Fuer JEDES Konto ohne abgeschlossenes Kennenlernen: das Onboarding laeuft
-  // komplett im Chat, der Coach fragt Sportart/Level/Ziel selbst.
+  // Fuer JEDES Konto ohne abgeschlossene Einrichtung: sie laeuft auf
+  // /einrichten (AUFTRAG-ONBOARDING.md); ohne Sportart, Level und Ziel gibt
+  // es hier keinen Plan zu zeigen.
   if (!profile.coachIntroCompleted) {
-    redirect("/coach");
+    redirect("/einrichten");
   }
 
   const today = todayIsoZurich();

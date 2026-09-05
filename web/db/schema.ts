@@ -420,6 +420,20 @@ export const athleteProfiles = pgTable("athlete_profiles", {
    * selbst — sie ist eine Warteschlange, kein Verlauf.
    */
   watchOrphans: jsonb("watch_orphans").$type<{ workoutId: string | null; scheduleId: string | null }[] | null>(),
+  // ── EINRICHTUNG (AUFTRAG-ONBOARDING.md) ──────────────────────────────────
+  //
+  // Kennung des letzten abgeschlossenen Schritts auf /einrichten (die Liste
+  // steht in lib/einrichten.ts). null = noch nicht begonnen. Macht den Ablauf
+  // wiederaufnehmbar: wer den Tab schliesst, landet beim naechsten Schritt.
+  setupSchritt: text("setup_schritt"),
+  // Wann die Einrichtung abgeschlossen wurde. Zwei Leser: der Anker der
+  // Probezeit (Abschnitt 5 des Auftrags) und die Grenze in lib/sync.ts, ab
+  // der Rueckmeldungen nach dem Training ueberhaupt entstehen — was VORHER
+  // synchronisiert wurde, lag schon da, waehrend der Athlet die Fragen
+  // beantwortete (live belegt: vier Nachrichten zu drei Duplikaten, mitten
+  // in der Einrichtung). Bestandskonten bekommen per Migration ihr
+  // Anmeldedatum, damit dort nichts ausgeschlossen wird.
+  setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
 });
 
 export type WakeState = {

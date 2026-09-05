@@ -1042,11 +1042,25 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
 
   const { currentTimeIn } = await import("./time");
   const { getAthleteProfile } = await import("./repo");
-  const zone = (await getAthleteProfile(userId)).timezone;
+  const profilVorab = await getAthleteProfile(userId);
+
+  // ── Einrichtung laeuft: keine Rueckmeldung ──────────────────────────────
+  //
+  // Die Geraete werden im ERSTEN Schritt der Einrichtung verbunden, der
+  // Erst-Sync holt danach 90 Tage — genau in dem Moment, in dem der Athlet
+  // die naechsten Fragen beantwortet. Ohne diese Sperre kommen dazwischen
+  // Trainings-Rueckmeldungen (live: vier in dreissig Minuten, drei davon zu
+  // Duplikaten). Und was WAEHREND der Einrichtung synchronisiert wurde, lag
+  // schon da, als sie abgeschlossen wurde — dafuer gibt es auch danach keine
+  // Nachricht mehr (nichtVor unten), sonst kaeme derselbe Schwall eine Stunde
+  // spaeter. Dieselbe Sperre fuer alle anderen Kanaele: lib/proactive.ts.
+  if (!profilVorab.coachIntroCompleted) return;
+
+  const zone = profilVorab.timezone;
   const stunde = currentTimeIn(zone).hour;
   if (stunde >= POSTWORKOUT_RUHE_AB_STUNDE || stunde < POSTWORKOUT_RUHE_BIS_STUNDE) return;
 
-  const uncoached = await getUncoachedRecentActivities(userId, 2);
+  const uncoached = await getUncoachedRecentActivities(userId, 2, { nichtVor: profilVorab.setupCompletedAt });
   if (uncoached.length === 0) return;
 
   // Vor dem Modellaufruf klaeren, ob die Rueckmeldung ueberhaupt jemanden

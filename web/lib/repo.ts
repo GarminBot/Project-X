@@ -108,6 +108,10 @@ export type AthleteProfile = {
   onboardingCompleted: boolean;
   methodologyPreference: string;
   coachIntroCompleted: boolean;
+  /** Letzter abgeschlossener Schritt auf /einrichten (lib/einrichten.ts). null = nicht begonnen. */
+  setupSchritt: string | null;
+  /** Abschluss der Einrichtung — Anker der Probezeit und Grenze fuer Post-Workout-Nachrichten. */
+  setupCompletedAt: Date | null;
   /** Wie der Coach redet — Ton, nicht Trainingsentscheidung (lib/coachStil.ts). */
   coachStyle: CoachStyle;
   replyLength: ReplyLength;
@@ -198,6 +202,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     onboardingCompleted: profile.onboardingCompleted,
     methodologyPreference: profile.methodologyPreference,
     coachIntroCompleted: profile.coachIntroCompleted,
+    setupSchritt: profile.setupSchritt ?? null,
+    setupCompletedAt: profile.setupCompletedAt ?? null,
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
     morningBriefingLastSentDate: profile.morningBriefingLastSentDate,
@@ -281,6 +287,10 @@ export async function updateAthleteProfile(
     kiZweitmeinung: KiZweitmeinung | null;
     raceCandidates: RaceCandidateRow[] | null;
     watchOrphans: { workoutId: string | null; scheduleId: string | null }[] | null;
+    /** Einrichtung (/einrichten): letzter abgeschlossener Schritt, null = von vorn. */
+    setupSchritt: string | null;
+    /** Einrichtung abgeschlossen — setzt nur lib/einrichtenActions.ts, zusammen mit coachIntroCompleted. */
+    setupCompletedAt: Date | null;
   }>,
 ) {
   // ── EIN ZEITSTEMPEL FUER PLAN-RELEVANTE AENDERUNGEN ──────────────────────
@@ -792,7 +802,19 @@ export async function getActivities(userId: string, limit = 20, source?: string)
 // Manuell Nachgetragenes ist bewusst ausgenommen: diese Einheit hat der
 // Coach Sekunden zuvor selbst eingetragen (oder der Athlet ihm davon
 // erzählt) — eine proaktive "wie war's?"-Nachricht dazu wäre absurd.
-export async function getUncoachedRecentActivities(userId: string, days: number) {
+/**
+ * Unkommentierte Einheiten der letzten `days` Tage.
+ *
+ * `nichtVor`: nur Zeilen, die NACH diesem Zeitpunkt in die Datenbank kamen
+ * (created_at, nicht das Trainingsdatum). Der Aufrufer gibt hier den
+ * Abschluss der Einrichtung mit: was waehrend der Einrichtung synchronisiert
+ * wurde, lag schon da, als der Athlet die Fragen beantwortete — dafuer soll
+ * nach dem Abschluss keine Rueckmeldung mehr entstehen (AUFTRAG-ONBOARDING.md,
+ * Schritt 1). created_at statt started_at, weil started_at je nach Anbieter
+ * eine Ortszeit ohne Zone oder ein ISO-Zeitstempel ist — die beiden Formen
+ * sind nicht vergleichbar, created_at ist ein echter Zeitstempel.
+ */
+export async function getUncoachedRecentActivities(userId: string, days: number, opts: { nichtVor?: Date | null } = {}) {
   const since = new Date();
   since.setDate(since.getDate() - days);
   const sinceIso = since.toISOString().slice(0, 10);
@@ -805,6 +827,7 @@ export async function getUncoachedRecentActivities(userId: string, days: number)
         isNull(activitiesTable.coachNote),
         gte(activitiesTable.date, sinceIso),
         ne(activitiesTable.source, MANUAL_SOURCE),
+        ...(opts.nichtVor ? [gte(activitiesTable.createdAt, opts.nichtVor)] : []),
       ),
     )
     .orderBy(activitiesTable.date);

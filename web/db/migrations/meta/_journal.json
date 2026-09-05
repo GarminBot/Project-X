@@ -624,6 +624,13 @@
       "when": 1788527745485,
       "tag": "0088_wettkampf_absage",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1788622315562,
+      "tag": "0090_mute_black_queen",
+      "breakpoints": true
     }
   ]
 }
