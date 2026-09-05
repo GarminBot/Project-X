@@ -176,7 +176,13 @@ export async function merkeSyncAppLauf(userId: string, lauf: SyncAppLauf, protok
   try {
     const conn = await getConnection(userId, "apple_health");
     const meta = (conn?.meta as Record<string, unknown> | null) ?? {};
-    const alt = (meta.syncApp as { protokoll?: ProtokollEintrag[] } | undefined)?.protokoll ?? [];
+    const altSpur = meta.syncApp as { protokoll?: ProtokollEintrag[]; builds?: Record<string, string> } | undefined;
+    const alt = altSpur?.protokoll ?? [];
+    // Wann welcher Build ZUERST gesehen wurde — die einzige Handhabe fuer den
+    // TestFlight-Ablauf (90 Tage ab Upload): der Upload liegt vor dem ersten
+    // Kontakt, die Rechnung "seit erstem Kontakt" ist also eine Obergrenze.
+    const builds: Record<string, string> = { ...(altSpur?.builds ?? {}) };
+    if (!builds[lauf.app]) builds[lauf.app] = lauf.at;
     const gesehen = new Set<string>();
     const zusammen = [...protokoll, ...alt]
       .filter((e) => {
@@ -189,7 +195,7 @@ export async function merkeSyncAppLauf(userId: string, lauf: SyncAppLauf, protok
       .slice(0, PROTOKOLL_MAX);
     const weiter: Record<string, unknown> = {
       ...meta,
-      syncApp: { letzterLauf: lauf, protokoll: zusammen },
+      syncApp: { letzterLauf: lauf, protokoll: zusammen, builds },
       // Dieselbe Kennzahl wie bei den Pull-Anbietern (SyncLieferung), damit
       // /verbindungen und der Watchdog EINE Regel fuer alle Quellen haben.
       ...(lauf.neu + lauf.aktualisiert > 0 ? { letzteLieferung: { at: lauf.at, anzahl: lauf.neu + lauf.aktualisiert } } : {}),
@@ -200,20 +206,33 @@ export async function merkeSyncAppLauf(userId: string, lauf: SyncAppLauf, protok
   }
 }
 
+/** TestFlight-Builds laufen 90 Tage nach dem Upload ab (AUFTRAG, Phase 5). */
+export const TESTFLIGHT_LAUFZEIT_TAGE = 90;
+
 export type SyncAppSpur = {
   letzterLauf: SyncAppLauf;
   protokoll: ProtokollEintrag[];
   /** Minuten seit dem letzten Lauf — hier gerechnet, weil Date.now() im Rendern unrein ist. */
   alterMin: number;
+  /** Erster Kontakt des aktuellen Builds (ISO) — null bei Altbestand ohne Aufzeichnung. */
+  buildSeit: string | null;
+  /** Tage bis zum spaetesten Ablauf des aktuellen Builds; negativ = ueberfaellig. */
+  ablaufTage: number | null;
 };
 
 export async function getSyncAppSpur(userId: string): Promise<SyncAppSpur | null> {
   const conn = await getConnection(userId, "apple_health");
-  const s = (conn?.meta as Record<string, unknown> | null)?.syncApp as Omit<SyncAppSpur, "alterMin"> | undefined;
+  const s = (conn?.meta as Record<string, unknown> | null)?.syncApp as
+    | (Omit<SyncAppSpur, "alterMin" | "buildSeit" | "ablaufTage"> & { builds?: Record<string, string> })
+    | undefined;
   if (!s?.letzterLauf?.at) return null;
+  const buildSeit = s.builds?.[s.letzterLauf.app] ?? null;
+  const ablaufTage = buildSeit ? TESTFLIGHT_LAUFZEIT_TAGE - Math.floor((Date.now() - Date.parse(buildSeit)) / 86_400_000) : null;
   return {
     letzterLauf: s.letzterLauf,
     protokoll: Array.isArray(s.protokoll) ? s.protokoll : [],
     alterMin: Math.max(0, Math.round((Date.now() - Date.parse(s.letzterLauf.at)) / 60000)),
+    buildSeit,
+    ablaufTage,
   };
 }

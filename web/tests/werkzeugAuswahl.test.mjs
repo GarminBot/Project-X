@@ -38,7 +38,14 @@ const APP_WERKZEUGE = new Set([
   "get_suunto_workouts",
   "get_calendar_events",
   "manage_calendar",
+  // Der HealthKit-Tresor wird nur von der iOS-Sync-App gefuellt.
+  "get_health_samples",
 ]);
+
+test("Apple Health schaltet den Tresor-Zugriff frei, sonst bleibt er weg", () => {
+  assert.ok(namen(coachTools(new Set(["apple_health"]))).includes("get_health_samples"));
+  assert.equal(namen(coachTools(new Set(["garmin", "strava"]))).includes("get_health_samples"), false, "ohne Sync-App gaebe es nichts zu lesen");
+});
 
 test("ohne Argument kommen ALLE Werkzeuge mit — der sichere Rueckfall", () => {
   // Schlaegt die Verbindungsabfrage fehl, ist ein Werkzeug zu viel harmlos.

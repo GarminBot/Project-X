@@ -206,6 +206,16 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
       "Der Abschnitts-Weg nimmt nur Nummern aus dem Inhaltsverzeichnis, keine Stichwortsuche. Abschnitt 5 steht ohnehin im Kontext. Bei der Recherche muss der Suchbegriff für Gesundheits- und Trainingsthemen ENGLISCH sein — die Fachliteratur ist nicht auf Deutsch indexiert. Das Ergebnis ist RECHERCHIERT, nicht gerechnet und nicht im Dokument belegt: gib es mit Quelle weiter.",
   },
   {
+    gruppe: "Nachschlagen",
+    name: "get_health_samples",
+    wofuer:
+      "Rohwerte aus dem HealthKit-Tresor der iOS-Sync-App — die ~175 Typen ohne eigene Spalte: Handgelenktemperatur, Atemfrequenz, SpO2, Laufdynamik, Trittfrequenz, Schlafphasen, Symptome, Blutdruck, Gehgeschwindigkeit, Laermbelastung. list zeigt, was der Athlet liefert; query liest einen Typ ueber einen Zeitraum.",
+    wann:
+      "\"Wie war meine Handgelenktemperatur diese Woche\", \"wie oft hatte ich Kopfschmerzen\", \"wie ist meine Bodenkontaktzeit\", \"was war mein Blutdruck\" — alles, was im Kontext nicht steht, aber von der Uhr kommt. Zuerst list, wenn du nicht weisst, ob der Typ ueberhaupt Daten hat.",
+    achtung:
+      "Nur mit gekoppelter Sync-App; ohne sie ist der Tresor leer. Hochfrequenz-Typen (Puls, Schritte, Energie) kommen als Tages- oder Stundenwerte, nicht roh — die Rohwerte verfallen nach 30 Tagen. Schlaf, Ruhepuls, HRV, VO2max, Schritte und Gewicht stehen ohnehin im Kontext (health_metrics) — dafuer NICHT dieses Werkzeug. Zyklus-Typen nur mit Einwilligung. Die Antwort ist auf 80 Zeilen gedeckelt: bei langen Zeitraeumen resolution=tag.",
+  },
+  {
     gruppe: "Live-Abruf",
     name: "get_live_garmin_data",
     wofuer:

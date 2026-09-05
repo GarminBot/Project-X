@@ -1,0 +1,79 @@
+# TestFlight-Builds laufen 90 Tage nach dem Upload ab — danach startet die
+# Sync-App auf dem iPhone nicht mehr, und mit ihr faellt der HealthKit-Weg
+# aus. Dieser Lauf baut alle zwei Monate neu und reicht bei App Store Connect
+# ein (AUFTRAG-IOS-SYNC-APP.md, Phase 5).
+#
+# Was er braucht (einmalig, von Hand):
+#   - Repo-Secret EXPO_TOKEN     — Zugriffstoken von expo.dev (Account -> Access tokens)
+#   - Repo-Secret EAS_PROJECT_ID — aus `eas init` (app.config.ts liest es aus der Umgebung)
+#   - Apple-Zugangsdaten auf EAS: beim ersten `eas build` und `eas submit` am
+#     eigenen Rechner interaktiv hinterlegt (Distribution-Zertifikat, Profil,
+#     App-Store-Connect-API-Schluessel). Ohne die scheitert der Lauf hier —
+#     GitHub kann keine Apple-ID-Anmeldung durchspielen.
+#
+# Ohne die zwei Secrets tut der Lauf NICHTS und meldet das; ein roter Lauf
+# jeden zweiten Monat waere sonst nur Laerm. Von Hand ausloesbar unter
+# Actions -> "Sync-App neu bauen" -> Run workflow.
+#
+# Der Zeitplan trifft nicht genau 90 Tage (GitHub kennt nur cron): der 1.
+# jedes zweiten Monats ist hoechstens 62 Tage nach dem letzten Lauf — mit
+# Reserve fuer eine verzoegerte Warteschlange und einen fehlgeschlagenen Lauf.
+# Die Minute ist absichtlich nicht :00 (die ueberlaufenste des Schedulers).
+
+name: Sync-App neu bauen (TestFlight 90 Tage)
+
+on:
+  schedule:
+    - cron: "17 5 1 */2 *"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ios-sync
+    steps:
+      - name: Voraussetzungen pruefen
+        id: check
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ] || [ -z "$EAS_PROJECT_ID" ]; then
+            echo "EXPO_TOKEN oder EAS_PROJECT_ID fehlt als Repo-Secret — nichts gebaut."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=0" >> "$GITHUB_OUTPUT"
+          fi
+        working-directory: .
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.skip == '0'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip == '0'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ios-sync/package-lock.json
+
+      - name: Abhaengigkeiten
+        if: steps.check.outputs.skip == '0'
+        run: npm ci
+
+      - name: Pruefen, was ohne Geraet geht
+        if: steps.check.outputs.skip == '0'
+        run: |
+          npm test
+          npm run typecheck
+
+      - name: Bauen und einreichen
+        if: steps.check.outputs.skip == '0'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
+        # --no-wait: der Build laeuft bei EAS weiter, dieser Lauf blockiert nicht
+        # 20-90 Minuten. --auto-submit reicht das Ergebnis bei App Store Connect
+        # ein, sobald es fertig ist. Beides zaehlt gegen die 15 Builds im Monat.
+        run: npx --yes eas-cli@latest build --platform ios --profile production --non-interactive --no-wait --auto-submit

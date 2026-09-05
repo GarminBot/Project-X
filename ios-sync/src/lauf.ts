@@ -69,6 +69,8 @@ export type HkAdapter = {
   freigabe(types: string[]): Promise<boolean>;
   quantity(type: string, anker: string | null, limit: number, unit: string | null): Promise<Abfrage>;
   category(type: string, anker: string | null, limit: number): Promise<Abfrage>;
+  /** Korrelationen (Blutdruck = systolisch + diastolisch): die Bestandteile stehen in metadata.objekte. */
+  correlation(type: string, anker: string | null, limit: number): Promise<Abfrage>;
   workouts(anker: string | null, limit: number): Promise<Abfrage>;
   /** Einmalige Angaben (Geburtsdatum, Geschlecht …) als Samples. */
   merkmale(types: string[]): Promise<WireSample[]>;
@@ -199,6 +201,7 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
       const r: Abfrage =
         fam === "workout" ? await o.hk.workouts(anker, limit)
         : fam === "category" ? await o.hk.category(t, anker, limit)
+        : fam === "correlation" ? await o.hk.correlation(t, anker, limit)
         : await o.hk.quantity(t, anker, limit, z.typeUnits[t] ?? null);
       if (r.fehler) break; // Typ ueberspringen, Anker bleibt — naechster Lauf versucht es erneut
       samples.push(...r.samples);

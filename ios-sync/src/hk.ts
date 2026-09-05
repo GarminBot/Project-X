@@ -19,6 +19,7 @@ import {
   getWheelchairUse,
   isHealthDataAvailable,
   queryCategorySamplesWithAnchor,
+  queryCorrelationSamplesWithAnchor,
   queryQuantitySamplesWithAnchor,
   queryWorkoutSamplesWithAnchor,
   requestAuthorization,
@@ -292,6 +293,37 @@ export const hkAdapter: HkAdapter = {
           metadata: metaAus(s),
         });
         if (w) samples.push(w);
+      }
+      return { samples, deleted: (res.deletedSamples ?? []).map((d: any) => String(d.uuid)), anker: res.newAnchor ?? null };
+    } catch (e) {
+      return { samples: [], deleted: [], anker: null, fehler: fehlerText(e) };
+    }
+  },
+
+  async correlation(type, anker, limit): Promise<Abfrage> {
+    try {
+      const res: any = await mitAnkerRueckfall(anker, (a) => queryCorrelationSamplesWithAnchor(type as Id, { limit, ...(a ? { anchor: a } : {}) } as any));
+      const samples: WireSample[] = [];
+      for (const c of res.correlations ?? []) {
+        // Die Bestandteile (z.B. systolisch/diastolisch) als Liste in den
+        // Metadaten — der Server legt Korrelationen mit value null ab und
+        // liest die Teile von dort (batch.ts, Familie correlation).
+        const objekte = (c.objects ?? []).map((o: any) => ({
+          type: String(o.quantityType ?? o.categoryType ?? ""),
+          value: Number.isFinite(Number(o.quantity)) ? Number(o.quantity) : Number.isFinite(Number(o.value)) ? Number(o.value) : null,
+          unit: typeof o.unit === "string" ? o.unit : null,
+        }));
+        samples.push({
+          uuid: String(c.uuid),
+          type,
+          start: datum(c.startDate).toISOString(),
+          end: datum(c.endDate).toISOString(),
+          value: null,
+          sourceBundle: quelleAus(c)?.bundleIdentifier ?? null,
+          sourceName: quelleAus(c)?.name ?? null,
+          device: geraetAus(c),
+          metadata: { ...(metaAus(c) ?? {}), objekte },
+        });
       }
       return { samples, deleted: (res.deletedSamples ?? []).map((d: any) => String(d.uuid)), anker: res.newAnchor ?? null };
     } catch (e) {

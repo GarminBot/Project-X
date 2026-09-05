@@ -39,6 +39,8 @@ npx expo config --type introspect   # zeigt Entitlements, UIBackgroundModes, Fre
 
 Der Gratis-Tarif von EAS erlaubt **15 iOS-Builds pro Monat** (Warteschlange, 20–90 Minuten). Deshalb steckt alles Native, das Phase 3 braucht, schon in diesem Build.
 
+**90-Tage-Ablauf:** TestFlight-Builds laufen 90 Tage nach dem Upload ab. `.github/workflows/sync-app-rebuild.yml` baut am 1. jedes zweiten Monats neu und reicht ein — sobald `EXPO_TOKEN` und `EAS_PROJECT_ID` als Repo-Secrets liegen und die Apple-Zugangsdaten einmal interaktiv auf EAS hinterlegt sind. `/admin` zeigt, seit wann der laufende Build im Einsatz ist und wann er spätestens abläuft.
+
 ## Koppeln
 
 Auf dem iPhone `/verbindungen` öffnen → „Auf diesem iPhone koppeln". Der Link öffnet die App und wird im Schlüsselbund abgelegt. Am Laptop: QR-Code scannen oder den Link in die App einfügen.

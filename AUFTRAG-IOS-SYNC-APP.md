@@ -1,6 +1,6 @@
 # Auftrag: iOS-Sync-App (HealthKit → AI-Coach)
 
-**Stand:** 2026-09-05 · **Status:** Phase 1 (Server) in Produktion (Migration `0087`). Phase 2 (App) und der JavaScript-Teil von Phase 3 (Hintergrund) sind geschrieben und ohne iPhone geprüft — der erste EAS-Build und die Messung auf dem Gerät warten auf die Apple-Mitgliedschaft und ein Expo-Konto. Was die Phasen konkret hinterlassen haben, steht unter „Ergebnis" in Abschnitt 4.
+**Stand:** 2026-09-05 · **Status:** Phase 1 (Server) in Produktion (Migration `0087`). Phase 2 (App), der JavaScript-Teil von Phase 3 (Hintergrund), die Code-Teile von Phase 4 (Korrelationen, Coach-Werkzeug `get_health_samples`) und Phase 5 (Rebuild-Automat, Ablauf-Anzeige) sind geschrieben und ohne iPhone geprüft. Was noch fehlt, braucht das Gerät oder dich: erster EAS-Build, Messung, Submit, Datenschutz-URL, DEPLOYMENT §11. Was die Phasen konkret hinterlassen haben, steht unter „Ergebnis" in Abschnitt 4.
 
 **Ziel in einem Satz:** Eine kleine iOS-App, die auf dem iPhone des Athleten ALLE lesbaren Apple-Health-Daten einsammelt und an unseren Server schickt — beim Öffnen garantiert, im Hintergrund so oft, wie iOS es zulässt — und damit Health Auto Export und den Kurzbefehl ersetzt.
 
@@ -12,8 +12,8 @@
 | 1 | Server: Landetabelle, Sync-Endpunkt, Abbildung, Diagnose, Kopplung | nein | ✅ gebaut 04.09.2026 — 29 Tests, Migration `0087` lokal und produktiv |
 | 2 | App-Gerüst, Kopplung, Vordergrund-Sync, erster Dev-Build auf dein iPhone | ja | 🟡 Code fertig 05.09.2026 (26 Tests, Typecheck, Plugins per `expo config` belegt) — Dev-Build offen, braucht Apple-Konto |
 | 3 | Hintergrund: Background Delivery, Aufgaben-Netz, Messung auf dem Gerät | ja | 🟡 JS-Teil fertig 05.09.2026 (Entpreller, Abos, Aufgabe, Budgets; 38 Tests, Skeptiker-geprüft) — Messung auf dem Gerät offen |
-| 4 | Vollständigkeit: alle Typen, Workouts mit Verlauf, Löschungen, Zyklus nach Einwilligung, Speicher-Entscheid | ja | offen |
-| 5 | TestFlight, 90-Tage-Rebuild, Datenschutztext, Anleitung umschreiben | ja | offen |
+| 4 | Vollständigkeit: alle Typen, Workouts mit Verlauf, Löschungen, Zyklus nach Einwilligung, Speicher-Entscheid | ja | 🟡 Server- und App-Code fertig 05.09.2026 (Korrelationen, Coach-Werkzeug `get_health_samples`) — Volumenmessung am Gerät offen |
+| 5 | TestFlight, 90-Tage-Rebuild, Datenschutztext, Anleitung umschreiben | ja | 🟡 Rebuild-Automat und Ablauf-Anzeige fertig 05.09.2026 — Submit, Datenschutz-URL und DEPLOYMENT §11 offen |
 | 6 | optional: Server-Anstoss per Push, externe Tester, App-Store-Abwägung | ja | 🚪 Tor: Phase 3 hat gezeigt, dass der Hintergrund trägt |
 
 **Arbeitsweise:** Phasen einzeln, nach jedem Block Stopp und Rückmeldung. Höchstens fünf Agenten pro Session, die meisten Phasen ohne. Kleine Commits, jeder für sich revertierbar. Produktionsdaten nur lesend. Der Server-Teil (Phase 1) kann sofort beginnen, sobald die Entscheidungen stehen — er braucht kein Apple-Konto.
@@ -288,6 +288,18 @@ Dazu drei Nebenfunde des Skeptikers: das `gestartet`-Flag wurde vor der Kopplung
 
 **Stopp.**
 
+#### Phase 4 — Ergebnis (Code, 05.09.2026)
+
+| Punkt | Stand |
+|---|---|
+| Alle Typ-Familien | Korrelationen waren die Lücke: der Lauf schickte sie als Quantity-Abfrage und bekam einen Fehler. Jetzt eigener Adapter (`hk.ts` → `queryCorrelationSamplesWithAnchor`, Bestandteile als `metadata.objekte`), eigener Zweig im Lauf, und der erste Katalog-Eintrag `HKCorrelationTypeIdentifierBloodPressure` (195 Typen). Workouts mit Verlauf seit Phase 2 |
+| Löschungen ende-zu-ende | Jede Anker-Abfrage liefert `deletedSamples`; sie gehen mit dem ersten Stück (Test „geloeschte Samples gehen mit dem ersten Stueck"), der Server löscht und rechnet die Stunde neu (Phase 1) |
+| Zyklus nach Einwilligung | Server-seitig über `typesWanted` (ohne Einwilligung fragt die App die Typen gar nicht erst an), Widerruf löscht den Tresor (Phase 1). **iOS-18-Umbenennung:** betroffen ist nur die Wert-Enum (`HKCategoryValueMenstrualFlow` → `VaginalBleeding`), der Identifier bleibt `HKCategoryTypeIdentifierMenstrualFlow`, die Rohwerte 1–5 sind gleich — die App schickt den Rohwert, nichts zu tun |
+| Volumenmessung | Gerät — offen |
+| `get_health_samples` | **Gebaut.** `list` (welche Typen der Athlet liefert, aus `healthkit_sync_state`) und `query` (ein Typ, Zeitraum, Auflösung). Hochfrequenz-Typen kommen aus den Stundenwerten (die Rohwerte verfallen nach 30 Tagen, die Stunden nicht), je Tag gewichtet gemittelt oder summiert (Zähler-Typen); alles andere roh mit Klartext (Schlafphasen, Symptom-Stufen, Blutdruck-Bestandteile, Workouts, Merkmale). Kurznamen statt Identifier („WristTemperature"), Mehrdeutigkeit wird zurückgemeldet statt geraten. Zyklus-Typen nur mit Einwilligung — auch wenn der Schreibpfad dicht ist. Deckel 80 Zeilen, mit Hinweis. Nur mit gekoppelter Sync-App im Werkzeugsatz (`BRAUCHT_APP`), Katalog-Eintrag mit der Abgrenzung: was in `health_metrics` steht, NICHT damit abfragen |
+
+**Verifiziert:** gegen die echte lokale Datenbank — Liste ohne nie gesehene und ohne Zyklus-Typen, Tagesmittel (60·10 + 70·30)/40 = 67.5, Stundenzeilen in Ortszeit (06:00Z → 08:00), Summe bei Schritten, Tiefschlaf/REM mit Dauer, Blutdruck beide Werte, Zyklus abgelehnt/nach Einwilligung lesbar, Fremdkonto unsichtbar, leerer und verkehrter Zeitraum, unbekannter und mehrdeutiger Typ. Werkzeug-Wächter (Katalog ↔ Werkzeuge, Konto- gegen App-Werkzeuge) grün. App: Korrelation läuft über den eigenen Adapter (34 Tests).
+
 ### Phase 5 — TestFlight und Betrieb
 
 - Production-Build, `eas submit`, interner Tester = du; danach weitere interne Tester (App-Store-Connect-Nutzer, Rolle Developer reicht).
@@ -296,6 +308,17 @@ Dazu drei Nebenfunde des Skeptikers: das `gestartet`-Flag wurde vor der Kopplung
 - DEPLOYMENT §11 umschreiben: Sync-App ist der Standardweg, Health Auto Export und Kurzbefehl bleiben als Rückfall dokumentiert (kein Code wird entfernt). `/verbindungen` führt die App an erster Stelle.
 
 **Stopp.**
+
+#### Phase 5 — Ergebnis (Code, 05.09.2026)
+
+| Punkt | Stand |
+|---|---|
+| Production-Build, `eas submit` | Nutzer — braucht Apple-Konto und Expo-Konto (`ios-sync/README.md`) |
+| 90-Tage-Rebuild | **Gebaut:** `.github/workflows/sync-app-rebuild.yml` — am 1. jedes zweiten Monats (höchstens 62 Tage Abstand, Reserve für Warteschlange und einen Fehlversuch) plus von Hand. Läuft Tests und Typecheck, dann `eas build --profile production --auto-submit --no-wait`. **Ohne die Secrets `EXPO_TOKEN` und `EAS_PROJECT_ID` tut er nichts und sagt das** — ein roter Lauf alle zwei Monate wäre nur Lärm. Apple-Zugangsdaten müssen einmal interaktiv auf EAS liegen; GitHub kann keine Apple-ID-Anmeldung durchspielen |
+| Ablaufdatum auf `/admin` | **Gebaut:** der Server merkt sich je Build den ersten Kontakt (`connections.meta.syncApp.builds`); die Karte zeigt „im Einsatz seit … — läuft spätestens in N Tagen ab", gelb unter 30, rot unter 14 Tagen. „Spätestens", weil der Upload VOR dem ersten Kontakt liegt — die Rechnung ist eine Obergrenze |
+| Datenschutztext in der App | Seit Phase 2 auf dem Koppeln-Bildschirm und als Fusszeile im Status (was gelesen, wohin geschickt, was auf dem iPhone bleibt: nur das Token) |
+| App-Store-Connect-Felder, Beta-Beschreibung, Feedback-Adresse | Nutzer |
+| DEPLOYMENT §11 | **Offen** — die Datei war während dieser Runde in einer parallelen Sitzung in Arbeit; ein gleichzeitiger Umbau hätte deren Änderungen überschrieben. Nachziehen, sobald sie frei ist: Sync-App zuerst, Export-App und Kurzbefehl als Rückfall |
 
 ### Phase 6 — optional, Tor: Phase 3 zeigt, dass der Hintergrund trägt
 

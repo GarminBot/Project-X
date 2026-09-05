@@ -38,6 +38,7 @@ function hkFake(daten = {}, opt = {}) {
     async freigabe(types) { this.freigaben.push(types); return true; },
     quantity: (type, anker, limit) => abfrage(type)(anker, limit),
     category: (type, anker, limit) => abfrage(type)(anker, limit),
+    correlation: (type, anker, limit) => abfrage(type)(anker, limit),
     workouts: (anker, limit) => abfrage("HKWorkoutTypeIdentifier")(anker, limit),
     async merkmale(types) { return types.map((t) => ({ uuid: `char:${t}`, type: t, start: "2026-09-05T00:00:00Z", end: "2026-09-05T00:00:00Z", value: 2 })); },
   };
@@ -213,6 +214,18 @@ test("Hintergrund: die Upload-Frist kommt beim Upload an, der Zusatz im Protokol
   assert.equal(r.eintrag.trigger, "hintergrund");
   assert.match(r.eintrag.ergebnis, /^1 angenommen · Wecker nach 1\.8 s Start, 12 Typen$/);
   assert.equal(r.zustand.hintergrundTypen.length, 0, "die Typenliste des Hintergrunds pflegt nicht der Lauf, sondern hintergrund.ts");
+});
+
+test("Korrelationen gehen ueber den eigenen Adapter, nicht als Quantity", async () => {
+  const typ = "HKCorrelationTypeIdentifierBloodPressure";
+  const hk = hkFake({ [typ]: [{ uuid: "BP1", type: typ, start: "2026-09-05T07:00:00.000Z", end: "2026-09-05T07:00:00.000Z", value: null, metadata: { objekte: [{ type: "HKQuantityTypeIdentifierBloodPressureSystolic", value: 118, unit: "mmHg" }] } }] });
+  const z0 = { ...leererZustand(), typesWanted: [typ], typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: [typ] };
+  const up = uploadFake();
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  assert.deepEqual(hk.aufrufe.map((a) => a.type), [typ]);
+  assert.equal(up.batches[0].samples[0].metadata.objekte[0].value, 118);
+  assert.equal(r.zustand.anker[typ], "A1");
+  assert.equal(r.zustand.zuletztGesehen.correlation, "2026-09-05T07:00:00.000Z");
 });
 
 test("Protokoll bleibt bei 50 Eintraegen, der Handshake traegt die letzten 20 mit", async () => {

@@ -288,6 +288,12 @@ export const HK_TYPEN: readonly HkTyp[] = [
   cat("Vomiting"),
   cat("Wheezing"),
 
+  // ── Korrelationen: zwei Werte, die zusammengehoeren ─────────────────────────
+  // Blutdruck = systolisch + diastolisch in EINEM Sample. Die Bestandteile
+  // stehen in metadata.objekte (App: hk.ts correlation), value bleibt null.
+  // Keine Abbildung — es gibt keine Spalte dafuer; lesbar ueber get_health_samples.
+  { id: "HKCorrelationTypeIdentifierBloodPressure", familie: "correlation", klasse: "tageswert", einheit: null, rohFristTage: null, zyklus: false },
+
   // ── Workouts und Charakteristika ───────────────────────────────────────────
   { id: "HKWorkoutTypeIdentifier", familie: "workout", klasse: "workout", einheit: null, rohFristTage: null, zyklus: false, abbildung: "workout" },
   ch("DateOfBirth"),

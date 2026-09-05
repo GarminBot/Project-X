@@ -1125,6 +1125,13 @@ export default async function AdminPage({
                   ton={syncApp.letzterLauf.rejected > 0 ? "warn" : undefined}
                 />
                 <Zeile k="App" v={`${syncApp.letzterLauf.app}${syncApp.letzterLauf.ios ? ` · iOS ${syncApp.letzterLauf.ios}` : ""}${syncApp.letzterLauf.geraet ? ` · ${syncApp.letzterLauf.geraet}` : ""}`} />
+                {syncApp.buildSeit && syncApp.ablaufTage != null && (
+                  <Zeile
+                    k="TestFlight-Build"
+                    v={`im Einsatz seit ${new Date(syncApp.buildSeit).toLocaleDateString("de-CH", { timeZone: "Europe/Zurich" })} — laeuft spaetestens in ${syncApp.ablaufTage} Tagen ab (90 Tage ab Upload, hier ab erstem Kontakt gerechnet). Neu bauen: Actions → "Sync-App neu bauen" oder npm run build:prod in ios-sync/.`}
+                    ton={syncApp.ablaufTage <= 14 ? "schlecht" : syncApp.ablaufTage <= 30 ? "warn" : "gut"}
+                  />
+                )}
               </>
             )}
             {tresor && (

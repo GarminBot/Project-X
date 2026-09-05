@@ -30,6 +30,7 @@ import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "
 import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
 import { CALENDAR_TOOL, executeCalendarTool, type CalendarToolInput } from "./calendarTool";
 import { DAY_BLOCK_TOOL, executeDayBlockTool, type DayBlockToolInput } from "./tagesblockTool";
+import { HEALTH_SAMPLES_TOOL, executeHealthSamplesTool, type HealthSamplesToolInput } from "./healthSamplesTool";
 import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
 import { CALENDAR_PROVIDERS } from "./repo";
 
@@ -52,6 +53,8 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   CALENDAR_TOOL,
   // Eigene Zeitangaben (Arbeit, Termine, wiederkehrend) — braucht keine App.
   DAY_BLOCK_TOOL,
+  // Rohwerte aus dem HealthKit-Tresor der iOS-Sync-App (175 Typen ohne Spalte).
+  HEALTH_SAMPLES_TOOL,
   // Phase 10: Live-Abrufe bei den verbundenen Apps. Definition, Suchbegriffe
   // und Ausfuehrung liegen je Werkzeug beieinander (lib/live/).
   ...LIVE_TOOLS,
@@ -82,6 +85,10 @@ const BRAUCHT_APP: Record<string, readonly string[]> = {
   push_workout_to_watch: ["garmin"],
   get_calendar_events: CALENDAR_PROVIDERS,
   manage_calendar: CALENDAR_PROVIDERS,
+  // Der Tresor wird ausschliesslich von der Sync-App gefuellt (Kurzbefehl und
+  // Export-App schreiben nur die abgebildeten Spalten) — ohne apple_health
+  // gaebe es nichts zu lesen.
+  get_health_samples: ["apple_health"],
 };
 
 /**
@@ -364,6 +371,9 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === DAY_BLOCK_TOOL.name) {
       return await executeDayBlockTool(userId, toolUse.input as DayBlockToolInput);
+    }
+    if (toolUse.name === HEALTH_SAMPLES_TOOL.name) {
+      return await executeHealthSamplesTool(userId, toolUse.input as HealthSamplesToolInput);
     }
     const live = await fuehreLiveWerkzeugAus(userId, toolUse.name, toolUse.input);
     if (live !== null) return live;
