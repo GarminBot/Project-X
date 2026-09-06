@@ -31,7 +31,7 @@ npx expo config --type introspect   # zeigt Entitlements, UIBackgroundModes, Fre
 
 ## Bauen (braucht die Apple-Developer-Mitgliedschaft und ein Expo-Konto)
 
-1. `npx eas login`, dann `npx eas init` — die `projectId` aus der Ausgabe als `EAS_PROJECT_ID` in die Umgebung (oder in `app.config.ts` eintragen).
+1. `npx eas login` (Browser-Anmeldung). Das EAS-Projekt ist bereits verknüpft: `@sniixx-intelligence/sniixx-intelligence`, Kennung in `app.config.ts` (05.09.2026). Ein anderes Projekt lässt sich über `EAS_PROJECT_ID` in der Umgebung vorgeben.
 2. **Bundle-ID prüfen, BEVOR gebaut wird:** `ch.aicoach.sync` in `app.config.ts` (oder `SYNC_APP_BUNDLE_ID`). EAS legt sie beim ersten Build im Apple-Portal an; später ändern heisst neue App.
 3. `npm run build:dev` — Entwicklungs-Build (Dev-Client, Ad-hoc-Verteilung, auf das eigene iPhone per Link). Beim ersten Mal fragt EAS nach der Apple-ID und legt Zertifikat und Profil an.
 4. Auf dem iPhone: Build installieren, `npx expo start --dev-client` am Rechner, App öffnen.
@@ -39,7 +39,7 @@ npx expo config --type introspect   # zeigt Entitlements, UIBackgroundModes, Fre
 
 Der Gratis-Tarif von EAS erlaubt **15 iOS-Builds pro Monat** (Warteschlange, 20–90 Minuten). Deshalb steckt alles Native, das Phase 3 braucht, schon in diesem Build.
 
-**90-Tage-Ablauf:** TestFlight-Builds laufen 90 Tage nach dem Upload ab. `.github/workflows/sync-app-rebuild.yml` baut am 1. jedes zweiten Monats neu und reicht ein — sobald `EXPO_TOKEN` und `EAS_PROJECT_ID` als Repo-Secrets liegen und die Apple-Zugangsdaten einmal interaktiv auf EAS hinterlegt sind. `/admin` zeigt, seit wann der laufende Build im Einsatz ist und wann er spätestens abläuft.
+**90-Tage-Ablauf:** TestFlight-Builds laufen 90 Tage nach dem Upload ab. `.github/workflows/sync-app-rebuild.yml` baut am 1. jedes zweiten Monats neu und reicht ein — sobald `EXPO_TOKEN` als Repo-Secret liegt (Zugriff auf die Organisation) und die Apple-Zugangsdaten einmal interaktiv auf EAS hinterlegt sind. `/admin` zeigt, seit wann der laufende Build im Einsatz ist und wann er spätestens abläuft.
 
 ## Koppeln
 

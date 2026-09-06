@@ -22,7 +22,12 @@ const HEALTH_HINWEIS =
 
 const config: ExpoConfig = {
   name: "AI-Coach Sync",
-  slug: "ai-coach-sync",
+  // Slug und Owner benennen das EAS-Projekt: @sniixx-intelligence/sniixx-intelligence
+  // (bestehendes Projekt der Organisation, am 05.09.2026 so entschieden).
+  // Der Slug ist nur die Adresse im Expo-Dashboard; der Name der App auf dem
+  // iPhone bleibt "AI-Coach Sync".
+  slug: "sniixx-intelligence",
+  owner: "sniixx-intelligence",
   version: "0.1.0",
   orientation: "portrait",
   icon: "./assets/icon.png",
@@ -62,9 +67,11 @@ const config: ExpoConfig = {
   ],
   extra: {
     eas: {
-      // Kommt von `eas init` (Expo-Konto noetig). Solange leer, baut nur
-      // `eas build` mit --non-interactive nicht — lokal stoert es nicht.
-      projectId: process.env.EAS_PROJECT_ID,
+      // Das EAS-Projekt @sniixx-intelligence/sniixx-intelligence, verknuepft am
+      // 05.09.2026 (`eas init --account sniixx-intelligence`). Keine
+      // Geheimnis — die Kennung steht auch in der Dashboard-URL. Die Umgebung
+      // darf sie ueberschreiben (z.B. fuer ein Testprojekt).
+      projectId: process.env.EAS_PROJECT_ID ?? "7f12105c-0af9-45d3-a2c9-f06ab0106281",
     },
   },
 };

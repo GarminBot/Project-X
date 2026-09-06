@@ -4,15 +4,17 @@
 # ein (AUFTRAG-IOS-SYNC-APP.md, Phase 5).
 #
 # Was er braucht (einmalig, von Hand):
-#   - Repo-Secret EXPO_TOKEN     — Zugriffstoken von expo.dev (Account -> Access tokens)
-#   - Repo-Secret EAS_PROJECT_ID — aus `eas init` (app.config.ts liest es aus der Umgebung)
+#   - Repo-Secret EXPO_TOKEN — Zugriffstoken von expo.dev (Account -> Access
+#     tokens), mit Zugriff auf die Organisation sniixx-intelligence. Die
+#     Projekt-Kennung steht in app.config.ts; EAS_PROJECT_ID als Secret ist
+#     nur noetig, wenn ein anderes Projekt gebaut werden soll.
 #   - Apple-Zugangsdaten auf EAS: beim ersten `eas build` und `eas submit` am
 #     eigenen Rechner interaktiv hinterlegt (Distribution-Zertifikat, Profil,
 #     App-Store-Connect-API-Schluessel). Ohne die scheitert der Lauf hier —
 #     GitHub kann keine Apple-ID-Anmeldung durchspielen.
 #
-# Ohne die zwei Secrets tut der Lauf NICHTS und meldet das; ein roter Lauf
-# jeden zweiten Monat waere sonst nur Laerm. Von Hand ausloesbar unter
+# Ohne EXPO_TOKEN tut der Lauf NICHTS und meldet das; ein roter Lauf jeden
+# zweiten Monat waere sonst nur Laerm. Von Hand ausloesbar unter
 # Actions -> "Sync-App neu bauen" -> Run workflow.
 #
 # Der Zeitplan trifft nicht genau 90 Tage (GitHub kennt nur cron): der 1.
@@ -40,8 +42,8 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EAS_PROJECT_ID: ${{ secrets.EAS_PROJECT_ID }}
         run: |
-          if [ -z "$EXPO_TOKEN" ] || [ -z "$EAS_PROJECT_ID" ]; then
-            echo "EXPO_TOKEN oder EAS_PROJECT_ID fehlt als Repo-Secret — nichts gebaut."
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "EXPO_TOKEN fehlt als Repo-Secret — nichts gebaut."
             echo "skip=1" >> "$GITHUB_OUTPUT"
           else
             echo "skip=0" >> "$GITHUB_OUTPUT"

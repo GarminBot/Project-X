@@ -241,6 +241,8 @@ Gebaut ist alles, was ohne Apple-Konto geht: das App-Projekt, die Kopplung, der 
 
 **Offen, nur auf dem Gerät prüfbar:** ob die Kingstinct-Signaturen zur Laufzeit halten (die Feldnamen stammen aus den `.d.ts` des installierten Pakets, `hk.ts` liest tolerant); ob `import ReactNativeHealthkit` in der AppDelegate so heisst (steht als Rückfall im Plugin); ob die Kamera-App den QR-Code mit eigenem Schema anbietet (der Deep-Link-Knopf ist der Hauptweg); und die Bundle-ID `ch.aicoach.sync` — **vor dem ersten Build entscheiden**, danach ist es eine neue App. Bauanleitung: `ios-sync/README.md`.
 
+**EAS-Projekt verknüpft (05.09.2026):** Expo-Konto `fynnzum` per Browser-Login angemeldet; auf Entscheid des Nutzers wird das bestehende Projekt der Organisation verwendet, `@sniixx-intelligence/sniixx-intelligence` (ID `7f12105c-0af9-45d3-a2c9-f06ab0106281`), nicht ein neues `ai-coach-sync`. Folge: Slug und `owner` in `app.config.ts` heissen `sniixx-intelligence`; der Name der App auf dem iPhone bleibt „AI-Coach Sync". Der Rebuild-Workflow braucht damit nur noch `EXPO_TOKEN`. Das Expo-Plugin (`expo@claude-plugins-official` 1.12.4, mit MCP-Server für Doku, Builds und TestFlight) ist auf diesem Rechner installiert.
+
 ### Phase 3 — Hintergrund, gemessen statt behauptet
 
 - Eigenes Config-Plugin-Stück `withAppDelegate`: fügt `BackgroundDeliveryManager.shared.setupBackgroundObservers()` in `didFinishLaunchingWithOptions` ein (Vorlage: `app.plugin.ts` im Kingstinct-Paket). Ein Guard-Test liest die erzeugte AppDelegate im Prebuild-Ergebnis und prüft den Aufruf — sonst verschwindet er beim nächsten Paket-Update still.
