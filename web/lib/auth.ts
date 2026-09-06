@@ -49,6 +49,28 @@ export async function clearSessionCookie() {
  */
 export async function getCurrentUser(): Promise<SessionPayload | null> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+    // ── OHNE KONFIGURATION TROTZDEM DYNAMISCH ─────────────────────────────
+    //
+    // Der Rueckgabewert waere hier auch ohne diese Zeile `null` — der Punkt
+    // ist ein anderer: WANN die Seite gerendert wird. Der Zweig unten liest
+    // Cookies, eine Request-Zeit-API, und genau daran erkennt Next, dass die
+    // Seite nicht vorab gerendert werden darf. Kehren wir vorher zurueck,
+    // faellt dieses Signal weg, Next haelt die Seite fuer statisch und
+    // rendert sie beim BAUEN — wo requireUser() dann "Nicht angemeldet."
+    // wirft und den Build abbricht. Getroffen hat es /admin: die einzige
+    // geschuetzte Seite, die wirft statt weiterzuleiten.
+    //
+    // Damit haette der Render-Modus einer Seite an einer Umgebungsvariablen
+    // gehangen — eine Vorschau-Bereitstellung ohne die beiden
+    // NEXT_PUBLIC_SUPABASE_*-Werte war deshalb nicht baubar, waehrend
+    // dieselbe Fassung mit ihnen sauber durchlief (gemessen, 71/71 Seiten).
+    //
+    // connection() sagt genau das, was gemeint ist: hier wird eine Anfrage
+    // gebraucht. Zur Laufzeit kostet es nichts, beim Vorab-Rendern haelt es
+    // an. In Produktion laeuft dieser Zweig ohnehin nie — dort sind die
+    // Variablen gesetzt.
+    const { connection } = await import("next/server");
+    await connection();
     return null;
   }
   try {
