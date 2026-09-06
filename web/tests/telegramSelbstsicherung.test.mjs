@@ -286,7 +286,12 @@ test("der /admin-Knopf schreibt den Fingerabdruck mit", async (t) => {
   // Sonst entstuende ueber den anderen Weg wieder eine Zeile, die eine
   // Rotation nicht erkennen kann.
   const s = readFileSync(new URL("../lib/adminActions.ts", import.meta.url), "utf8");
-  await t.test("merkeWebhookGesichert bekommt ein Argument", () => {
-    assert.match(s, /merkeWebhookGesichert\(geheimnisFingerabdruck\(geheimnis\)\)/);
+  await t.test("merkeWebhookGesichert bekommt den Fingerabdruck", () => {
+    // Bewusst OHNE die schliessende Klammer festgenagelt: seit dem
+    // Domainwechsel-Fix nimmt die Funktion ein zweites Argument (die
+    // registrierte URL) entgegen. Der Waechter soll die FEHLENDE Uebergabe
+    // des Fingerabdrucks fangen, nicht die Anzahl der Argumente — sonst wird
+    // er bei jeder Erweiterung rot, ohne dass etwas kaputt ist.
+    assert.match(s, /merkeWebhookGesichert\(geheimnisFingerabdruck\(geheimnis\)[,)]/);
   });
 });
