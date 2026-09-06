@@ -277,6 +277,17 @@ const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
 };
 
 // Sportarten mit Standard-Kraft-Slot laut Abschnitt 8.2 (Ausdauersportarten).
+//
+// MX STEHT HIER BEWUSST NICHT. Diese Menge speist ausschliesslich den
+// Kraft-Satz im Athletenkontext ("2x/Woche Maximalkraft, 3-6 Wdh.,
+// Grunduebungen") — und die 8.2-Tabelle macht diese Vorgabe woertlich nur fuer
+// "Elite/Amateur (Rad, Lauf, Triathlon, Ski, MTB)". Der MX-Cocktail direkt
+// darueber nennt stattdessen "Kraftausdauer/Griff-/Nackentraining". Beides
+// zugleich in den Kontext zu schreiben waeren zwei widersprechende
+// Kraft-Vorgaben fuer denselben Athleten.
+//
+// Ob die WOCHENVORLAGE einen Athletik-Slot traegt, ist eine andere Frage —
+// die beantwortet hasStrengthSlot direkt darunter.
 const STRENGTH_SLOT_SPORTS = new Set<Sport>(["radsport", "laufsport", "triathlon", "mtb", "ski"]);
 
 // sport/level kommen aus der DB als freie Textspalten. Alle Schreibpfade
@@ -295,8 +306,27 @@ export function getCocktail(sport: Sport, level: Level): Cocktail {
   return cocktail;
 }
 
+/**
+ * Traegt die Wochenvorlage einen Athletik-Slot?
+ *
+ * Einziger Aufrufer ist der Formel-Rueckfall (planner.ts): ohne Slot ersetzt
+ * er jedes "K" im Wochenmuster durch einen Ruhetag.
+ *
+ * MX GEHOERT DAZU, und das Fehlen war ein Fehler mit gemessener Wirkung.
+ * Gegen den echten Code ausgefuehrt (generateWeekPlan("mx", "elite", ...)):
+ * MX bekam ruhe=3 kraft=0 pro Woche, Laufsport und Radsport ruhe=1 kraft=2.
+ * Das widerspricht R-53 ("Zwischentage standardmaessig Z1/Z2-Grundlage +
+ * Athletik, KEINE automatischen Ruhetage") und dem MX-Cocktail, der die
+ * Kraftausdauer als Kerninhalt fuehrt, nicht als Ergaenzung. Diese Zeilen
+ * landen ueber saeeStandardplan echt in der Datenbank: in Produktion stehen
+ * fuer den MX-Athleten vier aufeinanderfolgende Zeilen mit herkunft=standard
+ * und session_typ=ruhe.
+ *
+ * WAS an diesem Slot steht, sagt der Cocktail (Kraftausdauer, Griff, Nacken)
+ * — nicht der Maximalkraft-Satz aus 8.2, siehe STRENGTH_SLOT_SPORTS oben.
+ */
 export function hasStrengthSlot(sport: Sport): boolean {
-  return STRENGTH_SLOT_SPORTS.has(sport);
+  return STRENGTH_SLOT_SPORTS.has(sport) || sport === "mx";
 }
 
 const ZONE_GUIDANCE: Record<Level, string> = {
@@ -674,7 +704,7 @@ export function buildFrameworkContext(
   // selben Satz.
   const mxZonenNote =
     sport === "mx"
-      ? "\nZonen-AUSNAHME MX: fuer die Streckenzeit gilt das Zonenmodell NICHT — MX erzwingt Z3-Z4+ oder kurze Vollgas-Abschnitte, ein 'lockeres' MX gibt es nicht (16.4.1). Muss reduziert werden: erst die Rad-/Lauf-Ergaenzung streichen (R-42), dann Motos kuerzen, dann den Tag aussetzen (R-47). Fuer die Rad-Grundlage gilt das Zonenmodell normal.\nMX hat VORRANG (R-42): steht eine intensive Fahrtechnikeinheit an, geht das Rad in derselben Woche auf LIT/Erhaltung — nie umgekehrt, auch wenn er radlich unterfordert waere. Das Rad ist Ergaenzung, MX die Zielsportart.\nMX-Tag: als Moto-Serie planen, 3-4x 15-30 Min mit Pausen — nicht als einen Zeitblock (R-48). Belastung ueber RPE x Dauer, nicht ueber Zonen; Rennen +25 % (R-49). RPE ist bei MX gleichrangig mit dem Puls, keine Rueckfalloption (R-44)."
+      ? "\nZonen-AUSNAHME MX: fuer die Streckenzeit gilt das Zonenmodell NICHT — MX erzwingt Z3-Z4+ oder kurze Vollgas-Abschnitte, ein 'lockeres' MX gibt es nicht (16.4.1). Muss reduziert werden: erst die INTENSITAETSANTEILE der Rad-/Lauf-Ergaenzung streichen (eine geplante Rad-Schwelleneinheit, R-42), dann Motos kuerzen, dann den Tag aussetzen (R-47). Die lockere Grundlage und die Athletiktage bleiben dabei stehen — sie sind R-10/R-11-geschuetzt, auch beim MX-Athleten. Fuer die Rad-Grundlage gilt das Zonenmodell normal.\nZWISCHENTAGE (R-53): die Tage zwischen den MX-Tagen sind KEINE automatischen Ruhetage. Sie tragen standardmaessig Rad-/Lauf-Grundlage in Z1/Z2 und Athletik nach dem Wochenskelett, dazu EIN echter Ruhetag pro Woche. Gekuerzt werden sie nur bei mehrheitlich auffaelligen Erholungssignalen (5.2 — nicht bei einem Einzelsignal), formalem Deload (R-02/R-05), NFOR (R-16) oder Krankheit/Verletzung (R-07).\nKONTINGENT (16.4.4): stabile 2-3 MX-Einheiten pro Woche SIND seine Qualitaetsreize und belegen die harten Slots planmaessig — das ist sein Normalzustand, kein Ueberlastungssignal. \"Kontingent belegt\" heisst deshalb: keine ZUSAETZLICHE Schwelleneinheit auf dem Rad. Es heisst NICHT, die uebrigen Tage zu streichen.\nMX hat VORRANG (R-42): steht eine intensive Fahrtechnikeinheit an, geht das Rad in derselben Woche auf LIT/Erhaltung — nie umgekehrt, auch wenn er radlich unterfordert waere. Das Rad ist Ergaenzung, MX die Zielsportart.\nMX-Tag: als Moto-Serie planen, 3-4x 15-30 Min mit Pausen — nicht als einen Zeitblock (R-48). Belastung ueber RPE x Dauer, nicht ueber Zonen; Rennen +25 % (R-49). RPE ist bei MX gleichrangig mit dem Puls, keine Rueckfalloption (R-44)."
       : "";
 
   // R-51 (1.1): die Verteilung haengt am Wochenvolumen, und gesteuert wird

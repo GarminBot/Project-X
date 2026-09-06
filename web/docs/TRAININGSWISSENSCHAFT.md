@@ -5,6 +5,8 @@
 
 **Für die Programmierung:** Abschnitt 0 (unten) ist das kompakte Regel-Register – als primäre Referenz zur Implementierung gedacht. Die Abschnitte 1–18 enthalten die volle Begründung/Wissenschaft dahinter; bei Unklarheiten im Register dort nachschlagen.
 
+**Begleitdokument für Athletinnen:** `TRAININGSWISSENSCHAFT-ATHLETINNEN.md` erweitert dieses Framework um zyklus-, verhütungs- und menopausenspezifische Evidenz (Regeln RF-01 bis RF-16). Es ersetzt nichts – alle Regeln hier gelten für Athletinnen unverändert, sofern dort kein Delta definiert ist. Wichtigstes Delta: phasenadjustierte HRV-/RHR-Baseline für 5.2 (RF-01), ohne die die Downgrade-Logik bei Athletinnen systematisch Fehlalarme erzeugt.
+
 **Architektur-Grundsatz – Produktvision:** Dieses Framework treibt einen Coach an, der Trainings, Hinweise, Berichte und Rückmeldungen **proaktiv** liefert – gesteuert von Claude selbst zur Laufzeit, nicht nur einmalig zur Entwicklungszeit hart programmiert. Daraus folgt eine wichtige Arbeitsteilung für die Umsetzung:
 
 - **Reine Berechnungen (CTL/ATL/TSB, NP/IF/VI/TSS, Decoupling, Workout-Compiler-Export – v. a. Abschnitt 0.1, 0.3, 0.6):** Klassischer, deterministischer Code. Niemals von Claude als LLM ausrechnen lassen – Arithmetik über viele Datenpunkte ist kein LLM-Stärkefeld und muss reproduzierbar sein.
@@ -26,7 +28,8 @@
 | R-41 | Mehrsport-Athlet (nicht Triathlon), Wochenplanung | Nur eine führende Disziplin trägt HIT/Schwelle pro Zyklus-Woche, andere Disziplinen auf LIT/Erhaltung; Gesamt-HIT-Kontingent inkl. Kraft-TSS (R-20) darf Level-Obergrenze nicht überschreiten | 4.1 |
 | R-42 | MX-Athlet mit Rad-Ergänzung, Konflikt um Qualitäts-Slot **oder** Downgrade wegen Überlastungssignalen (5.4/5.5) nötig | MX erhält immer Priorität, Rad wird auf LIT gesetzt bzw. **bei Downgrade-Bedarf zuerst reduziert/gestrichen** – unabhängig vom Rad-Fitnessstand. **Bestätigter Fehlerfall:** Ein Downgrade, das MX auf "submaximal" reduzierte und ein volles Rad-Z1 unangetastet ließ, verletzt diese Regel direkt – korrekt wäre gewesen, das Rad zu streichen und MX unverändert oder in reduzierter Moto-Zahl zu fahren (16.4.1–16.4.3) | 4.1, 16.4, 16.4.1 |
 | R-43 | Triathlon/Hyrox, nach KPI-Test (3.2) | Relativ schwächste Disziplin/Station identifizieren, HIT-Slot-Verteilung der nächsten Zyklus-Wochen limiter-gewichtet statt gleichmäßig zuteilen, starke Disziplinen auf Erhaltungsdosis (mind. 1×/Woche) halten | 4.1 |
-| R-47 | MX-Session soll heruntergestuft werden (Überlastungssignal, 5.4/5.5) | **Kein Downgrade auf "Z1/Z2 MX"** (physiologisch nicht sinnvoll, 16.4.1) – stattdessen: (1) Support-Sportart zuerst streichen (R-42), (2) Anzahl/Dauer der Motos reduzieren, (3) MX-Tag komplett aussetzen. Nie eine künstlich "submaximale" MX-Einheit erzeugen | 16.4.1 |
+| R-47 | MX-Session soll heruntergestuft werden (bestätigter Downgrade-Bedarf, 5.4/5.5) | **Kein Downgrade auf "Z1/Z2 MX"** (physiologisch nicht sinnvoll, 16.4.1) – stattdessen: (1) **Intensitäts-/Qualitätsanteile** der Support-Sportart streichen (R-42) – nicht deren Z1/Z2-Grundlagenvolumen, das bleibt R-10/R-11-geschützt, (2) Anzahl/Dauer der Motos reduzieren, (3) MX-Tag komplett aussetzen. Nie eine künstlich "submaximale" MX-Einheit erzeugen, nie pauschal alle Zwischentage löschen | 16.4.1, 16.4.4 |
+| R-53 | MX-Athlet mit 2–3 MX-Einheiten/Woche, Wochengenerierung | Zwischentage standardmäßig mit Z1/Z2-Grundlage (Rad/Lauf) + Athletik gemäß Trainingsskelett (R-35) füllen – **keine automatischen Ruhetage**, obwohl die MX-Einheiten das HIT-Kontingent (R-41/R-51) planmäßig belegen. Reduktion der Zwischentage nur bei: Mehrsignal-Verschlechterung (5.2, mehrheitlich auffällig – nicht Einzelsignal), formalem Deload (R-02/R-05), NFOR (R-16) oder Krankheit/Verletzung (R-07). Stabile 2–3 MX-Einheiten/Woche sind chronisches Grundniveau, kein Load-Spike | 16.4.4 |
 | R-48 | MX-Trainingstag wird geplant | Standardmäßig als Moto-Serie (3–4× 15–30min mit Pausen), nicht als einzelner Zeitblock | 16.4.2 |
 | R-49 | MX-Belastung wird berechnet (Training oder Rennen) | RPE × Dauer (Session-RPE-Methode, analog R-20 Krafttraining) statt Zonen-TSS; Rennen erhält Multiplikator +20–30 % ggü. Training. hrTSS nur als Zusatzsignal, nie führend (Anknüpfung 9.3). Fließt in Injury-Risk-Flag (5.4) statt reiner Streckenzeit | 16.4.3 |
 | R-02 | Nach 2 Zyklen (Elite) | Test-/Deload-Woche einplanen, Volumen −30–35 %, differenziert nach muskuloskelettaler Last (Rad/Schwimmen schwächer kürzen als Laufen), gefolgt vom Laktat-Stufentest (3.2) | 1, 15.4, 3.2 |
@@ -564,7 +567,6 @@ Garmins "Training Readiness" ist der einzige mir bekannte **echte Composite-Algo
 **Bisherige Lücke:** VO2max-Trend wurde bisher nur als generisches Konzept erwähnt (5.6, als longitudinales Signal zwischen Testterminen), aber nie explizit als **sportartspezifischer** Dashboard-Wert spezifiziert – Garmin (und andere Geräte) berechnen VO2max pro Sportart unterschiedlich (z. B. Laufen 51, Radfahren 48 bei derselben Person), da die physiologische Anpassung teilweise sportartspezifisch ist.
 
 **Engine-Regel:** Dashboard zeigt VO2max **getrennt pro Sportart**, nicht als einen einzelnen Gesamtwert – für jede Sportart, für die das Gerät/die Plattform einen Wert liefert. Dient als kontinuierliches Zusatzsignal zwischen den formalen Tests (3.2), analog zum EF-Trend (5.7), aber gerätebasiert statt aus eigenen Daten berechnet. Bei deutlicher Divergenz zwischen Geräte-VO2max-Trend und dem eigenen EF-Trend (5.7) für dieselbe Sportart: als Prüfhinweis werten (könnte auf Testfälligkeit hindeuten, 3.2), nicht automatisch eine der beiden Quellen als falsch verwerfen.
-
 
 ---
 
@@ -1134,6 +1136,25 @@ Eine "submaximale MX-Einheit nur mit Linienführung, kein forcierter Antritt" is
 **Wichtige Einordnung:** Diese Werte sind eine **praktikable Startannahme**, keine belegte Formel – sollten mit echten RPE-/Belastungsdaten der Athleten kalibriert werden, sobald genug Praxisdaten vorliegen (konsistent mit der bereits dokumentierten dünnen MX-Evidenzlage in Abschnitt 4).
 
 **Konsequenz fürs Injury-Risk-Flag (5.4):** Der "Wochenvolumen-Sprung >10 %"-Trigger wird für MX-Athleten auf Basis dieser RPE×Dauer-Näherung berechnet, nicht auf Basis reiner Streckenzeit – eine Woche mit mehr, aber kürzeren/lockereren Motos ist nicht automatisch dieselbe Belastung wie eine Woche mit weniger, aber intensiveren Motos.
+
+### 16.4.4 Wochenstruktur des MX-Athleten: Zwischentage sind KEINE automatischen Ruhetage (Korrektur eines beobachteten Fehlverhaltens)
+
+**Beobachtetes Problem:** Da jede MX-Einheit per Definition über der Schwelle liegt (16.4.1), erzeugen 2–3 MX-Einheiten/Woche hohe Session-RPE-Loads – und die Engine reagierte darauf, indem sie die übrigen Wochentage (Rad, Laufen, Athletik) **proaktiv herunterstufte oder löschte**, als wäre die Woche bereits "voll". Ergebnis: Der MX-Amateur bekommt zwischen den MX-Tagen faktisch nur noch Ruhetage – das ist falsch und kontraproduktiv, denn genau die lockere Grundlagenarbeit (Rad Z1/Z2) ist der Baustein mit dem geringsten systemischen Stress und dem größten aeroben Nutzen für die MX-Leistung.
+
+**Warum das ein Regelanwendungs-Fehler ist, keine Regellücke im Kern:** R-10/R-11 (15.1) schützen Z1/Z2-Einheiten bereits vor Kürzung durch Load-/TSB-/HRV-Einzelwerte. Zwei MX-spezifische Regeln haben diesen Schutz aber unbeabsichtigt ausgehebelt:
+
+1. **R-47 ("Support-Sportart zuerst streichen") galt zu pauschal.** Präzisierung: Diese Downgrade-Hierarchie betrifft die **Intensitäts-/Qualitätsanteile** der Support-Sportart (falls z. B. eine Rad-Schwelleneinheit geplant war) bzw. bei akutem, bestätigtem Downgrade-Bedarf die unmittelbar nächste Support-Einheit – **nicht** die pauschale Löschung aller Z1/Z2-Grundlagen- und Krafttage der Woche. Z1/Z2-Arbeit bleibt R-10/R-11-geschützt, auch beim MX-Athleten.
+2. **Kontingent-Logik (R-41/R-51) falsch angewendet:** Die MX-Einheiten **sind** die Qualitätsreize des MX-Athleten und belegen die HIT-Slots planmäßig – das ist der Normalzustand, kein Überlastungssignal. Die Zwischentage waren nie als Qualität vorgesehen, sondern als LIT/Kraft, und LIT/Kraft-Einheiten werden vom HIT-Kontingent **nicht** erfasst. "Kontingent durch MX belegt" bedeutet also "keine *zusätzliche* Schwelleneinheit auf dem Rad", nicht "übrige Tage streichen".
+
+**Standard-Wochenstruktur MX-Amateur (2–3 MX-Einheiten/Woche):**
+
+| Tag-Typ | Inhalt | Kürzungsregel |
+|---|---|---|
+| MX-Tage (2–3×) | Moto-Serie nach 16.4.2 | Nach R-47-Hierarchie (Motos reduzieren etc.), nur bei bestätigtem Downgrade-Bedarf |
+| Zwischentage | Rad Z1/Z2 (Grundlage, 16.4) und/oder Laufen Z1/Z2, Athletik nach Trainingsskelett (R-35, 8.2) | **Bleiben standardmäßig bestehen.** Reduktion nur bei: (a) Mehrsignal-Verschlechterung nach 5.2 (HRV + RHR + Schlaf + Stress **mehrheitlich** auffällig, nicht Einzelsignal), (b) formalem Deload-Trigger (R-02/R-05), (c) NFOR-Eskalation (R-16), (d) Krankheit/Verletzung (R-07) |
+| 1 echter Ruhetag/Woche | Gemäß Grundstruktur (Abschnitt 1) | Fix, unabhängig von MX-Load |
+
+**Klarstellung zur chronischen Last:** Ein Athlet, der **stabil** 2–3 MX-Einheiten/Woche fährt, baut ein entsprechendes chronisches Load-Niveau (CTL) auf – die hohe absolute Wochenlast ist dann sein Normalzustand, kein Spike. Load-Ratio-Flags (5.4) reagieren auf **Veränderungen** gegenüber der eigenen Historie (z. B. Rennwochenende mit +20–30 %-Multiplikator, R-49), nicht auf das stabile Grundniveau. Nach einem Rennwochenende ist die korrekte Reaktion ein geplanter lockerer Folgetag (Z1/Z2 oder Ruhe) und ggf. gebremste Progression der Folgewoche – nicht die Löschung der gesamten übrigen Wochenstruktur.
 
 ---
 

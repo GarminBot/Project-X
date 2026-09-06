@@ -28,6 +28,21 @@
 
 import type { Level } from "./framework";
 
+/**
+ * Was als QUALITAETSREIZ zaehlt — die Steuergroesse von R-51.
+ *
+ * Diese Menge stand viermal fast wortgleich im Code (skeleton.ts HART,
+ * mehrsport.ts HART, planSanity.ts HARTE_TYPEN und QUALITAETSREIZ). Sie gehoert
+ * hierher, weil dieses Modul definiert, WAS ein Qualitaetsreiz ist und wie
+ * viele davon eine Woche traegt; alle anderen Stellen zaehlen nur noch.
+ *
+ * LIT und Kraft stehen bewusst NICHT darin. 16.4.4 sagt es fuer den MX-Fall
+ * ausdruecklich: "LIT/Kraft-Einheiten werden vom HIT-Kontingent NICHT erfasst".
+ * Genau daran haengt, dass die Zwischentage eines MX-Athleten das Kontingent
+ * nicht belasten und deshalb auch nicht gestrichen werden muessen.
+ */
+export const QUALITAET_SESSION_TYPEN: ReadonlySet<string> = new Set(["hit", "schwelle"]);
+
 export type Intensitaetsverteilung = {
   /** Mindestanzahl qualitativ UNTERSCHIEDLICHER Reize (Z3-Z5) pro Woche. */
   reize: number;

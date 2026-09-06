@@ -51,7 +51,7 @@ import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { hartBudget, normalisiereSkelett, renderSkelett, skelettAbgleich } from "./skeleton";
 import { pruefePlan } from "./planSanity";
-import { reizFenster } from "./intensitaet";
+import { reizFenster, QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
@@ -2472,11 +2472,25 @@ export function buildAthleteContext(params: {
         trend,
         phase: zyklusphase,
       });
-      // R-42/R-47: eine MX-Einheit kennt kein "eine Stufe runter". Ob es eine
-      // Ergaenzungs-Einheit zum Streichen gibt, entscheidet der Plan selbst.
+      // R-42/R-47: eine MX-Einheit kennt kein "eine Stufe runter". Ob es einen
+      // Qualitaetsanteil der Ergaenzung zum Streichen gibt, entscheidet der
+      // Plan selbst.
+      //
+      // NUR harte Ergaenzungs-Einheiten zaehlen. Hier stand `sessionTyp !==
+      // "ruhe"`, also JEDE Nicht-MX-Einheit — damit galt auch die lockere
+      // Rad-Grundlage und der Athletiktag als "zuerst streichbar". Genau diese
+      // pauschale Lesart benennt 16.4.4 als beobachteten Fehler, und R-47
+      // nennt seit v5 ausdruecklich die "Intensitaets-/Qualitaetsanteile der
+      // Support-Sportart — nicht deren Z1/Z2-Grundlagenvolumen".
+      //
+      // Faellt Stufe 1 dadurch weg, greift die Leiter eine Stufe tiefer
+      // (Motos reduzieren) — das ist die von R-47 vorgesehene Reihenfolge,
+      // nicht ein Verlust.
       const text = gateText(wirkung, {
         istMx: istMxEinheit(d.title, d.detail),
-        hatSupport: plan.some((p) => !istMxEinheit(p.title, p.detail) && (p.sessionTyp ?? "") !== "ruhe"),
+        hatSupport: plan.some(
+          (p) => !istMxEinheit(p.title, p.detail) && QUALITAET_SESSION_TYPEN.has(p.sessionTyp ?? ""),
+        ),
       });
       return `- ${d.date} "${d.title}" [${typ}]: ${text || "unveraendert lassen"}`;
     });

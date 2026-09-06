@@ -401,9 +401,13 @@ function staerkere(a: GateWirkung, b: GateWirkung): GateWirkung {
 /**
  * Nur fuer MX-Einheiten (16.4.1 / R-47): dort gibt es keine Intensitaetsstufen.
  *
- * `hatSupport` beantwortet R-42: liegt in derselben Woche eine Rad-/Lauf-
- * Ergaenzung, die man ZUERST streichen kann? Ohne sie empfiehlt die Engine
+ * `hatSupport` beantwortet R-42 in der v5-Fassung: liegt in derselben Woche
+ * ein QUALITAETSANTEIL der Rad-/Lauf-Ergaenzung (eine geplante Schwellen- oder
+ * HIT-Einheit), den man ZUERST streichen kann? Ohne ihn empfiehlt die Engine
  * sonst, etwas zu kuerzen, das gar nicht im Plan steht.
+ *
+ * Die lockere Grundlage zaehlt NICHT dazu: R-47 schuetzt sie ausdruecklich
+ * (R-10/R-11), und 16.4.4 fuehrt die pauschale Lesart als beobachteten Fehler.
  */
 export type MxKontext = { istMx: boolean; hatSupport: boolean };
 

@@ -32,6 +32,7 @@ import {
 } from "@/db/schema";
 import type { SessionTyp } from "./gating";
 import type { Level } from "./framework";
+import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 
 const MAX_HINWEIS = 60;
 
@@ -289,7 +290,7 @@ export function hartBudget(blockwoche: boolean): number {
 }
 
 /** Session-Typen, die als "harte Einheit" im Sinne einer Ausschlussregel gelten. */
-const HART: ReadonlySet<string> = new Set(["hit", "schwelle"]);
+const HART = QUALITAET_SESSION_TYPEN;
 
 /**
  * Verstoesst dieser Tag gegen eine Ausschlussregel ("freitags nie Schwelle")?

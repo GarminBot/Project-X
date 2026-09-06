@@ -30,11 +30,11 @@
 // starke Disziplin auf Erhaltungsdosis bleibt und nie ganz gestrichen wird.
 
 import { hartBudget } from "./skeleton";
-import { reizFenster } from "./intensitaet";
+import { reizFenster, QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import type { Level, Sport } from "./framework";
 
 /** Session-Typen, die als "harte Einheit" im Sinne von R-41 zaehlen. */
-const HART: ReadonlySet<string> = new Set(["hit", "schwelle"]);
+const HART = QUALITAET_SESSION_TYPEN;
 
 /**
  * Kraft zaehlt NICHT in dieses Kontingent.

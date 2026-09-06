@@ -35,6 +35,8 @@ import { weekdayShortZurich } from "./time";
 import type { TrainingSkeleton } from "@/db/schema";
 import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
+import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
+import { istMxEinheit } from "./mx";
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
@@ -508,7 +510,7 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   return befunde;
 }
 
-const HARTE_TYPEN: ReadonlySet<string> = new Set(["hit", "schwelle"]);
+const HARTE_TYPEN = QUALITAET_SESSION_TYPEN;
 
 /** Deckt der Titel den vereinbarten Termin ab? Nur der Titel, nicht die Prosa. */
 /**
@@ -569,7 +571,7 @@ function pruefeKontinuitaet(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] 
 }
 
 /** Was R-51 als "Qualitaetsreiz zwischen Z3 und Z5" zaehlt. */
-const QUALITAETSREIZ: ReadonlySet<string> = new Set(["hit", "schwelle"]);
+const QUALITAETSREIZ = QUALITAET_SESSION_TYPEN;
 
 /**
  * Check 6: enthaelt die Woche die vorgeschriebene Anzahl Qualitaetsreize?
@@ -634,7 +636,25 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext): Befund
   // noch Obergrenze einer normalen Woche passen darauf.
   if (tage.some((t) => t.sessionTyp === "wettkampf")) return [];
 
-  const anzahl = tage.filter((t) => QUALITAETSREIZ.has(t.sessionTyp ?? "")).length;
+  // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
+  // sie getippt hat.
+  //
+  // 16.4.4 Punkt 2 sagt es woertlich: "Die MX-Einheiten SIND die Qualitaetsreize
+  // des MX-Athleten und belegen die HIT-Slots planmaessig". Der sessionTyp
+  // allein traegt das nicht: an den Produktionszeilen desselben Athleten liegen
+  // Moto-Serien als hit, schwelle UND z1z2 in der Tabelle — das Modell
+  // entscheidet es bei jedem Lauf neu, und sessionTypAusText faellt fuer
+  // "Balm bei Guensberg Mo" auf z1z2 zurueck.
+  //
+  // Beide Auspraegungen waren falsch, in entgegengesetzte Richtung: als "hit"
+  // kam die Kontingent-Warnung, als "z1z2" der Hinweis "keine harte Einheit,
+  // R-51 sieht 1 vor" — also die Einladung, zu drei Moto-Tagen noch eine harte
+  // Einheit dazuzuplanen. istMxEinheit erkennt sie zuverlaessig (46 von 46
+  // Produktionstreffern), also entscheidet das hier der Code.
+  const istQualitaet = (t: PruefbarerTag) =>
+    QUALITAETSREIZ.has(t.sessionTyp ?? "") || istMxEinheit(t.title, t.detail);
+  const anzahl = tage.filter(istQualitaet).length;
+  const mxAnteil = tage.filter((t) => istMxEinheit(t.title, t.detail)).length;
 
   if (anzahl < r.min) {
     return [
@@ -649,11 +669,47 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext): Befund
     ];
   }
   if (anzahl > r.max) {
+    // ── DER MX-ATHLET: DIE ZAHL STIMMT, DIE KONSEQUENZ WAR FALSCH ──────────
+    //
+    // 16.4.4 Punkt 2 nennt genau diesen Fall als beobachtetes Fehlverhalten.
+    // Die MX-Einheiten belegen die harten Slots PLANMAESSIG — das ist der
+    // Normalzustand eines Athleten, der stabil 2-3 mal pro Woche faehrt, kein
+    // Ueberlastungssignal. Das Dokument zieht daraus eine eng gefasste Folge:
+    //
+    //   "'Kontingent durch MX belegt' bedeutet also 'keine ZUSAETZLICHE
+    //    Schwelleneinheit auf dem Rad', nicht 'uebrige Tage streichen'."
+    //
+    // Der bisherige Text nannte nur die Zahl und R-41. Damit las der Coach
+    // eine ueberfuellte Woche und hatte genau einen Hebel: reduzieren. Diese
+    // Warnung geht in JEDES Gespraech (der Kontext filtert nur "tonalitaet"
+    // und "kontinuitaet") — sie ist der gemessene Druck hinter dem in 16.4.4
+    // beschriebenen Fehler.
+    //
+    // Unterdrueckt wird sie NICHT: das Dokument sagt ausdruecklich, dass die
+    // Belegung planmaessig ist, nicht dass sie nicht stattfindet. Eine
+    // unterdrueckte Warnung waere ausserdem blind fuer den Fall, den sie hier
+    // gerade verhindern soll — die zusaetzliche Rad-Schwelleneinheit.
+    // NUR MX heisst: JEDE harte Einheit der Woche ist eine MX-Einheit.
+    //
+    // Die erste Fassung fragte "passen die Nicht-MX-Einheiten allein ins
+    // Kontingent?" — und stufte damit 2 MX + 1 Rad-Schwelle als planmaessig
+    // ein. Das ist genau der Fall, den das Dokument benennt: die MX-Einheiten
+    // belegen die Slots bereits, die Rad-Schwelle ist die ZUSAETZLICHE
+    // Einheit, von der 16.4.4 sagt, dass sie nicht dazukommt. Der Test dazu
+    // hat den Denkfehler gefangen, bevor er ausgeliefert wurde.
+    const nurMx = mxAnteil > 0 && anzahl === mxAnteil;
+    // Belegen die MX-Einheiten das Kontingent schon allein, ist jede weitere
+    // harte Einheit die "zusaetzliche Schwelleneinheit auf dem Rad".
+    const mxBelegtSchon = mxAnteil >= r.max && anzahl > mxAnteil;
     return [
       {
         art: "intensitaet",
-        stufe: "warnung",
-        text: `Woche ab ${woche}: ${anzahl} harte Einheiten, die Zyklus-Woche trägt ${r.max}. Das Kontingent gilt für die Summe über alle Sportarten, nicht pro Sportart (R-41).`,
+        stufe: nurMx ? "hinweis" : "warnung",
+        text: nurMx
+          ? `Woche ab ${woche}: ${anzahl} harte Einheiten bei einem Kontingent von ${r.max} — alle davon MX. Das ist planmaessig: die MX-Einheiten SIND seine Qualitaetsreize und belegen die harten Slots (16.4.4). Es heisst, dass diese Woche KEINE zusaetzliche Schwelleneinheit auf dem Rad dazukommt — es heisst NICHT, die uebrigen Tage zu streichen. Die lockere Grundlage und die Athletiktage bleiben stehen (R-53, R-10/R-11).`
+          : mxBelegtSchon
+            ? `Woche ab ${woche}: ${anzahl} harte Einheiten bei einem Kontingent von ${r.max} — davon ${mxAnteil} MX. Die MX-Einheiten belegen das Kontingent bereits (16.4.4), die ${anzahl - mxAnteil > 1 ? `${anzahl - mxAnteil} weiteren harten Einheiten kommen` : "weitere harte Einheit kommt"} obendrauf. Zu streichen ist diese Zusatzbelastung — nicht die lockere Grundlage und nicht die Athletiktage (R-47, R-53).`
+            : `Woche ab ${woche}: ${anzahl} harte Einheiten, die Zyklus-Woche trägt ${r.max}. Das Kontingent gilt für die Summe über alle Sportarten, nicht pro Sportart (R-41).`,
       },
     ];
   }

@@ -409,10 +409,19 @@ export type MxDowngrade =
  * die Matrix selbst mit MX-Sonderfaellen zu durchsetzen — die Matrix bleibt
  * damit gegen die Tabelle im Dokument pruefbar.
  *
- * `hatSupport` ist die Frage aus R-42: gibt es in dieser Woche ueberhaupt eine
- * Ergaenzungs-Einheit (Rad/Lauf), die man zuerst streichen kann? Ohne sie
- * faellt Stufe 1 weg — sonst empfiehlt die Engine, etwas zu streichen, das
- * gar nicht im Plan steht.
+ * `hatSupport` ist die Frage aus R-42, seit v5 praeziser gestellt: gibt es in
+ * dieser Woche ueberhaupt einen QUALITAETSANTEIL der Ergaenzung (eine geplante
+ * Rad-Schwelleneinheit), den man zuerst streichen kann? Ohne ihn faellt Stufe 1
+ * weg — sonst empfiehlt die Engine, etwas zu streichen, das gar nicht im Plan
+ * steht.
+ *
+ * WARUM NICHT MEHR "irgendeine Rad-/Lauf-Einheit": R-47 nennt seit v5
+ * ausdruecklich die "Intensitaets-/Qualitaetsanteile der Support-Sportart —
+ * nicht deren Z1/Z2-Grundlagenvolumen, das bleibt R-10/R-11-geschuetzt".
+ * 16.4.4 beschreibt den beobachteten Fehler, den die pauschale Lesart erzeugt
+ * hat: die Engine strich zwischen den MX-Tagen die lockere Rad-Grundlage und
+ * die Athletiktage — also ausgerechnet den Baustein mit dem geringsten
+ * systemischen Stress und dem groessten aeroben Nutzen fuer die MX-Leistung.
  */
 export function mxDowngrade(staerke: "eine" | "zwei" | "ruhetag", hatSupport: boolean): MxDowngrade {
   if (staerke === "ruhetag") {
@@ -424,7 +433,9 @@ export function mxDowngrade(staerke: "eine" | "zwei" | "ruhetag", hatSupport: bo
   if (hatSupport) {
     return {
       art: "support-streichen",
-      text: "Zuerst die Rad-/Lauf-Ergaenzung dieser Woche streichen oder kuerzen — MX hat Vorrang (R-42), auch wenn die Ausdauer darunter leidet.",
+      text:
+        "Zuerst die INTENSITAETSANTEILE der Rad-/Lauf-Ergaenzung streichen: eine geplante Rad-Schwelleneinheit wird locker oder faellt weg — MX hat Vorrang (R-42). " +
+        "Die lockere Grundlage und die Athletiktage der Woche bleiben stehen, sie sind R-10/R-11-geschuetzt (R-47). Nie pauschal alle Zwischentage loeschen.",
     };
   }
   return {
