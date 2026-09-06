@@ -42,3 +42,6 @@ web/tests/_*.mjs
 # und postcss.config.mjs liegen dort und sind echte Projektdateien.
 web/*.mjs
 !web/*.config.mjs
+
+# Lokale Werkzeuge einer Session (Sichtpruefungs-Bypass o.ae.) — nie versionieren
+.local/
