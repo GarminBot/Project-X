@@ -1,23 +1,63 @@
 /**
- * Ein kleiner Markdown-Leser fuer die zwei Referenzdokumente auf /framework.
+ * Ein kleiner Markdown-Leser fuer die Referenzdokumente auf /framework und
+ * fuer die oeffentliche Startseite (content/landing.md).
  *
- * Bewusst keine Bibliothek: die Dokumente benutzen genau sieben Formen
- * (Zwischenueberschriften ###, Listen mit Einrueckung, nummerierte Listen,
- * Tabellen mit Ausrichtungszeile, **fett**, `code`, Codebloecke und ---),
- * und eine vollstaendige Markdown-Bibliothek braechte HTML-Durchreichung,
- * Links und Bilder mit — Dinge, die ein Referenzdokument nie braucht und
- * die man nicht ungeprueft in eine Seite rendern will.
+ * Bewusst keine Bibliothek: die Dokumente benutzen eine Handvoll Formen
+ * (Ueberschriften, Listen mit Einrueckung, nummerierte Listen, Tabellen mit
+ * Ausrichtungszeile, **fett**, `code`, Codebloecke und ---), und eine
+ * vollstaendige Markdown-Bibliothek braechte HTML-Durchreichung mit — den
+ * eigentlichen Einfallsweg, den man nicht ungeprueft in eine Seite rendern
+ * will. Die bleibt weiterhin draussen.
+ *
+ * NACHTRAEGLICH DAZUGEKOMMEN: Ueberschriften der Ebenen 1 und 2 sowie Links.
+ * Der urspruengliche Kopf lehnte beides mit ab ("Dinge, die ein Referenz-
+ * dokument nie braucht"). Diese Begruendung war BEDARF, nicht Risiko — und
+ * fuer eine Startseite kehrt der Bedarf sich um: ohne Link hat sie keinen
+ * einzigen Handlungsaufruf, und ohne h1/h2 verschmolz eine "## Ueberschrift"
+ * still mit dem folgenden Absatz zu einem Satz (der Auffangfall unten klebt
+ * Absatzzeilen mit join(" ") zusammen). Der Betreiber haette das erst auf
+ * der fertigen Seite gesehen.
+ *
+ * Der Risiko-Teil des alten Satzes gilt weiter und steht in ZIEL_ERLAUBT:
+ * ein href kann javascript: oder data: tragen. Deshalb kommt genau eine
+ * Stelle in Frage, an der ein Ziel geprueft wird — und was durchfaellt,
+ * bleibt SICHTBAR als Rohtext stehen statt still zu verschwinden.
  *
  * Reine Funktionen ohne DOM: das Rendern uebernimmt
  * components/framework/MarkdownLeicht.tsx, geprueft wird hier.
  */
 
-export type Inline = { art: "text" | "fett" | "code"; text: string };
+export type Inline =
+  | { art: "text" | "fett" | "code"; text: string }
+  | { art: "link"; text: string; ziel: string };
+
+/**
+ * Welche Linkziele durchgelassen werden.
+ *
+ * - "/pfad" — eigene Seiten. Die Verneinung schliesst "//fremde.example" und
+ *   "/\fremde.example" aus: beides fuehrt im Browser auf einen fremden Host
+ *   (der Backslash wird zu einem Schraegstrich normalisiert), sieht in der
+ *   Markdown-Datei aber aus wie ein interner Pfad.
+ * - "https://" — bewusst ohne http:, damit aus einer Textdatei keine
+ *   ungesicherte Verbindung entstehen kann.
+ * - "mailto:" — der Weg, ueber den ein Besucher Zugang anfragt, solange es
+ *   kein Formular gibt.
+ * - "#anker" — Sprungmarken innerhalb derselben Seite.
+ *
+ * Alles andere (javascript:, data:, vbscript:, file:) faellt durch.
+ */
+const ZIEL_ERLAUBT = /^(?:\/(?![/\\])|https:\/\/|mailto:|#)/i;
+
+export function zielErlaubt(ziel: string): boolean {
+  return ZIEL_ERLAUBT.test(ziel.trim());
+}
 
 export type ListenPunkt = { inhalt: Inline[]; kinder: Liste | null };
 export type Liste = { art: "ul" | "ol"; punkte: ListenPunkt[] };
 
 export type Block =
+  | { art: "h1"; inhalt: Inline[] }
+  | { art: "h2"; inhalt: Inline[] }
   | { art: "h3"; inhalt: Inline[] }
   | { art: "p"; inhalt: Inline[] }
   | { art: "liste"; liste: Liste }
@@ -25,15 +65,35 @@ export type Block =
   | { art: "code"; text: string }
   | { art: "hr" };
 
-/** **fett** und `code` im Fliesstext. Ein einzelnes Sternchen ("3 * 4") bleibt Text. */
+/**
+ * **fett**, `code` und [Text](Ziel) im Fliesstext. Ein einzelnes Sternchen
+ * ("3 * 4") bleibt Text.
+ *
+ * Die Reihenfolge der Alternativen ist bedeutsam: Backticks stehen VOR dem
+ * Link, damit `[a](b)` in Code-Auszeichnung Code bleibt. Verschachtelung in
+ * die andere Richtung gibt es bewusst nicht — **[a](b)** liest sich als
+ * fetter Text mit sichtbaren Klammern, und [**a**](b) als Link mit
+ * sichtbaren Sternchen. Beides faellt in einer Textdatei sofort auf, waehrend
+ * eine verschachtelte Zerlegung den Leser hier deutlich mehr kosten wuerde
+ * als sie taugt.
+ *
+ * Ein Link mit unerlaubtem Ziel wird NICHT stillschweigend zu Text: die
+ * ganze Markdown-Schreibweise bleibt sichtbar stehen. Wer javascript: in die
+ * Datei schreibt, sieht auf der Seite "[klick](javascript:...)" — kaputt und
+ * erkennbar, statt einem Wort, dem man nicht ansieht, dass es nicht klickt.
+ */
 export function inline(text: string): Inline[] {
   const out: Inline[] = [];
-  const re = /(\*\*([^*]+?)\*\*)|(`([^`]+?)`)/g;
+  const re = /(\*\*([^*]+?)\*\*)|(`([^`]+?)`)|(\[([^\]]+?)\]\(([^)\s]+?)\))/g;
   let pos = 0;
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (m.index > pos) out.push({ art: "text", text: text.slice(pos, m.index) });
     if (m[2] != null) out.push({ art: "fett", text: m[2] });
     else if (m[4] != null) out.push({ art: "code", text: m[4] });
+    else if (m[6] != null && m[7] != null) {
+      if (zielErlaubt(m[7])) out.push({ art: "link", text: m[6], ziel: m[7].trim() });
+      else out.push({ art: "text", text: m[0] });
+    }
     pos = m.index + m[0].length;
   }
   if (pos < text.length) out.push({ art: "text", text: text.slice(pos) });
@@ -108,10 +168,14 @@ export function parseMarkdown(text: string): Block[] {
       continue;
     }
 
-    const ueberschrift = /^#{3,}\s+(.*)$/.exec(z);
+    // Die Ebene kommt aus der Rautenzahl. Vier und mehr fallen weiterhin auf
+    // h3 zusammen: die Referenzdokumente enthalten keine solche Zeile, und
+    // eine vierte Ebene braucht keine der beiden Seiten.
+    const ueberschrift = /^(#{1,6})\s+(.*)$/.exec(z);
     if (ueberschrift) {
       absatzSchliessen();
-      bloecke.push({ art: "h3", inhalt: inline(ueberschrift[1].trim()) });
+      const art = ueberschrift[1].length === 1 ? "h1" : ueberschrift[1].length === 2 ? "h2" : "h3";
+      bloecke.push({ art, inhalt: inline(ueberschrift[2].trim()) });
       i++;
       continue;
     }

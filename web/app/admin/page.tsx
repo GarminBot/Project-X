@@ -79,7 +79,7 @@ import { GARMIN_KATALOG } from "@/lib/garminCatalog";
 import { alterInMinuten, alterText, briefingLage, tonKlasse, type Lage, type Ton } from "@/lib/briefingLage";
 import type { EngineSettings } from "@/db/schema";
 
-export const metadata = { title: "Engines — AI-Coach" };
+export const metadata = { title: "Engines" };
 
 /**
  * Wie viele der geladenen Gesundheitstage welchen Ruhepuls-Ursprung haben.

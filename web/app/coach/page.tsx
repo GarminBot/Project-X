@@ -7,7 +7,7 @@ import { verbindungsStatusFuer } from "@/lib/verbindungsStatus";
 import { nameFuerStil } from "@/lib/coachStil";
 import { todayIsoIn } from "@/lib/time";
 
-export const metadata = { title: "Coach — AI-Coach" };
+export const metadata = { title: "Coach" };
 
 /** "14:32" in der Zeitzone des Athleten. */
 function uhrIn(d: Date, zone: string): string {

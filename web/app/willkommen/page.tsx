@@ -12,7 +12,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { einladungNoetig } from "@/lib/invites";
 import WillkommenForm from "@/components/WillkommenForm";
 
-export const metadata = { title: "Fast geschafft — AI-Coach" };
+export const metadata = { title: "Fast geschafft" };
 
 export default async function WillkommenPage() {
   const user = await getCurrentUser();
@@ -28,7 +28,7 @@ export default async function WillkommenPage() {
   return (
     <div className="mx-auto flex min-h-[70vh] w-full max-w-sm flex-col justify-center">
       <header>
-        <p className="text-[12.5px] text-muted">AI-Coach · Zugang</p>
+        <p className="text-[12.5px] text-muted">Sniixx · Zugang</p>
         <h1 className="mt-2 font-[family-name:var(--font-display)] text-[28px] font-medium leading-[1.1] tracking-[-0.015em] text-ink">
           Fast geschafft
         </h1>

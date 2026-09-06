@@ -475,7 +475,7 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     }
     await sendMessage(
       chatId,
-      `Hey ${msg.chat.first_name ?? "du"}! Ich bin dein AI-Coach.\n\nUm mich mit deinem Account zu verknüpfen: öffne im Dashboard "Verbindungen" → Telegram → "Verbinden" und tippe auf den Link, der dort erscheint.`,
+      `Hey ${msg.chat.first_name ?? "du"}! Ich bin Sniixx, dein Trainingsbegleiter.\n\nUm mich mit deinem Account zu verknüpfen: öffne im Dashboard "Verbindungen" → Telegram → "Verbinden" und tippe auf den Link, der dort erscheint.`,
     );
     return;
   }

@@ -7,7 +7,7 @@ import { requireExistingUser } from "@/lib/auth";
 import { getAthleteProfile } from "@/lib/repo";
 import { PaceRechner, PrognoseRechner, ZonenRechner } from "@/components/tools/Rechner";
 
-export const metadata = { title: "Tools — AI-Coach" };
+export const metadata = { title: "Tools" };
 
 export default async function ToolsPage() {
   const user = await requireExistingUser();

@@ -16,57 +16,15 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { COOKIE_EINSTELLUNGEN } from "@/lib/supabase/cookies";
-
-const PUBLIC_PREFIXES = [
-  "/login",
-  "/api/auth/",
-  // Wer einen Passwort-Link oeffnet, ist per Definition NICHT angemeldet —
-  // ohne diese Ausnahme leitet der Proxy ihn auf /login um, und der Link ist
-  // wertlos. Der Zugang ist das Token in der Adresse (eine Stunde, einmalig).
-  "/passwort-neu",
-  // Der Rueckweg aus einer Google-Anmeldung: dort besteht eine Sitzung, aber
-  // noch kein Konto bei uns. Ohne diese Ausnahme fuehrte der Weg auf /login,
-  // und die Einladungsschranke waere nie erreichbar.
-  "/willkommen",
-  "/api/telegram/webhook",
-  "/api/whatsapp/webhook",
-  // Beide haben eine EIGENE, vom Session-Cookie unabhängige Auth (Bearer-
-  // Token) für externe, nicht-eingeloggte Aufrufer (iOS-Kurzbefehl bzw.
-  // Cron-Dienst) — ohne diese Ausnahme leitet der Proxy sie fälschlich auf
-  // /login um, bevor die Route ihre eigene Prüfung überhaupt sieht.
-  // Als Praefix, seit es neben dem Kurzbefehl-Ingest den Sync-Endpunkt der
-  // iOS-App gibt (…/sync): beide authentifizieren ueber das persoenliche
-  // Token, kein Cookie. Ein einzeln eingetragener Pfad waere beim naechsten
-  // Endpunkt darunter wieder die stille Umleitung auf /login.
-  "/api/connections/apple-health/",
-  "/api/cron/",
-  // Server-zu-Server-Aufrufe (Plan-Neuerstellung, Nachhol-Lauf für die
-  // proaktiven Nachrichten) ohne Browser/Session dahinter. JEDE Route unter
-  // diesem Präfix prüft selbst den INTERNAL_SECRET-Bearer (lib/internalAuth.ts) — das ist kein offener
-  // Endpoint. Bewusst als Präfix statt einzeln: eine neu angelegte interne
-  // Route wäre sonst still unerreichbar, weil der Proxy sie auf /login
-  // umleitet, bevor ihre eigene Prüfung überhaupt läuft (genau so waren die
-  // Cron-Routen und der Apple-Health-Ingest monatelang tot).
-  "/api/internal/",
-  // Strava schickt Push-Events ohne Session-Cookie; der Handshake prüft
-  // stattdessen das verify_token (siehe lib/stravaWebhook.ts).
-  "/api/webhooks/strava",
-  // WHOOP-Events sind mit HMAC über den Client-Secret signiert — die Route
-  // prüft jede Signatur selbst (lib/whoopWebhook.ts), kein offener Endpoint.
-  "/api/webhooks/whoop",
-  // Wahoo: keine Signatur, nur ein Token im Rumpf — die Route prueft ihn
-  // selbst und weist ohne ihn ab (siehe Kopf der Route).
-  "/api/webhooks/wahoo",
-];
-
-function isPublic(pathname: string): boolean {
-  return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
-}
+// Die Listen liegen in einem eigenen, importfreien Modul, damit ein
+// Waechter-Test sie pruefen kann — diese Datei zieht next/server mit,
+// das der Test-Runner nicht aufloest.
+import { istOeffentlich } from "@/lib/oeffentlichePfade";
 
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (isPublic(pathname)) return NextResponse.next();
+  if (istOeffentlich(pathname)) return NextResponse.next();
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;

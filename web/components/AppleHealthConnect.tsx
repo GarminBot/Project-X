@@ -630,7 +630,7 @@ export default function AppleHealthConnect({
               <strong>+</strong>.
             </li>
             <li>
-              Als Typ <strong>REST API</strong> wählen, Name frei (z.B. &quot;AI-Coach&quot;).
+              Als Typ <strong>REST API</strong> wählen, Name frei (z.B. &quot;Sniixx&quot;).
             </li>
             <li>
               Bei <strong>URL</strong> die Adresse von oben einsetzen. Sie enthält dein Token — ein

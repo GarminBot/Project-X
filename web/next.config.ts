@@ -9,6 +9,15 @@ const nextConfig: NextConfig = {
   // Routen, die Pfade sind relativ zum Next-Projektordner (web/).
   outputFileTracingIncludes: {
     "/*": ["docs/**/*.md"],
+    // Der Text der oeffentlichen Startseite (content/landing.md) wird zur
+    // Laufzeit gelesen, genau wie die Referenzdokumente. Ohne diesen Eintrag
+    // liegt die Datei im Deploy NICHT neben dem Code, und die Seite waere in
+    // Produktion leer — lokal faellt das nie auf.
+    //
+    // Als "/**" statt "/*": der Stern trifft nur eine Segmentebene. Sollte
+    // die Startseite spaeter auf "/" wandern oder unter einer Route-Gruppe
+    // liegen, greift der Eintrag weiterhin.
+    "/**": ["content/**/*.md"],
   },
   // Kein "X-Powered-By: Next.js" — verraet die Technik, nuetzt niemandem.
   poweredByHeader: false,

@@ -186,17 +186,20 @@ test("der Proxy laesst die oeffentlichen Pfade unveraendert durch", async (t) =>
     "/api/webhooks/whoop",
   ];
 
-  await t.test("alle zehn Praefixe stehen noch in der Liste", () => {
+  await t.test("alle zehn Praefixe stehen noch in der Liste", async () => {
+    const { OEFFENTLICH_EXAKT, OEFFENTLICH_PRAEFIX } = await import("../lib/oeffentlichePfade.ts");
+    const alle = [...OEFFENTLICH_EXAKT, ...OEFFENTLICH_PRAEFIX];
     for (const p of PFLICHT) {
-      assert.ok(proxy.text.includes(`"${p}"`), `oeffentlicher Praefix fehlt: ${p}`);
+      assert.ok(alle.includes(p), `oeffentlicher Praefix fehlt: ${p}`);
     }
   });
 
-  await t.test("beide Apple-Health-Endpunkte fallen unter den Praefix — mit derselben Regel wie isPublic", () => {
-    // Dieselbe Pruefung wie in proxy.ts (pathname === p || pathname.startsWith(p)),
-    // angewendet auf die Liste, wie sie in der Datei steht.
-    const liste = [...proxy.text.matchAll(/^\s*"(\/[^"]*)",?\s*$/gm)].map((m) => m[1]);
-    const oeffentlich = (pfad) => liste.some((p) => pfad === p || pfad.startsWith(p));
+  await t.test("beide Apple-Health-Endpunkte fallen unter den Praefix", async () => {
+    // Frueher baute dieser Test die Pruefung aus dem TEXT von proxy.ts nach —
+    // eine zweite Aufloesung derselben Regel, die auseinanderlaufen kann.
+    // Seit die Listen in lib/oeffentlichePfade.ts liegen, wird die echte
+    // Entscheidung befragt.
+    const { istOeffentlich: oeffentlich } = await import("../lib/oeffentlichePfade.ts");
     assert.ok(oeffentlich("/api/connections/apple-health/ingest"), "Kurzbefehl-Ingest waere still hinter /login");
     assert.ok(oeffentlich("/api/connections/apple-health/sync"), "Sync-Endpunkt der iOS-App waere still hinter /login");
     assert.ok(!oeffentlich("/api/connections/strava/authorize"), "andere Verbindungs-Routen bleiben hinter der Sitzung");
@@ -204,7 +207,7 @@ test("der Proxy laesst die oeffentlichen Pfade unveraendert durch", async (t) =>
   });
 
   await t.test("die Pruefung steht VOR jeder Supabase-Arbeit", () => {
-    const iPublic = proxy.text.indexOf("if (isPublic(pathname)) return");
+    const iPublic = proxy.text.indexOf("if (istOeffentlich(pathname)) return");
     const iSupabase = proxy.text.indexOf("createServerClient(");
     assert.ok(iPublic > 0 && iSupabase > 0);
     assert.ok(
@@ -459,9 +462,12 @@ test("die Einladungsschranke gilt auch fuer Google", async (t) => {
     assert.match(auth.text, /redirect\("\/willkommen"\)/);
   });
 
-  await t.test("/willkommen ist erreichbar, ohne dass ein Konto existiert", () => {
-    const proxy = QUELLEN.find((q) => q.datei === "proxy.ts");
-    assert.ok(proxy.text.includes('"/willkommen"'), "sonst waere die Schranke selbst nie erreichbar");
+  await t.test("/willkommen ist erreichbar, ohne dass ein Konto existiert", async () => {
+    // Die Pfadlisten liegen seit der oeffentlichen Startseite in
+    // lib/oeffentlichePfade.ts. Ein Textvergleich auf proxy.ts wuerde hier
+    // nichts mehr finden — und damit auch nichts mehr pruefen.
+    const { istOeffentlich } = await import("../lib/oeffentlichePfade.ts");
+    assert.ok(istOeffentlich("/willkommen"), "sonst waere die Schranke selbst nie erreichbar");
     const seite = QUELLEN.find((q) => q.datei === "app/willkommen/page.tsx");
     assert.ok(seite, "app/willkommen/page.tsx fehlt");
     // Kommentare zaehlen nicht: die Begruendung, warum die Funktion hier NICHT

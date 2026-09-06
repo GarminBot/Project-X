@@ -38,7 +38,7 @@ import { briefingLage, tonKlasse } from "@/lib/briefingLage";
 import { dauerText } from "@/lib/zeitformat";
 import { todayIsoIn } from "@/lib/time";
 
-export const metadata = { title: "Profil — AI-Coach" };
+export const metadata = { title: "Profil" };
 
 const sourceLabel = (source: string) => {
   if (source === "manual") return "selbst notiert";

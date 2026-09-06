@@ -55,7 +55,7 @@ import { LEVELS } from "@/lib/framework";
 import { nameFuerStil, stilFuer } from "@/lib/coachStil";
 import { STUNDEN_OPTIONEN } from "@/lib/einrichten";
 
-export const metadata = { title: "Einrichtung — AI-Coach" };
+export const metadata = { title: "Einrichtung" };
 // Die Server-Aktionen dieser Seite laufen unter DIESER Frist: Schritt 9 wertet
 // ein PDF oder Foto ueber das Modell aus (10-60 s), Schritt 10 laesst den
 // Coach die erste Nachricht schreiben. Dieselbe Begruendung wie bei

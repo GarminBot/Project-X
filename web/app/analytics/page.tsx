@@ -70,7 +70,7 @@ import Streu from "@/components/analytics/klartext/Streu";
 import Leistungsprofil from "@/components/analytics/klartext/Leistungsprofil";
 import Ernaehrung from "@/components/analytics/klartext/Ernaehrung";
 
-export const metadata = { title: "Analyse — AI-Coach" };
+export const metadata = { title: "Analyse" };
 
 const ZEITRAEUME = [
   { wochen: 4, label: "4 Wochen" },
