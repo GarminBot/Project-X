@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baueTrainingsbogen, geplanteLast, kalenderwoche, wochenstart } from "../lib/trainingsbogen.ts";
+import { baueTrainingsbogen, geplanteLast, kalenderwoche, wocheMitHeute, wochenstart } from "../lib/trainingsbogen.ts";
 import { activityLoad, computeLoadSeries } from "../lib/trainingLoad.ts";
 
 const heute = "2026-09-02"; // Mittwoch
@@ -258,4 +258,36 @@ test("ein Wettkampf in den offenen Tagen der letzten Woche liegt noch auf der Ac
   const danach = baueTrainingsbogen({ einheiten: einheiten(70), settings: null, heute, plan, rennen: { name: "Match", date: "2026-09-21", priority: "C" } });
   assert.equal(danach.rennen, null, "der Montag danach nicht mehr");
   assert.equal(danach.rennenDanach.tageNachPlan, 5, "gerechnet ab dem Planende, nicht ab der Achse");
+});
+
+test("die Woche mit heute ist auch am SONNTAG die laufende — nicht die letzte Planwoche", () => {
+  // Der gemeldete Fall (06.09.2026, ein Sonntag): die Woche war komplett
+  // gemessen und hiess deshalb "ist", nicht "laufend". Der Bogen fiel auf
+  // wochen[letzte] zurueck und markierte den letzten Tag des PLANS.
+  const sonntag = "2026-09-06";
+  const akt = [];
+  for (let i = 0; i < 21; i++) {
+    const d = new Date(Date.UTC(2026, 8, 6));
+    d.setUTCDate(d.getUTCDate() - i);
+    if (i % 2 === 0) akt.push({ date: d.toISOString().slice(0, 10), type: "running", durationMin: 60, avgHr: 140, title: "Lauf" });
+  }
+  // Plan bis weit in die uebernaechste Woche — genau das war die falsche Auswahl.
+  const plan = [];
+  for (let i = 1; i <= 13; i++) {
+    plan.push({ date: new Date(Date.UTC(2026, 8, 6 + i)).toISOString().slice(0, 10), title: `Einheit ${i}`, durationMin: 60, sessionTyp: "z1z2" });
+  }
+  const bogen = baueTrainingsbogen({ einheiten: akt, settings: null, heute: sonntag, plan, rennen: null });
+
+  const woche = wocheMitHeute(bogen);
+  assert.ok(woche, "keine Woche gefunden");
+  assert.equal(woche.start, "2026-08-31", "nicht die Woche, in der heute liegt");
+  assert.notEqual(woche.start, bogen.wochen[bogen.wochen.length - 1].start, "es ist die LETZTE Woche — der alte Rueckfall");
+  // Der Tag, den der Bogen ohne Zeiger markiert, muss heute sein.
+  assert.ok(
+    woche.tageDetail.some((t) => t.date === sonntag && t.ctl != null),
+    "heute hat in dieser Woche keinen Wert — der Marker faende ihn nicht",
+  );
+  // Gegenprobe: an einem Mittwoch derselben Woche kommt dieselbe Woche heraus.
+  const mittwoch = baueTrainingsbogen({ einheiten: akt, settings: null, heute: "2026-09-02", plan, rennen: null });
+  assert.equal(wocheMitHeute(mittwoch).start, "2026-08-31");
 });

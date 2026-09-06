@@ -338,3 +338,23 @@ export function baueTrainingsbogen(p: {
     unbeziffertTage: unbeziffert.size,
   };
 }
+
+/**
+ * Die Woche, in der HEUTE liegt — was der Bogen ohne Zeiger zeigt.
+ *
+ * Bewusst NICHT ueber `art === "laufend"`: das steht nur, solange das
+ * Wochenende NACH heute liegt. An einem Sonntag ist die laufende Woche
+ * vollstaendig gemessen und heisst deshalb "ist" — der Bogen fiel dann auf
+ * `wochen[letzte]` zurueck und markierte den letzten Tag des PLANS statt
+ * heute (gemeldet am 06.09.2026, einem Sonntag: Marker auf "Sa 19.09.").
+ *
+ * Der Rueckfall auf die letzte Woche bleibt fuer den Fall, dass heute
+ * ausserhalb der Achse liegt — dann ist irgendeine Woche besser als keine.
+ */
+export function wocheMitHeute(bogen: Trainingsbogen): BogenWoche | null {
+  return (
+    bogen.wochen.find((w) => bogen.heute >= w.start && bogen.heute <= shiftIsoDate(w.start, 6)) ??
+    bogen.wochen[bogen.wochen.length - 1] ??
+    null
+  );
+}

@@ -31,7 +31,7 @@
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { BogenEinheit, BogenTagDetail, BogenWoche, Trainingsbogen } from "@/lib/trainingsbogen";
-import { tageZwischen, wochenstart } from "@/lib/trainingsbogen";
+import { tageZwischen, wocheMitHeute, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
 
 function kurzDatum(iso: string): string {
@@ -236,9 +236,9 @@ function BogenBreit({ bogen }: { bogen: Trainingsbogen }) {
   const yTicks: number[] = [];
   for (let v = 0; v <= ctlMax; v += 15) yTicks.push(v);
 
-  // Ohne Zeiger zeigt der Bogen HEUTE und die laufende Woche — nicht die
-  // Spitze irgendwo naechste Woche, die aussah wie "ein anderer Wert".
-  const laufende = bogen.wochen.find((w) => w.art === "laufend") ?? bogen.wochen[bogen.wochen.length - 1] ?? null;
+  // Ohne Zeiger zeigt der Bogen HEUTE und die Woche, in der heute liegt —
+  // nicht die Spitze irgendwo naechste Woche, die aussah wie "ein anderer Wert".
+  const laufende = wocheMitHeute(bogen);
   const woche = aktiv ? (bogen.wochen.find((w) => w.start === aktiv) ?? null) : laufende;
   // Der markierte Tag: der unter dem Zeiger; sonst heute (ohne Zeiger) oder
   // der letzte bekannte Tag der angetippten Woche.
@@ -351,7 +351,15 @@ function BogenBreit({ bogen }: { bogen: Trainingsbogen }) {
           {tagDetail && tagDetail.ctl != null && (
             <>
               <line x1={xm(tagDetail.date)} x2={xm(tagDetail.date)} y1={y(tagDetail.ctl)} y2={T + plotH} style={{ stroke: "var(--brand)" }} strokeWidth={1} strokeDasharray="2 3" opacity={0.6} />
-              <circle cx={xm(tagDetail.date)} cy={y(tagDetail.ctl)} r={3.5} style={{ fill: "var(--surface)", stroke: "var(--brand)" }} strokeWidth={1.5} />
+              {/* Auf heute gefuellt: dort sitzt schon der Anschlusspunkt, und ein
+                  offener Kreis darueber sieht aus wie ein zweiter, anderer Wert. */}
+              <circle
+                cx={xm(tagDetail.date)}
+                cy={y(tagDetail.ctl)}
+                r={3.5}
+                style={{ fill: tagDetail.date === bogen.heute ? "var(--brand)" : "var(--surface)", stroke: "var(--brand)" }}
+                strokeWidth={1.5}
+              />
               <text
                 x={xm(tagDetail.date)}
                 y={y(tagDetail.ctl) - 8}
@@ -647,7 +655,7 @@ const MB = 28;
 const MOBIL_RUECKBLICK_WOCHEN = 3;
 
 function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
-  const laufende = bogen.wochen.find((w) => w.art === "laufend") ?? bogen.wochen[bogen.wochen.length - 1] ?? null;
+  const laufende = wocheMitHeute(bogen);
   const [offen, setOffen] = useState<string | null>(laufende?.start ?? null);
   // Der mit dem Finger gewaehlte Tag: Marker auf der Linie, Zeile in der
   // Liste hervorgehoben. Ohne Auswahl ist heute markiert.
@@ -684,7 +692,10 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
   const wertePunkte: { date: string; ctl: number; heute: boolean }[] = [];
   for (const w of wochen) {
     if (w.ctlBis == null) continue;
-    if (w.art === "laufend") {
+    // Die Woche mit heute, nicht `art === "laufend"`: am Sonntag heisst sie
+    // "ist" (vollstaendig gemessen) — der heutige Wert bekaeme sonst keinen
+    // eigenen, gefuellten Punkt.
+    if (w.start === laufende?.start) {
       const h = bogen.vergangen.find((t) => t.date === bogen.heute);
       if (h) wertePunkte.push({ date: h.date, ctl: h.ctl, heute: true });
       if (w.bisTag !== bogen.heute && tageZwischen(bogen.heute, w.bisTag) >= 3) wertePunkte.push({ date: w.bisTag, ctl: w.ctlBis, heute: false });
