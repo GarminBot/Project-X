@@ -6,11 +6,21 @@ import ChatVerbindungen, { type VerbindungsStatus } from "@/components/ChatVerbi
 import FormatierterText from "@/components/FormatierterText";
 import AutoTextarea from "@/components/AutoTextarea";
 import SprachAufnahme from "@/components/SprachAufnahme";
+import { Hinweis } from "@/components/dashboard/Bausteine";
+import { minutenAlsUhr, minutenJetzt } from "@/components/useOrtszeit";
 import { SPRACH_MARKER } from "@/lib/telegramDatei";
 
 type AttachmentMeta = { name: string; mediaType: string };
 type Attachment = AttachmentMeta & { dataBase64: string };
-type Msg = { role: "user" | "assistant"; content: string; attachments?: AttachmentMeta[] };
+type Msg = {
+  role: "user" | "assistant";
+  content: string;
+  attachments?: AttachmentMeta[];
+  /** "14:32" in der Zeitzone des Athleten — serverseitig gesetzt, lokal aus der Uhr. */
+  uhr?: string;
+  /** "2026-09-06" — der Schluessel fuer die Tages-Trenner. */
+  tag?: string;
+};
 
 // Vorschläge werden beim Klick als ECHTE Nachricht des Athleten gesendet —
 // sie dürfen deshalb nichts über ihn behaupten. Ein früherer Chip lautete
@@ -28,6 +38,11 @@ const MAX_ATTACHMENTS = 3;
 const MAX_PDF_BYTES = 4 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_IMAGE_DIMENSION = 1568; // Anthropic skaliert intern ohnehin nicht höher auf — grösser schicken kostet nur mehr Tokens.
+
+const chip =
+  "rounded-full border border-hairline px-3 py-1.5 text-[12.5px] text-muted transition-colors hover:border-rule hover:text-ink disabled:opacity-40";
+const rundKnopf =
+  "grid h-9 w-9 shrink-0 place-items-center rounded-full border border-hairline text-[15px] text-faint transition-colors hover:border-brand hover:text-ink disabled:opacity-40";
 
 function arrayBufferToBase64(buf: ArrayBuffer): string {
   let binary = "";
@@ -62,9 +77,23 @@ function readFileAsBase64(file: File): Promise<string> {
   });
 }
 
+/** "Heute", "Gestern", sonst "Mi 03.09." — aus dem ISO-Tag, ohne Zeitzonen-Rechnung. */
+function tagLabel(tag: string, heuteIso: string): string {
+  if (tag === heuteIso) return "Heute";
+  const d = new Date(`${tag}T00:00:00Z`);
+  const gestern = new Date(`${heuteIso}T00:00:00Z`);
+  gestern.setUTCDate(gestern.getUTCDate() - 1);
+  if (d.getTime() === gestern.getTime()) return "Gestern";
+  if (Number.isNaN(d.getTime())) return tag;
+  const wt = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d.getUTCDay()];
+  return `${wt} ${tag.slice(8, 10)}.${tag.slice(5, 7)}.`;
+}
+
 export default function CoachChat({
   initialMessages,
   greeting,
+  heuteIso,
+  zeitzone,
   prefill,
   verbindungen,
   linkCode,
@@ -77,6 +106,9 @@ export default function CoachChat({
 }: {
   initialMessages: Msg[];
   greeting: string;
+  /** Heutiger Tag in der Zeitzone des Athleten — fuer "Heute"/"Gestern" an den Trennern. */
+  heuteIso?: string;
+  zeitzone?: string;
   prefill?: string;
   /** Der Name, den der Coach traegt (Kai, Ruben, Mila — lib/coachStil.ts). */
   coachName?: string;
@@ -113,7 +145,6 @@ export default function CoachChat({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    // Nach dem ersten Paint, damit die Höhen der Nachrichtenblasen stehen.
     // Sofort, nicht erst im nächsten Frame: der Verlauf ist bereits
     // serverseitig gerendert, die Höhen stehen also schon. requestAnimationFrame
     // allein reichte NICHT — in einem Tab, der gerade keine Frames zeichnet
@@ -156,6 +187,11 @@ export default function CoachChat({
     setPendingAttachments((prev) => [...prev, ...next]);
   }
 
+  /** Uhrzeit und Tag fuer eine Nachricht, die JETZT entsteht. */
+  function jetzt(): { uhr: string; tag: string | undefined } {
+    return { uhr: minutenAlsUhr(minutenJetzt(zeitzone || "Europe/Zurich")), tag: heuteIso };
+  }
+
   async function send(text: string) {
     const content = text.trim();
     if ((!content && pendingAttachments.length === 0) || busy) return;
@@ -169,9 +205,11 @@ export default function CoachChat({
       role: "user",
       content,
       attachments: outgoing.length > 0 ? outgoing.map(({ name, mediaType }) => ({ name, mediaType })) : undefined,
+      ...jetzt(),
     };
     const history = [...messages, userMsg];
-    setMessages([...history, { role: "assistant", content: "" }]);
+    const antwort = (t: string): Msg => ({ role: "assistant", content: t, ...jetzt() });
+    setMessages([...history, antwort("")]);
 
     // NUR die neue Nachricht geht raus, nicht mehr der ganze sichtbare Verlauf.
     //
@@ -204,7 +242,7 @@ export default function CoachChat({
     // Der getippte Text wird zurueckgegeben, wenn nichts ankam — sonst muss
     // der Athlet ihn neu tippen, ohne zu wissen, ob etwas passiert ist.
     const zurueckgeben = (hinweis: string) => {
-      setMessages([...history, { role: "assistant", content: hinweis }]);
+      setMessages([...history, antwort(hinweis)]);
       if (content) setInput(content);
       setPendingAttachments(outgoing);
     };
@@ -227,7 +265,7 @@ export default function CoachChat({
         if (done) break;
         acc += decoder.decode(value, { stream: true });
         const current = acc;
-        setMessages([...history, { role: "assistant", content: current }]);
+        setMessages([...history, antwort(current)]);
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });
       }
       if (!acc.trim()) {
@@ -266,65 +304,88 @@ export default function CoachChat({
   const name = coachName ?? "Coach";
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-10rem)] max-w-2xl flex-col">
-      {coachName && (
-        <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.11em] text-zinc-500 dark:text-zinc-400">
-          {coachName} · dein Coach
+    // Die Hoehe ist der Rest zwischen Nav und Fusszeile: unter sm braucht die
+    // Fusszeile zwei bis drei Zeilen, deshalb dort mehr Abzug — sonst rollt die
+    // ganze Seite um ein paar Pixel, und die Eingabezeile springt beim Tippen.
+    <div className="mx-auto flex h-[calc(100dvh-12rem)] min-h-[24rem] w-full max-w-[48rem] flex-col sm:h-[calc(100dvh-10rem)]">
+      <h1 className="sr-only">Gespräch mit {name}</h1>
+      <header className="flex items-baseline justify-between gap-4 border-b border-hairline pb-3">
+        <p className="text-[12.5px] text-muted">
+          <span className="text-ink">{name}</span> · dein Coach
         </p>
-      )}
+        <p className="hidden text-[12px] text-faint sm:block">Alles, was du hier schreibst, trägt er ein.</p>
+      </header>
+
       {/* Rückmeldung vom OAuth-Rundlauf. Ohne das würde der Athlet, der aus
           der Verbindungs-Karte heraus abbricht oder in einen Anbieter-Fehler
           läuft, wortlos im Chat landen: der Fehlertext wird erzeugt und
           transportiert, hätte hier aber niemanden, der ihn anzeigt. */}
       {verbindungsFehler && (
-        <p className="mb-3 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-          Das Verbinden hat nicht geklappt: {verbindungsFehler}
-        </p>
+        <div className="pt-3">
+          <Hinweis art="gefahr">Das Verbinden hat nicht geklappt: {verbindungsFehler}</Hinweis>
+        </div>
       )}
       {verbundenMit && !verbindungsFehler && (
-        <p className="mb-3 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
-          Verbunden. Ich hole deine Daten gleich im Hintergrund.
-        </p>
+        <div className="pt-3">
+          <Hinweis>Verbunden. Ich hole deine Daten gleich im Hintergrund.</Hinweis>
+        </div>
       )}
-      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto pb-4">
-        {messages.map((m, i) => (
-          <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-            <div
-              className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                m.role === "user"
-                  ? "bg-emerald-600 text-white"
-                  : "border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
-              }`}
-            >
-              {m.attachments && m.attachments.length > 0 && (
-                <div className="mb-1.5 flex flex-wrap gap-1.5">
-                  {m.attachments.map((a, j) => (
-                    <span
-                      key={j}
-                      className={`rounded-full px-2 py-0.5 text-[11px] ${
-                        m.role === "user" ? "bg-white/20" : "bg-zinc-100 dark:bg-zinc-800"
-                      }`}
-                    >
-                      📎 {a.name}
-                    </span>
-                  ))}
+
+      <div ref={scrollRef} className="protokoll-scroll flex-1 space-y-2.5 overflow-y-auto overscroll-contain py-4 pr-1">
+        {messages.map((m, i) => {
+          const naechste = messages[i + 1];
+          const vorherige = messages[i - 1];
+          // Ein Tages-Trenner, wo der Tag wechselt; die Uhrzeit nur an der
+          // letzten Nachricht einer Folge derselben Rolle — sonst steht neben
+          // jeder Blase eine Zahl, und das Gespräch liest sich wie ein Log.
+          const trenner = m.tag && m.tag !== vorherige?.tag;
+          const zeigeUhr = m.uhr && !(naechste && naechste.role === m.role && naechste.tag === m.tag);
+          const istLetzte = i === messages.length - 1;
+          const sichtbar = sichtbarerText(m, istLetzte && busy);
+          const du = m.role === "user";
+          return (
+            <div key={i}>
+              {trenner && (
+                <div className="flex items-center gap-3 py-2 text-[11px] text-faint" aria-label={tagLabel(m.tag!, heuteIso ?? "")}>
+                  <span className="h-px flex-1 border-t border-hairline" aria-hidden="true" />
+                  {tagLabel(m.tag!, heuteIso ?? "")}
+                  <span className="h-px flex-1 border-t border-hairline" aria-hidden="true" />
                 </div>
               )}
-              {(() => {
-                const sichtbar = sichtbarerText(m, i === messages.length - 1 && busy);
-                if (!sichtbar) {
-                  return m.role === "assistant" && i === messages.length - 1 && busy ? (
-                    <span className="animate-pulse text-zinc-400">{name} denkt nach…</span>
-                  ) : null;
-                }
-                // Nur die Antworten des Coachs werden ausgezeichnet. Was der
-                // Athlet selbst tippt, bleibt woertlich stehen — schreibt er
-                // "**", meint er Sternchen.
-                return m.role === "assistant" ? <FormatierterText text={sichtbar} /> : sichtbar;
-              })()}
+              <div className={`flex flex-col ${du ? "items-end" : "items-start"}`}>
+                <div
+                  className={[
+                    "max-w-[85%] whitespace-pre-wrap rounded-[12px] px-3.5 py-2 text-[13.5px] leading-relaxed text-ink",
+                    du ? "bg-brand/12" : "bg-surface-2",
+                  ].join(" ")}
+                >
+                  {m.attachments && m.attachments.length > 0 && (
+                    <div className="mb-1.5 flex flex-wrap gap-1.5">
+                      {m.attachments.map((a, j) => (
+                        <span key={j} className="rounded-full border border-hairline px-2 py-0.5 text-[11px] text-muted">
+                          📎 {a.name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {sichtbar ? (
+                    // Nur die Antworten des Coachs werden ausgezeichnet. Was der
+                    // Athlet selbst tippt, bleibt woertlich stehen — schreibt er
+                    // "**", meint er Sternchen.
+                    du ? (
+                      sichtbar
+                    ) : (
+                      <FormatierterText text={sichtbar} />
+                    )
+                  ) : !du && istLetzte && busy ? (
+                    <span className="animate-pulse text-muted">{name} denkt nach…</span>
+                  ) : null}
+                </div>
+                {zeigeUhr && <span className="tnum mt-1 px-1 text-[10.5px] text-faint">{m.uhr}</span>}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {/* Verbindungs-Karte und Antwort-Chips gehören zur LETZTEN Nachricht
             des Coachs. Bewusst ausserhalb der Blase: sie sind Bedienelemente,
@@ -345,15 +406,11 @@ export default function CoachChat({
         {!busy && letzteMarker.chips.length > 0 && (
           <div className="flex flex-wrap gap-2 pt-1">
             {letzteMarker.chips.map((c) => (
-              <button
-                key={c.text}
-                onClick={() => (c.senden ? void send(c.text) : setInput(c.text))}
-                className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs text-zinc-600 hover:border-emerald-500 hover:text-emerald-600 dark:border-zinc-700 dark:text-zinc-400"
-              >
+              <button key={c.text} onClick={() => (c.senden ? void send(c.text) : setInput(c.text))} className={chip}>
                 {c.text}
                 {/* Ein Vorschlag, der noch angepasst werden will, sagt das auch:
                     sonst wundert man sich, warum nichts abgeschickt wurde. */}
-                {!c.senden && <span className="ml-1 text-zinc-400">✎</span>}
+                {!c.senden && <span className="ml-1 text-faint">✎</span>}
               </button>
             ))}
           </div>
@@ -370,11 +427,7 @@ export default function CoachChat({
       {messages.length <= 1 && letzteMarker.chips.length === 0 && !letzteMarker.verbinden && (
         <div className="mb-3 flex flex-wrap gap-2">
           {suggestions.map((s) => (
-            <button
-              key={s}
-              onClick={() => send(s)}
-              className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs text-zinc-600 hover:border-emerald-500 hover:text-emerald-600 dark:border-zinc-700 dark:text-zinc-400"
-            >
+            <button key={s} onClick={() => send(s)} className={chip}>
               {s}
             </button>
           ))}
@@ -386,15 +439,12 @@ export default function CoachChat({
           {pendingAttachments.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {pendingAttachments.map((a, i) => (
-                <span
-                  key={i}
-                  className="flex items-center gap-1 rounded-full border border-zinc-300 bg-white px-2.5 py-1 text-xs text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
-                >
+                <span key={i} className="flex items-center gap-1 rounded-full border border-hairline px-2.5 py-1 text-[12px] text-muted">
                   📎 {a.name}
                   <button
                     type="button"
                     onClick={() => setPendingAttachments((prev) => prev.filter((_, j) => j !== i))}
-                    className="ml-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                    className="ml-0.5 text-faint hover:text-ink"
                     aria-label={`${a.name} entfernen`}
                   >
                     ×
@@ -403,7 +453,7 @@ export default function CoachChat({
               ))}
             </div>
           )}
-          {attachError && <p className="text-xs text-rose-600 dark:text-rose-400">{attachError}</p>}
+          {attachError && <Hinweis art="gefahr">{attachError}</Hinweis>}
         </div>
       )}
 
@@ -412,7 +462,7 @@ export default function CoachChat({
           e.preventDefault();
           send(input);
         }}
-        className="flex items-end gap-2"
+        className="flex items-end gap-2 border-t border-hairline pt-3"
       >
         <input
           ref={fileInputRef}
@@ -431,19 +481,14 @@ export default function CoachChat({
           disabled={busy || pendingAttachments.length >= MAX_ATTACHMENTS}
           title="Foto oder PDF anhängen"
           aria-label="Foto oder PDF anhängen"
-          className="shrink-0 rounded-full border border-zinc-300 px-3 py-2.5 text-sm text-zinc-500 hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-400"
+          className={rundKnopf}
         >
           📎
         </button>
         {/* Sprachnachricht: tippen, sprechen, tippen — der Text geht wie
             eine getippte Nachricht raus, mit dem Marker, den auch Telegram
             setzt (der Coach weiss dann, dass es ein Transkript ist). */}
-        <SprachAufnahme
-          disabled={busy}
-          onText={(t) => send(`${SPRACH_MARKER}${t}`)}
-          onFehler={setAttachError}
-          className="shrink-0 rounded-full border border-zinc-300 px-3 py-2.5 text-sm text-zinc-500 hover:border-emerald-500 hover:text-emerald-600 disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-400"
-        />
+        <SprachAufnahme disabled={busy} onText={(t) => send(`${SPRACH_MARKER}${t}`)} onFehler={setAttachError} kompakt className={rundKnopf} />
         {/* Waechst mit dem Text bis fuenf Zeilen, dann scrollt es innen —
             Enter schickt, Shift+Enter bricht um. Vorher verschwand ein langer
             Satz im <input> nach links. */}
@@ -454,18 +499,19 @@ export default function CoachChat({
             onSubmit={() => {
               if (!busy && (input.trim() || pendingAttachments.length > 0)) send(input);
             }}
-            placeholder={`Schreib ${coachName ?? "deinem Coach"}…`}
+            placeholder={`${name} schreiben`}
             maxRows={5}
             ariaLabel={`Nachricht an ${name}`}
-            className="rounded-[22px] border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
+            className="rounded-[18px] border border-hairline bg-surface px-3.5 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-brand focus:outline-none disabled:opacity-60"
           />
         </div>
         <button
           type="submit"
           disabled={busy || (!input.trim() && pendingAttachments.length === 0)}
-          className="rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-40"
+          aria-label="Abschicken"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-[color:var(--background)] transition-transform duration-150 ease-out active:scale-[0.94] disabled:opacity-40"
         >
-          Senden
+          <span aria-hidden="true">↑</span>
         </button>
       </form>
     </div>

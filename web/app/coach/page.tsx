@@ -5,8 +5,19 @@ import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getAthleteProfile, getCoachMessages } from "@/lib/repo";
 import { verbindungsStatusFuer } from "@/lib/verbindungsStatus";
 import { nameFuerStil } from "@/lib/coachStil";
+import { todayIsoIn } from "@/lib/time";
 
 export const metadata = { title: "Coach — AI-Coach" };
+
+/** "14:32" in der Zeitzone des Athleten. */
+function uhrIn(d: Date, zone: string): string {
+  return new Intl.DateTimeFormat("de-CH", { timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(d);
+}
+
+/** "2026-09-06" in der Zeitzone des Athleten — der Schluessel fuer die Tages-Trenner. */
+function tagIn(d: Date, zone: string): string {
+  return d.toLocaleDateString("sv-SE", { timeZone: zone });
+}
 
 export default async function CoachPage({
   searchParams,
@@ -49,13 +60,26 @@ export default async function CoachPage({
   // ablehnen lassen ("text content blocks must be non-empty").
   const filteredHistory = history.filter((m) => m.content.trim().length > 0);
 
+  // Zeit und Tag je Nachricht in der Zeitzone des Athleten — der Client zieht
+  // daraus die Tages-Trenner ("Heute", "Gestern", "Mi 03.09.") und die Uhrzeit
+  // an der Blase. Vorher stand der Verlauf von vier Tagen ohne jede Zeitangabe da.
+  const zone = profile.timezone || "Europe/Zurich";
+  const heuteIso = todayIsoIn(zone);
+
   // Status fuer die Verbindungs-Karte im Chat — dieselbe Auflösung wie im
   // ersten Schritt der Einrichtung (lib/verbindungsStatus.ts).
 
   return (
     <CoachChat
-      initialMessages={filteredHistory.map((m) => ({ role: m.role as "user" | "assistant", content: m.content }))}
+      initialMessages={filteredHistory.map((m) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+        uhr: uhrIn(m.createdAt, zone),
+        tag: tagIn(m.createdAt, zone),
+      }))}
       greeting={greeting}
+      heuteIso={heuteIso}
+      zeitzone={zone}
       prefill={prefill}
       verbindungen={status}
       linkCode={code}

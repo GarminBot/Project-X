@@ -22,6 +22,10 @@
 //
 // Telegram und WhatsApp laufen ueber einen Verknuepfungs-Code, den der Server
 // erzeugt. Der Code kommt als Suchparameter zurueck und wird hier angezeigt.
+//
+// Gestalt: eine Systemblase im Gespraech (derselbe Grund wie die Blasen des
+// Coachs), Zeilen mit Haarlinien, Pillen-Knoepfe — dieselben Bausteine wie
+// /verbindungen, nur in der Dichte einer Karte.
 
 import Link from "next/link";
 import { generateLinkCode } from "@/lib/actions";
@@ -51,14 +55,20 @@ const MIT_UMWEG = [
   // Indoor-Plattformen: Passwort-Login, deshalb hier und nicht bei den
   // OAuth-Anbietern. Der Zusatz sagt, was der Athlet wissen muss, BEVOR er
   // klickt — beide Plattformen laden ohnehin zu Strava hoch.
-  { id: "zwift", name: "Zwift", was: "Indoor-Fahrten mit Watt (kommen meist schon ueber Strava)" },
-  { id: "mywhoosh", name: "MyWhoosh", was: "Indoor-Fahrten mit Watt (kommen meist schon ueber Strava)" },
+  { id: "zwift", name: "Zwift", was: "Indoor-Fahrten mit Watt (kommen meist schon über Strava)" },
+  { id: "mywhoosh", name: "MyWhoosh", was: "Indoor-Fahrten mit Watt (kommen meist schon über Strava)" },
 ] as const;
 
 const MESSENGER = [
   { id: "telegram", name: "Telegram", was: "Nachrichten vom Coach, Fotos schicken" },
   { id: "whatsapp", name: "WhatsApp", was: "Nachrichten vom Coach" },
 ] as const;
+
+const KNOPF =
+  "inline-flex shrink-0 items-center rounded-full border border-hairline px-3 py-1 text-[12px] text-ink transition-colors hover:border-rule";
+const KNOPF_PRIMAER =
+  "inline-flex items-center rounded-full bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97]";
+const LEISE = "shrink-0 text-[11.5px] text-faint";
 
 function Zeile({
   name,
@@ -72,25 +82,35 @@ function Zeile({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-zinc-200 py-2 last:border-0 dark:border-zinc-800">
+    <div className="flex items-center justify-between gap-3 py-2">
       <div className="min-w-0">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-medium">{name}</span>
-          {verbunden && (
-            <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
-              verbunden
-            </span>
-          )}
-        </div>
-        <p className="truncate text-[11px] text-zinc-500">{was}</p>
+        <p className="flex items-baseline gap-2 text-[13px] text-ink">
+          <span className="truncate">{name}</span>
+          {verbunden && <span className="shrink-0 text-[11px] text-brand">verbunden</span>}
+        </p>
+        <p className="truncate text-[11.5px] text-muted">{was}</p>
       </div>
       <div className="shrink-0">{children}</div>
     </div>
   );
 }
 
-const KNOPF =
-  "rounded-full border border-zinc-300 px-3 py-1 text-xs text-zinc-600 hover:border-emerald-500 hover:text-emerald-600 dark:border-zinc-700 dark:text-zinc-400";
+function CodeBox({ code, oeffnen, hinweis }: { code: string; oeffnen: { href: string; label: string } | null; hinweis: string }) {
+  return (
+    <div className="mt-3 rounded-[8px] border border-hairline bg-surface p-3">
+      <p className="text-[12.5px] text-muted">
+        Dein Code: <span className="font-[family-name:var(--font-mono)] text-[13px] font-medium text-ink">{code}</span> — 15 Minuten gültig.
+      </p>
+      {oeffnen ? (
+        <a href={oeffnen.href} target="_blank" rel="noopener noreferrer" className={`mt-2 ${KNOPF_PRIMAER}`}>
+          {oeffnen.label}
+        </a>
+      ) : (
+        <p className="mt-1 text-[11.5px] text-faint">{hinweis}</p>
+      )}
+    </div>
+  );
+}
 
 export default function ChatVerbindungen({
   status,
@@ -114,99 +134,81 @@ export default function ChatVerbindungen({
   const zurueckOhneQuery = zurueck.split("?")[0] || "/coach";
 
   return (
-    <div className="mt-2 rounded-2xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
-      <p className="mb-1 text-xs font-medium text-zinc-500">Geräte und Apps verbinden</p>
+    <div className="mt-2 max-w-[92%] rounded-[12px] bg-surface-2 px-3.5 py-3 sm:max-w-[85%]">
+      <p className="text-[12.5px] text-muted">Geräte und Apps verbinden</p>
 
-      {OAUTH.map((p) => {
-        const { verbunden, konfiguriert } = st(p.id);
-        return (
-          <Zeile key={p.id} name={p.name} was={p.was} verbunden={verbunden}>
-            {!konfiguriert ? (
-              <span className="text-[11px] text-zinc-400">nicht eingerichtet</span>
-            ) : (
-              <a href={`/api/connections/${p.pfad}/authorize?zurueck=${encodeURIComponent(zurueck)}`} className={KNOPF}>
-                {verbunden ? "Neu verbinden" : "Verbinden"}
-              </a>
-            )}
+      <div className="mt-1 divide-y divide-hairline">
+        {OAUTH.map((p) => {
+          const { verbunden, konfiguriert } = st(p.id);
+          return (
+            <Zeile key={p.id} name={p.name} was={p.was} verbunden={verbunden}>
+              {!konfiguriert ? (
+                <span className={LEISE}>nicht eingerichtet</span>
+              ) : (
+                <a href={`/api/connections/${p.pfad}/authorize?zurueck=${encodeURIComponent(zurueck)}`} className={KNOPF}>
+                  {verbunden ? "Neu verbinden" : "Verbinden"}
+                </a>
+              )}
+            </Zeile>
+          );
+        })}
+
+        {MIT_UMWEG.map((p) => (
+          <Zeile key={p.id} name={p.name} was={p.was} verbunden={st(p.id).verbunden}>
+            <Link href={`/verbindungen?fokus=${p.id}&zurueck=${encodeURIComponent(zurueck)}`} className={KNOPF}>
+              {st(p.id).verbunden ? "Ändern" : "Einrichten"}
+            </Link>
           </Zeile>
-        );
-      })}
+        ))}
 
-      {MIT_UMWEG.map((p) => (
-        <Zeile key={p.id} name={p.name} was={p.was} verbunden={st(p.id).verbunden}>
-          <Link href={`/verbindungen?fokus=${p.id}&zurueck=${encodeURIComponent(zurueck)}`} className={KNOPF}>
-            {st(p.id).verbunden ? "Ändern" : "Einrichten"}
-          </Link>
-        </Zeile>
-      ))}
-
-      {/* Ein abgeschalteter Kanal verschwindet, ausser er ist schon verknüpft
-          — dann bleibt er sichtbar, damit der Athlet weiss, woher seine
-          Nachrichten kommen. Der eigentliche Riegel sitzt in der Server
-          Action (lib/actions.ts generateLinkCode), nicht hier. */}
-      {MESSENGER.filter((p) => kanalVerbindbar(p.id) || st(p.id).verbunden).map((p) => {
-        const { verbunden, konfiguriert } = st(p.id);
-        return (
-          <Zeile key={p.id} name={p.name} was={p.was} verbunden={verbunden}>
-            {!kanalVerbindbar(p.id) ? (
-              <span className="text-[11px] text-zinc-400">vorerst nicht verfügbar</span>
-            ) : !konfiguriert ? (
-              <span className="text-[11px] text-zinc-400">nicht eingerichtet</span>
-            ) : (
-              <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", zurueckOhneQuery)}>
-                <button type="submit" className={KNOPF}>
-                  {verbunden ? "Neu verknüpfen" : "Verknüpfen"}
-                </button>
-              </form>
-            )}
-          </Zeile>
-        );
-      })}
+        {/* Ein abgeschalteter Kanal verschwindet, ausser er ist schon verknüpft
+            — dann bleibt er sichtbar, damit der Athlet weiss, woher seine
+            Nachrichten kommen. Der eigentliche Riegel sitzt in der Server
+            Action (lib/actions.ts generateLinkCode), nicht hier. */}
+        {MESSENGER.filter((p) => kanalVerbindbar(p.id) || st(p.id).verbunden).map((p) => {
+          const { verbunden, konfiguriert } = st(p.id);
+          return (
+            <Zeile key={p.id} name={p.name} was={p.was} verbunden={verbunden}>
+              {!kanalVerbindbar(p.id) ? (
+                <span className={LEISE}>vorerst nicht verfügbar</span>
+              ) : !konfiguriert ? (
+                <span className={LEISE}>nicht eingerichtet</span>
+              ) : (
+                <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", zurueckOhneQuery)}>
+                  <button type="submit" className={KNOPF}>
+                    {verbunden ? "Neu verknüpfen" : "Verknüpfen"}
+                  </button>
+                </form>
+              )}
+            </Zeile>
+          );
+        })}
+      </div>
 
       {code && codeKanal === "telegram" && (
-        <div className="mt-3 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            Dein Code: <span className="font-mono font-semibold">{code}</span> — 15 Minuten gültig.
-          </p>
-          {botUsername ? (
-            <a
-              href={`https://t.me/${botUsername}?start=${code}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex rounded-full bg-[#26A5E4] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
-            >
-              Telegram öffnen
-            </a>
-          ) : (
-            <p className="mt-1 text-[11px] text-zinc-500">Schick dem Bot: LINK {code}</p>
-          )}
-        </div>
+        <CodeBox
+          code={code}
+          oeffnen={botUsername ? { href: `https://t.me/${botUsername}?start=${code}`, label: "Telegram öffnen" } : null}
+          hinweis={`Schick dem Bot: LINK ${code}`}
+        />
       )}
 
       {code && codeKanal === "whatsapp" && (
-        <div className="mt-3 rounded-xl bg-zinc-50 p-3 dark:bg-zinc-800">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            Dein Code: <span className="font-mono font-semibold">{code}</span> — 15 Minuten gültig.
-          </p>
-          {whatsappNumber ? (
-            <a
-              href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`LINK ${code}`)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex rounded-full bg-[#25D366] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
-            >
-              WhatsApp öffnen
-            </a>
-          ) : (
-            <p className="mt-1 text-[11px] text-zinc-500">Schick der Bot-Nummer: LINK {code}</p>
-          )}
-        </div>
+        <CodeBox
+          code={code}
+          oeffnen={
+            whatsappNumber
+              ? { href: `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`LINK ${code}`)}`, label: "WhatsApp öffnen" }
+              : null
+          }
+          hinweis={`Schick der Bot-Nummer: LINK ${code}`}
+        />
       )}
 
-      <p className="mt-3 text-[11px] leading-snug text-zinc-500">
+      <p className="mt-3 text-[11.5px] leading-snug text-faint">
         Du musst nichts davon verbinden — der Coach funktioniert auch ohne, du erzählst ihm dann einfach selbst von
         deinen Einheiten. Alles lässt sich jederzeit unter{" "}
-        <Link href="/verbindungen" className="underline">
+        <Link href="/verbindungen" className="underline decoration-hairline underline-offset-[3px] hover:text-ink">
           Verbindungen
         </Link>{" "}
         ändern.
