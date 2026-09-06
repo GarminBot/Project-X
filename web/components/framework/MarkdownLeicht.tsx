@@ -23,6 +23,18 @@ function Text({ teile }: { teile: Inline[] }) {
           <code key={i} className="rounded-[4px] bg-surface-2 px-1 py-0.5 font-[family-name:var(--font-mono)] text-[12.5px] text-ink">
             {t.text}
           </code>
+        ) : t.art === "link" ? (
+          // Kein target="_blank": ein erzwungener neuer Tab nimmt dem Leser
+          // die Entscheidung ab. noreferrer schickt beim Verlassen der Seite
+          // nicht mit, woher jemand kam — kostet nichts und ist sparsamer.
+          <a
+            key={i}
+            href={t.ziel}
+            rel={t.ziel.startsWith("/") || t.ziel.startsWith("#") ? undefined : "noreferrer"}
+            className="text-brand underline decoration-[color:var(--brand-line)] underline-offset-2 hover:decoration-current"
+          >
+            {t.text}
+          </a>
         ) : (
           <span key={i}>{t.text}</span>
         ),
@@ -101,6 +113,18 @@ function Tabelle({ kopf, zeilen }: { kopf: Inline[][]; zeilen: Inline[][][] }) {
 
 function BlockAnsicht({ block }: { block: Block }) {
   switch (block.art) {
+    case "h1":
+      return (
+        <h1 className="max-w-[28ch] pt-2 font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:max-w-[36ch] sm:text-[40px]">
+          <Text teile={block.inhalt} />
+        </h1>
+      );
+    case "h2":
+      return (
+        <h2 className="max-w-[40ch] pt-7 font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight tracking-[-0.01em] text-ink">
+          <Text teile={block.inhalt} />
+        </h2>
+      );
     case "h3":
       return (
         <h3 className="pt-3 text-[15px] font-medium text-ink">
@@ -125,6 +149,14 @@ function BlockAnsicht({ block }: { block: Block }) {
       );
     case "hr":
       return <hr className="border-hairline" />;
+    default: {
+      // Zwingt den Typecheck, eine neue Block-Art hier einzufordern. Ohne
+      // diese Zeile bleibt tsc bei einer vergessenen Art gruen (gemessen:
+      // Exitcode 0), die Funktion liefert still undefined, und der Block
+      // verschwindet spurlos von der Seite.
+      const _erschoepfend: never = block;
+      return _erschoepfend;
+    }
   }
 }
 
