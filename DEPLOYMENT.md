@@ -818,6 +818,44 @@ setzt sämtliche Konten und die globale Vorgabe in einem Schritt zurück.
 
 ---
 
+## 12e. Mailversand (Resend) — Bestätigung, Passwort-Reset, Einladung
+
+**Ohne diesen Schritt läuft alles wie bisher weiter.** Der Code prüft `RESEND_API_KEY`: fehlt er, werden Konten wie zuvor sofort bestätigt angelegt, es gibt kein „Passwort vergessen"-Formular (nur den Hinweis auf dich als Betreiber), und Einladungen entstehen wie gehabt nur als Code auf `/admin`.
+
+**Warum das wichtig ist:** der Schalter `Confirm email` in Supabase ist bereits AN (gemessen — eine Anmeldung mit unbestätigter Adresse antwortet mit `email_not_confirmed`). Er wirkt sofort und unabhängig von unserem Code. Würde die App Konten unbestätigt anlegen, ohne dass eine Mail rausgeht, könnte sich **niemand mehr registrieren**. Genau deshalb hängt die Bestätigungspflicht am Mailversand und nicht an einem eigenen Schalter.
+
+### Einrichten (15 Minuten, kostenlos bis 3'000 Mails/Monat)
+
+1. **Konto bei resend.com** anlegen.
+2. **Domain verifizieren** (Domains → Add Domain → `sniixx.com`). Resend zeigt drei DNS-Einträge: SPF, DKIM, DMARC. Die trägst du beim Domain-Anbieter ein; die Prüfung dauert meist Minuten. **Ohne verifizierte Domain landet jede Mail im Spam** oder wird gar nicht erst angenommen.
+3. **API-Schlüssel** erzeugen (API Keys → Create, Berechtigung „Sending access" reicht) und in Vercel als `RESEND_API_KEY` eintragen — **für Production UND Preview**.
+4. **Absender setzen:** `MAIL_ABSENDER` in Vercel, z. B. `Sniixx <coach@sniixx.com>`. Die Adresse muss zur verifizierten Domain gehören. Ohne die Variable gilt genau dieser Wert als Vorgabe.
+5. **Neu deployen.** Erst damit greift der Schlüssel.
+
+### Danach prüfen (5 Minuten)
+
+- Registrier ein Wegwerf-Konto mit einer Adresse, die du liest. Erwartung: die Seite sagt „Schau in dein Postfach", **keine** Anmeldung.
+- Klick den Link in der Mail. Erwartung: du landest direkt in der Einrichtung, angemeldet.
+- Klick denselben Link ein zweites Mal. Erwartung: „Dieser Bestätigungslink gilt nicht mehr" auf `/login`.
+- Auf `/login` „Passwort vergessen?" mit derselben Adresse. Erwartung: Mail mit Reset-Link, der einmal funktioniert.
+- Lösch das Wegwerf-Konto auf `/admin` wieder.
+
+### Grenzen, die man kennen muss
+
+| | Wert |
+|---|---|
+| Resend Gratis-Tarif | 3'000 Mails/Monat, **höchstens 100 pro Tag** |
+| Resend API | 10 Anfragen pro Sekunde, sonst 429 |
+| Unser Zähler für „Passwort vergessen" | 6 Anfragen pro Stunde und IP (`RESET_MAIL_REGEL`) |
+
+Das Tageslimit ist der Grund für den eigenen Zähler: ein offenes Formular ohne Decke wäre in Minuten damit fertig, und danach käme **weder eine Bestätigung noch ein Reset** mehr durch — für niemanden.
+
+### Optional: Supabase-Mails über denselben Absender
+
+Supabase verschickt eigene Mails (Magic Link, Adressänderung). Ohne eigenen SMTP sind das **2 pro Stunde**, was für den Betrieb nicht reicht. Unter *Authentication → Emails → SMTP Settings* Resends SMTP-Zugangsdaten eintragen; danach sind es 30 pro Stunde (in *Authentication → Rate Limits* änderbar).
+
+**Für den hier gebauten Weg ist das nicht nötig:** die Bestätigungsmail verschickt unsere App selbst über die Resend-API, nicht Supabase. Der Link zeigt deshalb auf `sniixx.com` und nicht auf `supabase.co`, und er funktioniert auch dann, wenn die Mail auf einem anderen Gerät geöffnet wird als dem, auf dem registriert wurde.
+
 ## 13. Hintergrund-Takt (PFLICHT, 2 Minuten)
 
 Das war einmal optional, weil GitHub Actions die Workflows im Repo ausführte. Die sind entfernt:

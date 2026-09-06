@@ -54,7 +54,11 @@ export async function POST(req: Request) {
     // die jetzt verschwindet.
     const ergebnis = await meldeAn(email, password);
     if (!ergebnis.ok) {
-      return Response.json({ error: ergebnis.fehler }, { status: 401 });
+      // `unbestaetigt` verraet nichts Zusaetzliches: diesen Zweig erreicht nur,
+      // wer das richtige Passwort eingegeben hat (ein falsches ergibt
+      // invalid_credentials). Ohne den Hinweis probiert jemand mit korrektem
+      // Passwort endlos weiter, waehrend der Grund ungelesen im Postfach steht.
+      return Response.json({ error: ergebnis.fehler, unbestaetigt: ergebnis.unbestaetigt ?? false }, { status: 401 });
     }
     await limitZuruecksetzen("login", email);
 

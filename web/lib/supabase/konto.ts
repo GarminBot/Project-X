@@ -46,6 +46,9 @@ import { supabaseServer } from "./server";
 
 export type KontoErgebnis = { ok: true } | { ok: false; fehler: string };
 
+/** Wie KontoErgebnis, aber der Aufrufer kann den einen Sonderfall erkennen. */
+export type AnmeldeErgebnis = { ok: true } | { ok: false; fehler: string; unbestaetigt?: boolean };
+
 /** Ist Supabase Auth ueberhaupt eingerichtet? */
 export function supabaseAktiv(): boolean {
   return Boolean(
@@ -64,12 +67,23 @@ export function supabaseAktiv(): boolean {
  * traefe also alle gemeinsam. Ohne die eigene Drossel gaebe es gar keine
  * Decke.
  */
-export async function meldeAn(email: string, passwort: string): Promise<KontoErgebnis> {
+export async function meldeAn(email: string, passwort: string): Promise<AnmeldeErgebnis> {
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.signInWithPassword({ email, password: passwort });
   if (error) {
-    // Bewusst EINE Meldung fuer alle Faelle: ob eine Adresse ein Konto hat,
-    // geht niemanden etwas an, der das Passwort nicht kennt.
+    // ── DIE EINE AUSNAHME VON DER EINHEITSMELDUNG ───────────────────────
+    // `email_not_confirmed` verraet nichts, was der Absender nicht schon
+    // weiss: er hat das richtige Passwort eingegeben, sonst kaeme dieser
+    // Code gar nicht (gemessen gegen die echte Instanz: falsches Passwort
+    // ergibt invalid_credentials, nicht email_not_confirmed). Ohne die
+    // Unterscheidung liest jemand mit korrektem Passwort "E-Mail oder
+    // Passwort ist falsch" und probiert endlos weiter — der Grund steht
+    // ungelesen in seinem Postfach.
+    if (error.code === "email_not_confirmed") {
+      return { ok: false, fehler: "Bestätige zuerst deine E-Mail-Adresse — der Link ist in deinem Postfach.", unbestaetigt: true };
+    }
+    // Sonst bewusst EINE Meldung fuer alle Faelle: ob eine Adresse ein Konto
+    // hat, geht niemanden etwas an, der das Passwort nicht kennt.
     return { ok: false, fehler: "E-Mail oder Passwort ist falsch." };
   }
   return { ok: true };
@@ -85,16 +99,49 @@ export async function meldeAn(email: string, passwort: string): Promise<KontoErg
  * ein Konto nur zustande, nachdem unser eigener Code den Einladungscode
  * geprueft hat.
  *
- * `email_confirm: true`, weil ohne eigenen SMTP keine Bestaetigungsmail
- * ankommt und das Konto sonst mit `email_not_confirmed` unbrauchbar waere
- * (in Phase 0 gemessen). Sobald der Mailversand steht, wird das umgedreht.
+ * ── ZWEI WEGE, UND DER SCHALTER IST DER MAILVERSAND ────────────────────────
+ * MIT Mailversand: `generateLink({ type: "signup" })`. Das legt das Konto
+ * UNBESTAETIGT an und liefert im selben Aufruf den Bestaetigungs-Token
+ * (gemessen gegen die echte Instanz: user.id kommt zurueck, das Konto steht
+ * in auth.users, email_confirmed_at ist leer, hashed_token ist 56 Zeichen).
+ * `createUser` taugt dafuer nicht: es verschickt beweisbar keine Mail
+ * (node_modules/@supabase/auth-js/.../GoTrueAdminApi.js:319) und liefert auch
+ * keinen Token — ein Konto mit `email_confirm: false` waere damit tot.
+ *
+ * OHNE Mailversand: wie bisher `createUser` mit `email_confirm: true`.
+ *
+ * ── WARUM DIESE VERRIEGELUNG DIE WICHTIGSTE ZEILE DER DATEI IST ────────────
+ * Der Dashboard-Schalter "Confirm email" bei Supabase ist bereits AN
+ * (gemessen: eine Anmeldung mit unbestaetigter Adresse ergibt
+ * `email_not_confirmed`). Er wirkt sofort und unabhaengig von unserem Code.
+ * Wuerde hier bedingungslos unbestaetigt angelegt, koennte sich ab dem
+ * Deploy NIEMAND mehr registrieren, sobald der Mailversand einmal ausfaellt
+ * oder der Schluessel fehlt — ohne Fehlermeldung, die auf die Ursache zeigt.
+ * Die Bestaetigungspflicht schaltet sich deshalb erst ein, wenn der Versand
+ * nachweislich steht.
  */
 export async function legeKontoAn(daten: {
   email: string;
   passwort: string;
   name: string;
-}): Promise<{ ok: true; id: string } | { ok: false; fehler: string }> {
+}): Promise<{ ok: true; id: string; bestaetigungsToken: string | null } | { ok: false; fehler: string }> {
   const admin = supabaseAdmin();
+  const { mailVersandKonfiguriert } = await import("../mail");
+
+  if (mailVersandKonfiguriert()) {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: "signup",
+      email: daten.email,
+      password: daten.passwort,
+      options: { data: { name: daten.name } },
+    });
+    if (error || !data?.user || !data.properties?.hashed_token) {
+      console.error("Supabase: Konto anlegen (generateLink) fehlgeschlagen:", error?.message);
+      return { ok: false, fehler: "Registrierung fehlgeschlagen. Bitte später erneut versuchen." };
+    }
+    return { ok: true, id: data.user.id, bestaetigungsToken: data.properties.hashed_token };
+  }
+
   const { data, error } = await admin.auth.admin.createUser({
     email: daten.email,
     password: daten.passwort,
@@ -107,7 +154,71 @@ export async function legeKontoAn(daten: {
     console.error("Supabase: Konto anlegen fehlgeschlagen:", error?.message);
     return { ok: false, fehler: "Registrierung fehlgeschlagen. Bitte später erneut versuchen." };
   }
-  return { ok: true, id: data.user.id };
+  return { ok: true, id: data.user.id, bestaetigungsToken: null };
+}
+
+/**
+ * Ist die Adresse dieses Kontos bestaetigt?
+ *
+ * NUR fuer den einen Fall gedacht, in dem die Registrierung auf eine bereits
+ * bekannte Adresse trifft und entscheiden muss, ob das eine Sackgasse ist.
+ *
+ * Bewusst KEINE gespiegelte Spalte und kein Leser an den Kostenpfaden: ein
+ * unbestaetigtes Konto hat keine Sitzung, also keine Einrichtung, also
+ * `coachIntroCompleted = false` — und daran haengen die Kostensperren bereits.
+ * Die Sitzungsgrenze IST das Gate; ein zweiter Zustand daneben waere die
+ * zweite Wahrheit, die dieses Projekt an anderer Stelle teuer bezahlt hat.
+ * Und `user_metadata.email_verified` aus dem JWT ist dafuer ausdruecklich
+ * unbrauchbar — das Feld kann der Athlet selbst beschreiben (lib/auth.ts).
+ */
+export async function istAdresseBestaetigt(userId: string): Promise<boolean | null> {
+  if (!supabaseAktiv()) return null;
+  try {
+    const admin = supabaseAdmin();
+    const { data, error } = await admin.auth.admin.getUserById(userId);
+    if (error || !data?.user) return null;
+    return Boolean(data.user.email_confirmed_at);
+  } catch (err) {
+    // Wie ueberall in dieser Datei: die framework-eigene Bailout-Ausnahme darf
+    // nicht im catch haengenbleiben, sonst bricht der Build
+    // (tests/supabaseAuth.test.mjs erklaert den Fall).
+    const { unstable_rethrow } = await import("next/navigation");
+    unstable_rethrow?.(err);
+    console.error("Supabase: Bestaetigungsstand nicht lesbar:", err);
+    return null;
+  }
+}
+
+/**
+ * Erzeugt einen NEUEN Bestaetigungs-Token fuer ein bestehendes, noch
+ * unbestaetigtes Konto.
+ *
+ * Gemessen: `generateLink({ type: "signup" })` funktioniert fuer ein
+ * unbestaetigtes Konto ein zweites Mal und entwertet dabei den vorherigen
+ * Token; auf einem BESTAETIGTEN Konto antwortet es mit `email_exists`.
+ * Beides ist genau das gewuenschte Verhalten.
+ */
+export async function neuerBestaetigungsToken(
+  email: string,
+  passwort: string,
+  name: string,
+): Promise<string | null> {
+  try {
+    const admin = supabaseAdmin();
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: "signup",
+      email,
+      password: passwort,
+      options: { data: { name } },
+    });
+    if (error || !data?.properties?.hashed_token) return null;
+    return data.properties.hashed_token;
+  } catch (err) {
+    const { unstable_rethrow } = await import("next/navigation");
+    unstable_rethrow?.(err);
+    console.error("Supabase: neuer Bestaetigungs-Token fehlgeschlagen:", err);
+    return null;
+  }
 }
 
 /** Meldet die aktuelle Sitzung ab. */

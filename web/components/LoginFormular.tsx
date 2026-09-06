@@ -1,0 +1,383 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Hinweis } from "@/components/dashboard/Bausteine";
+
+// Die Registrierung hat ZWEI Schritte:
+//   1. Name, E-Mail, Passwort  -> legt das Konto an
+//   2. Geburtsdatum, Gewicht, Groesse, Geschlecht -> fuer den Kalorienbedarf
+//
+// Schritt 2 ist vollstaendig ueberspringbar. Er existiert, weil der
+// Grundumsatz (Mifflin-St-Jeor, Abschnitt 6.5) ohne Alter, Groesse,
+// Geschlecht und Gewicht gar nicht bestimmbar ist — lib/tdee.ts rechnet dann
+// bewusst nicht, statt zu raten. Wer hier ueberspringt, wird vom Coach im
+// Gespraech gefragt; die Werkzeuge dafuer gibt es (update_athlete_settings,
+// log_health_metric).
+//
+// Nach Schritt 1 geht es nach /einrichten — dort laeuft die Einrichtung
+// (AUFTRAG-ONBOARDING.md), Schritt 2 ist dort der zweite Schritt. MIT
+// Mailversand liegt dazwischen die Bestaetigung: die Registrierung endet dann
+// nicht mit einer Sitzung, sondern im Postfach.
+
+const eingabe =
+  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none disabled:opacity-60";
+const knopfPrimaer =
+  "inline-flex w-full items-center justify-center rounded-full bg-brand px-4 py-2.5 text-[13.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+const knopfLeise =
+  "inline-flex w-full items-center justify-center rounded-full border border-hairline px-4 py-2.5 text-[13.5px] text-ink transition-colors hover:border-rule";
+const textlink = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
+
+function Feld({ label, hilfe, children }: { label: string; hilfe?: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[12.5px] text-muted">{label}</span>
+      {children}
+      {hilfe && <span className="mt-1 block text-[12px] text-faint">{hilfe}</span>}
+    </label>
+  );
+}
+
+/**
+ * "zugang"    — Anmelden oder Registrieren
+ * "code"      — zweiter Faktor
+ * "postfach"  — registriert, wartet auf den Klick in der Bestaetigungsmail
+ * "vergessen" — Formular fuer den Reset-Link
+ */
+type Schritt = "zugang" | "code" | "postfach" | "vergessen";
+
+export function LoginFormular({ mailAktiv, fehler }: { mailAktiv: boolean; fehler: string | null }) {
+  const router = useRouter();
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [schritt, setSchritt] = useState<Schritt>("zugang");
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  // Einladungscode — nur bei der Registrierung. Ob er verlangt wird,
+  // entscheidet der Server (COACH_INVITE_REQUIRED); das Feld ist deshalb
+  // sichtbar, aber nicht als Pflicht markiert: sonst haette ein offener
+  // Betrieb ein Feld, das niemand ausfuellen kann.
+  const [invite, setInvite] = useState("");
+
+  const [error, setError] = useState<string | null>(
+    // Kommt aus /api/auth/bestaetigen, wenn ein Link abgelaufen, schon benutzt
+    // oder gefaelscht war. Die drei Faelle werden bewusst nicht unterschieden.
+    fehler === "bestaetigung"
+      ? "Dieser Bestätigungslink gilt nicht mehr. Registrier dich einfach nochmal mit derselben Adresse — dann kommt ein neuer."
+      : null,
+  );
+  const [busy, setBusy] = useState(false);
+  const [code, setCode] = useState("");
+  /** Sagt im Postfach-Schritt, an welche Adresse die Mail ging. */
+  const [postfachAdresse, setPostfachAdresse] = useState("");
+  const [resetGesendet, setResetGesendet] = useState<string | null>(null);
+  /** Nur wahr, wenn der Server `email_not_confirmed` gemeldet hat. */
+  const [unbestaetigt, setUnbestaetigt] = useState(false);
+
+  async function zugangAbsenden(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setUnbestaetigt(false);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/auth/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(mode === "signup" ? { name, email, password, invite } : { email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (data.unbestaetigt) setUnbestaetigt(true);
+        throw new Error(data.error ?? "Etwas ist schiefgelaufen.");
+      }
+      if (data.mfa) {
+        setSchritt("code");
+        setBusy(false);
+        return;
+      }
+      // Mit Mailversand endet die Registrierung nicht mit einer Sitzung,
+      // sondern im Postfach — der Weg fuehrt ueber den Link in der Mail.
+      if (data.postfach) {
+        setPostfachAdresse(data.email ?? email);
+        setSchritt("postfach");
+        setBusy(false);
+        return;
+      }
+      router.push(data.redirect ?? "/");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unbekannter Fehler");
+      setBusy(false);
+    }
+  }
+
+  async function codeAbsenden(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/mfa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Der Code stimmt nicht.");
+      router.push(data.redirect ?? "/");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unbekannter Fehler");
+      setBusy(false);
+    }
+  }
+
+  async function resetAnfordern(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/passwort-vergessen", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      // Die Antwort ist immer dieselbe, ob die Adresse ein Konto hat oder
+      // nicht — sonst waere dieses Formular ein Verzeichnis gueltiger Konten.
+      setResetGesendet(data.meldung ?? "Wenn es zu dieser Adresse ein Konto gibt, ist die Mail unterwegs.");
+    } catch {
+      setResetGesendet("Wenn es zu dieser Adresse ein Konto gibt, ist die Mail unterwegs.");
+    }
+    setBusy(false);
+  }
+
+  const titel =
+    schritt === "code"
+      ? "Code aus deiner App"
+      : schritt === "postfach"
+        ? "Schau in dein Postfach"
+        : schritt === "vergessen"
+          ? "Passwort zurücksetzen"
+          : mode === "login"
+            ? "Willkommen zurück"
+            : "Konto erstellen";
+  const satz =
+    schritt === "code"
+      ? "Dein Konto ist mit einem zweiten Faktor geschützt. Gib den sechsstelligen Code aus deiner Authenticator-App ein."
+      : schritt === "postfach"
+        ? "Wir haben dir einen Link geschickt. Erst der Klick darauf schliesst die Registrierung ab."
+        : schritt === "vergessen"
+          ? "Gib deine E-Mail-Adresse ein. Wir schicken dir einen Link, mit dem du ein neues Passwort setzt."
+          : mode === "login"
+            ? "Melde dich bei deinem Coach an."
+            : "Ein Konto, ein Coach — die Einrichtung dauert ein paar Minuten.";
+
+  return (
+    <div className="mx-auto flex min-h-[70vh] w-full max-w-sm flex-col justify-center">
+      <header className="mb-6">
+        <p className="text-[12.5px] text-muted">Sniixx · Zugang</p>
+        <h1 className="mt-2 font-[family-name:var(--font-display)] text-[28px] font-medium leading-[1.1] tracking-[-0.015em] text-ink">
+          {titel}
+        </h1>
+        <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{satz}</p>
+      </header>
+
+      {schritt === "postfach" ? (
+        <div className="space-y-4">
+          <Hinweis art="info">
+            Mail an <span className="font-medium">{postfachAdresse}</span> unterwegs.
+          </Hinweis>
+          <p className="text-[13.5px] leading-relaxed text-muted">
+            Nichts angekommen? Schau im Spam-Ordner nach. Wenn sie dort auch nicht liegt, registrier dich einfach
+            nochmal mit derselben Adresse — dann schicken wir einen neuen Link, und der alte gilt nicht mehr.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSchritt("zugang");
+              setMode("login");
+              setError(null);
+            }}
+            className={knopfLeise}
+          >
+            Zurück zur Anmeldung
+          </button>
+        </div>
+      ) : schritt === "vergessen" ? (
+        <form onSubmit={resetAnfordern} className="space-y-4">
+          <Feld label="E-Mail">
+            <input
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              type="email"
+              autoComplete="email"
+              required
+              disabled={Boolean(resetGesendet)}
+              className={eingabe}
+            />
+          </Feld>
+          {resetGesendet ? (
+            <Hinweis art="info">{resetGesendet}</Hinweis>
+          ) : (
+            <button type="submit" disabled={busy} className={knopfPrimaer}>
+              {busy ? "Einen Moment…" : "Link schicken"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setSchritt("zugang");
+              setResetGesendet(null);
+              setError(null);
+            }}
+            className={knopfLeise}
+          >
+            Zurück zur Anmeldung
+          </button>
+        </form>
+      ) : schritt === "code" ? (
+        <form onSubmit={codeAbsenden} className="space-y-4">
+          <Feld label="Sechsstelliger Code">
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+              placeholder="123456"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              className={`${eingabe} tnum text-center font-[family-name:var(--font-display)] text-[24px] tracking-[0.35em]`}
+            />
+          </Feld>
+          {error && <Hinweis art="gefahr">{error}</Hinweis>}
+          <button type="submit" disabled={busy || code.length < 6} className={knopfPrimaer}>
+            {busy ? "Wird geprüft …" : "Bestätigen"}
+          </button>
+          <p className="text-[12.5px] leading-relaxed text-faint">
+            Kein Zugriff mehr auf deine App? Dann kann nur der Betreiber den zweiten Faktor zurücksetzen — es gibt
+            bewusst keine Wiederherstellungs-Codes.
+          </p>
+        </form>
+      ) : (
+        <>
+          <form onSubmit={zugangAbsenden} className="space-y-4">
+            {mode === "signup" && (
+              <Feld label="Name">
+                <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required className={eingabe} />
+              </Feld>
+            )}
+            {mode === "signup" && (
+              <Feld label="Einladungscode" hilfe="nur, wenn diese Instanz einen verlangt">
+                <input
+                  value={invite}
+                  onChange={(e) => setInvite(e.target.value.toUpperCase())}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className={`${eingabe} tracking-[0.12em]`}
+                />
+              </Feld>
+            )}
+            <Feld label="E-Mail">
+              <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" required className={eingabe} />
+            </Feld>
+            <Feld label="Passwort" hilfe={mode === "signup" ? "mindestens 8 Zeichen" : undefined}>
+              <input
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                type="password"
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                required
+                minLength={8}
+                className={eingabe}
+              />
+            </Feld>
+
+            {error && <Hinweis art="gefahr">{error}</Hinweis>}
+
+            {/* Wer hier landet, hat das richtige Passwort — nur die Adresse ist
+                noch nicht bestaetigt. Der Weg zurueck ist eine erneute
+                Registrierung, die einen frischen Link schickt. */}
+            {unbestaetigt && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("signup");
+                  setError(null);
+                  setUnbestaetigt(false);
+                }}
+                className={knopfLeise}
+              >
+                Bestätigungsmail neu schicken
+              </button>
+            )}
+
+            <button type="submit" disabled={busy} className={knopfPrimaer}>
+              {busy ? "Einen Moment…" : mode === "login" ? "Anmelden" : "Weiter"}
+            </button>
+
+            {/* ── WAS TUN, WENN MAN NICHT MEHR REINKOMMT ────────────────────
+                Der Reset-Mechanismus existiert vollstaendig
+                (lib/passwordReset.ts, Seite /passwort-neu). Solange es keinen
+                Mailversand gibt, erzeugt den LINK ausschliesslich der
+                Betreiber auf /admin — dann steht hier ein Satz statt eines
+                Knopfes, der eine Mail verspricht, die niemand verschickt. */}
+            {mode === "login" &&
+              (mailAktiv ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSchritt("vergessen");
+                    setError(null);
+                  }}
+                  className={textlink}
+                >
+                  Passwort vergessen?
+                </button>
+              ) : (
+                <p className="text-[12.5px] leading-relaxed text-faint">
+                  Passwort vergessen? Melde dich beim Betreiber dieser Instanz — er kann dir einen einmaligen Link zum
+                  Zurücksetzen erzeugen.
+                </p>
+              ))}
+          </form>
+
+          {/* Nur sichtbar, wenn Google im Supabase-Dashboard eingerichtet ist —
+              sonst waere der Klick eine Sackgasse mit "provider is not enabled". */}
+          {process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "1" && (
+            <>
+              <div className="my-5 flex items-center gap-3 text-[12px] text-faint">
+                <span className="h-px flex-1 border-t border-hairline" aria-hidden="true" />
+                oder
+                <span className="h-px flex-1 border-t border-hairline" aria-hidden="true" />
+              </div>
+              <a href="/api/auth/google" className={knopfLeise}>
+                Mit Google anmelden
+              </a>
+              {mode === "signup" && (
+                <p className="mt-2 text-[12px] text-faint">
+                  Auch hier brauchst du einen Einladungscode — er wird nach der Google-Anmeldung abgefragt.
+                </p>
+              )}
+            </>
+          )}
+
+          <p className="mt-6 border-t border-hairline pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                setMode(mode === "login" ? "signup" : "login");
+                setError(null);
+                setUnbestaetigt(false);
+              }}
+              className={textlink}
+            >
+              {mode === "login" ? "Noch kein Konto? Registrieren" : "Schon ein Konto? Anmelden"}
+            </button>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1255,8 +1255,18 @@ export default async function AdminPage({
                 placeholder="Fuer wen? (nur zur Orientierung)"
                 className="min-w-0 flex-1 basis-[12rem] rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
               />
+              <input
+                name="email"
+                type="email"
+                placeholder="E-Mail (optional, verschickt den Code)"
+                className="min-w-0 flex-1 basis-[14rem] rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+              />
               <SubmitButton pendingText="Erzeuge…">Code erzeugen</SubmitButton>
             </form>
+            <p className="mt-1 text-[12px] text-faint">
+              Mit Adresse geht der Code direkt per Mail raus. Ohne Adresse entsteht er nur in der Liste — dann gibst du
+              ihn selbst weiter. Der Code entsteht in beiden Faellen, auch wenn der Versand scheitert.
+            </p>
             {einladungen.length > 0 && (
               <ul className="mt-3 space-y-1">
                 {einladungen.map((e) => (

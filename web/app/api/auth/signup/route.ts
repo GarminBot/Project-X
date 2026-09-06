@@ -3,8 +3,15 @@ import { db } from "@/db";
 import { athleteProfiles, users } from "@/db/schema";
 import { findUserByEmail } from "@/lib/auth";
 import { einladungNoetig, gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "@/lib/invites";
+import { bestaetigungsLink, bestaetigungsMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
 import { SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
-import { legeKontoAn, loescheKontoUeberall, meldeAn } from "@/lib/supabase/konto";
+import {
+  istAdresseBestaetigt,
+  legeKontoAn,
+  loescheKontoUeberall,
+  meldeAn,
+  neuerBestaetigungsToken,
+} from "@/lib/supabase/konto";
 
 export const runtime = "nodejs";
 
@@ -55,8 +62,36 @@ export async function POST(req: Request) {
       eingeloest = invite;
     }
 
-    if (await findUserByEmail(email)) {
+    // ── DIE ADRESSE IST SCHON BEKANNT ─────────────────────────────────────
+    //
+    // Mit Bestaetigungspflicht ist das nicht mehr zwingend ein Fehler, sondern
+    // meistens dieselbe Person, bei der die erste Mail nicht ankam (Tippfehler
+    // im Postfach, Spam-Ordner). Ein 409 waere fuer sie eine vierfache
+    // Sackgasse: keine Anmeldung (email_not_confirmed), keine erneute
+    // Registrierung (409), kein Reset (der Link ginge an dieselbe unerreichbare
+    // Adresse) und der Einladungscode ist verbraucht.
+    //
+    // Deshalb: bei einem UNBESTAETIGTEN Konto erzeugen wir einen neuen Link und
+    // schicken ihn — die Antwort ist dieselbe wie bei einer frischen
+    // Registrierung. Das schliesst nebenbei ein bestehendes Leck: der 409
+    // verraet heute, dass eine Adresse ein Konto hat.
+    const bekannt = await findUserByEmail(email);
+    if (bekannt) {
       if (eingeloest) await gibEinladungZurueck(eingeloest);
+      const bestaetigt = mailVersandKonfiguriert() ? await istAdresseBestaetigt(bekannt.id) : true;
+      if (bestaetigt === false) {
+        // Der neue Token entwertet den alten (gemessen). Das ist gewollt:
+        // sonst waeren nach mehreren Anlaeufen mehrere Links gueltig.
+        const token = await neuerBestaetigungsToken(email, password, name);
+        if (token) {
+          const versand = await sendeMail({
+            an: bekannt.email,
+            ...bestaetigungsMail(bekannt.name || name, bestaetigungsLink(token)),
+          });
+          if (!versand.ok) console.error("Bestaetigungsmail (erneut) nicht zugestellt:", versand.fehler);
+        }
+        return Response.json({ ok: true, postfach: true, email: bekannt.email });
+      }
       return Response.json({ error: "Diese E-Mail-Adresse ist bereits registriert." }, { status: 409 });
     }
 
@@ -91,15 +126,43 @@ export async function POST(req: Request) {
     }
     if (eingeloest) await merkeEinloeser(eingeloest, user.id);
 
-    await meldeAn(email, password);
-
-    // Nach dem Anlegen geht es in die Einrichtung (/einrichten, siehe
-    // AUFTRAG-ONBOARDING.md) — dort werden Geraete, Koerperdaten, Sportart,
-    // Ziel und Coach Schritt fuer Schritt erfasst. Das redirect-Feld ist der
-    // Rueckfall, falls jemand diesen Endpunkt direkt aufruft; der Client
-    // springt selbst dorthin.
+    // ── MIT MAILVERSAND: BESTAETIGEN, BEVOR ES WEITERGEHT ─────────────────
     //
-    // Frueher stand hier "/profil", danach "/coach" (Kennenlernen im Chat).
+    // `legeKontoAn` hat das Konto unbestaetigt angelegt und den Token gleich
+    // mitgeliefert. Eine Anmeldung ist jetzt gar nicht moeglich (Supabase
+    // antwortet mit `email_not_confirmed`, der Dashboard-Schalter ist an) —
+    // der Weg fuehrt ueber den Link in der Mail.
+    //
+    // KOMMT DIE MAIL NICHT DURCH, WIRD DAS KONTO WIEDER GELOESCHT. Sonst
+    // bliebe genau die Karteileiche zurueck, gegen die der Zweig weiter oben
+    // gebaut ist: eine Adresse, die belegt ist, sich nicht anmelden kann und
+    // deren Einladungscode verbraucht ist.
+    if (angelegt.bestaetigungsToken) {
+      const versand = await sendeMail({
+        an: email,
+        ...bestaetigungsMail(name, bestaetigungsLink(angelegt.bestaetigungsToken)),
+      });
+      if (!versand.ok) {
+        console.error("Bestaetigungsmail nicht zugestellt:", versand.fehler);
+        await loescheKontoUeberall(userId).catch(() => {});
+        if (eingeloest) await gibEinladungZurueck(eingeloest);
+        return Response.json(
+          { error: "Die Bestätigungsmail liess sich nicht verschicken. Bitte versuch es gleich nochmal." },
+          { status: 502 },
+        );
+      }
+      return Response.json({ ok: true, postfach: true, email });
+    }
+
+    // ── OHNE MAILVERSAND: WIE BISHER ──────────────────────────────────────
+    //
+    // Das Konto ist dann bereits bestaetigt angelegt (siehe legeKontoAn), also
+    // fuehrt der Weg direkt weiter. Nach dem Anlegen geht es in die Einrichtung
+    // (/einrichten, siehe AUFTRAG-ONBOARDING.md) — dort werden Geraete,
+    // Koerperdaten, Sportart, Ziel und Coach Schritt fuer Schritt erfasst.
+    // Das redirect-Feld ist der Rueckfall, falls jemand diesen Endpunkt direkt
+    // aufruft; der Client springt selbst dorthin.
+    await meldeAn(email, password);
     return Response.json({ ok: true, redirect: "/einrichten" });
   } catch (err) {
     // Volle Details landen in den Server-Logs (z.B. Vercel -> Deployment ->

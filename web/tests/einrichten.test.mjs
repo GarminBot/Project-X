@@ -93,7 +93,12 @@ test("alle Wege fuehren nach /einrichten, keiner mehr ins Chat-Onboarding", asyn
     assert.ok(/redirect: "\/einrichten"/.test(ohne("../app/api/auth/signup/route.ts")));
     // Die Anmeldeseite folgt dem redirect-Feld des Servers; einen eigenen
     // Koerperdaten-Schritt hat sie nicht mehr (der ist Schritt 2 auf /einrichten).
-    const login = ohne("../app/login/page.tsx");
+    //
+    // Das Formular liegt seit dem Mailversand in components/LoginFormular.tsx:
+    // app/login/page.tsx ist nur noch die Server-Huelle, die abfragt, ob
+    // ueberhaupt Mails verschickt werden koennen (davon haengt ab, ob
+    // "Passwort vergessen" ein Knopf ist oder ein Verweis auf den Betreiber).
+    const login = ohne("../components/LoginFormular.tsx");
     assert.ok(/router\.push\(data\.redirect/.test(login), "die Anmeldeseite folgt nicht dem redirect des Servers");
     assert.ok(!/router\.push\("\/coach"\)/.test(login), "die Registrierung schickt noch in den Chat");
     assert.ok(!/koerperAbsenden|schritt === "koerper"/.test(login), "der Koerperdaten-Schritt steht noch auf der Anmeldeseite");

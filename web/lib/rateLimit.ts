@@ -83,6 +83,22 @@ export const DOKUMENT_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 60, 
 export const ERNAEHRUNG_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 10, sperreMinuten: 10 };
 
 /**
+ * Mailversand aus einem OEFFENTLICHEN Formular (Passwort vergessen).
+ *
+ * Eigener Bucket, gezaehlt nach IP — NICHT nach E-Mail und NICHT im
+ * Login-Bucket: sonst sperrt ein Fremder mit sechs POSTs ein beliebiges Konto
+ * 15 Minuten aus, ohne dessen Passwort zu kennen. Und nicht zu eng, weil
+ * hinter einer geteilten Adresse (Firma, Mobilfunk) mehrere Athleten sitzen
+ * koennen.
+ *
+ * Der Grund fuer die Grenze ist nicht Missbrauch durch Athleten, sondern das
+ * Mailkontingent: Resend erlaubt im Gratis-Tarif 100 Mails am Tag, und ein
+ * offenes Formular ohne Decke waere in Minuten damit fertig — danach kaeme
+ * WEDER eine Bestaetigung NOCH ein Reset mehr durch, fuer niemanden.
+ */
+export const RESET_MAIL_REGEL: LimitRegel = { maxVersuche: 6, fensterMinuten: 60, sperreMinuten: 60 };
+
+/**
  * Schnellantworten im Messenger ("ok", "danke", eine RPE-Zahl) kosten kein
  * Modell, schreiben aber zwei Zeilen und laden den Zustand — ein Flood aus
  * "ok" fuellt die Datenbank. Sehr weit, damit kein echter Athlet je hineinlaeuft.

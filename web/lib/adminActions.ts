@@ -352,10 +352,35 @@ export async function resetAllModelsAction() {
 
 // ── EINLADUNGSCODES ─────────────────────────────────────────────────────────
 
+/**
+ * Erzeugt einen Einladungscode — und verschickt ihn auf Wunsch gleich.
+ *
+ * ── WARUM KEINE ADRESS-SPALTE ─────────────────────────────────────────────
+ * Die Adresse ist ein Eingabefeld dieses Formulars, kein Zustand. Sie zu
+ * speichern hiesse, eine fremde Kontaktadresse aufzubewahren, ohne dass
+ * irgendetwas sie spaeter braucht — `notiz` bleibt, was sie ist: ein
+ * Merkzettel fuer den Betreiber. Wer nachsehen will, wer den Code benutzt
+ * hat, findet das nach dem Einloesen in `usedBy`.
+ *
+ * Der Code entsteht IMMER, auch wenn die Mail scheitert: sonst stuende der
+ * Betreiber ohne Code da und wuesste nicht, ob er es nochmal versuchen darf.
+ * Er steht ohnehin in der Liste darunter und laesst sich von Hand weitergeben.
+ */
 export async function erzeugeEinladungAction(formData: FormData) {
   const admin = await requireAdmin();
   const notiz = formData.get("notiz")?.toString() ?? "";
-  await erzeugeEinladung(admin.sub, notiz);
+  const an = formData.get("email")?.toString().trim().toLowerCase() ?? "";
+  const code = await erzeugeEinladung(admin.sub, notiz);
+
+  if (an) {
+    const { einladungsMail, mailVersandKonfiguriert, sendeMail } = await import("./mail");
+    if (!mailVersandKonfiguriert()) {
+      console.warn("Einladung nicht verschickt: Mailversand ist nicht eingerichtet.");
+    } else {
+      const ergebnis = await sendeMail({ an, ...einladungsMail(code, admin.name ?? null) });
+      if (!ergebnis.ok) console.error("Einladungsmail nicht zugestellt:", ergebnis.fehler);
+    }
+  }
   revalidatePath("/admin");
 }
 

@@ -9,11 +9,11 @@
 | Phase | Inhalt | Kosten/Monat | Stand |
 |---|---|---|---|
 | 0 | Entscheidungen (du) | — | offen |
-| 1 | Domain + Supabase Pro: Datenverlust ausschliessen | ~27 $ | offen |
-| 2 | Mailversand: Bestätigung, Reset, Einladung | +0 $ | offen |
+| 1 | Domain + Supabase Pro: Datenverlust ausschliessen | ~27 $ | Domain steht (sniixx.com, 06.09.); **Supabase Pro und die Wiederherstellungsuebung fehlen** |
+| 2 | Mailversand: Bestätigung, Reset, Einladung | +0 $ | **Code fertig (06.09.)** — es fehlt nur das Resend-Konto samt DNS, siehe DEPLOYMENT 12e |
 | 3 | Beobachtbarkeit: Sentry, Uptime | +0 $ | offen |
 | 4 | Rechtstexte: Impressum, Datenschutz, AGB | +0 $ | offen |
-| 5 | Bezahlschranke: Stripe, Abo-Zustand, Gates | +20 $ (Vercel Pro) | 🚪 Tor: Phase 4 steht |
+| 5 | Bezahlschranke: Stripe, Abo-Zustand, Gates | +20 $ (Vercel Pro) | 🚪 Tor: Phase 4 steht. Vercel Pro ist seit 06.09. da |
 | 6 | optional: Vercel-WAF-Regeln, Backup ausserhalb Supabase | +0 $ | offen |
 
 **Arbeitsweise:** Phasen einzeln, nach jedem Block Stopp und Rückmeldung. Migrationen ZUERST gegen Produktion, dann Code (Lektion aus Session 3 und 18). Produktionsdaten nur lesend, ausser wo ausdrücklich anders vermerkt.
