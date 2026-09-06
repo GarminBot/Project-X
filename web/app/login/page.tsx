@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Hinweis } from "@/components/dashboard/Bausteine";
 
 // Die Registrierung hat ZWEI Schritte:
 //   1. Name, E-Mail, Passwort  -> legt das Konto an und meldet an
@@ -14,12 +15,26 @@ import { useRouter } from "next/navigation";
 // Gespraech gefragt; die Werkzeuge dafuer gibt es (update_athlete_settings,
 // log_health_metric).
 //
-// Nach Schritt 2 geht es nach /einrichten — dort laeuft die Einrichtung
-// (AUFTRAG-ONBOARDING.md). Schritt 2 dieser Seite wandert mit Phase 2 des
-// Auftrags ebenfalls dorthin.
+// Nach Schritt 1 geht es nach /einrichten — dort laeuft die Einrichtung
+// (AUFTRAG-ONBOARDING.md), Schritt 2 ist dort der zweite Schritt.
 
-const FELD =
-  "w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900";
+const eingabe =
+  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none disabled:opacity-60";
+const knopfPrimaer =
+  "inline-flex w-full items-center justify-center rounded-full bg-brand px-4 py-2.5 text-[13.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+const knopfLeise =
+  "inline-flex w-full items-center justify-center rounded-full border border-hairline px-4 py-2.5 text-[13.5px] text-ink transition-colors hover:border-rule";
+const textlink = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
+
+function Feld({ label, hilfe, children }: { label: string; hilfe?: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[12.5px] text-muted">{label}</span>
+      {children}
+      {hilfe && <span className="mt-1 block text-[12px] text-faint">{hilfe}</span>}
+    </label>
+  );
+}
 
 type Schritt = "zugang" | "code";
 
@@ -88,97 +103,85 @@ export default function LoginPage() {
     }
   }
 
+  const titel = schritt === "code" ? "Code aus deiner App" : mode === "login" ? "Willkommen zurück" : "Konto erstellen";
+  const satz =
+    schritt === "code"
+      ? "Dein Konto ist mit einem zweiten Faktor geschützt. Gib den sechsstelligen Code aus deiner Authenticator-App ein."
+      : mode === "login"
+        ? "Melde dich bei deinem Coach an."
+        : "Ein Konto, ein Coach — die Einrichtung dauert ein paar Minuten.";
+
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-sm flex-col justify-center">
-      <div className="mb-6 text-center">
-        <span className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500 text-sm font-semibold text-white">
-          AI
-        </span>
-        <h1 className="text-xl font-semibold">
-          {schritt === "code" ? "Code aus deiner App" : mode === "login" ? "Willkommen zurück" : "Konto erstellen"}
+    <div className="mx-auto flex min-h-[70vh] w-full max-w-sm flex-col justify-center">
+      <header className="mb-6">
+        <p className="text-[12.5px] text-muted">AI-Coach · Zugang</p>
+        <h1 className="mt-2 font-[family-name:var(--font-display)] text-[28px] font-medium leading-[1.1] tracking-[-0.015em] text-ink">
+          {titel}
         </h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          {schritt === "code"
-            ? "Dein Konto ist mit einem zweiten Faktor geschützt. Gib den sechsstelligen Code aus deiner Authenticator-App ein."
-            : mode === "login"
-                ? "Melde dich bei deinem AI-Coach an."
-                : "Leg los mit deinem persönlichen AI-Coach."}
-        </p>
-      </div>
+        <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{satz}</p>
+      </header>
 
       {schritt === "code" ? (
-        <form onSubmit={codeAbsenden} className="space-y-3">
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
-            placeholder="123456"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoFocus
-            required
-            className="w-full rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-center text-2xl tracking-[0.4em] outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900"
-          />
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <button
-            type="submit"
-            disabled={busy || code.length < 6}
-            className="w-full rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-          >
+        <form onSubmit={codeAbsenden} className="space-y-4">
+          <Feld label="Sechsstelliger Code">
+            <input
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+              placeholder="123456"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              className={`${eingabe} tnum text-center font-[family-name:var(--font-display)] text-[24px] tracking-[0.35em]`}
+            />
+          </Feld>
+          {error && <Hinweis art="gefahr">{error}</Hinweis>}
+          <button type="submit" disabled={busy || code.length < 6} className={knopfPrimaer}>
             {busy ? "Wird geprüft …" : "Bestätigen"}
           </button>
-          <p className="text-xs text-zinc-500">
+          <p className="text-[12.5px] leading-relaxed text-faint">
             Kein Zugriff mehr auf deine App? Dann kann nur der Betreiber den zweiten Faktor zurücksetzen — es gibt
             bewusst keine Wiederherstellungs-Codes.
           </p>
         </form>
       ) : (
         <>
-          <form onSubmit={zugangAbsenden} className="space-y-3">
+          <form onSubmit={zugangAbsenden} className="space-y-4">
             {mode === "signup" && (
+              <Feld label="Name">
+                <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required className={eingabe} />
+              </Feld>
+            )}
+            {mode === "signup" && (
+              <Feld label="Einladungscode" hilfe="nur, wenn diese Instanz einen verlangt">
+                <input
+                  value={invite}
+                  onChange={(e) => setInvite(e.target.value.toUpperCase())}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className={`${eingabe} tracking-[0.12em]`}
+                />
+              </Feld>
+            )}
+            <Feld label="E-Mail">
+              <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" required className={eingabe} />
+            </Feld>
+            <Feld label="Passwort" hilfe={mode === "signup" ? "mindestens 8 Zeichen" : undefined}>
               <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Name"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                type="password"
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
                 required
-                className={FELD}
+                minLength={8}
+                className={eingabe}
               />
-            )}
-            {mode === "signup" && (
-              <input
-                value={invite}
-                onChange={(e) => setInvite(e.target.value.toUpperCase())}
-                placeholder="Einladungscode"
-                autoCapitalize="characters"
-                autoComplete="off"
-                spellCheck={false}
-                className={FELD}
-              />
-            )}
-            <input
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              type="email"
-              placeholder="E-Mail"
-              required
-              className={FELD}
-            />
-            <input
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              type="password"
-              placeholder="Passwort (mind. 8 Zeichen)"
-              required
-              minLength={8}
-              className={FELD}
-            />
+            </Feld>
 
-            {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+            {error && <Hinweis art="gefahr">{error}</Hinweis>}
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
+            <button type="submit" disabled={busy} className={knopfPrimaer}>
               {busy ? "Einen Moment…" : mode === "login" ? "Anmelden" : "Weiter"}
             </button>
 
@@ -192,9 +195,9 @@ export default function LoginPage() {
                 einen Weg gibt. Der Hinweis behauptet bewusst KEINEN Kanal —
                 welcher das ist, weiss der Betreiber, nicht dieser Code. */}
             {mode === "login" && (
-              <p className="text-center text-xs text-zinc-500">
-                Passwort vergessen? Melde dich beim Betreiber dieser Instanz — er kann dir einen
-                einmaligen Link zum Zurücksetzen erzeugen.
+              <p className="text-[12.5px] leading-relaxed text-faint">
+                Passwort vergessen? Melde dich beim Betreiber dieser Instanz — er kann dir einen einmaligen Link zum
+                Zurücksetzen erzeugen.
               </p>
             )}
           </form>
@@ -203,34 +206,34 @@ export default function LoginPage() {
               sonst waere der Klick eine Sackgasse mit "provider is not enabled". */}
           {process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "1" && (
             <>
-              <div className="my-4 flex items-center gap-3 text-xs text-zinc-400">
-                <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" />
+              <div className="my-5 flex items-center gap-3 text-[12px] text-faint">
+                <span className="h-px flex-1 border-t border-hairline" aria-hidden="true" />
                 oder
-                <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" />
+                <span className="h-px flex-1 border-t border-hairline" aria-hidden="true" />
               </div>
-              <a
-                href="/api/auth/google"
-                className="flex w-full items-center justify-center gap-2 rounded-full border border-zinc-300 px-4 py-2.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-              >
+              <a href="/api/auth/google" className={knopfLeise}>
                 Mit Google anmelden
               </a>
               {mode === "signup" && (
-                <p className="mt-2 text-center text-xs text-zinc-500">
+                <p className="mt-2 text-[12px] text-faint">
                   Auch hier brauchst du einen Einladungscode — er wird nach der Google-Anmeldung abgefragt.
                 </p>
               )}
             </>
           )}
 
-          <button
-            onClick={() => {
-              setMode(mode === "login" ? "signup" : "login");
-              setError(null);
-            }}
-            className="mt-4 text-center text-sm text-zinc-500 hover:text-emerald-600 dark:hover:text-emerald-400"
-          >
-            {mode === "login" ? "Noch kein Konto? Registrieren" : "Schon ein Konto? Anmelden"}
-          </button>
+          <p className="mt-6 border-t border-hairline pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                setMode(mode === "login" ? "signup" : "login");
+                setError(null);
+              }}
+              className={textlink}
+            >
+              {mode === "login" ? "Noch kein Konto? Registrieren" : "Schon ein Konto? Anmelden"}
+            </button>
+          </p>
         </>
       )}
     </div>
