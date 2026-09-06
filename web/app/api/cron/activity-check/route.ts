@@ -38,6 +38,7 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { internerAuthHeader } from "@/lib/internalAuth";
 import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, type ConnectionProvider } from "@/lib/repo";
 import { raeumeRechercheCache } from "@/lib/rechercheCache";
+import { pruefeWebhookAdresse } from "@/lib/telegramWebhook";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN, merkeLauf } from "@/lib/heartbeat";
 import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
@@ -132,6 +133,20 @@ async function lauf(anfrageUrl: string) {
   // Ueberlegung: einmal am Tag genuegt, und der Speicher soll nicht endlos
   // wachsen.
   await raeumeRechercheCache();
+  // Zeigt die bei Telegram registrierte Adresse noch auf uns? Muss HIER
+  // stehen und nicht am Webhook: alle anderen Selbstheilungs-Pfade starten
+  // bei einem eingehenden Update, und genau das kommt nicht mehr an, wenn die
+  // Adresse ins Leere zeigt. Der Normalfall ist ein Zeichenketten-Vergleich
+  // ohne Netzaufruf (lib/telegramWebhook.ts).
+  try {
+    const lage = await pruefeWebhookAdresse();
+    if (lage.art === "neu-registriert" || lage.art === "fehlgeschlagen") {
+      console.warn("Telegram-Adresspruefung:", JSON.stringify(lage));
+    }
+  } catch (err) {
+    // Eine Diagnose darf den Hintergrund-Takt nie aufhalten.
+    console.error("Telegram-Adresspruefung fehlgeschlagen:", err);
+  }
 
   const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000);
   const userIds = await getUserIdsForBackgroundWork();

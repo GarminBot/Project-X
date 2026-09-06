@@ -13,7 +13,7 @@ import TelegramSichern from "@/components/admin/TelegramSichern";
 import { TAKT_GRENZE_MIN, alterMinuten, lesePuls } from "@/lib/heartbeat";
 import { verbindungsArt } from "@/db";
 import { kontingentProzent } from "@/lib/fanout";
-import { webhookIstGesichert } from "@/lib/telegramWebhook";
+import { webhookIstGesichert, holeWebhookInfo, webhookAdresse } from "@/lib/telegramWebhook";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import { einladungNoetig, listeEinladungen } from "@/lib/invites";
 import { requireAdmin } from "@/lib/auth";
@@ -316,6 +316,12 @@ export default async function AdminPage({
   const [gesamt, einladungen] = await Promise.all([gesamtlage(), listeEinladungen()]);
   const einladungPflicht = einladungNoetig();
   const telegramGesichert = await webhookIstGesichert();
+  // Was Telegram WIRKLICH hat — nicht nur, was wir zuletzt getan haben. Genau
+  // diese Luecke hat einen Ausfall verdeckt: nach dem Domainwechsel zeigte die
+  // registrierte Adresse weiter auf die alte, waehrend hier "gesichert ✓"
+  // stand. holeWebhookInfo() faengt selbst ab und liefert im Zweifel null.
+  const telegramErwartet = await webhookAdresse();
+  const telegramInfo = await holeWebhookInfo();
 
   if (!gewaehlt) {
     return <p className="text-[13.5px] text-muted">Noch keine Athleten registriert.</p>;
@@ -1840,9 +1846,16 @@ export default async function AdminPage({
 
       <Karte
         titel="Telegram-Webhook"
-        unter="Ohne Geheimnis nimmt die Webhook-Route jeden Aufruf an — auch einen gefälschten."
+        unter="Zwei Fragen: Weist die Route fremde Aufrufe ab? Und zeigt die bei Telegram registrierte Adresse überhaupt noch auf uns?"
       >
-        <TelegramSichern gesichert={telegramGesichert} />
+        <TelegramSichern
+          gesichert={telegramGesichert}
+          erwartet={telegramErwartet}
+          registriert={telegramInfo?.url ?? null}
+          wartend={telegramInfo?.pending_update_count ?? null}
+          letzterFehler={telegramInfo?.last_error_message ?? null}
+          erreichbar={telegramInfo !== null}
+        />
       </Karte>
 
       {gewaehlt && (

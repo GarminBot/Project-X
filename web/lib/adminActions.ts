@@ -428,7 +428,7 @@ export async function sichereTelegramWebhookAction(_prev: TelegramState, _formDa
     // MIT Fingerabdruck: eine Zeile ohne ihn kann eine spaetere Rotation des
     // Geheimnisses nicht erkennen — und dann bliebe der Kanal dauerhaft tot
     // (siehe lib/telegramWebhook.ts).
-    await merkeWebhookGesichert(geheimnisFingerabdruck(geheimnis));
+    await merkeWebhookGesichert(geheimnisFingerabdruck(geheimnis), url);
     revalidatePath("/admin");
     return { ok: true, text: `Webhook auf ${url} registriert. Ab jetzt werden fremde Aufrufe abgewiesen.` };
   } catch (err) {

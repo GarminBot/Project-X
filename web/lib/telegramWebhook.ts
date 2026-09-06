@@ -60,6 +60,15 @@ type TelegramZustand = {
   fingerabdruck?: string;
   /** Zeitpunkt der letzten Selbst-Registrierung (ms seit Epoche). */
   letzterVersuch?: number;
+  /**
+   * Die Adresse, die zuletzt bei Telegram registriert wurde.
+   *
+   * Damit laesst sich ein Domainwechsel ohne einen einzigen Netzaufruf
+   * erkennen: passt sie noch zu publicAppUrl(), ist nichts zu tun.
+   */
+  registrierteUrl?: string;
+  /** Zeitpunkt der letzten Abfrage bei Telegram (ms seit Epoche). */
+  letzteAbfrage?: number;
 };
 
 export function telegramWebhookGeheimnis(): string {
@@ -112,8 +121,18 @@ export async function webhookIstGesichert(): Promise<boolean> {
   return (await leseZustand()).gesichert === true;
 }
 
-export async function merkeWebhookGesichert(fingerabdruck?: string): Promise<void> {
-  await schreibeZustand({ gesichert: true, ...(fingerabdruck ? { fingerabdruck } : {}) });
+export async function merkeWebhookGesichert(fingerabdruck?: string, registrierteUrl?: string): Promise<void> {
+  await schreibeZustand({
+    gesichert: true,
+    ...(fingerabdruck ? { fingerabdruck } : {}),
+    ...(registrierteUrl ? { registrierteUrl } : {}),
+  });
+}
+
+/** Die Adresse, unter der Telegram uns erreichen soll. An EINER Stelle. */
+export async function webhookAdresse(): Promise<string> {
+  const { publicAppUrl } = await import("./appUrl");
+  return `${publicAppUrl()}/api/telegram/webhook`;
 }
 
 /**
@@ -147,6 +166,10 @@ async function sichereWebhookSelbst(): Promise<void> {
   });
   const j = (await res.json()) as { ok?: boolean; description?: string };
   if (!j.ok) throw new Error(j.description ?? "Telegram hat abgelehnt");
+  // Die Adresse mitschreiben, nicht nur den Zeitstempel: nur so erkennt
+  // pruefeWebhookAdresse() spaeter einen Domainwechsel, ohne Telegram zu
+  // fragen.
+  await schreibeZustand({ registrierteUrl: url });
   console.warn(`Telegram-Webhook selbst nachregistriert (${url}) — ab dem naechsten Aufruf gilt das Geheimnis.`);
 }
 
@@ -214,4 +237,159 @@ export async function istEchterTelegramAufruf(req: Request): Promise<boolean> {
   );
   void sichereWebhookSelbst().catch((err) => console.error("Webhook-Nachregistrierung fehlgeschlagen:", err));
   return true;
+}
+
+// ── WAS TELEGRAM WIRKLICH HAT ──────────────────────────────────────────────
+//
+// Der Zustand oben sagt nur, was WIR zuletzt getan haben. Was Telegram
+// tatsaechlich gespeichert hat, weiss nur Telegram — und genau diese Luecke
+// hat einen Ausfall verdeckt: nach dem Wechsel auf eine eigene Domain zeigte
+// die registrierte Adresse weiter auf die alte, Vercel antwortete dort mit
+// einer 308-Weiterleitung, und Telegram folgt bei einem Webhook keiner
+// Weiterleitung. Auf /admin stand die ganze Zeit "gesichert ✓".
+
+/** Was getWebhookInfo liefert — nur die Felder, die hier gebraucht werden. */
+export type WebhookInfo = {
+  url: string;
+  pending_update_count: number;
+  last_error_date?: number;
+  last_error_message?: string;
+};
+
+/**
+ * Fragt Telegram, welche Adresse dort registriert ist.
+ *
+ * Gibt `null` zurueck, wenn kein Token gesetzt ist oder Telegram nicht
+ * antwortet — der Aufrufer soll daran nicht scheitern, das hier ist eine
+ * Diagnose.
+ */
+export async function holeWebhookInfo(): Promise<WebhookInfo | null> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return null;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/getWebhookInfo`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    const j = (await res.json()) as { ok?: boolean; result?: WebhookInfo };
+    if (!j.ok || !j.result) return null;
+    return j.result;
+  } catch {
+    return null;
+  }
+}
+
+/** Mindestabstand zwischen zwei Abfragen bei Telegram. */
+export const ABFRAGE_ABSTAND_MS = 30 * 60 * 1000;
+
+export type AdressPruefung =
+  | { art: "uebersprungen"; grund: string }
+  | { art: "unveraendert" }
+  | { art: "bestaetigt"; url: string }
+  | { art: "neu-registriert"; alt: string; neu: string }
+  | { art: "fehlgeschlagen"; grund: string };
+
+/**
+ * Die Entscheidung VOR dem Netzaufruf — rein, damit sie pruefbar ist.
+ *
+ * Hier steckt der ganze Sinn der Sache: der Normalfall ("die gemerkte Adresse
+ * passt noch") kostet keinen einzigen Netzaufruf, und alles Uebrige wird
+ * gedrosselt.
+ */
+export function entscheideVorab(a: {
+  token: boolean;
+  geheimnis: boolean;
+  erwartet: string;
+  gemerkt?: string;
+  letzteAbfrage?: number;
+  jetzt: number;
+}): { art: "uebersprungen"; grund: string } | { art: "unveraendert" } | { art: "fragen" } {
+  if (!a.token) return { art: "uebersprungen", grund: "kein TELEGRAM_BOT_TOKEN" };
+  if (!a.geheimnis) return { art: "uebersprungen", grund: "kein Geheimnis ableitbar" };
+  // Eine localhost-Adresse bei Telegram zu registrieren wuerde den echten Bot
+  // auf einen Entwicklungsrechner zeigen lassen — der Kanal waere danach fuer
+  // alle tot.
+  if (a.erwartet.includes("localhost") || a.erwartet.includes("127.0.0.1")) {
+    return { art: "uebersprungen", grund: "lokale Adresse" };
+  }
+  if (a.gemerkt === a.erwartet) return { art: "unveraendert" };
+  if (a.jetzt - (a.letzteAbfrage ?? 0) < ABFRAGE_ABSTAND_MS) {
+    return { art: "uebersprungen", grund: "gedrosselt" };
+  }
+  return { art: "fragen" };
+}
+
+/** Die Entscheidung NACH der Abfrage — ebenfalls rein. */
+export function entscheideNachAbfrage(
+  erwartet: string,
+  registriert: string | null,
+): { art: "fehlgeschlagen"; grund: string } | { art: "bestaetigt" } | { art: "registrieren"; alt: string } {
+  if (registriert === null) return { art: "fehlgeschlagen", grund: "Telegram nicht erreichbar" };
+  // Passt bereits — nur unser Gedaechtnis war leer (die Zeile stammt aus der
+  // Zeit vor diesem Feld). Kein setWebhook noetig.
+  if (registriert === erwartet) return { art: "bestaetigt" };
+  return { art: "registrieren", alt: registriert || "(keine)" };
+}
+
+/**
+ * Zieht die registrierte Adresse nach, wenn sich die eigene geaendert hat.
+ *
+ * ── WARUM DAS NICHT AM WEBHOOK HAENGEN DARF ──────────────────────────────
+ *
+ * Alle bisherigen Selbstheilungs-Pfade starten in istEchterTelegramAufruf(),
+ * also bei einem EINGEHENDEN Update. Zeigt die registrierte Adresse ins Leere,
+ * kommt nie eines an — und damit ist die Selbstheilung genau dann
+ * unerreichbar, wenn sie gebraucht wird. Nach dem Wechsel auf eine eigene
+ * Domain war der Kanal deshalb dauerhaft tot: Telegram schickte weiter an die
+ * alte Adresse, Vercel antwortete dort mit einer 308-Weiterleitung, und
+ * Telegram folgt bei einem Webhook keiner Weiterleitung.
+ *
+ * Diese Pruefung laeuft stattdessen im Hintergrund-Takt und braucht kein
+ * eingehendes Update.
+ */
+export async function pruefeWebhookAdresse(): Promise<AdressPruefung> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const geheimnis = telegramWebhookGeheimnis();
+  const erwartet = await webhookAdresse();
+  const zustand = await leseZustand();
+
+  const vorab = entscheideVorab({
+    token: Boolean(token),
+    geheimnis: Boolean(geheimnis),
+    erwartet,
+    gemerkt: zustand.registrierteUrl,
+    letzteAbfrage: zustand.letzteAbfrage,
+    jetzt: Date.now(),
+  });
+  if (vorab.art !== "fragen") return vorab;
+
+  // Den Zeitstempel VOR der Abfrage schreiben: sonst haemmert jeder folgende
+  // Tick erneut gegen einen Dienst, der gerade nicht antwortet.
+  await schreibeZustand({ letzteAbfrage: Date.now() });
+
+  const info = await holeWebhookInfo();
+  const danach = entscheideNachAbfrage(erwartet, info ? info.url : null);
+  if (danach.art === "fehlgeschlagen") return danach;
+  if (danach.art === "bestaetigt") {
+    await schreibeZustand({ registrierteUrl: erwartet });
+    return { art: "bestaetigt", url: erwartet };
+  }
+
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: erwartet, secret_token: geheimnis, allowed_updates: ["message"] }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const j = (await res.json()) as { ok?: boolean; description?: string };
+    if (!j.ok) return { art: "fehlgeschlagen", grund: j.description ?? "Telegram hat abgelehnt" };
+    // Fingerabdruck mitschreiben: die Registrierung traegt das aktuelle
+    // Geheimnis, also darf der gesicherte Zustand nicht auf einen alten
+    // Abdruck zeigen und dauernd nachregistrieren wollen.
+    await merkeWebhookGesichert(geheimnisFingerabdruck(geheimnis), erwartet);
+    console.warn(`Telegram-Webhook umgezogen: ${danach.alt} -> ${erwartet}`);
+    return { art: "neu-registriert", alt: danach.alt, neu: erwartet };
+  } catch (err) {
+    return { art: "fehlgeschlagen", grund: err instanceof Error ? err.message : "unbekannt" };
+  }
 }
