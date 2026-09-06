@@ -23,6 +23,7 @@ import {
   getActivities,
   getAthleteProfile,
   getHealthMetrics,
+  getLatestGarminSnapshot,
   getMealsForDay,
   getMemoryEntries,
   getRaces,
@@ -47,6 +48,7 @@ import { computeReadiness, type Readiness } from "../readiness";
 import { detectHealthAlerts, type HealthAlert } from "../alerts";
 import { ladeEngineSettings } from "./settings";
 import type { EngineSettings } from "@/db/schema";
+import type { GarminSnapshot } from "../garminMetrics";
 import { istAthletin } from "../geschlecht";
 import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
 import type { MahlzeitenFenster } from "../mahlzeitenFenster";
@@ -62,6 +64,22 @@ export type AthleteState = {
 
   /** Doppel-Einträge zusammengeführt, fehlende Pace gerechnet. */
   activities: ReturnType<typeof mergeDuplicateActivities<Awaited<ReturnType<typeof getActivities>>[number]>>;
+  /**
+   * Die UNGEMERGTE Liste, wie getActivities sie liefert.
+   *
+   * Die Kontext-Bauer (Post-Workout, Morgengruss, Naehrstoff-Check) geben
+   * bewusst die rohe Liste an buildAthleteContext — dort wird selbst
+   * gruppiert, und eine gemergte Zeile traegt z.B. die Strava-Segmente der
+   * Zweitquelle nicht. Wer den Zustand als einzige Ladung je Phase benutzt,
+   * nimmt hier exakt die Liste, die er vorher selbst geladen hat.
+   */
+  rawActivities: Awaited<ReturnType<typeof getActivities>>;
+  /** Die Quellen-Reihenfolge des Athleten, mit der gemergt wurde. */
+  quellenReihenfolge: string[];
+  /** Garmins letzter Tages-Schnappschuss (garmin_metrics.payload), oder null. */
+  garmin: GarminSnapshot | null;
+  /** Das ganze Ergebnis von ladePlanSicht — die Plan-Felder unten sind daraus abgeleitet. */
+  sicht: Awaited<ReturnType<typeof ladePlanSicht>>;
   healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
   races: Awaited<ReturnType<typeof getRaces>>;
   memory: MemoryEntry[];
@@ -108,9 +126,24 @@ export type AthleteState = {
   settings: Required<EngineSettings>;
 };
 
-export async function loadAthleteState(userId: string): Promise<AthleteState> {
+/**
+ * Laedt den Tresor-Zustand — und ist seit dem Egress-Umbau (05.09.2026) die
+ * EINE Ladung je Phase.
+ *
+ * Gemessen an der Produktion: dieselbe Liste von 500 Aktivitaeten, dieselben
+ * 60 Gesundheitstage und dasselbe Profil gingen je Athleten-Tick drei- bis
+ * fuenfmal ueber die Leitung — Post-Workout lud sie selbst und rief danach
+ * diese Funktion; der Morgengruss lud sie trotz uebergebenem Zustand nochmals;
+ * der Naehrstoff-Check bekam gar keinen Zustand. Jetzt tragen rawActivities,
+ * garmin und sicht alles, was die Kontext-Bauer brauchen, und die Kanaele
+ * nehmen es von hier statt selbst zu laden.
+ *
+ * opts.profile: ein bereits geladenes Profil weiterreichen (der proaktive
+ * Lauf hat es Sekunden vorher fuer die Faelligkeitspruefung geholt).
+ */
+export async function loadAthleteState(userId: string, opts: { profile?: AthleteProfile } = {}): Promise<AthleteState> {
   const today = todayIsoZurich();
-  const profile = await getAthleteProfile(userId);
+  const profile = opts.profile ?? (await getAthleteProfile(userId));
 
   // Die Quellen-Reihenfolge des Athleten zuerst: sie bestimmt sowohl, welche
   // Gesundheitsquelle pro Feld führt, als auch welche Zeile bei einer doppelt
@@ -118,13 +151,14 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg] = await Promise.all([
+  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
     getMemoryEntries(userId),
     ladeMahlzeitenFenster(userId),
     ladeEngineSettings(),
+    getLatestGarminSnapshot(userId),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
 
@@ -207,6 +241,10 @@ export async function loadAthleteState(userId: string): Promise<AthleteState> {
     healthDays,
     races,
     memory,
+    rawActivities,
+    quellenReihenfolge,
+    garmin: (garminRow?.payload ?? null) as GarminSnapshot | null,
+    sicht: ext,
     mealsToday: mahlzeiten.heute,
     mahlzeitenFenster: mahlzeiten.fenster,
     plan: ext.plan,

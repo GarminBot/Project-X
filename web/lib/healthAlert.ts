@@ -13,11 +13,10 @@ import { detectHealthAlerts, hatAlarm, type HealthAlert } from "./alerts";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
-import type { GarminSnapshot } from "./garminMetrics";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getWeather, weatherToText } from "./weather";
-import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, getLatestGarminSnapshot, releaseNotification } from "./repo";
+import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
 import { zustellen, zustellwege } from "./deliver";
 import { FORMAT_KURZ } from "./textFormat";
 
@@ -111,15 +110,15 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     // der Alarm-Ermittlung geladen; hier steht es ausserhalb, und ohne
     // Durchreichen griffen die Funktionsvorgaben aus lib/engines/memory.ts
     // statt der Einstellung.
-    const cfg = await ladeEngineSettings();
+    const cfg = s.settings;
 
     // Kontext-Paritaet mit Morgengruss und Post-Workout: Garmin-Kennzahlen,
     // heutige Mahlzeiten (aus dem bereits geladenen Zustand), Wetter und
     // Kalender fehlten hier — der Alarm urteilte ueber die Nacht, ohne die
     // Kennzahlen der Uhr zu sehen. Wetter und Kalender sind entbehrlich und
     // duerfen einzeln scheitern.
-    const garminRow = await getLatestGarminSnapshot(userId).catch(() => null);
-    const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
+    // Aus dem Zustand — er ist die eine Ladung je Phase, siehe loadAthleteState.
+    const garmin = s.garmin;
     let weather: string | undefined;
     try {
       weather = weatherToText(await getWeather(profile.city));

@@ -240,7 +240,7 @@ export async function sendMorningBriefing(
   // noch VOR der Reservierung, sonst verbrennt eine Absage den Tag.
   if (!schluesselVorhanden(routing.model)) return { ok: false, error: `Kein Schluessel fuer ${routing.model} konfiguriert.` };
 
-  const profile = await getAthleteProfile(userId);
+  const profile = vorhandenerState?.profile ?? (await getAthleteProfile(userId));
   if (!(await claimMorningBriefing(userId, todayIso))) {
     // Ein anderer Ausloeser war schneller — nicht doppelt schreiben.
     // sent:false ist wichtig: sonst meldet der Aufrufer "gesendet", obwohl
@@ -277,21 +277,35 @@ export async function sendMorningBriefing(
     lastCoachLines: string;
   };
   try {
-    const [activities, healthDays, zyklusTage, races, memory, garminRow] = await Promise.all([
-      getActivities(userId, LAST_ZEILEN),
-      getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
-      // Laengeres Fenster fuer das RED-S-Zyklussignal (siehe getZyklusTage).
-      getZyklusTage(userId),
-      getRaces(userId),
-      getMemoryEntries(userId),
-      getLatestGarminSnapshot(userId),
-    ]);
-    const erweiterterPlan = await ladePlanSicht(userId, profile, races);
+    // Liegt der Tresor-Zustand schon vor (der proaktive Lauf laedt ihn EINMAL
+    // je Phase), kommt alles daraus. Dieser Pfad lud vorher trotz uebergebenem
+    // Zustand Profil, Aktivitaeten, Gesundheit, Wettkaempfe, Gedaechtnis und
+    // den Garmin-Schnappschuss ein zweites Mal. Nur das Zyklus-Fenster
+    // (laenger als healthDays) bleibt eine eigene, kleine Abfrage — und das
+    // Soll-Ist wird wie bisher aus der ROHEN Liste gerechnet.
+    const s = vorhandenerState;
+    // Laengeres Fenster fuer das RED-S-Zyklussignal (siehe getZyklusTage).
+    const zyklusTage = await getZyklusTage(userId);
+    const [activities, healthDays, races, memory, garmin] = s
+      ? ([s.rawActivities, s.healthDays, s.races, s.memory, s.garmin] as const)
+      : await (async () => {
+          const [a, h, r, m, g] = await Promise.all([
+            getActivities(userId, LAST_ZEILEN),
+            getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
+            getRaces(userId),
+            getMemoryEntries(userId),
+            getLatestGarminSnapshot(userId),
+          ]);
+          return [a, h, r, m, (g?.payload ?? null) as GarminSnapshot | null] as const;
+        })();
+    const erweiterterPlan = s ? s.sicht : await ladePlanSicht(userId, profile, races);
     const adherence = await getPlanAdherence(userId, activities);
     // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
     // obwohl Mahlzeiten vorliegen — im Morgen-Briefing meist harmlos, aber es
     // soll nicht falsch dastehen.
-    const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
+    const { fenster: mahlzeitenFenster, heute: mealsToday } = s
+      ? { fenster: s.mahlzeitenFenster, heute: s.mealsToday }
+      : await ladeMahlzeitenFenster(userId);
     // Wetter ist der wackligste Aufruf hier (fremder Dienst, kein Vertrag mit
     // uns) und zugleich der entbehrlichste — er darf die Nachricht nie
     // verhindern.
@@ -331,7 +345,7 @@ export async function sendMorningBriefing(
       memory,
       // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
       // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
-      garmin: (garminRow?.payload ?? null) as GarminSnapshot | null,
+      garmin,
       erweiterterPlan,
       adherence,
       mealsToday,

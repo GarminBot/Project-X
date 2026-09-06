@@ -11,26 +11,23 @@
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
 import { zustellen, zustellwege } from "./deliver";
-import type { GarminSnapshot } from "./garminMetrics";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
 import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
 import { groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { einheitenAmTag, einheitenText, type PlanDay } from "./planner";
-import { ladePlanSicht, getPlanAdherence } from "./plan";
+import { getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
 import { fetchOuraDailyMetrics } from "./oura";
 import { bestimmeSchwellen, ergaenzeSchwellen } from "./thresholds";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { entscheideNachTraining } from "./engines/decision";
-import { ladeEngineSettings } from "./engines/settings";
 import {
   getActivities,
   getAthleteProfile,
   getConnection,
   getConnections,
   getMealsForDay,
-  getMemoryEntries,
   getActivitiesOhneSegmente,
   setActivityStravaSegments,
   getUncoachedRecentActivities,
@@ -44,7 +41,6 @@ import {
   upsertHealthMetrics,
   type ConnectionProvider,
   hasActivitiesFromSource,
-  getLatestGarminSnapshot,
   getSourceOrder,
   beanspruecheSync,
   gibSyncFrei,
@@ -62,12 +58,11 @@ import { bedingungFuerSession, renderRehydration } from "./hydration";
 import { activityLoad, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
-import { COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
+import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
 import { stilFuer, stilSuffix, satzzahlFuer } from "./coachStil";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { FORMAT_KURZ } from "./textFormat";
-import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
@@ -1107,20 +1102,17 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // Modell) derselbe Weg.
   ]);
 
-  const [profile, activities, healthDays, races, memory, garminRow, quellenReihenfolge] = await Promise.all([
-    getAthleteProfile(userId),
-    repo.getActivities(userId, LAST_ZEILEN),
-    // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
-    repo.getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
-    repo.getRaces(userId),
-    getMemoryEntries(userId),
-    getLatestGarminSnapshot(userId),
-    getSourceOrder(userId),
-  ]);
-  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness) —
-  // als jsonb abgelegt, deshalb hier einmal typisiert.
-  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await ladePlanSicht(userId, profile, races);
+  // ── EINE Ladung fuer die ganze Phase ────────────────────────────────────
+  //
+  // Vorher lud dieser Pfad Profil, 500 Aktivitaeten, 60 Gesundheitstage,
+  // Wettkaempfe, Gedaechtnis und Garmin-Schnappschuss selbst — und rief
+  // weiter unten loadAthleteState, das exakt dieselben Zeilen ein zweites
+  // Mal holte. Jetzt ist der Tresor-Zustand die einzige Ladung; die ROHE
+  // Liste kommt aus engineState.rawActivities (buildAthleteContext gruppiert
+  // selbst, und das Soll-Ist wird wie bisher aus der rohen Liste gerechnet).
+  const engineState = await loadAthleteState(userId);
+  const { profile, rawActivities: activities, healthDays, races, memory, garmin, quellenReihenfolge } = engineState;
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = engineState.sicht;
   const adherence = await getPlanAdherence(userId, activities);
   const weather = weatherToText(await getWeather(profile.city));
   // Kalender wie im Morgengruss — Kontext-Paritaet der proaktiven Pfade:
@@ -1157,15 +1149,12 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
   // obwohl Mahlzeiten vorliegen — in genau den proaktiven Kanaelen, die ueber
   // Essen und Erholung reden.
-  const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
-  // VOR dem Kontext-Bau geladen: die vier Gedaechtnis-Regler von /admin
-  // gehen dort mit hinein.
-  const engineCfg = await ladeEngineSettings();
+  const { mahlzeitenFenster, mealsToday } = engineState;
+  const engineCfg = engineState.settings;
   const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, mahlzeitenFenster, kalender });
 
   // Zustand für die Decision Engine. Rein gerechnet, kein Modellaufruf —
   // einmal für alle Gruppen dieses Durchlaufs.
-  const engineState = await loadAthleteState(userId);
   let mitModell = 0;
 
   for (const group of groups) {

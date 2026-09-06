@@ -321,7 +321,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // das Laden, laufen die Schritte wie bisher mit eigenen Abfragen weiter.
   let state: AthleteState | undefined;
   try {
-    state = await loadAthleteState(userId);
+    state = await loadAthleteState(userId, { profile });
   } catch (err) {
     console.error(`Tresor-Zustand für ${userId} nicht ladbar:`, err);
   }
@@ -514,7 +514,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     const key = `nutrition-${todayIso}`;
     if (await claimNotification(userId, "nutrition", key)) {
       try {
-        const r = await checkNutritionSufficiency(userId);
+        const r = await checkNutritionSufficiency(userId, state);
         if (r.gesendet) {
           // BESTAETIGEN, nicht nur markieren. Seit die Reservierung eine Frist
           // hat (repo.claimNotification), darf eine UNBESTAETIGTE Zeile nach

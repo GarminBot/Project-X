@@ -11,6 +11,7 @@
 // (Plan, Framework-Fueling-Abschnitte, bisherige Trainingslast) — dieselbe
 // Art Urteil, die app/api/meal/route.ts schon für einzelne Mahlzeiten trifft.
 
+import type { AthleteState } from "./engines/state";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { schluesselVorhanden } from "./llm/aufruf";
@@ -86,7 +87,7 @@ const SUFFICIENCY_SCHEMA = {
  */
 export type NutritionCheckResult = { gesendet: boolean; grund: string; bezahlt: boolean };
 
-export async function checkNutritionSufficiency(userId: string): Promise<NutritionCheckResult> {
+export async function checkNutritionSufficiency(userId: string, state?: AthleteState): Promise<NutritionCheckResult> {
 
   const { fenster: mahlzeitenFenster, heute: meals } = await ladeMahlzeitenFenster(userId);
   // Ohne geloggte Mahlzeiten gibt es nichts zu vergleichen — das heisst NICHT
@@ -112,18 +113,28 @@ export async function checkNutritionSufficiency(userId: string): Promise<Nutriti
   // sobald der Anthropic-Schluessel faellt — der Pfad laeuft laengst auf GLM.
   if (!schluesselVorhanden(routing.model)) return { gesendet: false, grund: `Kein Schluessel fuer ${routing.model}`, bezahlt: false };
 
-  const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
-    getAthleteProfile(userId),
-    getActivities(userId, LAST_ZEILEN),
-    getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
-    getRaces(userId),
-    getMemoryEntries(userId),
-    getLatestGarminSnapshot(userId),
-  ]);
-  // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
-  // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
-  const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
-  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = await ladePlanSicht(userId, profile, races);
+  // Eine Ladung je Phase: der proaktive Lauf gibt den Tresor-Zustand mit —
+  // dieser Pfad lud vorher dieselben sechs Dinge nochmals. Ohne Zustand
+  // (Aufruf von Hand) laedt er weiterhin selbst.
+  const s = state;
+  const [profile, activities, healthDays, races, memory, garmin] = s
+    ? ([s.profile, s.rawActivities, s.healthDays, s.races, s.memory, s.garmin] as const)
+    : await (async () => {
+        const [p, a, h, r, m, g] = await Promise.all([
+          getAthleteProfile(userId),
+          getActivities(userId, LAST_ZEILEN),
+          getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
+          getRaces(userId),
+          getMemoryEntries(userId),
+          getLatestGarminSnapshot(userId),
+        ]);
+        // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
+        // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
+        return [p, a, h, r, m, (g?.payload ?? null) as GarminSnapshot | null] as const;
+      })();
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = s
+    ? s.sicht
+    : await ladePlanSicht(userId, profile, races);
 
   // An einem Tag mit externer Tagesbilanz (Cronometer ueber Apple Health)
   // duerfen die per Foto/Chat GESCHAETZTEN Einzelmahlzeiten nicht zusaetzlich
