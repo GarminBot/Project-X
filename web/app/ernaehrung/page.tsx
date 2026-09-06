@@ -25,7 +25,7 @@ import SubmitButton from "@/components/SubmitButton";
 import FotoErfassung from "@/components/ernaehrung/FotoErfassung";
 import BedarfNachziehen from "@/components/ernaehrung/BedarfNachziehen";
 
-export const metadata = { title: "Ernährung — AI-Coach" };
+export const metadata = { title: "Ernährung" };
 
 const knopfPrimaer =
   "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";

@@ -4,6 +4,7 @@ import "./globals.css";
 import Nav from "@/components/Nav";
 import { getCurrentUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/repo";
+import { publicAppUrl } from "@/lib/appUrl";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -24,9 +25,26 @@ const displayFont = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "AI-Coach — Dein persönlicher Trainingsbegleiter",
+  // metadataBase macht relative Pfade in den Vorschaukarten absolut. Ohne sie
+  // verwerfen Crawler ein "/og.png" stillschweigend. Bewusst ueber
+  // publicAppUrl() statt direkt aus APP_URL: die Variable kann leer gesetzt
+  // sein, und new URL("") wirft — das haette den Seitenaufbau ueberall
+  // gerissen, nicht nur die Vorschaukarte.
+  metadataBase: new URL(publicAppUrl()),
+  // Als Vorlage statt als 14 Einzeltitel: jede Seite setzt nur noch ihren
+  // eigenen Namen, der Produktname steht genau hier. Beim naechsten
+  // Namenswechsel ist das eine Zeile statt einer Suche durch app/.
+  title: {
+    default: "Sniixx — Dein persönlicher Trainingsbegleiter",
+    template: "%s — Sniixx",
+  },
   description:
-    "AI-Trainingsbegleiter für Ausdauer- und Fitness-Sportarten — Training, Ernährung und Alltag, begleitet von Claude.",
+    "Trainingsbegleiter für Ausdauer- und Fitness-Sportarten. Die Trainingsregeln stehen als Dokument im Produkt und werden gerechnet — das Sprachmodell formuliert.",
+  openGraph: {
+    siteName: "Sniixx",
+    locale: "de_CH",
+    type: "website",
+  },
 };
 
 export default async function RootLayout({
@@ -73,7 +91,7 @@ export default async function RootLayout({
             mit, sonst klebt der Inhalt am Fensterrand. */}
         <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
         <footer className="border-t border-surface-border py-4 text-center text-xs text-muted">
-          AI-Coach — keine medizinische Beratung, keine Diagnose. Bei Schmerzen oder Symptomen: Arzt konsultieren.
+          Sniixx — keine medizinische Beratung, keine Diagnose. Bei Schmerzen oder Symptomen: Arzt konsultieren.
         </footer>
       </body>
     </html>

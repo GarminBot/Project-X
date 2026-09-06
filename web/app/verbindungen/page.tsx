@@ -117,7 +117,7 @@ async function ladeKalenderAnzeige(userId: string): Promise<KalenderAnzeige[]> {
   );
 }
 
-export const metadata = { title: "Verbindungen — AI-Coach" };
+export const metadata = { title: "Verbindungen" };
 
 type Provider = {
   id: ConnectionProvider;
@@ -1005,7 +1005,7 @@ export default async function VerbindungenPage({
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-[13px] text-muted">Schick deiner AI-Coach-WhatsApp-Nummer folgende Nachricht:</p>
+                <p className="text-[13px] text-muted">Schick deiner Sniixx-WhatsApp-Nummer folgende Nachricht:</p>
                 <code className="inline-block rounded-[6px] border border-hairline px-2.5 py-1.5 font-mono text-[13px] text-ink">LINK {code}</code>
                 {istAdmin && (
                   <p className="text-[12px] text-amber-600 dark:text-amber-400">

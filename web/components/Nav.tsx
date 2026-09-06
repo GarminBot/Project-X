@@ -77,10 +77,10 @@ export default function Nav({
       <div className="flex h-14 items-center gap-2 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="flex shrink-0 items-center gap-2">
           <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand text-[13px] font-bold text-[color:var(--brand-foreground)]">
-            A
+            S
           </span>
           <span className="font-[family-name:var(--font-display)] text-[15px] font-semibold tracking-tight">
-            AI-Coach
+            Sniixx
           </span>
         </Link>
 

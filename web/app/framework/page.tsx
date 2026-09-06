@@ -15,7 +15,7 @@ import { athletinnenSections, frameworkSections, type FrameworkSection } from "@
 import MarkdownLeicht from "@/components/framework/MarkdownLeicht";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 
-export const metadata = { title: "Trainingswissenschaft — AI-Coach" };
+export const metadata = { title: "Trainingswissenschaft" };
 
 type Dokument = "haupt" | "athletinnen";
 

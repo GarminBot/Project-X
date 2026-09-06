@@ -10,7 +10,7 @@
 // der notFound()-Aufruf vermeiden soll.
 import Link from "next/link";
 
-export const metadata = { title: "Nicht gefunden — AI-Coach" };
+export const metadata = { title: "Nicht gefunden" };
 
 export default function NotFound() {
   return (

@@ -95,7 +95,7 @@ const WOCHENTAG_INDEX: Record<string, number> = { Mo: 0, Di: 1, Mi: 2, Do: 3, Fr
 /** Wieviele Einheiten der Rueckblick auflistet — mehr wird eine Tapete. */
 const RUECKBLICK_ZEILEN = 7;
 
-export const metadata = { title: "Trainingsplan — AI-Coach" };
+export const metadata = { title: "Trainingsplan" };
 
 const eingabe =
   "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
