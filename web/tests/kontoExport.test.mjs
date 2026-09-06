@@ -141,11 +141,15 @@ test("Zugangsmittel gehen NICHT mit", async (t) => {
 });
 
 test("die Route ist nicht oeffentlich", async (t) => {
-  const proxy = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8");
   const route = readFileSync(new URL("../app/api/konto/export/route.ts", import.meta.url), "utf8");
 
-  await t.test("kein Eintrag in PUBLIC_PREFIXES", () => {
-    assert.equal(/konto/.test(proxy), false, "der Export steht in den oeffentlichen Pfaden");
+  await t.test("der Proxy laesst den Export nicht durch", async () => {
+    // Frueher las dieser Test proxy.ts als TEXT und suchte nach "konto".
+    // Seit die Pfadlisten in lib/oeffentlichePfade.ts liegen, haette er
+    // trivial bestanden, ohne noch irgendetwas zu pruefen. Jetzt wird die
+    // Entscheidung selbst befragt.
+    const { istOeffentlich } = await import("../lib/oeffentlichePfade.ts");
+    assert.equal(istOeffentlich("/api/konto/export"), false, "der Export steht in den oeffentlichen Pfaden");
   });
 
   await t.test("und die Route prueft zusaetzlich selbst", () => {

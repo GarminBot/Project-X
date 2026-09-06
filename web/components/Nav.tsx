@@ -75,7 +75,10 @@ export default function Nav({
           zwischen Kopfzeile und Seite. Das Polster waechst mit, damit auf
           einem breiten Monitor nichts am Fensterrand klebt. */}
       <div className="flex h-14 items-center gap-2 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex shrink-0 items-center gap-2">
+        {/* Ohne Sitzung fuehrt "/" auf die Anmeldemaske — fuer einen Besucher
+            der oeffentlichen Seite waere das ein Sprung ins Formular statt
+            zurueck zum Anfang. */}
+        <Link href={user ? "/" : "/start"} className="flex shrink-0 items-center gap-2">
           <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand text-[13px] font-bold text-[color:var(--brand-foreground)]">
             S
           </span>
@@ -83,6 +86,23 @@ export default function Nav({
             Sniixx
           </span>
         </Link>
+
+        {!user && (
+          // Ohne Sitzung stand hier bisher NICHTS ausser der Wortmarke — auf
+          // der oeffentlichen Startseite waere die Kopfzeile damit eine
+          // Sackgasse. Der Theme-Schalter gehoert dazu: die Seite kennt eine
+          // helle und eine dunkle Fassung, und wer nicht angemeldet ist, kam
+          // an den Umschalter bisher nicht heran.
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            <ThemeSchalter />
+            <Link
+              href="/login"
+              className="rounded-full border border-surface-border px-3 py-1.5 text-[13px] font-medium text-ink transition-transform duration-150 ease-out hover:border-brand hover:text-brand active:scale-[0.97]"
+            >
+              Anmelden
+            </Link>
+          </div>
+        )}
 
         {user && (
           <div className="relative ml-auto flex shrink-0 items-center gap-1">

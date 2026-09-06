@@ -1,0 +1,70 @@
+---
+titel: Ein Trainingsplan, der weiss, was gestern war
+untertitel: Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst — nach Regeln, die du nachlesen kannst.
+beschreibung: Trainingsbegleiter für Ausdauer- und Fitness-Sportarten. Die Trainingsregeln stehen als Dokument im Produkt und werden gerechnet, das Sprachmodell formuliert.
+knopf: Zugang anfragen
+knopf_ziel: mailto:fynn.zumstein@icloud.com?subject=Sniixx%20%E2%80%94%20Zugang
+knopf2: Ich habe einen Einladungscode
+knopf2_ziel: /login
+---
+
+## Warum noch ein Trainingsplan
+
+Ein Plan hält so lange, bis das Leben dazwischenkommt. Am Dienstag ein Match, am Mittwoch vier Stunden Schlaf, am Freitag eine Sitzung, die niemand verschieben kann. Danach stimmt der Plan nicht mehr, und niemand rechnet ihn nach.
+
+Sniixx rechnet ihn nach. Jeden Tag.
+
+## Die Regeln stehen in einem Dokument, nicht im Modell
+
+Hinter Sniixx liegt ein sportwissenschaftliches Referenzdokument: Periodisierung, Trainingszonen, Tapering, Erholung, Ernährung. Rund fünfzig nummerierte Regeln, jede mit Begründung.
+
+Dieses Dokument ist keine Fussnote. Die Regeln daraus werden **in Code gerechnet** — Trainingslast, Überlastungssignale, ob eine harte Einheit heute vertretbar ist. Das Sprachmodell bekommt das fertige Urteil und formuliert es. Es darf die Regeln anwenden, aber nicht erfinden.
+
+Das ist der Unterschied zu einem Chatbot, dem man Trainingsdaten vorlegt: Bei dem hängt jede Antwort davon ab, woran er sich gerade erinnert.
+
+## Eine Zahl hat eine Quelle
+
+Wenn die App sagt, du hast diese Woche 42 Kilometer gemacht, und du den Coach dasselbe fragst, kommt dieselbe Zahl. Nicht, weil beide gut raten, sondern weil beide dieselbe Zeile lesen.
+
+Das war nicht immer so. Ein Umbau im August hat jede Anzeige auf eine einzige Auflösung zurückgeführt und das Ergebnis gegen den Live-Betrieb gemessen: aus elf Abweichungen wurden null von sechzehn geprüften Fällen. Vier Wächter-Tests halten das fest — wer daneben eine zweite Rechnung baut, fällt durch.
+
+## Der Coach ändert deinen Plan, er kommentiert ihn nicht
+
+Sag ihm, dass am Samstag ein Match dazugekommen ist. Er trägt den Wettkampf ein, verschiebt den langen Lauf und passt die Woche an. Danach steht es so in der App — nicht als Vorschlag im Chat.
+
+Dasselbe gilt für Mahlzeiten, Gesundheitswerte, Wettkämpfe, wiederkehrende Termine und deine Einstellungen. Was dir gehört, darf er ändern. Zugangsdaten und Betriebsprotokolle nicht.
+
+## Er meldet sich, bevor du fragst
+
+Morgens kommt eine Einordnung: wie die Nacht war, was heute ansteht, worauf zu achten ist. **Nicht um Punkt sechs**, sondern frühestens ab deiner eingestellten Zeit und erst, wenn dein Gerät die Nacht fertig ausgewertet hat. Ein Schlafwert, der noch wächst, ist kein Schlafwert.
+
+Nach einem Training kommt eine Einordnung dazu. Und wenn deine Erholungswerte über mehrere Tage in eine Richtung laufen, sagt er das, statt zu warten, bis du es merkst.
+
+## Deine Geräte
+
+| Quelle | Stand |
+| --- | --- |
+| Garmin | im Einsatz — Trainings, Schlaf, Ruhepuls, Kennzahlen der Uhr |
+| Strava | im Einsatz — neue Aktivitäten kommen per Benachrichtigung an |
+| Apple Health | im Einsatz — über Kurzbefehl oder Export-App |
+| Kalender | im Einsatz — Apple und ICS-Abo; Google und Outlook sind gebaut, aber noch nicht in Betrieb |
+| Telegram | im Einsatz — Text, Sprachnachricht, Foto |
+| WHOOP, Oura, Polar | vorbereitet, noch bei keinem Athleten in Betrieb |
+
+Garmin läuft über einen inoffiziellen Zugang mit Benutzername und Passwort, nicht über eine Partnerschaft mit Garmin. Was das bedeutet, steht beim Verbinden — ausführlich, vor der Eingabe.
+
+Trainings lassen sich als strukturiertes Training an Garmin übertragen. Das passiert nicht von selbst: du gibst jede Einheit frei, oder du schaltest es bewusst ein.
+
+## Was mit deinen Daten passiert
+
+Zugangsdaten zu deinen Geräten liegen verschlüsselt. Für dein Konto gibt es Zwei-Faktor-Anmeldung. Du kannst alles, was gespeichert ist, als Datei herunterladen und dein Konto vollständig löschen.
+
+Was dabei ehrlich dazugehört: Deine Trainings- und Gesundheitsdaten gehen an ein Sprachmodell eines Drittanbieters, damit der Coach antworten kann. Beim Kalender sieht er standardmässig nur, **dass** eine Zeit belegt ist — die Titel gibst du pro Kalender einzeln frei, wenn du willst.
+
+Sniixx ist keine medizinische Beratung und stellt keine Diagnosen. Die Überlastungs-Einschätzung ist eine dokumentierte Heuristik, kein klinisches Verfahren. Bei Schmerzen oder Krankheitssymptomen gehört der Arztbesuch vor jede App.
+
+## Wo Sniixx heute steht
+
+Geschlossener Testbetrieb im Freundeskreis. Kein Abo, keine Preisliste, keine Warteliste mit Countdown — der Zugang läuft über einen Einladungscode.
+
+Wenn das nach etwas klingt, das du brauchen könntest: schreib mir. Ich antworte selbst.
