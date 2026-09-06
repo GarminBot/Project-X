@@ -21,17 +21,17 @@ export default function ResetLinkPanel({ userId, email }: { userId: string; emai
         <SubmitButton pendingText="Erzeuge…">Passwort-Link für {email} erzeugen</SubmitButton>
       </form>
       {state && "fehler" in state && (
-        <p className="rounded-lg bg-rose-50 p-2 text-xs text-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
+        <p className="border-l-2 border-rose-500 pl-3 text-[12.5px] text-ink">
           {state.fehler}
         </p>
       )}
       {state && "link" in state && (
-        <div className="rounded-lg border border-surface-border bg-surface p-2">
-          <p className="mb-1 text-[11px] text-zinc-500">
+        <div className="rounded-[6px] border border-hairline p-2.5">
+          <p className="mb-1 text-[11.5px] text-muted">
             Einmal gültig, eine Stunde lang. Schick ihn {state.email} über einen Kanal, den du für sicher hältst — er
             wird hier nicht noch einmal angezeigt.
           </p>
-          <code className="block break-all text-[11px]">{state.link}</code>
+          <code className="block break-all font-[family-name:var(--font-mono)] text-[11.5px] text-ink">{state.link}</code>
         </div>
       )}
     </div>

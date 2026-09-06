@@ -73,6 +73,7 @@ import { bewerte, BUDGET_USD, gesamtlage, TAGES_LIMIT_NACHRICHTEN } from "@/lib/
 import { formatUsd } from "@/lib/pricing";
 import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
+import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 import GarminKatalog from "@/components/GarminKatalog";
 import { GARMIN_KATALOG } from "@/lib/garminCatalog";
 import { alterInMinuten, alterText, briefingLage, tonKlasse, type Lage, type Ton } from "@/lib/briefingLage";
@@ -210,29 +211,30 @@ function morgenVorschau(
   });
 }
 
+// Ein Abschnitt in der Klartext-Sprache (wie auf /analytics): Haarlinie oben,
+// Titel in Kapitaelchen, ein Satz darunter — keine Karte mit Rahmen. Die
+// Signatur bleibt, damit keine der vielen Aufrufstellen angefasst werden muss.
 function Karte({ titel, unter, children, id }: { titel: string; unter?: string; children: React.ReactNode; id?: string }) {
   return (
-    <section id={id} className="scroll-mt-4 rounded-2xl border border-surface-border bg-surface p-5">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">{titel}</h2>
-      {unter && <p className="mt-1 mb-3 text-xs text-zinc-500">{unter}</p>}
-      <div className={unter ? "" : "mt-3"}>{children}</div>
-    </section>
+    <Abschnitt id={id ?? titel.toLowerCase().replace(/[^a-z0-9]+/g, "-")} titel={titel} satz={unter}>
+      {children}
+    </Abschnitt>
   );
 }
 
 function Zeile({ k, v, ton }: { k: string; v: string; ton?: "gut" | "warn" | "schlecht" }) {
   const farbe =
     ton === "gut"
-      ? "text-emerald-600 dark:text-emerald-400"
+      ? "text-brand"
       : ton === "warn"
         ? "text-amber-600 dark:text-amber-400"
         : ton === "schlecht"
           ? "text-rose-600 dark:text-rose-400"
           : "";
   return (
-    <div className="flex justify-between gap-4 border-b border-surface-border py-1.5 text-sm last:border-0">
-      <span className="text-zinc-500">{k}</span>
-      <span className={`text-right ${farbe}`}>{v}</span>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 border-b border-hairline py-1.5 text-[13.5px] last:border-0">
+      <span className="text-muted">{k}</span>
+      <span className={`tnum text-right text-ink ${farbe}`}>{v}</span>
     </div>
   );
 }
@@ -316,7 +318,7 @@ export default async function AdminPage({
   const telegramGesichert = await webhookIstGesichert();
 
   if (!gewaehlt) {
-    return <p className="text-sm text-zinc-500">Noch keine Athleten registriert.</p>;
+    return <p className="text-[13.5px] text-muted">Noch keine Athleten registriert.</p>;
   }
 
   const state = await loadAthleteState(gewaehlt.userId);
@@ -474,23 +476,27 @@ export default async function AdminPage({
     : null;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
-      <header>
-        <h1 className="font-[family-name:var(--font-display)] text-xl font-medium">Engines</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-          Was im Hintergrund entschieden wird — und wann überhaupt die KI gerufen wird. Alles auf dieser Seite
-          ausser den Nachrichten selbst läuft ohne Modellaufruf.
-        </p>
+    <div className="mx-auto w-full max-w-[64rem] space-y-9">
+      <header className="rise rise-1 space-y-4">
+        <p className="text-[12.5px] text-muted">Betrieb · nur für Admins</p>
+        <h1 className="max-w-[28ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:max-w-[36ch] sm:text-[40px]">
+          <span className="text-brand underline decoration-dotted decoration-[color:var(--brand-line)] underline-offset-[6px]">Engines</span>
+          <span className="text-muted">
+            {" "}— was im Hintergrund entschieden wird, und wann überhaupt die KI gerufen wird. Alles auf dieser Seite
+            ausser den Nachrichten selbst läuft ohne Modellaufruf.
+          </span>
+        </h1>
         {athleten.length > 1 && (
-          <nav className="mt-3 flex flex-wrap gap-2">
+          <nav className="flex flex-wrap gap-2 pt-1" aria-label="Athlet">
             {athleten.map((a) => (
               <Link
                 key={a.userId}
                 href={`/admin?u=${a.userId}`}
-                className={`rounded-full px-3 py-1 text-xs ${
+                aria-current={a.userId === gewaehlt.userId ? "page" : undefined}
+                className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] transition-transform duration-150 ease-out active:scale-[0.97] ${
                   a.userId === gewaehlt.userId
-                    ? "bg-brand/15 font-medium text-brand"
-                    : "border border-surface-border text-zinc-600 dark:text-zinc-400"
+                    ? "bg-brand font-medium text-[color:var(--brand-foreground)]"
+                    : "border border-hairline text-muted hover:border-rule hover:text-ink"
                 }`}
               >
                 {a.name}
@@ -505,8 +511,8 @@ export default async function AdminPage({
         <div
           className={
             taktLage.tot
-              ? "rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
-              : "rounded-2xl border border-surface-border bg-surface p-4 text-sm"
+              ? "border-l-2 border-rose-500 pl-3 text-[13.5px] leading-relaxed text-ink"
+              : "border-l-2 border-brand pl-3 text-[13.5px] leading-relaxed text-ink"
           }
         >
           {taktLage.tot ? (
@@ -535,7 +541,7 @@ export default async function AdminPage({
           const v = verbindungsArt();
           const knapp = v.maxInvocations != null && v.maxInvocations < 20;
           return (
-            <p className={`mb-3 text-xs ${tonKlasse(knapp ? "warn" : undefined)}`}>
+            <p className={`mb-3 text-[12.5px] ${tonKlasse(knapp ? "warn" : undefined)}`}>
               Datenbank: {v.host}:{v.port} ({v.art})
               {v.maxInvocations != null && (
                 <> — erlaubt grob {v.maxInvocations} gleichzeitige Aufrufe bei 3 Verbindungen je Aufruf.</>
@@ -556,7 +562,7 @@ export default async function AdminPage({
           const prozent = kontingentProzent(stravaKontingent?.note);
           const ton = prozent == null ? undefined : prozent >= 80 ? "schlecht" : prozent >= 60 ? "warn" : undefined;
           return (
-            <p className={`mb-3 text-xs ${tonKlasse(ton)}`}>
+            <p className={`mb-3 text-[12.5px] ${tonKlasse(ton)}`}>
               Strava-Kontingent:{" "}
               {stravaKontingent?.note ? (
                 <>
@@ -569,7 +575,7 @@ export default async function AdminPage({
             </p>
           );
         })()}
-        <p className="mb-3 text-xs text-zinc-500">
+        <p className="mb-3 text-[12.5px] text-muted">
           Live-Stand:{" "}
           {version?.note ? (
             <>
@@ -580,7 +586,7 @@ export default async function AdminPage({
             <>noch nicht gemeldet (seit dem Deploy lief kein Hintergrund-Lauf).</>
           )}
         </p>
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-1 text-[13.5px]">
           {laeufe.map(({ route, puls }) => {
             const alt = alterInMinuten(puls?.at);
             // Steht hier noch die STARTMARKE, ist das Ende nie angekommen —
@@ -606,15 +612,15 @@ export default async function AdminPage({
                     <span className={tonKlasse(abgeschnitten ? "schlecht" : undefined)}>
                       {alterText(alt)}
                     </span>
-                    <span className="text-xs text-zinc-500">{puls.note ?? "ohne Zahlen"}</span>
+                    <span className="text-[12.5px] text-muted">{puls.note ?? "ohne Zahlen"}</span>
                     {abgeschnitten && (
-                      <span className="text-xs text-rose-600 dark:text-rose-400">
+                      <span className="text-[12.5px] text-rose-600 dark:text-rose-400">
                         ⚠️ abgebrochen — der Lauf hat begonnen, aber nie sein Ende erreicht
                       </span>
                     )}
                   </>
                 ) : (
-                  <span className="text-xs text-zinc-500">noch nie gestartet</span>
+                  <span className="text-[12.5px] text-muted">noch nie gestartet</span>
                 )}
               </li>
             );
@@ -627,9 +633,9 @@ export default async function AdminPage({
         unter="Eine Zeile pro Konto. Die Frage, die täglich zählt: bei wem klemmt gerade etwas. Für Details unten den Athleten oben auswählen."
       >
         <div className="-mx-1 overflow-x-auto">
-          <table className="w-full min-w-[36rem] text-sm">
+          <table className="w-full min-w-[36rem] text-[13.5px]">
             <thead>
-              <tr className="border-b border-surface-border text-left text-xs uppercase tracking-wide text-zinc-500">
+              <tr className="border-b border-hairline text-left text-[12px] font-medium text-muted">
                 <th className="py-2 pr-3 font-medium">Athlet</th>
                 <th className="py-2 pr-3 font-medium">Morgennachricht</th>
                 <th className="py-2 pr-3 font-medium">Hintergrund</th>
@@ -646,13 +652,13 @@ export default async function AdminPage({
                 const l = laufLage(a);
                 const q = quellenLage(a);
                 return (
-                  <tr key={a.userId} className="border-b border-surface-border align-top last:border-0">
+                  <tr key={a.userId} className="border-b border-hairline align-top last:border-0">
                     <td className="py-2 pr-3">
                       <Link href={`/admin?u=${a.userId}`} className="hover:underline">
                         {a.name}
                       </Link>
                       {!a.eingerichtet && (
-                        <div className="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                        <div className="mt-0.5 text-[12.5px] text-amber-600 dark:text-amber-400">
                           {/* Der Trichter: ein Konto, das hier haengt, bekommt weder
                               Morgennachricht noch Plan — das ist kein Ausfall,
                               sondern ein Athlet, der die Einrichtung nicht zu Ende
@@ -661,7 +667,7 @@ export default async function AdminPage({
                         </div>
                       )}
                       {a.planFehler && (
-                        <div className="mt-0.5 text-xs text-rose-600 dark:text-rose-400">
+                        <div className="mt-0.5 text-[12.5px] text-rose-600 dark:text-rose-400">
                           {/* MIT Versuchsdatum: der Fehler betrifft den vollstaendigen
                               NEUAUFBAU — der rollende Tag kann den Plan derweil
                               laengst aktuell halten. Ohne Datum war ein tagealter
@@ -671,9 +677,9 @@ export default async function AdminPage({
                         </div>
                       )}
                     </td>
-                    <td className={`py-2 pr-3 text-xs ${tonKlasse(b.ton)}`}>{b.text}</td>
-                    <td className={`py-2 pr-3 text-xs ${tonKlasse(l.ton)}`}>{l.text}</td>
-                    <td className={`py-2 text-xs ${tonKlasse(q.ton)}`}>{q.text}</td>
+                    <td className={`py-2 pr-3 text-[12.5px] ${tonKlasse(b.ton)}`}>{b.text}</td>
+                    <td className={`py-2 pr-3 text-[12.5px] ${tonKlasse(l.ton)}`}>{l.text}</td>
+                    <td className={`py-2 text-[12.5px] ${tonKlasse(q.ton)}`}>{q.text}</td>
                   </tr>
                 );
               })}
@@ -712,43 +718,43 @@ export default async function AdminPage({
 
       <Karte titel="Decision Engine" unter="Regeln entscheiden. Nur wo Modell steht, wird die KI gerufen — sonst kostet es nichts.">
         <div
-          className={`mb-3 rounded-xl px-3 py-2 text-sm ${
+          className={`mb-3 border-l-2 pl-3 text-[13.5px] leading-relaxed text-ink ${
             modellNoetig
-              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-              : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+              ? "border-amber-500"
+              : "border-brand"
           }`}
         >
           {modellNoetig ? "Heute wäre ein Modellaufruf gerechtfertigt." : "Heute kein Modellaufruf nötig — alles im Rahmen."}
         </div>
         {tageslage.map((d) => (
-          <div key={d.kind} className="border-b border-surface-border py-2 last:border-0">
-            <div className="flex items-center justify-between text-sm">
+          <div key={d.kind} className="border-b border-hairline py-2 last:border-0">
+            <div className="flex items-center justify-between text-[13.5px]">
               <span className="font-medium">{d.kind}</span>
-              <span className={d.needsLlm ? "text-amber-600 dark:text-amber-400" : "text-zinc-500"}>
+              <span className={d.needsLlm ? "text-amber-600 dark:text-amber-400" : "text-muted"}>
                 {d.needsLlm ? "Modell" : "Regel"}
               </span>
             </div>
             {d.fakten.map((f, i) => (
-              <p key={i} className="mt-1 text-xs text-zinc-500">
+              <p key={i} className="mt-1 text-[12.5px] text-muted">
                 {f}
               </p>
             ))}
             {d.message && (
-              <p className="mt-1 text-xs italic text-zinc-500">
+              <p className="mt-1 text-[12.5px] italic text-muted">
                 Fertige Nachricht: &bdquo;{d.message}&ldquo;
               </p>
             )}
           </div>
         ))}
         {trainingsUrteil && (
-          <div className="mt-3 rounded-xl border border-surface-border p-3">
-            <p className="text-xs text-zinc-500">Letzte Einheit ({letzte?.title}) würde auslösen:</p>
-            <p className="mt-1 text-sm">
+          <div className="mt-3 border-t border-hairline pt-3">
+            <p className="text-[12.5px] text-muted">Letzte Einheit ({letzte?.title}) würde auslösen:</p>
+            <p className="mt-1 text-[13.5px]">
               <span className="font-medium">{trainingsUrteil.kind}</span> —{" "}
               {trainingsUrteil.needsLlm ? "Modellaufruf" : "Regel-Nachricht ohne Tokens"}
             </p>
             {trainingsUrteil.message && (
-              <p className="mt-1 text-xs italic text-zinc-500">&bdquo;{trainingsUrteil.message}&ldquo;</p>
+              <p className="mt-1 text-[12.5px] italic text-muted">&bdquo;{trainingsUrteil.message}&ldquo;</p>
             )}
           </div>
         )}
@@ -759,23 +765,23 @@ export default async function AdminPage({
         unter="Gerechnet gegen die eigene Norm der letzten 60 Tage. Nur ein Alarm rechtfertigt eine ungefragte Nachricht — ein Hinweis wird nur mitgeführt."
       >
         {state.alerts.length === 0 ? (
-          <p className="text-sm text-zinc-500">
+          <p className="text-[13.5px] text-muted">
             Nichts ausserhalb der Norm{state.healthDays.length < 8 ? " (noch zu wenig Vergleichstage)" : ""}.
           </p>
         ) : (
           state.alerts.map((a) => (
-            <div key={a.key} className="border-b border-surface-border py-2 text-sm last:border-0">
+            <div key={a.key} className="border-b border-hairline py-2 text-[13.5px] last:border-0">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-medium">{a.titel}</span>
                 <span className={a.level === "alarm" ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"}>
                   {a.level === "alarm" ? "Alarm" : "Hinweis"}
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-zinc-500">{a.detail}</p>
+              <p className="mt-0.5 text-[12.5px] text-muted">{a.detail}</p>
             </div>
           ))
         )}
-        <p className="mt-3 text-xs text-zinc-500">
+        <p className="mt-3 text-[12.5px] text-muted">
           Überlastung: <span className="font-medium">{state.overload.level}</span>
           {state.overload.activeCount > 0 ? ` · ${state.overload.activeCount} Signal(e)` : ""} · Verletzungsrisiko{" "}
           {state.injuryRisk.score}/100 ({state.injuryRisk.label})
@@ -808,7 +814,7 @@ export default async function AdminPage({
             ton={v.spanne === "GAR NICHT" ? "schlecht" : v.vollstaendig ? "gut" : "warn"}
           />
         ))}
-        <p className="mt-3 text-xs text-zinc-500">
+        <p className="mt-3 text-[12.5px] text-muted">
           Die Spanne ist das Fenster, in dem ein Tick die Nachricht auslöst — nicht die Dauer. Gesendet wird beim
           ersten Tick darin, danach sperrt das Tagesdatum. &bdquo;Ohne Schlafzahlen&ldquo; heisst: die Notbremse
           greift, weil bis kurz vor Fensterende nichts Vollständiges vorlag.
@@ -822,9 +828,9 @@ export default async function AdminPage({
             name="frage"
             defaultValue={frage ?? ""}
             placeholder="Testfrage, z.B. mein Knie zwickt beim Laufen"
-            className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+            className="min-w-0 flex-1 rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
           />
-          <button type="submit" className="rounded-full border border-surface-border px-4 text-xs">
+          <button type="submit" className="inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:border-rule disabled:opacity-60">
             Auswahl prüfen
           </button>
         </form>
@@ -836,8 +842,8 @@ export default async function AdminPage({
           v={`${state.memory.reduce((s, m) => s + m.content.length, 0)} Zeichen (~${Math.round(state.memory.reduce((s, m) => s + m.content.length, 0) / 3.6)} Tokens)`}
         />
         <details className="mt-2">
-          <summary className="cursor-pointer text-xs text-brand">Ausgewählte Einträge ansehen</summary>
-          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-xl bg-zinc-100 p-3 text-xs dark:bg-zinc-900">
+          <summary className="cursor-pointer text-[12.5px] text-brand">Ausgewählte Einträge ansehen</summary>
+          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-[6px] bg-surface-2 p-3 font-[family-name:var(--font-mono)] text-[12px] leading-relaxed text-ink">
             {memory.text}
           </pre>
         </details>
@@ -854,9 +860,9 @@ export default async function AdminPage({
             name="nachricht"
             defaultValue={nachricht ?? ""}
             placeholder="z.B. ok, danke, /status oder 7"
-            className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+            className="min-w-0 flex-1 rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
           />
-          <button type="submit" className="rounded-full border border-surface-border px-4 text-xs">
+          <button type="submit" className="inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:border-rule disabled:opacity-60">
             Prüfen
           </button>
         </form>
@@ -864,9 +870,9 @@ export default async function AdminPage({
           schnell ? (
             <>
               <Zeile k="Ohne Modell beantwortbar" v={`ja (${schnell.art})`} ton="gut" />
-              <pre className="mt-2 whitespace-pre-wrap rounded-xl bg-emerald-500/10 p-3 text-xs">{schnell.text}</pre>
+              <pre className="mt-2 whitespace-pre-wrap rounded-[6px] bg-surface-2 p-3 text-[12.5px] leading-relaxed text-ink">{schnell.text}</pre>
               {schnell.rpe && (
-                <p className="mt-1 text-xs text-zinc-500">
+                <p className="mt-1 text-[12.5px] text-muted">
                   Würde ausserdem RPE {schnell.rpe.wert} auf der Einheit {schnell.rpe.activityId.slice(0, 8)}… speichern.
                 </p>
               )}
@@ -875,7 +881,7 @@ export default async function AdminPage({
             <Zeile k="Ohne Modell beantwortbar" v="nein — geht an das Modell" ton="warn" />
           )
         ) : (
-          <p className="text-sm text-zinc-500">
+          <p className="text-[13.5px] text-muted">
             Greift bei: Quittungen (ok, danke, 👍), /plan, /status, /hilfe und einer blanken Zahl als Antwort auf die
             Frage nach dem Empfinden.
           </p>
@@ -884,7 +890,7 @@ export default async function AdminPage({
 
       <Karte titel="Ungefragt verschickt" unter="Jede Zeile ist eine reservierte Nachricht. Doppelte sind dadurch ausgeschlossen.">
         {benachrichtigungen.length === 0 ? (
-          <p className="text-sm text-zinc-500">Noch nichts verschickt.</p>
+          <p className="text-[13.5px] text-muted">Noch nichts verschickt.</p>
         ) : (
           benachrichtigungen.map((n) => (
             <Zeile
@@ -902,7 +908,7 @@ export default async function AdminPage({
           kaputtes Feld-Mapping. */}
       <Karte titel="Garmin-Kennzahlen" unter="Direkt von der Uhr gemessen — getrennt von unserer eigenen Rechnung.">
         {!garminSnap ? (
-          <p className="text-sm text-zinc-500">Kein Garmin-Schnappschuss vorhanden (nicht verbunden oder noch nie synchronisiert).</p>
+          <p className="text-[13.5px] text-muted">Kein Garmin-Schnappschuss vorhanden (nicht verbunden oder noch nie synchronisiert).</p>
         ) : (
           <>
             <Zeile k="Stand" v={garminSnap.date} ton={garminSnap.date === heuteLokal ? "gut" : "warn"} />
@@ -1035,7 +1041,7 @@ export default async function AdminPage({
         unter="Was die automatische Pruefung zuletzt getan hat — und wenn nichts, warum nicht."
       >
         {!letzterLauf ? (
-          <p className="text-sm text-zinc-500">
+          <p className="text-[13.5px] text-muted">
             Noch kein Lauf protokolliert. Erscheint, sobald der Hintergrund-Cron oder ein Seitenaufruf die
             Pruefung ausgeloest hat.
           </p>
@@ -1119,7 +1125,7 @@ export default async function AdminPage({
         unter="Was die iOS-App zuletzt geliefert hat, wie viel im Tresor liegt und welche Typen nie ankommen."
       >
         {!syncApp && (!tresor || tresor.zeilen === 0) ? (
-          <p className="text-sm text-zinc-500">Noch nichts von der Sync-App — sie ist fuer dieses Konto nicht gekoppelt oder hat noch nie geliefert.</p>
+          <p className="text-[13.5px] text-muted">Noch nichts von der Sync-App — sie ist fuer dieses Konto nicht gekoppelt oder hat noch nie geliefert.</p>
         ) : (
           <>
             {syncApp && syncAlterMin != null && (
@@ -1188,7 +1194,7 @@ export default async function AdminPage({
                         />
                       ))}
                     {nie.length > 0 && (
-                      <p className="mt-2 text-xs text-zinc-500">
+                      <p className="mt-2 text-[12.5px] text-muted">
                         Nie gesehen (Auszug): {nie.slice(0, 12).map((z) => kurz(z.type)).join(", ")}
                         {nie.length > 12 ? ` und ${nie.length - 12} weitere` : ""}. Ein Typ, den das Geraet nicht misst, steht hier zu Recht — ein Typ wie Schlaf oder Ruhepuls nicht.
                         {nie.some((z) => hkTyp(z.type)?.zyklus) ? " Zyklus-Typen erscheinen erst mit Einwilligung." : ""}
@@ -1209,30 +1215,30 @@ export default async function AdminPage({
         titel="Installation gesamt"
         unter={`Alle Athleten zusammen im laufenden Monat. Ab der Grenze laeuft alles auf dem guenstigsten Modell, ungefragte Nachrichten pausieren — ausser dem Gesundheitsalarm.`}
       >
-        <div className="space-y-4 text-sm">
+        <div className="space-y-4 text-[13.5px]">
           <div>
             <div className="flex items-baseline justify-between">
               <span className="font-medium">
-                {formatUsd(gesamt.ausgegebenUsd)} <span className="text-zinc-500">von {formatUsd(gesamt.grenzeUsd)}</span>
+                {formatUsd(gesamt.ausgegebenUsd)} <span className="text-muted">von {formatUsd(gesamt.grenzeUsd)}</span>
               </span>
-              <span className="text-xs text-zinc-500">{Math.round(gesamt.anteil * 100)} %</span>
+              <span className="text-[12.5px] text-muted">{Math.round(gesamt.anteil * 100)} %</span>
             </div>
-            <div className="mt-1 h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
               <div
-                className={`h-full ${gesamt.anteil >= 1 ? "bg-rose-500" : gesamt.anteil >= 0.8 ? "bg-amber-500" : "bg-emerald-500"}`}
+                className={`h-full ${gesamt.anteil >= 1 ? "bg-rose-500" : gesamt.anteil >= 0.8 ? "bg-amber-500" : "bg-brand"}`}
                 style={{ width: `${Math.min(100, Math.round(gesamt.anteil * 100))}%` }}
               />
             </div>
             {gesamt.anteil >= 1 && (
-              <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+              <p className="mt-2 border-l-2 border-rose-500 pl-3 text-[12.5px] text-ink">
                 Grenze erreicht: alles laeuft auf dem guenstigsten Modell, ungefragte Nachrichten pausieren. Aendern
                 ueber COACH_GESAMT_BUDGET_USD.
               </p>
             )}
           </div>
 
-          <div className="border-t border-surface-border pt-3">
-            <p className="mb-2 text-xs text-zinc-500">
+          <div className="border-t border-hairline pt-3">
+            <p className="mb-2 text-[12.5px] text-muted">
               {einladungPflicht
                 ? "Ohne gueltigen Code ist keine Registrierung moeglich. Ein Code gilt genau einmal."
                 : "Die Registrierung ist zurzeit OFFEN (COACH_INVITE_REQUIRED=0) — Codes werden nicht verlangt."}
@@ -1241,22 +1247,22 @@ export default async function AdminPage({
               <input
                 name="notiz"
                 placeholder="Fuer wen? (nur zur Orientierung)"
-                className="min-w-48 flex-1 rounded-lg border border-surface-border bg-surface px-2 py-1 text-sm"
+                className="min-w-0 flex-1 basis-[12rem] rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
               />
               <SubmitButton pendingText="Erzeuge…">Code erzeugen</SubmitButton>
             </form>
             {einladungen.length > 0 && (
               <ul className="mt-3 space-y-1">
                 {einladungen.map((e) => (
-                  <li key={e.code} className="flex items-center justify-between gap-2 text-xs">
-                    <span className={e.usedAt ? "text-zinc-400 line-through" : "font-mono font-medium"}>{e.code}</span>
-                    <span className="flex-1 truncate text-zinc-500">{e.notiz ?? ""}</span>
+                  <li key={e.code} className="flex items-center justify-between gap-2 text-[12.5px]">
+                    <span className={e.usedAt ? "text-faint line-through" : "font-[family-name:var(--font-mono)] font-medium text-ink"}>{e.code}</span>
+                    <span className="min-w-0 flex-1 truncate text-muted">{e.notiz ?? ""}</span>
                     {e.usedAt ? (
-                      <span className="text-zinc-400">eingeloest</span>
+                      <span className="text-faint">eingeloest</span>
                     ) : (
                       <form action={widerrufeEinladungAction}>
                         <input type="hidden" name="code" value={e.code} />
-                        <button className="text-rose-600 hover:underline dark:text-rose-400">zurueckziehen</button>
+                        <button className="text-[12.5px] text-rose-600 underline decoration-hairline underline-offset-[3px] dark:text-rose-400">zurueckziehen</button>
                       </form>
                     )}
                   </li>
@@ -1281,20 +1287,20 @@ export default async function AdminPage({
                 ? "bg-amber-500"
                 : lage.kurzfassen
                   ? "bg-yellow-400"
-                  : "bg-emerald-500";
+                  : "bg-brand";
             return (
-              <div className="space-y-4 text-sm">
+              <div className="space-y-4 text-[13.5px]">
                 <div>
                   <div className="flex items-baseline justify-between">
                     <span className="font-medium">
-                      {formatUsd(nutzung.monatUsd)} <span className="text-zinc-500">von {formatUsd(BUDGET_USD)}</span>
+                      {formatUsd(nutzung.monatUsd)} <span className="text-muted">von {formatUsd(BUDGET_USD)}</span>
                     </span>
-                    <span className="text-xs text-zinc-500">heute {formatUsd(nutzung.tagUsd)} · {nutzung.aufrufe} Aufrufe</span>
+                    <span className="text-[12.5px] text-muted">heute {formatUsd(nutzung.tagUsd)} · {nutzung.aufrufe} Aufrufe</span>
                   </div>
-                  <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
                     <div className={`h-full ${farbe}`} style={{ width: `${Math.min(100, prozent)}%` }} />
                   </div>
-                  <p className="mt-1 text-xs text-zinc-500">
+                  <p className="mt-1 text-[12.5px] text-muted">
                     {prozent}% —{" "}
                     {lage.erschoepft
                       ? "Budget aufgebraucht: nur noch eine Antwort pro Tag."
@@ -1308,15 +1314,15 @@ export default async function AdminPage({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <p className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">Nach Modell</p>
+                    <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.11em] text-muted">Nach Modell</p>
                     {nutzung.proModell.length === 0 ? (
-                      <p className="text-xs text-zinc-400">Noch keine Aufrufe diesen Monat.</p>
+                      <p className="text-[12.5px] text-faint">Noch keine Aufrufe diesen Monat.</p>
                     ) : (
                       <ul className="space-y-1">
                         {nutzung.proModell.map((m) => (
-                          <li key={m.model} className="flex justify-between tabular-nums">
+                          <li key={m.model} className="flex justify-between tnum">
                             <span>{modellKurz(m.model)}</span>
-                            <span className="text-zinc-500">
+                            <span className="text-muted">
                               {m.aufrufe}× · {formatUsd(m.usd)}
                             </span>
                           </li>
@@ -1325,15 +1331,15 @@ export default async function AdminPage({
                     )}
                   </div>
                   <div>
-                    <p className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">Nach Zweck</p>
+                    <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.11em] text-muted">Nach Zweck</p>
                     {nutzung.proEtikett.length === 0 ? (
-                      <p className="text-xs text-zinc-400">—</p>
+                      <p className="text-[12.5px] text-faint">—</p>
                     ) : (
                       <ul className="space-y-1">
                         {nutzung.proEtikett.slice(0, 6).map((e) => (
-                          <li key={e.label} className="flex justify-between tabular-nums">
+                          <li key={e.label} className="flex justify-between tnum">
                             <span>{e.label}</span>
-                            <span className="text-zinc-500">
+                            <span className="text-muted">
                               {e.aufrufe}× · {formatUsd(e.usd)}
                             </span>
                           </li>
@@ -1343,16 +1349,16 @@ export default async function AdminPage({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-4 border-t border-surface-border pt-3 text-xs text-zinc-500">
+                <div className="flex flex-wrap gap-4 border-t border-hairline pt-3 text-[12.5px] text-muted">
                   <span>
                     Cache-Trefferquote:{" "}
-                    <strong className="text-zinc-700 dark:text-zinc-300">
+                    <strong className="text-ink">
                       {nutzung.cacheTrefferQuote === null ? "—" : `${Math.round(nutzung.cacheTrefferQuote * 100)}%`}
                     </strong>
                   </span>
                   <span>
                     Ø Tokens pro Aufruf:{" "}
-                    <strong className="text-zinc-700 dark:text-zinc-300">
+                    <strong className="text-ink">
                       {nutzung.tokensProAufruf === null ? "—" : Math.round(nutzung.tokensProAufruf).toLocaleString("de-CH")}
                     </strong>
                   </span>
@@ -1360,7 +1366,7 @@ export default async function AdminPage({
 
                 {/* Rueckfall-Zaehler: ein Wechsel soll die AUSNAHME sein. */}
                 {nutzung.rueckfaelle.length > 0 ? (
-                  <div className="rounded-xl bg-amber-500/10 px-3 py-2 text-xs">
+                  <div className="border-l-2 border-amber-500 pl-3 text-[12.5px] text-ink">
                     <p className="mb-1 font-medium text-amber-800 dark:text-amber-300">
                       Rückfälle auf einen anderen Anbieter ({nutzung.rueckfaelle.reduce((a, r) => a + r.anzahl, 0)} diesen Monat)
                     </p>
@@ -1376,15 +1382,15 @@ export default async function AdminPage({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-zinc-500">Kein Rückfall auf einen anderen Anbieter diesen Monat.</p>
+                  <p className="text-[12.5px] text-muted">Kein Rückfall auf einen anderen Anbieter diesen Monat.</p>
                 )}
 
                 {nutzung.letzte.length > 0 && (
-                  <details className="text-xs">
-                    <summary className="cursor-pointer text-zinc-500">Letzte {nutzung.letzte.length} Aufrufe</summary>
+                  <details className="text-[12.5px]">
+                    <summary className="cursor-pointer text-muted hover:text-ink">Letzte {nutzung.letzte.length} Aufrufe</summary>
                     <div className="mt-2 overflow-x-auto">
-                      <table className="w-full tabular-nums">
-                        <thead className="text-left text-zinc-400">
+                      <table className="w-full tnum">
+                        <thead className="text-left text-faint">
                           <tr>
                             <th className="pr-3 font-normal">Zeit</th>
                             <th className="pr-3 font-normal">Modell</th>
@@ -1407,7 +1413,7 @@ export default async function AdminPage({
                           ))}
                         </tbody>
                       </table>
-                      <p className="mt-2 text-zinc-400">Rot = teurer als 0.10 $ (steht auch als Warnung im Server-Log).</p>
+                      <p className="mt-2 text-faint">Rot = teurer als 0.10 $ (steht auch als Warnung im Server-Log).</p>
                     </div>
                   </details>
                 )}
@@ -1422,18 +1428,18 @@ export default async function AdminPage({
         unter={`Was der Coach online nachgeschlagen hat. Ergebnisse gelten ${GELTUNG_TAGE.wissenschaft} Tage (Fachliteratur) bzw. ${GELTUNG_TAGE.sache} Tag (Sachfragen); Fehlschlaege und persoenliche Fragen kommen gar nicht erst hinein.`}
       >
         {recherche.eintraege === 0 ? (
-          <p className="text-sm text-zinc-500">
+          <p className="text-[13.5px] text-muted">
             Noch nichts nachgeschlagen. Der Speicher fuellt sich, sobald der Coach das erste Mal
-            <code className="mx-1 rounded bg-zinc-100 px-1 dark:bg-zinc-800">consult_framework</code>
+            <code className="mx-1 rounded-[4px] bg-surface-2 px-1 font-[family-name:var(--font-mono)] text-[12px]">consult_framework</code>
             mit einer Frage statt einer Abschnittsnummer aufruft.
           </p>
         ) : (
           <div className="space-y-3">
-            <p className="text-sm">
+            <p className="text-[13.5px]">
               <strong>{recherche.eintraege}</strong> {recherche.eintraege === 1 ? "Eintrag" : "Eintraege"},{" "}
               <strong>{recherche.treffer}</strong>× wiederverwendet
               {recherche.treffer === 0 && (
-                <span className="text-zinc-500"> — noch keine Ersparnis, jede Frage kam bisher nur einmal</span>
+                <span className="text-muted"> — noch keine Ersparnis, jede Frage kam bisher nur einmal</span>
               )}
               .
             </p>
@@ -1445,18 +1451,18 @@ export default async function AdminPage({
               Dokument vergraben.
             */}
             {recherche.eintraege < 10 && (
-              <p className="text-xs text-zinc-500">
+              <p className="text-[12.5px] text-muted">
                 Ungefragte Recherche wurde geprüft und bewusst nicht gebaut (kein Bedarf, und sie würde das
                 Zeitbudget des Morgengrusses sprengen). Neu zu bewerten wäre das erst ab <strong>10 Einträgen</strong>{" "}
                 mit einer Trefferquote über 0 — also wenn Athleten wirklich regelmässig nachfragen.
               </p>
             )}
-            <ul className="space-y-1 text-sm">
+            <ul className="space-y-1 text-[13.5px]">
               {recherche.zeilen.map((z, i) => (
-                <li key={i} className="flex flex-wrap items-baseline gap-x-2 border-b border-zinc-100 pb-1 dark:border-zinc-800">
-                  <span className="font-mono text-xs text-zinc-500">{z.art === "wissenschaft" ? "Lit." : "Web"}</span>
+                <li key={i} className="flex flex-wrap items-baseline gap-x-2 border-b border-hairline pb-1">
+                  <span className="font-mono text-[12.5px] text-muted">{z.art === "wissenschaft" ? "Lit." : "Web"}</span>
                   <span className="flex-1">{z.suchbegriff}</span>
-                  <span className="text-xs text-zinc-500">
+                  <span className="text-[12.5px] text-muted">
                     {z.treffer > 0 ? `${z.treffer}× genutzt` : "noch nicht wiederverwendet"}
                     {z.alterTage > 0 && `, ${z.alterTage} T alt`}
                   </span>
@@ -1469,7 +1475,7 @@ export default async function AdminPage({
 
       <Karte titel="Letzter Wortwechsel" unter="Was die letzte Nachricht dieses Athleten an Aufrufen und Tokens gekostet hat.">
         {!letzterTurn ? (
-          <p className="text-sm text-zinc-500">Noch kein Wortwechsel protokolliert.</p>
+          <p className="text-[13.5px] text-muted">Noch kein Wortwechsel protokolliert.</p>
         ) : (
           (() => {
             const t = letzterTurn;
@@ -1538,10 +1544,10 @@ export default async function AdminPage({
                       ton={t.kontext.heuteAufgezeichnet ? "gut" : undefined}
                     />
                     <details className="mt-1">
-                      <summary className="cursor-pointer text-xs text-zinc-500">
+                      <summary className="cursor-pointer text-[12.5px] text-muted hover:text-ink">
                         Abschnitte im Einzelnen
                       </summary>
-                      <ul className="mt-1 space-y-0.5 text-xs text-zinc-500">
+                      <ul className="mt-1 space-y-0.5 text-[12.5px] text-muted">
                         {[...t.kontext.abschnitte]
                           .sort((a, b) => b.zeichen - a.zeichen)
                           .map((a) => (
@@ -1569,24 +1575,24 @@ export default async function AdminPage({
         }`}
       >
         {fehler && (
-          <p className="mb-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-400">
+          <p className="mb-3 border-l-2 border-rose-500 pl-3 text-[13px] text-ink">
             Nicht gespeichert — {fehler}
           </p>
         )}
 
         {/* ── TROCKENLAUF ────────────────────────────────────────────────── */}
-        <div className="mb-4 rounded-2xl border border-zinc-200 bg-zinc-50/60 p-3 dark:border-zinc-800 dark:bg-zinc-900/40">
-          <p className="mb-2 text-sm font-medium">
+        <div className="mb-4 border-y border-hairline py-3">
+          <p className="mb-2 text-[13.5px] font-medium">
             {probeWahl ? "Probelauf — noch NICHT gespeichert" : "Was gilt gerade — Trockenlauf"}
           </p>
-          <p className="mb-3 text-xs text-zinc-500">
+          <p className="mb-3 text-[12.5px] text-muted">
             Rein gerechnet, ohne einen einzigen Modellaufruf. Zeigt für jeden Aufgabentyp das
             tatsächlich aufgelöste Modell und woher die Entscheidung kommt.
             {probeWahl ? " Diese Ansicht rechnet mit den Werten aus dem Formular unten, nicht mit den gespeicherten." : ""}
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-zinc-500">
+            <table className="w-full text-left text-[12.5px]">
+              <thead className="text-muted">
                 <tr>
                   <th className="py-1 pr-3 font-normal">Aufgabe</th>
                   <th className="py-1 pr-3 font-normal">Modell</th>
@@ -1597,24 +1603,24 @@ export default async function AdminPage({
               </thead>
               <tbody>
                 {trockenlauf.map(({ typ, r }) => (
-                  <tr key={typ} className="border-t border-zinc-200 dark:border-zinc-800">
+                  <tr key={typ} className="border-t border-hairline">
                     <td className="py-1.5 pr-3 font-mono">{typ}</td>
                     <td className="py-1.5 pr-3">{modellLabel(r.entscheidung.modelKey)}</td>
-                    <td className="py-1.5 pr-3 text-zinc-500">{r.entscheidung.provider}</td>
+                    <td className="py-1.5 pr-3 text-muted">{r.entscheidung.provider}</td>
                     <td className="py-1.5 pr-3">
                       <span
                         className={
                           r.entscheidung.herkunft === "capability_lock"
-                            ? "rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-400"
+                            ? "rounded-[4px] bg-amber-500/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-400"
                             : r.entscheidung.herkunft === "code_default"
-                              ? "text-zinc-500"
-                              : "rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-400"
+                              ? "text-muted"
+                              : "rounded-[4px] bg-[color:var(--brand-tint)] px-1.5 py-0.5 text-brand"
                         }
                       >
                         {r.entscheidung.herkunft}
                       </span>
                     </td>
-                    <td className="py-1.5 text-zinc-500">
+                    <td className="py-1.5 text-muted">
                       {r.entscheidung.grund}
                       {r.entscheidung.verworfen && (
                         <span className="block text-amber-700 dark:text-amber-400">
@@ -1628,7 +1634,7 @@ export default async function AdminPage({
             </table>
           </div>
         </div>
-        <p className="mb-3 text-xs text-zinc-500">
+        <p className="mb-3 text-[12.5px] text-muted">
           Ein Modell von einem anderen Anbieter wirkt bei allen fünf Feldern — seit Phase 3 auch bei Bildern
           und der PDF-Auswertung (GLM versteht Bilder; PDFs liest bei OpenRouter ein Parser vor dem Modell).
           Modelle ohne Bildverständnis (DeepSeek) sind für das Bild-Feld gesperrt — die Sperre greift auch
@@ -1645,21 +1651,21 @@ export default async function AdminPage({
 
         <form action={saveModelChoiceAction} className="space-y-3">
           <input type="hidden" name="userId" value={gewaehlt.userId} />
-          <p className="text-xs font-medium">Für {gewaehlt.name}</p>
+          <p className="text-[12.5px] font-medium">Für {gewaehlt.name}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {MODELL_FELDER.map((feld) => {
               const t = FELD_TEXTE[feld];
               const eigen = wahlAthlet[feld] ?? "";
               return (
                 <div key={feld}>
-                  <label className="mb-1 block text-xs font-medium" htmlFor={`modell_${feld}`}>
+                  <label className="mb-1 block text-[12.5px] font-medium" htmlFor={`modell_${feld}`}>
                     {t.label}
                   </label>
                   <select
                     id={`modell_${feld}`}
                     name={`modell_${feld}`}
                     defaultValue={eigen}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                    className="w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
                   >
                     <option value="">
                       {wahlGlobal[feld] ? `Global: ${modellLabel(wahlGlobal[feld]!)}` : "Vorgabe aus dem Code"}
@@ -1670,14 +1676,14 @@ export default async function AdminPage({
                       </option>
                     ))}
                   </select>
-                  <p className="mt-0.5 text-[11px] text-zinc-500">{t.hilfe}</p>
+                  <p className="mt-0.5 text-[11px] text-muted">{t.hilfe}</p>
                   {/* Das EFFEKTIV aufgelöste Modell samt Herkunft — vorher stand hier
                       nur der gespeicherte Wert, und ein leeres Feld sagte gar nichts. */}
                   {feldWirkung(feld).map((e) => (
                     <p key={e.taskTyp} className="mt-0.5 text-[11px]">
-                      <span className="text-zinc-400">{FELD_AUFGABEN[feld].length > 1 ? `${e.taskTyp}: ` : "gilt: "}</span>
-                      <strong className="text-zinc-700 dark:text-zinc-300">{modellLabel(e.modelKey)}</strong>
-                      <span className="text-zinc-500"> — {HERKUNFT_TEXT[e.herkunft] ?? e.herkunft}</span>
+                      <span className="text-faint">{FELD_AUFGABEN[feld].length > 1 ? `${e.taskTyp}: ` : "gilt: "}</span>
+                      <strong className="text-ink">{modellLabel(e.modelKey)}</strong>
+                      <span className="text-muted"> — {HERKUNFT_TEXT[e.herkunft] ?? e.herkunft}</span>
                       {e.verworfen && (
                         <span className="block text-amber-700 dark:text-amber-400">
                           {modellLabel(e.verworfen.modelKey)} verworfen: {e.verworfen.grund}
@@ -1692,7 +1698,7 @@ export default async function AdminPage({
           <div className="flex flex-wrap items-center gap-2">
             <SubmitButton
               pendingText="Wird gespeichert…"
-              className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
+              className="inline-flex items-center rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60"
             >
               Für diesen Athleten speichern
             </SubmitButton>
@@ -1701,31 +1707,31 @@ export default async function AdminPage({
             <button
               type="submit"
               formAction={dryRunModelChoiceAction}
-              className="rounded-full border border-zinc-300 px-4 py-1.5 text-xs font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              className="inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:border-rule disabled:opacity-60"
             >
               Ohne zu speichern prüfen
             </button>
             {probe && (
-              <a href={`/admin?u=${gewaehlt.userId}`} className="text-xs text-zinc-500 underline">
+              <a href={`/admin?u=${gewaehlt.userId}`} className="text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink">
                 Probe verwerfen
               </a>
             )}
           </div>
         </form>
 
-        <form action={saveGlobalModelChoiceAction} className="mt-5 space-y-3 border-t border-surface-border pt-4">
-          <p className="text-xs font-medium">Globale Vorgabe — gilt für alle ohne eigenen Wert</p>
+        <form action={saveGlobalModelChoiceAction} className="mt-5 space-y-3 border-t border-hairline pt-4">
+          <p className="text-[12.5px] font-medium">Globale Vorgabe — gilt für alle ohne eigenen Wert</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {MODELL_FELDER.map((feld) => (
               <div key={feld}>
-                <label className="mb-1 block text-xs font-medium" htmlFor={`global_${feld}`}>
+                <label className="mb-1 block text-[12.5px] font-medium" htmlFor={`global_${feld}`}>
                   {FELD_TEXTE[feld].label}
                 </label>
                 <select
                   id={`global_${feld}`}
                   name={`global_${feld}`}
                   defaultValue={wahlGlobal[feld] ?? ""}
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                  className="w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
                 >
                   <option value="">Vorgabe aus dem Code</option>
                   {MODELLE.filter((m) => m.waehlbar !== false && (feld !== "bild" || m.bilder)).map((m) => (
@@ -1739,15 +1745,15 @@ export default async function AdminPage({
           </div>
           <SubmitButton
             pendingText="Wird gespeichert…"
-            className="rounded-full border border-surface-border px-4 py-1.5 text-xs font-medium hover:bg-surface-hover disabled:opacity-60"
+            className="inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:border-rule disabled:opacity-60"
           >
             Globale Vorgabe speichern
           </SubmitButton>
         </form>
 
         {wahlenAlle.size > 0 && (
-          <div className="mt-5 border-t border-surface-border pt-4">
-            <p className="mb-2 text-xs font-medium">Hinterlegt für {wahlenAlle.size} Athleten</p>
+          <div className="mt-5 border-t border-hairline pt-4">
+            <p className="mb-2 text-[12.5px] font-medium">Hinterlegt für {wahlenAlle.size} Athleten</p>
             {athleten
               .filter((a) => wahlenAlle.has(a.userId))
               .map((a) => {
@@ -1760,13 +1766,13 @@ export default async function AdminPage({
           </div>
         )}
 
-        <form action={resetAllModelsAction} className="mt-5 border-t border-surface-border pt-4">
-          <p className="mb-2 text-xs text-zinc-500">
+        <form action={resetAllModelsAction} className="mt-5 border-t border-hairline pt-4">
+          <p className="mb-2 text-[12.5px] text-muted">
             Notausgang: setzt ALLE Athleten und die globale Vorgabe zurück auf die im Code hinterlegte Wahl.
           </p>
           <SubmitButton
             pendingText="Wird zurückgesetzt…"
-            className="rounded-full bg-rose-600 px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-60"
+            className="inline-flex items-center rounded-full bg-rose-600 px-4 py-1.5 text-[13px] font-medium text-white transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60"
           >
             Alle zurück auf die Code-Vorgabe
           </SubmitButton>
@@ -1775,12 +1781,12 @@ export default async function AdminPage({
 
       <Karte titel="Stellschrauben" unter="Gelten für alle Athleten. Leer lassen heisst: Vorgabe aus dem Code.">
         {fehler && (
-          <p className="mb-3 rounded-xl bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-400">
+          <p className="mb-3 border-l-2 border-rose-500 pl-3 text-[13px] text-ink">
             Nicht gespeichert — {fehler}
           </p>
         )}
         {gespeichert && !fehler && (
-          <p className="mb-3 rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400">
+          <p className="mb-3 border-l-2 border-brand pl-3 text-[13px] text-ink">
             Gespeichert. Gilt ab dem nächsten Hintergrund-Lauf.
           </p>
         )}
@@ -1792,8 +1798,8 @@ export default async function AdminPage({
               const standard = STANDARD_ENGINE_SETTINGS[key];
               return (
                 <div key={key}>
-                  <label className="mb-1 block text-xs font-medium" htmlFor={key}>
-                    {t.label} <span className="text-zinc-400">({t.einheit})</span>
+                  <label className="mb-1 block text-[12.5px] font-medium" htmlFor={key}>
+                    {t.label} <span className="text-faint">({t.einheit})</span>
                   </label>
                   <input
                     id={key}
@@ -1801,9 +1807,9 @@ export default async function AdminPage({
                     type="number"
                     step="any"
                     defaultValue={aktuell}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+                    className="w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
                   />
-                  <p className="mt-0.5 text-[11px] text-zinc-500">
+                  <p className="mt-0.5 text-[11px] text-muted">
                     {t.hilfe}
                     {aktuell !== standard ? ` · Vorgabe: ${standard}` : ""}
                   </p>
@@ -1814,11 +1820,11 @@ export default async function AdminPage({
           <div className="flex items-center gap-3">
             <SubmitButton
               pendingText="Wird gespeichert…"
-              className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90 disabled:opacity-60"
+              className="inline-flex items-center rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60"
             >
               Speichern
             </SubmitButton>
-            <span className="text-[11px] text-zinc-500">
+            <span className="text-[11px] text-muted">
               {meta.updatedAt
                 ? `Zuletzt geändert: ${new Date(meta.updatedAt).toLocaleString("de-CH", { timeZone: "Europe/Zurich" })}`
                 : "Noch nie geändert — es gelten die Vorgaben aus dem Code."}
@@ -1826,7 +1832,7 @@ export default async function AdminPage({
           </div>
         </form>
         <form action={resetEngineSettingsAction} className="mt-2">
-          <button type="submit" className="text-xs text-zinc-500 underline hover:text-brand">
+          <button type="submit" className="text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink">
             Auf Vorgaben zurücksetzen
           </button>
         </form>
@@ -1853,10 +1859,10 @@ export default async function AdminPage({
         unter="Löscht das gewählte Konto KOMPLETT und unwiderruflich — Profil, Verbindungen samt Tokens, Aktivitäten, Gesundheitsdaten, Pläne, Chat-Verlauf, Mahlzeiten, Gedächtnis, Wettkämpfe. Zur Bestätigung die E-Mail-Adresse des Kontos exakt eintippen."
       >
         {geloescht && (
-          <p className="mb-3 rounded-lg bg-brand/10 px-3 py-2 text-xs text-brand">Konto {geloescht} wurde komplett gelöscht.</p>
+          <p className="mb-3 border-l-2 border-brand pl-3 text-[12.5px] text-ink">Konto {geloescht} wurde komplett gelöscht.</p>
         )}
         {gewaehlt.userId === admin.sub ? (
-          <p className="text-xs text-zinc-500">Das eigene Admin-Konto kann hier nicht gelöscht werden — oben einen anderen Athleten wählen.</p>
+          <p className="text-[12.5px] text-muted">Das eigene Admin-Konto kann hier nicht gelöscht werden — oben einen anderen Athleten wählen.</p>
         ) : (
           <form action={deleteAthleteAction} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="userId" value={gewaehlt.userId} />
@@ -1864,11 +1870,11 @@ export default async function AdminPage({
               name="confirmEmail"
               placeholder={gewaehlt.email}
               autoComplete="off"
-              className="rounded-xl border border-rose-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500 dark:border-rose-900 dark:bg-zinc-900"
+              className="rounded-[6px] border border-rose-500 bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:outline-none"
             />
             <button
               type="submit"
-              className="rounded-full bg-rose-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-rose-700"
+              className="inline-flex items-center rounded-full bg-rose-600 px-4 py-1.5 text-[13px] font-medium text-white transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60"
             >
               Konto {gewaehlt.name} endgültig löschen
             </button>

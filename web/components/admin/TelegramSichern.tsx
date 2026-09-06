@@ -15,13 +15,13 @@ export default function TelegramSichern({ gesichert }: { gesichert: boolean }) {
   const [state, action] = useActionState(sichereTelegramWebhookAction, null);
 
   return (
-    <div className="space-y-2 text-sm">
+    <div className="space-y-2 text-[13.5px]">
       {gesichert ? (
-        <p className="rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+        <p className="border-l-2 border-brand pl-3 text-[12.5px] text-ink">
           ✓ Gesichert — Aufrufe ohne gültiges Geheimnis werden abgewiesen.
         </p>
       ) : (
-        <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+        <p className="border-l-2 border-amber-500 pl-3 text-[12.5px] text-ink">
           ⚠️ Noch offen: Wer die Webhook-Adresse kennt, kann eine Nachricht im Namen eines Athleten fälschen — und der
           Coach ändert daraufhin Trainings oder löscht Gedächtnis-Einträge. Ein Klick schliesst das.
         </p>
@@ -31,16 +31,16 @@ export default function TelegramSichern({ gesichert }: { gesichert: boolean }) {
           {gesichert ? "Webhook neu registrieren" : "Telegram-Webhook sichern"}
         </SubmitButton>
       </form>
-      <p className="text-[11px] text-zinc-500">
+      <p className="text-[11.5px] text-muted">
         Registriert den Webhook bei Telegram mit einem Geheimnis, das aus SESSION_SECRET abgeleitet wird — es gibt
         also keine weitere Variable zu pflegen. Danach weist die Route fremde Aufrufe ab.
       </p>
       {state && (
         <p
-          className={`rounded-lg p-2 text-xs ${
+          className={`border-l-2 pl-3 text-[12.5px] text-ink ${
             state.ok
-              ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-              : "bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
+              ? "border-brand"
+              : "border-rose-500"
           }`}
         >
           {state.text}
