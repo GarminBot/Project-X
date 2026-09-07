@@ -95,11 +95,18 @@ const anstoss = erzeugeAnstoss({
   },
 });
 
-/** Typen, die HealthKit beobachten kann — Merkmale haben keinen Observer. */
+/**
+ * Typen, die HealthKit beobachten kann — Merkmale haben keinen Observer, und
+ * Korrelationen bleiben draussen: ihre Bestandteile (systolisch/diastolisch)
+ * stehen selbst in der Liste und wecken die App; eine Registrierung des
+ * Korrelationstyps waere dieselbe Fehlerklasse wie bei der Freigabe
+ * (NSInvalidArgumentException, die Bibliothek faengt sie nicht — siehe
+ * freigabeTypen in lauf.ts).
+ */
 function beobachtbar(types: string[]): string[] {
   return [...new Set(types.filter((t) => {
     const f = familieAus(t);
-    return f === "quantity" || f === "category" || f === "workout" || f === "correlation";
+    return f === "quantity" || f === "category" || f === "workout";
   }))].sort();
 }
 

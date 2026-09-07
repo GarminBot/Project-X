@@ -40,6 +40,19 @@ export type Zustand = {
   letzterHintergrundAt: string | null;
 };
 
+/**
+ * Was HealthKit in requestAuthorization annimmt. Korrelationstypen NICHT:
+ * "Authorization to read the following types is disallowed:
+ * HKCorrelationTypeIdentifierBloodPressure" ist eine NSInvalidArgumentException
+ * — und die Bibliothek faengt sie nicht ab, die App ist sofort weg (Geraet,
+ * 07.09.2026, EXC_BREAKPOINT in CoreModule.requestAuthorization). Gelesen
+ * werden Korrelationen ueber ihre Bestandteile; systolisch/diastolisch stehen
+ * selbst in der Liste, die Korrelations-Abfrage braucht nur deren Freigabe.
+ */
+export function freigabeTypen(types: string[]): string[] {
+  return types.filter((t) => familieAus(t) !== "correlation");
+}
+
 export function leererZustand(): Zustand {
   return {
     anker: {},
@@ -169,7 +182,7 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
   //    welche Typen nie ankommen.
   const neueTypen = z.typesWanted.filter((t) => !z.freigabeGefragt.includes(t));
   if (neueTypen.length > 0) {
-    await o.hk.freigabe(z.typesWanted);
+    await o.hk.freigabe(freigabeTypen(z.typesWanted));
     z = { ...z, freigabeGefragt: [...new Set([...z.freigabeGefragt, ...z.typesWanted])] };
   }
 

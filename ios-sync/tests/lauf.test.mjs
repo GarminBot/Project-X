@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { lauf, leererZustand } = await import("../src/lauf.ts");
+const { freigabeTypen, lauf, leererZustand } = await import("../src/lauf.ts");
 
 const KOPPLUNG = { token: "abcdefghijklmnopqrstuvwx", url: "https://coach.example" };
 const APP = { version: "0.1.0", build: "1", ios: "18.0" };
@@ -226,6 +226,22 @@ test("Korrelationen gehen ueber den eigenen Adapter, nicht als Quantity", async 
   assert.equal(up.batches[0].samples[0].metadata.objekte[0].value, 118);
   assert.equal(r.zustand.anker[typ], "A1");
   assert.equal(r.zustand.zuletztGesehen.correlation, "2026-09-05T07:00:00.000Z");
+});
+
+test("Freigabe fragt nie einen Korrelationstyp an — HealthKit wirft dafuer eine Exception, die die App beendet", async () => {
+  const bp = "HKCorrelationTypeIdentifierBloodPressure";
+  const typen = ["HKQuantityTypeIdentifierBloodPressureSystolic", "HKQuantityTypeIdentifierBloodPressureDiastolic", bp, "HKQuantityTypeIdentifierHeartRate"];
+  assert.deepEqual(freigabeTypen(typen), typen.filter((t) => t !== bp));
+  const hk = hkFake({ [bp]: [{ uuid: "BP1", type: bp, start: "2026-09-05T07:00:00.000Z", end: "2026-09-05T07:00:00.000Z", value: null, metadata: { objekte: [] } }] });
+  const z0 = { ...leererZustand(), typesWanted: typen, typesAktualisiertAt: "2026-09-05T09:00:00Z" };
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: uploadFake(), app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") });
+  assert.equal(hk.freigaben.length, 1);
+  assert.ok(!hk.freigaben[0].includes(bp), "Korrelation nicht in der Freigabe");
+  assert.ok(hk.freigaben[0].includes("HKQuantityTypeIdentifierBloodPressureSystolic"), "die Bestandteile schon");
+  // Gefragt gilt trotzdem als gefragt — sonst fragt jeder Lauf erneut.
+  assert.ok(r.zustand.freigabeGefragt.includes(bp));
+  // Und abgefragt wird die Korrelation weiterhin, ueber ihren eigenen Adapter.
+  assert.ok(hk.aufrufe.some((a) => a.type === bp));
 });
 
 test("Protokoll bleibt bei 50 Eintraegen, der Handshake traegt die letzten 20 mit", async () => {
