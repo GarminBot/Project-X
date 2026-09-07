@@ -12,9 +12,17 @@
 export const SYNC_APP_SCHEMA = "aicoach-sync";
 export const SYNC_APP_NAME = "AI-Coach Sync";
 
-/** Vom Betreiber hinterlegter TestFlight-Einladungslink (Phase 5), sonst null. */
+/**
+ * Der oeffentliche TestFlight-Einladungslink der externen Gruppe, angelegt
+ * am 08.09.2026. Er ist per Definition oeffentlich (Apple verteilt ihn genau
+ * dafuer), darf also im Code stehen; SYNC_APP_TESTFLIGHT_URL ueberschreibt
+ * ihn, falls Apple je einen neuen ausgibt.
+ */
+const TESTFLIGHT_LINK = "https://testflight.apple.com/join/gAkA1J9m";
+
+/** TestFlight-Einladungslink — Umgebungsvariable vor Vorgabe. */
 export function testflightLink(): string | null {
-  return process.env.SYNC_APP_TESTFLIGHT_URL?.trim() || null;
+  return process.env.SYNC_APP_TESTFLIGHT_URL?.trim() || TESTFLIGHT_LINK;
 }
 
 /**
