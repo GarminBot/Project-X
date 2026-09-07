@@ -9,24 +9,54 @@
 // Hintergrund, aber niemand registriert die Observer neu: der Hintergrund
 // laeuft dann nur, solange die App nie beendet wurde.
 //
+// Warum ueber die Objective-C-Laufzeit statt `import ReactNativeHealthkit`:
+// der Import kompilierte (Modulname stimmt), zog aber die Swift-Schnittstelle
+// des Pods und damit das clang-Modul NitroModules ins App-Target — dessen
+// Header brauchen C++ (<functional>), und das App-Target kompiliert Swift ohne
+// C++-Interop. EAS-Build vom 07.09.2026: "'functional' file not found — could
+// not build Objective-C module 'NitroModules'". Die Klasse ist `@objc public`
+// (BackgroundDeliveryManager.swift), heisst zur Laufzeit "<Pod-Modul>.<Klasse>"
+// und laesst sich darum ohne jeden Import ueber NSClassFromString + perform
+// erreichen. Fehlt sie (Bibliothek umbenannt), passiert nichts — aber es
+// steht im Geraete-Log, statt still zu scheitern.
+//
 // Plain JavaScript (CommonJS), KEIN TypeScript: Expo laedt lokale Plugins per
 // require, und ein .ts-Plugin braeuchte einen Transpile-Hook, den es beim
 // Prebuild auf EAS nicht gibt.
 
 "use strict";
 
-const IMPORT_ZEILE = "import ReactNativeHealthkit";
-const AUFRUF = "    BackgroundDeliveryManager.shared.setupBackgroundObservers()\n";
+// Foundation liefert NSClassFromString/NSSelectorFromString/NSLog. In der
+// Vorlage kommt es zwar ueber `import React` mit — aber ausdruecklich ist
+// robuster als "zufaellig re-exportiert", und es zieht kein C++ nach.
+const IMPORT_ZEILE = "import Foundation";
+
+// Pod-Modul "ReactNativeHealthkit" (s.name im Podspec), Klasse ohne @objc(Name).
+const KLASSE = "ReactNativeHealthkit.BackgroundDeliveryManager";
+
+const AUFRUF = [
+  "    // HealthKit Background Delivery: Observer VOR dem JS-Start registrieren.",
+  "    // Ueber die ObjC-Laufzeit, ohne `import ReactNativeHealthkit` — der Import",
+  "    // zieht NitroModules (C++) ins App-Target. Siehe plugins/appDelegateHook.js.",
+  `    if let hkKlasse: AnyClass = NSClassFromString("${KLASSE}"),`,
+  '       let hkManager = (hkKlasse as AnyObject).perform(NSSelectorFromString("shared"))?.takeUnretainedValue() as? NSObject {',
+  '      _ = hkManager.perform(NSSelectorFromString("setupBackgroundObservers"))',
+  "    } else {",
+  '      NSLog("[AI-Coach Sync] BackgroundDeliveryManager nicht gefunden — kein Hintergrund-Start")',
+  "    }",
+  "",
+  "",
+].join("\n");
 
 /**
  * @param {string} contents Inhalt der AppDelegate.swift
  * @returns {{ contents: string, eingefuegt: boolean, grund?: string }}
  */
 function fuegeHealthKitHookEin(contents) {
-  if (contents.includes("setupBackgroundObservers()")) {
+  if (contents.includes("setupBackgroundObservers")) {
     return { contents, eingefuegt: false, grund: "schon vorhanden" };
   }
-  // Erste Zeile im Rumpf von didFinishLaunchingWithOptions — die Signatur ist
+  // Erste Zeilen im Rumpf von didFinishLaunchingWithOptions — die Signatur ist
   // in der SDK-57-Vorlage mehrzeilig, deshalb bis zur oeffnenden Klammer.
   const rumpf = /(func application\([^{]*didFinishLaunchingWithOptions[^{]*\{)\n/;
   if (!rumpf.test(contents)) {
@@ -34,14 +64,10 @@ function fuegeHealthKitHookEin(contents) {
   }
   let out = contents.replace(rumpf, `$1\n${AUFRUF}`);
   // Import hinter der ersten import-Zeile ("internal import Expo" in SDK 57).
-  // Swift verlangt den Modulnamen des Pods: ReactNativeHealthkit. Sollte der
-  // erste EAS-Build mit "no such module" scheitern, diese Zeile entfernen —
-  // der Aufruf selbst braucht den Import nur, wenn die Klasse nicht ohnehin
-  // ueber den Bridging-Header sichtbar ist.
   if (!out.includes(IMPORT_ZEILE)) {
     out = out.replace(/^((?:internal |public )?import [^\n]+\n)/m, `$1${IMPORT_ZEILE}\n`);
   }
   return { contents: out, eingefuegt: true };
 }
 
-module.exports = { fuegeHealthKitHookEin };
+module.exports = { fuegeHealthKitHookEin, KLASSE };

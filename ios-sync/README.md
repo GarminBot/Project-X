@@ -16,7 +16,7 @@ Die Sync-App: liest Apple Health auf dem iPhone und schickt alles an den eigenen
 | `src/anstoss.ts` | Entpreller für Hintergrund-Ereignisse (ein Uhr-Sync weckt Dutzende Typen → ein Lauf) |
 | `src/hintergrund.ts` | Phase 3: Abos auf die eingerichteten Typen, Abgleich der Typenliste nach jedem Lauf, BGTask-Aufgabe, Abschalten beim Entkoppeln |
 | `App.tsx` | Koppeln · Status · Protokoll |
-| `plugins/` | Config-Plugin: AppDelegate-Hook für Background Delivery, `UIBackgroundModes` (plain JS, weil Expo lokale Plugins per `require` lädt) |
+| `plugins/` | Config-Plugin: AppDelegate-Hook für Background Delivery (ruft `BackgroundDeliveryManager` über die ObjC-Laufzeit auf, ohne `import ReactNativeHealthkit` — der Import zog NitroModules/C++ ins App-Target), `UIBackgroundModes` (plain JS, weil Expo lokale Plugins per `require` lädt) |
 | `tests/` | `node:test` ohne React Native — `npm test` |
 
 ## Prüfen ohne iPhone
