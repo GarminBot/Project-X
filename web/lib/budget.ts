@@ -30,6 +30,7 @@
 // Der Gesundheitsalarm bleibt zusaetzlich geschuetzt (`istGeschuetzt`).
 
 import { leseOhneBudgetlimit } from "./repo";
+import { PROBEZEIT_SPERRTEXT, probezeitSperre } from "./probezeit";
 import { leseGesamtkosten, leseKostenlage, type Kostenlage } from "./usage";
 
 /** Monatsbudget pro Athlet in US-Dollar. Ueber Umgebungsvariable aenderbar. */
@@ -301,6 +302,12 @@ export type Entscheid =
  */
 export async function darfChatten(userId: string): Promise<Entscheid> {
   const budget = await leseBudget(userId);
+  // D3a (Probezeit): nach Tag 30 ohne Abo ruhen die Modellaufrufe. Hinter
+  // COACH_PROBEZEIT_AKTIV, standardmaessig AUS — ohne den Schalter kostet die
+  // Zeile nichts, nicht einmal eine Abfrage (lib/probezeit.ts).
+  if (await probezeitSperre(userId)) {
+    return { erlaubt: false, budget, nachricht: PROBEZEIT_SPERRTEXT };
+  }
   if (budget.erschoepft && budget.chatHeute >= 1) {
     return {
       erlaubt: false,
@@ -333,6 +340,11 @@ export async function darfProaktiv(userId: string, label: string): Promise<Entsc
   // Ganzes ueber der Grenze liegt. Ein aufgebrauchtes Budget darf keine
   // Warnung verschlucken; dieselbe Ausnahme wie beim Einzelbudget.
   if (istGeschuetzt(label)) return { erlaubt: true, budget };
+  // D3a (Probezeit): auch die ungefragten Nachrichten ruhen — der geschuetzte
+  // Gesundheitsalarm eine Zeile drueber bleibt, wie beim Budget.
+  if (await probezeitSperre(userId)) {
+    return { erlaubt: false, budget, nachricht: `Probezeit abgelaufen — ${label} ausgesetzt.` };
+  }
   if (await gesamtbudgetUeberschritten()) {
     return { erlaubt: false, budget, nachricht: `Gesamtbudget der Installation erreicht — ${label} ausgesetzt.` };
   }

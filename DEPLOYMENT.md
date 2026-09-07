@@ -133,6 +133,7 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `USDA_API_KEY` | Nährwert-Datenbank für die Essensfoto-Analyse (optional, kostenlos — siehe Schritt 12b) |
 | `CRON_SECRET` | Zufallswert, schützt die Cron-Routen (`/api/cron/*`), die der externe Takt per URL aufruft — siehe Schritt 13 |
 | `INTERNAL_SECRET` | ZWEITER, anderer Zufallswert für die internen Routen (`/api/internal/*`), **für Production UND Preview** — siehe Schritt 12 |
+| `COACH_PROBEZEIT_AKTIV` | **Standard: nicht gesetzt = aus.** `1` schaltet die Probezeit scharf (Onboarding D3a/D4a): nach Tag 30 ab Abschluss der Einrichtung ruhen Coach und proaktive Nachrichten, der Sync läuft 14 Tage weiter, ab Tag 23 zeigt das Dashboard die Restlaufzeit. **Erst mit der Bezahlschranke setzen** — die Bestandskonten wären sonst sofort "abgelaufen" (`lib/probezeit.ts`; die Lage steht ohne Wirkung schon auf `/admin`) |
 
 Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Polar/Suunto/Kalender/Telegram/WhatsApp) folgen in
 den Schritten weiter unten — ohne sie läuft die App bereits (Login,

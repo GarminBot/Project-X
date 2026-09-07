@@ -25,6 +25,7 @@ import {
 } from "@/lib/repo";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
+import { hinweisAnzeigen, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { currentHourZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { dauerText } from "@/lib/zeitformat";
 import { getWeather } from "@/lib/weather";
@@ -170,6 +171,11 @@ export default async function Dashboard({
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
 
   const weather = await getWeather(profile.city);
+  // D4a: Restlaufzeit ab Tag 23, D3a: Sperre nach Tag 30 — beides nur mit
+  // COACH_PROBEZEIT_AKTIV (lib/probezeit.ts); ohne den Schalter bleibt der
+  // Hinweis weg, sonst laesen die Bestandskonten heute schon "abgelaufen".
+  const probezeit = probezeitLage({ setupCompletedAt: profile.setupCompletedAt, timezone: profile.timezone });
+  const probezeitHinweis = hinweisAnzeigen(probezeit);
   const readiness = computeReadiness(
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
@@ -1042,6 +1048,7 @@ export default async function Dashboard({
 
       {/* ── HINWEISE ────────────────────────────────────────────────────── */}
       {(syncError ||
+        probezeitHinweis ||
         (upcoming && upcomingTaper && upcomingTaper.taper.phase !== "keiner") ||
         !profile.onboardingCompleted) && (
         <div className="rise rise-4 space-y-3">
@@ -1057,6 +1064,11 @@ export default async function Dashboard({
                 Profil
               </Link>{" "}
               dein Ziel ein und bestätige Sportart und Level, damit der Coach genauer planen kann.
+            </Hinweis>
+          )}
+          {probezeitHinweis && (
+            <Hinweis art={probezeit.status === "abgelaufen" ? "gefahr" : "warnung"}>
+              <span className="font-medium text-ink">Probezeit:</span> {probezeitText(probezeit)}
             </Hinweis>
           )}
           {syncError && (

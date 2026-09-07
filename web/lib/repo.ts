@@ -3652,6 +3652,8 @@ export type BackendUeberblick = {
   setupSchritt: string | null;
   /** false = die Einrichtung ist noch offen — der Athlet sieht nur /einrichten. */
   eingerichtet: boolean;
+  /** Anker der Probezeit (lib/probezeit.ts), ISO; null = Einrichtung offen. */
+  setupCompletedAt: string | null;
 };
 
 export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
@@ -3670,6 +3672,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       zeitzone: athleteProfiles.timezone,
       setupSchritt: athleteProfiles.setupSchritt,
       eingerichtet: athleteProfiles.coachIntroCompleted,
+      setupCompletedAt: athleteProfiles.setupCompletedAt,
     })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
@@ -3719,6 +3722,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       zeitzone: p.zeitzone ?? null,
       setupSchritt: p.setupSchritt ?? null,
       eingerichtet: p.eingerichtet ?? false,
+      setupCompletedAt: p.setupCompletedAt ? p.setupCompletedAt.toISOString() : null,
     };
   });
 }
@@ -5445,6 +5449,21 @@ export async function leseOhneBudgetlimit(userId: string): Promise<boolean> {
  * ohne Datenbank pruefbar ist. Ein Rennen zweier Laeufe ist harmlos (beide
  * schreiben dasselbe "jetzt", Sekunden auseinander).
  */
+/**
+ * Der Anker der Probezeit (lib/probezeit.ts): setup_completed_at und die
+ * Zeitzone, in der Tag 1 beginnt. Zwei Spalten statt des ganzen Profils —
+ * die Frage kommt bei jeder Chat-Nachricht und jedem proaktiven Lauf.
+ */
+export async function leseProbezeitAnker(userId: string): Promise<{ setupCompletedAt: Date | null; timezone: string | null } | null> {
+  const [row] = await db
+    .select({ setupCompletedAt: athleteProfiles.setupCompletedAt, timezone: athleteProfiles.timezone })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  if (!row) return null;
+  return { setupCompletedAt: row.setupCompletedAt ?? null, timezone: row.timezone ?? null };
+}
+
 export async function merkeRedsBeobachtung(userId: string, level: string, jetzt = new Date()): Promise<Date | null> {
   const [row] = await db
     .select({ seit: athleteProfiles.redsVerdachtSeit, geklaert: athleteProfiles.koerperkompositionGeklaertAm })

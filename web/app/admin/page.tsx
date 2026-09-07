@@ -72,7 +72,8 @@ import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { currentTimeIn, todayIsoIn } from "@/lib/time";
 import { leseNutzungsReport } from "@/lib/usage";
-import { bewerte, BUDGET_USD, gesamtlage, TAGES_LIMIT_NACHRICHTEN } from "@/lib/budget";
+import { bewerte, BUDGET_USD, gesamtlage, NOTBREMSE_FAKTOR } from "@/lib/budget";
+import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { formatUsd } from "@/lib/pricing";
 import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
@@ -667,6 +668,10 @@ export default async function AdminPage({
                 // bei abweichender Zone gelb "offen", obwohl die Nachricht
                 // fuer SEINEN Tag laengst raus ist.
                 const b = briefingLage({ aktiv: a.briefingAktiv, datum: a.briefingDatum, reserviertSeit: a.briefingReserviertSeit, lauf: a.letzterLauf }, todayIsoIn(a.zeitzone));
+                // Probezeit (lib/probezeit.ts): die Lage rechnet immer, WIRKEN tut sie
+                // nur mit COACH_PROBEZEIT_AKTIV=1 — deshalb steht der Schalterzustand
+                // dabei, sonst liest man "abgelaufen" als Sperre.
+                const pz = probezeitLage({ setupCompletedAt: a.setupCompletedAt, timezone: a.zeitzone });
                 const l = laufLage(a);
                 const q = quellenLage(a);
                 return (
@@ -682,6 +687,12 @@ export default async function AdminPage({
                               sondern ein Athlet, der die Einrichtung nicht zu Ende
                               gebracht hat. Die Zeile sagt, wo. */}
                           Einrichtung offen — {einrichtungsStand(a.setupSchritt)}
+                        </div>
+                      )}
+                      {a.eingerichtet && (
+                        <div className="mt-0.5 text-[12px] text-muted">
+                          {probezeitText(pz)}
+                          {probezeitAktiv() ? "" : " · Schalter aus, ohne Wirkung"}
                         </div>
                       )}
                       {a.planFehler && (
@@ -1304,7 +1315,7 @@ export default async function AdminPage({
       {nutzung && (
         <Karte
           titel="Kosten und Modellverteilung"
-          unter={`Laufender Monat. Budget ${formatUsd(BUDGET_USD)} pro Athlet, Tageslimit ${TAGES_LIMIT_NACHRICHTEN} Nachrichten.`}
+          unter={`Laufender Monat. Notbremse ab dem ${NOTBREMSE_FAKTOR}-fachen von ${formatUsd(BUDGET_USD)} je Athlet; Drosselstufen und Tageslimit sind seit dem 22.08.2026 ausser Betrieb (lib/budget.ts).`}
         >
           {(() => {
             const lage = bewerte({ monatUsd: nutzung.monatUsd, tagUsd: nutzung.tagUsd, chatHeute: 0 });

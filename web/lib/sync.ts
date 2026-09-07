@@ -52,6 +52,7 @@ import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { merkePuls } from "./heartbeat";
 import { fehlerText } from "./fehlerText";
 import { fetchStravaDetail, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
+import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomKonsistenz, berechneExecution, efBaseline } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
@@ -593,6 +594,14 @@ export async function syncAllProviders(
   userId: string,
   opts: { force?: boolean; ueberspringe?: readonly ConnectionProvider[] } = {},
 ): Promise<SyncAllResult> {
+  // D3a (Probezeit): 14 Tage nach dem Ende ruht der Hintergrund-Sync — hinter
+  // COACH_PROBEZEIT_AKTIV, standardmaessig aus (lib/probezeit.ts). Webhooks
+  // und die Knoepfe auf /verbindungen gehen nicht durch diese Funktion und
+  // laufen weiter: sie kosten kein Modell und nur den Athleten selbst.
+  if (await syncRuhtFuer(userId)) {
+    console.info(`Sync für ${userId} ruht — Probezeit abgelaufen (D3a).`);
+    return { synced: [], errors: [] };
+  }
   const connections = await getConnections(userId);
   const synced: string[] = [];
   const errors: string[] = [];
