@@ -1,0 +1,30 @@
+# Was EAS Build NICHT hochlaedt. EAS packt das ganze Git-Repo — auch untracked
+# Dateien — und die Sync-App braucht davon nur ios-sync/. Anlass (07.09.2026):
+# der Skill-Installer legt unter .agents/ Symlinks an, die sich beim Kopieren
+# auf Windows nicht anlegen lassen (EPERM) — der Upload brach ab.
+#
+# ACHTUNG: sobald diese Datei existiert, liest EAS KEINE .gitignore mehr
+# (nur noch .git und node_modules sind von selbst ausgeschlossen). Deshalb
+# stehen die Secret-Muster hier nochmals — sie duerfen nie in ein Build-Archiv.
+.git/
+node_modules/
+.env
+.env*
+*.local
+
+# Alles ausser der App
+web/
+.local/
+.webcopy/
+MCP/
+.agents/
+.claude/
+.github/
+scripts/
+/*.md
+/package.json
+/package-lock.json
+/skills-lock.json
+
+# Lokale Expo-Caches
+ios-sync/.expo/
