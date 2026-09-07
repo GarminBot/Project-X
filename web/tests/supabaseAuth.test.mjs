@@ -63,8 +63,24 @@ test("der geheime Schluessel kann nicht im Browser landen", async (t) => {
     const stellen = QUELLEN.filter((q) => q.text.includes("SUPABASE_SECRET_KEY")).map((q) => q.datei);
     assert.deepEqual(
       stellen.sort(),
-      ["lib/supabase/admin.ts", "lib/supabase/konto.ts"],
+      ["lib/supabase/admin.ts", "lib/supabase/konto.ts", "lib/umgebung.ts"],
       `Der geheime Schluessel taucht auch auf in: ${stellen.join(", ")}`,
+    );
+    // lib/umgebung.ts (die Umgebungspruefung auf /admin) kennt den NAMEN,
+    // weil sie meldet, ob er gesetzt ist und ob die Form stimmt. Den Wert
+    // bekommt sie nur als Eingabe — sie liest process.env nirgends selbst
+    // und gibt nie einen Wert zurueck (tests/umgebung.test.mjs prueft das
+    // Letztere gegen jeden gesetzten Wert). Hier nur die Grenze: kein
+    // eigener Griff in die Umgebung.
+    const umgebung = QUELLEN.find((q) => q.datei === "lib/umgebung.ts");
+    assert.ok(umgebung, "lib/umgebung.ts fehlt");
+    // Kommentare erwaehnen process.env zu Recht (sie begruenden, warum die
+    // Liste nicht daraus abgeleitet ist) — gezaehlt wird nur Code.
+    const codeZeilen = umgebung.text.split("\n").filter((z) => !/^\s*(\/\/|\*|\/\*)/.test(z));
+    assert.equal(
+      codeZeilen.filter((z) => /process\.env\s*[.[]/.test(z)).length,
+      0,
+      "lib/umgebung.ts darf process.env nicht selbst lesen — die Umgebung wird uebergeben",
     );
     const konto = QUELLEN.find((q) => q.datei === "lib/supabase/konto.ts");
     const zeilen = konto.text
