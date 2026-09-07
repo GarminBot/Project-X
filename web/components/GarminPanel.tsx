@@ -175,9 +175,11 @@ export type GarminPanelProps = {
    * Schnappschuss selbst nicht traegt, und die Quelle steht immer dabei.
    */
   alternativ?: { vo2max?: Vo2Aktuell | null; schritte?: GeraeteWert | null } | null;
+  /** RF-12: das Gewicht der Garmin-Waage nicht zeigen (lib/koerperkomposition.ts). */
+  ohneGewicht?: boolean;
 };
 
-export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhinweis = null, alternativ = null }: GarminPanelProps) {
+export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhinweis = null, alternativ = null, ohneGewicht = false }: GarminPanelProps) {
   const altVo2 = alternativ?.vo2max ?? null;
   const altSchritte = alternativ?.schritte ?? null;
 
@@ -253,7 +255,7 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
   if (s.intensityMinutes != null) tag.push({ label: "Intensitätsminuten", wert: String(s.intensityMinutes), notiz: "kräftige zählen doppelt" });
   if (s.averageStress != null) tag.push({ label: "Stress", wert: String(s.averageStress), einheit: "von 100", ton: s.averageStress >= 50 ? "warn" : null });
   if (s.hydrationMl != null) tag.push({ label: "Getrunken", wert: (Math.round(s.hydrationMl / 100) / 10).toFixed(1), einheit: "l", notiz: s.hydrationZielMl != null ? `Ziel ${(Math.round(s.hydrationZielMl / 100) / 10).toFixed(1)} l` : null });
-  if (s.weightKg != null) tag.push({ label: "Gewicht", wert: String(s.weightKg), einheit: "kg", notiz: "Garmin-Waage" });
+  if (s.weightKg != null && !ohneGewicht) tag.push({ label: "Gewicht", wert: String(s.weightKg), einheit: "kg", notiz: "Garmin-Waage" });
 
   // ── Bestleistungen, dicht, mit der Sportart als Vorsatz ──────────────────
   // `?? []` faengt Schnappschuesse von vor der Umstellung ab.

@@ -45,7 +45,12 @@ function profil(zusatz = {}) {
     constraints: null,
     preferences: null,
     methodologyPreference: null,
-    memberSince: new Date("2026-01-05T00:00:00Z"),
+    // RELATIV zu heute, nicht fest: mit einem festen Datum faellt der Test
+    // alle zwoelf Wochen um, weil der Athlet dann in der Deloadwoche steckt
+    // und das Formsignal dort zu Recht "nicht beurteilbar" meldet (am
+    // 07.09.2026 genau so aufgefallen). Eine Woche Mitgliedschaft ist nie
+    // Test- oder Deloadwoche.
+    memberSince: new Date(`${tagVor(7)}T00:00:00Z`),
     coachIntroCompleted: true,
     performanceSettings: null,
     nutritionTargets: null,

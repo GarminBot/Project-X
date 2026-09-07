@@ -8,7 +8,7 @@
 // genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { zeitzoneOderZurich } from "./time";
+import { todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
@@ -93,6 +93,11 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       birthYear: { type: "integer", description: "Vierstellig. Zusammen mit heightCm/sex Pflicht fuer den Kalorienbedarf (6.5)." },
       heightCm: { type: "integer" },
       sex: { type: "string", enum: ["m", "w"], description: "Nie annehmen, immer fragen." },
+      koerperkompositionGeklaertAm: {
+        type: "string",
+        description:
+          "RF-12: Datum (YYYY-MM-DD oder 'heute') der aerztlichen Klaerung eines Energie-Verdachts — hebt die Ausblendung der Gewichtsanzeige auf. NUR setzen, wenn die Athletin die Klaerung ausdruecklich meldet; nie aus einem abklingenden Signal ableiten.",
+      },
       trainingAgeYears: {
         type: "integer",
         description:
@@ -205,6 +210,7 @@ export type SettingsToolInput = {
   birthYear?: number;
   heightCm?: number;
   sex?: string;
+  koerperkompositionGeklaertAm?: string;
   trainingAgeYears?: number;
   weeklyGoalHours?: number;
   secondarySports?: string[];
@@ -324,6 +330,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     indexFingerCm: number | null;
     sourcePriority: string[] | null;
     trainingSkeleton: TrainingSkeleton | null;
+    /** RF-12 (lib/koerperkomposition.ts). */
+    koerperkompositionGeklaertAm: Date | null;
   }> = {};
 
   // ── EIN UNGUELTIGER WERT WIRD GEMELDET, NICHT VERSCHLUCKT ─────────────────
@@ -463,6 +471,18 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     if (s !== "m" && s !== "w") return `"${input.sex}" muss "m" oder "w" sein — nichts geändert.`;
     patch.sex = s;
     changed.push(`Geschlecht → ${s === "m" ? "männlich" : "weiblich"} (nur für die Grundumsatz-Formel)`);
+  }
+  if (input.koerperkompositionGeklaertAm != null) {
+    // RF-12: die Klaerung meldet die Athletin — ein Datum, kein Urteil. Mittag
+    // UTC, damit ein am selben Tag gesetzter Marker (fruehmorgens) als davor
+    // gilt und die Anzeige wieder erscheint.
+    const roh = input.koerperkompositionGeklaertAm.trim().toLowerCase();
+    const datum = roh === "heute" ? todayIsoZurich() : roh;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datum) || Number.isNaN(Date.parse(`${datum}T12:00:00Z`))) {
+      return `"${input.koerperkompositionGeklaertAm}" ist kein Datum (YYYY-MM-DD oder "heute") — nichts geändert.`;
+    }
+    patch.koerperkompositionGeklaertAm = new Date(`${datum}T12:00:00Z`);
+    changed.push(`Energie-Verdacht ärztlich geklärt am ${datum} — die Gewichtsanzeige ist wieder sichtbar`);
   }
   if (input.trainingAgeYears != null) {
     // Obergrenze grosszuegig, aber nicht offen: 60 Jahre systematisches

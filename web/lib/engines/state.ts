@@ -51,6 +51,8 @@ import { ladeEngineSettings } from "./settings";
 import type { EngineSettings } from "@/db/schema";
 import type { GarminSnapshot } from "../garminMetrics";
 import { istAthletin } from "../geschlecht";
+import { bewerteEnergieverfuegbarkeit } from "../redsLage";
+import type { RedsVerdict } from "../reds";
 import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
 import type { MahlzeitenFenster } from "../mahlzeitenFenster";
 
@@ -124,6 +126,8 @@ export type AthleteState = {
   injuryRisk: ReturnType<typeof computeInjuryRisk>;
   readiness: Readiness;
   overload: OverloadVerdict;
+  /** Energieverfuegbarkeits-Screening (6.1/6.2) — dieselbe Rechnung wie im Athletenkontext. */
+  reds: RedsVerdict;
   alerts: HealthAlert[];
   /** Trainingsminuten der letzten 7 Tage je Sportart. */
   weekMinutesBySport: Record<SportBucket, number>;
@@ -170,6 +174,9 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     ladeMahlzeitenFenster(userId),
     ladeEngineSettings(),
     getLatestGarminSnapshot(userId),
+    // Das lange Zyklusfenster — dasselbe, das die Chat-Pfade laden. Ohne es
+    // urteilte der Zustand ueber 60 Tage, der Kontext ueber 150: zwei
+    // Screenings aus denselben Daten.
     getZyklusTage(userId),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
@@ -190,6 +197,21 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   const latest = series[series.length - 1] ?? null;
   const acwr = computeAcwr(dailyLoad, today);
   const rampRate = computeRampRate(series);
+
+  // ── Energieverfuegbarkeit (6.1/6.2): DIESELBE Zusammenstellung wie im ──
+  // Athletenkontext (lib/redsLage.ts). Der proaktive Lauf liest daraus das
+  // Level und fuehrt den RF-12-Marker (merkeRedsBeobachtung).
+  const redsLage = bewerteEnergieverfuegbarkeit({
+    einheiten: activities,
+    healthDays,
+    zyklusTage,
+    mahlzeitenFenster: mahlzeiten.fenster,
+    adherence,
+    races,
+    profile,
+    today,
+    tsbSeries: series.map((d) => d.tsb),
+  });
 
   const readiness = computeReadiness(
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
@@ -276,6 +298,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     injuryRisk: computeInjuryRisk(acwr, rampRate),
     readiness,
     overload,
+    reds: redsLage.reds,
     alerts,
     weekMinutesBySport,
     settings: cfg,

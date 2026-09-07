@@ -43,6 +43,7 @@ import {
   markNutritionCheckSent,
   recordProactiveRun,
   getProactiveRun,
+  merkeRedsBeobachtung,
   releaseNotification,
   updateAthleteProfile,
 } from "./repo";
@@ -324,6 +325,19 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     state = await loadAthleteState(userId, { profile });
   } catch (err) {
     console.error(`Tresor-Zustand für ${userId} nicht ladbar:`, err);
+  }
+
+  // RF-12: den Verdachtsweg BEOBACHTEN. Das Urteil entsteht in lib/redsLage.ts
+  // (im Zustand oben); dieser Lauf ist die eine Stelle, die es fuer jeden
+  // Athleten regelmaessig sieht — deshalb fuehrt er den Marker, an dem die
+  // Gewichtsanzeige haengt. Best effort: ein Fehler hier darf keine Nachricht
+  // verhindern.
+  if (state) {
+    try {
+      await merkeRedsBeobachtung(userId, state.reds.level);
+    } catch (err) {
+      console.error(`RED-S-Marker für ${userId} nicht schreibbar:`, err);
+    }
   }
 
   // ── Aufwach-Prüfung ──────────────────────────────────────────────────────

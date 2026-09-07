@@ -1,0 +1,2 @@
+ALTER TABLE "athlete_profiles" ADD COLUMN "reds_verdacht_seit" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "athlete_profiles" ADD COLUMN "koerperkomposition_geklaert_am" timestamp with time zone;

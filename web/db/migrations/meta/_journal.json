@@ -645,6 +645,13 @@
       "when": 1788769168888,
       "tag": "0091_aktivitaeten_kalorien",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1788770630088,
+      "tag": "0092_rf12_koerperkomposition",
+      "breakpoints": true
     }
   ]
 }

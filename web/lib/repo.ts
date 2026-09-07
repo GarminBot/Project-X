@@ -46,6 +46,7 @@ import type {
 import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
 import { istVorbereitungstyp } from "./mx";
+import { naechsterRedsMarker } from "./koerperkomposition";
 // Zyklusfrei: lib/engines/wettkampf.ts importiert nur den Sport-Typ aus
 // ../framework, nichts aus repo.ts.
 import { wettkampfSchluessel } from "./engines/wettkampf";
@@ -113,6 +114,10 @@ export type AthleteProfile = {
   setupSchritt: string | null;
   /** Abschluss der Einrichtung — Anker der Probezeit und Grenze fuer Post-Workout-Nachrichten. */
   setupCompletedAt: Date | null;
+  /** RF-12: Beginn der laufenden REDs-Verdachts-Episode (lib/koerperkomposition.ts). */
+  redsVerdachtSeit: Date | null;
+  /** RF-12: von der Athletin gemeldete aerztliche Klaerung — hebt die Ausblendung auf. */
+  koerperkompositionGeklaertAm: Date | null;
   /** Wie der Coach redet — Ton, nicht Trainingsentscheidung (lib/coachStil.ts). */
   coachStyle: CoachStyle;
   replyLength: ReplyLength;
@@ -233,6 +238,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     coachIntroCompleted: profile.coachIntroCompleted,
     setupSchritt: profile.setupSchritt ?? null,
     setupCompletedAt: profile.setupCompletedAt ?? null,
+    redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
+    koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
     morningBriefingLastSentDate: profile.morningBriefingLastSentDate,
@@ -320,6 +327,8 @@ export async function updateAthleteProfile(
     setupSchritt: string | null;
     /** Einrichtung abgeschlossen — setzt nur lib/einrichtenActions.ts, zusammen mit coachIntroCompleted. */
     setupCompletedAt: Date | null;
+    /** RF-12: aerztliche Klaerung des Energie-Verdachts — setzt die Athletin selbst (update_athlete_settings). */
+    koerperkompositionGeklaertAm: Date | null;
   }>,
 ) {
   // ── EIN ZEITSTEMPEL FUER PLAN-RELEVANTE AENDERUNGEN ──────────────────────
@@ -5421,6 +5430,34 @@ export async function leseOhneBudgetlimit(userId: string): Promise<boolean> {
     .where(eq(athleteProfiles.userId, userId))
     .limit(1);
   return row?.ohne ?? false;
+}
+
+/**
+ * RF-12: eine Beobachtung des Energieverfuegbarkeits-Screenings festhalten.
+ *
+ * Das Urteil entsteht in lib/redsLage.ts; diese Funktion fuehrt nur den
+ * Marker reds_verdacht_seit nach der Episoden-Regel in
+ * lib/koerperkomposition.ts (naechsterRedsMarker). Gerufen vom proaktiven
+ * Lauf, der als einziger jeden Athleten regelmaessig sieht.
+ *
+ * Lesen-dann-Schreiben statt einer bedingten SQL-Anweisung: die Regel hat
+ * vier Zweige, und sie soll an EINER Stelle stehen — der reinen Funktion, die
+ * ohne Datenbank pruefbar ist. Ein Rennen zweier Laeufe ist harmlos (beide
+ * schreiben dasselbe "jetzt", Sekunden auseinander).
+ */
+export async function merkeRedsBeobachtung(userId: string, level: string, jetzt = new Date()): Promise<Date | null> {
+  const [row] = await db
+    .select({ seit: athleteProfiles.redsVerdachtSeit, geklaert: athleteProfiles.koerperkompositionGeklaertAm })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  if (!row) return null;
+  const alt = row.seit ?? null;
+  const neu = naechsterRedsMarker({ level, seit: alt, geklaert: row.geklaert ?? null, jetzt });
+  if ((neu?.getTime() ?? null) !== (alt?.getTime() ?? null)) {
+    await db.update(athleteProfiles).set({ redsVerdachtSeit: neu }).where(eq(athleteProfiles.userId, userId));
+  }
+  return neu;
 }
 
 /**

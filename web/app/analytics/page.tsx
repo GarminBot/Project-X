@@ -46,6 +46,7 @@ import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import { hauptSportBucket, nurSportart } from "@/lib/sportreihe";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
+import { KOERPERKOMPOSITION_HINWEIS, koerperkompositionAusgeblendet } from "@/lib/koerperkomposition";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import type { GarminZonenMinuten } from "@/db/schema";
 import { leseSchlafDetail } from "@/lib/garminSleep";
@@ -110,6 +111,14 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     getGarminSnapshots(user.sub, Math.max(60, fensterTage)),
   ]);
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
+  // RF-12: Gewicht ausblenden, solange ein Energie-Verdacht nicht aerztlich
+  // geklaert ist. Der Marker kommt aus dem proaktiven Lauf (lib/koerperkomposition.ts);
+  // die Seite rechnet kein eigenes Urteil — das waere eine zweite Aufloesung.
+  const koerperAus = koerperkompositionAusgeblendet({
+    sex: profile.sex,
+    redsVerdachtSeit: profile.redsVerdachtSeit,
+    koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm,
+  });
   const activities = mergeDuplicateActivities(allActivities, profile.sourcePriority);
   const schwellen = sichtbareSchwellen(profile.performanceSettings);
   lastZeilenWarnung(allActivities.length, "/analytics");
@@ -177,13 +186,15 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       : { label: "Trainingsstatus", info: ERKLAERUNG.trainingsstatus(), wert: status.text, art: "wort", ton: status.ton === "neutral" ? null : status.ton, notiz: [status.kurz, garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null].filter(Boolean).join(" · ") },
     // Als Std/Min statt "5.3 h": eine Dezimalstunde rechnet niemand im Kopf um.
     { label: "Volumen, 7 Tage", info: ERKLAERUNG.volumen7(), wert: dauerText(woche7Min), art: "wort", notiz: `${letzte7.length} ${letzte7.length === 1 ? "Einheit" : "Einheiten"}` },
-    {
-      label: "Gewicht",
-      wert: gewichtZeile?.weightKg != null ? gewichtZeile.weightKg.toFixed(1) : null,
-      einheit: "kg",
-      leerGrund: "kein Wert",
-      notiz: gewichtZeile ? `${gewichtZeile.herkunft?.weightKg?.quelle ?? gewichtZeile.source} · ${gewichtZeile.date === todayIso ? "heute" : datumPunkt(gewichtZeile.date)}` : "Waage, Apple Health oder dem Coach sagen",
-    },
+    koerperAus
+      ? { label: "Gewicht", wert: null, einheit: "kg", leerGrund: "ausgeblendet", notiz: "bis zur ärztlichen Klärung (RF-12)" }
+      : {
+          label: "Gewicht",
+          wert: gewichtZeile?.weightKg != null ? gewichtZeile.weightKg.toFixed(1) : null,
+          einheit: "kg",
+          leerGrund: "kein Wert",
+          notiz: gewichtZeile ? `${gewichtZeile.herkunft?.weightKg?.quelle ?? gewichtZeile.source} · ${gewichtZeile.date === todayIso ? "heute" : datumPunkt(gewichtZeile.date)}` : "Waage, Apple Health oder dem Coach sagen",
+        },
   ];
 
   // ── Trainingslast-Verlauf ────────────────────────────────────────────────
@@ -729,7 +740,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <Kapitel titel="Körper und Ernährung" />
 
           <div className="space-y-8">
-            <Abschnitt id="gewicht-titel" titel="Gewicht" info={ERKLAERUNG.gewichtTrend()} meta={gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : undefined}>
+            <Abschnitt id="gewicht-titel" titel="Gewicht" info={ERKLAERUNG.gewichtTrend()} meta={koerperAus ? undefined : gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : undefined}>
+              {koerperAus ? (
+                <p className="text-[13px] text-muted">{KOERPERKOMPOSITION_HINWEIS}</p>
+              ) : (
+                <>
               <Zeitreihe
                 tage={gewichte.map((h) => h.date)}
                 serien={[
@@ -750,6 +765,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                   })()}
                 </p>
               ) : null}
+                </>
+              )}
             </Abschnitt>
             <Abschnitt id="ernaehrung-titel" titel="Ernährung" meta="letzte 7 Tage · aus deinen Einträgen">
               <Ernaehrung tage={nutritionTage} ziel={ziel} gewichtKg={gewichtZeile?.weightKg ?? null} />
@@ -765,6 +782,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             zeitzone={profile.timezone}
             pruefhinweis={vo2Pruefhinweis}
             alternativ={{ vo2max: vo2maxAusMetrics(healthDays), schritte: schritteHeute(null, todayIso, healthDays) }}
+            ohneGewicht={koerperAus}
           />
 
           {/* ── EINHEITEN ──────────────────────────────────────────────── */}

@@ -434,6 +434,17 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // in der Einrichtung). Bestandskonten bekommen per Migration ihr
   // Anmeldedatum, damit dort nichts ausgeschlossen wird.
   setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
+  // ── RF-12: Koerperkompositions-Anzeige (lib/koerperkomposition.ts) ───────
+  //
+  // Beginn der laufenden REDs-Verdachts-Episode, gefuehrt vom proaktiven Lauf
+  // (merkeRedsBeobachtung in lib/repo.ts). Bleibt nach dem Abklingen des
+  // Signals stehen — "bis zur aerztlichen Klaerung" ueberlebt das Signal (E4
+  // im Athletinnen-Auftrag). Fuer alle Athleten gefuehrt, wirkt aber nur bei
+  // Athletinnen auf die Anzeige.
+  redsVerdachtSeit: timestamp("reds_verdacht_seit", { withTimezone: true }),
+  // Von der Athletin gemeldete aerztliche Klaerung (update_athlete_settings).
+  // Liegt sie NACH reds_verdacht_seit, ist die Anzeige wieder sichtbar.
+  koerperkompositionGeklaertAm: timestamp("koerperkomposition_geklaert_am", { withTimezone: true }),
 });
 
 export type WakeState = {

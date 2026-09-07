@@ -27,8 +27,9 @@ import { schritteHeute, vo2maxAusMetrics } from "./geraeteWerte";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
-import { renderReds, screenEnergieverfuegbarkeit, ZUFUHR_FENSTER_TAGE } from "./reds";
-import { baueZufuhrTage } from "./redsZufuhr";
+import { renderReds } from "./reds";
+import { bewerteEnergieverfuegbarkeit } from "./redsLage";
+import { koerperkompositionAusgeblendet } from "./koerperkomposition";
 import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
 import { selectRelevantMemory } from "./engines/memory";
@@ -789,9 +790,14 @@ function schlafZeile(h: HealthMetric): string {
  * Gewicht aendert sich langsam — deshalb der letzte bekannte Wert mit Datum,
  * nicht nur der von heute (heute liegt meist keiner vor).
  */
-function gewichtsZeile(healthDays: HealthMetric[]): string {
+function gewichtsZeile(healthDays: HealthMetric[], ausgeblendet = false): string {
   const treffer = healthDays.find((h) => h.weightKg != null);
   if (!treffer) return "";
+  // RF-12: die Zahl bleibt in der Bedarfsrechnung, aber nicht im Text — sonst
+  // nennt der Coach ein Gewicht, das die Athletin gerade nirgends sehen soll.
+  if (ausgeblendet) {
+    return "\nGewicht: Anzeige ausgeblendet (RF-12, offener Energie-Verdacht bis zur aerztlichen Klaerung). Nenne der Athletin KEIN Gewicht; der Bedarf wird intern weiter damit gerechnet. Meldet sie die Klaerung, trag sie mit update_athlete_settings (koerperkompositionGeklaertAm) ein.";
+  }
   const alter = healthDays.indexOf(treffer);
   const q = treffer.herkunft?.weightKg;
   const zusatz = [alter > 0 ? `Stand ${treffer.date}` : null, q?.abweichend ? q.quelle : null].filter(Boolean);
@@ -876,7 +882,7 @@ function messwerte(h: HealthMetric): string {
   ].join(", ");
 }
 
-function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp"): string {
+function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp", koerperAus = false): string {
   if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
   const recent = healthDays.slice(0, tiefe === "voll" ? VOLL_GESUNDHEIT_TAGE : 3);
   const detail = recent.map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h)).join("\n");
@@ -899,7 +905,7 @@ function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp"
     avg("HRV", "", (h) => h.hrv),
   ].filter(Boolean);
   const schnittZeile = schnitte.length > 0 ? `\n(Schnitt: ${schnitte.join(", ")})` : "";
-  return `${detail}${schnittZeile}${gewichtsZeile(healthDays)}${vo2maxZeile(healthDays)}`;
+  return `${detail}${schnittZeile}${gewichtsZeile(healthDays, koerperAus)}${vo2maxZeile(healthDays)}`;
 }
 
 // Der Chat sah bisher NUR den Tagesbedarf (`day`) — und den ohne jede
@@ -1667,6 +1673,15 @@ export function buildAthleteContext(params: {
   // Siehe sichtbareSchwellen in lib/thresholds.ts.
   const schwellen = sichtbareSchwellen(profile.performanceSettings);
 
+  // RF-12: Gewicht nur zeigen, wenn kein ungeklaerter Energie-Verdacht offen
+  // ist (lib/koerperkomposition.ts). Der Marker kommt aus dem proaktiven Lauf,
+  // das Profil traegt ihn — hier wird nur gelesen, nicht geurteilt.
+  const koerperAus = koerperkompositionAusgeblendet({
+    sex: profile.sex,
+    redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
+    koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
+  });
+
   // ── §1 UND §6: NUR BEI DER PLANUNG ───────────────────────────────────────
   //
   // Beides kostet Tokens und gehoert nicht in den Chat: der Chat erzeugt keine
@@ -1746,12 +1761,12 @@ export function buildAthleteContext(params: {
   // Baseline braucht - die soll aber nicht Zeile fuer Zeile im Prompt landen.
   const HEALTH_RENDER_DAYS = 21;
   const health = compact
-    ? compactHealth(healthDays, tiefe)
+    ? compactHealth(healthDays, tiefe, koerperAus)
     : healthDays.length > 0
       ? healthDays
           .slice(0, HEALTH_RENDER_DAYS)
           .map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h))
-          .join("\n") + gewichtsZeile(healthDays) + vo2maxZeile(healthDays)
+          .join("\n") + gewichtsZeile(healthDays, koerperAus) + vo2maxZeile(healthDays)
       : "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
 
   // Im Chat: die nächsten zwei Tage mit voller Ausführung, der Rest der Woche
@@ -2289,35 +2304,12 @@ export function buildAthleteContext(params: {
 
   // ── Abschnitt 6.1/6.2: Energieverfuegbarkeits-Screening ──────────────────
   //
-  // Alle Zutaten liegen an dieser Stelle bereits vor — keine zweite
-  // Datenbankrunde in einem Pfad, der schon dreimal an der 60-Sekunden-Grenze
-  // gescheitert ist.
-  const minutenProTag = new Map<string, number>();
-  for (const e of einheiten) minutenProTag.set(e.date, (minutenProTag.get(e.date) ?? 0) + e.durationMin);
-
-  // Anteil der EF-Reihe mit Garmin-Detail. Ohne Detail gilt ueber `?? 0` JEDE
-  // Einheit als locker (siehe lockereEinheit oben) — dann bildet der Trend den
-  // Trainingsmix ab statt der Oekonomie, und das Signal darf nicht urteilen.
-  const efKandidaten = einheiten.filter((a) => a.avgHr != null && a.durationMin > 0 && a.distanceKm > 0);
-  const efDetailAnteil =
-    efKandidaten.length > 0 ? efKandidaten.filter((a) => a.garminDetail != null).length / efKandidaten.length : 0;
-
-  // Welche Stammdaten fuer den gerechneten Bedarf (6.5) fehlen. Das ist der
-  // heute wertvollste Rueckgabewert des ganzen Moduls: ohne Geburtsjahr und
-  // Koerpergroesse ist das aussagekraeftigste Signal aus Abschnitt 6 blind, und
-  // niemand hat den Athleten je danach gefragt.
-  const bedarfFehlt: string[] = [];
-  if (profile.birthYear == null) bedarfFehlt.push("Geburtsjahr");
-  if (profile.heightCm == null) bedarfFehlt.push("Koerpergroesse");
-  if (healthDays.find((h) => h.weightKg != null) == null) bedarfFehlt.push("Koerpergewicht");
-
-  const zyklusJetzt = zyklusLage(profile.memberSince, today, profile.level);
-  const lagerJetzt = lagerLage(
-    races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
-    today,
-  );
-
-  // ── Zyklus: das laengere Fenster, wenn es geladen wurde ───────────────────
+  // Zusammengestellt in lib/redsLage.ts — dieselbe Funktion rechnet das Urteil
+  // im Tresor-Zustand (lib/engines/state.ts), der daraus den RF-12-Marker
+  // fuehrt (reds_verdacht_seit). Zwei Zusammenstellungen koennten
+  // auseinanderlaufen; deshalb eine. Alle Zutaten liegen hier bereits vor —
+  // keine zweite Datenbankrunde in einem Pfad, der schon dreimal an der
+  // 60-Sekunden-Grenze gescheitert ist.
   //
   // NUR bei Einwilligung befuellt: die Zeilen tragen menstrual_flow sonst gar
   // nicht (der Ingest verwirft sie, siehe die Route). Die Liste ist dann leer,
@@ -2328,63 +2320,20 @@ export function buildAthleteContext(params: {
   // `?? []` faengt nur nicht typgepruefte Aufrufer (Tests) und heisst dann
   // ehrlich "nichts bekannt" — nie ein Urteil aus einem zu kurzen Fenster.
   const zyklusFenster = params.zyklusTage ?? [];
-  // Neueste zuerst — signalZufuhr liest tage[0] als den laufenden Tag und
-  // laesst ihn bewusst aus der Wertung (er ist zum Auswertungszeitpunkt fast
-  // nie fertig gegessen).
-  const zufuhrTage =
-    mahlzeitenFenster && mahlzeitenFenster.length >= 0
-      ? baueZufuhrTage({
-          tage: Array.from({ length: 1 + 2 * ZUFUHR_FENSTER_TAGE }, (_, i) => shiftIsoDate(today, -i)),
-          mahlzeiten: mahlzeitenFenster,
-          einheiten: einheiten.map((a) => ({
-            date: a.date,
-            title: a.title,
-            type: a.type,
-            durationMin: a.durationMin,
-            distanceKm: a.distanceKm,
-            avgPaceMinPerKm: a.avgPaceMinPerKm,
-            // Die gemessene Kalorienzahl — sie schlaegt die MET-Schaetzung,
-            // siehe den Kommentar an berechneTdee. Die Spalte zuerst (seit
-            // Migration 0091 auch fuer Strava), das jsonb als Rueckfall.
-            kalorien: a.calories ?? null,
-            garminDetail: a.garminDetail ?? null,
-          })),
-          koerper: {
-            gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null,
-            groesseCm: profile.heightCm ?? null,
-            geburtsjahr: profile.birthYear ?? null,
-            geschlecht: profile.sex ?? null,
-          },
-          schritteProTag: new Map(healthDays.map((h) => [h.date, h.steps ?? null])),
-        })
-      : [];
-
-  const reds = screenEnergieverfuegbarkeit({
-    tsbSeries: loadSeries.map((d) => d.tsb),
-    belastungProTag: minutenProTag,
-    today,
-    schlafTage: healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours })),
-    // Die Zufuhr-Reihe: Mahlzeiten pro Tag gegen den fuer DIESEN Tag
-    // gerechneten Bedarf (6.5). Fehlt das Fenster oder eine Koerperangabe,
-    // bleibt der Bedarf null und das Signal meldet ehrlich, was fehlt, statt
-    // "unauffaellig" zu behaupten.
-    tage: zufuhrTage,
-    oekonomie,
-    efDetailAnteil,
-    adhaerenz: bewertet.length > 0 ? erledigt / bewertet.length : null,
-    bewerteteTage: bewertet.length,
-    geplanteReduktion: zyklusJetzt.testwoche
-      ? { aktiv: true, grund: "Deloadwoche — eine negative Form bei reduzierter Last ist hier der Sollzustand." }
-      : !lagerJetzt.aktiv && lagerJetzt.abklingwoche
-        ? { aktiv: true, grund: "Abklingwoche nach dem Trainingslager — reduzierte Last ist hier vorgesehen." }
-        : { aktiv: false, grund: "" },
-    taperPhase,
-    bedarfFehlt,
-    // NUR bei Einwilligung befuellt. Die Zeilen tragen menstrual_flow nur
-    // dann (der Ingest verwirft sie sonst, siehe die Route) — die Liste ist
-    // hier also automatisch leer, und das Signal meldet ehrlich "nicht
-    // beurteilbar" statt "unauffaellig".
+  const { reds } = bewerteEnergieverfuegbarkeit({
+    einheiten,
+    healthDays,
     zyklusTage: zyklusFenster,
+    mahlzeitenFenster,
+    adherence,
+    races,
+    profile,
+    today,
+    tsbSeries: loadSeries.map((d) => d.tsb),
+    // Beides hier schon gerechnet (Flaschenhals/Eisen bzw. Gate) — mitgeben,
+    // damit Kontext und Zustand nicht mit zwei Reihen urteilen.
+    oekonomie,
+    taperPhase,
   });
 
   // ── RF-11: Eisen, BEVOR am Plan gedreht wird ────────────────────────────

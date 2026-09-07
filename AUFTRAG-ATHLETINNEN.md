@@ -10,7 +10,7 @@
 | 3 Zufuhr-Signal + RF-08(a) | ✅ `8a70d38` (Zufuhr) + `3076e75` (RF-08a Schwellen und Sprache). Offen bleibt die Ausschlusspruefung (Verhuetung, Schwangerschaft) — sie braucht Felder aus Phase 1 |
 | 4 Phasenmodell | 🚪 Tor: mindestens eine Athletin mit ≥3 erfassten Zyklen |
 | 5 RF-02/06/07/08(b)(c) | offen — braucht Phase 1 (Symptom-Feld) und Phase 4 |
-| 6 RF-09/10/11/12 | ✅ **teilweise** — RF-09, RF-10, RF-11 gebaut und geprüft. RF-12 verschoben: sein Ausstieg braucht `koerperkomposition_geklaert_am`, also eine Migration aus Phase 1 |
+| 6 RF-09/10/11/12 | ✅ **gebaut** — RF-09, RF-10, RF-11 (Phase-6-Sitzung); RF-12 am 07.09.2026 nachgezogen (Migration 0092: `koerperkomposition_geklaert_am` + `reds_verdacht_seit`, Episoden-Regel in `lib/koerperkomposition.ts`, Screening an EINER Stelle in `lib/redsLage.ts`, Marker vom proaktiven Lauf; Test `tests/rf12Koerperkomposition.test.mjs`) |
 | 7 RF-03/04/05/13 | offen — alle vier setzen die geschaetzte Phase aus Phase 4 voraus |
 | 8 RF-14/15 | 🚪 Tor: Athletin in einer Pivot-Sportart bzw. ≥45 Jahre |
 

@@ -225,5 +225,7 @@ test("die Verbraucher lesen die Spalte (Waechter)", () => {
   assert.match(lies("../lib/sync.ts"), /Energieumsatz laut Aufzeichnung/, "die Post-Workout-Fakten nennen die Kalorien nicht");
   assert.match(lies("../lib/nutritionStore.ts"), /a\.calories \?\? a\.garminDetail\?\.kalorien/, "nutritionStore liest die Spalte nicht zuerst");
   assert.match(lies("../components/ActivitiesPanel.tsx"), /activity\.calories \?\? d\?\.kalorien/, "die Detailkarte liest die Spalte nicht zuerst");
-  assert.match(lies("../lib/coach.ts"), /kalorien: a\.calories \?\? null/, "der Athletenkontext gibt die Spalte nicht an die Zufuhr-Reihe");
+  // Die Zufuhr-Reihe des Screenings entsteht seit RF-12 in lib/redsLage.ts
+  // (Kontext UND Zustand rufen dieselbe Funktion) — dort muss die Spalte hin.
+  assert.match(lies("../lib/redsLage.ts"), /kalorien: a\.calories \?\? null/, "das Screening gibt die Spalte nicht an die Zufuhr-Reihe");
 });
