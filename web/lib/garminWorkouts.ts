@@ -554,6 +554,29 @@ export async function removeWorkoutFromWatch(
   }
 }
 
+/**
+ * Welche Zeilen eine Neuplanung WIRKLICH loescht — und nur die gehoeren vor
+ * dem Loeschen von der Uhr geraeumt.
+ *
+ * DER FEHLER, DEN DAS BEHEBT: wendePlanAn gab removeStaleWatchEntries bisher
+ * ALLE Zeilen (getPlannedWorkouts liefert auch vergangene und gepinnte).
+ * replacePlannedWorkouts loescht aber nur ab heute und nur nicht gepinnte.
+ * Die ueberlebenden Zeilen verloren so ihren Garmin-Eintrag, behielten aber
+ * Status "pushed" und die toten IDs — und der Bulk-Push ueberspringt
+ * "pushed". Eine im Chat vereinbarte, bereits gepushte Einheit verschwand
+ * damit bei jeder Neuplanung von der Uhr und zeigte auf /plan weiter
+ * "Auf der Uhr".
+ *
+ * Dieselbe Bedingung wie in replacePlannedWorkouts (date >= heute, nicht
+ * gepinnt), plus: nur Zeilen, die ueberhaupt etwas auf der Uhr haben.
+ */
+export function zuRaeumendeUhrZeilen<T extends { date: string; pinned?: boolean | null; garminWorkoutId: string | null; garminScheduleId: string | null }>(
+  rows: T[],
+  heute: string,
+): T[] {
+  return rows.filter((r) => r.date >= heute && !r.pinned && (r.garminWorkoutId || r.garminScheduleId));
+}
+
 // Vor einer Plan-Regenerierung aufgerufen (siehe lib/plan.ts), BEVOR die
 // alten planned_workouts-Zeilen gelöscht werden — sonst wären die darauf
 // abgelegten garminWorkoutId/garminScheduleId verloren, bevor die

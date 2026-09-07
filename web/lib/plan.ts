@@ -13,7 +13,7 @@ import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type MesocycleWeek } from "./framework";
 import { istSessionTyp, sessionTypAusText } from "./gating";
 import { derivedMesocycleWeek, zyklusLage } from "./zyklus";
-import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries } from "./garminWorkouts";
+import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries, zuRaeumendeUhrZeilen } from "./garminWorkouts";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
@@ -1898,7 +1898,11 @@ export async function wendePlanAn(
     // erzeugte Workout bliebe auf der Uhr liegen, und gleich darauf loescht
     // replacePlannedWorkouts die Zeile samt seiner ID. Eine Leiche mehr.
     const aktuell = await getPlannedWorkouts(userId).catch(() => oldWorkouts);
-    await removeStaleWatchEntries(userId, aktuell.length > 0 ? aktuell : oldWorkouts);
+    // NUR die Zeilen, die replacePlannedWorkouts unten wirklich loescht (ab
+    // heute, nicht gepinnt). Vorher gingen ALLE Zeilen hinein — vergangene
+    // und vereinbarte verloren ihren Uhr-Eintrag, behielten aber Status
+    // "pushed" mit toten IDs, und der Bulk-Push liess sie liegen.
+    await removeStaleWatchEntries(userId, zuRaeumendeUhrZeilen(aktuell.length > 0 ? aktuell : oldWorkouts, today));
   } catch (err) {
     console.error(`regeneratePlanFromFullContext: removeStaleWatchEntries fehlgeschlagen für User ${userId}:`, err);
   }
