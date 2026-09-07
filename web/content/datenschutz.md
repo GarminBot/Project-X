@@ -10,9 +10,9 @@ beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesun
 
 Sniixx wird betrieben von:
 
-**[Vorname Nachname]**
-[Strasse Nr.]
-[PLZ Ort], Schweiz
+**Fynn Zumstein**
+Haltenstrasse 10
+5444 Künten, Schweiz
 E-Mail: [fynn.zumstein@icloud.com](mailto:fynn.zumstein@icloud.com)
 
 Sniixx ist ein privates Projekt in einer geschlossenen Testphase. Konten gibt es nur auf Einladung. Es gelten das Schweizer Datenschutzgesetz (DSG) und, soweit du in der EU lebst, die DSGVO.
