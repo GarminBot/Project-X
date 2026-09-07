@@ -85,6 +85,66 @@ Bewusst als EIGENE, einzeln revertierbare Commits NACH dem Umbau:
 - E2: Telegram-Nachricht bei dauerhaft scheiterndem Auto-Push? (Nicht gebaut.)
 - E3: Tabelle `watch_ziele` für ein zweites Fernziel — erst, wenn Phase B eines belegt.
 
-## 4. Phase B und D
+## 4. Machbarkeitsmatrix (Phase B)
 
-Siehe Abschnitt 5 und 6 unten (werden nach der Recherche gefüllt).
+Vier Rechercheure, nur offizielle Dokumentation als Beleg; was nur in Foren oder Drittquellen steht, ist als *nicht verifiziert* markiert. Stand 07.09.2026. „Erreichbar" heisst: ohne Partnerprogramm, ohne Firma, heute.
+
+### 4.1 Geräte
+
+| Ziel | Weg | Zugang | Was an Struktur ankommt | Steuergrössen | Betreiber muss | Beleg | Status |
+|---|---|---|---|---|---|---|---|
+| **Garmin** | inoffiziell über `garmin-connect-sdk` (Login mit Passwort) | kein Antrag, reverse-engineered, Anti-Bot-Sperren beobachtet | volle Struktur, Wiederholungen, Namen; Termin auf den Tag | HF, Watt, Pace | nichts — Risiko Kontosperre | keine offizielle Quelle | **läuft, echte Athleten** |
+| Garmin | Training API (Connect Developer Program) | Partner, „only for business use", kostenlos; Antragslink derzeit entfernt, Forum: Anträge pausiert | Endpunkte nur hinter Login | nicht öffentlich | Firma; die Bewerbung dieses Projekts ist seit Monaten offen | developer.garmin.com/gc-developer-program/training-api/, …/program-faq/ | nicht erreichbar |
+| Garmin | FIT-Workout per USB in `Garmin/NewFiles` | Dateiimport, kostenlos | volle Struktur laut FIT-Spec; **kein Kalendertag**; Uhr max. 25 unterminierte Workouts | HF, Watt, Speed, Kadenz | nichts; Athlet: Kabel + Rechner, kein Handy-Weg | developer.garmin.com/fit/file-types/workout/, Garmin-FAQ (Edge), TrainingPeaks-Hilfe (Uhren) | erreichbar (Uhren nur über TP-Hilfe belegt) |
+| Garmin Connect Web/App | Workout-Datei importieren | gar nicht (Import nur für Aktivitäten) | — | — | — | support.garmin.com (Custom Workout), TP-Hilfe „not through Garmin Connect" | existiert nicht |
+| **Wahoo** (ELEMNT, RIVAL, App) | Cloud API: `POST /v1/plans` (plan.json, external_id) + `POST /v1/workouts` (Termin mit Uhrzeit), PUT/DELETE | **offene API mit Selbstregistrierung**: Sandbox sofort, Produktion nach Wahoo-Review, kostenlos, Einzelperson zulässig | Warmup/Cooldown, Wiederholungen (repeat = n−1), Namen; sichtbar heute + 6 Tage; nur Rad und Laufen | absolut hr/watts/speed/rpm/rpe; relativ %FTP; relative HF/Speed **nicht** auf ELEMNT/RIVAL; Bike-Computer nur erster Zieltyp je Intervall | App mit `plans_write workouts_write`, Review; Athlet OAuth | cloud-api.wahooligan.com, docs/plan-json-format.pdf (1.0.0), eu.wahoofitness.com/wahoo-api-agreement | verifiziert; **Format gebaut** (`lib/uhr/wahooPlan.ts`), Anbindung offen |
+| Wahoo ELEMNT ACE/BOLT 3/ROAM 3 | FIT per USB in den Ordner `plans` | Dateiimport | Struktur ja, kein Termin, nicht in der App verwaltbar | FIT-Ziele; welche der ELEMNT auswertet, undokumentiert | nichts; Athlet: USB in der App freischalten | support.wahoofitness.com 28544587410450 | erreichbar |
+| **COROS** | Partner-API (`tp/list/push`, `tp/workout/deleteById`) | Partner: „registered company", „demonstrated user base" | Trainingsplan im COROS-Kalender, Athlet startet ihn; Payload nicht öffentlich | HF, Pace, Effort Pace, Power (Uhren-Doku) | Firma | support.coros.com 53181766856724 | nicht erreichbar |
+| COROS | MCP mit OAuth (`mcp.coros.com`) | kein Antrag — aber Schreib-Tools laut README „coming soon", Hilfeseiten widersprechen sich | unbekannt | unbekannt | MCP-Client serverseitig | support.coros.com 53181619102996, github.com/coroslab/COROS-MCP | **nicht verifizierbar**; nach Sept. 2026 neu prüfen |
+| COROS App/Hub | Datei-Import geplanter Einheiten | gar nicht (nur Aktivitäten) | — | — | — | Training-Hub-Manual | existiert nicht |
+| **Suunto** | SuuntoPlus Guides API (`POST/PUT/DELETE /v2/guides/files`, ZIP mit guide.json, externalId, localDate) | Partner, „not for personal use", Antwort binnen 2 Wochen, kostenlos | 1–1000 Schritte, Repeat 1–100, Termin per localDate, ändern/löschen | HF bpm, Speed/Pace m/s, Watt, Kadenz (min/max) | Partnerantrag als Organisation | SuuntoplusGuideCloudAPI.pdf, apizone.suunto.com/faq | verifiziert, nicht erreichbar |
+| Suunto App | Datei-Import | gar nicht („not currently possible") | — | — | — | suunto.com FAQ | existiert nicht |
+| **Polar** | AccessLink v3 / v4 | **nur lesend** (calendar-targets GET) | — | — | — | polar.com/accesslink-api, polar.com/polar-api-v4 | kein Schreibweg |
+| Polar | Flow „Phased target" von Hand / Flow for Coach | manuell | Phasen, Wiederholungen, Termin | HF-/Speed-/Power-Zonen | ein Mensch tippt | support.polar.com | kein API |
+| Polar | über TrainingPeaks (offiziell seit 18.03.2025) | Zwischenplattform, Betreiber bräuchte TP-Partner-API | Phasen inkl. Wiederholungen, max. 20 Phasen, 1× täglich | Zonen HF/Speed/Power (Custom Zones in Flow) | siehe TrainingPeaks | polar.com media-room, support.polar.com | nur mit TP |
+| **Huawei** | Health Kit REST „Importing Running Courses" (`POST/PUT /healthkit/v2/trainingplan/workouts`, Scope `healthplan.write`) | Partner: Bewerbung ~15 Werktage, Test 100 Nutzer, Verifizierung mit Video; Einzelentwickler nur mit AppGallery-App; Enterprise ≥ CNY 1 Mio. | Wiederholungen, Warm up/Run/Walk/Rest/Relax; **nur Laufen**, kein Termin, kein DELETE, Uhr-Sync manuell | HF bpm, Pace ms/km, Schrittfrequenz; **kein Watt** | praktisch verschlossen für eine Web-App | developer.huawei.com HMSCore running-course-import | verifiziert, nicht erreichbar |
+| **Apple Watch** | WorkoutKit in eigener iOS-App (CustomWorkout → WorkoutPlan → WorkoutScheduler) | App-SDK, Apple Developer 99 USD/Jahr (Einzelperson ok), iOS 17+/watchOS 10+ | Warmup, IntervalBlock(iterations), Cooldown, Goals open/time/distance; ein Alert je Schritt; **kein Schwimmen**; ~15 terminierte Workouts | HF range/zone, Power range/zone/threshold, Speed (Pace als Speed), Kadenz | eigene App — die geplante iOS-Sync-App ist der Träger; Athlet: `requestAuthorization()` | developer.apple.com/documentation/workoutkit, WWDC23 10016 | verifiziert; erreichbar, sobald die Apple-Mitgliedschaft steht |
+| Apple Watch | von aussen (HealthKit/REST) | gar nicht | — | — | — | developer.apple.com/documentation/healthkit | existiert nicht |
+
+### 4.2 Zwischenplattformen und Dateiformate
+
+| Ziel | Weg | Zugang | Reicht weiter an | Betreiber muss | Beleg | Status |
+|---|---|---|---|---|---|---|
+| **Intervals.icu** | Open API: `POST /api/v1/athlete/{id}/events/bulk?upsert=true` (external_id), PUT/DELETE, bulk-delete; Text-DSL oder fit/zwo/mrc/erg | **API-Key sofort** (nur eigenes/gecoachtes Konto); OAuth-App per Antrag, „Pending until approved"; kostenlos | Garmin (7 Tage), Wahoo, Suunto (Guides), COROS, Zwift — **nicht Polar, nicht Apple** | nichts (Key) bzw. OAuth-Antrag; **Kernfrage offen:** ob per API angelegte Events weitergereicht werden (ein Nutzerbericht: nein für FIT-Upload) | intervals.icu/api/v1/docs, features/open-api, Betreiber-Forum | API verifiziert, Weiterleitung nicht verifiziert |
+| TrainingPeaks | Partner API `POST /v2/workouts/plan` (Structure-Objekt), PUT, DELETE | Partner: „not accepting any new API partners at this time", nicht für personal use | Garmin (15 Tage), Apple, Wahoo, Polar, COROS, Suunto, Zwift | Firma + Freigabe; Athlet Premium für künftige Workouts | github.com/TrainingPeaks/PartnersAPI/wiki, api.trainingpeaks.com/request-access | nicht erreichbar |
+| Final Surge, TrainerRoad, Xert, Strava | — | kein Schreibweg für Dritte | — | — | jeweilige Hilfeseiten | existiert nicht |
+| Today's Plan | — | Dienst eingestellt | — | — | todaysplan.com.au | existiert nicht |
+| Zwift | .zwo im Ordner `Documents/Zwift/Workouts/{ID}` | Handarbeit am Rechner | — | — | support.zwift.com | erreichbar, manuell |
+| Hammerhead Karoo | Dashboard: ZWO/FIT hochladen (Zonenziele nicht) | Handarbeit | — | — | support.hammerhead.io 4416694669851 | erreichbar, manuell |
+| Kalender (CalDAV/ICS) | Termin mit Titel und Beschreibung | läuft im Projekt | kein Gerät führt daraus ein Workout aus | — | — | läuft |
+| FIT-Workout (Datei) | Träger für Garmin (USB), Wahoo ELEMNT (USB), Karoo (Dashboard) | frei | — | — | developer.garmin.com/fit/… | läuft (`.fit laden`) |
+
+**Fazit für heute:** ohne Partnerstatus gibt es genau vier automatisierbare Wege — Garmin inoffiziell (läuft), Wahoo Cloud API (Format gebaut, Anbindung offen), Apple WorkoutKit (sobald die iOS-App existiert) und Intervals.icu als Verteiler (mit offener Kernfrage). Alles andere ist Partnerprogramm, Handarbeit des Athleten oder existiert nicht.
+
+## 5. Was umgesetzt ist (Phase C, Stand 07.09.2026)
+
+- Vorher-Tests: `tests/uhrPushGarmin.test.mjs` (22), `tests/uhrFitDatei.test.mjs` (6).
+- Abstraktion: `lib/uhr/faehigkeiten.ts`, `lib/uhr/abbildung.ts` (Verluste, Fallback-Kette, Nullprobe Garmin), `lib/uhr/zielUmrechnung.ts` (Zonentabellen, jetzt eine Stelle für Analyse, Zonenrechner und Uhr), `lib/uhr/struktur.ts` (Struktur beschaffen, zielunabhängig), `lib/uhr/wahooPlan.ts` (Format).
+- Sichtbare Verluste: /plan unter der Uhr-Zeile, Werkzeugantwort, FIT-Route (Header).
+- `.fit`-Download erzeugt die Struktur bei Bedarf (Fehler 2 behoben).
+- Zwei Bugfix-Commits, einzeln revertierbar: Neuplanung räumt nur noch, was sie löscht (Fehler 1); Bulk-Push und Aufhol-Netz in der Zeitzone des Athleten.
+- Tests: 22 + 6 + 22 (Abbildung) + 7 (Neuplanung) + 8 (Wahoo).
+
+## 6. Was vom Betreiber kommen muss (Phase D), nach Aufwand
+
+1. **Nichts (0 Min):** Garmin läuft; die `.fit`-Datei deckt Garmin per USB, neue Wahoo ELEMNT per USB und Karoo per Dashboard ab.
+2. **Intervals.icu prüfen (~1 h, kostenlos):** Testkonto, API-Key erzeugen, dort Garmin verbinden und „Upload planned workouts" aktivieren, ein Event per API anlegen — damit ist die Kernfrage (Weiterleitung per API angelegter Events) belegt oder erledigt. Erst dann lohnt ein Adapter und der OAuth-Antrag (`intervals.icu/oauth/apply`, Wartezeit unbekannt).
+3. **Wahoo (~30 Min + Wartezeit):** die bestehende Wahoo-App um `plans_write workouts_write` erweitern, Produktions-Review beantragen, Athleten neu autorisieren. Dann Anbindung bauen (Anlegen/Terminieren/Löschen, Kennungen je Zeile — braucht Entscheidung E3). Nur sinnvoll, wenn ein Athlet Wahoo nutzt; heute keiner.
+4. **Apple (99 USD/Jahr):** Apple Developer Program, ohnehin für die iOS-Sync-App vorgesehen. WorkoutKit läuft im selben Träger; danach ist es Code, nicht Betreiberarbeit.
+5. **COROS:** nach September 2026 die MCP-Doku neu prüfen (Schreib-Tools „coming soon"); die Partner-API verlangt eine Firma mit Nutzerbasis.
+6. **Suunto:** Partnerantrag über suunto.com/welcomepartners (kostenlos, 2 Wochen, „not for personal use" — braucht einen Auftritt als Organisation).
+7. **TrainingPeaks:** derzeit „not accepting new API partners"; Firma; Athleten bräuchten Premium.
+8. **Garmin offiziell:** business-only, Anträge laut Forum pausiert — die offene Bewerbung bleibt, nichts zu tun.
+9. **Polar:** kein Weg ausser über TrainingPeaks (siehe 7). **Huawei:** für eine Web-App nach den dokumentierten Regeln praktisch verschlossen.
+
+Entscheidungen offen: E2 (Telegram bei dauerhaft scheiterndem Auto-Push), E3 (Tabelle `watch_ziele` — Voraussetzung für Wahoo, Apple, Intervals als Fernziel).
