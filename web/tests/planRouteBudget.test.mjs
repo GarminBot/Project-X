@@ -10,7 +10,10 @@
 // Erkenntnis war nur nie auf die Plan-Routen uebertragen worden.
 //
 // Faellt einer der Werte wieder unter 300, ist das eine bewusste
-// Entscheidung und dieser Test ihr Merkposten.
+// Entscheidung und dieser Test ihr Merkposten. Seit dem Pro-Tarif
+// (07.09.2026) stehen die zwei Plan-Routen auf 800 — der Waechter prueft
+// deshalb die UNTERGRENZE, nicht eine feste Zahl; die Obergrenze (800, mehr
+// laesst Vercel nicht zu) haelt tests/cronPlan.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -22,9 +25,10 @@ for (const datei of [
   "app/api/internal/plan-regenerate/route.ts",
   "app/api/cron/plan-review/route.ts",
 ]) {
-  test(`${datei}: maxDuration 300 (Modellaufrufe brauchen den GLM-Latenz-Schwanz)`, () => {
+  test(`${datei}: maxDuration mindestens 300 (Modellaufrufe brauchen den GLM-Latenz-Schwanz)`, () => {
     const s = lies(datei);
-    assert.match(s, /export const maxDuration = 300;/, `${datei} ist unter 300 gefallen`);
-    assert.ok(!/export const maxDuration = 60;/.test(s));
+    const m = s.match(/export const maxDuration = (\d+);/);
+    assert.ok(m, `${datei}: maxDuration nicht als Literal gefunden`);
+    assert.ok(Number(m[1]) >= 300, `${datei} ist unter 300 gefallen (${m[1]})`);
   });
 }
