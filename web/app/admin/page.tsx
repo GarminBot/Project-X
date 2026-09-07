@@ -14,6 +14,7 @@ import { TAKT_GRENZE_MIN, alterMinuten, lesePuls } from "@/lib/heartbeat";
 import { verbindungsArt } from "@/db";
 import { kontingentProzent } from "@/lib/fanout";
 import { webhookIstGesichert, holeWebhookInfo, webhookAdresse } from "@/lib/telegramWebhook";
+import { registrierungsLage } from "@/lib/registrierungen";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import UmgebungPanel from "@/components/admin/UmgebungPanel";
 import { pruefeUmgebung, querbezuege } from "@/lib/umgebung";
@@ -326,6 +327,10 @@ export default async function AdminPage({
   // stand. holeWebhookInfo() faengt selbst ab und liefert im Zweifel null.
   const telegramErwartet = await webhookAdresse();
   const telegramInfo = await holeWebhookInfo();
+  // Was der Hintergrund-Takt zuletzt bei den Anbieter-Registrierungen gesehen
+  // hat (Telegram-Webhook, Strava-Subscription) — nur aus der eigenen
+  // Aufzeichnung, kein Netzaufruf beim Seitenaufbau.
+  const registrierungen = await registrierungsLage();
 
   // Umgebungsvariablen: gelesen im laufenden Prozess, weil sie nur dort
   // existieren. Der Rechnername der Anfrage macht den entscheidenden
@@ -1904,6 +1909,33 @@ export default async function AdminPage({
           letzterFehler={telegramInfo?.last_error_message ?? null}
           erreichbar={telegramInfo !== null}
         />
+      </Karte>
+
+      <Karte
+        titel="Registrierungen bei Anbietern"
+        unter="Was beim Anbieter hinterlegt ist und auf uns zeigen muss — geprüft aus dem 10-Minuten-Takt, nicht erst beim nächsten eingehenden Aufruf. Hier steht, was der letzte Lauf gesehen hat."
+      >
+        <ul className="space-y-2 text-[13.5px]">
+          {registrierungen.map((r) => (
+            <li key={r.id} className="border-l-2 border-hairline pl-3">
+              <p className="font-medium text-ink">{r.name}</p>
+              <p className="text-[12.5px] text-muted">
+                erwartet <span className="font-[family-name:var(--font-mono)] [overflow-wrap:anywhere]">{r.erwartet}</span>
+              </p>
+              {r.befund ? (
+                <p
+                  className={`text-[12.5px] ${
+                    r.befund.art === "fehlgeschlagen" ? "text-rose-600 dark:text-rose-400" : "text-muted"
+                  }`}
+                >
+                  {r.befund.text} — {alterText(alterInMinuten(new Date(r.befund.at)))}
+                </p>
+              ) : (
+                <p className="text-[12.5px] text-faint">noch kein Befund — läuft mit dem nächsten Hintergrund-Tick.</p>
+              )}
+            </li>
+          ))}
+        </ul>
       </Karte>
 
       {gewaehlt && (
