@@ -32,6 +32,7 @@
 import { hartBudget } from "./skeleton";
 import { reizFenster, QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import type { Level, Sport } from "./framework";
+import { istMxEinheit } from "./mx";
 
 /** Session-Typen, die als "harte Einheit" im Sinne von R-41 zaehlen. */
 const HART = QUALITAET_SESSION_TYPEN;
@@ -82,14 +83,23 @@ export function fuehrendeDisziplinPflicht(sport: Sport): boolean {
  *
  * Triathlon steht bewusst NICHT drin: er IST drei Disziplinen, und der Athlet
  * waehlt sie ueber die Zweitsportarten. Fuer Sportarten ohne eindeutige
- * Ausdauer-Disziplin (hyrox, fitness, fussball, mx, ski) gibt es keinen
+ * Ausdauer-Disziplin (hyrox, fitness, fussball, ski) gibt es keinen
  * sinnvollen Uhr-Wert — sie fallen aus der Erhaltungsdosis-Pruefung heraus,
  * statt gegen einen geratenen Wert geprueft zu werden.
+ *
+ * MX STEHT DRIN, obwohl es keinen Uhr-Wert hat (WATCH_SPORTS kennt kein
+ * Motocross): eine Moto-Serie ist am Titel erkennbar (istMxEinheit — dieselbe
+ * Erkennung wie planSanity, R-44 und R-49), und `disziplin()` unten liefert
+ * dafuer "mx". Ohne den Eintrag war die R-43-Erhaltungsdosis fuer den
+ * MX-Athleten blind: "keine MX-Einheit diese Woche" konnte nie gemeldet
+ * werden, und die Disziplinen-Zeile im Planungs-Prompt nannte bei
+ * "mx + radsport" nur "cycling" — als waere Rad seine einzige Disziplin.
  */
 const SPORT_ZU_DISZIPLIN: Record<string, string> = {
   laufsport: "running",
   radsport: "cycling",
   mtb: "cycling",
+  mx: "mx",
 };
 
 export function disziplinFuerSport(sport: string): string | null {
@@ -149,6 +159,11 @@ export function kontingent(level: Level, blockwoche: boolean, wochenstunden?: nu
 
 /** Die Disziplin einer geplanten Einheit, so grob wie noetig. */
 function disziplin(tag: MehrsportTag): string {
+  // VOR dem Uhr-Wert: eine Moto-Serie traegt watchSport "other" (WATCH_SPORTS
+  // kennt kein Motocross) — ueber den Uhr-Wert liefe sie als "other" und die
+  // MX-Disziplin bliebe unsichtbar. Dieselbe Erkennung wie planSanity/R-44/
+  // R-49, damit die Stellen nicht auseinanderlaufen.
+  if (istMxEinheit(tag.title)) return "mx";
   const s = (tag.watchSport ?? "").toLowerCase();
   if (s) return s;
   const t = tag.title.toLowerCase();
@@ -181,7 +196,14 @@ export function pruefeMehrsportWoche(
   // Ein Athlet mit EINER Sportart braucht keine Koordination.
   if (!a.mehrsport) return befunde;
 
-  const harte = tage.filter((t) => HART.has(t.sessionTyp ?? "") && !ZAEHLT_NICHT.has(t.sessionTyp ?? ""));
+  // Eine MX-Einheit ist ein Qualitaetsreiz, unabhaengig vom getippten
+  // sessionTyp (16.4.4; in Produktion liegen Moto-Serien als hit, schwelle UND
+  // z1z2 nebeneinander) — dieselbe Regel wie in lib/planSanity.ts. Sonst
+  // saehe R-41 Teil 2 bei "zwei Motos als z1z2 plus eine Rad-Schwelle" nur
+  // EINE Disziplin mit hartem Reiz und schwiege.
+  const harte = tage.filter(
+    (t) => (HART.has(t.sessionTyp ?? "") || istMxEinheit(t.title)) && !ZAEHLT_NICHT.has(t.sessionTyp ?? ""),
+  );
   const budget = kontingent(a.level, a.blockwoche, a.wochenstunden);
 
   // ── R-41, Teil 1: das Gesamt-Kontingent — HIER NICHT MEHR ────────────────

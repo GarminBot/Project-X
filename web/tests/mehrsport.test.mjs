@@ -169,6 +169,53 @@ test("R-43-Leitplanke: keine Disziplin faellt ganz weg", async (t) => {
   });
 });
 
+test("MX ist eine Disziplin — die Erhaltungsdosis-Pruefung war fuer den MX-Athleten blind", async (t) => {
+  // SPORT_ZU_DISZIPLIN kannte mx nicht: disziplinenVon("mx", ["radsport"]) war
+  // ["cycling"], R-43 konnte "keine MX-Einheit diese Woche" nie melden, und
+  // die Moto-Serie selbst lief ueber watchSport "other" als "other".
+  const a = { sport: "mx", level: "elite", blockwoche: false, mehrsport: true, disziplinen: disziplinenVon("mx", ["radsport"]) };
+  // Wie die echten Zeilen des MX-Athleten: "<Ort> Mo", watchSport other.
+  const moto = (date, sessionTyp = "hit") => tag(date, sessionTyp, "other", "Balm bei Guensberg Mo");
+
+  await t.test("mx + radsport sind zwei Disziplinen", () => {
+    assert.deepEqual(disziplinenVon("mx", ["radsport"]), ["mx", "cycling"]);
+  });
+
+  await t.test("eine Woche MIT Motos und Rad-Grundlage: keine R-43-Meldung", () => {
+    const woche = [moto("2026-09-09"), moto("2026-09-12"), tag("2026-09-10", "z1z2", "cycling")];
+    assert.deepEqual(pruefeMehrsportWoche(woche, a).filter((b) => b.regel === "R-43"), []);
+  });
+
+  await t.test("eine Woche OHNE Moto meldet die fehlende MX-Disziplin", () => {
+    const woche = [tag("2026-09-08", "z1z2", "cycling"), tag("2026-09-10", "z1z2", "cycling")];
+    const b = pruefeMehrsportWoche(woche, a).filter((x) => x.regel === "R-43");
+    assert.equal(b.length, 1);
+    assert.match(b[0].text, /Keine Einheit fuer mx/);
+  });
+
+  await t.test("Motos als z1z2 getippt plus eine Rad-Schwelle: R-41 sieht ZWEI Disziplinen", () => {
+    // 16.4.4 Punkt 2: die Motos belegen das Kontingent, egal wie sie getippt
+    // sind — die zusaetzliche Rad-Schwelle ist der zweite harte Reiz.
+    const woche = [moto("2026-09-09", "z1z2"), moto("2026-09-12", "z1z2"), tag("2026-09-10", "schwelle", "cycling", "Rad-Schwelle 2x20")];
+    const b = pruefeMehrsportWoche(woche, a).filter((x) => x.regel === "R-41");
+    assert.equal(b.length, 1);
+    assert.match(b[0].text, /2 Disziplinen gleichzeitig \(mx, cycling\)/);
+  });
+
+  await t.test("nur Motos: keine R-41-Warnung — eine Disziplin traegt den Reiz", () => {
+    const woche = [moto("2026-09-09"), moto("2026-09-12"), tag("2026-09-10", "z1z2", "cycling")];
+    assert.deepEqual(pruefeMehrsportWoche(woche, a).filter((b) => b.regel === "R-41"), []);
+  });
+
+  await t.test("Lauf + Rad rechnet unveraendert (Regression)", () => {
+    const b = { sport: "laufsport", level: "amateur", blockwoche: false, mehrsport: true, disziplinen: disziplinenVon("laufsport", ["radsport"]) };
+    const woche = [tag("2026-09-08", "schwelle", "running"), tag("2026-09-10", "z1z2", "cycling")];
+    assert.deepEqual(pruefeMehrsportWoche(woche, b), []);
+    // Ein Montag ist kein Moto: die Kurzform "Mo" zaehlt nur am Titelende.
+    assert.deepEqual(pruefeMehrsportWoche([tag("2026-09-08", "z1z2", "running", "Mo Lauf locker"), tag("2026-09-10", "z1z2", "cycling")], b), []);
+  });
+});
+
 test("der Regelblock fuer den Prompt", async (t) => {
   await t.test("Hybrid bekommt die Ein-Disziplin-Regel", () => {
     const r = mehrsportRegeln({ sport: "laufsport", level: "amateur", disziplinen: ["running", "cycling"], mehrsport: true, blockwoche: false });
