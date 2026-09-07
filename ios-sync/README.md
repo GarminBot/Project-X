@@ -32,7 +32,7 @@ npx expo config --type introspect   # zeigt Entitlements, UIBackgroundModes, Fre
 ## Bauen (braucht die Apple-Developer-Mitgliedschaft und ein Expo-Konto)
 
 1. `npx eas login` (Browser-Anmeldung). Das EAS-Projekt ist bereits verknüpft: `@sniixx-intelligence/sniixx-intelligence`, Kennung in `app.config.ts` (05.09.2026). Ein anderes Projekt lässt sich über `EAS_PROJECT_ID` in der Umgebung vorgeben.
-2. **Bundle-ID prüfen, BEVOR gebaut wird:** `ch.aicoach.sync` in `app.config.ts` (oder `SYNC_APP_BUNDLE_ID`). EAS legt sie beim ersten Build im Apple-Portal an; später ändern heisst neue App.
+2. **Bundle-ID:** `com.sniixx.sync` in `app.config.ts` (oder `SYNC_APP_BUNDLE_ID`), Reverse-DNS zur Domain sniixx.com. EAS legt sie beim ersten Build im Apple-Portal an; später ändern heisst neue App.
 3. `npm run build:dev` — Entwicklungs-Build (Dev-Client, Ad-hoc-Verteilung, auf das eigene iPhone per Link). Beim ersten Mal fragt EAS nach der Apple-ID und legt Zertifikat und Profil an.
 4. Auf dem iPhone: Build installieren, `npx expo start --dev-client` am Rechner, App öffnen.
 5. Für TestFlight: `npm run build:prod`, dann `npx eas submit --platform ios`. Die TestFlight-Adresse danach als `SYNC_APP_TESTFLIGHT_URL` in Vercel — `/verbindungen` zeigt dann den Link.

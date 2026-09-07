@@ -12,7 +12,9 @@ import type { ExpoConfig } from "expo/config";
 // Bundle-ID: einmal gewaehlt, bleibt sie. EAS legt sie beim ersten Build im
 // Apple-Portal an, TestFlight kennt die App unter genau dieser Kennung.
 // Vor dem ERSTEN Build aendern ist gratis — danach waere es eine neue App.
-const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID ?? "ch.aicoach.sync";
+// Reverse-DNS zur Domain sniixx.com; com.sniixx.app/.coach bleiben fuer die
+// spaetere Haupt-App frei (Entscheid 05.09.2026).
+const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID ?? "com.sniixx.sync";
 
 // Der Text im HealthKit-Freigabedialog. Bewusst konkret: die Freigabe deckt
 // ALLE Typen ab, und wer sie erteilt, soll wissen, wohin die Daten gehen.
