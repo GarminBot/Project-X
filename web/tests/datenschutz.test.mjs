@@ -1,0 +1,61 @@
+// Die oeffentliche Datenschutzerklaerung (/datenschutz, content/datenschutz.md).
+//
+// Apple verlangt fuer TestFlight-Tests mit Fremden und fuer den App Store eine
+// erreichbare Datenschutz-Adresse; bei einer HealthKit-App prueft die Review
+// ausserdem, ob dort steht, dass Health-Daten weder fuer Werbung noch zum
+// Verkauf verwendet werden. Dieser Test haelt fest, dass die Seite OHNE Konto
+// erreichbar bleibt, ihre Nachbarn geschuetzt bleiben, und dass die Saetze,
+// an denen die Review haengt, nicht still aus der Datei verschwinden.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { istOeffentlich } from "../lib/oeffentlichePfade.ts";
+import { inhaltsSeite, trenneKopf } from "../lib/landingDoc.ts";
+
+const ROH = readFileSync(new URL("../content/datenschutz.md", import.meta.url), "utf8");
+
+test("/datenschutz ist oeffentlich, seine Nachbarn nicht", () => {
+  assert.equal(istOeffentlich("/datenschutz"), true);
+  assert.equal(istOeffentlich("/datenschutz/"), true, "der Proxy laeuft VOR Nexts Trailing-Slash-Umleitung");
+  for (const nachbar of ["/datenschutzerklaerung", "/datenschutz-intern", "/datenschutzx", "/daten"]) {
+    assert.equal(istOeffentlich(nachbar), false, `${nachbar} muss geschuetzt bleiben`);
+  }
+});
+
+test("die Datei hat einen Kopf mit Titel und den Text, den die App-Review lesen will", () => {
+  const { kopf, text } = trenneKopf(ROH);
+  assert.equal(kopf.titel, "Datenschutz");
+  assert.ok(kopf.untertitel.length > 20);
+  assert.ok(kopf.beschreibung.length > 20, "Beschreibung fuer Reiter und Vorschau");
+  // Die Saetze, an denen Apples HealthKit-Regel 5.1.3 haengt.
+  assert.match(text, /nicht für Werbung verwendet, nicht verkauft/);
+  assert.match(text, /Apple Health/);
+  assert.match(text, /keine Gesundheitsdaten/);
+  // Was der Athlet selbst tun kann — die Rechte muessen konkret sein, nicht nur genannt.
+  assert.match(text, /## Deine Rechte/);
+  assert.match(text, /Löschung/);
+  assert.match(text, /Export/i);
+  // Speicherort und Modelle stehen drin — die zwei Fragen, die zuerst kommen.
+  assert.match(text, /Zürich/);
+  assert.match(text, /OpenRouter/);
+  assert.match(text, /data_collection: deny/);
+  // Zyklusdaten: eigene Einwilligung, Widerruf loescht.
+  assert.match(text, /eigene, zusätzliche Einwilligung/);
+});
+
+test("inhaltsSeite liefert dieselbe Datei wie der direkte Lesezugriff — und landing bleibt landing", () => {
+  const ds = inhaltsSeite("datenschutz");
+  assert.equal(ds.kopf.titel, "Datenschutz");
+  assert.equal(ds.text, trenneKopf(ROH).text);
+  const landing = inhaltsSeite("landing");
+  assert.notEqual(landing.kopf.titel, "Datenschutz");
+  assert.ok(landing.text.length > 100);
+});
+
+test("die Adresse des Verantwortlichen ist noch offen — der Platzhalter ist sichtbar markiert", () => {
+  // Bewusst KEIN Fehler: die Seite darf mit Platzhalter live gehen, solange er
+  // als solcher erkennbar ist. Sobald die Adresse drin steht, faellt dieser
+  // Test um und wird geloescht — so ist die Luecke nicht zu uebersehen.
+  assert.match(ROH, /\[Vorname Nachname\]/);
+  assert.match(ROH, /\[PLZ Ort\]/);
+});

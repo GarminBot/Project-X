@@ -1,0 +1,104 @@
+---
+titel: Datenschutz
+untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie du es wieder loswirst — in Klartext, nicht in Juristendeutsch.
+beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
+---
+
+*Stand: 7. September 2026*
+
+## Wer verantwortlich ist
+
+Sniixx wird betrieben von:
+
+**[Vorname Nachname]**
+[Strasse Nr.]
+[PLZ Ort], Schweiz
+E-Mail: [fynn.zumstein@icloud.com](mailto:fynn.zumstein@icloud.com)
+
+Sniixx ist ein privates Projekt in einer geschlossenen Testphase. Konten gibt es nur auf Einladung. Es gelten das Schweizer Datenschutzgesetz (DSG) und, soweit du in der EU lebst, die DSGVO.
+
+## Was Sniixx ist
+
+Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest deine Trainings- und Gesundheitsdaten aus den Geräten und Diensten, die du selbst verbindest, rechnet daraus nach festen, nachlesbaren Regeln einen Trainingsplan und Hinweise, und lässt ein Sprachmodell diese in Worte fassen. Sniixx ist **keine medizinische Anwendung**, stellt keine Diagnosen und ersetzt keinen Arzt.
+
+## Welche Daten anfallen
+
+**Konto.** E-Mail-Adresse, Name, Passwort (nur als Hash bei unserem Anmeldedienst, siehe unten), Zeitzone, Sportart, Niveau, Ziele, Geburtsjahr, Grösse, Gewicht und Geschlecht, soweit du sie angibst.
+
+**Trainings- und Gesundheitsdaten.** Das ist der Kern von Sniixx und zugleich die empfindlichste Kategorie (besonders schützenswerte Personendaten nach DSG, Gesundheitsdaten nach Art. 9 DSGVO): Trainingseinheiten mit Dauer, Distanz, Puls, Leistung, Runden; Schlaf mit Phasen; Ruhepuls, Herzratenvariabilität, Körpertemperatur, Sauerstoffsättigung, Atemfrequenz; Schritte, Energieumsatz; Gewicht und Körperzusammensetzung; deine eigenen Angaben zu Anstrengung, Befinden, Verletzungen und Krankheit. Diese Daten verarbeitet Sniixx **nur mit deiner ausdrücklichen Einwilligung**, die du mit dem Verbinden eines Geräts oder Dienstes erteilst und jederzeit durch Trennen widerrufen kannst.
+
+**Zyklusdaten.** Menstruationsdaten werden nur verarbeitet, wenn du dafür auf deiner Profilseite eine **eigene, zusätzliche Einwilligung** erteilst. Ohne sie werden sie nicht angefordert, nicht gespeichert und, falls sie mitgeliefert werden, verworfen. Der Widerruf löscht alle gespeicherten Zyklusdaten und die dazugehörigen Notizen des Coachs.
+
+**Ernährung.** Mahlzeiten, die du per Foto, Text oder über eine Ernährungs-App erfasst — geschätzte Kalorien und Nährwerte, Uhrzeit, deine Beschreibung. Fotos werden für die Auswertung an ein Sprachmodell gegeben und **nicht gespeichert**; gespeichert wird nur das Ergebnis.
+
+**Gespräche.** Alles, was du dem Coach schreibst oder als Sprachnachricht schickst, samt seinen Antworten. Sprachnachrichten werden in Text umgewandelt; die Audiodatei wird danach nicht aufbewahrt. Der Coach legt sich ein Gedächtnis mit einzelnen Fakten aus den Gesprächen an, das du auf deiner Profilseite Eintrag für Eintrag einsehen und löschen kannst.
+
+**Kalender.** Wenn du einen Kalender verbindest, liest Sniixx Termine der nächsten drei Wochen, um Trainings um sie herum zu legen. Standardmässig nur, *dass* eine Zeit belegt ist; Titel und Ort nur, wenn du das pro Kalender freigibst. Einladungen von Dritten ohne Titel bleiben auch dann ohne Titel.
+
+**Ort.** Dein Wohnort (als Ortsname) und der Standort deiner Trainings dienen der Wettereinordnung. Eine laufende Ortung findet nicht statt.
+
+**Technisches.** Beim Aufruf der Website entstehen die üblichen Zugriffsdaten (IP-Adresse, Zeitpunkt, aufgerufene Seite) bei unserem Hosting-Anbieter. Sniixx setzt **keine Analyse- oder Werbe-Tracker** ein. Es gibt genau ein Cookie: das Sitzungs-Cookie, das dich angemeldet hält.
+
+## Woher die Daten kommen
+
+Nur aus Quellen, die du selbst verbindest: Garmin, Strava, WHOOP, Oura, Polar, Suunto, Wahoo, Apple Health (über die Sniixx-Sync-App auf dem iPhone oder einen Kurzbefehl), Cronometer über Apple Health, Google-, Microsoft- und Apple-Kalender sowie Kalender-Abos, Telegram. Für jede Verbindung speichert Sniixx nur die Zugangsschlüssel, die der jeweilige Dienst ausstellt — **verschlüsselt** (AES-256-GCM) und nie dein Passwort. Ausnahme Garmin: dort gibt es keinen offiziellen Weg, das Passwort wird einmalig für die Anmeldung verwendet und nicht gespeichert; darauf wirst du beim Verbinden ausdrücklich hingewiesen.
+
+## Die iOS-App „AI-Coach Sync" und Apple Health
+
+Die App liest die Health-Daten, die du im Apple-Dialog freigibst, und schickt sie an deinen Sniixx-Server. Sie speichert auf dem iPhone **keine Gesundheitsdaten** — nur den Kopplungsschlüssel (im Schlüsselbund) und Lesezeiger, damit sie weiss, was schon übertragen ist. Sie schreibt nichts nach Apple Health.
+
+Nach Apples Richtlinien und unserer eigenen Regel gilt: Health-Daten werden **nicht für Werbung verwendet, nicht verkauft und nicht an Datenhändler weitergegeben**. Sie dienen ausschliesslich der Trainingssteuerung für dich selbst. Für Typen, die sehr häufig anfallen (Puls, Schritte, Energie, Distanz), liest die App höchstens 90 Tage zurück.
+
+## Wofür die Daten verwendet werden
+
+Ausschliesslich, um dir zu dienen: Trainingsplan, Tagesform, Belastungssteuerung, Erholungs- und Ernährungshinweise, Rückmeldungen nach dem Training, die Morgennachricht — und damit der Coach im Gespräch weiss, wovon du sprichst. Grundlage ist deine Einwilligung (Art. 6 Abs. 1 a und Art. 9 Abs. 2 a DSGVO; Art. 31 DSG). Sniixx trifft keine automatisierten Entscheidungen mit Rechtswirkung.
+
+## Sprachmodelle
+
+Damit der Coach antworten kann, gehen Ausschnitte deiner Daten an Sprachmodelle: dein Athletenprofil, die letzten Trainings, Gesundheitswerte der letzten Tage, der Plan, der Gesprächsverlauf, gegebenenfalls ein Foto oder ein Dokument, das du geschickt hast. Die Regeln der Trainingssteuerung werden **nicht** vom Modell erfunden, sondern vorher gerechnet; das Modell formuliert.
+
+Die Modelle laufen über den Vermittler **OpenRouter** (OpenRouter, Inc., USA) bei ausgewählten Rechenanbietern — je nach Modell DeepInfra, Together AI, Fireworks, Cloudflare, Modal oder Parasail (alle USA). Sniixx stellt bei jedem Aufruf ein, dass die Daten **nicht zum Training der Modelle verwendet werden dürfen** (`data_collection: deny`). Sprachnachrichten werden über Google Vertex AI in der EU-Region in Text umgewandelt. Für den Notfall kann der Betreiber auf Modelle von Anthropic (USA) umstellen.
+
+Für die Nährwertschätzung fragt Sniixx die öffentliche Lebensmitteldatenbank des US-Landwirtschaftsministeriums (USDA FoodData Central) ab — dorthin gehen nur Lebensmittelnamen, keine Personendaten.
+
+## Wo die Daten liegen
+
+Die Datenbank läuft bei **Supabase** (Supabase Inc.) im Rechenzentrum **Zürich, Schweiz**. Die Anwendung läuft bei **Vercel** (Vercel Inc., USA) in der Region **Frankfurt, Deutschland**. Supabase betreibt auch die Anmeldung (E-Mail und Passwort-Hash). E-Mails (Bestätigung, Passwort-Reset, Einladung) verschickt **Resend** (Resend, Inc., USA). Telegram-Nachrichten laufen über Telegram (Telegram FZ-LLC). Wetterdaten kommen von Open-Meteo (nur Ortskoordinaten, keine Personendaten).
+
+Alle Anbieter sind Auftragsverarbeiter mit entsprechenden Verträgen. Wo Anbieter ausserhalb der Schweiz und der EU sitzen, stützt sich die Übermittlung auf die Standardvertragsklauseln der EU und das Swiss-US Data Privacy Framework, soweit der Anbieter zertifiziert ist.
+
+## Wie lange
+
+- Konto- und Trainingsdaten: bis du dein Konto löschst.
+- Hochfrequente Rohwerte aus Apple Health (Puls, Schritte, Energie, Distanz): **30 Tage**, danach bleiben nur Stundenwerte.
+- Gesprächsverlauf: bis zur Löschung des Kontos; der Coach sieht im Gespräch nur die letzten Tage, Älteres verdichtet er zu einer Kurzfassung.
+- Zugangsschlüssel verbundener Dienste: bis du die Verbindung trennst — dann werden sie zusammen mit den Daten dieser Quelle gelöscht.
+- Kopplungen mit Messengern: bis zum Trennen.
+- Zugriffsdaten beim Hosting: nach den Fristen des Anbieters, in der Regel wenige Wochen.
+
+## Wer Zugriff hat
+
+Du. Der Betreiber, soweit es für den Betrieb nötig ist (Fehlersuche, Support) — nicht für andere Zwecke. Die Auftragsverarbeiter oben, jeder nur für seinen Teil. **Niemand sonst.** Sniixx verkauft keine Daten, betreibt keine Werbung und teilt nichts mit Versicherungen, Arbeitgebern oder Datenhändlern.
+
+## Deine Rechte
+
+- **Auskunft und Export:** auf deiner Profilseite kannst du alle deine Daten als Datei herunterladen — jederzeit, ohne Anfrage.
+- **Berichtigung:** die meisten Angaben änderst du selbst auf der Profilseite oder im Gespräch mit dem Coach.
+- **Löschung:** ebenfalls auf der Profilseite, mit Bestätigung. Die Löschung entfernt dein Konto samt allen Trainings-, Gesundheits- und Gesprächsdaten aus der Datenbank; nichts bleibt zurück. Was schon auf deiner Uhr oder bei einem verbundenen Dienst liegt, bleibt dort — das ist deren Speicher, nicht unserer.
+- **Widerruf:** jede Einwilligung ist widerrufbar, indem du die betreffende Verbindung trennst oder die Zyklus-Einwilligung zurückziehst. Die bis dahin erfolgte Verarbeitung bleibt rechtmässig.
+- **Einschränkung und Datenübertragbarkeit** nach DSGVO, soweit anwendbar.
+- **Beschwerde** beim Eidgenössischen Datenschutz- und Öffentlichkeitsbeauftragten (EDÖB) oder, in der EU, bei deiner Aufsichtsbehörde.
+
+Für alles davon reicht eine E-Mail an die Adresse oben.
+
+## Sicherheit
+
+Verbindungen sind durchgehend verschlüsselt (TLS). Zugangsschlüssel liegen verschlüsselt in der Datenbank, Passwörter nur als Hash beim Anmeldedienst. Die Datenbank ist so eingerichtet, dass sie ausserhalb der Anwendung nicht lesbar ist. Anmeldeversuche sind begrenzt, eine Zwei-Faktor-Anmeldung steht zur Verfügung. Eingehende Nachrichten von Messengern und Diensten werden auf ihre Echtheit geprüft.
+
+## Kinder
+
+Sniixx richtet sich an Erwachsene. Personen unter 16 Jahren dürfen kein Konto anlegen.
+
+## Änderungen
+
+Diese Erklärung ändert sich, wenn sich Sniixx ändert. Das Datum oben zeigt den Stand; wesentliche Änderungen kündigt der Betreiber den Nutzern an.

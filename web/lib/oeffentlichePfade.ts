@@ -33,6 +33,10 @@ export const OEFFENTLICH_EXAKT = [
   // Textdatei aus dem Repo (content/landing.md), und ruft weder
   // requireExistingUser() noch getCurrentUser().
   "/start",
+  // Die Datenschutzerklaerung (content/datenschutz.md). Apple (TestFlight,
+  // App Store) und jeder Interessent muessen sie OHNE Konto lesen koennen;
+  // sie liest wie /start keine Athletendaten.
+  "/datenschutz",
   "/api/telegram/webhook",
   "/api/whatsapp/webhook",
   // Strava schickt Push-Events ohne Session-Cookie; der Handshake prüft

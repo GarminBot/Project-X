@@ -92,6 +92,10 @@ export default async function RootLayout({
         <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
         <footer className="border-t border-surface-border py-4 text-center text-xs text-muted">
           Sniixx — keine medizinische Beratung, keine Diagnose. Bei Schmerzen oder Symptomen: Arzt konsultieren.
+          {" · "}
+          <a href="/datenschutz" className="underline decoration-dotted underline-offset-2 hover:text-ink">
+            Datenschutz
+          </a>
         </footer>
       </body>
     </html>

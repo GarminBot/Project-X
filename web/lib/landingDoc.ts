@@ -24,7 +24,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-const DATEI = path.join(process.cwd(), "content", "landing.md");
+// Jede oeffentliche Inhaltsseite ist eine Datei unter content/. Die Liste ist
+// bewusst ausdruecklich statt "irgendein Name aus der URL": ein Pfadname aus
+// der Adresse darf nie entscheiden, welche Datei gelesen wird.
+const DATEIEN = {
+  landing: path.join(process.cwd(), "content", "landing.md"),
+  datenschutz: path.join(process.cwd(), "content", "datenschutz.md"),
+} as const;
+export type InhaltsSeite = keyof typeof DATEIEN;
 
 export type LandingKopf = {
   /** Die grosse Zeile ganz oben. */
@@ -98,10 +105,19 @@ export function trenneKopf(roh: string): { kopf: LandingKopf; text: string } {
 // Lesearbeit innerhalb derselben Invocation (die Seite ruft landingSeite()
 // zweimal: einmal fuer generateMetadata, einmal fuers Rendern). Er traegt
 // keinen Athletenbezug und kann zwischen Nutzern nichts verwechseln.
-let zwischenspeicher: { kopf: LandingKopf; text: string } | null = null;
+const zwischenspeicher = new Map<InhaltsSeite, { kopf: LandingKopf; text: string }>();
 
-/** Kopf und Fliesstext der Startseite. Wirft, wenn die Datei fehlt. */
+/** Kopf und Fliesstext einer Inhaltsseite. Wirft, wenn die Datei fehlt. */
+export function inhaltsSeite(name: InhaltsSeite): { kopf: LandingKopf; text: string } {
+  let s = zwischenspeicher.get(name);
+  if (!s) {
+    s = trenneKopf(readFileSync(DATEIEN[name], "utf8"));
+    zwischenspeicher.set(name, s);
+  }
+  return s;
+}
+
+/** Kopf und Fliesstext der Startseite. */
 export function landingSeite(): { kopf: LandingKopf; text: string } {
-  if (!zwischenspeicher) zwischenspeicher = trenneKopf(readFileSync(DATEI, "utf8"));
-  return zwischenspeicher;
+  return inhaltsSeite("landing");
 }

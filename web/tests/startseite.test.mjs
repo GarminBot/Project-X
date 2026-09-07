@@ -46,7 +46,7 @@ test("ein Eintrag oeffnet nicht seine Nachbarn", () => {
 });
 
 test("die vorgesehenen oeffentlichen Pfade bleiben offen, auch mit Schraegstrich", () => {
-  for (const pfad of ["/login", "/passwort-neu", "/willkommen", "/start"]) {
+  for (const pfad of ["/login", "/passwort-neu", "/willkommen", "/start", "/datenschutz"]) {
     assert.equal(isPublic(pfad), true, `${pfad} muss offen sein`);
     // Der Proxy laeuft VOR Nexts Trailing-Slash-Umleitung.
     assert.equal(isPublic(pfad + "/"), true, `${pfad}/ muss offen sein`);
