@@ -12,6 +12,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
 import { deleteGarminWorkoutById, entferneAusKalender, pushWorkoutToWatch, removeWorkoutFromWatch } from "./garminWorkouts";
+import { verlusteKurz } from "./uhr/abbildung";
 import { slotLabel } from "@/db/schema";
 import { findePlannedWorkoutByGarminId, getPlannedWorkoutsByDate, updateWatchPushResult } from "./repo";
 
@@ -217,8 +218,11 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
     watchPlan: workout.watchPlan,
     garminWorkoutId: workout.garminWorkoutId,
     garminScheduleId: workout.garminScheduleId,
+    startTime: workout.startTime,
   });
-  return result.ok
-    ? `"${workout.title}" (${date}) wurde auf die Uhr gepusht.`
-    : `Push auf die Uhr fehlgeschlagen: ${result.error}`;
+  if (!result.ok) return `Push auf die Uhr fehlgeschlagen: ${result.error}`;
+  // Was dabei verloren ging, sagt der Coach dem Athleten — nie still
+  // (lib/uhr/abbildung.ts). Bei Garmin ist das heute die Startzeit.
+  const verluste = verlusteKurz(result.verluste ?? []);
+  return `"${workout.title}" (${date}) wurde auf die Uhr gepusht.${verluste ? ` Hinweis: ${verluste}` : ""}`;
 }

@@ -1079,6 +1079,7 @@ export async function pushWorkoutToWatchAction(workoutId: string) {
       watchPlan: workout.watchPlan,
       garminWorkoutId: workout.garminWorkoutId,
       garminScheduleId: workout.garminScheduleId,
+      startTime: workout.startTime,
     });
   }
   revalidatePath("/plan");

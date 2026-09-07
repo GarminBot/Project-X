@@ -720,6 +720,12 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
           .fit laden
         </a>
       ) : null}
+      {/* Was am Ziel verloren geht, steht VOR dem Druecken da (lib/uhr/abbildung.ts). */}
+      {(garminVerbunden && e.uhrHinweisGarmin) || e.uhrHinweisDatei ? (
+        <span className="w-full text-[11.5px] leading-snug text-faint">
+          {[garminVerbunden ? e.uhrHinweisGarmin : null, e.uhrHinweisDatei].filter(Boolean).join(" ")}
+        </span>
+      ) : null}
     </div>
   );
 }

@@ -25,8 +25,10 @@ import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/d
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { restoreGarminSession } from "./garminConnect";
 import { beanspruchePush, entferneWatchWaisen, ergaenzeWatchWaisen, getAthleteProfile, getPlannedWorkouts, gibPushFrei, saveWatchPlan, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
-import { sichtbareSchwellen } from "./thresholds";
 import { shiftIsoDate, todayIsoZurich } from "./time";
+import { bildeAb, offenerSchrittText, type Schwellen, type Verlust } from "./uhr/abbildung";
+import { GARMIN } from "./uhr/faehigkeiten";
+import { beschaffeStruktur, schwellenLage } from "./uhr/struktur";
 import { ensureWatchPlan } from "./watchStepGen";
 
 // Garmins Pace-Ziele sind Geschwindigkeit (m/s), unsere WatchStepTarget-Werte
@@ -68,9 +70,9 @@ function buildExecutableStep(step: WatchSingleStep, position: string): WorkoutEx
   const hasDistance = step.distanceMeters != null;
 
   if (!hasDuration && !hasDistance) {
-    throw new WatchPlanValidationError(
-      `Schritt ${stepLabel(step, position)} hat weder eine Dauer noch eine Distanz — die Uhr kann ihn so nicht ausführen. Lass den Coach die Einheit mit Zeit- oder Distanzangabe je Schritt neu setzen.`,
-    );
+    // Derselbe Text wie in der Abbildung (lib/uhr/abbildung.ts `unmoeglich`) —
+    // eine Stelle, damit Vorschau und Push nicht zwei Meldungen haben.
+    throw new WatchPlanValidationError(offenerSchrittText(step, position));
   }
   if (hasDuration && (!Number.isFinite(step.durationMinutes) || step.durationMinutes! <= 0)) {
     throw new WatchPlanValidationError(`Schritt ${stepLabel(step, position)} hat eine ungültige Dauer (${step.durationMinutes}).`);
@@ -220,7 +222,25 @@ function watchErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : "Unbekannter Fehler beim Watch-Push.";
 }
 
-export type WatchPushResult = { ok: true } | { ok: false; error: string; rateLimited?: boolean };
+/**
+ * `verluste` steht nur, wenn etwas verloren ging (lib/uhr/abbildung.ts) — bei
+ * Garmin heute praktisch nur die Startzeit, die Garmin nicht kennt. Ohne
+ * Verlust bleibt das Ergebnis exakt `{ ok: true }`, wie vor dem Umbau.
+ */
+export type WatchPushResult = { ok: true; verluste?: Verlust[] } | { ok: false; error: string; rateLimited?: boolean };
+
+type PushZeile = {
+  id: string;
+  title: string;
+  date: string;
+  watchPlan: WatchPlan;
+  garminWorkoutId?: string | null;
+  garminScheduleId?: string | null;
+  /** Fuer die Verlustmeldung — Garmin kennt nur den Tag, keine Uhrzeit. */
+  startTime?: string | null;
+  /** Fuer die Umrechnung von Zielen; bei Garmin nie noetig (nimmt alle drei). */
+  schwellen?: Schwellen | null;
+};
 
 /**
  * Sieht ein Fehler danach aus, dass der Eintrag auf Garmins Seite ohnehin
@@ -266,17 +286,7 @@ async function entferneVorherigen(
   return { ok: true };
 }
 
-async function pushWorkoutWithSdk(
-  sdk: GarminConnectSDK,
-  workout: {
-    id: string;
-    title: string;
-    date: string;
-    watchPlan: WatchPlan;
-    garminWorkoutId?: string | null;
-    garminScheduleId?: string | null;
-  },
-): Promise<WatchPushResult> {
+async function pushWorkoutWithSdk(sdk: GarminConnectSDK, workout: PushZeile): Promise<WatchPushResult> {
   // ZUERST RESERVIEREN. Ohne diesen Riegel legen zwei gleichzeitige Laeufe
   // (Cron, App-Besuch, Chat-Aenderung koennen sich sekundengenau ueberholen)
   // beide ein Workout an — jeder sieht die Zeile als "noch nicht gepusht",
@@ -306,17 +316,14 @@ async function pushWorkoutWithSdk(
   }
 }
 
-async function pushWorkoutOhneSperre(
-  sdk: GarminConnectSDK,
-  workout: {
-    id: string;
-    title: string;
-    date: string;
-    watchPlan: WatchPlan;
-    garminWorkoutId?: string | null;
-    garminScheduleId?: string | null;
-  },
-): Promise<WatchPushResult> {
+async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile): Promise<WatchPushResult> {
+  // Abbildung auf Garmins Faehigkeiten. Fuer Garmin ist der Plan danach
+  // deep-equal zum Eingang (Nullprobe, tests/uhrAbbildung.test.mjs) — die
+  // Funktion liefert hier nur die Verlustmeldung (Startzeit). Ein offener
+  // Schritt wird NICHT vorab abgefangen: buildExecutableStep wirft weiter
+  // denselben Text, im selben Moment wie vor dem Umbau.
+  const abbildung = bildeAb(workout.watchPlan, GARMIN, workout.schwellen ?? null, { startTime: workout.startTime ?? null });
+  const verluste = abbildung.verluste.length > 0 ? { verluste: abbildung.verluste } : {};
   // ERST RAEUMEN, DANN ANLEGEN. Scheitert das Raeumen aus einem anderen Grund
   // als "gibt es nicht mehr", wird bewusst NICHTS angelegt: eine ausgebliebene
   // Aktualisierung ist aergerlich, zwei Trainings am selben Tag auf der Uhr
@@ -339,7 +346,7 @@ async function pushWorkoutOhneSperre(
   // entstehen Leichen, die weder wir noch der Athlet je wieder loeschen kann.
   let angelegt: string | null = null;
   try {
-    const created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, workout.watchPlan));
+    const created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, abbildung.plan));
     angelegt = String(created.workoutId);
     const schedule = await sdk.workouts.schedule({ workoutId: created.workoutId, date: workout.date });
     await updateWatchPushResult(workout.id, {
@@ -348,7 +355,7 @@ async function pushWorkoutOhneSperre(
       garminScheduleId: schedule.workoutScheduleId != null ? String(schedule.workoutScheduleId) : null,
       watchPushError: null,
     });
-    return { ok: true };
+    return { ok: true, ...verluste };
   } catch (err) {
     const rateLimited = err instanceof GarminRateLimitError;
     const error = watchErrorMessage(err);
@@ -373,44 +380,20 @@ async function pushWorkoutOhneSperre(
 // haben den Aufruf ueber Vercels 60-Sekunden-Deckel getrieben), ist das der
 // Ort, an dem sie entstehen. Vorteil nebenbei: auch eine Einheit aus der
 // zweiten Woche laesst sich pushen, sobald der Athlet will.
+//
+// Seit dem Umbau hinter die Geraete-Abstraktion holt lib/uhr/struktur.ts die
+// Struktur fuer JEDES Ziel (auch den .fit-Download). Hier bleibt nur, was
+// Garmin-spezifisch ist: bei einem Fehlschlag die Zeile auf push_failed setzen.
 async function resolveWatchPlan(
   userId: string,
   row: { id: string; title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null },
-): Promise<{ ok: true; watchPlan: WatchPlan } | { ok: false; error: string }> {
-  const resolved = await ensureWatchPlan(row, await describeThresholds(userId));
+): Promise<{ ok: true; watchPlan: WatchPlan; schwellen: Schwellen | null } | { ok: false; error: string }> {
+  const resolved = await beschaffeStruktur(userId, row);
   if (!resolved.ok) {
     await updateWatchPushResult(row.id, { watchStatus: "push_failed", watchPushError: resolved.error });
     return resolved;
   }
-  if (resolved.erzeugt) {
-    try {
-      await saveWatchPlan(row.id, resolved.watchPlan);
-    } catch (err) {
-      // Nicht speichern zu koennen ist kein Grund, den Push zu verweigern —
-      // beim naechsten Mal wird die Struktur eben erneut erzeugt.
-      console.error(`resolveWatchPlan: Speichern der Uhr-Struktur fehlgeschlagen für ${row.id}:`, err);
-    }
-  }
-  return { ok: true, watchPlan: resolved.watchPlan };
-}
-
-// Kurzfassung der Leistungsschwellen fuer den Struktur-Generator, damit
-// Zielbereiche auf echten Werten beruhen statt geraten zu werden.
-async function describeThresholds(userId: string): Promise<string> {
-  // Gefiltert, nicht roh: ein unplausibler Wert wuerde hier zu einem
-  // Zielbereich auf der UHR — "Schwellenpace 50 min/km" ergibt Zonen, in denen
-  // jedes Training als hart gilt. Siehe sichtbareSchwellen.
-  const s = sichtbareSchwellen((await getAthleteProfile(userId)).performanceSettings);
-  if (!s) return "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";
-  const zeilen = [
-    s.ftpWatts ? `FTP Rad: ${s.ftpWatts} W` : null,
-    s.lthrRide ? `LTHR Rad: ${s.lthrRide} bpm` : null,
-    s.lthrRun ? `LTHR Lauf: ${s.lthrRun} bpm` : null,
-    s.strydCpWatts ? `Stryd Critical Power Lauf: ${s.strydCpWatts} W` : null,
-    s.thresholdPaceMinPerKm ? `Schwellenpace Lauf: ${s.thresholdPaceMinPerKm} min/km` : null,
-    s.preferPowerTargets ? "Watt-Ziele bevorzugen, wo die passende Schwelle bekannt ist." : null,
-  ].filter(Boolean);
-  return zeilen.length > 0 ? zeilen.join("\n") : "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";
+  return { ok: true, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen };
 }
 
 // Manueller Einzel-Push — von /plan (Button je Zeile) und vom Coach-Tool
@@ -428,6 +411,8 @@ export async function pushWorkoutToWatch(
      *  vor dem neuen Anlegen entfernt, sonst entsteht ein Duplikat. */
     garminWorkoutId?: string | null;
     garminScheduleId?: string | null;
+    /** Nur fuer die Verlustmeldung (Garmin kennt keine Uhrzeit). */
+    startTime?: string | null;
   },
 ): Promise<WatchPushResult> {
   // Struktur ZUERST beschaffen: schlaegt das fehl, brauchen wir gar keine
@@ -440,7 +425,7 @@ export async function pushWorkoutToWatch(
     await updateWatchPushResult(workout.id, { watchStatus: "push_failed", watchPushError: restored.error });
     return { ok: false, error: restored.error };
   }
-  return pushWorkoutWithSdk(restored.sdk, { ...workout, watchPlan: resolved.watchPlan });
+  return pushWorkoutWithSdk(restored.sdk, { ...workout, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen });
 }
 
 // Entfernt ein Workout wieder von der Uhr (unschedule + delete) und setzt den
@@ -748,7 +733,8 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   }
 
   // Schwellen einmal fuer alle Einheiten holen, nicht pro Zeile.
-  const thresholds = await describeThresholds(userId);
+  const lage = await schwellenLage(userId);
+  const thresholds = lage.text;
   // Eigenes Zeitbudget: pro Einheit kommen jetzt ggf. ein Struktur-Aufruf
   // (3-5 s) und zwei Garmin-Requests dazu. Wer nicht mehr drankommt, bleibt
   // "bereit für die Uhr" — der Athlet kann ihn einzeln pushen, und der
@@ -788,6 +774,8 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
       // Einzel-Push gab sie immer mit; deshalb war der Fehler nur hier.
       garminWorkoutId: w.garminWorkoutId,
       garminScheduleId: w.garminScheduleId,
+      startTime: w.startTime,
+      schwellen: lage.schwellen,
     });
     if (!result.ok && result.rateLimited) break;
   }

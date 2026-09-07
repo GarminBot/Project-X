@@ -14,10 +14,12 @@ import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 
-export const PCT_LTHR = { z1: 0.81, z2: 0.89, z3: 0.94, z4: 0.99 };
+// Die Tabellen liegen in lib/uhr/zielUmrechnung.ts: dieselben Zahlen steuern
+// dort die Umrechnung der Uhr-Ziele (Watt <-> Puls ueber die Zone). Eine
+// Regel, drei Stellen — Analyse, Zonenrechner, Uhr.
+import { PCT_FTP, PCT_LTHR } from "@/lib/uhr/zielUmrechnung";
+export { PCT_LTHR };
 const ZONEN_NAMEN = ["Erholung", "Grundlage", "Tempo", "Schwelle", "VO2max"];
-/** Coggan-Leistungszonen als Anteil der FTP (Obergrenzen). */
-const PCT_FTP = [0.55, 0.75, 0.9, 1.05, 1.2, 1.5];
 const LEISTUNG_NAMEN = ["Erholung", "Grundlage", "Tempo", "Schwelle", "VO2max", "Anaerob", "Neuromuskulär"];
 
 export function hfZonen(lthr: number | undefined, eigene: ZoneCeilings | undefined): { z1: number; z2: number; z3: number; z4: number } | null {

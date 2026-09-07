@@ -46,6 +46,9 @@ export function tagMitDatum(iso: string): string {
  */
 export { dauerText as dauerKurz };
 
+import { zielHinweise } from "./uhr/abbildung";
+import { FIT, GARMIN } from "./uhr/faehigkeiten";
+
 // ── DAS WOCHENBAND ─────────────────────────────────────────────────────────
 
 export type BandEinheit = {
@@ -61,6 +64,14 @@ export type BandEinheit = {
   watchEligible: boolean;
   watchStatus: string | null;
   watchPushError: string | null;
+  /**
+   * Was am jeweiligen Ziel STRUKTURELL verloren geht (lib/uhr/abbildung.ts
+   * zielHinweise) — steht unter der Uhr-Zeile, BEVOR der Athlet drueckt.
+   * Garmin: die Startzeit, die Garmin nicht kennt. Datei: Wiederholungen,
+   * Blockname, Termin. Null, wenn nichts verloren geht.
+   */
+  uhrHinweisGarmin?: string | null;
+  uhrHinweisDatei?: string | null;
   /** Vom Athleten vereinbart (edit_planned_workouts mit `vereinbart`). */
   vereinbart: boolean;
   /** Rueckmeldung des Athleten: "erledigt" | "ausgefallen" | "teilweise". */
@@ -164,6 +175,8 @@ function bandEinheit(p: PlanSichtTag, wettkampf: PlantagWettkampf | null): BandE
     watchEligible: Boolean(p.watchEligible),
     watchStatus: p.watchStatus ?? null,
     watchPushError: p.watchPushError ?? null,
+    uhrHinweisGarmin: p.watchEligible ? zielHinweise(GARMIN, p.startTime ?? null).join(" ") || null : null,
+    uhrHinweisDatei: p.watchEligible ? zielHinweise(FIT, p.startTime ?? null).join(" ") || null : null,
     vereinbart: Boolean(p.pinned),
     herkunft: p.herkunft ?? "coach",
     grob: p.grob,

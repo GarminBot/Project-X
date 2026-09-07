@@ -28,6 +28,7 @@
 
 import { FitWriter } from "@markw65/fit-file-writer";
 import type { WatchPlan, WatchSingleStep, WatchSport, WatchStepTarget } from "@/db/schema";
+import { schreibeWiederholungenAus } from "./uhr/abbildung";
 
 // ── Die fuenf Einheiten-Fallen, mit Einheit im Namen ────────────────────────
 //
@@ -84,11 +85,16 @@ type FitSchritt = {
   target?: WatchStepTarget;
 };
 
-/** Flacht Wiederholungsbloecke aus. */
+/**
+ * Flacht Wiederholungsbloecke aus — ueber DIESELBE Funktion, die auch die
+ * Abbildung (lib/uhr/abbildung.ts) benutzt. Vorher stand das Ausschreiben hier
+ * als eigene Schleife; zwei Fassungen derselben Regel waeren die naechste
+ * Stelle, an der Datei und Verlustmeldung auseinanderlaufen koennten.
+ */
 function flach(plan: WatchPlan): FitSchritt[] {
   const out: FitSchritt[] = [];
-  const einzeln = (s: WatchSingleStep, praefix?: string) => {
-    const name = [praefix, s.description].filter(Boolean).join(" ").slice(0, 30) || undefined;
+  const einzeln = (s: WatchSingleStep) => {
+    const name = (s.description ?? "").slice(0, 30) || undefined;
     if (s.durationMinutes != null && s.durationMinutes > 0) {
       out.push({
         name,
@@ -116,21 +122,12 @@ function flach(plan: WatchPlan): FitSchritt[] {
     out.push({ name, intensity: INTENSITY[s.stepType], durationType: "open", target: s.target });
   };
 
-  for (const s of plan.steps) {
-    if (s.kind === "single") {
-      einzeln(s);
-      continue;
-    }
-    // FIT kann Wiederholungen nativ (repeat_until_steps_cmplt), aber das
-    // braucht Rueckwaerts-Indizes und ist die haeufigste Fehlerquelle beim
-    // Erzeugen. Ausgeschrieben ist die Datei etwas laenger und dafuer
-    // nachweislich richtig — bei hoechstens ein paar Dutzend Schritten ist
-    // das der bessere Handel.
-    const runden = Math.max(1, Math.min(50, Math.round(s.iterations)));
-    for (let i = 1; i <= runden; i++) {
-      for (const kind of s.steps) einzeln(kind, `${i}/${runden}`);
-    }
-  }
+  // FIT kann Wiederholungen nativ (repeat_until_steps_cmplt), aber das
+  // braucht Rueckwaerts-Indizes und ist die haeufigste Fehlerquelle beim
+  // Erzeugen. Ausgeschrieben ist die Datei etwas laenger und dafuer
+  // nachweislich richtig — bei hoechstens ein paar Dutzend Schritten ist
+  // das der bessere Handel.
+  for (const s of schreibeWiederholungenAus(plan.steps)) einzeln(s);
   return out;
 }
 

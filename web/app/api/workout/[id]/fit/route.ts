@@ -7,6 +7,14 @@
 // von Hand ab. Eine FIT-Datei laesst sich auf COROS, Polar, Suunto, Wahoo und
 // Hammerhead laden, ohne Partnerprogramm und ohne inoffizielle API.
 //
+// DER FEHLER, DEN DIESE FASSUNG BEHEBT: die Struktur entstand bisher NUR auf
+// dem Garmin-Push-Pfad. Ohne gespeicherte Struktur antwortete diese Route mit
+// 409 "frag den Coach" — und zwar genau bei den Athleten, fuer die die Datei
+// gebaut wurde, denn die haben keine Garmin und damit nie einen Push. Jetzt
+// holt lib/uhr/struktur.ts die Struktur fuer jedes Ziel: gespeichert, sonst
+// erzeugt und gespeichert. Ein Download kostet damit hoechstens einmal einen
+// Modellaufruf, danach nichts mehr.
+//
 // BEWUSST NICHT unter /api/internal/: dieser Praefix ist in proxy.ts oeffentlich
 // (die Routen dort tragen ihre eigene Bearer-Auth). Hier gilt die normale
 // Session — plus getPlannedWorkoutById, das nach userId filtert. Beides, nicht
@@ -14,6 +22,9 @@
 
 import { requireExistingUser } from "@/lib/auth";
 import { getPlannedWorkoutById } from "@/lib/repo";
+import { bildeAb, verlusteKurz } from "@/lib/uhr/abbildung";
+import { FIT } from "@/lib/uhr/faehigkeiten";
+import { beschaffeStruktur } from "@/lib/uhr/struktur";
 import { baueWorkoutFit, fitDateiname } from "@/lib/workoutFile";
 
 export const runtime = "nodejs";
@@ -24,19 +35,29 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const w = await getPlannedWorkoutById(user.sub, id);
   if (!w) return new Response("Einheit nicht gefunden.", { status: 404 });
-  if (!w.watchPlan || w.watchPlan.steps.length === 0) {
-    // Ehrlich statt einer leeren Datei: nicht jede Einheit hat eine
-    // Schrittstruktur (Ruhetage, fixe Termine, Einheiten aus dem Edit-Werkzeug
-    // ohne Uhr-Angaben).
+  if (!w.watchEligible) {
+    // Ehrlich statt einer leeren Datei: Ruhetage und fixe Termine haben keine
+    // Schrittstruktur, und sie sollen auch keine bekommen.
     return new Response(
-      "Für diese Einheit gibt es keine Schrittstruktur — frag den Coach, sie für die Uhr vorzubereiten.",
+      "Diese Einheit ist nicht für die Uhr vorgesehen (Ruhetag oder fester externer Termin) — es gibt keine Datei dazu.",
       { status: 409 },
     );
   }
 
+  const struktur = await beschaffeStruktur(user.sub, w);
+  if (!struktur.ok) {
+    return new Response(`Für diese Einheit liess sich keine Schrittstruktur erzeugen: ${struktur.error}`, { status: 409 });
+  }
+
   try {
-    const bytes = baueWorkoutFit(w.watchPlan, w.title, new Date(`${w.date}T06:00:00Z`));
+    // Die Abbildung auf die Datei: Wiederholungen ausgeschrieben, Blockname
+    // weg, kein Termin — alles gemeldet, nichts still. Die Datei selbst bleibt
+    // byte-gleich zu vorher (tests/uhrFitDatei.test.mjs).
+    const ab = bildeAb(struktur.watchPlan, FIT, struktur.schwellen, { startTime: w.startTime });
+    if (ab.unmoeglich) return new Response(ab.unmoeglich, { status: 409 });
+    const bytes = baueWorkoutFit(ab.plan, w.title, new Date(`${w.date}T06:00:00Z`));
     const name = fitDateiname(w.date, w.title);
+    const verluste = verlusteKurz(ab.verluste);
     return new Response(new Uint8Array(bytes), {
       headers: {
         "content-type": "application/octet-stream",
@@ -44,6 +65,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         "content-disposition": `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`,
         "content-length": String(bytes.byteLength),
         "cache-control": "no-store",
+        // Fuer Werkzeuge und Tests lesbar; der Athlet sieht dieselbe Aussage
+        // auf /plan unter der Uhr-Zeile, bevor er die Datei laedt.
+        ...(verluste ? { "x-uhr-verluste": encodeURIComponent(verluste) } : {}),
       },
     });
   } catch (err) {
