@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <!--
+    Sniixx-Zeichen: Kachel in der Markenfarbe (globals.css, Token brand, helle Fassung) und ein
+    geometrisches S aus zwei Kreisboegen in der Vordergrundfarbe. Bewusst ohne
+    Schrift: Text in SVG haengt beim Rastern an installierten Fonts, ein
+    Pfad rendert ueberall gleich. Quelle fuer alle PNG-Groessen (scripts/marke.mjs).
+  -->
+  <rect x="0" y="0" width="1000" height="1000" rx="220" ry="220" fill="#0e7a4b"/>
+  <path d="M 640 360 A 140 140 0 1 0 500 500 A 140 140 0 1 1 360 640"
+        fill="none" stroke="#ffffff" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
