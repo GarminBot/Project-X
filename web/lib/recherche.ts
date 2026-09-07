@@ -307,6 +307,8 @@ export type RechercheAnfrage = {
   art?: RechercheArt;
   /** Nur fuer Tests. */
   holen?: typeof fetch;
+  /** Nur fuer Tests: der Modellaufruf, sonst strukturierterAufruf. */
+  aufruf?: typeof strukturierterAufruf;
 };
 
 /**
@@ -464,19 +466,65 @@ type Modellantwort = {
   hinweis: string | null;
 };
 
-/** Ausgabegrenze. Die Antwort sind wenige Saetze — Luft fuer das Denken bleibt. */
+/** Ausgabegrenze des ersten Versuchs. Die Antwort sind wenige Saetze — Luft fuer das Denken bleibt. */
 const MAX_TOKENS = 1500;
+/**
+ * Zweiter Versuch, wenn der erste an der Grenze abgeschnitten wurde.
+ *
+ * Bei GLM zaehlt das Denken gegen max_tokens (Session 49). Reicht die Luft
+ * nicht, endet die Antwort mitten im JSON — das ist unlesbar, und bis zum
+ * 07.09.2026 hiess das fuer den Coach "Die Websuche ist fehlgeschlagen",
+ * obwohl Suche und Modell funktioniert hatten. Der zweite Anlauf bekommt MEHR
+ * Luft UND die Bitte um Kuerze: das Denken laesst sich nicht steuern, nur die
+ * Antwort — und ein zweites Abschneiden kostete denselben Preis noch einmal.
+ * Hoechstens ein Wiederholungsversuch, nie ein dritter.
+ */
+const MAX_TOKENS_ZWEITER_VERSUCH = 3000;
+const KUERZE_ZUSATZ =
+  "\n\nDein erster Versuch wurde an der Ausgabegrenze abgeschnitten. Antworte diesmal KNAPP: hoechstens drei Saetze in `antwort`, `hinweis` nur wenn unbedingt noetig.";
 
-async function frag(
+type Anlauf =
+  | { status: "ok"; antwort: Modellantwort | null }
+  | { status: "abgeschnitten"; grund: string }
+  | { status: "fehler" };
+
+/**
+ * Ein Rechercheaufruf samt Wiederholung. Exportiert fuer
+ * tests/rechercheKuerzung.test.mjs — der Weg ueber recherchiere() braeuchte
+ * Modellwahl und Cache aus der Datenbank.
+ */
+export async function frag(
   a: RechercheAnfrage,
   wahl: Wahl,
   system: string,
   inhalt: string,
   websuche?: { nurFachdomains?: boolean },
 ): Promise<Modellantwort | null> {
+  const erster = await fragEinmal(a, wahl, system, inhalt, websuche, MAX_TOKENS);
+  if (erster.status === "ok") return erster.antwort;
+  if (erster.status === "fehler") return null;
+  console.warn(
+    `[recherche] Antwort abgeschnitten (${erster.grund}) — zweiter, kuerzerer Versuch mit ${MAX_TOKENS_ZWEITER_VERSUCH} Tokens.`,
+  );
+  const zweiter = await fragEinmal(a, wahl, system + KUERZE_ZUSATZ, inhalt, websuche, MAX_TOKENS_ZWEITER_VERSUCH);
+  if (zweiter.status === "abgeschnitten") {
+    console.error(`[recherche] Auch der zweite Versuch abgeschnitten (${zweiter.grund}) — keine Recherche.`);
+    return null;
+  }
+  return zweiter.status === "ok" ? zweiter.antwort : null;
+}
+
+async function fragEinmal(
+  a: RechercheAnfrage,
+  wahl: Wahl,
+  system: string,
+  inhalt: string,
+  websuche: { nurFachdomains?: boolean } | undefined,
+  maxTokens: number,
+): Promise<Anlauf> {
   let r;
   try {
-    r = await strukturierterAufruf({
+    r = await (a.aufruf ?? strukturierterAufruf)({
       userId: a.userId,
       label: "recherche",
       // Nebenaufruf: er erzeugt nicht die Antwort an den Athleten, sondern
@@ -485,7 +533,7 @@ async function frag(
       notwendig: false,
       herkunft: wahl.grund,
       model: wahl.model,
-      maxTokens: MAX_TOKENS,
+      maxTokens,
       thinking: wahl.thinking,
       system,
       inhalt: [{ art: "text", text: inhalt }],
@@ -494,22 +542,33 @@ async function frag(
     });
   } catch (err) {
     // Budget erschoepft oder Transport gescheitert: der Coach bekommt ein
-    // ehrliches "keine Recherche" und antwortet ohne sie.
+    // ehrliches "keine Recherche" und antwortet ohne sie. Kein zweiter
+    // Versuch — der liefe in denselben Fehler.
     if (!(err instanceof BudgetUeberschritten)) {
       console.error("[recherche] Aufruf gescheitert:", err instanceof Error ? err.message : err);
     }
-    return null;
+    return { status: "fehler" };
   }
 
   if (a.userId) merkeTokenSpur(a.userId, "recherche", leseVerbrauch(r.usage));
 
+  // OpenRouters "length" kommt als "max_tokens" an (uebersetzeStop in
+  // lib/llm/strukturiert.ts) — beide Anbieter melden das Abschneiden gleich.
+  const anDerGrenze = r.stopReason === "max_tokens";
   let geparst: unknown;
   try {
     geparst = JSON.parse(r.text || "{}");
   } catch {
-    return null;
+    // Ein schemagebundener Aufruf liefert unlesbares JSON praktisch nur, wenn
+    // die Ausgabe mitten im Text endete — auch wenn der Anbieter den Grund
+    // nicht meldet. Deshalb zaehlt es als abgeschnitten, nicht als Fehler.
+    return { status: "abgeschnitten", grund: anDerGrenze ? "max_tokens, JSON unlesbar" : "JSON unlesbar" };
   }
-  return pruefeAntwort(geparst);
+  const antwort = pruefeAntwort(geparst);
+  // Lesbares JSON, aber leer UND an der Grenze: das Denken hat die Luft
+  // aufgebraucht, bevor ein Wort geschrieben war.
+  if (!antwort && anDerGrenze) return { status: "abgeschnitten", grund: "max_tokens, Antwort leer" };
+  return { status: "ok", antwort };
 }
 
 /**
