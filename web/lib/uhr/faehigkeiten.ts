@@ -7,7 +7,8 @@
 // den Vorher-Tests festgemacht (tests/uhrPushGarmin.test.mjs,
 // tests/uhrFitDatei.test.mjs).
 
-export type ZielKennung = "garmin" | "fit" | "kalender";
+/** "wahoo" hat heute nur den Formatbauer (lib/uhr/wahooPlan.ts), keine Anbindung. */
+export type ZielKennung = "garmin" | "fit" | "kalender" | "wahoo";
 export type ZielTyp = "heart_rate" | "power" | "pace";
 
 export type Faehigkeiten = {
@@ -91,4 +92,5 @@ export const KALENDER: Faehigkeiten = {
   aendernLoeschen: true,
 };
 
-export const ZIELE: Record<ZielKennung, Faehigkeiten> = { garmin: GARMIN, fit: FIT, kalender: KALENDER };
+/** Die angebundenen Ziele. Wahoo fehlt hier bewusst: nur Format, keine Anbindung. */
+export const ZIELE: Partial<Record<ZielKennung, Faehigkeiten>> = { garmin: GARMIN, fit: FIT, kalender: KALENDER };
