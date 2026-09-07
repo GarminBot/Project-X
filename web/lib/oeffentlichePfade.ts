@@ -44,6 +44,13 @@ export const OEFFENTLICH_EXAKT = [
   // Wahoo: keine Signatur, nur ein Token im Rumpf — die Route prueft ihn
   // selbst und weist ohne ihn ab (siehe Kopf der Route).
   "/api/webhooks/wahoo",
+  // COROS: die zwei Adressen aus dem Partner-Antrag. Der Status-Check liest
+  // und schreibt nichts (nur "wir sind da"); der Empfang antwortet mit 501,
+  // bis die Anbindung gebaut ist — beide brauchen keine Absicherung, weil
+  // beide nichts annehmen. Sobald der Empfang echt wird, gehoert hier die
+  // Echtheitspruefung der Route in den Kommentar (wie bei WHOOP und Wahoo).
+  "/api/webhooks/coros",
+  "/api/webhooks/coros/status",
 ];
 
 /** Dieser Pfad und alles darunter. Jeder Eintrag braucht eine Begruendung. */
