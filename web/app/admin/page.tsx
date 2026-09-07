@@ -15,6 +15,9 @@ import { verbindungsArt } from "@/db";
 import { kontingentProzent } from "@/lib/fanout";
 import { webhookIstGesichert, holeWebhookInfo, webhookAdresse } from "@/lib/telegramWebhook";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
+import UmgebungPanel from "@/components/admin/UmgebungPanel";
+import { pruefeUmgebung, querbezuege } from "@/lib/umgebung";
+import { headers } from "next/headers";
 import { einladungNoetig, listeEinladungen } from "@/lib/invites";
 import { requireAdmin } from "@/lib/auth";
 import { einrichtungsStand } from "@/lib/einrichten";
@@ -250,10 +253,10 @@ const HERKUNFT_TEXT: Record<string, string> = {
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; geloescht?: string; probe?: string }>;
+  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; geloescht?: string; probe?: string; alleVars?: string }>;
 }) {
   const admin = await requireAdmin();
-  const { u, frage, nachricht, fehler, gespeichert, geloescht, probe } = await searchParams;
+  const { u, frage, nachricht, fehler, gespeichert, geloescht, probe, alleVars } = await searchParams;
 
   const athleten = await listAthletes();
   const orAktiv = openrouterAktiv();
@@ -322,6 +325,15 @@ export default async function AdminPage({
   // stand. holeWebhookInfo() faengt selbst ab und liefert im Zweifel null.
   const telegramErwartet = await webhookAdresse();
   const telegramInfo = await holeWebhookInfo();
+
+  // Umgebungsvariablen: gelesen im laufenden Prozess, weil sie nur dort
+  // existieren. Der Rechnername der Anfrage macht den entscheidenden
+  // Querbezug moeglich — laeuft die Seite unter einer anderen Domain als der,
+  // die APP_URL nach aussen traegt?
+  const kopf = await headers();
+  const hostAusAnfrage = kopf.get("x-forwarded-host") ?? kopf.get("host");
+  const umgebung = pruefeUmgebung(process.env);
+  const umgebungQuer = querbezuege(process.env, hostAusAnfrage);
 
   if (!gewaehlt) {
     return <p className="text-[13.5px] text-muted">Noch keine Athleten registriert.</p>;
@@ -1852,6 +1864,21 @@ export default async function AdminPage({
             Auf Vorgaben zurücksetzen
           </button>
         </form>
+      </Karte>
+
+      <Karte
+        titel="Umgebungsvariablen"
+        unter="Was gesetzt ist und ob die Form stimmt — Werte werden nie angezeigt."
+      >
+        <UmgebungPanel befunde={umgebung} quer={umgebungQuer} nurProbleme={alleVars !== "1"} />
+        <p className="mt-3 text-[12px]">
+          <Link
+            href={{ pathname: "/admin", query: { ...(u ? { u } : {}), ...(alleVars === "1" ? {} : { alleVars: "1" }) } }}
+            className="text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink"
+          >
+            {alleVars === "1" ? "Nur Abweichungen zeigen" : "Alle Variablen zeigen"}
+          </Link>
+        </p>
       </Karte>
 
       <Karte

@@ -1,0 +1,318 @@
+/**
+ * Was ist gesetzt, und ergibt es Sinn?
+ *
+ * ── WARUM ES DAS GIBT ──────────────────────────────────────────────────────
+ *
+ * Umgebungsvariablen sind in diesem Projekt die haeufigste Ausfallursache, und
+ * fast immer die leiseste. Belegt aus der eigenen Geschichte:
+ *
+ *   - Der Telegram-Kanal war tot, weil die registrierte Adresse nach dem
+ *     Domainwechsel auf die alte Domain zeigte. Sichtbar war: nichts.
+ *   - Vorschau-Bereitstellungen brachen ab, weil zwei NEXT_PUBLIC_SUPABASE_*
+ *     dort fehlten. Sichtbar war: eine Fehlermeldung ueber /admin, die mit der
+ *     Ursache nichts zu tun hatte.
+ *   - Ein APP_URL ohne Schema haette jede Seite gerissen.
+ *   - Der Hintergrund-Takt lief monatelang nicht, weil CRON_SECRET fehlte.
+ *
+ * Diese Pruefung liest die Variablen dort, wo sie tatsaechlich existieren: im
+ * laufenden Prozess. Von aussen sind sie nicht einsehbar, und im
+ * Vercel-Dashboard sieht man zwar Namen, aber nicht, ob der Wert zu dem passt,
+ * was der Code erwartet.
+ *
+ * ── WAS SIE NIE TUT ────────────────────────────────────────────────────────
+ *
+ * Werte ausgeben. Nicht gekuerzt, nicht maskiert, nicht "nur die letzten vier
+ * Zeichen". Ein Geheimnis, das einmal auf einer Seite stand, steht danach im
+ * Browserverlauf, im Bildschirmfoto und im Fehlerbericht. Zurueck kommt hier
+ * ausschliesslich: gesetzt ja/nein, und ob die FORM stimmt.
+ */
+
+/** Wie schlimm ist es, wenn der Wert fehlt? */
+export type Stufe =
+  /** Ohne das laeuft die Anwendung nicht oder verliert Daten. */
+  | "pflicht"
+  /** Ohne das ist ein Kanal oder ein Anbieter schlicht aus. */
+  | "kanal"
+  /** Hat eine Vorgabe im Code — fehlt sie, ist das der Normalfall. */
+  | "feinjustierung";
+
+export type Urteil = "ok" | "fehlt" | "form";
+
+export type Befund = {
+  name: string;
+  gruppe: string;
+  stufe: Stufe;
+  gesetzt: boolean;
+  urteil: Urteil;
+  /** Was schiefgeht, wenn es fehlt oder die Form nicht passt. */
+  folge: string;
+  /** Nur bei "form": was genau nicht passt. Enthaelt NIE den Wert. */
+  formfehler?: string;
+};
+
+/** Eine Formpruefung. Gibt den Fehlertext zurueck — oder null, wenn alles passt. */
+type Form = (wert: string) => string | null;
+
+const hex64: Form = (w) =>
+  /^[0-9a-fA-F]{64}$/.test(w) ? null : `muss 64 Hex-Zeichen haben (hat ${w.length})`;
+
+const absoluteUrl: Form = (w) => {
+  if (!/^https?:\/\//i.test(w)) return "ohne https:// davor — das riss früher den ganzen Build";
+  try {
+    new URL(w);
+  } catch {
+    return "liess sich nicht als Adresse lesen";
+  }
+  return w.endsWith("/") ? "endet auf einen Schrägstrich — den bitte weglassen" : null;
+};
+
+const beginntMit = (praefix: string): Form => (w) =>
+  w.startsWith(praefix) ? null : `sollte mit "${praefix}" beginnen`;
+
+const postgres: Form = (w) => {
+  if (!/^postgres(ql)?:\/\//.test(w)) return 'sollte mit "postgresql://" beginnen';
+  try {
+    const u = new URL(w);
+    // Der Transaction-Pooler (6543) ist der Weg, der viele gleichzeitige
+    // Invocations traegt; der Session-Pooler (5432) hat deutlich weniger
+    // Plaetze und bremst den Fan-out auf eine Bahn (siehe lib/fanout.ts).
+    if (u.port === "5432" && u.hostname.includes("pooler")) {
+      return "zeigt auf den Session-Pooler (Port 5432) — für den Fan-out wäre 6543 richtig";
+    }
+  } catch {
+    return "liess sich nicht als Adresse lesen";
+  }
+  return null;
+};
+
+const telegramToken: Form = (w) =>
+  /^\d+:[A-Za-z0-9_-]{30,}$/.test(w) ? null : 'sieht nicht aus wie "12345:AA..." von BotFather';
+
+const eintrag = (
+  name: string,
+  gruppe: string,
+  stufe: Stufe,
+  folge: string,
+  form?: Form,
+): { name: string; gruppe: string; stufe: Stufe; folge: string; form?: Form } => ({
+  name,
+  gruppe,
+  stufe,
+  folge,
+  form,
+});
+
+/**
+ * Die Liste ist AUSDRUECKLICH, nicht aus process.env abgeleitet.
+ *
+ * Andersherum saehe man nur, was gesetzt IST — und die interessante Frage ist
+ * genau umgekehrt: was fehlt. Eine neue Variable gehoert hier eingetragen;
+ * tests/umgebung.test.mjs haelt die Liste gegen den Code.
+ */
+export const VARIABLEN = [
+  // ── Grundlage ────────────────────────────────────────────────────────────
+  eintrag("DATABASE_URL", "Grundlage", "pflicht", "Ohne sie läuft keine einzige Seite.", postgres),
+  eintrag(
+    "APP_URL",
+    "Grundlage",
+    "pflicht",
+    "Baut jede Adresse, die nach aussen geht: OAuth-Rückwege, den Telegram-Webhook, den internen Anstoss, die Vorschaukarte. Zeigt sie auf die falsche Domain, brechen genau diese Wege — leise.",
+    absoluteUrl,
+  ),
+  eintrag(
+    "SESSION_SECRET",
+    "Grundlage",
+    "pflicht",
+    "Daraus wird das Telegram-Webhook-Geheimnis abgeleitet. Wird sie gewechselt, muss der Webhook neu registriert werden.",
+    hex64,
+  ),
+  eintrag(
+    "ENCRYPTION_KEY",
+    "Grundlage",
+    "pflicht",
+    "Verschlüsselt alle Geräte-Tokens im Tresor. Ein anderer Wert macht JEDE bestehende Verbindung unlesbar — dann müssen sich alle Athleten neu verbinden.",
+    hex64,
+  ),
+
+  // ── Anmeldung ────────────────────────────────────────────────────────────
+  eintrag(
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "Anmeldung",
+    "pflicht",
+    "Fehlt sie, gilt niemand als angemeldet — und der Build bricht beim Vorab-Rendern ab.",
+    absoluteUrl,
+  ),
+  eintrag(
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+    "Anmeldung",
+    "pflicht",
+    "Gleiche Folge wie oben. Beide müssen auch für die Vorschau-Umgebung freigegeben sein, nicht nur für Produktion.",
+    beginntMit("sb_publishable_"),
+  ),
+  eintrag(
+    "SUPABASE_SECRET_KEY",
+    "Anmeldung",
+    "pflicht",
+    "Ohne sie lassen sich keine Konten anlegen oder löschen.",
+    beginntMit("sb_secret_"),
+  ),
+
+  // ── Sprachmodell ─────────────────────────────────────────────────────────
+  eintrag(
+    "OPENROUTER_API_KEY",
+    "Sprachmodell",
+    "pflicht",
+    "Der Coach antwortet nicht mehr — Chat, Morgengruss, Plan, alles.",
+    beginntMit("sk-or-"),
+  ),
+  eintrag(
+    "ENABLE_OPENROUTER",
+    "Sprachmodell",
+    "pflicht",
+    'Muss "1" sein, sonst läuft nichts über OpenRouter und alles fällt auf Anthropic zurück (teurer, und ohne Schlüssel gar nicht).',
+    (w) => (w === "1" ? null : 'sollte genau "1" sein'),
+  ),
+  eintrag(
+    "ANTHROPIC_API_KEY",
+    "Sprachmodell",
+    "kanal",
+    "Nur noch der Not-Schalter: ohne ihn lässt sich nicht von Hand auf ein Claude-Modell umstellen.",
+    beginntMit("sk-ant-"),
+  ),
+
+  // ── Hintergrund ──────────────────────────────────────────────────────────
+  eintrag(
+    "CRON_SECRET",
+    "Hintergrund",
+    "pflicht",
+    "Ohne sie läuft der Hintergrund-Takt nicht: keine Morgennachricht, keine Rückmeldung nach dem Training, kein Sync ohne Seitenaufruf.",
+  ),
+  eintrag(
+    "INTERNAL_SECRET",
+    "Hintergrund",
+    "pflicht",
+    "Schuetzt die internen Routen mit Schreibzugriff (Plan-Neuaufbau, Uhr-Push). Fehlt sie, gilt ersatzweise CRON_SECRET — das steht per Bauart in URLs und gehört deshalb getrennt. Muss auch für die Vorschau gesetzt sein.",
+  ),
+
+  // ── Kanaele ──────────────────────────────────────────────────────────────
+  eintrag(
+    "TELEGRAM_BOT_TOKEN",
+    "Kanaele",
+    "kanal",
+    "Ohne ihn kommt und geht über Telegram nichts.",
+    telegramToken,
+  ),
+  eintrag("TELEGRAM_BOT_USERNAME", "Kanaele", "kanal", "Ohne ihn muss der Verknüpfungs-Code von Hand abgetippt werden."),
+
+  // ── Anbieter ─────────────────────────────────────────────────────────────
+  eintrag("STRAVA_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Strava nicht verbinden."),
+  eintrag("STRAVA_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Strava-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl."),
+  eintrag("GOOGLE_CLIENT_ID", "Anbieter", "kanal", "Ohne sie kein Google-Kalender."),
+  eintrag("GOOGLE_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Google-Zugangs — ohne sie bricht der Kalender-Anschluss beim Rückweg ab."),
+  eintrag("MICROSOFT_CLIENT_ID", "Anbieter", "kanal", "Ohne sie kein Outlook-Kalender."),
+  eintrag("MICROSOFT_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Microsoft-Zugangs — ohne sie bricht der Outlook-Anschluss beim Rückweg ab."),
+  eintrag("WHOOP_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich WHOOP nicht verbinden."),
+  eintrag("WHOOP_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des WHOOP-Zugangs — und zugleich der Schlüssel, mit dem WHOOPs Webhooks gezeichnet sind. Ohne sie wird jeder eingehende Aufruf abgewiesen."),
+  eintrag("OURA_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Oura nicht verbinden."),
+  eintrag("OURA_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Oura-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl."),
+  eintrag("POLAR_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Polar nicht verbinden."),
+  eintrag("POLAR_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Polar-Zugangs — ohne sie schlägt schon die Pflicht-Registrierung des Nutzers fehl."),
+  eintrag("USDA_API_KEY", "Anbieter", "kanal", "Ohne ihn bleiben Nährwerte geschätzt statt aus der Datenbank gerechnet."),
+  eintrag(
+    "APPLE_HEALTH_SHORTCUT_URL",
+    "Anbieter",
+    "kanal",
+    "Ohne sie fehlt der Zwei-Tipp-Weg für Apple Health; der Selbstbau-Weg bleibt.",
+  ),
+] as const;
+
+/** Zusaetzliche Pruefungen, die mehr als eine Variable betreffen. */
+export type Querbezug = { titel: string; ok: boolean; text: string };
+
+/**
+ * Die eigentliche Pruefung. Rein — sie bekommt die Umgebung uebergeben.
+ */
+export function pruefeUmgebung(env: Record<string, string | undefined>): Befund[] {
+  return VARIABLEN.map((v) => {
+    const roh = env[v.name];
+    const wert = roh?.trim() ?? "";
+    if (!wert) {
+      return { name: v.name, gruppe: v.gruppe, stufe: v.stufe, gesetzt: false, urteil: "fehlt" as const, folge: v.folge };
+    }
+    const fehler = v.form ? v.form(wert) : null;
+    return {
+      name: v.name,
+      gruppe: v.gruppe,
+      stufe: v.stufe,
+      gesetzt: true,
+      urteil: fehler ? ("form" as const) : ("ok" as const),
+      folge: v.folge,
+      ...(fehler ? { formfehler: fehler } : {}),
+    };
+  });
+}
+
+/**
+ * Querbezuege — hier steckt der Nutzen, den eine reine Liste nicht hat.
+ *
+ * `hostAusAnfrage` ist der Rechnername, unter dem diese Seite gerade
+ * aufgerufen wurde. Der Vergleich mit APP_URL ist die Pruefung, die den
+ * Telegram-Ausfall in Sekunden sichtbar gemacht haette: die Seite laeuft unter
+ * sniixx.com, aber alles, was nach aussen geht, traegt noch die alte Adresse.
+ */
+export function querbezuege(
+  env: Record<string, string | undefined>,
+  hostAusAnfrage: string | null,
+): Querbezug[] {
+  const aus: Querbezug[] = [];
+
+  const appUrl = env.APP_URL?.trim();
+  if (hostAusAnfrage) {
+    if (!appUrl) {
+      aus.push({
+        titel: "APP_URL gegen die Adresse dieser Seite",
+        ok: true,
+        text: `APP_URL ist nicht gesetzt — dann greift Vercels eigene Produktionsdomain. Diese Seite läuft unter ${hostAusAnfrage}.`,
+      });
+    } else {
+      let host = "";
+      try {
+        host = new URL(appUrl).host;
+      } catch {
+        host = "";
+      }
+      const passt = host !== "" && host.toLowerCase() === hostAusAnfrage.toLowerCase();
+      aus.push({
+        titel: "APP_URL gegen die Adresse dieser Seite",
+        ok: passt,
+        text: passt
+          ? `Beide zeigen auf ${hostAusAnfrage}.`
+          : `Diese Seite läuft unter ${hostAusAnfrage}, APP_URL zeigt auf ${host || "etwas Unlesbares"}. Alles, was nach aussen geht, trägt dann die falsche Adresse: OAuth-Rückwege, der Telegram-Webhook, der interne Anstoss. Genau daran ist Telegram nach dem Domainwechsel gestorben.`,
+      });
+    }
+  }
+
+  const cron = env.CRON_SECRET?.trim();
+  const intern = env.INTERNAL_SECRET?.trim();
+  if (cron && intern) {
+    const getrennt = cron !== intern;
+    aus.push({
+      titel: "CRON_SECRET und INTERNAL_SECRET getrennt",
+      ok: getrennt,
+      text: getrennt
+        ? "Zwei verschiedene Geheimnisse — richtig so."
+        : "Beide sind gleich. CRON_SECRET steht per Bauart in URLs (der externe Cron-Dienst ruft mit ?secret=… auf) und landet damit in fremden Protokollen; INTERNAL_SECRET schützt Routen mit Schreibzugriff. Sie gehören getrennt.",
+    });
+  }
+
+  return aus;
+}
+
+/** Kurzfassung fuer die Ueberschrift. */
+export function bilanz(befunde: Befund[]): { pflichtLuecken: number; formfehler: number; kanaeleAus: number } {
+  return {
+    pflichtLuecken: befunde.filter((b) => b.stufe === "pflicht" && b.urteil === "fehlt").length,
+    formfehler: befunde.filter((b) => b.urteil === "form").length,
+    kanaeleAus: befunde.filter((b) => b.stufe === "kanal" && b.urteil === "fehlt").length,
+  };
+}
