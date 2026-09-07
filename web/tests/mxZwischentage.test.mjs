@@ -187,6 +187,61 @@ test("R-53 im Formel-Rueckfall: Athletik statt Ruhetage", async (t) => {
   });
 });
 
+test("16.4.4 im Formel-Rueckfall MIT Skelett: der zweite MX-Tag wird NICHT auf z1z2 gestuft", async (t) => {
+  // wendeSkelettAn liess den Kontingent-Deckel auch ueber die Motos laufen:
+  // in der LIT-Woche (Budget 1) wurde der zweite Schluessel-Tag mit "diese
+  // Woche locker: die harte Einheit liegt woanders" auf z1z2 gestuft. Fuer
+  // einen MX-Athleten ist das die Fehlanwendung aus 16.4.4 — die Motos SIND
+  // das Kontingent, nicht sein Opfer.
+  const skelett = {
+    eintraege: [
+      { tag: "Mi", rolle: "schluessel", hinweis: "Moto-Training" },
+      { tag: "Sa", rolle: "schluessel", hinweis: "Motos Rennstrecke" },
+    ],
+    gesetztAm: "2026-09-01T00:00:00Z",
+    quelle: "chat",
+  };
+  const woche = (sport, sk, w = 2) => generateWeekPlan(sport, "elite", w, "2026-09-07", sk);
+  const typ = (plan, day) => plan.find((d) => d.day === day)?.sessionTyp;
+  const hart = (t2) => t2 === "hit" || t2 === "schwelle";
+
+  await t.test("beide MX-Tage bleiben hart — in jeder Zyklus-Woche", () => {
+    for (const w of [1, 2, 3, 4]) {
+      const p = woche("mx", skelett, w);
+      assert.ok(hart(typ(p, "Mi")), `Woche ${w} Mi: ${typ(p, "Mi")}`);
+      assert.ok(hart(typ(p, "Sa")), `Woche ${w} Sa: ${typ(p, "Sa")}`);
+      assert.equal(p.filter((d) => /diese Woche locker/.test(d.detail)).length, 0, `Woche ${w}: Herabstufung`);
+    }
+  });
+
+  await t.test("der Deckel wirkt auf die freien Tage: keine ZUSAETZLICHE harte Einheit, Ruhetag und Athletik bleiben", () => {
+    const p = woche("mx", skelett, 2);
+    const harte = p.filter((d) => hart(d.sessionTyp));
+    assert.equal(harte.length, 2, JSON.stringify(p.map((d) => [d.day, d.sessionTyp])));
+    // 16.4.4-Tabelle: 1 echter Ruhetag, Athletik nach Skelett — die zweite
+    // Moto tritt an die Stelle einer lockeren Einheit, nicht des Ruhetags.
+    assert.equal(p.filter((d) => d.sessionTyp === "ruhe").length, 1);
+    assert.ok(p.filter((d) => d.sessionTyp === "kraft").length >= 1);
+  });
+
+  await t.test("eine Rad-Schwelle im Skelett bleibt dem Deckel unterworfen (R-47)", () => {
+    const sk = { ...skelett, eintraege: [skelett.eintraege[0], { tag: "Sa", rolle: "schluessel", sport: "radsport", hinweis: "Rad-Schwelle 2x20" }] };
+    const p = woche("mx", sk, 2);
+    assert.ok(hart(typ(p, "Mi")));
+    assert.equal(typ(p, "Sa"), "z1z2", "die zusaetzliche Rad-Schwelle muss dem Kontingent weichen");
+  });
+
+  await t.test("Laufsport: der zweite Schluessel-Tag wird weiterhin locker (Regression)", () => {
+    const p = woche("laufsport", skelett, 2);
+    assert.equal(p.filter((d) => hart(d.sessionTyp)).length, 1);
+    assert.equal(typ(p, "Sa"), "z1z2", "beim Laeufer greift der Deckel weiterhin");
+    // Ohne Hinweis traegt der herabgestufte Tag die Begruendung im Text; MIT
+    // Hinweis ersetzt der Hinweis den Text (bestehendes Verhalten).
+    const ohneHinweis = { ...skelett, eintraege: skelett.eintraege.map(({ tag, rolle }) => ({ tag, rolle })) };
+    assert.equal(woche("laufsport", ohneHinweis, 2).filter((d) => /diese Woche locker/.test(d.detail)).length, 1);
+  });
+});
+
 test("der MX-Block im Athletenkontext traegt R-53 und die Kontingent-Lesart", async (t) => {
   const mxKontext = () => buildFrameworkContext("mx", "elite", null, [], "2026-09-07");
 

@@ -6,8 +6,9 @@
 
 import { getCocktail, hasStrengthSlot, mesocyclePhase, type Level, type MesocycleWeek, type Sport } from "./framework";
 import type { SessionTyp } from "./gating";
-import { slotReihenfolge, type TrainingSkeleton } from "@/db/schema";
+import { slotReihenfolge, type SkelettEintrag, type TrainingSkeleton } from "@/db/schema";
 import { rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
+import { istMxEinheit } from "./mx";
 
 // Watch-Felder nur gesetzt, wenn der Tag aus einer individuellen, vom Coach
 // erstellten Zeile stammt (siehe lib/plan.ts getActivePlan) — der generierte
@@ -189,7 +190,7 @@ export function generateWeekPlan(
     return { date, day, title, detail, sessionTyp, startTime: null, status: i === 0 ? "heute" : "geplant" };
   });
 
-  return skelett ? wendeSkelettAn(tage, skelett, { level, isBlockWeek, cocktail, strength }) : tage;
+  return skelett ? wendeSkelettAn(tage, skelett, { sport, level, isBlockWeek, cocktail, strength }) : tage;
 }
 
 /**
@@ -206,11 +207,22 @@ export function generateWeekPlan(
  * bestimmt nur, WELCHER Wochentag welche Rolle traegt. Ein Skelett kann die
  * Woche also umsortieren, aber nicht aus einer LIT-Woche eine Blockwoche
  * machen.
+ *
+ * AUSNAHME MX (16.4.4 Punkt 2): beim MX-Athleten SIND die Schluessel-Tage die
+ * Motos. Sie belegen das Kontingent planmaessig — 2-3 pro Woche sind sein
+ * Normalzustand, kein Ueberlastungssignal. Bis zum 07.09.2026 stufte der
+ * Deckel hier den ZWEITEN MX-Tag auf z1z2 herunter: dieselbe Fehlanwendung,
+ * die 16.4.4 beschreibt ("Kontingent durch MX belegt" wurde als "uebrige
+ * Tage streichen" gelesen), nur eine Ebene tiefer. Der Deckel wirkt beim
+ * MX-Athleten auf die FREIEN Tage — keine zusaetzliche harte Einheit — nicht
+ * auf die Motos selbst. Ein Skelett-Eintrag, der eine Support-Sportart
+ * nennt ("Rad-Schwelle"), bleibt dem Deckel unterworfen: genau das ist die
+ * zusaetzliche Schwelleneinheit, die 16.4.4 ausschliesst.
  */
 function wendeSkelettAn(
   tage: PlanDay[],
   skelett: TrainingSkeleton,
-  ctx: { level: Level; isBlockWeek: boolean; cocktail: ReturnType<typeof getCocktail>; strength: boolean },
+  ctx: { sport: Sport; level: Level; isBlockWeek: boolean; cocktail: ReturnType<typeof getCocktail>; strength: boolean },
 ): PlanDay[] {
   const vorrat = { H: 0, L: 0, K: 0, R: 0 };
   for (const t of tage) {
@@ -238,11 +250,19 @@ function wendeSkelettAn(
       });
       // Das Wochenbudget schlaegt das Skelett: sind die harten Einheiten
       // aufgebraucht, wird der Tag locker — MIT Begruendung, nicht still.
-      const hartVerfuegbar = vorrat.H > 0;
+      // Ausser beim MX-Tag (siehe Kopfkommentar): der belegt das Kontingent
+      // planmaessig und wird nie heruntergestuft.
+      const mxTag = ctx.sport === "mx" && e.rolle === "schluessel" && !nenntSupportSport(e);
+      const hartVerfuegbar = vorrat.H > 0 || mxTag;
       const effektiv: SessionTyp =
         (typ === "hit" || typ === "schwelle") && !hartVerfuegbar ? "z1z2" : typ;
-      if (effektiv === "hit" || effektiv === "schwelle") vorrat.H--;
-      else if (effektiv === "z1z2") vorrat.L = Math.max(0, vorrat.L - 1);
+      if (effektiv === "hit" || effektiv === "schwelle") {
+        if (vorrat.H > 0) vorrat.H--;
+        // Nur der MX-Tag ueber dem Deckel landet hier: er tritt an die Stelle
+        // einer lockeren Einheit, damit Ruhetag und Athletik der Woche bleiben
+        // (16.4.4-Tabelle: 1 echter Ruhetag, Athletik nach Skelett).
+        else vorrat.L = Math.max(0, vorrat.L - 1);
+      } else if (effektiv === "z1z2") vorrat.L = Math.max(0, vorrat.L - 1);
       else if (effektiv === "kraft") vorrat.K = Math.max(0, vorrat.K - 1);
       else if (effektiv === "ruhe") vorrat.R = Math.max(0, vorrat.R - 1);
 
@@ -280,6 +300,22 @@ function wendeSkelettAn(
   return tage
     .flatMap((t) => belegt.get(t.date) ?? [gefuellt.get(t.date) ?? t])
     .sort((a, b) => a.date.localeCompare(b.date) || slotReihenfolge(a.slot) - slotReihenfolge(b.slot));
+}
+
+/**
+ * Nennt der Skelett-Eintrag ausdruecklich eine ANDERE Sportart als MX?
+ *
+ * Dann ist der Schluessel-Tag beim MX-Athleten keine Moto, sondern die
+ * zusaetzliche Qualitaetseinheit der Support-Sportart — und die bleibt dem
+ * Kontingent-Deckel unterworfen (16.4.4 Punkt 2, R-47). Ein Hinweis, den
+ * istMxEinheit als Moto erkennt ("Motos Rennstrecke"), zaehlt nicht als
+ * Support, auch wenn er ein Trainingswort enthaelt.
+ */
+function nenntSupportSport(e: SkelettEintrag): boolean {
+  if (e.sport && e.sport !== "mx") return true;
+  const h = (e.hinweis ?? "").toLowerCase();
+  if (!h || istMxEinheit(h)) return false;
+  return /rad|bike|velo|cycl|lauf|run|jog|schwimm|swim|kraft|gym/.test(h);
 }
 
 /** Abstand in Tagen zum naechstgelegenen bereits harten Tag. Leer = maximal. */
