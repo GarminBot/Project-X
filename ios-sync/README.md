@@ -37,6 +37,8 @@ npx expo config --type introspect   # zeigt Entitlements, UIBackgroundModes, Fre
 4. Auf dem iPhone: Build installieren, `npx expo start --dev-client` am Rechner, App öffnen.
 5. Für TestFlight: `npm run build:prod`, dann `npx eas submit --platform ios`. Die TestFlight-Adresse danach als `SYNC_APP_TESTFLIGHT_URL` in Vercel — `/verbindungen` zeigt dann den Link.
 
+Die EAS-CLI holt `npx` beim Aufruf (`npx --yes eas-cli@latest`), sie ist **bewusst keine Abhängigkeit** der App: als devDependency zog sie 900 Pakete in jeden `npm ci` auf dem Builder, und eine optionale Peer-Abhängigkeit darin (`typescript ^5` gegen unser 6.0.3) liess npm 10 dort nach einem `typescript@5.9.3` verlangen, das der Lockfile nicht kannte (07.09.2026).
+
 Der Gratis-Tarif von EAS erlaubt **15 iOS-Builds pro Monat** (Warteschlange, 20–90 Minuten). Deshalb steckt alles Native, das Phase 3 braucht, schon in diesem Build.
 
 **90-Tage-Ablauf:** TestFlight-Builds laufen 90 Tage nach dem Upload ab. `.github/workflows/sync-app-rebuild.yml` baut am 1. jedes zweiten Monats neu und reicht ein — sobald `EXPO_TOKEN` als Repo-Secret liegt (Zugriff auf die Organisation) und die Apple-Zugangsdaten einmal interaktiv auf EAS hinterlegt sind. `/admin` zeigt, seit wann der laufende Build im Einsatz ist und wann er spätestens abläuft.
