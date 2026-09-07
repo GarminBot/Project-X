@@ -161,7 +161,14 @@ test("die Liste kennt jede Variable, die der Anwendungscode liest", async () => 
     }
   };
   for (const o of ["app", "lib", "components", "db"]) gehe(path.join(wurzel, o));
-  dateien.push(path.join(wurzel, "proxy.ts"), path.join(wurzel, "drizzle.config.ts"));
+  for (const einzel of ["proxy.ts", "drizzle.config.ts", "instrumentation.ts", "sentry.server.config.ts", "sentry.edge.config.ts"]) {
+    try {
+      statSync(path.join(wurzel, einzel));
+      dateien.push(path.join(wurzel, einzel));
+    } catch {
+      // Datei gibt es (noch) nicht — dann liest sie auch nichts.
+    }
+  }
 
   const gelesen = new Set();
   for (const d of dateien) {
@@ -172,6 +179,7 @@ test("die Liste kennt jede Variable, die der Anwendungscode liest", async () => 
   // Einstellungen fuer Experimente, keine Einrichtung.
   const bewusstNicht = (n) =>
     n === "NODE_ENV" ||
+    n === "NEXT_RUNTIME" ||
     n.startsWith("VERCEL_") ||
     (n.startsWith("COACH_") && n !== "COACH_INVITE_REQUIRED") ||
     n.startsWith("LLM_") ||

@@ -931,6 +931,23 @@ erste Lauf nach einem Deploy ein Fehlalarm.
 **Die Grenze, ehrlich:** sterben beide Cron-Systeme gleichzeitig, meldet niemand mehr etwas. Dann
 bleibt die Morgennachricht aus, und das fällt binnen eines Tages auf.
 
+## 13c. Fehlerberichte (Sentry, optional, 5 Minuten)
+
+Heute merkt man einen 500er in Produktion nur, wenn sich ein Athlet beschwert — Vercels Logs
+sind von hier aus nicht einsehbar. Die Anbindung ist vorbereitet und **ohne Schlüssel aus**:
+
+1. Konto bei [sentry.io](https://sentry.io) (Gratis-Tarif: 5'000 Fehler/Monat), Projekt vom Typ
+   Next.js anlegen, den DSN kopieren.
+2. In Vercel `SENTRY_DSN` eintragen — **Production UND Preview** —, neu deployen. Fertig.
+
+Was dann rausgeht: Fehlermeldung, Stapelspur, Route, Methode, Commit, Nutzer-**Kennung**. Was nie
+rausgeht (`web/lib/sentryFilter.ts`, geprüft in `tests/sentry.test.mjs`): Anfragekörper, Cookies,
+Authorization, Query-Parameter (dort stehen `?secret=` und das Apple-Health-Token), Mail, IP, und jedes
+Feld, dessen Name nach Gesundheit oder Chat klingt (Schlaf, Puls, HRV, Gewicht, Zyklus, Nährwerte,
+Nachrichten). Kein Tracing. **Nur der Server** ist angebunden — dort liegen die Gesundheitsdaten, dort
+muss der Filter zuerst sitzen. Der Browser-Teil (`NEXT_PUBLIC_SENTRY_DSN`, `withSentryConfig`,
+Quellkarten-Upload mit `SENTRY_AUTH_TOKEN`) ist ein eigener, späterer Schritt.
+
 ## Mehrbenutzer-Test
 
 Sobald Schritte 1–4 erledigt sind, ist die App bereit für mehrere Personen:
