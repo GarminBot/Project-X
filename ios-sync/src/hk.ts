@@ -253,9 +253,12 @@ export const hkAdapter: HkAdapter = {
     }
   },
 
-  async quantity(type, anker, limit, unit): Promise<Abfrage> {
+  async quantity(type, anker, limit, unit, seit): Promise<Abfrage> {
     try {
-      const res = await mitAnkerRueckfall(anker, (a) => quantityMitEinheit(type, { limit, ...(a ? { anchor: a } : {}) }, unit));
+      // Erst-Sync-Fenster: HealthKits eigener Datumsfilter (filter.date.startDate),
+      // damit die alten Zeilen gar nicht erst ueber die Bruecke kommen.
+      const filter = seit ? { filter: { date: { startDate: seit } } } : {};
+      const res = await mitAnkerRueckfall(anker, (a) => quantityMitEinheit(type, { limit, ...(a ? { anchor: a } : {}), ...filter }, unit));
       const samples: WireSample[] = [];
       for (const s of res.samples ?? []) {
         const w = wireAusQuantity({

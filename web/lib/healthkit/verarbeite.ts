@@ -14,7 +14,7 @@
 
 import { after } from "next/server";
 import { deleteActivityByExternalId, getConnection, getConnections, hatZyklusEinwilligung, upsertConnection } from "@/lib/repo";
-import { ANBIETER_BUNDLES, einheitenFuer, hkTyp, typenFuer } from "./typen";
+import { ANBIETER_BUNDLES, rueckblickFuer, einheitenFuer, hkTyp, typenFuer } from "./typen";
 import type { Abgelehnt, ProtokollEintrag, SyncBatch, SyncSample } from "./batch";
 import { loescheSamples, merkeSyncState, speichereSamples } from "./tresor";
 import { abbildeTage, abbildeWorkouts, betroffeneTage, externalIdFuer, istWorkoutTyp } from "./abbildung";
@@ -32,6 +32,8 @@ export type SyncAntwort = {
   typesWanted: string[];
   /** Einheit je Quantity-Typ fuer die Abfrage (typen.ts einheitenFuer). */
   typeUnits: Record<string, string>;
+  /** Rueckblick in Tagen je Typ — nur Hochfrequenz (typen.ts, HOCHFREQUENZ_RUECKBLICK_TAGE). */
+  typeLookbackDays: Record<string, number>;
   consent: { cycle: boolean };
   serverTime: string;
   dauerMs: number;
@@ -161,6 +163,7 @@ export async function verarbeiteSyncBatch(userId: string, batch: SyncBatch, vora
     verworfen: tagesErgebnis.verworfen,
     typesWanted: typenFuer(zyklus),
     typeUnits: einheitenFuer(zyklus),
+    typeLookbackDays: rueckblickFuer(zyklus),
     consent: { cycle: zyklus },
     serverTime: new Date().toISOString(),
     dauerMs,

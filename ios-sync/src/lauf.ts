@@ -20,6 +20,8 @@ export type Zustand = {
   anker: Record<string, string>;
   typesWanted: string[];
   typeUnits: Record<string, string>;
+  /** Rueckblick in Tagen je Typ — nur Hochfrequenz-Typen haben einen (siehe seitFuer). */
+  typeLookbackDays: Record<string, number>;
   typesAktualisiertAt: string | null;
   consentCycle: boolean;
   /** Fuer welche Typen die Freigabe schon einmal angefragt wurde. */
@@ -49,6 +51,24 @@ export type Zustand = {
  * werden Korrelationen ueber ihre Bestandteile; systolisch/diastolisch stehen
  * selbst in der Liste, die Korrelations-Abfrage braucht nur deren Freigabe.
  */
+/**
+ * Startdatum-Filter fuer einen Typ. Der Server nennt je Hochfrequenz-Typ einen
+ * Rueckblick in Tagen (typeLookbackDays, 90 — Entscheid 07.09.2026: Puls,
+ * Energie und Distanz schreibt die Watch minuetlich, die volle Historie waeren
+ * dutzende Laeufe a 20 MB). Ohne Eintrag: kein Filter, volle Historie.
+ *
+ * Der Filter gilt bei JEDER Abfrage, nicht nur der ersten: HealthKit-Anker
+ * zaehlen die Einfuegereihenfolge, nicht das Datum — ein spaeter eingetragener
+ * alter Wert (Import einer anderen App) faellt damit ebenfalls durchs Fenster.
+ * Ein aelterer Zustand ohne das Feld (vor dem 07.09.) verhaelt sich wie ohne
+ * Fenster, bis der naechste Handshake es bringt.
+ */
+export function seitFuer(z: Pick<Zustand, "typeLookbackDays">, type: string, jetzt: Date): Date | null {
+  const tage = (z.typeLookbackDays ?? {})[type];
+  if (!Number.isFinite(tage) || tage <= 0) return null;
+  return new Date(jetzt.getTime() - tage * 86_400_000);
+}
+
 export function freigabeTypen(types: string[]): string[] {
   return types.filter((t) => familieAus(t) !== "correlation");
 }
@@ -58,6 +78,7 @@ export function leererZustand(): Zustand {
     anker: {},
     typesWanted: [],
     typeUnits: {},
+    typeLookbackDays: {},
     typesAktualisiertAt: null,
     consentCycle: false,
     freigabeGefragt: [],
@@ -80,7 +101,8 @@ export type HkAdapter = {
   verfuegbar(): boolean;
   /** Fragt die Leserechte an; false = abgelehnt (die Abfragen liefern dann leer). */
   freigabe(types: string[]): Promise<boolean>;
-  quantity(type: string, anker: string | null, limit: number, unit: string | null): Promise<Abfrage>;
+  /** `seit`: Startdatum-Filter (Erst-Sync-Fenster der Hochfrequenz-Typen), sonst null. */
+  quantity(type: string, anker: string | null, limit: number, unit: string | null, seit: Date | null): Promise<Abfrage>;
   category(type: string, anker: string | null, limit: number): Promise<Abfrage>;
   /** Korrelationen (Blutdruck = systolisch + diastolisch): die Bestandteile stehen in metadata.objekte. */
   correlation(type: string, anker: string | null, limit: number): Promise<Abfrage>;
@@ -215,7 +237,7 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
         fam === "workout" ? await o.hk.workouts(anker, limit)
         : fam === "category" ? await o.hk.category(t, anker, limit)
         : fam === "correlation" ? await o.hk.correlation(t, anker, limit)
-        : await o.hk.quantity(t, anker, limit, z.typeUnits[t] ?? null);
+        : await o.hk.quantity(t, anker, limit, z.typeUnits[t] ?? null, seitFuer(z, t, start));
       if (r.fehler) break; // Typ ueberspringen, Anker bleibt — naechster Lauf versucht es erneut
       samples.push(...r.samples);
       deleted.push(...r.deleted);
@@ -303,6 +325,7 @@ function uebernehmeAntwort(z: Zustand, a: ServerAntwort, jetzt: Date): Zustand {
     ...z,
     typesWanted,
     typeUnits: a.typeUnits && typeof a.typeUnits === "object" ? a.typeUnits : z.typeUnits,
+    typeLookbackDays: a.typeLookbackDays && typeof a.typeLookbackDays === "object" ? a.typeLookbackDays : z.typeLookbackDays,
     typesAktualisiertAt: jetzt.toISOString(),
     consentCycle: !!a.consent?.cycle,
     tokenUngueltig: false,

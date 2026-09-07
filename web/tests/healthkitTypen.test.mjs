@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { HK_TYPEN, HK_ZYKLUS_TYPEN, HK_VERFALL, ROH_FRIST_HOCHFREQUENZ_TAGE, hkTyp, typenFuer, herkunftsName, ANBIETER_BUNDLES } =
+const { HK_TYPEN, HK_ZYKLUS_TYPEN, HK_VERFALL, ROH_FRIST_HOCHFREQUENZ_TAGE, HOCHFREQUENZ_RUECKBLICK_TAGE, hkTyp, typenFuer, rueckblickFuer, herkunftsName, ANBIETER_BUNDLES } =
   await import("../lib/healthkit/typen.ts");
 
 test("jeder Typ hat Familie, Klasse und eine entschiedene Frist (Zahl oder null)", () => {
@@ -79,4 +79,19 @@ test("Herkunfts-Name: schreibende App statt 'Apple Health'", () => {
   assert.equal(herkunftsName(null, "  "), null);
   assert.equal(herkunftsName("org.unbekannt.app", "Irgendwas"), "Irgendwas");
   for (const bundles of Object.values(ANBIETER_BUNDLES)) for (const b of bundles) assert.ok(b.includes("."), b);
+});
+
+test("Erst-Sync-Fenster: jeder Hochfrequenz-Typ hat den Rueckblick, kein anderer — und er liegt hinter der Rohfrist", () => {
+  const fenster = rueckblickFuer(true);
+  for (const t of HK_TYPEN) {
+    if (t.klasse === "hochfrequenz") assert.equal(fenster[t.id], HOCHFREQUENZ_RUECKBLICK_TAGE, t.id);
+    else assert.equal(fenster[t.id], undefined, `${t.id} (${t.klasse}) darf kein Fenster haben — volle Historie`);
+  }
+  assert.ok(Object.keys(fenster).length >= 10, "es gibt Hochfrequenz-Typen");
+  // Die Rohzeilen verfallen nach 30 Tagen zu Stundenwerten — das Fenster muss
+  // weiter reichen, sonst wuerde gelesen, was gleich wieder geht.
+  assert.ok(HOCHFREQUENZ_RUECKBLICK_TAGE > ROH_FRIST_HOCHFREQUENZ_TAGE);
+  // Ohne Zyklus-Einwilligung kein Fenster fuer Zyklus-Typen (sie werden gar nicht angefordert).
+  const ohne = rueckblickFuer(false);
+  for (const id of HK_ZYKLUS_TYPEN) assert.equal(ohne[id], undefined, id);
 });

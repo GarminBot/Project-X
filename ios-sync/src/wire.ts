@@ -80,6 +80,8 @@ export type ServerAntwort = {
   typesWanted: string[];
   /** Einheit je Typ, soweit der Server eine erwartet (siehe hk.ts). */
   typeUnits?: Record<string, string>;
+  /** Rueckblick in Tagen je Typ (Hochfrequenz): Anker-Abfragen bekommen einen Startdatum-Filter. */
+  typeLookbackDays?: Record<string, number>;
   consent: { cycle: boolean };
   serverTime: string;
   dauerMs: number;

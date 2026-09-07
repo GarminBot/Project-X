@@ -354,6 +354,28 @@ export function einheitenFuer(zyklusEinwilligung: boolean): Record<string, strin
  * verbunden, wird es gespeichert, aber nicht abgebildet (D3) — sonst zaehlt
  * dieselbe Einheit zweimal, einmal direkt und einmal ueber Health.
  */
+/**
+ * Wie weit ein Typ beim Erst-Sync zurueckgelesen wird (Tage) — nur fuer
+ * Hochfrequenz-Typen. Entscheid vom 07.09.2026 nach dem ersten echten Sync:
+ * Schritte, Puls, Energie und Distanz schreibt die Watch minuetlich, ueber
+ * Jahre sind das Millionen Werte — dutzende App-Oeffnungen a ~20 MB, bevor
+ * die Gegenwart erreicht ist. Die Stundenwerte tragen ohnehin erst ab hier,
+ * die Rohzeilen verfallen nach ROH_FRIST_HOCHFREQUENZ_TAGE. Alles andere
+ * (Schlaf, Ruhepuls, HRV, Gewicht, Trainings) kommt vollstaendig.
+ */
+export const HOCHFREQUENZ_RUECKBLICK_TAGE = 90;
+
+/** Rueckblick in Tagen je angefordertem Typ — nur Hochfrequenz-Typen haben einen. */
+export function rueckblickFuer(zyklusEinwilligung: boolean): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const t of HK_TYPEN) {
+    if (t.klasse !== "hochfrequenz") continue;
+    if (t.zyklus && !zyklusEinwilligung) continue;
+    out[t.id] = HOCHFREQUENZ_RUECKBLICK_TAGE;
+  }
+  return out;
+}
+
 export const ANBIETER_BUNDLES: Readonly<Record<string, string[]>> = {
   garmin: ["com.garmin.connect.mobile"],
   strava: ["com.strava.stravaride"],

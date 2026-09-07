@@ -7,6 +7,7 @@
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { hkAdapter } from "./hk";
+import { gzipJson } from "./komprimiere";
 import { syncUrl, type Kopplung } from "./kopplung";
 import { lauf, type LaufErgebnis, type UploadErgebnis, type Zustand } from "./lauf";
 import { ladeKopplung, ladeZustand, speichereZustand } from "./speicher";
@@ -57,16 +58,32 @@ export function geraetInfo(): WireBatch["device"] {
 }
 
 /** Ein Upload: Bearer-Token, JSON, harte Frist. Antwortet immer mit einem Wert. */
+/**
+ * Gepackt schicken (komprimiere.ts); antwortet der Server mit 400 oder 415,
+ * einmal ungepackt nachschicken — falls ein aelterer Stand oder ein Proxy
+ * dazwischen gzip nicht lesen kann. RN schickt ein Uint8Array binaer
+ * (convertRequestBody: base64 zum nativen Teil, dort dekodiert) — kein Blob,
+ * den RN aus ArrayBuffern ohnehin nicht baut.
+ */
+async function sende(k: Kopplung, batch: WireBatch, signal: AbortSignal): Promise<Response> {
+  const kopf = { "Content-Type": "application/json", Authorization: `Bearer ${k.token}` };
+  const gepackt = gzipJson(batch);
+  const res = await fetch(syncUrl(k), {
+    method: "POST",
+    headers: { ...kopf, "Content-Encoding": "gzip" },
+    // Die fetch-Typen von RN kennen Uint8Array als Body nicht, die Laufzeit schon.
+    body: gepackt as unknown as string,
+    signal,
+  });
+  if (res.status !== 400 && res.status !== 415) return res;
+  return fetch(syncUrl(k), { method: "POST", headers: kopf, body: JSON.stringify(batch), signal });
+}
+
 export async function upload(k: Kopplung, batch: WireBatch, fristMs = 60_000): Promise<UploadErgebnis> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), fristMs);
   try {
-    const res = await fetch(syncUrl(k), {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${k.token}` },
-      body: JSON.stringify(batch),
-      signal: ctrl.signal,
-    });
+    const res = await sende(k, batch, ctrl.signal);
     const text = await res.text();
     if (!res.ok) {
       let grund = text.slice(0, 120);

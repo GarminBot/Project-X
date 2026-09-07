@@ -352,3 +352,7 @@ Heute: Apple Health kommt per Kurzbefehl (Handarbeit je Metrik, GET mit Platzhal
 Danach: eine App, die alles liest, was in Health steht, in einem Format, das wir selbst bestimmen, mit UUID-Idempotenz, Löschungen, Herkunfts-App je Wert, serverseitig gesteuerter Typenliste und Einwilligung, und einem Protokoll, das auf `/admin` zeigt, wann welcher Auslöser was geliefert hat. Kein Tester muss etwas kaufen oder einen Kurzbefehl bauen: QR-Code scannen, Berechtigungen erteilen, fertig.
 
 Was gleich bleibt: die Hersteller-Anbindungen (Garmin, Strava, WHOOP, Oura, Polar, Suunto) — sie liefern, was HealthKit nicht hat. Und die Grenze, die keine App verschiebt: bei gesperrtem iPhone bewegt sich nichts.
+
+## Nachtrag 07.09.2026 — D7 präzisiert nach dem ersten echten Sync
+
+Der erste Erst-Sync vom iPhone brachte 20'000 Werte — alle **Schritte von 2020 bis 2025**, weil der Lauf am Deckel stoppte, bevor der zweite von 177 Typen drankam. Schritte sind harmlos (10 Werte am Tag); aktive Energie, Basalumsatz, Distanz und Puls schreibt die Watch minütlich — über fünf Jahre Millionen Werte, also dutzende App-Öffnungen à ~20 MB Upload, bevor die Gegenwart erreicht wäre. Entscheid (Fynn): **Hochfrequenz-Typen nur 90 Tage rückwirkend**, alles andere die volle Historie. Umgesetzt als `typeLookbackDays` in der Server-Antwort (`rueckblickFuer` in typen.ts) und HealthKits Datumsfilter in der App (`seitFuer` in lauf.ts, `filter.date.startDate` in hk.ts). Der Upload geht seit demselben Tag gzip-gepackt (`komprimiere.ts`, fflate); der Server erkennt es an den Magic Bytes.

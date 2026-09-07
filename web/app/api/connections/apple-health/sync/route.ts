@@ -18,6 +18,8 @@ import { getUserIdByExternalId } from "@/lib/repo";
 import { parseSyncBatch } from "@/lib/healthkit/batch";
 import { verarbeiteSyncBatch } from "@/lib/healthkit/verarbeite";
 
+import { gunzipSync } from "node:zlib";
+
 export const runtime = "nodejs";
 // 300 statt 60 (Pro): ein Sicherheitsnetz fuer grosse Erst-Syncs. Die Arbeit
 // selbst ist seit verdichteStunden schnell — vorher liefen drei Abfragen je
@@ -42,7 +44,7 @@ export async function POST(req: Request) {
   }
   let body: unknown;
   try {
-    body = await req.json();
+    body = JSON.parse(await rumpfText(req));
   } catch {
     return Response.json({ error: "Rumpf ist kein gueltiges JSON." }, { status: 400 });
   }
@@ -61,6 +63,22 @@ export async function POST(req: Request) {
     console.error(`HealthKit-Sync fuer ${userId} gescheitert:`, err);
     return Response.json({ error: "Verarbeitung fehlgeschlagen — bitte erneut schicken." }, { status: 500 });
   }
+}
+
+// Entpackt hoechstens so viel — ein Stueck der App ist per Konstruktion
+// hoechstens 2 MB JSON; alles darueber ist kein Batch, sondern eine Bombe.
+const MAX_ENTPACKT = 12_000_000;
+
+/**
+ * Die App schickt den Rumpf seit dem 07.09.2026 gzip-gepackt (rund ein
+ * Zehntel der Groesse — 20 MB je Erst-Sync-Lauf waren fuer Mobilfunk zu viel).
+ * Erkannt an den Magic Bytes, nicht am Header: ein Proxy koennte den Header
+ * abstreifen oder den Rumpf schon entpackt haben. Ungepackt geht weiterhin.
+ */
+async function rumpfText(req: Request): Promise<string> {
+  const roh = new Uint8Array(await req.arrayBuffer());
+  const gzip = roh.length > 2 && roh[0] === 0x1f && roh[1] === 0x8b;
+  return new TextDecoder().decode(gzip ? gunzipSync(roh, { maxOutputLength: MAX_ENTPACKT }) : roh);
 }
 
 export function GET() {

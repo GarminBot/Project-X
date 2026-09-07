@@ -61,3 +61,5 @@ Messen, ob es trägt: der Status-Bildschirm zählt „N× geweckt, zuletzt …",
 - nichts nach Health schreiben (kein Update-Entitlement)
 - Gesundheitsdaten zwischenspeichern — ein fehlgeschlagener Upload lässt den Anker stehen, der nächste Lauf liest dieselben Samples nochmals
 - bei gesperrtem iPhone lesen — das kann keine App; die Nacht kommt beim ersten Entsperren
+- Hochfrequenz-Typen (Puls, Schritte, Energie, Distanz …) weiter als **90 Tage** zurücklesen — Entscheid vom 07.09.2026 nach dem ersten echten Sync: die Watch schreibt sie minütlich, die volle Historie wären dutzende Läufe à 20 MB. Der Server nennt das Fenster je Typ (`typeLookbackDays`), die App setzt HealthKits Datumsfilter. Alles andere kommt vollständig.
+- den Upload unverpackt schicken: seit dem 07.09. gzip (`src/komprimiere.ts`, rund ein Zehntel der Grösse), mit einmaligem Rückfall auf Klartext, falls der Server 400/415 antwortet

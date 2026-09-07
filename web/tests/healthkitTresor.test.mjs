@@ -18,6 +18,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import pg from "pg";
 
 const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
@@ -358,6 +359,20 @@ test("Route: Bearer-Token oeffnet, falsches Token 401, GET 405, kaputtes JSON 40
     assert.equal(j.ok, true);
     assert.equal(j.accepted, 1);
     assert.ok(Array.isArray(j.typesWanted) && j.typesWanted.length > 100);
+    assert.equal(j.typeLookbackDays?.[Q + "StepCount"], 90, "Hochfrequenz-Fenster kommt mit der Antwort");
+    assert.equal(j.typeLookbackDays?.[Q + "RestingHeartRate"], undefined, "Tageswerte bleiben ohne Fenster");
+
+    // Gepackt, wie die App es seit dem 07.09. schickt — erkannt an den Magic
+    // Bytes; hier absichtlich OHNE Content-Encoding-Header.
+    const gz = await POST(
+      new Request("http://localhost/api/connections/apple-health/sync", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
+        body: gzipSync(JSON.stringify(rumpf)),
+      }),
+    );
+    assert.equal(gz.status, 200);
+    assert.equal((await gz.json()).accepted, 1);
 
     assert.equal((await POST(req("falsch", rumpf))).status, 401);
     assert.equal((await POST(req(null, rumpf))).status, 401);

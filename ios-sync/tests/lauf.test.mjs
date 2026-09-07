@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { freigabeTypen, lauf, leererZustand } = await import("../src/lauf.ts");
+const { freigabeTypen, lauf, leererZustand, seitFuer } = await import("../src/lauf.ts");
 
 const KOPPLUNG = { token: "abcdefghijklmnopqrstuvwx", url: "https://coach.example" };
 const APP = { version: "0.1.0", build: "1", ios: "18.0" };
@@ -23,8 +23,8 @@ const q = (i, type = "HKQuantityTypeIdentifierHeartRate") => ({ uuid: `Q${i}`, t
 /** HealthKit-Attrappe: liefert je Typ eine feste Liste, merkt sich Anker und Aufrufe. */
 function hkFake(daten = {}, opt = {}) {
   const aufrufe = [];
-  const abfrage = (type) => async (anker, limit) => {
-    aufrufe.push({ type, anker, limit });
+  const abfrage = (type) => async (anker, limit, extra = {}) => {
+    aufrufe.push({ type, anker, limit, ...extra });
     const alle = daten[type] ?? [];
     // Anker = Index, ab dem noch nichts geliefert wurde.
     const ab = anker ? Number(anker.replace("A", "")) : 0;
@@ -36,7 +36,7 @@ function hkFake(daten = {}, opt = {}) {
     freigaben: [],
     verfuegbar: () => opt.verfuegbar ?? true,
     async freigabe(types) { this.freigaben.push(types); return true; },
-    quantity: (type, anker, limit) => abfrage(type)(anker, limit),
+    quantity: (type, anker, limit, _unit, seit) => abfrage(type)(anker, limit, { seit: seit instanceof Date ? seit.toISOString() : null }),
     category: (type, anker, limit) => abfrage(type)(anker, limit),
     correlation: (type, anker, limit) => abfrage(type)(anker, limit),
     workouts: (anker, limit) => abfrage("HKWorkoutTypeIdentifier")(anker, limit),
@@ -242,6 +242,28 @@ test("Freigabe fragt nie einen Korrelationstyp an — HealthKit wirft dafuer ein
   assert.ok(r.zustand.freigabeGefragt.includes(bp));
   // Und abgefragt wird die Korrelation weiterhin, ueber ihren eigenen Adapter.
   assert.ok(hk.aufrufe.some((a) => a.type === bp));
+});
+
+test("Erst-Sync-Fenster: ein Hochfrequenz-Typ bekommt den Startdatum-Filter vom Server, ein Tageswert nicht", async () => {
+  const HR = "HKQuantityTypeIdentifierHeartRate";
+  const RHR = "HKQuantityTypeIdentifierRestingHeartRate";
+  const hk = hkFake({ [HR]: [q(1)], [RHR]: [q(2, RHR)] });
+  // Handshake bringt das Fenster; die Daten-Antwort danach traegt keines —
+  // der Zustand behaelt es trotzdem.
+  const up = uploadFake([{ antwort: { typesWanted: [HR, RHR], typeLookbackDays: { [HR]: 90 } } }]);
+  const jetzt = new Date("2026-09-05T10:00:00Z");
+  const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: leererZustand(), hk, upload: up, app: APP, device: DEVICE, jetzt: () => jetzt });
+  const hr = hk.aufrufe.find((a) => a.type === HR);
+  const rhr = hk.aufrufe.find((a) => a.type === RHR);
+  assert.equal(hr.seit, "2026-06-07T10:00:00.000Z", "90 Tage vor jetzt");
+  assert.equal(rhr.seit, null, "Tageswert: volle Historie");
+  assert.deepEqual(r.zustand.typeLookbackDays, { [HR]: 90 });
+  // Reine Funktion: ohne Eintrag null, 0 oder Unsinn ebenfalls null, alter Zustand ohne Feld stuerzt nicht.
+  assert.equal(seitFuer({ typeLookbackDays: {} }, HR, jetzt), null);
+  assert.equal(seitFuer({ typeLookbackDays: { [HR]: 0 } }, HR, jetzt), null);
+  assert.equal(seitFuer({ typeLookbackDays: { [HR]: "x" } }, HR, jetzt), null);
+  assert.equal(seitFuer({}, HR, jetzt), null);
+  assert.equal(seitFuer({ typeLookbackDays: { [HR]: 1 } }, HR, jetzt).toISOString(), "2026-09-04T10:00:00.000Z");
 });
 
 test("Protokoll bleibt bei 50 Eintraegen, der Handshake traegt die letzten 20 mit", async () => {
