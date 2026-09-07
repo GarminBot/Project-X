@@ -368,11 +368,17 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
     globalThis.__garminSitzung = async () => ({ sdk });
     const r = await zeile(userId, { date: heute, title: "Lauf K" });
     const [a, b] = await Promise.all([gw.pushWorkoutToWatch(userId, alsPush(r)), gw.pushWorkoutToWatch(userId, alsPush(r))]);
+    // DIE INVARIANTE ist "genau ein Workout", nicht "genau ein Verlierer".
+    // Ueberholen sich die beiden Aufrufe nicht (unter Last der Gesamtsuite
+    // liegen zwischen ihnen mehr als die 300 ms der Attrappe), kommt der
+    // zweite erst nach dem ersten an die Reservierung, sieht die Zeile bereits
+    // auf "pushed" und meldet ok, OHNE anzulegen — auch das ist richtig.
     const creates = sdk.log.filter((e) => e[0] === "create").length;
     assert.equal(creates, 1, `${creates} create-Aufrufe statt 1`);
-    const verlierer = [a, b].filter((e) => !e.ok);
-    assert.equal(verlierer.length, 1);
-    assert.match(verlierer[0].error, /gerade schon auf die Uhr/);
+    for (const e of [a, b]) if (!e.ok) assert.match(e.error, /gerade schon auf die Uhr/);
+    const n = await lies(r.id);
+    assert.equal(n.watchStatus, "pushed");
+    assert.equal(n.garminWorkoutId, "101");
   });
 
   await t.test("Bulk-Push: nur das 7-Tage-Fenster, 'pushed' ueberspringen, Fehlversuche bis zur Grenze wiederholen", async () => {
