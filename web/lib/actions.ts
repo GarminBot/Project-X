@@ -2,6 +2,8 @@
 
 import { randomBytes, createHash } from "node:crypto";
 import { syncAppPairLink, testflightLink } from "./syncAppLink";
+import { appleHealthIngestUrl, appleHealthKurzbefehlAdresse } from "./appleHealthAdresse";
+import { publicAppUrl } from "./appUrl";
 import { syncAppQrSvg } from "./syncAppQr";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -665,8 +667,13 @@ export async function connectAppleHealthAction(
   await upsertConnection(user.sub, "apple_health", { externalId: tokenHash });
   revalidatePath("/verbindungen");
 
-  const base = process.env.APP_URL ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
-  const ingestUrl = `${base}/api/connections/apple-health/ingest`;
+  // Dieselbe Basis wie ueberall sonst (lib/appUrl.ts): APP_URL, sonst Vercels
+  // eigene Adresse, sonst localhost — und immer eine gueltige absolute Adresse.
+  const base = publicAppUrl();
+  // Die Adressen kommen aus lib/appleHealthAdresse.ts — dieselbe Funktion, aus
+  // der die schreibgeschuetzte Ansicht ("Adresse anzeigen") ihre Vorlage baut.
+  // So kann die Ansicht nie etwas anderes zeigen, als hier erzeugt wird.
+  const ingestUrl = appleHealthIngestUrl(base);
   const pairLink = syncAppPairLink(token, base);
   return {
     token,
@@ -677,7 +684,7 @@ export async function connectAppleHealthAction(
     // KALORIEN/KH/PROTEIN/FETT sind der Cronometer-Weg: Cronometer schreibt
     // seine Tageswerte nach Apple Health, der Kurzbefehl liest sie dort und
     // schickt sie mit. Wer keine Ernaehrungs-App nutzt, loescht sie einfach.
-    readyUrl: `${ingestUrl}?token=${token}&sleepHours=SCHLAF&restingHr=RUHEPULS&hrv=HRV&weightKg=GEWICHT&steps=SCHRITTE&vo2max=VO2MAX&calories=KALORIEN&carbs=KOHLENHYDRATE&protein=PROTEIN&fat=FETT`,
+    readyUrl: appleHealthKurzbefehlAdresse(base, token),
     // Der iCloud-Link des EINMAL vom Betreiber erstellten "AI-Coach Sync"-
     // Kurzbefehls (DEPLOYMENT.md Schritt 11). Ist er hinterlegt, wird der
     // kostenlose Kurzbefehl-Weg zum Ein-Tipp-Weg und rueckt auf /verbindungen

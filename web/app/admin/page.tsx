@@ -18,6 +18,8 @@ import { registrierungsLage } from "@/lib/registrierungen";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import UmgebungPanel from "@/components/admin/UmgebungPanel";
 import { pruefeUmgebung, querbezuege } from "@/lib/umgebung";
+import { appleHealthAdresseOhneToken } from "@/lib/appleHealthAdresse";
+import { publicAppUrl } from "@/lib/appUrl";
 import { headers } from "next/headers";
 import { einladungNoetig, listeEinladungen } from "@/lib/invites";
 import { requireAdmin } from "@/lib/auth";
@@ -340,6 +342,9 @@ export default async function AdminPage({
   const hostAusAnfrage = kopf.get("x-forwarded-host") ?? kopf.get("host");
   const umgebung = pruefeUmgebung(process.env);
   const umgebungQuer = querbezuege(process.env, hostAusAnfrage);
+  // Apple-Health-Ingest-Adresse ohne Token — schreibgeschuetzt, siehe die
+  // Sync-App-Karte unten.
+  const appleHealthAdresse = appleHealthAdresseOhneToken(publicAppUrl());
 
   if (!gewaehlt) {
     return <p className="text-[13.5px] text-muted">Noch keine Athleten registriert.</p>;
@@ -1158,6 +1163,15 @@ export default async function AdminPage({
         titel="Sync-App (HealthKit-Tresor)"
         unter="Was die iOS-App zuletzt geliefert hat, wie viel im Tresor liegt und welche Typen nie ankommen."
       >
+        {/* Schreibgeschuetzt: die Adresse, an die jede Apple-Health-Automation
+            dieses Athleten schicken muss — ohne Token (nur sein Hash ist
+            gespeichert) und ohne etwas zu rotieren. Zum Reparieren einer
+            haengenden Automation reicht das; ein neues Token erzeugt nur der
+            Athlet selbst auf /verbindungen. */}
+        <p className="mb-3 text-[12.5px] text-muted">
+          Ingest-Adresse (ohne Token, rotiert nichts):{" "}
+          <span className="font-[family-name:var(--font-mono)] [overflow-wrap:anywhere]">{appleHealthAdresse.ingestUrl}</span>
+        </p>
         {!syncApp && (!tresor || tresor.zeilen === 0) ? (
           <p className="text-[13.5px] text-muted">Noch nichts von der Sync-App — sie ist fuer dieses Konto nicht gekoppelt oder hat noch nie geliefert.</p>
         ) : (

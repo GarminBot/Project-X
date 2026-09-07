@@ -1,5 +1,7 @@
 import Link from "next/link";
 import AppleHealthConnect from "@/components/AppleHealthConnect";
+import { appleHealthAdresseOhneToken } from "@/lib/appleHealthAdresse";
+import { publicAppUrl } from "@/lib/appUrl";
 import CalendarAccessPanel, { type KalenderAnzeige } from "@/components/CalendarAccessPanel";
 import { sportLabel, type Sport } from "@/lib/framework";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
@@ -482,6 +484,10 @@ export default async function VerbindungenPage({
   // (Garmin-Passwort, ein fehlgeschlagener Abruf, eine laufende Pause) — die
   // bleiben für alle sichtbar.
   const istAdmin = profile.role === "admin";
+  // Die Apple-Health-Ingest-Adresse OHNE Token, fuer die schreibgeschuetzte
+  // Ansicht in der Karte — vom Server gerechnet, damit die Client-Komponente
+  // keine Umgebung lesen muss. Rotiert nichts (lib/appleHealthAdresse.ts).
+  const appleHealthAdresse = appleHealthAdresseOhneToken(publicAppUrl());
 
   // Ein abgeschalteter Messenger verschwindet für alle, die ihn nicht bereits
   // verbunden haben — wer verbunden ist, behält die Karte samt "Trennen".
@@ -652,7 +658,13 @@ export default async function VerbindungenPage({
           </div>
 
           {p.kind === "apple-health" ? (
-            <AppleHealthConnect connected eingang={appleHealthEingang(meta)} syncApp={syncAppStand(meta)} istAdmin={istAdmin} />
+            <AppleHealthConnect
+              connected
+              eingang={appleHealthEingang(meta)}
+              syncApp={syncAppStand(meta)}
+              istAdmin={istAdmin}
+              adresse={appleHealthAdresse}
+            />
           ) : (
             <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
               {sync && (
