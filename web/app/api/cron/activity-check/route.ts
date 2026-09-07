@@ -22,11 +22,13 @@
 // erschöpft, und ihr Zeitplan ist ohnehin nur "best effort" — in diesem
 // Projekt mit bis zu vier Stunden Lücke beobachtet).
 //
-// Bewusst NICHT in web/vercel.json mit einem 10-Minuten-Takt: Vercels
-// Hobby-Tier lehnt beim Deploy JEDEN Cron-Eintrag ab, der öfter als 1×/Tag
-// laufen soll ("Hobby accounts are limited to daily cron jobs"), und das brach
-// einmal das GESAMTE Deployment, nicht nur diesen Cron. Der tägliche
-// Anstoss liegt deshalb in einer eigenen Route (activity-check-daily).
+// Vercels eigener Scheduler ruft NICHT diesen Pfad, sondern die Schwester-
+// Route activity-check-vercel (web/vercel.json, alle 30 Minuten seit dem
+// Pro-Tarif; davor einmal taeglich als "-daily", weil Hobby jeden haeufigeren
+// Cron-Eintrag beim Deploy ablehnte und das einmal das GESAMTE Deployment
+// brach). Der eigene Pfad ist kein Zierrat: der Puls unten unterscheidet am
+// Pfad, ob der externe 10-Minuten-Takt oder Vercel angeklopft hat — nur der
+// externe ist der Takt, den der Waechter (watchdog) ueberwacht.
 // syncAllProviders respektiert selbst
 // die 5-Minuten-Drosselung pro Verbindung (lib/sync.ts
 // MIN_AUTO_SYNC_INTERVAL_MS), ein häufigerer Tick verursacht also keine
@@ -119,10 +121,12 @@ async function lauf(anfrageUrl: string) {
   // wenn Vercel die Function bei maxDuration hart abschneidet, also im
   // interessantesten Fall.
   //
-  // Die beiden Ausloeser werden getrennt gezaehlt: der Pfad "-daily" ist
-  // Vercels eigener Tages-Cron, alles andere der externe Dienst mit dem
-  // 10-Minuten-Takt. Nur letzterer ist der Takt, um den es hier geht.
-  const vercelTick = new URL(anfrageUrl).pathname.endsWith("-daily");
+  // Die beiden Ausloeser werden getrennt gezaehlt: der Pfad "-vercel" (bis
+  // zum Pro-Tarif "-daily") ist Vercels eigener Scheduler, alles andere der
+  // externe Dienst mit dem 10-Minuten-Takt. Nur letzterer ist der Takt, um
+  // den es hier geht. Beide Endungen bleiben erkannt, damit ein noch
+  // laufender alter Cron-Eintrag nicht als externer Tick zaehlt.
+  const vercelTick = /-(daily|vercel)$/.test(new URL(anfrageUrl).pathname);
   await merkePuls(vercelTick ? "tick-vercel" : "tick-extern");
 
   // Alte Update-Reservierungen wegraeumen (Entdopplung der Messenger-Updates).
@@ -163,11 +167,11 @@ async function lauf(anfrageUrl: string) {
 
   // ── WIE VIELE BAHNEN ─────────────────────────────────────────────────────
   //
-  // Vercels eigener Tages-Cron (Pfad "-daily") laeuft bewusst SEQUENZIELL. Er
-  // ist nur das Netz unter dem externen Dienst, und seine Zeit ist um bis zu
-  // 59 Minuten gestreut — zwei Verteiler gleichzeitig waeren doppelt so viele
-  // Invocations fuer nichts. Damit entfaellt der Ueberlappungsfall vollstaendig,
-  // ohne dass es dafuer neuen Zustand braucht.
+  // Vercels eigener Cron (Pfad "-vercel", frueher "-daily") laeuft bewusst
+  // SEQUENZIELL. Er ist nur das Netz unter dem externen Dienst — zwei
+  // Verteiler gleichzeitig waeren doppelt so viele Invocations fuer nichts.
+  // Damit entfaellt der Ueberlappungsfall vollstaendig, ohne dass es dafuer
+  // neuen Zustand braucht.
   const einstellungen = await ladeEngineSettings();
   const { k, grund: kGrund } = vercelTick
     ? { k: 1, grund: "Vercel-Tagescron: sequenziell" }
@@ -351,19 +355,17 @@ async function lauf(anfrageUrl: string) {
     // (1) Nur offene Bahnen: "offen=4" sagt nicht, WARUM. /admin soll den
     //     Grund zeigen, ohne dass jemand auf einen Alarm wartet.
     //
-    // (2) Vercels Tages-Cron schreibt in DIESELBE Zeile (er re-exportiert
-    //     denselben Handler, activity-check-daily/route.ts). Er laeuft
+    // (2) Vercels eigener Cron schreibt in DIESELBE Zeile (er re-exportiert
+    //     denselben Handler, activity-check-vercel/route.ts). Er laeuft
     //     bewusst sequenziell — wer die Zeile kurz danach liest, saehe
     //     "bahnen=1" und hielte den Fan-out fuer abgeschaltet. Der naechste
     //     10-Minuten-Tick ueberschreibt das zwar binnen Minuten, aber in
     //     genau diesen Minuten wuerde man das Falsche schliessen.
     //
-    // Bewusst KEINE eigene Puls-Zeile je Variante: das waeren neun statt vier
-    // Kennungen, und die drei anderen Varianten (morning-briefing-2/-3,
-    // plan-review-2/-3) tun dieselbe Arbeit — dort ist "der letzte Lauf
-    // gewinnt" die richtige Anzeige, nicht ein Problem.
+    // Bewusst KEINE eigene Puls-Zeile fuer die Vercel-Variante: dort ist
+    // "der letzte Lauf gewinnt" die richtige Anzeige, nicht ein Problem.
     hinweis: vercelTick
-      ? "Vercel-Tagescron (sequenziell), nicht der 10-Minuten-Takt"
+      ? "Vercel-Cron (sequenziell), nicht der 10-Minuten-Takt"
       : offen > 0 && erfolgreich === 0
         ? offeneGruende[0]
         : undefined,

@@ -45,7 +45,14 @@ export const runtime = "nodejs";
 // "laenger als N Sekunden gebraucht", waehrend nur der rollende Tag die
 // Plaene am Leben hielt. Die Frist skaliert automatisch mit (budgetEndetUm
 // leitet sich aus maxDuration ab).
-export const maxDuration = 300;
+//
+// 800 statt 300 (07.09.2026, Pro-Tarif): der vollstaendige Neuaufbau ist der
+// laengste Modellaufruf im Projekt, und 800 s ist die Obergrenze, die Vercel
+// mit Fluid compute auf Pro zulaesst. Ein Deploy mit diesem Wert auf einem
+// Hobby-Projekt schlaegt beim Bauen fehl ("maxDuration must be between 1 and
+// 300") — das ist gewollt: lieber ein roter Build als ein Wert, der still
+// auf 300 gedeckelt wird und die Frist-Arithmetik unten belügt.
+export const maxDuration = 800;
 
 export async function POST(req: Request) {
   // Eigene Spur: die Neuplanung laeuft als eigene Invocation, angestossen aus

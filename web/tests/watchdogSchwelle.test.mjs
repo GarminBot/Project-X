@@ -1,97 +1,103 @@
-// Die Watchdog-Schwelle lag UNTER der kleinsten zulaessigen Luecke.
+// Die Watchdog-Schwelle muss zum Zeitplan passen — und der Zeitplan steht in
+// vercel.json, nicht in einem Kommentar.
 //
-// Der Watchdog laeuft taeglich ueber Vercel Cron, und Vercel streut den
-// Zeitpunkt um bis zu 59 Minuten. Daraus ergeben sich die groessten
-// LEGITIMEN Luecken zwischen zwei erfolgreichen Laeufen:
+// ── DIE GESCHICHTE ─────────────────────────────────────────────────────────
+// Die Schwelle lag einmal UNTER der kleinsten zulaessigen Luecke: 36 h bei
+// einem taeglichen Lauf mit bis zu 59 Minuten Streuung. Ein einziger
+// verpasster Lauf erzeugt bis zu 49 h, der Alarm fiel also GARANTIERT — belegt
+// durch drei Alarme in acht Tagen, jedes Mal bei gesundem Takt. Ein Alarm,
+// der alle paar Tage ohne Handlungsbedarf eintrifft, bringt einem bei, Alarme
+// zu ignorieren — und beschaedigt damit genau den einen, auf den es ankommt.
 //
-//   0 ausgelassen -> bis 25 h
-//   1 ausgelassen -> bis 49 h
-//   2 ausgelassen -> bis 73 h
+// Deshalb wird die Schwelle hier AUS DEM ZEITPLAN nachgerechnet, statt eine
+// Zahl festzunageln: aendert jemand vercel.json, ohne die Schwelle
+// mitzuziehen, faellt dieser Test.
 //
-// Die Schwelle stand auf 36 h, mit dem Kommentar, das lasse "einen
-// ausgelassenen Tageslauf zu". Das ist arithmetisch unmoeglich: ein einziger
-// verpasster Lauf erzeugt bis zu 49 h, der Alarm faellt also GARANTIERT — und
-// zwar rund zwoelf Stunden bevor der naechste Lauf ueberhaupt faellig waere.
-//
-// Belegt durch drei Alarme in acht Tagen (19.08., 21.08. 02:41, 26.08. 02:20),
-// jeder exakt 36 h nach dem letzten Lauf, und jedes Mal war der 10-Minuten-Takt
-// nachweislich gesund.
-//
-// Warum das mehr ist als Kosmetik: ein Alarm, der alle paar Tage ohne
-// Handlungsbedarf eintrifft, bringt einem bei, Alarme zu ignorieren — und
-// beschaedigt damit genau den einen, auf den es ankommt. lib/opsAlarm.ts sagt
-// das selbst ("bis niemand mehr hinsieht").
+// Seit dem Pro-Tarif (07.09.2026) laeuft der Watchdog stuendlich, ein Eintrag
+// statt zweier Attrappen mit eigenem Pfad.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const { WATCHDOG_GRENZE_MIN, TAKT_GRENZE_MIN } = await import("../lib/heartbeat.ts");
 
-/** Groesste Luecke, die bei `ausgelassen` verpassten Tageslaeufen entstehen kann. */
-const groessteLuecke = (ausgelassen) => (ausgelassen + 1) * 24 * 60 + 59;
+const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+const watchdogs = vercel.crons.filter((c) => c.path.startsWith("/api/cron/watchdog"));
 
-test("die Schwelle passt zum Zeitplan", async (t) => {
-  await t.test("ein ausgelassener Tageslauf loest KEINEN Alarm aus", () => {
-    // Das ist die Zusage, die der alte Kommentar gemacht und der alte Wert
-    // gebrochen hat.
-    assert.ok(
-      WATCHDOG_GRENZE_MIN > groessteLuecke(1),
-      `${WATCHDOG_GRENZE_MIN} Min liegt unter ${groessteLuecke(1)} Min — ein einzelner verpasster Lauf alarmiert`,
-    );
+/**
+ * Groesstes Intervall (Minuten) zwischen zwei Laeufen eines Cron-Ausdrucks.
+ * Getragen werden die Formen, die dieses Projekt benutzt: "M * * * *"
+ * (stuendlich), "*\/N * * * *" (alle N Minuten) und "M h1,h2,... * * *"
+ * (feste Stunden am Tag).
+ */
+function intervallMin(schedule) {
+  const [minute, stunde] = schedule.split(" ");
+  if (stunde === "*" && /^\d+$/.test(minute)) return 60;
+  const alleN = minute.match(/^\*\/(\d+)$/);
+  if (alleN && stunde === "*") return Number(alleN[1]);
+  if (/^\d+$/.test(minute) && /^[\d,]+$/.test(stunde)) {
+    const h = stunde.split(",").map(Number).sort((a, b) => a - b);
+    if (h.length === 1) return 24 * 60;
+    let max = 0;
+    for (let i = 0; i < h.length; i++) {
+      const naechste = i + 1 < h.length ? h[i + 1] : h[0] + 24;
+      max = Math.max(max, (naechste - h[i]) * 60);
+    }
+    return max;
+  }
+  throw new Error(`Cron-Ausdruck nicht getragen: ${schedule}`);
+}
+
+/** Vercel Pro trifft die Minute; etwas Luft bleibt fuer Start und Laufzeit. */
+const STREUUNG_MIN = 15;
+/** Groesste Luecke, die bei `ausgelassen` verpassten Laeufen entstehen kann. */
+const groessteLuecke = (intervall, ausgelassen) => (ausgelassen + 1) * intervall + STREUUNG_MIN;
+
+test("der Watchdog steht genau einmal in vercel.json", async (t) => {
+  await t.test("ein Eintrag, kein Attrappen-Pfad mehr", () => {
+    assert.equal(watchdogs.length, 1, "genau ein Watchdog-Eintrag");
+    assert.equal(watchdogs[0].path, "/api/cron/watchdog");
   });
 
-  await t.test("zwei ausgelassene melden sich aber", () => {
-    // Sonst waere die Schwelle so weit oben, dass ein echter Ausfall tagelang
-    // unbemerkt bliebe.
-    assert.ok(
-      WATCHDOG_GRENZE_MIN < groessteLuecke(2),
-      `${WATCHDOG_GRENZE_MIN} Min liegt ueber ${groessteLuecke(2)} Min — zwei verpasste Laeufe blieben stumm`,
-    );
-  });
-
-  await t.test("der alte Wert wuerde diesen Test nicht bestehen", () => {
-    // Gegenprobe: der Test prueft wirklich etwas.
-    assert.ok(36 * 60 < groessteLuecke(1), "die Rechnung selbst ist falsch aufgesetzt");
+  await t.test("und laeuft mindestens stuendlich", () => {
+    // Der externe Takt wird nach 60 Minuten als tot gemeldet; ein Watchdog,
+    // der seltener nachsieht, meldet zu spaet.
+    assert.ok(intervallMin(watchdogs[0].schedule) <= 60, `${watchdogs[0].schedule} ist seltener als stuendlich`);
   });
 });
 
-test("der zweite taegliche Anlauf existiert", async (t) => {
-  const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
-  const watchdogs = vercel.crons.filter((c) => c.path.startsWith("/api/cron/watchdog"));
+test("die Schwelle passt zum Zeitplan", async (t) => {
+  const intervall = intervallMin(watchdogs[0].schedule);
+  // Dasselbe Mass wie TAKT_GRENZE_MIN fuer den 10-Minuten-Takt: fuenf
+  // ausgelassene Laeufe sind Toleranz, der sechste ist ein Ausfall.
+  const TOLERIERT = 5;
 
-  await t.test("es sind zwei", () => {
-    // Ein Aussetzer zaehlt damit nicht mehr als ausgelassener Tag: Vercel
-    // muesste BEIDE Stunden verpassen.
-    assert.equal(watchdogs.length, 2, "der zweite Anlauf fehlt");
+  await t.test(`${TOLERIERT} ausgelassene Laeufe loesen KEINEN Alarm aus`, () => {
+    assert.ok(
+      WATCHDOG_GRENZE_MIN > groessteLuecke(intervall, TOLERIERT),
+      `${WATCHDOG_GRENZE_MIN} Min liegt unter ${groessteLuecke(intervall, TOLERIERT)} Min`,
+    );
   });
 
-  await t.test("zu deutlich verschiedenen Stunden", () => {
-    const stunden = watchdogs.map((c) => Number(c.schedule.split(" ")[1])).sort((a, b) => a - b);
-    const abstand = Math.min(stunden[1] - stunden[0], 24 - (stunden[1] - stunden[0]));
-    assert.ok(abstand >= 6, `nur ${abstand} h auseinander — ein Ausfallfenster traefe beide`);
+  await t.test(`${TOLERIERT + 1} ausgelassene melden sich aber`, () => {
+    assert.ok(
+      WATCHDOG_GRENZE_MIN < groessteLuecke(intervall, TOLERIERT + 1),
+      `${WATCHDOG_GRENZE_MIN} Min liegt ueber ${groessteLuecke(intervall, TOLERIERT + 1)} Min — ein Ausfall bliebe zu lange stumm`,
+    );
   });
 
-  await t.test("jeder mit EIGENEM Pfad", () => {
-    // Ob Vercel zwei Eintraege mit demselben Pfad als zwei Jobs akzeptiert,
-    // ist nicht dokumentiert — und ein Irrtum bricht das GESAMTE Deployment,
-    // nicht nur den Cron. Das ist hier schon einmal passiert.
-    assert.equal(new Set(watchdogs.map((c) => c.path)).size, 2);
+  await t.test("die alte Tages-Schwelle wuerde diesen Test nicht bestehen", () => {
+    // Gegenprobe: der Test prueft wirklich etwas. 52 h passten zu zwei
+    // Tageslaeufen, nicht zu einem stuendlichen.
+    assert.ok(52 * 60 > groessteLuecke(intervall, TOLERIERT + 1), "die Rechnung selbst ist falsch aufgesetzt");
   });
 
-  await t.test("und laeuft taeglich, wie Hobby es verlangt", () => {
-    // Haeufigere Ausdruecke lassen das Deployment scheitern.
-    for (const c of watchdogs) {
-      assert.match(c.schedule, /^0 \d+ \* \* \*$/, `${c.path}: ${c.schedule} laeuft oefter als taeglich`);
-    }
-  });
-
-  await t.test("die zweite Route ist ein reiner Re-Export", () => {
-    const s = readFileSync(new URL("../app/api/cron/watchdog-2/route.ts", import.meta.url), "utf8");
-    assert.match(s, /export \{ GET \} from "\.\.\/watchdog\/route";/);
-    // runtime und maxDuration muessen statisch lesbare Literale sein — ein
-    // Re-Export laesst den Build fehlschlagen.
-    assert.match(s, /export const runtime = "nodejs";/);
-    assert.match(s, /export const maxDuration = 60;/);
+  await t.test("die Intervall-Rechnung kennt die drei Formen dieses Projekts", () => {
+    assert.equal(intervallMin("0 * * * *"), 60);
+    assert.equal(intervallMin("*/30 * * * *"), 30);
+    assert.equal(intervallMin("0 1,12 * * *"), 13 * 60);
+    assert.equal(intervallMin("30 3,11,19 * * *"), 8 * 60);
+    assert.equal(intervallMin("0 12 * * *"), 24 * 60);
   });
 });
 

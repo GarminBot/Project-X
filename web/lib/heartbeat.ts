@@ -1,9 +1,11 @@
 // Lebenszeichen des Hintergrund-Takts.
 //
 // Warum das ueberhaupt noetig ist: der 10-Minuten-Takt existiert NUR ausserhalb
-// dieses Repos. Vercel Hobby erlaubt hoechstens einen Lauf pro Tag und Job
-// (haeufigere Ausdruecke lassen das DEPLOYMENT scheitern, nicht nur den Job),
-// deshalb kommt der eigentliche Takt von einem externen Cron-Dienst. Faellt der
+// dieses Repos. Vercel Hobby erlaubte hoechstens einen Lauf pro Tag und Job
+// (haeufigere Ausdruecke liessen das DEPLOYMENT scheitern, nicht nur den Job),
+// deshalb kam der eigentliche Takt von einem externen Cron-Dienst — und der
+// bleibt auch auf Pro das erste Bein; Vercels eigener Cron (alle 30 Minuten,
+// activity-check-vercel) ist das Netz darunter. Faellt der externe Dienst
 // aus, laeuft die App weiter — nur eben ohne Rueckmeldung nach dem Training,
 // ohne geplante Erinnerungen, ohne Alarme, ohne Uhr-Push und ohne das Abholen
 // fertiger Plan-Batches. Von aussen sieht das aus wie ein ruhiger Tag.
@@ -163,19 +165,26 @@ export const TAKT_GRENZE_MIN = 60;
  * Handlungsbedarf eintrifft, bringt einem bei, Alarme zu ignorieren; damit
  * beschaedigt er genau den einen, auf den es ankommt.
  *
- * ── DIE NEUE ─────────────────────────────────────────────────────────────
+ * ── DIE NEUE (bis 07.09.2026: 52 h bei zwei Tageslaeufen) ────────────────
  *
- * 52 Stunden: ueber der 49-Stunden-Linie (ein ausgelassener Tag wird
- * toleriert) und deutlich unter 73 (zwei ausgelassene Tage melden). Zusammen
- * mit dem zweiten taeglichen Anlauf (vercel.json watchdog-2) heisst ein Alarm
- * jetzt: seit ueber zwei Tagen ist KEINER von vier Versuchen durchgekommen —
- * das ist ein Befund, kein Rauschen.
+ * Seit dem Pro-Tarif laeuft der Watchdog STUENDLICH (vercel.json, ein
+ * Eintrag statt zweier Attrappen). Dieselbe Regel, neu gerechnet: die Schwelle
+ * muss ueber der groessten legitimen Luecke bei den tolerierten Aussetzern
+ * liegen und unter der naechsten. Toleriert werden fuenf ausgelassene
+ * Stundenlaeufe — dasselbe Mass wie TAKT_GRENZE_MIN fuer den 10-Minuten-Takt:
+ *
+ *   fuenf ausgelassen  ->  Luecke bis 6 h (+ Streuung)
+ *   sechs ausgelassen  ->  Luecke bis 7 h
+ *
+ * 6 h 30 min liegt dazwischen. Ein Alarm heisst damit: seit ueber sechs
+ * Stunden ist keiner von sechs Versuchen durchgekommen — ein Befund, und er
+ * kommt am selben Tag statt nach zwei.
  *
  * WENN DER ZEITPLAN GEAENDERT WIRD, MUSS DIESE ZAHL MIT. Die Regel lautet:
- * Schwelle > (tolerierte ausgelassene Tage + 1) × 24 h + 1 h Streuung.
- * tests/watchdogSchwelle.test.mjs haelt das fest.
+ * Schwelle > (tolerierte ausgelassene Laeufe + 1) × Intervall + Streuung.
+ * tests/watchdogSchwelle.test.mjs rechnet das aus vercel.json nach.
  */
-export const WATCHDOG_GRENZE_MIN = 52 * 60;
+export const WATCHDOG_GRENZE_MIN = 6 * 60 + 30;
 
 export function alterMinuten(puls: Puls | null, jetzt = Date.now()): number | null {
   return puls ? Math.round((jetzt - puls.at.getTime()) / 60_000) : null;

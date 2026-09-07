@@ -58,11 +58,11 @@ test("/admin zeigt den Grund, ohne dass jemand auf einen Alarm wartet", async (t
     assert.match(ROUTE, /offen > 0 && erfolgreich === 0\s*\?\s*offeneGruende\[0\]/);
   });
 
-  await t.test("und der Tages-Cron sagt, dass er es ist", () => {
+  await t.test("und Vercels eigener Cron sagt, dass er es ist", () => {
     // Er re-exportiert denselben Handler und schreibt damit in DIESELBE Zeile,
     // laeuft aber bewusst sequenziell. Ohne den Hinweis saehe man "bahnen=1"
     // und hielte den Fan-out fuer abgeschaltet.
-    assert.match(ROUTE, /Vercel-Tagescron \(sequenziell\), nicht der 10-Minuten-Takt/);
+    assert.match(ROUTE, /Vercel-Cron \(sequenziell\), nicht der 10-Minuten-Takt/);
   });
 });
 
