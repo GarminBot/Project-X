@@ -131,7 +131,10 @@ test("es gibt nur noch EINE Fassung dieser Regel", async (t) => {
 
   await t.test("beide holen sie aus lib/skeleton.ts", () => {
     for (const p of ["../lib/planSanity.ts", "../lib/planNormalize.ts"]) {
-      assert.match(lies(p), /import \{ decktFixenTerminAb \} from "\.\/skeleton"/, p);
+      // Nicht die exakte Importzeile: planNormalize holt seit Regel 3 auch
+      // rolleZuSessionTyp und skelettFuerTag aus derselben Datei. Gemeint ist
+      // "die Regel kommt aus lib/skeleton.ts", nicht "und sonst nichts".
+      assert.match(lies(p), /import \{[^}]*\bdecktFixenTerminAb\b[^}]*\} from "\.\/skeleton"/, p);
     }
   });
 });

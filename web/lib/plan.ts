@@ -1997,6 +1997,9 @@ export async function wendePlanAn(
     von: today,
     tage,
     skelett: normProfil?.trainingSkeleton,
+    // Fuer Regel 3 (Grundlage/Athletik aus dem Skelett an leeren Tagen):
+    // Einsteiger bekommen aus einem am/pm-Paar eine Einheit (8.4).
+    level: normProfil?.level,
     // Ruhetage NUR im eigentlichen Planungszeitraum. `tage` reicht bis zur
     // spaetesten Vereinbarung, damit auch die noch strukturell geprueft wird —
     // aber die Tage dazwischen sind ungeplant, nicht frei. In Produktion
@@ -2006,12 +2009,14 @@ export async function wendePlanAn(
   });
   if (
     normBericht.fixErgaenzt.length > 0 ||
+    normBericht.skelettErgaenzt.length > 0 ||
     normBericht.ruhetageErgaenzt.length > 0 ||
     normBericht.tageKorrigiert.length > 0
   ) {
     console.log(
       `Plan ${userId}: ${normBericht.fixErgaenzt.length} fixe Termine ergänzt ` +
-        `(${normBericht.fixErgaenzt.join(", ")}), ${normBericht.ruhetageErgaenzt.length} Ruhetage ` +
+        `(${normBericht.fixErgaenzt.join(", ")}), ${normBericht.skelettErgaenzt.length} Skelett-Tage ` +
+        `(${normBericht.skelettErgaenzt.join(", ")}), ${normBericht.ruhetageErgaenzt.length} Ruhetage ` +
         `(${normBericht.ruhetageErgaenzt.join(", ")}), ${normBericht.wettkampfErgaenzt.length} Wettkampftage ` +
         `(${normBericht.wettkampfErgaenzt.join(", ")}), ${normBericht.tageKorrigiert.length} Wochentage korrigiert.`,
     );

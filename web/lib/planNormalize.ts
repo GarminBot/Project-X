@@ -15,7 +15,8 @@
 //
 // Arbeitsteilung wie im Rest des Projekts: die Regeln erzwingen die Struktur,
 // die KI fuellt sie mit Inhalt. Diese Datei ist der erzwingende Teil.
-import { decktFixenTerminAb } from "./skeleton";
+import { decktFixenTerminAb, rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
+import type { Level } from "./framework";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, Wochentag } from "@/db/schema";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 
@@ -73,6 +74,8 @@ export type NormalisierungsBericht = {
   ruhetageErgaenzt: string[];
   /** Tage, an denen ein fixer Skelett-Termin gefehlt hat und ergaenzt wurde. */
   fixErgaenzt: string[];
+  /** Leere Tage, die aus dem Skelett (grundlage/athletik) gefuellt wurden statt als Ruhetag. */
+  skelettErgaenzt: string[];
   /** Wettkampftage, die sonst als Ruhetag gefuellt worden waeren. */
   wettkampfErgaenzt: string[];
   /** Zeilen, deren Wochentags-Label nicht zum Datum passte. */
@@ -100,9 +103,20 @@ export type NormalisierungsBericht = {
  *    am Abend: genau die Lage "morgens locker laufen, abends Vereinstraining",
  *    die ein Athlet mit festem Wochenplan tatsaechlich hat.
  *
- * Nicht angetastet werden die uebrigen Rollen (schluessel/grundlage/athletik/
- * ruhe): WAS an einem Tag steht, entscheidet die Periodisierung. Nur der fremde
- * Termin ist nicht verhandelbar.
+ * 3. Ein LEERER Tag, fuer den das Skelett grundlage oder athletik vorsieht,
+ *    wird damit gefuellt statt mit einem Ruhetag (R-35). Bis zum 07.09.2026 las
+ *    diese Datei das Skelett nur fuer "fix" — die zwei Rollen, aus denen R-53
+ *    die Zwischentage des MX-Athleten baut ("Rad Z1/Z2 und/oder Laufen Z1/Z2,
+ *    Athletik nach Trainingsskelett"), fielen durch und wurden zu "Ruhetag".
+ *    Genau das Fehlverhalten aus 16.4.4, eine Ebene tiefer. Nur leere Tage:
+ *    WAS an einem belegten Tag steht, hat die Periodisierung entschieden.
+ *    Laeuft VOR Regel 2, damit ein fixer Abendtermin daraus ein AM/PM-Paar
+ *    macht statt den Tag zu belegen, bevor die Grundlage dran war.
+ *
+ * NICHT angetastet: "schluessel" und "ruhe". Ob ein Tag hart wird, haengt am
+ * Wochenbudget (Abschnitt 1), das kennt diese Datei nicht — das entscheidet
+ * die Periodisierung bzw. der Formel-Rueckfall (lib/planner.ts). Und ein
+ * leerer Tag mit Rolle "ruhe" IST ein Ruhetag; Regel 1 liefert ihn ohnehin.
  */
 export function normalisierePlan(
   workouts: NormalisierbarerTag[],
@@ -114,6 +128,12 @@ export function normalisierePlan(
     skelett?: TrainingSkeleton | null;
     /** Zeitzone des Athleten — bestimmt den Wochentag. */
     zeitzone?: string | null;
+    /**
+     * Level des Athleten — nur fuer Regel 3: Einsteiger bekommen aus einem
+     * am/pm-Skelettpaar EINE Einheit (8.4, siehe skelettFuerTag). Fehlt es,
+     * gilt "amateur", also das Paar.
+     */
+    level?: Level;
     /**
      * Bis zu welchem Tag Luecken mit Ruhetagen gefuellt werden. Ohne Angabe:
      * ueber das ganze Fenster (`tage`).
@@ -153,6 +173,7 @@ export function normalisierePlan(
     ruhetageErgaenzt: [],
     wettkampfErgaenzt: [],
     fixErgaenzt: [],
+    skelettErgaenzt: [],
     reihenfolgeGetauscht: [],
     tageKorrigiert: [],
     slotBereinigt: [],
@@ -217,6 +238,43 @@ export function normalisierePlan(
     if (amTag.length === 1 && (amTag[0].slot === "am" || amTag[0].slot === "pm")) {
       amTag[0].slot = "ganztags";
       bericht.slotBereinigt.push(datum);
+    }
+
+    // ── Regel 3: leerer Tag, aber das Skelett sieht Grundlage/Athletik vor ──
+    //
+    // Nur innerhalb des Fuell-Fensters (wie Regel 1) und nie an einem
+    // Wettkampftag — dort ist der Wettkampf der Inhalt, nicht die Grundlage.
+    // VOR Regel 2, damit ein fixer Termin danach ein AM/PM-Paar daraus macht.
+    if (amTag.length === 0 && i < fuelleBis && !wettkampfTage.has(datum)) {
+      const vorgesehen = skelettFuerTag(opts.skelett ?? null, tag, opts.level ?? "amateur").filter(
+        (e) => e.rolle === "grundlage" || e.rolle === "athletik",
+      );
+      for (const e of vorgesehen) {
+        // blockwoche/taper sind fuer diese zwei Rollen ohne Belang
+        // (grundlage -> z1z2, athletik -> kraft). Der Taper-Fall "Athletik
+        // wird locker" braeuchte die Saisonlage, die hier nicht vorliegt — ein
+        // LEERER Tag im Taper ist selten, weil das Modell den Taper
+        // ausdruecklich plant. Dieselbe Abbildung wie der Formel-Rueckfall,
+        // nicht nachgebaut.
+        const typ = rolleZuSessionTyp(e.rolle, { blockwoche: false, taper: false });
+        const eintrag: NormalisierbarerTag = {
+          date: datum,
+          day: tag,
+          title: skelettTitel(e, typ),
+          detail: e.hinweis
+            ? `${e.hinweis} — aus deinem Wochenskelett (R-35). Umfang und Inhalt legt der Coach fest.`
+            : "Aus deinem Wochenskelett (R-35). Umfang und Inhalt legt der Coach fest.",
+          // Ohne Struktur und Dauer nichts fuer die Uhr; die Dauer bleibt
+          // ehrlich offen, bis der Coach die Einheit fuellt — eine geratene
+          // Zahl saehe in der Wochensumme aus wie eine geplante.
+          watchEligible: false,
+          sessionTyp: typ,
+          slot: vorgesehen.length > 1 && e.slot ? e.slot : "ganztags",
+        };
+        raus.push(eintrag);
+        amTag.push(eintrag);
+      }
+      if (vorgesehen.length > 0) bericht.skelettErgaenzt.push(datum);
     }
 
     // ── Regel 2: fixer Termin fehlt? ──────────────────────────────────────
@@ -355,6 +413,13 @@ function istNachrangig(w: NormalisierbarerTag): boolean {
 
 function slotRang(slot: NormalisierbarerTag["slot"]): number {
   return slot === "am" ? 0 : slot === "pm" ? 2 : 1;
+}
+
+/** Titel einer aus dem Skelett gefuellten Grundlage-/Athletik-Einheit. */
+function skelettTitel(e: SkelettEintrag, typ: string): string {
+  const sport = e.sport ? e.sport.charAt(0).toUpperCase() + e.sport.slice(1) : "";
+  if (typ === "kraft") return sport ? `Athletik (${sport})` : "Athletik";
+  return sport ? `${sport} Grundlage (Z1/Z2)` : "Lockere Grundlage (Z1/Z2)";
 }
 
 function fixTitel(fix: SkelettEintrag): string {
