@@ -142,3 +142,45 @@ test("jede Variable traegt eine Folge, keine ist doppelt", () => {
     assert.ok(v.folge.length > 20, `${v.name} hat keine brauchbare Folge-Beschreibung`);
   }
 });
+
+test("die Liste kennt jede Variable, die der Anwendungscode liest", async () => {
+  // Die Liste ist ausdruecklich, nicht aus process.env abgeleitet — also muss
+  // etwas sie GEGEN DEN CODE halten, sonst faellt eine neue Variable dort
+  // weder als "fehlt" noch als "ok" auf. Am 07.09.2026 fehlten 19 Namen,
+  // darunter WHATSAPP_APP_SECRET (Pflicht fuer den Webhook) und RESEND_API_KEY.
+  const { readdirSync, readFileSync, statSync } = await import("node:fs");
+  const path = await import("node:path");
+  const wurzel = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const dateien = [];
+  const gehe = (p) => {
+    for (const e of readdirSync(p)) {
+      const voll = path.join(p, e);
+      if (e === "node_modules" || e === ".next") continue;
+      if (statSync(voll).isDirectory()) gehe(voll);
+      else if (/\.(ts|tsx)$/.test(e)) dateien.push(voll);
+    }
+  };
+  for (const o of ["app", "lib", "components", "db"]) gehe(path.join(wurzel, o));
+  dateien.push(path.join(wurzel, "proxy.ts"), path.join(wurzel, "drizzle.config.ts"));
+
+  const gelesen = new Set();
+  for (const d of dateien) {
+    for (const m of readFileSync(d, "utf8").matchAll(/process\.env\.([A-Z][A-Z0-9_]+)/g)) gelesen.add(m[1]);
+  }
+  // Bewusst NICHT in der Liste: was Vercel oder Node selbst setzen, und die
+  // Stellschrauben mit Vorgabe im Code (Modelle, Budgets, Fristen) — die sind
+  // Einstellungen fuer Experimente, keine Einrichtung.
+  const bewusstNicht = (n) =>
+    n === "NODE_ENV" ||
+    n.startsWith("VERCEL_") ||
+    (n.startsWith("COACH_") && n !== "COACH_INVITE_REQUIRED") ||
+    n.startsWith("LLM_") ||
+    (n.startsWith("OPENROUTER_") && n !== "OPENROUTER_API_KEY") ||
+    n === "ANTHROPIC_FRIST_MS";
+  const gelistet = new Set(VARIABLEN.map((v) => v.name));
+  const fehlend = [...gelesen].filter((n) => !gelistet.has(n) && !bewusstNicht(n)).sort();
+  assert.deepEqual(fehlend, [], `Der Code liest Variablen, die /admin nicht kennt: ${fehlend.join(", ")}`);
+  // Und umgekehrt: kein Eintrag, den niemand mehr liest.
+  const verwaist = [...gelistet].filter((n) => !gelesen.has(n)).sort();
+  assert.deepEqual(verwaist, [], `In der Liste, aber nirgends gelesen: ${verwaist.join(", ")}`);
+});
