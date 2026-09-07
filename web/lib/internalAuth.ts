@@ -26,7 +26,19 @@
 // app/api/webhooks/wahoo/route.ts, wo der Token der EINZIGE Schutz ist).
 import { timingSafeEqual } from "node:crypto";
 
-/** Das Geheimnis fuer interne Aufrufe — INTERNAL_SECRET, sonst CRON_SECRET. */
+/**
+ * Das Geheimnis fuer interne Aufrufe — INTERNAL_SECRET, sonst CRON_SECRET.
+ *
+ * ── ZU ENTFERNEN, SOBALD INTERNAL_SECRET STEHT (Notiz vom 07.09.2026) ──────
+ * Der Rueckfall auf CRON_SECRET bleibt absichtlich, bis INTERNAL_SECRET in
+ * Vercel fuer Production UND Preview eingetragen ist (der Betreiber macht
+ * das; /admin → Umgebungsvariablen zeigt, ob es gesetzt ist). Danach gehoert
+ * die `|| process.env.CRON_SECRET`-Haelfte raus — sonst schuetzt ein
+ * versehentlich geloeschtes INTERNAL_SECRET die internen Routen still wieder
+ * mit dem Geheimnis, das per Bauart in URLs und Logs steht. Beim Entfernen:
+ * die Querbezugs-Pruefung in lib/umgebung.ts (CRON_SECRET != INTERNAL_SECRET)
+ * bleibt, tests/internalAuth.test.mjs anpassen.
+ */
 export function internesGeheimnis(): string | undefined {
   return process.env.INTERNAL_SECRET || process.env.CRON_SECRET || undefined;
 }
