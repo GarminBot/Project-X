@@ -38,6 +38,7 @@ type Activity = {
   maxWatts?: number | null;
   normalizedWatts?: number | null;
   deviceWatts?: boolean | null;
+  calories?: number | null;
   rpe?: number | null;
   feeling?: string | null;
   manualFields?: string[] | null;
@@ -396,6 +397,9 @@ function ActivityDetailModal({
   );
   const hatAusfuehrung =
     exec.intensityFactor != null || exec.variabilityIndex != null || exec.decouplingPct != null || exec.efficiencyFactor != null;
+  // Die Spalte zuerst (quellen-agnostisch, seit Migration 0091), das jsonb als
+  // Rueckfall fuer aeltere Garmin-Zeilen.
+  const kcal = activity.calories ?? d?.kalorien ?? null;
   const wetter = d?.wetter;
   const wetterText = wetter
     ? [
@@ -450,7 +454,7 @@ function ActivityDetailModal({
         {activity.maxWatts != null && <Zeile label="Max. Leistung">{activity.maxWatts} W</Zeile>}
         {d?.hoehenmeter != null && <Zeile label="Höhenmeter">{Math.round(d.hoehenmeter)} m</Zeile>}
         {d?.trittfrequenz != null && <Zeile label="Ø Trittfrequenz">{Math.round(d.trittfrequenz)} /min</Zeile>}
-        {d?.kalorien != null && <Zeile label="Kalorien">{Math.round(d.kalorien)} kcal</Zeile>}
+        {kcal != null && <Zeile label="Kalorien">{Math.round(kcal)} kcal</Zeile>}
         {(d?.trainingseffektAerob != null || d?.trainingseffektAnaerob != null) && (
           <Zeile label="Trainingseffekt">
             {[

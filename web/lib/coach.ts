@@ -2343,8 +2343,10 @@ export function buildAthleteContext(params: {
             durationMin: a.durationMin,
             distanceKm: a.distanceKm,
             avgPaceMinPerKm: a.avgPaceMinPerKm,
-            // Die gemessene Kalorienzahl der Uhr — sie schlaegt die
-            // MET-Schaetzung, siehe den Kommentar an berechneTdee.
+            // Die gemessene Kalorienzahl — sie schlaegt die MET-Schaetzung,
+            // siehe den Kommentar an berechneTdee. Die Spalte zuerst (seit
+            // Migration 0091 auch fuer Strava), das jsonb als Rueckfall.
+            kalorien: a.calories ?? null,
             garminDetail: a.garminDetail ?? null,
           })),
           koerper: {

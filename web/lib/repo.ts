@@ -762,6 +762,7 @@ const KONTEXT_SPALTEN = {
   maxWatts: activitiesTable.maxWatts,
   normalizedWatts: activitiesTable.normalizedWatts,
   deviceWatts: activitiesTable.deviceWatts,
+  calories: activitiesTable.calories,
   createdAt: activitiesTable.createdAt,
   garminDetail: GARMIN_SKALAR,
 };
@@ -1008,6 +1009,13 @@ export async function upsertActivities(
     durationMin: number;
     avgHr: number | null;
     avgPaceMinPerKm: number | null;
+    /**
+     * Gemessene Kalorien — optional. Heute liefert sie kein Anbieter im
+     * Listen-Sync (Strava und Garmin fuellen sie ueber den Detailabruf); das
+     * Feld steht hier, damit ein Anbieter, der sie in der Liste traegt, sie
+     * ohne Umbau mitgeben kann. Wie bei avgHr: coalesce, nie ueberschreiben.
+     */
+    calories?: number | null;
     /** Ortszeit-Zeichenkette; nur Garmin und Strava liefern eine (siehe db/schema.ts). */
     startedAt?: string | null;
     // Optional, weil nicht jede Quelle Leistung liefert (Oura, Apple Health)
@@ -1104,6 +1112,7 @@ export async function upsertActivities(
     normalizedWatts: sql`coalesce(${ex(t.normalizedWatts)}, ${t.normalizedWatts})`,
     maxWatts: sql`coalesce(${ex(t.maxWatts)}, ${t.maxWatts})`,
     deviceWatts: sql`coalesce(${ex(t.deviceWatts)}, ${t.deviceWatts})`,
+    calories: sql`coalesce(${ex(t.calories)}, ${t.calories})`,
   };
   const setWhere = sql`${t.date} is distinct from ${ex(t.date)}
     or ${t.title} is distinct from ${ex(t.title)}
@@ -1116,7 +1125,8 @@ export async function upsertActivities(
     or (${ex(t.avgWatts)} is not null and ${t.avgWatts} is distinct from ${ex(t.avgWatts)})
     or (${ex(t.normalizedWatts)} is not null and ${t.normalizedWatts} is distinct from ${ex(t.normalizedWatts)})
     or (${ex(t.maxWatts)} is not null and ${t.maxWatts} is distinct from ${ex(t.maxWatts)})
-    or (${ex(t.deviceWatts)} is not null and ${t.deviceWatts} is distinct from ${ex(t.deviceWatts)})`;
+    or (${ex(t.deviceWatts)} is not null and ${t.deviceWatts} is distinct from ${ex(t.deviceWatts)})
+    or (${ex(t.calories)} is not null and ${t.calories} is distinct from ${ex(t.calories)})`;
 
   let geschrieben = 0;
   for (let i = 0; i < zeilen.length; i += 200) {
@@ -1330,11 +1340,20 @@ export async function getActivitiesOhneSegmente(userId: string, limit = 3) {
  * Liste: "diese Einheit kreuzt keine Segmente" ist ein endgueltiges Ergebnis
  * und darf nicht in jeden weiteren Durchlauf laufen.
  */
-export async function setActivityStravaSegments(id: string, segmente: StravaSegmentErgebnis[] | null) {
-  await db
-    .update(activitiesTable)
-    .set({ stravaSegments: segmente, stravaSegmentsAt: new Date() })
-    .where(eq(activitiesTable.id, id));
+export async function setActivityStravaSegments(
+  id: string,
+  segmente: StravaSegmentErgebnis[] | null,
+  /**
+   * Gemessene Kalorien aus derselben Detailantwort — landen in
+   * activities.calories. COALESCE mit der Spalte zuerst: ein bereits
+   * gespeicherter Wert wird nie ueberschrieben (dieselbe Regel wie avgHr in
+   * setActivityGarminDetail), und null aendert nichts.
+   */
+  kalorien: number | null = null,
+) {
+  const patch: Record<string, unknown> = { stravaSegments: segmente, stravaSegmentsAt: new Date() };
+  if (kalorien != null && kalorien > 0) patch.calories = sql`coalesce(${activitiesTable.calories}, ${Math.round(kalorien)})`;
+  await db.update(activitiesTable).set(patch).where(eq(activitiesTable.id, id));
 }
 
 // Speichert die Detailansicht einer Einheit.
@@ -1366,6 +1385,12 @@ export async function setActivityGarminDetail(
 ): Promise<boolean> {
   const patch: Record<string, unknown> = { garminDetail: detail };
   if (opts.erledigt !== false) patch.garminDetailAt = new Date();
+  // Kalorien zusaetzlich in die Spalte spiegeln (activities.calories, die eine
+  // Stelle fuer alle Quellen) — das jsonb bleibt, die Leser gehen ueber die
+  // Spalte. Bestehendes gewinnt, wie bei avgHr.
+  if (detail?.kalorien != null && detail.kalorien > 0) {
+    patch.calories = sql`coalesce(${activitiesTable.calories}, ${Math.round(detail.kalorien)})`;
+  }
   if (opts.avgHr != null) patch.avgHr = sql`coalesce(${activitiesTable.avgHr}, ${opts.avgHr})`;
   // BESTEHENDES gewinnt (coalesce mit der Spalte zuerst): hat der Athlet sein
   // RPE schon im Chat genannt (log_training 'rate'), ueberschreibt die Uhr es

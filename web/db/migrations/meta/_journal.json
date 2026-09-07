@@ -638,6 +638,13 @@
       "when": 1788622315562,
       "tag": "0090_mute_black_queen",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1788769168888,
+      "tag": "0091_aktivitaeten_kalorien",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,11 @@
 // KEINE NEUE BERECHTIGUNG NÖTIG: `segment_efforts` kommt aus der normalen
 // Aktivitäts-Detailansicht, sobald `include_all_efforts=true` gesetzt ist.
 // Der bestehende Scope `activity:read_all` (lib/strava.ts) deckt das ab.
+//
+// DIESELBE ANTWORT TRAEGT DIE KALORIEN (`calories`). Sie wurden hier bis zum
+// 07.09.2026 weggeworfen; seither landen sie in activities.calories, der
+// einen Spalte fuer alle Quellen (siehe db/schema.ts). Kein zweiter Abruf,
+// keine zweite Berechtigung — nur ein Feld mehr lesen.
 
 import type { StravaSegmentErgebnis } from "@/db/schema";
 import { anbieterFetch } from "./anbieterFetch";
@@ -57,24 +62,45 @@ type RohEffort = {
 
 export class StravaSegmentError extends Error {}
 
+export type StravaDetail = {
+  segmente: StravaSegmentErgebnis[];
+  /** Gemessene Kalorien der Einheit, gerundet — null, wenn Strava keinen Wert hat. */
+  kalorien: number | null;
+};
+
 /**
- * Segmente einer Aktivität holen und auf das Verwertbare eindampfen.
+ * Die Detailansicht einer Aktivität holen: Segmente auf das Verwertbare
+ * eingedampft, dazu die gemessenen Kalorien.
+ *
+ * BEIDES AUS EINER ANTWORT. Die Kalorien standen seit jeher in derselben
+ * Detailantwort wie die Segmente — ein zweiter Abruf dafür wäre gegen Stravas
+ * knappes Leselimit gegangen, hier kostet er nichts. Sie gehen in
+ * activities.calories und von dort in den gerechneten Tagesbedarf
+ * (lib/tdee.ts: gemessen schlägt geschätzt).
  *
  * Wirft nur bei einem echten Zugriffsproblem (Token abgelaufen, Rate-Limit) —
  * eine Einheit ohne Segmente ist der Normalfall und ergibt eine leere Liste.
  */
-export async function fetchStravaSegments(accessToken: string, activityId: string): Promise<StravaSegmentErgebnis[]> {
+export async function fetchStravaDetail(accessToken: string, activityId: string): Promise<StravaDetail> {
   const res = await anbieterFetch(
     `https://www.strava.com/api/v3/activities/${activityId}?include_all_efforts=true`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
   await protokolliereLimit(res, "Segmente");
   if (res.status === 429) throw new StravaSegmentError("Strava-Limit erreicht — später erneut.");
-  if (res.status === 404) return [];
+  if (res.status === 404) return { segmente: [], kalorien: null };
   if (!res.ok) throw new StravaSegmentError(`Strava-Segmentabruf fehlgeschlagen: ${res.status}`);
 
-  const daten = (await res.json()) as { segment_efforts?: RohEffort[] };
+  const daten = (await res.json()) as { segment_efforts?: RohEffort[]; calories?: unknown };
   const roh = Array.isArray(daten.segment_efforts) ? daten.segment_efforts : [];
+  // Kalorien aus derselben Antwort. Strava liefert sie als Gleitkommazahl;
+  // 0 heisst "nicht berechnet" (manuell erfasste Einheiten), nicht "keine
+  // Energie" — deshalb fällt 0 wie ein fehlender Wert auf null. Die
+  // Obergrenze fängt Unsinn ab, keine Ausreisser (ein Ironman liegt bei ~10'000).
+  const kalorien =
+    typeof daten.calories === "number" && Number.isFinite(daten.calories) && daten.calories >= 1 && daten.calories <= 20_000
+      ? Math.round(daten.calories)
+      : null;
 
   const zahl = (v: unknown, min: number, max: number): number | undefined =>
     typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : undefined;
@@ -120,7 +146,7 @@ export async function fetchStravaSegments(accessToken: string, activityId: strin
     if (ra !== rb) return ra - rb;
     return b.distanzM - a.distanzM;
   });
-  return gemappt.slice(0, MAX_SEGMENTE);
+  return { segmente: gemappt.slice(0, MAX_SEGMENTE), kalorien };
 }
 
 function zeit(sek: number): string {

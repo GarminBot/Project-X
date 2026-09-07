@@ -1166,6 +1166,26 @@ export const activities = pgTable(
      * mit echtem Messer, ein Schätzwert existiert gar nicht).
      */
     deviceWatts: boolean("device_watts"),
+    /**
+     * Gemessene Kalorien der Einheit (Gesamt, wie das Geraet sie meldet).
+     *
+     * EINE Spalte fuer alle Quellen, aus demselben Grund wie die Watt-Spalten:
+     * der einzige Leser ist berechneTdee (ueber lib/redsZufuhr.ts und
+     * lib/nutritionStore.ts), und der ist quellen-agnostisch — "gemessen
+     * schlaegt geschaetzt" gilt fuer Strava genauso wie fuer Garmin.
+     *
+     * Strava liefert den Wert in DERSELBEN Detailantwort, aus der die Segmente
+     * kommen (lib/stravaSegments.ts); bis zum 07.09.2026 wurde er dort
+     * weggeworfen — jeder Athlet ohne Garmin rechnete deshalb mit der
+     * MET-Schaetzung, die an 25 echten Einheiten im Mittel 34 % daneben lag.
+     * Garmins Wert steht zusaetzlich im jsonb (garminDetail.kalorien) und wird
+     * beim Detailabruf hierher gespiegelt; der Altbestand kam per Migration
+     * 0091.
+     *
+     * NICHT verwechseln mit Stravas `kilojoules` (mechanische Arbeit bei
+     * Radfahrten mit Leistungsmesser) — das ist eine andere Groesse.
+     */
+    calories: integer("calories"),
     // ── Garmins Detailansicht dieser einen Einheit (Typ GarminActivityDetail) ──
     // Maximalpuls, Kalorien, Höhenmeter, Trittfrequenz, Trainingseffekt,
     // Zonen-Minuten, Runden, Wetter, Kraftsätze, Leistungszonen — heute alles

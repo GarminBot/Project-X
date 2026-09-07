@@ -43,7 +43,13 @@ export type ZufuhrEinheit = {
   durationMin: number;
   distanceKm?: number | null;
   avgPaceMinPerKm?: number | null;
-  /** Was die Uhr gemessen hat — schlaegt die MET-Schaetzung (siehe lib/tdee.ts). */
+  /**
+   * Gemessene Kalorien aus der Spalte activities.calories — quellen-agnostisch
+   * (Strava ueber den Detailabruf, Garmin gespiegelt aus dem jsonb). Schlaegt
+   * die MET-Schaetzung (siehe lib/tdee.ts) und hat Vorrang vor garminDetail.
+   */
+  kalorien?: number | null;
+  /** Rueckfall fuer Zeilen von vor Migration 0091 — dort steht der Wert nur im jsonb. */
   garminDetail?: { kalorien?: number } | null;
 };
 
@@ -103,7 +109,7 @@ export function baueZufuhrTage(p: {
       distanzKm: a.distanceKm ?? null,
       // Gemessen schlaegt geschaetzt — hier besonders wichtig, weil eine zu
       // hohe Bedarfszahl das RED-S-Screening in die falsche Richtung zieht.
-      gemesseneKcal: a.garminDetail?.kalorien ?? null,
+      gemesseneKcal: a.kalorien ?? a.garminDetail?.kalorien ?? null,
     });
     einheitenProTag.set(a.date, liste);
   }

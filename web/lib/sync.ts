@@ -51,7 +51,7 @@ import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { merkePuls } from "./heartbeat";
 import { fehlerText } from "./fehlerText";
-import { fetchStravaSegments, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
+import { fetchStravaDetail, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomKonsistenz, berechneExecution, efBaseline } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
@@ -151,8 +151,10 @@ async function holeOffeneStravaSegmente(userId: string, accessToken: string): Pr
   for (const a of offen) {
     if (!a.externalId) continue;
     try {
-      const segmente = await fetchStravaSegments(accessToken, a.externalId);
-      await setActivityStravaSegments(a.id, segmente.length ? segmente : null);
+      // Segmente UND Kalorien aus derselben Antwort — die Kalorien gehen in die
+      // Spalte activities.calories (quellen-agnostisch, siehe db/schema.ts).
+      const { segmente, kalorien } = await fetchStravaDetail(accessToken, a.externalId);
+      await setActivityStravaSegments(a.id, segmente.length ? segmente : null, kalorien);
     } catch (err) {
       if (err instanceof StravaSegmentError && err.message.includes("Limit")) {
         console.warn(`Strava-Segmente: Limit erreicht, Abbruch für ${userId}.`);
@@ -776,6 +778,8 @@ type CoachableActivity = {
   durationMin: number;
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
+  /** Gemessene Kalorien (activities.calories) — quellen-agnostisch, siehe db/schema.ts. */
+  calories?: number | null;
   source: string;
 };
 
@@ -797,6 +801,9 @@ export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T
     if (base.avgPaceMinPerKm == null && other.avgPaceMinPerKm != null) base.avgPaceMinPerKm = other.avgPaceMinPerKm;
     if (base.distanceKm <= 0 && other.distanceKm > 0) base.distanceKm = other.distanceKm;
     if (base.durationMin <= 0 && other.durationMin > 0) base.durationMin = other.durationMin;
+    // Kalorien liegen meist nur auf der Strava-Zeile (Detailabruf), die Basis
+    // ist aber die Garmin-Zeile — ergänzen, wie beim Puls.
+    if (base.calories == null && other.calories != null) base.calories = other.calories;
   }
   return base;
 }
@@ -816,6 +823,7 @@ function describeCompletedWorkout(
     avgPaceMinPerKm: number | null;
     rpe?: number | null;
     feeling?: string | null;
+    calories?: number | null;
     stravaSegments?: StravaSegmentErgebnis[] | null;
     garminDetail?: GarminActivityDetail | null;
   },
@@ -831,6 +839,10 @@ function describeCompletedWorkout(
   if (activity.distanceKm > 0) lines.push(`- Distanz: ${activity.distanceKm} km`);
   if (activity.durationMin > 0) lines.push(`- Dauer: ${activity.durationMin} Min`);
   if (activity.avgHr) lines.push(`- Ø Puls: ${activity.avgHr} bpm`);
+  // Gemessen vom Gerät (activities.calories, seit Migration 0091 auch für
+  // Strava) — die Zahl, an der der Coach das Fueling nach der Einheit
+  // festmacht. Vorher kannte er sie nur bei Garmin, und dort nur im jsonb.
+  if (activity.calories != null && activity.calories > 0) lines.push(`- Energieumsatz laut Aufzeichnung: ${Math.round(activity.calories)} kcal`);
   // Selbsteinschaetzung von der Uhr (seit 30.08. aus der Vollansicht gelesen):
   // steht sie hier, ist die RPE-Frage am Ende der Nachricht schon beantwortet
   // — der Prompt sagt dem Modell dann, sie aufzugreifen statt erneut zu fragen.
