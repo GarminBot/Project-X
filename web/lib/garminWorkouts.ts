@@ -25,7 +25,7 @@ import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/d
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { restoreGarminSession } from "./garminConnect";
 import { beanspruchePush, entferneWatchWaisen, ergaenzeWatchWaisen, getAthleteProfile, getPlannedWorkouts, gibPushFrei, saveWatchPlan, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
-import { shiftIsoDate, todayIsoZurich } from "./time";
+import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
 import { bildeAb, offenerSchrittText, type Schwellen, type Verlust } from "./uhr/abbildung";
 import { GARMIN } from "./uhr/faehigkeiten";
 import { beschaffeStruktur, schwellenLage } from "./uhr/struktur";
@@ -710,7 +710,12 @@ export async function raeumeWatchWaisen(userId: string): Promise<number> {
 // Pusht alle watch-eligible Einheiten im genauen 7-Tage-Fenster — die groben
 // Tage 8-14 kommen NIE auf die Uhr (siehe CLAUDE.md/Nutzeranweisung).
 export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void> {
-  const today = todayIsoZurich();
+  // "Heute" in der Zeitzone des ATHLETEN, nicht fest Zuerich: der Kalenderpfad
+  // (lib/calendar/write.ts) rechnet laengst so, dieses Fenster nicht — fuer
+  // einen Athleten in New York laege der Bulk-Push sonst bis zu sechs Stunden
+  // daneben. Fuer die heutigen Konten (alle Zuerich) aendert sich nichts.
+  const profil = await getAthleteProfile(userId);
+  const today = todayIsoIn(zeitzoneOderZurich(profil.timezone));
   // Bewusst nur die exakten 7 Tage. Die Tage 8-14 sind laut /plan eine grobe
   // Vorschau und werden neu geplant, bevor sie dran sind — sie jetzt schon auf
   // die Uhr zu schreiben, hiesse doppelt so viele Schreibzugriffe auf Garmins

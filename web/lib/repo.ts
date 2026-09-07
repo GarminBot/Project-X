@@ -4283,8 +4283,16 @@ export async function markConnectionSynced(userId: string, provider: ConnectionP
 // "pending_approval" (nicht "push_failed"): ein dauerhaft scheiternder Push
 // darf nicht alle 10 Minuten einen neuen Garmin-Login-Versuch ausloesen
 // (inoffizielle Schnittstelle, Anti-Bot-Systeme).
-export async function hasPendingWatchWorkouts(userId: string): Promise<boolean> {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+/**
+ * `heuteIso` kommt vom Aufrufer in der ZEITZONE DES ATHLETEN (lib/proactive.ts
+ * rechnet sie ohnehin). Ohne Angabe wie bisher Zuerich — fuer die heutigen
+ * Konten identisch, fuer einen Athleten in New York laege "heute" sonst bis
+ * zu sechs Stunden daneben, waehrend der Kalenderpfad laengst richtig rechnet.
+ */
+export async function hasPendingWatchWorkouts(userId: string, heuteIso?: string): Promise<boolean> {
+  const today =
+    heuteIso ??
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const end = new Date(Date.parse(today + "T12:00:00Z") + 6 * 86_400_000).toISOString().slice(0, 10);
   const [row] = await db
     .select({ id: plannedWorkouts.id })

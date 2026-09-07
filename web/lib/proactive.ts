@@ -286,7 +286,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   }
 
   try {
-    if ((await hasPendingWatchWorkouts(userId)) && (await getGarminAutoPush(userId))) {
+    if ((await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId))) {
       await dispatchWatchSync(userId);
     }
   } catch (err) {
