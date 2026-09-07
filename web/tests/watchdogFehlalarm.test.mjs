@@ -67,33 +67,30 @@ test("Watchdog-Gegenprobe", async (t) => {
     assert.equal(drueber.alarm, true, "ueber der Schwelle fehlt der Alarm");
   });
 
-  await t.test("EIN ausgelassener Tageslauf alarmiert nicht", () => {
-    // Hier stand frueher 40 h als "echter Ausfall" — bei einer Schwelle von
-    // 36 h. Das war die eigentliche Fehlannahme: bei einem TAEGLICHEN Lauf mit
-    // bis zu 59 Minuten Streuung erzeugt ein einziger verpasster Lauf eine
-    // Luecke von bis zu 49 Stunden. 40 h sind also der NORMALFALL nach einem
-    // Aussetzer, kein Ausfall.
-    //
-    // In Produktion hat genau das dreimal in acht Tagen alarmiert (19.08.,
-    // 21.08. 02:41, 26.08. 02:20) — jedes Mal, waehrend der 10-Minuten-Takt
-    // nachweislich lief.
-    const e = entscheide({ watchdog: vor(40 * 60), erwartetSeit: null }, JETZT);
-    assert.equal(e.alarm, false, "ein einzelner verpasster Tageslauf alarmiert immer noch");
+  await t.test("ein paar ausgelassene Stundenlaeufe alarmieren nicht", () => {
+    // Die Lehre aus der Tages-Zeit dieses Watchdogs: die Schwelle stand mit
+    // 36 h UNTER der Luecke, die ein einziger verpasster Tageslauf erzeugt
+    // (bis 49 h) — und alarmierte dreimal in acht Tagen bei gesundem Takt.
+    // Seit dem Pro-Tarif laeuft der Watchdog stuendlich; die Regel ist
+    // dieselbe, nur kleiner: fuenf Aussetzer sind Toleranz (siehe
+    // lib/heartbeat.ts, tests/watchdogSchwelle.test.mjs rechnet es nach).
+    const e = entscheide({ watchdog: vor(4 * 60), erwartetSeit: null }, JETZT);
+    assert.equal(e.alarm, false, "vier verpasste Stundenlaeufe alarmieren schon");
   });
 
   await t.test("ein echter Ausfall wird weiterhin gemeldet (Regression)", () => {
-    // 55 Stunden: das ist mehr, als ein einzelner ausgelassener Lauf erklaeren
-    // kann (max. 49 h) — hier ist wirklich etwas kaputt.
-    const e = entscheide({ watchdog: vor(55 * 60), erwartetSeit: null }, JETZT);
+    // Acht Stunden: mehr, als die tolerierten Aussetzer erklaeren koennen —
+    // hier ist wirklich etwas kaputt. Und er faellt am selben Tag auf, nicht
+    // erst nach zweien wie bei zwei Tageslaeufen.
+    const e = entscheide({ watchdog: vor(8 * 60), erwartetSeit: null }, JETZT);
     assert.equal(e.alarm, true);
     assert.equal(e.uhrGestartet, false, "bei vorhandener Watchdog-Zeile wird keine Marke gesetzt");
   });
 
-  await t.test("ein normaler Tageslauf loest nichts aus (Regression)", () => {
-    // Vercel streut den Zeitpunkt um bis zu 59 Minuten — 25 Stunden sind der
-    // Normalfall, nicht der Ausfall.
-    const e = entscheide({ watchdog: vor(25 * 60), erwartetSeit: null }, JETZT);
-    assert.equal(e.alarm, false, `25 h alter Lauf hat alarmiert (alter ${e.alter})`);
+  await t.test("ein normaler Stundenlauf loest nichts aus (Regression)", () => {
+    // 65 Minuten: ein Lauf, der ein paar Minuten spaet dran ist — Normalfall.
+    const e = entscheide({ watchdog: vor(65), erwartetSeit: null }, JETZT);
+    assert.equal(e.alarm, false, `65 Min alter Lauf hat alarmiert (alter ${e.alter})`);
   });
 
   await t.test("laeuft der Watchdog nach der Marke doch noch, gewinnt sein Puls", () => {

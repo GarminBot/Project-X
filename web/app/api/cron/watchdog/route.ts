@@ -2,20 +2,22 @@
 //
 // ── WARUM ES DEN BRAUCHT ───────────────────────────────────────────────────
 // Der 10-Minuten-Takt kommt von einem EXTERNEN Cron-Dienst, der nirgends im
-// Repo steht (Vercel Hobby erlaubt nur einen Lauf pro Tag und Job). Faellt er
+// Repo steht (bis zum Pro-Tarif erlaubte Vercel Hobby nur einen Lauf pro Tag
+// und Job; der externe Dienst bleibt auch jetzt, als zweites Bein). Faellt er
 // aus, laeuft die App weiter — nur ohne Rueckmeldung nach dem Training, ohne
 // geplante Erinnerungen, ohne Alarme, ohne Uhr-Push und ohne das Abholen
 // fertiger Plan-Batches. Von aussen sieht das aus wie ein ruhiger Tag.
 //
-// Besonders tueckisch ist der TEILausfall: Vercels Tages-Crons feuern weiter
-// und liefern Morgengruss und einen Sync pro Tag. Es sieht also alles zu
-// funktionieren, waehrend genau das fehlt, was den Takt ausmacht. Und der
+// Besonders tueckisch ist der TEILausfall: Vercels eigene Crons feuern weiter
+// und liefern Morgengruss und einen Sync alle 30 Minuten. Es sieht also alles
+// zu funktionieren, waehrend genau das fehlt, was den Takt ausmacht. Und der
 // wahrscheinlichste Ausfall ist ein dauerhafter — Gratis-Cron-Dienste
 // deaktivieren einen Job nach wiederholten Fehlschlaegen von selbst.
 //
 // ── VIER LAGEN, UND EINE EHRLICHE UNTERGRENZE ──────────────────────────────
-// 1. GEGENSEITIG: dieser Lauf prueft den externen Tick (60 Min), der externe
-//    Tick prueft diesen Lauf (36 h). Jeder EINZELausfall wird gemeldet.
+// 1. GEGENSEITIG: dieser Lauf (stuendlich, vercel.json) prueft den externen
+//    Tick (60 Min), der externe Tick prueft diesen Lauf (WATCHDOG_GRENZE_MIN,
+//    lib/heartbeat.ts). Jeder EINZELausfall wird gemeldet.
 // 2. Das Banner auf /admin — braucht gar kein Cron-System, nur einen Aufruf.
 // 3. Der externe Cron-Dienst meldet Fehlschlaege und Deaktivierungen selbst
 //    per E-Mail (muss der Betreiber dort einmalig einschalten, siehe

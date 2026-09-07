@@ -900,6 +900,17 @@ und damit **kein Extra mehr, sondern Teil der Einrichtung**:
    pro Tag und Athlet mit Apple Watch; es geht nichts kaputt, es wird nur voll. Das Ergebnis
    steht auf `/admin` unter den Cron-Läufen.
 
+**Vercels eigene Crons (seit dem Pro-Tarif, 07.09.2026):** `web/vercel.json` führt fünf Einträge
+mit echten Intervallen — Morgengruss (06/09/10 UTC), Planpflege (03:30/11:30/19:30 UTC),
+Nährstoff-Check (18 UTC), der Wächter **stündlich** und `activity-check-vercel` **alle 30
+Minuten** als Netz unter dem externen 10-Minuten-Takt. Die sechs Attrappen-Routen aus der
+Hobby-Zeit (`-2`, `-3`, `-daily`), die dieselbe Funktion nur unter einem zweiten Pfad
+re-exportierten, sind weg. Der externe Cron-Dienst bleibt trotzdem das erste Bein: nur er ist
+der Takt, den der Wächter überwacht (`activity-check` unterscheidet am Pfad, wer anklopft).
+`maxDuration` des vollständigen Plan-Neuaufbaus (`plan-regenerate`, `plan-review`) steht auf
+800 s, Vercels Obergrenze mit Fluid compute auf Pro — **auf einem Hobby-Projekt schlägt der
+Build damit fehl**, das ist beabsichtigt (lieber rot als still auf 300 gedeckelt).
+
 ## 13a. Schutz gegen Missbrauch und Sicherheitsheader (seit 05.09.2026)
 
 **Drossel auf allen Wegen zum Modell** (`web/lib/rateLimit.ts`, gezählt in der Datenbank, je Athlet): Chat 30 Nachrichten in 10 Minuten (Web und Messenger zusammen), Essensfoto 20 in 10 Minuten, PDF-Auswertung 5 pro Stunde (Web-Anhang, Telegram und `/profil` teilen sich den Zähler; auf `/profil` höchstens 5 Dateien à 10 MB je Anfrage), Sprachnachricht 30 in 10 Minuten, Nährwert-Ableitung 5 in 10 Minuten, Plan-Neuerstellung einmal je 90 Sekunden (atomar in der Datenbank, über Vercel-Instanzen hinweg). Eine Nachricht hat höchstens 8'000 Zeichen. Wer eine Grenze reisst, liest „Kurze Pause …" und ist nach 10 Minuten (PDF: 60) wieder frei. Die Zahlen treffen niemanden, der tippt — gemessen sind 8.4 Nachrichten je Athlet und **Tag**. Meldet ein Tester diese Nachricht, ist das der Grund. Die Grenzen gelten auch für Konten ohne Budgetlimit: Missbrauchsschutz ist keine Sparstufe.

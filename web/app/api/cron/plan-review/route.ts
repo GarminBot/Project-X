@@ -35,7 +35,11 @@ import { sofortAnnehmen } from "@/lib/cronAntwort";
 import { merkeLauf } from "@/lib/heartbeat";
 
 export const runtime = "nodejs";
-export const maxDuration = 300;
+// 800 statt 300 (07.09.2026, Pro-Tarif): dieselbe Obergrenze wie in
+// app/api/internal/plan-regenerate — der vollstaendige Neuaufbau laeuft hier
+// im selben Prozess, also gilt derselbe Deckel. Auf Hobby bricht ein Build mit
+// diesem Wert ab (siehe dort), das ist beabsichtigt.
+export const maxDuration = 800;
 // 300 statt 60 (30.08.2026) — dieselbe Fluid-compute-Entdeckung wie in
 // app/api/coach/route.ts und jetzt auch app/api/internal/plan-regenerate:
 // bei 60 blieben dem vollstaendigen Neuaufbau nach Vorlauf und Reserve nur
