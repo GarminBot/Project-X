@@ -1410,13 +1410,15 @@ export function buildAthleteContext(params: {
   /**
    * Zyklus-Eintraege ueber ein laengeres Fenster als `healthDays`.
    *
-   * Optional mit Rueckfall auf die Ableitung aus healthDays: so bleibt jeder
-   * Aufrufer gueltig, der sie nicht laedt — er bekommt dann das bisherige
-   * 60-Tage-Verhalten statt eines Fehlers. Wer ueber ladeKontextBausteine geht,
-   * bekommt das volle Fenster, und nur dort kann das RED-S-Signal ueberhaupt
-   * ueber 90 Tage urteilen (siehe getZyklusTage in lib/repo.ts).
+   * PFLICHT, und zwar mit Absicht. Der Parameter war optional mit Rueckfall
+   * auf healthDays — damit sahen neun der zwoelf Aufrufer still nur 60
+   * Tage, und die 90-Tage-Schwelle des RED-S-Zyklussignals (RF-08a) war
+   * dort strukturell unerreichbar. Ein fehlendes optionales Feld stoert
+   * weder Typecheck noch Lint; ein fehlendes Pflichtfeld bricht den
+   * Compiler. Die Quelle ist ueberall dieselbe: getZyklusTage (lib/repo.ts),
+   * direkt oder ueber den Tresor-Zustand (lib/engines/state.ts).
    */
-  zyklusTage?: { date: string; fluss: string | null }[];
+  zyklusTage: { date: string; fluss: string | null }[];
   // id mitgeben, damit der Coach einen Wettkampf gezielt aendern oder loeschen
   // kann (manage_races) statt nur darueber zu reden.
   races: {
@@ -2321,12 +2323,11 @@ export function buildAthleteContext(params: {
   // nicht (der Ingest verwirft sie, siehe die Route). Die Liste ist dann leer,
   // und das Signal meldet ehrlich "nicht beurteilbar" statt "unauffaellig".
   //
-  // Der Rueckfall auf healthDays haelt jeden Aufrufer gueltig, der das Fenster
-  // nicht laedt — er bekommt dann das bisherige 60-Tage-Verhalten. Nur ueber
-  // ladeKontextBausteine reicht es fuer ZYKLUS_WIEDERHOLT_TAGE = 90.
-  const zyklusFenster =
-    params.zyklusTage ??
-    healthDays.filter((h) => h.menstrualFlow != null).map((h) => ({ date: h.date, fluss: h.menstrualFlow }));
+  // KEIN Rueckfall auf healthDays mehr: der lieferte 60 Tage und machte die
+  // 90-Tage-Schwelle unerreichbar. Der Parameter ist Pflicht (Typ oben);
+  // `?? []` faengt nur nicht typgepruefte Aufrufer (Tests) und heisst dann
+  // ehrlich "nichts bekannt" — nie ein Urteil aus einem zu kurzen Fenster.
+  const zyklusFenster = params.zyklusTage ?? [];
   // Neueste zuerst — signalZufuhr liest tage[0] als den laufenden Tag und
   // laesst ihn bewusst aus der Wertung (er ist zum Auswertungszeitpunkt fast
   // nie fertig gegessen).

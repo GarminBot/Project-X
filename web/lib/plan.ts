@@ -28,6 +28,7 @@ import {
   getGarminAutoPush,
   getWriteTargetCalendar,
   getHealthMetrics,
+  getZyklusTage,
   getMemoryEntries,
   getPastPlannedWorkouts,
   getPlannedWorkouts,
@@ -1444,7 +1445,7 @@ async function neuplanungAusfuehren(
   budgetEndetUm?: number,
   direktErzwingen = false,
 ): Promise<PlanRegenerationResult> {
-  const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -1453,6 +1454,9 @@ async function neuplanungAusfuehren(
     getMemoryEntries(userId),
     getPlannedWorkouts(userId),
     getLatestGarminSnapshot(userId),
+    // 150 Tage statt der 60 aus healthDays — sonst kann die Planung das
+    // RED-S-Zyklussignal (RF-08a, 90-Tage-Schwelle) nie sehen.
+    getZyklusTage(userId),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -1480,6 +1484,7 @@ async function neuplanungAusfuehren(
     memory,
     activities,
     healthDays,
+    zyklusTage,
     races,
     plan: currentPlan,
     roughPlan,

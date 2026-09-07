@@ -28,6 +28,7 @@ import {
   getMemoryEntries,
   getRaces,
   getSourceOrder,
+  getZyklusTage,
   type AthleteProfile,
   type MemoryEntry,
 } from "../repo";
@@ -81,6 +82,16 @@ export type AthleteState = {
   /** Das ganze Ergebnis von ladePlanSicht — die Plan-Felder unten sind daraus abgeleitet. */
   sicht: Awaited<ReturnType<typeof ladePlanSicht>>;
   healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
+  /**
+   * Zyklus-Eintraege ueber das LAENGERE Fenster (getZyklusTage, 150 Tage).
+   *
+   * Gehoert in den Zustand, weil er die eine Ladung je Phase ist: bis
+   * hierher luden nur Web-Chat, Messenger und Morgengruss das Fenster
+   * selbst, und die uebrigen neun Kontext-Aufrufer sahen ueber healthDays
+   * nur 60 Tage — dort war die 90-Tage-Schwelle des RED-S-Zyklussignals
+   * (RF-08a) strukturell unerreichbar. Ohne Einwilligung leer.
+   */
+  zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;
   races: Awaited<ReturnType<typeof getRaces>>;
   memory: MemoryEntry[];
   mealsToday: MahlzeitenFenster["heute"];
@@ -151,7 +162,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow] = await Promise.all([
+  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
@@ -159,6 +170,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     ladeMahlzeitenFenster(userId),
     ladeEngineSettings(),
     getLatestGarminSnapshot(userId),
+    getZyklusTage(userId),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
 
@@ -239,6 +251,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     profile,
     activities,
     healthDays,
+    zyklusTage,
     races,
     memory,
     rawActivities,

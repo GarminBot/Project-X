@@ -25,7 +25,7 @@ import {
   getMealsForDay,
   getMemoryEntries,
   getRaces,
-  getLatestGarminSnapshot, getVerbundeneApps } from "@/lib/repo";
+  getLatestGarminSnapshot, getVerbundeneApps, getZyklusTage } from "@/lib/repo";
 import { todayIsoZurich, todayRangeZurich } from "@/lib/time";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
@@ -38,13 +38,14 @@ export async function GET(req: Request) {
   const frage = new URL(req.url).searchParams.get("frage") ?? "Wie soll ich morgen laufen?";
   const userId = new URL(req.url).searchParams.get("u") ?? user.sub;
 
-  const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow, zyklusTage] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
     getLatestGarminSnapshot(userId),
+    getZyklusTage(userId),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -70,7 +71,7 @@ export async function GET(req: Request) {
     // "bewies" damit, dass Schritte fehlen.
     mahlzeitenFenster,
     profile,
-    garmin, memory, activities, healthDays, races,
+    garmin, memory, activities, healthDays, zyklusTage, races,
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
     planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
@@ -130,7 +131,7 @@ export async function GET(req: Request) {
   const planKontext = buildAthleteContext({
     mahlzeitenFenster,
     profile,
-    garmin, memory, activities, healthDays, races,
+    garmin, memory, activities, healthDays, zyklusTage, races,
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
     planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,

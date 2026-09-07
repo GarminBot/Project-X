@@ -74,6 +74,11 @@ async function kontext(userId, tage) {
     memory: [],
     activities: [],
     healthDays: tage,
+    // Seit dem 07.09.2026 Pflicht: der Kontext leitet das Fenster nicht mehr
+    // aus healthDays ab (das war der 60-Tage-Rueckfall). Hier ist dasselbe
+    // Fixture die Quelle — genau wie getZyklusTage es aus health_metrics
+    // liefern wuerde.
+    zyklusTage: tage.filter((h) => h.menstrualFlow != null).map((h) => ({ date: h.date, fluss: h.menstrualFlow })),
     races: [],
     plan: [],
     compact: true,
@@ -139,6 +144,7 @@ test("der Hinweis nennt den Lagerbeginn und schweigt, sobald sie im Lager ist", 
         memory: [],
         activities: [],
         healthDays: healthDays(0),
+        zyklusTage: [],
         races: [
           {
             id: "r1",

@@ -23,6 +23,7 @@ import { ladePlanSicht } from "./plan";
 import { ladeEngineSettings } from "./engines/settings";
 import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces,
   getLatestGarminSnapshot,
+  getZyklusTage,
 } from "./repo";
 import { todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
@@ -89,7 +90,7 @@ export async function analyzeMealPhoto(
   // ANTHROPIC_API_KEY-Check waere eine GLM-Wahl trotz vorhandenem
   // OPENROUTER_API_KEY im Demo-Modus gelandet.
 
-  const [profile, activities, healthDays, races, memory, garminRow] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, garminRow, zyklusTage] = await Promise.all([
     getAthleteProfile(userId),
     // 200/14 statt Default 20/7 — dieselbe Grösse wie bei den anderen
     // planungsnahen Coach-Aufrufern (siehe lib/sync.ts sendPostWorkoutFeedback),
@@ -99,6 +100,7 @@ export async function analyzeMealPhoto(
     getRaces(userId),
     getMemoryEntries(userId),
     getLatestGarminSnapshot(userId),
+    getZyklusTage(userId),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -190,7 +192,7 @@ export async function analyzeMealPhoto(
       {
         art: "text",
         text:
-          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster })}\n</athlete_context>`,
+          `Analysiere dieses Essen für den Athleten.${scaleHint}\n\n<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, planIsCustom: isCustom, planSource: source, planCoverageUntil: customCoverageUntil, currentPhase, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster })}\n</athlete_context>`,
       },
     ],
   });

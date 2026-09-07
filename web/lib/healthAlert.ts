@@ -94,7 +94,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   try {
     // Ist der Zustand schon geladen, wird er benutzt — sonst nachgeladen.
     const s = state ?? (await loadAthleteState(userId));
-    const { profile, activities, races, memory, healthDays } = s;
+    const { profile, activities, races, memory, healthDays, zyklusTage } = s;
     const ext = {
       plan: s.plan,
       roughPlan: s.roughPlan,
@@ -164,6 +164,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               garmin,
               activities,
               healthDays,
+              zyklusTage,
               races,
               plan: ext.plan,
               roughPlan: ext.roughPlan,

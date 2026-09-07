@@ -36,6 +36,7 @@ import {
   getMemoryEntries,
   getRaces,
   getLatestGarminSnapshot,
+  getZyklusTage,
 } from "./repo";
 import { currentTimeIn, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
@@ -135,6 +136,9 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = s
     ? s.sicht
     : await ladePlanSicht(userId, profile, races);
+  // Dieselbe Quelle wie ueberall: aus dem Zustand, sonst getZyklusTage — nie
+  // aus healthDays (60 Tage, RF-08a-Schwelle unerreichbar).
+  const zyklusTage = s ? s.zyklusTage : await getZyklusTage(userId);
 
   // An einem Tag mit externer Tagesbilanz (Cronometer ueber Apple Health)
   // duerfen die per Foto/Chat GESCHAETZTEN Einzelmahlzeiten nicht zusaetzlich
@@ -233,7 +237,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   } catch {
     /* entbehrlich */
   }
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, mahlzeitenFenster });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

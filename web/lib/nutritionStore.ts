@@ -29,6 +29,7 @@ import {
   getActivities,
   getAthleteProfile,
   getHealthMetrics,
+  getZyklusTage,
   getLatestWeight,
   getLatestGarminSnapshot,
   getMealsForRange,
@@ -435,11 +436,12 @@ async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string
   // Funktionsvorgaben aus lib/engines/memory.ts.
   const cfg = await ladeEngineSettings();
   const profile = await getAthleteProfile(userId);
-  const [activities, healthDays, races, memory] = await Promise.all([
+  const [activities, healthDays, races, memory, zyklusTage] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
+    getZyklusTage(userId),
   ]);
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase } = await ladePlanSicht(userId, profile);
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
@@ -451,6 +453,7 @@ async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string
     memory,
     activities,
     healthDays,
+    zyklusTage,
     races,
     plan,
     roughPlan,

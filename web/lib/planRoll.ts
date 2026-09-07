@@ -46,6 +46,7 @@ import {
   getMemoryEntries,
   getPlannedWorkouts,
   getRaces,
+  getZyklusTage,
   setPlannedWorkout,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
@@ -147,7 +148,7 @@ export async function rollePlanWeiter(
    */
   heute?: string,
 ): Promise<RollErgebnis> {
-  const [profile, activities, healthDays, races, memory, workouts, garminRow] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, workouts, garminRow, zyklusTage] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
@@ -155,6 +156,7 @@ export async function rollePlanWeiter(
     getMemoryEntries(userId),
     getPlannedWorkouts(userId),
     getLatestGarminSnapshot(userId),
+    getZyklusTage(userId),
   ]);
   if (!profile.coachIntroCompleted) {
     return { ok: false, error: "Kennenlernen laeuft noch.", uebersprungen: true };
@@ -182,6 +184,7 @@ export async function rollePlanWeiter(
     memory,
     activities,
     healthDays,
+    zyklusTage,
     races,
     plan: ext.plan,
     roughPlan: ext.roughPlan,

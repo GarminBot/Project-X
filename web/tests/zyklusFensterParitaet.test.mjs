@@ -89,31 +89,54 @@ test("die Morgennachricht auch", () => {
   assert.ok(mit.some((m) => m.startsWith("lib/briefing.ts")));
 });
 
-test("kein NEUER Aufrufer faellt still in das kurze Fenster zurueck", () => {
-  // Die Liste unten ist der Stand, den ich vorgefunden habe — sie ist eine
-  // offene Baustelle, kein Sollzustand. Der Test laesst sie stehen, verhindert
-  // aber, dass sie WAECHST: wer einen neuen Kontext-Aufrufer schreibt, muss
-  // sich hier bewusst eintragen, statt die Luecke unbemerkt zu vergroessern.
-  //
-  // Wer einen Eintrag behebt, streicht ihn hier — das ist Absicht.
-  const NOCH_OHNE = [
-    "lib/healthAlert.ts",
-    "lib/meal.ts",
-    "lib/nutrition.ts",
-    "lib/nutritionStore.ts",
-    "lib/plan.ts",
-    "lib/planRoll.ts",
-    "lib/sync.ts",
-    "app/api/internal/measure/route.ts",
-  ];
-  const { ohne } = kontextAufrufer();
-  const neu = ohne.filter((o) => !NOCH_OHNE.some((k) => o.startsWith(k)));
+test("JEDER Kontext-Aufrufer uebergibt zyklusTage — kein Rest mehr", () => {
+  // Bis zum 07.09.2026 stand hier eine Liste von acht Aufrufern, die das
+  // Fenster NICHT uebergaben (neun Aufrufe: measure baut den Kontext zweimal).
+  // Sie war als "offene Baustelle" markiert und durfte nur nicht wachsen.
+  // Jetzt ist sie leer, und der Parameter ist in buildAthleteContext PFLICHT —
+  // ein neuer Aufrufer ohne zyklusTage faellt schon am Typecheck, und dieser
+  // Test faengt zusaetzlich das, was der Compiler nicht sieht.
+  const { mit, ohne } = kontextAufrufer();
   assert.deepEqual(
-    neu,
+    ohne,
     [],
-    "Diese Aufrufer sind NEU ohne zyklusTage. Dort ist die 90-Tage-Schwelle " +
-      "unerreichbar:\n  " + neu.join("\n  "),
+    "Diese Aufrufer uebergeben zyklusTage nicht. Dort waere die 90-Tage-Schwelle " +
+      "unerreichbar:\n  " + ohne.join("\n  "),
   );
+  // Und die Liste ist nicht deshalb leer, weil niemand mehr den Kontext baut.
+  assert.ok(mit.length >= 12, `nur ${mit.length} Aufrufe gefunden — der Waechter misst nicht mehr, was er soll`);
+});
+
+test("buildAthleteContext leitet das Fenster NICHT mehr aus healthDays ab", () => {
+  // Der alte Rueckfall (`params.zyklusTage ?? healthDays.filter(...)`) war
+  // genau der Mechanismus, der neun Aufrufer still auf 60 Tage setzte. Kommt
+  // er zurueck, ist der Pflicht-Parameter oben wieder umgehbar.
+  const quelle = readFileSync(join(WURZEL, "lib", "coach.ts"), "utf8");
+  assert.ok(
+    !/zyklusTage\s*\?\?\s*healthDays/.test(quelle) && !/params\.zyklusTage\s*\?\?\s*\n?\s*healthDays/.test(quelle),
+    "coach.ts faellt wieder auf healthDays zurueck",
+  );
+  // Der Parameter selbst ist Pflicht, nicht optional.
+  const params = quelle.slice(quelle.indexOf("export function buildAthleteContext(params: {"));
+  assert.ok(/\n  zyklusTage: \{ date: string; fluss: string \| null \}\[\];/.test(params), "zyklusTage ist wieder optional (zyklusTage?:)");
+  assert.ok(!/\n  zyklusTage\?:/.test(params.slice(0, 20000)));
+});
+
+test("der Tresor-Zustand traegt das Fenster aus derselben Quelle", () => {
+  // loadAthleteState ist die eine Ladung je Phase (Post-Workout, Alarm,
+  // Naehrstoff-Check). Holt es das Fenster nicht ueber getZyklusTage, sehen
+  // diese drei Kanaele wieder nur, was healthDays hergibt.
+  const quelle = readFileSync(join(WURZEL, "lib", "engines", "state.ts"), "utf8");
+  assert.ok(quelle.includes("getZyklusTage(userId)"), "state.ts laedt das Zyklus-Fenster nicht");
+  assert.ok(/\n  zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;/.test(quelle), "AthleteState traegt zyklusTage nicht");
+  // Und die Kanaele nehmen es von dort, statt selbst zu laden.
+  for (const [datei, erwartet] of [
+    ["lib/sync.ts", "zyklusTage, races, memory, garmin, quellenReihenfolge } = engineState"],
+    ["lib/healthAlert.ts", "healthDays, zyklusTage } = s"],
+    ["lib/nutrition.ts", "s ? s.zyklusTage : await getZyklusTage(userId)"],
+  ]) {
+    assert.ok(readFileSync(join(WURZEL, datei), "utf8").includes(erwartet), `${datei}: nimmt zyklusTage nicht aus dem Zustand`);
+  }
 });
 
 test("getZyklusTage reicht weiter als das Gesundheitsfenster", async () => {
