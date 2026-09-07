@@ -37,7 +37,12 @@ export type MarkerErgebnis = {
 // der ersten Onboarding-Frage. Der Laengendeckel (300) verhindert, dass eine
 // verirrte offene Klammer den halben Resttext frisst.
 const RE_ANTWORTEN = /\[\[\s*antworten\s*:([^\]]{0,300}?)\]\]/gi;
-const RE_VORSCHLAEGE = /\[\[\s*vorschlaege\s*:([^\]]{0,300}?)\]\]/gi;
+// "vorschlaege" ODER "vorschläge": die Anleitung sagt "vorschlaege", ein
+// deutsch schreibendes Modell setzt trotzdem regelmaessig den Umlaut — und
+// dann fehlten die Chips, waehrend die Klammern erst das Auffangnetz entfernte
+// (07.09.2026). Tolerant lesen statt den Prompt zu verschaerfen; die zerlegte
+// Form (a + U+0308) gleich mit.
+const RE_VORSCHLAEGE = /\[\[\s*vorschl(?:ae|\u00e4|a\u0308)ge\s*:([^\]]{0,300}?)\]\]/gi;
 const RE_VERBINDEN = /\[\[\s*verbinden\s*\]\]/gi;
 
 /** Alles Uebrige, das wie ein Marker aussieht — unbekannter Name, Tippfehler. */

@@ -54,11 +54,20 @@ export type ResetErgebnis = { ok: true } | { ok: false; fehler: string };
 /**
  * Loest ein Token ein und setzt das neue Passwort.
  *
- * DREI DINGE PASSIEREN ATOMAR ZUSAMMEN: das Token wird verbraucht, das
- * Passwort ersetzt und `token_version` erhoeht. Der letzte Punkt ist der
- * eigentliche Sinn — ohne ihn bliebe jede bestehende Sitzung gueltig, und ein
- * Reset "weil jemand anders drin war" haette genau denjenigen nicht
- * ausgesperrt, um den es ging.
+ * KEINE TRANSAKTION — zwei Schritte in zwei Systemen:
+ *  1. Das Token wird mit einem BEDINGTEN UPDATE (usedAt IS NULL) verbraucht.
+ *     Das ist der einzige atomare Schritt: zwei gleichzeitige Einloesungen
+ *     desselben Links, genau eine gewinnt.
+ *  2. Das Passwort setzt die Supabase-Admin-API (setzePasswortAlsAdmin); sie
+ *     meldet dabei die bestehenden Sitzungen ab — der eigentliche Sinn eines
+ *     Resets "weil jemand anders drin war".
+ *
+ * Eine Datenbank-Transaktion kann Schritt 2 nicht umfassen (fremdes System),
+ * und den frueheren Zaehler users.token_version gibt es nicht mehr (Spalte am
+ * 05.09.2026 gedroppt; die Sitzungen leben bei Supabase). Scheitert Schritt 2,
+ * ist das Token schon verbraucht — der Athlet braucht einen neuen Link. Das
+ * ist die richtige Richtung: ein Token, das nach einem Fehlschlag noch einmal
+ * gilt, waere das gefaehrlichere Verhalten.
  */
 export async function loeseResetEin(token: string, neuesPasswort: string): Promise<ResetErgebnis> {
   const roh = token.trim();
@@ -152,11 +161,13 @@ export async function wechslePasswort(
 }
 
 /**
- * Meldet ALLE Sitzungen ab, indem die Version erhoeht wird.
+ * Meldet die ANDEREN Geraete ab — das gerade benutzte bleibt angemeldet.
  *
- * Gibt den neuen Stand zurueck, damit der Aufrufer der GERADE benutzten
- * Sitzung sofort ein frisches Cookie geben kann — sonst wuerde sich der Athlet
- * mit diesem Knopf als Erstes selbst hinauswerfen.
+ * Laeuft ueber Supabases signOut mit scope "others" (siehe unten). Gibt nichts
+ * zurueck: ein frisches Cookie braucht es nicht, weil diese Sitzung gar nicht
+ * angefasst wird — sonst wuerde sich der Athlet mit diesem Knopf als Erstes
+ * selbst hinauswerfen. Der Name stammt noch aus der Zeit des Zaehlers
+ * users.token_version, der alle Sitzungen auf einmal entwertete.
  */
 export async function meldeAlleGeraeteAb(userId: string): Promise<void> {
   // signOut mit scope "others": gemessen meldet das die anderen Geraete ab und
