@@ -4,6 +4,7 @@ import { useActionState, useState, useSyncExternalStore, type ReactNode } from "
 import { connectAppleHealthAction } from "@/lib/actions";
 import { HAE_AUTOMATIONEN, haeDeepLink } from "@/lib/healthAutoExportLink";
 import { APPLE_SHORTCUT_NAME, shortcutEinrichtenLink } from "@/lib/appleShortcutLink";
+import { TOKEN_PLATZHALTER } from "@/lib/appleHealthAdresse";
 import { SYNC_APP_NAME } from "@/lib/syncAppLink";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { tonKlasse } from "@/components/analytics/klartext/Rahmen";
@@ -236,6 +237,7 @@ export default function AppleHealthConnect({
   eingang = null,
   syncApp = null,
   istAdmin = false,
+  adresse = null,
 }: {
   connected: boolean;
   eingang?: Eingang;
@@ -243,6 +245,12 @@ export default function AppleHealthConnect({
   syncApp?: SyncAppStand;
   /** Nur der Betreiber sieht, WELCHE Variable fehlt — siehe /verbindungen. */
   istAdmin?: boolean;
+  /**
+   * Die Ingest-Adresse OHNE Token, vom Server gerechnet
+   * (lib/appleHealthAdresse.ts). Fuer die schreibgeschuetzte Ansicht: zeigt,
+   * wohin eine bestehende Automation schicken muss, ohne etwas zu rotieren.
+   */
+  adresse?: { ingestUrl: string; vorlage: string } | null;
 }) {
   const [result, formAction, pending] = useActionState(connectAppleHealthAction, null);
   const [copied, setCopied] = useState(false);
@@ -709,6 +717,35 @@ export default function AppleHealthConnect({
     // kommt (sonst duerfte der Kasten den Knopf selbst abschneiden).
     <div className={connected ? "min-w-0" : undefined}>
       {connected && <EingangsStatus eingang={eingang} syncApp={syncApp} />}
+      {/* SCHREIBGESCHUETZT: zeigt die Adresse, rotiert nichts. Bis hierher
+          war "Neu einrichten" der einzige Weg, die Adresse zu sehen — und der
+          macht das bestehende Token ungueltig. Wer eine haengende Automation
+          pruefen will, braucht die Adresse OHNE diesen Nebeneffekt. Das Token
+          selbst ist nirgends mehr lesbar (nur sein Hash ist gespeichert),
+          deshalb steht an seiner Stelle ein Platzhalter. */}
+      {connected && adresse && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-[13px] text-muted hover:text-ink">Adresse anzeigen (ohne Token)</summary>
+          <p className="mt-2 max-w-[80ch] text-[12.5px] text-muted">
+            Dahin muss deine Automation schicken — Kurzbefehl, Export-App oder Sync-App. Das Token steht nur in
+            deiner Automation; hier ist es nicht mehr abrufbar, weil nur sein Fingerabdruck gespeichert ist.
+            Diese Ansicht ändert nichts: dein bestehendes Token bleibt gültig.
+          </p>
+          <p className="mt-2 text-[12px] text-faint">Endpunkt</p>
+          <code className={`mt-1 ${ADRESSE}`}>{adresse.ingestUrl}</code>
+          <p className="mt-2 text-[12px] text-faint">Kurzbefehl-Vorlage (Platzhalter ersetzen, {TOKEN_PLATZHALTER} ist dein Token)</p>
+          <code className={`mt-1 ${ADRESSE}`}>{adresse.vorlage}</code>
+          <div className={AKTIONEN}>
+            <button type="button" onClick={() => copy(adresse.ingestUrl, "adresse")} className={KNOPF_LEISE}>
+              {copiedLink === "adresse" ? "Kopiert ✓" : "Endpunkt kopieren"}
+            </button>
+          </div>
+          <p className="mt-2 max-w-[80ch] text-[12px] text-faint">
+            Token verloren? Dann — und nur dann — unten &bdquo;Neu einrichten&ldquo;: das erzeugt ein neues und macht
+            das alte ungültig.
+          </p>
+        </details>
+      )}
       <form action={formAction} className="mt-2">
         {/* "Verbinden" ist die eine Handlung, die es hier gibt — primaer.
             "Neu einrichten" macht die alte Adresse ungueltig und ist der
