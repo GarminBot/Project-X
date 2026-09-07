@@ -52,10 +52,10 @@ test("inhaltsSeite liefert dieselbe Datei wie der direkte Lesezugriff — und la
   assert.ok(landing.text.length > 100);
 });
 
-test("die Adresse des Verantwortlichen ist noch offen — der Platzhalter ist sichtbar markiert", () => {
-  // Bewusst KEIN Fehler: die Seite darf mit Platzhalter live gehen, solange er
-  // als solcher erkennbar ist. Sobald die Adresse drin steht, faellt dieser
-  // Test um und wird geloescht — so ist die Luecke nicht zu uebersehen.
-  assert.match(ROH, /\[Vorname Nachname\]/);
-  assert.match(ROH, /\[PLZ Ort\]/);
+test("die Adresse des Verantwortlichen steht drin — kein Platzhalter mehr", () => {
+  // Bis zum 07.09.2026 hielt ein Test den Platzhalter fest, damit die Luecke
+  // nicht zu uebersehen war. Seit der Eintragung gilt das Gegenteil: ein
+  // eckiger Platzhalter darf hier nie wieder auftauchen.
+  assert.doesNotMatch(ROH, /\[(Vorname Nachname|Strasse Nr\.|PLZ Ort|E-Mail)\]/);
+  assert.match(ROH, /## Wer verantwortlich ist\n\nSniixx wird betrieben von:\n\n\*\*[^*\[]+\*\*/);
 });

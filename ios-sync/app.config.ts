@@ -51,8 +51,15 @@ const config: ExpoConfig = {
       "@kingstinct/react-native-healthkit",
       {
         NSHealthShareUsageDescription: HEALTH_HINWEIS,
-        // Die App schreibt nie nach Health — kein Update-Text, kein Entitlement dafuer.
-        NSHealthUpdateUsageDescription: false,
+        // Die App schreibt nie nach Health. Der Text muss TROTZDEM stehen:
+        // App Store Connect prueft das Binary statisch, findet in der
+        // HealthKit-Bibliothek die Schreibfunktionen (die wir nie aufrufen)
+        // und lehnt den Build ohne Zweck-Text ab — "90683: Missing purpose
+        // string in Info.plist", erster TestFlight-Upload 07.09.2026. Der
+        // Text sagt deshalb ehrlich, dass nichts geschrieben wird.
+        NSHealthUpdateUsageDescription:
+          "AI-Coach Sync schreibt keine Daten nach Apple Health. Dieser Hinweis ist nur noetig, " +
+          "weil die verwendete Bibliothek auch Schreibfunktionen enthaelt.",
         background: true,
       },
     ],
