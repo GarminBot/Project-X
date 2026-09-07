@@ -301,6 +301,13 @@ export const VARIABLEN = [
     "feinjustierung",
     "Mandant für den Outlook-Anschluss; ohne sie gilt „common“.",
   ),
+  eintrag(
+    "SENTRY_DSN",
+    "Feinjustierung",
+    "feinjustierung",
+    "Schaltet Fehlerberichte an Sentry ein (nur Server, gefiltert — lib/sentryFilter.ts). Ohne sie ist der Dienst aus, nichts wird gesammelt.",
+    beginntMit("https://"),
+  ),
 ] as const;
 
 /** Zusaetzliche Pruefungen, die mehr als eine Variable betreffen. */
