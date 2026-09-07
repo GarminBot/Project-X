@@ -14,6 +14,7 @@
  */
 
 import type { Wochenvergleich, VergleichTag } from "@/lib/wochenvergleich";
+import { MitErklaerung } from "@/components/Erklaerung";
 import { dauerText } from "@/lib/zeitformat";
 
 function kurzDatum(iso: string): string {
@@ -147,7 +148,11 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
       <dl className="mt-4 grid grid-cols-2 gap-x-5 gap-y-5 border-t border-hairline pt-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 xl:gap-x-0">
         {vergleich.kennzahlen.map((k, i) => (
           <div key={k.label} className={i > 0 ? "xl:border-l xl:border-hairline xl:pl-4" : "xl:pr-4"}>
-            <dt className="mb-1 text-[12px] text-muted">{k.label}</dt>
+            <dt className="mb-1 text-[12px] text-muted">
+              <MitErklaerung info={k.info} zu={k.label}>
+                {k.label}
+              </MitErklaerung>
+            </dt>
             <dd>
               {k.wert != null ? (
                 <span className="flex items-baseline gap-1">

@@ -14,6 +14,8 @@
  */
 
 import { deriveNutritionTargetsAction } from "@/lib/actions";
+import Erklaerung from "@/components/Erklaerung";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { requireExistingUser } from "@/lib/auth";
 import { getNutritionSummary, type NutritionSummary } from "@/lib/nutritionStore";
 import { getAthleteProfile } from "@/lib/repo";
@@ -122,6 +124,7 @@ export default async function ErnaehrungPage() {
         <Abschnitt
           id="woche"
           titel="Die letzten 7 Tage"
+          info={ERKLAERUNG.wocheKalorien()}
           meta={
             summary.week.entries > 0
               ? `${tausender(summary.week.calories)} kcal · ${summary.week.entries} ${summary.week.entries === 1 ? "Mahlzeit" : "Mahlzeiten"}`
@@ -156,6 +159,7 @@ export default async function ErnaehrungPage() {
                 zellen={[
                   {
                     label: "Ruhiger Tag",
+                    info: ERKLAERUNG.bedarfRuhig(),
                     wert: summary.baseTargets.calories != null ? tausender(summary.baseTargets.calories) : null,
                     einheit: "kcal",
                     notiz: makroZeile(summary.baseTargets),
@@ -163,6 +167,7 @@ export default async function ErnaehrungPage() {
                   },
                   {
                     label: "Heute",
+                    info: ERKLAERUNG.bedarfHeute(),
                     wert: bedarf ? tausender(bedarf.calories) : null,
                     einheit: "kcal",
                     notiz: bedarf ? makroZeile(bedarf) : null,
@@ -230,7 +235,10 @@ function Bilanz({
         const ueber = anteil != null && anteil >= 1.15;
         return (
           <div key={z.label} className={i > 0 ? "sm:border-l sm:border-hairline sm:pl-5" : "sm:pr-5"}>
-            <dt className="mb-1 text-[12.5px] text-muted">{z.label}</dt>
+            <dt className="mb-1 text-[12.5px] text-muted">
+              {z.label}
+              {i === 0 ? <Erklaerung zu="Gegessen heute" {...ERKLAERUNG.kalorienHeute()} /> : null}
+            </dt>
             <dd>
               <span className="flex items-baseline gap-1">
                 <span className="tnum font-[family-name:var(--font-display)] text-[26px] font-medium leading-none text-ink">

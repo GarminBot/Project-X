@@ -54,7 +54,8 @@ import { pruefePlan } from "./planSanity";
 import { reizFenster, QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
-import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
+import { activityLoad, classifySport, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
+import { hauptSportBucket } from "./sportreihe";
 import {
   computeTrainability,
   gateFuerEinheit,
@@ -578,6 +579,7 @@ function compactActivities(
   activities: Activity[],
   tiefe: Kontexttiefe = "knapp",
   settings?: PerformanceSettings | null,
+  hauptSport?: "run" | "ride",
 ): string {
   if (activities.length === 0) return "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
   // Bei voller Tiefe nicht "die letzten N", sondern "die letzten N TAGE": eine
@@ -614,7 +616,7 @@ function compactActivities(
     .map(([w, v]) => `${w === 0 ? "diese Wo." : `-${w} Wo.`}: ${v.n}× ${v.km.toFixed(0)} km ${Math.round(v.min)} Min`)
     .join(" | ");
 
-  return `${detail}${zonenZeile(activities, settings)}\n(Wochen: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
+  return `${detail}${zonenZeile(activities, settings, hauptSport)}\n(Wochen: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
 }
 
 /**
@@ -636,7 +638,7 @@ function compactActivities(
  * abrufbar. In den Prompt gehoert nur, was der Coach REGELMAESSIG braucht —
  * jede Zeile hier wird bei jeder Nachricht bezahlt.
  */
-function zonenZeile(activities: Activity[], settings?: PerformanceSettings | null): string {
+function zonenZeile(activities: Activity[], settings?: PerformanceSettings | null, hauptSport?: "run" | "ride"): string {
   const treffer = activities.find((a) => a.garminDetail?.zonenMinuten?.length);
   const zeile = treffer ? renderZonenZeile(treffer.garminDetail, treffer.title, treffer.date) : "";
   // Garmins eigenes Urteil zur neuesten Einheit mit Detail — auch dann, wenn
@@ -705,6 +707,7 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
         );
         return {
           date: a.date,
+          sport: classifySport(a.type),
           efficiencyFactor: k.efficiencyFactor,
           efBasis: k.efBasis,
           // "Locker" heisst hier: kein hoher Trainingseffekt und kein
@@ -715,6 +718,7 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
             !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
         };
       }),
+      hauptSport,
     ),
   );
 
@@ -1730,7 +1734,7 @@ export function buildAthleteContext(params: {
   const mahlzeitenOhneDoppelung = mahlzeitenAufloesung.wirksam;
 
   const acts = compact
-    ? compactActivities(einheiten, tiefe, schwellen)
+    ? compactActivities(einheiten, tiefe, schwellen, hauptSportBucket(profile.sport))
     : einheiten.length > 0
       ? einheiten.map((a) => aktivitaetsZeile(a, true)).join("\n")
       : "Noch keine Trainings erfasst — Uhr oder Trainings-App verbinden oder manuell eintragen.";
@@ -2268,6 +2272,7 @@ export function buildAthleteContext(params: {
       );
       return {
         date: a.date,
+        sport: classifySport(a.type),
         efficiencyFactor: k.efficiencyFactor,
         efBasis: k.efBasis,
         lockereEinheit:
@@ -2275,6 +2280,7 @@ export function buildAthleteContext(params: {
           !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
       };
     }),
+    hauptSportBucket(profile.sport),
   );
   const bewertet = (adherence ?? []).filter((a) => a.outcome !== "ruhetag");
   const erledigt = bewertet.filter((a) => a.outcome === "gemacht" || a.outcome === "erledigt").length;

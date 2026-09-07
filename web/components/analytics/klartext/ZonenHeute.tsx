@@ -11,6 +11,8 @@
  */
 
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
+import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 
 export const PCT_LTHR = { z1: 0.81, z2: 0.89, z3: 0.94, z4: 0.99 };
 const ZONEN_NAMEN = ["Erholung", "Grundlage", "Tempo", "Schwelle", "VO2max"];
@@ -46,12 +48,16 @@ const SPALTEN: Record<number, string> = {
 
 type Zelle = { z: string; name: string; bereich: string };
 
-function Reihe({ titel, meta, zellen, spalten }: { titel: string; meta: string; zellen: Zelle[]; spalten: number }) {
+function Reihe({ titel, meta, zellen, spalten, info }: { titel: string; meta: string; zellen: Zelle[]; spalten: number; info?: ErklaerungText }) {
   const leer = Math.max(0, spalten - zellen.length);
   return (
     <div>
       <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-        <span className="text-[12.5px] font-medium text-ink">{titel}</span>
+        <span className="text-[12.5px] font-medium text-ink">
+          <MitErklaerung info={info} zu={titel}>
+            {titel}
+          </MitErklaerung>
+        </span>
         <span className="text-[11.5px] text-faint">{meta}</span>
       </div>
       <ol className={`grid gap-x-2 gap-y-2 sm:gap-x-3 ${SPALTEN[spalten] ?? SPALTEN[7]}`}>
@@ -107,6 +113,7 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
       {rad ? (
         <Reihe
           titel="Herzfrequenz, Rad"
+          info={ERKLAERUNG.zonenPuls({ sport: "Rad", lthr: settings?.lthrRide, eigene: Boolean(settings?.customZones?.ride?.z1Max) })}
           meta={`Schwellenpuls ${settings?.lthrRide} bpm · ${herkunft(settings, "lthrRide")}${settings?.customZones?.ride?.z1Max ? " · eigene Grenzen" : ""}`}
           zellen={hfZellen(rad)}
           spalten={spalten}
@@ -115,6 +122,7 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
       {lauf ? (
         <Reihe
           titel="Herzfrequenz, Laufen"
+          info={ERKLAERUNG.zonenPuls({ sport: "Laufen", lthr: settings?.lthrRun, eigene: Boolean(settings?.customZones?.run?.z1Max) })}
           meta={`Schwellenpuls ${settings?.lthrRun} bpm · ${herkunft(settings, "lthrRun")}${settings?.customZones?.run?.z1Max ? " · eigene Grenzen" : ""}`}
           zellen={hfZellen(lauf)}
           spalten={spalten}

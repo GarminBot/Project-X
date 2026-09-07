@@ -30,6 +30,8 @@
  */
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import Erklaerung from "@/components/Erklaerung";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 import type { BogenEinheit, BogenTagDetail, BogenWoche, Trainingsbogen } from "@/lib/trainingsbogen";
 import { tageZwischen, wocheMitHeute, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
@@ -93,6 +95,7 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="bogen-titel" className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
           Trainingsbogen
+          <Erklaerung zu="Trainingsbogen" {...ERKLAERUNG.trainingsbogen()} />
         </h2>
         <p className="text-[11px] text-faint">
           Fitness ist die 42-Tage-Last (CTL), gemessen

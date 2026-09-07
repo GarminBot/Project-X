@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { einheitenAmTag } from "@/lib/planner";
 import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
@@ -712,6 +713,7 @@ export default async function Dashboard({
     // nicht mehr als Zelle.
     {
       label: "Load Ratio",
+      info: ERKLAERUNG.loadRatio({ schwellen: profile.performanceSettings }),
       wert: acwr > 0 ? acwr.toFixed(2) : null,
       leerGrund: "Noch keine Trainingslast",
       ton: acwr > 0 ? acwrLage : undefined,
@@ -773,6 +775,7 @@ export default async function Dashboard({
         ? { label: "Trainingsstatus", wert: null, leerGrund: st.grund, notiz: garminUrteil }
         : {
             label: "Trainingsstatus",
+            info: ERKLAERUNG.trainingsstatus(),
             wert: st.text,
             art: "wort" as const,
             ton: st.ton === "neutral" ? undefined : st.ton,
@@ -800,6 +803,7 @@ export default async function Dashboard({
     })(),
     {
       label: "Woche",
+      info: ERKLAERUNG.wocheDashboard(),
       wert: dauerText(Math.round(weekHours * 60)),
       art: "wort" as const,
       notiz:
@@ -945,6 +949,7 @@ export default async function Dashboard({
         ) : (
           <Skala
             titel="Bereitschaft"
+            info={readiness.hasData ? ERKLAERUNG.tagesform({ signale: readiness.signale }) : null}
             wert={readiness.hasData ? readiness.score : null}
             min={0}
             max={100}

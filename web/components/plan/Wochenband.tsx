@@ -39,6 +39,8 @@
  */
 
 import { useState } from "react";
+import Erklaerung from "@/components/Erklaerung";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { pushWorkoutToWatchAction, removeWorkoutFromWatchAction } from "@/lib/actions";
 import type { BandEinheit, BandTag, BandWoche, Wochenband as WochenbandDaten } from "@/lib/planKlartext";
 import { dauerKurz, istRuhe, strahlKurz, tagMitDatum, WOCHENTAG_LANG, wochentagIndex } from "@/lib/planKlartext";
@@ -176,7 +178,10 @@ function Woche({
           {w.label}
           {w.label.startsWith("KW") ? null : <span className="font-normal text-faint"> · KW {w.kw}</span>}
         </h3>
-        <p className="tnum text-[12.5px] text-muted">{umfangText(w, band.budgetMin)}</p>
+        <p className="tnum text-[12.5px] text-muted">
+          {umfangText(w, band.budgetMin)}
+          {w.einheiten > 0 ? <Erklaerung zu="Wochenumfang" {...ERKLAERUNG.wochenUmfang()} /> : null}
+        </p>
       </div>
 
       {/* ── HANDY: eine Zeile je Tag ───────────────────────────────────

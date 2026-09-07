@@ -1136,6 +1136,13 @@ export const activities = pgTable(
     // Skalare, die JEDE Quelle liefern kann und über die man aggregieren will
     // (Bestwert über Wochen, Schnitt pro Block). Im jsonb wären sie nur pro
     // Zeile lesbar — und für Strava gäbe es dort ohnehin keinen Platz.
+    //
+    // SPORTNEUTRAL: hier liegen Radwatt UND Laufwatt (Stryd/Garmin Running
+    // Power, bei einem echten Konto 300-370 W je Lauf). Die Spalte sagt nicht,
+    // wogegen ein Wert zu messen ist — das entscheidet die Sportart der Zeile
+    // (Rad: ftpWatts, Laufen: strydCpWatts), an EINER Stelle in
+    // lib/sportreihe.ts. Wer hier ohne Sportart-Filter aggregiert, mischt
+    // 310-W-Laeufe in die Rad-Reihe (07.09.2026, /analytics).
     avgWatts: integer("avg_watts"),
     maxWatts: integer("max_watts"),
     /**

@@ -20,6 +20,8 @@
 // so guenstig nachruestbar ist.
 
 import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
+import { schwellenleistungFuer } from "./sportreihe";
+import type { SportBucket } from "./trainingLoad";
 
 /** VI-Bereich, der auf huegeligem Gelaende laut 5.7.1 NORMAL ist. */
 export const VI_NORMAL_MAX = 1.15;
@@ -154,7 +156,11 @@ export function berechneExecution(
   const np = endlich(a.normalizedWatts);
   const avgW = endlich(a.avgWatts);
   const hr = endlich(a.avgHr);
-  const ftp = endlich(settings?.ftpWatts);
+  // Die Schwelle gehoert zur SPORTART der Einheit, nicht zum Athleten: ein
+  // Lauf mit Stryd-Watt gegen die Rad-FTP ergab bei einem echten Konto
+  // IF 1.72 ("172 % der Schwellenleistung — harte Einheit") fuer einen
+  // lockeren Grundlagenlauf. Siehe lib/sportreihe.ts.
+  const ftp = schwellenleistungFuer(a.type, settings).watt;
 
   const intensityFactor = np != null && ftp != null ? Math.round((np / ftp) * 100) / 100 : null;
   const variabilityIndex = np != null && avgW != null ? Math.round((np / avgW) * 100) / 100 : null;
@@ -251,7 +257,13 @@ export function berechneExecution(
  * Oekonomie, unabhaengig vom naechsten Test" — ein Fortschrittssignal zwischen
  * den Testterminen (3.2).
  *
- * Zwei Einschraenkungen sind bewusst hart:
+ * Drei Einschraenkungen sind bewusst hart:
+ *   - Nur Einheiten DERSELBEN SPORTART. 2.4 W je Schlag beim Laufen und
+ *     1.1 W je Schlag auf dem Rad sind keine Reihe, sondern zwei — ein Athlet,
+ *     der im August mehr Rad faehrt als im Juli, bekaeme sonst eine "fallende
+ *     Oekonomie", die nur seinen Trainingsmix abbildet. Bei mehreren
+ *     Sportarten entscheidet `bevorzugt` (die Hauptsportart des Profils),
+ *     sonst die Mehrheit der brauchbaren Einheiten.
  *   - Nur Einheiten DERSELBEN EF-Basis (Watt gegen Tempo waere Unsinn).
  *   - Nur lockere Einheiten. Bei gleichem Puls in einer Intervalleinheit ist
  *     der EF eine ganz andere Groesse; ein Mix aus beiden ergaebe einen Trend,
@@ -260,14 +272,18 @@ export function berechneExecution(
 export function efTrend(
   einheiten: {
     date: string;
+    sport: SportBucket;
     efficiencyFactor: number | null;
     efBasis: ExecutionKennzahlen["efBasis"];
     lockereEinheit: boolean;
   }[],
+  bevorzugt?: SportBucket,
 ): {
   richtung: "steigend" | "stabil" | "fallend";
   aenderungPct: number;
   basis: "watt" | "tempo";
+  /** Die eine Sportart, ueber die der Trend laeuft. */
+  sport: SportBucket;
   anzahl: number;
   /**
    * Der Zeitraum, ueber den der Trend tatsaechlich laeuft.
@@ -284,9 +300,20 @@ export function efTrend(
   vonDatum: string;
   bisDatum: string;
 } | null {
-  const brauchbar = einheiten
+  const alleBrauchbar = einheiten
     .filter((e) => e.efficiencyFactor != null && e.efBasis != null && e.lockereEinheit)
     .sort((a, b) => a.date.localeCompare(b.date));
+  if (alleBrauchbar.length < 6) return null;
+
+  // Sportart zuerst: die bevorzugte, wenn sie ueberhaupt Einheiten hat, sonst
+  // die mit den meisten brauchbaren Einheiten. Nie zwei zusammen.
+  const proSport = new Map<SportBucket, number>();
+  for (const e of alleBrauchbar) proSport.set(e.sport, (proSport.get(e.sport) ?? 0) + 1);
+  const sport: SportBucket =
+    bevorzugt && (proSport.get(bevorzugt) ?? 0) > 0
+      ? bevorzugt
+      : [...proSport.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const brauchbar = alleBrauchbar.filter((e) => e.sport === sport);
   if (brauchbar.length < 6) return null;
 
   // Die haeufigere Basis gewinnt; die andere faellt raus statt umgerechnet zu
@@ -310,6 +337,7 @@ export function efTrend(
     richtung,
     aenderungPct,
     basis,
+    sport,
     anzahl: reihe.length,
     vonDatum: reihe[0].date,
     bisDatum: reihe[reihe.length - 1].date,
@@ -385,9 +413,12 @@ export function erkenneFlaschenhals(e: {
 export function renderEfTrend(t: ReturnType<typeof efTrend>): string {
   if (!t || t.richtung === "stabil") return "";
   const was = t.basis === "watt" ? "Leistung je Herzschlag" : "Tempo je Herzschlag";
+  // Die Sportart gehoert in den Satz: der Trend gilt fuer GENAU eine, und der
+  // Coach soll ihn nicht auf die andere uebertragen.
+  const wo = t.sport === "ride" ? " auf dem Rad" : t.sport === "run" ? " beim Laufen" : t.sport === "swim" ? " im Wasser" : "";
   return t.richtung === "steigend"
-    ? `Aerobe Oekonomie verbessert sich: ${was} ${t.aenderungPct.toFixed(1)} % hoeher als vor einigen Wochen (${t.anzahl} lockere Einheiten verglichen).`
-    : `Aerobe Oekonomie geht zurueck: ${was} ${Math.abs(t.aenderungPct).toFixed(1)} % niedriger als vor einigen Wochen (${t.anzahl} lockere Einheiten). Meist Ermuedung, Hitze oder ein Infekt.`;
+    ? `Aerobe Oekonomie${wo} verbessert sich: ${was} ${t.aenderungPct.toFixed(1)} % hoeher als vor einigen Wochen (${t.anzahl} lockere Einheiten verglichen).`
+    : `Aerobe Oekonomie${wo} geht zurueck: ${was} ${Math.abs(t.aenderungPct).toFixed(1)} % niedriger als vor einigen Wochen (${t.anzahl} lockere Einheiten). Meist Ermuedung, Hitze oder ein Infekt.`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────

@@ -6,6 +6,7 @@
 
 import { datumPunkt } from "@/lib/svgChart";
 import { Kennzahlen } from "./Rahmen";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 import Zeitreihe from "./Zeitreihe";
 
 export type ErnaehrungTag = { date: string; calories: number; carbs: number; protein: number; fat: number; entries: number; quellen: string[] };
@@ -37,11 +38,11 @@ export default function Ernaehrung({ tage, ziel, gewichtKg }: { tage: Ernaehrung
       <Kennzahlen
         klein
         zellen={[
-          { label: "Ø Kalorien", wert: kcal.toLocaleString("de-CH"), einheit: "kcal", notiz: ziel ? `Ziel heute ${ziel.calories.toLocaleString("de-CH")}` : `an ${mit.length} Tagen mit Einträgen` },
+          { label: "Ø Kalorien", info: ERKLAERUNG.ernaehrungSchnitt({ tage: mit.length }), wert: kcal.toLocaleString("de-CH"), einheit: "kcal", notiz: ziel ? `Ziel heute ${ziel.calories.toLocaleString("de-CH")}` : `an ${mit.length} Tagen mit Einträgen` },
           { label: "Ø Protein", wert: String(protein), einheit: "g", notiz: ziel ? `Ziel ${Math.round(ziel.protein)} g` : null },
           { label: "Ø Kohlenhydrate", wert: String(carbs), einheit: "g", notiz: ziel ? `Ziel ${Math.round(ziel.carbs)} g` : null },
           { label: "Ø Fett", wert: String(fat), einheit: "g", notiz: ziel ? `Ziel ${Math.round(ziel.fat)} g` : null },
-          { label: "Protein je kg", wert: proteinProKg != null ? proteinProKg.toFixed(1) : null, einheit: "g/kg", leerGrund: "kein Gewicht", notiz: proteinProKg != null ? "Richtwert 1.4–2.0 für Ausdauer" : "Gewicht dem Coach nennen" },
+          { label: "Protein je kg", info: ERKLAERUNG.proteinProKg(), wert: proteinProKg != null ? proteinProKg.toFixed(1) : null, einheit: "g/kg", leerGrund: "kein Gewicht", notiz: proteinProKg != null ? "Richtwert 1.4–2.0 für Ausdauer" : "Gewicht dem Coach nennen" },
         ]}
       />
       <Zeitreihe

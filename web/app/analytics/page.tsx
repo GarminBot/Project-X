@@ -43,6 +43,8 @@ import {
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
 import { computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
+import { hauptSportBucket, nurSportart } from "@/lib/sportreihe";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import type { GarminZonenMinuten } from "@/db/schema";
@@ -167,14 +169,14 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const woche7Min = letzte7.reduce((s, a) => s + a.durationMin, 0);
   const gewichtZeile = healthDays.find((h) => h.weightKg != null) ?? null;
   const kennzahlen: Kennzahl[] = [
-    { label: "Fitness", wert: heuteLast ? heuteLast.ctl.toFixed(0) : null, einheit: "CTL", notiz: "42-Tage-Last", leerGrund: "noch keine Einheit" },
-    { label: "Ermüdung", wert: heuteLast ? heuteLast.atl.toFixed(0) : null, einheit: "ATL", notiz: "7-Tage-Last", leerGrund: "noch keine Einheit" },
-    { label: "Form", wert: tsb != null ? (tsb > 0 ? `+${tsb.toFixed(0)}` : tsb.toFixed(0)) : null, einheit: "TSB", ton: formTon, notiz: formWort, leerGrund: "noch keine Einheit" },
+    { label: "Fitness", info: ERKLAERUNG.fitness({ schwellen }), wert: heuteLast ? heuteLast.ctl.toFixed(0) : null, einheit: "CTL", notiz: "42-Tage-Last", leerGrund: "noch keine Einheit" },
+    { label: "Ermüdung", info: ERKLAERUNG.ermuedung(), wert: heuteLast ? heuteLast.atl.toFixed(0) : null, einheit: "ATL", notiz: "7-Tage-Last", leerGrund: "noch keine Einheit" },
+    { label: "Form", info: ERKLAERUNG.form(), wert: tsb != null ? (tsb > 0 ? `+${tsb.toFixed(0)}` : tsb.toFixed(0)) : null, einheit: "TSB", ton: formTon, notiz: formWort, leerGrund: "noch keine Einheit" },
     status.key === "zu-wenig-daten"
       ? { label: "Trainingsstatus", wert: null, leerGrund: status.grund, notiz: garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null }
-      : { label: "Trainingsstatus", wert: status.text, art: "wort", ton: status.ton === "neutral" ? null : status.ton, notiz: [status.kurz, garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null].filter(Boolean).join(" · ") },
+      : { label: "Trainingsstatus", info: ERKLAERUNG.trainingsstatus(), wert: status.text, art: "wort", ton: status.ton === "neutral" ? null : status.ton, notiz: [status.kurz, garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null].filter(Boolean).join(" · ") },
     // Als Std/Min statt "5.3 h": eine Dezimalstunde rechnet niemand im Kopf um.
-    { label: "Volumen, 7 Tage", wert: dauerText(woche7Min), art: "wort", notiz: `${letzte7.length} ${letzte7.length === 1 ? "Einheit" : "Einheiten"}` },
+    { label: "Volumen, 7 Tage", info: ERKLAERUNG.volumen7(), wert: dauerText(woche7Min), art: "wort", notiz: `${letzte7.length} ${letzte7.length === 1 ? "Einheit" : "Einheiten"}` },
     {
       label: "Gewicht",
       wert: gewichtZeile?.weightKg != null ? gewichtZeile.weightKg.toFixed(1) : null,
@@ -297,11 +299,15 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         );
         return {
           date: a.date,
+          sport: classifySport(a.type),
           efficiencyFactor: k.efficiencyFactor,
           efBasis: k.efBasis,
           lockereEinheit: (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 && !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
         };
       }),
+      // Der VO2max-Wert kommt je Hauptsportart (Rad oder Laufen) — der
+      // Oekonomie-Trend daneben muss DIESELBE Sportart meinen.
+      hauptSportBucket(profile.sport) ?? (profile.sport === "radsport" || profile.sport === "mtb" ? "ride" : "run"),
     ),
     profile.sport === "radsport" || profile.sport === "mtb" ? "Rad" : "Laufen",
   );
@@ -439,7 +445,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
           {/* ── HEUTE ──────────────────────────────────────────────────── */}
           <Abschnitt id="heute-titel" titel="Heute" satz="Drei Urteile aus deinen Daten: wie weit du von deiner eigenen Norm entfernt bist, wie hoch das Verletzungsrisiko aus der Lastkurve ist, und ob die letzte Woche zur Grundlage passt.">
-            <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} />
+            <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} schwellen={schwellen} />
           </Abschnitt>
 
           {/* ── ZONEN ──────────────────────────────────────────────────── */}
@@ -585,7 +591,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               heute={todayIso}
               wattZonen={wattZonen}
               wattZonenFahrten={wattZonenFahrten}
-              einheiten={imFenster
+              // NUR Rad. Laufwatt (Stryd) liegen in denselben Spalten — ohne
+              // diesen Filter standen 64 Laeufe mit 310 W "ueber der FTP".
+              einheiten={nurSportart(imFenster, "ride")
                 .filter((a) => (a.normalizedWatts ?? a.avgWatts) != null)
                 .map((a) => ({
                   date: a.date,
@@ -721,7 +729,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <Kapitel titel="Körper und Ernährung" />
 
           <div className="space-y-8">
-            <Abschnitt id="gewicht-titel" titel="Gewicht" meta={gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : undefined}>
+            <Abschnitt id="gewicht-titel" titel="Gewicht" info={ERKLAERUNG.gewichtTrend()} meta={gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : undefined}>
               <Zeitreihe
                 tage={gewichte.map((h) => h.date)}
                 serien={[

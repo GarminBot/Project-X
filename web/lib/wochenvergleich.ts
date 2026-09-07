@@ -12,6 +12,8 @@
  */
 
 import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { ERKLAERUNG } from "./erklaerungen";
+import type { ErklaerungText } from "@/components/Erklaerung";
 import { dauerText } from "./zeitformat";
 import { shiftIsoDate } from "./time";
 
@@ -33,6 +35,8 @@ export type WochenKennzahl = {
   /** "+38 %" / "−8 s/km" */
   delta: string | null;
   deltaTon: "gut" | "neutral";
+  /** Das "i" neben der Beschriftung — nur bei gemittelten Werten. */
+  info?: ErklaerungText;
 };
 
 export type VergleichEinheit = {
@@ -193,6 +197,7 @@ export function baueWochenvergleich(aktivitaeten: VergleichAktivitaet[], heute: 
     },
     {
       label: "Ø Tempo Laufen",
+      info: ERKLAERUNG.wochenTempoLaufen(),
       wert: pace != null ? paceText(pace) : null,
       einheit: "/km",
       vorher: paceVorher != null ? `war ${paceText(paceVorher)}/km` : null,
@@ -210,6 +215,7 @@ export function baueWochenvergleich(aktivitaeten: VergleichAktivitaet[], heute: 
     },
     {
       label: "Ø Puls",
+      info: ERKLAERUNG.wochenPuls(),
       wert: puls != null ? String(puls) : null,
       einheit: "bpm",
       vorher: pulsVorher != null ? `war ${pulsVorher} bpm` : null,

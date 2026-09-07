@@ -17,6 +17,9 @@ import { SkalaBalken } from "@/components/dashboard/Bausteine";
 import { treiberText, type InjuryRisk } from "@/lib/trainingLoad";
 import type { TrainingReadiness } from "@/lib/analyticsReadiness";
 import { Kennzahlen, tonKlasse, type Ton } from "./Rahmen";
+import Erklaerung, { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
+import type { PerformanceSettings } from "@/db/schema";
 
 const STATUS_WORT: Record<TrainingReadiness["status"], string> = {
   REST: "Ruhe",
@@ -31,10 +34,14 @@ function minutenText(min: number): string {
   return h > 0 ? `${h} Std ${m} Min` : `${m} Min`;
 }
 
-function Titel({ titel, hinweis }: { titel: string; hinweis?: React.ReactNode }) {
+function Titel({ titel, hinweis, info }: { titel: string; hinweis?: React.ReactNode; info?: ErklaerungText }) {
   return (
     <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-      <span className="text-[13px] font-medium text-ink">{titel}</span>
+      <span className="text-[13px] font-medium text-ink">
+        <MitErklaerung info={info} zu={titel}>
+          {titel}
+        </MitErklaerung>
+      </span>
       {hinweis ? <span className="text-[13px] text-muted">{hinweis}</span> : null}
     </div>
   );
@@ -57,6 +64,7 @@ export default function Heute({
   monotony,
   strain,
   sportSplit,
+  schwellen,
 }: {
   readiness: TrainingReadiness;
   /** Garmins eigener Wert von heute, falls die Uhr einen liefert. */
@@ -67,6 +75,8 @@ export default function Heute({
   monotony: number | null;
   strain: number | null;
   sportSplit: { ridePct: number; runPct: number } | null;
+  /** Fuer die Erklaerung der Tageslast (welcher Schwellenpuls). */
+  schwellen?: PerformanceSettings | null;
 }) {
   const lastLage: Ton | null = acwr > 1.3 ? "schlecht" : acwr < 0.8 ? "warn" : "gut";
   const lastWort = acwr > 1.3 ? "zu viel auf einmal" : acwr < 0.8 ? "unter der Norm" : "im sicheren Bereich";
@@ -78,7 +88,7 @@ export default function Heute({
       {/* ── Spalte 1: Abweichung von der Norm ─────────────────────────── */}
       <div className="md:contents">
         <Zelle s={0} z={0}>
-          <Titel titel="Abweichung von deiner Norm" hinweis={hatNorm ? `${STATUS_WORT[readiness.status]} · gerechnet aus deinen letzten 60 Tagen` : "noch keine Vergleichstage"} />
+          <Titel titel="Abweichung von deiner Norm" info={ERKLAERUNG.normAbweichung({ ohneHrv: readiness.ohneHrv })} hinweis={hatNorm ? `${STATUS_WORT[readiness.status]} · gerechnet aus deinen letzten 60 Tagen` : "noch keine Vergleichstage"} />
         </Zelle>
         <Zelle s={0} z={1}>
           <SkalaBalken titel="Abweichung von deiner Norm" wert={hatNorm ? readiness.score : null} min={0} max={100} linksLabel="0" rechtsLabel="100" />
@@ -103,6 +113,7 @@ export default function Heute({
                 },
                 {
                   label: "Schlafbilanz",
+                  info: { titel: "Schlafbilanz", text: "Schlaf gegen 8 Stunden über die letzten 14 Nächte, neuere Nächte zählen mehr (Halbwertszeit 4 Tage), als Stunden je Tag. Die Notiz darunter ist die einfache Summe der Stunden unter 8 — sie geht NICHT in den Wert ein.", quelle: "lib/analyticsReadiness.ts · schlafBilanz" },
                   wert: `${readiness.sleepBalancePerDayHours > 0 ? "+" : ""}${readiness.sleepBalancePerDayHours.toFixed(1)}`,
                   einheit: "h/Tag",
                   notiz:
@@ -133,7 +144,7 @@ export default function Heute({
       {/* ── Spalte 2: Verletzungsrisiko ────────────────────────────────── */}
       <div className="md:contents">
         <Zelle s={1} z={0}>
-          <Titel titel="Verletzungsrisiko" hinweis={<span className={tonKlasse(risikoTon)}>{injuryRisk.label}</span>} />
+          <Titel titel="Verletzungsrisiko" info={ERKLAERUNG.verletzungsrisiko()} hinweis={<span className={tonKlasse(risikoTon)}>{injuryRisk.label}</span>} />
         </Zelle>
         <Zelle s={1} z={1}>
           <SkalaBalken titel="Verletzungsrisiko" wert={injuryRisk.score} min={0} max={100} linksLabel="0" rechtsLabel="100" />
@@ -165,7 +176,7 @@ export default function Heute({
       {/* ── Spalte 3: Belastungs-Balance ───────────────────────────────── */}
       <div className="md:contents">
         <Zelle s={2} z={0}>
-          <Titel titel="Belastungs-Balance" hinweis={<span className={tonKlasse(lastLage)}>{lastWort}</span>} />
+          <Titel titel="Belastungs-Balance" info={ERKLAERUNG.loadRatio({ schwellen })} hinweis={<span className={tonKlasse(lastLage)}>{lastWort}</span>} />
         </Zelle>
         <Zelle s={2} z={1}>
           {/* Die Load Ratio auf derselben Skala wie die zwei Balken daneben:
@@ -176,15 +187,16 @@ export default function Heute({
           <Kennzahlen
             klein
             zellen={[
-              { label: "Rampe", wert: `${rampRate > 0 ? "+" : ""}${rampRate}`, einheit: "CTL/Wo", ton: rampRate > 6 ? "warn" : null, notiz: rampRate > 6 ? "über dem Maximum von 5–7" : "Fitness-Zuwachs je Woche" },
+              { label: "Rampe", info: ERKLAERUNG.rampe(), wert: `${rampRate > 0 ? "+" : ""}${rampRate}`, einheit: "CTL/Wo", ton: rampRate > 6 ? "warn" : null, notiz: rampRate > 6 ? "über dem Maximum von 5–7" : "Fitness-Zuwachs je Woche" },
               {
                 label: "Monotonie",
+                info: ERKLAERUNG.monotonie(),
                 wert: monotony != null ? monotony.toFixed(2) : null,
                 leerGrund: "keine Streuung",
                 ton: monotony != null && monotony > 2 ? "warn" : null,
                 notiz: monotony != null ? (monotony > 2 ? "jeden Tag ähnlich viel — Ruhetage fehlen" : "Wechsel von Last und Ruhe (Foster)") : "braucht Tage mit und ohne Last",
               },
-              { label: "Strain", wert: strain != null ? strain.toLocaleString("de-CH") : null, leerGrund: "kein Wert", notiz: "Wochenlast × Monotonie" },
+              { label: "Strain", info: ERKLAERUNG.monotonie(), wert: strain != null ? strain.toLocaleString("de-CH") : null, leerGrund: "kein Wert", notiz: "Wochenlast × Monotonie" },
             ]}
           />
         </Zelle>
@@ -192,7 +204,10 @@ export default function Heute({
           <p className="text-[12px] text-faint">Load Ratio: letzte 7 Tage gegen die letzten 28 — 0.8 bis 1.3 gilt als sicher.</p>
           {sportSplit ? (
             <div className="mt-2">
-              <p className="mb-1 text-[12px] text-muted">Sport-Anteil, letzte 7 Tage</p>
+              <p className="mb-1 text-[12px] text-muted">
+                Sport-Anteil, letzte 7 Tage
+                <Erklaerung zu="Sport-Anteil" {...ERKLAERUNG.sportAnteil()} />
+              </p>
               <div className="flex h-2 overflow-hidden rounded-full" aria-hidden="true">
                 <span style={{ width: `${sportSplit.ridePct}%` }} className="bg-brand" />
                 <span style={{ width: `${sportSplit.runPct}%` }} className="bg-brand opacity-45" />

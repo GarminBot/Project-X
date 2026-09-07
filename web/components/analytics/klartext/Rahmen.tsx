@@ -9,16 +9,20 @@
  */
 
 import type { ReactNode } from "react";
+import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
 
 export function Abschnitt({
   id,
   titel,
   meta,
   satz,
+  info,
   children,
 }: {
   id: string;
   titel: string;
+  /** Das "i" neben dem Titel: wie die Zahlen dieses Abschnitts entstehen. */
+  info?: ErklaerungText | null;
   /** Rechts in der Kopfzeile: Quellen, Zeitraum, Stand. */
   meta?: ReactNode;
   /** Ein Satz unter der Kopfzeile: was das Bild zeigt, woran es gemessen ist. */
@@ -29,7 +33,9 @@ export function Abschnitt({
     <section aria-labelledby={id} className="border-t border-hairline pt-4">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id={id} className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
-          {titel}
+          <MitErklaerung info={info} zu={titel}>
+            {titel}
+          </MitErklaerung>
         </h2>
         {meta ? <p className="text-[11px] text-faint">{meta}</p> : null}
       </div>
@@ -71,6 +77,8 @@ export type Kennzahl = {
   /** Wort statt Zahl (kleiner gesetzt). */
   art?: "wort";
   ton?: Ton | null;
+  /** Das "i" neben der Beschriftung — nur fuer hergeleitete Zahlen. */
+  info?: ErklaerungText | null;
 };
 
 /**
@@ -93,7 +101,11 @@ export function Kennzahlen({ zellen, klein = false }: { zellen: Kennzahl[]; klei
     >
       {zellen.map((z, i) => (
         <div key={z.label} className={klein ? (i > 0 ? "xl:border-l xl:border-hairline xl:pl-4" : "xl:pr-4") : i > 0 ? "lg:border-l lg:border-hairline lg:pl-5" : "lg:pr-5"}>
-          <dt className="mb-1 text-[12.5px] text-muted">{z.label}</dt>
+          <dt className="mb-1 text-[12.5px] text-muted">
+            <MitErklaerung info={z.info} zu={z.label}>
+              {z.label}
+            </MitErklaerung>
+          </dt>
           <dd>
             {z.wert != null ? (
               <span className="flex items-baseline gap-1">

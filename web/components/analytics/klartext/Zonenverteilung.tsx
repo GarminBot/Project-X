@@ -10,6 +10,7 @@
  */
 
 import { Kennzahlen } from "./Rahmen";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 
 export type ZonenGruppe = {
   name: string;
@@ -48,7 +49,7 @@ export default function Zonenverteilung({ gruppen }: { gruppen: ZonenGruppe[] })
       <div className="mb-5">
         <Kennzahlen
           zellen={[
-            { label: "Locker (Z1–Z2)", wert: `${locker}`, einheit: "%", notiz: "Richtwert 80 % (Seiler)", ton: locker >= 75 ? "gut" : locker >= 65 ? "warn" : "schlecht" },
+            { label: "Locker (Z1–Z2)", info: ERKLAERUNG.zeitInZonen(), wert: `${locker}`, einheit: "%", notiz: "Richtwert 80 % (Seiler)", ton: locker >= 75 ? "gut" : locker >= 65 ? "warn" : "schlecht" },
             { label: "Mitte (Z3)", wert: `${anteil(2)}`, einheit: "%", notiz: "die Grauzone — wenig Reiz, viel Ermüdung", ton: anteil(2) > 20 ? "warn" : null },
             { label: "Hart (Z4–Z5)", wert: `${hart}`, einheit: "%", notiz: "Richtwert 15–20 %" },
             { label: "Zeit mit Puls", wert: dauer(gesamt), notiz: `${alle.gemessen} Einheiten mit Zonen der Uhr${alle.geschaetzt ? `, ${alle.geschaetzt} nach Ø-Puls geschätzt` : ""}` },

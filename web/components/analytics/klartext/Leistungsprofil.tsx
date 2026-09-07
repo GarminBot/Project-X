@@ -15,6 +15,7 @@
 
 import { formatWert, glaetten } from "@/lib/svgChart";
 import { Kennzahlen, Legende, type Kennzahl } from "./Rahmen";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 import Zeitreihe from "./Zeitreihe";
 
 export type LeistungsEinheit = {
@@ -94,17 +95,18 @@ export default function Leistungsprofil({
 
   const zellen: Kennzahl[] = [
     { label: "FTP", wert: ftpWatts != null ? String(ftpWatts) : null, einheit: "W", leerGrund: "keine FTP", notiz: ftpWatts != null ? (vonGarmin ? "von Garmin" : "selbst eingetragen") : null },
-    { label: "Watt je Kilo", wert: wKg != null ? wKg.toFixed(2) : null, einheit: "W/kg", leerGrund: gewichtKg == null ? "kein Gewicht" : "keine FTP", notiz: wKg != null ? (wKg >= 4 ? "ambitioniert — ab 4.0" : wKg >= 3 ? "solide — 3.0 bis 4.0" : "Einstieg — unter 3.0") : null },
+    { label: "Watt je Kilo", info: ERKLAERUNG.wattProKg(), wert: wKg != null ? wKg.toFixed(2) : null, einheit: "W/kg", leerGrund: gewichtKg == null ? "kein Gewicht" : "keine FTP", notiz: wKg != null ? (wKg >= 4 ? "ambitioniert — ab 4.0" : wKg >= 3 ? "solide — 3.0 bis 4.0" : "Einstieg — unter 3.0") : null },
     { label: "Beste Fahrt", wert: beste ? String(beste.watts) : null, einheit: "W NP", leerGrund: "keine Messung", notiz: beste && ftpWatts ? `${Math.round((beste.watts / ftpWatts) * 100)} % der FTP · ${beste.title}` : (beste?.title ?? null) },
-    { label: "Schnitt", wert: schnitt != null ? String(schnitt) : null, einheit: "W NP", leerGrund: "keine Messung", notiz: schnitt != null ? `${gemessen.length} ${gemessen.length === 1 ? "Fahrt" : "Fahrten"} mit Messer` : null },
+    { label: "Schnitt", info: ERKLAERUNG.radSchnitt(), wert: schnitt != null ? String(schnitt) : null, einheit: "W NP", leerGrund: "keine Messung", notiz: schnitt != null ? `${gemessen.length} ${gemessen.length === 1 ? "Fahrt" : "Fahrten"} mit Messer` : null },
     {
       label: "Ø Intensität",
+      info: ERKLAERUNG.radIntensitaet(),
       wert: ifSchnitt != null ? ifSchnitt.toFixed(2) : null,
       einheit: "IF",
       leerGrund: ftpWatts ? "keine Messung" : "braucht die FTP",
       notiz: ifSchnitt != null ? (ifSchnitt < 0.75 ? "Grundlage — unter 0.75" : ifSchnitt < 0.85 ? "Tempo — 0.75 bis 0.85" : "hart — ab 0.85 der FTP") : null,
     },
-    { label: "Rad-Last, 7 Tage", wert: ftpWatts != null ? String(last7) : null, einheit: "TSS", leerGrund: "braucht die FTP", notiz: fahrten7 > 0 ? `${fahrten7} ${fahrten7 === 1 ? "Fahrt" : "Fahrten"} · h × IF² × 100` : "keine Fahrt mit Messer" },
+    { label: "Rad-Last, 7 Tage", info: ERKLAERUNG.radLast7(), wert: ftpWatts != null ? String(last7) : null, einheit: "TSS", leerGrund: "braucht die FTP", notiz: fahrten7 > 0 ? `${fahrten7} ${fahrten7 === 1 ? "Fahrt" : "Fahrten"} · h × IF² × 100` : "keine Fahrt mit Messer" },
   ];
 
   const werte = gemessen.map((e) => e.watts);

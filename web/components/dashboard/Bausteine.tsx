@@ -11,6 +11,7 @@
  */
 
 import type { ReactNode } from "react";
+import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
 
 /**
  * Ein waagrechter Messbalken mit beschrifteten Enden und der Zahl daneben.
@@ -27,6 +28,7 @@ export function Skala({
   rechtsLabel,
   titel,
   hinweis,
+  info,
 }: {
   wert: number | null;
   min: number;
@@ -37,11 +39,17 @@ export function Skala({
   rechtsLabel: string;
   titel: string;
   hinweis?: ReactNode;
+  /** Das "i" neben dem Titel: wie der Wert entsteht. */
+  info?: ErklaerungText | null;
 }) {
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-        <span className="text-[13px] font-medium text-ink">{titel}</span>
+        <span className="text-[13px] font-medium text-ink">
+          <MitErklaerung info={info} zu={titel}>
+            {titel}
+          </MitErklaerung>
+        </span>
         {hinweis ? <span className="text-[13px] text-muted">{hinweis}</span> : null}
       </div>
       <SkalaBalken wert={wert} min={min} max={max} anzeige={anzeige} linksLabel={linksLabel} rechtsLabel={rechtsLabel} titel={titel} />
@@ -170,6 +178,8 @@ export type BelegZelle = {
    * Gut oder Schlecht, erst der Vergleich mit einer Norm hat eines.
    */
   ton?: "gut" | "warn" | "schlecht";
+  /** Das "i" neben der Beschriftung — nur fuer hergeleitete Zahlen, nie fuer Messwerte. */
+  info?: ErklaerungText | null;
 };
 
 /**
@@ -194,7 +204,11 @@ export function BelegZeile({ titel, zellen }: { titel: string; zellen: BelegZell
             key={z.label}
             className={i > 0 ? "lg:border-l lg:border-hairline lg:pl-5" : "lg:pr-5"}
           >
-            <dt className="mb-1 text-[12.5px] text-muted">{z.label}</dt>
+            <dt className="mb-1 text-[12.5px] text-muted">
+              <MitErklaerung info={z.info} zu={z.label}>
+                {z.label}
+              </MitErklaerung>
+            </dt>
             <dd>
               {z.wert != null ? (
                 <span className="flex items-baseline gap-1">

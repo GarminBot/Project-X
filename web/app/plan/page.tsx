@@ -16,6 +16,7 @@
  */
 
 import { reizFenster } from "@/lib/intensitaet";
+import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { istBlockwoche } from "@/lib/zyklus";
 import { hartBudget } from "@/lib/skeleton";
 import Link from "next/link";
@@ -310,7 +311,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
   const saisonZellen: Kennzahl[] | null = saison
     ? [
-        { label: "Phase", wert: saison.label, art: "wort", notiz: saison.naechstePhaseAb ? `nächste Phase ab ${kurzDatum(saison.naechstePhaseAb)}` : null },
+        { label: "Phase", info: ERKLAERUNG.saisonPhase({ einsteiger: profile.level === "einsteiger" }), wert: saison.label, art: "wort", notiz: saison.naechstePhaseAb ? `nächste Phase ab ${kurzDatum(saison.naechstePhaseAb)}` : null },
         {
           label: saison.anker.kind === "trainingslager" ? "Trainingslager" : "Zielwettkampf",
           wert: saison.tageZumRenntag >= 0 ? String(saison.tageZumRenntag) : String(Math.abs(saison.tageZumRenntag)),
@@ -319,6 +320,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         },
         {
           label: "Aufbau",
+          info: ERKLAERUNG.aufbauWochen({ einsteiger: profile.level === "einsteiger", mx: profile.sport === "mx" || saison.anker.sport === "mx" }),
           wert: saison.aufbauWochen > 0 ? String(saison.aufbauWochen) : null,
           einheit: saison.aufbauWochen === 1 ? "Woche" : "Wochen",
           leerGrund: "Entlastung läuft",
@@ -566,6 +568,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   zellen={[
                     {
                       label: "Trefferquote",
+                      info: ERKLAERUNG.trefferquote(),
                       wert: bilanz.quote != null ? String(bilanz.quote) : null,
                       einheit: "%",
                       leerGrund: "keine Einheit geplant",
