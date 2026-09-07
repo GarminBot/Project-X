@@ -18,6 +18,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
+import pg from "pg";
 
 const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
 for (const zeile of ENV.split(String.fromCharCode(10))) {
@@ -33,6 +34,15 @@ process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 // keine Hintergrund-Laeufe ausloesen.
 delete process.env.CRON_SECRET;
 
+// Jede Abfrage mitschreiben, BEVOR db/index.ts seinen Pool baut — dieselbe
+// pg-Instanz, also greift der Patch auch dort (Muster aus einmalLaden.test.mjs).
+const gesehen = [];
+const originalQuery = pg.Pool.prototype.query;
+pg.Pool.prototype.query = function (q, ...rest) {
+  gesehen.push(typeof q === "string" ? q : (q?.text ?? ""));
+  return originalQuery.call(this, q, ...rest);
+};
+
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, healthMetrics, activities, meals, connections, healthkitSamples, healthkitSeries, healthkitSyncState } =
   await import("../db/schema.ts");
@@ -40,7 +50,7 @@ const { and, eq, sql } = await import("drizzle-orm");
 const { setzeZyklusEinwilligung, upsertConnection } = await import("../lib/repo.ts");
 const { parseSyncBatch } = await import("../lib/healthkit/batch.ts");
 const { verarbeiteSyncBatch, getSyncAppSpur } = await import("../lib/healthkit/verarbeite.ts");
-const { verfalleRohwerte, stundenBeginn } = await import("../lib/healthkit/tresor.ts");
+const { verfalleRohwerte, stundenBeginn, speichereSamples } = await import("../lib/healthkit/tresor.ts");
 const { POST, GET } = await import("../app/api/connections/apple-health/sync/route.ts");
 
 const Q = "HKQuantityTypeIdentifier";
@@ -165,6 +175,46 @@ test("Idempotenz, Abbildung, Stundenwerte, Sync-Zustand — derselbe Batch zweim
     assert.equal(spur.letzterLauf.trigger, "test");
     assert.equal(spur.letzterLauf.samples, samples.length);
     assert.equal(spur.letzterLauf.geraet, "iPhone15,2");
+  } finally {
+    await weg(userId);
+  }
+});
+
+test("Stundenwerte entstehen in EINER Anweisung je Batch, nicht drei je Stunde — 60 Stunden kosten keine 180 Abfragen", async () => {
+  const userId = await konto();
+  try {
+    // 60 Stunden Puls, je drei Werte: zwei von der Watch, einer vom iPhone.
+    const samples = [];
+    for (let h = 0; h < 60; h++) {
+      const tag = String(1 + Math.floor(h / 24)).padStart(2, "0");
+      const std = String(h % 24).padStart(2, "0");
+      samples.push(s(Q + "HeartRate", `2026-08-${tag}T${std}:05:00Z`, `2026-08-${tag}T${std}:05:00Z`, { value: 60 + h, unit: "count/min" }));
+      samples.push(s(Q + "HeartRate", `2026-08-${tag}T${std}:25:00Z`, `2026-08-${tag}T${std}:25:00Z`, { value: 70 + h, unit: "count/min" }));
+      samples.push(s(Q + "HeartRate", `2026-08-${tag}T${std}:45:00Z`, `2026-08-${tag}T${std}:45:00Z`, { value: 80 + h, unit: "count/min", sourceBundle: "com.apple.health.phone", sourceName: "iPhone" }));
+    }
+    const b = batch(samples);
+    const vorher = gesehen.length;
+    const out = await speichereSamples(userId, b.batch.samples, { tzOffsetMin: TZ, skipReasonFuer: () => null });
+    const abfragen = gesehen.length - vorher;
+    assert.equal(out.neu, 180);
+    assert.equal(out.verdichtet, 60);
+    assert.ok(abfragen <= 6, `${abfragen} Abfragen fuer 60 Stunden — vorher waren es 180 und mehr`);
+    const reihen = await db.select().from(healthkitSeries).where(eq(healthkitSeries.userId, userId));
+    assert.equal(reihen.length, 60);
+    // Semantik einer Stunde (Zuerich-Stunde = UTC-Stunde, Offset ganzzahlig):
+    // min/max/avg ueber alle drei, count 3, sum = Maximum der Quellensummen
+    // (Watch 60+70 gegen iPhone 80) — nicht 210.
+    const h0 = reihen.find((r) => r.hourStart.toISOString() === "2026-08-01T00:00:00.000Z");
+    assert.ok(h0, "Stunde 0 vorhanden");
+    assert.equal(h0.min, 60);
+    assert.equal(h0.max, 80);
+    assert.equal(h0.count, 3);
+    assert.equal(Math.round(h0.avg * 100) / 100, 70);
+    assert.equal(h0.sum, 130);
+    assert.equal(h0.unit, "count/min");
+    // Zweiter Lauf derselben Zeilen: Idempotenz, keine zweite Serienzeile.
+    await speichereSamples(userId, b.batch.samples, { tzOffsetMin: TZ, skipReasonFuer: () => null });
+    assert.equal(await zaehle(healthkitSeries, userId), 60);
   } finally {
     await weg(userId);
   }

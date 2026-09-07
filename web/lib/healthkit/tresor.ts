@@ -108,10 +108,7 @@ export async function speichereSamples(
     }
   }
 
-  for (const { type, hourStart } of stunden.values()) {
-    await verdichteStunde(userId, type, hourStart);
-    out.verdichtet++;
-  }
+  out.verdichtet = await verdichteStunden(userId, [...stunden.values()]);
   return out;
 }
 
@@ -132,7 +129,93 @@ function workoutOhneVerlauf(s: SyncSample): Record<string, unknown> | null {
  * min/max/avg laufen ueber alle Zeilen; ein Puls ist ein Puls, egal wer ihn
  * geschrieben hat.
  */
+export type StundenPaar = { type: string; hourStart: Date };
+
+// Hoechstens so viele Paare je Anweisung: 2 Parameter je Paar, Postgres
+// erlaubt 65535 — und ein einzelnes Statement soll lesbar im Log bleiben.
+const PAARE_JE_ANWEISUNG = 2000;
+
+/**
+ * Alle beruehrten Stunden in EINER Anweisung neu rechnen (je Block).
+ *
+ * Warum nicht Stunde fuer Stunde: der erste echte Sync vom iPhone (07.09.2026)
+ * brachte 2000 Rohzeilen in unter einer Sekunde in die Tabelle — und die
+ * Verdichtung danach lief mit drei Abfragen je Stunde in den 60-Sekunden-
+ * Deckel der Vercel-Function: 200 Stunden geschafft, dann abgeschossen, kein
+ * Sync-Zustand geschrieben, die App bekam "Zeitueberschreitung". Round-Trips
+ * sind hier der Preis, nicht die Datenmenge.
+ *
+ * Semantik unveraendert (siehe verdichteStundeEinzeln): min/max/avg/count
+ * ueber alle nicht uebersprungenen Zeilen, `sum` = Maximum der Summen je
+ * schreibender App, unit = max(unit). Eine Stunde, die keine gueltige Zeile
+ * mehr hat, verliert ihre Serienzeile.
+ */
+export async function verdichteStunden(userId: string, paare: StundenPaar[]): Promise<number> {
+  const eindeutig = new Map<string, StundenPaar>();
+  for (const p of paare) eindeutig.set(`${p.type}|${p.hourStart.toISOString()}`, p);
+  const liste = [...eindeutig.values()];
+  for (let i = 0; i < liste.length; i += PAARE_JE_ANWEISUNG) {
+    const block = liste.slice(i, i + PAARE_JE_ANWEISUNG);
+    const werte = sql.join(
+      block.map((p) => sql`(${p.type}::text, ${p.hourStart}::timestamptz)`),
+      sql`, `,
+    );
+    await db.execute(sql`
+      with paare(type, hour_start) as (values ${werte}),
+      je_quelle as (
+        select p.type, p.hour_start, coalesce(s.source_bundle, '') as q,
+               min(s.value) as mn, max(s.value) as mx, avg(s.value) as av, sum(s.value) as su,
+               count(*)::int as n, max(s.unit) as unit
+        from paare p
+        join healthkit_samples s
+          on s.user_id = ${userId} and s.type = p.type
+         and s.start_at >= p.hour_start and s.start_at < p.hour_start + interval '1 hour'
+         and s.skip_reason is null
+        group by p.type, p.hour_start, q
+      ),
+      agg as (
+        select type, hour_start,
+               min(mn) as min, max(mx) as max,
+               sum(av * n) / sum(n) as avg,
+               max(su) as sum,
+               sum(n)::int as count,
+               max(unit) as unit
+        from je_quelle
+        group by type, hour_start
+      )
+      insert into healthkit_series (user_id, type, hour_start, min, max, avg, sum, count, unit, updated_at)
+      select ${userId}, type, hour_start, min, max, avg, sum, count, unit, now() from agg
+      on conflict (user_id, type, hour_start) do update
+        set min = excluded.min, max = excluded.max, avg = excluded.avg, sum = excluded.sum,
+            count = excluded.count, unit = excluded.unit, updated_at = excluded.updated_at
+    `);
+    await db.execute(sql`
+      with paare(type, hour_start) as (values ${werte})
+      delete from healthkit_series hs
+      using paare p
+      where hs.user_id = ${userId} and hs.type = p.type and hs.hour_start = p.hour_start
+        and not exists (
+          select 1 from healthkit_samples s
+          where s.user_id = ${userId} and s.type = p.type
+            and s.start_at >= p.hour_start and s.start_at < p.hour_start + interval '1 hour'
+            and s.skip_reason is null
+        )
+    `);
+  }
+  return liste.length;
+}
+
+/** Eine einzelne Stunde — nur noch ein Wrapper um verdichteStunden. */
 export async function verdichteStunde(userId: string, type: string, hourStart: Date): Promise<void> {
+  await verdichteStunden(userId, [{ type, hourStart }]);
+}
+
+/**
+ * Die alte Einzel-Fassung — bleibt als lesbarer Beleg der Semantik stehen,
+ * die verdichteStunden in SQL nachbildet; nicht mehr aufgerufen.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+async function verdichteStundeEinzeln(userId: string, type: string, hourStart: Date): Promise<void> {
   const ende = new Date(hourStart.getTime() + STUNDE_MS);
   const [z] = await db
     .select({
@@ -207,7 +290,7 @@ export async function loescheSamples(userId: string, uuids: string[]): Promise<G
     const h = stundenBeginn(w.startAt, w.tzOffsetMin ?? 0);
     stunden.set(`${w.type}|${h.toISOString()}`, { type: w.type, hourStart: h });
   }
-  for (const { type, hourStart } of stunden.values()) await verdichteStunde(userId, type, hourStart);
+  await verdichteStunden(userId, [...stunden.values()]);
   return weg;
 }
 
@@ -293,14 +376,17 @@ export async function verfalleRohwerte(opts: { jetzt?: Date; maxZeilenProTyp?: n
       .where(and(eq(healthkitSamples.type, id), lt(healthkitSamples.endAt, grenze)))
       .groupBy(healthkitSamples.userId, healthkitSamples.tzOffsetMin, sql`3`)
       .limit(5000);
+    const jeAthlet = new Map<string, StundenPaar[]>();
     for (const h of stunden) {
       const lokal = new Date(h.stunde);
       // date_trunc lieferte die LOKALE Stunde als "UTC-Zeichenkette"; zurueck
       // auf den echten Zeitpunkt.
       const hourStart = new Date(lokal.getTime() - (h.tz ?? 0) * 60_000);
-      await verdichteStunde(h.userId, id, hourStart);
-      verdichtet++;
+      const liste = jeAthlet.get(h.userId) ?? [];
+      liste.push({ type: id, hourStart });
+      jeAthlet.set(h.userId, liste);
     }
+    for (const [athlet, paare] of jeAthlet) verdichtet += await verdichteStunden(athlet, paare);
     const weg = await db.execute(sql`
       delete from ${healthkitSamples}
       where ${healthkitSamples.id} in (

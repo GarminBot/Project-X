@@ -19,7 +19,10 @@ import { parseSyncBatch } from "@/lib/healthkit/batch";
 import { verarbeiteSyncBatch } from "@/lib/healthkit/verarbeite";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// 300 statt 60 (Pro): ein Sicherheitsnetz fuer grosse Erst-Syncs. Die Arbeit
+// selbst ist seit verdichteStunden schnell — vorher liefen drei Abfragen je
+// Stunde in den 60er-Deckel, und die App sah nur "Zeitueberschreitung".
+export const maxDuration = 300;
 
 /** Vercels Grenze fuer Anfragekoerper liegt bei ~4.5 MB; die App teilt bei 2 MB. */
 const MAX_BYTES = 4_000_000;
