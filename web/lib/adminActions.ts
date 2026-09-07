@@ -75,15 +75,15 @@ export async function deleteAthleteAction(formData: FormData) {
   const admin = await requireAdmin();
   const userId = formData.get("userId")?.toString() ?? "";
   const confirmEmail = formData.get("confirmEmail")?.toString().trim().toLowerCase() ?? "";
-  if (!userId) redirect("/admin?fehler=Kein+Konto+gewaehlt");
-  if (userId === admin.sub) redirect(`/admin?u=${userId}&fehler=${encodeURIComponent("Das eigene Admin-Konto kann nicht gelöscht werden.")}`);
+  if (!userId) redirect("/admin?loeschFehler=Kein+Konto+gewaehlt");
+  if (userId === admin.sub) redirect(`/admin?u=${userId}&loeschFehler=${encodeURIComponent("Das eigene Admin-Konto kann nicht gelöscht werden.")}`);
 
   const { listAthletes } = await import("./repo");
   const { loescheKontoUeberall } = await import("./supabase/konto");
   const konto = (await listAthletes()).find((a) => a.userId === userId);
-  if (!konto) redirect("/admin?fehler=Konto+nicht+gefunden");
+  if (!konto) redirect("/admin?loeschFehler=Konto+nicht+gefunden");
   if (konto.email.trim().toLowerCase() !== confirmEmail) {
-    redirect(`/admin?u=${userId}&fehler=${encodeURIComponent("Bestätigung stimmt nicht — bitte die E-Mail-Adresse des Kontos exakt eintippen.")}`);
+    redirect(`/admin?u=${userId}&loeschFehler=${encodeURIComponent("Bestätigung stimmt nicht — bitte die E-Mail-Adresse des Kontos exakt eintippen.")}`);
   }
 
   // Auch hier beide Seiten — siehe loescheEigenesKontoAction.

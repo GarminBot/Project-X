@@ -80,7 +80,7 @@ import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { formatUsd } from "@/lib/pricing";
 import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
-import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
+import AlleAufklappen from "@/components/admin/AlleAufklappen";
 import GarminKatalog from "@/components/GarminKatalog";
 import { GARMIN_KATALOG } from "@/lib/garminCatalog";
 import { alterInMinuten, alterText, briefingLage, tonKlasse, type Lage, type Ton } from "@/lib/briefingLage";
@@ -221,11 +221,60 @@ function morgenVorschau(
 // Ein Abschnitt in der Klartext-Sprache (wie auf /analytics): Haarlinie oben,
 // Titel in Kapitaelchen, ein Satz darunter — keine Karte mit Rahmen. Die
 // Signatur bleibt, damit keine der vielen Aufrufstellen angefasst werden muss.
-function Karte({ titel, unter, children, id }: { titel: string; unter?: string; children: React.ReactNode; id?: string }) {
+/**
+ * Ein Abschnitt der Admin-Seite: standardmaessig ZUGEKLAPPT, ein Klick auf
+ * die Kopfzeile oeffnet ihn. Fuenfundzwanzig Abschnitte offen untereinander
+ * waren die Seite, auf der man nichts fand (Wunsch vom 07.09.2026).
+ *
+ * `offen` gilt fuer GENAU EINEN Fall: die Seite kommt aus einer Aktion
+ * zurueck (Formular gespeichert, Konto geloescht, Frage an die Memory Engine),
+ * und die Rueckmeldung steht in diesem Abschnitt — zugeklappt saehe der Admin
+ * eine unveraenderte Seite und wuesste nicht, ob etwas passiert ist. Gemerkt
+ * wird sonst nichts: beim naechsten Laden ist alles wieder zu.
+ *
+ * Native <details>, kein Zustand: Formulare in einem offenen Abschnitt, die
+ * nur revalidieren statt umzuleiten (Einladungen), lassen ihn offen, weil
+ * React das open-Attribut nicht anfasst. Und Chrome klappt ein <details> von
+ * selbst auf, wenn die Seitensuche (Ctrl+F) darin etwas findet.
+ */
+function Karte({
+  titel,
+  unter,
+  children,
+  id,
+  offen,
+}: {
+  titel: string;
+  unter?: string;
+  children: React.ReactNode;
+  id?: string;
+  offen?: boolean;
+}) {
+  const anker = id ?? titel.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   return (
-    <Abschnitt id={id ?? titel.toLowerCase().replace(/[^a-z0-9]+/g, "-")} titel={titel} satz={unter}>
-      {children}
-    </Abschnitt>
+    <details id={anker} data-abschnitt open={offen || undefined} className="group py-4">
+      <summary className="flex cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden">
+        <svg
+          aria-hidden
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.5}
+          className="mt-[3px] h-3 w-3 shrink-0 text-faint transition-transform duration-150 ease-out group-open:rotate-90"
+        >
+          <path d="M4 2l4 4-4 4" />
+        </svg>
+        <span className="min-w-0">
+          <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint transition-colors group-hover:text-ink">
+            {titel}
+          </h2>
+          {unter ? (
+            <p className="mt-1 line-clamp-1 max-w-[80ch] text-[13px] leading-snug text-muted group-open:line-clamp-none">{unter}</p>
+          ) : null}
+        </span>
+      </summary>
+      <div className="pt-4">{children}</div>
+    </details>
   );
 }
 
@@ -257,10 +306,10 @@ const HERKUNFT_TEXT: Record<string, string> = {
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; geloescht?: string; probe?: string; alleVars?: string }>;
+  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; geloescht?: string; loeschFehler?: string; probe?: string; alleVars?: string }>;
 }) {
   const admin = await requireAdmin();
-  const { u, frage, nachricht, fehler, gespeichert, geloescht, probe, alleVars } = await searchParams;
+  const { u, frage, nachricht, fehler, gespeichert, geloescht, loeschFehler, probe, alleVars } = await searchParams;
 
   const athleten = await listAthletes();
   const orAktiv = openrouterAktiv();
@@ -558,6 +607,12 @@ export default async function AdminPage({
         </div>
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[12.5px] text-muted">Alle Abschnitte sind zugeklappt — ein Klick auf die Kopfzeile öffnet einen.</p>
+        <AlleAufklappen />
+      </div>
+
+      <div className="divide-y divide-hairline border-t border-hairline">
       <Karte
         titel="Hintergrund-Läufe"
         unter="Die Zahlen des jeweils LETZTEN Laufs. Werden Athleten vertagt, reicht ein Tick nicht mehr — dann ist Fan-out fällig, nicht vorher."
@@ -860,7 +915,7 @@ export default async function AdminPage({
         </p>
       </Karte>
 
-      <Karte titel="Memory Engine" unter="Welche Erinnerungen bei einer Anfrage tatsächlich mitgehen.">
+      <Karte titel="Memory Engine" unter="Welche Erinnerungen bei einer Anfrage tatsächlich mitgehen." offen={!!frage}>
         <form method="get" className="mb-3 flex gap-2">
           <input type="hidden" name="u" value={gewaehlt.userId} />
           <input
@@ -889,6 +944,7 @@ export default async function AdminPage({
       </Karte>
 
       <Karte
+        offen={!!nachricht}
         titel="Schnellantwort ohne KI"
         unter="Eingehende Nachrichten, die eindeutig aus Daten folgen, beantwortet der Coach ohne Modellaufruf. Für diesen Test wird angenommen, dass er zuletzt nach dem Empfinden gefragt hat."
       >
@@ -1625,6 +1681,7 @@ export default async function AdminPage({
 
       <Karte
         id="modellwahl"
+        offen={!!fehler || !!gespeichert || !!probe}
         titel="Modellwahl"
         unter={`Welches Modell für welche Aufgabe. Leer heisst: Vorgabe aus dem Code. ${
           orAktiv
@@ -1837,7 +1894,7 @@ export default async function AdminPage({
         </form>
       </Karte>
 
-      <Karte titel="Stellschrauben" unter="Gelten für alle Athleten. Leer lassen heisst: Vorgabe aus dem Code.">
+      <Karte titel="Stellschrauben" unter="Gelten für alle Athleten. Leer lassen heisst: Vorgabe aus dem Code." offen={!!fehler || !!gespeichert}>
         {fehler && (
           <p className="mb-3 border-l-2 border-rose-500 pl-3 text-[13px] text-ink">
             Nicht gespeichert — {fehler}
@@ -1897,6 +1954,7 @@ export default async function AdminPage({
       </Karte>
 
       <Karte
+        offen={alleVars === "1"}
         titel="Umgebungsvariablen"
         unter="Was gesetzt ist und ob die Form stimmt — Werte werden nie angezeigt."
       >
@@ -1962,9 +2020,13 @@ export default async function AdminPage({
       )}
 
       <Karte
+        offen={!!geloescht || !!loeschFehler}
         titel="Gefahrenzone: Konto löschen"
         unter="Löscht das gewählte Konto KOMPLETT und unwiderruflich — Profil, Verbindungen samt Tokens, Aktivitäten, Gesundheitsdaten, Pläne, Chat-Verlauf, Mahlzeiten, Gedächtnis, Wettkämpfe. Zur Bestätigung die E-Mail-Adresse des Kontos exakt eintippen."
       >
+        {loeschFehler && (
+          <p className="mb-3 border-l-2 border-rose-500 pl-3 text-[12.5px] text-ink">Nicht gelöscht — {loeschFehler}</p>
+        )}
         {geloescht && (
           <p className="mb-3 border-l-2 border-brand pl-3 text-[12.5px] text-ink">Konto {geloescht} wurde komplett gelöscht.</p>
         )}
@@ -1988,6 +2050,7 @@ export default async function AdminPage({
           </form>
         )}
       </Karte>
+      </div>
     </div>
   );
 }
