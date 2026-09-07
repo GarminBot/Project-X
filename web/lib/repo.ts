@@ -4,6 +4,7 @@
 import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
 import { schlafGuete } from "./engines/schlafGuete";
+import { istZyklusMemo } from "./zyklusMemo";
 import { db } from "@/db";
 import {
   ART9_HEALTH_FELDER,
@@ -1522,6 +1523,11 @@ export async function setzeZyklusEinwilligung(userId: string, erteilt: boolean):
   // traegt (der importiert lib/repo nicht, aber die Richtung soll klar bleiben).
   const { loescheZyklusSamples } = await import("./healthkit/tresor");
   await loescheZyklusSamples(userId);
+  // 1c. Was der Coach nach dem Check-in ins Gedaechtnis geschrieben hat.
+  // "Periode bleibt seit sechs Wochen aus" ist dieselbe Kategorie wie der
+  // Messwert, nur als Satz — und stand bis zum 07.09.2026 nach dem Widerruf
+  // weiter im Kontext jeder Nachricht (tests/zyklusMemoWiderruf.test.mjs).
+  await loescheZyklusMemos(userId);
   // 2. … dann erst die Einwilligung.
   await db
     .update(athleteProfiles)
@@ -3318,6 +3324,30 @@ export async function addMemoryEntry(userId: string, content: string, source = "
 
 export async function deleteMemoryEntry(userId: string, id: string) {
   await db.delete(memoryEntries).where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.id, id)));
+}
+
+/**
+ * Loescht alle Gedaechtnis-Eintraege, die Zyklusdaten tragen — Teil des
+ * Widerrufs (setzeZyklusEinwilligung). Die Erkennung liegt in
+ * lib/zyklusMemo.ts und ist dort ohne Datenbank pruefbar.
+ *
+ * Ueber ALLE Quellen (chat, coach-memo, manual, onboarding, pdf): Art. 9
+ * haengt am Inhalt, nicht daran, wer ihn getippt hat. Ein roher
+ * Onboarding-Freitext, der neben dem Zyklus auch anderes nennt, faellt
+ * damit ganz — bewusst: der Text ist in einem Satz neu gegeben, eine
+ * besondere Kategorie nach dem Widerruf nicht zurueckgeholt.
+ *
+ * Liefert die Anzahl, damit ein Aufrufer sie protokollieren kann.
+ */
+export async function loescheZyklusMemos(userId: string): Promise<number> {
+  const rows = await db
+    .select({ id: memoryEntries.id, content: memoryEntries.content })
+    .from(memoryEntries)
+    .where(eq(memoryEntries.userId, userId));
+  const ids = rows.filter((r) => istZyklusMemo(r.content)).map((r) => r.id);
+  if (ids.length === 0) return 0;
+  await db.delete(memoryEntries).where(and(eq(memoryEntries.userId, userId), inArray(memoryEntries.id, ids)));
+  return ids.length;
 }
 
 export type ConnectionProvider =
