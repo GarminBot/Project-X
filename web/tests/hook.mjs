@@ -26,8 +26,14 @@ const ERSATZ = {
   // Hintergrund-Takt prueft) mit einem SyntaxError, lange bevor ein Test
   // laeuft. Ein Stub muss vollstaendig sein, sonst verschiebt er den Fehler
   // nur an eine unverstaendlichere Stelle.
+  // restoreGarminSession ist STEUERBAR: setzt ein Test
+  // globalThis.__garminSitzung auf eine Funktion, bekommt der Uhr-Pfad deren
+  // Ergebnis (z.B. eine aufzeichnende SDK-Attrappe). Ohne die Funktion bleibt
+  // es beim bisherigen Fehler-Stub. So laesst sich lib/garminWorkouts.ts bis
+  // zum SDK-Aufruf hinunter pruefen, ohne ein echtes Garmin-Konto — die
+  // Vorher/Nachher-Belege fuer den Uhr-Umbau haengen daran.
   "/lib/garminConnect.ts":
-    "export async function garminRawGetAny(){return null} export async function garminRawGet(){return null} export async function restoreGarminSession(){return {error:'stub'}} export async function syncGarminForUser(){}" +
+    "export async function garminRawGetAny(){return null} export async function garminRawGet(){return null} export async function restoreGarminSession(userId){const f=globalThis.__garminSitzung;return f?f(userId):{error:'stub'}} export async function syncGarminForUser(){}" +
     // Die MFA- und Verbindungs-Funktionen kamen dazu, weil lib/actions.ts sie
     // importiert. Ohne sie scheitert JEDER Test, der actions.ts laedt, an
     // einem SyntaxError beim Instanziieren des Moduls — und zwar mit einer
