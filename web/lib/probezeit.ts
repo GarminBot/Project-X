@@ -14,13 +14,22 @@
 // Alles, was WIRKT (Sperren, Sync-Ende, Hinweis auf dem Dashboard), haengt an
 // COACH_PROBEZEIT_AKTIV=1 — standardmaessig AUS. Solange es keine
 // Bezahlschranke gibt (Stripe, /abo, Abo-Zustand in der Datenbank), darf nichts
-// scharf werden: die vier Bestandskonten haben setup_completed_at = Anmeldedatum
-// und waeren alle laengst "abgelaufen". Die LAGE selbst (probezeitLage) rechnet
+// scharf werden: die Bestandskonten haben setup_completed_at = Anmeldedatum und
+// waeren laengst "abgelaufen". Die LAGE selbst (probezeitLage) rechnet
 // unabhaengig vom Schalter, damit /admin sie schon heute zeigen kann.
 //
 // Bewusst eine Umgebungsvariable und kein /admin-Schalter: das Scharfschalten
 // ist ein Deploy-Ereignis, das mit dem Abo-Zustand zusammen kommen muss — ein
 // Klick auf einer Seite waere zu leicht versehentlich.
+//
+// ── FREISCHALTUNG (Entscheid des Betreibers, 07.09.2026) ───────────────────
+//
+// Konten, die vom Abo-Modell ausgenommen sind: dauerhaft (Betreiber, Familie)
+// oder bis zu einem Datum (ein Tester bekommt 60 Tage). Zwei Spalten auf
+// athlete_profiles: probezeit_frei_dauerhaft und probezeit_frei_bis. Eine
+// Freischaltung ist fuer die Gates dasselbe wie ein aktives Abo — nichts ruht,
+// kein Hinweis. Laeuft sie ab, gilt wieder die normale Lage aus dem Anker.
+// Neue Konten bekommen KEINE Freischaltung, ausser der Betreiber sagt es.
 //
 // ── WAS SPAETER DAZUKOMMT (Infrastruktur Phase 5) ──────────────────────────
 //
@@ -35,12 +44,24 @@ export const PROBEZEIT_TAGE = 30;
 export const HINWEIS_AB_TAG = 23;
 /** D3a: so lange laeuft der Sync nach dem Ende weiter — ein spaeter Abschluss hat dann keine Luecke. */
 export const SYNC_NACHLAUF_TAGE = 14;
+/** Eine befristete Freischaltung kuendigt sich so viele Tage vorher an — dieselbe Spanne wie D4a. */
+export const FREISCHALTUNG_HINWEIS_TAGE = PROBEZEIT_TAGE - HINWEIS_AB_TAG;
 
 export type ProbezeitLage =
   /** setup_completed_at ist leer — die Einrichtung ist nicht abgeschlossen, es laufen keine Probetage. */
   | { status: "keine-einrichtung" }
   /** Abo aktiv (Phase 5) — die Probezeit ist ohne Bedeutung. */
   | { status: "abo" }
+  /** Vom Abo-Modell ausgenommen: dauerhaft (bis = null) oder bis zu einem Tag. */
+  | {
+      status: "freigeschaltet";
+      /** Letzter freigeschalteter Tag (ISO) — null heisst dauerhaft. */
+      bis: string | null;
+      /** Tage NACH heute bis zum Ende; null bei dauerhaft. */
+      verbleibend: number | null;
+      /** Das Ende steht kurz bevor — Hinweis wie bei D4a. */
+      hinweis: boolean;
+    }
   | {
       status: "laeuft";
       /** 1-basiert, in der Zeitzone des Athleten. */
@@ -74,10 +95,20 @@ function tageZwischen(vonIso: string, bisIso: string): number {
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000);
 }
 
+function alsDatum(wert: Date | string | null | undefined): Date | null {
+  if (wert == null) return null;
+  const d = wert instanceof Date ? wert : new Date(wert);
+  return Number.isFinite(d.getTime()) ? d : null;
+}
+
 export type ProbezeitAnker = {
   setupCompletedAt: Date | string | null | undefined;
   /** Zeitzone des Athleten — Tag 1 beginnt an SEINEM Kalendertag, nicht in UTC. */
   timezone?: string | null;
+  /** Freischaltung bis zu diesem Tag (einschliesslich); null = keine befristete Freischaltung. */
+  freiBis?: Date | string | null;
+  /** Dauerhaft vom Abo-Modell ausgenommen. */
+  freiDauerhaft?: boolean | null;
 };
 
 /**
@@ -86,15 +117,29 @@ export type ProbezeitAnker = {
  * `heute` als ISO-Tag in der Zeitzone des Athleten; fehlt es, gilt sein
  * heutiger Tag. Die Rechnung laeuft ueber Kalendertage (Date.UTC-Arithmetik
  * auf ISO-Daten), damit die Zeitumstellung keinen Tag verschluckt.
+ *
+ * Reihenfolge: Abo, dann Freischaltung, dann die Probezeit aus dem Anker. Eine
+ * ABGELAUFENE befristete Freischaltung zaehlt nicht mehr — dann gilt wieder,
+ * was der Anker sagt (bei einem Bestandskonto: abgelaufen).
  */
 export function probezeitLage(p: ProbezeitAnker & { heute?: string; aboAktiv?: boolean }): ProbezeitLage {
   if (p.aboAktiv) return { status: "abo" };
-  if (p.setupCompletedAt == null) return { status: "keine-einrichtung" };
-  const anker = p.setupCompletedAt instanceof Date ? p.setupCompletedAt : new Date(p.setupCompletedAt);
-  if (!Number.isFinite(anker.getTime())) return { status: "keine-einrichtung" };
+  const heute = p.heute ?? todayIsoIn(p.timezone);
+
+  if (p.freiDauerhaft) return { status: "freigeschaltet", bis: null, verbleibend: null, hinweis: false };
+  const freiBis = alsDatum(p.freiBis);
+  if (freiBis) {
+    const bisIso = zonenTeile(freiBis, p.timezone).iso;
+    if (heute <= bisIso) {
+      const verbleibend = tageZwischen(heute, bisIso);
+      return { status: "freigeschaltet", bis: bisIso, verbleibend, hinweis: verbleibend <= FREISCHALTUNG_HINWEIS_TAGE };
+    }
+  }
+
+  const anker = alsDatum(p.setupCompletedAt);
+  if (!anker) return { status: "keine-einrichtung" };
 
   const start = zonenTeile(anker, p.timezone).iso;
-  const heute = p.heute ?? todayIsoIn(p.timezone);
   // Tag 1 ist der Kalendertag des Abschlusses. Ein Abschluss "in der Zukunft"
   // (Uhr-Schiefstand) zaehlt als Tag 1, nicht als Tag 0.
   const tag = Math.max(1, tageZwischen(start, heute) + 1);
@@ -127,6 +172,7 @@ export function syncRuht(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process.e
 /** D4a: der Hinweis auf dem Dashboard — nur mit Schalter, sonst saehen die Bestandskonten "abgelaufen". */
 export function hinweisAnzeigen(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process.env): boolean {
   if (!probezeitAktiv(env)) return false;
+  if (lage.status === "freigeschaltet") return lage.hinweis;
   return (lage.status === "laeuft" && lage.hinweis) || lage.status === "abgelaufen";
 }
 
@@ -138,6 +184,15 @@ export function hinweisAnzeigen(lage: ProbezeitLage, env: NodeJS.ProcessEnv = pr
 export const PROBEZEIT_SPERRTEXT =
   "Deine 30 Tage Probezeit sind vorbei. Dein Plan, deine Daten und die Auswertungen bleiben lesbar — der Coach pausiert, bis ein Abo aktiv ist.";
 
+/** "7 Tage" — Nominativ (noch 7 Tage). */
+function tagText(n: number): string {
+  return `${n} ${n === 1 ? "Tag" : "Tage"}`;
+}
+/** "7 Tagen" — Dativ (in 7 Tagen, seit 7 Tagen). */
+function tagenText(n: number): string {
+  return `${n} ${n === 1 ? "Tag" : "Tagen"}`;
+}
+
 /** Text fuer den Dashboard-Hinweis (D4a) und die Admin-Zeile. */
 export function probezeitText(lage: ProbezeitLage): string {
   switch (lage.status) {
@@ -145,29 +200,43 @@ export function probezeitText(lage: ProbezeitLage): string {
       return "Probezeit nicht gestartet — die Einrichtung ist nicht abgeschlossen.";
     case "abo":
       return "Abo aktiv.";
+    case "freigeschaltet":
+      if (lage.bis == null) return "Freigeschaltet — dauerhaft, ohne Probezeit und ohne Abo.";
+      return lage.hinweis
+        ? `Dein Gratiszugang endet ${lage.verbleibend === 0 ? "heute" : `in ${tagenText(lage.verbleibend ?? 0)}`} (${lage.bis}) — danach pausiert der Coach, bis ein Abo aktiv ist.`
+        : `Freigeschaltet bis ${lage.bis} (noch ${tagText(lage.verbleibend ?? 0)}).`;
     case "laeuft":
       return lage.verbleibend === 0
         ? `Heute ist der letzte Tag deiner Probezeit (Tag ${lage.tag} von ${PROBEZEIT_TAGE}).`
-        : `Noch ${lage.verbleibend} ${lage.verbleibend === 1 ? "Tag" : "Tage"} Probezeit (Tag ${lage.tag} von ${PROBEZEIT_TAGE}).`;
+        : `Noch ${tagText(lage.verbleibend)} Probezeit (Tag ${lage.tag} von ${PROBEZEIT_TAGE}).`;
     case "abgelaufen":
-      return `Probezeit seit ${lage.seitTagen} ${lage.seitTagen === 1 ? "Tag" : "Tagen"} abgelaufen — der Coach pausiert${lage.syncLaeuft ? `, der Sync laeuft noch bis ${lage.syncBis}` : ", der Sync ruht"}.`;
+      return `Probezeit seit ${tagenText(lage.seitTagen)} abgelaufen — der Coach pausiert${lage.syncLaeuft ? `, der Sync laeuft noch bis ${lage.syncBis}` : ", der Sync ruht"}.`;
   }
 }
 
 // ── Die Anbindung an die Datenbank ─────────────────────────────────────────
 //
-// Zwischengespeichert wie istOhneLimit (60 s): die Frage kommt bei JEDER
-// Chat-Nachricht und jedem proaktiven Lauf. Gespeichert wird der ANKER (zwei
-// Profilspalten), nicht die Entscheidung — der Schalter wird jedes Mal frisch
-// gelesen, und der Tag kippt nur einmal am Tag. Zustand ausserhalb der
-// Datenbank ist hier begruendet: er verfaellt nach einer Minute und kann
-// hoechstens einen Sperr-Beginn um eine Minute verzoegern.
+// Zwischengespeichert (60 s): die Frage kommt bei JEDER Chat-Nachricht und
+// jedem proaktiven Lauf. Gespeichert wird der ANKER (vier Profilspalten), nicht
+// die Entscheidung — der Schalter wird jedes Mal frisch gelesen, und der Tag
+// kippt nur einmal am Tag. Zustand ausserhalb der Datenbank ist hier
+// begruendet: er verfaellt nach einer Minute und kann hoechstens einen
+// Sperr-Beginn um eine Minute verzoegern.
 //
 // MIT SCHALTER AUS KOSTET DAS NICHTS: dann wird die Datenbank gar nicht erst
 // gefragt. Genau das ist der Sinn des Standardwerts — kein einziger Aufruf
 // mehr, solange die Bezahlschranke nicht existiert.
 
-const ankerCache = new Map<string, { wert: { setupCompletedAt: Date | null; timezone: string | null } | null; bis: number }>();
+type GespeicherterAnker = {
+  setupCompletedAt: Date | null;
+  timezone: string | null;
+  freiBis: Date | null;
+  freiDauerhaft: boolean;
+};
+
+// Zustand ausserhalb der Datenbank, begruendet (siehe oben): 60 Sekunden je
+// Invocation, verfaellt von selbst, verzoegert hoechstens einen Sperr-Beginn.
+const ankerCache = new Map<string, { wert: GespeicherterAnker | null; bis: number }>();
 const ANKER_CACHE_MS = 60_000;
 
 export async function probezeitFuer(userId: string, env: NodeJS.ProcessEnv = process.env): Promise<ProbezeitLage | null> {

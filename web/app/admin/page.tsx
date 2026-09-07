@@ -53,6 +53,7 @@ import {
   STANDARD_ENGINE_SETTINGS,
 } from "@/lib/engines/settings";
 import {
+  setzeFreischaltungAction,
   deleteAthleteAction,
   resetAllModelsAction,
   resetEngineSettingsAction,
@@ -75,7 +76,7 @@ import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { currentTimeIn, todayIsoIn } from "@/lib/time";
 import { leseNutzungsReport } from "@/lib/usage";
-import { bewerte, BUDGET_USD, gesamtlage, NOTBREMSE_FAKTOR } from "@/lib/budget";
+import { bewerte, BUDGET_USD, gesamtlage, NOTBREMSE_FAKTOR, NOTBREMSE_USD } from "@/lib/budget";
 import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { formatUsd } from "@/lib/pricing";
 import { modellKurz } from "@/lib/modelRouting";
@@ -736,7 +737,12 @@ export default async function AdminPage({
                 // Probezeit (lib/probezeit.ts): die Lage rechnet immer, WIRKEN tut sie
                 // nur mit COACH_PROBEZEIT_AKTIV=1 — deshalb steht der Schalterzustand
                 // dabei, sonst liest man "abgelaufen" als Sperre.
-                const pz = probezeitLage({ setupCompletedAt: a.setupCompletedAt, timezone: a.zeitzone });
+                const pz = probezeitLage({
+                  setupCompletedAt: a.setupCompletedAt,
+                  timezone: a.zeitzone,
+                  freiBis: a.probezeitFreiBis,
+                  freiDauerhaft: a.probezeitFreiDauerhaft,
+                });
                 const l = laufLage(a);
                 const q = quellenLage(a);
                 return (
@@ -760,6 +766,24 @@ export default async function AdminPage({
                           {probezeitAktiv() ? "" : " · Schalter aus, ohne Wirkung"}
                         </div>
                       )}
+                      {/* Freischaltung vom Abo-Modell (lib/probezeit.ts) — nur hier, nie von der
+                          App selbst. Drei Knoepfe statt eines Datumsfelds: die zwei Faelle, die es
+                          gibt (dauerhaft, 60 Tage fuer einen Tester), und der Rueckweg. */}
+                      <form action={setzeFreischaltungAction} className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                        <input type="hidden" name="userId" value={a.userId} />
+                        <span className="text-faint">Freischaltung:</span>
+                        <button name="art" value="dauerhaft" className="rounded-full border border-hairline px-2.5 py-0.5 text-ink transition-colors hover:bg-surface-2">
+                          dauerhaft
+                        </button>
+                        <button name="art" value="tage60" className="rounded-full border border-hairline px-2.5 py-0.5 text-ink transition-colors hover:bg-surface-2">
+                          60 Tage
+                        </button>
+                        {pz.status === "freigeschaltet" && (
+                          <button name="art" value="aufheben" className="rounded-full border border-hairline px-2.5 py-0.5 text-ink transition-colors hover:bg-surface-2">
+                            aufheben
+                          </button>
+                        )}
+                      </form>
                       {a.planFehler && (
                         <div className="mt-0.5 text-[12.5px] text-rose-600 dark:text-rose-400">
                           {/* MIT Versuchsdatum: der Fehler betrifft den vollstaendigen
@@ -1335,8 +1359,8 @@ export default async function AdminPage({
             </div>
             {gesamt.anteil >= 1 && (
               <p className="mt-2 border-l-2 border-rose-500 pl-3 text-[12.5px] text-ink">
-                Grenze erreicht: alles laeuft auf dem guenstigsten Modell, ungefragte Nachrichten pausieren. Aendern
-                ueber COACH_GESAMT_BUDGET_USD.
+                Grenze erreicht: KEIN Modellaufruf mehr — Chat, Nachrichten, Bilder, Recherche und Plan stehen, bis
+                der Monat wechselt oder COACH_GESAMT_BUDGET_USD steigt.
               </p>
             )}
           </div>
@@ -1390,18 +1414,14 @@ export default async function AdminPage({
       {nutzung && (
         <Karte
           titel="Kosten und Modellverteilung"
-          unter={`Laufender Monat. Notbremse ab dem ${NOTBREMSE_FAKTOR}-fachen von ${formatUsd(BUDGET_USD)} je Athlet; Drosselstufen und Tageslimit sind seit dem 22.08.2026 ausser Betrieb (lib/budget.ts).`}
+          unter={`Laufender Monat. Notbremse je Athlet bei ${formatUsd(NOTBREMSE_USD)} (${NOTBREMSE_FAKTOR}-faches von ${formatUsd(BUDGET_USD)}), fuer ALLE Konten; keine Drosselstufen (lib/budget.ts).`}
         >
           {(() => {
             const lage = bewerte({ monatUsd: nutzung.monatUsd, tagUsd: nutzung.tagUsd, chatHeute: 0 });
             const prozent = Math.round(lage.anteil * 100);
-            const farbe = lage.erschoepft
-              ? "bg-rose-500"
-              : lage.sonnetGesperrt
-                ? "bg-amber-500"
-                : lage.kurzfassen
-                  ? "bg-yellow-400"
-                  : "bg-brand";
+            // Gelb ab 80 % der NOTBREMSE — nicht des Budgets: das Budget ist die
+            // Bezugsgroesse der Anzeige, gesperrt wird erst beim Zehnfachen.
+            const farbe = lage.erschoepft ? "bg-rose-500" : lage.anteil >= NOTBREMSE_FAKTOR * 0.8 ? "bg-amber-500" : "bg-brand";
             return (
               <div className="space-y-4 text-[13.5px]">
                 <div>
@@ -1417,12 +1437,10 @@ export default async function AdminPage({
                   <p className="mt-1 text-[12.5px] text-muted">
                     {prozent}% —{" "}
                     {lage.erschoepft
-                      ? "Budget aufgebraucht: nur noch eine Antwort pro Tag."
-                      : lage.sonnetGesperrt
-                        ? "über 80%: Sonnet gesperrt — betrifft nur die CODE-VORGABE der Pfade, die gerade nicht über OpenRouter laufen (dort Haiku statt Sonnet). Eine ausdrückliche Modellwahl und COACH_CHAT_MODEL bleiben unberührt, ebenso die OpenRouter-Vorgaben."
-                        : lage.kurzfassen
-                          ? "über 60%: Antworten werden gekürzt."
-                          : "im normalen Bereich."}
+                      ? `Notbremse greift (ueber ${formatUsd(NOTBREMSE_USD)}): nur noch eine Antwort pro Tag, keine ungefragten Nachrichten.`
+                      : lage.anteil >= NOTBREMSE_FAKTOR * 0.8
+                        ? `nah an der Notbremse (${formatUsd(NOTBREMSE_USD)}) — bis dahin laeuft alles normal, keine Drosselung.`
+                        : `im normalen Bereich — Notbremse bei ${formatUsd(NOTBREMSE_USD)}, bis dahin keine Drosselung.`}
                   </p>
                 </div>
 

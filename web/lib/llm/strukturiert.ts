@@ -34,6 +34,7 @@ import { openrouterGrundgeruest } from "./openrouterBody";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop } from "./aufruf";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, fristMs, spurLoggen, spurFehler, BudgetUeberschritten } from "./kontext";
+import { sperreBeiGesamtbudget } from "../budget";
 import { sicherungOffen, meldeErfolg, meldeFehlschlag, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import type { SystemBlock } from "./aufruf";
 
@@ -197,6 +198,9 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
   if (!budgetPruefen(a.label, a.notwendig !== false)) {
     throw new BudgetUeberschritten(a.label, 0, 0);
   }
+  // Harte Notbremse der Installation (lib/budget.ts): KEIN Weg zum Modell
+  // fuehrt an ihr vorbei — auch nicht ueber Bilder, Recherche, PDF oder Plan.
+  await sperreBeiGesamtbudget(a.label);
   if (anbieterVon(a.model) !== "anthropic") return ueberOpenRouterMitRueckfall(a);
   const t0 = Date.now();
   const client = new Anthropic();

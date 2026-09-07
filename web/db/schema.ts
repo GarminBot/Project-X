@@ -330,6 +330,10 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Monat) — gemessen am 03.09.2026 lag das teuerste Konto bei 0.196 $. Das
   // Flag ist die Zusage fuer den Fall, dass jemand die Stufen wieder
   // einschaltet oder die Notbremse senkt.
+  // OHNE WIRKUNG seit dem 07.09.2026: die Notbremsen gelten fuer alle Konten
+  // (lib/budget.ts), und die Freischaltung vom Abo-Modell hat ihre eigenen
+  // Spalten (probezeit_frei_*). Die Spalte faellt in einem eigenen Schritt —
+  // Regel: erst der Code, der sie nicht mehr kennt, dann der Drop.
   ohneBudgetlimit: boolean("ohne_budgetlimit").notNull().default(false),
   // Wunsch-Reihenfolge der Datenquellen ("Garmin" vor "Polar" vor "Strava"…).
   // null = die Werkseinstellung aus lib/sourcePriority.ts, also für alle
@@ -445,6 +449,14 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Von der Athletin gemeldete aerztliche Klaerung (update_athlete_settings).
   // Liegt sie NACH reds_verdacht_seit, ist die Anzeige wieder sichtbar.
   koerperkompositionGeklaertAm: timestamp("koerperkomposition_geklaert_am", { withTimezone: true }),
+  /**
+   * Freischaltung vom Abo-Modell (Entscheid des Betreibers, 07.09.2026;
+   * lib/probezeit.ts): dauerhaft fuer Betreiber- und Familienkonten, befristet
+   * fuer einen Tester. Setzt NUR der Betreiber ueber /admin — die App nie.
+   * Eine Freischaltung wirkt fuer die Gates wie ein aktives Abo.
+   */
+  probezeitFreiDauerhaft: boolean("probezeit_frei_dauerhaft").notNull().default(false),
+  probezeitFreiBis: timestamp("probezeit_frei_bis", { withTimezone: true }),
 });
 
 export type WakeState = {

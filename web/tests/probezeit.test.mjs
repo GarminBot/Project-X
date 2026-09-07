@@ -1,5 +1,6 @@
 // Probezeit — die eine Quelle der Wahrheit fuer "Tag X von 30" (Punkte 3-5
-// der Datenmodell-Session, 07.09.2026).
+// der Datenmodell-Session, 07.09.2026), plus die Freischaltung vom Abo-Modell
+// (Entscheid des Betreibers, gleicher Tag).
 //
 // ── WAS AUF DEM SPIEL STEHT ────────────────────────────────────────────────
 // setup_completed_at wurde beim Abschluss gesetzt und nirgends gelesen. D3a
@@ -7,9 +8,10 @@
 // (Restlaufzeit ab Tag 23) standen als Entscheidung fest, nicht im Code.
 //
 // Die wichtigste Zusage hier ist die NEGATIVE: ohne COACH_PROBEZEIT_AKTIV=1
-// darf NICHTS wirken — die vier Bestandskonten tragen ihr Anmeldedatum als
-// Anker und waeren laengst "abgelaufen". Ein Schalter, der versehentlich
-// greift, sperrt sie alle in einem Deploy aus.
+// darf NICHTS wirken — die Bestandskonten tragen ihr Anmeldedatum als Anker
+// und waeren laengst "abgelaufen". Ein Schalter, der versehentlich greift,
+// sperrt sie alle in einem Deploy aus. Und die zweite: ein freigeschaltetes
+// Konto (dauerhaft oder befristet) ist fuer die Gates ein Abo — nichts ruht.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -31,6 +33,7 @@ const {
   PROBEZEIT_TAGE,
   HINWEIS_AB_TAG,
   SYNC_NACHLAUF_TAGE,
+  FREISCHALTUNG_HINWEIS_TAGE,
   PROBEZEIT_SPERRTEXT,
   probezeitLage,
   probezeitAktiv,
@@ -65,6 +68,7 @@ test("die Lage — Kalendertage in der Zone des Athleten", async (t) => {
     assert.equal(PROBEZEIT_TAGE, 30);
     assert.equal(HINWEIS_AB_TAG, 23);
     assert.equal(SYNC_NACHLAUF_TAGE, 14);
+    assert.equal(FREISCHALTUNG_HINWEIS_TAGE, 7);
   });
 
   await t.test("Tag 1 ist der Tag des Abschlusses, Tag 22 ohne Hinweis", () => {
@@ -125,6 +129,65 @@ test("die Lage — Kalendertage in der Zone des Athleten", async (t) => {
   });
 });
 
+test("Freischaltung — ein Abo ohne Rechnung", async (t) => {
+  // Bestandskonto: Anker 60 Tage alt, waere laengst abgelaufen.
+  const alt = { ...ANKER, heute: tag(60) };
+
+  await t.test("dauerhaft: nichts ruht, kein Hinweis, egal wie alt der Anker", () => {
+    const l = probezeitLage({ ...alt, freiDauerhaft: true });
+    assert.equal(l.status, "freigeschaltet");
+    assert.equal(l.bis, null);
+    assert.equal(modellRuht(l, AN), false);
+    assert.equal(syncRuht(l, AN), false);
+    assert.equal(hinweisAnzeigen(l, AN), false);
+    assert.match(probezeitText(l), /dauerhaft/);
+  });
+
+  await t.test("befristet, 60 Tage: freigeschaltet, ohne Hinweis", () => {
+    const l = probezeitLage({ ...alt, freiBis: new Date(`${tag(60 + 60)}T10:00:00Z`) });
+    assert.equal(l.status, "freigeschaltet");
+    assert.equal(l.bis, tag(120));
+    assert.equal(l.verbleibend, 60);
+    assert.equal(l.hinweis, false);
+    assert.equal(hinweisAnzeigen(l, AN), false);
+    assert.match(probezeitText(l), /Freigeschaltet bis .* \(noch 60 Tage\)/);
+  });
+
+  await t.test("die letzten 7 Tage kuendigen sich an, der letzte Tag zaehlt noch", () => {
+    const l7 = probezeitLage({ ...alt, freiBis: new Date(`${tag(67)}T10:00:00Z`) });
+    assert.equal(l7.verbleibend, 7);
+    assert.equal(l7.hinweis, true);
+    assert.equal(hinweisAnzeigen(l7, AN), true);
+    assert.equal(hinweisAnzeigen(l7, AUS), false, "ohne Schalter kein Hinweis");
+    assert.match(probezeitText(l7), /Gratiszugang endet in 7 Tagen/);
+    const l0 = probezeitLage({ ...alt, freiBis: new Date(`${tag(60)}T10:00:00Z`) });
+    assert.equal(l0.status, "freigeschaltet", "der letzte Tag ist einschliesslich");
+    assert.equal(l0.verbleibend, 0);
+    assert.match(probezeitText(l0), /endet heute/);
+  });
+
+  await t.test("abgelaufene Freischaltung: es gilt wieder der Anker — hier abgelaufen", () => {
+    const l = probezeitLage({ ...alt, freiBis: new Date(`${tag(59)}T10:00:00Z`) });
+    assert.equal(l.status, "abgelaufen");
+    assert.equal(modellRuht(l, AN), true);
+  });
+
+  await t.test("die Zeitzone gilt auch fuer das Ende: 23:30Z am 6.11. ist in Zuerich (Winterzeit, +1) schon der 7.11.", () => {
+    const bis = new Date("2026-11-06T23:30:00Z");
+    assert.equal(probezeitLage({ ...ANKER, heute: "2026-11-07", freiBis: bis }).status, "freigeschaltet");
+    assert.equal(probezeitLage({ ...ANKER, heute: "2026-11-07", freiBis: bis, timezone: "UTC" }).status, "abgelaufen");
+  });
+
+  await t.test("Freischaltung schlaegt 'keine Einrichtung' — die Zeile auf /admin sagt dann das Wichtigere", () => {
+    assert.equal(probezeitLage({ setupCompletedAt: null, heute: tag(1), freiDauerhaft: true }).status, "freigeschaltet");
+  });
+
+  await t.test("kaputte Werte sind keine Freischaltung", () => {
+    assert.equal(probezeitLage({ ...alt, freiBis: "kein datum" }).status, "abgelaufen");
+    assert.equal(probezeitLage({ ...alt, freiDauerhaft: false, freiBis: null }).status, "abgelaufen");
+  });
+});
+
 test("ohne Schalter wirkt NICHTS — auch nicht bei 'abgelaufen'", async (t) => {
   const abgelaufen = probezeitLage({ ...ANKER, heute: tag(60) });
   const kurzVorEnde = probezeitLage({ ...ANKER, heute: tag(25) });
@@ -157,10 +220,11 @@ const { db } = await import("../db/index.ts");
 const { users, athleteProfiles } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 const { darfChatten, darfProaktiv } = await import("../lib/budget.ts");
+const { setzeProbezeitFreischaltung } = await import("../lib/repo.ts");
 
 const vorTagen = (n) => new Date(Date.now() - n * 86_400_000);
 
-async function konto(setupVorTagen) {
+async function konto(setupVorTagen, extra = {}) {
   const [u] = await db
     .insert(users)
     .values({ email: `probe-${randomUUID()}@test.local`, name: "Probe" })
@@ -172,6 +236,7 @@ async function konto(setupVorTagen) {
     coachIntroCompleted: true,
     timezone: "Europe/Zurich",
     setupCompletedAt: setupVorTagen == null ? null : vorTagen(setupVorTagen),
+    ...extra,
   });
   return u.id;
 }
@@ -181,10 +246,12 @@ test("die Gates: Chat, proaktiv, Sync — mit und ohne Schalter", async (t) => {
   const imNachlauf = await konto(35);
   const mittendrin = await konto(10);
   const ohneEinrichtung = await konto(null);
+  const dauerhaftFrei = await konto(60, { probezeitFreiDauerhaft: true });
+  const befristetFrei = await konto(60, { probezeitFreiBis: vorTagen(-60) });
+  const freiAbgelaufen = await konto(60, { probezeitFreiBis: vorTagen(1) });
+  const alle = [laengstVorbei, imNachlauf, mittendrin, ohneEinrichtung, dauerhaftFrei, befristetFrei, freiAbgelaufen];
   t.after(async () => {
-    for (const uid of [laengstVorbei, imNachlauf, mittendrin, ohneEinrichtung]) {
-      await db.delete(users).where(eq(users.id, uid));
-    }
+    for (const uid of alle) await db.delete(users).where(eq(users.id, uid));
     delete process.env.COACH_PROBEZEIT_AKTIV;
     probezeitCacheLeeren();
   });
@@ -212,8 +279,10 @@ test("die Gates: Chat, proaktiv, Sync — mit und ohne Schalter", async (t) => {
     assert.equal((await probezeitSperre(laengstVorbei))?.status, "abgelaufen");
   });
 
-  await t.test("der Gesundheitsalarm bleibt erlaubt — Schweigen kann schaden", async () => {
-    assert.equal((await darfProaktiv(laengstVorbei, "alert")).erlaubt, true);
+  await t.test("der Gesundheitsalarm ist NICHT ausgenommen (Entscheid 07.09.2026)", async () => {
+    const alarm = await darfProaktiv(laengstVorbei, "alert");
+    assert.equal(alarm.erlaubt, false);
+    assert.match(alarm.nachricht, /Probezeit abgelaufen — alert/);
   });
 
   await t.test("35 Tage: Modell gesperrt, Sync laeuft noch (D3a: 14 Tage Nachlauf)", async () => {
@@ -233,18 +302,47 @@ test("die Gates: Chat, proaktiv, Sync — mit und ohne Schalter", async (t) => {
     assert.equal((await probezeitFuer(ohneEinrichtung))?.status, "keine-einrichtung");
   });
 
+  await t.test("dauerhaft freigeschaltet, Anker 60 Tage alt: alles erlaubt, Sync laeuft", async () => {
+    assert.equal((await darfChatten(dauerhaftFrei)).erlaubt, true);
+    assert.equal((await darfProaktiv(dauerhaftFrei, "briefing")).erlaubt, true);
+    assert.equal((await darfProaktiv(dauerhaftFrei, "alert")).erlaubt, true);
+    assert.equal(await syncRuhtFuer(dauerhaftFrei), false);
+    assert.equal((await probezeitFuer(dauerhaftFrei))?.status, "freigeschaltet");
+  });
+
+  await t.test("befristet freigeschaltet (60 Tage): erlaubt — abgelaufene Frist: gesperrt", async () => {
+    assert.equal((await darfChatten(befristetFrei)).erlaubt, true);
+    assert.equal((await probezeitFuer(befristetFrei))?.status, "freigeschaltet");
+    assert.equal((await darfChatten(freiAbgelaufen)).erlaubt, false);
+    assert.equal((await probezeitFuer(freiAbgelaufen))?.status, "abgelaufen");
+  });
+
+  await t.test("setzeProbezeitFreischaltung: dauerhaft loescht das Datum, aufheben loescht beides", async () => {
+    await setzeProbezeitFreischaltung(befristetFrei, { dauerhaft: true, bis: new Date() });
+    let [z] = await db.select({ d: athleteProfiles.probezeitFreiDauerhaft, b: athleteProfiles.probezeitFreiBis }).from(athleteProfiles).where(eq(athleteProfiles.userId, befristetFrei));
+    assert.equal(z.d, true);
+    assert.equal(z.b, null);
+    await setzeProbezeitFreischaltung(befristetFrei, { dauerhaft: false, bis: null });
+    [z] = await db.select({ d: athleteProfiles.probezeitFreiDauerhaft, b: athleteProfiles.probezeitFreiBis }).from(athleteProfiles).where(eq(athleteProfiles.userId, befristetFrei));
+    assert.equal(z.d, false);
+    assert.equal(z.b, null);
+    probezeitCacheLeeren();
+    assert.equal((await darfChatten(befristetFrei)).erlaubt, false, "ohne Freischaltung gilt der alte Anker: gesperrt");
+  });
+
   await t.test("ein unbekanntes Konto sperrt nichts", async () => {
     assert.equal(await probezeitFuer(randomUUID()), null);
   });
 });
 
 test("Verdrahtung (Waechter)", async (t) => {
-  await t.test("beide Budget-Gates fragen die Probezeit — VOR der Budget-Entscheidung", () => {
+  await t.test("beide Budget-Gates fragen die Probezeit — und zwar VOR der Alarm-Ausnahme", () => {
     const b = ohne("../lib/budget.ts");
     assert.equal((b.match(/await probezeitSperre\(userId\)/g) ?? []).length, 2, "darfChatten und darfProaktiv");
-    const geschuetzt = b.indexOf("if (istGeschuetzt(label)) return");
-    const sperre = b.indexOf("await probezeitSperre(userId)", geschuetzt);
-    assert.ok(geschuetzt >= 0 && sperre > geschuetzt, "der geschuetzte Alarm muss VOR der Probezeit-Sperre stehen");
+    const proaktiv = b.indexOf("export async function darfProaktiv(");
+    const sperre = b.indexOf("await probezeitSperre(userId)", proaktiv);
+    const geschuetzt = b.indexOf("if (istGeschuetzt(label)) return", proaktiv);
+    assert.ok(proaktiv >= 0 && sperre > proaktiv && geschuetzt > sperre, "die Probezeit-Sperre muss VOR der Alarm-Ausnahme stehen (Entscheid 07.09.2026)");
   });
   await t.test("der Hintergrund-Sync fragt die Probezeit als Erstes", () => {
     const s = ohne("../lib/sync.ts");
@@ -253,15 +351,25 @@ test("Verdrahtung (Waechter)", async (t) => {
     const verbindungen = s.indexOf("await getConnections(userId)", kopf);
     assert.ok(kopf >= 0 && ruht > kopf && ruht < verbindungen, "syncRuhtFuer steht nicht vor dem Laden der Verbindungen");
   });
+  await t.test("der Anker aus der Datenbank traegt die Freischaltung", () => {
+    const r = ohne("../lib/repo.ts");
+    const fn = r.indexOf("export async function leseProbezeitAnker(");
+    const block = r.slice(fn, r.indexOf("\n}\n", fn));
+    assert.match(block, /probezeitFreiBis/);
+    assert.match(block, /probezeitFreiDauerhaft/);
+  });
   await t.test("das Dashboard zeigt die Restlaufzeit nur ueber hinweisAnzeigen", () => {
     const p = ohne("../app/page.tsx");
     assert.match(p, /hinweisAnzeigen\(probezeit\)/);
     assert.match(p, /probezeitText\(probezeit\)/);
   });
-  await t.test("/admin zeigt die Lage und nennt den Schalterzustand", () => {
+  await t.test("/admin zeigt die Lage samt Freischaltung, nennt den Schalterzustand und kann sie setzen", () => {
     const a = ohne("../app/admin/page.tsx");
     assert.match(a, /probezeitText\(pz\)/);
     assert.match(a, /probezeitAktiv\(\)/);
+    assert.match(a, /freiBis: a\.probezeitFreiBis/);
+    assert.match(a, /freiDauerhaft: a\.probezeitFreiDauerhaft/);
+    assert.match(a, /setzeFreischaltungAction/);
   });
   await t.test("DEPLOYMENT.md kennt den Schalter", () => {
     assert.match(readFileSync(new URL("../../DEPLOYMENT.md", import.meta.url), "utf8"), /COACH_PROBEZEIT_AKTIV/);

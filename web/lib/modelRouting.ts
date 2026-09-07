@@ -21,7 +21,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { COACH_MAX_TOKENS } from "./coach";
-import { HAIKU_MAX_TOKENS_GEDROSSELT, type BudgetLage } from "./budget";
+import type { BudgetLage } from "./budget";
 import { anbieterVon, kontextVollFuer, modellErlaubt, modellLabel, openrouterAktiv, FLASH, GLM, HAIKU, SONNET } from "./llm/modelle";
 import type { ModellWahl } from "./llm/modellWahl";
 
@@ -174,13 +174,6 @@ export type Routing = {
    * Haiku und Sonnet einen 400er erzeugt.
    */
   thinking: Anthropic.MessageCreateParams["thinking"];
-  /**
-   * Budget-Drosselung aktiv (ab 85 %) — der Aufrufer haengt dann
-   * KURZFASSEN_SUFFIX an den System-Prompt. Ohne diese Anweisung spart die
-   * Stufe nichts: eine niedrigere Obergrenze schneidet nur ab, sie macht die
-   * Antwort nicht kuerzer.
-   */
-  kurz: boolean;
   /**
    * Bekommt der Athletenkontext seine volle Tiefe (alle Trainings, alle
    * Gesundheitstage, ganzes Gedaechtnis) oder die gekuerzte Fassung?
@@ -348,8 +341,13 @@ export function route(
   // Notausgang, wenn Haiku im echten Betrieb doch nicht reicht.
   const erzwungen = process.env.COACH_CHAT_MODEL;
 
-  const sonnetErlaubt = !budget?.sonnetGesperrt;
-  const gedrosselt = Boolean(budget?.kurzfassen);
+  // `budget` wird seit dem 07.09.2026 NICHT mehr gelesen: die Drosselstufen
+  // (kein Sonnet ab 80 %, kurze Antworten ab 85 %) sind abgeschafft — es gibt
+  // nur noch harte Notbremsen in lib/budget.ts, und die stoppen VOR dem
+  // Routing (darfChatten/darfProaktiv, sperreBeiGesamtbudget). Der Parameter
+  // bleibt in der Signatur, weil zwanzig Aufrufer ihn reichen; er faellt in
+  // einem eigenen Schritt.
+  void budget;
   const fremd = { fremdErlaubt: opts.fremdErlaubt };
 
   if (aufgabe === "plan-roll") {
@@ -370,7 +368,7 @@ export function route(
     // das dieser Aufruf gar nicht erreichen kann — und der rollende Tag
     // fiele lautlos aus, statt auf das bisherige Verhalten zurueckzufallen.
     const rollVorgabe =
-      opts.fremdErlaubt && openrouterAktiv() ? GLM : sonnetErlaubt ? SONNET : HAIKU;
+      opts.fremdErlaubt && openrouterAktiv() ? GLM : SONNET;
     const w = waehleModell(rollVorgabe, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
     return {
       model: w.model,
@@ -388,7 +386,6 @@ export function route(
       // erreichbar. Adaptives Denken zaehlt gegen dieselben 8000 Tokens wie
       // die JSON-Antwort (Session 31/37), und planRoll streamt nicht.
       thinking: w.model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
-      kurz: false,
       kontextVoll: kontextVollFuer(w.model),
       reasoning: istFremdesModell(w.model) ? "medium" : undefined,
       batch: false,
@@ -410,7 +407,7 @@ export function route(
     // Sonnet-ueber-Batch gab): wer auf /admin ein Anthropic-Modell waehlt,
     // bekommt automatisch wieder den Batch-Weg — `batch` haengt am
     // gewaehlten Modell, nicht an der Aufgabe.
-    const planVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : sonnetErlaubt ? SONNET : HAIKU;
+    const planVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : SONNET;
     const w = waehleModell(planVorgabe, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
     return {
       model: w.model,
@@ -421,7 +418,6 @@ export function route(
       // Modelle ist das Feld wirkungslos — bei GLM gilt stattdessen das
       // Pflicht-Reasoning ueber `reasoning` unten.
       thinking: w.model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
-      kurz: false,
       kontextVoll: kontextVollFuer(w.model),
       // "medium" statt des Grundgeruest-Defaults "low": der Plan ist die eine
       // Aufgabe, bei der Qualitaet vor Tempo geht — gemessen kostet medium
@@ -438,7 +434,7 @@ export function route(
       grund:
         (anbieterVon(w.model) !== "anthropic"
           ? `Plan: ${modellKurz(w.model)} direkt (Sekunden statt Batch)`
-          : `Plan: ${modellKurz(w.model)} ueber Batch (halber Preis)${sonnetErlaubt ? "" : " — Budget ueber 80 %"}`) + w.hinweis,
+          : `Plan: ${modellKurz(w.model)} ueber Batch (halber Preis)`) + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Plan"),
     };
   }
@@ -463,9 +459,8 @@ export function route(
     // (input_modalities live geprueft; im E2E ein erzeugtes PNG per Schema
     // korrekt beschrieben — ein ECHTES Essensfoto ist noch offen) — bei einem Fuenfzehntel des Sonnet-Preises. brauchtBilder
     // bleibt die harte Sperre: hier faellt DeepSeek durch, auch wenn jemand
-    // es eintraegt. Ohne fremdErlaubt/OpenRouter wie bisher Sonnet bzw.
-    // Haiku ab 80 % Budget.
-    const visionVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : sonnetErlaubt ? SONNET : HAIKU;
+    // es eintraegt. Ohne fremdErlaubt/OpenRouter wie bisher Sonnet.
+    const visionVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : SONNET;
     const w = waehleModell(visionVorgabe, opts.wahl?.bild, { ...fremd, brauchtBilder: true }, opts.wahlHerkunft?.bild);
     return {
       model: w.model,
@@ -478,7 +473,6 @@ export function route(
       // die bleibt als Netz, noetig ist sie nicht mehr.
       maxTokens: COACH_MAX_TOKENS,
       thinking: denkenFuer(w.model, HAIKU_THINKING_TOKENS),
-      kurz: false,
       kontextVoll: kontextVollFuer(w.model),
       reasoning: istFremdesModell(w.model) ? "low" : undefined,
       batch: false,
@@ -488,7 +482,6 @@ export function route(
       // widerspruechliche Diagnose aus der Runde-3-Notiz des Plan-Zweigs.
       grund:
         `Bild im Chat: ${modellKurz(w.model)} (Bildverstehen)` +
-        (!sonnetErlaubt && !istFremdesModell(w.model) ? " — Budget ueber 80 %" : "") +
         w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Bild: Modell muss Bilder verstehen"),
     };
@@ -508,9 +501,8 @@ export function route(
     const w = waehleModell(kurzVorgabe, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
-      maxTokens: gedrosselt ? 1200 : 4000,
+      maxTokens: 4000,
       thinking: denkenFuer(w.model, THINKING_MINIMUM),
-      kurz: false,
       kontextVoll: kontextVollFuer(w.model),
       batch: false,
       grund: `Kurze proaktive Nachricht: ${modellKurz(w.model)}` + w.hinweis,
@@ -525,19 +517,18 @@ export function route(
     // Pro (53) und Sonnet (53-55) — der Wechsel ist hier kein Sparkompromiss,
     // sondern die staerkere Stufe zum niedrigeren Preis. Der Namens-Wackler
     // aus der Prosa-Probe ist per Prompt adressiert (lib/briefing.ts).
-    const proaktivVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : sonnetErlaubt ? SONNET : HAIKU;
+    const proaktivVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : SONNET;
     const w = waehleModell(proaktivVorgabe, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
-      maxTokens: gedrosselt ? 1200 : 4000,
+      maxTokens: 4000,
       thinking: denkenFuer(w.model, THINKING_MINIMUM),
-      kurz: false,
       kontextVoll: kontextVollFuer(w.model),
       batch: false,
       // Am aufgeloesten Modell formuliert, nicht an der Lage — der alte Text
       // ("Proaktiv: Sonnet") stand nach dem GLM-Wechsel neben model=GLM.
-      grund: `Proaktiv: ${modellKurz(w.model)}${sonnetErlaubt ? "" : " (Budget ueber 80 %)"}` + w.hinweis,
-      entscheidung: entscheidungAus(aufgabe, w, sonnetErlaubt ? "Morgengruss" : "Morgengruss, Budget ueber 80 %"),
+      grund: `Proaktiv: ${modellKurz(w.model)}` + w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Morgengruss"),
     };
   }
 
@@ -565,7 +556,6 @@ export function route(
       // Reine Umformung nach festem Schema — Denken bringt nichts und wuerde
       // nur das knappe max_tokens auffressen. Gilt fuer beide Anbieter.
       thinking: { type: "disabled" },
-      kurz: false,
       kontextVoll: kontextVollFuer(w.model),
       // Explizit statt Grundgeruest-Default (Review-Befund Phase 3): der
       // Wert ist derselbe ("low"), aber so hat die reasoningEffort-
@@ -588,23 +578,14 @@ export function route(
   const chatVorgabe = opts.fremdErlaubt && openrouterAktiv() ? FLASH : HAIKU;
   const wChat = waehleModell(erzwungen || chatVorgabe, opts.wahl?.chat, fremd, opts.wahlHerkunft?.chat);
   const model = wChat.model;
-  const istHaiku = model === HAIKU;
-  const maxTokens = gedrosselt && istHaiku ? HAIKU_MAX_TOKENS_GEDROSSELT : COACH_MAX_TOKENS;
+  const maxTokens = COACH_MAX_TOKENS;
   // Das Denk-Budget muss echt kleiner als max_tokens sein, sonst lehnt die
-  // API ab. Bei gedrosselten 400 Tokens bleibt fuer Denken nichts uebrig —
-  // dann laeuft der Chat bewusst ohne.
+  // API ab.
   const denkBudget = Math.min(HAIKU_THINKING_TOKENS, Math.floor(maxTokens / 2));
   return {
     model,
     maxTokens,
-    // Bei Drosselung KEIN Denken — aus zwei Gruenden, und der erste ist der
-    // wichtigere: Denk-Tokens zaehlen gegen max_tokens. Bei 2500 blieben sonst
-    // 1250 fuers Denken uebrig, und eine laengere Antwort (das beobachtete
-    // Maximum liegt bei 2051) waere trotz der angehobenen Grenze wieder
-    // abgeschnitten — genau der Fehler, den diese Stufe nicht mehr machen soll.
-    // Zweitens sind Denk-Tokens der teuerste Posten pro Nachricht
-    // (Output-Preis), und die Stufe soll ja sparen.
-    thinking: gedrosselt ? { type: "disabled" } : denkenFuer(model, denkBudget),
+    thinking: denkenFuer(model, denkBudget),
     // ── NACHLADEN: jetzt eine Einstellung statt einer festen Entscheidung ──
     //
     // Bisher stand hier hart `istHaiku ? false : true`. Die Doku zum
@@ -625,21 +606,17 @@ export function route(
     // mehrere Tester aktiv sind, bleibt der gemeinsame Kopf ohnehin warm und
     // Nachladen lohnt sich nicht mehr.
     //
-    // NUR hier: der normale Chat ist der einzige Zweig, den die Stufe betrifft.
-    kurz: gedrosselt,
     // Denken nur bei fremden Modellen — Anthropic steuert das ueber `thinking`.
-    // Bei Drosselung aus: Denk-Tokens sind der teuerste Posten pro Nachricht,
-    // und die Stufe soll ja sparen.
-    reasoning: istFremdesModell(model) ? (gedrosselt ? false : chatReasoning()) : undefined,
+    reasoning: istFremdesModell(model) ? chatReasoning() : undefined,
     kontextVoll: kontextVollFuer(model),
     batch: false,
-    grund: (gedrosselt ? `Chat: ${modellKurz(model)}, gedrosselt (Budget ueber 85 %)` : `Chat: ${modellKurz(model)}`) + wChat.hinweis,
+    grund: `Chat: ${modellKurz(model)}` + wChat.hinweis,
     // DIE ZENTRALE REGEL DIESES UMBAUS: task_type "chat" benutzt das
     // konfigurierte Chat-Modell. Punkt. Kein Aufstieg auf ein staerkeres
     // Modell wegen Nachrichtenlaenge, Stichwoertern, Werkzeug-Bedarf oder
     // einer Komplexitaets-Schaetzung — solche Heuristiken gibt es hier nicht
     // und sollen auch nicht zurueckkommen.
-    entscheidung: entscheidungAus(aufgabe, wChat, gedrosselt ? "Chat, Budget ueber 85 %" : "Chat"),
+    entscheidung: entscheidungAus(aufgabe, wChat, "Chat"),
   };
 }
 

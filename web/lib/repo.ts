@@ -118,6 +118,10 @@ export type AthleteProfile = {
   redsVerdachtSeit: Date | null;
   /** RF-12: von der Athletin gemeldete aerztliche Klaerung — hebt die Ausblendung auf. */
   koerperkompositionGeklaertAm: Date | null;
+  /** Vom Abo-Modell dauerhaft ausgenommen (lib/probezeit.ts). Setzt nur der Betreiber. */
+  probezeitFreiDauerhaft: boolean;
+  /** Vom Abo-Modell ausgenommen bis zu diesem Tag (einschliesslich). */
+  probezeitFreiBis: Date | null;
   /** Wie der Coach redet — Ton, nicht Trainingsentscheidung (lib/coachStil.ts). */
   coachStyle: CoachStyle;
   replyLength: ReplyLength;
@@ -240,6 +244,8 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     setupCompletedAt: profile.setupCompletedAt ?? null,
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
+    probezeitFreiDauerhaft: profile.probezeitFreiDauerhaft ?? false,
+    probezeitFreiBis: profile.probezeitFreiBis ?? null,
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
     morningBriefingLastSentDate: profile.morningBriefingLastSentDate,
@@ -3654,6 +3660,9 @@ export type BackendUeberblick = {
   eingerichtet: boolean;
   /** Anker der Probezeit (lib/probezeit.ts), ISO; null = Einrichtung offen. */
   setupCompletedAt: string | null;
+  /** Freischaltung vom Abo-Modell — dauerhaft bzw. bis (ISO). */
+  probezeitFreiDauerhaft: boolean;
+  probezeitFreiBis: string | null;
 };
 
 export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
@@ -3673,6 +3682,8 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       setupSchritt: athleteProfiles.setupSchritt,
       eingerichtet: athleteProfiles.coachIntroCompleted,
       setupCompletedAt: athleteProfiles.setupCompletedAt,
+      probezeitFreiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
+      probezeitFreiBis: athleteProfiles.probezeitFreiBis,
     })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
@@ -3723,6 +3734,8 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       setupSchritt: p.setupSchritt ?? null,
       eingerichtet: p.eingerichtet ?? false,
       setupCompletedAt: p.setupCompletedAt ? p.setupCompletedAt.toISOString() : null,
+      probezeitFreiDauerhaft: p.probezeitFreiDauerhaft ?? false,
+      probezeitFreiBis: p.probezeitFreiBis ? p.probezeitFreiBis.toISOString() : null,
     };
   });
 }
@@ -5419,24 +5432,6 @@ export async function leseAnbieterSperre(
 }
 
 /**
- * Ist dieses Konto von budgetbedingten Einschraenkungen befreit?
- *
- * Liegt hier und NICHT in lib/usage.ts, obwohl lib/budget.ts sonst nur von
- * dort liest: usage.ts wird im Test-Loader gestubbt (tests/hook.mjs), weil es
- * die Datenbank anspricht. Eine Abfrage dort waere im Test eine Attrappe und
- * damit nicht pruefbar — und genau die Zusage, die hier haengt, muss pruefbar
- * sein. Ein Zyklus entsteht nicht: repo.ts importiert budget.ts nicht.
- */
-export async function leseOhneBudgetlimit(userId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ ohne: athleteProfiles.ohneBudgetlimit })
-    .from(athleteProfiles)
-    .where(eq(athleteProfiles.userId, userId))
-    .limit(1);
-  return row?.ohne ?? false;
-}
-
-/**
  * RF-12: eine Beobachtung des Energieverfuegbarkeits-Screenings festhalten.
  *
  * Das Urteil entsteht in lib/redsLage.ts; diese Funktion fuehrt nur den
@@ -5450,18 +5445,43 @@ export async function leseOhneBudgetlimit(userId: string): Promise<boolean> {
  * schreiben dasselbe "jetzt", Sekunden auseinander).
  */
 /**
- * Der Anker der Probezeit (lib/probezeit.ts): setup_completed_at und die
- * Zeitzone, in der Tag 1 beginnt. Zwei Spalten statt des ganzen Profils —
- * die Frage kommt bei jeder Chat-Nachricht und jedem proaktiven Lauf.
+ * Der Anker der Probezeit (lib/probezeit.ts): setup_completed_at, die
+ * Zeitzone, in der Tag 1 beginnt, und die Freischaltung vom Abo-Modell. Vier
+ * Spalten statt des ganzen Profils — die Frage kommt bei jeder Chat-Nachricht
+ * und jedem proaktiven Lauf.
  */
-export async function leseProbezeitAnker(userId: string): Promise<{ setupCompletedAt: Date | null; timezone: string | null } | null> {
+export async function leseProbezeitAnker(
+  userId: string,
+): Promise<{ setupCompletedAt: Date | null; timezone: string | null; freiBis: Date | null; freiDauerhaft: boolean } | null> {
   const [row] = await db
-    .select({ setupCompletedAt: athleteProfiles.setupCompletedAt, timezone: athleteProfiles.timezone })
+    .select({
+      setupCompletedAt: athleteProfiles.setupCompletedAt,
+      timezone: athleteProfiles.timezone,
+      freiBis: athleteProfiles.probezeitFreiBis,
+      freiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
+    })
     .from(athleteProfiles)
     .where(eq(athleteProfiles.userId, userId))
     .limit(1);
   if (!row) return null;
-  return { setupCompletedAt: row.setupCompletedAt ?? null, timezone: row.timezone ?? null };
+  return {
+    setupCompletedAt: row.setupCompletedAt ?? null,
+    timezone: row.timezone ?? null,
+    freiBis: row.freiBis ?? null,
+    freiDauerhaft: row.freiDauerhaft ?? false,
+  };
+}
+
+/**
+ * Freischaltung vom Abo-Modell setzen oder aufheben (lib/probezeit.ts).
+ * NUR der Betreiber ueber /admin — die App selbst setzt das nie. `dauerhaft`
+ * loescht ein befristetes Datum: die beiden Formen schliessen sich aus.
+ */
+export async function setzeProbezeitFreischaltung(userId: string, frei: { dauerhaft: boolean; bis: Date | null }): Promise<void> {
+  await db
+    .update(athleteProfiles)
+    .set({ probezeitFreiDauerhaft: frei.dauerhaft, probezeitFreiBis: frei.dauerhaft ? null : frei.bis })
+    .where(eq(athleteProfiles.userId, userId));
 }
 
 export async function merkeRedsBeobachtung(userId: string, level: string, jetzt = new Date()): Promise<Date | null> {

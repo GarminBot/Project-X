@@ -17,7 +17,7 @@ import { engineSettings, userModelSettings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { istBekannt, istWaehlbar, kannBilder, modellLabel } from "./modelle";
 import { route, type TaskTyp, type Routing } from "../modelRouting";
-import { gesamtbudgetUeberschritten, istOhneLimit, NEUTRALE_BUDGETLAGE, type BudgetLage } from "../budget";
+import type { BudgetLage } from "../budget";
 
 /** Wofuer ein eigenes Modell gewaehlt werden kann. */
 export type ModellFeld = "chat" | "bild" | "plan" | "proaktiv" | "intern";
@@ -313,26 +313,9 @@ export async function routeFuerAthlet(
   opts: { fremdErlaubt?: boolean } = {},
 ): Promise<Routing> {
   const { wahl, herkunft } = await loeseWahlAuf(userId);
-  // ── GESAMTGRENZE DER INSTALLATION ────────────────────────────────────────
-  //
-  // Liegt die Installation als Ganzes ueber der Grenze, wird derselbe Hebel
-  // gezogen wie bei einem einzelnen Athleten am Limit: kein Sonnet, kurze
-  // Antworten. Bewusst KEINE eigene Sonderbehandlung — der Weg ist erprobt,
-  // und zwei Mechanismen, die dasselbe tun, laufen frueher oder spaeter
-  // auseinander.
-  //
-  // Und bewusst KEIN harter Stopp: der traefe genau die Athleten, die nichts
-  // dafuer koennen. Wer wirklich abschalten will, sperrt die Registrierung und
-  // setzt COACH_GESAMT_BUDGET_USD.
-  // Befreite Konten (athlete_profiles.ohne_budgetlimit) sind auch hiervon
-  // ausgenommen. Das ist eine bewusste Betreiber-Entscheidung mit einer
-  // Konsequenz, die dazugehoert: die Gesamtgrenze schuetzt dann nur noch die
-  // NICHT befreiten Konten. Bei vier Konten, von denen drei befreit sind, ist
-  // sie faktisch aufgehoben — der Schutz gegen ein Weglaufen bleibt allein die
-  // athletenbezogene Notbremse, und die ist fuer diese drei ebenfalls aus.
-  const gedeckelt =
-    (await gesamtbudgetUeberschritten()) && !(userId ? await istOhneLimit(userId) : false)
-      ? { ...(budget ?? NEUTRALE_BUDGETLAGE), sonnetGesperrt: true, kurzfassen: true }
-      : budget;
-  return route(aufgabe, gedeckelt, { ...opts, wahl, wahlHerkunft: herkunft });
+  // Die Gesamtgrenze der Installation ist seit dem 07.09.2026 KEIN
+  // Modellwechsel mehr, sondern eine harte Notbremse (lib/budget.ts,
+  // sperreBeiGesamtbudget in den drei Transporten). Hier wird deshalb nichts
+  // gedeckelt — entweder laeuft der Aufruf normal, oder er findet nicht statt.
+  return route(aufgabe, budget, { ...opts, wahl, wahlHerkunft: herkunft });
 }

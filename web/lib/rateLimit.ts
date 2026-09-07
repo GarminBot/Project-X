@@ -60,9 +60,11 @@ export const SIGNUP_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 60, sp
  * Minuten — lang genug, dass ein Flood nichts mehr kostet, kurz genug, dass ein
  * echter Athlet nach einem Tippfehler nicht ausgesperrt bleibt.
  *
- * Gilt auch fuer Konten OHNE Budgetlimit (lib/budget.ts, istOhneLimit): das
- * hier ist Missbrauchsschutz, keine Sparstufe — ein gestohlenes Cookie eines
- * befreiten Kontos waere sonst der teuerste Zugang ueberhaupt.
+ * Gilt fuer JEDES Konto, auch die vom Abo-Modell freigeschalteten
+ * (lib/probezeit.ts): das hier ist Missbrauchsschutz, keine Sparstufe — ein
+ * gestohlenes Cookie des Betreiberkontos waere sonst der teuerste Zugang
+ * ueberhaupt. Erste von drei Stufen, die anderen zwei sind die Notbremsen in
+ * lib/budget.ts.
  */
 export const CHAT_REGEL: LimitRegel = { maxVersuche: 30, fensterMinuten: 10, sperreMinuten: 10 };
 

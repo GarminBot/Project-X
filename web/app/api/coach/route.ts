@@ -8,7 +8,7 @@ import { stilFuer, stilSuffix } from "@/lib/coachStil";
 import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
-import { darfChatten, KURZFASSEN_SUFFIX } from "@/lib/budget";
+import { darfChatten } from "@/lib/budget";
 import { CHAT_REGEL, DOKUMENT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, sperrText } from "@/lib/rateLimit";
 import { protokolliereNutzung } from "@/lib/usage";
 import { athletenFehlertext } from "@/lib/llm/rueckfall";
@@ -443,15 +443,7 @@ ${ernaehrungOut.text}</jetzt>` },
   // zusätzlichen Durchgang.
   // Kennenlernphase: solange der Coach den Athleten nicht kennt, fuehrt er
   // das Onboarding im Chat (Fragenkatalog, traegt Antworten per Werkzeug ein).
-  // KURZFASSEN_SUFFIX bei greifender Drossel: DAS ist der Teil, der spart. Eine
-  // niedrigere Obergrenze allein schneidet nur ab — bezahlt werden die
-  // erzeugten Tokens, nicht die Grenze.
-  // Der Stil-Teil steht VOR der Budget-Drossel: sie muss ihn stechen koennen.
-  // Ein Athlet, der "lang" eingestellt hat, bekommt am Monatsende trotzdem
-  // kurze Antworten — sonst hebelt eine Stileinstellung die Kostenbremse aus.
-  const systemSuffix =
-    stilSuffix(stilFuer(profile)) +
-    (routing.kurz ? KURZFASSEN_SUFFIX : "");
+  const systemSuffix = stilSuffix(stilFuer(profile));
   // WARUM DREI. Bis zum 18.08. stand hier 1, und das war eine Kostenmassnahme:
   // jede Runde schickt den vollen Kontext erneut. Die Rechnung dahinter galt
   // fuer Haiku (0.0317 $ je Nachricht). Auf DeepSeek Flash kostet dieselbe

@@ -92,6 +92,29 @@ export async function deleteAthleteAction(formData: FormData) {
   redirect(`/admin?geloescht=${encodeURIComponent(konto.email)}`);
 }
 
+/**
+ * Freischaltung vom Abo-Modell (lib/probezeit.ts): dauerhaft, 60 Tage ab
+ * heute, oder aufheben. Nur der Betreiber — ein freigeschaltetes Konto zahlt
+ * nie, das entscheidet niemand sonst.
+ */
+export async function setzeFreischaltungAction(formData: FormData) {
+  await requireAdmin();
+  const userId = formData.get("userId")?.toString() ?? "";
+  const art = formData.get("art")?.toString() ?? "";
+  if (!userId) redirect("/admin?fehler=Kein+Konto+gewaehlt");
+  const { setzeProbezeitFreischaltung } = await import("./repo");
+  if (art === "dauerhaft") await setzeProbezeitFreischaltung(userId, { dauerhaft: true, bis: null });
+  else if (art === "tage60") await setzeProbezeitFreischaltung(userId, { dauerhaft: false, bis: new Date(Date.now() + 60 * 86_400_000) });
+  else if (art === "aufheben") await setzeProbezeitFreischaltung(userId, { dauerhaft: false, bis: null });
+  else redirect("/admin?fehler=Unbekannte+Freischaltung");
+  // Der 60-Sekunden-Zwischenspeicher der Probezeit gilt je Invocation; hier
+  // leeren wir den eigenen, die anderen laufen von selbst aus.
+  const { probezeitCacheLeeren } = await import("./probezeit");
+  probezeitCacheLeeren();
+  revalidatePath("/admin");
+  redirect(`/admin?u=${userId}&gespeichert=1`);
+}
+
 /** Setzt alle Schwellen auf die Vorgaben aus dem Code zurück. */
 export async function resetEngineSettingsAction() {
   const user = await requireAdmin();

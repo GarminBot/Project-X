@@ -14,7 +14,7 @@ import { loadAthleteState } from "./engines/state";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
 import { beschreibeKontext } from "./kontextBausteine";
 import { routeFuerAthlet } from "./llm/modellWahl";
-import { darfChatten, KURZFASSEN_SUFFIX } from "./budget";
+import { darfChatten } from "./budget";
 import { CHAT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, SCHNELL_REGEL, sperrText } from "./rateLimit";
 import { protokolliereNutzung } from "./usage";
 import { chatAufruf } from "./llm/chatAufruf";
@@ -360,10 +360,7 @@ ${ernaehrungOut.text}</jetzt>` },
       // Rangfolge steht ausgeschrieben im Basisblock, siehe RANGFOLGE in
       // lib/coach.ts. Eine Push-Nachricht auf dem Sperrbildschirm bleibt auch
       // bei "lang" eine kurze Nachricht.
-      stilSuffix(stilFuer(profile)) +
-      // Bei greifender Drossel: siehe KURZFASSEN_SUFFIX in lib/budget.ts. Ohne diese
-      // Anweisung spart die Stufe nichts, sie schneidet nur ab.
-      (routing.kurz ? KURZFASSEN_SUFFIX : ""),
+      stilSuffix(stilFuer(profile)),
   );
   let currentMessages = chatMessages;
   let reply = "";

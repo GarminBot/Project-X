@@ -28,6 +28,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { brauchtAnbieterPinning } from "./zyklusSchutz";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
+import { sperreBeiGesamtbudget } from "../budget";
 import { ANTHROPIC_FRIST_MS, OPENROUTER_FRIST_MS, OPENROUTER_URL, uebersetzeStop, type SystemBlock } from "./aufruf";
 import { anbieterListeFuer, brauchtReasoning, kannBilder, maxTokensFuer, rueckfallModellFuer } from "./modelle";
 import { anbieterBlock } from "./openrouterBody";
@@ -517,6 +518,9 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   if (!budgetPruefen(label, a.notwendig !== false)) {
     throw new BudgetUeberschritten(label, 0, 0);
   }
+  // Harte Notbremse der Installation (lib/budget.ts): KEIN Weg zum Modell
+  // fuehrt an ihr vorbei — auch nicht ueber Bilder, Recherche, PDF oder Plan.
+  await sperreBeiGesamtbudget(label);
   const fertig = (r: ChatAntwort, grund?: RueckfallGrund): ChatAntwort => {
     spurLoggen({
       label,

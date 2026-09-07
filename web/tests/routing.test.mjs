@@ -67,13 +67,14 @@ test("Bild-Sperre schlägt JEDE Einstellung", async (t) => {
 // ein Modell ohne Bildverstaendnis, und der Athlet bekam keine Fehlermeldung,
 // sondern eine erfundene Antwort ueber ein Bild, das nie ankam.
 //
-// Die Faelle laufen deshalb ueber ALLE Budgetstufen, nicht nur die entspannte.
-test("Bild-Sperre gilt auf JEDER Budgetstufe", async (t) => {
+// Die Faelle laufen deshalb mit und ohne Budget-Lage. Die Budgetstufen selbst
+// gibt es seit dem 07.09.2026 nicht mehr (nur noch harte Notbremsen in
+// lib/budget.ts, die VOR dem Routing stoppen) — das Routing muss die Lage
+// deshalb komplett ignorieren, auch eine mit gesetzter Notbremse.
+test("Bild-Sperre gilt unabhaengig von der Budget-Lage", async (t) => {
   const stufen = [
-    ["entspannt", undefined],
-    ["ab 60 % gedrosselt", { kurzfassen: true }],
-    ["ab 80 % Sonnet gesperrt", { sonnetGesperrt: true }],
-    ["ab 85 % beides", { kurzfassen: true, sonnetGesperrt: true }],
+    ["ohne Lage", undefined],
+    ["Notbremse gesetzt (wird im Routing ignoriert)", { anteil: 12, monatUsd: 60, tagUsd: 2, chatHeute: 3, erschoepft: true }],
   ];
   for (const [name, budget] of stufen) {
     await t.test(`${name}: DeepSeek kommt nicht durch`, () => {
@@ -99,7 +100,7 @@ test("Bild-Sperre gilt auf JEDER Budgetstufe", async (t) => {
       // Pflicht-Reasoning gegen dieselbe Grenze — abgeschnitten wirft es.
       assert.ok(r.maxTokens >= 3000, `${name}: nur ${r.maxTokens} Tokens`);
       const alt = route("vision", budget, {});
-      assert.equal(alt.model, budget?.sonnetGesperrt ? HAIKU : SONNET, `${name}: Anthropic-Rueckfall verschoben`);
+      assert.equal(alt.model, SONNET, `${name}: Anthropic-Rueckfall verschoben — die Lage darf das Modell nicht aendern`);
     });
   }
 });
@@ -107,8 +108,7 @@ test("Bild-Sperre gilt auf JEDER Budgetstufe", async (t) => {
 test('task_type "chat" behält sein Modell — keine Heuristik hebt es an', async (t) => {
   const faelle = [
     ["kurze Nachricht", {}, undefined],
-    ["Budget ab 60 % (gedrosselt)", {}, { kurzfassen: true }],
-    ["Budget über 80 % (Sonnet gesperrt)", {}, { sonnetGesperrt: true }],
+    ["Notbremse gesetzt (wird im Routing ignoriert)", {}, { anteil: 12, monatUsd: 60, tagUsd: 2, chatHeute: 3, erschoepft: true }],
   ];
   for (const [name, opts, budget] of faelle) {
     await t.test(name, () => {

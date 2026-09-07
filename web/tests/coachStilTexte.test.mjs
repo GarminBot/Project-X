@@ -236,20 +236,16 @@ test("die Vorrangregel steht im Basisblock und nennt den Block so, wie er im Kon
   assert.match(coachSystemPrompt, /STICHT dein eingestelltes Auftreten/);
 });
 
-test("VERDRAHTUNG: in beiden Kanaelen steht der Stil VOR der Budget-Drossel", () => {
-  // Die Drossel muss den Laengen-Text stechen koennen — sonst hebelt eine
-  // Stileinstellung die Kostenbremse aus. Geprueft am Quelltext, weil die
-  // Reihenfolge dort entsteht.
+test("VERDRAHTUNG: in beiden Kanaelen ist der Stil verdrahtet — und nichts drosselt ihn mehr", () => {
+  // Bis zum 07.09.2026 stand hier die Regel "Stil VOR der Budget-Drossel",
+  // damit die Drossel den Laengen-Text stechen kann. Die Drossel ist
+  // abgeschafft (nur noch harte Notbremsen in lib/budget.ts, die VOR dem
+  // Modellaufruf stoppen) — der Stil ist damit das letzte Wort zur Laenge, und
+  // KURZFASSEN_SUFFIX darf in keinem Kanal mehr vorkommen.
   for (const datei of ["../app/api/coach/route.ts", "../lib/chatbot.ts"]) {
     const q = readFileSync(new URL(datei, import.meta.url), "utf8");
-    const stil = q.indexOf("stilSuffix(stilFuer(profile))");
-    // Die VERWENDUNG suchen, nicht die Import-Zeile: die steht ganz oben und
-    // laege immer vor dem Stil. (Erste Fassung dieses Tests ist genau darueber
-    // gefallen — der Code war richtig, die Messung nicht.)
-    const drossel = q.indexOf("routing.kurz ? KURZFASSEN_SUFFIX");
-    assert.ok(stil > 0, `${datei}: der Stil ist gar nicht verdrahtet`);
-    assert.ok(drossel > 0, `${datei}: die Verwendung von KURZFASSEN_SUFFIX nicht gefunden`);
-    assert.ok(stil < drossel, `${datei}: der Stil steht NACH der Budget-Drossel — sie kann ihn dann nicht mehr stechen`);
+    assert.ok(q.indexOf("stilSuffix(stilFuer(profile))") > 0, `${datei}: der Stil ist gar nicht verdrahtet`);
+    assert.equal(q.includes("KURZFASSEN_SUFFIX"), false, `${datei}: die Drossel ist zurueck — sie war bewusst abgeschafft`);
   }
 });
 

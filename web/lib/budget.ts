@@ -1,64 +1,83 @@
-// Kostenmessung pro Athlet. DIE DROSSELUNG IST AUSGEBAUT (22.08.2026).
+// Kostenmessung und Notbremsen — pro Athlet und fuer die Installation.
 //
-// Was hier bleibt: die MESSUNG. anteil, monatUsd, tagUsd und chatHeute werden
-// weiter gerechnet und auf /admin angezeigt — der Betreiber sieht die Kosten
-// also unveraendert. Was weg ist: dass diese Zahlen das Verhalten aendern.
+// KEINE DROSSELUNG (Entscheid des Betreibers, 22.08. und 07.09.2026). Der
+// Auftrag lautet woertlich: "ich brauche keine drosselung, einfach ein
+// sicherheitsmechanismus, dass mein api key nicht ausgenutzt werden kann."
+// Deshalb gibt es hier nur zwei Sorten von Zahlen:
 //
-// WARUM. Der Auftrag lautet woertlich "nimm die kostendrosselung komplett
-// raus" und "lieber mehr kosten dafuer ist das ergebniss klasse". Die
-// Messung am echten Betrieb stuetzt das:
+//   1. MESSUNG — anteil, monatUsd, tagUsd, chatHeute. Sie stehen auf /admin
+//      und aendern das Verhalten NICHT.
+//   2. NOTBREMSEN — harte Grenzen, die einen Missbrauch oder einen
+//      Programmfehler in ihren Kosten begrenzen. Keine Sparstufe, kein
+//      guenstigeres Modell, keine kuerzeren Antworten: entweder laeuft alles
+//      normal, oder es stoppt. (Die Stufen 60/80/85 % gab es bis zum 22.08.,
+//      ihr Rest bis zum 07.09.; sie sparten per Konstruktion nichts — bezahlt
+//      werden erzeugte Tokens, nicht Obergrenzen — und schnitten nur ab.)
 //
-//   - Die max_tokens-Stufe sparte per Konstruktion NICHTS (abgerechnet werden
-//     erzeugte Tokens, nicht die Obergrenze) und schnitt nur ab. Das stand
-//     sogar als Kommentar daneben, waehrend die Stufe an vier Stellen lief.
-//   - Das Tageslimit von 20 Nachrichten wurde nie erreicht (gemessen 8.4 je
-//     Athlet und Tag) — es sparte nichts und haette ausgerechnet an den
-//     interessanten Tagen zugeschlagen (Wettkampf, Schmerz, Wochenumbau).
-//   - Die Sonnet-Sperre traf drei Pfade gleichzeitig, darunter die
-//     14-Tage-Planung. Der Code nannte das selbst "vereinfachte Version",
-//     eine Zeile unter der Begruendung, dass ein schlechter Plan den Athleten
-//     zwei Wochen kostet.
-//   - Die Kurzfassungs-Stufe holte genau die Laengendeckelung zurueck, die
-//     Session 32 bewusst abgeschafft hatte.
+// WAS DIE NOTBREMSEN NICHT KOENNEN: einen GESTOHLENEN Schluessel schuetzen.
+// Wer OPENROUTER_API_KEY selbst besitzt, ruft OpenRouter direkt — an dieser
+// Datei vorbei. Dagegen helfen drei Dinge, und keines davon ist Code hier:
+// der Schluessel liegt ausschliesslich serverseitig (kein NEXT_PUBLIC_, kein
+// Client-Bundle — Sicherheits-Audit vom 05.09.2026), beim Anbieter steht ein
+// Ausgabenlimit (bei OpenRouter vom Betreiber gesetzt), und ein Verdacht
+// heisst rotieren. Diese Datei begrenzt, was ueber die APP moeglich ist: mit
+// einem gestohlenen Cookie, einem Skript, einem Fehler in unserem Code.
 //
-// WAS BLEIBT: eine NOTBREMSE gegen ein Weglaufen (siehe NOTBREMSE_FAKTOR).
-// Sie ist keine Sparstufe — sie faengt einen Programmfehler ab, etwa eine
-// Schleife, die denselben Aufruf hundertfach wiederholt. Genau das ist in
-// diesem Projekt schon passiert (Session 19: ein haengender Datensatz liess
-// denselben Kontext bis zu 190 Mal neu abrechnen).
+// DIE DREI STUFEN, die ein Missbrauch ueber die App durchlaufen muss:
+//   1. lib/rateLimit.ts — 30 Chat-Nachrichten je 10 Minuten und Konto.
+//   2. Notbremse je Athlet (NOTBREMSE_USD im Monat) — danach genau eine
+//      Antwort am Tag, keine ungefragten Nachrichten. Ein Fehler skaliert
+//      nicht mit der Zahl der Konten: eine Schleife auf EINEM Konto reicht
+//      (Session 19: ein haengender Datensatz liess denselben Kontext bis zu
+//      190 Mal neu abrechnen). Deshalb athletenbezogen.
+//   3. Notbremse der Installation (GESAMT_BUDGET_USD im Monat) — danach KEIN
+//      Modellaufruf mehr, auf keinem Weg: die drei Transporte in lib/llm
+//      pruefen sie selbst (sperreBeiGesamtbudget), darfChatten und
+//      darfProaktiv frueher und mit einem Satz fuer den Athleten.
 //
-// Der Gesundheitsalarm bleibt zusaetzlich geschuetzt (`istGeschuetzt`).
+// SIE GELTEN FUER ALLE KONTEN. Bis zum 07.09.2026 nahm
+// athlete_profiles.ohne_budgetlimit drei Konten von BEIDEN Notbremsen aus —
+// ausgerechnet die des Betreibers und seiner Familie, also die wertvollsten
+// Ziele fuer ein gestohlenes Cookie. Das Flag hat keine Wirkung mehr; die
+// Spalte faellt in einem eigenen Schritt (Regel: erst der Code, dann der Drop).
+//
+// Der Gesundheitsalarm bleibt von den BUDGET-Stoppen ausgenommen
+// (`istGeschuetzt`): er ist auf eine Nachricht am Tag und Athlet gedeckelt
+// (claimNotification) und kann per Konstruktion keine Kosten treiben — sein
+// Ausbleiben kann aber schaden. Von der PROBEZEIT ist er NICHT ausgenommen
+// (Entscheid 07.09.2026): nach Tag 30 ohne Abo gibt es keine Modell-Nachricht,
+// auch die nicht.
 
-import { leseOhneBudgetlimit } from "./repo";
 import { PROBEZEIT_SPERRTEXT, probezeitSperre } from "./probezeit";
 import { leseGesamtkosten, leseKostenlage, type Kostenlage } from "./usage";
 
-/** Monatsbudget pro Athlet in US-Dollar. Ueber Umgebungsvariable aenderbar. */
+/** Monatsbudget pro Athlet in US-Dollar — die Bezugsgroesse fuer `anteil` auf /admin und fuer die Notbremse. */
 export const BUDGET_USD = Number(process.env.COACH_BUDGET_USD || "5");
-/** Tages-Soft-Limit: so viele Athleten-Nachrichten werden pro Tag verarbeitet. */
-export const TAGES_LIMIT_NACHRICHTEN = Number(process.env.COACH_TAGES_LIMIT || "20");
+
+/**
+ * Ab dem Wievielfachen des Monatsbudgets die Notbremse je Athlet greift.
+ *
+ * Bei vier Konten und einem gemessenen Verbrauch von 1.6 bis 3.4 $ im Monat
+ * ist das Zehnfache (50 $ je Athlet) im Normalbetrieb unerreichbar — es greift
+ * nur, wenn etwas kaputt ist oder jemand das Konto missbraucht.
+ */
+export const NOTBREMSE_FAKTOR = Number(process.env.COACH_NOTBREMSE_FAKTOR || "10");
+/** Die Notbremse je Athlet in Dollar. Gerechnet wird ueber `anteil`, das hier ist die Zahl fuer Menschen. */
+export const NOTBREMSE_USD = BUDGET_USD * NOTBREMSE_FAKTOR;
 
 /**
  * Obergrenze fuer die GESAMTE Installation im Monat, in US-Dollar.
  *
  * Das Budget pro Athlet deckelt den Einzelnen, nicht die Summe: zweihundert
- * Konten unter je 5 $ ergeben 1000 $, und bis hierher gab es keine Zahl, die
- * dabei rot geworden waere.
+ * Konten unter je 50 $ ergeben 10 000 $. 100 $ liegt klar ueber dem erwarteten
+ * Betrieb (vier Konten, gemessen rund 4 $ je Konto und Monat) und faengt
+ * trotzdem ein Weglaufen.
  *
- * ANGEHOBEN AUF 100 $ (22.08.2026). 25 $ waren zum Zeitpunkt des Setzens
- * grosszuegig (Installation damals 7.73 $/Monat), sind es nach dem Ausbau der
- * Drosselung aber nicht mehr: die letzten sieben Tage kosteten allein 6.40 $,
- * hochgerechnet 27 $ — die Grenze waere im laufenden Monat gerissen worden,
- * und dann liefen ALLE Konten gleichzeitig auf dem guenstigsten Modell, ohne
- * dass jemand etwas geaendert haette. Genau die stille Verschlechterung, die
- * dieses Projekt mehrfach beschaeftigt hat.
- *
- * 100 $ liegt klar ueber dem erwarteten Betrieb (vier Konten, nach den
- * Aufwertungen 8-12 $ je Konto und Monat) und faengt trotzdem ein Weglaufen.
- *
- * WAS BEIM ERREICHEN PASSIERT: alles laeuft auf dem guenstigsten Modell weiter
- * und die ungefragten Nachrichten pausieren. Niemand wird ausgesperrt — eine
- * harte Abschaltung traefe genau die Athleten, die nichts dafuer koennen.
+ * WAS BEIM ERREICHEN PASSIERT (seit 07.09.2026): KEIN Modellaufruf mehr, auf
+ * keinem Weg. Vorher lief hier eine Drosselung (guenstigstes Modell, kurze
+ * Antworten) weiter — genau die stille Verschlechterung, die der Betreiber
+ * nicht will. Ein Stopp ist ehrlicher: /admin zeigt die Grenze rot, und die
+ * Aenderung ist eine Umgebungsvariable.
  */
 export const GESAMT_BUDGET_USD = Number(process.env.COACH_GESAMT_BUDGET_USD || "100");
 
@@ -66,28 +85,40 @@ export const GESAMT_BUDGET_USD = Number(process.env.COACH_GESAMT_BUDGET_USD || "
  * Ist die Installation als GANZES ueber der Grenze?
  *
  * Bewusst mit einem kurzen Zwischenspeicher: die Abfrage laeuft sonst bei
- * jeder einzelnen Modellwahl ueber die komplette Abrechnungstabelle, und die
- * Antwort aendert sich in einer Minute nicht nennenswert.
+ * jedem einzelnen Modellaufruf ueber die komplette Abrechnungstabelle, und die
+ * Antwort aendert sich in einer Minute nicht nennenswert. Der Preis: eine
+ * Ueberschreitung greift bis zu eine Minute spaeter — bei einem Skript sind
+ * das ein paar Cent, kein Loch.
  */
 let gesamtStand: { wert: number; bis: number } | null = null;
 const GESAMT_CACHE_MS = 60_000;
+// Zustand ausserhalb der Datenbank, begruendet: das ist die Test-Naht fuer die
+// Kostenquelle (tests/notbremseFuerAlle.test.mjs) — im Betrieb zeigt sie immer
+// auf leseGesamtkosten, je Invocation neu, und wird nie umgestellt.
+let gesamtkostenQuelle: () => Promise<number> = leseGesamtkosten;
+
+/** Nur fuer Tests: die Kostenquelle ersetzen (null = zurueck zur Datenbank) und den Zwischenspeicher leeren. */
+export function setzeGesamtkostenQuelle(fn: (() => Promise<number>) | null): void {
+  gesamtkostenQuelle = fn ?? leseGesamtkosten;
+  gesamtStand = null;
+}
 
 export async function gesamtbudgetUeberschritten(): Promise<boolean> {
   if (GESAMT_BUDGET_USD <= 0) return false;
   try {
     if (!gesamtStand || Date.now() > gesamtStand.bis) {
-      gesamtStand = { wert: await leseGesamtkosten(), bis: Date.now() + GESAMT_CACHE_MS };
+      gesamtStand = { wert: Number(await gesamtkostenQuelle()), bis: Date.now() + GESAMT_CACHE_MS };
     }
     if (gesamtStand.wert >= GESAMT_BUDGET_USD) {
       console.warn(
-        `[Kosten] Gesamtbudget erreicht: ${gesamtStand.wert.toFixed(2)} von ${GESAMT_BUDGET_USD} $ — alles laeuft auf dem guenstigsten Modell.`,
+        `[Kosten] Gesamtbudget erreicht: ${gesamtStand.wert.toFixed(2)} von ${GESAMT_BUDGET_USD} $ — kein Modellaufruf mehr.`,
       );
       return true;
     }
     return false;
   } catch (err) {
-    // Im Zweifel NICHT drosseln: ein Datenbankproblem darf den Coach nicht
-    // stillschweigend verschlechtern.
+    // Im Zweifel NICHT sperren: ein Datenbankproblem darf den Coach nicht
+    // stillschweigend abschalten. Die Notbremse faengt Kosten, keine Ausfaelle.
     console.error("gesamtbudgetUeberschritten fehlgeschlagen:", err);
     return false;
   }
@@ -103,77 +134,37 @@ export async function gesamtlage(): Promise<{ ausgegebenUsd: number; grenzeUsd: 
   };
 }
 
-// ENTFERNT AM 31.08.2026 auf Entscheid des Betreibers. Hier standen drei
-// Sparstufen (0.8 / 0.85 / 1.0), die seit dem 22.08. ausser Betrieb waren und
-// die niemand mehr gelesen hat. Der Grund fuer ihre Abschaltung ist inzwischen
-// entfallen: sie waren eine Antwort auf Anthropic-Preise, und der Betrieb
-// laeuft laengst ueber OpenRouter. Sie "fuer ein Zurueckholen in einem Zug"
-// stehen zu lassen war eine Wette auf eine Rueckkehr, die nicht kommt — und
-// toter Code, der wie lebender aussieht, ist genau die Sorte Behauptung, die
-// in diesem Projekt sonst nirgends stehen bleibt.
-//
-// WAS BLEIBT UND WARUM: `kurzfassen` und `sonnetGesperrt` sind NICHT tot. Die
-// installationsweite Notbremse setzt beide (lib/llm/modellWahl.ts, ausgeloest
-// von COACH_GESAMT_BUDGET_USD), und dort sind sie der erprobte Hebel. Weg ist
-// nur der ATHLETENBEZOGENE Ausloeser.
+export class GesamtbudgetErreicht extends Error {
+  readonly label: string;
+  constructor(label: string) {
+    super(`Gesamtbudget der Installation erreicht (${GESAMT_BUDGET_USD} $ im Monat) — "${label}" nicht ausgefuehrt.`);
+    this.name = "GesamtbudgetErreicht";
+    this.label = label;
+  }
+}
 
 /**
- * Ab dem Wievielfachen des Monatsbudgets die Notbremse greift.
+ * Die dritte Stufe, an der Stelle, an der JEDER Modellaufruf vorbeikommt.
  *
- * NICHT als Sparstufe gedacht. Bei vier Konten und einem gemessenen
- * Verbrauch von 1.6 bis 3.4 $ im Monat ist das Zehnfache (50 $ je Athlet)
- * im Normalbetrieb unerreichbar — es greift nur, wenn etwas kaputt ist.
- *
- * Ein Fehler skaliert nicht mit der Zahl der Konten: eine Schleife auf EINEM
- * Konto reicht. Deshalb bleibt die Grenze athletenbezogen und nicht nur als
- * Installationssumme (die faengt erst, wenn das Geld schon weg ist).
+ * Die drei Transporte in lib/llm (frageModell, chatAufruf,
+ * strukturierterAufruf) rufen das, bevor sie einen Request bauen. darfChatten
+ * und darfProaktiv pruefen dieselbe Grenze frueher und geben dem Athleten
+ * einen Satz — hier ist das Netz fuer alles andere (Bilder, Recherche,
+ * Transkription, Plan, PDF), damit kein Weg an der Grenze vorbeifuehrt. Ein
+ * Guard-Test haelt fest, dass es keinen vierten Weg zum Modell gibt.
  */
-export const NOTBREMSE_FAKTOR = Number(process.env.COACH_NOTBREMSE_FAKTOR || "10");
+export async function sperreBeiGesamtbudget(label: string): Promise<void> {
+  if (istGeschuetzt(label)) return;
+  if (await gesamtbudgetUeberschritten()) throw new GesamtbudgetErreicht(label);
+}
 
 /**
- * max_tokens fuer Haiku, wenn die Drossel greift (installationsweite
- * Notbremse, lib/llm/modellWahl.ts). Die frueher hier genannte 85-%-Stufe je
- * Athlet gibt es seit dem 31.08.2026 nicht mehr.
- *
- * WAR 400 UND HAT DAMIT DAS GEGENTEIL BEWIRKT. An den echten Chat-Aufrufen der
- * letzten sieben Tage gemessen: Median 615 Output-Tokens, p90 1358, Maximum
- * 2051 — **44 von 60 Antworten (73 %) liegen ueber 400**. Die Stufe haette also
- * nicht "gekuerzt", sondern fast jede Antwort mitten im Satz abgeschnitten.
- *
- * Schlimmer bei Werkzeugen: ein `tool_use`-Block ist Teil der Modellantwort und
- * zaehlt gegen max_tokens. Wird er abgeschnitten, kommt WEDER Text NOCH eine
- * Aenderung — genau das Fehlerbild, das dieses Projekt fuenf Sessions lang
- * beschaeftigt hat, hier absichtlich herbeigefuehrt, und zwar bei den
- * aktivsten Testern mit dem wertvollsten Feedback.
- *
- * 2500 deckt das beobachtete Maximum mit Reserve ab. Das kostet nichts: bezahlt
- * werden die tatsaechlich erzeugten Tokens, nicht die Obergrenze.
- */
-export const HAIKU_MAX_TOKENS_GEDROSSELT = 2500;
-
-/**
- * Und DAS ist der Teil, der tatsaechlich spart.
- *
- * Eine niedrige Obergrenze spart kein Geld — sie schneidet nur ab. Gespart wird
- * erst, wenn das Modell WEISS, dass es sich kurz fassen soll. Genau diese
- * Anweisung fehlte: `kurzfassen` senkte ausschliesslich max_tokens und wurde
- * sonst nirgends gelesen.
- */
-export const KURZFASSEN_SUFFIX = `
-
-## Kurzfassung
-Der Athlet ist nah an seinem Monatsbudget. Fass dich ab jetzt spuerbar kuerzer:
-komm ohne Vorrede zum Punkt, hoechstens drei bis vier Saetze, keine
-Aufzaehlungen von Zahlen, die er nicht gefragt hat. Werkzeug-Aufrufe machst du
-trotzdem vollstaendig und ohne Abkuerzung — daran wird nicht gespart.`;
-
-/**
- * Etiketten, die das Budget NIE blockiert.
+ * Etiketten, die die BUDGET-Notbremsen nie blockieren.
  *
  * "alert" ist der Gesundheitsalarm (HRV/Ruhepuls/Schlaf ausserhalb der Norm).
  * Den zurueckzuhalten, weil ein Dollar-Budget erschoepft ist, waere die
  * falsche Abwaegung — es ist die einzige Nachricht, bei der Schweigen dem
- * Athleten schaden kann.
+ * Athleten schaden kann, und sie ist auf eine am Tag gedeckelt.
  */
 const GESCHUETZT = new Set(["alert"]);
 
@@ -187,66 +178,19 @@ export type BudgetLage = {
   monatUsd: number;
   tagUsd: number;
   chatHeute: number;
-  /** Antworten kuerzen. Gesetzt NUR von der installationsweiten Notbremse. */
-  kurzfassen: boolean;
-  /** Sonnet gesperrt, alles laeuft auf Haiku (ab 80 %). */
-  sonnetGesperrt: boolean;
-  /** Budget aufgebraucht (ab 100 %) — nur noch 1 Antwort pro Tag. */
+  /** Notbremse je Athlet greift (ab NOTBREMSE_FAKTOR x BUDGET_USD im Monat). */
   erschoepft: boolean;
-  /** Tages-Soft-Limit erreicht. */
-  tageslimitErreicht: boolean;
 };
 
 export async function leseBudget(userId: string): Promise<BudgetLage> {
-  const lage = bewerte(await leseKostenlage(userId));
-  return (await istOhneLimit(userId)) ? ohneEinschraenkung(lage) : lage;
+  return bewerte(await leseKostenlage(userId));
 }
 
 /**
- * Die Flags, die eine Einschraenkung bedeuten — alle aus.
+ * Kostenlage in die Lage uebersetzen — fuer ALLE Konten gleich.
  *
- * Bewusst als Teilobjekt und nicht als ganze Lage: anteil, monatUsd, tagUsd
- * und chatHeute bleiben ECHT, damit /admin die Kosten weiterhin richtig
- * anzeigt. Befreit wird von der WIRKUNG, nicht von der Messung.
- */
-export function ohneEinschraenkung(lage: BudgetLage): BudgetLage {
-  return { ...lage, kurzfassen: false, sonnetGesperrt: false, erschoepft: false, tageslimitErreicht: false };
-}
-
-/**
- * Gilt fuer dieses Konto keine budgetbedingte Einschraenkung?
- *
- * Zwischengespeichert wie die Engine-Einstellungen (60 s): die Frage kommt bei
- * JEDER Chat-Nachricht und jedem proaktiven Lauf, und die Antwort aendert sich
- * praktisch nie. Bei einem Datenbankfehler gilt bewusst FALSE — dann greifen
- * die normalen Regeln, statt dass ein Fehler still alle Grenzen aufhebt.
- */
-const limitCache = new Map<string, { wert: boolean; bis: number }>();
-const LIMIT_CACHE_MS = 60_000;
-
-export async function istOhneLimit(userId: string): Promise<boolean> {
-  const jetzt = Date.now();
-  const c = limitCache.get(userId);
-  if (c && c.bis > jetzt) return c.wert;
-  let wert = false;
-  try {
-    wert = await leseOhneBudgetlimit(userId);
-  } catch (err) {
-    console.error("[Kosten] ohne_budgetlimit nicht lesbar, normale Grenzen gelten:", err);
-  }
-  limitCache.set(userId, { wert, bis: jetzt + LIMIT_CACHE_MS });
-  return wert;
-}
-
-/**
- * Kostenlage in Flags uebersetzen.
- *
- * HIER SITZT DER AUSBAU DER DROSSELUNG, und zwar bewusst an EINER Stelle:
- * die achtzehn Aufrufer lesen weiterhin dieselben Felder, es gibt keinen
- * halb entfernten Mechanismus, und der Weg zurueck ist eine Zeile.
- *
- * anteil/monatUsd/tagUsd/chatHeute bleiben ECHT — /admin zeigt die Kosten
- * unveraendert an. Nur die drei Qualitaetsstufen sind aus.
+ * anteil/monatUsd/tagUsd/chatHeute sind ECHT und stehen auf /admin. Das
+ * einzige Flag ist die Notbremse; es gibt keine Stufen davor.
  */
 export function bewerte(k: Kostenlage): BudgetLage {
   const anteil = BUDGET_USD > 0 ? k.monatUsd / BUDGET_USD : 0;
@@ -255,50 +199,31 @@ export function bewerte(k: Kostenlage): BudgetLage {
     monatUsd: k.monatUsd,
     tagUsd: k.tagUsd,
     chatHeute: k.chatHeute,
-    // Aus. Die Stufe holte die Laengendeckelung zurueck, die Session 32
-    // abgeschafft hatte, und verbot dem Coach ungefragte Zahlen — also
-    // genau das proaktive Einordnen, das ihn ausmacht.
-    kurzfassen: false,
-    // Aus. Traf Plan-Erstellung, Bildanalyse und Morgengruss gleichzeitig.
-    sonnetGesperrt: false,
-    // KEINE Sparstufe mehr, sondern die Notbremse: erst beim Zehnfachen.
-    // Was bei true passiert, bleibt unveraendert (eine Antwort pro Tag,
-    // ungefragte Nachrichten pausieren) — nur der Ausloeser ist jetzt ein
-    // Programmfehler statt eines normalen Monats.
     erschoepft: anteil >= NOTBREMSE_FAKTOR,
-    // Aus. Wurde nie erreicht (gemessen 8.4 Nachrichten je Athlet und Tag)
-    // und haette an den interessanten Tagen zugeschlagen.
-    tageslimitErreicht: false,
   };
 }
-
-/**
- * Eine Lage ohne Athletenbezug — Ausgangspunkt, wenn nur die GESAMTGRENZE
- * greift und der Aufrufer keine Einzelwerte mitgegeben hat. Bewusst statt
- * einer Abfrage mit leerer Nutzer-Kennung: die haette null geliefert und dafuer
- * eine Datenbankrunde gekostet.
- */
-export const NEUTRALE_BUDGETLAGE: BudgetLage = {
-  anteil: 0,
-  monatUsd: 0,
-  tagUsd: 0,
-  chatHeute: 0,
-  kurzfassen: false,
-  sonnetGesperrt: false,
-  erschoepft: false,
-  tageslimitErreicht: false,
-};
 
 export type Entscheid =
   | { erlaubt: true; budget: BudgetLage }
   | { erlaubt: false; budget: BudgetLage; nachricht: string };
 
+/** Was der Athlet liest, wenn die Notbremse SEINES Kontos greift. */
+export const NOTBREMSE_TEXT =
+  "Die Sicherheitsgrenze für dieses Konto ist in diesem Monat erreicht — ab morgen antworte ich wieder (eine Nachricht pro Tag), " +
+  "und mit dem neuen Monat läuft alles wieder normal. Dein Plan, deine Daten und die Auswertungen bleiben unverändert verfügbar.";
+
+/** Was der Athlet liest, wenn die Notbremse der INSTALLATION greift. */
+export const GESAMT_SPERRTEXT =
+  "Der Coach ist gerade für alle pausiert — die monatliche Sicherheitsgrenze der App ist erreicht. " +
+  "Dein Plan, deine Daten und die Auswertungen bleiben lesbar.";
+
 /**
  * Darf eine Athleten-Nachricht verarbeitet werden?
  *
- * Bei 100 % bleibt bewusst EINE Antwort pro Tag uebrig, statt komplett
- * abzuschalten: der Athlet soll den Coach noch erreichen koennen, nur nicht
- * mehr in Gespraechslaenge.
+ * Reihenfolge: Probezeit (D3a), dann die Installation, dann das Konto. Bei
+ * der Notbremse des Kontos bleibt bewusst EINE Antwort pro Tag uebrig, statt
+ * komplett abzuschalten: der Athlet soll den Coach noch erreichen koennen,
+ * nur nicht mehr in Gespraechslaenge.
  */
 export async function darfChatten(userId: string): Promise<Entscheid> {
   const budget = await leseBudget(userId);
@@ -308,21 +233,11 @@ export async function darfChatten(userId: string): Promise<Entscheid> {
   if (await probezeitSperre(userId)) {
     return { erlaubt: false, budget, nachricht: PROBEZEIT_SPERRTEXT };
   }
-  if (budget.erschoepft && budget.chatHeute >= 1) {
-    return {
-      erlaubt: false,
-      budget,
-      nachricht:
-        "Dein Monatsbudget für den Coach ist aufgebraucht — ab morgen antworte ich wieder (eine Nachricht pro Tag), " +
-        "und mit dem neuen Monat läuft alles wieder normal. Dein Plan, deine Daten und die Auswertungen bleiben unverändert verfügbar.",
-    };
+  if (await gesamtbudgetUeberschritten()) {
+    return { erlaubt: false, budget, nachricht: GESAMT_SPERRTEXT };
   }
-  if (budget.tageslimitErreicht) {
-    return {
-      erlaubt: false,
-      budget,
-      nachricht: `Für heute haben wir das Nachrichtenlimit erreicht (${TAGES_LIMIT_NACHRICHTEN}). Morgen bin ich wieder da — dein Plan und deine Daten stehen wie gewohnt bereit.`,
-    };
+  if (budget.erschoepft && budget.chatHeute >= 1) {
+    return { erlaubt: false, budget, nachricht: NOTBREMSE_TEXT };
   }
   return { erlaubt: true, budget };
 }
@@ -330,26 +245,21 @@ export async function darfChatten(userId: string): Promise<Entscheid> {
 /**
  * Darf eine PROAKTIVE Nachricht raus?
  *
- * Sie zaehlt nicht gegen das Tages-Nachrichtenlimit (das gilt fuer das, was
- * der Athlet selbst ausloest), wohl aber gegen das Monatsbudget — ausser bei
- * geschuetzten Etiketten.
+ * Die Probezeit gilt fuer JEDES Etikett, auch den Gesundheitsalarm
+ * (Entscheid 07.09.2026). Von den beiden Budget-Notbremsen bleibt der Alarm
+ * ausgenommen — siehe istGeschuetzt.
  */
 export async function darfProaktiv(userId: string, label: string): Promise<Entscheid> {
   const budget = await leseBudget(userId);
-  // Der Gesundheitsalarm bleibt IMMER erlaubt — auch wenn die Installation als
-  // Ganzes ueber der Grenze liegt. Ein aufgebrauchtes Budget darf keine
-  // Warnung verschlucken; dieselbe Ausnahme wie beim Einzelbudget.
-  if (istGeschuetzt(label)) return { erlaubt: true, budget };
-  // D3a (Probezeit): auch die ungefragten Nachrichten ruhen — der geschuetzte
-  // Gesundheitsalarm eine Zeile drueber bleibt, wie beim Budget.
   if (await probezeitSperre(userId)) {
     return { erlaubt: false, budget, nachricht: `Probezeit abgelaufen — ${label} ausgesetzt.` };
   }
+  if (istGeschuetzt(label)) return { erlaubt: true, budget };
   if (await gesamtbudgetUeberschritten()) {
     return { erlaubt: false, budget, nachricht: `Gesamtbudget der Installation erreicht — ${label} ausgesetzt.` };
   }
   if (budget.erschoepft) {
-    return { erlaubt: false, budget, nachricht: `Budget aufgebraucht — ${label} ausgesetzt.` };
+    return { erlaubt: false, budget, nachricht: `Notbremse dieses Kontos greift — ${label} ausgesetzt.` };
   }
   return { erlaubt: true, budget };
 }

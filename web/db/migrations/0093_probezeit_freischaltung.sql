@@ -1,0 +1,2 @@
+ALTER TABLE "athlete_profiles" ADD COLUMN "probezeit_frei_dauerhaft" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "athlete_profiles" ADD COLUMN "probezeit_frei_bis" timestamp with time zone;

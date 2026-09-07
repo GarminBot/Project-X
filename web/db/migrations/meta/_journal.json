@@ -652,6 +652,13 @@
       "when": 1788770630088,
       "tag": "0092_rf12_koerperkomposition",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1788816703343,
+      "tag": "0093_probezeit_freischaltung",
+      "breakpoints": true
     }
   ]
 }

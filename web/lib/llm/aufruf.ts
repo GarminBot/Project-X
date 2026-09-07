@@ -29,6 +29,7 @@ import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitu
 import { leseVerbrauch, type Verbrauch } from "../pricing";
 import { protokolliereNutzung } from "../usage";
 import { budgetPruefen, spurLoggen, spurFehler, BudgetUeberschritten, fristMs } from "./kontext";
+import { sperreBeiGesamtbudget } from "../budget";
 
 /**
  * Auf welche OpenRouter-Anbieter gepinnt wird.
@@ -393,6 +394,9 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
   if (!budgetPruefen(a.label, a.notwendig !== false)) {
     throw new BudgetUeberschritten(a.label, 0, 0);
   }
+  // Harte Notbremse der Installation (lib/budget.ts): KEIN Weg zum Modell
+  // fuehrt an ihr vorbei — auch nicht ueber Bilder, Recherche, PDF oder Plan.
+  await sperreBeiGesamtbudget(a.label);
   let r: RohAntwort | null = null;
   let rueckfall = false;
   let grund: RueckfallGrund | undefined;
