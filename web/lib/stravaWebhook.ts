@@ -46,6 +46,11 @@ function credentials(): { client_id: string; client_secret: string } | null {
   return { client_id, client_secret };
 }
 
+/** Nur Vorhandensein — die Hintergrund-Pruefung (lib/stravaRegistrierung.ts) braucht nie die Werte. */
+export function stravaZugangVorhanden(): boolean {
+  return credentials() !== null;
+}
+
 export async function listStravaSubscriptions(): Promise<StravaSubscription[]> {
   const creds = credentials();
   if (!creds) throw new Error("STRAVA_CLIENT_ID/STRAVA_CLIENT_SECRET fehlen.");

@@ -39,6 +39,11 @@ import { createHmac } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { engineSettings } from "@/db/schema";
+import {
+  entscheideNachAbfrage as entscheideNachAbfrageAllgemein,
+  entscheideVorab as entscheideVorabAllgemein,
+  type Lage,
+} from "./registrierungsEntscheid";
 
 /** Zeile in engine_settings, in der der Registrierungs-Stand liegt. */
 export const TELEGRAM_SETTINGS_ID = "telegram";
@@ -279,21 +284,17 @@ export async function holeWebhookInfo(): Promise<WebhookInfo | null> {
 }
 
 /** Mindestabstand zwischen zwei Abfragen bei Telegram. */
-export const ABFRAGE_ABSTAND_MS = 30 * 60 * 1000;
+export { ABFRAGE_ABSTAND_MS } from "./registrierungsEntscheid";
 
-export type AdressPruefung =
-  | { art: "uebersprungen"; grund: string }
-  | { art: "unveraendert" }
-  | { art: "bestaetigt"; url: string }
-  | { art: "neu-registriert"; alt: string; neu: string }
-  | { art: "fehlgeschlagen"; grund: string };
+export type AdressPruefung = Lage;
 
 /**
  * Die Entscheidung VOR dem Netzaufruf — rein, damit sie pruefbar ist.
  *
- * Hier steckt der ganze Sinn der Sache: der Normalfall ("die gemerkte Adresse
- * passt noch") kostet keinen einzigen Netzaufruf, und alles Uebrige wird
- * gedrosselt.
+ * Die eigentliche Regel steht seit dem 07.09.2026 EINMAL in
+ * lib/registrierungsEntscheid.ts, weil Strava dieselbe braucht
+ * (lib/stravaRegistrierung.ts). Hier bleibt nur die Telegram-Uebersetzung:
+ * was fehlen kann, und wie es heisst.
  */
 export function entscheideVorab(a: {
   token: boolean;
@@ -303,19 +304,13 @@ export function entscheideVorab(a: {
   letzteAbfrage?: number;
   jetzt: number;
 }): { art: "uebersprungen"; grund: string } | { art: "unveraendert" } | { art: "fragen" } {
-  if (!a.token) return { art: "uebersprungen", grund: "kein TELEGRAM_BOT_TOKEN" };
-  if (!a.geheimnis) return { art: "uebersprungen", grund: "kein Geheimnis ableitbar" };
-  // Eine localhost-Adresse bei Telegram zu registrieren wuerde den echten Bot
-  // auf einen Entwicklungsrechner zeigen lassen — der Kanal waere danach fuer
-  // alle tot.
-  if (a.erwartet.includes("localhost") || a.erwartet.includes("127.0.0.1")) {
-    return { art: "uebersprungen", grund: "lokale Adresse" };
-  }
-  if (a.gemerkt === a.erwartet) return { art: "unveraendert" };
-  if (a.jetzt - (a.letzteAbfrage ?? 0) < ABFRAGE_ABSTAND_MS) {
-    return { art: "uebersprungen", grund: "gedrosselt" };
-  }
-  return { art: "fragen" };
+  return entscheideVorabAllgemein({
+    fehlt: !a.token ? "kein TELEGRAM_BOT_TOKEN" : !a.geheimnis ? "kein Geheimnis ableitbar" : null,
+    erwartet: a.erwartet,
+    gemerkt: a.gemerkt,
+    letzteAbfrage: a.letzteAbfrage,
+    jetzt: a.jetzt,
+  });
 }
 
 /** Die Entscheidung NACH der Abfrage — ebenfalls rein. */
@@ -323,11 +318,7 @@ export function entscheideNachAbfrage(
   erwartet: string,
   registriert: string | null,
 ): { art: "fehlgeschlagen"; grund: string } | { art: "bestaetigt" } | { art: "registrieren"; alt: string } {
-  if (registriert === null) return { art: "fehlgeschlagen", grund: "Telegram nicht erreichbar" };
-  // Passt bereits — nur unser Gedaechtnis war leer (die Zeile stammt aus der
-  // Zeit vor diesem Feld). Kein setWebhook noetig.
-  if (registriert === erwartet) return { art: "bestaetigt" };
-  return { art: "registrieren", alt: registriert || "(keine)" };
+  return entscheideNachAbfrageAllgemein(erwartet, registriert, "Telegram");
 }
 
 /**
