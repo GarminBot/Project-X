@@ -207,6 +207,8 @@ export const VARIABLEN = [
   // ── Anbieter ─────────────────────────────────────────────────────────────
   eintrag("STRAVA_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Strava nicht verbinden."),
   eintrag("STRAVA_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Strava-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl."),
+  eintrag("GARMIN_CLIENT_ID", "Anbieter", "kanal", "Offizielle Garmin-Anbindung (Developer Program) — ohne sie bleibt nur der Weg über die Garmin-Zugangsdaten."),
+  eintrag("GARMIN_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des offiziellen Garmin-Zugangs — ohne sie bricht der Rückweg ab."),
   eintrag("GOOGLE_CLIENT_ID", "Anbieter", "kanal", "Ohne sie kein Google-Kalender."),
   eintrag("GOOGLE_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Google-Zugangs — ohne sie bricht der Kalender-Anschluss beim Rückweg ab."),
   eintrag("MICROSOFT_CLIENT_ID", "Anbieter", "kanal", "Ohne sie kein Outlook-Kalender."),
@@ -223,6 +225,81 @@ export const VARIABLEN = [
     "Anbieter",
     "kanal",
     "Ohne sie fehlt der Zwei-Tipp-Weg für Apple Health; der Selbstbau-Weg bleibt.",
+  ),
+  eintrag("SUUNTO_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Suunto nicht verbinden."),
+  eintrag("SUUNTO_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Suunto-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl."),
+  eintrag("SUUNTO_SUBSCRIPTION_KEY", "Anbieter", "kanal", "Der Schlüssel des Suunto-API-Abos — ohne ihn weist Suunto jeden Datenabruf ab, auch bei gültigem Token."),
+  eintrag("WAHOO_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Wahoo nicht verbinden."),
+  eintrag("WAHOO_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Wahoo-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl."),
+  eintrag("WAHOO_WEBHOOK_TOKEN", "Anbieter", "kanal", "Der einzige Schutz des Wahoo-Webhooks — ohne ihn wird jeder eingehende Aufruf abgewiesen, Wahoo-Trainings kommen nur noch per Abruf."),
+
+  // ── Mail ─────────────────────────────────────────────────────────────────
+  eintrag(
+    "RESEND_API_KEY",
+    "Mail",
+    "kanal",
+    "Ohne ihn gibt es keinen Mailversand: Bestätigung, Passwort-Reset und Einladung nur als Link von Hand.",
+    beginntMit("re_"),
+  ),
+  eintrag(
+    "MAIL_ABSENDER",
+    "Mail",
+    "feinjustierung",
+    "Die Absenderadresse; Vorgabe im Code ist „Sniixx <coach@sniixx.com>“. Muss zur bei Resend verifizierten Domain passen, sonst lehnt Resend den Versand ab.",
+    (w) => (w.includes("@") ? null : "sollte eine E-Mail-Adresse sein, gern mit Anzeigename davor"),
+  ),
+
+  // ── WhatsApp ─────────────────────────────────────────────────────────────
+  eintrag("WHATSAPP_TOKEN", "WhatsApp", "kanal", "Ohne ihn geht über WhatsApp nichts hinaus."),
+  eintrag("WHATSAPP_PHONE_NUMBER_ID", "WhatsApp", "kanal", "Die Nummer, von der aus gesendet wird — ohne sie kein Versand.", (w) =>
+    /^\d+$/.test(w) ? null : "sollte nur Ziffern enthalten (die ID, nicht die Telefonnummer)",
+  ),
+  eintrag("WHATSAPP_VERIFY_TOKEN", "WhatsApp", "kanal", "Ohne ihn lässt sich der Webhook bei Meta nicht bestätigen."),
+  eintrag(
+    "WHATSAPP_APP_SECRET",
+    "WhatsApp",
+    "kanal",
+    "Prüft Metas Signatur an jedem eingehenden Aufruf — ohne ihn weist der Webhook alles ab. Pflicht, sobald WhatsApp verbunden ist.",
+  ),
+  eintrag("WHATSAPP_DISPLAY_NUMBER", "WhatsApp", "feinjustierung", "Nur Anzeige: die Nummer, die der Athlet anschreiben soll."),
+
+  // ── Feinjustierung ───────────────────────────────────────────────────────
+  eintrag(
+    "TELEGRAM_WEBHOOK_SECRET",
+    "Feinjustierung",
+    "feinjustierung",
+    "Ausdrückliches Webhook-Geheimnis; fehlt es, wird es aus SESSION_SECRET abgeleitet. Wird es nachträglich gesetzt, registriert sich der Webhook selbst nach.",
+  ),
+  eintrag(
+    "STRAVA_WEBHOOK_VERIFY_TOKEN",
+    "Feinjustierung",
+    "feinjustierung",
+    "Eigenes Prüfwort für die Strava-Anmeldung; fehlt es, gilt CRON_SECRET.",
+  ),
+  eintrag(
+    "COACH_INVITE_REQUIRED",
+    "Feinjustierung",
+    "feinjustierung",
+    "Steht sie auf „0“, braucht die Registrierung keinen Einladungscode; jeder andere Wert und das Fehlen heissen: Code nötig (lib/invites.ts).",
+  ),
+  eintrag(
+    "NEXT_PUBLIC_GOOGLE_LOGIN",
+    "Feinjustierung",
+    "feinjustierung",
+    "Mit dem Wert „1“ erscheint der Google-Login auf der Anmeldeseite; ohne sie bleibt der Knopf weg (der Anbieter muss bei Supabase eingeschaltet sein).",
+  ),
+  eintrag(
+    "SYNC_APP_TESTFLIGHT_URL",
+    "Feinjustierung",
+    "feinjustierung",
+    "Der TestFlight-Link der iOS-Sync-App auf /verbindungen; ohne ihn steht dort „folgt“.",
+    absoluteUrl,
+  ),
+  eintrag(
+    "MICROSOFT_TENANT",
+    "Feinjustierung",
+    "feinjustierung",
+    "Mandant für den Outlook-Anschluss; ohne sie gilt „common“.",
   ),
 ] as const;
 
