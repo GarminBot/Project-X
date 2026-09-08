@@ -16,6 +16,8 @@ import {
   deleteActivitiesBySource,
   deleteConnection,
   deleteHealthMetricsBySource,
+  deleteHealthkitTresor,
+  deleteMealsBySource,
   getConnection,
   type ConnectionProvider,
 } from "./repo";
@@ -182,6 +184,15 @@ export async function trenneVerbindung(
   if (source) {
     await deleteActivitiesBySource(userId, source);
     await deleteHealthMetricsBySource(userId, source);
+  }
+  // Apple Health hat zwei Datenschichten mehr als jede andere Quelle: den
+  // Rohtresor der Sync-App (jeder einzelne Sample) und die Cronometer-
+  // Tagesbilanzen, die ueber Apple Health hereinkommen. Beide blieben bis zum
+  // 08.09.2026 beim Trennen stehen — die Datenschutzerklaerung sagt das
+  // Gegenteil zu, und der Tresor ist ausgerechnet der empfindlichste Datensatz.
+  if (provider === "apple_health") {
+    await deleteHealthkitTresor(userId);
+    await deleteMealsBySource(userId, "Cronometer");
   }
   return { uhrReste };
 }

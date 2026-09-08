@@ -17,6 +17,8 @@ import {
   garminMetrics,
   healthMetrics,
   healthkitSamples,
+  healthkitSeries,
+  healthkitSyncState,
   meals as mealsTable,
   memoryEntries,
   plannedWorkouts,
@@ -2094,6 +2096,32 @@ export async function upsertHealthMetrics(
 
 export async function deleteHealthMetricsBySource(userId: string, source: string) {
   await db.delete(healthMetrics).where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, source)));
+}
+
+/**
+ * Der Rohtresor der Sync-App (lib/healthkit/): jeder einzelne Puls-Sample,
+ * Schlafphasen, Blutdruck, Symptome, Gewicht, Koerpertemperatur — der
+ * empfindlichste Datensatz im ganzen Produkt. Die Datenschutzerklaerung sagt
+ * beim Trennen zu, die Daten der Quelle wuerden "zusammen mit den
+ * Zugangsschluesseln geloescht". Bis zum 08.09.2026 traf das nur die
+ * abgebildeten Tageswerte in health_metrics; der Tresor blieb vollstaendig
+ * stehen, und es gab im ganzen Modul keine Funktion, die ihn fuer EINEN
+ * Athleten haette loeschen koennen (Audit). Die Kontoloeschung war nie
+ * betroffen — dort greift die FK-Kaskade.
+ */
+export async function deleteHealthkitTresor(userId: string) {
+  await db.delete(healthkitSamples).where(eq(healthkitSamples.userId, userId));
+  await db.delete(healthkitSeries).where(eq(healthkitSeries.userId, userId));
+  await db.delete(healthkitSyncState).where(eq(healthkitSyncState.userId, userId));
+}
+
+/**
+ * Tagesbilanzen einer externen Quelle — heute nur Cronometer, das ueber Apple
+ * Health hereinkommt. Beim Trennen von Apple Health blieben sie stehen, weil
+ * der Loeschpfad nur activities und health_metrics kannte.
+ */
+export async function deleteMealsBySource(userId: string, source: string) {
+  await db.delete(mealsTable).where(and(eq(mealsTable.userId, userId), eq(mealsTable.source, source)));
 }
 
 // Manuell erfasste Einheit (lib/trainingLogTool.ts): externalId bleibt NULL,

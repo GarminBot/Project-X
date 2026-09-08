@@ -37,7 +37,7 @@ Sniixx gibt es in zwei Abos:
 - **Monatlich:** 39 CHF pro Monat, Laufzeit ein Monat, verlängert sich automatisch um jeweils einen Monat.
 - **Jährlich:** 399 CHF pro Jahr, Laufzeit ein Jahr, verlängert sich automatisch um jeweils ein Jahr.
 
-Die Preise verstehen sich in Schweizer Franken. Sniixx Intelligence ist zurzeit nicht mehrwertsteuerpflichtig; sollte sich das ändern, verstehen sich die Preise inklusive der gesetzlichen Mehrwertsteuer. Das Abo beginnt mit dem Abschluss der Zahlung und gilt sofort; die Probezeit wird dadurch nicht verkürzt — läuft sie noch, endet sie mit dem Abschluss des Abos.
+Die Preise verstehen sich in Schweizer Franken. Sniixx Intelligence ist zurzeit nicht mehrwertsteuerpflichtig; sollte sich das ändern, verstehen sich die Preise inklusive der gesetzlichen Mehrwertsteuer. Das Abo beginnt mit dem Abschluss der Zahlung, gilt sofort und wird ab diesem Tag belastet. Läuft deine Probezeit noch, endet sie mit dem Abschluss des Abos — die verbleibenden Probetage werden nicht angerechnet. Wer die Probezeit ausschöpfen will, schliesst das Abo an ihrem Ende ab.
 
 **Zahlung.** Zahlungen wickelt der Zahlungsdienstleister **Stripe** ab (Stripe Payments Europe, Ltd., Dublin, Irland). Möglich sind Kreditkarte und TWINT. Du gibst deine Zahlungsdaten direkt bei Stripe ein; Sniixx sieht und speichert weder Kartennummern noch TWINT-Daten. Die Rechnung für jede Periode stellt Stripe im Namen von Sniixx aus und schickt sie dir per E-Mail. Der Betrag wird zu Beginn jeder Periode belastet.
 

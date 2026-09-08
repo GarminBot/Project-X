@@ -253,10 +253,14 @@ export const MODELLE: Modell[] = [
     // provider.only an (live geprueft, Antwort "provider: Google"), zum
     // selben Preis wie AI Studio (0.10/0.40, Audio 0.30 je Mio.). Eine
     // Sprachaufnahme ist ein personenbezogenes Datum — wo der Preis gleich
-    // ist, gehoert die Verarbeitung nach Europa. AI Studio und Vertex global
-    // bleiben als Ausweich, wenn die EU-Region drosselt. Beim Art.-9-Pinning
-    // (nurEinAnbieter) bleibt damit genau der EU-Endpunkt uebrig.
-    anbieterListe: ["google-vertex/eu", "google-ai-studio", "google-vertex"],
+    // ist, gehoert die Verarbeitung nach Europa. NUR die EU-Region: bis zum
+    // 08.09.2026 standen AI Studio und Vertex global als Ausweich dahinter,
+    // waehrend die Datenschutzerklaerung ohne Einschraenkung "in der
+    // EU-Region" zusagte — mit allow_fallbacks:true waere eine Aufnahme bei
+    // gedrosselter EU-Region still anderswo gelandet. Drosselt sie jetzt,
+    // scheitert die Aufnahme mit einer klaren Meldung und der Athlet tippt.
+    // Bewusste Richtung: der Code folgt der Zusage, nicht die Zusage dem Code.
+    anbieterListe: ["google-vertex/eu"],
     // `reasoning: {enabled: false}` wird angenommen (live geprueft) — fuer
     // eine Transkription ist Denken ohnehin verschwendet.
     reasoning: "aus",
