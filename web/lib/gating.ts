@@ -246,6 +246,13 @@ export type GateEingabe = {
    * solange der Ruhepuls unauffällig blieb, blieb die harte Einheit stehen.
    */
   hrvZweiTageTief: boolean;
+  /**
+   * Krankheitszeichen aus Apples Symptom-Protokoll und der Koerpertemperatur
+   * (lib/krankheit.ts), 11.2: "unterhalb" des Halses heisst Trainingsstopp,
+   * "oberhalb" heisst leicht, ohne Intensitaet. Optional, Vorgabe "keine" —
+   * ein Aufrufer ohne Symptomdaten verhaelt sich wie bisher.
+   */
+  krankheit?: "keine" | "oberhalb" | "unterhalb";
   trend: TsbTrend;
   phase: Zyklusphase;
 };
@@ -298,6 +305,16 @@ export function gateFuerEinheit(e: GateEingabe): GateWirkung {
   // Coach kann einen Wettkampf unter NFOR ansprechen. Was hier entfaellt, ist
   // nur die mechanische Vorgabe an einem Tag, auf den sie nicht passt.
   if (e.typ === "ruhe" || e.typ === "fix" || e.typ === "wettkampf") return { art: "unveraendert" };
+
+  // 2a. Krankheit (11.2) — VOR dem Wiedereinstieg, weil sie strenger ist:
+  // unterhalb des Halses gibt es kein "eine Stufe runter", sondern Pause bis
+  // 48 h symptomfrei. Oberhalb bleibt Z1/Z2 stehen, Intensitaet faellt weg.
+  if (e.krankheit === "unterhalb") {
+    return { art: "ruhetag-anbieten", grund: "Krankheitszeichen unterhalb des Halses oder Fieber (Abschnitt 11.2) — Pause bis 48 h symptomfrei", regel: "R-07" };
+  }
+  if (e.krankheit === "oberhalb" && (e.typ === "hit" || e.typ === "schwelle")) {
+    return { art: "eine-stufe-runter", grund: "Erkaeltungszeichen oberhalb des Halses (Abschnitt 11.2) — leicht ja, Intensitaet nein", regel: "R-07" };
+  }
 
   // 2. Die ZWEI Trigger, die laut 16.1 alles anfassen duerfen — auch Z1/Z2.
   if (e.returnToTraining) {

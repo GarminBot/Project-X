@@ -16,6 +16,9 @@
 
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { schlafGuete } from "./engines/schlafGuete";
+import type { TagesDetail } from "@/db/schema";
+import { EREIGNIS_ALARM_NAMEN } from "./healthkit/typen";
+import { FIEBER_AB_C, UNTERHALB_NAMEN } from "./krankheit";
 
 export type AlertLevel = "alarm" | "hinweis";
 
@@ -58,6 +61,10 @@ export type AlertDay = {
    * Korrektur kommt also nie.
    */
   sleepStatus?: string | null;
+  /** Apple-Tageswerte ohne Spalte: Ereignisse der Uhr, Koerpertemperatur, Symptome. */
+  tagesDetail?: TagesDetail | null;
+  /** Handgelenktemperatur der Nacht (sleep_detail.handgelenkTempC) — Abweichung von der eigenen Norm. */
+  handgelenkTempC?: number | null;
 };
 
 // Mindestens so viele Vergleichstage, sonst ist eine "Abweichung" bedeutungslos.
@@ -83,6 +90,10 @@ export type Schwellen = {
   hrvAlarmSd: number;
   schlafHinweisH: number;
   schlafAlarmH: number;
+  /** Koerpertemperatur, ab der Fieber gilt (11.2). */
+  fieberAlarmC: number;
+  /** Handgelenktemperatur ueber der eigenen Norm der letzten Naechte, ab der ein Hinweis kommt. */
+  handgelenkHinweisC: number;
 };
 
 const STANDARD: Schwellen = {
@@ -96,6 +107,10 @@ const STANDARD: Schwellen = {
   // Deutlich zu wenig Schlaf. Unter 4 Stunden ist keine Trainingsfrage mehr.
   schlafHinweisH: 5,
   schlafAlarmH: 4,
+  fieberAlarmC: FIEBER_AB_C,
+  // Apple selbst meldet Abweichungen ab etwa 0.3-0.5 °C; 0.5 ist die
+  // vorsichtige Seite — die Nacht-Temperatur schwankt mit Raumklima und Decke.
+  handgelenkHinweisC: 0.5,
 };
 
 function mittel(werte: number[]): number {
@@ -218,6 +233,69 @@ export function detectHealthAlerts(days: AlertDay[], opts: Partial<Schwellen> = 
         titel: "Wenig Schlaf",
         detail: `${heute.sleepHours} Stunden Schlaf letzte Nacht.`,
       });
+    }
+  }
+
+  // ── Ereignisse der Uhr (Apple) ─────────────────────────────────────────
+  //
+  // Unregelmaessiger Herzrhythmus, hoher Ruhepuls-Alarm und Schlafapnoe-Hinweis
+  // sind Apples EIGENE Warnungen — die Uhr hat sie dem Athleten schon
+  // gezeigt. Hier zaehlen sie als Alarm, weil sie in die Trainingsentscheidung
+  // gehoeren (kein hartes Training an so einem Tag), nicht als Diagnose.
+  const ereignisse = (heute.tagesDetail?.ereignisse ?? []).filter((e) => EREIGNIS_ALARM_NAMEN.some((n) => e.startsWith(n)));
+  if (ereignisse.length > 0) {
+    alerts.push({
+      level: "alarm",
+      key: `ereignis-${heute.date}`,
+      titel: "Warnung der Uhr",
+      detail: `Deine Uhr hat gemeldet: ${ereignisse.join(", ")}. Heute nichts Hartes — und wenn sich das wiederholt, aerztlich abklaeren lassen.`,
+    });
+  }
+
+  // ── Fieber und Krankheitszeichen (11.2) ────────────────────────────────
+  const temp = heute.tagesDetail?.koerpertempC;
+  if (temp != null && temp >= S.fieberAlarmC) {
+    alerts.push({
+      level: "alarm",
+      key: `fieber-${heute.date}`,
+      titel: "Fieber",
+      detail: `Koerpertemperatur ${temp.toFixed(1)} °C — Trainingsstopp, bis 48 h fieberfrei (Abschnitt 11.2).`,
+    });
+  }
+  const symptome = Object.keys(heute.tagesDetail?.symptome ?? {}).filter((n) => UNTERHALB_NAMEN.has(n));
+  if (symptome.length > 0) {
+    // Hinweis, kein Alarm: die Athletin hat es selbst eingetragen und weiss
+    // es. Die Konsequenz zieht das Tages-Gate (lib/krankheit.ts), nicht eine
+    // weitere Nachricht.
+    alerts.push({
+      level: "hinweis",
+      key: `symptome-${heute.date}`,
+      titel: "Krankheitszeichen eingetragen",
+      detail: `${symptome.join(", ")} — unterhalb des Halses, also Trainingsstopp bis 48 h symptomfrei (Abschnitt 11.2).`,
+    });
+  }
+
+  // ── Handgelenktemperatur ───────────────────────────────────────────────
+  //
+  // Nur gegen die EIGENE Norm der letzten 14 Naechte, nie absolut: der Wert
+  // liegt geraeteabhaengig ein bis zwei Grad unter der Kerntemperatur. Und nur
+  // ein Hinweis — bei Athletinnen ist ein Anstieg um 0.3-0.5 °C in der
+  // Lutealphase erwartbar (RF-01), die Formulierung sagt das dazu.
+  if (heute.handgelenkTempC != null) {
+    const werte = basis
+      .slice(0, 14)
+      .map((d) => d.handgelenkTempC)
+      .filter((v): v is number => v != null);
+    if (werte.length >= MIN_BASELINE_DAYS) {
+      const delta = heute.handgelenkTempC - mittel(werte);
+      if (delta >= S.handgelenkHinweisC) {
+        alerts.push({
+          level: "hinweis",
+          key: `handgelenk-${heute.date}`,
+          titel: "Handgelenktemperatur erhoeht",
+          detail: `+${delta.toFixed(1)} °C ueber deiner Norm der letzten Naechte — oft ein fruehes Zeichen eines Infekts, bei Athletinnen auch der zweiten Zyklushaelfte.`,
+        });
+      }
     }
   }
 

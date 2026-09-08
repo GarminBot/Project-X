@@ -25,6 +25,8 @@ import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
+import { krankheitAus } from "./krankheit";
+import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
@@ -471,7 +473,7 @@ Seine haeufigste Frage ist "warum". Jedes gerechnete Urteil traegt seine Herleit
 ${SUPPLEMENT_GRENZE} Supplements sind Ergaenzung, nie Ersatz einer soliden Grundernaehrung — sag das dazu. Steht unter "## Ernaehrung: was jetzt dran ist" ein Thema, ist es aus seinen Daten ausgeloest und du darfst es ansprechen; steht dort nichts, faengst du nicht selbst damit an.
 
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
-Sieh in "## Ueberlastung", "## Trainingslast" und "## Gate fuer die naechsten Einheiten", auch wenn nur nach dem Plan gefragt wurde. Der Gate-Block ist bereits fertig gerechnet — uebernimm ihn, statt selbst aus TSB, HRV und Stress abzuleiten.
+Sieh in "## Ueberlastung", "## Trainingslast", "## Krankheitszeichen" (falls vorhanden) und "## Gate fuer die naechsten Einheiten", auch wenn nur nach dem Plan gefragt wurde. Der Gate-Block ist bereits fertig gerechnet — uebernimm ihn, statt selbst aus TSB, HRV und Stress abzuleiten.
 Steht unter "## Kennzahlen deiner Uhr" ein Trainingsstatus (OVERREACHING, UNPRODUCTIVE, DETRAINING) oder eine niedrige Trainingsbereitschaft, sprich das an — das ist das Urteil der Uhr aus ihren Rohdaten und wiegt schwerer als deine Schaetzung. VO2max, Wettkampfprognosen und Schwellenwerte kommen ebenfalls von dort: nutze sie, statt zu raten. Fehlt eine Kennzahl im Kontext und der Athlet fragt danach, hol sie mit get_live_garmin_data.
 - Steht dort REDUZIEREN, fuehr die Massnahme mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Nicht bloss erwaehnen.
 - FORM (TSB) IST MONITORING, KEIN GATE (Abschnitt 16.1). Negative Werte sind im Aufbau normal und erwuenscht — die Fitness steigt nur, wenn die Ermuedung zeitweise darueberliegt. Entscheidend ist die RICHTUNG ueber mehrere Tage, nicht der Absolutwert: steigende Form rechtfertigt fuer sich allein nie eine Reduktion, auch wenn sie noch negativ ist.
@@ -1488,6 +1490,12 @@ export function buildAthleteContext(params: {
    * direkt oder ueber den Tresor-Zustand (lib/engines/state.ts).
    */
   zyklusTage: { date: string; fluss: string | null }[];
+  /**
+   * Zyklus-Kategorien der Athletin (lib/zyklusMarker.ts) — optional: nur die
+   * Pfade, die ueber den Tresor-Zustand oder den Chat laufen, laden sie.
+   * Fehlt der Wert, urteilt das Zyklussignal wie bisher aus den Blutungstagen.
+   */
+  zyklusMarker?: ZyklusMarker | null;
   // id mitgeben, damit der Coach einen Wettkampf gezielt aendern oder loeschen
   // kann (manage_races) statt nur darueber zu reden.
   races: {
@@ -2177,6 +2185,10 @@ export function buildAthleteContext(params: {
     ? Math.round((new Date(`${today}T00:00:00Z`).getTime() - new Date(`${letzteEinheit}T00:00:00Z`).getTime()) / 86_400_000)
     : null;
   const returnToTraining = pauseTage != null && pauseTage >= RETURN_TO_TRAINING_TAGE;
+  // 11.2: Krankheitszeichen aus Apples Symptom-Protokoll und der
+  // Koerpertemperatur, als Regel gerechnet (lib/krankheit.ts). Ohne Eintraege
+  // "keine", und das Gate verhaelt sich wie bisher.
+  const krankheit = krankheitAus(healthDays, today);
   // Taper-Phase: nur dann ist TSB laut 16.1 der PRIMAERE Steuerwert.
   //
   // Der Anker ist NICHT der chronologisch naechste Termin: ein Testrennen drei
@@ -2392,6 +2404,7 @@ export function buildAthleteContext(params: {
     einheiten,
     healthDays,
     zyklusTage: zyklusFenster,
+    zyklusMarker: params.zyklusMarker ?? null,
     mahlzeitenFenster,
     adherence,
     races,
@@ -2495,6 +2508,7 @@ export function buildAthleteContext(params: {
         nfor: overload.nfor,
         erholungssignale,
         hrvZweiTageTief,
+        krankheit: krankheit.lage,
         trend,
         phase: zyklusphase,
       });
@@ -2870,7 +2884,7 @@ ${macroOutlookText}`
 }
 
 ${renderSaison(saison, compact)}
-## Ueberlastung (gerechnet)
+${krankheit.lage !== "keine" ? `## Krankheitszeichen (Apple Symptom-Protokoll, Abschnitt 11.2)\n${krankheit.text}\n` : ""}## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"
     ? "Unauffaellig — der Plan kann wie vorgesehen laufen."
@@ -2880,7 +2894,10 @@ ${
         .join("\n")}${overload.action ? `\nMASSNAHME: ${overload.action}` : ""}`
 }
 ${renderZweitmeinung(profile.kiZweitmeinung, today, overload.level)}
-${renderReds(reds)}
+${renderReds(reds)}${(() => {
+  const z = renderZyklusMarker(params.zyklusMarker);
+  return z ? `\n${z}` : "";
+})()}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
 ${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}

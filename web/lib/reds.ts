@@ -35,6 +35,7 @@
 // Nebenfeld, und dieses Feld wertet bis heute kein Aufrufer aus.
 
 import { istTaper, type TaperPhase } from "./framework";
+import type { ZyklusMarker } from "./zyklusMarker";
 
 // ── Schwellen ──────────────────────────────────────────────────────────────
 
@@ -278,6 +279,13 @@ export type RedsEingabe = {
    * etwas da ist (siehe signalZyklus).
    */
   zyklusTage?: { date: string; fluss: string | null }[];
+  /**
+   * Zyklus-Kategorien der Athletin aus Apple Health (lib/zyklusMarker.ts):
+   * Schwangerschaft, Stillzeit und hormonelle Verhuetung machen die
+   * Menstruation als Energie-Signal unbrauchbar; seltene Perioden sind das
+   * Signal selbst, als eigener Eintrag der Athletin.
+   */
+  zyklusMarker?: ZyklusMarker | null;
 };
 
 // ── Hilfen ─────────────────────────────────────────────────────────────────
@@ -607,6 +615,22 @@ function signalZyklus(e: RedsEingabe): RedsSignal {
     label: "Menstruation bleibt aus",
   };
   const tage = e.zyklusTage ?? [];
+  // Eintraege der Athletin, die das Signal aushebeln: unter Schwangerschaft,
+  // Stillzeit oder hormoneller Verhuetung sagt eine ausbleibende Blutung
+  // nichts ueber die Energieverfuegbarkeit. Das Signal urteilt dann NICHT —
+  // sonst meldete es einer Schwangeren "Menstruation bleibt aus".
+  const m = e.zyklusMarker;
+  if (m?.schwanger || m?.stillend) {
+    return { ...basis, beurteilbar: false, active: false, wiederholt: false, detail: `${m.schwanger ? "Schwangerschaft" : "Stillzeit"} eingetragen — die Menstruation ist in dieser Zeit kein Energie-Signal.` };
+  }
+  if (m?.hormonell) {
+    return { ...basis, beurteilbar: false, active: false, wiederholt: false, detail: `Hormonelle Verhuetung eingetragen (${m.verhuetung}) — Blutungen sagen darunter nichts ueber die Energieverfuegbarkeit.` };
+  }
+  // Seltene Perioden als eigener Eintrag: das ist Oligomenorrhoe, das Muster,
+  // das RF-08 als Warnzeichen fuehrt — ohne dass wir Abstaende rechnen muessen.
+  if (m?.selten) {
+    return { ...basis, beurteilbar: true, active: true, wiederholt: m.unregelmaessig, detail: "Seltene Perioden als Eintrag der Athletin (Apple Health) — Oligomenorrhoe zaehlt als Energie-Warnzeichen (RF-08)." };
+  }
   // Ohne Einwilligung ist die Liste leer — und "leer" heisst hier NICHT
   // "keine Periode", sondern "wir wissen nichts". Genau diese Unterscheidung
   // ist der Grund, warum es den Zustand "nicht beurteilbar" ueberhaupt gibt.

@@ -28,6 +28,7 @@ import {
   getMemoryEntries,
   getRaces,
   getSourceOrder,
+  getZyklusMarker,
   getZyklusTage,
   type AthleteProfile,
   type MemoryEntry,
@@ -94,6 +95,8 @@ export type AthleteState = {
    * (RF-08a) strukturell unerreichbar. Ohne Einwilligung leer.
    */
   zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;
+  /** Zyklus-Kategorien der Athletin (lib/zyklusMarker.ts), nur mit Einwilligung. */
+  zyklusMarker: Awaited<ReturnType<typeof getZyklusMarker>>;
   races: Awaited<ReturnType<typeof getRaces>>;
   memory: MemoryEntry[];
   mealsToday: MahlzeitenFenster["heute"];
@@ -166,7 +169,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage] = await Promise.all([
+  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
@@ -178,6 +181,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     // urteilte der Zustand ueber 60 Tage, der Kontext ueber 150: zwei
     // Screenings aus denselben Daten.
     getZyklusTage(userId),
+    getZyklusMarker(userId),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
 
@@ -205,6 +209,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     einheiten: activities,
     healthDays,
     zyklusTage,
+    zyklusMarker,
     mahlzeitenFenster: mahlzeiten.fenster,
     adherence,
     races,
@@ -256,7 +261,16 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // nach den eingestellten Werten entscheidet. Zwei Urteile aus denselben
   // Daten — beim Testen der Admin-Seite genau so aufgefallen.
   const alerts = detectHealthAlerts(
-    healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),
+    healthDays.map((h) => ({
+          date: h.date,
+          restingHr: h.restingHr,
+          restingHrMethod: h.restingHrMethod,
+          hrv: h.hrv,
+          sleepHours: h.sleepHours,
+          sleepStatus: h.sleepStatus,
+          tagesDetail: h.tagesDetail ?? null,
+          handgelenkTempC: (h.sleepDetail as { handgelenkTempC?: number | null } | null)?.handgelenkTempC ?? null,
+        })),
     cfg,
   );
 
@@ -274,6 +288,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     activities,
     healthDays,
     zyklusTage,
+    zyklusMarker,
     races,
     memory,
     rawActivities,

@@ -20,6 +20,7 @@
 // gerechnet.
 
 import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
+import type { ZyklusMarker } from "./zyklusMarker";
 import { berechneExecution, efTrend } from "./execution";
 import { hauptSportBucket } from "./sportreihe";
 import { classifySport } from "./trainingLoad";
@@ -70,6 +71,8 @@ export type RedsLageEingabe = {
    * bekannt" — nie ein Urteil aus einem zu kurzen Fenster.
    */
   zyklusTage?: { date: string; fluss: string | null }[];
+  /** Zyklus-Kategorien der Athletin (lib/zyklusMarker.ts), nur mit Einwilligung. */
+  zyklusMarker?: ZyklusMarker | null;
   /** Mahlzeiten der letzten 15 Tage. Fehlen sie, bleibt die Zufuhr unbeurteilbar. */
   mahlzeitenFenster?: ZufuhrMahlzeit[];
   adherence?: { outcome: string }[];
@@ -254,6 +257,7 @@ export function bewerteEnergieverfuegbarkeit(p: RedsLageEingabe): RedsLage {
     taperPhase,
     bedarfFehlt,
     zyklusTage: zyklusFenster,
+    zyklusMarker: p.zyklusMarker ?? null,
   });
 
   return { reds, oekonomie, efDetailAnteil, bedarfFehlt, zufuhrTage, zyklusFenster };

@@ -38,7 +38,16 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     (await (async () => {
       const [healthDays, cfg] = await Promise.all([getHealthMetrics(userId, HEALTH_CONTEXT_DAYS), ladeEngineSettings()]);
       return detectHealthAlerts(
-        healthDays.map((h) => ({ date: h.date, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, sleepHours: h.sleepHours, sleepStatus: h.sleepStatus })),
+        healthDays.map((h) => ({
+          date: h.date,
+          restingHr: h.restingHr,
+          restingHrMethod: h.restingHrMethod,
+          hrv: h.hrv,
+          sleepHours: h.sleepHours,
+          sleepStatus: h.sleepStatus,
+          tagesDetail: h.tagesDetail ?? null,
+          handgelenkTempC: (h.sleepDetail as { handgelenkTempC?: number | null } | null)?.handgelenkTempC ?? null,
+        })),
         cfg,
       );
     })());
@@ -95,6 +104,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
     // Ist der Zustand schon geladen, wird er benutzt — sonst nachgeladen.
     const s = state ?? (await loadAthleteState(userId));
     const { profile, activities, races, memory, healthDays, zyklusTage } = s;
+    const zyklusMarker = s.zyklusMarker;
     const ext = {
       plan: s.plan,
       roughPlan: s.roughPlan,
@@ -165,6 +175,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               activities,
               healthDays,
               zyklusTage,
+              zyklusMarker,
               races,
               plan: ext.plan,
               roughPlan: ext.roughPlan,

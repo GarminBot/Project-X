@@ -16,6 +16,7 @@ import {
   connections as connectionsTable,
   garminMetrics,
   healthMetrics,
+  healthkitSamples,
   meals as mealsTable,
   memoryEntries,
   plannedWorkouts,
@@ -28,6 +29,7 @@ import {
   users,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
+import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import type { AboZustand } from "./abo";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
@@ -1685,6 +1687,31 @@ export async function getZyklusTage(
     out.push({ date: r.date, fluss: r.fluss });
   }
   return out;
+}
+
+/**
+ * Zyklus-Kategorien aus dem Tresor der Sync-App (lib/zyklusMarker.ts).
+ *
+ * Zwei Riegel: die Zeilen liegen nur mit Einwilligung im Tresor
+ * (lib/healthkit/verarbeite.ts), und der Join auf cycle_consent_at haelt den
+ * Widerruf ein, falls Tresor-Zeilen ihn ueberleben. Ohne Einwilligung: null.
+ */
+export async function getZyklusMarker(userId: string): Promise<ZyklusMarker | null> {
+  const ab = new Date(Date.now() - MARKER_FENSTER_TAGE * 86_400_000);
+  const rows = await db
+    .select({ type: healthkitSamples.type, startAt: healthkitSamples.startAt, endAt: healthkitSamples.endAt, categoryValue: healthkitSamples.categoryValue })
+    .from(healthkitSamples)
+    .innerJoin(athleteProfiles, and(eq(athleteProfiles.userId, healthkitSamples.userId), isNotNull(athleteProfiles.cycleConsentAt)))
+    .where(
+      and(
+        eq(healthkitSamples.userId, userId),
+        inArray(healthkitSamples.type, [...ZYKLUS_MARKER_TYPEN]),
+        gte(healthkitSamples.endAt, ab),
+        sql`${healthkitSamples.skipReason} is null`,
+      ),
+    )
+    .limit(200);
+  return zyklusMarkerAus(rows, todayIsoZurich());
 }
 
 export async function getHealthMetrics(

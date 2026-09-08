@@ -452,6 +452,8 @@ export const EREIGNIS_NAMEN: Readonly<Record<string, string>> = {
 };
 /** Ereignisse, die eine Nachricht an den Athleten rechtfertigen (lib/alerts.ts). */
 export const EREIGNISSE_ALARM: ReadonlySet<string> = new Set([C + "IrregularHeartRhythmEvent", C + "HighHeartRateEvent", C + "SleepApneaEvent"]);
+/** Dieselben als Klartext-Namen — so stehen sie in tages_detail.ereignisse. */
+export const EREIGNIS_ALARM_NAMEN: readonly string[] = [...EREIGNISSE_ALARM].map((t) => EREIGNIS_NAMEN[t]).filter(Boolean);
 
 const NACH_ID: ReadonlyMap<string, HkTyp> = new Map(HK_TYPEN.map((t) => [t.id, t]));
 
