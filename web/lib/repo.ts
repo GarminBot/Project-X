@@ -1397,6 +1397,13 @@ export async function setActivityGarminDetail(
     watt?: { avg: number | null; norm: number | null; max: number | null };
     /** Selbsteinschaetzung von der Uhr (RPE 1-10, Gefuehl) — siehe DetailErgebnis. */
     selbst?: { rpe: number | null; gefuehl: string | null };
+    /**
+     * Quelle der Zeile. Vorgabe Garmin; die Sync-App schreibt dieselbe
+     * Detailstruktur fuer "Apple Health" (lib/healthkit/abbildung.ts). Ohne
+     * diesen Parameter traf das UPDATE fuer Apple-Einheiten NULL Zeilen —
+     * lautlos, weil der Rueckgabewert nirgends geprueft wurde.
+     */
+    source?: string;
   } = {},
 ): Promise<boolean> {
   const patch: Record<string, unknown> = { garminDetail: detail };
@@ -1431,7 +1438,7 @@ export async function setActivityGarminDetail(
     .where(
       and(
         eq(activitiesTable.userId, userId),
-        eq(activitiesTable.source, GARMIN_SOURCE),
+        eq(activitiesTable.source, opts.source ?? GARMIN_SOURCE),
         eq(activitiesTable.externalId, externalId),
       ),
     )

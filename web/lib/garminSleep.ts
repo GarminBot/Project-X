@@ -27,6 +27,17 @@ export type SchlafDetail = {
   spo2Prozent: number | null;
   stressSchnitt: number | null;
   unruhigeMomente: number | null;
+  /**
+   * Handgelenktemperatur waehrend der Nacht in °C (Apple Watch ab Series 8,
+   * Oura). Optional, weil Garmin, WHOOP und Polar das Feld nicht fuellen und
+   * ihre Konstruktionen sonst brechen wuerden. Der Absolutwert (rund 35-36 °C)
+   * sagt fuer sich wenig — die Aussage ist die Abweichung von der eigenen Norm
+   * (lib/alerts.ts, Handgelenk-Hinweis). Geschrieben seit der Sync-App, gelesen
+   * bis zum 08.09.2026 nirgends: das Rendern fehlte.
+   */
+  handgelenkTempC?: number | null;
+  /** Apples "Atmungsstoerungen" je Nacht (Watch Series 10, Schlafapnoe-Screening). */
+  atemstoerungen?: number | null;
 };
 
 type Obj = Record<string, unknown>;
@@ -130,6 +141,8 @@ export function renderSchlafDetail(d: SchlafDetail | null): string {
   if (d.atmungProMin != null) teile.push(`Atmung ${d.atmungProMin}/min`);
   if (d.spo2Prozent != null) teile.push(`SpO2 ${d.spo2Prozent}%`);
   if (d.unruhigeMomente != null) teile.push(`${d.unruhigeMomente} unruhige Momente`);
+  if (d.handgelenkTempC != null) teile.push(`Handgelenk ${d.handgelenkTempC.toFixed(2)} °C`);
+  if (d.atemstoerungen != null) teile.push(`${d.atemstoerungen} Atmungsstoerungen`);
   return teile.join(", ");
 }
 
@@ -163,6 +176,12 @@ export function leseSchlafDetail(gespeichert: unknown): SchlafDetail | null {
     stressSchnitt: z("stressSchnitt"),
     unruhigeMomente: z("unruhigeMomente"),
   };
+  // Nur ablegen, wenn vorhanden — die Nicht-Apple-Quellen kennen das Feld
+  // nicht, und ein ausdrueckliches `null` saehe fuer sie wie ein Wert aus.
+  const hand = z("handgelenkTempC");
+  if (hand != null) d.handgelenkTempC = hand;
+  const atem = z("atemstoerungen");
+  if (atem != null) d.atemstoerungen = atem;
   // Ein Objekt, in dem KEIN einziges Feld lesbar war, ist kein Detail — sonst
   // stuende in der Anzeige eine Zeile mit lauter Gedankenstrichen.
   return Object.values(d).some((v) => v != null) ? d : null;

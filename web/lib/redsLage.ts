@@ -44,6 +44,8 @@ export type RedsEinheit = {
   /** activities.calories — gemessen schlaegt geschaetzt (lib/tdee.ts). */
   calories?: number | null;
   garminDetail?: GarminActivityDetail | null;
+  /** Quelle — Apple meldet aktive, Garmin/Strava Gesamtkalorien (lib/tdee.ts kcalOhneGrundumsatz). */
+  source?: string | null;
 };
 
 /** Ein Gesundheitstag, neuester zuerst (wie getHealthMetrics). */
@@ -209,6 +211,7 @@ export function bewerteEnergieverfuegbarkeit(p: RedsLageEingabe): RedsLage {
           // Migration 0091 auch fuer Strava), das jsonb als Rueckfall.
           kalorien: a.calories ?? null,
           garminDetail: a.garminDetail ?? null,
+          source: a.source ?? null,
         })),
         koerper: {
           gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null,

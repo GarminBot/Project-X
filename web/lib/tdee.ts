@@ -93,7 +93,27 @@ export type TdeeEinheit = {
    * — siehe die Messung im Kommentar an berechneTdee.
    */
   gemesseneKcal?: number | null;
+  /**
+   * true, wenn `gemesseneKcal` bereits OHNE den Grundumsatzanteil der
+   * Trainingszeit gemeldet wurde — Apples totalEnergyBurned sind aktive
+   * Kalorien. Dann darf berechneTdee den Ruheanteil nicht nochmals abziehen,
+   * sonst fehlt er zweimal (bei 70 kg rund 70 kcal je Trainingsstunde).
+   * Garmin und Strava melden Gesamtkalorien: false / weggelassen.
+   */
+  kcalOhneGrundumsatz?: boolean;
 };
+
+/**
+ * Meldet diese Quelle die Trainingskalorien OHNE Grundumsatzanteil?
+ *
+ * Apple (HKWorkout.totalEnergyBurned) = aktive Kalorien. Garmin und Strava
+ * = Gesamtkalorien (aus den Daten geschlossen, siehe berechneTdee). EINE
+ * Stelle fuer die drei Aufrufer (nutritionStore, redsZufuhr, redsLage), damit
+ * die Regel nicht dreimal kopiert und einmal vergessen wird.
+ */
+export function kcalOhneGrundumsatz(source: string | null | undefined): boolean {
+  return (source ?? "").trim() === "Apple Health";
+}
 
 export type TdeeErgebnis = {
   /** Mittelwert in kcal. */
@@ -313,6 +333,12 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
     const stunden = einheit.minuten / 60;
     const gemessen = einheit.gemesseneKcal;
     if (gemessen != null && gemessen > 0 && istPlausibleTrainingsKcal(gemessen, einheit.minuten, kg)) {
+      if (einheit.kcalOhneGrundumsatz) {
+        // Apple meldet aktive Kalorien — der Ruheanteil ist schon draussen.
+        training += gemessen;
+        teile.push(`${einheit.titel} ${Math.round(einheit.minuten)} Min: ${Math.round(gemessen)} kcal aktiv laut Uhr (ohne Grundumsatzanteil gemeldet)`);
+        continue;
+      }
       // Grundumsatz-Anteil der Trainingszeit herausrechnen (siehe oben).
       const ruheAnteil = (bmr / 24) * stunden;
       const netto = Math.max(0, gemessen - ruheAnteil);

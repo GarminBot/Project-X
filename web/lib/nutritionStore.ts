@@ -41,6 +41,7 @@ import { dauerAusText } from "./nutritionRules";
 import { schritteHeute } from "./geraeteWerte";
 import {
   berechneTdee,
+  kcalOhneGrundumsatz,
   pruefeKonsistenz,
   renderTdee,
   type TdeeEinheit,
@@ -356,6 +357,9 @@ export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | Tdee
     // Was die Uhr gemessen hat, schlaegt jede MET-Schaetzung — an 25 echten
     // Einheiten lag die Schaetzung im Mittel 34 % daneben (siehe lib/tdee.ts).
     gemesseneKcal: a.calories ?? a.garminDetail?.kalorien ?? null,
+    // Apple meldet AKTIVE Kalorien (lib/healthkit/abbildung.ts) — kein
+    // zweiter Abzug des Grundumsatzes.
+    kcalOhneGrundumsatz: kcalOhneGrundumsatz(a.source),
   }));
   if (heuteAktiv.length === 0) {
     for (const p of einheitenAmTag(plan, heute)) {

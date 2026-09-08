@@ -17,11 +17,12 @@
 
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { healthkitSamples, type WorkoutVerlauf } from "@/db/schema";
-import { upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
+import { healthkitSamples, type GarminActivityDetail, type PerformanceSettings, type WorkoutVerlauf } from "@/db/schema";
+import { getAthleteProfile, setActivityGarminDetail, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
 import { HK_TYPEN, herkunftsName, hkTyp, type HkAbbildung } from "./typen";
 import type { SyncSample } from "./batch";
 import { setzeWorkoutVerlauf } from "./tresor";
+import { detailAusVerlauf } from "./workoutDetail";
 
 const TAG_MS = 86_400_000;
 
@@ -395,6 +396,16 @@ export type Einheit = {
   normalizedWatts: number | null;
   maxWatts: number | null;
   deviceWatts: boolean | null;
+  /**
+   * Apples totalEnergyBurned — AKTIVE Kalorien, ohne den Grundumsatzanteil
+   * der Trainingszeit (anders als Garmin, das die Gesamtkalorien meldet).
+   * Landet in activities.calories; der Tagesbedarf (lib/tdee.ts) erfaehrt
+   * ueber die Quelle "Apple Health", dass er den Grundumsatz NICHT nochmals
+   * abziehen darf.
+   */
+  calories: number | null;
+  /** Die Detailansicht — dieselbe Struktur wie bei Garmin (db/schema.ts `quelle`). */
+  detail: GarminActivityDetail | null;
   source: "Apple Health";
   verlauf: WorkoutVerlauf | null;
 };
@@ -403,18 +414,38 @@ export function externalIdFuer(hkUuid: string): string {
   return `hk-${hkUuid}`;
 }
 
-export function projiziereWorkout(s: SyncSample, tzOffsetMin: number): Einheit | null {
+/** Plausibler Maximalpuls — sonst null; 300 bpm ist ein Sensorfehler, kein Wert. */
+function plausiblerPuls(v: number | null | undefined): number | null {
+  return v != null && Number.isFinite(v) && v >= 30 && v <= 230 ? Math.round(v) : null;
+}
+
+export function projiziereWorkout(s: SyncSample, tzOffsetMin: number, settings: PerformanceSettings | null = null): Einheit | null {
   const w = s.workout;
   if (!w) return null;
   const typ = workoutTyp(w.activityType);
   const distanceKm = w.distanceM != null && w.distanceM > 0 ? runde(w.distanceM / 1000, 2)! : 0;
   const durationMin = Math.max(1, Math.round(w.durationSec / 60));
-  const avgHr = w.avgHr != null && w.avgHr >= 30 && w.avgHr <= 230 ? Math.round(w.avgHr) : null;
+  const avgHr = plausiblerPuls(w.avgHr);
   // Fremde App im Titel nur, wenn das Workout NICHT von Apple selbst stammt:
   // "Lauf (Garmin)" sagt etwas, "Lauf (Apple Watch)" nur, dass die Uhr eine
   // Uhr ist.
   const vonApple = (s.sourceBundle ?? "").toLowerCase().startsWith("com.apple.");
   const herkunft = vonApple ? null : herkunftsName(s.sourceBundle, s.sourceName);
+
+  // Was der Verlauf hergibt: Runden, Zonen-Minuten, Trittfrequenz, NP.
+  const ausVerlauf = detailAusVerlauf(w.verlauf, { type: typ, settings });
+  const maxHr = plausiblerPuls(w.maxHr) ?? ausVerlauf.maxHr;
+  const kalorien = w.energyKcal != null && w.energyKcal > 0 ? Math.round(w.energyKcal) : null;
+  const hoehenmeter = w.elevationM != null && w.elevationM >= 0 ? Math.round(w.elevationM) : null;
+  const detail: GarminActivityDetail = {
+    quelle: "Apple Health",
+    ...ausVerlauf.detail,
+    ...(maxHr != null ? { maxHr } : {}),
+    ...(kalorien != null ? { kalorien } : {}),
+    ...(hoehenmeter != null ? { hoehenmeter } : {}),
+    startZeit: s.start.toISOString(),
+  };
+  const avgWatts = w.avgPower != null && w.avgPower > 0 ? Math.round(w.avgPower) : null;
   return {
     externalId: externalIdFuer(s.uuid),
     date: lokalesDatum(s.start, tzOffsetMin),
@@ -425,10 +456,15 @@ export function projiziereWorkout(s: SyncSample, tzOffsetMin: number): Einheit |
     durationMin,
     avgHr,
     avgPaceMinPerKm: distanceKm > 0 ? runde(durationMin / distanceKm, 2) : null,
-    avgWatts: w.avgPower != null ? Math.round(w.avgPower) : null,
-    normalizedWatts: w.normalizedPower != null ? Math.round(w.normalizedPower) : null,
-    maxWatts: null,
-    deviceWatts: w.avgPower != null ? true : null,
+    avgWatts,
+    normalizedWatts: w.normalizedPower != null ? Math.round(w.normalizedPower) : ausVerlauf.normalizedWatts,
+    maxWatts: ausVerlauf.maxWatts,
+    // Apple fuehrt Leistung nur mit echtem Sensor (Watch ab Series 6 misst
+    // Laufleistung selbst, Rad ueber gekoppelte Messer) — ein Schaetzwert wie
+    // bei Strava existiert nicht.
+    deviceWatts: avgWatts != null ? true : null,
+    calories: kalorien,
+    detail,
     source: "Apple Health",
     verlauf: w.verlauf,
   };
@@ -496,16 +532,26 @@ export async function abbildeTage(userId: string, tage: ReadonlySet<string>, tzO
 }
 
 export async function abbildeWorkouts(userId: string, samples: SyncSample[], tzOffsetMin: number): Promise<number> {
-  const einheiten = samples.map((s) => projiziereWorkout(s, tzOffsetMin)).filter((e): e is Einheit => e !== null);
+  if (!samples.some((s) => s.workout)) return 0;
+  // Die Zonen-Grenzen des Athleten — einmal je Batch, nicht je Einheit.
+  const settings = (await getAthleteProfile(userId))?.performanceSettings ?? null;
+  const einheiten = samples.map((s) => projiziereWorkout(s, tzOffsetMin, settings)).filter((e): e is Einheit => e !== null);
   if (einheiten.length === 0) return 0;
   await upsertActivities(
     userId,
-    einheiten.map(({ verlauf: _v, ...e }) => {
+    einheiten.map(({ verlauf: _v, detail: _d, ...e }) => {
       void _v;
+      void _d;
       return e;
     }),
   );
-  for (const e of einheiten) if (e.verlauf) await setzeWorkoutVerlauf(userId, e.externalId, e.verlauf);
+  for (const e of einheiten) {
+    if (e.verlauf) await setzeWorkoutVerlauf(userId, e.externalId, e.verlauf);
+    // Die Detailansicht wie bei Garmin — `erledigt`, damit kein Abrufpfad je
+    // versucht, sie nachzuholen (die Apple-Kennung ist ohnehin keine
+    // Garmin-ID, siehe garminAktivitaetsId).
+    if (e.detail) await setActivityGarminDetail(userId, e.externalId, e.detail, { erledigt: true, source: "Apple Health" });
+  }
   return einheiten.length;
 }
 

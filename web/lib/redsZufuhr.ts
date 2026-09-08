@@ -24,7 +24,7 @@
 // testbar.
 
 import { wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
-import { berechneTdee, type TdeeEinheit } from "./tdee";
+import { berechneTdee, kcalOhneGrundumsatz, type TdeeEinheit } from "./tdee";
 import { zurichDayKey } from "./time";
 import type { RedsTag } from "./reds";
 
@@ -33,6 +33,8 @@ export type ZufuhrMahlzeit = {
   createdAt: Date | string;
   calories: number;
   source?: string | null;
+  /** Erkennt eine Tagesbilanz auch bei unbekanntem App-Namen (lib/mahlzeitenBilanz.ts). */
+  dish?: string | null;
 };
 
 /** Das Minimum einer Trainingseinheit — dieselben Felder, die der TDEE liest. */
@@ -51,6 +53,8 @@ export type ZufuhrEinheit = {
   kalorien?: number | null;
   /** Rueckfall fuer Zeilen von vor Migration 0091 — dort steht der Wert nur im jsonb. */
   garminDetail?: { kalorien?: number } | null;
+  /** Quelle der Zeile — entscheidet, ob `kalorien` aktive oder Gesamtkalorien sind (lib/tdee.ts). */
+  source?: string | null;
 };
 
 export type ZufuhrKoerper = {
@@ -110,6 +114,7 @@ export function baueZufuhrTage(p: {
       // Gemessen schlaegt geschaetzt — hier besonders wichtig, weil eine zu
       // hohe Bedarfszahl das RED-S-Screening in die falsche Richtung zieht.
       gemesseneKcal: a.kalorien ?? a.garminDetail?.kalorien ?? null,
+      kcalOhneGrundumsatz: kcalOhneGrundumsatz(a.source),
     });
     einheitenProTag.set(a.date, liste);
   }

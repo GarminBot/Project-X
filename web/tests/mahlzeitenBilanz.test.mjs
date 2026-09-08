@@ -124,3 +124,21 @@ test("fehlende/nullige source zaehlt als Einzeleintrag, kaputte calories als 0",
   assert.equal(a.einzelKcal, 500);
   assert.equal(a.wirksam.length, 2);
 });
+
+test("eine Tagesbilanz einer UNBEKANNTEN Ernaehrungs-App zaehlt trotzdem als Bilanz — am Praefix erkannt", async () => {
+  const { istTagesbilanz, TAGESBILANZ_PRAEFIX } = await import("../lib/mahlzeitenBilanz.ts");
+  // Die Sync-App liefert jede App, die nach Apple Health schreibt; Lifesum
+  // steht in keiner Liste. upsertDailyNutrition schreibt aber IMMER dieselbe
+  // dish-Zeile — daran erkennt man die Summe, egal wie die App heisst.
+  const lifesum = { source: "Lifesum", calories: 2100, dish: `${TAGESBILANZ_PRAEFIX}Lifesum` };
+  assert.equal(istTagesbilanz(lifesum), true);
+  assert.equal(istTagesbilanz(foto(300)), false);
+  const a = wirksameTagesMahlzeiten([foto(450), lifesum]);
+  assert.equal(a.bilanzGilt, true);
+  assert.equal(a.wirksam[0].source, "Lifesum");
+  // Und im Hinweis steht die echte App, nicht pauschal Cronometer.
+  const b = wirksameTagesMahlzeiten([foto(1500), foto(1400), { source: "Lifesum", calories: 500, dish: `${TAGESBILANZ_PRAEFIX}Lifesum` }]);
+  const hinweis = bilanzHinweis(b);
+  assert.ok(hinweis.startsWith("Die Lifesum-Tagesbilanz"), hinweis);
+  assert.ok(hinweis.includes("NUR in Lifesum"));
+});

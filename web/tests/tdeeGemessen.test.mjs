@@ -128,3 +128,18 @@ test("die MET-Schaetzung selbst bleibt unveraendert", () => {
   assert.equal(metFuerEinheit({ titel: "Lauf", minuten: 60, paceMinProKm: 5 }).met.toFixed(1), "12.4");
   assert.equal(metFuerEinheit({ titel: "Krafttraining", minuten: 40 }).met, 3.5);
 });
+
+test("Apple meldet AKTIVE Kalorien: kein zweiter Abzug des Grundumsatzes (kcalOhneGrundumsatz)", async () => {
+  const { kcalOhneGrundumsatz } = await import("../lib/tdee.ts");
+  assert.equal(kcalOhneGrundumsatz("Apple Health"), true);
+  assert.equal(kcalOhneGrundumsatz("Garmin"), false);
+  assert.equal(kcalOhneGrundumsatz("Strava"), false);
+  assert.equal(kcalOhneGrundumsatz(null), false);
+  const roh = 700;
+  const gesamt = tdee([{ titel: "Lauf", minuten: 60, typ: "running", gemesseneKcal: roh }]);
+  const aktiv = tdee([{ titel: "Lauf", minuten: 60, typ: "running", gemesseneKcal: roh, kcalOhneGrundumsatz: true }]);
+  assert.ok(Math.abs(aktiv.training - roh) < 1, `aktiv=${Math.round(aktiv.training)}, erwartet ${roh}`);
+  assert.ok(aktiv.training > gesamt.training, "der Apple-Wert ist schon netto — er muss HOEHER landen als der Garmin-Wert nach Abzug");
+  assert.match(aktiv.herleitung, /aktiv laut Uhr/);
+  assert.doesNotMatch(aktiv.herleitung, /abzueglich/);
+});

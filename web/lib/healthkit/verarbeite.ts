@@ -18,6 +18,7 @@ import { ANBIETER_BUNDLES, rueckblickFuer, einheitenFuer, hkTyp, typenFuer } fro
 import type { Abgelehnt, ProtokollEintrag, SyncBatch, SyncSample } from "./batch";
 import { loescheSamples, merkeSyncState, speichereSamples } from "./tresor";
 import { abbildeTage, abbildeWorkouts, betroffeneTage, externalIdFuer, istWorkoutTyp } from "./abbildung";
+import { ergaenzeStammdaten } from "./stammdaten";
 
 export type SyncAntwort = {
   ok: true;
@@ -95,6 +96,9 @@ export async function verarbeiteSyncBatch(userId: string, batch: SyncBatch, vora
 
   // 4. Abbilden — nur, was nicht uebersprungen wurde; Loeschungen ebenfalls.
   const abbildbar = samples.filter((s) => !skipReasonFuer(s));
+  // Stammdaten VOR den Tageswerten: die Groesse aus diesem Batch soll schon
+  // fuer den Tagesbedarf desselben Laufs zaehlen (lib/healthkit/stammdaten.ts).
+  await ergaenzeStammdaten(userId, abbildbar);
   const tage = betroffeneTage(
     [...abbildbar.map((s) => ({ type: s.type, endAt: s.end })), ...geloescht.map((g) => ({ type: g.type, endAt: g.endAt }))],
     batch.device.tzOffsetMin,

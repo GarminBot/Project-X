@@ -38,7 +38,22 @@ import { EXTERNE_TAGESBILANZ_QUELLEN } from "@/db/schema";
  */
 export const BILANZ_TOLERANZ = 1.2;
 
-type MahlzeitMin = { source?: string | null; calories: number };
+type MahlzeitMin = { source?: string | null; calories: number; dish?: string | null };
+
+/**
+ * Der Anfang JEDER Tagesbilanz-Zeile — geschrieben von upsertDailyNutrition
+ * (lib/repo.ts), fuer jede Quelle gleich. Er ist das zweite Erkennungsmerkmal
+ * neben der Quellenliste: die Sync-App liefert die Tagessumme jeder
+ * Ernaehrungs-App, die nach Apple Health schreibt, und deren Namen kennt
+ * keine Liste vollstaendig (Lifesum, FatSecret, "Apple Health" selbst …).
+ * Eine Zeile, die so heisst, ist per Konstruktion eine Tagessumme — egal wie
+ * die App heisst.
+ */
+export const TAGESBILANZ_PRAEFIX = "Tagesbilanz aus ";
+
+export function istTagesbilanz(m: MahlzeitMin): boolean {
+  return EXTERNE_TAGESBILANZ_QUELLEN.has(m.source ?? "") || (m.dish ?? "").startsWith(TAGESBILANZ_PRAEFIX);
+}
 
 export type TagesAufloesung<T extends MahlzeitMin> = {
   /** Die Eintraege, die fuer diesen Tag zaehlen. */
@@ -51,20 +66,22 @@ export type TagesAufloesung<T extends MahlzeitMin> = {
   bilanzKcal: number | null;
   /** Nur gesetzt, wenn eine Bilanz vorliegt, aber als unvollstaendig verworfen wurde. */
   verworfeneBilanzKcal?: number;
+  /** Name der Ernaehrungs-App der Bilanz, fuer den Hinweistext. */
+  bilanzQuelle?: string;
 };
 
 export function wirksameTagesMahlzeiten<T extends MahlzeitMin>(meals: T[]): TagesAufloesung<T> {
-  const istExtern = (m: MahlzeitMin) => EXTERNE_TAGESBILANZ_QUELLEN.has(m.source ?? "");
-  const bilanz = meals.filter(istExtern);
-  const einzel = meals.filter((m) => !istExtern(m));
+  const bilanz = meals.filter(istTagesbilanz);
+  const einzel = meals.filter((m) => !istTagesbilanz(m));
   const einzelKcal = einzel.reduce((s, m) => s + (m.calories || 0), 0);
   if (bilanz.length === 0) return { wirksam: meals, bilanzGilt: false, einzelKcal, bilanzKcal: null };
 
   const bilanzKcal = bilanz.reduce((s, m) => s + (m.calories || 0), 0);
+  const bilanzQuelle = bilanz[0].source?.trim() || "der Ernaehrungs-App";
   if (einzelKcal > bilanzKcal * BILANZ_TOLERANZ) {
-    return { wirksam: einzel, bilanzGilt: false, einzelKcal, bilanzKcal, verworfeneBilanzKcal: bilanzKcal };
+    return { wirksam: einzel, bilanzGilt: false, einzelKcal, bilanzKcal, verworfeneBilanzKcal: bilanzKcal, bilanzQuelle };
   }
-  return { wirksam: bilanz, bilanzGilt: true, einzelKcal, bilanzKcal };
+  return { wirksam: bilanz, bilanzGilt: true, einzelKcal, bilanzKcal, bilanzQuelle };
 }
 
 /**
@@ -74,9 +91,10 @@ export function wirksameTagesMahlzeiten<T extends MahlzeitMin>(meals: T[]): Tage
  */
 export function bilanzHinweis(a: TagesAufloesung<MahlzeitMin>): string | null {
   if (a.verworfeneBilanzKcal == null) return null;
+  const app = a.bilanzQuelle ?? "Cronometer";
   return (
-    `Die Cronometer-Tagesbilanz (${Math.round(a.verworfeneBilanzKcal)} kcal) liegt deutlich unter dem einzeln ` +
+    `Die ${app}-Tagesbilanz (${Math.round(a.verworfeneBilanzKcal)} kcal) liegt deutlich unter dem einzeln ` +
     `Erfassten (${Math.round(a.einzelKcal)} kcal) — der Export ist unvollstaendig und wird nicht als Tagessumme ` +
-    `verwendet; es zaehlen die einzeln erfassten Mahlzeiten. Was NUR in Cronometer steht, fehlt dann in der Summe.`
+    `verwendet; es zaehlen die einzeln erfassten Mahlzeiten. Was NUR in ${app} steht, fehlt dann in der Summe.`
   );
 }

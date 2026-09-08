@@ -65,3 +65,19 @@ test("gespeichertes Detail wird geprueft, nicht gecastet", () => {
   assert.equal(d.scoreLabel, "GOOD");
   assert.equal(d.remMin, null);
 });
+
+// ── 3. Handgelenktemperatur: geschrieben seit der Sync-App, gerendert seit 08.09. ──
+test("Handgelenktemperatur und Atmungsstoerungen erscheinen in der Phasen-Zeile", async () => {
+  const { renderSchlafDetail } = await import("../lib/garminSleep.ts");
+  const d = leseSchlafDetail({ tiefMin: 80, remMin: 100, leichtMin: 270, wachMin: 10, handgelenkTempC: 35.83, atemstoerungen: 3 });
+  assert.equal(d.handgelenkTempC, 35.83);
+  assert.equal(d.atemstoerungen, 3);
+  const text = renderSchlafDetail(d);
+  assert.match(text, /Handgelenk 35\.83 °C/);
+  assert.match(text, /3 Atmungsstoerungen/);
+  // Ohne die Felder tauchen sie auch nicht als "null" auf — Garmin, WHOOP und
+  // Polar kennen sie nicht.
+  const garmin = leseSchlafDetail({ tiefMin: 80, score: 82 });
+  assert.equal("handgelenkTempC" in garmin, false);
+  assert.doesNotMatch(renderSchlafDetail(garmin), /Handgelenk/);
+});

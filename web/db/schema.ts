@@ -865,6 +865,12 @@ export type PerformanceSettings = {
   // ist der selbst getippte Wert weg). Faellt das Feld weg, gilt jeder Wert
   // als manuell: der sichere Fehler.
   __garmin?: Record<string, number>;
+  /**
+   * Dasselbe fuer Apple Health (lib/healthkit/stammdaten.ts): welche FTP wir
+   * zuletzt aus HKQuantityTypeIdentifierCyclingFunctionalThresholdPower
+   * geschrieben haben. Nur dieser Wert darf von Apple nachgezogen werden.
+   */
+  __apple?: Record<string, number>;
 };
 
 // provider: "strava" | "garmin" | "whoop" | "oura" | "apple_health" | "telegram" | "whatsapp"
@@ -1421,6 +1427,34 @@ export type GarminActivityDetail = {
   kraftSaetze?: GarminKraftSatz[];
   /** Zeit je Leistungszone (Watt) — nur bei bekannter FTP und Wattmesser. */
   leistungsZonenMinuten?: GarminZonenMinuten[];
+  /**
+   * Wer dieses Detail geschrieben hat, wenn NICHT Garmin: "Apple Health".
+   *
+   * Der Typ heisst nach seiner ersten Quelle, ist aber die eine Detailansicht
+   * fuer alle — dieselbe Entscheidung wie bei health_metrics.sleep_detail, das
+   * Garmin, WHOOP, Polar und Apple mit denselben Feldnamen fuellen. Die
+   * Sync-App liefert je Workout Max-Puls, Hoehenmeter und Kalorien, dazu den
+   * Verlauf (activities.workout_series), aus dem Runden, Zonen-Minuten und
+   * Trittfrequenz gerechnet werden (lib/healthkit/workoutDetail.ts). Alle
+   * Leser (Post-Workout-Bericht, Execution-Engine, /analytics) greifen damit
+   * ohne Sonderfall — ein eigenes apple_detail waere eine zweite Detailansicht
+   * mit denselben Feldern, die niemand parallel pflegt.
+   */
+  quelle?: string;
+  /** Laufdynamik aus Apple Health (Watch ab Series 6 / watchOS 9): Bodenkontakt in ms. */
+  bodenkontaktMs?: number;
+  /** Vertikale Bewegung in cm. */
+  vertikaleBewegungCm?: number;
+  /** Schrittlaenge in m. */
+  schrittlaengeM?: number;
+  /**
+   * Apples GESCHAETZTE Anstrengung 1-10 (HKQuantityTypeIdentifierEstimated-
+   * WorkoutEffortScore, iOS 18). Bewusst NICHT in activities.rpe: das Feld ist
+   * die Selbstauskunft des Athleten (5.3). Die vom Athleten in Fitness
+   * EINGEGEBENE Anstrengung (WorkoutEffortScore) landet dagegen in rpe —
+   * dieselbe Regel wie bei Garmins directWorkoutRpe.
+   */
+  anstrengungGeschaetzt?: number;
   /**
    * Zähler für Abrufversuche, bei denen KEINE einzige Garmin-Abfrage
    * durchkam (Netz, Token, Ausfall) — also kein inhaltliches Feld.

@@ -170,6 +170,23 @@ test("Workout: Typ, Ortszeit-Start, Pace, Verlauf — und die Loeschungs-Kennung
   assert.equal(e.avgPaceMinPerKm, 5);
   assert.equal(e.deviceWatts, null);
   assert.equal(e.verlauf.reihen.heartRate.length, 2);
+  // Die vier Werte, die bis zum 08.09. im Batch ankamen und verworfen wurden:
+  // Kalorien in die Spalte, Max-Puls/Hoehenmeter/Kalorien in die Detailansicht
+  // (dieselbe Struktur wie bei Garmin, mit Herkunft).
+  assert.equal(e.calories, 800);
+  assert.equal(e.detail.quelle, "Apple Health");
+  assert.equal(e.detail.maxHr, 175);
+  assert.equal(e.detail.hoehenmeter, 120);
+  assert.equal(e.detail.kalorien, 800);
+  assert.equal(e.detail.startZeit, "2026-09-04T05:30:00.000Z");
+  // Ein Max-Puls von 300 ist ein Sensorfehler, kein Wert — dann greift der Verlauf.
+  const kaputt = projiziereWorkout({ ...s, workout: { ...s.workout, maxHr: 300, verlauf: { schrittSek: 5, startAt: "x", reihen: { heartRate: [120, 168] } } } }, TZ);
+  assert.equal(kaputt.detail.maxHr, 168);
+  // Ohne Kalorien/Hoehenmeter fehlen die Felder, statt als 0 dazustehen.
+  const leer = projiziereWorkout({ ...s, workout: { ...s.workout, energyKcal: null, elevationM: null, maxHr: null, verlauf: null } }, TZ);
+  assert.equal(leer.calories, null);
+  assert.equal("kalorien" in leer.detail, false);
+  assert.equal("hoehenmeter" in leer.detail, false);
   // Eine fremde App im Namen, wenn das Workout keinen eigenen Namen hat.
   const g = projiziereWorkout({ ...s, sourceBundle: "com.garmin.connect.mobile", sourceName: "Connect" }, TZ);
   assert.equal(g.title, "Lauf (Garmin)");
