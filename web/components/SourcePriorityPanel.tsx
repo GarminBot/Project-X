@@ -41,7 +41,7 @@ export default function SourcePriorityPanel({
       id="quellen"
       titel="Welche Quelle gilt"
       meta={angepasst ? "von dir gesetzt" : "Standard"}
-      satz="Liefern mehrere Geräte dasselbe, gewinnt das oberste. Fehlt dort ein einzelner Wert — etwa HRV, weil deine Uhr sie nicht misst — wird er vom nächsten Gerät ergänzt, statt leer zu bleiben. Ganz nach oben gehört, was direkt am Handgelenk misst; Portale wie Strava reichen meist nur weiter, was ohnehin von der Uhr kommt."
+      satz="Liefern zwei Geräte dasselbe, gilt das obere. Fehlt dort ein Wert, ergänzt ihn das nächste."
     >
       <ol className="divide-y divide-hairline">
         {sichtbar.map((quelle, i) => (

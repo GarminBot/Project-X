@@ -2,13 +2,11 @@
 
 import { useActionState } from "react";
 import { checkStravaPushAction, enableStravaPushAction, type StravaPushState } from "@/lib/actions";
+import { tonKlasse } from "@/components/analytics/klartext/Rahmen";
 
 // Strava-Push (Webhook Events API): eine Anmeldung gilt für die gesamte
 // Anwendung, nicht pro Athlet — deshalb genügt EIN Klick, danach meldet
 // Strava jede neue Aktivität aller verbundenen Konten von sich aus.
-//
-// Klartext-Sprache: kein Kasten, eine Haarlinie darüber, zwei Pillen-Knöpfe,
-// die Rückmeldung als Zeile darunter.
 export default function StravaPushSetup() {
   const [enableState, enableAction, enabling] = useActionState<StravaPushState, FormData>(enableStravaPushAction, null);
   const [checkState, checkAction, checking] = useActionState<StravaPushState, FormData>(checkStravaPushAction, null);
@@ -17,10 +15,8 @@ export default function StravaPushSetup() {
   return (
     <div className="mt-3 border-t border-hairline pt-3">
       <p className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Sofort-Benachrichtigung · Betreiber</p>
-      <p className="mt-1 max-w-[80ch] text-[13px] leading-snug text-muted">
-        Ohne das erfährt die App erst beim nächsten Hintergrund-Durchlauf von einer neuen Aktivität.
-        Damit meldet Strava sie sofort — die Coach-Nachricht kommt dann binnen Sekunden nach dem
-        Hochladen, ohne dass jemand die Seite öffnet.
+      <p className="mt-1 text-[13px] leading-snug text-muted">
+        Gilt für die ganze App: Strava meldet neue Trainings sofort statt erst beim nächsten Hintergrund-Lauf.
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         <form action={enableAction}>
@@ -42,15 +38,7 @@ export default function StravaPushSetup() {
           </button>
         </form>
       </div>
-      {state && (
-        <p
-          className={`mt-2 break-words text-[13px] ${
-            state.ok ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
-          }`}
-        >
-          {state.message}
-        </p>
-      )}
+      {state && <p className={`mt-2 break-words text-[13px] ${state.ok ? tonKlasse("gut") : tonKlasse("warn")}`}>{state.message}</p>}
     </div>
   );
 }

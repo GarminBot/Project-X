@@ -30,7 +30,7 @@ export function testflightLink(): string | null {
  *
  * encodeURIComponent statt URLSearchParams: Letzteres kodiert Leerzeichen als
  * "+", und ob iOS das in einem eigenen Schema als Leerzeichen liest, ist
- * nirgends dokumentiert (dieselbe Vorsicht wie in lib/appleShortcutLink.ts).
+ * nirgends dokumentiert.
  */
 export function syncAppPairLink(token: string, serverUrl: string): string {
   return `${SYNC_APP_SCHEMA}://pair?token=${encodeURIComponent(token)}&url=${encodeURIComponent(serverUrl)}`;

@@ -2,7 +2,7 @@
 
 import { randomBytes, createHash } from "node:crypto";
 import { syncAppPairLink, testflightLink } from "./syncAppLink";
-import { appleHealthIngestUrl, appleHealthKurzbefehlAdresse } from "./appleHealthAdresse";
+import { appleHealthIngestUrl } from "./appleHealthAdresse";
 import { publicAppUrl } from "./appUrl";
 import { syncAppQrSvg } from "./syncAppQr";
 import { revalidatePath } from "next/cache";
@@ -659,8 +659,8 @@ export async function syncAllProvidersAction() {
 // Providern) — das Klartext-Token wird nur einmal bei der Erzeugung gezeigt,
 // wie ein API-Key.
 export async function connectAppleHealthAction(
-  _prevState: { token: string; ingestUrl: string; readyUrl: string; shortcutUrl: string | null; pairLink: string; qrSvg: string; testflightUrl: string | null } | null,
-): Promise<{ token: string; ingestUrl: string; readyUrl: string; shortcutUrl: string | null; pairLink: string; qrSvg: string; testflightUrl: string | null }> {
+  _prevState: { token: string; ingestUrl: string; pairLink: string; qrSvg: string; testflightUrl: string | null } | null,
+): Promise<{ token: string; ingestUrl: string; pairLink: string; qrSvg: string; testflightUrl: string | null }> {
   const user = await requireUser();
   const token = randomBytes(24).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -678,21 +678,6 @@ export async function connectAppleHealthAction(
   return {
     token,
     ingestUrl,
-    // Fix und fertig — der Nutzer muss in der Kurzbefehle-App nur noch die
-    // Health-Variablen an die Platzhalter setzen. Kein Header, kein
-    // JSON-Body, eine einzige Aktion (siehe GET-Handler der Ingest-Route).
-    // KALORIEN/KH/PROTEIN/FETT sind der Cronometer-Weg: Cronometer schreibt
-    // seine Tageswerte nach Apple Health, der Kurzbefehl liest sie dort und
-    // schickt sie mit. Wer keine Ernaehrungs-App nutzt, loescht sie einfach.
-    readyUrl: appleHealthKurzbefehlAdresse(base, token),
-    // Der iCloud-Link des EINMAL vom Betreiber erstellten "AI-Coach Sync"-
-    // Kurzbefehls (DEPLOYMENT.md Schritt 11). Ist er hinterlegt, wird der
-    // kostenlose Kurzbefehl-Weg zum Ein-Tipp-Weg und rueckt auf /verbindungen
-    // nach vorn. Apple bietet keine API, um Kurzbefehle programmatisch zu
-    // erzeugen oder zu installieren (Signaturpflicht seit iOS 15) — mehr als
-    // dieser vorbereitete Link ist prinzipiell nicht moeglich, siehe
-    // lib/appleShortcutLink.ts.
-    shortcutUrl: process.env.APPLE_HEALTH_SHORTCUT_URL ?? null,
     // Die iOS-Sync-App (AUFTRAG-IOS-SYNC-APP.md, 2.2): derselbe Token, aber
     // als Kopplungs-Link fuer die App — als QR-Code fuer den Laptop und als
     // Knopf fuer das iPhone. Der Server-Endpunkt dahinter ist ../sync.

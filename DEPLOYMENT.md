@@ -386,163 +386,37 @@ Gesundheitsdaten verlassen das iPhone ausschliesslich, wenn eine App **auf dem G
 sie verschickt. Ein serverseitiger Login ist damit prinzipiell unmöglich — unabhängig
 von jedem Schlüssel.
 
-**Zwei Wege, beide auf `/verbindungen` fertig verdrahtet:**
+**Der eine Weg (seit 08.09.2026): die eigene Sync-App** (`ios-sync/`,
+AUFTRAG-IOS-SYNC-APP.md). Auf `/verbindungen` bei Apple Health auf "Verbinden" klicken —
+die Karte zeigt dann drei Schritte:
 
-**Weg A — der fertige Kurzbefehl (kostenlos, für immer).** Der Betreiber erstellt ihn
-EINMAL (Anleitung unten) und teilt ihn als iCloud-Link. Danach ist es für jeden
-Athleten: Kurzbefehl hinzufügen (1 Tipp) → "Verbinden" (1 Tipp — der Knopf führt den
-Kurzbefehl über Apples `shortcuts://run-shortcut`-Schema einmal aus und übergibt die
-persönliche Adresse als Eingabe, nichts wird abgetippt) → tägliche Automation anlegen
-(~30 Sekunden von Hand). **Weiter lässt es sich prinzipiell nicht automatisieren:**
-unsignierte Kurzbefehl-Dateien importiert iOS seit Version 15 gar nicht mehr (signieren
-kann nur `shortcuts sign` auf einem Mac), und persönliche Automationen lassen sich
-weder teilen noch exportieren noch programmatisch anlegen — das ist Apples Grenze,
-keine unsere.
+1. **App installieren** über TestFlight. Der Einladungslink der externen Gruppe steht als
+   Vorgabe im Code (`lib/syncAppLink.ts`); `SYNC_APP_TESTFLIGHT_URL` überschreibt ihn,
+   falls Apple je einen neuen ausgibt.
+2. **Koppeln** — am Rechner per QR-Code mit der iPhone-Kamera, am iPhone per
+   "Auf diesem iPhone koppeln". Token und Server-Adresse stecken im Kopplungslink
+   (`aicoach-sync://pair?token=…&url=…`), nichts wird abgetippt.
+3. In der App **"Alle aktivieren"**. Ab dann liefert sie von selbst: sofort bei neuen
+   Daten, solange das iPhone entsperrt ist, und sicher bei jedem Öffnen. Auf
+   `/verbindungen` steht der letzte Lauf in der Kopfzeile ("Sync-App vor 5 Min"); nach
+   6 Stunden ohne Lauf wird die Zeile gelb, nach 24 Stunden rot.
 
-**Weg B — Health Auto Export (bequemer, aber kostenpflichtig).** Die REST-Übertragung
-ist dort eine Premium-Funktion: 7 Tage Test, danach einmalig 24.99 $ (Lifetime, kein
-Abo — help.healthyapps.dev/en/health-auto-export/faq). Nach Ablauf des Tests hört die
-Übertragung KOMMENTARLOS auf; auf `/verbindungen` sieht man das nur an "Letzter Eingang
-… seither ist nichts mehr gekommen". Eine dauerhaft kostenlose App für genau diese
-Funktion existiert nicht (geprüft am 28.08.2026: auch HealthSave und Health Export Pro
-verkaufen den Hintergrund-Push, jeweils ~25 $ einmalig; Open Wearables ist nur ein
-SDK). Einrichtung:
+**Cronometer** kommt automatisch mit, sobald es in Apple Health schreibt (in Cronometer:
+Mehr → Apps & Geräte verbinden → Apple Health). Kommen an einem Tag Werte aus Cronometer,
+gelten für diesen Tag nur sie — Essensfotos werden dann nicht zusätzlich gezählt.
 
-1. Auf `/verbindungen` bei Apple Health auf "Verbinden" klicken → die persönliche
-   Adresse erscheint (enthält das Token, wird nur einmal angezeigt).
-2. Auf dem iPhone **Health Auto Export** aus dem App Store laden und den Zugriff auf
-   Apple Health erlauben.
-3. Dieselbe Seite **auf dem iPhone** öffnen und die zwei Knöpfe antippen. Sie öffnen einen
-   Deep-Link (`com.HealthExport://automation?...`, offiziell dokumentiert unter
-   help.healthyapps.dev/en/health-auto-export/automations/deep-link), der die
-   REST-API-Automatisierung fertig eingerichtet ANLEGT — Adresse und Token sind schon
-   drin. Zwei Knöpfe, weil eine Automatisierung genau einen Datentyp hat:
-   `healthMetrics` und `workouts`.
-4. Nur falls das nichts tut: in der App **Automations → + → REST API**, Adresse einsetzen,
-   Format **JSON**, Period **Today**. Daten auswählen: **Sleep Analysis, Resting Heart
-   Rate, Heart Rate Variability**, dazu **Workouts** (Apple Watch) und für die Ernährung
-   **Dietary Energy, Carbohydrates, Protein, Total Fat**.
-5. **Run Now** antippen — kommt `"ok": true` zurück, steht die Verbindung. Die Antwort
-   listet unter `erkannt` auf, welche Werte tatsächlich ankamen, und unter `ignoriert`,
-   was mitgeschickt, aber nicht verwertet wurde.
+**"Neu koppeln"** auf der Karte erzeugt ein neues Token und macht das alte ungültig —
+nur nötig, wenn das iPhone gewechselt wurde oder der Kopplungslink verloren ging.
 
-### Den "AI-Coach Sync"-Kurzbefehl einmalig erstellen (Betreiber, ~15 Minuten)
-
-Auf einem iPhone in der Kurzbefehle-App einen neuen Kurzbefehl anlegen. **Name exakt
-`AI-Coach Sync`** — der Verbinden-Knopf auf `/verbindungen` findet ihn ausschliesslich
-über diesen Namen (`web/lib/appleShortcutLink.ts`). Aktionen in dieser Reihenfolge:
-
-Zwei Namens-Fallen vorweg (beide auf echten Geräten aufgeschlagen): die Health-App
-heisst auch auf Deutsch **"Health"** — die Lese-Aktion findet man deshalb nur mit dem
-Suchbegriff `Health` und sie heisst **"Healthwerte suchen"** (nicht "Gesundheitsdaten
-…"; "Healthwert protokollieren" ist die falsche, die schreibt). Und "Datei abrufen"
-wurde von Apple aufgeteilt — die richtige Aktion heisst **"Datei aus Ordner abrufen"**.
-Health-Aktionen gibt es nur auf dem iPhone (nicht am Mac, iPad nur mit neuerem iPadOS).
-
-1. **Wenn** — Eingabe: *Kurzbefehl-Eingabe*, Bedingung: *hat einen Wert*.
-2. **Im Wenn-Zweig** (läuft nur beim Verbinden-Knopf): **Datei sichern** — Inhalt:
-   *Kurzbefehl-Eingabe*, "Beim Sichern fragen" AUS, Zielpfad `AI-Coach/adresse.txt`
-   (ohne führenden Schrägstrich), "Überschreiben, falls Datei vorhanden" EIN. Danach
-   **Benachrichtigung anzeigen** ("AI-Coach verbunden ✓").
-3. **Im Sonst-Zweig** (der tägliche Lauf):
-   1. **Datei aus Ordner abrufen** — Ordner: **Shortcuts** (der Standard; genau dorthin
-      schreibt auch "Datei sichern"), Dateipfad `AI-Coach/adresse.txt` — Zeichen für
-      Zeichen derselbe wie beim Sichern. (Scheitert der Lauf genau hier, wurde der
-      Verbinden-Knopf nie angetippt — das gehört so.)
-   2. **Healthwerte suchen**: Typ **Ruheherzfrequenz**, sortiert nach Startdatum,
-      neueste zuerst, Limit 1.
-   3. Dasselbe für **Herzfrequenzvariabilität** und **Gewicht/Körpermasse**.
-   4. **Healthwerte suchen**: Typ **Schlafanalyse**, Filtermodus "Alle Filter" mit drei
-      Bedingungen: *Wert ist nicht "Im Bett"*, *Wert ist nicht "Wach"*, *Startdatum in
-      den letzten 18 Stunden*; kein Limit → danach **Statistik berechnen: Summe**.
-      (Bewusst "ist nicht" statt *Wert ist "Im Schlaf"*: die Apple Watch schreibt
-      Kernschlaf/Tiefschlaf/REM als einzelne Werte — ein "Im Schlaf"-Filter fände bei
-      ihr NICHTS, und ganz ohne Filter zählen "Im Bett"-Segmente doppelt. Beim Test
-      unten die Stundenzahl auf Plausibilität prüfen; kommt sie als Minuten oder als
-      "7 Std. 24 Min.", eine Aktion **Masseinheit umwandeln → Stunden** dahintersetzen.)
-   5. **Text**-Aktion:
-      `[Datei]&sleepHours=[Statistik]&restingHr=[Ruhepuls]&hrv=[HRV]&weightKg=[Gewicht]`
-      — alles per "Variable auswählen" einsetzen; `[Datei]` ist die gespeicherte
-      Adresse, und beim Schlaf gehört das STATISTIK-Ergebnis hinein, nicht die rohe
-      Schlaf-Suche. Tipp gegen Verwechslung (vier gleich aussehende
-      "Healthwerte"-Bausteine): die eingesetzten Bausteine antippen → "Umbenennen"
-      (RUHEPULS, HRV, GEWICHT, SCHLAF). Eine leere Variable ist harmlos (der Server
-      liest leere Parameter als "kein Wert").
-   6. **Inhalte von URL abrufen** mit diesem Text (Methode GET, nichts weiter). Beim
-      ersten Test ein **Ergebnis anzeigen** dahintersetzen, um die Antwort zu sehen
-      (`"ok": true`, `gespeichert`, ggf. `verworfen`) — danach kann diese Anzeige weg.
-4. **Testen:** auf `/verbindungen` "Verbinden" → den Knopf "Verbinden (1 Tipp)" antippen
-   (er steht auch schon, BEVOR `APPLE_HEALTH_SHORTCUT_URL` gesetzt ist — genau für
-   diesen Test) → Benachrichtigung "verbunden" → den Kurzbefehl einmal von Hand
-   ausführen → auf `/verbindungen` erscheint "Letzter Eingang … gespeichert".
-5. **Teilen:** Kurzbefehl gedrückt halten → **Teilen** → **iCloud-Link kopieren** → den
-   Link in Vercel als `APPLE_HEALTH_SHORTCUT_URL` eintragen, neu deployen. Der Link ist
-   ein SCHNAPPSCHUSS: nach jeder Änderung am Kurzbefehl einen neuen Link erzeugen und
-   die Variable aktualisieren — der alte Link verteilt sonst die alte Fassung weiter.
-
-Die Athleten-Automation (Kurzbefehle → Automation → + → Tageszeit, täglich, "Sofort
-ausführen", Kurzbefehl "AI-Coach Sync") steht als Schritt 3 direkt auf `/verbindungen`.
-Hinweis zur Verlässlichkeit: iOS führt Tageszeit-Automationen nur bei entsperrtem bzw.
-kürzlich benutztem Gerät pünktlich aus — der genaue Zeitpunkt schwankt, und ein
-verpasster Lauf holt am Folgetag nach (der Ingest nimmt jeden Tag einzeln entgegen).
-
-**Erweiterung im selben Kurzbefehl: Cronometer-Ernährung (kostenlos).** Cronometer
-schreibt seine Tagessummen nach Apple Health; der Kurzbefehl liest sie dort wie den
-Ruhepuls. Vier weitere "Health-Messungen suchen" + je "Summe berechnen": Typen
-**Dietary Energy** (Einheit zwingend **kcal** — der Kurzbefehl-Weg rechnet kJ NICHT um,
-anders als der App-Weg), **Carbohydrates**, **Protein**, **Total Fat** (je **g**);
-Filter jeweils *Startdatum ist heute*, kein Limit. Die Text-Aktion um
-`&calories=…&carbs=…&protein=…&fat=…` ergänzen. Dazu eine **zweite Automation am
-Abend** (z.B. 21:30, gleicher Kurzbefehl): morgens ist der Ess-Tag noch leer — der
-Morgenlauf schickt leere Ernährungsfelder (harmlos, es entsteht keine Null-Bilanz),
-der Abendlauf liefert die volle Tagessumme, und der Nährstoff-Check bekommt den
-frischen Eingang, den seine 150-Minuten-Sperre verlangt. **Erst erweitern, dann
-teilen** — der iCloud-Link ist ein Schnappschuss.
-
-**Erweiterung: Schritte, VO2max und Schlafphasen (kostenlos, seit 28.08.2026).**
-Drei weitere Werte mit echtem Abnehmer in der Engine — Schritte wählen die
-Alltagsaktivität im Tagesenergiebedarf (lib/tdee.ts, PAL-Stufe; vorher nur aus
-Garmin), VO2max erscheint im Coach-Kontext, die Phasen unter dem Schlaf wie bei
-Garmin/Polar/WHOOP:
-
-- **Schritte:** "Healthwerte suchen" Typ **Step Count**, *Startdatum ist heute*,
-  kein Limit → **Summe** → Text: `&steps=…`. ACHTUNG Doppelzählung: iPhone UND
-  Watch schreiben Schritte — mit Watch einen Quelle-Filter setzen (Quelle ist
-  die Watch), sonst zählt beides zusammen. Gehört in die ABEND-Automation
-  (morgens wäre der Tagesstand fast null; ein späterer Push überschreibt den
-  früheren desselben Tages).
-- **VO2max:** Typ **VO2 Max** (bzw. "Cardio Fitness"), *letzte 90 Tage*,
-  Neueste zuerst, Limit 1 → Text: `&vo2max=…`. Einheit ml/kg·min.
-- **Schlafphasen** (nur sinnvoll mit Watch): drei weitere Schlaf-Suchen wie die
-  bestehende, aber Filter *Wert ist "Tiefschlaf"* / *"REM-Schlaf"* /
-  *"Kernschlaf"* → je **Summe** (Stunden) → Text: `&sleepDeepHours=…`
-  `&sleepRemHours=…` `&sleepCoreHours=…` (optional `&sleepAwakeHours=…` mit
-  *Wert ist "Wach"*). Der Server speichert Minuten unter denselben Feldnamen
-  wie Garmin — Apples Kernschlaf zählt als Leichtschlaf.
-
-Der App-Weg (Health Auto Export) liefert alle drei automatisch mit, sobald in
-"Select Health Metrics" zusätzlich **Step Count** und **VO2 Max** angehakt sind
-(die Phasen stecken in Sleep Analysis). Unplausibles wird sichtbar verworfen
-(`verworfen` in der Antwort): Schritte 0–100'000, VO2max 15–95.
-
-**Trainings der Apple Watch gehen NICHT per Kurzbefehl** — "Health-Messungen suchen"
-liest Messwerte, aber keine Trainings-Objekte (genau wegen dieser Apple-Lücke gibt es
-einen Markt an Zusatz-Apps dafür). Zwei echte Wege: mit der **Strava-App auf der
-Watch** aufzeichnen (kostenlos — läuft über den bestehenden Strava-Weg inkl.
-Sofort-Webhook und voller Auswertung), oder **Health Auto Export** mit der
-Workouts-Automation (24.99 $ einmalig — der Parser verarbeitet die Trainings längst).
-
-**Cronometer:** dort einmalig **Mehr → Apps & Geräte verbinden → Apple Health**
-aktivieren. Cronometer schreibt seine Tagessummen dann nach Apple Health und sie kommen
-über denselben Weg hier an — als *eine* Tagesbilanz (Quelle `Cronometer`), die die
-geschätzten Foto-/Chat-Einträge desselben Tages in der Bilanz **ersetzt** statt sich zu
-ihnen zu addieren.
-
-Der Parser (`web/lib/appleHealthPayload.ts`) liest bewusst tolerant (Namens-Präfixe,
-Einheiten-Umrechnung kJ→kcal / lb→kg / min→h) und funktioniert deshalb auch mit den
-konkurrierenden Export-Apps (Health Export Pro, Health Data Export). Wer den fertigen
-Kurzbefehl nicht nutzen will, findet auf `/verbindungen` zusätzlich die
-Selbstbau-Variante (Platzhalter-Adresse) aufklappbar beschrieben.
+**Nicht mehr angeboten:** der Kurzbefehl und die Export-App (Health Auto Export). Beide
+Wege sind am 08.09.2026 aus `/verbindungen` verschwunden ("nimm alle Wege raus, und lass
+nur diesen drin mit unserer eigenen App"), samt `lib/appleShortcutLink.ts`,
+`lib/healthAutoExportLink.ts` und der Umgebungsvariable `APPLE_HEALTH_SHORTCUT_URL`.
+Der Ingest-Endpunkt `/api/connections/apple-health/ingest` (GET mit Platzhaltern, POST
+mit Payload) bleibt serverseitig bestehen, damit eine noch laufende Automation eines
+Bestandsathleten weiter ankommt — die Karte sagt in dem Fall, dass Daten "über den
+früheren Weg" kommen. Der Parser (`web/lib/appleHealthPayload.ts`) ist unverändert;
+`/admin` zeigt die Ingest-Adresse ohne Token weiterhin zur Diagnose.
 
 ### 11a. Zyklusdaten (optional, ausdrückliche Einwilligung nötig)
 

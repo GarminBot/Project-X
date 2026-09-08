@@ -53,35 +53,30 @@ test("die schreibgeschuetzte Ansicht traegt kein Token — nur den Platzhalter",
 test("beide Wege bauen aus derselben Funktion", async (t) => {
   await t.test("connectAppleHealthAction hat keine eigene Zeichenkette mehr", () => {
     const actions = lies("../lib/actions.ts");
-    assert.ok(actions.includes("appleHealthKurzbefehlAdresse(base, token)"), "readyUrl muss aus der Funktion kommen");
+    // Seit dem 08.09.2026 gibt es auf /verbindungen nur noch die Sync-App —
+    // die Kurzbefehl-Adresse hat in actions.ts keinen Leser mehr.
+    assert.ok(!actions.includes("appleHealthKurzbefehlAdresse"), "die Kurzbefehl-Adresse ist wieder in actions.ts");
     assert.ok(actions.includes("appleHealthIngestUrl(base)"), "ingestUrl muss aus der Funktion kommen");
     assert.ok(!actions.includes("sleepHours=SCHLAF"), "die Platzhalter duerfen nicht mehr woertlich in actions.ts stehen");
   });
 
-  await t.test("/verbindungen und /admin rechnen die Ansicht vom Server aus, ohne Token", () => {
-    for (const p of ["../app/verbindungen/page.tsx", "../app/admin/page.tsx"]) {
-      const s = lies(p);
-      assert.ok(s.includes("appleHealthAdresseOhneToken(publicAppUrl())"), `${p}: Adresse ohne Token aus publicAppUrl()`);
-    }
-    assert.ok(lies("../app/verbindungen/page.tsx").includes("adresse={appleHealthAdresse}"), "die Karte bekommt die Adresse");
-    assert.ok(lies("../app/admin/page.tsx").includes("appleHealthAdresse.ingestUrl"), "/admin zeigt den Endpunkt");
+  await t.test("/admin rechnet die Ansicht vom Server aus, ohne Token — /verbindungen braucht sie nicht mehr", () => {
+    const admin = lies("../app/admin/page.tsx");
+    assert.ok(admin.includes("appleHealthAdresseOhneToken(publicAppUrl())"), "/admin: Adresse ohne Token aus publicAppUrl()");
+    assert.ok(admin.includes("appleHealthAdresse.ingestUrl"), "/admin zeigt den Endpunkt");
+    // Auf /verbindungen gibt es seit dem 08.09.2026 nur noch die Sync-App, und
+    // die kennt die Adresse aus ihrem Kopplungslink.
+    assert.ok(!lies("../app/verbindungen/page.tsx").includes("appleHealthAdresseOhneToken"), "/verbindungen zeigt die Adresse wieder");
   });
 });
 
-test("die Ansicht rotiert nichts", () => {
-  // Der schreibgeschuetzte Block liegt VOR dem Formular und ruft keine Aktion.
-  // Geprueft am Quelltext: zwischen "Adresse anzeigen" und dem naechsten
-  // <form darf weder formAction noch connectAppleHealthAction vorkommen.
+test("die Apple-Karte kennt nur noch die Sync-App", () => {
+  // Kurzbefehl, Export-App und die Adress-Ansicht sind am 08.09.2026 aus der
+  // Karte verschwunden ("nimm alle Wege raus, und lass nur diesen drin mit
+  // unserer eigenen App"). Kommt einer zurueck, wird das hier rot.
   const s = lies("../components/AppleHealthConnect.tsx");
-  const start = s.indexOf("Adresse anzeigen (ohne Token)");
-  assert.ok(start > 0, "die schreibgeschuetzte Ansicht fehlt");
-  const ende = s.indexOf("<form", start);
-  assert.ok(ende > start, "nach der Ansicht muss das Formular kommen");
-  const block = s.slice(start, ende);
-  assert.ok(!block.includes("formAction"), "die Ansicht darf das rotierende Formular nicht ausloesen");
-  assert.ok(!block.includes("connectAppleHealthAction"), "die Ansicht darf die Aktion nicht rufen");
-  assert.ok(block.includes("adresse.ingestUrl") && block.includes("adresse.vorlage"), "sie zeigt Endpunkt und Vorlage");
-  // Nur bei bestehender Verbindung — wer nichts eingerichtet hat, hat keine
-  // Automation, die man pruefen koennte.
-  assert.ok(s.includes("{connected && adresse && ("), "nur bei bestehender Verbindung");
+  for (const alt of ["Kurzbefehl hinzufügen", "Health Auto Export", "Export-App", "Adresse anzeigen", "shortcutEinrichtenLink", "haeDeepLink"]) {
+    assert.ok(!s.includes(alt), `Apple-Karte enthaelt wieder: ${alt}`);
+  }
+  assert.ok(s.includes("connectAppleHealthAction") && s.includes("result.pairLink") && s.includes("result.qrSvg"), "die Sync-App-Kopplung fehlt");
 });

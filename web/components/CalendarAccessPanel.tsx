@@ -19,6 +19,11 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
  * Logik (Lesen, Titel, Wettkampfkalender, Schreibziel) und die Server-
  * Aktionen dahinter sind unveraendert — was hier steht, ist weiterhin genau
  * das, was der Coach zu sehen bekommt.
+ *
+ * 08.09.2026: die Erklaersaetze an den Schaltern auf je einen Halbsatz
+ * gekuerzt und beide Hinzufuegen-Formulare (Abo, CalDAV) hinter EINEN
+ * Aufklapper gelegt — die Seite war "sehr unuebersichtlich geworden mit viel
+ * zu viel text". Die Aussage jedes Schalters ist geblieben, nur kuerzer.
  */
 
 export type KalenderAnzeige = {
@@ -55,6 +60,9 @@ const FEHLER = "text-rose-600 dark:text-rose-400";
 const PILLE_AN =
   "rounded-full border border-[color:var(--brand-line)] bg-[color:var(--brand-tint)] px-3 py-1 text-[13px] font-medium text-ink disabled:opacity-60";
 const PILLE_AUS = "rounded-full border border-hairline px-3 py-1 text-[13px] text-muted hover:border-rule disabled:opacity-60";
+const AUFKLAPPER_KOPF =
+  "cursor-pointer list-none text-[13.5px] font-medium text-ink [&::-webkit-details-marker]:hidden";
+const CHEVRON = "mr-1.5 inline-block text-[11px] text-faint transition-transform group-open:rotate-90";
 
 /**
  * Die Termine dieses Kalenders, wie der Coach sie bekommt.
@@ -170,14 +178,6 @@ function Schalter({
 }
 
 /**
- * A/B/C-Vorgabe fuer einen Wettkampfkalender.
- *
- * Warum pro Kalender und nicht pro Termin: ein Vereinsabo enthaelt Woche fuer
- * Woche dieselbe Art von Spiel. Mit einer Vorgabe hier bleibt beim Uebernehmen
- * keine Rueckfrage offen — genau das war die Anforderung ("der bot sollte
- * direkt merken, dass es ein a, b, oder c match ist").
- */
-/**
  * Sportart der Termine eines Wettkampfkalenders.
  *
  * WARUM ES DAS BRAUCHT (gemessen, 14.08.2026): der Import schrieb hart die
@@ -225,24 +225,28 @@ function SportWahl({
   );
 }
 
+/**
+ * A/B/C-Vorgabe fuer einen Wettkampfkalender.
+ *
+ * Warum pro Kalender und nicht pro Termin: ein Vereinsabo enthaelt Woche fuer
+ * Woche dieselbe Art von Spiel. Mit einer Vorgabe hier bleibt beim Uebernehmen
+ * keine Rueckfrage offen — genau das war die Anforderung ("der bot sollte
+ * direkt merken, dass es ein a, b, oder c match ist").
+ */
 function PrioWahl({ calendarId, wert }: { calendarId: string; wert: string }) {
   const [state, action, pending] = useActionState(setCalendarAccessAction, null);
   return (
     <form action={action} className="flex flex-wrap items-center gap-2 pl-7">
       <input type="hidden" name="calendarId" value={calendarId} />
       <input type="hidden" name="feld" value="prio" />
-      <span className="text-[12.5px] text-muted">Standard-Priorität:</span>
+      <span className="text-[12.5px] text-muted">Priorität:</span>
       {(["A", "B", "C"] as const).map((p) => (
         <button key={p} type="submit" name="prio" value={p} disabled={pending} className={wert === p ? PILLE_AN : PILLE_AUS}>
           {p}
         </button>
       ))}
       <span className="text-[12px] text-muted">
-        {wert === "A"
-          ? "volles Taper (7-21 Tage)"
-          : wert === "B"
-            ? "leichtes Taper (3-5 Tage)"
-            : "aus dem Training heraus, kein Taper"}
+        {wert === "A" ? "volles Taper" : wert === "B" ? "leichtes Taper" : "kein Taper"}
       </span>
       {state && "error" in state && state.error ? (
         <span className={`w-full text-[12px] ${FEHLER}`}>{state.error}</span>
@@ -270,33 +274,26 @@ export default function CalendarAccessPanel({
     <Abschnitt
       id="kalender"
       titel="Kalender"
-      meta={kalender.length > 0 ? `${freigegeben} von ${kalender.length} Kalendern freigegeben` : undefined}
-      satz="Der Coach plant deine Einheiten in freie Fenster, statt sie auf einen Tag zu legen, an dem du ganztägig belegt bist."
+      meta={kalender.length > 0 ? `${freigegeben} von ${kalender.length} freigegeben` : undefined}
+      satz="Der Coach plant in freie Fenster — er sieht nur, was du hier freigibst."
     >
       <div className="space-y-4">
-        {/* EIN GESPERRTER KALENDER SIEHT AUS WIE EIN LEERER.
-            Die Freigabe steht standardmaessig auf NEIN (bewusst, siehe
-            db/schema.ts). Wer den Kalender verbindet und nichts weiter tut, hat
-            eine Verbindung, die nichts liefert — und die einzige Rueckmeldung
-            war bisher eine graue Zeile mit "0 von 4 freigegeben". */}
+        {/* EIN GESPERRTER KALENDER SIEHT AUS WIE EIN LEERER. Die Freigabe
+            steht standardmaessig auf NEIN (bewusst, siehe db/schema.ts). */}
         {kalender.length > 0 && freigegeben === 0 ? (
           <Hinweis art="warnung">
-            <strong className="font-medium text-ink">Der Coach sieht von deinen Kalendern derzeit nichts.</strong>{" "}
-            Verbunden ist alles, aber jeder Kalender ist noch gesperrt — das ist die Voreinstellung. Gib unten die
-            frei, die er kennen soll.
+            <strong className="font-medium text-ink">Alle Kalender sind noch gesperrt</strong> — das ist die
+            Voreinstellung. Gib unten frei, was der Coach sehen soll.
           </Hinweis>
         ) : null}
 
-        {/* Der Wahrheits-Hinweis. Ohne ihn behauptet die Oberflaeche eine
-            Beschraenkung, die es beim Anbieter nicht gibt — und genau das
-            waere bei so sensiblen Daten das Schlimmste. */}
+        {/* Der Wahrheits-Hinweis, in einem Satz: ohne ihn behauptet die
+            Oberflaeche eine Beschraenkung, die es beim Anbieter nicht gibt. */}
         {kalender.length > 0 ? (
-          <Hinweis art="info">
-            Ehrlich dazu: Google und Microsoft erteilen den Zugriff technisch für{" "}
-            <strong className="font-medium text-ink">alle</strong> Kalender des Kontos auf einmal. Die Auswahl hier
-            ist eine Sperre in dieser App — gesperrte Kalender werden nie abgerufen und ihre Termine sofort gelöscht,
-            aber der Anbieter selbst unterscheidet nicht.
-          </Hinweis>
+          <p className="max-w-[80ch] text-[12.5px] leading-snug text-faint">
+            Google und Microsoft geben technisch alle Kalender des Kontos frei — die Sperre hier gilt in dieser App:
+            Gesperrtes wird nie abgerufen, seine Termine sofort gelöscht.
+          </p>
         ) : null}
 
         {gruppen.map((provider) => {
@@ -364,7 +361,7 @@ export default function CalendarAccessPanel({
                         feld="read"
                         an={k.readEnabled}
                         label="Der Coach darf diesen Kalender sehen"
-                        hinweis={k.readEnabled ? undefined : "Wird nicht abgerufen, nichts gespeichert."}
+                        hinweis={k.readEnabled ? undefined : "Wird nicht abgerufen."}
                       />
                       {k.readEnabled ? (
                         <Schalter
@@ -375,9 +372,9 @@ export default function CalendarAccessPanel({
                           hinweis={
                             k.includeTitles
                               ? provider === "ics_feed"
-                                ? "Bei einem Abo gilt das für alle Termine — du hast die Adresse selbst eingetragen. Der Coach sucht damit auch nach Wettkämpfen (bis ein Jahr voraus) und fragt nach, bevor er einen einträgt."
-                                : "Nur bei Terminen, die du selbst angelegt hast — fremde Einladungen bleiben ohne Titel. Der Coach sucht damit auch nach Wettkämpfen (bis ein Jahr voraus) und fragt nach, bevor er einen einträgt."
-                              : "Aus: der Coach sieht nur, DASS die Zeit belegt ist — und kann deshalb auch keine Wettkämpfe im Kalender erkennen."
+                                ? "Gilt für alle Termine des Abos. Der Coach erkennt daran Wettkämpfe und fragt vor dem Eintragen."
+                                : "Nur bei eigenen Terminen — fremde Einladungen bleiben ohne Titel. Der Coach erkennt daran Wettkämpfe."
+                              : "Aus: der Coach sieht nur, dass die Zeit belegt ist."
                           }
                         />
                       ) : null}
@@ -390,8 +387,8 @@ export default function CalendarAccessPanel({
                             label="Das ist ein Wettkampfkalender"
                             hinweis={
                               k.raceSource
-                                ? "JEDER Termin darin wird als Wettkampf übernommen und wirkt sofort auf Taper und Planung. Verschwindet ein Termin, verschwindet der Wettkampf wieder."
-                                : "Für ein Vereins- oder Rennkalender-Abo: dann muss der Coach nicht raten, was ein Wettkampf ist — Titel wie „FC Tägerig – FC Wohlen“ erkennt keine Stichwortsuche."
+                                ? "Jeder Termin wird ein Wettkampf und wirkt auf Taper und Planung — verschwindet er, verschwindet der Wettkampf."
+                                : "Für Vereins- und Rennkalender-Abos."
                             }
                           />
                           {k.raceSource ? (
@@ -421,66 +418,72 @@ export default function CalendarAccessPanel({
         {syncState?.error ? <p className={`text-[12.5px] ${FEHLER}`}>{syncState.error}</p> : null}
         {syncState?.ok ? <p className={`text-[12.5px] ${tonKlasse("gut")}`}>{syncState.ok}</p> : null}
 
-        {/* Kalender-Abo: der einzige Weg ohne Registrierung und ohne Passwort. */}
-        <div className="border-t border-hairline pt-4">
-          <p className="text-[13.5px] font-medium text-ink">Kalender-Abo hinzufügen</p>
-          <p className="mt-1 max-w-[80ch] text-[13px] leading-snug text-muted">
-            Funktioniert mit jedem Anbieter und braucht weder Konto noch Passwort — nur die iCal-Adresse. Google:
-            Kalendereinstellungen → &bdquo;Geheime Adresse im iCal-Format&ldquo;. iCloud: Kalender freigeben →
-            &bdquo;Öffentlicher Kalender&ldquo;. Outlook: &bdquo;Kalender veröffentlichen&ldquo; → ICS-Link.{" "}
-            <strong className="font-medium text-ink">Nur lesen.</strong>
-          </p>
-          <form action={feedAction} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-            <input name="feedUrl" placeholder="https://… oder webcal://…" className={`min-w-0 flex-1 ${FELD}`} />
-            <button type="submit" disabled={feedPending} className={`${KNOPF_PRIMAER} justify-center sm:shrink-0`}>
-              {feedPending ? "Prüfe…" : "Hinzufügen"}
-            </button>
-          </form>
-          {feedState?.error ? <p className={`mt-2 text-[12.5px] ${FEHLER}`}>{feedState.error}</p> : null}
-          {feedState?.ok ? <p className={`mt-2 text-[12.5px] ${tonKlasse("gut")}`}>{feedState.ok}</p> : null}
-        </div>
-
-        {/* Apple/CalDAV: der einzige Weg, der auch SCHREIBEN kann. Bewusst als
-            eigenes Formular und nicht als normale Anbieter-Zeile — CalDAV kennt
-            kein OAuth, es braucht Benutzername, Passwort und je nach Anbieter
-            eine Server-Adresse. */}
-        <details className="border-t border-hairline pt-4">
-          <summary className="cursor-pointer text-[13.5px] font-medium text-ink">
-            Apple iCloud oder anderen CalDAV-Kalender verbinden
+        {/* Beide Wege ohne Anbieter-Login hinter EINEM Aufklapper: das Abo
+            (nur lesen, braucht weder Konto noch Passwort) und Apple/CalDAV
+            (der einzige Weg, in den der Coach auch SCHREIBEN kann). Zugeklappt,
+            weil die meisten Athleten hier nur nachsehen, nicht hinzufuegen —
+            offen, sobald es noch keinen Kalender gibt. */}
+        <details open={kalender.length === 0 || undefined} className="group border-t border-hairline pt-4">
+          <summary className={AUFKLAPPER_KOPF}>
+            <span aria-hidden="true" className={CHEVRON}>
+              ›
+            </span>
+            Kalender hinzufügen
           </summary>
-          <p className="mt-2 max-w-[80ch] text-[13px] leading-snug text-muted">
-            Der einzige Zugang, in den der Coach auch Trainings{" "}
-            <strong className="font-medium text-ink">schreiben</strong> kann. Bei iCloud brauchst du ein{" "}
-            <strong className="font-medium text-ink">app-spezifisches Passwort</strong> von account.apple.com
-            (Anmeldung &amp; Sicherheit → &bdquo;App-spezifische Passwörter&ldquo;) — dein normales Kennwort
-            funktioniert mit Zwei-Faktor-Anmeldung nicht. Dein echtes Passwort wird nie gespeichert.
-          </p>
-          <form action={davAction} className="mt-3 grid gap-2 sm:grid-cols-2">
-            <select name="art" className={`${FELD} sm:col-span-2`}>
-              <option value="icloud">Apple iCloud</option>
-              <option value="fastmail">Fastmail</option>
-              <option value="mailbox">mailbox.org</option>
-              <option value="custom">Anderer CalDAV-Server (Nextcloud, Synology …)</option>
-            </select>
-            <input name="benutzer" autoComplete="username" placeholder="Apple-ID / Benutzername" className={`min-w-0 ${FELD}`} />
-            <input
-              name="passwort"
-              type="password"
-              autoComplete="current-password"
-              placeholder="App-spezifisches Passwort"
-              className={`min-w-0 ${FELD}`}
-            />
-            <input
-              name="serverUrl"
-              placeholder="Server-Adresse (nur bei „Anderer CalDAV-Server“)"
-              className={`min-w-0 ${FELD} sm:col-span-2`}
-            />
-            <button type="submit" disabled={davPending} className={`${KNOPF_PRIMAER} justify-self-start sm:col-span-2`}>
-              {davPending ? "Prüfe Zugang…" : "Verbinden"}
-            </button>
-          </form>
-          {davState?.error ? <p className={`mt-2 text-[12.5px] ${FEHLER}`}>{davState.error}</p> : null}
-          {davState?.ok ? <p className={`mt-2 text-[12.5px] ${tonKlasse("gut")}`}>{davState.ok}</p> : null}
+          <div className="mt-3 space-y-5">
+            <div>
+              <p className="text-[13.5px] text-ink">Per Abo-Adresse (iCal) — ohne Konto und Passwort, nur lesen.</p>
+              <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-faint">
+                Google: Kalendereinstellungen → &bdquo;Geheime Adresse im iCal-Format&ldquo;. iCloud: Kalender freigeben →
+                &bdquo;Öffentlicher Kalender&ldquo;. Outlook: &bdquo;Kalender veröffentlichen&ldquo;.
+              </p>
+              <form action={feedAction} className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input name="feedUrl" placeholder="https://… oder webcal://…" className={`min-w-0 flex-1 ${FELD}`} />
+                <button type="submit" disabled={feedPending} className={`${KNOPF_PRIMAER} justify-center sm:shrink-0`}>
+                  {feedPending ? "Prüfe…" : "Hinzufügen"}
+                </button>
+              </form>
+              {feedState?.error ? <p className={`mt-2 text-[12.5px] ${FEHLER}`}>{feedState.error}</p> : null}
+              {feedState?.ok ? <p className={`mt-2 text-[12.5px] ${tonKlasse("gut")}`}>{feedState.ok}</p> : null}
+            </div>
+
+            <div>
+              <p className="text-[13.5px] text-ink">
+                Apple iCloud oder CalDAV — der einzige Weg, in den der Coach auch{" "}
+                <strong className="font-medium">schreiben</strong> kann.
+              </p>
+              <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-faint">
+                Bei iCloud ein app-spezifisches Passwort von account.apple.com (Anmeldung &amp; Sicherheit). Dein echtes
+                Passwort wird nie gespeichert.
+              </p>
+              <form action={davAction} className="mt-2 grid gap-2 sm:grid-cols-2">
+                <select name="art" className={`${FELD} sm:col-span-2`}>
+                  <option value="icloud">Apple iCloud</option>
+                  <option value="fastmail">Fastmail</option>
+                  <option value="mailbox">mailbox.org</option>
+                  <option value="custom">Anderer CalDAV-Server (Nextcloud, Synology …)</option>
+                </select>
+                <input name="benutzer" autoComplete="username" placeholder="Apple-ID / Benutzername" className={`min-w-0 ${FELD}`} />
+                <input
+                  name="passwort"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="App-spezifisches Passwort"
+                  className={`min-w-0 ${FELD}`}
+                />
+                <input
+                  name="serverUrl"
+                  placeholder="Server-Adresse (nur bei „Anderer CalDAV-Server“)"
+                  className={`min-w-0 ${FELD} sm:col-span-2`}
+                />
+                <button type="submit" disabled={davPending} className={`${KNOPF_PRIMAER} justify-self-start sm:col-span-2`}>
+                  {davPending ? "Prüfe Zugang…" : "Verbinden"}
+                </button>
+              </form>
+              {davState?.error ? <p className={`mt-2 text-[12.5px] ${FEHLER}`}>{davState.error}</p> : null}
+              {davState?.ok ? <p className={`mt-2 text-[12.5px] ${tonKlasse("gut")}`}>{davState.ok}</p> : null}
+            </div>
+          </div>
         </details>
       </div>
     </Abschnitt>

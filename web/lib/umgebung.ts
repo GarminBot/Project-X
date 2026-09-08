@@ -220,12 +220,6 @@ export const VARIABLEN = [
   eintrag("POLAR_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Polar nicht verbinden."),
   eintrag("POLAR_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Polar-Zugangs — ohne sie schlägt schon die Pflicht-Registrierung des Nutzers fehl."),
   eintrag("USDA_API_KEY", "Anbieter", "kanal", "Ohne ihn bleiben Nährwerte geschätzt statt aus der Datenbank gerechnet."),
-  eintrag(
-    "APPLE_HEALTH_SHORTCUT_URL",
-    "Anbieter",
-    "kanal",
-    "Ohne sie fehlt der Zwei-Tipp-Weg für Apple Health; der Selbstbau-Weg bleibt.",
-  ),
   eintrag("SUUNTO_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Suunto nicht verbinden."),
   eintrag("SUUNTO_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Suunto-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl."),
   eintrag("SUUNTO_SUBSCRIPTION_KEY", "Anbieter", "kanal", "Der Schlüssel des Suunto-API-Abos — ohne ihn weist Suunto jeden Datenabruf ab, auch bei gültigem Token."),

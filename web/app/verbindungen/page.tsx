@@ -1,7 +1,5 @@
 import Link from "next/link";
-import AppleHealthConnect from "@/components/AppleHealthConnect";
-import { appleHealthAdresseOhneToken } from "@/lib/appleHealthAdresse";
-import { publicAppUrl } from "@/lib/appUrl";
+import AppleHealthConnect, { type AlterEingang } from "@/components/AppleHealthConnect";
 import CalendarAccessPanel, { type KalenderAnzeige } from "@/components/CalendarAccessPanel";
 import { sportLabel, type Sport } from "@/lib/framework";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
@@ -50,24 +48,15 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
 import { kanalVerbindbar } from "@/lib/messengerKanaele";
+import { syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
 
 // Welcher Quellenname zu welcher Verbindung gehört — UMGEDREHT aus
 // SOURCE_BY_PROVIDER (lib/verbindungTrennen.ts) statt hier noch einmal von
-// Hand geführt.
-//
-// Vorher stand die Zuordnung hier als eigene Tabelle, mit dem Kommentar
-// "dieselbe Zuordnung wie SOURCE_BY_PROVIDER". Sie war es nicht: SUUNTO
-// FEHLTE. Die Folge war keine leere Zeile, sondern eine falsche Aussage —
-// SourcePriorityPanel zeigt "nicht mehr verbunden" bei
-// `!verbunden.has(q) && mitDaten.has(q)`, und genau diese Kombination entstand
-// für ein aktiv verbundenes Suunto, das schon Daten geliefert hatte. Hatte es
-// noch keine, verschwand die Zeile ganz; war es die zweite Quelle, verschwand
-// die ganze Karte (`sichtbar.length < 2`).
-//
-// Umdrehen statt ergänzen, weil "Suunto nachtragen" den nächsten Anbieter
-// wieder derselben Falle überlässt. Telegram und WhatsApp fehlen weiterhin —
-// jetzt aber strukturell statt aus Disziplin: sie liefern keine Messdaten und
-// stehen deshalb schon in SOURCE_BY_PROVIDER nicht.
+// Hand geführt. Die handgeführte Tabelle hatte Suunto nicht, und die Folge war
+// keine leere Zeile, sondern eine falsche Aussage ("nicht mehr verbunden" bei
+// einem aktiv verbundenen Suunto). Telegram und WhatsApp fehlen weiterhin —
+// strukturell: sie liefern keine Messdaten und stehen deshalb schon in
+// SOURCE_BY_PROVIDER nicht.
 const QUELLE_ZU_PROVIDER: Record<string, ConnectionProvider> = Object.fromEntries(
   Object.entries(SOURCE_BY_PROVIDER).map(([provider, quelle]) => [quelle, provider as ConnectionProvider]),
 );
@@ -78,14 +67,13 @@ function garminMfaMethodLabel(method: string): string {
   return "an dein Garmin-Konto";
 }
 
-
 /**
  * Kalender samt Terminzahl, fertig fuer die Anzeige.
  *
- * Bewusst als Funktion ausserhalb der Komponente — wie appleHealthEingang und
- * syncSpur: `Date.now()` im Render-Rumpf ist unrein, und React beanstandet das
- * zu Recht. Diese Seite wird pro Aufruf neu gerendert, "jetzt" gehoert also
- * hierher.
+ * Bewusst als Funktion ausserhalb der Komponente — wie syncSpur und
+ * lieferung: `Date.now()` im Render-Rumpf ist unrein, und React beanstandet
+ * das zu Recht. Diese Seite wird pro Aufruf neu gerendert, "jetzt" gehoert
+ * also hierher.
  */
 async function ladeKalenderAnzeige(userId: string): Promise<KalenderAnzeige[]> {
   const zeilen = await getAllCalendars(userId);
@@ -107,8 +95,7 @@ async function ladeKalenderAnzeige(userId: string): Promise<KalenderAnzeige[]> {
         // Nur zaehlen, was auch gelesen werden darf — sonst stuende bei einem
         // gesperrten Kalender eine Terminzahl, obwohl nichts gespeichert ist.
         termine: k.readEnabled ? await countCalendarEvents(k.id) : 0,
-        // Was der Coach von diesem Kalender tatsaechlich zu sehen bekommt —
-        // inklusive der Frage, ob ein Termin nur als belegte Zeit ankommt.
+        // Was der Coach von diesem Kalender tatsaechlich zu sehen bekommt.
         // Ohne Lesefreigabe ist die Tabelle leer, die Liste also ebenfalls.
         eintraege: k.readEnabled ? await listCalendarEvents(k.id) : [],
         zuletzt:
@@ -229,11 +216,11 @@ const PROVIDERS: Provider[] = [
   {
     id: "apple_health",
     name: "Apple Health",
-    description: "Schlaf, Ruhepuls, Trainings & Cronometer-Ernährung",
+    description: "Schlaf, Ruhepuls, Trainings, Cronometer — über die Sync-App",
     kind: "apple-health",
-    envReady: true, // braucht keine eigenen API-Keys — nur APP_URL für den Ingest-Link
+    envReady: true, // braucht keine eigenen API-Keys — die Sync-App koppelt sich per Token
     setupNote:
-      "Apple bietet für Health keine Web-Schnittstelle — Daten verlassen das iPhone nur über eine App auf dem Gerät. Deshalb: Health Auto Export aus dem App Store laden, dann diese Seite AUF DEM IPHONE öffnen und die zwei Knöpfe antippen — die legen die Automatisierung fertig eingerichtet an. Erscheint nach Klick auf Verbinden.",
+      "Apple bietet für Health keine Web-Schnittstelle — Daten verlassen das iPhone nur über eine App auf dem Gerät. Der Weg ist die eigene Sync-App (TestFlight), gekoppelt per QR-Code oder Ein-Tipp-Link. Erscheint nach Klick auf Verbinden.",
   },
   {
     id: "google_calendar",
@@ -294,71 +281,21 @@ const PLANNED_PROVIDERS: { name: string; description: string; requires: string }
 ];
 
 /**
- * Letzter Lauf der iOS-Sync-App (connections.meta.syncApp), fertig fuer die
- * Anzeige — Zeitspanne serverseitig gerechnet, aus demselben Grund wie beim
- * Eingang darunter.
+ * Letzter Eingang am ALTEN Apple-Health-Endpunkt (Kurzbefehl, Export-App).
+ * Angeboten wird der Weg nicht mehr; laeuft bei einem Bestandsathleten noch
+ * eine Automation, sagt die Karte das, statt "nichts angekommen" zu melden.
  */
-function syncAppStand(meta: Record<string, unknown> | null) {
-  type Lauf = { at?: string; trigger?: string; samples?: number; app?: string };
-  const l = (meta?.syncApp as { letzterLauf?: Lauf } | undefined)?.letzterLauf;
-  if (!l?.at) return null;
-  const min = Math.round((Date.now() - Date.parse(l.at)) / 60000);
-  const text = min < 1 ? "gerade eben" : min < 60 ? `vor ${min} Min` : min < 1440 ? `vor ${Math.round(min / 60)} Std` : `vor ${Math.round(min / 1440)} Tagen`;
-  return { wann: text, trigger: l.trigger ?? "unbekannt", samples: l.samples ?? 0, app: l.app ?? "?", veraltetMin: min };
+function alterEingang(meta: Record<string, unknown> | null): AlterEingang {
+  const e = meta?.letzterErfolg as { at?: string; gespeichert?: number } | undefined;
+  if (!e?.at) return null;
+  const at = Date.parse(e.at);
+  if (!Number.isFinite(at)) return null;
+  return { wann: zeitspanne(Math.max(0, Math.round((Date.now() - at) / 60000))), gespeichert: e.gespeichert };
 }
 
 /**
- * Letzter Eingang am Apple-Health-Endpunkt, fertig fuer die Anzeige.
- *
- * Die Zeitspanne wird HIER gerechnet und nicht in der Client-Komponente:
- * Date.now() waehrend des Renderns ist unrein (React beanstandet das zu
- * Recht). Diese Seite ist eine Server-Komponente und wird pro Aufruf neu
- * gerendert — der richtige Ort fuer "jetzt".
- */
-function appleHealthEingang(meta: Record<string, unknown> | null) {
-  type Roh = { at?: string; ergebnis?: string; gespeichert?: number; erkannt?: string[]; ignoriert?: string[] };
-  const e = meta?.letzterEingang as Roh | undefined;
-  if (!e?.at || !e.ergebnis) return null;
-  const alter = (iso: string) => Math.round((Date.now() - Date.parse(iso)) / 60000);
-  const text = (min: number) =>
-    min < 1 ? "gerade eben" : min < 60 ? `vor ${min} Min` : min < 1440 ? `vor ${Math.round(min / 60)} Std` : `vor ${Math.round(min / 1440)} Tagen`;
-
-  // Der letzte ERFOLG ist die eigentliche Aussage. Der letzte Eingang zeigt
-  // nur, dass der Kanal lebt — bei mehreren Automatisierungen ist das
-  // regelmaessig die haeufigste, nicht die nuetzlichste.
-  const erfolg = meta?.letzterErfolg as Roh | undefined;
-  const jeErkannt = Array.isArray(meta?.jeErkannt) ? (meta.jeErkannt as string[]) : (e.erkannt ?? []);
-
-  return {
-    wann: text(alter(e.at)),
-    ergebnis: e.ergebnis,
-    gespeichert: e.gespeichert,
-    erkannt: e.erkannt,
-    // Genau die Information, die den Fall erklaert: was kam an, das wir nicht
-    // verwerten koennen. Wurde bisher gespeichert, aber nie angezeigt.
-    ignoriert: e.ignoriert,
-    jeErkannt,
-    erfolgWann: erfolg?.at ? text(alter(erfolg.at)) : null,
-    erfolgAnzahl: erfolg?.gespeichert,
-    // Altersgrenze: ohne sie bleibt eine seit Wochen tote Verbindung gruen,
-    // solange der letzte Eingang irgendwann einmal etwas gespeichert hat.
-    veraltetMin: alter(e.at),
-  };
-}
-
-/**
- * Ergebnis des letzten Syncs, fertig fuer die Anzeige.
- *
- * Zeitspanne wie oben serverseitig gerechnet (Date.now() beim Rendern ist
- * unrein). Zeigt pro Teilabruf, was ankam — sonst ist "der Anbieter hat
- * nichts" von "der Abruf ist gescheitert" nicht zu unterscheiden.
- */
-/**
- * Pausiert dieser Anbieter gerade nach einem Rate-Limit?
- *
- * Ohne diese Zeile ist die Pause von aussen nicht von einem Defekt zu
- * unterscheiden: der Sync meldet einen Fehler, die Daten veralten, und
- * niemand weiss, dass das Absicht ist und von selbst endet.
+ * Pausiert dieser Anbieter gerade nach einem Rate-Limit? Ohne diese Zeile ist
+ * die Pause von aussen nicht von einem Defekt zu unterscheiden.
  */
 function anbieterPause(meta: Record<string, unknown> | null) {
   const roh = (meta as { gesperrtBis?: string } | null)?.gesperrtBis;
@@ -372,33 +309,25 @@ function anbieterPause(meta: Record<string, unknown> | null) {
   };
 }
 
+/** Ergebnis des letzten Abrufs je Teil — sonst ist "der Anbieter hat nichts" von "der Abruf ist gescheitert" nicht zu unterscheiden. */
 function syncSpur(meta: Record<string, unknown> | null) {
   const s = leseSyncSpur(meta);
   if (!s) return null;
   const min = Math.round((Date.now() - Date.parse(s.at)) / 60000);
-  return {
-    wann: min < 1 ? "gerade eben" : min < 60 ? `vor ${min} Min` : `vor ${Math.round(min / 60)} Std`,
-    teile: s.teile,
-  };
+  return { wann: zeitspanne(min), teile: s.teile };
 }
 
 /**
- * Ab wann eine Quelle als auffaellig still gilt.
- *
- * Bewusst grosszuegig: eine Woche ohne Training ist normal, und ein Kalender
- * ohne Termine ebenso. Die Anzeige faellt deshalb kein Urteil ("kaputt"),
- * sondern nennt die Tatsache und ueberlaesst die Einordnung dem Athleten —
- * er weiss, ob er in der Zeit trainiert hat.
+ * Ab wann eine Quelle als auffaellig still gilt. Bewusst grosszuegig: eine
+ * Woche ohne Training ist normal. Die Anzeige nennt die Tatsache und
+ * ueberlaesst die Einordnung dem Athleten — er weiss, ob er trainiert hat.
  */
 const STILL_AB_TAGEN = 10;
 
 /**
- * Wann diese Quelle zuletzt wirklich etwas geliefert hat.
- *
- * Getrennt von `syncSpur`, weil beide verschiedene Fragen beantworten: die
- * Spur zeigt den JUENGSTEN Lauf (und sah beim Kalender-Ausfall vom 13.-25.08.
- * zwoelf Tage lang frisch aus), dieser Wert zeigt die letzte tatsaechliche
- * Lieferung.
+ * Wann diese Quelle zuletzt wirklich etwas geliefert hat — getrennt von der
+ * Spur: die zeigt den JUENGSTEN Lauf und sah beim Kalender-Ausfall vom
+ * 13.-25.08. zwoelf Tage lang frisch aus.
  */
 function lieferung(meta: Record<string, unknown> | null) {
   const l = leseLieferung(meta);
@@ -406,18 +335,36 @@ function lieferung(meta: Record<string, unknown> | null) {
   const tage = Math.floor((Date.now() - Date.parse(l.at)) / 86_400_000);
   const min = Math.round((Date.now() - Date.parse(l.at)) / 60000);
   return {
-    wann:
-      min < 60
-        ? `vor ${Math.max(1, min)} Min`
-        : tage < 1
-          ? `vor ${Math.round(min / 60)} Std`
-          : tage === 1
-            ? "gestern"
-            : `vor ${tage} Tagen`,
+    wann: min < 60 ? `vor ${Math.max(1, min)} Min` : tage < 1 ? `vor ${Math.round(min / 60)} Std` : tage === 1 ? "gestern" : `vor ${tage} Tagen`,
     anzahl: l.anzahl,
     still: tage >= STILL_AB_TAGEN,
     tage,
   };
+}
+
+/** Ab wann der Hintergrund-Takt als abgerissen gilt — dieselbe Grenze wie in BackgroundCheckStatus. */
+const TAKT_STALE_MIN = 30;
+
+/** Ausserhalb der Komponente, weil Date.now() im Render-Rumpf unrein ist (wie die Helfer darueber). */
+function taktAbgerissen(lastBackgroundCheckAt: Date | string | null | undefined): boolean {
+  if (!lastBackgroundCheckAt) return true;
+  return Date.now() - new Date(lastBackgroundCheckAt).getTime() > TAKT_STALE_MIN * 60_000;
+}
+
+/** Der Pfeil eines Aufklappers — dreht sich beim Oeffnen (group-open). */
+function Chevron() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      className="mt-[6px] h-3 w-3 shrink-0 text-faint transition-transform duration-150 ease-out group-open:rotate-90"
+    >
+      <path d="M4 2l4 4-4 4" />
+    </svg>
+  );
 }
 
 export default async function VerbindungenPage({
@@ -427,10 +374,8 @@ export default async function VerbindungenPage({
 }) {
   const user = await requireExistingUser();
   const { linked, code, error, connected, zurueck, fokus } = await searchParams;
-  // Aus dem Chat hierher gesprungen? Dann fuehrt ein sichtbarer Weg zurueck,
-  // und die betroffene Karte wird hervorgehoben. Ohne das landet ein Tester
-  // mitten im Kennenlernen auf einer langen Einstellungsseite und findet
-  // nicht zurueck ins Gespraech.
+  // Aus dem Chat oder der Einrichtung hierher gesprungen? Dann fuehrt ein
+  // sichtbarer Weg zurueck, und die betroffene Zeile steht offen.
   const rueckweg = istErlaubterRueckweg(zurueck) ? zurueck : null;
   const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources] = await Promise.all([
     getConnections(user.sub),
@@ -441,22 +386,16 @@ export default async function VerbindungenPage({
     getHealthMetricSources(user.sub),
   ]);
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
-
-  // Kalender samt Terminzahl. Die Zeitspanne wird HIER gerechnet, nicht in der
-  // Client-Komponente — Date.now() beim Rendern ist unrein.
   const kalenderAnzeige = await ladeKalenderAnzeige(user.sub);
 
   // Waehlbare Sportarten fuer einen Wettkampfkalender — dieselbe Menge wie im
-  // Wettkampf-Formular auf /plan (Haupt- plus Zweitsportarten). Die erste ist
-  // die Vorgabe, wenn am Kalender nichts gesetzt ist.
+  // Wettkampf-Formular auf /plan (Haupt- plus Zweitsportarten).
   const waehlbareSportarten = [profile.sport, ...profile.secondarySports]
     .filter((s, i, arr): s is Sport => Boolean(s) && arr.indexOf(s) === i)
     .map((s) => ({ id: s, label: sportLabel(s) }));
 
   // Für die Reihenfolge-Karte: welche Quellen sind verbunden, welche haben
-  // schon einmal Daten geliefert. "Manuell" gehört in keine der beiden Mengen
-  // — von Hand Eingetragenes gewinnt ohnehin immer und ist nichts, was der
-  // Athlet gegen seine Geräte abwägen müsste.
+  // schon einmal Daten geliefert. "Manuell" gehört in keine der beiden Mengen.
   const verbundeneQuellen = new Set(
     DEFAULT_SOURCE_PRIORITY.filter((q) => {
       const provider = QUELLE_ZU_PROVIDER[q];
@@ -464,9 +403,8 @@ export default async function VerbindungenPage({
     }),
   );
   const quellenMitDaten = new Set([...activitySources, ...healthSources].filter((q) => q !== "Manuell"));
-  // Aus der exportierten Liste statt aus einem Literal. Das Literal hier hatte
-  // Suunto nicht — ein Suunto-Athlet sah damit die Hintergrund-Takt-Diagnose
-  // nie, also genau die Anzeige, die einen stillen Cron-Ausfall aufdeckt.
+  // Aus der exportierten Liste statt aus einem Literal — das Literal hier
+  // hatte Suunto nicht.
   const hasSyncableConnection = connections.some((c) =>
     (SYNCABLE_PROVIDERS as readonly string[]).includes(c.provider),
   );
@@ -474,23 +412,15 @@ export default async function VerbindungenPage({
   const botUsername = linked === "telegram" ? process.env.TELEGRAM_BOT_USERNAME : undefined;
   const whatsappNumber = linked === "whatsapp" ? process.env.WHATSAPP_DISPLAY_NUMBER : undefined;
 
-  // BETREIBER-HINWEISE NUR FÜR DEN ADMIN.
-  //
-  // Die orangen Kästen auf dieser Seite sind zu zwei verschiedenen Zwecken
-  // entstanden, sahen aber gleich aus: die einen sagen dem BETREIBER, welche
-  // Umgebungsvariable fehlt oder warum der Hintergrund-Takt nicht läuft — der
-  // Athlet kann daran nichts ändern und liest nur Rauschen über Dinge, die er
-  // nicht kennt. Die anderen sagen dem ATHLETEN etwas, das er wissen muss
-  // (Garmin-Passwort, ein fehlgeschlagener Abruf, eine laufende Pause) — die
-  // bleiben für alle sichtbar.
+  // BETREIBER-HINWEISE NUR FÜR DEN ADMIN: was Umgebungsvariablen und
+  // Entwicklerportale nennt, kann ein Athlet nicht ändern und liest nur
+  // Rauschen. Was der ATHLET wissen muss (Garmin-Passwort, ein gescheiterter
+  // Abruf, eine Pause), bleibt für alle sichtbar.
   const istAdmin = profile.role === "admin";
-  // Die Apple-Health-Ingest-Adresse OHNE Token, fuer die schreibgeschuetzte
-  // Ansicht in der Karte — vom Server gerechnet, damit die Client-Komponente
-  // keine Umgebung lesen muss. Rotiert nichts (lib/appleHealthAdresse.ts).
-  const appleHealthAdresse = appleHealthAdresseOhneToken(publicAppUrl());
+  const taktStale = taktAbgerissen(profile.lastBackgroundCheckAt);
 
   // Ein abgeschalteter Messenger verschwindet für alle, die ihn nicht bereits
-  // verbunden haben — wer verbunden ist, behält die Karte samt "Trennen".
+  // verbunden haben — wer verbunden ist, behält die Zeile samt "Trennen".
   // Derselbe Schalter wie in der Chat-Karte und in generateLinkCode.
   const sichtbareProvider = PROVIDERS.filter(
     (p) =>
@@ -499,20 +429,23 @@ export default async function VerbindungenPage({
       byProvider.has(p.id),
   );
 
-  // ── KLARTEXT (05.09.2026) ───────────────────────────────────────────────
+  // ── KLARTEXT, ZWEITE FASSUNG (08.09.2026) ───────────────────────────────
   //
-  // Dieselbe Sprache wie Dashboard, /plan und /profil: eine Schlagzeile, die
-  // sagt, woran der Athlet ist; Haarlinien statt Karten; eine Zeile je
-  // Anbieter mit dem Wesentlichen (Name, Stand, eine Aktion); alles, was
-  // lang ist (Aufklaerung vor dem Passwortfeld, Login-Formulare, Geplantes),
-  // hinter einem Aufklapper. Verbundenes zuerst, dann der Rest.
+  // Die erste Fassung (05.09.) hatte Haarlinien und Zeilen, aber jede Zeile
+  // trug ihren ganzen Text offen: Beschreibung, Spur, Sonderhinweise,
+  // Betreiber-Notizen, drei Apple-Wege. "Sehr unuebersichtlich mit viel zu
+  // viel Text." Jetzt gilt: eine verbundene Quelle ist EINE Zeile — Name und
+  // ein Kurzstand — und alles Weitere steht hinter dem Aufklapper. Was sich
+  // nicht verbinden laesst (nicht freigeschaltet, geplant), steht in einem
+  // einzigen zugeklappten Block statt als Zeilen mit Betreiber-Anleitung.
   //
   // Zeilen statt Karten heisst auf dem Handy: Text und Aktion stehen in
   // einer flex-wrap-Zeile, die Aktion bricht unter den Text, sobald es eng
   // wird. Keine Klasse ohne Breakpoint erzwingt hier ein Nebeneinander.
   const MESSENGER = new Set<ConnectionProvider>(["telegram", "whatsapp"]);
   const verbundene = sichtbareProvider.filter((p) => byProvider.has(p.id));
-  const offene = sichtbareProvider.filter((p) => !byProvider.has(p.id));
+  const offene = sichtbareProvider.filter((p) => !byProvider.has(p.id) && p.envReady);
+  const gesperrte = sichtbareProvider.filter((p) => !byProvider.has(p.id) && !p.envReady);
   const geraete = verbundene.filter((p) => !MESSENGER.has(p.id));
   const kanaele = verbundene.filter((p) => MESSENGER.has(p.id));
 
@@ -543,6 +476,7 @@ export default async function VerbindungenPage({
   const eingabe =
     "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
   const feldLabel = "mb-1 block text-[12px] text-muted";
+  const aufklapperKopf = "flex cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden";
   // Sync-Aktionen an einer Stelle statt achtmal dasselbe Formular.
   const SYNC_ACTION: Partial<Record<ConnectionProvider, typeof syncStravaAction>> = {
     strava: syncStravaAction,
@@ -557,36 +491,11 @@ export default async function VerbindungenPage({
 
   const zeilenKlasse = (id: ConnectionProvider) =>
     [
-      "py-4",
+      "py-3",
       fokus === id ? "-mx-3 rounded-[6px] bg-[color:var(--brand-tint)] px-3 ring-1 ring-inset ring-[color:var(--brand-line)]" : "",
     ].join(" ");
 
-  /** Kopf einer Anbieter-Zeile: Name, Datum, Beschreibung. */
-  const zeilenKopf = (p: Provider) => {
-    const connection = byProvider.get(p.id);
-    const meta = (connection?.meta as Record<string, unknown> | null) ?? null;
-    const metaLabel = meta && typeof meta.name === "string" ? meta.name : undefined;
-    return (
-      <>
-        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="text-[15px] font-medium text-ink">{p.name}</span>
-          {connection && (
-            <span className="text-[11.5px] text-faint">
-              {metaLabel ? `${metaLabel} · ` : ""}seit {new Date(connection.connectedAt).toLocaleDateString("de-CH")}
-            </span>
-          )}
-        </span>
-        <span className="block text-[13px] leading-snug text-muted">{p.description}</span>
-        {p.id === "strava" && (
-          // Pflicht-Attribution laut Strava Brand Guidelines — bewusst
-          // getrennt von unserem eigenen Logo/Branding gehalten.
-          <span className="mt-0.5 block text-[11px] text-faint">Powered by Strava</span>
-        )}
-      </>
-    );
-  };
-
-  /** Eine VERBUNDENE Quelle: Stand, Spur, Aktionen. */
+  /** Eine VERBUNDENE Quelle: eine Zeile mit Kurzstand, alles Weitere im Aufklapper. */
   const verbundeneZeile = (p: Provider) => {
     const connection = byProvider.get(p.id)!;
     const meta = (connection.meta as Record<string, unknown> | null) ?? null;
@@ -595,36 +504,64 @@ export default async function VerbindungenPage({
     const lief = lieferung(meta);
     const sync = SYNC_ACTION[p.id];
     const istKanal = MESSENGER.has(p.id);
+    const istApple = p.kind === "apple-health";
+    const appStand = istApple ? syncAppStand(meta) : null;
+    const abrufFehler = Boolean(spur?.teile.some((t) => t.fehler));
+
+    // Der Kurzstand in der Kopfzeile — dieselbe Rangfolge wie die
+    // Schlagzeile (lib/verbindungenKlartext.ts): Pause, Stille, Fehler ohne
+    // frische Lieferung, sonst die Lieferung selbst.
+    type Ton = "gut" | "warn" | "schlecht" | undefined;
+    let stand: { ton: Ton; text: string };
+    if (istApple) {
+      const lage = syncAppLage(appStand);
+      stand = { ton: lage.ton === "leer" ? undefined : lage.ton, text: lage.kurz };
+    } else if (istKanal) {
+      stand = { ton: "gut", text: "der Coach erreicht dich hier" };
+    } else if (pause) {
+      stand = { ton: "warn", text: `pausiert bis ${pause.uhrzeit} Uhr` };
+    } else if (lief?.still) {
+      stand = { ton: "warn", text: `seit ${lief.tage} Tagen nichts` };
+    } else if (abrufFehler && !lief) {
+      stand = { ton: "warn", text: "letzter Abruf fehlgeschlagen" };
+    } else if (lief) {
+      stand = { ton: "gut", text: `Daten ${lief.wann}` };
+    } else if (spur) {
+      stand = { ton: "warn", text: "noch nie Daten geliefert" };
+    } else {
+      stand = { ton: undefined, text: "die ersten Daten kommen mit dem nächsten Abruf" };
+    }
+
     return (
       <li key={p.id} id={`anbieter-${p.id}`} className={zeilenKlasse(p.id)}>
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0 flex-1 basis-[14rem]">
-            {zeilenKopf(p)}
+        <details open={fokus === p.id || undefined} className="group">
+          <summary className={aufklapperKopf}>
+            <Chevron />
+            <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="text-[15px] font-medium text-ink">{p.name}</span>
+              <span className={`text-[12.5px] ${stand.ton ? tonKlasse(stand.ton) : "text-faint"}`}>{stand.text}</span>
+            </span>
+            <span className="hidden shrink-0 text-[11.5px] text-faint sm:block">
+              {/* Pflicht-Attribution laut Strava Brand Guidelines — auch zugeklappt sichtbar. */}
+              {p.id === "strava" ? "Powered by Strava" : `seit ${new Date(connection.connectedAt).toLocaleDateString("de-CH")}`}
+            </span>
+          </summary>
 
-            {p.kind === "apple-health" ? null : istKanal ? (
-              <p className={`mt-1 text-[12px] ${tonKlasse("gut")}`}>Verbunden — der Coach erreicht dich hier.</p>
-            ) : (
-              <div className="mt-1.5 space-y-0.5 text-[12px]">
-                {/* Zuerst die Lieferung, dann der Abruf: "seit wann kommt
-                    nichts mehr" ist die Frage, die einen stillen Ausfall
-                    aufdeckt — "wie lief der letzte Versuch" sah beim
-                    Kalender-Ausfall zwoelf Tage lang gut aus. */}
-                {pause ? (
+          <div className="mt-3 space-y-3 pl-6">
+            <p className="text-[13px] leading-snug text-muted">{p.description}</p>
+
+            {!istKanal && !istApple && (pause || lief?.still || spur) && (
+              <div className="space-y-0.5 text-[12px]">
+                {pause && (
                   <p className={tonKlasse("warn")}>
-                    Pausiert bis {pause.uhrzeit} Uhr (noch {pause.min} Min) — {p.name} hat zu viele Abrufe blockiert. Danach
-                    läuft es von selbst weiter, du musst nichts tun.
+                    Pausiert bis {pause.uhrzeit} Uhr (noch {pause.min} Min) — {p.name} hat zu viele Abrufe blockiert. Läuft
+                    danach von selbst weiter, du musst nichts tun.
                   </p>
-                ) : null}
-                {lief ? (
-                  <p className={lief.still ? tonKlasse("warn") : tonKlasse("gut")}>
-                    {lief.still
-                      ? `Seit ${lief.tage} Tagen nichts geliefert — falls du in der Zeit trainiert hast, stimmt hier etwas nicht.`
-                      : `Zuletzt Daten ${lief.wann} (${lief.anzahl})`}
+                )}
+                {lief?.still && (
+                  <p className={tonKlasse("warn")}>
+                    Seit {lief.tage} Tagen nichts geliefert — falls du in der Zeit trainiert hast, stimmt hier etwas nicht.
                   </p>
-                ) : spur ? (
-                  <p className={tonKlasse("warn")}>Noch nie Daten geliefert, obwohl abgerufen wurde.</p>
-                ) : (
-                  <p className="text-faint">Die ersten Daten kommen mit dem nächsten Abruf.</p>
                 )}
                 {spur && (
                   <p className="text-faint">
@@ -640,33 +577,23 @@ export default async function VerbindungenPage({
               </div>
             )}
 
-            {/* Zwei Eigenheiten, die sonst wie Defekte aussehen. */}
+            {/* Zwei Eigenheiten, die sonst wie Defekte aussehen — je ein Satz. */}
             {p.id === "suunto" && (
-              <p className="mt-1.5 max-w-[80ch] text-[12px] leading-snug text-faint">
-                Suunto misst den Ruhepuls als Minimum während der Nacht — etwas anderes als Garmins Tageswert oder
-                Polars Nachtdurchschnitt. Er wird deshalb mit eigener Methodenkennung gespeichert und nie gegen
-                Garmin-Tage verglichen. Eine Entsprechung zu Body Battery hat Suunto nicht; das Feld bleibt leer.
+              <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
+                Ruhepuls ist bei Suunto das Nacht-Minimum (eigene Methode, nie gegen Garmin verglichen); Body Battery gibt
+                es nicht.
               </p>
             )}
             {p.id === "polar" && (
-              <p className="mt-1.5 max-w-[80ch] text-[12px] leading-snug text-faint">
-                Polar liefert nur, was nach dem Verbinden hochgeladen wurde — die Historie davor bleibt leer, die
-                Trainingslast baut sich erst auf. Der Ruhepuls ist Polars Nachtpuls (vier Stunden nach dem
-                Einschlafen) und wird getrennt von Garmin-Werten verglichen. Body Battery gibt es bei Polar nicht.
+              <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
+                Polar liefert nur, was nach dem Verbinden hochgeladen wurde; Ruhepuls ist der Nachtpuls, Body Battery gibt
+                es nicht.
               </p>
             )}
-          </div>
 
-          {p.kind === "apple-health" ? (
-            <AppleHealthConnect
-              connected
-              eingang={appleHealthEingang(meta)}
-              syncApp={syncAppStand(meta)}
-              istAdmin={istAdmin}
-              adresse={appleHealthAdresse}
-            />
-          ) : (
-            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+            {istApple && <AppleHealthConnect connected syncApp={appStand} alterEingang={alterEingang(meta)} />}
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {sync && (
                 <form action={sync}>
                   <SubmitButton pendingText="Rufe ab…" className={knopfLeise}>
@@ -680,155 +607,102 @@ export default async function VerbindungenPage({
                 </button>
               </form>
             </div>
-          )}
-        </div>
 
-        {p.id === "garmin" && (
-          <form action={updateGarminAutoPushAction} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
-            <label className="flex items-center gap-2 text-[13px] text-ink">
-              <input type="checkbox" name="garminAutoPush" defaultChecked={garminAutoPush} className="accent-brand" />
-              Trainings automatisch auf die Uhr
-            </label>
-            <span className="text-[12px] text-faint">
-              {garminAutoPush ? "Aktiv: neue Einheiten landen direkt auf der Uhr." : "Aus: neue Einheiten warten auf /plan auf deine Freigabe."}
-            </span>
-            <SubmitButton pendingText="Speichere…" className={`${knopfLeise} ml-auto`}>
-              Speichern
-            </SubmitButton>
-          </form>
-        )}
+            {p.id === "garmin" && (
+              <form action={updateGarminAutoPushAction} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
+                <label className="flex items-center gap-2 text-[13px] text-ink">
+                  <input type="checkbox" name="garminAutoPush" defaultChecked={garminAutoPush} className="accent-brand" />
+                  Trainings automatisch auf die Uhr
+                </label>
+                <span className="text-[12px] text-faint">
+                  {garminAutoPush ? "Aktiv: neue Einheiten landen direkt auf der Uhr." : "Aus: neue Einheiten warten auf /plan auf deine Freigabe."}
+                </span>
+                <SubmitButton pendingText="Speichere…" className={`${knopfLeise} ml-auto`}>
+                  Speichern
+                </SubmitButton>
+              </form>
+            )}
 
-        {/* Betrieb, nicht Einstellung: die Strava-Anmeldung gilt für die
-            GANZE Anwendung und ersetzt beim Aktivieren eine bestehende. Nur
-            der Betreiber sieht sie; die Server Actions prüfen die Rolle
-            zusätzlich selbst (lib/actions.ts). */}
-        {p.id === "strava" && istAdmin && <StravaPushSetup />}
+            {/* Betrieb, nicht Einstellung: die Strava-Anmeldung gilt für die
+                GANZE Anwendung. Nur der Betreiber sieht sie; die Server
+                Actions prüfen die Rolle zusätzlich selbst (lib/actions.ts). */}
+            {p.id === "strava" && istAdmin && <StravaPushSetup />}
+          </div>
+        </details>
       </li>
     );
   };
 
-  /** Eine NOCH NICHT verbundene Quelle: Verbinden-Weg je Art. */
+  /** Eine NOCH NICHT verbundene, freigeschaltete Quelle: Name, ein Satz, der Verbinden-Weg. */
   const offeneZeile = (p: Provider) => {
     const mfa = p.id === "garmin" && garminMfaPending;
     // Garmin und die Indoor-Plattformen: Aufklaerung und Passwortfeld hinter
     // einem Aufklapper. Der Aufklapper IST die Zeile — Kopf links, der
-    // Verbinden-Knopf rechts wie bei allen anderen, der Inhalt darunter ueber
-    // die volle Breite. Deshalb block-spans statt <p> im Kopf: sie stehen in
-    // einem <summary>. Aus dem Chat hierher gesprungen (fokus), steht er offen.
+    // Verbinden-Knopf rechts wie bei allen anderen, das Formular darunter.
     const mitAufklapper = (p.kind === "garmin-credentials" && !mfa) || p.kind === "indoor-credentials";
-    const Zeile = mitAufklapper ? "summary" : "div";
-    const zeileKlasse = [
-      "flex flex-wrap items-start justify-between gap-x-6 gap-y-3",
-      mitAufklapper ? "cursor-pointer list-none [&::-webkit-details-marker]:hidden" : "",
-    ].join(" ");
-    const inhalt = (
-      <>
-        <Zeile className={zeileKlasse}>
-          <span className="min-w-0 flex-1 basis-[14rem]">
-            {zeilenKopf(p)}
-            {/* Zwei Sorten Hinweis: Garmin erklaert dem ATHLETEN den Login,
-                das bleibt fuer alle. Alle anderen setupNotes nennen
-                Umgebungsvariablen und Entwicklerportale — daran kann nur der
-                Betreiber etwas aendern; der Athlet sieht einen Satz, der
-                sagt, woran er ist. */}
-            {p.kind === "garmin-credentials" && !mfa && (
-              <span className="mt-1 block max-w-[80ch] text-[12px] leading-snug text-faint">{p.setupNote}</span>
-            )}
-            {!p.envReady &&
-              (istAdmin ? (
-                <span className="mt-1 block max-w-[80ch] text-[12px] leading-snug text-amber-600 dark:text-amber-400">
-                  Betreiber: {p.setupNote}
-                </span>
-              ) : (
-                <span className="mt-1 block text-[12px] text-faint">
-                  {p.id === "whatsapp"
-                    ? "Vorerst nicht verfügbar."
-                    : "Noch nicht freigeschaltet — sobald es so weit ist, kannst du hier verbinden."}
-                </span>
-              ))}
-            {p.id === "polar" && p.envReady && (
-              <span className="mt-1 block text-[12px] text-faint">
-                Polar verlangt, dass du im Polar-Konto alle Zustimmungen erteilt hast — sonst erscheint nach dem
-                Verbinden hier eine Fehlermeldung.
-              </span>
-            )}
-            {p.id === "polar" && p.envReady && istAdmin && (
-              <span className="mt-1 block text-[12px] text-amber-600 dark:text-amber-400">
-                Betreiber: noch nicht mit einem echten Polar-Konto getestet — gebaut gegen Polars Schnittstellen-Beschreibung.
-              </span>
-            )}
-          </span>
-
-          {mitAufklapper ? (
-            <span className={knopfPrimaer}>
-              Verbinden
-              <span aria-hidden="true" className="ml-2 text-[11px] transition-transform group-open:rotate-90">
-                ›
-              </span>
-            </span>
-          ) : p.kind === "apple-health" ? (
-            <AppleHealthConnect connected={false} eingang={null} syncApp={null} istAdmin={istAdmin} />
-          ) : p.id === "strava" ? (
-            // Offizieller "Connect with Strava"-Button laut Brand Guidelines
-            // (developers.strava.com/guidelines): Markenfarbe #FC4C02, ca.
-            // 48 px hoch, verlinkt auf den Authorize-Flow.
-            p.envReady ? (
-              <a
-                href={p.authorizeHref}
-                style={{ backgroundColor: "#FC4C02" }}
-                className="inline-flex shrink-0 items-center rounded px-5 py-3 text-[13px] font-semibold tracking-wide text-white hover:opacity-90"
-              >
-                Connect with Strava
-              </a>
-            ) : (
-              <span className={knopfAus}>Connect with Strava</span>
-            )
-          ) : p.kind === "oauth" ? (
-            p.envReady ? (
-              <a href={p.authorizeHref} className={knopfPrimaer}>
-                Verbinden
-              </a>
-            ) : (
-              <span className={knopfAus}>Verbinden</span>
-            )
-          ) : p.kind === "link-code" ? (
-            <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", "/verbindungen")}>
-              <SubmitButton pendingText="Erzeuge Code…" disabled={!p.envReady} className={p.envReady ? knopfPrimaer : knopfAus}>
-                Verbinden
-              </SubmitButton>
-            </form>
-          ) : null}
-        </Zeile>
-      </>
+    const kopfZeile = (
+      <span className="min-w-0 flex-1 basis-[14rem]">
+        <span className="block text-[15px] font-medium text-ink">{p.name}</span>
+        <span className="block text-[13px] leading-snug text-muted">{p.description}</span>
+        {p.id === "polar" && (
+          <span className="mt-0.5 block text-[12px] text-faint">Im Polar-Konto vorher alle Zustimmungen erteilen.</span>
+        )}
+      </span>
     );
+    const aktion =
+      p.kind === "apple-health" ? (
+        <AppleHealthConnect connected={false} />
+      ) : p.id === "strava" ? (
+        // Offizieller "Connect with Strava"-Button laut Brand Guidelines
+        // (developers.strava.com/guidelines): Markenfarbe #FC4C02, ca. 48 px hoch.
+        <a
+          href={p.authorizeHref}
+          style={{ backgroundColor: "#FC4C02" }}
+          className="inline-flex shrink-0 items-center rounded px-5 py-3 text-[13px] font-semibold tracking-wide text-white hover:opacity-90"
+        >
+          Connect with Strava
+        </a>
+      ) : p.kind === "oauth" ? (
+        <a href={p.authorizeHref} className={knopfPrimaer}>
+          Verbinden
+        </a>
+      ) : p.kind === "link-code" ? (
+        <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", "/verbindungen")}>
+          <SubmitButton pendingText="Erzeuge Code…" className={knopfPrimaer}>
+            Verbinden
+          </SubmitButton>
+        </form>
+      ) : null;
 
     return (
       <li key={p.id} id={`anbieter-${p.id}`} className={zeilenKlasse(p.id)}>
         {mitAufklapper ? (
           <details open={fokus === p.id || undefined} className="group">
-            {inhalt}
+            <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-6 gap-y-2 [&::-webkit-details-marker]:hidden">
+              {kopfZeile}
+              <span className={knopfPrimaer}>
+                Verbinden
+                <span aria-hidden="true" className="ml-2 text-[11px] transition-transform group-open:rotate-90">
+                  ›
+                </span>
+              </span>
+            </summary>
             <div className="mt-3 space-y-3 border-t border-hairline pt-3">
-              {/* AUFKLAERUNG VOR DEM PASSWORTFELD: hier wird ein ECHTES
-                  Passwort fuer eine inoffizielle Anbindung abgefragt. Der
-                  wichtigste Satz steht zuerst. */}
+              {/* AUFKLAERUNG VOR DEM PASSWORTFELD: hier wird ein ECHTES Passwort
+                  fuer eine inoffizielle Anbindung abgefragt. Zwei Saetze, der
+                  wichtigste zuerst — die Warnung bleibt, nur kuerzer. */}
               <Hinweis art="warnung">
-                <strong className="text-ink">Bevor du dein Passwort einträgst:</strong>{" "}
                 {p.kind === "indoor-credentials" ? (
                   <>
-                    Du brauchst das vermutlich nicht — {p.name} lädt jede Fahrt automatisch zu Strava hoch, mit Watt und
-                    Puls; ist Strava oder Garmin verbunden, sind deine Fahrten längst hier. Dein Passwort wird nicht
-                    gespeichert, nur das Token, das zurückkommt (verschlüsselt). {p.name} hat dafür keine offizielle
-                    Schnittstelle freigegeben — eine Sperre träfe dein Konto, nicht diese App. Widerrufen kannst du den
-                    Zugang nur hier über „Trennen“ oder mit einem neuen {p.name}-Passwort.
+                    Dein Passwort wird nicht gespeichert, nur das Token, das zurückkommt (verschlüsselt). {p.name} hat dafür
+                    keine offizielle Schnittstelle — eine Sperre träfe dein Konto. Meist unnötig: {p.name} lädt jede Fahrt
+                    ohnehin zu Strava hoch.
                   </>
                 ) : (
                   <>
-                    Dein Passwort wird nicht gespeichert — es geht einmalig an Garmin, gespeichert wird nur das
-                    Sitzungs-Token, verschlüsselt wie bei Strava und Whoop. Garmin hat dafür keine offizielle
-                    Schnittstelle freigegeben; die Anbindung spricht dieselben Adressen wie die Garmin-App, funktioniert,
-                    ist aber nicht abgesegnet. Garmins Missbrauchsschutz kann bei mehreren Fehlversuchen zeitweise
-                    sperren — tipp das Passwort lieber einmal richtig als dreimal schnell. Widerrufen kannst du den
-                    Zugang nur hier über „Trennen“ oder mit einem neuen Garmin-Passwort.
+                    Dein Passwort wird nicht gespeichert, nur das Sitzungs-Token (verschlüsselt). Garmin hat dafür keine
+                    offizielle Schnittstelle — bei mehreren Fehlversuchen kann Garmin dein Konto zeitweise sperren, also lieber
+                    einmal richtig tippen. Hat dein Konto Zwei-Faktor, fragen wir den Code direkt danach ab.
                   </>
                 )}
               </Hinweis>
@@ -837,8 +711,7 @@ export default async function VerbindungenPage({
                 className="flex flex-wrap items-end gap-2"
               >
                 {/* Der Rueckweg muss den zweistufigen Garmin-Login (Passwort,
-                    dann ggf. 2FA-Code) ueberleben — deshalb als verstecktes
-                    Feld statt nur im Seiten-Parameter. */}
+                    dann ggf. 2FA-Code) ueberleben — deshalb als verstecktes Feld. */}
                 {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
                 <div className="min-w-[11rem] flex-1">
                   <label className={feldLabel} htmlFor={`${p.id}Email`}>
@@ -873,7 +746,10 @@ export default async function VerbindungenPage({
             </div>
           </details>
         ) : (
-          inhalt
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+            {kopfZeile}
+            {aktion}
+          </div>
         )}
 
         {/* Garmin, zweiter Schritt: der Bestaetigungscode. */}
@@ -881,7 +757,7 @@ export default async function VerbindungenPage({
           <div className="mt-3 border-t border-hairline pt-3">
             <p className="max-w-[80ch] text-[13px] leading-snug text-muted">
               Garmin verlangt einen Bestätigungscode ({garminMfaMethodLabel(garminMfaPending!.mfaMethod)} für{" "}
-              {garminMfaPending!.email}) — auf garmin.com nachsehen und hier eingeben. Gültig für ca. 10 Minuten.
+              {garminMfaPending!.email}) — hier eingeben, gültig ca. 10 Minuten.
             </p>
             <form action={confirmGarminMfaAction} className="mt-2 flex flex-wrap items-end gap-2">
               {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
@@ -911,7 +787,6 @@ export default async function VerbindungenPage({
             </form>
           </div>
         )}
-
       </li>
     );
   };
@@ -929,19 +804,13 @@ export default async function VerbindungenPage({
           </span>{" "}
           {kopf.rest}
         </h1>
-        <p className="mt-3 max-w-[62ch] text-[15px] leading-relaxed text-muted">
-          Je mehr Quellen verbunden sind, desto besser kennt dich dein Coach. Zugangs-Tokens liegen verschlüsselt in
-          deinem persönlichen Vault und werden nur für dein Coaching verwendet.
-        </p>
       </header>
 
       {/* Aus dem Chat oder der Einrichtung hierher gesprungen: ein sichtbarer Weg zurueck. */}
       {rueckweg && (
         <div className="rise rise-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-2 border-brand/60 py-0.5 pl-3">
           <p className="text-[13.5px] text-muted">
-            {rueckweg.startsWith("/einrichten")
-              ? "Du kamst aus der Einrichtung. Verbinde hier, was du brauchst — danach geht es dort weiter."
-              : "Du kamst aus dem Gespräch mit deinem Coach. Richte hier ein, was du brauchst — danach geht es dort weiter."}
+            {rueckweg.startsWith("/einrichten") ? "Verbinde, was du brauchst — danach geht es in der Einrichtung weiter." : "Verbinde, was du brauchst — danach geht es im Gespräch weiter."}
           </p>
           <Link href={rueckweg} className={knopfLeise}>
             {rueckweg.startsWith("/einrichten") ? "Zurück zur Einrichtung" : "Zurück zum Coach"}
@@ -962,10 +831,7 @@ export default async function VerbindungenPage({
           {/* connectGarminAction speichert NUR die Verbindung — es ruft keine
               Sync-Funktion. Der alte Text ("erster Sync ist gelaufen") liess
               den Athleten die leere Anzeige fuer einen Defekt halten. */}
-          <Hinweis>
-            Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten. Du kannst ihn
-            unten auch von Hand auslösen.
-          </Hinweis>
+          <Hinweis>Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten.</Hinweis>
         </div>
       )}
 
@@ -989,7 +855,7 @@ export default async function VerbindungenPage({
                   >
                     In Telegram öffnen →
                   </a>
-                  <p className="text-[13px] text-muted">Dann im Chat unten auf „Start“ tippen — fertig, ohne etwas einzutippen.</p>
+                  <p className="text-[13px] text-muted">Dann im Chat auf „Start“ tippen — fertig.</p>
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -997,7 +863,7 @@ export default async function VerbindungenPage({
                   <code className="inline-block rounded-[6px] border border-hairline px-2.5 py-1.5 font-mono text-[13px] text-ink">/link {code}</code>
                   {istAdmin && (
                     <p className="text-[12px] text-amber-600 dark:text-amber-400">
-                      Betreiber: mit TELEGRAM_BOT_USERNAME in .env.local erscheint hier ein Ein-Klick-Link statt des Codes.
+                      Betreiber: mit TELEGRAM_BOT_USERNAME erscheint hier ein Ein-Klick-Link statt des Codes.
                     </p>
                   )}
                 </div>
@@ -1017,12 +883,11 @@ export default async function VerbindungenPage({
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-[13px] text-muted">Schick deiner Sniixx-WhatsApp-Nummer folgende Nachricht:</p>
+                <p className="text-[13px] text-muted">Schick deiner Sniixx-WhatsApp-Nummer:</p>
                 <code className="inline-block rounded-[6px] border border-hairline px-2.5 py-1.5 font-mono text-[13px] text-ink">LINK {code}</code>
                 {istAdmin && (
                   <p className="text-[12px] text-amber-600 dark:text-amber-400">
-                    Betreiber: mit WHATSAPP_DISPLAY_NUMBER (öffentliche Nummer, z.B. 41791234567) in .env.local erscheint hier
-                    ein Ein-Klick-Link.
+                    Betreiber: mit WHATSAPP_DISPLAY_NUMBER erscheint hier ein Ein-Klick-Link.
                   </p>
                 )}
               </div>
@@ -1036,37 +901,19 @@ export default async function VerbindungenPage({
         <Abschnitt
           id="verbunden"
           titel="Verbunden"
-          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"}` : undefined}
-          satz={
-            verbundene.length > 0
-              ? "Was deine Daten liefert und wann zuletzt. Ein Abruf läuft automatisch alle paar Minuten — „Jetzt abrufen“ holt ihn sofort."
-              : "Hier steht, was verbunden ist und wann es zuletzt Daten geliefert hat."
-          }
+          meta={verbundene.length > 0 ? `${verbundene.length} ${verbundene.length === 1 ? "Quelle" : "Quellen"} · Abruf alle paar Minuten` : undefined}
         >
           {verbundene.length > 0 ? (
             <ul className="divide-y divide-hairline">{verbundene.map(verbundeneZeile)}</ul>
           ) : (
-            <Leer text="Noch keine Verbindung. Deine Uhr ist der beste Anfang — darunter steht, was es dafür braucht." />
+            <Leer text="Noch keine Verbindung. Deine Uhr ist der beste Anfang." />
           )}
         </Abschnitt>
       </div>
 
-      {/* Betriebsdiagnose: nennt CRON_SECRET, GitHub Actions und einen
-          Endpunkt zum Selbstaufrufen — nichts davon kann ein Athlet
-          beeinflussen. Deshalb nur fuer den Betreiber. */}
-      {hasSyncableConnection && istAdmin && (
-        <div className="rise rise-2">
-          <Abschnitt id="hintergrund" titel="Hintergrund-Takt" meta="Betreiber">
-            <BackgroundCheckStatus
-              lastCheckAtIso={profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).toISOString() : null}
-            />
-          </Abschnitt>
-        </div>
-      )}
-
       {/* Erscheint erst, wenn es ueberhaupt etwas abzuwaegen gibt (zwei
           Quellen — verbunden oder mit Daten). Rendert sich sonst selbst weg. */}
-      <div className="rise rise-3">
+      <div className="rise rise-2">
         <SourcePriorityPanel
           reihenfolge={profile.sourcePriority}
           verbunden={verbundeneQuellen}
@@ -1078,12 +925,7 @@ export default async function VerbindungenPage({
       {/* ── WEITERE GERAETE UND APPS ─────────────────────────────────────── */}
       {offene.length > 0 && (
         <div className="rise rise-3">
-          <Abschnitt
-            id="weitere"
-            titel="Weitere Geräte und Apps"
-            meta={`${offene.length} verfügbar`}
-            satz="Uhren und Ringe liefern Trainings und Nächte, Strava und die Indoor-Plattformen ergänzen, Telegram bringt den Coach aufs Handy."
-          >
+          <Abschnitt id="weitere" titel="Weitere Geräte und Apps" meta={`${offene.length} verfügbar`}>
             <ul className="divide-y divide-hairline">{offene.map(offeneZeile)}</ul>
           </Abschnitt>
         </div>
@@ -1094,32 +936,67 @@ export default async function VerbindungenPage({
         <CalendarAccessPanel kalender={kalenderAnzeige} sportarten={waehlbareSportarten} />
       </div>
 
-      {/* ── GEPLANT ──────────────────────────────────────────────────────── */}
-      {/* Ehrlich als "geplant" — kein vorgetaeuschter Knopf ohne Funktion.
-          Und aufklappbar: fuenf Namen, die heute nichts tun, verdienen keine
-          fuenf Zeilen auf dem Handy. */}
-      <div className="rise rise-4">
-        <Abschnitt id="geplant" titel="Geplant" meta={`${PLANNED_PROVIDERS.length} Anbieter`}>
-          <details className="group">
-            <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
-              <span aria-hidden="true" className="mr-1.5 inline-block text-[11px] text-faint transition-transform group-open:rotate-90">
-                ›
+      {/* ── NOCH NICHT VERFUEGBAR ────────────────────────────────────────── */}
+      {/* Nicht freigeschaltete und geplante Anbieter in EINEM zugeklappten
+          Block: Namen, die heute nichts tun, verdienen keine Zeilen mit
+          Verbinden-Knopf. Der Betreiber sieht darin, was jeweils fehlt. */}
+      {gesperrte.length + PLANNED_PROVIDERS.length > 0 && (
+        <div className="rise rise-4">
+          <details className="group border-t border-hairline pt-4">
+            <summary className={aufklapperKopf}>
+              <Chevron />
+              <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
+                Noch nicht verfügbar · {gesperrte.length + PLANNED_PROVIDERS.length}
               </span>
-              {aufzaehlung(PLANNED_PROVIDERS.map((p) => p.name))} — noch nicht angebunden
             </summary>
-            <ul className="mt-2 divide-y divide-hairline">
+            <ul className="mt-2 divide-y divide-hairline pl-6">
+              {gesperrte.map((p) => (
+                <li key={p.id} className="py-2">
+                  <p className="text-[13.5px] text-ink">
+                    {p.name} <span className="text-muted">— {p.description}</span>
+                  </p>
+                  {istAdmin ? (
+                    <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-amber-600 dark:text-amber-400">
+                      Betreiber: {p.setupNote}
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 text-[12px] text-faint">
+                      {p.id === "whatsapp" ? "Vorerst abgeschaltet." : "Noch nicht freigeschaltet."}
+                    </p>
+                  )}
+                </li>
+              ))}
               {PLANNED_PROVIDERS.map((p) => (
                 <li key={p.name} className="py-2">
                   <p className="text-[13.5px] text-ink">
                     {p.name} <span className="text-muted">— {p.description}</span>
                   </p>
-                  <p className="text-[12px] text-faint">Braucht: {p.requires}</p>
+                  <p className="mt-0.5 text-[12px] text-faint">{istAdmin ? `Braucht: ${p.requires}` : "Geplant."}</p>
                 </li>
               ))}
             </ul>
           </details>
-        </Abschnitt>
-      </div>
+        </div>
+      )}
+
+      {/* Betriebsdiagnose: nennt CRON_SECRET und einen Endpunkt zum
+          Selbstaufrufen — nichts davon kann ein Athlet beeinflussen. Nur fuer
+          den Betreiber, und zugeklappt, solange der Takt haelt. */}
+      {hasSyncableConnection && istAdmin && (
+        <div className="rise rise-4">
+          <details open={taktStale || undefined} className="group border-t border-hairline pt-4">
+            <summary className={aufklapperKopf}>
+              <Chevron />
+              <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Hintergrund-Takt · Betreiber</span>
+            </summary>
+            <div className="mt-3 pl-6">
+              <BackgroundCheckStatus
+                lastCheckAtIso={profile.lastBackgroundCheckAt ? new Date(profile.lastBackgroundCheckAt).toISOString() : null}
+              />
+            </div>
+          </details>
+        </div>
+      )}
     </div>
   );
 }
