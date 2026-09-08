@@ -59,3 +59,15 @@ test("die Adresse des Verantwortlichen steht drin — kein Platzhalter mehr", ()
   assert.doesNotMatch(ROH, /\[(Vorname Nachname|Strasse Nr\.|PLZ Ort|E-Mail)\]/);
   assert.match(ROH, /## Wer verantwortlich ist\n\nSniixx wird betrieben von:\n\n\*\*[^*\[]+\*\*/);
 });
+
+test("der Verantwortliche traegt Firma und Rechtsform, und der Zahlungsdienstleister ist benannt (Bezahlschranke, 08.09.2026)", () => {
+  // Stripe prueft fuer die TWINT-Freischaltung, dass Anbieter, Rechtsform und
+  // Adresse OHNE Konto lesbar sind — und der Athlet soll wissen, was NICHT bei
+  // uns liegt: Karten- und TWINT-Daten sieht nur Stripe.
+  for (const s of ["Sniixx Intelligence", "Einzelfirma", "Fynn Zumstein", "Haltenstrasse 10", "5444 Künten"]) {
+    assert.ok(ROH.includes(s), `Datenschutz ohne "${s}"`);
+  }
+  assert.ok(ROH.includes("**Zahlung.**"), "Absatz Zahlung fehlt");
+  assert.match(ROH, /Stripe Payments Europe/);
+  assert.match(ROH, /sieht und speichert sie nie/);
+});

@@ -1,0 +1,201 @@
+// Stripe — die eine Stelle, die mit Stripe spricht.
+//
+// Vier Dinge, sonst nichts: einen Kunden finden oder anlegen, eine
+// Checkout-Sitzung fuer eines der zwei Abos bauen, das Kundenportal oeffnen
+// (Kuendigung, Zahlungsmittel, Rechnungen) und ein Webhook-Ereignis auf
+// Echtheit pruefen. Der Abo-ZUSTAND kommt nie von hier — den schreibt
+// ausschliesslich lib/stripeWebhook.ts aus den Ereignissen, damit es genau
+// einen Schreibpfad gibt.
+//
+// ── OHNE SCHLUESSEL LAEUFT ALLES WEITER ────────────────────────────────────
+//
+// stripeKonfiguriert() sagt, ob die vier Variablen stehen. Fehlt eine, zeigt
+// /abo ehrlich "Zahlung noch nicht eingerichtet", die Probezeit bleibt, wie
+// sie ist, und der Webhook antwortet 503. Kein Pfad darf hier werfen, nur
+// weil ein Schluessel fehlt — dieselbe Verriegelung wie beim Mailversand.
+//
+// ── WAS STRIPE ENTSCHEIDET, NICHT WIR ──────────────────────────────────────
+//
+// Zahlungsarten (Karte, TWINT) werden im Stripe-Dashboard eingeschaltet, nicht
+// im Code: Checkout waehlt dann selbst, was zum Land des Kunden passt. TWINT
+// verlangt CHF und einen Schweizer Kunden — beides ist ueber die Preise und
+// die Adresse gegeben. Ein fest verdrahtetes payment_method_types haette
+// jede neue Zahlungsart zu einem Deploy gemacht.
+
+import Stripe from "stripe";
+import { publicAppUrl } from "./appUrl";
+import type { AboPlan } from "./abo";
+import { planAusPreisId } from "./abo";
+
+export type StripeKonfiguration =
+  | { ok: true; secretKey: string; webhookSecret: string; preise: { monat: string; jahr: string } }
+  | { ok: false; fehlt: string[] };
+
+type StripeUmgebung = { STRIPE_SECRET_KEY?: string; STRIPE_WEBHOOK_SECRET?: string; STRIPE_PRICE_MONAT?: string; STRIPE_PRICE_JAHR?: string };
+
+/**
+ * Die vier Variablen, als woertliche Lesungen — tests/umgebung.test.mjs haelt
+ * die /admin-Liste gegen genau diese Form (process.env.<Variable>), damit eine neue
+ * Variable dort weder als "fehlt" noch als "ok" untergeht. Tests reichen eine
+ * eigene Umgebung herein und umgehen so den Prozess.
+ */
+function stripeUmgebung(env?: NodeJS.ProcessEnv): StripeUmgebung {
+  // ProcessEnv ist ein Index-Typ und damit eine Obermenge — die Zusicherung sagt nur das.
+  if (env) return env as StripeUmgebung;
+  return {
+    STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
+    STRIPE_PRICE_MONAT: process.env.STRIPE_PRICE_MONAT,
+    STRIPE_PRICE_JAHR: process.env.STRIPE_PRICE_JAHR,
+  };
+}
+
+/** Welche Variablen es braucht, und welche fehlen. Gelesen bei jedem Aufruf, damit Tests sie setzen koennen. */
+export function stripeKonfiguriert(env?: NodeJS.ProcessEnv): StripeKonfiguration {
+  const e = stripeUmgebung(env);
+  const fehlt: string[] = [];
+  for (const name of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_MONAT", "STRIPE_PRICE_JAHR"] as const) {
+    if (!e[name]?.trim()) fehlt.push(name);
+  }
+  if (fehlt.length) return { ok: false, fehlt };
+  return {
+    ok: true,
+    secretKey: e.STRIPE_SECRET_KEY!.trim(),
+    webhookSecret: e.STRIPE_WEBHOOK_SECRET!.trim(),
+    preise: { monat: e.STRIPE_PRICE_MONAT!.trim(), jahr: e.STRIPE_PRICE_JAHR!.trim() },
+  };
+}
+
+/** Die Preis-IDs aus der Umgebung — auch ohne vollstaendige Konfiguration lesbar (fuer die Plan-Zuordnung im Webhook-Test). */
+export function stripePreise(env?: NodeJS.ProcessEnv): { monat: string | null; jahr: string | null } {
+  const e = stripeUmgebung(env);
+  return { monat: e.STRIPE_PRICE_MONAT?.trim() || null, jahr: e.STRIPE_PRICE_JAHR?.trim() || null };
+}
+
+export function preisIdFuer(plan: AboPlan, env?: NodeJS.ProcessEnv): string {
+  const k = stripeKonfiguriert(env);
+  if (!k.ok) throw new Error(`Stripe nicht eingerichtet — es fehlt: ${k.fehlt.join(", ")}`);
+  return k.preise[plan];
+}
+
+export function planFuerPreisId(priceId: string | null | undefined, env?: NodeJS.ProcessEnv): AboPlan | null {
+  return planAusPreisId(priceId, stripePreise(env));
+}
+
+// Modul-Zustand mit Absicht: der SDK-Client haelt nur den Schluessel und einen
+// HTTP-Agenten, keine Athletendaten. Er wird je Invocation einmal gebaut; auf
+// Vercel lebt er genau so lange wie die Invocation. Aendert sich der Schluessel
+// (Tests), wird neu gebaut.
+let client: { key: string; stripe: Stripe } | null = null;
+
+export function stripeClient(env?: NodeJS.ProcessEnv): Stripe {
+  const k = stripeKonfiguriert(env);
+  if (!k.ok) throw new Error(`Stripe nicht eingerichtet — es fehlt: ${k.fehlt.join(", ")}`);
+  if (!client || client.key !== k.secretKey) {
+    client = { key: k.secretKey, stripe: new Stripe(k.secretKey, { appInfo: { name: "Sniixx", url: "https://sniixx.com" } }) };
+  }
+  return client.stripe;
+}
+
+/** Nur fuer Tests: einen vorgefertigten Client unterschieben (kein Netz). */
+export function setzeStripeClientFuerTest(stripe: Stripe | null, key = "test"): void {
+  client = stripe ? { key, stripe } : null;
+}
+
+function basisUrl(): string {
+  return publicAppUrl().replace(/\/+$/, "");
+}
+
+/**
+ * Den Stripe-Kunden zu einem Athleten — vorhandene Kundennummer zuerst, sonst
+ * neu anlegen. Die userId geht als Metadatum mit: sie ist der Rueckweg vom
+ * Ereignis zum Konto, auch wenn die Kundennummer bei uns noch nicht steht.
+ */
+export async function findeOderErstelleKunde(p: {
+  userId: string;
+  email: string;
+  name?: string | null;
+  customerId?: string | null;
+}): Promise<string> {
+  const stripe = stripeClient();
+  if (p.customerId) {
+    try {
+      const c = await stripe.customers.retrieve(p.customerId);
+      if (!("deleted" in c && c.deleted)) return p.customerId;
+    } catch (err) {
+      // Eine Kundennummer, die Stripe nicht mehr kennt (Testmodus geleert,
+      // Kunde im Dashboard geloescht): neu anlegen statt scheitern.
+      console.warn("[Stripe] Kunde nicht mehr vorhanden, lege neu an:", p.customerId, err instanceof Error ? err.message : err);
+    }
+  }
+  const neu = await stripe.customers.create({
+    email: p.email,
+    name: p.name?.trim() || undefined,
+    metadata: { userId: p.userId },
+  });
+  return neu.id;
+}
+
+/**
+ * Eine Checkout-Sitzung fuer eines der zwei Abos. Der Rueckweg traegt
+ * ?erfolg=1 bzw. ?abbruch=1 — die Seite zeigt danach die Lage aus der
+ * Datenbank, nicht aus der Adresse: ob bezahlt wurde, weiss nur der Webhook.
+ */
+export async function erstelleCheckoutUrl(p: { userId: string; customerId: string; plan: AboPlan }): Promise<string> {
+  const stripe = stripeClient();
+  const basis = basisUrl();
+  const params: Stripe.Checkout.SessionCreateParams = {
+    mode: "subscription",
+    customer: p.customerId,
+    line_items: [{ price: preisIdFuer(p.plan), quantity: 1 }],
+    success_url: `${basis}/abo?erfolg=1`,
+    cancel_url: `${basis}/abo?abbruch=1`,
+    // Beide Wege zurueck zum Konto: client_reference_id auf der Sitzung, die
+    // userId als Metadatum auf der Subscription, die daraus entsteht.
+    client_reference_id: p.userId,
+    metadata: { userId: p.userId, plan: p.plan },
+    subscription_data: { metadata: { userId: p.userId, plan: p.plan } },
+    locale: "de",
+    allow_promotion_codes: true,
+    billing_address_collection: "auto",
+    // Die AGB bestaetigt der Athlet auf UNSERER Seite (Pflichtfeld vor dem
+    // Knopf) — dort stehen sie, dort ist der Haken nachvollziehbar.
+  };
+  const s = await stripe.checkout.sessions.create(params);
+  if (!s.url) throw new Error("Stripe hat keine Checkout-Adresse geliefert.");
+  return s.url;
+}
+
+/** Das Kundenportal: Kuendigung, Zahlungsmittel, Rechnungen — alles bei Stripe, nichts bei uns. */
+export async function erstellePortalUrl(customerId: string): Promise<string> {
+  const stripe = stripeClient();
+  const s = await stripe.billingPortal.sessions.create({ customer: customerId, return_url: `${basisUrl()}/abo` });
+  return s.url;
+}
+
+export async function holeSubscription(id: string): Promise<Stripe.Subscription> {
+  return stripeClient().subscriptions.retrieve(id);
+}
+
+/**
+ * Die juengste Subscription eines Kunden — fuer den Abgleich auf /abo direkt
+ * nach dem Checkout, wenn das Webhook-Ereignis noch unterwegs ist. Stripe
+ * liefert absteigend nach Erstellung; status "all", damit eine gerade
+ * gekuendigte auch gefunden wird (sonst zeigte die Seite "kein Abo").
+ */
+export async function holeNeuesteSubscription(customerId: string): Promise<Stripe.Subscription | null> {
+  const liste = await stripeClient().subscriptions.list({ customer: customerId, status: "all", limit: 1 });
+  return liste.data[0] ?? null;
+}
+
+/**
+ * Ein Webhook-Ereignis auf Echtheit pruefen: HMAC-SHA256 ueber "t.rohkoerper"
+ * mit dem Endpunkt-Geheimnis, Zeitstempel hoechstens 5 Minuten alt (Schutz
+ * gegen Wiedereinspielen). Wirft bei jeder Abweichung — der Aufrufer
+ * antwortet dann 400, und Stripe zeigt den Fehlschlag im Dashboard.
+ */
+export function leseStripeEvent(rohkoerper: string, signatur: string, webhookSecret: string): Stripe.Event {
+  // constructEvent braucht keinen Schluessel — Stripe.webhooks ist statisch;
+  // ueber eine Instanz mit Platzhalter-Schluessel bleibt es dieselbe Pruefung.
+  return new Stripe("sk_platzhalter").webhooks.constructEvent(rohkoerper, signatur, webhookSecret);
+}

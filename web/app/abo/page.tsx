@@ -1,0 +1,219 @@
+/**
+ * /abo — Probezeit-Stand, die zwei Abos, der Weg zu Stripe und zurueck.
+ *
+ * Die Seite ENTSCHEIDET nichts ueber das Abo: sie zeigt die Lage aus
+ * athlete_profiles (lib/probezeit.ts, lib/abo.ts), schickt den Athleten per
+ * Server Action zu Stripe (lib/aboActions.ts) und liest danach wieder nur die
+ * Datenbank. Ob bezahlt wurde, weiss allein der Webhook.
+ *
+ * Eine Ausnahme, bewusst: direkt nach dem Checkout (?erfolg=1) oder wenn der
+ * gespeicherte Zustand offensichtlich veraltet ist (aktiv laut Status, aber
+ * ueber der Kulanz), holt die Seite die neueste Subscription des Kunden bei
+ * Stripe und schreibt sie ueber denselben Pfad wie der Webhook. Sonst saehe
+ * der Athlet nach dem Bezahlen "Probezeit abgelaufen", bis das Ereignis
+ * eintrifft — und Stripe garantiert dafuer keinen Zeitpunkt.
+ */
+
+import Link from "next/link";
+import { requireExistingUser } from "@/lib/auth";
+import { leseProbezeitAnker, setzeAboZustand } from "@/lib/repo";
+import { PROBEZEIT_TAGE, probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
+import { aboAktiv, PREISE, zustandAusSubscription, type AboPlan, type AboZustand } from "@/lib/abo";
+import { holeNeuesteSubscription, stripeKonfiguriert, stripePreise } from "@/lib/stripe";
+import { oeffnePortalAction, starteCheckoutAction, type AboFehler } from "@/lib/aboActions";
+import { Hinweis } from "@/components/dashboard/Bausteine";
+
+export const metadata = { title: "Abo" };
+
+const FEHLER_TEXT: Record<AboFehler, string> = {
+  plan: "Bitte wähl eines der zwei Abos.",
+  agb: "Bitte bestätige die AGB, bevor es zur Zahlung geht.",
+  konfiguration: "Die Zahlung ist noch nicht eingerichtet — der Betreiber muss Stripe zuerst freischalten. Dein Zugang bleibt unverändert.",
+  zuoft: "Du hast das in der letzten Stunde sehr oft versucht. Bitte in einer Stunde nochmals.",
+  stripe: "Stripe hat gerade nicht geantwortet. Nichts wurde belastet — bitte in ein paar Minuten nochmals versuchen.",
+  "kein-kunde": "Zu deinem Konto gibt es noch kein Abo, also auch kein Kundenportal. Schliess zuerst ein Abo ab.",
+};
+
+const PRIMAER =
+  "inline-flex items-center rounded-full bg-brand px-5 py-2 text-[14px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+const SEKUNDAER = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13.5px] text-ink transition-colors hover:bg-surface-2";
+
+/** Frisch von Stripe, wenn es einen Grund gibt — sonst das Gespeicherte. */
+async function abgleichen(userId: string, abo: AboZustand, nachCheckout: boolean): Promise<AboZustand> {
+  if (!stripeKonfiguriert().ok || !abo.customerId) return abo;
+  const veraltet = abo.status != null && ["active", "trialing", "past_due"].includes(abo.status) && !aboAktiv(abo);
+  if (!nachCheckout && !veraltet) return abo;
+  try {
+    const sub = await holeNeuesteSubscription(abo.customerId);
+    if (!sub) return abo;
+    const { zustand } = zustandAusSubscription(sub, stripePreise());
+    await setzeAboZustand(userId, zustand, new Date());
+    return zustand;
+  } catch (err) {
+    console.warn("[Abo] Abgleich mit Stripe fehlgeschlagen — zeige den gespeicherten Stand:", err instanceof Error ? err.message : err);
+    return abo;
+  }
+}
+
+export default async function AboSeite({
+  searchParams,
+}: {
+  searchParams: Promise<{ erfolg?: string; abbruch?: string; fehler?: string }>;
+}) {
+  const user = await requireExistingUser();
+  const { erfolg, abbruch, fehler } = await searchParams;
+  const anker = await leseProbezeitAnker(user.sub);
+  const abo = await abgleichen(user.sub, anker?.abo ?? { status: null, bis: null, plan: null, kuendigt: false, subscriptionId: null, customerId: null }, erfolg === "1");
+  const lage = probezeitLage({
+    setupCompletedAt: anker?.setupCompletedAt ?? null,
+    timezone: anker?.timezone ?? null,
+    freiBis: anker?.freiBis ?? null,
+    freiDauerhaft: anker?.freiDauerhaft ?? false,
+    abo,
+  });
+  const konfiguration = stripeKonfiguriert();
+  const scharf = probezeitAktiv();
+  const fehlerText = fehler && fehler in FEHLER_TEXT ? FEHLER_TEXT[fehler as AboFehler] : null;
+  const abgeschlossen = lage.status === "abo";
+  const brauchtKeins = lage.status === "freigeschaltet" && lage.bis == null;
+
+  return (
+    <div className="mx-auto w-full max-w-[46rem] space-y-9">
+      <header className="rise rise-1 space-y-4">
+        <p className="text-[12.5px] text-muted">Sniixx · Konto</p>
+        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+          Abo
+        </h1>
+        <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">
+          {PROBEZEIT_TAGE} Tage Probezeit ohne Karte. Danach {PREISE.monat.chf} CHF im Monat oder {PREISE.jahr.chf} CHF im Jahr — kündbar
+          jederzeit zum Ende der Laufzeit, Zahlung per Kreditkarte oder TWINT.
+        </p>
+      </header>
+
+      {(erfolg === "1" || abbruch === "1" || fehlerText) && (
+        <section className="rise rise-2 space-y-2">
+          {erfolg === "1" && (
+            <Hinweis art={abgeschlossen ? "info" : "warnung"}>
+              {abgeschlossen
+                ? "Danke — dein Abo ist aktiv. Der Coach läuft weiter, als wäre nichts gewesen."
+                : "Die Zahlung ist bei Stripe angekommen, die Bestätigung braucht noch einen Moment. Lad die Seite in einer Minute neu — dein Zugang wird nicht unterbrochen."}
+            </Hinweis>
+          )}
+          {abbruch === "1" && <Hinweis>Abgebrochen — es wurde nichts belastet.</Hinweis>}
+          {fehlerText && <Hinweis art="warnung">{fehlerText}</Hinweis>}
+        </section>
+      )}
+
+      <section className="rise rise-2 space-y-3 border-t border-hairline pt-6">
+        <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Dein Stand</h2>
+        <p className="text-[15px] leading-relaxed text-ink">{probezeitText(lage)}</p>
+        {!scharf && (lage.status === "laeuft" || lage.status === "abgelaufen") && (
+          <p className="text-[13px] text-muted">
+            Die Probezeit ist noch nicht scharf geschaltet — dein Zugang läuft bis dahin unverändert weiter.
+          </p>
+        )}
+        {abgeschlossen && (
+          <form action={oeffnePortalAction} className="pt-1">
+            <button type="submit" className={SEKUNDAER}>
+              Abo verwalten
+            </button>
+            <p className="mt-2 text-[13px] text-muted">
+              Kündigen, Zahlungsmittel ändern, Rechnungen herunterladen — alles im Kundenportal von Stripe.
+            </p>
+          </form>
+        )}
+      </section>
+
+      {!abgeschlossen && !brauchtKeins && (
+        <section className="rise rise-3 space-y-5 border-t border-hairline pt-6">
+          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Abo abschliessen</h2>
+
+          {!konfiguration.ok && (
+            <Hinweis art="warnung">
+              Die Zahlung ist noch nicht eingerichtet — der Betreiber muss Stripe zuerst freischalten. Bis dahin ändert sich an deinem Zugang nichts.
+            </Hinweis>
+          )}
+
+          <form action={starteCheckoutAction} className="space-y-5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(["monat", "jahr"] as AboPlan[]).map((plan) => {
+                const p = PREISE[plan];
+                return (
+                  <label
+                    key={plan}
+                    className="flex cursor-pointer flex-col gap-2 rounded-xl border border-hairline p-4 transition-colors hover:bg-surface-2 has-[:checked]:border-brand"
+                  >
+                    <span className="flex items-center gap-2">
+                      <input type="radio" name="plan" value={plan} defaultChecked={plan === "jahr"} className="accent-brand" />
+                      <span className="text-[14px] font-medium text-ink">{p.name}</span>
+                    </span>
+                    <span className="font-[family-name:var(--font-display)] text-[28px] font-medium leading-none tracking-[-0.01em] text-ink">
+                      {p.chf} CHF
+                      <span className="ml-1 text-[13px] font-normal text-muted">{p.laufzeit}</span>
+                    </span>
+                    <span className="text-[13px] text-muted">
+                      {plan === "jahr"
+                        ? `Entspricht ${p.jeMonat.toFixed(2)} CHF im Monat — zwei Monate geschenkt.`
+                        : "Verlängert sich monatlich, jederzeit zum Monatsende kündbar."}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            <label className="flex items-start gap-2 text-[13.5px] leading-relaxed text-muted">
+              <input type="checkbox" name="agb" className="accent-brand mt-1" required />
+              <span>
+                Ich habe die{" "}
+                <Link href="/agb" className="text-ink underline decoration-dotted underline-offset-4">
+                  AGB
+                </Link>{" "}
+                und die{" "}
+                <Link href="/datenschutz" className="text-ink underline decoration-dotted underline-offset-4">
+                  Datenschutzerklärung
+                </Link>{" "}
+                gelesen und bin einverstanden. Sniixx ist keine medizinische Beratung.
+              </span>
+            </label>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="submit" className={PRIMAER} disabled={!konfiguration.ok}>
+                Weiter zur Zahlung
+              </button>
+              <span className="text-[13px] text-muted">Es geht zu Stripe. Sniixx sieht deine Karten- oder TWINT-Daten nicht.</span>
+            </div>
+          </form>
+
+          {abo.customerId && (
+            <form action={oeffnePortalAction}>
+              <button type="submit" className={SEKUNDAER}>
+                Frühere Rechnungen ansehen
+              </button>
+            </form>
+          )}
+        </section>
+      )}
+
+      {brauchtKeins && (
+        <section className="rise rise-3 border-t border-hairline pt-6">
+          <p className="text-[14px] leading-relaxed text-muted">Du brauchst kein Abo — dein Konto ist dauerhaft freigeschaltet.</p>
+        </section>
+      )}
+
+      <div className="rise rise-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-hairline pt-6 text-[13.5px]">
+        <Link href="/agb" className="text-muted underline decoration-dotted underline-offset-4 hover:text-ink">
+          AGB
+        </Link>
+        <Link href="/impressum" className="text-muted underline decoration-dotted underline-offset-4 hover:text-ink">
+          Impressum
+        </Link>
+        <Link href="/datenschutz" className="text-muted underline decoration-dotted underline-offset-4 hover:text-ink">
+          Datenschutz
+        </Link>
+        <Link href="/" className="text-muted underline decoration-dotted underline-offset-4 hover:text-ink">
+          Zurück zum Dashboard
+        </Link>
+      </div>
+    </div>
+  );
+}

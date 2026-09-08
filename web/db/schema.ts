@@ -457,6 +457,27 @@ export const athleteProfiles = pgTable("athlete_profiles", {
    */
   probezeitFreiDauerhaft: boolean("probezeit_frei_dauerhaft").notNull().default(false),
   probezeitFreiBis: timestamp("probezeit_frei_bis", { withTimezone: true }),
+  // ── ABO (Bezahlschranke; lib/abo.ts, lib/stripeWebhook.ts) ──────────────
+  //
+  // Der Abo-Zustand ist eine KOPIE dessen, was Stripe weiss — geschrieben
+  // ausschliesslich vom Stripe-Webhook und vom Abgleich beim Oeffnen von /abo,
+  // nie von einem Formular und nie vom Coach. Die Wahrheit liegt bei Stripe;
+  // hier steht, was die Gates OHNE einen Stripe-Aufruf brauchen: Status, Ende
+  // der bezahlten Periode, Plan. abo_bis ist die Absicherung gegen ausbleibende
+  // Webhooks (Stripe wiederholt drei Tage, dann nicht mehr): danach laeuft der
+  // Zugang von selbst aus, statt ewig weiterzugelten (lib/abo.ts, aboAktiv).
+  // stripe_customer_id ist der Rueckweg vom Ereignis zum Konto, wenn die
+  // Subscription kein userId-Metadatum traegt; je Athlet genau ein Kunde.
+  stripeCustomerId: text("stripe_customer_id"),
+  aboStatus: text("abo_status"),
+  aboBis: timestamp("abo_bis", { withTimezone: true }),
+  aboPlan: text("abo_plan"),
+  aboKuendigt: boolean("abo_kuendigt").notNull().default(false),
+  aboSubscriptionId: text("abo_subscription_id"),
+  // Zeitpunkt des Stripe-Ereignisses, aus dem der Zustand stammt — ein
+  // aelteres Ereignis, das spaeter ankommt, darf einen neueren Stand nicht
+  // ueberschreiben (Stripe garantiert keine Reihenfolge).
+  aboAktualisiertAm: timestamp("abo_aktualisiert_am", { withTimezone: true }),
 });
 
 export type WakeState = {

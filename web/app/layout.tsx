@@ -93,6 +93,14 @@ export default async function RootLayout({
         <footer className="border-t border-surface-border py-4 text-center text-xs text-muted">
           Sniixx — keine medizinische Beratung, keine Diagnose. Bei Schmerzen oder Symptomen: Arzt konsultieren.
           {" · "}
+          <a href="/impressum" className="underline decoration-dotted underline-offset-2 hover:text-ink">
+            Impressum
+          </a>
+          {" · "}
+          <a href="/agb" className="underline decoration-dotted underline-offset-2 hover:text-ink">
+            AGB
+          </a>
+          {" · "}
           <a href="/datenschutz" className="underline decoration-dotted underline-offset-2 hover:text-ink">
             Datenschutz
           </a>

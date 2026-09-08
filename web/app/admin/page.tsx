@@ -742,6 +742,16 @@ export default async function AdminPage({
                   timezone: a.zeitzone,
                   freiBis: a.probezeitFreiBis,
                   freiDauerhaft: a.probezeitFreiDauerhaft,
+                  // Der Abo-Zustand aus Stripe (Kopie in athlete_profiles) — ein
+                  // gueltiges Abo gewinnt vor Freischaltung und Probezeit.
+                  abo: {
+                    status: a.aboStatus,
+                    bis: a.aboBis,
+                    plan: a.aboPlan === "monat" || a.aboPlan === "jahr" ? a.aboPlan : null,
+                    kuendigt: a.aboKuendigt,
+                    subscriptionId: null,
+                    customerId: null,
+                  },
                 });
                 const l = laufLage(a);
                 const q = quellenLage(a);

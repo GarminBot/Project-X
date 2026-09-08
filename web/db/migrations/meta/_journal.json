@@ -659,6 +659,13 @@
       "when": 1788816703343,
       "tag": "0093_probezeit_freischaltung",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1788859364344,
+      "tag": "0094_abo_stripe",
+      "breakpoints": true
     }
   ]
 }

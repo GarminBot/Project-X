@@ -31,12 +31,16 @@
 // kein Hinweis. Laeuft sie ab, gilt wieder die normale Lage aus dem Anker.
 // Neue Konten bekommen KEINE Freischaltung, ausser der Betreiber sagt es.
 //
-// ── WAS SPAETER DAZUKOMMT (Infrastruktur Phase 5) ──────────────────────────
+// ── DAS ABO (Infrastruktur Phase 5, seit 08.09.2026) ───────────────────────
 //
-// Ein Abo-Zustand aus Stripe. `aboAktiv` ist dafuer der Haken: ein Konto mit
-// aktivem Abo hat keine Probezeit-Lage mehr. Heute setzt ihn niemand.
+// Der Abo-Zustand kommt aus Stripe (lib/abo.ts, lib/stripeWebhook.ts) und
+// liegt als Kopie auf athlete_profiles. Ein Konto mit gueltigem Abo hat keine
+// Probezeit-Lage mehr — es ist Status "abo", fuer die Gates dasselbe wie eine
+// Freischaltung. Gueltig heisst aboAktiv(): Status active/trialing bis zum
+// Periodenende plus Kulanz, past_due bis zur Zahlungsverzugs-Frist.
 
 import { shiftIsoDate, todayIsoIn, zonenTeile } from "./time";
+import { aboAktiv, aboLage, LEERES_ABO, type AboLage, type AboZustand } from "./abo";
 
 /** D2a/E5: Laenge der Probezeit in Kalendertagen (Tag 1 = Abschluss der Einrichtung). */
 export const PROBEZEIT_TAGE = 30;
@@ -50,8 +54,8 @@ export const FREISCHALTUNG_HINWEIS_TAGE = PROBEZEIT_TAGE - HINWEIS_AB_TAG;
 export type ProbezeitLage =
   /** setup_completed_at ist leer — die Einrichtung ist nicht abgeschlossen, es laufen keine Probetage. */
   | { status: "keine-einrichtung" }
-  /** Abo aktiv (Phase 5) — die Probezeit ist ohne Bedeutung. */
-  | { status: "abo" }
+  /** Abo aktiv — die Probezeit ist ohne Bedeutung. `abo` traegt die Lage fuer Anzeige und Admin. */
+  | { status: "abo"; abo: AboLage }
   /** Vom Abo-Modell ausgenommen: dauerhaft (bis = null) oder bis zu einem Tag. */
   | {
       status: "freigeschaltet";
@@ -84,9 +88,14 @@ export type ProbezeitLage =
       syncLaeuft: boolean;
     };
 
-/** Der Schalter. Gelesen bei jedem Aufruf, damit Tests ihn umlegen koennen. */
-export function probezeitAktiv(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.COACH_PROBEZEIT_AKTIV === "1";
+/**
+ * Der Schalter. Gelesen bei jedem Aufruf, damit Tests ihn umlegen koennen —
+ * ohne uebergebene Umgebung als woertliches process.env.COACH_PROBEZEIT_AKTIV,
+ * damit tests/umgebung.test.mjs die Variable der /admin-Liste zuordnen kann.
+ */
+export function probezeitAktiv(env?: NodeJS.ProcessEnv): boolean {
+  const wert = env ? env.COACH_PROBEZEIT_AKTIV : process.env.COACH_PROBEZEIT_AKTIV;
+  return wert === "1";
 }
 
 function tageZwischen(vonIso: string, bisIso: string): number {
@@ -109,6 +118,8 @@ export type ProbezeitAnker = {
   freiBis?: Date | string | null;
   /** Dauerhaft vom Abo-Modell ausgenommen. */
   freiDauerhaft?: boolean | null;
+  /** Der Abo-Zustand aus Stripe (Kopie in athlete_profiles). */
+  abo?: AboZustand | null;
 };
 
 /**
@@ -121,9 +132,16 @@ export type ProbezeitAnker = {
  * Reihenfolge: Abo, dann Freischaltung, dann die Probezeit aus dem Anker. Eine
  * ABGELAUFENE befristete Freischaltung zaehlt nicht mehr — dann gilt wieder,
  * was der Anker sagt (bei einem Bestandskonto: abgelaufen).
+ *
+ * `aboAktiv` ueberstimmt die Regel aus `abo` (Tests, Sonderfaelle); fehlt es,
+ * entscheidet aboAktiv(abo) zum Zeitpunkt `jetzt`.
  */
-export function probezeitLage(p: ProbezeitAnker & { heute?: string; aboAktiv?: boolean }): ProbezeitLage {
-  if (p.aboAktiv) return { status: "abo" };
+export function probezeitLage(
+  p: ProbezeitAnker & { heute?: string; aboAktiv?: boolean; jetzt?: Date },
+): ProbezeitLage {
+  const jetzt = p.jetzt ?? new Date();
+  const aktiv = p.aboAktiv ?? aboAktiv(p.abo, jetzt);
+  if (aktiv) return { status: "abo", abo: aboLage(p.abo ?? LEERES_ABO, { jetzt, timezone: p.timezone }) };
   const heute = p.heute ?? todayIsoIn(p.timezone);
 
   if (p.freiDauerhaft) return { status: "freigeschaltet", bis: null, verbleibend: null, hinweis: false };
@@ -172,6 +190,9 @@ export function syncRuht(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process.e
 /** D4a: der Hinweis auf dem Dashboard — nur mit Schalter, sonst saehen die Bestandskonten "abgelaufen". */
 export function hinweisAnzeigen(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process.env): boolean {
   if (!probezeitAktiv(env)) return false;
+  // Beim Abo gibt es genau einen Grund fuer einen Hinweis: eine offene Zahlung.
+  // Der Athlet soll vom Verzug erfahren, BEVOR der Zugang ausläuft — nicht danach.
+  if (lage.status === "abo") return lage.abo.verzug;
   if (lage.status === "freigeschaltet") return lage.hinweis;
   return (lage.status === "laeuft" && lage.hinweis) || lage.status === "abgelaufen";
 }
@@ -179,10 +200,11 @@ export function hinweisAnzeigen(lage: ProbezeitLage, env: NodeJS.ProcessEnv = pr
 /**
  * Der Satz, den ein Athlet liest, wenn der Coach wegen der Probezeit schweigt.
  * Einmal formuliert — er landet als Coach-Antwort im Verlauf (Chat) und im
- * Log (proaktiv). Bewusst ohne Link auf /abo: die Seite gibt es noch nicht.
+ * Log (proaktiv). Der Weg zum Abo steht dabei: in der App unter „Abo“ (/abo)
+ * — auch per Telegram gelesen muss der Satz sagen, wo es weitergeht.
  */
 export const PROBEZEIT_SPERRTEXT =
-  "Deine 30 Tage Probezeit sind vorbei. Dein Plan, deine Daten und die Auswertungen bleiben lesbar — der Coach pausiert, bis ein Abo aktiv ist.";
+  "Deine 30 Tage Probezeit sind vorbei. Dein Plan, deine Daten und die Auswertungen bleiben lesbar — der Coach pausiert, bis ein Abo aktiv ist. Abschliessen kannst du es in der App unter „Abo“ (sniixx.com/abo).";
 
 /** "7 Tage" — Nominativ (noch 7 Tage). */
 function tagText(n: number): string {
@@ -199,7 +221,7 @@ export function probezeitText(lage: ProbezeitLage): string {
     case "keine-einrichtung":
       return "Probezeit nicht gestartet — die Einrichtung ist nicht abgeschlossen.";
     case "abo":
-      return "Abo aktiv.";
+      return lage.abo.text;
     case "freigeschaltet":
       if (lage.bis == null) return "Freigeschaltet — dauerhaft, ohne Probezeit und ohne Abo.";
       return lage.hinweis
@@ -232,6 +254,7 @@ type GespeicherterAnker = {
   timezone: string | null;
   freiBis: Date | null;
   freiDauerhaft: boolean;
+  abo: AboZustand;
 };
 
 // Zustand ausserhalb der Datenbank, begruendet (siehe oben): 60 Sekunden je

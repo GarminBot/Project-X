@@ -295,6 +295,45 @@ export const VARIABLEN = [
     "feinjustierung",
     "Mandant für den Outlook-Anschluss; ohne sie gilt „common“.",
   ),
+  // ── Zahlung (Stripe, DEPLOYMENT 12f) ──────────────────────────────────────
+  //
+  // Alle vier oder keine: lib/stripe.ts stripeKonfiguriert() verlangt sie
+  // gemeinsam. Fehlt eine, zeigt /abo "Zahlung noch nicht eingerichtet", der
+  // Webhook antwortet 503, und die Probezeit bleibt, wie sie ist.
+  eintrag(
+    "STRIPE_SECRET_KEY",
+    "Zahlung",
+    "kanal",
+    "Ohne ihn gibt es keinen Checkout und kein Kundenportal — /abo sagt das ehrlich; nichts sonst ändert sich.",
+    beginntMit("sk_"),
+  ),
+  eintrag(
+    "STRIPE_WEBHOOK_SECRET",
+    "Zahlung",
+    "kanal",
+    "Ohne ihn nimmt /api/webhooks/stripe kein Ereignis an (503): ein bezahltes Abo käme nie in der Datenbank an.",
+    beginntMit("whsec_"),
+  ),
+  eintrag(
+    "STRIPE_PRICE_MONAT",
+    "Zahlung",
+    "kanal",
+    "Preis-ID des Monatsabos (39 CHF) aus dem Stripe-Dashboard; ohne sie kann kein Monatsabo abgeschlossen werden.",
+    beginntMit("price_"),
+  ),
+  eintrag(
+    "STRIPE_PRICE_JAHR",
+    "Zahlung",
+    "kanal",
+    "Preis-ID des Jahresabos (399 CHF) aus dem Stripe-Dashboard; ohne sie kann kein Jahresabo abgeschlossen werden.",
+    beginntMit("price_"),
+  ),
+  eintrag(
+    "COACH_PROBEZEIT_AKTIV",
+    "Zahlung",
+    "feinjustierung",
+    "Nicht gesetzt = Probezeit ohne Wirkung. Erst mit 1 ruhen Coach und Nachrichten nach Tag 30 ohne Abo — nur zusammen mit den Stripe-Schlüsseln setzen.",
+  ),
   eintrag(
     "SENTRY_DSN",
     "Feinjustierung",

@@ -133,7 +133,11 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `USDA_API_KEY` | Nährwert-Datenbank für die Essensfoto-Analyse (optional, kostenlos — siehe Schritt 12b) |
 | `CRON_SECRET` | Zufallswert, schützt die Cron-Routen (`/api/cron/*`), die der externe Takt per URL aufruft — siehe Schritt 13 |
 | `INTERNAL_SECRET` | ZWEITER, anderer Zufallswert für die internen Routen (`/api/internal/*`), **für Production UND Preview** — siehe Schritt 12 |
-| `COACH_PROBEZEIT_AKTIV` | **Standard: nicht gesetzt = aus.** `1` schaltet die Probezeit scharf (Onboarding D3a/D4a): nach Tag 30 ab Abschluss der Einrichtung ruhen Coach und proaktive Nachrichten, der Sync läuft 14 Tage weiter, ab Tag 23 zeigt das Dashboard die Restlaufzeit. **Erst mit der Bezahlschranke setzen** — die Bestandskonten wären sonst sofort "abgelaufen" (`lib/probezeit.ts`; die Lage steht ohne Wirkung schon auf `/admin`) |
+| `COACH_PROBEZEIT_AKTIV` | **Standard: nicht gesetzt = aus.** `1` schaltet die Probezeit scharf (Onboarding D3a/D4a): nach Tag 30 ab Abschluss der Einrichtung ruhen Coach und proaktive Nachrichten, der Sync läuft 14 Tage weiter, ab Tag 23 zeigt das Dashboard die Restlaufzeit. **Erst zusammen mit den vier Stripe-Variablen setzen** (Schritt 12f) — die Bestandskonten wären sonst sofort "abgelaufen" (`lib/probezeit.ts`; die Lage steht ohne Wirkung schon auf `/admin`) |
+| `STRIPE_SECRET_KEY` | Geheimer Schlüssel aus dem Stripe-Dashboard (`sk_live_…`, für Preview `sk_test_…`) — siehe Schritt 12f |
+| `STRIPE_WEBHOOK_SECRET` | Signing Secret des Webhook-Endpunkts `/api/webhooks/stripe` (`whsec_…`) — Schritt 12f |
+| `STRIPE_PRICE_MONAT` | Preis-ID des Monatsabos, 39 CHF (`price_…`) — Schritt 12f |
+| `STRIPE_PRICE_JAHR` | Preis-ID des Jahresabos, 399 CHF (`price_…`) — Schritt 12f |
 
 Die Provider-Variablen (Strava/Garmin/Whoop/Oura/Polar/Suunto/Kalender/Telegram/WhatsApp) folgen in
 den Schritten weiter unten — ohne sie läuft die App bereits (Login,
@@ -730,6 +734,47 @@ Das Tageslimit ist der Grund für den eigenen Zähler: ein offenes Formular ohne
 Supabase verschickt eigene Mails (Magic Link, Adressänderung). Ohne eigenen SMTP sind das **2 pro Stunde**, was für den Betrieb nicht reicht. Unter *Authentication → Emails → SMTP Settings* Resends SMTP-Zugangsdaten eintragen; danach sind es 30 pro Stunde (in *Authentication → Rate Limits* änderbar).
 
 **Für den hier gebauten Weg ist das nicht nötig:** die Bestätigungsmail verschickt unsere App selbst über die Resend-API, nicht Supabase. Der Link zeigt deshalb auf `sniixx.com` und nicht auf `supabase.co`, und er funktioniert auch dann, wenn die Mail auf einem anderen Gerät geöffnet wird als dem, auf dem registriert wurde.
+
+## 12f. Bezahlschranke (Stripe) — 30 Tage Probezeit, dann 39 CHF/Monat oder 399 CHF/Jahr
+
+**Ohne diesen Schritt läuft alles wie bisher weiter.** `lib/stripe.ts` prüft die vier Variablen gemeinsam: fehlt eine, zeigt `/abo` „Zahlung noch nicht eingerichtet", der Webhook antwortet 503, und die Probezeit bleibt ohne Wirkung (solange `COACH_PROBEZEIT_AKTIV` nicht gesetzt ist). Konten, die vom Abo ausgenommen sind (Betreiber, Familie, befristete Tester), setzt du auf `/admin` unter „Freischaltung" — ein gültiges Abo gewinnt immer, eine Freischaltung ist nur das Geschenk daneben.
+
+**Was dabei gebaut ist (seit 08.09.2026):** `/abo` (Stand, zwei Abos, AGB-Haken, Weiterleitung zu Stripe Checkout, Kundenportal), `/api/webhooks/stripe` (signiert, einmalig je Ereignis, Reihenfolge-sicher), der Abo-Zustand als Kopie in `athlete_profiles` (`abo_status`, `abo_bis`, `abo_plan`, `abo_kuendigt`, `stripe_customer_id`), die Rechtstexte `/impressum` und `/agb`, und die Regel `aboAktiv` in `lib/abo.ts`: `active`/`trialing` gelten bis zum Periodenende **plus 3 Tage Kulanz** (falls ein Webhook ausbleibt), `past_due` bis **7 Tage** nach dem Periodenende (Stripe versucht die Abbuchung in dieser Zeit erneut), alles andere nie.
+
+### Voraussetzungen
+
+- **Vercel Pro** — der Hobby-Tarif schliesst kommerzielle Nutzung aus.
+- Die Rechtstexte sind live und ohne Konto erreichbar: `/impressum` (Sniixx Intelligence, Einzelfirma, Inhaber, Adresse), `/agb`, `/datenschutz`. Stripe prüft genau das bei der **TWINT-Freischaltung**; fehlt etwas, bleibt TWINT aus.
+- Ein Stripe-Konto mit abgeschlossener Verifizierung (Identität, Bankkonto in CHF).
+
+### Einrichten (30 Minuten, einmalig — zuerst im Testmodus)
+
+1. **Produkt und zwei Preise** anlegen (Product catalog → Add product): Name „Sniixx", zwei wiederkehrende Preise **in CHF**: 39.00 monatlich, 399.00 jährlich. Die beiden `price_…`-IDs sind `STRIPE_PRICE_MONAT` und `STRIPE_PRICE_JAHR`. Im Testmodus gibt es eigene IDs — die kommen in **Preview**, die Live-IDs in **Production**.
+2. **Zahlungsarten** (Settings → Payment methods): Karten sind an; **TWINT** einschalten. TWINT verlangt CHF-Preise und einen Kunden mit Schweizer Adresse — beides gibt Checkout selbst vor; im Code steht bewusst keine feste Liste, damit eine neue Zahlungsart kein Deploy braucht.
+3. **Kundenportal** (Settings → Billing → Customer portal): Kündigung **zum Periodenende** erlauben, Zahlungsmittel ändern erlauben, Rechnungsverlauf zeigen. Der Knopf „Abo verwalten" auf `/abo` führt dorthin — im Code gibt es keine eigene Kündigung, das ist Absicht.
+4. **Webhook-Endpunkt** (Developers → Webhooks → Add endpoint): URL `https://sniixx.com/api/webhooks/stripe`, Ereignisse genau diese sechs: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. Das **Signing Secret** (`whsec_…`) ist `STRIPE_WEBHOOK_SECRET`. Die API-Version des Endpunkts ist egal — der Code liest das Periodenende an beiden Stellen, an denen Stripe es je geführt hat.
+5. **Vercel-Variablen**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONAT`, `STRIPE_PRICE_JAHR` — **Production mit Live-Werten, Preview mit Testmodus-Werten** (ein Preview-Deploy darf nie echtes Geld bewegen). Danach neu deployen. `/admin` zeigt unter „Umgebung" die Gruppe „Zahlung" grün, sobald alle vier stehen.
+6. **Scharf schalten**: erst wenn Schritt 1–5 im Testmodus geprüft sind (unten), `COACH_PROBEZEIT_AKTIV=1` setzen und deployen. Ab da ruht der Coach nach Tag 30 ohne Abo — für alle Konten ohne Freischaltung.
+
+### Danach prüfen (10 Minuten, im Testmodus)
+
+- Auf `/abo` mit einem Wegwerf-Konto ein Monatsabo abschliessen, Testkarte `4242 4242 4242 4242`, beliebiges Datum in der Zukunft. Erwartung: zurück auf `/abo?erfolg=1`, „Danke — dein Abo ist aktiv", und auf `/admin` steht beim Konto „Monatlich aktiv — verlängert sich am …".
+- Im Stripe-Dashboard unter Webhooks: das Ereignis `checkout.session.completed` mit Antwort **200**. Ein 400 heisst falsches Secret, ein 503 heisst fehlende Variable.
+- Im Kundenportal kündigen. Erwartung: `/abo` sagt „gekündigt — läuft noch bis …", der Coach arbeitet bis dahin weiter.
+- Im Dashboard die Subscription sofort beenden (Cancel now). Erwartung: mit `COACH_PROBEZEIT_AKTIV=1` schweigt der Coach ab dem nächsten Aufruf (Probezeit des Wegwerf-Kontos ist vorbei), der Dashboard-Hinweis zeigt „Zum Abo".
+- Testzahlung fehlschlagen lassen (Testkarte `4000 0000 0000 0341` als neues Zahlungsmittel, dann Rechnung erneut versuchen). Erwartung: Stand „Zahlung offen … der Zugang bleibt bis …".
+
+### Grenzen, die man kennen muss
+
+| | Wert |
+|---|---|
+| Stripe wiederholt fehlgeschlagene Webhook-Zustellungen | bis zu 3 Tage, dann nicht mehr |
+| Kulanz nach dem Periodenende ohne neues Ereignis | 3 Tage (`ABO_KULANZ_TAGE`) — danach läuft der Zugang von selbst aus |
+| Zugang bei offener Zahlung | 7 Tage nach dem Periodenende (`ZAHLUNGSVERZUG_TAGE`), wie in den AGB |
+| Checkout- und Portal-Sitzungen je Athlet | 10 pro Stunde (`ABO_REGEL`) |
+| Rückerstattungen | nur im Stripe-Dashboard — im Code gibt es keine |
+
+Was der Code **nicht** tut: eine Kündigung selbst ausführen, Preise ändern, Rechnungen schreiben. Alles davon passiert bei Stripe; die App liest nur nach. Wer den Zustand eines Kontos von Hand korrigieren will, ändert ihn bei Stripe — der nächste Webhook oder der nächste Aufruf von `/abo` holt ihn nach.
 
 ## 13. Hintergrund-Takt (PFLICHT, 2 Minuten)
 

@@ -1068,7 +1068,10 @@ export default async function Dashboard({
           )}
           {probezeitHinweis && (
             <Hinweis art={probezeit.status === "abgelaufen" ? "gefahr" : "warnung"}>
-              <span className="font-medium text-ink">Probezeit:</span> {probezeitText(probezeit)}
+              <span className="font-medium text-ink">{probezeit.status === "abo" ? "Abo:" : "Probezeit:"}</span> {probezeitText(probezeit)}{" "}
+              <Link href="/abo" className="text-ink underline decoration-dotted underline-offset-4">
+                {probezeit.status === "abo" ? "Abo verwalten" : "Zum Abo"}
+              </Link>
             </Hinweis>
           )}
           {syncError && (

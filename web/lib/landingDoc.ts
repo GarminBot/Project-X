@@ -30,6 +30,11 @@ import path from "node:path";
 const DATEIEN = {
   landing: path.join(process.cwd(), "content", "landing.md"),
   datenschutz: path.join(process.cwd(), "content", "datenschutz.md"),
+  // Impressum und AGB (08.09.2026): Stripe verlangt fuer die TWINT-Freischaltung
+  // eine erreichbare Seite mit Name, Rechtsform, Adresse und Vertragsbedingungen —
+  // beide Texte liegen wie die Datenschutzerklaerung als Markdown im Repo.
+  impressum: path.join(process.cwd(), "content", "impressum.md"),
+  agb: path.join(process.cwd(), "content", "agb.md"),
 } as const;
 export type InhaltsSeite = keyof typeof DATEIEN;
 

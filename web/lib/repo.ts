@@ -29,6 +29,7 @@ import {
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
+import type { AboZustand } from "./abo";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 import type {
   CoachTurnLog,
@@ -3663,6 +3664,11 @@ export type BackendUeberblick = {
   /** Freischaltung vom Abo-Modell — dauerhaft bzw. bis (ISO). */
   probezeitFreiDauerhaft: boolean;
   probezeitFreiBis: string | null;
+  /** Abo-Zustand aus Stripe (lib/abo.ts) — Kopie der Webhook-Ereignisse. */
+  aboStatus: string | null;
+  aboBis: string | null;
+  aboPlan: string | null;
+  aboKuendigt: boolean;
 };
 
 export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
@@ -3684,6 +3690,10 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       setupCompletedAt: athleteProfiles.setupCompletedAt,
       probezeitFreiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
       probezeitFreiBis: athleteProfiles.probezeitFreiBis,
+      aboStatus: athleteProfiles.aboStatus,
+      aboBis: athleteProfiles.aboBis,
+      aboPlan: athleteProfiles.aboPlan,
+      aboKuendigt: athleteProfiles.aboKuendigt,
     })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
@@ -3736,6 +3746,10 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       setupCompletedAt: p.setupCompletedAt ? p.setupCompletedAt.toISOString() : null,
       probezeitFreiDauerhaft: p.probezeitFreiDauerhaft ?? false,
       probezeitFreiBis: p.probezeitFreiBis ? p.probezeitFreiBis.toISOString() : null,
+      aboStatus: p.aboStatus ?? null,
+      aboBis: p.aboBis ? p.aboBis.toISOString() : null,
+      aboPlan: p.aboPlan ?? null,
+      aboKuendigt: p.aboKuendigt ?? false,
     };
   });
 }
@@ -5452,13 +5466,14 @@ export async function leseAnbieterSperre(
  */
 export async function leseProbezeitAnker(
   userId: string,
-): Promise<{ setupCompletedAt: Date | null; timezone: string | null; freiBis: Date | null; freiDauerhaft: boolean } | null> {
+): Promise<{ setupCompletedAt: Date | null; timezone: string | null; freiBis: Date | null; freiDauerhaft: boolean; abo: AboZustand } | null> {
   const [row] = await db
     .select({
       setupCompletedAt: athleteProfiles.setupCompletedAt,
       timezone: athleteProfiles.timezone,
       freiBis: athleteProfiles.probezeitFreiBis,
       freiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
+      ...ABO_SPALTEN,
     })
     .from(athleteProfiles)
     .where(eq(athleteProfiles.userId, userId))
@@ -5469,7 +5484,103 @@ export async function leseProbezeitAnker(
     timezone: row.timezone ?? null,
     freiBis: row.freiBis ?? null,
     freiDauerhaft: row.freiDauerhaft ?? false,
+    abo: aboAusZeile(row),
   };
+}
+
+// ── ABO (lib/abo.ts, lib/stripeWebhook.ts) ────────────────────────────────
+//
+// Genau EIN Schreibpfad fuer den Abo-Zustand: setzeAboZustand, gerufen vom
+// Stripe-Webhook und vom Abgleich auf /abo. Kein Formular, kein Werkzeug.
+
+const ABO_SPALTEN = {
+  aboStatus: athleteProfiles.aboStatus,
+  aboBis: athleteProfiles.aboBis,
+  aboPlan: athleteProfiles.aboPlan,
+  aboKuendigt: athleteProfiles.aboKuendigt,
+  aboSubscriptionId: athleteProfiles.aboSubscriptionId,
+  stripeCustomerId: athleteProfiles.stripeCustomerId,
+} as const;
+
+function aboAusZeile(r: {
+  aboStatus: string | null;
+  aboBis: Date | null;
+  aboPlan: string | null;
+  aboKuendigt: boolean | null;
+  aboSubscriptionId: string | null;
+  stripeCustomerId: string | null;
+}): AboZustand {
+  return {
+    status: r.aboStatus ?? null,
+    bis: r.aboBis ?? null,
+    plan: r.aboPlan === "monat" || r.aboPlan === "jahr" ? r.aboPlan : null,
+    kuendigt: r.aboKuendigt ?? false,
+    subscriptionId: r.aboSubscriptionId ?? null,
+    customerId: r.stripeCustomerId ?? null,
+  };
+}
+
+/** Der Abo-Zustand eines Athleten — null, wenn es das Profil nicht gibt. */
+export async function leseAbo(userId: string): Promise<AboZustand | null> {
+  const [row] = await db.select(ABO_SPALTEN).from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1);
+  return row ? aboAusZeile(row) : null;
+}
+
+/** Die Stripe-Kundennummer merken (beim ersten Checkout bzw. aus dem Ereignis). */
+export async function setzeStripeCustomerId(userId: string, customerId: string): Promise<void> {
+  await db.update(athleteProfiles).set({ stripeCustomerId: customerId }).where(eq(athleteProfiles.userId, userId));
+}
+
+/** Rueckweg vom Stripe-Ereignis zum Konto, wenn die Subscription kein userId-Metadatum traegt. */
+export async function findeUserIdZuStripeCustomer(customerId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ userId: athleteProfiles.userId })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.stripeCustomerId, customerId))
+    .limit(1);
+  return row?.userId ?? null;
+}
+
+/**
+ * Den Abo-Zustand schreiben — aber nur, wenn `stand` (Zeitpunkt des
+ * Stripe-Ereignisses) nicht aelter ist als der gespeicherte. Stripe
+ * garantiert keine Reihenfolge: ein "active" von 10:00, das nach dem
+ * "canceled" von 10:05 eintrifft, darf den neueren Stand nicht ueberschreiben.
+ * Bedingtes UPDATE statt Lesen-dann-Schreiben, damit zwei gleichzeitige
+ * Ereignisse sich nicht ueberholen.
+ */
+export async function setzeAboZustand(
+  userId: string,
+  z: AboZustand,
+  stand: Date,
+): Promise<"geschrieben" | "veraltet" | "unbekannt"> {
+  const rows = await db
+    .update(athleteProfiles)
+    .set({
+      aboStatus: z.status,
+      aboBis: z.bis == null ? null : z.bis instanceof Date ? z.bis : new Date(z.bis),
+      aboPlan: z.plan,
+      aboKuendigt: z.kuendigt,
+      aboSubscriptionId: z.subscriptionId,
+      // Die Kundennummer nur setzen, nie loeschen: ein Ereignis ohne Kunde
+      // (sollte es das geben) darf den Rueckweg nicht kappen.
+      ...(z.customerId ? { stripeCustomerId: z.customerId } : {}),
+      aboAktualisiertAm: stand,
+    })
+    .where(and(eq(athleteProfiles.userId, userId), or(isNull(athleteProfiles.aboAktualisiertAm), lte(athleteProfiles.aboAktualisiertAm, stand))))
+    .returning({ userId: athleteProfiles.userId });
+  if (rows.length > 0) return "geschrieben";
+  const [gibtEs] = await db.select({ userId: athleteProfiles.userId }).from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1);
+  return gibtEs ? "veraltet" : "unbekannt";
+}
+
+/** Eine Reservierung aus beanspruecheUpdate zurueckgeben — nach einem Fehlschlag, damit der Retry des Anbieters greift. */
+export async function gibUpdateFrei(quelle: string, updateId: string | number): Promise<void> {
+  try {
+    await db.delete(verarbeiteteUpdates).where(and(eq(verarbeiteteUpdates.quelle, quelle), eq(verarbeiteteUpdates.updateId, String(updateId))));
+  } catch (err) {
+    console.error("gibUpdateFrei:", err);
+  }
 }
 
 /**

@@ -101,6 +101,14 @@ export const ERNAEHRUNG_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 10
 export const RESET_MAIL_REGEL: LimitRegel = { maxVersuche: 6, fensterMinuten: 60, sperreMinuten: 60 };
 
 /**
+ * Checkout- und Portal-Sitzungen bei Stripe (lib/aboActions.ts). Sie kosten
+ * kein Geld, aber jede legt bei Stripe ein Objekt an — ein Skript, das den
+ * Knopf tausendmal drueckt, wuerde das Dashboard mit Sitzungen fluten. Zehn
+ * in der Stunde reichen jedem, der wirklich ein Abo abschliessen will.
+ */
+export const ABO_REGEL: LimitRegel = { maxVersuche: 10, fensterMinuten: 60, sperreMinuten: 60 };
+
+/**
  * Schnellantworten im Messenger ("ok", "danke", eine RPE-Zahl) kosten kein
  * Modell, schreiben aber zwei Zeilen und laden den Zustand — ein Flood aus
  * "ok" fuellt die Datenbank. Sehr weit, damit kein echter Athlet je hineinlaeuft.

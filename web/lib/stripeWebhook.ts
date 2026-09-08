@@ -1,0 +1,157 @@
+// Stripe-Webhook — der EINZIGE Weg, auf dem ein Abo-Zustand entsteht.
+//
+// ── WELCHE EREIGNISSE, UND WARUM GERADE DIE ────────────────────────────────
+//
+// checkout.session.completed   der Athlet hat bezahlt: Kundennummer merken,
+//                              die entstandene Subscription holen und speichern
+// customer.subscription.*      created/updated/deleted: der Zustand selbst —
+//                              Status, Periodenende, Kuendigung zum Ende
+// invoice.paid                 die Verlaengerung ist bezahlt: Periodenende
+//                              rueckt weiter (die Subscription wird geholt,
+//                              nicht aus der Rechnung geraten)
+// invoice.payment_failed       Abbuchung fehlgeschlagen: Stripe setzt die
+//                              Subscription auf past_due — wir holen sie
+//
+// Alles andere wird mit 200 quittiert und ignoriert. Stripe schickt nur die
+// im Dashboard abonnierten Typen; ein unbekannter Typ ist kein Fehler.
+//
+// ── DREI REGELN, DIE DIESES MODUL EINHAELT ─────────────────────────────────
+//
+// 1. Jedes Ereignis genau einmal (verarbeitete_updates, Quelle "stripe",
+//    Schluessel event.id — ein INSERT ist die Reservierung). Stripe
+//    wiederholt Zustellungen, auch erfolgreiche, wenn die Antwort zu spaet kam.
+// 2. Kein Zustand aus dem Ereignis raten, wenn Stripe ihn liefern kann:
+//    bei Rechnungs- und Checkout-Ereignissen wird die Subscription frisch
+//    geholt. Nur customer.subscription.* traegt den Zustand selbst.
+// 3. Aelter darf Neuer nicht ueberschreiben: der Zeitpunkt des Ereignisses
+//    geht als `stand` mit, und setzeAboZustand schreibt nur, wenn er nicht
+//    hinter dem gespeicherten liegt (Stripe garantiert keine Reihenfolge).
+//
+// Bei einem Fehler wird die Reservierung zurueckgegeben und 500 geantwortet —
+// dann wiederholt Stripe, bis zu drei Tage lang. Das ist gewollt: lieber ein
+// zweiter Versuch als ein Athlet, der bezahlt hat und gesperrt bleibt.
+//
+// Die Abhaengigkeiten kommen als Parameter, damit das Modul ohne Netz und mit
+// der echten Datenbank testbar ist; die Route verdrahtet die echten.
+
+import { idVon, zustandAusSubscription, type AboZustand, type SubscriptionAehnlich } from "./abo";
+
+export const STRIPE_QUELLE = "stripe";
+
+/** Die Typen, die im Stripe-Dashboard fuer den Endpunkt abonniert sein muessen (DEPLOYMENT 12f). */
+export const RELEVANTE_EREIGNISSE = [
+  "checkout.session.completed",
+  "customer.subscription.created",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+  "invoice.paid",
+  "invoice.payment_failed",
+] as const;
+
+export type EventAehnlich = {
+  id: string;
+  type: string;
+  /** Unix-Sekunden. */
+  created: number;
+  data: { object: unknown };
+};
+
+export type WebhookAbhaengigkeiten = {
+  preise: { monat: string | null; jahr: string | null };
+  beansprucheUpdate: (quelle: string, id: string) => Promise<boolean>;
+  gibUpdateFrei: (quelle: string, id: string) => Promise<void>;
+  holeSubscription: (id: string) => Promise<SubscriptionAehnlich>;
+  findeUserIdZuStripeCustomer: (customerId: string) => Promise<string | null>;
+  setzeStripeCustomerId: (userId: string, customerId: string) => Promise<void>;
+  setzeAboZustand: (userId: string, z: AboZustand, stand: Date) => Promise<"geschrieben" | "veraltet" | "unbekannt">;
+};
+
+export type WebhookErgebnis =
+  | { ok: true; typ: string; ergebnis: string; userId?: string }
+  | { ok: false; typ: string; fehler: string };
+
+type Objekt = Record<string, unknown>;
+const obj = (x: unknown): Objekt => (x && typeof x === "object" ? (x as Objekt) : {});
+const str = (x: unknown): string | null => (typeof x === "string" && x.trim() ? x.trim() : null);
+const ref = (x: unknown): string | null => idVon(x as string | { id: string } | null | undefined);
+
+/** Aus einer Rechnung die Subscription-ID — auf der Rechnung selbst (aeltere API) oder unter parent (basil). */
+export function subscriptionIdAusRechnung(rechnung: unknown): string | null {
+  const r = obj(rechnung);
+  const direkt = ref(r.subscription);
+  if (direkt) return direkt;
+  const parent = obj(r.parent);
+  const details = obj(parent.subscription_details);
+  return ref(details.subscription);
+}
+
+export async function verarbeiteStripeEvent(event: EventAehnlich, deps: WebhookAbhaengigkeiten): Promise<WebhookErgebnis> {
+  const typ = event.type;
+  if (!(RELEVANTE_EREIGNISSE as readonly string[]).includes(typ)) {
+    return { ok: true, typ, ergebnis: "ignoriert: nicht abonnierter Typ" };
+  }
+  const neu = await deps.beansprucheUpdate(STRIPE_QUELLE, event.id);
+  if (!neu) return { ok: true, typ, ergebnis: "ignoriert: schon verarbeitet" };
+
+  try {
+    const ergebnis = await verarbeite(event, deps);
+    return { ok: true, typ, ...ergebnis };
+  } catch (err) {
+    // Reservierung zurueck, damit Stripes Wiederholung nicht an "schon
+    // verarbeitet" scheitert — sonst bliebe genau dieses Ereignis fuer immer
+    // unverarbeitet, und ein bezahlter Athlet gesperrt.
+    await deps.gibUpdateFrei(STRIPE_QUELLE, event.id);
+    const fehler = err instanceof Error ? err.message : String(err);
+    console.error(`[Stripe-Webhook] ${typ} ${event.id} fehlgeschlagen:`, err);
+    return { ok: false, typ, fehler };
+  }
+}
+
+async function speichere(
+  deps: WebhookAbhaengigkeiten,
+  sub: SubscriptionAehnlich,
+  stand: Date,
+  userIdHinweis: string | null,
+): Promise<{ ergebnis: string; userId?: string }> {
+  const { zustand, userId: ausMetadaten } = zustandAusSubscription(sub, deps.preise);
+  let userId = userIdHinweis ?? ausMetadaten;
+  if (!userId && zustand.customerId) userId = await deps.findeUserIdZuStripeCustomer(zustand.customerId);
+  if (!userId) return { ergebnis: "ignoriert: kein Konto zu dieser Subscription (weder userId-Metadatum noch bekannte Kundennummer)" };
+  const r = await deps.setzeAboZustand(userId, zustand, stand);
+  return { ergebnis: `${r}: ${zustand.status}${zustand.plan ? ` (${zustand.plan})` : ""}`, userId };
+}
+
+async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): Promise<{ ergebnis: string; userId?: string }> {
+  const o = obj(event.data.object);
+  const eventZeit = new Date(event.created * 1000);
+
+  switch (event.type) {
+    case "checkout.session.completed": {
+      if (o.mode !== "subscription") return { ergebnis: "ignoriert: keine Abo-Sitzung" };
+      const userId = str(o.client_reference_id) ?? str(obj(o.metadata).userId);
+      const customerId = ref(o.customer);
+      if (userId && customerId) await deps.setzeStripeCustomerId(userId, customerId);
+      const subId = ref(o.subscription);
+      if (!subId) return { ergebnis: "Kunde gemerkt, noch keine Subscription auf der Sitzung", ...(userId ? { userId } : {}) };
+      // Frisch geholt: die Sitzung traegt nur die ID, den Zustand hat Stripe.
+      const sub = await deps.holeSubscription(subId);
+      return speichere(deps, sub, new Date(), userId);
+    }
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted": {
+      const sub = o as unknown as SubscriptionAehnlich;
+      if (!sub.id || !sub.status) throw new Error("Subscription-Ereignis ohne id/status");
+      return speichere(deps, sub, eventZeit, null);
+    }
+    case "invoice.paid":
+    case "invoice.payment_failed": {
+      const subId = subscriptionIdAusRechnung(o);
+      if (!subId) return { ergebnis: "ignoriert: Rechnung ohne Subscription" };
+      const sub = await deps.holeSubscription(subId);
+      return speichere(deps, sub, new Date(), null);
+    }
+    default:
+      return { ergebnis: "ignoriert" };
+  }
+}

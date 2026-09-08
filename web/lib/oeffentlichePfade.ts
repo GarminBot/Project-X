@@ -37,6 +37,12 @@ export const OEFFENTLICH_EXAKT = [
   // App Store) und jeder Interessent muessen sie OHNE Konto lesen koennen;
   // sie liest wie /start keine Athletendaten.
   "/datenschutz",
+  // Impressum und AGB (content/impressum.md, content/agb.md): Stripe prueft
+  // fuer die TWINT-Freischaltung, dass Anbieter, Rechtsform, Adresse und
+  // Vertragsbedingungen OHNE Konto lesbar sind; beide lesen wie /datenschutz
+  // nur eine Textdatei aus dem Repo.
+  "/impressum",
+  "/agb",
   "/api/telegram/webhook",
   "/api/whatsapp/webhook",
   // Strava schickt Push-Events ohne Session-Cookie; der Handshake prüft
@@ -48,6 +54,11 @@ export const OEFFENTLICH_EXAKT = [
   // Wahoo: keine Signatur, nur ein Token im Rumpf — die Route prueft ihn
   // selbst und weist ohne ihn ab (siehe Kopf der Route).
   "/api/webhooks/wahoo",
+  // Stripe-Ereignisse tragen eine HMAC-Signatur ueber den rohen Rumpf mit dem
+  // Endpunkt-Geheimnis (Stripe-Signature, t=…,v1=…, 5 Minuten Toleranz) — die
+  // Route prueft jede selbst (lib/stripe.ts leseStripeEvent) und antwortet
+  // ohne gueltige Signatur mit 400, ohne eingerichtetes Geheimnis mit 503.
+  "/api/webhooks/stripe",
   // COROS: die zwei Adressen aus dem Partner-Antrag. Der Status-Check liest
   // und schreibt nichts (nur "wir sind da"); der Empfang antwortet mit 501,
   // bis die Anbindung gebaut ist — beide brauchen keine Absicherung, weil

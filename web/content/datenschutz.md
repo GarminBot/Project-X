@@ -4,18 +4,19 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-*Stand: 7. September 2026*
+*Stand: 8. September 2026*
 
 ## Wer verantwortlich ist
 
 Sniixx wird betrieben von:
 
-**Fynn Zumstein**
+**Sniixx Intelligence**, Einzelfirma
+Inhaber: **Fynn Zumstein**
 Haltenstrasse 10
 5444 Künten, Schweiz
 E-Mail: [fynn.zumstein@icloud.com](mailto:fynn.zumstein@icloud.com)
 
-Sniixx ist ein privates Projekt in einer geschlossenen Testphase. Konten gibt es nur auf Einladung. Es gelten das Schweizer Datenschutzgesetz (DSG) und, soweit du in der EU lebst, die DSGVO.
+Sniixx befindet sich im Aufbau; Konten gibt es zurzeit nur auf Einladung. Nach 30 Tagen Probezeit ist Sniixx kostenpflichtig — die Bedingungen stehen in den [AGB](/agb), die vollständigen Angaben zum Anbieter im [Impressum](/impressum). Es gelten das Schweizer Datenschutzgesetz (DSG) und, soweit du in der EU lebst, die DSGVO.
 
 ## Was Sniixx ist
 
@@ -36,6 +37,8 @@ Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest dein
 **Kalender.** Wenn du einen Kalender verbindest, liest Sniixx Termine der nächsten drei Wochen, um Trainings um sie herum zu legen. Standardmässig nur, *dass* eine Zeit belegt ist; Titel und Ort nur, wenn du das pro Kalender freigibst. Einladungen von Dritten ohne Titel bleiben auch dann ohne Titel.
 
 **Ort.** Dein Wohnort (als Ortsname) und der Standort deiner Trainings dienen der Wettereinordnung. Eine laufende Ortung findet nicht statt.
+
+**Zahlung.** Schliesst du ein Abo ab, gibst du deine Zahlungsdaten (Karte oder TWINT) direkt bei unserem Zahlungsdienstleister **Stripe** ein — Sniixx sieht und speichert sie nie. Bei uns liegen nur deine Stripe-Kundennummer, der Zustand des Abos (aktiv, gekündigt, Zahlung offen), der gewählte Plan und das Ende der bezahlten Periode. Stripe erhält von uns deine E-Mail-Adresse, deinen Namen und eine interne Kontonummer.
 
 **Technisches.** Beim Aufruf der Website entstehen die üblichen Zugriffsdaten (IP-Adresse, Zeitpunkt, aufgerufene Seite) bei unserem Hosting-Anbieter. Sniixx setzt **keine Analyse- oder Werbe-Tracker** ein. Es gibt genau ein Cookie: das Sitzungs-Cookie, das dich angemeldet hält.
 
@@ -63,7 +66,7 @@ Für die Nährwertschätzung fragt Sniixx die öffentliche Lebensmitteldatenbank
 
 ## Wo die Daten liegen
 
-Die Datenbank läuft bei **Supabase** (Supabase Inc.) im Rechenzentrum **Zürich, Schweiz**. Die Anwendung läuft bei **Vercel** (Vercel Inc., USA) in der Region **Frankfurt, Deutschland**. Supabase betreibt auch die Anmeldung (E-Mail und Passwort-Hash). E-Mails (Bestätigung, Passwort-Reset, Einladung) verschickt **Resend** (Resend, Inc., USA). Telegram-Nachrichten laufen über Telegram (Telegram FZ-LLC). Wetterdaten kommen von Open-Meteo (nur Ortskoordinaten, keine Personendaten).
+Die Datenbank läuft bei **Supabase** (Supabase Inc.) im Rechenzentrum **Zürich, Schweiz**. Die Anwendung läuft bei **Vercel** (Vercel Inc., USA) in der Region **Frankfurt, Deutschland**. Supabase betreibt auch die Anmeldung (E-Mail und Passwort-Hash). E-Mails (Bestätigung, Passwort-Reset, Einladung) verschickt **Resend** (Resend, Inc., USA). Zahlungen wickelt **Stripe** ab (Stripe Payments Europe, Ltd., Irland; Datenschutzerklärung unter stripe.com/privacy) — Stripe ist für die Zahlungsdaten selbst verantwortlich und verarbeitet sie nach eigenen Regeln, auch zur Betrugserkennung. Telegram-Nachrichten laufen über Telegram (Telegram FZ-LLC). Wetterdaten kommen von Open-Meteo (nur Ortskoordinaten, keine Personendaten).
 
 Alle Anbieter sind Auftragsverarbeiter mit entsprechenden Verträgen. Wo Anbieter ausserhalb der Schweiz und der EU sitzen, stützt sich die Übermittlung auf die Standardvertragsklauseln der EU und das Swiss-US Data Privacy Framework, soweit der Anbieter zertifiziert ist.
 
@@ -74,6 +77,7 @@ Alle Anbieter sind Auftragsverarbeiter mit entsprechenden Verträgen. Wo Anbiete
 - Gesprächsverlauf: bis zur Löschung des Kontos; der Coach sieht im Gespräch nur die letzten Tage, Älteres verdichtet er zu einer Kurzfassung.
 - Zugangsschlüssel verbundener Dienste: bis du die Verbindung trennst — dann werden sie zusammen mit den Daten dieser Quelle gelöscht.
 - Kopplungen mit Messengern: bis zum Trennen.
+- Abo-Zustand und Stripe-Kundennummer: bis zur Löschung des Kontos. Rechnungen und Zahlungsbelege bewahrt Stripe für uns während der gesetzlichen Frist von zehn Jahren auf (Buchführungspflicht) — auch nach der Löschung des Kontos.
 - Zugriffsdaten beim Hosting: nach den Fristen des Anbieters, in der Regel wenige Wochen.
 
 ## Wer Zugriff hat

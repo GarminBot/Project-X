@@ -1,0 +1,213 @@
+// Abo — die Regel, ob ein Konto bezahlt hat.
+//
+// ── WO DIE WAHRHEIT LIEGT ──────────────────────────────────────────────────
+//
+// Bei Stripe. Was hier in athlete_profiles steht (abo_status, abo_bis,
+// abo_plan, abo_kuendigt), ist eine KOPIE, die der Stripe-Webhook schreibt
+// (lib/stripeWebhook.ts) und die /abo beim Oeffnen abgleicht. Kein Formular
+// und kein Werkzeug des Coachs schreibt sie — ein Abo entsteht nur, weil
+// Stripe sagt, dass bezahlt wurde.
+//
+// ── WARUM abo_bis MIT KULANZ GILT, NICHT NUR DER STATUS ────────────────────
+//
+// Stripe schickt Webhooks, aber garantiert weder Reihenfolge noch Ankunft:
+// nach drei Tagen mit Fehlern hoert es auf, es erneut zu versuchen. Ein Konto,
+// das auf "active" steht, weil das "canceled"-Ereignis nie ankam, wuerde ewig
+// weitergelten. Deshalb gilt der Zugang nur bis zum Ende der bezahlten
+// Periode (abo_bis) plus eine Kulanz von wenigen Tagen — laeuft die
+// Verlaengerung normal, kommt vorher das naechste invoice.paid und schiebt
+// abo_bis weiter. Bleibt es aus, laeuft der Zugang von selbst aus.
+//
+// ── ZAHLUNGSVERZUG (past_due) ──────────────────────────────────────────────
+//
+// Schlaegt die Abbuchung fehl, wiederholt Stripe sie ueber mehrere Tage
+// ("Smart Retries") und benachrichtigt den Kunden. In dieser Zeit den Zugang
+// zu sperren, hiesse, den zahlungswilligen Kunden fuer eine abgelaufene
+// Karte zu bestrafen. Er behaelt den Zugang bis ZAHLUNGSVERZUG_TAGE nach dem
+// Periodenende — genau die Frist, die in den AGB steht (Abschnitt 5).
+//
+// Rein: keine Datenbank, kein Stripe-Import. Die Stripe-Objekte kommen als
+// strukturell getypte Form herein, damit dieses Modul ohne SDK testbar ist.
+
+import { zonenTeile } from "./time";
+
+export type AboPlan = "monat" | "jahr";
+
+/** Die zwei Abos (Entscheid des Betreibers, 08.09.2026). Preise in CHF, Stripe rechnet damit. */
+export const PREISE: Record<AboPlan, { chf: number; name: string; laufzeit: string; jeMonat: number }> = {
+  monat: { chf: 39, name: "Monatlich", laufzeit: "pro Monat", jeMonat: 39 },
+  jahr: { chf: 399, name: "Jährlich", laufzeit: "pro Jahr", jeMonat: Math.round((399 / 12) * 100) / 100 },
+};
+
+/** Tage nach dem Periodenende, in denen "active" noch gilt (Webhook-Verzug). */
+export const ABO_KULANZ_TAGE = 3;
+/** Tage nach dem Periodenende, in denen eine offene Zahlung den Zugang nicht kostet (AGB 5). */
+export const ZAHLUNGSVERZUG_TAGE = 7;
+
+export type AboZustand = {
+  /** Stripe-Status: trialing, active, past_due, canceled, unpaid, incomplete, incomplete_expired, paused — oder null (nie ein Abo). */
+  status: string | null;
+  /** Ende der bezahlten Periode. */
+  bis: Date | string | null;
+  plan: AboPlan | null;
+  /** Zum Periodenende gekuendigt (cancel_at_period_end). */
+  kuendigt: boolean;
+  subscriptionId: string | null;
+  customerId: string | null;
+};
+
+export const LEERES_ABO: AboZustand = {
+  status: null,
+  bis: null,
+  plan: null,
+  kuendigt: false,
+  subscriptionId: null,
+  customerId: null,
+};
+
+function alsDatum(wert: Date | string | null | undefined): Date | null {
+  if (wert == null) return null;
+  const d = wert instanceof Date ? wert : new Date(wert);
+  return Number.isFinite(d.getTime()) ? d : null;
+}
+
+const TAG_MS = 86_400_000;
+
+/**
+ * Gilt das Abo gerade — darf der Coach arbeiten?
+ *
+ * active/trialing: bis zum Periodenende plus Kulanz. past_due: bis zum
+ * Periodenende plus Zahlungsverzugs-Frist. Alles andere (canceled, unpaid,
+ * incomplete, paused, null): nein. Ein aktiver Status OHNE Periodenende
+ * (sollte Stripe das je liefern) gilt — lieber einem zahlenden Kunden den
+ * Zugang lassen als ihn an einem fehlenden Feld scheitern zu lassen.
+ */
+export function aboAktiv(z: Pick<AboZustand, "status" | "bis"> | null | undefined, jetzt: Date = new Date()): boolean {
+  if (!z || !z.status) return false;
+  const bis = alsDatum(z.bis);
+  const bisPlus = (tage: number) => bis == null || jetzt.getTime() <= bis.getTime() + tage * TAG_MS;
+  switch (z.status) {
+    case "active":
+    case "trialing":
+      return bisPlus(ABO_KULANZ_TAGE);
+    case "past_due":
+      return bisPlus(ZAHLUNGSVERZUG_TAGE);
+    default:
+      return false;
+  }
+}
+
+export type AboLage = {
+  aktiv: boolean;
+  status: string | null;
+  plan: AboPlan | null;
+  /** Ende der bezahlten Periode als ISO-Tag in der Zeitzone des Athleten. */
+  bis: string | null;
+  kuendigt: boolean;
+  /** Zahlung offen (past_due) — der Zugang laeuft auf Frist. */
+  verzug: boolean;
+  /** Letzter Tag, an dem der Zugang trotz offener Zahlung noch gilt (nur bei verzug). */
+  verzugBis: string | null;
+  text: string;
+};
+
+function isoTag(d: Date | null, timezone?: string | null): string | null {
+  return d ? zonenTeile(d, timezone).iso : null;
+}
+
+/** Das Datum, wie es ein Mensch liest: 08.10.2026. */
+export function datumText(iso: string | null): string {
+  if (!iso) return "—";
+  const [j, m, t] = iso.split("-");
+  return `${t}.${m}.${j}`;
+}
+
+/** Die Lage fuer Anzeige und Admin — eine Zeile, die stimmt, egal welcher Status. */
+export function aboLage(z: AboZustand | null | undefined, opts: { jetzt?: Date; timezone?: string | null } = {}): AboLage {
+  const jetzt = opts.jetzt ?? new Date();
+  const zustand = z ?? LEERES_ABO;
+  const aktiv = aboAktiv(zustand, jetzt);
+  const bisDatum = alsDatum(zustand.bis);
+  const bis = isoTag(bisDatum, opts.timezone);
+  const verzug = zustand.status === "past_due";
+  const verzugBis = verzug && bisDatum ? isoTag(new Date(bisDatum.getTime() + ZAHLUNGSVERZUG_TAGE * TAG_MS), opts.timezone) : null;
+  const name = zustand.plan ? PREISE[zustand.plan].name : "Abo";
+
+  let text: string;
+  if (!zustand.status) {
+    text = "Kein Abo.";
+  } else if (aktiv && verzug) {
+    text = `Zahlung offen — Stripe versucht die Abbuchung erneut. Der Zugang bleibt bis ${datumText(verzugBis)} bestehen; bitte das Zahlungsmittel im Kundenportal prüfen.`;
+  } else if (aktiv && zustand.kuendigt) {
+    text = `${name} gekündigt — läuft noch bis ${datumText(bis)}, danach wird nichts mehr belastet.`;
+  } else if (aktiv) {
+    text = zustand.status === "trialing" ? `${name} in der Testphase bis ${datumText(bis)}.` : `${name} aktiv — verlängert sich am ${datumText(bis)}.`;
+  } else if (zustand.status === "past_due" || zustand.status === "unpaid") {
+    text = "Zahlung fehlgeschlagen — das Abo pausiert, bis die Zahlung nachgeholt ist.";
+  } else if (zustand.status === "canceled" || zustand.status === "incomplete_expired") {
+    text = bis ? `Abo beendet am ${datumText(bis)}.` : "Abo beendet.";
+  } else if (zustand.status === "incomplete") {
+    text = "Die Zahlung wurde nicht abgeschlossen — das Abo ist noch nicht aktiv.";
+  } else if (zustand.status === "paused") {
+    text = "Abo pausiert.";
+  } else {
+    text = `Abo-Status: ${zustand.status}.`;
+  }
+
+  return { aktiv, status: zustand.status, plan: zustand.plan, bis, kuendigt: zustand.kuendigt, verzug, verzugBis, text };
+}
+
+// ── Aus dem Stripe-Objekt in unseren Zustand ───────────────────────────────
+
+/** Die Felder einer Stripe-Subscription, die wir lesen — strukturell, ohne SDK-Import. */
+export type SubscriptionAehnlich = {
+  id: string;
+  status: string;
+  customer: string | { id: string } | null;
+  cancel_at_period_end?: boolean | null;
+  /** Bis API-Version 2025-03-31 auf der Subscription selbst … */
+  current_period_end?: number | null;
+  /** … seit "basil" (2025-03-31) auf jeder Position. */
+  items?: { data?: Array<{ current_period_end?: number | null; price?: { id?: string | null } | null }> | null } | null;
+  metadata?: Record<string, string> | null;
+};
+
+export function idVon(x: string | { id: string } | null | undefined): string | null {
+  if (!x) return null;
+  return typeof x === "string" ? x : (x.id ?? null);
+}
+
+/** Welcher unserer zwei Plaene hinter einer Stripe-Preis-ID steht. */
+export function planAusPreisId(priceId: string | null | undefined, preise: { monat?: string | null; jahr?: string | null }): AboPlan | null {
+  if (!priceId) return null;
+  if (preise.monat && priceId === preise.monat) return "monat";
+  if (preise.jahr && priceId === preise.jahr) return "jahr";
+  return null;
+}
+
+/**
+ * Stripe-Subscription -> unser Zustand. `current_period_end` wird zuerst auf
+ * der Position gesucht (API "basil"), dann auf der Subscription (aeltere
+ * Versionen) — je nachdem, welche Version der Webhook-Endpunkt eingestellt
+ * hat, kommt das Feld an der einen oder anderen Stelle.
+ */
+export function zustandAusSubscription(
+  sub: SubscriptionAehnlich,
+  preise: { monat?: string | null; jahr?: string | null },
+): { zustand: AboZustand; userId: string | null } {
+  const position = sub.items?.data?.[0];
+  const endeSek = position?.current_period_end ?? sub.current_period_end ?? null;
+  const bis = typeof endeSek === "number" && Number.isFinite(endeSek) ? new Date(endeSek * 1000) : null;
+  const userId = sub.metadata?.userId?.trim() || null;
+  return {
+    zustand: {
+      status: sub.status,
+      bis,
+      plan: planAusPreisId(position?.price?.id ?? null, preise),
+      kuendigt: sub.cancel_at_period_end === true,
+      subscriptionId: sub.id,
+      customerId: idVon(sub.customer),
+    },
+    userId,
+  };
+}
