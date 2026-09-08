@@ -151,7 +151,12 @@ test("content/landing.md verspricht nichts, was das Projekt nicht deckt", () => 
     "datenschutzkonform",
     "kostenlos registrieren",
     "kostenlos starten",
-    "30 tage",
+    // "30 tage" stand hier, solange es keine Probezeit gab. Seit der
+    // Bezahlschranke (Migration 0094) ist die Zusage gedeckt: lib/probezeit.ts
+    // PROBEZEIT_TAGE = 30, Anker ist setup_completed_at, die AGB nennen
+    // dieselbe Frist. Statt des Verbots prueft der Test darunter, dass die
+    // Startseite dieselbe Zahl nennt wie der Code — eine Textaenderung soll
+    // nicht lautlos eine andere Frist versprechen.
     "powered by",
     "offizielle garmin",
     "whatsapp",
@@ -165,4 +170,18 @@ test("content/landing.md verspricht nichts, was das Projekt nicht deckt", () => 
   ];
   const treffer = verboten.filter((v) => roh.includes(v));
   assert.deepEqual(treffer, [], `unbelegte Zusage auf der Startseite: ${treffer.join(", ")}`);
+});
+
+test("die Probezeit auf der Startseite ist so lang wie im Code", async () => {
+  // Die Startseite ist Markdown und wird vom Betreiber von Hand bearbeitet —
+  // sie kann jede Zahl behaupten. Gilt sie nicht, hat der Athlet eine Zusage
+  // gelesen, die die App nicht einloest. Deshalb wird sie gegen die einzige
+  // Quelle geprueft, die tatsaechlich rechnet.
+  const { PROBEZEIT_TAGE } = await import("../lib/probezeit.ts");
+  const roh = readFileSync(new URL("../content/landing.md", import.meta.url), "utf8");
+  const genannt = [...roh.matchAll(/(\d+)\s*Tage\s+kostenlos/gi)].map((m) => Number(m[1]));
+  assert.ok(genannt.length > 0, "die Startseite nennt die Probezeit gar nicht");
+  for (const tage of genannt) {
+    assert.equal(tage, PROBEZEIT_TAGE, `die Startseite verspricht ${tage} Tage, der Code gibt ${PROBEZEIT_TAGE}`);
+  }
 });

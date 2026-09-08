@@ -70,6 +70,22 @@ export default async function proxy(request: NextRequest) {
     if (data?.claims) return response;
   }
 
+  // ── DIE WURZEL ZEIGT DIE STARTSEITE, NICHT DIE ANMELDEMASKE ─────────────
+  //
+  // Bis hierher landete JEDER ohne Sitzung auf /login — auch, wer schlicht
+  // "sniixx.com" eintippt. Die oeffentliche Startseite lag unter /start und
+  // war nur ueber das Logo erreichbar.
+  //
+  // Das ist nicht nur eine Frage des ersten Eindrucks: TWINT verlangt fuer die
+  // Freigabe woertlich "eine funktionsfaehige Website, die erreichbar ist und
+  // nicht passwortgeschuetzt" ist. Eine Domain, die Besuchern ein
+  // Anmeldeformular zeigt, sieht fuer den Pruefer genau danach aus.
+  //
+  // NUR die Wurzel. Wer /plan oder /coach aufruft, will dorthin und gehoert
+  // weiterhin auf die Anmeldung — nach dem Anmelden ist er am Ziel, statt sich
+  // von der Startseite aus erneut durchzuklicken.
+  if (pathname === "/") return NextResponse.redirect(new URL("/start", request.url));
+
   const loginUrl = new URL("/login", request.url);
   return NextResponse.redirect(loginUrl);
 }
