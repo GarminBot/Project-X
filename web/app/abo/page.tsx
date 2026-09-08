@@ -144,7 +144,14 @@ export default async function AboSeite({
                     className="flex cursor-pointer flex-col gap-2 rounded-xl border border-hairline p-4 transition-colors hover:bg-surface-2 has-[:checked]:border-brand"
                   >
                     <span className="flex items-center gap-2">
-                      <input type="radio" name="plan" value={plan} defaultChecked={plan === "jahr"} className="accent-brand" />
+                      {/*
+                        Vorausgewaehlt ist das MONATSABO, nicht das teurere
+                        Jahresabo: die Vorauswahl ist eine Empfehlung, und wer
+                        gerade aus der Probezeit kommt, soll sich nicht
+                        versehentlich fuer ein Jahr binden. Das Jahresabo steht
+                        gleichberechtigt daneben und nennt seinen Vorteil selbst.
+                      */}
+                      <input type="radio" name="plan" value={plan} defaultChecked={plan === "monat"} className="accent-brand" />
                       <span className="text-[14px] font-medium text-ink">{p.name}</span>
                     </span>
                     <span className="font-[family-name:var(--font-display)] text-[28px] font-medium leading-none tracking-[-0.01em] text-ink">

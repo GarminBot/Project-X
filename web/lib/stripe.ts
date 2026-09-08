@@ -137,6 +137,44 @@ export async function findeOderErstelleKunde(p: {
 }
 
 /**
+ * Loescht den Stripe-Kunden — das Gegenstueck zu findeOderErstelleKunde.
+ *
+ * ── WARUM ES DAS BRAUCHT ───────────────────────────────────────────────────
+ *
+ * Beim Loeschen eines Kontos raeumte die Kaskade unsere Datenbank restlos ab,
+ * bei Stripe blieb der Kunde mit NAME UND E-MAIL stehen (gemessen am
+ * 08.09.2026 an einem Testkonto). Das ist genau die Leiche, gegen die
+ * loescheKontoUeberall gebaut ist, nur eine Ebene weiter aussen.
+ *
+ * ── WAS DABEI MIT DEN RECHNUNGEN PASSIERT ──────────────────────────────────
+ *
+ * Stripe behaelt Rechnungen und Zahlungen eines geloeschten Kunden — genau
+ * richtig: die brauchen wir zehn Jahre (siehe Datenschutzerklaerung), die
+ * Kontaktdaten nicht. Eine laufende Subscription wird von Stripe beim Loeschen
+ * sofort beendet; wer sein Konto loescht, kuendigt damit auch sein Abo.
+ *
+ * WIRFT NIE. Ein Fehler bei Stripe darf die Kontoloeschung nicht aufhalten —
+ * das Recht auf Loeschung wiegt schwerer als ein aufgeraeumtes Stripe-Konto.
+ * Der Grund landet im Log, der Rueckgabewert erlaubt dem Aufrufer, es zu
+ * melden.
+ */
+export async function loescheStripeKunde(customerId: string): Promise<{ ok: boolean; fehler?: string }> {
+  if (!customerId.trim()) return { ok: true };
+  if (!stripeKonfiguriert().ok) return { ok: false, fehler: "Stripe ist nicht eingerichtet." };
+  try {
+    await stripeClient().customers.del(customerId);
+    return { ok: true };
+  } catch (err) {
+    // Einen Kunden, den Stripe nicht (mehr) kennt, muessen wir nicht loeschen —
+    // der gewuenschte Zustand ist bereits erreicht.
+    if (err && typeof err === "object" && "code" in err && err.code === "resource_missing") return { ok: true };
+    const text = err instanceof Error ? err.message : String(err);
+    console.error("[Stripe] Kunde konnte nicht geloescht werden:", customerId, text);
+    return { ok: false, fehler: text };
+  }
+}
+
+/**
  * Eine Checkout-Sitzung fuer eines der zwei Abos. Der Rueckweg traegt
  * ?erfolg=1 bzw. ?abbruch=1 — die Seite zeigt danach die Lage aus der
  * Datenbank, nicht aus der Adresse: ob bezahlt wurde, weiss nur der Webhook.
@@ -158,6 +196,25 @@ export async function erstelleCheckoutUrl(p: { userId: string; customerId: strin
     locale: "de",
     allow_promotion_codes: true,
     billing_address_collection: "auto",
+    // ── KEINE KARTE, WENN HEUTE NICHTS FAELLIG IST ─────────────────────────
+    //
+    // Ohne diese Zeile verlangt Checkout eine Zahlungsmethode, auch wenn ein
+    // Gutschein den Betrag auf 0.00 CHF senkt ("ZAHLUNGSMETHODE ERFORDERLICH",
+    // gemessen am 08.09.2026). Ein 100-%-Gutschein war damit wertlos: er
+    // ersparte die Zahlung, nicht die Kartenabfrage.
+    //
+    // "if_required" heisst woertlich: Karte nur, wenn fuer die ERSTE
+    // Abrechnungsperiode etwas faellig ist. Fuer zahlende Athleten aendert
+    // sich damit nichts (39 bzw. 399 CHF sind faellig, die Karte wird
+    // abgefragt) — nur der Null-Fall kommt ohne aus.
+    //
+    // DIE KEHRSEITE, damit sie niemand spaeter sucht: bei einem BEFRISTETEN
+    // Gutschein (duration: repeating/once) liegt danach keine Karte vor, und
+    // die erste echte Rechnung scheitert — die Subscription geht auf
+    // past_due, unsere Kulanzfrist laeuft, dann ist Schluss. Wer dauerhaft
+    // gratis schenken will, nimmt die Freischaltung auf /admin
+    // (probezeit_frei_*), nicht einen Gutschein.
+    payment_method_collection: "if_required",
     // Die AGB bestaetigt der Athlet auf UNSERER Seite (Pflichtfeld vor dem
     // Knopf) — dort stehen sie, dort ist der Haken nachvollziehbar.
   };

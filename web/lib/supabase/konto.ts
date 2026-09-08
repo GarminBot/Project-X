@@ -42,6 +42,7 @@
 // (verlorenes Geraet, fremder Browser) abdeckt, aber keinen Angreifer, der den
 // Wert kopiert hat.
 import { supabaseAdmin } from "./admin";
+import { verlangeStimmigenZugang } from "./gespalten";
 import { supabaseServer } from "./server";
 
 export type KontoErgebnis = { ok: true } | { ok: false; fehler: string };
@@ -125,6 +126,9 @@ export async function legeKontoAn(daten: {
   passwort: string;
   name: string;
 }): Promise<{ ok: true; id: string; bestaetigungsToken: string | null } | { ok: false; fehler: string }> {
+  // Lokale Datenbank + gehostetes Supabase wuerde hier einen ECHTEN Login
+  // anlegen, zu dem es dort keine Zeile gibt (lib/supabase/gespalten.ts).
+  verlangeStimmigenZugang();
   const admin = supabaseAdmin();
   const { mailVersandKonfiguriert } = await import("../mail");
 
@@ -204,6 +208,8 @@ export async function neuerBestaetigungsToken(
   name: string,
 ): Promise<string | null> {
   try {
+    // generateLink legt den Nutzer an, wenn es ihn nicht gibt — siehe gespalten.ts.
+    verlangeStimmigenZugang();
     const admin = supabaseAdmin();
     const { data, error } = await admin.auth.admin.generateLink({
       type: "signup",
@@ -260,6 +266,8 @@ export async function meldeAndereGeraeteAb(userId: string): Promise<void> {
  * ja, jemanden auszusperren.
  */
 export async function setzePasswortAlsAdmin(userId: string, neuesPasswort: string): Promise<KontoErgebnis> {
+  // Sonst setzt ein lokaler Lauf das Passwort eines echten Kontos.
+  verlangeStimmigenZugang();
   if (supabaseAktiv()) {
     const admin = supabaseAdmin();
     const { error } = await admin.auth.admin.updateUserById(userId, { password: neuesPasswort });
@@ -345,6 +353,16 @@ export async function passwortStimmt(email: string, passwort: string): Promise<b
  * heran. Andersherum waere der Rest ein anmeldefaehiges Konto ohne Daten.
  */
 export async function loescheKontoUeberall(userId: string): Promise<void> {
+  // Der teuerste Fall: ein lokaler Test wuerde den LOGIN eines echten
+  // Athleten loeschen, waehrend die Kaskade nur lokale Zeilen trifft.
+  verlangeStimmigenZugang();
+  // Die Kundennummer ZUERST lesen: nach der Kaskade unten ist die Zeile weg,
+  // und ohne sie findet niemand den Stripe-Kunden je wieder.
+  const { leseAbo } = await import("../repo");
+  const customerId = await leseAbo(userId)
+    .then((a) => a?.customerId ?? null)
+    .catch(() => null);
+
   if (supabaseAktiv()) {
     const admin = supabaseAdmin();
     const { error } = await admin.auth.admin.deleteUser(userId);
@@ -356,4 +374,15 @@ export async function loescheKontoUeberall(userId: string): Promise<void> {
   }
   const { deleteUserCompletely } = await import("../repo");
   await deleteUserCompletely(userId);
+
+  // ── DRITTE SEITE: STRIPE ────────────────────────────────────────────────
+  //
+  // Zuletzt und bewusst ohne Wurf. Die zwei Seiten oben MUESSEN gelingen
+  // (sonst bleibt ein anmeldefaehiges Konto oder liegen Daten herum); der
+  // Stripe-Kunde ist Kontaktdaten ohne Zugang. Scheitert er, ist das Konto
+  // trotzdem geloescht und der Grund steht im Log.
+  if (customerId) {
+    const { loescheStripeKunde } = await import("../stripe");
+    await loescheStripeKunde(customerId);
+  }
 }
