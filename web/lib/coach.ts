@@ -930,6 +930,39 @@ function messwerte(h: HealthMetric): string {
   ].join(", ");
 }
 
+/** Kalendertage zwischen zwei ISO-Daten, reine Datums-Arithmetik (keine Zeitzone, keine Umstellung). */
+function tageZwischenIso(von: string, bis: string): number {
+  const utc = (s: string) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.round((utc(bis) - utc(von)) / 86_400_000);
+}
+
+/**
+ * Der neueste Gesundheitswert ist nicht automatisch von heute — und drei
+ * datierte Zeilen ohne Alterangabe las das Modell als "die letzten Naechte".
+ * In Produktion nannte die Morgennachricht vom 08.09.2026 Ruhepulswerte vom
+ * 22./23.08. als "Sonntag/Montag" und riet, sie "morgen nochmal zu
+ * beobachten" — 16 Tage alte Zahlen als aktueller Zustand. Das Dashboard
+ * beschriftet denselben Stand mit "Stand 23.08." (app/page.tsx healthStale);
+ * der Kontext muss es ebenso tun, und zwar VOR den Zeilen, nicht danach.
+ *
+ * Ab zwei Tagen: der Wert von gestern IST am Morgen der normale
+ * "letzte Nacht"-Stand, solange der heutige Sync noch nicht gelaufen ist.
+ * Exportiert, damit die Regel ohne den ganzen Kontext pruefbar ist.
+ */
+export function frischeHinweis(neuesterTag: string | undefined, heute: string | null): string {
+  if (!neuesterTag || !heute) return "";
+  const alt = tageZwischenIso(neuesterTag, heute);
+  if (!Number.isFinite(alt) || alt < 2) return "";
+  return (
+    `ACHTUNG — der neueste Gesundheitswert ist vom ${neuesterTag}, also ${alt} Tage alt. ` +
+    `Das ist KEIN aktueller Stand: nenne ihn nie als "letzte Nacht", "gestern" oder mit einem Wochentag, ` +
+    `sondern mit dem Datum, und leite daraus nichts ueber heute ab.\n`
+  );
+}
+
 function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp", koerperAus = false, heuteAus: string | null = null): string {
   if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
   const recent = healthDays.slice(0, tiefe === "voll" ? VOLL_GESUNDHEIT_TAGE : 3);
@@ -1835,15 +1868,23 @@ export function buildAthleteContext(params: {
   const HEALTH_RENDER_DAYS = 21;
   // Im Chat gehoert der heutige Tag mit seinen Zaehlern in den fluechtigen
   // Block (siehe tagesZusatz); ohne fluechtigen Block bleibt er hier.
-  const heuteAus = ohneJetzt ? todayIsoIn(zeitzoneOderZurich(profile.timezone)) : null;
-  const health = compact
-    ? compactHealth(healthDays, tiefe, koerperAus, heuteAus)
-    : healthDays.length > 0
-      ? healthDays
-          .slice(0, HEALTH_RENDER_DAYS)
-          .map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus))
-          .join("\n") + gewichtsZeile(healthDays, koerperAus) + vo2maxZeile(healthDays)
-      : "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
+  const heuteIso = todayIsoIn(zeitzoneOderZurich(profile.timezone));
+  const heuteAus = ohneJetzt ? heuteIso : null;
+  // Die Frische wird gegen das ECHTE Heute geprueft, nicht gegen heuteAus —
+  // das ist nur im Chat gesetzt, und ausgerechnet die Morgennachricht (ohne
+  // fluechtigen Block) war der Pfad, auf dem wochenalte Werte als aktuell
+  // durchgingen. Vor beiden Zweigen, damit die Warnung ueber den Zeilen steht.
+  const frische = frischeHinweis(healthDays[0]?.date, heuteIso);
+  const health =
+    frische +
+    (compact
+      ? compactHealth(healthDays, tiefe, koerperAus, heuteAus)
+      : healthDays.length > 0
+        ? healthDays
+            .slice(0, HEALTH_RENDER_DAYS)
+            .map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus))
+            .join("\n") + gewichtsZeile(healthDays, koerperAus) + vo2maxZeile(healthDays)
+        : "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.");
 
   // Im Chat: die nächsten zwei Tage mit voller Ausführung, der Rest der Woche
   // nur mit Titel. Der Athlet fragt praktisch immer nach heute/morgen; für

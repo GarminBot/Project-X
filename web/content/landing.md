@@ -46,7 +46,7 @@ Nach einem Training kommt eine Einordnung dazu. Und wenn deine Erholungswerte ü
 | --- | --- |
 | Garmin | im Einsatz — Trainings, Schlaf, Ruhepuls, Kennzahlen der Uhr |
 | Strava | im Einsatz — neue Aktivitäten kommen per Benachrichtigung an |
-| Apple Health | im Einsatz — über Kurzbefehl oder Export-App |
+| Apple Health | im Einsatz — über die Sniixx-Sync-App auf dem iPhone (Beta, Installation über TestFlight) |
 | Kalender | im Einsatz — Apple und ICS-Abo; Google und Outlook sind gebaut, aber noch nicht in Betrieb |
 | Telegram | im Einsatz — Text, Sprachnachricht, Foto |
 | WHOOP, Oura, Polar | vorbereitet, noch bei keinem Athleten in Betrieb |

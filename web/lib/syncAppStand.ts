@@ -62,7 +62,12 @@ export function syncAppLage(stand: SyncAppStand): SyncAppLage {
     return {
       ton: "schlecht",
       kurz: `seit ${zeitspanne(stand.veraltetMin).replace(/^vor /, "")} nichts`,
-      satz: `Letzter Lauf ${stand.wann} (${werte}) — seither nichts mehr. Öffne die App einmal: wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder.`,
+      // Zwei Ursachen, zwei Raete — und die zweite kann der Athlet NICHT selbst
+      // beheben: TestFlight-Builds laufen 90 Tage nach dem Upload ab, danach
+      // startet die App gar nicht mehr. Bis zum 08.09.2026 stand hier nur der
+      // erste Rat ("oeffne die App einmal"), also genau das, was in diesem Fall
+      // unmoeglich ist — der Athlet suchte den Fehler bei sich (Audit).
+      satz: `Letzter Lauf ${stand.wann} (${werte}) — seither nichts mehr. Öffne die App einmal: wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist der Beta-Build abgelaufen (TestFlight-Builds gelten 90 Tage) — dann braucht es einen neuen Build vom Betreiber; melde dich, du kannst dort selbst nichts tun.`,
     };
   }
   if (stand.veraltetMin > SYNC_APP_GELB_MIN) {
