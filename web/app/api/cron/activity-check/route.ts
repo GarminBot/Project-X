@@ -41,6 +41,7 @@ import { internerAuthHeader } from "@/lib/internalAuth";
 import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, type ConnectionProvider } from "@/lib/repo";
 import { raeumeRechercheCache } from "@/lib/rechercheCache";
 import { pruefeRegistrierungen } from "@/lib/registrierungen";
+import { pruefeProbezeitMails } from "@/lib/probezeitMail";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN, merkeLauf } from "@/lib/heartbeat";
 import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
@@ -146,6 +147,18 @@ async function lauf(anfrageUrl: string) {
   // Funktion wirft nie — eine Diagnose darf den Hintergrund-Takt nicht
   // aufhalten.
   await pruefeRegistrierungen();
+
+  // Die zwei Mails zum Ende des freien Zugangs (lib/probezeitMail.ts).
+  //
+  // HIER und nicht im Athleten-Lauf darunter: dessen Kandidatenliste verlangt
+  // eine Geraeteverbindung, und ausgerechnet ein Athlet ohne Uhr muss per Mail
+  // erreicht werden. Ausserdem haengt dort alles an `darfProaktiv`, und die
+  // Probezeit-Sperre steht darin an erster Stelle — die Mail "dein Zugang ist
+  // zu Ende" waere von der Bedingung blockiert, die sie ausloest.
+  //
+  // Der Normalfall ist EINE Abfrage und danach reine Rechnung: an den
+  // allermeisten Tagen ist bei niemandem etwas faellig.
+  const probezeitMails = await pruefeProbezeitMails();
 
   const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000);
   const userIds = await getUserIdsForBackgroundWork();
@@ -382,6 +395,10 @@ async function lauf(anfrageUrl: string) {
     bahnen: k,
     bahnenGrund: kGrund,
     stravaBudget,
+    // Die Mails zum Ende des freien Zugangs. Steht hier, weil ein stiller
+    // Ausfall genau die Athleten traefe, die man nicht mehr erreicht — an den
+    // meisten Tagen ist gesendet=0 und das ist der Normalfall.
+    probezeitMails,
     alerted,
     // Fuer die Diagnose: reissen wir das Budget regelmaessig, steht hier eine
     // hohe Reserve neben einem hohen deferred — dann ist ein Durchgang zu

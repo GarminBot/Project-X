@@ -1213,6 +1213,11 @@ export default async function AdminPage({
                     ton={l.zweitmeinung.startsWith("erstellt") || l.zweitmeinung.startsWith("schon-da") ? "gut" : "warn"}
                   />
                 )}
+                {/* Die Mails zum Ende des freien Zugangs stehen NICHT hier:
+                    sie laufen als eigener Durchgang im Cron, nicht im
+                    Athleten-Lauf (lib/probezeitMail.ts). Sichtbar sind sie in
+                    der Karte "Ungefragt verschickt" als probezeit-warnung
+                    bzw. probezeit-ende. */}
                 <Zeile k="Nachhol-Sync gelaufen" v={l.synced ? "ja" : "nein (war aktuell genug)"} />
                 {/* Token-Verbrauch je proaktivem Pfad. WOZU: bis hierher war
                     "diese Pfade lesen nie aus dem Cache" eine RECHNUNG, keine

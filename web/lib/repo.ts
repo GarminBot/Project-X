@@ -3556,6 +3556,17 @@ export async function getVerbundeneApps(userId: string): Promise<Set<string>> {
   return new Set(rows.map((r) => r.provider));
 }
 
+/**
+ * Adresse und Name — fuer Mails, die NICHT der Athlet selbst ausgeloest hat
+ * (lib/probezeitMail.ts). Der Anmeldeweg hat die Adresse aus dem Formular;
+ * ein Hintergrund-Lauf hat nur die userId.
+ */
+export async function getUserMailKontakt(userId: string): Promise<{ email: string; name: string | null } | null> {
+  const [row] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!row?.email) return null;
+  return { email: row.email, name: row.name?.trim() || null };
+}
+
 /** Der Name aus users — fuer die Anrede in der Willkommensnachricht (lib/einrichtenAbschluss.ts). */
 export async function getUserName(userId: string): Promise<string | null> {
   const [row] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
@@ -5592,6 +5603,65 @@ export async function leseProbezeitAnker(
     freiDauerhaft: row.freiDauerhaft ?? false,
     abo: aboAusZeile(row),
   };
+}
+
+/**
+ * Alle Athleten, bei denen eine Probezeit-Mail ueberhaupt in Frage kommt —
+ * mit allem, was die Entscheidung braucht, in EINER Abfrage.
+ *
+ * WARUM EINE ABFRAGE UND NICHT EINE JE ATHLET: der Durchgang laeuft in jedem
+ * Cron-Tick (alle paar Minuten). Ein `leseProbezeitAnker` pro Athlet waeren bei
+ * 80 Konten 80 kleine Abfragen alle drei Minuten — genau die Sorte Last, die
+ * in der Egress-Runde vom 05./06.09. abgebaut wurde.
+ *
+ * Der SQL-Filter ist bewusst nur ein grober Vorfilter (Einrichtung fertig,
+ * nicht dauerhaft freigeschaltet). Die eigentliche Regel steht in
+ * lib/probezeitMail.ts und bleibt dort die einzige — eine zweite Fassung in
+ * SQL waere genau die Doppelung, die dieses Projekt an anderer Stelle schon
+ * Widersprueche gekostet hat.
+ */
+export async function leseProbezeitKandidaten(): Promise<
+  {
+    userId: string;
+    email: string;
+    name: string | null;
+    setupCompletedAt: Date | null;
+    timezone: string | null;
+    freiBis: Date | null;
+    freiDauerhaft: boolean;
+    abo: AboZustand;
+  }[]
+> {
+  const rows = await db
+    .select({
+      userId: athleteProfiles.userId,
+      email: users.email,
+      name: users.name,
+      setupCompletedAt: athleteProfiles.setupCompletedAt,
+      timezone: athleteProfiles.timezone,
+      freiBis: athleteProfiles.probezeitFreiBis,
+      freiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
+      ...ABO_SPALTEN,
+    })
+    .from(athleteProfiles)
+    .innerJoin(users, eq(users.id, athleteProfiles.userId))
+    .where(
+      and(
+        eq(athleteProfiles.coachIntroCompleted, true),
+        isNotNull(athleteProfiles.setupCompletedAt),
+        eq(athleteProfiles.probezeitFreiDauerhaft, false),
+      ),
+    );
+  return rows.map((row) => ({
+    userId: row.userId,
+    email: row.email,
+    name: row.name?.trim() || null,
+    setupCompletedAt: row.setupCompletedAt ?? null,
+    timezone: row.timezone ?? null,
+    freiBis: row.freiBis ?? null,
+    freiDauerhaft: row.freiDauerhaft ?? false,
+    abo: aboAusZeile(row),
+  }));
 }
 
 // ── ABO (lib/abo.ts, lib/stripeWebhook.ts) ────────────────────────────────

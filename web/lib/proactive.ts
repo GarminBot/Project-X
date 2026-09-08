@@ -315,6 +315,18 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     return out;
   }
 
+  // Die Mails zum Ende des freien Zugangs laufen NICHT hier, sondern als
+  // eigener Durchgang im Cron (lib/probezeitMail.ts, gerufen von
+  // app/api/cron/activity-check). Zwei Gruende, beide zwingend:
+  //
+  //  1. DIESE Liste verlangt eine Geraeteverbindung
+  //     (repo.getUserIdsForBackgroundWork). Ausgerechnet ein Athlet, der
+  //     nichts verbunden hat, wuerde hier nie auftauchen — und er ist der,
+  //     den man am ehesten per Mail erreichen muss.
+  //  2. Alles ab hier haengt an `darfProaktiv`, und dort steht die
+  //     Probezeit-Sperre an erster Stelle. Die Mail "dein Zugang ist zu Ende"
+  //     waere von genau der Bedingung blockiert, die sie ausloest.
+
   // ── Tresor-Zustand: EINMAL laden, an alle weiterreichen ──────────────────
   // Vorher lud jeder der drei Prüfschritte seine eigenen Daten — dieselben
   // Abfragen dreimal, und schlimmer: die Alarmliste wurde zweimal unabhängig
