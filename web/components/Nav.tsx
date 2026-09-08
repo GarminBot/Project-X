@@ -25,6 +25,11 @@ const LINKS = [
   { href: "/ernaehrung", label: "Ernährung" },
   { href: "/verbindungen", label: "Verbindungen" },
   { href: "/profil", label: "Profil" },
+  // Die AGB versprechen die Kuendigung "ueber die Abo-Seite in der App". Bis
+  // zum 08.09.2026 gab es die Seite nur per getippter Adresse und ueber einen
+  // Dashboard-Hinweis, der bei einem AKTIVEN Abo gar nicht erscheint — wer
+  // bezahlen oder kuendigen wollte, fand den Weg nicht (Audit).
+  { href: "/abo", label: "Abo" },
   { href: "/tools", label: "Tools" },
 ];
 

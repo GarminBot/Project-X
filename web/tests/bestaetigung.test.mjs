@@ -64,12 +64,25 @@ test("KEINE SACKGASSE: eine bekannte, unbestaetigte Adresse bekommt einen neuen 
   assert.ok(pruefung < status409, "der 409 steht vor der Pruefung und trifft damit auch unbestaetigte Konten");
 });
 
-test("die Einladung wird bei einer bekannten Adresse zurueckgegeben, bevor irgendetwas anderes passiert", () => {
+test("eine bekannte Adresse verbrennt nie einen Einladungscode", () => {
+  // Bis zum 08.09.2026 hielt dieser Test die MECHANIK fest (Code einloesen,
+  // dann bei bekannter Adresse zurueckgeben). Seither steht der Zweig fuer das
+  // unbestaetigte Konto VOR der Einladungspruefung — der Code wird dort gar
+  // nicht erst eingeloest, weil der Kunde nach dem ersten Versuch keinen
+  // gueltigen mehr hat (Audit: "registrier dich nochmal" endete mit 403).
+  // Geprueft wird jetzt die ZUSAGE, in beiden Zweigen.
   const src = code("app/api/auth/signup/route.ts");
-  const bekannt = src.indexOf("if (bekannt)");
-  const zurueck = src.indexOf("gibEinladungZurueck", bekannt);
-  const token = src.indexOf("neuerBestaetigungsToken", bekannt);
-  assert.ok(bekannt >= 0 && zurueck > bekannt && zurueck < token, "der Code wird nicht vor dem Neuversand freigegeben");
+  const nachschlagen = src.indexOf("const bekannt = await findUserByEmail(email);");
+  const neuversand = src.indexOf("neuerBestaetigungsToken(email, password, name)");
+  const einladung = src.indexOf("if (einladungNoetig()) {");
+  assert.ok(nachschlagen >= 0 && neuversand > nachschlagen, "der Neuversand fuer unbestaetigte Konten fehlt");
+  // Unbestaetigt: kein Code im Spiel — der Neuversand liegt vor der Einladungspruefung.
+  assert.ok(neuversand < einladung, "der Neuversand steht hinter der Einladungspruefung — ein verbrauchter Code sperrt den Kunden aus");
+  // Bestaetigt: der Code wurde eingeloest und wird VOR dem 409 zurueckgegeben.
+  const bekanntDanach = src.indexOf("if (bekannt) {", einladung);
+  const zurueck = src.indexOf("gibEinladungZurueck", bekanntDanach);
+  const status409 = src.indexOf("{ status: 409 }", bekanntDanach);
+  assert.ok(bekanntDanach > einladung && zurueck > bekanntDanach && zurueck < status409, "bei bekannter, bestaetigter Adresse wird der Code vor dem 409 nicht freigegeben");
 });
 
 test("die Bestaetigungs-Route loest mit verifyOtp ein — nicht ueber den PKCE-Weg", () => {

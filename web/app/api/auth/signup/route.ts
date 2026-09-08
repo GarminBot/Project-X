@@ -46,6 +46,42 @@ export async function POST(req: Request) {
       );
     }
 
+    // ── DIE ADRESSE IST SCHON BEKANNT, ABER NIE BESTAETIGT ────────────────
+    //
+    // Das ist fast immer dieselbe Person, bei der die erste Mail nicht ankam
+    // (Spam-Ordner, Firmen-Quarantaene, Link abgelaufen). Ihr Einladungscode
+    // ist VERBRAUCHT — er wurde beim ersten Versuch eingeloest. Stand die
+    // Einladungspruefung vor diesem Zweig, endete jede erneute Registrierung
+    // mit 403 "Code schon benutzt" — und die Oberflaeche riet ihr genau das:
+    // "registrier dich einfach nochmal". Eine Sackgasse ohne Ausgang, die nur
+    // der Betreiber mit einem zweiten Code oeffnen konnte (am 08.09.2026 im
+    // Audit gefunden, bevor ein Kunde hineinlief).
+    //
+    // Deshalb steht dieser Zweig VOR der Einladungspruefung: wer ein
+    // unbestaetigtes Konto hat, bekommt einen neuen Link — ohne Code. Das
+    // oeffnet nichts: die Mail geht an die Adresse, die das Konto traegt, und
+    // die Drossel oben zaehlt weiter. Der neue Token entwertet den alten
+    // (gemessen), sonst waeren nach mehreren Anlaeufen mehrere Links gueltig.
+    // Dass dabei das Passwort neu gesetzt wird, ist Absicht: wer sich
+    // "nochmal registriert", tippt es ohnehin neu ein.
+    //
+    // Ein BESTAETIGTES Konto wird hier bewusst NICHT erkannt — es laeuft
+    // weiter durch die Einladungspruefung und antwortet erst danach 409.
+    // Sonst liesse sich ohne Code abfragen, welche Adressen ein Konto haben.
+    const bekannt = await findUserByEmail(email);
+    const bestaetigt = bekannt && mailVersandKonfiguriert() ? await istAdresseBestaetigt(bekannt.id) : true;
+    if (bekannt && bestaetigt === false) {
+      const token = await neuerBestaetigungsToken(email, password, name);
+      if (token) {
+        const versand = await sendeMail({
+          an: bekannt.email,
+          ...bestaetigungsMail(bekannt.name || name, bestaetigungsLink(token)),
+        });
+        if (!versand.ok) console.error("Bestaetigungsmail (erneut) nicht zugestellt:", versand.fehler);
+      }
+      return Response.json({ ok: true, postfach: true, email: bekannt.email });
+    }
+
     // ── EINLADUNGSCODE ────────────────────────────────────────────────────
     //
     // Eingeloest wird VOR dem Anlegen und atomar: zwei gleichzeitige
@@ -62,36 +98,10 @@ export async function POST(req: Request) {
       eingeloest = invite;
     }
 
-    // ── DIE ADRESSE IST SCHON BEKANNT ─────────────────────────────────────
-    //
-    // Mit Bestaetigungspflicht ist das nicht mehr zwingend ein Fehler, sondern
-    // meistens dieselbe Person, bei der die erste Mail nicht ankam (Tippfehler
-    // im Postfach, Spam-Ordner). Ein 409 waere fuer sie eine vierfache
-    // Sackgasse: keine Anmeldung (email_not_confirmed), keine erneute
-    // Registrierung (409), kein Reset (der Link ginge an dieselbe unerreichbare
-    // Adresse) und der Einladungscode ist verbraucht.
-    //
-    // Deshalb: bei einem UNBESTAETIGTEN Konto erzeugen wir einen neuen Link und
-    // schicken ihn — die Antwort ist dieselbe wie bei einer frischen
-    // Registrierung. Das schliesst nebenbei ein bestehendes Leck: der 409
-    // verraet heute, dass eine Adresse ein Konto hat.
-    const bekannt = await findUserByEmail(email);
+    // Bekannt und bestaetigt: der 409 bleibt — aber erst HINTER der
+    // Einladungspruefung, damit er ohne gueltigen Code nicht erreichbar ist.
     if (bekannt) {
       if (eingeloest) await gibEinladungZurueck(eingeloest);
-      const bestaetigt = mailVersandKonfiguriert() ? await istAdresseBestaetigt(bekannt.id) : true;
-      if (bestaetigt === false) {
-        // Der neue Token entwertet den alten (gemessen). Das ist gewollt:
-        // sonst waeren nach mehreren Anlaeufen mehrere Links gueltig.
-        const token = await neuerBestaetigungsToken(email, password, name);
-        if (token) {
-          const versand = await sendeMail({
-            an: bekannt.email,
-            ...bestaetigungsMail(bekannt.name || name, bestaetigungsLink(token)),
-          });
-          if (!versand.ok) console.error("Bestaetigungsmail (erneut) nicht zugestellt:", versand.fehler);
-        }
-        return Response.json({ ok: true, postfach: true, email: bekannt.email });
-      }
       return Response.json({ error: "Diese E-Mail-Adresse ist bereits registriert." }, { status: 409 });
     }
 

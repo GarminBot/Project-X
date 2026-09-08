@@ -25,7 +25,7 @@ import {
 } from "@/lib/repo";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
-import { hinweisAnzeigen, probezeitLage, probezeitText } from "@/lib/probezeit";
+import { hinweisAnzeigen, probezeitFuer, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { currentHourZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { dauerText } from "@/lib/zeitformat";
 import { getWeather } from "@/lib/weather";
@@ -175,7 +175,18 @@ export default async function Dashboard({
   // D4a: Restlaufzeit ab Tag 23, D3a: Sperre nach Tag 30 — beides nur mit
   // COACH_PROBEZEIT_AKTIV (lib/probezeit.ts); ohne den Schalter bleibt der
   // Hinweis weg, sonst laesen die Bestandskonten heute schon "abgelaufen".
-  const probezeit = probezeitLage({ setupCompletedAt: profile.setupCompletedAt, timezone: profile.timezone });
+  //
+  // DERSELBE ANKER WIE DIE SPERREN. Bis zum 08.09.2026 rechnete das Dashboard
+  // die Lage nur aus setup_completed_at und Zeitzone — ohne Abo, ohne
+  // Freischaltung. Der Zustand "abo" konnte hier nie entstehen, obwohl die
+  // Zeile unten dafuer gebaut ist: ein ZAHLENDER Kunde haette nach dem
+  // Scharfschalten in Rot "Probezeit abgelaufen — der Coach pausiert" gelesen,
+  // waehrend der Coach normal antwortet; die vier freigeschalteten Konten
+  // ebenso. probezeitFuer() liest, was auch darfChatten() und darfProaktiv()
+  // lesen (lib/repo.ts leseProbezeitAnker) — eine Aufloesung, nicht zwei.
+  const probezeit =
+    (await probezeitFuer(user.sub)) ??
+    probezeitLage({ setupCompletedAt: profile.setupCompletedAt, timezone: profile.timezone });
   const probezeitHinweis = hinweisAnzeigen(probezeit);
   const readiness = computeReadiness(
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
