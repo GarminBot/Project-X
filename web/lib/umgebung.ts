@@ -156,6 +156,12 @@ export const VARIABLEN = [
     "Ohne sie lassen sich keine Konten anlegen oder löschen.",
     beginntMit("sb_secret_"),
   ),
+  eintrag(
+    "SUPABASE_ZUGANG_GESPALTEN_OK",
+    "Anmeldung",
+    "feinjustierung",
+    "Notausgang: erlaubt schreibende Konto-Aufrufe, obwohl die Datenbank lokal und Supabase gehostet ist. Gehört NUR in eine Entwickler-Umgebung — in Produktion niemals gesetzt.",
+  ),
 
   // ── Sprachmodell ─────────────────────────────────────────────────────────
   eintrag(

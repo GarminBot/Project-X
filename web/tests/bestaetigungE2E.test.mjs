@@ -31,6 +31,12 @@ process.env.MAIL_ABSENDER = "Sniixx Test <test@sniixx.example>";
 process.env.APP_URL = "http://localhost:3000";
 // Damit die Registrierung ohne Einladungscode durchgeht.
 process.env.COACH_INVITE_REQUIRED = "0";
+// DIESER TEST IST DIE AUSNAHME, gegen die lib/supabase/gespalten.ts sonst
+// sperrt: lokale Datenbank (oben erzwungen) plus das gehostete
+// Supabase-Projekt. Genau diese Kombination legt echte Logins an — hier ist
+// das gewollt und der Test raeumt sie am Ende wieder ab. Ueberall sonst ist es
+// die Falle, die am 08.09.2026 gefunden wurde.
+process.env.SUPABASE_ZUGANG_GESPALTEN_OK = "1";
 
 const echtesFetch = globalThis.fetch;
 /** Was "verschickt" wurde. */
