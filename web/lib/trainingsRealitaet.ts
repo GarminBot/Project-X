@@ -215,13 +215,59 @@ const BAND_TEXT: Record<Band, string> = {
  * Bewusst NUR Zahlen, keine Wertung: das Modell soll daran kalibrieren, nicht
  * eine fertige Meinung uebernehmen.
  */
-export function renderTrainingsRealitaet(r: TrainingsRealitaet): string {
+/**
+ * Woher die Vorgeschichte kommen DARF.
+ *
+ * ── DER VORFALL, DER DAS NOETIG MACHT (08.09.2026) ─────────────────────────
+ *
+ * Ein Konto war zehn Minuten alt, hatte null aufgezeichnete Einheiten — und
+ * der erzeugte Plan schrieb woertlich "Erste dokumentierte Einheit NACH DER
+ * PAUSE" und "WOCHE 12 deiner Vorbereitung". Beides frei erfunden: es gab
+ * weder eine Pause noch elf Wochen davor.
+ *
+ * Das ist die teuerste Sorte Fehler in diesem Produkt, weil sie nicht wie
+ * einer aussieht: der Text liest sich kompetent, und der Athlet glaubt, der
+ * Coach kenne seine Vorgeschichte. Ab dann traut er auch den Zahlen, die
+ * daneben stehen.
+ *
+ * Deshalb steht die Datenlage jetzt AUSDRUECKLICH im Kontext — mit den zwei
+ * Angaben, aus denen sich eine Vorgeschichte ueberhaupt ableiten liesse.
+ */
+export type Datenlage = {
+  /** Wie lange der Athlet dieses Konto hat. null = unbekannt. */
+  mitgliedSeitTagen: number | null;
+  /** Datum der aeltesten aufgezeichneten Einheit (ISO). null = es gibt keine. */
+  ersteEinheit: string | null;
+};
+
+const KEINE_ERFINDUNG =
+  "VORGESCHICHTE NUR AUS DIESEN ZAHLEN: Schreib nichts ueber frueheres Training, " +
+  "das hier nicht steht. Keine „Pause“, kein „Wiedereinstieg“, keine „Woche X deiner " +
+  "Vorbereitung“, kein frueherer Block, keine vergangene Verletzung — ausser es steht " +
+  "woertlich im Kontext. Im Zweifel gar keine Aussage ueber die Vergangenheit.";
+
+export function renderTrainingsRealitaet(r: TrainingsRealitaet, lage?: Datenlage): string {
+  const dabei =
+    lage?.mitgliedSeitTagen != null
+      ? `Der Athlet hat dieses Konto seit ${lage.mitgliedSeitTagen} Tag${lage.mitgliedSeitTagen === 1 ? "" : "en"}.`
+      : "";
   if (r.einheiten === 0) {
-    return "## Reale Trainingsrealitaet\nKeine aufgezeichneten Einheiten in den letzten 8 Wochen — es gibt nichts zu kalibrieren. Bleib bei den formalen Zonen und sag dem Athleten, dass die Zahlen ohne Daten Richtwerte sind.";
+    return [
+      "## Reale Trainingsrealitaet",
+      `KEINE aufgezeichnete Vorgeschichte: null Einheiten in den letzten 8 Wochen.${dabei ? ` ${dabei}` : ""}`,
+      "Es gibt nichts zu kalibrieren. Bleib bei den formalen Zonen und sag dem Athleten offen, dass die Zahlen ohne Daten Richtwerte sind und ihr sie nachzieht, sobald die ersten Einheiten da sind.",
+      `Das hier ist seine ERSTE Trainingswoche mit dir — nicht die Fortsetzung von irgendetwas. ${KEINE_ERFINDUNG}`,
+    ].join("\n");
   }
   const zeilen = [
     "## Reale Trainingsrealitaet (Kalibrierung, letzte 8 Wochen)",
-    `${r.einheiten} Einheiten, ${r.minutenProWoche} Min/Woche im Schnitt, laengste Einheit ${r.laengsteEinheitMin} Min.`,
+    [
+      `${r.einheiten} Einheiten, ${r.minutenProWoche} Min/Woche im Schnitt, laengste Einheit ${r.laengsteEinheitMin} Min.`,
+      lage?.ersteEinheit ? `Aelteste aufgezeichnete Einheit: ${lage.ersteEinheit}.` : "",
+      dabei,
+    ]
+      .filter(Boolean)
+      .join(" "),
   ];
   for (const g of r.gruppen) {
     const teile: string[] = [`${g.anzahl}x`];
@@ -233,6 +279,7 @@ export function renderTrainingsRealitaet(r: TrainingsRealitaet): string {
   }
   zeilen.push(
     "",
+    KEINE_ERFINDUNG,
     "SO BENUTZT DU DAS: Die Wissenschaft bestimmt die STRUKTUR (welche Einheit wann), diese Zahlen bestimmen die KALIBRIERUNG (welche Pace, welcher Puls, wie lang).",
     `Ein Zielband, das mehr als 10-15 % von der passenden Median-Zeile abweicht, ist falsch — nimm die reale Zahl oder schlag einen Retest vor (R-39). Gib NIE eine Formel-Zone aus, die der Athlet seit Wochen nicht laeuft.`,
     `Das Wochenvolumen knuepft an ${r.minutenProWoche} Min/Woche an, nicht an einer Standard-Einstiegswoche. Hoechstens +10 % pro Woche.`,

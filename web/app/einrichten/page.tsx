@@ -24,6 +24,8 @@ import { dispatchProactiveCheck } from "@/lib/proactive";
 import { verbindungsStatusFuer, verbundeneQuellen } from "@/lib/verbindungsStatus";
 import { classifySport } from "@/lib/trainingLoad";
 import { eingabenAusHistorie } from "@/lib/levelRule";
+import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
+import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { SPORTS, type Level } from "@/lib/framework";
 import { COACH_STIL_ANZEIGE } from "@/lib/coachStil";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "@/lib/time";
@@ -292,12 +294,18 @@ async function Inhalt({
     }
 
     case "abschluss": {
-      const [status, races, memory, gewicht] = await Promise.all([
+      const [status, races, memory, gewicht, einheiten] = await Promise.all([
         verbindungsStatusFuer(userId),
         getRaces(userId),
         getMemoryEntries(userId),
         getLatestWeight(userId),
+        // Was der Sync gebracht hat, der beim Verbinden im Schritt 1 gestartet
+        // ist. Er lief parallel zu den Schritten 2-9; hier zeigen wir dem
+        // Athleten, was sein Coach daraus WEISS — statt nur, was er ihm
+        // erzaehlt hat. Faellt er aus, steht dort schlicht die Geraeteliste.
+        getActivities(userId, LAST_ZEILEN).catch(() => []),
       ]);
+      const gelesen = berechneTrainingsRealitaet(einheiten, profile.performanceSettings, heute);
       const quellen = verbundeneQuellen(status);
       const sportName = (id: string) => SPORTS.find((s) => s.id === id)?.label ?? id;
       const levelName = LEVELS.find((l) => l.id === profile.level)?.label ?? profile.level;
@@ -310,7 +318,17 @@ async function Inhalt({
         profile.sex === "m" ? "männlich" : profile.sex === "w" ? "weiblich" : null,
       ].filter(Boolean);
       const zeilen: Zeile[] = [
-        { schritt: "geraete", label: "Geräte", wert: quellen.length > 0 ? quellen.map((q) => ANBIETER_NAMEN[q] ?? q).join(", ") : "noch keins verbunden" },
+        {
+          schritt: "geraete",
+          label: "Geräte",
+          wert:
+            quellen.length === 0
+              ? "noch keins verbunden"
+              : quellen.map((q) => ANBIETER_NAMEN[q] ?? q).join(", ") +
+                (gelesen.einheiten > 0
+                  ? ` · ${gelesen.einheiten} Einheiten der letzten 8 Wochen gelesen, ${gelesen.minutenProWoche} Min/Woche`
+                  : " · Daten noch unterwegs"),
+        },
         { schritt: "koerper", label: "Über dich", wert: koerper.length > 0 ? koerper.join(" · ") : "keine Angaben" },
         {
           schritt: "sport",

@@ -2801,7 +2801,20 @@ ${
   // Block im gecachten Prefix, der sich mit jeder synchronisierten Einheit
   // aendert — und die Zahlen braucht dort niemand, weil der Chat keine
   // Zielbaender erzeugt.
-  compact ? "" : `\n${renderTrainingsRealitaet(realitaet!)}\n${renderChecklist(checkliste!)}\n`
+  compact
+    ? ""
+    : `\n${renderTrainingsRealitaet(realitaet!, {
+        // Die zwei Angaben, aus denen sich eine Vorgeschichte ueberhaupt
+        // ableiten liesse — sonst erfindet das Modell eine (belegt: "Woche 12
+        // deiner Vorbereitung" bei einem zehn Minuten alten Konto).
+        mitgliedSeitTagen: profile.memberSince
+          ? Math.max(0, Math.floor((Date.now() - new Date(profile.memberSince).getTime()) / 86400_000))
+          : null,
+        ersteEinheit: einheiten.reduce<string | null>(
+          (aeltest, a) => (a.date && (!aeltest || a.date < aeltest) ? a.date : aeltest),
+          null,
+        ),
+      })}\n${renderChecklist(checkliste!)}\n`
 }${
   // ── ÄRZTLICHE EINSCHRÄNKUNGEN — IN BEIDEN MODI ───────────────────────────
   //

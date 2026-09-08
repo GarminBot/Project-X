@@ -27,6 +27,7 @@ import {
   addCoachMessage,
   claimNotification,
   confirmNotification,
+  getActivities,
   getAthleteProfile,
   getMemoryEntries,
   getRaces,
@@ -35,6 +36,9 @@ import {
 } from "./repo";
 import { verbindungsStatusFuer, verbundeneQuellen } from "./verbindungsStatus";
 import { QUELLE_ONBOARDING } from "./einrichtenGesundheit";
+import { vorname as vornameAus } from "./vorname";
+import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
+import { LAST_ZEILEN } from "./trainingLoad";
 
 export const WILLKOMMEN_ART = "willkommen";
 export const WILLKOMMEN_SCHLUESSEL = "einmal";
@@ -64,6 +68,16 @@ export type Fakten = {
   gemerkt: number;
   /** Ein mitgebrachter Plan liegt im Gedaechtnis. */
   fremdplan: boolean;
+  /**
+   * Was der Erst-Sync gefunden hat — die Begruendung fuers Athletenprofil.
+   *
+   * Der Sync startet, sobald ein Geraet verbunden ist (dispatchProactiveCheck
+   * in app/einrichten/page.tsx) und laeuft parallel zu den restlichen
+   * Schritten. Bis hierher ist er meist durch: der Athlet sieht am Ende, was
+   * sein Coach ueber ihn WEISS, statt nur, was er ihm erzaehlt hat.
+   * null = kein Geraet verbunden oder noch nichts angekommen.
+   */
+  datenlage: { einheiten: number; minutenProWoche: number; laengsteMin: number } | null;
 };
 
 const ANBIETER: Record<string, string> = {
@@ -108,6 +122,12 @@ export function baueFaktenblock(f: Fakten): string {
         : `- Wochenstunden: etwa ${f.wochenstunden} Stunden`,
     f.skelettWortlaut ? `- Feste Tage: ${f.skelettWortlaut}` : "- Feste Tage: keine",
     f.geraete.length > 0 ? `- Verbunden: ${f.geraete.map((g) => ANBIETER[g] ?? g).join(", ")}` : "- Verbunden: noch kein Geraet",
+    // Nur wenn wirklich etwas angekommen ist. Ohne Daten steht hier NICHTS —
+    // eine Zeile "0 Einheiten" laedt dazu ein, daraus eine Vorgeschichte zu
+    // basteln ("nach deiner Pause"), und genau das soll nicht passieren.
+    f.datenlage
+      ? `- Aus den verbundenen Geraeten gelesen: ${f.datenlage.einheiten} Einheiten der letzten 8 Wochen, im Schnitt ${f.datenlage.minutenProWoche} Min pro Woche, laengste ${f.datenlage.laengsteMin} Min`
+      : "- Aus den Geraeten gelesen: noch nichts (kein Geraet verbunden oder die Daten sind noch unterwegs)",
     f.morgengruss.aktiv
       ? `- Morgengruss: ja${f.morgengruss.zeit ? `, fruehestens ab ${f.morgengruss.zeit} Uhr` : ", sobald er wach ist"}`
       : "- Morgengruss: nein",
@@ -137,7 +157,7 @@ export type WillkommenErgebnis = {
 
 /** Fakten aus der Datenbank sammeln — getrennt, damit die Zusammenfassung dieselben nutzen kann. */
 export async function sammleFakten(userId: string, vornameRueckfall: string): Promise<Fakten> {
-  const [profile, races, status, memory, dbName] = await Promise.all([
+  const [profile, races, status, memory, dbName, einheiten] = await Promise.all([
     getAthleteProfile(userId),
     getRaces(userId),
     verbindungsStatusFuer(userId),
@@ -146,9 +166,14 @@ export async function sammleFakten(userId: string, vornameRueckfall: string): Pr
     // den Namen vom Anmelden, und der kann seither auf /profil geaendert
     // worden sein. Erster Vorname reicht fuer die Anrede.
     getUserName(userId).catch(() => null),
+    // Was der parallel laufende Erst-Sync bis hierher geliefert hat. Faellt er
+    // aus, ist das kein Grund, den Abschluss scheitern zu lassen — dann steht
+    // im Faktenblock eben "noch nichts".
+    getActivities(userId, LAST_ZEILEN).catch(() => []),
   ]);
   const heute = new Date().toISOString().slice(0, 10);
-  const vorname = ((dbName ?? vornameRueckfall) || "").trim().split(/\s+/)[0] ?? "";
+  const vorname = vornameAus(dbName ?? vornameRueckfall);
+  const realitaet = berechneTrainingsRealitaet(einheiten, profile.performanceSettings, heute);
   return {
     vorname,
     coachName: nameFuerStil(stilFuer(profile).style),
@@ -169,6 +194,9 @@ export async function sammleFakten(userId: string, vornameRueckfall: string): Pr
     telegram: status.telegram?.verbunden ?? false,
     gemerkt: memory.filter((m) => m.source === QUELLE_ONBOARDING).length,
     fremdplan: memory.some((m) => /^(pdf|phaseplan|plan):/.test(m.source)),
+    datenlage: realitaet.einheiten > 0
+      ? { einheiten: realitaet.einheiten, minutenProWoche: realitaet.minutenProWoche, laengsteMin: realitaet.laengsteEinheitMin }
+      : null,
   };
 }
 
