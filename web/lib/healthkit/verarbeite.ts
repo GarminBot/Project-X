@@ -19,6 +19,7 @@ import type { Abgelehnt, ProtokollEintrag, SyncBatch, SyncSample } from "./batch
 import { loescheSamples, merkeSyncState, speichereSamples } from "./tresor";
 import { abbildeTage, abbildeWorkouts, betroffeneTage, externalIdFuer, istWorkoutTyp } from "./abbildung";
 import { ergaenzeStammdaten } from "./stammdaten";
+import { ergaenzeEinheitenAusTresor } from "./einheitVerknuepfung";
 
 export type SyncAntwort = {
   ok: true;
@@ -109,6 +110,13 @@ export async function verarbeiteSyncBatch(userId: string, batch: SyncBatch, vora
     abbildbar.filter((s) => istWorkoutTyp(s.type)),
     batch.device.tzOffsetMin,
   );
+  // Anstrengung und Laufdynamik an die Einheit — in beide Richtungen, weil
+  // Workout und Werte in verschiedenen Stuecken ankommen (siehe Modul).
+  try {
+    await ergaenzeEinheitenAusTresor(userId, abbildbar, batch.device.tzOffsetMin);
+  } catch (err) {
+    console.error(`HealthKit: Einheiten-Verknuepfung fuer ${userId} fehlgeschlagen:`, err);
+  }
   for (const g of geloescht) {
     if (!istWorkoutTyp(g.type)) continue;
     try {

@@ -15,7 +15,7 @@
 //
 // Alles nach Athlet gefiltert, nichts geschrieben.
 
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { healthkitSamples, healthkitSeries, healthkitSyncState } from "@/db/schema";
 
@@ -75,4 +75,42 @@ export async function samplesFuer(userId: string, type: string, von: Date, bis: 
     .where(and(eq(healthkitSamples.userId, userId), eq(healthkitSamples.type, type), gte(healthkitSamples.endAt, von), lte(healthkitSamples.startAt, bis)))
     .orderBy(desc(healthkitSamples.startAt))
     .limit(limit);
+}
+
+/**
+ * Rohzeilen MEHRERER Typen in einem Zeitfenster — fuer die Verknuepfung mit
+ * einer Einheit (lib/healthkit/einheitVerknuepfung.ts). Eine Abfrage statt
+ * einer je Typ. Uebersprungene Zeilen (skip_reason, D3) bleiben draussen.
+ */
+export async function samplesImFenster(
+  userId: string,
+  types: readonly string[],
+  von: Date,
+  bis: Date,
+): Promise<(SampleZeile & { type: string })[]> {
+  if (types.length === 0) return [];
+  return db
+    .select({
+      type: healthkitSamples.type,
+      startAt: healthkitSamples.startAt,
+      endAt: healthkitSamples.endAt,
+      value: healthkitSamples.value,
+      unit: healthkitSamples.unit,
+      categoryValue: healthkitSamples.categoryValue,
+      sourceName: healthkitSamples.sourceName,
+      metadata: healthkitSamples.metadata,
+      skipReason: healthkitSamples.skipReason,
+    })
+    .from(healthkitSamples)
+    .where(
+      and(
+        eq(healthkitSamples.userId, userId),
+        inArray(healthkitSamples.type, [...types]),
+        gte(healthkitSamples.startAt, von),
+        lte(healthkitSamples.startAt, bis),
+        sql`${healthkitSamples.skipReason} is null`,
+      ),
+    )
+    .orderBy(asc(healthkitSamples.startAt))
+    .limit(5000);
 }

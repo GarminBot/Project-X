@@ -396,3 +396,56 @@ test("Kaskade: Konto loeschen laesst in keiner der drei Tabellen etwas zurueck",
     assert.equal(await zaehle(t, userId), 0);
   }
 });
+
+test("Workout: Kalorien in der Spalte, Detailansicht mit Herkunft und Runden — und die Anstrengung aus einem SPAETEREN Stueck wird RPE", async () => {
+  const userId = await konto();
+  try {
+    // Ein Lauf mit Verlauf (5 km bei 5:00/km, Puls steigend) und den vier
+    // Feldern, die bis zum 08.09. verworfen wurden.
+    const n = 300;
+    const verlauf = {
+      schrittSek: 5,
+      startAt: "2026-09-05T06:00:00Z",
+      reihen: { distance: Array.from({ length: n }, () => 1000 / 60), heartRate: Array.from({ length: n }, (_, i) => (i < 150 ? 140 : 150)) },
+    };
+    const wo = s("HKWorkoutTypeIdentifier", "2026-09-05T06:00:00Z", "2026-09-05T06:25:00Z", {
+      workout: { activityType: 37, durationSec: 1500, distanceM: 5000, energyKcal: 410, avgHr: 145, maxHr: 168, elevationM: 62, verlauf },
+    });
+    const b1 = batch([wo]);
+    await verarbeiteSyncBatch(userId, b1.batch, b1.abgelehnt);
+    let [akt] = await db.select().from(activities).where(eq(activities.userId, userId));
+    assert.equal(akt.calories, 410, "activities.calories aus energyKcal");
+    assert.equal(akt.garminDetail.quelle, "Apple Health");
+    assert.equal(akt.garminDetail.maxHr, 168);
+    assert.equal(akt.garminDetail.hoehenmeter, 62);
+    assert.equal(akt.garminDetail.kalorien, 410);
+    assert.equal(akt.garminDetail.runden.length, 5, "Kilometer-Runden aus dem Verlauf");
+    assert.ok(akt.garminDetail.runden[0].puls < akt.garminDetail.runden[4].puls);
+    assert.ok(akt.garminDetailAt instanceof Date, "erledigt — kein Abrufpfad holt hier nach");
+    assert.equal(akt.rpe, null);
+
+    // Naechster Lauf der App, eigenes Stueck: die in Fitness eingegebene
+    // Anstrengung und Apples Schaetzung, mit dem Workout-Intervall als Zeit.
+    const b2 = batch([
+      s(Q + "WorkoutEffortScore", "2026-09-05T06:00:00Z", "2026-09-05T06:25:00Z", { value: 7, unit: "count", sourceBundle: "com.apple.Fitness", sourceName: "Fitness" }),
+      s(Q + "EstimatedWorkoutEffortScore", "2026-09-05T06:00:00Z", "2026-09-05T06:25:00Z", { value: 6.2, unit: "count" }),
+      s(Q + "RunningGroundContactTime", "2026-09-05T06:10:00Z", "2026-09-05T06:10:05Z", { value: 248, unit: "ms" }),
+    ]);
+    await verarbeiteSyncBatch(userId, b2.batch, b2.abgelehnt);
+    [akt] = await db.select().from(activities).where(eq(activities.userId, userId));
+    assert.equal(akt.rpe, 7, "die eingegebene Anstrengung ist das RPE");
+    assert.equal(akt.garminDetail.anstrengungGeschaetzt, 6.2);
+    assert.equal(akt.garminDetail.bodenkontaktMs, 248);
+    assert.equal(akt.garminDetail.runden.length, 5, "das bestehende Detail bleibt beim Verknuepfen erhalten");
+    assert.equal(akt.calories, 410);
+
+    // Eine Chat-Antwort schlaegt die Uhr: rpe 8 gesetzt, ein erneuter Upload
+    // desselben Effort-Samples ueberschreibt sie nicht.
+    await db.update(activities).set({ rpe: 8 }).where(eq(activities.id, akt.id));
+    await verarbeiteSyncBatch(userId, b2.batch, b2.abgelehnt);
+    [akt] = await db.select().from(activities).where(eq(activities.userId, userId));
+    assert.equal(akt.rpe, 8);
+  } finally {
+    await weg(userId);
+  }
+});

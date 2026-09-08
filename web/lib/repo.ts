@@ -1328,6 +1328,27 @@ export async function getActivitiesOhneDetail(userId: string, limit = 3) {
     .limit(limit);
 }
 
+/**
+ * Apple-Einheiten dieser Tage — fuer die Verknuepfung mit Werten, die HealthKit
+ * als EIGENE Samples liefert (Anstrengung, Laufdynamik; lib/healthkit/
+ * einheitVerknuepfung.ts). Schmal: nur, was die Fensterrechnung und das
+ * Zusammenfuehren brauchen.
+ */
+export async function getAppleActivitiesFuerTage(userId: string, dates: string[]) {
+  if (dates.length === 0) return [];
+  return db
+    .select({
+      externalId: activitiesTable.externalId,
+      date: activitiesTable.date,
+      startedAt: activitiesTable.startedAt,
+      durationMin: activitiesTable.durationMin,
+      garminDetail: activitiesTable.garminDetail,
+      rpe: activitiesTable.rpe,
+    })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, "Apple Health"), inArray(activitiesTable.date, [...new Set(dates)])));
+}
+
 // ── Strava-Segmente pro Einheit (activities.stravaSegments) ────────────────
 //
 // Gleiches Muster wie beim Garmin-Detail: einmal holen, dann nie wieder. Die
