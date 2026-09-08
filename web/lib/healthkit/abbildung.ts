@@ -75,7 +75,7 @@ export function tagesgrenzen(date: string, tzOffsetMin: number): { start: Date; 
 }
 
 /** Abbildungen, die NICHT ueber die Tagesprojektion laufen. */
-const NICHT_TAGES: ReadonlySet<HkAbbildung> = new Set<HkAbbildung>(["workout", "einheit", "stammdaten"]);
+const NICHT_TAGES: ReadonlySet<HkAbbildung> = new Set<HkAbbildung>(["workout", "einheit", "stammdaten", "zyklusMarker"]);
 const ABBILDUNG_VON_TYP: ReadonlyMap<string, HkAbbildung> = new Map(
   HK_TYPEN.filter((t) => t.abbildung && !NICHT_TAGES.has(t.abbildung)).map((t) => [t.id, t.abbildung as HkAbbildung]),
 );

@@ -64,6 +64,8 @@ export type HkAbbildung =
   | "einheit"
   /** Profil-Stammdaten (lib/healthkit/stammdaten.ts). */
   | "stammdaten"
+  /** Zyklus-Kategorien -> RED-S-Zyklussignal und Kontext (lib/zyklusMarker.ts, direkt aus dem Tresor). */
+  | "zyklusMarker"
   | "workout";
 
 export type HkTyp = {
@@ -85,6 +87,14 @@ export type HkTyp = {
    */
   zyklus: boolean;
   abbildung?: HkAbbildung;
+  /**
+   * NUR fuer Typen ohne Abbildung: warum der Wert bewusst nirgends in
+   * health_metrics/activities/meals landet und allein ueber get_health_samples
+   * erreichbar bleibt. Jeder Typ hat entweder eine Abbildung oder diesen Grund
+   * — ein Waechter-Test (tests/healthkitTypen.test.mjs) haelt das fest, damit
+   * ein neuer Typ nicht still ungenutzt im Tresor liegt.
+   */
+  verwendung?: string;
 };
 
 /** Diagnosefenster fuer Hochfrequenz-Rohwerte — eine Zahl, bewusst hier. */
@@ -106,53 +116,57 @@ function cat(name: string, abbildung?: HkAbbildung, zyklus = false): HkTyp {
 function ch(name: string): HkTyp {
   return { id: X + name, familie: "characteristic", klasse: "charakteristik", einheit: null, rohFristTage: null, zyklus: false };
 }
+/** Bewusst nur im Werkzeug — mit dem Grund, der die Entscheidung traegt. */
+function werkzeug(typ: HkTyp, grund: string): HkTyp {
+  return { ...typ, verwendung: grund };
+}
 
 export const HK_TYPEN: readonly HkTyp[] = [
   // ── Hochfrequenz: Aktivitaet und Kreislauf im Tagesverlauf ────────────────
   hf("StepCount", "count", "steps"),
-  hf("DistanceWalkingRunning", "m"),
-  hf("DistanceCycling", "m"),
-  hf("DistanceSwimming", "m"),
-  hf("DistanceWheelchair", "m"),
-  hf("DistanceDownhillSnowSports", "m"),
-  hf("DistanceRowing", "m"),
-  hf("DistancePaddleSports", "m"),
-  hf("DistanceSkatingSports", "m"),
-  hf("DistanceCrossCountrySkiing", "m"),
+  hf("DistanceWalkingRunning", "m", "einheit"),
+  hf("DistanceCycling", "m", "einheit"),
+  werkzeug(hf("DistanceSwimming", "m"), "Distanz steckt in der Einheit (Workout, distanceM) und in den Stundenwerten; als eigener Tageswert waere sie eine zweite Zaehlung."),
+  werkzeug(hf("DistanceWheelchair", "m"), "Distanz steckt in der Einheit (Workout, distanceM) und in den Stundenwerten; als eigener Tageswert waere sie eine zweite Zaehlung."),
+  werkzeug(hf("DistanceDownhillSnowSports", "m"), "Distanz steckt in der Einheit (Workout, distanceM) und in den Stundenwerten; als eigener Tageswert waere sie eine zweite Zaehlung."),
+  werkzeug(hf("DistanceRowing", "m"), "Distanz steckt in der Einheit (Workout, distanceM) und in den Stundenwerten; als eigener Tageswert waere sie eine zweite Zaehlung."),
+  werkzeug(hf("DistancePaddleSports", "m"), "Distanz steckt in der Einheit (Workout, distanceM) und in den Stundenwerten; als eigener Tageswert waere sie eine zweite Zaehlung."),
+  werkzeug(hf("DistanceSkatingSports", "m"), "Distanz steckt in der Einheit (Workout, distanceM) und in den Stundenwerten; als eigener Tageswert waere sie eine zweite Zaehlung."),
+  werkzeug(hf("DistanceCrossCountrySkiing", "m"), "Distanz steckt in der Einheit (Workout, distanceM) und in den Stundenwerten; als eigener Tageswert waere sie eine zweite Zaehlung."),
   hf("ActiveEnergyBurned", "kcal", "activeKcal"),
-  hf("BasalEnergyBurned", "kcal"),
-  hf("FlightsClimbed", "count"),
-  hf("PushCount", "count"),
-  hf("SwimmingStrokeCount", "count"),
+  werkzeug(hf("BasalEnergyBurned", "kcal"), "Grundumsatz wird aus Mifflin-St Jeor gerechnet (lib/tdee.ts, 6.5); Apples Schaetzung daneben waere eine zweite Wahrheit fuer dieselbe Zahl."),
+  werkzeug(hf("FlightsClimbed", "count"), "Alltagszaehler ohne Trainingsbezug (Bewegen/Stehen-Ringe, Stockwerke); Trainingslast rechnet aus Einheiten und Puls."),
+  werkzeug(hf("PushCount", "count"), "Alltagszaehler ohne Trainingsbezug (Bewegen/Stehen-Ringe, Stockwerke); Trainingslast rechnet aus Einheiten und Puls."),
+  werkzeug(hf("SwimmingStrokeCount", "count"), "Zuege je Laenge sind Technik-Feedback im Becken; ohne Bahnlaenge je Sample nicht als Kennzahl verwertbar."),
   hf("AppleExerciseTime", "min", "exerciseMin"),
-  hf("AppleStandTime", "min"),
-  hf("AppleMoveTime", "min"),
-  hf("HeartRate", "count/min"),
+  werkzeug(hf("AppleStandTime", "min"), "Alltagszaehler ohne Trainingsbezug (Bewegen/Stehen-Ringe, Stockwerke); Trainingslast rechnet aus Einheiten und Puls."),
+  werkzeug(hf("AppleMoveTime", "min"), "Alltagszaehler ohne Trainingsbezug (Bewegen/Stehen-Ringe, Stockwerke); Trainingslast rechnet aus Einheiten und Puls."),
+  hf("HeartRate", "count/min", "einheit"),
   hf("WalkingSpeed", "m/s", "detail"),
-  hf("WalkingStepLength", "m"),
-  hf("WalkingDoubleSupportPercentage", "%"),
-  hf("WalkingAsymmetryPercentage", "%"),
-  hf("StairAscentSpeed", "m/s"),
-  hf("StairDescentSpeed", "m/s"),
-  hf("RunningSpeed", "m/s"),
-  hf("RunningPower", "W"),
+  werkzeug(hf("WalkingStepLength", "m"), "Ganganalyse fuer Sturz- und Reha-Fragen — kein Trainingsinput; das Coaching nutzt Pace und Puls aus der Einheit."),
+  werkzeug(hf("WalkingDoubleSupportPercentage", "%"), "Ganganalyse fuer Sturz- und Reha-Fragen — kein Trainingsinput; das Coaching nutzt Pace und Puls aus der Einheit."),
+  werkzeug(hf("WalkingAsymmetryPercentage", "%"), "Ganganalyse fuer Sturz- und Reha-Fragen — kein Trainingsinput; das Coaching nutzt Pace und Puls aus der Einheit."),
+  werkzeug(hf("StairAscentSpeed", "m/s"), "Ganganalyse fuer Sturz- und Reha-Fragen — kein Trainingsinput; das Coaching nutzt Pace und Puls aus der Einheit."),
+  werkzeug(hf("StairDescentSpeed", "m/s"), "Ganganalyse fuer Sturz- und Reha-Fragen — kein Trainingsinput; das Coaching nutzt Pace und Puls aus der Einheit."),
+  hf("RunningSpeed", "m/s", "einheit"),
+  hf("RunningPower", "W", "einheit"),
   hf("RunningStrideLength", "m", "einheit"),
   hf("RunningVerticalOscillation", "cm", "einheit"),
   hf("RunningGroundContactTime", "ms", "einheit"),
-  hf("CyclingSpeed", "m/s"),
-  hf("CyclingPower", "W"),
-  hf("CyclingCadence", "count/min"),
-  hf("RowingSpeed", "m/s"),
-  hf("PaddleSportsSpeed", "m/s"),
-  hf("CrossCountrySkiingSpeed", "m/s"),
-  hf("PhysicalEffort", "kcal/hr·kg"),
-  hf("EnvironmentalAudioExposure", "dBASPL"),
-  hf("HeadphoneAudioExposure", "dBASPL"),
-  hf("EnvironmentalSoundReduction", "dBASPL"),
-  hf("UVExposure", "count"),
+  hf("CyclingSpeed", "m/s", "einheit"),
+  hf("CyclingPower", "W", "einheit"),
+  hf("CyclingCadence", "count/min", "einheit"),
+  werkzeug(hf("RowingSpeed", "m/s"), "Tempo steckt in der Einheit (Workout-Verlauf); als Tagesserie ohne Bezug zur Belastung."),
+  werkzeug(hf("PaddleSportsSpeed", "m/s"), "Tempo steckt in der Einheit (Workout-Verlauf); als Tagesserie ohne Bezug zur Belastung."),
+  werkzeug(hf("CrossCountrySkiingSpeed", "m/s"), "Tempo steckt in der Einheit (Workout-Verlauf); als Tagesserie ohne Bezug zur Belastung."),
+  werkzeug(hf("PhysicalEffort", "kcal/hr·kg"), "Apples MET-Schaetzung je Minute; die Trainingslast rechnet aus Puls (hrTSS) und RPE (lib/trainingLoad.ts) — zwei Lastmasse nebeneinander widerspraechen sich."),
+  werkzeug(hf("EnvironmentalAudioExposure", "dBASPL"), "Gehoerschutz — kein Trainingsbezug."),
+  werkzeug(hf("HeadphoneAudioExposure", "dBASPL"), "Gehoerschutz — kein Trainingsbezug."),
+  werkzeug(hf("EnvironmentalSoundReduction", "dBASPL"), "Gehoerschutz — kein Trainingsbezug."),
+  werkzeug(hf("UVExposure", "count"), "UV-Index des Tages — kein Trainingsinput (Hitze kommt aus dem Wetter der Einheit)."),
   hf("TimeInDaylight", "min", "detail"),
-  hf("UnderwaterDepth", "m"),
-  hf("WaterTemperature", "degC"),
+  werkzeug(hf("UnderwaterDepth", "m"), "Tauchsport-Rohwert ohne Bezug zum Ausdauer-Coaching."),
+  werkzeug(hf("WaterTemperature", "degC"), "Wassertemperatur beim Tauchen — nicht die des Schwimmtrainings."),
 
   // ── Tageswerte: Kreislauf, Atmung, Koerper ─────────────────────────────────
   tw("RestingHeartRate", "count/min", "restingHr"),
@@ -171,7 +185,7 @@ export const HK_TYPEN: readonly HkTyp[] = [
   tw("AppleSleepingWristTemperature", "degC", "wristTemp"),
   tw("AppleSleepingBreathingDisturbances", "count", "atemstoerungen"),
   tw("BodyMass", "kg", "weight"),
-  tw("BodyMassIndex", "count"),
+  werkzeug(tw("BodyMassIndex", "count"), "Aus Gewicht und Groesse rechenbar; eine gespeicherte Kopie koennte dem Gewicht widersprechen."),
   tw("BodyFatPercentage", "%", "bodyFat"),
   tw("LeanBodyMass", "kg", "leanMass"),
   tw("Height", "cm", "stammdaten"),
@@ -182,16 +196,16 @@ export const HK_TYPEN: readonly HkTyp[] = [
   tw("EstimatedWorkoutEffortScore", "count", "einheit"),
   tw("WorkoutEffortScore", "count", "einheit"),
   tw("NumberOfTimesFallen", "count", "detail"),
-  tw("ElectrodermalActivity", "mcS"),
+  werkzeug(tw("ElectrodermalActivity", "mcS"), "Hautleitwert ohne etablierten Trainingsbezug."),
   tw("InhalerUsage", "count", "detail"),
-  tw("InsulinDelivery", "IU"),
+  werkzeug(tw("InsulinDelivery", "IU"), "Medizinischer Messwert ausserhalb des Coachings (6.2/6.3: keine Diagnose, keine Dosierung) — nur auf Nachfrage."),
   tw("BloodAlcoholContent", "%", "detail"),
-  tw("ForcedVitalCapacity", "L"),
-  tw("ForcedExpiratoryVolume1", "L"),
-  tw("PeakExpiratoryFlowRate", "L/min"),
-  tw("NikeFuel", "count"),
+  werkzeug(tw("ForcedVitalCapacity", "L"), "Medizinischer Messwert ausserhalb des Coachings (6.2/6.3: keine Diagnose, keine Dosierung) — nur auf Nachfrage."),
+  werkzeug(tw("ForcedExpiratoryVolume1", "L"), "Medizinischer Messwert ausserhalb des Coachings (6.2/6.3: keine Diagnose, keine Dosierung) — nur auf Nachfrage."),
+  werkzeug(tw("PeakExpiratoryFlowRate", "L/min"), "Medizinischer Messwert ausserhalb des Coachings (6.2/6.3: keine Diagnose, keine Dosierung) — nur auf Nachfrage."),
+  werkzeug(tw("NikeFuel", "count"), "Proprietaerer Punktwert ohne definierte Einheit."),
   // Basaltemperatur ist ein Zyklus-Messwert (Ovulationsbestimmung).
-  tw("BasalBodyTemperature", "degC", undefined, true),
+  werkzeug(tw("BasalBodyTemperature", "degC", undefined, true), "Basaltemperatur dient der Zyklusbestimmung — und zyklusbasierte Trainingsplanung ist ausgeschlossen (RF-16); die Nacht-Handgelenktemperatur deckt den Infekt-Hinweis ab."),
 
   // ── Tageswerte: Ernaehrung (Cronometer, MyFitnessPal, Yazio) ───────────────
   tw("DietaryEnergyConsumed", "kcal", "calories"),
@@ -243,30 +257,30 @@ export const HK_TYPEN: readonly HkTyp[] = [
   cat("IrregularHeartRhythmEvent", "ereignis"),
   cat("LowCardioFitnessEvent", "ereignis"),
   cat("AppleWalkingSteadinessEvent", "ereignis"),
-  cat("EnvironmentalAudioExposureEvent"),
-  cat("HeadphoneAudioExposureEvent"),
-  cat("HandwashingEvent"),
-  cat("ToothbrushingEvent"),
+  werkzeug(cat("EnvironmentalAudioExposureEvent"), "Gehoerschutz — kein Trainingsbezug."),
+  werkzeug(cat("HeadphoneAudioExposureEvent"), "Gehoerschutz — kein Trainingsbezug."),
+  werkzeug(cat("HandwashingEvent"), "Alltagsereignis ohne Trainingsbezug."),
+  werkzeug(cat("ToothbrushingEvent"), "Alltagsereignis ohne Trainingsbezug."),
   cat("SleepApneaEvent", "ereignis"),
 
   // ── Category: Zyklus-Familie — nur mit Einwilligung ────────────────────────
   cat("MenstrualFlow", "menstrualFlow", true),
-  cat("IntermenstrualBleeding", undefined, true),
-  cat("PersistentIntermenstrualBleeding", undefined, true),
-  cat("ProlongedMenstrualPeriods", undefined, true),
-  cat("IrregularMenstrualCycles", undefined, true),
-  cat("InfrequentMenstrualPeriods", undefined, true),
-  cat("CervicalMucusQuality", undefined, true),
-  cat("OvulationTestResult", undefined, true),
-  cat("ProgesteroneTestResult", undefined, true),
-  cat("PregnancyTestResult", undefined, true),
-  cat("Pregnancy", undefined, true),
-  cat("Lactation", undefined, true),
-  cat("Contraceptive", undefined, true),
-  cat("BleedingDuringPregnancy", undefined, true),
-  cat("BleedingAfterPregnancy", undefined, true),
-  cat("SexualActivity", undefined, true),
-  cat("VaginalDryness", undefined, true),
+  cat("IntermenstrualBleeding", "zyklusMarker", true),
+  cat("PersistentIntermenstrualBleeding", "zyklusMarker", true),
+  cat("ProlongedMenstrualPeriods", "zyklusMarker", true),
+  cat("IrregularMenstrualCycles", "zyklusMarker", true),
+  cat("InfrequentMenstrualPeriods", "zyklusMarker", true),
+  werkzeug(cat("CervicalMucusQuality", undefined, true), "Fruchtbarkeits- und Intimdaten: kein Coaching-Input und RF-16 — nur mit Einwilligung, nur auf ausdrueckliche Frage."),
+  werkzeug(cat("OvulationTestResult", undefined, true), "Fruchtbarkeits- und Intimdaten: kein Coaching-Input und RF-16 — nur mit Einwilligung, nur auf ausdrueckliche Frage."),
+  werkzeug(cat("ProgesteroneTestResult", undefined, true), "Fruchtbarkeits- und Intimdaten: kein Coaching-Input und RF-16 — nur mit Einwilligung, nur auf ausdrueckliche Frage."),
+  werkzeug(cat("PregnancyTestResult", undefined, true), "Fruchtbarkeits- und Intimdaten: kein Coaching-Input und RF-16 — nur mit Einwilligung, nur auf ausdrueckliche Frage."),
+  cat("Pregnancy", "zyklusMarker", true),
+  cat("Lactation", "zyklusMarker", true),
+  cat("Contraceptive", "zyklusMarker", true),
+  werkzeug(cat("BleedingDuringPregnancy", undefined, true), "Fruchtbarkeits- und Intimdaten: kein Coaching-Input und RF-16 — nur mit Einwilligung, nur auf ausdrueckliche Frage."),
+  werkzeug(cat("BleedingAfterPregnancy", undefined, true), "Fruchtbarkeits- und Intimdaten: kein Coaching-Input und RF-16 — nur mit Einwilligung, nur auf ausdrueckliche Frage."),
+  werkzeug(cat("SexualActivity", undefined, true), "Fruchtbarkeits- und Intimdaten: kein Coaching-Input und RF-16 — nur mit Einwilligung, nur auf ausdrueckliche Frage."),
+  werkzeug(cat("VaginalDryness", undefined, true), "Fruchtbarkeits- und Intimdaten: kein Coaching-Input und RF-16 — nur mit Einwilligung, nur auf ausdrueckliche Frage."),
 
   // ── Category: Symptome (Apples Symptom-Protokoll) ──────────────────────────
   cat("AbdominalCramps", "symptom"),
@@ -318,10 +332,10 @@ export const HK_TYPEN: readonly HkTyp[] = [
   { id: "HKWorkoutTypeIdentifier", familie: "workout", klasse: "workout", einheit: null, rohFristTage: null, zyklus: false, abbildung: "workout" },
   { ...ch("DateOfBirth"), abbildung: "stammdaten" },
   { ...ch("BiologicalSex"), abbildung: "stammdaten" },
-  ch("BloodType"),
-  ch("FitzpatrickSkinType"),
-  ch("WheelchairUse"),
-  ch("ActivityMoveMode"),
+  werkzeug(ch("BloodType"), "Charakteristik ohne Trainingsbezug."),
+  werkzeug(ch("FitzpatrickSkinType"), "Hauttyp — kein Sonnenschutz-Coaching."),
+  werkzeug(ch("WheelchairUse"), "Steuert nur, welche Distanz-/Push-Typen Apple fuehrt; der Coach liest die Einheit selbst."),
+  werkzeug(ch("ActivityMoveMode"), "Steuert nur, ob Apple den Bewegen-Ring in Kalorien oder Minuten fuehrt."),
 ];
 
 /**

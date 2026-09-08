@@ -95,3 +95,22 @@ test("Erst-Sync-Fenster: jeder Hochfrequenz-Typ hat den Rueckblick, kein anderer
   const ohne = rueckblickFuer(false);
   for (const id of HK_ZYKLUS_TYPEN) assert.equal(ohne[id], undefined, id);
 });
+
+test("Waechter: jeder Typ hat eine Abbildung ODER einen begruendeten Werkzeug-Vermerk — nie beides, nie keins", () => {
+  // Der Auftrag vom 08.09.2026: "am Schluss soll keine Variable, welche wir
+  // von Apple holen, NICHT verwendet werden, ausser es macht ueberhaupt keinen
+  // Sinn". Ein Typ ohne beides laege still im Tresor, und niemand wuesste,
+  // ob das eine Entscheidung oder ein Versehen ist.
+  const ohne = HK_TYPEN.filter((t) => !t.abbildung && !t.verwendung).map((t) => t.id);
+  assert.deepEqual(ohne, [], `ohne Abbildung und ohne Grund: ${ohne.join(", ")}`);
+  const beides = HK_TYPEN.filter((t) => t.abbildung && t.verwendung).map((t) => t.id);
+  assert.deepEqual(beides, []);
+  for (const t of HK_TYPEN) {
+    if (t.verwendung) assert.ok(t.verwendung.length >= 25, `${t.id}: Grund zu duenn — "${t.verwendung}"`);
+  }
+  // Was ueber die Einheit und die Zyklus-Marker laeuft, ist als solches markiert.
+  assert.equal(hkTyp("HKQuantityTypeIdentifierRunningPower")?.abbildung, "einheit");
+  assert.equal(hkTyp("HKCategoryTypeIdentifierPregnancy")?.abbildung, "zyklusMarker");
+  assert.equal(hkTyp("HKCategoryTypeIdentifierPregnancy")?.zyklus, true);
+  assert.match(hkTyp("HKQuantityTypeIdentifierBasalEnergyBurned")?.verwendung ?? "", /Mifflin/);
+});
