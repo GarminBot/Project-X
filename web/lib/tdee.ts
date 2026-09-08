@@ -70,6 +70,16 @@ export type TdeeEingabe = {
   geschlecht: string | null;
   /** Schritte des Tages, falls das Geraet sie liefert. */
   schritte?: number | null;
+  /**
+   * GEMESSENE aktive Kalorien des GANZEN Tages (Apples Bewegen-Ring,
+   * health_metrics.active_kcal): Alltag UND Training zusammen, ohne
+   * Grundumsatz. Nur fuer ABGESCHLOSSENE Tage sinnvoll — der laufende Tag
+   * ist zum Rechenzeitpunkt nie fertig gezaehlt, dort bleibt es bei der
+   * Schaetzung. Liegt der Wert vor und ist er plausibel, ersetzt er
+   * PAL-Alltag UND MET-Training in einem: ein Ring, der 812 kcal zaehlt, ist
+   * naeher an der Wahrheit als zwei Schaetzungen, die sich addieren.
+   */
+  aktivKcalTag?: number | null;
   /** Strukturierte Einheiten des Tages (absolviert ODER geplant). */
   einheiten: TdeeEinheit[];
   /** Fuer die Altersberechnung; Vorgabe ist das laufende Jahr. */
@@ -328,11 +338,16 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
   // empfehlen als zu viel.
   let training = 0;
   const teile: string[] = [];
+  // Summe der gemessenen Trainings-Kalorien — als Untergrenze fuer den
+  // gemessenen Tageswert (siehe unten): ein Ring, der weniger zaehlt als das
+  // eine Training des Tages, ist unvollstaendig, nicht die Wahrheit.
+  let trainingGemessenAktiv = 0;
   for (const einheit of e.einheiten) {
     if (!(einheit.minuten > 0)) continue;
     const stunden = einheit.minuten / 60;
     const gemessen = einheit.gemesseneKcal;
     if (gemessen != null && gemessen > 0 && istPlausibleTrainingsKcal(gemessen, einheit.minuten, kg)) {
+      trainingGemessenAktiv += einheit.kcalOhneGrundumsatz ? gemessen : Math.max(0, gemessen - (bmr / 24) * stunden);
       if (einheit.kcalOhneGrundumsatz) {
         // Apple meldet aktive Kalorien — der Ruheanteil ist schon draussen.
         training += gemessen;
@@ -357,8 +372,34 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
     );
   }
 
+  // ── 3b. Gemessener Tageswert schlaegt beide Schaetzungen ────────────────
+  //
+  // Apples Bewegen-Ring zaehlt Alltag und Training des ganzen Tages, ohne
+  // Grundumsatz — also genau (alltag + training) hier. Plausibel heisst:
+  // mindestens so viel wie das gemessene Training des Tages (sonst ist der
+  // Ring noch nicht fertig gezaehlt) und nicht mehr als ein Ultra-Tag.
+  let bewegung = alltag + training;
+  let bewegungText =
+    ` + Alltag ${Math.round(alltag)} kcal (${palLabel}, Faktor ${pal})` +
+    (teile.length > 0 ? ` + Training ${Math.round(training)} kcal (${teile.join("; ")})` : " + kein strukturiertes Training");
+  let alltagAus = alltag;
+  let trainingAus = training;
+  const aktiv = e.aktivKcalTag;
+  if (aktiv != null && aktiv > 0 && aktiv <= 15000 && aktiv >= trainingGemessenAktiv) {
+    bewegung = aktiv;
+    // Fuer die Ausgabe: das Training behaelt seinen gemessenen Anteil, der
+    // Rest ist Alltag — eine Aufteilung der gemessenen Summe, keine zweite
+    // Schaetzung obendrauf.
+    trainingAus = Math.min(aktiv, trainingGemessenAktiv);
+    alltagAus = aktiv - trainingAus;
+    bewegungText = ` + Bewegung ${Math.round(aktiv)} kcal (aktive Kalorien laut Uhr, Alltag und Training zusammen${
+      teile.length > 0 ? `; davon Training ${Math.round(trainingAus)} kcal` : ""
+    })`;
+    annahmen.push("Alltag und Training aus den gemessenen aktiven Kalorien des Tages, nicht geschaetzt");
+  }
+
   // ── 4. TEF ────────────────────────────────────────────────────────────────
-  const zwischensumme = bmr + alltag + training;
+  const zwischensumme = bmr + bewegung;
   const tefMitte = zwischensumme * ((TEF_ANTEIL_MIN + TEF_ANTEIL_MAX) / 2);
   const kcal = zwischensumme + tefMitte;
 
@@ -368,8 +409,7 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
 
   const herleitung =
     `Grundumsatz ${Math.round(bmr)} kcal (Mifflin-St Jeor: ${kg} kg, ${cm} cm, ${alter} Jahre)` +
-    ` + Alltag ${Math.round(alltag)} kcal (${palLabel}, Faktor ${pal})` +
-    (teile.length > 0 ? ` + Training ${Math.round(training)} kcal (${teile.join("; ")})` : " + kein strukturiertes Training") +
+    bewegungText +
     ` + Verdauung ${Math.round(tefMitte)} kcal`;
 
   return {
@@ -377,8 +417,8 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
     von: runde(kcal - spanne),
     bis: runde(kcal + spanne),
     grundumsatz: Math.round(bmr),
-    alltag: Math.round(alltag),
-    training: Math.round(training),
+    alltag: Math.round(alltagAus),
+    training: Math.round(trainingAus),
     tef: Math.round(tefMitte),
     palFaktor: pal,
     palLabel,

@@ -54,6 +54,8 @@ export type RedsGesundheitstag = {
   sleepHours: number | null;
   weightKg: number | null;
   steps?: number | null;
+  /** Gemessene aktive Kalorien des Tages (Apple) — fuer abgeschlossene Tage die Bedarfsgrundlage (lib/tdee.ts). */
+  activeKcal?: number | null;
   menstrualFlow?: string | null;
 };
 
@@ -220,6 +222,7 @@ export function bewerteEnergieverfuegbarkeit(p: RedsLageEingabe): RedsLage {
           geschlecht: profile.sex ?? null,
         },
         schritteProTag: new Map(healthDays.map((h) => [h.date, h.steps ?? null])),
+        aktivKcalProTag: new Map(healthDays.map((h) => [h.date, h.activeKcal ?? null])),
       })
     : [];
 

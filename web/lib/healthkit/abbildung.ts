@@ -17,9 +17,9 @@
 
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { healthkitSamples, type GarminActivityDetail, type PerformanceSettings, type WorkoutVerlauf } from "@/db/schema";
+import { healthkitSamples, type GarminActivityDetail, type Naehrstoffe, type PerformanceSettings, type TagesDetail, type WorkoutVerlauf } from "@/db/schema";
 import { getAthleteProfile, setActivityGarminDetail, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
-import { HK_TYPEN, herkunftsName, hkTyp, type HkAbbildung } from "./typen";
+import { EREIGNIS_NAMEN, HK_TYPEN, NAEHRSTOFF_SCHLUESSEL, SYMPTOM_NAMEN, herkunftsName, hkTyp, type HkAbbildung } from "./typen";
 import type { SyncSample } from "./batch";
 import { setzeWorkoutVerlauf } from "./tresor";
 import { detailAusVerlauf } from "./workoutDetail";
@@ -37,6 +37,8 @@ export type TresorZeile = {
   categoryValue: number | null;
   sourceBundle: string | null;
   sourceName: string | null;
+  /** Nur fuer Korrelationen (Blutdruck: die Bestandteile in metadata.objekte). */
+  metadata?: Record<string, unknown> | null;
 };
 
 export function alsTresorZeile(s: SyncSample): TresorZeile {
@@ -50,6 +52,7 @@ export function alsTresorZeile(s: SyncSample): TresorZeile {
     categoryValue: s.categoryValue,
     sourceBundle: s.sourceBundle,
     sourceName: s.sourceName,
+    metadata: s.metadata,
   };
 }
 
@@ -71,8 +74,10 @@ export function tagesgrenzen(date: string, tzOffsetMin: number): { start: Date; 
   return { start, end: new Date(start.getTime() + TAG_MS) };
 }
 
+/** Abbildungen, die NICHT ueber die Tagesprojektion laufen. */
+const NICHT_TAGES: ReadonlySet<HkAbbildung> = new Set<HkAbbildung>(["workout", "einheit", "stammdaten"]);
 const ABBILDUNG_VON_TYP: ReadonlyMap<string, HkAbbildung> = new Map(
-  HK_TYPEN.filter((t) => t.abbildung && t.abbildung !== "workout").map((t) => [t.id, t.abbildung as HkAbbildung]),
+  HK_TYPEN.filter((t) => t.abbildung && !NICHT_TAGES.has(t.abbildung)).map((t) => [t.id, t.abbildung as HkAbbildung]),
 );
 /** Typen, deren Zeilen in Tageswerte muenden — die Ladeliste fuer abbildeTage. */
 export const TAGES_TYPEN: readonly string[] = [...ABBILDUNG_VON_TYP.keys()];
@@ -109,10 +114,26 @@ export type TagesWerte = {
   weightKg: number | null;
   steps: number | null;
   vo2max: number | null;
+  /** Aktive Kalorien des Tages (Apples Bewegen-Ring), groesste Quelle. */
+  activeKcal: number | null;
+  /** Apples Trainingsminuten, groesste Quelle. */
+  exerciseMin: number | null;
+  /** Koerperfett in %, direkt gemessen oder aus Magermasse und Gewicht. */
+  bodyFatPct: number | null;
+  tagesDetail: TagesDetail | null;
   menstrualFlow: string | null;
   origin: string | null;
 };
-export type TagesBilanz = { date: string; quelle: string; calories: number; carbs: number; protein: number; fat: number };
+export type TagesBilanz = {
+  date: string;
+  quelle: string;
+  calories: number;
+  carbs: number;
+  protein: number;
+  fat: number;
+  /** Alle weiteren Naehrwerte der App (NAEHRSTOFF_SCHLUESSEL); null ohne. */
+  naehrstoffe: Naehrstoffe | null;
+};
 export type Projektion = { tage: TagesWerte[]; bilanzen: TagesBilanz[] };
 
 /** HKCategoryValueMenstrualFlow / VaginalBleeding: dieselben Rohwerte 1..5. */
@@ -133,6 +154,112 @@ export function flussText(v: number | null): string | null {
   }
 }
 
+// ── Tageswerte ohne eigene Spalte (health_metrics.tages_detail) ────────────
+//
+// Je Typ: Schluessel im jsonb und die Verdichtung ueber den Tag. "letzter"
+// fuer Messungen, bei denen der juengste Wert zaehlt (Temperatur, Taille),
+// "mittel" fuer Kennzahlen, die Apple ohnehin ueber den Tag mittelt,
+// "summe" fuer Zaehler (je Quelle, groesste gewinnt — wie Schritte).
+const Q = "HKQuantityTypeIdentifier";
+const C = "HKCategoryTypeIdentifier";
+type DetailArt = "letzter" | "mittel" | "summe";
+export const DETAIL_SCHLUESSEL: Readonly<Record<string, { key: keyof TagesDetail; art: DetailArt }>> = {
+  [Q + "WalkingHeartRateAverage"]: { key: "gehpuls", art: "mittel" },
+  [Q + "HeartRateRecoveryOneMinute"]: { key: "pulsErholung1Min", art: "mittel" },
+  [Q + "AtrialFibrillationBurden"]: { key: "vorhofflimmernPct", art: "letzter" },
+  [Q + "PeripheralPerfusionIndex"]: { key: "perfusionsindexPct", art: "mittel" },
+  [Q + "BloodGlucose"]: { key: "blutzuckerMgDl", art: "letzter" },
+  [Q + "BodyTemperature"]: { key: "koerpertempC", art: "letzter" },
+  [Q + "WaistCircumference"]: { key: "tailleCm", art: "letzter" },
+  [Q + "SixMinuteWalkTestDistance"]: { key: "sechsMinGehtestM", art: "letzter" },
+  [Q + "AppleWalkingSteadiness"]: { key: "gehstabilitaetPct", art: "letzter" },
+  [Q + "NumberOfTimesFallen"]: { key: "stuerze", art: "summe" },
+  [Q + "InhalerUsage"]: { key: "inhalator", art: "summe" },
+  [Q + "BloodAlcoholContent"]: { key: "alkoholPromille", art: "letzter" },
+  [Q + "WalkingSpeed"]: { key: "gehgeschwindigkeitMs", art: "mittel" },
+  [Q + "TimeInDaylight"]: { key: "tageslichtMin", art: "summe" },
+};
+
+/** Nachkommastellen je Schluessel; alles andere ganzzahlig. */
+const DETAIL_STELLEN: Partial<Record<keyof TagesDetail, number>> = {
+  koerpertempC: 1,
+  gehgeschwindigkeitMs: 2,
+  alkoholPromille: 2,
+  vorhofflimmernPct: 1,
+  perfusionsindexPct: 1,
+};
+
+/** HealthKits Prozent-Einheit liefert Anteile (0.97) — beides annehmen. */
+function prozent(v: number): number {
+  return v <= 1 ? v * 100 : v;
+}
+
+/** Rohwert -> Wert im Schluessel, in der Einheit, die der Schluessel im Namen traegt. */
+export function detailWert(type: string, value: number, unit: string | null): number | null {
+  const u = (unit ?? "").toLowerCase();
+  switch (type) {
+    case Q + "BodyTemperature":
+      return u === "degf" ? ((value - 32) * 5) / 9 : value;
+    case Q + "BloodGlucose":
+      return u === "mmol/l" || u === "mmol<180.1558800000541/l>" ? value * 18.0182 : value;
+    case Q + "WaistCircumference":
+      return u === "m" ? value * 100 : u === "in" ? value * 2.54 : value;
+    case Q + "AppleWalkingSteadiness":
+    case Q + "AtrialFibrillationBurden":
+    case Q + "PeripheralPerfusionIndex":
+      return prozent(value);
+    case Q + "BloodAlcoholContent":
+      // HealthKit fuehrt BAC als Anteil (0.0005 = 0.05 %); Promille = Anteil x 1000.
+      return value <= 1 ? value * 1000 : value * 10;
+    case Q + "SixMinuteWalkTestDistance":
+      return u === "km" ? value * 1000 : value;
+    case Q + "WalkingSpeed":
+      return u === "km/h" ? value / 3.6 : value;
+    case Q + "TimeInDaylight":
+      return u === "hr" || u === "h" ? value * 60 : u === "s" ? value / 60 : value;
+    default:
+      return value;
+  }
+}
+
+/**
+ * Apples Symptom-Skalen -> eine Stufe 1..4 (1 vorhanden, 2 leicht, 3 mittel,
+ * 4 stark) oder null fuer "nicht vorhanden".
+ *
+ * HKCategoryValueSeverity: 0 unspecified (vorhanden, Staerke unbekannt),
+ * 1 notPresent, 2 mild, 3 moderate, 4 severe. Zwei Typen nutzen stattdessen
+ * HKCategoryValuePresence (0 nicht, 1 vorhanden), einer HKCategoryValue-
+ * AppetiteChanges (0 unspecified, 1 noChange, 2 decreased, 3 increased).
+ */
+export function symptomStufe(type: string, categoryValue: number | null): { name: string; stufe: number } | null {
+  const name = SYMPTOM_NAMEN[type];
+  if (!name || categoryValue == null) return null;
+  if (type === C + "MoodChanges" || type === C + "SleepChanges") return categoryValue === 1 ? { name, stufe: 1 } : null;
+  if (type === C + "AppetiteChanges") {
+    if (categoryValue === 2) return { name: "Appetit verringert", stufe: 2 };
+    if (categoryValue === 3) return { name: "Appetit gesteigert", stufe: 2 };
+    return categoryValue === 0 ? { name: "Appetit veraendert", stufe: 1 } : null;
+  }
+  switch (categoryValue) {
+    case 0:
+      return { name, stufe: 1 };
+    case 2:
+      return { name, stufe: 2 };
+    case 3:
+      return { name, stufe: 3 };
+    case 4:
+      return { name, stufe: 4 };
+    default:
+      return null;
+  }
+}
+
+export { STUFE_TEXT } from "./typen";
+
+function lokaleUhrzeit(d: Date, tzOffsetMin: number): string {
+  return new Date(d.getTime() + tzOffsetMin * 60_000).toISOString().slice(11, 16);
+}
+
 /**
  * Aus allen Tresor-Zeilen die Tageswerte fuer genau die angefragten Tage.
  *
@@ -140,8 +267,9 @@ export function flussText(v: number | null): string | null {
  * ein Nickerchen, das bleibt im Tresor, zaehlt aber nicht als Nacht). Bei
  * mehreren schreibenden Apps (Watch UND Oura) gewinnt je Nacht die mit der
  * laengsten Schlafzeit — zwei Quellen zu addieren ergaebe eine 16-Stunden-
- * Nacht. Schritte: je Tag die Quelle mit der groessten Summe, nie die Summe
- * ueber Quellen (iPhone + Watch zaehlen dieselben Schritte).
+ * Nacht. Schritte, aktive Kalorien, Trainingsminuten: je Tag die Quelle mit
+ * der groessten Summe, nie die Summe ueber Quellen (iPhone + Watch zaehlen
+ * dieselben Schritte).
  */
 export function projiziereTage(zeilen: TresorZeile[], tzOffsetMin: number, tage: ReadonlySet<string>): Projektion {
   type Sammler = {
@@ -150,22 +278,58 @@ export function projiziereTage(zeilen: TresorZeile[], tzOffsetMin: number, tage:
     hrv: TresorZeile[];
     vo2: TresorZeile[];
     gewicht: TresorZeile[];
+    fett: TresorZeile[];
+    lean: TresorZeile[];
     schritte: Map<string, number>;
+    aktiv: Map<string, number>;
+    exercise: Map<string, number>;
     atmung: TresorZeile[];
     spo2: TresorZeile[];
     handgelenk: TresorZeile[];
+    atemst: TresorZeile[];
     fluss: TresorZeile[];
-    naehr: Map<string, { calories: number; carbs: number; protein: number; fat: number }>;
+    /** Skalare Tageswerte je Typ. */
+    detail: Map<string, TresorZeile[]>;
+    blutdruckKorr: TresorZeile[];
+    stehstunden: number;
+    achtsamkeitMin: number;
+    ereignisse: string[];
+    symptome: Map<string, number>;
+    naehr: Map<string, Record<string, number>>;
   };
   const proTag = new Map<string, Sammler>();
   const hole = (date: string): Sammler => {
     let s = proTag.get(date);
     if (!s) {
-      s = { schlaf: new Map(), rhr: [], hrv: [], vo2: [], gewicht: [], schritte: new Map(), atmung: [], spo2: [], handgelenk: [], fluss: [], naehr: new Map() };
+      s = {
+        schlaf: new Map(),
+        rhr: [],
+        hrv: [],
+        vo2: [],
+        gewicht: [],
+        fett: [],
+        lean: [],
+        schritte: new Map(),
+        aktiv: new Map(),
+        exercise: new Map(),
+        atmung: [],
+        spo2: [],
+        handgelenk: [],
+        atemst: [],
+        fluss: [],
+        detail: new Map(),
+        blutdruckKorr: [],
+        stehstunden: 0,
+        achtsamkeitMin: 0,
+        ereignisse: [],
+        symptome: new Map(),
+        naehr: new Map(),
+      };
       proTag.set(date, s);
     }
     return s;
   };
+  const summiere = (m: Map<string, number>, q: string, v: number) => m.set(q, (m.get(q) ?? 0) + v);
 
   for (const z of zeilen) {
     const ab = ABBILDUNG_VON_TYP.get(z.type);
@@ -180,7 +344,9 @@ export function projiziereTage(zeilen: TresorZeile[], tzOffsetMin: number, tage:
       s.schlaf.set(q, [...(s.schlaf.get(q) ?? []), z]);
       continue;
     }
-    const date = lokalesDatum(z.endAt, tzOffsetMin);
+    // Symptome und Ereignisse gehoeren zum Tag ihres BEGINNS (ein
+    // Symptom-Eintrag kann ueber Mitternacht laufen); alles andere zum Ende.
+    const date = lokalesDatum(ab === "symptom" || ab === "ereignis" ? z.startAt : z.endAt, tzOffsetMin);
     if (!tage.has(date)) continue;
     const s = hole(date);
     switch (ab) {
@@ -196,8 +362,20 @@ export function projiziereTage(zeilen: TresorZeile[], tzOffsetMin: number, tage:
       case "weight":
         if (z.value != null) s.gewicht.push(z);
         break;
+      case "bodyFat":
+        if (z.value != null) s.fett.push(z);
+        break;
+      case "leanMass":
+        if (z.value != null) s.lean.push(z);
+        break;
       case "steps":
-        if (z.value != null) s.schritte.set(quelle(z), (s.schritte.get(quelle(z)) ?? 0) + z.value);
+        if (z.value != null) summiere(s.schritte, quelle(z), z.value);
+        break;
+      case "activeKcal":
+        if (z.value != null) summiere(s.aktiv, quelle(z), (z.unit ?? "").toLowerCase() === "kj" ? z.value / 4.184 : z.value);
+        break;
+      case "exerciseMin":
+        if (z.value != null) summiere(s.exercise, quelle(z), (z.unit ?? "").toLowerCase() === "s" ? z.value / 60 : z.value);
         break;
       case "atmung":
         if (z.value != null) s.atmung.push(z);
@@ -208,17 +386,56 @@ export function projiziereTage(zeilen: TresorZeile[], tzOffsetMin: number, tage:
       case "wristTemp":
         if (z.value != null) s.handgelenk.push(z);
         break;
+      case "atemstoerungen":
+        if (z.value != null) s.atemst.push(z);
+        break;
       case "menstrualFlow":
         s.fluss.push(z);
         break;
+      case "detail": {
+        if (z.type === "HKCorrelationTypeIdentifierBloodPressure") {
+          s.blutdruckKorr.push(z);
+          break;
+        }
+        if (z.type === C + "AppleStandHour") {
+          // HKCategoryValueAppleStandHour: 0 stood, 1 idle.
+          if (z.categoryValue === 0) s.stehstunden++;
+          break;
+        }
+        if (z.type === C + "MindfulSession") {
+          s.achtsamkeitMin += (z.endAt.getTime() - z.startAt.getTime()) / 60_000;
+          break;
+        }
+        if (z.value == null) break;
+        s.detail.set(z.type, [...(s.detail.get(z.type) ?? []), z]);
+        break;
+      }
+      case "ereignis": {
+        const name = EREIGNIS_NAMEN[z.type];
+        if (name) s.ereignisse.push(`${name} ${lokaleUhrzeit(z.startAt, tzOffsetMin)}`);
+        break;
+      }
+      case "symptom": {
+        const st = symptomStufe(z.type, z.categoryValue);
+        if (st) s.symptome.set(st.name, Math.max(s.symptome.get(st.name) ?? 0, st.stufe));
+        break;
+      }
       case "calories":
       case "carbs":
       case "protein":
-      case "fat": {
+      case "fat":
+      case "naehrstoff": {
         if (z.value == null) break;
         const q = quelle(z);
         const n = s.naehr.get(q) ?? { calories: 0, carbs: 0, protein: 0, fat: 0 };
-        n[ab] += z.value;
+        if (ab === "naehrstoff") {
+          const key = NAEHRSTOFF_SCHLUESSEL[z.type];
+          if (!key) break;
+          const wert = key === "wasserMl" && (z.unit ?? "").toLowerCase() === "l" ? z.value * 1000 : z.value;
+          n[key] = (n[key] ?? 0) + wert;
+        } else {
+          n[ab] += z.value;
+        }
         s.naehr.set(q, n);
         break;
       }
@@ -227,6 +444,11 @@ export function projiziereTage(zeilen: TresorZeile[], tzOffsetMin: number, tage:
 
   const tageOut: TagesWerte[] = [];
   const bilanzen: TagesBilanz[] = [];
+  const groesste = (m: Map<string, number>): number | null => {
+    let best: number | null = null;
+    for (const v of m.values()) if (best == null || v > best) best = v;
+    return best;
+  };
   for (const [date, s] of [...proTag.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     // Schlaf: die Quelle mit der laengsten Schlafzeit.
     let nacht: { zeilen: TresorZeile[]; asleepSek: number } | null = null;
@@ -260,20 +482,63 @@ export function projiziereTage(zeilen: TresorZeile[], tzOffsetMin: number, tage:
     }
     const atmung = mittel(s.atmung.map((x) => x.value!));
     if (atmung != null) detail.atmungProMin = runde(atmung, 1);
-    const spo2 = mittel(s.spo2.map((x) => (x.value! <= 1 ? x.value! * 100 : x.value!)));
+    const spo2 = mittel(s.spo2.map((x) => prozent(x.value!)));
     if (spo2 != null) detail.spo2Prozent = runde(spo2, 1);
     const hand = letzter(s.handgelenk);
-    if (hand) detail.handgelenkTempC = runde(hand.value, 2);
+    if (hand) detail.handgelenkTempC = runde((hand.unit ?? "").toLowerCase() === "degf" ? ((hand.value! - 32) * 5) / 9 : hand.value, 2);
+    const atemst = letzter(s.atemst);
+    if (atemst) detail.atemstoerungen = Math.round(atemst.value!);
 
-    let steps: number | null = null;
-    for (const v of s.schritte.values()) if (steps == null || v > steps) steps = v;
+    const steps = groesste(s.schritte);
     const gewicht = letzter(s.gewicht);
     const gewichtKg = gewicht ? (gewicht.unit?.toLowerCase() === "lb" ? gewicht.value! * 0.45359237 : gewicht.value) : null;
+    // Koerperfett: gemessen, sonst aus Magermasse und Gewicht desselben Tages.
+    const fett = letzter(s.fett);
+    let bodyFatPct: number | null = fett ? runde(prozent(fett.value!), 1) : null;
+    if (bodyFatPct == null && gewichtKg != null && gewichtKg > 0) {
+      const lean = letzter(s.lean);
+      const leanKg = lean ? (lean.unit?.toLowerCase() === "lb" ? lean.value! * 0.45359237 : lean.value!) : null;
+      if (leanKg != null && leanKg > 0 && leanKg < gewichtKg) bodyFatPct = runde((1 - leanKg / gewichtKg) * 100, 1);
+    }
     const fluss = letzter(s.fluss);
     if (!origin) {
       const erst = s.rhr[0] ?? s.hrv[0] ?? s.gewicht[0] ?? null;
       origin = erst ? herkunftsName(erst.sourceBundle, erst.sourceName) : null;
     }
+
+    // ── tages_detail ─────────────────────────────────────────────────────
+    const td: TagesDetail = {};
+    for (const [type, liste] of s.detail) {
+      const spec = DETAIL_SCHLUESSEL[type];
+      if (!spec) continue;
+      const werte = liste.map((x) => detailWert(type, x.value!, x.unit)).filter((v): v is number => v != null && Number.isFinite(v));
+      if (werte.length === 0) continue;
+      let wert: number | null = null;
+      if (spec.art === "letzter") wert = detailWert(type, letzter(liste)!.value!, letzter(liste)!.unit);
+      else if (spec.art === "mittel") wert = mittel(werte);
+      else {
+        const jeQuelle = new Map<string, number>();
+        for (const x of liste) summiere(jeQuelle, quelle(x), detailWert(type, x.value!, x.unit) ?? 0);
+        wert = groesste(jeQuelle);
+      }
+      if (wert == null) continue;
+      (td as Record<string, unknown>)[spec.key] = runde(wert, DETAIL_STELLEN[spec.key] ?? 0);
+    }
+    // Blutdruck: Korrelation zuerst (ein Messvorgang), sonst die zwei letzten Einzelwerte.
+    const korr = letzter(s.blutdruckKorr);
+    const objekte = Array.isArray(korr?.metadata?.objekte) ? (korr!.metadata!.objekte as { type?: string; value?: number | null }[]) : [];
+    const sysK = objekte.find((o) => String(o.type ?? "").endsWith("BloodPressureSystolic"))?.value;
+    const diaK = objekte.find((o) => String(o.type ?? "").endsWith("BloodPressureDiastolic"))?.value;
+    const sysE = letzter(s.detail.get(Q + "BloodPressureSystolic") ?? [])?.value;
+    const diaE = letzter(s.detail.get(Q + "BloodPressureDiastolic") ?? [])?.value;
+    const sys = sysK ?? sysE ?? null;
+    const dia = diaK ?? diaE ?? null;
+    if (sys != null && dia != null && sys > dia && sys >= 60 && sys <= 260 && dia >= 30 && dia <= 160) td.blutdruck = { sys: Math.round(sys), dia: Math.round(dia) };
+    if (s.stehstunden > 0) td.stehstunden = s.stehstunden;
+    if (s.achtsamkeitMin > 0) td.achtsamkeitMin = Math.round(s.achtsamkeitMin);
+    if (s.ereignisse.length > 0) td.ereignisse = [...new Set(s.ereignisse)].sort();
+    if (s.symptome.size > 0) td.symptome = Object.fromEntries([...s.symptome.entries()].sort(([a], [b]) => a.localeCompare(b)));
+    const tagesDetail = Object.keys(td).length > 0 ? td : null;
 
     const werte: TagesWerte = {
       date,
@@ -285,19 +550,52 @@ export function projiziereTage(zeilen: TresorZeile[], tzOffsetMin: number, tage:
       weightKg: runde(gewichtKg, 1),
       steps: runde(steps, 0),
       vo2max: runde(letzter(s.vo2)?.value ?? null, 1),
+      activeKcal: runde(groesste(s.aktiv), 0),
+      exerciseMin: runde(groesste(s.exercise), 0),
+      bodyFatPct,
+      tagesDetail,
       menstrualFlow: fluss ? flussText(fluss.categoryValue) : null,
       origin,
     };
-    const hatWert = [werte.sleepHours, werte.sleepDetail, werte.restingHr, werte.hrv, werte.weightKg, werte.steps, werte.vo2max, werte.menstrualFlow].some((v) => v != null);
+    const hatWert = [
+      werte.sleepHours,
+      werte.sleepDetail,
+      werte.restingHr,
+      werte.hrv,
+      werte.weightKg,
+      werte.steps,
+      werte.vo2max,
+      werte.activeKcal,
+      werte.exerciseMin,
+      werte.bodyFatPct,
+      werte.tagesDetail,
+      werte.menstrualFlow,
+    ].some((v) => v != null);
     if (hatWert) tageOut.push(werte);
 
     // Ernaehrung: je Tag EINE App, die mit den meisten Kalorien — zwei
-    // Tagebuch-Apps zu addieren zaehlte jede Mahlzeit doppelt.
-    let beste: { q: string; n: { calories: number; carbs: number; protein: number; fat: number } } | null = null;
+    // Tagebuch-Apps zu addieren zaehlte jede Mahlzeit doppelt. Wasser darf
+    // aus einer ANDEREN App kommen (Trink-Apps fuehren keine Kalorien):
+    // je Tag die Quelle mit der groessten Wassermenge.
+    let beste: { q: string; n: Record<string, number> } | null = null;
     for (const [q, n] of s.naehr) if (!beste || n.calories > beste.n.calories) beste = { q, n };
     if (beste && (beste.n.calories > 0 || beste.n.carbs > 0 || beste.n.protein > 0 || beste.n.fat > 0)) {
       const app = herkunftsName(beste.q || null) ?? "Apple Health";
-      bilanzen.push({ date, quelle: app, calories: Math.round(beste.n.calories), carbs: Math.round(beste.n.carbs), protein: Math.round(beste.n.protein), fat: Math.round(beste.n.fat) });
+      const { calories, carbs, protein, fat, ...rest } = beste.n;
+      const naehrstoffe: Naehrstoffe = {};
+      for (const [k, v] of Object.entries(rest)) if (v > 0) naehrstoffe[k] = Math.round(v * 10) / 10;
+      let wasser = 0;
+      for (const n of s.naehr.values()) if ((n.wasserMl ?? 0) > wasser) wasser = n.wasserMl;
+      if (wasser > 0) naehrstoffe.wasserMl = Math.round(wasser);
+      bilanzen.push({
+        date,
+        quelle: app,
+        calories: Math.round(calories),
+        carbs: Math.round(carbs),
+        protein: Math.round(protein),
+        fat: Math.round(fat),
+        naehrstoffe: Object.keys(naehrstoffe).length > 0 ? naehrstoffe : null,
+      });
     }
   }
   return { tage: tageOut, bilanzen };
@@ -491,6 +789,7 @@ export async function abbildeTage(userId: string, tage: ReadonlySet<string>, tzO
       categoryValue: healthkitSamples.categoryValue,
       sourceBundle: healthkitSamples.sourceBundle,
       sourceName: healthkitSamples.sourceName,
+      metadata: healthkitSamples.metadata,
     })
     .from(healthkitSamples)
     .where(
@@ -518,6 +817,10 @@ export async function abbildeTage(userId: string, tage: ReadonlySet<string>, tzO
         weightKg: t.weightKg,
         steps: t.steps,
         vo2max: t.vo2max,
+        activeKcal: t.activeKcal,
+        exerciseMin: t.exerciseMin,
+        bodyFatPct: t.bodyFatPct,
+        tagesDetail: t.tagesDetail,
         menstrualFlow: t.menstrualFlow,
         origin: t.origin,
       })),
@@ -526,7 +829,7 @@ export async function abbildeTage(userId: string, tage: ReadonlySet<string>, tzO
   }
   for (const b of p.bilanzen) {
     const { start, end } = tagesgrenzen(b.date, tzOffsetMin);
-    await upsertDailyNutrition(userId, b.quelle, start, end, { calories: b.calories, carbs: b.carbs, protein: b.protein, fat: b.fat });
+    await upsertDailyNutrition(userId, b.quelle, start, end, { calories: b.calories, carbs: b.carbs, protein: b.protein, fat: b.fat }, b.naehrstoffe);
   }
   return { tage: p.tage.length, bilanzen: p.bilanzen.length, verworfen };
 }

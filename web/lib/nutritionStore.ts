@@ -17,6 +17,7 @@
 import { createHash } from "node:crypto";
 import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
+import { renderNaehrstoffe } from "./tagesDetailText";
 import { mitSparModell, buildAthleteContext, HEALTH_CONTEXT_DAYS, type Kontexttiefe } from "./coach";
 import { ladeEngineSettings } from "./engines/settings";
 import { routeFuerAthlet } from "./llm/modellWahl";
@@ -74,6 +75,8 @@ export type MahlzeitEintrag = {
   carbs: number;
   protein: number;
   fat: number;
+  /** Klartext der weiteren Naehrwerte einer Tagesbilanz (lib/tagesDetailText.ts), sonst null. */
+  naehrstoffe: string | null;
 };
 
 export type DayTotals = { date: string; totals: NutritionTotals; eintraege: MahlzeitEintrag[] };
@@ -201,6 +204,7 @@ export async function getNutritionSummary(userId: string): Promise<NutritionSumm
           carbs: m.carbs,
           protein: m.protein,
           fat: m.fat,
+          naehrstoffe: renderNaehrstoffe(m.naehrstoffe) || null,
         });
       }
     }

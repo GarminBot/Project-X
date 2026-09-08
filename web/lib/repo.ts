@@ -43,6 +43,8 @@ import type {
   KiZweitmeinung,
   WatchPlan,
   Tagesblock,
+  TagesDetail,
+  Naehrstoffe,
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
@@ -1937,6 +1939,14 @@ export async function upsertHealthMetrics(
     steps?: number | null;
     /** Geraeteschaetzung (Apple "Cardio Fitness"), ml/kg/min. */
     vo2max?: number | null;
+    /** Aktive Kalorien des Tages (Apples Bewegen-Ring), wachsen ueber den Tag. */
+    activeKcal?: number | null;
+    /** Apples Trainingsminuten des Tages, wachsen ueber den Tag. */
+    exerciseMin?: number | null;
+    /** Koerperfett in Prozent (Waage oder aus Magermasse). */
+    bodyFatPct?: number | null;
+    /** Weitere Tageswerte ohne eigene Spalte (db/schema.ts TagesDetail). */
+    tagesDetail?: TagesDetail | null;
     /**
      * Menstruationsfluss — BESONDERE KATEGORIE (Art. 9 DSGVO).
      *
@@ -2014,6 +2024,16 @@ export async function upsertHealthMetrics(
           // loescht wie ueberall nichts.
           steps: sql`coalesce(${item.steps ?? null}, ${healthMetrics.steps})`,
           vo2max: sql`coalesce(${item.vo2max ?? null}, ${healthMetrics.vo2max})`,
+          // Dieselbe Regel wie bei den Schritten: Tageszaehler wachsen, der
+          // gelieferte Stand gewinnt; ein fehlender loescht nichts.
+          activeKcal: sql`coalesce(${item.activeKcal ?? null}, ${healthMetrics.activeKcal})`,
+          exerciseMin: sql`coalesce(${item.exerciseMin ?? null}, ${healthMetrics.exerciseMin})`,
+          bodyFatPct: sql`coalesce(${item.bodyFatPct ?? null}, ${healthMetrics.bodyFatPct})`,
+          // Ein neuer Detail-Block ERSETZT den alten: er wird je Tag aus dem
+          // ganzen Tresor gerechnet (abbildeTage), ein Schluessel, der darin
+          // fehlt, ist an dem Tag nicht mehr gemessen. Zusammenlegen wuerde
+          // ein zurueckgezogenes Symptom fuer immer stehen lassen.
+          tagesDetail: sql`coalesce(${item.tagesDetail ?? null}::jsonb, ${healthMetrics.tagesDetail})`,
           // ── DIE EINZIGE STELLE, DIE ZWISCHEN undefined UND null UNTERSCHEIDET
           //
           // Ueberall sonst schuetzt coalesce einen bestehenden Wert davor, von
@@ -4684,6 +4704,8 @@ export async function upsertDailyNutrition(
   dayStart: Date,
   dayEnd: Date,
   werte: { calories: number; protein: number; carbs: number; fat: number },
+  /** Alle weiteren Naehrwerte der App (Wasser, Natrium, Koffein …) — null, wenn die App nur die vier Grosswerte liefert. */
+  naehrstoffe: Naehrstoffe | null = null,
 ): Promise<"neu" | "aktualisiert"> {
   const [vorhanden] = await db
     .select({ id: mealsTable.id })
@@ -4704,6 +4726,7 @@ export async function upsertDailyNutrition(
     protein: Math.round(werte.protein),
     carbs: Math.round(werte.carbs),
     fat: Math.round(werte.fat),
+    naehrstoffe,
     verdict: `Vollstaendige Tagessumme aus ${source} — ersetzt die geschaetzten Einzeleintraege dieses Tages.`,
     tip: "Aus deiner Ernaehrungs-App uebernommen, nicht geschaetzt.",
   };

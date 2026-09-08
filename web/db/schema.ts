@@ -1554,6 +1554,36 @@ export const healthMetrics = pgTable(
     // ausschliesslich der Apple-Health-Ingest, damit auch Athleten ohne
     // Garmin eine VO2max im Coach-Kontext haben.
     vo2max: real("vo2max"),
+    // ── Tageszaehler und Koerperwerte aus Apple Health (Migration 0094) ──────
+    //
+    // Die Sync-App holt seit Phase 1 rund 190 Typen; bis zum 08.09.2026
+    // erreichten 15 davon eine Spalte, der Rest lag nur im Tresor und war
+    // ausschliesslich ueber das Werkzeug get_health_samples erreichbar — also
+    // nur, wenn das Modell daran dachte zu fragen. Fuer alles, was der Coach
+    // TAEGLICH sehen soll, ist die Spalte der zuverlaessige Weg; Ausgang war
+    // "der Bot kann meine Schritte nicht sehen", nur fuer weitere Werte.
+    //
+    // Aktive Kalorien des Tages (Apples "Bewegen"-Ring, HKQuantityTypeIdentifier-
+    // ActiveEnergyBurned, Summe je schreibender App, groesste gewinnt — wie
+    // steps). Fuer abgeschlossene Tage ersetzt der gemessene Wert die
+    // PAL-Schaetzung des Alltags im Tagesbedarf (lib/tdee.ts).
+    activeKcal: integer("active_kcal"),
+    // Apples "Trainieren"-Minuten (AppleExerciseTime) — das Pendant zu Garmins
+    // Intensitaetsminuten. Waechst ueber den Tag: nur im fluechtigen Kontext.
+    exerciseMin: integer("exercise_min"),
+    // Koerperfettanteil in % (Analysewaage ueber Apple Health; sonst aus
+    // LeanBodyMass und Gewicht gerechnet). Unterliegt RF-12 wie das Gewicht.
+    bodyFatPct: real("body_fat_pct"),
+    /**
+     * Weitere Tageswerte ohne eigene Spalte — als jsonb wie sleep_detail, aus
+     * demselben Grund: Blutdruck, Koerpertemperatur, Blutzucker, Taille,
+     * Gehpuls, Pulserholung, Achtsamkeit, Stehstunden, Tageslicht, Symptome
+     * und Herz-Ereignisse kommen je nach Geraet und Athlet mal vor, mal nie;
+     * fuenfzehn Spalten, die bei fast jedem leer sind, sind die Tabelle, die
+     * niemand pflegt. Gerendert wird nur, was da ist (lib/coach.ts). Typ:
+     * TagesDetail.
+     */
+    tagesDetail: jsonb("tages_detail").$type<TagesDetail>(),
     /**
      * Menstruationsfluss des Tages — BESONDERE KATEGORIE nach Art. 9 DSGVO.
      *
@@ -1628,6 +1658,52 @@ export const healthMetrics = pgTable(
  * selben Zug behandelt, aber ueber eine eigene Liste, weil sie eine andere
  * Tabelle betreffen.
  */
+/**
+ * Die Tageswerte ohne eigene Spalte (health_metrics.tages_detail). Jedes Feld
+ * optional — gesetzt nur, wenn an dem Tag gemessen wurde. Geschrieben von
+ * lib/healthkit/abbildung.ts, gelesen von lib/coach.ts (Kontext) und
+ * lib/alerts.ts (Fieber, Herz-Ereignisse).
+ */
+export type TagesDetail = {
+  /** Koerpertemperatur (Thermometer), °C. */
+  koerpertempC?: number;
+  /** Blutdruck, mmHg — aus der Korrelation oder den zwei Einzelwerten. */
+  blutdruck?: { sys: number; dia: number };
+  blutzuckerMgDl?: number;
+  tailleCm?: number;
+  /** Apples Durchschnittspuls beim Gehen (bpm) — ein Fitness- und Infektsignal. */
+  gehpuls?: number;
+  /** Pulserholung eine Minute nach Belastungsende (bpm). */
+  pulsErholung1Min?: number;
+  gehgeschwindigkeitMs?: number;
+  sechsMinGehtestM?: number;
+  gehstabilitaetPct?: number;
+  vorhofflimmernPct?: number;
+  perfusionsindexPct?: number;
+  achtsamkeitMin?: number;
+  stehstunden?: number;
+  tageslichtMin?: number;
+  inhalator?: number;
+  alkoholPromille?: number;
+  stuerze?: number;
+  /** Apples Symptom-Protokoll: Kurzname -> Stufe (0 nicht vorhanden … 4 stark). */
+  symptome?: Record<string, number>;
+  /** Herz- und Gesundheits-Ereignisse der Watch, als Klartext mit Uhrzeit. */
+  ereignisse?: string[];
+};
+
+/**
+ * Die Naehrwerte einer Tagesbilanz jenseits von kcal/KH/Protein/Fett
+ * (meals.naehrstoffe): Wasser, Koffein, Natrium, Ballaststoffe, Zucker,
+ * Fettsaeuren, Mineralstoffe, Vitamine — alles, was die Ernaehrungs-App nach
+ * Apple Health schreibt. Schluessel sind Kurznamen mit Einheit (wasserMl,
+ * koffeinMg, natriumMg, ballaststoffeG …), siehe lib/healthkit/abbildung.ts
+ * NAEHRSTOFF_SCHLUESSEL. Gerendert auf /ernaehrung; im Coach-Kontext nur die
+ * vier, an denen eine Regel haengt (14.2/14.3: Wasser, Natrium, Koffein) plus
+ * Ballaststoffe.
+ */
+export type Naehrstoffe = Record<string, number>;
+
 export const ART9_HEALTH_FELDER = ["menstrualFlow"] as const;
 export type Art9HealthFeld = (typeof ART9_HEALTH_FELDER)[number];
 
@@ -2288,6 +2364,9 @@ export const meals = pgTable("meals", {
   fat: integer("fat").notNull(),
   verdict: text("verdict").notNull(),
   tip: text("tip").notNull(),
+  // Nur bei Tagesbilanzen aus Apple Health gesetzt (Typ Naehrstoffe). Foto-
+  // und Chat-Eintraege schaetzen nur die vier Grosswerte.
+  naehrstoffe: jsonb("naehrstoffe").$type<Naehrstoffe>(),
 }, (t) => [index("meals_user_created_idx").on(t.userId, t.createdAt)]);
 
 // Verknüpft Telegram/WhatsApp-Chats mit einem Account: Nutzer generiert im

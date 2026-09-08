@@ -1,5 +1,5 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
-import type { healthMetrics, EngineSettings, PerformanceSettings } from "@/db/schema";
+import type { healthMetrics, EngineSettings, Naehrstoffe, PerformanceSettings, TagesDetail } from "@/db/schema";
 import { leseVerbrauch, type Verbrauch } from "./pricing";
 // Phase 5: der Trainingsansatz als Datum im Athleten-Block. coachStil ist
 // bewusst importfrei, es kann also kein Zyklus entstehen.
@@ -23,7 +23,8 @@ import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
 import { istBlockwoche, lagerLage, rampUrteil, testLage, zyklusLage } from "./zyklus";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
-import { schritteHeute, vo2maxAusMetrics } from "./geraeteWerte";
+import { vo2maxAusMetrics } from "./geraeteWerte";
+import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
@@ -778,6 +779,47 @@ function schlafZeile(h: HealthMetric): string {
 }
 
 /**
+ * Was Apple Health ausserhalb der vier Kernwerte liefert: aktive Kalorien und
+ * Trainingsminuten des Tages, und die Tageswerte ohne eigene Spalte
+ * (Blutdruck, Koerpertemperatur, Symptome, Ereignisse — lib/tagesDetailText.ts).
+ *
+ * `heuteAus`: im Chat steht der HEUTIGE Tag nicht hier, sondern im fluechtigen
+ * Block (jetztBlock) — die Zaehler wachsen stuendlich und ein Symptom kann
+ * jederzeit dazukommen; im gecachten Prefix waeren sie ein stiller
+ * Cache-Killer, dieselbe Klasse wie die Garmin-Tageszaehler. Die proaktiven
+ * Pfade haben keinen fluechtigen Block und bekommen heute inline.
+ */
+function tagesZusatz(h: HealthMetric, heuteAus: string | null): string {
+  if (heuteAus != null && h.date === heuteAus) return "";
+  const t: string[] = [];
+  if (h.activeKcal != null) t.push(`${h.activeKcal} kcal aktiv`);
+  if (h.exerciseMin != null) t.push(`${h.exerciseMin} Trainingsmin`);
+  const detail = renderTagesDetail((h.tagesDetail ?? null) as TagesDetail | null);
+  if (detail) t.push(detail);
+  return t.length > 0 ? `\n  Weitere: ${t.join(", ")}` : "";
+}
+
+/**
+ * Der heutige Tag fuer den fluechtigen Block: Zaehler (nur wenn kein
+ * Garmin-Schnappschuss von heute sie schon nennt) und die Tageswerte ohne
+ * Spalte — die liefert keine Uhr ausser Apple, deshalb immer.
+ */
+function heuteLautGeraet(heute: string, healthDays: HealthMetric[] | null | undefined, mitZaehlern: boolean): string {
+  const tag = healthDays?.find((h) => h.date === heute);
+  if (!tag) return "";
+  const t: string[] = [];
+  if (mitZaehlern) {
+    if (tag.steps != null) t.push(`${tag.steps.toLocaleString("de-CH")} Schritte`);
+    if (tag.activeKcal != null) t.push(`${tag.activeKcal} kcal aktiv`);
+    if (tag.exerciseMin != null) t.push(`${tag.exerciseMin} Trainingsminuten`);
+  }
+  const quelle = tag.herkunft?.steps?.quelle ?? tag.herkunft?.activeKcal?.quelle ?? tag.source;
+  const zaehler = t.length > 0 ? `\nHeute laut ${quelle}: ${t.join(", ")} (Stand des letzten Uploads)` : "";
+  const detail = renderTagesDetail((tag.tagesDetail ?? null) as TagesDetail | null);
+  return zaehler + (detail ? `\nWeitere Messwerte heute: ${detail}` : "");
+}
+
+/**
  * Zuletzt bekanntes Koerpergewicht — aus der neuesten Zeile, die eines hat.
  *
  * WARUM ES DIESE ZEILE BRAUCHT: Die Spalte `health_metrics.weight_kg` wird seit
@@ -801,7 +843,11 @@ function gewichtsZeile(healthDays: HealthMetric[], ausgeblendet = false): string
   const alter = healthDays.indexOf(treffer);
   const q = treffer.herkunft?.weightKg;
   const zusatz = [alter > 0 ? `Stand ${treffer.date}` : null, q?.abweichend ? q.quelle : null].filter(Boolean);
-  return `\nGewicht ${treffer.weightKg} kg${zusatz.length > 0 ? ` (${zusatz.join(", ")})` : ""}`;
+  // Koerperfett aus der neuesten Zeile, die eines traegt (Waage ueber Apple
+  // Health). Faellt mit dem Gewicht unter RF-12 — der Zweig oben greift zuerst.
+  const fett = healthDays.find((h) => h.bodyFatPct != null);
+  const fettText = fett?.bodyFatPct != null ? `, Koerperfett ${fett.bodyFatPct} %${fett.date !== treffer.date ? ` (Stand ${fett.date})` : ""}` : "";
+  return `\nGewicht ${treffer.weightKg} kg${zusatz.length > 0 ? ` (${zusatz.join(", ")})` : ""}${fettText}`;
 }
 
 /**
@@ -882,10 +928,10 @@ function messwerte(h: HealthMetric): string {
   ].join(", ");
 }
 
-function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp", koerperAus = false): string {
+function compactHealth(healthDays: HealthMetric[], tiefe: Kontexttiefe = "knapp", koerperAus = false, heuteAus: string | null = null): string {
   if (healthDays.length === 0) return "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
   const recent = healthDays.slice(0, tiefe === "voll" ? VOLL_GESUNDHEIT_TAGE : 3);
-  const detail = recent.map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h)).join("\n");
+  const detail = recent.map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus)).join("\n");
   // Jede Kennzahl mit IHRER eigenen Tageszahl statt pauschal healthDays.length.
   // Sonst stand hier "Schnitt über 60 Tage: HRV 110.0", wenn 59 dieser Tage
   // gar keine HRV tragen — etwa weil das Gerät sie nicht misst oder weil die
@@ -1139,10 +1185,9 @@ export function jetztBlock(
   // den Tag) — hier im fluechtigen Block kosten sie nichts. Genau die Frage
   // "wieviele Schritte habe ich heute?" konnte der Coach fuer Nicht-Garmin-
   // Athleten sonst wieder nicht beantworten.
-  const schritteAlternativ = !garminJetzt ? schritteHeute(null, heuteIso, healthDays ?? null) : null;
-  const schritteZeile = schritteAlternativ
-    ? `\nHeute laut ${schritteAlternativ.quelle}: ${schritteAlternativ.wert.toLocaleString("de-CH")} Schritte (Stand des letzten Uploads)`
-    : "";
+  // Dazu aktive Kalorien und Trainingsminuten (Apples Ringe) und die
+  // Tageswerte ohne Spalte — Letztere immer, weil Garmin sie nicht kennt.
+  const schritteZeile = heuteLautGeraet(heuteIso, healthDays, !garminJetzt);
   const zeit = `## Heute
 Jetzt: ${jetztText(profile.timezone)}
 ${weather ? `Wetter in ${profile.city}: ${weather}` : ""}${garminJetzt ? `\n${garminJetzt}` : ""}${schritteZeile}
@@ -1203,7 +1248,17 @@ ${extra.map((e) => `- ${e.content}`).join("\n")}`;
  * was sich haeufiger aendert als der Rest, gehoert hinter die Cache-Grenze.
  */
 export function ernaehrungFluechtig(p: {
-  mahlzeiten: { id?: string; dish: string; calories: number; carbs: number; protein: number; fat: number; createdAt?: Date | null }[];
+  mahlzeiten: {
+    id?: string;
+    dish: string;
+    calories: number;
+    carbs: number;
+    protein: number;
+    fat: number;
+    createdAt?: Date | null;
+    /** Weitere Naehrwerte einer externen Tagesbilanz (meals.naehrstoffe). */
+    naehrstoffe?: Naehrstoffe | null;
+  }[];
   hinweise: ErnaehrungsHinweis[];
   timezone?: string | null;
   /** Satz zur verworfenen Cronometer-Teilbilanz (lib/mahlzeitenBilanz.ts), sonst null. */
@@ -1221,7 +1276,15 @@ Summe: ${p.mahlzeiten.reduce((s, m) => s + m.calories, 0)} kcal / ${p.mahlzeiten
       : "Nichts erfasst (heisst nicht, dass er nichts gegessen hat).";
   const regeln = renderErnaehrungsregeln(p.hinweise);
   const bilanz = p.bilanzHinweis ? `\n${p.bilanzHinweis}` : "";
-  return `## Ernährung heute\n${liste}${bilanz}${regeln ? `\n${regeln}` : ""}`;
+  // Wasser, Natrium, Koffein … aus der Ernaehrungs-App — nur, wenn die
+  // Bilanz sie traegt. Die Frage "hab ich heute genug getrunken?" war ohne
+  // diese Zeile nicht beantwortbar, obwohl die App die Zahl liefert.
+  const naehrstoffe = p.mahlzeiten
+    .map((m) => renderNaehrstoffe(m.naehrstoffe))
+    .filter(Boolean)
+    .map((z) => `\nWeitere Naehrwerte laut App: ${z}`)
+    .join("");
+  return `## Ernährung heute\n${liste}${bilanz}${naehrstoffe}${regeln ? `\n${regeln}` : ""}`;
 }
 
 
@@ -1525,6 +1588,8 @@ export function buildAthleteContext(params: {
     createdAt?: Date | null;
     /** Für die Doppelzählungs-Regel (lib/mahlzeitenBilanz.ts). */
     source?: string;
+    /** Weitere Naehrwerte einer externen Tagesbilanz (meals.naehrstoffe). */
+    naehrstoffe?: Naehrstoffe | null;
   }[];
   /**
    * Mahlzeiten der letzten 15 Tage — fuer das Energieverfuegbarkeits-Screening.
@@ -1760,12 +1825,15 @@ export function buildAthleteContext(params: {
   // weiter zurueck (60 Tage), weil die Ueberlastungs-Erkennung eine stabile
   // Baseline braucht - die soll aber nicht Zeile fuer Zeile im Prompt landen.
   const HEALTH_RENDER_DAYS = 21;
+  // Im Chat gehoert der heutige Tag mit seinen Zaehlern in den fluechtigen
+  // Block (siehe tagesZusatz); ohne fluechtigen Block bleibt er hier.
+  const heuteAus = ohneJetzt ? todayIsoIn(zeitzoneOderZurich(profile.timezone)) : null;
   const health = compact
-    ? compactHealth(healthDays, tiefe, koerperAus)
+    ? compactHealth(healthDays, tiefe, koerperAus, heuteAus)
     : healthDays.length > 0
       ? healthDays
           .slice(0, HEALTH_RENDER_DAYS)
-          .map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h))
+          .map((h) => `- ${h.date}: ${messwerte(h)}` + schlafZeile(h) + tagesZusatz(h, heuteAus))
           .join("\n") + gewichtsZeile(healthDays, koerperAus) + vo2maxZeile(healthDays)
       : "Noch keine Gesundheitsdaten — dafuer eine Uhr oder ein Armband verbinden.";
 

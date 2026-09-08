@@ -41,6 +41,12 @@ export const HEALTH_LIMITS = {
   // Apple "Cardio Fitness" bzw. Geraeteschaetzung in ml/kg/min. Unter 15 ist
   // klinisch, ueber 95 uebermenschlich — beides waere ein anderes Feld.
   vo2max: { min: 15, max: 95, unit: "ml/kg/min" },
+  // Aktive Kalorien: 15'000 ist ein Ultra-Tag; darueber hat jemand Gesamt-
+  // statt Aktivenergie geliefert oder kJ als kcal.
+  activeKcal: { min: 0, max: 15000, unit: "kcal" },
+  exerciseMin: { min: 0, max: 1440, unit: "Minuten" },
+  // Unter 2 % ist nicht lebensfaehig, ueber 70 % kein Messwert einer Waage.
+  bodyFatPct: { min: 2, max: 70, unit: "%" },
 } as const;
 
 export type HealthLimitFeld = keyof typeof HEALTH_LIMITS;

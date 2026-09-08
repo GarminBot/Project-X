@@ -92,6 +92,8 @@ export function baueZufuhrTage(p: {
   einheiten: ZufuhrEinheit[];
   koerper: ZufuhrKoerper;
   schritteProTag?: Map<string, number | null>;
+  /** Gemessene aktive Kalorien je Tag (health_metrics.active_kcal) — ersetzt fuer abgeschlossene Tage beide Schaetzungen (lib/tdee.ts). */
+  aktivKcalProTag?: Map<string, number | null>;
 }): RedsTag[] {
   const proTag = new Map<string, ZufuhrMahlzeit[]>();
   for (const m of p.mahlzeiten) {
@@ -133,6 +135,9 @@ export function baueZufuhrTage(p: {
       geburtsjahr: p.koerper.geburtsjahr,
       geschlecht: p.koerper.geschlecht,
       schritte: p.schritteProTag?.get(datum) ?? null,
+      // Nur fuer abgeschlossene Tage: tage[0] ist der laufende, dessen Ring
+      // ist zum Rechenzeitpunkt nie fertig gezaehlt.
+      aktivKcalTag: datum === p.tage[0] ? null : (p.aktivKcalProTag?.get(datum) ?? null),
       einheiten: einheitenProTag.get(datum) ?? [],
     });
     // berechneTdee liefert bei fehlenden Koerperdaten eine Variante ohne kcal.

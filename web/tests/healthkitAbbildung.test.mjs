@@ -120,7 +120,7 @@ test("Ernaehrung: je Tag eine App, und sie heisst beim Namen", () => {
   ];
   const p = projiziereTage(zeilen, TZ, new Set(["2026-09-04"]));
   assert.equal(p.tage.length, 0);
-  assert.deepEqual(p.bilanzen, [{ date: "2026-09-04", quelle: "Cronometer", calories: 1800, carbs: 210, protein: 120, fat: 0 }]);
+  assert.deepEqual(p.bilanzen, [{ date: "2026-09-04", quelle: "Cronometer", calories: 1800, carbs: 210, protein: 120, fat: 0, naehrstoffe: null }]);
 });
 
 test("Menstruationsfluss: Rohwerte 1..5 werden zu Text, Tage ausserhalb der Anfrage fallen weg", () => {

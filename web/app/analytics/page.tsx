@@ -177,6 +177,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const formTon = tsb == null ? null : tsb >= 5 ? "gut" : tsb >= -20 ? null : tsb >= -30 ? "warn" : "schlecht";
   const woche7Min = letzte7.reduce((s, a) => s + a.durationMin, 0);
   const gewichtZeile = healthDays.find((h) => h.weightKg != null) ?? null;
+  // Koerperfett aus der neuesten Zeile, die eines traegt (Waage ueber Apple Health).
+  const fettZeile = healthDays.find((h) => h.bodyFatPct != null) ?? null;
   const kennzahlen: Kennzahl[] = [
     { label: "Fitness", info: ERKLAERUNG.fitness({ schwellen }), wert: heuteLast ? heuteLast.ctl.toFixed(0) : null, einheit: "CTL", notiz: "42-Tage-Last", leerGrund: "noch keine Einheit" },
     { label: "Ermüdung", info: ERKLAERUNG.ermuedung(), wert: heuteLast ? heuteLast.atl.toFixed(0) : null, einheit: "ATL", notiz: "7-Tage-Last", leerGrund: "noch keine Einheit" },
@@ -193,7 +195,14 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           wert: gewichtZeile?.weightKg != null ? gewichtZeile.weightKg.toFixed(1) : null,
           einheit: "kg",
           leerGrund: "kein Wert",
-          notiz: gewichtZeile ? `${gewichtZeile.herkunft?.weightKg?.quelle ?? gewichtZeile.source} · ${gewichtZeile.date === todayIso ? "heute" : datumPunkt(gewichtZeile.date)}` : "Waage, Apple Health oder dem Coach sagen",
+          notiz: gewichtZeile
+            ? [
+                `${gewichtZeile.herkunft?.weightKg?.quelle ?? gewichtZeile.source} · ${gewichtZeile.date === todayIso ? "heute" : datumPunkt(gewichtZeile.date)}`,
+                fettZeile?.bodyFatPct != null ? `Körperfett ${fettZeile.bodyFatPct.toFixed(1)} %` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : "Waage, Apple Health oder dem Coach sagen",
         },
   ];
 

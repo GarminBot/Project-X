@@ -21,6 +21,10 @@ export type HealthFeld =
   | "stressScore"
   | "steps"
   | "vo2max"
+  | "activeKcal"
+  | "exerciseMin"
+  | "bodyFatPct"
+  | "tagesDetail"
   // Menstruationsfluss — BESONDERE KATEGORIE (Art. 9 DSGVO), kategorial.
   //
   // WARUM ER HIER STEHEN MUSS: ohne ihn ueberlebt der Wert nur ueber den
@@ -89,6 +93,16 @@ export type GesundheitsZeile = {
   steps: number | null;
   /** Geraeteschaetzung in ml/kg/min (Apple "Cardio Fitness"). Absolut. */
   vo2max: number | null;
+  /**
+   * Die vier Apple-Tageswerte ohne Gegenstueck bei anderen Geraeten. OPTIONAL,
+   * damit Aufrufer, die nur die Kernfelder laden (schlanke Abfragen), den Typ
+   * weiter erfuellen; wer sie nicht mitbringt, bekommt sie als null zurueck.
+   * Alle absolut, keines in VERGLEICHSFELDER.
+   */
+  activeKcal?: number | null;
+  exerciseMin?: number | null;
+  bodyFatPct?: number | null;
+  tagesDetail?: Record<string, unknown> | null;
   /**
    * Menstruationsfluss: "keine" | "leicht" | "mittel" | "stark" | "unbekannt".
    * Einziges nicht-numerisches Messfeld hier — deshalb nirgends in einer
@@ -237,6 +251,10 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
     const stressRow = ersteMit(zeilen, "stressScore");
     const stepsRow = ersteMit(zeilen, "steps");
     const vo2Row = ersteMit(zeilen, "vo2max");
+    const aktivRow = ersteMit(zeilen, "activeKcal");
+    const exRow = ersteMit(zeilen, "exerciseMin");
+    const fettRow = ersteMit(zeilen, "bodyFatPct");
+    const detailRow = ersteMit(zeilen, "tagesDetail");
     const flussRow = ersteMit(zeilen, "menstrualFlow");
     // Ein von Hand getippter Schlafwert ist per Definition endgültig und hat
     // keine Phasenaufteilung — beides gehört dann nicht in die Zeile.
@@ -262,6 +280,10 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
       stressScore: stressRow?.stressScore ?? null,
       steps: stepsRow?.steps ?? null,
       vo2max: vo2Row?.vo2max ?? null,
+      activeKcal: aktivRow?.activeKcal ?? null,
+      exerciseMin: exRow?.exerciseMin ?? null,
+      bodyFatPct: fettRow?.bodyFatPct ?? null,
+      tagesDetail: detailRow?.tagesDetail ?? null,
       menstrualFlow: flussRow?.menstrualFlow ?? null,
       herkunft: {
         sleepHours: herkunftVon(sleepRow, primaerquelle),
@@ -273,6 +295,10 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
         stressScore: herkunftVon(stressRow, primaerquelle),
         steps: herkunftVon(stepsRow, primaerquelle),
         vo2max: herkunftVon(vo2Row, primaerquelle),
+        activeKcal: herkunftVon(aktivRow, primaerquelle),
+        exerciseMin: herkunftVon(exRow, primaerquelle),
+        bodyFatPct: herkunftVon(fettRow, primaerquelle),
+        tagesDetail: herkunftVon(detailRow, primaerquelle),
         // menstrualFlow BEWUSST OHNE HERKUNFT.
         //
         // Die Herkunft traegt den Quellennamen, und der geht bei jedem

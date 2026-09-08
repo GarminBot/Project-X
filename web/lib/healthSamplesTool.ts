@@ -21,7 +21,8 @@
 // verlassen, dass der Schreibpfad dicht ist.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { HK_TYPEN, hkTyp, type HkTyp } from "./healthkit/typen";
+import { HK_TYPEN, STUFE_TEXT, SYMPTOM_NAMEN, hkTyp, type HkTyp } from "./healthkit/typen";
+import { symptomStufe } from "./healthkit/abbildung";
 import { samplesFuer, stundenFuer, typenMitDaten, type SampleZeile, type StundenZeile } from "./healthkit/lesen";
 import { getAthleteProfile, hatZyklusEinwilligung } from "./repo";
 import { zeitzoneOderZurich } from "./time";
@@ -72,10 +73,15 @@ function kategorieText(t: HkTyp, v: number | null): string {
   if (v == null) return "?";
   if (t.id.endsWith("SleepAnalysis")) return SCHLAF[v] ?? `Wert ${v}`;
   if (t.id.endsWith("MenstrualFlow") || t.id.endsWith("VaginalBleeding")) return ["?", "keine Angabe", "leicht", "mittel", "stark", "keine"][v] ?? `Wert ${v}`;
-  // Symptome: 0 nicht vorhanden, 1 vorhanden, 2 leicht, 3 mittel, 4 stark
-  if (/Cramps|Acne|Appetite|Bloating|Pain|Chills|Constipation|Coughing|Diarrhea|Dizziness|Fatigue|Fever|Headache|Heartburn|Nausea|Sweats|Throat|Vomiting|Wheezing|Breath|Heartbeat|Skin|Hair|Smell|Taste|Memory|Mood|Flashes|Fainting|Incontinence|Nose|Congestion|Changes|Dryness/.test(t.id)) {
-    return ["nicht vorhanden", "vorhanden", "leicht", "mittel", "stark"][v] ?? `Wert ${v}`;
+  // Apples Symptom-Skalen (dieselbe Zuordnung wie die Tagesprojektion):
+  // HKCategoryValueSeverity 0 = vorhanden ohne Staerke, 1 = NICHT vorhanden,
+  // 2 leicht, 3 mittel, 4 stark — die erste Fassung hier las 0 als "nicht
+  // vorhanden" und 1 als "vorhanden", also genau vertauscht.
+  if (SYMPTOM_NAMEN[t.id]) {
+    const st = symptomStufe(t.id, v);
+    return st ? `${st.name}: ${STUFE_TEXT[st.stufe]}` : "nicht vorhanden";
   }
+  if (t.id.endsWith("AppleStandHour")) return v === 0 ? "gestanden" : "nicht gestanden";
   return `Wert ${v}`;
 }
 

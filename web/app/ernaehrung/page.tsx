@@ -292,6 +292,7 @@ function EintragsListe({ eintraege }: { eintraege: NutritionSummary["days"][numb
               <span className="tnum block text-[12px] text-muted">
                 {e.carbs} g KH · {e.protein} g Protein · {e.fat} g Fett
               </span>
+              {e.naehrstoffe ? <span className="tnum block text-[12px] text-faint">{e.naehrstoffe}</span> : null}
             </span>
             <span className="tnum shrink-0 text-[13.5px] text-ink">{e.calories} kcal</span>
           </li>
