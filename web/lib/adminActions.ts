@@ -395,16 +395,30 @@ export async function erzeugeEinladungAction(formData: FormData) {
   const an = formData.get("email")?.toString().trim().toLowerCase() ?? "";
   const code = await erzeugeEinladung(admin.sub, notiz);
 
+  // ── DER BETREIBER MUSS SEHEN, OB DIE MAIL RAUSGING ──────────────────────
+  //
+  // Bis hierher landete der Fehlschlag nur in einem console.error, und die
+  // Seite sah danach genauso aus wie bei Erfolg. Wer eine Adresse eintippt,
+  // bleibt damit im Ungewissen ("wird sie glaube ich schon verschickt") —
+  // und genau dieser Zweifel ist der Grund, warum ein kaputter Mailversand
+  // tagelang unbemerkt bleiben kann.
+  let meldung = `Code ${code} erzeugt.`;
   if (an) {
     const { einladungsMail, mailVersandKonfiguriert, sendeMail } = await import("./mail");
     if (!mailVersandKonfiguriert()) {
-      console.warn("Einladung nicht verschickt: Mailversand ist nicht eingerichtet.");
+      meldung = `Code ${code} erzeugt, aber NICHT verschickt: der Mailversand ist nicht eingerichtet (RESEND_API_KEY fehlt).`;
     } else {
       const ergebnis = await sendeMail({ an, ...einladungsMail(code, admin.name ?? null) });
+      // Der rohe Grund von Resend, nicht "es hat nicht geklappt": bei einem
+      // nicht verifizierten Absender steht die Ursache woertlich darin.
+      meldung = ergebnis.ok
+        ? `Code ${code} erzeugt und an ${an} verschickt.`
+        : `Code ${code} erzeugt, Mail an ${an} NICHT zugestellt: ${ergebnis.fehler}`;
       if (!ergebnis.ok) console.error("Einladungsmail nicht zugestellt:", ergebnis.fehler);
     }
   }
   revalidatePath("/admin");
+  redirect(`/admin?einladung=${encodeURIComponent(meldung)}`);
 }
 
 export async function widerrufeEinladungAction(formData: FormData) {

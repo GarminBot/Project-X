@@ -61,6 +61,7 @@ import { gleicheRhrMethode } from "./restingHrMethod";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
 import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenster";
+import { vornameOderNull } from "./vorname";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -509,8 +510,10 @@ export async function sendMorningBriefing(
       (schlafVorbehalt ? `<achtung_schlafwert>\n${schlafVorbehalt}\n</achtung_schlafwert>\n\n` : "") +
       // Der ERSTE Wortteil von users.name — die Anrede ist der Vorname, und
       // ein voller "Vorname Nachname" in der Gruss-Regel laese sich als
-      // Aufforderung, beide zu verwenden.
-      briefingInstruction((profile.name ?? "").trim().split(/\s+/)[0] || null, stilFuer(profile).length) +
+      // Aufforderung, beide zu verwenden. Der Schnitt liegt in lib/vorname.ts,
+      // damit Morgengruss, Willkommensnachricht und Dashboard dieselbe Anrede
+      // benutzen.
+      briefingInstruction(vornameOderNull(profile.name), stilFuer(profile).length) +
       zusatz;
 
     // Seit dem 30.08. mit einer Werkzeug-Runde (lib/proaktivRunde.ts) statt

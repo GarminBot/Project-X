@@ -190,8 +190,23 @@ export function resetMail(name: string, link: string, gueltigMinuten: number): O
   };
 }
 
+/**
+ * Der Link aus der Einladungsmail — er TRAEGT den Code.
+ *
+ * Der Empfaenger soll ihn nicht abtippen: acht Zeichen aus einer Mail in ein
+ * Formular zu uebertragen ist genau die Stelle, an der eine Einladung
+ * versandet (Tippfehler, Zwischenablage auf dem Handy, Zeilenumbruch der
+ * Mail-App). Ein Klick oeffnet die Registrierung mit ausgefuelltem Feld.
+ *
+ * Der Parameter heisst `einladung` und nicht `code`: `?code=` ist der
+ * OAuth-Rueckweg, und zwei Bedeutungen fuer denselben Namen auf derselben
+ * Domain sind eine Falle, die man nur einmal stellt.
+ */
+export function einladungsLink(code: string): string {
+  return `${publicAppUrl()}/login?einladung=${encodeURIComponent(code)}`;
+}
+
 export function einladungsMail(code: string, vonName: string | null): Omit<Mail, "an"> {
-  const url = `${publicAppUrl()}/login`;
   return {
     betreff: "Deine Einladung zu Sniixx",
     text: [
@@ -199,9 +214,9 @@ export function einladungsMail(code: string, vonName: string | null): Omit<Mail,
       "",
       "Sniixx ist ein Trainingsbegleiter, der deine Uhr, deinen Plan und deine Ernährung zusammenbringt.",
       "",
-      `Dein Einladungscode: ${code}`,
+      `Hier registrieren — der Code ist im Link schon dabei: ${einladungsLink(code)}`,
       "",
-      `Damit registrierst du dich hier: ${url}`,
+      `Falls der Link nicht klickbar ist, lautet dein Einladungscode: ${code}`,
       "",
       "Der Code gilt einmal.",
     ].join("\n"),

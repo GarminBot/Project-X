@@ -46,10 +46,10 @@ export async function POST(req: Request) {
   try {
     body = JSON.parse(await rumpfText(req));
   } catch {
-    return Response.json({ error: "Rumpf ist kein gueltiges JSON." }, { status: 400 });
+    return Response.json({ error: "Rumpf ist kein gültiges JSON." }, { status: 400 });
   }
   const userId = await userIdAus(req, (body as { token?: unknown } | null)?.token);
-  if (!userId) return Response.json({ error: "Ungueltiges oder fehlendes Token." }, { status: 401 });
+  if (!userId) return Response.json({ error: "Ungültiges oder fehlendes Token." }, { status: 401 });
 
   const geparst = parseSyncBatch(body);
   if (!geparst.ok) return Response.json({ error: geparst.fehler }, { status: 400 });

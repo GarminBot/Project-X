@@ -46,9 +46,20 @@ function Feld({ label, hilfe, children }: { label: string; hilfe?: string; child
  */
 type Schritt = "zugang" | "code" | "postfach" | "vergessen";
 
-export function LoginFormular({ mailAktiv, fehler }: { mailAktiv: boolean; fehler: string | null }) {
+export function LoginFormular({
+  mailAktiv,
+  fehler,
+  einladung,
+}: {
+  mailAktiv: boolean;
+  fehler: string | null;
+  /** Aus dem Link der Einladungsmail — ist er da, geht es direkt zur Registrierung. */
+  einladung?: string | null;
+}) {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  // Wer aus einer Einladungsmail kommt, will sich registrieren, nicht
+  // anmelden — sonst sucht er erst den kleinen Knopf ganz unten.
+  const [mode, setMode] = useState<"login" | "signup">(einladung ? "signup" : "login");
   const [schritt, setSchritt] = useState<Schritt>("zugang");
 
   const [name, setName] = useState("");
@@ -58,7 +69,7 @@ export function LoginFormular({ mailAktiv, fehler }: { mailAktiv: boolean; fehle
   // entscheidet der Server (COACH_INVITE_REQUIRED); das Feld ist deshalb
   // sichtbar, aber nicht als Pflicht markiert: sonst haette ein offener
   // Betrieb ein Feld, das niemand ausfuellen kann.
-  const [invite, setInvite] = useState("");
+  const [invite, setInvite] = useState(einladung ?? "");
 
   const [error, setError] = useState<string | null>(
     // Kommt aus /api/auth/bestaetigen, wenn ein Link abgelaufen, schon benutzt
@@ -268,7 +279,14 @@ export function LoginFormular({ mailAktiv, fehler }: { mailAktiv: boolean; fehle
               </Feld>
             )}
             {mode === "signup" && (
-              <Feld label="Einladungscode" hilfe="nur, wenn diese Instanz einen verlangt">
+              <Feld
+                label="Einladungscode"
+                hilfe={
+                  einladung && invite === einladung
+                    ? "aus deiner Einladungsmail übernommen"
+                    : "nur, wenn diese Instanz einen verlangt"
+                }
+              >
                 <input
                   value={invite}
                   onChange={(e) => setInvite(e.target.value.toUpperCase())}

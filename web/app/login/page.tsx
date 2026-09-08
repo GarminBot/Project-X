@@ -18,8 +18,20 @@ export const metadata = { title: "Zugang · Sniixx" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ fehler?: string }>;
+  searchParams: Promise<{ fehler?: string; einladung?: string }>;
 }) {
-  const { fehler } = await searchParams;
-  return <LoginFormular mailAktiv={mailVersandKonfiguriert()} fehler={fehler ?? null} />;
+  const { fehler, einladung } = await searchParams;
+  // Kommt aus der Einladungsmail (lib/mail.ts einladungsLink). Ist er da,
+  // startet das Formular direkt in der Registrierung mit gefuelltem Feld —
+  // niemand soll acht Zeichen aus einer Mail abtippen. Auf Laenge und Form
+  // beschnitten, damit aus der Adresszeile kein beliebiger Text ins Feld
+  // wandert; geprueft wird der Code ohnehin erst beim Absenden auf dem Server.
+  const codeAusLink = (einladung ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
+  return (
+    <LoginFormular
+      mailAktiv={mailVersandKonfiguriert()}
+      fehler={fehler ?? null}
+      einladung={codeAusLink || null}
+    />
+  );
 }

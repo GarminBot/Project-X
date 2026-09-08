@@ -307,10 +307,10 @@ const HERKUNFT_TEXT: Record<string, string> = {
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; geloescht?: string; loeschFehler?: string; probe?: string; alleVars?: string }>;
+  searchParams: Promise<{ u?: string; frage?: string; nachricht?: string; fehler?: string; gespeichert?: string; geloescht?: string; loeschFehler?: string; probe?: string; alleVars?: string; einladung?: string }>;
 }) {
   const admin = await requireAdmin();
-  const { u, frage, nachricht, fehler, gespeichert, geloescht, loeschFehler, probe, alleVars } = await searchParams;
+  const { u, frage, nachricht, fehler, gespeichert, geloescht, loeschFehler, probe, alleVars, einladung } = await searchParams;
 
   const athleten = await listAthletes();
   const orAktiv = openrouterAktiv();
@@ -1282,7 +1282,7 @@ export default async function AdminPage({
                 {syncApp.buildSeit && syncApp.ablaufTage != null && (
                   <Zeile
                     k="TestFlight-Build"
-                    v={`im Einsatz seit ${new Date(syncApp.buildSeit).toLocaleDateString("de-CH", { timeZone: "Europe/Zurich" })} — laeuft spaetestens in ${syncApp.ablaufTage} Tagen ab (90 Tage ab Upload, hier ab erstem Kontakt gerechnet). Neu bauen: Actions → "Sync-App neu bauen" oder npm run build:prod in ios-sync/.`}
+                    v={`im Einsatz seit ${new Date(syncApp.buildSeit).toLocaleDateString("de-CH", { timeZone: "Europe/Zurich" })} — läuft spätestens in ${syncApp.ablaufTage} Tagen ab (90 Tage ab Upload, hier ab erstem Kontakt gerechnet). Neu bauen: Actions → "Sync-App neu bauen" oder npm run build:prod in ios-sync/.`}
                     ton={syncApp.ablaufTage <= 14 ? "schlecht" : syncApp.ablaufTage <= 30 ? "warn" : "gut"}
                   />
                 )}
@@ -1352,6 +1352,7 @@ export default async function AdminPage({
       <Karte
         titel="Installation gesamt"
         unter={`Alle Athleten zusammen im laufenden Monat. Ab der Grenze laeuft alles auf dem guenstigsten Modell, ungefragte Nachrichten pausieren — ausser dem Gesundheitsalarm.`}
+        offen={Boolean(einladung)}
       >
         <div className="space-y-4 text-[13.5px]">
           <div>
@@ -1378,9 +1379,16 @@ export default async function AdminPage({
           <div className="border-t border-hairline pt-3">
             <p className="mb-2 text-[12.5px] text-muted">
               {einladungPflicht
-                ? "Ohne gueltigen Code ist keine Registrierung moeglich. Ein Code gilt genau einmal."
+                ? "Ohne gültigen Code ist keine Registrierung möglich. Ein Code gilt genau einmal."
                 : "Die Registrierung ist zurzeit OFFEN (COACH_INVITE_REQUIRED=0) — Codes werden nicht verlangt."}
             </p>
+            {einladung && (
+              <p
+                className={`mb-2 border-l-2 pl-3 text-[12.5px] text-ink ${/NICHT/.test(einladung) ? "border-rose-500" : "border-brand"}`}
+              >
+                {einladung}
+              </p>
+            )}
             <form action={erzeugeEinladungAction} className="flex flex-wrap gap-2">
               <input
                 name="notiz"

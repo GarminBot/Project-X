@@ -324,7 +324,7 @@ export async function extractTrainingHistoryFromDokument(
     }
     if (summary) return { ok: true, summary, werte };
     console.error("PDF-Auswertung: Modell lieferte leeren Text.");
-    return { ok: false, error: "Aus der Datei kam kein lesbarer Text zurueck — vielleicht ist es ein reiner Bild-Scan?" };
+    return { ok: false, error: "Aus der Datei kam kein lesbarer Text zurück — vielleicht ist es ein reiner Bild-Scan?" };
   } catch (err) {
     return { ok: false, error: lesbarerFehler(err) };
   }

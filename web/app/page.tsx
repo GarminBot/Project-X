@@ -53,6 +53,7 @@ import { baueTrainingsbogen } from "@/lib/trainingsbogen";
 import { baueWochenvergleich } from "@/lib/wochenvergleich";
 import TrainingsBogen from "@/components/dashboard/TrainingsBogen";
 import WochenvergleichZeile from "@/components/dashboard/Wochenvergleich";
+import { vorname } from "@/lib/vorname";
 
 export default async function Dashboard({
   searchParams,
@@ -864,7 +865,7 @@ export default async function Dashboard({
       <header className="rise rise-1">
         <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <p className="text-[15px] text-muted">
-            {tagesgruss}, {profile.name}.
+            {tagesgruss} {vorname(profile.name) || profile.name}.
           </p>
           <p className="tnum font-mono text-[12px] text-faint">
             {datumLang(todayIso)} · <LiveUhr initial={jetztText} zeitzone={profile.timezone} />

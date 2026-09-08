@@ -1012,7 +1012,7 @@ export async function uploadRaceCourseAction(
   if (!rennen) return { ok: false, text: "Wettkampf nicht gefunden." };
 
   if (!Array.isArray(punkte) || punkte.length < 2) {
-    return { ok: false, text: "Die Datei enthaelt keine verwertbare Strecke." };
+    return { ok: false, text: "Die Datei enthält keine verwertbare Strecke." };
   }
   if (punkte.length > 60_000) {
     return { ok: false, text: "Zu viele Streckenpunkte — bitte eine vereinfachte Streckendatei nehmen." };

@@ -223,7 +223,7 @@ export function parseGpxPunkte(rohtext: string): GpxLeseergebnis {
     return {
       ok: false,
       fehler: "unbrauchbar",
-      text: "Die Datei enthaelt weniger als zwei verwertbare Streckenpunkte.",
+      text: "Die Datei enthält weniger als zwei verwertbare Streckenpunkte.",
     };
   }
 

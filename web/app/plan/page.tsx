@@ -510,7 +510,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     Vier Hinweiskaesten untereinander waren auf dem Handy mehr
                     Text als der Plan darueber. Sichtbar bleibt, was den Plan
                     in Frage stellt: ein fehlgeschlagener Aufbau und ein fest
-                    Vereinbartes, das fehlt. "Wird demnaechst erneuert" und
+                    Vereinbartes, das fehlt. "Wird demnächst erneuert" und
                     "wartet auf deine Freigabe" sind Zustandsmeldungen — sie
                     aendern nichts an dem, was unten steht. */}
                 {dringend || weitereHinweise > 0 ? (

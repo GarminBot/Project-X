@@ -41,7 +41,7 @@ export async function POST(req: Request) {
     const drossel = await pruefeUndZaehle("signup", ipAus(req), SIGNUP_REGEL);
     if (!drossel.erlaubt) {
       return Response.json(
-        { error: "Zu viele Registrierungen von hier. Bitte spaeter nochmal." },
+        { error: "Zu viele Registrierungen von hier. Bitte später nochmal." },
         { status: 429, headers: { "retry-after": String(drossel.sperreSekunden) } },
       );
     }
@@ -54,10 +54,10 @@ export async function POST(req: Request) {
     // Fehler auf unserer Seite darf keine Einladung verbrennen.
     if (einladungNoetig()) {
       if (!invite) {
-        return Response.json({ error: "Fuer die Registrierung brauchst du einen Einladungscode." }, { status: 403 });
+        return Response.json({ error: "Für die Registrierung brauchst du einen Einladungscode." }, { status: 403 });
       }
       if (!(await loeseEinladungEin(invite))) {
-        return Response.json({ error: "Dieser Einladungscode ist ungueltig oder schon benutzt." }, { status: 403 });
+        return Response.json({ error: "Dieser Einladungscode ist ungültig oder schon benutzt." }, { status: 403 });
       }
       eingeloest = invite;
     }
