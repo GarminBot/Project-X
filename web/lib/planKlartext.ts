@@ -9,6 +9,7 @@
  */
 
 import type { PlanAdherenceDay, PlanSichtTag, PlantagWettkampf } from "@/lib/plan";
+import type { ZielAnzeige } from "./uhr/zielZustand";
 import { kalenderwoche, tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
 import { SESSION_TYP_LABEL } from "@/lib/planRender";
@@ -72,6 +73,11 @@ export type BandEinheit = {
    */
   uhrHinweisGarmin?: string | null;
   uhrHinweisDatei?: string | null;
+  /**
+   * Weitere Ziele ausser Garmin (Intervals.icu, spaeter Wahoo/Apple).
+   * Leer, solange keins verbunden ist — dann aendert sich an der Anzeige nichts.
+   */
+  ziele?: ZielAnzeige[];
   /** Vom Athleten vereinbart (edit_planned_workouts mit `vereinbart`). */
   vereinbart: boolean;
   /** Rueckmeldung des Athleten: "erledigt" | "ausgefallen" | "teilweise". */
@@ -158,7 +164,7 @@ export function istRuhe(e: { typ?: string | null; sessionTyp?: string | null; da
   return dauer === 0 || (dauer == null && RUHE.test(titel));
 }
 
-function bandEinheit(p: PlanSichtTag, wettkampf: PlantagWettkampf | null): BandEinheit {
+function bandEinheit(p: PlanSichtTag, wettkampf: PlantagWettkampf | null, ziele: ZielAnzeige[] = []): BandEinheit {
   const typ = p.sessionTyp ?? null;
   return {
     outcome: p.outcome ?? null,
@@ -177,6 +183,7 @@ function bandEinheit(p: PlanSichtTag, wettkampf: PlantagWettkampf | null): BandE
     watchPushError: p.watchPushError ?? null,
     uhrHinweisGarmin: p.watchEligible ? zielHinweise(GARMIN, p.startTime ?? null).join(" ") || null : null,
     uhrHinweisDatei: p.watchEligible ? zielHinweise(FIT, p.startTime ?? null).join(" ") || null : null,
+    ziele,
     vereinbart: Boolean(p.pinned),
     herkunft: p.herkunft ?? "coach",
     grob: p.grob,
@@ -199,6 +206,8 @@ export function baueWochenband(input: {
    * der Normalfall, und der Tag ist dann weder fertig noch offen.
    */
   heuteErledigt?: PlanAdherenceDay[];
+  /** Ziel-Zustaende je Einheit (lib/uhr/zielZustand.ts). Fehlt, solange nichts verbunden ist. */
+  zielStand?: Map<string, ZielAnzeige[]>;
 }): Wochenband {
   const proTag = new Map<string, PlanSichtTag[]>();
   for (const t of input.tage) {
@@ -245,7 +254,7 @@ export function baueWochenband(input: {
       const abgesagteAmTag = alleAmTag.filter((w) => w.abgesagt);
       const e = zeilen.map((z) => {
         const traegt = z.sessionTyp === "wettkampf" || z.sessionTyp === "fix";
-        const b = bandEinheit(z, traegt ? (offeneWettkaempfe.shift() ?? null) : null);
+        const b = bandEinheit(z, traegt ? (offeneWettkaempfe.shift() ?? null) : null, (z.id && input.zielStand?.get(z.id)) || []);
         // Zuordnung in derselben Reihenfolge wie die Zeilen des Tages —
         // comparePlanToActual liefert sie so zurueck.
         if (heute && !istRuhe(b)) {

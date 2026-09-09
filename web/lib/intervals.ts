@@ -45,12 +45,16 @@ const USER_AGENT = "Sniixx-AI-Coach/1.0 (+https://sniixx.com)";
 const ICH = "0";
 
 export class IntervalsFehler extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly gedrosselt = false,
-  ) {
+  // Felder ausdruecklich statt als Konstruktor-Parameter: der Test-Runner
+  // laeuft im Strip-Modus von Node, der Parameter-Eigenschaften nicht kennt
+  // (ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX). Eine Fehlerklasse, die sich nicht
+  // testen laesst, ist die falsche Stelle zum Sparen.
+  status: number;
+  gedrosselt: boolean;
+  constructor(message: string, status: number, gedrosselt = false) {
     super(message);
+    this.status = status;
+    this.gedrosselt = gedrosselt;
   }
 }
 

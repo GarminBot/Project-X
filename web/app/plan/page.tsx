@@ -16,6 +16,7 @@
  */
 
 import { reizFenster } from "@/lib/intensitaet";
+import { zielZustaende } from "@/lib/uhr/zielZustand";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { istBlockwoche } from "@/lib/zyklus";
 import { hartBudget } from "@/lib/skeleton";
@@ -218,7 +219,14 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const showAutoPushHint = Boolean(garmin) && !autoPushOn && pendingWatchCount > 0;
 
   // ── Die Bausteine der Seite (reine Funktionen) ───────────────────────────
-  const band = baueWochenband({ tage, heute: today, budgetStunden: profile.weeklyGoalHours, rueckblick: adherence, heuteErledigt });
+  // Auf welchen weiteren Geraeten die Einheiten liegen (Intervals.icu und
+  // spaeter Wahoo/Apple). Eine Abfrage; ohne verbundenes Ziel ist die Karte
+  // leer und an der Anzeige aendert sich nichts.
+  const zielStand = await zielZustaende(
+    user.sub,
+    tage.map((t) => t.id).filter((id): id is string => Boolean(id)),
+  );
+  const band = baueWochenband({ tage, heute: today, budgetStunden: profile.weeklyGoalHours, rueckblick: adherence, heuteErledigt, zielStand });
   const schlagzeile = planSchlagzeile(band, today, anzeigePhase.label);
   const bilanz = rueckblickBilanz(adherence);
 

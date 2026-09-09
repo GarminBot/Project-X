@@ -179,6 +179,17 @@ export async function trenneVerbindung(
     await entferneGarminSchwellen(userId);
   }
 
+  // ── FERN-ZIELE: dieselbe Reihenfolge wie oben ────────────────────────────
+  //
+  // Was wir bei Intervals.icu angelegt haben, laesst sich nur solange
+  // entfernen, wie der Schluessel noch da ist. Danach steht es fuer immer im
+  // Kalender des Athleten, ohne dass ihm das jemand sagt.
+  if (provider === "intervals") {
+    const { entferneAllesVomZiel } = await import("./uhr/zieleLauf");
+    //  sind ausdruecklich die, die NICHT weggekommen sind.
+    uhrReste += (await entferneAllesVomZiel(userId, "intervals")).reste;
+  }
+
   await deleteConnection(userId, provider);
   const source = SOURCE_BY_PROVIDER[provider];
   if (source) {

@@ -281,13 +281,20 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     // Waise vom letzten Mal auf der Uhr, soll sie WEG sein, bevor fuer denselben
     // Tag etwas Neues entsteht — sonst stuenden kurzzeitig beide dort.
     const entfernt = await raeumeWatchWaisen(userId);
+    const entfernteZiele = await (await import("./uhr/zieleLauf")).raeumeAlleZielWaisen(userId);
+    if (entfernteZiele > 0) console.log(`Ziel-Aufraeumen fuer ${userId}: ${entfernteZiele} verwaiste Eintraege entfernt.`);
     if (entfernt > 0) console.log(`Uhr-Aufraeumen fuer ${userId}: ${entfernt} verwaiste Eintraege entfernt.`);
   } catch (err) {
     console.error(`Uhr-Aufraeumen fuer ${userId} fehlgeschlagen:`, err);
   }
 
   try {
-    if ((await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId))) {
+    // Garmin nur mit Auto-Push (inoffizielle Anbindung, Default aus). Die
+    // Fern-Ziele brauchen keinen zweiten Schalter — dort IST das Verbinden die
+    // Freigabe; die Begruendung steht bei hatOffeneFernZiele.
+    const garminFaellig = (await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId));
+    const zieleFaellig = await (await import("./uhr/zieleLauf")).hatOffeneFernZiele(userId);
+    if (garminFaellig || zieleFaellig) {
       await dispatchWatchSync(userId);
     }
   } catch (err) {

@@ -2756,6 +2756,15 @@ export async function getPlannedWorkouts(userId: string) {
     .orderBy(plannedWorkouts.date, slotSortSql);
 }
 
+/** Mehrere geplante Einheiten auf einmal — fuer den Push auf ein Ziel. */
+export async function getPlannedWorkoutsByIds(userId: string, ids: string[]) {
+  if (ids.length === 0) return [];
+  return db
+    .select()
+    .from(plannedWorkouts)
+    .where(and(eq(plannedWorkouts.userId, userId), inArray(plannedWorkouts.id, ids)));
+}
+
 export async function getPlannedWorkoutById(userId: string, id: string) {
   const [row] = await db
     .select()

@@ -506,7 +506,7 @@ export async function syncMyWhooshAction() {
 // Redirect-Adresse, nicht in eine Fehlermeldung und nicht in ein Log geraten —
 // der letzte Punkt ist der wahrscheinlichste Fehler, weil man im Fehlerfall
 // gern den ganzen Request protokolliert.
-function indoorZiel(formData: FormData, provider: "zwift" | "mywhoosh") {
+function indoorZiel(formData: FormData, provider: ConnectionProvider) {
   const roh = formData.get("zurueck")?.toString();
   const zurueck = istErlaubterRueckweg(roh) ? roh : null;
   const anhang = zurueck ? `&zurueck=${encodeURIComponent(zurueck)}` : "";
@@ -1505,4 +1505,43 @@ export async function setzeNeuesPasswortAction(formData: FormData) {
     redirect(`/passwort-neu?token=${encodeURIComponent(token)}&fehler=${encodeURIComponent(r.fehler)}`);
   }
   redirect("/passwort-neu?ok=1");
+}
+
+/**
+ * Intervals.icu verbinden — der einzige Anbieter, bei dem der ATHLET den
+ * Zugang selbst erzeugt: ein API-Schluessel aus seinen Intervals-Einstellungen.
+ * Kein OAuth-Antrag, keine Freigabe durch den Anbieter, nichts, was der
+ * Betreiber vorher einrichten muss.
+ *
+ * Der Schluessel wird GEPRUEFT, bevor er gespeichert wird. Sonst entstuende
+ * eine Verbindung, die auf /verbindungen wie eine funktionierende aussieht und
+ * bei jedem Push scheitert — dieselbe Ueberlegung wie „kein Konto ohne
+ * zugestellte Mail".
+ */
+export async function connectIntervalsAction(formData: FormData) {
+  const user = await requireUser();
+  const ziel = indoorZiel(formData, "intervals");
+  const key = formData.get("apiKey")?.toString().trim() ?? "";
+  if (!key) redirect(ziel.bleib("error=Bitte den API-Schlüssel eintragen."));
+
+  const { pruefeIntervalsSchluessel } = await import("./intervals");
+  const { encrypt } = await import("./vault");
+  let athlet;
+  try {
+    athlet = await pruefeIntervalsSchluessel(key);
+  } catch (err) {
+    const text = err instanceof Error ? err.message : "Intervals.icu hat nicht geantwortet.";
+    redirect(ziel.bleib(`error=${encodeURIComponent(text)}`));
+  }
+  await upsertConnection(user.sub, "intervals", {
+    accessTokenEnc: encrypt(key),
+    externalId: athlet.id,
+    // Was der Athlet in Intervals eingestellt hat — beim Verbinden gelesen,
+    // damit /verbindungen sagen kann, ob ueberhaupt ein Geraet beliefert wird.
+    // Ohne das saehe ein Athlet, bei dem "Upload planned workouts" nicht
+    // angehakt ist, eine gruene Verbindung und auf der Uhr nie etwas.
+    meta: { name: athlet.name, weitergabe: athlet.weitergabe, geprueftAm: new Date().toISOString() },
+  });
+  revalidatePath("/verbindungen");
+  redirect(ziel.fertig);
 }

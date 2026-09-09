@@ -218,3 +218,17 @@ export async function vergisseErschoepfteWaisen(userId: string, ziel: ZielKennun
     .returning({ id: watchZiele.id });
   return rows.length;
 }
+
+/** Alle Zeilen eines Ziels — fuer das Abraeumen vor dem Trennen. */
+export async function alleZielZeilen(userId: string, ziel: ZielKennung): Promise<ZielZeile[]> {
+  const rows = await db
+    .select(SPALTEN)
+    .from(watchZiele)
+    .where(and(eq(watchZiele.userId, userId), eq(watchZiele.ziel, ziel)));
+  return rows.map(zuZeile);
+}
+
+/** Die Buchhaltung eines Ziels loeschen. */
+export async function loescheZielZeilenFuer(userId: string, ziel: ZielKennung): Promise<void> {
+  await db.delete(watchZiele).where(and(eq(watchZiele.userId, userId), eq(watchZiele.ziel, ziel)));
+}

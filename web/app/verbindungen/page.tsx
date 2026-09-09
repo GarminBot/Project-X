@@ -9,6 +9,7 @@ import {
   cancelGarminMfaAction,
   confirmGarminMfaAction,
   connectGarminAction,
+  connectIntervalsAction,
   connectMyWhooshAction,
   connectZwiftAction,
   disconnectProviderAction,
@@ -112,7 +113,7 @@ type Provider = {
   id: ConnectionProvider;
   name: string;
   description: string;
-  kind: "oauth" | "garmin-credentials" | "indoor-credentials" | "link-code" | "apple-health";
+  kind: "oauth" | "garmin-credentials" | "indoor-credentials" | "link-code" | "apple-health" | "api-key";
   envReady: boolean;
   authorizeHref?: string;
   setupNote: string;
@@ -187,6 +188,16 @@ const PROVIDERS: Provider[] = [
     authorizeHref: "/api/connections/wahoo/authorize",
     setupNote:
       "Wahoo verlangt eine Freigabe: Konto auf developers.wahooligan.com anlegen und App eintragen; produktive Apps durchlaufen laut Wahoo einen Review-Prozess. Danach WAHOO_CLIENT_ID/SECRET in .env.local, Redirect-URI dort <APP_URL>/api/connections/wahoo/callback eintragen.",
+  },
+  {
+    id: "intervals",
+    name: "Intervals.icu",
+    description: "Geplante Trainings auf Garmin, Wahoo, COROS, Suunto und Zwift",
+    kind: "api-key",
+    // Nichts einzurichten: der Athlet erzeugt den Schluessel selbst. Der
+    // einzige Anbieter im Projekt, der ohne Vorarbeit des Betreibers geht.
+    envReady: true,
+    setupNote: "",
   },
   // ── Indoor-Plattformen ──────────────────────────────────────────────────
   //
@@ -343,6 +354,29 @@ function lieferung(meta: Record<string, unknown> | null) {
 }
 
 /** Ab wann der Hintergrund-Takt als abgerissen gilt — dieselbe Grenze wie in BackgroundCheckStatus. */
+/**
+ * An welche Geraete Intervals.icu geplante Einheiten weiterreicht.
+ *
+ * Beim Verbinden aus dem Intervals-Konto gelesen. Steht hier nichts, ist bei
+ * Intervals „Upload planned workouts“ nirgends angehakt — und dann kommt bei
+ * uns alles gut an und auf der Uhr nichts. Genau die Sorte Fehler, die wie
+ * Erfolg aussieht; deshalb steht sie in der Kopfzeile, nicht im Kleingedruckten.
+ */
+function intervalsWeitergabe(meta: Record<string, unknown> | null): string[] {
+  const w = meta?.weitergabe;
+  if (!w || typeof w !== "object") return [];
+  const namen: Record<string, string> = {
+    garmin: "Garmin",
+    wahoo: "Wahoo",
+    coros: "COROS",
+    suunto: "Suunto",
+    zwift: "Zwift",
+  };
+  return Object.entries(w as Record<string, unknown>)
+    .filter(([, an]) => an === true)
+    .map(([k]) => namen[k] ?? k);
+}
+
 const TAKT_STALE_MIN = 30;
 
 /** Ausserhalb der Komponente, weil Date.now() im Render-Rumpf unrein ist (wie die Helfer darueber). */
@@ -518,6 +552,14 @@ export default async function VerbindungenPage({
       stand = { ton: lage.ton === "leer" ? undefined : lage.ton, text: lage.kurz };
     } else if (istKanal) {
       stand = { ton: "gut", text: "der Coach erreicht dich hier" };
+    } else if (p.id === "intervals") {
+      // Ein SCHREIB-Ziel: hier kommen keine Daten an, hier gehen welche raus.
+      // „Noch nie Daten geliefert" waere fuer Intervals schlicht falsch.
+      const wohin = intervalsWeitergabe(meta);
+      stand =
+        wohin.length > 0
+          ? { ton: "gut", text: `reicht weiter an ${aufzaehlung(wohin)}` }
+          : { ton: "warn", text: "kein Gerät eingestellt" };
     } else if (pause) {
       stand = { ton: "warn", text: `pausiert bis ${pause.uhrzeit} Uhr` };
     } else if (lief?.still) {
@@ -572,6 +614,23 @@ export default async function VerbindungenPage({
                         {t.name} {t.ergebnis}
                       </span>
                     ))}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {p.id === "intervals" && (
+              <div className="max-w-[80ch] space-y-1 text-[12px] leading-snug">
+                {intervalsWeitergabe(meta).length === 0 ? (
+                  <p className={tonKlasse("warn")}>
+                    In Intervals ist für kein Gerät „Upload planned workouts“ angehakt. Deine Einheiten landen dann im
+                    Intervals-Kalender, aber auf keiner Uhr. Der Haken sitzt in den Intervals-Einstellungen beim jeweiligen
+                    Gerät; danach hier einmal neu verbinden, damit die Anzeige stimmt.
+                  </p>
+                ) : (
+                  <p className="text-faint">
+                    Geräte bekommen von Intervals immer nur die nächsten sieben Tage — was danach kommt, rutscht
+                    automatisch nach. Wir legen zwei Wochen an, damit im Intervals-Kalender der ganze Plan steht.
                   </p>
                 )}
               </div>
@@ -639,7 +698,7 @@ export default async function VerbindungenPage({
     // Garmin und die Indoor-Plattformen: Aufklaerung und Passwortfeld hinter
     // einem Aufklapper. Der Aufklapper IST die Zeile — Kopf links, der
     // Verbinden-Knopf rechts wie bei allen anderen, das Formular darunter.
-    const mitAufklapper = (p.kind === "garmin-credentials" && !mfa) || p.kind === "indoor-credentials";
+    const mitAufklapper = (p.kind === "garmin-credentials" && !mfa) || p.kind === "indoor-credentials" || p.kind === "api-key";
     const kopfZeile = (
       <span className="min-w-0 flex-1 basis-[14rem]">
         <span className="block text-[15px] font-medium text-ink">{p.name}</span>
@@ -688,6 +747,48 @@ export default async function VerbindungenPage({
               </span>
             </summary>
             <div className="mt-3 space-y-3 border-t border-hairline pt-3">
+              {p.kind === "api-key" ? (
+                <>
+                  {/* KEINE Warnung: hier wird kein Passwort abgefragt, sondern
+                      ein Schluessel, den der Athlet selbst erzeugt und jederzeit
+                      widerrufen kann. Was er stattdessen wissen muss, ist der
+                      Weg dorthin — und die zwei Einstellungen in Intervals,
+                      ohne die alles gut ankommt und auf der Uhr nichts. */}
+                  <ol className="max-w-[80ch] list-decimal space-y-1 pl-5 text-[13px] leading-snug text-muted">
+                    <li>
+                      In Intervals.icu unter{" "}
+                      <a href="https://intervals.icu/settings" target="_blank" rel="noopener noreferrer" className="underline">
+                        Settings
+                      </a>{" "}
+                      ganz unten bei „Developer Settings“ einen API-Schlüssel erzeugen und hier einfügen.
+                    </li>
+                    <li>
+                      Auf derselben Seite bei deinem Gerät „Upload planned workouts“ anhaken — <strong>ohne das kommt auf der
+                      Uhr nichts an</strong>, obwohl bei uns alles grün aussieht.
+                    </li>
+                    <li>
+                      Deine Schwellenwerte müssen auch in Intervals stehen. Fehlt dort die Schwellenpace, lässt Intervals die
+                      Tempo-Vorgaben beim Export weg und die Schritte landen ohne Ziel auf der Uhr.
+                    </li>
+                  </ol>
+                  <form action={connectIntervalsAction} className="flex flex-wrap items-end gap-2">
+                    {rueckweg && <input type="hidden" name="zurueck" value={rueckweg} />}
+                    <div className="min-w-[16rem] flex-1">
+                      <label className={feldLabel} htmlFor="intervalsKey">
+                        API-Schlüssel
+                      </label>
+                      <input id="intervalsKey" name="apiKey" type="password" required autoComplete="off" className={eingabe} />
+                    </div>
+                    <SubmitButton pendingText="Prüfe Schlüssel…" className={knopfPrimaer}>
+                      Verbinden
+                    </SubmitButton>
+                  </form>
+                  <p className="text-[12px] text-faint">
+                    Geräte bekommen von Intervals immer nur die nächsten sieben Tage — der Rest rutscht automatisch nach.
+                  </p>
+                </>
+              ) : (
+                <>
               {/* AUFKLAERUNG VOR DEM PASSWORTFELD: hier wird ein ECHTES Passwort
                   fuer eine inoffizielle Anbindung abgefragt. Zwei Saetze, der
                   wichtigste zuerst — die Warnung bleibt, nur kuerzer. */}
@@ -743,6 +844,8 @@ export default async function VerbindungenPage({
                   Verbinden
                 </SubmitButton>
               </form>
+                </>
+              )}
             </div>
           </details>
         ) : (

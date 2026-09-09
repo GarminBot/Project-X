@@ -58,6 +58,9 @@ export const EXPORT_TABELLEN = [
   "sent_notifications",
   "tagesbloecke",
   "user_model_settings",
+  // Welche geplante Einheit auf welchem Geraet liegt, samt der Kennung, unter
+  // der sie dort steht. Gehoert dem Athleten wie der Plan selbst.
+  "watch_ziele",
 ] as const;
 
 /**

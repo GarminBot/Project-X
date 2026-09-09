@@ -1628,6 +1628,12 @@ export async function syncPlanToWatch(userId: string): Promise<void> {
   } catch (err) {
     console.error(`syncPlanToWatch fehlgeschlagen für User ${userId}:`, err);
   }
+  // Die Fern-Ziele (Intervals.icu, spaeter Wahoo/Apple) laufen daneben, nicht
+  // danach in einer eigenen Invocation: sie sprechen offizielle APIs mit
+  // grosszuegigen Ratengrenzen, kosten also weder Zeitbudget noch Risiko wie
+  // die inoffizielle Garmin-Anbindung. pusheAlleZiele wirft nie.
+  const { pusheAlleZiele } = await import("./uhr/zieleLauf");
+  await pusheAlleZiele(userId);
 }
 
 // Gemeinsamer "fire in the background"-Wrapper für alle drei Auslöser

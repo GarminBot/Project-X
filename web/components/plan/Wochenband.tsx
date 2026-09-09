@@ -721,6 +721,25 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
         </a>
       ) : null}
       {/* Was am Ziel verloren geht, steht VOR dem Druecken da (lib/uhr/abbildung.ts). */}
+      {/* Weitere Ziele ausser Garmin. Bewusst eine Zeile ohne eigene Knoepfe:
+          sie laufen automatisch, sobald das Ziel verbunden ist — ein Knopf
+          „jetzt pushen" waere ein Angebot fuer etwas, das ohnehin passiert.
+          Sichtbar sind sie trotzdem, damit „liegt das auch dort?" beantwortbar
+          bleibt und ein Fehlschlag nicht nur im Log steht. */}
+      {e.ziele && e.ziele.length > 0 ? (
+        <span className="w-full text-[11.5px] leading-snug">
+          {e.ziele.map((z, i) => (
+            <span key={z.ziel} className={z.status === "fehler" ? "text-rose-600 dark:text-rose-400" : "text-faint"}>
+              {i > 0 ? " · " : ""}
+              {z.status === "gesetzt"
+                ? `Auch bei ${z.label}`
+                : z.status === "fehler"
+                  ? `${z.label}: ${z.fehler ?? "fehlgeschlagen"}`
+                  : `${z.label}: steht noch aus`}
+            </span>
+          ))}
+        </span>
+      ) : null}
       {(garminVerbunden && e.uhrHinweisGarmin) || e.uhrHinweisDatei ? (
         <span className="w-full text-[11.5px] leading-snug text-faint">
           {[garminVerbunden ? e.uhrHinweisGarmin : null, e.uhrHinweisDatei].filter(Boolean).join(" ")}

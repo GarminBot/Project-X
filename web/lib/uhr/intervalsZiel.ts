@@ -1,7 +1,6 @@
 // Intervals.icu als Push-Ziel — der erste Adapter auf dem zielunabhaengigen
 // Ablauf (lib/uhr/zielPush.ts).
 
-import type { UhrZielKennungen } from "@/db/schema";
 import {
   IntervalsFehler,
   legeIntervalsEventAn,
