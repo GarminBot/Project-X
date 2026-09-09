@@ -58,9 +58,24 @@ const TOKEN_URL = `${API_BASE}/oauth/token`;
  * ein eingehendes Ereignis einem Konto zuzuordnen. `workouts_read` sind die
  * Einheiten selbst. `offline_data` ist die Bedingung dafuer, ueberhaupt ein
  * Erneuerungs-Token zu bekommen; ohne es waere die Verbindung nach zwei
- * Stunden tot. Schreibrechte fordern wir NICHT an: diese Anbindung liest.
+ * Stunden tot. Seit dem 09.09.2026 fordern wir zusaetzlich Schreibrechte an:
+ * diese Anbindung liest Trainings UND legt geplante Einheiten an
+ * (lib/uhr/wahooZiel.ts).
  */
-const SCOPE = "user_read workouts_read offline_data";
+// Scopes, durch LEERZEICHEN getrennt (Wahoos eigenes Beispiel: scope=user_read%20user_write).
+//
+// user_read ist PFLICHT: "If the user_read scope is not included the API will
+// return a 403 response." Die Schreib-Scopes kamen am 09.09.2026 dazu, damit
+// geplante Einheiten auf ELEMNT und RIVAL landen koennen. Die Scope-Tabelle der
+// API-Seite fuehrt plans_write NICHT — die vollstaendige Liste steht im
+// Entwicklerportal (developers.wahooligan.com/cloud), und die Endpunkte selbst
+// verlangen sie ausdruecklich ("Requires the plans_write scope").
+//
+// WER SCHON VERBUNDEN IST, MUSS EINMAL NEU VERBINDEN: ein Token traegt die
+// Scopes, die beim Erteilen galten. Ohne das scheitert der Push mit 403,
+// waehrend das Lesen weiterlaeuft — dieselbe Lage wie bei Stravas
+// erweiterten Scopes.
+const SCOPE = "user_read workouts_read workouts_write plans_read plans_write offline_data";
 
 /** Quellenname in activities — muss exakt so heissen (lib/sourcePriority.ts). */
 export const WAHOO_SOURCE = "Wahoo";

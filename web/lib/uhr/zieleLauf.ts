@@ -14,6 +14,7 @@ import { getPlannedWorkoutsByIds, offeneZieleZeilen } from "../repo";
 import { todayIsoIn, zeitzoneOderZurich } from "../time";
 import { getAthleteProfile } from "../repo";
 import { intervalsZiel } from "./intervalsZiel";
+import { wahooZiel } from "./wahooZiel";
 import { pushOffeneEinheiten, raeumeZielWaisen, type PushZeile, type ZielAdapter } from "./zielPush";
 import { alleZielZeilen, loescheZielZeilenFuer, ZIEL_MAX_VERSUCHE } from "./zielSpeicher";
 import type { ZielKennung } from "./faehigkeiten";
@@ -23,7 +24,7 @@ import type { ZielKennung } from "./faehigkeiten";
  * gebaut sind — mehr ist dann nicht zu verdrahten.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- die Adapter tragen je einen eigenen Zugangstyp; hier zaehlt nur, dass sie dem Vertrag folgen.
-const ZIELE: ZielAdapter<any>[] = [intervalsZiel];
+const ZIELE: ZielAdapter<any>[] = [intervalsZiel, wahooZiel];
 
 async function heuteFuer(userId: string): Promise<string> {
   const profil = await getAthleteProfile(userId);

@@ -181,13 +181,18 @@ export async function trenneVerbindung(
 
   // ── FERN-ZIELE: dieselbe Reihenfolge wie oben ────────────────────────────
   //
-  // Was wir bei Intervals.icu angelegt haben, laesst sich nur solange
-  // entfernen, wie der Schluessel noch da ist. Danach steht es fuer immer im
-  // Kalender des Athleten, ohne dass ihm das jemand sagt.
-  if (provider === "intervals") {
+  // Was wir bei Intervals.icu oder Wahoo angelegt haben, laesst sich nur
+  // solange entfernen, wie der Zugang noch da ist. Danach steht es fuer immer
+  // in ihrem Kalender bzw. ihrer Plan-Bibliothek, ohne dass ihnen das jemand
+  // sagt. Bei Wahoo sind es zwei Eintraege je Einheit (Plan und Termin) —
+  // umso wichtiger, dass sie hier wegkommen.
+  //
+  // Die Kennung des Ziels ist hier dieselbe wie die des Anbieters; sobald das
+  // einmal nicht mehr gilt, gehoert daraus eine Zuordnung statt einer Menge.
+  if (provider === "intervals" || provider === "wahoo") {
     const { entferneAllesVomZiel } = await import("./uhr/zieleLauf");
-    //  sind ausdruecklich die, die NICHT weggekommen sind.
-    uhrReste += (await entferneAllesVomZiel(userId, "intervals")).reste;
+    // uhrReste sind ausdruecklich die, die NICHT weggekommen sind.
+    uhrReste += (await entferneAllesVomZiel(userId, provider)).reste;
   }
 
   await deleteConnection(userId, provider);

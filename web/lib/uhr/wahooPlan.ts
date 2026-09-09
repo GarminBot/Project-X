@@ -20,10 +20,20 @@
 //   2. Es gibt nur zwei Familien: 0 = Biking, 1 = Running. Kraft, Yoga,
 //      Schwimmen, Rudern lassen sich NICHT ausdruecken — dann `unmoeglich`,
 //      kein geratenes Laufen.
-//   3. Relative Puls- und Tempoziele (threshold_hr, max_hr, threshold_speed)
+//   3. Relative PULS- und TEMPOziele (threshold_hr, max_hr, threshold_speed)
 //      gelten laut Fussnote nur fuer Laufband-Einheiten in der Wahoo-App,
-//      NICHT auf ELEMNT oder RIVAL. Deshalb ausschliesslich absolute Ziele:
-//      hr in bpm, watts, speed in m/s.
+//      NICHT auf ELEMNT oder RIVAL. Relative LEISTUNGSziele (ftp, map, ac, nm)
+//      traegt Wahoo dagegen ohne Einschraenkung — ihr eigenes Rad-Beispiel
+//      besteht ausschliesslich daraus.
+//      Wir schreiben trotzdem absolut (hr in bpm, watts, speed in m/s): eine
+//      absolute Zahl gilt auf jedem Geraet, waehrend `ftp` nur wirkt, wenn im
+//      Header eine FTP steht ("only valid if athlete's FTP value is supplied")
+//      — und die kennt nicht jeder Athlet. Wer absolut schreibt, hat einen
+//      Fall weniger, in dem das Ziel still verschwindet.
+//   4. "Plans played on Wahoo Bike Computers will only use the first target
+//      type set in an interval." Wir setzen ohnehin genau eines je Intervall;
+//      wer hier je ein zweites ergaenzt, sollte wissen, dass es auf dem
+//      Radcomputer nicht ankommt.
 
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
 import { offenerSchrittText, type Verlust } from "./abbildung";

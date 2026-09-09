@@ -12,6 +12,7 @@
 
 import type { ZielKennung } from "./faehigkeiten";
 import { INTERVALS } from "./intervalsText";
+import { WAHOO } from "./wahooPlan";
 import { leseZiele, type ZielZeile } from "./zielSpeicher";
 
 export type ZielAnzeige = {
@@ -21,7 +22,7 @@ export type ZielAnzeige = {
   fehler: string | null;
 };
 
-const LABEL: Partial<Record<ZielKennung, string>> = { intervals: INTERVALS.label };
+const LABEL: Partial<Record<ZielKennung, string>> = { intervals: INTERVALS.label, wahoo: WAHOO.label };
 
 function anzeige(z: ZielZeile): ZielAnzeige {
   return { ziel: z.ziel, label: LABEL[z.ziel] ?? z.ziel, status: z.status, fehler: z.fehler };

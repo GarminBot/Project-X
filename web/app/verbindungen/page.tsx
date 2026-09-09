@@ -182,12 +182,12 @@ const PROVIDERS: Provider[] = [
   {
     id: "wahoo",
     name: "Wahoo",
-    description: "Trainings von ELEMNT und KICKR, inkl. Normalized Power",
+    description: "Trainings von ELEMNT und KICKR — und geplante Einheiten hin auf ELEMNT und RIVAL",
     kind: "oauth",
     envReady: Boolean(process.env.WAHOO_CLIENT_ID && process.env.WAHOO_CLIENT_SECRET),
     authorizeHref: "/api/connections/wahoo/authorize",
     setupNote:
-      "Wahoo verlangt eine Freigabe: Konto auf developers.wahooligan.com anlegen und App eintragen; produktive Apps durchlaufen laut Wahoo einen Review-Prozess. Danach WAHOO_CLIENT_ID/SECRET in .env.local, Redirect-URI dort <APP_URL>/api/connections/wahoo/callback eintragen.",
+      "Wahoo verlangt eine Freigabe: Konto auf developers.wahooligan.com anlegen und App eintragen; produktive Apps durchlaufen laut Wahoo einen Review-Prozess. Sandbox und Produktion sind GETRENNTE Apps — eine Sandbox-App lässt sich nicht in eine produktive umwandeln, also beide gleich beantragen. Danach WAHOO_CLIENT_ID/SECRET in .env.local, Redirect-URI dort <APP_URL>/api/connections/wahoo/callback eintragen. Im Portal ausserdem „Delete Upcoming Workouts\" und „Delete Owned Plans\" aktivieren, damit beim Widerruf durch den Athleten nichts stehenbleibt.",
   },
   {
     id: "intervals",
