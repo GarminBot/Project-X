@@ -39,14 +39,29 @@ function spalteZu(index) {
 }
 
 /**
- * Die vier Ausnahmen, namentlich.
+ * Die Ausnahmen, namentlich — und bewusst OHNE Zahl im Text.
  *
- * Sie gehoeren NICHT dem Athleten: engineSettings und userModelSettings sind
- * globale Einstellungen (wer sie zuletzt geaendert hat, ist eine Fussnote),
- * und ein verbrauchter Einladungscode bleibt als verbraucht stehen, damit er
- * nicht wiederverwendbar wird. Das steht so auch in db/schema.ts.
+ * Dieser Test existiert, weil eine feste Zahl in einem Kommentar lautlos
+ * veraltet und trotzdem als Beleg gelesen wird (siehe Dateikopf). Er darf
+ * denselben Fehler nicht selbst machen: hier steht deshalb die Liste, nicht
+ * ihre Laenge.
+ *
+ * Was diese Spalten gemeinsam haben: sie gehoeren NICHT dem Athleten.
+ *   updated_by  engineSettings/userModelSettings sind globale Einstellungen —
+ *               wer sie zuletzt geaendert hat, ist eine Fussnote.
+ *   created_by  wer einen Einladungscode ausgestellt hat.
+ *   used_by     ein verbrauchter Code bleibt als verbraucht stehen (used_by
+ *               wird null, used_at nicht), sonst waere er wieder einloesbar.
+ *   werber_id   empfehlungen ist Buchfuehrung ueber eine GELDBEWEGUNG, nicht
+ *   geworbener_id  ueber eine Person. Was nach der Loeschung uebrig bleibt —
+ *               Code, Status, Betrag, Zeitstempel — hat keinen Personenbezug
+ *               mehr, genau wie ein verbrauchter Einladungscode. Und
+ *               schuetteFaelligeAus VERLAESST SICH auf NULL: es lehnt eine
+ *               faellige Belohnung dann mit "Konto geloescht." ab
+ *               (lib/empfehlungen.ts). Mit cascade waere dieser Zweig
+ *               unerreichbar und der Grund der Ablehnung verloren.
  */
-const ERLAUBT_SET_NULL = ["updated_by", "created_by", "used_by"];
+const ERLAUBT_SET_NULL = ["updated_by", "created_by", "used_by", "werber_id", "geworbener_id"];
 
 test("jede Spalte, die auf users zeigt, ist geregelt", async (t) => {
   // Jede Zeile, die users.id referenziert, mit ihrer onDelete-Klausel.
@@ -73,7 +88,7 @@ test("jede Spalte, die auf users zeigt, ist geregelt", async (t) => {
     }
   });
 
-  await t.test("set null NUR fuer die vier benannten Ausnahmen", () => {
+  await t.test("set null NUR fuer die benannten Ausnahmen", () => {
     for (const l of zeilen) {
       if (!/onDelete: "set null"/.test(l.text)) continue;
       const spalte = l.spalte ?? "";
@@ -122,4 +137,25 @@ test("der Kommentar behauptet keine feste Zahl mehr", async (t) => {
     const block = repo.slice(i, repo.indexOf("\n}", i));
     assert.match(block, /db\.delete\(users\)\.where\(eq\(users\.id, userId\)\)/, "geloescht wird anders als ueber users");
   });
+});
+
+test("jede set-null-Ausnahme ist am Feld selbst begruendet", () => {
+  // Die Liste oben allein reicht nicht: wer eine Spalte dort eintraegt, muss
+  // im Schema sagen, WARUM die Zeile eine Kontoloeschung ueberleben darf.
+  // Sonst wandert die naechste personenbezogene Spalte wortlos in die Liste,
+  // und dieser Waechter winkt sie durch.
+  const zeilen = alleZeilen
+    .map((text, i) => ({ nr: i + 1, text, spalte: spalteZu(i) }))
+    .filter((l) => /references\(\(\) => users\.id/.test(l.text) && /onDelete: "set null"/.test(l.text));
+  assert.ok(zeilen.length >= 5, `nur ${zeilen.length} set-null-Verweise gefunden — das Muster passt nicht mehr`);
+  for (const l of zeilen) {
+    // Die Begruendung steht im Kommentar direkt darueber (bis zu 6 Zeilen,
+    // weil Drizzle die Deklaration umbrechen kann).
+    const davor = alleZeilen.slice(Math.max(0, l.nr - 7), l.nr - 1).join(" ");
+    assert.match(
+      davor,
+      /Kontoloeschung|verbraucht stehen|globale Einstellung/i,
+      `db/schema.ts:${l.nr}: "${l.spalte}" ueberlebt eine Kontoloeschung, ohne dass am Feld steht warum`,
+    );
+  }
 });

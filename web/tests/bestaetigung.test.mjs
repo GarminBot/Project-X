@@ -54,35 +54,76 @@ test("KEIN KONTO OHNE ZUGESTELLTE MAIL: scheitert der Versand, wird das Konto ge
   assert.ok(block.indexOf("loescheKontoUeberall") > v, "das Loeschen steht vor dem Versand");
 });
 
-test("KEINE SACKGASSE: eine bekannte, unbestaetigte Adresse bekommt einen neuen Link statt 409", () => {
+test("KEINE SACKGASSE: eine bekannte, unbestaetigte Adresse bekommt einen neuen Link statt einer Absage", () => {
   const src = code("app/api/auth/signup/route.ts");
   assert.match(src, /istAdresseBestaetigt\(/, "der Zweig fuer bekannte Adressen prueft den Bestaetigungsstand nicht");
   assert.match(src, /neuerBestaetigungsToken\(/, "es wird kein neuer Token erzeugt");
-  // Der 409 bleibt — aber nur fuer BESTAETIGTE Konten.
-  const pruefung = src.indexOf("istAdresseBestaetigt(");
-  const status409 = src.indexOf("409");
-  assert.ok(pruefung < status409, "der 409 steht vor der Pruefung und trifft damit auch unbestaetigte Konten");
+
+  // Bis zum 09.09.2026 stand hier "der 409 steht vor der Pruefung" — ein
+  // Ordnungsvergleich, der seither nichts mehr misst: den 409 gibt es nur noch
+  // im Zweig ohne Mailversand, und OHNE Mailversand wird istAdresseBestaetigt
+  // per Kurzschluss gar nicht gerufen. Die beiden Stellen koennen sich in
+  // keinem Request mehr begegnen. Geprueft wird deshalb die Zusage selbst.
+  const unbestaetigt = src.indexOf("if (bekannt && bestaetigt === false) {");
+  const neuversand = src.indexOf("neuerBestaetigungsToken(");
+  const bekanntAllgemein = src.indexOf("if (bekannt) {");
+  for (const [name, i] of Object.entries({ unbestaetigt, neuversand, bekanntAllgemein })) {
+    assert.ok(i >= 0, `Anker "${name}" nicht gefunden — dieser Waechter misst nichts mehr`);
+  }
+  // Der unbestaetigte Fall wird ZUERST behandelt: sonst faengt ihn der
+  // allgemeine bekannt-Zweig ab, und der Athlet bekommt nie einen neuen Link.
+  assert.ok(unbestaetigt < bekanntAllgemein, "der allgemeine bekannt-Zweig steht vor dem unbestaetigten — die Sackgasse ist zurueck");
+  assert.ok(neuversand > unbestaetigt && neuversand < bekanntAllgemein, "der neue Link wird nicht im unbestaetigt-Zweig verschickt");
+  // Und dieser Zweig endet freundlich, nicht mit einer Absage. Abgegrenzt wird
+  // bis zu SEINEM return — alles danach (etwa der 403 fuer einen ungueltigen
+  // Code) gehoert einem anderen Zweig und darf hier nicht mitgemessen werden.
+  const zweigEnde = src.indexOf(";", src.indexOf("return Response.json", unbestaetigt));
+  assert.ok(zweigEnde > unbestaetigt && zweigEnde < bekanntAllgemein, "der unbestaetigt-Zweig kehrt gar nicht zurueck");
+  const zweig = src.slice(unbestaetigt, zweigEnde);
+  assert.match(zweig, /postfach: true/, "der unbestaetigt-Zweig antwortet nicht mit dem Verweis aufs Postfach");
+  assert.doesNotMatch(zweig, /status: 4\d\d/, "der unbestaetigt-Zweig weist ab, statt einen neuen Link zu schicken");
 });
 
 test("eine bekannte Adresse verbrennt nie einen Einladungscode", () => {
-  // Bis zum 08.09.2026 hielt dieser Test die MECHANIK fest (Code einloesen,
-  // dann bei bekannter Adresse zurueckgeben). Seither steht der Zweig fuer das
-  // unbestaetigte Konto VOR der Einladungspruefung — der Code wird dort gar
-  // nicht erst eingeloest, weil der Kunde nach dem ersten Versuch keinen
-  // gueltigen mehr hat (Audit: "registrier dich nochmal" endete mit 403).
-  // Geprueft wird jetzt die ZUSAGE, in beiden Zweigen.
+  // Die ZUSAGE ist ueber drei Umbauten hinweg dieselbe geblieben, die geprüfte
+  // Mechanik hat zweimal gewechselt:
+  //   08.09.2026  der Zweig fuers unbestaetigte Konto rueckte VOR die
+  //               Einladungspruefung (ein verbrauchter Code sperrte den Kunden
+  //               sonst aus: "registrier dich nochmal" endete mit 403).
+  //   09.09.2026  der Einladungs-ZWANG ist ausgebaut. einladungNoetig() gibt es
+  //               nicht mehr — der alte Anker lieferte -1, und der Test meldete
+  //               "der Neuversand steht hinter der Einladungspruefung", obwohl
+  //               es gar keine mehr gibt. Verankert wird jetzt an der Stelle,
+  //               an der der Code TATSAECHLICH verbraucht wird.
   const src = code("app/api/auth/signup/route.ts");
   const nachschlagen = src.indexOf("const bekannt = await findUserByEmail(email);");
   const neuversand = src.indexOf("neuerBestaetigungsToken(email, password, name)");
-  const einladung = src.indexOf("if (einladungNoetig()) {");
-  assert.ok(nachschlagen >= 0 && neuversand > nachschlagen, "der Neuversand fuer unbestaetigte Konten fehlt");
-  // Unbestaetigt: kein Code im Spiel — der Neuversand liegt vor der Einladungspruefung.
-  assert.ok(neuversand < einladung, "der Neuversand steht hinter der Einladungspruefung — ein verbrauchter Code sperrt den Kunden aus");
-  // Bestaetigt: der Code wurde eingeloest und wird VOR dem 409 zurueckgegeben.
-  const bekanntDanach = src.indexOf("if (bekannt) {", einladung);
+  const einloesen = src.indexOf("await loeseEinladungEin(invite)");
+  const bekanntDanach = src.indexOf("if (bekannt) {", einloesen);
+
+  // Jeden Anker absichern, BEVOR verglichen wird. Ohne das wird ein
+  // verschwundener Marker (-1) zu einer inhaltlichen Fehlermeldung, die in die
+  // falsche Richtung zeigt — genau das ist am 09.09. passiert.
+  for (const [name, i] of Object.entries({ nachschlagen, neuversand, einloesen, bekanntDanach })) {
+    assert.ok(i >= 0, `Anker "${name}" nicht gefunden — dieser Waechter misst nichts mehr`);
+  }
+
+  // Unbestaetigt: der Code wird gar nicht erst angefasst, weil der Zweig vor
+  // dem Einloesen zurueckkehrt.
+  assert.ok(nachschlagen < neuversand, "der Neuversand fuer unbestaetigte Konten fehlt");
+  assert.ok(neuversand < einloesen, "der Neuversand steht hinter dem Einloesen — ein verbrauchter Code sperrt den Kunden aus");
+
+  // Bestaetigt: der Code wurde eingeloest und wird vor JEDEM Ausgang des
+  // Zweigs zurueckgegeben. Seit dem 09.09. sind es zwei (409-Rueckfall ohne
+  // Mailversand, sonst die Einheitsantwort) — es genuegt nicht mehr, nur gegen
+  // den 409 zu pruefen.
   const zurueck = src.indexOf("gibEinladungZurueck", bekanntDanach);
-  const status409 = src.indexOf("{ status: 409 }", bekanntDanach);
-  assert.ok(bekanntDanach > einladung && zurueck > bekanntDanach && zurueck < status409, "bei bekannter, bestaetigter Adresse wird der Code vor dem 409 nicht freigegeben");
+  assert.ok(zurueck > bekanntDanach, "im bekannt-Zweig wird der Code nicht zurueckgegeben");
+  const ausgaenge = [...src.slice(bekanntDanach).matchAll(/return Response\.json\(/g)].map((m) => m.index + bekanntDanach);
+  assert.ok(ausgaenge.length >= 2, "die zwei Ausgaenge des bekannt-Zweigs (409-Rueckfall, Einheitsantwort) sind nicht auffindbar");
+  for (const a of ausgaenge.slice(0, 2)) {
+    assert.ok(zurueck < a, "ein Ausgang des bekannt-Zweigs liegt vor der Rueckgabe des Codes");
+  }
 });
 
 test("die Bestaetigungs-Route loest mit verifyOtp ein — nicht ueber den PKCE-Weg", () => {

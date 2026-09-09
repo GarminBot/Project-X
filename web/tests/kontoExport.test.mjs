@@ -60,6 +60,54 @@ test("die Tabellenliste stimmt mit der Datenbank ueberein", async (t) => {
   });
 });
 
+/**
+ * Tabellen, die auf users zeigen, aber KEINE user_id-Spalte haben.
+ *
+ * Jede braucht hier eine Begruendung — sonst faellt die naechste stillschweigend
+ * aus dem Export, so wie "empfehlungen" am 09.09.2026: der Abgleich darueber
+ * sucht `column_name = 'user_id'`, und eine Tabelle mit ROLLEN statt einer
+ * user_id ist fuer ihn unsichtbar. Der Waechter meldete brav eine ganz andere
+ * Tabelle und uebersah die, die wirklich fehlte — die Diagnose mass das
+ * Falsche.
+ */
+const EIGENER_WEG = {
+  empfehlungen:
+    "zwei Rollen (werber_id/geworbener_id), und in JEDER Zeile steht eine zweite Person. Exportiert wird rollenbasiert über KontoExport.empfehlungen, nicht roh.",
+  engine_settings: "globale Einstellungen des Betreibers; updated_by ist eine Fussnote, die Zeile gehört keinem Athleten.",
+  invite_codes: "Einladungscodes gehören dem Betreiber; created_by/used_by sind Fussnoten.",
+};
+
+test("auch rollenbasierte Verweise auf users sind geregelt", async () => {
+  const rows = await db.execute(sql`
+    select c.relname as tabelle, a.attname as spalte
+    from pg_constraint con
+    join pg_class c on c.oid = con.conrelid
+    join pg_class f on f.oid = con.confrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    join unnest(con.conkey) as k(attnum) on true
+    join pg_attribute a on a.attrelid = c.oid and a.attnum = k.attnum
+    where con.contype = 'f' and f.relname = 'users' and n.nspname = 'public'
+    order by 1, 2`);
+  const spalten = {};
+  for (const r of rows.rows) (spalten[r.tabelle] ??= []).push(r.spalte);
+  assert.ok(Object.keys(spalten).length >= 20, "die Abfrage findet kaum Verweise — das Muster passt nicht mehr");
+
+  const ohneUserId = Object.entries(spalten)
+    .filter(([, s]) => !s.includes("user_id"))
+    .map(([t]) => t)
+    .sort();
+  const ungeregelt = ohneUserId.filter((t) => !EIGENER_WEG[t]);
+  assert.deepEqual(
+    ungeregelt,
+    [],
+    `zeigt auf users, hat aber keine user_id — der Export-Abgleich sieht das nicht: ${ungeregelt.join(", ")}. ` +
+      "Entweder in den Export aufnehmen (eigener Weg wie bei empfehlungen) oder in EIGENER_WEG begründen.",
+  );
+  // Und umgekehrt: keine Begruendung fuer etwas, das es nicht mehr gibt.
+  const veraltet = Object.keys(EIGENER_WEG).filter((t) => !ohneUserId.includes(t));
+  assert.deepEqual(veraltet, [], `EIGENER_WEG begründet Tabellen, die es so nicht mehr gibt: ${veraltet.join(", ")}`);
+});
+
 test("exportiert werden NUR die eigenen Daten", async (t) => {
   const a = await konto("Athlet A");
   const b = await konto("Athlet B");
@@ -163,4 +211,55 @@ test("die Route ist nicht oeffentlich", async (t) => {
     assert.match(route, /content-disposition.*attachment/);
     assert.match(route, /cache-control.*no-store/);
   });
+});
+
+// ── Das Empfehlungsprogramm: die eigene Seite, nie die andere ───────────────
+
+test("Empfehlungen exportieren die eigene Rolle — nie die andere Person", async () => {
+  // Die Datenschutzerklaerung sagt zu: "Diese Verknuepfung sieht nur der
+  // Betreiber; die eingeladene Person erfaehrt nicht mehr, als dass die
+  // Einladung von dir stammt." Ein Roh-Export der Tabelle wuerde genau das
+  // brechen — und ein Export landet im Download-Ordner und wird weitergereicht.
+  const { empfehlungen } = await import("../db/schema.ts");
+  const werber = await konto("Werberin");
+  const geworbener = await konto("Geworbener");
+  await db.insert(empfehlungen).values({
+    werberId: werber.id,
+    geworbenerId: geworbener.id,
+    code: "TESTCODE1",
+    status: "ausgeschuettet",
+    betragRappen: 3900,
+    stripeReferenz: "cbtxn_geheim",
+    grund: "Als Guthaben geparkt.",
+  });
+  try {
+    const w = await baueKontoExport(werber.id);
+    const g = await baueKontoExport(geworbener.id);
+
+    // Die Werberin sieht IHRE Praemie, mit Betrag und Grund.
+    assert.equal(w.empfehlungen.alsWerber.length, 1, "die eigene Empfehlung fehlt im Export");
+    assert.equal(w.empfehlungen.alsWerber[0].betrag_rappen, 3900);
+    assert.equal(w.empfehlungen.alsWerber[0].code, "TESTCODE1");
+    assert.equal(w.empfehlungen.alsGeworbener.length, 0);
+
+    // Der Geworbene sieht, DASS er ueber eine Einladung kam — mehr nicht.
+    assert.equal(g.empfehlungen.alsGeworbener.length, 1);
+    assert.equal(g.empfehlungen.alsWerber.length, 0);
+
+    // Der Kern: in keinem der beiden Exporte steht die andere Person oder der
+    // Betriebsbeleg. Geprueft am ganzen Dokument, nicht nur am Block — sonst
+    // koennte die id ueber einen anderen Weg mitgehen.
+    for (const [wessen, exp, fremd] of [["Werberin", w, geworbener.id], ["Geworbener", g, werber.id]]) {
+      const alles = JSON.stringify(exp);
+      assert.equal(alles.includes(fremd), false, `im Export der ${wessen} steht die id der anderen Person`);
+      assert.equal(alles.includes("cbtxn_geheim"), false, `im Export der ${wessen} steht die Stripe-Referenz`);
+      assert.ok(
+        exp.ausgelassen.some((a) => a.startsWith("empfehlungen.")),
+        `im Export der ${wessen} wird die Luecke nicht benannt — sie sieht aus wie ein Fehler`,
+      );
+    }
+  } finally {
+    await db.delete(users).where(eq(users.id, werber.id));
+    await db.delete(users).where(eq(users.id, geworbener.id));
+  }
 });

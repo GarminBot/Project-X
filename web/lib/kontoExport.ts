@@ -84,6 +84,25 @@ export type KontoExport = {
   hinweis: string;
   konto: Record<string, unknown> | null;
   tabellen: Record<string, unknown[]>;
+  /**
+   * Das Empfehlungsprogramm — bewusst NICHT ueber EXPORT_TABELLEN.
+   *
+   * Die Tabelle hat keine user_id, sondern zwei ROLLEN (werber_id,
+   * geworbener_id), und in jeder Zeile steht eine ZWEITE Person. Ein
+   * Roh-Export wuerde die Verknuepfung offenlegen, die die
+   * Datenschutzerklaerung ausdruecklich nur dem Betreiber zugesteht: "die
+   * eingeladene Person erfaehrt nicht mehr, als dass die Einladung von dir
+   * stammt". Art. 15 Abs. 4 DSGVO nennt genau das als Grenze der Auskunft.
+   *
+   * Deshalb je Rolle nur die eigene Seite. Was der Athlet trotzdem bekommt,
+   * ist alles, was IHN betrifft: Status, Betrag, Zeitpunkte, der Code.
+   */
+  empfehlungen: {
+    /** Empfehlungen, bei denen er geworben hat — ohne wen. */
+    alsWerber: unknown[];
+    /** Die eine Empfehlung, ueber die er selbst kam — ohne von wem. */
+    alsGeworbener: unknown[];
+  };
   /** Was absichtlich fehlt — damit niemand es fuer einen Fehler haelt. */
   ausgelassen: string[];
 };
@@ -124,6 +143,30 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
     for (const v of versteckt) ausgelassen.push(`${t}.${v}`);
   }
 
+  // ── EMPFEHLUNGEN, JE ROLLE ────────────────────────────────────────────────
+  //
+  // Als WERBER: seine eigene Praemie mit Grund — die Gruende sind feste
+  // Formulierungen aus dem Code ("Konto geloescht.", "Obergrenze ... erreicht")
+  // und nennen niemanden. Die geworbene Person wird durch eine laufende Nummer
+  // ersetzt, damit erkennbar bleibt, dass es mehrere waren, aber nicht wer.
+  //
+  // Als GEWORBENER: nur, DASS er ueber eine Einladung kam, mit Status und
+  // Datum. Der Grund bleibt hier draussen — er beschreibt die Praemie des
+  // Werbers, nicht seine eigene Sache.
+  const alsWerber = await db.execute(sql`
+    select
+      row_number() over (order by created_at) as nummer,
+      code, status, betrag_rappen, erste_zahlung_am, faellig_am, ausgeschuettet_am, grund, created_at
+    from empfehlungen where werber_id = ${userId} order by created_at`);
+  const alsGeworbener = await db.execute(sql`
+    select code, status, erste_zahlung_am, created_at
+    from empfehlungen where geworbener_id = ${userId} order by created_at`);
+  // Benannt statt still: sonst haelt jemand die Luecke fuer einen Fehler.
+  ausgelassen.push(
+    "empfehlungen.werber_id / empfehlungen.geworbener_id (die jeweils ANDERE Person — siehe Datenschutzerklärung)",
+    "empfehlungen.stripe_referenz (Betriebsbeleg der Gutschrift)",
+  );
+
   const konto = await db.execute<Record<string, unknown>>(sql`
     select id, email, name, created_at from users where id = ${userId}`);
 
@@ -131,9 +174,11 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
     exportiertAm: new Date().toISOString(),
     hinweis:
       "Alle Daten dieses Kontos. Zugangs-Tokens sind bewusst NICHT enthalten (einen Passwort-Hash gibt es seit Migration 0089 nicht mehr) — " +
-      "sie sind ohne den Server-Schlüssel wertlos und gehören nicht in eine Datei, die weitergereicht wird.",
+      "sie sind ohne den Server-Schlüssel wertlos und gehören nicht in eine Datei, die weitergereicht wird. " +
+      "Beim Empfehlungsprogramm fehlt bewusst die jeweils andere Person: wer wen geworben hat, sieht nur der Betreiber.",
     konto: konto.rows[0] ?? null,
     tabellen,
+    empfehlungen: { alsWerber: alsWerber.rows, alsGeworbener: alsGeworbener.rows },
     ausgelassen: [...new Set(ausgelassen)].sort(),
   };
 }

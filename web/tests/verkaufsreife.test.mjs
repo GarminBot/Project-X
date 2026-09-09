@@ -14,21 +14,43 @@ import { randomUUID } from "node:crypto";
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 // ── 1) Ein verlorener Bestaetigungslink ist keine Sackgasse mehr ────────────
-test("Signup: das unbestaetigte Konto bekommt seinen neuen Link VOR der Einladungspruefung", () => {
-  // Der Einladungscode ist nach dem ersten Versuch verbraucht. Stand die
-  // Pruefung davor, endete "registrier dich nochmal" (was die Oberflaeche
-  // woertlich raet) mit 403 — nur der Betreiber konnte den Kunden befreien.
+test("Signup: keine Sackgasse fuer unbestaetigte Konten, und kein Adressverzeichnis", () => {
   const t = lies("../app/api/auth/signup/route.ts");
+
+  // (1) SACKGASSE. Der Einladungscode ist nach dem ersten Versuch verbraucht.
+  //     Stand die Einloesung davor, endete "registrier dich nochmal" (was die
+  //     Oberflaeche woertlich raet) mit 403 — nur der Betreiber konnte den
+  //     Kunden befreien. Seit dem 09.09.2026 ist der Code optional, aber ein
+  //     EINGETIPPTER verbrauchter Code weist weiterhin ab; die Reihenfolge
+  //     bleibt also noetig.
   const bekannt = t.indexOf("const bekannt = await findUserByEmail(email);");
   const resend = t.indexOf("neuerBestaetigungsToken(email, password, name)");
-  const einladung = t.indexOf("if (einladungNoetig()) {");
-  const neunUndVierzig = t.indexOf("{ status: 409 }");
-  assert.ok(bekannt > 0 && resend > 0 && einladung > 0 && neunUndVierzig > 0, "eine der vier Stellen fehlt");
-  assert.ok(bekannt < einladung, "die Adresse wird erst NACH der Einladungspruefung nachgeschlagen — Sackgasse");
-  assert.ok(resend < einladung, "der neue Link wird erst NACH der Einladungspruefung verschickt — Sackgasse");
-  // Und der 409 fuer BESTAETIGTE Konten bleibt hinter der Pruefung, sonst
-  // liesse sich ohne Code abfragen, welche Adressen ein Konto haben.
-  assert.ok(neunUndVierzig > einladung, "der 409 steht vor der Einladungspruefung — Adressen waeren ohne Code abfragbar");
+  const einloesung = t.indexOf("await loeseEinladungEin(invite)");
+  assert.ok(bekannt > 0 && resend > 0 && einloesung > 0, "eine der drei Stellen fehlt");
+  assert.ok(bekannt < einloesung, "die Adresse wird erst NACH der Code-Einloesung nachgeschlagen — Sackgasse");
+  assert.ok(resend < einloesung, "der neue Link wird erst NACH der Code-Einloesung verschickt — Sackgasse");
+
+  // (2) KEIN VERZEICHNIS. Bis zum 09.09. deckte die Code-Huerde diese Luecke:
+  //     ohne gueltigen Code kam niemand bis zum 409. Mit der offenen
+  //     Registrierung faellt die Deckung weg — ein bestaetigtes Konto bekommt
+  //     deshalb dieselbe Antwort wie eine frische Registrierung, und der
+  //     Hinweis geht per Mail an die Adresse, die das Konto traegt.
+  const hinweisMail = t.indexOf("kontoBestehtMail(bekannt.name || name)");
+  assert.ok(hinweisMail > 0, "ein bekanntes, bestaetigtes Konto bekommt keine Hinweismail — der Athlet erfaehrt gar nichts");
+  assert.match(t.slice(hinweisMail), /postfach: true/, "auf die Hinweismail folgt nicht die Einheitsantwort");
+
+  //     Der 409 darf nur noch der Rueckfall OHNE Mailversand sein: dort waere
+  //     eine Einheitsantwort ("schau ins Postfach") eine Luege, weil nie etwas
+  //     ankommt. Ueberall sonst ist er ein Adressverzeichnis.
+  const alle409 = [...t.matchAll(/{ status: 409 }/g)].map((m) => m.index);
+  assert.equal(alle409.length, 1, "mehr als ein 409 — jeder ausserhalb des Rueckfalls verraet, welche Adressen ein Konto haben");
+  const ohneMail = t.indexOf("if (!mailVersandKonfiguriert()) {");
+  assert.ok(ohneMail > 0 && alle409[0] > ohneMail, "der 409 steht ausserhalb des Rueckfalls 'kein Mailversand' — Adressen waeren abfragbar");
+
+  // (3) Ein Code, der an einer bereits registrierten Adresse scheitert, wird
+  //     zurueckgegeben — sonst verbrennt ein legitimer Nutzer seine Einladung
+  //     an einem Tippfehler in der Adresse.
+  assert.match(t.slice(t.indexOf("if (bekannt) {"), hinweisMail), /gibEinladungZurueck/, "die Einladung wird bei bekannter Adresse nicht zurueckgegeben");
 });
 
 // ── 2) Die Abo-Seite ist findbar ──────────────────────────────────────────────
@@ -94,11 +116,21 @@ test("datenschutz.md: Kalender-Fenster, Cookies, Passwort-Quellen und Rechenanbi
   assert.ok(!/\(alle USA\)/.test(t), "'(alle USA)' ist fuer Phala/OpenInference/SAIL nicht belegt");
 });
 
-test("agb.md: Abo-Beginn und Probezeit widersprechen sich nicht mehr", () => {
+test("agb.md: die Anrechnung der Probetage steht im Text UND wird vom Code eingeloest", () => {
   const t = lies("../content/agb.md");
+  // Der alte Widerspruch UND die alte, umgekehrte Zusage sind weg. Bis zum
+  // 09.09.2026 versprachen die AGB den Verfall der restlichen Probetage; seit
+  // der Anrechnung waere genau dieser Satz die Unwahrheit.
   assert.ok(!/nicht verkürzt/.test(t), "der widerspruechliche Halbsatz steht noch da");
-  assert.match(t, /wird ab diesem Tag belastet/);
-  assert.match(t, /nicht angerechnet/);
+  assert.ok(!/nicht angerechnet/.test(t), "die AGB versprechen noch den Verfall der Probetage");
+  assert.ok(!/wird ab diesem Tag belastet/.test(t), "die AGB behaupten noch die sofortige Belastung");
+  // Die neue Zusage.
+  assert.match(t, /restlichen Probetage werden angerechnet/i, "die AGB nennen die Anrechnung nicht");
+  assert.match(t, /nach hinten geschoben/, "die AGB sagen nicht, WAS angerechnet heisst");
+  // Und die Wirklichkeit dazu: der Checkout richtet die Testphase wirklich ein.
+  // Ohne diese zwei Zeilen waere der Text ein Versprechen ohne Deckung.
+  assert.match(lies("../lib/stripe.ts"), /trial_period_days: trial/, "erstelleCheckoutUrl richtet keine Testphase ein — die AGB-Zusage waere unwahr");
+  assert.match(lies("../lib/aboActions.ts"), /trialTage/, "starteCheckoutAction rechnet die verbleibenden Probetage nicht aus");
 });
 
 // ── 7) Wochenalte Messwerte sind als solche markiert ─────────────────────────

@@ -100,11 +100,73 @@ test("vorausgewaehlt ist das Monatsabo", () => {
   assert.ok(!/defaultChecked=\{plan === "jahr"\}/.test(seite));
 });
 
-test("bei 0.00 CHF verlangt Checkout keine Karte", () => {
-  const q = lies("../lib/stripe.ts");
-  assert.match(q, /payment_method_collection: "if_required"/);
+/**
+ * Die Parameter, mit denen erstelleCheckoutUrl Stripe tatsaechlich ruft.
+ *
+ * Bis zum 09.09.2026 stand hier eine Quelltext-Pruefung auf das Literal
+ * `payment_method_collection: "if_required"`. Die ist umgefallen, sobald aus
+ * dem Literal ein Ausdruck wurde — obwohl die Zusage weiter galt. Gemessen
+ * wird deshalb die WIRKUNG, nicht die Schreibweise.
+ */
+async function checkoutParams(trialTage) {
+  const { erstelleCheckoutUrl, setzeStripeClientFuerTest } = await import("../lib/stripe.ts");
+  const alt = { ...process.env };
+  Object.assign(process.env, {
+    STRIPE_SECRET_KEY: "sk_test",
+    STRIPE_WEBHOOK_SECRET: "wh",
+    STRIPE_PRICE_MONAT: "price_m",
+    STRIPE_PRICE_JAHR: "price_j",
+    APP_URL: "https://sniixx.com",
+  });
+  try {
+    let gesehen = null;
+    setzeStripeClientFuerTest(
+      {
+        checkout: {
+          sessions: {
+            create: async (params) => {
+              gesehen = params;
+              return { url: "https://checkout.stripe.com/x" };
+            },
+          },
+        },
+      },
+      "sk_test",
+    );
+    await erstelleCheckoutUrl({ userId: "u1", customerId: "cus_1", plan: "monat", trialTage });
+    return gesehen;
+  } finally {
+    setzeStripeClientFuerTest(null);
+    for (const k of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_MONAT", "STRIPE_PRICE_JAHR", "APP_URL"]) {
+      if (alt[k] === undefined) delete process.env[k];
+      else process.env[k] = alt[k];
+    }
+  }
+}
+
+test("ohne angerechnete Probetage verlangt Checkout bei 0.00 CHF keine Karte", async () => {
+  // Der urspruengliche Befund (08.09.2026): ein 100-%-Gutschein senkte auf
+  // 0.00 CHF, und Checkout verlangte trotzdem eine Karte.
+  const p = await checkoutParams(0);
+  assert.equal(p.payment_method_collection, "if_required", "bei 0.00 CHF wird wieder eine Karte verlangt");
   // Der Gutschein-Weg muss offen bleiben, sonst gibt es gar kein 0.00 CHF.
-  assert.match(q, /allow_promotion_codes: true/);
+  assert.equal(p.allow_promotion_codes, true);
+  assert.equal(p.subscription_data.trial_period_days, undefined, "ohne Resttage darf keine Testphase entstehen");
+});
+
+test("mit angerechneten Probetagen ist die Karte Pflicht — sonst endet der Kauf in einer Kuendigung", async () => {
+  // Seit dem 09.09.2026 werden restliche Probetage angerechnet. Stripe fragt
+  // bei "if_required" waehrend eines Free Trials KEINE Karte ab — dann
+  // scheitert die erste Belastung nach den Resttagen, und aus einem gewollten
+  // Kauf wird eine stille Kuendigung. Deshalb hier "always".
+  const p = await checkoutParams(10);
+  assert.equal(p.payment_method_collection, "always", "mit Testphase wird keine Karte verlangt — die erste Belastung scheitert");
+  assert.equal(p.subscription_data.trial_period_days, 10, "die Resttage werden nicht angerechnet");
+  assert.equal(
+    p.subscription_data.trial_settings.end_behavior.missing_payment_method,
+    "cancel",
+    "ohne end_behavior landet ein Athlet ohne Karte in Zahlungsverzug statt in einer sauberen Kuendigung",
+  );
 });
 
 test("das Loeschen eines Kontos entfernt auch den Stripe-Kunden", () => {

@@ -57,6 +57,15 @@ function attrappen(ueberschreibungen = {}) {
       aufrufe.push(["setze", u, z, stand]);
       return "geschrieben";
     },
+    // Seit dem 09.09.2026: das Empfehlungsprogramm haengt am selben Webhook.
+    // Ohne diese zwei Attrappen sind die neuen Zweige nicht ausfuehrbar.
+    merkeErsteZahlung: async (u) => {
+      aufrufe.push(["erstzahlung", u]);
+    },
+    holeEmpfehlungZurueck: async (u, grund) => {
+      aufrufe.push(["zurueck", u, grund]);
+      return 1;
+    },
     ...ueberschreibungen,
   };
   return { deps, aufrufe };
@@ -152,8 +161,21 @@ test("Einmaligkeit, fremde Typen, Fehler: Reservierung, Ignorieren, Freigabe", a
   assert.equal(aufrufe.some((a) => a[0] === "setze"), false);
 
   // Ein nicht abonnierter Typ wird quittiert, OHNE eine Reservierung anzulegen.
+  //
+  // Der Stellvertreter war bis zum 09.09.2026 "charge.refunded" — und wanderte
+  // mit dem Empfehlungsprogramm in die Liste. Der Test prueft die Vorbedingung
+  // deshalb jetzt selbst: sonst faellt er beim naechsten Mal wieder um, statt
+  // zu sagen, dass sein Stellvertreter verbrannt ist. "charge.succeeded" liegt
+  // am RAND der neuen Familie (charge.* ist seither teilweise abonniert) und
+  // ist damit schaerfer als ein beliebiger fremder Typ.
+  const FREMD = "charge.succeeded";
+  assert.equal(
+    RELEVANTE_EREIGNISSE.includes(FREMD),
+    false,
+    `"${FREMD}" ist inzwischen abonniert — dieser Test braucht einen anderen Stellvertreter, sonst prueft er nichts`,
+  );
   const { deps: d2, aufrufe: a2 } = attrappen();
-  const fremd = await verarbeiteStripeEvent(ereignis("charge.refunded", {}), d2);
+  const fremd = await verarbeiteStripeEvent(ereignis(FREMD, {}), d2);
   assert.equal(fremd.ok, true);
   assert.match(fremd.ergebnis, /nicht abonnierter Typ/);
   assert.equal(a2.length, 0);
@@ -175,6 +197,10 @@ test("Einmaligkeit, fremde Typen, Fehler: Reservierung, Ignorieren, Freigabe", a
   const leer = await verarbeiteStripeEvent(ereignis("customer.subscription.updated", { object: "subscription" }), d4);
   assert.equal(leer.ok, false);
 
+  // Diese Liste ist der einzige Waechter dafuer, WELCHE Ereignisse im
+  // Stripe-Dashboard abonniert sein muessen (DEPLOYMENT 12f). Waechst sie,
+  // gehoert die Anleitung mitgezogen — sonst kommen die neuen Typen nie an,
+  // und zwar ohne jede Fehlermeldung.
   assert.deepEqual([...RELEVANTE_EREIGNISSE], [
     "checkout.session.completed",
     "customer.subscription.created",
@@ -182,7 +208,21 @@ test("Einmaligkeit, fremde Typen, Fehler: Reservierung, Ignorieren, Freigabe", a
     "customer.subscription.deleted",
     "invoice.paid",
     "invoice.payment_failed",
+    "charge.refunded",
+    "charge.dispute.closed",
   ]);
+});
+
+test("DEPLOYMENT 12f nennt jeden Typ, den der Webhook braucht", () => {
+  // Ein Typ, der im Dashboard nicht abonniert ist, wird nie zugestellt — und
+  // das faellt nirgends auf: kein Fehler, keine leere Antwort, nur eine Praemie,
+  // die bei einer Rueckerstattung nicht eingezogen wird. Die Anleitung ist die
+  // einzige Stelle, an der der Betreiber das erfaehrt.
+  const doku = readFileSync(new URL("../../DEPLOYMENT.md", import.meta.url), "utf8");
+  const abschnitt = doku.slice(doku.indexOf("12f"));
+  for (const typ of RELEVANTE_EREIGNISSE) {
+    assert.ok(abschnitt.includes(typ), `DEPLOYMENT 12f nennt "${typ}" nicht — der Betreiber abonniert ihn nie`);
+  }
 });
 
 // ── Gegen die echte Datenbank ──────────────────────────────────────────────
