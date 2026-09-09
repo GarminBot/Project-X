@@ -398,7 +398,11 @@ export function LoginFormular({
               <a href="/api/auth/google" className={knopfLeise}>
                 Mit Google anmelden
               </a>
-              {mode === "signup" && (
+              {/* Am SCHALTER, nicht nur am Modus: dieser Satz war nach dem
+                  Abschalten der Schranke die letzte Stelle, die weiter einen
+                  Code ankuendigte — direkt unter dem Knopf, mit dem sich
+                  jemand ohne Code anmelden soll. */}
+              {mode === "signup" && codeNoetig && (
                 <p className="mt-2 text-[12px] text-faint">
                   Auch hier brauchst du einen Einladungscode — er wird nach der Google-Anmeldung abgefragt.
                 </p>

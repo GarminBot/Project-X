@@ -77,3 +77,56 @@ test("Proxy leitet die Wurzel mit ?error= auf die Anmeldung, sonst auf /start", 
   assert.match(block, /\/login\?fehler=google/, "es fuehrt kein Weg zur Anmeldung mit Meldung");
   assert.match(block, /new URL\("\/start", request\.url\)/, "die normale Wurzel zeigt nicht mehr die Startseite");
 });
+
+// ── 4) KEINE Aussage ueber den Code ohne den Schalter ───────────────────────
+// Der Grund fuer diesen Waechter ist ein eigener halber Fix: beim ersten
+// Anlauf wurde das FELD an den Schalter gehaengt, aber nicht der Satz unter
+// dem Google-Knopf. Nach dem Abschalten der Schranke stand dort weiter
+// "Auch hier brauchst du einen Einladungscode" — ausgerechnet unter dem
+// Knopf, mit dem sich jemand ohne Code anmelden soll.
+//
+// Geprueft wird deshalb nicht eine bekannte Stelle, sondern die Regel: JEDE
+// sichtbare Erwaehnung des Codes muss unter einer Bedingung stehen, die den
+// Schalter liest. Die Zuordnung ist eine Heuristik (die Bedingung muss in den
+// zwoelf Zeilen davor stehen) — sie kann eine kuenstlich weit verschachtelte
+// Stelle verfehlen, faengt aber genau den Fehler, der hier gemacht wurde.
+test("keine sichtbare Aussage ueber den Einladungscode ohne den Schalter", () => {
+  // Die drei Dateien, die ein Athlet ohne Konto zu sehen bekommt.
+  const dateien = [
+    "../components/LoginFormular.tsx",
+    "../components/WillkommenForm.tsx",
+    "../app/willkommen/page.tsx",
+  ];
+
+  for (const datei of dateien) {
+    const zeilen = lies(datei).split(/\r?\n/);
+    for (let i = 0; i < zeilen.length; i++) {
+      const z = zeilen[i];
+      // Nur sichtbarer Text: Kommentare, Typen und Feldnamen zaehlen nicht.
+      if (/^\s*(\/\/|\*|\{\/\*)/.test(z)) continue;
+      if (!/Einladungscode|einen Code|Kein Code/.test(z)) continue;
+
+      const umfeld = zeilen.slice(Math.max(0, i - 12), i + 1);
+      assert.ok(
+        umfeld.some((u) => u.includes("codeNoetig")),
+        datei + ", Zeile " + (i + 1) + ": spricht vom Einladungscode, ohne dass codeNoetig in den zwoelf " +
+          "Zeilen davor steht — im offenen Betrieb verlangt dieser Text einen Code, den es nicht gibt: " +
+          z.trim(),
+      );
+    }
+  }
+});
+
+// Und die Gegenrichtung: der Satz unter dem Google-Knopf ist die Stelle, die
+// beim ersten Anlauf vergessen wurde — sie bekommt eine eigene Pruefung, damit
+// der Fall benannt bleibt und nicht nur von der Heuristik oben lebt.
+test("der Hinweis unter dem Google-Knopf haengt am Schalter", () => {
+  const f = lies("../components/LoginFormular.tsx");
+  const stelle = f.indexOf("Auch hier brauchst du einen Einladungscode");
+  assert.ok(stelle > 0, "der Hinweis ist verschwunden — dann gehoert diese Pruefung angepasst");
+  const davor = f.slice(Math.max(0, stelle - 400), stelle);
+  assert.ok(
+    davor.includes('mode === "signup" && codeNoetig &&'),
+    "der Hinweis haengt nicht am Schalter — er kuendigt sonst einen Code an, den niemand braucht",
+  );
+});
