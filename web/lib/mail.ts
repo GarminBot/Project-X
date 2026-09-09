@@ -174,6 +174,33 @@ export function bestaetigungsMail(name: string, link: string): Omit<Mail, "an"> 
   };
 }
 
+/**
+ * Jemand hat versucht, sich mit einer Adresse zu registrieren, die schon ein
+ * Konto hat.
+ *
+ * Der Grund fuer diese Mail ist nicht Hoeflichkeit, sondern Datenschutz: seit
+ * die Registrierung offen ist, waere ein "diese Adresse ist schon vergeben" im
+ * Formular ein Verzeichnis aller Kunden. Die Antwort im Browser ist deshalb
+ * dieselbe wie bei einer frischen Registrierung, und die Wahrheit steht hier —
+ * lesbar nur fuer den, dem die Adresse gehoert.
+ */
+export function kontoBestehtMail(name: string): Omit<Mail, "an"> {
+  return {
+    betreff: "Du hast bereits ein Konto bei Sniixx",
+    text: [
+      `Hallo ${name}`,
+      "",
+      "Gerade wurde versucht, sich mit deiner E-Mail-Adresse bei Sniixx zu registrieren.",
+      "Du hast hier schon ein Konto — melde dich einfach an:",
+      `${publicAppUrl().replace(/\/+$/, "")}/login`,
+      "",
+      "Passwort vergessen? Auf derselben Seite gibt es den Link dazu.",
+      "",
+      "Warst du das nicht, musst du nichts tun. Ohne dein Passwort kommt niemand in dein Konto.",
+    ].join("\n"),
+  };
+}
+
 export function resetMail(name: string, link: string, gueltigMinuten: number): Omit<Mail, "an"> {
   return {
     betreff: "Neues Passwort setzen",

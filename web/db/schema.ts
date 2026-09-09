@@ -457,6 +457,23 @@ export const athleteProfiles = pgTable("athlete_profiles", {
    */
   probezeitFreiDauerhaft: boolean("probezeit_frei_dauerhaft").notNull().default(false),
   probezeitFreiBis: timestamp("probezeit_frei_bis", { withTimezone: true }),
+  // ── EMPFEHLUNGSPROGRAMM: die zwei Seiten einer Werbung ──────────────────
+  //
+  // GEWORBENER: zusaetzliche Probetage. BEWUSST NICHT probezeit_frei_bis —
+  // eine Freischaltung heisst "vom Abo-Modell ausgenommen", ein Bonus heisst
+  // "die Probezeit dauert laenger". Der Unterschied ist im Text sichtbar
+  // ("Freigeschaltet bis X" gegen "Tag 45 von 60"), und probezeitLage addiert
+  // den Bonus auf PROBEZEIT_TAGE statt eine zweite Weiche zu oeffnen.
+  //
+  // Der Bonus kostet KEINEN Umsatz: der Geworbene haette in dieser Zeit
+  // ohnehin nichts bezahlt. Nur Modellkosten (~1.20 $/Monat, gemessen).
+  probezeitBonusTage: integer("probezeit_bonus_tage").notNull().default(0),
+  // WERBER: die verdiente Belohnung in Rappen, solange sie nicht ausgeschuettet
+  // werden kann. Wer noch kein Abo hat, sammelt hier — beim Abschluss wird
+  // verrechnet. WHOOP macht es genauso ("credits will not be applied until the
+  // trial member becomes a paying member"), und es schliesst die Luecke, dass
+  // sich jemand mit Empfehlungen dauerhaft gratis haelt, ohne je zu zahlen.
+  empfehlungsGuthabenRappen: integer("empfehlungs_guthaben_rappen").notNull().default(0),
   // ── ABO (Bezahlschranke; lib/abo.ts, lib/stripeWebhook.ts) ──────────────
   //
   // Der Abo-Zustand ist eine KOPIE dessen, was Stripe weiss — geschrieben
@@ -1719,6 +1736,12 @@ export const engineSettings = pgTable("engine_settings", {
   id: text("id").primaryKey(),
   settings: jsonb("settings").$type<EngineSettings>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * Wer zuletzt geaendert hat. Bleibt bei einer Kontoloeschung als NULL stehen:
+   * die Einstellungen gelten fuer ALLE Athleten und gehoeren keinem einzelnen —
+   * mit cascade waere die ganze Zeile weg und jeder faellt auf die Code-Vorgabe
+   * zurueck, nur weil der Betreiber sein Konto geloescht hat.
+   */
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
 });
 
@@ -2613,6 +2636,12 @@ export const userModelSettings = pgTable("user_model_settings", {
    */
   internModel: text("intern_model"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * Wer die Modellwahl zuletzt geaendert hat — eine Fussnote fuer /admin, nicht
+   * die Einstellung selbst. Bleibt bei einer Kontoloeschung als NULL stehen,
+   * damit die gewaehlten Modelle des Athleten nicht mitverschwinden, nur weil
+   * der Betreiber, der sie gesetzt hat, sein eigenes Konto loescht.
+   */
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
 });
 
@@ -2659,9 +2688,97 @@ export const inviteCodes = pgTable("invite_codes", {
   notiz: text("notiz"),
   createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * Wer den Code eingeloest hat. Bleibt bei einer Kontoloeschung als NULL
+   * stehen, waehrend usedAt gesetzt bleibt: der Code ist verbraucht und soll
+   * nicht dadurch wieder frei werden, dass jemand sein Konto loescht.
+   */
   usedBy: uuid("used_by").references(() => users.id, { onDelete: "set null" }),
   usedAt: timestamp("used_at", { withTimezone: true }),
+  /**
+   * "admin" = vom Betreiber ausgegeben, "empfehlung" = von einem Athleten
+   * angefordert. Nur ein Empfehlungs-Code loest eine Belohnung aus.
+   *
+   * Seit dem 09.09.2026 ist die Registrierung OFFEN — ein Code ist kein
+   * Eintritt mehr, sondern ein Bonus. Die Einmaligkeit bleibt trotzdem: sie
+   * ist der Grund, warum bei uns Massen-Fake-Konten und Ketten strukturell
+   * unmoeglich sind, und der Betreiber sieht jede Einloesung einzeln.
+   */
+  art: text("art").notNull().default("admin"),
 });
+
+// ── EMPFEHLUNGEN ────────────────────────────────────────────────────────────
+//
+// Wer wen geworben hat, und was daraus wurde. Die Buchfuehrung liegt hier,
+// nicht bei Stripe: Stripe kennt nur die Gutschrift, nicht ihren Grund.
+//
+// ── DIE INVARIANTE, DIE DIESE TABELLE DURCHSETZT ───────────────────────────
+//
+// Pro echter Zahlung darf hoechstens der Wert dieser Zahlung ausgeschuettet
+// werden. Deshalb sind die zwei Belohnungen NICHT dasselbe, auch wenn beide
+// "ein Monat gratis" heissen:
+//   - Der Geworbene bekommt Probetage VOR seiner ersten Zahlung — das kostet
+//     keinen Umsatz, nur Modellkosten (~1.20 $/Monat, gemessen).
+//   - Der Werber bekommt Geld erst NACH der Zahlung des Geworbenen — gedeckt
+//     durch genau diese Zahlung.
+// Ohne diese Asymmetrie waere Selbst-Empfehlung ein Geschaeft: 39 CHF
+// einzahlen, 78 CHF Gegenwert herausholen. Mit ihr ist es ein Nullsummenspiel.
+//
+// ── WARUM EIN STATUS UND KEIN BOOLEAN ──────────────────────────────────────
+//
+// "faellig" und "ausgeschuettet" sind zwei verschiedene Dinge, genau wie bei
+// sent_notifications die Reservierung und der Versandbeleg. Wird die Function
+// zwischen beiden hart abgeschossen (Vercel-Zeitdeckel umgeht jedes catch und
+// finally), muss erkennbar bleiben, dass die Gutschrift noch aussteht.
+export const empfehlungen = pgTable(
+  "empfehlungen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /**
+     * Wer geworben hat. Bleibt bei einer Kontoloeschung als NULL stehen: die
+     * Zeile ist Buchfuehrung ueber eine Geldbewegung, nicht ueber eine Person.
+     * Was uebrig bleibt (Code, Status, Betrag, Zeitstempel), hat dann keinen
+     * Personenbezug mehr — dasselbe Muster wie ein verbrauchter Einladungscode.
+     */
+    werberId: uuid("werber_id").references(() => users.id, { onDelete: "set null" }),
+    /**
+     * Wer geworben wurde. Ebenfalls NULL nach einer Kontoloeschung — und darauf
+     * verlaesst sich schuetteFaelligeAus: eine faellige Belohnung wird dann mit
+     * "Konto geloescht." abgelehnt, statt an ein Konto zu gehen, das es nicht
+     * mehr gibt. Mit cascade waere dieser Zweig unerreichbar.
+     */
+    geworbenerId: uuid("geworbener_id").references(() => users.id, { onDelete: "set null" }),
+    /** Der eingeloeste Code — der Rueckweg zu invite_codes. */
+    code: text("code").notNull(),
+    /**
+     * offen          — der Geworbene hat sich registriert, aber noch nicht bezahlt
+     * faellig        — er hat bezahlt; die Haltefrist laeuft
+     * ausgeschuettet — der Werber hat seine Belohnung
+     * abgelehnt      — kein Anspruch (der Grund steht im Feld darunter)
+     * zurueckgeholt  — Rueckerstattung oder Rueckbuchung nach der Ausschuettung
+     */
+    status: text("status").notNull().default("offen"),
+    /** Die erste ECHTE Zahlung des Geworbenen (amount_paid > 0, billing_reason subscription_create). */
+    ersteZahlungAm: timestamp("erste_zahlung_am", { withTimezone: true }),
+    /** Ab wann ausgeschuettet werden darf (erste Zahlung + Haltefrist). */
+    faelligAm: timestamp("faellig_am", { withTimezone: true }),
+    ausgeschuettetAm: timestamp("ausgeschuettet_am", { withTimezone: true }),
+    /** Was der Werber bekommen hat bzw. bekommen soll. */
+    betragRappen: integer("betrag_rappen").notNull().default(0),
+    /** Die Stripe-Guthabenbuchung — der Beleg, dass es wirklich passiert ist. */
+    stripeReferenz: text("stripe_referenz"),
+    /** Warum abgelehnt oder zurueckgeholt — im Klartext, fuer /admin. */
+    grund: text("grund"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Jedes Konto kann nur EINMAL geworben worden sein. Das ist die Sperre
+    // gegen "alte Empfehlung nachtraeglich eintragen".
+    unique("empfehlungen_geworbener").on(t.geworbenerId),
+    index("empfehlungen_werber").on(t.werberId),
+    index("empfehlungen_status").on(t.status),
+  ],
+);
 
 // ── PASSWORT ZURUECKSETZEN ──────────────────────────────────────────────────
 //

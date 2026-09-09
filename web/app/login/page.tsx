@@ -16,7 +16,6 @@
 // offenen Betrieb ist das die schlechteste Variante: ein Fremder sieht ein
 // Feld fuer einen Code, den es nicht gibt, und bricht ab, obwohl der Server
 // ihn laengst durchlassen wuerde.
-import { einladungNoetig } from "@/lib/invites";
 import { mailVersandKonfiguriert } from "@/lib/mail";
 import { LoginFormular } from "@/components/LoginFormular";
 
@@ -39,7 +38,6 @@ export default async function LoginPage({
       mailAktiv={mailVersandKonfiguriert()}
       fehler={fehler ?? null}
       einladung={codeAusLink || null}
-      codeNoetig={einladungNoetig()}
     />
   );
 }

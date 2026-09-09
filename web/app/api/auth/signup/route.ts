@@ -1,8 +1,9 @@
 import { db } from "@/db";
 import { athleteProfiles, users } from "@/db/schema";
 import { findUserByEmail } from "@/lib/auth";
-import { einladungNoetig, gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "@/lib/invites";
-import { bestaetigungsLink, bestaetigungsMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
+import { verarbeiteRegistrierung } from "@/lib/empfehlungen";
+import { gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "@/lib/invites";
+import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
 import { SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
 import { SignupSchema } from "@/lib/signupSchema";
 import {
@@ -76,25 +77,51 @@ export async function POST(req: Request) {
 
     // ── EINLADUNGSCODE ────────────────────────────────────────────────────
     //
+    // SEIT DEM 09.09.2026 IST DER CODE OPTIONAL. Die Registrierung ist offen;
+    // ein Code ist kein Eintritt mehr, sondern ein Empfehlungsbonus. Wer keinen
+    // hat, kommt trotzdem rein.
+    //
     // Eingeloest wird VOR dem Anlegen und atomar: zwei gleichzeitige
     // Registrierungen mit demselben Code duerfen nicht beide durchkommen.
-    // Scheitert danach irgendetwas, wird der Code wieder freigegeben — ein
-    // Fehler auf unserer Seite darf keine Einladung verbrennen.
-    if (einladungNoetig()) {
-      if (!invite) {
-        return Response.json({ error: "Für die Registrierung brauchst du einen Einladungscode." }, { status: 403 });
-      }
-      if (!(await loeseEinladungEin(invite))) {
-        return Response.json({ error: "Dieser Einladungscode ist ungültig oder schon benutzt." }, { status: 403 });
+    // Scheitert danach irgendetwas, wird der Code wieder freigegeben.
+    //
+    // Ein UNGUELTIGER Code blockiert bewusst: wer einen eintippt, will den
+    // Bonus. Ihn stillschweigend zu verschlucken waere die schlechtere
+    // Ueberraschung — die Meldung nennt deshalb den Ausweg.
+    let codeDaten: Awaited<ReturnType<typeof loeseEinladungEin>> = null;
+    if (invite) {
+      codeDaten = await loeseEinladungEin(invite);
+      if (!codeDaten) {
+        return Response.json(
+          { error: "Dieser Einladungscode ist ungültig oder schon benutzt. Du kannst dich auch ohne Code registrieren — lass das Feld einfach leer." },
+          { status: 403 },
+        );
       }
       eingeloest = invite;
     }
 
-    // Bekannt und bestaetigt: der 409 bleibt — aber erst HINTER der
-    // Einladungspruefung, damit er ohne gueltigen Code nicht erreichbar ist.
+    // ── BEKANNT UND BESTAETIGT ────────────────────────────────────────────
+    //
+    // Bis zum 09.09.2026 kam hier ein 409 — gedeckt dadurch, dass ohne
+    // gueltigen Code niemand bis hierher kam. Mit der offenen Registrierung
+    // faellt diese Deckung weg, und ein 409 waere ein Verzeichnis: wer eine
+    // Adresse eintippt, erfaehrt, ob sie ein Konto hat.
+    //
+    // Deshalb dieselbe Antwort wie bei einer frischen Registrierung — und
+    // stattdessen eine Mail an die Adresse, die das Konto traegt. Wer wirklich
+    // dahintersteckt, erfaehrt es; wer fremde Adressen durchprobiert, nicht.
+    // Dasselbe Muster wie beim Passwort-Reset.
     if (bekannt) {
       if (eingeloest) await gibEinladungZurueck(eingeloest);
-      return Response.json({ error: "Diese E-Mail-Adresse ist bereits registriert." }, { status: 409 });
+      // Ohne Mailversand gibt es keine Einheitsantwort, die etwas taugt: der
+      // Hinweis kaeme nirgends an, und der Athlet staende vor einer Seite, die
+      // "schau ins Postfach" sagt, wo nie etwas ankommt. Dann lieber ehrlich.
+      if (!mailVersandKonfiguriert()) {
+        return Response.json({ error: "Diese E-Mail-Adresse ist bereits registriert." }, { status: 409 });
+      }
+      const versand = await sendeMail({ an: bekannt.email, ...kontoBestehtMail(bekannt.name || name) });
+      if (!versand.ok) console.error("Hinweismail (Konto besteht) nicht zugestellt:", versand.fehler);
+      return Response.json({ ok: true, postfach: true, email: bekannt.email });
     }
 
     // ── DAS KONTO ENTSTEHT BEI SUPABASE ZUERST ──────────────────────────
@@ -127,6 +154,18 @@ export async function POST(req: Request) {
       throw err;
     }
     if (eingeloest) await merkeEinloeser(eingeloest, user.id);
+
+    // Aus dem eingeloesten Code eine Empfehlung machen und die Bonustage
+    // setzen. Wirft nie — das Konto steht bereits, und eine Buchfuehrung darf
+    // die Registrierung nicht nachtraeglich scheitern lassen.
+    if (codeDaten) {
+      await verarbeiteRegistrierung({
+        code: codeDaten.code,
+        art: codeDaten.art,
+        werberId: codeDaten.createdBy,
+        geworbenerId: user.id,
+      });
+    }
 
     // ── MIT MAILVERSAND: BESTAETIGEN, BEVOR ES WEITERGEHT ─────────────────
     //

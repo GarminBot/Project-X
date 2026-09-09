@@ -37,13 +37,30 @@ Sniixx gibt es in zwei Abos:
 - **Monatlich:** 39 CHF pro Monat, Laufzeit ein Monat, verlängert sich automatisch um jeweils einen Monat.
 - **Jährlich:** 399 CHF pro Jahr, Laufzeit ein Jahr, verlängert sich automatisch um jeweils ein Jahr.
 
-Die Preise verstehen sich in Schweizer Franken. Sniixx Intelligence ist zurzeit nicht mehrwertsteuerpflichtig; sollte sich das ändern, verstehen sich die Preise inklusive der gesetzlichen Mehrwertsteuer. Das Abo beginnt mit dem Abschluss der Zahlung, gilt sofort und wird ab diesem Tag belastet. Läuft deine Probezeit noch, endet sie mit dem Abschluss des Abos — die verbleibenden Probetage werden nicht angerechnet. Wer die Probezeit ausschöpfen will, schliesst das Abo an ihrem Ende ab.
+Die Preise verstehen sich in Schweizer Franken. Sniixx Intelligence ist zurzeit nicht mehrwertsteuerpflichtig; sollte sich das ändern, verstehen sich die Preise inklusive der gesetzlichen Mehrwertsteuer. Das Abo gilt ab dem Abschluss sofort.
+
+**Deine restlichen Probetage werden angerechnet.** Schliesst du das Abo ab, während die Probezeit noch läuft, wird die erste Belastung um genau die verbleibenden Tage nach hinten geschoben. Wer an Tag 20 von 30 abschliesst, zahlt also erst zehn Tage später — und bekommt danach seinen vollen Monat. Du verlierst durch einen frühen Abschluss nichts. Für die Anrechnung wird bei Stripe eine Testphase über die restlichen Tage eingerichtet; ein Zahlungsmittel hinterlegst du dabei bereits, belastet wird es erst am Ende dieser Tage.
 
 **Zahlung.** Zahlungen wickelt der Zahlungsdienstleister **Stripe** ab (Stripe Payments Europe, Ltd., Dublin, Irland). Möglich sind Kreditkarte und TWINT. Du gibst deine Zahlungsdaten direkt bei Stripe ein; Sniixx sieht und speichert weder Kartennummern noch TWINT-Daten. Die Rechnung für jede Periode stellt Stripe im Namen von Sniixx aus und schickt sie dir per E-Mail. Der Betrag wird zu Beginn jeder Periode belastet.
 
 **Zahlungsverzug.** Schlägt eine Belastung fehl, versucht Stripe sie in den folgenden Tagen erneut und benachrichtigt dich. Der Zugang bleibt in dieser Zeit bestehen. Gelingt die Zahlung nicht innert sieben Tagen nach dem Ende der bezahlten Periode, pausiert der Coach wie nach dem Ende der Probezeit, bis die Zahlung nachgeholt ist.
 
 **Preisänderungen** kündigt Sniixx dir mindestens 30 Tage im Voraus per E-Mail an. Sie gelten ab der nächsten Verlängerung. Bist du nicht einverstanden, kündigst du bis dahin zum Ende der laufenden Periode.
+
+## 5a. Freunde einladen
+
+Du kannst über deine Abo-Seite Einladungen erzeugen und weitergeben. Wer sich damit registriert, bekommt **30 zusätzliche Probetage** (60 statt 30). Schliesst diese Person danach ein Abo ab und behält es mindestens 30 Tage, bekommst du **einen Gratismonat** im Wert von 39 CHF als Guthaben, das mit deiner nächsten Rechnung verrechnet wird. Hast du zum Zeitpunkt der Gutschrift noch kein Abo, wird das Guthaben gutgeschrieben und beim Abschluss deines Abos verrechnet.
+
+Die zusätzlichen Probetage für die eingeladene Person setzen voraus, dass du selbst zu diesem Zeitpunkt ein bezahltes Abo hast.
+
+Es gelten folgende Bedingungen:
+
+- Es ist untersagt, sich selbst zu empfehlen — auch über ein zweites Konto oder ein Konto, das mit demselben Zahlungsmittel geführt wird.
+- Einladungen sind persönlich und nicht auf Dritte übertragbar. Die Verbreitung auf Gutschein- oder Codeportalen, in bezahlten Anzeigen oder als unaufgeforderte Nachricht an Unbekannte ist nicht gestattet.
+- Jede Einladung gilt genau einmal. Es werden höchstens **fünf Prämien pro Person und Jahr** gutgeschrieben.
+- Wird die Zahlung der eingeladenen Person zurückerstattet oder zurückgebucht, oder kündigt sie innerhalb der ersten 30 Tage, entfällt der Anspruch; eine bereits gutgeschriebene Prämie darf Sniixx zurückbuchen.
+- Bei einem Verstoss gegen diese Bedingungen oder bei missbräuchlicher Nutzung darf Sniixx zu Unrecht erlangte Prämien rückabwickeln und einzelne Konten vom Programm ausschliessen.
+- Sniixx kann das Programm jederzeit ändern oder beenden. Bereits gutgeschriebene Prämien bleiben davon unberührt.
 
 ## 6. Kündigung
 

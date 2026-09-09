@@ -22,7 +22,7 @@ import { pruefeUmgebung, querbezuege } from "@/lib/umgebung";
 import { appleHealthAdresseOhneToken } from "@/lib/appleHealthAdresse";
 import { publicAppUrl } from "@/lib/appUrl";
 import { headers } from "next/headers";
-import { einladungNoetig, listeEinladungen } from "@/lib/invites";
+import { listeEinladungen } from "@/lib/invites";
 import { requireAdmin } from "@/lib/auth";
 import { einrichtungsStand } from "@/lib/einrichten";
 import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
@@ -372,7 +372,6 @@ export default async function AdminPage({
   // Installation als Ganzes plus die Einladungscodes — beides gehoert
   // zusammen: die Grenze deckelt den Schaden, die Codes verhindern ihn.
   const [gesamt, einladungen] = await Promise.all([gesamtlage(), listeEinladungen()]);
-  const einladungPflicht = einladungNoetig();
   // Beide Abrufe gehen nach draussen und haengen nicht voneinander ab —
   // nebeneinander kostet die Anmelde-Messung damit keine zusaetzliche
   // Wartezeit. Sie prueft, ob die Site URL des Supabase-Projekts zur
@@ -753,6 +752,7 @@ export default async function AdminPage({
                   timezone: a.zeitzone,
                   freiBis: a.probezeitFreiBis,
                   freiDauerhaft: a.probezeitFreiDauerhaft,
+                  bonusTage: a.probezeitBonusTage,
                   // Der Abo-Zustand aus Stripe (Kopie in athlete_profiles) — ein
                   // gueltiges Abo gewinnt vor Freischaltung und Probezeit.
                   abo: {
@@ -1394,9 +1394,8 @@ export default async function AdminPage({
 
           <div className="border-t border-hairline pt-3">
             <p className="mb-2 text-[12.5px] text-muted">
-              {einladungPflicht
-                ? "Ohne gültigen Code ist keine Registrierung möglich. Ein Code gilt genau einmal."
-                : "Die Registrierung ist zurzeit OFFEN (COACH_INVITE_REQUIRED=0) — Codes werden nicht verlangt."}
+              Die Registrierung ist seit dem 09.09.2026 OFFEN — ein Code ist kein Eintritt mehr, sondern ein
+              Bonus (zusätzliche Probetage für den Geworbenen). Ein Code gilt weiterhin genau einmal.
             </p>
             {einladung && (
               <p

@@ -277,12 +277,6 @@ export const VARIABLEN = [
     "Eigenes Prüfwort für die Strava-Anmeldung; fehlt es, gilt CRON_SECRET.",
   ),
   eintrag(
-    "COACH_INVITE_REQUIRED",
-    "Feinjustierung",
-    "feinjustierung",
-    "Steht sie auf „0“, braucht die Registrierung keinen Einladungscode; jeder andere Wert und das Fehlen heissen: Code nötig (lib/invites.ts).",
-  ),
-  eintrag(
     "NEXT_PUBLIC_GOOGLE_LOGIN",
     "Feinjustierung",
     "feinjustierung",

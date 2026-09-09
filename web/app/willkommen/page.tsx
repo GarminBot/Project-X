@@ -9,7 +9,6 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { einladungNoetig } from "@/lib/invites";
 import WillkommenForm from "@/components/WillkommenForm";
 
 export const metadata = { title: "Fast geschafft" };
@@ -23,8 +22,6 @@ export default async function WillkommenPage() {
   const [vorhanden] = await db.select({ id: users.id }).from(users).where(eq(users.id, user.sub)).limit(1);
   if (vorhanden) redirect("/");
 
-  const codeNoetig = einladungNoetig();
-
   return (
     <div className="mx-auto flex min-h-[70vh] w-full max-w-sm flex-col justify-center">
       <header>
@@ -34,18 +31,11 @@ export default async function WillkommenPage() {
         </h1>
         <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
           Angemeldet als <span className="text-ink">{user.email}</span>.{" "}
-          {codeNoetig
-            ? "Diese Instanz ist auf eingeladene Athleten begrenzt — gib deinen Code ein, dann geht es zur Einrichtung."
-            : "Für diese Instanz ist kein Code nötig — einfach bestätigen, dann geht es zur Einrichtung."}
+          Hast du einen Einladungscode von einem Freund, trag ihn ein — dann bekommst du zusätzliche
+          Probetage. Ohne Code geht es genauso weiter.
         </p>
       </header>
-      <WillkommenForm codeNoetig={codeNoetig} />
-      {codeNoetig && (
-        <p className="mt-6 border-t border-hairline pt-4 text-[12.5px] leading-relaxed text-faint">
-          Kein Code? Dann melde dich beim Betreiber. Solange kein Code vorliegt, entsteht kein Konto — du kannst dich
-          später mit demselben Google-Konto erneut anmelden.
-        </p>
-      )}
+      <WillkommenForm codeNoetig={false} />
     </div>
   );
 }

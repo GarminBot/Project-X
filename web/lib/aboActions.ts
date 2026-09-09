@@ -10,9 +10,12 @@
 // Seite uebersetzt ihn in einen Satz. Ein roher Stripe-Fehler gehoert nicht
 // vor den Athleten.
 
+import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireExistingUser } from "./auth";
-import { leseAbo, setzeStripeCustomerId } from "./repo";
+import { fordereCodeAn, loeseGuthabenEin } from "./empfehlungen";
+import { leseAbo, leseProbezeitAnker, setzeStripeCustomerId } from "./repo";
+import { probezeitLage } from "./probezeit";
 import { erstelleCheckoutUrl, erstellePortalUrl, findeOderErstelleKunde, stripeKonfiguriert } from "./stripe";
 import { ABO_REGEL, pruefeUndZaehle } from "./rateLimit";
 import type { AboPlan } from "./abo";
@@ -36,7 +39,10 @@ export async function starteCheckoutAction(formData: FormData): Promise<void> {
 
   let url: string;
   try {
-    const abo = await leseAbo(user.sub);
+    // Ein Aufruf statt zwei: der Anker traegt den Abo-Zustand mit, und wir
+    // brauchen beides — die Kundennummer und die restlichen Probetage.
+    const anker = await leseProbezeitAnker(user.sub);
+    const abo = anker?.abo ?? null;
     const customerId = await findeOderErstelleKunde({
       userId: user.sub,
       email: user.email,
@@ -44,13 +50,57 @@ export async function starteCheckoutAction(formData: FormData): Promise<void> {
       customerId: abo?.customerId ?? null,
     });
     if (customerId !== abo?.customerId) await setzeStripeCustomerId(user.sub, customerId);
-    url = await erstelleCheckoutUrl({ userId: user.sub, customerId, plan: plan as AboPlan });
+
+    // Geparkte Empfehlungspraemien werden jetzt zu echtem Guthaben bei Stripe.
+    // WHOOPs Regel: "credits will not be applied until the trial member becomes
+    // a paying member" — genau dieser Moment. Idempotent: ist das Guthaben
+    // einmal gebucht, steht die Spalte auf 0 und ein zweiter Anlauf tut nichts.
+    // Wirft nie; scheitert es, bleibt die Praemie stehen und der naechste
+    // Versuch holt sie nach.
+    await loeseGuthabenEin(user.sub, customerId);
+
+    // ── DIE RESTTAGE WERDEN ANGERECHNET ───────────────────────────────────
+    //
+    // Bis zum 09.09.2026 verfielen sie beim Abschluss. Jetzt laufen sie als
+    // Stripe-Testphase vorne dran: wer an Tag 20 von 30 abschliesst, zahlt
+    // erst in 11 Tagen — und bekommt danach seinen vollen Monat.
+    //
+    // verbleibend + 1, weil "verbleibend" die Tage NACH heute zaehlt und der
+    // heutige Tag noch frei ist. Am letzten Probetag ergibt das genau 1 — die
+    // Untergrenze, die Stripe verlangt.
+    //
+    // Nur bei einer laufenden Probezeit: eine Freischaltung ist ein Geschenk
+    // des Betreibers und kein Guthaben, und ohne aktive Probezeit gibt es
+    // nichts anzurechnen.
+    const lage = anker ? probezeitLage(anker) : null;
+    const trialTage = lage?.status === "laeuft" ? lage.verbleibend + 1 : 0;
+
+    url = await erstelleCheckoutUrl({ userId: user.sub, customerId, plan: plan as AboPlan, trialTage });
   } catch (err) {
     unstable_rethrow(err);
     console.error("[Abo] Checkout konnte nicht gestartet werden:", err);
     zurueck("stripe");
   }
   redirect(url);
+}
+
+/**
+ * Einen Empfehlungscode anfordern.
+ *
+ * Ab Tag 1 erlaubt, auch in der Probezeit (WHOOP-Modell): werben darf jeder,
+ * verdient wird nur, was ein zahlender Werber ausloest. Die Grenze von drei
+ * offenen Codes haelt die Einmaligkeit aufrecht — ein persoenlicher, beliebig
+ * oft einloesbarer Code waere der Moment, in dem die Registrierungsschranke
+ * endgueltig faellt.
+ */
+export async function fordereEmpfehlungsCodeAction(): Promise<void> {
+  const user = await requireExistingUser();
+  const limit = await pruefeUndZaehle("abo", user.sub, ABO_REGEL);
+  if (!limit.erlaubt) zurueck("zuoft");
+  const r = await fordereCodeAn(user.sub);
+  if (!r.ok) redirect(`/abo?codeFehler=${encodeURIComponent(r.fehler)}`);
+  revalidatePath("/abo");
+  redirect("/abo?neuerCode=1");
 }
 
 export async function oeffnePortalAction(): Promise<void> {

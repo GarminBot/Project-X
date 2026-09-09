@@ -344,6 +344,7 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env)
       timezone: k.timezone,
       freiBis: k.freiBis,
       freiDauerhaft: k.freiDauerhaft,
+      bonusTage: k.bonusTage,
       abo: k.abo,
       heute,
     });

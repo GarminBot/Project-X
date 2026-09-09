@@ -52,23 +52,11 @@ export function LoginFormular({
   mailAktiv,
   fehler,
   einladung,
-  codeNoetig = true,
 }: {
   mailAktiv: boolean;
   fehler: string | null;
   /** Aus dem Link der Einladungsmail — ist er da, geht es direkt zur Registrierung. */
   einladung?: string | null;
-  /**
-   * Verlangt diese Instanz einen Einladungscode? Kommt aus
-   * COACH_INVITE_REQUIRED, also vom Server — der Browser kann es nicht
-   * selbst wissen.
-   *
-   * Die Vorgabe ist ABSICHTLICH true: wer die Angabe vergisst, bekommt das
-   * Feld zu sehen (harmlos, der Server entscheidet ohnehin) statt es in
-   * einem geschlossenen Betrieb zu verstecken, wo dann niemand mehr
-   * hineinkaeme.
-   */
-  codeNoetig?: boolean;
 }) {
   const router = useRouter();
   // Wer aus einer Einladungsmail kommt, will sich registrieren, nicht
@@ -79,12 +67,11 @@ export function LoginFormular({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  // Einladungscode — nur bei der Registrierung, und nur wenn diese Instanz
-  // einen verlangt (codeNoetig, aus COACH_INVITE_REQUIRED). Vorher stand das
-  // Feld immer da, mit dem Zusatz 'nur, wenn diese Instanz einen verlangt' —
-  // in einem offenen Betrieb also eine Aufgabe ohne Loesung fuer jeden, der
-  // keinen Code hat. Das Feld bleibt ohne Pflichtmarkierung: entscheiden tut
-  // ohnehin der Server.
+  // Empfehlungscode — nur bei der Registrierung, und seit dem 09.09.2026
+  // freiwillig: die Registrierung ist offen, ein Code bringt zusaetzliche
+  // Probetage. Ein UNGUELTIGER Code wird trotzdem abgewiesen (der Server sagt
+  // dazu, dass es auch ohne geht) — wer einen eintippt, will den Bonus, und
+  // ihn stillschweigend zu verschlucken waere die schlechtere Ueberraschung.
   const [invite, setInvite] = useState(einladung ?? "");
 
   // Die Texte liegen in lib/loginFehler.ts — dort steht auch, warum: hier
@@ -291,11 +278,13 @@ export function LoginFormular({
                 <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required className={eingabe} />
               </Feld>
             )}
-            {mode === "signup" && codeNoetig && (
+            {mode === "signup" && (
               <Feld
-                label="Einladungscode"
+                label="Einladungscode (freiwillig)"
                 hilfe={
-                  einladung && invite === einladung ? "aus deiner Einladungsmail übernommen" : "hast du vom Betreiber"
+                  einladung && invite === einladung
+                    ? "aus deiner Einladung übernommen — du bekommst 30 Tage extra"
+                    : "hast du einen von einem Freund? Dann gibt es 30 Probetage extra"
                 }
               >
                 <input
@@ -404,7 +393,7 @@ export function LoginFormular({
                   jemand ohne Code anmelden soll. */}
               {mode === "signup" && codeNoetig && (
                 <p className="mt-2 text-[12px] text-faint">
-                  Auch hier brauchst du einen Einladungscode — er wird nach der Google-Anmeldung abgefragt.
+                  Einen Einladungscode kannst du danach eintragen — er bringt 30 Probetage extra.
                 </p>
               )}
             </>

@@ -40,6 +40,7 @@ import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { internerAuthHeader } from "@/lib/internalAuth";
 import { getUserIdsForBackgroundWork, raeumeVerarbeiteteUpdates, type ConnectionProvider } from "@/lib/repo";
 import { raeumeRechercheCache } from "@/lib/rechercheCache";
+import { schuetteFaelligeAus } from "@/lib/empfehlungen";
 import { pruefeRegistrierungen } from "@/lib/registrierungen";
 import { pruefeProbezeitMails } from "@/lib/probezeitMail";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
@@ -159,6 +160,14 @@ async function lauf(anfrageUrl: string) {
   // Der Normalfall ist EINE Abfrage und danach reine Rechnung: an den
   // allermeisten Tagen ist bei niemandem etwas faellig.
   const probezeitMails = await pruefeProbezeitMails();
+
+  // Faellige Empfehlungspraemien ausschuetten (lib/empfehlungen.ts).
+  //
+  // Auch hier ausserhalb des Athleten-Laufs: der WERBER braucht keine
+  // Geraeteverbindung, um eine Praemie zu verdienen — sein Freund hat bezahlt.
+  // An den allermeisten Tagen ist die Liste leer und es bleibt bei einer
+  // Abfrage. Wirft nie; Fehler stehen im Bericht.
+  const empfehlungen = await schuetteFaelligeAus();
 
   const budget = starteZeitbudget(TIME_BUDGET_MS, BEDARF_SYNC_MS, maxDuration * 1000);
   const userIds = await getUserIdsForBackgroundWork();
@@ -399,6 +408,7 @@ async function lauf(anfrageUrl: string) {
     // Ausfall genau die Athleten traefe, die man nicht mehr erreicht — an den
     // meisten Tagen ist gesendet=0 und das ist der Normalfall.
     probezeitMails,
+    empfehlungen,
     alerted,
     // Fuer die Diagnose: reissen wir das Budget regelmaessig, steht hier eine
     // hohe Reserve neben einem hohen deferred — dann ist ein Durchgang zu

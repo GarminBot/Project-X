@@ -20,7 +20,10 @@ import { leseProbezeitAnker, setzeAboZustand } from "@/lib/repo";
 import { PROBEZEIT_TAGE, probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { aboAktiv, PREISE, zustandAusSubscription, type AboPlan, type AboZustand } from "@/lib/abo";
 import { holeNeuesteSubscription, stripeKonfiguriert, stripePreise } from "@/lib/stripe";
-import { oeffnePortalAction, starteCheckoutAction, type AboFehler } from "@/lib/aboActions";
+import { fordereEmpfehlungsCodeAction, oeffnePortalAction, starteCheckoutAction, type AboFehler } from "@/lib/aboActions";
+import { BELOHNUNG_RAPPEN, BONUS_TAGE, MAX_OFFENE_CODES, uebersicht } from "@/lib/empfehlungen";
+import { publicAppUrl } from "@/lib/appUrl";
+import { EmpfehlungsBlock } from "@/components/EmpfehlungsBlock";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 
 export const metadata = { title: "Abo" };
@@ -58,17 +61,19 @@ async function abgleichen(userId: string, abo: AboZustand, nachCheckout: boolean
 export default async function AboSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ erfolg?: string; abbruch?: string; fehler?: string }>;
+  searchParams: Promise<{ erfolg?: string; abbruch?: string; fehler?: string; codeFehler?: string; neuerCode?: string }>;
 }) {
   const user = await requireExistingUser();
-  const { erfolg, abbruch, fehler } = await searchParams;
+  const { erfolg, abbruch, fehler, codeFehler, neuerCode } = await searchParams;
   const anker = await leseProbezeitAnker(user.sub);
+  const empfehlung = await uebersicht(user.sub);
   const abo = await abgleichen(user.sub, anker?.abo ?? { status: null, bis: null, plan: null, kuendigt: false, subscriptionId: null, customerId: null }, erfolg === "1");
   const lage = probezeitLage({
     setupCompletedAt: anker?.setupCompletedAt ?? null,
     timezone: anker?.timezone ?? null,
     freiBis: anker?.freiBis ?? null,
     freiDauerhaft: anker?.freiDauerhaft ?? false,
+    bonusTage: anker?.bonusTage ?? 0,
     abo,
   });
   const konfiguration = stripeKonfiguriert();
@@ -207,7 +212,40 @@ export default async function AboSeite({
         </section>
       )}
 
-      <div className="rise rise-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-hairline pt-6 text-[13.5px]">
+      <section className="rise rise-4 space-y-4 border-t border-hairline pt-6">
+        <div>
+          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Freunde einladen</h2>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
+            Wer über deine Einladung kommt, bekommt {BONUS_TAGE} Tage extra — {PROBEZEIT_TAGE + BONUS_TAGE} statt{" "}
+            {PROBEZEIT_TAGE}. Schliesst er danach ein Abo ab, bekommst du einen Monat gratis.
+          </p>
+        </div>
+        {codeFehler && <Hinweis art="warnung">{codeFehler}</Hinweis>}
+        {neuerCode === "1" && <Hinweis>Neue Einladung erzeugt — teil den Link mit deinem Freund.</Hinweis>}
+        {empfehlung.guthabenRappen > 0 && (
+          <Hinweis>
+            Du hast {(empfehlung.guthabenRappen / 100).toFixed(2)} CHF Guthaben. Es wird verrechnet, sobald du
+            ein Abo abschliesst.
+          </Hinweis>
+        )}
+        <EmpfehlungsBlock
+          codes={empfehlung.offeneCodes}
+          basisUrl={publicAppUrl().replace(/\/+$/, "")}
+          bonusTage={BONUS_TAGE}
+          praemieChf={BELOHNUNG_RAPPEN / 100}
+          maxOffen={MAX_OFFENE_CODES}
+          darfAnfordern={empfehlung.darfCodeAnfordern}
+          anfordern={fordereEmpfehlungsCodeAction}
+        />
+        {(empfehlung.eingeloest > 0 || empfehlung.ausgeschuettet > 0) && (
+          <p className="text-[13px] text-muted">
+            {empfehlung.eingeloest} eingelöst · {empfehlung.ausgeschuettet} Prämie(n) gutgeschrieben
+            {empfehlung.wartend > 0 ? ` · ${empfehlung.wartend} in Wartezeit` : ""}
+          </p>
+        )}
+      </section>
+
+      <div className="rise rise-5 flex flex-wrap gap-x-5 gap-y-2 border-t border-hairline pt-6 text-[13.5px]">
         <Link href="/agb" className="text-muted underline decoration-dotted underline-offset-4 hover:text-ink">
           AGB
         </Link>

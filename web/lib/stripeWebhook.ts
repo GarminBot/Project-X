@@ -46,6 +46,10 @@ export const RELEVANTE_EREIGNISSE = [
   "customer.subscription.deleted",
   "invoice.paid",
   "invoice.payment_failed",
+  // Empfehlungsprogramm: eine zurueckerstattete oder zurueckgebuchte Zahlung
+  // zieht die Praemie wieder ein (lib/empfehlungen.ts).
+  "charge.refunded",
+  "charge.dispute.closed",
 ] as const;
 
 export type EventAehnlich = {
@@ -64,6 +68,10 @@ export type WebhookAbhaengigkeiten = {
   findeUserIdZuStripeCustomer: (customerId: string) => Promise<string | null>;
   setzeStripeCustomerId: (userId: string, customerId: string) => Promise<void>;
   setzeAboZustand: (userId: string, z: AboZustand, stand: Date) => Promise<"geschrieben" | "veraltet" | "unbekannt">;
+  /** Empfehlungsprogramm: der Geworbene hat zum ersten Mal echt bezahlt. */
+  merkeErsteZahlung: (userId: string) => Promise<void>;
+  /** Empfehlungsprogramm: Rueckerstattung/Rueckbuchung — Praemie einziehen. */
+  holeEmpfehlungZurueck: (userId: string, grund: string) => Promise<number>;
 };
 
 export type WebhookErgebnis =
@@ -74,6 +82,18 @@ type Objekt = Record<string, unknown>;
 const obj = (x: unknown): Objekt => (x && typeof x === "object" ? (x as Objekt) : {});
 const str = (x: unknown): string | null => (typeof x === "string" && x.trim() ? x.trim() : null);
 const ref = (x: unknown): string | null => idVon(x as string | { id: string } | null | undefined);
+
+/**
+ * Ist das die erste ECHTE Zahlung eines Abos?
+ *
+ * Rein und exportiert, damit ein Test sie AUSFUEHREN kann statt sie im
+ * Quelltext zu suchen — die Regel entscheidet ueber Geld.
+ */
+export function istErsteEchteZahlung(rechnung: unknown): boolean {
+  const r = obj(rechnung);
+  const betrag = typeof r.amount_paid === "number" ? r.amount_paid : 0;
+  return r.billing_reason === "subscription_create" && betrag > 0;
+}
 
 /** Aus einer Rechnung die Subscription-ID — auf der Rechnung selbst (aeltere API) oder unter parent (basil). */
 export function subscriptionIdAusRechnung(rechnung: unknown): string | null {
@@ -149,7 +169,37 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
       const subId = subscriptionIdAusRechnung(o);
       if (!subId) return { ergebnis: "ignoriert: Rechnung ohne Subscription" };
       const sub = await deps.holeSubscription(subId);
-      return speichere(deps, sub, new Date(), null);
+      const r = await speichere(deps, sub, new Date(), null);
+      // ── DIE ERSTE ECHTE ZAHLUNG ───────────────────────────────────────
+      //
+      // Beide Bedingungen zusammen, und beide sind noetig:
+      //   billing_reason "subscription_create" — nur die ERSTE Rechnung eines
+      //     Abos, nicht jede Verlaengerung (die traegt "subscription_cycle").
+      //   amount_paid > 0 — sonst wuerde ein 100-%-Gutschein eine Praemie
+      //     ausloesen, ohne dass ein Franken geflossen ist. Im Checkout ist
+      //     allow_promotion_codes an, das ist kein theoretischer Fall.
+      //
+      // BEWUSST NICHT an checkout.session.completed: dort steht noch gar
+      // nicht fest, ob bezahlt wurde.
+      if (event.type === "invoice.paid" && r.userId && istErsteEchteZahlung(o)) {
+        await deps.merkeErsteZahlung(r.userId);
+      }
+      return r;
+    }
+    case "charge.refunded":
+    case "charge.dispute.closed": {
+      // Eine Rueckerstattung oder eine verlorene Rueckbuchung: die Praemie,
+      // die diese Zahlung ausgeloest hat, wird wieder eingezogen.
+      if (event.type === "charge.dispute.closed" && o.status !== "lost") {
+        return { ergebnis: `ignoriert: Dispute ${String(o.status)} — nur "lost" zieht zurueck` };
+      }
+      const customerId = ref(o.customer);
+      if (!customerId) return { ergebnis: "ignoriert: Charge ohne Kunde" };
+      const userId = await deps.findeUserIdZuStripeCustomer(customerId);
+      if (!userId) return { ergebnis: "ignoriert: kein Konto zu dieser Kundennummer" };
+      const grund = event.type === "charge.refunded" ? "Zahlung zurueckerstattet" : "Rueckbuchung verloren";
+      const zahl = await deps.holeEmpfehlungZurueck(userId, grund);
+      return { ergebnis: `${zahl} Empfehlung(en) zurueckgeholt (${grund})`, userId };
     }
     default:
       return { ergebnis: "ignoriert" };

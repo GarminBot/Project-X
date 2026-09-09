@@ -179,9 +179,27 @@ export async function loescheStripeKunde(customerId: string): Promise<{ ok: bool
  * ?erfolg=1 bzw. ?abbruch=1 — die Seite zeigt danach die Lage aus der
  * Datenbank, nicht aus der Adresse: ob bezahlt wurde, weiss nur der Webhook.
  */
-export async function erstelleCheckoutUrl(p: { userId: string; customerId: string; plan: AboPlan }): Promise<string> {
+export async function erstelleCheckoutUrl(p: {
+  userId: string;
+  customerId: string;
+  plan: AboPlan;
+  /**
+   * Restliche Probetage, die angerechnet werden — als Stripe-Testphase.
+   *
+   * Bis zum 09.09.2026 VERFIELEN sie: wer an Tag 20 abschloss, verschenkte
+   * zehn Tage. Jetzt laufen sie vorne dran: Trial ueber die Resttage, danach
+   * die erste Belastung und ein voller Monat. Aus 10 Resttagen werden also
+   * 10 + 30 = 40 Tage bis zur naechsten Zahlung.
+   */
+  trialTage?: number;
+}): Promise<string> {
   const stripe = stripeClient();
   const basis = basisUrl();
+  // Stripe verlangt mindestens 1; 0 oder negativ heisst "keine Testphase".
+  const roh = Number(p.trialTage);
+  // Math.max(0, NaN) ist NaN, nicht 0 — ohne die Endlichkeitspruefung ginge ein
+  // kaputter Wert als Trial-Dauer an Stripe.
+  const trial = Number.isFinite(roh) ? Math.max(0, Math.trunc(roh)) : 0;
   const params: Stripe.Checkout.SessionCreateParams = {
     mode: "subscription",
     customer: p.customerId,
@@ -192,7 +210,28 @@ export async function erstelleCheckoutUrl(p: { userId: string; customerId: strin
     // userId als Metadatum auf der Subscription, die daraus entsteht.
     client_reference_id: p.userId,
     metadata: { userId: p.userId, plan: p.plan },
-    subscription_data: { metadata: { userId: p.userId, plan: p.plan } },
+    subscription_data: {
+      metadata: { userId: p.userId, plan: p.plan },
+      ...(trial > 0
+        ? {
+            trial_period_days: trial,
+            // ── OHNE DIESE ZEILE LANDET JEDER IN ZAHLUNGSVERZUG ──────────
+            //
+            // Was Stripe tut, wenn eine Testphase ohne hinterlegte Karte
+            // endet, entscheidet dieses Feld — und die Vorgabe ist in der
+            // Doku NIRGENDS zugesagt. Das einzige Indiz (ein Beispiel-JSON)
+            // deutet auf "create_invoice", und dann gilt woertlich: "Wenn bei
+            // der Finalisierung der Rechnung keine Zahlungsmethode angegeben
+            // wird, wird das Abonnement in past_due verschoben."
+            //
+            // "cancel" ist der ehrliche Ausgang: kein Zugang ohne Zahlung,
+            // aber auch keine offene Rechnung. Zusammen mit der Kartenpflicht
+            // unten sollte der Fall gar nicht eintreten — das hier ist das
+            // Netz darunter.
+            trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
+          }
+        : {}),
+    },
     locale: "de",
     allow_promotion_codes: true,
     billing_address_collection: "auto",
@@ -214,7 +253,19 @@ export async function erstelleCheckoutUrl(p: { userId: string; customerId: strin
     // past_due, unsere Kulanzfrist laeuft, dann ist Schluss. Wer dauerhaft
     // gratis schenken will, nimmt die Freischaltung auf /admin
     // (probezeit_frei_*), nicht einen Gutschein.
-    payment_method_collection: "if_required",
+    //
+    // ── MIT ANGERECHNETEN PROBETAGEN GILT DAS UMGEKEHRTE ──────────────────
+    //
+    // Die Stripe-Doku nennt den Free Trial ausdruecklich als Fall, in dem
+    // "if_required" KEINE Karte verlangt ("This may occur if the Checkout
+    // Session includes a free trial or a discount"). Fuer eine Akquise-
+    // Testphase ist das richtig — fuer uns waere es genau falsch: der Athlet
+    // hat "Abo abschliessen" geklickt, er WILL zahlen. Ohne Karte scheitert
+    // die erste Belastung nach den Resttagen, und aus einem gewollten Kauf
+    // wird eine Kuendigung.
+    //
+    // Deshalb: sobald etwas angerechnet wird, ist die Karte Pflicht.
+    payment_method_collection: trial > 0 ? "always" : "if_required",
     // Die AGB bestaetigt der Athlet auf UNSERER Seite (Pflichtfeld vor dem
     // Knopf) — dort stehen sie, dort ist der Haken nachvollziehbar.
   };

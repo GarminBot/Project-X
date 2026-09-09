@@ -20,6 +20,7 @@
 
 import { beanspruecheUpdate, findeUserIdZuStripeCustomer, gibUpdateFrei, setzeAboZustand, setzeStripeCustomerId } from "@/lib/repo";
 import { holeSubscription, leseStripeEvent, stripeKonfiguriert, stripePreise } from "@/lib/stripe";
+import { holeZurueck, merkeErsteZahlung } from "@/lib/empfehlungen";
 import { verarbeiteStripeEvent, type WebhookAbhaengigkeiten } from "@/lib/stripeWebhook";
 
 export const runtime = "nodejs";
@@ -38,6 +39,8 @@ function standardAbhaengigkeiten(): WebhookAbhaengigkeiten {
     findeUserIdZuStripeCustomer,
     setzeStripeCustomerId,
     setzeAboZustand,
+    merkeErsteZahlung,
+    holeEmpfehlungZurueck: holeZurueck,
   };
 }
 

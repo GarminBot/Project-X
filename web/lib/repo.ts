@@ -128,6 +128,8 @@ export type AthleteProfile = {
   koerperkompositionGeklaertAm: Date | null;
   /** Vom Abo-Modell dauerhaft ausgenommen (lib/probezeit.ts). Setzt nur der Betreiber. */
   probezeitFreiDauerhaft: boolean;
+  /** Empfehlungsbonus: zusaetzliche Probetage (lib/empfehlungen.ts). */
+  probezeitBonusTage: number;
   /** Vom Abo-Modell ausgenommen bis zu diesem Tag (einschliesslich). */
   probezeitFreiBis: Date | null;
   /** Wie der Coach redet — Ton, nicht Trainingsentscheidung (lib/coachStil.ts). */
@@ -253,6 +255,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
     probezeitFreiDauerhaft: profile.probezeitFreiDauerhaft ?? false,
+    probezeitBonusTage: profile.probezeitBonusTage ?? 0,
     probezeitFreiBis: profile.probezeitFreiBis ?? null,
     morningBriefingEnabled: profile.morningBriefingEnabled,
     morningBriefingTime: profile.morningBriefingTime,
@@ -3881,6 +3884,8 @@ export type BackendUeberblick = {
   /** Freischaltung vom Abo-Modell — dauerhaft bzw. bis (ISO). */
   probezeitFreiDauerhaft: boolean;
   probezeitFreiBis: string | null;
+  /** Empfehlungsbonus — damit /admin "Tag 12 von 60" zeigt statt "von 30". */
+  probezeitBonusTage: number;
   /** Abo-Zustand aus Stripe (lib/abo.ts) — Kopie der Webhook-Ereignisse. */
   aboStatus: string | null;
   aboBis: string | null;
@@ -3906,6 +3911,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       eingerichtet: athleteProfiles.coachIntroCompleted,
       setupCompletedAt: athleteProfiles.setupCompletedAt,
       probezeitFreiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
+      probezeitBonusTage: athleteProfiles.probezeitBonusTage,
       probezeitFreiBis: athleteProfiles.probezeitFreiBis,
       aboStatus: athleteProfiles.aboStatus,
       aboBis: athleteProfiles.aboBis,
@@ -3962,6 +3968,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       eingerichtet: p.eingerichtet ?? false,
       setupCompletedAt: p.setupCompletedAt ? p.setupCompletedAt.toISOString() : null,
       probezeitFreiDauerhaft: p.probezeitFreiDauerhaft ?? false,
+      probezeitBonusTage: p.probezeitBonusTage ?? 0,
       probezeitFreiBis: p.probezeitFreiBis ? p.probezeitFreiBis.toISOString() : null,
       aboStatus: p.aboStatus ?? null,
       aboBis: p.aboBis ? p.aboBis.toISOString() : null,
@@ -5684,15 +5691,22 @@ export async function leseAnbieterSperre(
  * Spalten statt des ganzen Profils — die Frage kommt bei jeder Chat-Nachricht
  * und jedem proaktiven Lauf.
  */
-export async function leseProbezeitAnker(
-  userId: string,
-): Promise<{ setupCompletedAt: Date | null; timezone: string | null; freiBis: Date | null; freiDauerhaft: boolean; abo: AboZustand } | null> {
+export async function leseProbezeitAnker(userId: string): Promise<{
+  setupCompletedAt: Date | null;
+  timezone: string | null;
+  freiBis: Date | null;
+  freiDauerhaft: boolean;
+  abo: AboZustand;
+  /** Zusaetzliche Probetage aus einer Empfehlung (lib/empfehlungen.ts). */
+  bonusTage: number;
+} | null> {
   const [row] = await db
     .select({
       setupCompletedAt: athleteProfiles.setupCompletedAt,
       timezone: athleteProfiles.timezone,
       freiBis: athleteProfiles.probezeitFreiBis,
       freiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
+      bonusTage: athleteProfiles.probezeitBonusTage,
       ...ABO_SPALTEN,
     })
     .from(athleteProfiles)
@@ -5704,6 +5718,7 @@ export async function leseProbezeitAnker(
     timezone: row.timezone ?? null,
     freiBis: row.freiBis ?? null,
     freiDauerhaft: row.freiDauerhaft ?? false,
+    bonusTage: row.bonusTage ?? 0,
     abo: aboAusZeile(row),
   };
 }
@@ -5733,6 +5748,8 @@ export async function leseProbezeitKandidaten(): Promise<
     freiBis: Date | null;
     freiDauerhaft: boolean;
     abo: AboZustand;
+    /** Empfehlungsbonus — ohne ihn kaeme die Vorwarnung bei 60 Tagen viel zu frueh. */
+    bonusTage: number;
   }[]
 > {
   const rows = await db
@@ -5744,6 +5761,7 @@ export async function leseProbezeitKandidaten(): Promise<
       timezone: athleteProfiles.timezone,
       freiBis: athleteProfiles.probezeitFreiBis,
       freiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
+      bonusTage: athleteProfiles.probezeitBonusTage,
       ...ABO_SPALTEN,
     })
     .from(athleteProfiles)
@@ -5763,6 +5781,7 @@ export async function leseProbezeitKandidaten(): Promise<
     timezone: row.timezone ?? null,
     freiBis: row.freiBis ?? null,
     freiDauerhaft: row.freiDauerhaft ?? false,
+    bonusTage: row.bonusTage ?? 0,
     abo: aboAusZeile(row),
   }));
 }

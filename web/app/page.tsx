@@ -186,7 +186,11 @@ export default async function Dashboard({
   // lesen (lib/repo.ts leseProbezeitAnker) — eine Aufloesung, nicht zwei.
   const probezeit =
     (await probezeitFuer(user.sub)) ??
-    probezeitLage({ setupCompletedAt: profile.setupCompletedAt, timezone: profile.timezone });
+    probezeitLage({
+      setupCompletedAt: profile.setupCompletedAt,
+      timezone: profile.timezone,
+      bonusTage: profile.probezeitBonusTage,
+    });
   const probezeitHinweis = hinweisAnzeigen(probezeit);
   const readiness = computeReadiness(
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),

@@ -65,11 +65,13 @@ Sniixx ist keine medizinische Beratung und stellt keine Diagnosen. Die Überlast
 
 ## Wo Sniixx heute steht
 
-Geschlossener Testbetrieb, keine Warteliste mit Countdown — der Zugang läuft über einen Einladungscode.
+Der Zugang ist offen — du kannst dich direkt registrieren. Hast du eine Einladung von jemandem, der Sniixx schon nutzt, bekommst du damit 30 Probetage extra.
 
 ## Was es kostet
 
-**30 Tage kostenlos**, ohne Karte. Die Probezeit beginnt, wenn du die Einrichtung abgeschlossen hast — nicht schon bei der Registrierung.
+**30 Tage kostenlos**, ohne Karte. Die Probezeit beginnt, wenn du die Einrichtung abgeschlossen hast — nicht schon bei der Registrierung. Mit einer Einladung sind es 60 Tage.
+
+Schliesst du früher ab, verlierst du nichts: die restlichen Probetage werden angerechnet und die erste Belastung entsprechend nach hinten geschoben.
 
 Danach **39 CHF pro Monat** oder **399 CHF pro Jahr** (das sind 33.25 CHF im Monat). Kündbar jederzeit zum Ende der laufenden Periode. Bezahlt wird über Stripe, per Kreditkarte oder TWINT; deine Zahlungsdaten gibst du dort ein, Sniixx sieht sie nie. Die Einzelheiten stehen in den [AGB](/agb).
 

@@ -70,12 +70,14 @@ export type ProbezeitLage =
       status: "laeuft";
       /** 1-basiert, in der Zeitzone des Athleten. */
       tag: number;
-      /** Tage NACH heute bis zum Ende: an Tag 23 sind es 7, am letzten Tag 0. */
+      /** Tage NACH heute bis zum Ende: bei 7 verbleibenden sind es 7, am letzten Tag 0. */
       verbleibend: number;
       /** Letzter Tag der Probezeit (ISO). */
       endetAm: string;
       /** D4a: Restlaufzeit anzeigen? */
       hinweis: boolean;
+      /** Gesamtlaenge inkl. Empfehlungsbonus — "Tag 12 von 60". */
+      laenge: number;
     }
   | {
       status: "abgelaufen";
@@ -86,6 +88,8 @@ export type ProbezeitLage =
       /** Letzter Tag, an dem der Sync noch laeuft (D3a). */
       syncBis: string;
       syncLaeuft: boolean;
+      /** Gesamtlaenge inkl. Empfehlungsbonus. */
+      laenge: number;
     };
 
 /**
@@ -120,6 +124,15 @@ export type ProbezeitAnker = {
   freiDauerhaft?: boolean | null;
   /** Der Abo-Zustand aus Stripe (Kopie in athlete_profiles). */
   abo?: AboZustand | null;
+  /**
+   * Zusaetzliche Probetage aus einer Empfehlung (lib/empfehlungen.ts).
+   *
+   * Sie verlaengern die Probezeit, statt eine zweite Weiche zu oeffnen: aus
+   * "Tag 12 von 30" wird "Tag 12 von 60". Bewusst NICHT ueber freiBis — eine
+   * Freischaltung heisst "vom Abo-Modell ausgenommen", ein Bonus heisst "die
+   * Probezeit dauert laenger", und der Unterschied ist im Text sichtbar.
+   */
+  bonusTage?: number | null;
 };
 
 /**
@@ -161,19 +174,28 @@ export function probezeitLage(
   // Tag 1 ist der Kalendertag des Abschlusses. Ein Abschluss "in der Zukunft"
   // (Uhr-Schiefstand) zaehlt als Tag 1, nicht als Tag 0.
   const tag = Math.max(1, tageZwischen(start, heute) + 1);
-  const endetAm = shiftIsoDate(start, PROBEZEIT_TAGE - 1);
+  // Der Empfehlungsbonus verlaengert dieselbe Probezeit — aus "von 30" wird
+  // "von 60". Ein negativer oder unsinniger Wert kann sie nie verkuerzen.
+  const bonus = Number(p.bonusTage);
+  const laenge = PROBEZEIT_TAGE + (Number.isFinite(bonus) ? Math.max(0, Math.trunc(bonus)) : 0);
+  const endetAm = shiftIsoDate(start, laenge - 1);
 
-  if (tag <= PROBEZEIT_TAGE) {
-    return { status: "laeuft", tag, verbleibend: PROBEZEIT_TAGE - tag, endetAm, hinweis: tag >= HINWEIS_AB_TAG };
+  if (tag <= laenge) {
+    const verbleibend = laenge - tag;
+    // Der Hinweis haengt an der RESTZEIT, nicht an der Tagesnummer: sonst
+    // saehe ein Konto mit 60 Tagen die Warnung schon an Tag 23, also 37 Tage
+    // vor dem Ende.
+    return { status: "laeuft", tag, verbleibend, endetAm, hinweis: verbleibend <= PROBEZEIT_TAGE - HINWEIS_AB_TAG, laenge };
   }
   const syncBis = shiftIsoDate(endetAm, SYNC_NACHLAUF_TAGE);
   return {
     status: "abgelaufen",
     tag,
-    seitTagen: tag - PROBEZEIT_TAGE,
+    seitTagen: tag - laenge,
     endetAm,
     syncBis,
     syncLaeuft: heute <= syncBis,
+    laenge,
   };
 }
 
@@ -229,8 +251,8 @@ export function probezeitText(lage: ProbezeitLage): string {
         : `Freigeschaltet bis ${lage.bis} (noch ${tagText(lage.verbleibend ?? 0)}).`;
     case "laeuft":
       return lage.verbleibend === 0
-        ? `Heute ist der letzte Tag deiner Probezeit (Tag ${lage.tag} von ${PROBEZEIT_TAGE}).`
-        : `Noch ${tagText(lage.verbleibend)} Probezeit (Tag ${lage.tag} von ${PROBEZEIT_TAGE}).`;
+        ? `Heute ist der letzte Tag deiner Probezeit (Tag ${lage.tag} von ${lage.laenge}).`
+        : `Noch ${tagText(lage.verbleibend)} Probezeit (Tag ${lage.tag} von ${lage.laenge}).`;
     case "abgelaufen":
       return `Probezeit seit ${tagenText(lage.seitTagen)} abgelaufen — der Coach pausiert${lage.syncLaeuft ? `, der Sync laeuft noch bis ${lage.syncBis}` : ", der Sync ruht"}.`;
   }
@@ -255,6 +277,7 @@ type GespeicherterAnker = {
   freiBis: Date | null;
   freiDauerhaft: boolean;
   abo: AboZustand;
+  bonusTage: number;
 };
 
 // Zustand ausserhalb der Datenbank, begruendet (siehe oben): 60 Sekunden je

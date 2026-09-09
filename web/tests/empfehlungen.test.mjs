@@ -1,0 +1,230 @@
+// Empfehlungsprogramm, Probezeit-Anrechnung und der Ausbau des Einladungszwangs.
+//
+// Der Kern dieser Datei sind die Regeln, die ueber GELD entscheiden — sie
+// werden AUSGEFUEHRT, nicht im Quelltext gesucht. Ein Waechter, der die
+// Anwesenheit eines Strings misst statt seiner Wirkung, haelt nichts (siehe
+// lib/signupSchema.ts, 09.09.2026).
+
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const { probezeitLage, PROBEZEIT_TAGE, HINWEIS_AB_TAG } = await import("../lib/probezeit.ts");
+const { istErsteEchteZahlung } = await import("../lib/stripeWebhook.ts");
+
+const ANKER = { setupCompletedAt: "2026-09-01T08:00:00Z", timezone: "Europe/Zurich" };
+
+// ── DIE PROBEZEIT MIT BONUS ────────────────────────────────────────────────
+
+test("ohne Bonus bleibt alles wie bisher: Tag 12 von 30", () => {
+  const l = probezeitLage({ ...ANKER, heute: "2026-09-12" });
+  assert.equal(l.status, "laeuft");
+  assert.equal(l.tag, 12);
+  assert.equal(l.laenge, PROBEZEIT_TAGE);
+  assert.equal(l.verbleibend, 18);
+  assert.equal(l.endetAm, "2026-09-30");
+});
+
+test("mit 30 Bonustagen wird aus 30 eine 60 — dieselbe Probezeit, nur laenger", () => {
+  const l = probezeitLage({ ...ANKER, bonusTage: 30, heute: "2026-09-12" });
+  assert.equal(l.status, "laeuft");
+  assert.equal(l.tag, 12);
+  assert.equal(l.laenge, 60);
+  assert.equal(l.verbleibend, 48);
+  assert.equal(l.endetAm, "2026-10-30");
+});
+
+test("an Tag 45 von 60 laeuft die Probezeit noch — ohne Bonus waere sie laengst abgelaufen", () => {
+  const mit = probezeitLage({ ...ANKER, bonusTage: 30, heute: "2026-10-15" });
+  assert.equal(mit.status, "laeuft");
+  assert.equal(mit.tag, 45);
+  const ohne = probezeitLage({ ...ANKER, heute: "2026-10-15" });
+  assert.equal(ohne.status, "abgelaufen");
+});
+
+test("der Hinweis haengt an der RESTZEIT, nicht an der Tagesnummer", () => {
+  // Ohne diese Regel saehe ein 60-Tage-Konto die Warnung an Tag 23 — also 37
+  // Tage vor dem Ende.
+  const anTag23 = probezeitLage({ ...ANKER, bonusTage: 30, heute: "2026-09-23" });
+  assert.equal(anTag23.hinweis, false, "Tag 23 von 60 ist kein Grund fuer eine Warnung");
+  const spaet = probezeitLage({ ...ANKER, bonusTage: 30, heute: "2026-10-23" });
+  assert.equal(spaet.verbleibend, PROBEZEIT_TAGE - HINWEIS_AB_TAG);
+  assert.equal(spaet.hinweis, true);
+});
+
+test("ein negativer oder unsinniger Bonus kann die Probezeit nie verkuerzen", () => {
+  for (const b of [-10, -1, Number.NaN, undefined, null]) {
+    const l = probezeitLage({ ...ANKER, bonusTage: b, heute: "2026-09-12" });
+    assert.equal(l.laenge, PROBEZEIT_TAGE, `bonusTage=${String(b)}`);
+  }
+});
+
+test("der Bonus verlaengert auch den Sync-Nachlauf, nicht nur die Probezeit", () => {
+  const l = probezeitLage({ ...ANKER, bonusTage: 30, heute: "2026-11-05" });
+  assert.equal(l.status, "abgelaufen");
+  assert.equal(l.endetAm, "2026-10-30");
+  assert.equal(l.syncLaeuft, true, "6 Tage nach dem Ende laeuft der Sync noch");
+});
+
+// ── DIE ANRECHNUNG BEIM CHECKOUT ───────────────────────────────────────────
+
+/** Dieselbe Rechnung wie in lib/aboActions.ts. */
+function trialTageAus(lage) {
+  return lage.status === "laeuft" ? lage.verbleibend + 1 : 0;
+}
+
+test("wer an Tag 20 von 30 abschliesst, bekommt 11 Trial-Tage — inklusive heute", () => {
+  const l = probezeitLage({ ...ANKER, heute: "2026-09-20" });
+  assert.equal(l.tag, 20);
+  assert.equal(trialTageAus(l), 11, "10 verbleibende plus den heutigen Tag");
+});
+
+test("am LETZTEN Probetag ist es genau 1 — Stripes Untergrenze", () => {
+  const l = probezeitLage({ ...ANKER, heute: "2026-09-30" });
+  assert.equal(l.verbleibend, 0);
+  assert.equal(trialTageAus(l), 1, "0 waere fuer Stripe ungueltig");
+});
+
+test("nach dem Ende und bei Freischaltung wird nichts angerechnet", () => {
+  assert.equal(trialTageAus(probezeitLage({ ...ANKER, heute: "2026-10-15" })), 0);
+  assert.equal(
+    trialTageAus(probezeitLage({ ...ANKER, freiDauerhaft: true, heute: "2026-09-20" })),
+    0,
+    "eine Freischaltung ist ein Geschenk des Betreibers, kein Guthaben",
+  );
+});
+
+test("mit Empfehlungsbonus rechnet der Checkout die laengere Probezeit an", () => {
+  const l = probezeitLage({ ...ANKER, bonusTage: 30, heute: "2026-09-20" });
+  assert.equal(trialTageAus(l), 41, "40 verbleibende plus heute");
+});
+
+// ── DIE ERSTE ECHTE ZAHLUNG (der Gutschein-Riegel) ─────────────────────────
+
+test("erste Zahlung: nur subscription_create UND ein Betrag ueber null", () => {
+  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_create", amount_paid: 3900 }), true);
+});
+
+test("ein 100-%-Gutschein loest KEINE Praemie aus", () => {
+  // allow_promotion_codes steht im Checkout auf true — das ist kein
+  // theoretischer Fall, es gibt bereits einen Test100-Gutschein.
+  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_create", amount_paid: 0 }), false);
+});
+
+test("eine Verlaengerung loest keine Praemie aus", () => {
+  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_cycle", amount_paid: 3900 }), false);
+  assert.equal(istErsteEchteZahlung({ billing_reason: "subscription_update", amount_paid: 3900 }), false);
+});
+
+test("Muell wirft nicht", () => {
+  for (const x of [null, undefined, {}, "nein", 42, { billing_reason: "subscription_create" }]) {
+    assert.equal(istErsteEchteZahlung(x), false);
+  }
+});
+
+// ── WER ALS ZAHLENDER KUNDE GILT ───────────────────────────────────────────
+
+const { zahlenderKunde } = await import("../lib/empfehlungen.ts");
+const JETZT = new Date("2026-09-09T10:00:00Z");
+const SPAETER = new Date("2026-10-09T10:00:00Z");
+
+test("trialing zaehlt NICHT als zahlender Kunde", () => {
+  // Seit der Probezeit-Anrechnung startet jedes Abo mit einer Testphase, in
+  // der noch nichts abgebucht wurde. Wer das uebersieht, verschenkt den Bonus
+  // an eine Kette, die nie zahlt.
+  assert.equal(zahlenderKunde({ status: "trialing", bis: SPAETER }, JETZT), false);
+});
+
+test("active und past_due zaehlen, canceled und null nicht", () => {
+  assert.equal(zahlenderKunde({ status: "active", bis: SPAETER }, JETZT), true);
+  assert.equal(zahlenderKunde({ status: "past_due", bis: SPAETER }, JETZT), true);
+  assert.equal(zahlenderKunde({ status: "canceled", bis: SPAETER }, JETZT), false);
+  assert.equal(zahlenderKunde({ status: null, bis: null }, JETZT), false);
+});
+
+test("ein abgelaufenes active zaehlt nicht mehr", () => {
+  assert.equal(zahlenderKunde({ status: "active", bis: "2026-08-01T00:00:00Z" }, JETZT), false);
+});
+
+// ── WAECHTER: DER EINLADUNGSZWANG IST WEG ──────────────────────────────────
+
+const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+test("einladungNoetig und COACH_INVITE_REQUIRED werden nirgends mehr AUFGERUFEN", () => {
+  // Eine Erwaehnung im Kommentar ist Dokumentation und erwuenscht — gesucht
+  // sind Aufrufe, Importe und die Definition.
+  for (const datei of [
+    "lib/invites.ts",
+    "lib/umgebung.ts",
+    "app/api/auth/signup/route.ts",
+    "lib/willkommenAction.ts",
+    "app/admin/page.tsx",
+    "app/willkommen/page.tsx",
+    "components/LoginFormular.tsx",
+  ]) {
+    const s = lies(datei);
+    // Kommentarzeilen raus — eine Erwaehnung dort ist Dokumentation.
+    const code = s
+      .split("\n")
+      .filter((z) => !/^\s*(\/\/|\*|\/\*)/.test(z))
+      .join("\n");
+    assert.ok(!/einladungNoetig\s*\(/.test(code), `${datei} ruft einladungNoetig noch auf`);
+    assert.ok(!/function einladungNoetig/.test(code), `${datei} definiert einladungNoetig noch`);
+    assert.ok(
+      !/process\.env\.COACH_INVITE_REQUIRED|"COACH_INVITE_REQUIRED"/.test(code),
+      `${datei} liest COACH_INVITE_REQUIRED noch`,
+    );
+  }
+});
+
+test("die Registrierung verlangt keinen Code mehr, weist einen falschen aber ab", () => {
+  const s = lies("app/api/auth/signup/route.ts");
+  assert.ok(!/brauchst du einen Einladungscode/.test(s), "der Zwang steht noch im Text");
+  assert.ok(/ungültig oder schon benutzt/.test(s), "ein falscher Code muss weiterhin auffallen");
+  assert.ok(/auch ohne Code registrieren/.test(s), "die Meldung muss den Ausweg nennen");
+});
+
+test("der 409 ist durch eine Einheitsantwort ersetzt — kein Kundenverzeichnis", () => {
+  const s = lies("app/api/auth/signup/route.ts");
+  assert.ok(/kontoBestehtMail/.test(s), "die Hinweismail fehlt");
+  // Der 409 darf nur noch als Rueckfall ohne Mailversand vorkommen.
+  const stellen = s.split("status: 409").length - 1;
+  assert.equal(stellen, 1, "genau ein 409 — der Rueckfall ohne Mailversand");
+  assert.ok(/!mailVersandKonfiguriert\(\)/.test(s), "der Rueckfall muss an den Mailversand geknuepft sein");
+});
+
+test("die Praemie haengt an invoice.paid, nicht an checkout.session.completed", () => {
+  const s = lies("lib/stripeWebhook.ts");
+  const i = s.indexOf("merkeErsteZahlung(");
+  assert.ok(i > 0, "merkeErsteZahlung wird nicht aufgerufen");
+  const davor = s.slice(Math.max(0, i - 900), i);
+  assert.ok(/istErsteEchteZahlung/.test(davor), "ohne die Pruefung wuerde ein Gutschein eine Praemie ausloesen");
+  assert.ok(/invoice\.paid/.test(davor), "der Ausloeser muss invoice.paid sein");
+});
+
+test("bei angerechneten Probetagen ist die Karte Pflicht", () => {
+  // if_required verlangt bei einem Trial KEINE Karte (Stripe-Doku). Fuer eine
+  // Akquise-Testphase richtig — hier falsch: der Athlet hat bewusst gekauft,
+  // und ohne Karte scheitert die erste Belastung.
+  const s = lies("lib/stripe.ts");
+  assert.ok(
+    /payment_method_collection: trial > 0 \? "always" : "if_required"/.test(s),
+    "die Kartenpflicht bei Trial fehlt",
+  );
+  assert.ok(/missing_payment_method: "cancel"/.test(s), "das Netz gegen past_due fehlt");
+});
+
+test("die AGB sagen die Anrechnung zu und widersprechen sich nicht mehr", () => {
+  const s = lies("content/agb.md");
+  assert.ok(!/Probetage werden nicht angerechnet/.test(s), "die alte Zusage steht noch drin");
+  assert.ok(/restlichen Probetage werden angerechnet/i.test(s), "die neue Zusage fehlt");
+  assert.ok(/Freunde einladen/.test(s), "das Empfehlungsprogramm fehlt in den AGB");
+  assert.ok(/untersagt, sich selbst zu empfehlen/.test(s), "die Selbst-Empfehlungs-Klausel fehlt");
+  assert.ok(/fünf Prämien pro Person und Jahr/.test(s), "die Obergrenze fehlt");
+});
+
+test("die Einladung kommt als Link, nicht als Mail von uns (BGH I ZR 208/12)", () => {
+  const s = lies("components/EmpfehlungsBlock.tsx");
+  assert.ok(/Link kopieren/.test(s), "der kopierbare Link fehlt");
+  assert.ok(!/type="email"/.test(s), "ein Adressfeld waere unverlangte Werbung mit unserem Absender");
+});

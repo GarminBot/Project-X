@@ -2,14 +2,16 @@
 
 // Aus einer OAuth-Anmeldung ein Konto machen — gegen einen Einladungscode.
 //
-// Das ist die Fortsetzung der Schranke aus dem Rueckruf: die Sitzung besteht
-// bereits, aber sie ist wertlos, solange keine Zeile in public.users steht.
-// Hier entsteht sie — und nur hier, und nur mit gueltigem Code.
+// Die Fortsetzung des Rueckrufs: die Sitzung besteht bereits, aber sie ist
+// wertlos, solange keine Zeile in public.users steht. Hier entsteht sie — und
+// nur hier. Ein Einladungscode ist seit dem 09.09.2026 nicht mehr noetig; wer
+// einen mitbringt, bekommt den Empfehlungsbonus.
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { athleteProfiles, users } from "@/db/schema";
 import { getCurrentUser } from "./auth";
-import { einladungNoetig, gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "./invites";
+import { verarbeiteRegistrierung } from "./empfehlungen";
+import { gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "./invites";
 import { ipAus, pruefeUndZaehle, SIGNUP_REGEL } from "./rateLimit";
 
 export type WillkommenState = { fehler?: string };
@@ -41,12 +43,17 @@ export async function schliesseRegistrierungAb(
     return { fehler: "Zu viele Versuche von hier. Bitte später nochmal." };
   }
 
+  // Der Code ist seit dem 09.09.2026 OPTIONAL — die Registrierung ist offen,
+  // ein Code bringt nur den Empfehlungsbonus. Ein ungueltiger blockiert
+  // trotzdem: wer einen eintippt, will den Bonus, und ihn stillschweigend zu
+  // verschlucken waere die schlechtere Ueberraschung.
   const code = formData.get("invite")?.toString().trim() ?? "";
   let eingeloest: string | null = null;
-  if (einladungNoetig()) {
-    if (!code) return { fehler: "Für die Registrierung brauchst du einen Einladungscode." };
-    if (!(await loeseEinladungEin(code))) {
-      return { fehler: "Dieser Einladungscode ist ungültig oder schon benutzt." };
+  let codeDaten: Awaited<ReturnType<typeof loeseEinladungEin>> = null;
+  if (code) {
+    codeDaten = await loeseEinladungEin(code);
+    if (!codeDaten) {
+      return { fehler: "Dieser Einladungscode ist ungültig oder schon benutzt. Du kannst auch ohne Code weitermachen — lass das Feld einfach leer." };
     }
     eingeloest = code;
   }
@@ -61,6 +68,14 @@ export async function schliesseRegistrierungAb(
     });
     await db.insert(athleteProfiles).values({ userId: user.sub });
     if (eingeloest) await merkeEinloeser(eingeloest, user.sub);
+    if (codeDaten) {
+      await verarbeiteRegistrierung({
+        code: codeDaten.code,
+        art: codeDaten.art,
+        werberId: codeDaten.createdBy,
+        geworbenerId: user.sub,
+      });
+    }
   } catch (err) {
     console.error("Konto aus OAuth anlegen fehlgeschlagen:", err);
     if (eingeloest) await gibEinladungZurueck(eingeloest);
