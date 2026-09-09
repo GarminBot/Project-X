@@ -52,16 +52,25 @@ export function LoginFormular({
   mailAktiv,
   fehler,
   einladung,
+  startInRegistrierung = false,
 }: {
   mailAktiv: boolean;
   fehler: string | null;
   /** Aus dem Link der Einladungsmail — ist er da, geht es direkt zur Registrierung. */
   einladung?: string | null;
+  /**
+   * Aus /login?neu=1 — der Hauptknopf der Startseite fuehrt hierher.
+   *
+   * Ohne dieses Signal landet ein neuer Athlet auf dem ANMELDE-Formular
+   * und muss den kleinen Knopf ganz unten suchen: derselbe Umweg, den der
+   * Einladungslink schon vermeidet.
+   */
+  startInRegistrierung?: boolean;
 }) {
   const router = useRouter();
   // Wer aus einer Einladungsmail kommt, will sich registrieren, nicht
   // anmelden — sonst sucht er erst den kleinen Knopf ganz unten.
-  const [mode, setMode] = useState<"login" | "signup">(einladung ? "signup" : "login");
+  const [mode, setMode] = useState<"login" | "signup">(einladung || startInRegistrierung ? "signup" : "login");
   const [schritt, setSchritt] = useState<Schritt>("zugang");
 
   const [name, setName] = useState("");

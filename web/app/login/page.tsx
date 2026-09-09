@@ -24,9 +24,9 @@ export const metadata = { title: "Zugang · Sniixx" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ fehler?: string; einladung?: string }>;
+  searchParams: Promise<{ fehler?: string; einladung?: string; neu?: string }>;
 }) {
-  const { fehler, einladung } = await searchParams;
+  const { fehler, einladung, neu } = await searchParams;
   // Kommt aus der Einladungsmail (lib/mail.ts einladungsLink). Ist er da,
   // startet das Formular direkt in der Registrierung mit gefuelltem Feld —
   // niemand soll acht Zeichen aus einer Mail abtippen. Auf Laenge und Form
@@ -38,6 +38,7 @@ export default async function LoginPage({
       mailAktiv={mailVersandKonfiguriert()}
       fehler={fehler ?? null}
       einladung={codeAusLink || null}
+      startInRegistrierung={neu === "1"}
     />
   );
 }

@@ -2,9 +2,12 @@
 titel: Ein Trainingsplan, der weiss, was gestern war
 untertitel: Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst — nach Regeln, die du nachlesen kannst.
 beschreibung: Trainingsbegleiter für Ausdauer- und Fitness-Sportarten. Die Trainingsregeln stehen als Dokument im Produkt und werden gerechnet, das Sprachmodell formuliert.
-knopf: Zugang anfragen
-knopf_ziel: mailto:fynn.zumstein@icloud.com?subject=Sniixx%20%E2%80%94%20Zugang
-knopf2: Ich habe einen Einladungscode
+knopf: Konto erstellen
+# ?neu=1 startet direkt in der Registrierung. Ohne das landet ein neuer
+# Athlet auf dem ANMELDE-Formular und muss den kleinen Knopf ganz unten
+# suchen — derselbe Umweg, den der Einladungslink schon vermeidet.
+knopf_ziel: /login?neu=1
+knopf2: Ich habe schon ein Konto
 knopf2_ziel: /login
 ---
 

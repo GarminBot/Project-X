@@ -77,7 +77,19 @@ test("die Login-Seite liest den Code aus dem Link und fuellt ihn vor", () => {
   assert.match(seite, /einladung=\{codeAusLink \|\| null\}/);
   const formular = lies("../components/LoginFormular.tsx");
   // Aus der Mail kommt jemand, der sich registrieren will — nicht anmelden.
-  assert.match(formular, /useState<"login" \| "signup">\(einladung \? "signup" : "login"\)/);
+  //
+  // Geprueft wird die ZUSAGE, nicht die Formulierung: die Bedingung hat am
+  // 09.09.2026 einen zweiten Ausloeser bekommen (der Hauptknopf der
+  // Startseite fuehrt ueber ?neu=1 ebenfalls in die Registrierung), und der
+  // woertliche Vergleich fiel um, obwohl der Einladungsweg unveraendert
+  // funktioniert.
+  const modus = /useState<"login" [|] "signup">[(]([^)]*)[)]/.exec(formular);
+  assert.ok(modus, "die Modus-Entscheidung ist nicht mehr auffindbar");
+  assert.ok(
+    /[^a-zA-Z]einladung[^a-zA-Z]/.test(" " + modus[1] + " "),
+    "der Code aus der Mail entscheidet nicht mehr ueber den Startmodus — dann landet der Eingeladene auf dem Anmeldeformular",
+  );
+  assert.ok(modus[1].includes('? "signup" : "login"'), "die Zweige sind vertauscht oder umbenannt");
   assert.match(formular, /useState\(einladung \?\? ""\)/, "das Feld wird nicht vorbelegt");
 });
 
