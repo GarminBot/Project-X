@@ -2293,6 +2293,88 @@ export const plannedWorkouts = pgTable("planned_workouts", {
   index("planned_workouts_user_date_idx").on(t.userId, t.date),
 ]);
 
+/**
+ * Was ein Ziel braucht, um seinen Eintrag spaeter wiederzufinden.
+ *
+ * Bewusst jsonb statt zweier Spalten `externeId`/`externeIdZwei`: wie viele
+ * Kennungen ein Ziel braucht, ist eine Eigenschaft DES ZIELS. Garmin fuehrt
+ * zwei (Workout und Termin), Wahoo zwei (plan und workout), Intervals.icu
+ * eine. Eine Spalte namens "externeIdZwei" waere fuer jeden Leser bedeutungslos
+ * — welcher Adapter welche Kennung meint, gehoert in den Adapter.
+ */
+export type UhrZielKennungen = Record<string, string>;
+
+/**
+ * Ein Eintrag je (geplanter Einheit, Ziel) — die Grundlage dafuer, dass eine
+ * Einheit auf MEHR ALS EINEM Geraet liegen kann.
+ *
+ * WARUM EINE TABELLE UND NICHT WEITERE SPALTEN: `planned_workouts` traegt seit
+ * Juli `garmin_workout_id` und `garmin_schedule_id` — zwei Spalten fuer EIN
+ * Ziel. Ein zweites Ziel haette zwei weitere gebraucht, ein drittes wieder
+ * zwei; und `watch_status` kann per Konstruktion nur den Zustand EINES Ziels
+ * halten. Genau daran haengt die Aussage "auf der Uhr": mit zwei Zielen ist sie
+ * ohne Angabe, welches, nicht mehr wahr.
+ *
+ * GARMIN BLEIBT VORERST AUF SEINEN SPALTEN. Der Pfad laeuft bei echten
+ * Athleten, ist mit 22 Charakterisierungstests festgenagelt
+ * (tests/uhrPushGarmin.test.mjs) und darf sich im Verhalten nicht aendern.
+ * Das ist KEINE zweite Wahrheit: der Zustand jedes Ziels liegt an genau EINER
+ * Stelle — Garmins in den Spalten, der aller anderen hier. Wer "auf welchen
+ * Geraeten liegt diese Einheit" beantworten will, fuehrt beide zusammen
+ * (lib/uhr/zielZustand.ts); umziehen laesst sich Garmin spaeter in einem
+ * eigenen Schritt.
+ *
+ * DIE WAISE IST DIESELBE ZEILE, nicht eine zweite Liste. `planned_workout_id`
+ * ist bewusst ON DELETE SET NULL statt CASCADE: raeumt eine Neuplanung die
+ * Zeile weg, bleibt die KENNUNG stehen — sonst wuerfe man weg, womit man den
+ * Eintrag beim Anbieter noch loeschen koennte, und auf der Uhr bliebe eine
+ * Leiche, die niemand mehr findet. Genau diese Fehlerklasse hat am 12.08.2026
+ * vier Trainings an einem Freitag in Garmin stehen lassen. Eine Zeile mit
+ * `planned_workout_id IS NULL` und einer Kennung IST der Auftrag zum
+ * Abraeumen; sie verschwindet, wenn der Anbieter die Loeschung bestaetigt hat.
+ * Deshalb braucht es hier auch keinen Deckel wie bei `watch_orphans` (50).
+ *
+ * Das Unique laeuft ueber (planned_workout_id, ziel). NULL zaehlt in Postgres
+ * als verschieden — mehrere Waisen desselben Ziels stehen sich also nicht im
+ * Weg, waehrend eine lebende Einheit je Ziel garantiert nur einmal vorkommt.
+ */
+export const watchZiele = pgTable(
+  "watch_ziele",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    plannedWorkoutId: uuid("planned_workout_id").references(() => plannedWorkouts.id, { onDelete: "set null" }),
+    /** "intervals" | "wahoo" | "apple" — die ZielKennung aus lib/uhr/faehigkeiten.ts. */
+    ziel: text("ziel").notNull(),
+    kennungen: jsonb("kennungen").$type<UhrZielKennungen>(),
+    /** "offen" (bereit, noch nicht draussen) | "gesetzt" | "fehler" */
+    status: text("status").notNull().default("offen"),
+    fehler: text("fehler"),
+    /**
+     * Wie oft der Versuch schon gescheitert ist. Ohne Obergrenze wuerde eine
+     * dauerhaft kaputte Verbindung alle zehn Minuten einen neuen Anlauf gegen
+     * den Anbieter fahren — dieselbe Ueberlegung wie
+     * planned_workouts.watch_push_attempts.
+     */
+    versuche: integer("versuche").notNull().default(0),
+    /** Reservierung mit Verfall, damit ein harter Function-Abbruch nicht sperrt. */
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    /**
+     * Der Tag der Einheit, kopiert. Ueberlebt als einziges die Loeschung der
+     * Planzeile — ohne ihn wuesste eine Waise nicht mehr, ob sie ueberhaupt
+     * noch in der Zukunft liegt und damit ueberhaupt abgeraeumt werden muss.
+     */
+    datum: text("datum"),
+    aktualisiertAm: timestamp("aktualisiert_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("watch_ziele_workout_ziel_unique").on(t.plannedWorkoutId, t.ziel),
+    index("watch_ziele_user_ziel_idx").on(t.userId, t.ziel),
+  ],
+);
+
 // Strukturiertes Gedächtnis (nach Vorbild von Claude.ai-Memory) statt eines
 // einzelnen wachsenden Freitext-Felds — einzelne, für sich stehende
 // Einträge, die auf /profil einsehbar und einzeln löschbar sind. source

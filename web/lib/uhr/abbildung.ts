@@ -83,7 +83,7 @@ export function offenerSchrittText(step: WatchSingleStep, position: string): str
  * Schwellenpace. Rad: FTP, LTHR Rad. Alles andere: nur der Puls, ersatzweise
  * der jeweils andere Wert — dieselbe Ersatzregel wie in lib/erklaerungen.ts.
  */
-function schwellenFuer(sport: WatchSport, s: Schwellen | null | undefined) {
+export function schwellenFuer(sport: WatchSport, s: Schwellen | null | undefined) {
   const laufen = sport === "running" || sport === "walking" || sport === "hiking";
   const rad = sport === "cycling";
   return {

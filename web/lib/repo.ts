@@ -29,6 +29,7 @@ import {
   scheduledMessages,
   tagesbloecke as tagesbloeckeTable,
   users,
+  watchZiele,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
@@ -3411,6 +3412,38 @@ export async function beanspruchePush(
 }
 
 /**
+ * Welche geplanten Einheiten fuer ein Ziel (Intervals.icu, Wahoo, …) noch
+ * anstehen: uhr-tauglich, im Fenster, und dort entweder noch nie versucht oder
+ * gescheitert mit Versuchen uebrig.
+ *
+ * Steht hier und nicht in lib/uhr/zielSpeicher.ts, weil die Plan-Tabelle den
+ * Ausschlag gibt — und die gehoert der Datenschicht (Waechter in
+ * tests/planAufloesung.test.mjs). Ein LEFT JOIN, weil der Normalfall die
+ * FEHLENDE Zeile ist: eine Einheit, die fuer dieses Ziel noch nie dran war.
+ */
+export async function offeneZieleZeilen(
+  userId: string,
+  ziel: string,
+  vonTag: string,
+  bisTag: string,
+  maxVersuche: number,
+): Promise<{ plannedWorkoutId: string; datum: string }[]> {
+  return db
+    .select({ plannedWorkoutId: plannedWorkouts.id, datum: plannedWorkouts.date })
+    .from(plannedWorkouts)
+    .leftJoin(watchZiele, and(eq(watchZiele.plannedWorkoutId, plannedWorkouts.id), eq(watchZiele.ziel, ziel)))
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        eq(plannedWorkouts.watchEligible, true),
+        gte(plannedWorkouts.date, vonTag),
+        lte(plannedWorkouts.date, bisTag),
+        or(isNull(watchZiele.id), and(eq(watchZiele.status, "fehler"), lt(watchZiele.versuche, maxVersuche))),
+      ),
+    );
+}
+
+/**
  * Gibt die Reservierung wieder frei — nach Erfolg wie nach Fehlschlag.
  *
  * Bewusst in beiden Faellen: der watchStatus traegt danach die Wahrheit
@@ -3561,6 +3594,11 @@ export type ConnectionProvider =
   // die Cloud API liefert Einheiten samt Normalized Power, aber weder Schlaf
   // noch HRV. Siehe lib/wahoo.ts.
   | "wahoo"
+  // Intervals.icu — bei uns ein SCHREIB-Ziel, keine Datenquelle: wir legen
+  // dort geplante Einheiten an, und Intervals reicht sie an Garmin, Wahoo,
+  // COROS, Suunto und Zwift weiter. Der Zugang ist ein API-Schluessel, den der
+  // Athlet selbst erzeugt — kein OAuth, kein Antrag. Siehe lib/intervals.ts.
+  | "intervals"
   // Indoor-Plattformen. Sie liefern AUSSCHLIESSLICH Rollentrainer-Fahrten und
   // sind deshalb Zusatzquellen, nie Primaerquelle — siehe ZUSATZ_QUELLEN in
   // lib/sourcePriority.ts. Beide sind inoffiziell angebunden (Passwort-Login),
